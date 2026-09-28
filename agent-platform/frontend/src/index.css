@@ -1,0 +1,569 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/geist-mono';
+@source '../node_modules/streamdown/dist/*.js';
+@source '../node_modules/@streamdown/*/dist/*.js';
+
+@plugin '@tailwindcss/typography';
+
+/* Cal Sans（显示字体，DESIGN.md：Cal.com 体系） */
+@font-face {
+	font-family: 'Cal Sans';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 400;
+	src: url('./assets/fonts/cal-sans-latin-400-normal.woff2') format('woff2');
+}
+
+/* Inter Variable（正文字体，DESIGN.md：Cal.com 体系） */
+@font-face {
+	font-family: 'Inter Variable';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+/* ── 登录页入场动画（交错上浮；transform/opacity 走 GPU 合成） ── */
+@keyframes login-rise {
+	from {
+		opacity: 0;
+		transform: translateY(14px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+.login-rise {
+	opacity: 0;
+	animation: login-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+	.login-rise {
+		animation: none;
+		opacity: 1;
+	}
+}
+
+html,
+body,
+#root {
+	height: 100%;
+	width: 100%;
+}
+
+svg.lucide {
+	stroke-width: 1.7;
+}
+
+/* ── 鼠标样式规范（全站） ─────────────────────────────────────
+ * Tailwind v4 preflight 把 button 的默认 cursor 改成了 default（箭头），
+ * 导致可点元素多为箭头、个别手写 cursor-pointer，观感不一致。
+ * 规范：可点击 → pointer；禁用 → not-allowed；文本输入 → text（浏览器默认）。
+ * 放在 @layer base：晚于 preflight 生效，且不压住局部的 cursor-* 工具类
+ * （如 dropdown 菜单项刻意保留的 cursor-default、input-group 的 cursor-text）。
+ */
+@layer base {
+	button:not(:disabled),
+	[role='button']:not([aria-disabled='true']),
+	[role='checkbox']:not([aria-disabled='true']),
+	[role='radio']:not([aria-disabled='true']),
+	[role='switch']:not([aria-disabled='true']),
+	[role='tab'],
+	[role='option']:not([aria-disabled='true']),
+	[role='menuitem']:not([aria-disabled='true']),
+	a[href],
+	summary,
+	label:has(input[type='checkbox']),
+	label:has(input[type='radio']) {
+		cursor: pointer;
+	}
+
+	button:disabled,
+	[role='button'][aria-disabled='true'],
+	[role='checkbox'][aria-disabled='true'],
+	[role='radio'][aria-disabled='true'],
+	[role='switch'][aria-disabled='true'],
+	[role='menuitem'][aria-disabled='true'],
+	[role='option'][aria-disabled='true'],
+	input:disabled,
+	select:disabled,
+	textarea:disabled {
+		cursor: not-allowed;
+	}
+}
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+	/* --text: #6b6375; */
+	/* --text-h: #08060d; */
+	/* --bg: #fff; */
+	/* DESIGN.md（Cal.com 灰阶体系） */
+	--text: #898989;
+	--text-h: #242424;
+	--bg: #ffffff;
+	--border: rgba(34, 42, 53, 0.08);
+	/* --border: rgba(24, 25, 28, 0.06); */
+	--code-bg: #f4f3ec;
+	/* --accent: oklch(0.97 0 0); */
+	--accent: rgba(24, 25, 28, 0.05);
+	--accent-bg: rgba(36, 36, 36, 0.06);
+	--accent-border: rgba(36, 36, 36, 0.2);
+	--social-bg: rgba(244, 243, 236, 0.5);
+	--shadow:
+		rgba(19, 19, 22, 0.7) 0 1px 5px -4px,
+		rgba(34, 42, 53, 0.08) 0 0 0 1px,
+		rgba(34, 42, 53, 0.05) 0 4px 8px;
+
+	/*font: 18px/145% var(--sans);*/
+	/* letter-spacing: 0.18px; */
+	color-scheme: light;
+	color: var(--text);
+	background: var(--bg);
+	font-synthesis: none;
+	text-rendering: optimizeLegibility;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+
+	@media (max-width: 1024px) {
+		font-size: 16px;
+	}
+
+	/* --foreground: oklch(0.145 0 0); */
+
+	--background: oklch(1 0 0);
+	--foreground: #242424;
+
+	--card: oklch(1 0 0);
+
+	--card-foreground: #242424;
+
+	--popover: oklch(1 0 0);
+
+	--popover-foreground: #242424;
+
+	/* --primary: oklch(0.205 0 0); */
+	--primary: #242424;
+
+	--primary-foreground: #ffffff;
+
+	/* --secondary: oklch(0.97 0 0); */
+	--secondary: #f5f5f5;
+
+	--secondary-foreground: #242424;
+
+	/* --muted: oklch(0.97 0 0); */
+	--muted: #f5f5f5;
+
+	/* --muted-foreground: oklch(0.556 0 0); */
+	--muted-foreground: #898989;
+
+	--accent-foreground: #242424;
+
+	--destructive: oklch(0.577 0.245 27.325);
+
+	--input: rgba(34, 42, 53, 0.1);
+	/* --input: rgba(24, 25, 28, 0.06); */
+
+	/* --ring: oklch(0.708 0 0); */
+	--ring: rgba(59, 130, 246, 0.5);
+
+	--link: #0099ff;
+
+	/* ── 石墨色阶（Graphite）基础值：被下方 @theme inline 的 --color-ink-*
+	    通过 var() 引用；浅色取此默认值，深色在 .dark 块覆盖同名变量 ── */
+	--ink-950: #08080a;
+	--ink-900: #111111;
+	--ink-800: #242424;
+	--ink-700: #36363a;
+	--ink-600: #4b4b50;
+	--ink-500: #6f6f74;
+	--ink-400: #898989;
+	--ink-300: #b3b3b6;
+	--ink-200: #e4e4e6;
+	--ink-100: #f4f4f5;
+	--ink-050: #fafafa;
+
+	/* ── 语义色基础值（仅以状态点/细描边出现，不做大面积填充） ── */
+	--semantic-success: #16a34a;
+	--semantic-info: #0099ff;
+	--semantic-warning: #d97706;
+	--semantic-error: #dc2626;
+	--semantic-link: #0099ff;
+
+	/* 珊瑚色：工具调用 error 态整行着色（对白底 6.78:1，过 WCAG AA 正文要求） */
+	--semantic-coral: #993c1d;
+
+	/* ── 三层复合阴影基础值：被下方 @theme inline 的 --shadow-* 通过 var() 引用；
+	    浅色取此默认值，深色在 .dark 块覆盖同名变量。
+	    注意：必须放在会被保留的主 :root 块中，否则 lightningcss 会整块丢弃导致浅色下阴影未定义。 ── */
+	--shadow-1: rgba(19, 19, 22, 0.7) 0 1px 5px -4px,
+		rgba(34, 42, 53, 0.08) 0 0 0 1px;
+	--shadow-2: rgba(19, 19, 22, 0.7) 0 1px 5px -4px,
+		rgba(34, 42, 53, 0.08) 0 0 0 1px,
+		rgba(34, 42, 53, 0.05) 0 4px 8px;
+	--shadow-3: rgba(19, 19, 22, 0.7) 0 1px 6px -4px,
+		rgba(34, 42, 53, 0.09) 0 0 0 1px,
+		rgba(34, 42, 53, 0.08) 0 12px 28px -8px;
+
+	--chart-1: oklch(0.87 0 0);
+
+	--chart-2: oklch(0.556 0 0);
+
+	--chart-3: oklch(0.439 0 0);
+
+	--chart-4: oklch(0.371 0 0);
+
+	--chart-5: oklch(0.269 0 0);
+
+	/* --radius: 0.625rem; */
+	--radius: 0.5rem;
+
+	/* Graphite radius scale — aligned to prototype: r-sm 6 / r-md 8 / r-lg 12 / r-xl 16 */
+	--radius-sm: 6px;
+	--radius-md: 8px;
+	--radius-lg: 12px;
+	--radius-xl: 16px;
+	--radius-2xl: 20px;
+	--radius-3xl: 24px;
+	--radius-4xl: 28px;
+
+	/* --sidebar: oklch(0.985 0 0); */
+	--sidebar: #ffffff;
+
+	--sidebar-foreground: #242424;
+
+	--sidebar-primary: #242424;
+
+	--sidebar-primary-foreground: #ffffff;
+
+	/* --sidebar-accent: oklch(0.97 0 0); */
+	--sidebar-accent: rgba(34, 42, 53, 0.05);
+
+	--sidebar-accent-foreground: #242424;
+
+	/* --sidebar-border: oklch(0.922 0 0); */
+	--sidebar-border: rgba(34, 42, 53, 0.08);
+
+	--sidebar-ring: rgba(59, 130, 246, 0.5);
+}
+
+
+@theme inline {
+	--font-heading: 'Cal Sans', 'Inter Variable', sans-serif;
+	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+	/* ── 石墨色阶（Graphite） ── 引用 :root 基础变量，深色在 .dark 覆盖同名变量 */
+	--color-ink-950: var(--ink-950);
+	--color-ink-900: var(--ink-900);
+	--color-ink-800: var(--ink-800);
+	--color-ink-700: var(--ink-700);
+	--color-ink-600: var(--ink-600);
+	--color-ink-500: var(--ink-500);
+	--color-ink-400: var(--ink-400);
+	--color-ink-300: var(--ink-300);
+	--color-ink-200: var(--ink-200);
+	--color-ink-100: var(--ink-100);
+	--color-ink-050: var(--ink-050);
+
+	/* ── 语义色（仅以状态点/细描边出现，不做大面积填充） ── */
+	--color-semantic-success: var(--semantic-success);
+	--color-semantic-info: var(--semantic-info);
+	--color-semantic-warning: var(--semantic-warning);
+	--color-semantic-error: var(--semantic-error);
+	--color-semantic-coral: var(--semantic-coral);
+	--color-semantic-link: var(--semantic-link);
+
+	/* ── 三层复合阴影（引用 :root 基础变量，深色在 .dark 覆盖同名变量） ── */
+	--shadow-1: var(--shadow-1);
+	--shadow-2: var(--shadow-2);
+	--shadow-3: var(--shadow-3);
+
+	/* ── 动效曲线 ── */
+	--ease-out-quart: cubic-bezier(0.25, 1, 0.55, 1);
+
+	/* ── 运行态呼吸光晕（工作流运行节点 / 定时时间轴运行中项） ── */
+	--animate-graphite-pulse: graphite-pulse 1.6s ease-out infinite;
+
+	--color-canvas: var(--bg); /* → bg-canvas (app base; panels float on it) */
+	/* Menu-item inset, tied to the corner radius: a rounder item eats more
+	   horizontal room at the text's edge, so the padding has to grow with it. */
+	--spacing-menu-item: calc(var(--radius) * 0.625);
+	--color-text-secondary: #898989; /* → text-text-secondary */
+	--color-text-tertiary: #b3b3b3; /* → text-text-tertiary */
+	--color-text-data: #a3a3a3; /* → text-text-data */
+	--color-surface-muted: #f5f5f5; /* → bg-surface-muted (inline badges) */
+	--color-row-hover: rgba(34, 42, 53, 0.03); /* → hover:bg-row-hover */
+	--color-sidebar-ring: var(--sidebar-ring);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar: var(--sidebar);
+	--color-chart-5: var(--chart-5);
+	--color-chart-4: var(--chart-4);
+	--color-chart-3: var(--chart-3);
+	--color-chart-2: var(--chart-2);
+	--color-chart-1: var(--chart-1);
+	--color-ring: var(--ring);
+	--color-input: var(--input);
+	--color-border: var(--border);
+	--color-destructive: var(--destructive);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-accent: var(--accent);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-muted-fg: var(--muted-foreground); /* → text-muted-fg（30+ 处使用，此前未定义 → 透明 no-op） */
+	--color-muted: var(--muted);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary: var(--secondary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-primary: var(--primary);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-popover: var(--popover);
+	--color-card-foreground: var(--card-foreground);
+	--color-card: var(--card);
+	--color-foreground: var(--foreground);
+	--color-background: var(--background);
+	--shadow-panel: 0 1px 2px rgba(24, 25, 28, 0.05), 0 18px 40px -30px rgba(24, 25, 28, 0.28);
+	--shadow-tab: 0 1px 2px rgba(24, 25, 28, 0.07); /* → shadow-tab (active tab) */
+}
+
+.dark {
+	color-scheme: dark;
+	--background: #111111;
+	--foreground: #f5f5f5;
+	--card: #181818;
+	--card-foreground: #f5f5f5;
+	--popover: #181818;
+	--popover-foreground: #f5f5f5;
+	--primary: #2a2a2e;
+	--primary-foreground: #ffffff;
+	--secondary: #262626;
+	--secondary-foreground: #f5f5f5;
+	--muted: #262626;
+	--muted-foreground: #9c9c9c;
+	--accent: #262626;
+	--accent-foreground: #f5f5f5;
+	--destructive: oklch(0.704 0.191 22.216);
+	--border: oklch(1 0 0 / 10%);
+	--input: oklch(1 0 0 / 15%);
+	--ring: rgba(59, 130, 246, 0.5);
+	--link: #3db4ff;
+	/* ── 基础变量补齐（与 .dark 类深色映射对齐；
+	    此前 .dark 类路径漏定义，导致 bg-canvas 在深色下仍是白色） ── */
+	--text: #9c9c9c;
+	--bg: #111111;
+	--code-bg: #1a1a1a;
+	--accent-bg: rgba(255, 255, 255, 0.06);
+	--accent-border: rgba(255, 255, 255, 0.2);
+	--social-bg: rgba(30, 30, 30, 0.5);
+	--chart-1: #9c9c9c;
+	--chart-2: #a3a3a3;
+	--chart-3: #b3b3b3;
+	--chart-4: #c4c4c4;
+	--chart-5: #d4d4d4;
+	--sidebar: #181818;
+	--sidebar-foreground: #f5f5f5;
+	--sidebar-primary: #f5f5f5;
+	--sidebar-primary-foreground: #111111;
+	--sidebar-accent: #262626;
+	--sidebar-accent-foreground: #f5f5f5;
+	--sidebar-border: oklch(1 0 0 / 10%);
+	--sidebar-ring: rgba(59, 130, 246, 0.5);
+
+	/* ── 石墨色阶深色映射（视觉反转：浅色背景 → 深色背景） ── */
+	--ink-950: #fafafa;
+	--ink-900: #f5f5f5;
+	--ink-800: #e8e8ea;
+	--ink-700: #b3b3b6;
+	--ink-600: #898989;
+	--ink-500: #9d9da3;
+	--ink-400: #4b4b50;
+	--ink-300: #36363a;
+	--ink-200: #2a2a2e;
+	--ink-100: #1a1a1e;
+	--ink-050: #121214;
+
+	/* ── 语义色深色（更亮/更饱和适应暗背景） ── */
+	--semantic-success: #4ade80;
+	--semantic-info: #3db4ff;
+	--semantic-warning: #fbbf24;
+	--semantic-error: #f87171;
+	--semantic-link: #3db4ff;
+	/* 珊瑚色深色映射：提亮以适应暗背景（对 #111 约 6.1:1） */
+	--semantic-coral: #f0997b;
+
+	/* ── 三层复合阴影深色（光源反转，阴影落在上方） ── */
+	--shadow-1: rgba(0, 0, 0, 0.5) 0 1px 5px -4px,
+		rgba(255, 255, 255, 0.06) 0 0 0 1px;
+	--shadow-2: rgba(0, 0, 0, 0.5) 0 1px 5px -4px,
+		rgba(255, 255, 255, 0.06) 0 0 0 1px,
+		rgba(0, 0, 0, 0.4) 0 4px 12px;
+	--shadow-3: rgba(0, 0, 0, 0.5) 0 1px 6px -4px,
+		rgba(255, 255, 255, 0.07) 0 0 0 1px,
+		rgba(0, 0, 0, 0.5) 0 12px 28px -8px;
+
+	/* 旧模板社交图标：深色下反色（原位于 @media 块，已并入 .dark） */
+	#social .button-icon {
+		filter: invert(1) brightness(2);
+	}
+}
+
+/* 骨架屏 shimmer 关键帧（原型规格：1.4s 循环，伪元素 translateX -100% → 100%） */
+@keyframes skeleton-shimmer {
+	0% {
+		transform: translateX(-100%);
+	}
+	100% {
+		transform: translateX(100%);
+	}
+}
+
+/* 运行态呼吸光晕（原型规格：1.6s，0→12px 扩散后消失；reduced-motion 下退化为静态）
+   颜色用 color-mix 派生自语义蓝，随浅色/深色主题自动反转 */
+@keyframes graphite-pulse {
+	0% {
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--semantic-info) 22%, transparent);
+	}
+	100% {
+		box-shadow: 0 0 0 12px color-mix(in srgb, var(--semantic-info) 0%, transparent);
+	}
+}
+
+/* 会话标题过长时，仅在悬浮标题本身触发跑马灯；短标题保持静止。 */
+.wb-session-label-viewport {
+	display: block;
+	overflow: hidden;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.wb-session-label {
+	display: inline-flex;
+	min-width: max-content;
+}
+
+.wb-session-label > span + span {
+	margin-left: 2.5rem;
+}
+
+.wb-session-label-marquee:hover {
+	animation: wb-session-marquee 8s linear 1 forwards;
+}
+
+@keyframes wb-session-marquee {
+	from { transform: translateX(0); }
+	to { transform: translateX(calc(-50% - 1.25rem)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wb-session-label-marquee:hover { animation: none; }
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	body {
+		@apply bg-canvas text-foreground;
+	}
+	html {
+		@apply font-sans;
+	}
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		font-family: var(--font-heading);
+		font-weight: 600;
+	}
+	a {
+		color: var(--link, #0099ff);
+	}
+	a:not([class]) {
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	/* ── 全局滚动条（细墨色，双主题；hover 加深） ── */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--ink-200) transparent;
+	}
+	.dark * {
+		scrollbar-color: var(--ink-300) transparent;
+	}
+	::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+	::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	::-webkit-scrollbar-thumb {
+		background-color: var(--ink-200);
+		border-radius: 9999px;
+		border: 3px solid transparent;
+		background-clip: content-box;
+	}
+	::-webkit-scrollbar-thumb:hover {
+		background-color: var(--ink-300);
+	}
+	.dark ::-webkit-scrollbar-thumb {
+		background-color: var(--ink-300);
+	}
+	.dark ::-webkit-scrollbar-thumb:hover {
+		background-color: var(--ink-400);
+	}
+
+	/* ── 文本选区配色（呼应焦点环的石墨蓝，降低饱和避免刺眼） ── */
+	::selection {
+		background: color-mix(in srgb, var(--ring) 22%, transparent);
+		color: var(--foreground);
+	}
+
+	/* ── 统一键盘焦点环（蓝色描边，与按钮/AgentCard 一致） ──
+	   现代浏览器会自动贴合元素圆角；仅键盘聚焦时显示。 */
+	:focus-visible {
+		outline: 2px solid color-mix(in srgb, var(--ring) 55%, transparent);
+		outline-offset: 2px;
+	}
+}
+
+/* ── 列表/树容器细滚动条：鼠标进入容器才显现 ──
+   用于会话树等「多段各自滚」的容器——平时透明不可见，
+   hover/键盘聚焦容器时才露出细 thumb，避免满屏滚动条。 */
+.wb-scroll {
+	scrollbar-width: thin;
+	scrollbar-color: transparent transparent;
+}
+.wb-scroll:hover,
+.wb-scroll:focus-within {
+	scrollbar-color: rgba(34, 42, 53, 0.22) transparent;
+}
+.wb-scroll::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+}
+.wb-scroll::-webkit-scrollbar-track {
+	background: transparent;
+}
+.wb-scroll::-webkit-scrollbar-thumb {
+	background: transparent;
+	border-radius: 9999px;
+}
+.wb-scroll:hover::-webkit-scrollbar-thumb,
+.wb-scroll:focus-within::-webkit-scrollbar-thumb {
+	background: rgba(34, 42, 53, 0.22);
+}
+.wb-scroll:hover::-webkit-scrollbar-thumb:hover {
+	background: rgba(34, 42, 53, 0.34);
+}

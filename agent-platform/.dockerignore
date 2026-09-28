@@ -1,0 +1,14 @@
+# 构建上下文裁剪：只保留 COPY 真正用到的路径
+.git
+**/.DS_Store
+frontend/node_modules
+frontend/dist
+backend/target/*
+!backend/target/agent-platform-backend-0.1.0-SNAPSHOT.jar
+gui-test-screenshots
+black-monkey_assets
+*.miora
+docs
+# workspace 只需 file-based agent 定义作为种子
+workspace/*
+!workspace/agents

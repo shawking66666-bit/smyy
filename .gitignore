@@ -1,0 +1,35 @@
+# ---- 密钥与本地配置：绝不提交 -------------------------------------------------
+.env
+.env.*
+!.env.example
+*.local
+
+# ---- 构建产物：需要时本地重新生成，别进仓库 ------------------------------------
+dist/*.jar
+agent-platform/backend/target/
+agent-platform/frontend/dist/
+agent-platform/frontend/node_modules/
+agent-platform/frontend/.vite/
+*.class
+
+# ---- 运行期产物：会话数据、上传文件、生成物 ------------------------------------
+logs/
+workspace/runtimes/
+workspace/knowledge_bases/
+workspace/agents/*/skills/*/scripts/python_path.txt
+workspace/agents/*/skills/*/scripts/modules/__pycache__/
+**/__pycache__/
+*.pyc
+
+# ---- 编辑器 / 系统 ------------------------------------------------------------
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# ---- AI 协作说明：不进仓库（内含本机环境细节与内部路径）------------------------
+CLAUDE.md
+
+# ---- IDE 工具产物（VSCode Java 扩展自动生成，它自己也声明忽略）-----------------
+.github/modernize/
