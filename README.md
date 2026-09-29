@@ -267,3 +267,29 @@ redis-cli -h 192.168.1.245 -p 6379 GET agent-platform:auth:perm:<userId>
 ## 附：K8s 部署
 
 v0.1.0 自带 Helm chart：`agent-platform/deploy/`（backend / frontend / postgres / redis / ingress / secret 全套模板 + `values.yaml`）。需要集群环境时按 chart 里的 `values.yaml` 填参数即可；单机部署用第一节的方式更简单。
+
+---
+
+## smyy 前端工程（dev :5181）启动步骤
+
+`src/` 是本仓库的**前端工程**（Vue 3 + TypeScript + Vite + Element Plus，dev 端口 **5181**），与上面的平台前端（React，:5174）是两个不同的前端；`workspace/agents/` 里就是「数学建模解答助手」「数模动画生成助手」两个智能体。
+
+**后端就是第一节起的那个**（本工程的 `/api`、`/agui` 都打到它），起法见「一、启动后端」，不再重复。
+
+前置：Node.js 20+ / pnpm（`npm i -g pnpm`）。开一个终端，在 **smyy 根目录**：
+
+```bash
+cd /d e:\数模演易\smyy
+pnpm install --ignore-scripts          # 只装一次
+pnpm --config.verify-deps-before-run=false dev
+# 打开 http://localhost:5181/ ——端口与 /api、/agui 代理都在 vite.config.ts
+```
+
+两条参数不能省：
+
+- `--ignore-scripts`：本机 `pnpm install` 的 esbuild postinstall 会 `EBUSY` 失败，而 `@esbuild/win32-x64/esbuild.exe` 本身是好的，跳过即可。
+- `--config.verify-deps-before-run=false`：否则 pnpm 每次启动前重跑 `install`，postinstall 一失败整条命令就中断。
+
+> 构建白名单（esbuild / @parcel/watcher / vue-demi）已配好——`.npmrc` 的 `onlyBuiltDependencies[]` 与 `pnpm-workspace.yaml` 的 `allowBuilds` 都放行了，换机器 clone 后不用再改。
+
+后端地址取 `.env.local` 的 `VITE_BACKEND_TARGET`（把 `.env.example` 复制成 `.env.local` 再改）。**后端没起时**，把 `VITE_SANDBOX_MODE` 设为 `mock` 仍可演示——本地通道是纯前端执行，不依赖后端。

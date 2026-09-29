@@ -4,8 +4,12 @@
 !.env.example
 *.local
 
-# ---- 构建产物：需要时本地重新生成，别进仓库 ------------------------------------
-dist/*.jar
+# ---- 依赖与构建产物：本地可重新生成，别进仓库 ----------------------------------
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
 agent-platform/backend/target/
 agent-platform/frontend/dist/
 agent-platform/frontend/node_modules/
