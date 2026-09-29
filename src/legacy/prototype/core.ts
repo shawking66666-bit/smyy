@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { guardView, syncViewRoute } from './hooks'
+import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks } from './hooks'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -1982,7 +1982,8 @@ export function startWork(title,fromDetail){
       html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 C 题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
       arts:INTRO_NODE.arts,chips:INTRO_NODE.chips};
   }
-  thinking(doGlobal);
+  /* ~接入改动：有真实通道的题目先读题再走流程；其余题目行为不变 */
+  analysisBoot(state.workTitle,!!fromDetail,function(){ thinking(doGlobal); });
 }
 /* 第一层：全局分析（演示一） */
 export function doGlobal(){
@@ -1995,6 +1996,9 @@ export function doGlobal(){
       arts:INTRO_NODE.arts,auto:INTRO_NODE.auto,chips:INTRO_NODE.chips};
   }
   renderSteps(0);
+  /* ~接入改动：有真实通道的题目优先用智能体生成的全局分析 */
+  var m0Real=analysisSlice('global',0);
+  if(m0Real) m0=m0Real;
   var k=pushMsg(m0,mkey());
   autoOpenArt(m0,k);
   setTimeout(askUnderstanding,500);
@@ -2406,10 +2410,12 @@ export function doAnalysis(){
   var q=QUIZ[qi];
   thinking(function(){
     renderSteps(q.step);
-    var k=pushMsg(q.analysis,mkey());
-    autoOpenArt(q.analysis,k);
+    /* ~接入改动：拿得到真实分析就用它，拿不到就是 q.analysis 这份内置剧本 */
+    var node=analysisSlice('question',qi)||q.analysis;
+    var k=pushMsg(node,mkey());
+    autoOpenArt(node,k);
     phase='needPicks'; setPhase('needPicks');
-    applyChips(q.analysis.chips);
+    applyChips(node.chips||q.analysis.chips);
   });
 }
 
@@ -2417,7 +2423,8 @@ export function doAnalysis(){
 export function doPicks(){
   var q=QUIZ[qi];
   thinking(function(){
-    var node={step:q.step,key:q.key+'_r'+pickRound,
+    /* ~接入改动：候选模型优先取 solution_map 里的；取不到用内置剧本 */
+    var node=analysisPicksNode(q)||{step:q.step,key:q.key+'_r'+pickRound,
       html:'<h4>'+esc(q.picksTitle)+'</h4>'+q.picksIntro+
         '<p class="next">下一步：可以先看看要不要对比；确定后就点一张卡片右侧的「选它」，我按它生成代码。</p>',
       picks:q.picks};
@@ -2471,7 +2478,7 @@ export function pushLab(){
     pushMsg({who:'ai', html:renderEnvReadyCard(env)}, mkey());
   }
   var node={step:q.step,
-    html:'<h4>问题'+q.cn+'的代码已生成 · 环境已就绪</h4>'+
+    html:'<h4>问题'+q.cn+'的代码已生成 · 环境已就绪</h4>'+analysisCodeNote()+
       '<p><b>'+esc(q.codeName||('main.py'))+'</b> 已生成。'+envHint+' 你可以<b>直接在这里运行和调试</b>，结果会出现在对话框里。后续运行若需要新依赖，平台会自动补装。</p>'+
       '<p class="next">下一步：点下方「▶ 运行代码」就能在当前页面看到结果，跑完我会直接帮你解读。</p>'+
       renderRunActs(qi),
@@ -2726,6 +2733,7 @@ export function renderRunActs(qn){
   return '<div class="run-acts">'+
     '<button class="abtn pri" onclick="runLocalCode('+qn+',\''+esc(q.codeName||'')+'\')">▶ 运行代码（'+esc(q.codeName||'main.py')+'）</button>'+
     '<button class="abtn gh" onclick="openEnvDrawer()">查看环境信息</button>'+
+    sandboxRunBtn(qn)+
     '<p class="hint" style="margin:6px 0 0;width:100%;font-size:12px;color:var(--ink-3)">环境已就绪 · 直接在页面里运行和调试，结果会出现在对话框里。</p>'+
   '</div>';
 }
@@ -3021,6 +3029,9 @@ export function drawerAnim(k){
 }
 
 export function artBody(type){
+  /* ~接入改动：有智能体产出的分析时优先展示（没有则走下面的内置文档） */
+  var live=analysisLiveBody(type);
+  if(live) return live;
   if(type==='analysis'){
     return '<div class="card"><div class="card-h">'+ART.analysis.icon.replace('#fff','#12A594')+'<h3>问题分析</h3></div><div class="card-b">'+
       '<div class="doc" style="padding:0">'+
@@ -3246,7 +3257,11 @@ export function initPrototype(){
   startCarousel();
 }
 
-/* ==================================================================
+/* ⚠️ 这个 bridge 是模板字符串（反引号是它的结束符）：
+ *    - 代码里要写反引号必须转义成 \`，注释里干脆别写 —— 顺手写一个就会把
+ *      模板截断，报的是「Unexpected identifier」这种对不上号的语法错
+ *    - 内联处理器里不要写 \' ，会被提前解义成 ' 而生成坏代码；参数走 data-*
+ * ==================================================================
    迁移桥接层（非原型原码，本次新增）
    ================================================================== */
 
@@ -3266,6 +3281,211 @@ export function mountAnim(k) {
   holder.appendChild(ifr)
   ANIM_HOST = ifr
   return true
+}
+
+/* ── 沙箱衔接（非原型原码，本次新增）─────────────────────────────────────
+
+   对话里代码生成好之后，用户可以选择把它丢进真沙箱去跑；跑完的产物再回到
+   这条对话里。这两件事原型都没有，所以放在桥接层，规则与上面一致：
+     - 按钮跟原型其它按钮一样走 inline onclick → 必须挂到 window（见下）
+     - 跳转不在这里做 —— core 不认识路由，通过 hooks 交给接入方
+     - 去程/回程的凭据格式见 modules/sandbox/data/runHandoff.ts
+   注意：下面刻意不写内联处理器里的引号（让按钮从 data-* 读参数），
+   因为这个 bridge 本身是模板字符串，写 \' 会被提前解成 ' 而生成出坏代码。 */
+
+/** 「进入沙箱运行」按钮 —— 这道题在沙箱里没有环境时返回空串，按钮不出现 */
+export function sandboxRunBtn(qn) {
+  if (!sandboxReady()) return ''
+  var q = QUIZ[qn] || {}
+  return '<button class="abtn pri" onclick="openSandboxRun(' + qn + ')">进入沙箱运行（' + esc(q.codeName || 'main.py') + '）</button>'
+}
+
+/** inline onclick 的两个入口 —— 原型那套 HTML 只在 window 上找名字 */
+export function openSandboxRun(qn) { gotoSandboxRun(qn) }
+export function openSandboxArtifacts(sandboxId) { gotoSandboxArtifacts(sandboxId) }
+
+/** 沙箱跑完的回执 → 一条对话消息：退出码 + 产物清单 + 回沙箱的入口 */
+export function pushSandboxResult(rcp) {
+  if (!rcp) return
+  var files = rcp.files || []
+  var fmt = function (n) {
+    if (!n) return ''
+    if (n < 1024) return n + ' B'
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB'
+    return (n / 1048576).toFixed(1) + ' MB'
+  }
+  var list = files.length
+    ? '<ul class="sb-files">' + files.map(function (f) {
+        return '<li><code>' + esc(f.path) + '</code><span>' + fmt(f.size) + '</span></li>'
+      }).join('') + '</ul>'
+    : '<p>这一趟没有产出文件。</p>'
+  var code = (rcp.exitCode === null || rcp.exitCode === undefined) ? '未知' : rcp.exitCode
+  pushMsg({ who: 'ai', html:
+    '<h4>沙箱运行完成 · ' + esc(rcp.command || 'main.py') + '</h4>' +
+    '<p>退出码 <b>' + esc(String(code)) + '</b> · 产出 <b>' + files.length + '</b> 个文件。它们留在沙箱会话里，清单已经同步回这条对话。</p>' +
+    list +
+    '<div class="run-acts"><button class="abtn pri" data-sb="' + esc(rcp.sandboxId || '') + '" onclick="openSandboxArtifacts(this.dataset.sb)">在沙箱中查看产物</button></div>' +
+    '<p class="next">下一步：告诉我要怎么解读这批结果，或者直接说「继续」推进流程。</p>'
+  }, mkey())
+}
+
+/* ── 真实分析通道（非原型原码，本轮新增）─────────────────────────────────
+
+   把 2026 国赛 C 题那条「分析 → 候选模型」从**写死的剧本**换成**智能体实时生成**。
+   三道纪律：
+     - 内置剧本一行不改：取不到真实内容时原样走它，它是永久的兜底
+     - 页内标注来源：真实 / 内置要看得出来，不把生成内容说成预设内容
+     - 只在这一层动手：core 段里的原型逻辑仍逐字未改（除几处标了「~接入改动」的开口）
+
+   与沙箱那套的区别：沙箱解决「怎么跑代码」，这里解决「分析和候选从哪来」。 */
+
+/** 四问的中文序号，用来拼「问题一」这种说法 */
+function analysisCnAt(i){ return (QUIZ[i]&&QUIZ[i].cn)||String(i+1); }
+
+/**
+ * 这一步挂哪几张产物卡。
+ *
+ * 内置剧本每一步给两张：一张分析卡（点开右侧文档）+ 一张可视化演示卡，
+ * 并靠 auto:'animation' 自动弹出演示抽屉。真实通道顶掉的是**分析正文**，
+ * 不是这两件事：
+ *   - 分析卡必须留着 —— 它是打开真实产物文档的唯一入口，正文由
+ *     artBody('analysis') 换成智能体的文档（见 analysisLiveBody）
+ *   - 演示卡原样保留 —— 演示是平台能力，不算被替换
+ *   - 自动弹出照旧 —— 那是既有流程行为
+ */
+function analysisArts(scope,qi,base){
+  var kept=(base&&base.length)
+    ? base.filter(function(a){ return a.type==='animation'; })
+    : [];
+  var title=scope==='global'?'全局分析 · 智能体生成':('问题'+analysisCnAt(qi)+' · 问题分析');
+  var sub=scope==='global'
+    ? '题意 · 数据 · 约束 · 四问关系（按题面生成）'
+    : '目标 · 约束 · 易错点（按题面生成）';
+  return [AR('analysis',title,sub)].concat(kept);
+}
+
+/**
+ * 当前这道题该用哪份题面（内置真题用内置题面，用户自己输入的题目用用户文本）。
+ *
+ * ⚠️ state.detailId 只在「从详情页进入」时才是本道题的题号。它是个全局状态，
+ *    看完 C 题详情页再回首页输入自己的题时，它还留着 'p3' —— 无条件传进去
+ *    会让内置 C 题题面顶掉用户刚输入的题面。所以只认 fromDetail 这一种情况。
+ */
+function analysisRef(title,fromDetail){
+  var H=getAnalysisHooks(); if(!H) return null;
+  return H.resolveCase(fromDetail?(state.detailId||''):'', title||state.workTitle||'', !!fromDetail);
+}
+
+/** 读题等待气泡：进度 + 跳出口 + 附件口径的实话 */
+function analysisWaitHTML(ref){
+  var H=getAnalysisHooks();
+  var st=H?H.status():'idle';
+  var line=st==='running'?'':'正在准备工作区…';
+  if(st==='running'&&H&&H.progressText) line=H.progressText()||line;
+  return '<h4>正在读题并生成分析</h4>'+
+    '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。</p>'+
+    '<p class="src-note">附件内容本次没有随请求提交，智能体会按「未读取」如实登记，不会凭文件名推测里面的数据。</p>'+
+    '<p class="an-meter">'+esc(line)+'</p>'+
+    '<div class="run-acts"><button class="abtn gh an-skip">跳过等待，先用内置演示</button></div>';
+}
+
+/**
+ * 进工作台时的读题闸门。
+ *
+ * 一次 run 覆盖四个问题，所以只在入口等一次；后面每一步读的都是同一份缓存，
+ * 不会再等第二次。失败 / 超时 / 用户点跳过，都直接放行走内置剧本。
+ */
+export function analysisBoot(title,fromDetail,cb){
+  var H=getAnalysisHooks();
+  if(!H){ cb(); return; }
+  var ref=analysisRef(title,fromDetail);
+  if(!ref){ cb(); return; }
+
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+analysisWaitHTML(ref)+'</div></div>';
+  $('stream-in').appendChild(el);
+  scrollBottom();
+
+  var done=false, timer=null;
+  function finish(){
+    if(done) return; done=true;
+    if(timer) clearInterval(timer);
+    el.remove();
+    cb();
+  }
+  var skipBtn=el.querySelector('.an-skip');
+  if(skipBtn) skipBtn.addEventListener('click',function(){ H.skip(); });
+
+  /* 刷新后产物可能已经在会话里 —— 先试读；读到就不烧模型调用 */
+  H.reuse(ref).then(function(ok){
+    if(done) return;
+    if(ok) finish(); else H.start(ref);
+  }).catch(function(){ if(!done) H.start(ref); });
+
+  timer=setInterval(function(){
+    var st=H.status();
+    var t=el.querySelector('.txt');
+    if(t) t.innerHTML=analysisWaitHTML(ref);
+    scrollBottom();
+    if(st==='done'||st==='failed'){
+      if(st==='failed'){
+        /* 回落要说清原因 —— 否则用户会把内置剧本当成智能体生成的结果 */
+        var why=H.failureText()||'';
+        pushMsg({who:'ai',html:'<h4>先按内置演示剧本接着走</h4>'+
+          '<p>智能体这条通道这次没拿到分析结果，下面按平台内置的演示剧本继续，流程本身不受影响。</p>'+
+          (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
+      }
+      finish();
+    }
+  },700);
+}
+
+/** 取某一步的真实分析；未就绪返回 null（调用方用内置剧本） */
+export function analysisSlice(scope,qi){
+  var H=getAnalysisHooks();
+  if(!H||H.status()!=='done') return null;
+  var opts={step:0,cnAt:analysisCnAt}, base=[];
+  if(scope==='global'){
+    base=INTRO_NODE.arts;
+  }else{
+    var q=QUIZ[qi]; if(!q) return null;
+    opts.step=q.step;
+    base=q.analysis&&q.analysis.arts;
+  }
+  var t=H.takeContent(scope,qi,opts);
+  if(!t||!t.html) return null;
+  var arts=analysisArts(scope,qi,base);
+  var node={who:'ai',step:opts.step,html:t.html,arts:arts,chips:t.chips};
+  /* 演示自动弹出是既有流程行为，真实通道下照旧 */
+  var hasAnim=arts.some(function(a){ return a.type==='animation'; });
+  if(hasAnim) node.auto='animation';
+  return node;
+}
+
+/** 候选模型：候选取自 solution_map，形状与内置 picks 一致（所以下游不用改） */
+export function analysisPicksNode(q){
+  var H=getAnalysisHooks();
+  if(!H||H.status()!=='done') return null;
+  var picks=H.takePicks(qi,{step:q.step,cnAt:analysisCnAt});
+  if(!picks||!picks.length) return null;
+  return {step:q.step,key:q.key+'_r'+pickRound,
+    html:'<h4>'+esc(q.picksTitle)+'</h4>'+H.picksNote()+
+      '<p>下面这些方案都能走通，差别在严谨程度与可扩展性。我不替你拍板，点一张卡片右侧的「选它」：</p>'+
+      '<p class="next">下一步：可以先看看要不要对比；确定后就点一张卡片右侧的「选它」。</p>',
+    picks:picks};
+}
+
+/** 代码那一步的来源说明：分析由智能体生成，代码这一步仍走内置通道 */
+export function analysisCodeNote(){
+  var H=getAnalysisHooks(); if(!H) return '';
+  return H.codeNote()||'';
+}
+
+/** 产物抽屉里的真实文档；没有真实产物返回空串，抽屉回落到原有内容 */
+export function analysisLiveBody(type){
+  var H=getAnalysisHooks(); if(!H) return '';
+  return H.liveDoc(type)||'';
 }
 
 /** 把原型那一整套全局函数还原到 window。
@@ -3439,6 +3659,8 @@ export function installPrototypeGlobals() {
     "miniHTML": miniHTML,
     "setMiniTab": setMiniTab,
     "autoGrow": autoGrow,
+    'openSandboxRun': openSandboxRun,
+    'openSandboxArtifacts': openSandboxArtifacts,
   }
   Object.assign(w, fns)
   w.__smyyPrototype = { installed: true, count: 162 }

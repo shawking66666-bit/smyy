@@ -168,7 +168,13 @@ export const useSandboxStore = defineStore('sandbox', () => {
         abortCtl = new AbortController()
         const res = await runAgui(
           AGENT_ID,
-          { threadId: opts.threadId, runId: opts.runId, messages: [{ role: 'user', content: trimmed }] },
+          {
+            threadId: opts.threadId,
+            runId: opts.runId,
+            // ⚠️ id 不是可有可无的：后端 RunAgentInput 反序列化要求每条消息都带 id，
+            // 少一个就直接 400（实测），整条 SSE 流一个事件都读不到。
+            messages: [{ id: `u-${now}`, role: 'user', content: trimmed }],
+          },
           abortCtl.signal,
         )
         await parseAguiStream(res, handleEvent, abortCtl.signal)

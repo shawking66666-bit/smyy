@@ -10,7 +10,7 @@
 
     <div v-if="isMock" class="mock-note">
       <span class="mock-flag">MOCK 演示数据</span>
-      <span>后端接口需要登录态，登录模块尚未接入 —— 当前以本地数据演示完整交互。</span>
+      <span>当前是本地演示模式（VITE_SANDBOX_MODE=mock）：界面与交互完整，但不连后端、数据是假的。要看真实环境，把 .env.local 里这一项切成 real。</span>
     </div>
 
     <!-- 代码台入口：不经智能体就能跑，是当前唯一可立即验证的通道 -->
