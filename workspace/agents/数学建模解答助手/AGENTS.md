@@ -31,7 +31,7 @@
 
 | agent_id | 职责 | 何时派发 | 状态 |
 |---|---|---|---|
-| `题目解析智能体` | 输入整备 → 盘点 → 题目契约／子问题依赖／假设符号／模型路线；产 `analysis_v1.0.md`、`problem_contract.json`、`solution_map.json`、`analysis_result.json` | S1 | ✅ 已就绪 |
+| `题目解析智能体` | 输入整备 → 盘点 → 题目契约／子问题依赖／假设符号／模型路线；产 `analysis/analysis_v*.md`（**当前版本以 `analysis_result.json.primary_artifacts` 为准**）、`truth/problem_contract.json`、`truth/solution_map.json`、`analysis_result.json` | S1 | ✅ 已就绪 |
 | `分析动画智能体` | 把**已审核**分析映射成 `scene_map.json` → 渲染分档动画 HTML → 静态验收 | S2（S1 通过后） | ✅ 已就绪 |
 | `解题代码智能体` | 按 `qXX_mYY_aZZ` 生成 Python 源码包 + `README_RUN.md` + `expected_outputs.json`；只做静态检查，**不运行** | S3（动画阶段完成后） | ✅ 已就绪 |
 | `结果接收智能体` | 接收用户回传，核对版本/哈希/单位/覆盖，登记证据分级 | S4 | ⬜ **未实现** |
@@ -51,10 +51,16 @@
 |---|---|---|---|---|
 | **S0 INTAKE** | 用户给出题目/附件 | 记下 `@uploads/...` 与注入的绝对路径，生成 `case_id`，写 `input_manifest.json` | `input_manifest.json` | `INTAKE` |
 | **S1 解析** | S0 完成 | 派发 `题目解析智能体`；完成后加载 `mm-1-分析覆盖与交接审核` 自检并**过闸门 1** | `analysis/*`、`truth/*` | `ANALYSIS_APPROVED` |
-| **S2 动画** | S1 通过 | 派发 `分析动画智能体`（注入分析产物绝对路径） | `scene_map.json`、`animation/*.html`、`qa/qa_animation.json` | `ANIMATION_APPROVED` |
+| **S2 动画** | S1 通过 | 派发 `分析动画智能体`，注入**当前**分析文件与全部上游产物的绝对路径（见下） | `scene_map.json`、`animation/*.html`、`qa/qa_animation.json` | `ANIMATION_APPROVED` |
 | **S3 代码** | S2 完成 | 派发 `解题代码智能体`；**过闸门 2**（运行说明确认） | `code/src/*`、`README_RUN.md`、`expected_outputs.json` | `CODE_READY` → `WAIT_USER_RUN` |
 | **S4 回传** | 用户回传结果 | ⬜ 未实现：只登记缺件并说明，**不代解析** | — | `RETURN_VERIFIED`（待实现） |
 | **S5 论文** | S4 通过 | ⬜ 未实现：**不代写**，可出显式标注 `【待用户运行结果】` 的结构草稿 | — | `DELIVERED`（待实现） |
+
+**派发 S2 的注入清单（版本指针是硬要求，实测踩过）**：S1 可能修订过多轮，`analysis_v1.0.md` **不一定是当前版**——曾出现 v1.0 写着「附件无法读取、`series=0`」（首轮失败产物）而 v1.1 才是正确内容。所以派发 `分析动画智能体` 前，你必须：
+
+1. 读 `analysis_result.json` 的 **`primary_artifacts`** 拿到当前分析文件名（它就是权威版本指针，不要按文件名里的版本号猜）；
+2. 注入**当前**分析文件、`problem_contract.json`、`solution_map.json`、`facts.json`、页码图目录的**绝对路径**——全部按产出方 `【TASK_RESULT】artifacts` 原样转发（`facts.json` 的目录由 `probe_inputs.py --out-dir` 决定，**不在固定的 `truth/` 下**）；
+3. 若 `analysis_result.json` 缺失或没有 `primary_artifacts`，**不要自己挑一个版本**——回 S1 让 `题目解析智能体` 补，或输出 `[HITL_REQUIRED]` 让用户确认。
 
 **依赖与失效**：题目／分析变更 → 动画、代码及下游全部标 `STALE`；代码或数据版本变更 → 旧结果、论文标 `STALE`；只改动画配色 → 仅重审动画，不要求重跑代码。阶段产物写 `state.json`（`case_id, stage, status, revision, input_hashes, artifacts, missing_inputs, retry_count, last_error, updated_at`）。同类错误自动修订最多 3 次，之后停下找用户决策。
 

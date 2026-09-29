@@ -46,7 +46,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 **实测命中路径**：`<运行态根>\.harness\skills\mm-2-Web动画实现规范\scripts` —— 平台把定义区的 skills 物化到运行态根的 `.harness\skills\` 下，而 `execute` 的 cwd 正是运行态根，所以 `.harness\skills\...` 这种**相对写法在 shell 里也能直接用**。
 
-- 若 `glob_files` 同时命中定义区与物化副本，**优先用 `.harness\skills\` 那条**（shell 直接可达）。
+- 若 `glob_files` 同时命中定义区与物化副本，**先试 `.harness\skills\` 那条**（shell 直接可达）；**若读不到就回退用定义区 `skills\` 那条**，并把回退记进 `[进度]` 行的 `下步`。实测两种情形都出现过：S1 首轮曾报「`.harness/...` 路径读取失败，但 `skills/...` 路径可用」。**不要因为一条读不到就停下或改写脚本**——两条路径指的是同一份内容。
 - 命中后记为 **`MM2_SCRIPTS`**（该目录含 `run.cmd`、`render_animation.py`、`probe_inputs.py`、`prepare_input.py`、`install_deps.py`、`modules\`）；`MM2_ACCEPT` 同理用 `glob_files(pattern="**/check_animation.py")` 找。
 - **`MM2_SCRIPTS` 是三个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `render_animation.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查。谁都不需要各自复制一份脚本。
 - 两个值**本轮内复用**，不要每一步重新探测。
@@ -73,6 +73,7 @@ sh <MM2_SCRIPTS>/run.sh <脚本名.py> [参数...]
 
 ## 五、产物与登记
 
-- 建议的会话内目录（相对路径）：`input_manifest.json`、`analysis/`（盘点摘要与 scene_map）、`truth/facts.json`、`animation/`（分档 HTML 与质量报告）、`qa/`、`logs/`。
+- 建议的会话内目录（相对路径）：`input_manifest.json`、`input/`（整备后的题目目录）、`analysis/`（盘点摘要、`facts.json`、页码图与 scene_map）、`truth/`（问题契约与模型路线）、`animation/`（分档 HTML 与质量报告）、`qa/`、`logs/`。
+- **`facts.json` 的位置由 `probe_inputs.py --out-dir` 决定，没有固定值**：实测落在 `analysis/`（不是 `truth/`）。`facts.json`／`input_digest.md`／`pages/` 与 `--out-dir` 同目录，消费方一律用父任务注入或产出方 `artifacts` 登记的实际路径，**不要按文件名假定目录**。
 - 交付给用户看的东西一律放 `animation/`，它是唯一"可交付"目录；`qa/`、`logs/` 是审计用。
 - 每个真实产出的文件都要逐条登记到 `【TASK_RESULT】artifacts`，写法见 `mm-0-产物交接协议`。

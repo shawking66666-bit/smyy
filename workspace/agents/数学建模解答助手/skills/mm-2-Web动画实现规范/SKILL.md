@@ -21,10 +21,11 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 ## 二、渲染
 
 ```
-<MM2_SCRIPTS>\run.cmd render_animation.py --scene-map "<运行态根>\<自身会话目录>\analysis\scene_map.json" --problem "<题目目录或题目 PDF 的绝对路径>" --facts "<运行态根>\<自身会话目录>\truth\facts.json" --out-dir "<运行态根>\<自身会话目录>\animation"
+<MM2_SCRIPTS>\run.cmd render_animation.py --scene-map "<运行态根>\<自身会话目录>\analysis\scene_map.json" --problem "<题目目录或题目 PDF 的绝对路径>" --facts "<probe_inputs.py 的 --out-dir 下的 facts.json 绝对路径>" --out-dir "<运行态根>\<自身会话目录>\animation"
 ```
 
-- `--facts` 缺省时脚本会从题目附件现算，但**推荐显式传入** `probe_inputs.py` 产出的那份，保证与场景映射用的是同一批事实。
+- `--facts` **必须显式传入** `probe_inputs.py` 产出的那份，保证与场景映射用的是同一批事实。它的位置**由 `probe_inputs.py --out-dir` 决定，不固定在 `truth/` 下**——实测落在 `analysis/facts.json`。路径取父任务注入或上游 `artifacts` 登记的实际值，别按文件名猜目录。
+- `--facts` 缺省时脚本会从题目附件现算。**注意这条回退不会报错**：路径写错时会静默走"现算"，得到的事实与 scene_map 引用的键名可能对不上——所以写完命令先确认该文件真实存在（`glob_files` 或 `list_files`）。
 - `--title` 可覆盖标题；缺省用 `scene_map.title`。
 - `--deterministic` 不用 scene_map，直接由题面与事实生成一版可审计产物（**链路自测**用，不是交付物）。
 
