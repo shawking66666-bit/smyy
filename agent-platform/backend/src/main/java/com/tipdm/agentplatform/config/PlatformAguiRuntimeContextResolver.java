@@ -185,12 +185,14 @@ public class PlatformAguiRuntimeContextResolver implements AguiRuntimeContextRes
             }
             String baseUrl = data.get("base_url") == null ? null : data.get("base_url").toString();
             String modelName = model.toString().trim();
+            // cacheKey 必须含 provider：凭证 type 被修正（如 dashscope→openai）后协议跟着变，
+            // 若 key 不含 provider，装配缓存会命中旧的错协议实例（404 复现）。
             RunModelSelection.set(new RunModelSelection(
                     provider,
                     modelName,
                     apiKey,
                     baseUrl == null || baseUrl.isBlank() ? null : baseUrl.trim(),
-                    credentialId + "|" + modelName + "|" + Integer.toHexString(apiKey.hashCode())));
+                    credentialId + "|" + provider + "|" + modelName + "|" + Integer.toHexString(apiKey.hashCode())));
         } catch (RuntimeException e) {
             // 失败路径同样不能把 ThreadLocal 留给同线程的下一个 run
             RunModelSelection.clear();

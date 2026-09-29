@@ -30,9 +30,20 @@
       <button class="btn tiny" @click="reload">刷新产物</button>
     </div>
 
+    <!-- 交接单提示条：只有从站点对话「进入沙箱运行」过来时才有 -->
+    <div v-if="req" class="handoff" :class="{ done: delivered }">
+      <span class="hd-tag">{{ delivered ? '产物已回传' : '来自对话' }}</span>
+      <span class="hd-text">
+        {{ req.qLabel }} · {{ req.codeName }}
+        <em v-if="delivered">已生成 {{ fileCount }} 个产物，回到对话就能看到清单</em>
+        <em v-else>运行指令已填进左下输入框，确认后点发送</em>
+      </span>
+      <button class="btn tiny" @click="backToTalk">返回对话</button>
+    </div>
+
     <!-- 三栏 -->
     <div class="wb-body">
-      <ChatPanel />
+      <ChatPanel :prefill="req?.instruction ?? ''" />
       <RunPanel />
       <ArtifactPanel />
     </div>
@@ -44,11 +55,18 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import ArtifactPanel from '@/modules/sandbox/components/ArtifactPanel.vue'
 import ChatPanel from '@/modules/sandbox/components/ChatPanel.vue'
 import FileBar from '@/modules/sandbox/components/FileBar.vue'
 import RunPanel from '@/modules/sandbox/components/RunPanel.vue'
+import {
+  clearRequest,
+  putReceipt,
+  requestFor,
+  type HandoffRequest,
+} from '@/modules/sandbox/data/runHandoff'
 import { findProblem } from '@/modules/sandbox/data/problems'
 import { useProblemSessionStore } from '@/modules/sandbox/stores/problemSession'
 import { useSandboxStore } from '@/modules/sandbox/stores/sandbox'
@@ -57,9 +75,18 @@ const props = defineProps<{ problemId: string }>()
 
 const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
+const router = useRouter()
 
 const problem = computed(() => findProblem(props.problemId))
 const activeQ = ref(problem.value?.questions[0] ?? '问题一')
+
+/* ── 交接单（只有从站点对话派过来时才有）────────────────────────────
+   在 setup 里同步读，不走 bind() 那套异步流程 —— ChatPanel 是在本组件
+   首次渲染时就挂上的，异步读会让预填晚一拍、到不了输入框。 */
+const req = ref<HandoffRequest | null>(requestFor(props.problemId))
+/** 回执是否已经交出去（决定提示条文案） */
+const delivered = ref(false)
+const fileCount = computed(() => sandbox.tree?.length ?? 0)
 
 const stateText = computed(() => {
   if (sandbox.state === 'running') return '运行中'
@@ -77,6 +104,37 @@ function reload(): void {
   void sandbox.refreshTree()
   void sandbox.loadAttachments()
 }
+
+/** 回到站点那条对话 —— 这次运行的产物该回去的地方 */
+function backToTalk(): void {
+  // 没跑过就把去程单撤掉，免得下次进沙箱又冒出一条过期的「来自对话」
+  if (!delivered.value) clearRequest()
+  void router.push('/work')
+}
+
+/**
+ * 跑完一次，把产物写成回执，交给对话那边取走。
+ *
+ * 同时盯着 tree：`send()` 是「先置 idle，再 await refreshTree()」，
+ * 只盯 state 会在产物树还没拉回来时就落笔，回执里就成了一份空清单。
+ * 重复写是幂等的（同一份内容反复覆盖），所以不怕多触发几次。
+ */
+function writeReceipt(): void {
+  if (!req.value) return
+  if (sandbox.state !== 'idle' || !sandbox.hasExecuted) return
+  const last = sandbox.latestExec
+  putReceipt({
+    sandboxId: props.problemId,
+    qLabel: req.value.qLabel,
+    command: last?.command || req.value.codeName,
+    exitCode: last?.exitCode ?? null,
+    files: (sandbox.tree ?? []).map((n) => ({ path: n.name, size: n.size ?? 0 })),
+    at: Date.now(),
+  })
+  delivered.value = true
+}
+
+watch(() => [sandbox.state, sandbox.tree], writeReceipt)
 
 // 切题时重绑（切问题 Tab 不触发这里 —— 这是关键）
 watch(() => props.problemId, () => void bind(), { immediate: true })
@@ -213,6 +271,46 @@ onBeforeUnmount(() => sandbox.detach())
 @media (max-width: 1180px) {
   .wb-body {
     grid-template-columns: 1fr;
+  }
+}
+
+/* 交接单提示条：与 .sess-bar 同款底子；产物回传后转成绿调，一眼看出这趟跑完了 */
+.handoff {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 18px;
+  background: var(--c-bg);
+  border-bottom: 1px solid var(--c-line);
+  font-size: 12px;
+  color: var(--c-ink-2);
+  flex-shrink: 0;
+
+  .hd-tag {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--c-primary);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .hd-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    em {
+      font-style: normal;
+      color: var(--c-muted);
+      margin-left: 6px;
+    }
+  }
+
+  &.done {
+    background: var(--c-primary-soft);
   }
 }
 </style>

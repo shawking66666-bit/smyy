@@ -782,3 +782,27 @@ pre.code .c-str{color:#9BE0B4}
   --ink-2: var(--c-ink-2);
   --line: var(--c-line);
 }
+
+
+/* ==================================================================
+   沙箱桥接样式（本次迁移新增）
+
+   回执消息里那份产物清单。为什么不放在 Vue 组件的 <style scoped> 里：
+   这条消息是 core.ts 在运行时插进对话区的，编译期没有 scoped 属性，
+   scoped 样式对它一律不生效。
+   ================================================================== */
+.sb-files { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.sb-files li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.sb-files li code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink); }
+.sb-files li span { flex-shrink: 0; color: var(--ink-3); font-size: 11px; }
+
+/* ==================================================================
+   真实分析通道样式（本轮新增）
+
+   两处：① 每一条消息顶部的「本节由智能体实时生成 / 本节为内置剧本」来源标注；
+        ② 读题等待气泡里的进度行（已用时、工具调用次数）。
+   同样不能放进 Vue 的 scoped 样式 —— 这些节点是 core.ts 运行时插入的。
+   ================================================================== */
+.src-note { margin: 4px 0 10px; padding: 6px 10px; border-left: 3px solid var(--c-primary, #12a594); border-radius: 0 6px 6px 0; background: var(--blue-50, #effaf8); color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; }
+.src-note b { color: var(--ink, #0b2e36); }
+.an-meter { margin: 4px 0 0; color: var(--ink-3, #57727c); font-size: 12px; font-variant-numeric: tabular-nums; }

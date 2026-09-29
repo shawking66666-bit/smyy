@@ -45,11 +45,27 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useProblemSessionStore } from '@/modules/sandbox/stores/problemSession'
 import { useSandboxStore } from '@/modules/sandbox/stores/sandbox'
 
+const props = withDefaults(defineProps<{ prefill?: string }>(), { prefill: '' })
+
 const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
 
-const draft = ref('')
+/**
+ * 输入框内容。
+ *
+ * 初始值来自 `prefill` —— 从站点对话「进入沙箱运行」过来时，那边会把
+ * 「跑哪个文件」写成一句话带过来；用户确认一眼再点发送，比空着框子凭记忆打要好。
+ * 只在 prefill 变化时覆盖：用户自己敲的内容不会被抹掉。
+ */
+const draft = ref(props.prefill)
 const scroller = ref<HTMLElement | null>(null)
+
+watch(
+  () => props.prefill,
+  (v) => {
+    if (v) draft.value = v
+  },
+)
 
 const canSend = computed(() => draft.value.trim().length > 0 && sandbox.state !== 'running')
 

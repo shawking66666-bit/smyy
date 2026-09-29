@@ -2,18 +2,16 @@ spring:
   application:
     name: agent-platform
 
-  # 启动时自动读取仓库根的 .env（Java properties 格式），免去手工 export/加载那一步。
-  # 为什么要写三条：不同启动方式的「当前目录」不一样，用 optional: 让不存在的条目静默跳过——
-  #   java -jar dist/...（在 E:\smyy 下跑）        → ./.env
-  #   mvn spring-boot:run（在 backend/ 下跑）      → ../../.env
-  #   在 agent-platform/ 下跑                      → ../.env
-  # 优先级：真实环境变量 / 命令行参数 **高于** 这些文件，所以 .env 只是兜底，环境变量仍可覆盖。
-  # ⚠ .env 里写 Windows 路径请用正斜杠（E:/smyy/workspace）——properties 格式会把 \t \n \s 当转义符吃掉。
+  # 启动时自动读取 .env（Java properties 格式），免去手工 export/加载那一步。
+  # 只认**绝对路径**：相对路径（./ .env、../../.env …）跟着启动目录（cwd）跑，
+  #   IDE / mvn / java -jar 三种启动方式的 cwd 各不相同，会读不到或读到别的文件。
+  # 换机器、换目录就改这一行；不想改文件可用 SPRING_CONFIG_IMPORT 环境变量覆盖，
+  #   或直接把 .env 的键导成真实环境变量（环境变量 / 命令行参数优先级更高）。
+  # ⚠ .env 里的 Windows 路径请用正斜杠（E:/数模演易/smyy/workspace）——properties 会把 \t \n \s 当转义符吃掉；
+  #    值中若含中文必须写 \uXXXX（.env 按 ISO-8859-1 解码，直接写中文会变乱码）。
   config:
     import:
-      - optional:file:./.env[.properties]
-      - optional:file:../../.env[.properties]
-      - optional:file:../.env[.properties]
+      - optional:file:E:/数模演易/smyy/.env[.properties]
 
   datasource:
     # 默认指向 192.168.1.245 上常驻的 PostgreSQL（本包自带的库，Flyway 版本 v53）。
@@ -89,7 +87,9 @@ agentscope:
     reconnect-max-delay: ${AGENTSCOPE_STUDIO_RECONNECT_MAX_DELAY:5s}
 
 agent-platform:
-  workspace-root: ${AGENT_PLATFORM_WORKSPACE_ROOT:${user.dir}/workspace}
+  # 工作区根：用**绝对路径**兜底，不再用 ${user.dir}/workspace（那会随启动目录而变）。
+  # 仍可被 .env 的 AGENT_PLATFORM_WORKSPACE_ROOT 或真实环境变量覆盖。
+  workspace-root: ${AGENT_PLATFORM_WORKSPACE_ROOT:E:/数模演易/smyy/workspace}
   # 产物目录名，所有生成内容统一写入该目录（相对路径 artifacts/<业务名>/<文件名>）
   # 注意：智能体定义中硬编码的目录名需同步修改
   artifacts-dir: ${AGENT_PLATFORM_ARTIFACTS_DIR:artifacts}

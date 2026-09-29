@@ -23,6 +23,7 @@
       <button id="nv-home" class="on" onclick="go('home')">首页</button>
       <button id="nv-mine" onclick="go('mine')">我的成果</button>
       <button id="nv-work" style="display:none" onclick="go('work')">工作台</button>
+      <button id="nav-sandbox" @click="goSandbox">沙箱</button>
     </nav>
     <div class="nav-right">
       <template v-if="!userStore.isLogged">
@@ -122,6 +123,10 @@
         <button class="w o" onclick="openWorkFromDetail()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
           在平台复现一遍
+        </button>
+        <button class="w" @click="enterSandbox">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 9h20M6 14h2M11 14h2"/></svg>
+          进入沙箱环境
         </button>
         <button class="w" onclick="toast('指导书下载为演示功能')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
@@ -261,10 +266,19 @@ import { onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
-import { setPrototypeNavHooks } from '@/legacy/prototype/hooks'
+import { setPrototypeAnalysisHooks, setPrototypeNavHooks } from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 import { useUserStore } from '@/modules/auth/stores/user'
+import { createAnalysisHooks } from '@/modules/analysis/hooks'
+import {
+  clearRequest,
+  putRequest,
+  saveStreamSnapshot,
+  takeReceipt,
+  takeStreamSnapshot,
+} from '@/modules/sandbox/data/runHandoff'
+import { sandboxIdOf } from '@/modules/sandbox/data/problemMap'
 
 const route = useRoute()
 const router = useRouter()
@@ -292,7 +306,47 @@ setPrototypeNavHooks({
       syncing = false
     })
   },
+
+  /* ── 沙箱衔接（本轮新增）──────────────────────────────────────────────
+     对话里代码生成好之后给一条通往真沙箱的路，跑完的产物再回到这条对话。
+     这里只负责「跳转 + 记交接单」，消息长什么样由 core.ts 的桥接层决定；
+     产物回执的读取放在 onMounted 里（见 deliverSandboxReceipt）。 */
+
+  /** 当前这道题在真沙箱里有没有环境 —— 决定「进入沙箱运行」按钮出不出现 */
+  sandboxReady: () => sandboxIdOf(core.state.detailId) !== '',
+
+  /** 「进入沙箱运行」：写下交接单再过去，沙箱那边据此预填运行指令 */
+  gotoSandboxRun: (qn) => {
+    const sid = sandboxIdOf(core.state.detailId)
+    if (!sid) {
+      core.toast('这道题的沙箱环境还没有开放，先用上面的演示流程走一遍', '')
+      return
+    }
+    const q = core.QUIZ[qn] ?? {}
+    putRequest({
+      protoId: String(core.state.detailId ?? ''),
+      sandboxId: sid,
+      qn,
+      qLabel: q.cn ? `问题${q.cn}` : `第 ${qn + 1} 问`,
+      codeName: q.codeName || 'main.py',
+      instruction: `运行 ${q.codeName || 'main.py'}，把结果写进产物目录`,
+      at: Date.now(),
+    })
+    leaveTalk()
+    void router.push('/sandbox/work/' + sid)
+  },
+
+  /** 对话里那张回执卡片的「在沙箱中查看产物」 */
+  gotoSandboxArtifacts: (sandboxId) => {
+    void router.push('/sandbox/artifacts/' + sandboxId)
+  },
 })
+
+/* ── 真实分析通道（本轮新增）────────────────────────────────────────────
+   注册给 core 用：进 C 题工作台时先让「数模演易」智能体读题并生成分析，
+   分析与候选模型优先用它；未登录、后端不可用、跑失败都自动回落到内置剧本。
+   注册表为空时 core 会当作「没有这条通道」，所以单跑原型逻辑不受影响。 */
+setPrototypeAnalysisHooks(createAnalysisHooks())
 
 /** URL → 视图：直接输网址、刷新、前进后退都要能落到对的视图上 */
 function applyRoute(path: string): void {
@@ -314,18 +368,87 @@ function openLogin(): void {
   void router.push({ name: 'login', query: { redirect: route.fullPath } })
 }
 
+/* ── 沙箱入口（本轮新增）─────────────────────────────────────────────────
+   双轨并存：原型那套演示工作台原样不动，这两个入口通向真沙箱。
+   登录闸门不在按钮上做，交给路由 meta.requiresAuth —— 一个地方管，
+   按钮不必各自判断，也就不会出现「有的入口拦、有的入口不拦」。 */
+
+/**
+ * 离开这条对话去沙箱之前，把对话区存一份。
+ *
+ * 沙箱走的是另一棵组件树（App.vue 里 /sandbox/* 挂的是沙箱外壳），
+ * 一去一回 PrototypeShell 整个重建、对话区跟着空掉 —— 所以走之前留一份。
+ * 快照只活在内存里（见 runHandoff.ts）：刷新后自然失效，
+ * 不会把旧 DOM 贴回一个已经重置的状态上。
+ */
+function leaveTalk(): void {
+  if (core.state.view !== 'work') return
+  const stream = document.getElementById('stream-in')
+  if (stream) saveStreamSnapshot(stream.innerHTML)
+}
+
+/** 顶栏「沙箱」→ 环境列表 */
+function goSandbox(): void {
+  leaveTalk()
+  void router.push('/sandbox')
+}
+
+/** 详情页「进入沙箱环境」→ 该题的真工作台；没有映射说明这道题还没开放 */
+function enterSandbox(): void {
+  const sid = sandboxIdOf(core.state.detailId)
+  if (!sid) {
+    // 第二个参数是图标 HTML。原型里靠 inline onclick 调用，只传一个参数也没事；
+    // 但 core.ts 是 @ts-nocheck 的未类型化 JS，导出后 icon 被推断成必填，
+    // 这里必须显式给个空串（toast 内部就是 icon||''，行为不变）。
+    core.toast('这道题的沙箱环境还没有开放，先用上面的演示流程走一遍', '')
+    return
+  }
+  leaveTalk()
+  void router.push('/sandbox/work/' + sid)
+}
+
 async function onLogout(): Promise<void> {
   await userStore.logout()
   core.go('home')
 }
 
+/** 把走之前存下的对话贴回去（没有快照就什么都不做） */
+function restoreTalkStream(): void {
+  const snap = takeStreamSnapshot()
+  if (!snap) return
+  const box = document.getElementById('stream-in')
+  if (box) box.innerHTML = snap
+}
+
+/**
+ * 把沙箱交回来的运行凭据追加成一条对话消息。
+ * takeReceipt 是「取走即清」—— 否则每次进 /work 都会把同一条再追加一遍。
+ */
+function deliverSandboxReceipt(): void {
+  const rcp = takeReceipt()
+  if (!rcp) return
+  clearRequest()
+  core.pushSandboxResult(rcp)
+}
+
 onMounted(() => {
+  // 沙箱回来时组件会重建。这条对话要不要接续，看的是「走的时候人在哪个视图」，
+  // 而不是回来的 URL —— 用户点顶栏「返回站点」时落的是首页，可这条对话该留着，
+  // 切到工作台就能看见。
+  const wasInWork = core.state.view === 'work'
+
   // 样式按需挂载：原型那 44K 样式是全局的，与沙箱模块有 17 个类名重叠，
   // 直接全局引入会静默改掉沙箱页面观感。详见 styles/prototypeCss.ts。
   mountPrototypeCss()
   // 原型逻辑必须在模板进 DOM 之后启动（它一上来就 $('d-tabs') 找元素）
   bootPrototype()
   applyRoute(route.path)
+
+  // 顺序要紧：先把对话贴回来，再把沙箱的回执接在它后面
+  if (wasInWork) {
+    restoreTalkStream()
+    deliverSandboxReceipt()
+  }
 })
 
 onUnmounted(() => {

@@ -34,26 +34,41 @@ const router = createRouter({
 
     { path: '/login', name: 'login', component: () => import('@/modules/auth/views/LoginView.vue') },
 
-    // ── 沙箱模块（路径原样保留） ──
-    { path: '/sandbox', name: 'envList', component: () => import('@/modules/sandbox/views/EnvListView.vue') },
-    { path: '/sandbox/bench', name: 'codeBench', component: () => import('@/modules/sandbox/views/CodeBenchView.vue') },
+    // ── 沙箱模块（路径原样保留；requiresAuth 是接入站点登录体系时新加的） ──
+    // 沙箱的每个请求都带 Bearer 直连后端，未登录进来只会满屏 401，
+    // 所以统一交给路由守卫拦在门口 —— 与 /mine、/work 同款，不在按钮上各自判断。
+    {
+      path: '/sandbox',
+      name: 'envList',
+      component: () => import('@/modules/sandbox/views/EnvListView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/sandbox/bench',
+      name: 'codeBench',
+      component: () => import('@/modules/sandbox/views/CodeBenchView.vue'),
+      meta: { requiresAuth: true },
+    },
     {
       path: '/sandbox/work/:problemId',
       name: 'workbench',
       component: () => import('@/modules/sandbox/views/WorkbenchView.vue'),
       props: true,
+      meta: { requiresAuth: true },
     },
     {
       path: '/sandbox/artifacts/:problemId',
       name: 'artifacts',
       component: () => import('@/modules/sandbox/views/ArtifactView.vue'),
       props: true,
+      meta: { requiresAuth: true },
     },
     {
       path: '/sandbox/editor/:problemId',
       name: 'editor',
       component: () => import('@/modules/sandbox/views/FileEditorView.vue'),
       props: true,
+      meta: { requiresAuth: true },
     },
 
     { path: '/:pathMatch(.*)*', redirect: '/' },
