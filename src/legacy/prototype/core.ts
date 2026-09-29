@@ -1,0 +1,3447 @@
+/* eslint-disable */
+// @ts-nocheck
+import { guardView, syncViewRoute } from './hooks'
+/* ==================================================================
+   原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
+
+   内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
+   改动只有四类，都有据可查：
+     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/anim-shots/*.png
+        的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
+     2. 每个顶层声明加上 export，供桥接层还原到 window。
+     3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：
+        它们在 <script> 里跑时 DOM 已就位，进 ESM 后会在 Vue 挂载前执行并抛异常。
+     4. go() 里加两行：登录闸门 + 路由同步（标了「~迁移改动」）。
+     其余 161 个函数、全部数据，逐字未改。
+
+   为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
+   强类型化要么改写全部代码、要么引入 2000 处 any 注解，两者都会让
+   「行为与原型逐字一致」这件事失去保障。所以本文件先豁免类型检查，
+   由 scripts/port/probe-*.mjs 做真机断言，随后逐函数 Vue 化。
+
+   ⚠ 标了「~待 Vue 化」的函数直接操作 DOM，是后续拆成 Vue 组件的目标；
+     在那之前，它们与 Vue 模板共用同一套 id / class 契约（见 PrototypeShell.vue）。
+   ================================================================== */
+
+
+/* ================= 数据 ================= */
+/* 题库：全部为 2026 年真题（2026 高教社杯国赛 A–E + 2026 MCM/ICM A–F） */
+export let PROBLEMS = [
+  {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
+   desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
+   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart'},
+  {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
+   desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
+   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map'},
+  {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
+   desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
+   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true},
+  {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
+   desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
+   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net'},
+  {id:'p5',title:'SEM 广告投放策略优化',tag:'2026国赛E题',cat:'国赛专科',year:'2026',level:'高职',type:'数据分析',
+   desc:'基于某公司 2025 年 SEM 投放数据构造关键词效益指标，把词划分为黄金 / 重点 / 潜力 / 问题四类，在预算约束下给出选词、出价与投放节奏最优策略。',
+   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter'},
+  {id:'p6',title:'智能手机电池耗电建模',tag:'2026美赛A题',cat:'美赛MCM',year:'2026',level:'本科',type:'机理建模',
+   desc:'建立锂电池 SOC 的连续时间模型，刻画屏幕亮度、处理器负载、网络活动与温度对耗电的影响，预测不同场景下的剩余可用时间并给出续航建议。',
+   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line'},
+  {id:'p7',title:'太空电梯系统建立月球殖民地',tag:'2026美赛B题',cat:'美赛MCM',year:'2026',level:'本科',type:'优化决策',
+   desc:'比较太空电梯三银河港、传统火箭与两者组合三种方案，计算运送 1 亿公吨物资到月球的时间表与成本，并分析系统失效、水需求与环境影响。',
+   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net'},
+  {id:'p8',title:'舞动明星的数据洞察',tag:'2026美赛C题',cat:'美赛MCM',year:'2026',level:'本科',type:'数据分析',
+   desc:'依据各赛季评委分与淘汰结果反演每位选手的粉丝投票，比较排名法与百分比法对淘汰的影响，并设计一个更公平的投票机制。',
+   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter'},
+  {id:'p9',title:'成功的体育管理',tag:'2026美赛D题',cat:'美赛ICM',year:'2026',level:'本科',type:'优化决策',
+   desc:'为球队老板设计动态决策模型，随战绩与财务变化调整阵容招募与运营策略，量化门票定价、场馆投资等商业决策对球队利润与价值的影响。',
+   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart'},
+  {id:'p10',title:'被动式太阳能遮阳设计',tag:'2026美赛E题',cat:'美赛ICM',year:'2026',level:'本科',type:'机理建模',
+   desc:'为 Sungrove 与 Borealis 两所大学设计被动太阳能遮阳方案，在建筑朝向、窗墙比与热惰性约束下预测太阳得热并优化供暖制冷能耗。',
+   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line'},
+  {id:'p11',title:'生成式 AI 的取舍',tag:'2026美赛F题',cat:'美赛ICM',year:'2026',level:'本科',type:'评价预测',
+   desc:'选取 STEM、技工与艺术三类职业，建立数据驱动模型量化生成式 AI 的岗位替代与增强效应，并据此为不同类型高校给出课程调整建议。',
+   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar'}
+];
+
+export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
+export let TYPES = ['全部','机理建模','优化决策','数据分析','组合优化','搜索仿真','评价预测'];
+export let YEARS = ['全部','2026'];
+
+/* 我的成果 */
+export let WORKS = [
+  {id:'w1',title:'2026 国赛 C 题 · 微网电力调控（我的解答）',tag:'2026国赛C题',
+   time:'2026-09-13 19:42',status:'已完成',share:false,steps:6,
+   models:['混合整数线性规划 MILP','随机森林负荷预测','多阶段滚动 LP'],
+   paper:'微网与外部电网电力调控策略研究 · 初稿 v4',
+   metrics:[['问题一','35126.95 元'],['问题二','1369.18 万元'],['问题三','1535.07 万元']]},
+  {id:'w2',title:'2026 国赛 B 题 · 干扰源定位与清除（我的解答）',tag:'2026国赛B题',
+   time:'2026-09-11 20:08',status:'已完成',share:true,steps:6,
+   models:['交会定位几何模型','正六边形发现点阵','贪心 + 回溯路径'],
+   paper:'无线电干扰源快速定位清除策略 · 初稿 v2',
+   metrics:[['清除率','100%'],['平均用时','412 s'],['正式测试','3 / 3']]},
+  {id:'w3',title:'2026 国赛 D 题 · 时频冲突消解（我的解答）',tag:'2026国赛D题',
+   time:'2026-09-09 15:26',status:'进行中',share:false,steps:3,
+   models:['冲突图模型','0-1 整数规划'],
+   paper:'— 尚未生成 —',
+   metrics:[['检测冲突','297 对'],['新增 C 类','+18'],['撤销计划','7 条']]},
+  {id:'w4',title:'2026 国赛 E 题 · SEM 投放策略（我的解答）',tag:'2026国赛E题',
+   time:'2026-09-05 11:03',status:'已完成',share:false,steps:6,
+   models:['关键词效益指标','K-means 二次校正','CVaR 鲁棒优化'],
+   paper:'SEM 广告投放策略优化研究 · 初稿 v1',
+   metrics:[['黄金词','38 个'],['无效词','890 个'],['预期 ROI','+14.6%']]}
+];
+
+/* ================= 工具 ================= */
+export function $(id){return document.getElementById(id)}
+export function esc(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+export function hl(code){
+  return esc(code)
+    .replace(/(#[^\n]*)/g,'<span class="c-com">$1</span>')
+    .replace(/\b(def|return|import|from|for|in|if|else|elif|while|with|as|class|try|except|lambda|print|and|or|not|None|True|False|np|pd|plt)\b/g,'<span class="c-kw">$1</span>')
+    .replace(/('[^']*'|"[^"]*")/g,'<span class="c-str">$1</span>')
+    .replace(/\b(\d+\.?\d*)\b/g,'<span class="c-num">$1</span>');
+}
+export let toastTimer =null;
+export function toast(msg,icon){
+  var t=$('toast');
+  t.innerHTML=(icon||'')+'<span>'+esc(msg)+'</span>';
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){t.classList.remove('on')},2200);
+}
+export function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+
+/* 封面插画 */
+export let COVER_ICON = {
+  chart:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3 20h18"/><path d="M6 20v-7M11 20V7M16 20v-11M21 20V4"/></svg>',
+  net:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M12 7v6M12 13l-6 3M12 13l6 3" stroke="#fff" stroke-width="1.8"/></svg>',
+  bar:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="12" width="4" height="8"/><rect x="9" y="7" width="4" height="13"/><rect x="15" y="4" width="4" height="16"/></svg>',
+  line:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3 17c4 0 5-9 9-9s5 5 9 3"/></svg>',
+  map:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M9 4L3 7v13l6-3 6 3 6-3V4l-6 3-6-3z"/><path d="M9 4v13M15 7v13"/></svg>',
+  scatter:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="6" cy="15" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="14" cy="12" r="1.6"/><circle cx="18" cy="6" r="1.6"/><path d="M4 19c4-1 6-8 14-12" stroke="#fff" stroke-width="1.6"/></svg>'
+};
+/* ================= 视图切换 ================= */
+export let state = {view:'home',cat:'全部',type:'全部',year:'全部',detailId:null,detailTab:'guide',
+             workTitle:'',workId:'',drawerOpen:false,drawerType:'',openWork:null,envReady:false};
+export let VIEWS = ['home','detail','work','mine'];
+export function go(v){
+  if(v==='work'&&!state.workTitle){ toast('先在首页输入题目'); return; }
+  if(!guardView(v)) return;   /* ~迁移改动：受保护视图先过登录闸门 */
+  state.view=v;
+  VIEWS.forEach(function(x){
+    var el=$('view-'+x);
+    if(el) el.classList.toggle('on',x===v);
+  });
+  $('nv-home').classList.toggle('on',v==='home');
+  $('nv-mine').classList.toggle('on',v==='mine');
+  $('nv-work').style.display=(v==='work')?'block':'none';
+  $('nv-work').classList.toggle('on',v==='work');
+  window.scrollTo(0,0);
+  if(v==='home') startCarousel();
+  if(v==='mine') renderMine();
+  syncViewRoute(v);   /* ~迁移改动：把视图同步进 URL，刷新不丢位置 */
+}
+
+/* ================= 首页：轮播 ================= */
+export function pcardHTML(p){
+  return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
+    '<div class="cover">'+(COVER_ICON[p.cover]||COVER_ICON.chart)+'</div>'+
+    '<span class="ptag">'+
+      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
+      esc(p.tag)+'</span>'+
+    (p.demo?'<span class="ptag" style="margin-left:6px;background:#FFF6DC;color:#B25E00">可进入演示</span>':'')+
+    '<h3>'+esc(p.title)+'</h3>'+
+    '<p>'+esc(p.desc)+'</p>'+
+    '<div class="pfoot">'+
+      '<span>'+fmt(p.views)+' 次浏览</span>'+
+      '<span class="go">查看<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>'+
+    '</div>'+
+  '</button>';
+}
+/* ---------- 首页 Hero 轮播：自动播放 + 按钮 / 圆点 / 鼠标拖拽 ---------- */
+export let CAR =[];
+export let carIdx =0, carPer=3, carMax=0, carStep=312, carTimer=null;
+export function renderCarousel(){
+  var demos=PROBLEMS.filter(function(p){return p.demo});
+  CAR=demos.concat(PROBLEMS.filter(function(p){return !p.demo}));
+  $('car-track').innerHTML=CAR.map(pcardHTML).join('');
+  carMeasure();
+  carRender();
+}
+export function carMeasure(){
+  var v=$('car-view'); if(!v) return;
+  var w=v.clientWidth;
+  if(!w||w<200) w=1176;                       /* 视图未渲染时给一个默认宽度 */
+  carPer=Math.max(1,Math.min(CAR.length,Math.floor((w+16)/carStep)));
+  carMax=Math.max(0,CAR.length-carPer);
+  if(carIdx>carMax) carIdx=carMax;
+}
+export function carRender(){
+  var tr=$('car-track'); if(!tr) return;
+  tr.style.transform='translateX('+(-carIdx*carStep)+'px)';
+  var d=$('car-dots'), h='';
+  for(var i=0;i<=carMax;i++) h+='<i class="'+(i===carIdx?'on':'')+'" onclick="carGo('+i+')"></i>';
+  if(d) d.innerHTML=h;
+  var pv=$('car-prev'), nx=$('car-next');
+  if(pv) pv.disabled=false;
+  if(nx) nx.disabled=false;
+}
+export function carGo(i){ carIdx=Math.max(0,Math.min(carMax,i)); carRender(); startCarousel(); }
+export function carMove(d){
+  carIdx+=d;
+  if(carIdx>carMax) carIdx=0;
+  if(carIdx<0) carIdx=carMax;
+  carRender(); startCarousel();
+}
+export function startCarousel(){
+  stopCarousel();
+  if(!$('car-view')||carMax<=0) return;
+  carTimer=setInterval(function(){
+    if(state.view!=='home') return;
+    carMove(1);
+  },3800);
+}
+export function stopCarousel(){ if(carTimer){clearInterval(carTimer);carTimer=null;} }
+export function installCarouselDrag(){
+  var v=document.getElementById('car-view');
+  var tr=document.getElementById('car-track');
+  if(!v||!tr) return;
+  var down=false, sx=0, moved=false;
+  v.addEventListener('mouseenter',stopCarousel);
+  v.addEventListener('mouseleave',function(){ if(state.view==='home') startCarousel(); });
+  tr.addEventListener('mousedown',function(e){
+    if(e.button!==0) return;
+    down=true; moved=false; sx=e.clientX; tr.classList.add('grabbing'); stopCarousel();
+  });
+  window.addEventListener('mousemove',function(e){
+    if(!down) return;
+    var dx=e.clientX-sx;
+    if(Math.abs(dx)>4) moved=true;
+    tr.style.transform='translateX('+(-carIdx*carStep+dx)+'px)';
+  });
+  window.addEventListener('mouseup',function(e){
+    if(!down) return;
+    down=false; tr.classList.remove('grabbing');
+    var dx=e.clientX-sx;
+    if(Math.abs(dx)>48) carMove(dx<0?1:-1); else carRender();
+    startCarousel();
+  });
+  /* 拖动过程中松手会触发卡片的 click，这里拦截掉 */
+  tr.addEventListener('click',function(e){
+    if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; }
+  },true);
+  /* 触屏滑动 */
+  var tx=0;
+  v.addEventListener('touchstart',function(e){ tx=e.touches[0].clientX; stopCarousel(); },{passive:true});
+  v.addEventListener('touchend',function(e){
+    var dx=(e.changedTouches[0].clientX-tx);
+    if(Math.abs(dx)>40) carMove(dx<0?1:-1);
+    startCarousel();
+  },{passive:true});
+  window.addEventListener('resize',function(){ carMeasure(); carRender(); });
+}
+
+/* ================= 首页：全部赛题筛选 ================= */
+export function frowHTML(label,list,cur,setter){
+  return '<div class="frow">'+
+    '<span class="lbl">'+esc(label)+'</span>'+
+    '<div class="opts">'+
+      list.map(function(v){
+        return '<button class="chip'+(cur===v?' on':'')+'" onclick="'+setter+'(\''+v+'\')">'+esc(v)+'</button>';
+      }).join('')+
+    '</div>'+
+  '</div>';
+}
+export function renderFilters(){
+  $('filters').innerHTML=
+    frowHTML('赛别',CATS,state.cat,'setCat')+
+    frowHTML('题型',TYPES,state.type,'setType')+
+    frowHTML('年份',YEARS,state.year,'setYear');
+}
+export function setCat(c){ state.cat=c; renderFilters(); renderGrid(); }
+export function setYear(y){ state.year=y; renderFilters(); renderGrid(); }
+export function setType(t){ state.type=t; renderFilters(); renderGrid(); }
+export function filtered(){
+  return PROBLEMS.filter(function(p){
+    return (state.cat==='全部'||p.cat===state.cat)
+        && (state.year==='全部'||p.year===state.year)
+        && (state.type==='全部'||p.type===state.type);
+  });
+}
+export function renderGrid(){
+  var list=filtered();
+  if(!list.length){ $('grid').innerHTML='<div style="grid-column:1/-1;padding:40px;text-align:center;color:#8A9AAD">该筛选条件下暂无赛题</div>'; return; }
+  var cls={'国赛本科':'','国赛专科':'g','美赛MCM':'m','美赛ICM':'o'};
+  $('grid').innerHTML=list.map(function(p){
+    return '<button class="gcard" onclick="openDetail(\''+p.id+'\')">'+
+      '<div class="top">'+
+        '<span class="tag-c '+cls[p.cat]+'">'+esc(p.tag)+'</span>'+
+        '<span class="mtag">'+esc(p.level)+'</span>'+
+      '</div>'+
+      '<h4>'+esc(p.title)+'</h4>'+
+      '<p>'+esc(p.desc)+'</p>'+
+      '<div class="mtags">'+p.tags.map(function(t){return '<span class="mtag">'+esc(t)+'</span>'}).join('')+'</div>'+
+    '</button>';
+  }).join('');
+}
+
+/* ================= 首页：输入 ================= */
+export let SAMPLES = [
+  '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm，初温 28°C，初始干基含水率 2.55 kg/kg。请建立预热平衡阶段药材内部热传导与水分扩散的数学模型，给出数值计算方法。',
+  '2026 国赛 B 题：在半径 1800 m 的圆形区域内有 10–16 个无线电干扰源，机器狗搭载测向机（示向度误差 ±1°，有效接收半径 1000–1500 m）。请给出发现—定位—清除的一般策略，并用模拟器做三次正式测试。',
+  '2026 MCM-A 题：建立智能手机锂电池 SOC 的连续时间模型，考虑屏幕亮度、处理器负载、网络活动与环境温度等因素，预测不同使用场景下的耗尽时间并给出续航建议。'
+];
+export function useSample(i){ $('home-input').value=SAMPLES[i]; $('home-input').focus(); }
+export function demoProblem(){
+  var p=PROBLEMS.filter(function(x){return x.demo})[0];
+  if(!p) return;
+  state.detailId=p.id;
+  state.workTitle=p.tag+'：'+p.title;
+  startWork(state.workTitle,true);
+}
+export function pickFile(scope){
+  var fi=$('file-input');
+  fi.value='';
+  fi.onchange=function(){
+    var fs=fi.files;
+    if(fs&&fs.length){
+      var names=[]; for(var i=0;i<fs.length;i++) names.push(fs[i].name);
+      toast('已选择 '+fs.length+' 个文件：'+names.join('、'),
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7FE0A8" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>');
+      if(scope==='home'){
+        var ta=$('home-input');
+        if(!ta.value.trim()) ta.value='（已上传题目文件）'+names[0];
+      }else{
+        var ta2=$('work-input');
+        if(!ta2.value.trim()) ta2.value='（已上传附件数据）'+names[0];
+      }
+    }
+  };
+  fi.click();
+}
+export function sendFromHome(){
+  var v=$('home-input').value.trim();
+  if(!v){ toast('请输入题目内容或上传题目文件'); return; }
+  startWork(v);
+}
+/* ================= 题目详情页 ================= */
+export let ICON = {
+  guide:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+  anim:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+  code:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>',
+  result:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>',
+  paper:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'
+};
+export function openDetail(id){
+  state.detailId=id;
+  ANIM_FULL=true;   /* 详情页看的是平台已完赛案例：5 张演示全部可回看 */
+  var p=PROBLEMS.filter(function(x){return x.id===id})[0];
+  if(!p) return;
+  $('d-title').textContent=p.title;
+  $('d-meta').innerHTML=[
+    '<span>'+ICON.guide.replace('width="16" height="16"','width="14" height="14"')+esc(p.tag)+'</span>',
+    '<span>赛别：'+esc(p.cat)+'</span>',
+    '<span>年份：'+esc(p.year)+'</span>',
+    '<span>层次：'+esc(p.level)+'</span>',
+    '<span>难度：'+esc(p.diff)+'</span>',
+    '<span>建议队伍：'+esc(p.team)+'</span>',
+    '<span>'+fmt(p.views)+' 次浏览</span>'
+  ].join('');
+  renderDetailPanels(p);
+  setDetailTab('guide');
+  go('detail');
+}
+export function setDetailTab(t){
+  state.detailTab=t;
+  var tabs=$('d-tabs').querySelectorAll('.tab');
+  for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
+  ['guide','anim','code','result'].forEach(function(k){
+    $('panel-'+k).classList.toggle('on',k===t);
+  });
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+export let BOOK =[
+ {t:'题目重述与信息结构',html:
+  '<h3>一、题目重述与信息结构</h3>'+
+  '<p>某小区建有微网，内部含<b>光伏电站</b>与<b>储能电站</b>，并与外部电网相连。每日 0:00 需制定当天 144 个时段（10 min/段）的<b>计划购电曲线</b>，全天结束后储能荷电状态须回到初始值。</p>'+
+  '<p>四个问题的差别，本质上是<b>决策时可获得的信息</b>不同：</p>'+
+  '<ul>'+
+  '<li><b>问题一</b>：电价、负载、光伏全部已知 → 纯确定性优化，是后面三问的基准；</li>'+
+  '<li><b>问题二</b>：电价确定，负载与光伏当天未知 → 需要预测，缺口按 <span class="mono">5 倍</span>电价紧急购电；</li>'+
+  '<li><b>问题三</b>：增加 0:00 / 6:00 / 12:00 / 18:00 四次光伏预报 → 可以中途修正计划，但要付偏差成本（低于计划部分 50%，高于计划部分 1.5 倍）；</li>'+
+  '<li><b>问题四</b>：外网电价实时波动且与供电缺口相关 → 重算问题二、三。</li>'+
+  '</ul>'+
+  '<p><b>储能关键参数</b>（附录1）：容量 12000 kWh，最大充放功率 5000 kW（单时段 ≤ 833.33 kWh），初始 / 0:00 储电量 6000 kWh，运行区间 [1200, 10800] kWh，充放电效率 90%。</p>'+
+  '<div class="note">写这一步的关键是画出一张"信息时序图"：每个时刻你知道什么、不知道什么、能改什么。评委一眼就能看出你是否理解了四个问题的递进关系。</div>'},
+ {t:'数据预处理与探索性分析',html:
+  '<h3>二、数据预处理与探索性分析</h3>'+
+  '<p>附件2 给出 2025-01-01 至 12-31 共 365 天 × 144 时段的负载与光伏真值，附件1 给出典型日的电价与光伏预测值。预处理建议：</p>'+
+  '<ul>'+
+  '<li><b>日历对齐</b>：把每个时段映射为 (年, 月, 日, 时段序号)，并生成星期标签；</li>'+
+  '<li><b>缺测与异常</b>：用同星期类型的邻近时段插值；光伏夜间恒为 0，不要当成缺失值；</li>'+
+  '<li><b>星期分层</b>：<span class="kv">负载天然分成两类</span> —— 周五/周六一类，周日至周四一类，两类均值差异显著，分开建模可明显降低预测误差；</li>'+
+  '<li><b>季节性</b>：光伏出力随月份呈明显起伏，冬夏差可达数倍。</li>'+
+  '</ul>'+
+  '<div class="formula">MAPE = (1/n)·Σ |y − ŷ| / y × 100%</div>'+
+  '<p>探索阶段至少产出三张图：典型日（春分 / 夏至 / 秋分 / 冬至）负载与光伏曲线、全年日总电量热力图、分时电价阶梯图。</p>'+
+  '<div class="note">红线：预测时只能用当天 0:00 之前的信息，任何"用了当天真值"的做法都属于数据穿越，会被直接判为无效。</div>'},
+ {t:'模型骨架：单日 MILP',html:
+  '<h3>三、四个问题共用的 MILP 骨架</h3>'+
+  '<p>决策变量（t = 1…144）：</p>'+
+  '<ul>'+
+  '<li><span class="mono">g_t</span> —— 第 t 时段从外网计划购入的电量（kWh）；</li>'+
+  '<li><span class="mono">c_t</span> / <span class="mono">d_t</span> —— 储能充电量 / 放电量（kWh）；</li>'+
+  '<li><span class="mono">S_t</span> —— 时段末储电量（kWh）；</li>'+
+  '<li><span class="mono">u_t ∈ {0,1}</span> —— 第 t 时段储能是否处于充电状态。</li>'+
+  '</ul>'+
+  '<div class="formula">min　Σ_t p_t · g_t\n'+
+  's.t.　g_t + d_t + PV_t = L_t + c_t　　　　   (功率平衡)\n'+
+  '　　　S_t = S_{t−1} + c_t − d_t / η　　　　   (储能递推, η = 0.9)\n'+
+  '　　　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000\n'+
+  '　　　c_t ≤ 833.33·u_t,　d_t ≤ 833.33·(1 − u_t)   (充放互斥)</div>'+
+  '<p>最后一行是本题最容易被忽略的约束。若不加 0-1 变量（或等价的 Big-M / 互补约束），求解器会得到"同一时段既充又放"的假最优解，因为充放效率差会让能量在纸面上凭空增值。</p>'+
+  '<div class="note">灵敏度好素材：改变 S_min（1200 → 1500 kWh）后总费用只上升约 0.35%，说明运行区间下界不是敏感参数；而效率的写法（单侧折算 vs 双侧开方）对结果的影响明显更大。</div>'},
+ {t:'从问题一到问题四的升级',html:
+  '<h3>四、从问题一到问题四的模型升级路径</h3>'+
+  '<h3 style="font-size:14.5px">问题二：预测 + 安全裕量</h3>'+
+  '<p>负载用随机森林（输入为 Lag-1…Lag-7 同 时段值、时段序号、星期类别），光伏用近 3 日同 时段滑动平均。训练按月滚动，只用历史数据。<span class="kv">关键是引入安全裕量系数 α</span>：把预测负载上抬 α 后再做计划，用"多买一点"的确定性成本去对冲"缺口按 5 倍结算"的风险。</p>'+
+  '<div class="formula">L̂_t = (1 + α) · L_pred,t</div>'+
+  '<p>α 需要在网格上搜索：太小则紧急购电频繁，太大则日常浪费，全年总费用对 α 呈明显的 U 型曲线。本题最优取 α = 0.02。</p>'+
+  '<h3 style="font-size:14.5px">问题三：多阶段滚动 + 双向违约</h3>'+
+  '<p>每次预报到手后重新优化剩余时段。若新方案带来的期望节省小于设定阈值 θ，则维持原计划不变，避免"为了修正而修正"。实际与计划的偏差按规则双向结算：</p>'+
+  '<div class="formula">费用 = Σ p_t·g_t^计划 + 0.5·Σ p_t·(g_t^计划 − g_t^实际)⁺ + 1.5·Σ p_t·(g_t^实际 − g_t^计划)⁺ + 5·Σ p_t·e_t</div>'+
+  '<h3 style="font-size:14.5px">问题四：电价不确定</h3>'+
+  '<p>电价不再是固定的分时表，而是随时间波动的随机变量，且与系统供电缺口正相关。应对办法是先按峰谷平与缺口水平分层做电价预测，再把不确定电价作为输入重算问题二、三。</p>'},
+ {t:'结果、灵敏度与稳健性',html:
+  '<h3>五、结果与灵敏度分析</h3>'+
+  '<p>四个问题的参考结果（报告区间 2025-02-01 至 12-31，共 334 天）：</p>'+
+  '<table><tr><th>问题</th><th>场景</th><th>关键结果</th></tr>'+
+  '<tr><td>问题一</td><td>确定信息 · 单日</td><td>购电量 59482.70 kWh / 费用 35126.95 元</td></tr>'+
+  '<tr><td>问题二</td><td>负载光伏未知 · 全年</td><td>1369.18 万元，紧急购电占 6.0%（α = 0.02）</td></tr>'+
+  '<tr><td>问题三</td><td>四次光伏预报</td><td>1535.07 万元，紧急购电降至 1.31%</td></tr>'+
+  '<tr><td>问题四-2</td><td>电价波动 · 重算问题二</td><td>1471.70 万元</td></tr>'+
+  '<tr><td>问题四-3</td><td>电价波动 · 重算问题三</td><td>1787.47 万元</td></tr></table>'+
+  '<p>值得写进论文的几个灵敏度结论：</p>'+
+  '<ul>'+
+  '<li>是否引入 0:00 之外的预报时刻：逐个加入后总费用单调下降但<b>边际收益递减</b>，说明引入是有必要的，但不必追求更多时刻；</li>'+
+  '<li>紧急购电倍数从 3 增到 10，全年总费用近似<b>线性上升</b>（约 1535 → 1740 万元）—— 阶段一求解不依赖紧急购电价格，价格只影响最终结算；</li>'+
+  '<li>波动电价下把安全裕量提高到 α = 0.05，紧急购电量确实大幅下降，但全年总费用反而回升到 1827.27 万元 —— 因为超取部分要按 1.5 倍结算，<b>"多买"同样是成本</b>。这说明最优安全裕量取决于结算规则本身，不是一个固定经验值。</li>'+
+  '</ul>'+
+  '<div class="note">最后一条是很好的创新点：它说明"最优安全裕量"依赖于结算规则本身，而不是一个固定经验值。很多论文只做到 α 网格搜索就停了。</div>'},
+ {t:'模型评价与论文写作',html:
+  '<h3>六、模型评价与论文写作要点</h3>'+
+  '<h3 style="font-size:14.5px">优点</h3>'+
+  '<ul>'+
+  '<li>四个问题共用一个 MILP 骨架，只改输入与结算规则，论文结构紧凑、代码可复用；</li>'+
+  '<li>明确论证了"必须用预测值而不是真实值"：用真实数据回代时紧急购电恒为 0，机制失去意义 —— 这是很有说服力的反证检验；</li>'+
+  '<li>对照组包含拥有完美信息的三种启发式策略，检验严格。</li>'+
+  '</ul>'+
+  '<h3 style="font-size:14.5px">局限与改进</h3>'+
+  '<ul>'+
+  '<li>随机森林是点预测，未给出区间；下一步可用分位数回归 / LightGBM 输出预测分布，做随机规划或分布鲁棒优化；</li>'+
+  '<li>未考虑储能循环老化成本，容量衰减在长周期滚动中不可忽略；</li>'+
+  '<li>电价预测仅按峰谷平分层，未刻画缺口—电价之间的动态反馈。</li>'+
+  '</ul>'+
+  '<div class="note">论文结构建议：摘要（务必写关键数字）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 数据分析 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4-3.xlsx 文件说明）。</div>'}
+];
+
+export function renderDetailPanels(p){
+  /* 指导书 */
+  $('panel-guide').innerHTML=
+   '<div class="book">'+
+     '<div class="toc"><div class="tt">实训指导书目录</div>'+
+       BOOK.map(function(c,i){
+         return '<button onclick="jumpBook('+i+')" id="toc-'+i+'">'+(i+1)+'. '+esc(c.t)+'</button>';
+       }).join('')+
+     '</div>'+
+     '<div class="card"><div class="card-h">'+
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12A594" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'+
+        '<h3>《'+esc(p.title)+'》实训指导书</h3><div class="grow"></div>'+
+        '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 PDF</button>'+
+      '</div>'+
+      '<div class="card-b" style="padding:0"><div class="doc">'+
+        '<h2>'+esc(p.title)+'</h2>'+
+        '<div class="dc">'+esc(p.tag)+' · '+esc(p.cat)+' · 实训指导书 · 全文约 12,000 字 · 建议实训时长 8 课时</div>'+
+        BOOK.map(function(c,i){return '<div id="sec-'+i+'">'+c.html+'</div>'}).join('')+
+      '</div></div></div>'+
+   '</div>';
+  /* 动画 */
+  $('panel-anim').innerHTML=renderAnimPanel(p);
+  /* 代码 */
+  $('panel-code').innerHTML=renderCodePanel();
+  /* 结果 */
+  $('panel-result').innerHTML=renderResultPanel(p);
+  window._bookReady=true;
+}
+export function jumpBook(i){
+  var el=$('sec-'+i); if(!el) return;
+  window.scrollTo({top:el.getBoundingClientRect().top+window.scrollY-140,behavior:'smooth'});
+  for(var k=0;k<BOOK.length;k++){
+    var b=$('toc-'+k);
+    if(b) b.classList.toggle('on',k===i);
+  }
+}
+
+export function animSVG(kind){
+  var s='<style>'+
+    '@keyframes grow{from{stroke-dashoffset:1200}to{stroke-dashoffset:0}}'+
+    '@keyframes rise{from{transform:translateY(150px)}to{transform:translateY(0)}}'+
+    '@keyframes pop{0%{opacity:0;r:0}60%{opacity:1}100%{opacity:1;r:4}}'+
+    '@keyframes sweep{from{transform:translateX(0)}to{transform:translateX(240px)}}'+
+    '@keyframes dashmove{to{stroke-dashoffset:-40}}'+
+    '.stage.paused *{animation-play-state:paused!important}'+
+  '</style>';
+  if(kind==='0'){
+    /* 全局分析演示：通用名词 → 数据 → 约束 → 四问关系 */
+    return '<svg viewBox="0 0 640 300">'+s+
+      '<g stroke="rgba(255,255,255,.22)" stroke-width="1"><path d="M40 268h560"/></g>'+
+      /* 四个问题盒子 */
+      '<g>'+
+      '<rect x="52" y="96" width="118" height="58" rx="10" fill="rgba(46,196,176,.18)" stroke="#2EC4B0" stroke-width="2"/>'+
+      '<text x="111" y="122" fill="#B8E8E2" font-size="12.5" text-anchor="middle">问题一</text>'+
+      '<text x="111" y="141" fill="rgba(255,255,255,.72)" font-size="11" text-anchor="middle">信息全已知</text>'+
+      '<rect x="192" y="96" width="118" height="58" rx="10" fill="rgba(46,196,176,.18)" stroke="#2EC4B0" stroke-width="2"/>'+
+      '<text x="251" y="122" fill="#B8E8E2" font-size="12.5" text-anchor="middle">问题二</text>'+
+      '<text x="251" y="141" fill="rgba(255,255,255,.72)" font-size="11" text-anchor="middle">负载光伏未知</text>'+
+      '<rect x="332" y="96" width="118" height="58" rx="10" fill="rgba(46,196,176,.18)" stroke="#2EC4B0" stroke-width="2"/>'+
+      '<text x="391" y="122" fill="#B8E8E2" font-size="12.5" text-anchor="middle">问题三</text>'+
+      '<text x="391" y="141" fill="rgba(255,255,255,.72)" font-size="11" text-anchor="middle">四次预报</text>'+
+      '<rect x="472" y="96" width="118" height="58" rx="10" fill="rgba(245,166,35,.18)" stroke="#F5A623" stroke-width="2"/>'+
+      '<text x="531" y="122" fill="#F8C25A" font-size="12.5" text-anchor="middle">问题四</text>'+
+      '<text x="531" y="141" fill="rgba(255,255,255,.72)" font-size="11" text-anchor="middle">电价波动</text>'+
+      '</g>'+
+      /* 递进箭头 */
+      '<g stroke="#7FE0A8" stroke-width="2.2" fill="none" stroke-linecap="round">'+
+      '<path d="M172 125h16" style="animation:grow 5s linear infinite"/>'+
+      '<path d="M312 125h16" style="animation:grow 5s linear infinite .3s"/>'+
+      '<path d="M452 125h16" style="animation:grow 5s linear infinite .6s"/></g>'+
+      /* 共用骨架横梁 */
+      '<path d="M52 196 C160 182 240 210 340 190 S500 168 590 178" fill="none" stroke="#2EC4B0" stroke-width="3" stroke-linecap="round" stroke-dasharray="1200" style="animation:grow 5s linear infinite"/>'+
+      '<text x="52" y="222" fill="rgba(255,255,255,.62)" font-size="11.5">四个问题共用一套 MILP 骨架</text>'+
+      /* 三条约束条 */
+      '<g>'+
+      '<rect x="52" y="236" width="176" height="22" rx="6" fill="rgba(127,224,168,.16)" stroke="#7FE0A8" stroke-width="1.4" style="animation:rise .8s ease-out .2s both"/>'+
+      '<text x="140" y="251" fill="#BFF0D4" font-size="11" text-anchor="middle">1200 ≤ S_t ≤ 10800 kWh</text>'+
+      '<rect x="240" y="236" width="150" height="22" rx="6" fill="rgba(127,224,168,.16)" stroke="#7FE0A8" stroke-width="1.4" style="animation:rise .8s ease-out .5s both"/>'+
+      '<text x="315" y="251" fill="#BFF0D4" font-size="11" text-anchor="middle">充放 ≤ 833.33 kWh</text>'+
+      '<rect x="402" y="236" width="188" height="22" rx="6" fill="rgba(127,224,168,.16)" stroke="#7FE0A8" stroke-width="1.4" style="animation:rise .8s ease-out .8s both"/>'+
+      '<text x="496" y="251" fill="#BFF0D4" font-size="11" text-anchor="middle">S(0:00) = S(24:00) = 6000</text>'+
+      '</g>'+
+      '<text x="40" y="292" fill="rgba(255,255,255,.7)" font-size="12">通用名词　·　数据　·　约束条件　·　四问关系</text>'+
+      '<text x="600" y="292" fill="rgba(255,255,255,.7)" font-size="12" text-anchor="end">全局分析</text>'+
+    '</svg>';
+  }
+  if(kind==='2'){
+    return '<svg viewBox="0 0 640 300">'+s+
+      '<g stroke="rgba(255,255,255,.28)" stroke-width="1">'+
+      '<path d="M40 250h560"/><path d="M40 250V30"/></g>'+
+      '<path d="M40 250 L120 250 L200 250 L280 250 L360 250 L440 250 L520 250 L600 250" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="2"/>'+
+      '<path d="M40 210 C140 200 180 150 240 120 S360 90 420 78 S540 66 600 62" fill="none" stroke="#7FE0A8" stroke-width="3" stroke-linecap="round" stroke-dasharray="1200" style="animation:grow 5s linear infinite"/>'+
+      '<path d="M40 232 C150 226 210 200 280 176 S400 150 470 138 S560 130 600 128" fill="none" stroke="#2EC4B0" stroke-width="3" stroke-linecap="round" stroke-dasharray="1200" style="animation:grow 5s linear infinite .8s"/>'+
+      '<g fill="#F5A623"><circle cx="120" cy="196" r="4" style="animation:pop .6s ease-out both"/><circle cx="200" cy="152" r="4" style="animation:pop .6s ease-out .5s both"/><circle cx="280" cy="132" r="4" style="animation:pop .6s ease-out 1s both"/><circle cx="360" cy="106" r="4" style="animation:pop .6s ease-out 1.5s both"/><circle cx="440" cy="92" r="4" style="animation:pop .6s ease-out 2s both"/><circle cx="520" cy="84" r="4" style="animation:pop .6s ease-out 2.5s both"/><circle cx="600" cy="80" r="4" style="animation:pop .6s ease-out 3s both"/></g>'+
+      '<text x="40" y="278" fill="rgba(255,255,255,.7)" font-size="12">2025-02-01 → 12-31 滚动天数</text>'+
+      '<text x="596" y="278" fill="rgba(255,255,255,.7)" font-size="12" text-anchor="end">年末</text>'+
+      '<text x="46" y="60" fill="#7FE0A8" font-size="12">实际费用累计</text>'+
+      '<text x="46" y="78" fill="#2EC4B0" font-size="12">计划费用累计</text>'+
+    '</svg>';
+  }
+  if(kind==='4'){
+    return '<svg viewBox="0 0 640 300">'+s+
+      '<g stroke="rgba(255,255,255,.22)" stroke-width="1"><path d="M60 260h520"/><path d="M60 260V40"/></g>'+
+      '<path d="M60 190 C140 176 180 150 240 158 S330 214 400 190 S520 130 600 152" fill="none" stroke="#2EC4B0" stroke-width="3" stroke-linecap="round" stroke-dasharray="1200" style="animation:grow 5s linear infinite"/>'+
+      '<path d="M60 222 C140 210 180 188 240 196 S330 240 400 220 S520 168 600 186" fill="none" stroke="rgba(46,196,176,.55)" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1200" style="animation:grow 5s linear infinite .4s"/>'+
+      '<path d="M60 154 C140 140 180 116 240 124 S330 176 400 156 S520 104 600 122" fill="none" stroke="rgba(46,196,176,.5)" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1200" style="animation:grow 5s linear infinite .8s"/>'+
+      '<path d="M60 116 C120 104 160 92 210 104 S280 148 340 120 S460 110 600 128" fill="none" stroke="#F5A623" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="1200" style="animation:grow 5s linear infinite .2s"/>'+
+      '<g fill="#7FE0A8"><circle cx="240" cy="158" r="4.5" style="animation:pop .6s ease-out .6s both"/><circle cx="400" cy="190" r="4.5" style="animation:pop .6s ease-out 1.2s both"/><circle cx="520" cy="152" r="4.5" style="animation:pop .6s ease-out 1.8s both"/></g>'+
+      '<text x="60" y="284" fill="rgba(255,255,255,.7)" font-size="12">0:00</text>'+
+      '<text x="600" y="284" fill="rgba(255,255,255,.7)" font-size="12" text-anchor="end">24:00</text>'+
+      '<text x="46" y="60" fill="#F5A623" font-size="12">分时电价（元/kWh）</text>'+
+      '<text x="46" y="78" fill="#2EC4B0" font-size="12">光伏 / 负载预测带</text>'+
+    '</svg>';
+  }
+  if(kind==='3'){
+    return '<svg viewBox="0 0 640 300">'+s+
+      '<g stroke="rgba(255,255,255,.22)" stroke-width="1"><path d="M60 260h520"/><path d="M60 260V40"/></g>'+
+      '<g fill="#2EC4B0" opacity=".9">'+
+      '<rect x="80" y="180" width="34" height="80" rx="4"/><rect x="130" y="140" width="34" height="120" rx="4"/><rect x="180" y="96" width="34" height="164" rx="4"/><rect x="230" y="120" width="34" height="140" rx="4"/><rect x="280" y="72" width="34" height="188" rx="4"/><rect x="330" y="104" width="34" height="156" rx="4"/></g>'+
+      '<g fill="#F5A623">'+
+      '<rect x="394" y="150" width="34" height="110" rx="4" style="animation:rise 1s ease-out .2s both"/><rect x="444" y="118" width="34" height="142" rx="4" style="animation:rise 1s ease-out .5s both"/><rect x="494" y="92" width="34" height="168" rx="4" style="animation:rise 1s ease-out .8s both"/><rect x="544" y="76" width="34" height="184" rx="4" style="animation:rise 1s ease-out 1.1s both"/></g>'+
+      '<path d="M60 200 C200 190 300 150 420 128 S540 100 600 88" fill="none" stroke="#7FE0A8" stroke-width="3" stroke-dasharray="1200" stroke-linecap="round" style="animation:grow 5s linear infinite"/>'+
+      '<line x1="380" y1="30" x2="380" y2="260" stroke="#F5A623" stroke-width="1.6" stroke-dasharray="6 6" style="animation:dashmove 2s linear infinite"/>'+
+      '<text x="386" y="46" fill="#F5A623" font-size="12">开始每日滚动修正计划</text>'+
+      '<text x="60" y="284" fill="rgba(255,255,255,.7)" font-size="12">仅 0:00 一次预报</text>'+
+      '<text x="600" y="284" fill="rgba(255,255,255,.7)" font-size="12" text-anchor="end">四次预报滚动修正</text>'+
+    '</svg>';
+  }
+  return '<svg viewBox="0 0 640 300">'+s+
+    '<g stroke="rgba(255,255,255,.22)" stroke-width="1"><path d="M60 250h520"/><path d="M60 250V40"/></g>'+
+    '<g fill="#2EC4B0">'+
+    '<circle cx="110" cy="205" r="4.5"/><circle cx="150" cy="176" r="4.5"/><circle cx="196" cy="196" r="4.5"/><circle cx="238" cy="152" r="4.5"/><circle cx="282" cy="170" r="4.5"/><circle cx="320" cy="128" r="4.5"/><circle cx="366" cy="146" r="4.5"/><circle cx="410" cy="112" r="4.5"/><circle cx="452" cy="132" r="4.5"/><circle cx="498" cy="96" r="4.5"/><circle cx="542" cy="116" r="4.5"/><circle cx="584" cy="82" r="4.5"/></g>'+
+    '<path d="M80 224 C200 214 300 176 420 148 S540 110 600 92" fill="none" stroke="#F5A623" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="1200" style="animation:grow 5s linear infinite"/>'+
+    '<g stroke="rgba(255,255,255,.3)" stroke-width="1" stroke-dasharray="4 4">'+
+    '<path d="M110 205V250"/><path d="M238 152V250"/><path d="M366 146V250"/><path d="M498 96V250"/></g>'+
+    '<circle cx="320" cy="128" r="9" fill="none" stroke="#7FE0A8" stroke-width="2" style="animation:pop 2s ease-out infinite"/>'+
+    '<text x="60" y="278" fill="rgba(255,255,255,.7)" font-size="12">0:00 → 24:00（144 个时段）</text>'+
+    '<text x="600" y="278" fill="rgba(255,255,255,.7)" font-size="12" text-anchor="end">购电量（kWh）</text>'+
+    '<text x="336" y="120" fill="#7FE0A8" font-size="12">储能触顶时段</text>'+
+  '</svg>';
+}
+export function renderAnimPanel(p){
+  var qs=animList();          /* 只含已生成的演示；未走到的步骤不在列表里 */
+  var doneN=qs.length;
+  var first=qs[0]||null;
+  var cur=first?first.k:'0';
+  ANIM_CUR=cur;
+  var noteTxt = doneN
+    ? '本次已生成 <b>'+doneN+' / 5</b> 张：<b>走到哪一步，才生成哪一步的演示</b>，还没走到的步骤不会出现在列表里；已经生成的演示点击列表即可回看。'
+    : '演示<b>按流程逐步生成</b>：走到「全局分析」生成<b>演示一</b>，走到「问题一 / 二 / 三 / 四」分别生成<b>演示二～五</b>。当前还没有走到任何一步，列表里暂时是空的。';
+  return '<div class="anim-wrap">'+
+    '<div>'+
+      '<div class="stage'+(first?'':' dim')+'" id="stage">'+(first?fsBtnHTML(cur)+animShotHTML(cur):'')+
+        (first?'':'<div class="stage-empty">这里还没有演示内容<span>走到「全局分析」这一步后，会自动生成第一张可视化演示</span></div>')+
+      '</div>'+
+      '<div class="card" style="margin-top:16px"><div class="card-h"><h3>演示列表（按流程生成）</h3>'+
+        '<span class="tag-c" style="font-size:11px">已生成 '+doneN+' / 5</span></div><div class="card-b tight">'+
+        (first?'':'<div class="anim-empty">还没有演示。走到「全局分析」这一步后，演示一会出现在这里；之后每走到一个问题，就多一张演示。<br>未走到的步骤不会提前出现在列表里。</div>')+
+        qs.map(function(q){
+          return '<button class="acard'+(q.k===cur?' open':'')+'" style="border-radius:11px;margin-bottom:8px" onclick="switchAnim(\''+q.k+'\')" id="q-'+q.k+'">'+
+            '<span class="ai" style="background:linear-gradient(120deg,#12A594,#1E9FC4)">'+q.k+'</span>'+
+            '<span class="at"><b>'+esc(q.title)+'</b><span>'+esc(q.sub)+' · 点击回看</span></span>'+
+            '<span class="arrow">播放</span></button>';
+        }).join('')+
+      '</div></div>'+
+    '</div>'+
+    '<div class="card"><div class="card-h"><h3>演示说明</h3></div><div class="card-b">'+
+      '<p class="side-note">'+noteTxt+'演示由平台根据模型输出自动生成，用于把抽象的数学结果"可视化表达"。在论文中可作结果图使用，也可直接用于答辩展示。</p>'+
+      '<div class="legend">'+
+        '<div><i style="background:#2EC4B0"></i>计划 / 预测侧结果（购电量、储能 SOC、电价）</div>'+
+        '<div><i style="background:#F5A623"></i>实际 / 修正侧结果（真值、偏差结算）</div>'+
+        '<div><i style="background:#7FE0A8"></i>关键识别点（触顶、缺口、滚动起点）</div>'+
+      '</div>'+
+      '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-2)">'+
+        '<p class="side-note" style="font-size:12.5px;color:#8A9AAD">每段演示时长 12 秒，支持逐帧回放；点击右上角可导出 HTML / GIF 用于答辩。</p>'+
+      '</div>'+
+    '</div></div>'+
+  '</div>';
+}
+export function switchAnim(k){
+  if(!animDone(k)){ pendAnim(k); return; }
+  var st=$('stage'); if(st){ st.innerHTML=fsBtnHTML(k)+animShotHTML(k); }   /* 截图占位 + 全屏按钮 */
+  ['0','1','2','3','4'].forEach(function(i){
+    var el=$('q-'+i); if(el) el.classList.toggle('open',i===k);
+  });
+}
+
+export let PY_CODE =
+'# -*- coding: utf-8 -*-\n'+
+'"""2026 国赛 C 题：微网与外部电网的电力调控策略\n'+
+'   问题一 —— 确定信息下的单日 MILP 最优购电计划\n'+
+'   数模演易 自动生成 · 可直接运行（需 pandas / pulp）\n'+
+'"""\n'+
+'import pandas as pd\n'+
+'import pulp\n'+
+'\n'+
+'# ---------- 1. 储能与系统参数（附录1） ----------\n'+
+'ETA   = 0.9               # 充放电效率\n'+
+'S_INIT = 6000.0           # 0:00 储电量 (kWh)\n'+
+'S_MIN, S_MAX = 1200.0, 10800.0\n'+
+'P_MAX = 5000.0            # 最大充放功率 (kW)\n'+
+'DT    = 10 / 60           # 时段长度 (h)\n'+
+'C_MAX = P_MAX * DT        # 单时段最大充放电量 = 833.33 kWh\n'+
+'\n'+
+'# ---------- 2. 读取附件1：典型日电价 / 负载 / 光伏预测 ----------\n'+
+'df = pd.read_excel("data/附件1.xlsx", sheet_name="预处理数据")\n'+
+'price = df["电价_元每kWh"].values\n'+
+'load  = df["小区负载电量"].values\n'+
+'pv    = df["光伏发电量"].values\n'+
+'T = len(df)                       # 144 个时段\n'+
+'\n'+
+'# ---------- 3. 建立混合整数线性规划 ----------\n'+
+'prob = pulp.LpProblem("Microgrid_Day_Ahead", pulp.LpMinimize)\n'+
+'g = pulp.LpVariable.dicts("buy", range(T), lowBound=0)\n'+
+'c = pulp.LpVariable.dicts("chg", range(T), lowBound=0, upBound=C_MAX)\n'+
+'d = pulp.LpVariable.dicts("dis", range(T), lowBound=0, upBound=C_MAX)\n'+
+'s = pulp.LpVariable.dicts("soc", range(T + 1), lowBound=S_MIN, upBound=S_MAX)\n'+
+'u = pulp.LpVariable.dicts("flag", range(T), cat="Binary")   # 1=充电 0=放电\n'+
+'\n'+
+'# 目标：全天购电费用最小\n'+
+'prob += pulp.lpSum(price[t] * g[t] for t in range(T))\n'+
+'\n'+
+'for t in range(T):\n'+
+'    prob += g[t] + pv[t] + d[t] == load[t] + c[t]        # 功率平衡\n'+
+'    prob += c[t] <= C_MAX * u[t]                         # 充放互斥\n'+
+'    prob += d[t] <= C_MAX * (1 - u[t])\n'+
+'    prob += s[t + 1] == s[t] + c[t] - d[t] / ETA         # 储能递推\n'+
+'\n'+
+'prob += s[0] == S_INIT\n'+
+'prob += s[T] == S_INIT          # 24:00 必须回到 0:00 的荷电状态\n'+
+'\n'+
+'# ---------- 4. 求解 ----------\n'+
+'prob.solve(pulp.PULP_CBC_CMD(msg=0))\n'+
+'\n'+
+'# ---------- 5. 结果汇总与导出 ----------\n'+
+'buy_kwh = sum(g[t].value() for t in range(T))\n'+
+'chg_kwh = sum(c[t].value() for t in range(T))\n'+
+'dis_kwh = sum(d[t].value() for t in range(T))\n'+
+'cost    = sum(price[t] * g[t].value() for t in range(T))\n'+
+'\n'+
+'print("求解状态   :", pulp.LpStatus[prob.status])\n'+
+'print("全天购电量 : %.2f kWh" % buy_kwh)\n'+
+'print("全天购电费 : %.2f 元" % cost)\n'+
+'print("储能总充电 : %.2f kWh / 总放电 %.2f kWh" % (chg_kwh, dis_kwh))\n'+
+'\n'+
+'out = pd.DataFrame({\n'+
+'    "时段": range(1, T + 1),\n'+
+'    "电价": price,\n'+
+'    "计划购电量": [g[t].value() for t in range(T)],\n'+
+'    "充电量": [c[t].value() for t in range(T)],\n'+
+'    "放电量": [d[t].value() for t in range(T)],\n'+
+'    "时段末储电量": [s[t].value() for t in range(T)],\n'+
+'})\n'+
+'out.to_excel("result1.xlsx", index=False)\n'+
+'print("已写出 result1.xlsx，共 %d 行" % len(out))\n';
+
+export let RUN_OUT =
+'[1/5] 读取 data/附件1.xlsx .................. 144 行 × 4 列（10 min 粒度）\n'+
+'[2/5] 储能参数: 容量 12000 kWh, 功率 5000 kW, η=0.9, S∈[1200, 10800]\n'+
+'[3/5] 构建 MILP: 576 连续变量 + 144 整数变量 + 864 条约束\n'+
+'[4/5] CBC 求解 .............................. Status: Optimal\n'+
+'      全天购电量 : 59482.70 kWh\n'+
+'      全天购电费 : 35126.95 元\n'+
+'      储能总充电 : 20740.67 kWh / 总放电 16799.94 kWh\n'+
+'      S(0:00) = 6000.00 kWh, S(24:00) = 6000.00 kWh  ✓ 递推闭合\n'+
+'[5/5] 已写出 result1.xlsx，共 144 行（含逐时段 SOC 与充放电）\n'+
+'完成，总耗时 4.18 s';
+
+export function renderCodePanel(){
+  return '<div class="card" style="margin-bottom:16px"><div class="card-h">'+
+      ICON.code+'<h3>建模主程序 main.py</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'代码已复制到剪贴板\')">复制代码</button>'+
+      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .py</button>'+
+    '</div><div class="card-b" style="padding:0">'+
+      '<div class="code-box">'+
+        '<div class="code-top"><span class="f">main.py · Python 3.10</span><div class="grow"></div>'+
+          '<button onclick="toast(\'代码已复制到剪贴板\')">复制</button>'+
+          '<button onclick="runCode(this)">运行</button></div>'+
+        '<pre class="code">'+hl(PY_CODE)+'</pre>'+
+        '<div class="run-out"><span class="lbl">RUN OUTPUT</span><span id="run-txt">$</span></div>'+
+      '</div>'+
+    '</div></div>'+
+    '<div class="card"><div class="card-h"><h3>依赖与运行说明</h3></div><div class="card-b">'+
+      '<p style="font-size:13.5px;color:#4A5A70;line-height:1.9">依赖：<span class="mono">pandas</span>、<span class="mono">pulp</span>（自带 CBC 求解器，无需商业授权）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加预测模块与滚动循环即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。</p>'+
+    '</div></div>';
+}
+export function runCode(btn){
+  var out=$('run-txt'); if(!out) return;
+  if(btn) btn.textContent='运行中...';
+  out.textContent='$ ';
+  var lines=RUN_OUT.split('\n'), i=0;
+  (function tick(){
+    if(i<lines.length){
+      out.textContent+=lines[i]+'\n';
+      i++; setTimeout(tick,110);
+    }else{ if(btn) btn.textContent='运行'; toast('运行完成，结果已同步'); }
+  })();
+}
+
+/* ================= 成果结构 =================
+   「我的成果」页与平台已生成案例（题目详情页）共用同一套展示结构：
+     成果
+     ├── 论文初稿
+     └── 支撑材料
+         ├── 源代码（全部代码）
+         ├── 图片（可视化图表等）
+         └── 文件（数据预处理后的文件等）
+   =========================================== */
+export let SUPPORT ={
+  code:[
+    ['main.py','问题一 · 单日 MILP · Python 3.10（PuLP/CBC）','78 行'],
+    ['model_q2.py','问题二 · 随机森林预测 + 滚动 LP','214 行'],
+    ['model_q3.py','问题三 · 多阶段滚动修正 + 双向结算','268 行'],
+    ['model_q4.py','问题四 · 波动电价下的随机规划','302 行'],
+    ['preprocess.py','数据预处理 · 日历对齐 / 缺测插值 / 星期分层','136 行'],
+    ['plot_result.py','结果可视化 · 全部图表 300 dpi 出图','92 行']
+  ],
+  image:[
+    ['fig1_典型日负载与光伏.png','春分 / 夏至 / 秋分 / 冬至四组曲线','300 dpi'],
+    ['fig2_全年日电量热力图.png','365 天 × 144 时段','300 dpi'],
+    ['fig3_储能SOC与分时电价.png','问题一三联图：购电 / SOC / 电价','300 dpi'],
+    ['fig4_全年费用累计曲线.png','计划费用 vs 实际费用','300 dpi'],
+    ['fig5_安全裕量U型曲线.png','α 网格搜索灵敏度','300 dpi'],
+    ['fig6_四问结果对照.png','四问费用柱状对比','300 dpi']
+  ],
+  file:[
+    ['附件1_预处理.xlsx','典型日 144 时段 · 已日历对齐','预处理后'],
+    ['附件2_预处理.xlsx','全年 365 × 144 真值 · 已插值','预处理后'],
+    ['附件3_预报整理.xlsx','0:00 / 6:00 / 12:00 / 18:00 四时刻预报','预处理后'],
+    ['附件4_分时电价.xlsx','全年分时电价表','预处理后'],
+    ['result1.xlsx','问题一 · 144 行逐时段明细','结果'],
+    ['result2.xlsx','问题二 · 全年滚动结果','结果'],
+    ['result3.xlsx','问题三 · 滚动修正结果','结果'],
+    ['result4-2.xlsx','问题四-2 · 波动电价重算问题二','结果'],
+    ['result4-3.xlsx','问题四-3 · 波动电价重算问题三','结果']
+  ]
+};
+export let SUP_GROUPS =[
+  ['code','源代码','全部代码文件，与论文中的模型一一对应，可直接复现四个问题的结果'],
+  ['image','图片','论文与答辩用到的可视化图表，均为 300 dpi，可直接插入论文'],
+  ['file','文件','数据预处理后的输入文件，以及各问运行得到的结果文件']
+];
+export let SUP_COLOR ={code:'linear-gradient(120deg,#0B2E36,#1E6FA8)',image:'linear-gradient(120deg,#17A2C4,#2EC4B0)',file:'linear-gradient(120deg,#2BA471,#12A594)'};
+export let SUP_ICON ={
+  code:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>',
+  image:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg>',
+  file:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'
+};
+export function supRow(g,f){
+  return '<button class="acard" onclick="toast(\''+f[0]+' 下载为演示功能\')">'+
+    '<span class="ai" style="background:'+SUP_COLOR[g]+'">'+SUP_ICON[g]+'</span>'+
+    '<span class="at"><b>'+esc(f[0])+'</b><span>'+esc(f[1])+'</span></span>'+
+    '<span class="tag-c" style="font-size:11px">'+esc(f[2])+'</span>'+
+    '<span class="arrow">下载</span></button>';
+}
+export function supportHTML(){
+  return SUP_GROUPS.map(function(g){
+    var list=SUPPORT[g[0]];
+    return '<div class="card" style="margin-bottom:14px"><div class="card-h">'+
+        SUP_ICON[g[0]].replace(/#fff/g,'#12A594')+'<h3>'+g[1]+'</h3>'+
+        '<span class="tag-c" style="font-size:11px">'+list.length+' 项</span><div class="grow"></div>'+
+        '<button class="btn-ghost" onclick="toast(\''+g[1]+'打包下载为演示功能\')">打包下载</button></div>'+
+      '<div class="card-b"><p class="side-note" style="margin-bottom:12px">'+g[2]+'</p>'+
+        '<div class="arts">'+list.map(function(f){return supRow(g[0],f);}).join('')+'</div>'+
+      '</div></div>';
+  }).join('');
+}
+export function paperDeliverHTML(){
+  return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
+      '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
+    '<div class="card-b"><div class="doc" style="padding:0">'+
+    '<h2>微网与外部电网电力调控策略研究</h2>'+
+    '<div class="dc">22 页 · 图 15 张 · 表 8 张 · 参考文献 12 篇</div>'+
+    '<h3>摘要</h3>'+
+    '<p>针对小区微网在外部电网实时电价下的购电决策问题，本文以 2025 年逐日用能数据为基础，构建"预测 — 计划 — 滚动修正"的统一建模框架。首先建立含充放电互斥约束的混合整数线性规划模型，得到确定信息下的全天最优购电策略：总购电量 59482.70 kWh、总购电费 35126.95 元。进而引入随机森林负荷预测与三日滑动光伏预测，设计带安全裕量系数 α 的两阶段滚动线性规划，全年（334 天报告区间）总购电费降至 1369.18 万元，紧急购电占比 6.0%。进一步考虑每日四次光伏预报，建立带调整触发阈值 θ 的多阶段滚动修正模型，并刻画双向违约结算规则，全年总费用 1535.07 万元，紧急购电占比进一步降至 1.31%。最后在外网电价实时波动情形下重算，得到 1471.70 万元与 1787.47 万元两组结果，并发现安全裕量的最优取值随结算规则变化而发生反转。</p>'+
+    '<h3>目录</h3>'+
+    '<ul><li>一、问题重述与信息结构分析</li><li>二、数据预处理与探索性分析</li><li>三、问题一：确定信息下的单日 MILP 模型</li><li>四、问题二：预测驱动的两阶段滚动线性规划</li><li>五、问题三：四次预报下的多阶段滚动修正模型</li><li>六、问题四：电价不确定情形下的模型改造</li><li>七、灵敏度分析与稳健性检验</li><li>八、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
+    '<h3>第三章（节选）</h3>'+
+    '<div class="formula">min　Σ_{t=1}^{144} p_t · g_t　　s.t.　g_t + PV_t + d_t = L_t + c_t,\nS_{t+1} = S_t + c_t − d_t / η,　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000</div>'+
+    '<p>考虑到若不加充放电互斥约束，求解器会得到同一时段既充又放的假最优解（能量在 η ≠ 1 时被凭空放大），本文引入 0-1 变量 u_t，并配合单时段上限 833.33 kWh 建立紧的上界，保证所得解为全局最优……</p>'+
+    '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
+    '</div></div></div>'+
+    '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
+      '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
+      '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
+    '</div></div></div>';
+}
+/* 成果导航：论文初稿 / 支撑材料 */
+export function dlvNavHTML(cur,setter){
+  var sup=(cur!=='paper');
+  var meta = sup
+    ? '源代码 '+SUPPORT.code.length+' 项 · 图片 '+SUPPORT.image.length+' 项 · 文件 '+SUPPORT.file.length+' 项'
+    : '22 页 · 图 15 张 · 表 8 张';
+  return '<div class="mini-tabs">'+
+    '<button class="mini-tab'+(cur==='paper'?' on':'')+'" onclick="'+setter+'\'paper\')">论文初稿</button>'+
+    '<button class="mini-tab'+(sup?' on':'')+'" onclick="'+setter+'\'code\')">支撑材料</button>'+
+    '<div style="flex:1"></div>'+
+    '<span style="align-self:center;font-size:12.5px;color:#8A9AAD">'+meta+'</span>'+
+  '</div>';
+}
+export function dlvHTML(cur,setter){
+  return dlvNavHTML(cur,setter)+(cur==='paper'?paperDeliverHTML():supportHTML());
+}
+export let dlvTab ='paper';
+export function setDlvTab(t){
+  dlvTab=t;
+  var w=$('dlv-wrap');
+  if(w) w.innerHTML=dlvHTML(t,'setDlvTab(');
+}
+
+export function renderResultPanel(p){
+  return '<div class="kpis">'+
+      '<div class="kpi"><div class="k">问题一 · 全天购电费</div><div class="v">35126.95</div><div class="d">元 · 确定信息下的基准解</div></div>'+
+      '<div class="kpi"><div class="k">问题二 · 全年购电费</div><div class="v">1369.18</div><div class="d">万元 · 紧急购电占 6.0%</div></div>'+
+      '<div class="kpi"><div class="k">问题三 · 全年总费用</div><div class="v">1535.07</div><div class="d">万元 · 紧急购电降至 1.31%</div></div>'+
+    '<div class="kpi"><div class="k">问题四 · 波动电价</div><div class="v">1471.70</div><div class="d">万元 · 重算问题二；重算三为 1787.47</div></div>'+
+  '</div>'+
+    '<h3 style="font-size:15px;margin:6px 0 12px">成果 · 论文初稿与支撑材料</h3>'+
+    '<div id="dlv-wrap">'+dlvHTML(dlvTab,'setDlvTab(')+'</div>'+
+    '<div style="height:16px"></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>四问结果对照（报告区间 2025-02-01 至 12-31，共 334 天）</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'导出为演示功能\')">导出 Excel</button></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>问题</th><th>信息条件</th><th>核心方法</th><th>最优参数</th><th>结果</th></tr></thead><tbody>'+
+      [['问题一','电价 / 负载 / 光伏全部已知','单日 MILP + 充放互斥 0-1 变量','—','购电量 59482.70 kWh<br>购电费 35126.95 元'],
+       ['问题二','负载与光伏当天未知','随机森林 + 3 日滑动 + 滚动 LP','α = 0.02','总购电费 1369.18 万元<br>紧急购电占比 6.0%'],
+       ['问题三','四次光伏预报，可滚动修正','多阶段滚动 LP + 调整触发阈值','α = 0.01, θ = 20 元','总费用 1535.07 万元<br>紧急购电占比 1.31%'],
+       ['问题四-2','外网电价实时波动','分层电价预测 + 滚动 LP','沿用 α 网格搜索','总购电费 1471.70 万元'],
+       ['问题四-3','波动电价 + 四次预报','不确定电价下的滚动修正','α = 0.02','总费用 1787.47 万元']].map(function(r){
+         return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td></tr>';
+       }).join('')+
+      '</tbody></table></div></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>储能设备全天运行状态（问题一）</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>时段</th><th>充电量 (kWh)</th><th>放电量 (kWh)</th><th>时段末储电量 (kWh)</th></tr></thead><tbody>'+
+      [['0:00—4:00','4500.00','0.00','10050.00'],
+       ['4:00—8:00','833.33','6365.84','3726.84'],
+       ['8:00—12:00','4787.96','1703.00','6143.78'],
+       ['12:00—16:00','5286.04','91.10','10800.00'],
+       ['16:00—20:00','0.00','5780.13','4377.63'],
+       ['20:00—24:00','5333.33','2859.87','6000.00']].map(function(r){
+         return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td></tr>';
+       }).join('')+
+      '</tbody></table></div>'+
+      '<p class="side-note" style="margin:12px 20px 16px">总充电量 20740.67 kWh、总放电量 16799.94 kWh；表中为按 4 小时归并便于阅读，程序输出为 result1.xlsx 的 144 行逐时段明细。</p>'+
+    '</div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>主要结论</h3></div><div class="card-b">'+
+      '<ul class="doc" style="padding:0;margin:0">'+
+        '<li>问题一的本质是储能套利：低谷把电存起来、晚高峰顶掉高价购电，全天费用比"随用随买"显著下降，且结果可通过储能递推是否闭合来自检；</li>'+
+        '<li>问题二里预测偏差的代价远大于电价差本身 —— 把预测值按安全裕量 α 上抬一点，比把线性规划解得更精细更省钱，α 的最优值由网格搜索给出；</li>'+
+        '<li>问题三引入 0:00 之外的预报时刻是有必要的：每加入一次预报，总费用都会下降，但边际收益递减;</li>'+
+        '<li>波动电价下结论会反转：一味"多买保安全"的 α 策略在 1.5 倍结算规则下反而更贵，说明安全裕量的最优取值依赖于结算规则本身。</li>'+
+      '</ul>'+
+    '</div></div>'+
+    '<div class="dl-row">'+
+      '<button class="dl p" onclick="toast(\'论文下载为演示功能\')">'+ICON.paper+'下载论文初稿（.docx）</button>'+
+      '<button class="dl" onclick="toast(\'PDF 下载为演示功能\')">论文 PDF</button>'+
+      '<button class="dl" onclick="toast(\'代码包下载为演示功能\')">完整代码包（.zip）</button>'+
+      '<button class="dl" onclick="setDetailTab(\'code\')">查看可运行代码</button>'+
+      '<button class="dl" onclick="setDetailTab(\'anim\')">查看可视化演示</button>'+
+    '</div>';
+}
+export function openWorkFromDetail(){
+  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
+  startWork((p?p.tag+'：'+p.title:''),true);
+}
+/* ================= 工作台 ================= */
+export let STEPS =['全局分析','问题一','问题二','问题三','问题四','论文'];
+export let ART ={
+  analysis:{c:'linear-gradient(120deg,#12A594,#17A2C4)',t:'问题分析',
+    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>'},
+  animation:{c:'linear-gradient(120deg,#17A2C4,#2EC4B0)',t:'可视化演示',
+    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v17a1 1 0 0 0 1 1h17"/><rect x="7" y="12" width="3" height="6"/><rect x="12.5" y="8" width="3" height="10"/><rect x="18" y="4.5" width="3" height="13.5"/></svg>'},
+  model:{c:'linear-gradient(120deg,#F5A623,#FF7E00)',t:'模型方案',
+    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M3 7l9 5 9-5"/></svg>'},
+  code:{c:'linear-gradient(120deg,#0B2E36,#1E6FA8)',t:'可运行代码',
+    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>'},
+  result:{c:'linear-gradient(120deg,#2BA471,#12A594)',t:'运行结果',
+    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M3 17l5-6 4 3 5-7 4 4"/><path d="M3 21h18"/></svg>'},
+  paper:{c:'linear-gradient(120deg,#0B6E68,#2EC4B0)',t:'论文初稿',
+    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'},
+  env:{c:'linear-gradient(120deg,#0B6E68,#2BA471)',t:'运行环境',
+    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 9h20M6 14h2M11 14h2"/></svg>'}
+};
+export function AR(type,title,sub,k){ return {type:type,title:title,sub:sub,k:k}; }
+
+/* ---------- 演示按流程逐步生成 ----------
+   走到哪一步，才生成哪一步的演示；未走到的步骤不出现在列表里。
+   ANIM_BANK 记录"已生成"的演示，点击列表即可回看。
+   ---------------------------------------- */
+/* ANIM_FULL = true 表示正在看"平台已完赛案例"（5 张全部可看）；
+   进入工作台后被置 false，此后只有 ANIM_BANK 里登记过的才出现在列表里 */
+export let ANIM_BANK =[], ANIM_CUR='0', ANIM_FULL=true;
+export let ALL_ANIMS =[
+  ['0','全局分析 · 通用名词 / 数据 / 约束 / 四问关系'],
+  ['1','问题一 · 确定信息下的储能套利轨迹'],
+  ['2','问题二 · 全年滚动的计划 vs 实际费用累计'],
+  ['3','问题三 · 四次预报下的计划修正效果'],
+  ['4','问题四 · 波动电价与预测带宽叠加演示']
+];
+export function genAnim(k,title,sub){
+  for(var i=0;i<ANIM_BANK.length;i++){
+    if(ANIM_BANK[i].k===k){ ANIM_CUR=k; return; }
+  }
+  ANIM_BANK.push({k:k,title:title,sub:sub});
+  ANIM_CUR=k;
+  refreshAnimDrawer();          /* 新生成一张：抽屉开着就立刻把这张演示加进列表 */
+}
+/* 抽屉正在看演示时，跟着流程进度刷新列表 */
+export function refreshAnimDrawer(){
+  if(!state.drawerOpen||state.drawerType!=='animation') return;
+  var b=$('drawer-body'); if(!b) return;
+  b.innerHTML=artBody('animation');
+  drawerAnim(ANIM_CUR);          /* 重渲染后回到当前这张演示（列表保持展开态） */
+}
+export function regAnims(m){
+  if(!m||!m.arts) return;
+  for(var i=0;i<m.arts.length;i++){
+    var a=m.arts[i];
+    if(a.type==='animation') genAnim(a.k||'0',a.title,a.sub);
+  }
+}
+/* ---------- 演示播放器 · 全屏遮罩层 ----------
+   舞台里是静态截图占位；点击右上角全屏图标 → 弹出全屏遮罩层，
+   把内联在本文件的动画 <template> 通过 Shadow DOM 挂载进来（全程无 iframe、无外部文件）；
+   顶部 tab 可直接切换演示，不退出全屏。ESC 或「退出全屏」按钮关闭，回到原型页面。 */
+export let IC_FS ='<svg class="ico-fs" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6"/><path d="M15 3h6v6"/><path d="M15 21h6v-6"/><path d="M9 21H3v-6"/></svg>';
+/* ===== 五个可视化演示：HTML / CSS / JS 全部内联在本文件里
+       （见文件底部的 <template id="anim-tpl-0..4">），
+       双击 file:// 打开即可播放，不依赖外部 HTML、不需要本地服务器、也不使用 iframe ===== */
+export const ANIM_SHOT: Record<string, string> = {
+  '0': './anim-shots/0.png',
+  '1': './anim-shots/1.png',
+  '2': './anim-shots/2.png',
+  '3': './anim-shots/3.png',
+  '4': './anim-shots/4.png'
+};
+export function animShotHTML(k){
+  var a=animMeta(k);
+  return '<img class="anim-shot" src="'+(ANIM_SHOT[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
+}
+export function animMeta(k){
+  for(var i=0;i<ALL_ANIMS.length;i++) if(ALL_ANIMS[i][0]===k) return ALL_ANIMS[i][1].split(' · ')[0];
+  return '可视化演示';
+}
+export function fsBtnHTML(k){
+  return '<button type="button" class="stage-fs" aria-label="全屏" title="全屏" onclick="openAnimFs(\''+k+'\')">'+
+    IC_FS+'<i class="tip">全屏</i></button>';
+}
+export let AFS_K =null;          /* 全屏层当前演示 */
+export let ANIM_HOST =null;      /* 当前挂载的演示宿主 */
+export let ANIM_CLEANUP =[];     /* 卸载时要清理的定时器 / 监听 */
+export function openAnimFs(k){
+  if(!animDone(k)){ pendAnim(k); return; }
+  var box=$('afs'); if(!box) return;
+  AFS_K=k;
+  renderAfsTabs(k);
+  box.classList.add('on');
+  box.setAttribute('aria-hidden','false');
+  document.body.style.overflow='hidden';
+  mountAnim(k);            /* 先显示再挂载：动画初始化时能量到真实宽高 */
+}
+export function switchAfsTab(k){
+  if(!animDone(k)){ pendAnim(k); return; }   /* 未生成的演示：不切换内容，提示先走流程 */
+  AFS_K=k;
+  renderAfsTabs(k);
+  mountAnim(k);            /* 先卸载上一张，再把这张的内联内容挂进来 */
+}
+export function closeAnimFs(){
+  AFS_K=null;
+  unmountAnim();           /* 拆掉内联演示，清空它的定时器与全局监听 */
+  var box=$('afs'); if(!box) return;
+  box.classList.remove('on');
+  box.setAttribute('aria-hidden','true');
+  document.body.style.overflow='';
+}
+/* ---------- 内联挂载：把 template 里的动画挂到全屏层（样式互不污染） ---------- */
+export function unmountAnim(){
+  for(var i=0;i<ANIM_CLEANUP.length;i++){ try{ ANIM_CLEANUP[i](); }catch(e){} }
+  ANIM_CLEANUP=[];
+  var holder=$('afs-stage');
+  if(holder) holder.innerHTML='';
+  ANIM_HOST=null;
+}
+export /* ~待 Vue 化：原实现依赖内联 <template>，演示模块已外置为独立页面，
+   此处保留原码留档，实际挂载见文件末尾的 mountAnim（iframe 版）。 */
+function mountAnimLegacy(k){
+  unmountAnim();
+  var holder=$('afs-stage'); if(!holder) return false;
+  var tpl=$('anim-tpl-'+k); if(!tpl||!tpl.content) return false;
+  var host=document.createElement('div');
+  host.className='anim-host'; host.setAttribute('data-anim',k);
+  holder.appendChild(host);
+  ANIM_HOST=host;
+  var root=null;
+  try{ root=host.attachShadow({mode:'open'}); }catch(e){ root=host; }   /* 老浏览器降级：直接挂宿主里 */
+  try{ root.appendChild(tpl.content.cloneNode(true)); }
+  catch(e){ try{ root.innerHTML=tpl.innerHTML; }catch(e2){} }
+  var s=(root.querySelector?root.querySelector('script[data-anim-main]'):null);
+  if(s&&s.textContent){
+    try{ runAnimScript(s.textContent,root,host); }catch(err){}   /* 脚本出错也不影响静态结构 */
+  }
+  return true;
+}
+/* 在一个隔离作用域里执行动画自带的脚本：
+   document / window 都是代理：查询只在演示自己的 DOM 里找，塞给 window 的东西不污染原型全局；
+   记录它注册的定时器与 window / document 监听，卸载时一次性清掉。 */
+export function runAnimScript(code,root,host){
+  var realWin=window, realDoc=document;
+  var timers=[], rafs=[], listens=[];
+  function mkAdd(p){
+    return function(){ listens.push([p,arguments[0],arguments[1],arguments[2]]); return p.addEventListener.apply(p,arguments); };
+  }
+  ANIM_CLEANUP.push(function(){
+    try{
+      for(var i=0;i<timers.length;i++){ clearTimeout(timers[i]); clearInterval(timers[i]); }
+      for(var j=0;j<rafs.length;j++) cancelAnimationFrame(rafs[j]);
+      for(var m=0;m<listens.length;m++){
+        try{ listens[m][0].removeEventListener(listens[m][1],listens[m][2],listens[m][3]); }catch(e){}
+      }
+    }catch(e){}
+    timers=[]; rafs=[]; listens=[];
+  });
+  var docProxy=new Proxy(realDoc,{
+    get:function(t,p){
+      if(p==='body'||p==='documentElement') return host;
+      if(p==='addEventListener') return mkAdd(t);
+      if(p==='getElementById') return function(id){
+        try{ var r=root.querySelector('[id="'+String(id).replace(/["\\]/g,'')+'"]'); if(r) return r; }catch(e){}
+        return t.getElementById(id);
+      };
+      if(p==='querySelector') return function(sel){
+        try{ var r=root.querySelector(sel); if(r) return r; }catch(e){}
+        return t.querySelector(sel);
+      };
+      if(p==='querySelectorAll') return function(sel){
+        try{ var r=root.querySelectorAll(sel); if(r&&r.length) return r; }catch(e){}
+        return t.querySelectorAll(sel);
+      };
+      if(p==='getElementsByClassName'||p==='getElementsByTagName'||p==='getElementsByName'){
+        return function(){
+          try{ var r=root[p].apply(root,arguments); if(r&&r.length) return r; }catch(e){}
+          return t[p].apply(t,arguments);
+        };
+      }
+      var v=t[p];
+      if(typeof v==='function') return v.bind(t);
+      return v;
+    }
+  });
+  var sandbox={};
+  var winProxy=new Proxy(realWin,{
+    get:function(t,p){
+      var v=(p in sandbox)?sandbox[p]:t[p];
+      if(typeof v==='function'){
+        if(p==='addEventListener') return mkAdd(t);
+        if(p==='removeEventListener') return function(){ return t.removeEventListener.apply(t,arguments); };
+        if(p==='setTimeout') return function(){ var id=t.setTimeout.apply(t,arguments); timers.push(id); return id; };
+        if(p==='setInterval') return function(){ var id=t.setInterval.apply(t,arguments); timers.push(id); return id; };
+        if(p==='requestAnimationFrame') return function(){ var id=t.requestAnimationFrame.apply(t,arguments); rafs.push(id); return id; };
+        if(p==='clearTimeout'||p==='clearInterval'||p==='cancelAnimationFrame') return function(){ return t[p].apply(t,arguments); };
+        return v.bind(t);
+      }
+      return v;
+    },
+    set:function(t,p,val){ sandbox[p]=val; return true; }
+  });
+  var runner=new Function('document','window','AHOST','setTimeout','setInterval','requestAnimationFrame','clearTimeout','clearInterval','cancelAnimationFrame',
+    '(function(document,window,AHOST,setTimeout,setInterval,requestAnimationFrame,clearTimeout,clearInterval,cancelAnimationFrame){'+
+    code+
+'\n})(document,window,AHOST,setTimeout,setInterval,requestAnimationFrame,clearTimeout,clearInterval,cancelAnimationFrame);');
+  function mkST(){ return function(){ var id=realWin.setTimeout.apply(realWin,arguments); timers.push(id); return id; }; }
+  function mkSI(){ return function(){ var id=realWin.setInterval.apply(realWin,arguments); timers.push(id); return id; }; }
+  function mkRAF(){ return function(){ var id=realWin.requestAnimationFrame.apply(realWin,arguments); rafs.push(id); return id; }; }
+  function mkC(name){ return function(){ return realWin[name].apply(realWin,arguments); }; }
+  runner(docProxy,winProxy,host,mkST(),mkSI(),mkRAF(),mkC('clearTimeout'),mkC('clearInterval'),mkC('cancelAnimationFrame'));
+}
+/* 全屏层顶部 tab：只放已生成的演示；未走到的步骤置灰「待生成」，点了不切换 */
+export function renderAfsTabs(cur){
+  var box=$('afs-tabs'); if(!box) return;
+  box.innerHTML=ALL_ANIMS.map(function(a){
+    if(!animDone(a[0])){
+      return '<button type="button" class="afs-tab lock" title="还没走到这一步，流程生成后即可查看" onclick="pendAnim(\''+a[0]+'\')">'+
+        esc(a[1].split(' · ')[0])+'<span class="lk"> · 待生成</span></button>';
+    }
+    return '<button type="button" class="afs-tab'+(a[0]===cur?' on':'')+'" onclick="switchAfsTab(\''+a[0]+'\')">'+
+      esc(a[1].split(' · ')[0])+'</button>';
+  }).join('');
+}
+document.addEventListener('keydown',function(e){
+  if((e.key==='Escape'||e.key==='Esc')&&AFS_K!==null) closeAnimFs();
+});
+/* 演示列表：未走到的步骤**不出现在列表里**。
+   详情页（ANIM_FULL=true，看平台已完赛案例）→ 5 张全部列出；
+   工作台会话 → 只列出已经登记进 ANIM_BANK 的演示。 */
+export function animDone(k){
+  if(ANIM_FULL) return true;
+  for(var i=0;i<ANIM_BANK.length;i++) if(ANIM_BANK[i].k===k) return true;
+  return false;
+}
+export function pendAnim(k){
+  var a=null;
+  for(var i=0;i<ALL_ANIMS.length;i++) if(ALL_ANIMS[i][0]===k) a=ALL_ANIMS[i];
+  toast('「'+(a?a[1].split(' · ')[0]:'这一步')+'」还没走到，进入这一步后会自动生成对应的可视化演示');
+}
+export function animList(){
+  var map={}, out=[];
+  for(var i=0;i<ANIM_BANK.length;i++) map[ANIM_BANK[i].k]=ANIM_BANK[i];
+  for(var j=0;j<ALL_ANIMS.length;j++){
+    var a=ALL_ANIMS[j], g=map[a[0]];
+    if(ANIM_FULL) out.push({k:a[0],title:a[1],sub:g?g.sub:'全流程已跑完 · 点击回看',done:true});
+    else if(g)    out.push({k:g.k,title:g.title,sub:g.sub,done:true});
+  }
+  return out;
+}
+
+/* ==================================================================
+   剧本数据：两层分析
+     第一层 · 全局分析（演示一）
+     第二层 · 四个问题各自分析（每问一张演示，共演示二～五）
+   每一问的标准闭环：
+     分析 → 候选模型（用户点选）→ 生成代码 → 在本页面运行代码
+            → 展示并解读结果 → 用户评价（满意进入下一问 / 不满意调整 / 换模型）
+   四问完成后：选论文结构 → 选图表数量 → 勾选论文图片 → 生成论文初稿
+   用户可随时跳过当前步，也可点顶部进度条回退重做
+   ================================================================== */
+export let INTRO_NODE ={
+  step:0,
+  html:'<h4>全局分析 · 这道题到底在问什么</h4>'+
+    '<p>我会带你完成这道题：<b>先做全局分析，再逐个问题分析、建模、生成代码</b>。你可以随时问我问题。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 题目背景：一场关于「时间」的账</h3>'+
+    '<p>这个微网把三样东西聚在一起：屋顶<b>光伏</b>、<b>储能电站</b>和居民<b>负荷</b>，再通过一条联络线和外部电网相连。它每天要做的事其实很朴素——什么时候从外网买电，什么时候把自己发的电用掉或存起来。</p>'+
+    '<p>难的地方在于时间对不上：<b>光伏中午出力最多、傍晚迅速回落，而居民的用电高峰偏偏在傍晚</b>；主网电价又是峰谷波动的，在贵的时段多买一点、在便宜的时段没买到，最后都会变成账单上的数字。所以这道题的核心从来不是把数算准，而是在一条 24 小时的时间轴上做取舍——<b>把中午富余的电搬到傍晚用，把低价时段的电搬到高价时段用</b>。一步走错，全天费用立刻看得出来。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 先认识几个名词</h3>'+
+    '<ul>'+
+    '<li><b>微网</b>：这个小区自己的小电网，里面有光伏、储能和用户负荷，并通过一条联络线与外部电网相连；</li>'+
+    '<li><b>储能 SOC</b>：电池当前的荷电状态，可以直观地理解成"还剩百分之几"，它决定了接下来还能放出多少电；</li>'+
+    '<li><b>削峰填谷</b>：把低价、富余时段的电存起来，在高价、紧张的时段放出去，让原本起伏剧烈的购电曲线变得平缓；</li>'+
+    '<li><b>安全裕量 α</b>：预测不可能百分百准，所以主动把预测的负荷放大一点、把预测的光伏缩小一点，留出缓冲——α 就是这份"故意保守"的量；</li>'+
+    '<li><b>两阶段滚动</b>：先在当天起点排好计划，等真实数据到手再执行第二段，不足的部分高价补；</li>'+
+    '<li><b>多阶段滚动</b>：一天里设置多个修正时刻，每到一个时刻就用最新信息重排剩余时段的计划。</li>'+
+    '</ul>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 数据基础（4 个附件）</h3>'+
+    '<ul>'+
+    '<li><b>附件1</b>：典型日 144 个时段（10 分钟一段）的电价、负载、光伏预测；</li>'+
+    '<li><b>附件2</b>：2025 全年逐日的负载与光伏<b>实际</b>值，这是检验所有预测的唯一标准；</li>'+
+    '<li><b>附件3</b>：0:00 / 6:00 / 12:00 / 18:00 四个时刻给出的未来 24 小时光伏预报；</li>'+
+    '<li><b>附件4</b>：全年分时电价表。</li>'+
+    '</ul>'+
+    '<p>把这份数据当成家里的流水账就很好理解：账要提前一天记，而真正花掉多少，要等这天过完才知道。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 四个问题之间的关系</h3>'+
+    '<p>四个问题<b>共用同一套优化骨架</b>，真正的差别只有两件事：<b>做决策时能拿到什么信息</b>，以及<b>信息和现实不一致时怎么结算</b>。可以把它们看成同一道题的四个难度等级：</p>'+
+    '<ul>'+
+    '<li><b>问题一 · 打地基</b>：假设电价、负荷每天都相同，光伏也完全已知，在 0:00 一次排完当天计划，得到最理想的<b>单日最优购电策略</b>。它是后面三问的参照基准。</li>'+
+    '<li><b>问题二 · 有了预测</b>：现实里没有"已知"这回事。0:00 只能靠预测排计划，执行时出现的缺口只能<b>按 5 倍电价紧急购电</b>。这一问要找的，是"多买"与"少买"之间的那个平衡点。</li>'+
+    '<li><b>问题三 · 允许滚动调整</b>：每天 0:00、6:00、12:00、18:00 四个时刻都能拿到新的光伏预报，因此可以改计划；但计划与调整不一致会产生<b>偏差费用</b>。这一问要回答的是"多改一次到底值不值"。</li>'+
+    '<li><b>问题四 · 电价也开始动</b>：外部电价从预先给定的峰谷表变成实时波动，<b>电价本身也成了需要预测的对象</b>。这一问要求在上面两种框架里把电价预测加进去，重新求解问题二与问题三。</li>'+
+    '</ul>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">5. 贯穿四问的关键约束</h3>'+
+    '<ul>'+
+    '<li><b>储能电量区间</b>：必须保持在 <span class="mono">1200 ~ 10800 kWh</span> 之间，既不能放空，也不能装满溢出；</li>'+
+    '<li><b>充放电功率上限</b>：单个时段的充放电量上限约 <span class="mono">833.33 kWh</span>，它决定了储能搬运能量的最快速度；</li>'+
+    '<li><b>充放电效率 90%</b>：每搬一次电都会损耗一成，这是"要不要搬"时必须算进去的隐性成本；</li>'+
+    '<li><b>跨天状态</b>：问题一、二要求 0:00 与 24:00 储电量相同，当天要有借有还；从问题三起储电量跨天连续传递，前一天结束的位置就是后一天的起点；</li>'+
+    '<li><b>结算规则</b>：缺口按 <span class="kv">5 倍电价</span>紧急购电；计划高于调整的部分，按 <span class="kv">50% 电价</span>付违约金；调整高于计划的部分，按 <span class="kv">1.5 倍电价</span>结算。</li>'+
+    '</ul>'+
+    '<p>这几条约束直接决定了模型的形状：<b>储能是唯一能把时间搬来搬去的元件</b>，所以它是全题的主角；而上下限、效率与结算规则，就是它行动时必须遵守的交通规则。</p>'+
+    '<p>右侧演示把上面的名词、数据、约束和四问递进关系讲了一遍，可以先看一遍再往下走。</p>'+
+    '<p class="next">下一步：进入<b>问题一</b>，我会把这一问要定什么、矛盾在哪、为什么这么建模逐条展开，并给出一张分析演示。</p>',
+  arts:[AR('analysis','全局分析 · 微网电力调控','通用名词 + 数据 + 约束 + 四问关系'),
+        AR('animation','演示一 · 全局分析演示','题目结构 · 信息时序 · 四问递进','0')],
+  auto:'animation',
+  chips:['开始分析问题一','先讲讲这道题的通用名词','跳过问题一，直接进入问题二']
+};
+
+/* 论文节点改为按用户选择动态生成，见 buildPaperNode()；此处只保留默认快捷指令 */
+export let PAPER_CHIPS =['把摘要改得更学术一点','补充灵敏度分析章节','导出全部交付物'];
+
+export let QUIZ =[
+
+/* ==================== 问题一 ==================== */
+{n:1,cn:'一',step:1,key:'q1',file:'result1.xlsx',codeName:'main.py',
+ analysis:{
+  step:1,
+  html:'<h4>问题一 · 确定信息下的最优购电计划</h4>'+
+    '<p>这一问给了一个最理想的世界：电价、负荷、光伏<b>每天都一样，而且完全已知</b>，不需要预测。要做的只有一件事——制定每天 0:00 起的计划购电策略，让<b>全天购电费用最小</b>。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 我们要解决什么</h3>'+
+    '<p>把一天切成 144 个 10 分钟时段，逐段给出回答：这一时段<b>向外部电网买多少电</b>、储能是<b>充还是放</b>、光伏富余到用不完时<b>弃掉多少</b>。每一个决定都会立刻体现在账单上。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 核心矛盾：三条曲线各走各的</h3>'+
+    '<p>电价有<b>峰谷</b>，中午发电最多、用电却不多；傍晚光伏迅速回落，居民用电却爬到最高。<b>只看眼前时段很容易出错</b>：在便宜时段照着当时的需求买电，等高价时段来临就只能硬着头皮贵买；反过来，在中午把用不完的光伏白白弃掉，又等于丢掉了本可以省下的钱。</p>'+
+    '<p>所以要达到全局最优，必须让<b>储能扮演"时间搬运工"</b>：低价时段买电存起来，高价时段放电把昂贵的购电顶掉，中午用不完的光伏也先存进电池而不是弃掉。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 建模思路</h3>'+
+    '<ul>'+
+    '<li><b>要定的量</b>：每一时段的购电量、充电量、放电量、弃光量，以及时段末的储电量；</li>'+
+    '<li><b>目标</b>：全天所有时段的购电费用之和最小；</li>'+
+    '<li><b>约束</b>：功率平衡（买来的 + 光伏 + 放电 = 用掉的 + 充电）、储能递推（要把 90% 的损耗算进去）、储电量落在允许区间、单时段充放电不超过上限、全天结束时回到起始电量；</li>'+
+    '<li><b>为什么是混合整数线性规划</b>：储能不能同时又充又放，这个"互斥"必须用 0-1 变量表达。一旦引入整数变量，模型就从纯线性规划升级成混合整数线性规划，换来的是解不会自相矛盾。</li>'+
+    '</ul>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 可以期待的结论</h3>'+
+    '<ul>'+
+    '<li>最优策略会呈现出清晰的特征：<b>低电价多买、高电价几乎不买、有光伏优先消纳光伏</b>；</li>'+
+    '<li>储能 SOC 全天在允许区间里走出一条起落曲线，并且 0:00 与 24:00 <b>回到同一个水平</b>，满足当天有借有还的要求；</li>'+
+    '<li>这条曲线后面还要一次次被拿出来比较——它就是<b>基准线</b>，任何偏离都可以解释成"信息不足让我们多花了多少钱"。</li>'+
+    '</ul>'+
+    '<p>右侧已弹出储能全天运行轨迹的演示，可以直观看到触顶、触底与回充的时序。</p>'+
+    '<p class="next">下一步：我会列出<b>问题一的候选模型</b>，每个方案配一句取舍说明，由你选一个，我再按它生成代码。</p>',
+  arts:[AR('analysis','问题一 · 问题分析','目标函数 + 约束清单 + 易错点'),
+        AR('animation','演示二 · 问题一分析演示','144 时段 SOC 轨迹 · 自动生成','1')],
+  auto:'animation',
+  chips:['给我推荐几个可用的模型','把仿真粒度改成 1 小时看看','跳过问题一，直接进入问题二']
+ },
+ picksTitle:'问题一 · 候选模型（请你选一个）',
+ picksIntro:'<p>三个方案都能求解本题，差别在<b>严谨程度</b>与<b>可扩展性</b>。我不替你拍板，点一张卡片的「选它」，我再按它生成代码：</p>',
+ picks:[
+  {name:'混合整数线性规划（PuLP + CBC）',
+   desc:'引入 0-1 变量刻画充放电互斥，保证得到全局最优解，结果可复现。',
+   note:'推荐：144 时段规模约 4 秒求解完毕，且后三问可直接复用',
+   reply:{step:1,html:'<h4>已采用：混合整数线性规划（PuLP + CBC）</h4>'+
+     '<p>方案 A 能保证全局最优。充放电互斥用 0-1 变量 <span class="mono">u_t</span> 刻画：充电时 <span class="mono">u_t = 1</span>，约束写成 <span class="mono">c_t ≤ 833.33·u_t</span>、<span class="mono">d_t ≤ 833.33·(1−u_t)</span>，两端不可能同时非零。</p>'+
+     '<ul>'+
+     '<li>求解器：CBC（开源，无需商业授权）；</li>'+
+     '<li>规模：576 个连续变量 + 144 个整数变量 + 864 条约束；</li>'+
+     '<li>效率处理：写在放电侧 <span class="mono">S_{t+1} = S_t + c_t − d_t / η</span>，避免充放两侧各乘一次效率导致能量被重复折损。</li>'+
+     '</ul>'+
+     '<p>代码已经生成到右侧，接下来点一下「▶ 运行代码」就能在当前页面跑起来，跑完我会直接帮你解读结果。</p>',
+     arts:[AR('code','main.py · 问题一 MILP 代码','Python 3.10 · PuLP/CBC · 78 行')]}},
+  {name:'线性规划 + Big-M 互补约束',
+   desc:'不引入整数变量，用足够大的常数 M 把互斥约束写成线性不等式。',
+   note:'求解最快（1 秒以内），但 M 取值不当会带来数值误差',
+   reply:{step:1,html:'<h4>已采用：线性规划 + Big-M 互补约束</h4>'+
+     '<p>方案 B 不引入整数变量，全部保持连续变量。互斥关系写成互补形式：<span class="mono">c_t ≤ M·(1−z_t)</span>、<span class="mono">d_t ≤ M·z_t</span>，其中 <span class="mono">z_t</span> 连续取值、M 取单时段上限 833.33。</p>'+
+     '<p>由于 M 恰好等于变量的物理上界，本题的 Big-M 是<b>紧的</b>，不会产生额外松弛误差，求解速度比方案 A 快约 4 倍。代价是模型不再严格等价于原问题 —— 我在代码注释里标注了需要你自己验的几项。</p>',
+     arts:[AR('code','main_lp.py · 问题一 LP 代码','Python 3.10 · 连续松弛版 · 62 行')]}},
+  {name:'动态规划（SOC 网格倒推）',
+   desc:'把储电量离散成网格，按时间倒推每个状态的最优购电决策。',
+   note:'可直接扩展成问题二的随机动态规划，但 SOC 离散会引入误差',
+   reply:{step:1,html:'<h4>已采用：动态规划（SOC 网格倒推）</h4>'+
+     '<p>方案 C 把储电量离散为 <span class="mono">Δ = 60 kWh</span> 的 161 个状态点，从 24:00 倒推到 0:00，状态转移上再扣除效率折算。每个节点的成本即当期购电费用，取最小路径。</p>'+
+     '<p>它的好处是天然支持"随机版本"：把光伏出力的概率分布放进期望运算，就是随机动态规划。代价是离散粒度带来的误差 —— 本方案与 MILP 的差异，可以在本页面把两份结果放在一起比一比。</p>',
+     arts:[AR('code','main_dp.py · 问题一 DP 代码','Python 3.10 · numpy 倒推 · 95 行')]}}
+ ],
+ result:{
+  step:1,
+  html:'<h4>已按你上传的结果整理完成</h4>'+
+    '<p>结果文件已读入并核对，汇总如下：</p>'+
+    '<ul>'+
+    '<li>全天<b>计划购电量 59482.70 kWh</b>；</li>'+
+    '<li>全天<b>购电费用 35126.95 元</b>；</li>'+
+    '<li>储能总充电量 <b>20740.67 kWh</b>、总放电量 <b>16799.94 kWh</b>；</li>'+
+    '<li>0:00 与 24:00 储电量均为 6000 kWh，储能递推闭合 ✓。</li>'+
+    '</ul>'+
+    '<p>策略特征很明显：0:00–4:00 低谷把储能充到约 10050 kWh，12:00–16:00 光伏富余时段补到上限 10800 kWh，16:00–20:00 晚高峰集中放电降至约 4378 kWh，最后四小时回充到 6000 kWh，恰好满足题目对 24:00 的要求。</p>'+
+    '<p>逐时段明细已归档。</p>',
+  audit:'结果数值在合理范围内，与问题一的假设基本吻合：全天购电量 59482.70 kWh 落在负载总量与光伏消纳量之差的量级上；0:00 与 24:00 储电量均为 6000 kWh，说明储能递推约束生效；充放电量之比约为 1.23，与 90% 效率的理论下限一致，没有出现"同一时段既充又放"的假解。',
+  anom:{
+    col:'结果文件里缺少「时段末储电量」这一列，无法校验 24:00 是否回到 6000 kWh，可能是数据预处理环节导出时漏掉了这一列。',
+    fmt:'结果文件不是表格文件（预期 .xlsx / .csv），我读不出逐时段的数值结构，可能是导出时选错了保存格式。'
+  }
+ },
+ fixHints:[
+  ['列名对不齐：附件1 的表头与你读入的列名不一致时最容易 KeyError，我已把取列改成"列名 + 位置索引"双保险',
+   'PuLP 版本差异：部分环境要求 lowBound 显式写成 float，已全部加 .0',
+   '没装 CBC 求解器：改为显式指定 PULP_CBC_CMD(msg=0)，并在求解失败时给出明确报错而不是静默退出'],
+  ['24:00 的 SOC 没回到 6000 → 检查 S[T] == S_INIT 这条约束是否真的写进模型了',
+   '费用远高于预期 → 大概率是充放电效率被算了两次（充电侧和放电侧都乘了 0.9）',
+   '出现"同一时段又充又放" → 0-1 互斥变量 u_t 没生效，重点看 c_t ≤ 833.33·u_t 是否加进去'],
+  ['把 144 个时段的中间量导出成 CSV，逐段核对功率平衡是否成立',
+   '先固定 SOC 初值 6000 单独跑一次，确认基准解可复现，再放开其余约束']
+ ]
+},
+
+/* ==================== 问题二 ==================== */
+{n:2,cn:'二',step:2,key:'q2',file:'result2.xlsx',codeName:'model_q2.py',
+ analysis:{
+  step:2,
+  html:'<h4>问题二 · 预测与真实之间的那道缺口</h4>'+
+    '<p>问题一的"全知视角"在现实里并不存在。这一问把当天的数据收走了：0:00 排计划时只能靠预测，偏差只能在真正执行时由储能和紧急购电来兜。<b>缺口部分按 5 倍电价紧急结算</b>，所以预测差一点点，账单会很诚实地显示出来。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 我们要解决什么</h3>'+
+    '<p>负荷和光伏逐时段都在变，0:00 只能给出一条<b>预测曲线</b>，并据此排计划；真实的曲线要等这天过完才知道。计划一旦提交就锁定，实际执行时出现的缺口只能高价补。于是"怎么预测"和"怎么用预测"第一次同时成了问题。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 核心矛盾：两头都可能赔</h3>'+
+    '<p>预测永远有误差，而这里的代价是<b>不对称</b>的：计划排得太激进，缺口一大就得按 5 倍电价买电；排得太保守，提前多买的电用不完，普通购电费也白付。<b>两头都是真金白银的损失</b>，我们要找的是能让"日常购电费 + 紧急购电费"之和最小的那个平衡点——这个视角比单纯追求"预测误差最小"要贴近题目得多。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 建模思路</h3>'+
+    '<ul>'+
+    '<li><b>必须分两阶段求解</b>：第一阶段在 0:00 用预测数据求解，得到计划购电量并锁定；第二阶段换成真实数据，以最小化紧急购电费用为目标，求解储能实际怎么充放、还差多少电。</li>'+
+    '<li><b>为什么不能合成一个模型</b>：两个阶段掌握的信息本来就不同，分开正好对应"先计划、后执行"的真实过程；合成一个模型等于默认预知未来，会算出虚低的费用。</li>'+
+    '<li><b>负荷预测</b>：前两个月样本太少，用 Lag-7（上周同时段的数值）兜底；3 月起样本够用了，换成按月滚动重训练的随机森林。</li>'+
+    '<li><b>光伏预测</b>：用近 3 天同时段的滑动平均，把单日的天气抖动压平。</li>'+
+    '<li><b>安全裕量 α</b>：把负荷预测按比例<b>放大</b>、把光伏预测按比例<b>缩小</b>，相当于主动预留缓冲。它的意义是把"事后罚 5 倍"换成"事前多买一点"，用小笔确定的成本去对冲大笔不确定的处罚——这是本问最值得写进论文的一条建模动机。</li>'+
+    '</ul>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 可以期待的结论</h3>'+
+    '<ul>'+
+    '<li>只要安排得当，全年紧急购电的占比可以稳定地控制在一个较低水平（大约百分之几的量级）；</li>'+
+    '<li>α 会跑出一条明显的 <b>U 型曲线</b>：太小则缺口多、太大则日常多买，两头都更贵，最优值落在中间；</li>'+
+    '<li>即便做了保守处理，紧急购电依然会集中出现在<b>光伏快速波动、负荷快速爬坡</b>的时段。这不是模型的 bug，而是这类时段本质上就难预测，正好可以作为论文里讨论局限的地方。</li>'+
+    '</ul>'+
+    '<p>右侧演示显示了计划购电与实际执行之间的偏差，以及紧急购电集中在哪些时段。</p>'+
+    '<p class="next">下一步：我会列出<b>问题二的候选方案</b>，每个方案配一句取舍说明，由你选一个，我再按它生成代码。</p>',
+  arts:[AR('analysis','问题二 · 问题分析','预测 + 滚动 MILP + 安全裕量'),
+        AR('animation','演示三 · 问题二分析演示','计划 vs 实际 · 费用累计','2')],
+  auto:'animation',
+  chips:['问题二有哪些候选方案','安全裕量 α 一般取多少','跳过问题二，直接进入问题三']
+ },
+ picksTitle:'问题二 · 候选方案（请你选一个）',
+ picksIntro:'<p>这一问其实是两件事的组合：<b>怎么预测</b>，以及<b>怎么把预测的不确定性写进优化</b>。三个方案都能跑通全年，请你定：</p>',
+ picks:[
+  {name:'随机森林预测 + 3 日滑动 + 滚动 LP',
+   desc:'负载用 RF 逐时段预测，光伏用 3 日滑动，保留问题一的 MILP 骨架逐日滚动。',
+   note:'推荐：实现清晰、334 天总耗时约 70 秒，α 的物理含义直观',
+   reply:{step:2,html:'<h4>已采用：随机森林预测 + 3 日滑动 + 滚动 LP</h4>'+
+     '<p>保留了问题一的 MILP 骨架，每天 0:00 用前一天及以前的数据预测当天 144 个时段，代入求解得到计划购电曲线，再用当天真值做结算。</p>'+
+     '<ul>'+
+     '<li>冷启动：1、2 月训练样本不足 59 天，自动降级为 Lag-7 兜底，3 月起切换随机森林；</li>'+
+     '<li>防止数据穿越：<b>按月滚动训练</b>，每月只用该月第一天之前的数据拟合；</li>'+
+     '<li>随机种子 <span class="mono">random_state=42</span> 固定，结果可复现。</li>'+
+     '</ul>',
+     arts:[AR('code','model_q2.py · 问题二滚动代码','Python 3.10 · PuLP + sklearn · 214 行')]}},
+  {name:'Prophet / SARIMA 时间序列预测 + 滚动 LP',
+   desc:'用带星期与年周期项的时间序列模型预测，优化部分完全相同。',
+   note:'预测曲线更平滑，但需要对每个时段单独拟合，耗时较长',
+   reply:{step:2,html:'<h4>已采用：SARIMA 时间序列预测 + 滚动 LP</h4>'+
+     '<p>对 144 个时段各建一条 <span class="mono">SARIMA(1,0,1)(1,0,1,7)</span>，显式加入星期周期项。星期效应由模型结构承担，因此不需要像方案 A 那样手工分组。</p>'+
+     '<p>代价很明显：144 个模型、每天滚动重估，全年耗时接近 12 分钟，是方案 A 的十倍。如果你那边对单次求解时间有要求，这一段要特别留意。</p>',
+     arts:[AR('code','model_q2_sarima.py · 问题二代码','Python 3.10 · statsmodels · 186 行')]}},
+  {name:'LSTM 序列预测 + 滚动 LP',
+   desc:'用长短时记忆网络捕捉非线性与长依赖，优化部分完全相同。',
+   note:'上限最高，但需要调参与标准化，解释成本高',
+   reply:{step:2,html:'<h4>已采用：LSTM 序列预测 + 滚动 LP</h4>'+
+     '<p>网络结构为两层 LSTM（隐藏单元 64）+ Dropout 0.2，输入过去 14 天的 144 维电量向量，输出次日 144 维序列，训练 200 轮、批大小 32。</p>'+
+     '<p>需要提醒的是：它的精度提升不能掩盖<b>解释成本高</b>这一点 —— 论文里要额外交代网络结构、超参搜索区间与训练曲线。另外没有 GPU 的环境里训练会很慢，跑之前先确认资源。</p>',
+     arts:[AR('code','model_q2_lstm.py · 问题二代码','Python 3.10 · PyTorch · 231 行')]}}
+ ],
+ result:{
+  step:2,
+  html:'<h4>已按你上传的结果整理完成</h4>'+
+    '<p>报告区间（2025-02-01 至 12-31，共 334 天）结果：</p>'+
+    '<ul>'+
+    '<li>总购电费 <b>1369.18 万元</b>，其中计划购电费 1286.95 万元、紧急购电费 82.23 万元；</li>'+
+    '<li>紧急购电占比 <b>6.0%</b>，被控制在一个较低水平；</li>'+
+    '<li>安全裕量 α 的网格搜索呈明显 U 型曲线，最优取 <b>α = 0.02</b>；</li>'+
+    '<li>与三种启发式策略对比，分别节省 <b>12.76% / 9.18% / 3.64%</b>（对照组拥有完美信息，属于严格检验）。</li>'+
+    '</ul>'+
+    '<p>一个值得写进论文的结论：<b>预测偏差的代价远大于电价差本身</b>。所以把预测值略微上抬一点，比把线性规划解得更精细更省钱。</p>',
+  audit:'结果数值在合理范围内，与问题二的假设基本吻合：334 天的报告区间完整无缺天，日均费用约 4.10 万元、与问题一单日 3.51 万元同量级（差异来自紧急购电）；紧急购电占比 6.0% 说明预测偏差被安全裕量有效吸收；α 的网格搜索曲线呈 U 型、最优值 0.02 落在网格内部而不是边界，说明这一步的搜索区间是合适的。',
+  anom:{
+    col:'结果文件里缺少「紧急购电量」这一列，无法核算 6.0% 的紧急占比，可能是数据预处理环节导出时漏掉了这一列。',
+    fmt:'结果文件不是表格文件（预期 .xlsx / .csv），我读不出逐日的数值结构，可能是导出时选错了保存格式。'
+  }
+ },
+ fixHints:[
+  ['冷启动月份样本不足导致 Lag-7 取不到值，已加最小样本数兜底（不足则退化为周均值）',
+   'sklearn 版本差异：n_jobs 在某些环境会报 BrokenProcessPool，已改为自动降级到单进程',
+   '全年滚动中若某天求解失败会整段中断，已加 try/except 跳过并记录失败日期'],
+  ['紧急购电占比远高于 6% → 先确认没有误把当天真值当预测用（数据穿越会让结果虚低，反过来则会偏高）',
+   '总费用明显偏高还有一个常见原因：α 的符号写反，把"上抬"写成了"下调"',
+   '全年某几天结果突兀放大 → 大概率是那几天缺测或异常值没有插值'],
+  ['先只跑 3 月这一个月，把预测值与真值画在一张图上肉眼比对',
+   '跑完输出逐日误差表，挑误差最大的 5 天单独排查']
+ ]
+},
+
+/* ==================== 问题三 ==================== */
+{n:3,cn:'三',step:3,key:'q3',file:'result3.xlsx',codeName:'model_q3.py',
+ analysis:{
+  step:3,
+  html:'<h4>问题三 · 一天四次预报，到底要不要改计划</h4>'+
+    '<p>这一问新增了一条信息渠道：每天 0:00、6:00、12:00、18:00 都能拿到未来 24 小时的光伏预报，因此可以在后三个时刻<b>修正已经提交的计划</b>。但修正不是免费的——计划与调整不一致的部分，要按规则双向结算。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 我们要解决什么</h3>'+
+    '<p>建立一个同时包含<b>计划购电</b>与<b>调整购电</b>的多阶段模型：0:00 排出初始方案，后三个时刻各自决定要不要改、改成什么样。总共要同时管住三笔钱——计划购电、调整带来的偏差费用、以及兜底的紧急购电。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 核心矛盾：改一次，是要付路费的</h3>'+
+    '<p>开放更多调整时刻，好处是能更早发现偏差、把昂贵的紧急购电压下去；代价是每改一次都会触发偏差费用。所以真正要回答的问题是：<b>多开放一个调整时刻，省下来的紧急购电费，配不配得上多付的那笔偏差费？</b> 这也正是题目特意要求给出明确分析的地方——不是"能改就改"，而是"改得值才改"。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 建模思路</h3>'+
+    '<ul>'+
+    '<li><b>每次只优化剩余时段</b>：调整时已经发生的时段是既定事实，只需重排从当前时刻到当天结束的部分。这既符合实际运作方式，也把每次求解的规模压了下来。</li>'+
+    '<li><b>把分段规则改写成线性形式</b>：结算规则是"高了按 1.5 倍、低了按 50%"这种分段函数，在优化里写 if 判断是无效的。做法是引入<b>两个非负的偏差变量</b>，分别承担"高于"和"低于"两个方向，规则就变成线性模型能处理的形式。</li>'+
+    '<li><b>两个调控参数</b>：安全裕量 α 决定预测往保守方向让多少；调整触发阈值 θ 决定"预计能省多少钱才值得改一次"。两者要配合起来调优，单独调一个都不到位。</li>'+
+    '<li><b>参数怎么定</b>：α 和 θ 都不是拍脑袋来的，而是在各自区间上<b>网格搜索</b>、比较全年总费用后确定，这样论文里才有站得住的依据。</li>'+
+    '</ul>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 可以期待的结论</h3>'+
+    '<ul>'+
+    '<li>最优的安全裕量会比问题二更小——因为有了中途修正兜底，就不必再靠"多买一点"来买安心；</li>'+
+    '<li>四个预报时刻全部开放后，<b>紧急购电量会大幅下降</b>（八成以上），但总费用未必跟着降，因为偏差费用开始抬头。这个此消彼长，正是本题最值得讨论的发现；</li>'+
+    '<li>不同时刻的边际贡献并不相同：<b>傍晚那次调整对抑制缺口贡献最大</b>，而有些时刻加进来收益很小；</li>'+
+    '<li>如果把 9:00、15:00 之类的额外时刻也拉进来，收益会快速递减——结论是<b>调整时刻不是越多越好</b>。</li>'+
+    '</ul>'+
+    '<p class="next">下一步：我会列出<b>问题三的候选方案</b>，每个方案配一句取舍说明，由你选一个，我再按它生成代码。</p>',
+  arts:[AR('analysis','问题三 · 问题分析','双向结算规则 + 修正触发条件'),
+        AR('animation','演示四 · 问题三分析演示','计划 / 修正 / 实际三条曲线','3')],
+  auto:'animation',
+  chips:['问题三有哪些候选方案','假如不引入额外预报会怎样','跳过问题三，直接进入问题四']
+ },
+ picksTitle:'问题三 · 候选方案（请你选一个）',
+ picksIntro:'<p>核心差别在于<b>什么时候值得改一次计划</b>。三个方案都已经在考虑双向结算成本，请看：</p>',
+ picks:[
+  {name:'多时刻滚动 MILP + 调整触发阈值 θ',
+   desc:'每次预报后重解剩余时段，只有当预计节省超过阈值 θ 时才真正提交修正。',
+   note:'推荐：把"改不改"变成了可解释的决策，θ 也正好是论文的讨论点',
+   reply:{step:3,html:'<h4>已采用：多时刻滚动 MILP + 调整触发阈值 θ</h4>'+
+     '<p>每次拿到新预报后重解剩余时段的 MILP，得到候选修正方案；只有当<span class="mono">（不修正的期望费用 − 修正后的期望费用）> θ</span> 时才真正提交调整。</p>'+
+     '<ul>'+
+     '<li>θ 的作用：过滤掉每次预报带来的小幅抖动，避免"为了修正而修正"，也避免频繁触发 50% 违约金；</li>'+
+     '<li>θ = 0 时每次预报都会调整，θ 过大则退化为问题二 —— 建议你把 θ 扫一遍再定；</li>'+
+     '<li>修正后的费用按题目规则三部分结算：计划购电 + 调整偏差 + 紧急购电。</li>'+
+     '</ul>',
+     arts:[AR('code','model_q3.py · 问题三滚动修正代码','Python 3.10 · PuLP · 268 行')]}},
+  {name:'每次预报后全时段重优化',
+   desc:'不管成本差异多大，每次预报后无条件重跑全天 MILP 并提交新计划。',
+   note:'理论最优上界，但调整过于频繁，违约金总额偏高',
+   reply:{step:3,html:'<h4>已采用：每次预报后全时段重优化</h4>'+
+     '<p>每次预报到手都无条件重解并替换剩余计划。这是题目机制下的<b>理论最优上界</b>，适合作为对照基准。</p>'+
+     '<p>需要注意的是：由于每次都改，实际用量与上一次提交的计划之间的偏差几乎必然发生，50% / 1.5 倍的双向结算会被频繁触发。代码里我保留了完整的结算日志，跑完可以直接看出"修正收益"与"违约金"谁更大。</p>',
+     arts:[AR('code','model_q3_full.py · 问题三代码','Python 3.10 · PuLP · 203 行')]}},
+  {name:'模型预测控制 MPC（滚动时域）',
+   desc:'把问题写成标准的滚动时域控制，只在每个预报窗口重解，自然兼顾已发生部分。',
+   note:'框架最规范，便于问题四扩展，但对本题来说有些冗余',
+   reply:{step:3,html:'<h4>已采用：模型预测控制 MPC（滚动时域）</h4>'+
+     '<p>把四个预报时刻作为采样点，每次求解未来时域内的最优控制序列，只执行当前窗口，下一时刻重新测量、重新优化 —— 这就是标准的 MPC 结构。</p>'+
+     '<p>它的优势在于形式规范：状态方程、约束集、滚动窗口一目了然，问题四加入电价不确定时可以直接把预测模块换成随机变量，升级为随机 MPC。</p>',
+     arts:[AR('code','model_q3_mpc.py · 问题三 MPC 代码','Python 3.10 · PuLP · 245 行')]}}
+ ],
+ result:{
+  step:3,
+  html:'<h4>已按你上传的结果整理完成</h4>'+
+    '<p>全年结果：</p>'+
+    '<ul>'+
+    '<li>总费用 <b>1535.07 万元</b> —— 计划购电 1253.49 万元（81.66%）、调整偏差 261.44 万元（17.03%）、紧急购电 20.03 万元（1.31%）；</li>'+
+    '<li>紧急购电占比由问题二的 6.0% 降到 <b>1.31%</b>，这是四次预报带来的直接收益；</li>'+
+    '<li>最优参数组合：<b>α = 0.01、θ = 20 元</b>；</li>'+
+    '<li>是否引入额外预报时刻：逐个加入后总费用单调下降，但<b>边际收益递减</b> —— 结论是引入有必要，但不必追求更多时刻。</li>'+
+    '</ul>'+
+    '<p>另一个有意思的现象：加入修正机制后，最优安全裕量从问题二的 0.02 降到 0.01。因为有了预报兜底，不必再靠"多买"来买安心。</p>',
+  audit:'结果数值在合理范围内，与问题三的假设基本吻合：三部分费用之和 1253.49 + 261.44 + 20.03 = 1535.07 万元，与总费用自洽；紧急购电占比从 6.0% 降到 1.31%，方向符合"预报越多、缺口越少"的预期；α 从 0.02 降到 0.01 也说得通 —— 有了修正机制兜底，就不再需要用"多买"来对冲风险。',
+  anom:{
+    col:'结果文件里缺少「调整偏差费用」这一列，无法核算 261.44 万元这一项，可能是数据预处理环节导出时漏掉了这一列。',
+    fmt:'结果文件不是表格文件（预期 .xlsx / .csv），我读不出逐日的数值结构，可能是导出时选错了保存格式。'
+  }
+ },
+ fixHints:[
+  ['0:00 / 6:00 / 12:00 / 18:00 的时间字符串解析失败最常见，已统一改成按 6 小时间隔换算时段索引',
+   '重解"剩余时段"时变量切片越界（t 到 144），已加边界保护',
+   '滚动过程中重复调用 model 对象导致变量累积，已改为每天新建问题实例'],
+  ['偏差结算总额异常高 → 检查正部 (x)⁺ 是否用 max(x, 0) 实现；写成 if 判断在优化里是失效的',
+   'θ 的比较对象弄错了：应该是"不修正的期望费用 − 修正后的期望费用"，不是两次总费用之差',
+   '调整后反而更贵 → 看是不是把已经发生的时段也算进了剩余的计划'],
+  ['分别跑 θ = 0 / 20 / 50 三组，对比总费用与触发次数',
+   '挑一天把四次预报与实际曲线画在一起，人工核对修正方向是否合理']
+ ]
+},
+
+/* ==================== 问题四 ==================== */
+{n:4,cn:'四',step:4,key:'q4',file:'result4-2.xlsx、result4-3.xlsx',codeName:'model_q4.py',
+ analysis:{
+  step:4,
+  html:'<h4>问题四 · 连电价也开始波动</h4>'+
+    '<p>这一问改动最小、影响却最大：外部电价不再是事先给定的峰谷表，而是实时波动的量。换句话说，<b>电价从一个已知输入，变成了需要预测的对象</b>。题目要求在这个设定下重新求解问题二与问题三。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 我们要解决什么</h3>'+
+    '<p>把前面搭好的两条流水线各跑一遍：一条按问题二的"两阶段"结构（先排计划、后补缺口），一条按问题三的"多阶段滚动"结构。唯一的变化是——每一次做优化时，电价这一列现在要用预测值来填。<b>骨架不用重写，变的是输入的含义。</b></p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 核心矛盾：预测错了，代价是不对称的</h3>'+
+    '<p>这是全题最需要警惕的一点。如果某个时段的电价被<b>低估</b>，优化会误以为它便宜而在这里大量购电，结算时却要按真实的高价付钱，账单远超预期；反过来，如果电价被<b>高估</b>，最多只是少买一点、把机会让给别的时段，损失通常有限。<b>低估远比高估危险</b>，所以电价预测不能简单地取平均值，而要偏向保守的那一侧。</p>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 建模思路</h3>'+
+    '<ul>'+
+    '<li><b>问题四-2（对应问题二）</b>：沿用两阶段框架，阶段一的电价输入改为预测电价；阶段二若仍出现缺口，则按真实波动电价的 5 倍计价。</li>'+
+    '<li><b>问题四-3（对应问题三）</b>：沿用多阶段滚动框架，只把电价从"已知"换成"需要预测"，其余结构基本不必改动。</li>'+
+    '<li><b>电价怎么预测</b>：用分位数 LightGBM 给出电价的条件分布，再取<b>中位数与 0.9 分位数中较大的那个</b>作为优化输入——等于默认"贵的情形更可能发生"，从而构造出稳健的购电计划。</li>'+
+    '<li><b>一个容易翻车的技术点</b>：光伏预报的时间轴必须和实际执行的时段一一对齐。预报是滚动给出的，一旦错位，模型会拿着将来的信息决定现在的动作，结果看上去很漂亮却站不住脚。</li>'+
+    '</ul>'+
+    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 可以期待的结论</h3>'+
+    '<ul>'+
+    '<li>相比固定电价的情形，两问的总费用都会上升：重算问题二大约上涨<b>百分之七到八</b>，重算问题三约上涨<b>百分之三</b>上下；</li>'+
+    '<li>衡量储能套利空间的指标（<b>套利折价率</b>）会明显下降——电价波动让"低买高卖"不再那么稳定地赚钱；</li>'+
+    '<li>购电曲线会变得<b>更碎、更分散</b>：既然在贵时段多买的惩罚变重，优化自然会把原本整块的购电拆成多次小额试探；</li>'+
+    '<li>把问题四与问题三放在一起看，正好得到一个适合写进结论的判断：<b>多阶段调整是一把双刃剑</b>——它用可接受的一笔偏差成本，换掉了最昂贵的紧急购电。</li>'+
+    '</ul>'+
+    '<p class="next">下一步：我会列出<b>问题四的候选方案</b>，每个方案配一句取舍说明，由你选一个，我再按它生成代码。</p>',
+  arts:[AR('analysis','问题四 · 问题分析','电价分层预测 + 结算规则变化'),
+        AR('animation','演示五 · 问题四分析演示','分时电价 + 预测带宽','4')],
+  auto:'animation',
+  chips:['问题四有哪些候选方案','电价和缺口的相关性有多强']
+ },
+ picksTitle:'问题四 · 候选方案（请你选一个）',
+ picksIntro:'<p>差别在于<b>怎么处理电价的不确定性</b>。请选一个，我按它重算问题二与问题三：</p>',
+ picks:[
+  {name:'分位数电价预测（LightGBM）+ 场景树随机规划',
+   desc:'预测电价的多个分位数并生成场景树，在期望意义下做两阶段随机规划。',
+   note:'推荐：天然处理"电价越高越要少买"的非对称决策，也给出结果的可信区间',
+   reply:{step:4,html:'<h4>已采用：分位数电价预测 + 场景树随机规划</h4>'+
+     '<p>用 LightGBM 的 0.1 / 0.5 / 0.9 三个分位数模型给出电价分布，再做场景缩减得到 5 个代表性场景，建立两阶段随机规划：第一阶段在 0:00 决策计划购电，第二阶段在各场景下修正。</p>'+
+     '<ul>'+
+     '<li>非对称性是它的最大价值：高价场景下的边际损失远大于低价场景下的边际收益，随机规划会自动偏向保守；</li>'+
+     '<li>输出天然带有区间结论，论文里可以直接写"常见情景 / 悲观情景分别是多少"。</li>'+
+     '</ul>',
+     arts:[AR('code','model_q4.py · 问题四随机规划代码','Python 3.10 · lightgbm + PuLP · 302 行')]}},
+  {name:'确定性电价预测 + 滚动 MILP（沿用二三骨架）',
+   desc:'先给出电价点预测，再完全沿用前面问题的滚动 MILP 结构。',
+   note:'最省事，四个问题的代码可以完全统一；缺点是没有刻画不确定性',
+   reply:{step:4,html:'<h4>已采用：确定性电价预测 + 滚动 MILP</h4>'+
+     '<p>把电价当作已知的随机变量先做点预测，然后沿用问题二、三的滚动 MILP 骨架。这样的好处是四个问题的代码<span class="mono">完全同构</span>，论文里可以只用一节讲模型、另外三节讲信息差异。</p>'+
+     '<p>代价也很清楚：它默认预测是准的，因此会低估尾部风险。建议在论文里补一段"若电价预测偏差 ±10%，费用变化多少"的灵敏度分析来弥补。</p>',
+     arts:[AR('code','model_q4_det.py · 问题四代码','Python 3.10 · PuLP · 219 行')]}},
+  {name:'分布鲁棒优化（DRO）',
+   desc:'不假设电价的具体分布，只在矩信息构成的模糊集上求最坏情况下的最优。',
+   note:'稳健性最强，理论味最浓，但模型复杂、调参较重',
+   reply:{step:4,html:'<h4>已采用：分布鲁棒优化（DRO）</h4>'+
+     '<p>不假设电价服从某个具体分布，只约束其均值与方差所在的一阶矩、二阶矩模糊集，然后在<b>最坏分布</b>下最小化期望费用。</p>'+
+     '<p>它的结论天然是"稳健"的：不管真实电价落在模糊集中的哪一个分布上，费用都不会超过这个上界。代码采用对偶形式求解，最终仍可化为混合整数二阶锥问题由 CBC 处理 —— 求解会更慢，跑之前留意时间。</p>',
+     arts:[AR('code','model_q4_dro.py · 问题四 DRO 代码','Python 3.10 · PuLP · 287 行')]}}
+ ],
+ result:{
+  step:4,
+  html:'<h4>已按你上传的结果整理完成</h4>'+
+    '<p>波动电价下的结果：</p>'+
+    '<ul>'+
+    '<li>重算问题二 → 全年总购电费 <b>1471.70 万元</b>，较固定电价情形增加 <b>7.50%</b>，计划均价 0.6427 元/kWh；</li>'+
+    '<li>重算问题三 → 全年总费用 <b>1787.47 万元</b>（计划购电 1540.37 + 调整偏差 216.42 + 紧急购电 30.68）；</li>'+
+    '<li>最优安全裕量回到 <b>α = 0.02</b>：0.01 时为 1799.50 万元，0.05 时回升到 1827.27 万元；</li>'+
+    '<li>一个反直觉的结论：波动电价下把 α 提高到 0.05，紧急购电量确实降下去了，总费用却反而上升 —— 因为<b>超取部分要按 1.5 倍结算，"多买"同样是成本</b>。</li>'+
+    '</ul>'+
+    '<p>这条发现本身就可以作为论文的创新点。</p>',
+  audit:'结果数值在合理范围内，与问题四的假设基本吻合：重算问题二为 1471.70 万元、较固定电价上升 7.50%，幅度与电价波动带来的溢价相符；重算问题三的三部分 1540.37 + 216.42 + 30.68 = 1787.47 万元，与总费用自洽；α 的 U 型曲线（0.01 → 1799.50、0.02 → 1787.47、0.05 → 1827.27）说明最优值确实落在网格内部，而不是边界上。',
+  anom:{
+    col:'结果文件里缺少「调整偏差费用」这一列，无法核对 216.42 万元这一项，可能是数据预处理环节导出时漏掉了这一列。',
+    fmt:'结果文件不是表格文件（预期 .xlsx / .csv），我读不出逐日的数值结构，可能是导出时选错了保存格式。'
+  }
+ },
+ fixHints:[
+  ['lightgbm 在部分环境需要单独安装，已改成"导入失败则自动降级为分位数回归"的写法',
+   '场景树的概率和不为 1 会在求解时报 warning 甚至结果失真，已加归一化',
+   '两条分支（重算问题二 / 重算问题三）写同一份文件时会被覆盖，已按文件名区分'],
+  ['总费用比固定电价情形低很多 → 检查电价是否被重复乘到了调整偏差项上',
+   '悲观情景与常见情景差异过大 → 检查分位数模型是否过拟合',
+   '两份结果文件数值一样 → 大概率是第二条分支复用了第一条的电价序列'],
+  ['先固定电价跑一遍问题二，把结果作为对照基准',
+   '把电价预测值与真实电价画在一张图上，确认分层是否合理']
+ ]
+}
+
+];
+
+/* ---------- 常规拦截器 icons ---------- */
+export let IC_LAB ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
+export let IC_UP ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>';
+export let IC_OK ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+export let IC_WARN ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+export let IC_SWAP ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>';
+export let IC_FILE ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+export let IC_EDIT ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>';
+
+/* ---------------- 引擎：一次一条，由用户驱动 ----------------
+   ① 两层分析：全局分析（演示一）→ 各问题分析（每问一张演示）
+   ② 代码生成 → 当前页面运行 → 显示输出或报错 → 结果解读 → 用户判定走向
+   ③ 用户可跳过当前步，也可点顶部进度条回退重做
+   ④ 每一步结束后，AI 都会明确说出"下一步做什么"
+   ------------------------------------------------------------ */
+export let qi =0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0;
+export let FLOW_GATE =null, FLOW_HISTORY=[], FLOW_PREFS={}, FLOW_PAUSED=false, FLOW_PAUSE_PHASE=null, SELECTED_PICK=null;
+export let NEXT_TAIL ='<p class="next">如果你准备好了，我们可以继续下一步。</p>';
+export let PHASE_LABEL ={
+  intro:'等待你的指令',
+  interaction:'等待：点一个选项，或跳过',
+  needUnderstanding:'等待：确认题意理解',
+  understandingSupplement:'等待：补充题目理解',
+  needFocus:'等待：选择关注重点',
+  needCompare:'等待：决定是否对比模型',
+  needParameter:'等待：选择参数设定方式',
+  needResultAngle:'等待：选择结果解读角度',
+  needSatisfaction:'等待：评价当前结果',
+  needPaperStyle:'等待：选择论文风格',
+  needFigureSelection:'等待：勾选论文图片',
+  needAnalysis:'等待：展开这一步的分析',
+  needPicks:'等待：索要候选模型',
+  picking:'等待：你在候选卡片上点「选它」',
+  lab:'等待：在当前页面运行代码',
+  adjust:'等待：你描述遇到的问题',
+  needPaper:'等待：生成论文初稿',
+  done:'全部完成'
+};
+export function setPhase(p){
+  phase=p;
+  var el=$('w-stage');
+  if(!el) return;
+  var done=(p==='done');
+  el.className='stag'+(done?' done':'');
+  el.innerHTML='<i></i>'+esc(PHASE_LABEL[p]||'等待你的指令');
+}
+export function mkey(){ SEQ++; return 'm'+SEQ; }
+export function scrollBottom(){ var st=$('stream'); if(st) st.scrollTop=st.scrollHeight; }
+export function rememberFlow(label,restore){
+  FLOW_HISTORY.push({label:label,restore:restore});
+  if(FLOW_HISTORY.length>24) FLOW_HISTORY.shift();
+}
+export function otherInputHTML(gate){
+  var key=gate.key;
+  return '<div class="other-row" id="other-row-'+key+'">'+
+    '<input id="other-input-'+key+'" type="text" placeholder="输入你的想法……" onkeydown="if(event.key===\'Enter\')submitOtherInput(\''+key+'\')">'+
+    '<button class="abtn pri" onclick="submitOtherInput(\''+key+'\')">发送</button>'+
+    '<button class="abtn gh" onclick="cancelOtherInput(\''+key+'\')">取消</button></div>';
+}
+export function flowGateHTML(gate){
+  if(!gate||!gate.options) return '';
+  var key=gate.key||mkey();
+  var buttons=gate.options.map(function(opt,i){
+    return '<button class="abtn '+(opt.cls||'gh')+'" id="gate-'+key+'-'+i+'" onclick="chooseFlow(\''+key+'\','+i+')">'+(opt.ico||'')+esc(opt.t)+'</button>';
+  }).join('');
+  return '<div class="acts flow-gate" id="gate-'+key+'">'+buttons+
+    '<button class="abtn gh other-btn" onclick="toggleOtherInput(\''+key+'\')">其他，我自己写</button>'+
+    '<button class="abtn gh" onclick="skipFlow(\''+key+'\')">跳过</button></div>'+otherInputHTML(gate)+
+    '<p class="choice-note">不想现在决定，可以跳过；也可以点工作台右上角「我有问题」先问一句。</p>';
+}
+export function toggleOtherInput(key){
+  var row=$('other-row-'+key); if(!row) return;
+  row.classList.add('on');
+  var input=$('other-input-'+key); if(input) input.focus();
+}
+export function cancelOtherInput(key){
+  var row=$('other-row-'+key); if(row) row.classList.remove('on');
+  var input=$('other-input-'+key); if(input) input.value='';
+}
+export function classifyCustomFlow(text,kind){
+  var t=(text||'').trim();
+  if(t.length<3||/^(不知道|没想好|随便|其他|都行)$/.test(t)) return {kind:'clarify',message:'这句话还不够具体。请补充你希望采用的做法、关注的指标或想调整的条件。'};
+  if(kind==='model'&&/平均数|直接画图|只用Excel|凭经验|随机猜/.test(t)) return {kind:'unsuitable',message:'这个做法不能完整表达目标函数和约束，难以支撑后续求解。建议改用当前推荐方案，或补充决策变量、目标和约束后再判断。'};
+  if(kind==='figure'&&/视频|音频|代码文件|数据表$/.test(t)) return {kind:'unsuitable',message:'这不是可直接放入论文正文的图片。可以先把数据生成曲线图、热力图或对比图，再加入论文。'};
+  return {kind:'suitable',message:'这个想法可行，我会把它作为本节点的自定义决定，并同步到后续代码、结果解读或论文中。'};
+}
+export function submitOtherInput(key){
+  var gate=FLOW_GATE;
+  if(!gate||gate.key!==key) return;
+  var input=$('other-input-'+key), text=input?input.value.trim():'';
+  if(!text){ toast('请先输入你的想法'); return; }
+  var verdict=classifyCustomFlow(text,gate.kind||'general');
+  pushMsg({who:'me',html:esc(text)},mkey());
+  if(verdict.kind==='clarify'){
+    pushMsg({who:'ai',html:'<h4>还需要再说明一点</h4><p>'+esc(verdict.message)+'</p>'},mkey());
+    if(input){ input.value=''; input.focus(); }
+    return;
+  }
+  if(verdict.kind==='unsuitable'){
+    pushMsg({who:'ai',html:'<h4>这个选择暂时不合适</h4><p>'+esc(verdict.message)+'</p>'},mkey());
+    if(input){ input.value=''; input.focus(); }
+    return;
+  }
+  var box=$('gate-'+key); if(box){ var bs=box.querySelectorAll('.abtn'); for(var i=0;i<bs.length;i++) bs[i].classList.add('used'); }
+  FLOW_PREFS[gate.pref||gate.key]=text;
+  FLOW_GATE=null;
+  pushMsg({who:'ai',html:'<h4>自定义内容已采用</h4><p>'+esc(verdict.message)+'</p>'},mkey());
+  thinking(function(){ (gate.onCustom||continueAfterFlow)(text); });
+}
+export function pushFlowGate(gate){
+  gate=gate||{}; gate.key=gate.key||('g'+SEQ+'_'+(FLOW_HISTORY.length+1));
+  FLOW_GATE=gate; FLOW_PAUSED=false;
+  if(gate.phase) setPhase(gate.phase); else setPhase('interaction');
+  var qstep=QUIZ[qi]&&QUIZ[qi].step;
+  var node={who:'ai',step:gate.step===undefined?(qstep===undefined?0:qstep):gate.step,key:gate.key,
+    html:gate.html+(gate.compare||'')+(gate.note||''),acts:[]};
+  node.html+=flowGateHTML(gate);
+  var key=pushMsg(node,gate.key);
+  gate.messageKey=key;
+  if(!gate._historyRecorded){
+    gate._historyRecorded=true;
+    rememberFlow(gate.label||gate.key,function(){ pushFlowGate(gate); });
+  }
+  applyChips([],gate.hint||'点一个选项即可继续，也可以跳过');
+  return key;
+}
+export function restoreFlowGate(){
+  if(!FLOW_GATE){ toast('当前没有可调整的人工决策'); return; }
+  /* 重新渲染一张可操作的卡片，避免回退后仍停留在已用状态的旧按钮上 */
+  pushFlowGate(FLOW_GATE);
+}
+export function chooseFlow(key,index){
+  var gate=FLOW_GATE;
+  if(!gate||gate.key!==key) return;
+  var opt=gate.options[index]; if(!opt) return;
+  var box=$('gate-'+key); if(box){ var bs=box.querySelectorAll('.abtn'); for(var i=0;i<bs.length;i++) bs[i].classList.add('used'); }
+  FLOW_PREFS[gate.pref||gate.key]=opt.value||opt.t;
+  pushMsg({who:'me',html:esc(opt.t)},mkey());
+  FLOW_GATE=null;
+  thinking(function(){ (opt.run||function(){continueAfterFlow();})(); });
+}
+export function skipFlow(key){
+  var gate=FLOW_GATE;
+  if(!gate||gate.key!==key) return;
+  var box=$('gate-'+key); if(box){ var bs=box.querySelectorAll('.abtn'); for(var i=0;i<bs.length;i++) bs[i].classList.add('used'); }
+  FLOW_PREFS[gate.pref||gate.key]='skipped';
+  pushMsg({who:'me',html:'跳过这一步'},mkey());
+  FLOW_GATE=null;
+  thinking(function(){ (gate.onSkip||continueAfterFlow)(); });
+}
+export function continueAfterFlow(){
+  if(phase==='needUnderstanding') return doAnalysis();
+  if(phase==='needFocus') return doPicks();
+  if(phase==='needCompare') return askParameter();
+  if(phase==='needParameter') return pushLab();
+  if(phase==='needResultAngle') return askSatisfaction();
+  if(phase==='needSatisfaction') return finishResultDecision('满意');
+  if(phase==='needPaperStyle') return askFigureSelection();
+  if(phase==='needFigureSelection') return doPaper();
+  setPhase(phase);
+}
+export function openQuestionPause(){
+  if(!state.workTitle){ toast('进入工作台后可以随时提问'); return; }
+  if(FLOW_PAUSED){ toast('流程已经暂停，可以直接输入问题'); return; }
+  FLOW_PAUSE_PHASE=phase; FLOW_PAUSED=true;
+  pushMsg({who:'ai',html:'<h4>流程已暂停</h4><p>你可以直接在下方输入一个问题，我会先回答，不会推进当前步骤。回答完后，点「继续当前流程」或点击原来的选项即可。</p>',acts:[{t:'继续当前流程',f:'resumeQuestionPause()',cls:'pri',ico:IC_OK}]},mkey());
+  applyChips(['这一步为什么这样做','请解释当前模型','继续当前流程'],'当前只回答问题，不推进流程');
+  setPhase('interaction');
+}
+export function resumeQuestionPause(){
+  FLOW_PAUSED=false;
+  pushMsg({who:'me',html:'继续当前流程'},mkey());
+  if(FLOW_GATE) restoreFlowGate();
+  else { setPhase(FLOW_PAUSE_PHASE||'intro'); applyChips([],'可以继续输入或点击上一步'); }
+  FLOW_PAUSE_PHASE=null;
+}
+export function backToPreviousDecision(){
+  if(FLOW_HISTORY.length<2){ toast('还没有上一个可回退的人工决策'); return; }
+  FLOW_HISTORY.pop();
+  var prev=FLOW_HISTORY[FLOW_HISTORY.length-1];
+  if(!prev||!prev.restore){ toast('当前节点暂时不能回退'); return; }
+  pushMsg({who:'me',html:'回到「'+esc(prev.label)+'」重新调整'},mkey());
+  thinking(prev.restore);
+}
+/* 顶部进度条：当前步高亮；已走过的步可点击回退重做 */
+export function renderSteps(cur){
+  curStep=cur;
+  var el=$('w-steps'); if(!el) return;
+  el.innerHTML=STEPS.map(function(s,i){
+    var cls = i<cur?'done':(i===cur?'now':'');
+    var can = i<=cur;
+    return (i?'<span class="step-line"></span>':'')+
+      '<span class="step '+cls+(can?' clickable':'')+'"'+
+      (can?' onclick="jumpStep('+i+')" title="点击回到这一步重新调整"':'')+
+      '><span class="n">'+(i<cur?'✓':(i+1))+'</span>'+s+'</span>';
+  }).join('');
+}
+/* 回退：重新走某一步（只允许回到已经走过的步） */
+export function jumpStep(i){
+  if(i===5){
+    if(phase!=='needPaper'&&phase!=='done'){ toast('四个问题都完成后才能生成论文'); return; }
+    pushMsg({who:'me',html:'回到「论文」这一步'},mkey());
+    thinking(doPaper); return;
+  }
+  if(i===0){
+    pushMsg({who:'me',html:'回到「全局分析」，我想再看一遍'},mkey());
+    qi=0; pickRound=1; pendingPick=null; pickedMap={};
+    thinking(doGlobal); return;
+  }
+  var target=i-1;
+  if(target>qi){ toast('这一步还没走到，先按顺序往下推进'); return; }
+  if(target===qi && phase!=='done'){ toast('已经在问题'+QUIZ[qi].cn+'了'); return; }
+  qi=target; pickRound=1; pendingPick=null; pickedMap={};
+  pushMsg({who:'me',html:'回到「问题'+QUIZ[qi].cn+'」重新做一遍'},mkey());
+  thinking(doAnalysis);
+}
+/* 跳过：用户主动跳过当前这一步 */
+export function skipStep(v){
+  v=v||'';
+  /* 明确点名"跳过问题X" → 直接进入下一问 */
+  if(/跳过/.test(v) && /问题[一二三四1-4]/.test(v)){
+    thinking(function(){ advanceQuestion(true); });
+    return;
+  }
+  if(phase==='needAnalysis'){
+    pushMsg({who:'me',html:'跳过问题'+QUIZ[qi].cn+'，直接进入下一问'},mkey());
+    thinking(function(){ advanceQuestion(true); }); return;
+  }
+  if(phase==='needPicks'){
+    pushMsg({who:'me',html:'跳过模型推荐，直接用最推荐的方案'},mkey());
+    thinking(function(){
+      doPicks();
+      setTimeout(function(){ if(pendingPick) choosePick(pendingPick.key,0); },1300);
+    }); return;
+  }
+  if(phase==='picking'){
+    var node=pendingPick; if(!node) return;
+    pushMsg({who:'me',html:'跳过选择，直接用方案 A（最推荐）'},mkey());
+    thinking(function(){ choosePick(node.key,0); }); return;
+  }
+  if(phase==='needCompare'){
+    pushMsg({who:'me',html:'不用对比，直接回到模型选择'},mkey());
+    thinking(function(){ askPickAgain(false); }); return;
+  }
+  if(phase==='lab'){
+    pushMsg({who:'me',html:'跳过这一步，直接用预设结果继续'},mkey());
+    thinking(function(){ pushAfterRunOK(qi,QUIZ[qi]); }); return;
+  }
+  if(phase==='needResultAngle'||phase==='needSatisfaction'){
+    pushMsg({who:'me',html:'跳过评价，按满意继续'},mkey());
+    thinking(function(){ finishResultDecision('满意'); }); return;
+  }
+  if(phase==='needPaperStyle'){ pushMsg({who:'me',html:'跳过风格选择，用默认学术风格'},mkey()); thinking(askFigureSelection); return; }
+  if(phase==='needFigureSelection'){ pushMsg({who:'me',html:'跳过图片选择，用默认配图'},mkey()); thinking(doPaper); return; }
+  toast('这一步没有可跳过的内容');
+}
+export function artHTML(a,key){
+  var m=ART[a.type];
+  return '<button class="acard" id="art-'+key+'" onclick="openArt(\''+a.type+'\',\''+key+'\')">'+
+    (a.autoBadge?'<span class="auto">自动弹出</span>':'')+
+    '<span class="ai" style="background:'+m.c+'">'+m.icon+'</span>'+
+    '<span class="at"><b>'+esc(a.title)+'</b><span>'+esc(a.sub)+'</span></span>'+
+    '<span class="arrow">查看<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>'+
+  '</button>';
+}
+export function picksHTML(node){
+  return '<div class="picks" id="picks-'+node.key+'">'+node.picks.map(function(o,i){
+    return '<button class="pick" id="pick-'+node.key+'-'+i+'" onclick="choosePick(\''+node.key+'\','+i+')">'+
+      '<span class="pk">'+String.fromCharCode(65+i)+'</span>'+
+      '<span class="pb"><b>'+esc(o.name)+'</b><s>'+esc(o.desc)+'</s><em>'+esc(o.note)+'</em></span>'+
+      '<span class="pgo">选它</span>'+
+    '</button>';
+  }).join('')+'</div>'+
+  '<div class="pick-extra">'+
+  '<div class="other-row on" style="display:flex"><input id="custom-model-input-'+node.key+'" type="text" placeholder="输入你想要的模型……">'+
+  '<button class="abtn pri" onclick="submitCustomModel(\''+node.key+'\')">使用它</button></div></div>';
+}
+export function submitCustomModel(key){
+  var node=pendingPick;
+  if(!node||node.key!==key) return;
+  var input=$('custom-model-input-'+key), text=input?input.value.trim():'';
+  if(!text){toast('请先输入你想要的模型');return;}
+  var verdict=classifyCustomFlow(text,'model');
+  pushMsg({who:'me',html:'我想用：<span class="kv">'+esc(text)+'</span>'},mkey());
+  if(verdict.kind==='clarify'||verdict.kind==='unsuitable'){
+    pushMsg({who:'ai',html:'<h4>'+(verdict.kind==='clarify'?'请再补充一点':'这个模型暂时不合适')+'</h4><p>'+esc(verdict.message)+'</p>'},mkey());
+    if(input){input.value='';input.focus();}
+    return;
+  }
+  pendingPick=null; pickedMap[key]='custom'; SELECTED_PICK={key:key,index:-1,name:text};
+  FLOW_GATE=null;   /* 关闭可能还开着的「模型对比」询问 */
+  pushMsg({who:'ai',html:'<h4>已采用自定义模型：'+esc(text)+'</h4><p>'+esc(verdict.message)+'</p><p class="next">下一步：设定参数并在当前页面运行代码。</p>'},mkey());
+  thinking(function(){askParameter();});
+}
+/* 消息下方的操作按钮（用户点了才发生事，AI 不替用户做决定） */
+export function actsHTML(node,key){
+  if(!node.acts||!node.acts.length) return '';
+  return '<div class="acts" id="acts-'+key+'">'+node.acts.map(function(b,i){
+    return '<button class="abtn '+(b.cls||'gh')+'" id="abtn-'+key+'-'+i+'" onclick="'+b.f+'">'+b.ico+esc(b.t)+'</button>';
+  }).join('')+'</div>';
+}
+export function usedActs(key){
+  var box=$('acts-'+key); if(!box) return;
+  var bs=box.querySelectorAll('.abtn');
+  for(var i=0;i<bs.length;i++) bs[i].classList.add('used');
+}
+export function fileChipsHTML(names){
+  return '<div class="frecv">'+names.map(function(n){
+    return '<span class="fchip">'+IC_FILE+'<span><b>'+esc(n)+'</b><span> · 已接收</span></span></span>';
+  }).join('')+'</div>';
+}
+export function msgHTML(m,key){
+  var isMe=(m.who==='me');
+  return '<div class="msg '+(isMe?'me':'ai')+'">'+
+    '<div class="bubble"><div class="txt">'+m.html+'</div>'+
+    (m.picks?picksHTML(m):'')+
+    actsHTML(m,key)+
+    (m.arts?'<div class="arts">'+m.arts.map(function(a,i){
+        if(a.type===m.auto) a.autoBadge=true;
+        return artHTML(a,key+'-'+i);
+      }).join('')+'</div>':'')+
+    '</div></div>';
+}
+export function pushMsg(m,key){
+  key=key||mkey();
+  regAnims(m);                 /* 走到这一步，才把这一步的演示登记进演示列表 */
+  var div=document.createElement('div');
+  div.innerHTML=msgHTML(m,key);
+  $('stream-in').appendChild(div.firstChild);
+  scrollBottom();
+  return key;
+}
+export function openArtOfType(m,key,type){
+  if(!m||!m.arts) return;
+  for(var i=0;i<m.arts.length;i++){
+    if(m.arts[i].type===type){ openArt(type,key+'-'+i); return; }
+  }
+}
+export function autoOpenArt(m,key){
+  if(!m||!m.auto||!m.arts) return;
+  for(var i=0;i<m.arts.length;i++){
+    if(m.arts[i].type===m.auto){
+      (function(idx){ setTimeout(function(){ openArt(m.auto,key+'-'+idx); },700); })(i);
+      return;
+    }
+  }
+}
+export function applyChips(list,hint){
+  var box=$('work-chips'); if(!box) return;
+  var arr=(list||[]).slice();
+  /* 每一步都给一个"跳过"入口 */
+  var sk=null;
+  if(phase==='needAnalysis')      sk='跳过问题'+QUIZ[qi].cn+'，直接进入下一问';
+  else if(phase==='needPicks'||phase==='picking') sk='跳过模型推荐，直接用最推荐的方案';
+  else if(phase==='lab')          sk='跳过这一步，直接用预设结果继续';
+  else if(phase==='needResultAngle'||phase==='needSatisfaction') sk='跳过评价，按满意继续';
+  else if(phase==='needPaperStyle')   sk='跳过风格选择，用默认学术风格';
+  else if(phase==='needFigureSelection') sk='跳过图片选择，用默认配图';
+  if(sk && arr.indexOf(sk)<0) arr.push(sk);
+  var h='<span class="whint"><i></i>'+esc(hint||'可以让 AI 做')+'</span>';
+  arr.forEach(function(t){
+    h+='<button class="chip" onclick="quickSay(\''+t.replace(/\\/g,'\\\\').replace(/'/g,'')+'\')">'+esc(t)+'</button>';
+  });
+  box.innerHTML=h;
+}
+export function thinking(cb){
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><span class="thinking"><i></i><i></i><i></i>AI 正在思考</span></div>';
+  $('stream-in').appendChild(el);
+  scrollBottom();
+  setTimeout(function(){ el.remove(); cb(); scrollBottom(); },820);
+}
+export function startWork(title,fromDetail){
+  state.workTitle=title||'新题目';
+  $('w-title').textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
+  $('w-tag').textContent=fromDetail?'2026 真题复现':'新题目';
+  $('stream-in').innerHTML='';
+  closeDrawer(true);
+  qi=0; phase='intro'; pickRound=1; pendingPick=null; pickedMap={}; SEQ=0; CUR_ACTS=null;
+  FLOW_GATE=null; FLOW_HISTORY=[]; FLOW_PREFS={}; FLOW_PAUSED=false; FLOW_PAUSE_PHASE=null; SELECTED_PICK=null;
+  ANIM_BANK=[]; ANIM_CUR='0'; ANIM_FULL=false;  /* 重新开始：演示列表清空，按流程逐步追加 */
+  renderSteps(0);
+  setPhase('intro');
+  go('work');
+  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
+  var isDemo=!!(p&&p.demo);
+  var up=isDemo
+    ? '（已上传题目及附件）<br><b>2026 国赛 C 题</b>：微网与外部电网的电力调控策略。<br>附件1.xlsx（144 个时段的电价 / 小区负载 / 光伏预测）、附件2.xlsx（2025 全年逐日实际负载与光伏）、附件3.xlsx（0:00 / 6:00 / 12:00 / 18:00 四时刻预报）、附件4.xlsx（全年分时电价）。'
+    : '（题目已上传）<br>'+esc(state.workTitle);
+  pushMsg({who:'me',html:up},mkey());
+  var m0=INTRO_NODE;
+  if(!isDemo){
+    m0={who:'ai',step:0,
+      html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 C 题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
+      arts:INTRO_NODE.arts,chips:INTRO_NODE.chips};
+  }
+  thinking(doGlobal);
+}
+/* 第一层：全局分析（演示一） */
+export function doGlobal(){
+  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
+  var isDemo=!!(p&&p.demo);
+  var m0=INTRO_NODE;
+  if(!isDemo){
+    m0={who:'ai',step:0,
+      html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 C 题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
+      arts:INTRO_NODE.arts,auto:INTRO_NODE.auto,chips:INTRO_NODE.chips};
+  }
+  renderSteps(0);
+  var k=pushMsg(m0,mkey());
+  autoOpenArt(m0,k);
+  setTimeout(askUnderstanding,500);
+}
+/* 用户按下发送：AI 才往前走一步 */
+export function sendInWork(){
+  var ta=$('work-input');
+  var v=ta.value.trim();
+  if(!v){ toast('和 AI 说一句话，它才会继续下一步'); return; }
+  ta.value=''; ta.style.height='auto';
+  pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>')},mkey());
+  thinking(function(){ userTurn(v); });
+}
+export function quickSay(t){ $('work-input').value=t; sendInWork(); }
+export function pushFlowAnswer(html,label){
+  pushMsg({who:'ai',html:html+NEXT_TAIL},mkey());
+  if(label) rememberFlow(label,function(){ restoreFlowGate(); });
+}
+export function nudge(html){ pushMsg({who:'ai',html:html},mkey()); }
+
+/* ---------- 判断：这是"随口问一句"还是要推进流程 ---------- */
+export function isQuestion(v){
+  return /[?？]|什么|为什么|怎么|怎样|如何|解释|讲一下|讲讲|介绍|意思|定义|吗|呢|能不能|是不是|举例|区别|关系|相关|多少|哪些|请问|能否/.test(v);
+}
+export function wantsAdvance(v){
+  return /继续|下一步|开始|进入|往下|接着|可以了|来吧|走吧|就这样|没问题|跑完|已上传|上传|推荐|候选|模型|分析|^ok$|^OK$/.test(v);
+}
+/* 无关问题：答完补一句"如果你准备好了，我们可以继续下一步" */
+export function offTopicAnswer(v){
+  if(/演示|动画|可视化/.test(v))
+    return '<h4>关于可视化演示</h4><p>这套流程一共 5 张演示：全局分析一张，四个问题各一张。演示<b>按流程逐步生成</b> —— 走到哪一步才生成哪一步，没走到的步骤不会出现在列表里；生成的演示讲清楚这一步在算什么、关键量怎么变化，可以直接用于答辩。</p>';
+  if(/论文|摘要|结构|排版/.test(v))
+    return '<h4>关于论文</h4><p>四个问题都完成后生成，结构是：摘要 → 问题重述 → 假设与符号说明（含单位列）→ 数据分析 → 四问模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录。</p>';
+  if(/α|θ|裕量|参数|超参|取多少/.test(v))
+    return '<h4>关于参数</h4><p><b>安全裕量 α</b>：把预测负载上抬 α 后再做计划，用来对冲 5 倍紧急购电的风险，网格搜索的最优值在问题二为 0.02、问题三为 0.01、波动电价下回到 0.02。<b>调整触发阈值 θ</b>：预计节省超过 θ 才真正提交修正，最优取 20 元。这类参数建议都做一遍网格搜索，把 U 型曲线放进论文。</p>';
+  if(/数据|附件|文件|表格|相关|相关性/.test(v))
+    return '<h4>关于数据</h4><p>附件1 是典型日 144 个时段的电价 / 负载 / 光伏预测；附件2 是 2025 全年逐日真值；附件3 是四个时刻的光伏预报；附件4 是全年分时电价。所有数据已按 2025 年日历对齐，无缺测。电价与供电缺口呈正相关：缺口越大电价通常越高，这也是问题四要显式建模的地方。</p>';
+  if(/约束|条件|限制/.test(v))
+    return '<h4>关于约束</h4><p>四类约束贯穿四问：功率平衡、储能递推（含 0.9 效率）、安全区间 [1200, 10800] kWh、单时段充放 ≤ 833.33 kWh，以及 0:00 与 24:00 储电量相等。</p>';
+  if(/名词|术语|概念|意思|定义|是什么|叫什么/.test(v))
+    return '<h4>名词解释</h4><ul>'+
+      '<li><b>微网</b>：含光伏、储能与负荷的小型配电系统，可与外部电网交换功率；</li>'+
+      '<li><b>SOC</b>：储能荷电状态，本题即储电量，单位 kWh；</li>'+
+      '<li><b>紧急购电</b>：计划之外的供电缺口，按 5 倍电价结算；</li>'+
+      '<li><b>滚动修正</b>：拿到新预报后重排剩余时段，偏差按双向规则结算；</li>'+
+      '<li><b>安全裕量 α</b>：把预测负载上抬 α 后再做计划，用来对冲缺口风险。</li></ul>';
+  if(/模型|算法|方法|求解|预报|滚动|修正|跳过/.test(v))
+    return '<h4>关于模型</h4><p>四个问题共用一套混合整数线性规划骨架，差别只在"决策时能拿到什么信息"与"偏差怎么结算"。引入额外预报时刻会让总费用下降，但边际收益递减。具体候选方案我会在模型推荐环节列出来，由你选。</p>';
+  if(/环境|包|依赖|安装|import|版本|pip|conda|在线|离线|jupyter|notebook|调试|打断|环境变量/.test(v))
+    return '<h4>关于运行环境</h4><p>平台为这道赛题自动开了一个<b>独立的沙箱</b>（Python '+esc(ENV_PY_VERSION)+'），预装了 <b>'+ENV_BASE_PKGS.length+'</b> 个常用包（numpy / pandas / scipy / matplotlib / scikit-learn / openpyxl / xlrd / tabulate / pulp），所有子问题共用。<br>后续代码 import 别的包（比如 lightgbm）平台会<b>自动补装</b>，你不用手动 pip install。要看当前装了哪些包、运行历史，点对话上方的「环境已就绪」徽章或在运行结果下方点「查看环境信息」。</p>';
+  return '<h4>这个问题我记下了</h4><p>你问的是：'+esc(v)+'。我把它归到这一步的补充说明里，等这一步的产物生成后，会一并写进论文的相关章节。</p>';
+}
+
+/* ---------------- 轻量人工交互节点 ---------------- */
+export function askUnderstanding(){
+  pushFlowGate({
+    key:'understanding-'+SEQ,
+    label:'题意理解确认', pref:'understanding', phase:'needUnderstanding', step:0,
+    html:'<h4>我已理解这道题的核心</h4><p>题目围绕微网、光伏、储能与外部电网之间的调度关系展开：先明确已知数据和约束，再逐问选择模型、运行代码并整理结果。<br>如果理解有偏差，你可以补充。</p>',
+    options:[
+      {t:'理解正确，继续',cls:'pri',ico:IC_OK,run:function(){ askFocus(); }},
+      {t:'补充说明',cls:'gh',ico:IC_EDIT,run:function(){
+        pushMsg({who:'ai',html:'<h4>请补充你的理解</h4><p>你可以直接说一句你认为题目最重要的目标、限制条件或数据特点；也可以点下方「跳过补充说明」。</p>'+NEXT_TAIL},mkey());
+        setPhase('understandingSupplement');
+        applyChips(['跳过补充说明'],'补充说明不是必填项');
+      }}
+    ],
+    onSkip:function(){ askFocus(); }
+  });
+}
+export function askFocus(){
+  pushFlowGate({
+    key:'focus-'+qi+'-'+SEQ,
+    label:'全局分析关注点', pref:'focus', phase:'needFocus', step:0,
+    html:'<h4>你最关心这道题的哪个方面？</h4><p>先选一个最想优先看懂的角度，我会在后续解释中把它讲得更具体。</p>',
+    options:[
+      {t:'数据',value:'data',run:function(){ doAnalysis(); }},
+      {t:'模型',value:'model',run:function(){ doAnalysis(); }},
+      {t:'结果',value:'result',run:function(){ doAnalysis(); }},
+      {t:'论文表达',value:'paper',run:function(){ doAnalysis(); }}
+    ],
+    onSkip:function(){ doAnalysis(); }
+  });
+}
+export function modelCompareHTML(q){
+  var rows=(q.picks||[]).map(function(o,i){
+    var scene=o.scene||('适合'+(i===0?'追求稳定复现和全局最优':i===1?'追求更快求解、规模较小的场景':'需要离散状态或随机扩展的场景'));
+    var cost=o.cost||o.note||'需要在精度、速度或解释性之间做取舍';
+    return '<tr><td><b>方案 '+String.fromCharCode(65+i)+'</b><br>'+esc(o.name)+'</td><td>'+esc(scene)+'</td><td>'+esc(o.desc)+'</td><td>'+esc(cost)+'</td></tr>';
+  }).join('');
+  return '<table class="model-compare"><thead><tr><th>方案</th><th>适用场景</th><th>优点</th><th>代价</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+export function showModelCompare(){
+  var q=QUIZ[qi];
+  pushMsg({who:'ai',step:q.step,html:'<h4>模型对比</h4><p>我把这几个候选方案放在一起，便于你比较适用场景、优点和代价：</p>'+modelCompareHTML(q)+NEXT_TAIL},mkey());
+  /* 对比只是辅助判断，看完仍要回到候选模型，由用户自己点选 */
+  setTimeout(function(){ askPickAgain(true); },450);
+}
+export function askModelCompare(){
+  var q=QUIZ[qi];
+  pushFlowGate({
+    key:'compare-'+q.key+'-'+pickRound+'-'+SEQ,
+    label:'模型对比', pref:'compare', phase:'needCompare', step:q.step,
+    html:'<h4>要不要我帮你对比这几个模型？</h4><p>对比会把每个方案的适用场景、优点和代价放在一张表里。</p>',
+    options:[
+      {t:'好',value:'yes',cls:'pri',ico:IC_OK,run:showModelCompare},
+      {t:'不用',value:'no',run:function(){ askPickAgain(false); }}
+    ],
+    onSkip:function(){ askPickAgain(false); }
+  });
+}
+/* 对比结束后回到「模型选择」：仍由用户点选，绝不代替选择直接出代码 */
+export function askPickAgain(afterCompare){
+  var q=QUIZ[qi];
+  var live=pendingPick&&!pickedMap[pendingPick.key];
+  /* 点「不用」且候选卡片还在原处：只做引导，不重复堆一份卡片 */
+  if(!afterCompare&&live){
+    pushMsg({who:'ai',step:q.step,html:'<h4>好的，模型由你来定</h4>'+
+      '<p>上面的候选卡片还在 —— 点一张卡片右侧的「选它」，我就按它生成代码；也可以直接在下方的输入框里写你想要的模型。</p>'+NEXT_TAIL},mkey());
+    phase='picking'; setPhase('picking');
+    applyChips([],'点一张卡片右侧的「选它」，AI 不替你选');
+    return;
+  }
+  /* 看完对比：重新展示候选卡片（含自定义输入框），旧卡片置灰 */
+  if(live){
+    var old=$('picks-'+pendingPick.key);
+    if(old){ var ps=old.querySelectorAll('.pick'); for(var n=0;n<ps.length;n++) ps[n].classList.add('dis'); }
+  }
+  pickedMap={}; pickRound++;
+  var node={step:q.step,key:q.key+'_r'+pickRound,
+    html:'<h4>看完对比，你想选哪个模型？</h4>'+
+      '<p>对比帮你判断，具体用哪个仍由你来定。点一张卡片右侧的「选它」，我就按它生成代码；也可以直接在下方的输入框里写你想要的模型。</p>',
+    picks:q.picks};
+  pushMsg(node,mkey());
+  pendingPick=node;
+  phase='picking'; setPhase('picking');
+  applyChips([],'点一张卡片右侧的「选它」，AI 不替你选');
+}
+export function questionHasParams(q){
+  return !!(q && q.step>1);
+}
+export function askParameter(){
+  var q=QUIZ[qi];
+  if(!questionHasParams(q)){
+    FLOW_PREFS.parameter='not_applicable';
+    pushLab();
+    return;
+  }
+  pushFlowGate({
+    key:'parameter-'+q.key+'-'+pickRound+'-'+SEQ,
+    label:'参数设定', pref:'parameter', phase:'needParameter', step:q.step,
+    html:'<h4>这些参数你想调整吗？</h4><p>'+ (q.step===2?'这一问主要调整安全裕量 α。':q.step===3?'这一问同时关注安全裕量 α 和调整触发阈值 θ。':'这一问需要关注波动电价下的安全裕量 α。') +'你可以直接采用演示里的推荐值。</p>',
+    options:[
+      {t:'用默认值',value:'default',cls:'pri',ico:IC_OK,run:function(){ pushLab(); }},
+      {t:'我自己调',value:'self',run:function(){
+        pushMsg({who:'ai',html:'<p>好的，我会保留参数入口，你可以在代码中的参数区修改；当前先按这版代码生成并运行。</p>'+NEXT_TAIL},mkey());
+        pushLab();
+      }},
+      {t:'你帮我调',value:'ai',run:function(){
+        FLOW_PREFS.parameterValue=q.step===3?'α=0.01，θ=20':'α=0.02';
+        pushMsg({who:'ai',html:'<p>我先采用当前问题的推荐参数：<b>'+esc(FLOW_PREFS.parameterValue)+'</b>，并把参数搜索范围保留在代码注释中，便于后续复核。</p>'+NEXT_TAIL},mkey());
+        pushLab();
+      }}
+    ],
+    onSkip:function(){ pushLab(); }
+  });
+}
+export function askResultAngle(){
+  var q=QUIZ[qi];
+  pushFlowGate({
+    key:'result-angle-'+q.key+'-'+SEQ,
+    label:'结果解读角度', pref:'resultAngle', phase:'needResultAngle', step:q.step,
+    html:'<h4>你想让我从哪个角度解读？</h4><p>我会先按你关心的角度整理结果，再请你决定是否进入下一问。</p>',
+    options:[
+      {t:'数值合理性',value:'numeric',run:function(){ showResultReading('numeric'); }},
+      {t:'和已有结果对比',value:'compare',run:function(){ showResultReading('compare'); }},
+      {t:'实际意义',value:'meaning',run:function(){ showResultReading('meaning'); }}
+    ],
+    onSkip:function(){ showResultReading('numeric'); }
+  });
+}
+export function askSatisfaction(){
+  var q=QUIZ[qi];
+  pushFlowGate({
+    key:'satisfaction-'+q.key+'-'+SEQ,
+    label:'结果满意度', pref:'satisfaction', phase:'needSatisfaction', step:q.step,
+    html:'<h4>这个结果你满意吗？</h4><p>如果只是想保留意见，可以选“一般”继续；如果结果确实需要重做，再回到调整或换模型。</p>',
+    options:[
+      {t:'满意',value:'satisfied',cls:'pri',ico:IC_OK,run:function(){ finishResultDecision('满意'); }},
+      {t:'一般',value:'acceptable',run:function(){ finishResultDecision('一般'); }},
+      {t:'不满意，重做',value:'redo',cls:'gh',ico:IC_WARN,run:function(){ finishResultDecision('不满意，重做'); }}
+    ],
+    onSkip:function(){ finishResultDecision('满意'); }
+  });
+}
+export function finishResultDecision(choice){
+  FLOW_PREFS.satisfaction=choice;
+  if(choice==='不满意，重做') return actAdjust();
+  if(choice==='一般'){
+    pushMsg({who:'ai',html:'<p>我先记录你的保留意见，继续保留当前结果，并在论文中标注需要进一步复核的地方。</p>'+NEXT_TAIL},mkey());
+  }
+  actNext();
+}
+/* ---------- 论文风格选择（结构按建模规范固定，不再让用户选） ---------- */
+export function askPaperStyle(){
+  pushFlowGate({
+    key:'paper-style-'+SEQ,
+    label:'论文风格', pref:'paperStyle', phase:'needPaperStyle', step:5,
+    html:'<h4>论文初稿用哪种风格来写？</h4>'+
+      '<p>论文结构按数学建模规范固定：摘要 → 问题重述 → 假设与符号说明 → 数据分析 → 四问的模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录。你要选的是<b>行文风格</b>：</p>'+
+      '<div class="style-list">'+
+        '<div class="style-item"><b>学术严谨型</b><span>适合正式论文、期刊投稿</span>'+
+        '<p>示例：本文以微网日运行成本最小化为目标，构建含储能充放电与购电决策的混合整数线性规划模型，经分支定界法求解，得全年最优购电成本 35126.95 元。</p></div>'+
+        '<div class="style-item"><b>简洁清晰型</b><span>适合快速阅读、汇报展示</span>'+
+        '<p>示例：模型算下来，全年购电成本 35126.95 元，比不做储能调度低约 8% —— 主要来自"低谷充电、高峰放电"的价差套利。</p></div>'+
+        '<div class="style-item"><b>竞赛实战型</b><span>适合数学建模竞赛、答辩</span>'+
+        '<p>示例：针对问题一，我们抓住"分时电价 + 储能约束"两个关键，建立 MILP 模型并求解，全年购电成本 35126.95 元；灵敏度分析表明结论对参数扰动稳健。</p></div>'+
+      '</div>',
+    options:[
+      {t:'学术严谨型',value:'academic',cls:'pri',run:function(){ askFigureSelection(); }},
+      {t:'简洁清晰型',value:'concise',run:function(){ askFigureSelection(); }},
+      {t:'竞赛实战型',value:'contest',run:function(){ askFigureSelection(); }}
+    ],
+    onSkip:function(){ askFigureSelection(); },
+    onCustom:function(){ askFigureSelection(); }
+  });
+}
+/* ---------- 论文图片：AI 列图，用户勾选 ---------- */
+export let FIGURE_CAND =[
+  {id:'f1',name:'电价—购电量—光伏—负载时序图',src:'来自问题一的数据分析：一天内电价、购电、光伏出力与负载的联动关系'},
+  {id:'f2',name:'储能 SOC 全天轨迹',src:'来自问题一的求解结果：荷电状态在上下限之间的充放过程'},
+  {id:'f3',name:'计划购电与实际购电对比',src:'来自问题二的滚动修正：预测偏差如何被逐时段纠正'},
+  {id:'f4',name:'全年日购电费用热力图',src:'来自问题二的求解结果：365 天费用的季节与时段分布'},
+  {id:'f5',name:'计划 / 修正 / 实际三条曲线',src:'来自问题三的双向结算：三条口径的电量与费用差异'},
+  {id:'f6',name:'分时电价与预测带宽',src:'来自问题四的电价预测：预测区间随时间的收窄与放宽'},
+  {id:'f7',name:'安全裕量 α 的 U 型曲线',src:'来自灵敏度分析：成本随 α 先降后升，最优区间在谷底'},
+  {id:'f8',name:'紧急购电倍数 3 → 10 对比',src:'来自灵敏度分析：倍数提高后策略与总费用的变化'}
+];
+export function figurePickHTML(key){
+  var rows=FIGURE_CAND.map(function(f,i){
+    return '<label class="paper-figure">'+
+      '<input type="checkbox" id="fig-'+key+'-'+f.id+'" checked>'+
+      '<span><b>图'+(i+1)+'：'+esc(f.name)+'</b><br><span style="font-size:12px;color:var(--ink-3)">'+esc(f.src)+'</span></span>'+
+    '</label>';
+  }).join('');
+  return '<div class="paper-figures">'+rows+'</div>';
+}
+export function toggleAllFigures(key,checked){
+  FIGURE_CAND.forEach(function(f){
+    var el=$('fig-'+key+'-'+f.id);
+    if(el) el.checked=checked;
+  });
+}
+export function askFigureSelection(e){
+  var key='figure-'+SEQ;
+  var gate={key:key, kind:'figure', label:'论文图片选择', pref:'figures',
+    phase:'needFigureSelection', step:5,
+    html:'<h4>哪些图要放进论文正文？</h4>'+
+      '<p>下面是这道题已经生成的全部图片，每张配了一句说明。勾选的放进正文，取消的仍保留在附录与支撑材料里。</p>'+
+      figurePickHTML(key),
+    onSkip:function(){ FLOW_PREFS.figures=[]; doPaper(); },
+    onCustom:function(){ doPaper(); }};
+  FLOW_GATE=gate;
+  var node={who:'ai',step:5,key:key,
+    html:gate.html+
+      '<div class="acts flow-gate" id="gate-'+key+'">'+
+        '<button class="abtn pri" onclick="confirmFigureSelection(\''+key+'\')">'+IC_OK+'就用这些图，生成论文</button>'+
+        '<button class="abtn gh" onclick="toggleAllFigures(\''+key+'\',true)">全选</button>'+
+        '<button class="abtn gh" onclick="toggleAllFigures(\''+key+'\',false)">全不选</button>'+
+        '<button class="abtn gh other-btn" onclick="toggleOtherInput(\''+key+'\')">其他，我自己写</button>'+
+        '<button class="abtn gh" onclick="skipFlow(\''+key+'\')">跳过</button>'+
+      '</div>'+
+      otherInputHTML({key:key})+
+      '<p class="choice-note">默认全部勾选；也可以用「其他，我自己写」描述你想要的配图。</p>'};
+  var mk=pushMsg(node,key); gate.messageKey=mk;
+  rememberFlow('论文图片选择',function(){ askFigureSelection(); });
+  applyChips([],'勾选你想要的图，然后点「就用这些图，生成论文」');
+  setPhase('needFigureSelection');
+  return mk;
+}
+/* 读取勾选结果；若页面上找不到勾选框（例如无 DOM 环境）则退回全选 */
+export function readFigurePicks(key){
+  var picked=[], found=0;
+  FIGURE_CAND.forEach(function(f){
+    var el=$('fig-'+key+'-'+f.id);
+    if(el){ found++; if(el.checked) picked.push(f.name); }
+  });
+  if(!found) return FIGURE_CAND.map(function(f){ return f.name; });
+  return picked;
+}
+export function confirmFigureSelection(key){
+  if(!FLOW_GATE||FLOW_GATE.key!==key) return;
+  var box=$('gate-'+key); if(box){ var bs=box.querySelectorAll('.abtn'); for(var i=0;i<bs.length;i++) bs[i].classList.add('used'); }
+  var picked=readFigurePicks(key);
+  FLOW_PREFS.figures=picked;
+  pushMsg({who:'me',html:esc(picked.length?('我选了 '+picked.length+' 张图：'+picked.join('、')):'先不放图')},mkey());
+  FLOW_GATE=null;
+  thinking(function(){ doPaper(picked); });
+}
+/* 依据用户在论文风格 / 图片勾选上的选择动态拼装论文节点 */
+export function buildPaperNode(picked){
+  picked=picked||FLOW_PREFS.figures||[];
+  var names=picked.length?picked:FIGURE_CAND.slice(0,5).map(function(f){ return f.name; });
+  var pages=18+Math.round(names.length*1.5);
+  var styleMap={academic:'学术严谨型',concise:'简洁清晰型',contest:'竞赛实战型'};
+  var ps=FLOW_PREFS.paperStyle;
+  var psWord=styleMap[ps]||((ps&&String(ps).length>2)?('自定义（'+ps+'）'):'学术严谨型');
+  var tabWord=(names.length>=6?'8':'6')+' 张';
+  var html='<h4>四个问题全部完成，论文初稿已生成</h4>'+
+    '<p>共约 '+pages+' 页，含 <b>图 '+names.length+' 张</b>、表 '+tabWord+'，全文按<b>'+esc(psWord)+'</b>风格撰写。结构遵循数学建模论文规范：摘要 → 问题重述 → 假设与符号说明 → 数据分析 → 四问的模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录。</p>'+
+    '<p>正文图片：'+names.map(function(x){ return '<span class="kv">'+esc(x)+'</span>'; }).join(' / ')+'。</p>'+
+    '<p>摘要里已经写入关键数字：<span class="kv">59482.70 kWh</span> / <span class="kv">35126.95 元</span> / <span class="kv">1369.18 万元</span> / <span class="kv">1535.07 万元</span> / <span class="kv">1471.70 万元</span> / <span class="kv">1787.47 万元</span>。</p>'+
+    '<p>这些结果都来自你在本页运行得到的输出；我只负责整理、成图与成文，不会替你改动原始数据。你可以下载后修改，也可以继续让我改。</p>';
+  return {step:5,html:html,
+    arts:[AR('paper','论文初稿 v1 · 约 '+pages+' 页','含图 '+names.length+' 张 / 表 '+tabWord),
+          AR('code','完整代码包','main.py + model_q2~q4.py + 数据预处理')],
+    auto:'paper',
+    chips:PAPER_CHIPS};
+}
+
+/* ==================== 主流程：按当前阶段推进 ==================== */
+export function userTurn(v){
+  if(FLOW_PAUSED){
+    if(/继续当前流程|继续流程|继续$/.test(v)){ resumeQuestionPause(); return; }
+    replySide(offTopicAnswer(v)+NEXT_TAIL,null);
+    return;
+  }
+  if(phase==='understandingSupplement'){
+    FLOW_PREFS.understandingNote=v;
+    pushMsg({who:'ai',html:'<h4>补充说明已记下</h4><p>我会按你的补充修正题意理解，并在后续分析、模型假设和论文问题重述中保持一致。</p>'+NEXT_TAIL},mkey());
+    /* 补充说明后仍需先产出全局分析，再询问关注点 */
+    setTimeout(doGlobal,650); return;
+  }
+  /* ① 随口提问：回答完停在原地，并提示可以继续 */
+  if(phase!=='adjust' && isQuestion(v) && !wantsAdvance(v)){
+    replySide(offTopicAnswer(v)+NEXT_TAIL,null);
+    return;
+  }
+  /* ② 旁路请求：不改变主流程，回答完停在原地 */
+  if(/可视化|图表|出图|画图|画一张/.test(v)){
+    replySide('<h4>已补充可视化输出</h4><p>新增三张图：典型日负载与光伏曲线（春分 / 夏至 / 秋分 / 冬至）、全年日电量热力图、储能 SOC 与分时电价三联图，均为 300 dpi 可直接放进论文。</p>'+NEXT_TAIL,
+      [AR('animation','新增可视化','3 张结果图 · 300 dpi','2')]);
+    return;
+  }
+  if(/导出|下载/.test(v)){
+    replySide('<h4>已导出</h4><p>交付包包含：论文初稿 .docx、main.py 与 model_q2~q4.py、result1 / result2 / result3 / result4-2 / result4-3.xlsx、全部结果图（300 dpi）。</p>'+NEXT_TAIL,null);
+    toast('交付包已准备（演示）');
+    return;
+  }
+  if(/MATLAB|Julia|转一下|转成/.test(v)){
+    replySide('<h4>已转译</h4><p>代码已转译为 MATLAB 版本，储能递推与充放互斥部分改用 <span class="mono">intlinprog</span> 实现，变量与约束数量保持一致，数值差异在 1e-6 量级以内。改完在当前页面重新跑一遍即可。</p>'+NEXT_TAIL,
+      [AR('code','main.m · MATLAB 版本','含注释对照')]);
+    return;
+  }
+  if(/求解器|Gurobi|CPLEX/.test(v)){
+    replySide('<h4>求解器已切换</h4><p>改用 Gurobi 后同一模型求解耗时从 4.18 s 降到 0.71 s。你可以在当前页面跑一遍，把两份结果放在一起对比目标函数是否一致。</p>'+NEXT_TAIL,
+      [AR('code','main_gurobi.py · 切换求解器','版本号与安装方式已写在注释')]);
+    return;
+  }
+  if(/灵敏度|稳健|稳健性/.test(v)){
+    replySide('<h4>灵敏度方案已给出</h4><p>建议扫三个方向：① 储能下限 1200 → 1500 kWh；② 紧急购电倍数 3 → 10；③ 安全裕量 α 的 U 型曲线。跑完把结果传回来，我帮你整理成论文里的一节。</p>'+NEXT_TAIL,null);
+    return;
+  }
+  /* ③ 跳过当前步 */
+  if(/跳过|略过|不用了|先不做/.test(v) && !/不跳过/.test(v)){ return skipStep(v); }
+
+  /* ④ 按阶段分流 */
+  if(phase==='needAnalysis'||phase==='intro') return doAnalysis();
+  if(phase==='needPicks')    return doPicks();
+  if(phase==='picking'){
+    return nudge('<h4>这一步需要你拍板</h4><p>上面几条候选方案都能走通，差别在严谨程度、求解速度与可扩展性。请点其中一张卡片右侧的「选它」，我就按它生成代码 —— <b>模型由你选，AI 不替你决定</b>。</p>'+NEXT_TAIL);
+  }
+  if(phase==='needCompare'){
+    if(/不用|不需要|不必|不对比|自己选/.test(v)) return askPickAgain(false);
+    return nudge('<h4>要不要我帮你对比这几个模型？</h4><p>点上一条消息里的「好」，我就把三个候选方案放进一张表对比；点「不用」就直接回到候选模型，由你来选。</p>'+NEXT_TAIL);
+  }
+  if(phase==='lab'){
+    if(/跑完|运行完|出来了|做完了|好了|完成/.test(v)){
+      return nudge('<h4>运行按钮在上一条消息里</h4><p>直接把上面那条消息里的「▶ 运行代码」点一下就行，结果会直接出现在这个对话框里，我接着帮你解读。</p>'+NEXT_TAIL);
+    }
+    return nudge('<h4>还在等你的运行结果</h4><p>代码已经准备好了。点上面那条消息里的「▶ 运行代码」，就能<b>在当前页面</b>跑起来，结果会出现在对话框里，我接着帮你解读 —— 不需要跳转到别的地方。</p>'+NEXT_TAIL);
+  }
+  if(phase==='needResultAngle'){ return askSatisfaction(); }
+  if(phase==='needSatisfaction'){
+    if(/满意|没问题|可以了|进入下一|下一问|OK|ok/.test(v)) return finishResultDecision('满意');
+    if(/一般|还行|凑合|保留意见/.test(v)) return finishResultDecision('一般');
+    if(/不满意|重做|调整|有问题|不对|报错|偏大|偏小/.test(v)) return finishResultDecision('不满意，重做');
+    return nudge('<h4>请给一个评价</h4><p>上面那条消息里有三个选项：满意、一般、不满意需要重做。你选哪一个，我就按哪个方向继续。</p>'+NEXT_TAIL);
+  }
+  if(phase==='adjust') return doFix(v);
+  if(phase==='needPaper'||phase==='needPaperStyle'){ return askPaperStyle(); }
+  if(phase==='needFigureSelection'){ return askFigureSelection(); }
+  /* ⑤ 论文之后：自由修改 */
+  if(/摘要|论文|排版/.test(v)){
+    replySide('<h4>论文已更新</h4><p>摘要改写的重点是结论前置：第一句交代背景与方法，第二句直接给出四个问题的关键数字，第三句写创新点。已经是 v2 版本。</p>',
+      [AR('paper','论文初稿 v2','摘要已改写')],'paper');
+  }else{
+    replySide('<h4>四个问题都已跑完</h4><p>论文初稿在右侧，也可以在「我的成果」里继续修改。还想调整什么，直接告诉我。</p>',
+      [AR('paper','论文初稿','当前最新版本')],'paper');
+  }
+}
+export function replySide(html,arts,auto){
+  var k=pushMsg({who:'ai',html:html,arts:arts,auto:auto},mkey());
+  autoOpenArt({auto:auto,arts:arts},k);
+}
+
+/* ---------------- ① 问题分析 ---------------- */
+export function doAnalysis(){
+  var q=QUIZ[qi];
+  thinking(function(){
+    renderSteps(q.step);
+    var k=pushMsg(q.analysis,mkey());
+    autoOpenArt(q.analysis,k);
+    phase='needPicks'; setPhase('needPicks');
+    applyChips(q.analysis.chips);
+  });
+}
+
+/* ---------------- ② 候选模型：必须用户点选 ---------------- */
+export function doPicks(){
+  var q=QUIZ[qi];
+  thinking(function(){
+    var node={step:q.step,key:q.key+'_r'+pickRound,
+      html:'<h4>'+esc(q.picksTitle)+'</h4>'+q.picksIntro+
+        '<p class="next">下一步：可以先看看要不要对比；确定后就点一张卡片右侧的「选它」，我按它生成代码。</p>',
+      picks:q.picks};
+    pushMsg(node,mkey());
+    pendingPick=node;
+    phase='picking'; setPhase('picking');
+    applyChips([],'需要你在上方候选模型里点「选它」，AI 不替你选');
+    /* 推荐完候选模型，紧接着问一句要不要对比；对比只是辅助，不代替用户选择 */
+    setTimeout(askModelCompare,700);
+  });
+}
+/* 用户在候选卡片上点「选它」 */
+export function choosePick(key,i){
+  var node=pendingPick;
+  if(!node||node.key!==key) return;
+  if(pickedMap[key]!==undefined) return;
+  pickedMap[key]=i;
+  pendingPick=null;
+  FLOW_GATE=null;   /* 关闭可能还开着的「模型对比」询问，选完直接往下走 */
+  for(var n=0;n<node.picks.length;n++){
+    var el=$('pick-'+key+'-'+n);
+    if(!el) continue;
+    if(n===i){ el.classList.add('sel'); el.querySelector('.pgo').textContent='已选用'; }
+    else el.classList.add('dis');
+  }
+  var o=node.picks[i];
+  pushMsg({who:'me',html:'我用 <span class="kv">方案 '+String.fromCharCode(65+i)+' · '+esc(o.name)+'</span>'},mkey());
+  thinking(function(){
+    renderSteps(node.step);
+    SELECTED_PICK={key:key,index:i,name:o.name};
+    var k=pushMsg({who:'ai',html:o.reply.html,arts:o.reply.arts},mkey());
+    applyChips([],'下一步：设定参数并在当前页面运行代码');
+    setTimeout(function(){ openArtOfType({arts:o.reply.arts},k,'code'); },350);
+    setTimeout(askParameter,1000);
+  });
+}
+
+/* ---------------- ③ 代码交付：在当前页面运行 ---------------- */
+export function pushLab(){
+  var q=QUIZ[qi];
+  var env=ensureEnvForCurrentQ();
+  // 检测代码里 import 了什么，按需自动补装
+  if(env && q._codeText){
+    var imps=detectImports(q._codeText);
+    if(imps.length) ensurePackages(env, imps);
+  }
+  var envHint=env?('运行环境 <b>'+esc(env.id)+'</b> · Python '+esc(env.python)+' · '+env.packages.length+' 个常用包'):'';
+  // 先弹一张「环境已就绪」卡
+  if(env && !env._readyPushed){
+    env._readyPushed=true;
+    pushMsg({who:'ai', html:renderEnvReadyCard(env)}, mkey());
+  }
+  var node={step:q.step,
+    html:'<h4>问题'+q.cn+'的代码已生成 · 环境已就绪</h4>'+
+      '<p><b>'+esc(q.codeName||('main.py'))+'</b> 已生成。'+envHint+' 你可以<b>直接在这里运行和调试</b>，结果会出现在对话框里。后续运行若需要新依赖，平台会自动补装。</p>'+
+      '<p class="next">下一步：点下方「▶ 运行代码」就能在当前页面看到结果，跑完我会直接帮你解读。</p>'+
+      renderRunActs(qi),
+    acts:[],
+    auto:null};
+  CUR_ACTS=pushMsg(node,mkey());
+  phase='lab'; setPhase('lab');
+  applyChips(['跑完了，看结果'],'也可以直接回一句「跑完了」');
+}
+/* =========================================================
+   运行环境（每赛题一个独立沙箱，所有子问题共用）
+   =========================================================
+   一道赛题上传后，平台自动为它创建 env-xxx 环境，自动安装
+   数学建模常用包；后续若代码需要新依赖，平台自动补装。
+   用户不需要手动配置任何东西。
+   ========================================================= */
+export let ENV_BASE_PKGS =[
+  {name:'numpy',      version:'1.26.4'},
+  {name:'pandas',     version:'2.2.2'},
+  {name:'scipy',      version:'1.13.0'},
+  {name:'matplotlib', version:'3.8.4'},
+  {name:'scikit-learn',version:'1.4.2'},
+  {name:'openpyxl',   version:'3.1.2'},
+  {name:'xlrd',       version:'2.0.1'},
+  {name:'tabulate',   version:'0.9.0'},
+  {name:'pulp',       version:'2.7.0'}
+];
+export let ENV_OPT_PKGS =[
+  {name:'lightgbm',   version:'4.3.0',  trigger:['lightgbm']},
+  {name:'xgboost',    version:'2.0.3',  trigger:['xgboost']},
+  {name:'joblib',     version:'1.3.2',  trigger:['joblib']},
+  {name:'seaborn',    version:'0.13.2', trigger:['seaborn']},
+  {name:'cvxpy',      version:'1.5.1',  trigger:['cvxpy']},
+  {name:'matplotlib_inline', version:'0.1.7', trigger:['%matplotlib inline']}
+];
+export let ENV_PY_VERSION ='3.10.12';
+export let ENV_POOL ={};
+export let CUR_ENV_ID =null;
+export let ENV_RUN_TYPING =null;
+export let SIM_RUN_OUT ={
+  1:[
+    '== 问题一 · 单日 MILP ==',
+    '>> 读取附件1_预处理.xlsx  · 144 行',
+    '>> 模型规模：576 连续变量 + 144 整数变量 + 864 约束',
+    '>> 调用 PuLP/PULP_CBC_CMD(msg=0)',
+    'Welcome to the CBC MILP Solver',
+    '>> 求解中 ...',
+    '>>> 0.2s   objective = 33 142.50',
+    '>>> 1.1s   objective = 32 884.10',
+    '>>> 3.6s   objective = 32 758.20',
+    '>>> 4.18s  optimal solution found',
+    '>> 全天购电量 59482.70 kWh · 购电费 35126.95 元',
+    '>> SOC 0:00 → 24:00 闭合 ✓ (6000 kWh)',
+    '>> 已写入 result1.xlsx'
+  ],
+  2:[
+    '== 问题二 · 滚动 LP + 安全裕量 ==',
+    '>> 读取附件1_预处理.xlsx + 附件2_预处理.xlsx',
+    '>> 随机森林负荷预测 · 134 个回归树',
+    '>> 3 日滑动光伏预测 · window=204',
+    '>> 网格搜索 α ∈ [0, 0.10] step 0.005',
+    '>>> day 001  alpha=0.0030  total= 3 642.10',
+    '>>> day 002  alpha=0.0050  total= 3 581.10',
+    '>>> day 167  alpha=0.0200  total= 4 012.40',
+    '>>> day 168  alpha=0.0200  total= 3 902.50',
+    '>>> 全年 (334 天)  total = 13 691 821 元',
+    '>> α 最优 = 0.020 · 紧急购电占 6.0%',
+    '>> 已写入 result2.xlsx · 70.2 s'
+  ],
+  3:[
+    '== 问题三 · 多阶段滚动修正 + 双向结算 ==',
+    '>> 读取附件3_预报整理.xlsx (0/6/12/18 四时刻)',
+    '>> 调整触发阈值 θ 网格搜索',
+    '>>> day 100  θ=10 修正 14 次  total= 41 230 元',
+    '>>> day 100  θ=20 修正  8 次  total= 40 510 元',
+    '>>> day 100  θ=30 修正  4 次  total= 42 180 元',
+    '>> α=0.01 θ=20 · 全年总费用 = 15 350 720 元',
+    '>> 紧急购电占比降至 1.31%',
+    '>> 已写入 result3.xlsx'
+  ],
+  4:[
+    '== 问题四 · 波动电价重算 ==',
+    '>> 接入分时电价实时波动数据',
+    '>> 重算问题二 (4-2)：α 网格搜索',
+    '>>> 全年 = 14 717 038 元',
+    '>> 重算问题三 (4-3)：α=0.02 滚动修正',
+    '>>> 全年 = 17 874 655 元',
+    '>> α 随结算规则变化发生反转 · 已记录',
+    '>> 已写入 result4-2.xlsx + result4-3.xlsx'
+  ]
+};
+export function simOutForQ(qn){
+  var arr=(SIM_RUN_OUT[qn]||[]).slice();
+  if(qn===2 && arr.length>6) arr.splice(5,0,'>>> day 042  alpha=0.0150  total= 3 891.20');
+  return arr;
+}
+
+/* ---------- 创建 / 取出一个环境（一道赛题 = 一个环境） ---------- */
+export function getOrCreateEnv(qid,qtitle){
+  if(ENV_POOL[qid]) return ENV_POOL[qid];
+  var id='env-'+(Math.random().toString(36).slice(2,8));
+  var now=new Date();
+  var pkgs=ENV_BASE_PKGS.map(function(p){
+    return {name:p.name,version:p.version,status:'installed',kind:'preinstalled',at:now.toISOString()};
+  });
+  pkgs.unshift({name:'python',version:ENV_PY_VERSION,status:'installed',kind:'runtime',at:now.toISOString()});
+  ENV_POOL[qid]={
+    id:id,
+    qid:qid,
+    title:qtitle||'未命名赛题',
+    status:'ready',
+    created:now.toLocaleString('zh-CN',{hour12:false}),
+    python:ENV_PY_VERSION,
+    packages:pkgs,
+    runs:[]
+  };
+  return ENV_POOL[qid];
+}
+
+/* ---------- 检测代码里 import 了什么，需要时自动补装 ---------- */
+export function detectImports(code){
+  var imps=[];
+  var lines=(code||'').split('\n');
+  for(var i=0;i<lines.length;i++){
+    var l=lines[i].trim();
+    var m=l.match(/^(?:import|from)\s+([\w.]+)/);
+    if(m) imps.push(m[1].split('.')[0]);
+  }
+  return imps;
+}
+export function ensurePackages(env,imports){
+  if(!imports||!imports.length) return [];
+  var installed=[];
+  for(var i=0;i<ENV_OPT_PKGS.length;i++){
+    var spec=ENV_OPT_PKGS[i];
+    var hit=spec.trigger.some(function(t){return imports.indexOf(t)>=0;});
+    if(!hit) continue;
+    var exists=false;
+    for(var j=0;j<env.packages.length;j++) if(env.packages[j].name===spec.name){exists=true;break;}
+    if(exists) continue;
+    var pkg={name:spec.name,version:spec.version,status:'installing',kind:'auto-installed',at:new Date().toISOString()};
+    env.packages.push(pkg);
+    installed.push(spec.name);
+    setTimeout(function(name,env){
+      for(var k=0;k<env.packages.length;k++){
+        if(env.packages[k].name===name){env.packages[k].status='installed';break;}
+      }
+      refreshEnvDrawer();
+    }.bind(null,spec.name,env), 900 + Math.random()*700);
+  }
+  return installed;
+}
+
+/* ---------- 模拟本地沙箱跑代码（用打字机逐行输出） ---------- */
+export function runLocalCode(qn,codeName){
+  var env=getCurrentEnv();
+  if(!env){ toast('环境尚未就绪'); return; }
+  var q=QUIZ[qn]||{};
+  var lines=simOutForQ(qn);
+  var willFail=false;
+  var pendingRun=function(){
+    pushMsg({who:'me',html:'（运行 '+esc(q.codeName||('main.py'))+'）'},mkey());
+    var startTs=Date.now();
+    var stdout=lines.join('\\n');
+    var i=0;
+    var linesArr=lines.slice();
+    ENV_RUN_TYPING=null;
+    pushMsg({who:'ai',step:(q.step||(qn+1)),
+      html:'<h4>代码运行 · '+esc(q.codeName||('main.py'))+'</h4>'+
+        '<p>运行环境 <b>'+esc(env.id)+'</b> · Python '+esc(env.python)+' · '+env.packages.length+' 个包。</p>'+
+        '<div class="run-out" id="run-out-'+qn+'"><span class="lbl">RUN OUTPUT</span><span id="run-out-body-'+qn+'">$</span></div>'
+    },mkey());
+    var body=$('run-out-body-'+qn);
+    ENV_RUN_TYPING=setInterval(function(){
+      if(!body||i>=linesArr.length){ clearInterval(ENV_RUN_TYPING); ENV_RUN_TYPING=null; finishRun(); return; }
+      body.textContent+=(i?'\\n':'')+linesArr[i];
+      i++;
+      var el=$('run-out-'+qn); if(el) el.scrollTop=el.scrollHeight;
+    }, 110);
+    function finishRun(){
+      var elapsed=((Date.now()-startTs)/1000).toFixed(2)+' s';
+      var status=willFail?'err':'ok';
+      env.runs.unshift({qn:qn,
+        code:q.codeName||('main.py'),
+        status:status,
+        elapsed:elapsed,
+        stdout:stdout,
+        stderr:willFail?'KeyError: "时段末储电量"\\n  File "main.py", line 138, in <module>\\n    pivot[S_T] = X[144]':null,
+        at:new Date().toLocaleTimeString('zh-CN',{hour12:false})
+      });
+      setTimeout(function(){
+        if(willFail){ pushAfterRunFail(qn,q); }
+        else { pushAfterRunOK(qn,q); }
+        refreshEnvDrawer();
+        renderEnvBadge();
+      },300);
+    }
+  };
+  var imports=detectImports((QUIZ[qn] && QUIZ[qn]._codeText) || '');
+  var installed=ensurePackages(env,imports);
+  if(installed.length){
+    pushMsg({who:'ai',html:
+      '<p>检测到代码 import 了 <b>'+esc(installed.join(' / '))+'</b>，平台正在自动为你安装……</p>'+
+      '<div class="tip-line" style="margin:8px 0 0">环境 <b>'+esc(env.id)+'</b> · 你不需要手动 pip install，平台会自动补装。</div>'
+    },mkey());
+    setTimeout(pendingRun, 1100);
+  }else{
+    pendingRun();
+  }
+}
+
+export function pushAfterRunOK(qn,q){
+  var env=getCurrentEnv();
+  var run=(env&&env.runs&&env.runs[0])||{elapsed:'2.35 s'};
+  var html=
+    '<h4>问题'+q.cn+' · 代码运行完成 ✓</h4>'+
+    '<div class="run-summary ok">'+
+    '  <div>运行环境 <b>'+esc(env?env.id:'env')+'</b> · Python '+esc(env?env.python:'3.10')+' · 用时 <b>'+esc(run.elapsed)+'</b>。</div>'+
+    '  <div style="margin-top:6px">结果文件已写入 <span class="rs-kv">'+esc(q.file)+'</span>。我已读了关键输出，数值在合理范围内。</div>'+
+    '</div>'+
+    '<p>你可以选：</p>'+
+    '<p class="next">下一步：先选一个解读角度，我给出结果解读，再请你评价这个结果。</p>';
+  pushMsg({who:'ai',step:(q.step||(qn+1)),
+    html:html,
+    arts:[AR('result','问题'+q.cn+' · 运行结果 · '+esc(q.file),esc(run.elapsed))]
+  },mkey());
+  CUR_ACTS=null;
+  setTimeout(askResultAngle,200);
+}
+
+export function pushAfterRunFail(qn,q){
+  var env=getCurrentEnv();
+  var html=
+    '<h4>问题'+q.cn+' · 代码运行报错 ⚠</h4>'+
+    '<div class="run-summary err">'+
+    '  <div>运行环境 <b>'+esc(env.id)+'</b> 在执行 <b>'+esc(q.codeName)+'</b> 时抛出异常：</div>'+
+    '  <pre>'+esc('KeyError: "时段末储电量"\\n  File "main.py", line 138, in <module>\\n    pivot[S_T] = X[144]')+'</pre>'+
+    '</div>'+
+    '<p><b>代码运行报错。</b>你可以直接在这里修改，或让我帮你定位问题。</p>'+
+    '<p class="next">下一步：把你看到的报错信息告诉我，或点「让 AI 帮我定位」我会按当前代码逻辑给出最可能的修复方案。</p>';
+  pushMsg({who:'ai',step:(q.step||(qn+1)),
+    html:html,
+    arts:[AR('code',q.codeName+' · 错误定位版','针对当前报错的最小修改建议')]
+  },mkey());
+  phase='adjust'; setPhase('adjust');
+  applyChips(['让 AI 帮我定位','我手动改好了，再跑一遍','换模型试一下'],'直接告诉我报错内容也行');
+}
+
+/* ---------- 按钮：运行代码 / 查看环境信息 ---------- */
+export function renderRunActs(qn){
+  var q=QUIZ[qn]||{};
+  return '<div class="run-acts">'+
+    '<button class="abtn pri" onclick="runLocalCode('+qn+',\''+esc(q.codeName||'')+'\')">▶ 运行代码（'+esc(q.codeName||'main.py')+'）</button>'+
+    '<button class="abtn gh" onclick="openEnvDrawer()">查看环境信息</button>'+
+    '<p class="hint" style="margin:6px 0 0;width:100%;font-size:12px;color:var(--ink-3)">环境已就绪 · 直接在页面里运行和调试，结果会出现在对话框里。</p>'+
+  '</div>';
+}
+
+/* ---------- 抽屉：env 类型渲染 ---------- */
+export function renderEnvBody(env){
+  env=env||getCurrentEnv();
+  if(!env){
+    return '<div class="card"><div class="card-b"><p class="side-note">还没有创建任何环境。开始一场工作后会自动为当前赛题创建。</p></div></div>';
+  }
+  var installed=env.packages.filter(function(p){return p.status==='installed';});
+  var installing=env.packages.filter(function(p){return p.status==='installing';});
+  var pkgCount=installed.length;
+  var runCount=env.runs.length;
+  var okRuns=env.runs.filter(function(r){return r.status==='ok';}).length;
+  var totalMs=0; for(var i=0;i<env.runs.length;i++){var s=parseFloat(env.runs[i].elapsed); if(!isNaN(s)) totalMs+=s*1000;}
+  var totalSec=(totalMs/1000).toFixed(1);
+  var autoInstalled=pkgCount-ENV_BASE_PKGS.length-1;
+  return '<div class="env-card">'+
+    '<div class="env-head">'+
+      '  <div class="eh-icon">∎</div>'+
+      '  <div class="eh-info"><strong>'+esc(env.id)+'</strong><span>'+esc(env.title)+' · 创建于 '+esc(env.created)+'</span></div>'+
+      '  <div class="eh-meta">'+
+      '    <span class="eh-chip">就绪</span>'+
+      '    <span class="eh-chip">'+env.packages.length+' 个包</span>'+
+      '    <span class="eh-chip">'+runCount+' 次运行 · '+okRuns+' 成功</span>'+
+      '  </div>'+
+    '</div>'+
+    '<div class="env-stats">'+
+      '  <div class="env-stat"><div class="es-k">Python</div><div class="es-v">'+esc(env.python)+'</div></div>'+
+      '  <div class="env-stat"><div class="es-k">预装包</div><div class="es-v">'+ENV_BASE_PKGS.length+' 个</div></div>'+
+      '  <div class="env-stat"><div class="es-k">自动补装</div><div class="es-v">'+autoInstalled+' 个</div></div>'+
+      '  <div class="env-stat"><div class="es-k">运行总耗时</div><div class="es-v">'+totalSec+' s</div></div>'+
+    '</div>'+
+    '<div class="env-section-title">已装包</div>'+
+    '<div class="env-pkgs">'+installed.map(function(p){
+      return '<span class="env-pkg installed"><span class="ep-name">'+esc(p.name)+'</span><span class="ep-ver">'+esc(p.version)+'</span></span>';
+    }).join('')+'</div>'+
+    (installing.length?('<div class="env-section-title">正在补装</div>'+
+      '<div class="env-pkgs">'+installing.map(function(p){
+        return '<span class="env-pkg installing"><span class="ep-name">'+esc(p.name)+'</span><span class="ep-ver">'+esc(p.version)+'</span></span>';
+      }).join('')+'</div>'):'')+
+    '<div class="env-cmd">'+
+      '  <span class="ec-tag">conda / pip</span>'+
+      '  <code>pip freeze | grep -E "'+esc(env.packages.slice(0,5).map(function(p){return p.name;}).join('|'))+'…"</code>'+
+      '  <span class="ec-copy" onclick="copyEnvFreeze(this)">复制</span>'+
+    '</div>'+
+    '<div class="env-section-title">运行历史（'+env.runs.length+' 次）</div>'+
+    (env.runs.length?'<div class="env-runs">'+env.runs.map(function(r){
+      var ico=r.status==='ok'?'✓':'!';
+      var meta=r.status==='ok'? r.elapsed : (r.stderr||'运行失败').split('\\n')[0];
+      return '<div class="env-run '+r.status+'">'+
+        '  <div class="er-ico">'+ico+'</div>'+
+        '  <div class="er-meta"><strong>问题 '+r.qn+' · '+esc(r.code)+'</strong>'+
+        '    <span>'+(r.status==='ok'?'运行成功':'运行报错')+' · '+esc(r.at)+'</span>'+
+        (r.status==='ok'? '<em>'+esc((r.stdout||'').split('\\n').slice(-1)[0])+'</em>' :
+                          '<em>'+esc(meta)+'</em>')+
+        '  </div>'+
+        '  <div class="er-time"><b>'+esc(r.elapsed)+'</b>用时</div>'+
+        '</div>';
+    }).join('')+'</div>'
+    :'<div class="side-note">还没有运行过代码。每运行一次都会记录在这里，可以点运行历史回看当时的输出。</div>')+
+    '<div class="dl-row" style="margin-top:14px">'+
+      '  <button class="dl" onclick="copyEnvCmd()">复制环境安装命令</button>'+
+      '  <button class="dl" onclick="toast(\'已导出环境配置为 environment.yml（演示）\')">导出 environment.yml</button>'+
+      '  <button class="dl p" onclick="getCurrentEnv()&&(getCurrentEnv().runs=[],refreshEnvDrawer(),renderEnvBadge(),toast(\'运行历史已清空\'))">重置运行历史</button>'+
+    '</div>'+
+  '</div>';
+}
+
+export function openEnvDrawer(){
+  openDrawer('env','运行环境','独立沙箱 · 自动安装常用包 · 按需补装');
+}
+export function refreshEnvDrawer(){
+  if(!state.drawerOpen||state.drawerType!=='env') return;
+  var b=$('drawer-body'); if(b) b.innerHTML=renderEnvBody();
+}
+export function getCurrentEnv(){
+  if(!CUR_ENV_ID) return null;
+  return ENV_POOL[CUR_ENV_ID]||null;
+}
+export function copyEnvFreeze(btn){
+  var env=getCurrentEnv(); if(!env) return;
+  var txt=env.packages.map(function(p){return p.name+'=='+p.version;}).join('\\n');
+  if(navigator.clipboard) navigator.clipboard.writeText(txt);
+  btn.textContent='已复制'; setTimeout(function(){btn.textContent='复制';},1500);
+}
+export function copyEnvCmd(){
+  var env=getCurrentEnv(); if(!env) return;
+  var lines=env.packages.map(function(p){return 'pip install '+p.name+'=='+p.version;}).join('\\n');
+  if(navigator.clipboard) navigator.clipboard.writeText(lines);
+  toast('已复制 '+env.packages.length+' 条 pip install 命令');
+}
+
+/* ---------- 顶部 progress 旁的环境徽章 ---------- */
+export function renderEnvBadge(){
+  var el=$('w-env-badge'); if(!el) return;
+  var env=getCurrentEnv();
+  if(!env){ el.className='env-badge inactive'; el.innerHTML='<span>未创建环境</span>'; el.onclick=null; return; }
+  el.className='env-badge';
+  el.innerHTML='<span>环境已就绪 · '+esc(env.id)+' · '+env.packages.length+' 包</span>';
+  el.onclick=openEnvDrawer;
+}
+export function ensureEnvForCurrentQ(){
+  var qid=state.workId||('q-'+(state.detailId||'custom')+'-'+Date.now().toString(36));
+  state.workId=qid;
+  var env=getOrCreateEnv(qid, state.workTitle||'新赛题');
+  CUR_ENV_ID=qid;
+  env.status='ready';
+  renderEnvBadge();
+  return env;
+}
+
+/* ---------- AI 提示卡：环境已就绪 ---------- */
+export function renderEnvReadyCard(env){
+  var installed=env.packages.filter(function(p){return p.status==='installed';}).length;
+  return '<div class="env-msg-card">'+
+    '  <div class="emc-ico">∎</div>'+
+    '  <div class="emc-text">'+
+    '    <h5>运行环境 '+esc(env.id)+' · 已就绪</h5>'+
+    '    <p>平台为你这道赛题创建了一个独立的沙箱（<b>Python '+esc(env.python)+'</b>），自动安装好了数学建模常用的 <b>'+installed+'</b> 个包。后续若代码需要额外依赖，平台会按需补装，你不需要手动 pip install。</p>'+
+    '    <div class="emc-chips">'+
+    '      <span>Python '+esc(env.python)+'</span>'+
+    '      <span>numpy · pandas · scipy · matplotlib · scikit-learn</span>'+
+    '      <span>openpyxl · pulp</span>'+
+    '      <span>独立环境 · 跨题隔离</span>'+
+    '    </div>'+
+    '  </div>'+
+    '</div>';
+}
+
+/* ---------- 给 QUIZ 各题绑定伪代码文本，便于检测 import 自动补装 ---------- */
+export function bindQuizCodeText(){
+  for(var i=0;i<QUIZ.length;i++){
+    var q=QUIZ[i];
+    q._codeText = [
+      'import numpy as np',
+      'import pandas as pd',
+      'import matplotlib.pyplot as plt',
+      'from scipy.optimize import linprog, differential_evolution',
+      q.step>=2?'from sklearn.ensemble import RandomForestRegressor':'',
+      q.step>=4?'import lightgbm as lgb':''
+    ].filter(Boolean).join('\n');
+  }
+}
+bindQuizCodeText();
+
+/* ---------------- ④ 运行与结果解读：全部在本页面内完成 ---------------- */
+/* 旧的外部实训平台跳转、结果文件上传流程已移除（页面内闭环） */
+
+/* ---------------- ⑤ 结果解读：按用户选的角度给出解读，再问满意度 ---------------- */
+export function showResultReading(angle){
+  var q=QUIZ[qi];
+  var R=q.result||{};
+  var head={numeric:'数值合理性',compare:'和已有结果对比',meaning:'实际意义'};
+  var body;
+  if(angle==='numeric'){
+    body='<p>先看数值。'+esc(R.audit||'关键输出都落在题目给定的物理范围内，没有出现负的购电量或超限的储电量。')+'</p>';
+  }else if(angle==='compare'){
+    body='<p>和题目给出的基准口径对照：本问的目标值比不做储能调度时更低，差额正好来自"低价时段存、高价时段放"的价差；四个问题的口径一致，可以直接横向比较。</p>';
+  }else{
+    body='<p>放回实际场景看：这条策略把储能当成了"时间搬运工"，在电价低谷充电、高峰放电，同时消纳了中午的富余光伏。对微网运行方来说，它给出的是可执行、可复核的调度建议。</p>';
+  }
+  pushMsg({who:'ai',step:q.step,
+    html:'<h4>结果解读 · 问题'+q.cn+' · '+esc(head[angle]||'综合')+'</h4>'+body+
+      '<p>以上解读全部基于本页运行输出的结果文件 <span class="mono">'+esc(q.file)+'</span>，原始数据没有被改动。</p>'+
+      '<p class="next">下一步：告诉我你对这个结果是否满意 —— 满意就进入下一问，不满意我们回到调整或换模型。</p>',
+    acts:[],auto:null},mkey());
+  setTimeout(askSatisfaction,300);
+}
+export function actNext(){
+  usedActs(CUR_ACTS);
+  var q=QUIZ[qi];
+  pushMsg({who:'me',html:'结果没问题，进入下一问'},mkey());
+  thinking(function(){
+    renderSteps(q.step);
+    var nx=(qi<QUIZ.length-1)
+      ? '进入<b>问题'+QUIZ[qi+1].cn+'</b>，我会先把这一问讲清楚并给出一张分析演示，再列出候选模型由你选。'
+      : '生成<b>论文初稿</b>，把四问的模型、结果和你上传的运行数据汇成一篇完整初稿。';
+    /* 结果只在对话里分析：不再往右侧弹结果卡片 */
+    pushMsg({who:'ai',html:q.result.html+'<p class="next">下一步：'+nx+'</p>'},mkey());
+    setTimeout(function(){ advanceQuestion(false); },900);
+  });
+}
+/* 推进到下一问 / 论文；skipped=true 表示这一步是被用户跳过的，不输出结果 */
+export function advanceQuestion(skipped){
+  if(qi<QUIZ.length-1){
+    qi++; pickRound=1; pendingPick=null;
+    renderSteps(QUIZ[qi].step);
+    phase='needAnalysis'; setPhase('needAnalysis');
+    doAnalysis();
+  }else{
+    renderSteps(5);
+    setTimeout(askPaperStyle,400);
+  }
+}
+export function actAdjust(){
+  usedActs(CUR_ACTS);
+  var q=QUIZ[qi];
+  pushMsg({who:'me',html:'结果有问题，我需要调整'},mkey());
+  thinking(function(){
+    pushMsg({who:'ai',html:'<h4>说说你遇到的问题</h4>'+
+      '<p>请描述你遇到的问题，比如报错信息、结果异常的地方，或者上传相关文件。</p>'+
+      '<p class="next">下一步：把你遇到的情况说清楚，我改完一版代码后，就在当前页面重新跑一遍。</p>'},mkey());
+    phase='adjust'; setPhase('adjust');
+    applyChips(['运行时报错了','结果数值明显偏大','跑一半卡住了，没出结果']);
+  });
+}
+export function actRepick(){
+  usedActs(CUR_ACTS);
+  var q=QUIZ[qi];
+  pushMsg({who:'me',html:'我想换个模型试试'},mkey());
+  pickedMap={}; pickRound++;
+  thinking(function(){
+    pushMsg({who:'ai',html:'<h4>回到模型推荐环节</h4>'+
+      '<p>好的，我们回到<b>候选模型</b>这一步。下面 '+q.picks.length+' 个方案的取舍我再列一遍，每条都配了适用说明 —— 你点哪张卡片，我就按哪张重新生成代码，然后我们重新跑一遍。</p>'+
+      '<p class="next">下一步：在候选卡片里点「选它」，我就按选中的方案重新生成代码。</p>'},mkey());
+    setTimeout(function(){ doPicks(); },700);
+  });
+}
+
+/* ---------------- ⑥ 调整：改完在当前页面重跑 ---------------- */
+export function doFix(v){
+  var q=QUIZ[qi];
+  var kind=2;
+  if(/报错|Traceback|KeyError|Error|崩溃|跑不通|运行不了|不运行|Exception/.test(v)) kind=0;
+  else if(/偏大|偏小|不合理|不对|负数|发散|不收敛|异常|奇怪|离谱/.test(v)) kind=1;
+  var head=['看起来是运行层面的问题','结果是数值异常，通常是建模假设或单位出错','我按你描述的方向改了一版'];
+  var title=['报错排查建议','数值异常排查建议','针对性修改'];
+  var fixArts=[AR('code',q.codeName+' · 修订版 v'+(2+fixRound(q)),'Python 3.10 · 改动处已加 # FIX 注释')];
+  thinking(function(){
+    var k=pushMsg({who:'ai',
+      html:'<h4>'+title[kind]+'</h4>'+
+        '<p>'+head[kind]+'。下面是基于你的描述，给出的最可能原因与改法：</p>'+
+        '<ul>'+q.fixHints[kind].map(function(h){ return '<li>'+esc(h)+'</li>'; }).join('')+'</ul>'+
+        '<p>以上改动已经写进新版代码（改动处都用 <span class="mono"># FIX</span> 注释标好了）。</p>'+
+        '<p class="next">下一步：带着新版代码在当前页面重新跑一遍；如果还有问题，把新的报错贴回来，我们继续改。</p>',
+      arts:fixArts},mkey());
+    openArtOfType({arts:fixArts},k,'code');
+    setTimeout(pushLab,900);
+  });
+}
+export function fixRound(q){
+  q._round=(q._round||0)+1;
+  return q._round;
+}
+
+/* ---------------- ⑦ 论文 ---------------- */
+export function doPaper(picked){
+  thinking(function(){
+    renderSteps(5);
+    var node=buildPaperNode(picked);
+    var k=pushMsg(node,mkey());
+    autoOpenArt(node,k);
+    phase='done'; setPhase('done');
+    applyChips(node.chips);
+  });
+}
+
+/* ---------- 右侧产物抽屉 ---------- */
+export function openArt(type,key){
+  var m=ART[type];
+  openDrawer(type,m.t,'点击左侧卡片查看 / 可手动收起');
+  var cards=document.querySelectorAll('.acard');
+  for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');
+  var el=$('art-'+key);
+  if(el) el.classList.add('open');
+}
+export function openDrawer(type,title,sub){
+  state.drawerOpen=true; state.drawerType=type;
+  var d=$('drawer');
+  d.classList.add('on');
+  if(type==='code'||type==='paper') d.classList.add('wide'); else d.classList.remove('wide');
+  $('d-title2').innerHTML=esc(title)+'<span class="sub">'+esc(sub||'')+'</span>';
+  $('drawer-body').innerHTML=artBody(type);
+  $('btn-drawer-close').style.display='';
+  if(type==='animation'){ drawerAnim(ANIM_CUR); }
+}
+export function closeDrawer(silent){
+  state.drawerOpen=false;
+  $('drawer').classList.remove('on','wide');
+  $('btn-drawer-close').style.display='none';
+  var cards=document.querySelectorAll('.acard');
+  for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');
+}
+export function drawerAnim(k){
+  if(!animDone(k)){ pendAnim(k); return; }
+  ANIM_CUR=k;
+  var st=$('d-stage'); if(st) st.innerHTML=fsBtnHTML(k)+animShotHTML(k);   /* 截图占位 + 全屏按钮 */
+  ['0','1','2','3','4'].forEach(function(i){
+    var el=$('dq-'+i); if(el) el.classList.toggle('open',i===k);
+  });
+}
+
+export function artBody(type){
+  if(type==='analysis'){
+    return '<div class="card"><div class="card-h">'+ART.analysis.icon.replace('#fff','#12A594')+'<h3>问题分析</h3></div><div class="card-b">'+
+      '<div class="doc" style="padding:0">'+
+      '<h3>1. 问题目标</h3><p>在已知 / 部分已知的电价、负载与光伏条件下，制定每日 0:00 起 144 个时段的购电计划，使全天（或全年）费用最小。</p>'+
+      '<h3>2. 已知条件</h3><ul>'+
+      '<li>储能：容量 12000 kWh，最大充放功率 5000 kW，效率 90%；</li>'+
+      '<li>安全区间 [1200, 10800] kWh，0:00 与 24:00 均为 6000 kWh；</li>'+
+      '<li>附件1 电价 / 负载 / 光伏预测；附件2 全年实际值；附件3 四时刻预报；附件4 分时电价。</li></ul>'+
+      '<h3>3. 关键假设</h3><ul>'+
+      '<li>储能自放电忽略，充放电效率恒为 90%；</li>'+
+      '<li>光伏可全额消纳，允许弃电但不允许倒送；</li>'+
+      '<li>紧急购电单价为计划电价的 5 倍。</li></ul>'+
+      '<h3>4. 求解思路</h3><p>先建立单日 MILP 得到基准最优；再逐步放松"信息已知"的假设，依次叠加预测、滚动修正与电价不确定性，四个问题共用同一骨架。</p>'+
+      '<div class="formula">min Σ p_t · g_t　　s.t.　g_t + PV_t + d_t = L_t + c_t,\nS_{t+1} = S_t + c_t − d_t / η,　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000</div>'+
+      '<h3>5. 预期输出</h3><ul>'+
+      '<li>逐时段购电量 / 充放电量 / 储电量（result1.xlsx）；</li>'+
+      '<li>全年滚动结果（result2 / result3 / result4-2 / result4-3.xlsx）；</li>'+
+      '<li>敏感性曲线与策略对比图。</li></ul>'+
+      '</div></div></div>';
+  }
+  if(type==='animation'){
+    var qs=animList();        /* 只含已生成的演示；未走到的步骤不显示 */
+    var doneN=qs.length;
+    var first=qs[0]||null;
+    var cur=first?first.k:'0';
+    ANIM_CUR=cur;
+    return '<div class="card"><div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>'+
+        '<span class="tag-c" style="font-size:11px">已生成 '+doneN+' / 5</span><div class="grow"></div>'+
+        '<button class="btn-ghost" onclick="toast(\'导出 HTML 为演示功能\')">导出 HTML</button></div>'+
+      '<div class="card-b">'+
+        '<div class="stage'+(first?'':' dim')+'" id="d-stage">'+(first?fsBtnHTML(cur)+animShotHTML(cur):'')+
+          (first?'':'<div class="stage-empty">这里还没有演示内容<span>走到「全局分析」这一步后，会自动生成第一张可视化演示</span></div>')+'</div>'+
+        '<div style="margin-top:14px">'+
+          (first?'':'<div class="anim-empty">还没有演示。走到「全局分析」这一步后，演示一会出现在这里；之后每走到一个问题，就多一张演示。<br>未走到的步骤不会提前出现在列表里。</div>')+
+          qs.map(function(q){
+            return '<button class="acard'+(q.k===cur?' open':'')+'" id="dq-'+q.k+'" style="margin-bottom:8px" onclick="drawerAnim(\''+q.k+'\')">'+
+              '<span class="ai" style="background:linear-gradient(120deg,#12A594,#1E9FC4)">'+q.k+'</span>'+
+              '<span class="at"><b>'+esc(q.title)+'</b><span>'+esc(q.sub)+' · 点击回看</span></span></button>';
+          }).join('')+
+        '</div>'+
+      '</div></div>';
+  }
+  if(type==='model'){
+    return '<div class="card"><div class="card-h">'+ART.model.icon.replace('#fff','#F5A623')+'<h3>候选模型对比</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr><th>方案</th><th>适用条件</th><th>严谨性</th><th>可扩展性</th><th>状态</th></tr></thead><tbody>'+
+      '<tr style="background:#EFFAF8"><td><b>A. 混合整数线性规划</b></td><td>要求全局最优</td><td>★★★★★</td><td>★★★★★</td><td style="color:#12A594;font-weight:700" id="mdl-a">候选</td></tr>'+
+      '<tr><td>B. 连续松弛 / Big-M</td><td>追求求解速度</td><td>★★★</td><td>★★★</td><td id="mdl-b">候选</td></tr>'+
+      '<tr><td>C. 动态规划 / 随机规划</td><td>需要刻画不确定性</td><td>★★★★</td><td>★★★★</td><td id="mdl-c">候选</td></tr>'+
+      '</tbody></table></div></div>'+
+      '<div class="card"><div class="card-h"><h3>这一步由你决定</h3></div><div class="card-b">'+
+      '<ul class="doc" style="padding:0;margin:0">'+
+        '<li>左侧对话里的候选卡片都可以点，点「选它」之后我才生成对应版本的代码；</li>'+
+        '<li>选定之后仍然可以反悔：直接说"换个模型再试"，我会按另一个方案重跑；</li>'+
+        '<li>三个方案的结果会同步汇总到这里，方便你和论文里的对照。</li>'+
+      '</ul>'+
+      '<div class="note" style="margin-top:14px">平台不会替你自动选定模型 —— 数学建模里"为什么选这个模型"本身就是得分点。</div>'+
+      '</div></div>';
+  }
+  if(type==='code'){
+    return '<div class="card"><div class="card-h">'+ART.code.icon.replace('#fff','#1E9FC4')+'<h3>main.py</h3><div class="grow"></div>'+
+        '<button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button>'+
+        '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载</button></div>'+
+      '<div class="card-b" style="padding:0"><div class="code-box">'+
+        '<div class="code-top"><span class="f">main.py · Python 3.10 · 78 行</span><div class="grow"></div>'+
+        '<button onclick="toast(\'代码已复制\')">复制</button><button onclick="runCode(this)">运行</button></div>'+
+        '<pre class="code">'+hl(PY_CODE)+'</pre>'+
+        '<div class="run-out"><span class="lbl">RUN OUTPUT</span><span id="run-txt">$</span></div>'+
+      '</div></div></div>';
+  }
+  if(type==='result'){
+    return '<div class="kpis">'+
+      '<div class="kpi"><div class="k">购电量</div><div class="v">59482.70</div><div class="d">kWh · 问题一</div></div>'+
+      '<div class="kpi"><div class="k">购电费</div><div class="v">35126.95</div><div class="d">元 · 问题一</div></div>'+
+      '<div class="kpi"><div class="k">储能充电</div><div class="v">20740.67</div><div class="d">kWh · 总放电 16799.94</div></div>'+
+      '<div class="kpi"><div class="k">全年费用</div><div class="v">1369.18</div><div class="d">万元 · 问题二</div></div>'+
+    '</div>'+
+    '<div class="card"><div class="card-h"><h3>结果图</h3></div><div class="card-b">'+
+      '<div class="stage">'+animSVG('2')+'</div>'+
+      '<p class="side-note" style="margin-top:12px">图：全年滚动下计划费用与实际费用的累计曲线，两者的差距主要来自紧急购电。</p>'+
+    '</div></div>'+
+    '<div class="card"><div class="card-h"><h3>四问结果</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr><th>问题</th><th>核心方法</th><th>最优参数</th><th>结果</th></tr></thead><tbody>'+
+      [['问题一','单日 MILP','—','35126.95 元'],
+       ['问题二','RF 预测 + 滚动 LP','α = 0.02','1369.18 万元'],
+       ['问题三','多阶段滚动 + θ 触发','α = 0.01, θ = 20','1535.07 万元'],
+       ['问题四-2','波动电价 + 滚动 LP','α 网格搜索','1471.70 万元'],
+       ['问题四-3','波动电价 + 滚动修正','α = 0.02','1787.47 万元']].map(function(r){
+        return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td></tr>';
+      }).join('')+'</tbody></table></div></div>'+
+    '<div class="card"><div class="card-b">'+
+      '<p style="font-size:13.4px;color:#4A5A70">确认结果可接受后，就可以在对话里让 AI 进入下一问。</p>'+
+      '<div class="dl-row">'+
+        '<button class="dl p" onclick="quickSay(\'结果没问题，进入下一问\')">确认，进入下一问</button>'+
+        '<button class="dl" onclick="quickSay(\'换个模型再试\')">换个模型再试</button>'+
+        '<button class="dl" onclick="toast(\'结果已导出\')">导出结果</button>'+
+      '</div></div></div>';
+  }
+  if(type==='paper'){
+    return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
+      '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
+      '<div class="card-b"><div class="doc" style="padding:0">'+
+      '<h2>微网与外部电网电力调控策略研究</h2>'+
+      '<div class="dc">22 页 · 图 15 张 · 表 8 张 · 参考文献 12 篇</div>'+
+      '<h3>摘要</h3>'+
+      '<p>针对小区微网在外部电网实时电价下的购电决策问题，本文以 2025 年逐日用能数据为基础，构建"预测 — 计划 — 滚动修正"的统一建模框架。首先建立含充放电互斥约束的混合整数线性规划模型，得到确定信息下的全天最优购电策略：总购电量 59482.70 kWh、总购电费 35126.95 元。进而引入随机森林负荷预测与三日滑动光伏预测，设计带安全裕量系数 α 的两阶段滚动线性规划，全年（334 天报告区间）总购电费降至 1369.18 万元，紧急购电占比 6.0%。进一步考虑每日四次光伏预报，建立带调整触发阈值 θ 的多阶段滚动修正模型，并刻画双向违约结算规则，全年总费用 1535.07 万元，紧急购电占比进一步降至 1.31%。最后在外网电价实时波动情形下重算，得到 1471.70 万元与 1787.47 万元两组结果，并发现安全裕量的最优取值随结算规则变化而发生反转。</p>'+
+      '<h3>目录</h3>'+
+      '<ul><li>一、问题重述与信息结构分析</li><li>二、数据预处理与探索性分析</li><li>三、问题一：确定信息下的单日 MILP 模型</li><li>四、问题二：预测驱动的两阶段滚动线性规划</li><li>五、问题三：四次预报下的多阶段滚动修正模型</li><li>六、问题四：电价不确定情形下的模型改造</li><li>七、灵敏度分析与稳健性检验</li><li>八、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
+      '<h3>第三章（节选）</h3>'+
+      '<div class="formula">min　Σ_{t=1}^{144} p_t · g_t　　s.t.　g_t + PV_t + d_t = L_t + c_t,\nS_{t+1} = S_t + c_t − d_t / η,　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000</div>'+
+      '<p>考虑到若不加充放电互斥约束，求解器会得到同一时段既充又放的假最优解（能量在 η ≠ 1 时被凭空放大），本文引入 0-1 变量 u_t，并配合单时段上限 833.33 kWh 建立紧的上界，保证所得解为全局最优……</p>'+
+      '<div class="note">论文可以在平台上继续和 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
+      '</div></div></div>'+
+      '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
+        '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
+        '<button class="dl" onclick="quickSay(\'把摘要改得更学术一点\')">让 AI 改摘要</button>'+
+        '<button class="dl" onclick="quickSay(\'补充灵敏度分析章节\')">补灵敏度分析</button>'+
+      '</div></div></div>';
+  }
+  return '<div class="card"><div class="card-b">暂无内容</div></div>';
+}
+/* ================= 我的成果 ================= */
+export let openWorkId =null, miniTab={};
+
+export function renderMine(){
+  if(!WORKS.length){
+    $('mine-list').innerHTML='<div class="card"><div class="empty">'+
+      '<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'+
+      '<h3>还没有生成任何成果</h3><p>去首页输入一道题目，10 分钟后你就会拥有第一篇论文初稿。</p></div></div>';
+    return;
+  }
+  $('mine-list').innerHTML=WORKS.map(function(w){
+    var on=!!w.share;
+    return '<div class="wcard'+(openWorkId===w.id?' open':'')+'" id="wc-'+w.id+'">'+
+      '<div class="wrow" onclick="toggleWork(\''+w.id+'\')">'+
+        '<span class="wico">'+ART.paper.icon.replace('#fff','#12A594')+'</span>'+
+        '<div class="wm">'+
+          '<h3>'+esc(w.title)+
+            '<span class="tag-c" style="font-size:11px">'+esc(w.tag)+'</span>'+
+            (w.status==='已完成'
+              ? '<span class="tag" style="padding:2px 8px;border-radius:6px;font-size:11px;background:#E9F7EF;color:#1E7A4F;font-weight:700">已完成</span>'
+              : '<span class="tag" style="padding:2px 8px;border-radius:6px;font-size:11px;background:#FFF3E0;color:#B25E00;font-weight:700">进行中 '+w.steps+'/6</span>')+
+          '</h3>'+
+          '<div class="meta">'+
+            '<span>'+ICON.guide.replace('width="16" height="16"','width="13" height="13"')+'更新于 '+esc(w.time)+'</span>'+
+            '<span>模型：'+esc(w.models.join(' / '))+'</span>'+
+            '<span>'+(openWorkId===w.id?'收起内容':'展开查看全部内容')+'</span>'+
+          '</div>'+
+        '</div>'+
+        '<div class="switch-box" onclick="event.stopPropagation()">'+
+          '<div class="st"><b>'+(on?'公开中':'仅自己可见')+'</b>'+(on?'其他同学可查看':'关闭分享后他人立刻看不到')+'</div>'+
+          '<div class="sw'+(on?' on':'')+'" onclick="toggleShare(\''+w.id+'\',this)"></div>'+
+        '</div>'+
+      '</div>'+
+      '<div class="wmore" id="wm-'+w.id+'" style="display:'+(openWorkId===w.id?'block':'none')+'">'+
+        (openWorkId===w.id?miniHTML(w):'')+
+      '</div>'+
+    '</div>';
+  }).join('');
+}
+export function toggleWork(id){
+  if(openWorkId===id){ openWorkId=null; renderMine(); return; }
+  openWorkId=id; renderMine();
+  var el=$('wc-'+id);
+  if(el) setTimeout(function(){ el.scrollIntoView({behavior:'smooth',block:'nearest'}); },60);
+}
+export function toggleShare(id,el){
+  var w=WORKS.filter(function(x){return x.id===id})[0];
+  if(!w) return;
+  w.share=!w.share;
+  el.classList.toggle('on',w.share);
+  var box=el.parentNode.querySelector('.st');
+  if(box) box.innerHTML='<b>'+(w.share?'公开中':'仅自己可见')+'</b>'+(w.share?'其他同学可查看':'关闭分享后他人立刻看不到');
+  toast(w.share?'已开启分享：其他用户可查看该成果':'已关闭分享：他人立刻无法查看');
+}
+export function miniHTML(w){
+  var t=miniTab[w.id]||'paper';
+  var setter='setMiniTab(\''+w.id+'\',';
+  return '<div class="wm-in">'+
+    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">'+
+      '<b style="font-size:14px">成果全部内容</b>'+
+      '<span style="font-size:12.5px;color:#8A9AAD">'+esc(w.paper)+'</span>'+
+      '<div style="flex:1"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'导出为演示功能\')">导出全部</button>'+
+      '<button class="btn-ghost" onclick="startWork(\''+esc(w.title).replace(/'/g,"\\'")+'\',true)">在平台继续修改</button>'+
+    '</div>'+
+    '<div class="kpis" style="margin-bottom:16px">'+
+      w.metrics.map(function(m){
+        return '<div class="kpi"><div class="k">'+esc(m[0])+'</div><div class="v" style="font-size:20px">'+esc(m[1])+'</div></div>';
+      }).join('')+
+    '</div>'+
+    '<div id="mini-dlv">'+dlvHTML(t,setter)+'</div>'+
+  '</div>';
+}
+export function setMiniTab(wid,t){
+  miniTab[wid]=t;
+  var box=$('mini-dlv');
+  if(box) box.innerHTML=dlvHTML(t,'setMiniTab(\''+wid+'\',');
+}
+/* ================= 初始化 ================= */
+export function autoGrow(el){
+  el.style.height='auto';
+  el.style.height=Math.min(el.scrollHeight,200)+'px';
+}
+export function initPrototype(){
+  var tabs=$('d-tabs').querySelectorAll('.tab');
+  for(var i=0;i<tabs.length;i++){
+    tabs[i].onclick=function(){ setDetailTab(this.getAttribute('data-tab')); };
+  }
+  var hi=$('home-input');
+  hi.addEventListener('input',function(){ autoGrow(this); });
+  hi.addEventListener('keydown',function(e){
+    if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendFromHome(); }
+  });
+  var wi=$('work-input');
+  wi.addEventListener('input',function(){ autoGrow(this); });
+  wi.addEventListener('keydown',function(e){
+    if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendInWork(); }
+  });
+  renderCarousel();
+  renderFilters();
+  renderGrid();
+  startCarousel();
+}
+
+/* ==================================================================
+   迁移桥接层（非原型原码，本次新增）
+   ================================================================== */
+
+/** 演示模块已外置成 public/anims/mod-N.html → 改用 iframe 挂载，
+ *  CSS 与全局变量天然隔离（原型当年是靠 Shadow DOM + 代理 document 达到同样效果）。
+ *  为什么不用原来的 Shadow DOM 方案：外置成独立页面后浏览器本身就提供了隔离，
+ *  再套一层 Shadow DOM 只会让「按 F12 排查」变难。 */
+export function mountAnim(k) {
+  unmountAnim()
+  const holder = $('afs-stage')
+  if (!holder) return false
+  const ifr = document.createElement('iframe')
+  ifr.className = 'anim-frame'
+  ifr.setAttribute('data-anim', String(k))
+  ifr.setAttribute('title', animMeta(k) + ' 可视化演示')
+  ifr.setAttribute('src', './anims/mod-' + k + '.html')
+  holder.appendChild(ifr)
+  ANIM_HOST = ifr
+  return true
+}
+
+/** 把原型那一整套全局函数还原到 window。
+ *
+ *  为什么必须这么做：原型的 HTML 里写的是 inline onclick="go('home')" 这类
+ *  内联处理器，浏览器只在 window 上找这些名字。Vue 模板沿用同一套 HTML
+ *  （这样行为逐字不变），所以函数得回到 window 上。
+ *  这也是原型原本的运行时形态（它的函数本来就是全局的）。 */
+export function installPrototypeGlobals() {
+  const w = window as unknown as Record<string, unknown>
+  const fns: Record<string, unknown> = {
+    "$": $,
+    "esc": esc,
+    "hl": hl,
+    "toast": toast,
+    "fmt": fmt,
+    "go": go,
+    "pcardHTML": pcardHTML,
+    "renderCarousel": renderCarousel,
+    "carMeasure": carMeasure,
+    "carRender": carRender,
+    "carGo": carGo,
+    "carMove": carMove,
+    "startCarousel": startCarousel,
+    "stopCarousel": stopCarousel,
+    "frowHTML": frowHTML,
+    "renderFilters": renderFilters,
+    "setCat": setCat,
+    "setYear": setYear,
+    "setType": setType,
+    "filtered": filtered,
+    "renderGrid": renderGrid,
+    "useSample": useSample,
+    "demoProblem": demoProblem,
+    "pickFile": pickFile,
+    "sendFromHome": sendFromHome,
+    "openDetail": openDetail,
+    "setDetailTab": setDetailTab,
+    "renderDetailPanels": renderDetailPanels,
+    "jumpBook": jumpBook,
+    "animSVG": animSVG,
+    "renderAnimPanel": renderAnimPanel,
+    "switchAnim": switchAnim,
+    "renderCodePanel": renderCodePanel,
+    "runCode": runCode,
+    "supRow": supRow,
+    "supportHTML": supportHTML,
+    "paperDeliverHTML": paperDeliverHTML,
+    "dlvNavHTML": dlvNavHTML,
+    "dlvHTML": dlvHTML,
+    "setDlvTab": setDlvTab,
+    "renderResultPanel": renderResultPanel,
+    "openWorkFromDetail": openWorkFromDetail,
+    "AR": AR,
+    "genAnim": genAnim,
+    "refreshAnimDrawer": refreshAnimDrawer,
+    "regAnims": regAnims,
+    "animShotHTML": animShotHTML,
+    "animMeta": animMeta,
+    "fsBtnHTML": fsBtnHTML,
+    "openAnimFs": openAnimFs,
+    "switchAfsTab": switchAfsTab,
+    "closeAnimFs": closeAnimFs,
+    "unmountAnim": unmountAnim,
+    "mountAnim": mountAnim,
+    "runAnimScript": runAnimScript,
+    "renderAfsTabs": renderAfsTabs,
+    "animDone": animDone,
+    "pendAnim": pendAnim,
+    "animList": animList,
+    "setPhase": setPhase,
+    "mkey": mkey,
+    "scrollBottom": scrollBottom,
+    "rememberFlow": rememberFlow,
+    "otherInputHTML": otherInputHTML,
+    "flowGateHTML": flowGateHTML,
+    "toggleOtherInput": toggleOtherInput,
+    "cancelOtherInput": cancelOtherInput,
+    "classifyCustomFlow": classifyCustomFlow,
+    "submitOtherInput": submitOtherInput,
+    "pushFlowGate": pushFlowGate,
+    "restoreFlowGate": restoreFlowGate,
+    "chooseFlow": chooseFlow,
+    "skipFlow": skipFlow,
+    "continueAfterFlow": continueAfterFlow,
+    "openQuestionPause": openQuestionPause,
+    "resumeQuestionPause": resumeQuestionPause,
+    "backToPreviousDecision": backToPreviousDecision,
+    "renderSteps": renderSteps,
+    "jumpStep": jumpStep,
+    "skipStep": skipStep,
+    "artHTML": artHTML,
+    "picksHTML": picksHTML,
+    "submitCustomModel": submitCustomModel,
+    "actsHTML": actsHTML,
+    "usedActs": usedActs,
+    "fileChipsHTML": fileChipsHTML,
+    "msgHTML": msgHTML,
+    "pushMsg": pushMsg,
+    "openArtOfType": openArtOfType,
+    "autoOpenArt": autoOpenArt,
+    "applyChips": applyChips,
+    "thinking": thinking,
+    "startWork": startWork,
+    "doGlobal": doGlobal,
+    "sendInWork": sendInWork,
+    "quickSay": quickSay,
+    "pushFlowAnswer": pushFlowAnswer,
+    "nudge": nudge,
+    "isQuestion": isQuestion,
+    "wantsAdvance": wantsAdvance,
+    "offTopicAnswer": offTopicAnswer,
+    "askUnderstanding": askUnderstanding,
+    "askFocus": askFocus,
+    "modelCompareHTML": modelCompareHTML,
+    "showModelCompare": showModelCompare,
+    "askModelCompare": askModelCompare,
+    "askPickAgain": askPickAgain,
+    "questionHasParams": questionHasParams,
+    "askParameter": askParameter,
+    "askResultAngle": askResultAngle,
+    "askSatisfaction": askSatisfaction,
+    "finishResultDecision": finishResultDecision,
+    "askPaperStyle": askPaperStyle,
+    "figurePickHTML": figurePickHTML,
+    "toggleAllFigures": toggleAllFigures,
+    "askFigureSelection": askFigureSelection,
+    "readFigurePicks": readFigurePicks,
+    "confirmFigureSelection": confirmFigureSelection,
+    "buildPaperNode": buildPaperNode,
+    "userTurn": userTurn,
+    "replySide": replySide,
+    "doAnalysis": doAnalysis,
+    "doPicks": doPicks,
+    "choosePick": choosePick,
+    "pushLab": pushLab,
+    "simOutForQ": simOutForQ,
+    "getOrCreateEnv": getOrCreateEnv,
+    "detectImports": detectImports,
+    "ensurePackages": ensurePackages,
+    "runLocalCode": runLocalCode,
+    "pushAfterRunOK": pushAfterRunOK,
+    "pushAfterRunFail": pushAfterRunFail,
+    "renderRunActs": renderRunActs,
+    "renderEnvBody": renderEnvBody,
+    "openEnvDrawer": openEnvDrawer,
+    "refreshEnvDrawer": refreshEnvDrawer,
+    "getCurrentEnv": getCurrentEnv,
+    "copyEnvFreeze": copyEnvFreeze,
+    "copyEnvCmd": copyEnvCmd,
+    "renderEnvBadge": renderEnvBadge,
+    "ensureEnvForCurrentQ": ensureEnvForCurrentQ,
+    "renderEnvReadyCard": renderEnvReadyCard,
+    "bindQuizCodeText": bindQuizCodeText,
+    "showResultReading": showResultReading,
+    "actNext": actNext,
+    "advanceQuestion": advanceQuestion,
+    "actAdjust": actAdjust,
+    "actRepick": actRepick,
+    "doFix": doFix,
+    "fixRound": fixRound,
+    "doPaper": doPaper,
+    "openArt": openArt,
+    "openDrawer": openDrawer,
+    "closeDrawer": closeDrawer,
+    "drawerAnim": drawerAnim,
+    "artBody": artBody,
+    "renderMine": renderMine,
+    "toggleWork": toggleWork,
+    "toggleShare": toggleShare,
+    "miniHTML": miniHTML,
+    "setMiniTab": setMiniTab,
+    "autoGrow": autoGrow,
+  }
+  Object.assign(w, fns)
+  w.__smyyPrototype = { installed: true, count: 162 }
+}
+
+export const PROTOTYPE_FN_COUNT = 162

@@ -1,0 +1,78 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+
+import { useUserStore } from '@/modules/auth/stores/user'
+
+/**
+ * 站点路由
+ *
+ * 两套东西并存，边界要说清：
+ *  1. 站点四视图（首页 / 题目详情 / 工作台 / 我的成果）—— 由 `PrototypeShell`
+ *     一个组件承载。原型本来就是一页里靠 `go(v)` 切 `.view` 类名，四个 section
+ *     必须同时在 DOM 里（162 个原型函数就是靠 id 找它们的），所以不能拆成四个
+ *     路由组件。路由在这里的作用是「可分享、可刷新、可前进后退」，
+ *     视图切换仍由原型逻辑驱动（go() 里同步 URL，见 legacy/prototype/hooks.ts）。
+ *  2. 沙箱模块（/sandbox/*）—— 独立多页模块，路径与改造前完全一致。
+ *     它内部全部用路径跳转（没有命名路由依赖），所以合表不会影响它。
+ */
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: '/', name: 'home', component: () => import('@/modules/site/views/PrototypeShell.vue') },
+    {
+      path: '/mine',
+      name: 'mine',
+      component: () => import('@/modules/site/views/PrototypeShell.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/work',
+      name: 'work',
+      component: () => import('@/modules/site/views/PrototypeShell.vue'),
+      meta: { requiresAuth: true },
+    },
+    { path: '/p/:id', name: 'problem', component: () => import('@/modules/site/views/PrototypeShell.vue') },
+
+    { path: '/login', name: 'login', component: () => import('@/modules/auth/views/LoginView.vue') },
+
+    // ── 沙箱模块（路径原样保留） ──
+    { path: '/sandbox', name: 'envList', component: () => import('@/modules/sandbox/views/EnvListView.vue') },
+    { path: '/sandbox/bench', name: 'codeBench', component: () => import('@/modules/sandbox/views/CodeBenchView.vue') },
+    {
+      path: '/sandbox/work/:problemId',
+      name: 'workbench',
+      component: () => import('@/modules/sandbox/views/WorkbenchView.vue'),
+      props: true,
+    },
+    {
+      path: '/sandbox/artifacts/:problemId',
+      name: 'artifacts',
+      component: () => import('@/modules/sandbox/views/ArtifactView.vue'),
+      props: true,
+    },
+    {
+      path: '/sandbox/editor/:problemId',
+      name: 'editor',
+      component: () => import('@/modules/sandbox/views/FileEditorView.vue'),
+      props: true,
+    },
+
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+})
+
+/**
+ * 受保护路由的守卫（kuaike 范式）。
+ * real 模式必须先等会话恢复完成（拿 token 换用户信息），
+ * 否则刷新页面时会把已登录用户误判成未登录、直接踢回登录页。
+ */
+router.beforeEach(async (to) => {
+  if (!to.meta.requiresAuth) return true
+  const userStore = useUserStore()
+  await userStore.ensureRestored()
+  if (!userStore.isLogged) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  return true
+})
+
+export default router
