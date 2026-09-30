@@ -29,13 +29,13 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
 export let PROBLEMS = [
   {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
    desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
-   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart'},
+   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/hero-assets/Create_a_refined_editorial_her_2026-09-30T02-45-12.png'},
   {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
    desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
    tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map'},
   {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
    desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
-   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true},
+   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',coverImage:'/hero-assets/Create_a_refined_editorial_her_2026-09-30T02-27-11.png',demo:true},
   {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
    desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
    tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net'},
@@ -145,8 +145,11 @@ export function go(v){
 
 /* ================= 首页：轮播 ================= */
 export function pcardHTML(p){
+  var cover = p.coverImage
+    ? '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)+'" loading="lazy">'
+    : (COVER_ICON[p.cover]||COVER_ICON.chart);
   return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
-    '<div class="cover">'+(COVER_ICON[p.cover]||COVER_ICON.chart)+'</div>'+
+    '<div class="cover'+(p.coverImage?' cover--image':'')+'">'+cover+'</div>'+
     '<span class="ptag">'+
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
       esc(p.tag)+'</span>'+

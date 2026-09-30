@@ -11,7 +11,7 @@ spring:
   #    值中若含中文必须写 \uXXXX（.env 按 ISO-8859-1 解码，直接写中文会变乱码）。
   config:
     import:
-      - optional:file:E:/数模演易/smyy/.env[.properties]
+      - optional:file:D:/Desktop/smyy/smyy/.env[.properties]
 
   datasource:
     # 默认指向 192.168.1.245 上常驻的 PostgreSQL（本包自带的库，Flyway 版本 v53）。

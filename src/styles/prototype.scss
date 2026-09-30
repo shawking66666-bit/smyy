@@ -262,7 +262,7 @@ svg{display:block}
 }
 .pcard:hover{transform:translateY(-4px);box-shadow:var(--sh-3);border-color:var(--blue-200)}
 .pcard .cover{
-  height:88px;border-radius:10px;margin-bottom:14px;position:relative;overflow:hidden;
+  height:112px;border-radius:10px;margin-bottom:14px;position:relative;overflow:hidden;
   background:linear-gradient(135deg,#12A594 0%,#1E9FC4 60%,#17A2C4 100%)
 }
 .pcard .cover:before{
@@ -275,6 +275,9 @@ svg{display:block}
   background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.42),transparent 62%)
 }
 .pcard .cover svg{position:absolute;right:14px;top:14px;opacity:.9}
+.pcard .cover--image{background:#dfe8e5}
+.pcard .cover--image:before,.pcard .cover--image:after{display:none}
+.pcard .cover-image{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:center;border-radius:inherit}
 .pcard .ptag{
   display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;
   background:var(--blue-50);color:var(--blue-700);font-size:11.5px;font-weight:700;margin-bottom:9px
