@@ -809,3 +809,56 @@ pre.code .c-str{color:#9BE0B4}
 .src-note { margin: 4px 0 10px; padding: 6px 10px; border-left: 3px solid var(--c-primary, #12a594); border-radius: 0 6px 6px 0; background: var(--blue-50, #effaf8); color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; }
 .src-note b { color: var(--ink, #0b2e36); }
 .an-meter { margin: 4px 0 0; color: var(--ink-3, #57727c); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* ==================================================================
+   真实动画通道样式（本轮新增）
+
+   演示模块一律用 iframe 挂载（内置外置页 / 真实生成的 blob HTML 都是），
+   而 .anim-frame 此前**没有任何样式** —— 全屏层里那个 iframe 一直是
+   浏览器默认的 300×150。这里把尺寸补上，两处挂载点各自约束：
+     ① 抽屉舞台 .stage 内：撑满宽度，按视口给一个够看的高度
+     ② 全屏层 .afs-stage 内：绝对定位铺满
+   ================================================================== */
+.stage .anim-frame { display: block; width: 100%; height: min(62vh, 560px); border: 0; border-radius: 9px; background: #F3FAFA; }
+.afs-stage .anim-frame { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; border-radius: 0; background: #F3FAFA; }
+
+/* ==================================================================
+   附件条样式（本轮新增）
+
+   附件条是 core.ts 运行时插进输入框内部（textarea 与工具条之间）的容器 ——
+   不改模板结构，也就不碰原型那 162 个函数依赖的 id。三种状态要一眼分得开：
+   待上传（文件还只在浏览器里）、上传中（正在送进会话）、已上传（智能体已经
+   读得到）。用户要能从颜色直接看出「到底传上去没有」。
+   ================================================================== */
+.attach-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.attach-strip:empty { display: none; }
+.composer > .attach-strip { padding: 2px 22px 6px; }
+.at-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 4px 6px 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink-2, #3d6570); font-size: 12px; cursor: pointer; }
+.at-chip i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c-warn, #e0a04a); flex-shrink: 0; }
+.at-chip.up i { background: var(--c-primary, #12a594); }
+.at-chip.ing i { background: var(--blue-400, #1e9fc4); animation: atPulse 1.05s ease-in-out infinite; }
+.at-chip.sel { border-color: var(--blue-400, #1e9fc4); box-shadow: 0 0 0 2px rgba(30,159,196,.18); }
+@keyframes atPulse { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
+.at-chip b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-chip .st { flex-shrink: 0; color: var(--ink-3, #57727c); font-size: 11px; }
+/* 题目文件与数据附件要一眼分得开 —— 前者是题面本身，后者只是补充材料 */
+.at-chip.prob { border-color: rgba(224,160,74,.55); background: rgba(224,160,74,.08); }
+.at-chip.prob em { flex-shrink: 0; padding: 0 5px; border-radius: 999px; background: rgba(224,160,74,.20); color: var(--c-gold-dark, #8a6313); font-style: normal; font-size: 10px; line-height: 15px; }
+.at-chip.bad { border-style: dashed; border-color: var(--line); background: transparent; color: var(--ink-3, #57727c); }
+.at-chip.bad i { background: var(--ink-3, #57727c); }
+.at-chip.bad .st { color: var(--c-gold-dark, #8a6313); }
+.at-chip button { flex-shrink: 0; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-3, #57727c); cursor: pointer; line-height: 16px; font-size: 13px; }
+.at-chip button:hover { background: var(--blue-100, #effaf8); color: var(--ink, #0b2e36); }
+
+/* ==================================================================
+   S2 进度浮窗样式（本轮新增）
+
+   动画生成是**与对话并行**的：进度不能占用对话区、也不该打断当前步骤，
+   所以放在右下角一个小浮窗里。与 .src-note 同理 —— 这些节点由 core.ts
+   在运行时插入，放不进 Vue 的 scoped 样式。
+   ================================================================== */
+.an-float { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: min(320px, 84vw); padding: 12px 14px; border: 1px solid var(--line, #d8e8e8); border-radius: 12px; background: var(--card, #fff); box-shadow: 0 10px 30px rgba(11, 46, 54, .14); }
+.an-float .anf-h { font-size: 13px; font-weight: 700; color: var(--ink, #0b2e36); }
+.an-float .anf-l { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.an-float .anf-n { margin: 6px 0 0; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.6; }
+.an-float .run-acts { margin-top: 8px; }

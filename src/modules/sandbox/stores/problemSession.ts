@@ -1,5 +1,5 @@
 /**
- * problemId → threadId 映射 —— 「一道赛题 = 一个会话 = 一个环境」的落地件
+ * 赛题 → 会话 / run 的登记处 —— 「一道赛题 = 一个会话 = 一个环境」的落地件
  *
  * 这是全模块最容易被做错、也最不能省的一件：
  * 会话级环境粒度下，**用户切问题 Tab 时绝不能换会话**，
@@ -7,14 +7,17 @@
  *
  * 约束：
  *   - threadId 前缀固定 `main-`（后端按该前缀识别前端新建会话）
- *   - threadId + runId **一并持久化**（只存 threadId 会导致刷新后点提交失败）
- *   - 映射存 localStorage，刷新后仍能回到同一会话
+ *   - runId 持久化在本地（只存 threadId 会导致刷新后点提交失败）
+ *   - **threadId 不再自建映射**：沙箱与分析 / 动画 / 代码通道同处一个会话，
+ *     一律经 `analysis/flow` 的 `threadIdOf(caseId)` 取 —— 自建映射会分叉会话，
+ *     智能体就读不到 S1 落盘的分析产物
  */
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-const MAP_KEY = 'smyy.problem_session_map'
+import { threadIdOf } from '@/modules/analysis/flow'
+
 const RUN_KEY = 'smyy.problem_run_map'
 const CUR_KEY = 'smyy.current_problem'
 
@@ -69,8 +72,6 @@ function writeCur(problemId: string): void {
 }
 
 export const useProblemSessionStore = defineStore('problemSession', () => {
-  /** problemId → threadId */
-  const threadOf = ref<StringMap>(readMap(MAP_KEY))
   /** problemId → 最近一次 runId（resume 必须复用同一个） */
   const runOf = ref<StringMap>(readMap(RUN_KEY))
 
@@ -83,7 +84,7 @@ export const useProblemSessionStore = defineStore('problemSession', () => {
   const currentProblemId = ref<string>(readCur())
 
   const currentThreadId = computed(() =>
-    currentProblemId.value ? threadOf.value[currentProblemId.value] ?? '' : '',
+    currentProblemId.value ? threadIdOf(currentProblemId.value) : '',
   )
   const currentRunId = computed(() =>
     currentProblemId.value ? runOf.value[currentProblemId.value] ?? '' : '',
@@ -94,17 +95,14 @@ export const useProblemSessionStore = defineStore('problemSession', () => {
    *
    * 这就是「一题一会话」的全部实现 —— 调用方只需要调它，
    * 不要自己在组件里 newThreadId()，否则又变成「每问一个新会话」。
+   *
+   * threadId 直接向分析通道取（同一个 caseId 得同一个 thread），
+   * 沙箱因此天然落在 S1/S2/S3 的那条会话里。
    */
   function enterProblem(problemId: string): string {
     currentProblemId.value = problemId
     writeCur(problemId)
-    let tid = threadOf.value[problemId]
-    if (!tid) {
-      tid = newThreadId()
-      threadOf.value = { ...threadOf.value, [problemId]: tid }
-      writeMap(MAP_KEY, threadOf.value)
-    }
-    return tid
+    return threadIdOf(problemId)
   }
 
   /** 为当前赛题登记一个新的 runId（每轮**新消息**都要换新的） */
@@ -131,7 +129,6 @@ export const useProblemSessionStore = defineStore('problemSession', () => {
   }
 
   return {
-    threadOf,
     runOf,
     currentProblemId,
     currentThreadId,

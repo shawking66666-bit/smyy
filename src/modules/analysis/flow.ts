@@ -18,8 +18,9 @@
 
 import { getAccessToken } from '@/modules/sandbox/api/http'
 import { AGENT_ID } from '@/modules/sandbox/config'
-import { sandboxIdOf } from '@/modules/sandbox/data/problemMap'
 import { fetchArtifactContent, fetchArtifactTree } from '@/modules/sandbox/api/artifact'
+import { deleteAttachment, precheckFiles, uploadAttachment } from '@/modules/sandbox/api/attachment'
+import { parseAguiStream, runAgui } from '@/modules/sandbox/api/agui'
 import {
   flattenArtifacts,
   findArtifactByTail,
@@ -27,9 +28,11 @@ import {
   pickReport,
   runProblemAnalysis,
 } from '@/modules/analysis/api/analysisRun'
+import { isPlaceholderTask, normalizeContract, normalizeResult, normalizeSolutionMap } from '@/modules/analysis/normalize'
 import { builtinProblem, type BuiltinAttachment } from '@/modules/analysis/data/problemStatement'
 import {
   buildPicks,
+  locate,
   orderedTasks,
   picksNote as renderPicksNote,
   renderGlobal,
@@ -65,6 +68,39 @@ export const ANALYSIS_MODE: 'mock' | 'real' = rawMode === 'mock' ? 'mock' : 'rea
 /** 最长等待（毫秒）。超时按失败回落，不无限期挂着 */
 const MAX_WAIT_MS = 8 * 60 * 1000
 
+/**
+ * 单问深挖的最长等待 —— 比全局那次宽得多。
+ *
+ * 实测（2026-09-29 真机）：全局一次跑四问约 5 分钟就交回；但**只做一问**时
+ * 子智能体会把这一问写到 700+ 行，全程 **21 分钟**。这不是慢，是深。
+ * 所以这里不按全局的 8 分钟卡，免得把正常在跑的深挖当成失败回落到剧本。
+ * 用户随时可以点「跳过等待」——等待气泡里也写明了大概要多久。
+ */
+const QUESTION_WAIT_MS = 40 * 60 * 1000
+
+/**
+ * 一个附件条目。
+ *
+ * 两种来源：① 内置题面里点名、但只有名字的（`uploaded` 为空，提示词照旧写「内容未提供」）；
+ * ② 用户真上传到本会话工作区的（`uploaded: true`，提示词要如实写「已提供」）。
+ * 这个标记决定提示词与页内文案怎么措辞，不能靠猜 —— 见 analysisRun.buildAnalysisPrompt。
+ */
+export interface CaseAttachment extends BuiltinAttachment {
+  uploaded?: boolean
+  /**
+   * 这份文件在本题里扮什么角色。
+   *
+   *   'problem' —— 题目文件：题面本身。用户没在输入框写题面时，题目要求全在这里，
+   *                提示词要请智能体先读它。
+   *   'data'    —— 数据附件：补充材料，题面另有出处。
+   * 缺省（内置题面里点名的那几个）按 'data' 对待。
+   */
+  role?: AttachKind
+}
+
+/** 上传槽的两类文件：题目文件与数据附件 */
+export type AttachKind = 'problem' | 'data'
+
 /** 一次分析的题面与元信息 */
 export interface CaseRef {
   protoId: string
@@ -80,7 +116,7 @@ export interface CaseRef {
   title: string
   text: string
   source: 'builtin' | 'user'
-  attachments: BuiltinAttachment[]
+  attachments: CaseAttachment[]
 }
 
 export interface AnalysisContent {
@@ -118,6 +154,17 @@ function threadOf(caseId: string): string {
 }
 
 /**
+ * 会话键 → threadId 的对外只读口。
+ *
+ * S2（动画）/ S3（代码）与 S1 跑在**同一个会话**里：智能体只有在本会话空间内
+ * 才能按相对路径读到 S1 落盘的分析产物。两个后续通道一律经这里取同一个 thread，
+ * 不得自己再开映射（会分叉会话，产物互不可见）。
+ */
+export function threadIdOf(caseId: string): string {
+  return threadOf(caseId)
+}
+
+/**
  * 用户自己输入的那道题也要一个合规的 case_id。
  *
  * 这里用的是一个**纯前端、只需稳定**的短哈希 —— 它不参与任何跨语言一致性校验，
@@ -136,17 +183,31 @@ const MIN_USER_TEXT = 20
 /**
  * 判断当前这道题该用哪份题面。
  *
- * 三种情况：
+ * 四种情况：
  *   1. 题库里登记了内置题面的真题 → 用内置题面（真实公开材料）
  *   2. 用户从首页输入框自己写的题 → 用用户那段文本
- *   3. 其余（题库真题但没有内置题面 / 输入太短）→ 返回 null，流程走内置剧本
+ *   3. **只传了题目文件**（`paperAsProblem` 为真且首页有待上传/已上传的题目文件）
+ *      → 题面正文由文件承担：这里给一个稳定会话键与标题，`text` 留空，
+ *        提示词那边会写明「题面在文件里，先读它」
+ *   4. 其余（题库真题但没有内置题面 / 输入太短 / 两者都没有）→ 返回 null，走内置剧本
+ *
+ * 第 4 个参数由桥接层给出（`attachHasProblem('home')`）—— 只有首页入口可能为真；
+ * 从详情页进来用的始终是题库题面。之所以不让本函数自己去读暂存区：暂存区是
+ * 模块私有状态，摆到参数上，调用点与判定条件在同一处看得见。
  */
-export function resolveCase(protoId: string | null, title: string, fromDetail: boolean): CaseRef | null {
+export function resolveCase(
+  protoId: string | null,
+  title: string,
+  fromDetail: boolean,
+  paperAsProblem = false,
+): CaseRef | null {
   const builtin = builtinProblem(protoId)
   if (builtin) {
     return {
       protoId: builtin.protoId,
-      caseId: sandboxIdOf(builtin.protoId) || 'builtin-case',
+      // caseId 原由 problemMap 提供（p3 → 2026-C）；该映射表已随沙箱侧重构删除，
+      // 改由题目自带。值不变，已有产物照旧读得回来。
+      caseId: builtin.caseId || 'builtin-case',
       title: builtin.title,
       text: builtin.text,
       source: 'builtin',
@@ -156,15 +217,355 @@ export function resolveCase(protoId: string | null, title: string, fromDetail: b
 
   const typed = (title || '').trim()
   if (fromDetail) return null
-  if (typed.length < MIN_USER_TEXT) return null
+
+  const papers = paperAsProblem ? problemFiles('home') : []
+  const hasTyped = typed.length >= MIN_USER_TEXT
+  if (!hasTyped && !papers.length) return null
+
+  if (hasTyped) {
+    return {
+      protoId: protoId ?? '',
+      caseId: `user-${shortHash(typed)}`,
+      title: typed.slice(0, 40),
+      text: typed,
+      source: 'user',
+      attachments: [],
+    }
+  }
+
+  /* 题面来自题目文件。会话键用文件名列表算 —— 与「同一段题面得到同一个目录名」
+     同一个性质：文件不变，会话就稳定，刷新后还能接回产物。 */
+  const names = papers.map((f) => f.name)
   return {
     protoId: protoId ?? '',
-    caseId: `user-${shortHash(typed)}`,
-    title: typed.slice(0, 40),
-    text: typed,
+    caseId: `user-${shortHash(`paper:${names.join('|')}`)}`,
+    title: (problemTitle('home') || names[0] || '').slice(0, 40),
+    text: '',
     source: 'user',
     attachments: [],
   }
+}
+
+/* ── 待上传附件（用户在首页/工作台真选的文件）───────────────────────────── */
+
+/**
+ * 选文件与上传是两件事，中间要有个暂存区。
+ *
+ * 原因：上传必须落在「本次分析那个会话」里，而会话是由 caseId 决定的、caseId
+ * 又是由题面算出来的 —— 用户在首页选文件那一刻，caseId 还不存在。所以：
+ *   - home 入口：先留着，点「开始演易」时随 start() 一起传
+ *   - work 入口：题目已经定了，当场传到本题会话
+ * 两个入口各存一份，不共用一个槽（否则在工作台选的文件会跟着下一道题走）。
+ */
+export type AttachScope = 'home' | 'work'
+
+export interface HeldFile {
+  /** 前端稳定键：待上传用序号+文件名，已上传用后端给的附件 ref */
+  key: string
+  name: string
+  uploaded: boolean
+  /** 正在传 —— 首次开题要先登记会话再传，这段时间界面得看得见 */
+  uploading?: boolean
+  /** 题目文件还是数据附件 —— 决定附件条上打不打「题目」标、提示词怎么写 */
+  kind: AttachKind
+}
+
+/** 暂存项：文件本身 + 它被选进来的那个入口类型 */
+interface HeldEntry {
+  file: File
+  kind: AttachKind
+}
+
+const heldFiles: Record<AttachScope, HeldEntry[]> = { home: [], work: [] }
+const heldUploaded: Record<AttachScope, CaseAttachment[]> = { home: [], work: [] }
+const uploading: Record<AttachScope, boolean> = { home: false, work: false }
+
+/**
+ * 没过校验的文件（白名单 / 体积）。
+ *
+ * 这一条得留着，不能只靠一句一闪而过的 toast：用户选完看到"没反应"，
+ * 会以为文件已经交出去了，转头就来问"智能体怎么读不到"。
+ */
+export interface RejectedFile {
+  key: string
+  name: string
+  reason: string
+}
+const heldRejected: Record<AttachScope, RejectedFile[]> = { home: [], work: [] }
+
+/** 选文件：先过白名单与体积，通过的留下来（kind 记录它算题目还是附件） */
+export function holdFiles(
+  scope: AttachScope,
+  files: File[],
+  kind: AttachKind = 'data',
+): { accepted: number; rejected: string[] } {
+  const { accepted, rejected } = precheckFiles(files)
+  if (accepted.length) heldFiles[scope] = [...heldFiles[scope], ...accepted.map((file) => ({ file, kind }))]
+  if (rejected.length) {
+    const stamp = Date.now()
+    heldRejected[scope] = [
+      ...heldRejected[scope],
+      ...rejected.map((r, i) => ({ key: `bad-${stamp}-${i}-${r.file.name}`, name: r.file.name, reason: r.message })),
+    ]
+  }
+  return { accepted: accepted.length, rejected: rejected.map((r) => r.message) }
+}
+
+/** 没过校验的那几个（供附件条如实标出来） */
+export function rejectedList(scope: AttachScope): RejectedFile[] {
+  return heldRejected[scope]
+}
+
+/** 用户点掉一条没通过的提示 */
+export function dropRejected(scope: AttachScope, key: string): void {
+  heldRejected[scope] = heldRejected[scope].filter((x) => x.key !== key)
+}
+
+/** 当前挂着的附件（待上传在前、已上传在后），给 UI 画附件条用 */
+export function heldList(scope: AttachScope): HeldFile[] {
+  return [
+    ...heldUploaded[scope].map((a) => ({
+      key: a.attachment_id,
+      name: a.name,
+      uploaded: true,
+      kind: a.role ?? 'data',
+    })),
+    ...heldFiles[scope].map((e, i) => ({
+      key: `pending-${i}-${e.file.name}`,
+      name: e.file.name,
+      uploaded: false,
+      uploading: uploading[scope],
+      kind: e.kind,
+    })),
+  ]
+}
+
+/** 题目文件（含已上传的）—— 只有它们算题面来源 */
+export function problemFiles(scope: AttachScope): HeldFile[] {
+  return heldList(scope).filter((f) => f.kind === 'problem')
+}
+
+/**
+ * 这个入口有没有题目文件。
+ *
+ * 用来回答「只传了题目文件、一个字没写，能不能开始演易」—— 能。
+ * 题面的正文由文件承担（见 resolveCase 的 paperAsProblem）。
+ */
+export function hasProblemFile(scope: AttachScope): boolean {
+  return heldList(scope).some((f) => f.kind === 'problem')
+}
+
+/** 题目文件的显示名（去扩展名）—— 只传了题目文件时，用它当工作台标题 */
+export function problemTitle(scope: AttachScope): string {
+  const hit = heldList(scope).find((f) => f.kind === 'problem')
+  if (!hit) return ''
+  const stem = hit.name.replace(/\.[^.]+$/, '').trim()
+  return (stem || hit.name).slice(0, 60)
+}
+
+/** 撤掉一个：待上传的直接丢；已上传的连会话里的文件一起删 */
+export async function removeHeld(scope: AttachScope, key: string): Promise<void> {
+  const idx = heldFiles[scope].findIndex((e, i) => `pending-${i}-${e.file.name}` === key)
+  if (idx >= 0) {
+    heldFiles[scope].splice(idx, 1)
+    return
+  }
+  const hit = heldUploaded[scope].find((a) => a.attachment_id === key)
+  if (!hit) return
+  heldUploaded[scope] = heldUploaded[scope].filter((a) => a.attachment_id !== key)
+  if (!state.current) return
+  try {
+    /* key 是附件 ref（`@uploads/<存储名>`），删除端点要的是 uploads 目录下的真实文件名 */
+    const stored = key.startsWith('@uploads/') ? key.slice('@uploads/'.length) : key
+    await deleteAttachment(AGENT_ID, threadOf(state.current.caseId), stored)
+  } catch {
+    // 删不掉不影响本次流程：文件留在会话里本来也不会有害
+  }
+}
+
+/** 已上传的那几个（拼请求时用） */
+export function uploadedOf(scope: AttachScope): CaseAttachment[] {
+  return heldUploaded[scope]
+}
+
+/**
+ * 工作台里选完就传：那时题目已经定了，当场送到本题会话。
+ *
+ * 还没跑过分析（`state.current` 为空）就返回空 —— 待上传的先留着，
+ * 等开题那次 start() 一起传。
+ */
+export async function uploadHeldNow(scope: AttachScope): Promise<string[]> {
+  const cur = state.current
+  if (!cur || !heldFiles[scope].length) return []
+  const before = new Set(heldUploaded[scope].map((a) => a.attachment_id))
+  const failed = await uploadHeld(scope, threadOf(cur.caseId))
+  /* 这一轮 run 已经发过请求了吗？发过了，刚传上来的这份就不在那一轮里 —— 智能体读不到。
+     记下来，让界面如实说清楚（否则用户只看到一个绿色的「已上传」，以为智能体已经看到） */
+  if (state.sentIds.length || state.status === 'running' || state.status === 'done') {
+    for (const a of heldUploaded[scope]) {
+      if (!before.has(a.attachment_id) && !state.sentIds.includes(a.attachment_id)) {
+        if (!state.lateIds.includes(a.attachment_id)) state.lateIds.push(a.attachment_id)
+      }
+    }
+  }
+  return failed
+}
+
+/** 传上去了、但这一轮 run 已经发过请求、智能体读不到的附件 */
+export function lateAttachments(): CaseAttachment[] {
+  const all = [...heldUploaded.home, ...heldUploaded.work]
+  return all.filter((a) => state.lateIds.includes(a.attachment_id))
+}
+
+/**
+ * 「带上刚传的附件重新分析」。
+ *
+ * 只丢结果，不动附件：它们已经在会话工作区里，重跑时照常随请求带上。
+ * 正在跑的那一轮不打断（同会话并发 run 会被平台拒），交给调用方先拦。
+ */
+export function rerun(): void {
+  if (state.status === 'running') throw new Error('这一轮分析还在跑，等它结束再重跑')
+  state.status = 'idle'
+  state.outcome = null
+  state.failure = ''
+  state.attachFailure = ''
+  state.skipped = false
+  state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
+  state.inflight = null
+  state.lateIds = []
+  /* 旧产物还在会话里，reuse 会把它们当成本轮结果直接接回来 —— 重跑必须绕开 */
+  state.reuseBlocked = true
+}
+
+/**
+ * 换了一道题：把上一题已上传的附件摘下来。
+ *
+ * 只清「已上传」，**不动待上传的那些** —— 首页是「先选文件、再点开始演易」，
+ * 这个动作发生在开题时，那时用户的文件还没上传，清掉就白选了。
+ */
+export function beginProblem(): void {
+  heldUploaded.home = []
+  heldUploaded.work = []
+  state.attachFailure = ''
+}
+
+/** 未传上去的附件原因（给等待气泡如实显示） */
+export function attachFailureText(): string {
+  return state.attachFailure
+}
+
+/** 清空。不传 scope 就清两个入口 */
+export function resetHeld(scope?: AttachScope): void {
+  const targets: AttachScope[] = scope ? [scope] : ['home', 'work']
+  for (const s of targets) {
+    heldFiles[s] = []
+    heldUploaded[s] = []
+    heldRejected[s] = []
+  }
+}
+
+/**
+ * 真上传：把暂存区里那几个文件送进 threadId 对应的会话工作区。
+ *
+ * 不抛异常 —— 返回没传上去的原因列表，由调用方如实告诉用户。
+ * 少一个附件不该把整条分析通道拖垮：传上去几个就用几个。
+ */
+export async function uploadHeld(scope: AttachScope, threadId: string): Promise<string[]> {
+  const jobs = heldFiles[scope]
+  if (!jobs.length) return []
+  uploading[scope] = true
+  const failed: string[] = []
+  try {
+    for (const job of jobs) {
+      const f = job.file
+      try {
+        const item = await uploadAttachment(AGENT_ID, threadId, f)
+        heldUploaded[scope].push({
+          /* 后端上传响应只有 fileName / ref（没有 fileId —— 类型里的 fileId 是理想化字段，
+             实测恒为 undefined）。ref 形如 `@uploads/<uuid>-<ascii 名>`，后端自己说它就是
+             「用户消息里应携带的引用文本」，所以拿它当附件 id：提示词里智能体可以照抄引用。
+             删的时候再去掉 `@uploads/` 前缀（删除端点要的是真实文件名）。 */
+          attachment_id: item.ref || item.fileName,
+          name: item.fileName,
+          media_type: f.type || 'application/octet-stream',
+          uploaded: true,
+          role: job.kind,
+        })
+        /* 传成一个摘一个 —— 而不是开头把待上传区清空：清空的话上传过程中
+           附件条会空掉，用户看不见「上传中」，只会看到东西先消失再出现 */
+        heldFiles[scope] = heldFiles[scope].filter((x) => x !== job)
+      } catch (e) {
+        failed.push(`「${f.name}」上传失败：${e instanceof Error ? e.message : '未知原因'}`)
+        /* 没传上去的留在待上传区 —— 附件条上继续显示「待上传」，下一次重试还会带上它。
+           直接丢掉的话，用户会以为已经传好了 */
+      }
+    }
+  } finally {
+    uploading[scope] = false
+  }
+  return failed
+}
+
+/* ── 会话登记（上传附件的前置条件）───────────────────────────────────────── */
+
+/**
+ * 会话归属是**一次 run 被处理时才登记**的，附件接口按归属校验。
+ *
+ * 后端在模型调用**之前**就 ensureSessionDir + record（见
+ * PlatformAguiRuntimeContextResolver），没登记的会话一律 404「会话不存在」。
+ * 也就是说：第一次开一道新题时，会话还不存在，直接传附件必然失败。
+ *
+ * 办法：先用一条极短的 run 把会话登记下来，等它跑完再上传。
+ * 不能与正式 run 并发 —— 平台对同一会话有 run 互斥守卫（已有 run 在跑时 409）。
+ *
+ * 只在真的选了附件时才会走到这里：没选附件的老路径一次调用都不多。
+ */
+const sessionReady = new Set<string>()
+
+/** 预建会话的提示词：只让它回两个字，把这次调用压到最小 */
+const READY_PROMPT =
+  '（站点自动消息）我接下来要给你一道数学建模题和几个附件。请只回复「就绪」两个字，不要做任何分析。'
+
+const READY_TIMEOUT_MS = 60 * 1000
+
+async function ensureSession(threadId: string): Promise<boolean> {
+  if (sessionReady.has(threadId)) return true
+  const ctl = new AbortController()
+  const timer = window.setTimeout(() => ctl.abort(), READY_TIMEOUT_MS)
+  try {
+    const res = await runAgui(
+      AGENT_ID,
+      {
+        threadId,
+        runId: `run-${crypto.randomUUID()}`,
+        // id 不能省：后端 RunAgentInput 反序列化缺 id 直接 400
+        messages: [{ id: `u-ready-${crypto.randomUUID()}`, role: 'user', content: READY_PROMPT }],
+      },
+      ctl.signal,
+    )
+    await parseAguiStream(res, () => {}, ctl.signal)
+    sessionReady.add(threadId)
+    return true
+  } catch {
+    return false
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/**
+ * 附件上路：先登记会话，再上传。
+ *
+ * 返回没能传上去的原因（空数组表示都成了）。没有任何待上传附件时直接返回，
+ * 一次网络请求都不发。
+ */
+async function prepareAttachments(threadId: string): Promise<string[]> {
+  const pending = heldFiles.home.length + heldFiles.work.length
+  if (!pending) return []
+  if (!(await ensureSession(threadId))) {
+    return ['会话没能在后端建立，附件这一轮没有上传']
+  }
+  return [...(await uploadHeld('home', threadId)), ...(await uploadHeld('work', threadId))]
 }
 
 /* ── 运行态 ─────────────────────────────────────────────────────────────── */
@@ -174,11 +575,336 @@ const state = {
   status: 'idle' as AnalysisStatus,
   outcome: null as AnalysisOutcome | null,
   failure: '',
+  /** 附件没传上去的原因（后端不可用等）；空表示本次没有附件问题 */
+  attachFailure: '',
   progress: { textLength: 0, toolCalls: 0, lastTool: '' },
   startedAt: 0,
   scope: { kind: 'global', qi: 0 } as LiveScope,
   skipped: false,
   inflight: null as Promise<void> | null,
+  /** 这一轮 run 已经带出去的附件 id —— 用来判断「刚传的这份本轮读不到」 */
+  sentIds: [] as string[],
+  /** 传上去了、但这一轮 run 已经发过请求、智能体读不到的附件 */
+  lateIds: [] as string[],
+  /** 用户点了「带上附件重新分析」：这一轮不许拿旧产物直接接回来 */
+  reuseBlocked: false,
+}
+
+/* ── 单问深挖：一问一次 run ─────────────────────────────────────────────── */
+
+/**
+ * 单问深挖的运行态（按问号各存一份）。
+ *
+ * 为什么不复用全局那一份：
+ *   - **深度不同**：全局那次给每一问一节；单问是让智能体只盯着一问写，
+ *     实测深度差 20 倍以上。两者结果都要留着（全局给上下文、单问给细节）。
+ *   - **会话必须隔离**：单问用独立 threadId，产物落在自己的会话树里。
+ *     如果共用同一个会话，`findArtifactByTail` 的「按结尾认文件」回退
+ *     会把全局那份 `truth/problem_contract.json` 也捞回来 —— 取到的是旧内容。
+ *   - **时机不同**：全局是进工作台时等一次；单问是走到哪一问才等。
+ */
+interface QuestionRun {
+  status: AnalysisStatus
+  outcome: AnalysisOutcome | null
+  failure: string
+  progress: { textLength: number; toolCalls: number; lastTool: string }
+  startedAt: number
+  skipped: boolean
+  inflight: Promise<void> | null
+}
+
+const qRuns = new Map<number, QuestionRun>()
+
+function qRun(qi: number): QuestionRun {
+  let r = qRuns.get(qi)
+  if (!r) {
+    r = {
+      status: 'idle',
+      outcome: null,
+      failure: '',
+      progress: { textLength: 0, toolCalls: 0, lastTool: '' },
+      startedAt: 0,
+      skipped: false,
+      inflight: null,
+    }
+    qRuns.set(qi, r)
+  }
+  return r
+}
+
+/** 单问用的 caseId —— 独立会话键，「-q2」后缀保证与全局那次不共会话 */
+function questionCaseId(caseId: string, qi: number): string {
+  return `${caseId}-q${qi + 1}`
+}
+
+/**
+ * 单问用的 ref。
+ *
+ * `qi` 是**0 基**下标（与 qRuns 的键、与站点「问题一 = 0」的口径一致），
+ * 编号在 `questionCaseId` 里统一加一。调用方别再自己加 —— 加两次会让
+ * 问题一的会话变成 `-q2`，四问整体错位一位。
+ */
+function questionRef(ref: CaseRef, qi: number): CaseRef {
+  return { ...ref, caseId: questionCaseId(ref.caseId, qi) }
+}
+
+/** 把请求体拼好（全局与单问共用；单问只是多一个 only 与自己的 case_id） */
+function buildRequest(ref: CaseRef, only?: number): ProblemAnalysisRequest {
+  const uploaded = ref.attachments.filter((a) => a.uploaded)
+  const missing = ref.attachments.filter((a) => !a.uploaded)
+  const paper = uploaded.filter((a) => a.role === 'problem')
+  const data = uploaded.filter((a) => a.role !== 'problem')
+  const constraints: string[] = []
+  if (paper.length) {
+    constraints.push(
+      `${paper.length} 份题目文件已上传到本会话工作区（${paper.map((a) => a.name).join('、')}）：题面以这些文件为准，请先读它们`,
+    )
+    if (!ref.text) constraints.push('本次没有另附题面文字，题目要求全部在这些题目文件里')
+  }
+  if (data.length) {
+    constraints.push(
+      `${data.length} 个数据附件已上传到本会话工作区，可直接读取；里面的数值以文件为准`,
+    )
+  }
+  if (missing.length) {
+    constraints.push(
+      `${missing.length} 个附件只有文件名、内容未随请求提供，请按未读取处理，不要根据文件名推测其中的数据`,
+    )
+  }
+  constraints.push('只做题意分析与建模路线，不求解、不写代码、不生成动画')
+  if (only) constraints.push(`本轮只做问题 ${only}，其余问题不要展开`)
+  return {
+    schema_version: '1.0',
+    case_id: ref.caseId,
+    problem: {
+      title: ref.title,
+      text: ref.text,
+      source: ref.source === 'builtin' ? '竞赛题面原文（站点内置）' : '用户在站点输入的题目',
+    },
+    attachments: ref.attachments.map((a) => ({
+      attachment_id: a.attachment_id,
+      name: a.name,
+      media_type: a.media_type,
+      uploaded: !!a.uploaded,
+      role: a.role ?? 'data',
+    })),
+    user_constraints: constraints,
+    output_preferences: { language: 'zh-CN' },
+  }
+}
+
+/** 从结果里判定「拿到了东西没有」—— 全局与单问同一套判据 */
+function settle(
+  target: { status: AnalysisStatus; failure: string; skipped: boolean },
+  outcome: AnalysisOutcome,
+): void {
+  if (outcome.result || outcome.contract || outcome.solutionMap || outcome.report) {
+    target.status = 'done'
+    return
+  }
+  target.status = 'failed'
+  target.failure =
+    target.failure ||
+    outcome.failureNote ||
+    (outcome.replyText ? '智能体没有写出约定的产物文件' : '智能体没有返回可用的分析结果')
+}
+
+/** 单问深挖的状态（供等待气泡查询） */
+export function questionStatus(qi: number): AnalysisStatus {
+  return qRuns.get(qi)?.status ?? 'idle'
+}
+
+export function questionFailureText(qi: number): string {
+  return qRuns.get(qi)?.failure ?? ''
+}
+
+export function questionProgressText(qi: number): string {
+  const r = qRuns.get(qi)
+  if (!r) return ''
+  const secs = r.startedAt ? Math.round((Date.now() - r.startedAt) / 1000) : 0
+  const bits = [`已用时 ${secs} 秒`]
+  if (r.progress.toolCalls) bits.push(`工具调用 ${r.progress.toolCalls} 次`)
+  if (r.progress.lastTool) bits.push(`最近：${r.progress.lastTool}`)
+  if (r.progress.textLength) bits.push(`输出 ${r.progress.textLength} 字`)
+  return bits.join(' · ')
+}
+
+/** 用户点单问等待气泡里的「跳过」 */
+export function skipQuestion(qi: number): void {
+  const r = qRuns.get(qi)
+  if (!r || r.status !== 'running') return
+  r.skipped = true
+  r.failure = '你选择了跳过等待'
+  r.status = 'failed'
+}
+
+/**
+ * 全局那次 run 里，这一问是不是真的被分析过。
+ *
+ * 判据：不是占位 task，或者已经有候选路线。用来决定「要不要为这一问单独跑一次」——
+ * 已经有内容就别重复烧模型调用，没有才补。
+ */
+export function globalHasQuestion(qi: number): boolean {
+  if (!ready() || !state.outcome) return false
+  const { task, route } = locate(state.outcome.contract, state.outcome.solutionMap, qi)
+  if (!task && !route) return false
+  if (isPlaceholderTask(task)) return false
+  return !!task || !!route?.candidate_models?.length
+}
+
+/** 单问的结果有没有 */
+export function hasQuestionRun(qi: number): boolean {
+  const r = qRuns.get(qi)
+  return !!r && r.status === 'done' && !!r.outcome
+}
+
+/**
+ * 发起单问深挖（幂等）。
+ *
+ * 与全局 start() 同构，差别只有三处：独立 caseId、独立 threadId、等待上限更宽。
+ * 失败同样落 'failed' 并带原因，由桥接层如实标注后回落内置剧本。
+ */
+export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
+  const r = qRun(qi)
+  if (r.status === 'done' && r.outcome) return Promise.resolve()
+  if (r.inflight) return r.inflight
+
+  const only = qi + 1
+  const qref = questionRef(ref, qi)
+  r.status = 'running'
+  r.failure = ''
+  r.skipped = false
+  r.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
+  r.startedAt = Date.now()
+
+  const threadId = threadOf(qref.caseId)
+  const runId = `run-${crypto.randomUUID()}`
+
+  const p = runProblemAnalysis(buildRequest(qref, only), {
+    threadId,
+    runId,
+    only,
+    timeoutMs: QUESTION_WAIT_MS,
+    onProgress: (prog) => {
+      r.progress = prog
+    },
+  })
+    .then((outcome) => {
+      r.outcome = outcome
+      settle(r, outcome)
+    })
+    .catch((e: unknown) => {
+      r.status = 'failed'
+      r.failure = e instanceof Error ? e.message : '智能体调用失败'
+    })
+    .finally(() => {
+      r.inflight = null
+      if (r.skipped) r.status = 'failed'
+    })
+
+  r.inflight = p
+  return p
+}
+
+/** 刷新后先试读这一问已有的产物，读到就不重跑 */
+export async function reuseQuestion(ref: CaseRef, qi: number): Promise<boolean> {
+  const r = qRun(qi)
+  if (r.status === 'running') return false
+  try {
+    const qref = questionRef(ref, qi)
+    const threadId = threadOf(qref.caseId)
+    const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
+    if (!files.length) return false
+
+    const read = async (tail: string): Promise<unknown> => {
+      const node = findArtifactByTail(files, qref.caseId, tail)
+      if (!node) return null
+      try {
+        const got = await fetchArtifactContent(AGENT_ID, threadId, node.path)
+        return parseJsonLoose<unknown>(got?.content ?? '')
+      } catch {
+        return null
+      }
+    }
+
+    const jsonResult = await read('analysis_result.json')
+    const jsonSolution = await read('truth/solution_map.json')
+    const jsonContract = await read('truth/problem_contract.json')
+    const result = normalizeResult(jsonResult)
+    const contract = normalizeContract(jsonContract)
+    if (!contract && !result) return false
+
+    /* 报告名带版本号，靠 analysis_result.json 的 primary_artifacts 指路 */
+    const reportNode = pickReport(files, qref.caseId, result)
+    let report = ''
+    if (reportNode) {
+      try {
+        report = (await fetchArtifactContent(AGENT_ID, threadId, reportNode.path))?.content ?? ''
+      } catch {
+        report = ''
+      }
+    }
+
+    r.outcome = {
+      status: result?.status ?? 'PARTIAL',
+      caseId: qref.caseId,
+      contract: normalizeContract(jsonContract, report),
+      solutionMap: normalizeSolutionMap(jsonSolution),
+      result,
+      report,
+      replyText: '',
+      artifacts: files.map((f) => f.path),
+    }
+    r.status = 'done'
+    r.failure = ''
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 清掉某一问的结果，强制重新生成 */
+export function resetQuestion(qi: number): void {
+  qRuns.delete(qi)
+}
+
+/**
+ * 把单问结果并进全局那一份 —— 产物抽屉要显示的是「一份完整文档」，
+ * 用户不该因为细节来自另一次 run 就在抽屉里看不到它。
+ *
+ * 按 question_id 对齐覆盖（normalize 已把问号补齐，序号一致）。
+ */
+function mergedOutcome(): AnalysisOutcome | null {
+  const base = state.outcome
+  if (!base) return null
+  const overlays: AnalysisOutcome[] = []
+  for (const r of qRuns.values()) {
+    if (r.status === 'done' && r.outcome) overlays.push(r.outcome)
+  }
+  if (!overlays.length) return base
+
+  const put = <T extends { question_id: string }>(pool: T[], item: T | undefined): T[] => {
+    if (!item || !pool.length) return pool
+    const i = pool.findIndex((x) => x.question_id === item.question_id)
+    if (i < 0) return pool
+    const next = pool.slice()
+    next[i] = item
+    return next
+  }
+
+  let contract = base.contract
+  let solutionMap = base.solutionMap
+  const artifacts = base.artifacts.slice()
+  for (const ov of overlays) {
+    if (contract && ov.contract?.tasks?.length) {
+      contract = { ...contract, tasks: put(contract.tasks, ov.contract.tasks[0]) }
+    }
+    if (solutionMap && ov.solutionMap?.routes?.length) {
+      solutionMap = { ...solutionMap, routes: put(solutionMap.routes, ov.solutionMap.routes[0]) }
+    }
+    for (const p of ov.artifacts) artifacts.push(p)
+  }
+  return { ...base, contract, solutionMap, artifacts }
 }
 
 /** 这道题现在能不能走真实通道 */
@@ -233,6 +959,7 @@ export function start(c: CaseRef): Promise<void> {
   state.current = c
   state.status = 'running'
   state.failure = ''
+  state.attachFailure = ''
   state.skipped = false
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
   state.startedAt = Date.now()
@@ -240,47 +967,34 @@ export function start(c: CaseRef): Promise<void> {
 
   const threadId = threadOf(c.caseId)
   const runId = `run-${crypto.randomUUID()}`
-  const req: ProblemAnalysisRequest = {
-    schema_version: '1.0',
-    case_id: c.caseId,
-    problem: {
-      title: c.title,
-      text: c.text,
-      source: c.source === 'builtin' ? '竞赛题面原文（站点内置）' : '用户在站点输入的题目',
-    },
-    attachments: c.attachments.map((a) => ({
-      attachment_id: a.attachment_id,
-      name: a.name,
-      media_type: a.media_type,
-    })),
-    user_constraints: [
-      '附件内容本次未随请求提供，请按未读取处理，不要根据文件名推测其中的数据',
-      '只做题意分析与建模路线，不求解、不写代码、不生成动画',
-    ],
-    output_preferences: { language: 'zh-CN' },
-  }
 
-  const p = runProblemAnalysis(req, {
-    threadId,
-    runId,
-    timeoutMs: MAX_WAIT_MS,
-    onProgress: (prog) => {
-      state.progress = prog
-    },
-  })
+  /* 首页选的附件：先登记会话再上传，然后才拼请求 —— 提示词里写「已提供」
+     还是「未提供」，取决于这一步真的成了没有。传失败不中断流程：传上去几个
+     算几个，原因如实带出去 */
+  const p = prepareAttachments(threadId)
+    .then((failed) => {
+      if (failed.length) state.attachFailure = failed.join('；')
+      const withAtt: CaseRef = {
+        ...c,
+        attachments: [...c.attachments, ...uploadedOf('home'), ...uploadedOf('work')],
+      }
+      state.current = withAtt
+      /* 记下这一轮真正带出去的附件 —— 之后在工作台里补传的就能据此认出「本轮读不到」 */
+      state.sentIds = withAtt.attachments.filter((a) => a.uploaded).map((a) => a.attachment_id)
+      state.lateIds = []
+      return runProblemAnalysis(buildRequest(withAtt), {
+        threadId,
+        runId,
+        timeoutMs: MAX_WAIT_MS,
+        onProgress: (prog) => {
+          state.progress = prog
+        },
+      })
+    })
     .then((outcome) => {
       state.outcome = outcome
-      if (outcome.result) {
-        state.status = 'done'
-        // PARTIAL 也是「有内容」：产物齐全就直接用，页内另行标注状态
-        return
-      }
-      if (outcome.contract || outcome.solutionMap || outcome.report) {
-        state.status = 'done'
-        return
-      }
-      state.status = 'failed'
-      state.failure = state.failure || (outcome.replyText ? '智能体没有写出约定的产物文件' : '智能体没有返回可用的分析结果')
+      /* PARTIAL 也算「有内容」：产物能读就直接用，页内另行标注状态 */
+      settle(state, outcome)
     })
     .catch((e: unknown) => {
       state.status = 'failed'
@@ -303,6 +1017,11 @@ export function start(c: CaseRef): Promise<void> {
  */
 export async function reuse(c: CaseRef): Promise<boolean> {
   if (state.status === 'running') return false
+  /* 用户点了重跑：会话里的旧产物是上一轮留下的，接回来就等于没重跑 */
+  if (state.reuseBlocked) {
+    state.reuseBlocked = false
+    return false
+  }
   try {
     const threadId = threadOf(c.caseId)
     const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
@@ -311,18 +1030,20 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     const hasContract = !!findArtifactByTail(files, c.caseId, 'truth/problem_contract.json')
     if (!hasResult && !hasContract) return false
 
-    const read = async (tail: string): Promise<string> => {
+    const readJson = async (tail: string): Promise<unknown> => {
       const node = findArtifactByTail(files, c.caseId, tail)
-      if (!node) return ''
+      if (!node) return null
       try {
-        return (await fetchArtifactContent(AGENT_ID, threadId, node.path))?.content ?? ''
+        const got = await fetchArtifactContent(AGENT_ID, threadId, node.path)
+        return parseJsonLoose<unknown>(got?.content ?? '')
       } catch {
-        return ''
+        return null
       }
     }
-    const contract = parseJsonLoose<ProblemContract>(await read('truth/problem_contract.json'))
-    const solutionMap = parseJsonLoose<SolutionMap>(await read('truth/solution_map.json'))
-    const result = parseJsonLoose<AnalysisResult>(await read('analysis_result.json'))
+    const jsonContract = await readJson('truth/problem_contract.json')
+    const jsonSolution = await readJson('truth/solution_map.json')
+    const jsonResult = await readJson('analysis_result.json')
+    const result = normalizeResult(jsonResult)
     /* 报告名带版本号，由 analysis_result.json 的 primary_artifacts 指路 */
     const reportNode = pickReport(files, c.caseId, result)
     let report = ''
@@ -333,6 +1054,8 @@ export async function reuse(c: CaseRef): Promise<boolean> {
         report = ''
       }
     }
+    /* 适配在报告之后：材料清单 / 假设 / 符号表要从报告表格里抽 */
+    const contract = normalizeContract(jsonContract, report)
     if (!contract && !result) return false
 
     state.current = c
@@ -340,7 +1063,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
       status: result?.status ?? 'PARTIAL',
       caseId: c.caseId,
       contract,
-      solutionMap,
+      solutionMap: normalizeSolutionMap(jsonSolution),
       result,
       report,
       replyText: '',
@@ -359,6 +1082,7 @@ export function reset(): void {
   state.status = 'idle'
   state.outcome = null
   state.failure = ''
+  state.attachFailure = ''
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
 }
 
@@ -377,10 +1101,25 @@ function ready(): boolean {
   return state.status === 'done' && !!state.outcome
 }
 
+/** 这一问如果已经跑过深挖，内容以深挖那份为准（它比全局那一节详细得多） */
+function questionOutcome(qi: number): AnalysisOutcome | null {
+  const r = qRuns.get(qi)
+  return r && r.status === 'done' ? r.outcome : null
+}
+
+/** 某一步该用哪份结果：单问深挖优先，没有则全局那份 */
+function outcomeFor(scope: Scope, qi: number): AnalysisOutcome | null {
+  if (scope === 'question') {
+    const q = questionOutcome(qi)
+    if (q) return q
+  }
+  return ready() ? state.outcome : null
+}
+
 /** 有内容就返回，没有返回 null（调用方据此回落内置剧本） */
 export function takeContent(scope: Scope, qi: number, opts: TakeOpts = {}): AnalysisContent | null {
-  if (!ready() || !state.outcome) return null
-  const o = state.outcome
+  const o = outcomeFor(scope, qi)
+  if (!o) return null
   /* PARTIAL / BLOCKED 必须在内容前面说清楚 —— 不能把部分分析当完整分析读 */
   const hint = statusHint(o)
 
@@ -399,8 +1138,9 @@ export function takeContent(scope: Scope, qi: number, opts: TakeOpts = {}): Anal
 
 /** 候选模型；没有则 null */
 export function takePicks(qi: number, opts: TakeOpts = {}): AnalysisPick[] | null {
-  if (!ready() || !state.outcome) return null
-  return buildPicks(state.outcome, qi, opts)
+  const o = outcomeFor('question', qi)
+  if (!o) return null
+  return buildPicks(o, qi, opts)
 }
 
 /** picks 卡片上方的来源说明 */
@@ -410,15 +1150,20 @@ export function picksNote(): string {
 
 /** 代码那一步的标注 —— 分析走真实、代码仍走内置，这件事要如实写出来 */
 export function codeNote(): string {
-  if (!ready()) return ''
-  return '<p class="src-note">说明：本步代码来自平台内置示例；分析部分（本研究由智能体生成）已按题面实际产出。</p>'
+  const o = outcomeFor('global', 0)
+  if (!o) return ''
+  const deep = [...qRuns.values()].filter((r) => r.status === 'done').length
+  const tail = deep ? `其中 ${deep} 问做过单独的深度分析。` : ''
+  return '<p class="src-note">说明：本步代码来自平台内置示例；分析部分（本研究由智能体生成）已按题面实际产出。' + tail + '</p>'
 }
 
 /** 产物抽屉里的真实文档；没有真实产物返回空串（抽屉回落到原有内容） */
 export function liveDoc(type: string): string {
-  if (type !== 'analysis' || !ready() || !state.outcome) return ''
+  if (type !== 'analysis') return ''
+  const o = mergedOutcome()
+  if (!o) return ''
   /* 整份文档，不按当前进度裁剪 —— 否则回头点早先那张卡会看到别的问题的分析 */
-  return renderLiveDoc(state.outcome)
+  return renderLiveDoc(o)
 }
 
 /** 产物路径清单，用于「重新生成」后的提示 */

@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks } from './hooks'
+import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks } from './hooks'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -303,30 +303,26 @@ export function demoProblem(){
   state.workTitle=p.tag+'：'+p.title;
   startWork(state.workTitle,true);
 }
-export function pickFile(scope){
+export function pickFile(scope,kind){
   var fi=$('file-input');
   fi.value='';
   fi.onchange=function(){
     var fs=fi.files;
     if(fs&&fs.length){
       var names=[]; for(var i=0;i<fs.length;i++) names.push(fs[i].name);
-      toast('已选择 '+fs.length+' 个文件：'+names.join('、'),
-        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7FE0A8" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>');
-      if(scope==='home'){
-        var ta=$('home-input');
-        if(!ta.value.trim()) ta.value='（已上传题目文件）'+names[0];
-      }else{
-        var ta2=$('work-input');
-        if(!ta2.value.trim()) ta2.value='（已上传附件数据）'+names[0];
-      }
+      /* ~接入改动：真的把文件交出去（校验 + 暂存，开题或在工作台里选完即上传）。
+         原型这里是把文件名写进输入框冒充「已上传」，文件读完就丢 —— 这次换掉 */
+      attachPick(scope,fs,names,kind||'data');
     }
   };
   fi.click();
 }
 export function sendFromHome(){
   var v=$('home-input').value.trim();
-  if(!v){ toast('请输入题目内容或上传题目文件'); return; }
-  startWork(v);
+  /* ~接入改动：只传了题目文件也算「可以开始演易」*/ 
+  var paper=attachProblemTitle('home');
+  if(!v&&!paper){ toast('请先在输入框写下题目，或点「上传题目」把题目文件传上来'); return; }
+  startWork(v||paper);
 }
 /* ================= 题目详情页 ================= */
 export let ICON = {
@@ -967,6 +963,8 @@ export function refreshAnimDrawer(){
   drawerAnim(ANIM_CUR);          /* 重渲染后回到当前这张演示（列表保持展开态） */
 }
 export function regAnims(m){
+  /* ~接入改动：真实动画接管期间不登记内置演示（免得真实与内置混在一张列表里）*/
+  if(animRealActive()){ animRealRegister(); return; }
   if(!m||!m.arts) return;
   for(var i=0;i<m.arts.length;i++){
     var a=m.arts[i];
@@ -1611,7 +1609,6 @@ export let PHASE_LABEL ={
   interaction:'等待：点一个选项，或跳过',
   needUnderstanding:'等待：确认题意理解',
   understandingSupplement:'等待：补充题目理解',
-  needFocus:'等待：选择关注重点',
   needCompare:'等待：决定是否对比模型',
   needParameter:'等待：选择参数设定方式',
   needResultAngle:'等待：选择结果解读角度',
@@ -1740,7 +1737,6 @@ export function skipFlow(key){
 }
 export function continueAfterFlow(){
   if(phase==='needUnderstanding') return doAnalysis();
-  if(phase==='needFocus') return doPicks();
   if(phase==='needCompare') return askParameter();
   if(phase==='needParameter') return pushLab();
   if(phase==='needResultAngle') return askSatisfaction();
@@ -1834,6 +1830,8 @@ export function skipStep(v){
   }
   if(phase==='lab'){
     pushMsg({who:'me',html:'跳过这一步，直接用预设结果继续'},mkey());
+    /* ~接入改动：真实代码在用时，往下走的是内置演示结果，得说清那是示意值 */
+    if(codeRealOf(qi)) pushMsg({who:'ai',html:codeSampleNotice()},mkey());
     thinking(function(){ pushAfterRunOK(qi,QUIZ[qi]); }); return;
   }
   if(phase==='needResultAngle'||phase==='needSatisfaction'){
@@ -1985,8 +1983,15 @@ export function startWork(title,fromDetail){
       html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 C 题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
       arts:INTRO_NODE.arts,chips:INTRO_NODE.chips};
   }
-  /* ~接入改动：有真实通道的题目先读题再走流程；其余题目行为不变 */
-  analysisBoot(state.workTitle,!!fromDetail,function(){ thinking(doGlobal); });
+  /* ~接入改动：换了一道题，先摘掉上一题已上传的附件。
+     只摘「已上传」，不动还没上传的 —— 首页是「先选文件、再点开始演易」，
+     这个动作发生在开题那一刻，把待上传的清掉就白选了 */
+  attachBeginProblem();
+  /* ~接入改动：新起一道题，把三条真实通道的上一题结果清掉（动画/代码是本题专属）*/
+  realChannelsReset();
+  /* ~接入改动：有真实通道的题目先读题再走流程；其余题目行为不变。
+     动画与对话并行跑（不阻塞对话），进度在右下角小浮窗里 */
+  analysisBoot(state.workTitle,!!fromDetail,function(){ thinking(doGlobal); animationBoot(); });
 }
 /* 第一层：全局分析（演示一） */
 export function doGlobal(){
@@ -2062,30 +2067,17 @@ export function askUnderstanding(){
     label:'题意理解确认', pref:'understanding', phase:'needUnderstanding', step:0,
     html:'<h4>我已理解这道题的核心</h4><p>题目围绕微网、光伏、储能与外部电网之间的调度关系展开：先明确已知数据和约束，再逐问选择模型、运行代码并整理结果。<br>如果理解有偏差，你可以补充。</p>',
     options:[
-      {t:'理解正确，继续',cls:'pri',ico:IC_OK,run:function(){ askFocus(); }},
+      {t:'理解正确，继续',cls:'pri',ico:IC_OK,run:function(){ doAnalysis(); }},
       {t:'补充说明',cls:'gh',ico:IC_EDIT,run:function(){
         pushMsg({who:'ai',html:'<h4>请补充你的理解</h4><p>你可以直接说一句你认为题目最重要的目标、限制条件或数据特点；也可以点下方「跳过补充说明」。</p>'+NEXT_TAIL},mkey());
         setPhase('understandingSupplement');
         applyChips(['跳过补充说明'],'补充说明不是必填项');
       }}
     ],
-    onSkip:function(){ askFocus(); }
-  });
-}
-export function askFocus(){
-  pushFlowGate({
-    key:'focus-'+qi+'-'+SEQ,
-    label:'全局分析关注点', pref:'focus', phase:'needFocus', step:0,
-    html:'<h4>你最关心这道题的哪个方面？</h4><p>先选一个最想优先看懂的角度，我会在后续解释中把它讲得更具体。</p>',
-    options:[
-      {t:'数据',value:'data',run:function(){ doAnalysis(); }},
-      {t:'模型',value:'model',run:function(){ doAnalysis(); }},
-      {t:'结果',value:'result',run:function(){ doAnalysis(); }},
-      {t:'论文表达',value:'paper',run:function(){ doAnalysis(); }}
-    ],
     onSkip:function(){ doAnalysis(); }
   });
 }
+/* ~接入改动：「关注点」闸门（askFocus）按用户要求整段删除，入口直接进分析 */
 export function modelCompareHTML(q){
   var rows=(q.picks||[]).map(function(o,i){
     var scene=o.scene||('适合'+(i===0?'追求稳定复现和全局最优':i===1?'追求更快求解、规模较小的场景':'需要离散状态或随机扩展的场景'));
@@ -2379,6 +2371,8 @@ export function userTurn(v){
     return nudge('<h4>要不要我帮你对比这几个模型？</h4><p>点上一条消息里的「好」，我就把三个候选方案放进一张表对比；点「不用」就直接回到候选模型，由你来选。</p>'+NEXT_TAIL);
   }
   if(phase==='lab'){
+    /* ~接入改动：真实代码只生成不运行，页内没有运行按钮可指 */
+    if(codeRealOf(qi)) return nudge('<h4>这段代码只生成不运行</h4><p>这一问的源码由解题代码智能体按题面生成，页内不给模拟运行。要跑就交给沙箱，或在本地环境里执行 —— 结果出来后贴回来，我接着帮你解读。</p>'+NEXT_TAIL);
     if(/跑完|运行完|出来了|做完了|好了|完成/.test(v)){
       return nudge('<h4>运行按钮在上一条消息里</h4><p>直接把上面那条消息里的「▶ 运行代码」点一下就行，结果会直接出现在这个对话框里，我接着帮你解读。</p>'+NEXT_TAIL);
     }
@@ -2410,6 +2404,10 @@ export function replySide(html,arts,auto){
 
 /* ---------------- ① 问题分析 ---------------- */
 export function doAnalysis(){
+  /* ~接入改动：全局那次没真正分析过这一问时，先为它单独跑一次深挖（可跳过） */
+  return analysisBootQuestion(qi,doAnalysisReal);
+}
+function doAnalysisReal(){
   var q=QUIZ[qi];
   thinking(function(){
     renderSteps(q.step);
@@ -2458,16 +2456,31 @@ export function choosePick(key,i){
   thinking(function(){
     renderSteps(node.step);
     SELECTED_PICK={key:key,index:i,name:o.name};
-    var k=pushMsg({who:'ai',html:o.reply.html,arts:o.reply.arts},mkey());
-    applyChips([],'下一步：设定参数并在当前页面运行代码');
-    setTimeout(function(){ openArtOfType({arts:o.reply.arts},k,'code'); },350);
-    setTimeout(askParameter,1000);
+    /* ~接入改动：真实代码通道 —— 选完模型先让智能体按这个方案写这一问的源码包；
+       拿到真实代码就不再播那段内置剧本的回复（诚实性：不把内置说成生成）*/
+    var k;
+    if(codegenReady()){
+      k=pushMsg({who:'ai',html:codegenReplyNode(o,qi),arts:[AR('code',(o.name||'')+' · 生成的源码','智能体按题面生成')]},mkey());
+      applyChips([],codegenRunHint());
+      codeBoot(qi,{name:o.name,desc:o.desc},function(){
+        codeApplyToQuiz(qi);
+        setTimeout(function(){ openArtOfType({arts:[AR('code',(o.name||'')+' · 生成的源码','智能体按题面生成')]},k,'code'); },350);
+        setTimeout(askParameter,1000);
+      });
+    }else{
+      k=pushMsg({who:'ai',html:o.reply.html,arts:o.reply.arts},mkey());
+      applyChips([],'下一步：设定参数并在当前页面运行代码');
+      setTimeout(function(){ openArtOfType({arts:o.reply.arts},k,'code'); },350);
+      setTimeout(askParameter,1000);
+    }
   });
 }
 
 /* ---------------- ③ 代码交付：在当前页面运行 ---------------- */
 export function pushLab(){
   var q=QUIZ[qi];
+  /* ~接入改动：这一问拿到过智能体生成的源码就换上它（依赖检测、抽屉正文都跟着走真实值）*/
+  codeApplyToQuiz(qi);
   var env=ensureEnvForCurrentQ();
   // 检测代码里 import 了什么，按需自动补装
   if(env && q._codeText){
@@ -2481,7 +2494,7 @@ export function pushLab(){
     pushMsg({who:'ai', html:renderEnvReadyCard(env)}, mkey());
   }
   var node={step:q.step,
-    html:'<h4>问题'+q.cn+'的代码已生成 · 环境已就绪</h4>'+analysisCodeNote()+
+    html:'<h4>问题'+q.cn+'的代码已生成 · 环境已就绪</h4>'+codeLabNote()+
       '<p><b>'+esc(q.codeName||('main.py'))+'</b> 已生成。'+envHint+' 你可以<b>直接在这里运行和调试</b>，结果会出现在对话框里。后续运行若需要新依赖，平台会自动补装。</p>'+
       '<p class="next">下一步：点下方「▶ 运行代码」就能在当前页面看到结果，跑完我会直接帮你解读。</p>'+
       renderRunActs(qi),
@@ -2489,7 +2502,9 @@ export function pushLab(){
     auto:null};
   CUR_ACTS=pushMsg(node,mkey());
   phase='lab'; setPhase('lab');
-  applyChips(['跑完了，看结果'],'也可以直接回一句「跑完了」');
+  /* ~接入改动：真实代码在用时页内不跑，快捷语改成「交给沙箱 / 本地环境」的口径 */
+  if(codeRealOf(qi)) applyChips([],'要跑这段代码就交给沙箱或本地环境；也可以直接问我关于这份源码的问题');
+  else applyChips(['跑完了，看结果'],'也可以直接回一句「跑完了」');
 }
 /* =========================================================
    运行环境（每赛题一个独立沙箱，所有子问题共用）
@@ -2732,6 +2747,9 @@ export function pushAfterRunFail(qn,q){
 
 /* ---------- 按钮：运行代码 / 查看环境信息 ---------- */
 export function renderRunActs(qn){
+  /* ~接入改动：智能体生成的代码只生成不运行 —— 页内那个「▶ 运行代码」打的是内置剧本的输出，
+     挂在真实源码下面等于把示意值说成实算结果，所以换成沙箱 / 本地环境的通路 */
+  if(codeRealOf(qn)) return codeLabActs(qn);
   var q=QUIZ[qn]||{};
   return '<div class="run-acts">'+
     '<button class="abtn pri" onclick="runLocalCode('+qn+',\''+esc(q.codeName||'')+'\')">▶ 运行代码（'+esc(q.codeName||'main.py')+'）</button>'+
@@ -3012,6 +3030,7 @@ export function openDrawer(type,title,sub){
   if(type==='code'||type==='paper') d.classList.add('wide'); else d.classList.remove('wide');
   $('d-title2').innerHTML=esc(title)+'<span class="sub">'+esc(sub||'')+'</span>';
   $('drawer-body').innerHTML=artBody(type);
+  if(type==='code') wireRealCodeActions();   /* ~接入改动：真实代码的复制/下载在这里接上 */
   $('btn-drawer-close').style.display='';
   if(type==='animation'){ drawerAnim(ANIM_CUR); }
 }
@@ -3025,7 +3044,10 @@ export function closeDrawer(silent){
 export function drawerAnim(k){
   if(!animDone(k)){ pendAnim(k); return; }
   ANIM_CUR=k;
-  var st=$('d-stage'); if(st) st.innerHTML=fsBtnHTML(k)+animShotHTML(k);   /* 截图占位 + 全屏按钮 */
+  /* ~接入改动：真实档位用 blob URL 挂 iframe（与全屏层同一隔离口径）*/
+  var stageShot=animRealURL(k)?animRealFrameHTML(k):animShotHTML(k);
+  var st=$('d-stage'); if(st) st.innerHTML=fsBtnHTML(k)+stageShot;   /* 截图占位 + 全屏按钮 */
+  wireAnimTabs();   /* ~接入改动：真实列表是渲染后才有的节点，事件在这里补绑 */
   ['0','1','2','3','4'].forEach(function(i){
     var el=$('dq-'+i); if(el) el.classList.toggle('open',i===k);
   });
@@ -3056,6 +3078,9 @@ export function artBody(type){
       '</div></div></div>';
   }
   if(type==='animation'){
+    /* ~接入改动：真实通道试过就交给它（含「生成中 / 没生成出来」的实话）*/
+    var realAnim=animRealDrawerHTML();
+    if(realAnim) return realAnim;
     var qs=animList();        /* 只含已生成的演示；未走到的步骤不显示 */
     var doneN=qs.length;
     var first=qs[0]||null;
@@ -3094,6 +3119,9 @@ export function artBody(type){
       '</div></div>';
   }
   if(type==='code'){
+    /* ~接入改动：这一问拿到过真实源码包就展示它 */
+    var realCode=codeRealBody(qi);
+    if(realCode) return realCode;
     return '<div class="card"><div class="card-h">'+ART.code.icon.replace('#fff','#1E9FC4')+'<h3>main.py</h3><div class="grow"></div>'+
         '<button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button>'+
         '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载</button></div>'+
@@ -3279,8 +3307,9 @@ export function mountAnim(k) {
   const ifr = document.createElement('iframe')
   ifr.className = 'anim-frame'
   ifr.setAttribute('data-anim', String(k))
-  ifr.setAttribute('title', animMeta(k) + ' 可视化演示')
-  ifr.setAttribute('src', './anims/mod-' + k + '.html')
+  /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/anims/ */
+  ifr.setAttribute('title', (animRealTitle(k) || animMeta(k)) + ' 可视化演示')
+  ifr.setAttribute('src', animRealURL(k) || './anims/mod-' + k + '.html')
   holder.appendChild(ifr)
   ANIM_HOST = ifr
   return true
@@ -3368,6 +3397,17 @@ function analysisArts(scope,qi,base){
 }
 
 /**
+ * 这次工作台是「从详情页进来的」还是「从首页输入题目进来的」。
+ *
+ * 进工作台时由 analysisBoot 记下来，后面每一步（尤其单问深挖那几次 run）
+ * 都要用它 —— 它决定题面取内置的还是取用户刚输入的那段。
+ */
+let analysisFromDetail=false;
+
+/** 本道题在题库里的题号；只有从详情页进来时它才代表本题 */
+function analysisProtoId(){ return analysisFromDetail?(state.detailId||''):''; }
+
+/**
  * 当前这道题该用哪份题面（内置真题用内置题面，用户自己输入的题目用用户文本）。
  *
  * ⚠️ state.detailId 只在「从详情页进入」时才是本道题的题号。它是个全局状态，
@@ -3376,7 +3416,38 @@ function analysisArts(scope,qi,base){
  */
 function analysisRef(title,fromDetail){
   var H=getAnalysisHooks(); if(!H) return null;
-  return H.resolveCase(fromDetail?(state.detailId||''):'', title||state.workTitle||'', !!fromDetail);
+  var fd=!!fromDetail;
+  /* 第 4 参 = 「题面由题目文件承担」：只有首页入口才可能走到这种情况
+     （从详情页进来用的是题库里的内置题面）。flow 据此决定 caseId 与题面正文 */
+  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'));
+}
+
+/**
+ * 附件口径的实话。
+ *
+ * 三条：真传上去了就说「已上传、可读」；没传上去要把原因说出来（别让用户以为传了）；
+ * 一个都没有就照旧写明「没有随请求提交」。含糊不得 —— 智能体那边「缺件即停」的
+ * 硬约束靠的就是这个口径。
+ */
+function analysisAttachNote(ref){
+  var H=getAnalysisHooks();
+  var held=(H&&H.heldList)?H.heldList('home'):[];
+  var up=0, wait=0, probUp=0, dataUp=0;
+  for(var i=0;i<held.length;i++){
+    var isP=held[i].kind==='problem';
+    if(held[i].uploaded){ if(isP) probUp++; else dataUp++; }
+    else wait++;
+  }
+  up=probUp+dataUp;
+  var fail=(H&&H.attachFailureText)?(H.attachFailureText()||''):'';
+  var bits=[];
+  if(wait) bits.push('正在把你选的 '+wait+' 个文件传到本题会话…');
+  if(probUp) bits.push('题目文件'+(probUp>1?'（'+probUp+' 份）':'')+'已上传到本题会话，智能体按它来理解题目。');
+  if(dataUp) bits.push('另有 '+dataUp+' 个数据附件已上传到本题会话工作区，智能体可以直接读取。');
+  if(ref&&!ref.text) bits.push('这次没有在输入框写题面，题目内容以题目文件为准 —— 智能体会先读它。');
+  if(fail) bits.push('有文件没能传上去：'+fail+'。');
+  if(!up&&!wait&&!fail) bits.push('本次没有附件随请求提交；题面里若点名了附件，智能体会按「未读取」如实登记，不会凭文件名推测里面的数据。');
+  return '<p class="src-note">'+esc(bits.join(''))+'</p>';
 }
 
 /** 读题等待气泡：进度 + 跳出口 + 附件口径的实话 */
@@ -3387,7 +3458,7 @@ function analysisWaitHTML(ref){
   if(st==='running'&&H&&H.progressText) line=H.progressText()||line;
   return '<h4>正在读题并生成分析</h4>'+
     '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。</p>'+
-    '<p class="src-note">附件内容本次没有随请求提交，智能体会按「未读取」如实登记，不会凭文件名推测里面的数据。</p>'+
+    analysisAttachNote(ref)+
     '<p class="an-meter">'+esc(line)+'</p>'+
     '<div class="run-acts"><button class="abtn gh an-skip">跳过等待，先用内置演示</button></div>';
 }
@@ -3399,6 +3470,7 @@ function analysisWaitHTML(ref){
  * 不会再等第二次。失败 / 超时 / 用户点跳过，都直接放行走内置剧本。
  */
 export function analysisBoot(title,fromDetail,cb){
+  analysisFromDetail=!!fromDetail;   /* 后面每一步都要用它决定题面来源 */
   var H=getAnalysisHooks();
   if(!H){ cb(); return; }
   var ref=analysisRef(title,fromDetail);
@@ -3430,6 +3502,8 @@ export function analysisBoot(title,fromDetail,cb){
     var st=H.status();
     var t=el.querySelector('.txt');
     if(t) t.innerHTML=analysisWaitHTML(ref);
+    attachStripSync('home');
+    attachStripSync('work');
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
@@ -3437,6 +3511,87 @@ export function analysisBoot(title,fromDetail,cb){
         var why=H.failureText()||'';
         pushMsg({who:'ai',html:'<h4>先按内置演示剧本接着走</h4>'+
           '<p>智能体这条通道这次没拿到分析结果，下面按平台内置的演示剧本继续，流程本身不受影响。</p>'+
+          (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
+      }
+      finish();
+    }
+  },700);
+}
+
+/* ── 单问深挖（本轮新增）──────────────────────────────────────────────────
+
+   全局那次 run 是「一次覆盖四问」，每一问只分到一节。走到某一问时再让智能体
+   **只盯这一问**做一次：真机实测同一道题、同一个问题，单独做的篇幅是全局里
+   那一节的 20 倍以上（30 行 → 730 行）。
+
+   什么时候**不**跑：全局那次已经真的分析过这一问（不是占位），或者这一问
+   之前已经深挖过 —— 有内容就别重复烧模型调用。 */
+
+/** 单问深挖的等待气泡：进度 + 跳出口 + 「这一问会久一些」的实话 */
+function analysisQWaitHTML(qi){
+  var H=getAnalysisHooks();
+  var st=H?H.questionStatus(qi):'idle';
+  var cn=analysisCnAt(qi);
+  var line=st==='running'&&H&&H.questionProgressText?H.questionProgressText(qi):'正在准备工作区…';
+  return '<h4>正在深挖问题'+esc(cn)+'</h4>'+
+    '<p>这次只让智能体做<b>问题'+esc(cn)+'</b>这一问，所以它写得比全局那次细得多 —— 同一道题单独做一问，篇幅通常是全局里那一节的二十倍以上。</p>'+
+    '<p class="src-note">这一问会久一些（真机实测约 20 分钟）。你可以先跳过，流程照走，回头再来看。</p>'+
+    '<p class="an-meter">'+esc(line)+'</p>'+
+    '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待，这一问先用内置演示</button></div>';
+}
+
+/**
+ * 进某一问前的深挖闸门。
+ *
+ * 与 analysisBoot 同构（等待可跳过、失败如实说原因、超时回落），差别只有一处：
+ * 它是**按问**的，而且会先判断「这一问到底值不值得再跑一次」。
+ */
+export function analysisBootQuestion(qi,cb){
+  var H=getAnalysisHooks();
+  if(!H){ cb(); return; }
+  /* 全局那次就没跑通（未登录 / 后端不可用 / 用户点了跳过）→ 这一问别再重试一遍，
+     否则四问会各失败一次，白等四轮 */
+  if(H.status()==='failed'){ cb(); return; }
+  /* 全局那次已经真分析过这一问 → 直接用，不重复烧调用 */
+  if(H.globalHasQuestion(qi)){ cb(); return; }
+  /* 这一问之前深挖过（刷新后重走流程会走到这里）→ 也直接用 */
+  if(H.hasQuestionRun(qi)){ cb(); return; }
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!ref){ cb(); return; }
+
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+analysisQWaitHTML(qi)+'</div></div>';
+  $('stream-in').appendChild(el);
+  scrollBottom();
+
+  var done=false, timer=null;
+  function finish(){
+    if(done) return; done=true;
+    if(timer) clearInterval(timer);
+    el.remove();
+    cb();
+  }
+  var skipBtn=el.querySelector('.an-qskip');
+  if(skipBtn) skipBtn.addEventListener('click',function(){ H.skipQuestion(qi); });
+
+  /* 刷新后产物可能已经在会话里 —— 先试读，读到就不烧模型 */
+  H.reuseQuestion(ref,qi).then(function(ok){
+    if(done) return;
+    if(ok) finish(); else H.startQuestion(ref,qi);
+  }).catch(function(){ if(!done) H.startQuestion(ref,qi); });
+
+  timer=setInterval(function(){
+    var st=H.questionStatus(qi);
+    var t=el.querySelector('.txt');
+    if(t) t.innerHTML=analysisQWaitHTML(qi);
+    scrollBottom();
+    if(st==='done'||st==='failed'){
+      if(st==='failed'){
+        /* 回落要说清是「这一问」没等到，别让用户以为整条通道坏了 */
+        var why=H.questionFailureText(qi)||'';
+        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没等到深挖结果</h4>'+
+          '<p>这一问按平台内置的演示剧本继续，其余问题不受影响。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }
       finish();
@@ -3489,6 +3644,728 @@ export function analysisCodeNote(){
 export function analysisLiveBody(type){
   var H=getAnalysisHooks(); if(!H) return '';
   return H.liveDoc(type)||'';
+}
+
+/* ── 附件真上传（非原型原码，本轮新增）─────────────────────────────────────
+
+   把首页与工作台那两个「上传」按钮接成真上传。分工：
+     -    校验与暂存交给 flow（只有它知道 caseId 与会话）
+     - 首页入口：选完先留着，点「开始演易」时随 start() 传到本题会话
+     - 工作台入口：题目已经定了，选完当场传
+
+   附件条插在 composer **内部**（textarea 与工具条之间），看起来就是输入框
+   自带的一排附件 —— 不改模板结构，也就不碰原型那 162 个函数依赖的 id。
+   三种状态各自可见：待上传（黄点，文件还只在浏览器里）、上传中（蓝点闪，
+   正在送进会话）、已上传（绿点，智能体读得到）。传完还会 toast 一次。
+
+   注意：这里的内联处理器一律从 data-* 取参数、不写引号（bridge 是模板字符串，
+   写 \' 会被提前解义成 ' 而生成出坏代码）。 */
+
+/** 附件条的挂载点：composer 内部、textarea 之后、工具条之前 */
+function attachStripEl(scope,create){
+  var input=$(scope==='home'?'home-input':'work-input');
+  if(!input) return null;
+  var box=input.closest('.composer')||input.parentNode;
+  var el=document.getElementById('attach-strip-'+scope);
+  if(!el&&create&&box){
+    el=document.createElement('div');
+    el.id='attach-strip-'+scope;
+    el.className='attach-strip';
+    var bar=box.querySelector('.cbar');
+    if(bar) box.insertBefore(el,bar); else box.appendChild(el);
+  }
+  return el;
+}
+
+/** 键盘删除：输入框为空时按退格删最后一个；点中高亮的那条按退格/删除删它 */
+function attachBindKeys(scope){
+  var input=$(scope==='home'?'home-input':'work-input');
+  if(!input||input.__attachKeys) return;
+  input.__attachKeys=true;
+  input.addEventListener('keydown',function(e){
+    if(e.key!=='Backspace'&&e.key!=='Delete') return;
+    var H=getAnalysisHooks();
+    if(!H||!H.heldList) return;
+    var list=H.heldList(scope)||[];
+    if(!list.length) return;
+    var box=attachStripEl(scope,false);
+    var picked=box?box.querySelector('.at-chip.sel'):null;
+    if(picked){
+      var pb=picked.querySelector('button');
+      e.preventDefault();
+      attachRemoveKey(scope,pb?pb.getAttribute('data-k'):'');
+      return;
+    }
+    /* 只吃「输入框为空」时的退格 —— 有内容时那是正常的删字 */
+    if(e.key==='Backspace'&&!input.value){
+      e.preventDefault();
+      attachRemoveKey(scope,list[list.length-1].key);
+    }
+  });
+}
+
+/** 附件条的签名：内容或状态一变就得重画，没变就别动 DOM（免得闪、免得打断点击） */
+function attachStripSig(list,bad){
+  var s='';
+  for(var i=0;i<list.length;i++){
+    var st=list[i].uploaded?'1':(list[i].uploading?'u':'0');
+    s+=list[i].key+'|'+st+';';
+  }
+  for(var k=0;k<(bad||[]).length;k++) s+='!'+bad[k].key+';';
+  return s;
+}
+
+/** 点一下 chip 选中（蓝框），再按退格/删除就删它；点第二条时取消前一条 */
+function attachChipTap(chip,ev){
+  if(ev&&ev.target&&ev.target.tagName==='BUTTON') return;
+  if(!chip) return;
+  var box=chip.parentNode;
+  var on=String(chip.className||'').indexOf(' sel')>=0;
+  if(box){
+    var all=box.querySelectorAll('.at-chip');
+    for(var i=0;i<all.length;i++){
+      all[i].className=String(all[i].className).replace(' sel','');
+    }
+  }
+  if(!on) chip.className=chip.className+' sel';
+}
+
+/** 画附件条：三种状态各有各的点色与文案，鼠标停上去还说清「什么时候传」 */
+function attachStripRender(scope){
+  var el=attachStripEl(scope,true);
+  if(!el) return;
+  attachBindKeys(scope);
+  var H=getAnalysisHooks();
+  var list=(H&&H.heldList)?(H.heldList(scope)||[]):[];
+  var bad=(H&&H.rejectedList)?(H.rejectedList(scope)||[]):[];
+  var html='';
+  for(var i=0;i<list.length;i++){
+    var f=list[i];
+    var isProb=f.kind==='problem';
+    var cls=f.uploaded?' up':(f.uploading?' ing':'');
+    if(isProb) cls=cls+' prob';
+    var st=f.uploaded?'已上传':(f.uploading?'上传中…':'待上传');
+    var tip;
+    if(isProb){
+      if(f.uploaded) tip='题目文件已在本会话，智能体按它来理解题目';
+      else if(f.uploading) tip='正在上传题目文件…';
+      else if(scope==='home') tip='题目文件：点「开始演易」时自动上传，智能体按它来理解题目';
+      else tip='题目文件：本题会话还没建立，稍后会自动上传';
+    }
+    else if(f.uploaded) tip='已保存到本题会话，智能体可以直接读取';
+    else if(f.uploading) tip='正在上传到本题会话…';
+    else if(scope==='home') tip='点「开始演易」时自动上传到本题会话';
+    else tip='本题会话还没建立，稍后会自动上传';
+    html+='<span class="at-chip'+cls+'" title="'+esc(tip)+'"><i></i>'+
+      (isProb?'<em>题目</em>':'')+
+      '<b>'+esc(f.name)+'</b>'+
+      '<span class="st">'+st+'</span>'+
+      '<button data-k="'+esc(f.key)+'" title="移除（也可按退格键）" onclick="attachStripRemove(this)">×</button></span>';
+  }
+  /* 没过校验的要留在条上 —— 只弹一句 toast 的话，用户选完看到"没反应"，
+     会以为已经交出去了，接着就来问「智能体怎么读不到」 */
+  for(var b=0;b<bad.length;b++){
+    html+='<span class="at-chip bad" title="'+esc(bad[b].reason+'（这份文件不会被上传；点 × 去掉这条提示）')+'"><i></i>'+
+      '<b>'+esc(bad[b].name)+'</b>'+
+      '<span class="st">未通过校验</span>'+
+      '<button data-k="'+esc(bad[b].key)+'" title="去掉这条提示" onclick="attachStripRemove(this)">×</button></span>';
+  }
+  el.innerHTML=html;
+  el.setAttribute('data-sig',attachStripSig(list,bad));
+  /* 点选绑定放在这里 —— innerHTML 每次重画都会换掉节点，事件得跟着重绑 */
+  var chips=el.querySelectorAll('.at-chip');
+  for(var j=0;j<chips.length;j++){
+    (function(c){ c.addEventListener('click',function(ev){ attachChipTap(c,ev); }); })(chips[j]);
+  }
+}
+
+/* 上传是 flow 内部完成的（start() 里先登记会话再传），core 收不到通知 ——
+   用上一次的快照对账：等「待上传归零、且已上传变多」的那一刻提示一次。
+   不然用户盯着「待上传」永远猜不到到底是传了还是没传。 */
+var attachSeen={};
+
+/** 对账：真的传上去了才吭声，一次只吭一声 */
+function attachNoteSync(scope,list){
+  var up=0,ing=0,pend=0;
+  for(var i=0;i<list.length;i++){
+    if(list[i].uploaded) up++;
+    else if(list[i].uploading) ing++;
+    else pend++;
+  }
+  var prev=attachSeen[scope];
+  attachSeen[scope]={up:up,pend:pend};
+  if(!prev) return;
+  if(prev.pend>0&&pend===0&&ing===0&&up>prev.up){
+    /* 题目文件与数据附件分开说 —— 前者是题面，别把两者混成一句「附件」 */
+    var prob=0;
+    for(var j=0;j<list.length;j++){ if(list[j].uploaded&&list[j].kind==='problem') prob++; }
+    var parts=[];
+    if(prob) parts.push('题目文件已上传');
+    if(up-prob>0) parts.push((up-prob)+' 个附件已上传');
+    toast(parts.join('、')+'，智能体可以直接读取',IC_OK);
+  }
+}
+
+/**
+ * 按需重画。
+ *
+ * 上传是在分析通道内部完成的（start() 里先登记会话再传），core 这边不会收到
+ * 通知 —— 所以由读题气泡那个定时器顺带对一次账：签名变了才重画。
+ */
+function attachStripSync(scope){
+  var H=getAnalysisHooks();
+  var list=(H&&H.heldList)?(H.heldList(scope)||[]):[];
+  var bad=(H&&H.rejectedList)?(H.rejectedList(scope)||[]):[];
+  var el=attachStripEl(scope,false);
+  if(!el){ if(list.length||bad.length) attachStripRender(scope); }
+  else if(el.getAttribute('data-sig')!==attachStripSig(list,bad)) attachStripRender(scope);
+  attachNoteSync(scope,list);
+}
+
+/** 按 key 移除一个附件：按钮点、键盘删都走这条 */
+function attachRemoveKey(scope,key){
+  var H=getAnalysisHooks();
+  if(!H||!H.removeHeld||!key) return;
+  attachSeen[scope]=null;   /* 主动撤掉的不该触发「已上传」提示 */
+  var after=function(){ attachStripRender(scope); };
+  var p=H.removeHeld(scope,key);
+  if(p&&p.then) p.then(after,after); else after();
+}
+
+/** 附件条上的「移除」：没通过的只撤提醒；待上传的直接丢，已上传的连会话里的文件一起删 */
+function attachStripRemove(btn){
+  var chip=btn;
+  while(chip&&String(chip.className||'').indexOf('at-chip')<0){ chip=chip.parentNode; }
+  var box=chip&&chip.parentNode;
+  var scope=(box&&box.id==='attach-strip-work')?'work':'home';
+  var key=btn&&btn.getAttribute?btn.getAttribute('data-k'):'';
+  /* 没通过校验的那条只是提醒，撤掉它不该碰真附件 */
+  if(chip&&String(chip.className||'').indexOf('bad')>=0){
+    var HB=getAnalysisHooks();
+    if(HB&&HB.dropRejected&&key){ HB.dropRejected(scope,key); attachStripRender(scope); }
+    return;
+  }
+  attachRemoveKey(scope,key);
+}
+
+/** 换了一道题：摘掉上一题已上传的附件，并把附件条重画 */
+function attachBeginProblem(){
+  var H=getAnalysisHooks();
+  if(H&&H.beginProblem) H.beginProblem();
+  attachSeen.home=null;
+  attachSeen.work=null;
+  attachStripRender('home');
+  attachStripRender('work');
+}
+
+/* ── 题目文件（本轮新增）─────────────────────────────────────────────────
+
+   题面有两个来源：输入框里手写的文字，和用户上传的题目文件。后者让
+   「只传文件、一个字不打」也能开跑 —— 题面正文由文件承担，站点只负责
+   把它送进会话，并告诉智能体「题面在这个文件里，先读它」。 */
+
+/** 题目文件的显示名（去掉扩展名）—— 只传了题目文件时，用它当工作台标题 */
+function attachProblemTitle(scope){
+  var H=getAnalysisHooks();
+  if(!H||!H.problemTitle) return '';
+  return H.problemTitle(scope)||'';
+}
+
+/** 这个入口有没有题目文件（决定「开始演易」放不放行、题面从哪来）*/
+function attachHasProblem(scope){
+  var H=getAnalysisHooks();
+  return !!(H&&H.hasProblemFile&&H.hasProblemFile(scope));
+}
+
+/** 「上传题目」按钮：文件进题目槽 */
+export function pickProblem(scope){ pickFile(scope,'problem'); }
+
+/** 「上传附件」按钮：文件进附件槽 */
+export function pickData(scope){ pickFile(scope,'data'); }
+
+/** 选完文件：校验 + 暂存；工作台里再当场传到本题会话。
+ *  kind 决定这份文件算题面（'problem'）还是补充材料（'data'）—— 两边的
+ *  提示文案与附件条样式都据此分开，用户点哪个按钮就该得到哪套反馈。 */
+function attachPick(scope,files,names,kind){
+  var H=getAnalysisHooks();
+  if(!H||!H.holdFiles){ toast('当前环境没有接入附件通道，文件不会被上传'); return; }
+  kind=kind||'data';
+  var r=H.holdFiles(scope,files,kind)||{accepted:0,rejected:[]};
+  var bad=r.rejected||[];
+  var what=kind==='problem'?'题目文件':'附件';
+  var msg='已选中 '+files.length+' 个'+what+'：'+names.join('、');
+  if(bad.length) msg=msg+'；有 '+bad.length+' 个没收下（'+bad.join('；')+'）——没收下的不会被上传，已在附件条上标出。';
+  if(!r.accepted) msg=msg+'没有一个能上传。';
+  else if(kind==='problem'&&scope==='home') msg=msg+'。现在就可以点「开始演易」了。';
+  else if(kind==='problem') msg=msg+'。开题后智能体按它理解题目。';
+  else if(scope==='home') msg=msg+'。点「开始演易」时自动上传。';
+  toast(msg,bad.length?IC_WARN:IC_OK);
+  attachStripRender(scope);
+  if(scope!=='work'||!r.accepted||!H.attachNow) return;
+  attachStripSync('work');   /* 先亮出「上传中」—— 不然这一段是看不见的 */
+  H.attachNow('work').then(function(failed){
+    attachStripSync('work');
+    if(failed&&failed.length) toast(failed.join('；'),IC_WARN);
+    attachLateNotice();
+  },function(){ attachStripSync('work'); });
+}
+
+/** 有没有「传上去了、但这一轮读不到」的附件 */
+function attachLateList(){
+  var H=getAnalysisHooks();
+  return (H&&H.lateAttachments)?(H.lateAttachments()||[]):[];
+}
+
+/**
+ * 刚传的附件没赶上这一轮的实话 + 重跑入口。
+ *
+ * 这一轮 run 的提示词在进工作台时就发出去了，里面没有这份附件 —— 智能体
+ * 那一轮确实读不到。只显示一个绿色的「已上传」会让用户以为它已经看到，
+ * 所以这里把话说清楚，并给一个动作把它补进去。
+ */
+function attachLateNotice(){
+  var H=getAnalysisHooks();
+  var late=attachLateList();
+  if(!late.length) return;
+  var names=[]; for(var i=0;i<late.length;i++) names.push(late[i].name);
+  var running=!!(H&&H.status&&H.status()==='running');
+  pushMsg({who:'ai',html:'<h4>这份附件这一轮读不到</h4>'+
+    '<p>「'+esc(names.join('、'))+'」已经传到本题会话工作区，但这一轮的题目与分析请求<b>在它上传之前就发出去了</b>，智能体手上没有它的清单。</p>'+
+    '<p class="src-note">'+(running
+      ? '这一轮还在跑 —— 等它结束，再点下面的按钮把它带上重跑一次。'
+      : '点下面的按钮，带上它重新分析一次。')+'</p>'+
+    '<div class="run-acts"><button class="abtn attach-rerun" onclick="attachRerun(this)">带上刚上传的附件重新分析</button></div>'},mkey());
+  scrollBottom();
+}
+
+/** 「带上刚上传的附件重新分析」：丢结果、留附件，重新发起一次 */
+function attachRerun(btn){
+  var H=getAnalysisHooks();
+  if(!H||!H.rerun){ toast('当前环境没有接入分析通道',IC_WARN); return; }
+  try { H.rerun(); }
+  catch(e){ toast(e&&e.message?e.message:'现在还不能重跑',IC_WARN); return; }
+  if(btn){ btn.disabled=true; btn.textContent='已重新发起…'; }
+  toast('重新分析已开始，这次会带上刚上传的附件',IC_OK);
+  analysisBoot(state.workTitle,!!analysisFromDetail,function(){ thinking(doGlobal); animationBoot(); });
+}
+
+/* ── S2 真实动画通道（非原型原码，本轮新增）───────────────────────────────
+
+   把「分析 → 可视化演示」从**内置演示**换成分析动画智能体实时生成：
+   与对话并行跑（不阻塞当前步骤），右下角小浮窗报进度；生成完的每一档
+   登记进 ANIM_BANK，内容用 blob URL 挂 iframe（与全屏层同一隔离口径）。
+
+   诚实性三条：
+     - 接管期间**不登记内置演示**（regAnims 改走 animRealRegister），
+       免得真实与内置混在一张列表里分不清；
+     - 失败不说成成功：抽屉里如实写「这一档没有真实产物」；
+     - 换题 / 重试把上一题留下的 blob URL 全部 revoke。 */
+
+var ANIM_REAL_ON=false;         /* 真实动画是否接管（接管期间内置演示让位） */
+var ANIM_REAL_TRIED=false;      /* 这道题是否试过真实通道（区分「没试过」与「试过但失败」） */
+var ANIM_REAL_URLS={};          /* k → blob URL */
+var ANIM_FLOAT_EL=null, ANIM_FLOAT_TIMER=null, ANIM_FLOAT_MUTED=false;
+
+/** 真实动画是否已接管 */
+function animRealActive(){ return ANIM_REAL_ON; }
+
+/** 已就绪的真实档位；未就绪返回空数组 */
+function animRealItems(){
+  var A=getAnimationHooks();
+  if(!A||A.status()!=='done') return [];
+  return A.takeAnims()||[];
+}
+
+/** 按站点键找一档 */
+function animRealItem(k){
+  var list=animRealItems();
+  for(var i=0;i<list.length;i++) if(String(list[i].k)===String(k)) return list[i];
+  return null;
+}
+
+function animRealTitle(k){ var it=animRealItem(k); return it?it.title:''; }
+
+/** 这一档的 blob URL（懒创建；没有这一档返回空串） */
+function animRealURL(k){
+  var it=animRealItem(k);
+  if(!it||!it.html) return '';
+  if(!ANIM_REAL_URLS[k]){
+    try{ ANIM_REAL_URLS[k]=URL.createObjectURL(new Blob([it.html],{type:'text/html'})); }
+    catch(e){ return ''; }
+  }
+  return ANIM_REAL_URLS[k];
+}
+
+/** 撤掉所有 blob URL（换题 / 重试 / 重新开始） */
+function animRealRevoke(){
+  for(var k in ANIM_REAL_URLS){
+    if(!Object.prototype.hasOwnProperty.call(ANIM_REAL_URLS,k)) continue;
+    try{ URL.revokeObjectURL(ANIM_REAL_URLS[k]); }catch(e){}
+  }
+  ANIM_REAL_URLS={};
+}
+
+/** 把真实档位登记进 ANIM_BANK（regAnims 在接管期间改走这里） */
+function animRealRegister(){
+  var list=animRealItems();
+  for(var i=0;i<list.length;i++){
+    var it=list[i], hit=null;
+    for(var j=0;j<ANIM_BANK.length;j++) if(String(ANIM_BANK[j].k)===String(it.k)) hit=ANIM_BANK[j];
+    if(hit){ hit.title=it.title; hit.sub=it.sub; }
+    else ANIM_BANK.push({k:String(it.k),title:it.title,sub:it.sub});
+  }
+  refreshAnimDrawer();     /* 抽屉开着就立刻换成真实内容 */
+}
+
+/** 舞台里的真实动画：iframe 挂 blob URL（与全屏层同一隔离口径） */
+function animRealFrameHTML(k){
+  var url=animRealURL(k);
+  if(!url) return '';
+  return '<iframe class="anim-frame" data-anim="'+esc(String(k))+'" title="'+esc(animRealTitle(k)||'分析动画')+'" src="'+esc(url)+'"></iframe>';
+}
+
+/** 真实列表里那排标签的事件：渲染后才有，用 data-wired 防重复绑定 */
+function wireAnimTabs(){
+  var box=$('drawer-body');
+  if(!box) return;
+  var all=box.querySelectorAll('[data-dq]');
+  for(var i=0;i<all.length;i++){
+    var b=all[i];
+    if(b.getAttribute('data-wired')) continue;
+    b.setAttribute('data-wired','1');
+    b.addEventListener('click',(function(k){
+      return function(){ drawerAnim(k); };
+    })(b.getAttribute('data-dq')));
+  }
+}
+
+/**
+ * 动画抽屉的正文。
+ *
+ * 返回空串表示「真实通道没试过」→ 调用方（artBody）走内置那份列表。
+ * 试过就一律由这里作答：生成中 / 没生成出来 / 已就绪三种口径分明，
+ * 绝不拿内置演示冒充真实结果。
+ */
+function animRealDrawerHTML(){
+  if(!ANIM_REAL_TRIED) return '';
+  var A=getAnimationHooks();
+  var head='<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>';
+  var list=animRealItems();
+  if(!list.length){
+    var st=A?A.status():'idle';
+    var running=st==='running';
+    var tip=running?'正在生成分析动画…':'这一档没有拿到真实动画';
+    var why=(!running&&A&&A.failureText)?(A.failureText()||''):'';
+    return '<div class="card">'+head+'<span class="tag-c" style="font-size:11px">'+(running?'生成中':'未生成')+'</span></div>'+
+      '<div class="card-b">'+
+        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>动画与对话并行生成，生成完会自动出现在这里</span></div></div>'+
+        '<p class="src-note">这里的动画由分析动画智能体按本题题面生成，不是平台内置演示。'+(why?('这次没拿到：'+esc(why)+'。'):'')+'</p>'+
+      '</div></div>';
+  }
+  var cur=String(ANIM_CUR), has=false;
+  for(var i=0;i<list.length;i++) if(String(list[i].k)===cur) has=true;
+  if(!has) cur=String(list[0].k);
+  ANIM_CUR=cur;
+  var cards=list.map(function(it){
+    var k=String(it.k);
+    return '<button class="acard'+(k===cur?' open':'')+'" id="dq-'+esc(k)+'" data-dq="'+esc(k)+'" style="margin-bottom:8px">'+
+      '<span class="ai" style="background:linear-gradient(120deg,#12A594,#1E9FC4)">'+esc(k)+'</span>'+
+      '<span class="at"><b>'+esc(it.title)+'</b><span>'+esc(it.sub)+'</span></span></button>';
+  }).join('');
+  return '<div class="card">'+head+'<span class="tag-c" style="font-size:11px">智能体生成 · '+list.length+' 档</span></div>'+
+    '<div class="card-b">'+
+      '<div class="stage" id="d-stage">'+fsBtnHTML(cur)+animRealFrameHTML(cur)+'</div>'+
+      '<p class="src-note">这些动画由分析动画智能体按本题题面生成（与上面那份分析同源），不是平台内置演示。</p>'+
+      '<div style="margin-top:14px">'+cards+'</div>'+
+    '</div></div>';
+}
+
+/* 进度浮窗：动画在后台跑，进度不能占对话区，也不该打断当前步骤 */
+
+function animFloatEnsure(){
+  if(ANIM_FLOAT_EL&&document.body.contains(ANIM_FLOAT_EL)) return ANIM_FLOAT_EL;
+  var el=document.createElement('div');
+  el.className='an-float';
+  document.body.appendChild(el);
+  ANIM_FLOAT_EL=el;
+  return el;
+}
+
+function animFloatHide(){
+  if(ANIM_FLOAT_EL&&ANIM_FLOAT_EL.parentNode) ANIM_FLOAT_EL.parentNode.removeChild(ANIM_FLOAT_EL);
+  ANIM_FLOAT_EL=null;
+}
+
+function animFloatRender(){
+  var A=getAnimationHooks();
+  if(!A){ animFloatHide(); return; }
+  var st=A.status();
+  if(st==='running'&&ANIM_FLOAT_MUTED){ animFloatHide(); return; }
+  var line=A.progressText?A.progressText():'';
+  var body='';
+  if(st==='running'){
+    body='<div class="anf-h">正在生成分析动画</div>'+
+      '<p class="anf-l">'+esc(line||'正在准备工作区…')+'</p>'+
+      '<p class="anf-n">动画与对话并行跑，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
+      '<div class="run-acts"><button class="abtn gh anf-hide">先收起</button></div>';
+  }else if(st==='failed'){
+    body='<div class="anf-h">分析动画这次没有生成出来</div>'+
+      '<p class="anf-n">'+esc(A.failureText()||'没拿到可用的动画产物')+'</p>'+
+      '<p class="anf-n">对话流程不受影响；「可视化演示」里会如实写明这一档没有真实产物。</p>'+
+      '<div class="run-acts"><button class="abtn gh anf-hide">知道了</button></div>';
+  }
+  if(!body){ animFloatHide(); return; }
+  var el=animFloatEnsure();
+  if(el.getAttribute('data-st')===st&&el.getAttribute('data-line')===line) return;
+  el.setAttribute('data-st',st);
+  el.setAttribute('data-line',line);
+  el.innerHTML=body;
+  var b=el.querySelector('.anf-hide');
+  if(b) b.addEventListener('click',function(){ ANIM_FLOAT_MUTED=true; animFloatHide(); });
+}
+
+function animFloatWatch(){
+  var A=getAnimationHooks();
+  if(!A) return;
+  if(ANIM_FLOAT_TIMER) clearInterval(ANIM_FLOAT_TIMER);
+  ANIM_FLOAT_TIMER=setInterval(function(){
+    var st=A.status();
+    animFloatRender();
+    if(st==='done'){
+      clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null;
+      ANIM_REAL_ON=true;
+      animRealRegister();
+      if(!ANIM_FLOAT_MUTED) animFloatHide();
+    }else if(st==='failed'){
+      clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null;
+      ANIM_REAL_ON=false;
+      animFloatRender();
+      if(!ANIM_FLOAT_MUTED) setTimeout(animFloatHide,6000);
+      refreshAnimDrawer();
+    }
+  },900);
+}
+
+/**
+ * 进工作台后由 analysisBoot 的回调**并行**发起（对话不等它）。
+ *
+ * 前置条件是 S1 真的跑通了：上游没有分析产物，动画无从谈起 —— 这时直接返回，
+ * 内置演示照旧（不是失败，是设计）。
+ */
+export function animationBoot(){
+  var A=getAnimationHooks();
+  var S=getAnalysisHooks();
+  if(!A||!S||S.status()!=='done') return;
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!ref) return;
+  ANIM_REAL_TRIED=true;
+  ANIM_FLOAT_MUTED=false;
+  ANIM_REAL_ON=true;          /* 接管期间内置演示不登记 */
+  animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
+  animFloatRender();
+  A.reuse(ref).then(function(ok){
+    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animFloatHide(); }
+    else A.start(ref);
+  }).catch(function(){ A.start(ref); });
+  animFloatWatch();
+}
+
+/* ── S3 真实代码通道（非原型原码，本轮新增）───────────────────────────────
+
+   把「选定模型 → 代码」从**内置剧本代码**换成解题代码智能体实时生成：
+   选定后弹等待气泡（可跳过），完成后真实源码包交给抽屉展示。
+
+   与 S2 的关键差别：智能体的契约是**只生成不运行**（executed_problem_code:false）。
+   所以页内那个「▶ 运行代码」不给 —— 它打的是内置剧本的输出，挂在真实源码下面
+   等于把示意值说成实算结果。只留「复制 / 下载 / 交给沙箱」。 */
+
+/** 这道题该用哪份题面（与 S2 同一口径） */
+function codegenRef(){ return analysisRef(state.workTitle,analysisFromDetail); }
+
+/** 真实代码通道这次是否可用：S1 跑通 + 有题面 + 钩子已注册 */
+function codegenReady(){
+  var C=getCodegenHooks(), S=getAnalysisHooks();
+  if(!C||!S||S.status()!=='done') return false;
+  return !!codegenRef();
+}
+
+/** 这一问的真实代码包；没有返回 null */
+function codeRealOf(qn){
+  var C=getCodegenHooks();
+  if(!C) return null;
+  try{ return C.takeQuestion(qn); }catch(e){ return null; }
+}
+
+/** 选定模型后的回复（真实模式：不照搬内置剧本那段话术） */
+function codegenReplyNode(o,qi){
+  return '<h4>已采用方案 · '+esc(o.name)+'</h4>'+
+    '<p>我按这个方案给<b>问题'+esc(analysisCnAt(qi))+'</b>写一份完整源码包：主程序 + 运行说明 + 依赖清单。</p>'+
+    '<p class="next">下一步：代码回来之后设定参数，把源码交给沙箱或本地环境去跑。</p>';
+}
+
+/** 真实模式下选完模型的快捷语提示 */
+function codegenRunHint(){ return '代码生成中，稍等；也可以直接回一句「继续」'; }
+
+/** 代码生成的等待气泡：进度 + 跳出口 + 「只生成不运行」的实话 */
+function codeWaitHTML(qi){
+  var C=getCodegenHooks();
+  var st=C?C.questionStatus(qi):'idle';
+  var cn=analysisCnAt(qi);
+  var line=st==='running'&&C?C.questionProgressText(qi):'正在准备工作区…';
+  return '<h4>正在为问题'+esc(cn)+'生成代码</h4>'+
+    '<p>解题代码智能体按你刚选的模型在写这一问的完整源码包（主程序 + 运行说明 + 依赖清单），所以会久一些。</p>'+
+    '<p class="src-note">这条通道只生成代码、不在页面里运行 —— 拿到之后可以复制、下载，或交给沙箱去跑。</p>'+
+    '<p class="an-meter">'+esc(line)+'</p>'+
+    '<div class="run-acts"><button class="abtn gh code-skip">不等了，先用内置演示代码</button></div>';
+}
+
+/**
+ * 选完模型后发起这一问的代码生成，并在对话里等到有结果（或用户跳过）。
+ * 完成后回调 cb —— 由 cb 决定接下来怎么走（设定参数 / 打开抽屉）。
+ */
+export function codeBoot(qi,model,cb){
+  cb=cb||function(){};
+  var C=getCodegenHooks();
+  var ref=codegenRef();
+  if(!C||!ref){ cb(); return; }
+
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+codeWaitHTML(qi)+'</div></div>';
+  $('stream-in').appendChild(el);
+  scrollBottom();
+
+  var done=false,timer=null;
+  function finish(){
+    if(done) return; done=true;
+    if(timer) clearInterval(timer);
+    el.remove();
+    cb();
+  }
+  var skipBtn=el.querySelector('.code-skip');
+  if(skipBtn) skipBtn.addEventListener('click',function(){ C.skipQuestion(qi); });
+
+  /* 刷新后产物可能已经在会话里 —— 先试读；读到就不烧模型调用 */
+  C.reuseQuestion(ref,qi,model).then(function(ok){
+    if(done) return;
+    if(!ok) C.startQuestion(ref,qi,model);
+  }).catch(function(){ if(!done) C.startQuestion(ref,qi,model); });
+
+  timer=setInterval(function(){
+    var st=C.questionStatus(qi);
+    var t=el.querySelector('.txt');
+    if(t) t.innerHTML=codeWaitHTML(qi);
+    scrollBottom();
+    if(st==='done'||st==='failed'){
+      if(st==='failed'){
+        /* 回落要说清原因 —— 否则用户会把内置剧本代码当成智能体生成的产物 */
+        var why=C.questionFailureText(qi)||'';
+        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没拿到真实代码</h4>'+
+          '<p>下面按平台内置的演示剧本代码继续，并已如实标注来源。</p>'+
+          (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
+      }else{
+        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'的代码已生成</h4>'+
+          '<p>源码包来自解题代码智能体（按 <b>'+esc(model.name||'')+'</b> 生成的这一问），右侧「代码」抽屉里可以看全文、复制、下载。它<b>只生成不运行</b>。</p>'+
+          '<p class="next">下一步：把源码交给沙箱或本地环境去跑。</p>'},mkey());
+      }
+      finish();
+    }
+  },700);
+}
+
+/** 把真实源码灌进这一问（代码检测 import 时就跟着走真实值） */
+function codeApplyToQuiz(qi){
+  var pkg=codeRealOf(qi);
+  var q=QUIZ[qi];
+  if(pkg&&pkg.mainText&&q) q._codeText=pkg.mainText;
+}
+
+/** 代码那一步的来源说明：真实 / 内置分开写 */
+function codeLabNote(){
+  if(codeRealOf(qi)) return '<p class="src-note">这一问的源码由解题代码智能体按本题题面生成，<b>只生成不运行</b>；要跑请交给沙箱或本地环境。</p>';
+  return analysisCodeNote();
+}
+
+/** 真实代码在用时页内不给运行：只留通往沙箱 / 本地环境的通路 */
+function codeLabActs(qn){
+  var q=QUIZ[qn]||{};
+  return '<div class="run-acts">'+sandboxRunBtn(qn)+
+    '<p class="hint" style="margin:6px 0 0;width:100%;font-size:12px;color:var(--ink-3)">这段代码由解题代码智能体按本题题面生成（'+esc(q.codeName||'main.py')+'），只生成不运行 —— 页内不给模拟运行，要跑请交给沙箱或本地环境。</p>'+
+  '</div>';
+}
+
+/** 跳过「运行」这一步时的实话：往下走的是内置演示结果，是示意值 */
+function codeSampleNotice(){
+  return '<h4>说明一下这批结果</h4><p>往下走用的是<b>平台内置的演示结果</b>，是<b>示意值</b>，不是这道题的实算结果 —— 真实数值要等你把智能体生成的源码交给沙箱或本地环境跑出来。</p>';
+}
+
+/** 抽屉里的代码正文：真实源码 + 配套文件清单 */
+function codeRealBody(qn){
+  var pkg=codeRealOf(qn);
+  if(!pkg||!pkg.mainText) return '';
+  var files=pkg.files||[];
+  var list=files.length
+    ? '<ul class="sb-files">'+files.map(function(f){
+        return '<li><code>'+esc(f.path)+'</code><span>'+String((f.content||'').length)+' 字</span></li>';
+      }).join('')+'</ul>'
+    : '<p class="side-note">这个包只有主程序一个文件。</p>';
+  var lines=String(pkg.mainText).split('\n').length;
+  return '<div class="card"><div class="card-h">'+ART.code.icon.replace('#fff','#1E9FC4')+'<h3>'+esc(pkg.mainName||'main.py')+'</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" data-act="copy">复制</button>'+
+      '<button class="btn-ghost" data-act="download">下载</button></div>'+
+    '<p class="src-note">这份源码由解题代码智能体按本题题面生成（模型：'+esc(pkg.model||'')+'），<b>只生成不运行</b> —— 页内不给模拟运行，要跑请交给沙箱或本地环境。</p>'+
+    '<div class="card-b" style="padding:0"><div class="code-box">'+
+      '<div class="code-top"><span class="f">'+esc(pkg.mainName||'main.py')+' · Python · '+lines+' 行</span></div>'+
+      '<pre class="code">'+hl(pkg.mainText)+'</pre>'+
+    '</div></div></div>'+
+    '<div class="card"><div class="card-h"><h3>配套文件</h3></div><div class="card-b">'+list+'</div></div>';
+}
+
+/** 抽屉渲染完成后补绑：复制 / 下载（这些节点渲染后才有，绑不了内联处理器） */
+export function wireRealCodeActions(){
+  var box=$('drawer-body');
+  if(!box) return;
+  var c=box.querySelector('[data-act="copy"]');
+  if(c) c.addEventListener('click',function(){ codeCopyText(); });
+  var d=box.querySelector('[data-act="download"]');
+  if(d) d.addEventListener('click',function(){ codeDownloadText(); });
+}
+
+function codeCopyText(){
+  var pkg=codeRealOf(qi);
+  if(!pkg) return;
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(pkg.mainText||'').then(
+      function(){ toast('源码已复制'); },
+      function(){ toast('复制失败，请手动选中源码'); });
+  }else toast('这个浏览器不支持一键复制，请手动选中源码');
+}
+
+function codeDownloadText(){
+  var pkg=codeRealOf(qi);
+  if(!pkg) return;
+  try{
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([pkg.mainText||''],{type:'text/plain;charset=utf-8'}));
+    a.download=pkg.mainName||'main.py';
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    var url=a.href;
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} },2000);
+    toast('已下载 '+(pkg.mainName||'main.py'));
+  }catch(e){ toast('下载失败，请改用复制'); }
+}
+
+/** 重新开始一道题：把动画 / 代码两条通道里属于上一题的东西清掉 */
+export function realChannelsReset(){
+  animRealRevoke();
+  ANIM_REAL_ON=false;
+  ANIM_REAL_TRIED=false;
+  ANIM_FLOAT_MUTED=false;
+  if(ANIM_FLOAT_TIMER){ clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null; }
+  animFloatHide();
+  var C=getCodegenHooks(); if(C&&C.reset) C.reset();
+  var A=getAnimationHooks(); if(A&&A.reset) A.reset();
 }
 
 /** 把原型那一整套全局函数还原到 window。
@@ -3602,7 +4479,6 @@ export function installPrototypeGlobals() {
     "wantsAdvance": wantsAdvance,
     "offTopicAnswer": offTopicAnswer,
     "askUnderstanding": askUnderstanding,
-    "askFocus": askFocus,
     "modelCompareHTML": modelCompareHTML,
     "showModelCompare": showModelCompare,
     "askModelCompare": askModelCompare,
@@ -3664,9 +4540,13 @@ export function installPrototypeGlobals() {
     "autoGrow": autoGrow,
     'openSandboxRun': openSandboxRun,
     'openSandboxArtifacts': openSandboxArtifacts,
+    'attachStripRemove': attachStripRemove,
+    'attachRerun': attachRerun,
+    'pickProblem': pickProblem,
+    'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 162 }
+  w.__smyyPrototype = { installed: true, count: 161 }
 }
 
-export const PROTOTYPE_FN_COUNT = 162
+export const PROTOTYPE_FN_COUNT = 161

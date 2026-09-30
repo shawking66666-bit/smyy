@@ -24,6 +24,7 @@ import com.tipdm.agentplatform.harness.ExpandedAttachmentTruncationMiddleware;
 import com.tipdm.agentplatform.harness.HitlRecoveryGuardMiddleware;
 import com.tipdm.agentplatform.harness.SessionActivityMiddleware;
 import com.tipdm.agentplatform.harness.SessionKnowledgeContextMiddleware;
+import com.tipdm.agentplatform.harness.VersionSafePostgresAgentStateStore;
 import com.tipdm.agentplatform.config.FileSystemAgentLoader;
 import com.tipdm.agentplatform.repository.AgentConfigRepository;
 import io.agentscope.harness.agent.HarnessAgent;
@@ -788,15 +789,20 @@ public class AgentAssemblyService {
     }
 
     /**
-     * 构建 PostgresAgentStateStore，统一使用 {@code public} schema。
+     * 构建会话状态库，统一使用 {@code public} schema。
      *
-     * @return PostgresAgentStateStore 实例
+     * <p>用平台子类 {@link VersionSafePostgresAgentStateStore} 替换框架实现，修掉
+     * {@code saveIfVersion(expectedVersion = -1)} 分支用抽象 {@code State.class} 回读导致的必崩
+     * （2026-09-30 唤醒 run 收尾持久化失败 → inbox hint 消费不掉 → 每 30–60s 反复唤醒烧调用）。</p>
+     *
+     * <p>构造参数与原先经框架 builder 取值完全一致：schema {@code public}、
+     * tableName 取框架 builder 的默认值 {@code agentscope_sessions}、createIfNotExist {@code true}。
+     * 表名是框架的默认常量，将来升级框架时需同步核对。</p>
+     *
+     * @return 会话状态库实例（PostgresAgentStateStore 子类）
      */
     private PostgresAgentStateStore buildStateStore() {
-        return PostgresAgentStateStore.builder(dataSource)
-                .schemaName("public")
-                .createIfNotExist(true)
-                .build();
+        return new VersionSafePostgresAgentStateStore(dataSource, "public", "agentscope_sessions", true);
     }
 
     /**

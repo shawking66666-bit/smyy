@@ -144,7 +144,7 @@ function fmtSize(bytes: number): string {
   font-size: 12px;
 
   &.warn {
-    background: #fdf6e9;
+    background: var(--c-warn-soft);
     color: var(--c-warn-ink);
   }
 }

@@ -14,8 +14,8 @@
       </div>
 
       <nav class="nav">
-        <RouterLink to="/sandbox">环境列表</RouterLink>
-        <RouterLink v-if="sandbox.problemId" :to="`/sandbox/work/${sandbox.problemId}`">工作台</RouterLink>
+        <!-- 环境列表与工作台入口已撤：前者随沙箱预留题目数据删除，
+             后者待改由站点内全屏层承载（见 router/index.ts 的说明）。 -->
         <RouterLink v-if="sandbox.problemId" :to="`/sandbox/artifacts/${sandbox.problemId}`">产物浏览</RouterLink>
         <RouterLink v-if="sandbox.problemId" :to="`/sandbox/editor/${sandbox.problemId}`">文件编辑</RouterLink>
       </nav>
