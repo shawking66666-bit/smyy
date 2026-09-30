@@ -23,7 +23,6 @@
       <button id="nv-home" class="on" onclick="go('home')">首页</button>
       <button id="nv-mine" onclick="go('mine')">我的成果</button>
       <button id="nv-work" style="display:none" onclick="go('work')">工作台</button>
-      <button id="nav-sandbox" @click="goSandbox">沙箱</button>
     </nav>
     <div class="nav-right">
       <template v-if="!userStore.isLogged">
@@ -70,11 +69,15 @@
       <div class="composer big">
         <textarea id="home-input" rows="2" placeholder="输入数学建模题目，或上传题目图片..."></textarea>
         <div class="cbar">
-          <button class="btn-ghost" onclick="pickFile('home')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-            上传题目数据文件
+          <button class="btn-ghost" data-pick="problem" onclick="pickProblem('home')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4.5a1.5 1.5 0 0 0 1.5 1.5H20"/><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h4"/></svg>
+            上传题目
           </button>
-          <span class="hint">支持 PDF / Word / 图片 / Excel 数据附件</span>
+          <button class="btn-ghost" data-pick="data" onclick="pickData('home')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+            上传附件
+          </button>
+          <span class="hint">题目支持 PDF / Word / 图片；附件支持 Excel / CSV 等数据文件</span>
           <div class="spacer"></div>
           <button class="btn-send" id="home-send" onclick="sendFromHome()">
             开始演易
@@ -123,10 +126,6 @@
         <button class="w o" onclick="openWorkFromDetail()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
           在平台复现一遍
-        </button>
-        <button class="w" @click="enterSandbox">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 9h20M6 14h2M11 14h2"/></svg>
-          进入沙箱环境
         </button>
         <button class="w" onclick="toast('指导书下载为演示功能')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
@@ -197,11 +196,15 @@
           <div class="composer">
             <textarea id="work-input" rows="2" placeholder="和 AI 对话：问它下一步、提出修改意见，或直接在下方点快捷指令——你说一句，它才走一步"></textarea>
             <div class="cbar">
-              <button class="btn-ghost" onclick="pickFile('work')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-                上传文件
+              <button class="btn-ghost" data-pick="problem" onclick="pickProblem('work')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4.5a1.5 1.5 0 0 0 1.5 1.5H20"/><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h4"/></svg>
+                上传题目
               </button>
-              <span class="hint">可继续补充数据或题目要求</span>
+              <button class="btn-ghost" data-pick="data" onclick="pickData('work')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+                上传附件
+              </button>
+              <span class="hint">可继续补充题目材料或数据文件</span>
               <div class="spacer"></div>
               <button class="btn-send" onclick="sendInWork()">
                 发送
@@ -266,11 +269,13 @@ import { onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
-import { setPrototypeAnalysisHooks, setPrototypeNavHooks } from '@/legacy/prototype/hooks'
+import { setPrototypeAnalysisHooks, setPrototypeAnimationHooks, setPrototypeCodegenHooks, setPrototypeNavHooks } from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 import { useUserStore } from '@/modules/auth/stores/user'
 import { createAnalysisHooks } from '@/modules/analysis/hooks'
+import { createAnimationHooks } from '@/modules/animation/hooks'
+import { createCodegenHooks } from '@/modules/codegen/hooks'
 import {
   clearRequest,
   putRequest,
@@ -278,7 +283,19 @@ import {
   takeReceipt,
   takeStreamSnapshot,
 } from '@/modules/sandbox/data/runHandoff'
-import { sandboxIdOf } from '@/modules/sandbox/data/problemMap'
+
+/**
+ * 原型题号 → 沙箱题号。
+ *
+ * 2026-09-30：映射表（原 modules/sandbox/data/problemMap.ts）已随「删掉沙箱预留
+ * 题目数据」删除，工作台也改由站点内全屏层（.sb-layer）承载、尚未实现 —— 沙箱
+ * 入口整体处于「改造中」：这里一律返回空串，调用方走「环境还没有开放」那条提示，
+ * 不会跳向已删除的路由（/sandbox 与 /sandbox/work/:id 都已从 router 移除）。
+ * 等 .sb-layer 落地后，按新口径接回来。
+ */
+function sandboxIdOf(_protoId?: string | null): string {
+  return ''
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -347,6 +364,10 @@ setPrototypeNavHooks({
    分析与候选模型优先用它；未登录、后端不可用、跑失败都自动回落到内置剧本。
    注册表为空时 core 会当作「没有这条通道」，所以单跑原型逻辑不受影响。 */
 setPrototypeAnalysisHooks(createAnalysisHooks())
+/* 动画与代码两条通道同构注册 —— 注册表为空时 core 当作「没有这条通道」，
+   单跑原型逻辑（脚本 / 测试）不受影响。 */
+setPrototypeAnimationHooks(createAnimationHooks())
+setPrototypeCodegenHooks(createCodegenHooks())
 
 /** URL → 视图：直接输网址、刷新、前进后退都要能落到对的视图上 */
 function applyRoute(path: string): void {
@@ -387,25 +408,10 @@ function leaveTalk(): void {
   if (stream) saveStreamSnapshot(stream.innerHTML)
 }
 
-/** 顶栏「沙箱」→ 环境列表 */
-function goSandbox(): void {
-  leaveTalk()
-  void router.push('/sandbox')
-}
-
-/** 详情页「进入沙箱环境」→ 该题的真工作台；没有映射说明这道题还没开放 */
-function enterSandbox(): void {
-  const sid = sandboxIdOf(core.state.detailId)
-  if (!sid) {
-    // 第二个参数是图标 HTML。原型里靠 inline onclick 调用，只传一个参数也没事；
-    // 但 core.ts 是 @ts-nocheck 的未类型化 JS，导出后 icon 被推断成必填，
-    // 这里必须显式给个空串（toast 内部就是 icon||''，行为不变）。
-    core.toast('这道题的沙箱环境还没有开放，先用上面的演示流程走一遍', '')
-    return
-  }
-  leaveTalk()
-  void router.push('/sandbox/work/' + sid)
-}
+// 2026-09-30：顶栏「沙箱」与详情页「进入沙箱环境」两个入口的处理函数已随之删除。
+// 对话里「进入沙箱运行」的去留由 hooks.sandboxReady() 决定（当前恒为 false，
+// 按钮不出现，见 sandboxIdOf 的说明）。leaveTalk() 保留 —— 全屏层接回来时，
+// 离开对话去沙箱之前仍要存一份对话快照。
 
 async function onLogout(): Promise<void> {
   await userStore.logout()

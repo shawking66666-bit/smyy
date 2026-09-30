@@ -324,7 +324,7 @@ onBeforeUnmount(() => sandbox.detach())
   .dirty {
     padding: 0 6px;
     border-radius: var(--radius-sm);
-    background: #fdf6e9;
+    background: var(--c-warn-soft);
     color: var(--c-warn-ink);
     font-size: 11px;
     font-weight: 600;
@@ -344,7 +344,7 @@ onBeforeUnmount(() => sandbox.detach())
 
 .norun {
   padding: 5px 12px;
-  background: #fdf6e9;
+  background: var(--c-warn-soft);
   border-bottom: 1px solid var(--c-line);
   color: var(--c-warn-ink);
   font-size: 11.5px;

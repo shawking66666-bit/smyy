@@ -2,11 +2,12 @@
   <div class="workbench">
     <!-- 顶栏：赛题 + 问题 Tab + 运行状态 -->
     <div class="wb-top">
-      <div class="ttl">{{ problem?.title ?? problemId }}</div>
+      <button v-if="embedded" class="btn tiny back" @click="emit('exit')">← 返回对话</button>
+      <div class="ttl">{{ title }}</div>
 
-      <div class="q-tabs">
+      <div v-if="questions.length" class="q-tabs">
         <button
-          v-for="q in problem?.questions ?? []"
+          v-for="q in questions"
           :key="q"
           class="q-tab"
           :class="{ on: q === activeQ }"
@@ -38,7 +39,7 @@
         <em v-if="delivered">已生成 {{ fileCount }} 个产物，回到对话就能看到清单</em>
         <em v-else>运行指令已填进左下输入框，确认后点发送</em>
       </span>
-      <button class="btn tiny" @click="backToTalk">返回对话</button>
+      <button v-if="!embedded" class="btn tiny" @click="backToTalk">返回对话</button>
     </div>
 
     <!-- 三栏 -->
@@ -67,18 +68,27 @@ import {
   requestFor,
   type HandoffRequest,
 } from '@/modules/sandbox/data/runHandoff'
-import { findProblem } from '@/modules/sandbox/data/problems'
 import { useProblemSessionStore } from '@/modules/sandbox/stores/problemSession'
 import { useSandboxStore } from '@/modules/sandbox/stores/sandbox'
 
-const props = defineProps<{ problemId: string }>()
+const props = defineProps<{
+  problemId: string
+  /** 以站点内全屏层形态出现时为真：多一个「返回对话」，改为 emit('exit') 退出 */
+  embedded?: boolean
+  /** 顶栏标题；不传就用 problemId */
+  title?: string
+  /** 问题 Tab；不传（或空）时整条 tab 不渲染 */
+  questions?: string[]
+}>()
+const emit = defineEmits<{ exit: [] }>()
 
 const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
 const router = useRouter()
 
-const problem = computed(() => findProblem(props.problemId))
-const activeQ = ref(problem.value?.questions[0] ?? '问题一')
+const title = computed(() => props.title || props.problemId)
+const questions = computed(() => props.questions ?? [])
+const activeQ = ref(props.questions?.[0] ?? '')
 
 /* ── 交接单（只有从站点对话派过来时才有）────────────────────────────
    在 setup 里同步读，不走 bind() 那套异步流程 —— ChatPanel 是在本组件
@@ -107,6 +117,11 @@ function reload(): void {
 
 /** 回到站点那条对话 —— 这次运行的产物该回去的地方 */
 function backToTalk(): void {
+  // 全屏层形态：退出由外层壳负责（关层 + 追回执），这里只管发信号
+  if (props.embedded) {
+    emit('exit')
+    return
+  }
   // 没跑过就把去程单撤掉，免得下次进沙箱又冒出一条过期的「来自对话」
   if (!delivered.value) clearRequest()
   void router.push('/work')
