@@ -15,10 +15,11 @@
 #
 #  Keep this file ASCII-only and LF line endings.
 #
-#  USAGE:
-#    ./run.sh probe_inputs.py --problem "<dir>" --out-dir "<session>/analysis"
-#    ./run.sh render_animation.py --scene-map ... --problem ... --out-dir ...
-#    ./run.sh install_deps.py
+#  USAGE (note: invoke via "sh run.sh", NOT "./run.sh" -- the exec bit is not set
+#         in git; see the maintenance note in the mm-0 skill):
+#    sh run.sh probe_inputs.py --problem "<dir>" --out-dir "<session>/analysis"
+#    sh run.sh render_animation.py --scene-map ... --problem ... --out-dir ...
+#    sh run.sh install_deps.py
 # ============================================================================
 set -eu
 
