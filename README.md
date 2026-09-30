@@ -23,7 +23,7 @@ smyy/
 │   │   ├── 数学建模解答助手/         总控 + 3 个子智能体 + 15 个 Skill
 │   │   └── 数模动画生成助手/         独立动画生成 Agent
 │   └── runtimes/                    运行期产物（自动生成，勿手工改）
-├── env.example                    ← 环境变量模板（复制成 .env 再填）
+├── backend.env.example                    ← 环境变量模板（复制成 .env 再填）
 └── .gitignore
 ```
 
@@ -32,7 +32,7 @@ smyy/
 ## 本环境实况（已写死的默认配置）
 
 本包是**给这套内网环境用的**，不是通用模板：基础设施不在本机跑 Docker，全部常驻在内网机器上。
-下表的值已写死成 `application.yml` 的默认值与 `env.example` 的示例值，**不配环境变量也能直接起**。
+下表的值已写死成 `application.yml` 的默认值与 `backend.env.example` 的示例值，**不配环境变量也能直接起**。
 
 | 用途 | 地址 | 说明 |
 |---|---|---|
@@ -68,7 +68,7 @@ smyy/
 
 ```bash
 # 1) 环境变量：复制模板，只需补 4 个凭证项（地址类已写死默认值）
-cp env.example .env
+cp backend.env.example .env
 
 # 2) 起基础设施 —— 本环境已常驻 245，跳过这步
 #    只有在没有现成 DB/Redis 时才需要：
@@ -108,7 +108,7 @@ v0.1.0 比早期版本严格：配置不合格**宁可起不来**，也不退化
 | `ExternalApiKeyCipher` | `AGENT_PLATFORM_EXTERNAL_KEY` 必须是 base64 且解码后**正好 32 字节** | `未配置外部凭据加密密钥 agent-platform.external.key` |
 | `AuthProperties.validateOauthConfig` | OAuth 已启用（`auth-server-url` + `client-id` 均非空）时，`userinfo-url` 必须给 | `OAuth 已启用…但 oauth.userinfo-url 为空` |
 
-生成前两个（`env.example` 里也标了）：
+生成前两个（`backend.env.example` 里也标了）：
 
 ```bash
 export AGENT_PLATFORM_JWT_SECRET="$(python -c 'import secrets,base64;print(base64.b64encode(secrets.token_bytes(48)).decode())')"
@@ -162,7 +162,7 @@ cd workspace/agents/数模动画生成助手/skills/mm-2-Web动画实现规范/s
 
 ## 四、环境变量
 
-完整清单见 [env.example](env.example)。**本环境只需填 4 个凭证项**（`AGENT_PLATFORM_JWT_SECRET`、
+完整清单见 [backend.env.example](backend.env.example)。**本环境只需填 4 个凭证项**（`AGENT_PLATFORM_JWT_SECRET`、
 `AGENT_PLATFORM_EXTERNAL_KEY`、`AGENT_PLATFORM_OAUTH_CLIENT_ID`、`AGENT_PLATFORM_OAUTH_CLIENT_SECRET`），
 地址类都已写死为默认值（见「本环境实况」一节）：
 
@@ -235,7 +235,7 @@ redis-cli -h 192.168.1.245 -p 6379 GET agent-platform:auth:perm:<userId>
 | 2 | `agent-platform/backend/src/main/resources/application.yml` | 清空 3 处敏感项的默认值：`AGENT_PLATFORM_JWT_SECRET`、`AGENT_PLATFORM_OAUTH_CLIENT_ID`、`AGENT_PLATFORM_OAUTH_CLIENT_SECRET` → 改为必须由环境变量注入 | 上游带开发默认值；本包要进 git，不能把凭证明文提交上去 |
 | 3 | `agent-platform/backend/src/main/java/.../service/AgentAssemblyService.java` | `read_image` 工具改为**按能力择优注册**：配了 `agent-platform.image.*` → 用新工具；否则配了 `DASHSCOPE_API_KEY` → 用框架版；都没有 → 跳过并告警 | 上游无条件注册 DashScope 版，key 为空时构造器直接抛异常，导致**任何触碰 Agent 装配的接口 500**（转录/对话/管理全废）。按相邻 bocha 工具的"未配置不阻断"口径修正 |
 | 4 | `agent-platform/backend/src/main/java/.../service/PlatformImageTool.java`（新增文件） | 用 **OpenAI 兼容端点**（`/chat/completions` + `image_url` data URL）实现同名同参数的 `read_image` 工具 | 框架版端点写死百炼原生协议（`dashscope.aliyuncs.com`），**OpenAI 兼容中转（kuaipao 等）无法复用** → 没有百炼账号就读不了图。实测 `qwen3-vl-flash` 经中转读题目页码图可正确识别 |
-| 5 | `agent-platform/backend/src/main/resources/application.yml` + `env.example` | 把本环境的**非凭证**地址写死为默认值：`DB_HOST=192.168.1.245`、`REDIS_HOST=192.168.1.245`（无密码）、`AGENT_PLATFORM_OAUTH_SERVER_URL=http://192.168.1.96:9623/`、`permissions-scope=智能体基座` | 本环境基础设施常驻在内网（245 的 PG+Redis、96 的认证中心），不在本机跑 Docker。写死后不配环境变量也能直接启动；仍可用同名环境变量覆盖 |
+| 5 | `agent-platform/backend/src/main/resources/application.yml` + `backend.env.example` | 把本环境的**非凭证**地址写死为默认值：`DB_HOST=192.168.1.245`、`REDIS_HOST=192.168.1.245`（无密码）、`AGENT_PLATFORM_OAUTH_SERVER_URL=http://192.168.1.96:9623/`、`permissions-scope=智能体基座` | 本环境基础设施常驻在内网（245 的 PG+Redis、96 的认证中心），不在本机跑 Docker。写死后不配环境变量也能直接启动；仍可用同名环境变量覆盖 |
 
 | 6 | `agent-platform/backend/src/main/java/.../service/credential/ModelProviderRegistry.java` | 给 `openai` 供应商的模型目录补 2 个**经中转站提供**的模型：`qwen3.8-flash`、`gpt-5.5` | 对话页选模型**只能从内置目录选**（没有手填入口），而 kuaipao 中转的 49 个模型里**不含** `gpt-4o`/`gpt-4.1`/`o3` 任何一个 → 不补这几行就是「建了凭证也选不出可用模型」。中转是 OpenAI 兼容协议，所以挂在 `openai` 供应商下。<br>⚠ 实测：`qwen3.8-flash` 可调；`gpt-5.5` 报 `503 model_not_found ... under group China (distributor)`——该 key 分组无 GPT 通道，需 kuaipao 侧开通 |
 

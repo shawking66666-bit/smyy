@@ -11,7 +11,16 @@ spring:
   #    值中若含中文必须写 \uXXXX（.env 按 ISO-8859-1 解码，直接写中文会变乱码）。
   config:
     import:
-      - optional:file:E:/数模演易/smyy/.env[.properties]
+      # 多机并存：三条路径**互斥**——E: 盘上的路径在 Linux 上不可能存在，/opt/smyy 在
+      # Windows 上也一样，所以同一时刻只会命中一条，其余靠 optional 静默跳过。
+      # ⚠ 正因为 optional 不报错，「路径写错」是**静默失败**：.env 没被读到 → 三个
+      #   fail-fast 项为空 → 报的是「JWT 签名密钥未配置」。排查时先看启动日志的
+      #   `Loaded N file-based agent(s)`，N 必须是 2（见 README「本环境实况」）。
+      # ⚠ 不要改用 systemd 的 EnvironmentFile= 指到 .env：.env 里是 \uXXXX 这类
+      #   Java properties 转义，systemd 不解码，会把字面量当路径 → 同样静默 Loaded 0。
+      - optional:file:E:/数模演易/smyy/.env[.properties]   # Windows 开发机（历史目录）
+      - optional:file:E:/smyy/.env[.properties]            # Windows 开发机（当前仓库根）
+      - optional:file:/opt/smyy/.env[.properties]          # Linux 单机服务器
 
   datasource:
     # 默认指向 192.168.1.245 上常驻的 PostgreSQL（本包自带的库，Flyway 版本 v53）。
@@ -87,9 +96,16 @@ agentscope:
     reconnect-max-delay: ${AGENTSCOPE_STUDIO_RECONNECT_MAX_DELAY:5s}
 
 agent-platform:
-  # 工作区根：用**绝对路径**兜底，不再用 ${user.dir}/workspace（那会随启动目录而变）。
-  # 仍可被 .env 的 AGENT_PLATFORM_WORKSPACE_ROOT 或真实环境变量覆盖。
-  workspace-root: ${AGENT_PLATFORM_WORKSPACE_ROOT:E:/数模演易/smyy/workspace}
+  # 工作区根。兜底值取 JVM 启动目录（user.dir），因此**天生宿主自适应**：
+  #   Windows 开发机在仓库根跑 `java -jar dist/…` → <仓库根>/workspace
+  #   Linux 服务器 systemd 的 WorkingDirectory=/opt/smyy  → /opt/smyy/workspace
+  # 它只是**最后一道防线**，真实生效值来自（优先级由低到高）：
+  #   本行兜底 < .env 的 AGENT_PLATFORM_WORKSPACE_ROOT < 真实环境变量
+  # 两边都配好时本行不生效：Windows 靠仓库根 .env；Linux 靠 systemd 的
+  #   Environment=AGENT_PLATFORM_WORKSPACE_ROOT=/opt/smyy/workspace（显式钉住，不怕 cwd 配错）。
+  # 为什么不用写死的绝对路径兜底：那样在另一个平台上 100% 是错的（E: 盘在 Linux 上不存在，
+  # /opt 在 Windows 上也不存在），反而把「配错了」伪装成「目录是空的」——症状同样是 Loaded 0。
+  workspace-root: ${AGENT_PLATFORM_WORKSPACE_ROOT:${user.dir}/workspace}
   # 产物目录名，所有生成内容统一写入该目录（相对路径 artifacts/<业务名>/<文件名>）
   # 注意：智能体定义中硬编码的目录名需同步修改
   artifacts-dir: ${AGENT_PLATFORM_ARTIFACTS_DIR:artifacts}

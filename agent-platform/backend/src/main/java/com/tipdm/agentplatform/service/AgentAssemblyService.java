@@ -339,35 +339,51 @@ public class AgentAssemblyService {
     /**
      * 上下文压缩触发阈值（消息条数）。框架默认 50 条消息即触发自动摘要、仅保留 20 条原始
      * 消息；教材类编排一轮约 30~60 轮消息，默认值会在流程中途触发，把早期轮次的
-     * {@code 【TASK_RESULT】} / artifacts 登记浓缩掉。取 150 将触发点推迟到一轮流程之外；
-     * 动态 token 阈值（CompactionConfig 默认 {@code triggerTokens=0}，按模型窗口扣减
-     * reserved 后触发）仍然生效，作为上下文溢出的最后兜底。
+     * {@code 【TASK_RESULT】} / artifacts 登记浓缩掉。
+     *
+     * <p>曾取 150 把触发点推迟到一轮流程之外——<b>2026-09-29 实测证明这个方向是错的</b>：
+     * 框架的 {@code TokenCounterUtil} 用 {@code CHARS_PER_TOKEN = 2.5} 估算 token（按英文调的），
+     * 而中文约 1 字符 = 1 token，<b>中文上下文被低估约 2.5 倍</b>。阈值调大后压缩器迟迟不动手，
+     * 会话状态涨到 1,544,446 字符（≈150 万 tokens），模型侧直接返回
+     * {@code 400 Range of input length should be [1, 983616]}（= 1M 上下文 − 16,384 输出），
+     * 前端还会把它显示成「会话状态已失效」，整条链路跑不下去。
+     * 现降回 60：既然 token 估算不可靠，就让它按条数早触发。</p>
+     *
+     * <p>降阈值不再有断链风险——{@link #COMPACTION_SUMMARY_PROMPT} 已按「逐字保留
+     * 【TASK_RESULT】/artifacts/闸门/agent_key」定制，原先靠调大阈值来保契约的理由已由提示词接管。</p>
      */
-    private static final int COMPACTION_TRIGGER_MESSAGES = 150;
+    private static final int COMPACTION_TRIGGER_MESSAGES = 60;
 
     /**
-     * 压缩后保留的原始消息条数（框架默认 20）。摘要保真度与原始轮次保留量成正比，
-     * 取 40 兼顾保真与上下文占用。
+     * 压缩后保留的原始消息条数（框架默认 20）。曾取 40「兼顾保真与上下文占用」——但实测那次
+     * 触发时 43 条消息里保留了 42 条，等于没压，是上面 400 的直接成因之一。
+     * 回到框架默认 20，让压缩真正腾出空间；契约保真由 {@link #COMPACTION_SUMMARY_PROMPT} 兜。
      */
-    private static final int COMPACTION_KEEP_MESSAGES = 40;
+    private static final int COMPACTION_KEEP_MESSAGES = 20;
 
     /**
      * 大工具结果转存阈值（字符数），超限的工具输出由 ToolResultEviction 搬到
-     * {@code large_tool_results/} 并只留预览（默认 80_000）。承载平台契约的工具已在
-     * {@link #COMPACTION_EVICTION_EXCLUDED_TOOLS} 排除，余下工具（execute 等）输出达到
-     * 此值才转存；200_000 在契约保真与上下文控制之间取平衡。
+     * {@code large_tool_results/} 并只留预览（框架默认 80_000）。承载平台契约的工具已在
+     * {@link #COMPACTION_EVICTION_EXCLUDED_TOOLS} 排除，余下工具（execute 等）输出达到此值才转存。
+     *
+     * <p>曾取 200_000；2026-09-29 实测下调到 40_000——中文 token 被框架低估 2.5 倍
+     * （见 {@link #COMPACTION_TRIGGER_MESSAGES}），任其把大块内容留在上下文里会直接顶穿
+     * 模型输入上限。宁可多转存、让模型按需读 {@code large_tool_results/}。</p>
      */
-    private static final int TOOL_RESULT_EVICTION_MAX_CHARS = 200_000;
+    private static final int TOOL_RESULT_EVICTION_MAX_CHARS = 40_000;
 
     /**
      * 大工具结果不转存清单：这些工具的输出承载平台契约（子智能体汇报、任务结果、
      * 登记/清单），被 ToolResultEviction 搬到 {@code large_tool_results/} 后模型只见 2K
-     * 预览而不知道去读转存文件，导致【TASK_RESULT】断链。默认排除名单之外追加
-     * spawn/task/文件枚举类工具；execute 输出可能极大，仍按框架默认纳入转存（防上下文爆炸）。
+     * 预览而不知道去读转存文件，导致【TASK_RESULT】断链。
+     *
+     * <p>2026-09-29 把 {@code read_file} 移出本名单：它是**唯一能一次性读进大文件**的工具，
+     * 留在名单里意味着读一个几百 KB 的产物就永久驻留上下文、永不转存——这正是会话状态涨到
+     * 150 万字符的主因之一。转存后模型仍能按预览里的路径去 {@code large_tool_results/} 读全文。</p>
      */
     private static final Set<String> COMPACTION_EVICTION_EXCLUDED_TOOLS =
             Set.of(
-                    "read_file", "write_file", "edit_file", "list_files",
+                    "write_file", "edit_file", "list_files",
                     "memory_search", "memory_get", "session_search",
                     "agent_spawn", "agent_send", "agent_list",
                     "task_output", "task_list", "wait_async_results",
