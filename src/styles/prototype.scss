@@ -106,8 +106,8 @@ svg{display:block}
 .hero-reco .sec-head{margin-bottom:10px}
 .hero-reco .sec-head h2{font-size:17px}
 .hero-reco .sec-head .sub{font-size:12.5px}
-.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px}
-.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab}
+.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px;touch-action:pan-y}
+.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab;user-select:none}
 .car-track.grabbing{cursor:grabbing;transition:none}
 .car-track .pcard{flex:0 0 296px}
 .car-dots{display:flex;justify-content:center;gap:6px;margin-top:2px}
