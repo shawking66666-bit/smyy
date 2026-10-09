@@ -5,7 +5,14 @@ export interface ArtifactNode {
   path: string
   type: 'file' | 'dir'
   size?: number
-  modifiedAt?: string
+  /**
+   * 最后修改时间，**epoch 毫秒**（后端 `RuntimeDtos.ArtifactNode.updatedAt: Long`）。
+   *
+   * 早先这里写的是 `modifiedAt?: string`，与后端字段名对不上 —— 接口按原样透传，
+   * 所以那个字段从来就是 undefined。产物里同名文件并存是常态（本会话 + 各子会话
+   * 合并成一棵树），要靠它挑「最新那一份」，字段名错了就只能瞎猜。
+   */
+  updatedAt?: number
   children?: ArtifactNode[]
 }
 

@@ -36,6 +36,7 @@ interface QRun {
   startedAt: number
   skipped: boolean
   inflight: Promise<void> | null
+  controller: AbortController | null
 }
 
 const runs = new Map<number, QRun>()
@@ -51,6 +52,7 @@ function run(qi: number): QRun {
       startedAt: 0,
       skipped: false,
       inflight: null,
+      controller: null,
     }
     runs.set(qi, r)
   }
@@ -119,6 +121,7 @@ export function skipQuestion(qi: number): void {
   const r = runs.get(qi)
   if (!r || r.status !== 'running') return
   r.skipped = true
+  r.controller?.abort()
   r.failure = '你选择了跳过等待'
   r.status = 'failed'
 }
@@ -152,6 +155,8 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
 
   const threadId = threadIdOf(ref.caseId)
   const runId = `run-code-${crypto.randomUUID()}`
+  const controller = new AbortController()
+  r.controller = controller
 
   const p = runCodeStage(
     {
@@ -165,12 +170,15 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
       runId,
       // S1/S2 的产物路径原样转发：总控按它定位上游
       upstreamPaths: artifactPaths(),
+      signal: controller.signal,
       onProgress: (prog) => {
+        if (r.skipped) return
         r.progress = prog
       },
     },
   )
     .then((outcome) => {
+      if (r.skipped) return
       if (outcome.pkg && outcome.pkg.mainText) {
         r.pkg = outcome.pkg
         r.status = 'done'
@@ -179,13 +187,15 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
         return
       }
       r.status = 'failed'
-      r.failure = outcome.replyText ? '智能体没有写出代码产物文件' : '代码通道没有返回可用的源码包'
+      r.failure = outcome.failureNote || (outcome.replyText ? '智能体没有写出代码产物文件' : '代码通道没有返回可用的源码包')
     })
     .catch((e: unknown) => {
+      if (r.skipped) return
       r.status = 'failed'
       r.failure = e instanceof Error ? e.message : '代码通道调用失败'
     })
     .finally(() => {
+      r.controller = null
       r.inflight = null
       if (r.skipped) r.status = 'failed'
     })
@@ -227,5 +237,6 @@ export async function reuseQuestion(
 
 /** 清掉结果（重新开始一道题时由桥接层调用） */
 export function reset(): void {
+  for (const r of runs.values()) r.controller?.abort()
   runs.clear()
 }

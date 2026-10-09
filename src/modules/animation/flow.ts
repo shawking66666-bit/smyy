@@ -32,6 +32,8 @@ const state = {
   progress: { textLength: 0, toolCalls: 0, lastTool: '' } as AnimationProgress,
   startedAt: 0,
   inflight: null as Promise<void> | null,
+  controller: null as AbortController | null,
+  generation: 0,
 }
 
 export function status(): AnimationStatus {
@@ -62,6 +64,9 @@ export function takeAnims(): RealAnimation[] | null {
 
 /** 清掉结果（重新开始一道题时由桥接层调用） */
 export function reset(): void {
+  state.generation += 1
+  state.controller?.abort()
+  state.controller = null
   state.status = 'idle'
   state.anims = []
   state.failure = ''
@@ -89,6 +94,9 @@ export function start(ref: CaseRef): Promise<void> {
 
   const threadId = threadIdOf(ref.caseId)
   const runId = `run-anim-${crypto.randomUUID()}`
+  const generation = ++state.generation
+  const controller = new AbortController()
+  state.controller = controller
 
   const p = runAnimationStage(
     { case_id: ref.caseId, title: ref.title },
@@ -97,12 +105,15 @@ export function start(ref: CaseRef): Promise<void> {
       runId,
       // S1 的产物路径原样转发：总控按它定位上游（跨子会话路径口径见其交接协议）
       upstreamPaths: artifactPaths(),
+      signal: controller.signal,
       onProgress: (prog) => {
+        if (state.generation !== generation) return
         state.progress = prog
       },
     },
   )
     .then((outcome) => {
+      if (state.generation !== generation) return
       if (outcome.anims.length) {
         state.anims = outcome.anims
         state.status = 'done'
@@ -110,13 +121,16 @@ export function start(ref: CaseRef): Promise<void> {
         return
       }
       state.status = 'failed'
-      state.failure = outcome.replyText ? '智能体没有写出动画产物文件' : '动画通道没有返回可用的动画'
+      state.failure = outcome.failureNote || (outcome.replyText ? '智能体没有写出动画产物文件' : '动画通道没有返回可用的动画')
     })
     .catch((e: unknown) => {
+      if (state.generation !== generation) return
       state.status = 'failed'
       state.failure = e instanceof Error ? e.message : '动画通道调用失败'
     })
     .finally(() => {
+      if (state.generation !== generation) return
+      state.controller = null
       state.inflight = null
     })
 

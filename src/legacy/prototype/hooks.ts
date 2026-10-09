@@ -20,12 +20,37 @@ export interface PrototypeNavHooks {
   requireLogin: (redirectView: string) => void
   /** 把当前视图同步到 URL（刷新与分享不丢位置） */
   syncRoute: (view: string) => void
+  /**
+   * 视图切好后顺带对账一遍「与视图绑定的外壳元素」。
+   * 目前只有一件事：顶栏「工作台」按钮 —— 原型只在 work 视图里显示它，
+   * 但有任务在跑时它在任何视图都该点得到（否则用户从首页没法回工作台）。
+   */
+  syncNav?: () => void
   /** 当前这道题在真沙箱里有没有环境 —— 决定「进入沙箱运行」按钮出不出现 */
   sandboxReady?: () => boolean
   /** 把这一问的代码交给真沙箱去跑（跳哪、怎么记交接单，由接入方决定） */
   gotoSandboxRun?: (qn: number) => void
   /** 跳到沙箱的产物浏览页 */
   gotoSandboxArtifacts?: (sandboxId: string) => void
+}
+
+/* ==================================================================
+   工作台任务仓（2026-10-08 新增）
+
+   为什么要它：工作台状态只在内存里，刷新 / 热更新重载就会「跳回首页」；
+   而首页又需要一个常驻入口，让用户回到正在进行的任务、并在多个任务间切换。
+
+   这里只留**两个**口子，核心的落盘与列表都在 `modules/workbench/tasks.ts`：
+     · `currentId()` —— core 用它决定「这段对话该写进哪个任务的容器」
+     · `begin()`     —— 开题时登记一条任务
+   快照与阶段文案由页面外壳观察 DOM 得到，不从这里过 —— core 少一层负担。
+   ================================================================== */
+
+export interface PrototypeWorkHooks {
+  /** 前台任务 id；空串 = 任务仓还没起来（此时 core 退回单容器老行为） */
+  currentId: () => string
+  /** 开一道新题：登记一条任务（题面 / 题号 / 是否来自详情页） */
+  begin: (init: { title: string; protoId: string; fromDetail: boolean }) => void
 }
 
 /* ==================================================================
@@ -93,6 +118,12 @@ export interface PrototypeAnalysisHooks {
   skip: () => void
   /** 清掉结果，强制重新生成 */
   reset: () => void
+  /**
+   * 连四问深挖的结果一起清掉 —— 工作台**在多条任务之间切换**时用。
+   * 分析通道是模块级单例（一次只有一条任务是「当前」的），切走之前必须把上一条
+   * 的结果摘干净，否则会把上一条的分析贴进这一条的对话里。
+   */
+  resetRuns: () => void
 
   /* ── 单问深挖 ────────────────────────────────────────────────────────────
      全局那次 run 是「一次覆盖四问」，每一问只分到一节。走到某一问时，可以让
@@ -151,6 +182,26 @@ export interface PrototypeAnalysisHooks {
   lateAttachments: () => CaseAttachment[]
   /** 「带上刚传的附件重新分析」：丢结果、留附件，重新发起一次 */
   rerun: () => void
+
+  /* ── 实时对话通道（2026-10-08）─────────────────────────────────────────────
+     智能体的**事件流**（思考段 / 工具调用 / 正文 / 错误）实时画进工作台对话区。
+     以前这条通路只把产物收回来，事件流当场丢掉 —— 平台那边看得见的「已思考
+     12s」「已完成 N 项操作」，站点这边一概没有。这四个口子把它补回来：
+
+       core 只管在等待气泡里留一个空 div（`.lv-stream`）并交给 liveMount，
+       隔一会儿调一次 liveRender；画成什么样由 analysis 模块决定（不碰原型那
+       162 个全局函数，也不改模板结构）。 */
+
+  /** 挂上实时区容器（传 null 卸载）。传进来的那一刻它就成了「下一轮 run 该画哪」 */
+  liveMount: (el: HTMLElement | null) => void
+  /** 增量刷新实时区；传容器则以参数为准（气泡重建后旧引用会失效） */
+  liveRender: (el?: HTMLElement | null) => void
+  /** 这一轮有没有可显示的对话块；传容器则以该容器那轮为准 */
+  liveActive: (el?: HTMLElement | null) => boolean
+  /** 思考段数 / 工具次数（折叠摘要用） */
+  liveCounters: (el?: HTMLElement | null) => { think: number; tools: number }
+  /** 清掉实时块（换题、退出工作台） */
+  liveReset: (el?: HTMLElement | null) => void
 }
 
 let analysisHooks: PrototypeAnalysisHooks | null = null
@@ -291,6 +342,19 @@ export function guardView(view: string): boolean {
 /** 视图切好后同步 URL；钩子没注册时什么也不做 */
 export function syncViewRoute(view: string): void {
   navHooks?.syncRoute(view)
+  navHooks?.syncNav?.()
+}
+
+/* ── 工作台任务仓的钩子 ─────────────────────────────────────────────────── */
+
+let workHooks: PrototypeWorkHooks | null = null
+
+export function setPrototypeWorkHooks(hooks: PrototypeWorkHooks | null): void {
+  workHooks = hooks
+}
+
+export function getWorkHooks(): PrototypeWorkHooks | null {
+  return workHooks
 }
 
 /**

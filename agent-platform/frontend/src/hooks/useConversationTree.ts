@@ -104,6 +104,22 @@ export function useConversationTree() {
 		};
 	}, [loadAll, loadOne]);
 
+	// smyy 等外部页面也会创建会话；当前窗口收不到它们的 SESSIONS_CHANGED_EVENT。
+	// 可见时定时刷新，切回管理端时立即刷新，避免必须手动重载页面。
+	useEffect(() => {
+		const refreshIfVisible = () => {
+			if (document.visibilityState === 'visible') void loadAll();
+		};
+		const timer = window.setInterval(refreshIfVisible, 30_000);
+		window.addEventListener('focus', refreshIfVisible);
+		document.addEventListener('visibilitychange', refreshIfVisible);
+		return () => {
+			window.clearInterval(timer);
+			window.removeEventListener('focus', refreshIfVisible);
+			document.removeEventListener('visibilitychange', refreshIfVisible);
+		};
+	}, [loadAll]);
+
 	return { groups, loading, reloadOne: loadOne, reloadAll: loadAll };
 }
 

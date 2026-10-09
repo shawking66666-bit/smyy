@@ -22,7 +22,7 @@
     <nav class="nav-links">
       <button id="nv-home" class="on" onclick="go('home')">首页</button>
       <button id="nv-mine" onclick="go('mine')">我的成果</button>
-      <button id="nv-work" style="display:none" onclick="go('work')">工作台</button>
+      <button id="nv-work" style="display:none" @click="openWorkTask()">工作台</button>
     </nav>
     <div class="nav-right">
       <template v-if="!userStore.isLogged">
@@ -171,6 +171,7 @@
     <span class="wtb" id="w-tag">新题目</span>
     <div class="wt" id="w-title">—</div>
     <div class="steps" id="w-steps"></div>
+    <div style="flex:1"></div>
     <span class="env-badge inactive" id="w-env-badge"><span>未创建环境</span></span><span class="stag" id="w-stage"><i></i>等待你的指令</span>
     <div class="flow-tools">
       <button type="button" class="flow-tool" onclick="openQuestionPause()" title="暂停当前流程，先问一个问题">
@@ -182,13 +183,30 @@
         回到上一步
       </button>
     </div>
-    <div style="flex:1"></div>
     <button class="btn-ghost" id="btn-drawer-close" style="display:none" onclick="closeDrawer()">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       收起产物
     </button>
   </div>
   <div class="wbody">
+    <!-- 任务列表：切任务 / 看阶段 / 暂停 / 删除都在这里（任务仓在 modules/workbench） -->
+    <aside class="wside">
+      <div class="ws-head"><span>任务</span><b>{{ workTasks.length }}</b></div>
+      <div class="ws-list">
+        <div v-if="!workTasks.length" class="ws-empty">还没有任务。回首页输入一道题，它就会出现在这里。</div>
+        <div v-for="t in workTasks" :key="t.id" class="ws-row" :class="{ on: t.id === workCurrentId }" @click="openWorkTask(t.id)">
+          <i class="ws-dot" :class="{ live: taskLive(t), paused: t.paused }"></i>
+          <div class="ws-main">
+            <div class="ws-name" :title="t.title">{{ shortTitle(t.title) }}</div>
+            <div class="ws-meta">{{ taskMeta(t) }}</div>
+          </div>
+          <div class="ws-acts">
+            <button class="ws-act" :disabled="busyTask === t.id" @click.stop="togglePauseTask(t.id)">{{ t.paused ? '继续' : '暂停' }}</button>
+            <button class="ws-act" :class="{ hot: dropAsk === t.id }" :disabled="busyTask === t.id" @click.stop="askDropTask(t.id)">{{ dropAsk === t.id ? '确认删除' : '删除' }}</button>
+          </div>
+        </div>
+      </div>
+    </aside>
     <div class="chat">
       <div class="stream" id="stream"><div class="stream-in" id="stream-in"></div></div>
       <div class="composer-bar">
@@ -265,17 +283,42 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue'
+import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
-import { setPrototypeAnalysisHooks, setPrototypeAnimationHooks, setPrototypeCodegenHooks, setPrototypeNavHooks } from '@/legacy/prototype/hooks'
+import {
+  setPrototypeAnalysisHooks,
+  setPrototypeAnimationHooks,
+  setPrototypeCodegenHooks,
+  setPrototypeNavHooks,
+  setPrototypeWorkHooks,
+} from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 import { useUserStore } from '@/modules/auth/stores/user'
 import { createAnalysisHooks } from '@/modules/analysis/hooks'
+import { currentCase, suspend, threadIdForTask } from '@/modules/analysis/flow'
+import { builtinProblem } from '@/modules/analysis/data/problemStatement'
 import { createAnimationHooks } from '@/modules/animation/hooks'
 import { createCodegenHooks } from '@/modules/codegen/hooks'
+import {
+  beginTask,
+  currentId as workCurrentId,
+  currentTask,
+  isLive,
+  relTime,
+  removeTask,
+  saveStage,
+  saveStream,
+  selectTask,
+  setPaused,
+  setTaskThread,
+  shortTitle,
+  tasks as workTasks,
+  type WorkTask,
+} from '@/modules/workbench/tasks'
+import { clearSession, interruptSession } from '@/modules/workbench/api/taskSync'
 import {
   clearRequest,
   putRequest,
@@ -285,15 +328,19 @@ import {
 } from '@/modules/sandbox/data/runHandoff'
 
 /**
- * 原型题号 → 沙箱题号。
+ * 站点题目 → 沙箱会话键。
  *
- * 2026-09-30：映射表（原 modules/sandbox/data/problemMap.ts）已随「删掉沙箱预留
- * 题目数据」删除，工作台也改由站点内全屏层（.sb-layer）承载、尚未实现 —— 沙箱
- * 入口整体处于「改造中」：这里一律返回空串，调用方走「环境还没有开放」那条提示，
- * 不会跳向已删除的路由（/sandbox 与 /sandbox/work/:id 都已从 router 移除）。
- * 等 .sb-layer 落地后，按新口径接回来。
+ * 沙箱不是另一套题库：它必须复用分析通道当前 CaseRef 的 caseId，才能与
+ * S1/S2/S3 共享同一个 thread/session 和产物目录。详情页内置题目由
+ * currentCase() 提供（例如 p3 → 2026-C），自定义题目同样沿用其 user-* caseId。
  */
-function sandboxIdOf(_protoId?: string | null): string {
+function sandboxIdOf(protoId?: string | null): string {
+  const active = currentCase()
+  // 内置题目切换后，currentCase 可能短暂保留上一题；必须先校验 protoId，
+  // 避免把新题目误绑到旧题目的 thread/session 和产物目录。
+  if (active && active.protoId === protoId && active.caseId) return active.caseId
+  if (protoId) return builtinProblem(protoId)?.caseId || protoId
+  if (active?.caseId) return active.caseId
   return ''
 }
 
@@ -324,6 +371,9 @@ setPrototypeNavHooks({
     })
   },
 
+  /** 视图切完顺带对账顶栏「工作台」按钮 —— 有任务时它在任何视图都该点得到 */
+  syncNav: refreshNav,
+
   /* ── 沙箱衔接（本轮新增）──────────────────────────────────────────────
      对话里代码生成好之后给一条通往真沙箱的路，跑完的产物再回到这条对话。
      这里只负责「跳转 + 记交接单」，消息长什么样由 core.ts 的桥接层决定；
@@ -336,7 +386,7 @@ setPrototypeNavHooks({
   gotoSandboxRun: (qn) => {
     const sid = sandboxIdOf(core.state.detailId)
     if (!sid) {
-      core.toast('这道题的沙箱环境还没有开放，先用上面的演示流程走一遍', '')
+      toastTip('这道题的沙箱环境还没有开放，先用上面的演示流程走一遍', '')
       return
     }
     const q = core.QUIZ[qn] ?? {}
@@ -369,10 +419,189 @@ setPrototypeAnalysisHooks(createAnalysisHooks())
 setPrototypeAnimationHooks(createAnimationHooks())
 setPrototypeCodegenHooks(createCodegenHooks())
 
-/** URL → 视图：直接输网址、刷新、前进后退都要能落到对的视图上 */
+/* ── 工作台任务仓（2026-10-08 新增）────────────────────────────────────────
+   为什么有它：工作台的状态只在内存里，一次刷新或一次热更新重载就全没了 ——
+   表现是「聊着聊着跳回首页，地址栏还停在 #/work」。这里把每条任务（题面、
+   题号、阶段、对话快照）落盘，并给首页一个常驻入口，能回到正在进行的任务、
+   也能在多个任务之间切换。
+
+   分工：落盘与列表在 modules/workbench/tasks.ts；core 侧只负责「开题登记」与
+   「把某条任务贴回工作台」。两边通过 hooks 注册表对话，core 不认识 localStorage。 */
+setPrototypeWorkHooks({
+  currentId: () => workCurrentId.value,
+  begin: (init) => {
+    const t = beginTask(init)
+    /* 会话 id 现在就能问出来 —— resolveCase + threadOf 对同一入参是确定性的，
+       start() 稍后用的正是同一条。先登记上，「暂停 / 删除」就不必依赖 flow 的
+       当前状态（用户完全可能在操作一条后台任务）。 */
+    setTaskThread(t.id, threadIdForTask(init.protoId, init.title, init.fromDetail))
+  },
+})
+
+/** 左侧任务栏的界面时钟：15 秒一跳，只为让「进行中」的小圆点自己灭掉 */
+const nowTick = ref(Date.now())
+/** 正在等后端回应的那条任务（暂停/删除要走网络，期间禁用按钮，避免连点） */
+const busyTask = ref('')
+/** 「删除」的两步确认：第一次点只是把它变成「确认删除」 */
+const dropAsk = ref('')
+
+function taskLive(t: WorkTask): boolean {
+  return isLive(t, nowTick.value)
+}
+
+/** 侧栏每行的副标题：暂停态优先，其次才是阶段，末尾挂相对时间 */
+function taskMeta(t: WorkTask): string {
+  const phase = t.paused ? '已暂停' : t.stage || '尚未开始'
+  return phase + ' · ' + relTime(t.updatedAt)
+}
+
+/** 顶栏「工作台」按钮：原型只在 work 视图里显示它；有任务时任何视图都该点得到 */
+function refreshNav(): void {
+  const btn = document.getElementById('nv-work')
+  if (!btn) return
+  btn.style.display = core.state.view === 'work' || workTasks.value.length ? 'block' : 'none'
+}
+
+/** 原型那个 toast 是两参数签名（第二参是图标），包一层免得每处都补个空串 */
+function toastTip(msg: string, icon?: string): void {
+  core.toast(msg, icon || '')
+}
+
+/** 回到某条任务的工作台（不传 id = 回最近动过的那条） */
+function openWorkTask(id?: string): void {
+  const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
+  if (!t) return
+  selectTask(t.id)
+  if (core.state.view === 'work' && core.state.workTitle === t.title) return
+  core.workSessionResume(t)
+}
+
+/**
+ * 暂停 / 继续某条任务。
+ *
+ * 「暂停」要做两件事，顺序不能反：
+ *   ① 让**后端**把在跑的 run 按中断路径收尾（产物目录保留，什么都不删）；
+ *   ② 让**本地**的分析通道停止空转等产物。
+ * 少了 ①，用户以为停了、后台还在烧模型；少了 ②，harvestUntil 会照旧空转最多 40 分钟。
+ *
+ * 后端那一步失败（后端没起、会话已不在）也照样打「已暂停」标记并如实说一句 ——
+ * 用户点的是「停住这个任务」，本地至少要真的停住。
+ *
+ * 「继续」只清标记：会话与产物都还在，用户接着发消息就是新一轮 run。
+ */
+async function togglePauseTask(id: string): Promise<void> {
+  if (busyTask.value) return
+  const t = workTasks.value.find((x) => x.id === id)
+  if (!t) return
+  if (t.paused) {
+    setPaused(id, false)
+    toastTip('已继续。这条会话与产物都还在，接着往下走就行')
+    return
+  }
+  busyTask.value = id
+  try {
+    /* 会话 id 按「题号 + 题面」现问一次：换账号时分析通道会 rotateThread，
+       任务仓里存的那份可能已经过期 */
+    const fromFlow = threadIdForTask(t.protoId, t.title, t.fromDetail)
+    const sid = fromFlow || t.threadId
+    if (sid && sid !== t.threadId) setTaskThread(id, sid)
+    if (!sid) {
+      if (id === workCurrentId.value) suspend()
+      toastTip('已暂停（这条任务还没在后端建会话，只停了本地等待）')
+      return
+    }
+    const stopped = await interruptSession(sid)
+    if (id === workCurrentId.value) suspend()
+    toastTip(stopped ? '已暂停：后端这一轮已中断' : '已暂停（后端这一轮本来就没在跑）')
+  } catch (e) {
+    if (id === workCurrentId.value) suspend()
+    toastTip('已停住本地等待；后端中断没成功（' + (e instanceof Error ? e.message : '未知原因') + '）')
+  } finally {
+    setPaused(id, true)
+    busyTask.value = ''
+  }
+}
+
+/** 「删除」是两步：先点一次变成「确认删除」，再点才真删（不可逆，且连后端会话一起清） */
+function askDropTask(id: string): void {
+  if (dropAsk.value !== id) {
+    dropAsk.value = id
+    return
+  }
+  void dropWorkTask(id)
+}
+
+/**
+ * 删掉一条任务：**本地任务条 + 后端会话**一起清。
+ *
+ * 后端那步调的是「POST /sessions/{sid}/clear」：先中断在跑的 run，再删产物目录 / 状态行 /
+ * 归属行（不可逆）。会话 id 为空的（题面太短、还没建过会话）就只删本地。
+ * 后端失败也照样删本地 —— 否则用户会卡在一条删不掉的任务上；失败原因如实说一句。
+ */
+async function dropWorkTask(id: string): Promise<void> {
+  if (busyTask.value) return
+  const t = workTasks.value.find((x) => x.id === id)
+  dropAsk.value = ''
+  if (!t) return
+  const wasCurrent = workCurrentId.value === id
+  const sid = threadIdForTask(t.protoId, t.title, t.fromDetail) || t.threadId
+  if (sid) {
+    busyTask.value = id
+    try {
+      await clearSession(sid)
+    } catch (e) {
+      toastTip('后端会话没清掉（' + (e instanceof Error ? e.message : '未知原因') + '），已只删本地任务')
+    } finally {
+      busyTask.value = ''
+    }
+  }
+  removeTask(id)
+  core.workSessionDrop(id)
+  if (!wasCurrent) return
+  /* 删掉的是前台那条：还有别的任务就接着上一条，一条都不剩才回首页 */
+  if (workTasks.value.length) openWorkTask()
+  else if (core.state.view === 'work') core.go('home')
+}
+
+/**
+ * 对话快照对账：每 1.5 秒把前台任务的对话区 HTML 存一次（内容没变就跳过）。
+ *
+ * 为什么是轮询而不是让 core 回调：往对话区写东西的地方有十几处
+ * （pushMsg / thinking / analysisBoot / 各条真实通道 / 沙箱回执），逐个挂钩子
+ * 既散又容易漏；而这条链路本来就有 700ms 的进度轮询，对账式读取与它同一口径。
+ */
+function snapshotWork(): void {
+  const id = workCurrentId.value
+  if (!id || core.state.view !== 'work') return
+  const el = core.workHostEl()
+  if (!el) return
+  saveStream(id, el.innerHTML)
+  const st = document.getElementById('w-stage')
+  saveStage(id, st ? (st.textContent || '').trim() : '')
+}
+
+/**
+ * URL → 视图：直接输网址、刷新、前进后退都要能落到对的视图上。
+ *
+ * ⚠️ 「#/work」这一支要单独兜：工作台的状态（workTitle / detailId / 对话区）只在
+ *    内存里，刷新或热更新重载后是空的，而 go('work') 第一行就是
+ *    if(!state.workTitle){ toast(...); return } —— 不兜的话视图会停在首页、
+ *    地址栏却还挂着 #/work，用户看到的就是「聊着聊着跳回首页」。
+ *    所以这里先用任务仓里那条任务把工作台贴回来；贴不回来就把 URL 收回首页，
+ *    让地址与视图口径一致，别留错乱。
+ */
 function applyRoute(path: string): void {
   const want = path.startsWith('/p/') ? 'detail' : path === '/mine' ? 'mine' : path === '/work' ? 'work' : 'home'
   if (core.state.view === want) return
+  if (want === 'work' && !core.state.workTitle) {
+    const t = currentTask()
+    if (t) {
+      selectTask(t.id)
+      if (core.workSessionResume(t)) return
+    }
+    void router.replace('/')
+    return
+  }
   if (want === 'detail') core.openDetail(String(route.params.id))
   else core.go(want)
 }
@@ -404,14 +633,15 @@ function openLogin(): void {
  */
 function leaveTalk(): void {
   if (core.state.view !== 'work') return
-  const stream = document.getElementById('stream-in')
+  /* 取「当前任务的对话容器」而不是 #stream-in 本身 —— 容器是按任务分桶的，
+     拿错了会把这份快照贴到别的任务上 */
+  const stream = core.workHostEl()
   if (stream) saveStreamSnapshot(stream.innerHTML)
 }
 
-// 2026-09-30：顶栏「沙箱」与详情页「进入沙箱环境」两个入口的处理函数已随之删除。
-// 对话里「进入沙箱运行」的去留由 hooks.sandboxReady() 决定（当前恒为 false，
-// 按钮不出现，见 sandboxIdOf 的说明）。leaveTalk() 保留 —— 全屏层接回来时，
-// 离开对话去沙箱之前仍要存一份对话快照。
+// 顶栏「沙箱」与详情页「进入沙箱环境」由路由统一承载；
+// 对话里的「进入沙箱运行」按钮由 hooks.sandboxReady() 决定。
+// leaveTalk() 保留：离开对话去沙箱前仍要存一份对话快照。
 
 async function onLogout(): Promise<void> {
   await userStore.logout()
@@ -422,7 +652,7 @@ async function onLogout(): Promise<void> {
 function restoreTalkStream(): void {
   const snap = takeStreamSnapshot()
   if (!snap) return
-  const box = document.getElementById('stream-in')
+  const box = core.workHostEl()
   if (box) box.innerHTML = snap
 }
 
@@ -436,6 +666,15 @@ function deliverSandboxReceipt(): void {
   clearRequest()
   core.pushSandboxResult(rcp)
 }
+
+/** 任务仓的两条对账定时器（卸载时收掉） */
+let snapTimer: number | null = null
+let tickTimer: number | null = null
+
+/** 任务列表变了（新增 / 移除）就顺带对账顶栏入口 */
+watch(workTasks, () => {
+  refreshNav()
+})
 
 onMounted(() => {
   // 沙箱回来时组件会重建。这条对话要不要接续，看的是「走的时候人在哪个视图」，
@@ -455,9 +694,20 @@ onMounted(() => {
     restoreTalkStream()
     deliverSandboxReceipt()
   }
+
+  // 任务仓的两条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
+  refreshNav()
+  snapTimer = window.setInterval(snapshotWork, 1500)
+  tickTimer = window.setInterval(() => {
+    nowTick.value = Date.now()
+  }, 15000)
 })
 
 onUnmounted(() => {
+  if (snapTimer) window.clearInterval(snapTimer)
+  if (tickTimer) window.clearInterval(tickTimer)
+  snapTimer = null
+  tickTimer = null
   shutdownPrototype()
   unmountPrototypeCss()
 })

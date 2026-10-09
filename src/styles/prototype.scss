@@ -106,8 +106,8 @@ svg{display:block}
 .hero-reco .sec-head{margin-bottom:10px}
 .hero-reco .sec-head h2{font-size:17px}
 .hero-reco .sec-head .sub{font-size:12.5px}
-.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px}
-.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab}
+.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px;touch-action:pan-y}
+.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab;user-select:none}
 .car-track.grabbing{cursor:grabbing;transition:none}
 .car-track .pcard{flex:0 0 296px}
 .car-dots{display:flex;justify-content:center;gap:6px;margin-top:2px}
@@ -262,7 +262,7 @@ svg{display:block}
 }
 .pcard:hover{transform:translateY(-4px);box-shadow:var(--sh-3);border-color:var(--blue-200)}
 .pcard .cover{
-  height:112px;border-radius:10px;margin-bottom:14px;position:relative;overflow:hidden;
+  height:88px;border-radius:10px;margin-bottom:14px;position:relative;overflow:hidden;
   background:linear-gradient(135deg,#12A594 0%,#1E9FC4 60%,#17A2C4 100%)
 }
 .pcard .cover:before{
@@ -275,9 +275,6 @@ svg{display:block}
   background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.42),transparent 62%)
 }
 .pcard .cover svg{position:absolute;right:14px;top:14px;opacity:.9}
-.pcard .cover--image{background:#dfe8e5}
-.pcard .cover--image:before,.pcard .cover--image:after{display:none}
-.pcard .cover-image{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:center;border-radius:inherit}
 .pcard .ptag{
   display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;
   background:var(--blue-50);color:var(--blue-700);font-size:11.5px;font-weight:700;margin-bottom:9px
@@ -862,3 +859,44 @@ pre.code .c-str{color:#9BE0B4}
 .an-float .anf-l { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 .an-float .anf-n { margin: 6px 0 0; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.6; }
 .an-float .run-acts { margin-top: 8px; }
+
+/* ==================================================================
+   工作台左侧任务栏 + 顶栏左对齐（2026-10-08 改版）
+
+   改版缘由：任务列表原来挂在**首页**（一条常驻条 + 展开列表），但首页是入口页，
+   在那儿该看到的是「开始做题」，不是运维面板。现在整块搬进工作台，做成左侧竖列 ——
+   切任务、看阶段、暂停/删除都在一处，首页只留顶栏那个「工作台」入口。
+
+   节点由 Vue 渲染（v-for / v-if），样式仍写在这里：原型那 44K 样式是全局的，
+   放同一处才好一起调，也避免和 Vue 的 scoped 样式两套口径。
+   ================================================================== */
+.wside { flex: 0 0 236px; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line, #d8e8e8); background: var(--card, #fff); }
+.wside .ws-head { display: flex; align-items: center; gap: 8px; padding: 13px 14px 9px; color: var(--ink, #0b2e36); font-size: 13px; font-weight: 700; }
+.wside .ws-head b { padding: 1px 7px; border-radius: 999px; background: var(--blue-100, #effaf8); color: var(--c-primary, #0b6e68); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wside .ws-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+.ws-empty { padding: 4px 8px; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.75; }
+.ws-row { display: flex; align-items: flex-start; gap: 9px; padding: 9px 9px 8px; margin-bottom: 3px; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: .15s; }
+.ws-row:hover { background: var(--bg, #f3fafa); }
+.ws-row.on { border-color: var(--blue-200, #bfe6df); background: var(--blue-50, #effaf8); }
+.ws-dot { flex: 0 0 auto; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--line, #d8e8e8); }
+.ws-dot.live { background: var(--c-primary, #12a594); animation: wsPulse 1.4s ease-in-out infinite; }
+.ws-dot.paused { background: var(--c-gold, #e0a04a); }
+@keyframes wsPulse { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+.ws-row .ws-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ws-row .ws-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink, #0b2e36); font-size: 12.5px; font-weight: 600; }
+.ws-row .ws-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3, #57727c); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ws-acts { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; }
+.ws-act { padding: 2px 8px; border: 1px solid var(--line, #d8e8e8); border-radius: 999px; background: #fff; color: var(--ink-3, #57727c); font-size: 11px; line-height: 17px; cursor: pointer; white-space: nowrap; }
+.ws-act:hover { border-color: var(--c-primary, #12a594); color: var(--c-primary, #0b6e68); }
+.ws-act.hot { border-color: var(--c-warn, #c0392b); color: var(--c-warn, #c0392b); background: rgba(192, 57, 43, .06); }
+.ws-act[disabled] { opacity: .5; cursor: default; }
+
+/* 顶栏：状态徽标与操作按钮**贴最右**（撑开元素已挪到进度条之后，见 5e）。
+   三条保命规则：
+     · 进度条与题名可以让出空间（min-width 0 + 进度条 self-scroll），
+       六格进度条渲染出来时不会把右边这一排挤出可视区；
+     · 状态与操作不参与收缩 —— 它们被挤变形比空一行更难看；
+     · 收起产物仍在最末（它不是常显的，抽屉关上时是 display:none）。 */
+.wtop .steps { flex: 0 1 auto; min-width: 0; }
+.wtop .wt { min-width: 0; }
+.wtop .env-badge, .wtop .stag, .wtop .flow-tools { flex-shrink: 0; }

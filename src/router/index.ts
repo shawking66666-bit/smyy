@@ -44,6 +44,15 @@ const router = createRouter({
     // 所以统一交给路由守卫拦在门口 —— 与 /mine、/work 同款，不在按钮上各自判断。
     // 环境列表页与代码台已随「删掉沙箱预留题目数据」一并移除；
     // 工作台改由站点内全屏层承载，也没有独立路由。
+    // 工作台由代码生成后的「进入沙箱运行」按钮进入；problemId 使用当前
+    // 分析 CaseRef 的 caseId，确保与 S1/S2/S3 复用同一会话。
+    {
+      path: '/sandbox/work/:problemId',
+      name: 'sandbox-work',
+      component: () => import('@/modules/sandbox/views/WorkbenchView.vue'),
+      props: true,
+      meta: { requiresAuth: true },
+    },
     {
       path: '/sandbox/artifacts/:problemId',
       name: 'artifacts',

@@ -14,8 +14,11 @@
  * 这条链只做「发请求、收产物」，不渲染、不碰 DOM。
  */
 
-import { parseAguiStream, runAgui } from '@/modules/sandbox/api/agui'
+import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/modules/sandbox/api/agui'
 import { fetchArtifactContent, fetchArtifactTree } from '@/modules/sandbox/api/artifact'
+import { waitForArtifact } from '@/modules/sandbox/api/waitForArtifact'
+import { registerInterrupts } from '@/modules/sandbox/api/pendingInterrupt'
+import type { AguiInterrupt } from '@/modules/sandbox/types/agui'
 import { AGENT_ID } from '@/modules/sandbox/config'
 import { flattenArtifacts } from '@/modules/analysis/api/analysisRun'
 import type { AguiEvent } from '@/modules/sandbox/types/agui'
@@ -73,6 +76,7 @@ export interface CodeOutcome {
   pkg: CodePackage | null
   replyText: string
   artifacts: string[]
+  failureNote?: string
 }
 
 const CODE_SEG = '/code/'
@@ -149,14 +153,16 @@ export function collectCodePaths(files: ArtifactNode[], qi: number): ArtifactNod
   const seg = questionSeg(qi)
   const re = new RegExp(`/${seg}[_/]`)
   const mine = inCode.filter((f) => re.test(normPath(f.path)))
-  return mine.length ? mine : inCode
+  // 一旦出现 qXX 分区，就不能拿其它问题的代码冒充本问。
+  return mine.length ? mine : inCode.some((f) => /\/q\d{2}[_\/]/i.test(normPath(f.path))) ? [] : inCode
 }
 
 /** 主入口：优先 main.py；没有就取路径最短的那个 .py（多半就是入口） */
 function pickMain(nodes: ArtifactNode[]): ArtifactNode | null {
   const pys = nodes.filter((f) => /\.py$/i.test(f.path))
   if (!pys.length) return null
-  const named = pys.find((f) => /(^|\/)main\.py$/i.test(normPath(f.path)))
+  const named = pys.slice().sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    .find((f) => /(^|\/)main\.py$/i.test(normPath(f.path)))
   if (named) return named
   return pys.slice().sort((a, b) => normPath(a.path).length - normPath(b.path).length)[0]
 }
@@ -170,9 +176,10 @@ export async function collectCodePackage(
   threadId: string,
   qi: number,
   model: string,
+  since = 0,
 ): Promise<{ pkg: CodePackage | null; paths: string[] }> {
   const tree = await fetchArtifactTree(AGENT_ID, threadId)
-  const files = flattenArtifacts(tree)
+  const files = flattenArtifacts(tree).filter((f) => !since || (f.updatedAt != null && f.updatedAt >= since))
   const nodes = collectCodePaths(files, qi)
   if (!nodes.length) return { pkg: null, paths: [] }
 
@@ -245,17 +252,22 @@ function toolNameOf(ev: AguiEvent): string {
  */
 export async function runCodeStage(req: CodeStageRequest, opts: RunCodeOptions): Promise<CodeOutcome> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const startedAt = Date.now()
   const blocked: CodeOutcome = { status: 'BLOCKED', pkg: null, replyText: '', artifacts: [] }
 
   const ctl = new AbortController()
   const onOuterAbort = (): void => ctl.abort()
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true })
+  if (opts.signal?.aborted) ctl.abort()
   const timer = window.setTimeout(() => ctl.abort(), timeoutMs)
 
   let text = ''
   let toolCalls = 0
   let lastTool = ''
   let interrupted = false
+  let pending: AguiInterrupt[] = []
+  let streamError = ''
+  let finished = false
 
   try {
     const res = await runAgui(
@@ -264,13 +276,7 @@ export async function runCodeStage(req: CodeStageRequest, opts: RunCodeOptions):
         threadId: opts.threadId,
         runId: opts.runId,
         // id 不是可选项：后端 RunAgentInput 反序列化缺 id 直接 400
-        messages: [
-          {
-            id: `u-${opts.runId}`,
-            role: 'user',
-            content: buildCodePrompt(req, opts.upstreamPaths ?? []),
-          },
-        ],
+        messages: [userMessage(`u-${opts.runId}`, buildCodePrompt(req, opts.upstreamPaths ?? []))],
       },
       ctl.signal,
     )
@@ -287,37 +293,46 @@ export async function runCodeStage(req: CodeStageRequest, opts: RunCodeOptions):
           const n = toolNameOf(ev)
           if (n) lastTool = n
         }
-        if (/RUN_FINISHED/i.test(type)) {
+        if (type === 'RUN_FINISHED') {
+          finished = true
           const outcome = ev['outcome']
           if (isRecord(outcome) && outcome['type'] === 'interrupt') interrupted = true
         }
+        const forms = extractInterrupts(ev)
+        if (forms.length) { pending = forms; interrupted = true }
+        streamError ||= runEventError(ev)
         opts.onProgress?.({ textLength: text.length, toolCalls, lastTool })
       },
       ctl.signal,
     )
-  } catch {
-    window.clearTimeout(timer)
-    opts.signal?.removeEventListener('abort', onOuterAbort)
-    return { ...blocked, replyText: text }
+  } catch (e) {
+    return { ...blocked, replyText: text, failureNote: streamError ||
+      (ctl.signal.aborted ? '代码流等待超时或已取消' : e instanceof Error ? e.message : '代码通道调用失败') }
   } finally {
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
   }
 
-  /* ── 收产物 ───────────────────────────────────────────────── */
-  let pkg: CodePackage | null = null
-  let artifacts: string[] = []
-  try {
-    const got = await collectCodePackage(opts.threadId, req.question_id - 1, req.model.name)
-    pkg = got.pkg
-    artifacts = got.paths
-  } catch {
-    // 产物层不可用：按 BLOCKED 交回，由桥接层如实说明
+  if (interrupted && !streamError && !ctl.signal.aborted) {
+    try {
+      if (!pending.length) throw new Error('未返回可用的确认表单')
+      await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId)
+    } catch (e) {
+      streamError = '待确认表单登记失败：' + (e instanceof Error ? e.message : String(e))
+    }
+  }
+  if (streamError || interrupted || !finished || ctl.signal.aborted) {
+    return { ...blocked, replyText: text, failureNote: streamError ||
+      (interrupted ? '智能体需要人工确认，请到沙箱对话处理' :
+        !finished ? '代码流意外断开，未收到 RUN_FINISHED' : '代码请求已取消') }
   }
 
-  let status: CodeOutcome['status'] = 'BLOCKED'
-  if (pkg && pkg.mainText) status = interrupted ? 'PARTIAL' : 'COMPLETED'
-  else if (text) status = 'PARTIAL'
-
-  return { status, pkg, replyText: text, artifacts }
+  opts.onProgress?.({ textLength: text.length, toolCalls, lastTool: '等待后台代码产物' })
+  const got = await waitForArtifact(async () => {
+    const result = await collectCodePackage(opts.threadId, req.question_id - 1, req.model.name, startedAt - 2000)
+    return result.pkg?.mainText ? result : null
+  }, startedAt + timeoutMs, opts.signal)
+  if (!got) return { ...blocked, replyText: text, failureNote: opts.signal?.aborted
+    ? '代码产物等待已取消' : '等待代码产物超时，后台可能仍在运行' }
+  return { status: 'COMPLETED', pkg: got.pkg, replyText: text, artifacts: got.paths }
 }

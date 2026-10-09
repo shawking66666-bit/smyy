@@ -121,6 +121,8 @@ public interface AgentSessionOwnerRepository extends JpaRepository<AgentSessionO
 
         java.sql.Timestamp getStateUpdatedAt();
 
+        java.sql.Timestamp getLeaseUpdatedAt();
+
         String getSummary();
     }
 
@@ -139,6 +141,7 @@ public interface AgentSessionOwnerRepository extends JpaRepository<AgentSessionO
                    o.title                           AS "title",
                    o.archived_at                     AS "archivedAt",
                    s.updated_at                      AS "stateUpdatedAt",
+                   l.heartbeat_at                    AS "leaseUpdatedAt",
                    s.state_data::jsonb ->> 'summary' AS "summary"
             FROM agent_session_owners o
             LEFT JOIN LATERAL (
@@ -149,10 +152,12 @@ public interface AgentSessionOwnerRepository extends JpaRepository<AgentSessionO
                 ORDER BY s2.item_index
                 LIMIT 1
             ) s ON true
+            LEFT JOIN run_leases l ON l.session_id = o.session_id
+                                  AND l.agent_id = o.agent_id AND l.user_id = o.user_id
             WHERE o.agent_id = :agentId
               AND o.user_id = :userId
               AND (:includeArchived = TRUE OR o.archived_at IS NULL)
-              AND s.updated_at IS NOT NULL
+              AND (s.updated_at IS NOT NULL OR l.session_id IS NOT NULL)
             """, nativeQuery = true)
     List<SessionSummaryRow> listSessionSummaries(@Param("agentId") String agentId,
                                                  @Param("userId") String userId,

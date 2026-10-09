@@ -19,25 +19,36 @@ export interface AguiRunRequest {
 }
 
 export interface AguiMessage {
-  id?: string
-  role: 'user' | 'assistant' | 'system' | 'tool'
-  content?: string
+  id: string
+  role: 'user' | 'assistant' | 'tool'
+  /** AG-UI v2 ContentBlock[]; plain strings are not valid RunAgentInput. */
+  content: Array<{ type: 'text'; text: string }>
   [key: string]: unknown
 }
 
 export interface AguiResumeItem {
   interruptId: string
   status: 'resolved' | 'cancelled'
-  payload?: unknown
+  payload?: {
+    approved?: boolean
+    editedArgs?: Record<string, unknown>
+    output?: string
+    [key: string]: unknown
+  }
+  metadata?: Record<string, unknown>
 }
 
 /** 中断项（HITL） */
 export interface AguiInterrupt {
+  /** AG-UI v2 uses id; older server builds exposed interruptId. */
+  id?: string
   interruptId?: string
+  reason?: string
+  message?: string
   toolCallId?: string
   metadata?: {
     toolName?: string
-    toolInput?: Record<string, unknown>
+    toolInput?: Record<string, unknown> | string
     toolContent?: string
     [key: string]: unknown
   }
