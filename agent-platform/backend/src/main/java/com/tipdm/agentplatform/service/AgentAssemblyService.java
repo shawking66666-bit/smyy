@@ -23,7 +23,9 @@ import com.tipdm.agentplatform.harness.AttachmentInlineGuardMiddleware;
 import com.tipdm.agentplatform.harness.ExpandedAttachmentTruncationMiddleware;
 import com.tipdm.agentplatform.harness.HitlRecoveryGuardMiddleware;
 import com.tipdm.agentplatform.harness.SessionActivityMiddleware;
+import com.tipdm.agentplatform.harness.SessionActivityTracker;
 import com.tipdm.agentplatform.harness.SessionKnowledgeContextMiddleware;
+import com.tipdm.agentplatform.harness.SubagentRecoveryGuardMiddleware;
 import com.tipdm.agentplatform.config.FileSystemAgentLoader;
 import com.tipdm.agentplatform.repository.AgentConfigRepository;
 import io.agentscope.harness.agent.HarnessAgent;
@@ -96,6 +98,8 @@ public class AgentAssemblyService {
     private final DataSource dataSource;
     private final MessageBus agentScopeMessageBus;
     private final SessionActivityMiddleware sessionActivityMiddleware;
+    /** 子会话孤儿工具调用修复守卫要用它判「这个子会话是不是正在跑」，在跑的一律不动。 */
+    private final SessionActivityTracker sessionActivityTracker;
     private final AgentConfigRepository configRepository;
     private final FileSystemAgentLoader fileSystemAgentLoader;
     private final KnowledgeBaseService knowledgeBaseService;
@@ -431,6 +435,7 @@ public class AgentAssemblyService {
             DataSource dataSource,
             MessageBus agentScopeMessageBus,
             SessionActivityMiddleware sessionActivityMiddleware,
+            SessionActivityTracker sessionActivityTracker,
             AgentConfigRepository configRepository,
             FileSystemAgentLoader fileSystemAgentLoader,
             KnowledgeBaseService knowledgeBaseService) {
@@ -443,6 +448,7 @@ public class AgentAssemblyService {
         this.dataSource = dataSource;
         this.agentScopeMessageBus = agentScopeMessageBus;
         this.sessionActivityMiddleware = sessionActivityMiddleware;
+        this.sessionActivityTracker = sessionActivityTracker;
         this.configRepository = configRepository;
         this.fileSystemAgentLoader = fileSystemAgentLoader;
         this.knowledgeBaseService = knowledgeBaseService;
@@ -1204,6 +1210,11 @@ public class AgentAssemblyService {
                 .messageBus(agentScopeMessageBus)
                 .middleware(sessionActivityMiddleware)
                 .middleware(new HitlRecoveryGuardMiddleware())
+                // 子会话孤儿工具调用修复守卫（2026-09-30）：父 agent_send 进一个被中断过的子会话前，
+                // 先把那条「已发出未落结果」的 pending 工具调用补成中断结果，否则框架前置校验抛
+                // 'Pending tool calls exist without results'，整轮产出作废、只能换新会话从零重做。
+                // 故意实现 MiddlewareBase 而非 HarnessRuntimeMiddleware：不被复制进子智能体。
+                .middleware(new SubagentRecoveryGuardMiddleware(sessionActivityTracker))
                 // 会话知识库：把「已关联哪些库」织进系统提示，驱动模型按需调用
                 // knowledge_search（提示内容按请求期 RuntimeContext 动态生成）。
                 .middleware(new SessionKnowledgeContextMiddleware(knowledgeBaseService))

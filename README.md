@@ -2,7 +2,7 @@
 
 **基于官方稳定版 `agent-platform-java v0.1.0`**（harness `2.0.3-tipdm`）。跑起来是三件事：起后端、起前端、备好 Python 环境（最后一件决定智能体能不能真干活）。
 
-> 与上游 v0.1.0 的差异全部列在[第五节「本地改动」](#五本地改动vs-上游-v010)，共 9 处。
+> 与上游 v0.1.0 的差异全部列在[第五节「本地改动」](#五本地改动vs-上游-v010)，共 10 处。
 
 ## 目录
 
@@ -227,7 +227,7 @@ redis-cli -h 192.168.1.245 -p 6379 GET agent-platform:auth:perm:<userId>
 
 ## 五、本地改动（vs 上游 v0.1.0）
 
-九处，都在版本控制里，升级上游时**记得重新打**：
+十处，都在版本控制里，升级上游时**记得重新打**：
 
 | # | 文件 | 改动 | 原因 |
 |---|---|---|---|
@@ -243,7 +243,9 @@ redis-cli -h 192.168.1.245 -p 6379 GET agent-platform:auth:perm:<userId>
 | 8 | `.../service/AgentAssemblyService.java`（新增 `applyDefaultModel`） | **默认模型也显式解析**：用 Spring 配置的 `agent-platform.dashscope.api-key` 构造 `Model` 实例交给装配器，不再把模型名交给框架去 lazy 解析 | 框架解析模型名时用 `System.getenv("DASHSCOPE_API_KEY")` 取密钥——那是**操作系统环境变量**，而本地改动 #7 把 .env 当配置文件读，值只进 Spring 配置系统，`getenv` 看不见 → 默认模型装配必抛 `IllegalStateException: Environment variable DASHSCOPE_API_KEY is required to auto-create model` → 任何触碰装配的请求 500（实测踩到）。解析不了时回退成原来的字符串写法，不在装配期炸 |
 | 9 | `application.yml`（新增 `agent-platform.default-model.*` + `model` 改为 `${AGENT_PLATFORM_MODEL:openai:qwen3.8-flash}`） + `AgentAssemblyService` 读这两个配置 | **默认模型指向中转**：默认模型不再用百炼，改为 `openai:qwen3.8-flash` + `agent-platform.default-model.base-url/api-key`（本环境 = kuaipao 中转） | 本环境没有百炼账号，默认模型走百炼原生协议根本调不通，只能靠占位的 `DASHSCOPE_API_KEY` 让装配别报错、再在对话里手动选凭证。改成直连中转后：**不用百炼账号、不用占位值、不用每次选凭证** |
 
-改完第 1 条要重新 `pnpm build` 出 `dist/frontend`；第 2~9 条改的是后端，要重新 `mvn package` 出 jar。
+| 10 | `.../harness/SubagentRecoveryGuardMiddleware.java`（新增）+ `AgentAssemblyService`（挂到中间件链） | 新增**子会话孤儿工具调用修复守卫**：父智能体即将 `agent_send` 进一个**已存在**的子会话之前，先把该子会话里「已发出、无结果」的 pending 工具调用补成中断结果，使它能被续跑 | 子智能体撞 `steps` 上限被框架强制中断时，最后那条**未执行**的工具调用会以 `state=pending` 留在子会话状态里（`agentscope_generate_reason=MAX_ITERATIONS`），框架**不补结果**；而 `enablePendingToolRecovery` 平台只给**父**智能体开（`SubagentDeclaration` 没有对应字段）→ 父编排下一次 `agent_send` 重进该子会话，框架前置校验直接抛 `Pending tool calls exist without results`，**整轮产出作废**（2026-09-30 实测：S1 子智能体 50 回合只落盘 1 个交付件，`truth/*` 与 `analysis_result.json` 全缺，重派即从零重做）。平台原有的 `SubagentSessionMaintenance` 能修这种状态，但**只在启动时 + 每天 04:30 跑**（还跳过 `isRunning` 的），救不了「子会话刚被中断、几十秒后父就 `agent_send` 回来」这段窗口。守卫复用同一套 `planRepair` 逻辑、搬到调用点（`onActing`）。<br>⚠ 两个必须保留的细节：①写回必须走 **CAS**（`saveIfVersion`）——`ReActAgent.activateSlotForContext` 在 store 版本号与内存 `stateCache` 一致时会**复用缓存**，普通 `save` 不涨版本号，改完会被缓存盖掉、修复静默失效；②实现 `MiddlewareBase` 而非 `HarnessRuntimeMiddleware`——后者会被 `filterCopyableMiddlewares` **复制进子智能体** |
+
+改完第 1 条要重新 `pnpm build` 出 `dist/frontend`；第 2~10 条改的是后端，要重新 `mvn package` 出 jar。
 
 ### 模型与读图的配置口径（v0.1.0）
 
