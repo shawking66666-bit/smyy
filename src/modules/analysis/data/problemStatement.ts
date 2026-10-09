@@ -23,6 +23,12 @@ export interface BuiltinAttachment {
 export interface BuiltinProblem {
   /** 对应原型题库的 id（core.ts 的 PROBLEMS） */
   protoId: string
+  /**
+   * 分析通道用的题目标识 —— 产物目录与会话映射按它区分。
+   * 原先是沙箱侧的映射表（problemMap.ts）提供，该表已随「删掉沙箱预留题目数据」
+   * 移除，改为题目自带；取值与原来一致，已有产物照旧读得回来。
+   */
+  caseId: string
   title: string
   /** 题面正文 —— 原样发给智能体 */
   text: string
@@ -87,6 +93,7 @@ const C2026_ATTACH: BuiltinAttachment[] = [
 const BUILTIN: Record<string, BuiltinProblem> = {
   p3: {
     protoId: 'p3',
+    caseId: '2026-C',
     title: '2026 年高教社杯全国大学生数学建模竞赛 C 题 · 微网与外部电网电力调控策略',
     text: C2026_TEXT,
     attachments: C2026_ATTACH,

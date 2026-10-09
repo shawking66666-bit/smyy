@@ -106,8 +106,8 @@ svg{display:block}
 .hero-reco .sec-head{margin-bottom:10px}
 .hero-reco .sec-head h2{font-size:17px}
 .hero-reco .sec-head .sub{font-size:12.5px}
-.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px}
-.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab}
+.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px;touch-action:pan-y}
+.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab;user-select:none}
 .car-track.grabbing{cursor:grabbing;transition:none}
 .car-track .pcard{flex:0 0 296px}
 .car-dots{display:flex;justify-content:center;gap:6px;margin-top:2px}
@@ -274,6 +274,11 @@ svg{display:block}
   content:"";position:absolute;left:-10%;bottom:-38%;width:120%;height:120%;border-radius:50%;
   background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.42),transparent 62%)
 }
+.pcard .cover-image{
+  position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;
+  z-index:1;transition:transform .25s ease
+}
+.pcard:hover .cover-image{transform:scale(1.04)}
 .pcard .cover svg{position:absolute;right:14px;top:14px;opacity:.9}
 .pcard .ptag{
   display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;
@@ -806,3 +811,97 @@ pre.code .c-str{color:#9BE0B4}
 .src-note { margin: 4px 0 10px; padding: 6px 10px; border-left: 3px solid var(--c-primary, #12a594); border-radius: 0 6px 6px 0; background: var(--blue-50, #effaf8); color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; }
 .src-note b { color: var(--ink, #0b2e36); }
 .an-meter { margin: 4px 0 0; color: var(--ink-3, #57727c); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* ==================================================================
+   真实动画通道样式（本轮新增）
+
+   演示模块一律用 iframe 挂载（内置外置页 / 真实生成的 blob HTML 都是），
+   而 .anim-frame 此前**没有任何样式** —— 全屏层里那个 iframe 一直是
+   浏览器默认的 300×150。这里把尺寸补上，两处挂载点各自约束：
+     ① 抽屉舞台 .stage 内：撑满宽度，按视口给一个够看的高度
+     ② 全屏层 .afs-stage 内：绝对定位铺满
+   ================================================================== */
+.stage .anim-frame { display: block; width: 100%; height: min(62vh, 560px); border: 0; border-radius: 9px; background: #F3FAFA; }
+.afs-stage .anim-frame { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; border-radius: 0; background: #F3FAFA; }
+
+/* ==================================================================
+   附件条样式（本轮新增）
+
+   附件条是 core.ts 运行时插进输入框内部（textarea 与工具条之间）的容器 ——
+   不改模板结构，也就不碰原型那 162 个函数依赖的 id。三种状态要一眼分得开：
+   待上传（文件还只在浏览器里）、上传中（正在送进会话）、已上传（智能体已经
+   读得到）。用户要能从颜色直接看出「到底传上去没有」。
+   ================================================================== */
+.attach-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.attach-strip:empty { display: none; }
+.composer > .attach-strip { padding: 2px 22px 6px; }
+.at-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 4px 6px 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink-2, #3d6570); font-size: 12px; cursor: pointer; }
+.at-chip i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c-warn, #e0a04a); flex-shrink: 0; }
+.at-chip.up i { background: var(--c-primary, #12a594); }
+.at-chip.ing i { background: var(--blue-400, #1e9fc4); animation: atPulse 1.05s ease-in-out infinite; }
+.at-chip.sel { border-color: var(--blue-400, #1e9fc4); box-shadow: 0 0 0 2px rgba(30,159,196,.18); }
+@keyframes atPulse { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
+.at-chip b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-chip .st { flex-shrink: 0; color: var(--ink-3, #57727c); font-size: 11px; }
+/* 题目文件与数据附件要一眼分得开 —— 前者是题面本身，后者只是补充材料 */
+.at-chip.prob { border-color: rgba(224,160,74,.55); background: rgba(224,160,74,.08); }
+.at-chip.prob em { flex-shrink: 0; padding: 0 5px; border-radius: 999px; background: rgba(224,160,74,.20); color: var(--c-gold-dark, #8a6313); font-style: normal; font-size: 10px; line-height: 15px; }
+.at-chip.bad { border-style: dashed; border-color: var(--line); background: transparent; color: var(--ink-3, #57727c); }
+.at-chip.bad i { background: var(--ink-3, #57727c); }
+.at-chip.bad .st { color: var(--c-gold-dark, #8a6313); }
+.at-chip button { flex-shrink: 0; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-3, #57727c); cursor: pointer; line-height: 16px; font-size: 13px; }
+.at-chip button:hover { background: var(--blue-100, #effaf8); color: var(--ink, #0b2e36); }
+
+/* ==================================================================
+   S2 进度浮窗样式（本轮新增）
+
+   动画生成是**与对话并行**的：进度不能占用对话区、也不该打断当前步骤，
+   所以放在右下角一个小浮窗里。与 .src-note 同理 —— 这些节点由 core.ts
+   在运行时插入，放不进 Vue 的 scoped 样式。
+   ================================================================== */
+.an-float { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: min(320px, 84vw); padding: 12px 14px; border: 1px solid var(--line, #d8e8e8); border-radius: 12px; background: var(--card, #fff); box-shadow: 0 10px 30px rgba(11, 46, 54, .14); }
+.an-float .anf-h { font-size: 13px; font-weight: 700; color: var(--ink, #0b2e36); }
+.an-float .anf-l { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.an-float .anf-n { margin: 6px 0 0; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.6; }
+.an-float .run-acts { margin-top: 8px; }
+
+/* ==================================================================
+   工作台左侧任务栏 + 顶栏左对齐（2026-10-08 改版）
+
+   改版缘由：任务列表原来挂在**首页**（一条常驻条 + 展开列表），但首页是入口页，
+   在那儿该看到的是「开始做题」，不是运维面板。现在整块搬进工作台，做成左侧竖列 ——
+   切任务、看阶段、暂停/删除都在一处，首页只留顶栏那个「工作台」入口。
+
+   节点由 Vue 渲染（v-for / v-if），样式仍写在这里：原型那 44K 样式是全局的，
+   放同一处才好一起调，也避免和 Vue 的 scoped 样式两套口径。
+   ================================================================== */
+.wside { flex: 0 0 236px; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line, #d8e8e8); background: var(--card, #fff); }
+.wside .ws-head { display: flex; align-items: center; gap: 8px; padding: 13px 14px 9px; color: var(--ink, #0b2e36); font-size: 13px; font-weight: 700; }
+.wside .ws-head b { padding: 1px 7px; border-radius: 999px; background: var(--blue-100, #effaf8); color: var(--c-primary, #0b6e68); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wside .ws-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+.ws-empty { padding: 4px 8px; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.75; }
+.ws-row { display: flex; align-items: flex-start; gap: 9px; padding: 9px 9px 8px; margin-bottom: 3px; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: .15s; }
+.ws-row:hover { background: var(--bg, #f3fafa); }
+.ws-row.on { border-color: var(--blue-200, #bfe6df); background: var(--blue-50, #effaf8); }
+.ws-dot { flex: 0 0 auto; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--line, #d8e8e8); }
+.ws-dot.live { background: var(--c-primary, #12a594); animation: wsPulse 1.4s ease-in-out infinite; }
+.ws-dot.paused { background: var(--c-gold, #e0a04a); }
+@keyframes wsPulse { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+.ws-row .ws-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ws-row .ws-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink, #0b2e36); font-size: 12.5px; font-weight: 600; }
+.ws-row .ws-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3, #57727c); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ws-acts { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; }
+.ws-act { padding: 2px 8px; border: 1px solid var(--line, #d8e8e8); border-radius: 999px; background: #fff; color: var(--ink-3, #57727c); font-size: 11px; line-height: 17px; cursor: pointer; white-space: nowrap; }
+.ws-act:hover { border-color: var(--c-primary, #12a594); color: var(--c-primary, #0b6e68); }
+.ws-act.hot { border-color: var(--c-warn, #c0392b); color: var(--c-warn, #c0392b); background: rgba(192, 57, 43, .06); }
+.ws-act[disabled] { opacity: .5; cursor: default; }
+
+/* 顶栏：状态徽标与操作按钮**贴最右**（撑开元素已挪到进度条之后，见 5e）。
+   三条保命规则：
+     · 进度条与题名可以让出空间（min-width 0 + 进度条 self-scroll），
+       六格进度条渲染出来时不会把右边这一排挤出可视区；
+     · 状态与操作不参与收缩 —— 它们被挤变形比空一行更难看；
+     · 收起产物仍在最末（它不是常显的，抽屉关上时是 display:none）。 */
+.wtop .steps { flex: 0 1 auto; min-width: 0; }
+.wtop .wt { min-width: 0; }
+.wtop .env-badge, .wtop .stag, .wtop .flow-tools { flex-shrink: 0; }

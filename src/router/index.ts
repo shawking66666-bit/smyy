@@ -12,7 +12,12 @@ import { useUserStore } from '@/modules/auth/stores/user'
  *     路由组件。路由在这里的作用是「可分享、可刷新、可前进后退」，
  *     视图切换仍由原型逻辑驱动（go() 里同步 URL，见 legacy/prototype/hooks.ts）。
  *  2. 沙箱模块（/sandbox/*）—— 独立多页模块，路径与改造前完全一致。
- *     它内部全部用路径跳转（没有命名路由依赖），所以合表不会影响它。
+     它内部全部用路径跳转（没有命名路由依赖），所以合表不会影响它。
+
+  沙箱工作台**不再有独立路由**：它以「站点内全屏层」的形态从首页里打开
+  （见 PrototypeShell.vue 的 .sb-layer），进入方式只有一个 —— 对话里生成
+  解题代码后点「进入沙箱运行」。这里只留两个可以被直接打开的沙箱子页：
+  产物浏览与文件编辑，供对话回执里的「在沙箱中查看产物」落脚。
  */
 const router = createRouter({
   history: createWebHashHistory(),
@@ -37,21 +42,13 @@ const router = createRouter({
     // ── 沙箱模块（路径原样保留；requiresAuth 是接入站点登录体系时新加的） ──
     // 沙箱的每个请求都带 Bearer 直连后端，未登录进来只会满屏 401，
     // 所以统一交给路由守卫拦在门口 —— 与 /mine、/work 同款，不在按钮上各自判断。
-    {
-      path: '/sandbox',
-      name: 'envList',
-      component: () => import('@/modules/sandbox/views/EnvListView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/sandbox/bench',
-      name: 'codeBench',
-      component: () => import('@/modules/sandbox/views/CodeBenchView.vue'),
-      meta: { requiresAuth: true },
-    },
+    // 环境列表页与代码台已随「删掉沙箱预留题目数据」一并移除；
+    // 工作台改由站点内全屏层承载，也没有独立路由。
+    // 工作台由代码生成后的「进入沙箱运行」按钮进入；problemId 使用当前
+    // 分析 CaseRef 的 caseId，确保与 S1/S2/S3 复用同一会话。
     {
       path: '/sandbox/work/:problemId',
-      name: 'workbench',
+      name: 'sandbox-work',
       component: () => import('@/modules/sandbox/views/WorkbenchView.vue'),
       props: true,
       meta: { requiresAuth: true },

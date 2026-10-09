@@ -74,24 +74,7 @@ def _missing() -> tuple[list[str], list[str]]:
     return required, optional
 
 
-def _fix_stdout_encoding() -> None:
-    """把 stdout/stderr 重设为 UTF-8。
-
-    本脚本整篇 print 中文，而平台 shell 的 locale 不可控（Windows 上是 GBK/OEM 码页，
-    Linux 上可能是 C/POSIX）。不重设的话中文会变乱码、甚至抛 UnicodeEncodeError 让脚本
-    在报告依赖状态之前就崩掉——那会让「缺依赖」这个信息完全传不出来。
-    与 render_animation.py / prepare_input.py / probe_inputs.py 里的同名函数保持一致。
-    """
-    for stream in (sys.stdout, sys.stderr):
-        if stream and hasattr(stream, "reconfigure"):
-            try:
-                stream.reconfigure(encoding="utf-8", errors="replace")
-            except Exception:  # noqa: BLE001
-                pass
-
-
 def main() -> int:
-    _fix_stdout_encoding()
     parser = argparse.ArgumentParser(description="Install or check mm-2 rendering dependencies")
     parser.add_argument("--check-only", action="store_true", help="只检查，不安装")
     args = parser.parse_args()

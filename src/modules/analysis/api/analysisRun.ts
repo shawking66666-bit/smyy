@@ -13,17 +13,18 @@
  *    一律按「以 case_id 结尾的分段」去匹配树里的真实 path。
  */
 
-import { parseAguiStream, runAgui } from '@/modules/sandbox/api/agui'
+import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/modules/sandbox/api/agui'
 import { fetchArtifactContent, fetchArtifactTree } from '@/modules/sandbox/api/artifact'
+import { registerInterrupts } from '@/modules/sandbox/api/pendingInterrupt'
+import type { AguiInterrupt } from '@/modules/sandbox/types/agui'
 import { AGENT_ID } from '@/modules/sandbox/config'
+import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/modules/analysis/normalize'
 import type { AguiEvent } from '@/modules/sandbox/types/agui'
 import type { ArtifactNode } from '@/modules/sandbox/types/sandbox'
 import type {
   AnalysisOutcome,
   AnalysisResult,
   ProblemAnalysisRequest,
-  ProblemContract,
-  SolutionMap,
 } from '@/modules/analysis/types'
 
 /** 产物文件名（相对 case_id 目录） */
@@ -79,9 +80,26 @@ const normPath = (p: string): string => p.replace(/\\/g, '/')
  */
 export function findArtifactByTail(files: ArtifactNode[], caseId: string, tail: string): ArtifactNode | null {
   const want = `/${tail}`
-  const exact = files.find((f) => normPath(f.path).endsWith(`/${caseId}${want}`))
-  if (exact) return exact
-  return files.find((f) => normPath(f.path).endsWith(want)) ?? null
+  const exact = files.filter((f) => normPath(f.path).endsWith(`/${caseId}${want}`))
+  if (exact.length) return latestOf(exact)
+  return latestOf(files.filter((f) => normPath(f.path).endsWith(want)))
+}
+
+/**
+ * 同名多份时取**最近修改**的那一份。
+ *
+ * 产物树是「本会话 + 全部子会话」合并出来的，同名文件并存是常态（例如
+ * `artifacts/<case>/truth/…` 与 `sub-xxxx/artifacts/<case>/truth/…`）。
+ * 早先取的是 `find()` 的第一个 —— 那取决于目录遍历顺序，可能挑到**旧的那份**，
+ * 于是页面展示的是上一版内容却装作是本轮的。按 mtime 取最新才符合「当前版」的语义。
+ * `updatedAt` 取不到（null）时按 0 参与比较，全取不到就退化成「取最后一个」。
+ */
+function latestOf(list: ArtifactNode[]): ArtifactNode | null {
+  let best: ArtifactNode | null = null
+  for (const n of list) {
+    if (!best || (n.updatedAt ?? 0) >= (best.updatedAt ?? 0)) best = n
+  }
+  return best
 }
 
 /** 从 analysis_result.json 的 primary_artifacts 里取产物名（结构宽松，字符串或对象都吃） */
@@ -127,6 +145,109 @@ export function pickReport(
   return candidates.length ? candidates[candidates.length - 1] : null
 }
 
+/**
+ * 只读会话产物、组装成一次结果。**不发 run、不碰模型**。
+ *
+ * 与 `runProblemAnalysis` 收产物那段是同一套判据，抽出来是为了让上层能**反复**来收：
+ * 「数学建模解答助手」是**异步编排型**智能体 —— 它把 S1 派给「题目解析智能体」
+ * （`agent_spawn` 同步等 120s 超时后转后台），本轮就先收尾把 SSE 流关掉，
+ * 产物要再等十几到二十几分钟才落盘。**流关掉 ≠ 活干完**。
+ * 所以流关掉之后，上层要能隔一会儿再来收一次，直到约定的产物出现。
+ *
+ * 约定的四份产物一份都没读到 → 返回 `null`（上层据此知道「还没写完」，继续等）。
+ * 产物层（后端）暂时不可用也按 `null` 处理 —— 宁可再试一次，不要误判成失败。
+ *
+ * @param since 只认「这个时刻之后落盘」的产物（毫秒）。传 0/undefined 表示不设限。
+ *              用来防止把上一次运行留下的同名产物当成本轮结果 —— 本次是**等这一轮**的产物。
+ */
+export async function harvestAnalysis(
+  caseId: string,
+  threadId: string,
+  since = 0,
+): Promise<AnalysisOutcome | null> {
+  let files: ArtifactNode[]
+  try {
+    files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
+  } catch {
+    return null
+  }
+  if (!files.length) return null
+
+  const fresh = (node: ArtifactNode): boolean =>
+    !since || node.updatedAt == null || node.updatedAt >= since
+
+  const artifacts: string[] = []
+  const read = async (tail: string): Promise<string> => {
+    const node = findArtifactByTail(files, caseId, tail)
+    if (!node || !fresh(node)) return ''
+    try {
+      const got = await fetchArtifactContent(AGENT_ID, threadId, node.path)
+      artifacts.push(node.path)
+      return got?.content ?? ''
+    } catch {
+      // 单个文件读不到不算整次失败 —— 其余产物照用
+      return ''
+    }
+  }
+
+  const rawContract = await read(FILE_CONTRACT)
+  const rawSolution = await read(FILE_SOLUTION)
+  const rawResult = await read(FILE_RESULT)
+
+  const jsonContract = parseJsonLoose<unknown>(rawContract)
+  const jsonSolution = parseJsonLoose<unknown>(rawSolution)
+  const jsonResult = parseJsonLoose<unknown>(rawResult)
+
+  /* 报告文件名带版本号，得先拿到 analysis_result.json 才知道取哪一份 */
+  const reportNode = pickReport(files, caseId, jsonResult as AnalysisResult | null)
+  let report = ''
+  if (reportNode && fresh(reportNode)) {
+    try {
+      report = (await fetchArtifactContent(AGENT_ID, threadId, reportNode.path))?.content ?? ''
+      if (report) artifacts.push(reportNode.path)
+    } catch {
+      report = ''
+    }
+  }
+
+  /* 智能体自报「还在跑」时不能算收到 —— 它可能先落一份占位 result 再补内容 */
+  const rawStatus = isRecord(jsonResult) ? jsonResult['status'] : undefined
+  if (typeof rawStatus === 'string' && /^(EXECUTING|RUNNING|IN_PROGRESS|PENDING)$/i.test(rawStatus.trim())) {
+    return null
+  }
+
+  /* 适配放在报告之后：contract 的材料清单 / 假设 / 符号表要从报告表格里抽 */
+  const contract = normalizeContract(jsonContract, report)
+  const solutionMap = normalizeSolutionMap(jsonSolution)
+  const result = normalizeResult(jsonResult)
+  if (!contract && !solutionMap && !result && !report) return null
+
+  return {
+    status: statusOf(result, !!(contract || solutionMap || report)),
+    caseId,
+    contract,
+    solutionMap,
+    result,
+    report,
+    replyText: '',
+    artifacts,
+  }
+}
+
+/**
+ * 由 `analysis_result.json` 的自报状态定档；它没说话（或说了个没见过的词）时，
+ * 按「有产物就算 PARTIAL」兜底。
+ *
+ * FAILED 与 BLOCKED 一律折成 BLOCKED —— 上层靠这个决定要不要回落内置剧本，
+ * 「捡到零散产物」不能宣称完成。
+ */
+function statusOf(result: AnalysisResult | null, hasSide: boolean): AnalysisOutcome['status'] {
+  if (result?.status === 'COMPLETED') return 'COMPLETED'
+  if (result?.status === 'BLOCKED' || result?.status === 'FAILED') return 'BLOCKED'
+  if (result?.status === 'PARTIAL') return 'PARTIAL'
+  return hasSide ? 'PARTIAL' : 'BLOCKED'
+}
+
 /** 宽松解析 JSON —— 智能体可能给出带 ``` 围栏的文本 */
 export function parseJsonLoose<T>(raw: string): T | null {
   if (!raw) return null
@@ -156,8 +277,37 @@ export interface RunAnalysisOptions {
   runId: string
   /** 最长等待（毫秒）。超时按失败处理，由上层回落内置剧本 */
   timeoutMs?: number
+  /** 本次开始时间（毫秒），用于排除会话内旧产物 */
+  since?: number
+  /** 只做第 n 问（1 基）；缺省为全范围 */
+  only?: number
   signal?: AbortSignal
   onProgress?: (p: AnalysisProgress) => void
+  /**
+   * 原始 AG-UI 事件回调（每个事件一次）。
+   *
+   * 为什么要单开这个：`onProgress` 只给「长度 + 次数」这类统计量，够画进度条，
+   * 但画不出对话 —— 而在平台那边看得见的「思考了多久、跑了什么工具、逐段说了
+   * 什么」，全部只存在于事件本身里。把流**原样**交出去，渲染那一层（live 模块）
+   * 自己决定做成什么样。
+   *
+   * ⚠️ 回调里不要做重活：它跑在 SSE 解析的同步路径上。
+   */
+  onEvent?: (ev: AguiEvent) => void
+}
+
+/**
+ * 「本轮只做第几问」。
+ *
+ * 为什么要有这个：真机实测发现，「数学建模解答助手」在**全范围**模式下给每一问
+ * 的篇幅是有限的（四问版里单问只占约 30 行），而**明确只让它做一问**时，
+ * 它会写到 700+ 行 / 76 KB —— 深度差 20 倍以上。它的子智能体定义里也写着
+ * 「若父任务明确要求只分析单一问题，可只加载与该问题直接相关的 Skill」。
+ * 所以单问模式不是「省事」，是**用户想要更深的这一问**时的正路。
+ */
+export interface PromptScope {
+  /** 只做第 n 问（1 基：1 = 问题一） */
+  only?: number
 }
 
 /**
@@ -168,29 +318,71 @@ export interface RunAnalysisOptions {
  * `mm-0-路径与会话隔离` / `mm-0-产物交接协议` 落盘。所以这条消息只给三样：
  *   1. 题面与附件清单（它的 S0 输入）
  *   2. 期望的产物名与目录（它的 S1 出口）
- *   3. 「附件内容没提供」这件事实（它的硬约束「缺件即停」明令不得用示例数据顶替）
+ *   3. **附件到没到位**这件事实：真上传了的写「已上传、可直接读取」，只有名字的
+ *      写「未随请求提供内容」—— 它那条「缺件即停」的硬约束明令不得用示例数据顶替，
+ *      所以这个口径含糊不得，两侧必须一致（见 flow.buildRequest 与 CaseAttachment.uploaded）
  *
  * **不**替它定 case_id（它会按 `YYYYMMDD_题目标识_短随机码` 自编，站点靠文件名取产物），
  * 也**不**要它发闸门 —— 本站点是自动发起的一次 run，不是人机来回。
  */
-export function buildAnalysisPrompt(req: ProblemAnalysisRequest): string {
+export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptScope = {}): string {
+  const anyUploaded = req.attachments.some((a) => a.uploaded)
+  const anyMissing = req.attachments.some((a) => !a.uploaded)
+  /** 题面是不是由题目文件承担（用户只传了文件、没写题面文字） */
+  const anyPaper = req.attachments.some((a) => a.role === 'problem' && a.uploaded)
+  const attachHead = !req.attachments.length
+    ? '## 附件清单'
+    : anyUploaded && anyMissing
+      ? '## 附件清单（部分已上传到本会话工作区、部分只有名字）'
+      : anyUploaded
+        ? '## 附件清单（已上传到本会话工作区）'
+        : '## 附件清单（只有名字，内容未随本次请求提供）'
   const attachLines = req.attachments.length
     ? req.attachments
-        .map((a, i) => `${i + 1}. ${a.name}（attachment_id: ${a.attachment_id}，本次未随请求提供内容）`)
+        .map((a, i) => {
+          /* 题目文件要标出来：它是题面，不是补充材料 —— 智能体先读哪一份，
+             取决于这里写没写清 */
+          const tag = a.role === 'problem' ? '题目文件，' : ''
+          return a.uploaded
+            ? `${i + 1}. ${a.name}（${tag}attachment_id: ${a.attachment_id}，已上传到本会话工作区，可直接读取）`
+            : `${i + 1}. ${a.name}（${tag}attachment_id: ${a.attachment_id}，本次未随请求提供内容）`
+        })
         .join('\n')
     : '（本题没有附件）'
+
+  const only = scope.only
+  const scopeLines = only
+    ? [
+        '## 本轮范围（重要）',
+        `本轮**只做问题 ${only}**，其余问题不要展开 ——`,
+        `- 产物的 \`questions\` 数组只含这一问题；其余问题在 \`scope.out_of_scope\` 里登记为「本轮不展开」即可。`,
+        '- 这一问要做到**可落地到编码**的深度：输入与缺件、决策粒度、假设与符号、目标函数与约束逐条编号、求解器选型与理由、可量化的验收判据。',
+        '- 其余问题最多用一句话指出与本题的依赖关系，**不要**顺手把它们的路线也写了。',
+        '',
+      ]
+    : []
+
   return [
     '这是一道数学建模赛题，请做**题目分析**（S1 阶段）：题目契约、子问题依赖与模型路线。',
     '',
     '## 题面',
-    req.problem.text,
+    req.problem.text?.trim()
+      ? req.problem.text
+      : anyPaper
+        ? '（本题没有另附题面文字 —— 题目要求全部在下面标为「题目文件」的附件里，请先读它们）'
+        : '（未提供题面）',
     '',
-    '## 附件清单（只有名字，内容未随本次请求提供）',
+    attachHead,
     attachLines,
     '',
+    ...scopeLines,
     '## 本次的边界',
     '- 只做题意分析与建模路线，**不求解、不写代码、不生成动画**。',
-    '- 附件内容没有提供：按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。',
+    anyUploaded && !anyMissing
+      ? '- 附件已上传到本会话工作区：先读文件再用里面的数据，**不要**用示意数据顶替；读不到的按缺件如实登记。'
+      : anyUploaded
+        ? '- 已上传的附件请直接读取；只有名字没给内容的那些，按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。'
+        : '- 附件内容没有提供：按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。',
     '- 本次由站点自动发起，**不需要发闸门表单**；确有需要用户拍板的事，写进产物里说明即可。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/` 下）',
@@ -222,6 +414,34 @@ function toolNameOf(ev: AguiEvent): string {
 }
 
 /**
+ * 从流事件里挖错误文案。
+ *
+ * 平台把「拒绝」写成一个自定义事件：`{type:'RAW', event:{error:'该会话有正在执行的任务…'}}`，
+ * 也可能直接给 `message`。字段名不统一，挨个试。
+ */
+function errorTextOf(ev: AguiEvent): string {
+  for (const k of ['message', 'error']) {
+    const v = ev[k]
+    if (typeof v === 'string' && v) return v
+  }
+  const inner = ev['event']
+  if (isRecord(inner)) {
+    for (const k of ['error', 'message']) {
+      const v = inner[k]
+      if (typeof v === 'string' && v) return v
+    }
+  }
+  return ''
+}
+
+/** 没抛流内错误时，用超时 / 异常本身给个说法 */
+function reasonOf(e: unknown, timedOut: boolean, timeoutMs: number): string {
+  if (timedOut) return `等待超过 ${Math.round(timeoutMs / 60000)} 分钟仍没有完整结果，已放弃等待`
+  if (e instanceof Error && e.message) return e.message
+  return '调用失败（原因未明）'
+}
+
+/**
  * 跑一次分析：发请求 → 读流 → 收产物。
  *
  * 失败（网络、401、超时、产物全缺）一律返回 `status: 'BLOCKED'` 的结果，
@@ -249,12 +469,22 @@ export async function runProblemAnalysis(
   const ctl = new AbortController()
   const onOuterAbort = (): void => ctl.abort()
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true })
-  const timer = window.setTimeout(() => ctl.abort(), timeoutMs)
+  if (opts.signal?.aborted) ctl.abort()
+  let timedOut = false
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    ctl.abort()
+  }, timeoutMs)
 
   let text = ''
   let toolCalls = 0
   let lastTool = ''
   let interrupted = false
+  let pending: AguiInterrupt[] = []
+  /* 流内自报的错误原因。平台的拒绝（同会话已有活跃 run 等）是以事件形式写在流里的，
+     HTTP 依然是 200、流也会正常收尾 —— 不认它，页面就只剩一句「没有返回结果」 */
+  let streamError = ''
+  let finished = false
 
   try {
     const res = await runAgui(
@@ -263,7 +493,7 @@ export async function runProblemAnalysis(
         threadId: opts.threadId,
         runId: opts.runId,
         // id 不是可选项：后端 RunAgentInput 反序列化缺 id 直接 400
-        messages: [{ id: `u-${opts.runId}`, role: 'user', content: buildAnalysisPrompt(req) }],
+        messages: [userMessage(`u-${opts.runId}`, buildAnalysisPrompt(req, { only: opts.only }))],
       },
       ctl.signal,
     )
@@ -272,6 +502,8 @@ export async function runProblemAnalysis(
       res,
       (ev) => {
         const type = String(ev['type'] ?? '')
+        /* 先把原始事件交出去（对话区实时渲染用），再走下面的统计 */
+        opts.onEvent?.(ev)
         if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
           const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
           if (delta) text += delta
@@ -281,81 +513,62 @@ export async function runProblemAnalysis(
           const n = toolNameOf(ev)
           if (n) lastTool = n
         }
-        if (/RUN_FINISHED/i.test(type)) {
+        if (type === 'RUN_FINISHED') {
+          finished = true
           const outcome = ev['outcome']
           if (isRecord(outcome) && outcome['type'] === 'interrupt') interrupted = true
         }
+        if (type === 'RUN_ERROR' || (type === 'RAW' && isRecord(ev['event']) && typeof ev['event']['error'] === 'string')) {
+          const msg = errorTextOf(ev)
+          if (msg) streamError = msg
+        }
+        const forms = extractInterrupts(ev)
+        if (forms.length) { pending = forms; interrupted = true }
+        streamError ||= runEventError(ev)
         opts.onProgress?.({ textLength: text.length, toolCalls, lastTool })
       },
       ctl.signal,
     )
-  } catch {
-    // 网络 / 401 / 超时：按失败回落，不把异常抛给页面
+  } catch (e) {
+    // 网络 / 401 / 超时 / 流解析异常：按失败回落，不把异常抛给页面 ——
+    // 但原因得留着，页面上必须说得出「为什么」
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
-    return { ...empty, replyText: text }
+    return { ...empty, replyText: text, failureNote: streamError || reasonOf(e, timedOut, timeoutMs) }
   } finally {
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
   }
 
-  /* ── 收产物 ───────────────────────────────────────────────── */
-  const artifacts: string[] = []
-  let contract: ProblemContract | null = null
-  let solutionMap: SolutionMap | null = null
-  let result: AnalysisResult | null = null
-  let report = ''
-
-  try {
-    const tree = await fetchArtifactTree(AGENT_ID, opts.threadId)
-    const files = flattenArtifacts(tree)
-    const read = async (tail: string): Promise<string> => {
-      const node = findArtifactByTail(files, caseId, tail)
-      if (!node) return ''
-      try {
-        const got = await fetchArtifactContent(AGENT_ID, opts.threadId, node.path)
-        artifacts.push(node.path)
-        return got?.content ?? ''
-      } catch {
-        // 单个文件读不到不算整次失败 —— 其余产物照用
-        return ''
-      }
+  if (interrupted && !streamError && !ctl.signal.aborted) {
+    try {
+      if (!pending.length) throw new Error('未返回可用的确认表单')
+      await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId)
+    } catch (e) {
+      streamError = '待确认表单登记失败：' + (e instanceof Error ? e.message : String(e))
     }
-
-    const rawContract = await read(FILE_CONTRACT)
-    const rawSolution = await read(FILE_SOLUTION)
-    const rawResult = await read(FILE_RESULT)
-
-    contract = parseJsonLoose<ProblemContract>(rawContract)
-    solutionMap = parseJsonLoose<SolutionMap>(rawSolution)
-    result = parseJsonLoose<AnalysisResult>(rawResult)
-
-    /* 报告文件名带版本号，得先拿到 analysis_result.json 才知道取哪一份 */
-    const reportNode = pickReport(files, caseId, result)
-    if (reportNode) {
-      try {
-        const got = await fetchArtifactContent(AGENT_ID, opts.threadId, reportNode.path)
-        report = got?.content ?? ''
-        if (report) artifacts.push(reportNode.path)
-      } catch {
-        // 正文读不到不算整次失败 —— JSON 契约还在，上层照样能渲染
-        report = ''
-      }
-    }
-  } catch {
-    // 产物层不可用：只要流里有文本，就按 PARTIAL 交回去，至少不空手
+  }
+  if (streamError || interrupted || !finished || ctl.signal.aborted) {
+    return { ...empty, replyText: text, failureNote: streamError || (interrupted
+      ? '智能体需要人工确认，请到沙箱对话处理待确认表单'
+      : !finished ? '分析流意外断开，未收到 RUN_FINISHED' : '分析请求已取消') }
   }
 
-  const hasAny = !!(contract || solutionMap || result || report)
-  let status: AnalysisOutcome['status'] = 'BLOCKED'
-  if (result?.status === 'COMPLETED') status = 'COMPLETED'
-  else if (result?.status === 'PARTIAL') status = 'PARTIAL'
-  // FAILED 与 BLOCKED 一律按「没做成」处理：即便捡到零散产物，也不宣称完成
-  else if (result?.status === 'BLOCKED' || result?.status === 'FAILED') status = 'BLOCKED'
-  else if (hasAny || text) status = hasAny ? 'PARTIAL' : 'BLOCKED'
+  /* ── 收产物 ───────────────────────────────────────────────── */
+  /* 注意：这一收**不代表活干完了**。异步编排型智能体（总控 → 子智能体）在这条流
+     关闭时往往才刚把 S1 派出去。上层（flow.start）拿到 BLOCKED 后要继续等，
+     见 harvestAnalysis() 的说明。这里只负责「本轮流关掉时顺手看一眼」。 */
+  const harvested = await harvestAnalysis(caseId, opts.threadId, opts.since ?? 0)
+
+  const failureNote = streamError || undefined
+  if (!harvested) {
+    /* 流里报过错（例如被并发守卫拒绝）却没拿到东西 —— 把原因带给页面 */
+    return { ...empty, replyText: text, failureNote }
+  }
 
   // 中断没被处理掉时不能宣称完成 —— 那是「等用户确认」，不是「分析完了」
-  if (interrupted && status === 'COMPLETED') status = 'PARTIAL'
+  const status: AnalysisOutcome['status'] =
+    interrupted && harvested.status === 'COMPLETED' ? 'PARTIAL' : harvested.status
 
-  return { status, caseId, contract, solutionMap, result, report, replyText: text, artifacts }
+  return { ...harvested, status, replyText: text, failureNote }
 }

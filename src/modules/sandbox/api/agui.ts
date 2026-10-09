@@ -15,9 +15,30 @@
  */
 
 import { httpStream } from '@/modules/sandbox/api/http'
-import type { AguiEvent, AguiInterrupt, AguiRunRequest } from '@/modules/sandbox/types/agui'
+import type { AguiEvent, AguiInterrupt, AguiRunRequest, AguiMessage } from '@/modules/sandbox/types/agui'
 
 export type { AguiEvent }
+
+/** 对齐 agent-platform/frontend/src/api/agui.ts 的 RunAgentInput。 */
+export function userMessage(id: string, text: string): AguiMessage {
+  return { id, role: 'user', content: [{ type: 'text', text }] }
+}
+
+/** 后端有时以 HTTP 200 + 运行错误事件表示请求失败。 */
+export function runEventError(event: AguiEvent): string {
+  const type = String(event.type || '').toUpperCase()
+  const outcome = event['outcome']
+  const finishError = type === 'RUN_FINISHED' && !!outcome &&
+    typeof outcome === 'object' && (outcome as { type?: string }).type === 'error'
+  const rawError = type === 'RAW' && !!event['event'] &&
+    typeof event['event'] === 'object' && typeof (event['event'] as Record<string, unknown>)['error'] === 'string'
+  if (type !== 'RUN_ERROR' && !finishError && !rawError) return ''
+  const raw = event['event']
+  const fields: unknown[] = [event['message'], event['error'],
+    raw && typeof raw === 'object' ? (raw as Record<string, unknown>)['error'] : null,
+    outcome && typeof outcome === 'object' ? (outcome as Record<string, unknown>)['message'] : null]
+  return fields.find((v): v is string => typeof v === 'string' && !!v) || '智能体运行失败'
+}
 
 /** 发起一次 AG-UI run（或 resume），返回原始 Response 供读流 */
 export function runAgui(
@@ -49,9 +70,14 @@ export async function parseAguiStream(
   const decoder = new TextDecoder()
   let buffer = ''
 
+  const cancelled = (): DOMException => new DOMException('运行已停止', 'AbortError')
+  const onAbort = (): void => { void reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort, { once: true })
   try {
+    if (signal?.aborted) { onAbort(); throw cancelled() }
     for (;;) {
       const { done, value } = await reader.read()
+      if (signal?.aborted) throw cancelled()
       if (done) break
 
       buffer += decoder.decode(value, { stream: true })
@@ -63,12 +89,15 @@ export async function parseAguiStream(
         if (line) processJsonLine(line, onEvent)
       }
 
-      if (signal?.aborted) break
+      if (signal?.aborted) throw cancelled()
     }
 
+    buffer += decoder.decode()
     // 收尾：处理最后一段没有换行符的残留
     if (buffer.trim()) processJsonLine(buffer.trim(), onEvent)
   } finally {
+    signal?.removeEventListener('abort', onAbort)
+    await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
 }
@@ -82,17 +111,32 @@ export function processJsonLine(line: string, onEvent: (event: AguiEvent) => voi
   const first = jsonStr.charCodeAt(0)
   if (first !== 123 /* { */ && first !== 91 /* [ */) return
 
+  let event: AguiEvent
   try {
-    onEvent(JSON.parse(jsonStr) as AguiEvent)
+    event = JSON.parse(jsonStr) as AguiEvent
   } catch {
-    // 格式错误行忽略，避免整条流中断
+    return // 格式错误行忽略；回调异常不能被误吞。
   }
+  if (event && typeof event === 'object' && !Array.isArray(event)) onEvent(event)
 }
 
 /** 从 run 结束事件里取中断列表（HITL） */
 export function extractInterrupts(event: AguiEvent): AguiInterrupt[] {
-  const outcome = event['outcome'] as { type?: string; interrupts?: AguiInterrupt[] } | undefined
-  if (!outcome) return []
-  if (outcome.type && outcome.type !== 'interrupt') return []
-  return Array.isArray(outcome.interrupts) ? outcome.interrupts : []
+  const outcome = event['outcome'] as { type?: string; interrupts?: unknown } | undefined
+  if (outcome?.type && outcome.type !== 'interrupt') return []
+
+  // RUN_FINISHED is the canonical shape. A few starter versions put the
+  // array directly on the event, so accept that shape as well without making
+  // the stream parser version-dependent.
+  const raw = Array.isArray(outcome?.interrupts)
+    ? outcome.interrupts
+    : Array.isArray(event['interrupts'])
+      ? event['interrupts']
+      : []
+
+  return raw.filter((item): item is AguiInterrupt => {
+    if (!item || typeof item !== 'object') return false
+    const value = item as Record<string, unknown>
+    return typeof value['id'] === 'string' || typeof value['interruptId'] === 'string'
+  })
 }

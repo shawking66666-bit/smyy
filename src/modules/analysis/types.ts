@@ -185,6 +185,10 @@ export interface ProblemAnalysisRequest {
     content?: string | null
     path?: string | null
     media_type?: string | null
+    /** 站点侧增补：文件已真上传到本会话工作区（不是只有名字） */
+    uploaded?: boolean
+    /** 站点侧增补：'problem' = 题目文件（题面本身）／'data' = 数据附件 */
+    role?: 'problem' | 'data'
   }>
   data_descriptions?: Array<Record<string, unknown>>
   user_constraints?: string[]
@@ -202,6 +206,14 @@ export interface AnalysisOutcome {
   report: string
   /** 助手在流里输出的文本（产物缺失时的兜底展示） */
   replyText: string
+  /**
+   * 没拿到结果时的**真实原因**（HTTP 状态、平台回的错误事件、超时…）。
+   *
+   * 平台把「同会话已有活跃 run」这类拒绝包成 HTTP 200 + 一个 RAW 错误事件，
+   * request 层面看不出任何异常；早先这里只写「没有返回可用的分析结果」，
+   * 排查时完全无从下手。有就照实带出去。
+   */
+  failureNote?: string
   /** 实际读到的产物路径，逐条列出，便于使用者核对 */
   artifacts: string[]
 }

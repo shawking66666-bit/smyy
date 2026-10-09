@@ -40,7 +40,13 @@ public class PendingFormInterruptStore {
             String toolCallId,
             String toolName,
             String toolInput,
-            String createdAt) {
+            String createdAt,
+            String runId) {
+        /** Compatibility with wakeup registrars and older clients using agentId as runId. */
+        public PendingFormInterrupt(String interruptId, String replyId, String toolCallId,
+                                    String toolName, String toolInput, String createdAt) {
+            this(interruptId, replyId, toolCallId, toolName, toolInput, createdAt, null);
+        }
     }
 
     private static String key(String agentId, String userId, String sessionId) {
@@ -49,6 +55,11 @@ public class PendingFormInterruptStore {
 
     /** 上报/更新一条（按 toolCallId 覆盖）。 */
     public void put(String agentId, String userId, String sessionId, PendingFormInterrupt interrupt) {
+        if (interrupt.runId() == null || interrupt.runId().isBlank()) {
+            interrupt = new PendingFormInterrupt(interrupt.interruptId(), interrupt.replyId(),
+                    interrupt.toolCallId(), interrupt.toolName(), interrupt.toolInput(),
+                    interrupt.createdAt(), agentId);
+        }
         byKey.computeIfAbsent(key(agentId, userId, sessionId), k -> new ConcurrentHashMap<>())
                 .put(interrupt.toolCallId(), interrupt);
     }

@@ -16,10 +16,10 @@ description: 把已解析的赛题输入（题面 + 附件事实）映射为 sce
 | 输入形态 | 动作 |
 |---|---|
 | 已经是「题目目录 + `附件/`」结构 | 直接跑下面的 `probe_inputs.py` |
-| 平台聊天上传的平铺文件（`uploads/` 下一堆散文件） | **先整备**（只复制归类、不改内容）：`<RUN> prepare_input.py --pdf <题目.pdf> --title <题名> --out-dir <会话>/input <附件文件…>`，产出 `<会话>/input/<题名>/` 与 `input_manifest.json` |
+| 平台聊天上传的平铺文件（`uploads/` 下一堆散文件） | **先整备**（只复制归类、不改内容）：`<MM2_SCRIPTS>\run.cmd prepare_input.py --pdf <题目.pdf> --title <题名> --out-dir <会话>/input <附件文件…>`，产出 `<会话>/input/<题名>/` 与 `input_manifest.json` |
 
 ```
-<RUN> probe_inputs.py --problem "<题目目录或题目 PDF 的绝对路径>" --out-dir "<运行态根>/<自身会话目录>/analysis"
+<MM2_SCRIPTS>\run.cmd probe_inputs.py --problem "<题目目录或题目 PDF 的绝对路径>" --out-dir "<运行态根>\<自身会话目录>\analysis"
 ```
 
 `<MM2_SCRIPTS>` 的探测方法见 `mm-0-路径与会话隔离` 第四节（脚本路径因部署而异，首次使用必须先探测）。

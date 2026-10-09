@@ -44,15 +44,15 @@ cp -r 数学建模解答助手 "<workspace-root>/agents/"
 | `artifacts` 登记口径改为**运行态根相对路径**（`<会话目录>/<相对路径>`），否则平台核对不到 | 三个 subagent + `mm-0` |
 | 补 `[进度]` 行与 `[HITL_REQUIRED]` 口径 | 三个 subagent + `mm-0` |
 | 题目解析智能体补 `read_image`/`execute`/`grep_files`/`glob_files`（原来只有 3 个工具，**读不了 PDF/xlsx**） | `题目解析智能体.md` |
-| 补执行环境说明；**宿主自适应**（Windows 受限 cmd / POSIX `sh`）与 `<RUN>` 占位符 | 三个 subagent + `mm-0` |
+| 补执行环境说明（受限 cmd.exe、假 PATH、GBK 控制台、多引号命令行失败） | 三个 subagent + `mm-0` |
 | 明确 `schemas/` 运行时读不到，契约字段以 Skill 为准 | `题目解析智能体.md` + `AGENTS.md` |
 | 术语统一：动画生成智能体 → **分析动画智能体**；新增输入契约（消费已审核分析产物，不再自行解题） | `分析动画智能体.md` |
 
 ## 平台约束备忘（踩过的坑，别再走一遍）
 
 - **脚本必须放在某个 Skill 目录下**：平台只把 `skills/` 物化到 `<运行态根>/.harness/skills/`，方案里设想的顶层 `tools/` 目录在 shell 里不可达。
-- **`python` 不在 PATH 上**（平台只注入固定的 `PATH`，`inheritEnv=false`），跑脚本一律经 **`<RUN>`** —— 它是宿主相关占位符，Windows 展开为 `<MM2_SCRIPTS>\run.cmd`、Linux/macOS 为 `sh <MM2_SCRIPTS>/run.sh`；定义见 `skills/mm-0-路径与会话隔离` §4.2。它会按候选清单自动挑一个已装依赖的解释器；`python_path.txt` 可覆盖（**机器专属，别跨机拷**）。
-- 包装脚本的行尾/编码要求（`.cmd` 纯 ASCII+CRLF、`.sh` 纯 ASCII+LF）属**维护者须知**，见 `skills/mm-0-路径与会话隔离` 末尾。
+- **`python` 不在 PATH 上**（平台只注入假的 POSIX `PATH`，`inheritEnv=false`），跑脚本一律经 `mm-2-Web动画实现规范/scripts/run.cmd`（自动挑已装依赖的解释器）；`python_path.txt` 可覆盖解释器选择。
+- **`.cmd` 必须纯 ASCII + CRLF**：cmd.exe 按 OEM 码页（GBK）读批处理，中文注释会被解成乱码并当命令执行。
 - **定义区只读**：`AGENTS.md`/`skills/`/`subagents/` 读得到、写不了；`schemas/`、`examples/` 没有可寻址的绝对路径，运行时等于读不到。
 - **上传的附件名会丢中文**（`附件1.xlsx` → `<uuid>-1.xlsx`），配对要用附件列表接口拿原始文件名。
 

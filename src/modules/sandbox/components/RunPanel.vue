@@ -163,7 +163,7 @@ function fmtMs(ms: number): string {
   }
 
   &.warn {
-    background: #fdf6e9;
+    background: var(--c-warn-soft);
     color: var(--c-warn-ink);
   }
 }
@@ -197,7 +197,7 @@ function fmtMs(ms: number): string {
 .raw-tag {
   padding: 0 6px;
   border-radius: var(--radius-sm);
-  background: #fdf6e9;
+  background: var(--c-warn-soft);
   color: var(--c-warn-ink);
   font-size: 10px;
 }

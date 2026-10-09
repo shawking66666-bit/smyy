@@ -21,7 +21,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 ## 二、渲染
 
 ```
-<RUN> render_animation.py --scene-map "<运行态根>/<自身会话目录>/analysis/scene_map.json" --problem "<题目目录或题目 PDF 的绝对路径>" --facts "<probe_inputs.py 的 --out-dir 下的 facts.json 绝对路径>" --out-dir "<运行态根>/<自身会话目录>/animation"
+<MM2_SCRIPTS>\run.cmd render_animation.py --scene-map "<运行态根>\<自身会话目录>\analysis\scene_map.json" --problem "<题目目录或题目 PDF 的绝对路径>" --facts "<probe_inputs.py 的 --out-dir 下的 facts.json 绝对路径>" --out-dir "<运行态根>\<自身会话目录>\animation"
 ```
 
 - `--facts` **必须显式传入** `probe_inputs.py` 产出的那份，保证与场景映射用的是同一批事实。它的位置**由 `probe_inputs.py --out-dir` 决定，不固定在 `truth/` 下**——实测落在 `analysis/facts.json`。路径取父任务注入或上游 `artifacts` 登记的实际值，别按文件名猜目录。
@@ -53,13 +53,14 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 闸门报错时**改 scene_map，不要改闸门、不要改模板、不要手写 HTML**。注意：结构类的缺失（少幕、少块、档名不对）会被 `deck_enricher` 自动补齐，能落到闸门上的基本是**内容问题**，必须回场景映射修。
 
-## 四、依赖与环境
+## 四、依赖与环境（这台机器上的实测结论）
 
-- **`python` 不在 PATH 上**：平台给 shell 的 `PATH` 被固定成 `/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin` 且 `inheritEnv=false`，所以**两种宿主**上 `python` / `py` 都解析不到（Linux 上 `/usr/bin/python3` 能解析到，但那是系统解释器、通常没装渲染依赖）。因此**不要直接敲 `python xxx.py`**，一律走 `<RUN>`（定义见 `mm-0-路径与会话隔离` §4.2）：它按候选清单探测解释器，优先挑已装齐依赖的那个。
-- **shell 视宿主而变**：Windows 上是受限 cmd.exe（`find`/`ls`/`where`/`grep`/`bash` 不可用，列目录用 `dir /b`）；Linux/macOS 上是 `sh -c`（都可用）。**所以查路径一律用文件工具 `glob_files`／`list_files`**，不要写依赖某一侧 shell 的探测命令。
+- **`python` 不在 PATH 上**：平台给 shell 的 `PATH` 被固定成 `/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin` 且 `inheritEnv=false`，`python` / `py` 都解析不到。因此**不要直接敲 `python xxx.py`**，一律走 `run.cmd`（见 `mm-0-路径与会话隔离` §4.2）：它按候选清单探测解释器，优先挑已装齐依赖的那个。
+- **shell 是受限 cmd.exe**：`find`/`ls`/`where`/`bash`/`grep` 不可用；列目录用 `dir /b`，查路径用文件工具 `glob_files`。
 - 依赖：`python-docx`、`openpyxl`、`pymupdf`、`latex2mathml`（`pypdf` 仅在缺 `pymupdf` 时才需要，见 `requirements.txt`）。
-- 补齐依赖：`<RUN> install_deps.py`；只想看缺什么就加 `--check-only`。
-- Python 3.8+；脚本自行把 stdout/stderr 重设为 UTF-8（`reconfigure`），**不依赖宿主 locale**。
+- 补齐依赖：`<MM2_SCRIPTS>\run.cmd install_deps.py`；只想看缺什么就加 `--check-only`。
+- **`run.cmd` 必须保持纯 ASCII + CRLF 行尾**（给维护者）：cmd.exe 按系统 OEM 码页（中文 Windows 是 GBK）读 `.cmd`，UTF-8 中文注释会被解成乱码、`rem` 失效、乱码碎片被当命令执行；LF 行尾则会让 `goto`/标签解析出问题。改这个文件后请自查：无 >127 的字节、行尾是 `\r\n`。
+- Python 3.8+；脚本已处理 Windows 控制台编码（`reconfigure` 到 UTF-8）。
 - `execute` 的工作目录是**运行态根**（不是会话目录），所以路径参数一律写全。
 
 ## 五、与上游项目的同步规则
@@ -77,31 +78,21 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 ## 六、链路自测（首次部署或同步上游后必做）
 
-三步依次跑：**先**检查解释器与依赖，**再**用真实题目跑一遍确定性渲染（确认模板与模块能跑通），**最后**过验收脚本（`check_animation.py` 在验收 Skill 下，把 `<MM2_ACCEPT>` 的绝对路径传给 `<RUN>` 即可）：
-
 ```
-<RUN> install_deps.py --check-only
+rem 1) 解释器与依赖
+<MM2_SCRIPTS>\run.cmd install_deps.py --check-only
 
-<RUN> render_animation.py --problem "<某道真实题目目录的绝对路径>" --out-dir "<运行态根>/<自身会话目录>/animation/_selftest" --deterministic
+rem 2) 用真实题目跑一遍确定性渲染，确认模板与模块能跑通
+<MM2_SCRIPTS>\run.cmd render_animation.py --problem "<某道真实题目目录的绝对路径>" --out-dir "<运行态根>\<自身会话目录>\animation\_selftest" --deterministic
 
-<RUN> "<MM2_ACCEPT>/check_animation.py" --animation "<上一步的产物目录>"
+rem 3) 验收（check_animation.py 在验收 Skill 下，传绝对路径给 run.cmd 即可）
+<MM2_SCRIPTS>\run.cmd "<MM2_ACCEPT>\check_animation.py" --animation "<上一步的产物目录>"
 ```
 
-> 上面三行**故意不加行内注释**：注释得用 `rem`（cmd）或 `#`（sh），两者互不通用——写进代码块会让另一侧执行失败。步骤说明一律写在代码块外面。
-
-自测判定：渲染退出码 0、产出 ≥2 份 HTML、验收无 `FAIL`。自测产物放 `_selftest/`，**不登记为交付物**。
+自测判定：渲染退出码 0、产出 ≥2 份 HTML、验收无 `FAIL`。自测产物放 `_selftest\`，**不登记为交付物**。
 
 ## 七、禁止事项
 
 - 不用 `--deterministic` 的产物冒充正式交付（它没有模型写的公式与讲解）。
 - 不修改 `templates/teaching_template.html` 来绕过闸门（模板是渲染出口，改它会破坏所有档）。
 - 不把 `warnings` 当噪声丢掉：它们指向"该有公式/数据的地方缺了内容"，属于要回场景映射修的问题。
-
----
-
-## 附：维护者须知（同步上游 / 改脚本前必读，与运行时无关）
-
-- 本目录的**上游同步规则**见第五节；`modules/` 与 `templates/` 是上游逐字保留物，平台侧只做那三处适配。
-- `run.cmd` 必须保持**纯 ASCII + CRLF**、`run.sh` 必须保持**纯 ASCII + LF**（理由与 `core.autocrlf` 的坑见 `mm-0-路径与会话隔离` 末尾的「维护者须知」）。
-- 两个 Agent 下的 `scripts/` 是**各自独立的副本**，改一处必须同步另一处。**必须逐字节相同**的是：`run.sh`、`run.cmd`、`install_deps.py`、`prepare_input.py`、`modules/*`、`requirements.txt`、`templates/teaching_template.html`（另一 Agent 的 `check_animation.py` 在验收 Skill 下，同理）。
-  **唯二允许不同**的是 `probe_inputs.py` 与 `render_animation.py` 的**头部 docstring 各一行**——那里写着「模型推理发生在『XX 智能体』自己身上」，两个 Agent 的子智能体名本来就不一样。除这一行外也必须相同。
