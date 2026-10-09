@@ -16,10 +16,10 @@ description: 把已解析的赛题输入（题面 + 附件事实）映射为 sce
 | 输入形态 | 动作 |
 |---|---|
 | 已经是「题目目录 + `附件/`」结构 | 直接跑下面的 `probe_inputs.py` |
-| 平台聊天上传的平铺文件（`uploads/` 下一堆散文件） | **先整备**（只复制归类、不改内容）：`<MM2_SCRIPTS>\run.cmd prepare_input.py --pdf <题目.pdf> --title <题名> --out-dir <会话>/input <附件文件…>`，产出 `<会话>/input/<题名>/` 与 `input_manifest.json` |
+| 平台聊天上传的平铺文件（`uploads/` 下一堆散文件） | **先整备**（只复制归类、不改内容）：`<RUN> prepare_input.py --pdf <题目.pdf> --title <题名> --out-dir <会话>/input <附件文件…>`，产出 `<会话>/input/<题名>/` 与 `input_manifest.json` |
 
 ```
-<MM2_SCRIPTS>\run.cmd probe_inputs.py --problem "<题目目录或题目 PDF 的绝对路径>" --out-dir "<运行态根>\<自身会话目录>\analysis"
+<RUN> probe_inputs.py --problem "<题目目录或题目 PDF 的绝对路径>" --out-dir "<运行态根>/<自身会话目录>/analysis"
 ```
 
 `<MM2_SCRIPTS>` 的探测方法见 `mm-0-路径与会话隔离` 第四节（脚本路径因部署而异，首次使用必须先探测）。
@@ -28,9 +28,11 @@ description: 把已解析的赛题输入（题面 + 附件事实）映射为 sce
 
 | 文件 | 用途 |
 |---|---|
-| `analysis/input_digest.md` | 题面正文 + 附件结构说明 + **已计算事实摘要**（你读这个） |
-| `truth/facts.json` | 附件事实（渲染脚本据此把真实数组注入 chart；你只引用键名，不抄数组） |
-| `analysis/pages/page_NN.png` | 题目页码图（用 `read_image` 看，**公式以图为准**：文本层会把分式/上下标拉平） |
+| `<out-dir>/input_digest.md` | 题面正文 + 附件结构说明 + **已计算事实摘要**（你读这个） |
+| `<out-dir>/facts.json` | 附件事实（渲染脚本据此把真实数组注入 chart；你只引用键名，不抄数组） |
+| `<out-dir>/pages/page_NN.png` | 题目页码图（用 `read_image` 看，**公式以图为准**：文本层会把分式/上下标拉平） |
+
+三项都落在 `--out-dir` 指定的目录下（上面命令里是 `analysis/`），**不是固定的 `truth/facts.json`**。下游（渲染脚本）要用同一个实际路径，别按文件名猜目录。
 
 盘点后先做三件事：
 1. 用 `read_image` 逐页看页码图，核对文本层里的公式与数字有没有被拉平或错位；
@@ -66,5 +68,5 @@ scene_map 落盘后不要再手工拼 HTML —— 交给 `mm-2-Web动画实现�
 - [ ] 档数 = 1 + 问数，第一档 3 幕、其余每档 1 幕
 - [ ] 每幕 `h1`/`lead` 非空、`blocks` ≥ 2、含至少一种可视化或小切换
 - [ ] 无封面/概览/题面原文/禁用开场词（题目原文、题面原文、赛题原文、原题全文、封面、内容概览）
-- [ ] 每个 chart 的 `from` 键名都能在 `truth/facts.json` 里找到
+- [ ] 每个 chart 的 `from` 键名都能在 `facts.json`（`--out-dir` 下的那份）里找到
 - [ ] 没有把示意数字写成实测结论；缺数据处明确标注

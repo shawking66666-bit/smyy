@@ -10,11 +10,11 @@ description: 对已渲染的分档动画 HTML 做静态验收（占位符、内�
 ## 一、静态验收（自动）
 
 ```
-<MM2_SCRIPTS>\run.cmd "<MM2_ACCEPT>\check_animation.py" --animation "<运行态根>\<自身会话目录>\animation" --out "<运行态根>\<自身会话目录>\qa\qa_animation.json"
+<RUN> "<MM2_ACCEPT>/check_animation.py" --animation "<运行态根>/<自身会话目录>/animation" --out "<运行态根>/<自身会话目录>/qa/qa_animation.json"
 ```
 
-- 两个值的探测方法见 `mm-0-路径与会话隔离` 第四节（用 `glob_files`，**不要用 find/ls** —— shell 是受限 cmd.exe）。
-- `check_animation.py` 自身无第三方依赖，用 `MM2_SCRIPTS\run.cmd` 借它的解释器挑选即可；`run.cmd` 接受绝对路径的脚本参数。
+- 两个值的探测方法见 `mm-0-路径与会话隔离` 第四节（用 `glob_files`／`list_files`，不要依赖 shell 命令）。
+- `check_animation.py` 自身无第三方依赖，用 `<RUN>` 借它的解释器挑选即可；包装脚本接受绝对路径的脚本参数。
 - `--quality` 缺省自动取产物目录内的 `quality_report.json`。
 
 | 检查项 | 判据 | FAIL 时怎么修 |

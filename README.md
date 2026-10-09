@@ -2,7 +2,7 @@
 
 **基于官方稳定版 `agent-platform-java v0.1.0`**（harness `2.0.3-tipdm`）。跑起来是三件事：起后端、起前端、备好 Python 环境（最后一件决定智能体能不能真干活）。
 
-> 与上游 v0.1.0 的差异全部列在[第五节「本地改动」](#五本地改动vs-上游-v010)，共 9 处。
+> 与上游 v0.1.0 的差异全部列在[第五节「本地改动」](#五本地改动vs-上游-v010)，共 10 处。
 
 ## 目录
 
@@ -23,7 +23,7 @@ smyy/
 │   │   ├── 数学建模解答助手/         总控 + 3 个子智能体 + 15 个 Skill
 │   │   └── 数模动画生成助手/         独立动画生成 Agent
 │   └── runtimes/                    运行期产物（自动生成，勿手工改）
-├── env.example                    ← 环境变量模板（复制成 .env 再填）
+├── backend.env.example            ← 环境变量模板（复制成 .env 再填）
 └── .gitignore
 ```
 
@@ -32,7 +32,7 @@ smyy/
 ## 本环境实况（已写死的默认配置）
 
 本包是**给这套内网环境用的**，不是通用模板：基础设施不在本机跑 Docker，全部常驻在内网机器上。
-下表的值已写死成 `application.yml` 的默认值与 `env.example` 的示例值，**不配环境变量也能直接起**。
+下表的值已写死成 `application.yml` 的默认值与 `backend.env.example` 的示例值，**不配环境变量也能直接起**。
 
 | 用途 | 地址 | 说明 |
 |---|---|---|
@@ -68,7 +68,7 @@ smyy/
 
 ```bash
 # 1) 环境变量：复制模板，只需补 4 个凭证项（地址类已写死默认值）
-cp env.example .env
+cp backend.env.example .env
 
 # 2) 起基础设施 —— 本环境已常驻 245，跳过这步
 #    只有在没有现成 DB/Redis 时才需要：
@@ -108,7 +108,7 @@ v0.1.0 比早期版本严格：配置不合格**宁可起不来**，也不退化
 | `ExternalApiKeyCipher` | `AGENT_PLATFORM_EXTERNAL_KEY` 必须是 base64 且解码后**正好 32 字节** | `未配置外部凭据加密密钥 agent-platform.external.key` |
 | `AuthProperties.validateOauthConfig` | OAuth 已启用（`auth-server-url` + `client-id` 均非空）时，`userinfo-url` 必须给 | `OAuth 已启用…但 oauth.userinfo-url 为空` |
 
-生成前两个（`env.example` 里也标了）：
+生成前两个（`backend.env.example` 里也标了）：
 
 ```bash
 export AGENT_PLATFORM_JWT_SECRET="$(python -c 'import secrets,base64;print(base64.b64encode(secrets.token_bytes(48)).decode())')"
@@ -162,7 +162,7 @@ cd workspace/agents/数模动画生成助手/skills/mm-2-Web动画实现规范/s
 
 ## 四、环境变量
 
-完整清单见 [env.example](env.example)。**本环境只需填 4 个凭证项**（`AGENT_PLATFORM_JWT_SECRET`、
+完整清单见 [backend.env.example](backend.env.example)。**本环境只需填 4 个凭证项**（`AGENT_PLATFORM_JWT_SECRET`、
 `AGENT_PLATFORM_EXTERNAL_KEY`、`AGENT_PLATFORM_OAUTH_CLIENT_ID`、`AGENT_PLATFORM_OAUTH_CLIENT_SECRET`），
 地址类都已写死为默认值（见「本环境实况」一节）：
 
@@ -227,7 +227,7 @@ redis-cli -h 192.168.1.245 -p 6379 GET agent-platform:auth:perm:<userId>
 
 ## 五、本地改动（vs 上游 v0.1.0）
 
-九处，都在版本控制里，升级上游时**记得重新打**：
+十处，都在版本控制里，升级上游时**记得重新打**：
 
 | # | 文件 | 改动 | 原因 |
 |---|---|---|---|
@@ -235,7 +235,7 @@ redis-cli -h 192.168.1.245 -p 6379 GET agent-platform:auth:perm:<userId>
 | 2 | `agent-platform/backend/src/main/resources/application.yml` | 清空 3 处敏感项的默认值：`AGENT_PLATFORM_JWT_SECRET`、`AGENT_PLATFORM_OAUTH_CLIENT_ID`、`AGENT_PLATFORM_OAUTH_CLIENT_SECRET` → 改为必须由环境变量注入 | 上游带开发默认值；本包要进 git，不能把凭证明文提交上去 |
 | 3 | `agent-platform/backend/src/main/java/.../service/AgentAssemblyService.java` | `read_image` 工具改为**按能力择优注册**：配了 `agent-platform.image.*` → 用新工具；否则配了 `DASHSCOPE_API_KEY` → 用框架版；都没有 → 跳过并告警 | 上游无条件注册 DashScope 版，key 为空时构造器直接抛异常，导致**任何触碰 Agent 装配的接口 500**（转录/对话/管理全废）。按相邻 bocha 工具的"未配置不阻断"口径修正 |
 | 4 | `agent-platform/backend/src/main/java/.../service/PlatformImageTool.java`（新增文件） | 用 **OpenAI 兼容端点**（`/chat/completions` + `image_url` data URL）实现同名同参数的 `read_image` 工具 | 框架版端点写死百炼原生协议（`dashscope.aliyuncs.com`），**OpenAI 兼容中转（kuaipao 等）无法复用** → 没有百炼账号就读不了图。实测 `qwen3-vl-flash` 经中转读题目页码图可正确识别 |
-| 5 | `agent-platform/backend/src/main/resources/application.yml` + `env.example` | 把本环境的**非凭证**地址写死为默认值：`DB_HOST=192.168.1.245`、`REDIS_HOST=192.168.1.245`（无密码）、`AGENT_PLATFORM_OAUTH_SERVER_URL=http://192.168.1.96:9623/`、`permissions-scope=智能体基座` | 本环境基础设施常驻在内网（245 的 PG+Redis、96 的认证中心），不在本机跑 Docker。写死后不配环境变量也能直接启动；仍可用同名环境变量覆盖 |
+| 5 | `agent-platform/backend/src/main/resources/application.yml` + `backend.env.example` | 把本环境的**非凭证**地址写死为默认值：`DB_HOST=192.168.1.245`、`REDIS_HOST=192.168.1.245`（无密码）、`AGENT_PLATFORM_OAUTH_SERVER_URL=http://192.168.1.96:9623/`、`permissions-scope=智能体基座` | 本环境基础设施常驻在内网（245 的 PG+Redis、96 的认证中心），不在本机跑 Docker。写死后不配环境变量也能直接启动；仍可用同名环境变量覆盖 |
 
 | 6 | `agent-platform/backend/src/main/java/.../service/credential/ModelProviderRegistry.java` | 给 `openai` 供应商的模型目录补 2 个**经中转站提供**的模型：`qwen3.8-flash`、`gpt-5.5` | 对话页选模型**只能从内置目录选**（没有手填入口），而 kuaipao 中转的 49 个模型里**不含** `gpt-4o`/`gpt-4.1`/`o3` 任何一个 → 不补这几行就是「建了凭证也选不出可用模型」。中转是 OpenAI 兼容协议，所以挂在 `openai` 供应商下。<br>⚠ 实测：`qwen3.8-flash` 可调；`gpt-5.5` 报 `503 model_not_found ... under group China (distributor)`——该 key 分组无 GPT 通道，需 kuaipao 侧开通 |
 
@@ -243,7 +243,9 @@ redis-cli -h 192.168.1.245 -p 6379 GET agent-platform:auth:perm:<userId>
 | 8 | `.../service/AgentAssemblyService.java`（新增 `applyDefaultModel`） | **默认模型也显式解析**：用 Spring 配置的 `agent-platform.dashscope.api-key` 构造 `Model` 实例交给装配器，不再把模型名交给框架去 lazy 解析 | 框架解析模型名时用 `System.getenv("DASHSCOPE_API_KEY")` 取密钥——那是**操作系统环境变量**，而本地改动 #7 把 .env 当配置文件读，值只进 Spring 配置系统，`getenv` 看不见 → 默认模型装配必抛 `IllegalStateException: Environment variable DASHSCOPE_API_KEY is required to auto-create model` → 任何触碰装配的请求 500（实测踩到）。解析不了时回退成原来的字符串写法，不在装配期炸 |
 | 9 | `application.yml`（新增 `agent-platform.default-model.*` + `model` 改为 `${AGENT_PLATFORM_MODEL:openai:qwen3.8-flash}`） + `AgentAssemblyService` 读这两个配置 | **默认模型指向中转**：默认模型不再用百炼，改为 `openai:qwen3.8-flash` + `agent-platform.default-model.base-url/api-key`（本环境 = kuaipao 中转） | 本环境没有百炼账号，默认模型走百炼原生协议根本调不通，只能靠占位的 `DASHSCOPE_API_KEY` 让装配别报错、再在对话里手动选凭证。改成直连中转后：**不用百炼账号、不用占位值、不用每次选凭证** |
 
-改完第 1 条要重新 `pnpm build` 出 `dist/frontend`；第 2~9 条改的是后端，要重新 `mvn package` 出 jar。
+| 10 | `.../harness/SubagentRecoveryGuardMiddleware.java`（新增）+ `AgentAssemblyService`（挂到中间件链） | 新增**子会话孤儿工具调用修复守卫**：父智能体即将 `agent_send` 进一个**已存在**的子会话之前，先把该子会话里「已发出、无结果」的 pending 工具调用补成中断结果，使它能被续跑 | 子智能体撞 `steps` 上限被框架强制中断时，最后那条**未执行**的工具调用会以 `state=pending` 留在子会话状态里（`agentscope_generate_reason=MAX_ITERATIONS`），框架**不补结果**；而 `enablePendingToolRecovery` 平台只给**父**智能体开（`SubagentDeclaration` 没有对应字段）→ 父编排下一次 `agent_send` 重进该子会话，框架前置校验直接抛 `Pending tool calls exist without results`，**整轮产出作废**（2026-09-30 实测：S1 子智能体 50 回合只落盘 1 个交付件，`truth/*` 与 `analysis_result.json` 全缺，重派即从零重做）。平台原有的 `SubagentSessionMaintenance` 能修这种状态，但**只在启动时 + 每天 04:30 跑**（还跳过 `isRunning` 的），救不了「子会话刚被中断、几十秒后父就 `agent_send` 回来」这段窗口。守卫复用同一套 `planRepair` 逻辑、搬到调用点（`onActing`）。<br>⚠ 两个必须保留的细节：①写回必须走 **CAS**（`saveIfVersion`）——`ReActAgent.activateSlotForContext` 在 store 版本号与内存 `stateCache` 一致时会**复用缓存**，普通 `save` 不涨版本号，改完会被缓存盖掉、修复静默失效；②实现 `MiddlewareBase` 而非 `HarnessRuntimeMiddleware`——后者会被 `filterCopyableMiddlewares` **复制进子智能体** |
+
+改完第 1 条要重新 `pnpm build` 出 `dist/frontend`；第 2~10 条改的是后端，要重新 `mvn package` 出 jar。
 
 ### 模型与读图的配置口径（v0.1.0）
 
