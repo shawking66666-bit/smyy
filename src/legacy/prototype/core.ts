@@ -211,38 +211,61 @@ export function installCarouselDrag(){
   var v=document.getElementById('car-view');
   var tr=document.getElementById('car-track');
   if(!v||!tr) return;
-  var down=false, sx=0, moved=false;
+  var down=false, sx=0, lastX=0, lastTime=0, velocity=0, moved=false;
+  var dragDx=0;
+  var rubber=0.28;
+  var wrapIndex=function(i){
+    if(carMax<=0) return 0;
+    return ((i%(carMax+1))+(carMax+1))%(carMax+1);
+  };
+  var renderDrag=function(dx){
+    var raw=carIdx*carStep-dx;
+    var min=0, max=carMax*carStep;
+    if(raw<min) raw=raw+(min-raw)*rubber;
+    if(raw>max) raw=raw-(raw-max)*rubber;
+    tr.style.transform='translateX('+(-raw)+'px)';
+  };
+  var finishDrag=function(){
+    var distance=dragDx;
+    var target=Math.round((carIdx*carStep-distance)/carStep);
+    var fling=Math.abs(velocity)>0.45;
+    if(fling && Math.abs(distance)<carStep*0.5) target=carIdx+(velocity<0?1:-1);
+    carIdx=wrapIndex(target);
+    tr.classList.remove('grabbing');
+    carRender();
+    if(state.view==='home') startCarousel();
+  };
   v.addEventListener('mouseenter',stopCarousel);
-  v.addEventListener('mouseleave',function(){ if(state.view==='home') startCarousel(); });
-  tr.addEventListener('mousedown',function(e){
-    if(e.button!==0) return;
-    down=true; moved=false; sx=e.clientX; tr.classList.add('grabbing'); stopCarousel();
+  v.addEventListener('mouseleave',function(){ if(!down&&state.view==='home') startCarousel(); });
+  v.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='mouse'&&e.button!==0) return;
+    down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
+    tr.classList.add('grabbing'); stopCarousel();
+    try{ v.setPointerCapture(e.pointerId); }catch(err){}
   });
-  window.addEventListener('mousemove',function(e){
+  v.addEventListener('pointermove',function(e){
     if(!down) return;
-    var dx=e.clientX-sx;
+    var now=Date.now(), dx=e.clientX-sx, dt=now-lastTime;
     if(Math.abs(dx)>4) moved=true;
-    tr.style.transform='translateX('+(-carIdx*carStep+dx)+'px)';
+    if(dt>0) velocity=(e.clientX-lastX)/dt;
+    lastX=e.clientX; lastTime=now; dragDx=dx;
+    renderDrag(dx);
+    if(moved) e.preventDefault();
   });
-  window.addEventListener('mouseup',function(e){
+  var release=function(e){
     if(!down) return;
-    down=false; tr.classList.remove('grabbing');
-    var dx=e.clientX-sx;
-    if(Math.abs(dx)>48) carMove(dx<0?1:-1); else carRender();
-    startCarousel();
-  });
+    if(e.pointerId!==undefined){
+      try{ v.releasePointerCapture(e.pointerId); }catch(err){}
+    }
+    down=false;
+    finishDrag();
+  };
+  v.addEventListener('pointerup',release);
+  v.addEventListener('pointercancel',release);
   /* 拖动过程中松手会触发卡片的 click，这里拦截掉 */
   tr.addEventListener('click',function(e){
     if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; }
   },true);
-  /* 触屏滑动 */
-  var tx=0;
-  v.addEventListener('touchstart',function(e){ tx=e.touches[0].clientX; stopCarousel(); },{passive:true});
-  v.addEventListener('touchend',function(e){
-    var dx=(e.changedTouches[0].clientX-tx);
-    if(Math.abs(dx)>40) carMove(dx<0?1:-1);
-    startCarousel();
-  },{passive:true});
   window.addEventListener('resize',function(){ carMeasure(); carRender(); });
 }
 
