@@ -859,12 +859,6 @@ public class AgentAssemblyService {
      */
     private static final class RuntimeLocalFilesystemSpec extends LocalFilesystemSpec {
 
-        /**
-         * shell 命令的 PATH：真实 shell 需要它才能解析 {@code python3} / {@code ls} 等命令名。
-         * 覆盖 macOS（含 /opt/homebrew）与 Linux 常见位置。
-         */
-        private static final String SHELL_PATH = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin";
-
         private final Path runtimeRoot;
         private final Path definitionDir;
 
@@ -882,8 +876,10 @@ public class AgentAssemblyService {
             // 只给 PATH：壳层环境必须**非空**才会被框架清空后重建
             // （LocalFilesystemWithShell 只在 env 非空时 clear+putAll），空表会让子进程
             // 直接继承后端进程的全部环境变量（含 API key 之类），那是必须避免的。
-            Map<String, String> env = Map.of("PATH", SHELL_PATH);
-            LocalFilesystemWithShell upper = new LocalFilesystemWithShell(
+            Map<String, String> env = ShellEnvResolver.baseEnvironment();
+            // 会话级路径闸门（2026-10-09）：框架对绝对路径的放行范围是整个 agent 运行根，
+            // 任一任务都能读写别人会话的产物；子类收紧到「自己会话 + 同账号会话树 + .harness」。
+            LocalFilesystemWithShell upper = new SessionScopedShellFilesystem(
                     runtimeRoot,
                     LocalFsMode.ROOTED,
                     runtimePolicy,
@@ -892,7 +888,9 @@ public class AgentAssemblyService {
                     env,            // 仅 PATH，不透传宿主机环境
                     false,          // inheritEnv=false
                     nsFactory,      // SESSION 命名空间
-                    runtimeRoot);   // shell cwd：execute 的真实工作目录
+                    // shell cwd 传 null ⇒ 框架按 RuntimeContext 解析为本会话目录
+                    // （写死 runtimeRoot 会让 execute 的相对路径落到所有会话平铺的那一层）
+                    null);          // shell cwd：本会话目录
             // 定义区只读下层：PathPolicy 必须把 runtimeRoot 一并列入允许根——框架
             // OverlayFilesystem 合并 ls/read 时会对上下层同时求值，下层 LocalFilesystem 对
             // 「不在自己 allowed roots 内的绝对路径」抛 SecurityException 而非返回 not-found，
@@ -970,8 +968,13 @@ public class AgentAssemblyService {
 
         private final AbstractSandboxFilesystem sandbox;
 
-        PlatformShellExecuteTool(AbstractSandboxFilesystem sandbox) {
+        /** 会话工作区解析：把会话目录 .env.local 作为 shell 前缀注入（每个任务一份环境，互不影响）。 */
+        private final SessionWorkspaceManager sessionWorkspaceManager;
+
+        PlatformShellExecuteTool(AbstractSandboxFilesystem sandbox,
+                                 SessionWorkspaceManager sessionWorkspaceManager) {
             this.sandbox = sandbox;
+            this.sessionWorkspaceManager = sessionWorkspaceManager;
         }
 
         /**
@@ -991,7 +994,7 @@ public class AgentAssemblyService {
                 @ToolParam(
                                 name = "working_directory",
                                 description =
-                                        "Working directory (relative to workspace root, optional)",
+                                        "Working directory (relative to your session directory, optional)",
                                 required = false)
                         String workingDirectory,
                 @ToolParam(
@@ -1013,6 +1016,10 @@ public class AgentAssemblyService {
                 effectiveCommand = commandWithWorkingDirectory(
                         wd, command, System.getProperty("os.name").toLowerCase().contains("win"));
             }
+
+            // 会话级环境覆盖（每个任务一份，互不影响）：会话目录下的 .env.local 作为 shell 前缀。
+            effectiveCommand = ShellEnvResolver.withSessionEnv(
+                    sessionWorkspaceManager, runtimeContext, effectiveCommand);
 
             int timeoutSeconds = timeout != null && timeout > 0 ? timeout : SHELL_EXECUTE_TIMEOUT_SECONDS;
             ExecuteResponse result = sandbox.execute(runtimeContext, effectiveCommand, timeoutSeconds);
@@ -1193,7 +1200,8 @@ public class AgentAssemblyService {
         // 模型显式传入的 timeout 仍然优先。注册后禁用框架同名工具避免覆盖。
         boolean platformShellEnabled = runtimeBackend instanceof AbstractSandboxFilesystem;
         if (platformShellEnabled) {
-            toolkit.registerTool(new PlatformShellExecuteTool((AbstractSandboxFilesystem) runtimeBackend));
+            toolkit.registerTool(new PlatformShellExecuteTool(
+                    (AbstractSandboxFilesystem) runtimeBackend, sessionWorkspaceManager));
         }
         // 默认模型：显式解析成 Model 实例（原因见 applyDefaultModel 的注释）。
         // 必须在链式配置前设好；后面若带凭证覆盖，仍是「后写生效」（见 doAssemble 里的 modelOverride）。

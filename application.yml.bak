@@ -1,0 +1,256 @@
+spring:
+  application:
+    name: agent-platform
+
+  # 启动时自动读取 .env（Java properties 格式），免去手工 export/加载那一步。
+  # 只认**绝对路径**：相对路径（./ .env、../../.env …）跟着启动目录（cwd）跑，
+  #   IDE / mvn / java -jar 三种启动方式的 cwd 各不相同，会读不到或读到别的文件。
+  # 换机器、换目录就改这一行；不想改文件可用 SPRING_CONFIG_IMPORT 环境变量覆盖，
+  #   或直接把 .env 的键导成真实环境变量（环境变量 / 命令行参数优先级更高）。
+  # ⚠ .env 里的 Windows 路径请用正斜杠（E:/数模演易/smyy/workspace）——properties 会把 \t \n \s 当转义符吃掉；
+  #    值中若含中文必须写 \uXXXX（.env 按 ISO-8859-1 解码，直接写中文会变乱码）。
+  config:
+    import:
+      # 覆盖三种启动 cwd：仓库根(./) / agent-platform(../) / backend(../../)
+      - optional:file:./.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:../../.env[.properties]
+
+  datasource:
+    # 默认指向 192.168.1.245 上常驻的 PostgreSQL（本包自带的库，Flyway 版本 v53）。
+    # 本机不再需要 docker compose 起数据库；要换库用 DB_HOST/DB_PORT/DB_NAME 覆盖即可。
+    url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:agent_platform}
+    username: ${DB_USER:agent_platform}
+    password: ${DB_PASSWORD:agent_platform}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    out-of-order: true
+
+  servlet:
+    multipart:
+      # 上传文件大小限制
+      max-file-size: 25MB
+      max-request-size: 25MB
+
+  # 定时任务线程池
+  task:
+    scheduling:
+      pool:
+        size: ${SCHEDULING_POOL_SIZE:4}
+      thread-name-prefix: platform-sched-
+
+  # Redis 配置
+  # 默认指向 192.168.1.245 上常驻的 Redis（权限码缓存 / 管理端管理员判定依赖它）。
+  # ⚠ 该实例**未设密码**，所以 REDIS_PASSWORD 必须留空；若填了值，Lettuce 会执行 AUTH 并被拒绝
+  #   （报错形如 "AUTH called without any password configured"），登录虽不报错但权限缓存读写全废。
+  #   注意别和 192.168.1.96:6379 搞混——那是另一套 Redis，那个是有密码的。
+  data:
+    redis:
+      host: ${REDIS_HOST:192.168.1.245}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 8 # 连接池最大连接数（负值表示没有限制）
+          max-wait: -1ms  # 连接池最大阻塞等待时间（负值表示没有限制）
+          max-idle: 8  # 连接池中的最大空闲连接
+          min-idle: 0  # 连接池中的最小空闲连接
+
+
+server:
+  port: 8080
+
+# AG-UI 配置
+agentscope:
+  agui:
+    # SSE 连接超时（毫秒）
+    sse-timeout: 7200000
+    # 运行超时
+    run-timeout: 2h
+
+  # AgentScope Studio（智能体调试面板），默认关闭；不可用时静默失败，不影响运行
+  studio:
+    enabled: ${AGENTSCOPE_STUDIO_ENABLED:false}
+    url: ${AGENTSCOPE_STUDIO_URL:http://localhost:3000}
+    tracing-url: ${AGENTSCOPE_STUDIO_TRACING_URL:}
+    project: ${AGENTSCOPE_STUDIO_PROJECT:agent-platform}
+    run-name: ${AGENTSCOPE_STUDIO_RUN_NAME:agent-platform}
+    run-id: ${AGENTSCOPE_STUDIO_RUN_ID:}
+    max-retries: ${AGENTSCOPE_STUDIO_MAX_RETRIES:3}
+    reconnect-attempts: ${AGENTSCOPE_STUDIO_RECONNECT_ATTEMPTS:3}
+    reconnect-delay: ${AGENTSCOPE_STUDIO_RECONNECT_DELAY:1s}
+    reconnect-max-delay: ${AGENTSCOPE_STUDIO_RECONNECT_MAX_DELAY:5s}
+
+agent-platform:
+  # 工作区根：用**绝对路径**兜底，不再用 ${user.dir}/workspace（那会随启动目录而变）。
+  # 仍可被 .env 的 AGENT_PLATFORM_WORKSPACE_ROOT 或真实环境变量覆盖。
+  workspace-root: ${AGENT_PLATFORM_WORKSPACE_ROOT:E:/数模演易/smyy/workspace}
+  # 产物目录名，所有生成内容统一写入该目录（相对路径 artifacts/<业务名>/<文件名>）
+  # 注意：智能体定义中硬编码的目录名需同步修改
+  artifacts-dir: ${AGENT_PLATFORM_ARTIFACTS_DIR:artifacts}
+  # 默认模型 —— 本环境不用百炼，直接指向 kuaipao 中转的 OpenAI 兼容端点（本地改动 #9）。
+  # 格式是「供应商标识:模型名」，供应商标识必须在框架认识的名单里（openai / dashscope / ...），
+  # 中转站一律用 openai（OpenAI 兼容协议），模型名填中转站真实提供的那个。
+  model: ${AGENT_PLATFORM_MODEL:openai:qwen3.8-flash}
+  # 【本地改动 #9】默认模型的直连凭据（key + base-url）。
+  # 为什么需要：默认模型的密钥原本只能由框架从**操作系统环境变量**读
+  # （dashscope → DASHSCOPE_API_KEY、openai → OPENAI_API_KEY），而本包把 .env 当配置文件读
+  # （本地改动 #7），getenv 取不到 → 装配期直接抛 "Environment variable ... is required to
+  # auto-create model"（本地改动 #8 已改为显式解析）。这里给显式解析提供 key/base-url，
+  # 于是默认模型可以指向任意 OpenAI 兼容端点，不需要百炼账号、也不需要任何真环境变量。
+  default-model:
+    api-key: ${AGENT_PLATFORM_DEFAULT_API_KEY:}
+    base-url: ${AGENT_PLATFORM_DEFAULT_BASE_URL:}
+  # DashScope 原生通道（本环境不用；留着是为了换回百炼时不改代码）
+  dashscope:
+    api-key: ${DASHSCOPE_API_KEY:}
+    multimodal-model: ${DASHSCOPE_VL_MODEL:qwen3-vl-plus}
+  # 【本地改动 #4】OpenAI 兼容的读图端点（自建中转/官方均可）。
+  # 三项（base-url + api-key + model）齐备时**优先于 DashScope**，用于没有百炼账号的环境；
+  # 不配则回退 DashScope，两者都没有则跳过注册 read_image（平台不报错，只是智能体读不了图）。
+  image:
+    base-url: ${AGENT_PLATFORM_IMAGE_BASE_URL:}
+    api-key: ${AGENT_PLATFORM_IMAGE_API_KEY:}
+    model: ${AGENT_PLATFORM_IMAGE_MODEL:qwen3-vl-plus}
+  # 博查 web search，web_search 工具的数据源
+  bocha:
+    api-key: ${BOCHA_API_KEY:}
+  # 模型执行超时与重试
+  model-execution:
+    timeout-minutes: ${AGENT_PLATFORM_MODEL_TIMEOUT_MINUTES:4}
+    max-attempts: ${AGENT_PLATFORM_MODEL_MAX_ATTEMPTS:3}
+  # 会话附件内联策略：超过 max-inline-bytes 的附件改为路径引用 + 按需读取；
+  # max-inline-chars 为其它 @path 引用展开块的默认截断长度
+  attachments:
+    max-inline-bytes: ${ATTACHMENTS_MAX_INLINE_BYTES:32768}
+    max-inline-chars: ${ATTACHMENTS_MAX_INLINE_CHARS:12000}
+  # Plan 模式：启用后智能体可在计划模式与执行模式间切换
+  plan-enabled: true
+  # 单轮 ReAct 迭代上限
+  # 单轮 ReAct 迭代上限。上游 v0.1.0 默认是 10，但本包的 Agent 定义按 50 设计
+  # （子智能体 frontmatter 一律 `steps: 50`，README/env.example 也都写 50），
+  # 实测 10 会把数模动画那类"探测路径→跑脚本→渲染→验收"的长链路在第 10 轮强行掐断
+  # （事件流里会看到 EXCEED_MAX_ITERS，模型被迫收尾，活儿没干完）。
+  max-iters: ${AGENT_PLATFORM_MAX_ITERS:50}
+  # 子智能体会话保留天数，超期未活动的会话自动回收
+  subagent-retention-days: ${AGENT_PLATFORM_SUBAGENT_RETENTION_DAYS:7}
+  # 过期会话清理 cron 表达式（启动时也会执行一次）
+  subagent-maintenance-cron: ${AGENT_PLATFORM_SUBAGENT_MAINTENANCE_CRON:0 30 4 * * *}
+  # 是否启用技能自动积累
+  skill-sedimentation: false
+  # 外部技能仓库（管理端「技能仓库导入」数据源）
+  skill-repository:
+    # 是否启用
+    enabled: ${AGENT_PLATFORM_SKILL_REPO_ENABLED:true}
+    # 仓库类型：git | http | clawhub | skillhub
+    type: ${AGENT_PLATFORM_SKILL_REPO_TYPE:clawhub}
+    # git：仓库地址（https/ssh 均可，私有仓库凭证嵌入 url）
+    # http：JSON 索引文件地址，格式 {"skills":[{"name":"…","url":"https://…/SKILL.md",…}]}
+    # clawhub：ClawHub 公共注册表（clawhub.ai），token 填 clh_... 可提高限流额度
+    # skillhub：SkillHub 中国区（skillhub.cn），token 可选（Bearer）
+    url: ${AGENT_PLATFORM_SKILL_REPO_URL:}
+    # git 分支（可选，默认远端默认分支）
+    branch: ${AGENT_PLATFORM_SKILL_REPO_BRANCH:}
+    # 访问令牌（可选，仅 http 类型使用）
+    token: ${AGENT_PLATFORM_SKILL_REPO_TOKEN:}
+    # git 本地缓存目录（默认 {项目根}/.skill-repository-cache）
+    # cache-dir: /var/cache/agent-platform/skill-repository
+    # 目录缓存持久化为 .catalog.json，重启后恢复；超龄时先返回旧数据、后台刷新
+    # 缓存有效期（分钟），0 表示每次都重新同步
+    cache-ttl-minutes: 60
+    # git / http 网络操作超时（秒）
+    timeout-seconds: 300
+  # 排除的文件夹
+  exclude-folders: _default, agents
+  # 运行时目录清理（默认关闭，开启后按 mtime 清理超期会话目录）
+  runtime-gc-enabled: ${AGENT_PLATFORM_RUNTIME_GC_ENABLED:false}
+  runtime-gc-max-age-days: ${AGENT_PLATFORM_RUNTIME_GC_MAX_AGE_DAYS:30}
+  runtime-gc-cron: ${AGENT_PLATFORM_RUNTIME_GC_CRON:0 0 3 * * *}
+  # 停滞检测：父智能体无响应时发送唤醒信号
+  progress-watchdog:
+    stall-min-minutes: ${AGENT_PLATFORM_STALL_MIN_MINUTES:15}
+    wake-cooldown-minutes: ${AGENT_PLATFORM_WAKE_COOLDOWN_MINUTES:30}
+    active-window-hours: ${AGENT_PLATFORM_ACTIVE_WINDOW_HOURS:24}
+    # 停滞通知阈值（分钟）：超过该时间即推送告警
+    stall-alert-min-minutes: ${AGENT_PLATFORM_STALL_ALERT_MIN_MINUTES:30}
+    # 自动唤醒上限（次数），达到后转人工
+    max-wake-attempts: ${AGENT_PLATFORM_MAX_WAKE_ATTEMPTS:3}
+    # HITL 等待通知阈值（分钟）：有未处理的表单/确认且空闲超过该时间即推送提醒
+    hitl-alert-min-minutes: ${AGENT_PLATFORM_HITL_ALERT_MIN_MINUTES:3}
+  # HITL 审批超时：闸门/表单超过阈值未处理则自动取消并通知用户
+  hitl-timeout:
+    enabled: ${AGENT_PLATFORM_HITL_TIMEOUT_ENABLED:true}
+    approval-timeout-minutes: ${AGENT_PLATFORM_HITL_TIMEOUT_MINUTES:30}
+  # 主动告警：会话无响应/运行超时等事件推送给用户
+  alert:
+    enabled: ${AGENT_PLATFORM_ALERT_ENABLED:true}
+    # 同一告警键的冷却窗口（分钟），防止短时间内重复发送
+    dedup-cooldown-minutes: ${AGENT_PLATFORM_ALERT_DEDUP_MINUTES:60}
+    retention-days: ${AGENT_PLATFORM_ALERT_RETENTION_DAYS:30}
+    wecom:
+      # 企业微信群机器人（默认关闭，配置 webhook 后发送告警）
+      enabled: ${AGENT_PLATFORM_ALERT_WECOM_ENABLED:false}
+      webhook-url: ${AGENT_PLATFORM_ALERT_WECOM_URL:}
+      # 触发告警发送的最低级别
+      min-level: ${AGENT_PLATFORM_ALERT_WECOM_MIN_LEVEL:error}
+      timeout-seconds: ${AGENT_PLATFORM_ALERT_WECOM_TIMEOUT:5}
+  # AG-UI 事件持久化，异步批量写入 agui_events 表供回放/审计，不阻塞对话
+  agui-event-log:
+    enabled: ${AGENT_PLATFORM_AGUI_EVENT_LOG:true}
+    batch-size: ${AGENT_PLATFORM_AGUI_EVENT_LOG_BATCH:100}
+    flush-interval-ms: ${AGENT_PLATFORM_AGUI_EVENT_LOG_FLUSH_MS:500}
+    queue-limit: ${AGENT_PLATFORM_AGUI_EVENT_LOG_QUEUE_LIMIT:20000}
+  security:
+    # 外部请求是否允许访问私有网段，默认禁止
+    # loopback 与 link-local（含云元数据 169.254.169.254）始终拒绝
+    allow-private-outbound: ${AGENT_PLATFORM_ALLOW_PRIVATE_OUTBOUND:false}
+  external:
+    # 外部凭据加密密钥（AES-256-GCM，base64 编码 32 字节）
+    # 用于加密知识库 API Key 与告警渠道凭据。生成：openssl rand -base64 32
+    # ⚠️ 轮换该密钥会使存量密文全部失效，须先配过渡值再逐条重存
+    key: ${AGENT_PLATFORM_EXTERNAL_KEY:}
+  auth:
+    # JWT 密钥（HS256，≥ 32 字节）
+    # 本地开发：export AGENT_PLATFORM_JWT_SECRET="$(openssl rand -base64 48)"
+    jwt-secret-key: ${AGENT_PLATFORM_JWT_SECRET:}
+    access-expire-minutes: ${AGENT_PLATFORM_ACCESS_EXPIRE_MINUTES:30}
+    refresh-expire-days: ${AGENT_PLATFORM_REFRESH_EXPIRE_DAYS:7}
+    oauth:
+      # 外部鉴权服务（统一认证中心）：192.168.1.96:9623，本环境实况写死为默认值。
+      # ⚠ 只要 auth-server-url + client-id 都非空，OAuth 就算启用（启动期会强制校验 userinfo-url）。
+      auth-server-url: ${AGENT_PLATFORM_OAUTH_SERVER_URL:http://192.168.1.96:9623/}
+      # client-id / client-secret 是凭证：按本包口径**不进 git**，必须由环境变量注入。
+      # client-id 缺省时 OAuth 视为未启用 → 登录直接 503，所以这两项是能跑起来的必配项。
+      client-id: ${AGENT_PLATFORM_OAUTH_CLIENT_ID:}
+      client-secret: ${AGENT_PLATFORM_OAUTH_CLIENT_SECRET:}
+      redirect-uri: ${AGENT_PLATFORM_OAUTH_REDIRECT_URI:http://localhost:5174/auth/callback}
+      userinfo-url: ${AGENT_PLATFORM_OAUTH_USERINFO_URL:http://192.168.1.96:9623/api/user/info}
+      # tipdm 修改密码接口 RSA 公钥
+      tipdm-public-key: ${AGENT_PLATFORM_OAUTH_TIPDM_PUBLIC_KEY:MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDb21hj4a0wDKmlPK0K/zcE5xq+OKETURb10NXetETh+puvboA+jWUUoBWRdLiKZBm4QMtU1JIFSvRQbbsIjGHJNGFCggeH60kLrJ7xjQnNgfufkp0oPL/eUzs8thO8gWNT3HROViIyLeP27gonlhkqZV76yJKM3J95ggZewZbu2wIDAQAB}
+      # 权限查询接口路径
+      permissions-path: ${AGENT_PLATFORM_OAUTH_PERMISSIONS_PATH:/api/user/permissions}
+      # 权限查询 scope 参数
+      permissions-scope: ${AGENT_PLATFORM_OAUTH_PERMISSION_SCOPE:智能体基座}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# Windows IDEA 控制台中文乱码修复
+logging:
+  charset:
+    console: UTF-8
+  # 同时写一份日志文件（路径由 .env 的 AGENT_PLATFORM_LOG_FILE 给，留空则不写文件）。
+  # 为什么要它：500 的堆栈只打在控制台，IDE 的控制台翻起来费劲、也没法事后查；
+  # 落到文件后 `tail` 一下就能看到「Unhandled exception」的完整堆栈。
+  file:
+    name: ${AGENT_PLATFORM_LOG_FILE:}

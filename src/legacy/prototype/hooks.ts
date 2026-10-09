@@ -78,6 +78,7 @@ import type {
   RejectedFile,
 } from '@/modules/analysis/flow'
 import type { AnalysisPick } from '@/modules/analysis/render'
+import type { GateSpec, GateValues } from '@/modules/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
   /** 这道题该用哪份题面；没有可用题面返回 null（→ 不启用真实通道）
@@ -202,6 +203,48 @@ export interface PrototypeAnalysisHooks {
   liveCounters: (el?: HTMLElement | null) => { think: number; tools: number }
   /** 清掉实时块（换题、退出工作台） */
   liveReset: (el?: HTMLElement | null) => void
+
+  /* ── 闸门 / 人在环（2026-10-09）─────────────────────────────────────────────
+     平台的 ui_form_advanced / ui_gate 是 external 工具：模型一调，**run 就挂起**
+     等用户填表。早先这条路上核心段只把表单登记进沙箱的待确认存储、然后返回一句
+     「请到沙箱对话处理」—— 工作台对话区什么都没有，用户看到的就是「闸门回不到前端」。
+     现在表单的形状由 analysis 模块解析成一份平铺描述（GateSpec），core 只负责画成
+     卡片、把用户填的值送回去；填完后按**同一 (threadId, runId)** 续跑，所以对话区里
+     仍是同一条气泡、同一段实时输出。 */
+
+  /** 全局那次 run 挂起的闸门；没有返回 null */
+  gateGlobal: () => GateSpec | null
+  /** 第 qi 问深挖挂起的闸门；没有返回 null */
+  gateQuestion: (qi: number) => GateSpec | null
+  /** 用户填完并提交（全局） */
+  gateSubmit: (values: GateValues) => void
+  /** 用户填完并提交（第 qi 问） */
+  gateSubmitQuestion: (qi: number, values: GateValues) => void
+  /** 用户放弃这张表单（全局）—— 按取消收尾，不让那条 run 永远挂着 */
+  gateCancel: () => void
+  gateCancelQuestion: (qi: number) => void
+
+  /* ── 产物卡（2026-10-09）──────────────────────────────────────────────────
+     智能体写出的文件以前只在抽屉里按「分析 / 代码 / 论文」那几种固定档位看得到，
+     真实产物（`analysis_v1.0.md`、`truth/*.json`、用户传的附件…）根本没有入口。
+     这一组把**产物树**接到对话区：跑完分析后追一张「智能体产物」卡，列出本会话 +
+     全部子会话 `artifacts/` 下的全部文件（先不过滤），点一张进右侧抽屉看文本。
+
+     与实时通道同构：core 只管留一个空 div 并把事件委托交给桥接层，
+     画什么、拉什么全在 analysis 模块里（不碰原型那 162 个全局函数）。 */
+
+  /** 挂上产物卡容器（传 null 卸载）。caseId 在这里**冻结**，切任务后刷新也不会读错会话 */
+  artifactMount: (el: HTMLElement | null, caseId: string) => void
+  /** 拉一次产物树并重画；传容器以参数为准 */
+  artifactRefresh: (el?: HTMLElement | null, caseId?: string) => void
+  /** 清掉这张卡的记录 */
+  artifactReset: (el?: HTMLElement | null) => void
+  /** 取一个产物文件的预览（标题 / 副标题 / 正文 HTML）；拿不到返回 null */
+  artifactPreview: (
+    path: string,
+    el?: HTMLElement | null,
+    caseId?: string,
+  ) => Promise<{ title: string; sub: string; html: string } | null>
 }
 
 let analysisHooks: PrototypeAnalysisHooks | null = null

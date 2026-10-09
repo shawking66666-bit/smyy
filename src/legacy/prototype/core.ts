@@ -33,37 +33,37 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
 export let PROBLEMS = [
   {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
    desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
-   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/hero-assets/herb-drying-cover-v1.png'},
+   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart'},
   {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
    desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
-   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map',coverImage:'/hero-assets/radio-interference-localization-cover-v1.png'},
+   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map'},
   {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
    desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
-   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true,coverImage:'/hero-assets/microgrid-power-dispatch-cover-v1.png'},
+   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true},
   {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
    desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
-   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net',coverImage:'/hero-assets/frequency-conflict-resolution-cover-v1.png'},
+   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net'},
   {id:'p5',title:'SEM 广告投放策略优化',tag:'2026国赛E题',cat:'国赛专科',year:'2026',level:'高职',type:'数据分析',
    desc:'基于某公司 2025 年 SEM 投放数据构造关键词效益指标，把词划分为黄金 / 重点 / 潜力 / 问题四类，在预算约束下给出选词、出价与投放节奏最优策略。',
-   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter',coverImage:'/hero-assets/sem-ad-optimization-cover-v1.png'},
+   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter'},
   {id:'p6',title:'智能手机电池耗电建模',tag:'2026美赛A题',cat:'美赛MCM',year:'2026',level:'本科',type:'机理建模',
    desc:'建立锂电池 SOC 的连续时间模型，刻画屏幕亮度、处理器负载、网络活动与温度对耗电的影响，预测不同场景下的剩余可用时间并给出续航建议。',
-   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line',coverImage:'/hero-assets/smartphone-battery-cover-v1.png'},
+   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line'},
   {id:'p7',title:'太空电梯系统建立月球殖民地',tag:'2026美赛B题',cat:'美赛MCM',year:'2026',level:'本科',type:'优化决策',
    desc:'比较太空电梯三银河港、传统火箭与两者组合三种方案，计算运送 1 亿公吨物资到月球的时间表与成本，并分析系统失效、水需求与环境影响。',
-   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net',coverImage:'/hero-assets/space-elevator-moon-cover-v1.png'},
+   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net'},
   {id:'p8',title:'舞动明星的数据洞察',tag:'2026美赛C题',cat:'美赛MCM',year:'2026',level:'本科',type:'数据分析',
    desc:'依据各赛季评委分与淘汰结果反演每位选手的粉丝投票，比较排名法与百分比法对淘汰的影响，并设计一个更公平的投票机制。',
-   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter',coverImage:'/hero-assets/dancing-stars-insight-cover-v1.png'},
+   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter'},
   {id:'p9',title:'成功的体育管理',tag:'2026美赛D题',cat:'美赛ICM',year:'2026',level:'本科',type:'优化决策',
    desc:'为球队老板设计动态决策模型，随战绩与财务变化调整阵容招募与运营策略，量化门票定价、场馆投资等商业决策对球队利润与价值的影响。',
-   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart',coverImage:'/hero-assets/sports-management-cover-v1.png'},
+   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart'},
   {id:'p10',title:'被动式太阳能遮阳设计',tag:'2026美赛E题',cat:'美赛ICM',year:'2026',level:'本科',type:'机理建模',
    desc:'为 Sungrove 与 Borealis 两所大学设计被动太阳能遮阳方案，在建筑朝向、窗墙比与热惰性约束下预测太阳得热并优化供暖制冷能耗。',
-   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line',coverImage:'/hero-assets/passive-solar-shading-cover-v1.png'},
+   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line'},
   {id:'p11',title:'生成式 AI 的取舍',tag:'2026美赛F题',cat:'美赛ICM',year:'2026',level:'本科',type:'评价预测',
    desc:'选取 STEM、技工与艺术三类职业，建立数据驱动模型量化生成式 AI 的岗位替代与增强效应，并据此为不同类型高校给出课程调整建议。',
-   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar',coverImage:'/hero-assets/generative-ai-tradeoffs-cover-v1.png'}
+   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar'}
 ];
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
@@ -149,11 +149,8 @@ export function go(v){
 
 /* ================= 首页：轮播 ================= */
 export function pcardHTML(p){
-  var cover = p.coverImage
-    ? '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)+' 预览图" loading="lazy">'
-    : (COVER_ICON[p.cover]||COVER_ICON.chart);
   return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
-    '<div class="cover">'+cover+'</div>'+
+    '<div class="cover">'+(COVER_ICON[p.cover]||COVER_ICON.chart)+'</div>'+
     '<span class="ptag">'+
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
       esc(p.tag)+'</span>'+
@@ -214,61 +211,38 @@ export function installCarouselDrag(){
   var v=document.getElementById('car-view');
   var tr=document.getElementById('car-track');
   if(!v||!tr) return;
-  var down=false, sx=0, lastX=0, lastTime=0, velocity=0, moved=false;
-  var dragDx=0;
-  var rubber=0.28;
-  var wrapIndex=function(i){
-    if(carMax<=0) return 0;
-    return ((i%(carMax+1))+(carMax+1))%(carMax+1);
-  };
-  var renderDrag=function(dx){
-    var raw=carIdx*carStep-dx;
-    var min=0, max=carMax*carStep;
-    if(raw<min) raw=raw+(min-raw)*rubber;
-    if(raw>max) raw=raw-(raw-max)*rubber;
-    tr.style.transform='translateX('+(-raw)+'px)';
-  };
-  var finishDrag=function(){
-    var distance=dragDx;
-    var target=Math.round((carIdx*carStep-distance)/carStep);
-    var fling=Math.abs(velocity)>0.45;
-    if(fling && Math.abs(distance)<carStep*0.5) target=carIdx+(velocity<0?1:-1);
-    carIdx=wrapIndex(target);
-    tr.classList.remove('grabbing');
-    carRender();
-    if(state.view==='home') startCarousel();
-  };
+  var down=false, sx=0, moved=false;
   v.addEventListener('mouseenter',stopCarousel);
-  v.addEventListener('mouseleave',function(){ if(!down&&state.view==='home') startCarousel(); });
-  v.addEventListener('pointerdown',function(e){
-    if(e.pointerType==='mouse'&&e.button!==0) return;
-    down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
-    tr.classList.add('grabbing'); stopCarousel();
-    try{ v.setPointerCapture(e.pointerId); }catch(err){}
+  v.addEventListener('mouseleave',function(){ if(state.view==='home') startCarousel(); });
+  tr.addEventListener('mousedown',function(e){
+    if(e.button!==0) return;
+    down=true; moved=false; sx=e.clientX; tr.classList.add('grabbing'); stopCarousel();
   });
-  v.addEventListener('pointermove',function(e){
+  window.addEventListener('mousemove',function(e){
     if(!down) return;
-    var now=Date.now(), dx=e.clientX-sx, dt=now-lastTime;
+    var dx=e.clientX-sx;
     if(Math.abs(dx)>4) moved=true;
-    if(dt>0) velocity=(e.clientX-lastX)/dt;
-    lastX=e.clientX; lastTime=now; dragDx=dx;
-    renderDrag(dx);
-    if(moved) e.preventDefault();
+    tr.style.transform='translateX('+(-carIdx*carStep+dx)+'px)';
   });
-  var release=function(e){
+  window.addEventListener('mouseup',function(e){
     if(!down) return;
-    if(e.pointerId!==undefined){
-      try{ v.releasePointerCapture(e.pointerId); }catch(err){}
-    }
-    down=false;
-    finishDrag();
-  };
-  v.addEventListener('pointerup',release);
-  v.addEventListener('pointercancel',release);
+    down=false; tr.classList.remove('grabbing');
+    var dx=e.clientX-sx;
+    if(Math.abs(dx)>48) carMove(dx<0?1:-1); else carRender();
+    startCarousel();
+  });
   /* 拖动过程中松手会触发卡片的 click，这里拦截掉 */
   tr.addEventListener('click',function(e){
     if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; }
   },true);
+  /* 触屏滑动 */
+  var tx=0;
+  v.addEventListener('touchstart',function(e){ tx=e.touches[0].clientX; stopCarousel(); },{passive:true});
+  v.addEventListener('touchend',function(e){
+    var dx=(e.changedTouches[0].clientX-tx);
+    if(Math.abs(dx)>40) carMove(dx<0?1:-1);
+    startCarousel();
+  },{passive:true});
   window.addEventListener('resize',function(){ carMeasure(); carRender(); });
 }
 
@@ -2594,6 +2568,16 @@ export function doPaper(picked){
 }
 
 /* ---------- 右侧产物抽屉 ---------- */
+/* ~接入改动（2026-10-09）：通用文本抽屉 —— 产物卡点开走这里。
+   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。 */
+export function openArtifactView(title,sub,html){
+  state.drawerOpen=true; state.drawerType='artifact';
+  var d=$('drawer'); if(!d) return;
+  d.classList.add('on'); d.classList.remove('wide');
+  var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';
+  var b=$('drawer-body'); if(b) b.innerHTML=html||'';
+  var c=$('btn-drawer-close'); if(c) c.style.display='';
+}
 export function openArt(type,key){
   var m=ART[type];
   openDrawer(type,m.t,'点击左侧卡片查看 / 可手动收起');
@@ -3051,6 +3035,59 @@ function analysisHeadHTML(ref){
 /** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */
 function liveBoxHTML(){ return '<div class="lv-stream"></div>'; }
 
+/* ==================================================================
+   产物卡（Step3，2026-10-09）
+
+   跑完分析后往对话区追一张「智能体产物」卡：列出本会话 + 全部子会话
+   artifacts/ 下的**全部**文件（先不过滤），点一张进右侧抽屉看文本。
+
+   两个纪律：
+     · **不写内联 onclick**（bridge 是模板字符串，内联处理器里的引号会在生成期
+       被提前解义），参数一律走 data-* + 事件委托；
+     · **事件委托挂在外层容器上**：卡片墙是整块 innerHTML 重画的（点一次「刷新」
+       就重画一次），直接绑在卡片上的监听器会随节点一起消失，挂容器不会。
+   ================================================================== */
+
+/** 产物卡的容器（内部由 analysis 模块整块重画） */
+function artifactCardBoxHTML(){ return '<div class="art-card"></div>'; }
+
+/** 产物卡的事件委托：刷新按钮 / 点卡片看内容 */
+function bindArtifactCard(box,H,caseId){
+  box.addEventListener('click',function(ev){
+    var t=ev.target;
+    /* 从点击处往上找带 data-* 的那个节点（卡片是 button，刷新按钮也在里面） */
+    while(t && t!==box && !(t.getAttribute && (t.hasAttribute('data-path')||t.hasAttribute('data-art-refresh')))) t=t.parentNode;
+    if(!t || t===box || !t.getAttribute) return;
+    if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
+    var p=t.getAttribute('data-path'); if(!p) return;
+    H.artifactPreview(p,box,caseId).then(function(r){
+      if(r) openArtifactView(r.title,r.sub,r.html);
+    }).catch(function(){});
+  });
+}
+
+/**
+ * 往对话区追一张产物卡。
+ *
+ * 刷新时机 = **跑完这一下 + 用户手动点刷新**（2026-10-09 用户拍板）。
+ * 刻意不轮询：智能体写产物实测要二三十分钟，逐秒打接口只是白烧请求；
+ * 现在还没写完的，卡片上会如实写「可能还在写，过会儿点刷新再看」。
+ */
+function artifactCardBoot(caseId){
+  var H=getAnalysisHooks();
+  if(!H||!H.artifactMount) return;
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+artifactCardBoxHTML()+'</div></div>';
+  workHost().appendChild(el);
+  var box=el.querySelector('.art-card');
+  if(!box) return;
+  bindArtifactCard(box,H,caseId);
+  H.artifactMount(box,caseId);
+  H.artifactRefresh(box,caseId);
+  scrollBottomIfStick();
+}
+
 /**
  * 运行结束后把气泡**定格**成一条运行记录。
  *
@@ -3065,6 +3102,9 @@ function sealRunBubble(el,liveBox,H){
   /* 认这个气泡自己的实时容器 —— 任务仓把对话分区之后，「当前容器」可能已经是
      别条任务的了，问全局状态会答错 */
   var keep=H.liveActive?H.liveActive(liveBox):false;
+  /* 气泡里挂着闸门卡就不能删：智能体只发了思考/工具、还没写正文时 liveActive 为假，
+     这时把气泡删掉等于把用户唯一能填表的入口删掉 —— 那条 run 会永远挂着 */
+  if(!keep && el.querySelector('.gate-card')) keep=true;
   if(!keep){ el.remove(); return false; }
   if(H.liveRender) H.liveRender(liveBox);
   var head=el.querySelector('.an-head');
@@ -3073,6 +3113,224 @@ function sealRunBubble(el,liveBox,H){
      直接清掉，免得一条「正文」气泡还顶着「正在读题并生成分析」的标题 */
   if(head) head.innerHTML='';
   return true;
+}
+
+/* ==================================================================
+   智能滚动（2026-10-09）
+
+   读题气泡每 700ms 重画一次进度，早先那里是无条件 scrollBottom() —— 于是
+   智能体一边输出、用户一边被拽回底部，前面的内容根本看不了。现在改成
+   「粘底才跟随」：本来就贴着底部才跟着走；往上翻过就停手，用户自己滑回
+   底部后自动恢复跟随。
+
+   判据只看一件事：scrollTop 有没有**变小**（用户往上滚）。不用
+   「距底部多少像素」判，是因为内容变高同样会触发 scroll 事件，那种情况
+   不是用户操作，把它算进去会让跟随莫名其妙地关掉。
+   ================================================================== */
+function stickEl(){
+  var st=$('stream');
+  if(!st) return null;
+  if(!st.__smyyStickBound){
+    st.__smyyStickBound=true;
+    st.addEventListener('scroll',function(){
+      var top=st.scrollTop;
+      if(typeof st.__smyyTop==='number' && top<st.__smyyTop-4) st.__smyyStick=false;
+      else if(st.scrollHeight-top-st.clientHeight<120) st.__smyyStick=true;
+      st.__smyyTop=top;
+    },{passive:true});
+  }
+  return st;
+}
+function scrollBottomIfStick(){
+  var st=stickEl();
+  if(!st) return;
+  if(st.__smyyStick===false) return;   /* 用户正在看前面的内容，别动他的视口 */
+  st.scrollTop=st.scrollHeight;
+  st.__smyyStick=true;
+  st.__smyyTop=st.scrollTop;
+}
+
+/* ==================================================================
+   闸门卡片（HITL，2026-10-09）
+
+   平台的 ui_form_advanced / ui_gate 是 external 工具：模型一调，run 就挂起等人
+   填表。表单形状由 analysis 模块解析成 GateSpec（平铺字段描述），这里只负责
+   画成卡片、把用户填的值送回挂起的那条 run —— 填完按同一 (threadId, runId) 续跑，
+   所以对话区里仍是同一条气泡、同一段实时输出。
+
+   两个纪律：
+     · **不写内联 onclick**（bridge 是模板字符串，内联处理器里的引号会被提前解义），
+       一律用 data-* + addEventListener；
+     · 提交/取消后卡片**留在对话里**当记录（加 .done），不再被 700ms 轮询重画掉。
+   ================================================================== */
+
+/** 字段初始值 → 文本 */
+function gateInitText(f){
+  var v=f&&f.initialValue;
+  if(v===undefined||v===null) return '';
+  if(Array.isArray(v)) return '';
+  return String(v);
+}
+/** 这个选项是不是初始选中的（多选看数组，单选看相等） */
+function gateInitChecked(f,option){
+  var v=f&&f.initialValue;
+  if(Array.isArray(v)) for(var i=0;i<v.length;i++) if(String(v[i])===String(option)) return true;
+  return v!==undefined&&v!==null&&String(v)===String(option);
+}
+
+/** 一个字段的 HTML。所有控件都带 data-key，提交时按它取值 */
+function gateFieldHTML(f){
+  var head='<span>'+esc(f.label||f.key)+(f.required?'<em>*</em>':'')+'</span>';
+  var attrs=' data-key="'+esc(f.key)+'"'+(f.required?' data-req="1"':'');
+  var i,o;
+  if(f.kind==='radio-group'||f.kind==='checkbox-group'){
+    var type=f.kind==='checkbox-group'?'checkbox':'radio';
+    var opts='';
+    for(i=0;i<f.options.length;i++){
+      o=f.options[i];
+      opts+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="'+type+'"'+attrs+
+        ' value="'+esc(o)+'"'+(gateInitChecked(f,o)?' checked':'')+'><span>'+esc(o)+'</span></label>';
+    }
+    return '<label class="gate-field">'+head+'<div class="gate-opts">'+opts+'</div></label>';
+  }
+  if(f.kind==='select'){
+    var list='<option value="">请选择</option>';
+    for(i=0;i<f.options.length;i++){
+      o=f.options[i];
+      list+='<option value="'+esc(o)+'"'+(gateInitText(f)===o?' selected':'')+'>'+esc(o)+'</option>';
+    }
+    return '<label class="gate-field">'+head+'<select'+attrs+'>'+list+'</select></label>';
+  }
+  if(f.kind==='textarea'){
+    return '<label class="gate-field">'+head+'<textarea rows="3"'+attrs+
+      ' placeholder="'+esc(f.placeholder||'')+'">'+esc(gateInitText(f))+'</textarea></label>';
+  }
+  var input='<input type="'+(f.kind==='number'?'number':'text')+'"'+attrs+
+    (f.kind==='number'?' data-num="1"':'')+
+    (typeof f.min==='number'?' min="'+f.min+'"':'')+
+    (typeof f.max==='number'?' max="'+f.max+'"':'')+
+    (typeof f.step==='number'?' step="'+f.step+'"':'')+
+    ' value="'+esc(gateInitText(f))+'" placeholder="'+esc(f.placeholder||'')+'">';
+  return '<label class="gate-field">'+head+input+'</label>';
+}
+
+/** 整张卡片的 HTML */
+function gateCardHTML(g){
+  var fields='';
+  for(var i=0;i<g.fields.length;i++) fields+=gateFieldHTML(g.fields[i]);
+  return '<div class="gate-card" data-gate="'+esc(g.interruptId)+'">'+
+    '<div class="gate-t"><i></i>'+esc(g.title)+'</div>'+
+    (g.message?'<p class="gate-m">'+esc(g.message)+'</p>':'')+
+    '<div class="gate-f">'+fields+'</div>'+
+    '<div class="gate-acts">'+
+      '<button class="abtn gh" data-act="cancel">取消</button>'+
+      '<button class="abtn pri" data-act="submit">'+esc(g.submitLabel)+'</button>'+
+    '</div>'+
+    '<p class="gate-note">填完点提交，智能体会接着往下做 —— 它是在等你这一步。</p>'+
+  '</div>';
+}
+
+/** 从卡片上读出用户填的值（多选是数组，数字转 Number） */
+function gateReadValues(card){
+  var out={}, nodes=card.querySelectorAll('[data-key]');
+  for(var i=0;i<nodes.length;i++){
+    var el=nodes[i], k=el.getAttribute('data-key');
+    if(!k) continue;
+    if(el.type==='checkbox'){
+      if(!Array.isArray(out[k])) out[k]=[];
+      if(el.checked) out[k].push(el.value);
+    }else if(el.type==='radio'){
+      if(el.checked) out[k]=el.value;
+    }else if(el.getAttribute('data-num')==='1'){
+      out[k]=el.value===''?'':Number(el.value);
+    }else{
+      out[k]=el.value;
+    }
+  }
+  return out;
+}
+
+/** 必填项为空就拦下来 —— 提交一份缺字段的答复，智能体只能再来问一次 */
+function gateMissing(card){
+  var nodes=card.querySelectorAll('[data-req="1"]');
+  for(var i=0;i<nodes.length;i++){
+    var el=nodes[i], k=el.getAttribute('data-key');
+    if(el.type==='checkbox'){
+      var picked=card.querySelectorAll('input[type=checkbox][data-key="'+k+'"]:checked');
+      if(!picked.length) return k;
+    }else if(el.type==='radio'){
+      if(!card.querySelector('input[type=radio][data-key="'+k+'"]:checked')) return k;
+    }else if(!String(el.value||'').trim()){
+      return k;
+    }
+  }
+  return '';
+}
+
+/** 提交/取消后把卡片定格：留在对话里当记录，不再被轮询重画 */
+function gateFreeze(card,note){
+  card.className='gate-card done';
+  card.setAttribute('data-locked','1');
+  var old=card.querySelector('.gate-note');
+  if(old) old.textContent=note;
+}
+
+function bindGateCard(card,g,scope,qi,H){
+  /* 选中态描边（不用 :has()，老一点的浏览器也能对上） */
+  card.addEventListener('change',function(ev){
+    var t=ev.target;
+    if(!t||!t.getAttribute) return;
+    var key=t.getAttribute('data-key');
+    if(!key) return;
+    var group=card.querySelectorAll('input[data-key="'+key+'"]');
+    for(var i=0;i<group.length;i++){
+      var lab=group[i].closest('.gate-opt');
+      if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
+    }
+  });
+  card.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(!t||t.tagName!=='BUTTON') return;
+    var act=t.getAttribute('data-act');
+    if(!act) return;
+    if(act==='cancel'){
+      gateFreeze(card,'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
+      if(scope==='global') H.gateCancel(); else H.gateCancelQuestion(qi);
+      return;
+    }
+    if(act!=='submit') return;
+    var missing=gateMissing(card);
+    if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
+    var values=gateReadValues(card);
+    gateFreeze(card,'已提交，智能体继续处理…');
+    if(scope==='global') H.gateSubmit(values); else H.gateSubmitQuestion(qi,values);
+  });
+}
+
+/**
+ * 对账式挂闸门：每 700ms 看一眼「这条气泡所属的那次 run 有没有挂起的闸门」。
+ * 有就画卡（已画过同一张就跳过），没有就把还没提交过的卡片收掉。
+ */
+function syncGate(host,scope,qi,H){
+  var box=host.querySelector('.gate-card');
+  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在对话里当记录 */
+  var g=null;
+  if(scope==='global'){ if(H.gateGlobal) g=H.gateGlobal(); }
+  else if(H.gateQuestion) g=H.gateQuestion(qi);
+  if(!g){ if(box) box.remove(); return; }
+  if(box){
+    if(box.getAttribute('data-gate')===g.interruptId) return;
+    box.remove();
+  }
+  /* 挂进气泡的**内容流**（.txt），不能挂在 .msg 上 —— 那个是 flex 行（头像 + 气泡），
+     挂上去卡片会跑到气泡**右边**去，看着像突然多出一列侧栏 */
+  var mount=host.querySelector('.txt')||host;
+  var wrap=document.createElement('div');
+  wrap.innerHTML=gateCardHTML(g);
+  var card=wrap.firstChild;
+  mount.appendChild(card);
+  bindGateCard(card,g,scope,qi,H);
+  scrollBottomIfStick();
 }
 
 /**
@@ -3106,6 +3364,10 @@ export function analysisBoot(title,fromDetail,cb){
     if(timer) clearInterval(timer);
     sealRunBubble(el,liveBox,H);
     cb();
+    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物卡。
+       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，产物卡排在它们后面。
+       会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
+    artifactCardBoot(ref.caseId);
   }
   var skipBtn=el.querySelector('.an-skip');
   if(skipBtn) skipBtn.addEventListener('click',function(){ H.skip(); });
@@ -3122,9 +3384,11 @@ export function analysisBoot(title,fromDetail,cb){
     var head=el.querySelector('.an-head');
     if(head&&!done) head.innerHTML=analysisHeadHTML(ref);
     if(H.liveRender) H.liveRender(liveBox);
+    syncGate(el,'global',0,H);
     attachStripSync('home');
     attachStripSync('work');
-    scrollBottom();
+    /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
+    scrollBottomIfStick();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上 */
@@ -3212,7 +3476,9 @@ export function analysisBootQuestion(qi,cb){
     var head=el.querySelector('.an-head');
     if(head&&!done) head.innerHTML=analysisQHeadHTML(qi);
     if(H.liveRender) H.liveRender(liveBox);
-    scrollBottom();
+    syncGate(el,'question',qi,H);
+    /* 粘底才滚 —— 这一问要跑 20 分钟，用户更难忍受被反复拽到底部 */
+    scrollBottomIfStick();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：如实说这一问没拿到，不拿写死内容顶 */

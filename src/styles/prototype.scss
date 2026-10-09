@@ -106,8 +106,8 @@ svg{display:block}
 .hero-reco .sec-head{margin-bottom:10px}
 .hero-reco .sec-head h2{font-size:17px}
 .hero-reco .sec-head .sub{font-size:12.5px}
-.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px;touch-action:pan-y}
-.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab;user-select:none}
+.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px}
+.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab}
 .car-track.grabbing{cursor:grabbing;transition:none}
 .car-track .pcard{flex:0 0 296px}
 .car-dots{display:flex;justify-content:center;gap:6px;margin-top:2px}
@@ -274,11 +274,6 @@ svg{display:block}
   content:"";position:absolute;left:-10%;bottom:-38%;width:120%;height:120%;border-radius:50%;
   background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.42),transparent 62%)
 }
-.pcard .cover-image{
-  position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;
-  z-index:1;transition:transform .25s ease
-}
-.pcard:hover .cover-image{transform:scale(1.04)}
 .pcard .cover svg{position:absolute;right:14px;top:14px;opacity:.9}
 .pcard .ptag{
   display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;
@@ -905,3 +900,37 @@ pre.code .c-str{color:#9BE0B4}
 .wtop .steps { flex: 0 1 auto; min-width: 0; }
 .wtop .wt { min-width: 0; }
 .wtop .env-badge, .wtop .stag, .wtop .flow-tools { flex-shrink: 0; }
+
+/* ==================================================================
+   闸门卡片（HITL，2026-10-09 新增）
+
+   平台的 ui_form_advanced / ui_gate 是 external 工具：模型一调，**run 就挂起**
+   等用户填表。卡片画在等待气泡（.msg.ai .bubble）里 —— 节点由 core.ts 运行时
+   插入，所以样式必须放这里，放不进 Vue 的 scoped 样式。
+   风格走站点那套浅色卡片语言，不像素级复刻平台深色 FormCard。
+   ================================================================== */
+.gate-card { margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--blue-200, #bfe6df); border-radius: 12px; background: var(--blue-50, #effaf8); }
+.gate-card.done { border-color: var(--line, #d8e8e8); background: var(--bg, #f3fafa); }
+.gate-card.done .gate-f, .gate-card.done .gate-acts { display: none; }
+.gate-card .gate-t { display: flex; align-items: center; gap: 8px; color: var(--ink, #0b2e36); font-size: 13px; font-weight: 700; }
+.gate-card .gate-t i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--c-gold, #e0a04a); }
+.gate-card.done .gate-t i { background: var(--c-primary, #12a594); }
+.gate-card .gate-m { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.65; }
+.gate-card .gate-f { margin: 10px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.gate-card .gate-field > span { display: block; margin-bottom: 5px; color: var(--ink, #0b2e36); font-size: 12px; font-weight: 600; }
+.gate-card .gate-field > span em { margin-left: 3px; color: var(--c-warn, #c0392b); font-style: normal; }
+.gate-card .gate-field input[type=text], .gate-card .gate-field input[type=number],
+.gate-card .gate-field textarea, .gate-card .gate-field select {
+  width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--line, #d8e8e8);
+  border-radius: 8px; background: #fff; color: var(--ink, #0b2e36); font-size: 12.5px; font-family: inherit;
+}
+.gate-card .gate-field textarea { min-height: 62px; resize: vertical; line-height: 1.6; }
+.gate-card .gate-field input:focus, .gate-card .gate-field textarea:focus, .gate-card .gate-field select:focus {
+  outline: none; border-color: var(--c-primary, #12a594); box-shadow: 0 0 0 2px rgba(18, 165, 148, .15);
+}
+.gate-card .gate-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.gate-card .gate-opt { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--line, #d8e8e8); border-radius: 999px; background: #fff; color: var(--ink-2, #3d6570); font-size: 12px; cursor: pointer; }
+.gate-card .gate-opt input { margin: 0; accent-color: var(--c-primary, #12a594); }
+.gate-card .gate-opt.on { border-color: var(--c-primary, #12a594); background: rgba(18, 165, 148, .08); color: var(--c-primary, #0b6e68); font-weight: 600; }
+.gate-card .gate-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.gate-card .gate-note { margin: 8px 0 0; color: var(--ink-3, #57727c); font-size: 11.5px; line-height: 1.6; }

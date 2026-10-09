@@ -7,6 +7,8 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 路径约定的**唯一权威来源**。其它文件（AGENTS.md、子智能体定义、其它 Skill）一律引用本文，不得复制或改写规则。
 
+> **先读 `AGENTS.md` 的「本机环境事实」一节**：shell 的 `PATH`／`HOME` 缺失是平台**刻意隔离**，属预期行为，不要试图"修复"，也不要据此判定"环境损坏／被污染／是上一台机器的残留"。文档／记忆里出现过的历史盘符或用户名一律忽略（那只是**举例**，不是本机事实）。
+
 ## 一、两个值从哪来（不要猜、不要 echo）
 
 | 值 | 读哪里 | 形如 |
@@ -29,11 +31,12 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 ## 三、execute 的工作目录（最容易踩）
 
-`execute` 的工作目录是**运行态根**，不是你的会话目录。因此：
+`execute` 的工作目录**就是你的会话目录**（`SMYY_SESSION_DIR` 给出的绝对路径），与文件工具里相对路径的基准一致。因此：
 
-- 用 `execute` 跑脚本时，**所有输入输出路径都要显式给全**——输入用绝对路径；输出用 `<运行态根>/<自身会话目录>/…` 的绝对路径。
-- 脚本写出的文件等同于你写的产物，**必须**按第五节登记进 `artifacts`。
-- 不要把 `cd` 当成路径隔离手段；脚本参数里的路径一律写全。
+- 脚本里的**相对路径**直接落在自己的会话里（`python solve.py`、`savefig('figs/a.png')` 都是对的）；
+- 要读另一会话的文件（父编排转发来的子会话产物）时，用产出方给出的**绝对路径**；
+- 脚本写出的文件等同于你写的产物，**必须**按第五节登记进 `artifacts`；
+- `cd` 只在自己的会话内用，**不要**去碰运行态根或别的会话目录（越界会被文件系统直接拒绝）。
 
 ## 四、Skill 脚本路径与解释器（首次使用必做）
 
@@ -46,11 +49,11 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 查路径要用**文件工具**——它们走 overlay 文件系统，不受 shell 限制：
 
 - 首选 `glob_files(pattern="**/render_animation.py")`，命中即得脚本目录；
-- 或 `list_files(".harness/skills")`。
+- 或 `list_files("skills")`（定义区的脚本目录，文件工具按相对路径即可取到）。
 
-**实测命中路径**：`<运行态根>/.harness/skills/mm-2-Web动画实现规范/scripts` —— 平台把定义区的 skills 物化到运行态根的 `.harness/skills/` 下，而 `execute` 的 cwd 正是运行态根，所以 `.harness/skills/...` 这种**相对写法在两种宿主的 shell 里都能直接用**（Windows 的 cmd.exe 同样接受正斜杠）。
+**实测命中路径**：`<运行态根>/.harness/skills/mm-2-Web动画实现规范/scripts`。平台把定义区的 skills 物化到 `<运行态根>/.harness/skills/`，并把该目录的绝对路径注入为环境变量 **`SMYY_SKILLS_DIR`**。`execute` 的 cwd 是自己的**会话目录**（不再是运行态根），所以调脚本一律用 `"$SMYY_SKILLS_DIR/…"`（POSIX）或 `"%SMYY_SKILLS_DIR%\…"`（Windows），或用 `glob_files` 命中的绝对路径；**不要**再写 `.harness/skills/...` 这种相对写法（它相对的是会话目录，不存在）。
 
-- 若 `glob_files` 同时命中定义区与物化副本，**先试 `.harness/skills/` 那条**（shell 直接可达）；**若读不到就回退用定义区 `skills/` 那条**，并把回退记进 `[进度]` 行的 `下步`。实测两种情形都出现过：S1 首轮曾报「`.harness/...` 路径读取失败，但 `skills/...` 路径可用」。**不要因为一条读不到就停下或改写脚本**——两条路径指的是同一份内容。
+- `glob_files` 可能同时命中定义区（`agents/<agent>/skills/…`）与物化副本（`.harness/skills/…`）两处：**shell 用物化副本那条**（`SMYY_SKILLS_DIR` 之下，可执行），定义区那条只读、给文件工具读内容用。两条指的是同一份内容，**不要因为一条读不到就停下或改写脚本**。
 - 命中后记为 **`MM2_SCRIPTS`**（该目录含 `run.cmd`、`run.sh`、`render_animation.py`、`probe_inputs.py`、`prepare_input.py`、`install_deps.py`、`modules/`）；`MM2_ACCEPT` 同理用 `glob_files(pattern="**/check_animation.py")` 找。
 - **路径模板一律用 `/`**：cmd.exe、Windows 上的 Python `pathlib`、Java 的 `Path.resolve` **都接受正斜杠**，所以 `"<运行态根>/<自身会话目录>/analysis/scene_map.json"` 这种写法两边通用。**唯一的例外是 `run.cmd` 这个可执行文件自身的调用路径**（`<MM2_SCRIPTS>\run.cmd`），那里保留 `\`。
 - **`MM2_SCRIPTS` 是三个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `render_animation.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查。谁都不需要各自复制一份脚本。
@@ -68,7 +71,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 | Windows | `<MM2_SCRIPTS>\run.cmd` | `<MM2_SCRIPTS>\run.cmd probe_inputs.py --problem "D:/A题" --out-dir "…"` |
 | Linux / macOS | `sh <MM2_SCRIPTS>/run.sh` | `sh <MM2_SCRIPTS>/run.sh probe_inputs.py --problem "/data/A题" --out-dir "…"` |
 
-**判宿主（一次就够，本轮内复用，别每步重判）**：跑 `ls .harness/skills` 并**只看退出码**——退出码 0 是 POSIX 宿主（用 `sh …/run.sh`），非 0 且提示「不是内部或外部命令」/「command not found」是 Windows 宿主（用 `…\run.cmd`）。
+**判宿主（一次就够，本轮内复用，别每步重判）**：跑 `ls "$SMYY_SKILLS_DIR"` 并**只看退出码**——退出码 0 是 POSIX 宿主（用 `sh …/run.sh`），非 0 且提示「不是内部或外部命令」/「command not found」是 Windows 宿主（用 `…\run.cmd`）。
 
 > 判据为什么是 `ls` 而不是 `dir /b`：`dir` 在 **GNU coreutils 里也是真实命令**（≈ `ls -C -b`），Linux 上 `dir` 能跑、只有带 `/b` 时才报错——所以「能跑 `dir /b` 就是 Windows」必须**判退出码**才成立，这个前提太容易在传抄中丢掉。`ls` 在 Windows cmd 里没有任何同名命令，不会假阳性。判错的表现只是「命令找不到」，改过来即可，**不必重开会话、不必改写脚本**。
 

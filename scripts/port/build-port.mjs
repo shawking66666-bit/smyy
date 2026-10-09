@@ -242,6 +242,40 @@ const sandboxBridgeCss = `
 .wtop .steps { flex: 0 1 auto; min-width: 0; }
 .wtop .wt { min-width: 0; }
 .wtop .env-badge, .wtop .stag, .wtop .flow-tools { flex-shrink: 0; }
+
+/* ==================================================================
+   闸门卡片（HITL，2026-10-09 新增）
+
+   平台的 ui_form_advanced / ui_gate 是 external 工具：模型一调，**run 就挂起**
+   等用户填表。卡片画在等待气泡（.msg.ai .bubble）里 —— 节点由 core.ts 运行时
+   插入，所以样式必须放这里，放不进 Vue 的 scoped 样式。
+   风格走站点那套浅色卡片语言，不像素级复刻平台深色 FormCard。
+   ================================================================== */
+.gate-card { margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--blue-200, #bfe6df); border-radius: 12px; background: var(--blue-50, #effaf8); }
+.gate-card.done { border-color: var(--line, #d8e8e8); background: var(--bg, #f3fafa); }
+.gate-card.done .gate-f, .gate-card.done .gate-acts { display: none; }
+.gate-card .gate-t { display: flex; align-items: center; gap: 8px; color: var(--ink, #0b2e36); font-size: 13px; font-weight: 700; }
+.gate-card .gate-t i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--c-gold, #e0a04a); }
+.gate-card.done .gate-t i { background: var(--c-primary, #12a594); }
+.gate-card .gate-m { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.65; }
+.gate-card .gate-f { margin: 10px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.gate-card .gate-field > span { display: block; margin-bottom: 5px; color: var(--ink, #0b2e36); font-size: 12px; font-weight: 600; }
+.gate-card .gate-field > span em { margin-left: 3px; color: var(--c-warn, #c0392b); font-style: normal; }
+.gate-card .gate-field input[type=text], .gate-card .gate-field input[type=number],
+.gate-card .gate-field textarea, .gate-card .gate-field select {
+  width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--line, #d8e8e8);
+  border-radius: 8px; background: #fff; color: var(--ink, #0b2e36); font-size: 12.5px; font-family: inherit;
+}
+.gate-card .gate-field textarea { min-height: 62px; resize: vertical; line-height: 1.6; }
+.gate-card .gate-field input:focus, .gate-card .gate-field textarea:focus, .gate-card .gate-field select:focus {
+  outline: none; border-color: var(--c-primary, #12a594); box-shadow: 0 0 0 2px rgba(18, 165, 148, .15);
+}
+.gate-card .gate-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.gate-card .gate-opt { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--line, #d8e8e8); border-radius: 999px; background: #fff; color: var(--ink-2, #3d6570); font-size: 12px; cursor: pointer; }
+.gate-card .gate-opt input { margin: 0; accent-color: var(--c-primary, #12a594); }
+.gate-card .gate-opt.on { border-color: var(--c-primary, #12a594); background: rgba(18, 165, 148, .08); color: var(--c-primary, #0b6e68); font-weight: 600; }
+.gate-card .gate-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.gate-card .gate-note { margin: 8px 0 0; color: var(--ink-3, #57727c); font-size: 11.5px; line-height: 1.6; }
 `
 write('src/styles/prototype.scss', `/* 原型主样式 —— 由 scripts/port/build-port.mjs 从 数模演易原型v2.html 生成，勿手改 */\n${rawCss}\n${alias}\n${sandboxBridgeCss}`)
 
@@ -640,6 +674,29 @@ core = core.replace(
     `    if(/跑完|运行完|出来了|做完了|好了|完成/.test(v)){`,
 )
 console.log('✅ 真实动画/代码通道已接入（regAnims / artBody×2 / drawerAnim / choosePick / openDrawer / renderRunActs / skipStep / pushLab）')
+
+// ── 产物卡（Step3）：通用文本抽屉（本轮新增） ──────────────────────────────
+
+/* core 里那个抽屉只认内置键：openDrawer(type,title,sub) 的内容由 artBody(type) 现算。
+   产物是**任意文件**，内容已在 TS 侧取好、只把 HTML 交进来，所以另开一个入口，
+   复用同一个抽屉外壳（含标题栏、遮罩、右上角关闭按钮）。 */
+const ARTIFACT_VIEW_ANCHOR = `export function openArt(type,key){`
+needUnique(core, ARTIFACT_VIEW_ANCHOR, 'openArt()')
+core = core.replace(
+  ARTIFACT_VIEW_ANCHOR,
+  `/* ~接入改动（2026-10-09）：通用文本抽屉 —— 产物卡点开走这里。\n` +
+    `   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。 */\n` +
+    `export function openArtifactView(title,sub,html){\n` +
+    `  state.drawerOpen=true; state.drawerType='artifact';\n` +
+    `  var d=$('drawer'); if(!d) return;\n` +
+    `  d.classList.add('on'); d.classList.remove('wide');\n` +
+    `  var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';\n` +
+    `  var b=$('drawer-body'); if(b) b.innerHTML=html||'';\n` +
+    `  var c=$('btn-drawer-close'); if(c) c.style.display='';\n` +
+    `}\n` +
+    ARTIFACT_VIEW_ANCHOR,
+)
+console.log('✅ 产物卡：通用文本抽屉已接入（openArtifactView）')
 
 // ── 顶层 IIFE 改成具名导出 ────────────────────────────────────────────────
 // 原型末尾有两处随文档自动执行的 IIFE（启动初始化、轮播拖拽接线）：
@@ -1087,6 +1144,59 @@ function analysisHeadHTML(ref){
 /** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */
 function liveBoxHTML(){ return '<div class="lv-stream"></div>'; }
 
+/* ==================================================================
+   产物卡（Step3，2026-10-09）
+
+   跑完分析后往对话区追一张「智能体产物」卡：列出本会话 + 全部子会话
+   artifacts/ 下的**全部**文件（先不过滤），点一张进右侧抽屉看文本。
+
+   两个纪律：
+     · **不写内联 onclick**（bridge 是模板字符串，内联处理器里的引号会在生成期
+       被提前解义），参数一律走 data-* + 事件委托；
+     · **事件委托挂在外层容器上**：卡片墙是整块 innerHTML 重画的（点一次「刷新」
+       就重画一次），直接绑在卡片上的监听器会随节点一起消失，挂容器不会。
+   ================================================================== */
+
+/** 产物卡的容器（内部由 analysis 模块整块重画） */
+function artifactCardBoxHTML(){ return '<div class="art-card"></div>'; }
+
+/** 产物卡的事件委托：刷新按钮 / 点卡片看内容 */
+function bindArtifactCard(box,H,caseId){
+  box.addEventListener('click',function(ev){
+    var t=ev.target;
+    /* 从点击处往上找带 data-* 的那个节点（卡片是 button，刷新按钮也在里面） */
+    while(t && t!==box && !(t.getAttribute && (t.hasAttribute('data-path')||t.hasAttribute('data-art-refresh')))) t=t.parentNode;
+    if(!t || t===box || !t.getAttribute) return;
+    if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
+    var p=t.getAttribute('data-path'); if(!p) return;
+    H.artifactPreview(p,box,caseId).then(function(r){
+      if(r) openArtifactView(r.title,r.sub,r.html);
+    }).catch(function(){});
+  });
+}
+
+/**
+ * 往对话区追一张产物卡。
+ *
+ * 刷新时机 = **跑完这一下 + 用户手动点刷新**（2026-10-09 用户拍板）。
+ * 刻意不轮询：智能体写产物实测要二三十分钟，逐秒打接口只是白烧请求；
+ * 现在还没写完的，卡片上会如实写「可能还在写，过会儿点刷新再看」。
+ */
+function artifactCardBoot(caseId){
+  var H=getAnalysisHooks();
+  if(!H||!H.artifactMount) return;
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+artifactCardBoxHTML()+'</div></div>';
+  workHost().appendChild(el);
+  var box=el.querySelector('.art-card');
+  if(!box) return;
+  bindArtifactCard(box,H,caseId);
+  H.artifactMount(box,caseId);
+  H.artifactRefresh(box,caseId);
+  scrollBottomIfStick();
+}
+
 /**
  * 运行结束后把气泡**定格**成一条运行记录。
  *
@@ -1101,6 +1211,9 @@ function sealRunBubble(el,liveBox,H){
   /* 认这个气泡自己的实时容器 —— 任务仓把对话分区之后，「当前容器」可能已经是
      别条任务的了，问全局状态会答错 */
   var keep=H.liveActive?H.liveActive(liveBox):false;
+  /* 气泡里挂着闸门卡就不能删：智能体只发了思考/工具、还没写正文时 liveActive 为假，
+     这时把气泡删掉等于把用户唯一能填表的入口删掉 —— 那条 run 会永远挂着 */
+  if(!keep && el.querySelector('.gate-card')) keep=true;
   if(!keep){ el.remove(); return false; }
   if(H.liveRender) H.liveRender(liveBox);
   var head=el.querySelector('.an-head');
@@ -1109,6 +1222,224 @@ function sealRunBubble(el,liveBox,H){
      直接清掉，免得一条「正文」气泡还顶着「正在读题并生成分析」的标题 */
   if(head) head.innerHTML='';
   return true;
+}
+
+/* ==================================================================
+   智能滚动（2026-10-09）
+
+   读题气泡每 700ms 重画一次进度，早先那里是无条件 scrollBottom() —— 于是
+   智能体一边输出、用户一边被拽回底部，前面的内容根本看不了。现在改成
+   「粘底才跟随」：本来就贴着底部才跟着走；往上翻过就停手，用户自己滑回
+   底部后自动恢复跟随。
+
+   判据只看一件事：scrollTop 有没有**变小**（用户往上滚）。不用
+   「距底部多少像素」判，是因为内容变高同样会触发 scroll 事件，那种情况
+   不是用户操作，把它算进去会让跟随莫名其妙地关掉。
+   ================================================================== */
+function stickEl(){
+  var st=$('stream');
+  if(!st) return null;
+  if(!st.__smyyStickBound){
+    st.__smyyStickBound=true;
+    st.addEventListener('scroll',function(){
+      var top=st.scrollTop;
+      if(typeof st.__smyyTop==='number' && top<st.__smyyTop-4) st.__smyyStick=false;
+      else if(st.scrollHeight-top-st.clientHeight<120) st.__smyyStick=true;
+      st.__smyyTop=top;
+    },{passive:true});
+  }
+  return st;
+}
+function scrollBottomIfStick(){
+  var st=stickEl();
+  if(!st) return;
+  if(st.__smyyStick===false) return;   /* 用户正在看前面的内容，别动他的视口 */
+  st.scrollTop=st.scrollHeight;
+  st.__smyyStick=true;
+  st.__smyyTop=st.scrollTop;
+}
+
+/* ==================================================================
+   闸门卡片（HITL，2026-10-09）
+
+   平台的 ui_form_advanced / ui_gate 是 external 工具：模型一调，run 就挂起等人
+   填表。表单形状由 analysis 模块解析成 GateSpec（平铺字段描述），这里只负责
+   画成卡片、把用户填的值送回挂起的那条 run —— 填完按同一 (threadId, runId) 续跑，
+   所以对话区里仍是同一条气泡、同一段实时输出。
+
+   两个纪律：
+     · **不写内联 onclick**（bridge 是模板字符串，内联处理器里的引号会被提前解义），
+       一律用 data-* + addEventListener；
+     · 提交/取消后卡片**留在对话里**当记录（加 .done），不再被 700ms 轮询重画掉。
+   ================================================================== */
+
+/** 字段初始值 → 文本 */
+function gateInitText(f){
+  var v=f&&f.initialValue;
+  if(v===undefined||v===null) return '';
+  if(Array.isArray(v)) return '';
+  return String(v);
+}
+/** 这个选项是不是初始选中的（多选看数组，单选看相等） */
+function gateInitChecked(f,option){
+  var v=f&&f.initialValue;
+  if(Array.isArray(v)) for(var i=0;i<v.length;i++) if(String(v[i])===String(option)) return true;
+  return v!==undefined&&v!==null&&String(v)===String(option);
+}
+
+/** 一个字段的 HTML。所有控件都带 data-key，提交时按它取值 */
+function gateFieldHTML(f){
+  var head='<span>'+esc(f.label||f.key)+(f.required?'<em>*</em>':'')+'</span>';
+  var attrs=' data-key="'+esc(f.key)+'"'+(f.required?' data-req="1"':'');
+  var i,o;
+  if(f.kind==='radio-group'||f.kind==='checkbox-group'){
+    var type=f.kind==='checkbox-group'?'checkbox':'radio';
+    var opts='';
+    for(i=0;i<f.options.length;i++){
+      o=f.options[i];
+      opts+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="'+type+'"'+attrs+
+        ' value="'+esc(o)+'"'+(gateInitChecked(f,o)?' checked':'')+'><span>'+esc(o)+'</span></label>';
+    }
+    return '<label class="gate-field">'+head+'<div class="gate-opts">'+opts+'</div></label>';
+  }
+  if(f.kind==='select'){
+    var list='<option value="">请选择</option>';
+    for(i=0;i<f.options.length;i++){
+      o=f.options[i];
+      list+='<option value="'+esc(o)+'"'+(gateInitText(f)===o?' selected':'')+'>'+esc(o)+'</option>';
+    }
+    return '<label class="gate-field">'+head+'<select'+attrs+'>'+list+'</select></label>';
+  }
+  if(f.kind==='textarea'){
+    return '<label class="gate-field">'+head+'<textarea rows="3"'+attrs+
+      ' placeholder="'+esc(f.placeholder||'')+'">'+esc(gateInitText(f))+'</textarea></label>';
+  }
+  var input='<input type="'+(f.kind==='number'?'number':'text')+'"'+attrs+
+    (f.kind==='number'?' data-num="1"':'')+
+    (typeof f.min==='number'?' min="'+f.min+'"':'')+
+    (typeof f.max==='number'?' max="'+f.max+'"':'')+
+    (typeof f.step==='number'?' step="'+f.step+'"':'')+
+    ' value="'+esc(gateInitText(f))+'" placeholder="'+esc(f.placeholder||'')+'">';
+  return '<label class="gate-field">'+head+input+'</label>';
+}
+
+/** 整张卡片的 HTML */
+function gateCardHTML(g){
+  var fields='';
+  for(var i=0;i<g.fields.length;i++) fields+=gateFieldHTML(g.fields[i]);
+  return '<div class="gate-card" data-gate="'+esc(g.interruptId)+'">'+
+    '<div class="gate-t"><i></i>'+esc(g.title)+'</div>'+
+    (g.message?'<p class="gate-m">'+esc(g.message)+'</p>':'')+
+    '<div class="gate-f">'+fields+'</div>'+
+    '<div class="gate-acts">'+
+      '<button class="abtn gh" data-act="cancel">取消</button>'+
+      '<button class="abtn pri" data-act="submit">'+esc(g.submitLabel)+'</button>'+
+    '</div>'+
+    '<p class="gate-note">填完点提交，智能体会接着往下做 —— 它是在等你这一步。</p>'+
+  '</div>';
+}
+
+/** 从卡片上读出用户填的值（多选是数组，数字转 Number） */
+function gateReadValues(card){
+  var out={}, nodes=card.querySelectorAll('[data-key]');
+  for(var i=0;i<nodes.length;i++){
+    var el=nodes[i], k=el.getAttribute('data-key');
+    if(!k) continue;
+    if(el.type==='checkbox'){
+      if(!Array.isArray(out[k])) out[k]=[];
+      if(el.checked) out[k].push(el.value);
+    }else if(el.type==='radio'){
+      if(el.checked) out[k]=el.value;
+    }else if(el.getAttribute('data-num')==='1'){
+      out[k]=el.value===''?'':Number(el.value);
+    }else{
+      out[k]=el.value;
+    }
+  }
+  return out;
+}
+
+/** 必填项为空就拦下来 —— 提交一份缺字段的答复，智能体只能再来问一次 */
+function gateMissing(card){
+  var nodes=card.querySelectorAll('[data-req="1"]');
+  for(var i=0;i<nodes.length;i++){
+    var el=nodes[i], k=el.getAttribute('data-key');
+    if(el.type==='checkbox'){
+      var picked=card.querySelectorAll('input[type=checkbox][data-key="'+k+'"]:checked');
+      if(!picked.length) return k;
+    }else if(el.type==='radio'){
+      if(!card.querySelector('input[type=radio][data-key="'+k+'"]:checked')) return k;
+    }else if(!String(el.value||'').trim()){
+      return k;
+    }
+  }
+  return '';
+}
+
+/** 提交/取消后把卡片定格：留在对话里当记录，不再被轮询重画 */
+function gateFreeze(card,note){
+  card.className='gate-card done';
+  card.setAttribute('data-locked','1');
+  var old=card.querySelector('.gate-note');
+  if(old) old.textContent=note;
+}
+
+function bindGateCard(card,g,scope,qi,H){
+  /* 选中态描边（不用 :has()，老一点的浏览器也能对上） */
+  card.addEventListener('change',function(ev){
+    var t=ev.target;
+    if(!t||!t.getAttribute) return;
+    var key=t.getAttribute('data-key');
+    if(!key) return;
+    var group=card.querySelectorAll('input[data-key="'+key+'"]');
+    for(var i=0;i<group.length;i++){
+      var lab=group[i].closest('.gate-opt');
+      if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
+    }
+  });
+  card.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(!t||t.tagName!=='BUTTON') return;
+    var act=t.getAttribute('data-act');
+    if(!act) return;
+    if(act==='cancel'){
+      gateFreeze(card,'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
+      if(scope==='global') H.gateCancel(); else H.gateCancelQuestion(qi);
+      return;
+    }
+    if(act!=='submit') return;
+    var missing=gateMissing(card);
+    if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
+    var values=gateReadValues(card);
+    gateFreeze(card,'已提交，智能体继续处理…');
+    if(scope==='global') H.gateSubmit(values); else H.gateSubmitQuestion(qi,values);
+  });
+}
+
+/**
+ * 对账式挂闸门：每 700ms 看一眼「这条气泡所属的那次 run 有没有挂起的闸门」。
+ * 有就画卡（已画过同一张就跳过），没有就把还没提交过的卡片收掉。
+ */
+function syncGate(host,scope,qi,H){
+  var box=host.querySelector('.gate-card');
+  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在对话里当记录 */
+  var g=null;
+  if(scope==='global'){ if(H.gateGlobal) g=H.gateGlobal(); }
+  else if(H.gateQuestion) g=H.gateQuestion(qi);
+  if(!g){ if(box) box.remove(); return; }
+  if(box){
+    if(box.getAttribute('data-gate')===g.interruptId) return;
+    box.remove();
+  }
+  /* 挂进气泡的**内容流**（.txt），不能挂在 .msg 上 —— 那个是 flex 行（头像 + 气泡），
+     挂上去卡片会跑到气泡**右边**去，看着像突然多出一列侧栏 */
+  var mount=host.querySelector('.txt')||host;
+  var wrap=document.createElement('div');
+  wrap.innerHTML=gateCardHTML(g);
+  var card=wrap.firstChild;
+  mount.appendChild(card);
+  bindGateCard(card,g,scope,qi,H);
+  scrollBottomIfStick();
 }
 
 /**
@@ -1142,6 +1473,10 @@ export function analysisBoot(title,fromDetail,cb){
     if(timer) clearInterval(timer);
     sealRunBubble(el,liveBox,H);
     cb();
+    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物卡。
+       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，产物卡排在它们后面。
+       会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
+    artifactCardBoot(ref.caseId);
   }
   var skipBtn=el.querySelector('.an-skip');
   if(skipBtn) skipBtn.addEventListener('click',function(){ H.skip(); });
@@ -1158,9 +1493,11 @@ export function analysisBoot(title,fromDetail,cb){
     var head=el.querySelector('.an-head');
     if(head&&!done) head.innerHTML=analysisHeadHTML(ref);
     if(H.liveRender) H.liveRender(liveBox);
+    syncGate(el,'global',0,H);
     attachStripSync('home');
     attachStripSync('work');
-    scrollBottom();
+    /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
+    scrollBottomIfStick();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上 */
@@ -1248,7 +1585,9 @@ export function analysisBootQuestion(qi,cb){
     var head=el.querySelector('.an-head');
     if(head&&!done) head.innerHTML=analysisQHeadHTML(qi);
     if(H.liveRender) H.liveRender(liveBox);
-    scrollBottom();
+    syncGate(el,'question',qi,H);
+    /* 粘底才滚 —— 这一问要跑 20 分钟，用户更难忍受被反复拽到底部 */
+    scrollBottomIfStick();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：如实说这一问没拿到，不拿写死内容顶 */
@@ -2410,7 +2749,15 @@ import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 import { useUserStore } from '@/modules/auth/stores/user'
 import { createAnalysisHooks } from '@/modules/analysis/hooks'
-import { currentCase, suspend, threadIdForTask } from '@/modules/analysis/flow'
+import {
+  currentCase,
+  resolveCaseIdFor,
+  setThreadLandedSink,
+  suspend,
+  threadIdForTask,
+  threadIdsForCase,
+  threadIdsForTask,
+} from '@/modules/analysis/flow'
 import { builtinProblem } from '@/modules/analysis/data/problemStatement'
 import { createAnimationHooks } from '@/modules/animation/hooks'
 import { createCodegenHooks } from '@/modules/codegen/hooks'
@@ -2425,6 +2772,7 @@ import {
   saveStream,
   selectTask,
   setPaused,
+  setTaskCase,
   setTaskThread,
   shortTitle,
   tasks as workTasks,
@@ -2543,11 +2891,41 @@ setPrototypeWorkHooks({
   currentId: () => workCurrentId.value,
   begin: (init) => {
     const t = beginTask(init)
-    /* 会话 id 现在就能问出来 —— resolveCase + threadOf 对同一入参是确定性的，
-       start() 稍后用的正是同一条。先登记上，「暂停 / 删除」就不必依赖 flow 的
-       当前状态（用户完全可能在操作一条后台任务）。 */
+    /* 开题这一刻把**会话键**记下来 —— 附件与题面都还在手上，算得准；此后暂停/删除
+       一律按它查会话，不再重新推导（内存暂存区一刷新就没了）。
+       ⚠ 2026-10-09 修：这里原来只有 setTaskThread(threadIdForTask(...))，而当时
+       threadIdForTask 会顺手**新建**一条会话 → start() 里 ownedThreadForRun
+       读到的 previous 恒非空 → 对这条刚建、后端还不认识的会话探活必然 404 → 判成
+       「别人的会话」而 rotateThread。结果每开一道新题都白建一条死会话，任务仓记的
+       正是它，暂停/删除打上去 404（实测 probe-pause：请求打到 main-bdbc1d63，后端 404）。
+       会话 id 本身改由 start() 真正落地后回写（见下面的 setThreadLandedSink）。 */
+    setTaskCase(t.id, resolveCaseIdFor(init.protoId, init.title, init.fromDetail))
     setTaskThread(t.id, threadIdForTask(init.protoId, init.title, init.fromDetail))
   },
+})
+
+/**
+ * 真正落地用的会话 id 由分析通道回报（start() 里 ownedThreadForRun /
+ * prepareAttachments 都可能换过会话）。
+ *
+ * 按 caseId 认领任务，多任务并行时不会串台；一条都没认领到（任务仓里 caseId 为空，
+ * 比如升级前留下的老任务）就兜给前台那条。
+ */
+setThreadLandedSink((caseId, threadId) => {
+  if (!threadId) return
+  let hit = false
+  for (const t of workTasks.value) {
+    if (t.caseId && t.caseId === caseId) {
+      setTaskThread(t.id, threadId)
+      hit = true
+    }
+  }
+  if (hit) return
+  const id = workCurrentId.value
+  if (id) {
+    setTaskCase(id, caseId)
+    setTaskThread(id, threadId)
+  }
 })
 
 /** 左侧任务栏的界面时钟：15 秒一跳，只为让「进行中」的小圆点自己灭掉 */
@@ -2612,19 +2990,38 @@ async function togglePauseTask(id: string): Promise<void> {
   }
   busyTask.value = id
   try {
-    /* 会话 id 按「题号 + 题面」现问一次：换账号时分析通道会 rotateThread，
-       任务仓里存的那份可能已经过期 */
-    const fromFlow = threadIdForTask(t.protoId, t.title, t.fromDetail)
-    const sid = fromFlow || t.threadId
-    if (sid && sid !== t.threadId) setTaskThread(id, sid)
-    if (!sid) {
+    /* 会话 id 两个来源合并：
+       ① 任务仓里那个**会话键**（开题时记下，刷新/切视图都不丢）—— 主来源；
+       ② 现按题面重算一次 —— 只为兼容升级前的老任务（那些没有 caseId）。
+       ⚠ 必须取**本题全部会话**（全局那次 + 四问深挖各一条）：真正在烧模型的
+       往往正是某一问 —— 单问深挖跑在独立的 -qN 会话里，只中断全局那次会出现
+       「界面说已暂停、后端还在跑」。 */
+    const fromFlow = [...new Set([
+      ...threadIdsForCase(t.caseId),
+      ...threadIdsForTask(t.protoId, t.title, t.fromDetail),
+    ])]
+    const sids = fromFlow.length ? fromFlow : t.threadId ? [t.threadId] : []
+    if (sids.length && sids[0] !== t.threadId) setTaskThread(id, sids[0])
+    if (!sids.length) {
       if (id === workCurrentId.value) suspend()
       toastTip('已暂停（这条任务还没在后端建会话，只停了本地等待）')
       return
     }
-    const stopped = await interruptSession(sid)
+    let stopped = 0
+    let failed = 0
+    for (const sid of sids) {
+      try {
+        if (await interruptSession(sid)) stopped += 1
+      } catch {
+        failed += 1
+      }
+    }
     if (id === workCurrentId.value) suspend()
-    toastTip(stopped ? '已暂停：后端这一轮已中断' : '已暂停（后端这一轮本来就没在跑）')
+    toastTip(stopped
+      ? '已暂停：后端这一轮（含单问深挖）已中断'
+      : failed
+        ? '已停住本地等待；后端中断没成功（' + failed + ' 个会话）'
+        : '已暂停（后端这几条本来就没在跑）')
   } catch (e) {
     if (id === workCurrentId.value) suspend()
     toastTip('已停住本地等待；后端中断没成功（' + (e instanceof Error ? e.message : '未知原因') + '）')
@@ -2649,6 +3046,9 @@ function askDropTask(id: string): void {
  * 后端那步调的是「POST /sessions/{sid}/clear」：先中断在跑的 run，再删产物目录 / 状态行 /
  * 归属行（不可逆）。会话 id 为空的（题面太短、还没建过会话）就只删本地。
  * 后端失败也照样删本地 —— 否则用户会卡在一条删不掉的任务上；失败原因如实说一句。
+ *
+ * ⚠ **本题全部会话都要清**（全局那次 + 四问深挖各一条）：只清全局那次的话，
+ * 某一问的 run 还在后台烧模型、产物目录也还在 —— 用户看到的正是「删了它还在跑」。
  */
 async function dropWorkTask(id: string): Promise<void> {
   if (busyTask.value) return
@@ -2656,13 +3056,24 @@ async function dropWorkTask(id: string): Promise<void> {
   dropAsk.value = ''
   if (!t) return
   const wasCurrent = workCurrentId.value === id
-  const sid = threadIdForTask(t.protoId, t.title, t.fromDetail) || t.threadId
-  if (sid) {
+  /* 与「暂停」同一口径：任务仓的会话键优先，现算只兜升级前的老任务 */
+  const fromFlow = [...new Set([
+    ...threadIdsForCase(t.caseId),
+    ...threadIdsForTask(t.protoId, t.title, t.fromDetail),
+  ])]
+  const sids = fromFlow.length ? fromFlow : t.threadId ? [t.threadId] : []
+  if (sids.length) {
     busyTask.value = id
+    let failed = 0
     try {
-      await clearSession(sid)
-    } catch (e) {
-      toastTip('后端会话没清掉（' + (e instanceof Error ? e.message : '未知原因') + '），已只删本地任务')
+      for (const sid of sids) {
+        try {
+          await clearSession(sid)
+        } catch {
+          failed += 1
+        }
+      }
+      if (failed) toastTip('有 ' + failed + ' 个会话没清掉，已只删本地任务')
     } finally {
       busyTask.value = ''
     }

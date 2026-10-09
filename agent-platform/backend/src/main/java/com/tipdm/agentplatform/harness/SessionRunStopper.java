@@ -23,9 +23,25 @@ public final class SessionRunStopper {
 
     private static final Logger log = LoggerFactory.getLogger(SessionRunStopper.class);
 
-    /** 等待 run 收敛的轮询间隔与上限：run 收到中断后通常在几百毫秒内结束。 */
+    /**
+     * 等待 run 收敛的轮询间隔与上限。
+     *
+     * <p>上限原为 3 秒（30×100ms），实测不够：这条链路的 run 常连续调用 shell 工具
+     * （AgentTrace 里一串 PRE_ACTING name=execute），单次工具执行就可能跨过几秒，
+     * 中途不检查中断标志。3 秒到点后照样 {@code proceeding anyway} 把会话删了，
+     * 于是 run 变成**孤儿**继续烧模型，结束时还会用 CAS 把刚删掉的状态行又建回来。
+     * 2026-10-09 实测：清 main-3489e58b 时 run 仍在跑，删完 20 秒内另有 107 行推理日志。</p>
+     */
     private static final long POLL_INTERVAL_MS = 100;
-    private static final int POLL_MAX_ROUNDS = 30;
+    private static final int POLL_MAX_ROUNDS = 150;
+
+    /**
+     * 每这么多轮补发一次中断。
+     *
+     * <p>run 卡在长工具里时，第一次 interrupt 可能被吞掉 —— 补发一次让它在下一次
+     * 检查点必经。</p>
+     */
+    private static final int REPEAT_INTERRUPT_ROUNDS = 30;
 
     private SessionRunStopper() {
     }
@@ -53,6 +69,15 @@ public final class SessionRunStopper {
             return false;
         }
         for (int i = 0; i < POLL_MAX_ROUNDS && tracker.isRunning(sessionId); i++) {
+            /* 卡在长工具里时第一次中断可能落空 —— 每 REPEAT_INTERRUPT_ROUNDS 轮补发一次 */
+            if (i > 0 && i % REPEAT_INTERRUPT_ROUNDS == 0) {
+                try {
+                    agent.interrupt(userId, sessionId);
+                } catch (RuntimeException e) {
+                    log.warn("Stop session run: repeat interrupt failed (session={}): {}",
+                            sessionId, e.getMessage());
+                }
+            }
             try {
                 Thread.sleep(POLL_INTERVAL_MS);
             } catch (InterruptedException e) {

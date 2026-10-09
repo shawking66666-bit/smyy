@@ -304,8 +304,6 @@ export function renderGlobal(o: AnalysisOutcome, source: SliceSource, opts: Rend
     }
   }
 
-  parts.push('<p class="next">下一步：进入<b>问题一</b>，我会把这一问要定什么、矛盾在哪、候选路线逐条展开。</p>')
-
   return {
     who: 'ai',
     step: opts.step ?? 0,
@@ -420,8 +418,6 @@ export function renderQuestion(
     if (risks.length) parts.push(ul(risks.map((p) => li('风险', esc(p)))))
   }
 
-  parts.push('<p class="next">下一步：我会列出<b>问题' + esc(cn) + '的候选模型</b>，每个方案配一句取舍说明，由你选一个。</p>')
-
   return {
     who: 'ai',
     step: opts.step ?? qi + 1,
@@ -471,7 +467,6 @@ export function buildPicks(o: AnalysisOutcome, qi: number, opts: RenderOpts = {}
         ].filter(Boolean),
       ),
       '<p>接下来先确认参数设定，再在当前页面运行代码。代码这一步仍走平台内置通道，编码类智能体接上之后再换成实际生成。</p>',
-      '<p class="next">下一步：设定参数并在当前页面运行代码。</p>',
     ]
       .filter(Boolean)
       .join('')

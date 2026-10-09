@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.stream.Stream;
 
 /**
@@ -146,8 +148,25 @@ public class SessionWorkspaceManager {
     public void deleteSessionDir(String agentId, String userId, String sessionId) {
         // 共享总线上该会话的 inbox 队列（含未消费条目）联动清理，避免残留。
         deleteSessionInboxQueue(sessionId);
-        // harness workspace 根（runtimes/{agentId}/.harness）下的会话本地副本联动清理。
-        Path harnessSession = safeResolve(resolveRuntimeRoot(agentId).resolve(".harness"), sessionId);
+        Path harnessRoot = resolveRuntimeRoot(agentId).resolve(".harness");
+        // harness 侧的会话转录（.harness/{userId}/agents/{agentName}/sessions/{sessionId}.jsonl）。
+        //
+        // 2026-10-09 修正：原实现假设 harness 根下按 sessionId 分层，去删 .harness/{sessionId}；
+        // 而真实布局里 sessionId 在第四层，该路径恒不存在 —— Files.exists 静默为 false，
+        // 转录从未被删。后果是 clearSession 只清了 Postgres 状态与产物目录，**完整对话转录
+        // （含被污染的旧机器路径记忆）仍留在盘上**，模型再起会话时能从转录把记忆读回来
+        // （2026-10-09 实测：main-3489e58b 清会话后，2.1 MB 转录仍在原地）。
+        List<String> subSessions = List.of();
+        if (lineageService != null && sessionId != null && !sessionId.isBlank()) {
+            try {
+                subSessions = lineageService.subSessionsOf(userId, sessionId);
+            } catch (RuntimeException e) {
+                log.warn("Failed to resolve subsessions for {}: {}", sessionId, e.getMessage());
+            }
+        }
+        deleteHarnessTranscripts(harnessRoot, userId, sessionId, subSessions);
+        // 旧布局兜底：历史上若确实存在 .harness/{sessionId} 目录，一并回收。
+        Path harnessSession = safeResolve(harnessRoot, sessionId);
         if (Files.exists(harnessSession)) {
             deleteRecursively(harnessSession);
             log.info("Deleted session harness workspace: {}", harnessSession);
@@ -159,6 +178,85 @@ public class SessionWorkspaceManager {
         }
         // 删除父会话后不留孤儿：子智能体会话目录与父会话目录同级，靠框架 spawn registry 定位。
         deleteSubagentDirs(agentId, userId, sessionId);
+    }
+
+    /**
+     * 删除 harness 侧某会话的转录文件。
+     *
+     * <p>真实布局：{@code runtimes/{agentId}/.harness/{userId}/agents/{agentName}/sessions/}
+     * 下的 {@code {sessionId}.jsonl} 与 {@code {sessionId}.log.jsonl}（子智能体会话亦然，
+     * sessionId 形如 {@code sub-xxxx}）。userId 缺失（半删状态）时回退为扫描 .harness 下
+     * 所有用户目录，按 sessionId 精确匹配 —— sessionId 全局唯一，误删风险仅限同名文件。</p>
+     *
+     * <p>全程尽力而为：单个文件删除失败只告警，不中断会话删除流程。</p>
+     */
+    private void deleteHarnessTranscripts(Path harnessRoot, String userId, String sessionId,
+                                          List<String> subSessionIds) {
+        List<String> ids = new ArrayList<>();
+        if (sessionId != null && !sessionId.isBlank()) {
+            ids.add(sessionId);
+        }
+        if (subSessionIds != null) {
+            for (String sub : subSessionIds) {
+                if (sub != null && !sub.isBlank()) {
+                    ids.add(sub);
+                }
+            }
+        }
+        if (ids.isEmpty() || !Files.isDirectory(harnessRoot)) {
+            return;
+        }
+        List<Path> userDirs = new ArrayList<>();
+        if (userId != null && !userId.isBlank()) {
+            try {
+                Path u = safeResolve(harnessRoot, userId);
+                if (Files.isDirectory(u)) {
+                    userDirs.add(u);
+                }
+            } catch (ApiException e) {
+                log.warn("Skip illegal userId {} for harness cleanup: {}", userId, e.getMessage());
+            }
+        }
+        if (userDirs.isEmpty()) {
+            try (Stream<Path> entries = Files.list(harnessRoot)) {
+                entries.filter(Files::isDirectory)
+                        .filter(p -> !p.getFileName().toString().startsWith(".")) // 排除 .skills-cache
+                        .forEach(userDirs::add);
+            } catch (IOException e) {
+                log.warn("Failed to list harness root {}: {}", harnessRoot, e.getMessage());
+                return;
+            }
+        }
+        for (Path userDir : userDirs) {
+            Path agentsDir = userDir.resolve("agents");
+            if (!Files.isDirectory(agentsDir)) {
+                continue;
+            }
+            try (Stream<Path> agentDirs = Files.list(agentsDir)) {
+                for (Path agentDir : agentDirs.filter(Files::isDirectory).toList()) {
+                    Path sessions = agentDir.resolve("sessions");
+                    if (!Files.isDirectory(sessions)) {
+                        continue;
+                    }
+                    for (String id : ids) {
+                        deleteIfExists(sessions.resolve(id + ".jsonl"));
+                        deleteIfExists(sessions.resolve(id + ".log.jsonl"));
+                    }
+                }
+            } catch (IOException e) {
+                log.warn("Failed to clean harness transcripts under {}: {}", agentsDir, e.getMessage());
+            }
+        }
+    }
+
+    private void deleteIfExists(Path file) {
+        try {
+            if (Files.deleteIfExists(file)) {
+                log.info("Deleted harness transcript: {}", file);
+            }
+        } catch (IOException e) {
+            log.warn("Failed to delete harness transcript {}: {}", file, e.getMessage());
+        }
     }
 
     private void deleteSubagentDirs(String agentId, String userId, String sessionId) {

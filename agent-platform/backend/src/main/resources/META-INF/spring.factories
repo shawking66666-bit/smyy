@@ -1,0 +1,2 @@
+# 启动期自动探测工作区/日志路径（换机器、换启动目录都不必改 .env）
+org.springframework.boot.env.EnvironmentPostProcessor=com.tipdm.agentplatform.config.WorkspaceRootAutoDetector
