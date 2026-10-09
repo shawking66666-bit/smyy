@@ -14,14 +14,17 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { parseAguiStream, extractInterrupts, runAgui } from '@/modules/sandbox/api/agui'
+import { parseAguiStream, extractInterrupts, runAgui, userMessage, runEventError } from '@/modules/sandbox/api/agui'
+import { listPendingInterrupts, registerInterrupts } from '@/modules/sandbox/api/pendingInterrupt'
+import { fetchSessionTranscript, fetchSessionProgress, mergeTranscript, type SyncedChatMessage } from '@/modules/sandbox/api/sessionSync'
+import { useProblemSessionStore } from '@/modules/sandbox/stores/problemSession'
 import { fetchArtifactContent, fetchArtifactTree, saveArtifactContent } from '@/modules/sandbox/api/artifact'
 import { deleteAttachment, listAttachments, precheckFiles, uploadAttachment } from '@/modules/sandbox/api/attachment'
 import { AGENT_ID, ARTIFACTS_POLL_MS, IS_MOCK, RETENTION_DAYS } from '@/modules/sandbox/config'
 import { mockArtifactContent, mockArtifactTree, mockAttachments, mockAguiEvents } from '@/modules/sandbox/data/mockSandbox'
 import { runLocalCode, type SandboxFile } from '@/modules/sandbox/engine/localRunner'
 import { ExecCollector, type ExecResult } from '@/modules/sandbox/utils/parseToolExec'
-import type { AguiEvent, AguiInterrupt } from '@/modules/sandbox/types/agui'
+import type { AguiEvent, AguiInterrupt, AguiRunRequest } from '@/modules/sandbox/types/agui'
 import type { ArtifactContent, ArtifactNode, AttachmentItem } from '@/modules/sandbox/types/sandbox'
 
 /** 产物为空的原因 —— 决定 UI 文案 */
@@ -33,12 +36,7 @@ export type RunState = 'idle' | 'running' | 'error'
 /** 执行通道 —— UI 上要显式区分，避免使用者误以为本地通道也是隔离环境 */
 export type ExecChannel = 'local' | 'agent'
 
-export interface ChatMessage {
-  id: string
-  role: 'user' | 'assistant'
-  text: string
-  at: number
-}
+export type ChatMessage = SyncedChatMessage
 
 export const useSandboxStore = defineStore('sandbox', () => {
   /* ── 会话上下文（由调用方在进入工作台时设置） ─────────────── */
@@ -49,6 +47,9 @@ export const useSandboxStore = defineStore('sandbox', () => {
   const messages = ref<ChatMessage[]>([])
   const state = ref<RunState>('idle')
   const runError = ref('')
+  const syncError = ref('')
+  const progressText = ref('')
+  const approvalNotice = ref('')
 
   /* ── 执行结果 ─────────────────────────────────────────────── */
   const execs = ref<ExecResult[]>([])
@@ -84,6 +85,23 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   let abortCtl: AbortController | null = null
   let pollTimer: number | undefined
+  let generation = 0
+  let syncEpoch: number | undefined
+  const stagedAnswers = new Map<string, NonNullable<AguiRunRequest['resume']>[number]>()
+  const stagedForms = new Map<string, AguiInterrupt>()
+  interface RunContext { controller: AbortController; generation: number }
+  const isCurrent = (ctx: RunContext): boolean => ctx.generation === generation && !ctx.controller.signal.aborted
+  function invalidateRun(): void {
+    generation++
+    abortCtl?.abort()
+    abortCtl = null
+  }
+  function beginRun(): RunContext {
+    invalidateRun()
+    const ctx = { controller: new AbortController(), generation }
+    abortCtl = ctx.controller
+    return ctx
+  }
 
   const isMock = IS_MOCK
   const latestExec = computed<ExecResult | null>(() =>
@@ -95,115 +113,246 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   /** 进入工作台：绑定会话并拉首屏数据 */
   async function attach(pProblemId: string, pSessionId: string): Promise<void> {
+    invalidateRun()
+    stopPolling()
+    const epoch = generation
+    stagedAnswers.clear()
+    stagedForms.clear()
+    syncError.value = ''
+    progressText.value = ''
+    approvalNotice.value = ''
     problemId.value = pProblemId
     sessionId.value = pSessionId
     messages.value = []
     execs.value = []
     interrupts.value = []
     hasExecuted.value = false
+    activeThreadId.value = ''
+    activeRunId.value = ''
+    activeAssistantId.value = ''
     state.value = 'idle'
     runError.value = ''
     closeFile()
-    await refreshTree()
-    await loadAttachments()
+    await Promise.all([refreshTree(), loadAttachments()])
+    if (epoch !== generation) return
+    await syncSession()
+    if (epoch === generation) startPollingIfNeeded()
   }
 
   /** 离开：停掉流与轮询，清空预览（产物留在磁盘，不清） */
   function detach(): void {
-    abortCtl?.abort()
-    abortCtl = null
+    invalidateRun()
     stopPolling()
     state.value = 'idle'
   }
 
   /* ── 对话 / 执行 ─────────────────────────────────────────── */
 
+  /** 当前 AG-UI run 的身份；HITL resume 必须复用这两个值。 */
+  const activeThreadId = ref('')
+  const activeRunId = ref('')
+  const activeAssistantId = ref('')
+
+  function interruptIdOf(interrupt: AguiInterrupt): string {
+    return interrupt.id || interrupt.interruptId || ''
+  }
+
   /**
-   * 发一条消息并读 SSE 流。
-   *
-   * mock 模式下不回后端，直接播一段本地事件流 —— 保证后端未就绪时能演示。
+   * 发一条消息并读 SSE 流。mock 模式只播本地事件，真实模式走 AG-UI。
+   * 同一函数也被 resume 复用，保证文本、工具结果、HITL 结束事件的处理一致。
    */
+  async function streamRun(
+    body: AguiRunRequest,
+    assistantId: string,
+    ctx: RunContext,
+  ): Promise<void> {
+    const collector = new ExecCollector()
+    let appendedExecCount = 0
+    let streamMessageId = assistantId
+    const terminal: { type: 'success' | 'interrupt' | 'error' | ''; error: string } = { type: '', error: '' }
+    const handleEvent = (ev: AguiEvent): void => {
+      if (!isCurrent(ctx)) return
+      const type = String(ev['type'] ?? '')
+      if (type === 'TEXT_MESSAGE_START' && typeof ev['messageId'] === 'string') {
+        const remoteId = ev['messageId']
+        const current = messages.value.find(m => m.id === streamMessageId)
+        if (current?.text && current.remoteId !== remoteId) {
+          streamMessageId = remoteId
+          if (!messages.value.some(m => m.id === remoteId))
+            messages.value.push({ id: remoteId, remoteId, role: 'assistant', text: '', at: Date.now(), local: true })
+        } else if (current) current.remoteId = remoteId
+      }
+      if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
+        const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
+        if (delta) {
+          const idx = messages.value.findIndex((m) => m.id === streamMessageId)
+          if (idx >= 0) messages.value[idx] = { ...messages.value[idx], text: messages.value[idx].text + delta }
+        }
+      }
+      if (collector.push(ev)) {
+        const snapshot = collector.list()
+        const fresh = snapshot.slice(appendedExecCount)
+        if (fresh.length) {
+          execs.value = [...execs.value, ...fresh]
+          appendedExecCount = snapshot.length
+          hasExecuted.value = true
+        }
+      }
+      const ints = extractInterrupts(ev)
+      if (ints.length) interrupts.value = ints
+      const error = runEventError(ev)
+      if (error) { terminal.type = 'error'; terminal.error ||= error }
+      else if (type === 'RUN_FINISHED' && terminal.type !== 'error') {
+        const outcome = ev['outcome'] as { type?: string } | undefined
+        terminal.type = outcome?.type === 'interrupt' ? 'interrupt' : 'success'
+      }
+    }
+
+    if (isMock) {
+      for (const ev of mockAguiEvents()) {
+        if (!isCurrent(ctx)) return
+        handleEvent(ev)
+        await sleep(180)
+      }
+      return
+    }
+
+    const res = await runAgui(AGENT_ID, body, ctx.controller.signal)
+    await parseAguiStream(res, handleEvent, ctx.controller.signal)
+    if (!isCurrent(ctx)) return
+    if (terminal.type === 'error') throw new Error(terminal.error || '智能体运行失败')
+    if (!terminal.type) throw new Error('智能体流提前结束，未收到运行结束事件')
+    if (terminal.type === 'interrupt') {
+      if (!interrupts.value.length) throw new Error('智能体请求确认，但未返回可用的中断表单')
+      try {
+        await registerInterrupts(AGENT_ID, body.threadId, interrupts.value, body.runId)
+      } catch (e) {
+        // 本页仍可直接 resume；刷新后可能无法找回，必须如实提示。
+        if (!isCurrent(ctx)) return
+        runError.value = `待确认表单登记失败，刷新页面可能丢失：${describeError(e)}`
+      }
+    }
+    // Never DELETE the whole session here: a background run may have just opened
+    // a new gate. GET reconciles against the framework's live interrupt IDs.
+  }
+
+  async function finishStream(assistantId: string, ctx: RunContext): Promise<void> {
+    if (!isCurrent(ctx)) return
+    const idx = messages.value.findIndex((m) => m.id === assistantId)
+    if (idx >= 0 && !messages.value[idx].text) {
+      messages.value[idx] = { ...messages.value[idx], text: '（本次没有返回文本输出）' }
+    }
+    // 先拉最新产物，再切到 idle，避免 WorkbenchView 的回执 watcher
+    // 在产物树更新前先写入一份空清单。
+    await refreshTree()
+    if (!isCurrent(ctx)) return
+    state.value = 'idle'
+    await syncSession()
+    if (isCurrent(ctx)) startPollingIfNeeded()
+  }
   async function send(text: string, opts: { runId: string; threadId: string }): Promise<void> {
     const trimmed = text.trim()
-    if (!trimmed || state.value === 'running') return
+    if (!trimmed || state.value === 'running' || interrupts.value.length) return
 
+    const ctx = beginRun()
     const now = Date.now()
-    messages.value.push({ id: `u-${now}`, role: 'user', text: trimmed, at: now })
-    const assistantId = `a-${now}`
-    messages.value.push({ id: assistantId, role: 'assistant', text: '', at: now })
-
+    const userId = `u-${crypto.randomUUID()}`
+    const assistantId = `a-${crypto.randomUUID()}`
+    messages.value.push({ id: userId, role: 'user', text: trimmed, at: now, local: true })
+    messages.value.push({ id: assistantId, role: 'assistant', text: '', at: now, local: true })
+    activeAssistantId.value = assistantId
+    activeThreadId.value = opts.threadId
+    activeRunId.value = opts.runId
+    lastChannel.value = 'agent'
     state.value = 'running'
     runError.value = ''
     interrupts.value = []
 
-    const collector = new ExecCollector()
-
-    const handleEvent = (ev: AguiEvent): void => {
-      const type = String(ev['type'] ?? '')
-      // 文本增量：直接追加到最后一条 assistant 消息
-      if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
-        const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
-        if (delta) {
-          const idx = messages.value.findIndex((m) => m.id === assistantId)
-          if (idx >= 0) {
-            messages.value[idx] = { ...messages.value[idx], text: messages.value[idx].text + delta }
-          }
-        }
-      }
-      if (collector.push(ev)) {
-        execs.value = collector.list()
-        hasExecuted.value = true
-      }
-      const ints = extractInterrupts(ev)
-      if (ints.length) interrupts.value = ints
-    }
-
     try {
-      if (isMock) {
-        for (const ev of mockAguiEvents()) {
-          handleEvent(ev)
-          await sleep(180)
-        }
-      } else {
-        abortCtl = new AbortController()
-        const res = await runAgui(
-          AGENT_ID,
-          {
-            threadId: opts.threadId,
-            runId: opts.runId,
-            // ⚠️ id 不是可有可无的：后端 RunAgentInput 反序列化要求每条消息都带 id，
-            // 少一个就直接 400（实测），整条 SSE 流一个事件都读不到。
-            messages: [{ id: `u-${now}`, role: 'user', content: trimmed }],
-          },
-          abortCtl.signal,
-        )
-        await parseAguiStream(res, handleEvent, abortCtl.signal)
-      }
-
-      // 流结束但一条文本都没出 → 给个兜底提示，别让气泡空着
-      const idx = messages.value.findIndex((m) => m.id === assistantId)
-      if (idx >= 0 && !messages.value[idx].text) {
-        messages.value[idx] = { ...messages.value[idx], text: '（本次没有返回文本输出）' }
-      }
-      state.value = 'idle'
-      await refreshTree()
-      startPollingIfNeeded()
+      await streamRun({
+        threadId: opts.threadId,
+        runId: opts.runId,
+        messages: [userMessage(userId, trimmed)],
+      }, assistantId, ctx)
+      await finishStream(assistantId, ctx)
     } catch (e) {
+      if (!isCurrent(ctx)) return
       state.value = 'error'
       runError.value = describeError(e)
     } finally {
-      abortCtl = null
+      if (abortCtl === ctx.controller) abortCtl = null
     }
   }
 
-  /** 中断当前运行 */
-  function stop(): void {
-    abortCtl?.abort()
-    abortCtl = null
-    state.value = 'idle'
-    stopPolling()
+  /** Collect every explicit answer before resuming; never silently cancel siblings. */
+  async function resumeInterrupt(
+    interruptId: string,
+    payload: { approved?: boolean; editedArgs?: Record<string, unknown>; output?: string; [key: string]: unknown } = {},
+    status: 'resolved' | 'cancelled' = 'resolved',
+  ): Promise<void> {
+    if (!interruptId || state.value === 'running') return
+    const selected = interrupts.value.find(item => interruptIdOf(item) === interruptId)
+    if (!selected) return
+    stagedForms.set(interruptId, selected)
+    stagedAnswers.set(interruptId, { interruptId, status, payload })
+    interrupts.value = interrupts.value.filter(item => interruptIdOf(item) !== interruptId)
+    if (interrupts.value.length) {
+      approvalNotice.value = '本页已暂存答复；还需处理 ' + interrupts.value.length + ' 张表单后统一续跑（刷新需重新填写）。'
+      return
+    }
+    await submitAnswers()
   }
 
+  async function submitAnswers(): Promise<void> {
+    const runId = activeRunId.value
+    const threadId = activeThreadId.value || sessionId.value
+    if (!runId || !threadId) {
+      interrupts.value = [...stagedForms.values()]
+      stagedAnswers.clear(); stagedForms.clear()
+      runError.value = '找不到原始运行身份，无法安全续跑；请重新进入会话恢复待确认表单'
+      state.value = 'error'
+      return
+    }
+    const previousInterrupts = [...stagedForms.values()]
+    const resume = [...stagedAnswers.values()]
+    stagedAnswers.clear(); stagedForms.clear()
+    approvalNotice.value = ''
+    const ctx = beginRun()
+    const assistantId = 'a-' + crypto.randomUUID()
+    activeAssistantId.value = assistantId
+    messages.value.push({ id: assistantId, role: 'assistant', text: '', at: Date.now(), local: true })
+    state.value = 'running'
+    runError.value = ''
+    lastChannel.value = 'agent'
+    try {
+      await streamRun({ threadId, runId, messages: [], resume }, assistantId, ctx)
+      await finishStream(assistantId, ctx)
+    } catch (e) {
+      if (!isCurrent(ctx)) return
+      if (!interrupts.value.length) interrupts.value = previousInterrupts
+      state.value = 'error'
+      runError.value = describeError(e)
+    } finally {
+      if (abortCtl === ctx.controller) abortCtl = null
+    }
+  }
+
+  /** Only this explicit whole-batch action cancels every open form. */
+  async function cancelInterrupts(): Promise<void> {
+    if (state.value === 'running') return
+    for (const form of interrupts.value) stagedForms.set(interruptIdOf(form), form)
+    if (!stagedForms.size) return
+    for (const id of stagedForms.keys()) stagedAnswers.set(id, { interruptId: id, status: 'cancelled', payload: { approved: false } })
+    interrupts.value = []
+    await submitAnswers()
+  }
+
+  /** Stop the browser request; backend/background task cancellation is not implied. */
+  function stop(): void {
+    invalidateRun()
+    state.value = 'idle'
+    startPollingIfNeeded()
+  }
   /**
    * 本地执行通道 —— 不经 LLM，直接跑一段代码。
    *
@@ -305,10 +454,13 @@ export const useSandboxStore = defineStore('sandbox', () => {
       tree.value = null
       return
     }
+    const sid = sessionId.value
+    const epoch = generation
     treeLoading.value = true
     treeError.value = ''
     try {
-      const nodes = isMock ? mockArtifactTree() : await fetchArtifactTree(AGENT_ID, sessionId.value)
+      const nodes = isMock ? mockArtifactTree() : await fetchArtifactTree(AGENT_ID, sid)
+      if (epoch !== generation || sid !== sessionId.value) return
       const flat = flatten(nodes)
       tree.value = flat
       // 区分两种空：从未产生过产物 vs 产物被清理
@@ -318,12 +470,13 @@ export const useSandboxStore = defineStore('sandbox', () => {
         emptyReason.value = 'none'
       }
     } catch {
+      if (epoch !== generation || sid !== sessionId.value) return
       // 401/404/网络错：降级空树，不阻断工作台（登录未就绪时会走这里）
       tree.value = []
       treeError.value = '产物接口暂不可用（需登录后调用）'
       emptyReason.value = 'none'
     } finally {
-      treeLoading.value = false
+      if (epoch === generation && sid === sessionId.value) treeLoading.value = false
     }
   }
 
@@ -396,17 +549,20 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   async function loadAttachments(): Promise<void> {
     if (!sessionId.value) return
+    const sid = sessionId.value
+    const epoch = generation
     attachLoading.value = true
     attachError.value = ''
     try {
-      attachments.value = isMock
-        ? mockAttachments()
-        : await listAttachments(AGENT_ID, sessionId.value)
+      const items = isMock ? mockAttachments() : await listAttachments(AGENT_ID, sid)
+      if (epoch !== generation || sid !== sessionId.value) return
+      attachments.value = items
     } catch {
+      if (epoch !== generation || sid !== sessionId.value) return
       attachments.value = []
       attachError.value = '附件接口暂不可用（需登录后调用）'
     } finally {
-      attachLoading.value = false
+      if (epoch === generation && sid === sessionId.value) attachLoading.value = false
     }
   }
 
@@ -494,14 +650,64 @@ export const useSandboxStore = defineStore('sandbox', () => {
     return out
   }
 
-  /* ── 轮询（默认关闭） ─────────────────────────────────────── */
+  /* Read-only background synchronization, independent from artifact-poll configuration. */
+  async function syncSession(): Promise<void> {
+    if (isMock || !sessionId.value || state.value === 'running' || syncEpoch === generation) return
+    const sid = sessionId.value
+    const epoch = generation
+    syncEpoch = epoch
+    const current = (): boolean => epoch === generation && sid === sessionId.value && state.value !== 'running'
+    try {
+      const results = await Promise.allSettled([
+        fetchSessionTranscript(AGENT_ID, sid), listPendingInterrupts(AGENT_ID, sid), fetchSessionProgress(AGENT_ID, sid),
+      ])
+      if (!current()) return
+      const [transcript, forms, progress] = results
+      const failures: string[] = []
+      if (transcript.status === 'fulfilled') messages.value = mergeTranscript(messages.value, transcript.value.messages)
+      else failures.push('对话历史')
+      if (forms.status === 'fulfilled') {
+        const pending = forms.value
+        // A timeout/new gate invalidates the partial batch; never submit stale answers.
+        const knownIds = new Set([...interrupts.value.map(interruptIdOf), ...stagedForms.keys()])
+        if (stagedAnswers.size && (pending.length !== knownIds.size || pending.some(p => !knownIds.has(interruptIdOf(p))))) {
+          stagedAnswers.clear(); stagedForms.clear()
+          approvalNotice.value = pending.length ? '后台待确认项已变化，请重新填写当前表单。' : '原待确认项已结束或超时，暂存答复未提交。'
+        }
+        if (!stagedAnswers.size) {
+          interrupts.value = pending
+          if (pending.length) {
+            activeThreadId.value = sid
+            const originalRunId = pending[0]?.metadata?.['runId']
+            activeRunId.value = typeof originalRunId === 'string' && originalRunId ? originalRunId : AGENT_ID
+            lastChannel.value = 'agent'
+          }
+        }
+      } else failures.push('待确认表单')
+      if (progress.status === 'fulfilled') {
+        const p = progress.value
+        progressText.value = p.hitlStuck ? '后台存在无法通过当前表单处理的审批，需要检查或恢复会话。' :
+          p.stallNow ? '后台长时间没有新进展，可能停滞；请检查服务日志，不要重复提交相同任务。' :
+          p.nextAction === 'WAIT_HITL' ? '后台正在等待人工确认，请处理待确认表单。' :
+          p.nextAction === 'CONTINUE' ? '后台仍需推进；本页会同步后续回复，无需反复发送“继续”。' :
+          p.nextAction === 'IDLE' ? '后台暂时阻塞，请查看最后回复中的缺件或操作要求。' : ''
+      } else failures.push('后台进度')
+      syncError.value = failures.length ? failures.join('、') + '同步失败，将自动重试；请检查登录状态或网络。' : ''
+    } finally { if (syncEpoch === epoch) syncEpoch = undefined }
+  }
 
   function startPollingIfNeeded(): void {
-    if (ARTIFACTS_POLL_MS <= 0) return
+    if (isMock || !sessionId.value) return
     stopPolling()
+    let lastArtifacts = Date.now()
     pollTimer = window.setInterval(() => {
-      if (state.value !== 'running') void refreshTree()
-    }, ARTIFACTS_POLL_MS)
+      if (typeof document !== 'undefined' && document.hidden) return
+      void syncSession()
+      if (state.value !== 'running' && Date.now() - lastArtifacts >= (ARTIFACTS_POLL_MS > 0 ? ARTIFACTS_POLL_MS : 10000)) {
+        lastArtifacts = Date.now()
+        void refreshTree()
+      }
+    }, 5000)
   }
 
   function stopPolling(): void {
@@ -515,7 +721,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     // 上下文
     sessionId, problemId,
     // 对话
-    messages, state, runError, isRunning,
+    messages, state, runError, syncError, progressText, approvalNotice, isRunning,
     // 执行
     execs, latestExec, hasExecuted, interrupts, lastChannel,
     // 产物
@@ -526,7 +732,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     // 环境信息
     isMock, retentionDays: RETENTION_DAYS,
     // 动作
-    attach, detach, send, stop, runLocal, runFile, clearExecs,
+    attach, detach, syncSession, send, resumeInterrupt, cancelInterrupts, stop, runLocal, runFile, clearExecs,
     refreshTree, openFile, editContent, saveFile, closeFile, revertFile,
     loadAttachments, uploadFiles, removeAttachment,
   }

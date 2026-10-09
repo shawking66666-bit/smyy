@@ -20,6 +20,68 @@
         <div class="bubble typing"><i /><i /><i /></div>
       </div>
 
+      <div v-for="intr in sandbox.interrupts" :key="interruptId(intr)" class="hitl-card">
+        <div class="hitl-title">{{ toolName(intr) }}</div>
+        <div v-if="intr.message" class="hitl-message">{{ intr.message }}</div>
+        <div v-for="item in fields(intr)" :key="item.key" class="hitl-field">
+          <label>
+            {{ item.label || item.key }}<span v-if="item.required" class="required">*</span>
+          </label>
+
+          <div v-if="item.kind === 'radio-group'" class="choices">
+            <label v-for="option in item.options || []" :key="String(option)" class="choice">
+              <input
+                type="radio"
+                :name="`${interruptId(intr)}-${item.key}`"
+                :checked="valueOf(intr, item.key) === option"
+                @change="setValue(intr, item.key, option)"
+              />
+              <span>{{ option }}</span>
+            </label>
+          </div>
+          <div v-else-if="item.kind === 'checkbox-group'" class="choices">
+            <label v-for="option in item.options || []" :key="String(option)" class="choice">
+              <input
+                type="checkbox"
+                :checked="checked(intr, item.key, option)"
+                @change="toggleValue(intr, item.key, option)"
+              />
+              <span>{{ option }}</span>
+            </label>
+          </div>
+          <select v-else-if="item.kind === 'select'" :value="String(valueOf(intr, item.key) ?? '')" @change="setFromEvent(intr, item.key, $event)">
+            <option value="">请选择</option>
+            <option v-for="option in item.options || []" :key="String(option)" :value="String(option)">{{ option }}</option>
+          </select>
+          <textarea
+            v-else-if="item.kind === 'textarea'"
+            :value="String(valueOf(intr, item.key) ?? '')"
+            :placeholder="item.placeholder"
+            rows="3"
+            @input="setFromEvent(intr, item.key, $event)"
+          />
+          <input
+            v-else
+            :type="item.kind === 'number' ? 'number' : 'text'"
+            :value="String(valueOf(intr, item.key) ?? '')"
+            :placeholder="item.placeholder"
+            :min="item.min"
+            :max="item.max"
+            :step="item.step"
+            @input="setFromEvent(intr, item.key, $event, item.kind === 'number')"
+          />
+        </div>
+        <div class="hitl-actions">
+          <button class="btn" :disabled="sandbox.state === 'running'" @click="cancelInterrupt(intr)">取消</button>
+          <button class="btn primary" :disabled="sandbox.state === 'running' || !valid(intr)" @click="submitInterrupt(intr)">
+            {{ submitLabel(intr) }}
+          </button>
+        </div>
+      </div>
+
+      <div v-if="sandbox.approvalNotice" class="hitl-message" role="status">{{ sandbox.approvalNotice }}</div>
+      <div v-if="sandbox.progressText" class="hitl-message" role="status">{{ sandbox.progressText }}</div>
+      <div v-if="sandbox.syncError" class="err">{{ sandbox.syncError }}</div>
       <div v-if="sandbox.runError" class="err">{{ sandbox.runError }}</div>
     </div>
 
@@ -29,10 +91,11 @@
         class="input"
         rows="3"
         placeholder="例如：把附件 1 读进来，按 144 段做数据清洗"
+        :disabled="sandbox.interrupts.length > 0"
         @keydown.enter.exact.prevent="submit"
       />
       <div class="actions">
-        <span class="tip">Enter 发送 · Shift+Enter 换行</span>
+        <span class="tip">Enter 发送 · Shift+Enter 换行<span v-if="sandbox.interrupts.length"> · 请先处理上方确认</span></span>
         <button v-if="sandbox.state === 'running'" class="btn" @click="sandbox.stop()">停止</button>
         <button class="btn primary" :disabled="!canSend" @click="submit">发送</button>
       </div>
@@ -44,32 +107,150 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useProblemSessionStore } from '@/modules/sandbox/stores/problemSession'
 import { useSandboxStore } from '@/modules/sandbox/stores/sandbox'
+import type { AguiInterrupt } from '@/modules/sandbox/types/agui'
+
+interface HitlItem {
+  key: string
+  label?: string
+  kind?: string
+  options?: unknown[]
+  required?: boolean
+  placeholder?: string
+  initialValue?: unknown
+  min?: number
+  max?: number
+  step?: number
+}
 
 const props = withDefaults(defineProps<{ prefill?: string }>(), { prefill: '' })
-
 const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
-
-/**
- * 输入框内容。
- *
- * 初始值来自 `prefill` —— 从站点对话「进入沙箱运行」过来时，那边会把
- * 「跑哪个文件」写成一句话带过来；用户确认一眼再点发送，比空着框子凭记忆打要好。
- * 只在 prefill 变化时覆盖：用户自己敲的内容不会被抹掉。
- */
 const draft = ref(props.prefill)
 const scroller = ref<HTMLElement | null>(null)
+const hitlDrafts = ref<Record<string, Record<string, unknown>>>({})
 
-watch(
-  () => props.prefill,
-  (v) => {
-    if (v) draft.value = v
-  },
-)
+watch(() => props.prefill, (v) => { if (v) draft.value = v })
+const canSend = computed(() => draft.value.trim().length > 0 && sandbox.state !== 'running' && sandbox.interrupts.length === 0)
 
-const canSend = computed(() => draft.value.trim().length > 0 && sandbox.state !== 'running')
+function interruptId(intr: AguiInterrupt): string { return intr.id || intr.interruptId || '' }
+function toolName(intr: AguiInterrupt): string {
+  const name = intr.metadata?.toolName
+  return typeof name === 'string' && name ? name : '智能体需要确认'
+}
 
-/** 发消息：**每轮新消息换新 runId**（resume 才复用，见 beginRun / runIdForResume） */
+function toolInput(intr: AguiInterrupt): Record<string, unknown> {
+  const raw = intr.metadata?.toolInput ?? intr.metadata?.toolContent
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>
+    } catch { /* 后端只给了提示文本时，仍显示确认卡 */ }
+  }
+  return {}
+}
+
+function fields(intr: AguiInterrupt): HitlItem[] {
+  const input = toolInput(intr)
+  const pages = input.pages
+  if (Array.isArray(pages)) {
+    return pages.flatMap((page) => {
+      if (!page || typeof page !== 'object') return []
+      const items = (page as Record<string, unknown>).items
+      return Array.isArray(items) ? items.filter((item): item is HitlItem => Boolean(item && typeof item === 'object' && typeof (item as Record<string, unknown>).key === 'string')) : []
+    })
+  }
+
+  // 基础 ui_form 传的是 JSON Schema，而不是 ui_form_advanced 的 pages。
+  // 这里把常用 schema 类型转换成同一套轻量控件，保证基础表单也能 resume。
+  const rawSchema = input.schema ?? input.inputSchema
+  const schema = parseObject(rawSchema)
+  const properties = schema?.properties
+  if (!properties || typeof properties !== 'object' || Array.isArray(properties)) return []
+  const required = new Set(Array.isArray(schema.required) ? schema.required.filter((v): v is string => typeof v === 'string') : [])
+  return Object.entries(properties as Record<string, unknown>).flatMap(([key, raw]) => {
+    const prop = parseObject(raw)
+    if (!prop) return []
+    const enumValues = Array.isArray(prop.enum) ? prop.enum : undefined
+    const type = typeof prop.type === 'string' ? prop.type : ''
+    const items = parseObject(prop.items)
+    const itemEnum = items && Array.isArray(items.enum) ? items.enum : undefined
+    const kind = enumValues ? 'select' : type === 'array' && itemEnum ? 'checkbox-group' : type === 'number' || type === 'integer' ? 'number' : type === 'string' && prop.format === 'textarea' ? 'textarea' : type === 'boolean' ? 'radio-group' : 'text'
+    const options = enumValues ?? itemEnum ?? (type === 'boolean' ? [true, false] : undefined)
+    return [{
+      key,
+      label: typeof prop.title === 'string' ? prop.title : key,
+      kind,
+      options,
+      required: required.has(key),
+      placeholder: typeof prop.description === 'string' ? prop.description : undefined,
+      initialValue: prop.default,
+      min: typeof prop.minimum === 'number' ? prop.minimum : undefined,
+      max: typeof prop.maximum === 'number' ? prop.maximum : undefined,
+      step: typeof prop.multipleOf === 'number' ? prop.multipleOf : undefined,
+    }]
+  })
+}
+
+function parseObject(raw: unknown): Record<string, any> | null {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, any>
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, any> : null
+    } catch { /* 非 JSON 的提示文本 */ }
+  }
+  return null
+}
+function draftFor(intr: AguiInterrupt): Record<string, unknown> {
+  const id = interruptId(intr)
+  if (!hitlDrafts.value[id]) {
+    const initial: Record<string, unknown> = {}
+    for (const item of fields(intr)) if (item.initialValue !== undefined) initial[item.key] = item.initialValue
+    hitlDrafts.value[id] = initial
+  }
+  return hitlDrafts.value[id]
+}
+function valueOf(intr: AguiInterrupt, key: string): unknown { return draftFor(intr)[key] }
+function setValue(intr: AguiInterrupt, key: string, value: unknown): void { draftFor(intr)[key] = value }
+function setFromEvent(intr: AguiInterrupt, key: string, event: Event, numberValue = false): void {
+  const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+  setValue(intr, key, numberValue && target.value !== '' ? Number(target.value) : target.value)
+}
+function checked(intr: AguiInterrupt, key: string, option: unknown): boolean {
+  const value = valueOf(intr, key)
+  return Array.isArray(value) && value.includes(option)
+}
+function toggleValue(intr: AguiInterrupt, key: string, option: unknown): void {
+  const current = Array.isArray(valueOf(intr, key)) ? [...(valueOf(intr, key) as unknown[])] : []
+  const index = current.indexOf(option)
+  if (index >= 0) current.splice(index, 1)
+  else current.push(option)
+  setValue(intr, key, current)
+}
+function valid(intr: AguiInterrupt): boolean {
+  return fields(intr).every((item) => {
+    if (!item.required) return true
+    const value = valueOf(intr, item.key)
+    return !(value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0))
+  })
+}
+function submitLabel(intr: AguiInterrupt): string {
+  const label = toolInput(intr).submitLabel
+  return typeof label === 'string' && label ? label : toolName(intr) === 'ui_gate' ? '提交审批' : '提交'
+}
+function submitInterrupt(intr: AguiInterrupt): void {
+  const name = toolName(intr)
+  const values = draftFor(intr)
+  const payload = name === 'ui_gate' || name === 'ui_form' || name === 'ui_form_advanced'
+    ? { output: JSON.stringify(values) }
+    : { approved: values['decision'] === '通过' }
+  void sandbox.resumeInterrupt(interruptId(intr), payload)
+}
+function cancelInterrupt(intr: AguiInterrupt): void {
+  void sandbox.resumeInterrupt(interruptId(intr), { approved: false }, 'cancelled')
+}
+
 function submit(): void {
   if (!canSend.value) return
   const text = draft.value
@@ -78,16 +259,11 @@ function submit(): void {
   void sandbox.send(text, { threadId: sandbox.sessionId, runId })
 }
 
-// 新消息滚到底
-watch(
-  () => [sandbox.messages.length, sandbox.state],
-  async () => {
-    await nextTick()
-    if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
-  },
-)
+watch(() => [sandbox.messages.length, sandbox.state, sandbox.interrupts.length], async () => {
+  await nextTick()
+  if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
+})
 </script>
-
 <style scoped lang="scss">
 .panel {
   display: flex;
@@ -221,4 +397,57 @@ watch(
     margin-right: auto;
   }
 }
+
+.hitl-card {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--c-primary);
+  border-radius: var(--radius);
+  background: var(--c-primary-soft);
+}
+
+.hitl-title {
+  color: var(--c-primary-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hitl-message {
+  margin-top: 5px;
+  color: var(--c-ink-2);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.hitl-field {
+  margin-top: 10px;
+
+  > label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--c-ink-2);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  input:not([type='radio']):not([type='checkbox']),
+  textarea,
+  select {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--c-surface);
+    color: var(--c-ink);
+    font: inherit;
+    font-size: 12px;
+  }
+
+  textarea { resize: vertical; }
+}
+
+.required { margin-left: 2px; color: var(--c-error); }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { display: inline-flex; align-items: center; gap: 4px; color: var(--c-ink-2); font-size: 12px; }
+.hitl-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 </style>

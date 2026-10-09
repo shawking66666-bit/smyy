@@ -201,6 +201,47 @@ const sandboxBridgeCss = `
 .an-float .anf-l { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 .an-float .anf-n { margin: 6px 0 0; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.6; }
 .an-float .run-acts { margin-top: 8px; }
+
+/* ==================================================================
+   工作台左侧任务栏 + 顶栏左对齐（2026-10-08 改版）
+
+   改版缘由：任务列表原来挂在**首页**（一条常驻条 + 展开列表），但首页是入口页，
+   在那儿该看到的是「开始做题」，不是运维面板。现在整块搬进工作台，做成左侧竖列 ——
+   切任务、看阶段、暂停/删除都在一处，首页只留顶栏那个「工作台」入口。
+
+   节点由 Vue 渲染（v-for / v-if），样式仍写在这里：原型那 44K 样式是全局的，
+   放同一处才好一起调，也避免和 Vue 的 scoped 样式两套口径。
+   ================================================================== */
+.wside { flex: 0 0 236px; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line, #d8e8e8); background: var(--card, #fff); }
+.wside .ws-head { display: flex; align-items: center; gap: 8px; padding: 13px 14px 9px; color: var(--ink, #0b2e36); font-size: 13px; font-weight: 700; }
+.wside .ws-head b { padding: 1px 7px; border-radius: 999px; background: var(--blue-100, #effaf8); color: var(--c-primary, #0b6e68); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wside .ws-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+.ws-empty { padding: 4px 8px; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.75; }
+.ws-row { display: flex; align-items: flex-start; gap: 9px; padding: 9px 9px 8px; margin-bottom: 3px; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: .15s; }
+.ws-row:hover { background: var(--bg, #f3fafa); }
+.ws-row.on { border-color: var(--blue-200, #bfe6df); background: var(--blue-50, #effaf8); }
+.ws-dot { flex: 0 0 auto; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--line, #d8e8e8); }
+.ws-dot.live { background: var(--c-primary, #12a594); animation: wsPulse 1.4s ease-in-out infinite; }
+.ws-dot.paused { background: var(--c-gold, #e0a04a); }
+@keyframes wsPulse { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+.ws-row .ws-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ws-row .ws-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink, #0b2e36); font-size: 12.5px; font-weight: 600; }
+.ws-row .ws-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3, #57727c); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ws-acts { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; }
+.ws-act { padding: 2px 8px; border: 1px solid var(--line, #d8e8e8); border-radius: 999px; background: #fff; color: var(--ink-3, #57727c); font-size: 11px; line-height: 17px; cursor: pointer; white-space: nowrap; }
+.ws-act:hover { border-color: var(--c-primary, #12a594); color: var(--c-primary, #0b6e68); }
+.ws-act.hot { border-color: var(--c-warn, #c0392b); color: var(--c-warn, #c0392b); background: rgba(192, 57, 43, .06); }
+.ws-act[disabled] { opacity: .5; cursor: default; }
+
+/* 顶栏：状态徽标与操作按钮**贴最右**（撑开元素已挪到进度条之后，见 5e）。
+   三条保命规则：
+     · 进度条与题名可以让出空间（min-width 0 + 进度条 self-scroll），
+       六格进度条渲染出来时不会把右边这一排挤出可视区；
+     · 状态与操作不参与收缩 —— 它们被挤变形比空一行更难看；
+     · 收起产物仍在最末（它不是常显的，抽屉关上时是 display:none）。 */
+.wtop .steps { flex: 0 1 auto; min-width: 0; }
+.wtop .wt { min-width: 0; }
+.wtop .env-badge, .wtop .stag, .wtop .flow-tools { flex-shrink: 0; }
 `
 write('src/styles/prototype.scss', `/* 原型主样式 —— 由 scripts/port/build-port.mjs 从 数模演易原型v2.html 生成，勿手改 */\n${rawCss}\n${alias}\n${sandboxBridgeCss}`)
 
@@ -626,6 +667,202 @@ for (const at of [closerIdx[1], closerIdx[0]]) {
 }
 console.log('✅ 两处顶层 IIFE 已改为具名导出（initPrototype / installCarouselDrag）')
 
+// ══════════════════════════════════════════════════════════════════════════
+// 内置演示剧本：写死内容整体删除（2026-10-08 用户定调）
+//
+// 背景：工作台的对话内容要 **100% 来自智能体**。原型里那套针对 2026 国赛 C 题的
+// 写死演示 —— 开场白（INTRO_NODE）、四问的分析 / 候选模型 / 结果 / 排查建议
+// （QUIZ 的 B 类字段）、页内「运行代码」的假输出（SIM_RUN_OUT）、论文节点的
+// 写死快捷语（PAPER_CHIPS）—— 整体清掉；同时把所有「拿不到真产物就用剧本顶」
+// 的回落点改成**如实说明**（不再有任何一条路能读到写死内容）。
+//
+// 怎么删才稳：这几个常量在分片产物里各是一段独立文本，用**整段精确替换**而不是
+// 跨行正则 —— 段文本是逐字节取来的，可以断言命中次数，不怕原型改版、也不会误伤
+// 搬运区其它内容（A2 的逐字节断言只比对 index.app 重建结果，不受 core 后续替换影响）。
+//
+// 保留什么：QUIZ 的骨架字段 n / cn / step / key / file / codeName。它们是流程的
+// 契约 —— 跳步、步骤条、产物文件名、沙箱交接单都按它们取值。字段类型写成 any，
+// 因为原型那套 `q.analysis` / `q.picks` 访问点还在源码里（本轮把它们改成
+// 「拿不到就如实说明」），留一个假形状反而更危险。
+const SCRUB_SEGS = [
+  {
+    name: 'QUIZ',
+    label: '四问的分析 / 候选模型 / 结果 / 排查建议',
+    text:
+      'export let QUIZ =[\n' +
+      '/* ~接入改动（2026-10-08）：内置演示剧本已删除，这里只保留流程骨架字段。\n' +
+      '   分析 / 候选模型 / 结果 / 排查建议一律由智能体实时生成。 */\n' +
+      "{n:1,cn:'一',step:1,key:'q1',file:'result1.xlsx',codeName:'main.py'},\n" +
+      "{n:2,cn:'二',step:2,key:'q2',file:'result2.xlsx',codeName:'model_q2.py'},\n" +
+      "{n:3,cn:'三',step:3,key:'q3',file:'result3.xlsx',codeName:'model_q3.py'},\n" +
+      "{n:4,cn:'四',step:4,key:'q4',file:'result4-2.xlsx、result4-3.xlsx',codeName:'model_q4.py'}\n" +
+      '] as any[];\n',
+  },
+  { name: 'INTRO_NODE', label: '进工作台的开场白（2026 C 题整段讲解）', text: 'export let INTRO_NODE ={step:0} as any;\n' },
+  { name: 'SIM_RUN_OUT', label: '页内「运行代码」的假输出', text: 'export let SIM_RUN_OUT ={} as any;\n' },
+  { name: 'PAPER_CHIPS', label: '论文节点的写死快捷语', text: 'export let PAPER_CHIPS =[] as any[];\n' },
+]
+for (const s of SCRUB_SEGS) {
+  const row = index.app.find((r) => r.name === s.name)
+  if (!row) fail(`清空内置演示剧本：分片产物里找不到 ${s.name}`)
+  /* 注意：这段在 core 里已经过「顶层声明导出」处理，原始 `var X =` 已变成
+     `export let X =` —— 锚点必须按 core 里的现形取，否则一处都命中不了 */
+  const original = segText(row).replace(
+    new RegExp('(^|\\n)var\\s+' + s.name + '\\s*='),
+    '$1export let ' + s.name + ' =',
+  )
+  needUnique(core, original, `清空 ${s.name}（${s.label}）`)
+  core = core.replace(original, s.text)
+  console.log(`   ✂ 已清空：${s.name} —— ${s.label}`)
+}
+
+/** 正则版锚点：命中次数必须正好 1（跨行的锚点用不了 needUnique） */
+function needRe(re, label) {
+  const hits = core.match(new RegExp(re.source, 'g'))
+  if (!hits || hits.length !== 1) fail(`${label}：正则命中 ${hits ? hits.length : 0} 处（应为 1）`)
+}
+
+const SCRUB_PATCHES = [
+  {
+    // ① 开场白：不再有内置剧本这条默认值（`auto:` 那一版属 doGlobal）
+    label: 'doGlobal()：开场白不再取内置剧本',
+    re: /  var m0=INTRO_NODE;\n  if\(!isDemo\)\{\n    m0=\{who:'ai',step:0,\n      html:'<div class="tip-line"[\s\S]{0,400}?arts:INTRO_NODE\.arts,auto:INTRO_NODE\.auto,chips:INTRO_NODE\.chips\};\n  \}\n/,
+    to: `  /* ~接入改动（2026-10-08）：开场白只认智能体的全局分析产出，内置剧本已删 */\n`,
+  },
+  {
+    label: 'startWork()：开场白不再取内置剧本',
+    re: /  var m0=INTRO_NODE;\n  if\(!isDemo\)\{\n    m0=\{who:'ai',step:0,\n      html:'<div class="tip-line"[\s\S]{0,400}?arts:INTRO_NODE\.arts,chips:INTRO_NODE\.chips\};\n  \}\n/,
+    to: `  /* ~接入改动（2026-10-08）：开场白只认智能体的全局分析产出，内置剧本已删 */\n`,
+  },
+  {
+    // ② 全局分析：拿不到真产物就如实说，不再拿剧本顶
+    label: 'doGlobal()：全局分析只认实时产出',
+    re: /  \/\* ~接入改动：有真实通道的题目优先用智能体生成的全局分析 \*\/\n  var m0Real=analysisSlice\('global',0\);\n  if\(m0Real\) m0=m0Real;\n  var k=pushMsg\(m0,mkey\(\)\);\n  autoOpenArt\(m0,k\);/,
+    to:
+      `  /* ~接入改动（2026-10-08）：全局分析只认智能体的实时产出 —— 内置剧本已删，\n` +
+      `     拿不到就如实说明，不拿写死内容冒充 */\n` +
+      `  var m0Real=analysisSlice('global',0);\n` +
+      `  if(!m0Real){\n` +
+      `    pushMsg({who:'ai',html:analysisMissingHTML('全局分析')},mkey());\n` +
+      `    setTimeout(askUnderstanding,500);\n` +
+      `    return;\n` +
+      `  }\n` +
+      `  var k=pushMsg(m0Real,mkey());\n` +
+      `  autoOpenArt(m0Real,k);`,
+  },
+  {
+    // ③ 每一问的分析
+    label: 'doAnalysisReal()：这一问的分析只认实时产出',
+    re: /    \/\* ~接入改动：拿得到真实分析就用它，拿不到就是 q\.analysis 这份内置剧本 \*\/\n    var node=analysisSlice\('question',qi\)\|\|q\.analysis;\n    var k=pushMsg\(node,mkey\(\)\);\n    autoOpenArt\(node,k\);\n    phase='needPicks'; setPhase\('needPicks'\);\n    applyChips\(node\.chips\|\|q\.analysis\.chips\);/,
+    to:
+      `    /* ~接入改动（2026-10-08）：这一问的分析只认智能体的实时产出 —— 内置剧本已删 */\n` +
+      `    var node=analysisSlice('question',qi);\n` +
+      `    if(!node){\n` +
+      `      pushMsg({who:'ai',html:analysisMissingHTML('问题'+q.cn+'的分析')},mkey());\n` +
+      `      phase='needPicks'; setPhase('needPicks');\n` +
+      `      applyChips([]);\n` +
+      `      return;\n` +
+      `    }\n` +
+      `    var k=pushMsg(node,mkey());\n` +
+      `    autoOpenArt(node,k);\n` +
+      `    phase='needPicks'; setPhase('needPicks');\n` +
+      `    applyChips(node.chips||[]);`,
+  },
+  {
+    // ④ 候选模型
+    label: 'doPicks()：候选模型只认实时产出',
+    re: /    \/\* ~接入改动：候选模型优先取 solution_map 里的；取不到用内置剧本 \*\/\n    var node=analysisPicksNode\(q\)\|\|\{step:q\.step,key:q\.key\+'_r'\+pickRound,\n      html:'<h4>'\+esc\(q\.picksTitle\)\+'<\/h4>'\+q\.picksIntro\+\n        '<p class="next">[\s\S]{0,200}?<\/p>',\n      picks:q\.picks\};\n    pushMsg\(node,mkey\(\)\);/,
+    to:
+      `    /* ~接入改动（2026-10-08）：候选模型只认智能体给的 solution_map —— 内置剧本已删 */\n` +
+      `    var node=analysisPicksNode(q);\n` +
+      `    if(!node){\n` +
+      `      pushMsg({who:'ai',html:analysisMissingHTML('问题'+q.cn+'的候选模型')},mkey());\n` +
+      `      phase='needPicks'; setPhase('needPicks');\n` +
+      `      return;\n` +
+      `    }\n` +
+      `    pushMsg(node,mkey());`,
+  },
+  {
+    // ⑤ 页内「运行代码」：打的是假输出，随剧本一起摘掉
+    label: 'renderRunActs()：摘掉页内「运行代码」按钮',
+    re: /  var q=QUIZ\[qn\]\|\|\{\};\n  return '<div class="run-acts">'\+\n    '<button class="abtn pri" onclick="runLocalCode\('\+qn\+',\\''\+esc\(q\.codeName\|\|''\)\+'\\'\)">▶ 运行代码（'\+esc\(q\.codeName\|\|'main\.py'\)\+'）<\/button>'\+/,
+    to:
+      `  /* ~接入改动（2026-10-08）：页内「运行代码」打的是内置剧本的假输出，已随剧本删除；\n` +
+      `     要真跑就交给沙箱或本地环境（有真实代码时，上面那行 codeLabActs 已经接管） */\n` +
+      `  return '<div class="run-acts">'+`,
+  },
+  {
+    // ⑥ 结果正文：q.result 已为空，换成如实说明（防 undefined 崩）
+    label: 'actNext()：结果正文不再取内置剧本',
+    re: /    pushMsg\(\{who:'ai',html:q\.result\.html\+'<p class="next">下一步：'\+nx\+'<\/p>'\},mkey\(\)\);/,
+    to:
+      `    /* ~接入改动（2026-10-08）：结果正文只认智能体产物，内置剧本已删 */\n` +
+      `    var resHtml=(q.result&&q.result.html)?q.result.html:analysisMissingHTML('问题'+q.cn+'的运行结果');\n` +
+      `    pushMsg({who:'ai',html:resHtml+'<p class="next">下一步：'+nx+'</p>'},mkey());`,
+  },
+]
+for (const p of SCRUB_PATCHES) {
+  needRe(p.re, p.label)
+  core = core.replace(p.re, p.to)
+  console.log(`   ✂ 已改：${p.label}`)
+}
+
+// 跨行但含大量引号的锚点用字符串版（正则转义反而更容易写错）
+const SCRUB_STR_PATCHES = [
+  {
+    label: 'skipStep()：跳过「运行」不再推内置演示结果',
+    from:
+      `    pushMsg({who:'me',html:'跳过这一步，直接用预设结果继续'},mkey());\n` +
+      `    /* ~接入改动：真实代码在用时，往下走的是内置演示结果，得说清那是示意值 */\n` +
+      `    if(codeRealOf(qi)) pushMsg({who:'ai',html:codeSampleNotice()},mkey());\n` +
+      `    thinking(function(){ pushAfterRunOK(qi,QUIZ[qi]); }); return;`,
+    to:
+      `    pushMsg({who:'me',html:'跳过这一步'},mkey());\n` +
+      `    /* ~接入改动（2026-10-08）：内置剧本的运行结果已删，跳过就没结果可推 —— 如实说明 */\n` +
+      `    pushMsg({who:'ai',html:analysisMissingHTML('问题'+QUIZ[qi].cn+'的运行结果')},mkey()); return;`,
+  },
+  {
+    // 下面三处读的是已删字段（picks / fixHints）。这几条路径当前走不到，
+    // 但留着的话一旦被触发就是 TypeError 白屏 —— 兜底成空数组，成本为零。
+    label: 'actRepick()：picks 已删，计数兜底',
+    from: `      '<p>好的，我们回到<b>候选模型</b>这一步。下面 '+q.picks.length+' 个方案的取舍我再列一遍，`,
+    to: `      '<p>好的，我们回到<b>候选模型</b>这一步。下面 '+((q.picks||[]).length)+' 个方案的取舍我再列一遍，`,
+  },
+  {
+    label: 'askPickAgain()：picks 已删，传参兜底',
+    from: `    picks:q.picks};`,
+    to: `    picks:q.picks||[]};`,
+  },
+  {
+    label: 'doFix()：fixHints 已删，列表兜底',
+    from: `        '<ul>'+q.fixHints[kind].map(function(h){ return '<li>'+esc(h)+'</li>'; }).join('')+'</ul>'+`,
+    to: `        '<ul>'+(((q.fixHints||[])[kind]||[]).map(function(h){ return '<li>'+esc(h)+'</li>'; }).join(''))+'</ul>'+`,
+  },
+]
+for (const p of SCRUB_STR_PATCHES) {
+  needUnique(core, p.from, p.label)
+  core = core.replace(p.from, p.to)
+  console.log(`   ✂ 已改：${p.label}`)
+}
+console.log('✅ 内置演示剧本的写死内容与回落链路已整体删除（QUIZ / INTRO_NODE / SIM_RUN_OUT / PAPER_CHIPS + 7 处回落点）')
+
+// ── 工作台任务仓：开题登记 + 对话区按任务分桶（2026-10-08 新增） ─────────────
+// 原则同前面几处：不改原型流程，只在「这段对话写进哪个容器」这一个点上开口。
+// 为什么是全局改道而不是逐个锚点：这 6 处全是同一个语义（当前任务的对话区），
+// 漏一处就会出现「消息写到了另一个任务的对话里」这种最难查的串台。
+const STARTWORK_TASK_ANCHOR = `  state.workTitle=title||'新题目';\n`
+needUnique(core, STARTWORK_TASK_ANCHOR, 'startWork() 的题面赋值')
+core = core.replace(
+  STARTWORK_TASK_ANCHOR,
+  `  state.workTitle=title||'新题目';\n` +
+    `  workSessionBegin(!!fromDetail);   /* ~接入改动：登记一条工作台任务（任务仓） */\n`,
+)
+
+const STREAM_IN_HITS = (core.match(/\$\('stream-in'\)/g) || []).length
+if (STREAM_IN_HITS !== 3) fail(`core 里 $('stream-in') 出现 ${STREAM_IN_HITS} 处（预期 3：pushMsg / thinking / startWork）`)
+core = core.replace(/\$\('stream-in'\)/g, 'workHost()')
+console.log(`✅ 工作台任务仓已接入（startWork 登记 + core ${STREAM_IN_HITS} 处 + bridge 3 处对话区改走 workHost()）`)
+
 // ~待 Vue 化 标记：这些函数直接操作 DOM，是后续拆成组件的目标
 const TODO_VUE = [
   'go', 'openDetail', 'setDetailTab', 'openWorkFromDetail', 'closeDrawer', 'openDrawer',
@@ -636,7 +873,7 @@ const TODO_VUE = [
 
 const header = `/* eslint-disable */
 // @ts-nocheck
-import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks } from './hooks'
+import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -648,6 +885,10 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
      3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：
         它们在 <script> 里跑时 DOM 已就位，进 ESM 后会在 Vue 挂载前执行并抛异常。
      4. go() 里加两行：登录闸门 + 路由同步（标了「~迁移改动」）。
+     5. core 3 处 + bridge 3 处的 \`$('stream-in')\` 改成 \`workHost()\`：对话区按任务
+        分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
+        换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
+        保留 \`$('stream-in')\` —— 那读的正是「槽位」，不是「当前任务的容器」。
      其余 161 个函数、全部数据，逐字未改。
 
    为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
@@ -824,8 +1065,14 @@ function analysisAttachNote(ref){
   return '<p class="src-note">'+esc(bits.join(''))+'</p>';
 }
 
-/** 读题等待气泡：进度 + 跳出口 + 附件口径的实话 */
-function analysisWaitHTML(ref){
+/**
+ * 读题气泡的**头部**：标题 + 附件口径 + 进度 + 跳出口。
+ *
+ * ⚠️ **实时对话区不在这里** —— 它由旁边那个 .lv-stream div 单独承载。
+ * 为什么拆成两个兄弟节点：头部每隔 700ms 整体重写一次（进度在变），如果实时区
+ * 也在这个字符串里，每重写一次就把智能体刚画上去的思考/工具块冲掉一次。
+ */
+function analysisHeadHTML(ref){
   var H=getAnalysisHooks();
   var st=H?H.status():'idle';
   var line=st==='running'?'':'正在准备工作区…';
@@ -834,7 +1081,34 @@ function analysisWaitHTML(ref){
     '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。</p>'+
     analysisAttachNote(ref)+
     '<p class="an-meter">'+esc(line)+'</p>'+
-    '<div class="run-acts"><button class="abtn gh an-skip">跳过等待，先用内置演示</button></div>';
+    '<div class="run-acts"><button class="abtn gh an-skip">跳过等待</button></div>';
+}
+
+/** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */
+function liveBoxHTML(){ return '<div class="lv-stream"></div>'; }
+
+/**
+ * 运行结束后把气泡**定格**成一条运行记录。
+ *
+ * 为什么不再 el.remove()：这条通道以前把等待气泡当纯进度条，跑完就删；
+ * 但需求要的是「把平台那边的对话内容留在站点对话里」—— 一删，智能体刚说的话、
+ * 刚跑的工具就全没了。现在只在「真的收到过事件」时定格，其余情形（刷新后直接
+ * 接回产物、压根没跑 run）仍按原来的方式删掉，不给对话区留空壳。
+ *
+ * @returns true = 已定格；false = 已删除
+ */
+function sealRunBubble(el,liveBox,H){
+  /* 认这个气泡自己的实时容器 —— 任务仓把对话分区之后，「当前容器」可能已经是
+     别条任务的了，问全局状态会答错 */
+  var keep=H.liveActive?H.liveActive(liveBox):false;
+  if(!keep){ el.remove(); return false; }
+  if(H.liveRender) H.liveRender(liveBox);
+  var head=el.querySelector('.an-head');
+  /* ~接入改动（2026-10-08）：分析过程不再上屏（思考 / 工具调用只留一个转圈），
+     所以定格后这条气泡里只剩智能体说的话 —— 头部那几行读题进度收尾后没有意义，
+     直接清掉，免得一条「正文」气泡还顶着「正在读题并生成分析」的标题 */
+  if(head) head.innerHTML='';
+  return true;
 }
 
 /**
@@ -852,15 +1126,21 @@ export function analysisBoot(title,fromDetail,cb){
 
   var el=document.createElement('div');
   el.className='msg ai';
-  el.innerHTML='<div class="bubble"><div class="txt">'+analysisWaitHTML(ref)+'</div></div>';
-  $('stream-in').appendChild(el);
+  el.innerHTML='<div class="bubble"><div class="txt">'+
+    '<div class="an-head">'+analysisHeadHTML(ref)+'</div>'+
+    liveBoxHTML()+
+    '</div></div>';
+  workHost().appendChild(el);
   scrollBottom();
+
+  var liveBox=el.querySelector('.lv-stream');
+  if(H.liveMount) H.liveMount(liveBox);
 
   var done=false, timer=null;
   function finish(){
     if(done) return; done=true;
     if(timer) clearInterval(timer);
-    el.remove();
+    sealRunBubble(el,liveBox,H);
     cb();
   }
   var skipBtn=el.querySelector('.an-skip');
@@ -874,17 +1154,19 @@ export function analysisBoot(title,fromDetail,cb){
 
   timer=setInterval(function(){
     var st=H.status();
-    var t=el.querySelector('.txt');
-    if(t) t.innerHTML=analysisWaitHTML(ref);
+    /* 只重写头部，实时区原样累加 */
+    var head=el.querySelector('.an-head');
+    if(head&&!done) head.innerHTML=analysisHeadHTML(ref);
+    if(H.liveRender) H.liveRender(liveBox);
     attachStripSync('home');
     attachStripSync('work');
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
-        /* 回落要说清原因 —— 否则用户会把内置剧本当成智能体生成的结果 */
+        /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上 */
         var why=H.failureText()||'';
-        pushMsg({who:'ai',html:'<h4>先按内置演示剧本接着走</h4>'+
-          '<p>智能体这条通道这次没拿到分析结果，下面按平台内置的演示剧本继续，流程本身不受影响。</p>'+
+        pushMsg({who:'ai',html:'<h4>智能体这次没有返回分析结果</h4>'+
+          '<p class="src-note">这一步的内容由智能体实时生成，本次没拿到。你可以在下方输入框里追问，或重新发一次题。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }
       finish();
@@ -901,8 +1183,8 @@ export function analysisBoot(title,fromDetail,cb){
    什么时候**不**跑：全局那次已经真的分析过这一问（不是占位），或者这一问
    之前已经深挖过 —— 有内容就别重复烧模型调用。 */
 
-/** 单问深挖的等待气泡：进度 + 跳出口 + 「这一问会久一些」的实话 */
-function analysisQWaitHTML(qi){
+/** 单问深挖气泡的**头部**（实时区同样由旁边的 .lv-stream 承载） */
+function analysisQHeadHTML(qi){
   var H=getAnalysisHooks();
   var st=H?H.questionStatus(qi):'idle';
   var cn=analysisCnAt(qi);
@@ -911,14 +1193,14 @@ function analysisQWaitHTML(qi){
     '<p>这次只让智能体做<b>问题'+esc(cn)+'</b>这一问，所以它写得比全局那次细得多 —— 同一道题单独做一问，篇幅通常是全局里那一节的二十倍以上。</p>'+
     '<p class="src-note">这一问会久一些（真机实测约 20 分钟）。你可以先跳过，流程照走，回头再来看。</p>'+
     '<p class="an-meter">'+esc(line)+'</p>'+
-    '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待，这一问先用内置演示</button></div>';
+    '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待</button></div>';
 }
 
 /**
  * 进某一问前的深挖闸门。
  *
- * 与 analysisBoot 同构（等待可跳过、失败如实说原因、超时回落），差别只有一处：
- * 它是**按问**的，而且会先判断「这一问到底值不值得再跑一次」。
+ * 与 analysisBoot 同构（等待可跳过、失败如实说原因、超时回落、结束时定格），
+ * 差别只有一处：它是**按问**的，而且会先判断「这一问到底值不值得再跑一次」。
  */
 export function analysisBootQuestion(qi,cb){
   var H=getAnalysisHooks();
@@ -935,15 +1217,21 @@ export function analysisBootQuestion(qi,cb){
 
   var el=document.createElement('div');
   el.className='msg ai';
-  el.innerHTML='<div class="bubble"><div class="txt">'+analysisQWaitHTML(qi)+'</div></div>';
-  $('stream-in').appendChild(el);
+  el.innerHTML='<div class="bubble"><div class="txt">'+
+    '<div class="an-head">'+analysisQHeadHTML(qi)+'</div>'+
+    liveBoxHTML()+
+    '</div></div>';
+  workHost().appendChild(el);
   scrollBottom();
+
+  var liveBox=el.querySelector('.lv-stream');
+  if(H.liveMount) H.liveMount(liveBox);
 
   var done=false, timer=null;
   function finish(){
     if(done) return; done=true;
     if(timer) clearInterval(timer);
-    el.remove();
+    sealRunBubble(el,liveBox,H);
     cb();
   }
   var skipBtn=el.querySelector('.an-qskip');
@@ -957,15 +1245,16 @@ export function analysisBootQuestion(qi,cb){
 
   timer=setInterval(function(){
     var st=H.questionStatus(qi);
-    var t=el.querySelector('.txt');
-    if(t) t.innerHTML=analysisQWaitHTML(qi);
+    var head=el.querySelector('.an-head');
+    if(head&&!done) head.innerHTML=analysisQHeadHTML(qi);
+    if(H.liveRender) H.liveRender(liveBox);
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
-        /* 回落要说清是「这一问」没等到，别让用户以为整条通道坏了 */
+        /* 内置剧本已删（2026-10-08）：如实说这一问没拿到，不拿写死内容顶 */
         var why=H.questionFailureText(qi)||'';
-        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没等到深挖结果</h4>'+
-          '<p>这一问按平台内置的演示剧本继续，其余问题不受影响。</p>'+
+        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没等到分析结果</h4>'+
+          '<p class="src-note">这一问的内容同样由智能体实时生成，本次没拿到；其余问题不受影响。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }
       finish();
@@ -973,17 +1262,28 @@ export function analysisBootQuestion(qi,cb){
   },700);
 }
 
-/** 取某一步的真实分析；未就绪返回 null（调用方用内置剧本） */
+/**
+ * 「这一步没拿到智能体内容」的如实说明。
+ *
+ * 内置演示剧本已整体删除（2026-10-08），所以拿不到真产物时**不能装作有** ——
+ * 说清楚这一步归谁负责、用户可以怎么办，比塞一段写死内容诚实得多。
+ */
+function analysisMissingHTML(what){
+  return '<h4>还没有拿到'+esc(what)+'</h4>'+
+    '<p class="src-note">这一步的内容由智能体实时生成，本次没有返回可用的结果。'+
+    '你可以在下方输入框里追问，或者重新发一次题（重开会话会重新生成一遍）。</p>';
+}
+
+/** 取某一步的真实分析；未就绪返回 null（调用方据此如实提示，不再回落内置剧本） */
 export function analysisSlice(scope,qi){
   var H=getAnalysisHooks();
   if(!H||H.status()!=='done') return null;
   var opts={step:0,cnAt:analysisCnAt}, base=[];
-  if(scope==='global'){
-    base=INTRO_NODE.arts;
-  }else{
+  /* ~接入改动（2026-10-08）：内置剧本里的演示卡已删，base 恒为空 ——
+     演示卡由产物自己带（analysisArts 会给真产物前插一张分析卡） */
+  if(scope!=='global'){
     var q=QUIZ[qi]; if(!q) return null;
     opts.step=q.step;
-    base=q.analysis&&q.analysis.arts;
   }
   var t=H.takeContent(scope,qi,opts);
   if(!t||!t.html) return null;
@@ -1590,7 +1890,7 @@ function codeWaitHTML(qi){
     '<p>解题代码智能体按你刚选的模型在写这一问的完整源码包（主程序 + 运行说明 + 依赖清单），所以会久一些。</p>'+
     '<p class="src-note">这条通道只生成代码、不在页面里运行 —— 拿到之后可以复制、下载，或交给沙箱去跑。</p>'+
     '<p class="an-meter">'+esc(line)+'</p>'+
-    '<div class="run-acts"><button class="abtn gh code-skip">不等了，先用内置演示代码</button></div>';
+    '<div class="run-acts"><button class="abtn gh code-skip">不等了，先跳过</button></div>';
 }
 
 /**
@@ -1606,7 +1906,7 @@ export function codeBoot(qi,model,cb){
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+codeWaitHTML(qi)+'</div></div>';
-  $('stream-in').appendChild(el);
+  workHost().appendChild(el);
   scrollBottom();
 
   var done=false,timer=null;
@@ -1632,10 +1932,10 @@ export function codeBoot(qi,model,cb){
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
-        /* 回落要说清原因 —— 否则用户会把内置剧本代码当成智能体生成的产物 */
+        /* 内置剧本已删（2026-10-08）：拿不到代码就如实说，不拿写死内容顶 */
         var why=C.questionFailureText(qi)||'';
-        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没拿到真实代码</h4>'+
-          '<p>下面按平台内置的演示剧本代码继续，并已如实标注来源。</p>'+
+        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没拿到代码</h4>'+
+          '<p class="src-note">这一问的源码由解题代码智能体生成，本次没拿到；你可以在下方输入框里追问，或稍后重试。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }else{
         pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'的代码已生成</h4>'+
@@ -1742,6 +2042,121 @@ export function realChannelsReset(){
   var A=getAnimationHooks(); if(A&&A.reset) A.reset();
 }
 
+/* ==================================================================
+   工作台任务仓（2026-10-08 新增）
+
+   为什么：工作台的状态（state.workTitle / detailId / 对话区 DOM）以前只在内存里，
+   一次刷新、一次 Vite 热更新重载就全没了 —— 重载后 applyRoute 会调 go('work')，
+   而 go() 第一行是 if(!state.workTitle){ toast(...); return }，于是视图停在首页、
+   地址栏却还挂着 #/work，看着就是「聊着聊着跳回首页」。
+
+   这里做两件事：
+     ① 开题时向任务仓登记一条（题面 / 题号 / 是否来自详情页）；
+     ② 对话区**按任务分桶** —— 每个任务一个容器，前台那个挂在 #stream-in 里，
+        其余任务的容器留在内存（节点不销毁）。所以切走再切回来，两边内容都在，
+        也不会出现「A 的异步回调把消息写进 B 的对话」。
+
+   数据落盘在 modules/workbench（Vue 侧）；这里只通过 hooks 问两个问题：
+   「现在前台是哪条任务」「开一条新任务」。core 不认识 localStorage。
+   ================================================================== */
+var WORK_HOSTS={};      /* taskId -> 该任务的对话区容器 */
+var WORK_HOST_ID='';    /* 当前挂在 #stream-in 里的那条任务的 id */
+
+function workKey(){
+  var W=getWorkHooks();
+  return (W&&W.currentId)?(W.currentId()||''):'';
+}
+
+/** 把某条任务的容器切到前台（换台） */
+function workHostShow(key){
+  var slot=$('stream-in'); if(!slot||!key) return null;
+  var el=WORK_HOSTS[key];
+  if(!el){
+    el=document.createElement('div');
+    el.className='stream-in';              /* 宽度约束沿用原型那条 .stream-in */
+    el.setAttribute('data-work-task',key);
+    WORK_HOSTS[key]=el;
+  }
+  if(el.parentNode!==slot){
+    /* 清 slot 只是把「上一条任务」的容器摘下来，节点与它的子树都还在 WORK_HOSTS 里，
+       被摘下的那条任务继续往自己的 DOM 写也写得到，切回来原样可见 */
+    slot.innerHTML='';
+    slot.appendChild(el);
+  }
+  WORK_HOST_ID=key;
+  return el;
+}
+
+/**
+ * 当前任务的对话区容器；任务仓还没起来时退回 #stream-in（单容器老行为，
+ * 单独跑原型逻辑 / 脚本不受影响）。core 里所有「往对话区追加」的调用点都走这里。
+ */
+function workHost(){
+  var slot=$('stream-in');
+  if(!slot) return null;
+  var key=workKey();
+  if(!key) return slot;
+  var el=WORK_HOSTS[key];
+  if(el&&el.parentNode===slot) return el;
+  return workHostShow(key);
+}
+
+/** 给页面外壳用：当前任务的对话区容器（沙箱快照 / 离开前快照要读写的那个） */
+function workHostEl(){ var el=workHost(); return el||$('stream-in'); }
+
+/** 任务被移除时把它的容器也丢掉，别把 DOM 攒在内存里 */
+function workSessionDrop(key){
+  if(!key) return;
+  var el=WORK_HOSTS[key];
+  if(el&&el.parentNode) el.parentNode.removeChild(el);
+  delete WORK_HOSTS[key];
+  if(WORK_HOST_ID===key) WORK_HOST_ID='';
+}
+
+/** 开题：登记一条任务（由 startWork 调用） */
+function workSessionBegin(fromDetail){
+  var W=getWorkHooks(); if(!W) return;
+  W.begin({
+    title: state.workTitle||'',
+    protoId: fromDetail?(state.detailId||''):'',
+    fromDetail: !!fromDetail
+  });
+}
+
+/**
+ * 把一条任务贴回工作台（页面外壳在「返回工作台」或「刷新后落到 #/work」时调用）。
+ *
+ * 只恢复上下文与视图，**不重新发起任何 run** —— 上一轮跑没跑完由既有产物决定
+ * （analysisBoot 那套 reuse 依旧管用）。容器还在内存里（同一页面内切走切回）就
+ * 原样接上，不拿快照覆盖正在跑的内容；不在（刷新过）才用快照铺回来。
+ */
+function workSessionResume(t){
+  if(!t||!t.title) return false;
+  state.workTitle=t.title;
+  state.detailId=t.protoId||null;
+  analysisFromDetail=!!t.fromDetail;   /* 后面每一步取题面都要用它，别留 false */
+  var wt=$('w-title');
+  if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
+  var tag=$('w-tag');
+  if(tag) tag.textContent=t.fromDetail?'2026 真题复现':'新题目';
+  var host=workHostShow(t.id);
+  if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
+
+  /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果与四问深挖摘掉，
+     否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
+     既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
+  var H=getAnalysisHooks();
+  if(H){
+    if(H.resetRuns) H.resetRuns();
+    var ref=analysisRef(state.workTitle,!!t.fromDetail);
+    if(ref&&H.reuse) H.reuse(ref);
+  }
+
+  go('work');
+  scrollBottom();
+  return true;
+}
+
 /** 把原型那一整套全局函数还原到 window。
  *
  *  为什么必须这么做：原型的 HTML 里写的是 inline onclick="go('home')" 这类
@@ -1764,6 +2179,11 @@ ${globalFnNames.map((n) => `    ${JSON.stringify(n)}: ${n},`).join('\n')}
 }
 
 export const PROTOTYPE_FN_COUNT = ${globalFnNames.length}
+
+/* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
+   下面这三个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
+   不该再手写一套 DOM 恢复逻辑（那会和这里的容器分桶规则打架）。 */
+export { workSessionResume, workHostEl, workSessionDrop }
 `
 write('src/legacy/prototype/core.ts', header + core + bridge)
 
@@ -1844,6 +2264,16 @@ const EOL = shellBody.includes('\r\n') ? '\r\n' : '\n'
 const NAV_WORK_BTN = `<button id="nv-work" style="display:none" onclick="go('work')">工作台</button>`
 const navWorkHits = shellBody.match(new RegExp(NAV_WORK_BTN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []
 if (navWorkHits.length !== 1) fail(`nav-links 里「工作台」按钮有 ${navWorkHits.length} 处（预期 1）`)
+/* 2026-10-08：顶栏「工作台」按钮改走 Vue 的 openWorkTask()。
+   原来它是 onclick="go('work')"，而 go() 第一行是 if(!state.workTitle){toast();return} ——
+   刷新后工作台状态是空的，点它只会弹个 toast、人还停在首页。首页那条常驻入口（今天已删）
+   当初就是为绕开这个而加的。现在让按钮也走「从任务仓贴回来」那条路，首页不留任何入口
+   也能回到正在进行的任务。 */
+shellBody = shellBody.replace(
+  NAV_WORK_BTN,
+  `<button id="nv-work" style="display:none" @click="openWorkTask()">工作台</button>`,
+)
+if (shellBody.includes(`onclick="go('work')"`)) fail('顶栏「工作台」按钮没换成 Vue 绑定')
 // 2026-09-30：顶栏「沙箱」入口已撤 —— 它的去处（/sandbox 环境列表）随
 // 「删掉沙箱预留题目数据」一并移除，工作台待改由站点内全屏层 .sb-layer 承载。
 // 原型的「工作台」按钮原样保留。
@@ -1899,6 +2329,59 @@ shellBody = shellBody.replace(
 if (/onclick="pickFile\('/.test(shellBody)) fail('拆完按钮后仍残留 pickFile() 内联调用')
 console.log('✅ 上传按钮已拆分（首页 / 工作台各为「上传题目」+「上传附件」）')
 
+// ── 5d. 工作台左侧任务列表（2026-10-08 改版：从首页搬进来） ──────────────────
+// 原本这块挂在首页（一条常驻条 + 展开列表）。改版的理由：首页是入口页，摆运维面板
+// 不对；而「哪几条任务在跑、各自到哪一步」本来就是工作台视图最该先说清的事。
+// 所以整块搬进 #view-work 的 .wbody，做成左侧竖列。
+//
+// 首页从此不留工作台入口 —— 回工作台走顶栏那个「工作台」按钮（已改成 Vue 绑定，
+// 见 5b 上面的注释：它现在也走「从任务仓贴回来」那条路，刷新后照样点得动）。
+//
+// 数据来自 Vue 侧的任务仓（modules/workbench）；这里只负责渲染与点击，
+// 状态、落盘、以及和后端的暂停/删除同步都在那边 —— 模板里不出现 localStorage 字眼。
+const WORK_BODY_ANCHOR = `  <div class="wbody">`
+const workBodyHits = shellBody.split(WORK_BODY_ANCHOR).length - 1
+if (workBodyHits !== 1) fail(`工作台 .wbody 有 ${workBodyHits} 处（预期 1）`)
+
+const WORKTASK_SIDE = [
+  `    <!-- 任务列表：切任务 / 看阶段 / 暂停 / 删除都在这里（任务仓在 modules/workbench） -->`,
+  `    <aside class="wside">`,
+  `      <div class="ws-head"><span>任务</span><b>{{ workTasks.length }}</b></div>`,
+  `      <div class="ws-list">`,
+  `        <div v-if="!workTasks.length" class="ws-empty">还没有任务。回首页输入一道题，它就会出现在这里。</div>`,
+  `        <div v-for="t in workTasks" :key="t.id" class="ws-row" :class="{ on: t.id === workCurrentId }" @click="openWorkTask(t.id)">`,
+  `          <i class="ws-dot" :class="{ live: taskLive(t), paused: t.paused }"></i>`,
+  `          <div class="ws-main">`,
+  `            <div class="ws-name" :title="t.title">{{ shortTitle(t.title) }}</div>`,
+  `            <div class="ws-meta">{{ taskMeta(t) }}</div>`,
+  `          </div>`,
+  `          <div class="ws-acts">`,
+  `            <button class="ws-act" :disabled="busyTask === t.id" @click.stop="togglePauseTask(t.id)">{{ t.paused ? '继续' : '暂停' }}</button>`,
+  `            <button class="ws-act" :class="{ hot: dropAsk === t.id }" :disabled="busyTask === t.id" @click.stop="askDropTask(t.id)">{{ dropAsk === t.id ? '确认删除' : '删除' }}</button>`,
+  `          </div>`,
+  `        </div>`,
+  `      </div>`,
+  `    </aside>`,
+].join(EOL)
+
+shellBody = shellBody.replace(WORK_BODY_ANCHOR, WORK_BODY_ANCHOR + EOL + WORKTASK_SIDE)
+console.log('✅ 工作台已注入左侧任务列表（切换 / 暂停 / 删除）；首页不再挂任务查看')
+
+// ── 5e. 顶栏：状态与操作靠右（2026-10-08 用户定） ───────────────────────────
+// 原型把撑开元素 `<div style="flex:1">` 放在 flow-tools **之后**，于是
+// 「未创建环境 / 等待你的指令 / 我有问题 / 回到上一步」这一排夹在题名与进度条中间，
+// 右侧留一大片空白 —— 看着像没对齐。用户要的是**这一排贴最右**。
+// 做法就是把撑开元素从尾部挪到进度条之后：左半区只剩「返回 / 标签 / 题名 / 进度条」，
+// 状态与两个操作被顶到右边，收起产物仍在最末。
+const WT_SPACER = `    <div style="flex:1"></div>`
+const WSTEPS_LINE = `    <div class="steps" id="w-steps"></div>`
+if (shellBody.split(WT_SPACER).length - 1 !== 1) fail('顶栏撑开元素不是恰好 1 处')
+if (shellBody.split(WSTEPS_LINE).length - 1 !== 1) fail('顶栏进度条不是恰好 1 处')
+shellBody = shellBody.replace(`${WT_SPACER}${EOL}`, '')
+shellBody = shellBody.replace(WSTEPS_LINE, `${WSTEPS_LINE}${EOL}${WT_SPACER}`)
+if (shellBody.indexOf(WT_SPACER) < shellBody.indexOf(WSTEPS_LINE)) fail('撑开元素没挪到进度条之后')
+console.log('✅ 工作台顶栏已改为「状态与操作靠右」')
+
 const shellVue = `<!-- 由 scripts/port/build-port.mjs 从原型外壳生成，勿手改 -->
 <!--
   站点外壳：原型四个视图（首页 / 题目详情 / 工作台 / 我的成果）+ 顶栏 + 全屏演示层。
@@ -1912,17 +2395,42 @@ ${shellBody}
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue'
+import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
-import { setPrototypeAnalysisHooks, setPrototypeAnimationHooks, setPrototypeCodegenHooks, setPrototypeNavHooks } from '@/legacy/prototype/hooks'
+import {
+  setPrototypeAnalysisHooks,
+  setPrototypeAnimationHooks,
+  setPrototypeCodegenHooks,
+  setPrototypeNavHooks,
+  setPrototypeWorkHooks,
+} from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 import { useUserStore } from '@/modules/auth/stores/user'
 import { createAnalysisHooks } from '@/modules/analysis/hooks'
+import { currentCase, suspend, threadIdForTask } from '@/modules/analysis/flow'
+import { builtinProblem } from '@/modules/analysis/data/problemStatement'
 import { createAnimationHooks } from '@/modules/animation/hooks'
 import { createCodegenHooks } from '@/modules/codegen/hooks'
+import {
+  beginTask,
+  currentId as workCurrentId,
+  currentTask,
+  isLive,
+  relTime,
+  removeTask,
+  saveStage,
+  saveStream,
+  selectTask,
+  setPaused,
+  setTaskThread,
+  shortTitle,
+  tasks as workTasks,
+  type WorkTask,
+} from '@/modules/workbench/tasks'
+import { clearSession, interruptSession } from '@/modules/workbench/api/taskSync'
 import {
   clearRequest,
   putRequest,
@@ -1932,15 +2440,19 @@ import {
 } from '@/modules/sandbox/data/runHandoff'
 
 /**
- * 原型题号 → 沙箱题号。
+ * 站点题目 → 沙箱会话键。
  *
- * 2026-09-30：映射表（原 modules/sandbox/data/problemMap.ts）已随「删掉沙箱预留
- * 题目数据」删除，工作台也改由站点内全屏层（.sb-layer）承载、尚未实现 —— 沙箱
- * 入口整体处于「改造中」：这里一律返回空串，调用方走「环境还没有开放」那条提示，
- * 不会跳向已删除的路由（/sandbox 与 /sandbox/work/:id 都已从 router 移除）。
- * 等 .sb-layer 落地后，按新口径接回来。
+ * 沙箱不是另一套题库：它必须复用分析通道当前 CaseRef 的 caseId，才能与
+ * S1/S2/S3 共享同一个 thread/session 和产物目录。详情页内置题目由
+ * currentCase() 提供（例如 p3 → 2026-C），自定义题目同样沿用其 user-* caseId。
  */
-function sandboxIdOf(_protoId?: string | null): string {
+function sandboxIdOf(protoId?: string | null): string {
+  const active = currentCase()
+  // 内置题目切换后，currentCase 可能短暂保留上一题；必须先校验 protoId，
+  // 避免把新题目误绑到旧题目的 thread/session 和产物目录。
+  if (active && active.protoId === protoId && active.caseId) return active.caseId
+  if (protoId) return builtinProblem(protoId)?.caseId || protoId
+  if (active?.caseId) return active.caseId
   return ''
 }
 
@@ -1971,6 +2483,9 @@ setPrototypeNavHooks({
     })
   },
 
+  /** 视图切完顺带对账顶栏「工作台」按钮 —— 有任务时它在任何视图都该点得到 */
+  syncNav: refreshNav,
+
   /* ── 沙箱衔接（本轮新增）──────────────────────────────────────────────
      对话里代码生成好之后给一条通往真沙箱的路，跑完的产物再回到这条对话。
      这里只负责「跳转 + 记交接单」，消息长什么样由 core.ts 的桥接层决定；
@@ -1983,7 +2498,7 @@ setPrototypeNavHooks({
   gotoSandboxRun: (qn) => {
     const sid = sandboxIdOf(core.state.detailId)
     if (!sid) {
-      core.toast('这道题的沙箱环境还没有开放，先用上面的演示流程走一遍', '')
+      toastTip('这道题的沙箱环境还没有开放，先用上面的演示流程走一遍', '')
       return
     }
     const q = core.QUIZ[qn] ?? {}
@@ -2016,10 +2531,189 @@ setPrototypeAnalysisHooks(createAnalysisHooks())
 setPrototypeAnimationHooks(createAnimationHooks())
 setPrototypeCodegenHooks(createCodegenHooks())
 
-/** URL → 视图：直接输网址、刷新、前进后退都要能落到对的视图上 */
+/* ── 工作台任务仓（2026-10-08 新增）────────────────────────────────────────
+   为什么有它：工作台的状态只在内存里，一次刷新或一次热更新重载就全没了 ——
+   表现是「聊着聊着跳回首页，地址栏还停在 #/work」。这里把每条任务（题面、
+   题号、阶段、对话快照）落盘，并给首页一个常驻入口，能回到正在进行的任务、
+   也能在多个任务之间切换。
+
+   分工：落盘与列表在 modules/workbench/tasks.ts；core 侧只负责「开题登记」与
+   「把某条任务贴回工作台」。两边通过 hooks 注册表对话，core 不认识 localStorage。 */
+setPrototypeWorkHooks({
+  currentId: () => workCurrentId.value,
+  begin: (init) => {
+    const t = beginTask(init)
+    /* 会话 id 现在就能问出来 —— resolveCase + threadOf 对同一入参是确定性的，
+       start() 稍后用的正是同一条。先登记上，「暂停 / 删除」就不必依赖 flow 的
+       当前状态（用户完全可能在操作一条后台任务）。 */
+    setTaskThread(t.id, threadIdForTask(init.protoId, init.title, init.fromDetail))
+  },
+})
+
+/** 左侧任务栏的界面时钟：15 秒一跳，只为让「进行中」的小圆点自己灭掉 */
+const nowTick = ref(Date.now())
+/** 正在等后端回应的那条任务（暂停/删除要走网络，期间禁用按钮，避免连点） */
+const busyTask = ref('')
+/** 「删除」的两步确认：第一次点只是把它变成「确认删除」 */
+const dropAsk = ref('')
+
+function taskLive(t: WorkTask): boolean {
+  return isLive(t, nowTick.value)
+}
+
+/** 侧栏每行的副标题：暂停态优先，其次才是阶段，末尾挂相对时间 */
+function taskMeta(t: WorkTask): string {
+  const phase = t.paused ? '已暂停' : t.stage || '尚未开始'
+  return phase + ' · ' + relTime(t.updatedAt)
+}
+
+/** 顶栏「工作台」按钮：原型只在 work 视图里显示它；有任务时任何视图都该点得到 */
+function refreshNav(): void {
+  const btn = document.getElementById('nv-work')
+  if (!btn) return
+  btn.style.display = core.state.view === 'work' || workTasks.value.length ? 'block' : 'none'
+}
+
+/** 原型那个 toast 是两参数签名（第二参是图标），包一层免得每处都补个空串 */
+function toastTip(msg: string, icon?: string): void {
+  core.toast(msg, icon || '')
+}
+
+/** 回到某条任务的工作台（不传 id = 回最近动过的那条） */
+function openWorkTask(id?: string): void {
+  const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
+  if (!t) return
+  selectTask(t.id)
+  if (core.state.view === 'work' && core.state.workTitle === t.title) return
+  core.workSessionResume(t)
+}
+
+/**
+ * 暂停 / 继续某条任务。
+ *
+ * 「暂停」要做两件事，顺序不能反：
+ *   ① 让**后端**把在跑的 run 按中断路径收尾（产物目录保留，什么都不删）；
+ *   ② 让**本地**的分析通道停止空转等产物。
+ * 少了 ①，用户以为停了、后台还在烧模型；少了 ②，harvestUntil 会照旧空转最多 40 分钟。
+ *
+ * 后端那一步失败（后端没起、会话已不在）也照样打「已暂停」标记并如实说一句 ——
+ * 用户点的是「停住这个任务」，本地至少要真的停住。
+ *
+ * 「继续」只清标记：会话与产物都还在，用户接着发消息就是新一轮 run。
+ */
+async function togglePauseTask(id: string): Promise<void> {
+  if (busyTask.value) return
+  const t = workTasks.value.find((x) => x.id === id)
+  if (!t) return
+  if (t.paused) {
+    setPaused(id, false)
+    toastTip('已继续。这条会话与产物都还在，接着往下走就行')
+    return
+  }
+  busyTask.value = id
+  try {
+    /* 会话 id 按「题号 + 题面」现问一次：换账号时分析通道会 rotateThread，
+       任务仓里存的那份可能已经过期 */
+    const fromFlow = threadIdForTask(t.protoId, t.title, t.fromDetail)
+    const sid = fromFlow || t.threadId
+    if (sid && sid !== t.threadId) setTaskThread(id, sid)
+    if (!sid) {
+      if (id === workCurrentId.value) suspend()
+      toastTip('已暂停（这条任务还没在后端建会话，只停了本地等待）')
+      return
+    }
+    const stopped = await interruptSession(sid)
+    if (id === workCurrentId.value) suspend()
+    toastTip(stopped ? '已暂停：后端这一轮已中断' : '已暂停（后端这一轮本来就没在跑）')
+  } catch (e) {
+    if (id === workCurrentId.value) suspend()
+    toastTip('已停住本地等待；后端中断没成功（' + (e instanceof Error ? e.message : '未知原因') + '）')
+  } finally {
+    setPaused(id, true)
+    busyTask.value = ''
+  }
+}
+
+/** 「删除」是两步：先点一次变成「确认删除」，再点才真删（不可逆，且连后端会话一起清） */
+function askDropTask(id: string): void {
+  if (dropAsk.value !== id) {
+    dropAsk.value = id
+    return
+  }
+  void dropWorkTask(id)
+}
+
+/**
+ * 删掉一条任务：**本地任务条 + 后端会话**一起清。
+ *
+ * 后端那步调的是「POST /sessions/{sid}/clear」：先中断在跑的 run，再删产物目录 / 状态行 /
+ * 归属行（不可逆）。会话 id 为空的（题面太短、还没建过会话）就只删本地。
+ * 后端失败也照样删本地 —— 否则用户会卡在一条删不掉的任务上；失败原因如实说一句。
+ */
+async function dropWorkTask(id: string): Promise<void> {
+  if (busyTask.value) return
+  const t = workTasks.value.find((x) => x.id === id)
+  dropAsk.value = ''
+  if (!t) return
+  const wasCurrent = workCurrentId.value === id
+  const sid = threadIdForTask(t.protoId, t.title, t.fromDetail) || t.threadId
+  if (sid) {
+    busyTask.value = id
+    try {
+      await clearSession(sid)
+    } catch (e) {
+      toastTip('后端会话没清掉（' + (e instanceof Error ? e.message : '未知原因') + '），已只删本地任务')
+    } finally {
+      busyTask.value = ''
+    }
+  }
+  removeTask(id)
+  core.workSessionDrop(id)
+  if (!wasCurrent) return
+  /* 删掉的是前台那条：还有别的任务就接着上一条，一条都不剩才回首页 */
+  if (workTasks.value.length) openWorkTask()
+  else if (core.state.view === 'work') core.go('home')
+}
+
+/**
+ * 对话快照对账：每 1.5 秒把前台任务的对话区 HTML 存一次（内容没变就跳过）。
+ *
+ * 为什么是轮询而不是让 core 回调：往对话区写东西的地方有十几处
+ * （pushMsg / thinking / analysisBoot / 各条真实通道 / 沙箱回执），逐个挂钩子
+ * 既散又容易漏；而这条链路本来就有 700ms 的进度轮询，对账式读取与它同一口径。
+ */
+function snapshotWork(): void {
+  const id = workCurrentId.value
+  if (!id || core.state.view !== 'work') return
+  const el = core.workHostEl()
+  if (!el) return
+  saveStream(id, el.innerHTML)
+  const st = document.getElementById('w-stage')
+  saveStage(id, st ? (st.textContent || '').trim() : '')
+}
+
+/**
+ * URL → 视图：直接输网址、刷新、前进后退都要能落到对的视图上。
+ *
+ * ⚠️ 「#/work」这一支要单独兜：工作台的状态（workTitle / detailId / 对话区）只在
+ *    内存里，刷新或热更新重载后是空的，而 go('work') 第一行就是
+ *    if(!state.workTitle){ toast(...); return } —— 不兜的话视图会停在首页、
+ *    地址栏却还挂着 #/work，用户看到的就是「聊着聊着跳回首页」。
+ *    所以这里先用任务仓里那条任务把工作台贴回来；贴不回来就把 URL 收回首页，
+ *    让地址与视图口径一致，别留错乱。
+ */
 function applyRoute(path: string): void {
   const want = path.startsWith('/p/') ? 'detail' : path === '/mine' ? 'mine' : path === '/work' ? 'work' : 'home'
   if (core.state.view === want) return
+  if (want === 'work' && !core.state.workTitle) {
+    const t = currentTask()
+    if (t) {
+      selectTask(t.id)
+      if (core.workSessionResume(t)) return
+    }
+    void router.replace('/')
+    return
+  }
   if (want === 'detail') core.openDetail(String(route.params.id))
   else core.go(want)
 }
@@ -2051,14 +2745,15 @@ function openLogin(): void {
  */
 function leaveTalk(): void {
   if (core.state.view !== 'work') return
-  const stream = document.getElementById('stream-in')
+  /* 取「当前任务的对话容器」而不是 #stream-in 本身 —— 容器是按任务分桶的，
+     拿错了会把这份快照贴到别的任务上 */
+  const stream = core.workHostEl()
   if (stream) saveStreamSnapshot(stream.innerHTML)
 }
 
-// 2026-09-30：顶栏「沙箱」与详情页「进入沙箱环境」两个入口的处理函数已随之删除。
-// 对话里「进入沙箱运行」的去留由 hooks.sandboxReady() 决定（当前恒为 false，
-// 按钮不出现，见 sandboxIdOf 的说明）。leaveTalk() 保留 —— 全屏层接回来时，
-// 离开对话去沙箱之前仍要存一份对话快照。
+// 顶栏「沙箱」与详情页「进入沙箱环境」由路由统一承载；
+// 对话里的「进入沙箱运行」按钮由 hooks.sandboxReady() 决定。
+// leaveTalk() 保留：离开对话去沙箱前仍要存一份对话快照。
 
 async function onLogout(): Promise<void> {
   await userStore.logout()
@@ -2069,7 +2764,7 @@ async function onLogout(): Promise<void> {
 function restoreTalkStream(): void {
   const snap = takeStreamSnapshot()
   if (!snap) return
-  const box = document.getElementById('stream-in')
+  const box = core.workHostEl()
   if (box) box.innerHTML = snap
 }
 
@@ -2083,6 +2778,15 @@ function deliverSandboxReceipt(): void {
   clearRequest()
   core.pushSandboxResult(rcp)
 }
+
+/** 任务仓的两条对账定时器（卸载时收掉） */
+let snapTimer: number | null = null
+let tickTimer: number | null = null
+
+/** 任务列表变了（新增 / 移除）就顺带对账顶栏入口 */
+watch(workTasks, () => {
+  refreshNav()
+})
 
 onMounted(() => {
   // 沙箱回来时组件会重建。这条对话要不要接续，看的是「走的时候人在哪个视图」，
@@ -2102,9 +2806,20 @@ onMounted(() => {
     restoreTalkStream()
     deliverSandboxReceipt()
   }
+
+  // 任务仓的两条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
+  refreshNav()
+  snapTimer = window.setInterval(snapshotWork, 1500)
+  tickTimer = window.setInterval(() => {
+    nowTick.value = Date.now()
+  }, 15000)
 })
 
 onUnmounted(() => {
+  if (snapTimer) window.clearInterval(snapTimer)
+  if (tickTimer) window.clearInterval(tickTimer)
+  snapTimer = null
+  tickTimer = null
   shutdownPrototype()
   unmountPrototypeCss()
 })

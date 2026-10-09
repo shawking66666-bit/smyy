@@ -43,7 +43,8 @@ import java.util.UUID;
  *   <li>CRUD: GET /, GET /{id}, POST /, PUT /{id}, DELETE /{id}</li>
  *   <li>状态变更: PATCH /{id}/status</li>
  *   <li>装配触发: POST /{id}/assemble</li>
- *   <li>会话运维: GET /{id}/sessions, POST /{id}/sessions/{sessionId}/clear</li>
+ *   <li>会话运维: GET /{id}/sessions, POST /{id}/sessions/{sessionId}/clear,
+ *       POST /{id}/sessions/{sessionId}/interrupt（只中断在跑的 run）</li>
  * </ul>
  *
  * <p>废弃接口（已迁移至 AG-UI）：</p>
@@ -229,7 +230,7 @@ public class AgentManagementController {
         pendingFormStore.put(id.toString(), requireUserId(request), sessionId,
                 new PendingFormInterruptStore.PendingFormInterrupt(
                         body.interruptId(), body.replyId(), body.toolCallId(),
-                        body.toolName(), body.toolInput(), body.createdAt()));
+                        body.toolName(), body.toolInput(), body.createdAt(), body.runId()));
     }
 
     /** 列出该会话全部待续填表单中断（无则空数组）。返回前与框架 pending 集合对账，剔除已被消费的陈旧条目。 */
@@ -255,7 +256,7 @@ public class AgentManagementController {
     }
 
     public record FormInterruptBody(String interruptId, String replyId, String toolCallId,
-                                    String toolName, String toolInput, String createdAt) {
+                                    String toolName, String toolInput, String createdAt, String runId) {
     }
 
     /**
@@ -291,6 +292,26 @@ public class AgentManagementController {
         // 任何人拿到 sessionId 即可删除他人会话的全部产物。
         accessGuard.requireSessionOwned(id, userId, sessionId, request);
         runtimeService.clearSession(config, userId, sessionId);
+    }
+
+    /**
+     * 中断会话正在跑的 run（幂等；会话空闲时是静默 no-op）。
+     *
+     * <p>只停 run，不删任何数据 —— 与 {@code clear}（不可逆删除）刻意分开：
+     * 站点工作台的「暂停任务」要的是前者。响应体返回是否确实发出了中断。</p>
+     */
+    @PostMapping("/{id}/sessions/{sessionId}/interrupt")
+    public InterruptResult interruptSession(@PathVariable UUID id, @PathVariable String sessionId,
+                                            HttpServletRequest request) {
+        var config = service.requireConfigEntity(id);
+        String userId = requireUserId(request);
+        // 中断会改变他人会话的运行态（在跑的 run 被叫停），必须校验归属
+        accessGuard.requireSessionOwned(id, userId, sessionId, request);
+        return new InterruptResult(runtimeService.interruptSession(config, userId, sessionId));
+    }
+
+    /** @param stopped 是否确实对在跑的 run 发出了中断（false = 原本就空闲） */
+    public record InterruptResult(boolean stopped) {
     }
 
     /**

@@ -12,8 +12,11 @@
  * 这条链只做「发请求、收产物」，不渲染、不碰 DOM。
  */
 
-import { parseAguiStream, runAgui } from '@/modules/sandbox/api/agui'
+import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/modules/sandbox/api/agui'
 import { fetchArtifactContent, fetchArtifactTree } from '@/modules/sandbox/api/artifact'
+import { waitForArtifact } from '@/modules/sandbox/api/waitForArtifact'
+import { registerInterrupts } from '@/modules/sandbox/api/pendingInterrupt'
+import type { AguiInterrupt } from '@/modules/sandbox/types/agui'
 import { AGENT_ID } from '@/modules/sandbox/config'
 import { flattenArtifacts } from '@/modules/analysis/api/analysisRun'
 import type { AguiEvent } from '@/modules/sandbox/types/agui'
@@ -58,6 +61,7 @@ export interface AnimationOutcome {
   qaReport: unknown | null
   replyText: string
   artifacts: string[]
+  failureNote?: string
 }
 
 const ANIM_DIR_SEG = '/animation/'
@@ -128,7 +132,8 @@ export function collectAnimationPaths(files: ArtifactNode[]): string[] {
     if (!p.includes(ANIM_DIR_SEG) || !/\.html?$/i.test(p)) continue
     const name = fileNameOf(p)
     const prev = byName.get(name)
-    if (!prev || normPath(prev.path).localeCompare(p) < 0) byName.set(name, f)
+    if (!prev || (f.updatedAt ?? 0) > (prev.updatedAt ?? 0) ||
+      ((f.updatedAt ?? 0) === (prev.updatedAt ?? 0) && normPath(prev.path).localeCompare(p) < 0)) byName.set(name, f)
   }
   return [...byName.values()]
     .map((f) => normPath(f.path))
@@ -150,9 +155,10 @@ export function collectAnimationPaths(files: ArtifactNode[]): string[] {
  */
 export async function collectAnimations(
   threadId: string,
+  since = 0,
 ): Promise<{ anims: RealAnimation[]; sceneMap: unknown | null; qaReport: unknown | null; paths: string[] }> {
   const tree = await fetchArtifactTree(AGENT_ID, threadId)
-  const files = flattenArtifacts(tree)
+  const files = flattenArtifacts(tree).filter((f) => !since || (f.updatedAt != null && f.updatedAt >= since))
   const paths = collectAnimationPaths(files)
 
   const read = async (path: string): Promise<string> => {
@@ -223,6 +229,7 @@ export async function runAnimationStage(
   opts: RunAnimationOptions,
 ): Promise<AnimationOutcome> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const startedAt = Date.now()
   const blocked: AnimationOutcome = {
     status: 'BLOCKED',
     anims: [],
@@ -235,12 +242,16 @@ export async function runAnimationStage(
   const ctl = new AbortController()
   const onOuterAbort = (): void => ctl.abort()
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true })
+  if (opts.signal?.aborted) ctl.abort()
   const timer = window.setTimeout(() => ctl.abort(), timeoutMs)
 
   let text = ''
   let toolCalls = 0
   let lastTool = ''
   let interrupted = false
+  let pending: AguiInterrupt[] = []
+  let streamError = ''
+  let finished = false
 
   try {
     const res = await runAgui(
@@ -249,13 +260,7 @@ export async function runAnimationStage(
         threadId: opts.threadId,
         runId: opts.runId,
         // id 不是可选项：后端 RunAgentInput 反序列化缺 id 直接 400
-        messages: [
-          {
-            id: `u-${opts.runId}`,
-            role: 'user',
-            content: buildAnimationPrompt(req, opts.upstreamPaths ?? []),
-          },
-        ],
+        messages: [userMessage(`u-${opts.runId}`, buildAnimationPrompt(req, opts.upstreamPaths ?? []))],
       },
       ctl.signal,
     )
@@ -272,41 +277,48 @@ export async function runAnimationStage(
           const n = toolNameOf(ev)
           if (n) lastTool = n
         }
-        if (/RUN_FINISHED/i.test(type)) {
+        if (type === 'RUN_FINISHED') {
+          finished = true
           const outcome = ev['outcome']
           if (isRecord(outcome) && outcome['type'] === 'interrupt') interrupted = true
         }
+        const forms = extractInterrupts(ev)
+        if (forms.length) { pending = forms; interrupted = true }
+        streamError ||= runEventError(ev)
         opts.onProgress?.({ textLength: text.length, toolCalls, lastTool })
       },
       ctl.signal,
     )
-  } catch {
-    window.clearTimeout(timer)
-    opts.signal?.removeEventListener('abort', onOuterAbort)
-    return { ...blocked, replyText: text }
+  } catch (e) {
+    return { ...blocked, replyText: text, failureNote: streamError ||
+      (ctl.signal.aborted ? '动画流等待超时或已取消' : e instanceof Error ? e.message : '动画通道调用失败') }
   } finally {
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
   }
 
-  /* ── 收产物 ───────────────────────────────────────────────── */
-  let anims: RealAnimation[] = []
-  let sceneMap: unknown | null = null
-  let qaReport: unknown | null = null
-  let artifacts: string[] = []
-  try {
-    const got = await collectAnimations(opts.threadId)
-    anims = got.anims
-    sceneMap = got.sceneMap
-    qaReport = got.qaReport
-    artifacts = got.paths
-  } catch {
-    // 产物层不可用：按 BLOCKED 交回，浮窗如实说明
+  if (interrupted && !streamError && !ctl.signal.aborted) {
+    try {
+      if (!pending.length) throw new Error('未返回可用的确认表单')
+      await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId)
+    } catch (e) {
+      streamError = '待确认表单登记失败：' + (e instanceof Error ? e.message : String(e))
+    }
+  }
+  if (streamError || interrupted || !finished || ctl.signal.aborted) {
+    return { ...blocked, replyText: text, failureNote: streamError ||
+      (interrupted ? '智能体需要人工确认，请到沙箱对话处理' :
+        !finished ? '动画流意外断开，未收到 RUN_FINISHED' : '动画请求已取消') }
   }
 
-  let status: AnimationOutcome['status'] = 'BLOCKED'
-  if (anims.length) status = interrupted ? 'PARTIAL' : 'COMPLETED'
-  else if (text) status = 'PARTIAL'
-
-  return { status, anims, sceneMap, qaReport, replyText: text, artifacts }
+  // 后台子智能体的产物不会继续进入当前 SSE；只读轮询到截止时间。
+  opts.onProgress?.({ textLength: text.length, toolCalls, lastTool: '等待后台动画产物' })
+  const got = await waitForArtifact(async () => {
+    const result = await collectAnimations(opts.threadId, startedAt - 2000)
+    return result.anims.length ? result : null
+  }, startedAt + timeoutMs, opts.signal)
+  if (!got) return { ...blocked, replyText: text, failureNote: opts.signal?.aborted
+    ? '动画产物等待已取消' : '等待动画产物超时，后台可能仍在运行' }
+  return { status: 'COMPLETED', anims: got.anims, sceneMap: got.sceneMap,
+    qaReport: got.qaReport, replyText: text, artifacts: got.paths }
 }

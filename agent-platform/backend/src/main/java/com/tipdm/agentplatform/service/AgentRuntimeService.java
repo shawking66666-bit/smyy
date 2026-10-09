@@ -113,11 +113,18 @@ public class AgentRuntimeService {
                                                String agentId, boolean includeArchived) {
         List<AgentSessionOwnerRepository.SessionSummaryRow> rows =
                 sessionOwnerService.listSummaries(agentId, userId, includeArchived);
-        // 有归属记录但状态已清理的会话不展示（SQL 里 s.updated_at IS NOT NULL 已过滤）
+        // 没有 agent_state 但仍有在途 run lease 的会话，也要立即展示。
         List<SessionInfo> sessions = new ArrayList<>(rows.size());
         List<AgentSessionOwnerRepository.SessionSummaryRow> untitled = null;
         for (AgentSessionOwnerRepository.SessionSummaryRow row : rows) {
             String title = row.getTitle();
+            if (row.getStateUpdatedAt() == null) {
+                sessions.add(new SessionInfo(row.getSessionId(), null,
+                        row.getLeaseUpdatedAt().toInstant(),
+                        row.getArchivedAt() == null ? null : row.getArchivedAt().toInstant(),
+                        title == null || title.isBlank() ? "正在分析…" : title));
+                continue;
+            }
             if (title == null || title.isBlank()) {
                 if (untitled == null) {
                     untitled = new ArrayList<>();
@@ -314,6 +321,26 @@ public class AgentRuntimeService {
      * 会话 ID 以及 runtimes 下的产物目录。下一次发送消息即可在同一会话 ID
      * 上创建全新的上下文。用于进程重启后框架仍报告“Agent is paused”时自愈。
      */
+    /**
+     * 中断某会话正在跑的 run（工作台「暂停任务」用）。
+     *
+     * <p>与 {@link #clearSession} 的区别是这里**只停 run、不删任何东西**：会话状态行、
+     * 归属记录、产物目录全部保留，用户「继续」时在原会话上再发一条消息即可续跑。
+     * 复用的正是清会话前那套 {@link SessionRunStopper#stopIfRunning}（框架
+     * {@code HarnessAgent.interrupt(userId, sessionId)} 会按中断路径收尾并自己落一次状态）。</p>
+     *
+     * <p>幂等：会话空闲（run 已结束 / 只是在等 HITL 表单）时是静默 no-op，返回 false。</p>
+     *
+     * @return 是否确实发出了中断
+     */
+    public boolean interruptSession(AgentConfig config, String userId, String sessionId) {
+        HarnessAgent agent = assemblyService.requireAssembled(config);
+        boolean stopped = SessionRunStopper.stopIfRunning(agent, sessionActivityTracker, userId, sessionId);
+        log.info("Interrupt session: agent={}, user={}, session={}, stopped={}",
+                config.getId(), userId, sessionId, stopped);
+        return stopped;
+    }
+
     public void recoverSession(AgentConfig config, String userId, String sessionId) {
         HarnessAgent agent = assemblyService.requireAssembled(config);
         AgentState snapshot = agent.getStateStore()

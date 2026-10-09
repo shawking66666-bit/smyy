@@ -2,6 +2,7 @@ package com.tipdm.agentplatform.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tipdm.agentplatform.domain.AgentConfig;
+import com.tipdm.agentplatform.repository.AgentSessionOwnerRepository;
 import com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionTranscriptResponse;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
@@ -19,6 +20,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.time.Instant;
+import java.sql.Timestamp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -53,6 +57,30 @@ class AgentRuntimeServiceTest {
                 new PendingFormInterruptStore(),
                 mock(SessionCleanupService.class),
                 objectMapper);
+    }
+
+    @Test
+    void listsRunningSessionBeforeAgentStateIsPersisted() {
+        UUID agentId = UUID.randomUUID();
+        AgentConfig config = mock(AgentConfig.class);
+        when(config.getId()).thenReturn(agentId);
+        SessionOwnerService owners = mock(SessionOwnerService.class);
+        AgentSessionOwnerRepository.SessionSummaryRow row =
+                mock(AgentSessionOwnerRepository.SessionSummaryRow.class);
+        Instant startedAt = Instant.parse("2026-10-08T06:00:00Z");
+        when(row.getSessionId()).thenReturn("main-new");
+        when(row.getLeaseUpdatedAt()).thenReturn(Timestamp.from(startedAt));
+        when(owners.listSummaries(agentId.toString(), "u1", false)).thenReturn(List.of(row));
+        AgentRuntimeService service = new AgentRuntimeService(
+                mock(AgentAssemblyService.class), mock(SessionWorkspaceManager.class),
+                owners, new com.tipdm.agentplatform.harness.SessionActivityTracker(),
+                new PendingFormInterruptStore(), mock(SessionCleanupService.class), objectMapper);
+
+        var sessions = service.listSessions(config, "u1", false);
+        assertEquals(1, sessions.size());
+        assertEquals("main-new", sessions.get(0).sessionId());
+        assertEquals("正在分析…", sessions.get(0).title());
+        assertEquals(startedAt, sessions.get(0).updatedAt());
     }
 
     private Msg userMsg(String id, String text) {

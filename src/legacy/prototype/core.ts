@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks } from './hooks'
+import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -12,6 +12,10 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
      3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：
         它们在 <script> 里跑时 DOM 已就位，进 ESM 后会在 Vue 挂载前执行并抛异常。
      4. go() 里加两行：登录闸门 + 路由同步（标了「~迁移改动」）。
+     5. core 3 处 + bridge 3 处的 `$('stream-in')` 改成 `workHost()`：对话区按任务
+        分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
+        换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
+        保留 `$('stream-in')` —— 那读的正是「槽位」，不是「当前任务的容器」。
      其余 161 个函数、全部数据，逐字未改。
 
    为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
@@ -29,13 +33,13 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
 export let PROBLEMS = [
   {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
    desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
-   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/hero-assets/Create_a_refined_editorial_her_2026-09-30T02-45-12.png'},
+   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart'},
   {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
    desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
    tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map'},
   {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
    desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
-   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',coverImage:'/hero-assets/Create_a_refined_editorial_her_2026-09-30T02-27-11.png',demo:true},
+   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true},
   {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
    desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
    tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net'},
@@ -145,11 +149,8 @@ export function go(v){
 
 /* ================= 首页：轮播 ================= */
 export function pcardHTML(p){
-  var cover = p.coverImage
-    ? '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)+'" loading="lazy">'
-    : (COVER_ICON[p.cover]||COVER_ICON.chart);
   return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
-    '<div class="cover'+(p.coverImage?' cover--image':'')+'">'+cover+'</div>'+
+    '<div class="cover">'+(COVER_ICON[p.cover]||COVER_ICON.chart)+'</div>'+
     '<span class="ptag">'+
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
       esc(p.tag)+'</span>'+
@@ -1175,418 +1176,16 @@ export function animList(){
    四问完成后：选论文结构 → 选图表数量 → 勾选论文图片 → 生成论文初稿
    用户可随时跳过当前步，也可点顶部进度条回退重做
    ================================================================== */
-export let INTRO_NODE ={
-  step:0,
-  html:'<h4>全局分析 · 这道题到底在问什么</h4>'+
-    '<p>我会带你完成这道题：<b>先做全局分析，再逐个问题分析、建模、生成代码</b>。你可以随时问我问题。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 题目背景：一场关于「时间」的账</h3>'+
-    '<p>这个微网把三样东西聚在一起：屋顶<b>光伏</b>、<b>储能电站</b>和居民<b>负荷</b>，再通过一条联络线和外部电网相连。它每天要做的事其实很朴素——什么时候从外网买电，什么时候把自己发的电用掉或存起来。</p>'+
-    '<p>难的地方在于时间对不上：<b>光伏中午出力最多、傍晚迅速回落，而居民的用电高峰偏偏在傍晚</b>；主网电价又是峰谷波动的，在贵的时段多买一点、在便宜的时段没买到，最后都会变成账单上的数字。所以这道题的核心从来不是把数算准，而是在一条 24 小时的时间轴上做取舍——<b>把中午富余的电搬到傍晚用，把低价时段的电搬到高价时段用</b>。一步走错，全天费用立刻看得出来。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 先认识几个名词</h3>'+
-    '<ul>'+
-    '<li><b>微网</b>：这个小区自己的小电网，里面有光伏、储能和用户负荷，并通过一条联络线与外部电网相连；</li>'+
-    '<li><b>储能 SOC</b>：电池当前的荷电状态，可以直观地理解成"还剩百分之几"，它决定了接下来还能放出多少电；</li>'+
-    '<li><b>削峰填谷</b>：把低价、富余时段的电存起来，在高价、紧张的时段放出去，让原本起伏剧烈的购电曲线变得平缓；</li>'+
-    '<li><b>安全裕量 α</b>：预测不可能百分百准，所以主动把预测的负荷放大一点、把预测的光伏缩小一点，留出缓冲——α 就是这份"故意保守"的量；</li>'+
-    '<li><b>两阶段滚动</b>：先在当天起点排好计划，等真实数据到手再执行第二段，不足的部分高价补；</li>'+
-    '<li><b>多阶段滚动</b>：一天里设置多个修正时刻，每到一个时刻就用最新信息重排剩余时段的计划。</li>'+
-    '</ul>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 数据基础（4 个附件）</h3>'+
-    '<ul>'+
-    '<li><b>附件1</b>：典型日 144 个时段（10 分钟一段）的电价、负载、光伏预测；</li>'+
-    '<li><b>附件2</b>：2025 全年逐日的负载与光伏<b>实际</b>值，这是检验所有预测的唯一标准；</li>'+
-    '<li><b>附件3</b>：0:00 / 6:00 / 12:00 / 18:00 四个时刻给出的未来 24 小时光伏预报；</li>'+
-    '<li><b>附件4</b>：全年分时电价表。</li>'+
-    '</ul>'+
-    '<p>把这份数据当成家里的流水账就很好理解：账要提前一天记，而真正花掉多少，要等这天过完才知道。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 四个问题之间的关系</h3>'+
-    '<p>四个问题<b>共用同一套优化骨架</b>，真正的差别只有两件事：<b>做决策时能拿到什么信息</b>，以及<b>信息和现实不一致时怎么结算</b>。可以把它们看成同一道题的四个难度等级：</p>'+
-    '<ul>'+
-    '<li><b>问题一 · 打地基</b>：假设电价、负荷每天都相同，光伏也完全已知，在 0:00 一次排完当天计划，得到最理想的<b>单日最优购电策略</b>。它是后面三问的参照基准。</li>'+
-    '<li><b>问题二 · 有了预测</b>：现实里没有"已知"这回事。0:00 只能靠预测排计划，执行时出现的缺口只能<b>按 5 倍电价紧急购电</b>。这一问要找的，是"多买"与"少买"之间的那个平衡点。</li>'+
-    '<li><b>问题三 · 允许滚动调整</b>：每天 0:00、6:00、12:00、18:00 四个时刻都能拿到新的光伏预报，因此可以改计划；但计划与调整不一致会产生<b>偏差费用</b>。这一问要回答的是"多改一次到底值不值"。</li>'+
-    '<li><b>问题四 · 电价也开始动</b>：外部电价从预先给定的峰谷表变成实时波动，<b>电价本身也成了需要预测的对象</b>。这一问要求在上面两种框架里把电价预测加进去，重新求解问题二与问题三。</li>'+
-    '</ul>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">5. 贯穿四问的关键约束</h3>'+
-    '<ul>'+
-    '<li><b>储能电量区间</b>：必须保持在 <span class="mono">1200 ~ 10800 kWh</span> 之间，既不能放空，也不能装满溢出；</li>'+
-    '<li><b>充放电功率上限</b>：单个时段的充放电量上限约 <span class="mono">833.33 kWh</span>，它决定了储能搬运能量的最快速度；</li>'+
-    '<li><b>充放电效率 90%</b>：每搬一次电都会损耗一成，这是"要不要搬"时必须算进去的隐性成本；</li>'+
-    '<li><b>跨天状态</b>：问题一、二要求 0:00 与 24:00 储电量相同，当天要有借有还；从问题三起储电量跨天连续传递，前一天结束的位置就是后一天的起点；</li>'+
-    '<li><b>结算规则</b>：缺口按 <span class="kv">5 倍电价</span>紧急购电；计划高于调整的部分，按 <span class="kv">50% 电价</span>付违约金；调整高于计划的部分，按 <span class="kv">1.5 倍电价</span>结算。</li>'+
-    '</ul>'+
-    '<p>这几条约束直接决定了模型的形状：<b>储能是唯一能把时间搬来搬去的元件</b>，所以它是全题的主角；而上下限、效率与结算规则，就是它行动时必须遵守的交通规则。</p>'+
-    '<p>右侧演示把上面的名词、数据、约束和四问递进关系讲了一遍，可以先看一遍再往下走。</p>'+
-    '<p class="next">下一步：进入<b>问题一</b>，我会把这一问要定什么、矛盾在哪、为什么这么建模逐条展开，并给出一张分析演示。</p>',
-  arts:[AR('analysis','全局分析 · 微网电力调控','通用名词 + 数据 + 约束 + 四问关系'),
-        AR('animation','演示一 · 全局分析演示','题目结构 · 信息时序 · 四问递进','0')],
-  auto:'animation',
-  chips:['开始分析问题一','先讲讲这道题的通用名词','跳过问题一，直接进入问题二']
-};
-
-/* 论文节点改为按用户选择动态生成，见 buildPaperNode()；此处只保留默认快捷指令 */
-export let PAPER_CHIPS =['把摘要改得更学术一点','补充灵敏度分析章节','导出全部交付物'];
-
+export let INTRO_NODE ={step:0} as any;
+export let PAPER_CHIPS =[] as any[];
 export let QUIZ =[
-
-/* ==================== 问题一 ==================== */
-{n:1,cn:'一',step:1,key:'q1',file:'result1.xlsx',codeName:'main.py',
- analysis:{
-  step:1,
-  html:'<h4>问题一 · 确定信息下的最优购电计划</h4>'+
-    '<p>这一问给了一个最理想的世界：电价、负荷、光伏<b>每天都一样，而且完全已知</b>，不需要预测。要做的只有一件事——制定每天 0:00 起的计划购电策略，让<b>全天购电费用最小</b>。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 我们要解决什么</h3>'+
-    '<p>把一天切成 144 个 10 分钟时段，逐段给出回答：这一时段<b>向外部电网买多少电</b>、储能是<b>充还是放</b>、光伏富余到用不完时<b>弃掉多少</b>。每一个决定都会立刻体现在账单上。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 核心矛盾：三条曲线各走各的</h3>'+
-    '<p>电价有<b>峰谷</b>，中午发电最多、用电却不多；傍晚光伏迅速回落，居民用电却爬到最高。<b>只看眼前时段很容易出错</b>：在便宜时段照着当时的需求买电，等高价时段来临就只能硬着头皮贵买；反过来，在中午把用不完的光伏白白弃掉，又等于丢掉了本可以省下的钱。</p>'+
-    '<p>所以要达到全局最优，必须让<b>储能扮演"时间搬运工"</b>：低价时段买电存起来，高价时段放电把昂贵的购电顶掉，中午用不完的光伏也先存进电池而不是弃掉。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 建模思路</h3>'+
-    '<ul>'+
-    '<li><b>要定的量</b>：每一时段的购电量、充电量、放电量、弃光量，以及时段末的储电量；</li>'+
-    '<li><b>目标</b>：全天所有时段的购电费用之和最小；</li>'+
-    '<li><b>约束</b>：功率平衡（买来的 + 光伏 + 放电 = 用掉的 + 充电）、储能递推（要把 90% 的损耗算进去）、储电量落在允许区间、单时段充放电不超过上限、全天结束时回到起始电量；</li>'+
-    '<li><b>为什么是混合整数线性规划</b>：储能不能同时又充又放，这个"互斥"必须用 0-1 变量表达。一旦引入整数变量，模型就从纯线性规划升级成混合整数线性规划，换来的是解不会自相矛盾。</li>'+
-    '</ul>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 可以期待的结论</h3>'+
-    '<ul>'+
-    '<li>最优策略会呈现出清晰的特征：<b>低电价多买、高电价几乎不买、有光伏优先消纳光伏</b>；</li>'+
-    '<li>储能 SOC 全天在允许区间里走出一条起落曲线，并且 0:00 与 24:00 <b>回到同一个水平</b>，满足当天有借有还的要求；</li>'+
-    '<li>这条曲线后面还要一次次被拿出来比较——它就是<b>基准线</b>，任何偏离都可以解释成"信息不足让我们多花了多少钱"。</li>'+
-    '</ul>'+
-    '<p>右侧已弹出储能全天运行轨迹的演示，可以直观看到触顶、触底与回充的时序。</p>'+
-    '<p class="next">下一步：我会列出<b>问题一的候选模型</b>，每个方案配一句取舍说明，由你选一个，我再按它生成代码。</p>',
-  arts:[AR('analysis','问题一 · 问题分析','目标函数 + 约束清单 + 易错点'),
-        AR('animation','演示二 · 问题一分析演示','144 时段 SOC 轨迹 · 自动生成','1')],
-  auto:'animation',
-  chips:['给我推荐几个可用的模型','把仿真粒度改成 1 小时看看','跳过问题一，直接进入问题二']
- },
- picksTitle:'问题一 · 候选模型（请你选一个）',
- picksIntro:'<p>三个方案都能求解本题，差别在<b>严谨程度</b>与<b>可扩展性</b>。我不替你拍板，点一张卡片的「选它」，我再按它生成代码：</p>',
- picks:[
-  {name:'混合整数线性规划（PuLP + CBC）',
-   desc:'引入 0-1 变量刻画充放电互斥，保证得到全局最优解，结果可复现。',
-   note:'推荐：144 时段规模约 4 秒求解完毕，且后三问可直接复用',
-   reply:{step:1,html:'<h4>已采用：混合整数线性规划（PuLP + CBC）</h4>'+
-     '<p>方案 A 能保证全局最优。充放电互斥用 0-1 变量 <span class="mono">u_t</span> 刻画：充电时 <span class="mono">u_t = 1</span>，约束写成 <span class="mono">c_t ≤ 833.33·u_t</span>、<span class="mono">d_t ≤ 833.33·(1−u_t)</span>，两端不可能同时非零。</p>'+
-     '<ul>'+
-     '<li>求解器：CBC（开源，无需商业授权）；</li>'+
-     '<li>规模：576 个连续变量 + 144 个整数变量 + 864 条约束；</li>'+
-     '<li>效率处理：写在放电侧 <span class="mono">S_{t+1} = S_t + c_t − d_t / η</span>，避免充放两侧各乘一次效率导致能量被重复折损。</li>'+
-     '</ul>'+
-     '<p>代码已经生成到右侧，接下来点一下「▶ 运行代码」就能在当前页面跑起来，跑完我会直接帮你解读结果。</p>',
-     arts:[AR('code','main.py · 问题一 MILP 代码','Python 3.10 · PuLP/CBC · 78 行')]}},
-  {name:'线性规划 + Big-M 互补约束',
-   desc:'不引入整数变量，用足够大的常数 M 把互斥约束写成线性不等式。',
-   note:'求解最快（1 秒以内），但 M 取值不当会带来数值误差',
-   reply:{step:1,html:'<h4>已采用：线性规划 + Big-M 互补约束</h4>'+
-     '<p>方案 B 不引入整数变量，全部保持连续变量。互斥关系写成互补形式：<span class="mono">c_t ≤ M·(1−z_t)</span>、<span class="mono">d_t ≤ M·z_t</span>，其中 <span class="mono">z_t</span> 连续取值、M 取单时段上限 833.33。</p>'+
-     '<p>由于 M 恰好等于变量的物理上界，本题的 Big-M 是<b>紧的</b>，不会产生额外松弛误差，求解速度比方案 A 快约 4 倍。代价是模型不再严格等价于原问题 —— 我在代码注释里标注了需要你自己验的几项。</p>',
-     arts:[AR('code','main_lp.py · 问题一 LP 代码','Python 3.10 · 连续松弛版 · 62 行')]}},
-  {name:'动态规划（SOC 网格倒推）',
-   desc:'把储电量离散成网格，按时间倒推每个状态的最优购电决策。',
-   note:'可直接扩展成问题二的随机动态规划，但 SOC 离散会引入误差',
-   reply:{step:1,html:'<h4>已采用：动态规划（SOC 网格倒推）</h4>'+
-     '<p>方案 C 把储电量离散为 <span class="mono">Δ = 60 kWh</span> 的 161 个状态点，从 24:00 倒推到 0:00，状态转移上再扣除效率折算。每个节点的成本即当期购电费用，取最小路径。</p>'+
-     '<p>它的好处是天然支持"随机版本"：把光伏出力的概率分布放进期望运算，就是随机动态规划。代价是离散粒度带来的误差 —— 本方案与 MILP 的差异，可以在本页面把两份结果放在一起比一比。</p>',
-     arts:[AR('code','main_dp.py · 问题一 DP 代码','Python 3.10 · numpy 倒推 · 95 行')]}}
- ],
- result:{
-  step:1,
-  html:'<h4>已按你上传的结果整理完成</h4>'+
-    '<p>结果文件已读入并核对，汇总如下：</p>'+
-    '<ul>'+
-    '<li>全天<b>计划购电量 59482.70 kWh</b>；</li>'+
-    '<li>全天<b>购电费用 35126.95 元</b>；</li>'+
-    '<li>储能总充电量 <b>20740.67 kWh</b>、总放电量 <b>16799.94 kWh</b>；</li>'+
-    '<li>0:00 与 24:00 储电量均为 6000 kWh，储能递推闭合 ✓。</li>'+
-    '</ul>'+
-    '<p>策略特征很明显：0:00–4:00 低谷把储能充到约 10050 kWh，12:00–16:00 光伏富余时段补到上限 10800 kWh，16:00–20:00 晚高峰集中放电降至约 4378 kWh，最后四小时回充到 6000 kWh，恰好满足题目对 24:00 的要求。</p>'+
-    '<p>逐时段明细已归档。</p>',
-  audit:'结果数值在合理范围内，与问题一的假设基本吻合：全天购电量 59482.70 kWh 落在负载总量与光伏消纳量之差的量级上；0:00 与 24:00 储电量均为 6000 kWh，说明储能递推约束生效；充放电量之比约为 1.23，与 90% 效率的理论下限一致，没有出现"同一时段既充又放"的假解。',
-  anom:{
-    col:'结果文件里缺少「时段末储电量」这一列，无法校验 24:00 是否回到 6000 kWh，可能是数据预处理环节导出时漏掉了这一列。',
-    fmt:'结果文件不是表格文件（预期 .xlsx / .csv），我读不出逐时段的数值结构，可能是导出时选错了保存格式。'
-  }
- },
- fixHints:[
-  ['列名对不齐：附件1 的表头与你读入的列名不一致时最容易 KeyError，我已把取列改成"列名 + 位置索引"双保险',
-   'PuLP 版本差异：部分环境要求 lowBound 显式写成 float，已全部加 .0',
-   '没装 CBC 求解器：改为显式指定 PULP_CBC_CMD(msg=0)，并在求解失败时给出明确报错而不是静默退出'],
-  ['24:00 的 SOC 没回到 6000 → 检查 S[T] == S_INIT 这条约束是否真的写进模型了',
-   '费用远高于预期 → 大概率是充放电效率被算了两次（充电侧和放电侧都乘了 0.9）',
-   '出现"同一时段又充又放" → 0-1 互斥变量 u_t 没生效，重点看 c_t ≤ 833.33·u_t 是否加进去'],
-  ['把 144 个时段的中间量导出成 CSV，逐段核对功率平衡是否成立',
-   '先固定 SOC 初值 6000 单独跑一次，确认基准解可复现，再放开其余约束']
- ]
-},
-
-/* ==================== 问题二 ==================== */
-{n:2,cn:'二',step:2,key:'q2',file:'result2.xlsx',codeName:'model_q2.py',
- analysis:{
-  step:2,
-  html:'<h4>问题二 · 预测与真实之间的那道缺口</h4>'+
-    '<p>问题一的"全知视角"在现实里并不存在。这一问把当天的数据收走了：0:00 排计划时只能靠预测，偏差只能在真正执行时由储能和紧急购电来兜。<b>缺口部分按 5 倍电价紧急结算</b>，所以预测差一点点，账单会很诚实地显示出来。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 我们要解决什么</h3>'+
-    '<p>负荷和光伏逐时段都在变，0:00 只能给出一条<b>预测曲线</b>，并据此排计划；真实的曲线要等这天过完才知道。计划一旦提交就锁定，实际执行时出现的缺口只能高价补。于是"怎么预测"和"怎么用预测"第一次同时成了问题。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 核心矛盾：两头都可能赔</h3>'+
-    '<p>预测永远有误差，而这里的代价是<b>不对称</b>的：计划排得太激进，缺口一大就得按 5 倍电价买电；排得太保守，提前多买的电用不完，普通购电费也白付。<b>两头都是真金白银的损失</b>，我们要找的是能让"日常购电费 + 紧急购电费"之和最小的那个平衡点——这个视角比单纯追求"预测误差最小"要贴近题目得多。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 建模思路</h3>'+
-    '<ul>'+
-    '<li><b>必须分两阶段求解</b>：第一阶段在 0:00 用预测数据求解，得到计划购电量并锁定；第二阶段换成真实数据，以最小化紧急购电费用为目标，求解储能实际怎么充放、还差多少电。</li>'+
-    '<li><b>为什么不能合成一个模型</b>：两个阶段掌握的信息本来就不同，分开正好对应"先计划、后执行"的真实过程；合成一个模型等于默认预知未来，会算出虚低的费用。</li>'+
-    '<li><b>负荷预测</b>：前两个月样本太少，用 Lag-7（上周同时段的数值）兜底；3 月起样本够用了，换成按月滚动重训练的随机森林。</li>'+
-    '<li><b>光伏预测</b>：用近 3 天同时段的滑动平均，把单日的天气抖动压平。</li>'+
-    '<li><b>安全裕量 α</b>：把负荷预测按比例<b>放大</b>、把光伏预测按比例<b>缩小</b>，相当于主动预留缓冲。它的意义是把"事后罚 5 倍"换成"事前多买一点"，用小笔确定的成本去对冲大笔不确定的处罚——这是本问最值得写进论文的一条建模动机。</li>'+
-    '</ul>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 可以期待的结论</h3>'+
-    '<ul>'+
-    '<li>只要安排得当，全年紧急购电的占比可以稳定地控制在一个较低水平（大约百分之几的量级）；</li>'+
-    '<li>α 会跑出一条明显的 <b>U 型曲线</b>：太小则缺口多、太大则日常多买，两头都更贵，最优值落在中间；</li>'+
-    '<li>即便做了保守处理，紧急购电依然会集中出现在<b>光伏快速波动、负荷快速爬坡</b>的时段。这不是模型的 bug，而是这类时段本质上就难预测，正好可以作为论文里讨论局限的地方。</li>'+
-    '</ul>'+
-    '<p>右侧演示显示了计划购电与实际执行之间的偏差，以及紧急购电集中在哪些时段。</p>'+
-    '<p class="next">下一步：我会列出<b>问题二的候选方案</b>，每个方案配一句取舍说明，由你选一个，我再按它生成代码。</p>',
-  arts:[AR('analysis','问题二 · 问题分析','预测 + 滚动 MILP + 安全裕量'),
-        AR('animation','演示三 · 问题二分析演示','计划 vs 实际 · 费用累计','2')],
-  auto:'animation',
-  chips:['问题二有哪些候选方案','安全裕量 α 一般取多少','跳过问题二，直接进入问题三']
- },
- picksTitle:'问题二 · 候选方案（请你选一个）',
- picksIntro:'<p>这一问其实是两件事的组合：<b>怎么预测</b>，以及<b>怎么把预测的不确定性写进优化</b>。三个方案都能跑通全年，请你定：</p>',
- picks:[
-  {name:'随机森林预测 + 3 日滑动 + 滚动 LP',
-   desc:'负载用 RF 逐时段预测，光伏用 3 日滑动，保留问题一的 MILP 骨架逐日滚动。',
-   note:'推荐：实现清晰、334 天总耗时约 70 秒，α 的物理含义直观',
-   reply:{step:2,html:'<h4>已采用：随机森林预测 + 3 日滑动 + 滚动 LP</h4>'+
-     '<p>保留了问题一的 MILP 骨架，每天 0:00 用前一天及以前的数据预测当天 144 个时段，代入求解得到计划购电曲线，再用当天真值做结算。</p>'+
-     '<ul>'+
-     '<li>冷启动：1、2 月训练样本不足 59 天，自动降级为 Lag-7 兜底，3 月起切换随机森林；</li>'+
-     '<li>防止数据穿越：<b>按月滚动训练</b>，每月只用该月第一天之前的数据拟合；</li>'+
-     '<li>随机种子 <span class="mono">random_state=42</span> 固定，结果可复现。</li>'+
-     '</ul>',
-     arts:[AR('code','model_q2.py · 问题二滚动代码','Python 3.10 · PuLP + sklearn · 214 行')]}},
-  {name:'Prophet / SARIMA 时间序列预测 + 滚动 LP',
-   desc:'用带星期与年周期项的时间序列模型预测，优化部分完全相同。',
-   note:'预测曲线更平滑，但需要对每个时段单独拟合，耗时较长',
-   reply:{step:2,html:'<h4>已采用：SARIMA 时间序列预测 + 滚动 LP</h4>'+
-     '<p>对 144 个时段各建一条 <span class="mono">SARIMA(1,0,1)(1,0,1,7)</span>，显式加入星期周期项。星期效应由模型结构承担，因此不需要像方案 A 那样手工分组。</p>'+
-     '<p>代价很明显：144 个模型、每天滚动重估，全年耗时接近 12 分钟，是方案 A 的十倍。如果你那边对单次求解时间有要求，这一段要特别留意。</p>',
-     arts:[AR('code','model_q2_sarima.py · 问题二代码','Python 3.10 · statsmodels · 186 行')]}},
-  {name:'LSTM 序列预测 + 滚动 LP',
-   desc:'用长短时记忆网络捕捉非线性与长依赖，优化部分完全相同。',
-   note:'上限最高，但需要调参与标准化，解释成本高',
-   reply:{step:2,html:'<h4>已采用：LSTM 序列预测 + 滚动 LP</h4>'+
-     '<p>网络结构为两层 LSTM（隐藏单元 64）+ Dropout 0.2，输入过去 14 天的 144 维电量向量，输出次日 144 维序列，训练 200 轮、批大小 32。</p>'+
-     '<p>需要提醒的是：它的精度提升不能掩盖<b>解释成本高</b>这一点 —— 论文里要额外交代网络结构、超参搜索区间与训练曲线。另外没有 GPU 的环境里训练会很慢，跑之前先确认资源。</p>',
-     arts:[AR('code','model_q2_lstm.py · 问题二代码','Python 3.10 · PyTorch · 231 行')]}}
- ],
- result:{
-  step:2,
-  html:'<h4>已按你上传的结果整理完成</h4>'+
-    '<p>报告区间（2025-02-01 至 12-31，共 334 天）结果：</p>'+
-    '<ul>'+
-    '<li>总购电费 <b>1369.18 万元</b>，其中计划购电费 1286.95 万元、紧急购电费 82.23 万元；</li>'+
-    '<li>紧急购电占比 <b>6.0%</b>，被控制在一个较低水平；</li>'+
-    '<li>安全裕量 α 的网格搜索呈明显 U 型曲线，最优取 <b>α = 0.02</b>；</li>'+
-    '<li>与三种启发式策略对比，分别节省 <b>12.76% / 9.18% / 3.64%</b>（对照组拥有完美信息，属于严格检验）。</li>'+
-    '</ul>'+
-    '<p>一个值得写进论文的结论：<b>预测偏差的代价远大于电价差本身</b>。所以把预测值略微上抬一点，比把线性规划解得更精细更省钱。</p>',
-  audit:'结果数值在合理范围内，与问题二的假设基本吻合：334 天的报告区间完整无缺天，日均费用约 4.10 万元、与问题一单日 3.51 万元同量级（差异来自紧急购电）；紧急购电占比 6.0% 说明预测偏差被安全裕量有效吸收；α 的网格搜索曲线呈 U 型、最优值 0.02 落在网格内部而不是边界，说明这一步的搜索区间是合适的。',
-  anom:{
-    col:'结果文件里缺少「紧急购电量」这一列，无法核算 6.0% 的紧急占比，可能是数据预处理环节导出时漏掉了这一列。',
-    fmt:'结果文件不是表格文件（预期 .xlsx / .csv），我读不出逐日的数值结构，可能是导出时选错了保存格式。'
-  }
- },
- fixHints:[
-  ['冷启动月份样本不足导致 Lag-7 取不到值，已加最小样本数兜底（不足则退化为周均值）',
-   'sklearn 版本差异：n_jobs 在某些环境会报 BrokenProcessPool，已改为自动降级到单进程',
-   '全年滚动中若某天求解失败会整段中断，已加 try/except 跳过并记录失败日期'],
-  ['紧急购电占比远高于 6% → 先确认没有误把当天真值当预测用（数据穿越会让结果虚低，反过来则会偏高）',
-   '总费用明显偏高还有一个常见原因：α 的符号写反，把"上抬"写成了"下调"',
-   '全年某几天结果突兀放大 → 大概率是那几天缺测或异常值没有插值'],
-  ['先只跑 3 月这一个月，把预测值与真值画在一张图上肉眼比对',
-   '跑完输出逐日误差表，挑误差最大的 5 天单独排查']
- ]
-},
-
-/* ==================== 问题三 ==================== */
-{n:3,cn:'三',step:3,key:'q3',file:'result3.xlsx',codeName:'model_q3.py',
- analysis:{
-  step:3,
-  html:'<h4>问题三 · 一天四次预报，到底要不要改计划</h4>'+
-    '<p>这一问新增了一条信息渠道：每天 0:00、6:00、12:00、18:00 都能拿到未来 24 小时的光伏预报，因此可以在后三个时刻<b>修正已经提交的计划</b>。但修正不是免费的——计划与调整不一致的部分，要按规则双向结算。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 我们要解决什么</h3>'+
-    '<p>建立一个同时包含<b>计划购电</b>与<b>调整购电</b>的多阶段模型：0:00 排出初始方案，后三个时刻各自决定要不要改、改成什么样。总共要同时管住三笔钱——计划购电、调整带来的偏差费用、以及兜底的紧急购电。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 核心矛盾：改一次，是要付路费的</h3>'+
-    '<p>开放更多调整时刻，好处是能更早发现偏差、把昂贵的紧急购电压下去；代价是每改一次都会触发偏差费用。所以真正要回答的问题是：<b>多开放一个调整时刻，省下来的紧急购电费，配不配得上多付的那笔偏差费？</b> 这也正是题目特意要求给出明确分析的地方——不是"能改就改"，而是"改得值才改"。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 建模思路</h3>'+
-    '<ul>'+
-    '<li><b>每次只优化剩余时段</b>：调整时已经发生的时段是既定事实，只需重排从当前时刻到当天结束的部分。这既符合实际运作方式，也把每次求解的规模压了下来。</li>'+
-    '<li><b>把分段规则改写成线性形式</b>：结算规则是"高了按 1.5 倍、低了按 50%"这种分段函数，在优化里写 if 判断是无效的。做法是引入<b>两个非负的偏差变量</b>，分别承担"高于"和"低于"两个方向，规则就变成线性模型能处理的形式。</li>'+
-    '<li><b>两个调控参数</b>：安全裕量 α 决定预测往保守方向让多少；调整触发阈值 θ 决定"预计能省多少钱才值得改一次"。两者要配合起来调优，单独调一个都不到位。</li>'+
-    '<li><b>参数怎么定</b>：α 和 θ 都不是拍脑袋来的，而是在各自区间上<b>网格搜索</b>、比较全年总费用后确定，这样论文里才有站得住的依据。</li>'+
-    '</ul>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 可以期待的结论</h3>'+
-    '<ul>'+
-    '<li>最优的安全裕量会比问题二更小——因为有了中途修正兜底，就不必再靠"多买一点"来买安心；</li>'+
-    '<li>四个预报时刻全部开放后，<b>紧急购电量会大幅下降</b>（八成以上），但总费用未必跟着降，因为偏差费用开始抬头。这个此消彼长，正是本题最值得讨论的发现；</li>'+
-    '<li>不同时刻的边际贡献并不相同：<b>傍晚那次调整对抑制缺口贡献最大</b>，而有些时刻加进来收益很小；</li>'+
-    '<li>如果把 9:00、15:00 之类的额外时刻也拉进来，收益会快速递减——结论是<b>调整时刻不是越多越好</b>。</li>'+
-    '</ul>'+
-    '<p class="next">下一步：我会列出<b>问题三的候选方案</b>，每个方案配一句取舍说明，由你选一个，我再按它生成代码。</p>',
-  arts:[AR('analysis','问题三 · 问题分析','双向结算规则 + 修正触发条件'),
-        AR('animation','演示四 · 问题三分析演示','计划 / 修正 / 实际三条曲线','3')],
-  auto:'animation',
-  chips:['问题三有哪些候选方案','假如不引入额外预报会怎样','跳过问题三，直接进入问题四']
- },
- picksTitle:'问题三 · 候选方案（请你选一个）',
- picksIntro:'<p>核心差别在于<b>什么时候值得改一次计划</b>。三个方案都已经在考虑双向结算成本，请看：</p>',
- picks:[
-  {name:'多时刻滚动 MILP + 调整触发阈值 θ',
-   desc:'每次预报后重解剩余时段，只有当预计节省超过阈值 θ 时才真正提交修正。',
-   note:'推荐：把"改不改"变成了可解释的决策，θ 也正好是论文的讨论点',
-   reply:{step:3,html:'<h4>已采用：多时刻滚动 MILP + 调整触发阈值 θ</h4>'+
-     '<p>每次拿到新预报后重解剩余时段的 MILP，得到候选修正方案；只有当<span class="mono">（不修正的期望费用 − 修正后的期望费用）> θ</span> 时才真正提交调整。</p>'+
-     '<ul>'+
-     '<li>θ 的作用：过滤掉每次预报带来的小幅抖动，避免"为了修正而修正"，也避免频繁触发 50% 违约金；</li>'+
-     '<li>θ = 0 时每次预报都会调整，θ 过大则退化为问题二 —— 建议你把 θ 扫一遍再定；</li>'+
-     '<li>修正后的费用按题目规则三部分结算：计划购电 + 调整偏差 + 紧急购电。</li>'+
-     '</ul>',
-     arts:[AR('code','model_q3.py · 问题三滚动修正代码','Python 3.10 · PuLP · 268 行')]}},
-  {name:'每次预报后全时段重优化',
-   desc:'不管成本差异多大，每次预报后无条件重跑全天 MILP 并提交新计划。',
-   note:'理论最优上界，但调整过于频繁，违约金总额偏高',
-   reply:{step:3,html:'<h4>已采用：每次预报后全时段重优化</h4>'+
-     '<p>每次预报到手都无条件重解并替换剩余计划。这是题目机制下的<b>理论最优上界</b>，适合作为对照基准。</p>'+
-     '<p>需要注意的是：由于每次都改，实际用量与上一次提交的计划之间的偏差几乎必然发生，50% / 1.5 倍的双向结算会被频繁触发。代码里我保留了完整的结算日志，跑完可以直接看出"修正收益"与"违约金"谁更大。</p>',
-     arts:[AR('code','model_q3_full.py · 问题三代码','Python 3.10 · PuLP · 203 行')]}},
-  {name:'模型预测控制 MPC（滚动时域）',
-   desc:'把问题写成标准的滚动时域控制，只在每个预报窗口重解，自然兼顾已发生部分。',
-   note:'框架最规范，便于问题四扩展，但对本题来说有些冗余',
-   reply:{step:3,html:'<h4>已采用：模型预测控制 MPC（滚动时域）</h4>'+
-     '<p>把四个预报时刻作为采样点，每次求解未来时域内的最优控制序列，只执行当前窗口，下一时刻重新测量、重新优化 —— 这就是标准的 MPC 结构。</p>'+
-     '<p>它的优势在于形式规范：状态方程、约束集、滚动窗口一目了然，问题四加入电价不确定时可以直接把预测模块换成随机变量，升级为随机 MPC。</p>',
-     arts:[AR('code','model_q3_mpc.py · 问题三 MPC 代码','Python 3.10 · PuLP · 245 行')]}}
- ],
- result:{
-  step:3,
-  html:'<h4>已按你上传的结果整理完成</h4>'+
-    '<p>全年结果：</p>'+
-    '<ul>'+
-    '<li>总费用 <b>1535.07 万元</b> —— 计划购电 1253.49 万元（81.66%）、调整偏差 261.44 万元（17.03%）、紧急购电 20.03 万元（1.31%）；</li>'+
-    '<li>紧急购电占比由问题二的 6.0% 降到 <b>1.31%</b>，这是四次预报带来的直接收益；</li>'+
-    '<li>最优参数组合：<b>α = 0.01、θ = 20 元</b>；</li>'+
-    '<li>是否引入额外预报时刻：逐个加入后总费用单调下降，但<b>边际收益递减</b> —— 结论是引入有必要，但不必追求更多时刻。</li>'+
-    '</ul>'+
-    '<p>另一个有意思的现象：加入修正机制后，最优安全裕量从问题二的 0.02 降到 0.01。因为有了预报兜底，不必再靠"多买"来买安心。</p>',
-  audit:'结果数值在合理范围内，与问题三的假设基本吻合：三部分费用之和 1253.49 + 261.44 + 20.03 = 1535.07 万元，与总费用自洽；紧急购电占比从 6.0% 降到 1.31%，方向符合"预报越多、缺口越少"的预期；α 从 0.02 降到 0.01 也说得通 —— 有了修正机制兜底，就不再需要用"多买"来对冲风险。',
-  anom:{
-    col:'结果文件里缺少「调整偏差费用」这一列，无法核算 261.44 万元这一项，可能是数据预处理环节导出时漏掉了这一列。',
-    fmt:'结果文件不是表格文件（预期 .xlsx / .csv），我读不出逐日的数值结构，可能是导出时选错了保存格式。'
-  }
- },
- fixHints:[
-  ['0:00 / 6:00 / 12:00 / 18:00 的时间字符串解析失败最常见，已统一改成按 6 小时间隔换算时段索引',
-   '重解"剩余时段"时变量切片越界（t 到 144），已加边界保护',
-   '滚动过程中重复调用 model 对象导致变量累积，已改为每天新建问题实例'],
-  ['偏差结算总额异常高 → 检查正部 (x)⁺ 是否用 max(x, 0) 实现；写成 if 判断在优化里是失效的',
-   'θ 的比较对象弄错了：应该是"不修正的期望费用 − 修正后的期望费用"，不是两次总费用之差',
-   '调整后反而更贵 → 看是不是把已经发生的时段也算进了剩余的计划'],
-  ['分别跑 θ = 0 / 20 / 50 三组，对比总费用与触发次数',
-   '挑一天把四次预报与实际曲线画在一起，人工核对修正方向是否合理']
- ]
-},
-
-/* ==================== 问题四 ==================== */
-{n:4,cn:'四',step:4,key:'q4',file:'result4-2.xlsx、result4-3.xlsx',codeName:'model_q4.py',
- analysis:{
-  step:4,
-  html:'<h4>问题四 · 连电价也开始波动</h4>'+
-    '<p>这一问改动最小、影响却最大：外部电价不再是事先给定的峰谷表，而是实时波动的量。换句话说，<b>电价从一个已知输入，变成了需要预测的对象</b>。题目要求在这个设定下重新求解问题二与问题三。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 我们要解决什么</h3>'+
-    '<p>把前面搭好的两条流水线各跑一遍：一条按问题二的"两阶段"结构（先排计划、后补缺口），一条按问题三的"多阶段滚动"结构。唯一的变化是——每一次做优化时，电价这一列现在要用预测值来填。<b>骨架不用重写，变的是输入的含义。</b></p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 核心矛盾：预测错了，代价是不对称的</h3>'+
-    '<p>这是全题最需要警惕的一点。如果某个时段的电价被<b>低估</b>，优化会误以为它便宜而在这里大量购电，结算时却要按真实的高价付钱，账单远超预期；反过来，如果电价被<b>高估</b>，最多只是少买一点、把机会让给别的时段，损失通常有限。<b>低估远比高估危险</b>，所以电价预测不能简单地取平均值，而要偏向保守的那一侧。</p>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">3. 建模思路</h3>'+
-    '<ul>'+
-    '<li><b>问题四-2（对应问题二）</b>：沿用两阶段框架，阶段一的电价输入改为预测电价；阶段二若仍出现缺口，则按真实波动电价的 5 倍计价。</li>'+
-    '<li><b>问题四-3（对应问题三）</b>：沿用多阶段滚动框架，只把电价从"已知"换成"需要预测"，其余结构基本不必改动。</li>'+
-    '<li><b>电价怎么预测</b>：用分位数 LightGBM 给出电价的条件分布，再取<b>中位数与 0.9 分位数中较大的那个</b>作为优化输入——等于默认"贵的情形更可能发生"，从而构造出稳健的购电计划。</li>'+
-    '<li><b>一个容易翻车的技术点</b>：光伏预报的时间轴必须和实际执行的时段一一对齐。预报是滚动给出的，一旦错位，模型会拿着将来的信息决定现在的动作，结果看上去很漂亮却站不住脚。</li>'+
-    '</ul>'+
-    '<h3 style="font-size:14.5px;margin:14px 0 8px">4. 可以期待的结论</h3>'+
-    '<ul>'+
-    '<li>相比固定电价的情形，两问的总费用都会上升：重算问题二大约上涨<b>百分之七到八</b>，重算问题三约上涨<b>百分之三</b>上下；</li>'+
-    '<li>衡量储能套利空间的指标（<b>套利折价率</b>）会明显下降——电价波动让"低买高卖"不再那么稳定地赚钱；</li>'+
-    '<li>购电曲线会变得<b>更碎、更分散</b>：既然在贵时段多买的惩罚变重，优化自然会把原本整块的购电拆成多次小额试探；</li>'+
-    '<li>把问题四与问题三放在一起看，正好得到一个适合写进结论的判断：<b>多阶段调整是一把双刃剑</b>——它用可接受的一笔偏差成本，换掉了最昂贵的紧急购电。</li>'+
-    '</ul>'+
-    '<p class="next">下一步：我会列出<b>问题四的候选方案</b>，每个方案配一句取舍说明，由你选一个，我再按它生成代码。</p>',
-  arts:[AR('analysis','问题四 · 问题分析','电价分层预测 + 结算规则变化'),
-        AR('animation','演示五 · 问题四分析演示','分时电价 + 预测带宽','4')],
-  auto:'animation',
-  chips:['问题四有哪些候选方案','电价和缺口的相关性有多强']
- },
- picksTitle:'问题四 · 候选方案（请你选一个）',
- picksIntro:'<p>差别在于<b>怎么处理电价的不确定性</b>。请选一个，我按它重算问题二与问题三：</p>',
- picks:[
-  {name:'分位数电价预测（LightGBM）+ 场景树随机规划',
-   desc:'预测电价的多个分位数并生成场景树，在期望意义下做两阶段随机规划。',
-   note:'推荐：天然处理"电价越高越要少买"的非对称决策，也给出结果的可信区间',
-   reply:{step:4,html:'<h4>已采用：分位数电价预测 + 场景树随机规划</h4>'+
-     '<p>用 LightGBM 的 0.1 / 0.5 / 0.9 三个分位数模型给出电价分布，再做场景缩减得到 5 个代表性场景，建立两阶段随机规划：第一阶段在 0:00 决策计划购电，第二阶段在各场景下修正。</p>'+
-     '<ul>'+
-     '<li>非对称性是它的最大价值：高价场景下的边际损失远大于低价场景下的边际收益，随机规划会自动偏向保守；</li>'+
-     '<li>输出天然带有区间结论，论文里可以直接写"常见情景 / 悲观情景分别是多少"。</li>'+
-     '</ul>',
-     arts:[AR('code','model_q4.py · 问题四随机规划代码','Python 3.10 · lightgbm + PuLP · 302 行')]}},
-  {name:'确定性电价预测 + 滚动 MILP（沿用二三骨架）',
-   desc:'先给出电价点预测，再完全沿用前面问题的滚动 MILP 结构。',
-   note:'最省事，四个问题的代码可以完全统一；缺点是没有刻画不确定性',
-   reply:{step:4,html:'<h4>已采用：确定性电价预测 + 滚动 MILP</h4>'+
-     '<p>把电价当作已知的随机变量先做点预测，然后沿用问题二、三的滚动 MILP 骨架。这样的好处是四个问题的代码<span class="mono">完全同构</span>，论文里可以只用一节讲模型、另外三节讲信息差异。</p>'+
-     '<p>代价也很清楚：它默认预测是准的，因此会低估尾部风险。建议在论文里补一段"若电价预测偏差 ±10%，费用变化多少"的灵敏度分析来弥补。</p>',
-     arts:[AR('code','model_q4_det.py · 问题四代码','Python 3.10 · PuLP · 219 行')]}},
-  {name:'分布鲁棒优化（DRO）',
-   desc:'不假设电价的具体分布，只在矩信息构成的模糊集上求最坏情况下的最优。',
-   note:'稳健性最强，理论味最浓，但模型复杂、调参较重',
-   reply:{step:4,html:'<h4>已采用：分布鲁棒优化（DRO）</h4>'+
-     '<p>不假设电价服从某个具体分布，只约束其均值与方差所在的一阶矩、二阶矩模糊集，然后在<b>最坏分布</b>下最小化期望费用。</p>'+
-     '<p>它的结论天然是"稳健"的：不管真实电价落在模糊集中的哪一个分布上，费用都不会超过这个上界。代码采用对偶形式求解，最终仍可化为混合整数二阶锥问题由 CBC 处理 —— 求解会更慢，跑之前留意时间。</p>',
-     arts:[AR('code','model_q4_dro.py · 问题四 DRO 代码','Python 3.10 · PuLP · 287 行')]}}
- ],
- result:{
-  step:4,
-  html:'<h4>已按你上传的结果整理完成</h4>'+
-    '<p>波动电价下的结果：</p>'+
-    '<ul>'+
-    '<li>重算问题二 → 全年总购电费 <b>1471.70 万元</b>，较固定电价情形增加 <b>7.50%</b>，计划均价 0.6427 元/kWh；</li>'+
-    '<li>重算问题三 → 全年总费用 <b>1787.47 万元</b>（计划购电 1540.37 + 调整偏差 216.42 + 紧急购电 30.68）；</li>'+
-    '<li>最优安全裕量回到 <b>α = 0.02</b>：0.01 时为 1799.50 万元，0.05 时回升到 1827.27 万元；</li>'+
-    '<li>一个反直觉的结论：波动电价下把 α 提高到 0.05，紧急购电量确实降下去了，总费用却反而上升 —— 因为<b>超取部分要按 1.5 倍结算，"多买"同样是成本</b>。</li>'+
-    '</ul>'+
-    '<p>这条发现本身就可以作为论文的创新点。</p>',
-  audit:'结果数值在合理范围内，与问题四的假设基本吻合：重算问题二为 1471.70 万元、较固定电价上升 7.50%，幅度与电价波动带来的溢价相符；重算问题三的三部分 1540.37 + 216.42 + 30.68 = 1787.47 万元，与总费用自洽；α 的 U 型曲线（0.01 → 1799.50、0.02 → 1787.47、0.05 → 1827.27）说明最优值确实落在网格内部，而不是边界上。',
-  anom:{
-    col:'结果文件里缺少「调整偏差费用」这一列，无法核对 216.42 万元这一项，可能是数据预处理环节导出时漏掉了这一列。',
-    fmt:'结果文件不是表格文件（预期 .xlsx / .csv），我读不出逐日的数值结构，可能是导出时选错了保存格式。'
-  }
- },
- fixHints:[
-  ['lightgbm 在部分环境需要单独安装，已改成"导入失败则自动降级为分位数回归"的写法',
-   '场景树的概率和不为 1 会在求解时报 warning 甚至结果失真，已加归一化',
-   '两条分支（重算问题二 / 重算问题三）写同一份文件时会被覆盖，已按文件名区分'],
-  ['总费用比固定电价情形低很多 → 检查电价是否被重复乘到了调整偏差项上',
-   '悲观情景与常见情景差异过大 → 检查分位数模型是否过拟合',
-   '两份结果文件数值一样 → 大概率是第二条分支复用了第一条的电价序列'],
-  ['先固定电价跑一遍问题二，把结果作为对照基准',
-   '把电价预测值与真实电价画在一张图上，确认分层是否合理']
- ]
-}
-
-];
-
-/* ---------- 常规拦截器 icons ---------- */
+/* ~接入改动（2026-10-08）：内置演示剧本已删除，这里只保留流程骨架字段。
+   分析 / 候选模型 / 结果 / 排查建议一律由智能体实时生成。 */
+{n:1,cn:'一',step:1,key:'q1',file:'result1.xlsx',codeName:'main.py'},
+{n:2,cn:'二',step:2,key:'q2',file:'result2.xlsx',codeName:'model_q2.py'},
+{n:3,cn:'三',step:3,key:'q3',file:'result3.xlsx',codeName:'model_q3.py'},
+{n:4,cn:'四',step:4,key:'q4',file:'result4-2.xlsx、result4-3.xlsx',codeName:'model_q4.py'}
+] as any[];
 export let IC_LAB ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
 export let IC_UP ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>';
 export let IC_OK ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
@@ -1829,10 +1428,9 @@ export function skipStep(v){
     thinking(function(){ askPickAgain(false); }); return;
   }
   if(phase==='lab'){
-    pushMsg({who:'me',html:'跳过这一步，直接用预设结果继续'},mkey());
-    /* ~接入改动：真实代码在用时，往下走的是内置演示结果，得说清那是示意值 */
-    if(codeRealOf(qi)) pushMsg({who:'ai',html:codeSampleNotice()},mkey());
-    thinking(function(){ pushAfterRunOK(qi,QUIZ[qi]); }); return;
+    pushMsg({who:'me',html:'跳过这一步'},mkey());
+    /* ~接入改动（2026-10-08）：内置剧本的运行结果已删，跳过就没结果可推 —— 如实说明 */
+    pushMsg({who:'ai',html:analysisMissingHTML('问题'+QUIZ[qi].cn+'的运行结果')},mkey()); return;
   }
   if(phase==='needResultAngle'||phase==='needSatisfaction'){
     pushMsg({who:'me',html:'跳过评价，按满意继续'},mkey());
@@ -1914,7 +1512,7 @@ export function pushMsg(m,key){
   regAnims(m);                 /* 走到这一步，才把这一步的演示登记进演示列表 */
   var div=document.createElement('div');
   div.innerHTML=msgHTML(m,key);
-  $('stream-in').appendChild(div.firstChild);
+  workHost().appendChild(div.firstChild);
   scrollBottom();
   return key;
 }
@@ -1955,15 +1553,16 @@ export function thinking(cb){
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><span class="thinking"><i></i><i></i><i></i>AI 正在思考</span></div>';
-  $('stream-in').appendChild(el);
+  workHost().appendChild(el);
   scrollBottom();
   setTimeout(function(){ el.remove(); cb(); scrollBottom(); },820);
 }
 export function startWork(title,fromDetail){
   state.workTitle=title||'新题目';
+  workSessionBegin(!!fromDetail);   /* ~接入改动：登记一条工作台任务（任务仓） */
   $('w-title').textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
   $('w-tag').textContent=fromDetail?'2026 真题复现':'新题目';
-  $('stream-in').innerHTML='';
+  workHost().innerHTML='';
   closeDrawer(true);
   qi=0; phase='intro'; pickRound=1; pendingPick=null; pickedMap={}; SEQ=0; CUR_ACTS=null;
   FLOW_GATE=null; FLOW_HISTORY=[]; FLOW_PREFS={}; FLOW_PAUSED=false; FLOW_PAUSE_PHASE=null; SELECTED_PICK=null;
@@ -1977,12 +1576,7 @@ export function startWork(title,fromDetail){
     ? '（已上传题目及附件）<br><b>2026 国赛 C 题</b>：微网与外部电网的电力调控策略。<br>附件1.xlsx（144 个时段的电价 / 小区负载 / 光伏预测）、附件2.xlsx（2025 全年逐日实际负载与光伏）、附件3.xlsx（0:00 / 6:00 / 12:00 / 18:00 四时刻预报）、附件4.xlsx（全年分时电价）。'
     : '（题目已上传）<br>'+esc(state.workTitle);
   pushMsg({who:'me',html:up},mkey());
-  var m0=INTRO_NODE;
-  if(!isDemo){
-    m0={who:'ai',step:0,
-      html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 C 题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
-      arts:INTRO_NODE.arts,chips:INTRO_NODE.chips};
-  }
+  /* ~接入改动（2026-10-08）：开场白只认智能体的全局分析产出，内置剧本已删 */
   /* ~接入改动：换了一道题，先摘掉上一题已上传的附件。
      只摘「已上传」，不动还没上传的 —— 首页是「先选文件、再点开始演易」，
      这个动作发生在开题那一刻，把待上传的清掉就白选了 */
@@ -1997,18 +1591,18 @@ export function startWork(title,fromDetail){
 export function doGlobal(){
   var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
   var isDemo=!!(p&&p.demo);
-  var m0=INTRO_NODE;
-  if(!isDemo){
-    m0={who:'ai',step:0,
-      html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 C 题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
-      arts:INTRO_NODE.arts,auto:INTRO_NODE.auto,chips:INTRO_NODE.chips};
-  }
+  /* ~接入改动（2026-10-08）：开场白只认智能体的全局分析产出，内置剧本已删 */
   renderSteps(0);
-  /* ~接入改动：有真实通道的题目优先用智能体生成的全局分析 */
+  /* ~接入改动（2026-10-08）：全局分析只认智能体的实时产出 —— 内置剧本已删，
+     拿不到就如实说明，不拿写死内容冒充 */
   var m0Real=analysisSlice('global',0);
-  if(m0Real) m0=m0Real;
-  var k=pushMsg(m0,mkey());
-  autoOpenArt(m0,k);
+  if(!m0Real){
+    pushMsg({who:'ai',html:analysisMissingHTML('全局分析')},mkey());
+    setTimeout(askUnderstanding,500);
+    return;
+  }
+  var k=pushMsg(m0Real,mkey());
+  autoOpenArt(m0Real,k);
   setTimeout(askUnderstanding,500);
 }
 /* 用户按下发送：AI 才往前走一步 */
@@ -2126,7 +1720,7 @@ export function askPickAgain(afterCompare){
   var node={step:q.step,key:q.key+'_r'+pickRound,
     html:'<h4>看完对比，你想选哪个模型？</h4>'+
       '<p>对比帮你判断，具体用哪个仍由你来定。点一张卡片右侧的「选它」，我就按它生成代码；也可以直接在下方的输入框里写你想要的模型。</p>',
-    picks:q.picks};
+    picks:q.picks||[]};
   pushMsg(node,mkey());
   pendingPick=node;
   phase='picking'; setPhase('picking');
@@ -2411,12 +2005,18 @@ function doAnalysisReal(){
   var q=QUIZ[qi];
   thinking(function(){
     renderSteps(q.step);
-    /* ~接入改动：拿得到真实分析就用它，拿不到就是 q.analysis 这份内置剧本 */
-    var node=analysisSlice('question',qi)||q.analysis;
+    /* ~接入改动（2026-10-08）：这一问的分析只认智能体的实时产出 —— 内置剧本已删 */
+    var node=analysisSlice('question',qi);
+    if(!node){
+      pushMsg({who:'ai',html:analysisMissingHTML('问题'+q.cn+'的分析')},mkey());
+      phase='needPicks'; setPhase('needPicks');
+      applyChips([]);
+      return;
+    }
     var k=pushMsg(node,mkey());
     autoOpenArt(node,k);
     phase='needPicks'; setPhase('needPicks');
-    applyChips(node.chips||q.analysis.chips);
+    applyChips(node.chips||[]);
   });
 }
 
@@ -2424,11 +2024,13 @@ function doAnalysisReal(){
 export function doPicks(){
   var q=QUIZ[qi];
   thinking(function(){
-    /* ~接入改动：候选模型优先取 solution_map 里的；取不到用内置剧本 */
-    var node=analysisPicksNode(q)||{step:q.step,key:q.key+'_r'+pickRound,
-      html:'<h4>'+esc(q.picksTitle)+'</h4>'+q.picksIntro+
-        '<p class="next">下一步：可以先看看要不要对比；确定后就点一张卡片右侧的「选它」，我按它生成代码。</p>',
-      picks:q.picks};
+    /* ~接入改动（2026-10-08）：候选模型只认智能体给的 solution_map —— 内置剧本已删 */
+    var node=analysisPicksNode(q);
+    if(!node){
+      pushMsg({who:'ai',html:analysisMissingHTML('问题'+q.cn+'的候选模型')},mkey());
+      phase='needPicks'; setPhase('needPicks');
+      return;
+    }
     pushMsg(node,mkey());
     pendingPick=node;
     phase='picking'; setPhase('picking');
@@ -2536,58 +2138,7 @@ export let ENV_PY_VERSION ='3.10.12';
 export let ENV_POOL ={};
 export let CUR_ENV_ID =null;
 export let ENV_RUN_TYPING =null;
-export let SIM_RUN_OUT ={
-  1:[
-    '== 问题一 · 单日 MILP ==',
-    '>> 读取附件1_预处理.xlsx  · 144 行',
-    '>> 模型规模：576 连续变量 + 144 整数变量 + 864 约束',
-    '>> 调用 PuLP/PULP_CBC_CMD(msg=0)',
-    'Welcome to the CBC MILP Solver',
-    '>> 求解中 ...',
-    '>>> 0.2s   objective = 33 142.50',
-    '>>> 1.1s   objective = 32 884.10',
-    '>>> 3.6s   objective = 32 758.20',
-    '>>> 4.18s  optimal solution found',
-    '>> 全天购电量 59482.70 kWh · 购电费 35126.95 元',
-    '>> SOC 0:00 → 24:00 闭合 ✓ (6000 kWh)',
-    '>> 已写入 result1.xlsx'
-  ],
-  2:[
-    '== 问题二 · 滚动 LP + 安全裕量 ==',
-    '>> 读取附件1_预处理.xlsx + 附件2_预处理.xlsx',
-    '>> 随机森林负荷预测 · 134 个回归树',
-    '>> 3 日滑动光伏预测 · window=204',
-    '>> 网格搜索 α ∈ [0, 0.10] step 0.005',
-    '>>> day 001  alpha=0.0030  total= 3 642.10',
-    '>>> day 002  alpha=0.0050  total= 3 581.10',
-    '>>> day 167  alpha=0.0200  total= 4 012.40',
-    '>>> day 168  alpha=0.0200  total= 3 902.50',
-    '>>> 全年 (334 天)  total = 13 691 821 元',
-    '>> α 最优 = 0.020 · 紧急购电占 6.0%',
-    '>> 已写入 result2.xlsx · 70.2 s'
-  ],
-  3:[
-    '== 问题三 · 多阶段滚动修正 + 双向结算 ==',
-    '>> 读取附件3_预报整理.xlsx (0/6/12/18 四时刻)',
-    '>> 调整触发阈值 θ 网格搜索',
-    '>>> day 100  θ=10 修正 14 次  total= 41 230 元',
-    '>>> day 100  θ=20 修正  8 次  total= 40 510 元',
-    '>>> day 100  θ=30 修正  4 次  total= 42 180 元',
-    '>> α=0.01 θ=20 · 全年总费用 = 15 350 720 元',
-    '>> 紧急购电占比降至 1.31%',
-    '>> 已写入 result3.xlsx'
-  ],
-  4:[
-    '== 问题四 · 波动电价重算 ==',
-    '>> 接入分时电价实时波动数据',
-    '>> 重算问题二 (4-2)：α 网格搜索',
-    '>>> 全年 = 14 717 038 元',
-    '>> 重算问题三 (4-3)：α=0.02 滚动修正',
-    '>>> 全年 = 17 874 655 元',
-    '>> α 随结算规则变化发生反转 · 已记录',
-    '>> 已写入 result4-2.xlsx + result4-3.xlsx'
-  ]
-};
+export let SIM_RUN_OUT ={} as any;
 export function simOutForQ(qn){
   var arr=(SIM_RUN_OUT[qn]||[]).slice();
   if(qn===2 && arr.length>6) arr.splice(5,0,'>>> day 042  alpha=0.0150  total= 3 891.20');
@@ -2750,9 +2301,9 @@ export function renderRunActs(qn){
   /* ~接入改动：智能体生成的代码只生成不运行 —— 页内那个「▶ 运行代码」打的是内置剧本的输出，
      挂在真实源码下面等于把示意值说成实算结果，所以换成沙箱 / 本地环境的通路 */
   if(codeRealOf(qn)) return codeLabActs(qn);
-  var q=QUIZ[qn]||{};
+  /* ~接入改动（2026-10-08）：页内「运行代码」打的是内置剧本的假输出，已随剧本删除；
+     要真跑就交给沙箱或本地环境（有真实代码时，上面那行 codeLabActs 已经接管） */
   return '<div class="run-acts">'+
-    '<button class="abtn pri" onclick="runLocalCode('+qn+',\''+esc(q.codeName||'')+'\')">▶ 运行代码（'+esc(q.codeName||'main.py')+'）</button>'+
     '<button class="abtn gh" onclick="openEnvDrawer()">查看环境信息</button>'+
     sandboxRunBtn(qn)+
     '<p class="hint" style="margin:6px 0 0;width:100%;font-size:12px;color:var(--ink-3)">环境已就绪 · 直接在页面里运行和调试，结果会出现在对话框里。</p>'+
@@ -2935,7 +2486,9 @@ export function actNext(){
       ? '进入<b>问题'+QUIZ[qi+1].cn+'</b>，我会先把这一问讲清楚并给出一张分析演示，再列出候选模型由你选。'
       : '生成<b>论文初稿</b>，把四问的模型、结果和你上传的运行数据汇成一篇完整初稿。';
     /* 结果只在对话里分析：不再往右侧弹结果卡片 */
-    pushMsg({who:'ai',html:q.result.html+'<p class="next">下一步：'+nx+'</p>'},mkey());
+    /* ~接入改动（2026-10-08）：结果正文只认智能体产物，内置剧本已删 */
+    var resHtml=(q.result&&q.result.html)?q.result.html:analysisMissingHTML('问题'+q.cn+'的运行结果');
+    pushMsg({who:'ai',html:resHtml+'<p class="next">下一步：'+nx+'</p>'},mkey());
     setTimeout(function(){ advanceQuestion(false); },900);
   });
 }
@@ -2970,7 +2523,7 @@ export function actRepick(){
   pickedMap={}; pickRound++;
   thinking(function(){
     pushMsg({who:'ai',html:'<h4>回到模型推荐环节</h4>'+
-      '<p>好的，我们回到<b>候选模型</b>这一步。下面 '+q.picks.length+' 个方案的取舍我再列一遍，每条都配了适用说明 —— 你点哪张卡片，我就按哪张重新生成代码，然后我们重新跑一遍。</p>'+
+      '<p>好的，我们回到<b>候选模型</b>这一步。下面 '+((q.picks||[]).length)+' 个方案的取舍我再列一遍，每条都配了适用说明 —— 你点哪张卡片，我就按哪张重新生成代码，然后我们重新跑一遍。</p>'+
       '<p class="next">下一步：在候选卡片里点「选它」，我就按选中的方案重新生成代码。</p>'},mkey());
     setTimeout(function(){ doPicks(); },700);
   });
@@ -2989,7 +2542,7 @@ export function doFix(v){
     var k=pushMsg({who:'ai',
       html:'<h4>'+title[kind]+'</h4>'+
         '<p>'+head[kind]+'。下面是基于你的描述，给出的最可能原因与改法：</p>'+
-        '<ul>'+q.fixHints[kind].map(function(h){ return '<li>'+esc(h)+'</li>'; }).join('')+'</ul>'+
+        '<ul>'+(((q.fixHints||[])[kind]||[]).map(function(h){ return '<li>'+esc(h)+'</li>'; }).join(''))+'</ul>'+
         '<p>以上改动已经写进新版代码（改动处都用 <span class="mono"># FIX</span> 注释标好了）。</p>'+
         '<p class="next">下一步：带着新版代码在当前页面重新跑一遍；如果还有问题，把新的报错贴回来，我们继续改。</p>',
       arts:fixArts},mkey());
@@ -3450,8 +3003,14 @@ function analysisAttachNote(ref){
   return '<p class="src-note">'+esc(bits.join(''))+'</p>';
 }
 
-/** 读题等待气泡：进度 + 跳出口 + 附件口径的实话 */
-function analysisWaitHTML(ref){
+/**
+ * 读题气泡的**头部**：标题 + 附件口径 + 进度 + 跳出口。
+ *
+ * ⚠️ **实时对话区不在这里** —— 它由旁边那个 .lv-stream div 单独承载。
+ * 为什么拆成两个兄弟节点：头部每隔 700ms 整体重写一次（进度在变），如果实时区
+ * 也在这个字符串里，每重写一次就把智能体刚画上去的思考/工具块冲掉一次。
+ */
+function analysisHeadHTML(ref){
   var H=getAnalysisHooks();
   var st=H?H.status():'idle';
   var line=st==='running'?'':'正在准备工作区…';
@@ -3460,7 +3019,34 @@ function analysisWaitHTML(ref){
     '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。</p>'+
     analysisAttachNote(ref)+
     '<p class="an-meter">'+esc(line)+'</p>'+
-    '<div class="run-acts"><button class="abtn gh an-skip">跳过等待，先用内置演示</button></div>';
+    '<div class="run-acts"><button class="abtn gh an-skip">跳过等待</button></div>';
+}
+
+/** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */
+function liveBoxHTML(){ return '<div class="lv-stream"></div>'; }
+
+/**
+ * 运行结束后把气泡**定格**成一条运行记录。
+ *
+ * 为什么不再 el.remove()：这条通道以前把等待气泡当纯进度条，跑完就删；
+ * 但需求要的是「把平台那边的对话内容留在站点对话里」—— 一删，智能体刚说的话、
+ * 刚跑的工具就全没了。现在只在「真的收到过事件」时定格，其余情形（刷新后直接
+ * 接回产物、压根没跑 run）仍按原来的方式删掉，不给对话区留空壳。
+ *
+ * @returns true = 已定格；false = 已删除
+ */
+function sealRunBubble(el,liveBox,H){
+  /* 认这个气泡自己的实时容器 —— 任务仓把对话分区之后，「当前容器」可能已经是
+     别条任务的了，问全局状态会答错 */
+  var keep=H.liveActive?H.liveActive(liveBox):false;
+  if(!keep){ el.remove(); return false; }
+  if(H.liveRender) H.liveRender(liveBox);
+  var head=el.querySelector('.an-head');
+  /* ~接入改动（2026-10-08）：分析过程不再上屏（思考 / 工具调用只留一个转圈），
+     所以定格后这条气泡里只剩智能体说的话 —— 头部那几行读题进度收尾后没有意义，
+     直接清掉，免得一条「正文」气泡还顶着「正在读题并生成分析」的标题 */
+  if(head) head.innerHTML='';
+  return true;
 }
 
 /**
@@ -3478,15 +3064,21 @@ export function analysisBoot(title,fromDetail,cb){
 
   var el=document.createElement('div');
   el.className='msg ai';
-  el.innerHTML='<div class="bubble"><div class="txt">'+analysisWaitHTML(ref)+'</div></div>';
-  $('stream-in').appendChild(el);
+  el.innerHTML='<div class="bubble"><div class="txt">'+
+    '<div class="an-head">'+analysisHeadHTML(ref)+'</div>'+
+    liveBoxHTML()+
+    '</div></div>';
+  workHost().appendChild(el);
   scrollBottom();
+
+  var liveBox=el.querySelector('.lv-stream');
+  if(H.liveMount) H.liveMount(liveBox);
 
   var done=false, timer=null;
   function finish(){
     if(done) return; done=true;
     if(timer) clearInterval(timer);
-    el.remove();
+    sealRunBubble(el,liveBox,H);
     cb();
   }
   var skipBtn=el.querySelector('.an-skip');
@@ -3500,17 +3092,19 @@ export function analysisBoot(title,fromDetail,cb){
 
   timer=setInterval(function(){
     var st=H.status();
-    var t=el.querySelector('.txt');
-    if(t) t.innerHTML=analysisWaitHTML(ref);
+    /* 只重写头部，实时区原样累加 */
+    var head=el.querySelector('.an-head');
+    if(head&&!done) head.innerHTML=analysisHeadHTML(ref);
+    if(H.liveRender) H.liveRender(liveBox);
     attachStripSync('home');
     attachStripSync('work');
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
-        /* 回落要说清原因 —— 否则用户会把内置剧本当成智能体生成的结果 */
+        /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上 */
         var why=H.failureText()||'';
-        pushMsg({who:'ai',html:'<h4>先按内置演示剧本接着走</h4>'+
-          '<p>智能体这条通道这次没拿到分析结果，下面按平台内置的演示剧本继续，流程本身不受影响。</p>'+
+        pushMsg({who:'ai',html:'<h4>智能体这次没有返回分析结果</h4>'+
+          '<p class="src-note">这一步的内容由智能体实时生成，本次没拿到。你可以在下方输入框里追问，或重新发一次题。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }
       finish();
@@ -3527,8 +3121,8 @@ export function analysisBoot(title,fromDetail,cb){
    什么时候**不**跑：全局那次已经真的分析过这一问（不是占位），或者这一问
    之前已经深挖过 —— 有内容就别重复烧模型调用。 */
 
-/** 单问深挖的等待气泡：进度 + 跳出口 + 「这一问会久一些」的实话 */
-function analysisQWaitHTML(qi){
+/** 单问深挖气泡的**头部**（实时区同样由旁边的 .lv-stream 承载） */
+function analysisQHeadHTML(qi){
   var H=getAnalysisHooks();
   var st=H?H.questionStatus(qi):'idle';
   var cn=analysisCnAt(qi);
@@ -3537,14 +3131,14 @@ function analysisQWaitHTML(qi){
     '<p>这次只让智能体做<b>问题'+esc(cn)+'</b>这一问，所以它写得比全局那次细得多 —— 同一道题单独做一问，篇幅通常是全局里那一节的二十倍以上。</p>'+
     '<p class="src-note">这一问会久一些（真机实测约 20 分钟）。你可以先跳过，流程照走，回头再来看。</p>'+
     '<p class="an-meter">'+esc(line)+'</p>'+
-    '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待，这一问先用内置演示</button></div>';
+    '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待</button></div>';
 }
 
 /**
  * 进某一问前的深挖闸门。
  *
- * 与 analysisBoot 同构（等待可跳过、失败如实说原因、超时回落），差别只有一处：
- * 它是**按问**的，而且会先判断「这一问到底值不值得再跑一次」。
+ * 与 analysisBoot 同构（等待可跳过、失败如实说原因、超时回落、结束时定格），
+ * 差别只有一处：它是**按问**的，而且会先判断「这一问到底值不值得再跑一次」。
  */
 export function analysisBootQuestion(qi,cb){
   var H=getAnalysisHooks();
@@ -3561,15 +3155,21 @@ export function analysisBootQuestion(qi,cb){
 
   var el=document.createElement('div');
   el.className='msg ai';
-  el.innerHTML='<div class="bubble"><div class="txt">'+analysisQWaitHTML(qi)+'</div></div>';
-  $('stream-in').appendChild(el);
+  el.innerHTML='<div class="bubble"><div class="txt">'+
+    '<div class="an-head">'+analysisQHeadHTML(qi)+'</div>'+
+    liveBoxHTML()+
+    '</div></div>';
+  workHost().appendChild(el);
   scrollBottom();
+
+  var liveBox=el.querySelector('.lv-stream');
+  if(H.liveMount) H.liveMount(liveBox);
 
   var done=false, timer=null;
   function finish(){
     if(done) return; done=true;
     if(timer) clearInterval(timer);
-    el.remove();
+    sealRunBubble(el,liveBox,H);
     cb();
   }
   var skipBtn=el.querySelector('.an-qskip');
@@ -3583,15 +3183,16 @@ export function analysisBootQuestion(qi,cb){
 
   timer=setInterval(function(){
     var st=H.questionStatus(qi);
-    var t=el.querySelector('.txt');
-    if(t) t.innerHTML=analysisQWaitHTML(qi);
+    var head=el.querySelector('.an-head');
+    if(head&&!done) head.innerHTML=analysisQHeadHTML(qi);
+    if(H.liveRender) H.liveRender(liveBox);
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
-        /* 回落要说清是「这一问」没等到，别让用户以为整条通道坏了 */
+        /* 内置剧本已删（2026-10-08）：如实说这一问没拿到，不拿写死内容顶 */
         var why=H.questionFailureText(qi)||'';
-        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没等到深挖结果</h4>'+
-          '<p>这一问按平台内置的演示剧本继续，其余问题不受影响。</p>'+
+        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没等到分析结果</h4>'+
+          '<p class="src-note">这一问的内容同样由智能体实时生成，本次没拿到；其余问题不受影响。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }
       finish();
@@ -3599,17 +3200,28 @@ export function analysisBootQuestion(qi,cb){
   },700);
 }
 
-/** 取某一步的真实分析；未就绪返回 null（调用方用内置剧本） */
+/**
+ * 「这一步没拿到智能体内容」的如实说明。
+ *
+ * 内置演示剧本已整体删除（2026-10-08），所以拿不到真产物时**不能装作有** ——
+ * 说清楚这一步归谁负责、用户可以怎么办，比塞一段写死内容诚实得多。
+ */
+function analysisMissingHTML(what){
+  return '<h4>还没有拿到'+esc(what)+'</h4>'+
+    '<p class="src-note">这一步的内容由智能体实时生成，本次没有返回可用的结果。'+
+    '你可以在下方输入框里追问，或者重新发一次题（重开会话会重新生成一遍）。</p>';
+}
+
+/** 取某一步的真实分析；未就绪返回 null（调用方据此如实提示，不再回落内置剧本） */
 export function analysisSlice(scope,qi){
   var H=getAnalysisHooks();
   if(!H||H.status()!=='done') return null;
   var opts={step:0,cnAt:analysisCnAt}, base=[];
-  if(scope==='global'){
-    base=INTRO_NODE.arts;
-  }else{
+  /* ~接入改动（2026-10-08）：内置剧本里的演示卡已删，base 恒为空 ——
+     演示卡由产物自己带（analysisArts 会给真产物前插一张分析卡） */
+  if(scope!=='global'){
     var q=QUIZ[qi]; if(!q) return null;
     opts.step=q.step;
-    base=q.analysis&&q.analysis.arts;
   }
   var t=H.takeContent(scope,qi,opts);
   if(!t||!t.html) return null;
@@ -4216,7 +3828,7 @@ function codeWaitHTML(qi){
     '<p>解题代码智能体按你刚选的模型在写这一问的完整源码包（主程序 + 运行说明 + 依赖清单），所以会久一些。</p>'+
     '<p class="src-note">这条通道只生成代码、不在页面里运行 —— 拿到之后可以复制、下载，或交给沙箱去跑。</p>'+
     '<p class="an-meter">'+esc(line)+'</p>'+
-    '<div class="run-acts"><button class="abtn gh code-skip">不等了，先用内置演示代码</button></div>';
+    '<div class="run-acts"><button class="abtn gh code-skip">不等了，先跳过</button></div>';
 }
 
 /**
@@ -4232,7 +3844,7 @@ export function codeBoot(qi,model,cb){
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+codeWaitHTML(qi)+'</div></div>';
-  $('stream-in').appendChild(el);
+  workHost().appendChild(el);
   scrollBottom();
 
   var done=false,timer=null;
@@ -4258,10 +3870,10 @@ export function codeBoot(qi,model,cb){
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
-        /* 回落要说清原因 —— 否则用户会把内置剧本代码当成智能体生成的产物 */
+        /* 内置剧本已删（2026-10-08）：拿不到代码就如实说，不拿写死内容顶 */
         var why=C.questionFailureText(qi)||'';
-        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没拿到真实代码</h4>'+
-          '<p>下面按平台内置的演示剧本代码继续，并已如实标注来源。</p>'+
+        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没拿到代码</h4>'+
+          '<p class="src-note">这一问的源码由解题代码智能体生成，本次没拿到；你可以在下方输入框里追问，或稍后重试。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }else{
         pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'的代码已生成</h4>'+
@@ -4366,6 +3978,121 @@ export function realChannelsReset(){
   animFloatHide();
   var C=getCodegenHooks(); if(C&&C.reset) C.reset();
   var A=getAnimationHooks(); if(A&&A.reset) A.reset();
+}
+
+/* ==================================================================
+   工作台任务仓（2026-10-08 新增）
+
+   为什么：工作台的状态（state.workTitle / detailId / 对话区 DOM）以前只在内存里，
+   一次刷新、一次 Vite 热更新重载就全没了 —— 重载后 applyRoute 会调 go('work')，
+   而 go() 第一行是 if(!state.workTitle){ toast(...); return }，于是视图停在首页、
+   地址栏却还挂着 #/work，看着就是「聊着聊着跳回首页」。
+
+   这里做两件事：
+     ① 开题时向任务仓登记一条（题面 / 题号 / 是否来自详情页）；
+     ② 对话区**按任务分桶** —— 每个任务一个容器，前台那个挂在 #stream-in 里，
+        其余任务的容器留在内存（节点不销毁）。所以切走再切回来，两边内容都在，
+        也不会出现「A 的异步回调把消息写进 B 的对话」。
+
+   数据落盘在 modules/workbench（Vue 侧）；这里只通过 hooks 问两个问题：
+   「现在前台是哪条任务」「开一条新任务」。core 不认识 localStorage。
+   ================================================================== */
+var WORK_HOSTS={};      /* taskId -> 该任务的对话区容器 */
+var WORK_HOST_ID='';    /* 当前挂在 #stream-in 里的那条任务的 id */
+
+function workKey(){
+  var W=getWorkHooks();
+  return (W&&W.currentId)?(W.currentId()||''):'';
+}
+
+/** 把某条任务的容器切到前台（换台） */
+function workHostShow(key){
+  var slot=$('stream-in'); if(!slot||!key) return null;
+  var el=WORK_HOSTS[key];
+  if(!el){
+    el=document.createElement('div');
+    el.className='stream-in';              /* 宽度约束沿用原型那条 .stream-in */
+    el.setAttribute('data-work-task',key);
+    WORK_HOSTS[key]=el;
+  }
+  if(el.parentNode!==slot){
+    /* 清 slot 只是把「上一条任务」的容器摘下来，节点与它的子树都还在 WORK_HOSTS 里，
+       被摘下的那条任务继续往自己的 DOM 写也写得到，切回来原样可见 */
+    slot.innerHTML='';
+    slot.appendChild(el);
+  }
+  WORK_HOST_ID=key;
+  return el;
+}
+
+/**
+ * 当前任务的对话区容器；任务仓还没起来时退回 #stream-in（单容器老行为，
+ * 单独跑原型逻辑 / 脚本不受影响）。core 里所有「往对话区追加」的调用点都走这里。
+ */
+function workHost(){
+  var slot=$('stream-in');
+  if(!slot) return null;
+  var key=workKey();
+  if(!key) return slot;
+  var el=WORK_HOSTS[key];
+  if(el&&el.parentNode===slot) return el;
+  return workHostShow(key);
+}
+
+/** 给页面外壳用：当前任务的对话区容器（沙箱快照 / 离开前快照要读写的那个） */
+function workHostEl(){ var el=workHost(); return el||$('stream-in'); }
+
+/** 任务被移除时把它的容器也丢掉，别把 DOM 攒在内存里 */
+function workSessionDrop(key){
+  if(!key) return;
+  var el=WORK_HOSTS[key];
+  if(el&&el.parentNode) el.parentNode.removeChild(el);
+  delete WORK_HOSTS[key];
+  if(WORK_HOST_ID===key) WORK_HOST_ID='';
+}
+
+/** 开题：登记一条任务（由 startWork 调用） */
+function workSessionBegin(fromDetail){
+  var W=getWorkHooks(); if(!W) return;
+  W.begin({
+    title: state.workTitle||'',
+    protoId: fromDetail?(state.detailId||''):'',
+    fromDetail: !!fromDetail
+  });
+}
+
+/**
+ * 把一条任务贴回工作台（页面外壳在「返回工作台」或「刷新后落到 #/work」时调用）。
+ *
+ * 只恢复上下文与视图，**不重新发起任何 run** —— 上一轮跑没跑完由既有产物决定
+ * （analysisBoot 那套 reuse 依旧管用）。容器还在内存里（同一页面内切走切回）就
+ * 原样接上，不拿快照覆盖正在跑的内容；不在（刷新过）才用快照铺回来。
+ */
+function workSessionResume(t){
+  if(!t||!t.title) return false;
+  state.workTitle=t.title;
+  state.detailId=t.protoId||null;
+  analysisFromDetail=!!t.fromDetail;   /* 后面每一步取题面都要用它，别留 false */
+  var wt=$('w-title');
+  if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
+  var tag=$('w-tag');
+  if(tag) tag.textContent=t.fromDetail?'2026 真题复现':'新题目';
+  var host=workHostShow(t.id);
+  if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
+
+  /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果与四问深挖摘掉，
+     否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
+     既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
+  var H=getAnalysisHooks();
+  if(H){
+    if(H.resetRuns) H.resetRuns();
+    var ref=analysisRef(state.workTitle,!!t.fromDetail);
+    if(ref&&H.reuse) H.reuse(ref);
+  }
+
+  go('work');
+  scrollBottom();
+  return true;
 }
 
 /** 把原型那一整套全局函数还原到 window。
@@ -4550,3 +4277,8 @@ export function installPrototypeGlobals() {
 }
 
 export const PROTOTYPE_FN_COUNT = 161
+
+/* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
+   下面这三个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
+   不该再手写一套 DOM 恢复逻辑（那会和这里的容器分桶规则打架）。 */
+export { workSessionResume, workHostEl, workSessionDrop }
