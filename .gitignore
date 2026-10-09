@@ -22,6 +22,9 @@ workspace/runtimes/
 workspace/knowledge_bases/
 # agentscope 框架的总线队列（inbox/wakeups），纯运行时状态
 workspace/.agentscope/
+# 定义区里的冒烟测试残留：曾经被跟踪过，含真题 PDF、附件与生成的动画 HTML。
+# 它躺在 Agent 定义目录内（模型可读），会干扰模型判断「什么是我该产出的文件」。
+workspace/agents/*/.smoke/
 workspace/agents/*/skills/*/scripts/python_path.txt
 workspace/agents/*/skills/*/scripts/modules/__pycache__/
 **/__pycache__/
