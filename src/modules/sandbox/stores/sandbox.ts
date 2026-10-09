@@ -652,11 +652,17 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   /* Read-only background synchronization, independent from artifact-poll configuration. */
   async function syncSession(): Promise<void> {
-    if (isMock || !sessionId.value || state.value === 'running' || syncEpoch === generation) return
+    /* 2026-10-09：待填表单（interrupts）不受 state==='running' 限制 —— 闸门可能是**后台唤醒 run**
+       渲染的（inbox 唤醒 / 看门狗补醒），本页那条流早收尾了，state 会一直停在 running，
+       旧写法于是永远拉不到闸门（实测：A 题 16:47 渲染的「闸门 1」，界面一直看不到，
+       因为 state 卡在 running，syncSession 在第一行就 return 了）。
+       对话记录与进度仍然只在非 running 时同步，避免覆盖正在流式写入的内容。 */
+    if (isMock || !sessionId.value || syncEpoch === generation) return
     const sid = sessionId.value
     const epoch = generation
     syncEpoch = epoch
-    const current = (): boolean => epoch === generation && sid === sessionId.value && state.value !== 'running'
+    const running = state.value === 'running'
+    const current = (): boolean => epoch === generation && sid === sessionId.value
     try {
       const results = await Promise.allSettled([
         fetchSessionTranscript(AGENT_ID, sid), listPendingInterrupts(AGENT_ID, sid), fetchSessionProgress(AGENT_ID, sid),
@@ -664,8 +670,8 @@ export const useSandboxStore = defineStore('sandbox', () => {
       if (!current()) return
       const [transcript, forms, progress] = results
       const failures: string[] = []
-      if (transcript.status === 'fulfilled') messages.value = mergeTranscript(messages.value, transcript.value.messages)
-      else failures.push('对话历史')
+      if (!running && transcript.status === 'fulfilled') messages.value = mergeTranscript(messages.value, transcript.value.messages)
+      else if (!running) failures.push('对话历史')
       if (forms.status === 'fulfilled') {
         const pending = forms.value
         // A timeout/new gate invalidates the partial batch; never submit stale answers.
@@ -684,7 +690,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
           }
         }
       } else failures.push('待确认表单')
-      if (progress.status === 'fulfilled') {
+      if (!running && progress.status === 'fulfilled') {
         const p = progress.value
         progressText.value = p.hitlStuck ? '后台存在无法通过当前表单处理的审批，需要检查或恢复会话。' :
           p.stallNow ? '后台长时间没有新进展，可能停滞；请检查服务日志，不要重复提交相同任务。' :

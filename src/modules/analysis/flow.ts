@@ -88,8 +88,19 @@ export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 const rawMode = import.meta.env.VITE_ANALYSIS_MODE as string | undefined
 export const ANALYSIS_MODE: 'mock' | 'real' = rawMode === 'mock' ? 'mock' : 'real'
 
-/** 最长等待（毫秒）。超时按失败回落，不无限期挂着 */
-const MAX_WAIT_MS = 8 * 60 * 1000
+/**
+ * 最长等待（毫秒）。超时按失败回落，不无限期挂着。
+ *
+ * 2026-10-09 由 8 分钟放宽到 40 分钟。原因：8 分钟是 2026-09-29 定的，那时一轮跑四问
+ * 约 5 分钟即交回；现在的运行方式是「派子智能体 → agent_spawn 同步等 600 秒 →
+ * 转后台 → 唤醒父会话继续」，全程实测 20–30 分钟（等待气泡里也是这么写的）。
+ * 8 分钟到点会 abort()，而 abort 不只是前端放弃等待——它会掐断 SSE 连接，
+ * 后端 AguiMvcController 收到 "SSE connection error" 后直接 interrupting agent，
+ * 整轮 run 作废（2026-10-09 13:58 实测：run-35839643 就是这样死的，压缩刚跑完、
+ * 刚要往下写就发现连接已断）。所以这里必须大于正常完成时间。
+ * 用户想提前脱身就点「跳过等待」，那是显式操作，不走这条超时。
+ */
+const MAX_WAIT_MS = 40 * 60 * 1000
 
 /**
  * 单问深挖的最长等待 —— 比全局那次宽得多。
