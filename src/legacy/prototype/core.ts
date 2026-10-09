@@ -33,37 +33,37 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
 export let PROBLEMS = [
   {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
    desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
-   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/hero-assets/herb-drying-cover-v1.png'},
+   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart'},
   {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
    desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
-   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map',coverImage:'/hero-assets/radio-interference-localization-cover-v1.png'},
+   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map'},
   {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
    desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
-   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true,coverImage:'/hero-assets/microgrid-power-dispatch-cover-v1.png'},
+   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true},
   {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
    desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
-   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net',coverImage:'/hero-assets/frequency-conflict-resolution-cover-v1.png'},
+   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net'},
   {id:'p5',title:'SEM 广告投放策略优化',tag:'2026国赛E题',cat:'国赛专科',year:'2026',level:'高职',type:'数据分析',
    desc:'基于某公司 2025 年 SEM 投放数据构造关键词效益指标，把词划分为黄金 / 重点 / 潜力 / 问题四类，在预算约束下给出选词、出价与投放节奏最优策略。',
-   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter',coverImage:'/hero-assets/sem-ad-optimization-cover-v1.png'},
+   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter'},
   {id:'p6',title:'智能手机电池耗电建模',tag:'2026美赛A题',cat:'美赛MCM',year:'2026',level:'本科',type:'机理建模',
    desc:'建立锂电池 SOC 的连续时间模型，刻画屏幕亮度、处理器负载、网络活动与温度对耗电的影响，预测不同场景下的剩余可用时间并给出续航建议。',
-   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line',coverImage:'/hero-assets/smartphone-battery-cover-v1.png'},
+   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line'},
   {id:'p7',title:'太空电梯系统建立月球殖民地',tag:'2026美赛B题',cat:'美赛MCM',year:'2026',level:'本科',type:'优化决策',
    desc:'比较太空电梯三银河港、传统火箭与两者组合三种方案，计算运送 1 亿公吨物资到月球的时间表与成本，并分析系统失效、水需求与环境影响。',
-   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net',coverImage:'/hero-assets/space-elevator-moon-cover-v1.png'},
+   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net'},
   {id:'p8',title:'舞动明星的数据洞察',tag:'2026美赛C题',cat:'美赛MCM',year:'2026',level:'本科',type:'数据分析',
    desc:'依据各赛季评委分与淘汰结果反演每位选手的粉丝投票，比较排名法与百分比法对淘汰的影响，并设计一个更公平的投票机制。',
-   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter',coverImage:'/hero-assets/dancing-stars-insight-cover-v1.png'},
+   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter'},
   {id:'p9',title:'成功的体育管理',tag:'2026美赛D题',cat:'美赛ICM',year:'2026',level:'本科',type:'优化决策',
    desc:'为球队老板设计动态决策模型，随战绩与财务变化调整阵容招募与运营策略，量化门票定价、场馆投资等商业决策对球队利润与价值的影响。',
-   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart',coverImage:'/hero-assets/sports-management-cover-v1.png'},
+   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart'},
   {id:'p10',title:'被动式太阳能遮阳设计',tag:'2026美赛E题',cat:'美赛ICM',year:'2026',level:'本科',type:'机理建模',
    desc:'为 Sungrove 与 Borealis 两所大学设计被动太阳能遮阳方案，在建筑朝向、窗墙比与热惰性约束下预测太阳得热并优化供暖制冷能耗。',
-   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line',coverImage:'/hero-assets/passive-solar-shading-cover-v1.png'},
+   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line'},
   {id:'p11',title:'生成式 AI 的取舍',tag:'2026美赛F题',cat:'美赛ICM',year:'2026',level:'本科',type:'评价预测',
    desc:'选取 STEM、技工与艺术三类职业，建立数据驱动模型量化生成式 AI 的岗位替代与增强效应，并据此为不同类型高校给出课程调整建议。',
-   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar',coverImage:'/hero-assets/generative-ai-tradeoffs-cover-v1.png'}
+   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar'}
 ];
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
@@ -149,11 +149,8 @@ export function go(v){
 
 /* ================= 首页：轮播 ================= */
 export function pcardHTML(p){
-  var cover = p.coverImage
-    ? '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)+' 预览图" loading="lazy">'
-    : (COVER_ICON[p.cover]||COVER_ICON.chart);
   return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
-    '<div class="cover">'+cover+'</div>'+
+    '<div class="cover">'+(COVER_ICON[p.cover]||COVER_ICON.chart)+'</div>'+
     '<span class="ptag">'+
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
       esc(p.tag)+'</span>'+
@@ -2571,6 +2568,16 @@ export function doPaper(picked){
 }
 
 /* ---------- 右侧产物抽屉 ---------- */
+/* ~接入改动（2026-10-09）：通用文本抽屉 —— 产物卡点开走这里。
+   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。 */
+export function openArtifactView(title,sub,html){
+  state.drawerOpen=true; state.drawerType='artifact';
+  var d=$('drawer'); if(!d) return;
+  d.classList.add('on'); d.classList.remove('wide');
+  var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';
+  var b=$('drawer-body'); if(b) b.innerHTML=html||'';
+  var c=$('btn-drawer-close'); if(c) c.style.display='';
+}
 export function openArt(type,key){
   var m=ART[type];
   openDrawer(type,m.t,'点击左侧卡片查看 / 可手动收起');
@@ -3028,6 +3035,59 @@ function analysisHeadHTML(ref){
 /** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */
 function liveBoxHTML(){ return '<div class="lv-stream"></div>'; }
 
+/* ==================================================================
+   产物卡（Step3，2026-10-09）
+
+   跑完分析后往对话区追一张「智能体产物」卡：列出本会话 + 全部子会话
+   artifacts/ 下的**全部**文件（先不过滤），点一张进右侧抽屉看文本。
+
+   两个纪律：
+     · **不写内联 onclick**（bridge 是模板字符串，内联处理器里的引号会在生成期
+       被提前解义），参数一律走 data-* + 事件委托；
+     · **事件委托挂在外层容器上**：卡片墙是整块 innerHTML 重画的（点一次「刷新」
+       就重画一次），直接绑在卡片上的监听器会随节点一起消失，挂容器不会。
+   ================================================================== */
+
+/** 产物卡的容器（内部由 analysis 模块整块重画） */
+function artifactCardBoxHTML(){ return '<div class="art-card"></div>'; }
+
+/** 产物卡的事件委托：刷新按钮 / 点卡片看内容 */
+function bindArtifactCard(box,H,caseId){
+  box.addEventListener('click',function(ev){
+    var t=ev.target;
+    /* 从点击处往上找带 data-* 的那个节点（卡片是 button，刷新按钮也在里面） */
+    while(t && t!==box && !(t.getAttribute && (t.hasAttribute('data-path')||t.hasAttribute('data-art-refresh')))) t=t.parentNode;
+    if(!t || t===box || !t.getAttribute) return;
+    if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
+    var p=t.getAttribute('data-path'); if(!p) return;
+    H.artifactPreview(p,box,caseId).then(function(r){
+      if(r) openArtifactView(r.title,r.sub,r.html);
+    }).catch(function(){});
+  });
+}
+
+/**
+ * 往对话区追一张产物卡。
+ *
+ * 刷新时机 = **跑完这一下 + 用户手动点刷新**（2026-10-09 用户拍板）。
+ * 刻意不轮询：智能体写产物实测要二三十分钟，逐秒打接口只是白烧请求；
+ * 现在还没写完的，卡片上会如实写「可能还在写，过会儿点刷新再看」。
+ */
+function artifactCardBoot(caseId){
+  var H=getAnalysisHooks();
+  if(!H||!H.artifactMount) return;
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+artifactCardBoxHTML()+'</div></div>';
+  workHost().appendChild(el);
+  var box=el.querySelector('.art-card');
+  if(!box) return;
+  bindArtifactCard(box,H,caseId);
+  H.artifactMount(box,caseId);
+  H.artifactRefresh(box,caseId);
+  scrollBottomIfStick();
+}
+
 /**
  * 运行结束后把气泡**定格**成一条运行记录。
  *
@@ -3304,6 +3364,10 @@ export function analysisBoot(title,fromDetail,cb){
     if(timer) clearInterval(timer);
     sealRunBubble(el,liveBox,H);
     cb();
+    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物卡。
+       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，产物卡排在它们后面。
+       会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
+    artifactCardBoot(ref.caseId);
   }
   var skipBtn=el.querySelector('.an-skip');
   if(skipBtn) skipBtn.addEventListener('click',function(){ H.skip(); });

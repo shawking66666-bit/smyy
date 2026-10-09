@@ -877,7 +877,9 @@ public class AgentAssemblyService {
             // （LocalFilesystemWithShell 只在 env 非空时 clear+putAll），空表会让子进程
             // 直接继承后端进程的全部环境变量（含 API key 之类），那是必须避免的。
             Map<String, String> env = ShellEnvResolver.baseEnvironment();
-            LocalFilesystemWithShell upper = new LocalFilesystemWithShell(
+            // 会话级路径闸门（2026-10-09）：框架对绝对路径的放行范围是整个 agent 运行根，
+            // 任一任务都能读写别人会话的产物；子类收紧到「自己会话 + 同账号会话树 + .harness」。
+            LocalFilesystemWithShell upper = new SessionScopedShellFilesystem(
                     runtimeRoot,
                     LocalFsMode.ROOTED,
                     runtimePolicy,
@@ -886,7 +888,9 @@ public class AgentAssemblyService {
                     env,            // 仅 PATH，不透传宿主机环境
                     false,          // inheritEnv=false
                     nsFactory,      // SESSION 命名空间
-                    runtimeRoot);   // shell cwd：execute 的真实工作目录
+                    // shell cwd 传 null ⇒ 框架按 RuntimeContext 解析为本会话目录
+                    // （写死 runtimeRoot 会让 execute 的相对路径落到所有会话平铺的那一层）
+                    null);          // shell cwd：本会话目录
             // 定义区只读下层：PathPolicy 必须把 runtimeRoot 一并列入允许根——框架
             // OverlayFilesystem 合并 ls/read 时会对上下层同时求值，下层 LocalFilesystem 对
             // 「不在自己 allowed roots 内的绝对路径」抛 SecurityException 而非返回 not-found，
@@ -990,7 +994,7 @@ public class AgentAssemblyService {
                 @ToolParam(
                                 name = "working_directory",
                                 description =
-                                        "Working directory (relative to workspace root, optional)",
+                                        "Working directory (relative to your session directory, optional)",
                                 required = false)
                         String workingDirectory,
                 @ToolParam(

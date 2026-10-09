@@ -223,6 +223,28 @@ export interface PrototypeAnalysisHooks {
   /** 用户放弃这张表单（全局）—— 按取消收尾，不让那条 run 永远挂着 */
   gateCancel: () => void
   gateCancelQuestion: (qi: number) => void
+
+  /* ── 产物卡（2026-10-09）──────────────────────────────────────────────────
+     智能体写出的文件以前只在抽屉里按「分析 / 代码 / 论文」那几种固定档位看得到，
+     真实产物（`analysis_v1.0.md`、`truth/*.json`、用户传的附件…）根本没有入口。
+     这一组把**产物树**接到对话区：跑完分析后追一张「智能体产物」卡，列出本会话 +
+     全部子会话 `artifacts/` 下的全部文件（先不过滤），点一张进右侧抽屉看文本。
+
+     与实时通道同构：core 只管留一个空 div 并把事件委托交给桥接层，
+     画什么、拉什么全在 analysis 模块里（不碰原型那 162 个全局函数）。 */
+
+  /** 挂上产物卡容器（传 null 卸载）。caseId 在这里**冻结**，切任务后刷新也不会读错会话 */
+  artifactMount: (el: HTMLElement | null, caseId: string) => void
+  /** 拉一次产物树并重画；传容器以参数为准 */
+  artifactRefresh: (el?: HTMLElement | null, caseId?: string) => void
+  /** 清掉这张卡的记录 */
+  artifactReset: (el?: HTMLElement | null) => void
+  /** 取一个产物文件的预览（标题 / 副标题 / 正文 HTML）；拿不到返回 null */
+  artifactPreview: (
+    path: string,
+    el?: HTMLElement | null,
+    caseId?: string,
+  ) => Promise<{ title: string; sub: string; html: string } | null>
 }
 
 let analysisHooks: PrototypeAnalysisHooks | null = null

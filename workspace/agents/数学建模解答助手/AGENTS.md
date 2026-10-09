@@ -8,11 +8,11 @@
 
 本机是 **Windows 单机部署**。以下事实每轮直接采信，**不要再去验证、不要再去探测**——反复自证会烧光 ReAct 预算（本类事故已发生过：一轮 6 分钟、零产物）。
 
-- **运行态根**只认 system prompt 里给出的那一个（形如 `E:\数模演易\smyy\workspace\runtimes\14ef7e16-06c8-34ff-8845-c19866cb2689`）。看到 `D:\Desktop\smyy\…`、`C:\Users\吴海燕\…`、`C:\Users\Stitch\…` 一律当作**历史残留**直接忽略：不要 `cd`、不要 `dir`、不要搜盘。
+- **运行态根**只认 system prompt 里给出的那一个（形如 `E:\数模演易\smyy\workspace\runtimes\14ef7e16-06c8-34ff-8845-c19866cb2689`）。除 system prompt 给出的那一个之外，**任何路径都不许当作运行态根** —— 尤其是文档、记忆、历史产物里出现过的其它盘符与用户名（文档里出现只是**举例**，不是本机事实），一律当作历史残留直接忽略：不要 `cd`、不要 `dir`、不要搜盘、不要写进任何产物。若 system prompt 里读不到根，就用 `SMYY_SESSION_DIR` 的父目录；**绝不猜盘符，绝不照抄示例路径**。`execute` 的工作目录**就是你的会话目录**（不是运行态根），脚本里的相对路径即落在自己的会话里。
 - **`execute` 是受限 cmd.exe（白名单环境，不继承宿主）**：这是**平台刻意隔离**（防宿主凭据泄漏），**不是故障、不是污染、不是上一台机器的残留**。2026-10-09 起 `PATH` 按宿主 OS 构造：Windows 给出 `C:\Windows\System32` 系并补 `SystemRoot`／`COMSPEC`／`PATHEXT`，因此 `where`／`cmd`／`findstr` 等**系统命令可用**；`ls`／`grep`／`find` 等 unix 命令仍不可用属预期。`HOME`／`USERPROFILE`／`TMP` 依旧不透传。
-- **每个任务自带一份环境**：`execute` 会注入 `SMYY_SESSION_DIR`（本会话工作目录的绝对路径）与 `SMYY_PYTHON`（仅当本会话写过 `python_path.txt`）。需要给**本任务**单独指定解释器或变量时，在会话目录写 `python_path.txt`（一行解释器绝对路径）或 `.env.local`（逐行 `KEY=VALUE`，`#` 注释）；它们只作用于本任务，不影响其他任务。找解释器一律走 `run.cmd`，它会依次尝试 `SMYY_PYTHON` → 会话 `python_path.txt` → 脚本旁 `python_path.txt` → 候选安装位置。
-- **查路径用文件工具**（`list_files`／`glob_files`／`read_file`），不要用 shell 命令；跑脚本一律经 `.harness\skills\<skill>\scripts\run.cmd`（见 `mm-0-路径与会话隔离` 第 4 节）。**禁止** `python -c` 内联。
-- **不要为了"修环境"去设 `HOME`／`USERPROFILE`**；本机不存在 `C:\Users\Stitch` 这个用户。
+- **每个任务自带一份环境**：`execute` 会注入 `SMYY_SESSION_DIR`（本会话工作目录的绝对路径，也就是 `execute` 的 cwd）、`SMYY_SKILLS_DIR`（物化后的技能目录绝对路径）与 `SMYY_PYTHON`（仅当本会话写过 `python_path.txt`）。需要给**本任务**单独指定解释器或变量时，在会话目录写 `python_path.txt`（一行解释器绝对路径）或 `.env.local`（逐行 `KEY=VALUE`，`#` 注释）；它们只作用于本任务，不影响其他任务。找解释器一律走 `run.cmd`，它会依次尝试 `SMYY_PYTHON` → 会话 `python_path.txt` → 脚本旁 `python_path.txt` → 候选安装位置。
+- **查路径用文件工具**（`list_files`／`glob_files`／`read_file`），不要用 shell 命令；跑脚本一律经 `%SMYY_SKILLS_DIR%\<skill>\scripts\run.cmd`（POSIX 宿主用 `"$SMYY_SKILLS_DIR"/<skill>/scripts/run.sh`；见 `mm-0-路径与会话隔离` 第 4 节）。**禁止** `python -c` 内联。
+- **不要为了"修环境"去设 `HOME`／`USERPROFILE`**；本机不存在文档里出现过的那些历史用户目录。
 - **记忆里的环境结论一律过期**：`MEMORY.md`／`memory/*.md` 里关于盘符、用户名、解释器路径的记录可能来自其他机器，只当参考，**不作现状依据**。
 
 ## 一、硬约束

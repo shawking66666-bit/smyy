@@ -513,8 +513,10 @@ export async function uploadHeldNow(scope: AttachScope): Promise<string[]> {
   let failed = await uploadHeld(scope, threadOf(cur.caseId))
   if (failed.some(sessionMissing)) {
     /* 会话已被别的账号登记（换账号后残留的旧 threadId）→ 换一个会话再传一次。
-       不换的话这份文件永远传不上去，用户只看到一句没头没尾的「会话不存在」 */
-    failed = await uploadHeld(scope, rotateThread(cur.caseId))
+       不换的话这份文件永远传不上去，用户只看到一句没头没尾的「会话不存在」。
+       换会话同时意味着本任务早先传上去的附件也在旧会话里 —— 一并搬过来。 */
+    const fresh = rotateThread(cur.caseId)
+    failed = [...(await carryUploaded(fresh)), ...(await uploadHeld(scope, fresh))]
   }
   /* 这一轮 run 已经发过请求了吗？发过了，刚传上来的这份就不在那一轮里 —— 智能体读不到。
      记下来，让界面如实说清楚（否则用户只看到一个绿色的「已上传」，以为智能体已经看到） */
@@ -710,30 +712,85 @@ async function ensureSession(threadId: string): Promise<boolean> {
   }
 }
 
-/** 复用旧会话之前先确认归属；新会话没有 owner，不做额外探活。 */
-async function ownedThreadForRun(caseId: string): Promise<string> {
+/**
+ * 复用旧会话之前先确认归属；新会话没有 owner，不做额外探活。
+ *
+ * 返回值带 `rotated`：换过会话意味着旧会话里的 `@uploads/<存储名>` 引用全部作废
+ * （会话是文件可见性的边界），调用方据此把已上传的附件搬进新会话。
+ */
+async function ownedThreadForRun(
+  caseId: string,
+): Promise<{ threadId: string; rotated: boolean }> {
   const previous = readThreadMap()[caseId]
   const threadId = threadOf(caseId)
-  if (previous && !(await sessionOwnedByMe(threadId))) return rotateThread(caseId)
-  return threadId
+  if (previous && !(await sessionOwnedByMe(threadId))) {
+    return { threadId: rotateThread(caseId), rotated: true }
+  }
+  return { threadId, rotated: false }
+}
+
+/**
+ * 换会话后把已上传的附件搬过去。
+ *
+ * 会话是文件可见性的边界：旧会话里的 `@uploads/<存储名>` 在新会话里根本不存在，
+ * 提示词若照抄旧 ref，智能体会如实回「没有这份文件」。所以一旦换过会话，就用本地
+ * 留存的原始 `File` 在新会话里重传一份，并把 `heldUploaded` / `uploadedBlobs` 的键
+ * 一起换成新会话的 ref（旧 ref 从这里起作废）。
+ *
+ * 拿不到原始 `File` 的（刷新或换账号后本地已清空）无从搬运：那种情况下文件本就在
+ * 别的账号的会话里，按归属规则本账号也读不到 —— 只能请用户重传。
+ */
+async function carryUploaded(threadId: string): Promise<string[]> {
+  const failed: string[] = []
+  for (const scope of ['home', 'work'] as AttachScope[]) {
+    const entries = [...uploadedBlobs[scope].entries()]
+    if (!entries.length) continue
+    const next: CaseAttachment[] = []
+    const blobs = new Map<string, { file: File; kind: AttachKind }>()
+    for (const [, held] of entries) {
+      try {
+        const item = await uploadAttachment(AGENT_ID, threadId, held.file)
+        const id = item.ref || item.fileName
+        next.push({
+          attachment_id: id,
+          name: item.fileName,
+          media_type: held.file.type || 'application/octet-stream',
+          uploaded: true,
+          role: held.kind,
+        })
+        blobs.set(id, held)
+      } catch (e) {
+        failed.push(`「${held.file.name}」没能带进新会话：${e instanceof Error ? e.message : '未知原因'}`)
+      }
+    }
+    heldUploaded[scope] = next
+    uploadedBlobs[scope] = blobs
+  }
+  return failed
 }
 
 /**
  * 附件上路：先登记会话，确认这座会话是自己的，再上传。
  *
  * 返回真正落地的 threadId 与没能传上去的原因（空数组表示都成了）。
- * 没有任何待上传附件时直接返回，一次网络请求都不发 —— 老路径零额外调用。
+ * 没有待上传附件、也没换过会话时直接返回，一次网络请求都不发 —— 老路径零额外调用。
  *
  * **为什么要换 threadId**：会话被别的账号登记过时（换账号后 localStorage
  * 残留的旧映射），本账号既传不了附件也读不到产物。这时换一座全新会话是
  * 唯一出路；换完本轮 run 也跑在新会话里，不会再往别人的会话里写东西。
+ *
+ * **换过会话的附件必须搬过来**（`rotated`）：`ownedThreadForRun` 只换了 id，
+ * 早先传上去的那几个文件还在旧会话里 —— 不搬的话智能体看到的仍是「文件没有」。
  */
 async function prepareAttachments(
   caseId: string,
   threadId: string,
+  rotated = false,
 ): Promise<{ threadId: string; failed: string[] }> {
   const pending = heldFiles.home.length + heldFiles.work.length
-  if (!pending) return { threadId, failed: [] }
+  const carryable = uploadedBlobs.home.size + uploadedBlobs.work.size
+  /* 没待传的、也没有要搬的：老路径一次网络请求都不发 */
+  if (!pending && !(rotated && carryable)) return { threadId, failed: [] }
   /* ① 先把会话登记出来。新会话 owner 为空，这时探活必然 404，
         所以必须先登记、再问归属。登记不了（后端没起 / 超时）就到此为止，
         不能误判成「会话不属于我」而白换一座会话。 */
@@ -747,14 +804,17 @@ async function prepareAttachments(
     if (!(await ensureSession(fresh))) {
       return { threadId: fresh, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
     }
+    const moved = await carryUploaded(fresh)
     return {
       threadId: fresh,
-      failed: [...(await uploadHeld('home', fresh)), ...(await uploadHeld('work', fresh))],
+      failed: [...moved, ...(await uploadHeld('home', fresh)), ...(await uploadHeld('work', fresh))],
     }
   }
+  /* ③ 会话是自己的：换会话前已上传的那批补进当前会话 */
+  const moved = rotated ? await carryUploaded(threadId) : []
   return {
     threadId,
-    failed: [...(await uploadHeld('home', threadId)), ...(await uploadHeld('work', threadId))],
+    failed: [...moved, ...(await uploadHeld('home', threadId)), ...(await uploadHeld('work', threadId))],
   }
 }
 
@@ -1139,10 +1199,12 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
   /* 这一问的会话 id 要在第二个 then（等产物）里用，所以提到外面存一份 */
   let qThreadId = threadOf(qref.caseId)
 
-  const p = ownedThreadForRun(qref.caseId).then(async (threadId) => {
+  const p = ownedThreadForRun(qref.caseId).then(async ({ threadId }) => {
     qThreadId = threadId
     /* 单问是**独立会话**，全局那轮传上来的附件不在那里 —— 先把它传过去，
-       否则这一条的提示词只能写「附件清单为空」，智能体读不到任何材料。 */
+       否则这一条的提示词只能写「附件清单为空」，智能体读不到任何材料。
+       （换过会话也一样：attachmentsForQuestion 从本地原始 File 重传，
+        不依赖旧会话里的 ref，所以这里不需要另做搬运。） */
     const extra = await attachmentsForQuestion(threadId)
     const withAtt: CaseRef = extra.length ? { ...qref, attachments: [...qref.attachments, ...extra] } : qref
     return runProblemAnalysis(buildRequest(withAtt, only), {
@@ -1478,7 +1540,7 @@ export function start(c: CaseRef): Promise<void> {
      还是「未提供」，取决于这一步真的成了没有。传失败不中断流程：传上去几个
      算几个，原因如实带出去 */
   const p = ownedThreadForRun(c.caseId)
-    .then((threadId) => prepareAttachments(c.caseId, threadId))
+    .then(({ threadId, rotated }) => prepareAttachments(c.caseId, threadId, rotated))
     .then((prep) => {
       /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
          回写一次，让任务仓别再抱着一条后端不认的死会话 */

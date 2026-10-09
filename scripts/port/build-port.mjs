@@ -675,6 +675,29 @@ core = core.replace(
 )
 console.log('✅ 真实动画/代码通道已接入（regAnims / artBody×2 / drawerAnim / choosePick / openDrawer / renderRunActs / skipStep / pushLab）')
 
+// ── 产物卡（Step3）：通用文本抽屉（本轮新增） ──────────────────────────────
+
+/* core 里那个抽屉只认内置键：openDrawer(type,title,sub) 的内容由 artBody(type) 现算。
+   产物是**任意文件**，内容已在 TS 侧取好、只把 HTML 交进来，所以另开一个入口，
+   复用同一个抽屉外壳（含标题栏、遮罩、右上角关闭按钮）。 */
+const ARTIFACT_VIEW_ANCHOR = `export function openArt(type,key){`
+needUnique(core, ARTIFACT_VIEW_ANCHOR, 'openArt()')
+core = core.replace(
+  ARTIFACT_VIEW_ANCHOR,
+  `/* ~接入改动（2026-10-09）：通用文本抽屉 —— 产物卡点开走这里。\n` +
+    `   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。 */\n` +
+    `export function openArtifactView(title,sub,html){\n` +
+    `  state.drawerOpen=true; state.drawerType='artifact';\n` +
+    `  var d=$('drawer'); if(!d) return;\n` +
+    `  d.classList.add('on'); d.classList.remove('wide');\n` +
+    `  var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';\n` +
+    `  var b=$('drawer-body'); if(b) b.innerHTML=html||'';\n` +
+    `  var c=$('btn-drawer-close'); if(c) c.style.display='';\n` +
+    `}\n` +
+    ARTIFACT_VIEW_ANCHOR,
+)
+console.log('✅ 产物卡：通用文本抽屉已接入（openArtifactView）')
+
 // ── 顶层 IIFE 改成具名导出 ────────────────────────────────────────────────
 // 原型末尾有两处随文档自动执行的 IIFE（启动初始化、轮播拖拽接线）：
 //   (function init(){ ... })()            挂输入框事件、渲染轮播/筛选/网格
@@ -1121,6 +1144,59 @@ function analysisHeadHTML(ref){
 /** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */
 function liveBoxHTML(){ return '<div class="lv-stream"></div>'; }
 
+/* ==================================================================
+   产物卡（Step3，2026-10-09）
+
+   跑完分析后往对话区追一张「智能体产物」卡：列出本会话 + 全部子会话
+   artifacts/ 下的**全部**文件（先不过滤），点一张进右侧抽屉看文本。
+
+   两个纪律：
+     · **不写内联 onclick**（bridge 是模板字符串，内联处理器里的引号会在生成期
+       被提前解义），参数一律走 data-* + 事件委托；
+     · **事件委托挂在外层容器上**：卡片墙是整块 innerHTML 重画的（点一次「刷新」
+       就重画一次），直接绑在卡片上的监听器会随节点一起消失，挂容器不会。
+   ================================================================== */
+
+/** 产物卡的容器（内部由 analysis 模块整块重画） */
+function artifactCardBoxHTML(){ return '<div class="art-card"></div>'; }
+
+/** 产物卡的事件委托：刷新按钮 / 点卡片看内容 */
+function bindArtifactCard(box,H,caseId){
+  box.addEventListener('click',function(ev){
+    var t=ev.target;
+    /* 从点击处往上找带 data-* 的那个节点（卡片是 button，刷新按钮也在里面） */
+    while(t && t!==box && !(t.getAttribute && (t.hasAttribute('data-path')||t.hasAttribute('data-art-refresh')))) t=t.parentNode;
+    if(!t || t===box || !t.getAttribute) return;
+    if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
+    var p=t.getAttribute('data-path'); if(!p) return;
+    H.artifactPreview(p,box,caseId).then(function(r){
+      if(r) openArtifactView(r.title,r.sub,r.html);
+    }).catch(function(){});
+  });
+}
+
+/**
+ * 往对话区追一张产物卡。
+ *
+ * 刷新时机 = **跑完这一下 + 用户手动点刷新**（2026-10-09 用户拍板）。
+ * 刻意不轮询：智能体写产物实测要二三十分钟，逐秒打接口只是白烧请求；
+ * 现在还没写完的，卡片上会如实写「可能还在写，过会儿点刷新再看」。
+ */
+function artifactCardBoot(caseId){
+  var H=getAnalysisHooks();
+  if(!H||!H.artifactMount) return;
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+artifactCardBoxHTML()+'</div></div>';
+  workHost().appendChild(el);
+  var box=el.querySelector('.art-card');
+  if(!box) return;
+  bindArtifactCard(box,H,caseId);
+  H.artifactMount(box,caseId);
+  H.artifactRefresh(box,caseId);
+  scrollBottomIfStick();
+}
+
 /**
  * 运行结束后把气泡**定格**成一条运行记录。
  *
@@ -1397,6 +1473,10 @@ export function analysisBoot(title,fromDetail,cb){
     if(timer) clearInterval(timer);
     sealRunBubble(el,liveBox,H);
     cb();
+    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物卡。
+       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，产物卡排在它们后面。
+       会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
+    artifactCardBoot(ref.caseId);
   }
   var skipBtn=el.querySelector('.an-skip');
   if(skipBtn) skipBtn.addEventListener('click',function(){ H.skip(); });

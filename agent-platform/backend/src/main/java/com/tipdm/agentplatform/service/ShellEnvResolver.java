@@ -78,9 +78,10 @@ public final class ShellEnvResolver {
      * 把会话目录的 {@code .env.local} 与 {@code python_path.txt} 作为 shell 前缀注入命令 ——
      * 每个任务一份环境（各自的 PATH / PYTHONPATH / 解释器），互不影响。
      *
-     * <p>始终注入两个只读定位变量，供 skill 脚本使用：</p>
+     * <p>始终注入三个只读定位变量，供 skill 脚本使用：</p>
      * <ul>
-     *   <li>{@code SMYY_SESSION_DIR} —— 该会话的工作目录绝对路径；</li>
+     *   <li>{@code SMYY_SESSION_DIR} —— 该会话的工作目录绝对路径（也就是 execute 的 cwd）；</li>
+     *   <li>{@code SMYY_SKILLS_DIR} —— 物化后的技能目录绝对路径（{@code <运行态根>/.harness/skills}）；</li>
      *   <li>{@code SMYY_PYTHON} —— 会话目录 {@code python_path.txt} 的首个非空行（解释器绝对路径），
      *       文件不存在则不注入。</li>
      * </ul>
@@ -107,6 +108,17 @@ public final class ShellEnvResolver {
         }
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("SMYY_SESSION_DIR", sessionDir.toAbsolutePath().toString());
+        // 物化后的技能目录绝对路径（<运行态根>/.harness/skills）。
+        // execute 的 cwd 自 2026-10-09 起是本会话目录，`.harness\skills\...` 这种
+        // 「相对运行态根」的写法不再可用 —— 技能脚本一律经本变量拼绝对路径调用。
+        try {
+            vars.put("SMYY_SKILLS_DIR",
+                    sessionWorkspaceManager.resolveRuntimeRoot(agentId)
+                            .resolve(".harness").resolve("skills")
+                            .toAbsolutePath().toString());
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve skills dir for agent {}: {}", agentId, e.getMessage());
+        }
         Path pyFile = sessionDir.resolve("python_path.txt");
         if (Files.isRegularFile(pyFile)) {
             try {

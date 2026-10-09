@@ -52,6 +52,12 @@ import {
   takePicks,
   uploadHeldNow,
 } from '@/modules/analysis/flow'
+import {
+  artifactMount,
+  artifactPreview,
+  artifactRefresh,
+  artifactReset,
+} from '@/modules/analysis/artifact'
 
 export function createAnalysisHooks(): PrototypeAnalysisHooks {
   return {
@@ -107,5 +113,10 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
   gateSubmitQuestion: (qi, values) => gateSubmit('question', qi, values),
   gateCancel: () => gateCancel('global'),
   gateCancelQuestion: (qi) => gateCancel('question', qi),
+  /* 产物卡 —— 转发到 artifact 模块（拉树、画墙、预览都在那边） */
+  artifactMount,
+  artifactRefresh,
+  artifactReset,
+  artifactPreview,
 }
 }
