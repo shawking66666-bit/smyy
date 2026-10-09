@@ -837,12 +837,6 @@ public class AgentAssemblyService {
      */
     private static final class RuntimeLocalFilesystemSpec extends LocalFilesystemSpec {
 
-        /**
-         * shell 命令的 PATH：真实 shell 需要它才能解析 {@code python3} / {@code ls} 等命令名。
-         * 覆盖 macOS（含 /opt/homebrew）与 Linux 常见位置。
-         */
-        private static final String SHELL_PATH = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin";
-
         private final Path runtimeRoot;
         private final Path definitionDir;
 
@@ -860,7 +854,7 @@ public class AgentAssemblyService {
             // 只给 PATH：壳层环境必须**非空**才会被框架清空后重建
             // （LocalFilesystemWithShell 只在 env 非空时 clear+putAll），空表会让子进程
             // 直接继承后端进程的全部环境变量（含 API key 之类），那是必须避免的。
-            Map<String, String> env = Map.of("PATH", SHELL_PATH);
+            Map<String, String> env = ShellEnvResolver.baseEnvironment();
             LocalFilesystemWithShell upper = new LocalFilesystemWithShell(
                     runtimeRoot,
                     LocalFsMode.ROOTED,
@@ -948,8 +942,13 @@ public class AgentAssemblyService {
 
         private final AbstractSandboxFilesystem sandbox;
 
-        PlatformShellExecuteTool(AbstractSandboxFilesystem sandbox) {
+        /** 会话工作区解析：把会话目录 .env.local 作为 shell 前缀注入（每个任务一份环境，互不影响）。 */
+        private final SessionWorkspaceManager sessionWorkspaceManager;
+
+        PlatformShellExecuteTool(AbstractSandboxFilesystem sandbox,
+                                 SessionWorkspaceManager sessionWorkspaceManager) {
             this.sandbox = sandbox;
+            this.sessionWorkspaceManager = sessionWorkspaceManager;
         }
 
         /**
@@ -991,6 +990,10 @@ public class AgentAssemblyService {
                 effectiveCommand = commandWithWorkingDirectory(
                         wd, command, System.getProperty("os.name").toLowerCase().contains("win"));
             }
+
+            // 会话级环境覆盖（每个任务一份，互不影响）：会话目录下的 .env.local 作为 shell 前缀。
+            effectiveCommand = ShellEnvResolver.withSessionEnv(
+                    sessionWorkspaceManager, runtimeContext, effectiveCommand);
 
             int timeoutSeconds = timeout != null && timeout > 0 ? timeout : SHELL_EXECUTE_TIMEOUT_SECONDS;
             ExecuteResponse result = sandbox.execute(runtimeContext, effectiveCommand, timeoutSeconds);
@@ -1171,7 +1174,8 @@ public class AgentAssemblyService {
         // 模型显式传入的 timeout 仍然优先。注册后禁用框架同名工具避免覆盖。
         boolean platformShellEnabled = runtimeBackend instanceof AbstractSandboxFilesystem;
         if (platformShellEnabled) {
-            toolkit.registerTool(new PlatformShellExecuteTool((AbstractSandboxFilesystem) runtimeBackend));
+            toolkit.registerTool(new PlatformShellExecuteTool(
+                    (AbstractSandboxFilesystem) runtimeBackend, sessionWorkspaceManager));
         }
         // 默认模型：显式解析成 Model 实例（原因见 applyDefaultModel 的注释）。
         // 必须在链式配置前设好；后面若带凭证覆盖，仍是「后写生效」（见 doAssemble 里的 modelOverride）。

@@ -78,6 +78,7 @@ import type {
   RejectedFile,
 } from '@/modules/analysis/flow'
 import type { AnalysisPick } from '@/modules/analysis/render'
+import type { GateSpec, GateValues } from '@/modules/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
   /** 这道题该用哪份题面；没有可用题面返回 null（→ 不启用真实通道）
@@ -202,6 +203,26 @@ export interface PrototypeAnalysisHooks {
   liveCounters: (el?: HTMLElement | null) => { think: number; tools: number }
   /** 清掉实时块（换题、退出工作台） */
   liveReset: (el?: HTMLElement | null) => void
+
+  /* ── 闸门 / 人在环（2026-10-09）─────────────────────────────────────────────
+     平台的 ui_form_advanced / ui_gate 是 external 工具：模型一调，**run 就挂起**
+     等用户填表。早先这条路上核心段只把表单登记进沙箱的待确认存储、然后返回一句
+     「请到沙箱对话处理」—— 工作台对话区什么都没有，用户看到的就是「闸门回不到前端」。
+     现在表单的形状由 analysis 模块解析成一份平铺描述（GateSpec），core 只负责画成
+     卡片、把用户填的值送回去；填完后按**同一 (threadId, runId)** 续跑，所以对话区里
+     仍是同一条气泡、同一段实时输出。 */
+
+  /** 全局那次 run 挂起的闸门；没有返回 null */
+  gateGlobal: () => GateSpec | null
+  /** 第 qi 问深挖挂起的闸门；没有返回 null */
+  gateQuestion: (qi: number) => GateSpec | null
+  /** 用户填完并提交（全局） */
+  gateSubmit: (values: GateValues) => void
+  /** 用户填完并提交（第 qi 问） */
+  gateSubmitQuestion: (qi: number, values: GateValues) => void
+  /** 用户放弃这张表单（全局）—— 按取消收尾，不让那条 run 永远挂着 */
+  gateCancel: () => void
+  gateCancelQuestion: (qi: number) => void
 }
 
 let analysisHooks: PrototypeAnalysisHooks | null = null

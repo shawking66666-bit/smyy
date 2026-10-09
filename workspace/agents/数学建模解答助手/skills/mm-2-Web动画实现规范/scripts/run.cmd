@@ -52,6 +52,34 @@ set "RUN="
 set "FULL="
 set "ANY="
 
+rem ---- 0) session-scoped override (from platform shell env) --------------
+rem  The platform injects SMYY_PYTHON when the task wrote
+rem  <session>/python_path.txt, and always injects SMYY_SESSION_DIR.
+rem  Takes precedence over the skill-local python_path.txt below.
+if defined SMYY_PYTHON if exist "%SMYY_PYTHON%" (
+  "%SMYY_PYTHON%" -c "import sys" >nul 2>&1
+  if not errorlevel 1 (
+    set "RUN=%SMYY_PYTHON%"
+    echo [run.cmd] interpreter from SMYY_PYTHON: %SMYY_PYTHON%
+  ) else (
+    echo [run.cmd] SMYY_PYTHON is broken; ignoring it.
+  )
+)
+if defined RUN goto invoke
+
+if defined SMYY_SESSION_DIR if exist "%SMYY_SESSION_DIR%\python_path.txt" (
+  set "OVERRIDE="
+  set /p OVERRIDE=<"%SMYY_SESSION_DIR%\python_path.txt"
+  set "OVERRIDE=!OVERRIDE:"=!"
+  if defined OVERRIDE if exist "!OVERRIDE!" (
+    "!OVERRIDE!" -c "import sys" >nul 2>&1
+    if not errorlevel 1 (
+      set "RUN=!OVERRIDE!"
+      echo [run.cmd] interpreter from session python_path.txt: !OVERRIDE!
+    )
+  )
+)
+if defined RUN goto invoke
 rem ---- 1) explicit override file -------------------------------------------
 if exist "%HERE%python_path.txt" (
   set "OVERRIDE="

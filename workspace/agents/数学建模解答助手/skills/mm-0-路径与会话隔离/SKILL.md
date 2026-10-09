@@ -7,6 +7,8 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 路径约定的**唯一权威来源**。其它文件（AGENTS.md、子智能体定义、其它 Skill）一律引用本文，不得复制或改写规则。
 
+> **先读 `AGENTS.md` 的「本机环境事实」一节**：shell 的 `PATH`／`HOME` 缺失是平台**刻意隔离**，属预期行为，不要试图"修复"，也不要据此判定"环境损坏／被污染／是上一台机器的残留"。历史盘符（`D:\Desktop\…`、`C:\Users\吴海燕\…`、`C:\Users\Stitch\…`）一律忽略。
+
 ## 一、两个值从哪来（不要猜、不要 echo）
 
 | 值 | 读哪里 | 形如 |
@@ -39,7 +41,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 ### 4.1 找脚本：用文件工具，不要依赖 shell 命令
 
-平台的 `execute` 是**受限 cmd.exe**（实测）：`find` / `ls` / `where` / `grep` / `bash` **都不可用**，`PATH` 被固定成 macOS/Linux 路径（`/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin`）。查路径要用**文件工具**——它们走 overlay 文件系统，不受 shell 限制：
+平台的 `execute` 是**受限 cmd.exe**（实测）：白名单环境、不继承宿主（防凭据泄漏）。`PATH` 已按宿主 OS 构造 —— Windows 下有 `C:\Windows\System32` 系与 `SystemRoot`／`COMSPEC`／`PATHEXT`，`where`／`dir`／`findstr` 可用；`ls`／`grep`／`find`／`bash` 等 unix 命令仍不可用属预期。这是平台**刻意隔离**，不是故障。
 
 - 首选 `glob_files(pattern="**/render_animation.py")`，命中即得脚本目录；
 - 或 `list_files(".harness/skills")`、cmd 下 `dir /b ".harness\skills"`。
@@ -67,6 +69,7 @@ sh <MM2_SCRIPTS>/run.sh <脚本名.py> [参数...]
 - **先判断宿主类型**：`execute` 能跑 `dir /b` 就是 Windows，能跑 `ls` 就是 POSIX。选错包装脚本会直接报"命令找不到"。
 - 首次运行若提示缺依赖 → 跑 `run.cmd install_deps.py`（或 `sh run.sh install_deps.py`）补齐。
 - 两个包装脚本都支持**覆盖文件**：在 `scripts/` 下放一个 `python_path.txt`（一行 = 解释器绝对路径），优先级最高；不生效或路径无效时自动回退到候选探测。
+- **每个任务可自带解释器**：把一行解释器绝对路径写进**本会话目录**的 `python_path.txt`（**不要**写进 `scripts/`，那是三个子智能体共用的），平台执行 `execute` 时会注入 `SMYY_PYTHON`，`run.cmd`／`run.sh` **优先采用**它。同一会话目录下的 `.env.local`（逐行 `KEY=VALUE`，`#` 注释）可再补环境变量；二者都只影响本任务，不干扰其他会话。此外平台总会注入 `SMYY_SESSION_DIR`（本会话目录的绝对路径），可直接引用。
 - 包装脚本也失败时，才回退到"手工指定解释器绝对路径"，并把 `--version` 与原始报错一并上报。
 
 **占位符规则**：文档里出现的 `<运行态根>`、`<自身会话目录>`、`<MM2_SCRIPTS>`、`<MM2_ACCEPT>` 都表示**运行时填入的真实值**，禁止把尖括号原样传给工具。

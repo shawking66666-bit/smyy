@@ -39,10 +39,19 @@ export interface WorkTask {
   /** 对话区 HTML 快照 */
   stream: string
   /**
+   * 这条任务的**会话键**（形如 `user-3z12ft` / `2026-C`）。
+   *
+   * 开题那一刻由页面外壳算一次并记下（那时附件暂存区一定是对的），此后一律按它
+   * 查会话，不再重新推导 —— 暂存区是内存态，刷新或切视图就没
+   * （2026-10-09 修：正是它把暂停/删除逼到回落一条 404 的死会话）。
+   */
+  caseId: string
+  /**
    * 这条任务在平台后端那边的**会话 id**（形如 main-xxxxxxxx-…）。
    *
-   * 由页面外壳按「题号/题面」向分析通道问出来（`threadIdForTask`），不在这里算 ——
-   * 会话映射的 owner 是 analysis/flow，两边各写一份必然分叉。
+   * 由页面外壳按「题号/题面」向分析通道问出来（`threadIdForTask`），并由分析通道
+   * 在真正落地时回写（`setThreadLandedSink`）—— 会话映射的 owner 是 analysis/flow，
+   * 两边各写一份必然分叉。
    * 空串 = 这条任务还没跑过真实 run（后端没有它的会话），暂停/删除就只能改本地。
    */
   threadId: string
@@ -123,6 +132,8 @@ function coerce(v: unknown): WorkTask | null {
     updatedAt: at,
     stage: typeof o.stage === 'string' ? o.stage : '',
     stream: typeof o.stream === 'string' ? o.stream : '',
+    /* 升级前的老任务没有这个字段 —— 留空串，暂停/删除会回落到按题面现算那条路 */
+    caseId: typeof o.caseId === 'string' ? o.caseId : '',
     threadId: typeof o.threadId === 'string' ? o.threadId : '',
     paused: o.paused === true,
   }
@@ -192,6 +203,7 @@ export function beginTask(init: { title: string; protoId: string; fromDetail: bo
     updatedAt: now,
     stage: '',
     stream: '',
+    caseId: '',
     threadId: '',
     paused: false,
   }
@@ -258,6 +270,17 @@ export function saveStage(id: string, stage: string): void {
 export function setTaskThread(id: string, threadId: string): void {
   if (!threadId) return
   patchTask(id, { threadId })
+}
+
+/**
+ * 记下这条任务的会话键。
+ *
+ * 只在开题那一刻写一次（那时题面/附件都在手上，算得准），此后暂停/删除一律
+ * 按它查会话 —— 不再重新推导。空值直接忽略，不覆盖已有的。
+ */
+export function setTaskCase(id: string, caseId: string): void {
+  if (!caseId) return
+  patchTask(id, { caseId })
 }
 
 /** 暂停 / 继续：只改标记，真正的后端中断由调用方先做完再来打标 */

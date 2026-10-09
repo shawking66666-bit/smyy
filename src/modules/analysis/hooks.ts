@@ -14,6 +14,9 @@ import {
   codeNote,
   dropRejected,
   failureText,
+  gateCancel,
+  gateOf,
+  gateSubmit,
   globalHasQuestion,
   hasProblemFile,
   hasQuestionRun,
@@ -97,5 +100,12 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
   liveActive,
   liveCounters,
   liveReset,
+  /* 闸门（HITL）—— 表单画在对话区，值回送到挂起的那条 run */
+  gateGlobal: () => gateOf('global'),
+  gateQuestion: (qi) => gateOf('question', qi),
+  gateSubmit: (values) => gateSubmit('global', 0, values),
+  gateSubmitQuestion: (qi, values) => gateSubmit('question', qi, values),
+  gateCancel: () => gateCancel('global'),
+  gateCancelQuestion: (qi) => gateCancel('question', qi),
 }
 }

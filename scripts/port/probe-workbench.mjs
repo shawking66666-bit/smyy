@@ -10,8 +10,11 @@
  *   D. 开第二条任务：两条任务都出现在左侧栏
  *   E. 从左侧栏切回第一条：容器换回第一条那个，**不串台**
  *   F. 刷新：#/work 不再掉回首页
- *   G. 暂停 / 继续：行的副标题变「已暂停」、按钮文案变「继续」，再点能恢复
- *   H. 删除：两步确认（第一次点只变文案），删掉后该行消失、前台切到剩下那条
+ *   G. 暂停 / 继续：行的副标题变「已暂停」、按钮文案变「继续」，再点能恢复；
+ *   G2. 并且**在对端点上真打到后端**（CDP 网络层看请求，带真实非空会话 id）——
+ *       UI 变了而后端一次没收到，正是早先那个「暂停按钮不管用」的 bug
+ *   H. 删除：两步确认（第一次点只变文案），删掉后该行消失、前台切到剩下那条；
+ *   H2. 同样验证 clear 端点真的被打到
  *   I. 空任务仓直开 #/work：落到首页并把 URL 收成 #/；全流程无未捕获异常
  *
  * ⚠️ 注入脚本里的 localStorage.clear() 只在**首个文档**跑（sessionStorage 打标记）——
@@ -118,8 +121,44 @@ async function newPage() {
   const cdp = new CDP(ws)
   await cdp.send('Runtime.enable')
   await cdp.send('Page.enable')
+  /* Network 只用来**观察**请求（不拦截）—— G/H 组要证「暂停/删除真的打到了后端」，
+     光看 UI 文案变化证明不了（早先的 bug 正是「UI 变了、后端一次都没收到」） */
+  await cdp.send('Network.enable')
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: TOKEN_SRC })
   return cdp
+}
+
+/**
+ * 从 CDP 事件里筛出打给控制端点的请求。
+ *
+ * `tail` 传 '/interrupt'（暂停）或 '/clear'（删除）；
+ * 端点形状：`/api/agents/{agentId}/sessions/{sessionId}/{interrupt|clear}`。
+ */
+function controlCalls(cdp, tail) {
+  const out = []
+  for (const e of cdp.events) {
+    if (e.method !== 'Network.requestWillBeSent') continue
+    const url = e.params?.request?.url || ''
+    if (!url.includes(tail)) continue
+    const m = url.match(/\/sessions\/([^/]+)\/(?:interrupt|clear)/)
+    out.push({ url, sessionId: m ? decodeURIComponent(m[1]) : '' })
+  }
+  return out
+}
+
+/** 当前账号的「caseId → threadId」映射表里的全部会话 id */
+async function threadMapIds(cdp) {
+  return evaluate(
+    cdp,
+    `(() => {
+       try {
+         const uid = localStorage.getItem('user_id') || ''
+         const raw = localStorage.getItem('smyy.analysis_thread_map' + (uid ? '.' + uid : '')) || '{}'
+         const m = JSON.parse(raw)
+         return Object.values(m || {}).filter((v) => typeof v === 'string' && v)
+       } catch (e) { return [] }
+     })()`,
+  )
 }
 
 async function evaluate(cdp, expression) {
@@ -269,7 +308,9 @@ try {
 
   /* ── B. 思考过程折叠条 ─────────────────────────────────────────────── */
   let found = null
-  const deadline = Date.now() + 75_000
+  /* 窗口给足：真机后端冷启动时，第一条思考事件偶尔要到 80s 后才到
+     （2026-10-09 实测 75s 会假红；live 探针那侧 100s 就能等到） */
+  const deadline = Date.now() + 120_000
   while (Date.now() < deadline) {
     const cur = await evaluate(cdp, SNAP)
     if (cur.folds > 0) {
@@ -349,6 +390,17 @@ try {
   check('G 点得到「暂停」', p1 === 1, `clickAct=${p1}`)
   check('G 行副标题变成「已暂停」', (s.sideMetas[s.sideNames.findIndex((n) => n.includes('工厂'))] || '').startsWith('已暂停'), s.sideMetas.join(' | '))
   check('G 按钮文案变成「继续」', (s.sideActs[s.sideNames.findIndex((n) => n.includes('工厂'))] || '').startsWith('继续'), s.sideActs.join(' | '))
+
+  /* G2. 「暂停」必须真的打到后端 —— 只看 UI 文案变化证明不了什么。
+         早先的 bug 就是「行变了、后端一次都没收到」：点暂停时拿不到会话 id（空串），
+         interruptSession('') 直接 return false，一条请求都不发。 */
+  const gCalls = controlCalls(cdp, '/interrupt')
+  const gIds = [...new Set(gCalls.map((c) => c.sessionId))]
+  const mapIds = await threadMapIds(cdp)
+  check('G2 点暂停真的打了后端 interrupt 端点', gCalls.length >= 1, `${gCalls.length} 次`)
+  check('G2 interrupt 带着真实会话 id（修复前是空串 → 一条都不发）', gIds.length >= 1 && gIds.every((id) => id.startsWith('main-')), gIds.join(' | ') || '(无)')
+  check('G2 打的会话能在会话映射表里找到（不是瞎编的 id）', gIds.length >= 1 && gIds.every((id) => mapIds.includes(id)), `映射表 ${mapIds.length} 条：${mapIds.join(' | ')}`)
+
   const p2 = await evaluate(cdp, clickAct('工厂', '继续'))
   await sleep(1200)
   s = await evaluate(cdp, SNAP)
@@ -360,9 +412,24 @@ try {
   s = await evaluate(cdp, SNAP)
   check('H 第一次点「删除」只是变成「确认删除」', d1 === 1 && (s.sideActs[s.sideNames.findIndex((n) => n.includes('工厂'))] || '').includes('确认删除'), s.sideActs.join(' | '))
   const d2 = await evaluate(cdp, clickAct('工厂', '确认删除'))
-  await sleep(3500)
+  /* 后端 clear 要先中断在跑的 run，再删产物目录 / 状态行 / 归属行 —— 耗时随会话大小波动，
+     固定 sleep 会假红（2026-10-09 实测 3.5s 不够）。等行真的消失（最多 20s）再断言。 */
+  {
+    const dd = Date.now() + 20_000
+    while (Date.now() < dd) {
+      s = await evaluate(cdp, SNAP)
+      if (!s.sideNames.some((n) => n.includes('工厂'))) break
+      await sleep(500)
+    }
+  }
   s = await evaluate(cdp, SNAP)
   check('H 第二次点才真删：行消失', d2 === 1 && !s.sideNames.some((n) => n.includes('工厂')), `rows=${s.sideCount} → ${s.sideNames.join(' | ')}`)
+
+  /* H2. 「删除」同样要真的打到后端 —— 否则只是本地少了一行，后端会话还活着 */
+  const cCalls = controlCalls(cdp, '/clear')
+  const cIds = [...new Set(cCalls.map((c) => c.sessionId))]
+  check('H2 点确认删除真的打了后端 clear 端点', cCalls.length >= 1, `${cCalls.length} 次`)
+  check('H2 clear 带着真实会话 id', cIds.length >= 1 && cIds.every((id) => id.startsWith('main-')), cIds.join(' | ') || '(无)')
   check('H 任务仓里也少了一条', s.taskCount === 1, `count=${s.taskCount}`)
   check('H 删的是前台那条 → 自动切到剩下那条', s.work && s.workTitle.includes('共享单车'), `title=${(s.workTitle || '').slice(0, 20)}`)
 

@@ -50,6 +50,18 @@ has_deps() {
 
 RUN=""
 
+# ---- 0) session-scoped override (from platform shell env) ------------------
+if [ -z "$RUN" ] && [ -n "${SMYY_PYTHON:-}" ] && can_run "$SMYY_PYTHON"; then
+  RUN="$SMYY_PYTHON"
+  echo "[run.sh] interpreter from SMYY_PYTHON: $SMYY_PYTHON"
+fi
+if [ -z "$RUN" ] && [ -n "${SMYY_SESSION_DIR:-}" ] && [ -f "$SMYY_SESSION_DIR/python_path.txt" ]; then
+  SPY=$(head -n 1 "$SMYY_SESSION_DIR/python_path.txt" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  if [ -n "$SPY" ] && can_run "$SPY"; then
+    RUN="$SPY"
+    echo "[run.sh] interpreter from session python_path.txt: $SPY"
+  fi
+fi
 # ---- 1) explicit override file ---------------------------------------------
 OVERRIDE_FILE="$HERE/python_path.txt"
 if [ -f "$OVERRIDE_FILE" ]; then

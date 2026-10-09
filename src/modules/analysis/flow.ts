@@ -74,6 +74,7 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/modules/analysis/types'
+import type { GateSpec, GateValues } from '@/modules/analysis/gate'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 
@@ -388,6 +389,20 @@ export interface RejectedFile {
 }
 const heldRejected: Record<AttachScope, RejectedFile[]> = { home: [], work: [] }
 
+/**
+ * 已上传附件的原始 `File`（按 attachment_id 存）。
+ *
+ * 为什么非留不可：`uploadHeld` 成功后文件就被移出待上传区、`File` 随之失去引用；
+ * 而**单问深挖跑在独立会话（`-q1`..`-q4`）**，智能体的文件工具锚定在本会话目录 ——
+ * 全局那次传上去的文件在那一问的会话里根本不存在，只能重传一份过去。
+ * 没有原始 File 就没法重传，于是提示词里只能写「未提供」，用户看到的就是
+ * 「我明明传了，它却读不到」。
+ */
+const uploadedBlobs: Record<AttachScope, Map<string, { file: File; kind: AttachKind }>> = {
+  home: new Map(),
+  work: new Map(),
+}
+
 /** 选文件：先过白名单与体积，通过的留下来（kind 记录它算题目还是附件） */
 export function holdFiles(
   scope: AttachScope,
@@ -468,6 +483,8 @@ export async function removeHeld(scope: AttachScope, key: string): Promise<void>
   const hit = heldUploaded[scope].find((a) => a.attachment_id === key)
   if (!hit) return
   heldUploaded[scope] = heldUploaded[scope].filter((a) => a.attachment_id !== key)
+  /* 原始 File 一并丢掉 —— 单问深挖重传时不该再带上已经撤掉的这份 */
+  uploadedBlobs[scope].delete(key)
   if (!state.current) return
   try {
     /* key 是附件 ref（`@uploads/<存储名>`），删除端点要的是 uploads 目录下的真实文件名 */
@@ -546,6 +563,8 @@ export function rerun(): void {
 export function beginProblem(): void {
   heldUploaded.home = []
   heldUploaded.work = []
+  uploadedBlobs.home.clear()
+  uploadedBlobs.work.clear()
   state.attachFailure = ''
 }
 
@@ -561,6 +580,7 @@ export function resetHeld(scope?: AttachScope): void {
     heldFiles[s] = []
     heldUploaded[s] = []
     heldRejected[s] = []
+    uploadedBlobs[s].clear()
   }
 }
 
@@ -580,17 +600,20 @@ export async function uploadHeld(scope: AttachScope, threadId: string): Promise<
       const f = job.file
       try {
         const item = await uploadAttachment(AGENT_ID, threadId, f)
+        const id = item.ref || item.fileName
         heldUploaded[scope].push({
           /* 后端上传响应只有 fileName / ref（没有 fileId —— 类型里的 fileId 是理想化字段，
              实测恒为 undefined）。ref 形如 `@uploads/<uuid>-<ascii 名>`，后端自己说它就是
              「用户消息里应携带的引用文本」，所以拿它当附件 id：提示词里智能体可以照抄引用。
              删的时候再去掉 `@uploads/` 前缀（删除端点要的是真实文件名）。 */
-          attachment_id: item.ref || item.fileName,
+          attachment_id: id,
           name: item.fileName,
           media_type: f.type || 'application/octet-stream',
           uploaded: true,
           role: job.kind,
         })
+        /* 原始 File 留一份 —— 单问深挖要在自己的会话里重传（见 uploadedBlobs 的说明） */
+        uploadedBlobs[scope].set(id, { file: f, kind: job.kind })
         /* 传成一个摘一个 —— 而不是开头把待上传区清空：清空的话上传过程中
            附件条会空掉，用户看不见「上传中」，只会看到东西先消失再出现 */
         heldFiles[scope] = heldFiles[scope].filter((x) => x !== job)
@@ -735,6 +758,56 @@ async function prepareAttachments(
   }
 }
 
+/**
+ * 单问深挖要用的附件 —— 把本任务**已经传过**的文件再传一份进这一问自己的会话。
+ *
+ * 为什么必须重传：会话是文件可见性的边界（智能体的文件工具锚定在本会话目录），
+ * 全局那轮落在 `uploads/` 里的文件在 `-qN` 会话里根本不存在。早先只把附件清单
+ * 写进提示词、文件没过去，智能体只能如实回「附件清单为空」—— 用户看到的就是
+ * 「我明明传了，它却读不到」。
+ *
+ * 会话是新的（第一次进这一问）时先按附件通道的硬规矩 `ensureSession` 把它登记出来，
+ * 否则上传必然 404「会话不存在」。
+ *
+ * 传不上去的照样列进清单，但 `uploaded:false` —— 提示词那边会写「本次未随请求
+ * 提供内容」。宁可如实说没给，也不能让智能体以为手上真有这份文件。
+ */
+async function attachmentsForQuestion(threadId: string): Promise<CaseAttachment[]> {
+  const jobs: Array<{ file: File; kind: AttachKind }> = []
+  for (const scope of ['home', 'work'] as AttachScope[]) {
+    for (const a of heldUploaded[scope]) {
+      const hit = uploadedBlobs[scope].get(a.attachment_id)
+      if (hit) jobs.push(hit)
+    }
+  }
+  if (!jobs.length) return []
+  const missing = (j: { file: File; kind: AttachKind }): CaseAttachment => ({
+    attachment_id: j.file.name,
+    name: j.file.name,
+    media_type: j.file.type || 'application/octet-stream',
+    uploaded: false,
+    role: j.kind,
+  })
+  if (!(await ensureSession(threadId))) return jobs.map(missing)
+
+  const out: CaseAttachment[] = []
+  for (const j of jobs) {
+    try {
+      const item = await uploadAttachment(AGENT_ID, threadId, j.file)
+      out.push({
+        attachment_id: item.ref || item.fileName,
+        name: item.fileName,
+        media_type: j.file.type || 'application/octet-stream',
+        uploaded: true,
+        role: j.kind,
+      })
+    } catch {
+      out.push(missing(j))
+    }
+  }
+  return out
+}
+
 /* ── 运行态 ─────────────────────────────────────────────────────────────── */
 
 const state = {
@@ -762,6 +835,61 @@ const state = {
    * 「智能体还在写产物」和「模型正在回话」对用户是两种不同的等待。
    */
   harvesting: false,
+  /** 全局那次 run 挂起的闸门（等用户填表），没有就是 null */
+  gate: null as GateSlot | null,
+}
+
+/* ── 闸门（HITL）：把「智能体在等你填表」这件事交到页面上 ────────────────────
+   平台侧闸门（ui_form_advanced / ui_gate）是 external 工具：模型一调，run 就挂起，
+   等人提交后按同一 (threadId, runId) 续跑。站点这边要做两件事：
+     ① 把挂起的表单交给对话区渲染成卡片（`gateOf` → 桥接层画卡）；
+     ② 用户填完把值送回 await 中的那条 run（`gateSubmit` → resolve）。
+   所以这里是「一个 promise 的两个头」：flow 持有 resolver，页面持有规范化的表单描述。
+   一个任务同时最多只有一张挂起的闸门（run 是串行发起的），故全局/单问各存一个槽。 */
+
+interface GateSlot {
+  spec: GateSpec
+  resolve: (values: GateValues | null) => void
+}
+
+/** 取某个作用域当前的挂起闸门（没有返回 null） */
+export function gateOf(scope: 'global' | 'question', qi = 0): GateSpec | null {
+  const slot = scope === 'global' ? state.gate : qRuns.get(qi)?.gate ?? null
+  return slot ? slot.spec : null
+}
+
+/** 用户提交了表单 —— 把值送回那条挂起的 run，它按同一 runId 续跑 */
+export function gateSubmit(scope: 'global' | 'question', qi: number, values: GateValues): void {
+  closeGate(scope, qi, values)
+}
+
+/** 用户点了「取消」—— 按取消收尾，不让那条 run 永远挂着 */
+export function gateCancel(scope: 'global' | 'question', qi = 0): void {
+  closeGate(scope, qi, null)
+}
+
+function closeGate(scope: 'global' | 'question', qi: number, values: GateValues | null): void {
+  const slot = scope === 'global' ? state.gate : qRuns.get(qi)?.gate ?? null
+  if (!slot) return
+  if (scope === 'global') state.gate = null
+  else {
+    const r = qRuns.get(qi)
+    if (r) r.gate = null
+  }
+  slot.resolve(values)
+}
+
+/** 把所有挂起的闸门都放掉（暂停任务 / 重新开题时用），否则 promise 永远挂着 */
+function cancelGates(): void {
+  const global = state.gate
+  state.gate = null
+  if (global) global.resolve(null)
+  for (const r of qRuns.values()) {
+    const slot = r.gate
+    if (!slot) continue
+    r.gate = null
+    slot.resolve(null)
+  }
 }
 
 /* ── 单问深挖：一问一次 run ─────────────────────────────────────────────── */
@@ -787,6 +915,8 @@ interface QuestionRun {
   inflight: Promise<void> | null
   /** 流已关、正在等产物落盘（与全局那份同义） */
   harvesting: boolean
+  /** 这一问挂起的闸门（等用户填表），没有就是 null */
+  gate: GateSlot | null
 }
 
 const qRuns = new Map<number, QuestionRun>()
@@ -803,6 +933,7 @@ function qRun(qi: number): QuestionRun {
       skipped: false,
       inflight: null,
       harvesting: false,
+      gate: null,
     }
     qRuns.set(qi, r)
   }
@@ -956,6 +1087,8 @@ export function skipQuestion(qi: number): void {
   r.skipped = true
   r.failure = '你选择了跳过等待'
   r.status = 'failed'
+  /* 卡在闸门上等填表时也要放掉，否则那条 run 挂着不走、气泡一直转圈 */
+  if (r.gate) closeGate('question', qi, null)
 }
 
 /**
@@ -1003,17 +1136,30 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
 
   const runId = `run-${crypto.randomUUID()}`
   const startedAt = r.startedAt
+  /* 这一问的会话 id 要在第二个 then（等产物）里用，所以提到外面存一份 */
+  let qThreadId = threadOf(qref.caseId)
 
-  const p = ownedThreadForRun(qref.caseId).then((threadId) => runProblemAnalysis(buildRequest(qref, only), {
-    threadId,
-    runId,
-    only,
-    timeoutMs: QUESTION_WAIT_MS,
-    since: startedAt - 2000,
-    onProgress: (prog) => {
-      r.progress = prog
-    },
-    onEvent: (ev) => liveFeed(ev, liveBox),
+  const p = ownedThreadForRun(qref.caseId).then(async (threadId) => {
+    qThreadId = threadId
+    /* 单问是**独立会话**，全局那轮传上来的附件不在那里 —— 先把它传过去，
+       否则这一条的提示词只能写「附件清单为空」，智能体读不到任何材料。 */
+    const extra = await attachmentsForQuestion(threadId)
+    const withAtt: CaseRef = extra.length ? { ...qref, attachments: [...qref.attachments, ...extra] } : qref
+    return runProblemAnalysis(buildRequest(withAtt, only), {
+      threadId,
+      runId,
+      only,
+      timeoutMs: QUESTION_WAIT_MS,
+      since: startedAt - 2000,
+      onProgress: (prog) => {
+        r.progress = prog
+      },
+      onEvent: (ev) => liveFeed(ev, liveBox),
+      /* 智能体发闸门时把表单交给对话区渲染，等用户填完再续跑同一条 run */
+      onGate: (spec) => new Promise((resolve) => {
+        r.gate = { spec, resolve }
+      }),
+    })
   })
     .then(async (outcome) => {
       /* 与全局 start() 同一套：流关了不等于活干完，产物没到就接着等 */
@@ -1022,7 +1168,7 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
       if (r.skipped || outcome.failureNote) return outcome
       r.harvesting = true
       try {
-        const late = await harvestUntil(qref.caseId, threadId, startedAt - 5000, () => r.skipped)
+        const late = await harvestUntil(qref.caseId, qThreadId, startedAt - 5000, () => r.skipped)
         if (late) return late
         return {
           ...outcome,
@@ -1033,7 +1179,7 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
       } finally {
         r.harvesting = false
       }
-    }))
+    })
     .then((outcome) => {
       r.outcome = outcome
       settle(r, outcome)
@@ -1188,6 +1334,8 @@ export function skip(): void {
   state.skipped = true
   state.failure = '你选择了跳过等待'
   state.status = 'failed'
+  /* 正卡在闸门上等填表时也要放掉，否则这条 run 挂着不走 */
+  if (state.gate) closeGate('global', 0, null)
 }
 
 /**
@@ -1203,13 +1351,21 @@ export function skip(): void {
  * 在原会话上再发一条消息就是新一轮 run，上一轮已落盘的产物照旧读得到。
  */
 export function suspend(): void {
-  if (state.status !== 'running') {
-    state.skipped = true
-    return
-  }
   state.skipped = true
-  state.failure = '你暂停了这个任务'
-  state.status = 'failed'
+  if (state.status === 'running') {
+    state.failure = '你暂停了这个任务'
+    state.status = 'failed'
+  }
+  /* 单问深挖是**独立的运行态**（qRuns）：只停全局那一份的话，用户暂停时
+     真正在跑的那一问会继续空转等产物（harvestUntil 的上限是 40 分钟）。 */
+  for (const r of qRuns.values()) {
+    if (r.status !== 'running') continue
+    r.skipped = true
+    r.failure = '你暂停了这个任务'
+    r.status = 'failed'
+  }
+  /* 卡在闸门上等填表的 run 也要放掉，否则那条 promise 一直挂着、对话区永远在转圈 */
+  cancelGates()
 }
 
 /**
@@ -1225,8 +1381,68 @@ export function suspend(): void {
  * 这种任务的「暂停/删除」就只作用于本地）。
  */
 export function threadIdForTask(protoId: string, title: string, fromDetail: boolean): string {
-  const c = resolveCase(protoId || null, title || '', !!fromDetail)
-  return c ? threadOf(c.caseId) : ''
+  const caseId = resolveCaseIdFor(protoId, title, fromDetail)
+  if (!caseId) return ''
+  /* ⚠ 只读，**不建会话**（2026-10-09 修）。
+     原先是 `threadOf(caseId)`：它顺手把 caseId 写进映射表并生成一条新 threadId。于是
+     `start()` 里 `ownedThreadForRun` 读到的 previous 恒为非空，对这条**刚建、后端还不认识**
+     的会话探活必然 404，判成「别人的会话」而 `rotateThread` —— 每开一道新题都白建一条死会话，
+     而任务仓里记的正是它（暂停/删除打上去必然 404，实测见 probe-pause）。 */
+  return readThreadMap()[caseId] || ''
+}
+
+/**
+ * 这条任务该用哪个 caseId —— **纯计算，不碰会话**。
+ *
+ * 给页面外壳在「开题那一刻」算一次、存进任务仓用：那一刻附件暂存区一定是对的，
+ * 之后无论刷新还是切视图都还能按它查出会话（2026-10-09 修）。
+ * 算不出（题面太短、或只有题目文件但暂存区已空）返回空串。
+ */
+export function resolveCaseIdFor(protoId: string, title: string, fromDetail: boolean): string {
+  const c = resolveCase(protoId || null, title || '', !!fromDetail, !fromDetail && hasProblemFile('home'))
+  return c ? c.caseId : ''
+}
+
+/**
+ * 某个 caseId 在后端**已经存在**的全部会话 id（全局那次 + 四问深挖各一条）。
+ *
+ * 为什么暂停/删除必须按这一组来打：单问深挖跑在独立会话（`-q1`..`-q4`），
+ * 用户点「暂停」时真正在烧模型的那条很可能就是某一问 —— 只中断全局那次，
+ * 界面说「已暂停」、后端还在跑，正是用户报的那个毛病。
+ *
+ * 入口是 **caseId 本身**（而不是题面）：不重算、不看内存暂存区，因此刷新之后
+ * 暂停/删除照样查得动。只取映射表里已有的，绝不 `threadOf()` 新建 —— 那会凭空
+ * 造出四条没人认领的会话，中断接口只能拿到 404，反倒把真失败掩盖成含糊提示。
+ */
+export function threadIdsForCase(caseId: string): string[] {
+  if (!caseId) return []
+  const map = readThreadMap()
+  const ids: string[] = []
+  const take = (key: string): void => {
+    const tid = map[key]
+    if (tid && !ids.includes(tid)) ids.push(tid)
+  }
+  take(caseId)
+  for (let qi = 0; qi < 4; qi += 1) take(questionCaseId(caseId, qi))
+  return ids
+}
+
+export function threadIdsForTask(protoId: string, title: string, fromDetail: boolean): string[] {
+  return threadIdsForCase(resolveCaseIdFor(protoId, title, fromDetail))
+}
+
+/**
+ * 「这一轮真正落地用了哪座会话」的回写口。
+ *
+ * 为什么需要：会话 id 的最终决定权在 `start()` 里（`ownedThreadForRun` 可能换过），
+ * 而任务仓是**页面外壳**的地盘。两边各存一份必然分叉 —— 实测任务仓那份是一条
+ * 后端从未登记过的死会话，暂停/删除打上去 404（见 probe-pause）。
+ * 由本模块在拿到落地会话后回调一次，外壳据此把任务仓纠正过来。
+ */
+let onThreadLanded: ((caseId: string, threadId: string) => void) | null = null
+
+export function setThreadLandedSink(fn: ((caseId: string, threadId: string) => void) | null): void {
+  onThreadLanded = fn
 }
 
 /**
@@ -1264,6 +1480,9 @@ export function start(c: CaseRef): Promise<void> {
   const p = ownedThreadForRun(c.caseId)
     .then((threadId) => prepareAttachments(c.caseId, threadId))
     .then((prep) => {
+      /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
+         回写一次，让任务仓别再抱着一条后端不认的死会话 */
+      onThreadLanded?.(c.caseId, prep.threadId)
       if (prep.failed.length) state.attachFailure = prep.failed.join('；')
       const withAtt: CaseRef = {
         ...c,
@@ -1285,6 +1504,10 @@ export function start(c: CaseRef): Promise<void> {
         },
         /* 事件流原样交给 live 模块 —— 对话区靠它实时画思考/工具/正文 */
         onEvent: (ev) => liveFeed(ev, liveBox),
+        /* 智能体发闸门时把表单交给对话区渲染，等用户填完再按同一 runId 续跑 */
+        onGate: (spec) => new Promise((resolve) => {
+          state.gate = { spec, resolve }
+        }),
       }).then(async (outcome) => {
         /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
            注意：**这不代表活干完了**，异步编排型智能体的产物还要再等（见下） */
@@ -1418,6 +1641,8 @@ export function reset(): void {
  */
 export function resetRuns(): void {
   reset()
+  /* 上一条任务挂着的闸门必须放掉，否则切走之后那张卡片还留在别条任务的对话里 */
+  cancelGates()
   qRuns.clear()
   state.current = null
   state.startedAt = 0

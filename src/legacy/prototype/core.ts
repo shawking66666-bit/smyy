@@ -211,61 +211,38 @@ export function installCarouselDrag(){
   var v=document.getElementById('car-view');
   var tr=document.getElementById('car-track');
   if(!v||!tr) return;
-  var down=false, sx=0, lastX=0, lastTime=0, velocity=0, moved=false;
-  var dragDx=0;
-  var rubber=0.28;
-  var wrapIndex=function(i){
-    if(carMax<=0) return 0;
-    return ((i%(carMax+1))+(carMax+1))%(carMax+1);
-  };
-  var renderDrag=function(dx){
-    var raw=carIdx*carStep-dx;
-    var min=0, max=carMax*carStep;
-    if(raw<min) raw=raw+(min-raw)*rubber;
-    if(raw>max) raw=raw-(raw-max)*rubber;
-    tr.style.transform='translateX('+(-raw)+'px)';
-  };
-  var finishDrag=function(){
-    var distance=dragDx;
-    var target=Math.round((carIdx*carStep-distance)/carStep);
-    var fling=Math.abs(velocity)>0.45;
-    if(fling && Math.abs(distance)<carStep*0.5) target=carIdx+(velocity<0?1:-1);
-    carIdx=wrapIndex(target);
-    tr.classList.remove('grabbing');
-    carRender();
-    if(state.view==='home') startCarousel();
-  };
+  var down=false, sx=0, moved=false;
   v.addEventListener('mouseenter',stopCarousel);
-  v.addEventListener('mouseleave',function(){ if(!down&&state.view==='home') startCarousel(); });
-  v.addEventListener('pointerdown',function(e){
-    if(e.pointerType==='mouse'&&e.button!==0) return;
-    down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
-    tr.classList.add('grabbing'); stopCarousel();
-    try{ v.setPointerCapture(e.pointerId); }catch(err){}
+  v.addEventListener('mouseleave',function(){ if(state.view==='home') startCarousel(); });
+  tr.addEventListener('mousedown',function(e){
+    if(e.button!==0) return;
+    down=true; moved=false; sx=e.clientX; tr.classList.add('grabbing'); stopCarousel();
   });
-  v.addEventListener('pointermove',function(e){
+  window.addEventListener('mousemove',function(e){
     if(!down) return;
-    var now=Date.now(), dx=e.clientX-sx, dt=now-lastTime;
+    var dx=e.clientX-sx;
     if(Math.abs(dx)>4) moved=true;
-    if(dt>0) velocity=(e.clientX-lastX)/dt;
-    lastX=e.clientX; lastTime=now; dragDx=dx;
-    renderDrag(dx);
-    if(moved) e.preventDefault();
+    tr.style.transform='translateX('+(-carIdx*carStep+dx)+'px)';
   });
-  var release=function(e){
+  window.addEventListener('mouseup',function(e){
     if(!down) return;
-    if(e.pointerId!==undefined){
-      try{ v.releasePointerCapture(e.pointerId); }catch(err){}
-    }
-    down=false;
-    finishDrag();
-  };
-  v.addEventListener('pointerup',release);
-  v.addEventListener('pointercancel',release);
+    down=false; tr.classList.remove('grabbing');
+    var dx=e.clientX-sx;
+    if(Math.abs(dx)>48) carMove(dx<0?1:-1); else carRender();
+    startCarousel();
+  });
   /* 拖动过程中松手会触发卡片的 click，这里拦截掉 */
   tr.addEventListener('click',function(e){
     if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; }
   },true);
+  /* 触屏滑动 */
+  var tx=0;
+  v.addEventListener('touchstart',function(e){ tx=e.touches[0].clientX; stopCarousel(); },{passive:true});
+  v.addEventListener('touchend',function(e){
+    var dx=(e.changedTouches[0].clientX-tx);
+    if(Math.abs(dx)>40) carMove(dx<0?1:-1);
+    startCarousel();
+  },{passive:true});
   window.addEventListener('resize',function(){ carMeasure(); carRender(); });
 }
 
@@ -3062,6 +3039,9 @@ function sealRunBubble(el,liveBox,H){
   /* 认这个气泡自己的实时容器 —— 任务仓把对话分区之后，「当前容器」可能已经是
      别条任务的了，问全局状态会答错 */
   var keep=H.liveActive?H.liveActive(liveBox):false;
+  /* 气泡里挂着闸门卡就不能删：智能体只发了思考/工具、还没写正文时 liveActive 为假，
+     这时把气泡删掉等于把用户唯一能填表的入口删掉 —— 那条 run 会永远挂着 */
+  if(!keep && el.querySelector('.gate-card')) keep=true;
   if(!keep){ el.remove(); return false; }
   if(H.liveRender) H.liveRender(liveBox);
   var head=el.querySelector('.an-head');
@@ -3070,6 +3050,224 @@ function sealRunBubble(el,liveBox,H){
      直接清掉，免得一条「正文」气泡还顶着「正在读题并生成分析」的标题 */
   if(head) head.innerHTML='';
   return true;
+}
+
+/* ==================================================================
+   智能滚动（2026-10-09）
+
+   读题气泡每 700ms 重画一次进度，早先那里是无条件 scrollBottom() —— 于是
+   智能体一边输出、用户一边被拽回底部，前面的内容根本看不了。现在改成
+   「粘底才跟随」：本来就贴着底部才跟着走；往上翻过就停手，用户自己滑回
+   底部后自动恢复跟随。
+
+   判据只看一件事：scrollTop 有没有**变小**（用户往上滚）。不用
+   「距底部多少像素」判，是因为内容变高同样会触发 scroll 事件，那种情况
+   不是用户操作，把它算进去会让跟随莫名其妙地关掉。
+   ================================================================== */
+function stickEl(){
+  var st=$('stream');
+  if(!st) return null;
+  if(!st.__smyyStickBound){
+    st.__smyyStickBound=true;
+    st.addEventListener('scroll',function(){
+      var top=st.scrollTop;
+      if(typeof st.__smyyTop==='number' && top<st.__smyyTop-4) st.__smyyStick=false;
+      else if(st.scrollHeight-top-st.clientHeight<120) st.__smyyStick=true;
+      st.__smyyTop=top;
+    },{passive:true});
+  }
+  return st;
+}
+function scrollBottomIfStick(){
+  var st=stickEl();
+  if(!st) return;
+  if(st.__smyyStick===false) return;   /* 用户正在看前面的内容，别动他的视口 */
+  st.scrollTop=st.scrollHeight;
+  st.__smyyStick=true;
+  st.__smyyTop=st.scrollTop;
+}
+
+/* ==================================================================
+   闸门卡片（HITL，2026-10-09）
+
+   平台的 ui_form_advanced / ui_gate 是 external 工具：模型一调，run 就挂起等人
+   填表。表单形状由 analysis 模块解析成 GateSpec（平铺字段描述），这里只负责
+   画成卡片、把用户填的值送回挂起的那条 run —— 填完按同一 (threadId, runId) 续跑，
+   所以对话区里仍是同一条气泡、同一段实时输出。
+
+   两个纪律：
+     · **不写内联 onclick**（bridge 是模板字符串，内联处理器里的引号会被提前解义），
+       一律用 data-* + addEventListener；
+     · 提交/取消后卡片**留在对话里**当记录（加 .done），不再被 700ms 轮询重画掉。
+   ================================================================== */
+
+/** 字段初始值 → 文本 */
+function gateInitText(f){
+  var v=f&&f.initialValue;
+  if(v===undefined||v===null) return '';
+  if(Array.isArray(v)) return '';
+  return String(v);
+}
+/** 这个选项是不是初始选中的（多选看数组，单选看相等） */
+function gateInitChecked(f,option){
+  var v=f&&f.initialValue;
+  if(Array.isArray(v)) for(var i=0;i<v.length;i++) if(String(v[i])===String(option)) return true;
+  return v!==undefined&&v!==null&&String(v)===String(option);
+}
+
+/** 一个字段的 HTML。所有控件都带 data-key，提交时按它取值 */
+function gateFieldHTML(f){
+  var head='<span>'+esc(f.label||f.key)+(f.required?'<em>*</em>':'')+'</span>';
+  var attrs=' data-key="'+esc(f.key)+'"'+(f.required?' data-req="1"':'');
+  var i,o;
+  if(f.kind==='radio-group'||f.kind==='checkbox-group'){
+    var type=f.kind==='checkbox-group'?'checkbox':'radio';
+    var opts='';
+    for(i=0;i<f.options.length;i++){
+      o=f.options[i];
+      opts+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="'+type+'"'+attrs+
+        ' value="'+esc(o)+'"'+(gateInitChecked(f,o)?' checked':'')+'><span>'+esc(o)+'</span></label>';
+    }
+    return '<label class="gate-field">'+head+'<div class="gate-opts">'+opts+'</div></label>';
+  }
+  if(f.kind==='select'){
+    var list='<option value="">请选择</option>';
+    for(i=0;i<f.options.length;i++){
+      o=f.options[i];
+      list+='<option value="'+esc(o)+'"'+(gateInitText(f)===o?' selected':'')+'>'+esc(o)+'</option>';
+    }
+    return '<label class="gate-field">'+head+'<select'+attrs+'>'+list+'</select></label>';
+  }
+  if(f.kind==='textarea'){
+    return '<label class="gate-field">'+head+'<textarea rows="3"'+attrs+
+      ' placeholder="'+esc(f.placeholder||'')+'">'+esc(gateInitText(f))+'</textarea></label>';
+  }
+  var input='<input type="'+(f.kind==='number'?'number':'text')+'"'+attrs+
+    (f.kind==='number'?' data-num="1"':'')+
+    (typeof f.min==='number'?' min="'+f.min+'"':'')+
+    (typeof f.max==='number'?' max="'+f.max+'"':'')+
+    (typeof f.step==='number'?' step="'+f.step+'"':'')+
+    ' value="'+esc(gateInitText(f))+'" placeholder="'+esc(f.placeholder||'')+'">';
+  return '<label class="gate-field">'+head+input+'</label>';
+}
+
+/** 整张卡片的 HTML */
+function gateCardHTML(g){
+  var fields='';
+  for(var i=0;i<g.fields.length;i++) fields+=gateFieldHTML(g.fields[i]);
+  return '<div class="gate-card" data-gate="'+esc(g.interruptId)+'">'+
+    '<div class="gate-t"><i></i>'+esc(g.title)+'</div>'+
+    (g.message?'<p class="gate-m">'+esc(g.message)+'</p>':'')+
+    '<div class="gate-f">'+fields+'</div>'+
+    '<div class="gate-acts">'+
+      '<button class="abtn gh" data-act="cancel">取消</button>'+
+      '<button class="abtn pri" data-act="submit">'+esc(g.submitLabel)+'</button>'+
+    '</div>'+
+    '<p class="gate-note">填完点提交，智能体会接着往下做 —— 它是在等你这一步。</p>'+
+  '</div>';
+}
+
+/** 从卡片上读出用户填的值（多选是数组，数字转 Number） */
+function gateReadValues(card){
+  var out={}, nodes=card.querySelectorAll('[data-key]');
+  for(var i=0;i<nodes.length;i++){
+    var el=nodes[i], k=el.getAttribute('data-key');
+    if(!k) continue;
+    if(el.type==='checkbox'){
+      if(!Array.isArray(out[k])) out[k]=[];
+      if(el.checked) out[k].push(el.value);
+    }else if(el.type==='radio'){
+      if(el.checked) out[k]=el.value;
+    }else if(el.getAttribute('data-num')==='1'){
+      out[k]=el.value===''?'':Number(el.value);
+    }else{
+      out[k]=el.value;
+    }
+  }
+  return out;
+}
+
+/** 必填项为空就拦下来 —— 提交一份缺字段的答复，智能体只能再来问一次 */
+function gateMissing(card){
+  var nodes=card.querySelectorAll('[data-req="1"]');
+  for(var i=0;i<nodes.length;i++){
+    var el=nodes[i], k=el.getAttribute('data-key');
+    if(el.type==='checkbox'){
+      var picked=card.querySelectorAll('input[type=checkbox][data-key="'+k+'"]:checked');
+      if(!picked.length) return k;
+    }else if(el.type==='radio'){
+      if(!card.querySelector('input[type=radio][data-key="'+k+'"]:checked')) return k;
+    }else if(!String(el.value||'').trim()){
+      return k;
+    }
+  }
+  return '';
+}
+
+/** 提交/取消后把卡片定格：留在对话里当记录，不再被轮询重画 */
+function gateFreeze(card,note){
+  card.className='gate-card done';
+  card.setAttribute('data-locked','1');
+  var old=card.querySelector('.gate-note');
+  if(old) old.textContent=note;
+}
+
+function bindGateCard(card,g,scope,qi,H){
+  /* 选中态描边（不用 :has()，老一点的浏览器也能对上） */
+  card.addEventListener('change',function(ev){
+    var t=ev.target;
+    if(!t||!t.getAttribute) return;
+    var key=t.getAttribute('data-key');
+    if(!key) return;
+    var group=card.querySelectorAll('input[data-key="'+key+'"]');
+    for(var i=0;i<group.length;i++){
+      var lab=group[i].closest('.gate-opt');
+      if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
+    }
+  });
+  card.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(!t||t.tagName!=='BUTTON') return;
+    var act=t.getAttribute('data-act');
+    if(!act) return;
+    if(act==='cancel'){
+      gateFreeze(card,'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
+      if(scope==='global') H.gateCancel(); else H.gateCancelQuestion(qi);
+      return;
+    }
+    if(act!=='submit') return;
+    var missing=gateMissing(card);
+    if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
+    var values=gateReadValues(card);
+    gateFreeze(card,'已提交，智能体继续处理…');
+    if(scope==='global') H.gateSubmit(values); else H.gateSubmitQuestion(qi,values);
+  });
+}
+
+/**
+ * 对账式挂闸门：每 700ms 看一眼「这条气泡所属的那次 run 有没有挂起的闸门」。
+ * 有就画卡（已画过同一张就跳过），没有就把还没提交过的卡片收掉。
+ */
+function syncGate(host,scope,qi,H){
+  var box=host.querySelector('.gate-card');
+  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在对话里当记录 */
+  var g=null;
+  if(scope==='global'){ if(H.gateGlobal) g=H.gateGlobal(); }
+  else if(H.gateQuestion) g=H.gateQuestion(qi);
+  if(!g){ if(box) box.remove(); return; }
+  if(box){
+    if(box.getAttribute('data-gate')===g.interruptId) return;
+    box.remove();
+  }
+  /* 挂进气泡的**内容流**（.txt），不能挂在 .msg 上 —— 那个是 flex 行（头像 + 气泡），
+     挂上去卡片会跑到气泡**右边**去，看着像突然多出一列侧栏 */
+  var mount=host.querySelector('.txt')||host;
+  var wrap=document.createElement('div');
+  wrap.innerHTML=gateCardHTML(g);
+  var card=wrap.firstChild;
+  mount.appendChild(card);
+  bindGateCard(card,g,scope,qi,H);
+  scrollBottomIfStick();
 }
 
 /**
@@ -3119,9 +3317,11 @@ export function analysisBoot(title,fromDetail,cb){
     var head=el.querySelector('.an-head');
     if(head&&!done) head.innerHTML=analysisHeadHTML(ref);
     if(H.liveRender) H.liveRender(liveBox);
+    syncGate(el,'global',0,H);
     attachStripSync('home');
     attachStripSync('work');
-    scrollBottom();
+    /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
+    scrollBottomIfStick();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上 */
@@ -3209,7 +3409,9 @@ export function analysisBootQuestion(qi,cb){
     var head=el.querySelector('.an-head');
     if(head&&!done) head.innerHTML=analysisQHeadHTML(qi);
     if(H.liveRender) H.liveRender(liveBox);
-    scrollBottom();
+    syncGate(el,'question',qi,H);
+    /* 粘底才滚 —— 这一问要跑 20 分钟，用户更难忍受被反复拽到底部 */
+    scrollBottomIfStick();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：如实说这一问没拿到，不拿写死内容顶 */

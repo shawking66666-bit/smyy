@@ -298,7 +298,15 @@ import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 import { useUserStore } from '@/modules/auth/stores/user'
 import { createAnalysisHooks } from '@/modules/analysis/hooks'
-import { currentCase, suspend, threadIdForTask } from '@/modules/analysis/flow'
+import {
+  currentCase,
+  resolveCaseIdFor,
+  setThreadLandedSink,
+  suspend,
+  threadIdForTask,
+  threadIdsForCase,
+  threadIdsForTask,
+} from '@/modules/analysis/flow'
 import { builtinProblem } from '@/modules/analysis/data/problemStatement'
 import { createAnimationHooks } from '@/modules/animation/hooks'
 import { createCodegenHooks } from '@/modules/codegen/hooks'
@@ -313,6 +321,7 @@ import {
   saveStream,
   selectTask,
   setPaused,
+  setTaskCase,
   setTaskThread,
   shortTitle,
   tasks as workTasks,
@@ -431,11 +440,41 @@ setPrototypeWorkHooks({
   currentId: () => workCurrentId.value,
   begin: (init) => {
     const t = beginTask(init)
-    /* 会话 id 现在就能问出来 —— resolveCase + threadOf 对同一入参是确定性的，
-       start() 稍后用的正是同一条。先登记上，「暂停 / 删除」就不必依赖 flow 的
-       当前状态（用户完全可能在操作一条后台任务）。 */
+    /* 开题这一刻把**会话键**记下来 —— 附件与题面都还在手上，算得准；此后暂停/删除
+       一律按它查会话，不再重新推导（内存暂存区一刷新就没了）。
+       ⚠ 2026-10-09 修：这里原来只有 setTaskThread(threadIdForTask(...))，而当时
+       threadIdForTask 会顺手**新建**一条会话 → start() 里 ownedThreadForRun
+       读到的 previous 恒非空 → 对这条刚建、后端还不认识的会话探活必然 404 → 判成
+       「别人的会话」而 rotateThread。结果每开一道新题都白建一条死会话，任务仓记的
+       正是它，暂停/删除打上去 404（实测 probe-pause：请求打到 main-bdbc1d63，后端 404）。
+       会话 id 本身改由 start() 真正落地后回写（见下面的 setThreadLandedSink）。 */
+    setTaskCase(t.id, resolveCaseIdFor(init.protoId, init.title, init.fromDetail))
     setTaskThread(t.id, threadIdForTask(init.protoId, init.title, init.fromDetail))
   },
+})
+
+/**
+ * 真正落地用的会话 id 由分析通道回报（start() 里 ownedThreadForRun /
+ * prepareAttachments 都可能换过会话）。
+ *
+ * 按 caseId 认领任务，多任务并行时不会串台；一条都没认领到（任务仓里 caseId 为空，
+ * 比如升级前留下的老任务）就兜给前台那条。
+ */
+setThreadLandedSink((caseId, threadId) => {
+  if (!threadId) return
+  let hit = false
+  for (const t of workTasks.value) {
+    if (t.caseId && t.caseId === caseId) {
+      setTaskThread(t.id, threadId)
+      hit = true
+    }
+  }
+  if (hit) return
+  const id = workCurrentId.value
+  if (id) {
+    setTaskCase(id, caseId)
+    setTaskThread(id, threadId)
+  }
 })
 
 /** 左侧任务栏的界面时钟：15 秒一跳，只为让「进行中」的小圆点自己灭掉 */
@@ -500,19 +539,38 @@ async function togglePauseTask(id: string): Promise<void> {
   }
   busyTask.value = id
   try {
-    /* 会话 id 按「题号 + 题面」现问一次：换账号时分析通道会 rotateThread，
-       任务仓里存的那份可能已经过期 */
-    const fromFlow = threadIdForTask(t.protoId, t.title, t.fromDetail)
-    const sid = fromFlow || t.threadId
-    if (sid && sid !== t.threadId) setTaskThread(id, sid)
-    if (!sid) {
+    /* 会话 id 两个来源合并：
+       ① 任务仓里那个**会话键**（开题时记下，刷新/切视图都不丢）—— 主来源；
+       ② 现按题面重算一次 —— 只为兼容升级前的老任务（那些没有 caseId）。
+       ⚠ 必须取**本题全部会话**（全局那次 + 四问深挖各一条）：真正在烧模型的
+       往往正是某一问 —— 单问深挖跑在独立的 -qN 会话里，只中断全局那次会出现
+       「界面说已暂停、后端还在跑」。 */
+    const fromFlow = [...new Set([
+      ...threadIdsForCase(t.caseId),
+      ...threadIdsForTask(t.protoId, t.title, t.fromDetail),
+    ])]
+    const sids = fromFlow.length ? fromFlow : t.threadId ? [t.threadId] : []
+    if (sids.length && sids[0] !== t.threadId) setTaskThread(id, sids[0])
+    if (!sids.length) {
       if (id === workCurrentId.value) suspend()
       toastTip('已暂停（这条任务还没在后端建会话，只停了本地等待）')
       return
     }
-    const stopped = await interruptSession(sid)
+    let stopped = 0
+    let failed = 0
+    for (const sid of sids) {
+      try {
+        if (await interruptSession(sid)) stopped += 1
+      } catch {
+        failed += 1
+      }
+    }
     if (id === workCurrentId.value) suspend()
-    toastTip(stopped ? '已暂停：后端这一轮已中断' : '已暂停（后端这一轮本来就没在跑）')
+    toastTip(stopped
+      ? '已暂停：后端这一轮（含单问深挖）已中断'
+      : failed
+        ? '已停住本地等待；后端中断没成功（' + failed + ' 个会话）'
+        : '已暂停（后端这几条本来就没在跑）')
   } catch (e) {
     if (id === workCurrentId.value) suspend()
     toastTip('已停住本地等待；后端中断没成功（' + (e instanceof Error ? e.message : '未知原因') + '）')
@@ -537,6 +595,9 @@ function askDropTask(id: string): void {
  * 后端那步调的是「POST /sessions/{sid}/clear」：先中断在跑的 run，再删产物目录 / 状态行 /
  * 归属行（不可逆）。会话 id 为空的（题面太短、还没建过会话）就只删本地。
  * 后端失败也照样删本地 —— 否则用户会卡在一条删不掉的任务上；失败原因如实说一句。
+ *
+ * ⚠ **本题全部会话都要清**（全局那次 + 四问深挖各一条）：只清全局那次的话，
+ * 某一问的 run 还在后台烧模型、产物目录也还在 —— 用户看到的正是「删了它还在跑」。
  */
 async function dropWorkTask(id: string): Promise<void> {
   if (busyTask.value) return
@@ -544,13 +605,24 @@ async function dropWorkTask(id: string): Promise<void> {
   dropAsk.value = ''
   if (!t) return
   const wasCurrent = workCurrentId.value === id
-  const sid = threadIdForTask(t.protoId, t.title, t.fromDetail) || t.threadId
-  if (sid) {
+  /* 与「暂停」同一口径：任务仓的会话键优先，现算只兜升级前的老任务 */
+  const fromFlow = [...new Set([
+    ...threadIdsForCase(t.caseId),
+    ...threadIdsForTask(t.protoId, t.title, t.fromDetail),
+  ])]
+  const sids = fromFlow.length ? fromFlow : t.threadId ? [t.threadId] : []
+  if (sids.length) {
     busyTask.value = id
+    let failed = 0
     try {
-      await clearSession(sid)
-    } catch (e) {
-      toastTip('后端会话没清掉（' + (e instanceof Error ? e.message : '未知原因') + '），已只删本地任务')
+      for (const sid of sids) {
+        try {
+          await clearSession(sid)
+        } catch {
+          failed += 1
+        }
+      }
+      if (failed) toastTip('有 ' + failed + ' 个会话没清掉，已只删本地任务')
     } finally {
       busyTask.value = ''
     }

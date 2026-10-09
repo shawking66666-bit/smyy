@@ -16,8 +16,9 @@
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/modules/sandbox/api/agui'
 import { fetchArtifactContent, fetchArtifactTree } from '@/modules/sandbox/api/artifact'
 import { registerInterrupts } from '@/modules/sandbox/api/pendingInterrupt'
-import type { AguiInterrupt } from '@/modules/sandbox/types/agui'
+import type { AguiInterrupt, AguiResumeItem } from '@/modules/sandbox/types/agui'
 import { AGENT_ID } from '@/modules/sandbox/config'
+import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/modules/analysis/gate'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/modules/analysis/normalize'
 import type { AguiEvent } from '@/modules/sandbox/types/agui'
 import type { ArtifactNode } from '@/modules/sandbox/types/sandbox'
@@ -31,6 +32,13 @@ import type {
 const FILE_RESULT = 'analysis_result.json'
 const FILE_CONTRACT = 'truth/problem_contract.json'
 const FILE_SOLUTION = 'truth/solution_map.json'
+/**
+ * 一次 run 里最多接受几轮人工确认。
+ *
+ * 闸门是模型可以反复发起的 —— 万一它陷进「问一次、再问一次」的循环，
+ * 这里必须有个止损点，不能让对话区永远挂着等一张永远填不完的表。
+ */
+const MAX_GATES = 6
 /**
  * 分析报告：**不写死版本号**。智能体按自己的修订节奏给 v1.0 / v1.1 …
  * （其 Skill 规定「当前版以 analysis_result.json.primary_artifacts 为准」，
@@ -294,6 +302,15 @@ export interface RunAnalysisOptions {
    * ⚠️ 回调里不要做重活：它跑在 SSE 解析的同步路径上。
    */
   onEvent?: (ev: AguiEvent) => void
+  /**
+   * 智能体把 run 挂起、要用户填表时回调（闸门）。
+   *
+   * 返回用户填的值 → 本函数按同一 (threadId, runId) 续跑，事件继续走 onEvent；
+   * 返回 null → 视为用户取消，本次分析就此收尾（不会永远挂着）。
+   *
+   * 注意：等用户思考的这段时间**不计入超时** —— 否则他多想几分钟就被判「等待超时」。
+   */
+  onGate?: (gate: GateSpec) => Promise<GateValues | null>
 }
 
 /**
@@ -383,7 +400,7 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptSc
       : anyUploaded
         ? '- 已上传的附件请直接读取；只有名字没给内容的那些，按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。'
         : '- 附件内容没有提供：按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。',
-    '- 本次由站点自动发起，**不需要发闸门表单**；确有需要用户拍板的事，写进产物里说明即可。',
+    '- 遇到**确实需要用户拍板**的关键决策（题面理解有歧义、模型路线二选一、数据口径要定），用 `ui_form_advanced` 发一张闸门表单当场问清楚 —— 站点会把表单画在对话里让用户填，填完你接着往下做。不要用文字追问代替表单，也不要在没有决策点时滥用。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/` 下）',
     '- `analysis/analysis_v1.0.md`（版本号按你的修订节奏）',
@@ -471,10 +488,16 @@ export async function runProblemAnalysis(
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true })
   if (opts.signal?.aborted) ctl.abort()
   let timedOut = false
-  const timer = window.setTimeout(() => {
-    timedOut = true
-    ctl.abort()
-  }, timeoutMs)
+  let timer = 0
+  /* 等用户填闸门的那段时间要把计时器停掉 —— 他多想几分钟不该被判超时 */
+  const arm = (): void => {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(() => {
+      timedOut = true
+      ctl.abort()
+    }, timeoutMs)
+  }
+  arm()
 
   let text = ''
   let toolCalls = 0
@@ -485,6 +508,35 @@ export async function runProblemAnalysis(
      HTTP 依然是 200、流也会正常收尾 —— 不认它，页面就只剩一句「没有返回结果」 */
   let streamError = ''
   let finished = false
+
+  /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
+  const handleEvent = (ev: AguiEvent): void => {
+    const type = String(ev['type'] ?? '')
+    /* 先把原始事件交出去（对话区实时渲染用），再走下面的统计 */
+    opts.onEvent?.(ev)
+    if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
+      const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
+      if (delta) text += delta
+    }
+    if (/TOOL_CALL_START|TOOL_CALL_ARGS/i.test(type)) {
+      if (/TOOL_CALL_START/i.test(type)) toolCalls += 1
+      const n = toolNameOf(ev)
+      if (n) lastTool = n
+    }
+    if (type === 'RUN_FINISHED') {
+      finished = true
+      const outcome = ev['outcome']
+      if (isRecord(outcome) && outcome['type'] === 'interrupt') interrupted = true
+    }
+    if (type === 'RUN_ERROR' || (type === 'RAW' && isRecord(ev['event']) && typeof ev['event']['error'] === 'string')) {
+      const msg = errorTextOf(ev)
+      if (msg) streamError = msg
+    }
+    const forms = extractInterrupts(ev)
+    if (forms.length) { pending = forms; interrupted = true }
+    streamError ||= runEventError(ev)
+    opts.onProgress?.({ textLength: text.length, toolCalls, lastTool })
+  }
 
   try {
     const res = await runAgui(
@@ -498,37 +550,54 @@ export async function runProblemAnalysis(
       ctl.signal,
     )
 
-    await parseAguiStream(
-      res,
-      (ev) => {
-        const type = String(ev['type'] ?? '')
-        /* 先把原始事件交出去（对话区实时渲染用），再走下面的统计 */
-        opts.onEvent?.(ev)
-        if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
-          const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
-          if (delta) text += delta
-        }
-        if (/TOOL_CALL_START|TOOL_CALL_ARGS/i.test(type)) {
-          if (/TOOL_CALL_START/i.test(type)) toolCalls += 1
-          const n = toolNameOf(ev)
-          if (n) lastTool = n
-        }
-        if (type === 'RUN_FINISHED') {
-          finished = true
-          const outcome = ev['outcome']
-          if (isRecord(outcome) && outcome['type'] === 'interrupt') interrupted = true
-        }
-        if (type === 'RUN_ERROR' || (type === 'RAW' && isRecord(ev['event']) && typeof ev['event']['error'] === 'string')) {
-          const msg = errorTextOf(ev)
-          if (msg) streamError = msg
-        }
-        const forms = extractInterrupts(ev)
-        if (forms.length) { pending = forms; interrupted = true }
-        streamError ||= runEventError(ev)
-        opts.onProgress?.({ textLength: text.length, toolCalls, lastTool })
-      },
-      ctl.signal,
-    )
+    await parseAguiStream(res, handleEvent, ctl.signal)
+
+    /* ── 闸门：run 被挂起等用户填表 ─────────────────────────────────────────
+       平台把闸门做成 external 工具：模型一调，run 就停在 RUN_FINISHED(interrupt)。
+       页面画好表单、用户填完，本函数按**同一 (threadId, runId)** 续跑 —— 事件
+       继续走 onEvent，所以对话区里还是同一条气泡、同一段实时输出。
+       早先这里只把表单登记进沙箱的待确认存储，然后返回一句「请到沙箱对话处理」，
+       工作台对话区什么都没有 —— 用户看到的就是「闸门回不到前端」。 */
+    let gateCount = 0
+    while (interrupted && finished && !streamError && !ctl.signal.aborted) {
+      const gate = gateFromInterrupts(pending)
+      if (!gate) {
+        streamError = '智能体要人工确认，但没给出可填写的表单'
+        break
+      }
+      if (gateCount >= MAX_GATES) {
+        streamError = `连续 ${MAX_GATES} 次人工确认仍未结束，已停止等待`
+        break
+      }
+      gateCount += 1
+      /* 仍然登记一份到沙箱的待确认存储：刷新页面 / 从沙箱页面回来时能查回（沿用既有行为）。
+         登记失败不影响本次提交（这一步只是副本） */
+      try {
+        await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId)
+      } catch {
+        /* 忽略：真正的提交走下面的 resume */
+      }
+      window.clearTimeout(timer)
+      const values = opts.onGate ? await opts.onGate(gate) : null
+      if (!values) return { ...empty, replyText: text, failureNote: '你取消了这次确认' }
+      arm()
+      const resume: AguiResumeItem[] = pending
+        .map((it) => ({
+          interruptId: (it.id || it.interruptId || '').trim(),
+          status: 'resolved' as const,
+          payload: gatePayload(values),
+        }))
+        .filter((r) => !!r.interruptId)
+      interrupted = false
+      pending = []
+      finished = false
+      const next = await runAgui(
+        AGENT_ID,
+        { threadId: opts.threadId, runId: opts.runId, messages: [], resume },
+        ctl.signal,
+      )
+      await parseAguiStream(next, handleEvent, ctl.signal)
+    }
   } catch (e) {
     // 网络 / 401 / 超时 / 流解析异常：按失败回落，不把异常抛给页面 ——
     // 但原因得留着，页面上必须说得出「为什么」
@@ -540,17 +609,9 @@ export async function runProblemAnalysis(
     opts.signal?.removeEventListener('abort', onOuterAbort)
   }
 
-  if (interrupted && !streamError && !ctl.signal.aborted) {
-    try {
-      if (!pending.length) throw new Error('未返回可用的确认表单')
-      await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId)
-    } catch (e) {
-      streamError = '待确认表单登记失败：' + (e instanceof Error ? e.message : String(e))
-    }
-  }
   if (streamError || interrupted || !finished || ctl.signal.aborted) {
     return { ...empty, replyText: text, failureNote: streamError || (interrupted
-      ? '智能体需要人工确认，请到沙箱对话处理待确认表单'
+      ? '智能体需要人工确认，但这次确认没有完成'
       : !finished ? '分析流意外断开，未收到 RUN_FINISHED' : '分析请求已取消') }
   }
 
