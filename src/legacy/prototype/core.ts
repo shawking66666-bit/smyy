@@ -249,12 +249,17 @@ export function installCarouselDrag(){
     if(e.pointerType==='mouse'&&e.button!==0) return;
     down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
     tr.classList.add('grabbing'); stopCarousel();
-    try{ v.setPointerCapture(e.pointerId); }catch(err){}
+    /* 不在 pointerdown 时就 setPointerCapture —— 那会让 pointerup/mouseup 重定向到
+       car-view，浏览器因此不在 pcard 按钮上生成 click，inline onclick 失效。
+       改为仅在真正开始拖拽（移动超 4px）时才捕获，纯点击不受影响。 */
   });
   v.addEventListener('pointermove',function(e){
     if(!down) return;
     var now=Date.now(), dx=e.clientX-sx, dt=now-lastTime;
-    if(Math.abs(dx)>4) moved=true;
+    if(Math.abs(dx)>4){
+      if(!moved){ try{ v.setPointerCapture(e.pointerId); }catch(err){} }
+      moved=true;
+    }
     if(dt>0) velocity=(e.clientX-lastX)/dt;
     lastX=e.clientX; lastTime=now; dragDx=dx;
     renderDrag(dx);
