@@ -3,7 +3,7 @@
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
 /* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
    所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
-import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/modules/analysis/intent'
+import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/utils/analysis/intent'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -19,7 +19,7 @@ import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/modules/analysis/intent
         分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
         换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
         保留 `$('stream-in')` —— 那读的正是「槽位」，不是「当前任务的容器」。
-     6. header 多一行 import：把 modules/analysis/intent.ts（意图路由，纯函数）引进来 ——
+     6. header 多一行 import：把 utils/analysis/intent.ts（意图路由，纯函数）引进来 ——
         对话区据此把「流程指令 / 题目相关问答 / 无关话题」分开；指令卡按钮也用它。
      其余 161 个函数、全部数据，逐字未改。
 
@@ -1967,7 +1967,7 @@ export function userTurn(v){
         · 无关话题 → 一句话拒答并拉回题目（不烧模型调用）
         · 题目相关问答 → 交给智能体答（限题目相关，细筛在它那边）
         · 流程指令 → 落到下面既有的按阶段分流里
-     判据是纯函数（modules/analysis/intent.ts）；指令卡按钮发的是同一套规范
+     判据是纯函数（utils/analysis/intent.ts）；指令卡按钮发的是同一套规范
      指令文本，所以点按钮与手打关键字走的是同一条路。 */
   var it=parseIntent(v);
   if(phase!=='adjust' && it.kind==='offtopic'){
@@ -2939,7 +2939,7 @@ export function mountAnim(k) {
    这条对话里。这两件事原型都没有，所以放在桥接层，规则与上面一致：
      - 按钮跟原型其它按钮一样走 inline onclick → 必须挂到 window（见下）
      - 跳转不在这里做 —— core 不认识路由，通过 hooks 交给接入方
-     - 去程/回程的凭据格式见 modules/sandbox/data/runHandoff.ts
+     - 去程/回程的凭据格式见 data/runHandoff.ts
    注意：下面刻意不写内联处理器里的引号（让按钮从 data-* 读参数），
    因为这个 bridge 本身是模板字符串，写 \' 会被提前解成 ' 而生成出坏代码。 */
 
@@ -4394,7 +4394,7 @@ export function realChannelsReset(){
         其余任务的容器留在内存（节点不销毁）。所以切走再切回来，两边内容都在，
         也不会出现「A 的异步回调把消息写进 B 的对话」。
 
-   数据落盘在 modules/workbench（Vue 侧）；这里只通过 hooks 问两个问题：
+   数据落盘在 stores/tasks.ts（Vue 侧）；这里只通过 hooks 问两个问题：
    「现在前台是哪条任务」「开一条新任务」。core 不认识 localStorage。
    ================================================================== */
 var WORK_HOSTS={};      /* taskId -> 该任务的对话区容器 */
@@ -4683,7 +4683,7 @@ export const PROTOTYPE_FN_COUNT = 161
    对话区三件事：把用户的话判成「流程指令 / 题目相关问答 / 无关话题」，在合适的
    阶段给出规范指令按钮，以及把随手一问交给智能体。
 
-   判据本身在 modules/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
+   判据本身在 utils/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
    这里只放「接进原型那套 DOM」的两小段。 */
 
 /** 当前阶段该给哪几个规范指令按钮 —— core 的 applyChips 在调用方没给按钮时调它 */

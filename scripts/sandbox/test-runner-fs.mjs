@@ -44,7 +44,7 @@ const ts = loadTs()
  * 所以产物里没有任何运行时 import，可以直接喂给 import()。
  */
 const engineSrc = readFileSync(
-  resolve(here, '../../src/modules/sandbox/engine/localRunner.ts'),
+  resolve(here, '../../src/engine/localRunner.ts'),
   'utf8',
 )
 const { outputText } = ts.transpileModule(engineSrc, {

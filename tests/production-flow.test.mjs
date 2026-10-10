@@ -8,7 +8,7 @@ const { build } = require(require.resolve('esbuild', { paths: [require.resolve('
 const root = path.resolve(import.meta.dirname, '..')
 globalThis.window = globalThis
 const mocks = {
-  '@/modules/sandbox/api/http': String.raw`export async function httpStream(_path, body) {
+  '@/api/http': String.raw`export async function httpStream(_path, body) {
     globalThis.__api.body = body
     return new Response(globalThis.__api.events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''),
       { headers: { 'Content-Type': 'text/event-stream' } })
@@ -17,10 +17,10 @@ const mocks = {
     put: async (path, body) => { globalThis.__api.registered.push({path, body}) },
     get: async () => [], delete: async () => {}
   }`,
-  '@/modules/sandbox/api/artifact': `export async function fetchArtifactTree() { return globalThis.__api.tree }
+  '@/api/artifact': `export async function fetchArtifactTree() { return globalThis.__api.tree }
     export async function fetchArtifactContent(_a, _b, p) { return { content: globalThis.__api.content[p] ?? '' } }`,
-  '@/modules/sandbox/config': `export const AGENT_ID = 'test-agent'`,
-  '@/modules/analysis/api/analysisRun': `export function flattenArtifacts(nodes) {
+  '@/config': `export const AGENT_ID = 'test-agent'`,
+  '@/api/analysisRun': `export function flattenArtifacts(nodes) {
     return nodes.flatMap(n => n.type === 'dir' ? flattenArtifacts(n.children ?? []) : [n])
   }`,
 }
@@ -38,10 +38,10 @@ async function load(entry) {
     format: 'esm', write: false, plugins: [loader] })
   return import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'))
 }
-const animation = await load('src/modules/animation/api/animRun.ts')
-const code = await load('src/modules/codegen/api/codeRun.ts')
-const agui = await load('src/modules/sandbox/api/agui.ts')
-const wait = await load('src/modules/sandbox/api/waitForArtifact.ts')
+const animation = await load('src/api/animRun.ts')
+const code = await load('src/api/codeRun.ts')
+const agui = await load('src/api/agui.ts')
+const wait = await load('src/api/waitForArtifact.ts')
 const node = (p, updatedAt) => ({ path: p, name: path.basename(p), type: 'file', updatedAt })
 const setup = (tree, content, events = [{ type: 'RUN_FINISHED', outcome: { type: 'success' } }]) => {
   globalThis.__api = { tree, content, events, body: null, registered: [] }

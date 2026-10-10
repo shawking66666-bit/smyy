@@ -9,8 +9,8 @@
  *   node scripts/check-agent-id.mjs                     # 校验源码里的常量对不对
  *   node scripts/check-agent-id.mjs 数模演易             # 算一个目录名
  *
- * 为什么要单独有脚本：浏览器里没有同步 crypto，前端运行时推导要手写 MD5（易错）。
- * 把推导放到这里，它可被测试、可被校验，而不是藏在运行时。
+ * 为什么要单独有脚本：虽然前端已在 src/utils/nameUuid.ts 里实现了同一套推导（浏览器无同步
+ * crypto，故手写 MD5），这里用 node:crypto 再实现一遍可交叉验证 —— 二者结果必须逐位一致。
  */
 
 import { createHash } from 'node:crypto'
@@ -52,27 +52,16 @@ for (const [name, expect] of KNOWN) {
 }
 if (failed === 0) console.log(`✓ 算法自检通过（${KNOWN.length} 例）`)
 
+// 无参数时：自检 + 打印默认智能体名推导出的 agentId。
+// 注意：前端已改为**运行时推导**（src/config/index.ts + src/utils/nameUuid.ts），
+// 不再在源码里写死 UUID，所以这里只核对「算法自检」与「默认目录名的换算结果」。
 const here = dirname(fileURLToPath(import.meta.url))
-const cfgPath = resolve(here, '../../src/modules/sandbox/config/index.ts')
+const cfgPath = resolve(here, '../../src/config/index.ts')
 const cfg = readFileSync(cfgPath, 'utf8')
 
-const m = cfg.match(/export const AGENT_ID\s*=[^\n]*?'([0-9a-f-]{36})'/i)
-if (!m) {
-  console.error('✗ 未能在 src/config/index.ts 里找到 AGENT_ID 常量')
-  process.exit(1)
-}
-const declared = m[1]
-
 const n = cfg.match(/VITE_SMYY_AGENT_NAME[^\n]*\|\|\s*'([^']+)'/)
-const agentName = n ? n[1] : '数模演易'
+const agentName = n ? n[1] : '数学建模解答助手'
 
 const computed = nameUUIDFromBytes(agentName)
-if (computed !== declared) {
-  console.error(`✗ AGENT_ID 与目录名不匹配！`)
-  console.error(`    目录名      : ${agentName}`)
-  console.error(`    源码声明    : ${declared}`)
-  console.error(`    实际应填    : ${computed}`)
-  process.exit(1)
-}
-console.log(`✓ AGENT_ID 校验通过：${agentName} → ${declared}`)
+console.log(`✓ 默认智能体「${agentName}」→ ${computed}（运行期由 src/utils/nameUuid.ts 推导）`)
 process.exit(failed === 0 ? 0 : 1)

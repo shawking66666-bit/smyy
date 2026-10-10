@@ -40,7 +40,7 @@ export interface PrototypeNavHooks {
    为什么要它：工作台状态只在内存里，刷新 / 热更新重载就会「跳回首页」；
    而首页又需要一个常驻入口，让用户回到正在进行的任务、并在多个任务间切换。
 
-   这里只留**两个**口子，核心的落盘与列表都在 `modules/workbench/tasks.ts`：
+   这里只留**两个**口子，核心的落盘与列表都在 `stores/tasks.ts`：
      · `currentId()` —— core 用它决定「这段对话该写进哪个任务的容器」
      · `begin()`     —— 开题时登记一条任务
    快照与阶段文案由页面外壳观察 DOM 得到，不从这里过 —— core 少一层负担。
@@ -76,9 +76,9 @@ import type {
   CaseRef,
   HeldFile,
   RejectedFile,
-} from '@/modules/analysis/flow'
-import type { AnalysisPick } from '@/modules/analysis/render'
-import type { GateSpec, GateValues } from '@/modules/analysis/gate'
+} from '@/stores/analysis'
+import type { AnalysisPick } from '@/utils/analysis/render'
+import type { GateSpec, GateValues } from '@/utils/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
   /** 这道题该用哪份题面；没有可用题面返回 null（→ 不启用真实通道）
@@ -150,7 +150,7 @@ export interface PrototypeAnalysisHooks {
 
   /* ── 自由问答（2026-10-09）──────────────────────────────────────────────────
      用户可以在对话区随口问一句（限题目相关）。判据在前端做粗筛
-     （modules/analysis/intent.ts），细筛在智能体侧。这条通路**不推进状态机、
+     （utils/analysis/intent.ts），细筛在智能体侧。这条通路**不推进状态机、
      不要产物**，与 start / startQuestion 是两回事，所以单独一个口子。
 
      为什么不是一个「发消息」的通用口子：问题的边界（别改状态机、别发闸门、

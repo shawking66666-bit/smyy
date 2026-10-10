@@ -4,7 +4,7 @@ import App from './App.vue'
 import router from './router'
 import './styles/global.scss'
 
-import { useUserStore } from '@/modules/auth/stores/user'
+import { useUserStore } from '@/stores/user'
 
 const pinia = createPinia()
 

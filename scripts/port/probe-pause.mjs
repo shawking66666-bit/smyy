@@ -119,7 +119,7 @@ const say = (label, val) => {
 
 /* ── 采集：这条任务在前端眼里的全部标识 ────────────────────────────── */
 const PROBE = `(async () => {
-  const flow = await import('/src/modules/analysis/flow.ts')
+  const flow = await import('/src/stores/analysis.ts')
   const raw = localStorage.getItem('smyy.work.tasks') || '{}'
   let items = []
   try { items = JSON.parse(raw).items || [] } catch (e) { items = [{ __err: String(e) }] }

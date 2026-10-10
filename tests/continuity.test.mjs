@@ -7,7 +7,7 @@ const { build } = require(require.resolve('esbuild', { paths: [require.resolve('
 const root = path.resolve(import.meta.dirname, '..')
 globalThis.window = globalThis
 const mocks = {
-  '@/modules/sandbox/api/http': `
+  '@/api/http': `
     export const http = {
       get: async p => globalThis.__ct.get(p),
       put: async (p, b) => { globalThis.__ct.registered.push(b); globalThis.__ct.forms.push(b) },
@@ -17,26 +17,31 @@ const mocks = {
       globalThis.__ct.requests.push(b)
       return globalThis.__ct.stream(p, b, signal)
     }`,
-  '@/modules/sandbox/config': `export const AGENT_ID='test-agent', IS_MOCK=false, ARTIFACTS_POLL_MS=0, RETENTION_DAYS=7`,
-  '@/modules/sandbox/api/artifact': `export async function fetchArtifactTree(){return []}
+  '@/config': `export const AGENT_ID='test-agent', IS_MOCK=false, ARTIFACTS_POLL_MS=0, RETENTION_DAYS=7`,
+  '@/api/artifact': `export async function fetchArtifactTree(){return []}
     export async function fetchArtifactContent(){return {content:''}}
     export async function saveArtifactContent(){}`,
-  '@/modules/sandbox/api/attachment': `export async function listAttachments(){return []}
+  '@/api/attachment': `export async function listAttachments(){return []}
     export async function deleteAttachment(){}; export function precheckFiles(){return []}
     export async function uploadAttachment(){}`,
-  '@/modules/sandbox/stores/problemSession': `export function useProblemSessionStore(){return {}}`,
-  '@/modules/sandbox/data/mockSandbox': `export const mockArtifactContent=()=>({content:''}),
+  '@/stores/problemSession': `export function useProblemSessionStore(){return {}}`,
+  '@/data/mockSandbox': `export const mockArtifactContent=()=>({content:''}),
     mockArtifactTree=()=>[], mockAttachments=()=>[], mockAguiEvents=()=>[]`,
-  '@/modules/sandbox/engine/localRunner': `export async function runLocalCode(){throw new Error('not used')}`,
+  '@/engine/localRunner': `export async function runLocalCode(){throw new Error('not used')}`,
+  // 实时通知流：本套测试只关心 store 的同步/中断语义，把流本身打桩，
+  // 避免真去连 /api/notify/stream（那属于 notifyStream 自己的关注点）。
+  '@/stores/notifyStream': `
+    export function subscribeSessionActivity(){ return () => {} }
+    export function isNotifyStreamConnected(){ return false }`,
 }
 const bundled = await build({
   stdin: {contents: `export {createPinia,setActivePinia} from 'pinia';
-    export {useSandboxStore} from '@/modules/sandbox/stores/sandbox';
-    export * from '@/modules/sandbox/api/sessionSync';
-    export * from '@/modules/sandbox/api/agui';
-    export {runProblemAnalysis} from '@/modules/analysis/api/analysisRun';
-    export {runAnimationStage} from '@/modules/animation/api/animRun';
-    export {runCodeStage} from '@/modules/codegen/api/codeRun';`, resolveDir: root, loader:'ts'},
+    export {useSandboxStore} from '@/stores/sandbox';
+    export * from '@/api/session';
+    export * from '@/api/agui';
+    export {runProblemAnalysis} from '@/api/analysisRun';
+    export {runAnimationStage} from '@/api/animRun';
+    export {runCodeStage} from '@/api/codeRun';`, resolveDir: root, loader:'ts'},
   bundle:true, platform:'browser', format:'esm', write:false,
   define:{'process.env.NODE_ENV':'"production"'},
   plugins:[{name:'test-alias',setup(api){

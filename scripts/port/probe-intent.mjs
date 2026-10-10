@@ -2,7 +2,7 @@
  * 意图路由探针（P1，2026-10-09）
  *
  * 两部分，都不烧模型、不依赖后端在跑：
- *   第一部分 · 判据（纯函数）—— `src/modules/analysis/intent.ts` 直接 import，
+ *   第一部分 · 判据（纯函数）—— `src/utils/analysis/intent.ts` 直接 import，
  *             断言「哪句话属于哪一类」以及「指令卡文案必须能被同一套判据认回来」。
  *   第二部分 · 接线（CDP + fetch 打桩）—— 把 `window.fetch` 里 `/agui/run/` 的
  *             请求**记录并存根**，回一段合成 SSE。于是判据变成：
@@ -47,11 +47,11 @@ function check(name, ok, detail = '') {
    第一部分 · 判据（纯函数，不启浏览器）
    ================================================================== */
 
-console.log('—— 第一部分：判据（modules/analysis/intent.ts）——')
+console.log('—— 第一部分：判据（utils/analysis/intent.ts）——')
 
 const require = createRequire(join(ROOT, 'package.json'))
 const ts = require(join(ROOT, 'node_modules/typescript/lib/typescript.js'))
-const intentTs = join(ROOT, 'src/modules/analysis/intent.ts')
+const intentTs = join(ROOT, 'src/utils/analysis/intent.ts')
 const transpiled = join(mkdtempSync(join(tmpdir(), 'intent-')), 'intent.mjs')
 fs.writeFileSync(
   transpiled,

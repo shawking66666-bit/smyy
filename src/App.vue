@@ -39,7 +39,7 @@
 import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 
-import { useSandboxStore } from '@/modules/sandbox/stores/sandbox'
+import { useSandboxStore } from '@/stores/sandbox'
 
 const route = useRoute()
 const sandbox = useSandboxStore()

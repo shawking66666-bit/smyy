@@ -427,8 +427,8 @@ try {
     return hits.length ? hits[hits.length - 1] : ${JSON.stringify(tail)}
   })()`
 
-  const repUrl = await evaluate(cdp, moduleUrl('/src/modules/analysis/report/index.ts'))
-  const docUrl = await evaluate(cdp, moduleUrl('/src/modules/analysis/api/exportDoc.ts'))
+  const repUrl = await evaluate(cdp, moduleUrl('/src/utils/analysis/report.ts'))
+  const docUrl = await evaluate(cdp, moduleUrl('/src/api/exportDoc.ts'))
   check('拿到报告卡模块的真实 URL', /report\/index\.ts/.test(repUrl), repUrl)
 
   const pure = await evaluate(

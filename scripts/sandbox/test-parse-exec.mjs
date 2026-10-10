@@ -39,7 +39,7 @@ function loadTs() {
 
 const ts = loadTs()
 
-const srcPath = resolve(here, '../../src/modules/sandbox/utils/parseToolExec.ts')
+const srcPath = resolve(here, '../../src/utils/parseToolExec.ts')
 const source = readFileSync(srcPath, 'utf8')
 
 const { outputText } = ts.transpileModule(source, {
