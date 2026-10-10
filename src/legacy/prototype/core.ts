@@ -38,37 +38,37 @@ import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/modules/analysis/intent
 export let PROBLEMS = [
   {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
    desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
-   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart'},
+   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/hero-assets/herb-drying-cover-v1.png'},
   {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
    desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
-   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map'},
+   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map',coverImage:'/hero-assets/radio-interference-localization-cover-v1.png'},
   {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
    desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
-   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true},
+   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true,coverImage:'/hero-assets/microgrid-power-dispatch-cover-v1.png'},
   {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
    desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
-   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net'},
+   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net',coverImage:'/hero-assets/frequency-conflict-resolution-cover-v1.png'},
   {id:'p5',title:'SEM 广告投放策略优化',tag:'2026国赛E题',cat:'国赛专科',year:'2026',level:'高职',type:'数据分析',
    desc:'基于某公司 2025 年 SEM 投放数据构造关键词效益指标，把词划分为黄金 / 重点 / 潜力 / 问题四类，在预算约束下给出选词、出价与投放节奏最优策略。',
-   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter'},
+   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter',coverImage:'/hero-assets/sem-ad-optimization-cover-v1.png'},
   {id:'p6',title:'智能手机电池耗电建模',tag:'2026美赛A题',cat:'美赛MCM',year:'2026',level:'本科',type:'机理建模',
    desc:'建立锂电池 SOC 的连续时间模型，刻画屏幕亮度、处理器负载、网络活动与温度对耗电的影响，预测不同场景下的剩余可用时间并给出续航建议。',
-   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line'},
+   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line',coverImage:'/hero-assets/smartphone-battery-cover-v1.png'},
   {id:'p7',title:'太空电梯系统建立月球殖民地',tag:'2026美赛B题',cat:'美赛MCM',year:'2026',level:'本科',type:'优化决策',
    desc:'比较太空电梯三银河港、传统火箭与两者组合三种方案，计算运送 1 亿公吨物资到月球的时间表与成本，并分析系统失效、水需求与环境影响。',
-   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net'},
+   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net',coverImage:'/hero-assets/space-elevator-moon-cover-v1.png'},
   {id:'p8',title:'舞动明星的数据洞察',tag:'2026美赛C题',cat:'美赛MCM',year:'2026',level:'本科',type:'数据分析',
    desc:'依据各赛季评委分与淘汰结果反演每位选手的粉丝投票，比较排名法与百分比法对淘汰的影响，并设计一个更公平的投票机制。',
-   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter'},
+   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter',coverImage:'/hero-assets/dancing-stars-insight-cover-v1.png'},
   {id:'p9',title:'成功的体育管理',tag:'2026美赛D题',cat:'美赛ICM',year:'2026',level:'本科',type:'优化决策',
    desc:'为球队老板设计动态决策模型，随战绩与财务变化调整阵容招募与运营策略，量化门票定价、场馆投资等商业决策对球队利润与价值的影响。',
-   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart'},
+   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart',coverImage:'/hero-assets/sports-management-cover-v1.png'},
   {id:'p10',title:'被动式太阳能遮阳设计',tag:'2026美赛E题',cat:'美赛ICM',year:'2026',level:'本科',type:'机理建模',
    desc:'为 Sungrove 与 Borealis 两所大学设计被动太阳能遮阳方案，在建筑朝向、窗墙比与热惰性约束下预测太阳得热并优化供暖制冷能耗。',
-   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line'},
+   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line',coverImage:'/hero-assets/passive-solar-shading-cover-v1.png'},
   {id:'p11',title:'生成式 AI 的取舍',tag:'2026美赛F题',cat:'美赛ICM',year:'2026',level:'本科',type:'评价预测',
    desc:'选取 STEM、技工与艺术三类职业，建立数据驱动模型量化生成式 AI 的岗位替代与增强效应，并据此为不同类型高校给出课程调整建议。',
-   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar'}
+   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar',coverImage:'/hero-assets/generative-ai-tradeoffs-cover-v1.png'}
 ];
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
@@ -154,8 +154,11 @@ export function go(v){
 
 /* ================= 首页：轮播 ================= */
 export function pcardHTML(p){
+  var cover = p.coverImage
+    ? '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)+' 预览图" loading="lazy">'
+    : (COVER_ICON[p.cover]||COVER_ICON.chart);
   return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
-    '<div class="cover">'+(COVER_ICON[p.cover]||COVER_ICON.chart)+'</div>'+
+    '<div class="cover">'+cover+'</div>'+
     '<span class="ptag">'+
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
       esc(p.tag)+'</span>'+
@@ -216,38 +219,61 @@ export function installCarouselDrag(){
   var v=document.getElementById('car-view');
   var tr=document.getElementById('car-track');
   if(!v||!tr) return;
-  var down=false, sx=0, moved=false;
+  var down=false, sx=0, lastX=0, lastTime=0, velocity=0, moved=false;
+  var dragDx=0;
+  var rubber=0.28;
+  var wrapIndex=function(i){
+    if(carMax<=0) return 0;
+    return ((i%(carMax+1))+(carMax+1))%(carMax+1);
+  };
+  var renderDrag=function(dx){
+    var raw=carIdx*carStep-dx;
+    var min=0, max=carMax*carStep;
+    if(raw<min) raw=raw+(min-raw)*rubber;
+    if(raw>max) raw=raw-(raw-max)*rubber;
+    tr.style.transform='translateX('+(-raw)+'px)';
+  };
+  var finishDrag=function(){
+    var distance=dragDx;
+    var target=Math.round((carIdx*carStep-distance)/carStep);
+    var fling=Math.abs(velocity)>0.45;
+    if(fling && Math.abs(distance)<carStep*0.5) target=carIdx+(velocity<0?1:-1);
+    carIdx=wrapIndex(target);
+    tr.classList.remove('grabbing');
+    carRender();
+    if(state.view==='home') startCarousel();
+  };
   v.addEventListener('mouseenter',stopCarousel);
-  v.addEventListener('mouseleave',function(){ if(state.view==='home') startCarousel(); });
-  tr.addEventListener('mousedown',function(e){
-    if(e.button!==0) return;
-    down=true; moved=false; sx=e.clientX; tr.classList.add('grabbing'); stopCarousel();
+  v.addEventListener('mouseleave',function(){ if(!down&&state.view==='home') startCarousel(); });
+  v.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='mouse'&&e.button!==0) return;
+    down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
+    tr.classList.add('grabbing'); stopCarousel();
+    try{ v.setPointerCapture(e.pointerId); }catch(err){}
   });
-  window.addEventListener('mousemove',function(e){
+  v.addEventListener('pointermove',function(e){
     if(!down) return;
-    var dx=e.clientX-sx;
+    var now=Date.now(), dx=e.clientX-sx, dt=now-lastTime;
     if(Math.abs(dx)>4) moved=true;
-    tr.style.transform='translateX('+(-carIdx*carStep+dx)+'px)';
+    if(dt>0) velocity=(e.clientX-lastX)/dt;
+    lastX=e.clientX; lastTime=now; dragDx=dx;
+    renderDrag(dx);
+    if(moved) e.preventDefault();
   });
-  window.addEventListener('mouseup',function(e){
+  var release=function(e){
     if(!down) return;
-    down=false; tr.classList.remove('grabbing');
-    var dx=e.clientX-sx;
-    if(Math.abs(dx)>48) carMove(dx<0?1:-1); else carRender();
-    startCarousel();
-  });
+    if(e.pointerId!==undefined){
+      try{ v.releasePointerCapture(e.pointerId); }catch(err){}
+    }
+    down=false;
+    finishDrag();
+  };
+  v.addEventListener('pointerup',release);
+  v.addEventListener('pointercancel',release);
   /* 拖动过程中松手会触发卡片的 click，这里拦截掉 */
   tr.addEventListener('click',function(e){
     if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; }
   },true);
-  /* 触屏滑动 */
-  var tx=0;
-  v.addEventListener('touchstart',function(e){ tx=e.touches[0].clientX; stopCarousel(); },{passive:true});
-  v.addEventListener('touchend',function(e){
-    var dx=(e.changedTouches[0].clientX-tx);
-    if(Math.abs(dx)>40) carMove(dx<0?1:-1);
-    startCarousel();
-  },{passive:true});
   window.addEventListener('resize',function(){ carMeasure(); carRender(); });
 }
 
