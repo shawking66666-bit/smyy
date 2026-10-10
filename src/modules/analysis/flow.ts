@@ -74,6 +74,7 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/modules/analysis/types'
+import type { GateSpec, GateValues } from '@/modules/analysis/gate'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 
@@ -257,6 +258,60 @@ export function rotateThread(caseId: string): string {
  */
 export function threadIdOf(caseId: string): string {
   return threadOf(caseId)
+}
+
+/**
+ * 这条任务该用哪个 caseId —— **纯计算，不碰会话**。
+ *
+ * 给页面外壳在「开题那一刻」算一次、存进任务仓用：那一刻附件暂存区一定是对的，
+ * 之后无论刷新还是切视图都还能按它查出会话（2026-10-09 修）。
+ * 算不出（题面太短、或只有题目文件但暂存区已空）返回空串。
+ */
+export function resolveCaseIdFor(protoId: string, title: string, fromDetail: boolean): string {
+  const c = resolveCase(protoId || null, title || '', !!fromDetail, !fromDetail && hasProblemFile('home'))
+  return c ? c.caseId : ''
+}
+
+/**
+ * 某个 caseId 在后端**已经存在**的全部会话 id（全局那次 + 四问深挖各一条）。
+ *
+ * 为什么暂停/删除必须按这一组来打：单问深挖跑在独立会话（`-q1`..`-q4`），
+ * 用户点「暂停」时真正在烧模型的那条很可能就是某一问 —— 只中断全局那次，
+ * 界面说「已暂停」、后端还在跑，正是用户报的那个毛病。
+ *
+ * 入口是 **caseId 本身**（而不是题面）：不重算、不看内存暂存区，因此刷新之后
+ * 暂停/删除照样查得动。只取映射表里已有的，绝不 `threadOf()` 新建 —— 那会凭空
+ * 造出四条没人认领的会话，中断接口只能拿到 404，反倒把真失败掩盖成含糊提示。
+ */
+export function threadIdsForCase(caseId: string): string[] {
+  if (!caseId) return []
+  const map = readThreadMap()
+  const ids: string[] = []
+  const take = (key: string): void => {
+    const tid = map[key]
+    if (tid && !ids.includes(tid)) ids.push(tid)
+  }
+  take(caseId)
+  for (let qi = 0; qi < 4; qi += 1) take(questionCaseId(caseId, qi))
+  return ids
+}
+
+export function threadIdsForTask(protoId: string, title: string, fromDetail: boolean): string[] {
+  return threadIdsForCase(resolveCaseIdFor(protoId, title, fromDetail))
+}
+
+/**
+ * 「这一轮真正落地用了哪座会话」的回写口。
+ *
+ * 为什么需要：会话 id 的最终决定权在 `start()` 里（`ownedThreadForRun` 可能换过），
+ * 而任务仓是**页面外壳**的地盘。两边各存一份必然分叉 —— 实测任务仓那份是一条
+ * 后端从未登记过的死会话，暂停/删除打上去 404（见 probe-pause）。
+ * 由本模块在拿到落地会话后回调一次，外壳据此把任务仓纠正过来。
+ */
+let onThreadLanded: ((caseId: string, threadId: string) => void) | null = null
+
+export function setThreadLandedSink(fn: ((caseId: string, threadId: string) => void) | null): void {
+  onThreadLanded = fn
 }
 
 /**
@@ -767,6 +822,8 @@ const state = {
    * 「智能体还在写产物」和「模型正在回话」对用户是两种不同的等待。
    */
   harvesting: false,
+  /** 全局那次 run 挂起的闸门（等用户填表），没有就是 null */
+  gate: null as GateSlot | null,
 }
 
 /* ── 单问深挖：一问一次 run ─────────────────────────────────────────────── */
@@ -792,6 +849,8 @@ interface QuestionRun {
   inflight: Promise<void> | null
   /** 流已关、正在等产物落盘（与全局那份同义） */
   harvesting: boolean
+  /** 本问挂起的闸门槽位（没有就是 null） */
+  gate: GateSlot | null
 }
 
 const qRuns = new Map<number, QuestionRun>()
@@ -808,10 +867,53 @@ function qRun(qi: number): QuestionRun {
       skipped: false,
       inflight: null,
       harvesting: false,
+      gate: null,
     }
     qRuns.set(qi, r)
   }
   return r
+}
+
+/* ── 闸门（HITL）：把「智能体在等你填表」这件事交到页面上 ────────────────────
+   平台侧闸门（ui_form_advanced / ui_gate）是 external 工具：模型一调，run 就挂起，
+   等人提交后按同一 (threadId, runId) 续跑。站点这边要做两件事：
+     ① 把挂起的表单交给对话区渲染成卡片（`gateOf` → 桥接层画卡）；
+     ② 用户填完把值送回 await 中的那条 run（`gateSubmit` → resolve）。
+   所以这里是「一个 promise 的两个头」：flow 持有 resolver，页面持有规范化的表单描述。
+   一个任务同时最多只有一张挂起的闸门（run 是串行发起的），故全局/单问各存一个槽。
+   注意：run 一侧的 `onGate` 触发点目前未接（2026-10-10 重构移除），槽位不会被创建，
+   gateOf 恒为 null、闸门按取消收尾 —— 这组 API 仅为桥接层/原型 UI 的既有调用保留。 */
+
+interface GateSlot {
+  spec: GateSpec
+  resolve: (values: GateValues | null) => void
+}
+
+/** 取某个作用域当前的挂起闸门（没有返回 null） */
+export function gateOf(scope: 'global' | 'question', qi = 0): GateSpec | null {
+  const slot = scope === 'global' ? state.gate : qRuns.get(qi)?.gate ?? null
+  return slot ? slot.spec : null
+}
+
+/** 用户提交了表单 —— 把值送回那条挂起的 run，它按同一 runId 续跑 */
+export function gateSubmit(scope: 'global' | 'question', qi: number, values: GateValues): void {
+  closeGate(scope, qi, values)
+}
+
+/** 用户点了「取消」—— 按取消收尾，不让那条 run 永远挂着 */
+export function gateCancel(scope: 'global' | 'question', qi = 0): void {
+  closeGate(scope, qi, null)
+}
+
+function closeGate(scope: 'global' | 'question', qi: number, values: GateValues | null): void {
+  const slot = scope === 'global' ? state.gate : qRuns.get(qi)?.gate ?? null
+  if (!slot) return
+  if (scope === 'global') state.gate = null
+  else {
+    const r = qRuns.get(qi)
+    if (r) r.gate = null
+  }
+  slot.resolve(values)
 }
 
 /** 单问用的 caseId —— 独立会话键，「-q2」后缀保证与全局那次不共会话 */
@@ -1057,6 +1159,114 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
   return p
 }
 
+/* ==================================================================
+   自由问答（2026-10-09 新增）
+
+   用户可以在对话区像跟 AI 聊天一样随口问一句 —— 但**只聊这道题**。
+   这条通路与 start / startQuestion 的区别只有一点：**不推进状态机、不要产物**，
+   所以它不碰 qRuns / state.outcome，只走「发一条消息 → 收流」这段。
+
+   分工：前端只做粗筛（modules/analysis/intent.ts 判「是不是题目相关」），
+   细筛在智能体侧 —— 它的 AGENTS.md 里那一节「意图路由」负责把无关话题挡回去。
+   ================================================================== */
+
+export interface AskResult {
+  /** 这一问有没有成功走完（流正常收尾） */
+  ok: boolean
+  /** 智能体写给用户的正文（失败时可能只有半段，如实带回） */
+  text: string
+  /** 没成功的原因（ok=true 时为空串） */
+  note: string
+}
+
+/**
+ * 随手一问的提示词。
+ *
+ * 三句话必须写死，否则轻则答非所问、重则把流程带偏：
+ *   ① 这是**随手一问**，不是流程推进 —— 别改 S0~S5 的状态机；
+ *   ② **不要**发人工确认表单 —— 模型一发 ui_form_advanced，run 就会挂起等一张
+ *      对话区根本没画出来的表，用户那边看着就是「问了一句卡住了」；
+ *   ③ 无关话题一句话拒答拉回 —— 站点这一侧的粗筛宁可放过，细筛靠它。
+ */
+function buildAskPrompt(ref: CaseRef, question: string): string {
+  return [
+    '（站点对话区 · 随手一问）用户在流程之外问了一句，请直接回答。',
+    '',
+    '## 用户的问题',
+    question,
+    '',
+    '## 这一问的边界',
+    '- 只回答与本题有关的内容：题面理解、数据分析、建模思路、假设与符号、代码与运行、论文写作。',
+    '- 与本题无关的话题，用一句话礼貌拒答并把话题拉回本题，**不要展开**。',
+    '- 这是**随手一问**，不是流程推进：不要改动 S0~S5 的状态机，也不要推进阶段。',
+    '- **不要**发起人工确认表单（`ui_form_advanced` / `ui_gate`）—— 需要用户拍板的事留给流程里的闸门。',
+    '- 回答简洁，能用短列表就别写长段落。',
+    `- 本题 case_id：\`${ref.caseId}\`；你的会话空间里产物在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
+  ].join('\n')
+}
+
+/**
+ * 把用户随口问的一句交给智能体，答案实时画进对话区。
+ *
+ * 返回而不是抛错 —— 调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，
+ * 不让一次网络抖动把整页弄崩。
+ */
+export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
+  const question = String(text ?? '').trim()
+  if (!question) return { ok: false, text: '', note: '没有输入内容' }
+
+  /* 同一会话同一时刻只允许一个活跃 run（后端并发守卫，被拒时是
+     HTTP 200 + 流里的 RAW error）。但「忙」只算**流真的开着**的时候 ——
+     「流已关、还在等产物落盘」（harvesting）时后端是空闲的，而那段等待可能长达
+     十几分钟；把它一并算忙的话，用户整个分析期都问不了话，自由对话就形同虚设。 */
+  const streaming =
+    (!!state.inflight && !state.harvesting) ||
+    [...qRuns.values()].some((r) => !!r.inflight && !r.harvesting)
+  if (streaming) {
+    return { ok: false, text: '', note: '智能体正在回话，等它说完再问这一句' }
+  }
+
+  const threadId = threadOf(ref.caseId)
+  const runId = `ask-${crypto.randomUUID()}`
+  /* 这一轮的宿主容器：话题答案就画在这条气泡里（与读题/深挖气泡同一套实时渲染） */
+  const liveBox = liveBegin()
+
+  let out = ''
+  let streamError = ''
+  const ctl = new AbortController()
+  try {
+    const res = await runAgui(
+      AGENT_ID,
+      {
+        threadId,
+        runId,
+        messages: [userMessage(`u-${runId}`, buildAskPrompt(ref, question))],
+      },
+      ctl.signal,
+    )
+    await parseAguiStream(
+      res,
+      (ev) => {
+        liveFeed(ev, liveBox)
+        const type = String(ev['type'] ?? '')
+        if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
+          const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
+          if (delta) out += delta
+        }
+        streamError ||= runEventError(ev)
+      },
+      ctl.signal,
+    )
+    liveClose(liveBox)
+    if (streamError) return { ok: false, text: out, note: streamError }
+    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话（可能被并发守卫拒绝，稍后再问一次）' }
+    return { ok: true, text: out, note: '' }
+  } catch (e) {
+    liveClose(liveBox)
+    return { ok: false, text: out, note: e instanceof Error ? e.message : '调用失败' }
+  }
+}
+
 /** 刷新后先试读这一问已有的产物，读到就不重跑 */
 export async function reuseQuestion(ref: CaseRef, qi: number): Promise<boolean> {
   const r = qRun(qi)
@@ -1269,6 +1479,9 @@ export function start(c: CaseRef): Promise<void> {
   const p = ownedThreadForRun(c.caseId)
     .then((threadId) => prepareAttachments(c.caseId, threadId))
     .then((prep) => {
+      /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
+         回写一次，让任务仓别再抱着一条后端不认的死会话 */
+      onThreadLanded?.(c.caseId, prep.threadId)
       if (prep.failed.length) state.attachFailure = prep.failed.join('；')
       const withAtt: CaseRef = {
         ...c,
