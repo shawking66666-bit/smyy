@@ -3,6 +3,7 @@ package com.tipdm.agentplatform.harness;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.service.SessionOwnerService;
 import com.tipdm.agentplatform.service.SessionWorkspaceManager;
 import io.agentscope.harness.agent.bus.MessageBus;
@@ -50,14 +51,17 @@ public class StartupStaleTaskCleaner {
     private final SessionWorkspaceManager sessionWorkspaceManager;
     private final SessionOwnerService sessionOwnerService;
     private final MessageBus messageBus;
+    private final AutoResumeProperties autoResumeProperties;
 
     public StartupStaleTaskCleaner(
             SessionWorkspaceManager sessionWorkspaceManager,
             SessionOwnerService sessionOwnerService,
-            MessageBus messageBus) {
+            MessageBus messageBus,
+            AutoResumeProperties autoResumeProperties) {
         this.sessionWorkspaceManager = sessionWorkspaceManager;
         this.sessionOwnerService = sessionOwnerService;
         this.messageBus = messageBus;
+        this.autoResumeProperties = autoResumeProperties;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -74,6 +78,15 @@ public class StartupStaleTaskCleaner {
 
         if (affectedSessionToAgent.isEmpty()) {
             log.info("Startup: no stale running tasks found");
+            return;
+        }
+        // 总开关关闭：仍标记丢失任务为 FAILED（纯记账），但不推 task-lost 通知、不唤醒，
+        // 受影响会话保持空闲，等用户手动进入时自行发现并处理。
+        if (!autoResumeProperties.isEnabled()) {
+            log.info("Startup: marked {} stale task(s); auto-resume disabled, "
+                    + "skipping task-lost notify/wakeup for {} session(s)",
+                    affectedSessionToAgent.size(), affectedSessionToAgent.size());
+            return;
         }
         // 通知受影响会话：重置待任务失败 + 触发自动唤醒（复用子代理完成链路）
         for (Map.Entry<String, String> e : affectedSessionToAgent.entrySet()) {

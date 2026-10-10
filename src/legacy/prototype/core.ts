@@ -1,11 +1,14 @@
 /* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
+/* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
+   所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
+import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/modules/analysis/intent'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
    内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
-   改动只有四类，都有据可查：
+   改动只有六类，都有据可查：
      1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/anim-shots/*.png
         的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
      2. 每个顶层声明加上 export，供桥接层还原到 window。
@@ -16,6 +19,8 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
         分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
         换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
         保留 `$('stream-in')` —— 那读的正是「槽位」，不是「当前任务的容器」。
+     6. header 多一行 import：把 modules/analysis/intent.ts（意图路由，纯函数）引进来 ——
+        对话区据此把「流程指令 / 题目相关问答 / 无关话题」分开；指令卡按钮也用它。
      其余 161 个函数、全部数据，逐字未改。
 
    为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
@@ -1534,6 +1539,9 @@ export function autoOpenArt(m,key){
 export function applyChips(list,hint){
   var box=$('work-chips'); if(!box) return;
   var arr=(list||[]).slice();
+  /* ~接入改动（2026-10-09）：调用方没给按钮时，按当前阶段补一组「规范指令」按钮。
+     点按钮 = 发一句规范指令文本，与用户手打关键字走同一条判据（见 userTurn）。 */
+  if(!arr.length) arr=intentChips(phase,qi);
   /* 每一步都给一个"跳过"入口 */
   var sk=null;
   if(phase==='needAnalysis')      sk='跳过问题'+QUIZ[qi].cn+'，直接进入下一问';
@@ -1570,11 +1578,14 @@ export function startWork(title,fromDetail){
   renderSteps(0);
   setPhase('intro');
   go('work');
-  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
+  /* ~接入改动：fromDetail 为假时 detailId 是上一道题的残留，不能拿它判「是不是演示题」*/
+  var p=fromDetail?PROBLEMS.filter(function(x){return x.id===state.detailId})[0]:null;
   var isDemo=!!(p&&p.demo);
   var up=isDemo
     ? '（已上传题目及附件）<br><b>2026 国赛 C 题</b>：微网与外部电网的电力调控策略。<br>附件1.xlsx（144 个时段的电价 / 小区负载 / 光伏预测）、附件2.xlsx（2025 全年逐日实际负载与光伏）、附件3.xlsx（0:00 / 6:00 / 12:00 / 18:00 四时刻预报）、附件4.xlsx（全年分时电价）。'
     : '（题目已上传）<br>'+esc(state.workTitle);
+  /* ~接入改动：这条用户消息记的是「用户干了什么」，不是一条系统回执 */
+  up=(fromDetail?'在平台复现一遍':'开始演易')+'<br>'+up;
   pushMsg({who:'me',html:up},mkey());
   /* ~接入改动（2026-10-08）：开场白只认智能体的全局分析产出，内置剧本已删 */
   /* ~接入改动：换了一道题，先摘掉上一题已上传的附件。
@@ -1921,9 +1932,22 @@ export function userTurn(v){
     /* 补充说明后仍需先产出全局分析，再询问关注点 */
     setTimeout(doGlobal,650); return;
   }
-  /* ① 随口提问：回答完停在原地，并提示可以继续 */
-  if(phase!=='adjust' && isQuestion(v) && !wantsAdvance(v)){
-    replySide(offTopicAnswer(v)+NEXT_TAIL,null);
+  /* ① 意图路由（~接入改动 2026-10-09）：把这句话分成三类 ——
+        · 无关话题 → 一句话拒答并拉回题目（不烧模型调用）
+        · 题目相关问答 → 交给智能体答（限题目相关，细筛在它那边）
+        · 流程指令 → 落到下面既有的按阶段分流里
+     判据是纯函数（modules/analysis/intent.ts）；指令卡按钮发的是同一套规范
+     指令文本，所以点按钮与手打关键字走的是同一条路。 */
+  var it=parseIntent(v);
+  if(phase!=='adjust' && it.kind==='offtopic'){
+    replySide(OFFTOPIC_REPLY+NEXT_TAIL,null);
+    return;
+  }
+  /* 原型那句「要推进流程」的老口径（wantsAdvance）只对**不像问句**的话生效：
+     带问号 / 疑问词的，即使命中「模型 / 分析 / 推荐 / 数据」这类流程词，也先当
+     题目相关问答 —— 否则「这道题该用什么模型？」会被当成「开始分析」推进。 */
+  if(phase!=='adjust' && it.kind==='question' && !(wantsAdvance(v)&&!isQuestion(v))){
+    intentAsk(v);
     return;
   }
   /* ② 旁路请求：不改变主流程，回答完停在原地 */
@@ -3088,6 +3112,55 @@ function artifactCardBoot(caseId){
   scrollBottomIfStick();
 }
 
+/* ==================================================================
+   分析报告卡（P2，2026-10-09）
+
+   「以 docx 为主，动画以 html」：分析跑完后，把产物里的分析主稿整理成 Word
+   交到对话区（挑文件 + 调后端导出 + 下载全在 analysis 模块里）。动画产物是
+   HTML，本来就能在浏览器里直接跑，不进这条路径。
+
+   与产物卡同构，刻意**各占一条气泡**：产物卡是「清单」，报告卡是「这一份成品」，
+   混在一起用户分不清哪个是能直接交出去的东西。
+   ================================================================== */
+
+/** 报告卡的容器（内部由 analysis 模块整块重画） */
+function reportCardBoxHTML(){ return '<div class="rep-card"></div>'; }
+
+/** 报告卡的事件委托：重新生成 / 下载 Word / 预览原稿 / 重试 */
+function bindReportCard(box,H,caseId){
+  box.addEventListener('click',function(ev){
+    var t=ev.target;
+    while(t && t!==box && !(t.getAttribute && t.hasAttribute('data-report'))) t=t.parentNode;
+    if(!t || t===box || !t.getAttribute) return;
+    var act=t.getAttribute('data-report');
+    if(act==='download'){ H.reportDownload(box,caseId); return; }
+    if(act==='preview'){
+      H.reportPreview(box,caseId).then(function(r){
+        if(r) openArtifactView(r.title,r.sub,r.html);
+      }).catch(function(){});
+      return;
+    }
+    /* refresh 与 retry 同一动作：重新走一遍「找主稿 → 导出」 */
+    H.reportRefresh(box,caseId);
+  });
+}
+
+/** 往对话区追一张分析报告卡 */
+function reportCardBoot(caseId){
+  var H=getAnalysisHooks();
+  if(!H||!H.reportMount) return;
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+reportCardBoxHTML()+'</div></div>';
+  workHost().appendChild(el);
+  var box=el.querySelector('.rep-card');
+  if(!box) return;
+  bindReportCard(box,H,caseId);
+  H.reportMount(box,caseId);
+  H.reportRefresh(box,caseId);
+  scrollBottomIfStick();
+}
+
 /**
  * 运行结束后把气泡**定格**成一条运行记录。
  *
@@ -3364,8 +3437,12 @@ export function analysisBoot(title,fromDetail,cb){
     if(timer) clearInterval(timer);
     sealRunBubble(el,liveBox,H);
     cb();
-    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物卡。
-       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，产物卡排在它们后面。
+    /* ~接入改动（2026-10-09，P2；2026-10-10 调序）：先追「分析报告」卡（成品，能直接
+       下载 Word）再追「智能体产物」卡（清单）。理由与站点一贯的口径一致：成品先行、
+       明细在后 —— 产物清单可能很长，成品压在它下面要滚半天才看得见。 */
+    reportCardBoot(ref.caseId);
+    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物清单卡。
+       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，这些卡排在它们后面。
        会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
     artifactCardBoot(ref.caseId);
   }
@@ -4569,6 +4646,65 @@ export function installPrototypeGlobals() {
 }
 
 export const PROTOTYPE_FN_COUNT = 161
+
+/* ── 意图路由（非原型原码，2026-10-09 新增）────────────────────────────────
+
+   对话区三件事：把用户的话判成「流程指令 / 题目相关问答 / 无关话题」，在合适的
+   阶段给出规范指令按钮，以及把随手一问交给智能体。
+
+   判据本身在 modules/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
+   这里只放「接进原型那套 DOM」的两小段。 */
+
+/** 当前阶段该给哪几个规范指令按钮 —— core 的 applyChips 在调用方没给按钮时调它 */
+export function intentChips(p,q){ return chipsFor(p,q||0); }
+
+/**
+ * 把用户随口问的一句交给智能体，答案实时画进对话区。
+ *
+ * 与读题 / 深挖气泡同构（留一个 .lv-stream、定时重画），差别是它**不推进流程**：
+ * 没有跳过后回落、没有超时、不登记产物。拿不到答案就如实说原因，不拿写死内容顶。
+ */
+export function intentAsk(v){
+  var H=getAnalysisHooks();
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!H||!H.ask||!ref){
+    replySide('<h4>现在问不了智能体</h4><p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态，或后端是不是在跑。这一句没有发出去。</p>'+NEXT_TAIL,null);
+    return;
+  }
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+
+    '<div class="an-head"><h4>我来回答</h4>'+
+    '<p class="src-note">这是随手一问，不会推进流程；答案由智能体按本题上下文给出。</p></div>'+
+    liveBoxHTML()+
+    '</div></div>';
+  workHost().appendChild(el);
+  scrollBottom();
+
+  var liveBox=el.querySelector('.lv-stream');
+  if(H.liveMount) H.liveMount(liveBox);
+  var timer=setInterval(function(){
+    if(H.liveRender) H.liveRender(liveBox);
+    scrollBottomIfStick();
+  },700);
+  function stop(){ if(timer){ clearInterval(timer); timer=null; } }
+  function say(html){ stop(); pushMsg({who:'ai',html:html},mkey()); }
+
+  H.ask(ref,v).then(function(res){
+    stop();
+    if(H.liveRender) H.liveRender(liveBox);
+    /* 有正文就已经画在气泡里了；只有真的一个字都没有才把整条气泡收掉 */
+    if(res&&res.ok) return;
+    var note=(res&&res.note)||'原因未明';
+    if(res&&res.text){ say('<p class="src-note">上面那半段没能收完 —— '+esc(note)+'</p>'+NEXT_TAIL); return; }
+    el.remove();
+    say('<h4>这句话没能问出去</h4><p class="src-note">'+esc(note)+'</p>'+NEXT_TAIL);
+  }).catch(function(e){
+    stop();
+    el.remove();
+    say('<h4>这句话没能问出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>'+NEXT_TAIL);
+  });
+}
 
 /* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
    下面这三个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，

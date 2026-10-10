@@ -1,5 +1,6 @@
 package com.tipdm.agentplatform.harness;
 
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import io.agentscope.harness.agent.bus.MessageBus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,14 +56,17 @@ public class RunLeaseReconciler {
     private final RunLeaseStore leaseStore;
     private final SessionActivityTracker activityTracker;
     private final MessageBus messageBus;
+    private final AutoResumeProperties autoResumeProperties;
 
     public RunLeaseReconciler(
             RunLeaseStore leaseStore,
             SessionActivityTracker activityTracker,
-            MessageBus messageBus) {
+            MessageBus messageBus,
+            AutoResumeProperties autoResumeProperties) {
         this.leaseStore = leaseStore;
         this.activityTracker = activityTracker;
         this.messageBus = messageBus;
+        this.autoResumeProperties = autoResumeProperties;
     }
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
@@ -89,6 +93,14 @@ public class RunLeaseReconciler {
 
         // 1. 死亡进程遗留：重启后首轮即确定性恢复。
         if (!leaseStore.instanceId().equals(lease.instanceId())) {
+            // 总开关关闭：不发恢复提示、不续跑；仅释放该孤儿租约（纯清理），
+            // 会话保持空闲，等用户手动进入时再判断如何继续。
+            if (!autoResumeProperties.isEnabled()) {
+                log.info("Orphan run lease released without recovery hint for session {} "
+                        + "(agent={}, auto-resume disabled)", sessionId, lease.agentId());
+                leaseStore.delete(sessionId);
+                return;
+            }
             recover(lease, "previous process (restart interrupted the run)");
             return;
         }

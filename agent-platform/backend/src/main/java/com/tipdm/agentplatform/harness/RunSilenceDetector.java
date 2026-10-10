@@ -1,5 +1,6 @@
 package com.tipdm.agentplatform.harness;
 
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.repository.AgentSessionOwnerRepository;
 import com.tipdm.agentplatform.service.notify.AlertNotifier;
 import io.agentscope.harness.agent.bus.MessageBus;
@@ -59,6 +60,7 @@ public class RunSilenceDetector {
     private final MessageBus messageBus;
     private final AgentSessionOwnerRepository ownerRepository;
     private final AlertNotifier alertNotifier;
+    private final AutoResumeProperties autoResumeProperties;
     private final long thresholdMillis;
     private final long recoverThresholdMillis;
 
@@ -75,6 +77,7 @@ public class RunSilenceDetector {
             MessageBus messageBus,
             AgentSessionOwnerRepository ownerRepository,
             AlertNotifier alertNotifier,
+            AutoResumeProperties autoResumeProperties,
             @Value("${agent-platform.silence-detect-minutes:20}") long silenceDetectMinutes,
             @Value("${agent-platform.silence-recover-minutes:60}") long silenceRecoverMinutes) {
         this.eventClock = eventClock;
@@ -83,6 +86,7 @@ public class RunSilenceDetector {
         this.messageBus = messageBus;
         this.ownerRepository = ownerRepository;
         this.alertNotifier = alertNotifier;
+        this.autoResumeProperties = autoResumeProperties;
         this.thresholdMillis = silenceDetectMinutes * 60_000L;
         this.recoverThresholdMillis = silenceRecoverMinutes * 60_000L;
     }
@@ -152,17 +156,28 @@ public class RunSilenceDetector {
             return;
         }
         lastRecoverAttemptAt.put(sessionId, now);
+        boolean autoResume = autoResumeProperties.isEnabled();
         log.error(
                 "Run silence recovery: session {} has an active run but no agent event for "
-                        + "{} min — declaring the run dead and pushing a recovery hint "
-                        + "(agent events will be dropped; new runs may take over the session)",
-                sessionId, silence / 60_000);
+                        + "{} min — declaring the run dead (auto-resume={})",
+                sessionId, silence / 60_000, autoResume);
         alertNotifier.publish(new AlertNotifier.AlertRequest(
                 AlertNotifier.LEVEL_ERROR,
-                String.format("会话 run 静默 %d 分钟，平台已判定其死亡并自动恢复", silence / 60_000),
-                "平台已向会话 inbox 投递恢复提示，会话将从最后一个成功工具边界续跑。"
-                        + "若恢复后仍无进展，需要人工接手。",
+                String.format("会话 run 静默 %d 分钟，平台已判定其死亡", silence / 60_000),
+                autoResume
+                        ? "平台已向会话 inbox 投递恢复提示，会话将从最后一个成功工具边界续跑。"
+                        + "若恢复后仍无进展，需要人工接手。"
+                        : "平台已终止该 run 并释放会话占用，但自动续跑已关闭，不会自动恢复——"
+                        + "请在会话中手动发一条消息继续。",
                 resolveUserId(sessionId), sessionId, null, "silence-recover:" + sessionId));
+        // 总开关关闭：不推恢复提示（不续跑），但释放僵尸 run 占用（纯清理）——
+        // 否则会话被已死的 run 占着，用户手动续跑会撞 409 互斥。
+        if (!autoResume) {
+            releaseDeadRun(sessionId);
+            log.error("Run silence recovery: session {} run declared dead; activity released, "
+                    + "lease deleted, no recovery hint pushed (auto-resume disabled)", sessionId);
+            return;
+        }
         String hint = String.format(
                 "<system-notification>Platform watchdog: the previous run in this session was "
                         + "silent for %d minutes (likely an upstream LLM stream stall) and has "
@@ -181,11 +196,7 @@ public class RunSilenceDetector {
                 .doOnSuccess(v -> {
                     // 逻辑终止僵尸 run：释放活跃计数（新 run 得以进入，AG-UI 入口
                     // 的 409 互斥守卫据此放行）并清租约（RunLeaseReconciler 不再心跳）。
-                    activityTracker.forceEnd(sessionId);
-                    eventClock.clear(sessionId);
-                    leaseStore.delete(sessionId);
-                    lastAlertAt.remove(sessionId);
-                    lastRecoverAttemptAt.remove(sessionId);
+                    releaseDeadRun(sessionId);
                     log.error(
                             "Run silence recovery: recovery hint pushed for session {} — "
                                     + "activity released, lease deleted; inbox watchdog will "
@@ -197,6 +208,15 @@ public class RunSilenceDetector {
                                 + "(will retry in {} min)",
                         sessionId, e.getMessage(), RECOVER_RETRY_MILLIS / 60_000))
                 .subscribe();
+    }
+
+    /** 逻辑终止僵尸 run：释放活跃计数（新 run 得以进入）并清租约与告警/重试记账。 */
+    private void releaseDeadRun(String sessionId) {
+        activityTracker.forceEnd(sessionId);
+        eventClock.clear(sessionId);
+        leaseStore.delete(sessionId);
+        lastAlertAt.remove(sessionId);
+        lastRecoverAttemptAt.remove(sessionId);
     }
 
     /** 供测试/运维观察的恢复阈值。 */

@@ -495,7 +495,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
         content.value = await fetchArtifactContent(AGENT_ID, sessionId.value, node.path)
       }
       // 记下打开时的样子 —— 之后「还原」与「是否真的改过」都以此为准
-      baseline.value = content.value.content
+      baseline.value = content.value.content ?? ''
     } catch (e) {
       content.value = { path: node.path, content: `读取失败：${describeError(e)}` }
       baseline.value = ''
@@ -512,6 +512,8 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   async function saveFile(): Promise<boolean> {
     if (!content.value || !dirty.value || saving.value) return false
+    /* 不可预览的文件（二进制 / 超限 / 非 UTF-8）content 为 null —— 没有内容可写 */
+    if (content.value.content == null) return false
     if (isMock) {
       dirty.value = false
       return true
@@ -630,9 +632,10 @@ export const useSandboxStore = defineStore('sandbox', () => {
       const ext = node.path.split('.').pop()?.toLowerCase() ?? ''
       if (!TEXTY.has(ext)) continue
 
-      // 已经加载在编辑器里的，直接用内存里的（可能也改过）
+      // 已经加载在编辑器里的，直接用内存里的（可能也改过）；不可预览的跳过
       if (node.path === selectedPath.value && content.value) {
-        out.push({ path: node.path, content: content.value.content })
+        const text = content.value.content
+        if (text != null) out.push({ path: node.path, content: text })
         continue
       }
       try {
@@ -641,7 +644,9 @@ export const useSandboxStore = defineStore('sandbox', () => {
           if (!m.binary) out.push({ path: node.path, content: m.content })
         } else {
           const c = await fetchArtifactContent(AGENT_ID, sessionId.value, node.path)
-          if (!c.binary && !c.truncated) out.push({ path: node.path, content: c.content })
+          /* 后端在二进制 / 超限 / 非 UTF-8 时把 content 置 null 并给 reason —— 据此过滤，
+             不再依赖它并不返回的 binary / truncated（那两个字段只有 mock 分支有） */
+          if (c.content != null && !c.truncated) out.push({ path: node.path, content: c.content })
         }
       } catch {
         // 拉不到就跳过 —— 代码读到时会看到可读清单，知道缺什么

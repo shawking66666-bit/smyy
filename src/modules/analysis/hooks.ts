@@ -8,6 +8,7 @@
 
 import type { PrototypeAnalysisHooks } from '@/legacy/prototype/hooks'
 import {
+  askAgent,
   attachFailureText,
   available,
   beginProblem,
@@ -58,6 +59,12 @@ import {
   artifactRefresh,
   artifactReset,
 } from '@/modules/analysis/artifact'
+import {
+  reportDownload,
+  reportMount,
+  reportPreview,
+  reportRefresh,
+} from '@/modules/analysis/report'
 
 export function createAnalysisHooks(): PrototypeAnalysisHooks {
   return {
@@ -88,6 +95,8 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
     questionProgressText,
     questionFailureText,
     skipQuestion,
+    /* 自由问答（限题目相关）—— 不推进状态机、不要产物 */
+    ask: (ref, text) => askAgent(ref, text),
     attachFailureText,
   holdFiles,
   heldList,
@@ -118,5 +127,10 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
   artifactRefresh,
   artifactReset,
   artifactPreview,
+  /* 分析报告卡 —— 转发到 report 模块（挑主稿、调后端导出、下载都在那边） */
+  reportMount,
+  reportRefresh,
+  reportDownload,
+  reportPreview,
 }
 }

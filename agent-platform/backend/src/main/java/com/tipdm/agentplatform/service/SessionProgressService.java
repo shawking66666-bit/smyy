@@ -1,5 +1,6 @@
 package com.tipdm.agentplatform.service;
 
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.config.ProgressWatchdogProperties;
 import com.tipdm.agentplatform.domain.AgentSessionOwner;
 import com.tipdm.agentplatform.domain.AgentSessionProgress;
@@ -102,6 +103,7 @@ public class SessionProgressService {
     private final PendingFormInterruptStore pendingFormInterruptStore;
     private final WakeupInterruptRegistrar interruptRegistrar;
     private final ServerSideRunLauncher runLauncher;
+    private final AutoResumeProperties autoResumeProperties;
 
     public SessionProgressService(
             SessionOwnerService sessionOwnerService,
@@ -114,7 +116,8 @@ public class SessionProgressService {
             AlertNotifier alertNotifier,
             PendingFormInterruptStore pendingFormInterruptStore,
             WakeupInterruptRegistrar interruptRegistrar,
-            ServerSideRunLauncher runLauncher) {
+            ServerSideRunLauncher runLauncher,
+            AutoResumeProperties autoResumeProperties) {
         this.sessionOwnerService = sessionOwnerService;
         this.progressRepository = new SessionProgressRepositoryFacade(progressRepository);
         this.assemblyService = assemblyService;
@@ -126,6 +129,7 @@ public class SessionProgressService {
         this.pendingFormInterruptStore = pendingFormInterruptStore;
         this.interruptRegistrar = interruptRegistrar;
         this.runLauncher = runLauncher;
+        this.autoResumeProperties = autoResumeProperties;
     }
 
     /** 供单测/工具复用：对一段尾部文本做语义分类。 */
@@ -363,7 +367,8 @@ public class SessionProgressService {
         int baseWakeCount = computeWakeCount(existing, progressed, legitWait, false);
         boolean wakeCapped = baseWakeCount >= Math.max(watchdogProps.getMaxWakeAttempts(), 1);
 
-        boolean shouldWake = idleLong && !finished && !waitingHuman && !pendingInbox
+        boolean shouldWake = autoResumeProperties.isEnabled()
+                && idleLong && !finished && !waitingHuman && !pendingInbox
                 && !activeElsewhere && !wakeCapped && canWakeAgain(existing);
 
         boolean needsHuman = existing != null && existing.isNeedsHuman();
@@ -473,7 +478,8 @@ public class SessionProgressService {
             body.append("阶段：").append(decision.phase).append('\n');
         }
         body.append("平台自动补醒：")
-                .append(NEXT_CONTINUE.equals(decision.action) ? "已触发" : "未触发（无法判定应继续）")
+                .append(!autoResumeProperties.isEnabled() ? "已关闭（总开关）"
+                        : NEXT_CONTINUE.equals(decision.action) ? "已触发" : "未触发（无法判定应继续）")
                 .append("（已补醒 ").append(wakeCount).append('/')
                 .append(watchdogProps.getMaxWakeAttempts()).append(" 次）\n");
         // 等人工输入的场景已在上方 hitl-wait 分支提前返回，走到这里的一律是

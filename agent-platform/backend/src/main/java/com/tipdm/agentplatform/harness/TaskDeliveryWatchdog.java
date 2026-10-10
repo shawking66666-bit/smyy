@@ -1,6 +1,7 @@
 package com.tipdm.agentplatform.harness;
 
 import com.tipdm.agentplatform.domain.AgentSessionOwner;
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.service.AgentAssemblyService;
 import com.tipdm.agentplatform.service.SessionOwnerService;
 import com.tipdm.agentplatform.service.notify.AlertNotifier;
@@ -66,6 +67,7 @@ public class TaskDeliveryWatchdog {
     private final MessageBus messageBus;
     private final AlertNotifier alertNotifier;
     private final com.tipdm.agentplatform.service.SessionWorkspaceManager sessionWorkspaceManager;
+    private final AutoResumeProperties autoResumeProperties;
     /** sessionId → 上次补投递时刻。 */
     private final ConcurrentHashMap<String, Long> lastSweepAt = new ConcurrentHashMap<>();
 
@@ -75,17 +77,24 @@ public class TaskDeliveryWatchdog {
             AgentAssemblyService assemblyService,
             MessageBus messageBus,
             AlertNotifier alertNotifier,
-            com.tipdm.agentplatform.service.SessionWorkspaceManager sessionWorkspaceManager) {
+            com.tipdm.agentplatform.service.SessionWorkspaceManager sessionWorkspaceManager,
+            AutoResumeProperties autoResumeProperties) {
         this.sessionOwnerService = sessionOwnerService;
         this.sessionActivityTracker = sessionActivityTracker;
         this.assemblyService = assemblyService;
         this.messageBus = messageBus;
         this.alertNotifier = alertNotifier;
         this.sessionWorkspaceManager = sessionWorkspaceManager;
+        this.autoResumeProperties = autoResumeProperties;
     }
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 90_000)
     public void sweep() {
+        // 总开关关闭：不做子任务终态补投递/补醒，终态结果留在仓库里等父会话被手动唤醒时
+        // 由框架自身的拉取逻辑（SubagentsMiddleware.onReasoning）消费。
+        if (!autoResumeProperties.isEnabled()) {
+            return;
+        }
         List<AgentSessionOwner> owners;
         try {
             owners = sessionOwnerService.all();

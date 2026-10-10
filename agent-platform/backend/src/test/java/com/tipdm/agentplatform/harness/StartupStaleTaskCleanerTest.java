@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.service.SessionOwnerService;
 import io.agentscope.harness.agent.bus.MessageBus;
 import java.nio.file.Files;
@@ -32,7 +33,7 @@ class StartupStaleTaskCleanerTest {
 
     private StartupStaleTaskCleaner cleaner(
             SessionOwnerService owner, MessageBus bus) {
-        return new StartupStaleTaskCleaner(null, owner, bus);
+        return new StartupStaleTaskCleaner(null, owner, bus, new AutoResumeProperties());
     }
 
     @Test

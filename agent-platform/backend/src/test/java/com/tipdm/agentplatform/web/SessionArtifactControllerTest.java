@@ -199,4 +199,57 @@ class SessionArtifactControllerTest {
                 runtimeRoot.resolve("agent-1/nope"), "", 6).isEmpty());
         assertEquals(0, SessionArtifactController.collectChildren(sessionRoot, "", 0).size());
     }
+
+    // -----------------------------------------------------------------
+    //  覆盖写的路径白名单（PUT /content 的 isWritableArtifact）
+    // -----------------------------------------------------------------
+
+    /** 本会话 artifacts/ 内可写 —— 工作台「保存」的正常路径。 */
+    @Test
+    void allowsWriteInsideOwnArtifacts() {
+        assertTrue(SessionArtifactController.isWritableArtifact(
+                "artifacts", Set.of("sub-1111aaaa"), "artifacts/书/章节目录/目录结构.json"));
+    }
+
+    /** 血缘白名单内子会话的 artifacts/ 内可写。 */
+    @Test
+    void allowsWriteInsideOwnSubSessionArtifacts() {
+        assertTrue(SessionArtifactController.isWritableArtifact(
+                "artifacts", Set.of("sub-1111aaaa"),
+                "sub-1111aaaa/artifacts/书/组件/知识准备_v1.0.md"));
+    }
+
+    /**
+     * artifacts 之外一律不可写 —— 只读接口能读 {@code uploads/}（附件要能被读），
+     * 但可写范围不能跟着放大，否则附件目录成了任意写入口。
+     */
+    @Test
+    void refusesWriteOutsideArtifacts() {
+        assertFalse(SessionArtifactController.isWritableArtifact(
+                "artifacts", Set.of("sub-1111aaaa"), "uploads/数据.csv"));
+        assertFalse(SessionArtifactController.isWritableArtifact(
+                "artifacts", Set.of("sub-1111aaaa"), "state.json"));
+    }
+
+    /** 白名单外的子会话（兄弟会话）不可写。 */
+    @Test
+    void refusesWriteInSiblingSession() {
+        assertFalse(SessionArtifactController.isWritableArtifact(
+                "artifacts", Set.of("sub-1111aaaa"),
+                "sub-2222bbbb/artifacts/书/组件/secret.md"));
+    }
+
+    /** 前缀像但不是目录边界（{@code artifacts-old/}）不算命中——避免前缀匹配被绕过。 */
+    @Test
+    void refusesLookalikePrefix() {
+        assertFalse(SessionArtifactController.isWritableArtifact(
+                "artifacts", Set.of(), "artifacts-old/notes.md"));
+    }
+
+    /** 目录名取配置（{@code agent-platform.artifacts-dir}），不写死 "artifacts"。 */
+    @Test
+    void honorsConfiguredArtifactsDirName() {
+        assertTrue(SessionArtifactController.isWritableArtifact("out", Set.of(), "out/报告.md"));
+        assertFalse(SessionArtifactController.isWritableArtifact("out", Set.of(), "artifacts/报告.md"));
+    }
 }

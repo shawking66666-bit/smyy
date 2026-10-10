@@ -18,6 +18,36 @@ import { ALLOWED_EXTENSIONS, ATTACH_MAX_MB, type AttachmentItem } from '@/module
 const base = (agentId: string, sessionId: string) =>
   `/api/agents/${encodeURIComponent(agentId)}/sessions/${encodeURIComponent(sessionId)}/attachments`
 
+/**
+ * 后端响应 → 前端条目。
+ *
+ * 后端 `AttachmentResponse` 只有 fileName/ref/size/mimeType/createdAt，**没有 fileId**；
+ * 而删除接口要的是「uploads/ 下的真实存储名」——它就是 `ref` 去掉 `@uploads/` 前缀。
+ * 这里一次补全，别让调用方各自兜底（早先工作台直用 `item.fileId`，删附件必打
+ * `/attachments/undefined` → 400）。
+ */
+interface RawAttachment {
+  fileId?: string
+  ref?: string
+  fileName?: string
+  size?: number
+  uploadedAt?: string
+  createdAt?: string
+}
+
+function toItem(raw: RawAttachment): AttachmentItem {
+  const ref = String(raw.ref ?? '')
+  const storeName = ref.replace(/^@?uploads\//, '')
+  const fileId = raw.fileId || storeName || String(raw.fileName ?? '')
+  return {
+    fileId,
+    ref,
+    fileName: raw.fileName || ref || fileId,
+    size: Number(raw.size ?? 0),
+    uploadedAt: raw.uploadedAt ?? raw.createdAt,
+  }
+}
+
 /** 上传附件 */
 export function uploadAttachment(
   agentId: string,
@@ -26,16 +56,24 @@ export function uploadAttachment(
 ): Promise<AttachmentItem> {
   const fd = new FormData()
   fd.append('file', file, file.name)
-  return http.upload<AttachmentItem>(base(agentId, sessionId), fd)
+  return http.upload<RawAttachment>(base(agentId, sessionId), fd).then(toItem)
 }
 
-/** 列出附件 */
+/**
+ * 列出附件。
+ *
+ * ⚠️ 后端回的是分页体 `{ items, total }`（实测 `GET .../attachments` → `{"items":[],"total":0}`），
+ * **不是数组** —— 早先这里直接断言数组，导致工作台附件区恒显「还没有附件」，上传后再拉
+ * 列表还会 `push` 抛 TypeError。这里统一解包，调用方拿到的永远是数组。
+ */
 export function listAttachments(
   agentId: string,
   sessionId: string,
   signal?: AbortSignal,
 ): Promise<AttachmentItem[]> {
-  return http.get<AttachmentItem[]>(base(agentId, sessionId), undefined, { signal })
+  return http
+    .get<{ items?: RawAttachment[] } | RawAttachment[]>(base(agentId, sessionId), undefined, { signal })
+    .then((res) => (Array.isArray(res) ? res : res?.items ?? []).map(toItem))
 }
 
 /** 删除附件 */

@@ -1,5 +1,6 @@
 package com.tipdm.agentplatform.harness;
 
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.service.SessionOwnerService;
 import com.tipdm.agentplatform.service.SessionWorkspaceManager;
 import com.tipdm.agentplatform.service.AgentAssemblyService;
@@ -37,9 +38,11 @@ class InboxWatchdogWakeupServiceTest {
         ownerService = mock(SessionOwnerService.class);
         assemblyService = mock(AgentAssemblyService.class);
         messageBus = mock(MessageBus.class);
+        AutoResumeProperties autoResume = new AutoResumeProperties();
+        autoResume.setEnabled(true); // 本测试验证补醒逻辑，开关需开启
         service = new InboxWatchdogWakeupService(
                 new SessionWorkspaceManager(tempRoot.toString()),
-                tracker, registry, ownerService, assemblyService, messageBus);
+                tracker, registry, ownerService, assemblyService, messageBus, autoResume);
     }
 
     private Path createInbox(String sessionId, boolean withEntry) throws IOException {

@@ -1,6 +1,7 @@
 package com.tipdm.agentplatform.harness;
 
 import com.tipdm.agentplatform.config.AgentScopeWakeupConfig;
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.service.AgentAssemblyService;
 import com.tipdm.agentplatform.service.SessionOwnerService;
 import com.tipdm.agentplatform.service.SessionWorkspaceManager;
@@ -56,6 +57,7 @@ public class InboxWatchdogWakeupService {
     private final SessionOwnerService sessionOwnerService;
     private final AgentAssemblyService assemblyService;
     private final MessageBus messageBus;
+    private final AutoResumeProperties autoResumeProperties;
     /** sessionId → 上次补醒时刻。 */
     private final ConcurrentHashMap<String, Long> lastWakeupAt = new ConcurrentHashMap<>();
 
@@ -65,17 +67,23 @@ public class InboxWatchdogWakeupService {
             SessionAgentRegistry sessionAgentRegistry,
             SessionOwnerService sessionOwnerService,
             AgentAssemblyService assemblyService,
-            MessageBus messageBus) {
+            MessageBus messageBus,
+            AutoResumeProperties autoResumeProperties) {
         this.sessionWorkspaceManager = sessionWorkspaceManager;
         this.sessionActivityTracker = sessionActivityTracker;
         this.sessionAgentRegistry = sessionAgentRegistry;
         this.sessionOwnerService = sessionOwnerService;
         this.assemblyService = assemblyService;
         this.messageBus = messageBus;
+        this.autoResumeProperties = autoResumeProperties;
     }
 
     @Scheduled(fixedDelay = 30_000, initialDelay = 30_000)
     public void sweep() {
+        // 总开关关闭：不做 inbox 补醒，待消费条目留在队列里等用户手动进入会话时消费。
+        if (!autoResumeProperties.isEnabled()) {
+            return;
+        }
         Path queues = sessionWorkspaceManager.getWorkspaceRoot()
                 .resolve(AgentScopeWakeupConfig.SHARED_BUS_ROOT)
                 .resolve("queues");

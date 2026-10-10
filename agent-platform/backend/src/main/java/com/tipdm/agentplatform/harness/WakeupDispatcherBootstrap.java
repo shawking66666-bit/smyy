@@ -2,6 +2,7 @@ package com.tipdm.agentplatform.harness;
 
 import io.agentscope.harness.agent.bus.MessageBus;
 import io.agentscope.harness.agent.gateway.WakeupDispatcher;
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.config.FileSystemAgentLoader;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -25,21 +26,32 @@ public class WakeupDispatcherBootstrap implements AutoCloseable {
     private final MessageBus messageBus;
     private final AguiWakeupTarget wakeupTarget;
     private final FileSystemAgentLoader fileSystemAgentLoader;
+    private final AutoResumeProperties autoResumeProperties;
 
     private volatile WakeupDispatcher dispatcher;
 
     public WakeupDispatcherBootstrap(
             MessageBus messageBus,
             AguiWakeupTarget wakeupTarget,
-            FileSystemAgentLoader fileSystemAgentLoader) {
+            FileSystemAgentLoader fileSystemAgentLoader,
+            AutoResumeProperties autoResumeProperties) {
         this.messageBus = messageBus;
         this.wakeupTarget = wakeupTarget;
         this.fileSystemAgentLoader = fileSystemAgentLoader;
+        this.autoResumeProperties = autoResumeProperties;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (dispatcher != null) {
+            return;
+        }
+        // 总开关关闭：不启动唤醒器，历史 pending wakeup 不会被排空，空闲会话一律不自动续跑。
+        // 会话仅在用户手动发消息（AG-UI 请求）时才会运行；子任务完成通知留在 inbox，
+        // 待用户下次进入会话时随轮次消费。
+        if (!autoResumeProperties.isEnabled()) {
+            log.info("WakeupDispatcher not started: agent-platform.auto-resume.enabled=false "
+                    + "(idle sessions will not be auto-resumed)");
             return;
         }
         try {

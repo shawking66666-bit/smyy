@@ -19,11 +19,14 @@ export interface ArtifactNode {
 /** 文件内容读取结果 */
 export interface ArtifactContent {
   path: string
-  content: string
+  /** 二进制 / 超限 / 非 UTF-8 时后端**不抛错**，只把内容置 null 并在 `reason` 里写明原因 */
+  content: string | null
   size?: number
   /** 二进制或超限时后端只回占位说明 → 前端要标明「不可预览」 */
   truncated?: boolean
   binary?: boolean
+  /** 后端拒绝预览时的原因文案（`content` 为 null 时才有） */
+  reason?: string
 }
 
 /** 附件（上传后返回） */

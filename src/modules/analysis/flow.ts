@@ -1260,6 +1260,114 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
   return p
 }
 
+/* ==================================================================
+   自由问答（2026-10-09 新增）
+
+   用户可以在对话区像跟 AI 聊天一样随口问一句 —— 但**只聊这道题**。
+   这条通路与 start / startQuestion 的区别只有一点：**不推进状态机、不要产物**，
+   所以它不碰 qRuns / state.outcome，只走「发一条消息 → 收流」这段。
+
+   分工：前端只做粗筛（modules/analysis/intent.ts 判「是不是题目相关」），
+   细筛在智能体侧 —— 它的 AGENTS.md 里那一节「意图路由」负责把无关话题挡回去。
+   ================================================================== */
+
+export interface AskResult {
+  /** 这一问有没有成功走完（流正常收尾） */
+  ok: boolean
+  /** 智能体写给用户的正文（失败时可能只有半段，如实带回） */
+  text: string
+  /** 没成功的原因（ok=true 时为空串） */
+  note: string
+}
+
+/**
+ * 随手一问的提示词。
+ *
+ * 三句话必须写死，否则轻则答非所问、重则把流程带偏：
+ *   ① 这是**随手一问**，不是流程推进 —— 别改 S0~S5 的状态机；
+ *   ② **不要**发人工确认表单 —— 模型一发 ui_form_advanced，run 就会挂起等一张
+ *      对话区根本没画出来的表，用户那边看着就是「问了一句卡住了」；
+ *   ③ 无关话题一句话拒答拉回 —— 站点这一侧的粗筛宁可放过，细筛靠它。
+ */
+function buildAskPrompt(ref: CaseRef, question: string): string {
+  return [
+    '（站点对话区 · 随手一问）用户在流程之外问了一句，请直接回答。',
+    '',
+    '## 用户的问题',
+    question,
+    '',
+    '## 这一问的边界',
+    '- 只回答与本题有关的内容：题面理解、数据分析、建模思路、假设与符号、代码与运行、论文写作。',
+    '- 与本题无关的话题，用一句话礼貌拒答并把话题拉回本题，**不要展开**。',
+    '- 这是**随手一问**，不是流程推进：不要改动 S0~S5 的状态机，也不要推进阶段。',
+    '- **不要**发起人工确认表单（`ui_form_advanced` / `ui_gate`）—— 需要用户拍板的事留给流程里的闸门。',
+    '- 回答简洁，能用短列表就别写长段落。',
+    `- 本题 case_id：\`${ref.caseId}\`；你的会话空间里产物在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
+  ].join('\n')
+}
+
+/**
+ * 把用户随口问的一句交给智能体，答案实时画进对话区。
+ *
+ * 返回而不是抛错 —— 调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，
+ * 不让一次网络抖动把整页弄崩。
+ */
+export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
+  const question = String(text ?? '').trim()
+  if (!question) return { ok: false, text: '', note: '没有输入内容' }
+
+  /* 同一会话同一时刻只允许一个活跃 run（后端并发守卫，被拒时是
+     HTTP 200 + 流里的 RAW error）。但「忙」只算**流真的开着**的时候 ——
+     「流已关、还在等产物落盘」（harvesting）时后端是空闲的，而那段等待可能长达
+     十几分钟；把它一并算忙的话，用户整个分析期都问不了话，自由对话就形同虚设。 */
+  const streaming =
+    (!!state.inflight && !state.harvesting) ||
+    [...qRuns.values()].some((r) => !!r.inflight && !r.harvesting)
+  if (streaming) {
+    return { ok: false, text: '', note: '智能体正在回话，等它说完再问这一句' }
+  }
+
+  const threadId = threadOf(ref.caseId)
+  const runId = `ask-${crypto.randomUUID()}`
+  /* 这一轮的宿主容器：话题答案就画在这条气泡里（与读题/深挖气泡同一套实时渲染） */
+  const liveBox = liveBegin()
+
+  let out = ''
+  let streamError = ''
+  const ctl = new AbortController()
+  try {
+    const res = await runAgui(
+      AGENT_ID,
+      {
+        threadId,
+        runId,
+        messages: [userMessage(`u-${runId}`, buildAskPrompt(ref, question))],
+      },
+      ctl.signal,
+    )
+    await parseAguiStream(
+      res,
+      (ev) => {
+        liveFeed(ev, liveBox)
+        const type = String(ev['type'] ?? '')
+        if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
+          const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
+          if (delta) out += delta
+        }
+        streamError ||= runEventError(ev)
+      },
+      ctl.signal,
+    )
+    liveClose(liveBox)
+    if (streamError) return { ok: false, text: out, note: streamError }
+    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话（可能被并发守卫拒绝，稍后再问一次）' }
+    return { ok: true, text: out, note: '' }
+  } catch (e) {
+    liveClose(liveBox)
+    return { ok: false, text: out, note: e instanceof Error ? e.message : '调用失败' }
+  }
+}
+
 /** 刷新后先试读这一问已有的产物，读到就不重跑 */
 export async function reuseQuestion(ref: CaseRef, qi: number): Promise<boolean> {
   const r = qRun(qi)

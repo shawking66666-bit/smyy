@@ -1,5 +1,6 @@
 package com.tipdm.agentplatform.service;
 
+import com.tipdm.agentplatform.config.AutoResumeProperties;
 import com.tipdm.agentplatform.config.ProgressWatchdogProperties;
 import com.tipdm.agentplatform.service.notify.AlertNotifier;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +34,8 @@ class SessionProgressHitlAlertTest {
         // maybeAlertStall 只消费 watchdogProps 与 alertNotifier，其余依赖可空
         service = new SessionProgressService(
                 null, null, null, null, null,
-                new ProgressWatchdogProperties(), null, alertNotifier, null, null, null);
+                new ProgressWatchdogProperties(), null, alertNotifier, null, null, null,
+                new AutoResumeProperties());
     }
 
     private void alert(int idleMinutes, boolean waitingHuman) {

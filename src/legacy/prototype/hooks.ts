@@ -148,6 +148,17 @@ export interface PrototypeAnalysisHooks {
   /** 用户点「跳过这一问的深挖」 */
   skipQuestion: (qi: number) => void
 
+  /* ── 自由问答（2026-10-09）──────────────────────────────────────────────────
+     用户可以在对话区随口问一句（限题目相关）。判据在前端做粗筛
+     （modules/analysis/intent.ts），细筛在智能体侧。这条通路**不推进状态机、
+     不要产物**，与 start / startQuestion 是两回事，所以单独一个口子。
+
+     为什么不是一个「发消息」的通用口子：问题的边界（别改状态机、别发闸门、
+     无关话题拒答）必须写在提示词里，那是业务知识，不该由 core 拼。 */
+
+  /** 问一句；答案实时画进对话区。返回 ok=false 时 note 说明原因 */
+  ask: (ref: CaseRef, text: string) => Promise<{ ok: boolean; text: string; note: string }>
+
   /* ── 附件（2026-09-30）────────────────────────────────────────────────────
      首页与工作台各两个按钮（「上传题目」/「上传附件」）。原型里只有一个按钮，
      且只把文件名写进输入框，文件本身读完就丢。这几个口子把它接成真上传：
@@ -242,6 +253,26 @@ export interface PrototypeAnalysisHooks {
   /** 取一个产物文件的预览（标题 / 副标题 / 正文 HTML）；拿不到返回 null */
   artifactPreview: (
     path: string,
+    el?: HTMLElement | null,
+    caseId?: string,
+  ) => Promise<{ title: string; sub: string; html: string } | null>
+
+  /* ── 分析报告卡（2026-10-09，P2）─────────────────────────────────────────
+     需求口径「以 docx 为主，动画以 html」：分析跑完后，把产物里的**分析主稿**
+     整理成 Word 交到对话区（自动挑文件 + 生成 + 下载）；动画产物是 HTML，本来
+     就能在浏览器里直接跑，不进这条路径。
+
+     与产物卡同构：core 只留容器 + 事件委托，挑文件、调后端导出、下载全在
+     analysis 模块里（core 不认识 docx，也不认识后端那条导出接口）。 */
+
+  /** 挂上报告卡容器（传 null 卸载）。caseId 同产物卡一样在挂载时冻结 */
+  reportMount: (el: HTMLElement | null, caseId: string) => void
+  /** 找主稿并重新导出一次（幂等，覆盖同一份导出物） */
+  reportRefresh: (el?: HTMLElement | null, caseId?: string) => void
+  /** 下载已生成的 Word；没有就先导一次 */
+  reportDownload: (el?: HTMLElement | null, caseId?: string) => void
+  /** 预览导出的**源 Markdown**（Word 本身是下载后本地打开的事） */
+  reportPreview: (
     el?: HTMLElement | null,
     caseId?: string,
   ) => Promise<{ title: string; sub: string; html: string } | null>

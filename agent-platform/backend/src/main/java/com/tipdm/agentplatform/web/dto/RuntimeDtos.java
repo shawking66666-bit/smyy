@@ -54,6 +54,27 @@ public final class RuntimeDtos {
     }
 
     /**
+     * 覆盖写产物的请求体（{@code PUT .../artifacts/content}）。
+     *
+     * <p>只能覆盖**已存在**的文件（不新建、不删除），语义与站点工作台的「保存」一致。</p>
+     */
+    public record ArtifactWriteRequest(
+            String path,
+            String content) {
+    }
+
+    /**
+     * 导出产物为文档的请求体（{@code POST .../export}）。
+     *
+     * <p>{@code path} 走与产物内容接口同一套定位规则（本会话或血缘白名单内子会话的
+     * {@code artifacts/} 相对路径）；{@code format} 缺省 {@code docx}。</p>
+     */
+    public record ExportRequest(
+            String path,
+            String format) {
+    }
+
+    /**
      * 一条子智能体汇报（框架 spawn registry + 子会话 {@code 【TASK_RESULT】} 的合成视图）。
      *
      * <p>平台在返回前会核对每个 {@code artifacts} 条目是否真实存在，把不存在的汇总进

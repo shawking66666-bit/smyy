@@ -4,12 +4,16 @@ import com.tipdm.agentplatform.service.SessionLineageService;
 import com.tipdm.agentplatform.service.SessionWorkspaceManager;
 import com.tipdm.agentplatform.web.dto.RuntimeDtos.ArtifactContent;
 import com.tipdm.agentplatform.web.dto.RuntimeDtos.ArtifactNode;
+import com.tipdm.agentplatform.web.dto.RuntimeDtos.ArtifactWriteRequest;
 import com.tipdm.agentplatform.web.error.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,11 +34,12 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * 会话产物（Artifacts）只读视图。
+ * 会话产物（Artifacts）视图：树 / 读文本 / 覆盖写。
  *
  * <ul>
  *   <li>{@code GET /api/agents/{agentId}/sessions/{sessionId}/artifacts} — 产物文件树
  *   <li>{@code GET /api/agents/{agentId}/sessions/{sessionId}/artifacts/content?path=…} — 文件文本
+ *   <li>{@code PUT /api/agents/{agentId}/sessions/{sessionId}/artifacts/content} — 覆盖写已存在的产物文件
  * </ul>
  *
  * <p>产物 = 模型在一次会话中写入运行态目录的文件。目录解析复用
@@ -78,6 +83,12 @@ public class SessionArtifactController {
      * 超限返回原因说明而不是请求失败。
      */
     private static final int MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+    /**
+     * 单次覆盖写的上限。产物是文本（脚本 / Markdown / JSON 配置），2MB 足够；
+     * 与站点工作台「保存」的既有契约一致（上传附件另有 20MB 上限，不走这条路径）。
+     */
+    private static final int MAX_WRITE_SIZE = 2 * 1024 * 1024;
 
     /** 判定为二进制、不做文本预览的扩展名（同 paw 前端 {@code BINARY_EXT}）。 */
     private static final Pattern BINARY_EXT = Pattern.compile(
@@ -268,6 +279,84 @@ public class SessionArtifactController {
     }
 
     // -----------------------------------------------------------------
+    //  覆盖写（站点工作台「保存」）
+    // -----------------------------------------------------------------
+
+    /**
+     * 覆盖写一个**已存在**的产物文件。
+     *
+     * <p>与只读的 {@code GET /content} 相比，范围是刻意收窄的：</p>
+     * <ul>
+     *   <li><b>只能写 {@code artifacts/} 之内</b>——{@code uploads/} 与运行态内部目录一律拒绝，
+     *       避免「只读视图的读取范围」被直接放大成可写范围；</li>
+     *   <li><b>不能新建、不能删除</b>——目标必须是已存在的普通文件，新建仍由智能体自己写。</li>
+     * </ul>
+     *
+     * <p>越权防护沿用读取那条路：{@link #validateRelPath} 挡 {@code ..} 与绝对路径，
+     * {@link #resolveArtifactFile} 挡子会话白名单之外的目录与符号链接穿透。</p>
+     */
+    @PutMapping("/content")
+    public ResponseEntity<Void> writeContent(
+            @PathVariable UUID agentId,
+            @PathVariable String sessionId,
+            @RequestBody ArtifactWriteRequest body,
+            HttpServletRequest request) {
+        String userId = accessGuard.requireUserId(request);
+        if (body == null) {
+            throw ApiException.badRequest("请求体不能为空");
+        }
+        String rel = validateRelPath(body.path());
+        String text = body.content() == null ? "" : body.content();
+        long bytes = text.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > MAX_WRITE_SIZE) {
+            throw ApiException.badRequest(
+                    "内容过大（" + bytes + " 字节），超过 " + (MAX_WRITE_SIZE / 1024 / 1024) + "MB 上限");
+        }
+
+        Path root = accessGuard.requireOwnedSessionRoot(agentId, userId, sessionId, request);
+        Set<String> subSessions = new LinkedHashSet<>(
+                sessionLineageService.subSessionsOf(userId, sessionId));
+        if (!isWritableArtifact(artifactsDirName, subSessions, rel)) {
+            throw ApiException.badRequest("只能保存到产物目录（" + artifactsDirName + "/）内: " + rel);
+        }
+        Path target = resolveArtifactFile(agentId.toString(), sessionId, root, subSessions, rel);
+        if (target == null) {
+            throw ApiException.notFound("产物文件不存在，不能新建: " + rel);
+        }
+        try {
+            Files.writeString(target, text, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            log.warn("覆盖写产物失败 {}: {}", target, e.getMessage());
+            throw ApiException.badRequest("写入失败: " + e.getMessage());
+        }
+        log.info("产物已覆盖写: session={} path={} bytes={}", sessionId, rel, bytes);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 该相对路径是否落在**可写产物目录**内：本会话的 {@code artifacts/}，
+     * 或血缘白名单内子会话的 {@code <subSessionId>/artifacts/}；其余（如 {@code uploads/…}）一律不可写。
+     *
+     * <p>只看已归一化的相对路径（{@link #validateRelPath} 之后），不做路径解析——
+     * 判定与 {@link #resolveArtifactFile} 的实际落点因此天然一致，不受盘符 / 符号链接影响。</p>
+     */
+    static boolean isWritableArtifact(String artifactsDirName, Set<String> subSessions, String rel) {
+        String prefix = artifactsDirName + "/";
+        if (rel.startsWith(prefix)) {
+            return true;
+        }
+        String first = rel.contains("/") ? rel.substring(0, rel.indexOf('/')) : rel;
+        if (!subSessions.contains(first)) {
+            return false;
+        }
+        String rest = rel.substring(first.length());
+        while (rest.startsWith("/")) {
+            rest = rest.substring(1);
+        }
+        return rest.startsWith(prefix);
+    }
+
+    // -----------------------------------------------------------------
     //  内部实现
     // -----------------------------------------------------------------
 
@@ -391,8 +480,11 @@ public class SessionArtifactController {
 
     /**
      * 校验调用方传入的会话内相对路径：拒绝空、绝对路径、以及含 {@code .} / {@code ..} 的段。
+     *
+     * <p>包内可见：导出接口（{@link SessionExportController}）与读取走同一套校验，
+     * 避免两处各写一份、日后规则漂移。</p>
      */
-    private static String validateRelPath(String path) {
+    static String validateRelPath(String path) {
         if (path == null || path.isBlank()) {
             throw ApiException.badRequest("path 不能为空");
         }

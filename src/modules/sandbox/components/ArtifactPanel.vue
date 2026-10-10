@@ -54,7 +54,10 @@
         <button class="btn tiny" @click="sandbox.closeFile()">关闭</button>
       </div>
       <div v-if="sandbox.contentLoading" class="empty-hint">读取中…</div>
-      <pre v-else class="pv-body">{{ sandbox.content?.content ?? '（空文件）' }}</pre>
+      <div v-else-if="unreadable" class="pv-note">
+        {{ sandbox.content?.reason || '这个文件没有可预览的文本内容' }}
+      </div>
+      <pre v-else class="pv-body">{{ sandbox.content?.content }}</pre>
     </div>
   </section>
 </template>
@@ -73,6 +76,15 @@ const route = useRoute()
 
 /** 当前预览的文件能否运行（决定是否给「编辑并运行」入口） */
 const runnable = computed(() => isRunnable(sandbox.selectedPath))
+
+/**
+ * 内容不可预览（二进制 / 超限 / 非 UTF-8）。
+ *
+ * 后端这类情况**不抛错**，只把 `content` 置 null 并在 `reason` 里写明原因。
+ * 早先这里认的是后端并不返回的 `binary` / `truncated`，结果这类文件既不提示原因，
+ * `content: null` 还会被当成「空文件」塞进沙箱文件清单。
+ */
+const unreadable = computed(() => sandbox.content != null && sandbox.content.content == null)
 
 function open(n: ArtifactNode): void {
   void sandbox.openFile(n)
@@ -239,6 +251,13 @@ function fmtSize(bytes: number): string {
       color: #fff;
     }
   }
+}
+
+.pv-note {
+  padding: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--c-muted);
 }
 
 .pv-body {

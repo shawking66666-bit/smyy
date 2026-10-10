@@ -78,6 +78,9 @@
           从左侧选一个文件开始编辑。
         </div>
         <div v-else-if="sandbox.contentLoading" class="empty-hint">读取中…</div>
+        <div v-else-if="unreadable" class="empty-hint">
+          {{ sandbox.content?.reason || '这个文件没有可编辑的文本内容' }}
+        </div>
         <template v-else>
           <textarea
             ref="editorEl"
@@ -156,6 +159,9 @@ const notRunnableReason = computed(() =>
 )
 /** 最近一次运行结果（本页只展示一份，不做历史栈） */
 const latest = computed(() => sandbox.latestExec)
+
+/** 不可预览/编辑（二进制 / 超限 / 非 UTF-8）：后端把 `content` 置 null 并给 `reason` */
+const unreadable = computed(() => sandbox.content != null && sandbox.content.content == null)
 
 async function bind(): Promise<void> {
   const tid = ps.enterProblem(props.problemId)

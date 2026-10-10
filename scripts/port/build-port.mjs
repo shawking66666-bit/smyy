@@ -449,6 +449,40 @@ core = core.replace(
 )
 console.log('✅ 真实分析通道已接入（artBody / doGlobal / doAnalysis / doPicks / pushLab / startWork）')
 
+// ── 「开始演易」这条动作要作为一条用户消息上屏（2026-10-10，P2 第 10 条）───────
+// 两件事收在同一个锚点，因为它们是同一行代码上的两个毛病：
+//   ① **detailId 是全局残留**：看完题目详情页再回首页输入自己的题，它还是上一题的 id，
+//      于是「这道题是不是内置演示题」判错，C 题那段内置题面会顶掉用户刚输入的题。
+//      只有 fromDetail 为真时它才代表本题 —— 口径与 analysisProtoId() 保持一致。
+//   ② 对话区第一条用户消息原来写的是系统回执「（题目已上传）」。可用户点的是
+//      「开始演易」，留言就该是「开始演易」，否则对话读起来像没有用户参与，
+//      也接不上后面「用户说了什么 → 智能体怎么答」这条线。
+const STARTWORK_BUBBLE_ANCHOR =
+  `  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];\n` +
+  `  var isDemo=!!(p&&p.demo);\n` +
+  `  var up=isDemo\n`
+needUnique(core, STARTWORK_BUBBLE_ANCHOR, 'startWork() 的 isDemo 判定')
+core = core.replace(
+  STARTWORK_BUBBLE_ANCHOR,
+  `  /* ~接入改动：fromDetail 为假时 detailId 是上一道题的残留，不能拿它判「是不是演示题」*/\n` +
+  `  var p=fromDetail?PROBLEMS.filter(function(x){return x.id===state.detailId})[0]:null;\n` +
+  `  var isDemo=!!(p&&p.demo);\n` +
+  `  var up=isDemo\n`,
+)
+
+// 首条用户消息前面补上「用户干了什么」。**不改** up 那个三元表达式（里面含很长的
+// 内置题面文案），只在 pushMsg 之前加一行 —— 动三元容易漏括号，core 是生成物，
+// 漏一个括号会让整页白屏（vue-tsc 会报 TS1005，别跳过类型检查）。
+const STARTWORK_PUSH_ANCHOR = `  pushMsg({who:'me',html:up},mkey());`
+needUnique(core, STARTWORK_PUSH_ANCHOR, 'startWork() 的首条用户消息 pushMsg')
+core = core.replace(
+  STARTWORK_PUSH_ANCHOR,
+  `  /* ~接入改动：这条用户消息记的是「用户干了什么」，不是一条系统回执 */\n` +
+  `  up=(fromDetail?'在平台复现一遍':'开始演易')+'<br>'+up;\n` +
+  STARTWORK_PUSH_ANCHOR,
+)
+console.log('✅ 开题那条用户消息已如实记动作（开始演易 / 在平台复现一遍）+ detailId 残留已收口')
+
 // ── 附件真上传：一处开口（本轮新增） ────────────────────────────────────────
 // 原型那两个「上传题目数据文件」按钮，选中文件后只做两件事：toast 报个文件名、
 // 把「（已上传题目文件）xxx」塞进输入框 —— 文件本身读完就丢，从来没上传过。
@@ -920,6 +954,56 @@ if (STREAM_IN_HITS !== 3) fail(`core 里 $('stream-in') 出现 ${STREAM_IN_HITS}
 core = core.replace(/\$\('stream-in'\)/g, 'workHost()')
 console.log(`✅ 工作台任务仓已接入（startWork 登记 + core ${STREAM_IN_HITS} 处 + bridge 3 处对话区改走 workHost()）`)
 
+// ── 意图路由 + 指令卡按钮（2026-10-09 新增）─────────────────────────────────
+// 用户要的是「像对话 AI 一样自由聊，但只聊这道题」。判据本身放在
+// modules/analysis/intent.ts（纯函数、可单测），这里只把它接进原型那套 DOM 两处：
+//   ① userTurn 的三类分流（流程指令 / 题目相关问答 / 无关话题）；
+//   ② applyChips 的按钮兜底（调用方没给按钮时，按当前阶段补规范指令按钮）。
+// 按钮发的是**规范指令文本**，与用户手打关键字走同一条判据 —— 两处行为永远一致。
+const USERTURN_ANCHOR =
+  `  /* ① 随口提问：回答完停在原地，并提示可以继续 */\n` +
+  `  if(phase!=='adjust' && isQuestion(v) && !wantsAdvance(v)){\n` +
+  `    replySide(offTopicAnswer(v)+NEXT_TAIL,null);\n` +
+  `    return;\n` +
+  `  }`
+needUnique(core, USERTURN_ANCHOR, 'userTurn 的「随口提问」分流')
+core = core.replace(
+  USERTURN_ANCHOR,
+  `  /* ① 意图路由（~接入改动 2026-10-09）：把这句话分成三类 ——\n` +
+    `        · 无关话题 → 一句话拒答并拉回题目（不烧模型调用）\n` +
+    `        · 题目相关问答 → 交给智能体答（限题目相关，细筛在它那边）\n` +
+    `        · 流程指令 → 落到下面既有的按阶段分流里\n` +
+    `     判据是纯函数（modules/analysis/intent.ts）；指令卡按钮发的是同一套规范\n` +
+    `     指令文本，所以点按钮与手打关键字走的是同一条路。 */\n` +
+    `  var it=parseIntent(v);\n` +
+    `  if(phase!=='adjust' && it.kind==='offtopic'){\n` +
+    `    replySide(OFFTOPIC_REPLY+NEXT_TAIL,null);\n` +
+    `    return;\n` +
+    `  }\n` +
+    `  /* 原型那句「要推进流程」的老口径（wantsAdvance）只对**不像问句**的话生效：\n` +
+    `     带问号 / 疑问词的，即使命中「模型 / 分析 / 推荐 / 数据」这类流程词，也先当\n` +
+    `     题目相关问答 —— 否则「这道题该用什么模型？」会被当成「开始分析」推进。 */\n` +
+    `  if(phase!=='adjust' && it.kind==='question' && !(wantsAdvance(v)&&!isQuestion(v))){\n` +
+    `    intentAsk(v);\n` +
+    `    return;\n` +
+    `  }`,
+)
+console.log('✅ 意图路由已接入 userTurn（流程指令 / 题目问答 / 无关话题 三类分流）')
+
+const APPLYCHIPS_ANCHOR =
+  `export function applyChips(list,hint){\n` +
+  `  var box=$('work-chips'); if(!box) return;\n` +
+  `  var arr=(list||[]).slice();`
+needUnique(core, APPLYCHIPS_ANCHOR, 'applyChips 的入参归一')
+core = core.replace(
+  APPLYCHIPS_ANCHOR,
+  APPLYCHIPS_ANCHOR +
+    `\n  /* ~接入改动（2026-10-09）：调用方没给按钮时，按当前阶段补一组「规范指令」按钮。\n` +
+    `     点按钮 = 发一句规范指令文本，与用户手打关键字走同一条判据（见 userTurn）。 */\n` +
+    `  if(!arr.length) arr=intentChips(phase,qi);`,
+)
+console.log('✅ 指令卡按钮已接入 applyChips（没给按钮时按阶段补规范指令）')
+
 // ~待 Vue 化 标记：这些函数直接操作 DOM，是后续拆成组件的目标
 const TODO_VUE = [
   'go', 'openDetail', 'setDetailTab', 'openWorkFromDetail', 'closeDrawer', 'openDrawer',
@@ -931,11 +1015,14 @@ const TODO_VUE = [
 const header = `/* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
+/* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
+   所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
+import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/modules/analysis/intent'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
    内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
-   改动只有四类，都有据可查：
+   改动只有六类，都有据可查：
      1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/anim-shots/*.png
         的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
      2. 每个顶层声明加上 export，供桥接层还原到 window。
@@ -946,6 +1033,8 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
         分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
         换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
         保留 \`$('stream-in')\` —— 那读的正是「槽位」，不是「当前任务的容器」。
+     6. header 多一行 import：把 modules/analysis/intent.ts（意图路由，纯函数）引进来 ——
+        对话区据此把「流程指令 / 题目相关问答 / 无关话题」分开；指令卡按钮也用它。
      其余 161 个函数、全部数据，逐字未改。
 
    为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
@@ -1194,6 +1283,55 @@ function artifactCardBoot(caseId){
   bindArtifactCard(box,H,caseId);
   H.artifactMount(box,caseId);
   H.artifactRefresh(box,caseId);
+  scrollBottomIfStick();
+}
+
+/* ==================================================================
+   分析报告卡（P2，2026-10-09）
+
+   「以 docx 为主，动画以 html」：分析跑完后，把产物里的分析主稿整理成 Word
+   交到对话区（挑文件 + 调后端导出 + 下载全在 analysis 模块里）。动画产物是
+   HTML，本来就能在浏览器里直接跑，不进这条路径。
+
+   与产物卡同构，刻意**各占一条气泡**：产物卡是「清单」，报告卡是「这一份成品」，
+   混在一起用户分不清哪个是能直接交出去的东西。
+   ================================================================== */
+
+/** 报告卡的容器（内部由 analysis 模块整块重画） */
+function reportCardBoxHTML(){ return '<div class="rep-card"></div>'; }
+
+/** 报告卡的事件委托：重新生成 / 下载 Word / 预览原稿 / 重试 */
+function bindReportCard(box,H,caseId){
+  box.addEventListener('click',function(ev){
+    var t=ev.target;
+    while(t && t!==box && !(t.getAttribute && t.hasAttribute('data-report'))) t=t.parentNode;
+    if(!t || t===box || !t.getAttribute) return;
+    var act=t.getAttribute('data-report');
+    if(act==='download'){ H.reportDownload(box,caseId); return; }
+    if(act==='preview'){
+      H.reportPreview(box,caseId).then(function(r){
+        if(r) openArtifactView(r.title,r.sub,r.html);
+      }).catch(function(){});
+      return;
+    }
+    /* refresh 与 retry 同一动作：重新走一遍「找主稿 → 导出」 */
+    H.reportRefresh(box,caseId);
+  });
+}
+
+/** 往对话区追一张分析报告卡 */
+function reportCardBoot(caseId){
+  var H=getAnalysisHooks();
+  if(!H||!H.reportMount) return;
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+reportCardBoxHTML()+'</div></div>';
+  workHost().appendChild(el);
+  var box=el.querySelector('.rep-card');
+  if(!box) return;
+  bindReportCard(box,H,caseId);
+  H.reportMount(box,caseId);
+  H.reportRefresh(box,caseId);
   scrollBottomIfStick();
 }
 
@@ -1473,8 +1611,12 @@ export function analysisBoot(title,fromDetail,cb){
     if(timer) clearInterval(timer);
     sealRunBubble(el,liveBox,H);
     cb();
-    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物卡。
-       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，产物卡排在它们后面。
+    /* ~接入改动（2026-10-09，P2；2026-10-10 调序）：先追「分析报告」卡（成品，能直接
+       下载 Word）再追「智能体产物」卡（清单）。理由与站点一贯的口径一致：成品先行、
+       明细在后 —— 产物清单可能很长，成品压在它下面要滚半天才看得见。 */
+    reportCardBoot(ref.caseId);
+    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物清单卡。
+       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，这些卡排在它们后面。
        会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
     artifactCardBoot(ref.caseId);
   }
@@ -2519,11 +2661,94 @@ ${globalFnNames.map((n) => `    ${JSON.stringify(n)}: ${n},`).join('\n')}
 
 export const PROTOTYPE_FN_COUNT = ${globalFnNames.length}
 
+/* ── 意图路由（非原型原码，2026-10-09 新增）────────────────────────────────
+
+   对话区三件事：把用户的话判成「流程指令 / 题目相关问答 / 无关话题」，在合适的
+   阶段给出规范指令按钮，以及把随手一问交给智能体。
+
+   判据本身在 modules/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
+   这里只放「接进原型那套 DOM」的两小段。 */
+
+/** 当前阶段该给哪几个规范指令按钮 —— core 的 applyChips 在调用方没给按钮时调它 */
+export function intentChips(p,q){ return chipsFor(p,q||0); }
+
+/**
+ * 把用户随口问的一句交给智能体，答案实时画进对话区。
+ *
+ * 与读题 / 深挖气泡同构（留一个 .lv-stream、定时重画），差别是它**不推进流程**：
+ * 没有跳过后回落、没有超时、不登记产物。拿不到答案就如实说原因，不拿写死内容顶。
+ */
+export function intentAsk(v){
+  var H=getAnalysisHooks();
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!H||!H.ask||!ref){
+    replySide('<h4>现在问不了智能体</h4><p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态，或后端是不是在跑。这一句没有发出去。</p>'+NEXT_TAIL,null);
+    return;
+  }
+  var el=document.createElement('div');
+  el.className='msg ai';
+  el.innerHTML='<div class="bubble"><div class="txt">'+
+    '<div class="an-head"><h4>我来回答</h4>'+
+    '<p class="src-note">这是随手一问，不会推进流程；答案由智能体按本题上下文给出。</p></div>'+
+    liveBoxHTML()+
+    '</div></div>';
+  workHost().appendChild(el);
+  scrollBottom();
+
+  var liveBox=el.querySelector('.lv-stream');
+  if(H.liveMount) H.liveMount(liveBox);
+  var timer=setInterval(function(){
+    if(H.liveRender) H.liveRender(liveBox);
+    scrollBottomIfStick();
+  },700);
+  function stop(){ if(timer){ clearInterval(timer); timer=null; } }
+  function say(html){ stop(); pushMsg({who:'ai',html:html},mkey()); }
+
+  H.ask(ref,v).then(function(res){
+    stop();
+    if(H.liveRender) H.liveRender(liveBox);
+    /* 有正文就已经画在气泡里了；只有真的一个字都没有才把整条气泡收掉 */
+    if(res&&res.ok) return;
+    var note=(res&&res.note)||'原因未明';
+    if(res&&res.text){ say('<p class="src-note">上面那半段没能收完 —— '+esc(note)+'</p>'+NEXT_TAIL); return; }
+    el.remove();
+    say('<h4>这句话没能问出去</h4><p class="src-note">'+esc(note)+'</p>'+NEXT_TAIL);
+  }).catch(function(e){
+    stop();
+    el.remove();
+    say('<h4>这句话没能问出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>'+NEXT_TAIL);
+  });
+}
+
 /* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
    下面这三个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
    不该再手写一套 DOM 恢复逻辑（那会和这里的容器分桶规则打架）。 */
 export { workSessionResume, workHostEl, workSessionDrop }
 `
+/* ── A5：语法自检 ────────────────────────────────────────────────────────
+   core.ts 是生成物，**一个括号不配平就是整页白屏**。前面那些断言看不出语法错
+   （A2 只比字节），vue-tsc 也只会丢一句没头没尾的 `TS1005: ')' expected`。
+   2026-10-10 就踩过一次：给首条用户消息包括号时漏了闭合，构建照过、断言全绿，
+   浏览器里 PrototypeShell.vue「Failed to fetch dynamically imported module」。
+   所以这里落盘前用 TypeScript 的 transpile 把整个文件过一遍 —— 廉价、早、定位准。 */
+{
+  const { createRequire } = await import('node:module')
+  const ts = createRequire(path.join(ROOT, 'package.json'))('typescript')
+  const full = header + core + bridge
+  const diags = (ts.transpileModule(full, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext },
+    reportDiagnostics: true,
+  }).diagnostics || []).filter((d) => d.category === ts.DiagnosticCategory.Error)
+  if (diags.length) {
+    const d = diags[0]
+    const line = d.file && typeof d.start === 'number'
+      ? d.file.getLineAndCharacterOfPosition(d.start).line + 1 : '?'
+    fail(`core.ts 语法错 ${diags.length} 处，首个在第 ${line} 行：TS${d.code} ` +
+      ts.flattenDiagnosticMessageText(d.messageText, ' '))
+  }
+  console.log(`✅ A5：core.ts 通过语法自检（${full.length} 字符，0 处语法错）`)
+}
+
 write('src/legacy/prototype/core.ts', header + core + bridge)
 
 // ── 4. 外置演示模块 → 可独立打开的页面 ────────────────────────────────────
