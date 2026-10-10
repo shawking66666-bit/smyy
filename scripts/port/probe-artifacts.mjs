@@ -244,7 +244,7 @@ function check(name, ok, detail = '') {
 const stats = { auth: 0, tree: 0, content: 0, agui: 0, other: 0, contentPaths: [] }
 
 function reply(url, method, postData) {
-  /* ⚠ 别拦 Vite 自己的模块 URL —— `/src/modules/sandbox/api/http.ts` 这类路径里
+  /* ⚠ 别拦 Vite 自己的模块 URL —— `/src/api/http.ts` 这类路径里
      也含 `/api/`，一旦被当成接口作答（回一段 JSON），模块加载就失败、整页白屏，
      而且**不一定**抛 Runtime.exceptionThrown（只表现为 #app 一直空着）。
      所以拦截模式必须收到 `/api/agents|auth|users` 这种真接口前缀上。 */

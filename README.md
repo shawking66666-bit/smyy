@@ -23,9 +23,15 @@ smyy/
 │   │   ├── 数学建模解答助手/         总控 + 3 个子智能体 + 15 个 Skill
 │   │   └── 数模动画生成助手/         独立动画生成 Agent
 │   └── runtimes/                    运行期产物（自动生成，勿手工改）
+├── src/                           ← 数模演易前端工程（Vue3 + TS + Vite，dev :5181，见文末）
+├── scripts/                       ← 构建/探针脚本（port/build-port 生成原型层；sandbox 校验）
+├── tests/                         ← node:test 单测（continuity / production-flow）
 ├── backend.env.example            ← 环境变量模板（复制成 .env 再填）
 └── .gitignore
 ```
+
+> ⚠ **后端不在本仓库**：`agent-platform/` 是官方 v0.1.0 源码（保留作参考），前端**已不再打它**；
+> 真正的后端是 `E:\象数演易\agent-platform-java`（:8080）。详见文末「smyy 前端工程」。
 
 ---
 
@@ -274,9 +280,49 @@ v0.1.0 自带 Helm chart：`agent-platform/deploy/`（backend / frontend / postg
 
 ## smyy 前端工程（dev :5181）启动步骤
 
-`src/` 是本仓库的**前端工程**（Vue 3 + TypeScript + Vite + Element Plus，dev 端口 **5181**），与上面的平台前端（React，:5174）是两个不同的前端；`workspace/agents/` 里就是「数学建模解答助手」「数模动画生成助手」两个智能体。
+`src/` 是本仓库的**前端工程**（Vue 3 + TypeScript + Vite + Element Plus + Pinia，**hash 路由**，dev 端口 **5181**）。
+它与上面的平台自带前端（`agent-platform/frontend/`，官方 React，:5174）是**两个不同的前端**；本工程是数模演易自己的前端。
 
-**后端就是第一节起的那个**（本工程的 `/api`、`/agui` 都打到它），起法见「一、启动后端」，不再重复。
+### 后端在哪
+
+**后端 = `E:\象数演易\agent-platform-java`**（与 kuaike 对接的 `project01/backend` 同属一个平台家族，路由与端点一致），本机跑在 **:8080**。
+
+- 本仓库自带的 `agent-platform/` **已不再作为后端使用**——保留作参考，但前端不打它。
+- 前端代码**一律写相对路径**（`/api`、`/agui`），由 `vite.config.ts` 代理到 `.env.local` 里的 `VITE_BACKEND_TARGET`。
+- ⚠ **判端点是否存在不能只看状态码**：未知 `GET` 路径会被后端 SPA 兜底成 `200 + HTML`，必须看响应体是不是 JSON。
+
+### 智能体（File Agent）
+
+- 定义目录：`agent-platform-java/.../workspace/agents/<目录名>/`，后端启动日志里有 `Loaded N agent(s)`。
+- `VITE_SMYY_AGENT_NAME` 填**目录名**（默认 `数学建模解答助手`）。
+- **agentId 由目录名运行时推导**，等价 Java `UUID.nameUUIDFromBytes(名字.getBytes(UTF_8))`（算法在 `src/utils/nameUuid.ts`）。
+  **不要硬编码 UUID** —— 改名只改 `.env.local` 一处，不用手算、不用改代码。
+  - 核对/换算：`node scripts/sandbox/check-agent-id.mjs 数学建模解答助手`
+  - 只有要指向一个「目录名对不上后端 workspace」的临时实例时，才用 `VITE_SMYY_AGENT_ID` 覆盖。
+
+### 目录结构（分层，参照 kuaike）
+
+```text
+src/
+├── api/         请求层：http(统一出口·401刷新·SSE) / agui / auth / session / artifact /
+│                attachment / formInterrupt / taskSync / analysisRun·animRun·codeRun / waitForArtifact / exportDoc
+├── config/     运行期配置（读 .env.local；agentId 运行时推导）
+├── stores/     Pinia：analysis / animation / codegen / sandbox / problemSession / tasks / user / notifyStream
+├── views/      路由页：LoginView / PrototypeShell / WorkbenchView / ArtifactView / FileEditorView
+├── components/ 组件：sandbox/(面板)；common·home·member·problem·theater·user·workbench 为规划占位
+├── utils/      纯函数：nameUuid / parseToolExec / analysis/(render·gate·intent·normalize·report·live·artifact)
+├── engine/     代码执行引擎：localRunner / runnable
+├── data/       mock 数据与题面/交接数据：mockSandbox / problemStatement / runHandoff
+├── types/      TS 类型：agui / analysis / sandbox
+├── legacy/     原型移植层：prototype/(core·hooks·boot) + bridge/(analysis·animation·codegen Hooks)
+├── router/     vue-router（hash 模式，`base:'./'`）
+├── styles/     全局样式令牌
+└── main.ts / App.vue
+```
+
+> `legacy/prototype/core.ts` 与 `views/PrototypeShell.vue` 都是 `scripts/port/build-port.mjs` 的**产物**，手改会被下次生成覆盖 —— 改原型后重跑脚本。详见技能 `smyy-prototype-anchor-patch`。
+
+### 启动
 
 前置：Node.js 20+ / pnpm（`npm i -g pnpm`）。开一个终端，在 **smyy 根目录**：
 
@@ -294,4 +340,10 @@ pnpm --config.verify-deps-before-run=false dev
 
 > 构建白名单（esbuild / @parcel/watcher / vue-demi）已配好——`.npmrc` 的 `onlyBuiltDependencies[]` 与 `pnpm-workspace.yaml` 的 `allowBuilds` 都放行了，换机器 clone 后不用再改。
 
-后端地址取 `.env.local` 的 `VITE_BACKEND_TARGET`（把 `.env.example` 复制成 `.env.local` 再改）。**后端没起时**，把 `VITE_SANDBOX_MODE` 设为 `mock` 仍可演示——本地通道是纯前端执行，不依赖后端。
+**配置与排坑**：
+
+- 生效配置是 **`.env.local`**（从 `.env.example` 复制）。**改完必须重启 vite** —— 环境变量是编译期注入的。
+  - 校验 vite 到底吃到了什么：`curl http://localhost:5181/src/config/index.ts`，看编译出来的 `import.meta.env`。
+- **登录页必须带 `#`**：`http://localhost:5181/#/login`（写 `/login` 会落到首页 `#/`）。
+- 后端没起时，把 `VITE_SANDBOX_MODE` 设为 `mock` 仍可演示沙箱——本地通道是纯前端执行，不依赖后端。
+- `VITE_ANALYSIS_MODE=mock` 则连智能体分析也不真调（与沙箱开关**分开**，默认 `real`）。

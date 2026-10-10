@@ -36,7 +36,7 @@ function loadTs() {
 const ts = loadTs()
 
 /** 把 builtinCode.ts 转成可 import 的模块 */
-const src = readFileSync(resolve(here, '../../src/modules/sandbox/data/builtinCode.ts'), 'utf8')
+const src = readFileSync(resolve(here, '../../src/data/builtinCode.ts'), 'utf8')
 const { outputText } = ts.transpileModule(src, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 },
   fileName: 'builtinCode.ts',

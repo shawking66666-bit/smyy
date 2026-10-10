@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 
-import { useUserStore } from '@/modules/auth/stores/user'
+import { useUserStore } from '@/stores/user'
 
 /**
  * 站点路由
@@ -22,22 +22,22 @@ import { useUserStore } from '@/modules/auth/stores/user'
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', name: 'home', component: () => import('@/modules/site/views/PrototypeShell.vue') },
+    { path: '/', name: 'home', component: () => import('@/views/PrototypeShell.vue') },
     {
       path: '/mine',
       name: 'mine',
-      component: () => import('@/modules/site/views/PrototypeShell.vue'),
+      component: () => import('@/views/PrototypeShell.vue'),
       meta: { requiresAuth: true },
     },
     {
       path: '/work',
       name: 'work',
-      component: () => import('@/modules/site/views/PrototypeShell.vue'),
+      component: () => import('@/views/PrototypeShell.vue'),
       meta: { requiresAuth: true },
     },
-    { path: '/p/:id', name: 'problem', component: () => import('@/modules/site/views/PrototypeShell.vue') },
+    { path: '/p/:id', name: 'problem', component: () => import('@/views/PrototypeShell.vue') },
 
-    { path: '/login', name: 'login', component: () => import('@/modules/auth/views/LoginView.vue') },
+    { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
 
     // ── 沙箱模块（路径原样保留；requiresAuth 是接入站点登录体系时新加的） ──
     // 沙箱的每个请求都带 Bearer 直连后端，未登录进来只会满屏 401，
@@ -49,21 +49,21 @@ const router = createRouter({
     {
       path: '/sandbox/work/:problemId',
       name: 'sandbox-work',
-      component: () => import('@/modules/sandbox/views/WorkbenchView.vue'),
+      component: () => import('@/views/WorkbenchView.vue'),
       props: true,
       meta: { requiresAuth: true },
     },
     {
       path: '/sandbox/artifacts/:problemId',
       name: 'artifacts',
-      component: () => import('@/modules/sandbox/views/ArtifactView.vue'),
+      component: () => import('@/views/ArtifactView.vue'),
       props: true,
       meta: { requiresAuth: true },
     },
     {
       path: '/sandbox/editor/:problemId',
       name: 'editor',
-      component: () => import('@/modules/sandbox/views/FileEditorView.vue'),
+      component: () => import('@/views/FileEditorView.vue'),
       props: true,
       meta: { requiresAuth: true },
     },

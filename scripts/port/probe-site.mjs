@@ -169,8 +169,8 @@ const PROBE_LOGIN = `(() => {
 
 const PROBE_SANDBOX = `(() => ({
   shell: !!document.querySelector('.app-top'),
-  envList: !!document.querySelector('.env-list'),
   backSite: !!document.querySelector('.back-site'),
+  loginOn: location.hash.startsWith('#/login') || !!document.querySelector('input[type=password]'),
   hash: location.hash,
   textLen: document.body.innerText.trim().length,
 }))()`
@@ -226,14 +226,16 @@ try {
   check('登录页文案不再出现「体验账号」', !guarded.mentionsPublic)
   check('登录页已移除「一键填入」按钮', !guarded.buttons.includes('一键填入'), guarded.buttons.join(' / '))
 
-  /* 4. 沙箱模块回归（App.vue 改动的直接影响面） */
-  await evaluate(cdp, `location.hash = '#/sandbox'`)
-  await sleep(2000)
+  /* 4. 沙箱模块回归（App.vue 改动的直接影响面）
+     原「沙箱环境列表」页已随预留题目数据一并删除（见 src/router/index.ts 注释），
+     且沙箱子路由均 requiresAuth；未登录访问应被守卫拦到登录页。
+     沙箱外壳（.app-top / .back-site）只在已登录、真正进入沙箱时渲染，
+     由需登录的 probe-workbench / probe-attach 覆盖。 */
+  await evaluate(cdp, `location.hash = '#/sandbox/work/probe-regression'`)
+  await sleep(1800)
   const sb = await evaluate(cdp, PROBE_SANDBOX)
   const e4 = pageErrors(cdp).slice(e1.length + e2.length + e3.length)
-  check('沙箱外壳仍在（App.vue 未打破回归）', sb.shell, `hash=${sb.hash}`)
-  check('沙箱「环境列表」页正常', sb.envList)
-  check('沙箱外壳多出「返回站点」入口', sb.backSite)
+  check('未登录访问沙箱子页被守卫拦到登录页', sb.loginOn, `hash=${sb.hash}`)
   check('沙箱页无异常', e4.length === 0, e4.slice(0, 2).join(' | '))
 
   /* 5. 首页直开（刷新等价）——确认不是靠内存状态活着 */

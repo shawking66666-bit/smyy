@@ -956,7 +956,7 @@ console.log(`✅ 工作台任务仓已接入（startWork 登记 + core ${STREAM_
 
 // ── 意图路由 + 指令卡按钮（2026-10-09 新增）─────────────────────────────────
 // 用户要的是「像对话 AI 一样自由聊，但只聊这道题」。判据本身放在
-// modules/analysis/intent.ts（纯函数、可单测），这里只把它接进原型那套 DOM 两处：
+// utils/analysis/intent.ts（纯函数、可单测），这里只把它接进原型那套 DOM 两处：
 //   ① userTurn 的三类分流（流程指令 / 题目相关问答 / 无关话题）；
 //   ② applyChips 的按钮兜底（调用方没给按钮时，按当前阶段补规范指令按钮）。
 // 按钮发的是**规范指令文本**，与用户手打关键字走同一条判据 —— 两处行为永远一致。
@@ -973,7 +973,7 @@ core = core.replace(
     `        · 无关话题 → 一句话拒答并拉回题目（不烧模型调用）\n` +
     `        · 题目相关问答 → 交给智能体答（限题目相关，细筛在它那边）\n` +
     `        · 流程指令 → 落到下面既有的按阶段分流里\n` +
-    `     判据是纯函数（modules/analysis/intent.ts）；指令卡按钮发的是同一套规范\n` +
+    `     判据是纯函数（utils/analysis/intent.ts）；指令卡按钮发的是同一套规范\n` +
     `     指令文本，所以点按钮与手打关键字走的是同一条路。 */\n` +
     `  var it=parseIntent(v);\n` +
     `  if(phase!=='adjust' && it.kind==='offtopic'){\n` +
@@ -1017,7 +1017,7 @@ const header = `/* eslint-disable */
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
 /* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
    所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
-import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/modules/analysis/intent'
+import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/utils/analysis/intent'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -1033,7 +1033,7 @@ import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/modules/analysis/intent
         分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
         换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
         保留 \`$('stream-in')\` —— 那读的正是「槽位」，不是「当前任务的容器」。
-     6. header 多一行 import：把 modules/analysis/intent.ts（意图路由，纯函数）引进来 ——
+     6. header 多一行 import：把 utils/analysis/intent.ts（意图路由，纯函数）引进来 ——
         对话区据此把「流程指令 / 题目相关问答 / 无关话题」分开；指令卡按钮也用它。
      其余 161 个函数、全部数据，逐字未改。
 
@@ -1082,7 +1082,7 @@ export function mountAnim(k) {
    这条对话里。这两件事原型都没有，所以放在桥接层，规则与上面一致：
      - 按钮跟原型其它按钮一样走 inline onclick → 必须挂到 window（见下）
      - 跳转不在这里做 —— core 不认识路由，通过 hooks 交给接入方
-     - 去程/回程的凭据格式见 modules/sandbox/data/runHandoff.ts
+     - 去程/回程的凭据格式见 data/runHandoff.ts
    注意：下面刻意不写内联处理器里的引号（让按钮从 data-* 读参数），
    因为这个 bridge 本身是模板字符串，写 \\' 会被提前解成 ' 而生成出坏代码。 */
 
@@ -2537,7 +2537,7 @@ export function realChannelsReset(){
         其余任务的容器留在内存（节点不销毁）。所以切走再切回来，两边内容都在，
         也不会出现「A 的异步回调把消息写进 B 的对话」。
 
-   数据落盘在 modules/workbench（Vue 侧）；这里只通过 hooks 问两个问题：
+   数据落盘在 stores/tasks.ts（Vue 侧）；这里只通过 hooks 问两个问题：
    「现在前台是哪条任务」「开一条新任务」。core 不认识 localStorage。
    ================================================================== */
 var WORK_HOSTS={};      /* taskId -> 该任务的对话区容器 */
@@ -2666,7 +2666,7 @@ export const PROTOTYPE_FN_COUNT = ${globalFnNames.length}
    对话区三件事：把用户的话判成「流程指令 / 题目相关问答 / 无关话题」，在合适的
    阶段给出规范指令按钮，以及把随手一问交给智能体。
 
-   判据本身在 modules/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
+   判据本身在 utils/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
    这里只放「接进原型那套 DOM」的两小段。 */
 
 /** 当前阶段该给哪几个规范指令按钮 —— core 的 applyChips 在调用方没给按钮时调它 */
@@ -2901,14 +2901,14 @@ console.log('✅ 上传按钮已拆分（首页 / 工作台各为「上传题目
 // 首页从此不留工作台入口 —— 回工作台走顶栏那个「工作台」按钮（已改成 Vue 绑定，
 // 见 5b 上面的注释：它现在也走「从任务仓贴回来」那条路，刷新后照样点得动）。
 //
-// 数据来自 Vue 侧的任务仓（modules/workbench）；这里只负责渲染与点击，
+// 数据来自 Vue 侧的任务仓（stores/tasks.ts）；这里只负责渲染与点击，
 // 状态、落盘、以及和后端的暂停/删除同步都在那边 —— 模板里不出现 localStorage 字眼。
 const WORK_BODY_ANCHOR = `  <div class="wbody">`
 const workBodyHits = shellBody.split(WORK_BODY_ANCHOR).length - 1
 if (workBodyHits !== 1) fail(`工作台 .wbody 有 ${workBodyHits} 处（预期 1）`)
 
 const WORKTASK_SIDE = [
-  `    <!-- 任务列表：切任务 / 看阶段 / 暂停 / 删除都在这里（任务仓在 modules/workbench） -->`,
+  `    <!-- 任务列表：切任务 / 看阶段 / 暂停 / 删除都在这里（任务仓在 stores/tasks.ts） -->`,
   `    <aside class="wside">`,
   `      <div class="ws-head"><span>任务</span><b>{{ workTasks.length }}</b></div>`,
   `      <div class="ws-list">`,
@@ -2972,8 +2972,8 @@ import {
 } from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
-import { useUserStore } from '@/modules/auth/stores/user'
-import { createAnalysisHooks } from '@/modules/analysis/hooks'
+import { useUserStore } from '@/stores/user'
+import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
   resolveCaseIdFor,
@@ -2982,10 +2982,10 @@ import {
   threadIdForTask,
   threadIdsForCase,
   threadIdsForTask,
-} from '@/modules/analysis/flow'
-import { builtinProblem } from '@/modules/analysis/data/problemStatement'
-import { createAnimationHooks } from '@/modules/animation/hooks'
-import { createCodegenHooks } from '@/modules/codegen/hooks'
+} from '@/stores/analysis'
+import { builtinProblem } from '@/data/problemStatement'
+import { createAnimationHooks } from '@/legacy/bridge/animationHooks'
+import { createCodegenHooks } from '@/legacy/bridge/codegenHooks'
 import {
   beginTask,
   currentId as workCurrentId,
@@ -3002,15 +3002,15 @@ import {
   shortTitle,
   tasks as workTasks,
   type WorkTask,
-} from '@/modules/workbench/tasks'
-import { clearSession, interruptSession } from '@/modules/workbench/api/taskSync'
+} from '@/stores/tasks'
+import { clearSession, interruptSession } from '@/api/taskSync'
 import {
   clearRequest,
   putRequest,
   saveStreamSnapshot,
   takeReceipt,
   takeStreamSnapshot,
-} from '@/modules/sandbox/data/runHandoff'
+} from '@/data/runHandoff'
 
 /**
  * 站点题目 → 沙箱会话键。
@@ -3110,7 +3110,7 @@ setPrototypeCodegenHooks(createCodegenHooks())
    题号、阶段、对话快照）落盘，并给首页一个常驻入口，能回到正在进行的任务、
    也能在多个任务之间切换。
 
-   分工：落盘与列表在 modules/workbench/tasks.ts；core 侧只负责「开题登记」与
+   分工：落盘与列表在 stores/tasks.ts；core 侧只负责「开题登记」与
    「把某条任务贴回工作台」。两边通过 hooks 注册表对话，core 不认识 localStorage。 */
 setPrototypeWorkHooks({
   currentId: () => workCurrentId.value,
@@ -3473,7 +3473,7 @@ onUnmounted(() => {
 }
 </style>
 `
-write('src/modules/site/views/PrototypeShell.vue', shellVue)
+write('src/views/PrototypeShell.vue', shellVue)
 
 console.log('\n✅ 生成完毕')
 console.log('   core.ts 里保留的原型函数：', fnNames.length, '个')
