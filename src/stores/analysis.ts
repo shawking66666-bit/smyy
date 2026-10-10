@@ -916,7 +916,9 @@ const state = {
      ① 把挂起的表单交给对话区渲染成卡片（`gateOf` → 桥接层画卡）；
      ② 用户填完把值送回 await 中的那条 run（`gateSubmit` → resolve）。
    所以这里是「一个 promise 的两个头」：flow 持有 resolver，页面持有规范化的表单描述。
-   一个任务同时最多只有一张挂起的闸门（run 是串行发起的），故全局/单问各存一个槽。 */
+   一个任务同时最多只有一张挂起的闸门（run 是串行发起的），故全局/单问各存一个槽。
+   注意：run 一侧的 `onGate` 触发点目前未接（2026-10-10 重构移除），槽位不会被创建，
+   gateOf 恒为 null、闸门按取消收尾 —— 这组 API 仅为桥接层/原型 UI 的既有调用保留。 */
 
 interface GateSlot {
   spec: GateSpec
