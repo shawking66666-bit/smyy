@@ -14,7 +14,7 @@
  *   2. **覆盖写不能新建、不能删除**，只能改已存在的文件。新建文件由智能体自己写。
  */
 
-import { ApiError, http } from '@/api/http'
+import { http } from '@/api/http'
 import type { ArtifactContent, ArtifactNode } from '@/types/sandbox'
 
 const base = (agentId: string, sessionId: string) =>
@@ -42,13 +42,9 @@ export function saveArtifactContent(
   path: string,
   content: string,
 ): Promise<void> {
-  // 新 Java 后端把 path 放在 query，响应通常为 204；旧契约则把 path 和 content 一起放在 body。
+  // 新 Java 后端把 path 放在 query，响应返回更新后的 ArtifactNode；页面只关心保存是否成功。
   const query = new URLSearchParams({ path }).toString()
   return http
-    .put<void>(`${base(agentId, sessionId)}/content?${query}`, { content })
-    .catch((error: unknown) => {
-      // 仅对旧契约的请求体校验失败回退，不能掩盖鉴权、越权或文件不存在等真实错误。
-      if (!(error instanceof ApiError) || error.status !== 400) throw error
-      return http.put<void>(`${base(agentId, sessionId)}/content`, { path, content })
-    })
+    .put<ArtifactNode>(`${base(agentId, sessionId)}/content?${query}`, { content })
+    .then(() => undefined)
 }
