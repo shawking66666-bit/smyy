@@ -1596,6 +1596,29 @@ export function thinking(cb){
   scrollBottom();
   setTimeout(function(){ el.remove(); cb(); scrollBottom(); },820);
 }
+/** 开题气泡的正文：题面 + 这次交了什么文件（~接入改动 2026-10-12） */
+function submitBriefHTML(title){
+  var h='<span class="ub-title">'+esc(title||'（未命名题目）')+'</span>';
+  var H=getAnalysisHooks();
+  var list=(H&&H.heldList)?(H.heldList('home')||[]):[];
+  var prob=[],data=[];
+  for(var i=0;i<list.length;i++){
+    if(list[i].kind==='problem') prob.push(list[i].name); else data.push(list[i].name);
+  }
+  if(prob.length||data.length){
+    h+='<div class="ub-files">'+submitChipsHTML('题目',prob)+submitChipsHTML('附件',data)+'</div>';
+  }else{
+    h+='<div class="ub-none">未提交文件</div>';
+  }
+  return h;
+}
+function submitChipsHTML(kind,names){
+  var h='';
+  for(var i=0;i<names.length;i++){
+    h+='<span class="fchip">'+IC_FILE+'<span><b>'+esc(names[i])+'</b><span> · '+kind+'</span></span></span>';
+  }
+  return h;
+}
 export function startWork(title,fromDetail){
   state.workTitle=title||'新题目';
   workSessionBegin(!!fromDetail);   /* ~接入改动：登记一条工作台任务（任务仓） */
@@ -1615,7 +1638,8 @@ export function startWork(title,fromDetail){
   var up=isDemo
     ? '（已上传题目及附件）<br><b>2026 国赛 C 题</b>：微网与外部电网的电力调控策略。<br>附件1.xlsx（144 个时段的电价 / 小区负载 / 光伏预测）、附件2.xlsx（2025 全年逐日实际负载与光伏）、附件3.xlsx（0:00 / 6:00 / 12:00 / 18:00 四时刻预报）、附件4.xlsx（全年分时电价）。'
     : '（题目已上传）<br>'+esc(state.workTitle);
-  /* ~接入改动：这条用户消息记的是「用户干了什么」，不是一条系统回执 */
+  /* ~接入改动：这条用户消息记的是「用户干了什么」+「交了什么文件」，不是一条系统回执 */
+  if(!isDemo) up=submitBriefHTML(state.workTitle);
   up=(fromDetail?'在平台复现一遍':'开始演易')+'<br>'+up;
   pushMsg({who:'me',html:up},mkey());
   /* ~接入改动（2026-10-08）：开场白只认智能体的全局分析产出，内置剧本已删 */
@@ -4481,6 +4505,14 @@ function workSessionResume(t){
   var host=workHostShow(t.id);
   if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
 
+  /* ~接入改动（2026-10-12）：进度条与附件条是**视图级**的骨架，只有 startWork() 画过。
+     刷新 / 换任务走的是这一条路，必须补一次 —— 否则顶上那块永远是空的（实测那 67K
+     原型 CSS 一直在，丢的就是 #w-steps 与 #attach-strip-work 这两块 DOM）。
+     步骤取**本条任务记下的第几步**，不能一律第 0 步 —— 明明停在问题二却高亮
+     「1 全局分析」，那是说假话。 */
+  if(typeof t.step==='number'&&t.step>=0) curStep=t.step;
+  workChromeSync();
+
   /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果与四问深挖摘掉，
      否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
      既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
@@ -4738,7 +4770,29 @@ export function intentAsk(v){
   });
 }
 
+/**
+ * 补齐工作台的「视图级骨架」：顶部六步进度条 + 输入框上方那条附件条（2026-10-12）。
+ *
+ * 为什么会缺：#view-work 的模板里，进度条 #w-steps 是个**空 div**，附件条
+ * #attach-strip-work **根本不在模板里** —— 两块都只有 startWork() 现场画得出来
+ * （renderSteps / attachBeginProblem）。而刷新、从别的视图点回工作台、从沙箱返回后
+ * 组件重建，走的都是 workSessionResume()，它只贴对话快照就 go('work')，于是这两块
+ * 永远缺席：顶上一片空、布局豁一块，用户会当成「样式丢了」。
+ * （2026-10-12 实测：那份 67K 原型 CSS 刷新前后逐字节一致 —— 丢的自始至终是这两块
+ *  DOM，不是样式表。）
+ *
+ * 所以把「进工作台要补的骨架」收成这一个幂等函数，由 workSessionResume 每次调用：
+ *   · 进度条按当前 curStep 重画（调用方已把它同步成这条任务记下的第几步）——
+ *     换任务时它跟着换，不再是上一条任务的残留；
+ *   · 附件条按当前暂存清单重画：没有待上传的文件时它就是空节点，与 startWork 同口径
+ *     （刷新后暂存区本来就是空的 —— 那些文件早已在会话里，不是被删了）。
+ */
+function workChromeSync(){
+  renderSteps(Math.max(0,Math.min(STEPS.length-1,curStep)));
+  attachStripRender('work');
+}
+
 /* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
-   下面这三个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
+   下面这几个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
    不该再手写一套 DOM 恢复逻辑（那会和这里的容器分桶规则打架）。 */
-export { workSessionResume, workHostEl, workSessionDrop }
+export { workSessionResume, workHostEl, workSessionDrop, workChromeSync }

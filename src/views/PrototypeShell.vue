@@ -296,6 +296,11 @@ import {
 } from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
+/* 分析通道自带的三张样式表（对话流 / 产物卡 / 报告卡）原本只在各自的渲染函数里
+   懒注入。对话区是**可恢复**的：刷新后它是从任务快照整块贴回来的，那一刻没有任何
+   渲染函数被调用 —— 那些 lv-* / art-* / rep-* 节点就全掉回浏览器默认样式
+   （「对话内容没样式」，2026-10-12 用户报）。所以挂载时统一补一次，幂等。 */
+import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { useUserStore } from '@/stores/user'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
@@ -318,6 +323,7 @@ import {
   relTime,
   removeTask,
   saveStage,
+  saveStep,
   saveStream,
   selectTask,
   setPaused,
@@ -650,6 +656,9 @@ function snapshotWork(): void {
   saveStream(id, el.innerHTML)
   const st = document.getElementById('w-stage')
   saveStage(id, st ? (st.textContent || '').trim() : '')
+  /* 步骤条也要一起存（2026-10-12）：它只在 startWork() 里画过一次，刷新后没人补，
+     顶上那块就是空的；恢复时得按「他当时停在第几步」画回来，不能一律第 0 步。 */
+  saveStep(id, core.curStep)
 }
 
 /**
@@ -757,6 +766,11 @@ onMounted(() => {
   // 样式按需挂载：原型那 44K 样式是全局的，与沙箱模块有 17 个类名重叠，
   // 直接全局引入会静默改掉沙箱页面观感。详见 styles/prototypeCss.ts。
   mountPrototypeCss()
+  /* 分析通道那三张样式表：跑着的时候由各自的渲染函数懒注入，刷新后没人注入 ——
+     而对话区/产物卡/报告卡是**从快照贴回来的**，那些 lv-* / art-* / rep-* 节点
+     就会掉回浏览器默认样式（用户看到的「对话内容没样式」）。这里与原型 CSS 一起
+     补挂，幂等。 */
+  ensureAnalysisStyles()
   // 原型逻辑必须在模板进 DOM 之后启动（它一上来就 $('d-tabs') 找元素）
   bootPrototype()
   applyRoute(route.path)

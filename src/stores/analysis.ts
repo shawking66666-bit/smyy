@@ -26,6 +26,7 @@ import {
   uploadAttachment,
 } from '@/api/attachment'
 import { parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import { fetchAguiEventWatermark, followAguiEvents } from '@/api/aguiEvents'
 import {
   flattenArtifacts,
   findArtifactByTail,
@@ -1109,20 +1110,31 @@ async function harvestUntil(
   threadId: string,
   since: number,
   isStopped: () => boolean,
+  onEvent: (ev: import('@/types/agui').AguiEvent) => void,
 ): Promise<AnalysisOutcome | null> {
   const deadline = Date.now() + HARVEST_WAIT_MS
+  let followerStopped = false
+  let eventFollower: Promise<void> | null = null
+  try {
+    const watermark = await fetchAguiEventWatermark(threadId)
+    if (watermark.latest === true) {
+      eventFollower = followAguiEvents(threadId, watermark.nextAfterSequence ?? 0, onEvent, () => followerStopped || isStopped())
+    }
+  } catch { /* 老版本后端或断网时仍走产物轮询 */ }
   while (Date.now() < deadline) {
     await sleep(HARVEST_POLL_MS)
-    if (isStopped()) return null
+    if (isStopped()) break
     let got: AnalysisOutcome | null = null
-    try {
-      got = await harvestAnalysis(caseId, threadId, since)
-    } catch {
-      // 单次探测失败（后端抖一下）不算结束 —— 下一轮接着看
-      continue
+    try { got = await harvestAnalysis(caseId, threadId, since) }
+    catch { continue }
+    if (got) {
+      followerStopped = true
+      if (eventFollower) await eventFollower.catch(() => {})
+      return got
     }
-    if (got) return got
   }
+  followerStopped = true
+  if (eventFollower) await eventFollower.catch(() => {})
   return null
 }
 
@@ -1243,7 +1255,7 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
       if (r.skipped || outcome.failureNote) return outcome
       r.harvesting = true
       try {
-        const late = await harvestUntil(qref.caseId, qThreadId, startedAt - 5000, () => r.skipped)
+        const late = await harvestUntil(qref.caseId, qThreadId, startedAt - 5000, () => r.skipped, (ev) => liveFeed(ev, liveBox))
         if (late) return late
         return {
           ...outcome,
@@ -1703,7 +1715,7 @@ export function start(c: CaseRef): Promise<void> {
         try {
           /* 前后各留 5 秒余量：产物可能就落在我们发请求的那一两秒里，
              掐得太死会把刚写好的那份当成「上一轮的」而白等满 40 分钟 */
-          const late = await harvestUntil(withAtt.caseId, prep.threadId, startedAt - 5000, () => state.skipped)
+          const late = await harvestUntil(withAtt.caseId, prep.threadId, startedAt - 5000, () => state.skipped, (ev) => liveFeed(ev, liveBox))
           if (late) return late
           /* 等满了还是没等到 —— 原因要说实话，别一句「没有写出产物」把后台还在跑说成失败 */
           return {
@@ -1924,3 +1936,4 @@ export function artifactPaths(): string[] {
 export function questionCount(): number {
   return Math.max(orderedTasks(state.outcome?.contract ?? null).length, state.outcome?.solutionMap?.routes?.length ?? 0)
 }
+

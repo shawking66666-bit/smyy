@@ -36,6 +36,14 @@ export interface WorkTask {
   updatedAt: number
   /** 顶栏那条阶段文案（读自 #w-stage） */
   stage: string
+  /**
+   * 顶栏六步进度条走到第几步（0 = 全局分析，5 = 论文）。
+   *
+   * 为什么任务仓要管它：那条进度条只在 `startWork()` 里由 `renderSteps()` 画过一次，
+   * 刷新 / 换任务时没人补 —— 用户回来看到的是空的一块（2026-10-12 取证）。
+   * 存下来，恢复时才画得出「他当时停在哪一步」，而不是一律高亮第一步。
+   */
+  step: number
   /** 对话区 HTML 快照 */
   stream: string
   /**
@@ -131,6 +139,8 @@ function coerce(v: unknown): WorkTask | null {
     createdAt: typeof o.createdAt === 'number' ? o.createdAt : at,
     updatedAt: at,
     stage: typeof o.stage === 'string' ? o.stage : '',
+    /* 升级前的老任务没有这个字段 —— 当第 0 步（与 startWork 的起点一致） */
+    step: typeof o.step === 'number' ? o.step : 0,
     stream: typeof o.stream === 'string' ? o.stream : '',
     /* 升级前的老任务没有这个字段 —— 留空串，暂停/删除会回落到按题面现算那条路 */
     caseId: typeof o.caseId === 'string' ? o.caseId : '',
@@ -202,6 +212,7 @@ export function beginTask(init: { title: string; protoId: string; fromDetail: bo
     createdAt: now,
     updatedAt: now,
     stage: '',
+    step: 0,
     stream: '',
     caseId: '',
     threadId: '',
@@ -258,6 +269,16 @@ export function saveStream(id: string, html: string): void {
 
 export function saveStage(id: string, stage: string): void {
   patchTask(id, { stage })
+}
+
+/**
+ * 存一次「步骤条走到第几步」。
+ *
+ * 与 saveStage 同一口径：每 1.5 秒被外壳读一次，只有真变了才写盘
+ * （patchTask 会先比对，没变就直接返回，不会把 updatedAt 顶起来）。
+ */
+export function saveStep(id: string, step: number): void {
+  patchTask(id, { step: Number.isFinite(step) ? step : 0 })
 }
 
 /**

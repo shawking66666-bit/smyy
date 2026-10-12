@@ -319,6 +319,20 @@ const sandboxBridgeCss = `
 .gate-card .gate-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gate-card .gate-note { margin: 8px 0 0; color: var(--ink-3, #57727c); font-size: 11.5px; line-height: 1.6; }
 `
+// 开题气泡：把「这次交了什么文件」如实列出来（2026-10-12 新增）
+const startBriefCss = `
+/* ==================================================================
+   开题气泡 —— 「开始演易」这条用户消息里的文件清单（2026-10-12 新增）
+
+   这条消息由 core.ts 在运行时插进对话区，编译期没有 scoped 属性，
+   scoped 样式对它一律不生效 ⇒ 样式必须放这里。
+   用户气泡是深青绿底，chip 沿用原型既有的 .fchip（.msg.me 那几条覆盖
+   会自动把它变成半透明白），这里只补清单容器与「未提交文件」那行。
+   ================================================================== */
+.ub-title { font-weight: 700; }
+.ub-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.ub-none { margin-top: 7px; font-size: 12.2px; opacity: .78; }
+`
 /* ── P1-封面图样式 / 轮播手势样式（2026-10-12 补规则） ─────────────────────
    这两处此前是**直接改产物**加的（commit b5cda42 首页封面图、e7b2995 轮播拖拽），
    本脚本没有规则 ⇒ 重跑即静默回退。锚点取自原型 style-0.css 原文（逐字节），
@@ -355,7 +369,7 @@ rawCss = (() => {
 })()
 console.log('✅ P1：首页封面图与轮播手势样式已并入（3 处）')
 
-write('src/styles/prototype.scss', `/* 原型主样式 —— 由 scripts/port/build-port.mjs 从 数模演易原型v2.html 生成，勿手改 */\n${rawCss}\n${alias}\n${sandboxBridgeCss}`)
+write('src/styles/prototype.scss', `/* 原型主样式 —— 由 scripts/port/build-port.mjs 从 数模演易原型v2.html 生成，勿手改 */\n${rawCss}\n${alias}\n${sandboxBridgeCss}\n${startBriefCss}`)
 
 // ── 2. core.ts：逐字搬运（剔除 1.02M 截图，换成图片 URL 表） ────────────────
 /* ── P1-封面图数据：给首页 11 道题补上实拍封面（2026-10-12 补规则） ─────────
@@ -607,6 +621,43 @@ core = core.replace(
   `  var up=isDemo\n`,
 )
 
+// ── 开题气泡如实列出「这次交了什么文件」（2026-10-12 新增）──────────────────
+// 原来那条非演示分支无条件写「（已上传题目）<br>题面」：用户只在输入框打了字、
+// 一个文件没交时它是假话；真交了文件也不说是哪几个，事后对不上。
+// 这里按首页入口的**实际附件清单**分行列出（清单来源就是随后 start() 真正会
+// 上传的那份 heldList('home')，所以不会说假话），每个文件沿用「已接收」那套
+// chip 样式，并标出它算题目还是附件；一个文件都没有时如实写「未提交文件」。
+// 只替换非演示分支的 up —— 演示分支那串内置题面文案很长，整段去动容易漏括号。
+const STARTWORK_BRIEF_ANCHOR = `export function startWork(title,fromDetail){`
+needUnique(core, STARTWORK_BRIEF_ANCHOR, 'startWork() 函数头')
+core = core.replace(
+  STARTWORK_BRIEF_ANCHOR,
+  `/** 开题气泡的正文：题面 + 这次交了什么文件（~接入改动 2026-10-12） */\n` +
+  `function submitBriefHTML(title){\n` +
+  `  var h='<span class="ub-title">'+esc(title||'（未命名题目）')+'</span>';\n` +
+  `  var H=getAnalysisHooks();\n` +
+  `  var list=(H&&H.heldList)?(H.heldList('home')||[]):[];\n` +
+  `  var prob=[],data=[];\n` +
+  `  for(var i=0;i<list.length;i++){\n` +
+  `    if(list[i].kind==='problem') prob.push(list[i].name); else data.push(list[i].name);\n` +
+  `  }\n` +
+  `  if(prob.length||data.length){\n` +
+  `    h+='<div class="ub-files">'+submitChipsHTML('题目',prob)+submitChipsHTML('附件',data)+'</div>';\n` +
+  `  }else{\n` +
+  `    h+='<div class="ub-none">未提交文件</div>';\n` +
+  `  }\n` +
+  `  return h;\n` +
+  `}\n` +
+  `function submitChipsHTML(kind,names){\n` +
+  `  var h='';\n` +
+  `  for(var i=0;i<names.length;i++){\n` +
+  `    h+='<span class="fchip">'+IC_FILE+'<span><b>'+esc(names[i])+'</b><span> · '+kind+'</span></span></span>';\n` +
+  `  }\n` +
+  `  return h;\n` +
+  `}\n` +
+  STARTWORK_BRIEF_ANCHOR,
+)
+
 // 首条用户消息前面补上「用户干了什么」。**不改** up 那个三元表达式（里面含很长的
 // 内置题面文案），只在 pushMsg 之前加一行 —— 动三元容易漏括号，core 是生成物，
 // 漏一个括号会让整页白屏（vue-tsc 会报 TS1005，别跳过类型检查）。
@@ -614,11 +665,12 @@ const STARTWORK_PUSH_ANCHOR = `  pushMsg({who:'me',html:up},mkey());`
 needUnique(core, STARTWORK_PUSH_ANCHOR, 'startWork() 的首条用户消息 pushMsg')
 core = core.replace(
   STARTWORK_PUSH_ANCHOR,
-  `  /* ~接入改动：这条用户消息记的是「用户干了什么」，不是一条系统回执 */\n` +
+  `  /* ~接入改动：这条用户消息记的是「用户干了什么」+「交了什么文件」，不是一条系统回执 */\n` +
+  `  if(!isDemo) up=submitBriefHTML(state.workTitle);\n` +
   `  up=(fromDetail?'在平台复现一遍':'开始演易')+'<br>'+up;\n` +
   STARTWORK_PUSH_ANCHOR,
 )
-console.log('✅ 开题那条用户消息已如实记动作（开始演易 / 在平台复现一遍）+ detailId 残留已收口')
+console.log('✅ 开题那条用户消息已如实记动作（开始演易 / 在平台复现一遍）+ 交了什么文件 + detailId 残留已收口')
 
 // ── 附件真上传：一处开口（本轮新增） ────────────────────────────────────────
 // 原型那两个「上传题目数据文件」按钮，选中文件后只做两件事：toast 报个文件名、
@@ -2857,6 +2909,14 @@ function workSessionResume(t){
   var host=workHostShow(t.id);
   if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
 
+  /* ~接入改动（2026-10-12）：进度条与附件条是**视图级**的骨架，只有 startWork() 画过。
+     刷新 / 换任务走的是这一条路，必须补一次 —— 否则顶上那块永远是空的（实测那 67K
+     原型 CSS 一直在，丢的就是 #w-steps 与 #attach-strip-work 这两块 DOM）。
+     步骤取**本条任务记下的第几步**，不能一律第 0 步 —— 明明停在问题二却高亮
+     「1 全局分析」，那是说假话。 */
+  if(typeof t.step==='number'&&t.step>=0) curStep=t.step;
+  workChromeSync();
+
   /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果与四问深挖摘掉，
      否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
      既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
@@ -2954,10 +3014,32 @@ export function intentAsk(v){
   });
 }
 
+/**
+ * 补齐工作台的「视图级骨架」：顶部六步进度条 + 输入框上方那条附件条（2026-10-12）。
+ *
+ * 为什么会缺：#view-work 的模板里，进度条 #w-steps 是个**空 div**，附件条
+ * #attach-strip-work **根本不在模板里** —— 两块都只有 startWork() 现场画得出来
+ * （renderSteps / attachBeginProblem）。而刷新、从别的视图点回工作台、从沙箱返回后
+ * 组件重建，走的都是 workSessionResume()，它只贴对话快照就 go('work')，于是这两块
+ * 永远缺席：顶上一片空、布局豁一块，用户会当成「样式丢了」。
+ * （2026-10-12 实测：那份 67K 原型 CSS 刷新前后逐字节一致 —— 丢的自始至终是这两块
+ *  DOM，不是样式表。）
+ *
+ * 所以把「进工作台要补的骨架」收成这一个幂等函数，由 workSessionResume 每次调用：
+ *   · 进度条按当前 curStep 重画（调用方已把它同步成这条任务记下的第几步）——
+ *     换任务时它跟着换，不再是上一条任务的残留；
+ *   · 附件条按当前暂存清单重画：没有待上传的文件时它就是空节点，与 startWork 同口径
+ *     （刷新后暂存区本来就是空的 —— 那些文件早已在会话里，不是被删了）。
+ */
+function workChromeSync(){
+  renderSteps(Math.max(0,Math.min(STEPS.length-1,curStep)));
+  attachStripRender('work');
+}
+
 /* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
-   下面这三个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
+   下面这几个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
    不该再手写一套 DOM 恢复逻辑（那会和这里的容器分桶规则打架）。 */
-export { workSessionResume, workHostEl, workSessionDrop }
+export { workSessionResume, workHostEl, workSessionDrop, workChromeSync }
 `
 /* ── A5：语法自检 ────────────────────────────────────────────────────────
    core.ts 是生成物，**一个括号不配平就是整页白屏**。前面那些断言看不出语法错
@@ -3211,6 +3293,11 @@ import {
 } from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
+/* 分析通道自带的三张样式表（对话流 / 产物卡 / 报告卡）原本只在各自的渲染函数里
+   懒注入。对话区是**可恢复**的：刷新后它是从任务快照整块贴回来的，那一刻没有任何
+   渲染函数被调用 —— 那些 lv-* / art-* / rep-* 节点就全掉回浏览器默认样式
+   （「对话内容没样式」，2026-10-12 用户报）。所以挂载时统一补一次，幂等。 */
+import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { useUserStore } from '@/stores/user'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
@@ -3233,6 +3320,7 @@ import {
   relTime,
   removeTask,
   saveStage,
+  saveStep,
   saveStream,
   selectTask,
   setPaused,
@@ -3565,6 +3653,9 @@ function snapshotWork(): void {
   saveStream(id, el.innerHTML)
   const st = document.getElementById('w-stage')
   saveStage(id, st ? (st.textContent || '').trim() : '')
+  /* 步骤条也要一起存（2026-10-12）：它只在 startWork() 里画过一次，刷新后没人补，
+     顶上那块就是空的；恢复时得按「他当时停在第几步」画回来，不能一律第 0 步。 */
+  saveStep(id, core.curStep)
 }
 
 /**
@@ -3672,6 +3763,11 @@ onMounted(() => {
   // 样式按需挂载：原型那 44K 样式是全局的，与沙箱模块有 17 个类名重叠，
   // 直接全局引入会静默改掉沙箱页面观感。详见 styles/prototypeCss.ts。
   mountPrototypeCss()
+  /* 分析通道那三张样式表：跑着的时候由各自的渲染函数懒注入，刷新后没人注入 ——
+     而对话区/产物卡/报告卡是**从快照贴回来的**，那些 lv-* / art-* / rep-* 节点
+     就会掉回浏览器默认样式（用户看到的「对话内容没样式」）。这里与原型 CSS 一起
+     补挂，幂等。 */
+  ensureAnalysisStyles()
   // 原型逻辑必须在模板进 DOM 之后启动（它一上来就 $('d-tabs') 找元素）
   bootPrototype()
   applyRoute(route.path)

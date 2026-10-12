@@ -948,3 +948,16 @@ pre.code .c-str{color:#9BE0B4}
 .gate-card .gate-opt.on { border-color: var(--c-primary, #12a594); background: rgba(18, 165, 148, .08); color: var(--c-primary, #0b6e68); font-weight: 600; }
 .gate-card .gate-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gate-card .gate-note { margin: 8px 0 0; color: var(--ink-3, #57727c); font-size: 11.5px; line-height: 1.6; }
+
+
+/* ==================================================================
+   开题气泡 —— 「开始演易」这条用户消息里的文件清单（2026-10-12 新增）
+
+   这条消息由 core.ts 在运行时插进对话区，编译期没有 scoped 属性，
+   scoped 样式对它一律不生效 ⇒ 样式必须放这里。
+   用户气泡是深青绿底，chip 沿用原型既有的 .fchip（.msg.me 那几条覆盖
+   会自动把它变成半透明白），这里只补清单容器与「未提交文件」那行。
+   ================================================================== */
+.ub-title { font-weight: 700; }
+.ub-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.ub-none { margin-top: 7px; font-size: 12.2px; opacity: .78; }
