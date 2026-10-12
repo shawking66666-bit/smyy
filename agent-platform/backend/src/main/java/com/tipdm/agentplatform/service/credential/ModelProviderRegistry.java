@@ -72,7 +72,7 @@ public class ModelProviderRegistry {
         // 所在分组调不到任何 GPT 模型，留着只是干扰。要恢复上游目录：从上游 v0.1.0 的同名文件
         // 拷回这四行（顺序无所谓，chatCatalog 是展示口径，不做校验）。
         chat("openai",
-                chatCard("qwen3.8-flash", "Qwen3.8 Flash", 1_000_000, 32_768, true, false),
+                chatCard("glm-5.3-flash", "GLM-5.3 Flash", 1_000_000, 128_000, true, true),
                 // ⚠ 2026-09-28 实测：原 kuaipao key 调 gpt-5.5 返回
                 //   503 model_not_found "No available channel for model gpt-5.5
                 //   under group China (distributor)" —— 该 key 分组没有 GPT 通道。
