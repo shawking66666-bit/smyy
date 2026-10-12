@@ -10,7 +10,7 @@
  *   GET  /api/auth/me                                → { userId, username, role }
  *   POST /api/auth/refresh  { refreshToken }         → 同 login
  *   POST /api/auth/logout                            → 204
- *   JWT 为 HS512，access token 有效期 30 分钟。
+ *   目标 Java 后端 JWT 为 HS256，access token 默认有效期 30 分钟（可通过后端配置覆盖）。
  */
 
 import { http, saveTokens, USER_ID_KEY, USER_INFO_KEY } from '@/api/http'
@@ -31,6 +31,18 @@ export interface UserInfoResponse {
   username: string
   role: string
   createdAt?: string
+}
+
+/** 注册接口返回用户信息，不返回 access/refresh token。 */
+export interface RegisterResponse {
+  userId?: string | null
+  username?: string | null
+  role?: string | null
+  createdAt?: string | null
+  name?: string | null
+  email?: string | null
+  phone?: string | null
+  permissions?: string[] | null
 }
 
 /** 登录/刷新成功后落盘：token 与用户信息分开存，会话恢复时先读后者 */
@@ -105,7 +117,7 @@ export const authApi = {
     password: string,
     opts: { registerType?: string; captcha?: string } = {},
   ) =>
-    http.post<TokenResponse>(
+    http.post<RegisterResponse>(
       '/api/users/register',
       { principal, password, registerType: opts.registerType, captcha: opts.captcha },
       { skipAuth: true, timeoutMs: 10000 },

@@ -20,20 +20,22 @@ const base = (sessionId: string): string =>
   '/api/agents/' + encodeURIComponent(AGENT_ID) + '/sessions/' + encodeURIComponent(sessionId)
 
 export interface InterruptResult {
-  /** true = 确实对在跑的 run 发出了中断；false = 该会话原本就空闲 */
-  stopped: boolean
+  /** agent-platform-java 的字段：true = 确实触发了运行中断 */
+  interrupted?: boolean
+  /** 旧后端兼容字段；新后端不返回该字段 */
+  stopped?: boolean
 }
 
 /**
  * 中断会话在跑的 run（幂等）。
  *
- * `stopped=false` 不是失败：说明这一刻没有 run 在跑（可能刚结束、或在等 HITL 表单），
+ * `interrupted=false`（旧后端为 `stopped=false`）不是失败：说明这一刻没有 run 在跑（可能刚结束、或在等 HITL 表单），
  * 调用方照常打「已暂停」标记即可 —— 用户看到的是「这个任务停住了」，语义一致。
  */
 export async function interruptSession(sessionId: string): Promise<boolean> {
   if (!sessionId) return false
   const r = await http.post<InterruptResult>(`${base(sessionId)}/interrupt`)
-  return !!r?.stopped
+  return Boolean(r?.interrupted ?? r?.stopped)
 }
 
 /**

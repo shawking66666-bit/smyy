@@ -1,10 +1,11 @@
 /**
  * 产物接口
  *
- * 对接后端 SessionArtifactController（既有，零改动）：
+ * 对接后端 SessionArtifactController：
  *   GET  /api/agents/{agentId}/sessions/{sessionId}/artifacts          产物树
  *   GET  /api/agents/{agentId}/sessions/{sessionId}/artifacts/content  文件内容（≤5MB）
- *   PUT  /api/agents/{agentId}/sessions/{sessionId}/artifacts/content  覆盖写（≤2MB，只能改已存在文件）
+ *   PUT  /api/agents/{agentId}/sessions/{sessionId}/artifacts/content?path=…
+ *        覆盖写（≤2MB，只能改已存在文件），body 仅传 { content }
  *
  * ⚠️ 两条硬约束：
  *   1. **产物路径一律用接口返回的 `path` 原样回传**
@@ -41,6 +42,9 @@ export function saveArtifactContent(
   path: string,
   content: string,
 ): Promise<void> {
-  // 后端可能返回 204 或 JSON，统一按 void 处理
-  return http.put<void>(`${base(agentId, sessionId)}/content`, { path, content })
+  // 新 Java 后端把 path 放在 query，响应返回更新后的 ArtifactNode；页面只关心保存是否成功。
+  const query = new URLSearchParams({ path }).toString()
+  return http
+    .put<ArtifactNode>(`${base(agentId, sessionId)}/content?${query}`, { content })
+    .then(() => undefined)
 }
