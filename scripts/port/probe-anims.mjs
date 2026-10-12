@@ -19,7 +19,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
-const PORT = 9341
+const PORT = 18701 // 避开本机动态端口区（1024–15001）
 const ROOT = resolve('E:/数模演易/smyy/public/anims')
 const MODS = [0, 1, 2, 3, 4]
 

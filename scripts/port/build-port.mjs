@@ -39,14 +39,26 @@ function fail(msg) {
   console.error('\n❌ ABORT: ' + msg)
   process.exit(1)
 }
+/* 产物先收集、末尾统一落盘（2026-10-12 改）。
+   不在算完一处写一处：末尾要拿「本次生成结果」与「磁盘现状」做逐字节自检
+   （忽略行尾差异），对不上就整体拒绝写入 —— 半写状态比不写更糟。 */
+const pending = []
 function write(rel, text) {
-  const p = path.join(ROOT, rel)
-  fs.mkdirSync(path.dirname(p), { recursive: true })
-  fs.writeFileSync(p, text, 'utf8')
-  const n = fs.statSync(p).size
-  console.log(`   → ${rel}  ${(n / 1024).toFixed(1)} KB`)
+  pending.push([rel, text])
   return text
 }
+
+/* ── A0 的由来与替代（2026-10-12） ────────────────────────────────────────
+   背景：core.ts / prototype.scss 里原本有一部分内容是提交时「直接改产物」进去的，
+   本脚本没有对应规则 —— 首页卡片封面图、轮播 pointer 拖拽（e7b2995）、
+   封面图样式、轮播横向手势样式。当天实测：重跑本脚本会让这些内容**静默回退**，
+   而脚本自带的 A1–A5 断言全部照绿 —— 典型的「看着成功、其实退化」。
+
+   处置（本轮）：这四组规则已全部补进本脚本（见 §P1-封面图数据 / P1-卡片渲染 /
+   P1-轮播手势 / P1-样式），并把原先那个「靠放行标记」的一次性守门换成
+   **每次生成都做的产物一致性自检**（见文件末尾 flush）——生成结果与磁盘产物
+   忽略行尾后必须逐字节相同，否则整体拒绝写盘。比标记更硬：以后任何人再往
+   产物里手工塞内容，这里都会当场拦住并指出首个差异位置。 */
 
 console.log('读取分片产物：', SPLIT)
 const index = JSON.parse(fs.readFileSync(path.join(SPLIT, 'index.json'), 'utf8'))
@@ -92,7 +104,37 @@ if (animsRow) {
 }
 
 // ── 1. 原型样式 + 变量别名层 ──────────────────────────────────────────────
-const rawCss = fs.readFileSync(path.join(SPLIT, 'style-0.css'), 'utf8')
+let rawCss = fs.readFileSync(path.join(SPLIT, 'style-0.css'), 'utf8')
+// 由原型重建时一并保留成果页开关的可访问触控与焦点样式。
+const originalSwitchCss = `.sw{
+  width:44px;height:24px;border-radius:999px;background:#C8DDDF;position:relative;transition:.22s;flex-shrink:0;cursor:pointer
+}
+.sw:after{
+  content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.2);transition:.22s
+}
+.sw.on{background:var(--green-500)}
+.sw.on:after{left:23px}`
+const demoSwitchCss = `.sw{
+  width:44px;height:44px;padding:0;border:0;background:transparent;position:relative;flex-shrink:0;cursor:pointer;
+  transition:transform .2s ease
+}
+.sw:before{
+  content:"";position:absolute;top:10px;left:0;width:44px;height:24px;border-radius:999px;
+  background:#C8DDDF;transition:background .22s ease
+}
+.sw:after{
+  content:"";position:absolute;top:13px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.2);transition:left .22s ease
+}
+.sw.on:before{background:var(--blue-600)}
+.sw.on:after{left:23px}
+.sw:hover{transform:scale(1.05)}
+.sw:active{transform:scale(.96)}
+.sw:focus-visible{outline:2px solid var(--blue-600);outline-offset:2px;border-radius:6px}
+@media(prefers-reduced-motion:reduce){.sw,.sw:before,.sw:after{transition:none}}`
+if (!rawCss.includes(originalSwitchCss)) fail('原型分享开关样式已变化')
+rawCss = rawCss.replace(originalSwitchCss, demoSwitchCss)
 const alias = `
 /* ==================================================================
    变量别名层（本次迁移新增）
@@ -277,15 +319,89 @@ const sandboxBridgeCss = `
 .gate-card .gate-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gate-card .gate-note { margin: 8px 0 0; color: var(--ink-3, #57727c); font-size: 11.5px; line-height: 1.6; }
 `
+/* ── P1-封面图样式 / 轮播手势样式（2026-10-12 补规则） ─────────────────────
+   这两处此前是**直接改产物**加的（commit b5cda42 首页封面图、e7b2995 轮播拖拽），
+   本脚本没有规则 ⇒ 重跑即静默回退。锚点取自原型 style-0.css 原文（逐字节），
+   命中次数必须恰好 1 处；封面图那段是**新增**样式，插在原型原有规则之间。 */
+rawCss = (() => {
+  const swaps = [
+    [
+      '.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px}',
+      '.car-view{overflow:hidden;padding:6px 2px 12px;margin:0 -2px;touch-action:pan-y}',
+      '轮播容器横向手势（touch-action:pan-y）',
+    ],
+    [
+      '.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab}',
+      '.car-track{display:flex;gap:16px;transition:transform .55s cubic-bezier(.4,0,.2,1);cursor:grab;user-select:none}',
+      '轮播轨道拖拽期禁止选中文本（user-select:none）',
+    ],
+  ]
+  let css = rawCss
+  for (const [old, next, label] of swaps) {
+    const hits = css.split(old).length - 1
+    if (hits !== 1) fail(`${label}：原型样式锚点命中 ${hits} 处（应为 1）`)
+    css = css.replace(old, next)
+  }
+  const coverAnchor = '.pcard .cover svg{position:absolute;right:14px;top:14px;opacity:.9}'
+  const coverCss = `.pcard .cover-image{
+  position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;
+  z-index:1;transition:transform .25s ease
+}
+.pcard:hover .cover-image{transform:scale(1.04)}
+`
+  const hits = css.split(coverAnchor).length - 1
+  if (hits !== 1) fail(`封面图样式插入点命中 ${hits} 处（应为 1）`)
+  return css.replace(coverAnchor, coverCss + coverAnchor)
+})()
+console.log('✅ P1：首页封面图与轮播手势样式已并入（3 处）')
+
 write('src/styles/prototype.scss', `/* 原型主样式 —— 由 scripts/port/build-port.mjs 从 数模演易原型v2.html 生成，勿手改 */\n${rawCss}\n${alias}\n${sandboxBridgeCss}`)
 
 // ── 2. core.ts：逐字搬运（剔除 1.02M 截图，换成图片 URL 表） ────────────────
+/* ── P1-封面图数据：给首页 11 道题补上实拍封面（2026-10-12 补规则） ─────────
+   原型卡片只有 COVER_ICON 那套 SVG 占位图；站点上线后给每题配了一张实拍封面，
+   当时直接改 core.ts 产物加的 ⇒ 重跑即丢。这里只按题目 id 往 PROBLEMS 段注入
+   coverImage 字段，题面 / 标签 / 浏览量等数据仍逐字节来自分片，题面改版不受影响。 */
+const COVER_IMAGES = {
+  p1: 'herb-drying-cover-v1.png',
+  p2: 'radio-interference-localization-cover-v1.png',
+  p3: 'microgrid-power-dispatch-cover-v1.png',
+  p4: 'frequency-conflict-resolution-cover-v1.png',
+  p5: 'sem-ad-optimization-cover-v1.png',
+  p6: 'smartphone-battery-cover-v1.png',
+  p7: 'space-elevator-moon-cover-v1.png',
+  p8: 'dancing-stars-insight-cover-v1.png',
+  p9: 'sports-management-cover-v1.png',
+  p10: 'passive-solar-shading-cover-v1.png',
+  p11: 'generative-ai-tradeoffs-cover-v1.png',
+}
+function injectCoverImages(seg) {
+  let n = 0
+  const out = seg.replace(
+    /(\{id:'(p\d+)'[\s\S]*?cover:'[a-z]+'(?:,demo:true)?)\}/g,
+    (whole, head, id) => {
+      const file = COVER_IMAGES[id]
+      if (!file) return whole
+      n += 1
+      return head + ",coverImage:'/hero-assets/" + file + "'}"
+    },
+  )
+  /* 基准取「PROBLEMS 里实际有几道题」，不能取映射表自己的长度 ——
+     后者少一条就跟着少一条，断言恒成立，等于没断言。 */
+  const mapped = Object.keys(COVER_IMAGES).length
+  const total = (seg.match(/\{id:'p\d+'/g) || []).length
+  if (mapped !== total) fail(`封面图映射表 ${mapped} 条，而 PROBLEMS 有 ${total} 道题 —— 两边对不上`)
+  if (n !== total) fail(`封面图注入 ${n} 处（应为 ${total}）`)
+  return out
+}
+
 const shotMap = `var ANIM_SHOT = {\n${shotEntries.map(([, k]) => `  '${k}': './anim-shots/${k}.png'`).join(',\n')}\n};\n`
 const parts = []
 for (const r of index.app) {
   if (r.name === 'ANIM_SHOT') { parts.push(shotMap); continue }
-  parts.push(segText(r))
+  parts.push(r.name === 'PROBLEMS' ? injectCoverImages(segText(r)) : segText(r))
 }
+console.log(`✅ P1：首页封面图数据已注入（${Object.keys(COVER_IMAGES).length} 道题）`)
 let core = parts.join('')
 
 // ANIM_SHOT 由 base64 换成 URL 表后，长度必然不同 —— 用「原文 − 截图块」做基准断言
@@ -317,6 +433,27 @@ for (const n of dataNames) {
 // 截图 URL 表也要导出
 core = core.replace('var ANIM_SHOT = {', 'export const ANIM_SHOT: Record<string, string> = {')
 
+// 我的成果是静态案例：恢复本地演示开关，但不能暗示真实公开权限。
+const mineRowStart = "    var on=!!w.share;\n    return '<div class=\"wcard'"
+if (!core.includes(mineRowStart)) fail('示例成果行结构已变化，需复核分享入口')
+const mineSwitch = /        '<div class="switch-box" onclick="event\.stopPropagation\(\)">'\+[\s\S]*?        '<\/div>'\+/
+if (!mineSwitch.test(core)) fail('示例成果分享开关结构已变化')
+core = core.replace(mineSwitch, `        '<div class="switch-box" onclick="event.stopPropagation()">'+
+          '<span class="st" id="share-state-'+w.id+'"><b>'+(on?'演示分享已开':'演示分享已关')+'</b>仅本次访问有效</span>'+
+          '<button type="button" class="sw'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="演示分享：'+esc(w.title)+'" aria-describedby="share-state-'+w.id+'" onclick="event.stopPropagation();toggleShare(\\''+w.id+'\\',this)"></button>'+
+        '</div>'+`)
+const mineToggle = /export function toggleShare\(id,el\)\{[\s\S]*?\n\}/
+if (!mineToggle.test(core)) fail('示例成果分享处理已变化')
+core = core.replace(mineToggle, `export function toggleShare(id,el){
+  var w=WORKS.filter(function(x){return x.id===id})[0];
+  if(!w || !el) return;
+  w.share=!w.share;
+  el.classList.toggle('on',w.share);
+  el.setAttribute('aria-checked',String(w.share));
+  var box=el.parentNode.querySelector('.st');
+  if(box) box.innerHTML='<b>'+(w.share?'演示分享已开':'演示分享已关')+'</b>仅本次访问有效';
+  toast('演示状态已'+(w.share?'开启':'关闭')+'，不会改变真实访问权限');
+}`)
 // 原 mountAnim 依赖已被外置的 <template>，重命名留档，改由桥接层用 iframe 实现
 const MA = 'function mountAnim(k){'
 if (!core.includes(MA)) fail('没找到 mountAnim 的原始声明，无法重命名')
@@ -757,6 +894,103 @@ for (const at of [closerIdx[1], closerIdx[0]]) {
   core = core.slice(0, at) + '\n}' + core.slice(at + '\n})();'.length)
 }
 console.log('✅ 两处顶层 IIFE 已改为具名导出（initPrototype / installCarouselDrag）')
+
+// ── P1-卡片渲染：封面图优先于 SVG 占位图（2026-10-12 补规则） ──────────────
+// pcardHTML 原来只渲染 COVER_ICON 里的 SVG。站点版改成「有实拍封面就上图，
+// 没有才退回 SVG」，图片懒加载 + 绝对定位铺满（样式见 prototype.scss 的 .cover-image）。
+const PCARD_HEAD = `export function pcardHTML(p){\n  return '<button class="pcard" onclick="openDetail(\\''+p.id+'\\')">'+`
+needUnique(core, PCARD_HEAD, 'pcardHTML() 函数头')
+core = core.replace(
+  PCARD_HEAD,
+  `export function pcardHTML(p){\n` +
+    `  var cover = p.coverImage\n` +
+    `    ? '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)+' 预览图" loading="lazy">'\n` +
+    `    : (COVER_ICON[p.cover]||COVER_ICON.chart);\n` +
+    `  return '<button class="pcard" onclick="openDetail(\\''+p.id+'\\')">'+`,
+)
+const PCARD_COVER_OLD = `    '<div class="cover">'+(COVER_ICON[p.cover]||COVER_ICON.chart)+'</div>'+`
+needUnique(core, PCARD_COVER_OLD, 'pcardHTML() 封面容器')
+core = core.replace(PCARD_COVER_OLD, `    '<div class="cover">'+cover+'</div>'+`)
+console.log('✅ P1：首页卡片封面图渲染已接入（pcardHTML）')
+
+// ── P1-轮播手势：Pointer Events 版拖拽（2026-10-12 补规则） ────────────────
+// 原型那版只认鼠标（mousedown/mousemove/mouseup + 48px 阈值翻页），另有一组
+// touchstart/touchend（40px 阈值）。站点版（commit e7b2995）统一改成 Pointer
+// Events：鼠标与触摸走同一条路径，拖拽跟手（rubber 阻尼）、松手带惯性（fling），
+// 且**只在移动超过 4px 时才 setPointerCapture** —— 否则 pointerup 会被重定向到
+// car-view，浏览器不在 pcard 上生成 click，卡片的 inline onclick 会失效。
+// 整段替换而非逐行改：这是一段自成一体的交互实现，混着改看不清边界。
+const CAROUSEL_POINTER_IMPL = `export function installCarouselDrag(){
+  var v=document.getElementById('car-view');
+  var tr=document.getElementById('car-track');
+  if(!v||!tr) return;
+  var down=false, sx=0, lastX=0, lastTime=0, velocity=0, moved=false;
+  var dragDx=0;
+  var rubber=0.28;
+  var wrapIndex=function(i){
+    if(carMax<=0) return 0;
+    return ((i%(carMax+1))+(carMax+1))%(carMax+1);
+  };
+  var renderDrag=function(dx){
+    var raw=carIdx*carStep-dx;
+    var min=0, max=carMax*carStep;
+    if(raw<min) raw=raw+(min-raw)*rubber;
+    if(raw>max) raw=raw-(raw-max)*rubber;
+    tr.style.transform='translateX('+(-raw)+'px)';
+  };
+  var finishDrag=function(){
+    var distance=dragDx;
+    var target=Math.round((carIdx*carStep-distance)/carStep);
+    var fling=Math.abs(velocity)>0.45;
+    if(fling && Math.abs(distance)<carStep*0.5) target=carIdx+(velocity<0?1:-1);
+    carIdx=wrapIndex(target);
+    tr.classList.remove('grabbing');
+    carRender();
+    if(state.view==='home') startCarousel();
+  };
+  v.addEventListener('mouseenter',stopCarousel);
+  v.addEventListener('mouseleave',function(){ if(!down&&state.view==='home') startCarousel(); });
+  v.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='mouse'&&e.button!==0) return;
+    down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
+    tr.classList.add('grabbing'); stopCarousel();
+    /* 不在 pointerdown 时就 setPointerCapture —— 那会让 pointerup/mouseup 重定向到
+       car-view，浏览器因此不在 pcard 按钮上生成 click，inline onclick 失效。
+       改为仅在真正开始拖拽（移动超 4px）时才捕获，纯点击不受影响。 */
+  });
+  v.addEventListener('pointermove',function(e){
+    if(!down) return;
+    var now=Date.now(), dx=e.clientX-sx, dt=now-lastTime;
+    if(Math.abs(dx)>4){
+      if(!moved){ try{ v.setPointerCapture(e.pointerId); }catch(err){} }
+      moved=true;
+    }
+    if(dt>0) velocity=(e.clientX-lastX)/dt;
+    lastX=e.clientX; lastTime=now; dragDx=dx;
+    renderDrag(dx);
+    if(moved) e.preventDefault();
+  });
+  var release=function(e){
+    if(!down) return;
+    if(e.pointerId!==undefined){
+      try{ v.releasePointerCapture(e.pointerId); }catch(err){}
+    }
+    down=false;
+    finishDrag();
+  };
+  v.addEventListener('pointerup',release);
+  v.addEventListener('pointercancel',release);
+  /* 拖动过程中松手会触发卡片的 click，这里拦截掉 */
+  tr.addEventListener('click',function(e){
+    if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; }
+  },true);
+  window.addEventListener('resize',function(){ carMeasure(); carRender(); });
+}`
+const carouselRe = /export function installCarouselDrag\(\)\{[\s\S]*?\n\}/
+const carouselHits = (core.match(new RegExp(carouselRe.source, 'g')) || []).length
+if (carouselHits !== 1) fail(`轮播拖拽实现命中 ${carouselHits} 处（应为 1）`)
+core = core.replace(carouselRe, () => CAROUSEL_POINTER_IMPL)
+console.log('✅ P1：轮播拖拽已换成 Pointer Events 版（跟手阻尼 · 松手惯性 · 触屏同路）')
 
 // ══════════════════════════════════════════════════════════════════════════
 // 内置演示剧本：写死内容整体删除（2026-10-08 用户定调）
@@ -2797,6 +3031,11 @@ const shellRaw = fs.readFileSync(path.join(SPLIT, 'region-shell.html'), 'utf8')
 const hs = shellRaw.indexOf('<header class="nav">')
 if (hs < 0) fail('外壳里找不到 <header class="nav">')
 let shellBody = shellRaw.slice(hs).trimEnd()
+const mineCopy = '<h1>我的成果</h1>'
+const mineDescription = '你自己生成的解答都在这里，与历史题库分开管理。每个成果可单独控制是否公开给其他同学查看。'
+if (!shellBody.includes(mineCopy) || !shellBody.includes(mineDescription)) fail('示例成果文案已变化')
+shellBody = shellBody.replace(mineCopy, '<h1>示例成果</h1>')
+  .replace(mineDescription, '这里展示预置演示案例，不是你的真实成果。分享开关仅演示交互，仅本次访问有效，不会公开文件。')
 
 const NAV_RIGHT_RE = /<div class="nav-right">[\s\S]*?<\/div>/
 const navHits = shellBody.match(new RegExp(NAV_RIGHT_RE.source, 'g')) || []
@@ -3474,6 +3713,60 @@ onUnmounted(() => {
 </style>
 `
 write('src/views/PrototypeShell.vue', shellVue)
+
+/* ── 落盘 + 产物一致性自检（2026-10-12） ────────────────────────────────────
+   全部产物先在内存里算完（见 write()：只入队、不写盘），到这里才统一落盘。
+   落盘前逐个与磁盘现状比对，**忽略行尾差异** —— 本仓库 core.autocrlf=true，
+   工作区 CRLF、仓库 LF，行尾不算内容差异（生成器一律写 LF）。
+   对不上 ⇒ 磁盘上有本脚本再生不出来的内容（有人直接改了产物），此时**整体拒绝
+   写入**并指出首个差异，避免留下「一半新一半旧」的产物。二进制（PNG）跳过。
+   确需覆盖：node build-port.mjs --force。                                    */
+const normEol = (s) => s.replace(/\r\n/g, '\n')
+function firstDiff(a, b) {
+  const la = a.split('\n')
+  const lb = b.split('\n')
+  for (let i = 0; i < Math.max(la.length, lb.length); i += 1) {
+    if (la[i] !== lb[i]) {
+      return `首处差异在第 ${i + 1} 行：\n     磁盘：${String(la[i]).slice(0, 150)}\n     生成：${String(lb[i]).slice(0, 150)}`
+    }
+  }
+  return ''
+}
+const FORCE = process.argv.includes('--force')
+const mismatch = []
+if (!FORCE) {
+  for (const [rel, text] of pending) {
+    if (typeof text !== 'string') continue
+    const p = path.join(ROOT, rel)
+    if (!fs.existsSync(p)) continue
+    const disk = normEol(fs.readFileSync(p, 'utf8'))
+    const next = normEol(text)
+    if (disk !== next) mismatch.push([rel, firstDiff(disk, next)])
+  }
+}
+if (mismatch.length) {
+  console.error('\n⛔ ABORT：生成结果与磁盘产物不一致 —— 磁盘上有本脚本再生不出来的内容：')
+  for (const [rel, detail] of mismatch) {
+    console.error(`   - ${rel}`)
+    console.error('     ' + detail)
+  }
+  console.error('\n   处置：把差异内容写成脚本规则，或直接改产物文件；确需覆盖加 --force。')
+  console.error('   已拒绝全部写入，磁盘未改动。\n')
+  process.exit(1)
+}
+for (const [rel, text] of pending) {
+  const p = path.join(ROOT, rel)
+  fs.mkdirSync(path.dirname(p), { recursive: true })
+  /* 行尾跟随磁盘现状：本仓库 core.autocrlf=true，工作区是 CRLF，而生成器内部
+     一律按 LF 处理。若这里硬写 LF，git 内容虽无差异、文件字节却全变（每次重跑
+     都像动过整个文件）。跟随现状 → 重跑后字节不变，md5 相同。二进制跳过。 */
+  let out = text
+  if (typeof text === 'string' && fs.existsSync(p)) {
+    if (/\r\n/.test(fs.readFileSync(p, 'utf8'))) out = normEol(text).replace(/\n/g, '\r\n')
+  }
+  fs.writeFileSync(p, out)
+  console.log(`   → ${rel}  ${(fs.statSync(p).size / 1024).toFixed(1)} KB`)
+}
 
 console.log('\n✅ 生成完毕')
 console.log('   core.ts 里保留的原型函数：', fnNames.length, '个')

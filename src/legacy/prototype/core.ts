@@ -2831,8 +2831,8 @@ export function renderMine(){
           '</div>'+
         '</div>'+
         '<div class="switch-box" onclick="event.stopPropagation()">'+
-          '<div class="st"><b>'+(on?'公开中':'仅自己可见')+'</b>'+(on?'其他同学可查看':'关闭分享后他人立刻看不到')+'</div>'+
-          '<div class="sw'+(on?' on':'')+'" onclick="toggleShare(\''+w.id+'\',this)"></div>'+
+          '<span class="st" id="share-state-'+w.id+'"><b>'+(on?'演示分享已开':'演示分享已关')+'</b>仅本次访问有效</span>'+
+          '<button type="button" class="sw'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="演示分享：'+esc(w.title)+'" aria-describedby="share-state-'+w.id+'" onclick="event.stopPropagation();toggleShare(\''+w.id+'\',this)"></button>'+
         '</div>'+
       '</div>'+
       '<div class="wmore" id="wm-'+w.id+'" style="display:'+(openWorkId===w.id?'block':'none')+'">'+
@@ -2849,12 +2849,13 @@ export function toggleWork(id){
 }
 export function toggleShare(id,el){
   var w=WORKS.filter(function(x){return x.id===id})[0];
-  if(!w) return;
+  if(!w || !el) return;
   w.share=!w.share;
   el.classList.toggle('on',w.share);
+  el.setAttribute('aria-checked',String(w.share));
   var box=el.parentNode.querySelector('.st');
-  if(box) box.innerHTML='<b>'+(w.share?'公开中':'仅自己可见')+'</b>'+(w.share?'其他同学可查看':'关闭分享后他人立刻看不到');
-  toast(w.share?'已开启分享：其他用户可查看该成果':'已关闭分享：他人立刻无法查看');
+  if(box) box.innerHTML='<b>'+(w.share?'演示分享已开':'演示分享已关')+'</b>仅本次访问有效';
+  toast('演示状态已'+(w.share?'开启':'关闭')+'，不会改变真实访问权限');
 }
 export function miniHTML(w){
   var t=miniTab[w.id]||'paper';
