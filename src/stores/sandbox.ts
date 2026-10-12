@@ -69,6 +69,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
   const selectedPath = ref('')
   const content = ref<ArtifactContent | null>(null)
   const contentLoading = ref(false)
+  const contentError = ref('')
   const dirty = ref(false)
   const saving = ref(false)
   /**
@@ -78,6 +79,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
    * 不是完整的撤销树（那是编辑器该干的事，这里不做）。
    */
   const baseline = ref('')
+  let fileRequestId = 0
 
   /* ── 附件 ────────────────────────────────────────────────── */
   const attachments = ref<AttachmentItem[]>([])
@@ -485,47 +487,56 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   async function openFile(node: ArtifactNode): Promise<void> {
     if (node.type !== 'file') return
+    const requestId = ++fileRequestId
+    const sid = sessionId.value
+    const epoch = generation
     selectedPath.value = node.path
     content.value = null
     contentLoading.value = true
+    contentError.value = ''
     dirty.value = false
     baseline.value = ''
     try {
+      let result: ArtifactContent
       if (isMock) {
         const m = mockArtifactContent(node.path)
-        content.value = { path: node.path, content: m.content, binary: m.binary }
+        result = { path: node.path, content: m.content, binary: m.binary }
       } else {
-        content.value = await fetchArtifactContent(AGENT_ID, sessionId.value, node.path)
+        result = await fetchArtifactContent(AGENT_ID, sid, node.path)
       }
+      if (requestId !== fileRequestId || epoch !== generation || sid !== sessionId.value) return
+      content.value = result
       // 记下打开时的样子 —— 之后「还原」与「是否真的改过」都以此为准
-      baseline.value = content.value.content ?? ''
+      baseline.value = result.content ?? ''
     } catch (e) {
-      content.value = { path: node.path, content: `读取失败：${describeError(e)}` }
-      baseline.value = ''
+      if (requestId !== fileRequestId || epoch !== generation || sid !== sessionId.value) return
+      contentError.value = `读取失败：${describeError(e)}`
     } finally {
-      contentLoading.value = false
+      if (requestId === fileRequestId && epoch === generation && sid === sessionId.value) contentLoading.value = false
     }
   }
 
   function editContent(next: string): void {
-    if (!content.value) return
+    if (!content.value || content.value.content == null || contentLoading.value || contentError.value) return
     content.value = { ...content.value, content: next }
-    dirty.value = true
+    dirty.value = next !== baseline.value
   }
 
   async function saveFile(): Promise<boolean> {
-    if (!content.value || !dirty.value || saving.value) return false
+    if (!content.value || !dirty.value || saving.value || contentLoading.value || contentError.value) return false
     /* 不可预览的文件（二进制 / 超限 / 非 UTF-8）content 为 null —— 没有内容可写 */
     if (content.value.content == null) return false
-    if (isMock) {
-      dirty.value = false
-      return true
-    }
+    const path = content.value.path
+    const text = content.value.content
+    const sid = sessionId.value
     saving.value = true
     try {
-      await saveArtifactContent(AGENT_ID, sessionId.value, content.value.path, content.value.content)
-      dirty.value = false
-      await refreshTree()
+      if (!isMock) await saveArtifactContent(AGENT_ID, sid, path, text)
+      if (sid === sessionId.value && content.value?.path === path) {
+        baseline.value = text
+        dirty.value = content.value.content !== text
+      }
+      if (!isMock && sid === sessionId.value) await refreshTree()
       return true
     } catch (e) {
       treeError.value = `保存失败：${describeError(e)}`
@@ -536,9 +547,11 @@ export const useSandboxStore = defineStore('sandbox', () => {
   }
 
   function closeFile(): void {
+    fileRequestId++
     selectedPath.value = ''
     content.value = null
     contentLoading.value = false
+    contentError.value = ''
     dirty.value = false
     baseline.value = ''
   }
@@ -751,7 +764,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     execs, latestExec, hasExecuted, interrupts, lastChannel,
     // 产物
     tree, treeLoading, treeError, emptyReason,
-    selectedPath, content, contentLoading, dirty, saving, baseline,
+    selectedPath, content, contentLoading, contentError, dirty, saving, baseline,
     // 附件
     attachments, attachLoading, attachError,
     // 环境信息

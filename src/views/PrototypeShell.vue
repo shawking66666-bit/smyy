@@ -251,14 +251,14 @@
 <section id="view-mine" class="view">
   <div class="mine">
     <div class="mine-head">
-      <h1>我的成果</h1>
+      <h1>示例成果</h1>
       <div class="grow"></div>
       <button class="btn-ghost" onclick="go('home')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
         新建建模任务
       </button>
     </div>
-    <p class="mine-sub">你自己生成的解答都在这里，与历史题库分开管理。每个成果可单独控制是否公开给其他同学查看。</p>
+    <p class="mine-sub">这里展示预置演示案例，不是你的真实成果。分享开关仅演示交互，仅本次访问有效，不会公开文件。</p>
     <div id="mine-list"></div>
   </div>
 </section>

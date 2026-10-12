@@ -561,23 +561,38 @@ node scripts/check-agent-id.mjs 数模演易    # 换目录名时重新换算
 
 ### 10.6 代码落位
 
-| 文件 | 内容 |
-| --- | --- |
-| `src/api/http.ts` | 统一请求层（Bearer + 401 静默刷新 + 并发去重），照搬既有范式 |
-| `src/api/agui.ts` | AG-UI 客户端：`POST /agui/run/{agentId}` + SSE 解析 |
-| `src/api/artifact.ts` | 产物树 / 内容读取 / 覆盖写 |
-| `src/api/attachment.ts` | 附件上传 / 列表 / 删除 |
-| `src/types/agui.ts` | AG-UI 事件类型 + 中断 schema |
-| `src/stores/chat.ts` | `threadId` / `runId` 语义 + 流式收发 + 历史恢复 |
-| `src/stores/artifact.ts` | 产物树、选中节点、文件内容；`watch(threadId)` 联动 |
-| `src/stores/problemSession.ts` | **`problemId → threadId` 映射**（保证一题一会话） |
-| `src/components/workbench/ChatStream.vue` | 对话流 |
-| `src/components/workbench/CodeRunner.vue` | 「运行代码」入口 + 从 SSE 抽取工具执行结果并展示 |
-| `src/components/workbench/ArtifactDrawer.vue` | 产物树 + 文件内容查看 |
-| `src/components/workbench/FilePanel.vue` | 附件上传下载（含白名单与体积前置校验） |
-| `src/views/WorkbenchView.vue` | 组装：对话 + 产物抽屉 + 工作台（三栏内嵌布局） |
-| `src/utils/parseToolExec.ts` | **纯函数**：从 SSE 的 `TOOL_CALL_*` / `TOOL_RESULT_*` 事件抽 `{command, stdout, stderr, exitCode, elapsed}`，可单测，解析失败降级为原始文本 |
-| `src/components/workbench/ExecOutput.vue` | 结构化执行结果面板（stdout / stderr 分色、退出码徽标、耗时） |
+> ⚠️ **2026-10-12 校正**：下表原按 2026-09-28 的**规划名**书写；工程在 2026-10-10 做过一次分层重构
+> （照 `kuaike` 基准——顶层按层切，原 `src/modules/` 摊平到 `src/{api,stores,views,components,utils,types}/`）。
+> 下面「实际路径」列已按**当前工程**校正（2026-10-12 逐项 `[ -f ]` 核对）。照旧名去
+> `src/stores/chat.ts`、`src/components/workbench/*` 找会**找不到**。
+
+| 实际路径（当前工程） | 内容 | 原规划名 |
+| --- | --- | --- |
+| `src/api/http.ts` | 统一请求层（Bearer + 401 静默刷新 + 并发去重） | 同 |
+| `src/api/agui.ts` | AG-UI 客户端：`POST /agui/run/{agentId}` + SSE 解析 | 同 |
+| `src/api/artifact.ts` | 产物树 / 内容读取 / 覆盖写 | 同 |
+| `src/api/attachment.ts` | 附件上传 / 列表 / 删除 | 同 |
+| `src/types/agui.ts` | AG-UI 事件类型 + 中断 schema | 同 |
+| `src/stores/analysis.ts` | `threadId` / `runId` 语义 + 流式收发 + 历史恢复（对话主状态） | `stores/chat.ts` |
+| `src/stores/sandbox.ts` | 产物树 / 选中节点 / 文件内容 + 执行状态 / 结构化输出 / 附件（**合并了原 artifact 与执行两摊**） | `stores/artifact.ts` |
+| `src/stores/problemSession.ts` | **`problemId → threadId` 映射**（保证一题一会话） | 同 |
+| `src/components/sandbox/ChatPanel.vue` | 对话流 | `components/workbench/ChatStream.vue` |
+| `src/components/sandbox/RunPanel.vue` | 「运行代码」入口 + 结构化执行结果面板（stdout / stderr 分色、退出码徽标、耗时） | `CodeRunner.vue` + `ExecOutput.vue` |
+| `src/components/sandbox/ArtifactPanel.vue` | 产物树 + 文件内容查看 | `components/workbench/ArtifactDrawer.vue` |
+| `src/components/sandbox/FileBar.vue` | 附件上传下载（含白名单与体积前置校验） | `components/workbench/FilePanel.vue` |
+| `src/views/WorkbenchView.vue` | 组装：对话 + 产物抽屉 + 工作台（三栏内嵌布局） | 同 |
+| `src/utils/parseToolExec.ts` | **纯函数**：从 `TOOL_CALL_*` / `TOOL_RESULT_*` 事件抽 `{command, stdout, stderr, exitCode, elapsed}`，可单测，解析失败降级为原始文本 | 同 |
+| `src/engine/localRunner.ts`、`src/engine/runnable.ts` | 本地执行引擎（`new Function` 跑 js/ts）+ 可执行性判定 —— **纯前端演示通道，与 §10 的「后端 execute」无关** | — |
+
+#### 执行通道的现状（2026-10-12 复核，避免再走弯路）
+
+本方案的沙箱**只有一条通道**，就是 §10.3 的「跑代码 = 发消息让模型调 `execute` 工具」（走 AG-UI）。
+**不存在也不需要**一个前端直连后端的 `POST .../shell/run` 端点 —— 这是 §11.1 D1「零后端代码改动」的直接推论，
+后端侧也确实没有这样的 Controller（只有智能体 `@Tool` 的 `PlatformShellExecuteTool`）。
+
+> ⚠️ `.env.local` 里那条 `VITE_SANDBOX_EXEC_CHANNEL=backend` 的注释（「后端接口尚未上线（契约已冻结）」）
+> 描述的是**已被 D1 否掉的路线**：该变量的**读取代码在工程里已不存在**（全库 grep 0 命中），
+> `.env.example`（§5）里也从未收录它。看到它不要把「补一个 shell/run 端点」当成待办。
 
 ### 10.7 与 AG-UI 的约定（不能搞错）
 

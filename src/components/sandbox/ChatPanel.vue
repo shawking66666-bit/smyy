@@ -5,7 +5,7 @@
       <span class="count">{{ sandbox.messages.length }}</span>
     </div>
 
-    <div ref="scroller" class="p-body">
+    <div ref="scroller" class="p-body" @scroll.passive="onScroll">
       <div v-if="!sandbox.messages.length" class="empty-hint">
         在下面描述你要做的事，或直接贴一段代码让智能体运行。
       </div>
@@ -24,11 +24,11 @@
         <div class="hitl-title">{{ toolName(intr) }}</div>
         <div v-if="intr.message" class="hitl-message">{{ intr.message }}</div>
         <div v-for="item in fields(intr)" :key="item.key" class="hitl-field">
-          <label>
+          <label :id="fieldId(intr, item.key, 'label')" :for="item.kind === 'radio-group' || item.kind === 'checkbox-group' ? undefined : fieldId(intr, item.key)">
             {{ item.label || item.key }}<span v-if="item.required" class="required">*</span>
           </label>
 
-          <div v-if="item.kind === 'radio-group'" class="choices">
+          <div v-if="item.kind === 'radio-group'" class="choices" role="group" :aria-labelledby="fieldId(intr, item.key, 'label')">
             <label v-for="option in item.options || []" :key="String(option)" class="choice">
               <input
                 type="radio"
@@ -39,7 +39,7 @@
               <span>{{ option }}</span>
             </label>
           </div>
-          <div v-else-if="item.kind === 'checkbox-group'" class="choices">
+          <div v-else-if="item.kind === 'checkbox-group'" class="choices" role="group" :aria-labelledby="fieldId(intr, item.key, 'label')">
             <label v-for="option in item.options || []" :key="String(option)" class="choice">
               <input
                 type="checkbox"
@@ -49,12 +49,13 @@
               <span>{{ option }}</span>
             </label>
           </div>
-          <select v-else-if="item.kind === 'select'" :value="String(valueOf(intr, item.key) ?? '')" @change="setFromEvent(intr, item.key, $event)">
+          <select v-else-if="item.kind === 'select'" :id="fieldId(intr, item.key)" :value="String(valueOf(intr, item.key) ?? '')" @change="setFromEvent(intr, item.key, $event)">
             <option value="">请选择</option>
             <option v-for="option in item.options || []" :key="String(option)" :value="String(option)">{{ option }}</option>
           </select>
           <textarea
             v-else-if="item.kind === 'textarea'"
+            :id="fieldId(intr, item.key)"
             :value="String(valueOf(intr, item.key) ?? '')"
             :placeholder="item.placeholder"
             rows="3"
@@ -62,6 +63,7 @@
           />
           <input
             v-else
+            :id="fieldId(intr, item.key)"
             :type="item.kind === 'number' ? 'number' : 'text'"
             :value="String(valueOf(intr, item.key) ?? '')"
             :placeholder="item.placeholder"
@@ -81,9 +83,15 @@
 
       <div v-if="sandbox.approvalNotice" class="hitl-message" role="status">{{ sandbox.approvalNotice }}</div>
       <div v-if="sandbox.progressText" class="hitl-message" role="status">{{ sandbox.progressText }}</div>
-      <div v-if="sandbox.syncError" class="err">{{ sandbox.syncError }}</div>
-      <div v-if="sandbox.runError" class="err">{{ sandbox.runError }}</div>
+      <div v-if="sandbox.syncError" class="err" role="alert">{{ sandbox.syncError }}</div>
+      <div v-if="sandbox.runError" class="err" role="alert">{{ sandbox.runError }}</div>
     </div>
+
+    <Transition name="new-message">
+      <button v-if="showNewMessages" type="button" class="new-messages" @click="jumpToLatest">
+        查看新消息 <ArrowDown aria-hidden="true" />
+      </button>
+    </Transition>
 
     <div class="p-foot">
       <textarea
@@ -105,6 +113,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { ArrowDown } from '@element-plus/icons-vue'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 import type { AguiInterrupt } from '@/types/agui'
@@ -127,12 +136,16 @@ const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
 const draft = ref(props.prefill)
 const scroller = ref<HTMLElement | null>(null)
+const showNewMessages = ref(false)
 const hitlDrafts = ref<Record<string, Record<string, unknown>>>({})
 
 watch(() => props.prefill, (v) => { if (v) draft.value = v })
 const canSend = computed(() => draft.value.trim().length > 0 && sandbox.state !== 'running' && sandbox.interrupts.length === 0)
 
 function interruptId(intr: AguiInterrupt): string { return intr.id || intr.interruptId || '' }
+function fieldId(intr: AguiInterrupt, key: string, suffix = 'input'): string {
+  return `hitl-${encodeURIComponent(interruptId(intr))}-${encodeURIComponent(key)}-${suffix}`
+}
 function toolName(intr: AguiInterrupt): string {
   const name = intr.metadata?.toolName
   return typeof name === 'string' && name ? name : '智能体需要确认'
@@ -259,9 +272,28 @@ function submit(): void {
   void sandbox.send(text, { threadId: sandbox.sessionId, runId })
 }
 
-watch(() => [sandbox.messages.length, sandbox.state, sandbox.interrupts.length], async () => {
-  await nextTick()
+function nearBottom(el: HTMLElement): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 64
+}
+
+function onScroll(): void {
+  if (scroller.value && nearBottom(scroller.value)) showNewMessages.value = false
+}
+
+function jumpToLatest(): void {
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
+  showNewMessages.value = false
+}
+
+watch(() => [sandbox.messages.length, sandbox.messages.at(-1)?.text, sandbox.state, sandbox.interrupts.length, sandbox.runError], async () => {
+  const el = scroller.value
+  if (!el) return
+  const follow = nearBottom(el)
+  const oldHeight = el.scrollHeight
+  await nextTick()
+  if (el !== scroller.value) return
+  if (follow) jumpToLatest()
+  else if (el.scrollHeight > oldHeight) showNewMessages.value = true
 })
 </script>
 <style scoped lang="scss">
@@ -299,6 +331,30 @@ watch(() => [sandbox.messages.length, sandbox.state, sandbox.interrupts.length],
   overflow-y: auto;
   padding: 12px 14px;
 }
+
+.new-messages {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  flex-shrink: 0;
+  margin: 4px 0;
+  padding: 6px 12px;
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  color: var(--c-primary-ink);
+  font-size: 12px;
+  transition: transform 0.16s ease, background 0.16s ease;
+
+  &:hover { background: var(--c-primary-soft); transform: translateY(-1px); }
+  &:active { transform: scale(0.98); }
+  &:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+  svg { width: 14px; height: 14px; }
+}
+
+.new-message-enter-active, .new-message-leave-active { transition: opacity 0.16s ease, transform 0.16s ease; }
+.new-message-enter-from, .new-message-leave-to { opacity: 0; transform: translateY(6px); }
 
 .msg {
   margin-bottom: 14px;
@@ -450,4 +506,11 @@ watch(() => [sandbox.messages.length, sandbox.state, sandbox.interrupts.length],
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choice { display: inline-flex; align-items: center; gap: 4px; color: var(--c-ink-2); font-size: 12px; }
 .hitl-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .typing i { animation: none; }
+  .new-messages { transition: none; }
+  .new-messages:hover, .new-messages:active { transform: none; }
+  .new-message-enter-active, .new-message-leave-active { transition: none; }
+}
 </style>

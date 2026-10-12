@@ -92,6 +92,8 @@ function fmtSize(bytes: number): string {
   flex: 1;
   min-width: 0;
   flex-wrap: wrap;
+  max-height: 96px;
+  overflow-y: auto;
 
   .hint {
     color: var(--c-muted);

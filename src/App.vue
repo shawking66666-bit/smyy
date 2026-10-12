@@ -155,4 +155,19 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
   min-height: 0;
   overflow: hidden;
 }
+
+@media (max-width: 600px) {
+  .app-top {
+    height: auto;
+    min-height: 52px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 8px 14px;
+  }
+
+  .brand .sub { display: none; }
+  .nav { order: 3; width: 100%; overflow-x: auto; }
+  .nav a { white-space: nowrap; min-height: 36px; display: inline-flex; align-items: center; }
+  .right { flex-wrap: wrap; justify-content: flex-end; }
+}
 </style>

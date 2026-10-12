@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
-const PORT = 9336
+const PORT = 18724 // 避开本机动态端口区（1024–15001）
 const TARGET =
   process.env.PROBE_URL || 'http://127.0.0.1:5177/#/sandbox/editor/2026-C'
 

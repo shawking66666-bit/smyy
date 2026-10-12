@@ -25,12 +25,13 @@
             :key="f.path"
             class="node"
             :class="{ on: f.path === sandbox.selectedPath }"
-            @click="pick(f)"
           >
+            <button type="button" class="file-choice" :aria-current="f.path === sandbox.selectedPath ? 'true' : undefined" @click="pick(f)">
             <span class="ext" :class="isRunnable(f.path) ? 'code' : 'data'">
               {{ isRunnable(f.path) ? '跑' : '数' }}
             </span>
             <span class="nm">{{ f.name }}</span>
+            </button>
           </li>
         </ul>
         <div class="list-foot">
@@ -55,14 +56,14 @@
           <button
             v-if="canRun"
             class="btn run tiny"
-            :disabled="sandbox.isRunning"
+            :disabled="sandbox.isRunning || !editable"
             @click="run"
           >
             {{ sandbox.isRunning ? '运行中…' : '运行' }}
           </button>
           <button
             class="btn primary tiny"
-            :disabled="!sandbox.dirty || sandbox.saving"
+            :disabled="!editable || !sandbox.dirty || sandbox.saving"
             @click="askSave"
           >
             {{ sandbox.saving ? '保存中…' : '保存' }}
@@ -78,6 +79,10 @@
           从左侧选一个文件开始编辑。
         </div>
         <div v-else-if="sandbox.contentLoading" class="empty-hint">读取中…</div>
+        <div v-else-if="sandbox.contentError" class="empty-hint" role="alert">
+          {{ sandbox.contentError }}
+          <button type="button" class="btn tiny" @click="retryOpen">重试</button>
+        </div>
         <div v-else-if="unreadable" class="empty-hint">
           {{ sandbox.content?.reason || '这个文件没有可编辑的文本内容' }}
         </div>
@@ -117,15 +122,15 @@
     </div>
 
     <!-- 覆盖确认：动的是智能体生成的原始文件，得让用户知道 -->
-    <div v-if="confirming" class="mask" @click.self="confirming = false">
-      <div class="dialog">
-        <div class="d-ttl">覆盖智能体生成的文件？</div>
+    <div v-if="confirming" class="mask" @click.self="closeConfirm">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="save-dialog-title" @keydown="onDialogKeydown">
+        <div id="save-dialog-title" class="d-ttl">覆盖智能体生成的文件？</div>
         <div class="d-body">
           保存会把 <code>{{ sandbox.selectedPath }}</code> 的内容替换为你改后的版本。
           原始版本不会自动留底 —— 需要留的话，先复制一份再改。
         </div>
         <div class="d-act">
-          <button class="btn" @click="confirming = false">取消</button>
+          <button ref="cancelButton" class="btn" @click="closeConfirm">取消</button>
           <button class="btn primary" @click="doSave">确认覆盖</button>
         </div>
       </div>
@@ -135,6 +140,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { isRunnable, whyNotRunnable } from '@/engine/runnable'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
@@ -148,6 +154,8 @@ const msg = ref('')
 const saved = ref(false)
 const confirming = ref(false)
 const editorEl = ref<HTMLTextAreaElement | null>(null)
+const cancelButton = ref<HTMLButtonElement | null>(null)
+let dialogTrigger: HTMLElement | null = null
 
 /** 只列文件（目录不参与编辑） */
 const files = computed<ArtifactNode[]>(() => (sandbox.tree ?? []).filter((n) => n.type !== 'dir'))
@@ -162,6 +170,7 @@ const latest = computed(() => sandbox.latestExec)
 
 /** 不可预览/编辑（二进制 / 超限 / 非 UTF-8）：后端把 `content` 置 null 并给 `reason` */
 const unreadable = computed(() => sandbox.content != null && sandbox.content.content == null)
+const editable = computed(() => !!sandbox.content && sandbox.content.content != null && !sandbox.contentLoading && !sandbox.contentError)
 
 async function bind(): Promise<void> {
   const tid = ps.enterProblem(props.problemId)
@@ -185,7 +194,8 @@ async function autoOpenCarriedOver(): Promise<void> {
 
 /** 换文件：清掉上一次的运行输出，避免看见的是别的文件的结果 */
 function pick(node: ArtifactNode): void {
-  if (node.path === sandbox.selectedPath) return
+  if (node.path === sandbox.selectedPath || sandbox.saving) return
+  if (sandbox.dirty && !window.confirm('当前文件有未保存的修改。确定放弃修改并切换文件吗？')) return
   sandbox.clearExecs()
   msg.value = ''
   void sandbox.openFile(node).then(async () => {
@@ -200,7 +210,7 @@ function onInput(ev: Event): void {
 }
 
 async function run(): Promise<void> {
-  if (!canRun.value || sandbox.isRunning) return
+  if (!canRun.value || !editable.value || sandbox.isRunning) return
   // 有未保存改动时先跑，跑完提醒「这只是试跑，没落盘」
   await sandbox.runFile(sandbox.content?.content ?? '', sandbox.selectedPath)
   if (sandbox.dirty) {
@@ -212,8 +222,29 @@ async function run(): Promise<void> {
 
 /** 保存前确认：覆盖的是智能体生成的原始文件 */
 function askSave(): void {
-  if (!sandbox.dirty || sandbox.saving) return
+  if (!editable.value || !sandbox.dirty || sandbox.saving) return
+  dialogTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   confirming.value = true
+  void nextTick(() => cancelButton.value?.focus())
+}
+
+function closeConfirm(): void {
+  confirming.value = false
+  void nextTick(() => dialogTrigger?.focus())
+}
+
+function onDialogKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') { closeConfirm(); return }
+  if (event.key !== 'Tab') return
+  const buttons = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  if (event.shiftKey && index === 0) { event.preventDefault(); buttons.at(-1)?.focus() }
+  if (!event.shiftKey && index === buttons.length - 1) { event.preventDefault(); buttons[0]?.focus() }
+}
+
+function retryOpen(): void {
+  const node = files.value.find((f) => f.path === sandbox.selectedPath)
+  if (node) void sandbox.openFile(node)
 }
 
 /** 还原成打开时的内容（不落盘，仍需点保存才算数） */
@@ -224,7 +255,7 @@ function revert(): void {
 }
 
 async function doSave(): Promise<void> {
-  confirming.value = false
+  closeConfirm()
   const ok = await sandbox.saveFile()
   saved.value = ok
   msg.value = ok ? '已保存回产物目录' : '保存失败（只能覆盖已存在的文件）'
@@ -233,8 +264,24 @@ async function doSave(): Promise<void> {
   }, 3000)
 }
 
+function allowLeave(): boolean {
+  if (sandbox.saving) return false
+  return !sandbox.dirty || window.confirm('当前文件有未保存的修改。确定离开并放弃修改吗？')
+}
+
+onBeforeRouteLeave(allowLeave)
+onBeforeRouteUpdate(allowLeave)
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!sandbox.dirty && !sandbox.saving) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+window.addEventListener('beforeunload', onBeforeUnload)
 watch(() => props.problemId, () => void bind(), { immediate: true })
-onBeforeUnmount(() => sandbox.detach())
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  sandbox.detach()
+})
 </script>
 
 <style scoped lang="scss">
@@ -370,10 +417,7 @@ onBeforeUnmount(() => sandbox.detach())
 .node {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
   border-radius: var(--radius-sm);
-  cursor: pointer;
   font-size: 12px;
   font-family: var(--font-mono);
 
@@ -384,6 +428,27 @@ onBeforeUnmount(() => sandbox.detach())
   &.on {
     background: var(--c-primary-soft);
     color: var(--c-primary-ink);
+  }
+
+  .file-choice {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+  }
+
+  .file-choice:focus-visible {
+    outline: 2px solid var(--c-primary);
+    outline-offset: -2px;
   }
 
   .ext {
