@@ -2168,17 +2168,54 @@ function analysisAttachNote(ref){
  * ⚠️ **实时对话区不在这里** —— 它由旁边那个 .lv-stream div 单独承载。
  * 为什么拆成两个兄弟节点：头部每隔 700ms 整体重写一次（进度在变），如果实时区
  * 也在这个字符串里，每重写一次就把智能体刚画上去的思考/工具块冲掉一次。
+ *
+ * ⚠️ **进度行里不带秒数**（2026-10-13 改）：analysisHeadHTML 现在只出**模具**，
+ * .an-meter 是空的，秒数由 paintText 走 textContent 补。原因：头部每 700ms
+ * 重写一次，而秒数每秒都在变 —— 秒数留在字符串里，等值守卫就永远不成立，
+ * 头部连同里面的「跳过等待」按钮每秒被重建一次（按钮的监听器随即失效）。
  */
 function analysisHeadHTML(ref){
-  var H=getAnalysisHooks();
-  var st=H?H.status():'idle';
-  var line=st==='running'?'':'正在准备工作区…';
-  if(st==='running'&&H&&H.progressText) line=H.progressText()||line;
   return '<h4>正在读题并生成分析</h4>'+
     '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。</p>'+
     analysisAttachNote(ref)+
-    '<p class="an-meter">'+esc(line)+'</p>'+
+    '<p class="an-meter"></p>'+
     '<div class="run-acts"><button class="abtn gh an-skip">跳过等待</button></div>';
+}
+
+/** 头部进度行这一刻的文字（秒数在这里、不在模具里） */
+function analysisMeterText(){
+  var H=getAnalysisHooks();
+  var st=H?H.status():'idle';
+  if(st!=='running') return '正在准备工作区…';
+  return (H&&H.progressText&&H.progressText())||'';
+}
+
+/**
+ * 只改文本节点，**不重建 DOM**。
+ *
+ * 秒数这类「每秒都在变、但结构没变」的内容走这里：整块 innerHTML 重写会把
+ * 子节点全部换掉（转圈动画重头转、按钮监听器失效），而 textContent 是原地更新。
+ */
+function paintText(root,sel,text){
+  if(!root) return;
+  var n=root.querySelector(sel);
+  if(n&&n.textContent!==text) n.textContent=text;
+}
+
+/**
+ * 头部只重写模具、不重写进度：模具与时间无关 ⇒ 只有「工具调用次数 / 最近工具 /
+ * 附件口径 / 状态」这些**真变了**的时候才动 DOM。
+ */
+function syncHead(el,ref){
+  if(!el) return;
+  var head=el.querySelector('.an-head');
+  if(!head) return;
+  var mold=analysisHeadHTML(ref||{});
+  if(head.getAttribute('data-mold')!==mold){
+    head.innerHTML=mold;
+    head.setAttribute('data-mold',mold);
+  }
+  paintText(head,'.an-meter',analysisMeterText());
 }
 
 /** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */
@@ -2376,17 +2413,28 @@ function gateInitChecked(f,option){
   return v!==undefined&&v!==null&&String(v)===String(option);
 }
 
-/** 一个字段的 HTML。所有控件都带 data-key，提交时按它取值 */
-function gateFieldHTML(f){
+/**
+ * 一个字段的 HTML。所有控件都带 data-key，提交时按它取值。
+ *
+ * 第二参 gateId ＝ 所属卡片的 id（interruptId），**只有单选组用得上**：同组 radio 必须
+ * 同名才互斥，而 data-key 不是 name、浏览器不认 —— 少了这一层，单选组就变成
+ * 「三个都能点亮」（2026-10-13 用户报障）。名字带上卡片 id，页面上同时存在多张卡
+ * 时也不会互相串台。
+ *
+ * ⚠ 本函数整段位于生成器的**模板字符串**里：注释与字符串里一律不能出现反引号，
+ *   否则模板串会被提前截断（写这段时踩过一次）。
+ */
+function gateFieldHTML(f,gateId){
   var head='<span>'+esc(f.label||f.key)+(f.required?'<em>*</em>':'')+'</span>';
   var attrs=' data-key="'+esc(f.key)+'"'+(f.required?' data-req="1"':'');
   var i,o;
   if(f.kind==='radio-group'||f.kind==='checkbox-group'){
     var type=f.kind==='checkbox-group'?'checkbox':'radio';
+    var nameAttr=type==='radio'?' name="'+esc((gateId||'gate')+'-'+f.key)+'"':'';
     var opts='';
     for(i=0;i<f.options.length;i++){
       o=f.options[i];
-      opts+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="'+type+'"'+attrs+
+      opts+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="'+type+'"'+nameAttr+attrs+
         ' value="'+esc(o)+'"'+(gateInitChecked(f,o)?' checked':'')+'><span>'+esc(o)+'</span></label>';
     }
     return '<label class="gate-field">'+head+'<div class="gate-opts">'+opts+'</div></label>';
@@ -2415,7 +2463,7 @@ function gateFieldHTML(f){
 /** 整张卡片的 HTML */
 function gateCardHTML(g){
   var fields='';
-  for(var i=0;i<g.fields.length;i++) fields+=gateFieldHTML(g.fields[i]);
+  for(var i=0;i<g.fields.length;i++) fields+=gateFieldHTML(g.fields[i],g.interruptId);
   return '<div class="gate-card" data-gate="'+esc(g.interruptId)+'">'+
     '<div class="gate-t"><i></i>'+esc(g.title)+'</div>'+
     (g.message?'<p class="gate-m">'+esc(g.message)+'</p>':'')+
@@ -2475,22 +2523,80 @@ function gateFreeze(card,note){
   railGateDecide(null,card);
 }
 
+/** 一个字段的选项描边跟着勾选状态重画（change 与「撤选」两处共用这一份） */
+function paintGateOpts(card,key){
+  if(!key) return;
+  var group=card.querySelectorAll('input[data-key="'+key+'"]');
+  for(var i=0;i<group.length;i++){
+    var lab=group[i].closest('.gate-opt');
+    if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
+  }
+}
+
+/** 该单选字段当前选中的值（组内没有 checked 的就返回空串） */
+function gateGroupPick(card,key){
+  var group=card.querySelectorAll('input[data-key="'+key+'"]');
+  for(var i=0;i<group.length;i++){
+    if(group[i].type==='radio'&&group[i].checked) return group[i].value;
+  }
+  return '';
+}
+
 function bindGateCard(card,g,scope,qi,H){
   /* 选中态描边（不用 :has()，老一点的浏览器也能对上） */
   card.addEventListener('change',function(ev){
     var t=ev.target;
     if(!t||!t.getAttribute) return;
     var key=t.getAttribute('data-key');
-    if(!key) return;
-    var group=card.querySelectorAll('input[data-key="'+key+'"]');
-    for(var i=0;i<group.length;i++){
-      var lab=group[i].closest('.gate-opt');
-      if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
-    }
+    paintGateOpts(card,key);
+    if(key) card.__pick[key]=gateGroupPick(card,key);
+    card.__optGuard=null;
   });
+  /* 本组当前选中的值 —— 「点第二下撤选」靠它判断，不靠浏览器在 mousedown/click
+     哪个时刻改 checked（各家实现不一致，实测点圆点与点文字的反应就不一样）。
+     绑定时先按初始值灌一遍，否则「初始就有选中项」的卡片点它撤不掉。 */
+  card.__pick={};
+  card.__optGuard=null;
+  (function(){
+    var all=card.querySelectorAll('input[data-key]');
+    for(var i=0;i<all.length;i++){
+      var k=all[i].getAttribute('data-key');
+      if(k&&all[i].type==='radio') card.__pick[k]=gateGroupPick(card,k);
+    }
+  })();
+  /* 每次真实点击都重置「本次点击已处理」标记 */
+  card.addEventListener('mousedown',function(){ card.__optGuard=null; });
   card.addEventListener('click',function(ev){
     var t=ev.target;
-    if(!t||t.tagName!=='BUTTON') return;
+    if(!t||!t.tagName) return;
+    /* 单选组：再点一次已选中的那项 = 撤销这一选（原生 radio 给不了「都不选」这个状态，
+       用户 2026-10-13 报「选项选错了退不回去」）。preventDefault 是必须的 ——
+       不压住默认动作，checked 会立刻被设回 true。
+       两处防抖：① 点 label 里的文字时浏览器会把这次点击再转发给 input，同一串
+       点击里第二次进来直接压住（__optGuard 认的是那整个 label）；② 撤选后本组
+       选中值要同步清空，否则下次想再点亮这一项会被当成「又点了已选中项」。 */
+    var lab=t.closest?t.closest('.gate-opt'):null;
+    if(lab){
+      var inp=lab.querySelector('input');
+      if(inp&&inp.type==='radio'){
+        var key=inp.getAttribute('data-key')||'';
+        if(card.__optGuard===lab){ ev.preventDefault(); return; }
+        if(card.__pick[key]===inp.value){
+          /* 撤选要**做两遍**：radio 的勾选由浏览器的默认动作完成，而「点圆点本身」时
+             Chrome 在 click 之前就把 checked 设好了，preventDefault 压不住那一步 ——
+             实测点圆点：handler 里明明设了 false，事件跑完它又是 true。所以除了当场
+             撤销，再在下一个 tick（默认动作已完成）撤一次，两种时序都覆盖到。 */
+          var undo=function(){ inp.checked=false; paintGateOpts(card,key); };
+          ev.preventDefault();
+          undo();
+          window.setTimeout(undo,0);
+          card.__pick[key]='';
+          card.__optGuard=lab;
+          return;
+        }
+      }
+    }
+    if(t.tagName!=='BUTTON') return;
     var act=t.getAttribute('data-act');
     if(!act) return;
     if(act==='cancel'){
@@ -2539,7 +2645,7 @@ function syncGate(host,scope,qi,H){
     (host.querySelector('.txt')||host).appendChild(card);
   }
   bindGateCard(card,g,scope,qi,H);
-  if(rail){ railGateBadge(); railTabSoft('gate'); }
+  if(rail){ railGateBadge(); railExpand(); railTabSoft('gate'); }
   scrollBottomIfStick();
 }
 
@@ -2601,6 +2707,7 @@ export function analysisBoot(title,fromDetail,cb){
     '</div></div>';
   workHost().appendChild(el);
   scrollBottom();
+  syncHead(el,ref);   /* 进度行首帧：秒数走 textContent，不进模具 */
 
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
@@ -2620,8 +2727,13 @@ export function analysisBoot(title,fromDetail,cb){
        会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
     artifactCardBoot(ref.caseId);
   }
-  var skipBtn=el.querySelector('.an-skip');
-  if(skipBtn) skipBtn.addEventListener('click',function(){ H.skip(); });
+  /* 事件委托，**不绑在按钮节点上**（2026-10-13）：头部现在有了等值守卫、不再
+     每秒重建，但状态一变还是可能重写 —— 绑节点上的监听器会随之一并消失。
+     挂在外层容器上就与重写无关了。 */
+  el.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(t&&t.closest&&t.closest('.an-skip')) H.skip();
+  });
 
   /* 刷新后产物可能已经在会话里 —— 先试读；读到就不烧模型调用 */
   H.reuse(ref).then(function(ok){
@@ -2631,9 +2743,8 @@ export function analysisBoot(title,fromDetail,cb){
 
   timer=setInterval(function(){
     var st=H.status();
-    /* 只重写头部，实时区原样累加 */
-    var head=el.querySelector('.an-head');
-    if(head&&!done) head.innerHTML=analysisHeadHTML(ref);
+    /* 头部：只重写模具（与时间无关），秒数走 paintText；实时区原样累加 */
+    if(!done) syncHead(el,ref);
     if(H.liveRender) H.liveRender(liveBox);
     syncGate(el,'global',0,H);
     syncSteps(el);
@@ -2663,17 +2774,35 @@ export function analysisBoot(title,fromDetail,cb){
    什么时候**不**跑：全局那次已经真的分析过这一问（不是占位），或者这一问
    之前已经深挖过 —— 有内容就别重复烧模型调用。 */
 
-/** 单问深挖气泡的**头部**（实时区同样由旁边的 .lv-stream 承载） */
+/** 单问深挖气泡的**头部**（实时区同样由旁边的 .lv-stream 承载；进度行同样不带秒数） */
 function analysisQHeadHTML(qi){
-  var H=getAnalysisHooks();
-  var st=H?H.questionStatus(qi):'idle';
   var cn=analysisCnAt(qi);
-  var line=st==='running'&&H&&H.questionProgressText?H.questionProgressText(qi):'正在准备工作区…';
   return '<h4>正在深挖问题'+esc(cn)+'</h4>'+
     '<p>这次只让智能体做<b>问题'+esc(cn)+'</b>这一问，所以它写得比全局那次细得多 —— 同一道题单独做一问，篇幅通常是全局里那一节的二十倍以上。</p>'+
     '<p class="src-note">这一问会久一些（真机实测约 20 分钟）。不想等就点下面的「跳过等待」—— 那只让这个气泡停止等待，智能体那边的活不受影响，回头再看。</p>'+
-    '<p class="an-meter">'+esc(line)+'</p>'+
+    '<p class="an-meter"></p>'+
     '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待</button></div>';
+}
+
+/** 单问头部进度行这一刻的文字 */
+function analysisQMeterText(qi){
+  var H=getAnalysisHooks();
+  var st=H?H.questionStatus(qi):'idle';
+  if(st!=='running') return '正在准备工作区…';
+  return (H&&H.questionProgressText&&H.questionProgressText(qi))||'正在准备工作区…';
+}
+
+/** 单问头部：模具等值守卫 + 秒数走 textContent（与 syncHead 同构，按问取数） */
+function syncQHead(el,qi){
+  if(!el) return;
+  var head=el.querySelector('.an-head');
+  if(!head) return;
+  var mold=analysisQHeadHTML(qi);
+  if(head.getAttribute('data-mold')!==mold){
+    head.innerHTML=mold;
+    head.setAttribute('data-mold',mold);
+  }
+  paintText(head,'.an-meter',analysisQMeterText(qi));
 }
 
 /**
@@ -2703,6 +2832,7 @@ export function analysisBootQuestion(qi,cb){
     '</div></div>';
   workHost().appendChild(el);
   scrollBottom();
+  syncQHead(el,qi);   /* 进度行首帧：秒数走 textContent */
 
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
@@ -2714,8 +2844,11 @@ export function analysisBootQuestion(qi,cb){
     sealRunBubble(el,liveBox,H);
     cb();
   }
-  var skipBtn=el.querySelector('.an-qskip');
-  if(skipBtn) skipBtn.addEventListener('click',function(){ H.skipQuestion(qi); });
+  /* 事件委托：头部重写不影响监听器（同 analysisBoot） */
+  el.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(t&&t.closest&&t.closest('.an-qskip')) H.skipQuestion(qi);
+  });
 
   /* 刷新后产物可能已经在会话里 —— 先试读，读到就不烧模型 */
   H.reuseQuestion(ref,qi).then(function(ok){
@@ -2725,8 +2858,7 @@ export function analysisBootQuestion(qi,cb){
 
   timer=setInterval(function(){
     var st=H.questionStatus(qi);
-    var head=el.querySelector('.an-head');
-    if(head&&!done) head.innerHTML=analysisQHeadHTML(qi);
+    if(!done) syncQHead(el,qi);
     if(H.liveRender) H.liveRender(liveBox);
     syncGate(el,'question',qi,H);
     syncSteps(el);
@@ -3124,6 +3256,10 @@ var ANIM_REAL_ON=false;         /* 真实动画是否接管（接管期间内置
 var ANIM_REAL_TRIED=false;      /* 这道题是否试过真实通道（区分「没试过」与「试过但失败」） */
 var ANIM_REAL_URLS={};          /* k → blob URL */
 var ANIM_FLOAT_EL=null, ANIM_FLOAT_TIMER=null, ANIM_FLOAT_MUTED=false;
+/* 浮窗「已就位」：animationBoot 一进入真实流程就置位 ——
+   它让浮窗在 start 还没把状态翻成 running 的那几百毫秒里也留着，
+   否则轮询会把它当成「无事可做」摘掉，实时区通道跟着注销。 */
+var ANIM_FLOAT_ARMED=false;
 
 /** 真实动画是否已接管 */
 function animRealActive(){ return ANIM_REAL_ON; }
@@ -3247,17 +3383,40 @@ function animRealDrawerHTML(){
 /* 进度浮窗：动画在后台跑，进度不能占对话区，也不该打断当前步骤 */
 
 function animFloatEnsure(){
-  if(ANIM_FLOAT_EL&&document.body.contains(ANIM_FLOAT_EL)) return ANIM_FLOAT_EL;
+  if(ANIM_FLOAT_EL&&document.body.contains(ANIM_FLOAT_EL)){
+    animFloatBindLive();
+    return ANIM_FLOAT_EL;
+  }
   var el=document.createElement('div');
   el.className='an-float';
+  /* 骨架一次性建好，之后**只重写 .anf-body**（状态区）。实时区（.anf-live）必须
+     独立于状态区：900ms 一次的进度重画若把整块 innerHTML 换掉，实时区那个节点
+     就会被换成新的，而事件流状态是挂在节点上的（live 模块的 WeakMap）——
+     结果是浮窗里的思考/工具明细永远只剩最后一次重画之后的那一点。 */
+  el.innerHTML='<div class="anf-body"></div><div class="anf-live lv-stream"></div>';
   document.body.appendChild(el);
   ANIM_FLOAT_EL=el;
+  animFloatBindLive();
   return el;
 }
 
+/** 把浮窗的实时区容器交给 animation store（事件流据此认这个通道） */
+function animFloatBindLive(){
+  if(!ANIM_FLOAT_EL) return;
+  var A=getAnimationHooks();
+  if(!A||!A.liveAttach) return;
+  A.liveAttach(ANIM_FLOAT_EL.querySelector('.anf-live'));
+}
+
 function animFloatHide(){
-  if(ANIM_FLOAT_EL&&ANIM_FLOAT_EL.parentNode) ANIM_FLOAT_EL.parentNode.removeChild(ANIM_FLOAT_EL);
+  var A=getAnimationHooks();
+  if(ANIM_FLOAT_EL){
+    /* 摘下即注销通道：之后事件不再往这里投（不落进工作台对话区，直接丢弃） */
+    if(A&&A.liveAttach) A.liveAttach(null);
+    if(ANIM_FLOAT_EL.parentNode) ANIM_FLOAT_EL.parentNode.removeChild(ANIM_FLOAT_EL);
+  }
   ANIM_FLOAT_EL=null;
+  ANIM_FLOAT_ARMED=false;
 }
 
 function animFloatRender(){
@@ -3265,9 +3424,13 @@ function animFloatRender(){
   if(!A){ animFloatHide(); return; }
   var st=A.status();
   if(st==='running'&&ANIM_FLOAT_MUTED){ animFloatHide(); return; }
+  /* idle 期间只有「已就位」（animationBoot 刚armed、start 还在路上）才显示 ——
+     否则首页/别的题一进来就会飘一个空浮窗。已就位时不摘，是因为摘掉会把实时区
+     通道一起注销，而紧接着 start 发出去的事件就没人接了。 */
+  if(st==='idle'&&!ANIM_FLOAT_ARMED){ animFloatHide(); return; }
   var line=A.progressText?A.progressText():'';
   var body='';
-  if(st==='running'){
+  if(st==='running'||st==='idle'){
     body='<div class="anf-h">正在生成分析动画</div>'+
       '<p class="anf-l">'+esc(line||'正在准备工作区…')+'</p>'+
       '<p class="anf-n">动画与对话并行跑，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
@@ -3280,12 +3443,26 @@ function animFloatRender(){
   }
   if(!body){ animFloatHide(); return; }
   var el=animFloatEnsure();
-  if(el.getAttribute('data-st')===st&&el.getAttribute('data-line')===line) return;
-  el.setAttribute('data-st',st);
-  el.setAttribute('data-line',line);
-  el.innerHTML=body;
-  var b=el.querySelector('.anf-hide');
-  if(b) b.addEventListener('click',function(){ ANIM_FLOAT_MUTED=true; animFloatHide(); });
+  var host=el.querySelector('.anf-body');
+  if(el.getAttribute('data-st')!==st||el.getAttribute('data-line')!==line){
+    el.setAttribute('data-st',st);
+    el.setAttribute('data-line',line);
+    if(host) host.innerHTML=body;
+  }
+  /* 事件委托，**不绑在按钮节点上**（2026-10-13）：状态区每 900ms 重写一次，
+     绑节点上的监听器会随重写一起消失（改前「先收起」点第二下就没反应）。 */
+  if(!el.getAttribute('data-hide-bound')){
+    el.setAttribute('data-hide-bound','1');
+    el.addEventListener('click',function(ev){
+      var t=ev.target;
+      if(t&&t.closest&&t.closest('.anf-hide')){ ANIM_FLOAT_MUTED=true; animFloatHide(); }
+    });
+  }
+  /* 实时区不参与上面的重写：只按 live 模块那套渲染刷新。
+     可见性交给 CSS 的 :empty（空着就收掉）—— 不在这里切 display，
+     否则事件比轮询快时会有一段「有内容却被藏着」的空窗。 */
+  var lv=el.querySelector('.anf-live');
+  if(lv&&A.liveRender) A.liveRender(lv);
 }
 
 function animFloatWatch(){
@@ -3513,9 +3690,10 @@ export function animationBoot(){
   if(!ref) return;
   ANIM_REAL_TRIED=true;
   ANIM_FLOAT_MUTED=false;
+  ANIM_FLOAT_ARMED=true;      /* 就位：start 还没发出去，浮窗也要先留着接事件 */
   ANIM_REAL_ON=true;          /* 接管期间内置演示不登记 */
   animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
-  animFloatRender();
+  animFloatRender();          /* idle 但已就位 → 先把骨架与实时区通道建好 */
   animRailStart();
   A.reuse(ref).then(function(ok){
     if(ok){ ANIM_REAL_ON=true; animRealRegister(); animFloatHide(); animRailRender(); }
@@ -3560,17 +3738,35 @@ function codegenReplyNode(o,qi){
 /** 真实模式下选完模型的快捷语提示 */
 function codegenRunHint(){ return '代码生成中，稍等；也可以直接回一句「继续」'; }
 
-/** 代码生成的等待气泡：进度 + 跳出口 + 「只生成不运行」的实话 */
+/** 代码生成的等待气泡：进度 + 跳出口 + 「只生成不运行」的实话（进度行不带秒数） */
 function codeWaitHTML(qi){
-  var C=getCodegenHooks();
-  var st=C?C.questionStatus(qi):'idle';
   var cn=analysisCnAt(qi);
-  var line=st==='running'&&C?C.questionProgressText(qi):'正在准备工作区…';
   return '<h4>正在为问题'+esc(cn)+'生成代码</h4>'+
     '<p>解题代码智能体按你刚选的模型在写这一问的完整源码包（主程序 + 运行说明 + 依赖清单），所以会久一些。</p>'+
     '<p class="src-note">这条通道只生成代码、不在页面里运行 —— 拿到之后可以复制、下载，或交给沙箱去跑。</p>'+
-    '<p class="an-meter">'+esc(line)+'</p>'+
+    '<p class="an-meter"></p>'+
     '<div class="run-acts"><button class="abtn gh code-skip">不等了，先跳过</button></div>';
+}
+
+/** 代码等待气泡进度行这一刻的文字 */
+function codeMeterText(qi){
+  var C=getCodegenHooks();
+  var st=C?C.questionStatus(qi):'idle';
+  if(st!=='running') return '正在准备工作区…';
+  return (C&&C.questionProgressText&&C.questionProgressText(qi))||'正在准备工作区…';
+}
+
+/** 等待气泡状态区：模具等值守卫 + 秒数走 textContent */
+function syncCodeWait(el,qi){
+  if(!el) return;
+  var box=el.querySelector('.txt');
+  if(!box) return;
+  var mold=codeWaitHTML(qi);
+  if(box.getAttribute('data-mold')!==mold){
+    box.innerHTML=mold;
+    box.setAttribute('data-mold',mold);
+  }
+  paintText(box,'.an-meter',codeMeterText(qi));
 }
 
 /**
@@ -3585,19 +3781,32 @@ export function codeBoot(qi,model,cb){
 
   var el=document.createElement('div');
   el.className='msg ai';
-  el.innerHTML='<div class="bubble"><div class="txt">'+codeWaitHTML(qi)+'</div></div>';
+  /* 实时区是 .txt 的**兄弟**，不是它的孩子：状态文案（codeWaitHTML）每 700ms
+     整块重写一次，实时区不能跟着被换掉 —— 事件流状态挂在节点上（live 模块的
+     WeakMap），节点一换这轮就只剩最后一次重画之后的明细了。 */
+  el.innerHTML='<div class="bubble"><div class="txt">'+codeWaitHTML(qi)+'</div>'+
+    '<div class="lv-stream code-live"></div></div>';
   workHost().appendChild(el);
   scrollBottom();
+  syncCodeWait(el,qi);   /* 进度行首帧：秒数走 textContent，且**不会**碰实时区 */
+
+  var liveBox=el.querySelector('.code-live');
+  /* 先把实时区交出去再发起：startQuestion 内部会 begin 这个通道，晚交就接不到开头那批事件 */
+  if(C.liveAttach) C.liveAttach(qi,liveBox);
 
   var done=false,timer=null;
   function finish(){
     if(done) return; done=true;
     if(timer) clearInterval(timer);
+    if(C.liveAttach) C.liveAttach(qi,null);   /* 气泡摘掉，通道一并注销 */
     el.remove();
     cb();
   }
-  var skipBtn=el.querySelector('.code-skip');
-  if(skipBtn) skipBtn.addEventListener('click',function(){ C.skipQuestion(qi); });
+  /* 事件委托：状态区重写不影响监听器 */
+  el.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(t&&t.closest&&t.closest('.code-skip')) C.skipQuestion(qi);
+  });
 
   /* 刷新后产物可能已经在会话里 —— 先试读；读到就不烧模型调用 */
   C.reuseQuestion(ref,qi,model).then(function(ok){
@@ -3607,8 +3816,10 @@ export function codeBoot(qi,model,cb){
 
   timer=setInterval(function(){
     var st=C.questionStatus(qi);
-    var t=el.querySelector('.txt');
-    if(t) t.innerHTML=codeWaitHTML(qi);
+    if(!done) syncCodeWait(el,qi);
+    /* 实时区：不参与上面的重写，只按 live 模块那套刷新。
+       可见性交给 CSS 的 :empty —— 不在这里切 display，避免「有内容却被藏着」的空窗。 */
+    if(liveBox&&C.liveRender) C.liveRender(liveBox);
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
@@ -4084,6 +4295,7 @@ function railGateOpen(node,gate){
   list.appendChild(el);
   list.scrollTop=list.scrollHeight;
   railGateBadge();
+  railExpand();
   railTabSoft('gate');
   return node.key;
 }
@@ -4134,6 +4346,14 @@ function railTabSet(name){
 function railTab(name){ RAIL_PIN=Date.now()+8000; railTabSet(name); }
 /** 系统自动切（来了闸门 / 打开了产物）：保护期内不动用户的视角 */
 function railTabSoft(name){ if(Date.now()<RAIL_PIN) return; railTabSet(name); }
+/** 闸门来了就把右栏展开 —— 收着的时候卡片等于没画，用户根本看不到 */
+function railExpand(){
+  var w=$('wrail');
+  if(!w||!w.classList.contains('min')) return;
+  w.classList.remove('min');
+  var b=$('rail-min');
+  if(b) b.textContent='›';
+}
 function railToggle(){
   var w=$('wrail'); if(!w) return;
   w.classList.toggle('min');

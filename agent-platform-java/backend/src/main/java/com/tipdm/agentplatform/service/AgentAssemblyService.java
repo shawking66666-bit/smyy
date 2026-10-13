@@ -23,6 +23,7 @@ import com.tipdm.agentplatform.harness.SubagentPendingCallGuardMiddleware;
 import com.tipdm.agentplatform.harness.SubagentSessionMaintenance;
 import com.tipdm.agentplatform.harness.SessionKnowledgeContextMiddleware;
 import com.tipdm.agentplatform.harness.SessionSkillInvocationMiddleware;
+import com.tipdm.agentplatform.harness.VersionSafePostgresAgentStateStore;
 import com.tipdm.agentplatform.config.FileSystemAgentLoader;
 import com.tipdm.agentplatform.repository.AgentConfigRepository;
 import com.tipdm.agentplatform.repository.FileAgentDraftRepository;
@@ -850,15 +851,18 @@ public class AgentAssemblyService {
     }
 
     /**
-     * 构建 PostgresAgentStateStore，统一使用 {@code public} schema。
+     * 构建平台版会话状态库（{@link VersionSafePostgresAgentStateStore}），统一使用 {@code public} schema。
      *
-     * @return PostgresAgentStateStore 实例
+     * <p>用平台子类而非框架原生 builder：只覆盖 {@code saveIfVersion(expectedVersion = -1)}
+     * 那条「无已知版本 → 覆盖写」分支 —— 框架在该分支回读时误用抽象基类 {@code State.class}，
+     * 必抛 {@code Failed to get versioned state}（详见子类 javadoc）。其余行为与原生完全一致。</p>
+     *
+     * @return PostgresAgentStateStore 实例（平台子类）
      */
     private PostgresAgentStateStore buildStateStore() {
-        return PostgresAgentStateStore.builder(dataSource)
-                .schemaName("public")
-                .createIfNotExist(true)
-                .build();
+        // 参数沿用原 builder 取值：schema=public；表名不显式指定（与框架默认 agentscope_sessions 等值）；
+        // createIfNotExist 保持 true。父类四参构造器即 builder 的等价展开。
+        return new VersionSafePostgresAgentStateStore(dataSource, "public", "agentscope_sessions", true);
     }
 
     /**

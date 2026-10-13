@@ -86,6 +86,16 @@ agentscope:
     reconnect-max-delay: ${AGENTSCOPE_STUDIO_RECONNECT_MAX_DELAY:5s}
 
 agent-platform:
+  # 运行态根（`workspace/{agents,runtimes,knowledge_bases}` 的父目录）。
+  # 解析顺序（实现见 config/RuntimePathEnvironmentPostProcessor + config/WorkspaceRootResolver）：
+  #   ① 显式声明（最高优先，任何一条存在即不改写）：
+  #      `--agent-platform.workspace-root=…`｜`-Dagent-platform.workspace-root=…`｜`AGENT_PLATFORM_WORKSPACE_ROOT`
+  #   ② 自推导：从启动目录逐级向上找「同时含 backend/pom.xml 与 workspace/agents」的目录＝仓库根，
+  #      取其下 workspace —— 设备无关、**不含任何绝对路径**，换盘符 / 换启动目录都不会漂。
+  #   ③ 兜底：`<启动目录>/workspace`（只部署 jar、同级放 workspace 的形态）。
+  # 自检：`curl localhost:8080/actuator/info` → `workspace-root` / `workspace-root-source` / `repo-root` / `start-dir`。
+  # ⚠ 不要把这里改回纯 `${user.dir}/workspace`：后端换一次启动目录，老会话的 uploads/ 与 artifacts/
+  #   就留在旧根里，表现为「用户明明传了附件、智能体却说找不到」。
   workspace-root: ${AGENT_PLATFORM_WORKSPACE_ROOT:${user.dir}/workspace}
   # 产物目录名，所有生成内容统一写入该目录（相对路径 artifacts/<业务名>/<文件名>）
   # 注意：智能体定义中硬编码的目录名需同步修改
@@ -253,12 +263,30 @@ agent-platform:
       # 权限查询 scope 参数
       permissions-scope: ${AGENT_PLATFORM_OAUTH_PERMISSION_SCOPE:智能体基座}
 management:
+  # 开启 info.env 收集，否则 info.* 自定义属性不会出现在 /actuator/info
+  info:
+    env:
+      enabled: true
   endpoints:
     web:
       exposure:
         include: health,info
 
+# 自检入口：curl http://localhost:8080/actuator/info
+# 直接确认「当前后端连的是哪个库 / 读的是哪个工作区 / 日志落哪」，不必翻 IDEA 控制台。
+# workspace-root-source：detected（自推导命中仓库根）/ fallback（回落启动目录）/ explicit（显式声明）。
+info:
+  app:
+    database: "${spring.datasource.url}"
+    workspace-root: "${agent-platform.workspace-root}"
+    log-file: "${logging.file.name:}"
+
 # Windows IDEA 控制台中文乱码修复
 logging:
   charset:
     console: UTF-8
+  # 落盘日志：默认由 config/RuntimePathEnvironmentPostProcessor 补为 `<仓库根>/logs/backend.log`
+  # （无绝对路径）。想固定就显式声明，任一条存在即不覆盖：
+  #   AGENT_PLATFORM_LOG_FILE=…｜-Dlogging.file.name=…｜logging.file.name / logging.file.path
+  # 关闭落盘：显式给 logging.file.name 一个空值不可行（Boot 会忽略空值），
+  #   如需纯控制台，改为在 application-local.yml 覆盖 logging.file.path 指向你自己的目录。

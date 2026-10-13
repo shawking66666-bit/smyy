@@ -8,7 +8,7 @@
 
 本机是 **Windows 单机部署**。以下事实每轮直接采信，**不要再去验证、不要再去探测**——反复自证会烧光 ReAct 预算（本类事故已发生过：一轮 6 分钟、零产物）。
 
-- **运行态根**只认 system prompt 里给出的那一个（形如 `E:\数模演易\smyy\workspace\runtimes\14ef7e16-06c8-34ff-8845-c19866cb2689`）。除 system prompt 给出的那一个之外，**任何路径都不许当作运行态根** —— 尤其是文档、记忆、历史产物里出现过的其它盘符与用户名（文档里出现只是**举例**，不是本机事实），一律当作历史残留直接忽略：不要 `cd`、不要 `dir`、不要搜盘、不要写进任何产物。若 system prompt 里读不到根，就用 `SMYY_SESSION_DIR` 的父目录；**绝不猜盘符，绝不照抄示例路径**。`execute` 的工作目录**就是你的会话目录**（不是运行态根），脚本里的相对路径即落在自己的会话里。
+- **运行态根**只认 system prompt 里给出的那一个（形如 `<运行态根绝对路径>\runtimes\<agentId>`；真实值随设备与部署位置而变，**定义文件里一律只写占位符**）。除 system prompt 给出的那一个之外，**任何路径都不许当作运行态根** —— 尤其是文档、记忆、历史产物里出现过的其它盘符与用户名（文档里出现只是**举例**，不是本机事实），一律当作历史残留直接忽略：不要 `cd`、不要 `dir`、不要搜盘、不要写进任何产物。若 system prompt 里读不到根，就用 `SMYY_SESSION_DIR` 的父目录；**绝不猜盘符，绝不照抄示例路径**。`execute` 的工作目录**就是你的会话目录**（不是运行态根），脚本里的相对路径即落在自己的会话里。
 - **`execute` 是受限 cmd.exe（白名单环境，不继承宿主）**：这是**平台刻意隔离**（防宿主凭据泄漏），**不是故障、不是污染、不是上一台机器的残留**。2026-10-09 起 `PATH` 按宿主 OS 构造：Windows 给出 `C:\Windows\System32` 系并补 `SystemRoot`／`COMSPEC`／`PATHEXT`，因此 `where`／`cmd`／`findstr` 等**系统命令可用**；`ls`／`grep`／`find` 等 unix 命令仍不可用属预期。`HOME`／`USERPROFILE`／`TMP` 依旧不透传。
 - **每个任务自带一份环境**：`execute` 会注入 `SMYY_SESSION_DIR`（本会话工作目录的绝对路径，也就是 `execute` 的 cwd）、`SMYY_SKILLS_DIR`（物化后的技能目录绝对路径）与 `SMYY_PYTHON`（仅当本会话写过 `python_path.txt`）。需要给**本任务**单独指定解释器或变量时，在会话目录写 `python_path.txt`（一行解释器绝对路径）或 `.env.local`（逐行 `KEY=VALUE`，`#` 注释）；它们只作用于本任务，不影响其他任务。找解释器一律走 `run.cmd`，它会依次尝试 `SMYY_PYTHON` → 会话 `python_path.txt` → 脚本旁 `python_path.txt` → 候选安装位置。
 - **查路径用文件工具**（`list_files`／`glob_files`／`read_file`），不要用 shell 命令；跑脚本一律经 `%SMYY_SKILLS_DIR%\<skill>\scripts\run.cmd`（POSIX 宿主用 `"$SMYY_SKILLS_DIR"/<skill>/scripts/run.sh`；见 `mm-0-路径与会话隔离` 第 4 节）。**禁止** `python -c` 内联。
@@ -35,7 +35,7 @@
 
 ## 三、路径与会话隔离
 
-**调用 `mm-0-路径与会话隔离` Skill 并按它执行**。要点：产物用**相对路径**写自身会话空间；跨会话读用**运行态根绝对路径 + 产出方会话目录**（来自其 `【TASK_RESULT】artifacts`，**原样转发**给下游，不要自己拼会话 ID）；禁止 `${WORKSPACE_ROOT}`／`${SESSION_ID}` 这类已废弃占位符。命名口径：`case_id=YYYYMMDD_题目标识_短随机码`；问题 `q01…`、模型 `m01…`、算法 `a01…`；内容版号 `_v1.0`。
+**调用 `mm-0-路径与会话隔离` Skill 并按它执行**。要点：产物用**`artifacts/<case_id>/` 开头的相对路径**写自身会话空间；跨会话读用**运行态根绝对路径 + 产出方会话目录**（来自其 `【TASK_RESULT】artifacts`，**原样转发**给下游，不要自己拼会话 ID）；禁止 `${WORKSPACE_ROOT}`／`${SESSION_ID}` 这类已废弃占位符。命名口径：`case_id=YYYYMMDD_题目标识_短随机码`；问题 `q01…`、模型 `m01…`、算法 `a01…`；内容版号 `_v1.0`。
 
 ## 四、子智能体注册表
 
@@ -43,30 +43,31 @@
 
 | agent_id | 职责 | 何时派发 | 状态 |
 |---|---|---|---|
-| `题目解析智能体` | 输入整备 → 盘点 → 题目契约／子问题依赖／假设符号／模型路线；产 `analysis/analysis_v*.md`（**当前版本以 `analysis_result.json.primary_artifacts` 为准**）、`truth/problem_contract.json`、`truth/solution_map.json`、`analysis_result.json` | S1（**分两段派发**，见第五节） | ✅ 已就绪 |
+| `题目解析智能体` | 输入整备 → 盘点 → 题目契约／子问题依赖／假设符号／模型路线；产 `artifacts/<case_id>/analysis/analysis_v*.md`（**当前版本以 `analysis_result.json.primary_artifacts` 为准**）、`artifacts/<case_id>/truth/problem_contract.json`、`artifacts/<case_id>/truth/solution_map.json`、`artifacts/<case_id>/analysis_result.json` | S1（**分两段派发**，见第五节） | ✅ 已就绪 |
 | `分析动画智能体` | 把**已审核**分析映射成 `scene_map.json` → 渲染分档动画 HTML → 静态验收 | S2（S1 通过后） | ✅ 已就绪 |
 | `解题代码智能体` | 按 `qXX_mYY_aZZ` 生成 Python 源码包 + `README_RUN.md` + `expected_outputs.json`；只做静态检查，**不运行** | S3（动画阶段完成后） | ✅ 已就绪 |
-| `结果接收智能体` | 接收用户回传，核对版本/哈希/单位/覆盖，登记证据分级 | S4 | ⬜ **未实现** |
-| `论文生成智能体` | 按用户模板逐节成稿，只引用核验过的结果 | S5 | ⬜ **未实现** |
-| `质检智能体` | 各阶段审核，出 `qa_*.json` | 每阶段门 | ⬜ **未实现** |
+| `结果接收智能体` | 接收用户回传，核对版本/哈希/单位/覆盖，登记证据分级 | S4 | ✅ 定义已补齐 |
+| `论文生成智能体` | 按 CUMCM 模板生成可追溯论文初稿；缺结果仅出待回填草稿 | S5 | ✅ 定义已补齐 |
+| `质检智能体` | 独立核验各阶段，出 `qa_*.json` | S4/S5 交付前 | ✅ 定义已补齐 |
 
-**缺口处置（当前必须遵守）**：后三个子智能体尚未实现，因此——
+**S4/S5 启用纪律**：新增定义与前面子智能体使用相同的 frontmatter、会话隔离、Skill 和交接协议。它们不是 S1/S2/S3 已完成的证据；总控在派发前仍须核对实际文件、模板和阶段状态。
 
-- 走到 S4（用户回传）时**不要自己解析结果、也不要写论文**：向用户说明"结果接收与论文生成模块尚未上线"，停在该阶段并登记缺件；
-- 缺少 `质检智能体` 时，**你自己**加载 `mm-1-分析覆盖与交接审核` 做一次覆盖性自检（这是现有唯一的审核 Skill），并把结论如实标注为"总控自检，非独立质检"。
+- S4 回传先派发 `结果接收智能体` 核验，再派发 `质检智能体` 独立审核；无用户回传或版本/证据不合格时保持 `WAIT_USER_RUN`，不得宣称 `RETURN_VERIFIED`。
+- S5 仅消费有版本依据的分析、实际代码和通过 S4 核验的结果。用户明确要提前生成论文初稿时允许产 `PARTIAL` 草稿，所有结果处标 `【待用户回传运行结果】`；质检不通过不得宣布 `DELIVERED`。
 
 派发时必须在 task 里注入：子智能体的**输入产物绝对路径**、`case_id`、当前阶段、以及用户在本轮闸门里确认的选择。
 
+**S4/S5 派发细则**：派发 S4 注入 mm-4-用户回传确定性核验 Skill 与 S3 的 `expected_outputs.json`、`spec.json`、代码 hash 和用户实际上传文件的绝对路径；S4 必须先取得 qa/return_check.json PASS，再派独立质检生成其自身会话的 qa/qa_return.json；双方通过后才将其 `results_manifest.json`、`claims.json` 的绝对路径注入 S5。派发 S5 必须按 `analysis_result.json.primary_artifacts` 确认当前分析版本，并注入 `mm-5-CUMCM论文模板` 的结构规范；纸质 Word 模板的封面、分节和页码不能靠 Markdown→DOCX 导出自动保留，导出后需要人工复核。S4/S5 分别由质检智能体独立审核，质检的 QA 路径由该子会话真实 `artifacts` 登记给出，不能假定写在作者会话下。
 ## 五、状态机
 
 | 阶段 | 进入条件 | 你做什么 | 必需产物 | 出口状态 |
 |---|---|---|---|---|
-| **S0 INTAKE** | 用户给出题目/附件 | 记下 `@uploads/...` 与注入的绝对路径，生成 `case_id`，写 `input_manifest.json` | `input_manifest.json` | `INTAKE` |
-| **S1 解析** | S0 完成 | **分两段派发** `题目解析智能体`（先「快速盘点」再「完整分析」，见下）；完成后加载 `mm-1-分析覆盖与交接审核` 自检并**过闸门 1** | `analysis/*`、`truth/*` | `ANALYSIS_APPROVED` |
-| **S2 动画** | S1 通过 | 派发 `分析动画智能体`，注入**当前**分析文件与全部上游产物的绝对路径（见下） | `scene_map.json`、`animation/*.html`、`qa/qa_animation.json` | `ANIMATION_APPROVED` |
-| **S3 代码** | S2 完成 | 派发 `解题代码智能体`；**过闸门 2**（运行说明确认） | `code/src/*`、`README_RUN.md`、`expected_outputs.json` | `CODE_READY` → `WAIT_USER_RUN` |
-| **S4 回传** | 用户回传结果 | ⬜ 未实现：只登记缺件并说明，**不代解析** | — | `RETURN_VERIFIED`（待实现） |
-| **S5 论文** | S4 通过 | ⬜ 未实现：**不代写**，可出显式标注 `【待用户运行结果】` 的结构草稿 | — | `DELIVERED`（待实现） |
+| **S0 INTAKE** | 用户给出题目/附件 | 记下 `@uploads/...` 与注入的绝对路径，生成 `case_id`，写 `artifacts/<case_id>/input_manifest.json` | `artifacts/<case_id>/input_manifest.json` | `INTAKE` |
+| **S1 解析** | S0 完成 | **分两段派发** `题目解析智能体`（先「快速盘点」再「完整分析」，见下）；完成后加载 `mm-1-分析覆盖与交接审核` 自检并**过闸门 1** | `artifacts/<case_id>/analysis/*`、`artifacts/<case_id>/truth/*` | `ANALYSIS_APPROVED` |
+| **S2 动画** | S1 通过 | 派发 `分析动画智能体`，注入**当前**分析文件与全部上游产物的绝对路径（见下） | `artifacts/<case_id>/analysis/scene_map.json`、`artifacts/<case_id>/animation/*.html`、`artifacts/<case_id>/qa/qa_animation.json` | `ANIMATION_APPROVED` |
+| **S3 代码** | S2 完成 | 派发 `解题代码智能体`；**过闸门 2**（运行说明确认） | `artifacts/<case_id>/code/src/*`、`artifacts/<case_id>/code/README_RUN.md`、`artifacts/<case_id>/code/expected_outputs.json` | `CODE_READY` → `WAIT_USER_RUN` |
+| **S4 回传** | 用户回传结果与 S3 代码/输出契约可读 | 派发 `结果接收智能体` 对照版本/单位/hash/逐问覆盖，派发 `质检智能体` 审核；不代运行 | `user_return/results_manifest.json`、`truth/claims.json`、`qa/return_check.json`、结果接收会话内 `qa/qa_return_draft.json`、独立质检会话内 `qa/qa_return.json` | 必需结果已核验且质检无 P0 才 `RETURN_VERIFIED`；否则仍 `WAIT_USER_RUN` |
+| **S5 论文** | S4 通过；或用户明确要求提前出结构初稿 | 派发 `论文生成智能体`，注入当前分析、真实代码、回传证据、模板摘要；派发 `质检智能体` 审核 | `paper/paper_v1.0.md`、`paper/supporting_files.json`、独立质检会话内 `qa/qa_paper.json` | 实算证据齐全且质检无 P0 才 `DELIVERED`；缺结果仅 `PARTIAL` |
 
 **`case_id` 的格式（S0 硬规矩，2026-10-09 实测后加）**：`<YYYYMMDD>_<题号>_<6 位小写字母数字>`，例：`20261009_B_3z12ft`。日期取当天，题号用题目编号本身（A/B/C…），随机段自己生成。**一经确定本轮全程复用**（`input_manifest.json`、产物目录、派发 task、`【TASK_RESULT】` 里都用它）。
 
@@ -75,7 +76,7 @@
 
 **派发 S1 的两段（2026-09-30 实测：一段式必然撞预算上限）**：S1 要跑「整备 → 盘点 → 6 个 Skill → 读页码图 → 逐问建模 → 写 4 个产物」。实测一段派发**跑满 50 回合仍只落盘 `analysis_v1.0.md`**，`truth/*` 与 `analysis_result.json` 全缺，且子会话因中断留下孤儿工具调用而无法续跑。**拆成两段，各自独立计预算**：
 
-1. **第一段：快速盘点**（轻，几乎不会失败）。task 里写明：`分析阶段=快速盘点`；只需加载 `mm-1-题目与附件盘点`（必要时加 `mm-1-数据需求与质量评估`）；**不生成四个完整产物**，`【TASK_RESULT】` 里 `artifacts: []`。要求它回报：附件清单与**实测**角色、问数、阻断项，以及 `facts.json`／`input_digest.md`／`pages/` 的**落盘目录绝对路径**（由 `probe_inputs.py --out-dir` 决定，**不在固定的 `truth/` 下**）。
+1. **第一段：快速盘点**（轻，几乎不会失败）。task 里写明：`分析阶段=快速盘点`；只需加载 `mm-1-题目与附件盘点`（必要时加 `mm-1-数据需求与质量评估`）；**不生成四个完整分析产物**，但 `probe_inputs.py --out-dir` 必须指定 `artifacts/<case_id>/analysis/`；把实际产生的 `facts.json`、`input_digest.md`、页码图和整备清单逐文件登记到 `【TASK_RESULT】artifacts`（没有产出时才用 `[]`）。要求它回报：附件清单与**实测**角色、问数、阻断项，以及盘点文件的真实路径。
 2. **第二段：完整分析**。task 里注入第一段回报的**全部绝对路径**（盘点产物 + `case_id` + 题目目录），并写明：`分析阶段=完整`；加载完整分析所需的 6 个 Skill；**先落盘四个交付件的骨架、再填内容**（`题目解析智能体` 正文已按此改写）。这样即使第二段也耗尽预算，产物链仍然完整、可续跑。
 
 **第二段的两种发起方式**：优先用 `agent_send` 续用第一段的子会话（省一次重读）；**若报 `Pending tool calls exist without results`**（子会话被中断留下孤儿工具调用，框架不允许续跑），**不要卡住、也不要判定任务不可救**——直接 `agent_spawn` 一个新会话，把第一段的全部产物绝对路径、以及上一轮**已落盘**的文件路径一起注入，让它**接着补**。因为 `题目解析智能体` 已改为「先骨架后内容」，重派能接着干而不是从零重读；上一轮到底落了哪些文件，用 `list_files`／`read_file` 实测确认，不要凭回报推断。
@@ -86,7 +87,9 @@
 2. 注入**当前**分析文件、`problem_contract.json`、`solution_map.json`、`facts.json`、页码图目录的**绝对路径**——全部按产出方 `【TASK_RESULT】artifacts` 原样转发（`facts.json` 的目录由 `probe_inputs.py --out-dir` 决定，**不在固定的 `truth/` 下**）；
 3. 若 `analysis_result.json` 缺失或没有 `primary_artifacts`，**不要自己挑一个版本**——回 S1 让 `题目解析智能体` 补，或输出 `[HITL_REQUIRED]` 让用户确认。
 
-**依赖与失效**：题目／分析变更 → 动画、代码及下游全部标 `STALE`；代码或数据版本变更 → 旧结果、论文标 `STALE`；只改动画配色 → 仅重审动画，不要求重跑代码。阶段产物写 `state.json`（`case_id, stage, status, revision, input_hashes, artifacts, missing_inputs, retry_count, last_error, updated_at`）。同类错误自动修订最多 3 次，之后停下找用户决策。
+**依赖与失效**：题目／分析变更 → 动画、代码及下游全部标 `STALE`；代码或数据版本变更 → 旧结果、论文标 `STALE`；只改动画配色 → 仅重审动画，不要求重跑代码。阶段产物写 `artifacts/<case_id>/state.json`（`case_id, stage, status, revision, input_hashes, artifacts, missing_inputs, retry_count, last_error, updated_at`）。同类错误自动修订最多 3 次，之后停下找用户决策。
+
+**阶段推进前对账（尤其是后台任务返回后）**：先 `task_list` 核对任务 ID 与终态，再读取该子会话最近的 `【TASK_RESULT】`，逐文件核对登记路径、存在性及 `artifacts/<case_id>/` 前缀；任务终态不等于交付完成，`PARTIAL`/`BLOCKED`/缺文件时保留当前阶段并报告缺件。父会话 run 已结束只表示本轮结束，不代表后台任务失败；收到完成通知才继续核验。闸门 1、2 必须等待对应表单的真实用户提交，未提交、超时取消或仅显示「会话已停止」都不得当作批准；用户明确停止后不自行唤醒或重派，只有用户主动发起新指令才继续。对账结果写入 `artifacts/<case_id>/state.json`，记录任务 ID、子会话 ID、实际产物路径、闸门待提交/已提交及下一步，不把推断写成已完成。
 
 ## 六、闸门与表单规范
 
@@ -127,8 +130,8 @@
 
 | 缺什么 | 影响 | 现状 |
 |---|---|---|
-| `subagents/结果接收智能体.md`、`论文生成智能体.md`、`质检智能体.md` | S4/S5 与独立质检无法执行 | 待建（构建方案 §十四 附录 E/F/G 有提示词全文） |
-| `skills/mm-0-证据版本与变更失效`、`mm-4-*`×3、`mm-5-*`×4、`mm-6-*`×2 | 回传核验、论文、质检环节无原子能力 | 待建 |
+| S4/S5/独立质检子智能体定义 | 已按前三个子智能体框架补齐，尚未完成真实案例端到端验证 | 待实测 |
+| `skills/mm-0-证据版本与变更失效`、其余 `mm-4-*`、`mm-5-*`、`mm-6-*` | 已新增基础回传核验与论文模板规则；其余原子能力未实现 | 待建 |
 | `mm-1-分析覆盖与交接审核` 编号与构建方案不符（方案里是 `mm-6-分析覆盖与题目契约审核`） | 命名对齐问题，不影响运行 | 待定，改名会牵动 Skill 引用 |
 | 定义区 `schemas/`、`examples/` 运行时读不到 | 契约字段已内联进 Skill，仅作参考 | 可保留 |
 

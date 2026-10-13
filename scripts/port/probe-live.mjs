@@ -24,7 +24,7 @@ import { join } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18708 // 避开本机动态端口区（1024–15001）
-const BASE = process.argv[2] || 'http://localhost:5181'
+const BASE = process.argv[2] || 'http://127.0.0.1:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
 const OUT_DIR = 'E:/数模演易/outputs'
@@ -44,6 +44,9 @@ function launch() {
       `--user-data-dir=${profile}`,
       '--no-first-run',
       '--no-default-browser-check',
+      /* 本机挂着系统代理（HTTP_PROXY），Chrome 继承后连 127.0.0.1 也走代理 ⇒
+         页面变 chrome-error://chromewebdata，所有断言一起灭。必须显式关掉。 */
+      '--no-proxy-server',
       '--disable-gpu',
       '--window-size=1440,1000',
       'about:blank',

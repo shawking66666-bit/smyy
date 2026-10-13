@@ -11,6 +11,8 @@ import {
   currentCase,
   failureText,
   knownAnims,
+  liveAttach,
+  liveRender,
   onUpdate,
   progressText,
   reset,
@@ -34,5 +36,8 @@ export function createAnimationHooks(): PrototypeAnimationHooks {
     knownAnims: () => knownAnims(),
     onUpdate,
     reset,
+    /* 实时区（浮窗里的思考 / 工具明细）—— 转发到 live 模块的具名通道 */
+    liveAttach,
+    liveRender,
   }
 }

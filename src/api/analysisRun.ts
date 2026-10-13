@@ -16,6 +16,13 @@
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { registerInterrupts } from '@/api/formInterrupt'
+import {
+  UNRESOLVED_HINT,
+  humanizeFailure,
+  isUnresolvedInterruptsError,
+  releaseInterrupts,
+  releasePendingInterrupts,
+} from '@/api/interruptRelease'
 import type { AguiInterrupt, AguiResumeItem } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
@@ -465,8 +472,11 @@ function reasonOf(e: unknown, timedOut: boolean, timeoutMs: number): string {
  * 失败（网络、401、超时、产物全缺）一律返回 `status: 'BLOCKED'` 的结果，
  * **不抛错** —— 调用方（站点那条对话）拿到 BLOCKED 就回落内置剧本，
  * 不需要再写 try/catch，也就不会因为一个异常把整页弄崩。
+ *
+ * 外面还套了一层「会话中毒」自愈（见 `runProblemAnalysis`）：线程上挂着没人答的
+ * 中断时平台会先把这次请求拒掉，那种失败可以先清干净再原样重跑一次。
  */
-export async function runProblemAnalysis(
+async function attemptAnalysis(
   req: ProblemAnalysisRequest,
   opts: RunAnalysisOptions,
 ): Promise<AnalysisOutcome> {
@@ -509,6 +519,21 @@ export async function runProblemAnalysis(
      HTTP 依然是 200、流也会正常收尾 —— 不认它，页面就只剩一句「没有返回结果」 */
   let streamError = ''
   let finished = false
+
+  /**
+   * 不提交就离开闸门 = 必须把中断消费掉。
+   *
+   * 平台框架的契约：线程上只要还挂着未决 HITL 中断，之后**任何不带 resume 的 run
+   * 都会被拒**（`Thread has unresolved interrupts…`）—— 而中断是进程内存里的登记，
+   * 不主动回答就永远挂着、整条会话废掉。取消是合法答案（`status:'cancelled'`）。
+   * 详见 `@/api/interruptRelease`。
+   */
+  const releaseNow = async (): Promise<boolean> => {
+    if (!pending.length) return false
+    const ids = pending.map((it) => (it.id || it.interruptId || '').trim()).filter(Boolean)
+    pending = []
+    return releaseInterrupts(AGENT_ID, opts.threadId, opts.runId, ids)
+  }
 
   /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
   const handleEvent = (ev: AguiEvent): void => {
@@ -563,6 +588,7 @@ export async function runProblemAnalysis(
     while (interrupted && finished && !streamError && !ctl.signal.aborted) {
       if (gateCount >= MAX_GATES) {
         streamError = `连续 ${MAX_GATES} 次人工确认仍未结束，已停止等待`
+        await releaseNow()
         break
       }
       gateCount += 1
@@ -575,12 +601,21 @@ export async function runProblemAnalysis(
       }
       const gate = gateFromInterrupts(pending)
       if (!gate) {
+        /* 认不出来的中断同样要消费掉：留在后端，这条会话之后连普通提问都会被拒 */
         streamError = '智能体要人工确认，但没给出可填写的表单'
+        await releaseNow()
         break
       }
       window.clearTimeout(timer)
       const values = opts.onGate ? await opts.onGate(gate) : null
-      if (!values) return { ...empty, replyText: text, failureNote: '你取消了这次确认' }
+      if (!values) {
+        await releaseNow()
+        return {
+          ...empty,
+          replyText: text,
+          failureNote: '你取消了这次确认（这条确认已从会话上撤掉，可以直接重发）',
+        }
+      }
       arm()
       const resume: AguiResumeItem[] = pending
         .map((it) => ({
@@ -604,16 +639,19 @@ export async function runProblemAnalysis(
     // 但原因得留着，页面上必须说得出「为什么」
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
-    return { ...empty, replyText: text, failureNote: streamError || reasonOf(e, timedOut, timeoutMs) }
+    return { ...empty, replyText: text, failureNote: humanizeFailure(streamError || reasonOf(e, timedOut, timeoutMs)) }
   } finally {
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
+    /* 兜底：超时 / 异常 / 被暂停打断在半路时，后端登记的中断不能留在那儿 ——
+       留着就会让这条会话之后所有 run 被平台拒掉。这里不 await，清理是后台动作。 */
+    if (pending.length) void releaseNow()
   }
 
   if (streamError || interrupted || !finished || ctl.signal.aborted) {
-    return { ...empty, replyText: text, failureNote: streamError || (interrupted
+    return { ...empty, replyText: text, failureNote: humanizeFailure(streamError || (interrupted
       ? '智能体需要人工确认，但这次确认没有完成'
-      : !finished ? '分析流意外断开，未收到 RUN_FINISHED' : '分析请求已取消') }
+      : !finished ? '分析流意外断开，未收到 RUN_FINISHED' : '分析请求已取消')) }
   }
 
   /* ── 收产物 ───────────────────────────────────────────────── */
@@ -622,7 +660,7 @@ export async function runProblemAnalysis(
      见 harvestAnalysis() 的说明。这里只负责「本轮流关掉时顺手看一眼」。 */
   const harvested = await harvestAnalysis(caseId, opts.threadId, opts.since ?? 0)
 
-  const failureNote = streamError || undefined
+  const failureNote = streamError ? humanizeFailure(streamError) : undefined
   if (!harvested) {
     /* 流里报过错（例如被并发守卫拒绝）却没拿到东西 —— 把原因带给页面 */
     return { ...empty, replyText: text, failureNote }
@@ -633,4 +671,32 @@ export async function runProblemAnalysis(
     interrupted && harvested.status === 'COMPLETED' ? 'PARTIAL' : harvested.status
 
   return { ...harvested, status, replyText: text, failureNote }
+}
+
+/**
+ * 会话中毒自愈：线程上还挂着没人答的中断时，平台会**先把请求拒掉**
+ * （`Thread has unresolved interrupts…`），而中断只活在后端框架的进程内存里 ——
+ * 用户不管怎么重发都过不去。这种情况自己把残留清干净，再原样重跑一次。
+ *
+ * 什么时候会发生：上一次闸门被「取消 / 认不出表单 / 追问打断」后前端没消费掉它
+ * （见 `interruptRelease.ts`）。修了那些出口之后新会话不会再中毒，但**已经中毒的
+ * 会话**还在后端内存里挂着 —— 这一层就是给它兜底。
+ *
+ * 两条护栏：
+ *   · 只在首轮**一个字都没产出**时重试（被拒发生在 run 起跑之前，真出了正文就说明
+ *     这次不是被拒，重跑只会把同一段话在气泡里再念一遍）；
+ *   · 清理本身失败就原样返回第一次的结果，不假装成功（`releasePendingInterrupts`
+ *     查不到条目会返回 0，这正是「后端登记表也是空的」那种没法从这一侧救的情况）。
+ */
+export async function runProblemAnalysis(
+  req: ProblemAnalysisRequest,
+  opts: RunAnalysisOptions,
+): Promise<AnalysisOutcome> {
+  const first = await attemptAnalysis(req, opts)
+  const note = first.failureNote ?? ''
+  const poisoned = note === UNRESOLVED_HINT || isUnresolvedInterruptsError(note)
+  if (!poisoned || (first.replyText ?? '').trim()) return first
+  const cleared = await releasePendingInterrupts(AGENT_ID, opts.threadId, opts.runId)
+  if (!cleared) return first
+  return attemptAnalysis(req, opts)
 }

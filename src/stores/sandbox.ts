@@ -16,12 +16,13 @@ import { computed, ref } from 'vue'
 
 import { parseAguiStream, extractInterrupts, runAgui, userMessage, runEventError } from '@/api/agui'
 import { listPendingInterrupts, registerInterrupts } from '@/api/formInterrupt'
-import { fetchSessionTranscript, fetchSessionProgress, mergeTranscript, type SyncedChatMessage } from '@/api/session'
+import { fetchSessionTranscript, fetchSessionProgress, mergeTranscript, type SyncedChatMessage, type SessionTextMessage } from '@/api/session'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { fetchArtifactContent, fetchArtifactTree, saveArtifactContent } from '@/api/artifact'
 import { deleteAttachment, listAttachments, precheckFiles, uploadAttachment } from '@/api/attachment'
 import { AGENT_ID, ARTIFACTS_POLL_MS, IS_MOCK, RETENTION_DAYS } from '@/config'
 import { isNotifyStreamConnected, subscribeSessionActivity } from '@/stores/notifyStream'
+import { rebuildPendingGate, type PendingGate } from '@/utils/analysis/gateRebuild'
 import { mockArtifactContent, mockArtifactTree, mockAttachments, mockAguiEvents } from '@/data/mockSandbox'
 import { runLocalCode, type SandboxFile } from '@/engine/localRunner'
 import { ExecCollector, type ExecResult } from '@/utils/parseToolExec'
@@ -90,8 +91,12 @@ export const useSandboxStore = defineStore('sandbox', () => {
   let pollTimer: number | undefined
   /** 实时通知流订阅句柄（进工作台订阅、离开退订；全应用单例连接） */
   let notifyUnsub: (() => void) | null = null
+  /** 可见性补拉监听句柄（同上，离开工作台要摘掉） */
+  let visibilityHandler: (() => void) | null = null
   let generation = 0
   let syncEpoch: number | undefined
+  /** 已在对话里呈现过的「转录重建闸门」id —— 换会话 / 提交换掉时复位，避免重复弹同一张卡 */
+  let rebuiltGateId = ''
   const stagedAnswers = new Map<string, NonNullable<AguiRunRequest['resume']>[number]>()
   const stagedForms = new Map<string, AguiInterrupt>()
   interface RunContext { controller: AbortController; generation: number }
@@ -135,12 +140,15 @@ export const useSandboxStore = defineStore('sandbox', () => {
     activeThreadId.value = ''
     activeRunId.value = ''
     activeAssistantId.value = ''
+    rebuiltGateId = ''
     state.value = 'idle'
     runError.value = ''
     closeFile()
     await Promise.all([refreshTree(), loadAttachments()])
     if (epoch !== generation) return
-    await syncSession()
+    /* 首次进工作台走 deep：本地没有任何 run 在跑，而会话里可能正挂着一张
+       「后端唤醒出来的」闸门 —— 那是唯一能把它捞回来的时机 */
+    await syncSession(true)
     if (epoch === generation) startPollingIfNeeded()
   }
 
@@ -160,6 +168,31 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   function interruptIdOf(interrupt: AguiInterrupt): string {
     return interrupt.id || interrupt.interruptId || ''
+  }
+
+  /**
+   * 把一张「转录重建出来的闸门」挂进对话区（移植自 kuaike `detectPendingGate`）。
+   *
+   * 沙箱这条本来靠 `listPendingInterrupts` 登记表拿待填表单 —— 唤醒 run 也走同一条
+   * 登记路径，所以多数时候够用。缺的是**登记表不可信**那一档：后端重启后内存清空、
+   * 或 run 没正常收尾导致旧条目被清掉，此时只有 transcript 里还留着「没有配对
+   * tool_result 的表单调用」。判据与 kuaike 同源（见 `@/utils/analysis/gateRebuild`）。
+   *
+   * 入参给的是**平台原件**（`input`），因为 `ChatPanel.vue` 自己认 `pages` 协议、
+   * 不经 `gate.ts` 归一化。
+   */
+  function adoptRebuiltGate(sid: string, pending: PendingGate): void {
+    rebuiltGateId = pending.interruptId
+    interrupts.value = [{
+      id: pending.interruptId,
+      toolCallId: pending.toolCallId,
+      message: '运行等待确认，请完成以下表单后继续',
+      metadata: { toolName: pending.toolName, toolInput: pending.input, runId: pending.runId },
+    }]
+    /* HITL resume 必须复用当初那条 run 的 (threadId, runId)，否则后端认不出中断 */
+    activeThreadId.value = sid
+    activeRunId.value = pending.runId || AGENT_ID
+    lastChannel.value = 'agent'
   }
 
   /**
@@ -672,7 +705,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
   }
 
   /* Read-only background synchronization, independent from artifact-poll configuration. */
-  async function syncSession(): Promise<void> {
+  async function syncSession(deep = false): Promise<void> {
     /* 2026-10-09：待填表单（interrupts）不受 state==='running' 限制 —— 闸门可能是**后台唤醒 run**
        渲染的（inbox 唤醒 / 看门狗补醒），本页那条流早收尾了，state 会一直停在 running，
        旧写法于是永远拉不到闸门（实测：A 题 16:47 渲染的「闸门 1」，界面一直看不到，
@@ -711,6 +744,24 @@ export const useSandboxStore = defineStore('sandbox', () => {
           }
         }
       } else failures.push('待确认表单')
+
+      /* 登记表报不出东西时，再扫一遍转录 —— 后端唤醒 run 的闸门只可能留在那里
+         （登记表被清空/重启丢失那一档，只有扫转录才捞得回来）。
+         用同一次 Promise.allSettled 已经拉回来的转录，不另发请求。
+         ⚠️ 只在 deep 那一档做（通知信号 / 切回可见 / 首次进工作台）：定时轮询也扫的话，
+         稳态下会每 5 秒多打一次登记表接口，纯属浪费。 */
+      if (deep && !interrupts.value.length && !stagedAnswers.size && transcript.status === 'fulfilled') {
+        const pending = await rebuildPendingGate(AGENT_ID, sid, transcript.value.messages as SessionTextMessage[])
+        if (
+          current() &&
+          pending &&
+          !stagedAnswers.size &&
+          !interrupts.value.length &&
+          rebuiltGateId !== pending.interruptId
+        ) {
+          adoptRebuiltGate(sid, pending)
+        }
+      }
       if (!running && progress.status === 'fulfilled') {
         const p = progress.value
         progressText.value = p.hitlStuck ? '后台存在无法通过当前表单处理的审批，需要检查或恢复会话。' :
@@ -732,8 +783,20 @@ export const useSandboxStore = defineStore('sandbox', () => {
        通知流把游标信号即时推来，这里立刻触发一次既有同步（transcript / 进度 / 待填表单）。 */
     notifyUnsub = subscribeSessionActivity((activity) => {
       if (activity.sessionId !== sessionId.value) return
-      void syncSession()
+      /* 通知流是「有事发生」的权威信号 —— 走 deep，顺带把转录里挂起的闸门扫一次 */
+      void syncSession(true)
     })
+    /* kuaike 的 visibilitychange 补拉：轮询在 document.hidden 时一律 return，
+       切回可见却不补一次的话，后台唤醒的闸门 / 进度会一直看不到
+       （用户切回来只看到一片「还在等」）。
+       ⚠️ 无 DOM 环境（离线单测）里没有 document —— 整段跳过，别把测试打挂。 */
+    if (!visibilityHandler && typeof document !== 'undefined') {
+      visibilityHandler = () => {
+        if (document.hidden) return
+        if (sessionId.value) void syncSession(true)
+      }
+      document.addEventListener('visibilitychange', visibilityHandler)
+    }
     let lastArtifacts = Date.now()
     // 通知流已建连时把兜底轮询降频（信号为主路径，轮询只为最终一致）；未连上保持 5s 覆盖。
     pollTimer = window.setInterval(() => {
@@ -753,6 +816,10 @@ export const useSandboxStore = defineStore('sandbox', () => {
     }
     notifyUnsub?.()
     notifyUnsub = null
+    if (visibilityHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', visibilityHandler)
+    }
+    visibilityHandler = null
   }
 
   return {
