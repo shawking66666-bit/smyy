@@ -19,6 +19,7 @@
 import { ApiError, USER_ID_KEY, getAccessToken } from '@/api/http'
 import { AGENT_ID } from '@/config'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
+import { generatePreviewImage } from '@/api/previewImage'
 import {
   deleteAttachment,
   listAttachments,
@@ -1629,6 +1630,43 @@ export function setThreadLandedSink(fn: ((caseId: string, threadId: string) => v
 }
 
 /**
+ * 由题面拼出封面图的提示词。
+ *
+ * 只取标题 + 题面开头一小段：出图模型对长文不敏感，塞整篇题面只会让画面跑偏；
+ * 结尾那几句风格约束是统一观感的（站点首页的案例卡都是这个调性）。
+ */
+function coverPrompt(ref: CaseRef): string {
+  const title = (ref.title || '').trim()
+  const brief = (ref.text || '').replace(/\s+/g, ' ').trim().slice(0, 300)
+  return [
+    '为数学建模案例生成一张横向预览封面插画。',
+    title ? `案例标题：${title}` : '',
+    brief ? `题面要点：${brief}` : '',
+    '风格：简约、理性、有学术科技感；扁平插画；浅色背景；主体居中并留白；画面中不要出现任何文字。',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * 让**后端直接出图**并落盘到本会话的 `artifacts/`（不经智能体，见 `PreviewImageController`）。
+ *
+ * 两个刻意的选择：
+ *  ① **不 await、失败只 warn**：出图是几十秒的慢请求，还可能因余额/渠道失败；
+ *     绝不能让它拖住解题主流程，更不能把失败算成"分析失败"。
+ *  ② **落盘位置由后端决定**：这里只把返回的 `path` 记在 console，产物卡刷新时自然能看到。
+ */
+async function requestPreviewCover(threadId: string, ref: CaseRef): Promise<void> {
+  if (!AGENT_ID || !threadId) return
+  try {
+    const got = await generatePreviewImage(AGENT_ID, threadId, coverPrompt(ref))
+    console.info('[preview-cover] 已生成：', got.path, `（${got.size} 字节）`)
+  } catch (e: unknown) {
+    console.warn('[preview-cover] 生成失败（不影响解题）：', e instanceof Error ? e.message : e)
+  }
+}
+
+/**
  * 发起一次分析（幂等）。
  *
  * - 同一道题已经有结果 → 什么都不做
@@ -1675,6 +1713,9 @@ export function start(c: CaseRef): Promise<void> {
       /* 记下这一轮真正带出去的附件 —— 之后在工作台里补传的就能据此认出「本轮读不到」 */
       state.sentIds = withAtt.attachments.filter((a) => a.uploaded).map((a) => a.attachment_id)
       state.lateIds = []
+      /* 附件与题面都到位了 —— 顺手让后端直接出一张封面图落进本会话的 artifacts/。
+         必须 fire-and-forget：它慢且可能失败，但绝不能拖住/拖垮下面的解题主流程。 */
+      void requestPreviewCover(prep.threadId, withAtt)
       return runProblemAnalysis(buildRequest(withAtt), {
         /* 会话可能刚被换过（旧 threadId 属于别的账号）——用真正落地的那个，
            否则 run 又落回别人的会话，产物本账号读不到 */

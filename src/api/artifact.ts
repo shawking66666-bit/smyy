@@ -14,7 +14,7 @@
  *   2. **覆盖写不能新建、不能删除**，只能改已存在的文件。新建文件由智能体自己写。
  */
 
-import { http } from '@/api/http'
+import { http, rawFetch, ApiError } from '@/api/http'
 import type { ArtifactContent, ArtifactNode } from '@/types/sandbox'
 
 const base = (agentId: string, sessionId: string) =>
@@ -47,4 +47,30 @@ export function saveArtifactContent(
   return http
     .put<ArtifactNode>(`${base(agentId, sessionId)}/content?${query}`, { content })
     .then(() => undefined)
+}
+
+/**
+ * 取产物文件的**原始字节**并转成 objectURL——图片等二进制预览用。
+ *
+ * 为什么不用 `/content`：那个接口对二进制只回 `content=null` + reason，
+ * 图拿不到；`/raw` 才回真字节（Content-Type 由后端按扩展名给）。
+ *
+ * ⚠️ 返回的 objectURL 由调用方负责在不用时 `URL.revokeObjectURL`（这里不回收，
+ * 因为调用方可能还要把 URL 挂在 DOM 上）。
+ */
+export async function fetchArtifactObjectUrl(
+  agentId: string,
+  sessionId: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const res = await rawFetch(`${base(agentId, sessionId)}/raw`, {
+    method: 'GET',
+    params: { path },
+    signal,
+  })
+  if (!res.ok) {
+    throw new ApiError(res.status, `读取产物字节失败（HTTP ${res.status}）`)
+  }
+  return URL.createObjectURL(await res.blob())
 }
