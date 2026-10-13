@@ -161,7 +161,7 @@ export function liveMount(el: HTMLElement | null): void {
 export function liveRender(target?: HTMLElement | null): void {
   const el = target ?? mounted
   if (!el) return
-  ensureStyle()
+  ensureLiveStyle()
 
   const s = streamOf(el)
   if (!s) return
@@ -235,8 +235,27 @@ function pending(s: LiveStream): boolean {
 
 const STYLE_ID = 'smyy-live-style'
 
-function ensureStyle(): void {
-  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return
+/**
+ * 把对话流那张样式表挂到 head（幂等）。
+ *
+ * ⚠️ **导出的理由**（2026-10-12）：它原来只由 liveRender 懒注入 —— 页面刷新后，
+ *    工作台的对话区是从任务快照整块 innerHTML 贴回来的，那一刻没有任何渲染函数
+ *    被调用，这张表就不在 head 里，于是快照里那堆 lv-* 节点（正文 / 列表 / 折叠的
+ *    思考过程 / 工具明细）全部掉回浏览器默认样式。用户看到的就是「对话内容没样式」。
+ *    现在由页面外壳挂载时统一补一次（见 utils/analysis/styles.ts）。
+ */
+export function ensureLiveStyle(): void {
+  if (typeof document === 'undefined') return
+  const prev = document.getElementById(STYLE_ID)
+  if (prev) {
+    /* 2026-10-12 补：**光看 id 在不在是不够的**。
+       一份文档活久了（HMR 更新过模块、或这页压根没重载），head 里那张 <style> 是
+       **旧版本的**：id 还在、内容却不是现在的 —— 于是新标记配旧样式，页面上就表现为
+       「对话内容没样式」（或只掉一部分）。id 命中就 return 会让这种错位**永久**存在，
+       因为每次调用都只会早退。内容一致才放过；不一致就换掉。 */
+    if (prev.textContent === LIVE_CSS) return
+    prev.remove()
+  }
   const el = document.createElement('style')
   el.id = STYLE_ID
   el.textContent = LIVE_CSS

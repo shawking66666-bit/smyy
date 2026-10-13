@@ -160,7 +160,13 @@ export function wallHTML(s: WallState): string {
 const STYLE_ID = 'smyy-artifact-style'
 
 export function ensureArtifactStyle(): void {
-  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return
+  if (typeof document === 'undefined') return
+  /* 光看 id 不够：活久了的文档里那张表可能是旧版本的（见 live/index.ts 同一处说明） */
+  const prev = document.getElementById(STYLE_ID)
+  if (prev) {
+    if (prev.textContent === ARTIFACT_CSS) return
+    prev.remove()
+  }
   const el = document.createElement('style')
   el.id = STYLE_ID
   el.textContent = ARTIFACT_CSS
