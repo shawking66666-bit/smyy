@@ -1,5 +1,5 @@
 /**
- * 把 animation/flow 包成 core 认识的那套钩子
+ * 把 animation（并行动画通道）包成 core 认识的那套钩子
  *
  * 与 `@/legacy/bridge/analysisHooks` 同构：legacy/prototype/hooks.ts 只声明接口，
  * 实现放在这里，由 PrototypeShell 在挂载时注册。core.ts（生成物）依旧只认识
@@ -7,7 +7,18 @@
  */
 
 import type { PrototypeAnimationHooks } from '@/legacy/prototype/hooks'
-import { failureText, progressText, reset, reuse, start, status, takeAnims } from '@/stores/animation'
+import {
+  currentCase,
+  failureText,
+  knownAnims,
+  onUpdate,
+  progressText,
+  reset,
+  reuse,
+  start,
+  status,
+  takeAnims,
+} from '@/stores/animation'
 
 export function createAnimationHooks(): PrototypeAnimationHooks {
   return {
@@ -15,10 +26,13 @@ export function createAnimationHooks(): PrototypeAnimationHooks {
       void start(ref)
     },
     reuse,
+    currentCase,
     status,
     progressText,
     failureText,
     takeAnims,
+    knownAnims: () => knownAnims(),
+    onUpdate,
     reset,
   }
 }

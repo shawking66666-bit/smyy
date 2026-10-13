@@ -1675,9 +1675,14 @@ export function startWork(title,fromDetail){
      动画与对话并行跑（不阻塞对话），进度在右下角小浮窗里 */
   /* ~接入改动（2026-10-12）：进工作台只发**一条** run（智能体全权驱动）。
      过去这里 cb 里还要接着走（全局分析 / 题意确认 / 逐问分析）那套脚本，
-     现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。
-     动画那条真通道照旧并行挂上（它是平台能力，不是对话）。 */
-  analysisBoot(state.workTitle,!!fromDetail,function(){ animationBoot(); });
+     现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。 */
+  /* ~接入改动（2026-10-13）：动画通道与解答**同时**叫起来 —— 原来挂在
+     analysisBoot 的 cb 里，那是「分析跑完才接动画」，与用户定版的「解答开跑
+     就并行跑动画」相反。analysisFromDetail 要先记下：animationBoot 取题面
+     用的是这个模块变量，analysisBoot 自己也会再设一遍（同一个值，无害）。 */
+  analysisFromDetail=!!fromDetail;
+  animationBoot();
+  analysisBoot(state.workTitle,!!fromDetail,function(){});
 }
 /* 第一层：全局分析（演示一） */
 export function sendInWork(){
@@ -3098,7 +3103,9 @@ function attachRerun(btn){
   catch(e){ toast(e&&e.message?e.message:'现在还不能重跑',IC_WARN); return; }
   if(btn){ btn.disabled=true; btn.textContent='已重新发起…'; }
   toast('重新分析已开始，这次会带上刚上传的附件',IC_OK);
-  analysisBoot(state.workTitle,!!analysisFromDetail,function(){ animationBoot(); });
+  /* ~接入改动（2026-10-13）：动画通道不再在这里重新叫起 —— 它从开题起就并行
+     跑着，右栏「演示」面板有自己的轮询；重跑想刷新演示用面板里的「重试」。 */
+  analysisBoot(state.workTitle,!!analysisFromDetail,function(){});
 }
 
 /* ── S2 真实动画通道（非原型原码，本轮新增）───────────────────────────────
@@ -3121,11 +3128,16 @@ var ANIM_FLOAT_EL=null, ANIM_FLOAT_TIMER=null, ANIM_FLOAT_MUTED=false;
 /** 真实动画是否已接管 */
 function animRealActive(){ return ANIM_REAL_ON; }
 
-/** 已就绪的真实档位；未就绪返回空数组 */
+/** 已就绪的真实档位；未就绪返回空数组。
+ *  ~并行改动：running 期间也返回**已收到**的档位 —— 右栏「出到哪档看到哪档」，
+ *  不用等整条流水线收工（完成判据在通道里，是验收产物落盘）。 */
 function animRealItems(){
   var A=getAnimationHooks();
-  if(!A||A.status()!=='done') return [];
-  return A.takeAnims()||[];
+  if(!A) return [];
+  var st=A.status();
+  if(st==='done') return A.takeAnims()||[];
+  if(st==='running'&&A.knownAnims) return A.knownAnims()||[];
+  return [];
 }
 
 /** 按站点键找一档 */
@@ -3298,16 +3310,205 @@ function animFloatWatch(){
   },900);
 }
 
+/* ── 右栏「演示」面板（2026-10-13 新增）────────────────────────────────────
+
+   解答与动画并行跑：解答做到哪一步，右栏就出哪一步的演示。面板沿用原型
+   「可视化演示」那套样式（.card + .stage + 档位 chips），常驻右栏第三个 tab；
+   点档位即切，全屏按钮照旧进 .afs 全屏层。
+
+   「跟随解答步骤」用 curStep（renderSteps / syncSteps 写入，0=全局分析、
+   1..4=问题一～四）—— 与动画档位的 k 是同一套序号（动画助手的产物文件名
+   序号前缀就是步骤号）。自动跟随的取法：优先与解答当前步骤同号的档；
+   动画还没跑到解答进度就退回不超过它的最大号；先行出了后面的档也不留空。
+
+   驱动：onUpdate（档位新增）+ 1.2 秒轮询（状态 / 进度 / 解答步骤变化）。
+   重画前先对签名 —— stage 里的 iframe 一重画就重播，能省则省。 */
+
+var ANIM_RAIL_TIMER=null;      /* 面板轮询句柄 */
+var ANIM_RAIL_SIG='';          /* 上次渲染签名 */
+var ANIM_RAIL_CUR=null;        /* 用户手动选中的档位；null=自动跟随解答步骤 */
+var ANIM_RAIL_UN=null;         /* onUpdate 订阅的退订函数 */
+
+/** 右栏演示面板的容器；不在工作台视图 / 右栏不在时返回 null。
+ *  画进 pane 里的 .rail-anim-body（shell 里预留的骨架），不整个替换 pane。 */
+function animRailHost(){
+  if(typeof state==='undefined'||!state||state.view!=='work') return null;
+  var pane=$('rail-pane-anim'); if(!pane) return null;
+  return pane.querySelector('.rail-anim-body')||pane;
+}
+
+function animRailBadge(n){
+  var b=$('rail-anim-badge');
+  if(b){ b.textContent=n?String(n):''; b.style.display=n?'':'none'; }
+}
+
+/** 自动跟随该看哪一档（见上方注释）；列表为空返回 null */
+function animRailFollow(list){
+  if(!list.length) return null;
+  var cur=Number(curStep)||0, floor=null, min=null;
+  for(var i=0;i<list.length;i++){
+    var k=Number(list[i].k);
+    if(k===cur) return list[i];
+    if(k<cur&&(!floor||k>Number(floor.k))) floor=list[i];
+    if(!min||k<Number(min.k)) min=list[i];
+  }
+  return floor||min;
+}
+
+/** 当前该看哪一档：手动选中的还在列表里就尊重手动，否则自动跟随 */
+function animRailPick(list){
+  if(ANIM_RAIL_CUR!==null){
+    for(var i=0;i<list.length;i++) if(String(list[i].k)===String(ANIM_RAIL_CUR)) return list[i];
+  }
+  return animRailFollow(list);
+}
+
+/** 面板结构签名：档位集合 / 选中项 / 解答步骤 / 状态（失败时连原因一起）。
+ *  ⚠️ 故意不含 progressText —— 里面有「已用时 N 秒」，每秒都变，进签名会让
+ *  stage 里的 iframe 每 1.2 秒重建一次（动画反复重播）。进度只更新说明行。 */
+function animRailSig(){
+  var A=getAnimationHooks();
+  var bits=[A?A.status():'idle', animRealItems().map(function(x){return x.k;}).join(','),
+    ANIM_RAIL_CUR===null?'':String(ANIM_RAIL_CUR), String(curStep||0)];
+  if(A&&A.status()==='failed'&&A.failureText) bits.push(A.failureText());
+  return bits.join('|');
+}
+
+/** 说明行文案（running 的进度文案由调用方带 noteSig 增量刷新） */
+function animRailNoteHTML(st,hasIt,A){
+  if(st==='failed'){
+    return '这次没拿到：'+esc((A&&A.failureText)?(A.failureText()||'动画通道没有返回结果'):'')+'。不影响解答继续走。';
+  }
+  if(st==='running'){
+    return '由「数模动画生成助手」与解答并行生成'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
+  }
+  if(hasIt) return '由「数模动画生成助手」按本题题面生成（全局 + 每问一档），不是平台内置演示。';
+  return '开题后「数模动画生成助手」会与解答同时开工，演示档位逐个落进这里。';
+}
+
+/** 档位 chips：STEPS 顺序；已出的可点切换，没出的置灰「待出」（与全屏 tab 同口径） */
+function animRailChipsHTML(list){
+  var picked=animRailPick(list);
+  var cur=picked?String(picked.k):null;
+  var have={};
+  for(var i=0;i<list.length;i++) have[String(list[i].k)]=list[i];
+  var maxK=-1;
+  for(var key in have){ var n=Number(key); if(n>maxK) maxK=n; }
+  var total=Math.max(STEPS.length-1,maxK);
+  var out=[];
+  for(var s=0;s<=total;s++){
+    var it=have[String(s)];
+    var label=STEPS[s]||('第 '+(s+1)+' 档');
+    if(it){
+      out.push('<button type="button" class="rchip'+(cur===String(s)?' on':'')+'" data-animk="'+s+'" title="'+esc(it.title||label)+'">'+esc(label)+'</button>');
+    }else{
+      out.push('<button type="button" class="rchip lock" title="这一档还没生成出来">'+esc(label)+'<span class="lk"> · 待出</span></button>');
+    }
+  }
+  return '<div class="rchips">'+out.join('')+'</div>';
+}
+
+function animRailRender(){
+  var host=animRailHost(); if(!host) return;
+  var A=getAnimationHooks();
+  var st=A?A.status():'idle';
+  var list=animRealItems();
+  var sig=animRailSig();
+  var noteSig=(A&&A.progressText)?A.progressText():'';
+  var pane=$('rail-pane-anim');
+  var on=!!(pane&&pane.classList.contains('on'));
+  /* 徽标：演示 tab 不在前台时亮出已到的档数；在前台就清掉 */
+  animRailBadge(on?0:list.length);
+  if(sig===ANIM_RAIL_SIG&&host.getAttribute('data-built')==='1'){
+    /* 结构没变、只有进度文案变了（已用时 / 工具次数在跳）：只换说明行 ——
+       stage 里的 iframe 一重建就重播，不能为了刷新一行字把它拆了 */
+    var noteEl=host.querySelector('#rail-anim-note');
+    if(noteEl&&noteEl.getAttribute('data-note')!==noteSig){
+      noteEl.setAttribute('data-note',noteSig);
+      noteEl.innerHTML=animRailNoteHTML(st,!!animRailPick(list),A);
+    }
+    return;
+  }
+  ANIM_RAIL_SIG=sig;
+  host.setAttribute('data-built','1');
+  /* 有真变化才登记 —— 登记会重画动画抽屉（iframe 重载），别让 1.2s 轮询白折腾 */
+  if(list.length) animRealRegister();    /* 全屏 / 抽屉与右栏共用同一份登记 */
+
+  var it=animRailPick(list);
+  var stage;
+  if(it){
+    stage='<div class="stage" id="rail-anim-stage">'+fsBtnHTML(String(it.k))+animRealFrameHTML(String(it.k))+'</div>';
+  }else{
+    var tip=st==='running'?'动画生成助手正在准备…':(st==='failed'?'这一题没有拿到可视化演示':'解答开跑后，演示会在这里逐档出现');
+    stage='<div class="stage dim"><div class="stage-empty">'+esc(tip)+
+      '<span>全局分析最先出，之后每问一档；解答做到哪一步，右边就出哪一步的</span></div></div>';
+  }
+  var retry=st==='failed'
+    ?'<div class="run-acts"><button class="abtn gh" id="rail-anim-retry">重试生成演示</button></div>'
+    :'';
+  host.innerHTML='<div class="card">'+
+    '<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>'+
+      '<span class="tag-c" style="font-size:11px">'+(st==='running'?'生成中':(st==='failed'?'未生成':(it?('已就绪 · '+list.length+' 档'):'待启动')))+'</span>'+
+    '</div>'+
+    '<div class="card-b">'+stage+
+      '<p class="src-note" id="rail-anim-note" data-note="'+esc(noteSig)+'">'+animRailNoteHTML(st,!!it,A)+'</p>'+
+      (list.length?animRailChipsHTML(list):'')+retry+
+    '</div></div>';
+
+  /* 档位 chips 与重试按钮：渲染后才有，用监听补（原型 inline onclick 只认 window 上的名字） */
+  var chips=host.querySelectorAll('[data-animk]');
+  for(var i=0;i<chips.length;i++){
+    (function(b){
+      b.addEventListener('click',function(){
+        ANIM_RAIL_CUR=b.getAttribute('data-animk');
+        animRailRender();
+      });
+    })(chips[i]);
+  }
+  var r=host.querySelector('#rail-anim-retry');
+  if(r) r.addEventListener('click',function(){ ANIM_RAIL_CUR=null; animationBoot(); });
+}
+
+function animRailStart(){
+  var A=getAnimationHooks();
+  if(!A) return;
+  ANIM_RAIL_CUR=null;
+  ANIM_RAIL_SIG='';
+  var host=animRailHost();
+  if(host) host.removeAttribute('data-built');
+  if(ANIM_RAIL_UN){ try{ ANIM_RAIL_UN(); }catch(e){} ANIM_RAIL_UN=null; }
+  if(A.onUpdate) ANIM_RAIL_UN=A.onUpdate(function(){ animRailRender(); });
+  if(!ANIM_RAIL_TIMER){
+    ANIM_RAIL_TIMER=setInterval(function(){ animRailRender(); },1200);
+  }
+  animRailRender();
+}
+
+/** 新题 / 重试：面板回到空态（轮询与订阅保留 —— 下一轮 animationBoot 会重新接上） */
+function animRailReset(){
+  ANIM_RAIL_CUR=null;
+  ANIM_RAIL_SIG='';
+  var pane=$('rail-pane-anim');
+  if(pane){
+    var body=pane.querySelector('.rail-anim-body')||pane;
+    body.removeAttribute('data-built');
+    body.innerHTML='';
+  }
+  animRailBadge(0);
+}
+
 /**
- * 进工作台后由 analysisBoot 的回调**并行**发起（对话不等它）。
+ * 解答开跑时由桥接层**并行**发起（不等 S1 —— 2026-10-13 定版）。
  *
- * 前置条件是 S1 真的跑通了：上游没有分析产物，动画无从谈起 —— 这时直接返回，
- * 内置演示照旧（不是失败，是设计）。
+ * 对接的是独立的「数模动画生成助手」：它自带完整动画流水线，题面直接从站点
+ * 请求里拿，与解答助手各跑各的会话。对话不等它；它每落一档动画，右栏
+ * 「演示」面板就多一张（解答做到哪一步，右边就出哪一步的）。
+ *
+ * reuse 先行：刷新后动画会话里已有产物就直接接回，读到了不重跑。
  */
 export function animationBoot(){
   var A=getAnimationHooks();
-  var S=getAnalysisHooks();
-  if(!A||!S||S.status()!=='done') return;
+  if(!A) return;
   var ref=analysisRef(state.workTitle,analysisFromDetail);
   if(!ref) return;
   ANIM_REAL_TRIED=true;
@@ -3315,8 +3516,9 @@ export function animationBoot(){
   ANIM_REAL_ON=true;          /* 接管期间内置演示不登记 */
   animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
   animFloatRender();
+  animRailStart();
   A.reuse(ref).then(function(ok){
-    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animFloatHide(); }
+    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animFloatHide(); animRailRender(); }
     else A.start(ref);
   }).catch(function(){ A.start(ref); });
   animFloatWatch();
@@ -3503,6 +3705,7 @@ export function realChannelsReset(){
   ANIM_FLOAT_MUTED=false;
   if(ANIM_FLOAT_TIMER){ clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null; }
   animFloatHide();
+  animRailReset();    /* ~接入改动（2026-10-13）：右栏「演示」面板跟着回到空态 */
   var C=getCodegenHooks(); if(C&&C.reset) C.reset();
   var A=getAnimationHooks(); if(A&&A.reset) A.reset();
 }
@@ -3627,6 +3830,27 @@ function workSessionResume(t){
     if(H.resetRuns) H.resetRuns();
     var ref=analysisRef(state.workTitle,!!t.fromDetail);
     if(ref&&H.reuse) H.reuse(ref);
+  }
+
+  /* ~接入改动（2026-10-13）：动画通道同为模块级单例，同一个道理 —— 通道里挂着的
+     若是**另一道题**的会话，摘掉并接回这一条的既有产物（右栏「演示」面板跟着换）；
+     就是本题（含后台还在跑）则不动，面板原样续着画。 */
+  var A2=getAnimationHooks();
+  if(A2&&A2.reuse){
+    var aref=analysisRef(state.workTitle,!!t.fromDetail);
+    var acur=A2.currentCase?A2.currentCase():null;
+    if(aref&&(!acur||acur.caseId!==aref.caseId)){
+      if(A2.reset) A2.reset();
+      animRealRevoke();
+      ANIM_REAL_ON=false;
+      animRailReset();
+      A2.reuse(aref).then(function(ok){
+        if(ok){ ANIM_REAL_ON=true; ANIM_REAL_TRIED=true; animRealRegister(); animRailRender(); }
+      });
+    }else{
+      if(A2.status&&A2.status()!=='idle') ANIM_REAL_ON=true;
+      animRailRender();
+    }
   }
 
   go('work');
@@ -3899,9 +4123,12 @@ function railTabSet(name){
   for(var i=0;i<tabs.length;i++){
     tabs[i].classList.toggle('on',tabs[i].getAttribute('data-rail')===name);
   }
-  var g=$('rail-pane-gate'), a=$('rail-pane-art');
+  var g=$('rail-pane-gate'), a=$('rail-pane-art'), n=$('rail-pane-anim');
   if(g) g.classList.toggle('on',name==='gate');
   if(a) a.classList.toggle('on',name==='art');
+  /* ~接入改动（2026-10-13）：第三个 tab「演示」—— 切过去顺手把「已到 N 档」徽标清掉 */
+  if(n) n.classList.toggle('on',name==='anim');
+  if(name==='anim') animRailBadge(0);
 }
 /** 用户手动切的 tab：给 8 秒保护期，别被自动切换立刻抢走 */
 function railTab(name){ RAIL_PIN=Date.now()+8000; railTabSet(name); }
