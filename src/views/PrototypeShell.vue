@@ -225,16 +225,21 @@
         </div>
       </div>
     </div>
-    <!-- 右栏：闸门 + 产物（2026-10-12 用户定版：左对话 / 右闸门 + 产物） -->
+    <!-- 右栏：闸门 + 产物 + 演示（2026-10-12 用户定版：左对话 / 右闸门 + 产物；2026-10-13 增「演示」） -->
     <aside class="wrail" id="wrail">
       <div class="rail-tabs">
         <button type="button" class="rail-tab on" data-rail="gate">闸门<b class="rb" id="rail-gate-badge" style="display:none"></b></button>
         <button type="button" class="rail-tab" data-rail="art">产物<b class="rb" id="rail-art-badge" style="display:none"></b></button>
+        <button type="button" class="rail-tab" data-rail="anim">演示<b class="rb" id="rail-anim-badge" style="display:none"></b></button>
         <div class="grow"></div>
         <button type="button" class="rail-min" id="rail-min" title="收起 / 展开右栏">›</button>
       </div>
       <div class="rail-pane on" id="rail-pane-gate">
         <div class="rail-gate-list" id="rail-gate-list"></div>
+      </div>
+      <div class="rail-pane" id="rail-pane-anim">
+        <!-- 「可视化演示」面板：core.ts animRailRender() 画（解答做到哪一步，右边就出哪一步的） -->
+        <div class="rail-anim-body" id="rail-anim-body"></div>
       </div>
       <div class="rail-pane" id="rail-pane-art">
         <div class="rail-art-list" id="rail-art-list"></div>

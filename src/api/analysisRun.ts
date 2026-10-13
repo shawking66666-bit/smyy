@@ -395,6 +395,7 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptSc
     ...scopeLines,
     '## 本次的边界',
     '- 只做题意分析与建模路线，**不求解、不写代码、不生成动画**。',
+    '- 可视化演示（S2 动画）**已由站点另行并行**调用独立的「数模动画生成助手」生成：你推进到 S2 时**不要**再派发分析动画智能体，把 S2 记为「由站点并行通道承担」后直接进入 S3（代码阶段）—— 避免同一道题生成两套动画。',
     anyUploaded && !anyMissing
       ? '- 附件已上传到本会话工作区：先读文件再用里面的数据，**不要**用示意数据顶替；读不到的按缺件如实登记。'
       : anyUploaded

@@ -312,10 +312,12 @@ export interface PrototypeAnimItem {
 }
 
 export interface PrototypeAnimationHooks {
-  /** 后台发起一次动画生成（幂等；S1 完成后由桥接层调用） */
+  /** 后台发起一次动画生成（幂等；解答开始时就由桥接层并行调用） */
   start: (ref: CaseRef) => void
   /** 用会话里已有的动画产物接回（刷新后免重跑）；成功返回 true */
   reuse: (ref: CaseRef) => Promise<boolean>
+  /** 通道当前持有的是哪道题的会话；空闲返回 null（多任务切换时对账用） */
+  currentCase: () => CaseRef | null
   /** idle | running | done | failed */
   status: () => string
   /** 进度文案（已用时 / 工具调用次数） */
@@ -324,6 +326,13 @@ export interface PrototypeAnimationHooks {
   failureText: () => string
   /** 动画就绪时返回档位列表；未就绪返回 null */
   takeAnims: () => PrototypeAnimItem[] | null
+  /**
+   * 当前已收到的档位（running 期间也在长）—— 右栏「边跑边出」读这里，
+   * 不用等整个流水线收工。
+   */
+  knownAnims: () => PrototypeAnimItem[]
+  /** 档位有新增时通知订阅者（右栏重画、登记进全屏列表）；返回退订函数 */
+  onUpdate: (cb: () => void) => () => void
   /** 清掉结果（重新开始一道题时） */
   reset: () => void
 }
