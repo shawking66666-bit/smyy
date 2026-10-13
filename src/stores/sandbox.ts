@@ -1,3 +1,4 @@
+import { createUuid } from '@/utils/uuid'
 /**
  * 沙箱 store —— 执行状态 / 结构化输出 / 产物树 / 附件
  *
@@ -261,8 +262,8 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
     const ctx = beginRun()
     const now = Date.now()
-    const userId = `u-${crypto.randomUUID()}`
-    const assistantId = `a-${crypto.randomUUID()}`
+    const userId = `u-${createUuid()}`
+    const assistantId = `a-${createUuid()}`
     messages.value.push({ id: userId, role: 'user', text: trimmed, at: now, local: true })
     messages.value.push({ id: assistantId, role: 'assistant', text: '', at: now, local: true })
     activeAssistantId.value = assistantId
@@ -323,7 +324,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     stagedAnswers.clear(); stagedForms.clear()
     approvalNotice.value = ''
     const ctx = beginRun()
-    const assistantId = 'a-' + crypto.randomUUID()
+    const assistantId = 'a-' + createUuid()
     activeAssistantId.value = assistantId
     messages.value.push({ id: assistantId, role: 'assistant', text: '', at: Date.now(), local: true })
     state.value = 'running'

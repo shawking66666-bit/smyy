@@ -1,3 +1,4 @@
+import { createUuid } from '@/utils/uuid'
 /**
  * 「S2 分析动画」通道的状态机（与 `@/stores/analysis` 同构）
  *
@@ -93,7 +94,7 @@ export function start(ref: CaseRef): Promise<void> {
   state.startedAt = Date.now()
 
   const threadId = threadIdOf(ref.caseId)
-  const runId = `run-anim-${crypto.randomUUID()}`
+  const runId = `run-anim-${createUuid()}`
   const generation = ++state.generation
   const controller = new AbortController()
   state.controller = controller
