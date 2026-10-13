@@ -546,8 +546,8 @@ public class AgentAssemblyService {
      *
      * <p>所以这里显式解析成 Model 实例，密钥取自 Spring 配置
      * {@code agent-platform.dashscope.api-key}（其值可由 .env 作为属性提供，无需真环境变量）。
-     * 解析不了（没配 key）时**退回原来的字符串写法**，与上游行为一致：不在装配期炸，
-     * 留到真正调用模型时再报错。</p>
+     * 解析失败时直接终止装配并报告配置原因，禁止回退到框架的系统环境变量自动解析，
+     * 避免把平台配置问题伪装成 OPENAI_API_KEY / DASHSCOPE_API_KEY 缺失。</p>
      */
     private void applyDefaultModel(HarnessAgent.Builder builder, String modelSpec) {
         if (modelSpec == null || modelSpec.isBlank()) {
@@ -569,9 +569,10 @@ public class AgentAssemblyService {
             log.info("默认模型 {} 已显式解析（baseUrl={}）", modelSpec,
                     isNotBlank(defaultModelBaseUrl) ? defaultModelBaseUrl : "(供应商默认)");
         } catch (RuntimeException e) {
-            log.warn("默认模型 {} 无法用平台配置显式解析（{}），回退为交给框架按环境变量解析",
-                    modelSpec, e.getMessage());
-            builder.model(modelSpec);
+            throw new IllegalStateException(
+                    "默认模型 " + modelSpec + " 无法用平台配置解析，请检查 AGENT_PLATFORM_DEFAULT_API_KEY "
+                            + "与 AGENT_PLATFORM_DEFAULT_BASE_URL（或所选模型凭证）",
+                    e);
         }
     }
 

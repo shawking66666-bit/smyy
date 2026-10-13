@@ -3,7 +3,6 @@
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
 /* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
    所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
-import { chipsFor, parseIntent, OFFTOPIC_REPLY } from '@/utils/analysis/intent'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -1498,7 +1497,6 @@ export let IC_EDIT ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none"
    ------------------------------------------------------------ */
 export let qi =0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0;
 export let FLOW_GATE =null, FLOW_HISTORY=[], FLOW_PREFS={}, FLOW_PAUSED=false, FLOW_PAUSE_PHASE=null, SELECTED_PICK=null;
-export let NEXT_TAIL ='<p class="next">如果你准备好了，我们可以继续下一步。</p>';
 export let PHASE_LABEL ={
   intro:'等待你的指令',
   interaction:'等待：点一个选项，或跳过',
@@ -1528,142 +1526,6 @@ export function setPhase(p){
 }
 export function mkey(){ SEQ++; return 'm'+SEQ; }
 export function scrollBottom(){ var st=$('stream'); if(st) st.scrollTop=st.scrollHeight; }
-export function rememberFlow(label,restore){
-  FLOW_HISTORY.push({label:label,restore:restore});
-  if(FLOW_HISTORY.length>24) FLOW_HISTORY.shift();
-}
-export function otherInputHTML(gate){
-  var key=gate.key;
-  return '<div class="other-row" id="other-row-'+key+'">'+
-    '<input id="other-input-'+key+'" type="text" placeholder="输入你的想法……" onkeydown="if(event.key===\'Enter\')submitOtherInput(\''+key+'\')">'+
-    '<button class="abtn pri" onclick="submitOtherInput(\''+key+'\')">发送</button>'+
-    '<button class="abtn gh" onclick="cancelOtherInput(\''+key+'\')">取消</button></div>';
-}
-export function flowGateHTML(gate){
-  if(!gate||!gate.options) return '';
-  var key=gate.key||mkey();
-  var buttons=gate.options.map(function(opt,i){
-    return '<button class="abtn '+(opt.cls||'gh')+'" id="gate-'+key+'-'+i+'" onclick="chooseFlow(\''+key+'\','+i+')">'+(opt.ico||'')+esc(opt.t)+'</button>';
-  }).join('');
-  return '<div class="acts flow-gate" id="gate-'+key+'">'+buttons+
-    '<button class="abtn gh other-btn" onclick="toggleOtherInput(\''+key+'\')">其他，我自己写</button>'+
-    '<button class="abtn gh" onclick="skipFlow(\''+key+'\')">跳过</button></div>'+otherInputHTML(gate)+
-    '<p class="choice-note">不想现在决定，可以跳过；也可以点工作台右上角「我有问题」先问一句。</p>';
-}
-export function toggleOtherInput(key){
-  var row=$('other-row-'+key); if(!row) return;
-  row.classList.add('on');
-  var input=$('other-input-'+key); if(input) input.focus();
-}
-export function cancelOtherInput(key){
-  var row=$('other-row-'+key); if(row) row.classList.remove('on');
-  var input=$('other-input-'+key); if(input) input.value='';
-}
-export function classifyCustomFlow(text,kind){
-  var t=(text||'').trim();
-  if(t.length<3||/^(不知道|没想好|随便|其他|都行)$/.test(t)) return {kind:'clarify',message:'这句话还不够具体。请补充你希望采用的做法、关注的指标或想调整的条件。'};
-  if(kind==='model'&&/平均数|直接画图|只用Excel|凭经验|随机猜/.test(t)) return {kind:'unsuitable',message:'这个做法不能完整表达目标函数和约束，难以支撑后续求解。建议改用当前推荐方案，或补充决策变量、目标和约束后再判断。'};
-  if(kind==='figure'&&/视频|音频|代码文件|数据表$/.test(t)) return {kind:'unsuitable',message:'这不是可直接放入论文正文的图片。可以先把数据生成曲线图、热力图或对比图，再加入论文。'};
-  return {kind:'suitable',message:'这个想法可行，我会把它作为本节点的自定义决定，并同步到后续代码、结果解读或论文中。'};
-}
-export function submitOtherInput(key){
-  var gate=FLOW_GATE;
-  if(!gate||gate.key!==key) return;
-  var input=$('other-input-'+key), text=input?input.value.trim():'';
-  if(!text){ toast('请先输入你的想法'); return; }
-  var verdict=classifyCustomFlow(text,gate.kind||'general');
-  pushMsg({who:'me',html:esc(text)},mkey());
-  if(verdict.kind==='clarify'){
-    pushMsg({who:'ai',html:'<h4>还需要再说明一点</h4><p>'+esc(verdict.message)+'</p>'},mkey());
-    if(input){ input.value=''; input.focus(); }
-    return;
-  }
-  if(verdict.kind==='unsuitable'){
-    pushMsg({who:'ai',html:'<h4>这个选择暂时不合适</h4><p>'+esc(verdict.message)+'</p>'},mkey());
-    if(input){ input.value=''; input.focus(); }
-    return;
-  }
-  var box=$('gate-'+key); if(box){ var bs=box.querySelectorAll('.abtn'); for(var i=0;i<bs.length;i++) bs[i].classList.add('used'); }
-  FLOW_PREFS[gate.pref||gate.key]=text;
-  FLOW_GATE=null;
-  pushMsg({who:'ai',html:'<h4>自定义内容已采用</h4><p>'+esc(verdict.message)+'</p>'},mkey());
-  thinking(function(){ (gate.onCustom||continueAfterFlow)(text); });
-}
-export function pushFlowGate(gate){
-  gate=gate||{}; gate.key=gate.key||('g'+SEQ+'_'+(FLOW_HISTORY.length+1));
-  FLOW_GATE=gate; FLOW_PAUSED=false;
-  if(gate.phase) setPhase(gate.phase); else setPhase('interaction');
-  var qstep=QUIZ[qi]&&QUIZ[qi].step;
-  var node={who:'ai',step:gate.step===undefined?(qstep===undefined?0:qstep):gate.step,key:gate.key,
-    html:gate.html+(gate.compare||'')+(gate.note||''),acts:[]};
-  node.html+=flowGateHTML(gate);
-  var key=pushMsg(node,gate.key);
-  gate.messageKey=key;
-  if(!gate._historyRecorded){
-    gate._historyRecorded=true;
-    rememberFlow(gate.label||gate.key,function(){ pushFlowGate(gate); });
-  }
-  applyChips([],gate.hint||'点一个选项即可继续，也可以跳过');
-  return key;
-}
-export function restoreFlowGate(){
-  if(!FLOW_GATE){ toast('当前没有可调整的人工决策'); return; }
-  /* 重新渲染一张可操作的卡片，避免回退后仍停留在已用状态的旧按钮上 */
-  pushFlowGate(FLOW_GATE);
-}
-export function chooseFlow(key,index){
-  var gate=FLOW_GATE;
-  if(!gate||gate.key!==key) return;
-  var opt=gate.options[index]; if(!opt) return;
-  var box=$('gate-'+key); if(box){ var bs=box.querySelectorAll('.abtn'); for(var i=0;i<bs.length;i++) bs[i].classList.add('used'); }
-  FLOW_PREFS[gate.pref||gate.key]=opt.value||opt.t;
-  pushMsg({who:'me',html:esc(opt.t)},mkey());
-  FLOW_GATE=null;
-  thinking(function(){ (opt.run||function(){continueAfterFlow();})(); });
-}
-export function skipFlow(key){
-  var gate=FLOW_GATE;
-  if(!gate||gate.key!==key) return;
-  var box=$('gate-'+key); if(box){ var bs=box.querySelectorAll('.abtn'); for(var i=0;i<bs.length;i++) bs[i].classList.add('used'); }
-  FLOW_PREFS[gate.pref||gate.key]='skipped';
-  pushMsg({who:'me',html:'跳过这一步'},mkey());
-  FLOW_GATE=null;
-  thinking(function(){ (gate.onSkip||continueAfterFlow)(); });
-}
-export function continueAfterFlow(){
-  if(phase==='needUnderstanding') return doAnalysis();
-  if(phase==='needCompare') return askParameter();
-  if(phase==='needParameter') return pushLab();
-  if(phase==='needResultAngle') return askSatisfaction();
-  if(phase==='needSatisfaction') return finishResultDecision('满意');
-  if(phase==='needPaperStyle') return askFigureSelection();
-  if(phase==='needFigureSelection') return doPaper();
-  setPhase(phase);
-}
-export function openQuestionPause(){
-  if(!state.workTitle){ toast('进入工作台后可以随时提问'); return; }
-  if(FLOW_PAUSED){ toast('流程已经暂停，可以直接输入问题'); return; }
-  FLOW_PAUSE_PHASE=phase; FLOW_PAUSED=true;
-  pushMsg({who:'ai',html:'<h4>流程已暂停</h4><p>你可以直接在下方输入一个问题，我会先回答，不会推进当前步骤。回答完后，点「继续当前流程」或点击原来的选项即可。</p>',acts:[{t:'继续当前流程',f:'resumeQuestionPause()',cls:'pri',ico:IC_OK}]},mkey());
-  applyChips(['这一步为什么这样做','请解释当前模型','继续当前流程'],'当前只回答问题，不推进流程');
-  setPhase('interaction');
-}
-export function resumeQuestionPause(){
-  FLOW_PAUSED=false;
-  pushMsg({who:'me',html:'继续当前流程'},mkey());
-  if(FLOW_GATE) restoreFlowGate();
-  else { setPhase(FLOW_PAUSE_PHASE||'intro'); applyChips([],'可以继续输入或点击上一步'); }
-  FLOW_PAUSE_PHASE=null;
-}
-export function backToPreviousDecision(){
-  if(FLOW_HISTORY.length<2){ toast('还没有上一个可回退的人工决策'); return; }
-  FLOW_HISTORY.pop();
-  var prev=FLOW_HISTORY[FLOW_HISTORY.length-1];
-  if(!prev||!prev.restore){ toast('当前节点暂时不能回退'); return; }
-  pushMsg({who:'me',html:'回到「'+esc(prev.label)+'」重新调整'},mkey());
-  thinking(prev.restore);
-}
-/* 顶部进度条：当前步高亮；已走过的步可点击回退重做 */
 export function renderSteps(cur){
   curStep=cur;
   var el=$('w-steps'); if(!el) return;
@@ -1671,71 +1533,10 @@ export function renderSteps(cur){
     var cls = i<cur?'done':(i===cur?'now':'');
     var can = i<=cur;
     return (i?'<span class="step-line"></span>':'')+
-      '<span class="step '+cls+(can?' clickable':'')+'"'+
-      (can?' onclick="jumpStep('+i+')" title="点击回到这一步重新调整"':'')+
       '><span class="n">'+(i<cur?'✓':(i+1))+'</span>'+s+'</span>';
   }).join('');
 }
 /* 回退：重新走某一步（只允许回到已经走过的步） */
-export function jumpStep(i){
-  if(i===5){
-    if(phase!=='needPaper'&&phase!=='done'){ toast('四个问题都完成后才能生成论文'); return; }
-    pushMsg({who:'me',html:'回到「论文」这一步'},mkey());
-    thinking(doPaper); return;
-  }
-  if(i===0){
-    pushMsg({who:'me',html:'回到「全局分析」，我想再看一遍'},mkey());
-    qi=0; pickRound=1; pendingPick=null; pickedMap={};
-    thinking(doGlobal); return;
-  }
-  var target=i-1;
-  if(target>qi){ toast('这一步还没走到，先按顺序往下推进'); return; }
-  if(target===qi && phase!=='done'){ toast('已经在问题'+QUIZ[qi].cn+'了'); return; }
-  qi=target; pickRound=1; pendingPick=null; pickedMap={};
-  pushMsg({who:'me',html:'回到「问题'+QUIZ[qi].cn+'」重新做一遍'},mkey());
-  thinking(doAnalysis);
-}
-/* 跳过：用户主动跳过当前这一步 */
-export function skipStep(v){
-  v=v||'';
-  /* 明确点名"跳过问题X" → 直接进入下一问 */
-  if(/跳过/.test(v) && /问题[一二三四1-4]/.test(v)){
-    thinking(function(){ advanceQuestion(true); });
-    return;
-  }
-  if(phase==='needAnalysis'){
-    pushMsg({who:'me',html:'跳过问题'+QUIZ[qi].cn+'，直接进入下一问'},mkey());
-    thinking(function(){ advanceQuestion(true); }); return;
-  }
-  if(phase==='needPicks'){
-    pushMsg({who:'me',html:'跳过模型推荐，直接用最推荐的方案'},mkey());
-    thinking(function(){
-      doPicks();
-      setTimeout(function(){ if(pendingPick) choosePick(pendingPick.key,0); },1300);
-    }); return;
-  }
-  if(phase==='picking'){
-    var node=pendingPick; if(!node) return;
-    pushMsg({who:'me',html:'跳过选择，直接用方案 A（最推荐）'},mkey());
-    thinking(function(){ choosePick(node.key,0); }); return;
-  }
-  if(phase==='needCompare'){
-    pushMsg({who:'me',html:'不用对比，直接回到模型选择'},mkey());
-    thinking(function(){ askPickAgain(false); }); return;
-  }
-  if(phase==='lab'){
-    pushMsg({who:'me',html:'跳过这一步'},mkey());
-    /* ~接入改动（2026-10-08）：内置剧本的运行结果已删，跳过就没结果可推 —— 如实说明 */
-    pushMsg({who:'ai',html:analysisMissingHTML('问题'+QUIZ[qi].cn+'的运行结果')},mkey()); return;
-  }
-  if(phase==='needResultAngle'||phase==='needSatisfaction'){
-    pushMsg({who:'me',html:'跳过评价，按满意继续'},mkey());
-    thinking(function(){ finishResultDecision('满意'); }); return;
-  }
-  if(phase==='needPaperStyle'){ pushMsg({who:'me',html:'跳过风格选择，用默认学术风格'},mkey()); thinking(askFigureSelection); return; }
-  if(phase==='needFigureSelection'){ pushMsg({who:'me',html:'跳过图片选择，用默认配图'},mkey()); thinking(doPaper); return; }
-  toast('这一步没有可跳过的内容');
-}
 export function artHTML(a,key){
   var m=ART[a.type];
   return '<button class="acard" id="art-'+key+'" onclick="openArt(\''+a.type+'\',\''+key+'\')">'+
@@ -1745,46 +1546,11 @@ export function artHTML(a,key){
     '<span class="arrow">查看<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>'+
   '</button>';
 }
-export function picksHTML(node){
-  return '<div class="picks" id="picks-'+node.key+'">'+node.picks.map(function(o,i){
-    return '<button class="pick" id="pick-'+node.key+'-'+i+'" onclick="choosePick(\''+node.key+'\','+i+')">'+
-      '<span class="pk">'+String.fromCharCode(65+i)+'</span>'+
-      '<span class="pb"><b>'+esc(o.name)+'</b><s>'+esc(o.desc)+'</s><em>'+esc(o.note)+'</em></span>'+
-      '<span class="pgo">选它</span>'+
-    '</button>';
-  }).join('')+'</div>'+
-  '<div class="pick-extra">'+
-  '<div class="other-row on" style="display:flex"><input id="custom-model-input-'+node.key+'" type="text" placeholder="输入你想要的模型……">'+
-  '<button class="abtn pri" onclick="submitCustomModel(\''+node.key+'\')">使用它</button></div></div>';
-}
-export function submitCustomModel(key){
-  var node=pendingPick;
-  if(!node||node.key!==key) return;
-  var input=$('custom-model-input-'+key), text=input?input.value.trim():'';
-  if(!text){toast('请先输入你想要的模型');return;}
-  var verdict=classifyCustomFlow(text,'model');
-  pushMsg({who:'me',html:'我想用：<span class="kv">'+esc(text)+'</span>'},mkey());
-  if(verdict.kind==='clarify'||verdict.kind==='unsuitable'){
-    pushMsg({who:'ai',html:'<h4>'+(verdict.kind==='clarify'?'请再补充一点':'这个模型暂时不合适')+'</h4><p>'+esc(verdict.message)+'</p>'},mkey());
-    if(input){input.value='';input.focus();}
-    return;
-  }
-  pendingPick=null; pickedMap[key]='custom'; SELECTED_PICK={key:key,index:-1,name:text};
-  FLOW_GATE=null;   /* 关闭可能还开着的「模型对比」询问 */
-  pushMsg({who:'ai',html:'<h4>已采用自定义模型：'+esc(text)+'</h4><p>'+esc(verdict.message)+'</p><p class="next">下一步：设定参数并在当前页面运行代码。</p>'},mkey());
-  thinking(function(){askParameter();});
-}
-/* 消息下方的操作按钮（用户点了才发生事，AI 不替用户做决定） */
 export function actsHTML(node,key){
   if(!node.acts||!node.acts.length) return '';
   return '<div class="acts" id="acts-'+key+'">'+node.acts.map(function(b,i){
     return '<button class="abtn '+(b.cls||'gh')+'" id="abtn-'+key+'-'+i+'" onclick="'+b.f+'">'+b.ico+esc(b.t)+'</button>';
   }).join('')+'</div>';
-}
-export function usedActs(key){
-  var box=$('acts-'+key); if(!box) return;
-  var bs=box.querySelectorAll('.abtn');
-  for(var i=0;i<bs.length;i++) bs[i].classList.add('used');
 }
 export function fileChipsHTML(names){
   return '<div class="frecv">'+names.map(function(n){
@@ -1795,7 +1561,6 @@ export function msgHTML(m,key){
   var isMe=(m.who==='me');
   return '<div class="msg '+(isMe?'me':'ai')+'">'+
     '<div class="bubble"><div class="txt">'+m.html+'</div>'+
-    (m.picks?picksHTML(m):'')+
     actsHTML(m,key)+
     (m.arts?'<div class="arts">'+m.arts.map(function(a,i){
         if(a.type===m.auto) a.autoBadge=true;
@@ -1827,27 +1592,6 @@ export function autoOpenArt(m,key){
     }
   }
 }
-export function applyChips(list,hint){
-  var box=$('work-chips'); if(!box) return;
-  var arr=(list||[]).slice();
-  /* ~接入改动（2026-10-09）：调用方没给按钮时，按当前阶段补一组「规范指令」按钮。
-     点按钮 = 发一句规范指令文本，与用户手打关键字走同一条判据（见 userTurn）。 */
-  if(!arr.length) arr=intentChips(phase,qi);
-  /* 每一步都给一个"跳过"入口 */
-  var sk=null;
-  if(phase==='needAnalysis')      sk='跳过问题'+QUIZ[qi].cn+'，直接进入下一问';
-  else if(phase==='needPicks'||phase==='picking') sk='跳过模型推荐，直接用最推荐的方案';
-  else if(phase==='lab')          sk='跳过这一步，直接用预设结果继续';
-  else if(phase==='needResultAngle'||phase==='needSatisfaction') sk='跳过评价，按满意继续';
-  else if(phase==='needPaperStyle')   sk='跳过风格选择，用默认学术风格';
-  else if(phase==='needFigureSelection') sk='跳过图片选择，用默认配图';
-  if(sk && arr.indexOf(sk)<0) arr.push(sk);
-  var h='<span class="whint"><i></i>'+esc(hint||'可以让 AI 做')+'</span>';
-  arr.forEach(function(t){
-    h+='<button class="chip" onclick="quickSay(\''+t.replace(/\\/g,'\\\').replace(/'/g,'')+'\')">'+esc(t)+'</button>';
-  });
-  box.innerHTML=h;
-}
 export function thinking(cb){
   var el=document.createElement('div');
   el.className='msg ai';
@@ -1856,9 +1600,33 @@ export function thinking(cb){
   scrollBottom();
   setTimeout(function(){ el.remove(); cb(); scrollBottom(); },820);
 }
+/** 开题气泡的正文：题面 + 这次交了什么文件（~接入改动 2026-10-12） */
+function submitBriefHTML(title){
+  var h='<span class="ub-title">'+esc(title||'（未命名题目）')+'</span>';
+  var H=getAnalysisHooks();
+  var list=(H&&H.heldList)?(H.heldList('home')||[]):[];
+  var prob=[],data=[];
+  for(var i=0;i<list.length;i++){
+    if(list[i].kind==='problem') prob.push(list[i].name); else data.push(list[i].name);
+  }
+  if(prob.length||data.length){
+    h+='<div class="ub-files">'+submitChipsHTML('题目',prob)+submitChipsHTML('附件',data)+'</div>';
+  }else{
+    h+='<div class="ub-none">未提交文件</div>';
+  }
+  return h;
+}
+function submitChipsHTML(kind,names){
+  var h='';
+  for(var i=0;i<names.length;i++){
+    h+='<span class="fchip">'+IC_FILE+'<span><b>'+esc(names[i])+'</b><span> · '+kind+'</span></span></span>';
+  }
+  return h;
+}
 export function startWork(title,fromDetail){
   state.workTitle=title||'新题目';
   workSessionBegin(!!fromDetail);   /* ~接入改动：登记一条工作台任务（任务仓） */
+  railGateReset();   /* ~接入改动（2026-10-12）：开新题时右栏不能留着上一条任务的闸门 */
   $('w-title').textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
   $('w-tag').textContent=fromDetail?'2026 真题复现':'新题目';
   workHost().innerHTML='';
@@ -1875,7 +1643,8 @@ export function startWork(title,fromDetail){
   var up=isDemo
     ? '（已上传题目及附件）<br><b>2026 国赛 C 题</b>：微网与外部电网的电力调控策略。<br>附件1.xlsx（144 个时段的电价 / 小区负载 / 光伏预测）、附件2.xlsx（2025 全年逐日实际负载与光伏）、附件3.xlsx（0:00 / 6:00 / 12:00 / 18:00 四时刻预报）、附件4.xlsx（全年分时电价）。'
     : '（题目已上传）<br>'+esc(state.workTitle);
-  /* ~接入改动：这条用户消息记的是「用户干了什么」，不是一条系统回执 */
+  /* ~接入改动：这条用户消息记的是「用户干了什么」+「交了什么文件」，不是一条系统回执 */
+  if(!isDemo) up=submitBriefHTML(state.workTitle);
   up=(fromDetail?'在平台复现一遍':'开始演易')+'<br>'+up;
   pushMsg({who:'me',html:up},mkey());
   /* ~接入改动（2026-10-08）：开场白只认智能体的全局分析产出，内置剧本已删 */
@@ -1887,1006 +1656,32 @@ export function startWork(title,fromDetail){
   realChannelsReset();
   /* ~接入改动：有真实通道的题目先读题再走流程；其余题目行为不变。
      动画与对话并行跑（不阻塞对话），进度在右下角小浮窗里 */
-  analysisBoot(state.workTitle,!!fromDetail,function(){ thinking(doGlobal); animationBoot(); });
+  /* ~接入改动（2026-10-12）：进工作台只发**一条** run（智能体全权驱动）。
+     过去这里 cb 里还要接着走（全局分析 / 题意确认 / 逐问分析）那套脚本，
+     现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。
+     动画那条真通道照旧并行挂上（它是平台能力，不是对话）。 */
+  analysisBoot(state.workTitle,!!fromDetail,function(){ animationBoot(); });
 }
 /* 第一层：全局分析（演示一） */
-export function doGlobal(){
-  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
-  var isDemo=!!(p&&p.demo);
-  /* ~接入改动（2026-10-08）：开场白只认智能体的全局分析产出，内置剧本已删 */
-  renderSteps(0);
-  /* ~接入改动（2026-10-08）：全局分析只认智能体的实时产出 —— 内置剧本已删，
-     拿不到就如实说明，不拿写死内容冒充 */
-  var m0Real=analysisSlice('global',0);
-  if(!m0Real){
-    pushMsg({who:'ai',html:analysisMissingHTML('全局分析')},mkey());
-    setTimeout(askUnderstanding,500);
-    return;
-  }
-  var k=pushMsg(m0Real,mkey());
-  autoOpenArt(m0Real,k);
-  setTimeout(askUnderstanding,500);
-}
-/* 用户按下发送：AI 才往前走一步 */
 export function sendInWork(){
   var ta=$('work-input');
   var v=ta.value.trim();
   if(!v){ toast('和 AI 说一句话，它才会继续下一步'); return; }
   ta.value=''; ta.style.height='auto';
   pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>')},mkey());
-  thinking(function(){ userTurn(v); });
+  /* ~接入改动（2026-10-12）：不再插一条 820ms 的假思考气泡 —— 后端事件流
+     自己会画思考折叠条与转圈，多插一条只会显得卡顿 */
+  userTurn(v);
 }
-export function quickSay(t){ $('work-input').value=t; sendInWork(); }
-export function pushFlowAnswer(html,label){
-  pushMsg({who:'ai',html:html+NEXT_TAIL},mkey());
-  if(label) rememberFlow(label,function(){ restoreFlowGate(); });
-}
-export function nudge(html){ pushMsg({who:'ai',html:html},mkey()); }
-
-/* ---------- 判断：这是"随口问一句"还是要推进流程 ---------- */
-export function isQuestion(v){
-  return /[?？]|什么|为什么|怎么|怎样|如何|解释|讲一下|讲讲|介绍|意思|定义|吗|呢|能不能|是不是|举例|区别|关系|相关|多少|哪些|请问|能否/.test(v);
-}
-export function wantsAdvance(v){
-  return /继续|下一步|开始|进入|往下|接着|可以了|来吧|走吧|就这样|没问题|跑完|已上传|上传|推荐|候选|模型|分析|^ok$|^OK$/.test(v);
-}
-/* 无关问题：答完补一句"如果你准备好了，我们可以继续下一步" */
-export function offTopicAnswer(v){
-  if(/演示|动画|可视化/.test(v))
-    return '<h4>关于可视化演示</h4><p>这套流程一共 5 张演示：全局分析一张，四个问题各一张。演示<b>按流程逐步生成</b> —— 走到哪一步才生成哪一步，没走到的步骤不会出现在列表里；生成的演示讲清楚这一步在算什么、关键量怎么变化，可以直接用于答辩。</p>';
-  if(/论文|摘要|结构|排版/.test(v))
-    return '<h4>关于论文</h4><p>四个问题都完成后生成，结构是：摘要 → 问题重述 → 假设与符号说明（含单位列）→ 数据分析 → 四问模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录。</p>';
-  if(/α|θ|裕量|参数|超参|取多少/.test(v))
-    return '<h4>关于参数</h4><p><b>安全裕量 α</b>：把预测负载上抬 α 后再做计划，用来对冲 5 倍紧急购电的风险，网格搜索的最优值在问题二为 0.02、问题三为 0.01、波动电价下回到 0.02。<b>调整触发阈值 θ</b>：预计节省超过 θ 才真正提交修正，最优取 20 元。这类参数建议都做一遍网格搜索，把 U 型曲线放进论文。</p>';
-  if(/数据|附件|文件|表格|相关|相关性/.test(v))
-    return '<h4>关于数据</h4><p>附件1 是典型日 144 个时段的电价 / 负载 / 光伏预测；附件2 是 2025 全年逐日真值；附件3 是四个时刻的光伏预报；附件4 是全年分时电价。所有数据已按 2025 年日历对齐，无缺测。电价与供电缺口呈正相关：缺口越大电价通常越高，这也是问题四要显式建模的地方。</p>';
-  if(/约束|条件|限制/.test(v))
-    return '<h4>关于约束</h4><p>四类约束贯穿四问：功率平衡、储能递推（含 0.9 效率）、安全区间 [1200, 10800] kWh、单时段充放 ≤ 833.33 kWh，以及 0:00 与 24:00 储电量相等。</p>';
-  if(/名词|术语|概念|意思|定义|是什么|叫什么/.test(v))
-    return '<h4>名词解释</h4><ul>'+
-      '<li><b>微网</b>：含光伏、储能与负荷的小型配电系统，可与外部电网交换功率；</li>'+
-      '<li><b>SOC</b>：储能荷电状态，本题即储电量，单位 kWh；</li>'+
-      '<li><b>紧急购电</b>：计划之外的供电缺口，按 5 倍电价结算；</li>'+
-      '<li><b>滚动修正</b>：拿到新预报后重排剩余时段，偏差按双向规则结算；</li>'+
-      '<li><b>安全裕量 α</b>：把预测负载上抬 α 后再做计划，用来对冲缺口风险。</li></ul>';
-  if(/模型|算法|方法|求解|预报|滚动|修正|跳过/.test(v))
-    return '<h4>关于模型</h4><p>四个问题共用一套混合整数线性规划骨架，差别只在"决策时能拿到什么信息"与"偏差怎么结算"。引入额外预报时刻会让总费用下降，但边际收益递减。具体候选方案我会在模型推荐环节列出来，由你选。</p>';
-  if(/环境|包|依赖|安装|import|版本|pip|conda|在线|离线|jupyter|notebook|调试|打断|环境变量/.test(v))
-    return '<h4>关于运行环境</h4><p>平台为这道赛题自动开了一个<b>独立的沙箱</b>（Python '+esc(ENV_PY_VERSION)+'），预装了 <b>'+ENV_BASE_PKGS.length+'</b> 个常用包（numpy / pandas / scipy / matplotlib / scikit-learn / openpyxl / xlrd / tabulate / pulp），所有子问题共用。<br>后续代码 import 别的包（比如 lightgbm）平台会<b>自动补装</b>，你不用手动 pip install。要看当前装了哪些包、运行历史，点对话上方的「环境已就绪」徽章或在运行结果下方点「查看环境信息」。</p>';
-  return '<h4>这个问题我记下了</h4><p>你问的是：'+esc(v)+'。我把它归到这一步的补充说明里，等这一步的产物生成后，会一并写进论文的相关章节。</p>';
-}
-
-/* ---------------- 轻量人工交互节点 ---------------- */
-export function askUnderstanding(){
-  pushFlowGate({
-    key:'understanding-'+SEQ,
-    label:'题意理解确认', pref:'understanding', phase:'needUnderstanding', step:0,
-    html:'<h4>我已理解这道题的核心</h4><p>题目围绕微网、光伏、储能与外部电网之间的调度关系展开：先明确已知数据和约束，再逐问选择模型、运行代码并整理结果。<br>如果理解有偏差，你可以补充。</p>',
-    options:[
-      {t:'理解正确，继续',cls:'pri',ico:IC_OK,run:function(){ doAnalysis(); }},
-      {t:'补充说明',cls:'gh',ico:IC_EDIT,run:function(){
-        pushMsg({who:'ai',html:'<h4>请补充你的理解</h4><p>你可以直接说一句你认为题目最重要的目标、限制条件或数据特点；也可以点下方「跳过补充说明」。</p>'+NEXT_TAIL},mkey());
-        setPhase('understandingSupplement');
-        applyChips(['跳过补充说明'],'补充说明不是必填项');
-      }}
-    ],
-    onSkip:function(){ doAnalysis(); }
-  });
-}
-/* ~接入改动：「关注点」闸门（askFocus）按用户要求整段删除，入口直接进分析 */
-export function modelCompareHTML(q){
-  var rows=(q.picks||[]).map(function(o,i){
-    var scene=o.scene||('适合'+(i===0?'追求稳定复现和全局最优':i===1?'追求更快求解、规模较小的场景':'需要离散状态或随机扩展的场景'));
-    var cost=o.cost||o.note||'需要在精度、速度或解释性之间做取舍';
-    return '<tr><td><b>方案 '+String.fromCharCode(65+i)+'</b><br>'+esc(o.name)+'</td><td>'+esc(scene)+'</td><td>'+esc(o.desc)+'</td><td>'+esc(cost)+'</td></tr>';
-  }).join('');
-  return '<table class="model-compare"><thead><tr><th>方案</th><th>适用场景</th><th>优点</th><th>代价</th></tr></thead><tbody>'+rows+'</tbody></table>';
-}
-export function showModelCompare(){
-  var q=QUIZ[qi];
-  pushMsg({who:'ai',step:q.step,html:'<h4>模型对比</h4><p>我把这几个候选方案放在一起，便于你比较适用场景、优点和代价：</p>'+modelCompareHTML(q)+NEXT_TAIL},mkey());
-  /* 对比只是辅助判断，看完仍要回到候选模型，由用户自己点选 */
-  setTimeout(function(){ askPickAgain(true); },450);
-}
-export function askModelCompare(){
-  var q=QUIZ[qi];
-  pushFlowGate({
-    key:'compare-'+q.key+'-'+pickRound+'-'+SEQ,
-    label:'模型对比', pref:'compare', phase:'needCompare', step:q.step,
-    html:'<h4>要不要我帮你对比这几个模型？</h4><p>对比会把每个方案的适用场景、优点和代价放在一张表里。</p>',
-    options:[
-      {t:'好',value:'yes',cls:'pri',ico:IC_OK,run:showModelCompare},
-      {t:'不用',value:'no',run:function(){ askPickAgain(false); }}
-    ],
-    onSkip:function(){ askPickAgain(false); }
-  });
-}
-/* 对比结束后回到「模型选择」：仍由用户点选，绝不代替选择直接出代码 */
-export function askPickAgain(afterCompare){
-  var q=QUIZ[qi];
-  var live=pendingPick&&!pickedMap[pendingPick.key];
-  /* 点「不用」且候选卡片还在原处：只做引导，不重复堆一份卡片 */
-  if(!afterCompare&&live){
-    pushMsg({who:'ai',step:q.step,html:'<h4>好的，模型由你来定</h4>'+
-      '<p>上面的候选卡片还在 —— 点一张卡片右侧的「选它」，我就按它生成代码；也可以直接在下方的输入框里写你想要的模型。</p>'+NEXT_TAIL},mkey());
-    phase='picking'; setPhase('picking');
-    applyChips([],'点一张卡片右侧的「选它」，AI 不替你选');
-    return;
-  }
-  /* 看完对比：重新展示候选卡片（含自定义输入框），旧卡片置灰 */
-  if(live){
-    var old=$('picks-'+pendingPick.key);
-    if(old){ var ps=old.querySelectorAll('.pick'); for(var n=0;n<ps.length;n++) ps[n].classList.add('dis'); }
-  }
-  pickedMap={}; pickRound++;
-  var node={step:q.step,key:q.key+'_r'+pickRound,
-    html:'<h4>看完对比，你想选哪个模型？</h4>'+
-      '<p>对比帮你判断，具体用哪个仍由你来定。点一张卡片右侧的「选它」，我就按它生成代码；也可以直接在下方的输入框里写你想要的模型。</p>',
-    picks:q.picks||[]};
-  pushMsg(node,mkey());
-  pendingPick=node;
-  phase='picking'; setPhase('picking');
-  applyChips([],'点一张卡片右侧的「选它」，AI 不替你选');
-}
-export function questionHasParams(q){
-  return !!(q && q.step>1);
-}
-export function askParameter(){
-  var q=QUIZ[qi];
-  if(!questionHasParams(q)){
-    FLOW_PREFS.parameter='not_applicable';
-    pushLab();
-    return;
-  }
-  pushFlowGate({
-    key:'parameter-'+q.key+'-'+pickRound+'-'+SEQ,
-    label:'参数设定', pref:'parameter', phase:'needParameter', step:q.step,
-    html:'<h4>这些参数你想调整吗？</h4><p>'+ (q.step===2?'这一问主要调整安全裕量 α。':q.step===3?'这一问同时关注安全裕量 α 和调整触发阈值 θ。':'这一问需要关注波动电价下的安全裕量 α。') +'你可以直接采用演示里的推荐值。</p>',
-    options:[
-      {t:'用默认值',value:'default',cls:'pri',ico:IC_OK,run:function(){ pushLab(); }},
-      {t:'我自己调',value:'self',run:function(){
-        pushMsg({who:'ai',html:'<p>好的，我会保留参数入口，你可以在代码中的参数区修改；当前先按这版代码生成并运行。</p>'+NEXT_TAIL},mkey());
-        pushLab();
-      }},
-      {t:'你帮我调',value:'ai',run:function(){
-        FLOW_PREFS.parameterValue=q.step===3?'α=0.01，θ=20':'α=0.02';
-        pushMsg({who:'ai',html:'<p>我先采用当前问题的推荐参数：<b>'+esc(FLOW_PREFS.parameterValue)+'</b>，并把参数搜索范围保留在代码注释中，便于后续复核。</p>'+NEXT_TAIL},mkey());
-        pushLab();
-      }}
-    ],
-    onSkip:function(){ pushLab(); }
-  });
-}
-export function askResultAngle(){
-  var q=QUIZ[qi];
-  pushFlowGate({
-    key:'result-angle-'+q.key+'-'+SEQ,
-    label:'结果解读角度', pref:'resultAngle', phase:'needResultAngle', step:q.step,
-    html:'<h4>你想让我从哪个角度解读？</h4><p>我会先按你关心的角度整理结果，再请你决定是否进入下一问。</p>',
-    options:[
-      {t:'数值合理性',value:'numeric',run:function(){ showResultReading('numeric'); }},
-      {t:'和已有结果对比',value:'compare',run:function(){ showResultReading('compare'); }},
-      {t:'实际意义',value:'meaning',run:function(){ showResultReading('meaning'); }}
-    ],
-    onSkip:function(){ showResultReading('numeric'); }
-  });
-}
-export function askSatisfaction(){
-  var q=QUIZ[qi];
-  pushFlowGate({
-    key:'satisfaction-'+q.key+'-'+SEQ,
-    label:'结果满意度', pref:'satisfaction', phase:'needSatisfaction', step:q.step,
-    html:'<h4>这个结果你满意吗？</h4><p>如果只是想保留意见，可以选“一般”继续；如果结果确实需要重做，再回到调整或换模型。</p>',
-    options:[
-      {t:'满意',value:'satisfied',cls:'pri',ico:IC_OK,run:function(){ finishResultDecision('满意'); }},
-      {t:'一般',value:'acceptable',run:function(){ finishResultDecision('一般'); }},
-      {t:'不满意，重做',value:'redo',cls:'gh',ico:IC_WARN,run:function(){ finishResultDecision('不满意，重做'); }}
-    ],
-    onSkip:function(){ finishResultDecision('满意'); }
-  });
-}
-export function finishResultDecision(choice){
-  FLOW_PREFS.satisfaction=choice;
-  if(choice==='不满意，重做') return actAdjust();
-  if(choice==='一般'){
-    pushMsg({who:'ai',html:'<p>我先记录你的保留意见，继续保留当前结果，并在论文中标注需要进一步复核的地方。</p>'+NEXT_TAIL},mkey());
-  }
-  actNext();
-}
-/* ---------- 论文风格选择（结构按建模规范固定，不再让用户选） ---------- */
-export function askPaperStyle(){
-  pushFlowGate({
-    key:'paper-style-'+SEQ,
-    label:'论文风格', pref:'paperStyle', phase:'needPaperStyle', step:5,
-    html:'<h4>论文初稿用哪种风格来写？</h4>'+
-      '<p>论文结构按数学建模规范固定：摘要 → 问题重述 → 假设与符号说明 → 数据分析 → 四问的模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录。你要选的是<b>行文风格</b>：</p>'+
-      '<div class="style-list">'+
-        '<div class="style-item"><b>学术严谨型</b><span>适合正式论文、期刊投稿</span>'+
-        '<p>示例：本文以微网日运行成本最小化为目标，构建含储能充放电与购电决策的混合整数线性规划模型，经分支定界法求解，得全年最优购电成本 35126.95 元。</p></div>'+
-        '<div class="style-item"><b>简洁清晰型</b><span>适合快速阅读、汇报展示</span>'+
-        '<p>示例：模型算下来，全年购电成本 35126.95 元，比不做储能调度低约 8% —— 主要来自"低谷充电、高峰放电"的价差套利。</p></div>'+
-        '<div class="style-item"><b>竞赛实战型</b><span>适合数学建模竞赛、答辩</span>'+
-        '<p>示例：针对问题一，我们抓住"分时电价 + 储能约束"两个关键，建立 MILP 模型并求解，全年购电成本 35126.95 元；灵敏度分析表明结论对参数扰动稳健。</p></div>'+
-      '</div>',
-    options:[
-      {t:'学术严谨型',value:'academic',cls:'pri',run:function(){ askFigureSelection(); }},
-      {t:'简洁清晰型',value:'concise',run:function(){ askFigureSelection(); }},
-      {t:'竞赛实战型',value:'contest',run:function(){ askFigureSelection(); }}
-    ],
-    onSkip:function(){ askFigureSelection(); },
-    onCustom:function(){ askFigureSelection(); }
-  });
-}
-/* ---------- 论文图片：AI 列图，用户勾选 ---------- */
-export let FIGURE_CAND =[
-  {id:'f1',name:'电价—购电量—光伏—负载时序图',src:'来自问题一的数据分析：一天内电价、购电、光伏出力与负载的联动关系'},
-  {id:'f2',name:'储能 SOC 全天轨迹',src:'来自问题一的求解结果：荷电状态在上下限之间的充放过程'},
-  {id:'f3',name:'计划购电与实际购电对比',src:'来自问题二的滚动修正：预测偏差如何被逐时段纠正'},
-  {id:'f4',name:'全年日购电费用热力图',src:'来自问题二的求解结果：365 天费用的季节与时段分布'},
-  {id:'f5',name:'计划 / 修正 / 实际三条曲线',src:'来自问题三的双向结算：三条口径的电量与费用差异'},
-  {id:'f6',name:'分时电价与预测带宽',src:'来自问题四的电价预测：预测区间随时间的收窄与放宽'},
-  {id:'f7',name:'安全裕量 α 的 U 型曲线',src:'来自灵敏度分析：成本随 α 先降后升，最优区间在谷底'},
-  {id:'f8',name:'紧急购电倍数 3 → 10 对比',src:'来自灵敏度分析：倍数提高后策略与总费用的变化'}
-];
-export function figurePickHTML(key){
-  var rows=FIGURE_CAND.map(function(f,i){
-    return '<label class="paper-figure">'+
-      '<input type="checkbox" id="fig-'+key+'-'+f.id+'" checked>'+
-      '<span><b>图'+(i+1)+'：'+esc(f.name)+'</b><br><span style="font-size:12px;color:var(--ink-3)">'+esc(f.src)+'</span></span>'+
-    '</label>';
-  }).join('');
-  return '<div class="paper-figures">'+rows+'</div>';
-}
-export function toggleAllFigures(key,checked){
-  FIGURE_CAND.forEach(function(f){
-    var el=$('fig-'+key+'-'+f.id);
-    if(el) el.checked=checked;
-  });
-}
-export function askFigureSelection(e){
-  var key='figure-'+SEQ;
-  var gate={key:key, kind:'figure', label:'论文图片选择', pref:'figures',
-    phase:'needFigureSelection', step:5,
-    html:'<h4>哪些图要放进论文正文？</h4>'+
-      '<p>下面是这道题已经生成的全部图片，每张配了一句说明。勾选的放进正文，取消的仍保留在附录与支撑材料里。</p>'+
-      figurePickHTML(key),
-    onSkip:function(){ FLOW_PREFS.figures=[]; doPaper(); },
-    onCustom:function(){ doPaper(); }};
-  FLOW_GATE=gate;
-  var node={who:'ai',step:5,key:key,
-    html:gate.html+
-      '<div class="acts flow-gate" id="gate-'+key+'">'+
-        '<button class="abtn pri" onclick="confirmFigureSelection(\''+key+'\')">'+IC_OK+'就用这些图，生成论文</button>'+
-        '<button class="abtn gh" onclick="toggleAllFigures(\''+key+'\',true)">全选</button>'+
-        '<button class="abtn gh" onclick="toggleAllFigures(\''+key+'\',false)">全不选</button>'+
-        '<button class="abtn gh other-btn" onclick="toggleOtherInput(\''+key+'\')">其他，我自己写</button>'+
-        '<button class="abtn gh" onclick="skipFlow(\''+key+'\')">跳过</button>'+
-      '</div>'+
-      otherInputHTML({key:key})+
-      '<p class="choice-note">默认全部勾选；也可以用「其他，我自己写」描述你想要的配图。</p>'};
-  var mk=pushMsg(node,key); gate.messageKey=mk;
-  rememberFlow('论文图片选择',function(){ askFigureSelection(); });
-  applyChips([],'勾选你想要的图，然后点「就用这些图，生成论文」');
-  setPhase('needFigureSelection');
-  return mk;
-}
-/* 读取勾选结果；若页面上找不到勾选框（例如无 DOM 环境）则退回全选 */
-export function readFigurePicks(key){
-  var picked=[], found=0;
-  FIGURE_CAND.forEach(function(f){
-    var el=$('fig-'+key+'-'+f.id);
-    if(el){ found++; if(el.checked) picked.push(f.name); }
-  });
-  if(!found) return FIGURE_CAND.map(function(f){ return f.name; });
-  return picked;
-}
-export function confirmFigureSelection(key){
-  if(!FLOW_GATE||FLOW_GATE.key!==key) return;
-  var box=$('gate-'+key); if(box){ var bs=box.querySelectorAll('.abtn'); for(var i=0;i<bs.length;i++) bs[i].classList.add('used'); }
-  var picked=readFigurePicks(key);
-  FLOW_PREFS.figures=picked;
-  pushMsg({who:'me',html:esc(picked.length?('我选了 '+picked.length+' 张图：'+picked.join('、')):'先不放图')},mkey());
-  FLOW_GATE=null;
-  thinking(function(){ doPaper(picked); });
-}
-/* 依据用户在论文风格 / 图片勾选上的选择动态拼装论文节点 */
-export function buildPaperNode(picked){
-  picked=picked||FLOW_PREFS.figures||[];
-  var names=picked.length?picked:FIGURE_CAND.slice(0,5).map(function(f){ return f.name; });
-  var pages=18+Math.round(names.length*1.5);
-  var styleMap={academic:'学术严谨型',concise:'简洁清晰型',contest:'竞赛实战型'};
-  var ps=FLOW_PREFS.paperStyle;
-  var psWord=styleMap[ps]||((ps&&String(ps).length>2)?('自定义（'+ps+'）'):'学术严谨型');
-  var tabWord=(names.length>=6?'8':'6')+' 张';
-  var html='<h4>四个问题全部完成，论文初稿已生成</h4>'+
-    '<p>共约 '+pages+' 页，含 <b>图 '+names.length+' 张</b>、表 '+tabWord+'，全文按<b>'+esc(psWord)+'</b>风格撰写。结构遵循数学建模论文规范：摘要 → 问题重述 → 假设与符号说明 → 数据分析 → 四问的模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录。</p>'+
-    '<p>正文图片：'+names.map(function(x){ return '<span class="kv">'+esc(x)+'</span>'; }).join(' / ')+'。</p>'+
-    '<p>摘要里已经写入关键数字：<span class="kv">59482.70 kWh</span> / <span class="kv">35126.95 元</span> / <span class="kv">1369.18 万元</span> / <span class="kv">1535.07 万元</span> / <span class="kv">1471.70 万元</span> / <span class="kv">1787.47 万元</span>。</p>'+
-    '<p>这些结果都来自你在本页运行得到的输出；我只负责整理、成图与成文，不会替你改动原始数据。你可以下载后修改，也可以继续让我改。</p>';
-  return {step:5,html:html,
-    arts:[AR('paper','论文初稿 v1 · 约 '+pages+' 页','含图 '+names.length+' 张 / 表 '+tabWord),
-          AR('code','完整代码包','main.py + model_q2~q4.py + 数据预处理')],
-    auto:'paper',
-    chips:PAPER_CHIPS};
-}
-
-/* ==================== 主流程：按当前阶段推进 ==================== */
+/* ~接入改动（2026-10-12）：对话区不再有写死的分支树。
+   你说一句，就原样交给智能体：它自己决定是回答、是接着做，还是反过来问你。
+   它问你时走平台的真闸门（ui_form_advanced / ui_gate）—— 前端画的写死选择卡已删。 */
 export function userTurn(v){
-  if(FLOW_PAUSED){
-    if(/继续当前流程|继续流程|继续$/.test(v)){ resumeQuestionPause(); return; }
-    replySide(offTopicAnswer(v)+NEXT_TAIL,null);
-    return;
-  }
-  if(phase==='understandingSupplement'){
-    FLOW_PREFS.understandingNote=v;
-    pushMsg({who:'ai',html:'<h4>补充说明已记下</h4><p>我会按你的补充修正题意理解，并在后续分析、模型假设和论文问题重述中保持一致。</p>'+NEXT_TAIL},mkey());
-    /* 补充说明后仍需先产出全局分析，再询问关注点 */
-    setTimeout(doGlobal,650); return;
-  }
-  /* ① 意图路由（~接入改动 2026-10-09）：把这句话分成三类 ——
-        · 无关话题 → 一句话拒答并拉回题目（不烧模型调用）
-        · 题目相关问答 → 交给智能体答（限题目相关，细筛在它那边）
-        · 流程指令 → 落到下面既有的按阶段分流里
-     判据是纯函数（utils/analysis/intent.ts）；指令卡按钮发的是同一套规范
-     指令文本，所以点按钮与手打关键字走的是同一条路。 */
-  var it=parseIntent(v);
-  if(phase!=='adjust' && it.kind==='offtopic'){
-    replySide(OFFTOPIC_REPLY+NEXT_TAIL,null);
-    return;
-  }
-  /* 原型那句「要推进流程」的老口径（wantsAdvance）只对**不像问句**的话生效：
-     带问号 / 疑问词的，即使命中「模型 / 分析 / 推荐 / 数据」这类流程词，也先当
-     题目相关问答 —— 否则「这道题该用什么模型？」会被当成「开始分析」推进。 */
-  if(phase!=='adjust' && it.kind==='question' && !(wantsAdvance(v)&&!isQuestion(v))){
-    intentAsk(v);
-    return;
-  }
-  /* ② 旁路请求：不改变主流程，回答完停在原地 */
-  if(/可视化|图表|出图|画图|画一张/.test(v)){
-    replySide('<h4>已补充可视化输出</h4><p>新增三张图：典型日负载与光伏曲线（春分 / 夏至 / 秋分 / 冬至）、全年日电量热力图、储能 SOC 与分时电价三联图，均为 300 dpi 可直接放进论文。</p>'+NEXT_TAIL,
-      [AR('animation','新增可视化','3 张结果图 · 300 dpi','2')]);
-    return;
-  }
-  if(/导出|下载/.test(v)){
-    replySide('<h4>已导出</h4><p>交付包包含：论文初稿 .docx、main.py 与 model_q2~q4.py、result1 / result2 / result3 / result4-2 / result4-3.xlsx、全部结果图（300 dpi）。</p>'+NEXT_TAIL,null);
-    toast('交付包已准备（演示）');
-    return;
-  }
-  if(/MATLAB|Julia|转一下|转成/.test(v)){
-    replySide('<h4>已转译</h4><p>代码已转译为 MATLAB 版本，储能递推与充放互斥部分改用 <span class="mono">intlinprog</span> 实现，变量与约束数量保持一致，数值差异在 1e-6 量级以内。改完在当前页面重新跑一遍即可。</p>'+NEXT_TAIL,
-      [AR('code','main.m · MATLAB 版本','含注释对照')]);
-    return;
-  }
-  if(/求解器|Gurobi|CPLEX/.test(v)){
-    replySide('<h4>求解器已切换</h4><p>改用 Gurobi 后同一模型求解耗时从 4.18 s 降到 0.71 s。你可以在当前页面跑一遍，把两份结果放在一起对比目标函数是否一致。</p>'+NEXT_TAIL,
-      [AR('code','main_gurobi.py · 切换求解器','版本号与安装方式已写在注释')]);
-    return;
-  }
-  if(/灵敏度|稳健|稳健性/.test(v)){
-    replySide('<h4>灵敏度方案已给出</h4><p>建议扫三个方向：① 储能下限 1200 → 1500 kWh；② 紧急购电倍数 3 → 10；③ 安全裕量 α 的 U 型曲线。跑完把结果传回来，我帮你整理成论文里的一节。</p>'+NEXT_TAIL,null);
-    return;
-  }
-  /* ③ 跳过当前步 */
-  if(/跳过|略过|不用了|先不做/.test(v) && !/不跳过/.test(v)){ return skipStep(v); }
-
-  /* ④ 按阶段分流 */
-  if(phase==='needAnalysis'||phase==='intro') return doAnalysis();
-  if(phase==='needPicks')    return doPicks();
-  if(phase==='picking'){
-    return nudge('<h4>这一步需要你拍板</h4><p>上面几条候选方案都能走通，差别在严谨程度、求解速度与可扩展性。请点其中一张卡片右侧的「选它」，我就按它生成代码 —— <b>模型由你选，AI 不替你决定</b>。</p>'+NEXT_TAIL);
-  }
-  if(phase==='needCompare'){
-    if(/不用|不需要|不必|不对比|自己选/.test(v)) return askPickAgain(false);
-    return nudge('<h4>要不要我帮你对比这几个模型？</h4><p>点上一条消息里的「好」，我就把三个候选方案放进一张表对比；点「不用」就直接回到候选模型，由你来选。</p>'+NEXT_TAIL);
-  }
-  if(phase==='lab'){
-    /* ~接入改动：真实代码只生成不运行，页内没有运行按钮可指 */
-    if(codeRealOf(qi)) return nudge('<h4>这段代码只生成不运行</h4><p>这一问的源码由解题代码智能体按题面生成，页内不给模拟运行。要跑就交给沙箱，或在本地环境里执行 —— 结果出来后贴回来，我接着帮你解读。</p>'+NEXT_TAIL);
-    if(/跑完|运行完|出来了|做完了|好了|完成/.test(v)){
-      return nudge('<h4>运行按钮在上一条消息里</h4><p>直接把上面那条消息里的「▶ 运行代码」点一下就行，结果会直接出现在这个对话框里，我接着帮你解读。</p>'+NEXT_TAIL);
-    }
-    return nudge('<h4>还在等你的运行结果</h4><p>代码已经准备好了。点上面那条消息里的「▶ 运行代码」，就能<b>在当前页面</b>跑起来，结果会出现在对话框里，我接着帮你解读 —— 不需要跳转到别的地方。</p>'+NEXT_TAIL);
-  }
-  if(phase==='needResultAngle'){ return askSatisfaction(); }
-  if(phase==='needSatisfaction'){
-    if(/满意|没问题|可以了|进入下一|下一问|OK|ok/.test(v)) return finishResultDecision('满意');
-    if(/一般|还行|凑合|保留意见/.test(v)) return finishResultDecision('一般');
-    if(/不满意|重做|调整|有问题|不对|报错|偏大|偏小/.test(v)) return finishResultDecision('不满意，重做');
-    return nudge('<h4>请给一个评价</h4><p>上面那条消息里有三个选项：满意、一般、不满意需要重做。你选哪一个，我就按哪个方向继续。</p>'+NEXT_TAIL);
-  }
-  if(phase==='adjust') return doFix(v);
-  if(phase==='needPaper'||phase==='needPaperStyle'){ return askPaperStyle(); }
-  if(phase==='needFigureSelection'){ return askFigureSelection(); }
-  /* ⑤ 论文之后：自由修改 */
-  if(/摘要|论文|排版/.test(v)){
-    replySide('<h4>论文已更新</h4><p>摘要改写的重点是结论前置：第一句交代背景与方法，第二句直接给出四个问题的关键数字，第三句写创新点。已经是 v2 版本。</p>',
-      [AR('paper','论文初稿 v2','摘要已改写')],'paper');
-  }else{
-    replySide('<h4>四个问题都已跑完</h4><p>论文初稿在右侧，也可以在「我的成果」里继续修改。还想调整什么，直接告诉我。</p>',
-      [AR('paper','论文初稿','当前最新版本')],'paper');
-  }
+  intentAsk(v);
 }
-export function replySide(html,arts,auto){
-  var k=pushMsg({who:'ai',html:html,arts:arts,auto:auto},mkey());
-  autoOpenArt({auto:auto,arts:arts},k);
-}
-
-/* ---------------- ① 问题分析 ---------------- */
-export function doAnalysis(){
-  /* ~接入改动：全局那次没真正分析过这一问时，先为它单独跑一次深挖（可跳过） */
-  return analysisBootQuestion(qi,doAnalysisReal);
-}
-function doAnalysisReal(){
-  var q=QUIZ[qi];
-  thinking(function(){
-    renderSteps(q.step);
-    /* ~接入改动（2026-10-08）：这一问的分析只认智能体的实时产出 —— 内置剧本已删 */
-    var node=analysisSlice('question',qi);
-    if(!node){
-      pushMsg({who:'ai',html:analysisMissingHTML('问题'+q.cn+'的分析')},mkey());
-      phase='needPicks'; setPhase('needPicks');
-      applyChips([]);
-      return;
-    }
-    var k=pushMsg(node,mkey());
-    autoOpenArt(node,k);
-    phase='needPicks'; setPhase('needPicks');
-    applyChips(node.chips||[]);
-  });
-}
-
-/* ---------------- ② 候选模型：必须用户点选 ---------------- */
-export function doPicks(){
-  var q=QUIZ[qi];
-  thinking(function(){
-    /* ~接入改动（2026-10-08）：候选模型只认智能体给的 solution_map —— 内置剧本已删 */
-    var node=analysisPicksNode(q);
-    if(!node){
-      pushMsg({who:'ai',html:analysisMissingHTML('问题'+q.cn+'的候选模型')},mkey());
-      phase='needPicks'; setPhase('needPicks');
-      return;
-    }
-    pushMsg(node,mkey());
-    pendingPick=node;
-    phase='picking'; setPhase('picking');
-    applyChips([],'需要你在上方候选模型里点「选它」，AI 不替你选');
-    /* 推荐完候选模型，紧接着问一句要不要对比；对比只是辅助，不代替用户选择 */
-    setTimeout(askModelCompare,700);
-  });
-}
-/* 用户在候选卡片上点「选它」 */
-export function choosePick(key,i){
-  var node=pendingPick;
-  if(!node||node.key!==key) return;
-  if(pickedMap[key]!==undefined) return;
-  pickedMap[key]=i;
-  pendingPick=null;
-  FLOW_GATE=null;   /* 关闭可能还开着的「模型对比」询问，选完直接往下走 */
-  for(var n=0;n<node.picks.length;n++){
-    var el=$('pick-'+key+'-'+n);
-    if(!el) continue;
-    if(n===i){ el.classList.add('sel'); el.querySelector('.pgo').textContent='已选用'; }
-    else el.classList.add('dis');
-  }
-  var o=node.picks[i];
-  pushMsg({who:'me',html:'我用 <span class="kv">方案 '+String.fromCharCode(65+i)+' · '+esc(o.name)+'</span>'},mkey());
-  thinking(function(){
-    renderSteps(node.step);
-    SELECTED_PICK={key:key,index:i,name:o.name};
-    /* ~接入改动：真实代码通道 —— 选完模型先让智能体按这个方案写这一问的源码包；
-       拿到真实代码就不再播那段内置剧本的回复（诚实性：不把内置说成生成）*/
-    var k;
-    if(codegenReady()){
-      k=pushMsg({who:'ai',html:codegenReplyNode(o,qi),arts:[AR('code',(o.name||'')+' · 生成的源码','智能体按题面生成')]},mkey());
-      applyChips([],codegenRunHint());
-      codeBoot(qi,{name:o.name,desc:o.desc},function(){
-        codeApplyToQuiz(qi);
-        setTimeout(function(){ openArtOfType({arts:[AR('code',(o.name||'')+' · 生成的源码','智能体按题面生成')]},k,'code'); },350);
-        setTimeout(askParameter,1000);
-      });
-    }else{
-      k=pushMsg({who:'ai',html:o.reply.html,arts:o.reply.arts},mkey());
-      applyChips([],'下一步：设定参数并在当前页面运行代码');
-      setTimeout(function(){ openArtOfType({arts:o.reply.arts},k,'code'); },350);
-      setTimeout(askParameter,1000);
-    }
-  });
-}
-
-/* ---------------- ③ 代码交付：在当前页面运行 ---------------- */
-export function pushLab(){
-  var q=QUIZ[qi];
-  /* ~接入改动：这一问拿到过智能体生成的源码就换上它（依赖检测、抽屉正文都跟着走真实值）*/
-  codeApplyToQuiz(qi);
-  var env=ensureEnvForCurrentQ();
-  // 检测代码里 import 了什么，按需自动补装
-  if(env && q._codeText){
-    var imps=detectImports(q._codeText);
-    if(imps.length) ensurePackages(env, imps);
-  }
-  var envHint=env?('运行环境 <b>'+esc(env.id)+'</b> · Python '+esc(env.python)+' · '+env.packages.length+' 个常用包'):'';
-  // 先弹一张「环境已就绪」卡
-  if(env && !env._readyPushed){
-    env._readyPushed=true;
-    pushMsg({who:'ai', html:renderEnvReadyCard(env)}, mkey());
-  }
-  var node={step:q.step,
-    html:'<h4>问题'+q.cn+'的代码已生成 · 环境已就绪</h4>'+codeLabNote()+
-      '<p><b>'+esc(q.codeName||('main.py'))+'</b> 已生成。'+envHint+' 你可以<b>直接在这里运行和调试</b>，结果会出现在对话框里。后续运行若需要新依赖，平台会自动补装。</p>'+
-      '<p class="next">下一步：点下方「▶ 运行代码」就能在当前页面看到结果，跑完我会直接帮你解读。</p>'+
-      renderRunActs(qi),
-    acts:[],
-    auto:null};
-  CUR_ACTS=pushMsg(node,mkey());
-  phase='lab'; setPhase('lab');
-  /* ~接入改动：真实代码在用时页内不跑，快捷语改成「交给沙箱 / 本地环境」的口径 */
-  if(codeRealOf(qi)) applyChips([],'要跑这段代码就交给沙箱或本地环境；也可以直接问我关于这份源码的问题');
-  else applyChips(['跑完了，看结果'],'也可以直接回一句「跑完了」');
-}
-/* =========================================================
-   运行环境（每赛题一个独立沙箱，所有子问题共用）
-   =========================================================
-   一道赛题上传后，平台自动为它创建 env-xxx 环境，自动安装
-   数学建模常用包；后续若代码需要新依赖，平台自动补装。
-   用户不需要手动配置任何东西。
-   ========================================================= */
-export let ENV_BASE_PKGS =[
-  {name:'numpy',      version:'1.26.4'},
-  {name:'pandas',     version:'2.2.2'},
-  {name:'scipy',      version:'1.13.0'},
-  {name:'matplotlib', version:'3.8.4'},
-  {name:'scikit-learn',version:'1.4.2'},
-  {name:'openpyxl',   version:'3.1.2'},
-  {name:'xlrd',       version:'2.0.1'},
-  {name:'tabulate',   version:'0.9.0'},
-  {name:'pulp',       version:'2.7.0'}
-];
-export let ENV_OPT_PKGS =[
-  {name:'lightgbm',   version:'4.3.0',  trigger:['lightgbm']},
-  {name:'xgboost',    version:'2.0.3',  trigger:['xgboost']},
-  {name:'joblib',     version:'1.3.2',  trigger:['joblib']},
-  {name:'seaborn',    version:'0.13.2', trigger:['seaborn']},
-  {name:'cvxpy',      version:'1.5.1',  trigger:['cvxpy']},
-  {name:'matplotlib_inline', version:'0.1.7', trigger:['%matplotlib inline']}
-];
-export let ENV_PY_VERSION ='3.10.12';
-export let ENV_POOL ={};
-export let CUR_ENV_ID =null;
-export let ENV_RUN_TYPING =null;
-export let SIM_RUN_OUT ={} as any;
-export function simOutForQ(qn){
-  var arr=(SIM_RUN_OUT[qn]||[]).slice();
-  if(qn===2 && arr.length>6) arr.splice(5,0,'>>> day 042  alpha=0.0150  total= 3 891.20');
-  return arr;
-}
-
-/* ---------- 创建 / 取出一个环境（一道赛题 = 一个环境） ---------- */
-export function getOrCreateEnv(qid,qtitle){
-  if(ENV_POOL[qid]) return ENV_POOL[qid];
-  var id='env-'+(Math.random().toString(36).slice(2,8));
-  var now=new Date();
-  var pkgs=ENV_BASE_PKGS.map(function(p){
-    return {name:p.name,version:p.version,status:'installed',kind:'preinstalled',at:now.toISOString()};
-  });
-  pkgs.unshift({name:'python',version:ENV_PY_VERSION,status:'installed',kind:'runtime',at:now.toISOString()});
-  ENV_POOL[qid]={
-    id:id,
-    qid:qid,
-    title:qtitle||'未命名赛题',
-    status:'ready',
-    created:now.toLocaleString('zh-CN',{hour12:false}),
-    python:ENV_PY_VERSION,
-    packages:pkgs,
-    runs:[]
-  };
-  return ENV_POOL[qid];
-}
-
-/* ---------- 检测代码里 import 了什么，需要时自动补装 ---------- */
-export function detectImports(code){
-  var imps=[];
-  var lines=(code||'').split('\n');
-  for(var i=0;i<lines.length;i++){
-    var l=lines[i].trim();
-    var m=l.match(/^(?:import|from)\s+([\w.]+)/);
-    if(m) imps.push(m[1].split('.')[0]);
-  }
-  return imps;
-}
-export function ensurePackages(env,imports){
-  if(!imports||!imports.length) return [];
-  var installed=[];
-  for(var i=0;i<ENV_OPT_PKGS.length;i++){
-    var spec=ENV_OPT_PKGS[i];
-    var hit=spec.trigger.some(function(t){return imports.indexOf(t)>=0;});
-    if(!hit) continue;
-    var exists=false;
-    for(var j=0;j<env.packages.length;j++) if(env.packages[j].name===spec.name){exists=true;break;}
-    if(exists) continue;
-    var pkg={name:spec.name,version:spec.version,status:'installing',kind:'auto-installed',at:new Date().toISOString()};
-    env.packages.push(pkg);
-    installed.push(spec.name);
-    setTimeout(function(name,env){
-      for(var k=0;k<env.packages.length;k++){
-        if(env.packages[k].name===name){env.packages[k].status='installed';break;}
-      }
-      refreshEnvDrawer();
-    }.bind(null,spec.name,env), 900 + Math.random()*700);
-  }
-  return installed;
-}
-
-/* ---------- 模拟本地沙箱跑代码（用打字机逐行输出） ---------- */
-export function runLocalCode(qn,codeName){
-  var env=getCurrentEnv();
-  if(!env){ toast('环境尚未就绪'); return; }
-  var q=QUIZ[qn]||{};
-  var lines=simOutForQ(qn);
-  var willFail=false;
-  var pendingRun=function(){
-    pushMsg({who:'me',html:'（运行 '+esc(q.codeName||('main.py'))+'）'},mkey());
-    var startTs=Date.now();
-    var stdout=lines.join('\\n');
-    var i=0;
-    var linesArr=lines.slice();
-    ENV_RUN_TYPING=null;
-    pushMsg({who:'ai',step:(q.step||(qn+1)),
-      html:'<h4>代码运行 · '+esc(q.codeName||('main.py'))+'</h4>'+
-        '<p>运行环境 <b>'+esc(env.id)+'</b> · Python '+esc(env.python)+' · '+env.packages.length+' 个包。</p>'+
-        '<div class="run-out" id="run-out-'+qn+'"><span class="lbl">RUN OUTPUT</span><span id="run-out-body-'+qn+'">$</span></div>'
-    },mkey());
-    var body=$('run-out-body-'+qn);
-    ENV_RUN_TYPING=setInterval(function(){
-      if(!body||i>=linesArr.length){ clearInterval(ENV_RUN_TYPING); ENV_RUN_TYPING=null; finishRun(); return; }
-      body.textContent+=(i?'\\n':'')+linesArr[i];
-      i++;
-      var el=$('run-out-'+qn); if(el) el.scrollTop=el.scrollHeight;
-    }, 110);
-    function finishRun(){
-      var elapsed=((Date.now()-startTs)/1000).toFixed(2)+' s';
-      var status=willFail?'err':'ok';
-      env.runs.unshift({qn:qn,
-        code:q.codeName||('main.py'),
-        status:status,
-        elapsed:elapsed,
-        stdout:stdout,
-        stderr:willFail?'KeyError: "时段末储电量"\\n  File "main.py", line 138, in <module>\\n    pivot[S_T] = X[144]':null,
-        at:new Date().toLocaleTimeString('zh-CN',{hour12:false})
-      });
-      setTimeout(function(){
-        if(willFail){ pushAfterRunFail(qn,q); }
-        else { pushAfterRunOK(qn,q); }
-        refreshEnvDrawer();
-        renderEnvBadge();
-      },300);
-    }
-  };
-  var imports=detectImports((QUIZ[qn] && QUIZ[qn]._codeText) || '');
-  var installed=ensurePackages(env,imports);
-  if(installed.length){
-    pushMsg({who:'ai',html:
-      '<p>检测到代码 import 了 <b>'+esc(installed.join(' / '))+'</b>，平台正在自动为你安装……</p>'+
-      '<div class="tip-line" style="margin:8px 0 0">环境 <b>'+esc(env.id)+'</b> · 你不需要手动 pip install，平台会自动补装。</div>'
-    },mkey());
-    setTimeout(pendingRun, 1100);
-  }else{
-    pendingRun();
-  }
-}
-
-export function pushAfterRunOK(qn,q){
-  var env=getCurrentEnv();
-  var run=(env&&env.runs&&env.runs[0])||{elapsed:'2.35 s'};
-  var html=
-    '<h4>问题'+q.cn+' · 代码运行完成 ✓</h4>'+
-    '<div class="run-summary ok">'+
-    '  <div>运行环境 <b>'+esc(env?env.id:'env')+'</b> · Python '+esc(env?env.python:'3.10')+' · 用时 <b>'+esc(run.elapsed)+'</b>。</div>'+
-    '  <div style="margin-top:6px">结果文件已写入 <span class="rs-kv">'+esc(q.file)+'</span>。我已读了关键输出，数值在合理范围内。</div>'+
-    '</div>'+
-    '<p>你可以选：</p>'+
-    '<p class="next">下一步：先选一个解读角度，我给出结果解读，再请你评价这个结果。</p>';
-  pushMsg({who:'ai',step:(q.step||(qn+1)),
-    html:html,
-    arts:[AR('result','问题'+q.cn+' · 运行结果 · '+esc(q.file),esc(run.elapsed))]
-  },mkey());
-  CUR_ACTS=null;
-  setTimeout(askResultAngle,200);
-}
-
-export function pushAfterRunFail(qn,q){
-  var env=getCurrentEnv();
-  var html=
-    '<h4>问题'+q.cn+' · 代码运行报错 ⚠</h4>'+
-    '<div class="run-summary err">'+
-    '  <div>运行环境 <b>'+esc(env.id)+'</b> 在执行 <b>'+esc(q.codeName)+'</b> 时抛出异常：</div>'+
-    '  <pre>'+esc('KeyError: "时段末储电量"\\n  File "main.py", line 138, in <module>\\n    pivot[S_T] = X[144]')+'</pre>'+
-    '</div>'+
-    '<p><b>代码运行报错。</b>你可以直接在这里修改，或让我帮你定位问题。</p>'+
-    '<p class="next">下一步：把你看到的报错信息告诉我，或点「让 AI 帮我定位」我会按当前代码逻辑给出最可能的修复方案。</p>';
-  pushMsg({who:'ai',step:(q.step||(qn+1)),
-    html:html,
-    arts:[AR('code',q.codeName+' · 错误定位版','针对当前报错的最小修改建议')]
-  },mkey());
-  phase='adjust'; setPhase('adjust');
-  applyChips(['让 AI 帮我定位','我手动改好了，再跑一遍','换模型试一下'],'直接告诉我报错内容也行');
-}
-
-/* ---------- 按钮：运行代码 / 查看环境信息 ---------- */
-export function renderRunActs(qn){
-  /* ~接入改动：智能体生成的代码只生成不运行 —— 页内那个「▶ 运行代码」打的是内置剧本的输出，
-     挂在真实源码下面等于把示意值说成实算结果，所以换成沙箱 / 本地环境的通路 */
-  if(codeRealOf(qn)) return codeLabActs(qn);
-  /* ~接入改动（2026-10-08）：页内「运行代码」打的是内置剧本的假输出，已随剧本删除；
-     要真跑就交给沙箱或本地环境（有真实代码时，上面那行 codeLabActs 已经接管） */
-  return '<div class="run-acts">'+
-    '<button class="abtn gh" onclick="openEnvDrawer()">查看环境信息</button>'+
-    sandboxRunBtn(qn)+
-    '<p class="hint" style="margin:6px 0 0;width:100%;font-size:12px;color:var(--ink-3)">环境已就绪 · 直接在页面里运行和调试，结果会出现在对话框里。</p>'+
-  '</div>';
-}
-
-/* ---------- 抽屉：env 类型渲染 ---------- */
-export function renderEnvBody(env){
-  env=env||getCurrentEnv();
-  if(!env){
-    return '<div class="card"><div class="card-b"><p class="side-note">还没有创建任何环境。开始一场工作后会自动为当前赛题创建。</p></div></div>';
-  }
-  var installed=env.packages.filter(function(p){return p.status==='installed';});
-  var installing=env.packages.filter(function(p){return p.status==='installing';});
-  var pkgCount=installed.length;
-  var runCount=env.runs.length;
-  var okRuns=env.runs.filter(function(r){return r.status==='ok';}).length;
-  var totalMs=0; for(var i=0;i<env.runs.length;i++){var s=parseFloat(env.runs[i].elapsed); if(!isNaN(s)) totalMs+=s*1000;}
-  var totalSec=(totalMs/1000).toFixed(1);
-  var autoInstalled=pkgCount-ENV_BASE_PKGS.length-1;
-  return '<div class="env-card">'+
-    '<div class="env-head">'+
-      '  <div class="eh-icon">∎</div>'+
-      '  <div class="eh-info"><strong>'+esc(env.id)+'</strong><span>'+esc(env.title)+' · 创建于 '+esc(env.created)+'</span></div>'+
-      '  <div class="eh-meta">'+
-      '    <span class="eh-chip">就绪</span>'+
-      '    <span class="eh-chip">'+env.packages.length+' 个包</span>'+
-      '    <span class="eh-chip">'+runCount+' 次运行 · '+okRuns+' 成功</span>'+
-      '  </div>'+
-    '</div>'+
-    '<div class="env-stats">'+
-      '  <div class="env-stat"><div class="es-k">Python</div><div class="es-v">'+esc(env.python)+'</div></div>'+
-      '  <div class="env-stat"><div class="es-k">预装包</div><div class="es-v">'+ENV_BASE_PKGS.length+' 个</div></div>'+
-      '  <div class="env-stat"><div class="es-k">自动补装</div><div class="es-v">'+autoInstalled+' 个</div></div>'+
-      '  <div class="env-stat"><div class="es-k">运行总耗时</div><div class="es-v">'+totalSec+' s</div></div>'+
-    '</div>'+
-    '<div class="env-section-title">已装包</div>'+
-    '<div class="env-pkgs">'+installed.map(function(p){
-      return '<span class="env-pkg installed"><span class="ep-name">'+esc(p.name)+'</span><span class="ep-ver">'+esc(p.version)+'</span></span>';
-    }).join('')+'</div>'+
-    (installing.length?('<div class="env-section-title">正在补装</div>'+
-      '<div class="env-pkgs">'+installing.map(function(p){
-        return '<span class="env-pkg installing"><span class="ep-name">'+esc(p.name)+'</span><span class="ep-ver">'+esc(p.version)+'</span></span>';
-      }).join('')+'</div>'):'')+
-    '<div class="env-cmd">'+
-      '  <span class="ec-tag">conda / pip</span>'+
-      '  <code>pip freeze | grep -E "'+esc(env.packages.slice(0,5).map(function(p){return p.name;}).join('|'))+'…"</code>'+
-      '  <span class="ec-copy" onclick="copyEnvFreeze(this)">复制</span>'+
-    '</div>'+
-    '<div class="env-section-title">运行历史（'+env.runs.length+' 次）</div>'+
-    (env.runs.length?'<div class="env-runs">'+env.runs.map(function(r){
-      var ico=r.status==='ok'?'✓':'!';
-      var meta=r.status==='ok'? r.elapsed : (r.stderr||'运行失败').split('\\n')[0];
-      return '<div class="env-run '+r.status+'">'+
-        '  <div class="er-ico">'+ico+'</div>'+
-        '  <div class="er-meta"><strong>问题 '+r.qn+' · '+esc(r.code)+'</strong>'+
-        '    <span>'+(r.status==='ok'?'运行成功':'运行报错')+' · '+esc(r.at)+'</span>'+
-        (r.status==='ok'? '<em>'+esc((r.stdout||'').split('\\n').slice(-1)[0])+'</em>' :
-                          '<em>'+esc(meta)+'</em>')+
-        '  </div>'+
-        '  <div class="er-time"><b>'+esc(r.elapsed)+'</b>用时</div>'+
-        '</div>';
-    }).join('')+'</div>'
-    :'<div class="side-note">还没有运行过代码。每运行一次都会记录在这里，可以点运行历史回看当时的输出。</div>')+
-    '<div class="dl-row" style="margin-top:14px">'+
-      '  <button class="dl" onclick="copyEnvCmd()">复制环境安装命令</button>'+
-      '  <button class="dl" onclick="toast(\'已导出环境配置为 environment.yml（演示）\')">导出 environment.yml</button>'+
-      '  <button class="dl p" onclick="getCurrentEnv()&&(getCurrentEnv().runs=[],refreshEnvDrawer(),renderEnvBadge(),toast(\'运行历史已清空\'))">重置运行历史</button>'+
-    '</div>'+
-  '</div>';
-}
-
-export function openEnvDrawer(){
-  openDrawer('env','运行环境','独立沙箱 · 自动安装常用包 · 按需补装');
-}
-export function refreshEnvDrawer(){
-  if(!state.drawerOpen||state.drawerType!=='env') return;
-  var b=$('drawer-body'); if(b) b.innerHTML=renderEnvBody();
-}
-export function getCurrentEnv(){
-  if(!CUR_ENV_ID) return null;
-  return ENV_POOL[CUR_ENV_ID]||null;
-}
-export function copyEnvFreeze(btn){
-  var env=getCurrentEnv(); if(!env) return;
-  var txt=env.packages.map(function(p){return p.name+'=='+p.version;}).join('\\n');
-  if(navigator.clipboard) navigator.clipboard.writeText(txt);
-  btn.textContent='已复制'; setTimeout(function(){btn.textContent='复制';},1500);
-}
-export function copyEnvCmd(){
-  var env=getCurrentEnv(); if(!env) return;
-  var lines=env.packages.map(function(p){return 'pip install '+p.name+'=='+p.version;}).join('\\n');
-  if(navigator.clipboard) navigator.clipboard.writeText(lines);
-  toast('已复制 '+env.packages.length+' 条 pip install 命令');
-}
-
-/* ---------- 顶部 progress 旁的环境徽章 ---------- */
-export function renderEnvBadge(){
-  var el=$('w-env-badge'); if(!el) return;
-  var env=getCurrentEnv();
-  if(!env){ el.className='env-badge inactive'; el.innerHTML='<span>未创建环境</span>'; el.onclick=null; return; }
-  el.className='env-badge';
-  el.innerHTML='<span>环境已就绪 · '+esc(env.id)+' · '+env.packages.length+' 包</span>';
-  el.onclick=openEnvDrawer;
-}
-export function ensureEnvForCurrentQ(){
-  var qid=state.workId||('q-'+(state.detailId||'custom')+'-'+Date.now().toString(36));
-  state.workId=qid;
-  var env=getOrCreateEnv(qid, state.workTitle||'新赛题');
-  CUR_ENV_ID=qid;
-  env.status='ready';
-  renderEnvBadge();
-  return env;
-}
-
-/* ---------- AI 提示卡：环境已就绪 ---------- */
-export function renderEnvReadyCard(env){
-  var installed=env.packages.filter(function(p){return p.status==='installed';}).length;
-  return '<div class="env-msg-card">'+
-    '  <div class="emc-ico">∎</div>'+
-    '  <div class="emc-text">'+
-    '    <h5>运行环境 '+esc(env.id)+' · 已就绪</h5>'+
-    '    <p>平台为你这道赛题创建了一个独立的沙箱（<b>Python '+esc(env.python)+'</b>），自动安装好了数学建模常用的 <b>'+installed+'</b> 个包。后续若代码需要额外依赖，平台会按需补装，你不需要手动 pip install。</p>'+
-    '    <div class="emc-chips">'+
-    '      <span>Python '+esc(env.python)+'</span>'+
-    '      <span>numpy · pandas · scipy · matplotlib · scikit-learn</span>'+
-    '      <span>openpyxl · pulp</span>'+
-    '      <span>独立环境 · 跨题隔离</span>'+
-    '    </div>'+
-    '  </div>'+
-    '</div>';
-}
-
-/* ---------- 给 QUIZ 各题绑定伪代码文本，便于检测 import 自动补装 ---------- */
-export function bindQuizCodeText(){
-  for(var i=0;i<QUIZ.length;i++){
-    var q=QUIZ[i];
-    q._codeText = [
-      'import numpy as np',
-      'import pandas as pd',
-      'import matplotlib.pyplot as plt',
-      'from scipy.optimize import linprog, differential_evolution',
-      q.step>=2?'from sklearn.ensemble import RandomForestRegressor':'',
-      q.step>=4?'import lightgbm as lgb':''
-    ].filter(Boolean).join('\n');
-  }
-}
-bindQuizCodeText();
-
-/* ---------------- ④ 运行与结果解读：全部在本页面内完成 ---------------- */
-/* 旧的外部实训平台跳转、结果文件上传流程已移除（页面内闭环） */
-
-/* ---------------- ⑤ 结果解读：按用户选的角度给出解读，再问满意度 ---------------- */
-export function showResultReading(angle){
-  var q=QUIZ[qi];
-  var R=q.result||{};
-  var head={numeric:'数值合理性',compare:'和已有结果对比',meaning:'实际意义'};
-  var body;
-  if(angle==='numeric'){
-    body='<p>先看数值。'+esc(R.audit||'关键输出都落在题目给定的物理范围内，没有出现负的购电量或超限的储电量。')+'</p>';
-  }else if(angle==='compare'){
-    body='<p>和题目给出的基准口径对照：本问的目标值比不做储能调度时更低，差额正好来自"低价时段存、高价时段放"的价差；四个问题的口径一致，可以直接横向比较。</p>';
-  }else{
-    body='<p>放回实际场景看：这条策略把储能当成了"时间搬运工"，在电价低谷充电、高峰放电，同时消纳了中午的富余光伏。对微网运行方来说，它给出的是可执行、可复核的调度建议。</p>';
-  }
-  pushMsg({who:'ai',step:q.step,
-    html:'<h4>结果解读 · 问题'+q.cn+' · '+esc(head[angle]||'综合')+'</h4>'+body+
-      '<p>以上解读全部基于本页运行输出的结果文件 <span class="mono">'+esc(q.file)+'</span>，原始数据没有被改动。</p>'+
-      '<p class="next">下一步：告诉我你对这个结果是否满意 —— 满意就进入下一问，不满意我们回到调整或换模型。</p>',
-    acts:[],auto:null},mkey());
-  setTimeout(askSatisfaction,300);
-}
-export function actNext(){
-  usedActs(CUR_ACTS);
-  var q=QUIZ[qi];
-  pushMsg({who:'me',html:'结果没问题，进入下一问'},mkey());
-  thinking(function(){
-    renderSteps(q.step);
-    var nx=(qi<QUIZ.length-1)
-      ? '进入<b>问题'+QUIZ[qi+1].cn+'</b>，我会先把这一问讲清楚并给出一张分析演示，再列出候选模型由你选。'
-      : '生成<b>论文初稿</b>，把四问的模型、结果和你上传的运行数据汇成一篇完整初稿。';
-    /* 结果只在对话里分析：不再往右侧弹结果卡片 */
-    /* ~接入改动（2026-10-08）：结果正文只认智能体产物，内置剧本已删 */
-    var resHtml=(q.result&&q.result.html)?q.result.html:analysisMissingHTML('问题'+q.cn+'的运行结果');
-    pushMsg({who:'ai',html:resHtml+'<p class="next">下一步：'+nx+'</p>'},mkey());
-    setTimeout(function(){ advanceQuestion(false); },900);
-  });
-}
-/* 推进到下一问 / 论文；skipped=true 表示这一步是被用户跳过的，不输出结果 */
-export function advanceQuestion(skipped){
-  if(qi<QUIZ.length-1){
-    qi++; pickRound=1; pendingPick=null;
-    renderSteps(QUIZ[qi].step);
-    phase='needAnalysis'; setPhase('needAnalysis');
-    doAnalysis();
-  }else{
-    renderSteps(5);
-    setTimeout(askPaperStyle,400);
-  }
-}
-export function actAdjust(){
-  usedActs(CUR_ACTS);
-  var q=QUIZ[qi];
-  pushMsg({who:'me',html:'结果有问题，我需要调整'},mkey());
-  thinking(function(){
-    pushMsg({who:'ai',html:'<h4>说说你遇到的问题</h4>'+
-      '<p>请描述你遇到的问题，比如报错信息、结果异常的地方，或者上传相关文件。</p>'+
-      '<p class="next">下一步：把你遇到的情况说清楚，我改完一版代码后，就在当前页面重新跑一遍。</p>'},mkey());
-    phase='adjust'; setPhase('adjust');
-    applyChips(['运行时报错了','结果数值明显偏大','跑一半卡住了，没出结果']);
-  });
-}
-export function actRepick(){
-  usedActs(CUR_ACTS);
-  var q=QUIZ[qi];
-  pushMsg({who:'me',html:'我想换个模型试试'},mkey());
-  pickedMap={}; pickRound++;
-  thinking(function(){
-    pushMsg({who:'ai',html:'<h4>回到模型推荐环节</h4>'+
-      '<p>好的，我们回到<b>候选模型</b>这一步。下面 '+((q.picks||[]).length)+' 个方案的取舍我再列一遍，每条都配了适用说明 —— 你点哪张卡片，我就按哪张重新生成代码，然后我们重新跑一遍。</p>'+
-      '<p class="next">下一步：在候选卡片里点「选它」，我就按选中的方案重新生成代码。</p>'},mkey());
-    setTimeout(function(){ doPicks(); },700);
-  });
-}
-
-/* ---------------- ⑥ 调整：改完在当前页面重跑 ---------------- */
-export function doFix(v){
-  var q=QUIZ[qi];
-  var kind=2;
-  if(/报错|Traceback|KeyError|Error|崩溃|跑不通|运行不了|不运行|Exception/.test(v)) kind=0;
-  else if(/偏大|偏小|不合理|不对|负数|发散|不收敛|异常|奇怪|离谱/.test(v)) kind=1;
-  var head=['看起来是运行层面的问题','结果是数值异常，通常是建模假设或单位出错','我按你描述的方向改了一版'];
-  var title=['报错排查建议','数值异常排查建议','针对性修改'];
-  var fixArts=[AR('code',q.codeName+' · 修订版 v'+(2+fixRound(q)),'Python 3.10 · 改动处已加 # FIX 注释')];
-  thinking(function(){
-    var k=pushMsg({who:'ai',
-      html:'<h4>'+title[kind]+'</h4>'+
-        '<p>'+head[kind]+'。下面是基于你的描述，给出的最可能原因与改法：</p>'+
-        '<ul>'+(((q.fixHints||[])[kind]||[]).map(function(h){ return '<li>'+esc(h)+'</li>'; }).join(''))+'</ul>'+
-        '<p>以上改动已经写进新版代码（改动处都用 <span class="mono"># FIX</span> 注释标好了）。</p>'+
-        '<p class="next">下一步：带着新版代码在当前页面重新跑一遍；如果还有问题，把新的报错贴回来，我们继续改。</p>',
-      arts:fixArts},mkey());
-    openArtOfType({arts:fixArts},k,'code');
-    setTimeout(pushLab,900);
-  });
-}
-export function fixRound(q){
-  q._round=(q._round||0)+1;
-  return q._round;
-}
-
-/* ---------------- ⑦ 论文 ---------------- */
-export function doPaper(picked){
-  thinking(function(){
-    renderSteps(5);
-    var node=buildPaperNode(picked);
-    var k=pushMsg(node,mkey());
-    autoOpenArt(node,k);
-    phase='done'; setPhase('done');
-    applyChips(node.chips);
-  });
-}
-
-/* ---------- 右侧产物抽屉 ---------- */
-/* ~接入改动（2026-10-09）：通用文本抽屉 —— 产物卡点开走这里。
-   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。 */
 export function openArtifactView(title,sub,html){
   state.drawerOpen=true; state.drawerType='artifact';
+  railArtView(true);   /* ~接入改动：右栏切到产物预览态 */
   var d=$('drawer'); if(!d) return;
   d.classList.add('on'); d.classList.remove('wide');
   var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';
@@ -2902,6 +1697,7 @@ export function openArt(type,key){
   if(el) el.classList.add('open');
 }
 export function openDrawer(type,title,sub){
+  railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */
   state.drawerOpen=true; state.drawerType=type;
   var d=$('drawer');
   d.classList.add('on');
@@ -2915,6 +1711,7 @@ export function openDrawer(type,title,sub){
 export function closeDrawer(silent){
   state.drawerOpen=false;
   $('drawer').classList.remove('on','wide');
+  railArtView(false);   /* ~接入改动：右栏回到产物清单 */
   $('btn-drawer-close').style.display='none';
   var cards=document.querySelectorAll('.acard');
   for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');
@@ -3051,8 +1848,6 @@ export function artBody(type){
     '<div class="card"><div class="card-b">'+
       '<p style="font-size:13.4px;color:#4A5A70">确认结果可接受后，就可以在对话里让 AI 进入下一问。</p>'+
       '<div class="dl-row">'+
-        '<button class="dl p" onclick="quickSay(\'结果没问题，进入下一问\')">确认，进入下一问</button>'+
-        '<button class="dl" onclick="quickSay(\'换个模型再试\')">换个模型再试</button>'+
         '<button class="dl" onclick="toast(\'结果已导出\')">导出结果</button>'+
       '</div></div></div>';
   }
@@ -3074,8 +1869,6 @@ export function artBody(type){
       '</div></div></div>'+
       '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
         '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
-        '<button class="dl" onclick="quickSay(\'把摘要改得更学术一点\')">让 AI 改摘要</button>'+
-        '<button class="dl" onclick="quickSay(\'补充灵敏度分析章节\')">补灵敏度分析</button>'+
       '</div></div></div>';
   }
   return '<div class="card"><div class="card-b">暂无内容</div></div>';
@@ -3109,8 +1902,8 @@ export function renderMine(){
           '</div>'+
         '</div>'+
         '<div class="switch-box" onclick="event.stopPropagation()">'+
-          '<div class="st"><b>'+(on?'公开中':'仅自己可见')+'</b>'+(on?'其他同学可查看':'关闭分享后他人立刻看不到')+'</div>'+
-          '<div class="sw'+(on?' on':'')+'" onclick="toggleShare(\''+w.id+'\',this)"></div>'+
+          '<span class="st" id="share-state-'+w.id+'"><b>'+(on?'演示分享已开':'演示分享已关')+'</b>仅本次访问有效</span>'+
+          '<button type="button" class="sw'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="演示分享：'+esc(w.title)+'" aria-describedby="share-state-'+w.id+'" onclick="event.stopPropagation();toggleShare(\''+w.id+'\',this)"></button>'+
         '</div>'+
       '</div>'+
       '<div class="wmore" id="wm-'+w.id+'" style="display:'+(openWorkId===w.id?'block':'none')+'">'+
@@ -3127,12 +1920,13 @@ export function toggleWork(id){
 }
 export function toggleShare(id,el){
   var w=WORKS.filter(function(x){return x.id===id})[0];
-  if(!w) return;
+  if(!w || !el) return;
   w.share=!w.share;
   el.classList.toggle('on',w.share);
+  el.setAttribute('aria-checked',String(w.share));
   var box=el.parentNode.querySelector('.st');
-  if(box) box.innerHTML='<b>'+(w.share?'公开中':'仅自己可见')+'</b>'+(w.share?'其他同学可查看':'关闭分享后他人立刻看不到');
-  toast(w.share?'已开启分享：其他用户可查看该成果':'已关闭分享：他人立刻无法查看');
+  if(box) box.innerHTML='<b>'+(w.share?'演示分享已开':'演示分享已关')+'</b>仅本次访问有效';
+  toast('演示状态已'+(w.share?'开启':'关闭')+'，不会改变真实访问权限');
 }
 export function miniHTML(w){
   var t=miniTab[w.id]||'paper';
@@ -3649,12 +2443,14 @@ function gateMissing(card){
   return '';
 }
 
-/** 提交/取消后把卡片定格：留在对话里当记录，不再被轮询重画 */
+/** 提交/取消后把卡片定格：留在右栏当记录，不再被轮询重画 */
 function gateFreeze(card,note){
   card.className='gate-card done';
   card.setAttribute('data-locked','1');
   var old=card.querySelector('.gate-note');
   if(old) old.textContent=note;
+  /* ~接入改动（2026-10-12）：右栏那张卡片跟着定格成「已确认」，并从待办数里划掉 */
+  railGateDecide(null,card);
 }
 
 function bindGateCard(card,g,scope,qi,H){
@@ -3692,27 +2488,74 @@ function bindGateCard(card,g,scope,qi,H){
 /**
  * 对账式挂闸门：每 700ms 看一眼「这条气泡所属的那次 run 有没有挂起的闸门」。
  * 有就画卡（已画过同一张就跳过），没有就把还没提交过的卡片收掉。
+ *
+ * 2026-10-12 改道：卡片落到**右栏闸门区**（railGateHost()），对话流里不再出现。
+ * 右栏不在（单跑原型 / 脚本，没有 Vue 外壳）时回退老路径 —— 挂进等待气泡。
  */
 function syncGate(host,scope,qi,H){
-  var box=host.querySelector('.gate-card');
-  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在对话里当记录 */
+  var rail=railGateHost();
+  var box=(rail||host).querySelector('.gate-card');
+  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在右栏当记录 */
   var g=null;
   if(scope==='global'){ if(H.gateGlobal) g=H.gateGlobal(); }
   else if(H.gateQuestion) g=H.gateQuestion(qi);
-  if(!g){ if(box) box.remove(); return; }
+  if(!g){ if(box) box.remove(); railGateBadge(); return; }
   if(box){
     if(box.getAttribute('data-gate')===g.interruptId) return;
     box.remove();
   }
-  /* 挂进气泡的**内容流**（.txt），不能挂在 .msg 上 —— 那个是 flex 行（头像 + 气泡），
-     挂上去卡片会跑到气泡**右边**去，看着像突然多出一列侧栏 */
-  var mount=host.querySelector('.txt')||host;
   var wrap=document.createElement('div');
   wrap.innerHTML=gateCardHTML(g);
   var card=wrap.firstChild;
-  mount.appendChild(card);
+  if(rail){
+    wrap.className='rail-gate-card';
+    rail.appendChild(wrap);
+    rail.scrollTop=rail.scrollHeight;
+  }else{
+    /* 回退老路径：挂进气泡的**内容流**（.txt），不能挂在 .msg 上 —— 那个是
+       flex 行（头像 + 气泡），挂上去卡片会跑到气泡**右边**去 */
+    (host.querySelector('.txt')||host).appendChild(card);
+  }
   bindGateCard(card,g,scope,qi,H);
+  if(rail){ railGateBadge(); railTabSoft('gate'); }
   scrollBottomIfStick();
+}
+
+/**
+ * 六步进度条：由**事件流**往前走（2026-10-12 用户定调）。
+ *
+ * 以前这六格是前端剧本推的（jumpStep / advanceQuestion / actNext …）；那些脚本
+ * 随写死对话一起删掉之后，没有任何人再调 renderSteps，进度条就永远停在第一步 ——
+ * 用户看到的是「聊了半天它还写着全局分析」。
+ *
+ * 现在的判据只看智能体**实际留下的痕迹**（它说的正文 + 它调的工具入参都渲染在
+ * 这条气泡里）：单问的产物路径是 caseId 后缀 -qN（见 stores/analysis.ts 的
+ * questionCaseId），工具入参带上了它，就说明这一问正在做；正文里写「问题三」
+ * 「第 3 问」同理。收尾认「论文」。
+ *
+ * 两条纪律：
+ *   · **认不出就不动** —— 没有明确标记时保持原样，不按时间硬推、不猜；
+ *   · **只前进不后退** —— 倒退会让用户以为前面干的活白干了。
+ */
+var STEP_CN={'一':1,'二':2,'三':3,'四':4,'1':1,'2':2,'3':3,'4':4};
+function stepOfText(txt){
+  var t=String(txt||'');
+  var best=0,m;
+  /* 产物路径里的 -qN —— 最硬的证据：工具真往这一问的目录里写东西了 */
+  var rePath=/-q([1-4])(?![0-9])/g;
+  while((m=rePath.exec(t))){ var p=parseInt(m[1],10); if(p>best) best=p; }
+  /* 正文里的「问题三」「第 3 问」 */
+  var reCn=/问题s*([一二三四1234])|第s*([一二三四1234])s*问/g;
+  while((m=reCn.exec(t))){ var k=STEP_CN[m[1]||m[2]]; if(k&&k>best) best=k; }
+  /* 写完论文才算最后一步 —— 前面提到「论文」不算 */
+  if(best>=4&&/论文/.test(t)) best=5;
+  return best;
+}
+/** 对账式推步骤条：读这条气泡渲染出来的文本，认出更靠后的一步就画过去 */
+function syncSteps(host){
+  if(!host) return;
+  var n=stepOfText(host.textContent);
+  if(n>curStep) renderSteps(n);
 }
 
 /**
@@ -3771,6 +2614,7 @@ export function analysisBoot(title,fromDetail,cb){
     if(head&&!done) head.innerHTML=analysisHeadHTML(ref);
     if(H.liveRender) H.liveRender(liveBox);
     syncGate(el,'global',0,H);
+    syncSteps(el);
     attachStripSync('home');
     attachStripSync('work');
     /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
@@ -3805,7 +2649,7 @@ function analysisQHeadHTML(qi){
   var line=st==='running'&&H&&H.questionProgressText?H.questionProgressText(qi):'正在准备工作区…';
   return '<h4>正在深挖问题'+esc(cn)+'</h4>'+
     '<p>这次只让智能体做<b>问题'+esc(cn)+'</b>这一问，所以它写得比全局那次细得多 —— 同一道题单独做一问，篇幅通常是全局里那一节的二十倍以上。</p>'+
-    '<p class="src-note">这一问会久一些（真机实测约 20 分钟）。你可以先跳过，流程照走，回头再来看。</p>'+
+    '<p class="src-note">这一问会久一些（真机实测约 20 分钟）。不想等就点下面的「跳过等待」—— 那只让这个气泡停止等待，智能体那边的活不受影响，回头再看。</p>'+
     '<p class="an-meter">'+esc(line)+'</p>'+
     '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待</button></div>';
 }
@@ -3863,6 +2707,7 @@ export function analysisBootQuestion(qi,cb){
     if(head&&!done) head.innerHTML=analysisQHeadHTML(qi);
     if(H.liveRender) H.liveRender(liveBox);
     syncGate(el,'question',qi,H);
+    syncSteps(el);
     /* 粘底才滚 —— 这一问要跑 20 分钟，用户更难忍受被反复拽到底部 */
     scrollBottomIfStick();
     if(st==='done'||st==='failed'){
@@ -4236,7 +3081,7 @@ function attachRerun(btn){
   catch(e){ toast(e&&e.message?e.message:'现在还不能重跑',IC_WARN); return; }
   if(btn){ btn.disabled=true; btn.textContent='已重新发起…'; }
   toast('重新分析已开始，这次会带上刚上传的附件',IC_OK);
-  analysisBoot(state.workTitle,!!analysisFromDetail,function(){ thinking(doGlobal); animationBoot(); });
+  analysisBoot(state.workTitle,!!analysisFromDetail,function(){ animationBoot(); });
 }
 
 /* ── S2 真实动画通道（非原型原码，本轮新增）───────────────────────────────
@@ -4576,19 +3421,6 @@ function codeLabNote(){
   return analysisCodeNote();
 }
 
-/** 真实代码在用时页内不给运行：只留通往沙箱 / 本地环境的通路 */
-function codeLabActs(qn){
-  var q=QUIZ[qn]||{};
-  return '<div class="run-acts">'+sandboxRunBtn(qn)+
-    '<p class="hint" style="margin:6px 0 0;width:100%;font-size:12px;color:var(--ink-3)">这段代码由解题代码智能体按本题题面生成（'+esc(q.codeName||'main.py')+'），只生成不运行 —— 页内不给模拟运行，要跑请交给沙箱或本地环境。</p>'+
-  '</div>';
-}
-
-/** 跳过「运行」这一步时的实话：往下走的是内置演示结果，是示意值 */
-function codeSampleNotice(){
-  return '<h4>说明一下这批结果</h4><p>往下走用的是<b>平台内置的演示结果</b>，是<b>示意值</b>，不是这道题的实算结果 —— 真实数值要等你把智能体生成的源码交给沙箱或本地环境跑出来。</p>';
-}
-
 /** 抽屉里的代码正文：真实源码 + 配套文件清单 */
 function codeRealBody(qn){
   var pkg=codeRealOf(qn);
@@ -4759,6 +3591,17 @@ function workSessionResume(t){
   var host=workHostShow(t.id);
   if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
 
+  /* ~接入改动（2026-10-12）：进度条与附件条是**视图级**的骨架，只有 startWork() 画过。
+     刷新 / 换任务走的是这一条路，必须补一次 —— 否则顶上那块永远是空的（实测那 67K
+     原型 CSS 一直在，丢的就是 #w-steps 与 #attach-strip-work 这两块 DOM）。
+     步骤取**本条任务记下的第几步**，不能一律第 0 步 —— 明明停在问题二却高亮
+     「1 全局分析」，那是说假话。 */
+  if(typeof t.step==='number'&&t.step>=0) curStep=t.step;
+  /* ~接入改动（2026-10-12）：右栏闸门区也按任务贴回 —— 闸门现在只活在右栏，
+     它不在 t.stream 里，不单独恢复的话刷新/切任务回来右栏会空掉。 */
+  railGateLoad(t.id,t.rail);
+  workChromeSync();
+
   /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果与四问深挖摘掉，
      否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
      既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
@@ -4845,94 +3688,18 @@ export function installPrototypeGlobals() {
     "setPhase": setPhase,
     "mkey": mkey,
     "scrollBottom": scrollBottom,
-    "rememberFlow": rememberFlow,
-    "otherInputHTML": otherInputHTML,
-    "flowGateHTML": flowGateHTML,
-    "toggleOtherInput": toggleOtherInput,
-    "cancelOtherInput": cancelOtherInput,
-    "classifyCustomFlow": classifyCustomFlow,
-    "submitOtherInput": submitOtherInput,
-    "pushFlowGate": pushFlowGate,
-    "restoreFlowGate": restoreFlowGate,
-    "chooseFlow": chooseFlow,
-    "skipFlow": skipFlow,
-    "continueAfterFlow": continueAfterFlow,
-    "openQuestionPause": openQuestionPause,
-    "resumeQuestionPause": resumeQuestionPause,
-    "backToPreviousDecision": backToPreviousDecision,
     "renderSteps": renderSteps,
-    "jumpStep": jumpStep,
-    "skipStep": skipStep,
     "artHTML": artHTML,
-    "picksHTML": picksHTML,
-    "submitCustomModel": submitCustomModel,
     "actsHTML": actsHTML,
-    "usedActs": usedActs,
     "fileChipsHTML": fileChipsHTML,
     "msgHTML": msgHTML,
     "pushMsg": pushMsg,
     "openArtOfType": openArtOfType,
     "autoOpenArt": autoOpenArt,
-    "applyChips": applyChips,
     "thinking": thinking,
     "startWork": startWork,
-    "doGlobal": doGlobal,
     "sendInWork": sendInWork,
-    "quickSay": quickSay,
-    "pushFlowAnswer": pushFlowAnswer,
-    "nudge": nudge,
-    "isQuestion": isQuestion,
-    "wantsAdvance": wantsAdvance,
-    "offTopicAnswer": offTopicAnswer,
-    "askUnderstanding": askUnderstanding,
-    "modelCompareHTML": modelCompareHTML,
-    "showModelCompare": showModelCompare,
-    "askModelCompare": askModelCompare,
-    "askPickAgain": askPickAgain,
-    "questionHasParams": questionHasParams,
-    "askParameter": askParameter,
-    "askResultAngle": askResultAngle,
-    "askSatisfaction": askSatisfaction,
-    "finishResultDecision": finishResultDecision,
-    "askPaperStyle": askPaperStyle,
-    "figurePickHTML": figurePickHTML,
-    "toggleAllFigures": toggleAllFigures,
-    "askFigureSelection": askFigureSelection,
-    "readFigurePicks": readFigurePicks,
-    "confirmFigureSelection": confirmFigureSelection,
-    "buildPaperNode": buildPaperNode,
     "userTurn": userTurn,
-    "replySide": replySide,
-    "doAnalysis": doAnalysis,
-    "doPicks": doPicks,
-    "choosePick": choosePick,
-    "pushLab": pushLab,
-    "simOutForQ": simOutForQ,
-    "getOrCreateEnv": getOrCreateEnv,
-    "detectImports": detectImports,
-    "ensurePackages": ensurePackages,
-    "runLocalCode": runLocalCode,
-    "pushAfterRunOK": pushAfterRunOK,
-    "pushAfterRunFail": pushAfterRunFail,
-    "renderRunActs": renderRunActs,
-    "renderEnvBody": renderEnvBody,
-    "openEnvDrawer": openEnvDrawer,
-    "refreshEnvDrawer": refreshEnvDrawer,
-    "getCurrentEnv": getCurrentEnv,
-    "copyEnvFreeze": copyEnvFreeze,
-    "copyEnvCmd": copyEnvCmd,
-    "renderEnvBadge": renderEnvBadge,
-    "ensureEnvForCurrentQ": ensureEnvForCurrentQ,
-    "renderEnvReadyCard": renderEnvReadyCard,
-    "bindQuizCodeText": bindQuizCodeText,
-    "showResultReading": showResultReading,
-    "actNext": actNext,
-    "advanceQuestion": advanceQuestion,
-    "actAdjust": actAdjust,
-    "actRepick": actRepick,
-    "doFix": doFix,
-    "fixRound": fixRound,
-    "doPaper": doPaper,
     "openArt": openArt,
     "openDrawer": openDrawer,
     "closeDrawer": closeDrawer,
@@ -4952,10 +3719,10 @@ export function installPrototypeGlobals() {
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 161 }
+  w.__smyyPrototype = { installed: true, count: 85 }
 }
 
-export const PROTOTYPE_FN_COUNT = 161
+export const PROTOTYPE_FN_COUNT = 85
 
 /* ── 意图路由（非原型原码，2026-10-09 新增）────────────────────────────────
 
@@ -4965,8 +3732,6 @@ export const PROTOTYPE_FN_COUNT = 161
    判据本身在 utils/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
    这里只放「接进原型那套 DOM」的两小段。 */
 
-/** 当前阶段该给哪几个规范指令按钮 —— core 的 applyChips 在调用方没给按钮时调它 */
-export function intentChips(p,q){ return chipsFor(p,q||0); }
 
 /**
  * 把用户随口问的一句交给智能体，答案实时画进对话区。
@@ -4974,18 +3739,28 @@ export function intentChips(p,q){ return chipsFor(p,q||0); }
  * 与读题 / 深挖气泡同构（留一个 .lv-stream、定时重画），差别是它**不推进流程**：
  * 没有跳过后回落、没有超时、不登记产物。拿不到答案就如实说原因，不拿写死内容顶。
  */
+/**
+ * 把用户的一句话交给智能体 —— 工作台对话区**唯一**的发送口（2026-10-12 重写）。
+ *
+ * 与读题气泡同构：留一个 .lv-stream 装事件流、700ms 重画一次；平台真闸门
+ * （ui_form_advanced / ui_gate）由 syncGate 挂进这条气泡。
+ *
+ * 它**不推进任何前端流程** —— 前端已经没有流程可推了。用户说「继续」，智能体
+ * 自己知道该继续什么；用户只是问一句，它就只答一句。
+ */
 export function intentAsk(v){
   var H=getAnalysisHooks();
   var ref=analysisRef(state.workTitle,analysisFromDetail);
   if(!H||!H.ask||!ref){
-    replySide('<h4>现在问不了智能体</h4><p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态，或后端是不是在跑。这一句没有发出去。</p>'+NEXT_TAIL,null);
+    pushMsg({who:'ai',html:'<h4>现在连不上智能体</h4>'+
+      '<p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态、后端是不是在跑。这一句没有发出去。</p>'},mkey());
     return;
   }
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+
-    '<div class="an-head"><h4>我来回答</h4>'+
-    '<p class="src-note">这是随手一问，不会推进流程；答案由智能体按本题上下文给出。</p></div>'+
+    '<div class="an-head"><h4>智能体正在处理</h4>'+
+    '<p class="src-note">这一句已经发给它了 —— 它可能直接回答，也可能反过来问你。</p></div>'+
     liveBoxHTML()+
     '</div></div>';
   workHost().appendChild(el);
@@ -4993,30 +3768,246 @@ export function intentAsk(v){
 
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
-  var timer=setInterval(function(){
+  var done=false, timer=setInterval(function(){
     if(H.liveRender) H.liveRender(liveBox);
+    syncGate(el,'global',0,H);
+    syncSteps(el);
     scrollBottomIfStick();
   },700);
-  function stop(){ if(timer){ clearInterval(timer); timer=null; } }
+  function stop(){ done=true; if(timer){ clearInterval(timer); timer=null; } }
   function say(html){ stop(); pushMsg({who:'ai',html:html},mkey()); }
 
   H.ask(ref,v).then(function(res){
+    if(done) return;
     stop();
     if(H.liveRender) H.liveRender(liveBox);
     /* 有正文就已经画在气泡里了；只有真的一个字都没有才把整条气泡收掉 */
     if(res&&res.ok) return;
     var note=(res&&res.note)||'原因未明';
-    if(res&&res.text){ say('<p class="src-note">上面那半段没能收完 —— '+esc(note)+'</p>'+NEXT_TAIL); return; }
+    if(res&&res.text){ say('<p class="src-note">上面那半段没能收完 —— '+esc(note)+'</p>'); return; }
     el.remove();
-    say('<h4>这句话没能问出去</h4><p class="src-note">'+esc(note)+'</p>'+NEXT_TAIL);
+    say('<h4>这句话没能发出去</h4><p class="src-note">'+esc(note)+'</p>');
   }).catch(function(e){
+    if(done) return;
     stop();
     el.remove();
-    say('<h4>这句话没能问出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>'+NEXT_TAIL);
+    say('<h4>这句话没能发出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>');
   });
 }
 
+/* ── 工作台右栏：闸门 + 产物（2026-10-12 新增，用户定版）────────────────────
+   版式：**左对话 / 右（闸门 + 产物）**。两条人工决策链路都改道到这里 ——
+   原型流程闸门（pushFlowGate → railGateOpen）与平台 HITL 闸门（syncGate →
+   railGateHost）。对话流里从此不再出现闸门卡片；用户选择/跳过后仍会留一条
+   用户消息，所以对话的叙事没有断。
+
+   四个必须守住的点：
+     · 右栏不在（单跑原型 / 脚本 / 不在工作台视图）时一律回退老路径 ——
+       不能因为新增一块 UI 就让原型逻辑跑不动；
+     · 闸门区**按任务**：DOM 是真相，只在换任务时用任务仓里的快照铺回来
+       （RAIL_GATE_TASK 记住当前贴的是哪条，避免同一条任务被旧快照覆盖）；
+     · 产物清单靠**对账**重画（签名变了才动 innerHTML）—— 每 1.5 秒重写
+       会把用户的点击打断；
+     · 一律不写内联 onclick：本段是模板字符串，引号会在生成期被解义。 */
+var RAIL_GATE_TASK='';    /* 右栏闸门区当前贴的是哪条任务 */
+var RAIL_ART_SIG='';      /* 产物清单上次渲染的签名 */
+var RAIL_PIN=0;           /* 用户手动切过 tab 的保护期（时间戳） */
+
+/** 当前任务的右栏闸门容器；不在工作台视图 / 右栏不在时返回 null（调用方回退老路径） */
+function railGateHost(){
+  if(typeof state==='undefined'||!state||state.view!=='work') return null;
+  return $('rail-gate-list')||null;
+}
+
+/** 闸门待办数：没定格的卡片才计数（同一张画两次也只算一张） */
+function railGateBadge(){
+  var list=$('rail-gate-list'), n=0;
+  if(list){
+    var all=list.querySelectorAll('.rail-gate-card');
+    for(var i=0;i<all.length;i++){ if(!all[i].classList.contains('decided')) n++; }
+  }
+  var b=$('rail-gate-badge');
+  if(b){ b.textContent=n?String(n):''; b.style.display=n?'':'none'; }
+  var t=$('rail-tab-gate');
+  if(t) t.classList.toggle('hot',n>0);
+}
+
+/** 把一个闸门节点画进右栏；右栏不在时回退原型那条「塞进对话区」的老路 */
+function railGateOpen(node,gate){
+  var list=railGateHost();
+  if(!list) return pushMsg(node,gate.key);
+  var el=document.createElement('div');
+  el.className='rail-gate-card';
+  /* 复用对话气泡那套 .bubble .txt 的观感 —— 内容本来就是同一份 HTML */
+  el.innerHTML='<div class="bubble"><div class="txt">'+(node.html||'')+'</div></div>';
+  list.appendChild(el);
+  list.scrollTop=list.scrollHeight;
+  railGateBadge();
+  railTabSoft('gate');
+  return node.key;
+}
+
+/** 闸门定了（选了 / 跳了 / 交了）：把它那张卡定格成「已确认」 */
+function railGateDecide(key,card){
+  var el=card||(key?$('gate-'+key):null);
+  if(!el||!el.closest) return;
+  var wrap=el.closest('.rail-gate-card');
+  if(wrap) wrap.classList.add('decided');
+  railGateBadge();
+}
+
+/** 开新题：右栏的旧闸门不能留着（那是上一条任务的） */
+function railGateReset(){
+  RAIL_GATE_TASK='';
+  var list=$('rail-gate-list');
+  if(list) list.innerHTML='';
+  railGateBadge();
+}
+
+/** 切任务时把这条任务的闸门区贴回来；同一条任务不动 DOM（它才是真相） */
+function railGateLoad(taskId,html){
+  var list=$('rail-gate-list');
+  if(!list) return;
+  var id=taskId||'';
+  if(RAIL_GATE_TASK===id) return;
+  RAIL_GATE_TASK=id;
+  list.innerHTML=html||'';
+  railGateBadge();
+}
+
+/* ── 右栏 tab ──────────────────────────────────────────────────────────── */
+function railTabSet(name){
+  var w=$('wrail'); if(!w) return;
+  var tabs=w.querySelectorAll('.rail-tab');
+  for(var i=0;i<tabs.length;i++){
+    tabs[i].classList.toggle('on',tabs[i].getAttribute('data-rail')===name);
+  }
+  var g=$('rail-pane-gate'), a=$('rail-pane-art');
+  if(g) g.classList.toggle('on',name==='gate');
+  if(a) a.classList.toggle('on',name==='art');
+}
+/** 用户手动切的 tab：给 8 秒保护期，别被自动切换立刻抢走 */
+function railTab(name){ RAIL_PIN=Date.now()+8000; railTabSet(name); }
+/** 系统自动切（来了闸门 / 打开了产物）：保护期内不动用户的视角 */
+function railTabSoft(name){ if(Date.now()<RAIL_PIN) return; railTabSet(name); }
+function railToggle(){
+  var w=$('wrail'); if(!w) return;
+  w.classList.toggle('min');
+  var b=$('rail-min');
+  if(b) b.textContent=w.classList.contains('min')?'‹':'›';
+}
+function railBind(){
+  var w=$('wrail');
+  if(!w||w.getAttribute('data-bound')==='1') return;
+  w.setAttribute('data-bound','1');
+  var tabs=w.querySelectorAll('.rail-tab');
+  for(var i=0;i<tabs.length;i++){
+    (function(b){ b.addEventListener('click',function(){ railTab(b.getAttribute('data-rail')); }); })(tabs[i]);
+  }
+  var m=w.querySelector('.rail-min');
+  if(m) m.addEventListener('click',railToggle);
+}
+
+/* ── 右栏产物浏览 ──────────────────────────────────────────────────────── */
+/** 产物预览盖住清单 —— 原型那三个抽屉函数在 core 里被加了钩子调这里 */
+function railArtView(on){
+  var p=$('rail-pane-art'); if(!p) return;
+  p.classList.toggle('preview',!!on);
+  if(on) railTabSoft('art');
+}
+function railArtBadge(n){
+  var b=$('rail-art-badge');
+  if(b){ b.textContent=n?String(n):''; b.style.display=n?'':'none'; }
+}
+function bindRailArtRows(){
+  var box=$('rail-art-list'); if(!box) return;
+  var rows=box.querySelectorAll('.ra-row');
+  for(var i=0;i<rows.length;i++){
+    (function(r){
+      r.addEventListener('click',function(){
+        var card=document.getElementById(r.getAttribute('data-card')||'');
+        /* 点右栏这一行 = 点对话区那张产物卡（onclick 里就是 openArt），不另写一套打开逻辑 */
+        if(card) card.click();
+        else toast('这张产物已经不在当前对话里了',IC_WARN);
+      });
+    })(rows[i]);
+  }
+}
+/**
+ * 产物清单：把当前任务对话区里的 .arts .acard 抄一份到右栏。
+ * 只扫 .arts 里的卡 —— 左侧那些步骤卡也是 .acard，混进来就全错了。
+ */
+function railArtSync(){
+  railBind();
+  var box=$('rail-art-list'); if(!box) return;
+  var host=workHostEl();
+  var cards=host?host.querySelectorAll('.arts .acard'):[];
+  var sig='', items=[];
+  for(var i=0;i<cards.length;i++){
+    var c=cards[i];
+    var nameEl=c.querySelector('.at b'), subEl=c.querySelector('.at span'), icEl=c.querySelector('.ai');
+    var it={
+      id:c.id||'',
+      name:nameEl?(nameEl.textContent||''):'',
+      sub:subEl?(subEl.textContent||''):'',
+      icon:icEl?(icEl.textContent||''):'',
+      bg:icEl?(icEl.style.background||''):'',
+      on:c.classList.contains('open')
+    };
+    sig+=it.id+'|'+it.name+'|'+it.sub+'|'+(it.on?'1':'0')+';';
+    items.push(it);
+  }
+  if(sig!==RAIL_ART_SIG){
+    RAIL_ART_SIG=sig;
+    var h='';
+    if(!items.length){
+      h='<p class="ra-empty">还没有产物。分析 / 动画 / 代码跑完后，产物会列在这里，点一下就打开。</p>';
+    }else{
+      for(var j=0;j<items.length;j++){
+        var x=items[j];
+        h+='<button type="button" class="ra-row'+(x.on?' on':'')+'" data-card="'+esc(x.id)+'">'
+          +'<i class="ra-ic" style="background:'+esc(x.bg||'#12a594')+'">'+esc(x.icon||'')+'</i>'
+          +'<span class="ra-t"><b>'+esc(x.name||'产物')+'</b><s>'+esc(x.sub||'')+'</s></span>'
+          +'<span class="ra-go">查看</span></button>';
+      }
+    }
+    box.innerHTML=h;
+    bindRailArtRows();
+  }else{
+    /* 只有「当前打开的是哪一张」会变 —— 轻量刷高亮，不重画整块 */
+    var rows=box.querySelectorAll('.ra-row');
+    for(var k=0;k<rows.length&&k<items.length;k++) rows[k].classList.toggle('on',items[k].on);
+  }
+  railArtBadge(items.length);
+}
+
+/** 给 Vue 外壳用的：右栏对账一次（绑定 + 产物清单） */
+function railSync(){ railBind(); railArtSync(); }
+
+/**
+ * 补齐工作台的「视图级骨架」：顶部六步进度条 + 输入框上方那条附件条（2026-10-12）。
+ *
+ * 为什么会缺：#view-work 的模板里，进度条 #w-steps 是个**空 div**，附件条
+ * #attach-strip-work **根本不在模板里** —— 两块都只有 startWork() 现场画得出来
+ * （renderSteps / attachBeginProblem）。而刷新、从别的视图点回工作台、从沙箱返回后
+ * 组件重建，走的都是 workSessionResume()，它只贴对话快照就 go('work')，于是这两块
+ * 永远缺席：顶上一片空、布局豁一块，用户会当成「样式丢了」。
+ * （2026-10-12 实测：那份 67K 原型 CSS 刷新前后逐字节一致 —— 丢的自始至终是这两块
+ *  DOM，不是样式表。）
+ *
+ * 所以把「进工作台要补的骨架」收成这一个幂等函数，由 workSessionResume 每次调用：
+ *   · 进度条按当前 curStep 重画（调用方已把它同步成这条任务记下的第几步）——
+ *     换任务时它跟着换，不再是上一条任务的残留；
+ *   · 附件条按当前暂存清单重画：没有待上传的文件时它就是空节点，与 startWork 同口径
+ *     （刷新后暂存区本来就是空的 —— 那些文件早已在会话里，不是被删了）。
+ */
+function workChromeSync(){
+  renderSteps(Math.max(0,Math.min(STEPS.length-1,curStep)));
+  attachStripRender('work');
+  railSync();
+}
+
 /* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
-   下面这三个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
+   下面这几个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
    不该再手写一套 DOM 恢复逻辑（那会和这里的容器分桶规则打架）。 */
-export { workSessionResume, workHostEl, workSessionDrop }
+export { workSessionResume, workHostEl, workSessionDrop, workChromeSync, railSync }

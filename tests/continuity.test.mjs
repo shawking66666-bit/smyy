@@ -19,8 +19,8 @@ const mocks = {
     }`,
   '@/config': `export const AGENT_ID='test-agent', IS_MOCK=false, ARTIFACTS_POLL_MS=0, RETENTION_DAYS=7`,
   '@/api/artifact': `export async function fetchArtifactTree(){return []}
-    export async function fetchArtifactContent(){return {content:''}}
-    export async function saveArtifactContent(){}`,
+    export async function fetchArtifactContent(agent,session,path){return globalThis.__ct.readContent?.(path) ?? {path,content:''}}
+    export async function saveArtifactContent(agent,session,path,content){return globalThis.__ct.saveContent?.(path,content)}`,
   '@/api/attachment': `export async function listAttachments(){return []}
     export async function deleteAttachment(){}; export function precheckFiles(){return []}
     export async function uploadAttachment(){}`,
@@ -204,13 +204,51 @@ test('旧会话同步尚未完成时，新会话仍能立即加载历史', async
   assert.equal(store.messages[0].text,'新会话历史')
 })
 
+test('快速切换文件时，旧响应不能覆盖新文件', async t=>{
+  const {env,store}=await attached(t);const old=deferred()
+  env.readContent=path=>path==='old.py' ? old.promise : {path,content:'new content'}
+  const first=store.openFile({path:'old.py',name:'old.py',type:'file'})
+  await store.openFile({path:'new.py',name:'new.py',type:'file'})
+  old.resolve({path:'old.py',content:'old content'});await first
+  assert.equal(store.selectedPath,'new.py');assert.equal(store.content.content,'new content')
+  assert.equal(store.contentLoading,false)
+})
+
+test('读取失败不可编辑或保存，恢复后只保存已成功读取的文件', async t=>{
+  const {env,store}=await attached(t);let saved=null
+  env.readContent=()=>{throw new Error('network unavailable')}
+  await store.openFile({path:'a.py',name:'a.py',type:'file'})
+  store.editContent('untrusted')
+  assert.match(store.contentError,/network unavailable/)
+  assert.equal(store.content,null);assert.equal(await store.saveFile(),false)
+  env.readContent=path=>({path,content:'original'})
+  env.saveContent=(path,content)=>{saved={path,content}}
+  await store.openFile({path:'a.py',name:'a.py',type:'file'})
+  store.editContent('edited');assert.equal(store.dirty,true)
+  assert.equal(await store.saveFile(),true);assert.deepEqual(saved,{path:'a.py',content:'edited'})
+  assert.equal(store.dirty,false)
+})
+
+test('保存期间继续输入不会把新修改标记为已保存', async t=>{
+  const {env,store}=await attached(t);const saving=deferred()
+  env.readContent=path=>({path,content:'original'})
+  env.saveContent=()=>saving.promise
+  await store.openFile({path:'a.py',name:'a.py',type:'file'})
+  store.editContent('first edit')
+  const write=store.saveFile()
+  store.editContent('second edit')
+  saving.resolve();await write
+  assert.equal(store.baseline,'first edit');assert.equal(store.content.content,'second edit')
+  assert.equal(store.dirty,true)
+})
+
 for(const [name,run,request] of [
   ['S1',mod.runProblemAnalysis,{schema_version:'1.0',case_id:'case',problem:{title:'题目',text:'题目正文'},attachments:[]}],
   ['S2',mod.runAnimationStage,{case_id:'case',title:'题目'}],
   ['S3',mod.runCodeStage,{case_id:'case',title:'题目',question_id:1,model:{name:'模型'}}],
 ]) test(name+' 中断时登记实际表单及 runId，而非只提示去沙箱',async()=>{
   const {env}=setup();env.stream=async()=>sse([gate('stage')])
-  await run(request,{threadId:'session',runId:name+'-run',timeoutMs:500})
-  assert.equal(env.registered.length,1);assert.equal(env.registered[0].runId,name+'-run')
+   await run(request,{threadId:'session',runId:name+'-run',timeoutMs:500})
+   assert.equal(env.registered.length,1);assert.equal(env.registered[0].runId,name+'-run')
   assert.equal(env.registered[0].interruptId,'reply:stage')
 })

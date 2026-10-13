@@ -157,18 +157,41 @@ function tail<T extends LiveBlock>(s: LiveStream, kind: T['kind']): T | null {
   return b && b.kind === kind ? (b as T) : null
 }
 
-function openText(s: LiveStream): LiveTextBlock {
+function openText(s: LiveStream, id = ''): LiveTextBlock {
+  const found = findText(s, id)
+  if (found) return found
   const last = tail<LiveTextBlock>(s, 'text')
-  if (last && !last.done) return last
-  const b: LiveTextBlock = { kind: 'text', id: uid('t'), text: '', done: false }
+  if (!id && last && !last.done) return last
+  const b: LiveTextBlock = { kind: 'text', id: id || uid('t'), text: '', done: false }
   s.blocks.push(b)
   return b
 }
 
-function openThinking(s: LiveStream): LiveThinkingBlock {
+/** 按 messageId 找正文块（回放去重用的；没带 id 时返回 null） */
+function findText(s: LiveStream, id: string): LiveTextBlock | null {
+  if (!id) return null
+  for (let i = s.blocks.length - 1; i >= 0; i--) {
+    const b = s.blocks[i]
+    if (b.kind === 'text' && b.id === id) return b
+  }
+  return null
+}
+
+function findThinking(s: LiveStream, id: string): LiveThinkingBlock | null {
+  if (!id) return null
+  for (let i = s.blocks.length - 1; i >= 0; i--) {
+    const b = s.blocks[i]
+    if (b.kind === 'thinking' && b.id === id) return b
+  }
+  return null
+}
+
+function openThinking(s: LiveStream, id = ''): LiveThinkingBlock {
+  const found = findThinking(s, id)
+  if (found) return found
   const last = tail<LiveThinkingBlock>(s, 'thinking')
-  if (last && !last.endedAt) return last
-  const b: LiveThinkingBlock = { kind: 'thinking', id: uid('k'), text: '', startedAt: Date.now(), endedAt: 0 }
+  if (!id && last && !last.endedAt) return last
+  const b: LiveThinkingBlock = { kind: 'thinking', id: id || uid('k'), text: '', startedAt: Date.now(), endedAt: 0 }
   s.blocks.push(b)
   return b
 }
@@ -220,47 +243,77 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
   s.events += 1
 
   switch (T) {
-    case 'TEXT_MESSAGE_START':
-      s.blocks.push({ kind: 'text', id: str(ev['messageId']) || uid('t'), text: '', done: false })
+    case 'TEXT_MESSAGE_START': {
+      /* 同 messageId 已开过块就不重开 —— 回放（见 api/aguiEvents.ts）从水位线起跟，
+         而水位线取的是「已知最大序号」，落库是异步批量 flush（间隔 500ms），
+         SSE 收尾那一刻可能还有一批没写库，于是那一批会被再放一遍。同一 messageId
+         重开会让同一条正文在对话区出现两份文本块。 */
+      const id = str(ev['messageId'])
+      if (id && findText(s, id)) return
+      s.blocks.push({ kind: 'text', id: id || uid('t'), text: '', done: false })
       return
+    }
 
     case 'TEXT_MESSAGE_CONTENT':
     case 'TEXT_MESSAGE_DELTA': {
       const delta = typeof ev['delta'] === 'string' ? ev['delta'] : str(ev['text'])
       if (!delta) return
-      openText(s).text += delta
+      const id = str(ev['messageId'])
+      const found = findText(s, id)
+      /* 已收尾的同 id 正文不再追加 —— 回放重放 SSE 尾部那一批时，正文不会出现两份。
+         代价：若同一 messageId 发两段（END 之后又 START），第二段会被丢。AG-UI 里
+         messageId 就是一条消息的身份，正常协议不会这么发，所以取这个取舍。 */
+      if (found) {
+        if (!found.done) found.text += delta
+        return
+      }
+      openText(s, id).text += delta
       return
     }
 
     case 'TEXT_MESSAGE_END': {
-      const b = tail<LiveTextBlock>(s, 'text')
+      const b = findText(s, str(ev['messageId'])) ?? tail<LiveTextBlock>(s, 'text')
       if (b) b.done = true
       return
     }
 
     case 'REASONING_MESSAGE_START':
-    case 'THINKING_BLOCK_START':
-      openThinking(s)
+    case 'THINKING_BLOCK_START': {
+      const id = str(ev['messageId']) || str(ev['blockId'])
+      /* 同 id 已开过就不重开（回放重复批）—— 否则思考段会在折叠条里多出一条 */
+      if (id && findThinking(s, id)) return
+      openThinking(s, id)
       return
+    }
 
     case 'REASONING_MESSAGE_CONTENT':
     case 'THINKING_BLOCK_DELTA':
     case 'REASONING_MESSAGE_DELTA': {
       const delta = typeof ev['delta'] === 'string' ? ev['delta'] : str(ev['text'])
       if (!delta) return
-      openThinking(s).text += delta
+      const id = str(ev['messageId']) || str(ev['blockId'])
+      const found = findThinking(s, id)
+      if (found) {
+        if (!found.endedAt) found.text += delta
+        return
+      }
+      openThinking(s, id).text += delta
       return
     }
 
     case 'REASONING_MESSAGE_END':
     case 'THINKING_BLOCK_END': {
-      const b = tail<LiveThinkingBlock>(s, 'thinking')
+      const b = findThinking(s, str(ev['messageId']) || str(ev['blockId'])) ?? tail<LiveThinkingBlock>(s, 'thinking')
       if (b && !b.endedAt) b.endedAt = Date.now()
       return
     }
 
     case 'TOOL_CALL_START': {
       const callId = toolCallIdOf(ev) || uid('c')
+      /* 同 toolCallId 已开过块就不重开（理由同 TEXT_MESSAGE_START）：
+         否则回放重复的那批会在折叠条里把同一项操作列两遍。 */
+      const exists = s.blocks.some((b) => b.kind === 'tool' && b.id === callId)
+      if (exists) return
       s.blocks.push({
         kind: 'tool',
         id: callId,

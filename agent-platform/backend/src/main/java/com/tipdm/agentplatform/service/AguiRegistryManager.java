@@ -34,8 +34,16 @@ public class AguiRegistryManager {
             try {
                 // 防止重复注册：先移除旧的
                 registry.unregister(agentId);
-                // 注册工厂：每次请求时调用 assemble（利用其内部缓存）
-                registry.registerFactory(agentId, () -> assemblyService.assemble(config));
+                // 注册 run-aware 工厂：优先消费本次请求通过模型凭证页选择的凭证，
+                // 未选择时再走智能体默认模型；避免回退到 openai:* 的系统环境变量解析。
+                registry.registerFactory(agentId, () -> {
+                    try {
+                        return assemblyService.assembleForRun(config);
+                    } finally {
+                        // 工厂消费后清理请求级选择，避免复用线程污染下一次 run。
+                        RunModelSelection.clear();
+                    }
+                });
                 log.info("AG-UI registered agent: {} ({})", config.getName(), agentId);
             } catch (Exception e) {
                 log.warn("Failed to register agent {} to AG-UI: {}", agentId, e.getMessage());

@@ -3,8 +3,7 @@
     <div class="head">
       <h1>产物浏览</h1>
       <p class="lead">
-        单个会话的全部产物文件。路径一律用接口返回的原值 —— 后端产物目录名可配置，
-        前端不硬编码前缀。
+        查看当前会话的文件与运行结果
       </p>
       <div class="sess">
         <span class="k">会话</span>
@@ -188,5 +187,13 @@ onBeforeUnmount(() => sandbox.detach())
   .split {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 600px) {
+  .art-view { padding: 16px 14px 24px; }
+  .head { margin-bottom: 12px; }
+  .sess { flex-wrap: wrap; }
+  .sess code { min-width: 0; overflow-wrap: anywhere; }
+  .tree-col { height: clamp(320px, 62vh, 560px); }
 }
 </style>

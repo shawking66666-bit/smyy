@@ -178,7 +178,7 @@ cd workspace/agents/数模动画生成助手/skills/mm-2-Web动画实现规范/s
 | `DB_HOST/PORT/NAME/USER/PASSWORD` | PostgreSQL 连接，默认 `192.168.1.245` / `agent_platform` |
 | `REDIS_HOST/PORT/PASSWORD` | Redis（登录权限码缓存），默认 `192.168.1.245:6379`，**无密码** |
 | `AGENT_PLATFORM_JWT_SECRET` | JWT 签名密钥，**生产必须换** |
-| `AGENT_PLATFORM_MODEL` | 主模型（默认 `openai:qwen3.8-flash`） |
+| `AGENT_PLATFORM_MODEL` | 主模型（默认 `openai:glm-5.3-flash`） |
 | `AGENT_PLATFORM_MODEL_RELAY_URL` / `_KEY` | OpenAI 兼容中转站（留空则走官方） |
 | `DASHSCOPE_VL_MODEL` | 读图模型（智能体读题目页码图用） |
 | `AGENT_PLATFORM_OAUTH_*` | 登录委托的外部认证服务 |

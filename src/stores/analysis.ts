@@ -25,7 +25,9 @@ import {
   precheckFiles,
   uploadAttachment,
 } from '@/api/attachment'
-import { parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import type { AguiEvent, AguiInterrupt, AguiMessage, AguiResumeItem } from '@/types/agui'
+import { fetchAguiEventWatermark, followAguiEvents } from '@/api/aguiEvents'
 import {
   flattenArtifacts,
   findArtifactByTail,
@@ -74,7 +76,7 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/types/analysis'
-import type { GateSpec, GateValues } from '@/utils/analysis/gate'
+import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 
@@ -1109,20 +1111,31 @@ async function harvestUntil(
   threadId: string,
   since: number,
   isStopped: () => boolean,
+  onEvent: (ev: import('@/types/agui').AguiEvent) => void,
 ): Promise<AnalysisOutcome | null> {
   const deadline = Date.now() + HARVEST_WAIT_MS
+  let followerStopped = false
+  let eventFollower: Promise<void> | null = null
+  try {
+    const watermark = await fetchAguiEventWatermark(threadId)
+    if (watermark.latest === true) {
+      eventFollower = followAguiEvents(threadId, watermark.nextAfterSequence ?? 0, onEvent, () => followerStopped || isStopped())
+    }
+  } catch { /* 老版本后端或断网时仍走产物轮询 */ }
   while (Date.now() < deadline) {
     await sleep(HARVEST_POLL_MS)
-    if (isStopped()) return null
+    if (isStopped()) break
     let got: AnalysisOutcome | null = null
-    try {
-      got = await harvestAnalysis(caseId, threadId, since)
-    } catch {
-      // 单次探测失败（后端抖一下）不算结束 —— 下一轮接着看
-      continue
+    try { got = await harvestAnalysis(caseId, threadId, since) }
+    catch { continue }
+    if (got) {
+      followerStopped = true
+      if (eventFollower) await eventFollower.catch(() => {})
+      return got
     }
-    if (got) return got
   }
+  followerStopped = true
+  if (eventFollower) await eventFollower.catch(() => {})
   return null
 }
 
@@ -1243,7 +1256,7 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
       if (r.skipped || outcome.failureNote) return outcome
       r.harvesting = true
       try {
-        const late = await harvestUntil(qref.caseId, qThreadId, startedAt - 5000, () => r.skipped)
+        const late = await harvestUntil(qref.caseId, qThreadId, startedAt - 5000, () => r.skipped, (ev) => liveFeed(ev, liveBox))
         if (late) return late
         return {
           ...outcome,
@@ -1274,14 +1287,23 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
 }
 
 /* ==================================================================
-   自由问答（2026-10-09 新增）
+   对话区（2026-10-09 新增，2026-10-12 改为智能体全权驱动）
 
-   用户可以在对话区像跟 AI 聊天一样随口问一句 —— 但**只聊这道题**。
-   这条通路与 start / startQuestion 的区别只有一点：**不推进状态机、不要产物**，
-   所以它不碰 qRuns / state.outcome，只走「发一条消息 → 收流」这段。
+   用户在对话区说一句，就是**发给智能体的这一轮指令**。方向盘在智能体手里：
+   它可以只是回答，可以接着往下做（派子智能体、写产物、出论文），
+   也可以反过来发一张闸门（ui_form_advanced / ui_gate）问用户要一个决定。
 
-   分工：前端只做粗筛（utils/analysis/intent.ts 判「是不是题目相关」），
-   细筛在智能体侧 —— 它的 AGENTS.md 里那一节「意图路由」负责把无关话题挡回去。
+   所以这条通路的边界只剩两条：
+     · 不碰 qRuns / state.outcome —— 产物由智能体自己写进工作区，
+       站点不再替它规划「第几步该干什么」；
+     · 闸门走与读题同一个槽位（state.gate，桥接层按 gateOf('global',0) 渲染成卡片），
+       用户填完由 gateSubmit 把值送回这里 await 中的那条 run，按同一 (threadId, runId) 续跑。
+
+   与 start / startQuestion 的区别：那两条是「站点点名要一次分析」，
+   这一条只是「用户说了一句话」。
+
+   分工：前端不再做意图粗筛（判「是不是跑题」的那套同写死对话一起删掉了），
+   跑题与否由智能体自己按它的 AGENTS.md 意图路由处理。
    ================================================================== */
 
 export interface AskResult {
@@ -1294,33 +1316,45 @@ export interface AskResult {
 }
 
 /**
- * 随手一问的提示词。
+ * 对话区一句话的提示词（2026-10-12 重写）。
  *
- * 三句话必须写死，否则轻则答非所问、重则把流程带偏：
- *   ① 这是**随手一问**，不是流程推进 —— 别改 S0~S5 的状态机；
- *   ② **不要**发人工确认表单 —— 模型一发 ui_form_advanced，run 就会挂起等一张
- *      对话区根本没画出来的表，用户那边看着就是「问了一句卡住了」；
- *   ③ 无关话题一句话拒答拉回 —— 站点这一侧的粗筛宁可放过，细筛靠它。
+ * 旧版把这一句钉死成「随手一问、不许推进流程、不许发闸门」—— 那是「前端脚本掌方向盘」
+ * 时代的口径。现在方向盘交给智能体，用户说的每一句都是**这一轮的真实指令**：
+ * 它可以只是回答，也可以是「继续」，还可以反过来发一张闸门问用户。
+ *
+ * 仍然写死的只有两条，因为它们是站点这一侧的事实，不是流程约束：
+ *   · 本题的 case_id 与产物目录（它得知道在哪落文件）；
+ *   · 闸门是允许的 —— 前端会把表单画在右栏并等他填，填完他自己续跑。
  */
 function buildAskPrompt(ref: CaseRef, question: string): string {
   return [
-    '（站点对话区 · 随手一问）用户在流程之外问了一句，请直接回答。',
+    '（站点对话区 · 用户在对话里说的一句）',
     '',
-    '## 用户的问题',
+    '## 用户的话',
     question,
     '',
-    '## 这一问的边界',
-    '- 只回答与本题有关的内容：题面理解、数据分析、建模思路、假设与符号、代码与运行、论文写作。',
-    '- 与本题无关的话题，用一句话礼貌拒答并把话题拉回本题，**不要展开**。',
-    '- 这是**随手一问**，不是流程推进：不要改动 S0~S5 的状态机，也不要推进阶段。',
-    '- **不要**发起人工确认表单（`ui_form_advanced` / `ui_gate`）—— 需要用户拍板的事留给流程里的闸门。',
-    '- 回答简洁，能用短列表就别写长段落。',
-    `- 本题 case_id：\`${ref.caseId}\`；你的会话空间里产物在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
+    '## 这一轮的边界',
+    '- 按你自己的判断处理这一句：他在问就回答；他让你继续就继续做（派子智能体、写产物、出论文都行）；',
+    '  需要他拍板的事，就按平台规范发闸门（`ui_form_advanced` / `ui_gate`），站点会把表单画在右栏并等他提交。',
+    '- 只谈与本题有关的内容。与本题无关的话题一句话带过，把话题拉回本题，**不要展开**。',
+    '- 回答简洁：能用短列表就别写长段落。',
+    `- 本题 case_id：\`${ref.caseId}\`；产物落在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
   ].join('\n')
 }
 
 /**
- * 把用户随口问的一句交给智能体，答案实时画进对话区。
+ * 一次对话最多允许几张闸门 —— 与读题那条链路同口径，防止模型来回问个不停。
+ * 超了不静默放弃，而是把原因写在 note 里如实告诉用户。
+ */
+const ASK_MAX_GATES = 6
+
+/**
+ * 把用户在对话区说的一句交给智能体，它说的话、思考、工具调用实时画进这条气泡。
+ *
+ * 闸门也在这里收：智能体全权驱动之后，「问你一件事」就是它发闸门的方式。
+ * 表单交给桥接层画（同一个 state.gate 槽位），用户在右栏填完 → gateSubmit
+ * → 这里的 promise resolve → 按同一 (threadId, runId) 续跑，事件继续喂给
+ * liveFeed，所以对话区里始终是同一条气泡、同一段实时输出。
  *
  * 返回而不是抛错 —— 调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，
  * 不让一次网络抖动把整页弄崩。
@@ -1332,22 +1366,53 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   /* 同一会话同一时刻只允许一个活跃 run（后端并发守卫，被拒时是
      HTTP 200 + 流里的 RAW error）。但「忙」只算**流真的开着**的时候 ——
      「流已关、还在等产物落盘」（harvesting）时后端是空闲的，而那段等待可能长达
-     十几分钟；把它一并算忙的话，用户整个分析期都问不了话，自由对话就形同虚设。 */
+     十几分钟；把它一并算忙的话，用户整个分析期都问不了话，对话就形同虚设。 */
   const streaming =
-    (!!state.inflight && !state.harvesting) ||
+    state.status === 'running' && !state.harvesting ||
     [...qRuns.values()].some((r) => !!r.inflight && !r.harvesting)
   if (streaming) {
-    return { ok: false, text: '', note: '智能体正在回话，等它说完再问这一句' }
+    return { ok: false, text: '', note: '智能体正在回话，等它说完再发这一句' }
   }
 
   const threadId = threadOf(ref.caseId)
   const runId = `ask-${crypto.randomUUID()}`
-  /* 这一轮的宿主容器：话题答案就画在这条气泡里（与读题/深挖气泡同一套实时渲染） */
+  /* 这一轮的宿主容器：答案就画在这条气泡里（与读题气泡同一套实时渲染） */
   const liveBox = liveBegin()
 
   let out = ''
   let streamError = ''
+  let interrupted = false
+  let pending: AguiInterrupt[] = []
+  let finished = false
+  /* 本函数自己挂上的那个闸门槽（收尾时要放掉，否则 promise 永远挂着）。
+     用盒子装一层：TS 的控制流分析看不见闭包里的赋值，直接用变量会让收尾那段被窄化成 never */
+  const slotRef: { current: GateSlot | null } = { current: null }
   const ctl = new AbortController()
+
+  /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
+  const handle = (ev: AguiEvent): void => {
+    liveFeed(ev, liveBox)
+    const type = String(ev['type'] ?? '')
+    if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
+      const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
+      if (delta) out += delta
+    }
+    if (type === 'RUN_FINISHED') {
+      finished = true
+      const outcome = ev['outcome']
+      if (outcome && typeof outcome === 'object' && (outcome as Record<string, unknown>)['type'] === 'interrupt') {
+        interrupted = true
+      }
+    }
+    /* 闸门也可能不靠 RUN_FINISHED 带出来（老版本事件形状不同），单独认一次 */
+    const forms = extractInterrupts(ev)
+    if (forms.length) {
+      pending = forms
+      interrupted = true
+    }
+    streamError ||= runEventError(ev)
+  }
+
   try {
     const res = await runAgui(
       AGENT_ID,
@@ -1358,26 +1423,66 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
       },
       ctl.signal,
     )
-    await parseAguiStream(
-      res,
-      (ev) => {
-        liveFeed(ev, liveBox)
-        const type = String(ev['type'] ?? '')
-        if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
-          const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
-          if (delta) out += delta
-        }
-        streamError ||= runEventError(ev)
-      },
-      ctl.signal,
-    )
+    await parseAguiStream(res, handle, ctl.signal)
+
+    /* ── 闸门：这一轮里智能体反过来问用户一件事 ────────────────────────────
+       平台把表单做成 external 工具：模型一调，run 就停在 RUN_FINISHED(interrupt)。
+       与读题那条链路共用 state.gate 槽位（桥接层按 gateOf('global',0) 画卡），
+       用户填完 → gateSubmit → resolve → 本函数按同一 (threadId, runId) 续跑。 */
+    let gates = 0
+    while (interrupted && finished && !streamError && !ctl.signal.aborted) {
+      if (gates >= ASK_MAX_GATES) {
+        streamError = `连续 ${ASK_MAX_GATES} 次人工确认仍未结束，已停止等待`
+        break
+      }
+      gates += 1
+      const spec = gateFromInterrupts(pending)
+      if (!spec) {
+        /* 认不出来的闸门不能假装已处理 —— 否则这条 run 会永远挂着、气泡一直转圈 */
+        streamError = '智能体要人工确认，但没给出可填写的表单'
+        break
+      }
+      const values = await new Promise<GateValues | null>((resolve) => {
+        slotRef.current = { spec, resolve }
+        state.gate = slotRef.current
+      })
+      if (!values) {
+        streamError = '你取消了这次确认'
+        break
+      }
+      const resume: AguiResumeItem[] = pending
+        .map((it) => ({
+          interruptId: (it.id || it.interruptId || '').trim(),
+          status: 'resolved' as const,
+          payload: gatePayload(values),
+        }))
+        .filter((r) => !!r.interruptId)
+      interrupted = false
+      pending = []
+      finished = false
+      const next = await runAgui(
+        AGENT_ID,
+        { threadId, runId, messages: [], resume },
+        ctl.signal,
+      )
+      await parseAguiStream(next, handle, ctl.signal)
+    }
+
     liveClose(liveBox)
     if (streamError) return { ok: false, text: out, note: streamError }
-    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话（可能被并发守卫拒绝，稍后再问一次）' }
+    if (interrupted) return { ok: false, text: out, note: '智能体需要人工确认，但这次确认没有完成' }
+    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话（可能被并发守卫拒绝，稍后再发一次）' }
     return { ok: true, text: out, note: '' }
   } catch (e) {
     liveClose(liveBox)
     return { ok: false, text: out, note: e instanceof Error ? e.message : '调用失败' }
+  } finally {
+    /* 半路抛错 / 被取消时槽位可能还挂着 —— 放掉它，别让页面停留在「等你填表」 */
+    const held = slotRef.current
+    if (held && state.gate === held) {
+      state.gate = null
+      held.resolve(null)
+    }
   }
 }
 
@@ -1703,7 +1808,7 @@ export function start(c: CaseRef): Promise<void> {
         try {
           /* 前后各留 5 秒余量：产物可能就落在我们发请求的那一两秒里，
              掐得太死会把刚写好的那份当成「上一轮的」而白等满 40 分钟 */
-          const late = await harvestUntil(withAtt.caseId, prep.threadId, startedAt - 5000, () => state.skipped)
+          const late = await harvestUntil(withAtt.caseId, prep.threadId, startedAt - 5000, () => state.skipped, (ev) => liveFeed(ev, liveBox))
           if (late) return late
           /* 等满了还是没等到 —— 原因要说实话，别一句「没有写出产物」把后台还在跑说成失败 */
           return {
@@ -1924,3 +2029,4 @@ export function artifactPaths(): string[] {
 export function questionCount(): number {
   return Math.max(orderedTasks(state.outcome?.contract ?? null).length, state.outcome?.solutionMap?.routes?.length ?? 0)
 }
+

@@ -24,16 +24,17 @@
       </div>
 
       <ul v-else class="tree">
-        <li
-          v-for="n in sandbox.tree"
-          :key="n.path"
-          class="node"
-          :class="{ on: n.path === sandbox.selectedPath }"
-          @click="open(n)"
-        >
-          <span class="ico">{{ icoOf(n) }}</span>
-          <span class="name" :title="n.path">{{ n.name }}</span>
-          <span v-if="n.size" class="size">{{ fmtSize(n.size) }}</span>
+        <li v-for="{ node: n, depth } in visibleNodes" :key="n.path">
+          <button type="button" class="node" :class="{ on: n.path === sandbox.selectedPath }"
+            :style="{ paddingLeft: `${8 + depth * 16}px` }"
+            :aria-pressed="n.type === 'file' ? n.path === sandbox.selectedPath : undefined"
+            :aria-expanded="n.type === 'dir' ? !collapsed.has(n.path) : undefined"
+            @click="open(n)">
+            <ArrowRight v-if="n.type === 'dir'" class="chevron" :class="{ expanded: !collapsed.has(n.path) }" aria-hidden="true" />
+            <component :is="iconOf(n)" class="ico" aria-hidden="true" />
+            <span class="name" :title="n.path">{{ n.name }}</span>
+            <span v-if="n.size != null" class="size">{{ fmtSize(n.size) }}</span>
+          </button>
         </li>
       </ul>
     </div>
@@ -54,6 +55,10 @@
         <button class="btn tiny" @click="sandbox.closeFile()">关闭</button>
       </div>
       <div v-if="sandbox.contentLoading" class="empty-hint">读取中…</div>
+      <div v-else-if="sandbox.contentError" class="pv-note" role="alert">
+        {{ sandbox.contentError }}
+        <button class="btn tiny" type="button" @click="retryFile">重试</button>
+      </div>
       <div v-else-if="unreadable" class="pv-note">
         {{ sandbox.content?.reason || '这个文件没有可预览的文本内容' }}
       </div>
@@ -63,8 +68,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ArrowRight, Document, Folder, Grid, Picture } from '@element-plus/icons-vue'
 
 import { isRunnable } from '@/engine/runnable'
 import { useSandboxStore } from '@/stores/sandbox'
@@ -73,6 +79,18 @@ import type { ArtifactNode } from '@/types/sandbox'
 const sandbox = useSandboxStore()
 const router = useRouter()
 const route = useRoute()
+const collapsed = ref(new Set<string>())
+const visibleNodes = computed(() => {
+  const nodes: { node: ArtifactNode; depth: number }[] = []
+  const visit = (items: ArtifactNode[], depth: number) => {
+    for (const node of items) {
+      nodes.push({ node, depth })
+      if (node.type === 'dir' && !collapsed.value.has(node.path)) visit(node.children ?? [], depth + 1)
+    }
+  }
+  visit(sandbox.tree ?? [], 0)
+  return nodes
+})
 
 /** 当前预览的文件能否运行（决定是否给「编辑并运行」入口） */
 const runnable = computed(() => isRunnable(sandbox.selectedPath))
@@ -87,7 +105,19 @@ const runnable = computed(() => isRunnable(sandbox.selectedPath))
 const unreadable = computed(() => sandbox.content != null && sandbox.content.content == null)
 
 function open(n: ArtifactNode): void {
+  if (n.type === 'dir') {
+    const next = new Set(collapsed.value)
+    if (next.has(n.path)) next.delete(n.path)
+    else next.add(n.path)
+    collapsed.value = next
+    return
+  }
   void sandbox.openFile(n)
+}
+
+function retryFile(): void {
+  const node = sandbox.tree?.find((item) => item.path === sandbox.selectedPath)
+  if (node) open(node)
 }
 
 /** 跳到编辑页 —— problemId 从当前路由取，保证进的是同一个会话 */
@@ -97,14 +127,12 @@ function editAndRun(): void {
   void router.push(`/sandbox/editor/${pid}`)
 }
 
-const CODE_EXT = ['py', 'js', 'ts', 'java', 'sql', 'sh', 'json', 'yaml', 'yml', 'xml', 'html', 'css', 'md']
-
-function icoOf(n: ArtifactNode): string {
+function iconOf(n: ArtifactNode) {
+  if (n.type === 'dir') return Folder
   const ext = n.name.slice(n.name.lastIndexOf('.') + 1).toLowerCase()
-  if (CODE_EXT.includes(ext)) return '⟨⟩'
-  if (['csv', 'tsv', 'xlsx', 'xls'].includes(ext)) return '▦'
-  if (['png', 'jpg', 'jpeg', 'pdf'].includes(ext)) return '◫'
-  return '·'
+  if (['csv', 'tsv', 'xlsx', 'xls'].includes(ext)) return Grid
+  if (['png', 'jpg', 'jpeg', 'pdf'].includes(ext)) return Picture
+  return Document
 }
 
 function fmtSize(bytes: number): string {
@@ -170,16 +198,26 @@ function fmtSize(bytes: number): string {
 .node {
   display: flex;
   align-items: center;
+  width: 100%;
   gap: 6px;
-  padding: 5px 8px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
   border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--c-ink-2);
+  text-align: left;
   cursor: pointer;
   font-size: 12px;
-  transition: background 0.12s ease;
+  transition: background 0.12s ease, transform 0.12s ease;
 
   &:hover {
     background: var(--c-bg);
+    transform: translateX(2px);
   }
+
+  &:active { transform: scale(0.99); }
+  &:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
 
   &.on {
     background: var(--c-primary-soft);
@@ -188,10 +226,20 @@ function fmtSize(bytes: number): string {
   }
 
   .ico {
-    width: 14px;
+    width: 16px;
+    height: 16px;
     color: var(--c-muted);
     text-align: center;
     flex-shrink: 0;
+  }
+
+  .chevron {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    transition: transform 0.12s ease;
+
+    &.expanded { transform: rotate(90deg); }
   }
 
   .name {
@@ -258,6 +306,13 @@ function fmtSize(bytes: number): string {
   font-size: 12px;
   line-height: 1.6;
   color: var(--c-muted);
+
+  .btn { margin: 8px 0 0; display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node, .chevron { transition: none; }
+  .node:hover, .node:active { transform: none; }
 }
 
 .pv-body {

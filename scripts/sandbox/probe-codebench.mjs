@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
-const PORT = 9333
+const PORT = 18725 // 避开本机动态端口区（1024–15001）
 const TARGET = process.env.PROBE_URL || 'http://127.0.0.1:5177/#/sandbox/bench'
 
 const profile = mkdtempSync(join(tmpdir(), 'cdp-bench-'))

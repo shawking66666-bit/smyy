@@ -42,11 +42,18 @@
       <button v-if="!embedded" class="btn tiny" @click="backToTalk">返回对话</button>
     </div>
 
-    <!-- 三栏 -->
+    <nav class="pane-switch" aria-label="工作台面板">
+      <button v-for="pane in panes" :key="pane.id" type="button"
+        :aria-pressed="activePane === pane.id" :aria-controls="`wb-${pane.id}`"
+        :class="{ on: activePane === pane.id }" @click="activePane = pane.id">
+        {{ pane.label }}
+      </button>
+    </nav>
+
     <div class="wb-body">
-      <ChatPanel :prefill="req?.instruction ?? ''" />
-      <RunPanel />
-      <ArtifactPanel />
+      <ChatPanel id="wb-chat" class="wb-pane" :class="{ 'mobile-hidden': activePane !== 'chat' }" :prefill="req?.instruction ?? ''" />
+      <RunPanel id="wb-run" class="wb-pane" :class="{ 'mobile-hidden': activePane !== 'run' }" />
+      <ArtifactPanel id="wb-artifact" class="wb-pane" :class="{ 'mobile-hidden': activePane !== 'artifact' }" />
     </div>
 
     <!-- 底部附件条 -->
@@ -89,6 +96,12 @@ const router = useRouter()
 const title = computed(() => props.title || props.problemId)
 const questions = computed(() => props.questions ?? [])
 const activeQ = ref(props.questions?.[0] ?? '')
+const panes = [
+  { id: 'chat', label: '对话' },
+  { id: 'run', label: '执行' },
+  { id: 'artifact', label: '产物' },
+] as const
+const activePane = ref<(typeof panes)[number]['id']>('chat')
 
 /* ── 交接单（只有从站点对话派过来时才有）────────────────────────────
    在 setup 里同步读，不走 bind() 那套异步流程 —— ChatPanel 是在本组件
@@ -281,12 +294,58 @@ onBeforeUnmount(() => sandbox.detach())
   grid-template-columns: 380px minmax(0, 1fr) 320px;
   gap: 1px;
   background: var(--c-line);
+
+  > .wb-pane { min-width: 0; }
+}
+
+.pane-switch {
+  display: none;
 }
 
 @media (max-width: 1180px) {
-  .wb-body {
-    grid-template-columns: 1fr;
+  .pane-switch {
+    display: flex;
+    flex-shrink: 0;
+    padding: 8px 14px;
+    gap: 4px;
+    border-bottom: 1px solid var(--c-line);
+    background: var(--c-surface);
+
+    button {
+      flex: 1;
+      min-height: 40px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--c-ink-2);
+      transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+
+      &:hover { background: var(--c-bg); transform: translateY(-1px); }
+      &:active { transform: scale(0.98); }
+      &:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
+      &.on { background: var(--c-primary-soft); color: var(--c-primary-ink); font-weight: 600; }
+    }
   }
+
+  .wb-body {
+    grid-template-columns: minmax(0, 1fr);
+    > .mobile-hidden { display: none; }
+  }
+
+  .wb-top { flex-wrap: wrap; gap: 8px; padding: 8px 14px; }
+  .wb-top .ttl { flex: 1; min-width: 0; }
+  .q-tabs { order: 3; width: 100%; overflow-x: auto; }
+  .q-tabs .q-tab { flex-shrink: 0; min-height: 36px; }
+  .sess-bar { padding: 6px 14px; }
+  .sess-bar code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sess-bar .hint { display: none; }
+  .handoff { padding: 7px 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-switch button, .q-tabs .q-tab { transition: none; }
+  .pane-switch button:hover, .pane-switch button:active { transform: none; }
+  .run-state.running .d { animation: none; }
 }
 
 /* 交接单提示条：与 .sess-bar 同款底子；产物回传后转成绿调，一眼看出这趟跑完了 */

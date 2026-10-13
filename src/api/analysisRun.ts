@@ -560,11 +560,6 @@ export async function runProblemAnalysis(
        工作台对话区什么都没有 —— 用户看到的就是「闸门回不到前端」。 */
     let gateCount = 0
     while (interrupted && finished && !streamError && !ctl.signal.aborted) {
-      const gate = gateFromInterrupts(pending)
-      if (!gate) {
-        streamError = '智能体要人工确认，但没给出可填写的表单'
-        break
-      }
       if (gateCount >= MAX_GATES) {
         streamError = `连续 ${MAX_GATES} 次人工确认仍未结束，已停止等待`
         break
@@ -576,6 +571,11 @@ export async function runProblemAnalysis(
         await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId)
       } catch {
         /* 忽略：真正的提交走下面的 resume */
+      }
+      const gate = gateFromInterrupts(pending)
+      if (!gate) {
+        streamError = '智能体要人工确认，但没给出可填写的表单'
+        break
       }
       window.clearTimeout(timer)
       const values = opts.onGate ? await opts.onGate(gate) : null

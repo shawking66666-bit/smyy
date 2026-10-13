@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
-const PORT = 9347
+const PORT = 18707 // 避开本机动态端口区（1024–15001，实测 9347 绑不上）
 const BASE = process.argv[2] || 'http://localhost:5181'
 
 const profile = mkdtempSync(join(tmpdir(), 'cdp-site-'))
@@ -135,6 +135,17 @@ const PROBE_HOME = `(() => {
     homeOn: vis(document.querySelector('#view-home')),
     cards: document.querySelectorAll('#grid .gcard').length,
     slides: document.querySelector('#car-track') ? document.querySelector('#car-track').children.length : 0,
+    /* 封面图（2026-10-12）：轮播卡片应渲染 coverImage 实拍图而不是 SVG 占位图；
+       loading=lazy，视口外的可能还没解码，所以「解码数」只要求 > 0（证不是坏链）。 */
+    coverImgs: document.querySelectorAll('#car-track .pcard img.cover-image').length,
+    coverLoaded: [...document.querySelectorAll('#car-track .pcard img.cover-image')]
+      .filter((i) => i.complete && i.naturalWidth > 0).length,
+    coverCss: (() => {
+      const el = document.querySelector('#car-track .pcard img.cover-image')
+      if (!el) return ''
+      const s = getComputedStyle(el)
+      return s.position + '/' + s.objectFit
+    })(),
     brand: (document.querySelector('.brand-name') || {}).textContent || '',
     loginBtn: [...document.querySelectorAll('.nav-right button')].map(b => b.textContent.trim()),
   }
@@ -190,6 +201,11 @@ try {
   check('首页视图已激活', home.homeOn)
   check('题目卡片已渲染（原型 renderGrid 已跑）', home.cards > 0, `${home.cards} 张`)
   check('轮播已渲染（原型 renderCarousel 已跑）', home.slides > 0, `${home.slides} 个滑块`)
+  /* P1（2026-10-12）：首页封面图 —— 数据（coverImage）→ 渲染（img.cover-image）
+     → 样式（绝对定位 + object-fit）三处都在脚本规则里，任何一处回退这里都会红。 */
+  check('轮播卡片用上实拍封面图（coverImage → img）', home.coverImgs === 11, `${home.coverImgs} 张`)
+  check('封面图真实解码成功（不是坏链）', home.coverLoaded > 0, `${home.coverLoaded}/${home.coverImgs} 张已解码`)
+  check('封面图样式生效（absolute/cover 铺满）', home.coverCss === 'absolute/cover', home.coverCss)
   check('品牌名已渲染', home.brand === '数模演易', `“${home.brand}”`)
   check('未登录时顶栏出现登录入口', home.loginBtn.includes('登录'), home.loginBtn.join(' / '))
   check('页面标题正确', home.title.includes('数模演易'), home.title)
