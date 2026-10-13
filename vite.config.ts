@@ -16,6 +16,12 @@ export default defineConfig(({ mode }) => {
   const proxyOptions = {
     '/api': { target: backendTarget, changeOrigin: true },
     '/agui': { target: backendTarget, changeOrigin: true },
+    /**
+     * 首页题库封面：后端由 ProblemCoverController 生成、落在 workspace/hero-covers/，
+     * 经 WebConfig 的静态映射暴露在 /covers/**。不代理的话 dev 下会去 public/ 找 → 404。
+     * 不必带鉴权：后端那条路由在 /api 之外，本来就免鉴权。
+     */
+    '/covers': { target: backendTarget, changeOrigin: true },
   }
 
   return {

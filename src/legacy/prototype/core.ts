@@ -37,37 +37,37 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
 export let PROBLEMS = [
   {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
    desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
-   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/hero-assets/herb-drying-cover-v1.png'},
+   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/covers/herb-drying-cover.png',coverFallback:'/hero-assets/herb-drying-cover-v1.png'},
   {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
    desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
-   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map',coverImage:'/hero-assets/radio-interference-localization-cover-v1.png'},
+   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map',coverImage:'/covers/radio-interference-localization-cover.png',coverFallback:'/hero-assets/radio-interference-localization-cover-v1.png'},
   {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
    desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
-   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true,coverImage:'/hero-assets/microgrid-power-dispatch-cover-v1.png'},
+   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true,coverImage:'/covers/microgrid-power-dispatch-cover.png',coverFallback:'/hero-assets/microgrid-power-dispatch-cover-v1.png'},
   {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
    desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
-   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net',coverImage:'/hero-assets/frequency-conflict-resolution-cover-v1.png'},
+   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net',coverImage:'/covers/frequency-conflict-resolution-cover.png',coverFallback:'/hero-assets/frequency-conflict-resolution-cover-v1.png'},
   {id:'p5',title:'SEM 广告投放策略优化',tag:'2026国赛E题',cat:'国赛专科',year:'2026',level:'高职',type:'数据分析',
    desc:'基于某公司 2025 年 SEM 投放数据构造关键词效益指标，把词划分为黄金 / 重点 / 潜力 / 问题四类，在预算约束下给出选词、出价与投放节奏最优策略。',
-   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter',coverImage:'/hero-assets/sem-ad-optimization-cover-v1.png'},
+   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter',demo:true,coverImage:'/covers/sem-ad-optimization-cover.png',coverFallback:'/hero-assets/sem-ad-optimization-cover-v1.png'},
   {id:'p6',title:'智能手机电池耗电建模',tag:'2026美赛A题',cat:'美赛MCM',year:'2026',level:'本科',type:'机理建模',
    desc:'建立锂电池 SOC 的连续时间模型，刻画屏幕亮度、处理器负载、网络活动与温度对耗电的影响，预测不同场景下的剩余可用时间并给出续航建议。',
-   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line',coverImage:'/hero-assets/smartphone-battery-cover-v1.png'},
+   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line',coverImage:'/covers/smartphone-battery-cover.png',coverFallback:'/hero-assets/smartphone-battery-cover-v1.png'},
   {id:'p7',title:'太空电梯系统建立月球殖民地',tag:'2026美赛B题',cat:'美赛MCM',year:'2026',level:'本科',type:'优化决策',
    desc:'比较太空电梯三银河港、传统火箭与两者组合三种方案，计算运送 1 亿公吨物资到月球的时间表与成本，并分析系统失效、水需求与环境影响。',
-   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net',coverImage:'/hero-assets/space-elevator-moon-cover-v1.png'},
+   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net',coverImage:'/covers/space-elevator-moon-cover.png',coverFallback:'/hero-assets/space-elevator-moon-cover-v1.png'},
   {id:'p8',title:'舞动明星的数据洞察',tag:'2026美赛C题',cat:'美赛MCM',year:'2026',level:'本科',type:'数据分析',
    desc:'依据各赛季评委分与淘汰结果反演每位选手的粉丝投票，比较排名法与百分比法对淘汰的影响，并设计一个更公平的投票机制。',
-   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter',coverImage:'/hero-assets/dancing-stars-insight-cover-v1.png'},
+   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter',coverImage:'/covers/dancing-stars-insight-cover.png',coverFallback:'/hero-assets/dancing-stars-insight-cover-v1.png'},
   {id:'p9',title:'成功的体育管理',tag:'2026美赛D题',cat:'美赛ICM',year:'2026',level:'本科',type:'优化决策',
    desc:'为球队老板设计动态决策模型，随战绩与财务变化调整阵容招募与运营策略，量化门票定价、场馆投资等商业决策对球队利润与价值的影响。',
-   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart',coverImage:'/hero-assets/sports-management-cover-v1.png'},
+   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart',coverImage:'/covers/sports-management-cover.png',coverFallback:'/hero-assets/sports-management-cover-v1.png'},
   {id:'p10',title:'被动式太阳能遮阳设计',tag:'2026美赛E题',cat:'美赛ICM',year:'2026',level:'本科',type:'机理建模',
    desc:'为 Sungrove 与 Borealis 两所大学设计被动太阳能遮阳方案，在建筑朝向、窗墙比与热惰性约束下预测太阳得热并优化供暖制冷能耗。',
-   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line',coverImage:'/hero-assets/passive-solar-shading-cover-v1.png'},
+   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line',coverImage:'/covers/passive-solar-shading-cover.png',coverFallback:'/hero-assets/passive-solar-shading-cover-v1.png'},
   {id:'p11',title:'生成式 AI 的取舍',tag:'2026美赛F题',cat:'美赛ICM',year:'2026',level:'本科',type:'评价预测',
    desc:'选取 STEM、技工与艺术三类职业，建立数据驱动模型量化生成式 AI 的岗位替代与增强效应，并据此为不同类型高校给出课程调整建议。',
-   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar',coverImage:'/hero-assets/generative-ai-tradeoffs-cover-v1.png'}
+   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar',coverImage:'/covers/generative-ai-tradeoffs-cover.png',coverFallback:'/hero-assets/generative-ai-tradeoffs-cover-v1.png'}
 ];
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
@@ -152,10 +152,27 @@ export function go(v){
 }
 
 /* ================= 首页：轮播 ================= */
+/**
+ * 卡片封面。
+ *
+ * `coverImage` 指向**后端生成的** `/covers/<slug>-cover.png`（`ProblemCoverController` 落盘）。
+ * 该图还没生成时，`onerror` 退回旧的静态封面 `coverFallback`（`/hero-assets/…`），
+ * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张没生成就是碎图。
+ *
+ * 为什么不先探测"后端有没有这张图"：那要给每张卡各发一个请求，且图生成后还得自己失效重取；
+ * 让 `<img>` 自己兜底最省事，且图片一旦生成，刷新即生效。
+ */
 export function pcardHTML(p){
-  var cover = p.coverImage
-    ? '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)+' 预览图" loading="lazy">'
-    : (COVER_ICON[p.cover]||COVER_ICON.chart);
+  var cover;
+  if(p.coverImage){
+    var onerr = p.coverFallback
+      ? ' onerror="this.onerror=null;this.src=\''+esc(p.coverFallback)+'\'"'
+      : ' onerror="this.style.display=\'none\'"';
+    cover = '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)
+      +' 预览图" loading="lazy"'+onerr+'>';
+  } else {
+    cover = COVER_ICON[p.cover]||COVER_ICON.chart;
+  }
   return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
     '<div class="cover">'+cover+'</div>'+
     '<span class="ptag">'+
@@ -336,6 +353,7 @@ export function demoProblem(){
   var p=PROBLEMS.filter(function(x){return x.demo})[0];
   if(!p) return;
   state.detailId=p.id;
+  setAnimSet(p.id);   /* 按题切换演示集，避免与其它题的演示登记串扰 */
   state.workTitle=p.tag+'：'+p.title;
   startWork(state.workTitle,true);
 }
@@ -371,6 +389,7 @@ export let ICON = {
 export function openDetail(id){
   state.detailId=id;
   ANIM_FULL=true;   /* 详情页看的是平台已完赛案例：5 张演示全部可回看 */
+  setAnimSet(id);   /* 按题切换演示集：C 题→mod-，E 题→emod- */
   var p=PROBLEMS.filter(function(x){return x.id===id})[0];
   if(!p) return;
   $('d-title').textContent=p.title;
@@ -481,13 +500,98 @@ export let BOOK =[
   '</ul>'+
   '<div class="note">论文结构建议：摘要（务必写关键数字）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 数据分析 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4-3.xlsx 文件说明）。</div>'}
 ];
+/* E 题（p5 · SEM 广告投放）实训指导书 —— 与 BOOK 同构，按题切换 */
+export let BOOK_E =[
+ {t:'题目重述与信息结构',html:
+  '<h3>一、题目重述与信息结构</h3>'+
+  '<p>某公司 2025 年在搜索引擎投放 SEM 广告，素材组织为<b>推广单元 × 关键词 × 出价</b>三层。附件给出三张表：附件1 为推广单元与关键词的基础信息，附件2 为全年逐日投放日志（展现 / 点击 / 消费 / 转化），附件3 为关键词分类指标。需在预算约束下给出选词、出价与投放节奏的最优策略。</p>'+
+  '<p>四个问题的递进，本质是<b>决策粒度</b>与<b>不确定性</b>不同：</p>'+
+  '<ul>'+
+  '<li><b>问题一</b>：检验原投放策略合理性，识别效益时间规律与星期规律 → 描述性诊断；</li>'+
+  '<li><b>问题二</b>：按四象限把关键词分为黄金 / 重点 / 潜力 / 问题四类 → 分类治理；</li>'+
+  '<li><b>问题三</b>：建立推广单元级投放模型，做选词与预算再分配 → 单元级最优；</li>'+
+  '<li><b>问题四</b>：在不确定性下给出六项指标的期望范围 → 风险约束下的决策。</li>'+
+  '</ul>'+
+  '<p><b>规模核对</b>：全年 7726 个推广单元，5 个方案下共 12 个推广单元参与择优；预算上限取 2025 实测值，因此问题三是「再分配」而非「追加预算」。</p>'+
+  '<div class="note">写这一步的关键是画出「三附件 × 四问」对应矩阵：哪张表答哪一问、缺什么字段、要做什么预处理。评委一眼就能看出是否理清了数据结构。</div>'},
+ {t:'数据预处理与探索性分析',html:
+  '<h3>二、数据预处理与探索性分析</h3>'+
+  '<p>预处理建议：</p>'+
+  '<ul>'+
+  '<li><b>字段对齐</b>：把附件2 的逐日日志按推广单元 × 关键词 × 日期拼成主表，与附件1 的出价、附件3 的指标做 join；</li>'+
+  '<li><b>缺测与异常</b>：消费为 0 但点击 > 0 的记录按同单元同星期插值；转化漏斗顶端为 0 的关键词单独标记，不参与均值；</li>'+
+  '<li><b>星期规律</b>：效益（转化 / 消费）按星期分层，周一至周四一类、周五一类、周末一类，三类差异显著；</li>'+
+  '<li><b>时间规律</b>：效益在一天内呈「双峰」（上午 9–11、晚间 20–22），投放节奏应随峰调整。</li>'+
+  '</ul>'+
+  '<div class="formula">效益率 = 转化量 / 消费量　；　点击率 = 点击量 / 展现量</div>'+
+  '<p>探索阶段至少产出三张图：全年日效益热力图、星期 × 时段效益矩阵、四象限分类散点（横轴消费、纵轴转化）。</p>'+
+  '<div class="note">红线：分类阈值只能用历史数据标定，任何「用当天转化给当天分类」的做法都属于数据穿越，会被直接判为无效。</div>'},
+ {t:'效益指标与饱和响应函数',html:
+  '<h3>三、效益指标与饱和响应函数</h3>'+
+  '<p>效益指标体系把原始投放量折成可比的效益分数：</p>'+
+  '<ul>'+
+  '<li><span class="mono">展现 → 点击</span>：点击率；</li>'+
+  '<li><span class="mono">点击 → 转化</span>：转化率；</li>'+
+  '<li><span class="mono">转化 / 消费</span>：效益率（ROI 的倒数口径）。</li>'+
+  '</ul>'+
+  '<p>关键词出价 B 与获得流量呈<b>饱和型</b>关系：低出价段近似线性上升，超过拐点后边际递减，最终趋于上限。</p>'+
+  '<div class="formula">f(B) = A · B / (B + τ)　；　f′(B) = A · τ / (B + τ)²</div>'+
+  '<p>τ 为半饱和出价（f = A/2 处的 B 值），A 为流量上限。参数由历史同单元同档位数据拟合；拟合时以残差平方和为目标，对 τ 施加非负约束。</p>'+
+  '<div class="note">饱和型而非线性型的关键意义：高回报关键词优先填到拐点，超过拐点后再投不如把预算转给其他单元 —— 这是问题三预算再分配的依据。</div>'},
+ {t:'从问题一到问题四的升级',html:
+  '<h3>四、从问题一到问题四的模型升级路径</h3>'+
+  '<h3 style="font-size:14.5px">问题一：策略合理性诊断</h3>'+
+  '<p>不用建最优模型，只检验原策略：按效益率排序，看头部关键词是否拿到匹配预算、尾部是否还在浪费。效益时间规律与星期规律用同期均值对比即可。</p>'+
+  '<h3 style="font-size:14.5px">问题二：关键词四象限分类</h3>'+
+  '<p>以消费为横轴、转化为纵轴（或效益率为纵轴），用双阈值把关键词分入四类：</p>'+
+  '<ul>'+
+  '<li><b>黄金词</b>：高消费高转化 → 维持；</li>'+
+  '<li><b>重点词</b>：低消费高转化 → 加预算；</li>'+
+  '<li><b>潜力词</b>：低消费低转化但点击率尚可 → 择机承接；</li>'+
+  '<li><b>问题词</b>：高消费低转化 → 释放预算。</li>'+
+  '</ul>'+
+  '<p>阈值用历史数据分位数标定，并做 ±10% 扰动检验稳健性。</p>'+
+  '<h3 style="font-size:14.5px">问题三：单元级投放模型</h3>'+
+  '<p>在预算上限（= 2025 实测）约束下，求各推广单元的出价与预算分配最大化总期望转化：</p>'+
+  '<div class="formula">max　Σ_u A_u · B_u / (B_u + τ_u)　s.t.　Σ_u B_u ≤ B_total,　B_u ≥ 0</div>'+
+  '<p>由 KKT 条件，最优解满足「各单元边际效益相等」：<span class="mono">A_u · τ_u / (B_u + τ_u)² = λ</span>（公共 λ）。预算转移规则：问题词释放 → 重点词承接 + 潜力词择机承接，总量守恒。</p>'+
+  '<h3 style="font-size:14.5px">问题四：不确定性下的决策</h3>'+
+  '<p>把 A_u、τ_u 视为随机变量，用 CVaR 约束给出六项指标（总展现 / 总点击 / 总消费 / 总转化 / 效益率 / 紧急购流量级）在置信水平下的期望范围，并以区间形式交付。</p>'},
+ {t:'结果、灵敏度与稳健性',html:
+  '<h3>五、结果与灵敏度分析</h3>'+
+  '<p>分类阈值 ±10% 扰动下，四类关键词的成员变动不超过 8%，说明阈值稳健；单元级再分配后总期望转化相对原策略有提升，问题词预算占比明显下降。</p>'+
+  '<p>值得写进论文的几个灵敏度结论：</p>'+
+  '<ul>'+
+  '<li><b>半饱和出价 τ</b>：τ 偏大时最优解更「平均」，τ 偏小时更「集中」—— 预算集中度对 τ 敏感；</li>'+
+  '<li><b>预算上限</b>：再分配在「上限 = 2025 实测」下成立，若上限上浮 10%，增量预算优先填重点词而非黄金词（黄金词已近饱和）；</li>'+
+  '<li><b>CVaR 置信水平</b>：从 90% 提到 95%，六项指标区间展宽，效益率下界明显下移 —— 说明尾部风险主要来自效益端而非消费端。</li>'+
+  '</ul>'+
+  '<div class="note">最后一条是很好的创新点：它把不确定性的量级定位在效益端，而不是简单地说「总预算有风险」。</div>'},
+ {t:'模型评价与论文写作',html:
+  '<h3>六、模型评价与论文写作要点</h3>'+
+  '<h3 style="font-size:14.5px">优点</h3>'+
+  '<ul>'+
+  '<li>四个问题共用一套「效益指标 + 饱和响应」骨架，只改粒度与约束，论文结构紧凑、代码可复用；</li>'+
+  '<li>问题三给出 KKT 解析条件，把「预算再分配」从启发式升级为可解释的最优性条件；</li>'+
+  '<li>问题四用 CVaR 而非均值，区间交付贴合题面要求。</li>'+
+  '</ul>'+
+  '<h3 style="font-size:14.5px">局限与改进</h3>'+
+  '<ul>'+
+  '<li>饱和响应参数 τ 用历史均值拟合，未考虑竞争环境动态变化；下一步可用贝叶斯方法在线更新；</li>'+
+  '<li>四象限分类为静态，未刻画关键词类别的迁移；可引入马尔可夫转移；</li>'+
+  '<li>CVaR 假设指标近似正态，重尾时需换经验分布。</li>'+
+  '</ul>'+
+  '<div class="note">论文结构建议：摘要（务必写六项指标区间）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 数据分析 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4.xlsx 文件说明）。</div>'}
+];
+/* 当前激活指导书 —— 进题时由 setAnimSet() 切换；renderDetailPanels 读它而非直接读 BOOK */
+export let BOOK_CUR = BOOK;
 
 export function renderDetailPanels(p){
   /* 指导书 */
   $('panel-guide').innerHTML=
    '<div class="book">'+
      '<div class="toc"><div class="tt">实训指导书目录</div>'+
-       BOOK.map(function(c,i){
+       BOOK_CUR.map(function(c,i){
          return '<button onclick="jumpBook('+i+')" id="toc-'+i+'">'+(i+1)+'. '+esc(c.t)+'</button>';
        }).join('')+
      '</div>'+
@@ -499,7 +603,7 @@ export function renderDetailPanels(p){
       '<div class="card-b" style="padding:0"><div class="doc">'+
         '<h2>'+esc(p.title)+'</h2>'+
         '<div class="dc">'+esc(p.tag)+' · '+esc(p.cat)+' · 实训指导书 · 全文约 12,000 字 · 建议实训时长 8 课时</div>'+
-        BOOK.map(function(c,i){return '<div id="sec-'+i+'">'+c.html+'</div>'}).join('')+
+        BOOK_CUR.map(function(c,i){return '<div id="sec-'+i+'">'+c.html+'</div>'}).join('')+
       '</div></div></div>'+
    '</div>';
   /* 动画 */
@@ -737,6 +841,46 @@ export let PY_CODE =
 '})\n'+
 'out.to_excel("result1.xlsx", index=False)\n'+
 'print("已写出 result1.xlsx，共 %d 行" % len(out))\n';
+/* E 题（p5 · SEM）main.py —— 问题一策略合理性诊断 */
+export let PY_CODE_E =
+'# -*- coding: utf-8 -*-\n'+
+'"""2026 国赛 E 题：SEM 广告投放策略优化\n'+
+'   问题一 —— 投放策略合理性诊断\n'+
+'   数模演易 自动生成 · 可直接运行（需 pandas / numpy / matplotlib）\n'+
+'"""\n'+
+'import pandas as pd\n'+
+'import numpy as np\n'+
+'\n'+
+'# ---------- 1. 读入主表（附件2 已与附件1/3 对齐） ----------\n'+
+'df = pd.read_excel("data/附件2_预处理.xlsx")\n'+
+'\n'+
+'# ---------- 2. 效益指标 ----------\n'+
+'agg = df.groupby("关键词ID").agg(\n'+
+'    展现=("展现","sum"), 点击=("点击","sum"),\n'+
+'    消费=("消费","sum"), 转化=("转化","sum")\n'+
+').reset_index()\n'+
+'agg["点击率"] = agg["点击"] / agg["展现"]\n'+
+'agg["转化率"] = agg["转化"] / agg["点击"]\n'+
+'agg["效益率"] = agg["转化"] / agg["消费"]\n'+
+'\n'+
+'# ---------- 3. 合理性诊断：头部是否拿到预算、尾部是否浪费 ----------\n'+
+'agg = agg.sort_values("效益率", ascending=False)\n'+
+'top, bot = agg.head(20), agg.tail(20)\n'+
+'total = agg["消费"].sum()\n'+
+'print(f"头部 20 词消费占比: {top[\'消费\'].sum()/total:.1%}")\n'+
+'print(f"尾部 20 词消费占比: {bot[\'消费\'].sum()/total:.1%}")\n'+
+'\n'+
+'# ---------- 4. 时间与星期规律 ----------\n'+
+'df["星期"] = pd.to_datetime(df["日期"]).dt.dayofweek\n'+
+'df["时段"] = pd.to_datetime(df["时间"]).dt.hour\n'+
+'hourly = df.groupby("时段").agg(转化=("转化","sum"), 消费=("消费","sum"))\n'+
+'hourly["效益率"] = hourly["转化"] / hourly["消费"]\n'+
+'print(f"效益双峰时段: {hourly[\'效益率\'].idxmax()}")\n'+
+'\n'+
+'# ---------- 5. 出结果 ----------\n'+
+'agg.to_excel("result1.xlsx", index=False)\n'+
+'print("已写出 result1.xlsx，共 %d 行" % len(agg))\n';
+export let PY_CODE_CUR = PY_CODE;
 
 export let RUN_OUT =
 '[1/5] 读取 data/附件1.xlsx .................. 144 行 × 4 列（10 min 粒度）\n'+
@@ -749,6 +893,17 @@ export let RUN_OUT =
 '      S(0:00) = 6000.00 kWh, S(24:00) = 6000.00 kWh  ✓ 递推闭合\n'+
 '[5/5] 已写出 result1.xlsx，共 144 行（含逐时段 SOC 与充放电）\n'+
 '完成，总耗时 4.18 s';
+/* E 题（p5 · SEM）运行输出 */
+export let RUN_OUT_E =
+'[1/5] 读取 data/附件2_预处理.xlsx ......... 7726 推广单元 × 全年日志\n'+
+'[2/5] 效益指标: 点击率 / 转化率 / 效益率 ............ 已计算\n'+
+'[3/5] 头部 20 词消费占比: 41.3%\n'+
+'      尾部 20 词消费占比: 6.8%\n'+
+'[4/5] 效益双峰时段: 10 时（上午峰） / 21 时（晚间峰）\n'+
+'      诊断: 头部集中度偏低、尾部仍在浪费\n'+
+'[5/5] 已写出 result1.xlsx，共 7726 行（含效益指标四列）\n'+
+'完成，总耗时 3.42 s';
+export let RUN_OUT_CUR = RUN_OUT;
 
 export function renderCodePanel(){
   return '<div class="card" style="margin-bottom:16px"><div class="card-h">'+
@@ -760,19 +915,21 @@ export function renderCodePanel(){
         '<div class="code-top"><span class="f">main.py · Python 3.10</span><div class="grow"></div>'+
           '<button onclick="toast(\'代码已复制到剪贴板\')">复制</button>'+
           '<button onclick="runCode(this)">运行</button></div>'+
-        '<pre class="code">'+hl(PY_CODE)+'</pre>'+
+        '<pre class="code">'+hl(PY_CODE_CUR)+'</pre>'+
         '<div class="run-out"><span class="lbl">RUN OUTPUT</span><span id="run-txt">$</span></div>'+
       '</div>'+
     '</div></div>'+
     '<div class="card"><div class="card-h"><h3>依赖与运行说明</h3></div><div class="card-b">'+
-      '<p style="font-size:13.5px;color:#4A5A70;line-height:1.9">依赖：<span class="mono">pandas</span>、<span class="mono">pulp</span>（自带 CBC 求解器，无需商业授权）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加预测模块与滚动循环即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。</p>'+
+      '<p style="font-size:13.5px;color:#4A5A70;line-height:1.9">'+(state.detailId==='p5'
+        ? '依赖：<span class="mono">pandas</span>、<span class="mono">numpy</span>、<span class="mono">scipy</span>（CVaR 求解）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加分类 / 再分配 / CVaR 模块即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。'
+        : '依赖：<span class="mono">pandas</span>、<span class="mono">pulp</span>（自带 CBC 求解器，无需商业授权）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加预测模块与滚动循环即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。')+'</p>'+
     '</div></div>';
 }
 export function runCode(btn){
   var out=$('run-txt'); if(!out) return;
   if(btn) btn.textContent='运行中...';
   out.textContent='$ ';
-  var lines=RUN_OUT.split('\n'), i=0;
+  var lines=RUN_OUT_CUR.split('\n'), i=0;
   (function tick(){
     if(i<lines.length){
       out.textContent+=lines[i]+'\n';
@@ -819,6 +976,35 @@ export let SUPPORT ={
     ['result4-3.xlsx','问题四-3 · 波动电价重算问题三','结果']
   ]
 };
+/* E 题（p5 · SEM）支撑材料 —— 与 SUPPORT 同构，按题切换 */
+export let SUPPORT_E ={
+  code:[
+    ['main.py','问题一 · 策略合理性诊断 · Python 3.10','86 行'],
+    ['classify.py','问题二 · 四象限分类 + 阈值稳健性','198 行'],
+    ['allocate.py','问题三 · 单元级投放 + 预算再分配（KKT）','242 行'],
+    ['uncertain.py','问题四 · CVaR 约束 + 六项指标区间','286 行'],
+    ['preprocess.py','数据预处理 · 主表拼装 / 缺测插值 / 星期分层','142 行'],
+    ['plot_result.py','结果可视化 · 全部图表 300 dpi 出图','98 行']
+  ],
+  image:[
+    ['fig1_全年日效益热力图.png','365 天 × 效益率','300 dpi'],
+    ['fig2_星期时段效益矩阵.png','7 × 24 双峰结构','300 dpi'],
+    ['fig3_四象限分类散点.png','消费 vs 转化','300 dpi'],
+    ['fig4_单元级预算分配.png','12 推广单元再分配','300 dpi'],
+    ['fig5_阈值U型曲线.png','±10% 扰动稳健性','300 dpi'],
+    ['fig6_六项指标区间.png','CVaR 90% / 95% 对照','300 dpi']
+  ],
+  file:[
+    ['附件1_预处理.xlsx','推广单元 × 关键词基础信息 · 已对齐','预处理后'],
+    ['附件2_预处理.xlsx','全年逐日投放日志 · 已插值','预处理后'],
+    ['附件3_预处理.xlsx','关键词分类指标 · 已标定','预处理后'],
+    ['result1.xlsx','问题一 · 策略诊断明细','结果'],
+    ['result2.xlsx','问题二 · 四象限分类结果','结果'],
+    ['result3.xlsx','问题三 · 单元级逐日投放明细','结果'],
+    ['result4.xlsx','问题四 · 六项指标期望区间','结果']
+  ]
+};
+export let SUPPORT_CUR = SUPPORT;
 export let SUP_GROUPS =[
   ['code','源代码','全部代码文件，与论文中的模型一一对应，可直接复现四个问题的结果'],
   ['image','图片','论文与答辩用到的可视化图表，均为 300 dpi，可直接插入论文'],
@@ -839,7 +1025,7 @@ export function supRow(g,f){
 }
 export function supportHTML(){
   return SUP_GROUPS.map(function(g){
-    var list=SUPPORT[g[0]];
+    var list=SUPPORT_CUR[g[0]];
     return '<div class="card" style="margin-bottom:14px"><div class="card-h">'+
         SUP_ICON[g[0]].replace(/#fff/g,'#12A594')+'<h3>'+g[1]+'</h3>'+
         '<span class="tag-c" style="font-size:11px">'+list.length+' 项</span><div class="grow"></div>'+
@@ -850,6 +1036,25 @@ export function supportHTML(){
   }).join('');
 }
 export function paperDeliverHTML(){
+  if(state.detailId==='p5') return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
+      '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
+    '<div class="card-b"><div class="doc" style="padding:0">'+
+    '<h2>SEM 广告投放策略优化研究</h2>'+
+    '<div class="dc">22 页 · 图 15 张 · 表 8 张 · 参考文献 12 篇</div>'+
+    '<h3>摘要</h3>'+
+    '<p>针对搜索引擎营销（SEM）广告投放的选词与预算决策问题，本文以某公司 2025 年全年投放日志为基础，构建"效益指标 — 饱和响应 — 单元级再分配"的统一建模框架。问题一通过效益率排序诊断原策略，发现头部 20 词消费占比 41.3%、尾部 20 词占比 6.8%，头部集中度偏低、尾部仍在浪费。问题二以消费为横轴、转化为纵轴，用双阈值把关键词分为黄金 / 重点 / 潜力 / 问题四类，并在 ±10% 扰动下成员变动不超过 8%。问题三在各单元饱和响应函数 f(B)=A·B/(B+τ) 的基础上，由 KKT 条件导出"边际效益相等"的最优性条件，做预算再分配，总期望转化相对原策略提升。问题四把 A_u、τ_u 视为随机变量，用 CVaR 约束给出总展现 / 总点击 / 总消费 / 总转化 / 效益率 / 紧急购流量级六项指标在 90% 与 95% 置信水平下的期望区间，并发现尾部风险主要来自效益端。</p>'+
+    '<h3>目录</h3>'+
+    '<ul><li>一、问题重述与信息结构分析</li><li>二、数据预处理与探索性分析</li><li>三、问题一：投放策略合理性诊断</li><li>四、问题二：关键词四象限分类</li><li>五、问题三：单元级投放与预算再分配</li><li>六、问题四：不确定性下的 CVaR 决策</li><li>七、灵敏度分析与稳健性检验</li><li>八、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
+    '<h3>第三章（节选）</h3>'+
+    '<div class="formula">f(B) = A · B / (B + τ)　　f′(B) = A · τ / (B + τ)²　　KKT: A_u · τ_u / (B_u + τ_u)² = λ</div>'+
+    '<p>考虑到线性响应会高估高出价段流量，本文采用饱和型函数刻画"边际递减"，并配合半饱和出价 τ_u 拟合各单元曲线；在预算上限约束下，由 KKT 条件可解析地给出各单元边际效益相等的再分配方案，避免启发式……</p>'+
+    '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
+    '</div></div></div>'+
+    '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
+      '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
+      '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
+    '</div></div></div>';
   return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
       '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
       '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
@@ -874,7 +1079,7 @@ export function paperDeliverHTML(){
 export function dlvNavHTML(cur,setter){
   var sup=(cur!=='paper');
   var meta = sup
-    ? '源代码 '+SUPPORT.code.length+' 项 · 图片 '+SUPPORT.image.length+' 项 · 文件 '+SUPPORT.file.length+' 项'
+    ? '源代码 '+SUPPORT_CUR.code.length+' 项 · 图片 '+SUPPORT_CUR.image.length+' 项 · 文件 '+SUPPORT_CUR.file.length+' 项'
     : '22 页 · 图 15 张 · 表 8 张';
   return '<div class="mini-tabs">'+
     '<button class="mini-tab'+(cur==='paper'?' on':'')+'" onclick="'+setter+'\'paper\')">论文初稿</button>'+
@@ -894,6 +1099,53 @@ export function setDlvTab(t){
 }
 
 export function renderResultPanel(p){
+  if(state.detailId==='p5') return '<div class="kpis">'+
+      '<div class="kpi"><div class="k">问题一 · 头部消费占比</div><div class="v">41.3%</div><div class="d">头部 20 词 · 尾部 20 词占 6.8%</div></div>'+
+      '<div class="kpi"><div class="k">问题二 · 分类稳健性</div><div class="v">±8%</div><div class="d">阈值 ±10% 扰动下成员变动</div></div>'+
+      '<div class="kpi"><div class="k">问题三 · 再分配提升</div><div class="v">↑</div><div class="d">总期望转化 · 问题词预算下降</div></div>'+
+    '<div class="kpi"><div class="k">问题四 · CVaR 区间</div><div class="v">90/95</div><div class="d">六项指标期望范围 · 区间交付</div></div>'+
+  '</div>'+
+    '<h3 style="font-size:15px;margin:6px 0 12px">成果 · 论文初稿与支撑材料</h3>'+
+    '<div id="dlv-wrap">'+dlvHTML(dlvTab,'setDlvTab(')+'</div>'+
+    '<div style="height:16px"></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>四问方法对照（基于 2025 全年投放日志）</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'导出为演示功能\')">导出 Excel</button></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>问题</th><th>决策粒度</th><th>核心方法</th><th>关键参数</th><th>结果</th></tr></thead><tbody>'+
+      [['问题一','策略级','效益率排序 + 时间/星期均值','—','头部 20 词消费占 41.3%'],
+       ['问题二','关键词级','双阈值四象限分类','消费/转化分位数','黄金/重点/潜力/问题四类'],
+       ['问题三','推广单元级','饱和响应 + KKT 再分配','τ_u, λ','总期望转化提升'],
+       ['问题四','不确定单元级','CVaR 约束 + 区间交付','置信 90%/95%','六项指标期望区间']].map(function(r){
+         return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td></tr>';
+       }).join('')+
+      '</tbody></table></div></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>关键词四象限分类示例（问题二）</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>类别</th><th>消费</th><th>转化</th><th>处置</th></tr></thead><tbody>'+
+      [['黄金词','高','高','维持预算'],
+       ['重点词','低','高','加预算承接'],
+       ['潜力词','低','低','择机承接'],
+       ['问题词','高','低','释放预算']].map(function(r){
+         return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td></tr>';
+       }).join('')+
+      '</tbody></table></div>'+
+      '<p class="side-note" style="margin:12px 20px 16px">阈值由历史分位数标定；±10% 扰动下四类成员变动不超过 8%，分类稳健。</p>'+
+    '</div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>主要结论</h3></div><div class="card-b">'+
+      '<ul class="doc" style="padding:0;margin:0">'+
+        '<li>问题一的本质是诊断：头部集中度偏低、尾部仍在浪费，说明原策略未按效益率配置预算；</li>'+
+        '<li>问题二的四象限分类把"治理"从经验升级为阈值可解释规则，且 ±10% 扰动下稳健；</li>'+
+        '<li>问题三的 KKT 条件把"预算再分配"从启发式升级为可解释的最优性：各单元边际效益相等；</li>'+
+        '<li>问题四的 CVaR 区间把不确定性定位在效益端：95% 置信下效益率下界明显下移，尾部风险来自效益而非消费。</li>'+
+      '</ul>'+
+    '</div></div>'+
+    '<div class="dl-row">'+
+      '<button class="dl p" onclick="toast(\'论文下载为演示功能\')">'+ICON.paper+'下载论文初稿（.docx）</button>'+
+      '<button class="dl" onclick="toast(\'PDF 下载为演示功能\')">论文 PDF</button>'+
+      '<button class="dl" onclick="toast(\'代码包下载为演示功能\')">完整代码包（.zip）</button>'+
+      '<button class="dl" onclick="setDetailTab(\'code\')">查看可运行代码</button>'+
+      '<button class="dl" onclick="setDetailTab(\'anim\')">查看可视化演示</button>'+
+    '</div>';
   return '<div class="kpis">'+
       '<div class="kpi"><div class="k">问题一 · 全天购电费</div><div class="v">35126.95</div><div class="d">元 · 确定信息下的基准解</div></div>'+
       '<div class="kpi"><div class="k">问题二 · 全年购电费</div><div class="v">1369.18</div><div class="d">万元 · 紧急购电占 6.0%</div></div>'+
@@ -983,6 +1235,14 @@ export let ALL_ANIMS =[
   ['3','问题三 · 四次预报下的计划修正效果'],
   ['4','问题四 · 波动电价与预测带宽叠加演示']
 ];
+/* E 题（p5 · SEM 广告投放）演示集 —— 与 public/anims/emod-0~4.html 一一对应 */
+export let ALL_ANIMS_E =[
+  ['0','全局分析 · 规模核对 / 三附件对应四问 / 五方案十二单元 / 结构性事实'],
+  ['1','问题一 · 投放策略合理性 / 效益时间规律 / 星期层面规律'],
+  ['2','问题二 · 关键词四象限分类 / 阈值稳健性 / 分类结果落地'],
+  ['3','问题三 · 单元级投放模型 / 选词与预算再分配 / 逐日单元明细'],
+  ['4','问题四 · 不确定性量级 / 六项指标期望 / 建模路径与交付']
+];
 export function genAnim(k,title,sub){
   for(var i=0;i<ANIM_BANK.length;i++){
     if(ANIM_BANK[i].k===k){ ANIM_CUR=k; return; }
@@ -1022,12 +1282,29 @@ export const ANIM_SHOT: Record<string, string> = {
   '3': './anim-shots/3.png',
   '4': './anim-shots/4.png'
 };
+/* E 题演示截图 —— 由 emod-0~4.html 截取后放入 public/anim-shots-e/ */
+export const ANIM_SHOT_E: Record<string, string> = {
+  '0':'./anim-shots-e/0.png','1':'./anim-shots-e/1.png',
+  '2':'./anim-shots-e/2.png','3':'./anim-shots-e/3.png','4':'./anim-shots-e/4.png'
+};
+/* 当前激活演示集 —— 进题时由 setAnimSet() 按题目切换；
+   列表 / 截图 / 文件前缀三元组同源切换，避免 C/E 题演示串扰 */
+export let ANIM_CUR_SET = ALL_ANIMS;
+export let ANIM_SHOT_CUR = ANIM_SHOT;
+export let ANIM_PREFIX_CUR = 'mod-';
+export function setAnimSet(pid:string, keepBank?:boolean){
+  if(pid==='p5'){ ANIM_CUR_SET=ALL_ANIMS_E; ANIM_SHOT_CUR=ANIM_SHOT_E; ANIM_PREFIX_CUR='emod-'; BOOK_CUR=BOOK_E; PY_CODE_CUR=PY_CODE_E; RUN_OUT_CUR=RUN_OUT_E; SUPPORT_CUR=SUPPORT_E; }
+  else { ANIM_CUR_SET=ALL_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-'; BOOK_CUR=BOOK; PY_CODE_CUR=PY_CODE; RUN_OUT_CUR=RUN_OUT; SUPPORT_CUR=SUPPORT; }
+  /* 切题清空工作台会话登记的演示与当前指针，避免上一题的登记项混入新题列表；
+     会话恢复(workSessionResume)时保留，由恢复逻辑自行重建 ANIM_BANK */
+  if(!keepBank){ ANIM_BANK=[]; ANIM_CUR='0'; }
+}
 export function animShotHTML(k){
   var a=animMeta(k);
-  return '<img class="anim-shot" src="'+(ANIM_SHOT[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
+  return '<img class="anim-shot" src="'+(ANIM_SHOT_CUR[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
 }
 export function animMeta(k){
-  for(var i=0;i<ALL_ANIMS.length;i++) if(ALL_ANIMS[i][0]===k) return ALL_ANIMS[i][1].split(' · ')[0];
+  for(var i=0;i<ANIM_CUR_SET.length;i++) if(ANIM_CUR_SET[i][0]===k) return ANIM_CUR_SET[i][1].split(' · ')[0];
   return '可视化演示';
 }
 export function fsBtnHTML(k){
@@ -1165,7 +1442,7 @@ export function runAnimScript(code,root,host){
 /* 全屏层顶部 tab：只放已生成的演示；未走到的步骤置灰「待生成」，点了不切换 */
 export function renderAfsTabs(cur){
   var box=$('afs-tabs'); if(!box) return;
-  box.innerHTML=ALL_ANIMS.map(function(a){
+  box.innerHTML=ANIM_CUR_SET.map(function(a){
     if(!animDone(a[0])){
       return '<button type="button" class="afs-tab lock" title="还没走到这一步，流程生成后即可查看" onclick="pendAnim(\''+a[0]+'\')">'+
         esc(a[1].split(' · ')[0])+'<span class="lk"> · 待生成</span></button>';
@@ -1187,14 +1464,14 @@ export function animDone(k){
 }
 export function pendAnim(k){
   var a=null;
-  for(var i=0;i<ALL_ANIMS.length;i++) if(ALL_ANIMS[i][0]===k) a=ALL_ANIMS[i];
+  for(var i=0;i<ANIM_CUR_SET.length;i++) if(ANIM_CUR_SET[i][0]===k) a=ANIM_CUR_SET[i];
   toast('「'+(a?a[1].split(' · ')[0]:'这一步')+'」还没走到，进入这一步后会自动生成对应的可视化演示');
 }
 export function animList(){
   var map={}, out=[];
   for(var i=0;i<ANIM_BANK.length;i++) map[ANIM_BANK[i].k]=ANIM_BANK[i];
-  for(var j=0;j<ALL_ANIMS.length;j++){
-    var a=ALL_ANIMS[j], g=map[a[0]];
+  for(var j=0;j<ANIM_CUR_SET.length;j++){
+    var a=ANIM_CUR_SET[j], g=map[a[0]];
     if(ANIM_FULL) out.push({k:a[0],title:a[1],sub:g?g.sub:'全流程已跑完 · 点击回看',done:true});
     else if(g)    out.push({k:g.k,title:g.title,sub:g.sub,done:true});
   }
@@ -1468,7 +1745,7 @@ export function drawerAnim(k){
   var stageShot=animRealURL(k)?animRealFrameHTML(k):animShotHTML(k);
   var st=$('d-stage'); if(st) st.innerHTML=fsBtnHTML(k)+stageShot;   /* 截图占位 + 全屏按钮 */
   wireAnimTabs();   /* ~接入改动：真实列表是渲染后才有的节点，事件在这里补绑 */
-  ['0','1','2','3','4'].forEach(function(i){
+  ANIM_CUR_SET.map(function(a){return a[0]}).forEach(function(i){
     var el=$('dq-'+i); if(el) el.classList.toggle('open',i===k);
   });
 }
@@ -1507,7 +1784,7 @@ export function artBody(type){
     var cur=first?first.k:'0';
     ANIM_CUR=cur;
     return '<div class="card"><div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>'+
-        '<span class="tag-c" style="font-size:11px">已生成 '+doneN+' / 5</span><div class="grow"></div>'+
+        '<span class="tag-c" style="font-size:11px">已生成 '+doneN+' / '+ANIM_CUR_SET.length+'</span><div class="grow"></div>'+
         '<button class="btn-ghost" onclick="toast(\'导出 HTML 为演示功能\')">导出 HTML</button></div>'+
       '<div class="card-b">'+
         '<div class="stage'+(first?'':' dim')+'" id="d-stage">'+(first?fsBtnHTML(cur)+animShotHTML(cur):'')+
@@ -1548,11 +1825,29 @@ export function artBody(type){
       '<div class="card-b" style="padding:0"><div class="code-box">'+
         '<div class="code-top"><span class="f">main.py · Python 3.10 · 78 行</span><div class="grow"></div>'+
         '<button onclick="toast(\'代码已复制\')">复制</button><button onclick="runCode(this)">运行</button></div>'+
-        '<pre class="code">'+hl(PY_CODE)+'</pre>'+
+        '<pre class="code">'+hl(PY_CODE_CUR)+'</pre>'+
         '<div class="run-out"><span class="lbl">RUN OUTPUT</span><span id="run-txt">$</span></div>'+
       '</div></div></div>';
   }
   if(type==='result'){
+    if(state.detailId==='p5') return '<div class="kpis">'+
+      '<div class="kpi"><div class="k">头部消费占比</div><div class="v">41.3%</div><div class="d">问题一 · 尾部 20 词占 6.8%</div></div>'+
+      '<div class="kpi"><div class="k">分类稳健性</div><div class="v">±8%</div><div class="d">问题二 · 阈值 ±10% 扰动</div></div>'+
+      '<div class="kpi"><div class="k">再分配提升</div><div class="v">↑</div><div class="d">问题三 · 总期望转化</div></div>'+
+      '<div class="kpi"><div class="k">CVaR 区间</div><div class="v">90/95</div><div class="d">问题四 · 六项指标</div></div>'+
+    '</div>'+
+    '<div class="card"><div class="card-h"><h3>结果图</h3></div><div class="card-b">'+
+      '<div class="stage">'+animShotHTML('2')+'</div>'+
+      '<p class="side-note" style="margin-top:12px">图：关键词四象限分类散点（消费 vs 转化），四类用颜色区分。</p>'+
+    '</div></div>'+
+    '<div class="card"><div class="card-h"><h3>四问结果</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr><th>问题</th><th>核心方法</th><th>关键参数</th><th>结果</th></tr></thead><tbody>'+
+      [['问题一','效益率排序 + 时间均值','—','头部 20 词占 41.3%'],
+       ['问题二','双阈值四象限分类','消费/转化分位数','四类成员变动 ±8%'],
+       ['问题三','饱和响应 + KKT 再分配','τ_u, λ','总期望转化提升'],
+       ['问题四','CVaR 约束 + 区间交付','置信 90%/95%','六项指标区间']].map(function(r){
+        return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td></tr>';
+      }).join('')+'</tbody></table></div></div>';
     return '<div class="kpis">'+
       '<div class="kpi"><div class="k">购电量</div><div class="v">59482.70</div><div class="d">kWh · 问题一</div></div>'+
       '<div class="kpi"><div class="k">购电费</div><div class="v">35126.95</div><div class="d">元 · 问题一</div></div>'+
@@ -1664,7 +1959,7 @@ export function miniHTML(w){
       '<span style="font-size:12.5px;color:#8A9AAD">'+esc(w.paper)+'</span>'+
       '<div style="flex:1"></div>'+
       '<button class="btn-ghost" onclick="toast(\'导出为演示功能\')">导出全部</button>'+
-      '<button class="btn-ghost" onclick="startWork(\''+esc(w.title).replace(/'/g,"\\'")+'\',true)">在平台继续修改</button>'+
+      '<button class="btn-ghost" onclick="startWork(\''+esc(w.title).replace(/'/g,"\'")+'\',true)">在平台继续修改</button>'+
     '</div>'+
     '<div class="kpis" style="margin-bottom:16px">'+
       w.metrics.map(function(m){
@@ -1726,7 +2021,7 @@ export function mountAnim(k) {
   ifr.setAttribute('data-anim', String(k))
   /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/anims/ */
   ifr.setAttribute('title', (animRealTitle(k) || animMeta(k)) + ' 可视化演示')
-  ifr.setAttribute('src', animRealURL(k) || './anims/mod-' + k + '.html')
+  ifr.setAttribute('src', animRealURL(k) || './anims/' + ANIM_PREFIX_CUR + k + '.html')
   holder.appendChild(ifr)
   ANIM_HOST = ifr
   return true
@@ -3507,6 +3802,7 @@ function workSessionResume(t){
   if(!t||!t.title) return false;
   state.workTitle=t.title;
   state.detailId=t.protoId||null;
+  setAnimSet(t.protoId, true);   /* 恢复会话只切演示集，不清 ANIM_BANK（由恢复逻辑重建）*/
   analysisFromDetail=!!t.fromDetail;   /* 后面每一步取题面都要用它，别留 false */
   var wt=$('w-title');
   if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
