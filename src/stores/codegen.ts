@@ -1,3 +1,4 @@
+import { createUuid } from '@/utils/uuid'
 /**
  * 「S3 解题代码」通道的状态机（与 `@/stores/analysis` 的单问深挖同构）
  *
@@ -154,7 +155,7 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
   r.startedAt = Date.now()
 
   const threadId = threadIdOf(ref.caseId)
-  const runId = `run-code-${crypto.randomUUID()}`
+  const runId = `run-code-${createUuid()}`
   const controller = new AbortController()
   r.controller = controller
 

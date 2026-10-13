@@ -23,6 +23,7 @@ import { flattenArtifacts } from '@/api/analysisRun'
 import { collectAnimationPaths } from '@/api/animRun'
 import { listPendingInterrupts } from '@/api/formInterrupt'
 import { gateFromInterrupts, gatePayload, type GateSpec } from '@/utils/analysis/gate'
+import { createUuid } from '@/utils/uuid'
 import { ANIM_AGENT_ID } from '@/config'
 import type { AguiEvent, AguiInterrupt } from '@/types/agui'
 import type { RealAnimation } from '@/api/animRun'
@@ -357,7 +358,7 @@ export async function autoResolvePendingGates(
       ANIM_AGENT_ID,
       {
         threadId,
-        runId: typeof runId === 'string' && runId ? runId : `run-anim-resume-${crypto.randomUUID()}`,
+        runId: typeof runId === 'string' && runId ? runId : `run-anim-resume-${createUuid()}`,
         messages: [],
         resume: fresh.map((it) => ({
           interruptId: (it.id || it.interruptId || '').trim(),

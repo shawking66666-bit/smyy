@@ -1,3 +1,4 @@
+import { createUuid } from '@/utils/uuid'
 /**
  * 「可视化演示」并行通道的状态机（对接独立的「数模动画生成助手」）
  *
@@ -137,7 +138,7 @@ function readMap(): Record<string, string> {
 function animThreadIdOf(caseId: string): string {
   const map = readMap()
   if (map[caseId]) return map[caseId]
-  const tid = `main-${crypto.randomUUID()}`
+  const tid = `main-${createUuid()}`
   try {
     localStorage.setItem(threadKey(), JSON.stringify({ ...map, [caseId]: tid }))
   } catch {
@@ -165,7 +166,7 @@ export function start(ref: CaseRef): Promise<void> {
   state.startedAt = Date.now()
 
   const threadId = animThreadIdOf(ref.caseId)
-  const runId = `run-anim-agent-${crypto.randomUUID()}`
+  const runId = `run-anim-agent-${createUuid()}`
   const since = Date.now() - 2000
   const generation = ++state.generation
   const controller = new AbortController()

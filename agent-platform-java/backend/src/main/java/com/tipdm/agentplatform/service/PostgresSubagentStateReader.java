@@ -18,7 +18,7 @@ import java.util.Optional;
  * {@link AgentState} 里取出该会话**助手角色的全部文本**（按时间序）。
  *
  * <p>与运行时用的是同一个存储（{@code public} schema 的 {@code agentscope_sessions}），
- * 这里只做只读查询；{@code createIfNotExist=false} —— 汇报视图不允许建表。</p>
+ * 启动时通过框架初始化状态表，兼容首次部署的空库；业务方法只做只读查询。</p>
  *
  * <p>只挑助手文本、且返回全部：汇报块在哪一条由调用方（从后往前找）决定，读侧不预设
  * "最后一条就是最终回复"——模型写完产物后继续调工具时，最后一条文本可能只是过程说明。</p>
@@ -35,7 +35,7 @@ public class PostgresSubagentStateReader implements SubagentReportService.Subage
     public PostgresSubagentStateReader(DataSource dataSource) {
         this.stateStore = PostgresAgentStateStore.builder(dataSource)
                 .schemaName("public")
-                .createIfNotExist(false)
+                .createIfNotExist(true)
                 .build();
     }
 
