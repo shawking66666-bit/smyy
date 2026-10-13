@@ -64,6 +64,15 @@ public final class RuntimeDtos {
     }
 
     /**
+     * 产物导出请求体。
+     *
+     * @param path   会话产物目录内的相对路径（POSIX 分隔符），与产物读取接口同一套定位规则
+     * @param format 目标格式；目前只支持 {@code docx}，为空时按 {@code docx} 处理
+     */
+    public record ExportRequest(String path, String format) {
+    }
+
+    /**
      * 一条子智能体汇报（框架 spawn registry + 子会话 {@code 【TASK_RESULT】} 的合成视图）。
      *
      * <p>平台在返回前会核对每个 {@code artifacts} 条目是否真实存在，把不存在的汇总进

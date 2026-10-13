@@ -173,16 +173,6 @@
     <div class="steps" id="w-steps"></div>
     <div style="flex:1"></div>
     <span class="env-badge inactive" id="w-env-badge"><span>未创建环境</span></span><span class="stag" id="w-stage"><i></i>等待你的指令</span>
-    <div class="flow-tools">
-      <button type="button" class="flow-tool" onclick="openQuestionPause()" title="暂停当前流程，先问一个问题">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.4 2.4 0 1 1 3.7 2c-1 .6-1.5 1.1-1.5 2.2"/><path d="M12 17h.01"/></svg>
-        我有问题
-      </button>
-      <button type="button" class="flow-tool" onclick="backToPreviousDecision()" title="回到上一个人工决策点重新选择">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14l-4-4 4-4"/><path d="M5 10h8a6 6 0 0 1 6 6v2"/></svg>
-        回到上一步
-      </button>
-    </div>
     <button class="btn-ghost" id="btn-drawer-close" style="display:none" onclick="closeDrawer()">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       收起产物
@@ -190,8 +180,10 @@
   </div>
   <div class="wbody">
     <!-- 任务列表：切任务 / 看阶段 / 暂停 / 删除都在这里（任务仓在 stores/tasks.ts） -->
-    <aside class="wside">
-      <div class="ws-head"><span>任务</span><b>{{ workTasks.length }}</b></div>
+    <aside class="wside" :class="{ pin: workSidePinned }">
+      <div class="ws-head" title="展开 / 收起任务列表" @click="workSidePinned = !workSidePinned">
+        <i class="ws-fold"></i><span>任务</span><b>{{ workTasks.length }}</b>
+      </div>
       <div class="ws-list">
         <div v-if="!workTasks.length" class="ws-empty">还没有任务。回首页输入一道题，它就会出现在这里。</div>
         <div v-for="t in workTasks" :key="t.id" class="ws-row" :class="{ on: t.id === workCurrentId }" @click="openWorkTask(t.id)">
@@ -230,10 +222,22 @@
               </button>
             </div>
           </div>
-          <div class="chips" style="justify-content:flex-start;margin-top:10px" id="work-chips"></div>
         </div>
       </div>
     </div>
+    <!-- 右栏：闸门 + 产物（2026-10-12 用户定版：左对话 / 右闸门 + 产物） -->
+    <aside class="wrail" id="wrail">
+      <div class="rail-tabs">
+        <button type="button" class="rail-tab on" data-rail="gate">闸门<b class="rb" id="rail-gate-badge" style="display:none"></b></button>
+        <button type="button" class="rail-tab" data-rail="art">产物<b class="rb" id="rail-art-badge" style="display:none"></b></button>
+        <div class="grow"></div>
+        <button type="button" class="rail-min" id="rail-min" title="收起 / 展开右栏">›</button>
+      </div>
+      <div class="rail-pane on" id="rail-pane-gate">
+        <div class="rail-gate-list" id="rail-gate-list"></div>
+      </div>
+      <div class="rail-pane" id="rail-pane-art">
+        <div class="rail-art-list" id="rail-art-list"></div>
     <aside class="drawer" id="drawer">
       <div class="dh">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#12A594" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/></svg>
@@ -243,6 +247,8 @@
         </button>
       </div>
       <div class="db" id="drawer-body"></div>
+    </aside>
+      </div>
     </aside>
   </div>
 </section>
@@ -322,6 +328,7 @@ import {
   isLive,
   relTime,
   removeTask,
+  saveRail,
   saveStage,
   saveStep,
   saveStream,
@@ -330,6 +337,8 @@ import {
   setTaskCase,
   setTaskThread,
   shortTitle,
+  flushRemote,
+  hydrateTasks,
   tasks as workTasks,
   type WorkTask,
 } from '@/stores/tasks'
@@ -485,6 +494,8 @@ setThreadLandedSink((caseId, threadId) => {
 
 /** 左侧任务栏的界面时钟：15 秒一跳，只为让「进行中」的小圆点自己灭掉 */
 const nowTick = ref(Date.now())
+/** 左栏被钉住（点了标题）：不靠鼠标悬停也保持展开 —— 触屏与「边看边切」时要用 */
+const workSidePinned = ref(false)
 /** 正在等后端回应的那条任务（暂停/删除要走网络，期间禁用按钮，避免连点） */
 const busyTask = ref('')
 /** 「删除」的两步确认：第一次点只是把它变成「确认删除」 */
@@ -659,6 +670,13 @@ function snapshotWork(): void {
   /* 步骤条也要一起存（2026-10-12）：它只在 startWork() 里画过一次，刷新后没人补，
      顶上那块就是空的；恢复时得按「他当时停在第几步」画回来，不能一律第 0 步。 */
   saveStep(id, core.curStep)
+  /* 右栏闸门区（2026-10-12）：闸门现在只活在右栏，不在对话区快照里 ——
+     不单独存的话，刷新 / 切任务回来右栏会空掉，用户以为闸门丢了。 */
+  const rg = document.getElementById('rail-gate-list')
+  saveRail(id, rg ? rg.innerHTML : '')
+  /* 右栏产物清单是对账出来的（来源是对话区里的 .arts .acard），
+     顺手在这里对一次 —— 它与上面这条 1.5 秒的节拍天然同频。 */
+  core.railSync()
 }
 
 /**
@@ -751,13 +769,20 @@ function deliverSandboxReceipt(): void {
 /** 任务仓的两条对账定时器（卸载时收掉） */
 let snapTimer: number | null = null
 let tickTimer: number | null = null
+/** 任务正文推后端的慢节拍（对话快照几十 KB，不能跟着 1.5 秒的对账节奏推） */
+let pushTimer: number | null = null
 
 /** 任务列表变了（新增 / 移除）就顺带对账顶栏入口 */
 watch(workTasks, () => {
   refreshNav()
 })
 
-onMounted(() => {
+/** 页面临走前把还没推上去的任务推一次（切标签页、关页面都算） */
+function flushOnHide(): void {
+  if (document.visibilityState === 'hidden') void flushRemote()
+}
+
+onMounted(async () => {
   // 沙箱回来时组件会重建。这条对话要不要接续，看的是「走的时候人在哪个视图」，
   // 而不是回来的 URL —— 用户点顶栏「返回站点」时落的是首页，可这条对话该留着，
   // 切到工作台就能看见。
@@ -771,6 +796,18 @@ onMounted(() => {
      就会掉回浏览器默认样式（用户看到的「对话内容没样式」）。这里与原型 CSS 一起
      补挂，幂等。 */
   ensureAnalysisStyles()
+
+  /* 任务与对话的真相源在后端（会话扩展，见 api/workbenchStore.ts）。
+     顺序要紧：applyRoute → workSessionResume 是「把任务贴回工作台」的唯一时机，
+     所以要**先拉回来再落视图** —— 否则先贴一份本地缓存、随后才被新数据覆盖，
+     用户会看到对话闪一下。
+     后端慢或挂了也不能卡住页面：1.5 秒拿不到就按本地缓存走（hydrateTasks 自己
+     吞掉所有网络错误，这里只是加一道时间闸）。 */
+  await Promise.race([
+    hydrateTasks(),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+  ])
+
   // 原型逻辑必须在模板进 DOM 之后启动（它一上来就 $('d-tabs') 找元素）
   bootPrototype()
   applyRoute(route.path)
@@ -781,19 +818,29 @@ onMounted(() => {
     deliverSandboxReceipt()
   }
 
-  // 任务仓的两条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
+  // 任务仓的三条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
+  // ③ 任务正文推后端（10s —— 对话快照几十 KB，不跟着 1.5 秒的节拍推）
   refreshNav()
   snapTimer = window.setInterval(snapshotWork, 1500)
   tickTimer = window.setInterval(() => {
     nowTick.value = Date.now()
   }, 15000)
+  pushTimer = window.setInterval(() => {
+    void flushRemote()
+  }, 10000)
+  document.addEventListener('visibilitychange', flushOnHide)
 })
 
 onUnmounted(() => {
   if (snapTimer) window.clearInterval(snapTimer)
   if (tickTimer) window.clearInterval(tickTimer)
+  if (pushTimer) window.clearInterval(pushTimer)
   snapTimer = null
   tickTimer = null
+  pushTimer = null
+  document.removeEventListener('visibilitychange', flushOnHide)
+  /* 临走再推一次：切路由 / 关页面时不该把最后几句话丢在本地 */
+  void flushRemote()
   shutdownPrototype()
   unmountPrototypeCss()
 })

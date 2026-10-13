@@ -343,6 +343,26 @@ public class SessionArtifactController {
     // -----------------------------------------------------------------
 
     /**
+     * 判断 {@code rel} 是否落在产物目录（{@code artifactsDirName}/）之内——本会话或血缘白名单内的子会话。
+     *
+     * <p>与 {@link #resolveArtifactFile} 同一套路径口径：相对路径以会话目录为起点，首段若是子会话 ID
+     * 则跳过该段再看剩余部分。因此 {@code artifacts/x.md} 与 {@code <subSessionId>/artifacts/x.md}
+     * 都算产物之内；运行态内部目录（{@code memory/} 等）与 artifacts 之外的历史散落文件不算。</p>
+     *
+     * <p>静态以便单测：{@code subSessions} 必须已经过血缘白名单过滤（调用方职责）。</p>
+     */
+    static boolean isWritableArtifact(String artifactsDirName, Set<String> subSessions, String rel) {
+        String dir = artifactsDirName == null || artifactsDirName.isBlank()
+                ? "artifacts" : artifactsDirName;
+        String rest = rel == null ? "" : rel;
+        int slash = rest.indexOf('/');
+        if (slash > 0 && subSessions != null && subSessions.contains(rest.substring(0, slash))) {
+            rest = rest.substring(slash + 1);
+        }
+        return rest.startsWith(dir + "/");
+    }
+
+    /**
      * 解析产物文件：{@code rel} 首段若是**本会话的子会话 ID**，就读该子会话目录；否则读本会话目录。
      *
      * <p>越权防护：子会话白名单来自 {@link SessionLineageService}（只含本会话的子会话），
@@ -486,8 +506,10 @@ public class SessionArtifactController {
 
     /**
      * 校验调用方传入的会话内相对路径：拒绝空、绝对路径、以及含 {@code .} / {@code ..} 的段。
+     *
+     * <p>包级可见以便同包的产物导出接口复用同一套校验口径。</p>
      */
-    private static String validateRelPath(String path) {
+    static String validateRelPath(String path) {
         if (path == null || path.isBlank()) {
             throw ApiException.badRequest("path 不能为空");
         }
