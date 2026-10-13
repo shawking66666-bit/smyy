@@ -198,5 +198,6 @@ const ARTIFACT_CSS = `
 .art-empty{margin:6px 0 2px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv{margin:0;padding:12px 14px;color:#123039;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
 .art-pv-note{margin:10px 12px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
+.art-pv-img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:9px}
 @media (max-width:560px){.art-grid{grid-template-columns:minmax(0,1fr)}}
 `

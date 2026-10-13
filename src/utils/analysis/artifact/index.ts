@@ -14,7 +14,7 @@
  *   ③ **失败如实说**（没读到清单 / 后端不可用），不把「读不到」画成「没有产物」。
  */
 
-import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
+import { fetchArtifactContent, fetchArtifactObjectUrl, fetchArtifactTree } from '@/api/artifact'
 import { AGENT_ID } from '@/config'
 import { threadIdsForCase } from '@/stores/analysis'
 
@@ -132,6 +132,14 @@ function noteHTML(text: string): string {
   return '<div class="art-pv-note">' + esc(text) + '</div>'
 }
 
+/**
+ * 可当图片预览的扩展名。
+ *
+ * 与后端的二进制名单（`SessionArtifactController.BINARY_EXT`）不冲突：那边决定的只是
+ * 「`/content` 不给文本」，图片实际内容走 `/raw` 取字节，两条路互不干扰。
+ */
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i
+
 /** 取一个产物文件的预览（标题 / 副标题 / 正文 HTML）—— 二进制与超限也返回卡片，只是写明原因 */
 export async function artifactPreview(
   path: string,
@@ -144,6 +152,19 @@ export async function artifactPreview(
   if (!AGENT_ID || !threadId) return null
 
   const name = path.slice(path.lastIndexOf('/') + 1) || path
+
+  // 图片走 /raw 取字节再转 objectURL —— /content 对二进制只回 reason，拿不到图。
+  // ⚠️ objectURL 生命周期交给浏览器缓存（同一次预览里复用同一张），不再逐个 revoke：
+  //    预览抽屉会反复打开同一个文件，每次 revoke 反而会让还在显示的图变空。
+  if (IMAGE_EXT.test(path)) {
+    try {
+      const url = await fetchArtifactObjectUrl(AGENT_ID, threadId, path)
+      return { title: name, sub: path, html: '<img class="art-pv-img" src="' + esc(url) + '" alt="">' }
+    } catch (e: unknown) {
+      return { title: name, sub: path, html: noteHTML(e instanceof Error ? e.message : String(e)) }
+    }
+  }
+
   try {
     const got = (await fetchArtifactContent(AGENT_ID, threadId, path)) as unknown as ContentEnvelope
     if (typeof got?.content !== 'string') {

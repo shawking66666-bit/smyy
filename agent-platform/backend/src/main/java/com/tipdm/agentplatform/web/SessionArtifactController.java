@@ -9,6 +9,8 @@ import com.tipdm.agentplatform.web.error.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +30,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -276,6 +279,69 @@ public class SessionArtifactController {
             throw ApiException.notFound("产物文件不存在: " + rel);
         }
         return readAsText(target, rel);
+    }
+
+    /**
+     * 读取产物文件的**原始字节**（图片等二进制内容用）。
+     *
+     * <p>为什么不让 {@code /content} 直接回二进制：它的响应体是 JSON（{@code ArtifactContent}），
+     * 图片塞进去要么 base64 膨胀 33%、要么破坏既有契约。单独开一个只读端点，前端用
+     * {@code fetch} + Bearer 取 blob，再转 objectURL 交给 {@code <img>} 显示。</p>
+     *
+     * <p>越权防护与 {@code /content} 完全同源：{@link #validateRelPath} 挡 {@code ..} 与绝对路径，
+     * {@link #resolveArtifactFile} 挡子会话白名单之外的目录。</p>
+     */
+    @GetMapping("/raw")
+    public ResponseEntity<byte[]> raw(
+            @PathVariable UUID agentId,
+            @PathVariable String sessionId,
+            @RequestParam("path") String path,
+            HttpServletRequest request) {
+        String userId = accessGuard.requireUserId(request);
+        String rel = validateRelPath(path);
+
+        Path root = accessGuard.requireOwnedSessionRoot(agentId, userId, sessionId, request);
+        Set<String> subSessions = new LinkedHashSet<>(
+                sessionLineageService.subSessionsOf(userId, sessionId));
+        Path target = resolveArtifactFile(agentId.toString(), sessionId, root, subSessions, rel);
+        if (target == null) {
+            throw ApiException.notFound("产物文件不存在: " + rel);
+        }
+        try {
+            long size = Files.size(target);
+            if (size > MAX_FILE_SIZE) {
+                throw ApiException.badRequest("文件过大，不支持直接读取（" + size + " 字节）");
+            }
+            byte[] bytes = Files.readAllBytes(target);
+            return ResponseEntity.ok()
+                    .contentType(mediaTypeOf(rel))
+                    .contentLength(bytes.length)
+                    .header(HttpHeaders.CACHE_CONTROL, "private, max-age=60")
+                    .body(bytes);
+        } catch (IOException e) {
+            throw ApiException.notFound("产物文件读取失败: " + rel);
+        }
+    }
+
+    /** 按扩展名给 Content-Type；图片走真类型，其余一律 octet-stream（下载语义）。 */
+    private static MediaType mediaTypeOf(String rel) {
+        String lower = rel.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".png")) {
+            return MediaType.IMAGE_PNG;
+        }
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return MediaType.IMAGE_JPEG;
+        }
+        if (lower.endsWith(".gif")) {
+            return MediaType.IMAGE_GIF;
+        }
+        if (lower.endsWith(".webp")) {
+            return MediaType.parseMediaType("image/webp");
+        }
+        if (lower.endsWith(".svg")) {
+            return MediaType.parseMediaType("image/svg+xml");
+        }
+        return MediaType.APPLICATION_OCTET_STREAM;
     }
 
     // -----------------------------------------------------------------

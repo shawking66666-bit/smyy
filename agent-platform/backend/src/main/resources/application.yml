@@ -132,6 +132,22 @@ agent-platform:
     base-url: ${AGENT_PLATFORM_IMAGE_BASE_URL:}
     api-key: ${AGENT_PLATFORM_IMAGE_API_KEY:}
     model: ${AGENT_PLATFORM_IMAGE_MODEL:qwen3-vl-plus}
+  # OpenAI 兼容图像生成端点；代码统一追加 /v1/images/generations。
+  image-generation:
+    base-url: ${AGENT_PLATFORM_IMAGE_GENERATION_BASE_URL:}
+    model: ${AGENT_PLATFORM_IMAGE_GENERATION_MODEL:gpt-image-2}
+    # 生图专用 key；留空则回退到上面的 image.api-key（同一把 key 时不用配）。
+    # ⚠ 中转站常把「读图」和「生图」放在不同分组，同一把 key 可能只有其一的权限：
+    #   拿读图 key 生图会 503「No available channel for model <模型> under group ...」。
+    api-key: ${AGENT_PLATFORM_IMAGE_GENERATION_API_KEY:}
+  # 首页题库封面（一题一张，服务首页 Hero 轮播的 coverImage）。
+  # 出图要素表在 resources/problem-covers.json，接口在 ProblemCoverController。
+  problem-cover:
+    # 落盘目录，默认挂 workspace-root 下；对外由 url-prefix 暴露成静态资源。
+    root: ${AGENT_PLATFORM_PROBLEM_COVER_ROOT:${agent-platform.workspace-root}/hero-covers}
+    # ⚠ 必须是**非 /api** 的前缀：首页用 <img src> 直接加载封面，浏览器不会带 Authorization 头，
+    #   而 JwtAuthFilter 只拦 /api/* 与 /agui/*，所以这个前缀天然免鉴权（封面是公开素材）。
+    url-prefix: ${AGENT_PLATFORM_PROBLEM_COVER_URL_PREFIX:/covers}
   # 博查 web search，web_search 工具的数据源
   bocha:
     api-key: ${BOCHA_API_KEY:}

@@ -49,11 +49,6 @@ import io.agentscope.harness.agent.workspace.PathPolicy;
 import com.tipdm.agentplatform.domain.AgentConfig;
 import com.tipdm.agentplatform.domain.Subagent;
 import com.tipdm.agentplatform.domain.Skill;
-import com.fasterxml.jackson.databind.JsonNode;
-
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.net.URI;
 
 import com.tipdm.agentplatform.domain.Tool;
 import com.tipdm.agentplatform.domain.ToolExecutionMode;
@@ -171,6 +166,24 @@ public class AgentAssemblyService {
     /** 读图模型名（走中转时用，如 qwen3-vl-plus / qwen3.8-flash）。 */
     @Value("${agent-platform.image.model:qwen3-vl-plus}")
     private String imageModel;
+
+    /** OpenAI 兼容图像生成端点根地址，代码统一追加 /v1/images/generations。 */
+    @Value("${agent-platform.image-generation.base-url:}")
+    private String imageGenerationBaseUrl;
+
+    /** 图像生成模型名，默认使用 gpt-image-2。 */
+    @Value("${agent-platform.image-generation.model:gpt-image-2}")
+    private String imageGenerationModel;
+
+    /**
+     * 图像生成专用 Bearer key；留空则回退到读图用的 {@link #imageApiKey}。
+     *
+     * <p>为什么要单列一项：中转站常把「读图」和「生图」挂在不同分组，同一把 key 往往只有其一的权限。
+     * 实测：拿读图 key 去生图，网关直接回 503「No available channel for model gpt-image-2 under
+     * group ...」——看着像模型不存在，其实是 key 的分组没这个渠道。默认回退保证只有一个 key 的部署照旧可用。</p>
+     */
+    @Value("${agent-platform.image-generation.api-key:}")
+    private String imageGenerationApiKey;
 
     /**
      * 博查（Bocha）搜索 API key：平台版 web_search 工具的数据源。
@@ -422,7 +435,7 @@ public class AgentAssemblyService {
      */
     private static final Set<String> PLATFORM_TOOL_NAMES = Set.of(
             UiTools.FORM_TOOL, UiTools.CARD_TOOL, UiTools.FORM_ADVANCED_TOOL,
-            UiTools.GATE_TOOL, ImageTools.READ_IMAGE_TOOL, "agent_spawn",
+            UiTools.GATE_TOOL, ImageTools.READ_IMAGE_TOOL, ImageGenerationTool.TOOL_NAME, "agent_spawn",
             "task_output", "wait_async_results", "agent_send", "task_cancel",
             "task_list", "agent_list");
 
@@ -739,6 +752,23 @@ public class AgentAssemblyService {
                     + "跳过注册 read_image 工具（智能体将无法读图，页码图里的公式只能依赖 PDF 文本层）。"
                     + "配置后重启即可启用。");
         }
+        // 图像生成工具：让智能体能按 prompt 出预览图（OpenAI 兼容 images/generations）。
+        // 与 read_image 分开配置：读图走 agent-platform.image.*，生图走 agent-platform.image-generation.*。
+        // key 优先取生图专用那把（image-generation.api-key），留空才回退读图那把 ——
+        // 中转站常把两者挂在不同分组，拿读图 key 生图会被网关回 503「No available channel for model ...」。
+        String generationApiKey =
+                isNotBlank(imageGenerationApiKey) ? imageGenerationApiKey : imageApiKey;
+        if (isNotBlank(imageGenerationBaseUrl) && isNotBlank(generationApiKey)) {
+            toolkit.registerTool(ImageGenerationTool.build(
+                    imageGenerationBaseUrl, generationApiKey, imageGenerationModel));
+            log.info("generate_image 走 OpenAI 兼容端点：{}/v1/images/generations（模型 {}，key {}）",
+                    imageGenerationBaseUrl, imageGenerationModel,
+                    isNotBlank(imageGenerationApiKey) ? "生图专用" : "复用读图 key");
+        } else {
+            log.warn("未配置图像生成端点（agent-platform.image-generation.base-url"
+                    + " 或 image-generation.api-key / image.api-key）："
+                    + "跳过注册 generate_image 工具。配置后重启即可启用。");
+        }
         // 会话知识库检索：检索范围由 RuntimeContext 里的 SessionKnowledgeRef 决定
         // （按会话挂库，装配期不感知），详见 KnowledgeSearchTool 类注释。
         toolkit.registerTool(new KnowledgeSearchTool(knowledgeBaseService));
@@ -770,6 +800,10 @@ public class AgentAssemblyService {
         // 读图工具：只读、无副作用，永久放行
         builder.addAllowRule(ImageTools.READ_IMAGE_TOOL,
                 new PermissionRule(ImageTools.READ_IMAGE_TOOL, null, PermissionBehavior.ALLOW, "platform-ui"));
+
+        // 图像生成工具由平台统一注册，避免生成预览图时触发权限确认。
+        builder.addAllowRule(ImageGenerationTool.TOOL_NAME,
+                new PermissionRule(ImageGenerationTool.TOOL_NAME, null, PermissionBehavior.ALLOW, "platform-ui"));
 
         // 会话知识库检索工具：只读、无副作用，永久放行（范围受 RuntimeContext 与会话关联约束，
         // 检索内部逐个 requireVisible；避免每次调用都弹 ASK 挂起整轮 run）。
@@ -1042,116 +1076,6 @@ public class AgentAssemblyService {
                 return "cd /d \"" + workingDirectory.replace("\"", "\"\"") + "\" && " + command;
             }
             return "cd '" + workingDirectory.replace("'", "'\\''") + "' && " + command;
-        }
-    }
-
-    /**
-     * 平台版搜索工具 {@code bocha_web_search}（博查 Bocha 实现）。
-     *
-     * <p>框架 {@code WebTools.WebSearchTool} 硬编码 api.tavily.com 并读
-     * {@code TAVILY_API_KEY}，国内环境不可用（2026-09-12 资料准备实测 BLOCKED）。
-     * 平台版走博查开放 API（api.bochaai.com/v1/web-search，Bearer 鉴权），
-     * key 来自 {@code agent-platform.bocha.api-key}（环境变量 BOCHA_API_KEY）。</p>
-     *
-     * <p><b>为什么不同名</b>：框架 build() 对传入 toolkit 深拷贝后<b>无条件</b>注册
-     * Tavily 版 web_search（后注册覆盖同名者），无论平台在哪个时机以同名注册都会被
-     * 覆盖或覆盖不了子智能体拷贝链——故用独立工具名，由需要搜索的子智能体在定义
-     * tools 白名单里引用 {@code bocha_web_search} 精确启用。输出格式与框架版一致
-     * （编号. 标题 / URL / 内容）。</p>
-     */
-    public static final class PlatformWebSearchTool {
-
-        private static final String BOCHA_API = "https://api.bochaai.com/v1/web-search";
-
-        private final com.fasterxml.jackson.databind.ObjectMapper mapper =
-                new com.fasterxml.jackson.databind.ObjectMapper();
-        private final java.net.http.HttpClient client =
-                java.net.http.HttpClient.newBuilder()
-                        .connectTimeout(java.time.Duration.ofSeconds(20))
-                        .build();
-        private final String apiKey;
-
-        PlatformWebSearchTool(String apiKey) {
-            this.apiKey = apiKey;
-        }
-
-        @io.agentscope.core.tool.Tool(
-                name = "bocha_web_search",
-                readOnly = true,
-                description =
-                        "Search the web for information (Bocha API). Returns titles, URLs and"
-                            + " content snippets. Preferred over the built-in web_search"
-                            + " (Tavily-based, unconfigured).")
-        public String webSearch(
-                @ToolParam(name = "query", description = "Search query") String query,
-                @ToolParam(
-                                name = "max_results",
-                                description = "Maximum results (default 5, max 10)",
-                                required = false)
-                        Integer maxResults) {
-            if (query == null || query.isBlank()) {
-                return "Error: query is required";
-            }
-            if (apiKey == null || apiKey.isBlank()) {
-                return "Error: BOCHA_API_KEY is not set. Configure agent-platform.bocha.api-key"
-                        + " (env BOCHA_API_KEY) to enable web_search.";
-            }
-            int limit = maxResults != null && maxResults > 0 ? Math.min(maxResults, 10) : 5;
-            String body;
-            try {
-                body =
-                        mapper.writeValueAsString(
-                                java.util.Map.of(
-                                        "query", query,
-                                        "summary", true,
-                                        "count", limit,
-                                        "freshness", "noLimit"));
-            } catch (Exception e) {
-                return "Error: failed to encode request: " + e.getMessage();
-            }
-            try {
-                HttpRequest request =
-                        HttpRequest.newBuilder()
-                                .uri(URI.create(BOCHA_API))
-                                .timeout(java.time.Duration.ofSeconds(30))
-                                .header("Content-Type", "application/json")
-                                .header("Authorization", "Bearer " + apiKey)
-                                .POST(HttpRequest.BodyPublishers.ofString(body))
-                                .build();
-                HttpResponse<String> response =
-                        client.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() != 200) {
-                    return "Error: Bocha API returned " + response.statusCode();
-                }
-                JsonNode pages =
-                        mapper
-                                .readTree(response.body())
-                                .path("data")
-                                .path("webPages")
-                                .path("value");
-                if (!pages.isArray() || pages.isEmpty()) {
-                    return "No results.";
-                }
-                StringBuilder sb = new StringBuilder();
-                int i = 1;
-                for (JsonNode r : pages) {
-                    String content = r.path("summary").asText("");
-                    if (content.isBlank()) {
-                        content = r.path("snippet").asText("");
-                    }
-                    sb.append(i++)
-                            .append(". ")
-                            .append(r.path("name").asText(""))
-                            .append("\n   ")
-                            .append(r.path("url").asText(""))
-                            .append("\n   ")
-                            .append(content)
-                            .append("\n\n");
-                }
-                return sb.toString().strip();
-            } catch (Exception e) {
-                return "Error: web_search failed: " + e.getMessage();
-            }
         }
     }
 
