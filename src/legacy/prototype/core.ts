@@ -190,11 +190,17 @@ export function pcardHTML(p){
 /* ---------- 首页 Hero 轮播：自动播放 + 按钮 / 圆点 / 鼠标拖拽 ---------- */
 export let CAR =[];
 export let carIdx =0, carPer=3, carMax=0, carStep=312, carTimer=null;
+var carOffset=0, carDotIdx=0;
 export function renderCarousel(){
   var demos=PROBLEMS.filter(function(p){return p.demo});
   CAR=demos.concat(PROBLEMS.filter(function(p){return !p.demo}));
-  $('car-track').innerHTML=CAR.map(pcardHTML).join('');
   carMeasure();
+  var tr=$('car-track');
+  if(!tr) return;
+  carOffset=CAR.length>carPer?carPer:0;
+  carDotIdx=0;
+  var before=CAR.slice(-carOffset), after=CAR.slice(0,carPer);
+  tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
   carRender();
 }
 export function carMeasure(){
@@ -203,25 +209,71 @@ export function carMeasure(){
   if(!w||w<200) w=1176;                       /* 视图未渲染时给一个默认宽度 */
   carPer=Math.max(1,Math.min(CAR.length,Math.floor((w+16)/carStep)));
   carMax=Math.max(0,CAR.length-carPer);
-  if(carIdx>carMax) carIdx=carMax;
+  if(CAR.length&&carIdx>=CAR.length) carIdx=0;
 }
-export function carRender(){
+function carRenderPosition(position,animate){
   var tr=$('car-track'); if(!tr) return;
-  tr.style.transform='translateX('+(-carIdx*carStep)+'px)';
-  var d=$('car-dots'), h='';
-  for(var i=0;i<=carMax;i++) h+='<i class="'+(i===carIdx?'on':'')+'" onclick="carGo('+i+')"></i>';
+  if(animate===false) tr.style.transition='none';
+  tr.style.transform='translateX('+(-position*carStep)+'px)';
+  if(animate===false){ tr.offsetHeight; tr.style.removeProperty('transition'); }
+}
+function carRenderDots(){
+  var d=$('car-dots'), h='', dotCount=carMax+1, active=dotCount?carDotIdx%dotCount:0;
+  for(var i=0;i<dotCount;i++) h+='<i class="'+(i===active?'on':'')+'" onclick="carGo('+i+')"></i>';
   if(d) d.innerHTML=h;
+}
+export function carRender(animate){
+  carRenderPosition(carOffset+carIdx,animate);
+  carRenderDots();
   var pv=$('car-prev'), nx=$('car-next');
   if(pv) pv.disabled=false;
   if(nx) nx.disabled=false;
 }
-export function carGo(i){ carIdx=Math.max(0,Math.min(carMax,i)); carRender(); startCarousel(); }
-export function carMove(d){
-  carIdx+=d;
-  if(carIdx>carMax) carIdx=0;
-  if(carIdx<0) carIdx=carMax;
-  carRender(); startCarousel();
+function carStepDot(steps){
+  var dotCount=carMax+1;
+  if(dotCount<=0||!steps) return;
+  carDotIdx=(carDotIdx+steps%dotCount+dotCount)%dotCount;
+  carRenderDots();
 }
+export function carGo(i){ carDotIdx=Math.max(0,Math.min(carMax,i)); carIdx=Math.max(0,Math.min(carMax,i)); carRender(); startCarousel(); }
+export function carMove(d){
+  if(CAR.length<=carPer) return;
+  carStepDot(d);
+  var raw=carIdx+d, tr=$('car-track');
+  if(raw>=CAR.length){
+    carIdx=0;
+    carRenderPosition(carOffset+CAR.length);
+    finishCarouselWrap(tr);
+  }else if(raw<0){
+    carIdx=CAR.length-1;
+    carRenderPosition(carOffset-1);
+    finishCarouselWrap(tr);
+  }else{
+    carIdx=raw;
+    carRender();
+  }
+  startCarousel();
+}
+function finishCarouselWrap(tr){
+  if(!tr) return;
+  tr.addEventListener('transitionend',function onEnd(e){
+    if(e.target!==tr||e.propertyName!=='transform') return;
+    tr.removeEventListener('transitionend',onEnd);
+    carRender(false);
+  });
+}
+function normalizeCarouselTarget(position){
+  if(CAR.length<=carPer) return {idx:0,visual:carOffset};
+  var count=CAR.length;
+  var idx=((position-carOffset)%count+count)%count;
+  var min=carOffset-carPer, max=carOffset+count+carPer-1;
+  var visual=carOffset+idx;
+  var before=visual-count, after=visual+count;
+  if(before>=min&&Math.abs(before-position)<Math.abs(visual-position)) visual=before;
+  if(after<=max&&Math.abs(after-position)<Math.abs(visual-position)) visual=after;
+  return {idx:idx,visual:visual};
+}
+
 export function startCarousel(){
   stopCarousel();
   if(!$('car-view')||carMax<=0) return;
@@ -236,27 +288,27 @@ export function installCarouselDrag(){
   var tr=document.getElementById('car-track');
   if(!v||!tr) return;
   var down=false, sx=0, lastX=0, lastTime=0, velocity=0, moved=false;
-  var dragDx=0;
-  var rubber=0.28;
-  var wrapIndex=function(i){
-    if(carMax<=0) return 0;
-    return ((i%(carMax+1))+(carMax+1))%(carMax+1);
-  };
+  var dragDx=0, dragStart=0;
   var renderDrag=function(dx){
-    var raw=carIdx*carStep-dx;
-    var min=0, max=carMax*carStep;
-    if(raw<min) raw=raw+(min-raw)*rubber;
-    if(raw>max) raw=raw-(raw-max)*rubber;
-    tr.style.transform='translateX('+(-raw)+'px)';
+    tr.style.transform='translateX('+(-(dragStart*carStep-dx))+'px)';
   };
   var finishDrag=function(){
     var distance=dragDx;
-    var target=Math.round((carIdx*carStep-distance)/carStep);
+    var target=Math.round(dragStart-distance/carStep);
     var fling=Math.abs(velocity)>0.45;
-    if(fling && Math.abs(distance)<carStep*0.5) target=carIdx+(velocity<0?1:-1);
-    carIdx=wrapIndex(target);
+    if(fling && Math.abs(distance)<carStep*0.5) target=dragStart+(velocity<0?1:-1);
+    var snap=normalizeCarouselTarget(target);
+    carStepDot(target-dragStart);
+    carIdx=snap.idx;
     tr.classList.remove('grabbing');
-    carRender();
+    if(snap.visual!==dragStart){
+      tr.addEventListener('transitionend',function onEnd(e){
+        if(e.target!==tr||e.propertyName!=='transform') return;
+        tr.removeEventListener('transitionend',onEnd);
+        carRender(false);
+      });
+    }
+    carRenderPosition(snap.visual);
     if(state.view==='home') startCarousel();
   };
   v.addEventListener('mouseenter',stopCarousel);
@@ -264,6 +316,7 @@ export function installCarouselDrag(){
   v.addEventListener('pointerdown',function(e){
     if(e.pointerType==='mouse'&&e.button!==0) return;
     down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
+    dragStart=carOffset+carIdx;
     tr.classList.add('grabbing'); stopCarousel();
     /* 不在 pointerdown 时就 setPointerCapture —— 那会让 pointerup/mouseup 重定向到
        car-view，浏览器因此不在 pcard 按钮上生成 click，inline onclick 失效。

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 「题目分析」通道的状态机
  *
  * 职责边界：
@@ -46,6 +46,7 @@ import {
 } from '@/api/analysisRun'
 import { isPlaceholderTask, normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
 import { judgeSessionUsable, markFreshThread } from '@/utils/analysis/sessionProbe'
+import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 /**
  * 实时对话通道（本轮新增）。
@@ -244,7 +245,7 @@ function writeThreadMap(map: Record<string, string>): void {
 
 /** 前缀必须是 main-：后端按它识别「前端新建的会话」 */
 function newThreadId(): string {
-  const id = `main-${crypto.randomUUID()}`
+  const id = `main-${createUuid()}`
   /* 记进白名单：这会话后端还没登记（登记发生在第一次 run 被处理时），
      会话探活要跳过列表判定，免得把它误判成「不是我的会话」而白换一条 */
   markFreshThread(id)
@@ -728,9 +729,9 @@ async function ensureSession(threadId: string): Promise<boolean> {
       AGENT_ID,
       {
         threadId,
-        runId: `run-${crypto.randomUUID()}`,
+        runId: `run-${createUuid()}`,
         // id 不能省：后端 RunAgentInput 反序列化缺 id 直接 400
-        messages: [userMessage(`u-ready-${crypto.randomUUID()}`, READY_PROMPT)],
+        messages: [userMessage(`u-ready-${createUuid()}`, READY_PROMPT)],
       },
       ctl.signal,
     )
@@ -1543,7 +1544,7 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
      这一轮的事件流不能改道，所以后面一律认这个凭据、不用「当前容器」 */
   const liveBox = liveBegin()
 
-  const runId = `run-${crypto.randomUUID()}`
+  const runId = `run-${createUuid()}`
   const startedAt = r.startedAt
   /* 这一问的会话 id 要在第二个 then（等产物）里用，所以提到外面存一份 */
   let qThreadId = threadOf(qref.caseId)
@@ -1700,7 +1701,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   }
 
   const threadId = threadOf(ref.caseId)
-  const runId = `ask-${crypto.randomUUID()}`
+  const runId = `ask-${createUuid()}`
   /* 自由问答落在**当前那一摊**上（全局 / 某一问），守望要按同一摊登记，
      否则它扫回来的闸门会画到另一摊的卡片槽里。 */
   const sc = state.scope
@@ -2147,7 +2148,7 @@ export function start(c: CaseRef): Promise<void> {
   const liveBox = liveBegin()
   if (state.scope.kind !== 'global') state.scope = { kind: 'global', qi: 0 }
 
-  const runId = `run-${crypto.randomUUID()}`
+  const runId = `run-${createUuid()}`
   /* 本轮的起跑时刻：等产物时用它把「上一轮留下的同名产物」挡在外面 */
   const startedAt = state.startedAt
 

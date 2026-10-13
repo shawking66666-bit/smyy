@@ -31,6 +31,7 @@ import { collectAnimations, runAnimationStage } from '@/api/animRun'
 import type { RealAnimation } from '@/api/animRun'
 import { pendingInterruptIds } from '@/api/interruptRelease'
 import { AGENT_ID } from '@/config'
+import { createUuid } from '@/utils/uuid'
 import {
   liveBeginChannel,
   liveBind,
@@ -195,7 +196,8 @@ export function start(ref: CaseRef): Promise<void> {
 
   /* S1 的那条会话 —— 只此一个来源，不许自建映射（见文件头约束 1） */
   const threadId = threadIdOf(ref.caseId)
-  const runId = `run-anim-${crypto.randomUUID()}`
+  // createUuid：http 的 ip 访问下 crypto.randomUUID 取不到，须走带兜底的实现
+  const runId = `run-anim-${createUuid()}`
   const since = Date.now() - 2000
   const generation = ++state.generation
   const controller = new AbortController()

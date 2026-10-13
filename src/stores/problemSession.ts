@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 赛题 → 会话 / run 的登记处 —— 「一道赛题 = 一个会话 = 一个环境」的落地件
  *
  * 这是全模块最容易被做错、也最不能省的一件：
@@ -13,6 +13,7 @@
  *     智能体就读不到 S1 落盘的分析产物
  */
 
+import { createUuid } from '@/utils/uuid'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
@@ -23,12 +24,12 @@ const CUR_KEY = 'smyy.current_problem'
 
 /** 生成一个前端新建会话的 threadId（前缀必须是 main-） */
 export function newThreadId(): string {
-  return `main-${crypto.randomUUID()}`
+  return `main-${createUuid()}`
 }
 
 /** 生成一次 run 的 runId */
 export function newRunId(): string {
-  return `run-${crypto.randomUUID()}`
+  return `run-${createUuid()}`
 }
 
 type StringMap = Record<string, string>
