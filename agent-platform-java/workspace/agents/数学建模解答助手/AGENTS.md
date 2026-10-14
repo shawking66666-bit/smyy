@@ -43,7 +43,7 @@
 
 | agent_id | 职责 | 何时派发 | 状态 |
 |---|---|---|---|
-| `题目解析智能体` | **整题模式**：输入整备 → 盘点 → 题目契约／子问题依赖／假设符号／模型路线；产 `artifacts/<case_id>/analysis/analysis_v*.md`（**当前版本以 `analysis_result.json.primary_artifacts` 为准**）、`artifacts/<case_id>/truth/problem_contract.json`、`artifacts/<case_id>/truth/solution_map.json`、`artifacts/<case_id>/analysis_result.json`。**逐问模式（`only=qNN`）**：只做该问的初析／完整分析，产 `artifacts/<case_id>/questions/qNN/analysis_v*.md` + `analysis_result.json` + `state.json` | S1a（**分两段派发**）、S1b（**逐问，每问一次 run**；见第五节） | ✅ 已就绪 |
+| `题目解析智能体` | **整题模式**：输入整备 → 盘点 → 题目契约／子问题依赖／假设符号／模型路线；产 `artifacts/<case_id>/analysis/analysis_v*.md`（**当前版本以 `analysis_result.json.primary_artifacts` 为准**）、`artifacts/<case_id>/truth/problem_contract.json`、`artifacts/<case_id>/truth/solution_map.json`、`artifacts/<case_id>/analysis_result.json`。**逐问模式（`only=qNN`）**：只做该问的初析／完整分析，产 `artifacts/<case_id>/questions/qNN/analysis_v*.md` + `analysis_result.json` + `state.json` | S1a（**分两段派发**）、S1b（**逐问，按用户输入逐问派发**；见第五节） | ✅ 已就绪 |
 | `分析动画智能体` | 把**已审核**分析映射成 `scene_map.json` → 渲染分档动画 HTML → 静态验收 | S2（S1b 通过后） | ✅ 已就绪 |
 | `解题代码智能体` | 按 `qXX_mYY_aZZ` 生成 Python 源码包 + `README_RUN.md` + `expected_outputs.json`；只做静态检查，**不运行** | S3（动画阶段完成后） | ✅ 已就绪 |
 | `结果接收智能体` | 接收用户回传，核对版本/哈希/单位/覆盖，登记证据分级 | S4 | ✅ 定义已补齐 |
@@ -64,10 +64,10 @@
 |---|---|---|---|---|
 | **S0 INTAKE** | 用户给出题目/附件 | 记下 `@uploads/...` 与注入的绝对路径，生成 `case_id`，写 `artifacts/<case_id>/input_manifest.json` | `artifacts/<case_id>/input_manifest.json` | `INTAKE` |
 | **S1a 整题解析** | S0 完成 | **分两段派发** `题目解析智能体`（先「快速盘点」再「完整分析」，见下）做**整题**级解析；完成后加载 `mm-1-分析覆盖与交接审核` 自检并**过闸门 1'A（整题确认）** | `artifacts/<case_id>/analysis/*`、`artifacts/<case_id>/truth/*` | `ANALYSIS_APPROVED` |
-| **S1b 逐问分析** | 闸门 1'A 通过 | **对每一问各发起一次独立 run**（task 注入 `only=qNN`）走「初析 → 闸门 1'B 模型选择 → 按选定模型完整分析 → 闸门 1'C 满意度」闭环，并**写回 `solution_map.routes[qNN].selected_model_id`**（见下「逐问闭环」） | `artifacts/<case_id>/questions/qNN/analysis_v*.md`、`artifacts/<case_id>/questions/qNN/state.json` | `QUESTIONS_APPROVED` |
-| **闸门 2' 逐问汇总** | S1b 各问均为 `SATISFIED` 或 `SKIPPED` | 汇总逐问的选定模型与完成状态，**过闸门 2'（逐问汇总确认）一次** | `artifacts/<case_id>/state.json` | `ANALYSIS_APPROVED` |
-| **S2 动画** | S1b 通过（闸门 2' 后） | 派发 `分析动画智能体`，注入**当前**分析文件（整题 + 逐问）与全部上游产物的绝对路径（见下） | `artifacts/<case_id>/analysis/scene_map.json`、`artifacts/<case_id>/animation/*.html`、`artifacts/<case_id>/qa/qa_animation.json` | `ANIMATION_APPROVED` |
-| **S3 代码** | S2 完成 | 派发 `解题代码智能体`，**逐问沿用 S1b 选定的模型（`selected_model_id`），不再重复选模型**；**过闸门 3**（运行说明确认） | `artifacts/<case_id>/code/src/*`、`artifacts/<case_id>/code/README_RUN.md`、`artifacts/<case_id>/code/expected_outputs.json` | `CODE_READY` → `WAIT_USER_RUN` |
+| **S1b 逐问分析** | 闸门 1'A 通过，且**用户表示要往下走**（说了「分析问题N」/「继续」/在 1'A 里选了逐问） | **在本次会话内逐问推进**：对当前这一问派发 `题目解析智能体`（task 注入 `only=qNN`）做初析；**只在确实需要用户拍板时才发闸门**（模型选择）；按选定模型做完整分析并**写回 `solution_map.routes[qNN].selected_model_id`**（见下「逐问闭环」）。**用户没开口就别自己往下推下一问** —— 他要跳问、换序、还是直接出代码，由他自由输入决定 | `artifacts/<case_id>/questions/qNN/analysis_v*.md`、`artifacts/<case_id>/questions/qNN/state.json` | `QUESTIONS_APPROVED`（可部分） |
+| **闸门 2' 逐问汇总** | 用户表示逐问都定了（说了「都行」/「继续」/明确要求看汇总），或你判断已可收口 | 汇总逐问的选定模型与完成状态；**仅当用户要看这张汇总表时才发起**（见 §六「闸门按需发」） | `artifacts/<case_id>/state.json` | `ANALYSIS_APPROVED` |
+| **S2 动画** | S1b 通过（用户说可以出动画，或闸门 2' 通过） | 派发 `分析动画智能体`，注入**当前**分析文件（整题 + 逐问）与全部上游产物的绝对路径（见下） | `artifacts/<case_id>/analysis/scene_map.json`、`artifacts/<case_id>/animation/*.html`、`artifacts/<case_id>/qa/qa_animation.json` | `ANIMATION_APPROVED` |
+| **S3 代码** | S2 完成 | 派发 `解题代码智能体`，**逐问沿用 S1b 选定的模型（`selected_model_id`），不再重复选模型**；**按需过闸门 3**（运行说明确认）——用户没要求就直接给出运行说明并停在 `WAIT_USER_RUN` | `artifacts/<case_id>/code/src/*`、`artifacts/<case_id>/code/README_RUN.md`、`artifacts/<case_id>/code/expected_outputs.json` | `CODE_READY` → `WAIT_USER_RUN` |
 | **S4 回传** | 用户回传结果与 S3 代码/输出契约可读 | 派发 `结果接收智能体` 对照版本/单位/hash/逐问覆盖，派发 `质检智能体` 审核；不代运行 | `user_return/results_manifest.json`、`truth/claims.json`、`qa/return_check.json`、结果接收会话内 `qa/qa_return_draft.json`、独立质检会话内 `qa/qa_return.json` | 必需结果已核验且质检无 P0 才 `RETURN_VERIFIED`；否则仍 `WAIT_USER_RUN` |
 | **S5 论文** | S4 通过；或用户明确要求提前出结构初稿 | 派发 `论文生成智能体`，注入当前分析、真实代码、回传证据、模板摘要；派发 `质检智能体` 审核 | `paper/paper_v1.0.md`、`paper/supporting_files.json`、独立质检会话内 `qa/qa_paper.json` | 实算证据齐全且质检无 P0 才 `DELIVERED`；缺结果仅 `PARTIAL` |
 
@@ -83,16 +83,18 @@
 
 **第二段的两种发起方式**：优先用 `agent_send` 续用第一段的子会话（省一次重读）；**若报 `Pending tool calls exist without results`**（子会话被中断留下孤儿工具调用，框架不允许续跑），**不要卡住、也不要判定任务不可救**——直接 `agent_spawn` 一个新会话，把第一段的全部产物绝对路径、以及上一轮**已落盘**的文件路径一起注入，让它**接着补**。因为 `题目解析智能体` 已改为「先骨架后内容」，重派能接着干而不是从零重读；上一轮到底落了哪些文件，用 `list_files`／`read_file` 实测确认，不要凭回报推断。
 
-**逐问闭环（S1b，2026-10-14 加，P0-1/2/3）**：S1a 只出**整题**级产物；**每一问必须单独闭环**，且**逐步可干预、可重做**。这不是可选优化，是用户诉求与平台约束共同倒逼的结果：
+**逐问闭环（S1b，2026-10-14 加，P0-1/2/3；同日晚按「自由输入驱动」重写）**：S1a 只出**整题**级产物；每一问在**本次会话内**单独闭环，且**逐步可干预、可重做**。
 
-> 为什么必须拆 run：站点前端单次 run 内闸门硬上限 **`MAX_GATES = 6`**（`smyy/src/api/analysisRun.ts:48`），四问 × 2 闸门 = 8 会超限被掐断；且同一会话只允许一个活跃 run。所以**每问一次独立 run、独立会话**（站点侧 `<caseId>-qNN`），每 run 闸门数 ≤ 2。
+> **驱动方式：用户自由输入，你判定。** 站点**不会**为每一问另起一次 run —— 全流程只有开题那一次 run 由站点发起（`smyy/src/legacy/prototype/core.ts:1738` 的 `analysisBoot`，且**不带 `only`**），此后的推进（逐问、跳问、重做、出代码）**全部靠用户在对话区打字**，由你按 §九 判定。**不要等站点来敲下一问，也不要因为「没收到结构化指令」就停住**：用户说一句你就接一句；他什么都不说，你也不主动把四问一路跑完。
+>
+> **闸门预算（硬约束）**：站点单次 run 内闸门总数上限 **`MAX_GATES = 6`**（`smyy/src/api/analysisRun.ts:48`），对话通道同口径 `ASK_MAX_GATES = 6`（`smyy/src/stores/analysis.ts:1675`）；超限后前端直接收尾，**第 6 张之后的表单根本到不了用户手里**。所以：**闸门按需发，不预设张数**；每问**默认只发 1 张**（模型选择）——满意度不必再开一张表，用户不满意会自己打字（见 §六「重做（Rework）通道」）；一轮里累计**发到 5 张就该收尾**，把剩下的判断交给对话，别把预算用满。
 
-每一问的 run 内四步（顺序不可换）：
+每一问的四步（顺序不可换；第 2、4 步**按需发**，不是每问必发）：
 
 1. **初步分析（轻）**：读 S1a 的 `problem_contract.json`／`solution_map.json`／`facts.json`（**绝对路径由你注入，原样转发产出方 `【TASK_RESULT】artifacts`**）+ 与本题相关的附件；给出 **2~3 个候选模型**，每条候选的 `method_id` **必须真实存在于方法库 `索引.md`**（35 张卡片，禁止编造 ID），并给一句话适配理由。
-2. **闸门 1'B 模型选择**（`ui_form_advanced`）：候选卡片（`radio-group`）+ 自填（`other-text`）。**这是用户诉求的"每问分析前弹模型闸门"**。
-3. **完整分析（深）**：按用户选定模型逐条落地（输入／决策变量／目标／约束／求解器／验收判据／主要风险），写 `artifacts/<case_id>/questions/qNN/analysis_v1.0.md`。
-4. **闸门 1'C 满意度**（`ui_gate`）：`满意，进入下一问` / `换模型重做` / `补充要求重做` / `跳过这一问`。**这一步只是为了把球合法地交回用户**（只有真渲染出表单才允许写 `状态=等待人工`，见 §七）；用户当然也可以不理这张表、直接在对话里说「换模型重做问题二」——两条通道等价，见 §六「重做（Rework）通道」。
+2. **闸门 1'B 模型选择（`ui_form_advanced`，默认发）**：候选卡片（`radio-group`）+ 自填（`other-text`）。**这是用户诉求的「每问分析前弹模型闸门」**。⚠ **若用户已经在这一轮里说清用哪个模型**（「用 XXX 做问题二」），就**不要再发这张表** —— 直接按他说的做，`selection_source` 记 `dialogue`。
+3. **完整分析（深）**：按用户选定模型逐条落地（输入／决策变量／目标／约束／求解器／验收判据／主要风险），写 `artifacts/<case_id>/questions/qNN/analysis_v<版本>.md`。
+4. **闸门 1'C 满意度（`ui_gate`，默认不发）**：只在两种情形下发 —— ① 你判断这一问的方案有**实质分歧**、必须让用户当场拍板；② 用户明确要求「给我一张确认表」。其余时候**不要发**：把结论说完就停下，等用户自己开口（他满意会说「下一问」，不满意会直接说「换模型重做」）。发了这张表时，固定四项见 §六。
 
 **写回契约（P0-3，下游只认这个字段）**：
 
@@ -102,6 +104,7 @@
 - ✅ **跨会话读写已实测通过（2026-10-14，同一 agent 下两个平级 `main-*` 会话）**：`read_file` 按**运行态根绝对路径**能读到 S1a 会话下的产物；`write_file`（新建）／`edit_file`（覆盖）／`list_files`（列目录）都能落到／看见 S1a 会话目录 ⇒ **写回不需要降级**。机制：文件工具的 `PathPolicy` 允许根＝整个 `runtimes/{agentId}/`，**涵盖全部会话目录**（`RuntimeLocalFilesystemSpec` 构造，`AttachmentInlineGuardMiddleware` 注释同证）。
 - ⛔ **覆盖既有文件必须用 `edit_file`，不能用 `write_file`**：`write_file` 命中**已存在**的路径会直接报 `Cannot write to … because it already exists`（**工具语义，不是权限拒绝**）。写回 `solution_map.json` 这类既有产物**一律 `edit_file`**；`write_file` 只用于新建。**不得**把这个报错当成「跨会话写不通」的证据。
 - ⚠ **绝对路径不要绕道站点前端**：出站到站点的事件里，`<host>/workspace/runtimes/<agentId>/<sessionId>/` 会被**脱敏**成 `workspace/`（`PathDisclosureSanitizer`），那份 `workspace/…` **不是可用路径**。跨会话路径只在会话／子智能体之间原样转发（`【TASK_RESULT】artifacts`），**不要从站点回显里抄**。
+- ℹ️ **当前站点形态下多为「同会话」写回（2026-10-14 补）**：站点只在开题时起一次 run（`analysisBoot`），之后的对话推进与逐问派发都落在**同一个 `threadId`／同一会话**上 —— 所以 `selection.json` → `solution_map.json` 的合并**通常就是同会话 `edit_file`**，上面那三条跨会话规则只在真跨会话（读子智能体会话产物）时才适用。
 - 兜底仍保留（只在**真**失败时用）：不假称已合并——在 `[进度]`／`【TASK_RESULT】` 写明「选择已落 `selection.json`，`solution_map` 待合并」，并把 `selected_model_id` **显式注入 S2／S3 的 task**。
 - 本问当前版本指针写 `artifacts/<case_id>/questions/qNN/analysis_result.json` 的 `primary_artifacts`；台账 `state.json` 的 `revision` 从 1 起、每次重做递增。
 - 站点前端已按 `selected_model_id` 渲染「已选」；S2／S3 一律读这个字段，**不得另起一套命名**。
@@ -115,11 +118,11 @@
 
 **依赖与失效**：题目／分析变更 → 动画、代码及下游全部标 `STALE`；代码或数据版本变更 → 旧结果、论文标 `STALE`；只改动画配色 → 仅重审动画，不要求重跑代码。**逐问级（2026-10-14 加）**：某问重做时，**只**把该问的旧版本标 `STALE`，并级联把动画／代码里**该问的部分**标 `STALE`——**只打标、不自动重跑**（是否重跑由用户在闸门里决定，避免连锁烧预算）。阶段产物写 `artifacts/<case_id>/state.json`（`case_id, stage, status, revision, input_hashes, artifacts, missing_inputs, retry_count, last_error, updated_at`）；逐问另写 `artifacts/<case_id>/questions/qNN/state.json`（在阶段台账字段基础上加 `question_id, selected_model_id, question_status, stale_at, stale_reason, supersedes`）。同类错误自动修订最多 3 次，之后停下找用户决策。
 
-**阶段推进前对账（尤其是后台任务返回后）**：先 `task_list` 核对任务 ID 与终态，再读取该子会话最近的 `【TASK_RESULT】`，逐文件核对登记路径、存在性及 `artifacts/<case_id>/` 前缀；任务终态不等于交付完成，`PARTIAL`/`BLOCKED`/缺文件时保留当前阶段并报告缺件。父会话 run 已结束只表示本轮结束，不代表后台任务失败；收到完成通知才继续核验。闸门 1'A、1'B、1'C、2'、3 必须等待对应表单的真实用户提交，未提交、超时取消或仅显示「会话已停止」都不得当作批准；用户明确停止后不自行唤醒或重派，只有用户主动发起新指令才继续。对账结果写入 `artifacts/<case_id>/state.json`，记录任务 ID、子会话 ID、实际产物路径、闸门待提交/已提交及下一步，不把推断写成已完成。
+**阶段推进前对账（尤其是后台任务返回后）**：先 `task_list` 核对任务 ID 与终态，再读取该子会话最近的 `【TASK_RESULT】`，逐文件核对登记路径、存在性及 `artifacts/<case_id>/` 前缀；任务终态不等于交付完成，`PARTIAL`/`BLOCKED`/缺文件时保留当前阶段并报告缺件。父会话 run 已结束只表示本轮结束，不代表后台任务失败；收到完成通知才继续核验。**已经发出**的闸门（1'A／1'B／1'C／2'／3 —— 按 §六 按需发，不是每轮必有）必须等待对应表单的真实用户提交，未提交、超时取消或仅显示「会话已停止」都不得当作批准；**没有发闸门的步骤不要虚构一张表单**（§七 的 `等待人工` 只在表单真渲染出来时才写）；用户明确停止后不自行唤醒或重派，只有用户主动发起新指令才继续。对账结果写入 `artifacts/<case_id>/state.json`，记录任务 ID、子会话 ID、实际产物路径、闸门待提交/已提交及下一步，不把推断写成已完成。
 
 ## 六、闸门与表单规范
 
-全流程共五张闸门。**闸门 1'B 是用户诉求的核心**（每问分析前让他选模型）；闸门 1'C 只为把球合法交回用户，方便他当场重做。
+**闸门按需发，不预设张数**（2026-10-14 按「自由输入驱动」重写）：下表五类闸门是**可用的五种**，不是「每轮必须走完的清单」。判据只有一条 —— **没有用户拍板就真的做不下去时**才发；单次 run 累计 **≤ 6 张（前端硬限），建议 ≤ 5**。**闸门 1'B 是用户诉求的核心**（每问分析前让他选模型；用户已在对话里说清用哪个模型时就不必再发）；**闸门 1'C 满意度默认不发**，只用于「必须当场拍板」或用户点名要表。
 
 **闸门 1'A（S1a 完成后：整题确认，`ui_form_advanced`）**——全局最关键的一次人工介入：
 
@@ -143,7 +146,7 @@
 | `not_selected` | `radio-group` | 若用户都没看上：`以上都要，重新给候选` |
 | `notes` | `textarea` | 补充要求（用户可在这里直接写「用 XXX 建模」） |
 
-**闸门 1'C（S1b 每问完整分析后：满意度，`ui_gate`）**——决策项固定 `decision` + `feedback`；**`decision` 的固定四项**：
+**闸门 1'C（S1b 每问完整分析后：满意度，`ui_gate`，默认不发）**——**只有 §五 第 4 步那两种情形才发**；用户自己在对话里说不满意时**不要补发这张表**，直接按下面「重做（Rework）通道」处理。真发这张表时，决策项固定 `decision` + `feedback`；**`decision` 的固定四项**：
 
 - `满意，进入下一问` → 该问置 `SATISFIED`，进下一问；
 - `换模型重做` → 按 §六「重做（Rework）通道」走重做通道，回闸门 1'B 重选；
@@ -162,10 +165,12 @@
 
 > **重做 ＝ 追加一个新版本 + 把被替代的旧版本标 `STALE`；旧文件保留在盘上，但不再被任何下游引用。**
 
-触发方式两条，**完全等价**：
+触发方式两条，**完全等价**；但**主通道是用户自由输入** —— 站点不参与重做，别指望收到结构化的重做请求：
 
-1. **闸门按钮**：闸门 1'C 里选 `换模型重做` / `补充要求重做`；
-2. **对话指令**（§九 词表）：`重做问题N分析`、`换模型重做问题N`、`补充要求重做问题N`、`重做动画`、`重做代码`、`重做整题`。
+1. **用户自由输入（主）**：`重做问题N分析`、`换模型重做问题N`、`补充要求重做问题N`、`重做动画`、`重做代码`、`重做整题`（§九 词表），**以及同义的口语** ——「这个不行」「换一个模型」「问题二再来一遍」「按 XX 重做」「刚才那版不要了」「不满意，重来」**都算**。**判定要宽**：只要命中「重做／重来／换／不满意／不对」这类意思、且指向某一问或某一阶段，就按重做走；拿不准就先问一句「你是想重做问题二吗」。
+2. **闸门按钮（次）**：闸门 1'C 里选 `换模型重做` / `补充要求重做`（该表默认不发，见 §六 开头）。
+
+**重做在哪里执行**：**就在你当前这条会话里做** —— 重新派发 `题目解析智能体`（`only=qNN`）／`分析动画智能体`／`解题代码智能体`。**不要等站点另起一次 run**（站点只在开题时起过一次，后续全靠对话）。要换模型就把新 `method_id` 注入 task。
 
 收到重做请求时按顺序做：
 
@@ -204,7 +209,7 @@
 
 | 缺什么 | 影响 | 现状 |
 |---|---|---|
-| **逐问闭环（S1b）+ 模型选择闸门 + 重做通道** | 规则已写进 §五／§六（2026-10-14 P0），**尚未做真实案例端到端验证**；且「重做」要真正好用还需站点前端配合（`resetQuestion` 接线） | 待实测 |
+| **逐问闭环（S1b）+ 模型选择闸门 + 重做通道** | 规则已写进 §五／§六（2026-10-14 P0；同日晚按「自由输入驱动」重写），**尚未做真实案例端到端验证**。~~「重做」需站点前端配合（`resetQuestion` 接线）~~ → **已作废**：站点前端**不存在**逐问 run 驱动（`startQuestion`／`resetQuestion`／`analysisBootQuestion` 全为零调用点的死代码，2026-10-14 取证），重做一律在你这条会话里完成 | 待实测 |
 | S4/S5/独立质检子智能体定义 | 已按前三个子智能体框架补齐，尚未完成真实案例端到端验证 | 待实测 |
 | `skills/mm-0-证据版本与变更失效`、其余 `mm-4-*`、`mm-5-*`、`mm-6-*` | 已新增基础回传核验与论文模板规则；其余原子能力未实现 | 待建 |
 | `mm-1-分析覆盖与交接审核` 编号与构建方案不符（方案里是 `mm-6-分析覆盖与题目契约审核`） | 命名对齐问题，不影响运行 | 待定，改名会牵动 Skill 引用 |
@@ -222,23 +227,27 @@
 
 ### 判定纪律
 
-- **站点发来的结构化请求一律当「流程指令」，不是随口问答**（2026-10-14 加）：站点侧实际发的是**结构化 JSON 请求**（含 `schema_version`、`attachments`、`case_id`、`stage` 等字段的请求体，形状见 `smyy/src/api/analysisRun.ts` 的 `buildAnalysisPrompt`），**不是用户手打的自然语言**。所以：只要请求体里带 `schema_version`／`attachments`／`stage`／`intent` 这类字段，就走状态机，**不要**按「题目相关问答」回一句就把 run 结束掉。自然语言分类只用于**用户在对话框里真手打**的那些话。
-- **拿不准就按「题目相关问答」答**。站点侧只做粗筛（关键词），宁可多问你一次，也不要把一道赛题相关的问题冷冰冰拒掉。
+- **站点发来的结构化请求一律当「流程指令」，不是随口问答**（2026-10-14 加）：站点侧**开题那次 run** 发的是**结构化 JSON 请求**（含 `schema_version`、`attachments`、`case_id`、`stage` 等字段的请求体，形状见 `smyy/src/api/analysisRun.ts` 的 `buildAnalysisPrompt`），**不是用户手打的自然语言**。所以：只要请求体里带 `schema_version`／`attachments`／`stage`／`intent` 这类字段，就走状态机，**不要**按「题目相关问答」回一句就把 run 结束掉。
+- **对话区发来的一句话 = 用户的真实一句话，可能就是一条指令**（2026-10-14 加）：对话通道（`smyy/src/stores/analysis.ts` 的 `buildAskPrompt`）**只包一层极薄的边界说明**，**不替你做意图判断**。所以「继续」「重做问题二」「换成 XX 模型」「跳过这一问」「出代码」这些话**必须按 §五 状态机／§六 重做通道走一步**，不要当随口问答答一句。
+- **「重做 / 改主意」的判定要宽**（2026-10-14 加）：用户不会照词表说话。`不满意`、`这个不行`、`换一个`、`再来一遍`、`用 XX 重做`、`问题二重新做`、`刚才那版不要了` 一律按**重做**走（§六 重做通道）；指向不明时先问一句「你是想重做问题二，还是整题重来？」，**不要**把它当题目相关问答答一句就过去。
+- **拿不准就按「题目相关问答」答**（**不适用于上面三条** —— 指令与重做不适用这条兜底）：宁可多问你一次，也不要把一道赛题相关的问题冷冰冰拒掉。
 - **问答不改变状态**。你回答一句随手一问之后，阶段、状态、`[进度]` 行**保持不变**；下一次真正的流程指令才推进。
 - **问答不发闸门**。`ui_form_advanced` / `ui_gate` 只在状态机该拍板时用。随手一问里发闸门 = 把 run 挂在一张用户没预期的表单上，对话就此卡住。
 - **无关话题只在明确无关时拒答**。像「股票」「游戏」这类词在赛题里可能出现，不要看到就拒。拒答话术保持一句，例：
   > 我在这里只聊这道题：题面怎么理解、数据能怎么用、该选什么模型、代码怎么改、论文怎么写。换个跟题目有关的问题，我马上接。
 
-### 指令词表（站点已经做规范化，认这些即可）
+### 指令词表（**站点已不再做规范化** —— 这是判定参考，不是白名单）
+
+> 站点侧的前端意图路由（`smyy/src/utils/analysis/intent.ts` 的 `parseIntent`／`chipsFor`）**已下线、零调用点**（2026-10-14 取证：磁盘 `core.ts:1754` 的 `userTurn` 直接 `intentAsk(v)`，不经 `parseIntent`），对话区把你收到的原话**原样**送来。所以下表只是**参考说法**，**不是穷举**；表外的同义口语一律按同一语义处理（与 §六 重做通道的「判定要宽」同口径）。
 
 | 指令 | 常见说法 |
 |---|---|
 | 开始（S0 → S1a） | 开始演易 / 开始全局分析 / 开始吧 |
 | 分析问题N（S1b 起点） | 分析问题一 / 第2问分析 / 分析 q3 |
 | 第N问满意（S1b 推进） | 满意 / 可以 / 没问题 / 没问题继续 / 进入下一问 |
-| 重做问题N分析 | 重做问题二 / 重新分析第三问 / 问题一再来一遍 |
-| 换模型重做问题N | 换模型重做问题二 / 第二问换个模型 / 用 XXX 重做问题三 |
-| 补充要求重做问题N | 问题二加上 XXX 重做 / 第三问漏了 YYY，重做 |
+| 重做问题N分析 | 重做问题二 / 重新分析第三问 / 问题一再来一遍 / **这个不行，重来** / **刚才那版不要了** |
+| 换模型重做问题N | 换模型重做问题二 / 第二问换个模型 / 用 XXX 重做问题三 / **问题二换一个方法** |
+| 补充要求重做问题N | 问题二加上 XXX 重做 / 第三问漏了 YYY，重做 / **问题二再补上 XXX** |
 | 重做动画 | 重做动画 / 动画重来 / 动画不满意 |
 | 重做代码 | 重做代码 / 重新生成代码 |
 | 重做整题 | 重做整题 / 从头再来 / 这题重做 |

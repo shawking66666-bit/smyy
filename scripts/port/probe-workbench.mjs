@@ -139,12 +139,18 @@ async function newPage() {
  */
 function controlCalls(cdp, tail) {
   const out = []
+  const endpoint = tail.replace(/^\//, '') // 'interrupt' | 'clear'
+  /* ⚠️ 不能只按子串匹配：vite dev 会把源码模块也当 URL 发出（`/src/api/interruptRelease.ts`），
+     它含 `interrupt` 字样，旧版过滤器会把它当成一次中断请求（sessionId 记成空串，
+     于是「带的都是真实会话 id」这条断言假失败）。只认平台控制端点：
+     `/api/agents/<agentId>/sessions/<sid>/<endpoint>`。 */
+  const re = new RegExp('/api/agents/[^/]+/sessions/([^/]+)/' + endpoint + '(?:s|\\b)')
   for (const e of cdp.events) {
     if (e.method !== 'Network.requestWillBeSent') continue
     const url = e.params?.request?.url || ''
-    if (!url.includes(tail)) continue
-    const m = url.match(/\/sessions\/([^/]+)\/(?:interrupt|clear)/)
-    out.push({ url, sessionId: m ? decodeURIComponent(m[1]) : '' })
+    const m = url.match(re)
+    if (!m) continue
+    out.push({ url, sessionId: decodeURIComponent(m[1]) })
   }
   return out
 }
@@ -202,7 +208,7 @@ const SNAP = `(() => {
   const txt = (el) => (el ? el.textContent.trim() : '')
   const wtop = document.querySelector('#view-work .wtop')
   const badge = document.querySelector('#view-work .env-badge')
-  const tools = document.querySelector('#view-work .flow-tools')
+  const tools = document.querySelector('#view-work .stag') /* .flow-tools 已随顶栏重构移除，右侧状态组改看 .stag */
   let top = null
   if (wtop && badge && tools) {
     const r = wtop.getBoundingClientRect(), b = badge.getBoundingClientRect(), t = tools.getBoundingClientRect()

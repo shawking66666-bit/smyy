@@ -44,7 +44,7 @@ import {
   pickReport,
   runProblemAnalysis,
 } from '@/api/analysisRun'
-import { isPlaceholderTask, normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
+import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
 import { judgeSessionUsable, markFreshThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
@@ -65,20 +65,7 @@ export {
   liveRender,
   liveReset,
 } from '@/utils/analysis/live'
-import {
-  buildPicks,
-  locate,
-  orderedTasks,
-  picksNote as renderPicksNote,
-  renderGlobal,
-  renderLiveDoc,
-  renderQuestion,
-  statusHint,
-  type AnalysisArt,
-  type AnalysisPick,
-  type AnalysisSlice,
-  type LiveScope,
-} from '@/utils/analysis/render'
+import { renderLiveDoc } from '@/utils/analysis/render'
 import type {
   AnalysisOutcome,
   AnalysisResult,
@@ -191,11 +178,6 @@ export interface CaseRef {
   text: string
   source: 'builtin' | 'user'
   attachments: CaseAttachment[]
-}
-
-export interface AnalysisContent {
-  html: string
-  chips: string[]
 }
 
 /* ── 会话映射（独立于沙箱那条，互不干扰） ─────────────────────────────── */
@@ -924,7 +906,6 @@ const state = {
   attachFailure: '',
   progress: { textLength: 0, toolCalls: 0, lastTool: '' },
   startedAt: 0,
-  scope: { kind: 'global', qi: 0 } as LiveScope,
   skipped: false,
   inflight: null as Promise<void> | null,
   /** 这一轮 run 已经带出去的附件 id —— 用来判断「刚传的这份本轮读不到」 */
@@ -975,38 +956,35 @@ interface AdoptedGate {
   runId: string
   /** resume 用的中断 id（复合 id 优先，见 gateRebuild） */
   interruptId: string
-  scope: 'global' | 'question'
-  qi: number
   /** 收产物用的 caseId */
   caseId: string
   /** 去重键：同一个 toolCallId 只呈现一次 */
   toolCallId: string
 }
 
-/** 取某个作用域当前的挂起闸门（没有返回 null） */
-export function gateOf(scope: 'global' | 'question', qi = 0): GateSpec | null {
-  const slot = scope === 'global' ? state.gate : qRuns.get(qi)?.gate ?? null
-  return slot ? slot.spec : null
+/**
+ * 取当前挂起的闸门（没有返回 null）。
+ *
+ * 只有**一个槽**：分析只有一条 run（进工作台那次开题），闸门不会同时挂两张。
+ */
+export function gateOf(): GateSpec | null {
+  return state.gate ? state.gate.spec : null
 }
 
 /** 用户提交了表单 —— 把值送回那条挂起的 run，它按同一 runId 续跑 */
-export function gateSubmit(scope: 'global' | 'question', qi: number, values: GateValues): void {
-  closeGate(scope, qi, values)
+export function gateSubmit(values: GateValues): void {
+  closeGate(values)
 }
 
 /** 用户点了「取消」—— 按取消收尾，不让那条 run 永远挂着 */
-export function gateCancel(scope: 'global' | 'question', qi = 0): void {
-  closeGate(scope, qi, null)
+export function gateCancel(): void {
+  closeGate(null)
 }
 
-function closeGate(scope: 'global' | 'question', qi: number, values: GateValues | null): void {
-  const slot = scope === 'global' ? state.gate : qRuns.get(qi)?.gate ?? null
+function closeGate(values: GateValues | null): void {
+  const slot = state.gate
   if (!slot) return
-  if (scope === 'global') state.gate = null
-  else {
-    const r = qRuns.get(qi)
-    if (r) r.gate = null
-  }
+  state.gate = null
   /* 转录重建的闸门：本地没有 promise 在等 —— 提交即由本模块**自己发一次 resume**。
      取消也必须发一次（`status:'cancelled'`）：中断登记在后端框架的进程内存里，
      不消费掉，这条会话之后**每一次** run 都会被平台拒（`Thread has unresolved interrupts…`）。
@@ -1022,15 +1000,9 @@ function closeGate(scope: 'global' | 'question', qi: number, values: GateValues 
 
 /** 把所有挂起的闸门都放掉（暂停任务 / 重新开题时用），否则 promise 永远挂着 */
 function cancelGates(): void {
-  const global = state.gate
+  const slot = state.gate
   state.gate = null
-  if (global) global.resolve(null)
-  for (const r of qRuns.values()) {
-    const slot = r.gate
-    if (!slot) continue
-    r.gate = null
-    slot.resolve(null)
-  }
+  if (slot) slot.resolve(null)
 }
 
 /* ── 会话守望：把「后端自己唤醒出来的闸门」扫回对话区 ──────────────────────
@@ -1045,11 +1017,9 @@ function cancelGates(): void {
    （含单问深挖、自由问答）需要这一层。
    ────────────────────────────────────────────────────────────────────────── */
 
-/** 正在盯的会话：threadId → 它属于哪一摊（决定结果落到 state 还是 qRuns） */
+/** 正在盯的会话：threadId → 它对应哪道题的哪座会话 */
 interface WatchedSession {
   threadId: string
-  scope: 'global' | 'question'
-  qi: number
   caseId: string
 }
 
@@ -1094,14 +1064,9 @@ function ensureWatchPlumbing(): void {
  *
  * 幂等：同一个 threadId 重复登记只覆盖归属信息。
  */
-export function watchSession(
-  threadId: string,
-  scope: 'global' | 'question',
-  qi: number,
-  caseId: string,
-): void {
+export function watchSession(threadId: string, caseId: string): void {
   if (!threadId || !caseId) return
-  watched.set(threadId, { threadId, scope, qi, caseId })
+  watched.set(threadId, { threadId, caseId })
   ensureWatchPlumbing()
 }
 
@@ -1131,8 +1096,7 @@ async function rebuildGateFor(threadId: string): Promise<void> {
   /* 本地正开着一条流（还没进入等产物阶段）→ 它自己会把闸门走 SSE 画出来，让路。
      注意「等产物」不算忙：那段可能长达十几分钟，而后端这时是空闲的，闸门正可能在这时冒出来 */
   if (state.status === 'running' && !state.harvesting) return
-  const occupied = target.scope === 'global' ? state.gate : qRuns.get(target.qi)?.gate ?? null
-  if (occupied) return
+  if (state.gate) return
   rebuildBusy = true
   try {
     const pending = await rebuildPendingGate(AGENT_ID, threadId)
@@ -1167,37 +1131,16 @@ async function rebuildGateFor(threadId: string): Promise<void> {
         threadId,
         runId: pending.runId,
         interruptId: pending.interruptId,
-        scope: target.scope,
-        qi: target.qi,
         caseId: target.caseId,
         toolCallId: pending.toolCallId,
       },
     }
-    if (target.scope === 'global') state.gate = slot
-    else {
-      const r = qRuns.get(target.qi)
-      if (r) r.gate = slot
-    }
+    state.gate = slot
   } catch {
     /* 自愈失败不打扰用户 */
   } finally {
     rebuildBusy = false
   }
-}
-
-/** 「这一摊」的运行态（全局那一份 state / 单问那一份 qRuns）——两条通路共用的形状 */
-interface RunTarget {
-  status: AnalysisStatus
-  failure: string
-  skipped: boolean
-  startedAt: number
-  outcome: AnalysisOutcome | null
-}
-
-/** 按 adopt 的归属取运行态；取不到返回 null（那一问已被清掉） */
-function targetOf(a: AdoptedGate): RunTarget | null {
-  if (a.scope === 'global') return state
-  return qRuns.get(a.qi) ?? null
 }
 
 /**
@@ -1210,7 +1153,7 @@ function targetOf(a: AdoptedGate): RunTarget | null {
  * 产物照样可能再等十几分钟才落盘。
  */
 async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> {
-  const target = targetOf(a)
+  const target = state
   if (!target) return
   /* 登记表里没记 runId 就续不了（后端认 (threadId, runId) 这一对）——
      如实报「提交失败」，别假装成功让用户白等 */
@@ -1291,72 +1234,8 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> 
   }
 }
 
-/* ── 单问深挖：一问一次 run ─────────────────────────────────────────────── */
-
-/**
- * 单问深挖的运行态（按问号各存一份）。
- *
- * 为什么不复用全局那一份：
- *   - **深度不同**：全局那次给每一问一节；单问是让智能体只盯着一问写，
- *     实测深度差 20 倍以上。两者结果都要留着（全局给上下文、单问给细节）。
- *   - **会话必须隔离**：单问用独立 threadId，产物落在自己的会话树里。
- *     如果共用同一个会话，`findArtifactByTail` 的「按结尾认文件」回退
- *     会把全局那份 `truth/problem_contract.json` 也捞回来 —— 取到的是旧内容。
- *   - **时机不同**：全局是进工作台时等一次；单问是走到哪一问才等。
- */
-interface QuestionRun {
-  status: AnalysisStatus
-  outcome: AnalysisOutcome | null
-  failure: string
-  progress: { textLength: number; toolCalls: number; lastTool: string }
-  startedAt: number
-  skipped: boolean
-  inflight: Promise<void> | null
-  /** 流已关、正在等产物落盘（与全局那份同义） */
-  harvesting: boolean
-  /** 这一问挂起的闸门（等用户填表），没有就是 null */
-  gate: GateSlot | null
-}
-
-const qRuns = new Map<number, QuestionRun>()
-
-function qRun(qi: number): QuestionRun {
-  let r = qRuns.get(qi)
-  if (!r) {
-    r = {
-      status: 'idle',
-      outcome: null,
-      failure: '',
-      progress: { textLength: 0, toolCalls: 0, lastTool: '' },
-      startedAt: 0,
-      skipped: false,
-      inflight: null,
-      harvesting: false,
-      gate: null,
-    }
-    qRuns.set(qi, r)
-  }
-  return r
-}
-
-/** 单问用的 caseId —— 独立会话键，「-q2」后缀保证与全局那次不共会话 */
-function questionCaseId(caseId: string, qi: number): string {
-  return `${caseId}-q${qi + 1}`
-}
-
-/**
- * 单问用的 ref。
- *
- * `qi` 是**0 基**下标（与 qRuns 的键、与站点「问题一 = 0」的口径一致），
- * 编号在 `questionCaseId` 里统一加一。调用方别再自己加 —— 加两次会让
- * 问题一的会话变成 `-q2`，四问整体错位一位。
- */
-function questionRef(ref: CaseRef, qi: number): CaseRef {
-  return { ...ref, caseId: questionCaseId(ref.caseId, qi) }
-}
-
-/** 把请求体拼好（全局与单问共用；单问只是多一个 only 与自己的 case_id） */
-function buildRequest(ref: CaseRef, only?: number): ProblemAnalysisRequest {
+/** 把请求体拼好（拼成给智能体的那条用户消息的入参） */
+function buildRequest(ref: CaseRef): ProblemAnalysisRequest {
   const uploaded = ref.attachments.filter((a) => a.uploaded)
   const missing = ref.attachments.filter((a) => !a.uploaded)
   const paper = uploaded.filter((a) => a.role === 'problem')
@@ -1379,7 +1258,6 @@ function buildRequest(ref: CaseRef, only?: number): ProblemAnalysisRequest {
     )
   }
   constraints.push('只做题意分析与建模路线，不求解、不写代码、不生成动画')
-  if (only) constraints.push(`本轮只做问题 ${only}，其余问题不要展开`)
   return {
     schema_version: '1.0',
     case_id: ref.caseId,
@@ -1463,153 +1341,11 @@ async function harvestUntil(
   return null
 }
 
-/** 单问深挖的状态（供等待气泡查询） */
-export function questionStatus(qi: number): AnalysisStatus {
-  return qRuns.get(qi)?.status ?? 'idle'
-}
-
-export function questionFailureText(qi: number): string {
-  return qRuns.get(qi)?.failure ?? ''
-}
-
-export function questionProgressText(qi: number): string {
-  const r = qRuns.get(qi)
-  if (!r) return ''
-  const bits = [elapsedLine(r.startedAt)]
-  if (r.harvesting) bits.push('模型已交回，正在等它把产物写进工作区（实测常要 20–30 分钟；也可先「跳过等待」，稍后刷新页面会自动接回已完成的产物）')
-  if (r.progress.toolCalls) bits.push(`工具调用 ${r.progress.toolCalls} 次`)
-  if (r.progress.lastTool) bits.push(`最近：${r.progress.lastTool}`)
-  if (r.progress.textLength) bits.push(`输出 ${r.progress.textLength} 字`)
-  return bits.join(' · ')
-}
-
 /** 「已用时 X 分 Y 秒」—— 等久了要说得出等了多久，光写秒数看不出在不在动 */
 function elapsedLine(startedAt: number): string {
   const secs = startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0
   if (secs < 60) return `已用时 ${secs} 秒`
   return `已用时 ${Math.floor(secs / 60)} 分 ${secs % 60} 秒`
-}
-
-/** 用户点单问等待气泡里的「跳过」 */
-export function skipQuestion(qi: number): void {
-  const r = qRuns.get(qi)
-  if (!r || r.status !== 'running') return
-  r.skipped = true
-  r.failure = '你选择了跳过等待'
-  r.status = 'failed'
-  /* 卡在闸门上等填表时也要放掉，否则那条 run 挂着不走、气泡一直转圈 */
-  if (r.gate) closeGate('question', qi, null)
-}
-
-/**
- * 全局那次 run 里，这一问是不是真的被分析过。
- *
- * 判据：不是占位 task，或者已经有候选路线。用来决定「要不要为这一问单独跑一次」——
- * 已经有内容就别重复烧模型调用，没有才补。
- */
-export function globalHasQuestion(qi: number): boolean {
-  if (!ready() || !state.outcome) return false
-  const { task, route } = locate(state.outcome.contract, state.outcome.solutionMap, qi)
-  if (!task && !route) return false
-  if (isPlaceholderTask(task)) return false
-  return !!task || !!route?.candidate_models?.length
-}
-
-/** 单问的结果有没有 */
-export function hasQuestionRun(qi: number): boolean {
-  const r = qRuns.get(qi)
-  return !!r && r.status === 'done' && !!r.outcome
-}
-
-/**
- * 发起单问深挖（幂等）。
- *
- * 与全局 start() 同构，差别只有三处：独立 caseId、独立 threadId、等待上限更宽。
- * 失败同样落 'failed' 并带原因，由桥接层如实标注后回落内置剧本。
- */
-export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
-  const r = qRun(qi)
-  if (r.status === 'done' && r.outcome) return Promise.resolve()
-  if (r.inflight) return r.inflight
-
-  const only = qi + 1
-  const qref = questionRef(ref, qi)
-  r.status = 'running'
-  r.failure = ''
-  r.skipped = false
-  r.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
-  r.startedAt = Date.now()
-  /* 新的一轮（这一问的深挖）：清空实时块。
-     liveBegin 交回「这一轮的宿主容器」—— 用户中途切到别的任务去看时，
-     这一轮的事件流不能改道，所以后面一律认这个凭据、不用「当前容器」 */
-  const liveBox = liveBegin()
-
-  const runId = `run-${createUuid()}`
-  const startedAt = r.startedAt
-  /* 这一问的会话 id 要在第二个 then（等产物）里用，所以提到外面存一份 */
-  let qThreadId = threadOf(qref.caseId)
-
-  const p = ownedThreadForRun(qref.caseId).then(async ({ threadId }) => {
-    qThreadId = threadId
-    /* 单问是**独立会话**，守望要按它自己的 (threadId, caseId) 登记 */
-    watchSession(threadId, 'question', qi, qref.caseId)
-    /* 单问是**独立会话**，全局那轮传上来的附件不在那里 —— 先把它传过去，
-       否则这一条的提示词只能写「附件清单为空」，智能体读不到任何材料。
-       （换过会话也一样：attachmentsForQuestion 从本地原始 File 重传，
-        不依赖旧会话里的 ref，所以这里不需要另做搬运。） */
-    const extra = await attachmentsForQuestion(threadId)
-    const withAtt: CaseRef = extra.length ? { ...qref, attachments: [...qref.attachments, ...extra] } : qref
-    return runProblemAnalysis(buildRequest(withAtt, only), {
-      threadId,
-      runId,
-      only,
-      timeoutMs: QUESTION_WAIT_MS,
-      since: startedAt - 2000,
-      onProgress: (prog) => {
-        r.progress = prog
-      },
-      onEvent: (ev) => liveFeed(ev, liveBox),
-      /* 智能体发闸门时把表单交给对话区渲染，等用户填完再续跑同一条 run */
-      onGate: (spec) => new Promise((resolve) => {
-        r.gate = { spec, resolve }
-      }),
-    })
-  })
-    .then(async (outcome) => {
-      /* 与全局 start() 同一套：流关了不等于活干完，产物没到就接着等 */
-      liveClose(liveBox)
-      if (outcome.result || outcome.contract || outcome.solutionMap || outcome.report) return outcome
-      if (r.skipped || outcome.failureNote) return outcome
-      r.harvesting = true
-      try {
-        const late = await harvestUntil(qref.caseId, qThreadId, startedAt - 5000, () => r.skipped, (ev) => liveFeed(ev, liveBox))
-        if (late) return late
-        return {
-          ...outcome,
-          failureNote:
-            outcome.failureNote ||
-            `等了 ${Math.round(HARVEST_WAIT_MS / 60000)} 分钟，智能体仍未把约定产物写进工作区（后台可能还在跑）`,
-        }
-      } finally {
-        r.harvesting = false
-      }
-    })
-    .then((outcome) => {
-      r.outcome = outcome
-      settle(r, outcome)
-    })
-    .catch((e: unknown) => {
-      r.status = 'failed'
-      r.failure = e instanceof Error ? e.message : '智能体调用失败'
-    })
-    .finally(() => {
-      r.inflight = null
-      r.harvesting = false
-      if (r.skipped) r.status = 'failed'
-    })
-
-  r.inflight = p
-  return p
 }
 
 /* ==================================================================
@@ -1620,12 +1356,12 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
    也可以反过来发一张闸门（ui_form_advanced / ui_gate）问用户要一个决定。
 
    所以这条通路的边界只剩两条：
-     · 不碰 qRuns / state.outcome —— 产物由智能体自己写进工作区，
+     · 不碰 state.outcome —— 产物由智能体自己写进工作区，
        站点不再替它规划「第几步该干什么」；
-     · 闸门走与读题同一个槽位（state.gate，桥接层按 gateOf('global',0) 渲染成卡片），
+     · 闸门走与读题同一个槽位（state.gate，桥接层按 gateOf() 渲染成卡片），
        用户填完由 gateSubmit 把值送回这里 await 中的那条 run，按同一 (threadId, runId) 续跑。
 
-   与 start / startQuestion 的区别：那两条是「站点点名要一次分析」，
+   与 start 的区别：那一条是「站点点名要一次分析」，
    这一条只是「用户说了一句话」。
 
    分工：前端不再做意图粗筛（判「是不是跑题」的那套同写死对话一起删掉了），
@@ -1662,6 +1398,10 @@ function buildAskPrompt(ref: CaseRef, question: string): string {
     '## 这一轮的边界',
     '- 按你自己的判断处理这一句：他在问就回答；他让你继续就继续做（派子智能体、写产物、出论文都行）；',
     '  需要他拍板的事，就按平台规范发闸门（`ui_form_advanced` / `ui_gate`），站点会把表单画在右栏并等他提交。',
+    '  ⚠ **闸门按需发**：能用一句话问清的就别发表单；单次 run 累计别超过 6 张（站点硬限），建议 ≤ 5。',
+    '- 他的话**可能就是一条流程指令**（继续 / 重做问题二 / 换成 XX 模型 / 跳过这一问 / 出代码），',
+    '  也**可能是想改主意**（不满意、这个不行、再来一遍）—— 这两类都按你 `AGENTS.md` 的 §五 状态机与 §六「重做通道」走一步，',
+    '  **不要**当成普通问答答一句就过去；站点侧的前端意图路由已下线，**它不会替你判意图，原话什么样就什么样**。',
     '- 只谈与本题有关的内容。与本题无关的话题一句话带过，把话题拉回本题，**不要展开**。',
     '- 回答简洁：能用短列表就别写长段落。',
     `- 本题 case_id：\`${ref.caseId}\`；产物落在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
@@ -1693,25 +1433,16 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
      HTTP 200 + 流里的 RAW error）。但「忙」只算**流真的开着**的时候 ——
      「流已关、还在等产物落盘」（harvesting）时后端是空闲的，而那段等待可能长达
      十几分钟；把它一并算忙的话，用户整个分析期都问不了话，对话就形同虚设。 */
-  const streaming =
-    state.status === 'running' && !state.harvesting ||
-    [...qRuns.values()].some((r) => !!r.inflight && !r.harvesting)
+  const streaming = state.status === 'running' && !state.harvesting
   if (streaming) {
     return { ok: false, text: '', note: '智能体正在回话，等它说完再发这一句' }
   }
 
   const threadId = threadOf(ref.caseId)
   const runId = `ask-${createUuid()}`
-  /* 自由问答落在**当前那一摊**上（全局 / 某一问），守望要按同一摊登记，
-     否则它扫回来的闸门会画到另一摊的卡片槽里。 */
-  const sc = state.scope
-  const askIsQuestion = sc.kind === 'question'
-  watchSession(
-    threadId,
-    askIsQuestion ? 'question' : 'global',
-    askIsQuestion ? sc.qi : 0,
-    askIsQuestion ? questionCaseId(ref.caseId, sc.qi) : ref.caseId,
-  )
+  /* 自由问答落在全局那一摊上，守望按同一摊登记 ——
+     它扫回来的闸门才会画到对应的卡片槽里。 */
+  watchSession(threadId, ref.caseId)
   /* 这一轮的宿主容器：答案就画在这条气泡里（与读题气泡同一套实时渲染） */
   const liveBox = liveBegin()
 
@@ -1763,7 +1494,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
 
     /* ── 闸门：这一轮里智能体反过来问用户一件事 ────────────────────────────
        平台把表单做成 external 工具：模型一调，run 就停在 RUN_FINISHED(interrupt)。
-       与读题那条链路共用 state.gate 槽位（桥接层按 gateOf('global',0) 画卡），
+       与读题那条链路共用 state.gate 槽位（桥接层按 gateOf() 画卡），
        用户填完 → gateSubmit → resolve → 本函数按同一 (threadId, runId) 续跑。 */
     let gates = 0
     /* 不提交就离开闸门时，必须把中断消费掉 —— 详见 @/api/interruptRelease 的说明：
@@ -1839,107 +1570,6 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   }
 }
 
-/** 刷新后先试读这一问已有的产物，读到就不重跑 */
-export async function reuseQuestion(ref: CaseRef, qi: number): Promise<boolean> {
-  const r = qRun(qi)
-  if (r.status === 'running') return false
-  try {
-    const qref = questionRef(ref, qi)
-    const threadId = threadOf(qref.caseId)
-    const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
-    if (!files.length) return false
-
-    const read = async (tail: string): Promise<unknown> => {
-      const node = findArtifactByTail(files, qref.caseId, tail)
-      if (!node) return null
-      try {
-        const got = await fetchArtifactContent(AGENT_ID, threadId, node.path)
-        return parseJsonLoose<unknown>(got?.content ?? '')
-      } catch {
-        return null
-      }
-    }
-
-    const jsonResult = await read('analysis_result.json')
-    const jsonSolution = await read('truth/solution_map.json')
-    const jsonContract = await read('truth/problem_contract.json')
-    const result = normalizeResult(jsonResult)
-    const contract = normalizeContract(jsonContract)
-    if (!contract && !result) return false
-
-    /* 报告名带版本号，靠 analysis_result.json 的 primary_artifacts 指路 */
-    const reportNode = pickReport(files, qref.caseId, result)
-    let report = ''
-    if (reportNode) {
-      try {
-        report = (await fetchArtifactContent(AGENT_ID, threadId, reportNode.path))?.content ?? ''
-      } catch {
-        report = ''
-      }
-    }
-
-    r.outcome = {
-      status: result?.status ?? 'PARTIAL',
-      caseId: qref.caseId,
-      contract: normalizeContract(jsonContract, report),
-      solutionMap: normalizeSolutionMap(jsonSolution),
-      result,
-      report,
-      replyText: '',
-      artifacts: files.map((f) => f.path),
-    }
-    r.status = 'done'
-    r.failure = ''
-    return true
-  } catch {
-    return false
-  }
-}
-
-/** 清掉某一问的结果，强制重新生成 */
-export function resetQuestion(qi: number): void {
-  qRuns.delete(qi)
-}
-
-/**
- * 把单问结果并进全局那一份 —— 产物抽屉要显示的是「一份完整文档」，
- * 用户不该因为细节来自另一次 run 就在抽屉里看不到它。
- *
- * 按 question_id 对齐覆盖（normalize 已把问号补齐，序号一致）。
- */
-function mergedOutcome(): AnalysisOutcome | null {
-  const base = state.outcome
-  if (!base) return null
-  const overlays: AnalysisOutcome[] = []
-  for (const r of qRuns.values()) {
-    if (r.status === 'done' && r.outcome) overlays.push(r.outcome)
-  }
-  if (!overlays.length) return base
-
-  const put = <T extends { question_id: string }>(pool: T[], item: T | undefined): T[] => {
-    if (!item || !pool.length) return pool
-    const i = pool.findIndex((x) => x.question_id === item.question_id)
-    if (i < 0) return pool
-    const next = pool.slice()
-    next[i] = item
-    return next
-  }
-
-  let contract = base.contract
-  let solutionMap = base.solutionMap
-  const artifacts = base.artifacts.slice()
-  for (const ov of overlays) {
-    if (contract && ov.contract?.tasks?.length) {
-      contract = { ...contract, tasks: put(contract.tasks, ov.contract.tasks[0]) }
-    }
-    if (solutionMap && ov.solutionMap?.routes?.length) {
-      solutionMap = { ...solutionMap, routes: put(solutionMap.routes, ov.solutionMap.routes[0]) }
-    }
-    for (const p of ov.artifacts) artifacts.push(p)
-  }
-  return { ...base, contract, solutionMap, artifacts }
-}
-
 /** 这道题现在能不能走真实通道 */
 export function available(protoId: string | null, title: string, fromDetail: boolean): boolean {
   if (ANALYSIS_MODE !== 'real') return false
@@ -1976,7 +1606,7 @@ export function skip(): void {
   state.failure = '你选择了跳过等待'
   state.status = 'failed'
   /* 正卡在闸门上等填表时也要放掉，否则这条 run 挂着不走 */
-  if (state.gate) closeGate('global', 0, null)
+  if (state.gate) closeGate(null)
 }
 
 /**
@@ -1996,14 +1626,6 @@ export function suspend(): void {
   if (state.status === 'running') {
     state.failure = '你暂停了这个任务'
     state.status = 'failed'
-  }
-  /* 单问深挖是**独立的运行态**（qRuns）：只停全局那一份的话，用户暂停时
-     真正在跑的那一问会继续空转等产物（harvestUntil 的上限是 40 分钟）。 */
-  for (const r of qRuns.values()) {
-    if (r.status !== 'running') continue
-    r.skipped = true
-    r.failure = '你暂停了这个任务'
-    r.status = 'failed'
   }
   /* 卡在闸门上等填表的 run 也要放掉，否则那条 promise 一直挂着、对话区永远在转圈 */
   cancelGates()
@@ -2045,27 +1667,17 @@ export function resolveCaseIdFor(protoId: string, title: string, fromDetail: boo
 }
 
 /**
- * 某个 caseId 在后端**已经存在**的全部会话 id（全局那次 + 四问深挖各一条）。
+ * 某个 caseId 在后端**已经存在**的会话 id（0 或 1 条）。
  *
- * 为什么暂停/删除必须按这一组来打：单问深挖跑在独立会话（`-q1`..`-q4`），
- * 用户点「暂停」时真正在烧模型的那条很可能就是某一问 —— 只中断全局那次，
- * 界面说「已暂停」、后端还在跑，正是用户报的那个毛病。
- *
- * 入口是 **caseId 本身**（而不是题面）：不重算、不看内存暂存区，因此刷新之后
- * 暂停/删除照样查得动。只取映射表里已有的，绝不 `threadOf()` 新建 —— 那会凭空
- * 造出四条没人认领的会话，中断接口只能拿到 404，反倒把真失败掩盖成含糊提示。
+ * 一道题只有一条分析会话；这里只查映射表里已有的，绝不 `threadOf()` 新建 ——
+ * 那会凭空造出一条没人认领的会话，中断接口只能拿到 404，反倒把真失败掩盖成
+ * 含糊提示。入口是 **caseId 本身**（而不是题面）：不重算、不看内存暂存区，
+ * 因此刷新之后暂停/删除照样查得动。
  */
 export function threadIdsForCase(caseId: string): string[] {
   if (!caseId) return []
-  const map = readThreadMap()
-  const ids: string[] = []
-  const take = (key: string): void => {
-    const tid = map[key]
-    if (tid && !ids.includes(tid)) ids.push(tid)
-  }
-  take(caseId)
-  for (let qi = 0; qi < 4; qi += 1) take(questionCaseId(caseId, qi))
-  return ids
+  const tid = readThreadMap()[caseId]
+  return tid ? [tid] : []
 }
 
 export function threadIdsForTask(protoId: string, title: string, fromDetail: boolean): string[] {
@@ -2146,7 +1758,6 @@ export function start(c: CaseRef): Promise<void> {
      liveBegin 交回「这一轮的宿主容器」，后面的事件与收尾都认它 ——
      用户中途切到别的任务时，这一轮的输出不会跟着改道 */
   const liveBox = liveBegin()
-  if (state.scope.kind !== 'global') state.scope = { kind: 'global', qi: 0 }
 
   const runId = `run-${createUuid()}`
   /* 本轮的起跑时刻：等产物时用它把「上一轮留下的同名产物」挡在外面 */
@@ -2162,7 +1773,7 @@ export function start(c: CaseRef): Promise<void> {
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
       onThreadLanded?.(c.caseId, prep.threadId)
       /* 会话一旦落地就盯上：流收尾之后，后端唤醒产生的闸门只能靠守望层扫回来 */
-      watchSession(prep.threadId, 'global', 0, c.caseId)
+      watchSession(prep.threadId, c.caseId)
       if (prep.failed.length) state.attachFailure = prep.failed.join('；')
       const withAtt: CaseRef = {
         ...c,
@@ -2248,7 +1859,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
      正挂着一张闸门 —— 这时候**恰恰没有产物**，若等产物才登记就永远扫不到它。
      这条通路自己不发 run，守望层只是借它知道「该盯哪个会话」。 */
   const reuseThread = threadOf(c.caseId)
-  watchSession(reuseThread, 'global', 0, c.caseId)
+  watchSession(reuseThread, c.caseId)
   void rebuildGateFor(reuseThread)
 
   if (state.status === 'running') return false
@@ -2322,23 +1933,20 @@ export function reset(): void {
 }
 
 /**
- * 连四问深挖的结果一起清掉。
+ * 清掉结果 —— 工作台**在多条任务之间切换**时用。
  *
- * 什么时候用：工作台在多条任务之间切换时。这个模块是**模块级单例**（消费方是
- * core 那套同步渲染流程），一次只有一条任务是「当前」的；切到另一条之前必须
- * 把上一条的全局结果与四问深挖全部摘掉 —— 否则渲染层的
- * analysisSlice('question', qi) 会把**上一条任务**的分析贴到这一条的对话里。
- * 摘掉之后，若这条任务在会话里本来就有产物，由紧随其后的 reuse() 接回来。
+ * 这个模块是**模块级单例**（消费方是 core 那套同步渲染流程），一次只有一条任务是
+ * 「当前」的；切到另一条之前必须把上一条的结果摘干净，否则渲染层会把**上一条任务**
+ * 的分析贴进这一条的对话里。摘掉之后，若这条任务在会话里本来就有产物，由紧随其后的
+ * reuse() 接回来。
  */
 export function resetRuns(): void {
   reset()
   /* 上一条任务挂着的闸门必须放掉，否则切走之后那张卡片还留在别条任务的对话里 */
   cancelGates()
-  qRuns.clear()
   state.current = null
   state.startedAt = 0
   state.harvesting = false
-  state.scope = { kind: 'global', qi: 0 }
   state.sentIds = []
   state.lateIds = []
   /* 停止守望：不进工作台就不该再拉着那条通知流连接（切回来时 reuse/start 会重新登记） */
@@ -2347,79 +1955,26 @@ export function resetRuns(): void {
 
 /* ── 取内容 ─────────────────────────────────────────────────────────────── */
 
-type Scope = 'global' | 'question'
-
-interface TakeOpts {
-  /** 步骤号（用于消息分组） */
-  step?: number
-  /** 四问的中文序号映射（一/二/三/四），由调用方给 */
-  cnAt?: (i: number) => string
-}
-
 function ready(): boolean {
   return state.status === 'done' && !!state.outcome
 }
 
-/** 这一问如果已经跑过深挖，内容以深挖那份为准（它比全局那一节详细得多） */
-function questionOutcome(qi: number): AnalysisOutcome | null {
-  const r = qRuns.get(qi)
-  return r && r.status === 'done' ? r.outcome : null
-}
-
-/** 某一步该用哪份结果：单问深挖优先，没有则全局那份 */
-function outcomeFor(scope: Scope, qi: number): AnalysisOutcome | null {
-  if (scope === 'question') {
-    const q = questionOutcome(qi)
-    if (q) return q
-  }
+/** 当前这一摊的结果；没就绪返回 null（调用方据此如实提示） */
+function outcomeFor(): AnalysisOutcome | null {
   return ready() ? state.outcome : null
-}
-
-/** 有内容就返回，没有返回 null（调用方据此回落内置剧本） */
-export function takeContent(scope: Scope, qi: number, opts: TakeOpts = {}): AnalysisContent | null {
-  const o = outcomeFor(scope, qi)
-  if (!o) return null
-  /* PARTIAL / BLOCKED 必须在内容前面说清楚 —— 不能把部分分析当完整分析读 */
-  const hint = statusHint(o)
-
-  if (scope === 'global') {
-    const slice = renderGlobal(o, 'agent', opts)
-    if (!slice) return null
-    state.scope = { kind: 'global', qi: 0 }
-    return { html: hint + slice.html, chips: slice.chips ?? [] }
-  }
-
-  const slice = renderQuestion(o, qi, 'agent', opts)
-  if (!slice) return null
-  state.scope = { kind: 'question', qi }
-  return { html: hint + slice.html, chips: slice.chips ?? [] }
-}
-
-/** 候选模型；没有则 null */
-export function takePicks(qi: number, opts: TakeOpts = {}): AnalysisPick[] | null {
-  const o = outcomeFor('question', qi)
-  if (!o) return null
-  return buildPicks(o, qi, opts)
-}
-
-/** picks 卡片上方的来源说明 */
-export function picksNote(): string {
-  return renderPicksNote()
 }
 
 /** 代码那一步的标注 —— 分析走真实、代码仍走内置，这件事要如实写出来 */
 export function codeNote(): string {
-  const o = outcomeFor('global', 0)
+  const o = outcomeFor()
   if (!o) return ''
-  const deep = [...qRuns.values()].filter((r) => r.status === 'done').length
-  const tail = deep ? `其中 ${deep} 问做过单独的深度分析。` : ''
-  return '<p class="src-note">说明：本步代码来自平台内置示例；分析部分（本研究由智能体生成）已按题面实际产出。' + tail + '</p>'
+  return '<p class="src-note">说明：本步代码来自平台内置示例；分析部分（本研究由智能体生成）已按题面实际产出。</p>'
 }
 
 /** 产物抽屉里的真实文档；没有真实产物返回空串（抽屉回落到原有内容） */
 export function liveDoc(type: string): string {
   if (type !== 'analysis') return ''
-  const o = mergedOutcome()
+  const o = outcomeFor()
   if (!o) return ''
   /* 整份文档，不按当前进度裁剪 —— 否则回头点早先那张卡会看到别的问题的分析 */
   return renderLiveDoc(o)
@@ -2430,8 +1985,4 @@ export function artifactPaths(): string[] {
   return state.outcome?.artifacts ?? []
 }
 
-/** 供调试与自检：四问对齐情况 */
-export function questionCount(): number {
-  return Math.max(orderedTasks(state.outcome?.contract ?? null).length, state.outcome?.solutionMap?.routes?.length ?? 0)
-}
 

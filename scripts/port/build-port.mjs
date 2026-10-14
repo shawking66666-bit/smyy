@@ -2334,9 +2334,9 @@ function syncGate(host,scope,qi,H){
  * 用户看到的是「聊了半天它还写着全局分析」。
  *
  * 现在的判据只看智能体**实际留下的痕迹**（它说的正文 + 它调的工具入参都渲染在
- * 这条气泡里）：单问的产物路径是 caseId 后缀 -qN（见 stores/analysis.ts 的
- * questionCaseId），工具入参带上了它，就说明这一问正在做；正文里写「问题三」
- * 「第 3 问」同理。收尾认「论文」。
+ * 这条气泡里）：逐问产物路径是 artifacts/<case_id>/questions/qNN，工具入参带上
+ * 了 q01…q04，就说明这一问正在做；正文里写「问题三」「第 3 问」同理，收尾认
+ * 「论文」。（早先站点自己起 -qN 独立会话的形态 2026-10-14 已下线，只作兼容。）
  *
  * 两条纪律：
  *   · **认不出就不动** —— 没有明确标记时保持原样，不按时间硬推、不猜；
@@ -2346,11 +2346,11 @@ var STEP_CN={'一':1,'二':2,'三':3,'四':4,'1':1,'2':2,'3':3,'4':4};
 function stepOfText(txt){
   var t=String(txt||'');
   var best=0,m;
-  /* 产物路径里的 -qN —— 最硬的证据：工具真往这一问的目录里写东西了 */
-  var rePath=/-q([1-4])(?![0-9])/g;
+  /* 逐问产物路径里的 qNN —— 最硬的证据：工具真往这一问的目录里写东西了（questions/q01…q04 与早先的 -qN 一并认，前缀须非词字符） */
+  var rePath=/(?:^|[^\\w])q0?([1-4])(?![0-9])/g;
   while((m=rePath.exec(t))){ var p=parseInt(m[1],10); if(p>best) best=p; }
   /* 正文里的「问题三」「第 3 问」 */
-  var reCn=/问题\s*([一二三四1234])|第\s*([一二三四1234])\s*问/g;
+  var reCn=/问题\\s*([一二三四1234])|第\\s*([一二三四1234])\\s*问/g;
   while((m=reCn.exec(t))){ var k=STEP_CN[m[1]||m[2]]; if(k&&k>best) best=k; }
   /* 写完论文才算最后一步 —— 前面提到「论文」不算 */
   if(best>=4&&/论文/.test(t)) best=5;
@@ -3617,7 +3617,34 @@ export function intentAsk(v){
     stop();
     el.remove();
     say('<h4>这句话没能发出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>');
+  }).then(function(){
+    /* ~接入改动（2026-10-14）：这一轮结束后把产物卡重拉一次。
+       智能体在这一轮里可能刚写了新版本（逐问分析、重做、继续往下做），
+       卡片不重拉就永远停在开题那一刻的清单，用户会误以为「重做没生效」。 */
+    refreshArtCard();
   });
+}
+
+/**
+ * 把对话区那张产物卡重拉一次。
+ *
+ * 为什么需要：产物卡只在「开题那次 run 跑完」挂载并刷过一次（\`artifactCardBoot\`），
+ * 之后的推进全靠对话驱动 —— 没有这一步，智能体重做/续做写下的新版本在清单里看不见。
+ * 卡里的树本来就是「本会话 + 全部子会话」的合并，重拉一次就够，不做轮询
+ * （2026-10-09 用户拍板：跑完自动刷一次 + 手动刷新）。
+ *
+ * 只认当前任务那张卡：没有卡（还没走到分析那一步）就什么都不做。
+ */
+function refreshArtCard(){
+  var H=getAnalysisHooks();
+  if(!H||!H.artifactRefresh) return;
+  var host=workHostEl();
+  if(!host) return;
+  var box=host.querySelector<HTMLElement>('.art-card');
+  if(!box) return;
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!ref) return;
+  H.artifactRefresh(box,ref.caseId);
 }
 
 /* ── 工作台右栏：闸门 + 产物（2026-10-12 新增，用户定版）────────────────────

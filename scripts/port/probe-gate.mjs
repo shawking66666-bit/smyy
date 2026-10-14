@@ -270,7 +270,9 @@ const PROBE_GATE = `(() => {
     submitLabel: btn ? (btn.textContent || '').trim() : '',
     /* 卡片必须挂进气泡的**内容流**（.txt）—— 挂在 .msg 上会跑到气泡右边去
        （.msg 是 flex 行：头像 + 气泡），看着像突然多出一列侧栏 */
-    inBubble: card ? !!(card.parentElement && card.parentElement.classList.contains('txt')) : false,
+    /* 2026-10-12 定版：闸门卡改挂**右栏**（左对话 / 右闸门+产物），容器是 .rail-gate-card，
+       不再是对话气泡里的 .txt —— 见 probe-rail 的「闸门容器在右栏里」。 */
+    inRail: card ? !!(card.parentElement && card.parentElement.classList.contains('rail-gate-card')) : false,
     parentCls: card && card.parentElement ? card.parentElement.className : '',
     streamLen: stream ? stream.textContent.length : 0,
   }
@@ -413,7 +415,7 @@ try {
     `实得 [${cur.required.join(', ')}]`,
   )
   check('提交按钮用工具给的文案', cur.submitLabel === GATE_INPUT.submitLabel, `“${cur.submitLabel}”`)
-  check('卡片挂在气泡内容流里（.txt），不是气泡的兄弟节点', cur.inBubble, `父节点 .${cur.parentCls || '?'}`)
+  check('卡片挂在右栏闸门容器里（.rail-gate-card），不是散落的兄弟节点', cur.inRail, `父节点 .${cur.parentCls || '?'}`)
   check('闸门卡还没被定格（等用户填）', !cur.done && !cur.locked)
 
   /* 5b. 必填项为空时提交必须被拦下 */

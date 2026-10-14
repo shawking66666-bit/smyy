@@ -1,8 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
-/* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
-   所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -18,8 +16,10 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
         分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
         换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
         保留 `$('stream-in')` —— 那读的正是「槽位」，不是「当前任务的容器」。
-     6. header 多一行 import：把 utils/analysis/intent.ts（意图路由，纯函数）引进来 ——
-        对话区据此把「流程指令 / 题目相关问答 / 无关话题」分开；指令卡按钮也用它。
+     6. （已撤）原 header 多一行 import 把 utils/analysis/intent.ts（意图路由，纯函数）
+        引进来做「流程指令 / 题目相关问答 / 无关话题」分流。2026-10-14 起前端不再做
+        意图粗筛（方向盘交给智能体，见 stores/analysis.ts 的 askAgent），该模块与 import
+        一并删除。
      其余 161 个函数、全部数据，逐字未改。
 
    为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
@@ -2140,32 +2140,10 @@ export function pushSandboxResult(rcp) {
 function analysisCnAt(i){ return (QUIZ[i]&&QUIZ[i].cn)||String(i+1); }
 
 /**
- * 这一步挂哪几张产物卡。
- *
- * 内置剧本每一步给两张：一张分析卡（点开右侧文档）+ 一张可视化演示卡，
- * 并靠 auto:'animation' 自动弹出演示抽屉。真实通道顶掉的是**分析正文**，
- * 不是这两件事：
- *   - 分析卡必须留着 —— 它是打开真实产物文档的唯一入口，正文由
- *     artBody('analysis') 换成智能体的文档（见 analysisLiveBody）
- *   - 演示卡原样保留 —— 演示是平台能力，不算被替换
- *   - 自动弹出照旧 —— 那是既有流程行为
- */
-function analysisArts(scope,qi,base){
-  var kept=(base&&base.length)
-    ? base.filter(function(a){ return a.type==='animation'; })
-    : [];
-  var title=scope==='global'?'全局分析 · 智能体生成':('问题'+analysisCnAt(qi)+' · 问题分析');
-  var sub=scope==='global'
-    ? '题意 · 数据 · 约束 · 四问关系（按题面生成）'
-    : '目标 · 约束 · 易错点（按题面生成）';
-  return [AR('analysis',title,sub)].concat(kept);
-}
-
-/**
  * 这次工作台是「从详情页进来的」还是「从首页输入题目进来的」。
  *
- * 进工作台时由 analysisBoot 记下来，后面每一步（尤其单问深挖那几次 run）
- * 都要用它 —— 它决定题面取内置的还是取用户刚输入的那段。
+ * 进工作台时由 analysisBoot 记下来，后面每一步都要用它 ——
+ * 它决定题面取内置的还是取用户刚输入的那段。
  */
 let analysisFromDetail=false;
 
@@ -2595,7 +2573,7 @@ function gateGroupPick(card,key){
   return '';
 }
 
-function bindGateCard(card,g,scope,qi,H){
+function bindGateCard(card,g,H){
   /* 选中态描边（不用 :has()，老一点的浏览器也能对上） */
   card.addEventListener('change',function(ev){
     var t=ev.target;
@@ -2654,7 +2632,7 @@ function bindGateCard(card,g,scope,qi,H){
     if(!act) return;
     if(act==='cancel'){
       gateFreeze(card,'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
-      if(scope==='global') H.gateCancel(); else H.gateCancelQuestion(qi);
+      H.gateCancel();
       return;
     }
     if(act!=='submit') return;
@@ -2662,7 +2640,7 @@ function bindGateCard(card,g,scope,qi,H){
     if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
     var values=gateReadValues(card);
     gateFreeze(card,'已提交，智能体继续处理…');
-    if(scope==='global') H.gateSubmit(values); else H.gateSubmitQuestion(qi,values);
+    H.gateSubmit(values);
   });
 }
 
@@ -2673,13 +2651,11 @@ function bindGateCard(card,g,scope,qi,H){
  * 2026-10-12 改道：卡片落到**右栏闸门区**（railGateHost()），对话流里不再出现。
  * 右栏不在（单跑原型 / 脚本，没有 Vue 外壳）时回退老路径 —— 挂进等待气泡。
  */
-function syncGate(host,scope,qi,H){
+function syncGate(host,H){
   var rail=railGateHost();
   var box=(rail||host).querySelector('.gate-card');
   if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在右栏当记录 */
-  var g=null;
-  if(scope==='global'){ if(H.gateGlobal) g=H.gateGlobal(); }
-  else if(H.gateQuestion) g=H.gateQuestion(qi);
+  var g=H.gate?H.gate():null;
   if(!g){ if(box) box.remove(); railGateBadge(); return; }
   if(box){
     if(box.getAttribute('data-gate')===g.interruptId) return;
@@ -2697,7 +2673,7 @@ function syncGate(host,scope,qi,H){
        flex 行（头像 + 气泡），挂上去卡片会跑到气泡**右边**去 */
     (host.querySelector('.txt')||host).appendChild(card);
   }
-  bindGateCard(card,g,scope,qi,H);
+  bindGateCard(card,g,H);
   if(rail){ railGateBadge(); railExpand(); railTabSoft('gate'); }
   scrollBottomIfStick();
 }
@@ -2710,9 +2686,9 @@ function syncGate(host,scope,qi,H){
  * 用户看到的是「聊了半天它还写着全局分析」。
  *
  * 现在的判据只看智能体**实际留下的痕迹**（它说的正文 + 它调的工具入参都渲染在
- * 这条气泡里）：单问的产物路径是 caseId 后缀 -qN（见 stores/analysis.ts 的
- * questionCaseId），工具入参带上了它，就说明这一问正在做；正文里写「问题三」
- * 「第 3 问」同理。收尾认「论文」。
+ * 这条气泡里）：逐问产物路径是 artifacts/<case_id>/questions/qNN，工具入参带上
+ * 了 q01…q04，就说明这一问正在做；正文里写「问题三」「第 3 问」同理，收尾认
+ * 「论文」。（早先站点自己起 -qN 独立会话的形态 2026-10-14 已下线，只作兼容。）
  *
  * 两条纪律：
  *   · **认不出就不动** —— 没有明确标记时保持原样，不按时间硬推、不猜；
@@ -2722,11 +2698,11 @@ var STEP_CN={'一':1,'二':2,'三':3,'四':4,'1':1,'2':2,'3':3,'4':4};
 function stepOfText(txt){
   var t=String(txt||'');
   var best=0,m;
-  /* 产物路径里的 -qN —— 最硬的证据：工具真往这一问的目录里写东西了 */
-  var rePath=/-q([1-4])(?![0-9])/g;
+  /* 逐问产物路径里的 qNN —— 最硬的证据：工具真往这一问的目录里写东西了（questions/q01…q04 与早先的 -qN 一并认，前缀须非词字符） */
+  var rePath=/(?:^|[^\w])q0?([1-4])(?![0-9])/g;
   while((m=rePath.exec(t))){ var p=parseInt(m[1],10); if(p>best) best=p; }
   /* 正文里的「问题三」「第 3 问」 */
-  var reCn=/问题s*([一二三四1234])|第s*([一二三四1234])s*问/g;
+  var reCn=/问题\s*([一二三四1234])|第\s*([一二三四1234])\s*问/g;
   while((m=reCn.exec(t))){ var k=STEP_CN[m[1]||m[2]]; if(k&&k>best) best=k; }
   /* 写完论文才算最后一步 —— 前面提到「论文」不算 */
   if(best>=4&&/论文/.test(t)) best=5;
@@ -2799,7 +2775,7 @@ export function analysisBoot(title,fromDetail,cb){
     /* 头部：只重写模具（与时间无关），秒数走 paintText；实时区原样累加 */
     if(!done) syncHead(el,ref);
     if(H.liveRender) H.liveRender(liveBox);
-    syncGate(el,'global',0,H);
+    syncGate(el,H);
     syncSteps(el);
     attachStripSync('home');
     attachStripSync('work');
@@ -2816,164 +2792,6 @@ export function analysisBoot(title,fromDetail,cb){
       finish();
     }
   },700);
-}
-
-/* ── 单问深挖（本轮新增）──────────────────────────────────────────────────
-
-   全局那次 run 是「一次覆盖四问」，每一问只分到一节。走到某一问时再让智能体
-   **只盯这一问**做一次：真机实测同一道题、同一个问题，单独做的篇幅是全局里
-   那一节的 20 倍以上（30 行 → 730 行）。
-
-   什么时候**不**跑：全局那次已经真的分析过这一问（不是占位），或者这一问
-   之前已经深挖过 —— 有内容就别重复烧模型调用。 */
-
-/** 单问深挖气泡的**头部**（实时区同样由旁边的 .lv-stream 承载；进度行同样不带秒数） */
-function analysisQHeadHTML(qi){
-  var cn=analysisCnAt(qi);
-  return '<h4>正在深挖问题'+esc(cn)+'</h4>'+
-    '<p>这次只让智能体做<b>问题'+esc(cn)+'</b>这一问，所以它写得比全局那次细得多 —— 同一道题单独做一问，篇幅通常是全局里那一节的二十倍以上。</p>'+
-    '<p class="src-note">这一问会久一些（真机实测约 20 分钟）。不想等就点下面的「跳过等待」—— 那只让这个气泡停止等待，智能体那边的活不受影响，回头再看。</p>'+
-    '<p class="an-meter"></p>'+
-    '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待</button></div>';
-}
-
-/** 单问头部进度行这一刻的文字 */
-function analysisQMeterText(qi){
-  var H=getAnalysisHooks();
-  var st=H?H.questionStatus(qi):'idle';
-  if(st!=='running') return '正在准备工作区…';
-  return (H&&H.questionProgressText&&H.questionProgressText(qi))||'正在准备工作区…';
-}
-
-/** 单问头部：模具等值守卫 + 秒数走 textContent（与 syncHead 同构，按问取数） */
-function syncQHead(el,qi){
-  if(!el) return;
-  var head=el.querySelector('.an-head');
-  if(!head) return;
-  var mold=analysisQHeadHTML(qi);
-  if(head.getAttribute('data-mold')!==mold){
-    head.innerHTML=mold;
-    head.setAttribute('data-mold',mold);
-  }
-  paintText(head,'.an-meter',analysisQMeterText(qi));
-}
-
-/**
- * 进某一问前的深挖闸门。
- *
- * 与 analysisBoot 同构（等待可跳过、失败如实说原因、超时回落、结束时定格），
- * 差别只有一处：它是**按问**的，而且会先判断「这一问到底值不值得再跑一次」。
- */
-export function analysisBootQuestion(qi,cb){
-  var H=getAnalysisHooks();
-  if(!H){ cb(); return; }
-  /* 全局那次就没跑通（未登录 / 后端不可用 / 用户点了跳过）→ 这一问别再重试一遍，
-     否则四问会各失败一次，白等四轮 */
-  if(H.status()==='failed'){ cb(); return; }
-  /* 全局那次已经真分析过这一问 → 直接用，不重复烧调用 */
-  if(H.globalHasQuestion(qi)){ cb(); return; }
-  /* 这一问之前深挖过（刷新后重走流程会走到这里）→ 也直接用 */
-  if(H.hasQuestionRun(qi)){ cb(); return; }
-  var ref=analysisRef(state.workTitle,analysisFromDetail);
-  if(!ref){ cb(); return; }
-
-  var el=document.createElement('div');
-  el.className='msg ai';
-  el.innerHTML='<div class="bubble"><div class="txt">'+
-    '<div class="an-head">'+analysisQHeadHTML(qi)+'</div>'+
-    liveBoxHTML()+
-    '</div></div>';
-  workHost().appendChild(el);
-  scrollBottom();
-  syncQHead(el,qi);   /* 进度行首帧：秒数走 textContent */
-
-  var liveBox=el.querySelector('.lv-stream');
-  if(H.liveMount) H.liveMount(liveBox);
-
-  var done=false, timer=null;
-  function finish(){
-    if(done) return; done=true;
-    if(timer) clearInterval(timer);
-    sealRunBubble(el,liveBox,H);
-    cb();
-  }
-  /* 事件委托：头部重写不影响监听器（同 analysisBoot） */
-  el.addEventListener('click',function(ev){
-    var t=ev.target;
-    if(t&&t.closest&&t.closest('.an-qskip')) H.skipQuestion(qi);
-  });
-
-  /* 刷新后产物可能已经在会话里 —— 先试读，读到就不烧模型 */
-  H.reuseQuestion(ref,qi).then(function(ok){
-    if(done) return;
-    if(ok) finish(); else H.startQuestion(ref,qi);
-  }).catch(function(){ if(!done) H.startQuestion(ref,qi); });
-
-  timer=setInterval(function(){
-    var st=H.questionStatus(qi);
-    if(!done) syncQHead(el,qi);
-    if(H.liveRender) H.liveRender(liveBox);
-    syncGate(el,'question',qi,H);
-    syncSteps(el);
-    /* 粘底才滚 —— 这一问要跑 20 分钟，用户更难忍受被反复拽到底部 */
-    scrollBottomIfStick();
-    if(st==='done'||st==='failed'){
-      if(st==='failed'){
-        /* 内置剧本已删（2026-10-08）：如实说这一问没拿到，不拿写死内容顶 */
-        var why=H.questionFailureText(qi)||'';
-        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没等到分析结果</h4>'+
-          '<p class="src-note">这一问的内容同样由智能体实时生成，本次没拿到；其余问题不受影响。</p>'+
-          (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
-      }
-      finish();
-    }
-  },700);
-}
-
-/**
- * 「这一步没拿到智能体内容」的如实说明。
- *
- * 内置演示剧本已整体删除（2026-10-08），所以拿不到真产物时**不能装作有** ——
- * 说清楚这一步归谁负责、用户可以怎么办，比塞一段写死内容诚实得多。
- */
-function analysisMissingHTML(what){
-  return '<h4>还没有拿到'+esc(what)+'</h4>'+
-    '<p class="src-note">这一步的内容由智能体实时生成，本次没有返回可用的结果。'+
-    '你可以在下方输入框里追问，或者重新发一次题（重开会话会重新生成一遍）。</p>';
-}
-
-/** 取某一步的真实分析；未就绪返回 null（调用方据此如实提示，不再回落内置剧本） */
-export function analysisSlice(scope,qi){
-  var H=getAnalysisHooks();
-  if(!H||H.status()!=='done') return null;
-  var opts={step:0,cnAt:analysisCnAt}, base=[];
-  /* ~接入改动（2026-10-08）：内置剧本里的演示卡已删，base 恒为空 ——
-     演示卡由产物自己带（analysisArts 会给真产物前插一张分析卡） */
-  if(scope!=='global'){
-    var q=QUIZ[qi]; if(!q) return null;
-    opts.step=q.step;
-  }
-  var t=H.takeContent(scope,qi,opts);
-  if(!t||!t.html) return null;
-  var arts=analysisArts(scope,qi,base);
-  var node={who:'ai',step:opts.step,html:t.html,arts:arts,chips:t.chips};
-  /* 演示自动弹出是既有流程行为，真实通道下照旧 */
-  var hasAnim=arts.some(function(a){ return a.type==='animation'; });
-  if(hasAnim) node.auto='animation';
-  return node;
-}
-
-/** 候选模型：候选取自 solution_map，形状与内置 picks 一致（所以下游不用改） */
-export function analysisPicksNode(q){
-  var H=getAnalysisHooks();
-  if(!H||H.status()!=='done') return null;
-  var picks=H.takePicks(qi,{step:q.step,cnAt:analysisCnAt});
-  if(!picks||!picks.length) return null;
-  return {step:q.step,key:q.key+'_r'+pickRound,
-    html:'<h4>'+esc(q.picksTitle)+'</h4>'+H.picksNote()+
-      '<p>下面这些方案都能走通，差别在严谨程度与可扩展性。我不替你拍板，点一张卡片右侧的「选它」：</p>'+
-      '<p class="next">下一步：可以先看看要不要对比；确定后就点一张卡片右侧的「选它」。</p>',
-    picks:picks};
 }
 
 /** 代码那一步的来源说明：分析由智能体生成，代码这一步仍走内置通道 */
@@ -4086,7 +3904,7 @@ function workSessionResume(t){
   railGateLoad(t.id,t.rail);
   workChromeSync();
 
-  /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果与四问深挖摘掉，
+  /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果摘掉，
      否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
      既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
   var H=getAnalysisHooks();
@@ -4229,21 +4047,12 @@ export function installPrototypeGlobals() {
 
 export const PROTOTYPE_FN_COUNT = 85
 
-/* ── 意图路由（非原型原码，2026-10-09 新增）────────────────────────────────
+/* ── 对话区自由输入（非原型原码）─────────────────────────────────────────
 
-   对话区三件事：把用户的话判成「流程指令 / 题目相关问答 / 无关话题」，在合适的
-   阶段给出规范指令按钮，以及把随手一问交给智能体。
-
-   判据本身在 utils/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
-   这里只放「接进原型那套 DOM」的两小段。 */
-
-
-/**
- * 把用户随口问的一句交给智能体，答案实时画进对话区。
- *
- * 与读题 / 深挖气泡同构（留一个 .lv-stream、定时重画），差别是它**不推进流程**：
- * 没有跳过后回落、没有超时、不登记产物。拿不到答案就如实说原因，不拿写死内容顶。
- */
+   工作台对话区只有这一个发送口：把用户的一句话原样交给智能体，答案实时画进对话区。
+   前端**不做意图粗筛** —— 原来的「流程指令 / 题目相关问答 / 无关话题」分流、
+   规范指令按钮与无关话题答复，已随 utils/analysis/intent.ts 一并删除；
+   是不是指令、要不要推进流程，由智能体按它自己的 AGENTS.md 判定。 */
 /**
  * 把用户的一句话交给智能体 —— 工作台对话区**唯一**的发送口（2026-10-12 重写）。
  *
@@ -4275,7 +4084,7 @@ export function intentAsk(v){
   if(H.liveMount) H.liveMount(liveBox);
   var done=false, timer=setInterval(function(){
     if(H.liveRender) H.liveRender(liveBox);
-    syncGate(el,'global',0,H);
+    syncGate(el,H);
     syncSteps(el);
     scrollBottomIfStick();
   },700);
@@ -4297,7 +4106,34 @@ export function intentAsk(v){
     stop();
     el.remove();
     say('<h4>这句话没能发出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>');
+  }).then(function(){
+    /* ~接入改动（2026-10-14）：这一轮结束后把产物卡重拉一次。
+       智能体在这一轮里可能刚写了新版本（逐问分析、重做、继续往下做），
+       卡片不重拉就永远停在开题那一刻的清单，用户会误以为「重做没生效」。 */
+    refreshArtCard();
   });
+}
+
+/**
+ * 把对话区那张产物卡重拉一次。
+ *
+ * 为什么需要：产物卡只在「开题那次 run 跑完」挂载并刷过一次（`artifactCardBoot`），
+ * 之后的推进全靠对话驱动 —— 没有这一步，智能体重做/续做写下的新版本在清单里看不见。
+ * 卡里的树本来就是「本会话 + 全部子会话」的合并，重拉一次就够，不做轮询
+ * （2026-10-09 用户拍板：跑完自动刷一次 + 手动刷新）。
+ *
+ * 只认当前任务那张卡：没有卡（还没走到分析那一步）就什么都不做。
+ */
+function refreshArtCard(){
+  var H=getAnalysisHooks();
+  if(!H||!H.artifactRefresh) return;
+  var host=workHostEl();
+  if(!host) return;
+  var box=host.querySelector<HTMLElement>('.art-card');
+  if(!box) return;
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!ref) return;
+  H.artifactRefresh(box,ref.caseId);
 }
 
 /* ── 工作台右栏：闸门 + 产物（2026-10-12 新增，用户定版）────────────────────
