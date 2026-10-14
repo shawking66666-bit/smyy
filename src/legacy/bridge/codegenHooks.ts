@@ -8,6 +8,8 @@
 
 import type { PrototypeCodegenHooks } from '@/legacy/prototype/hooks'
 import {
+  liveAttach,
+  liveRender,
   questionFailureText,
   questionProgressText,
   questionStatus,
@@ -30,5 +32,8 @@ export function createCodegenHooks(): PrototypeCodegenHooks {
     skipQuestion,
     takeQuestion,
     reset,
+    /* 实时区（等待气泡里的思考 / 工具明细）—— 转发到 live 模块的具名通道 */
+    liveAttach,
+    liveRender,
   }
 }

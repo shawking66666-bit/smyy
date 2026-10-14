@@ -23,6 +23,7 @@ import com.tipdm.agentplatform.harness.SubagentPendingCallGuardMiddleware;
 import com.tipdm.agentplatform.harness.SubagentSessionMaintenance;
 import com.tipdm.agentplatform.harness.SessionKnowledgeContextMiddleware;
 import com.tipdm.agentplatform.harness.SessionSkillInvocationMiddleware;
+import com.tipdm.agentplatform.harness.VersionSafePostgresAgentStateStore;
 import com.tipdm.agentplatform.config.FileSystemAgentLoader;
 import com.tipdm.agentplatform.repository.AgentConfigRepository;
 import com.tipdm.agentplatform.repository.FileAgentDraftRepository;
@@ -32,7 +33,6 @@ import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
 import io.agentscope.harness.agent.memory.compaction.CompactionConfig;
 import io.agentscope.harness.agent.memory.compaction.ToolResultEvictionConfig;
-import io.agentscope.harness.agent.filesystem.spec.LocalFilesystemSpec;
 import io.agentscope.harness.agent.skill.curator.SkillCuratorConfig;
 import io.agentscope.harness.agent.subagent.SubagentDeclaration;
 import io.agentscope.harness.agent.subagent.WorkspaceMode;
@@ -655,7 +655,7 @@ public class AgentAssemblyService {
         PostgresAgentStateStore stateStore = buildStateStore();
 
         // 5. 构建运行态文件系统规格（SESSION 隔离；可写根 / 上下文根统一在 runtimes/{agentId}）
-        LocalFilesystemSpec runtimeFilesystem = buildRuntimeFilesystemSpec(config);
+        RuntimeLocalFilesystemSpec runtimeFilesystem = buildRuntimeFilesystemSpec(config);
 
         // 6. 主智能体模型统一取平台配置 agent-platform.model，不读 config.getModel()
         //（DB 遗留列不作依据）；file-based 的 config.getModel() 来自同一配置项。
@@ -850,15 +850,18 @@ public class AgentAssemblyService {
     }
 
     /**
-     * 构建 PostgresAgentStateStore，统一使用 {@code public} schema。
+     * 构建平台版会话状态库（{@link VersionSafePostgresAgentStateStore}），统一使用 {@code public} schema。
      *
-     * @return PostgresAgentStateStore 实例
+     * <p>用平台子类而非框架原生 builder：只覆盖 {@code saveIfVersion(expectedVersion = -1)}
+     * 那条「无已知版本 → 覆盖写」分支 —— 框架在该分支回读时误用抽象基类 {@code State.class}，
+     * 必抛 {@code Failed to get versioned state}（详见子类 javadoc）。其余行为与原生完全一致。</p>
+     *
+     * @return PostgresAgentStateStore 实例（平台子类）
      */
     private PostgresAgentStateStore buildStateStore() {
-        return PostgresAgentStateStore.builder(dataSource)
-                .schemaName("public")
-                .createIfNotExist(true)
-                .build();
+        // 参数沿用原 builder 取值：schema=public；表名不显式指定（与框架默认 agentscope_sessions 等值）；
+        // createIfNotExist 保持 true。父类四参构造器即 builder 的等价展开。
+        return new VersionSafePostgresAgentStateStore(dataSource, "public", "agentscope_sessions", true);
     }
 
     /**
@@ -873,7 +876,7 @@ public class AgentAssemblyService {
      * 避免 pathNormalizer 把产物绝对路径剥成相对路径后叠加 SESSION 命名空间
      * （产物落进 runtimes/{agentId}/sub-xxx/{sessionId}/ 双重嵌套）。</p>
      */
-    private LocalFilesystemSpec buildRuntimeFilesystemSpec(AgentConfig config) {
+    private RuntimeLocalFilesystemSpec buildRuntimeFilesystemSpec(AgentConfig config) {
         Path runtimeRoot = sessionWorkspaceManager.resolveRuntimeRoot(config.getId().toString());
         Path definitionDir = resolveDefinitionDir(config);
         return new RuntimeLocalFilesystemSpec(runtimeRoot, definitionDir);
@@ -940,7 +943,7 @@ public class AgentAssemblyService {
     private HarnessAgent.Builder buildAgentBuilder(AgentConfig config, Toolkit toolkit,
                                                     PermissionContextState permission,
                                                     PostgresAgentStateStore stateStore,
-                                                    LocalFilesystemSpec runtimeFilesystem) {
+                                                    RuntimeLocalFilesystemSpec runtimeFilesystem) {
         Path runtimeRoot = sessionWorkspaceManager.resolveRuntimeRoot(config.getId().toString());
         Path definitionDir = resolveDefinitionDir(config);
         // harness 的 workspace（上下文注入 / pathNormalizer 剥离前缀 / 会话本地副本根）指向
@@ -959,9 +962,12 @@ public class AgentAssemblyService {
         // 平台版 execute 工具：框架 ShellExecuteTool 默认超时写死 30 秒（timeout==null 即
         // 30），模型漏传 timeout 时稍长命令即被杀。平台版默认取 SHELL_EXECUTE_TIMEOUT_SECONDS，
         // 模型显式传入的 timeout 仍然优先。注册后禁用框架同名工具避免覆盖。
+        // 同时把「规格 + 运行态根」交给它：execute 按 RuntimeContext.sessionId 现造会话专属
+        // shell（cwd ＝ 会话目录，env 带 SMYY_SESSION_DIR / SMYY_SKILLS_DIR / SMYY_PYTHON）。
         boolean platformShellEnabled = runtimeBackend instanceof AbstractSandboxFilesystem;
         if (platformShellEnabled) {
-            toolkit.registerTool(new PlatformShellExecuteTool((AbstractSandboxFilesystem) runtimeBackend));
+            toolkit.registerTool(new PlatformShellExecuteTool(
+                    (AbstractSandboxFilesystem) runtimeBackend, runtimeFilesystem, runtimeRoot));
         }
         HarnessAgent.Builder builder = HarnessAgent.builder()
                 .name(config.getName())
@@ -1009,9 +1015,6 @@ public class AgentAssemblyService {
                 .modelExecutionConfig(modelExecutionConfig())
                 .toolExecutionConfig(PLATFORM_TOOL_EXECUTION_CONFIG)
                 .asyncToolTimeout(PLATFORM_ASYNC_TOOL_TIMEOUT)
-                // 工具进度心跳：长工具执行期每 30s 发 tool_progress 事件喂饱静默时钟，30 分钟窗口后静默重现
-                .toolHeartbeat(Duration.ofSeconds(30))
-                .toolHeartbeatWindow(Duration.ofMinutes(30))
                 // 上下文保护：压缩阈值/尾巴按 token 预算显式设定（见常量注释），
                 // 大工具结果转存阈值放宽以保住【TASK_RESULT】契约链。
                 .compaction(CompactionConfig.builder()
@@ -1019,7 +1022,6 @@ public class AgentAssemblyService {
                         .triggerTokens(COMPACTION_TRIGGER_TOKENS)
                         .keepTokens(COMPACTION_KEEP_TOKENS)
                         .keepMessages(COMPACTION_KEEP_MESSAGES)
-                        .maxSummaryChars(COMPACTION_MAX_SUMMARY_CHARS)
                         .summaryPrompt(COMPACTION_SUMMARY_PROMPT)
                         .build())
                 .toolResultEviction(ToolResultEvictionConfig.builder()

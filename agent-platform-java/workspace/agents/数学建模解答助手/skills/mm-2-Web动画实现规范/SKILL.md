@@ -21,7 +21,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 ## 二、渲染
 
 ```
-<RUN> render_animation.py --scene-map "<运行态根>/<自身会话目录>/analysis/scene_map.json" --problem "<题目目录或题目 PDF 的绝对路径>" --facts "<probe_inputs.py 的 --out-dir 下的 facts.json 绝对路径>" --out-dir "<运行态根>/<自身会话目录>/animation"
+<RUN> render_animation.py --scene-map "<运行态根>/<自身会话目录>/artifacts/<case_id>/analysis/scene_map.json" --problem "<题目目录或题目 PDF 的绝对路径>" --facts "<probe_inputs.py 的 --out-dir 下的 facts.json 绝对路径>" --out-dir "<运行态根>/<自身会话目录>/artifacts/<case_id>/animation"
 ```
 
 - `--facts` **必须显式传入** `probe_inputs.py` 产出的那份，保证与场景映射用的是同一批事实。它的位置**由 `probe_inputs.py --out-dir` 决定，不固定在 `truth/` 下**——实测落在 `analysis/facts.json`。路径取父任务注入或上游 `artifacts` 登记的实际值，别按文件名猜目录。
@@ -82,7 +82,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 ```
 <RUN> install_deps.py --check-only
 
-<RUN> render_animation.py --problem "<某道真实题目目录的绝对路径>" --out-dir "<运行态根>/<自身会话目录>/animation/_selftest" --deterministic
+<RUN> render_animation.py --problem "<某道真实题目目录的绝对路径>" --out-dir "<运行态根>/<自身会话目录>/artifacts/<case_id>/animation/_selftest" --deterministic
 
 <RUN> "<MM2_ACCEPT>/check_animation.py" --animation "<上一步的产物目录>"
 ```

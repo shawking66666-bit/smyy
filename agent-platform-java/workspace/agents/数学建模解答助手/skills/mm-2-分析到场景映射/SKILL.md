@@ -16,10 +16,10 @@ description: 把已解析的赛题输入（题面 + 附件事实）映射为 sce
 | 输入形态 | 动作 |
 |---|---|
 | 已经是「题目目录 + `附件/`」结构 | 直接跑下面的 `probe_inputs.py` |
-| 平台聊天上传的平铺文件（`uploads/` 下一堆散文件） | **先整备**（只复制归类、不改内容）：`<RUN> prepare_input.py --pdf <题目.pdf> --title <题名> --out-dir <会话>/input <附件文件…>`，产出 `<会话>/input/<题名>/` 与 `input_manifest.json` |
+| 平台聊天上传的平铺文件（`uploads/` 下一堆散文件） | **先整备**（只复制归类、不改内容）：`<RUN> prepare_input.py --pdf <题目.pdf> --title <题名> --out-dir <运行态根>/<自身会话目录>/artifacts/<case_id>/input <附件文件…>`，产出 `artifacts/<case_id>/input/<题名>/input_manifest.json` 及其同目录的题面与附件 |
 
 ```
-<RUN> probe_inputs.py --problem "<题目目录或题目 PDF 的绝对路径>" --out-dir "<运行态根>/<自身会话目录>/analysis"
+<RUN> probe_inputs.py --problem "<题目目录或题目 PDF 的绝对路径>" --out-dir "<运行态根>/<自身会话目录>/artifacts/<case_id>/analysis"
 ```
 
 `<MM2_SCRIPTS>` 的探测方法见 `mm-0-路径与会话隔离` 第四节（脚本路径因部署而异，首次使用必须先探测）。
@@ -32,7 +32,7 @@ description: 把已解析的赛题输入（题面 + 附件事实）映射为 sce
 | `<out-dir>/facts.json` | 附件事实（渲染脚本据此把真实数组注入 chart；你只引用键名，不抄数组） |
 | `<out-dir>/pages/page_NN.png` | 题目页码图（用 `read_image` 看，**公式以图为准**：文本层会把分式/上下标拉平） |
 
-三项都落在 `--out-dir` 指定的目录下（上面命令里是 `analysis/`），**不是固定的 `truth/facts.json`**。下游（渲染脚本）要用同一个实际路径，别按文件名猜目录。
+三项都落在 `--out-dir` 指定的目录下（上面命令里是 `artifacts/<case_id>/analysis/`），**不是固定的 `truth/facts.json`**。下游（渲染脚本）要用同一个实际路径，别按文件名猜目录。
 
 盘点后先做三件事：
 1. 用 `read_image` 逐页看页码图，核对文本层里的公式与数字有没有被拉平或错位；
@@ -41,7 +41,7 @@ description: 把已解析的赛题输入（题面 + 附件事实）映射为 sce
 
 ## 第二步：产出 scene_map.json
 
-严格按 `references/scene_schema.md`（**权威契约，正文逐字沿用上游**）写 `analysis/scene_map.json`：
+严格按 `references/scene_schema.md`（**权威契约，正文逐字沿用上游**）写 `artifacts/<case_id>/analysis/scene_map.json`：
 
 - 第一档固定 `name="全局问题分析"`，**恰好 3 幕**：对象与关系 → 附件与任务矩阵 → 共同底座（变量/边界/评价口径）；
 - 其后每个子问题一档，`name="问题N分析"`（中文数字），**恰好 1 幕**，只讲相对前问**新增**的条件、模型与结论口径；

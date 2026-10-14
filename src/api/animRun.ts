@@ -47,6 +47,14 @@ export interface RunAnimationOptions {
   timeoutMs?: number
   signal?: AbortSignal
   onProgress?: (p: AnimationProgress) => void
+  /**
+   * 每个原始 AG-UI 事件（透给浮窗的实时区）。
+   *
+   * 与 `onProgress` 的分工：onProgress 只给「已用时 / 工具次数」这类摘要数字，
+   * 而事件流本身（思考段、工具入参、正文）要靠这个口才能画出来。
+   * 不在这里做归约 —— 归约与渲染都在 `utils/analysis/live`，本模块只搬事件。
+   */
+  onEvent?: (ev: AguiEvent) => void
 }
 
 export interface AnimationStageRequest {
@@ -267,6 +275,8 @@ export async function runAnimationStage(
     await parseAguiStream(
       res,
       (ev) => {
+        /* 先原样透给浮窗的实时区（归约/渲染在那边），再做本模块的摘要统计 */
+        opts.onEvent?.(ev)
         const type = String(ev['type'] ?? '')
         if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
           const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''

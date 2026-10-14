@@ -24,13 +24,15 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18715 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
+/** 截图输出目录：默认 <数模演易>/outputs（仓外一级），用 SMYY_OUT_DIR 覆盖 */
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 /* 故意用「两个字 + .pdf」复刻用户现场（B题）：短到不够 MIN_USER_TEXT，
    只能靠题目文件那一路算 caseId */
@@ -297,9 +299,9 @@ try {
   }
 
   const png = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
-  shot = 'E:/数模演易/outputs/probe-pause-' + Date.now() + '.png'
+  shot = join(OUT_DIR, 'probe-pause-' + Date.now() + '.png')
   const { mkdirSync } = await import('node:fs')
-  mkdirSync('E:/数模演易/outputs', { recursive: true })
+  mkdirSync(OUT_DIR, { recursive: true })
   writeFileSync(shot, Buffer.from(png.data, 'base64'))
   say('截图', shot)
 } catch (e) {

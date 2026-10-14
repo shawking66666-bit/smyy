@@ -1,6 +1,6 @@
 ---
 name: mm-0-路径与会话隔离
-description: 数学建模解答助手路径与脚本调用的唯一权威来源。定义运行态根与自身会话目录的读取位置、产物相对路径写法、跨会话绝对路径读法、execute 工作目录与 Skill 脚本路径的探测方法。所有子智能体（题目解析／分析动画／解题代码）在读写文件、调用脚本、登记产物前必须先遵循本规范。
+description: 数学建模解答助手路径与脚本调用的唯一权威来源。定义运行态根与自身会话目录的读取位置、产物相对路径写法、跨会话绝对路径读法、execute 工作目录与 Skill 脚本路径的探测方法。所有子智能体（题目解析／分析动画／解题代码／结果接收／论文生成／质检）在读写文件、调用脚本、登记产物前必须先遵循本规范。
 ---
 
 # mm-0-路径与会话隔离
@@ -22,10 +22,11 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 | 用途 | 写法 | 例子 |
 |---|---|---|
-| **读**（含跨会话输入） | **绝对路径** = 运行态根 + 产出方会话目录 + 相对路径，**原样使用** | `<运行态根>/sub-1a2b3c4d/analysis/input_digest.md` |
-| **写**（自己的产物） | **相对路径** | `animation/01_全局问题分析.html` |
+| **读**（含跨会话输入） | **绝对路径** = 运行态根 + 产出方会话目录 + 相对路径，**原样使用** | `<运行态根>/sub-1a2b3c4d/artifacts/<case_id>/analysis/input_digest.md` |
+| **写**（自己的产物） | **相对路径**，以 `artifacts/<case_id>/` 开头 | `artifacts/<case_id>/animation/01_全局问题分析.html` |
 
 - 相对路径由文件工具自动拼到**本会话空间**，即 `<运行态根>/<自身会话目录>/<相对路径>`；`write_file` 自动建多级父目录，**不需要 mkdir**。
+- 交付件、中间分析、脚本输出和逐文件登记统一落在 `artifacts/<case_id>/`；`<case_id>` 替换为父任务注入的真实值。平台产物树只聚合各会话的 `artifacts/`，写在会话根目录即使文件存在也不会展示。仅 `python_path.txt`、`.env.local` 等运行配置保留在会话根目录。
 - **禁止**把产物写进父会话或其它会话目录；**禁止**用相对路径去读别人的产物（会落到自己空间，误判为不存在）。
 - 跨会话路径里的「产出方会话目录」段来自**产出方自己的汇报**（`【TASK_RESULT】artifacts`）。父编排**原样转发**，不要自己拼、不要缩写、不要改成相对路径。
 
@@ -55,7 +56,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 - `glob_files` 可能同时命中定义区（`agents/<agent>/skills/…`）与物化副本（`.harness/skills/…`）两处：**shell 用物化副本那条**（`SMYY_SKILLS_DIR` 之下，可执行），定义区那条只读、给文件工具读内容用。两条指的是同一份内容，**不要因为一条读不到就停下或改写脚本**。
 - 命中后记为 **`MM2_SCRIPTS`**（该目录含 `run.cmd`、`run.sh`、`render_animation.py`、`probe_inputs.py`、`prepare_input.py`、`install_deps.py`、`modules/`）；`MM2_ACCEPT` 同理用 `glob_files(pattern="**/check_animation.py")` 找。
-- **路径模板一律用 `/`**：cmd.exe、Windows 上的 Python `pathlib`、Java 的 `Path.resolve` **都接受正斜杠**，所以 `"<运行态根>/<自身会话目录>/analysis/scene_map.json"` 这种写法两边通用。**唯一的例外是 `run.cmd` 这个可执行文件自身的调用路径**（`<MM2_SCRIPTS>\run.cmd`），那里保留 `\`。
+- **路径模板一律用 `/`**：cmd.exe、Windows 上的 Python `pathlib`、Java 的 `Path.resolve` **都接受正斜杠**，所以 `"<运行态根>/<自身会话目录>/artifacts/<case_id>/analysis/scene_map.json"` 这种写法两边通用。**唯一的例外是 `run.cmd` 这个可执行文件自身的调用路径**（`<MM2_SCRIPTS>\run.cmd`），那里保留 `\`。
 - **`MM2_SCRIPTS` 是三个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `render_animation.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查。谁都不需要各自复制一份脚本。
 - 两个值**本轮内复用**，不要每一步重新探测。
 - 一个都找不到 → `[HITL_REQUIRED]` 并把 `glob_files` 原始结果贴出来，**不要**改去重写脚本或猜路径。
@@ -109,9 +110,9 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 ## 五、产物与登记
 
-- 建议的会话内目录（相对路径）：`input_manifest.json`、`input/`（整备后的题目目录）、`analysis/`（盘点摘要、`facts.json`、页码图与 scene_map）、`truth/`（问题契约与模型路线）、`animation/`（分档 HTML 与质量报告）、`qa/`、`logs/`。
-- **`facts.json` 的位置由 `probe_inputs.py --out-dir` 决定，没有固定值**：实测落在 `analysis/`（不是 `truth/`）。`facts.json`／`input_digest.md`／`pages/` 与 `--out-dir` 同目录，消费方一律用父任务注入或产出方 `artifacts` 登记的实际路径，**不要按文件名假定目录**。
-- 交付给用户看的东西一律放 `animation/`，它是唯一"可交付"目录；`qa/`、`logs/` 是审计用。
+- 建议的会话内目录（相对路径）：`artifacts/<case_id>/input_manifest.json`、`artifacts/<case_id>/input/`（整备后的题目目录）、`artifacts/<case_id>/analysis/`（盘点摘要、`facts.json`、页码图与 scene_map）、`artifacts/<case_id>/truth/`（问题契约与模型路线）、`artifacts/<case_id>/animation/`（分档 HTML 与质量报告）、`artifacts/<case_id>/qa/`、`artifacts/<case_id>/logs/`。
+- **`facts.json` 的位置由 `probe_inputs.py --out-dir` 决定，没有固定值**：新任务指定 `artifacts/<case_id>/analysis/`；历史任务可能落在会话根的 `analysis/`。`facts.json`／`input_digest.md`／`pages/` 与 `--out-dir` 同目录，消费方一律用父任务注入或产出方 `artifacts` 登记的实际路径，**不要按文件名假定目录**。
+- 交付给用户看的动画放 `artifacts/<case_id>/animation/`；`qa/`、`logs/` 是审计用。
 - 每个真实产出的文件都要逐条登记到 `【TASK_RESULT】artifacts`，写法见 `mm-0-产物交接协议`。
 
 ---

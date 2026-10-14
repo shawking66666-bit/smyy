@@ -151,8 +151,7 @@ function clip(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max)}\n…（已截断）` : s
 }
 
-export function blockHTML(b: LiveBlock, now: number): string {
-  void now
+export function blockHTML(b: LiveBlock): string {
   switch (b.kind) {
     case 'text':
       return `<div class="lv-answer">${b.text.trim() ? mdToHtml(b.text) : '<p class="lv-muted">…</p>'}</div>`
@@ -181,15 +180,41 @@ function elapsedLabel(startedAt: number, now: number): string {
 }
 
 /**
+ * 「（已 N 秒）」那一段 —— **秒数不进 HTML 字符串**，只留一个空壳节点。
+ *
+ * 为什么（2026-10-13）：实时区是**整块重写**的，等值守卫要靠「HTML 模具」比对。
+ * 秒数一旦进了模具，模具就**每秒必然不等** ⇒ 每秒必然整块重建 ⇒ 里面的
+ * `<i class="lv-spin">` 是全新节点、CSS 动画从 0° 重头转 —— 肉眼就是「闪」。
+ * 抽成独立节点后模具与时间无关，秒数由 {@link paintElapsed} 走 `textContent`
+ * 更新（只动一个文本节点，不重建任何元素）。
+ */
+function elapsedSpan(startedAt: number): string {
+  return startedAt ? `（已 <span class="lv-elapsed" data-since="${startedAt}"></span>）` : ''
+}
+
+/**
  * 分析期间的**思考转圈**。
  *
  * 只在「还没有任何过程可展开」时出现（刚开始、或最后一块是正在流的正文）——
  * 最后一块是过程块时，转圈在折叠条的摘要里，不重复画。
  */
-export function busyHTML(startedAt: number, now: number): string {
-  const t = elapsedLabel(startedAt, now)
+export function busyHTML(startedAt: number): string {
   return '<div class="lv-busy"><i class="lv-spin"></i><span>智能体正在思考…' +
-    (t ? `（已 ${t}）` : '') + '</span></div>'
+    elapsedSpan(startedAt) + '</span></div>'
+}
+
+/**
+ * 把容器里所有 `.lv-elapsed[data-since]` 的秒数填上。
+ *
+ * 只改文本节点，**不重建元素** —— 这正是「秒数不再引起闪烁」的关键：
+ * 转圈节点原地不动，动画不中断，只有那一小段文字在变。
+ */
+export function paintElapsed(root: HTMLElement, now: number): void {
+  root.querySelectorAll<HTMLElement>('.lv-elapsed[data-since]').forEach((n) => {
+    const since = Number(n.getAttribute('data-since')) || 0
+    const t = elapsedLabel(since, now)
+    if (n.textContent !== t) n.textContent = t
+  })
 }
 
 /* ── 思考过程折叠条 ─────────────────────────────────────────────────────── */
@@ -231,7 +256,7 @@ function procBody(bs: ProcBlock[]): string {
  *
  * @param idx 第几条折叠条（决定 data-lv，重画时据此保住用户点开的那些）
  */
-export function procFoldHTML(bs: ProcBlock[], now: number, idx: number): string {
+export function procFoldHTML(bs: ProcBlock[], idx: number): string {
   if (!bs.length) return ''
   const live = bs.some((b) => isLive(b))
   const thoughts = bs.filter((b): b is LiveThinkingBlock => b.kind === 'thinking')
@@ -239,16 +264,21 @@ export function procFoldHTML(bs: ProcBlock[], now: number, idx: number): string 
 
   const from = Math.min(...bs.map((b) => b.startedAt || 0).filter((n) => n > 0), Number.MAX_SAFE_INTEGER)
   const ends = bs.map((b) => b.endedAt || 0).filter((n) => n > 0)
-  const to = live ? now : ends.length ? Math.max(...ends) : now
-  const dur = from !== Number.MAX_SAFE_INTEGER && to > from ? elapsedLabel(from, to) : ''
+  /* 已结束的段落才有「终值用时」—— 它是**时间无关**的，可以写进模具。
+     还在跑的段落用 elapsedSpan 留空壳，交由 paintElapsed 每秒补（见文件顶部注释）。 */
+  const dur = from !== Number.MAX_SAFE_INTEGER && ends.length ? elapsedLabel(from, Math.max(...ends)) : ''
+  const tick = from === Number.MAX_SAFE_INTEGER ? '' : elapsedSpan(from)
 
-  const bits: string[] = []
-  if (thoughts.length) bits.push(live ? `正在思考…${dur ? `（已 ${dur}）` : ''}` : `已思考 ${dur || '片刻'}`)
-  else bits.push(live ? `正在处理…${dur ? `（已 ${dur}）` : ''}` : `过程用时 ${dur || '片刻'}`)
-  if (tools.length) bits.push(`${live ? '已完成' : '完成'} ${tools.length} 项操作`)
+  /* 第一段是「在不在思考 / 已思考多久」。⚠️ live 时的「已用时」是个**标记节点**，
+     必须拼在 esc 之外 —— 跟着 esc 走会被转义成字面量文本（实测踩过）。 */
+  const head = thoughts.length
+    ? (live ? '正在思考…' : `已思考 ${dur || '片刻'}`)
+    : (live ? '正在处理…' : `过程用时 ${dur || '片刻'}`)
+  const bits: string[] = [esc(head) + (live ? tick : '')]
+  if (tools.length) bits.push(esc(`${live ? '已完成' : '完成'} ${tools.length} 项操作`))
 
   return `<details class="lv-think" data-lv="p${idx}">` +
-    `<summary>${live ? '<i class="lv-spin"></i>' : ''}<span>${esc(bits.join(' · '))}</span></summary>` +
+    `<summary>${live ? '<i class="lv-spin"></i>' : ''}<span>${bits.join(' · ')}</span></summary>` +
     `<div class="lv-proc">${procBody(bs)}</div>` +
     '</details>'
 }

@@ -22,6 +22,7 @@
     <nav class="nav-links">
       <button id="nv-home" class="on" onclick="go('home')">首页</button>
       <button id="nv-mine" onclick="go('mine')">我的成果</button>
+      <button id="nv-case-admin" @click="openCaseAdmin">案例管理</button>
       <button id="nv-work" style="display:none" @click="openWorkTask()">工作台</button>
     </nav>
     <div class="nav-right">
@@ -313,6 +314,7 @@ import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
    （「对话内容没样式」，2026-10-12 用户报）。所以挂载时统一补一次，幂等。 */
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { useUserStore } from '@/stores/user'
+import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
@@ -722,6 +724,10 @@ function openLogin(): void {
   void router.push({ name: 'login', query: { redirect: route.fullPath } })
 }
 
+function openCaseAdmin(): void {
+  void router.push({ name: 'case-admin' })
+}
+
 /* ── 沙箱入口（本轮新增）─────────────────────────────────────────────────
    双轨并存：原型那套演示工作台原样不动，这两个入口通向真沙箱。
    登录闸门不在按钮上做，交给路由 meta.requiresAuth —— 一个地方管，
@@ -810,6 +816,10 @@ onMounted(async () => {
      吞掉所有网络错误，这里只是加一道时间闸）。 */
   await Promise.race([
     hydrateTasks(),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+  ])
+  await Promise.race([
+    loadOutsourcedCases(),
     new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
   ])
 

@@ -31,7 +31,7 @@ const PORT = 18709 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = 'E:/数模演易/outputs'
+const OUT_DIR = process.env.SMYY_OUT_DIR || pathResolve(import.meta.dirname, '../../../outputs')
 const ROOT = pathResolve(import.meta.dirname, '../..')
 
 /** 探针用的题面：短，不依赖附件 —— 只为把工作台开起来 */

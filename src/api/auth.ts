@@ -52,7 +52,7 @@ function persist(tokens: TokenResponse): void {
   localStorage.setItem(USER_ID_KEY, tokens.userId)
   localStorage.setItem(
     USER_INFO_KEY,
-    JSON.stringify({ userId: tokens.userId, username, role: tokens.role }),
+    JSON.stringify({ userId: tokens.userId, username, role: tokens.role, permissions: tokens.permissions ?? [] }),
   )
 }
 
