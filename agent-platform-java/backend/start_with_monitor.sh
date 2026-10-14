@@ -56,12 +56,11 @@ if ss -lnt | awk -v port="$PORT" '$4 ~ (":" port "$") { found=1 } END { exit !fo
     exit 1
 fi
 
-export AGENT_PLATFORM_WORKSPACE_ROOT="$BACKEND_DIR/workspace"
-echo "Workspace: $BACKEND_DIR/workspace"
+# 工作区根与落盘日志交给后端自推导（优先仓库根 workspace，找不到才回落启动目录），
+# 这里不要显式指定：显式声明会按住自推导，并把工作区锁死在被 gitignore 的 backend/workspace
 echo "Port: $PORT"
 echo "Log: $LOG_FILE"
 nohup "$JAVA_BIN" -Dserver.port="$PORT" \
-    -Dagent-platform.workspace-root="$BACKEND_DIR/workspace" \
     -jar "$JAR_FILE" >> "$LOG_FILE" 2>&1 < /dev/null &
 PID=$!
 echo "$PID" > "$BACKEND_DIR/backend.pid"
