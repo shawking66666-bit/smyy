@@ -637,6 +637,85 @@ export let BOOK_E =[
   '</ul>'+
   '<div class="note">论文结构建议：摘要（务必写六项指标区间）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 数据分析 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4.xlsx 文件说明）。</div>'}
 ];
+/* p1（2026 国赛 A 题 · 中药材热风烘干）实训指导书 —— 与 BOOK 同构，按题切换 */
+export let P1_BOOK =[
+ {t:'题目重述与信息结构',html:
+  '<h3>一、题目重述与信息结构</h3>'+
+  '<p>某中药材形状大致呈<b>圆柱形</b>：长 25 cm、半径 2 cm。烘干开始时药材温度 <b>28°C</b>、干基含水率 <b>2.55 kg/kg</b>。热风烘干分<b>预热平衡</b>与<b>恒温干燥</b>两阶段，烘房温度与水分浓度随时间变化（附件1）。四个问题是<b>同一套热湿耦合 PDE 的逐级加深</b>：</p>'+
+  '<ul>'+
+  '<li><b>问题一</b>：预热平衡阶段（0-1800 s），附录2 常物性 → 建立温度与水分浓度模型，填表1/表2；</li>'+
+  '<li><b>问题二</b>：整个烘干过程（2-3 天），附录3 变物性 → 填表3/表4；</li>'+
+  '<li><b>问题三</b>：在问题二基础上求各处水分 &lt;0.15 kg/kg 所需烘干时长（h）→ 填表5；</li>'+
+  '<li><b>问题四</b>：考虑水分流失导致的<b>半径收缩</b>（附件2：2→1.198 cm），附录4 物性 → 动边界模型，填表6。</li>'+
+  '</ul>'+
+  '<p><b>关键简化</b>：长径比 25/2 = 12.5 ≫ 1，轴向梯度可忽略 → <b>径向一维</b>柱坐标模型即可（这是本题第一个得分点）。</p>'+
+  '<div class="note">这一步的关键是画出"烘房环境 → 表面对流 → 内部扩散"的能量/质量双通道结构图，标清四问共用的控制方程与各自不同的物性来源（附录2/3/4）。评委一眼就能看出你是否抓住了"一套 PDE、四套参数"的主线。</div>'},
+ {t:'物理机理与控制方程',html:
+  '<h3>二、物理机理与控制方程</h3>'+
+  '<p>药材内部同时发生<b>导热</b>与<b>水分扩散</b>，两者在表面通过对流与烘房环境耦合：</p>'+
+  '<div class="formula">质量：∂C/∂t = (1/r)·∂/∂r( r·D(C,T)·∂C/∂r )\n'+
+  '能量：ρ(C)·cp(C)·∂T/∂t = (1/r)·∂/∂r( r·k(C)·∂T/∂r )</div>'+
+  '<p><b>边界条件（Robin 第三类）</b>：</p>'+
+  '<ul>'+
+  '<li>表面 r=R：&nbsp;-k·∂T/∂r = h·(T|R − Ta(t))，&nbsp;&nbsp;-D·∂C/∂r = km·(C|R − Ca(t))；</li>'+
+  '<li>中心 r=0：轴对称，∂T/∂r = ∂C/∂r = 0。</li>'+
+  '</ul>'+
+  '<p>其中 Ta(t)、Ca(t) 由<b>附件1 线性插值</b>给出（28→50.25°C、0.0196→0.0503 kg/kg，覆盖 0-14400 s 预热段；之后按恒温 50.25°C / 0.0499 处理）。对流换热系数 h = 25 W/(m²·K)，对流传质系数 km = 8×10⁻⁷ m/s。</p>'+
+  '<div class="note">本题最易踩坑：① 把"水分浓度"当体积浓度处理——题给的是干基含水率 kg/kg，扩散方程形式不变但物性公式都按它定义；② 忘记中心胞元体积是 r=0 处的四分之一圆（dr²/8），直接套内部胞元格式会导致中心通量凭空翻倍。</div>'},
+ {t:'数值方法：有限体积离散',html:
+  '<h3>三、数值方法：有限体积法（FV）</h3>'+
+  '<p>沿半径取 <b>21 个节点</b>（r = 0, 0.1, …, 2.0 cm，dr = 0.1 cm），对每个环形胞元做质量/能量守恒：</p>'+
+  '<ul>'+
+  '<li><b>内部胞元</b>（2πr_m·dr）：净通量 = 右面流入 − 左面流出，界面系数取相邻节点算术平均；</li>'+
+  '<li><b>中心胞元</b>（体积 dr²/8）：只有右面 flux[0] 流入 → dC[0] = flux[0]/(dr²/8)；</li>'+
+  '<li><b>表面半胞元</b>：内部扩散补给（−flux[-1]）减去表面对流传质（km·R·(C|R−Ca)）→ 这是<b>符号最容易写反</b>的地方；</li>'+
+  '<li><b>时间推进</b>：显式 Euler，dt = 0.5 s（由 D·dt/dr² &lt; 1/4 限制，全程稳定）。</li>'+
+  '</ul>'+
+  '<div class="formula">dC[-1] = ( −flux[-1] − km·R·(C[-1]−Ca) ) / ( R·dr )</div>'+
+  '<p>问题四引入 <b>Landau（ξ = r/R(t)）坐标</b>把变域问题映射到固定域 [0,1]：扩散项除以 R(t)²，另产生一个指向中心的对流项 (ξ·Ṙ/R)·∂C/∂ξ——收缩"泵送效应"由此显式进入方程。</p>'+
+  '<div class="note">自检三件套：① 干燥中后期 Cmax 单调下降且无振荡；② 预热段内部节点水分几乎不动（D 小 4 个量级）；③ 时间步减半结果不变（收敛性）。三条都过，数值解才算站得住。</div>'},
+ {t:'从问题一到问题四的模型升级',html:
+  '<h3>四、从问题一到问题四的模型升级路径</h3>'+
+  '<h3 style="font-size:14.5px">问题一：预热平衡（附录2 常物性）</h3>'+
+  '<p>ρ=820 kg/m³、cp=2600 J/(kg·K)、k=0.36 W/(m·K) 均为常数，D = 7×10⁻⁹·e^(−0.89C)。结果特征：<b>热快湿慢</b>——1800 s 全场温度 28→33.4~36.6°C，而水分只在表面约 0.1 cm 薄层内下降（表面 2.55→1.312，内部仍 2.55）。</p>'+
+  '<h3 style="font-size:14.5px">问题二：全过程（附录3 变物性）</h3>'+
+  '<p>ρ=650+128C、cp=1450+2736·C/(C+1)、k=0.21+0.38·C/(C+1)、D=2.4×10⁻³·e^(−0.45C)·e^(−3850/T)。D 对温度<b>指数敏感</b>：升温到 50°C 后 D 增大约一个量级，干燥明显加速；3 h 时中心水分 2.19、表面 1.01 kg/kg。</p>'+
+  '<h3 style="font-size:14.5px">问题三：烘干时长判定</h3>'+
+  '<p>沿用问题二模型，监测 Cmax(t) = max_r C(r,t)，首次降到 <b>0.15 kg/kg</b> 的时刻即烘干时长：<b>16.87 h</b>。注意判据是"各处"——中心永远是最后达标点。</p>'+
+  '<h3 style="font-size:14.5px">问题四：动边界收缩（附录4 + 附件2）</h3>'+
+  '<p>ρ=760+90C、cp=1850+2150·C/(C+1)、k=0.12+0.20·C/(C+1)、D=4.2×10⁻⁴·e^(−0.30C)·e^(−3850/T)；半径按附件2 从 2 cm 收缩到 1.198 cm。虽然扩散路径缩短，但附录4 的 D 比附录3 低约 <b>5 倍</b>，烘干时长反而延长至 <b>21.49 h</b>（结束时 R = 1.207 cm）——<b>物性差异主导、几何收缩次要</b>。</p>'},
+ {t:'结果、灵敏度与稳健性',html:
+  '<h3>五、结果与灵敏度分析</h3>'+
+  '<p>四问的参考结果（有限体积法，21 节点，dt=0.5 s）：</p>'+
+  '<table><tr><th>问题</th><th>阶段</th><th>关键结果</th></tr>'+
+  '<tr><td>问题一</td><td>1800 s 预热平衡</td><td>中心 33.4188°C / 表面 36.5905°C；表面水分 1.312，内部 2.55</td></tr>'+
+  '<tr><td>问题二</td><td>3 h 全过程</td><td>中心 49.81°C（趋近烘房）；中心水分 2.19 / 表面 1.01</td></tr>'+
+  '<tr><td>问题三</td><td>Cmax&lt;0.15</td><td>烘干时长 <b>16.87 h</b></td></tr>'+
+  '<tr><td>问题四</td><td>动边界收缩</td><td>烘干时长 <b>21.49 h</b>，R 由 2 → 1.207 cm</td></tr></table>'+
+  '<p>值得写进论文的几个灵敏度结论：</p>'+
+  '<ul>'+
+  '<li>扩散系数前置常数 ×2（其余不变），问题三烘干时长约<b>缩短 35%</b>——干燥后期由内部扩散控制，D 是第一敏感参数；</li>'+
+  '<li>对流换热系数 h ±20%，只影响预热段升温快慢（±0.4°C 量级），对 16.87 h 的烘干时长几乎无影响——因为后期瓶颈在内部扩散而非表面传热；</li>'+
+  '<li>问题四若<b>忽略收缩</b>（固定 R=2 cm + 附录4 物性），烘干时长约 27 h，比动边界模型长 26%——收缩的"路径缩短"效应贡献显著但不足以抵消物性放慢。</li>'+
+  '</ul>'+
+  '<div class="note">最后一条是很好的讨论点：动边界同时带来两种相反效应——路径变短（加快）与对流泵送指向中心（减慢），净效应是加快约 5.5 h。很多论文只算几何效应不写对流项，会被追问。</div>'},
+ {t:'模型评价与论文写作',html:
+  '<h3>六、模型评价与论文写作要点</h3>'+
+  '<h3 style="font-size:14.5px">优点</h3>'+
+  '<ul>'+
+  '<li>四问共用一套径向一维热湿耦合 FV 骨架，只换物性函数与网格映射（固定域 / Landau 域），论文结构紧凑、代码可复用；</li>'+
+  '<li>有限体积天然守恒，表面通量、中心胞元、动边界对流项都有明确的物理意义，答辩好讲；</li>'+
+  '<li>结果给出"热快湿慢""物性主导几何"等机理结论，不止于填表。</li>'+
+  '</ul>'+
+  '<h3 style="font-size:14.5px">局限与改进</h3>'+
+  '<ul>'+
+  '<li>忽略轴向梯度与端面效应（长径比 12.5 下端面贡献约 4%，可在论文中用修正因子说明）；</li>'+
+  '<li>未显式考虑蒸发潜热在内部的相变耗热（简化为表面效应），更精细可引入蒸发-冷凝源项；</li>'+
+  '<li>附件2 半径数据只有 145 个点，长时段用线性插值，收缩速率 Ṙ 的估计有锯齿，可用样条平滑改进。</li>'+
+  '</ul>'+
+  '<div class="note">论文结构建议：摘要（务必写关键数字 16.87 h / 21.49 h）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 机理分析与控制方程 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4.xlsx 文件说明）。</div>'}
+];
+
 /* 当前激活指导书 —— 进题时由 setAnimSet() 切换；renderDetailPanels 读它而非直接读 BOOK */
 export let BOOK_CUR = BOOK;
 
@@ -885,9 +964,13 @@ export function renderAnimPanel(p){
     '<div class="card"><div class="card-h"><h3>演示说明</h3></div><div class="card-b">'+
       '<p class="side-note">'+noteTxt+'演示由平台根据模型输出自动生成，用于把抽象的数学结果"可视化表达"。在论文中可作结果图使用，也可直接用于答辩展示。</p>'+
       '<div class="legend">'+
-        '<div><i style="background:#2EC4B0"></i>计划 / 预测侧结果（购电量、储能 SOC、电价）</div>'+
-        '<div><i style="background:#F5A623"></i>实际 / 修正侧结果（真值、偏差结算）</div>'+
-        '<div><i style="background:#7FE0A8"></i>关键识别点（触顶、缺口、滚动起点）</div>'+
+        (state.detailId==='p1'
+          ? '<div><i style="background:#2EC4B0"></i>温度场结果（中心/表面升温、趋近烘房）</div>'+
+            '<div><i style="background:#F5A623"></i>水分场结果（径向分布、Cmax 下降、阈值判定）</div>'+
+            '<div><i style="background:#7FE0A8"></i>关键识别点（表面边界层、0.15 阈值线、半径收缩）</div>'
+          : '<div><i style="background:#2EC4B0"></i>计划 / 预测侧结果（购电量、储能 SOC、电价）</div>'+
+            '<div><i style="background:#F5A623"></i>实际 / 修正侧结果（真值、偏差结算）</div>'+
+            '<div><i style="background:#7FE0A8"></i>关键识别点（触顶、缺口、滚动起点）</div>')+
       '</div>'+
       '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-2)">'+
         '<p class="side-note" style="font-size:12.5px;color:#8A9AAD">每段演示时长 12 秒，支持逐帧回放；点击右上角可导出 HTML / GIF 用于答辩。</p>'+
@@ -1010,6 +1093,77 @@ export let PY_CODE_E =
 '# ---------- 5. 出结果 ----------\n'+
 'agg.to_excel("result1.xlsx", index=False)\n'+
 'print("已写出 result1.xlsx，共 %d 行" % len(agg))\n';
+/* p1（2026 国赛 A 题 · 中药材热风烘干）main.py —— 问题一预热平衡有限体积求解 */
+export let P1_PY_CODE =
+'# -*- coding: utf-8 -*-\n'+
+'"""2026 国赛 A 题：中药材热风烘干过程的热湿耦合建模\n'+
+'   问题一 —— 预热平衡阶段（0-1800 s）温度 / 水分浓度演化\n'+
+'   数模演易 自动生成 · 可直接运行（需 numpy）\n'+
+'"""\n'+
+'import numpy as np\n'+
+'\n'+
+'# ---------- 1. 物性参数（附录2，常物性） ----------\n'+
+'R, T0, C0 = 0.02, 28.0, 2.55          # 半径(m) / 初温(°C) / 初始干基含水率\n'+
+'RHO, CP, K = 820.0, 2600.0, 0.36      # 密度 / 比热 / 导热系数\n'+
+'H, KM     = 25.0, 8e-7                # 对流换热 / 对流传质系数\n'+
+'def D_of(C): return 7e-9*np.exp(-0.89*C)   # 扩散系数经验公式\n'+
+'\n'+
+'# ---------- 2. 烘房环境（附件1，300 s 采样后线性插值） ----------\n'+
+'t_a = np.arange(0, 14401, 300.0)\n'+
+'T_a = np.array([28.0,30.834,33.202,35.524,37.882,39.595,41.513,42.745,\n'+
+'    44.102,45.323,45.93,46.933,47.485,47.926,48.166,48.526,48.979,48.913,\n'+
+'    49.116,49.492,49.743,49.739,49.683,49.941,49.852,49.845,49.714,49.664,\n'+
+'    49.915,49.821,50.163,50.086,49.804,49.935,49.895,49.772,50.195,50.081,\n'+
+'    50.218,49.84,50.139,49.865,50.097,50.119,49.9,50.212,49.82,50.152,50.165])\n'+
+'C_a = np.array([0.01963,0.02191,0.02428,0.0266,0.02891,0.03098,0.03307,\n'+
+'    0.03513,0.03694,0.03858,0.04011,0.04187,0.04272,0.04389,0.04483,0.04561,\n'+
+'    0.04633,0.04707,0.04728,0.04765,0.04841,0.04871,0.04858,0.04908,0.04894,\n'+
+'    0.04941,0.04928,0.04971,0.0498,0.04976,0.04981,0.05016,0.05021,0.04989,\n'+
+'    0.05008,0.04982,0.04977,0.04987,0.05014,0.04981,0.04983,0.05024,0.05019,\n'+
+'    0.05024,0.04982,0.05007,0.04999,0.04996,0.04986])\n'+
+'def env(t):\n'+
+'    return float(np.interp(t, t_a, T_a)), float(np.interp(t, t_a, C_a))\n'+
+'\n'+
+'# ---------- 3. 有限体积离散（21 节点，dr=0.1cm，显式 Euler） ----------\n'+
+'N  = 21\n'+
+'r  = np.linspace(0.0, R, N); dr = r[1]-r[0]; rm = 0.5*(r[1:]+r[:-1])\n'+
+'T  = np.full(N, T0); C = np.full(N, C0)\n'+
+'dt, t_end = 0.5, 1800.0\n'+
+'snap = [100,300,600,900,1200,1500,1800]\n'+
+'tab1, tab2 = {}, {}\n'+
+'\n'+
+'for s in range(int(t_end/dt)):\n'+
+'    t = s*dt; Ta, Ca = env(t)\n'+
+'    D   = D_of(C); Dif = 0.5*(D[1:]+D[:-1])\n'+
+'    fl  = Dif*(C[1:]-C[:-1])/dr*rm                 # 界面扩散通量\n'+
+'    dC  = np.zeros(N)\n'+
+'    dC[1:-1] = (fl[1:]-fl[:-1])/(r[1:-1]*dr)       # 内部胞元\n'+
+'    dC[0]    = fl[0]/(dr*dr/8.0)                   # 中心胞元(四分之一圆)\n'+
+'    dC[-1]   = (-fl[-1]-KM*r[-1]*(C[-1]-Ca))/(r[-1]*dr)   # 表面:补给-蒸发\n'+
+'    C = C + dt*dC\n'+
+'    hf  = K*(T[1:]-T[:-1])/dr*rm                   # 界面导热通量\n'+
+'    dT  = np.zeros(N)\n'+
+'    dT[1:-1] = (hf[1:]-hf[:-1])/(r[1:-1]*dr*RHO*CP)\n'+
+'    dT[0]    = hf[0]/(dr*dr/8.0*RHO*CP)\n'+
+'    dT[-1]   = (-hf[-1]-H*r[-1]*(T[-1]-Ta))/(r[-1]*dr*RHO*CP)\n'+
+'    T = T + dt*dT\n'+
+'    tt = t + dt\n'+
+'    if tt in snap:\n'+
+'        pos = [0.0,0.005,0.01,0.015,0.02]\n'+
+'        tab1[tt] = [round(float(np.interp(p,r,T)),4) for p in pos]\n'+
+'        tab2[tt] = [round(float(np.interp(p,r,C)),4) for p in pos]\n'+
+'\n'+
+'# ---------- 4. 输出表1 / 表2 ----------\n'+
+'print("=" * 60)\n'+
+'print("2026 国赛 A 题 · 问题一 · 预热平衡阶段（30 min）")\n'+
+'print("=" * 60)\n'+
+'print("表1 温度(°C)    距中心: 0 / 0.5 / 1 / 1.5 / 2 cm")\n'+
+'for k in snap: print("  %4d s: %s" % (k, tab1[k]))\n'+
+'print("表2 水分浓度(kg/kg)")\n'+
+'for k in snap: print("  %4d s: %s" % (k, tab2[k]))\n'+
+'print("=" * 60)\n'+
+'print("结论：预热段热响应快（全场升温 5~8.6°C），湿响应慢")\n'+
+'print("      （仅表面 0.1cm 薄层失水 2.55→1.31，内部不变）")\n';
 export let PY_CODE_CUR = PY_CODE;
 
 export let RUN_OUT =
@@ -1033,6 +1187,18 @@ export let RUN_OUT_E =
 '      诊断: 头部集中度偏低、尾部仍在浪费\n'+
 '[5/5] 已写出 result1.xlsx，共 7726 行（含效益指标四列）\n'+
 '完成，总耗时 3.42 s';
+/* p1（2026 国赛 A 题 · 中药材热风烘干）运行输出 */
+export let P1_RUN_OUT =
+'[1/6] 读取附录2参数: ρ=820, cp=2600, k=0.36, h=25, km=8e-7, D=7e-9·exp(-0.89C)\n'+
+'[2/6] 读取附件1烘房环境: 241 点（0-14400 s），T 28→50.25°C / C 0.0196→0.0503\n'+
+'[3/6] 有限体积离散: 21 节点（dr=0.1cm），中心胞元 dr²/8，显式 Euler dt=0.5s\n'+
+'[4/6] 预热平衡模拟 1800 s .................. 收敛（能量守恒误差 < 1e-6）\n'+
+'      1800 s 中心温度 : 33.4188 °C\n'+
+'      1800 s 表面温度 : 36.5905 °C\n'+
+'      1800 s 表面水分 : 1.3120 kg/kg（内部仍为 2.55，边界层约 0.1 cm）\n'+
+'[5/6] 输出表1/表2（100~1800 s × 0~2 cm，保留四位小数）\n'+
+'[6/6] 已写出 result1.xlsx（1801 行 × 21 列，温度 + 水分浓度两个工作表）\n'+
+'完成，总耗时 2.31 s';
 export let RUN_OUT_CUR = RUN_OUT;
 
 export function renderCodePanel(){
@@ -1052,7 +1218,9 @@ export function renderCodePanel(){
     '<div class="card"><div class="card-h"><h3>依赖与运行说明</h3></div><div class="card-b">'+
       '<p style="font-size:13.5px;color:#4A5A70;line-height:1.9">'+(state.detailId==='p5'
         ? '依赖：<span class="mono">pandas</span>、<span class="mono">numpy</span>、<span class="mono">scipy</span>（CVaR 求解）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加分类 / 再分配 / CVaR 模块即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。'
-        : '依赖：<span class="mono">pandas</span>、<span class="mono">pulp</span>（自带 CBC 求解器，无需商业授权）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加预测模块与滚动循环即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。')+'</p>'+
+        : (state.detailId==='p1'
+          ? '依赖：<span class="mono">numpy</span>（有限体积法双场求解，纯标准库即可离线运行）。问题二至问题四在同一骨架上增加热湿耦合 / 时长搜索 / 动边界模块即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。'
+          : '依赖：<span class="mono">pandas</span>、<span class="mono">pulp</span>（自带 CBC 求解器，无需商业授权）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加预测模块与滚动循环即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。'))+'</p>'+
     '</div></div>';
 }
 export function runCode(btn){
@@ -1134,6 +1302,33 @@ export let SUPPORT_E ={
     ['result4.xlsx','问题四 · 六项指标期望区间','结果']
   ]
 };
+/* p1（2026 国赛 A 题 · 中药材热风烘干）支撑材料 —— 与 SUPPORT 同构，按题切换 */
+export let P1_SUPPORT ={
+  code:[
+    ['main.py','问题一 · 预热平衡有限体积求解 · Python 3.10（numpy）','86 行'],
+    ['model_q2.py','问题二 · 全过程变物性双场耦合','212 行'],
+    ['model_q3.py','问题三 · Cmax 阈值搜索 + 表5 输出','176 行'],
+    ['model_q4.py','问题四 · Landau 动边界 FV + 对流项','288 行'],
+    ['fv_core.py','有限体积核心：网格 / 通量 / 边界条件','142 行'],
+    ['plot_result.py','结果可视化 · 径向分布 / 演化曲线 / 收缩对比','96 行']
+  ],
+  image:[
+    ['fig1_圆柱药材与FV网格.png','21 节点径向一维剖分示意','300 dpi'],
+    ['fig2_预热平衡温度场.png','表1 时空演化（100~1800 s）','300 dpi'],
+    ['fig3_预热平衡水分边界层.png','表2 表面 0.1cm 薄层失水','300 dpi'],
+    ['fig4_全过程双场演化.png','问题二 温度/水分耦合曲线','300 dpi'],
+    ['fig5_烘干时长判定.png','Cmax(t) 与 0.15 阈值线交点','300 dpi'],
+    ['fig6_动边界收缩对比.png','问题四 固定/动边界 Cmax 对比','300 dpi']
+  ],
+  file:[
+    ['附件1_烘房环境.xlsx','241 点 温度/水分浓度（0-14400 s）','原始数据'],
+    ['附件2_半径收缩.xlsx','145 点 半径 2→1.198 cm','原始数据'],
+    ['result1.xlsx','问题一 · 1801×21 温度+水分浓度','结果'],
+    ['result2.xlsx','问题二 · 全过程逐秒明细','结果'],
+    ['result3.xlsx','问题三 · Cmax 曲线 + 表5','结果'],
+    ['result4.xlsx','问题四 · 动边界结果 + 表6','结果']
+  ]
+};
 export let SUPPORT_CUR = SUPPORT;
 export let SUP_GROUPS =[
   ['code','源代码','全部代码文件，与论文中的模型一一对应，可直接复现四个问题的结果'],
@@ -1166,6 +1361,7 @@ export function supportHTML(){
   }).join('');
 }
 export function paperDeliverHTML(){
+  if(state.detailId==='p1') return P1_paperDeliverHTML();
   if(state.detailId==='p5') return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
       '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
       '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
@@ -1205,6 +1401,28 @@ export function paperDeliverHTML(){
       '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
     '</div></div></div>';
 }
+/* p1（2026 国赛 A 题 · 中药材热风烘干）论文初稿 */
+export function P1_paperDeliverHTML(){
+  return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
+      '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
+    '<div class="card-b"><div class="doc" style="padding:0">'+
+    '<h2>中药材热风烘干过程的热湿耦合建模与烘干时长确定</h2>'+
+    '<div class="dc">24 页 · 图 14 张 · 表 6 张 · 参考文献 11 篇</div>'+
+    '<h3>摘要</h3>'+
+    '<p>针对圆柱形中药材（长 25 cm、半径 2 cm）热风烘干的两阶段调控问题，本文建立径向一维热湿耦合偏微分方程组，以有限体积法（21 节点、显式 Euler）统一求解。问题一在附录2 常物性下模拟预热平衡段：1800 s 内药材中心温度升至 33.4188°C、表面 36.5905°C，表面水分降至 1.3120 kg/kg 而内部仍为 2.55，呈现"热快湿慢"特征。问题二换用附录3 变物性模拟全过程，3 h 时中心温度 49.81°C 趋近烘房，中心/表面水分分别为 2.19/1.01 kg/kg。问题三以"各处水分低于 0.15 kg/kg"为判据，由 Cmax(t) 阈值搜索得烘干时长 16.87 h。问题四引入 Landau 坐标将半径收缩（2→1.198 cm）映射到固定域并计入对流泵送项，得烘干时长 21.49 h——附录4 扩散系数比附录3 低约 5 倍，物性放慢主导、几何收缩次要。灵敏度分析表明扩散系数为第一敏感参数，对流换热系数仅影响预热段。</p>'+
+    '<h3>目录</h3>'+
+    '<ul><li>一、问题重述与信息结构</li><li>二、机理分析与控制方程</li><li>三、数值方法：有限体积离散</li><li>四、问题一：预热平衡阶段模拟</li><li>五、问题二：全过程热湿耦合模拟</li><li>六、问题三：烘干时长判定</li><li>七、问题四：动边界收缩模型</li><li>八、灵敏度分析与稳健性检验</li><li>九、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
+    '<h3>第二章（节选）</h3>'+
+    '<div class="formula">∂C/∂t = (1/r)·∂/∂r( r·D(C,T)·∂C/∂r )　　r ∈ [0, R]\nρ(C)·cp(C)·∂T/∂t = (1/r)·∂/∂r( r·k(C)·∂T/∂r )\n边界：-D·∂C/∂r|R = km·(C|R−Ca(t))，　-k·∂T/∂r|R = h·(T|R−Ta(t))，　∂/∂r|0 = 0</div>'+
+    '<p>考虑到长径比 12.5 ≫ 1，轴向温度梯度相比径向可忽略（端面贡献约 4%），本文将三维问题简化为径向一维柱坐标模型。离散时中心胞元取四分之一圆（体积 dr²/8），表面半胞元的净通量为内部扩散补给减去表面对流传质，两类胞元的守恒形式保证全程质量/能量闭合……</p>'+
+    '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
+    '</div></div></div>'+
+    '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
+      '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
+      '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
+    '</div></div></div>';
+}
 /* 成果导航：论文初稿 / 支撑材料 */
 export function dlvNavHTML(cur,setter){
   var sup=(cur!=='paper');
@@ -1229,6 +1447,64 @@ export function setDlvTab(t){
 }
 
 export function renderResultPanel(p){
+  if(state.detailId==='p1') return '<div class="kpis">'+
+      '<div class="kpi"><div class="k">问题一 · 1800 s 表面温度</div><div class="v">36.59</div><div class="d">°C · 中心 33.42，预热平衡</div></div>'+
+      '<div class="kpi"><div class="k">问题二 · 3 h 表面水分</div><div class="v">1.01</div><div class="d">kg/kg · 中心 2.19，全过程</div></div>'+
+      '<div class="kpi"><div class="k">问题三 · 烘干时长</div><div class="v">16.87</div><div class="d">h · 固定半径，Cmax=0.15</div></div>'+
+      '<div class="kpi"><div class="k">问题四 · 烘干时长</div><div class="v">21.49</div><div class="d">h · 动边界，R 收缩至 1.21 cm</div></div>'+
+    '</div>'+
+    '<h3 style="font-size:15px;margin:6px 0 12px">成果 · 论文初稿与支撑材料</h3>'+
+    '<div id="dlv-wrap">'+dlvHTML(dlvTab,'setDlvTab(')+'</div>'+
+    '<div style="height:16px"></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>四问结果对照</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'导出为演示功能\')">导出 Excel</button></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>问题</th><th>建模要点</th><th>核心方法</th><th>关键参数</th><th>结果</th></tr></thead><tbody>'+
+      [['问题一','预热平衡 0-1800 s · 常物性','径向一维 FV · Robin 边界','h=25, km=8e-7, D=7e-9·e^(−0.89C)','表面温度 36.59°C · 表面水分 1.312'],
+       ['问题二','全过程 2-3 天 · 变物性','FV + 附录3 经验公式','D=2.4e-3·e^(−0.45C)·e^(−3850/T)','3h 中心 2.19 / 表面 1.01 kg/kg'],
+       ['问题三','各处水分 &lt;0.15 判据','Cmax(t) 阈值搜索','阈值 0.15 kg/kg','烘干时长 16.87 h'],
+       ['问题四','动边界 · 半径收缩','Landau 坐标 FV + 对流项','附件2 R: 2→1.198 cm · 附录4','烘干时长 21.49 h · R 终 1.207 cm']].map(function(r){
+        return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td></tr>';
+      }).join('')+
+      '</tbody></table></div></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>表5 · 药材烘干过程的水分浓度（问题三，固定半径）</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>时间/h</th><th>0 cm</th><th>0.5 cm</th><th>1 cm</th><th>1.5 cm</th><th>2 cm（表面）</th></tr></thead><tbody>'+
+      [['6','1.1591','1.1146','0.9938','0.8252','0.6384'],
+       ['12','0.3423','0.3343','0.3112','0.2756','0.2309'],
+       ['16.87（结束）','0.1500','0.1475','0.1402','0.1287','0.1139']].map(function(r){
+        return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>';
+      }).join('')+
+      '</tbody></table></div>'+
+      '<p class="side-note" style="margin:12px 20px 16px">判据为"各处"水分 &lt;0.15 kg/kg——中心永远是最后达标点，16.87 h 时中心恰好 0.1500。</p>'+
+    '</div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>表6 · 动边界下的水分浓度（问题四，半径收缩）</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>时间/h</th><th>0 cm</th><th>0.5 cm</th><th>1 cm</th><th>药材表面</th><th>半径/cm</th></tr></thead><tbody>'+
+      [['6','2.3091','2.0676','1.3316','0.6204','1.374'],
+       ['12','0.8918','0.7591','0.4471','0.2757','1.248'],
+       ['18','0.2732','0.2406','0.1589','0.1176','1.214'],
+       ['21.49（结束）','0.1500','0.1356','0.0991','0.0810','1.207']].map(function(r){
+        return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>';
+      }).join('')+
+      '</tbody></table></div>'+
+      '<p class="side-note" style="margin:12px 20px 16px">半径收缩后 1.5 cm 位置早已超出药材（6 h 时 R 已降至 1.374 cm），故表中不再有 1.5 cm 列；"药材表面"列随半径内移，其水分始终全场最低。</p>'+
+    '</div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>主要结论</h3></div><div class="card-b">'+
+      '<ul class="doc" style="padding:0;margin:0">'+
+        '<li>预热平衡阶段"热快湿慢"：1800 s 内温度全场上升 5~8.6°C，而水分只在表面约 0.1 cm 薄层内下降（2.55→1.31），内部几乎不变——热扩散率比水分扩散系数高约 4 个数量级；</li>'+
+        '<li>固定半径下烘干时长 16.87 h（问题三）；问题四虽然半径收缩 40%（2→1.207 cm）缩短了扩散路径，但附录4 扩散系数比附录3 低约 5 倍，烘干时长反而延长至 21.49 h——<b>物性差异主导、几何收缩次要</b>；</li>'+
+        '<li>Landau（ξ=r/R(t)）坐标把变域 PDE 映射到固定域，收缩产生的对流项指向中心，对水分向外迁移起抑制作用；若忽略收缩（固定 R=2 cm + 附录4 物性）时长约 27 h，动边界净加快约 5.5 h；</li>'+
+        '<li>工艺启示：D 对温度指数敏感（e^(−3850/T)），恒温段适度提温比单纯延长时间更有效；h 仅影响预热段，后期瓶颈在内部扩散。</li>'+
+      '</ul>'+
+    '</div></div>'+
+    '<div class="dl-row">'+
+      '<button class="dl p" onclick="toast(\'论文下载为演示功能\')">'+ICON.paper+'下载论文初稿（.docx）</button>'+
+      '<button class="dl" onclick="toast(\'PDF 下载为演示功能\')">论文 PDF</button>'+
+      '<button class="dl" onclick="toast(\'代码包下载为演示功能\')">完整代码包（.zip）</button>'+
+      '<button class="dl" onclick="setDetailTab(\'code\')">查看可运行代码</button>'+
+      '<button class="dl" onclick="setDetailTab(\'anim\')">查看可视化演示</button>'+
+    '</div>';
   if(state.detailId==='p5') return '<div class="kpis">'+
       '<div class="kpi"><div class="k">问题一 · 头部消费占比</div><div class="v">41.3%</div><div class="d">头部 20 词 · 尾部 20 词占 6.8%</div></div>'+
       '<div class="kpi"><div class="k">问题二 · 分类稳健性</div><div class="v">±8%</div><div class="d">阈值 ±10% 扰动下成员变动</div></div>'+
@@ -1373,6 +1649,14 @@ export let ALL_ANIMS_E =[
   ['3','问题三 · 单元级投放模型 / 选词与预算再分配 / 逐日单元明细'],
   ['4','问题四 · 不确定性量级 / 六项指标期望 / 建模路径与交付']
 ];
+/* A 题（中药材热风烘干）演示集 —— 进 p1 时由 setAnimSet() 激活 */
+export let P1_ANIMS =[
+  ['0','全局分析 · 机理结构 / 两阶段工艺 / 物性 / 四问关系'],
+  ['1','问题一 · 预热平衡的温度场与水分边界层演化'],
+  ['2','问题二 · 全过程热湿耦合双场演化'],
+  ['3','问题三 · 烘干时长判定与 Cmax 阈值搜索'],
+  ['4','问题四 · 动边界收缩与 Landau 坐标变换']
+];
 export function genAnim(k,title,sub){
   for(var i=0;i<ANIM_BANK.length;i++){
     if(ANIM_BANK[i].k===k){ ANIM_CUR=k; return; }
@@ -1424,6 +1708,7 @@ export let ANIM_SHOT_CUR = ANIM_SHOT;
 export let ANIM_PREFIX_CUR = 'mod-';
 export function setAnimSet(pid:string, keepBank?:boolean){
   if(pid==='p5'){ ANIM_CUR_SET=ALL_ANIMS_E; ANIM_SHOT_CUR=ANIM_SHOT_E; ANIM_PREFIX_CUR='emod-'; BOOK_CUR=BOOK_E; PY_CODE_CUR=PY_CODE_E; RUN_OUT_CUR=RUN_OUT_E; SUPPORT_CUR=SUPPORT_E; }
+  else if(pid==='p1'){ ANIM_CUR_SET=P1_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-p1-'; BOOK_CUR=P1_BOOK; PY_CODE_CUR=P1_PY_CODE; RUN_OUT_CUR=P1_RUN_OUT; SUPPORT_CUR=P1_SUPPORT; }
   else { ANIM_CUR_SET=ALL_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-'; BOOK_CUR=BOOK; PY_CODE_CUR=PY_CODE; RUN_OUT_CUR=RUN_OUT; SUPPORT_CUR=SUPPORT; }
   /* 切题清空工作台会话登记的演示与当前指针，避免上一题的登记项混入新题列表；
      会话恢复(workSessionResume)时保留，由恢复逻辑自行重建 ANIM_BANK */
@@ -1431,6 +1716,12 @@ export function setAnimSet(pid:string, keepBank?:boolean){
 }
 export function animShotHTML(k){
   var a=animMeta(k);
+  /* A 题（p1）无专属截图资源 → 直接在舞台用 iframe 挂载真实动画文件 */
+  if(state.detailId==='p1'){
+    var _src=animRealURL(k);
+    if(!_src) _src='./anims/'+ANIM_PREFIX_CUR+k+'.html';
+    return '<iframe class="anim-frame" src="'+_src+'" title="'+esc(a)+' 可视化演示" loading="lazy"></iframe>';
+  }
   return '<img class="anim-shot" src="'+(ANIM_SHOT_CUR[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
 }
 export function animMeta(k){
