@@ -33,7 +33,6 @@ import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
 import io.agentscope.harness.agent.memory.compaction.CompactionConfig;
 import io.agentscope.harness.agent.memory.compaction.ToolResultEvictionConfig;
-import io.agentscope.harness.agent.filesystem.spec.LocalFilesystemSpec;
 import io.agentscope.harness.agent.skill.curator.SkillCuratorConfig;
 import io.agentscope.harness.agent.subagent.SubagentDeclaration;
 import io.agentscope.harness.agent.subagent.WorkspaceMode;
@@ -656,7 +655,7 @@ public class AgentAssemblyService {
         PostgresAgentStateStore stateStore = buildStateStore();
 
         // 5. 构建运行态文件系统规格（SESSION 隔离；可写根 / 上下文根统一在 runtimes/{agentId}）
-        LocalFilesystemSpec runtimeFilesystem = buildRuntimeFilesystemSpec(config);
+        RuntimeLocalFilesystemSpec runtimeFilesystem = buildRuntimeFilesystemSpec(config);
 
         // 6. 主智能体模型统一取平台配置 agent-platform.model，不读 config.getModel()
         //（DB 遗留列不作依据）；file-based 的 config.getModel() 来自同一配置项。
@@ -877,7 +876,7 @@ public class AgentAssemblyService {
      * 避免 pathNormalizer 把产物绝对路径剥成相对路径后叠加 SESSION 命名空间
      * （产物落进 runtimes/{agentId}/sub-xxx/{sessionId}/ 双重嵌套）。</p>
      */
-    private LocalFilesystemSpec buildRuntimeFilesystemSpec(AgentConfig config) {
+    private RuntimeLocalFilesystemSpec buildRuntimeFilesystemSpec(AgentConfig config) {
         Path runtimeRoot = sessionWorkspaceManager.resolveRuntimeRoot(config.getId().toString());
         Path definitionDir = resolveDefinitionDir(config);
         return new RuntimeLocalFilesystemSpec(runtimeRoot, definitionDir);
@@ -944,7 +943,7 @@ public class AgentAssemblyService {
     private HarnessAgent.Builder buildAgentBuilder(AgentConfig config, Toolkit toolkit,
                                                     PermissionContextState permission,
                                                     PostgresAgentStateStore stateStore,
-                                                    LocalFilesystemSpec runtimeFilesystem) {
+                                                    RuntimeLocalFilesystemSpec runtimeFilesystem) {
         Path runtimeRoot = sessionWorkspaceManager.resolveRuntimeRoot(config.getId().toString());
         Path definitionDir = resolveDefinitionDir(config);
         // harness 的 workspace（上下文注入 / pathNormalizer 剥离前缀 / 会话本地副本根）指向
@@ -963,9 +962,12 @@ public class AgentAssemblyService {
         // 平台版 execute 工具：框架 ShellExecuteTool 默认超时写死 30 秒（timeout==null 即
         // 30），模型漏传 timeout 时稍长命令即被杀。平台版默认取 SHELL_EXECUTE_TIMEOUT_SECONDS，
         // 模型显式传入的 timeout 仍然优先。注册后禁用框架同名工具避免覆盖。
+        // 同时把「规格 + 运行态根」交给它：execute 按 RuntimeContext.sessionId 现造会话专属
+        // shell（cwd ＝ 会话目录，env 带 SMYY_SESSION_DIR / SMYY_SKILLS_DIR / SMYY_PYTHON）。
         boolean platformShellEnabled = runtimeBackend instanceof AbstractSandboxFilesystem;
         if (platformShellEnabled) {
-            toolkit.registerTool(new PlatformShellExecuteTool((AbstractSandboxFilesystem) runtimeBackend));
+            toolkit.registerTool(new PlatformShellExecuteTool(
+                    (AbstractSandboxFilesystem) runtimeBackend, runtimeFilesystem, runtimeRoot));
         }
         HarnessAgent.Builder builder = HarnessAgent.builder()
                 .name(config.getName())

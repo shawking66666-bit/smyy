@@ -4,6 +4,12 @@ import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
 import io.agentscope.harness.agent.filesystem.model.ExecuteResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /**
  * 平台版 {@code execute} 工具（替代框架 {@code ShellExecuteTool}）。框架版把默认
@@ -19,6 +25,8 @@ import io.agentscope.harness.agent.filesystem.model.ExecuteResponse;
  */
 public final class PlatformShellExecuteTool {
 
+    private static final Logger log = LoggerFactory.getLogger(PlatformShellExecuteTool.class);
+
     /**
      * execute 默认超时（秒）：与工具执行兜底同量级，更长任务由模型显式声明 timeout。
      * 运行态文件系统（{@code RuntimeLocalFilesystemSpec}）构造 shell 后端时复用同一值。
@@ -30,8 +38,25 @@ public final class PlatformShellExecuteTool {
 
     private final AbstractSandboxFilesystem sandbox;
 
+    /**
+     * 按会话现造 shell 后端的规格；为 null 时退化为共用后端（只带宿主 OS 基础环境，无 SMYY_*）。
+     * @see RuntimeLocalFilesystemSpec#shellFor(Path)
+     */
+    private final RuntimeLocalFilesystemSpec perSessionSpec;
+
+    /** 本工具所属智能体的运行态根；与 {@link #perSessionSpec} 成对给出。 */
+    private final Path runtimeRoot;
+
     PlatformShellExecuteTool(AbstractSandboxFilesystem sandbox) {
+        this(sandbox, null, null);
+    }
+
+    PlatformShellExecuteTool(AbstractSandboxFilesystem sandbox,
+                             RuntimeLocalFilesystemSpec perSessionSpec,
+                             Path runtimeRoot) {
         this.sandbox = sandbox;
+        this.perSessionSpec = perSessionSpec;
+        this.runtimeRoot = runtimeRoot == null ? null : runtimeRoot.toAbsolutePath().normalize();
     }
 
     /**
@@ -75,7 +100,8 @@ public final class PlatformShellExecuteTool {
         }
 
         int timeoutSeconds = timeout != null && timeout > 0 ? timeout : SHELL_EXECUTE_TIMEOUT_SECONDS;
-        ExecuteResponse result = sandbox.execute(runtimeContext, effectiveCommand, timeoutSeconds);
+        ExecuteResponse result = backendFor(runtimeContext)
+                .execute(runtimeContext, effectiveCommand, timeoutSeconds);
 
         StringBuilder sb = new StringBuilder();
         sb.append("Exit code: ").append(result.exitCode()).append("\n");
@@ -86,6 +112,52 @@ public final class PlatformShellExecuteTool {
             sb.append("\n(output was truncated)");
         }
         return sb.toString();
+    }
+
+    /**
+     * 选本次 {@code execute} 用的 shell 后端。
+     *
+     * <p>能拿到本会话的 {@code sessionId} 时用<b>会话专属后端</b>：cwd ＝
+     * {@code runtimes/{agentId}/{sessionId}}，环境带 {@code SMYY_SESSION_DIR} /
+     * {@code SMYY_SKILLS_DIR} / {@code SMYY_PYTHON} 与会话 {@code .env.local}——
+     * 这正是 {@code AGENTS.md} 与 {@code mm-0-路径与会话隔离} 对模型承诺的语义。
+     * 拿不到（{@code runtimeContext} 为空、sessionId 非法、或装配时未挂规格）时退回共用后端，
+     * 行为与改造前一致（只是基础环境换成了宿主 OS 对应的那份）。</p>
+     */
+    private AbstractSandboxFilesystem backendFor(RuntimeContext runtimeContext) {
+        Path sessionDir = resolveSessionDir(runtimeContext);
+        if (sessionDir == null) {
+            return sandbox;
+        }
+        try {
+            Files.createDirectories(sessionDir);
+        } catch (IOException e) {
+            log.warn("Failed to prepare session dir as shell cwd {}: {}", sessionDir, e.getMessage());
+            return sandbox;
+        }
+        return perSessionSpec.shellFor(sessionDir);
+    }
+
+    /**
+     * {@code runtimes/{agentId}/{sessionId}}；拿不到或名字不像会话目录时返回 null。
+     * 只做保守字符校验（不含分隔符与 {@code ..}），不做白名单匹配——会话名由平台生成
+     * （{@code main-<uuid>} / {@code sub-<uuid>}），此处只需挡住穿越。
+     */
+    private Path resolveSessionDir(RuntimeContext runtimeContext) {
+        if (perSessionSpec == null || runtimeRoot == null || runtimeContext == null) {
+            return null;
+        }
+        String sessionId = runtimeContext.getSessionId();
+        if (sessionId == null || sessionId.isBlank()) {
+            return null;
+        }
+        String id = sessionId.strip();
+        if (id.equals(".") || id.equals("..")
+                || id.indexOf('/') >= 0 || id.indexOf('\\') >= 0
+                || id.indexOf(':') >= 0 || id.contains("..")) {
+            return null;
+        }
+        return runtimeRoot.resolve(id);
     }
 
     static String commandWithWorkingDirectory(
