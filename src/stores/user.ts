@@ -25,6 +25,8 @@ export interface UserInfo {
   userId?: string
   /** real 模式：后端角色 */
   role?: string
+  /** real 模式：统一认证返回的权限码 */
+  permissions?: string[]
 }
 
 /** 本地注册的账号库（演示环境：明文存 localStorage，仅供 mock 模式） */
@@ -128,6 +130,7 @@ export const useUserStore = defineStore('user', () => {
         name: tokens.username || username.trim(),
         userId: tokens.userId,
         role: tokens.role,
+        permissions: tokens.permissions ?? [],
       }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
       return null
@@ -151,7 +154,9 @@ export const useUserStore = defineStore('user', () => {
     }
     try {
       const info = await authApi.me()
-      user.value = { username: info.username, name: info.username, userId: info.userId, role: info.role }
+      const cached = localStorage.getItem('user_info')
+      const permissions = cached ? ((JSON.parse(cached).permissions as string[] | undefined) ?? []) : []
+      user.value = { username: info.username, name: info.username, userId: info.userId, role: info.role, permissions }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
       return
     } catch {
@@ -161,7 +166,7 @@ export const useUserStore = defineStore('user', () => {
       const tokens = await authApi.refresh()
       token.value = tokens.accessToken
       const uname = tokens.username || user.value?.username || ''
-      user.value = { username: uname, name: uname, userId: tokens.userId, role: tokens.role }
+      user.value = { username: uname, name: uname, userId: tokens.userId, role: tokens.role, permissions: tokens.permissions ?? [] }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
     } catch {
       clearTokens()

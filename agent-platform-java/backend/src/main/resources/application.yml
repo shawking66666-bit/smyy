@@ -9,7 +9,8 @@ spring:
     timeout-per-shutdown-phase: ${SPRING_LIFECYCLE_SHUTDOWN_TIMEOUT:250s}
 
   datasource:
-    url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:agent_platform_server}
+    url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:agent_platform}
+    # 本地用数据库名agent_platform，服务器用的agent_platform_server，账号密码不变
     username: ${DB_USER:agent_platform}
     password: ${DB_PASSWORD:agent_platform}
 

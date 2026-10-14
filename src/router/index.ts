@@ -36,6 +36,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     { path: '/p/:id', name: 'problem', component: () => import('@/views/PrototypeShell.vue') },
+    {
+      path: '/case-admin',
+      name: 'case-admin',
+      component: () => import('@/views/CaseManagementView.vue'),
+      meta: { requiresAuth: true },
+    },
 
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
 

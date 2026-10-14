@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
+import { outsourcedCase, hasPublishedCase } from '@/stores/outsourcedCases'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -178,7 +179,7 @@ export function pcardHTML(p){
     '<span class="ptag">'+
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
       esc(p.tag)+'</span>'+
-    (p.demo?'<span class="ptag" style="margin-left:6px;background:#FFF6DC;color:#B25E00">可进入演示</span>':'')+
+    (hasPublishedCase(p.id)?'<span class="ptag" style="margin-left:6px;background:#FFF6DC;color:#B25E00">可进入演示</span>':'')+
     '<h3>'+esc(p.title)+'</h3>'+
     '<p>'+esc(p.desc)+'</p>'+
     '<div class="pfoot">'+
@@ -640,6 +641,82 @@ export let BOOK_E =[
 export let BOOK_CUR = BOOK;
 
 export function renderDetailPanels(p){
+  var managed=outsourcedCase(p.id);
+  if(!managed){
+    var empty='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该题案例内容尚未收录<span>请管理员进入「案例管理」提交实训指导书、可视化演示、代码和成果。</span></div></div></div>';
+    $('panel-guide').innerHTML=empty;
+    $('panel-anim').innerHTML=empty;
+    $('panel-code').innerHTML=empty;
+    $('panel-result').innerHTML=empty;
+    window._bookReady=true;
+    return;
+  }
+  if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson){
+    var sectionCard=function(title,content,kind){
+      if(!content) return '<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">'+title+'尚未录入<span>请在「案例管理」中替换该板块。</span></div></div></div>';
+      if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+title+'</h3><div class="grow"></div><button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button></div><div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
+      var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(html)+'"></iframe>';};
+      if(kind==='animation' && /^\s*<div class="case-animation-viewer"/.test(content)) return '<div class="card case-animation-card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3><div class="grow"></div><span class="file-state">分段演示</span></div><div class="card-b" style="padding:16px;background:#f6fbfb">'+content+'</div></div>';
+      if(kind==='animation') return '<div class="card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3></div><div class="card-b">'+previewFrame(content)+'</div></div>';
+      var isHtml=/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(content);
+      var body=isHtml ? previewFrame(content) : '<pre class="doc-plain">'+esc(content)+'</pre>';
+      var stateText=title.indexOf('成果')>=0?'已上传 · 成果预览':'已上传 · 文档预览';
+      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+stateText+'</span></div><div class="card-b">'+body+'</div></div>';
+    };
+    var animationContent=managed.animationHtml;
+    var animationSegments=[];
+    if(managed.animationSegmentsJson){
+      try{
+        var parsedSegments=JSON.parse(managed.animationSegmentsJson)||[];
+        if(Array.isArray(parsedSegments)&&parsedSegments.length){
+          animationSegments=parsedSegments;
+          animationContent='<div class="case-animation-viewer" style="width:100%;max-width:1480px;margin:0 auto"><div class="case-animation-tabs" role="tablist" aria-label="可视化章节" style="display:flex;flex-wrap:wrap;gap:10px;padding:8px 2px 18px">'+animationSegments.map(function(seg,i){return '<button type="button" role="tab" aria-selected="'+(i===0?'true':'false')+'" class="case-anim-tab'+(i===0?' is-active':'')+'" data-case-anim="'+i+'" style="appearance:none;border:1px solid '+(i===0?'#087e75':'#d1e0e0')+';background:'+(i===0?'#087e75':'#fff')+';color:'+(i===0?'#fff':'#35545a')+';min-height:44px;padding:0 22px;border-radius:10px;font-size:14px;font-weight:700;box-shadow:'+(i===0?'0 5px 14px rgba(8,126,117,.2)':'0 2px 6px rgba(20,50,55,.05)')+';cursor:pointer;transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease">'+esc(seg.label||('问题'+(i||'')))+'</button>';}).join('')+'</div><iframe class="case-animation-frame" title="可视化演示" sandbox="allow-scripts allow-forms allow-downloads" referrerpolicy="no-referrer" style="display:block;width:100%;height:clamp(760px, calc(100vh - 210px), 1040px);min-height:760px;border:1px solid #d8e5e5;border-radius:12px;background:#fff;box-shadow:0 8px 26px rgba(20,50,55,.08)"></iframe></div>';
+        }
+      }catch(e){ animationSegments=[]; }
+    }
+    var parseFiles=function(json,fallbackName, fallbackText){
+      try{var parsed=JSON.parse(json||'[]');if(Array.isArray(parsed)&&parsed.length)return parsed;}
+      catch(e){}
+      return fallbackText?[{name:fallbackName||'case-file',text:fallbackText}]:[];
+    };
+    var multiCard=function(title,json,fallbackName,fallbackText,kind){
+      var files=parseFiles(json,fallbackName,fallbackText);
+      if(!files.length)return sectionCard(title,'',kind);
+      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+files.map(function(file,i){return sectionCard(file.name||title,file.text||'',kind);}).join('')+'</div></div>';
+    };
+    $('panel-guide').innerHTML=multiCard('实训指导书',managed.guideFilesJson,managed.guideFileName,managed.guideHtml,'html');
+    $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
+    $('panel-code').innerHTML=multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
+    $('panel-result').innerHTML=multiCard('成果',managed.resultFilesJson,managed.resultFileName,managed.resultHtml,'html');
+    if(animationSegments.length){
+      var animationPanel=$('panel-anim');
+      var animationFrame=animationPanel.querySelector('.case-animation-frame');
+      var showAnimation=function(index){
+        var segment=animationSegments[index];
+        if(!segment) return;
+        if(animationFrame){
+          animationFrame.src='data:text/html;charset=utf-8,'+encodeURIComponent(segment.html||'');
+        }
+        animationPanel.querySelectorAll('.case-anim-tab').forEach(function(button,n){
+          var active=n===index;
+          button.classList.toggle('is-active',active);
+          button.setAttribute('aria-selected',active?'true':'false');
+          button.style.background=active?'#087e75':'#fff';
+          button.style.color=active?'#fff':'#35545a';
+          button.style.borderColor=active?'#087e75':'#d1e0e0';
+          button.style.boxShadow=active?'0 5px 14px rgba(8,126,117,.2)':'0 2px 6px rgba(20,50,55,.05)';
+          button.style.transform=active?'translateY(-1px)':'none';
+        });
+      };
+      animationPanel.onclick=function(event){
+        var button=event.target&&event.target.closest?event.target.closest('.case-anim-tab'):null;
+        if(button&&animationPanel.contains(button)) showAnimation(Number(button.getAttribute('data-case-anim')||0));
+      };
+      showAnimation(0);
+    }
+    window._bookReady=true;
+    return;
+  }
   /* 指导书 */
   $('panel-guide').innerHTML=
    '<div class="book">'+
