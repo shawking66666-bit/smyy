@@ -1,5 +1,4 @@
-import { createUuid } from '@/utils/uuid'
-/**
+﻿/**
  * 「题目分析」通道的状态机
  *
  * 职责边界：
@@ -20,14 +19,23 @@ import { createUuid } from '@/utils/uuid'
 import { ApiError, USER_ID_KEY, getAccessToken } from '@/api/http'
 import { AGENT_ID } from '@/config'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
-import {
-  deleteAttachment,
-  listAttachments,
-  precheckFiles,
-  uploadAttachment,
-} from '@/api/attachment'
-import { parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import { generatePreviewImage } from '@/api/previewImage'
+import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
+import { listSessions } from '@/api/session'
+import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import type { AguiEvent, AguiInterrupt, AguiMessage, AguiResumeItem } from '@/types/agui'
 import { fetchAguiEventWatermark, followAguiEvents } from '@/api/aguiEvents'
+import { registerInterrupts } from '@/api/formInterrupt'
+import {
+  humanizeFailure,
+  isUnresolvedInterruptsError,
+  pendingInterruptIds,
+  releaseInterrupts,
+  releasePendingInterrupts,
+  resumeCoveringAll,
+} from '@/api/interruptRelease'
+import { subscribeSessionActivity } from '@/stores/notifyStream'
+import { rebuildPendingGate } from '@/utils/analysis/gateRebuild'
 import {
   flattenArtifacts,
   findArtifactByTail,
@@ -37,6 +45,8 @@ import {
   runProblemAnalysis,
 } from '@/api/analysisRun'
 import { isPlaceholderTask, normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
+import { judgeSessionUsable, markFreshThread } from '@/utils/analysis/sessionProbe'
+import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 /**
  * 实时对话通道（本轮新增）。
@@ -76,7 +86,7 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/types/analysis'
-import type { GateSpec, GateValues } from '@/utils/analysis/gate'
+import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 
@@ -235,7 +245,11 @@ function writeThreadMap(map: Record<string, string>): void {
 
 /** 前缀必须是 main-：后端按它识别「前端新建的会话」 */
 function newThreadId(): string {
-  return `main-${createUuid()}`
+  const id = `main-${createUuid()}`
+  /* 记进白名单：这会话后端还没登记（登记发生在第一次 run 被处理时），
+     会话探活要跳过列表判定，免得把它误判成「不是我的会话」而白换一条 */
+  markFreshThread(id)
+  return id
 }
 
 function threadOf(caseId: string): string {
@@ -668,20 +682,35 @@ const sessionReady = new Set<string>()
 const sessionMissing = (s: string): boolean => s.includes('会话不存在')
 
 /**
- * 这个会话到底属不属于当前登录用户。
+ * 这座会话**现在还能不能接着用**：归属是我的 + 没被删过，两件事一起问。
  *
  * 不能用「run 成功」代替：READY run 落在别人的会话上时后端只告警不报错
  * （SessionOwnerService 保留原 owner），run 会照常 200，附件却必然 404。
- * 只有附件接口能如实回答归属问题，所以列表探一次（与上传同一条校验）。
+ *
+ * **为什么不用附件接口探**（2026-10-13 修）：删除会话**不删归属行** ——
+ * `AgentRuntimeService.clearSession` 第一步就是 `markDeleted`，只置墓碑
+ * `deleted_at`、保留整行；而归属校验 `SessionAccessGuard.requireSessionOwned`
+ * 走的是 `findByAgentIdAndSessionId` 派生查询（**不看墓碑**），owner 仍是本人
+ * ⇒ 放行、目录按路径算得出来 ⇒ 附件接口对一座已删会话照回 200（列表为空）。
+ * 于是探活把墓碑会话读成「可用」，紧接着的 run 被后端终态拒绝：
+ * `PlatformAguiRuntimeContextResolver` 第 2.2 步 `isDeletedBySession` → 410
+ * 「该会话已被删除，请新建会话」。用户看到的正是「删掉旧任务后，同一道题再输
+ * 一遍就报错、旧任务干扰新任务」——因为 caseId 由题面短哈希决定，同一道题的
+ * 会话键永远相同，映射表里那条墓碑会话被反复复用。
+ *
+ * 会话列表才是如实回答这个问题的接口：它按 `deleted_at IS NULL` 过滤
+ * （归档的用 includeArchived 一并取回，归档不算删）。列表里没有 = 已删或
+ * 从不是我的会话，两种都该换一条新的。
+ *
+ * 只按「别误换会话」的三种例外放行：本模块刚新建的（`freshThreads`，后端还没登记）、
+ * 列表请求本身失败（网络抖动 / 后端没起）。
  */
-async function sessionOwnedByMe(threadId: string): Promise<boolean> {
+async function sessionUsable(threadId: string): Promise<boolean> {
   try {
-    await listAttachments(AGENT_ID, threadId)
-    return true
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return false
-    // 其他错误（网络抖动 / 后端没起）不算「不是我的会话」，免得白换一个会话
-    return true
+    return judgeSessionUsable(await listSessions(AGENT_ID, true), threadId)
+  } catch {
+    // 网络抖动 / 后端没起：不算「不能用了」，免得白换一个会话
+    return judgeSessionUsable(null, threadId)
   }
 }
 
@@ -726,7 +755,12 @@ async function ensureSession(threadId: string): Promise<boolean> {
 }
 
 /**
- * 复用旧会话之前先确认归属；新会话没有 owner，不做额外探活。
+ * 复用旧会话之前先确认它**还能用**（是我的 + 没被删）；新会话不做额外探活。
+ *
+ * 为什么复用前要问这一句：会话键由题面短哈希决定，同一道题永远指向同一座会话；
+ * 而「删除任务」会把后端那座会话置墓碑。墓碑会话的归属行还在，光问归属问不出来
+ * （见 `sessionUsable` 的说明），结果就是删了旧任务再输同一道题时，run 被后端
+ * 终态拒绝（410）。这里问一次，判死就换一条全新的，用户无感。
  *
  * 返回值带 `rotated`：换过会话意味着旧会话里的 `@uploads/<存储名>` 引用全部作废
  * （会话是文件可见性的边界），调用方据此把已上传的附件搬进新会话。
@@ -736,7 +770,8 @@ async function ownedThreadForRun(
 ): Promise<{ threadId: string; rotated: boolean }> {
   const previous = readThreadMap()[caseId]
   const threadId = threadOf(caseId)
-  if (previous && !(await sessionOwnedByMe(threadId))) {
+  if (previous && !(await sessionUsable(threadId))) {
+    sessionReady.delete(threadId)
     return { threadId: rotateThread(caseId), rotated: true }
   }
   return { threadId, rotated: false }
@@ -783,14 +818,15 @@ async function carryUploaded(threadId: string): Promise<string[]> {
 }
 
 /**
- * 附件上路：先登记会话，确认这座会话是自己的，再上传。
+ * 附件上路：先确认会话能用，再登记，最后上传。
  *
  * 返回真正落地的 threadId 与没能传上去的原因（空数组表示都成了）。
  * 没有待上传附件、也没换过会话时直接返回，一次网络请求都不发 —— 老路径零额外调用。
  *
- * **为什么要换 threadId**：会话被别的账号登记过时（换账号后 localStorage
- * 残留的旧映射），本账号既传不了附件也读不到产物。这时换一座全新会话是
- * 唯一出路；换完本轮 run 也跑在新会话里，不会再往别人的会话里写东西。
+ * **为什么要换 threadId**：两种情形都只有换新会话这一条出路 ——
+ * ① 会话被别的账号登记过（换账号后 localStorage 残留的旧映射），本账号既传不了
+ *    附件也读不到产物；② 会话已被删除（墓碑，归属行还在，见 `sessionUsable`）。
+ * 换完本轮 run 也跑在新会话里，不会再往死会话里写东西。
  *
  * **换过会话的附件必须搬过来**（`rotated`）：`ownedThreadForRun` 只换了 id，
  * 早先传上去的那几个文件还在旧会话里 —— 不搬的话智能体看到的仍是「文件没有」。
@@ -804,30 +840,26 @@ async function prepareAttachments(
   const carryable = uploadedBlobs.home.size + uploadedBlobs.work.size
   /* 没待传的、也没有要搬的：老路径一次网络请求都不发 */
   if (!pending && !(rotated && carryable)) return { threadId, failed: [] }
-  /* ① 先把会话登记出来。新会话 owner 为空，这时探活必然 404，
-        所以必须先登记、再问归属。登记不了（后端没起 / 超时）就到此为止，
-        不能误判成「会话不属于我」而白换一座会话。 */
-  if (!(await ensureSession(threadId))) {
-    return { threadId, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
+  /* ① 先确认这座会话还能用（已删 / 别人的 → 换新会话，顺带把附件搬过去）。
+        `rotated` 的那条是 `ownedThreadForRun` 刚换出来的，不必重问。 */
+  let tid = threadId
+  let fresh = rotated
+  if (!fresh && !(await sessionUsable(tid))) {
+    sessionReady.delete(tid)
+    tid = rotateThread(caseId)
+    fresh = true
   }
-  /* ② 归属不对 → 换新会话（换账号后残留的旧映射只有这一条出路） */
-  if (!(await sessionOwnedByMe(threadId))) {
-    sessionReady.delete(threadId)
-    const fresh = rotateThread(caseId)
-    if (!(await ensureSession(fresh))) {
-      return { threadId: fresh, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
-    }
-    const moved = await carryUploaded(fresh)
-    return {
-      threadId: fresh,
-      failed: [...moved, ...(await uploadHeld('home', fresh)), ...(await uploadHeld('work', fresh))],
-    }
+  /* ② 把会话登记出来：登记发生在第一次 run 被处理时，而上传接口按 owner 校验，
+        没登记的会话必然 404。登记不了（后端没起 / 超时）就到此为止 ——
+        别把「后端没起来」误判成「会话不属于我」而白换一座会话。 */
+  if (!(await ensureSession(tid))) {
+    return { threadId: tid, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
   }
-  /* ③ 会话是自己的：换会话前已上传的那批补进当前会话 */
-  const moved = rotated ? await carryUploaded(threadId) : []
+  /* ③ 换过会话的那批文件先搬进新会话，再把本轮待传的传上去 */
+  const moved = fresh ? await carryUploaded(tid) : []
   return {
-    threadId,
-    failed: [...moved, ...(await uploadHeld('home', threadId)), ...(await uploadHeld('work', threadId))],
+    threadId: tid,
+    failed: [...moved, ...(await uploadHeld('home', tid)), ...(await uploadHeld('work', tid))],
   }
 }
 
@@ -925,6 +957,30 @@ const state = {
 interface GateSlot {
   spec: GateSpec
   resolve: (values: GateValues | null) => void
+  /**
+   * 转录重建出来的闸门（见 `gateRebuild.ts`）。
+   *
+   * 与 SSE 路径的根本差别：那条背后有一条本地 run 在 `await onGate`，`resolve`
+   * 一下它就顺着跑；**这条背后什么都没有** —— run 是后端自己唤醒的，前端连
+   * SSE 都没见过。所以提交时不能只 resolve，必须自己发一次 resume。
+   * 为 null / 缺省 = 正常的 SSE 闸门。
+   */
+  adopt?: AdoptedGate
+}
+
+/** 一张「从 transcript 重建来」的闸门：够 resume 一次所需的全部信息 */
+interface AdoptedGate {
+  threadId: string
+  /** 待续跑的那条 run；登记表里没有就是空串（此时没法替用户提交，要如实报错） */
+  runId: string
+  /** resume 用的中断 id（复合 id 优先，见 gateRebuild） */
+  interruptId: string
+  scope: 'global' | 'question'
+  qi: number
+  /** 收产物用的 caseId */
+  caseId: string
+  /** 去重键：同一个 toolCallId 只呈现一次 */
+  toolCallId: string
 }
 
 /** 取某个作用域当前的挂起闸门（没有返回 null） */
@@ -951,6 +1007,16 @@ function closeGate(scope: 'global' | 'question', qi: number, values: GateValues 
     const r = qRuns.get(qi)
     if (r) r.gate = null
   }
+  /* 转录重建的闸门：本地没有 promise 在等 —— 提交即由本模块**自己发一次 resume**。
+     取消也必须发一次（`status:'cancelled'`）：中断登记在后端框架的进程内存里，
+     不消费掉，这条会话之后**每一次** run 都会被平台拒（`Thread has unresolved interrupts…`）。
+     早先这里写的是「取消只把卡片撤掉，下一轮信号/补拉再扫回来」—— 那正是 2026-10-13
+     用户报的「一追问就报错、右栏却什么都没有」的来源：卡片撤掉了，中断还在。 */
+  if (slot.adopt) {
+    if (values) void resumeAdopted(slot.adopt, values)
+    else void releasePendingInterrupts(AGENT_ID, slot.adopt.threadId, slot.adopt.runId)
+    return
+  }
   slot.resolve(values)
 }
 
@@ -964,6 +1030,264 @@ function cancelGates(): void {
     if (!slot) continue
     r.gate = null
     slot.resolve(null)
+  }
+}
+
+/* ── 会话守望：把「后端自己唤醒出来的闸门」扫回对话区 ──────────────────────
+   移植自 kuaike 的 `notifyStream 订阅 + pollTranscript + detectPendingGate` 三件套
+   （见 `@/utils/analysis/gateRebuild` 的说明）。
+
+   为什么这条通道非有不可：闸门是 run 挂起时的瞬时态，而前端只订阅**自己发起**的
+   那条 SSE。本站点的分析 run 是站点点名发起的**一次性** run —— 流一收尾，后端后续
+   唤醒（子智能体完成 → wakeup 续跑 / 看门狗补投递）产生的闸门就**没有任何路径**
+   能到前端：用户看到的就是「对话区一片安静，怎么点都没反应」。
+   沙箱通道没这个问题（run 是用户自己发的，闸门走 SSE 就到），所以现状只有分析通道
+   （含单问深挖、自由问答）需要这一层。
+   ────────────────────────────────────────────────────────────────────────── */
+
+/** 正在盯的会话：threadId → 它属于哪一摊（决定结果落到 state 还是 qRuns） */
+interface WatchedSession {
+  threadId: string
+  scope: 'global' | 'question'
+  qi: number
+  caseId: string
+}
+
+const watched = new Map<string, WatchedSession>()
+/** 通知流订阅句柄（全应用单例连接，引用计数在 notifyStream 里管） */
+let notifyUnsub: (() => void) | null = null
+let visibilityBound = false
+/** 已呈现过的闸门：threadId → toolCallId（避免每轮信号重复弹同一张卡） */
+const shownGates = new Map<string, string>()
+/**
+ * 「死条目」计数：threadId → 连续几轮「登记表上有未决中断，但转录里找不出可呈现的挂起表单」。
+ *
+ * 这种中断是后端框架内存里的孤魂：这条会话之后**每一次** run 都会被平台拒
+ * （`Thread has unresolved interrupts…`），而前端根本拿不出卡片让用户答。
+ * 连数两轮才动手，是防「转录刚落盘、登记已写入」的时序抖动误伤真卡片。
+ */
+const staleRounds = new Map<string, number>()
+/** 重建去重：上一次还在飞时跳过本轮，别把 transcript / 登记表打爆 */
+let rebuildBusy = false
+
+function ensureWatchPlumbing(): void {
+  if (!notifyUnsub) {
+    notifyUnsub = subscribeSessionActivity((a) => {
+      if (!watched.has(a.sessionId)) return
+      void rebuildGateFor(a.sessionId)
+    })
+  }
+  if (!visibilityBound && typeof document !== 'undefined') {
+    visibilityBound = true
+    /* kuaike 的 visibilitychange 补拉：轮询在 `document.hidden` 时一律让路，
+       切回可见却不补一次的话，后台唤醒的闸门会一直看不到（用户切回来只看到
+       一片「还在等」）。这里对所有在盯的会话各补扫一次。 */
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return
+      for (const threadId of [...watched.keys()]) void rebuildGateFor(threadId)
+    })
+  }
+}
+
+/**
+ * 开始盯一个会话。各条发起通路在**拿到真正落地的 threadId 之后**调它。
+ *
+ * 幂等：同一个 threadId 重复登记只覆盖归属信息。
+ */
+export function watchSession(
+  threadId: string,
+  scope: 'global' | 'question',
+  qi: number,
+  caseId: string,
+): void {
+  if (!threadId || !caseId) return
+  watched.set(threadId, { threadId, scope, qi, caseId })
+  ensureWatchPlumbing()
+}
+
+/** 停止盯（缺省=全部停止）。任务被清掉时必须调，否则会一直拉着一条 SSE 连接 */
+export function unwatchSession(threadId?: string): void {
+  if (threadId) watched.delete(threadId)
+  else watched.clear()
+  if (!watched.size && notifyUnsub) {
+    notifyUnsub()
+    notifyUnsub = null
+  }
+}
+
+/**
+ * 重扫一个会话，把挂起的闸门呈现到对话区。
+ *
+ * 三条护栏：
+ *   ① 本地正有一条 run 在等闸门（SSE 路径已经画过了）→ 让路，别抢；
+ *   ② 同一个 toolCallId 已经呈现过 → 跳过，否则每轮信号都会重弹同一张卡；
+ *   ③ 扫不到挂起闸门 → 把去重记录清掉（那张卡已被后端消解，允许下次重新呈现）。
+ *
+ * 自愈路径失败一律静默：下一轮信号 / 补拉会再来，不该为此打扰用户。
+ */
+async function rebuildGateFor(threadId: string): Promise<void> {
+  const target = watched.get(threadId)
+  if (!target || rebuildBusy) return
+  /* 本地正开着一条流（还没进入等产物阶段）→ 它自己会把闸门走 SSE 画出来，让路。
+     注意「等产物」不算忙：那段可能长达十几分钟，而后端这时是空闲的，闸门正可能在这时冒出来 */
+  if (state.status === 'running' && !state.harvesting) return
+  const occupied = target.scope === 'global' ? state.gate : qRuns.get(target.qi)?.gate ?? null
+  if (occupied) return
+  rebuildBusy = true
+  try {
+    const pending = await rebuildPendingGate(AGENT_ID, threadId)
+    if (!pending) {
+      shownGates.delete(threadId)
+      /* 转录里没有可呈现的挂起表单，而登记表上还压着未决中断 ⇒ 后端框架内存里的
+         **死条目**：前端画不出卡片（用户没得答），它却让这条会话之后每一次 run 都被
+         平台拒掉 —— 用户看到的就是「右栏什么都没有，一追问就报 unresolved」。
+         连数两轮再动手（见 staleRounds 的说明），确认不是转录时序抖动。 */
+      const stale = await pendingInterruptIds(AGENT_ID, threadId)
+      if (!stale.length) {
+        staleRounds.delete(threadId)
+        return
+      }
+      const rounds = (staleRounds.get(threadId) ?? 0) + 1
+      if (rounds < 2) {
+        staleRounds.set(threadId, rounds)
+        return
+      }
+      staleRounds.delete(threadId)
+      await releaseInterrupts(AGENT_ID, threadId, '', stale)
+      return
+    }
+    staleRounds.delete(threadId)
+    if (shownGates.get(threadId) === pending.toolCallId) return
+    shownGates.set(threadId, pending.toolCallId)
+    const slot: GateSlot = {
+      spec: pending.spec,
+      /* 本地没有 waiter —— resolve 只是占位，真正的续跑走 adopt → resumeAdopted */
+      resolve: () => {},
+      adopt: {
+        threadId,
+        runId: pending.runId,
+        interruptId: pending.interruptId,
+        scope: target.scope,
+        qi: target.qi,
+        caseId: target.caseId,
+        toolCallId: pending.toolCallId,
+      },
+    }
+    if (target.scope === 'global') state.gate = slot
+    else {
+      const r = qRuns.get(target.qi)
+      if (r) r.gate = slot
+    }
+  } catch {
+    /* 自愈失败不打扰用户 */
+  } finally {
+    rebuildBusy = false
+  }
+}
+
+/** 「这一摊」的运行态（全局那一份 state / 单问那一份 qRuns）——两条通路共用的形状 */
+interface RunTarget {
+  status: AnalysisStatus
+  failure: string
+  skipped: boolean
+  startedAt: number
+  outcome: AnalysisOutcome | null
+}
+
+/** 按 adopt 的归属取运行态；取不到返回 null（那一问已被清掉） */
+function targetOf(a: AdoptedGate): RunTarget | null {
+  if (a.scope === 'global') return state
+  return qRuns.get(a.qi) ?? null
+}
+
+/**
+ * 提交一张**转录重建**的闸门 —— 自己发一次 resume 把那条 run 接着跑完。
+ *
+ * 与 SSE 路径的差别：那条有本地 run 在 `await onGate`，resolve 一下就顺着跑；
+ * 这条背后什么都没有，必须按登记表里的 (threadId, runId) 重新 POST。
+ *
+ * 跑完流之后同样要「等产物」（复用 harvestUntil）—— resume 只是把后半段跑起来，
+ * 产物照样可能再等十几分钟才落盘。
+ */
+async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> {
+  const target = targetOf(a)
+  if (!target) return
+  /* 登记表里没记 runId 就续不了（后端认 (threadId, runId) 这一对）——
+     如实报「提交失败」，别假装成功让用户白等 */
+  if (!a.runId) {
+    target.status = 'failed'
+    target.failure = '这张闸门没有可续跑的 runId（后端登记表缺记），无法提交；请刷新页面后重试'
+    return
+  }
+
+  target.status = 'running'
+  target.failure = ''
+  target.skipped = false
+  target.startedAt = Date.now()
+  const startedAt = target.startedAt
+  const liveBox = liveBegin()
+  const ctl = new AbortController()
+  let pending: AguiInterrupt[] = []
+  let streamErr = ''
+
+  try {
+    /* 线程上未必只有这一条未决中断（登记表回灌 / 超时重发都会留下第二条），而框架要求
+       `resume[]` 与未决集合**精确相等** —— 只答一条会被整体拒掉（`Thread has unresolved
+       interrupts…`，2026-10-13 用户报的就是这个）。所以先查回全量：要答的这条按用户填的
+       值 resolved，其余没有卡片可填的一并按 cancelled 交掉；查不到就退回只答这一条。 */
+    const live = await pendingInterruptIds(AGENT_ID, a.threadId)
+    const res = await runAgui(
+      AGENT_ID,
+      {
+        threadId: a.threadId,
+        runId: a.runId,
+        messages: [],
+        resume: resumeCoveringAll(a.interruptId, live, gatePayload(values)),
+      },
+      ctl.signal,
+    )
+    await parseAguiStream(res, (ev) => {
+      liveFeed(ev, liveBox)
+      streamErr ||= runEventError(ev)
+      const forms = extractInterrupts(ev)
+      if (forms.length) pending = forms
+    }, ctl.signal)
+    liveClose(liveBox)
+
+    /* 平台把「拒绝」写在流里（HTTP 依旧 200、流也会正常收尾）：不认它的话，下面会去
+       傻等产物十几分钟，用户看到的就是「一直转圈，最后说没写产物」。 */
+    if (streamErr) {
+      target.status = 'failed'
+      target.failure = humanizeFailure(streamErr)
+      /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
+      if (isUnresolvedInterruptsError(streamErr)) {
+        void releasePendingInterrupts(AGENT_ID, a.threadId, a.runId)
+      }
+      return
+    }
+
+    /* 续跑又挂出一张新闸门（智能体常这么连着问）：登记好，交给守望层下一轮扫回来。
+       自己不再开 resume 循环 —— 嵌套两层的 await 链会把「谁在等谁」搅乱。 */
+    if (pending.length) {
+      await registerInterrupts(AGENT_ID, a.threadId, pending, a.runId).catch(() => {})
+      void rebuildGateFor(a.threadId)
+      return
+    }
+
+    const late = await harvestUntil(a.caseId, a.threadId, startedAt - 5000, () => target.skipped, (ev) =>
+      liveFeed(ev, liveBox),
+    )
+    if (late) {
+      target.outcome = late
+      settle(target, late)
+      return
+    }
+    target.status = 'failed'
+    target.failure = `等了 ${Math.round(HARVEST_WAIT_MS / 60000)} 分钟，智能体仍未把约定产物写进工作区（后台可能还在跑，可在产物浏览器里核对）`
+  } catch (e) {
+    liveClose(liveBox)
+    target.status = 'failed'
+    target.failure = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
   }
 }
 
@@ -1227,6 +1551,8 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
 
   const p = ownedThreadForRun(qref.caseId).then(async ({ threadId }) => {
     qThreadId = threadId
+    /* 单问是**独立会话**，守望要按它自己的 (threadId, caseId) 登记 */
+    watchSession(threadId, 'question', qi, qref.caseId)
     /* 单问是**独立会话**，全局那轮传上来的附件不在那里 —— 先把它传过去，
        否则这一条的提示词只能写「附件清单为空」，智能体读不到任何材料。
        （换过会话也一样：attachmentsForQuestion 从本地原始 File 重传，
@@ -1287,14 +1613,23 @@ export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
 }
 
 /* ==================================================================
-   自由问答（2026-10-09 新增）
+   对话区（2026-10-09 新增，2026-10-12 改为智能体全权驱动）
 
-   用户可以在对话区像跟 AI 聊天一样随口问一句 —— 但**只聊这道题**。
-   这条通路与 start / startQuestion 的区别只有一点：**不推进状态机、不要产物**，
-   所以它不碰 qRuns / state.outcome，只走「发一条消息 → 收流」这段。
+   用户在对话区说一句，就是**发给智能体的这一轮指令**。方向盘在智能体手里：
+   它可以只是回答，可以接着往下做（派子智能体、写产物、出论文），
+   也可以反过来发一张闸门（ui_form_advanced / ui_gate）问用户要一个决定。
 
-   分工：前端只做粗筛（utils/analysis/intent.ts 判「是不是题目相关」），
-   细筛在智能体侧 —— 它的 AGENTS.md 里那一节「意图路由」负责把无关话题挡回去。
+   所以这条通路的边界只剩两条：
+     · 不碰 qRuns / state.outcome —— 产物由智能体自己写进工作区，
+       站点不再替它规划「第几步该干什么」；
+     · 闸门走与读题同一个槽位（state.gate，桥接层按 gateOf('global',0) 渲染成卡片），
+       用户填完由 gateSubmit 把值送回这里 await 中的那条 run，按同一 (threadId, runId) 续跑。
+
+   与 start / startQuestion 的区别：那两条是「站点点名要一次分析」，
+   这一条只是「用户说了一句话」。
+
+   分工：前端不再做意图粗筛（判「是不是跑题」的那套同写死对话一起删掉了），
+   跑题与否由智能体自己按它的 AGENTS.md 意图路由处理。
    ================================================================== */
 
 export interface AskResult {
@@ -1307,33 +1642,45 @@ export interface AskResult {
 }
 
 /**
- * 随手一问的提示词。
+ * 对话区一句话的提示词（2026-10-12 重写）。
  *
- * 三句话必须写死，否则轻则答非所问、重则把流程带偏：
- *   ① 这是**随手一问**，不是流程推进 —— 别改 S0~S5 的状态机；
- *   ② **不要**发人工确认表单 —— 模型一发 ui_form_advanced，run 就会挂起等一张
- *      对话区根本没画出来的表，用户那边看着就是「问了一句卡住了」；
- *   ③ 无关话题一句话拒答拉回 —— 站点这一侧的粗筛宁可放过，细筛靠它。
+ * 旧版把这一句钉死成「随手一问、不许推进流程、不许发闸门」—— 那是「前端脚本掌方向盘」
+ * 时代的口径。现在方向盘交给智能体，用户说的每一句都是**这一轮的真实指令**：
+ * 它可以只是回答，也可以是「继续」，还可以反过来发一张闸门问用户。
+ *
+ * 仍然写死的只有两条，因为它们是站点这一侧的事实，不是流程约束：
+ *   · 本题的 case_id 与产物目录（它得知道在哪落文件）；
+ *   · 闸门是允许的 —— 前端会把表单画在右栏并等他填，填完他自己续跑。
  */
 function buildAskPrompt(ref: CaseRef, question: string): string {
   return [
-    '（站点对话区 · 随手一问）用户在流程之外问了一句，请直接回答。',
+    '（站点对话区 · 用户在对话里说的一句）',
     '',
-    '## 用户的问题',
+    '## 用户的话',
     question,
     '',
-    '## 这一问的边界',
-    '- 只回答与本题有关的内容：题面理解、数据分析、建模思路、假设与符号、代码与运行、论文写作。',
-    '- 与本题无关的话题，用一句话礼貌拒答并把话题拉回本题，**不要展开**。',
-    '- 这是**随手一问**，不是流程推进：不要改动 S0~S5 的状态机，也不要推进阶段。',
-    '- **不要**发起人工确认表单（`ui_form_advanced` / `ui_gate`）—— 需要用户拍板的事留给流程里的闸门。',
-    '- 回答简洁，能用短列表就别写长段落。',
-    `- 本题 case_id：\`${ref.caseId}\`；你的会话空间里产物在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
+    '## 这一轮的边界',
+    '- 按你自己的判断处理这一句：他在问就回答；他让你继续就继续做（派子智能体、写产物、出论文都行）；',
+    '  需要他拍板的事，就按平台规范发闸门（`ui_form_advanced` / `ui_gate`），站点会把表单画在右栏并等他提交。',
+    '- 只谈与本题有关的内容。与本题无关的话题一句话带过，把话题拉回本题，**不要展开**。',
+    '- 回答简洁：能用短列表就别写长段落。',
+    `- 本题 case_id：\`${ref.caseId}\`；产物落在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
   ].join('\n')
 }
 
 /**
- * 把用户随口问的一句交给智能体，答案实时画进对话区。
+ * 一次对话最多允许几张闸门 —— 与读题那条链路同口径，防止模型来回问个不停。
+ * 超了不静默放弃，而是把原因写在 note 里如实告诉用户。
+ */
+const ASK_MAX_GATES = 6
+
+/**
+ * 把用户在对话区说的一句交给智能体，它说的话、思考、工具调用实时画进这条气泡。
+ *
+ * 闸门也在这里收：智能体全权驱动之后，「问你一件事」就是它发闸门的方式。
+ * 表单交给桥接层画（同一个 state.gate 槽位），用户在右栏填完 → gateSubmit
+ * → 这里的 promise resolve → 按同一 (threadId, runId) 续跑，事件继续喂给
+ * liveFeed，所以对话区里始终是同一条气泡、同一段实时输出。
  *
  * 返回而不是抛错 —— 调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，
  * 不让一次网络抖动把整页弄崩。
@@ -1345,22 +1692,63 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   /* 同一会话同一时刻只允许一个活跃 run（后端并发守卫，被拒时是
      HTTP 200 + 流里的 RAW error）。但「忙」只算**流真的开着**的时候 ——
      「流已关、还在等产物落盘」（harvesting）时后端是空闲的，而那段等待可能长达
-     十几分钟；把它一并算忙的话，用户整个分析期都问不了话，自由对话就形同虚设。 */
+     十几分钟；把它一并算忙的话，用户整个分析期都问不了话，对话就形同虚设。 */
   const streaming =
-    (!!state.inflight && !state.harvesting) ||
+    state.status === 'running' && !state.harvesting ||
     [...qRuns.values()].some((r) => !!r.inflight && !r.harvesting)
   if (streaming) {
-    return { ok: false, text: '', note: '智能体正在回话，等它说完再问这一句' }
+    return { ok: false, text: '', note: '智能体正在回话，等它说完再发这一句' }
   }
 
   const threadId = threadOf(ref.caseId)
   const runId = `ask-${createUuid()}`
-  /* 这一轮的宿主容器：话题答案就画在这条气泡里（与读题/深挖气泡同一套实时渲染） */
+  /* 自由问答落在**当前那一摊**上（全局 / 某一问），守望要按同一摊登记，
+     否则它扫回来的闸门会画到另一摊的卡片槽里。 */
+  const sc = state.scope
+  const askIsQuestion = sc.kind === 'question'
+  watchSession(
+    threadId,
+    askIsQuestion ? 'question' : 'global',
+    askIsQuestion ? sc.qi : 0,
+    askIsQuestion ? questionCaseId(ref.caseId, sc.qi) : ref.caseId,
+  )
+  /* 这一轮的宿主容器：答案就画在这条气泡里（与读题气泡同一套实时渲染） */
   const liveBox = liveBegin()
 
   let out = ''
   let streamError = ''
+  let interrupted = false
+  let pending: AguiInterrupt[] = []
+  let finished = false
+  /* 本函数自己挂上的那个闸门槽（收尾时要放掉，否则 promise 永远挂着）。
+     用盒子装一层：TS 的控制流分析看不见闭包里的赋值，直接用变量会让收尾那段被窄化成 never */
+  const slotRef: { current: GateSlot | null } = { current: null }
   const ctl = new AbortController()
+
+  /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
+  const handle = (ev: AguiEvent): void => {
+    liveFeed(ev, liveBox)
+    const type = String(ev['type'] ?? '')
+    if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
+      const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
+      if (delta) out += delta
+    }
+    if (type === 'RUN_FINISHED') {
+      finished = true
+      const outcome = ev['outcome']
+      if (outcome && typeof outcome === 'object' && (outcome as Record<string, unknown>)['type'] === 'interrupt') {
+        interrupted = true
+      }
+    }
+    /* 闸门也可能不靠 RUN_FINISHED 带出来（老版本事件形状不同），单独认一次 */
+    const forms = extractInterrupts(ev)
+    if (forms.length) {
+      pending = forms
+      interrupted = true
+    }
+    streamError ||= runEventError(ev)
+  }
+
   try {
     const res = await runAgui(
       AGENT_ID,
@@ -1371,26 +1759,83 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
       },
       ctl.signal,
     )
-    await parseAguiStream(
-      res,
-      (ev) => {
-        liveFeed(ev, liveBox)
-        const type = String(ev['type'] ?? '')
-        if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
-          const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
-          if (delta) out += delta
-        }
-        streamError ||= runEventError(ev)
-      },
-      ctl.signal,
-    )
+    await parseAguiStream(res, handle, ctl.signal)
+
+    /* ── 闸门：这一轮里智能体反过来问用户一件事 ────────────────────────────
+       平台把表单做成 external 工具：模型一调，run 就停在 RUN_FINISHED(interrupt)。
+       与读题那条链路共用 state.gate 槽位（桥接层按 gateOf('global',0) 画卡），
+       用户填完 → gateSubmit → resolve → 本函数按同一 (threadId, runId) 续跑。 */
+    let gates = 0
+    /* 不提交就离开闸门时，必须把中断消费掉 —— 详见 @/api/interruptRelease 的说明：
+       留在后端框架的内存里，这条会话之后**每一次** run 都会被平台拒掉。 */
+    const releasePending = async (): Promise<void> => {
+      if (!pending.length) return
+      const ids = pending.map((it) => (it.id || it.interruptId || '').trim()).filter(Boolean)
+      pending = []
+      await releaseInterrupts(AGENT_ID, threadId, runId, ids)
+    }
+    while (interrupted && finished && !streamError && !ctl.signal.aborted) {
+      if (gates >= ASK_MAX_GATES) {
+        streamError = `连续 ${ASK_MAX_GATES} 次人工确认仍未结束，已停止等待`
+        await releasePending()
+        break
+      }
+      gates += 1
+      const spec = gateFromInterrupts(pending)
+      if (!spec) {
+        /* 认不出来的闸门不能假装已处理 —— 否则这条 run 会永远挂着、气泡一直转圈 */
+        streamError = '智能体要人工确认，但没给出可填写的表单'
+        await releasePending()
+        break
+      }
+      const values = await new Promise<GateValues | null>((resolve) => {
+        slotRef.current = { spec, resolve }
+        state.gate = slotRef.current
+      })
+      if (!values) {
+        streamError = '你取消了这次确认'
+        await releasePending()
+        break
+      }
+      const resume: AguiResumeItem[] = pending
+        .map((it) => ({
+          interruptId: (it.id || it.interruptId || '').trim(),
+          status: 'resolved' as const,
+          payload: gatePayload(values),
+        }))
+        .filter((r) => !!r.interruptId)
+      interrupted = false
+      pending = []
+      finished = false
+      const next = await runAgui(
+        AGENT_ID,
+        { threadId, runId, messages: [], resume },
+        ctl.signal,
+      )
+      await parseAguiStream(next, handle, ctl.signal)
+    }
+
     liveClose(liveBox)
-    if (streamError) return { ok: false, text: out, note: streamError }
-    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话（可能被并发守卫拒绝，稍后再问一次）' }
+    if (streamError) {
+      /* 被「未决中断」拒掉时顺手清一次 —— 用户重发就能过（失败只是回到原样，不更糟） */
+      if (isUnresolvedInterruptsError(streamError)) {
+        void releasePendingInterrupts(AGENT_ID, threadId, runId)
+      }
+      return { ok: false, text: out, note: humanizeFailure(streamError) }
+    }
+    if (interrupted) return { ok: false, text: out, note: '智能体需要人工确认，但这次确认没有完成' }
+    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话（可能被并发守卫拒绝，稍后再发一次）' }
     return { ok: true, text: out, note: '' }
   } catch (e) {
     liveClose(liveBox)
-    return { ok: false, text: out, note: e instanceof Error ? e.message : '调用失败' }
+    return { ok: false, text: out, note: humanizeFailure(e instanceof Error ? e.message : '调用失败') }
+  } finally {
+    /* 半路抛错 / 被取消时槽位可能还挂着 —— 放掉它，别让页面停留在「等你填表」 */
+    const held = slotRef.current
+    if (held && state.gate === held) {
+      state.gate = null
+      held.resolve(null)
+    }
   }
 }
 
@@ -1642,6 +2087,43 @@ export function setThreadLandedSink(fn: ((caseId: string, threadId: string) => v
 }
 
 /**
+ * 由题面拼出封面图的提示词。
+ *
+ * 只取标题 + 题面开头一小段：出图模型对长文不敏感，塞整篇题面只会让画面跑偏；
+ * 结尾那几句风格约束是统一观感的（站点首页的案例卡都是这个调性）。
+ */
+function coverPrompt(ref: CaseRef): string {
+  const title = (ref.title || '').trim()
+  const brief = (ref.text || '').replace(/\s+/g, ' ').trim().slice(0, 300)
+  return [
+    '为数学建模案例生成一张横向预览封面插画。',
+    title ? `案例标题：${title}` : '',
+    brief ? `题面要点：${brief}` : '',
+    '风格：简约、理性、有学术科技感；扁平插画；浅色背景；主体居中并留白；画面中不要出现任何文字。',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * 让**后端直接出图**并落盘到本会话的 `artifacts/`（不经智能体，见 `PreviewImageController`）。
+ *
+ * 两个刻意的选择：
+ *  ① **不 await、失败只 warn**：出图是几十秒的慢请求，还可能因余额/渠道失败；
+ *     绝不能让它拖住解题主流程，更不能把失败算成"分析失败"。
+ *  ② **落盘位置由后端决定**：这里只把返回的 `path` 记在 console，产物卡刷新时自然能看到。
+ */
+async function requestPreviewCover(threadId: string, ref: CaseRef): Promise<void> {
+  if (!AGENT_ID || !threadId) return
+  try {
+    const got = await generatePreviewImage(AGENT_ID, threadId, coverPrompt(ref))
+    console.info('[preview-cover] 已生成：', got.path, `（${got.size} 字节）`)
+  } catch (e: unknown) {
+    console.warn('[preview-cover] 生成失败（不影响解题）：', e instanceof Error ? e.message : e)
+  }
+}
+
+/**
  * 发起一次分析（幂等）。
  *
  * - 同一道题已经有结果 → 什么都不做
@@ -1679,6 +2161,8 @@ export function start(c: CaseRef): Promise<void> {
       /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
       onThreadLanded?.(c.caseId, prep.threadId)
+      /* 会话一旦落地就盯上：流收尾之后，后端唤醒产生的闸门只能靠守望层扫回来 */
+      watchSession(prep.threadId, 'global', 0, c.caseId)
       if (prep.failed.length) state.attachFailure = prep.failed.join('；')
       const withAtt: CaseRef = {
         ...c,
@@ -1688,6 +2172,9 @@ export function start(c: CaseRef): Promise<void> {
       /* 记下这一轮真正带出去的附件 —— 之后在工作台里补传的就能据此认出「本轮读不到」 */
       state.sentIds = withAtt.attachments.filter((a) => a.uploaded).map((a) => a.attachment_id)
       state.lateIds = []
+      /* 附件与题面都到位了 —— 顺手让后端直接出一张封面图落进本会话的 artifacts/。
+         必须 fire-and-forget：它慢且可能失败，但绝不能拖住/拖垮下面的解题主流程。 */
+      void requestPreviewCover(prep.threadId, withAtt)
       return runProblemAnalysis(buildRequest(withAtt), {
         /* 会话可能刚被换过（旧 threadId 属于别的账号）——用真正落地的那个，
            否则 run 又落回别人的会话，产物本账号读不到 */
@@ -1756,6 +2243,14 @@ export function start(c: CaseRef): Promise<void> {
  * 由调用方决定是否重跑。
  */
 export async function reuse(c: CaseRef): Promise<boolean> {
+  /* 进工作台就先盯上这个会话（幂等）。
+     为什么放在最前面而不是「有产物才盯」：刷新后本地没有任何 run 在跑，而后台可能
+     正挂着一张闸门 —— 这时候**恰恰没有产物**，若等产物才登记就永远扫不到它。
+     这条通路自己不发 run，守望层只是借它知道「该盯哪个会话」。 */
+  const reuseThread = threadOf(c.caseId)
+  watchSession(reuseThread, 'global', 0, c.caseId)
+  void rebuildGateFor(reuseThread)
+
   if (state.status === 'running') return false
   /* 用户点了重跑：会话里的旧产物是上一轮留下的，接回来就等于没重跑 */
   if (state.reuseBlocked) {
@@ -1846,6 +2341,8 @@ export function resetRuns(): void {
   state.scope = { kind: 'global', qi: 0 }
   state.sentIds = []
   state.lateIds = []
+  /* 停止守望：不进工作台就不该再拉着那条通知流连接（切回来时 reuse/start 会重新登记） */
+  unwatchSession()
 }
 
 /* ── 取内容 ─────────────────────────────────────────────────────────────── */

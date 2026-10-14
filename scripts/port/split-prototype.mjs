@@ -30,7 +30,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 
-const SRC = 'E:/数模演易/数模演易原型v2.html'
+const SRC = path.resolve(import.meta.dirname, '../../../数模演易原型v2.html')
 const OUT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
 
 // ── 词法扫描：跳过非代码片段 ────────────────────────────────────────────────

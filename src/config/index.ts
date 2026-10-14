@@ -40,19 +40,18 @@ export const AGENT_ID: string =
   agentIdFromName(AGENT_NAME)
 
 /**
- * 「数模动画生成助手」—— 独立动画智能体（与解答助手并行的另一条通道）。
+ * ⚠ **没有第二个 agentId**（2026-10-13）。
  *
- * 解答助手跑 S1 时，站点**同时**把它叫起来做可视化演示：它自带完整动画流水线
- * （盘点 → scene_map → 渲染分档 HTML → 静态验收），产物落它自己会话的
- * `animation/*.html`，站点边跑边收，做到「解答到哪一步，右边就出哪一步的演示」。
- * agentId 推导与 AGENT_ID 同一套算法，同样允许 .env.local 覆盖。
+ * 曾经有个 `ANIM_AGENT_ID` 指向独立的「数模动画生成助手」，与解答助手并行跑动画。
+ * 现役 java 后端里那个 agent **不存在**（10-10 按「合并进解答助手」口径移出），
+ * 于是动画链路必然 404：`Agent not found: bfd1e86e-1cff-3219-b78b-be072dab8845`。
+ *
+ * 现在的口径：**S1（分析）/ S2（动画）/ S3（代码）都是同一个 `AGENT_ID`、
+ * 同一条会话**（会话键→threadId 见 `stores/analysis` 的 `threadIdOf`），
+ * 动画能力在解答助手的 `skills/mm-2-*`。所以这里不再有任何动画专用 agentId，
+ * `.env.local` 里的 `VITE_SMYY_ANIM_AGENT_NAME` / `VITE_SMYY_ANIM_AGENT_ID`
+ * 也已作废 —— 别再按名字推导第二个 agent 了。
  */
-export const ANIM_AGENT_NAME: string =
-  (import.meta.env.VITE_SMYY_ANIM_AGENT_NAME as string | undefined)?.trim() || '数模动画生成助手'
-
-export const ANIM_AGENT_ID: string =
-  (import.meta.env.VITE_SMYY_ANIM_AGENT_ID as string | undefined)?.trim() ||
-  agentIdFromName(ANIM_AGENT_NAME)
 
 /** 产物树轮询间隔（ms）。0 = 不轮询，仅 run 结束或手动刷新时拉一次 */
 export const ARTIFACTS_POLL_MS = Number(import.meta.env.VITE_SANDBOX_ARTIFACTS_POLL || 0)

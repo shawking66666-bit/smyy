@@ -1,5 +1,4 @@
-import { createUuid } from '@/utils/uuid'
-/**
+﻿/**
  * 赛题 → 会话 / run 的登记处 —— 「一道赛题 = 一个会话 = 一个环境」的落地件
  *
  * 这是全模块最容易被做错、也最不能省的一件：
@@ -14,6 +13,7 @@ import { createUuid } from '@/utils/uuid'
  *     智能体就读不到 S1 落盘的分析产物
  */
 
+import { createUuid } from '@/utils/uuid'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 

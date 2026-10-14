@@ -10,7 +10,7 @@ description: 对已渲染的分档动画 HTML 做静态验收（占位符、内�
 ## 一、静态验收（自动）
 
 ```
-<RUN> "<MM2_ACCEPT>/check_animation.py" --animation "<运行态根>/<自身会话目录>/animation" --out "<运行态根>/<自身会话目录>/qa/qa_animation.json"
+<RUN> "<MM2_ACCEPT>/check_animation.py" --animation "<运行态根>/<自身会话目录>/artifacts/<case_id>/animation" --out "<运行态根>/<自身会话目录>/artifacts/<case_id>/qa/qa_animation.json"
 ```
 
 - 两个值的探测方法见 `mm-0-路径与会话隔离` 第四节（用 `glob_files`／`list_files`，不要依赖 shell 命令）。
@@ -32,7 +32,7 @@ description: 对已渲染的分档动画 HTML 做静态验收（占位符、内�
 
 ## 二、人工确认清单（转给用户，不要代答）
 
-在交付前把这份清单原样给用户，请其打开 `animation/01_*.html` 逐项确认：
+在交付前把这份清单原样给用户，请其打开 `artifacts/<case_id>/animation/01_*.html` 逐项确认：
 
 1. 逐幕翻页是否正常，`自动讲解` 是否按拍露出、`重播` 是否复位；
 2. 顶栏分档切换能否在各问之间跳转且当前档高亮正确；
@@ -41,10 +41,10 @@ description: 对已渲染的分档动画 HTML 做静态验收（占位符、内�
 5. 手机宽度（约 375px）下是否无裁切、无横向滚动条；
 6. 内容层面：有没有把示意数字当成实测结论、缺数据处是否已标注。
 
-用户确认后把结论写进 `qa/qa_animation.json`（追加 `human_review` 段），未确认前状态只能是 `ANIMATION_REVIEW_PENDING`。
+用户确认后把结论写进 `artifacts/<case_id>/qa/qa_animation.json`（追加 `human_review` 段），未确认前状态只能是 `ANIMATION_REVIEW_PENDING`。
 
 ## 三、状态与汇报
 
 - 验收结果按 `mm-0-产物交接协议` 回报：`status=COMPLETED` 仅当静态 0 FAIL **且**人工确认完成；否则 `PARTIAL`（静态过了、人工待确认）或 `BLOCKED`（有 FAIL 且 3 轮未修好）。
-- `artifacts` 必须含 `qa/qa_animation.json`；交付页 `animation/01_*.html` 一并登记。
+- `artifacts` 必须含 `artifacts/<case_id>/qa/qa_animation.json`；交付页 `artifacts/<case_id>/animation/01_*.html` 一并登记（均带自身会话目录前缀）。
 - 禁止在汇报里写"视觉验收通过""交互正常"之类未经确认的表述；`NOT_TESTED` 就是 `NOT_TESTED`。

@@ -312,7 +312,13 @@ export interface PrototypeAnimItem {
 }
 
 export interface PrototypeAnimationHooks {
-  /** 后台发起一次动画生成（幂等；解答开始时就由桥接层并行调用） */
+  /**
+   * 发起一次动画生成（幂等；进工作台、S1 跑通后由桥接层调用）。
+   *
+   * 2026-10-13 起是 **S2**：同一个智能体、S1 的同一条会话，先接回会话里已有的
+   * 动画产物，再等闸门 1（分析确认）被消费掉，最后才发请求。详见
+   * `@/stores/animation` 文件头的三条硬约束。
+   */
   start: (ref: CaseRef) => void
   /** 用会话里已有的动画产物接回（刷新后免重跑）；成功返回 true */
   reuse: (ref: CaseRef) => Promise<boolean>
@@ -335,6 +341,20 @@ export interface PrototypeAnimationHooks {
   onUpdate: (cb: () => void) => () => void
   /** 清掉结果（重新开始一道题时） */
   reset: () => void
+
+  /* ── 实时区（2026-10-13：浮窗里的进展明细）───────────────────────────────
+     与工作台对话区同构（见 PrototypeAnalysisHooks 的「实时对话通道」），
+     差别只有一条：**它不走全局「当前容器」**。
+
+     浮窗是**与对话区并发**的：`liveMount` 会把「下一轮 run 该画哪」改到浮窗里，
+     对话区那条流就被截了。所以这一组全是**显式容器**的口子 ——
+     core 只管留一个 `.lv-stream` 并把它交进来，画什么、什么时候画全在 store 里。 */
+
+  /** 把浮窗的实时区容器交进来（传 null 卸载）。登记之后事件流才认这个通道 */
+  liveAttach: (el: HTMLElement | null) => void
+  /** 增量刷新实时区（传容器，气泡重建后旧引用会失效）。
+   *  可见性不在这里管 —— 空着由 CSS `:empty` 收掉，JS 切 display 会有空窗。 */
+  liveRender: (el?: HTMLElement | null) => void
 }
 
 let animationHooks: PrototypeAnimationHooks | null = null
@@ -389,6 +409,16 @@ export interface PrototypeCodegenHooks {
   takeQuestion: (qi: number) => PrototypeCodePackage | null
   /** 清掉结果（重新开始一道题时） */
   reset: () => void
+
+  /* ── 实时区（2026-10-13：等待气泡里的进展明细）─────────────────────────────
+     与动画浮窗同一套口径（也不走全局「当前容器」），只多一个**问题号**：
+     代码通道是**按问**的，一问一条等待气泡，通道名得跟着问走，否则第二问的
+     事件会画进第一问那条（即将被 remove 的）气泡里。 */
+
+  /** 把第 qi 问等待气泡的实时区容器交进来（传 null 卸载） */
+  liveAttach: (qi: number, el: HTMLElement | null) => void
+  /** 增量刷新实时区（可见性由 CSS `:empty` 管，不在这里切 display） */
+  liveRender: (el?: HTMLElement | null) => void
 }
 
 let codegenHooks: PrototypeCodegenHooks | null = null

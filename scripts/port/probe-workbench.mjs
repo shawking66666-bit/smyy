@@ -30,14 +30,14 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18713 // 避开本机动态端口区（1024–15001）
-const BASE = process.argv[2] || 'http://localhost:5181'
+const BASE = process.argv[2] || 'http://127.0.0.1:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = 'E:/数模演易/outputs'
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 const PROBLEM_A = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'
 const PROBLEM_B = '某城市要在地铁沿线布置共享单车投放点，已知各站点日均需求与调度成本，求总成本最小的投放方案。'
@@ -54,6 +54,9 @@ function launch() {
       `--user-data-dir=${profile}`,
       '--no-first-run',
       '--no-default-browser-check',
+      /* 本机挂着系统代理（HTTP_PROXY），Chrome 继承后连 127.0.0.1 也走代理 ⇒
+         页面变 chrome-error://chromewebdata，所有断言一起灭。必须显式关掉。 */
+      '--no-proxy-server',
       '--disable-gpu',
       '--window-size=1440,1100',
       'about:blank',

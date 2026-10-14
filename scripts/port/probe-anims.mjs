@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18701 // 避开本机动态端口区（1024–15001）
-const ROOT = resolve('E:/数模演易/smyy/public/anims')
+const ROOT = resolve(import.meta.dirname, '../../public/anims')
 const MODS = [0, 1, 2, 3, 4]
 
 const profile = mkdtempSync(join(tmpdir(), 'cdp-anim-'))
