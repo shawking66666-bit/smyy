@@ -234,7 +234,7 @@ const sandboxBridgeCss = `
 /* ==================================================================
    S2 进度浮窗样式（本轮新增）
 
-   动画生成是**与对话并行**的：进度不能占用对话区、也不该打断当前步骤，
+   动画生成是**在后台跑**的：进度不能占用对话区、也不该打断当前步骤，
    所以放在右下角一个小浮窗里。与 .src-note 同理 —— 这些节点由 core.ts
    在运行时插入，放不进 Vue 的 scoped 样式。
 
@@ -722,7 +722,7 @@ core = core.replace(
     `  /* ~接入改动：新起一道题，把三条真实通道的上一题结果清掉（动画/代码是本题专属）*/\n` +
     `  realChannelsReset();\n` +
     `  /* ~接入改动：有真实通道的题目先读题再走流程；其余题目行为不变。\n` +
-    `     动画与对话并行跑（不阻塞对话），进度在右下角小浮窗里 */\n` +
+    `     动画在后台生成（不阻塞对话），进度在右下角小浮窗里 */\n` +
     `  analysisBoot(state.workTitle,!!fromDetail,function(){ thinking(doGlobal); animationBoot(); });\n}\n/* 第一层：全局分析（演示一） */`,
 )
 console.log('✅ 真实分析通道已接入（artBody / doGlobal / doAnalysis / doPicks / pushLab / startWork）')
@@ -1554,7 +1554,7 @@ core = core.replace(
   `  /* ~接入改动（2026-10-12）：进工作台只发**一条** run（智能体全权驱动）。\n` +
      `     过去这里 cb 里还要接着走（全局分析 / 题意确认 / 逐问分析）那套脚本，\n` +
     `     现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。\n` +
-    `     动画那条真通道照旧并行挂上（它是平台能力，不是对话）。 */\n` +
+    `     动画那条真通道照旧在后台挂上（它是平台能力，不是对话）。 */\n` +
     `  analysisBoot(state.workTitle,!!fromDetail,function(){ animationBoot(); });`,
 )
 console.log('\u2705 userTurn / msgHTML / sendInWork / startWork 已改道（对话只认后端事件流）')
@@ -2918,7 +2918,7 @@ function attachRerun(btn){
 /* ── S2 真实动画通道（非原型原码，本轮新增）───────────────────────────────
 
    把「分析 → 可视化演示」从**内置演示**换成分析动画智能体实时生成：
-   与对话并行跑（不阻塞当前步骤），右下角小浮窗报进度；生成完的每一档
+   在后台生成（不阻塞当前步骤），右下角小浮窗报进度；生成完的每一档
    登记进 ANIM_BANK，内容用 blob URL 挂 iframe（与全屏层同一隔离口径）。
 
    诚实性三条：
@@ -3028,7 +3028,7 @@ function animRealDrawerHTML(){
     var why=(!running&&A&&A.failureText)?(A.failureText()||''):'';
     return '<div class="card">'+head+'<span class="tag-c" style="font-size:11px">'+(running?'生成中':'未生成')+'</span></div>'+
       '<div class="card-b">'+
-        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>动画与对话并行生成，生成完会自动出现在这里</span></div></div>'+
+        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>动画在后台生成，完成一档就出现在这里</span></div></div>'+
         '<p class="src-note">这里的动画由分析动画智能体按本题题面生成，不是平台内置演示。'+(why?('这次没拿到：'+esc(why)+'。'):'')+'</p>'+
       '</div></div>';
   }
@@ -3103,7 +3103,7 @@ function animFloatRender(){
   if(st==='running'||st==='idle'){
     body='<div class="anf-h">正在生成分析动画</div>'+
       '<p class="anf-l">'+esc(line||'正在准备工作区…')+'</p>'+
-      '<p class="anf-n">动画与对话并行跑，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
+      '<p class="anf-n">动画在后台生成，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
       '<div class="run-acts"><button class="abtn gh anf-hide">先收起</button></div>';
   }else if(st==='failed'){
     body='<div class="anf-h">分析动画这次没有生成出来</div>'+
@@ -3158,7 +3158,7 @@ function animFloatWatch(){
 }
 
 /**
- * 进工作台后由 analysisBoot 的回调**并行**发起（对话不等它）。
+ * 进工作台后由 analysisBoot 的回调**在后台**发起（对话不等它）。
  *
  * 前置条件是 S1 真的跑通了：上游没有分析产物，动画无从谈起 —— 这时直接返回，
  * 内置演示照旧（不是失败，是设计）。

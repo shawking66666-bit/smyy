@@ -4,6 +4,7 @@ import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
 import io.agentscope.harness.agent.filesystem.model.ExecuteResponse;
+import io.agentscope.core.tool.Tool;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,7 +63,7 @@ public final class PlatformShellExecuteTool {
     /**
      * @param runtimeContext 框架注入的每轮运行上下文（非模型参数），可能为 null
      */
-    @io.agentscope.core.tool.Tool(
+    @Tool(
             name = "execute",
             description =
                     "Execute a shell command. Use for git, npm, build, test, and other terminal"

@@ -1725,13 +1725,13 @@ export function startWork(title,fromDetail){
   /* ~接入改动：新起一道题，把三条真实通道的上一题结果清掉（动画/代码是本题专属）*/
   realChannelsReset();
   /* ~接入改动：有真实通道的题目先读题再走流程；其余题目行为不变。
-     动画与对话并行跑（不阻塞对话），进度在右下角小浮窗里 */
+     动画在后台生成（不阻塞对话），进度在右下角小浮窗里 */
   /* ~接入改动（2026-10-12）：进工作台只发**一条** run（智能体全权驱动）。
      过去这里 cb 里还要接着走（全局分析 / 题意确认 / 逐问分析）那套脚本，
      现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。 */
-  /* ~接入改动（2026-10-13）：动画通道与解答**同时**叫起来 —— 原来挂在
+  /* ~接入改动（2026-10-13）：动画通道与解答**一起**叫起来 —— 原来挂在
      analysisBoot 的 cb 里，那是「分析跑完才接动画」，与用户定版的「解答开跑
-     就并行跑动画」相反。analysisFromDetail 要先记下：animationBoot 取题面
+     就在后台跑动画」相反。analysisFromDetail 要先记下：animationBoot 取题面
      用的是这个模块变量，analysisBoot 自己也会再设一遍（同一个值，无害）。 */
   analysisFromDetail=!!fromDetail;
   animationBoot();
@@ -3288,7 +3288,7 @@ function attachRerun(btn){
   catch(e){ toast(e&&e.message?e.message:'现在还不能重跑',IC_WARN); return; }
   if(btn){ btn.disabled=true; btn.textContent='已重新发起…'; }
   toast('重新分析已开始，这次会带上刚上传的附件',IC_OK);
-  /* ~接入改动（2026-10-13）：动画通道不再在这里重新叫起 —— 它从开题起就并行
+  /* ~接入改动（2026-10-13）：动画通道不再在这里重新叫起 —— 它从开题起就在后台
      跑着，右栏「演示」面板有自己的轮询；重跑想刷新演示用面板里的「重试」。 */
   analysisBoot(state.workTitle,!!analysisFromDetail,function(){});
 }
@@ -3296,7 +3296,7 @@ function attachRerun(btn){
 /* ── S2 真实动画通道（非原型原码，本轮新增）───────────────────────────────
 
    把「分析 → 可视化演示」从**内置演示**换成分析动画智能体实时生成：
-   与对话并行跑（不阻塞当前步骤），右下角小浮窗报进度；生成完的每一档
+   在后台生成（不阻塞当前步骤），右下角小浮窗报进度；生成完的每一档
    登记进 ANIM_BANK，内容用 blob URL 挂 iframe（与全屏层同一隔离口径）。
 
    诚实性三条：
@@ -3318,7 +3318,7 @@ var ANIM_FLOAT_ARMED=false;
 function animRealActive(){ return ANIM_REAL_ON; }
 
 /** 已就绪的真实档位；未就绪返回空数组。
- *  ~并行改动：running 期间也返回**已收到**的档位 —— 右栏「出到哪档看到哪档」，
+ *  ~后台改动：running 期间也返回**已收到**的档位 —— 右栏「出到哪档看到哪档」，
  *  不用等整条流水线收工（完成判据在通道里，是验收产物落盘）。 */
 function animRealItems(){
   var A=getAnimationHooks();
@@ -3411,7 +3411,7 @@ function animRealDrawerHTML(){
     var why=(!running&&A&&A.failureText)?(A.failureText()||''):'';
     return '<div class="card">'+head+'<span class="tag-c" style="font-size:11px">'+(running?'生成中':'未生成')+'</span></div>'+
       '<div class="card-b">'+
-        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>动画与对话并行生成，生成完会自动出现在这里</span></div></div>'+
+        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>动画在后台生成，完成一档就出现在这里</span></div></div>'+
         '<p class="src-note">这里的动画由分析动画智能体按本题题面生成，不是平台内置演示。'+(why?('这次没拿到：'+esc(why)+'。'):'')+'</p>'+
       '</div></div>';
   }
@@ -3486,7 +3486,7 @@ function animFloatRender(){
   if(st==='running'||st==='idle'){
     body='<div class="anf-h">正在生成分析动画</div>'+
       '<p class="anf-l">'+esc(line||'正在准备工作区…')+'</p>'+
-      '<p class="anf-n">动画与对话并行跑，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
+      '<p class="anf-n">动画在后台生成，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
       '<div class="run-acts"><button class="abtn gh anf-hide">先收起</button></div>';
   }else if(st==='failed'){
     body='<div class="anf-h">分析动画这次没有生成出来</div>'+
@@ -3542,7 +3542,7 @@ function animFloatWatch(){
 
 /* ── 右栏「演示」面板（2026-10-13 新增）────────────────────────────────────
 
-   解答与动画并行跑：解答做到哪一步，右栏就出哪一步的演示。面板沿用原型
+   动画在后台生成：解答做到哪一步，右栏就出哪一步的演示。面板沿用原型
    「可视化演示」那套样式（.card + .stage + 档位 chips），常驻右栏第三个 tab；
    点档位即切，全屏按钮照旧进 .afs 全屏层。
 
@@ -3610,10 +3610,10 @@ function animRailNoteHTML(st,hasIt,A){
     return '这次没拿到：'+esc((A&&A.failureText)?(A.failureText()||'动画通道没有返回结果'):'')+'。不影响解答继续走。';
   }
   if(st==='running'){
-    return '由「数模动画生成助手」与解答并行生成'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
+    return '正在按本题题面生成分析动画'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
   }
-  if(hasIt) return '由「数模动画生成助手」按本题题面生成（全局 + 每问一档），不是平台内置演示。';
-  return '开题后「数模动画生成助手」会与解答同时开工，演示档位逐个落进这里。';
+  if(hasIt) return '由本会话的分析动画智能体按本题题面生成（全局 + 每问一档），不是平台内置演示。';
+  return '走到「全局分析」后，本会话会按本题题面逐档生成演示。';
 }
 
 /** 档位 chips：STEPS 顺序；已出的可点切换，没出的置灰「待出」（与全屏 tab 同口径） */
@@ -3669,7 +3669,7 @@ function animRailRender(){
   if(it){
     stage='<div class="stage" id="rail-anim-stage">'+fsBtnHTML(String(it.k))+animRealFrameHTML(String(it.k))+'</div>';
   }else{
-    var tip=st==='running'?'动画生成助手正在准备…':(st==='failed'?'这一题没有拿到可视化演示':'解答开跑后，演示会在这里逐档出现');
+    var tip=st==='running'?'分析动画正在准备…':(st==='failed'?'这一题没有拿到可视化演示':'解答开跑后，演示会在这里逐档出现');
     stage='<div class="stage dim"><div class="stage-empty">'+esc(tip)+
       '<span>全局分析最先出，之后每问一档；解答做到哪一步，右边就出哪一步的</span></div></div>';
   }
@@ -3728,10 +3728,10 @@ function animRailReset(){
 }
 
 /**
- * 解答开跑时由桥接层**并行**发起（不等 S1 —— 2026-10-13 定版）。
+ * 解答开跑时由桥接层**在后台**发起（不等 S1 —— 2026-10-13 定版）。
  *
- * 对接的是独立的「数模动画生成助手」：它自带完整动画流水线，题面直接从站点
- * 请求里拿，与解答助手各跑各的会话。对话不等它；它每落一档动画，右栏
+ * 对接的是本会话的分析动画智能体（能力在 skills/mm-2-*）：它自带完整动画流水线，题面直接从站点
+ * 请求里拿，与解答共用同一条会话。对话不等它；它每落一档动画，右栏
  * 「演示」面板就多一张（解答做到哪一步，右边就出哪一步的）。
  *
  * reuse 先行：刷新后动画会话里已有产物就直接接回，读到了不重跑。

@@ -346,8 +346,12 @@ export interface PromptScope {
  *      写「未随请求提供内容」—— 它那条「缺件即停」的硬约束明令不得用示例数据顶替，
  *      所以这个口径含糊不得，两侧必须一致（见 flow.buildRequest 与 CaseAttachment.uploaded）
  *
- * **不**替它定 case_id（它会按 `YYYYMMDD_题目标识_短随机码` 自编，站点靠文件名取产物），
- * 也**不**要它发闸门 —— 本站点是自动发起的一次 run，不是人机来回。
+ * **不**替它定 case_id（它会按 `YYYYMMDD_题目标识_短随机码` 自编，站点靠文件名取产物）。
+ *
+ * 闸门**是流程的一部分**，不是异常：S1a 收尾的「整题确认」、S1b 每问的「模型选择」与
+ * 「满意度」，都由它在 run 内用 `ui_form_advanced` / `ui_gate` 发起；站点把表单画在
+ * 对话区，用户填完按同一条 (threadId, runId) 续跑（闸门循环见 `attemptAnalysis`）。
+ * 单 run 闸门上限 `MAX_GATES`，四问 × 2 = 8 会超限 —— 这就是逐问必须各起一条 run 的原因。
  */
 export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptScope = {}): string {
   const anyUploaded = req.attachments.some((a) => a.uploaded)
@@ -375,19 +379,69 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptSc
     : '（本题没有附件）'
 
   const only = scope.only
+  /**
+   * 「只做第 N 问」＝ S1b 逐问闭环的一轮。
+   *
+   * 顺序是设计定的（与站点流程图一致）：**先给候选模型让用户挑（闸门 1'B），挑完才
+   * 按它做完整分析（闸门 1'C 收满意度）**。早先这条只写「做到可落地到编码的深度」，
+   * 智能体会一口气写完，用户就没机会换模型 —— 那正是要修的毛病。
+   */
   const scopeLines = only
     ? [
         '## 本轮范围（重要）',
         `本轮**只做问题 ${only}**，其余问题不要展开 ——`,
         `- 产物的 \`questions\` 数组只含这一问题；其余问题在 \`scope.out_of_scope\` 里登记为「本轮不展开」即可。`,
-        '- 这一问要做到**可落地到编码**的深度：输入与缺件、决策粒度、假设与符号、目标函数与约束逐条编号、求解器选型与理由、可量化的验收判据。',
         '- 其余问题最多用一句话指出与本题的依赖关系，**不要**顺手把它们的路线也写了。',
+        '',
+        '### 本问的两段式闭环（顺序不可颠倒，闸门是流程的一部分）',
+        '1. **初步分析（轻）**：读懂这一问要什么、缺什么、与 S1a 的哪条路线对得上；给出 **2~3 个候选模型**，每个写清 `method_id`（**必须真实存在于你的方法库 `索引.md`**，禁止编造）、选它的理由、适用前提与代价。这一步**只给候选**，不要展开求解细节。',
+        '2. **模型选择闸门**（`ui_form_advanced`）：把候选模型交给用户挑 —— 选项就是上一步的候选（另留一个自填项让用户自己指定）。**一张表、只问模型**，不要把整份分析塞进表里。',
+        '3. **完整分析（深）**：**严格按用户选定的模型**落地 —— 输入与缺件、决策变量、目标函数与约束逐条编号、求解器选型与理由、可量化的验收判据、主要风险。把选择写回 `selected_model_id`（字段口径见 `mm-1-子问题契约与依赖图`）。',
+        '4. **满意度闸门**（`ui_gate`）：分析写完后问用户「这一问是否满意」。不满意就按反馈**换模型重做**或**补充要求重做**，本 run 最多再补 1 张表（**每问合计不超过 2 张**）。',
+        '- 用户说「跳过这一问」时，把该问标 `SKIPPED` 并写明原因，**不要**为此卡住后续。',
         '',
       ]
     : []
 
+  /* 阶段不同，开场白就不同：S1a 出整题级产物，S1b 只出这一问 —— 两者产物路径与
+     深度都不同，含糊过去会让它把整题重做一遍 */
+  const stageLine = only
+    ? `这是同一道数学建模赛题的问题${only}，请做**这一问的逐问分析**（S1b 阶段）：先给候选模型让用户挑，再按选定模型把这一问做到可落地到编码的深度。`
+    : '这是一道数学建模赛题，请做**整题解析**（S1a 阶段）：题目契约、子问题依赖与模型路线。'
+
+  /* 本问的目录名（`q01`…）：与子智能体 `only=qNN` 注入的口径、与它自己的
+     `question_id` 一致 —— 站点只是转发，不另立一套编号 */
+  const qTag = only ? `q${String(only).padStart(2, '0')}` : ''
+  /**
+   * 期望产物：逐问**必须**与整题分开写，不能沿用 `truth/*`。
+   *
+   * `truth/problem_contract.json`／`truth/solution_map.json` 是 S1a 的整题产物，
+   * 逐问模式下它们是**输入**；子智能体定义里明令「逐问模式不重写 truth/*」。
+   * 早先这条不分阶段地写着 `truth/*`，等于叫它去覆盖 S1a 的产物。
+   */
+  const productLines = only
+    ? [
+        `- \`questions/${qTag}/analysis_v1.0.md\`（本问分析；版本号按你的修订节奏）`,
+        `- \`questions/${qTag}/analysis_result.json\`（含 \`primary_artifacts\` 权威版本指针）`,
+        `- \`questions/${qTag}/state.json\`（本问台账，\`revision\` 从 1 起）`,
+        `- 初析阶段另落 \`questions/${qTag}/candidate_models.json\`；完整分析阶段另落 \`questions/${qTag}/selection.json\`（用户选定的模型与选择来源）`,
+        `- ⚠ 逐问模式**不要写** \`truth/problem_contract.json\`／\`truth/solution_map.json\` —— 那是 S1a 的整题产物，本阶段只**读**它们；选定的模型由你把 \`selection.json\` 合回 \`solution_map\`（跨会话写不进就如实说明，别假称已合并）。`,
+      ]
+    : [
+        '- `analysis/analysis_v1.0.md`（版本号按你的修订节奏）',
+        '- `truth/problem_contract.json`',
+        '- `truth/solution_map.json`',
+        '- `analysis_result.json`（含 `primary_artifacts` 权威版本指针）',
+      ]
+
   return [
-    '这是一道数学建模赛题，请做**题目分析**（S1 阶段）：题目契约、子问题依赖与模型路线。',
+    stageLine,
+    '',
+    '## 你在整条流水线里的位置（顺序固定，不得越位）',
+    "S0 收题 → **S1a 整题解析** → 闸门 1'A（整题确认）→ **S1b 逐问闭环**（每问一次独立 run：① 初步分析 → ② 模型选择闸门 → ③ 按选定模型完整分析 → ④ 满意度闸门）→ 闸门 2'（逐问汇总）→ **S2 分析动画** → **S3 解题代码**（逐问沿用已选模型）→ S4 回传核验 → S5 论文。",
+    only
+      ? `- 本轮＝**S1b**：只走上面「问题${only}」那一问的闭环（①②③④），做完停在闸门 1'C。`
+      : "- 本轮＝**S1a**：只做整题解析，做完停在闸门 1'A 等用户确认；**不要**自行推进 S1b/S2/S3。",
     '',
     '## 题面',
     req.problem.text?.trim()
@@ -401,8 +455,9 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptSc
     '',
     ...scopeLines,
     '## 本次的边界',
-    '- 只做题意分析与建模路线，**不求解、不写代码、不生成动画**。',
-    '- 可视化演示（S2 动画）**已由站点另行并行**调用独立的「数模动画生成助手」生成：你推进到 S2 时**不要**再派发分析动画智能体，把 S2 记为「由站点并行通道承担」后直接进入 S3（代码阶段）—— 避免同一道题生成两套动画。',
+    '- 本轮只做**题意分析与建模路线**，**不求解、不写代码、不生成动画**。',
+    '- **没有第二个智能体、也没有站点另起的并行通道**：S2 分析动画与 S3 解题代码都归你（总控）承担，在**同一条会话**里派发子智能体完成 —— S2 → `分析动画智能体`（能力在你的 `skills/mm-2-*`），S3 → `解题代码智能体`。',
+    '- 但**本轮的边界只到 S1**：S1a／S1b／S2／S3 由站点按上表顺序**逐阶段各起一次 run**。本轮**不要**派发「分析动画智能体」或「解题代码智能体」，也**不要**把任何阶段记为「由站点承担」而跳过 —— 轮到你的时候照常派发即可。',
     anyUploaded && !anyMissing
       ? '- 附件已上传到本会话工作区：先读文件再用里面的数据，**不要**用示意数据顶替；读不到的按缺件如实登记。'
       : anyUploaded
@@ -411,10 +466,7 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptSc
     '- 遇到**确实需要用户拍板**的关键决策（题面理解有歧义、模型路线二选一、数据口径要定），用 `ui_form_advanced` 发一张闸门表单当场问清楚 —— 站点会把表单画在对话里让用户填，填完你接着往下做。不要用文字追问代替表单，也不要在没有决策点时滥用。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/` 下）',
-    '- `analysis/analysis_v1.0.md`（版本号按你的修订节奏）',
-    '- `truth/problem_contract.json`',
-    '- `truth/solution_map.json`',
-    '- `analysis_result.json`（含 `primary_artifacts` 权威版本指针）',
+    ...productLines,
     '',
     '## 关于 case_id',
     `建议用 \`${req.case_id}\`；你按自己的命名规范另起也可以 —— 站点按产物文件名取，不依赖这个值。`,

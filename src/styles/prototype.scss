@@ -864,7 +864,7 @@ pre.code .c-str{color:#9BE0B4}
 /* ==================================================================
    S2 进度浮窗样式（本轮新增）
 
-   动画生成是**与对话并行**的：进度不能占用对话区、也不该打断当前步骤，
+   动画生成是**在后台跑**的：进度不能占用对话区、也不该打断当前步骤，
    所以放在右下角一个小浮窗里。与 .src-note 同理 —— 这些节点由 core.ts
    在运行时插入，放不进 Vue 的 scoped 样式。
 
@@ -1063,7 +1063,7 @@ pre.code .c-str{color:#9BE0B4}
 /* 演示区（2026-10-13）：「可视化演示」面板 —— 样式沿用原型那套 .card/.stage，
    只是收进 420px 的右栏里：舞台矮一点、卡片的内边距紧一点 */
 .rail-anim-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 12px 18px; background: var(--bg, #f3fafa); }
-.rail-anim-body:empty::after { content: "开题后「数模动画生成助手」会与解答同时开工，演示档位逐个落进这里。"; display: block; padding: 18px 6px; color: var(--ink-3, #57727c); font-size: 12.5px; line-height: 1.9; }
+.rail-anim-body:empty::after { content: "走到「全局分析」后，本会话会按本题题面逐档生成演示。"; display: block; padding: 18px 6px; color: var(--ink-3, #57727c); font-size: 12.5px; line-height: 1.9; }
 .rail-anim-body .card { box-shadow: var(--sh-1, 0 1px 4px rgba(11, 46, 54, .08)); border-radius: 14px; overflow: hidden; }
 .rail-anim-body .card-h { padding: 13px 14px; gap: 8px; }
 .rail-anim-body .card-h h3 { font-size: 14px; }
