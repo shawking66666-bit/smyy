@@ -1009,9 +1009,6 @@ public class AgentAssemblyService {
                 .modelExecutionConfig(modelExecutionConfig())
                 .toolExecutionConfig(PLATFORM_TOOL_EXECUTION_CONFIG)
                 .asyncToolTimeout(PLATFORM_ASYNC_TOOL_TIMEOUT)
-                // 工具进度心跳：长工具执行期每 30s 发 tool_progress 事件喂饱静默时钟，30 分钟窗口后静默重现
-                .toolHeartbeat(Duration.ofSeconds(30))
-                .toolHeartbeatWindow(Duration.ofMinutes(30))
                 // 上下文保护：压缩阈值/尾巴按 token 预算显式设定（见常量注释），
                 // 大工具结果转存阈值放宽以保住【TASK_RESULT】契约链。
                 .compaction(CompactionConfig.builder()
@@ -1019,7 +1016,6 @@ public class AgentAssemblyService {
                         .triggerTokens(COMPACTION_TRIGGER_TOKENS)
                         .keepTokens(COMPACTION_KEEP_TOKENS)
                         .keepMessages(COMPACTION_KEEP_MESSAGES)
-                        .maxSummaryChars(COMPACTION_MAX_SUMMARY_CHARS)
                         .summaryPrompt(COMPACTION_SUMMARY_PROMPT)
                         .build())
                 .toolResultEviction(ToolResultEvictionConfig.builder()
