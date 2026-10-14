@@ -73,7 +73,7 @@ public class AgentManagementController {
     private final PendingFormInterruptStore pendingFormStore;
     private final com.tipdm.agentplatform.service.SessionProgressService progressService;
     private final com.tipdm.agentplatform.harness.WakeupInterruptRegistrar wakeupInterruptRegistrar;
-    private final com.tipdm.agentplatform.harness.SessionActivityTracker activityTracker;
+    private final com.tipdm.agentplatform.harness.SessionWorkProbe sessionWorkProbe;
     private final SessionAccessGuard accessGuard;
 
     public AgentManagementController(AgentConfigService service,
@@ -81,14 +81,14 @@ public class AgentManagementController {
                                      PendingFormInterruptStore pendingFormStore,
                                      com.tipdm.agentplatform.service.SessionProgressService progressService,
                                      com.tipdm.agentplatform.harness.WakeupInterruptRegistrar wakeupInterruptRegistrar,
-                                     com.tipdm.agentplatform.harness.SessionActivityTracker activityTracker,
+                                     com.tipdm.agentplatform.harness.SessionWorkProbe sessionWorkProbe,
                                      SessionAccessGuard accessGuard) {
         this.service = service;
         this.runtimeService = runtimeService;
         this.pendingFormStore = pendingFormStore;
         this.progressService = progressService;
         this.wakeupInterruptRegistrar = wakeupInterruptRegistrar;
-        this.activityTracker = activityTracker;
+        this.sessionWorkProbe = sessionWorkProbe;
         this.accessGuard = accessGuard;
     }
 
@@ -347,6 +347,15 @@ public class AgentManagementController {
      * 恢复可用，与后台仍在推进的事实矛盾。本端点以 SessionActivityTracker
      * 活跃计数为权威，供前端断流后探测与后台跟随轮询；run 正常结束 / 被中断 /
      * 被静默探测器判死（forceEnd）后返回 false。</p>
+     *
+     * <p><b>2026-10-14 增补 {@code pendingWork}</b>：{@code running} 只反映<b>父会话</b>
+     * 的在跑计数，而本平台智能体派完子任务就收流空闲（子智能体跑在它自己的会话里），
+     * 这段空窗里 {@code running} 恒为 false —— 实测 16:34:04 收流、16:39:07 才被
+     * wakeup 唤醒（空窗 303 秒，子任务 {@code 题目解析智能体} 全程 RUNNING），
+     * 前端据此把还在跑的一轮判成「会话已空闲」。{@code pendingWork} 给出「还有在途工作」
+     * 的并集口径（父会话在跑 ∪ 子任务在跑 ∪ 结果待投递），供跟随轮询用；
+     * {@code running} 语义<b>一个字不改</b>，因为 {@code waitForIdle} 用它决定
+     * 「用户新发一句话要不要排队」，把它放宽会卡住用户的追问。</p>
      */
     @GetMapping("/{id}/sessions/{sessionId}/run-status")
     public com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionRunStatusResponse runStatus(
@@ -354,9 +363,12 @@ public class AgentManagementController {
             @PathVariable String sessionId,
             HttpServletRequest request) {
         service.requireConfigEntity(id);
-        accessGuard.requireSessionOwned(id, requireUserId(request), sessionId, request);
+        String userId = requireUserId(request);
+        accessGuard.requireSessionOwned(id, userId, sessionId, request);
+        com.tipdm.agentplatform.harness.SessionWorkProbe.WorkSnapshot work =
+                sessionWorkProbe.probe(id.toString(), userId, sessionId);
         return new com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionRunStatusResponse(
-                sessionId, activityTracker.isRunning(sessionId));
+                sessionId, work.parentRunning(), work.pendingWork());
     }
 
     // ---------- M11: 未提交表单中断登记（前端刷新后 resume 续填） ----------

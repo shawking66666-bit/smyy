@@ -35,7 +35,24 @@ const mocks = {
       if (g.fail) throw new Error('网络断了')
       return { ok: true }
     }
-    export async function parseAguiStream(res, onEvent, signal){ /* 探针里不造事件 */ }`,
+    /* 按「这是第几次 run」消费 __ir.streamRounds 里对应的一轮事件（默认一轮都不造） */
+    export async function parseAguiStream(res, onEvent, signal){
+      const g = globalThis.__ir
+      const rounds = g.streamRounds || []
+      const round = g.calls.length - 1
+      for (const ev of (rounds[round] || [])) onEvent(ev)
+    }
+    /* 与真实实现同判据：RUN_ERROR / RUN_FINISHED(outcome.type=error) 才算错 */
+    export function runEventError(event){
+      const type = String((event && event.type) || '').toUpperCase()
+      const outcome = event && event.outcome
+      const finishError = type === 'RUN_FINISHED' && !!outcome
+        && typeof outcome === 'object' && outcome.type === 'error'
+      if (type !== 'RUN_ERROR' && !finishError) return ''
+      const msg = (event && (event.message || event.error))
+        || (outcome && typeof outcome === 'object' ? outcome.message : '')
+      return msg || '智能体运行失败'
+    }`,
   '@/api/formInterrupt': `
     export async function listPendingInterrupts(agentId, sessionId){
       const g = globalThis.__ir
@@ -54,6 +71,7 @@ const bundled = await build({
     contents: `export {
       isUnresolvedInterruptsError, humanizeFailure, UNRESOLVED_HINT,
       pendingInterruptIds, releaseInterrupts, releasePendingInterrupts, resumeCoveringAll,
+      parseMissingInterruptIds, probePendingInterruptIds, submitResumeCoveringAll,
     } from '@/api/interruptRelease';`,
     resolveDir: root,
     loader: 'ts',
@@ -89,11 +107,14 @@ const registered = (toolCallId, runId = 'run-1') => ({
 
 /* ── 判据 ───────────────────────────────────────────────────────────────── */
 
-test('认得出「未决中断」的两种报错形状', () => {
+test('认得出「未决中断」的三种报错形状（第三种曾是漏网的）', () => {
   assert.equal(mod.isUnresolvedInterruptsError(
     'Thread has unresolved interrupts; RunAgentInput.resume must address all of them'), true)
   assert.equal(mod.isUnresolvedInterruptsError(
     'RunAgentInput.resume does not match any open interrupt'), true)
+  assert.equal(mod.isUnresolvedInterruptsError(
+    'RunAgentInput.resume must cover all open interrupts. missing=[reply:a], unknown=[]'), true,
+  '2026-10-14 用户报的就是这一种：必须认出来，否则兜底清理永不触发')
   assert.equal(mod.isUnresolvedInterruptsError('该会话有正在执行的任务'), false)
   assert.equal(mod.isUnresolvedInterruptsError(''), false)
 })
@@ -207,4 +228,106 @@ test('两个源都拿不到 → 空数组（自愈路径不做事）', async () 
   env({ formsError: true, liveError: true })
   assert.deepEqual(await mod.pendingInterruptIds('agent', 'main-1'), [])
   assert.equal(await mod.releasePendingInterrupts('agent', 'main-1'), 0)
+})
+
+/* ── 2026-10-14：提交 resume 的「全量覆盖 + 从报错里补 missing」────────────────
+   现场：会话 owner 是 A 账号，却用 B 账号操作 —— `/interrupts` 被归属校验挡成 404、
+   `/form-interrupts` 静默返回空数组 ⇒ 前端只凑出 1 条 resume ⇒ 框架
+   `must cover all open interrupts` 整体拒绝，且三条未决一条都消费不掉（死锁）。
+   ────────────────────────────────────────────────────────────────────────── */
+
+test('从框架报错里捞出 missing 列表（跨账号时唯一的解药）', () => {
+  const err = 'RunAgentInput.resume must cover all open interrupts. missing=[reply:a, reply:b], unknown=[]'
+  assert.deepEqual(mod.parseMissingInterruptIds(err), ['reply:a', 'reply:b'])
+  assert.deepEqual(mod.parseMissingInterruptIds('missing=[id1], unknown=[id2]'), ['id1'])
+  assert.deepEqual(mod.parseMissingInterruptIds('missing=[], unknown=[]'), [])
+  assert.deepEqual(mod.parseMissingInterruptIds('Thread has unresolved interrupts'), [])
+  assert.deepEqual(mod.parseMissingInterruptIds(''), [])
+})
+
+test('探测结果带「来源失联」标记 —— 两个源都坏就是 degraded', async () => {
+  env({ formsError: true, liveError: true })
+  const probe = await mod.probePendingInterruptIds('agent', 'main-1')
+  assert.deepEqual(probe.ids, [])
+  assert.equal(probe.degraded, true)
+})
+
+test('来源正常 → degraded=false（别把「真的没有」误报成查不到）', async () => {
+  env({ forms: [registered('t1')] })
+  const probe = await mod.probePendingInterruptIds('agent', 'main-1')
+  assert.deepEqual(probe.ids, ['reply:t1'])
+  assert.equal(probe.degraded, false)
+})
+
+test('查得到全量 → 一轮发到位，不补发', async () => {
+  const g = env({ forms: [registered('other')], live: ['reply:other'] })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' }, onEvent: () => {},
+  })
+  assert.equal(attempt.error, '')
+  assert.equal(attempt.repaired, false)
+  assert.equal(attempt.degraded, false)
+  assert.equal(g.calls.length, 1)
+  assert.deepEqual(g.calls[0].input.resume.map((r) => `${r.interruptId}:${r.status}`),
+    ['reply:other:cancelled', 'reply:mine:resolved'])
+})
+
+test('查不到全量被拒 → 从报错补齐 missing 重发，一次即通过', async () => {
+  const g = env({
+    formsError: true, liveError: true,
+    streamRounds: [
+      [{ type: 'RUN_ERROR', message: 'RunAgentInput.resume must cover all open interrupts. missing=[reply:o1, reply:o2], unknown=[]' }],
+      [{ type: 'TEXT_MESSAGE_CONTENT', delta: '好了' }],
+    ],
+  })
+  const seen = []
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' },
+    onEvent: (ev) => seen.push(ev),
+  })
+  assert.equal(attempt.error, '')
+  assert.equal(attempt.repaired, true, '是靠补 missing 才过的')
+  assert.equal(attempt.degraded, true, '两个来源都失联要如实标出来')
+  assert.equal(g.calls.length, 2)
+  assert.deepEqual(g.calls[0].input.resume.map((r) => r.interruptId), ['reply:mine'])
+  assert.deepEqual(
+    g.calls[1].input.resume.map((r) => `${r.interruptId}:${r.status}`),
+    ['reply:o1:cancelled', 'reply:o2:cancelled', 'reply:mine:resolved'],
+    '补进来的那些没有卡片可填，一律 cancelled',
+  )
+  assert.deepEqual(seen.map((e) => e.type), ['TEXT_MESSAGE_CONTENT'], '被拒那一轮的错误事件不能外抛')
+})
+
+test('补过仍失败 → 错误事件照旧交给调用方（语义等同「一次就失败」）', async () => {
+  const g = env({
+    formsError: true, liveError: true,
+    streamRounds: [
+      [{ type: 'RUN_ERROR', message: 'RunAgentInput.resume must cover all open interrupts. missing=[reply:a], unknown=[]' }],
+      [{ type: 'RUN_ERROR', message: '模型崩了' }],
+    ],
+  })
+  const seen = []
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' },
+    onEvent: (ev) => seen.push(ev),
+  })
+  assert.equal(attempt.error, '模型崩了')
+  assert.equal(g.calls.length, 2)
+  assert.equal(seen.length, 1, '只有最终失败那次的事件才交出去')
+})
+
+test('非「集合不匹配」的错误不浪费重试', async () => {
+  const g = env({
+    forms: [registered('other')],
+    streamRounds: [[{ type: 'RUN_ERROR', message: '模型崩了' }]],
+  })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' }, onEvent: () => {},
+  })
+  assert.equal(attempt.error, '模型崩了')
+  assert.equal(g.calls.length, 1, '补了也没用，不该再发')
 })

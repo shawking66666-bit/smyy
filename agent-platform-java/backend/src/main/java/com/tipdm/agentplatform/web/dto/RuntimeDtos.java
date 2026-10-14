@@ -225,9 +225,22 @@ public final class RuntimeDtos {
      * 断开后 run 转入后台继续推进（内容经 transcript 同步呈现）——前端此前
      * 只靠本地 SSE 生命周期判定「运行中」，断流即误判 idle。本端点以
      * SessionActivityTracker 活跃计数为权威，供前端断流探测与后台跟随轮询。</p>
+     *
+     * <p><b>{@code pendingWork}（2026-10-14 新增，P0-2）</b>：这条会话是否还有
+     * <b>在途工作</b> —— 父会话在跑，<b>或</b>子任务还在 PENDING/RUNNING，<b>或</b>
+     * 子任务已终态但结果尚未投递回父会话（详见 {@code SessionWorkProbe}）。
+     * 与 {@code running} 分开是有意的：本平台智能体派完子任务就收流空闲，
+     * 光看 {@code running} 会把「子智能体正在跑」误判成「会话已空闲」——
+     * 实测 2026-10-14 因此把还在跑的一轮下了失败定论。</p>
+     *
+     * <p>反过来也<b>不能</b>把 {@code pendingWork} 并进 {@code running}：前端
+     * {@code waitForIdle} 用后者决定「用户新发一句话要不要排队」，若子智能体在跑时
+     * {@code running} 也为 true，用户想追问一句就会被一路卡到子任务结束。
+     * 两个字段回答的是两个问题：能不能发（{@code running}）／别急着判收工（取并集）。</p>
      */
     public record SessionRunStatusResponse(
             String sessionId,
-            boolean running) {
+            boolean running,
+            boolean pendingWork) {
     }
 }

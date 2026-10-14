@@ -82,6 +82,9 @@ export interface SessionTextMessage {
 
 /** 进度台账（宽松形态，仅取工作台要展示的字段） */
 export interface SessionProgress {
+  /** 智能体自己写的阶段标记（S0 / S1a / S1b / S2 / S3 / S5）—— 平台从尾文本的「阶段=」抽的 */
+  phase?: string
+  /** CONTINUE / WAIT_HITL / DONE / IDLE / UNKNOWN */
   nextAction?: string
   progressLine?: string
   stallNow?: boolean
@@ -109,6 +112,38 @@ export function fetchSessionTranscript(
 /** 拉取会话进度台账 */
 export function fetchSessionProgress(agentId: string, sessionId: string): Promise<SessionProgress> {
   return http.get(`${sessionPath(agentId, sessionId)}/progress`)
+}
+
+/**
+ * 这条会话的后端 run 还在不在跑 —— 返回两个口径，别混用。
+ *
+ * 为什么非有这个探针：AG-UI 的 SSE 受超时约束挂不久，前端断流 ≠ 后端干完 ——
+ * smyy 的智能体是**异步编排型**，流一关它就转后台（派子智能体 + wakeup 自驱续跑），
+ * 实测一轮 20–40 分钟。而这段窗口里再发 run 必被并发守卫拒（409）。
+ *
+ * - `running`：**父会话**还有 run 在跑（`SessionActivityTracker` 权威）。
+ *   决定「用户新发一句话要不要排队」—— `waitForIdle` 只认它。
+ * - `pendingWork`（2026-10-14 起后端提供）：这条会话**还有在途工作** ——
+ *   父会话在跑 ∪ 子任务还在 RUNNING/PENDING ∪ 子任务结果尚未投递回父会话。
+ *   决定「跟随要不要收工」—— `followSession` 取 `running || pendingWork`。
+ *
+ * ⚠ 分开的理由（2026-10-14 实测）：派完子任务后父会话必然收流空闲，此时
+ * `running=false` 而 `pendingWork=true`（子智能体跑在它自己的会话里）。旧版只看
+ * `running`，于是 303 秒的交接空窗里把还在跑的一轮判成「会话已空闲」。
+ * 反过来也不能把两者合并：合并后子智能体在跑时 `running` 也为真，
+ * 用户想追问一句就会被 `waitForIdle` 卡到子任务结束。
+ *
+ * ⚠ 平台侧的活跃计数已知会泄漏（`begin/end` 不配对，看护 300s 才兜底释放），
+ * 所以 `running=true` 可能是**滞后**的；调用方不要拿它当唯一出口，见 analysis 的
+ * `waitForIdle`（有上限）与 `followSession`（还有台账/产物两条旁证）。
+ *
+ * `pendingWork` 缺席（老后端）按 false 处理 —— 行为退化成只看 `running`。
+ */
+export function fetchSessionRunStatus(
+  agentId: string,
+  sessionId: string,
+): Promise<{ running: boolean; pendingWork?: boolean }> {
+  return http.get(`${sessionPath(agentId, sessionId)}/run-status`)
 }
 
 /**

@@ -22,8 +22,9 @@ import {
   isUnresolvedInterruptsError,
   releaseInterrupts,
   releasePendingInterrupts,
+  submitResumeCoveringAll,
 } from '@/api/interruptRelease'
-import type { AguiInterrupt, AguiResumeItem } from '@/types/agui'
+import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
@@ -617,22 +618,26 @@ async function attemptAnalysis(
         }
       }
       arm()
-      const resume: AguiResumeItem[] = pending
-        .map((it) => ({
-          interruptId: (it.id || it.interruptId || '').trim(),
-          status: 'resolved' as const,
-          payload: gatePayload(values),
-        }))
-        .filter((r) => !!r.interruptId)
+      /* 提交前按「线程上的**全量**未决中断」拼 resume：要答的这条 resolved、其余 cancelled。
+         框架要求 resume 集合与未决集合精确相等，只答一条必被整体拒掉；查不到全量时
+         还会从后端报错里的 `missing=[…]` 补一次再发 —— 详见 submitResumeCoveringAll。 */
+      const answerId = (pending[0]?.id || pending[0]?.interruptId || '').trim()
       interrupted = false
       pending = []
       finished = false
-      const next = await runAgui(
-        AGENT_ID,
-        { threadId: opts.threadId, runId: opts.runId, messages: [], resume },
-        ctl.signal,
-      )
-      await parseAguiStream(next, handleEvent, ctl.signal)
+      const attempt = await submitResumeCoveringAll({
+        agentId: AGENT_ID,
+        threadId: opts.threadId,
+        runId: opts.runId,
+        answerId,
+        payload: gatePayload(values),
+        signal: ctl.signal,
+        onEvent: handleEvent,
+      })
+      if (attempt.error) {
+        streamError = attempt.error
+        break
+      }
     }
   } catch (e) {
     // 网络 / 401 / 超时 / 流解析异常：按失败回落，不把异常抛给页面 ——

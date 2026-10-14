@@ -2327,39 +2327,24 @@ function syncGate(host,scope,qi,H){
 }
 
 /**
- * 六步进度条：由**事件流**往前走（2026-10-12 用户定调）。
+ * 六步进度条：由**产物与平台台账**往前走（2026-10-14 改）。
  *
- * 以前这六格是前端剧本推的（jumpStep / advanceQuestion / actNext …）；那些脚本
- * 随写死对话一起删掉之后，没有任何人再调 renderSteps，进度条就永远停在第一步 ——
- * 用户看到的是「聊了半天它还写着全局分析」。
+ * 上一版（2026-10-12）读的是这条气泡渲染出来的**文本**：认 \`questions/qNN\`、
+ * 认正文里的「问题三」。那是错的 —— 智能体写一句进度话术「q02-q04 是否跨日
+ * SOC 链」，进度条就跳到「问题四」，而逐问（S1b）一个字都还没写；用户的原话是
+ * 「进度条没有链接任务流程，每次对话就会推动一次」。
  *
- * 现在的判据只看智能体**实际留下的痕迹**（它说的正文 + 它调的工具入参都渲染在
- * 这条气泡里）：逐问产物路径是 artifacts/<case_id>/questions/qNN，工具入参带上
- * 了 q01…q04，就说明这一问正在做；正文里写「问题三」「第 3 问」同理，收尾认
- * 「论文」。（早先站点自己起 -qN 独立会话的形态 2026-10-14 已下线，只作兼容。）
+ * 现在判据换成真东西：产物树（\`truth/*\`、\`questions/q0N/*\`、论文稿）＋平台台账的
+ * 「阶段=S…」，由 analysis 模块在**跟随会话**时算好（\`syncStep\`），这里只取数。
  *
- * 两条纪律：
- *   · **认不出就不动** —— 没有明确标记时保持原样，不按时间硬推、不猜；
+ * 两条纪律不变：
+ *   · **认不出就不动** —— 没有证据时保持原样，不按时间硬推、不猜；
  *   · **只前进不后退** —— 倒退会让用户以为前面干的活白干了。
  */
-var STEP_CN={'一':1,'二':2,'三':3,'四':4,'1':1,'2':2,'3':3,'4':4};
-function stepOfText(txt){
-  var t=String(txt||'');
-  var best=0,m;
-  /* 逐问产物路径里的 qNN —— 最硬的证据：工具真往这一问的目录里写东西了（questions/q01…q04 与早先的 -qN 一并认，前缀须非词字符） */
-  var rePath=/(?:^|[^\\w])q0?([1-4])(?![0-9])/g;
-  while((m=rePath.exec(t))){ var p=parseInt(m[1],10); if(p>best) best=p; }
-  /* 正文里的「问题三」「第 3 问」 */
-  var reCn=/问题\\s*([一二三四1234])|第\\s*([一二三四1234])\\s*问/g;
-  while((m=reCn.exec(t))){ var k=STEP_CN[m[1]||m[2]]; if(k&&k>best) best=k; }
-  /* 写完论文才算最后一步 —— 前面提到「论文」不算 */
-  if(best>=4&&/论文/.test(t)) best=5;
-  return best;
-}
-/** 对账式推步骤条：读这条气泡渲染出来的文本，认出更靠后的一步就画过去 */
-function syncSteps(host){
-  if(!host) return;
-  var n=stepOfText(host.textContent);
+function syncSteps(){
+  var H=getAnalysisHooks();
+  if(!H||!H.step) return;
+  var n=Number(H.step())||0;
   if(n>curStep) renderSteps(n);
 }
 
@@ -2424,7 +2409,9 @@ export function analysisBoot(title,fromDetail,cb){
     if(!done) syncHead(el,ref);
     if(H.liveRender) H.liveRender(liveBox);
     syncGate(el,'global',0,H);
-    syncSteps(el);
+    syncSteps();
+    /* 跟随期间新落盘的产物要跟手出现在清单里（内部按签名去重，没变就不打接口） */
+    refreshArtCard();
     attachStripSync('home');
     attachStripSync('work');
     /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
@@ -2538,7 +2525,7 @@ export function analysisBootQuestion(qi,cb){
     if(!done) syncQHead(el,qi);
     if(H.liveRender) H.liveRender(liveBox);
     syncGate(el,'question',qi,H);
-    syncSteps(el);
+    syncSteps();
     /* 粘底才滚 —— 这一问要跑 20 分钟，用户更难忍受被反复拽到底部 */
     scrollBottomIfStick();
     if(st==='done'||st==='failed'){
@@ -3585,7 +3572,11 @@ export function intentAsk(v){
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+
     '<div class="an-head"><h4>智能体正在处理</h4>'+
-    '<p class="src-note">这一句已经发给它了 —— 它可能直接回答，也可能反过来问你。</p></div>'+
+    '<p class="src-note">这一句已经发给它了 —— 它可能直接回答，也可能反过来问你。</p>'+
+    /* 排队行：后端忙时这一句会先排队（同一会话只允许一个活跃 run），
+       用户必须看得见它在等什么 —— 否则「输入框吞了消息」和「发不出去」体感一样。
+       文案由 analysis 模块给（\`askWaitNote\`），这里只负责显示/隐藏。 */
+    '<p class="src-note ask-wait" style="display:none"></p></div>'+
     liveBoxHTML()+
     '</div></div>';
   workHost().appendChild(el);
@@ -3593,10 +3584,17 @@ export function intentAsk(v){
 
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
-  var done=false, timer=setInterval(function(){
+  var done=false, waitEl=el.querySelector('.ask-wait'), timer=setInterval(function(){
     if(H.liveRender) H.liveRender(liveBox);
     syncGate(el,'global',0,H);
-    syncSteps(el);
+    syncSteps();
+    /* 排队说明（等后台收尾时才有）—— 等值守卫：内容不变就不碰 DOM */
+    if(waitEl&&H.askWaitNote){
+      var note=String(H.askWaitNote()||'');
+      if(waitEl.textContent!==note){ waitEl.textContent=note; waitEl.style.display=note?'':'none'; }
+    }
+    /* 这一轮里智能体可能刚写/重写了产物（内部按签名去重，没变就不打接口） */
+    refreshArtCard();
     scrollBottomIfStick();
   },700);
   function stop(){ done=true; if(timer){ clearInterval(timer); timer=null; } }
@@ -3634,16 +3632,23 @@ export function intentAsk(v){
  * （2026-10-09 用户拍板：跑完自动刷一次 + 手动刷新）。
  *
  * 只认当前任务那张卡：没有卡（还没走到分析那一步）就什么都不做。
- */
+ *
+ * 2026-10-14：加了**产物签名去重** —— 跟随会话期间 700ms 就会被叫一次，
+ * 不加去重就等于每 700ms 真去打一次产物接口。签名由 analysis 模块维护
+ * （产物树内容一变就 +1），没变就直接返回。 */
+var LAST_ART_STAMP=-1;
 function refreshArtCard(){
   var H=getAnalysisHooks();
   if(!H||!H.artifactRefresh) return;
+  var stamp=H.artifactStamp?Number(H.artifactStamp())||0:0;
+  if(stamp===LAST_ART_STAMP) return;
   var host=workHostEl();
   if(!host) return;
   var box=host.querySelector<HTMLElement>('.art-card');
   if(!box) return;
   var ref=analysisRef(state.workTitle,analysisFromDetail);
   if(!ref) return;
+  LAST_ART_STAMP=stamp;
   H.artifactRefresh(box,ref.caseId);
 }
 

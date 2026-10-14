@@ -178,6 +178,16 @@ async function fakeApi(cdp) {
     if (path === '/api/auth/me') {
       return void reply({ userId: 'probe-user', username: USER, role: 'admin' })
     }
+    /* ⚠️ 案例库必须回「空列表」这个**形状**，不能落进下面的空对象：
+       前端读的是 `(await http.get(...)).items`，回 {} 会让 `cases.value` 变成
+       undefined，随后 caseByProtoId 那个 computed 一 `for...of` 就抛
+       「cases.value is not iterable」—— 它是 onMounted 里同步触发的，
+       一抛就把后面的 `snapTimer = setInterval(snapshotWork, 1500)` 整段跳过，
+       右栏产物清单从此没人对账（E 段会假红，且与产物逻辑毫无关系）。
+       2026-10-14 实测：补上这一行，probe-rail 从 14/17 回到 25/25。 */
+    if (path.indexOf('/api/smyy/cases') === 0) {
+      return void reply({ items: [], total: 0 })
+    }
     void reply({}) // 其余 /api 一律空对象，省掉一片 502 噪声
   })
   await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/*' }] })

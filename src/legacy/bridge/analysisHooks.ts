@@ -8,6 +8,8 @@
 
 import type { PrototypeAnalysisHooks } from '@/legacy/prototype/hooks'
 import {
+  artifactStamp,
+  askWaitNoteText,
   askAgent,
   attachFailureText,
   available,
@@ -40,6 +42,7 @@ import {
   skip,
   start,
   status,
+  step,
   uploadHeldNow,
 } from '@/stores/analysis'
 import {
@@ -65,6 +68,12 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
     reuse,
     status,
     progressText,
+    /* 六步进度条 —— 接真流程（产物 + 台账），不再扫气泡文本 */
+    step,
+    /* 产物签名 —— 每次刷新产物树且内容有变化就 +1，用来驱动产物卡重画 */
+    artifactStamp,
+    /* 发言排队提示 —— 上一步还在后台跑时显示的等待文案 */
+    askWaitNote: () => askWaitNoteText(),
     failureText,
     codeNote,
     liveDoc,

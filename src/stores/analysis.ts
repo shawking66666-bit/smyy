@@ -21,9 +21,10 @@ import { AGENT_ID } from '@/config'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { generatePreviewImage } from '@/api/previewImage'
 import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
-import { listSessions } from '@/api/session'
+import { fetchSessionProgress, fetchSessionRunStatus, listSessions } from '@/api/session'
+import { isSessionBusyError } from '@/api/sessionBusy'
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
-import type { AguiEvent, AguiInterrupt, AguiMessage, AguiResumeItem } from '@/types/agui'
+import type { AguiEvent, AguiInterrupt, AguiMessage } from '@/types/agui'
 import { fetchAguiEventWatermark, followAguiEvents } from '@/api/aguiEvents'
 import { registerInterrupts } from '@/api/formInterrupt'
 import {
@@ -32,7 +33,7 @@ import {
   pendingInterruptIds,
   releaseInterrupts,
   releasePendingInterrupts,
-  resumeCoveringAll,
+  submitResumeCoveringAll,
 } from '@/api/interruptRelease'
 import { subscribeSessionActivity } from '@/stores/notifyStream'
 import { rebuildPendingGate } from '@/utils/analysis/gateRebuild'
@@ -45,6 +46,11 @@ import {
   runProblemAnalysis,
 } from '@/api/analysisRun'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
+import {
+  followStopReason,
+  isSettledAction,
+  type FollowStopReason,
+} from '@/utils/analysis/followPolicy'
 import { judgeSessionUsable, markFreshThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
@@ -74,6 +80,7 @@ import type {
   SolutionMap,
 } from '@/types/analysis'
 import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
+import type { ArtifactNode } from '@/types/sandbox'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 
@@ -124,9 +131,10 @@ const QUESTION_WAIT_MS = 40 * 60 * 1000
  *   而同一时刻后台的 S1 还在跑（14:56 仍在调工具），约 15 分钟后才写出 truth/*。
  * 也就是说那句「没有写出产物」是**误判**，不是失败。
  *
- * 所以这里补一段「等产物」：流一关就开始每隔 HARVEST_POLL_MS 去产物树上看一眼，
- * 直到约定的产物出现，或等到这个上限。期间**只读，不发新 run** —— 后端靠 inbox
- * 唤醒自己接着跑，我们插进去反而会撞上「同会话已有活跃 run」。
+ * 所以这里补一段「跟随」：流一关就开始每隔 {@link FOLLOW_POLL_MS} 问一次
+ * 「后端还在跑吗 / 产物变了吗 / 台账说什么」（见 `followSession`），直到它真的收尾，
+ * 或等到这个上限。期间**只读，不发新 run** —— 后端靠 inbox 唤醒自己接着跑，
+ * 我们插进去反而会撞上「同会话已有活跃 run」。
  *
  * 上限取 40 分钟（与单问深挖同一量级，比全局那 8 分钟宽得多）：实测这类题的 S1
  * 从派发到写完全部四份产物要 **26 分钟以上** —— 14:11 派发的那次 14:37 才写完
@@ -136,8 +144,75 @@ const QUESTION_WAIT_MS = 40 * 60 * 1000
  */
 const HARVEST_WAIT_MS = 40 * 60 * 1000
 
-/** 两次「看产物」之间的间隔 —— 一次 GET 产物树，够轻，10 秒足够跟手 */
-const HARVEST_POLL_MS = 10 * 1000
+/**
+ * 流关掉之后的**跟随轮询**间隔（2026-10-14 新增）。
+ *
+ * 旧的 `harvestUntil` 每 10 秒只看一眼产物，**第一份产物落盘就收工** —— 而那时
+ * 后端往往才刚把 S1 派出去（实测 14:39 开题、15:17 仍在逐件填内容）。收工之后
+ * 气泡定格、事件不再上屏、进度条不动，用户看到的就是「对话不再同步」。
+ * 现在改成持续跟随：每 5 秒并问一次「后端还在跑吗 / 产物变了吗 / 台账说什么」。
+ */
+const FOLLOW_POLL_MS = 5 * 1000
+
+/**
+ * 跟随期间每几轮真正去读一次产物**内容**与台账。
+ *
+ * 产物树的「有没有」每轮都看（便宜），但把 `analysis_result.json` /
+ * `analysis_v*.md` 全文读回来只是为了收尾时能渲染 —— 没必要 5 秒读一次。
+ */
+const FOLLOW_DEEP_EVERY = 3
+
+/**
+ * 「后端没在跑算不算收工」这套判据已经抽到 `utils/analysis/followPolicy.ts`
+ * （纯函数 + 回归测试）—— 2026-10-14 的误判就出在这条规则上。
+ *
+ * 一句话：旧规则「空闲 3 轮（15 秒）即收工」在**异步交接空窗**里会误判 ——
+ * 父会话把活派给子智能体后自己收流空闲，子智能体跑在自己的会话里，
+ * `run-status.running`（`SessionActivityTracker`，按 sessionId 计）读出来恒 false。
+ * 实测空窗 303 秒（16:34:04 收流 → 16:39:07 被 wakeup 唤醒）。
+ *
+ * 现在喂给判据的是 `running || pendingWork`（P0-2：后端 `run-status` 已补
+ * `pendingWork`，含「子任务还在 RUNNING/PENDING」与「结果待投递」两路），
+ * 再加两道保险：台账说 CONTINUE 就不据空闲收尾；拿不到台账才退回「空闲满 3 分钟」。
+ */
+
+/** 顶部六步进度条的终点（论文） */
+const LAST_STEP = 5
+
+/**
+ * 发言排队的最长等待（毫秒）。
+ *
+ * 后端同一会话只允许一个活跃 run，而平台会自己把智能体唤醒着往下做（20–40 分钟）。
+ * 这段时间用户发言必然撞 409，所以只能排队 —— 但不能无限排：等满这个上限就如实
+ * 告诉用户「没发出去」，并把出口指给他（工作台可以暂停这个任务）。
+ */
+const ASK_WAIT_MS = 10 * 60 * 1000
+
+/** 排队期间的探针间隔 —— 后端的「空闲窗口」很短（看门狗 force-release 那一刻），探密一点 */
+const ASK_POLL_MS = 4 * 1000
+
+/** 撞 409 之后重试几次（探到空闲与真正发出之间有竞态） */
+const ASK_RETRY_MAX = 4
+const ASK_RETRY_MS = 4 * 1000
+
+/**
+ * 「读不到线程全量未决中断」时补在失败文案后面的一句话。
+ *
+ * 触发场景（2026-10-14 实测）：会话级接口带归属校验，**换账号操作别人的会话**时
+ * `/interrupts` 直接 404、`/form-interrupts` 静默返回空数组，前端据此拼出的
+ * `resume[]` 凑不齐，被框架整体拒掉。不给这句话，用户只会看到一句英文报错，
+ * 无从知道「这个会话根本不属于当前账号」。
+ */
+const DEGRADED_HINT = '（另外：当前账号读不到这条会话的「未决确认清单」——它可能不属于当前账号）'
+
+/** 台账 nextAction → 人话 */
+const NEXT_ACTION_CN: Record<string, string> = {
+  CONTINUE: '推进中',
+  WAIT_HITL: '在等你确认',
+  DONE: '已完成',
+  IDLE: '已停住',
+  UNKNOWN: '未知',
+}
 
 /**
  * 一个附件条目。
@@ -921,9 +996,41 @@ const state = {
    * 「智能体还在写产物」和「模型正在回话」对用户是两种不同的等待。
    */
   harvesting: false,
+  /**
+   * 顶部六步进度条走到第几步（0=全局分析 … 5=论文）。
+   *
+   * 由**产物树 + 平台台账**推出来，只前进不后退（见 `syncStep`）。
+   * 2026-10-14 之前这个值是 core.ts 扫对话文本猜的 —— 智能体一句进度话术里
+   * 写了 `q02-q04`，进度条就跳到「问题四」，而那一问一个字都没写。
+   */
+  step: 0,
+  /**
+   * 产物签名变更计数 —— 对话区据此决定要不要重拉产物卡。
+   *
+   * 以前产物卡只在「开题那次 run 跑完」刷一次，跟随期间新落盘的产物在清单里看不见。
+   */
+  artifactStamp: 0,
   /** 全局那次 run 挂起的闸门（等用户填表），没有就是 null */
   gate: null as GateSlot | null,
 }
+
+/**
+ * 排队等待期间的说明（空 = 没在排队）。
+ *
+ * 后端忙时发言要排队，而队列可能长达十分钟 —— 用户必须看得见「它在等什么」，
+ * 否则「输入框吞了消息」和「发不出去」在体感上没区别。core 把它写进气泡头部。
+ */
+let askWaitNote = ''
+
+/** 最近一次台账快照（阶段 / 下一步 / 那句话）—— 进度条与进度文案共用 */
+let ledger: { phase: string; nextAction: string; progressLine: string } = {
+  phase: '',
+  nextAction: '',
+  progressLine: '',
+}
+
+/** 产物清单签名（变了才抬 `artifactStamp`，避免每轮都重拉产物卡） */
+let lastArtSig = ''
 
 /* ── 闸门（HITL）：把「智能体在等你填表」这件事交到页面上 ────────────────────
    平台侧闸门（ui_form_advanced / ui_gate）是 external 工具：模型一调，run 就挂起，
@@ -1149,7 +1256,7 @@ async function rebuildGateFor(threadId: string): Promise<void> {
  * 与 SSE 路径的差别：那条有本地 run 在 `await onGate`，resolve 一下就顺着跑；
  * 这条背后什么都没有，必须按登记表里的 (threadId, runId) 重新 POST。
  *
- * 跑完流之后同样要「等产物」（复用 harvestUntil）—— resume 只是把后半段跑起来，
+ * 跑完流之后同样要「跟随后台」（复用 followSession）—— resume 只是把后半段跑起来，
  * 产物照样可能再等十几分钟才落盘。
  */
 async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> {
@@ -1174,34 +1281,31 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> 
   let streamErr = ''
 
   try {
-    /* 线程上未必只有这一条未决中断（登记表回灌 / 超时重发都会留下第二条），而框架要求
-       `resume[]` 与未决集合**精确相等** —— 只答一条会被整体拒掉（`Thread has unresolved
-       interrupts…`，2026-10-13 用户报的就是这个）。所以先查回全量：要答的这条按用户填的
-       值 resolved，其余没有卡片可填的一并按 cancelled 交掉；查不到就退回只答这一条。 */
-    const live = await pendingInterruptIds(AGENT_ID, a.threadId)
-    const res = await runAgui(
-      AGENT_ID,
-      {
-        threadId: a.threadId,
-        runId: a.runId,
-        messages: [],
-        resume: resumeCoveringAll(a.interruptId, live, gatePayload(values)),
+    /* 线程上未必只有这一条未决中断（登记表回灌 / 超时重发 / 后端唤醒时的多次挂起都会
+       留下更多条），而框架要求 `resume[]` 与未决集合**精确相等** —— 只答一条会被整体
+       拒掉。统一交给提交器：先查回全量（要答的这条 resolved、其余没有卡片可填的一律
+       cancelled），查不到就退回只答这一条；仍被拒时再从后端报错里的 missing 补一次。 */
+    const attempt = await submitResumeCoveringAll({
+      agentId: AGENT_ID,
+      threadId: a.threadId,
+      runId: a.runId,
+      answerId: a.interruptId,
+      payload: gatePayload(values),
+      signal: ctl.signal,
+      onEvent: (ev) => {
+        liveFeed(ev, liveBox)
+        const forms = extractInterrupts(ev)
+        if (forms.length) pending = forms
       },
-      ctl.signal,
-    )
-    await parseAguiStream(res, (ev) => {
-      liveFeed(ev, liveBox)
-      streamErr ||= runEventError(ev)
-      const forms = extractInterrupts(ev)
-      if (forms.length) pending = forms
-    }, ctl.signal)
+    })
     liveClose(liveBox)
+    streamErr = attempt.error
 
     /* 平台把「拒绝」写在流里（HTTP 依旧 200、流也会正常收尾）：不认它的话，下面会去
        傻等产物十几分钟，用户看到的就是「一直转圈，最后说没写产物」。 */
     if (streamErr) {
       target.status = 'failed'
-      target.failure = humanizeFailure(streamErr)
+      target.failure = humanizeFailure(streamErr) + (attempt.degraded ? DEGRADED_HINT : '')
       /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
       if (isUnresolvedInterruptsError(streamErr)) {
         void releasePendingInterrupts(AGENT_ID, a.threadId, a.runId)
@@ -1217,16 +1321,20 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> 
       return
     }
 
-    const late = await harvestUntil(a.caseId, a.threadId, startedAt - 5000, () => target.skipped, (ev) =>
-      liveFeed(ev, liveBox),
-    )
-    if (late) {
-      target.outcome = late
-      settle(target, late)
+    const follow = await followSession({
+      caseId: a.caseId,
+      threadId: a.threadId,
+      since: startedAt - 5000,
+      isStopped: () => target.skipped,
+      onEvent: (ev) => liveFeed(ev, liveBox),
+    })
+    if (follow.outcome) {
+      target.outcome = follow.outcome
+      settle(target, follow.outcome)
       return
     }
     target.status = 'failed'
-    target.failure = `等了 ${Math.round(HARVEST_WAIT_MS / 60000)} 分钟，智能体仍未把约定产物写进工作区（后台可能还在跑，可在产物浏览器里核对）`
+    target.failure = followNote(follow)
   } catch (e) {
     liveClose(liveBox)
     target.status = 'failed'
@@ -1296,49 +1404,237 @@ function settle(
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms))
 
+/* ── 进度条：产物 + 台账（2026-10-14 新增）──────────────────────────────────
+
+   六步进度条（全局分析 / 问题一~四 / 论文）以前由 core.ts 扫**对话文本**推：
+   `stepOfText` 认 `questions/qNN` 与正文里的「问题三」—— 于是智能体在进度话术里
+   写一句「q02-q04 是否跨日 SOC 链」，进度条就跳到「问题四」，而逐问（S1b）
+   一个字都还没写。这不是显示瑕疵：那个数字还被动画栏当「跟随解答步骤」的档位用。
+
+   现在改成两条真证据，取较大者、只前进：
+     · **产物**（硬）：`truth/problem_contract.json` + `truth/solution_map.json`
+       + 报告或 `analysis_result.json` ⇒ 全局分析走完；`questions/q0N/**` ⇒ 第 N 问；
+       论文稿 ⇒ 论文；
+     · **台账**（软）：平台从智能体尾文本抽的「阶段=S5」⇒ 论文。
+   台账拿不到（老后端 / 会话还没被看护扫过）时只用产物，不编。 */
+
+function normPath(p: string): string {
+  return String(p || '').replace(/\\/g, '/')
+}
+
+/** 产物硬证据 → 第几步 */
+function stepFromArtifacts(files: ArtifactNode[]): number {
+  let n = 0
+  let contract = false
+  let solution = false
+  let result = false
+  let report = false
+  let paper = false
+  for (const f of files) {
+    const p = normPath(f.path)
+    if (/\/truth\/problem_contract\.json$/.test(p)) contract = true
+    else if (/\/truth\/solution_map\.json$/.test(p)) solution = true
+    else if (/\/analysis_result\.json$/.test(p)) result = true
+    else if (/\/analysis\/analysis_v[\d.]+\.md$/i.test(p)) report = true
+    if (/\/paper\//i.test(p) || /\/(论文|paper|thesis)/i.test(p)) paper = true
+    /* 逐问产物：artifacts/<case_id>/questions/q01/…（早先 -qN 独立会话的形态已下线） */
+    const m = p.match(/\/questions\/q0?([1-4])(?:\/|$)/)
+    if (m) n = Math.max(n, 1 + parseInt(m[1], 10))
+  }
+  if (contract && solution && (result || report)) n = Math.max(n, 1)
+  if (paper) n = Math.max(n, LAST_STEP)
+  return n
+}
+
+/** 台账软证据 → 第几步；拿不到返回 null（不编） */
+function stepFromLedger(): number | null {
+  const phase = String(ledger.phase || '').toUpperCase()
+  if (!phase) return null
+  if (/S5/.test(phase)) return LAST_STEP
+  /* S0 / S1a / S1b / S2 / S3 都不足以单独定档（S1b 的「第几问」要靠产物认），
+     所以这里只兜「论文」这一格，其余交给产物。 */
+  return null
+}
+
+/** 只前进：倒退会让用户以为前面干的活白干了（与设计口径一致） */
+function raiseStep(n: number): void {
+  const want = Math.max(0, Math.min(LAST_STEP, Math.round(n) || 0))
+  if (want > state.step) state.step = want
+}
+
+/** 产物清单变了就抬一次签名 —— 对话区据此重拉产物卡 */
+function noteArtifacts(files: ArtifactNode[]): void {
+  const sig = files.map((f) => normPath(f.path)).sort().join('|')
+  if (!sig || sig === lastArtSig) return
+  lastArtSig = sig
+  state.artifactStamp += 1
+}
+
+/** 用产物树对一次账（进度条 + 产物卡签名） */
+function syncStep(files: ArtifactNode[] | null): void {
+  if (!files || !files.length) return
+  noteArtifacts(files)
+  raiseStep(stepFromArtifacts(files))
+  const fromLedger = stepFromLedger()
+  if (fromLedger != null) raiseStep(fromLedger)
+}
+
+/** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默：跟随是自愈路径，不因它打断 */
+async function refreshLedger(threadId: string): Promise<boolean> {
+  try {
+    const p = await fetchSessionProgress(AGENT_ID, threadId)
+    ledger = {
+      phase: String(p?.phase ?? ''),
+      nextAction: String(p?.nextAction ?? ''),
+      progressLine: String(p?.progressLine ?? ''),
+    }
+    return true
+  } catch {
+    /* 老后端没有该端点 / 会话还没被看护扫过 / 跨账号读不到 —— 保持上一次的值 */
+    return false
+  }
+}
+
+/** 台账已经把话说死了：不必再等产物（判据在 followPolicy，与跟随循环同源） */
+function ledgerSettled(): boolean {
+  return isSettledAction(ledger.nextAction)
+}
+
+/* ── 跟随会话 ─────────────────────────────────────────────────────────────── */
+
+export interface FollowReport {
+  /** 最后一次收上来的可用产物（null = 全程没读到） */
+  outcome: AnalysisOutcome | null
+  /** 后端确实收尾了（不是超时、也不是用户停手） */
+  idle: boolean
+  /** 为什么停 —— 决定失败文案，别把「我们没等到」说成「它空闲了」 */
+  reason: FollowStopReason
+}
+
 /**
- * 流关掉之后继续等产物 —— 「异步编排型」智能体的正路。
+ * 收尾文案：三个停机原因各说各的实话。
  *
- * 见 HARVEST_WAIT_MS 的说明：总控把 S1 派给子智能体后就先收尾把流关掉了，
- * 产物要再等十几分钟。这里每 {@link HARVEST_POLL_MS} 来收一次，收到就返回。
- *
- * 全程**只读**：不发 run、不打断后台那轮。用户点「跳过等待」或刷新页面
- * （`isStopped` 返回 true）就立刻退出。
- *
- * @param since 只认这个时刻之后落盘的产物 —— 本次要的是**这一轮**的结果，
- *              别把上一次留下的同名产物当成本轮成果。
+ * 刻意**不写「会话已空闲」** —— 2026-10-14 实测这句话会被事实证伪：报错卡出现时
+ * 后端子智能体仍在跑（父会话只是暂时收流），用户一看日志就发现前后端对不上。
  */
-async function harvestUntil(
-  caseId: string,
-  threadId: string,
-  since: number,
-  isStopped: () => boolean,
-  onEvent: (ev: import('@/types/agui').AguiEvent) => void,
-): Promise<AnalysisOutcome | null> {
+function followNote(r: FollowReport): string {
+  const mins = Math.round(HARVEST_WAIT_MS / 60000)
+  if (r.reason === 'lost') {
+    return '读不到这条会话的实时状态（网络或权限原因），本次没接到产物 —— 可在产物浏览器里核对'
+  }
+  if (r.reason === 'timeout') {
+    return `跟了 ${mins} 分钟仍未见它收尾（后台可能还在跑，可在产物浏览器里核对）`
+  }
+  return '智能体这一轮还没有写出约定的产物（可能仍在后台生成，可在产物浏览器里核对）'
+}
+
+/**
+ * 跟着一条会话跑到它自己收尾 —— 取代旧 `harvestUntil` 的「收到第一份产物就收工」。
+ *
+ * 为什么必须改：smyy 挂的是**异步编排型**智能体 —— 流一关它才刚把 S1 派给子智能体，
+ * 之后靠平台的 wakeup 自驱续跑（实测 20–40 分钟），而旧逻辑一看到
+ * `truth/*.json`（「四件骨架落盘」）就返回：气泡定格、事件不再上屏、进度条不动。
+ * 用户那边看到的就是「第一次产物出来之后，对话就不动了」。
+ *
+ * 收尾条件（任一）：
+ *   · 闸门挂出来了（`state.gate`）—— 智能体在等人，跟随再久也不会有新动静；
+ *   · 台账说 DONE / WAIT_HITL / IDLE —— 智能体自己表了态；
+ *   · 探到父会话空闲、**且**空闲满阈值 —— 台账说 CONTINUE 时永不据此收尾
+ *     （那正是「派了子智能体、在等它回报」的形态）。判据本体见
+ *     {@link followStopReason}，纯函数、有回归测试；
+ *   · 用户停手 / 到 {@link HARVEST_WAIT_MS} 上限 / 探针连续失联。
+ *
+ * 全程**只读**：不发 run、不打断后台那一轮（插进去只会撞并发守卫）。
+ *
+ * @param since 只认这个时刻之后落盘的产物 —— 别把上一轮留下的同名产物当成本轮成果。
+ */
+async function followSession(opts: {
+  caseId: string
+  threadId: string
+  since: number
+  isStopped: () => boolean
+  onEvent: (ev: import('@/types/agui').AguiEvent) => void
+}): Promise<FollowReport> {
   const deadline = Date.now() + HARVEST_WAIT_MS
+  let outcome: AnalysisOutcome | null = null
   let followerStopped = false
   let eventFollower: Promise<void> | null = null
   try {
-    const watermark = await fetchAguiEventWatermark(threadId)
+    const watermark = await fetchAguiEventWatermark(opts.threadId)
     if (watermark.latest === true) {
-      eventFollower = followAguiEvents(threadId, watermark.nextAfterSequence ?? 0, onEvent, () => followerStopped || isStopped())
+      eventFollower = followAguiEvents(
+        opts.threadId,
+        watermark.nextAfterSequence ?? 0,
+        opts.onEvent,
+        () => followerStopped || opts.isStopped(),
+      )
     }
   } catch { /* 老版本后端或断网时仍走产物轮询 */ }
-  while (Date.now() < deadline) {
-    await sleep(HARVEST_POLL_MS)
-    if (isStopped()) break
-    let got: AnalysisOutcome | null = null
-    try { got = await harvestAnalysis(caseId, threadId, since) }
-    catch { continue }
-    if (got) {
-      followerStopped = true
-      if (eventFollower) await eventFollower.catch(() => {})
-      return got
-    }
+
+  const stop = async (reason: FollowStopReason): Promise<FollowReport> => {
+    followerStopped = true
+    if (eventFollower) await eventFollower.catch(() => {})
+    return { outcome, idle: reason === 'settled' || reason === 'idle', reason }
   }
-  followerStopped = true
-  if (eventFollower) await eventFollower.catch(() => {})
-  return null
+
+  /* 开工先拉一次台账：后面「CONTINUE 就不收尾」这条判据只认**本会话**刚拉到的值
+     （`ledger` 是模块级的，可能是上一轮留下的），拉不到就退回时间阈值 */
+  let ledgerOk = await refreshLedger(opts.threadId)
+
+  let idleStreak = 0
+  let idleSince = 0
+  let probeFails = 0
+  let round = 0
+  while (Date.now() < deadline) {
+    await sleep(FOLLOW_POLL_MS)
+    if (opts.isStopped()) return stop('stopped')
+    /* 闸门一挂出就收手 —— 人在环优先，而且那条 run 已经挂起，产物不会再动 */
+    if (state.gate) return stop('settled')
+    round += 1
+
+    /* 每轮只问「变了吗」：产物树 + 后端还有没有在途工作（都便宜）。
+       `busy` = `running || pendingWork` —— 只看父会话在不在跑会漏掉「子智能体
+       还在跑、父会话在等回报」这段空窗（P0-2 后端补的 `pendingWork` 就是它）。 */
+    const [busy, tree] = await Promise.all([
+      fetchSessionRunStatus(AGENT_ID, opts.threadId)
+        .then((r) => (r?.running || r?.pendingWork ? true : false))
+        .catch(() => null),
+      fetchArtifactTree(AGENT_ID, opts.threadId).then(flattenArtifacts).catch(() => null),
+    ])
+    syncStep(tree)
+
+    /* 每隔几轮才做「贵」的两件事：读产物内容（收尾要渲染）、拉台账（定档） */
+    if (round % FOLLOW_DEEP_EVERY === 0) {
+      if (await refreshLedger(opts.threadId)) ledgerOk = true
+      try {
+        const got = await harvestAnalysis(opts.caseId, opts.threadId, opts.since)
+        if (got) outcome = got
+      } catch { /* 单轮读不到不算失败 */ }
+    }
+
+    if (busy === true) {
+      idleStreak = 0
+      idleSince = 0
+      probeFails = 0
+    } else if (busy === false) {
+      probeFails = 0
+      idleStreak += 1
+      if (!idleSince) idleSince = Date.now()
+    } else {
+      probeFails += 1
+    }
+
+    const why = followStopReason({
+      ledgerOk,
+      nextAction: ledger.nextAction,
+      busy,
+      idleStreak,
+      idleForMs: idleSince ? Date.now() - idleSince : 0,
+      probeFails,
+    })
+    if (why) return stop(why)
+  }
+  return stop('timeout')
 }
 
 /** 「已用时 X 分 Y 秒」—— 等久了要说得出等了多久，光写秒数看不出在不在动 */
@@ -1415,6 +1711,55 @@ function buildAskPrompt(ref: CaseRef, question: string): string {
 const ASK_MAX_GATES = 6
 
 /**
+ * 等这条会话的后端 run 收尾 —— 忙就**排队**，别硬发。
+ *
+ * 2026-10-14 之前这里只拦「本地正开着流」，于是「流关了但后端还在跑」时照发，
+ * 撞上并发守卫 409，用户看到的是「这句话没能发出去 / 该会话有正在执行的任务，
+ * 请等待其完成后再试」，而且完全不知道要等多久。真实原因只有一个：**没排队**。
+ *
+ * 判据用后端的 run-status（`SessionActivityTracker` 权威）。它有已知的滞后
+ * （计数泄漏时看门狗 300s 才放），所以：
+ *   · 探针**问不出来**（老后端 404 / 网络抖动）→ 退回旧的本地判据，不把用户卡死；
+ *   · 等待有上限（{@link ASK_WAIT_MS}），到点如实回报「没发出去」并把出口指给用户。
+ *
+ * ⚠ 这里**刻意只认 `running`、不看 `pendingWork`**（2026-10-14 P0-2）。两个字段答的是
+ * 两个问题：`running`＝「这条会话能不能再发一条」（并发守卫会不会 409）；`pendingWork`＝
+ * 「这单活干完没有」。子智能体在后台跑时未必会拒新 run —— 把它并进来会让用户
+ * 想追问的一句被排队卡到子任务结束（最长 10 分钟）。判「该不该收工」的地方
+ * （`followSession`）才取两者的并集。
+ *
+ * @returns true = 可以发了；false = 等到上限还没空闲
+ */
+async function waitForIdle(threadId: string): Promise<boolean> {
+  const t0 = Date.now()
+  const deadline = t0 + ASK_WAIT_MS
+  for (;;) {
+    const running = await fetchSessionRunStatus(AGENT_ID, threadId)
+      .then((r) => !!r?.running)
+      .catch(() => null)
+    if (running === false) {
+      askWaitNote = ''
+      return true
+    }
+    if (running === null) {
+      /* 探针不可用：退回旧的本地判据。本地流开着（且不是在跟随）＝后端正为我们这条
+         run 忙着；其余情况按「可以发」处理，别因为探针不可达就把用户卡死在这。 */
+      if (!(state.status === 'running' && !state.harvesting)) {
+        askWaitNote = ''
+        return true
+      }
+    }
+    if (Date.now() >= deadline) {
+      askWaitNote = ''
+      return false
+    }
+    const secs = Math.round((Date.now() - t0) / 1000)
+    askWaitNote = `上一步还在后台跑（已等 ${secs} 秒），这条已排队，等它收尾后会自动发出；等不及可以在上方「暂停任务」`
+    await sleep(ASK_POLL_MS)
+  }
+}
+
+/**
  * 把用户在对话区说的一句交给智能体，它说的话、思考、工具调用实时画进这条气泡。
  *
  * 闸门也在这里收：智能体全权驱动之后，「问你一件事」就是它发闸门的方式。
@@ -1422,21 +1767,14 @@ const ASK_MAX_GATES = 6
  * → 这里的 promise resolve → 按同一 (threadId, runId) 续跑，事件继续喂给
  * liveFeed，所以对话区里始终是同一条气泡、同一段实时输出。
  *
+ * 后端忙时**先排队**（见 `waitForIdle`）：等它收尾再发，而不是把 409 甩给用户。
+ *
  * 返回而不是抛错 —— 调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，
  * 不让一次网络抖动把整页弄崩。
  */
 export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   const question = String(text ?? '').trim()
   if (!question) return { ok: false, text: '', note: '没有输入内容' }
-
-  /* 同一会话同一时刻只允许一个活跃 run（后端并发守卫，被拒时是
-     HTTP 200 + 流里的 RAW error）。但「忙」只算**流真的开着**的时候 ——
-     「流已关、还在等产物落盘」（harvesting）时后端是空闲的，而那段等待可能长达
-     十几分钟；把它一并算忙的话，用户整个分析期都问不了话，对话就形同虚设。 */
-  const streaming = state.status === 'running' && !state.harvesting
-  if (streaming) {
-    return { ok: false, text: '', note: '智能体正在回话，等它说完再发这一句' }
-  }
 
   const threadId = threadOf(ref.caseId)
   const runId = `ask-${createUuid()}`
@@ -1446,11 +1784,19 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   /* 这一轮的宿主容器：答案就画在这条气泡里（与读题气泡同一套实时渲染） */
   const liveBox = liveBegin()
 
+  /* ── 排队：同一会话只允许一个活跃 run，忙就等（不是失败）─────────────── */
+  const ready = await waitForIdle(threadId)
+  if (!ready) {
+    return { ok: false, text: '', note: `上一步还在后台跑，等了 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没收尾，这条没有发出去（可以等它写完再发，或先暂停这个任务）` }
+  }
+
   let out = ''
   let streamError = ''
   let interrupted = false
   let pending: AguiInterrupt[] = []
   let finished = false
+  /** 提交 resume 前读不到线程全量未决中断（跨账号 / 会话级接口被归属校验挡掉） */
+  let degradedProbe = false
   /* 本函数自己挂上的那个闸门槽（收尾时要放掉，否则 promise 永远挂着）。
      用盒子装一层：TS 的控制流分析看不见闭包里的赋值，直接用变量会让收尾那段被窄化成 never */
   const slotRef: { current: GateSlot | null } = { current: null }
@@ -1481,15 +1827,25 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   }
 
   try {
-    const res = await runAgui(
-      AGENT_ID,
-      {
-        threadId,
-        runId,
-        messages: [userMessage(`u-${runId}`, buildAskPrompt(ref, question))],
-      },
-      ctl.signal,
-    )
+    const body = {
+      threadId,
+      runId,
+      messages: [userMessage(`u-${runId}`, buildAskPrompt(ref, question))],
+    }
+    /* 竞态兜底：探到「空闲」与真正发出之间，后台可能又起了一轮（wakeup 的空闲窗口
+       很短）。撞 409 不算失败 —— 退避重试，别让它变成一句「发不出去」。 */
+    let res: Response | null = null
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        res = await runAgui(AGENT_ID, body, ctl.signal)
+        break
+      } catch (e) {
+        if (!isSessionBusyError(e) || attempt >= ASK_RETRY_MAX) throw e
+        askWaitNote = `上一步刚好又起了一轮，这条正在重试（第 ${attempt} 次）`
+        await sleep(ASK_RETRY_MS)
+      }
+    }
+    askWaitNote = ''
     await parseAguiStream(res, handle, ctl.signal)
 
     /* ── 闸门：这一轮里智能体反过来问用户一件事 ────────────────────────────
@@ -1528,22 +1884,27 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
         await releasePending()
         break
       }
-      const resume: AguiResumeItem[] = pending
-        .map((it) => ({
-          interruptId: (it.id || it.interruptId || '').trim(),
-          status: 'resolved' as const,
-          payload: gatePayload(values),
-        }))
-        .filter((r) => !!r.interruptId)
+      /* 提交前按「线程上的**全量**未决中断」拼 resume：要答的这条 resolved、其余 cancelled。
+         框架要求集合精确相等，只答一条必被整体拒；查不到全量时还会从后端报错里的
+         `missing=[…]` 补一次再发 —— 详见 submitResumeCoveringAll。 */
+      const answerId = (pending[0]?.id || pending[0]?.interruptId || '').trim()
       interrupted = false
       pending = []
       finished = false
-      const next = await runAgui(
-        AGENT_ID,
-        { threadId, runId, messages: [], resume },
-        ctl.signal,
-      )
-      await parseAguiStream(next, handle, ctl.signal)
+      const attempt = await submitResumeCoveringAll({
+        agentId: AGENT_ID,
+        threadId,
+        runId,
+        answerId,
+        payload: gatePayload(values),
+        signal: ctl.signal,
+        onEvent: handle,
+      })
+      degradedProbe = attempt.degraded
+      if (attempt.error) {
+        streamError = attempt.error
+        break
+      }
     }
 
     liveClose(liveBox)
@@ -1552,10 +1913,25 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
       if (isUnresolvedInterruptsError(streamError)) {
         void releasePendingInterrupts(AGENT_ID, threadId, runId)
       }
-      return { ok: false, text: out, note: humanizeFailure(streamError) }
+      return { ok: false, text: out, note: humanizeFailure(streamError) + (degradedProbe ? DEGRADED_HINT : '') }
     }
     if (interrupted) return { ok: false, text: out, note: '智能体需要人工确认，但这次确认没有完成' }
-    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话（可能被并发守卫拒绝，稍后再发一次）' }
+    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话，稍后再发一次' }
+
+    /* 流关了 ≠ 活干完：它这一轮里可能刚派了子智能体（「继续」「重做问题二」都会），
+       后台还要跑一阵。跟着它，直到收尾或挂出闸门 —— 事件照旧画进这条气泡。 */
+    state.harvesting = true
+    try {
+      await followSession({
+        caseId: ref.caseId,
+        threadId,
+        since: Date.now() - 5000,
+        isStopped: () => state.skipped,
+        onEvent: (ev) => handle(ev),
+      })
+    } finally {
+      state.harvesting = false
+    }
     return { ok: true, text: out, note: '' }
   } catch (e) {
     liveClose(liveBox)
@@ -1592,11 +1968,32 @@ export function failureText(): string {
 
 export function progressText(): string {
   const bits: string[] = [elapsedLine(state.startedAt)]
-  if (state.harvesting) bits.push('模型已交回，正在等它把产物写进工作区（实测常要 20–30 分钟；也可先「跳过等待」，稍后刷新页面会自动接回已完成的产物）')
+  if (state.harvesting) {
+    bits.push('模型已交回，正在跟随后台推进（实测这类题要 20–40 分钟；可先「跳过等待」，稍后刷新会自动接回已落盘的产物）')
+  }
+  /* 平台台账是智能体自己那句「阶段=… 状态=…」的镜像 —— 比站点猜的要准 */
+  if (ledger.phase) bits.push(`阶段 ${ledger.phase}${ledger.nextAction ? `（${NEXT_ACTION_CN[ledger.nextAction] ?? ledger.nextAction}）` : ''}`)
   if (state.progress.toolCalls) bits.push(`工具调用 ${state.progress.toolCalls} 次`)
   if (state.progress.lastTool) bits.push(`最近：${state.progress.lastTool}`)
   if (state.progress.textLength) bits.push(`输出 ${state.progress.textLength} 字`)
   return bits.join(' · ')
+}
+
+/* ── 交给对话区的三个数（core.ts 只取数，不猜）───────────────────────────── */
+
+/** 六步进度条走到第几步（0=全局分析 … 5=论文） */
+export function step(): number {
+  return state.step
+}
+
+/** 产物签名变更计数 —— 变了说明有新东西落盘，对话区该重拉产物卡 */
+export function artifactStamp(): number {
+  return state.artifactStamp
+}
+
+/** 排队等待的说明（空 = 没在排队）—— 后端忙时发言要排队，用户得看得见它在等什么 */
+export function askWaitNoteText(): string {
+  return askWaitNote
 }
 
 /** 用户点「跳过等待」——立刻回落内置剧本 */
@@ -1754,6 +2151,11 @@ export function start(c: CaseRef): Promise<void> {
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
   state.startedAt = Date.now()
   state.harvesting = false
+  /* 新的一轮：进度条回到起点、产物签名作废（否则上一轮的签名会让新产物卡不刷新） */
+  state.step = 0
+  state.artifactStamp += 1
+  lastArtSig = ''
+  ledger = { phase: '', nextAction: '', progressLine: '' }
   /* 新的一轮：清空实时对话块（上一轮的内容由桥接层定格在对话区里了）。
      liveBegin 交回「这一轮的宿主容器」，后面的事件与收尾都认它 ——
      用户中途切到别的任务时，这一轮的输出不会跟着改道 */
@@ -1804,24 +2206,31 @@ export function start(c: CaseRef): Promise<void> {
         }),
       }).then(async (outcome) => {
         /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
-           注意：**这不代表活干完了**，异步编排型智能体的产物还要再等（见下） */
+           注意：**这不代表活干完了**，异步编排型智能体才刚把 S1 派出去（见下） */
         liveClose(liveBox)
-        /* 流关了但产物没到 —— 大概率是总控把 S1 派出去后就收尾了，活还在后台跑。
-           接着等产物，别急着报「没有写出产物」去回落内置剧本（那是误判）。 */
-        if (outcome.result || outcome.contract || outcome.solutionMap || outcome.report) return outcome
+        /* 这一轮已经报错 / 用户点了跳过 → 不跟随，如实收尾 */
         if (state.skipped || outcome.failureNote) return outcome
+        /* 流关了才是正经的「跟随」起点。
+           ⚠ 2026-10-14 前这里有一句 `if (outcome.result || …) return outcome` ——
+           只要流收尾时手里已经有一份产物就直接收工，比 `harvestUntil` 更早退出。
+           现在一律跟着走，产物只是「顺手收」，不再当结束信号。 */
         state.harvesting = true
         try {
           /* 前后各留 5 秒余量：产物可能就落在我们发请求的那一两秒里，
              掐得太死会把刚写好的那份当成「上一轮的」而白等满 40 分钟 */
-          const late = await harvestUntil(withAtt.caseId, prep.threadId, startedAt - 5000, () => state.skipped, (ev) => liveFeed(ev, liveBox))
-          if (late) return late
-          /* 等满了还是没等到 —— 原因要说实话，别一句「没有写出产物」把后台还在跑说成失败 */
+          const follow = await followSession({
+            caseId: withAtt.caseId,
+            threadId: prep.threadId,
+            since: startedAt - 5000,
+            isStopped: () => state.skipped,
+            onEvent: (ev) => liveFeed(ev, liveBox),
+          })
+          if (follow.outcome) return { ...follow.outcome, replyText: follow.outcome.replyText || outcome.replyText }
+          /* 没收到产物 —— 原因照实说：停机原因不同说法不同（见 followNote），
+             再也别写「会话已空闲」—— 那会在子智能体还在跑时被事实打脸 */
           return {
             ...outcome,
-            failureNote:
-              outcome.failureNote ||
-              `等了 ${Math.round(HARVEST_WAIT_MS / 60000)} 分钟，智能体仍未把约定产物写进工作区（后台可能还在跑，可在产物浏览器里核对）`,
+            failureNote: outcome.failureNote || followNote(follow),
           }
         } finally {
           state.harvesting = false
@@ -1872,6 +2281,10 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     const threadId = threadOf(c.caseId)
     const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
     if (!files.length) return false
+    /* 接回产物时把进度条 / 产物卡一起接回来：否则刷新之后盘上明明有产物，
+       顶上的进度条还停在「全局分析」，产物卡也要等用户手点刷新 */
+    syncStep(files)
+    void refreshLedger(threadId)
     const hasResult = !!findArtifactByTail(files, c.caseId, 'analysis_result.json')
     const hasContract = !!findArtifactByTail(files, c.caseId, 'truth/problem_contract.json')
     if (!hasResult && !hasContract) return false
@@ -1930,6 +2343,9 @@ export function reset(): void {
   state.failure = ''
   state.attachFailure = ''
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
+  state.step = 0
+  askWaitNote = ''
+  ledger = { phase: '', nextAction: '', progressLine: '' }
 }
 
 /**
@@ -1947,6 +2363,9 @@ export function resetRuns(): void {
   state.current = null
   state.startedAt = 0
   state.harvesting = false
+  state.step = 0
+  askWaitNote = ''
+  ledger = { phase: '', nextAction: '', progressLine: '' }
   state.sentIds = []
   state.lateIds = []
   /* 停止守望：不进工作台就不该再拉着那条通知流连接（切回来时 reuse/start 会重新登记） */
