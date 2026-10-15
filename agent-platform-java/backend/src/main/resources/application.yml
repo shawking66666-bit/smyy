@@ -323,3 +323,7 @@ logging:
   #   AGENT_PLATFORM_LOG_FILE=…｜-Dlogging.file.name=…｜logging.file.name / logging.file.path
   # 关闭落盘：显式给 logging.file.name 一个空值不可行（Boot 会忽略空值），
   #   如需纯控制台，改为在 application-local.yml 覆盖 logging.file.path 指向你自己的目录。
+# Phase 1a foundation only, no dispatch consumer wired. Keep disabled in production.
+smyy:
+  upgrade:
+    question-workflow-enabled: ${SMYY_QUESTION_WORKFLOW_ENABLED:false}
