@@ -50,7 +50,7 @@ export interface PrototypeWorkHooks {
   /** 前台任务 id；空串 = 任务仓还没起来（此时 core 退回单容器老行为） */
   currentId: () => string
   /** 开一道新题：登记一条任务（题面 / 题号 / 是否来自详情页） */
-  begin: (init: { title: string; protoId: string; fromDetail: boolean }) => void
+  begin: (init: { title: string; protoId: string; fromDetail: boolean; paperNames?: string[] }) => void
 }
 
 /* ==================================================================
@@ -80,12 +80,14 @@ import type { GateSpec, GateValues } from '@/utils/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
   /** 这道题该用哪份题面；没有可用题面返回 null（→ 不启用真实通道）
-   *  paperAsProblem：题面由用户上传的题目文件承担（只可能来自首页入口） */
+   *  paperAsProblem：题面由用户上传的题目文件承担（只可能来自首页入口）
+   *  paperNamesFallback：刷新后的兜底 —— 开题那一刻记下的题目文件名列表 */
   resolveCase: (
     protoId: string,
     title: string,
     fromDetail: boolean,
     paperAsProblem?: boolean,
+    paperNamesFallback?: string[],
   ) => CaseRef | null
   /** 是否具备真实通道（题面 + 登录 + 非 mock） */
   available: (protoId: string, title: string, fromDetail: boolean) => boolean

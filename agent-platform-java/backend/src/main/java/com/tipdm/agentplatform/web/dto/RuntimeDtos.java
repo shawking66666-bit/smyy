@@ -1,6 +1,8 @@
 package com.tipdm.agentplatform.web.dto;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 运行时交互 DTO（精简版）。
@@ -40,7 +42,7 @@ public final class RuntimeDtos {
             String type,
             Long size,
             Long updatedAt,
-            java.util.List<ArtifactNode> children) {
+            List<ArtifactNode> children) {
     }
 
     /**
@@ -96,11 +98,11 @@ public final class RuntimeDtos {
             String summary,
             String nextAction,
             boolean resumable,
-            java.util.List<String> completed,
-            java.util.List<String> inProgress,
-            java.util.List<String> remaining,
-            java.util.List<SubagentArtifact> artifacts,
-            java.util.List<String> missing,
+            List<String> completed,
+            List<String> inProgress,
+            List<String> remaining,
+            List<SubagentArtifact> artifacts,
+            List<String> missing,
             Long updatedAt) {
     }
 
@@ -137,7 +139,7 @@ public final class RuntimeDtos {
      */
     public record SessionTranscriptResponse(
             String sessionId,
-            java.util.List<SessionTranscriptResponse.Message> messages,
+            List<SessionTranscriptResponse.Message> messages,
             /** 服务端全量转录条数（分页/增量游标判定用）。 */
             int total,
             /**
@@ -162,8 +164,8 @@ public final class RuntimeDtos {
                 String role,
                 String name,
                 String createdAt,
-                java.util.List<java.util.Map<String, Object>> content,
-                java.util.Map<String, Object> metadata) {
+                List<Map<String, Object>> content,
+                Map<String, Object> metadata) {
         }
     }
 
@@ -184,7 +186,7 @@ public final class RuntimeDtos {
      */
     public record SessionTurnsResponse(
             String sessionId,
-            java.util.List<SessionTurnsResponse.Turn> turns) {
+            List<SessionTurnsResponse.Turn> turns) {
 
         /**
          * 一个用户轮次锚点。

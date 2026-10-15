@@ -41,6 +41,8 @@ export interface WorkbenchSnapshot {
   rail: string
   caseId: string
   paused: boolean
+  /** 开题那一刻的题目文件名列表（题面由文件承担的任务才有；老快照缺 → []） */
+  paperNames: string[]
 }
 
 /** 单条扩展值的大小上限 —— 后端是 TEXT，但别真往上灌几 MB */
@@ -73,6 +75,8 @@ function coerce(raw: unknown): WorkbenchSnapshot | null {
     rail: str(o.rail),
     caseId: str(o.caseId),
     paused: o.paused === true,
+    /* v 不升：老快照没有这个字段，回落空数组（applyRemote 不会拿空数组盖本地） */
+    paperNames: Array.isArray(o.paperNames) ? o.paperNames.filter((x) => typeof x === 'string') : [],
   }
 }
 

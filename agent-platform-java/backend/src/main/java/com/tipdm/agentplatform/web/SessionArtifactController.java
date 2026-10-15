@@ -1,5 +1,7 @@
 package com.tipdm.agentplatform.web;
 
+import com.tipdm.agentplatform.service.ArtifactZipService;
+import com.tipdm.agentplatform.service.DownloadTicketService;
 import com.tipdm.agentplatform.service.SessionLineageService;
 import com.tipdm.agentplatform.service.SessionWorkspaceManager;
 import com.tipdm.agentplatform.web.dto.RuntimeDtos.ArtifactContent;
@@ -9,15 +11,27 @@ import com.tipdm.agentplatform.web.error.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.WebAsyncTask;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
@@ -35,12 +49,14 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * 会话产物（Artifacts）视图：树 / 读 / <b>覆盖写</b>。
+ * 会话产物（Artifacts）视图：树 / 读 / <b>覆盖写</b> / <b>下载</b>。
  *
  * <ul>
  *   <li>{@code GET /api/agents/{agentId}/sessions/{sessionId}/artifacts} — 产物文件树
  *   <li>{@code GET /api/agents/{agentId}/sessions/{sessionId}/artifacts/content?path=…} — 文件文本
  *   <li>{@code PUT /api/agents/{agentId}/sessions/{sessionId}/artifacts/content?path=…} — 覆盖写文件文本
+ *   <li>{@code POST …/artifacts/download-ticket} — 换短时下载票据
+ *   <li>{@code GET …/artifacts/download?path=…} — 下载（文件直出/ 目录打包 zip）
  * </ul>
  *
  * <p>产物 = 模型在一次会话中写入运行态目录的文件。目录解析复用
@@ -116,17 +132,41 @@ public class SessionArtifactController {
     private final SessionWorkspaceManager sessionWorkspaceManager;
     private final SessionLineageService sessionLineageService;
     private final SessionAccessGuard accessGuard;
+    private final ArtifactZipService artifactZipService;
+    private final DownloadTicketService downloadTicketService;
 
     /** 产物目录名（{@code agent-platform.artifacts-dir}），与会话工作空间的写入契约保持同源。 */
-    @org.springframework.beans.factory.annotation.Value("${agent-platform.artifacts-dir:artifacts}")
+    @Value("${agent-platform.artifacts-dir:artifacts}")
     private String artifactsDirName;
+
+    /**
+     * 下载端点的异步超时（毫秒）。
+     *
+     * <p>按端点设定而非配 {@code spring.mvc.async.request-timeout} 全局值：
+     * SSE 要 2 小时、下载要数分钟，全局一刀切会让两者互相破坏。</p>
+     */
+    private final long downloadTimeoutMillis;
+
+    /** 打包专用线程池：避免占用 Tomcat 同步线程（打包同时吃 CPU 与磁盘 IO）。 */
+    private final AsyncTaskExecutor artifactZipExecutor;
 
     public SessionArtifactController(SessionWorkspaceManager sessionWorkspaceManager,
                                      SessionLineageService sessionLineageService,
-                                     SessionAccessGuard accessGuard) {
+                                     SessionAccessGuard accessGuard,
+                                     ArtifactZipService artifactZipService,
+                                     DownloadTicketService downloadTicketService,
+                                     @Qualifier("artifactZipExecutor")
+                                     AsyncTaskExecutor artifactZipExecutor,
+                                     @Value(
+                                             "${agent-platform.artifacts-download.timeout-millis:600000}")
+                                     long downloadTimeoutMillis) {
         this.sessionWorkspaceManager = sessionWorkspaceManager;
         this.sessionLineageService = sessionLineageService;
         this.accessGuard = accessGuard;
+        this.artifactZipService = artifactZipService;
+        this.downloadTicketService = downloadTicketService;
+        this.artifactZipExecutor = artifactZipExecutor;
+        this.downloadTimeoutMillis = downloadTimeoutMillis;
     }
 
     // -----------------------------------------------------------------
@@ -173,7 +213,7 @@ public class SessionArtifactController {
      * @param own              本会话 artifacts/ 的收集结果（path 已带 {@code artifacts/} 前缀）
      * @param subs             子会话 ID → 该子会话 artifacts/ 的收集结果（path 已带会话前缀）
      */
-    static List<ArtifactNode> mergedArtifactRoots(String artifactsDirName,
+    public static List<ArtifactNode> mergedArtifactRoots(String artifactsDirName,
                                                   List<ArtifactNode> own,
                                                   Map<String, List<ArtifactNode>> subs) {
         List<ArtifactNode> merged = new ArrayList<>();
@@ -330,12 +370,275 @@ public class SessionArtifactController {
             writeAtomically(target, content);
         } catch (IOException e) {
             log.warn("写入产物失败 {}: {}", target, e.getMessage());
-            throw new ApiException(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR,
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "ARTIFACT_WRITE_FAILED", "产物写入失败: " + e.getMessage());
         }
         log.info("覆盖写产物 {}/{} → {} ({} 字节)", agentId, sessionId, rel, bytes);
         return new ArtifactNode(target.getFileName().toString(), rel, "file",
                 sizeOf(target), lastModified(target), null);
+    }
+
+    // -----------------------------------------------------------------
+    //  下载（文件 / 目录打包）
+    // -----------------------------------------------------------------
+
+    /**
+     * 换一张短时下载票据，供浏览器原生下载使用。
+     *
+     * <p>浏览器原生下载（{@code <a href download>}）无法附加 {@code Authorization} 头，
+     * 而把 access token 写进 URL 会进浏览器历史、Referer 与访问日志。此端点用**正常的
+     * 带请求头请求**换一张权限更窄的票据（单次、60 秒、绑定具体路径），
+     * 前端拿到后交给 {@code <a href=".../download?ticket=...">}，
+     * 下载全程不暴露 access token。</p>
+     *
+     * <p>换票时即完成归属校验与路径存在性检查：不合法的请求在这里就被拒，
+     * 不会浪费一张 60 秒有效的票据。</p>
+     */
+    @PostMapping("/download-ticket")
+    public DownloadTicket issueTicket(
+            @PathVariable UUID agentId,
+            @PathVariable String sessionId,
+            @RequestParam(value = "path", required = false) String path,
+            HttpServletRequest request) {
+        String userId = accessGuard.requireUserId(request);
+        String rel = path == null || path.isBlank() ? "" : validateRelPath(path);
+        Path root = accessGuard.requireOwnedSessionRoot(agentId, userId, sessionId, request);
+        Set<String> subSessions = subSessionWhitelist(userId, sessionId);
+
+        String fileName;
+        if (!rel.isEmpty()) {
+            // 单文件：确认可解析；目录：确认存在——两者都不是就 404，不签票。
+            // zip 名取路径末段：目录只做 union 合并、不改名（加会话短标的是同名文件），
+            // 因此定位 path 的末段与合并树里的展示名一致。
+            if (resolveArtifactFile(agentId.toString(), sessionId, root, subSessions, rel) != null) {
+                fileName = lastSegment(rel);
+            } else if (resolveArtifactDir(agentId.toString(), sessionId, root, subSessions, rel)
+                    != null) {
+                fileName = zipName(lastSegment(rel));
+            } else {
+                throw ApiException.notFound("产物不存在: " + rel);
+            }
+        } else {
+            fileName = artifactsDirName + ".zip";
+        }
+        String ticket = downloadTicketService.issue(userId, agentId, sessionId, rel, fileName);
+        return new DownloadTicket(ticket, fileName, 60);
+    }
+
+    /**
+     * 下载产物：目标解析为文件则直出字节流，解析为目录则打包成 zip。
+     *
+     * <p><strong>双入参</strong>：带 {@code Authorization} 头时按普通接口鉴权（服务间调用、
+     * 前端 File System Access API 直写磁盘）；无头但带 {@code ?ticket=} 时由票据自证身份——
+     * 后者之所以能进到这里，是因为 {@code JwtAuthFilter} 精确放行了「带 ticket 的下载请求」，
+     * 其余产物请求仍受过滤器保护。</p>
+     *
+     * <p>目录打包复用产物面板的合并树（{@link #mergedArtifactRoots}），
+     * 因此解压得到的文件名与用户在面板上看到的逐字一致。</p>
+     *
+     * @param path 可选；缺省表示合并树全量
+     */
+    @GetMapping("/download")
+    public WebAsyncTask<ResponseEntity<StreamingResponseBody>> download(
+            @PathVariable UUID agentId,
+            @PathVariable String sessionId,
+            @RequestParam(value = "path", required = false) String path,
+            @RequestParam(value = "ticket", required = false) String ticketParam,
+            HttpServletRequest request) {
+
+        String rel = path == null || path.isBlank() ? "" : validateRelPath(path);
+        boolean viaTicket = ticketParam != null && !ticketParam.isBlank();
+        DownloadTicketService.Ticket ticket = null;
+        String userId;
+
+        if (viaTicket) {
+            // 票据自带身份：先用它核销（真单次），再用它做归属校验
+            ticket = downloadTicketService.consume(ticketParam, agentId, sessionId)
+                    .orElseThrow(() -> ApiException.unauthorized("下载票据无效或已过期，请重试"));
+            userId = ticket.userId();
+            // path 以票据内绑定的为准，不采信 URL 参数——否则票据绑定形同虚设
+            rel = ticket.path();
+        } else {
+            userId = accessGuard.requireUserId(request);
+        }
+
+        Path root = accessGuard.requireOwnedSessionRoot(agentId, userId, sessionId, request);
+        Set<String> subSessions = subSessionWhitelist(userId, sessionId);
+        DownloadTarget target = resolveDownloadTarget(
+                agentId.toString(), sessionId, root, subSessions, rel);
+
+        // 预检必须在写响应头之前：一旦流式响应开始，超限就只能以
+        // 「下载到一半坏掉」的形式暴露，无法再改成 413
+        if (target.zip()) {
+            List<ArtifactNode> roots = buildMergeRoots(agentId, userId, sessionId, root, subSessions);
+            DownloadTarget.Resolved resolved = target.resolve(roots);
+            if (resolved.roots().isEmpty()) {
+                throw ApiException.notFound("产物为空: " + displayPath(rel));
+            }
+            artifactZipService.preflight(resolved.roots(), resolved.displayBase(), root, subSessions);
+        }
+
+        String fileName = viaTicket && ticket != null && !ticket.fileName().isBlank()
+                ? ticket.fileName()
+                : target.fileName();
+        String disposition = "attachment; filename*=UTF-8''" + urlEncode(fileName);
+
+        StreamingResponseBody body = out -> {
+            if (!target.zip()) {
+                Files.copy(target.file(), out);
+                return;
+            }
+            // 合并树在此处重算：预检与开流之间产物可能变化，重算能避免用过期快照
+            Set<String> subs = subSessionWhitelist(userId, sessionId);
+            List<ArtifactNode> roots = buildMergeRoots(agentId, userId, sessionId, root, subs);
+            DownloadTarget.Resolved resolved = target.resolve(roots);
+            artifactZipService.pack(resolved.roots(), resolved.displayBase(), root, subs, out);
+        };
+
+        ResponseEntity<StreamingResponseBody> response = ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .contentType(target.zip()
+                        ? MediaType.APPLICATION_OCTET_STREAM
+                        : MediaType.APPLICATION_OCTET_STREAM)
+                .body(body);
+
+        // 专用线程池 + 端点级超时：不占Tomcat 同步线程，也不与 SSE 的 2h 冲突。
+        // 注意：WebAsyncTask 的执行器参数类型是 AsyncTaskExecutor（不是 core.task.TaskExecutor），
+        // 且必须与 Callable 一起传三参构造——不存在 (timeout, executor) 两参重载。
+        return new WebAsyncTask<ResponseEntity<StreamingResponseBody>>(
+                downloadTimeoutMillis, artifactZipExecutor, () -> response);
+    }
+
+    /** 换票响应体。 */
+    public record DownloadTicket(String ticket, String fileName, long expiresInSeconds) { }
+
+    /** 下载目标：单文件直出，或目录打包。
+     *
+     * @param zip         是否打包成 zip
+     * @param file        单文件时的磁盘路径（zip 时为 null）
+     * @param fileName建议的下载文件名
+     * @param subtreePath 要打包的子树在合并树中的定位路径；null 表示合并树全量。
+     *                   不能对目录直接按磁盘路径扫盘——子会话的同名目录内容不在那个目录里，
+     *                   必须回到合并树按展示名定位，否则子目录下载会打成全量产物。
+     */
+    public record DownloadTarget(boolean zip, Path file, String fileName, String subtreePath) {
+
+        /**
+         * 在合并树里解析出要打包的条目根与条目名前缀。
+         *
+         * <p><strong>条目名前缀取目录的展示名（{@code node.name()}），不能取定位path。</strong>
+         * 定位 path 可能带 {@code <subSessionId>/artifacts/} 前缀——那是回磁盘用的内部坐标，
+         * 泄漏到解压结构里就是 {@code sub-299b92cf/artifacts/…/} 这种多出两层的目录，
+         * 与面板上看到的树不一致。zip 名是 {@code _temp.zip}、解压出来却要再点三层
+         * 才能看到内容，违反直觉。</p>
+         *
+         * <p>用展示名做前缀后，解压出来的顶层就是用户点开的那个目录本身，
+         * 与 zip 文件名互相印证；全量下载的前缀是空串、根节点自带 {@code artifacts} 名，
+         * 两者是同一条规则。</p>
+         *
+         * <p>目录节点 path 只指首个贡献者，但其 {@code children} 是父会话与全部子会话
+         * 合并后的内容——这正是必须回到合并树取子树的原因。定位不到时返回空列表，
+         * 由调用方转 404（不退回全量）。</p>
+         */
+        public Resolved resolve(List<ArtifactNode> mergedRoots) {
+            if (subtreePath == null) {
+                return new Resolved("", mergedRoots);
+            }
+            ArtifactNode dir = findByPath(mergedRoots, subtreePath);
+            if (dir == null || dir.children() == null) {
+                return new Resolved("", List.of());
+            }
+            return new Resolved(dir.name(), dir.children());
+        }
+
+        /** 条目名前缀 + 待打包的条目根。 */
+        public record Resolved(String displayBase, List<ArtifactNode> roots) { }
+
+        /** 在合并树中按 path 深度优先查找（path 是可回取的定位路径，合并后仍保持唯一）。 */
+        private static ArtifactNode findByPath(List<ArtifactNode> nodes, String path) {
+            for (ArtifactNode node : nodes) {
+                if (path.equals(node.path())) {
+                    return node;
+                }
+                if (node.children() != null && !node.children().isEmpty()) {
+                    ArtifactNode hit = findByPath(node.children(), path);
+                    if (hit != null) {
+                        return hit;
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
+    /**
+     * 把请求的相对路径解析成下载目标。缺省路径 = 合并树全量。
+     *
+     * <p>先试文件、再试目录：两者都不中即 404。顺序不可颠倒——同名文件与同名目录
+     * 可以共存（合并逻辑对异型不去重），此时按「文件优先」与产物面板的点击语义一致。</p>
+     */
+    private DownloadTarget resolveDownloadTarget(String agentId, String sessionId, Path root,
+                                                  Set<String> subSessions, String rel) {
+        if (rel.isEmpty()) {
+            // 全量：条目名直接沿用合并树展示路径（前缀空串，根节点自带 artifacts 名）
+            return new DownloadTarget(true, null, artifactsDirName + ".zip", null);
+        }
+        Path file = resolveArtifactFile(agentId, sessionId, root, subSessions, rel);
+        if (file != null) {
+            return new DownloadTarget(false, file, lastSegment(rel), null);
+        }
+        Path dir = resolveArtifactDir(agentId, sessionId, root, subSessions, rel);
+        if (dir != null) {
+            // 子目录打包：zip 名取该目录的展示名。条目名前缀由 DownloadTarget.resolve()
+            // 从合并树里取 node.name()，不在这里定——定位 path 可能带子会话前缀。
+            return new DownloadTarget(true, null, zipName(lastSegment(rel)), rel);
+        }
+        throw ApiException.notFound("产物不存在: " + rel);
+    }
+
+    /** 子会话白名单：产物面板与下载共用，避免两处口径漂移。 */
+    private Set<String> subSessionWhitelist(String userId, String sessionId) {
+        return new LinkedHashSet<>(sessionLineageService.subSessionsOf(userId, sessionId));
+    }
+
+    /** 重建合并树（与 {@link #tree} 同源，供打包使用）。 */
+    private List<ArtifactNode> buildMergeRoots(UUID agentId, String userId, String sessionId,
+                                               Path root, Set<String> subSessions) {
+        Path ownArtifacts = root.resolve(artifactsDirName);
+        List<ArtifactNode> own = Files.isDirectory(ownArtifacts)
+                ? collectChildren(ownArtifacts, artifactsDirName + "/", MAX_DEPTH)
+                : List.of();
+        Map<String, List<ArtifactNode>> subs = new LinkedHashMap<>();
+        for (String subSessionId : subSessions) {
+            Path subArtifacts = sessionWorkspaceManager
+                    .resolveSessionDir(agentId.toString(), subSessionId)
+                    .resolve(artifactsDirName);
+            if (Files.isDirectory(subArtifacts)) {
+                subs.put(subSessionId, collectChildren(
+                        subArtifacts, subSessionId + "/" + artifactsDirName + "/", MAX_DEPTH));
+            }
+        }
+        return mergedArtifactRoots(artifactsDirName, own, subs);
+    }
+
+    /** 取路径最后一段作为文件名。 */
+    private static String lastSegment(String rel) {
+        int idx = rel.lastIndexOf('/');
+        return idx < 0 ? rel : rel.substring(idx + 1);
+    }
+
+    private static String zipName(String name) {
+        return name.endsWith(".zip") ? name : name + ".zip";
+    }
+
+    /** RFC 5987 文件名编码（中文名安全），与 LibraryController 的下载端点同口径。 */
+    private static String urlEncode(String name) {
+        return URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    /** 仅用于错误信息的路径展示。 */
+    private static String displayPath(String rel) {
+        return rel.isEmpty() ? "(全部)" : rel;
     }
 
     // -----------------------------------------------------------------
@@ -371,8 +674,8 @@ public class SessionArtifactController {
      *
      * @return 命中且为普通文件时返回绝对路径；否则 {@code null}
      */
-    static Path resolveArtifactFile(String agentId, String sessionId, Path sessionRoot,
-                                    Set<String> subSessions, String rel) {
+    public static Path resolveArtifactFile(String agentId, String sessionId, Path sessionRoot,
+                                           Set<String> subSessions, String rel) {
         String prefix = rel.contains("/") ? rel.substring(0, rel.indexOf('/')) : rel;
         Path base = sessionRoot;
         String rest = rel;
@@ -409,11 +712,61 @@ public class SessionArtifactController {
     }
 
     /**
+     * 解析产物**目录**：语义与 {@link #resolveArtifactFile} 平行，区别只在于要求目标是目录。
+     *
+     * <p>不能直接复用 {@code resolveArtifactFile}——它末尾要求 {@code isRegularFile}，
+     * 传目录会得到 null。这里照搬它的三道防护（子会话白名单首段路由、normalize + startsWith、
+     * 真实路径二次校验），保证目录下载与文件读取的越权口径完全一致。</p>
+     *
+     * <p><strong>目录场景下符号链接防护更关键</strong>：文件读取至多泄露单个文件内容，
+     * 而目录会被递归遍历——模型用 execute 建一个指向 {@code /etc} 的软链，
+     * 递归就会把宿主目录整个打进包。</p>
+     *
+     * @return 命中且为目录时返回真实绝对路径；否则 {@code null}
+     */
+    public static Path resolveArtifactDir(String agentId, String sessionId, Path sessionRoot,
+                                      Set<String> subSessions, String rel) {
+        if (rel == null || rel.isBlank()) {
+            return null;
+        }
+        String prefix = rel.contains("/") ? rel.substring(0, rel.indexOf('/')) : rel;
+        Path base = sessionRoot;
+        String rest = rel;
+        if (subSessions.contains(prefix)) {
+            rest = rel.substring(prefix.length());
+            while (rest.startsWith("/")) {
+                rest = rest.substring(1);
+            }
+            base = sessionRoot.getParent() == null ? null : sessionRoot.getParent().resolve(prefix);
+            if (base == null) {
+                return null;
+            }
+        }
+        Path target = base.resolve(rest).normalize();
+        if (!target.startsWith(base)) {
+            return null;
+        }
+        try {
+            // 真实路径校验：解析全部符号链接后再判起点，防止软链把递归遍历带出会话目录
+            Path realBase = base.toRealPath();
+            Path realTarget = target.toRealPath();
+            if (!Files.isDirectory(realTarget) || !realTarget.startsWith(realBase)) {
+                log.warn("产物目录下载被拒：{} 的真实路径 {} 越出会话目录或不是目录", rel, realTarget);
+                return null;
+            }
+            return realTarget;
+        } catch (IOException e) {
+            // 目录在解析期间消失（会话被清理）等：按不存在处理
+            return null;
+        }
+    }
+
+    /**
      * 递归收集目录树：隐藏文件（dotfile）与运行态内部目录跳过，目录优先排序，不可读目录静默忽略。
      *
      * @param prefix 展示用路径前缀（本会话为 {@code ""}，子会话为 {@code "<subSessionId>/"}）
      */
-    static List<ArtifactNode> collectChildren(Path dir, String prefix, int depth) {
+    public static List<ArtifactNode> collectChildren(Path dir, String prefix, int depth) {
         List<ArtifactNode> out = new ArrayList<>();
         if (depth <= 0 || !Files.isDirectory(dir)) {
             return out;
@@ -466,7 +819,7 @@ public class SessionArtifactController {
     /** 前 {@value #SNIFF_BYTES} 字节内出现 NUL 即判定为二进制。 */
     private static boolean looksBinary(Path file) {
         byte[] buf = new byte[SNIFF_BYTES];
-        try (java.io.InputStream in = Files.newInputStream(file)) {
+        try (InputStream in = Files.newInputStream(file)) {
             int read = in.readNBytes(buf, 0, buf.length);
             for (int i = 0; i < read; i++) {
                 if (buf[i] == 0) {

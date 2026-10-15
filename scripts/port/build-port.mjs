@@ -232,36 +232,9 @@ const sandboxBridgeCss = `
 .at-chip button:hover { background: var(--blue-100, #effaf8); color: var(--ink, #0b2e36); }
 
 /* ==================================================================
-   S2 进度浮窗样式（本轮新增）
-
-   动画生成是**在后台跑**的：进度不能占用对话区、也不该打断当前步骤，
-   所以放在右下角一个小浮窗里。与 .src-note 同理 —— 这些节点由 core.ts
-   在运行时插入，放不进 Vue 的 scoped 样式。
-
-   2026-10-13 补：浮窗里多了一块**实时区**（.anf-live，思考 / 工具明细）。
-   它跟状态区（.anf-body）是并列的两个孩子：状态区每次重画都整块换掉，
-   实时区原地不动 —— 所以这里的样式也分开写。浮窗限高，免得智能体那段
-   长正文把浮窗撑满整个屏幕。
+   S2 进度浮窗样式 —— ⛔ 已随浮窗整体移除（2026-10-15，按用户要求）。
+   右栏「可视化演示」是唯一进度出口，浮窗的 .an-float / .anf-* 全部删除。
    ================================================================== */
-.an-float { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: min(320px, 84vw); max-height: min(64vh, 540px); overflow-y: auto; padding: 12px 14px; border: 1px solid var(--line, #d8e8e8); border-radius: 12px; background: var(--card, #fff); box-shadow: 0 10px 30px rgba(11, 46, 54, .14); }
-.an-float .anf-h { font-size: 13px; font-weight: 700; color: var(--ink, #0b2e36); }
-.an-float .anf-l { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
-.an-float .anf-n { margin: 6px 0 0; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.6; }
-.an-float .run-acts { margin-top: 8px; }
-/* 实时区：比对话区紧一档（浮窗只有 320px 宽），工具结果限高 */
-.an-float .anf-live { margin-top: 9px; gap: 6px; }
-/* 空着就整个收掉 —— **可见性交给 CSS，不交给 JS**。
-   事件到得比 900ms 的进度轮询快，若在轮询里切 display，会出现最多 ~900ms
-   「实时区已经有内容、却被上一次轮询设成的 display:none 藏着」的空窗。
-   :empty 由浏览器在子节点变化时立刻重算，没有这个空窗。 */
-.an-float .anf-live:empty { display: none; margin-top: 0; }
-.an-float .anf-live .lv-answer { font-size: 12.5px; line-height: 1.7; }
-.an-float .anf-live .lv-answer p { margin: 5px 0; }
-.an-float .anf-live .lv-think > summary { padding: 5px 9px; font-size: 11.5px; }
-.an-float .anf-live .lv-thought { font-size: 11.5px; }
-.an-float .anf-live .lv-tool { font-size: 11.5px; }
-.an-float .anf-live .lv-tout { max-height: 170px; font-size: 11px; }
-.an-float .anf-live .lv-code { font-size: 11.5px; }
 /* 代码等待气泡的实时区同理（它是 .txt 的兄弟，空着时不占位置） */
 .bubble .lv-stream.code-live:empty { display: none; margin-top: 0; }
 
@@ -846,9 +819,14 @@ core = core.replace(
   SENDFROMHOME_ANCHOR,
   `export function sendFromHome(){\n` +
     `  var v=$('home-input').value.trim();\n` +
-    `  /* ~接入改动：只传了题目文件也算「可以开始演易」*/ \n` +
+    `  /* ~接入改动：只传了题目文件也算「可以开始演易」*/\n` +
     `  var paper=attachProblemTitle('home');\n` +
     `  if(!v&&!paper){ toast('请先在输入框写下题目，或点「上传题目」把题目文件传上来'); return; }\n` +
+    `  /* ~接入改动（2026-10-14）：与 analysisRef 同一判据的准入闸 —— 题面太短又没有\n` +
+    `     题目文件就拦下，别开出一条注定跑不动的任务（对话区连一句话都发不出去）。 */\n` +
+    `  var H=getAnalysisHooks();\n` +
+    `  var ref=(H&&H.resolveCase)?H.resolveCase('', v||paper, false, attachHasProblem('home')):null;\n` +
+    `  if(!ref){ toast('这道题还开不了工：把题干写全一点（不少于 20 字），或传一份题目文件'); return; }\n` +
     `  startWork(v||paper);\n` +
     `}`,
 )
@@ -1793,6 +1771,15 @@ function analysisArts(scope,qi,base){
  */
 let analysisFromDetail=false;
 
+/**
+ * 开题那一刻的题目文件名列表（题面由文件承担的任务才有，刷新后由任务仓还原）。
+ *
+ * 附件暂存区是内存态、刷新即丢 —— 不把文件名记下来，「用题目文件开的题」刷新后
+ * 就解不出题面（resolveCase 返回 null），对话区一句话都发不出去。文件名不变 ⇒
+ * 算出的 caseId 不变 ⇒ 还能接回原会话。
+ */
+let analysisPaperNames=[];
+
 /** 本道题在题库里的题号；只有从详情页进来时它才代表本题 */
 function analysisProtoId(){ return analysisFromDetail?(state.detailId||''):''; }
 
@@ -1807,8 +1794,9 @@ function analysisRef(title,fromDetail){
   var H=getAnalysisHooks(); if(!H) return null;
   var fd=!!fromDetail;
   /* 第 4 参 = 「题面由题目文件承担」：只有首页入口才可能走到这种情况
-     （从详情页进来用的是题库里的内置题面）。flow 据此决定 caseId 与题面正文 */
-  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'));
+     （从详情页进来用的是题库里的内置题面）。flow 据此决定 caseId 与题面正文。
+     第 5 参 = 刷新后的兜底：开题那一刻记下的题目文件名（暂存区已空时用它）。 */
+  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'), fd?[]:(analysisPaperNames||[]));
 }
 
 /**
@@ -2917,11 +2905,8 @@ function attachRerun(btn){
 var ANIM_REAL_ON=false;         /* 真实动画是否接管（接管期间内置演示让位） */
 var ANIM_REAL_TRIED=false;      /* 这道题是否试过真实通道（区分「没试过」与「试过但失败」） */
 var ANIM_REAL_URLS={};          /* k → blob URL */
-var ANIM_FLOAT_EL=null, ANIM_FLOAT_TIMER=null, ANIM_FLOAT_MUTED=false;
-/* 浮窗「已就位」：animationBoot 一进入真实流程就置位 ——
-   它让浮窗在 start 还没把状态翻成 running 的那几百毫秒里也留着，
-   否则轮询会把它当成「无事可做」摘掉，实时区通道跟着注销。 */
-var ANIM_FLOAT_ARMED=false;
+/* ⛔ 2026-10-15 浮窗移除后，只留这条轮询句柄（done/failed 的登记副作用用） */
+var ANIM_POLL_TIMER=null;
 
 /** 真实动画是否已接管 */
 function animRealActive(){ return ANIM_REAL_ON; }
@@ -3037,108 +3022,33 @@ function animRealDrawerHTML(){
     '</div></div>';
 }
 
-/* 进度浮窗：动画在后台跑，进度不能占对话区，也不该打断当前步骤 */
+/* ⛔ 进度浮窗已移除（2026-10-15，按用户要求）
+   ─────────────────────────────────────────────────────────────
+   原来右下角有一个常驻浮窗（「正在生成分析动画 / 已用时 X 秒 · 已出 N 档 /
+   动画在后台生成… / 先收起」，含一块思考·工具明细实时区）。现已整体去掉：
+   右栏「可视化演示」tab 是唯一的进度出口，浮窗与之重复。
 
-function animFloatEnsure(){
-  if(ANIM_FLOAT_EL&&document.body.contains(ANIM_FLOAT_EL)){
-    animFloatBindLive();
-    return ANIM_FLOAT_EL;
-  }
-  var el=document.createElement('div');
-  el.className='an-float';
-  /* 骨架一次性建好，之后**只重写 .anf-body**（状态区）。实时区（.anf-live）必须
-     独立于状态区：900ms 一次的进度重画若把整块 innerHTML 换掉，实时区那个节点
-     就会被换成新的，而事件流状态是挂在节点上的（live 模块的 WeakMap）——
-     结果是浮窗里的思考/工具明细永远只剩最后一次重画之后的那一点。 */
-  el.innerHTML='<div class="anf-body"></div><div class="anf-live lv-stream"></div>';
-  document.body.appendChild(el);
-  ANIM_FLOAT_EL=el;
-  animFloatBindLive();
-  return el;
-}
+   连带影响（有意为之）：浮窗那块的 `.anf-live` 是动画链路的实时区通道宿主，
+   不建浮窗 ⇒ 不再 liveAttach ⇒ 流式思考/工具明细不再上屏（本来也只画在浮窗里）。
+   产物流转、右栏「出到哪档看到哪档」全部照旧。
 
-/** 把浮窗的实时区容器交给 animation store（事件流据此认这个通道） */
-function animFloatBindLive(){
-  if(!ANIM_FLOAT_EL) return;
-  var A=getAnimationHooks();
-  if(!A||!A.liveAttach) return;
-  A.liveAttach(ANIM_FLOAT_EL.querySelector('.anf-live'));
-}
+   下面的状态轮询**必须保留**：它不是为浮窗服务的，还承担两个副作用 ——
+   done 时把已收到的档位登记给右栏（animRealRegister）、failed 时刷新抽屉。 */
 
-function animFloatHide(){
-  var A=getAnimationHooks();
-  if(ANIM_FLOAT_EL){
-    /* 摘下即注销通道：之后事件不再往这里投（不落进工作台对话区，直接丢弃） */
-    if(A&&A.liveAttach) A.liveAttach(null);
-    if(ANIM_FLOAT_EL.parentNode) ANIM_FLOAT_EL.parentNode.removeChild(ANIM_FLOAT_EL);
-  }
-  ANIM_FLOAT_EL=null;
-  ANIM_FLOAT_ARMED=false;
-}
-
-function animFloatRender(){
-  var A=getAnimationHooks();
-  if(!A){ animFloatHide(); return; }
-  var st=A.status();
-  if(st==='running'&&ANIM_FLOAT_MUTED){ animFloatHide(); return; }
-  /* idle 期间只有「已就位」（animationBoot 刚armed、start 还在路上）才显示 ——
-     否则首页/别的题一进来就会飘一个空浮窗。已就位时不摘，是因为摘掉会把实时区
-     通道一起注销，而紧接着 start 发出去的事件就没人接了。 */
-  if(st==='idle'&&!ANIM_FLOAT_ARMED){ animFloatHide(); return; }
-  var line=A.progressText?A.progressText():'';
-  var body='';
-  if(st==='running'||st==='idle'){
-    body='<div class="anf-h">正在生成分析动画</div>'+
-      '<p class="anf-l">'+esc(line||'正在准备工作区…')+'</p>'+
-      '<p class="anf-n">动画在后台生成，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
-      '<div class="run-acts"><button class="abtn gh anf-hide">先收起</button></div>';
-  }else if(st==='failed'){
-    body='<div class="anf-h">分析动画这次没有生成出来</div>'+
-      '<p class="anf-n">'+esc(A.failureText()||'没拿到可用的动画产物')+'</p>'+
-      '<p class="anf-n">对话流程不受影响；「可视化演示」里会如实写明这一档没有真实产物。</p>'+
-      '<div class="run-acts"><button class="abtn gh anf-hide">知道了</button></div>';
-  }
-  if(!body){ animFloatHide(); return; }
-  var el=animFloatEnsure();
-  var host=el.querySelector('.anf-body');
-  if(el.getAttribute('data-st')!==st||el.getAttribute('data-line')!==line){
-    el.setAttribute('data-st',st);
-    el.setAttribute('data-line',line);
-    if(host) host.innerHTML=body;
-  }
-  /* 事件委托，**不绑在按钮节点上**（2026-10-13）：状态区每 900ms 重写一次，
-     绑节点上的监听器会随重写一起消失（改前「先收起」点第二下就没反应）。 */
-  if(!el.getAttribute('data-hide-bound')){
-    el.setAttribute('data-hide-bound','1');
-    el.addEventListener('click',function(ev){
-      var t=ev.target;
-      if(t&&t.closest&&t.closest('.anf-hide')){ ANIM_FLOAT_MUTED=true; animFloatHide(); }
-    });
-  }
-  /* 实时区不参与上面的重写：只按 live 模块那套渲染刷新。
-     可见性交给 CSS 的 :empty（空着就收掉）—— 不在这里切 display，
-     否则事件比轮询快时会有一段「有内容却被藏着」的空窗。 */
-  var lv=el.querySelector('.anf-live');
-  if(lv&&A.liveRender) A.liveRender(lv);
-}
-
-function animFloatWatch(){
+/** 动画状态轮询（原 animFloatWatch，已去掉一切浮窗 UI） */
+function animStatusWatch(){
   var A=getAnimationHooks();
   if(!A) return;
-  if(ANIM_FLOAT_TIMER) clearInterval(ANIM_FLOAT_TIMER);
-  ANIM_FLOAT_TIMER=setInterval(function(){
+  if(ANIM_POLL_TIMER) clearInterval(ANIM_POLL_TIMER);
+  ANIM_POLL_TIMER=setInterval(function(){
     var st=A.status();
-    animFloatRender();
     if(st==='done'){
-      clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null;
+      clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null;
       ANIM_REAL_ON=true;
       animRealRegister();
-      if(!ANIM_FLOAT_MUTED) animFloatHide();
     }else if(st==='failed'){
-      clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null;
+      clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null;
       ANIM_REAL_ON=false;
-      animFloatRender();
-      if(!ANIM_FLOAT_MUTED) setTimeout(animFloatHide,6000);
       refreshAnimDrawer();
     }
   },900);
@@ -3157,16 +3067,13 @@ export function animationBoot(){
   var ref=analysisRef(state.workTitle,analysisFromDetail);
   if(!ref) return;
   ANIM_REAL_TRIED=true;
-  ANIM_FLOAT_MUTED=false;
-  ANIM_FLOAT_ARMED=true;      /* 就位：start 还没发出去，浮窗也要先留着接事件 */
   ANIM_REAL_ON=true;          /* 接管期间内置演示不登记 */
   animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
-  animFloatRender();          /* idle 但已就位 → 先把骨架与实时区通道建好 */
   A.reuse(ref).then(function(ok){
-    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animFloatHide(); }
+    if(ok){ ANIM_REAL_ON=true; animRealRegister(); }
     else A.start(ref);
   }).catch(function(){ A.start(ref); });
-  animFloatWatch();
+  animStatusWatch();
 }
 
 /* ── S3 真实代码通道（非原型原码，本轮新增）───────────────────────────────
@@ -3380,9 +3287,7 @@ export function realChannelsReset(){
   animRealRevoke();
   ANIM_REAL_ON=false;
   ANIM_REAL_TRIED=false;
-  ANIM_FLOAT_MUTED=false;
-  if(ANIM_FLOAT_TIMER){ clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null; }
-  animFloatHide();
+  if(ANIM_POLL_TIMER){ clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null; }
   var C=getCodegenHooks(); if(C&&C.reset) C.reset();
   var A=getAnimationHooks(); if(A&&A.reset) A.reset();
 }
@@ -3461,10 +3366,20 @@ function workSessionDrop(key){
 /** 开题：登记一条任务（由 startWork 调用） */
 function workSessionBegin(fromDetail){
   var W=getWorkHooks(); if(!W) return;
+  /* 题目文件名只在开题这一刻收（那时暂存区一定是对的）：收进任务仓持久化，
+     刷新后 workSessionResume 用它还原 —— 同一份文件算出同一个 caseId，接得回原会话。
+     内置真题（从详情页进）不该有文件题面，一律不收。 */
+  var names=[];
+  if(!fromDetail){
+    var H=getAnalysisHooks(), held=(H&&H.heldList)?H.heldList('home'):[];
+    for(var i=0;i<held.length;i++) if(held[i].kind==='problem') names.push(held[i].name);
+  }
+  analysisPaperNames=names;
   W.begin({
     title: state.workTitle||'',
     protoId: fromDetail?(state.detailId||''):'',
-    fromDetail: !!fromDetail
+    fromDetail: !!fromDetail,
+    paperNames: names
   });
 }
 
@@ -3480,6 +3395,8 @@ function workSessionResume(t){
   state.workTitle=t.title;
   state.detailId=t.protoId||null;
   analysisFromDetail=!!t.fromDetail;   /* 后面每一步取题面都要用它，别留 false */
+  /* 还原开题那一刻的题目文件名 —— 暂存区刷新即丢，题面由文件承担的任务靠它接回原会话 */
+  analysisPaperNames=Array.isArray(t.paperNames)?t.paperNames:[];
   var wt=$('w-title');
   if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
   var tag=$('w-tag');
@@ -3562,10 +3479,19 @@ export const PROTOTYPE_FN_COUNT = ${liveFnNames.length}
  */
 export function intentAsk(v){
   var H=getAnalysisHooks();
-  var ref=analysisRef(state.workTitle,analysisFromDetail);
-  if(!H||!H.ask||!ref){
+  /* 两态拆开（2026-10-14 用户现场：后端活得好好的，卡的其实是题面）——
+     「连不上」只留给通路真的断了（没注册钩子）；题面解不出来要说清是题面的事，
+     别再拿「检查登录、后端在不在跑」把人支去查网络。 */
+  if(!H||!H.ask){
     pushMsg({who:'ai',html:'<h4>现在连不上智能体</h4>'+
       '<p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态、后端是不是在跑。这一句没有发出去。</p>'},mkey());
+    return;
+  }
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!ref){
+    var t=(state.workTitle||'').slice(0,40);
+    pushMsg({who:'ai',html:'<h4>这道题还没有可用的题面</h4>'+
+      '<p class="src-note">当前题面「'+esc(t)+'」太短，也拿不到题目文件 —— 这道题的题面原本由题目文件承担，文件在页面刷新后就丢了。回首页把题干写全，或把那份题目文件重新传一次（推荐，能接回原会话）；内置真题请走题库详情页进入。这一句没有发出去。</p>'},mkey());
     return;
   }
   var el=document.createElement('div');
