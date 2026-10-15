@@ -3481,11 +3481,8 @@ function attachRerun(btn){
 var ANIM_REAL_ON=false;         /* 真实动画是否接管（接管期间内置演示让位） */
 var ANIM_REAL_TRIED=false;      /* 这道题是否试过真实通道（区分「没试过」与「试过但失败」） */
 var ANIM_REAL_URLS={};          /* k → blob URL */
-var ANIM_FLOAT_EL=null, ANIM_FLOAT_TIMER=null, ANIM_FLOAT_MUTED=false;
-/* 浮窗「已就位」：animationBoot 一进入真实流程就置位 ——
-   它让浮窗在 start 还没把状态翻成 running 的那几百毫秒里也留着，
-   否则轮询会把它当成「无事可做」摘掉，实时区通道跟着注销。 */
-var ANIM_FLOAT_ARMED=false;
+/* ⛔ 2026-10-15 浮窗移除后，只留这条轮询句柄（done/failed 的登记副作用用） */
+var ANIM_POLL_TIMER=null;
 
 /** 真实动画是否已接管 */
 function animRealActive(){ return ANIM_REAL_ON; }
@@ -3606,108 +3603,33 @@ function animRealDrawerHTML(){
     '</div></div>';
 }
 
-/* 进度浮窗：动画在后台跑，进度不能占对话区，也不该打断当前步骤 */
+/* ⛔ 进度浮窗已移除（2026-10-15，按用户要求）
+   ─────────────────────────────────────────────────────────────
+   原来右下角有一个常驻浮窗（「正在生成分析动画 / 已用时 X 秒 · 已出 N 档 /
+   动画在后台生成… / 先收起」，含一块思考·工具明细实时区）。现已整体去掉：
+   右栏「可视化演示」tab 是唯一的进度出口，浮窗与之重复。
 
-function animFloatEnsure(){
-  if(ANIM_FLOAT_EL&&document.body.contains(ANIM_FLOAT_EL)){
-    animFloatBindLive();
-    return ANIM_FLOAT_EL;
-  }
-  var el=document.createElement('div');
-  el.className='an-float';
-  /* 骨架一次性建好，之后**只重写 .anf-body**（状态区）。实时区（.anf-live）必须
-     独立于状态区：900ms 一次的进度重画若把整块 innerHTML 换掉，实时区那个节点
-     就会被换成新的，而事件流状态是挂在节点上的（live 模块的 WeakMap）——
-     结果是浮窗里的思考/工具明细永远只剩最后一次重画之后的那一点。 */
-  el.innerHTML='<div class="anf-body"></div><div class="anf-live lv-stream"></div>';
-  document.body.appendChild(el);
-  ANIM_FLOAT_EL=el;
-  animFloatBindLive();
-  return el;
-}
+   连带影响（有意为之）：浮窗那块的 `.anf-live` 是动画链路的实时区通道宿主，
+   不建浮窗 ⇒ 不再 liveAttach ⇒ 流式思考/工具明细不再上屏（本来也只画在浮窗里）。
+   产物流转、右栏「出到哪档看到哪档」全部照旧。
 
-/** 把浮窗的实时区容器交给 animation store（事件流据此认这个通道） */
-function animFloatBindLive(){
-  if(!ANIM_FLOAT_EL) return;
-  var A=getAnimationHooks();
-  if(!A||!A.liveAttach) return;
-  A.liveAttach(ANIM_FLOAT_EL.querySelector('.anf-live'));
-}
+   下面的状态轮询**必须保留**：它不是为浮窗服务的，还承担两个副作用 ——
+   done 时把已收到的档位登记给右栏（animRealRegister）、failed 时刷新抽屉。 */
 
-function animFloatHide(){
-  var A=getAnimationHooks();
-  if(ANIM_FLOAT_EL){
-    /* 摘下即注销通道：之后事件不再往这里投（不落进工作台对话区，直接丢弃） */
-    if(A&&A.liveAttach) A.liveAttach(null);
-    if(ANIM_FLOAT_EL.parentNode) ANIM_FLOAT_EL.parentNode.removeChild(ANIM_FLOAT_EL);
-  }
-  ANIM_FLOAT_EL=null;
-  ANIM_FLOAT_ARMED=false;
-}
-
-function animFloatRender(){
-  var A=getAnimationHooks();
-  if(!A){ animFloatHide(); return; }
-  var st=A.status();
-  if(st==='running'&&ANIM_FLOAT_MUTED){ animFloatHide(); return; }
-  /* idle 期间只有「已就位」（animationBoot 刚armed、start 还在路上）才显示 ——
-     否则首页/别的题一进来就会飘一个空浮窗。已就位时不摘，是因为摘掉会把实时区
-     通道一起注销，而紧接着 start 发出去的事件就没人接了。 */
-  if(st==='idle'&&!ANIM_FLOAT_ARMED){ animFloatHide(); return; }
-  var line=A.progressText?A.progressText():'';
-  var body='';
-  if(st==='running'||st==='idle'){
-    body='<div class="anf-h">正在生成分析动画</div>'+
-      '<p class="anf-l">'+esc(line||'正在准备工作区…')+'</p>'+
-      '<p class="anf-n">动画在后台生成，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
-      '<div class="run-acts"><button class="abtn gh anf-hide">先收起</button></div>';
-  }else if(st==='failed'){
-    body='<div class="anf-h">分析动画这次没有生成出来</div>'+
-      '<p class="anf-n">'+esc(A.failureText()||'没拿到可用的动画产物')+'</p>'+
-      '<p class="anf-n">对话流程不受影响；「可视化演示」里会如实写明这一档没有真实产物。</p>'+
-      '<div class="run-acts"><button class="abtn gh anf-hide">知道了</button></div>';
-  }
-  if(!body){ animFloatHide(); return; }
-  var el=animFloatEnsure();
-  var host=el.querySelector('.anf-body');
-  if(el.getAttribute('data-st')!==st||el.getAttribute('data-line')!==line){
-    el.setAttribute('data-st',st);
-    el.setAttribute('data-line',line);
-    if(host) host.innerHTML=body;
-  }
-  /* 事件委托，**不绑在按钮节点上**（2026-10-13）：状态区每 900ms 重写一次，
-     绑节点上的监听器会随重写一起消失（改前「先收起」点第二下就没反应）。 */
-  if(!el.getAttribute('data-hide-bound')){
-    el.setAttribute('data-hide-bound','1');
-    el.addEventListener('click',function(ev){
-      var t=ev.target;
-      if(t&&t.closest&&t.closest('.anf-hide')){ ANIM_FLOAT_MUTED=true; animFloatHide(); }
-    });
-  }
-  /* 实时区不参与上面的重写：只按 live 模块那套渲染刷新。
-     可见性交给 CSS 的 :empty（空着就收掉）—— 不在这里切 display，
-     否则事件比轮询快时会有一段「有内容却被藏着」的空窗。 */
-  var lv=el.querySelector('.anf-live');
-  if(lv&&A.liveRender) A.liveRender(lv);
-}
-
-function animFloatWatch(){
+/** 动画状态轮询（原 animFloatWatch，已去掉一切浮窗 UI） */
+function animStatusWatch(){
   var A=getAnimationHooks();
   if(!A) return;
-  if(ANIM_FLOAT_TIMER) clearInterval(ANIM_FLOAT_TIMER);
-  ANIM_FLOAT_TIMER=setInterval(function(){
+  if(ANIM_POLL_TIMER) clearInterval(ANIM_POLL_TIMER);
+  ANIM_POLL_TIMER=setInterval(function(){
     var st=A.status();
-    animFloatRender();
     if(st==='done'){
-      clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null;
+      clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null;
       ANIM_REAL_ON=true;
       animRealRegister();
-      if(!ANIM_FLOAT_MUTED) animFloatHide();
     }else if(st==='failed'){
-      clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null;
+      clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null;
       ANIM_REAL_ON=false;
-      animFloatRender();
-      if(!ANIM_FLOAT_MUTED) setTimeout(animFloatHide,6000);
       refreshAnimDrawer();
     }
   },900);
@@ -3915,17 +3837,14 @@ export function animationBoot(){
   var ref=analysisRef(state.workTitle,analysisFromDetail);
   if(!ref) return;
   ANIM_REAL_TRIED=true;
-  ANIM_FLOAT_MUTED=false;
-  ANIM_FLOAT_ARMED=true;      /* 就位：start 还没发出去，浮窗也要先留着接事件 */
   ANIM_REAL_ON=true;          /* 接管期间内置演示不登记 */
   animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
-  animFloatRender();          /* idle 但已就位 → 先把骨架与实时区通道建好 */
   animRailStart();
   A.reuse(ref).then(function(ok){
-    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animFloatHide(); animRailRender(); }
+    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animRailRender(); }
     else A.start(ref);
   }).catch(function(){ A.start(ref); });
-  animFloatWatch();
+  animStatusWatch();
 }
 
 /* ── S3 真实代码通道（非原型原码，本轮新增）───────────────────────────────
@@ -4139,9 +4058,7 @@ export function realChannelsReset(){
   animRealRevoke();
   ANIM_REAL_ON=false;
   ANIM_REAL_TRIED=false;
-  ANIM_FLOAT_MUTED=false;
-  if(ANIM_FLOAT_TIMER){ clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null; }
-  animFloatHide();
+  if(ANIM_POLL_TIMER){ clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null; }
   animRailReset();    /* ~接入改动（2026-10-13）：右栏「演示」面板跟着回到空态 */
   var C=getCodegenHooks(); if(C&&C.reset) C.reset();
   var A=getAnimationHooks(); if(A&&A.reset) A.reset();

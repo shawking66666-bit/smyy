@@ -862,36 +862,9 @@ pre.code .c-str{color:#9BE0B4}
 .at-chip button:hover { background: var(--blue-100, #effaf8); color: var(--ink, #0b2e36); }
 
 /* ==================================================================
-   S2 进度浮窗样式（本轮新增）
-
-   动画生成是**在后台跑**的：进度不能占用对话区、也不该打断当前步骤，
-   所以放在右下角一个小浮窗里。与 .src-note 同理 —— 这些节点由 core.ts
-   在运行时插入，放不进 Vue 的 scoped 样式。
-
-   2026-10-13 补：浮窗里多了一块**实时区**（.anf-live，思考 / 工具明细）。
-   它跟状态区（.anf-body）是并列的两个孩子：状态区每次重画都整块换掉，
-   实时区原地不动 —— 所以这里的样式也分开写。浮窗限高，免得智能体那段
-   长正文把浮窗撑满整个屏幕。
+   S2 进度浮窗样式 —— ⛔ 已随浮窗整体移除（2026-10-15，按用户要求）。
+   右栏「可视化演示」是唯一进度出口，浮窗的 .an-float / .anf-* 全部删除。
    ================================================================== */
-.an-float { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: min(320px, 84vw); max-height: min(64vh, 540px); overflow-y: auto; padding: 12px 14px; border: 1px solid var(--line, #d8e8e8); border-radius: 12px; background: var(--card, #fff); box-shadow: 0 10px 30px rgba(11, 46, 54, .14); }
-.an-float .anf-h { font-size: 13px; font-weight: 700; color: var(--ink, #0b2e36); }
-.an-float .anf-l { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
-.an-float .anf-n { margin: 6px 0 0; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.6; }
-.an-float .run-acts { margin-top: 8px; }
-/* 实时区：比对话区紧一档（浮窗只有 320px 宽），工具结果限高 */
-.an-float .anf-live { margin-top: 9px; gap: 6px; }
-/* 空着就整个收掉 —— **可见性交给 CSS，不交给 JS**。
-   事件到得比 900ms 的进度轮询快，若在轮询里切 display，会出现最多 ~900ms
-   「实时区已经有内容、却被上一次轮询设成的 display:none 藏着」的空窗。
-   :empty 由浏览器在子节点变化时立刻重算，没有这个空窗。 */
-.an-float .anf-live:empty { display: none; margin-top: 0; }
-.an-float .anf-live .lv-answer { font-size: 12.5px; line-height: 1.7; }
-.an-float .anf-live .lv-answer p { margin: 5px 0; }
-.an-float .anf-live .lv-think > summary { padding: 5px 9px; font-size: 11.5px; }
-.an-float .anf-live .lv-thought { font-size: 11.5px; }
-.an-float .anf-live .lv-tool { font-size: 11.5px; }
-.an-float .anf-live .lv-tout { max-height: 170px; font-size: 11px; }
-.an-float .anf-live .lv-code { font-size: 11.5px; }
 /* 代码等待气泡的实时区同理（它是 .txt 的兄弟，空着时不占位置） */
 .bubble .lv-stream.code-live:empty { display: none; margin-top: 0; }
 
