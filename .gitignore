@@ -8,6 +8,8 @@
 node_modules/
 dist/
 dist-ssr/
+# 构建后验证残留（曾经被误提交：8 个旧构建快照 + 截图）
+dist-*/
 .vite/
 *.tsbuildinfo
 agent-platform/backend/target/
