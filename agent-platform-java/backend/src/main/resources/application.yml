@@ -8,11 +8,27 @@ spring:
     # 超时，30s 默认窗口会把本可自然收尾的步子截断（3.7c）。可用环境变量覆盖。
     timeout-per-shutdown-phase: ${SPRING_LIFECYCLE_SHUTDOWN_TIMEOUT:250s}
 
+  # ─────────────────────────────────────────────────────────────────────────
+  # 默认连接的数据库：数模演易(smyy) 的远端库（内网 192.168.1.245:5432/smyy）。
+  # 本仓库默认即连这里，无需任何额外启动参数 / IDEA 运行配置。
+  #
+  # 其他项目或环境如需改连自己的库，用环境变量覆盖即可（${变量:默认值} 机制，
+  # 环境变量优先于默认值），无需改本文件：
+  #   DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD
+  #   REDIS_HOST / REDIS_PORT / REDIS_PASSWORD
+  # 例（切回本地 docker 库）：
+  #   DB_HOST=localhost DB_NAME=agent_platform DB_USER=agent_platform \
+  #   DB_PASSWORD=<...> REDIS_HOST=localhost
+  # ─────────────────────────────────────────────────────────────────────────
   datasource:
+<<<<<<< HEAD
     # 注意：默认库暂回退 agent_platform。本机代码（develop 分支）迁移最高到 V65，
     # 而 smyy 库已是 V74，Flyway 校验不通过会导致启动失败。等代码跟上（拉到含
     # V66+ 的版本）后再改回 smyy。临时换库用环境变量 DB_NAME 覆盖即可。
     url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:agent_platform}
+=======
+    url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:smyy}
+>>>>>>> 39cc484b8bbb01971da565c4e619584443a1d283
     username: ${DB_USER:agent_platform}
     password: ${DB_PASSWORD:agent_platform}
 
@@ -24,12 +40,23 @@ spring:
   flyway:
     enabled: true
     out-of-order: true
+    # 本仓库与 smyy 共用 192.168.1.245/smyy 库：该库里有一条 smyy 自己的 V54（案例库），
+    # 不属于本仓库迁移集（本仓库的 skill_scope 已改号为 V63）。放行「库里有、本地没有」
+    # 的外来版本，否则启动期校验报 Detected applied migration not resolved locally: 54。
+    ignore-migration-patterns: "*:missing"
 
   servlet:
     multipart:
       # 上传文件大小限制
       max-file-size: 25MB
       max-request-size: 25MB
+
+  mvc:
+    async:
+      # 异步请求兜底超时：产物下载按端点在 WebAsyncTask 上单独设更紧的值，
+      # 这里只防「将来新加异步端点忘了包 WebAsyncTask」。刻意不配成 2h ——
+      # 那会让下载失去超时保护（SSE 的 2h 由 agentscope.agui.sse-timeout 独立控制）
+      request-timeout: 1800000
 
   # 定时任务线程池
   task:
@@ -103,32 +130,29 @@ agent-platform:
   # 产物目录名，所有生成内容统一写入该目录（相对路径 artifacts/<业务名>/<文件名>）
   # 注意：智能体定义中硬编码的目录名需同步修改
   artifacts-dir: ${AGENT_PLATFORM_ARTIFACTS_DIR:artifacts}
-  # 默认模型（provider:model）。走第三方中转站 / 自建网关（OpenAI 协议）时写成
-  # openai:<模型名>；框架内置前缀还有 deepseek: / kimi: / glm: / minimax:。
-  # ⚠️ 只改前缀不够：框架的 apiKey/baseUrl 只认 ModelCreationContext（凭证覆盖装配那条
-  #    路才会填它），yml 这条路必须靠下面的 model-api-key / model-base-url 显式下发，
-  #    否则装配期硬抛 "Environment variable <厂商>_API_KEY is required to auto-create
-  #    model"，表现就是一进智能体就报「运行出错 / 服务器内部错误」。
-  #    中转站还要注意：base-url 不填会打到供应商官方端点（openai 即 api.openai.com）。
-  model: openai:qwen3.8-flash
-  # model: openai:qwen3.8-flash   # 中转站（OpenAI 协议）：与下面两项一起改
-  # 默认模型的 apiKey（中转站 / 自建网关的 key）。留空则回落供应商自己的环境变量
-  # （OPENAI_API_KEY / DASHSCOPE_API_KEY …）；dashscope: 前缀留空时还会回落
-  # dashscope.api-key（与主模型同款百炼 key 的历史配置）。
-  model-api-key: ${AGENT_PLATFORM_MODEL_API_KEY:sk-IXanLm3UK5IQ4K8yKJzCmKyeFdtOv2xWQSDKz1syjv51uVHN}
-  # 默认模型的 baseUrl（中转站 / 自建网关地址，形如 https://<域名>/v1）。
-  # 框架各供应商的 baseUrl 一律只认 ModelCreationContext，没有环境变量口子。
-  model-base-url: ${AGENT_PLATFORM_MODEL_BASE_URL:https://kuaipao.pro/v1}
+  # 默认模型
+  model: dashscope:qwen3.8-flash
   # 思考通道三态开关：qwen3 流式默认关 thinking，模型把过程推演写进可见正文并在
   # 后续每轮 prefill 反复付费；true 后推演走 reasoning_content（单次付费，不重发）
   model-thinking: true
   # DashScope 多模态读图
   dashscope:
-    api-key: ${DASHSCOPE_API_KEY:sk-ws-H.PPMDEDL.A5u2.MEYCIQDGJKD2N9_z3px2fCbSlUJRfVIp6es1zFyDL72j-5xohAIhAJb7zB-DxiK7q5YEO79wGqVqZZNbaoai3eMViHACGdho}
+    api-key: ${DASHSCOPE_API_KEY:}
     multimodal-model: ${DASHSCOPE_VL_MODEL:qwen3-vl-plus}
   # 博查 web search，web_search 工具的数据源
   bocha:
     api-key: ${BOCHA_API_KEY:}
+  # 文档预览（外部独立服务 TipDM-FV，kkFileView 定制分支）。
+  # enabled 默认关：服务不可用时不应影响正常对话，document_preview 工具会返回一句提示。
+  # ⚠️ base-url 在私有网段，出网需同时放开 security.allow-private-outbound（默认 false），
+  #    否则 OutboundUrlGuard 会以 SSRF 防护名义直接拒绝。
+  # ⚠️ public-base-url 是**预览服务回拉平台文件时用的地址**，必须填它能访问到的地址，
+  #    localhost / Pod IP 都会导致它拿不到文件（表现为预览页空白）。
+  document-preview:
+    enabled: ${DOCUMENT_PREVIEW_ENABLED:false}
+    base-url: ${DOCUMENT_PREVIEW_BASE_URL:}
+    public-base-url: ${DOCUMENT_PREVIEW_PUBLIC_BASE_URL:}
+    ticket-ttl-seconds: ${DOCUMENT_PREVIEW_TICKET_TTL:300}
   # 模型执行超时与重试
   model-execution:
     timeout-minutes: ${AGENT_PLATFORM_MODEL_TIMEOUT_MINUTES:4}
@@ -196,6 +220,19 @@ agent-platform:
   runtime-gc-enabled: ${AGENT_PLATFORM_RUNTIME_GC_ENABLED:false}
   runtime-gc-max-age-days: ${AGENT_PLATFORM_RUNTIME_GC_MAX_AGE_DAYS:30}
   runtime-gc-cron: ${AGENT_PLATFORM_RUNTIME_GC_CRON:0 0 3 * * *}
+  # 会话产物下载（文件直出 / 目录打包 zip）
+  artifacts-download:
+    # 打包递归深度上限，与产物树一致：面板看不到的层级不应能被下载
+    max-depth: 6
+    # 单次打包总体积上限（字节，默认 500MB）。超限返回 413 而不是打个半截包
+    max-total-bytes: ${AGENT_PLATFORM_ARTIFACT_DOWNLOAD_MAX_BYTES:524288000}
+    # 单次打包条目数上限（安全阀，代码内再夹到 60000，JDK zip 硬上限是 65535）
+    max-entries: ${AGENT_PLATFORM_ARTIFACT_DOWNLOAD_MAX_ENTRIES:50000}
+    # 下载端点异步超时（毫秒，默认 10 分钟）。按端点设置而非全局 async 超时：
+    # SSE 需要 2 小时，全局一刀切会让两者互相破坏
+    timeout-millis: ${AGENT_PLATFORM_ARTIFACT_DOWNLOAD_TIMEOUT:600000}
+    # 下载票据有效期（秒）。窗口只需覆盖「换票 → 发起下载」，越长重放收益越大
+    ticket-ttl-seconds: ${AGENT_PLATFORM_ARTIFACT_TICKET_TTL:60}
   # 停滞检测：父智能体无响应时发送唤醒信号
   progress-watchdog:
     stall-min-minutes: ${AGENT_PLATFORM_STALL_MIN_MINUTES:8}
@@ -245,18 +282,18 @@ agent-platform:
     # 外部凭据加密密钥（AES-256-GCM，base64 编码 32 字节）
     # 用于加密知识库 API Key 与告警渠道凭据。生成：openssl rand -base64 32
     # ⚠️ 轮换该密钥会使存量密文全部失效，须先配过渡值再逐条重存
-    key: ${AGENT_PLATFORM_EXTERNAL_KEY:7jb4QGHPWuBtnff42adGXfyd88tQlTiOsbB5kxsPEtA=}
+    key: ${AGENT_PLATFORM_EXTERNAL_KEY:HTKqny62+Gu74ZIGZJBJ6vQQijTHW/IiDn0nGjCZLg0=}
   auth:
     # JWT 密钥（HS256，≥ 32 字节）
     # 本地开发：export AGENT_PLATFORM_JWT_SECRET="$(openssl rand -base64 48)"
-    jwt-secret-key: ${AGENT_PLATFORM_JWT_SECRET:F1CxtLa8x6Fp0D56p4AECT/i1vkZX91tpxTyu/A+eAb5vL/OGw1QA01aZeDeUjNy}
+    jwt-secret-key: ${AGENT_PLATFORM_JWT_SECRET:4wot2SlFWfBfvIKBTJ5rIfmLOwufgUjtwtqD41duAv+5n9YcweDqp1IDtCOO8SFF}
     access-expire-minutes: ${AGENT_PLATFORM_ACCESS_EXPIRE_MINUTES:30}
     refresh-expire-days: ${AGENT_PLATFORM_REFRESH_EXPIRE_DAYS:7}
     oauth:
       # 外部鉴权服务
-      auth-server-url: ${AGENT_PLATFORM_OAUTH_SERVER_URL:http://192.168.1.96:9623/}
-      client-id: ${AGENT_PLATFORM_OAUTH_CLIENT_ID:f073ede2-2e03-4a24-87c7-094f6caf37fa}
-      client-secret: ${AGENT_PLATFORM_OAUTH_CLIENT_SECRET:bNA0qAjkSsi1F_cZQCo_xg}
+      auth-server-url: ${AGENT_PLATFORM_OAUTH_SERVER_URL:}
+      client-id: ${AGENT_PLATFORM_OAUTH_CLIENT_ID:}
+      client-secret: ${AGENT_PLATFORM_OAUTH_CLIENT_SECRET:}
       redirect-uri: ${AGENT_PLATFORM_OAUTH_REDIRECT_URI:http://localhost:5174/auth/callback}
       userinfo-url: ${AGENT_PLATFORM_OAUTH_USERINFO_URL:http://192.168.1.96:9623/api/user/info}
       # tipdm 修改密码接口 RSA 公钥

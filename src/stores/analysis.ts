@@ -380,6 +380,8 @@ export function resolveCase(
   title: string,
   fromDetail: boolean,
   paperAsProblem = false,
+  /** 刷新后的兜底：开题那一刻记下的题目文件名列表（附件暂存区已空时用它） */
+  paperNamesFallback: string[] = [],
 ): CaseRef | null {
   const builtin = builtinProblem(protoId)
   if (builtin) {
@@ -398,9 +400,13 @@ export function resolveCase(
   const typed = (title || '').trim()
   if (fromDetail) return null
 
+  /* 题面来自题目文件：首页暂存区还有就用实时的；刷新后暂存区没了，
+     就用开题那一刻持久化下来的文件名列表（同一份文件 ⇒ 同一个 caseId）。 */
   const papers = paperAsProblem ? problemFiles('home') : []
+  const names = papers.map((f) => f.name)
+  const paperNames = names.length ? names : paperNamesFallback.filter((n) => !!n)
   const hasTyped = typed.length >= MIN_USER_TEXT
-  if (!hasTyped && !papers.length) return null
+  if (!hasTyped && !paperNames.length) return null
 
   if (hasTyped) {
     return {
@@ -415,11 +421,10 @@ export function resolveCase(
 
   /* 题面来自题目文件。会话键用文件名列表算 —— 与「同一段题面得到同一个目录名」
      同一个性质：文件不变，会话就稳定，刷新后还能接回产物。 */
-  const names = papers.map((f) => f.name)
   return {
     protoId: protoId ?? '',
-    caseId: `user-${shortHash(`paper:${names.join('|')}`)}`,
-    title: (problemTitle('home') || names[0] || '').slice(0, 40),
+    caseId: `user-${shortHash(`paper:${paperNames.join('|')}`)}`,
+    title: (problemTitle('home') || paperNames[0] || '').slice(0, 40),
     text: '',
     source: 'user',
     attachments: [],
@@ -2058,8 +2063,19 @@ export function threadIdForTask(protoId: string, title: string, fromDetail: bool
  * 之后无论刷新还是切视图都还能按它查出会话（2026-10-09 修）。
  * 算不出（题面太短、或只有题目文件但暂存区已空）返回空串。
  */
-export function resolveCaseIdFor(protoId: string, title: string, fromDetail: boolean): string {
-  const c = resolveCase(protoId || null, title || '', !!fromDetail, !fromDetail && hasProblemFile('home'))
+export function resolveCaseIdFor(
+  protoId: string,
+  title: string,
+  fromDetail: boolean,
+  paperNamesFallback: string[] = [],
+): string {
+  const c = resolveCase(
+    protoId || null,
+    title || '',
+    !!fromDetail,
+    !fromDetail && hasProblemFile('home'),
+    paperNamesFallback,
+  )
   return c ? c.caseId : ''
 }
 

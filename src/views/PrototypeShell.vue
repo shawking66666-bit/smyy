@@ -471,7 +471,7 @@ setPrototypeWorkHooks({
        「别人的会话」而 rotateThread。结果每开一道新题都白建一条死会话，任务仓记的
        正是它，暂停/删除打上去 404（实测 probe-pause：请求打到 main-bdbc1d63，后端 404）。
        会话 id 本身改由 start() 真正落地后回写（见下面的 setThreadLandedSink）。 */
-    setTaskCase(t.id, resolveCaseIdFor(init.protoId, init.title, init.fromDetail))
+    setTaskCase(t.id, resolveCaseIdFor(init.protoId, init.title, init.fromDetail, init.paperNames))
     setTaskThread(t.id, threadIdForTask(init.protoId, init.title, init.fromDetail))
   },
 })

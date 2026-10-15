@@ -427,9 +427,14 @@ export function pickFile(scope,kind){
 }
 export function sendFromHome(){
   var v=$('home-input').value.trim();
-  /* ~接入改动：只传了题目文件也算「可以开始演易」*/ 
+  /* ~接入改动：只传了题目文件也算「可以开始演易」*/
   var paper=attachProblemTitle('home');
   if(!v&&!paper){ toast('请先在输入框写下题目，或点「上传题目」把题目文件传上来'); return; }
+  /* ~接入改动（2026-10-14）：与 analysisRef 同一判据的准入闸 —— 题面太短又没有
+     题目文件就拦下，别开出一条注定跑不动的任务（对话区连一句话都发不出去）。 */
+  var H=getAnalysisHooks();
+  var ref=(H&&H.resolveCase)?H.resolveCase('', v||paper, false, attachHasProblem('home')):null;
+  if(!ref){ toast('这道题还开不了工：把题干写全一点（不少于 20 字），或传一份题目文件'); return; }
   startWork(v||paper);
 }
 /* ================= 题目详情页 ================= */
@@ -2547,6 +2552,15 @@ function analysisCnAt(i){ return (QUIZ[i]&&QUIZ[i].cn)||String(i+1); }
  */
 let analysisFromDetail=false;
 
+/**
+ * 开题那一刻的题目文件名列表（题面由文件承担的任务才有，刷新后由任务仓还原）。
+ *
+ * 附件暂存区是内存态、刷新即丢 —— 不把文件名记下来，「用题目文件开的题」刷新后
+ * 就解不出题面（resolveCase 返回 null），对话区一句话都发不出去。文件名不变 ⇒
+ * 算出的 caseId 不变 ⇒ 还能接回原会话。
+ */
+let analysisPaperNames=[];
+
 /** 本道题在题库里的题号；只有从详情页进来时它才代表本题 */
 function analysisProtoId(){ return analysisFromDetail?(state.detailId||''):''; }
 
@@ -2561,8 +2575,9 @@ function analysisRef(title,fromDetail){
   var H=getAnalysisHooks(); if(!H) return null;
   var fd=!!fromDetail;
   /* 第 4 参 = 「题面由题目文件承担」：只有首页入口才可能走到这种情况
-     （从详情页进来用的是题库里的内置题面）。flow 据此决定 caseId 与题面正文 */
-  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'));
+     （从详情页进来用的是题库里的内置题面）。flow 据此决定 caseId 与题面正文。
+     第 5 参 = 刷新后的兜底：开题那一刻记下的题目文件名（暂存区已空时用它）。 */
+  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'), fd?[]:(analysisPaperNames||[]));
 }
 
 /**
@@ -4170,10 +4185,20 @@ function workSessionDrop(key){
 /** 开题：登记一条任务（由 startWork 调用） */
 function workSessionBegin(fromDetail){
   var W=getWorkHooks(); if(!W) return;
+  /* 题目文件名只在开题这一刻收（那时暂存区一定是对的）：收进任务仓持久化，
+     刷新后 workSessionResume 用它还原 —— 同一份文件算出同一个 caseId，接得回原会话。
+     内置真题（从详情页进）不该有文件题面，一律不收。 */
+  var names=[];
+  if(!fromDetail){
+    var H=getAnalysisHooks(), held=(H&&H.heldList)?H.heldList('home'):[];
+    for(var i=0;i<held.length;i++) if(held[i].kind==='problem') names.push(held[i].name);
+  }
+  analysisPaperNames=names;
   W.begin({
     title: state.workTitle||'',
     protoId: fromDetail?(state.detailId||''):'',
-    fromDetail: !!fromDetail
+    fromDetail: !!fromDetail,
+    paperNames: names
   });
 }
 
@@ -4190,6 +4215,8 @@ function workSessionResume(t){
   state.detailId=t.protoId||null;
   setAnimSet(t.protoId, true);   /* 恢复会话只切演示集，不清 ANIM_BANK（由恢复逻辑重建）*/
   analysisFromDetail=!!t.fromDetail;   /* 后面每一步取题面都要用它，别留 false */
+  /* 还原开题那一刻的题目文件名 —— 暂存区刷新即丢，题面由文件承担的任务靠它接回原会话 */
+  analysisPaperNames=Array.isArray(t.paperNames)?t.paperNames:[];
   var wt=$('w-title');
   if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
   var tag=$('w-tag');
@@ -4368,10 +4395,19 @@ export const PROTOTYPE_FN_COUNT = 85
  */
 export function intentAsk(v){
   var H=getAnalysisHooks();
-  var ref=analysisRef(state.workTitle,analysisFromDetail);
-  if(!H||!H.ask||!ref){
+  /* 两态拆开（2026-10-14 用户现场：后端活得好好的，卡的其实是题面）——
+     「连不上」只留给通路真的断了（没注册钩子）；题面解不出来要说清是题面的事，
+     别再拿「检查登录、后端在不在跑」把人支去查网络。 */
+  if(!H||!H.ask){
     pushMsg({who:'ai',html:'<h4>现在连不上智能体</h4>'+
       '<p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态、后端是不是在跑。这一句没有发出去。</p>'},mkey());
+    return;
+  }
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!ref){
+    var t=(state.workTitle||'').slice(0,40);
+    pushMsg({who:'ai',html:'<h4>这道题还没有可用的题面</h4>'+
+      '<p class="src-note">当前题面「'+esc(t)+'」太短，也拿不到题目文件 —— 这道题的题面原本由题目文件承担，文件在页面刷新后就丢了。回首页把题干写全，或把那份题目文件重新传一次（推荐，能接回原会话）；内置真题请走题库详情页进入。这一句没有发出去。</p>'},mkey());
     return;
   }
   var el=document.createElement('div');

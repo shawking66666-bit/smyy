@@ -1,11 +1,16 @@
 package com.tipdm.agentplatform.web;
 
+import com.tipdm.agentplatform.domain.AgentConfig;
 import com.tipdm.agentplatform.domain.AgentStatus;
+import com.tipdm.agentplatform.harness.SessionWorkProbe;
+import com.tipdm.agentplatform.harness.WakeupInterruptRegistrar;
 import com.tipdm.agentplatform.service.AgentConfigService;
 import com.tipdm.agentplatform.service.AgentRuntimeService;
 import com.tipdm.agentplatform.service.PendingFormInterruptStore;
+import com.tipdm.agentplatform.service.SessionProgressService;
 import com.tipdm.agentplatform.web.auth.JwtInterceptor;
 import com.tipdm.agentplatform.web.auth.RequirePermission;
+import com.tipdm.agentplatform.web.dto.AgentDtos;
 import com.tipdm.agentplatform.web.dto.AgentDtos.AgentConfigRequest;
 import com.tipdm.agentplatform.web.dto.AgentDtos.AgentConfigResponse;
 import com.tipdm.agentplatform.web.dto.AgentDtos.AssembleResponse;
@@ -13,12 +18,15 @@ import com.tipdm.agentplatform.web.dto.AgentDtos.FileAgentEditView;
 import com.tipdm.agentplatform.web.dto.AgentDtos.FileDraftRequest;
 import com.tipdm.agentplatform.web.dto.AgentDtos.FilePublishResponse;
 import com.tipdm.agentplatform.web.dto.CommonDtos.PageResponse;
+import com.tipdm.agentplatform.web.dto.RuntimeDtos;
 import com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionInfo;
 import com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionTranscriptResponse;
 import com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionTurnsResponse;
 import com.tipdm.agentplatform.web.error.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +41,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -65,23 +74,23 @@ import java.util.UUID;
 @RequestMapping("/api/agents")
 public class AgentManagementController {
 
-    private static final org.slf4j.Logger log =
-            org.slf4j.LoggerFactory.getLogger(AgentManagementController.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(AgentManagementController.class);
 
     private final AgentConfigService service;
     private final AgentRuntimeService runtimeService;
     private final PendingFormInterruptStore pendingFormStore;
-    private final com.tipdm.agentplatform.service.SessionProgressService progressService;
-    private final com.tipdm.agentplatform.harness.WakeupInterruptRegistrar wakeupInterruptRegistrar;
-    private final com.tipdm.agentplatform.harness.SessionWorkProbe sessionWorkProbe;
+    private final SessionProgressService progressService;
+    private final WakeupInterruptRegistrar wakeupInterruptRegistrar;
+    private final SessionWorkProbe sessionWorkProbe;
     private final SessionAccessGuard accessGuard;
 
     public AgentManagementController(AgentConfigService service,
                                      AgentRuntimeService runtimeService,
                                      PendingFormInterruptStore pendingFormStore,
-                                     com.tipdm.agentplatform.service.SessionProgressService progressService,
-                                     com.tipdm.agentplatform.harness.WakeupInterruptRegistrar wakeupInterruptRegistrar,
-                                     com.tipdm.agentplatform.harness.SessionWorkProbe sessionWorkProbe,
+                                     SessionProgressService progressService,
+                                     WakeupInterruptRegistrar wakeupInterruptRegistrar,
+                                     SessionWorkProbe sessionWorkProbe,
                                      SessionAccessGuard accessGuard) {
         this.service = service;
         this.runtimeService = runtimeService;
@@ -117,7 +126,7 @@ public class AgentManagementController {
         }
         return new PageResponse<>(
                 result.content().stream()
-                        .map(com.tipdm.agentplatform.web.dto.AgentDtos.AgentConfigResponse::redacted)
+                        .map(AgentDtos.AgentConfigResponse::redacted)
                         .toList(),
                 result.page(), result.size(), result.totalElements(), result.totalPages());
     }
@@ -159,7 +168,7 @@ public class AgentManagementController {
     /** 发布版本历史（倒序）；管理端编辑页「版本记录」入口。 */
     @GetMapping("/{id}/revisions")
     @RequirePermission("agent:menu")
-    public List<com.tipdm.agentplatform.web.dto.AgentDtos.AgentRevisionView> revisions(
+    public List<AgentDtos.AgentRevisionView> revisions(
             @PathVariable UUID id) {
         return service.listRevisions(id);
     }
@@ -237,7 +246,7 @@ public class AgentManagementController {
      */
     @PostMapping("/reload-files")
     @RequirePermission("agent:update")
-    public com.tipdm.agentplatform.web.dto.AgentDtos.FileReloadResponse reloadFileAgents() {
+    public AgentDtos.FileReloadResponse reloadFileAgents() {
         return service.reloadFileAgents();
     }
 
@@ -325,7 +334,7 @@ public class AgentManagementController {
      * 超长任务进度与「疑似停滞」徽标（nextAction + stallNow）。
      */
     @GetMapping("/{id}/sessions/{sessionId}/progress")
-    public com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionProgressResponse progress(
+    public RuntimeDtos.SessionProgressResponse progress(
             @PathVariable UUID id,
             @PathVariable String sessionId,
             HttpServletRequest request) {
@@ -358,16 +367,16 @@ public class AgentManagementController {
      * 「用户新发一句话要不要排队」，把它放宽会卡住用户的追问。</p>
      */
     @GetMapping("/{id}/sessions/{sessionId}/run-status")
-    public com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionRunStatusResponse runStatus(
+    public RuntimeDtos.SessionRunStatusResponse runStatus(
             @PathVariable UUID id,
             @PathVariable String sessionId,
             HttpServletRequest request) {
         service.requireConfigEntity(id);
         String userId = requireUserId(request);
         accessGuard.requireSessionOwned(id, userId, sessionId, request);
-        com.tipdm.agentplatform.harness.SessionWorkProbe.WorkSnapshot work =
+        SessionWorkProbe.WorkSnapshot work =
                 sessionWorkProbe.probe(id.toString(), userId, sessionId);
-        return new com.tipdm.agentplatform.web.dto.RuntimeDtos.SessionRunStatusResponse(
+        return new RuntimeDtos.SessionRunStatusResponse(
                 sessionId, work.parentRunning(), work.pendingWork());
     }
 
@@ -436,6 +445,55 @@ public class AgentManagementController {
                 wakeupInterruptRegistrar.filterLive(sessionId, entries);
         wakeupInterruptRegistrar.ensureFrameworkRegistration(sessionId, live);
         return live;
+    }
+
+    /**
+     * 列出该会话在框架 {@code pendingInterruptsByThread} 里<b>仍然活着</b>的全部中断。
+     *
+     * <p><b>为什么需要它</b>：AG-UI 线程契约要求「线程上有 open interrupt 时，任何请求
+     * 都必须用 {@code resume[]} 覆盖全部中断」，否则整体拒绝（{@code Thread has unresolved
+     * interrupts; RunAgentInput.resume must address all of them}）。而前端能查到的中断
+     * 只有平台登记表（{@code form-interrupts}，只含 ui_gate / ui_form_advanced，且依赖
+     * 前端上报 / 巡检回灌）——一旦框架仍持锁而平台登记表查不到（服务端自发 run 收尾登记
+     * 漏做、或中断类型不在 HITL 白名单如工具权限确认），用户「在闸门没处理时新发一条消息」
+     * 就会撞契约校验被打死，且前端枚举为空、无法 cancel 解锁（2026-10-12 实测：主编
+     * 未看到闸门卡片，直接发新消息即报该错）。</p>
+     *
+     * <p>本接口把框架这份权威快照按会话暴露给前端，使 {@code send} 前置的
+     * 「登记表对账 + cancel-resume 解锁」能覆盖到框架侧活中断，而非只覆盖平台侧
+     * 看得见的那部分。只读、无副作用。</p>
+     */
+    @GetMapping("/{id}/sessions/{sessionId}/interrupts")
+    public List<LiveInterrupt> listLiveInterrupts(
+            @PathVariable UUID id,
+            @PathVariable String sessionId,
+            HttpServletRequest request) {
+        service.requireConfigEntity(id);
+        String userId = accessGuard.requireUserId(request);
+        // 框架快照只按 sessionId 索引（不含 userId），必须做归属校验，否则可借
+        // sessionId 探测他人会话的中断。
+        accessGuard.requireSessionOwned(id, userId, sessionId, request);
+        return wakeupInterruptRegistrar.snapshotFrameworkInterrupts()
+                .getOrDefault(sessionId, java.util.Map.of())
+                .values().stream()
+                .map(interrupt -> new LiveInterrupt(
+                        interrupt.id(),
+                        interrupt.toolCallId(),
+                        interrupt.metadata() == null ? null
+                                : (String) interrupt.metadata().get(
+                                        io.agentscope.core.agui.AguiInterruptConstants
+                                                .METADATA_TOOL_NAME)))
+                .toList();
+    }
+
+    /**
+     * 会话上一条仍活着的中断（框架 {@code pendingInterruptsByThread} 快照的投影）。
+     *
+     * @param interruptId 框架中断 id（{@code {replyId}:{toolCallId}}），resume/cancel 的键
+     * @param toolCallId  触发该中断的工具调用 id
+     * @param toolName    工具名（元数据缺失时为 null）
+     */
+    public record LiveInterrupt(String interruptId, String toolCallId, String toolName) {
     }
 
     /** run 正常收尾后清空该会话登记。 */
@@ -525,7 +583,7 @@ public class AgentManagementController {
      */
     @PostMapping("/{id}/sessions/{sessionId}/interrupt")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public java.util.Map<String, Object> interruptSession(@PathVariable UUID id,
+    public Map<String, Object> interruptSession(@PathVariable UUID id,
                                                           @PathVariable String sessionId,
                                                           HttpServletRequest request) {
         var config = service.requireConfigEntity(id);
@@ -543,7 +601,7 @@ public class AgentManagementController {
         } catch (RuntimeException e) {
             log.warn("markStopRequested(true) failed for session {}: {}", sessionId, e.getMessage());
         }
-        return java.util.Map.of("session_id", sessionId, "interrupted", triggered);
+        return Map.of("session_id", sessionId, "interrupted", triggered);
     }
 
     /**
@@ -564,12 +622,12 @@ public class AgentManagementController {
     private static String requireUserId(HttpServletRequest request) {
         String userId = JwtInterceptor.resolveUserId(request);
         if (userId == null || userId.isBlank()) {
-            throw com.tipdm.agentplatform.web.error.ApiException.unauthorized("未登录或登录已过期，请重新登录");
+            throw ApiException.unauthorized("未登录或登录已过期，请重新登录");
         }
         return userId;
     }
 
-    private void requireActive(com.tipdm.agentplatform.domain.AgentConfig config) {
+    private void requireActive(AgentConfig config) {
         if (config.getStatus() != AgentStatus.active) {
             throw ApiException.badRequest("Agent 未启用，请先激活");
         }
