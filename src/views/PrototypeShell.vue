@@ -288,6 +288,28 @@
   <div class="afs-body"><div class="afs-stage" id="afs-stage" aria-live="polite"></div></div>
 </div>
 
+<div v-if="taskChoice" class="task-choice-mask" @click.self="resolveTaskChoice({ type: 'cancel' })">
+  <div class="task-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="task-choice-title">
+    <h3 id="task-choice-title">这道题已有历史任务</h3>
+    <p>请选择重新生成，或回到指定历史任务。</p>
+    <button type="button" class="task-choice-row primary" @click="resolveTaskChoice({ type: 'new' })">
+      <b>重新生成一道题目</b>
+      <span>新建任务</span>
+    </button>
+    <button
+      v-for="t in taskChoice.items"
+      :key="t.id"
+      type="button"
+      class="task-choice-row"
+      @click="resolveTaskChoice({ type: 'resume', taskId: t.id })"
+    >
+      <b>{{ taskChoice.items.length === 1 ? '回到上次' : shortTitle(t.title) }}</b>
+      <span>{{ historyMeta(t) }}</span>
+    </button>
+    <button type="button" class="task-choice-cancel" @click="resolveTaskChoice({ type: 'cancel' })">取消</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <input type="file" id="file-input" multiple style="display:none">
 </div>
@@ -458,6 +480,8 @@ setPrototypeCodegenHooks(createCodegenHooks())
    「把某条任务贴回工作台」。两边通过 hooks 注册表对话，core 不认识 localStorage。 */
 setPrototypeWorkHooks({
   currentId: () => workCurrentId.value,
+  choose: chooseTask,
+  resume: (id) => openWorkTask(id),
   begin: (init) => {
     const t = beginTask(init)
     /* 开题这一刻把**会话键**记下来 —— 附件与题面都还在手上，算得准；此后暂停/删除
@@ -505,6 +529,38 @@ const workSidePinned = ref(false)
 const busyTask = ref('')
 /** 「删除」的两步确认：第一次点只是把它变成「确认删除」 */
 const dropAsk = ref('')
+type TaskChoice = { title: string; protoId: string; fromDetail: boolean; items: WorkTask[] }
+const taskChoice = ref<TaskChoice | null>(null)
+let taskChoiceResolve: ((choice: { type: 'new' } | { type: 'resume'; taskId: string } | { type: 'cancel' }) => void) | null = null
+
+function historyMeta(t: WorkTask): string {
+  return `${relTime(t.updatedAt)} · ${t.paused ? '已暂停' : isLive(t) ? '进行中' : t.stage || '已保存'}`
+}
+
+function sameProblem(t: WorkTask, init: { title: string; protoId: string; fromDetail: boolean }): boolean {
+  const protoId = init.protoId.trim()
+  if (t.protoId) return !!protoId && t.protoId === protoId
+  const historicalProtoId = core.protoIdFromHistoricalTitle(t.title)
+  return !!protoId && !!historicalProtoId && historicalProtoId === protoId
+}
+
+function chooseTask(init: { title: string; protoId: string; fromDetail: boolean }): Promise<
+  { type: 'new' } | { type: 'resume'; taskId: string } | { type: 'cancel' }
+> {
+  const items = workTasks.value.filter((t) => sameProblem(t, init))
+  if (!items.length) return Promise.resolve({ type: 'new' })
+  taskChoice.value = { ...init, items }
+  return new Promise((resolve) => {
+    taskChoiceResolve = resolve
+  })
+}
+
+function resolveTaskChoice(choice: { type: 'new' } | { type: 'resume'; taskId: string } | { type: 'cancel' }): void {
+  const resolve = taskChoiceResolve
+  taskChoiceResolve = null
+  taskChoice.value = null
+  resolve?.(choice)
+}
 
 function taskLive(t: WorkTask): boolean {
   return isLive(t, nowTick.value)
@@ -530,7 +586,7 @@ function toastTip(msg: string, icon?: string): void {
 
 /** 回到某条任务的工作台（不传 id = 回最近动过的那条） */
 function openWorkTask(id?: string): void {
-  const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
+  const t = id ? workTasks.value.find((x) => x.id === id) : currentTask()
   if (!t) return
   selectTask(t.id)
   if (core.state.view === 'work' && core.state.workTitle === t.title) return
@@ -852,6 +908,54 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.task-choice-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 31, 43, .38);
+}
+.task-choice-dialog {
+  width: min(460px, 100%);
+  max-height: min(680px, 90vh);
+  overflow: auto;
+  padding: 24px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(15, 31, 43, .22);
+}
+.task-choice-dialog h3 { margin: 0; color: #16333d; }
+.task-choice-dialog p { margin: 8px 0 18px; color: #71808a; font-size: 13px; }
+.task-choice-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 13px 15px;
+  border: 1px solid #dce7e8;
+  border-radius: 10px;
+  background: #fff;
+  color: #25434b;
+  text-align: left;
+  cursor: pointer;
+}
+.task-choice-row:hover { border-color: #12a594; background: #f5fbfa; }
+.task-choice-row.primary { border-color: #12a594; background: #effaf8; }
+.task-choice-row b { font-size: 14px; }
+.task-choice-row span { color: #71808a; font-size: 12px; }
+.task-choice-cancel {
+  display: block;
+  margin: 16px auto 0;
+  border: 0;
+  background: transparent;
+  color: #71808a;
+  cursor: pointer;
+}
+
 .nav-user {
   font-size: 13px;
   font-weight: 600;

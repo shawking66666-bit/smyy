@@ -51,6 +51,14 @@ export interface PrototypeWorkHooks {
   currentId: () => string
   /** 开一道新题：登记一条任务（题面 / 题号 / 是否来自详情页） */
   begin: (init: { title: string; protoId: string; fromDetail: boolean }) => void
+  /** 同题已有任务时，由页面弹窗让用户明确选择新建或恢复；没有历史时直接返回新建。 */
+  choose?: (init: { title: string; protoId: string; fromDetail: boolean }) => Promise<
+    | { type: 'new' }
+    | { type: 'resume'; taskId: string }
+    | { type: 'cancel' }
+  >
+  /** 用户明确选择历史任务后恢复它。 */
+  resume?: (taskId: string) => void
 }
 
 /* ==================================================================

@@ -74,6 +74,47 @@ export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM
 export let TYPES = ['全部','机理建模','优化决策','数据分析','组合优化','搜索仿真','评价预测'];
 export let YEARS = ['全部','2026'];
 
+function normalizeProblemTitle(value){
+  return String(value||'').trim().replace(/mcm\s*[-—]?\s*([a-f])/gi,'美赛$1').replace(/icm\s*[-—]?\s*([a-f])/gi,'美赛$1').replace(/[\s·：:、，,。？！!?（）()【】\[\]“”"'‘’]/g,'').replace(/美赛美赛/gi,'美赛').toLowerCase();
+}
+
+function hasDescPart(input,desc){
+  var parts=String(desc||'').split(/[，,。；;：:]/);
+  for(var i=0;i<parts.length;i++){
+    var part=normalizeProblemTitle(parts[i]);
+    if(part.length<2) continue;
+    var minLength=Math.ceil(part.length/2);
+    for(var start=0;start+minLength<=part.length;start++){
+      if(input.indexOf(part.slice(start,start+minLength))>=0) return true;
+    }
+  }
+  return false;
+}
+
+export function protoIdFromInputTitle(title){
+  var input=normalizeProblemTitle(title);
+  if(!input) return '';
+  for(var i=0;i<PROBLEMS.length;i++){
+    var p=PROBLEMS[i];
+    var candidates=[p.title,p.tag,p.tag+'：'+p.title];
+    var normalizedTag=normalizeProblemTitle(p.tag);
+    if(normalizedTag&&input.indexOf(normalizedTag)===0) return p.id;
+    for(var j=0;j<candidates.length;j++){
+      if(input===normalizeProblemTitle(candidates[j])) return p.id;
+    }
+  }
+  for(var k=0;k<PROBLEMS.length;k++){
+    if(hasDescPart(input,PROBLEMS[k].desc)) return PROBLEMS[k].id;
+  }
+  return '';
+}
+
+export function protoIdFromHistoricalTitle(title){
+  return protoIdFromInputTitle(title);
+}
+
+var PENDING_WORK_PROTO_ID='';
+
 /* 我的成果 */
 export let WORKS = [
   {id:'w1',title:'2026 国赛 C 题 · 微网电力调控（我的解答）',tag:'2026国赛C题',
@@ -410,13 +451,64 @@ export function demoProblem(){
   state.workTitle=p.tag+'：'+p.title;
   startWork(state.workTitle,true);
 }
+async function extractPdfText(file){
+  var pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  var data=await file.arrayBuffer();
+  var doc=await pdfjs.getDocument({data:data,disableWorker:true}).promise;
+  var pages=[];
+  for(var pageNo=1;pageNo<=doc.numPages;pageNo++){
+    var page=await doc.getPage(pageNo);
+    var content=await page.getTextContent();
+    pages.push(content.items.map(function(item){return item.str||''}).join(' '));
+  }
+  return pages.join('\n');
+}
+
+function problemById(id){
+  for(var i=0;i<PROBLEMS.length;i++) if(PROBLEMS[i].id===id) return PROBLEMS[i];
+  return null;
+}
+
+async function recognizeProblemPdf(scope,files){
+  var pdfs=[];
+  for(var i=0;i<files.length;i++){
+    if((files[i].type||'').toLowerCase()==='application/pdf'||/\.pdf$/i.test(files[i].name)) pdfs.push(files[i]);
+  }
+  if(!pdfs.length) return;
+  var text='';
+  try{
+    for(var j=0;j<pdfs.length;j++) text+=(text?'\n':'')+await extractPdfText(pdfs[j]);
+  }catch(e){
+    toast('PDF 文本读取失败，仍会保留文件供后续分析');
+    return;
+  }
+  text=text.replace(/\s+/g,' ').trim();
+  if(!text){
+    toast('这个 PDF 没有可提取的文本层，暂不支持扫描件识别');
+    return;
+  }
+  var protoId=protoIdFromInputTitle(text);
+  var input=$(scope==='work'?'work-input':'home-input');
+  var p=problemById(protoId);
+  if(p){
+    if(input) input.value=p.tag+'：'+p.title;
+    toast('已识别为 '+p.tag+'：'+p.title,IC_OK);
+  }else if(scope==='home'&&input&&!input.value.trim()){
+    input.value=text.slice(0,12000);
+    toast('已提取 PDF 文本，但暂未匹配到题库；可直接开始作为自定义题目分析',IC_WARN);
+  }else{
+    toast('已提取 PDF 文本，但暂未匹配到题库，将按自定义题面处理',IC_WARN);
+  }
+}
+
 export function pickFile(scope,kind){
   var fi=$('file-input');
   fi.value='';
-  fi.onchange=function(){
+  fi.onchange=async function(){
     var fs=fi.files;
     if(fs&&fs.length){
       var names=[]; for(var i=0;i<fs.length;i++) names.push(fs[i].name);
+      await recognizeProblemPdf(scope,fs);
       /* ~接入改动：真的把文件交出去（校验 + 暂存，开题或在工作台里选完即上传）。
          原型这里是把文件名写进输入框冒充「已上传」，文件读完就丢 —— 这次换掉 */
       attachPick(scope,fs,names,kind||'data');
@@ -424,12 +516,21 @@ export function pickFile(scope,kind){
   };
   fi.click();
 }
-export function sendFromHome(){
+export async function sendFromHome(){
   var v=$('home-input').value.trim();
   /* ~接入改动：只传了题目文件也算「可以开始演易」*/ 
   var paper=attachProblemTitle('home');
   if(!v&&!paper){ toast('请先在输入框写下题目，或点「上传题目」把题目文件传上来'); return; }
-  startWork(v||paper);
+  var title=v||paper;
+  var protoId=protoIdFromInputTitle(title);
+  PENDING_WORK_PROTO_ID=protoId;
+  var W=getWorkHooks();
+  if(W&&W.choose){
+    var choice=await W.choose({title:title,protoId:protoId,fromDetail:false});
+    if(choice.type==='cancel'){ PENDING_WORK_PROTO_ID=''; return; }
+    if(choice.type==='resume'){ PENDING_WORK_PROTO_ID=''; W.resume&&W.resume(choice.taskId); return; }
+  }
+  startWork(title);
 }
 /* ================= 题目详情页 ================= */
 export let ICON = {
@@ -1250,9 +1351,17 @@ export function renderResultPanel(p){
       '<button class="dl" onclick="setDetailTab(\'anim\')">查看可视化演示</button>'+
     '</div>';
 }
-export function openWorkFromDetail(){
+export async function openWorkFromDetail(){
   var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
-  startWork((p?p.tag+'：'+p.title:''),true);
+  var title=p?p.tag+'：'+p.title:'';
+  PENDING_WORK_PROTO_ID='';
+  var W=getWorkHooks();
+  if(W&&W.choose){
+    var choice=await W.choose({title:title,protoId:state.detailId||'',fromDetail:true});
+    if(choice.type==='cancel') return;
+    if(choice.type==='resume'){ W.resume&&W.resume(choice.taskId); return; }
+  }
+  startWork(title,true);
 }
 /* ================= 工作台 ================= */
 export let STEPS =['全局分析','问题一','问题二','问题三','问题四','论文'];
@@ -3837,9 +3946,11 @@ function workSessionDrop(key){
 /** 开题：登记一条任务（由 startWork 调用） */
 function workSessionBegin(fromDetail){
   var W=getWorkHooks(); if(!W) return;
+  var protoId=fromDetail?(state.detailId||''):(PENDING_WORK_PROTO_ID||'');
+  PENDING_WORK_PROTO_ID='';
   W.begin({
     title: state.workTitle||'',
-    protoId: fromDetail?(state.detailId||''):'',
+    protoId: protoId,
     fromDetail: !!fromDetail
   });
 }
