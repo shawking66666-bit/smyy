@@ -33,14 +33,28 @@ public class PendingFormInterruptStore {
     private final ConcurrentHashMap<String, ConcurrentHashMap<String, PendingFormInterrupt>> byKey =
             new ConcurrentHashMap<>();
 
-    /** 一条待续填表单的中断快照（字段名与前端 PlatformFormInterrupt 对齐）。 */
+    /**
+     * 一条待续填表单的中断快照（字段名与前端 PlatformFormInterrupt 对齐）。
+     *
+     * <p><b>{@code runId} 允许为空，且空值就是「登记方不知道」的意思</b>
+     * （2026-10-15 补）：前端 PUT 时报的 runId 此前被静默丢弃（record 里压根没这个
+     * 组件），于是前端刷新/重建闸门后拿不到待续跑的 run，2026-10-15 实测的形态是
+     * 「前端乐观定格成已提交、后端一个请求都没收到，闸门挂到 30 分钟超时销毁」。</p>
+     *
+     * <p>来源分两条：AG-UI 请求路径的闸门（前端收到 SSE 的中断后上报）带得回真实
+     * runId；<b>服务端自发 run</b>（wakeup / 看门狗补投递 / 停滞自检）没有对外暴露的
+     * runId，登记方如实留空——<b>不编假值</b>。消费方（前端）拿到空值会自造一个再发
+     * resume：框架 {@code AguiResumeCoordinator.validate()} 从不读 runId（只校验
+     * resume[] 与 pendingInterruptsByThread 精确相等），自造完全合法。</p>
+     */
     public record PendingFormInterrupt(
             String interruptId,
             String replyId,
             String toolCallId,
             String toolName,
             String toolInput,
-            String createdAt) {
+            String createdAt,
+            String runId) {
     }
 
     private static String key(String agentId, String userId, String sessionId) {

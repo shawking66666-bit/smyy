@@ -52,6 +52,7 @@ import {
   type FollowStopReason,
 } from '@/utils/analysis/followPolicy'
 import { judgeSessionUsable, markFreshThread } from '@/utils/analysis/sessionProbe'
+import { currentTask, tasks as workTaskList } from '@/stores/tasks'
 import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 /**
@@ -79,7 +80,13 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/types/analysis'
-import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
+import {
+  gateFromInterrupts,
+  gatePayload,
+  type GateSpec,
+  type GateSubmitResult,
+  type GateValues,
+} from '@/utils/analysis/gate'
 import type { ArtifactNode } from '@/types/sandbox'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
@@ -361,6 +368,29 @@ function shortHash(text: string): string {
 const MIN_USER_TEXT = 20
 
 /**
+ * 题目文件名列表的**第三来源**：任务仓里那条任务记下的文件名（2026-10-15 补）。
+ *
+ * 为什么需要：`resolveCase` 拿到的兜底来自 core 的模块态 `analysisPaperNames`，
+ * 而那个变量只在两处被赋值 —— `workSessionBegin`（开题那一刻从附件暂存区收）和
+ * `workSessionResume`（把任务贴回工作台时从 `t.paperNames` 还原）。而
+ * `applyRoute` / `openWorkTask` 都带「已经在工作台上、标题又一样就早退」的守卫，
+ * 于是「把这道题删掉 → 重开同一道题」这类路径会漏：重开那一刻暂存区已经空了，
+ * 文件名只活在**任务对象**里（`t.paperNames`，多半来自后端快照 hydrate）。
+ * 两者一旦不同步，`analysisRef` 就解不出题面 —— 用户点「发送」只会得到
+ * 「这道题还没有可用的题面」，**一个请求都不发**（2026-10-15 现场）。
+ * 修法不是去补让两处状态同步的时序（那有十条路），而是让判定能落到任务仓这一份
+ * 持久化数据上。
+ *
+ * 只在传进来的两个来源都为空时才查，且**标题必须完全一致** —— 别把别的任务的题面借来用。
+ */
+function taskPaperNames(title: string): string[] {
+  const cur = currentTask()
+  if (cur && cur.paperNames.length && (!title || cur.title === title)) return cur.paperNames
+  const hit = workTaskList.value.filter((x) => x.paperNames.length && x.title === title)
+  return hit.length ? hit[0].paperNames : []
+}
+
+/**
  * 判断当前这道题该用哪份题面。
  *
  * 四种情况：
@@ -401,10 +431,12 @@ export function resolveCase(
   if (fromDetail) return null
 
   /* 题面来自题目文件：首页暂存区还有就用实时的；刷新后暂存区没了，
-     就用开题那一刻持久化下来的文件名列表（同一份文件 ⇒ 同一个 caseId）。 */
+     就用开题那一刻持久化下来的文件名列表（同一份文件 ⇒ 同一个 caseId）；
+     连那份也没有（core 的模块态没跟上）再从任务仓里取 —— 见 taskPaperNames。 */
   const papers = paperAsProblem ? problemFiles('home') : []
   const names = papers.map((f) => f.name)
-  const paperNames = names.length ? names : paperNamesFallback.filter((n) => !!n)
+  const fallback = paperNamesFallback.filter((n) => !!n)
+  const paperNames = names.length ? names : fallback.length ? fallback : taskPaperNames(typed)
   const hasTyped = typed.length >= MIN_USER_TEXT
   if (!hasTyped && !paperNames.length) return null
 
@@ -1064,7 +1096,14 @@ interface GateSlot {
 /** 一张「从 transcript 重建来」的闸门：够 resume 一次所需的全部信息 */
 interface AdoptedGate {
   threadId: string
-  /** 待续跑的那条 run；登记表里没有就是空串（此时没法替用户提交，要如实报错） */
+  /**
+   * 登记表里记的那条 run id；**空串表示登记表没记**（平台 `PendingFormInterrupt`
+   * 结构上就没有 runId 字段，PUT 时前端带上去的也被丢弃）。
+   *
+   * ⚠ 空串**不再是**「没法提交」：框架 `AguiResumeCoordinator.validate()` 从不读
+   * runId（见 `resumeRunId` 的说明），调用方自造一个即可。2026-10-15 之前这里
+   * 直接 return 报错，结果就是「前端定格在已提交、后端一个请求都没收到」。
+   */
   runId: string
   /** resume 用的中断 id（复合 id 优先，见 gateRebuild） */
   interruptId: string
@@ -1084,18 +1123,27 @@ export function gateOf(): GateSpec | null {
 }
 
 /** 用户提交了表单 —— 把值送回那条挂起的 run，它按同一 runId 续跑 */
-export function gateSubmit(values: GateValues): void {
-  closeGate(values)
+export function gateSubmit(values: GateValues): Promise<GateSubmitResult> {
+  return closeGate(values)
 }
 
 /** 用户点了「取消」—— 按取消收尾，不让那条 run 永远挂着 */
-export function gateCancel(): void {
-  closeGate(null)
+export function gateCancel(): Promise<GateSubmitResult> {
+  return closeGate(null)
 }
 
-function closeGate(values: GateValues | null): void {
+/**
+ * 收掉当前这张闸门 —— 提交与取消共用。
+ *
+ * **必须把结果交出去**（返回 `GateSubmitResult`）：渲染层是乐观 UI，一点就把卡片
+ * 定格成「已提交」，后端没收到也看不出来。2026-10-15 实测的形态正是「前端提示提交
+ * 成功、后端闸门一直挂着，直到 30 分钟超时被销毁」，用户白等半小时。
+ */
+function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
   const slot = state.gate
-  if (!slot) return
+  if (!slot) {
+    return Promise.resolve({ ok: false, reason: '这张确认卡片已经不在待提交状态了，请重新发起一次' })
+  }
   state.gate = null
   /* 转录重建的闸门：本地没有 promise 在等 —— 提交即由本模块**自己发一次 resume**。
      取消也必须发一次（`status:'cancelled'`）：中断登记在后端框架的进程内存里，
@@ -1103,11 +1151,37 @@ function closeGate(values: GateValues | null): void {
      早先这里写的是「取消只把卡片撤掉，下一轮信号/补拉再扫回来」—— 那正是 2026-10-13
      用户报的「一追问就报错、右栏却什么都没有」的来源：卡片撤掉了，中断还在。 */
   if (slot.adopt) {
-    if (values) void resumeAdopted(slot.adopt, values)
-    else void releasePendingInterrupts(AGENT_ID, slot.adopt.threadId, slot.adopt.runId)
-    return
+    return values ? resumeAdopted(slot.adopt, values) : releaseAdopted(slot.adopt)
   }
   slot.resolve(values)
+  return Promise.resolve({ ok: true, reason: '' })
+}
+
+/**
+ * 取消一张**转录重建**的闸门 —— 也必须真发一次 `status:'cancelled'` 的 resume
+ * （理由见 closeGate 里的注释：不消费掉，整条会话之后每次 run 都被拒）。
+ *
+ * 返回值如实反映「到底送出去了没有」：线程上本来就没有未决中断 = 已经是解锁态，
+ * 记成功；有而未送达（网络 / 后端异常）记失败 —— 卡片上要写清楚，而不是定格成
+ * 「已取消」让用户以为会话已经解锁。
+ */
+async function releaseAdopted(a: AdoptedGate): Promise<GateSubmitResult> {
+  try {
+    const ids = await pendingInterruptIds(AGENT_ID, a.threadId)
+    if (!ids.length) return { ok: true, reason: '' }
+    const sent = await releaseInterrupts(AGENT_ID, a.threadId, a.runId, ids)
+    return sent
+      ? { ok: true, reason: '' }
+      : {
+          ok: false,
+          reason: '取消没有送达后端（网络或后端异常），这张确认卡片可能还挂在会话上，请稍后重试',
+        }
+  } catch (e) {
+    return {
+      ok: false,
+      reason: humanizeFailure(e instanceof Error ? e.message : '取消这张确认卡片失败'),
+    }
+  }
 }
 
 /** 把所有挂起的闸门都放掉（暂停任务 / 重新开题时用），否则 promise 永远挂着 */
@@ -1256,25 +1330,43 @@ async function rebuildGateFor(threadId: string): Promise<void> {
 }
 
 /**
+ * 本次 resume 要用的 runId —— **不必**与挂起那条 run 相同。
+ *
+ * 为什么能自造（2026-10-15 反编译 `agentscope-2.0.3-tipdm` 的 `AguiResumeCoordinator`
+ * 确认）：`validate()` **从不读 runId** —— 它只校验 `resume[]` 的 interruptId 集合与
+ * `pendingInterruptsByThread[threadId]` **精确相等**、status ∈ {resolved, cancelled}、
+ * interruptId 不重复；`beginRun()` 通过后只做 `activeRunsByThread.put(threadId, runId)`
+ * 占位；平台 `PlatformAguiRuntimeContextResolver` 也只拿它打日志。所以任何非空值都
+ * 合法 —— `interruptRelease.ts` 的 `release-<ts>` 早就是这么发的。
+ *
+ * 为什么非自造不可：闸门若是**后端自己唤醒**的 run 挂出来的（wakeup / 看门狗补投递），
+ * 前端既没订阅到 SSE、登记表里也没有 runId（平台 `PendingFormInterrupt` 结构上不含该
+ * 字段，PUT 时前端带上去的也被静默丢弃）⇒ 拿到的恒是空串。早先这里直接 return 报
+ * 「没法提交」，而渲染层早已把卡片定格成「已提交」—— 假象是提交成功了，实际上后端
+ * **一个请求都没收到**，闸门一直挂到 30 分钟超时被销毁。
+ */
+function resumeRunId(hint: string): string {
+  const given = (hint || '').trim()
+  return given || `resume-${Date.now()}`
+}
+
+/**
  * 提交一张**转录重建**的闸门 —— 自己发一次 resume 把那条 run 接着跑完。
  *
  * 与 SSE 路径的差别：那条有本地 run 在 `await onGate`，resolve 一下就顺着跑；
- * 这条背后什么都没有，必须按登记表里的 (threadId, runId) 重新 POST。
+ * 这条背后什么都没有，必须自己按登记的 interruptId POST 一次 resume（runId 见
+ * `resumeRunId`：登记表没记就自造一个）。
  *
  * 跑完流之后同样要「跟随后台」（复用 followSession）—— resume 只是把后半段跑起来，
- * 产物照样可能再等十几分钟才落盘。
+ * 产物照样可能再等十几分钟才落盘。所以**返回值只说「这次提交后端收下了没有」**：
+ * `ok=true` 指提交已送达（产物仍在后台产出，那由对话区/等待气泡表达）；送不到才
+ * `ok=false` + 原因，让卡片解除「已提交」的定格。
  */
-async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> {
+async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSubmitResult> {
   const target = state
-  if (!target) return
-  /* 登记表里没记 runId 就续不了（后端认 (threadId, runId) 这一对）——
-     如实报「提交失败」，别假装成功让用户白等 */
-  if (!a.runId) {
-    target.status = 'failed'
-    target.failure = '这张闸门没有可续跑的 runId（后端登记表缺记），无法提交；请刷新页面后重试'
-    return
-  }
+  if (!target) return { ok: false, reason: '这条任务已经不在工作台里了，请重新发起一次' }
 
+  const runId = resumeRunId(a.runId)
   target.status = 'running'
   target.failure = ''
   target.skipped = false
@@ -1293,7 +1385,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> 
     const attempt = await submitResumeCoveringAll({
       agentId: AGENT_ID,
       threadId: a.threadId,
-      runId: a.runId,
+      runId,
       answerId: a.interruptId,
       payload: gatePayload(values),
       signal: ctl.signal,
@@ -1313,17 +1405,18 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> 
       target.failure = humanizeFailure(streamErr) + (attempt.degraded ? DEGRADED_HINT : '')
       /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
       if (isUnresolvedInterruptsError(streamErr)) {
-        void releasePendingInterrupts(AGENT_ID, a.threadId, a.runId)
+        void releasePendingInterrupts(AGENT_ID, a.threadId, runId)
       }
-      return
+      return { ok: false, reason: target.failure }
     }
 
     /* 续跑又挂出一张新闸门（智能体常这么连着问）：登记好，交给守望层下一轮扫回来。
-       自己不再开 resume 循环 —— 嵌套两层的 await 链会把「谁在等谁」搅乱。 */
+       自己不再开 resume 循环 —— 嵌套两层的 await 链会把「谁在等谁」搅乱。
+       这一条本身是**提交成功**（用户答的那条已被消费），新卡片会自己画出来。 */
     if (pending.length) {
-      await registerInterrupts(AGENT_ID, a.threadId, pending, a.runId).catch(() => {})
+      await registerInterrupts(AGENT_ID, a.threadId, pending, runId).catch(() => {})
       void rebuildGateFor(a.threadId)
-      return
+      return { ok: true, reason: '' }
     }
 
     const follow = await followSession({
@@ -1336,14 +1429,18 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> 
     if (follow.outcome) {
       target.outcome = follow.outcome
       settle(target, follow.outcome)
-      return
+      return { ok: true, reason: '' }
     }
+    /* 提交送达了、但产物没落盘 —— 这是**产物**层面的失败（对话区/等待气泡会显示
+       原因），不是提交失败，卡片不该反向解除定格。 */
     target.status = 'failed'
     target.failure = followNote(follow)
+    return { ok: true, reason: '' }
   } catch (e) {
     liveClose(liveBox)
     target.status = 'failed'
     target.failure = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
+    return { ok: false, reason: target.failure }
   }
 }
 
@@ -1781,7 +1878,17 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   const question = String(text ?? '').trim()
   if (!question) return { ok: false, text: '', note: '没有输入内容' }
 
-  const threadId = threadOf(ref.caseId)
+  /* 复用旧会话之前先探一次活（2026-10-15 补）。
+     这条通路早先直接 `threadOf(caseId)` 拿既有映射就用，而「删除任务」会把后端那条
+     会话置墓碑；墓碑会话的归属行还在（`SessionAccessGuard` 不看墓碑）⇒ 附件接口照回
+     200，唯一会说话的是 run 的终态拒绝：`PlatformAguiRuntimeContextResolver` 的
+     `isDeletedBySession` → 410「该会话已被删除，请新建会话」。而 `caseId → threadId`
+     映射**不会自愈** ⇒ 这道题从此**永远**发不出去（现场：删掉 C题 任务后重开，点发送
+     只得到这句）。
+     开题那条路早就带这道探活（`ownedThreadForRun` → `start()`），这里补齐同一个判据：
+     判死就换一条全新会话，用户无感。**只探一次、不缓存**——同页里刚删过会话也得立刻判死。 */
+  const owned = await ownedThreadForRun(ref.caseId)
+  const threadId = owned.threadId
   const runId = `ask-${createUuid()}`
   /* 自由问答落在全局那一摊上，守望按同一摊登记 ——
      它扫回来的闸门才会画到对应的卡片槽里。 */
@@ -1793,6 +1900,15 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   const ready = await waitForIdle(threadId)
   if (!ready) {
     return { ok: false, text: '', note: `上一步还在后台跑，等了 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没收尾，这条没有发出去（可以等它写完再发，或先暂停这个任务）` }
+  }
+  /* 换过会话要如实说一句：旧会话的产物与 @uploads 引用都作废了（会话是文件可见性的
+     边界），不说的话用户会以为「对话记录被吃掉了」。这句只在本轮 run 跑动期间显示，
+     收尾时被清掉（`askWaitNote` 的既有口径）。 */
+  if (owned.rotated) {
+    askWaitNote = '这道题原来的会话已被删除，已在一条新会话里继续（旧产物不再可读）'
+    /* 把落地会话回写任务仓 —— 与 `start()` 同一口径（`onThreadLanded` 的注释解释了
+       为什么不能两边各存一份：任务仓那条死会话会让「暂停/删除」打上去 404） */
+    onThreadLanded?.(ref.caseId, threadId)
   }
 
   let out = ''

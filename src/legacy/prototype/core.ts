@@ -2969,6 +2969,48 @@ function gateFreeze(card,note){
   railGateDecide(null,card);
 }
 
+/**
+ * ~接入改动（2026-10-15）：提交/取消**失败**时把卡片从「已提交」改回来。
+ *
+ * 为什么非有不可：这边是**乐观 UI** —— 一点按钮就先 gateFreeze 定格成
+ * 「已提交，智能体继续处理…」。可提交通道是异步的，转录重建的闸门还要先自己发一次
+ * resume，任何一环失败都送不到后端；后端那条 run 照旧挂着。2026-10-15 实测的形态正是
+ * 「前端提示提交成功、后端闸门一直挂着，直到 30 分钟超时被销毁」，用户白等半小时。
+ *
+ * 定格仍保留（data-locked=1，当记录、不再被轮询重画），只是**文案与配色改成失败**，
+ * 并把这张卡放回右栏待办数（撤销 gateFreeze 划掉的那一下），提醒用户还能重新发起。
+ * `note` 由 store 给的 reason 拼好，已经是人话。
+ */
+function gateFail(card,note){
+  if(!card||!card.setAttribute) return;
+  card.className='gate-card';
+  /* 定格值分两种：'1' 是用户自己提交/取消（正常收尾），'err' 是提交没送达。
+     两者都算「定格」，对账那一轮（syncGate）一律不再重画/收掉 —— 它判的是
+     「data-locked 有没有值」，不是等于 '1'。 */
+  card.setAttribute('data-locked','err');
+  var old=card.querySelector('.gate-note');
+  if(old) old.textContent='⚠ '+note+'（可以重新发起一次确认）';
+  var wrap=card.closest?card.closest('.rail-gate-card'):null;
+  if(wrap) wrap.classList.remove('decided');
+  railGateBadge();
+  toast(note,IC_WARN);
+}
+
+/**
+ * ~接入改动（2026-10-15）：等这次提交/取消的结果，失败就把卡片改回来。
+ *
+ * 钩子返回的不是 promise（老的、或单跑原型没注册真实通道）时**什么都不做** —— 保持
+ * 「已提交」的乐观行为，与改动前完全一致。`verb` 是失败文案的前缀。
+ */
+function settleGate(card,p,verb){
+  if(!p||typeof p.then!=='function') return;
+  p.then(function(r){
+    if(r&&r.ok===false) gateFail(card,verb+'：'+(r.reason||'后端没有确认这次提交'));
+  }).catch(function(e){
+    gateFail(card,verb+'：'+((e&&e.message)?e.message:'后端没有确认这次提交'));
+  });
+}
+
 /** 一个字段的选项描边跟着勾选状态重画（change 与「撤选」两处共用这一份） */
 function paintGateOpts(card,key){
   if(!key) return;
@@ -3045,9 +3087,14 @@ function bindGateCard(card,g,H){
     if(t.tagName!=='BUTTON') return;
     var act=t.getAttribute('data-act');
     if(!act) return;
+    /* 已定格（提交成功 '1' / 取消 '1' / 提交失败 'err'）⇒ 忽略后续点击。
+       少了这一道，手抖双击会把「已提交」又送一次：第二次调用时闸门槽位早已清空，
+       通道如实回 ok=false，于是**成功卡被自己的第二次点击改成失败提示**（2026-10-15）。 */
+    if(card.getAttribute('data-locked')) return;
     if(act==='cancel'){
       gateFreeze(card,'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
-      H.gateCancel();
+      /* 取消也要看结果：中断没被消费掉，这条会话之后每一次 run 都会被平台拒 */
+      settleGate(card,H.gateCancel(),'取消没有送到后端');
       return;
     }
     if(act!=='submit') return;
@@ -3055,7 +3102,9 @@ function bindGateCard(card,g,H){
     if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
     var values=gateReadValues(card);
     gateFreeze(card,'已提交，智能体继续处理…');
-    H.gateSubmit(values);
+    /* 提交结果**必须回写**卡片（2026-10-15）：转录重建的闸门是自己发一次 resume，
+       失败时后端根本没收到 —— 早先这里只看乐观定格，用户会一直等一件没发生的事。 */
+    settleGate(card,H.gateSubmit(values),'提交没有成功');
   });
 }
 
@@ -3069,7 +3118,10 @@ function bindGateCard(card,g,H){
 function syncGate(host,H){
   var rail=railGateHost();
   var box=(rail||host).querySelector('.gate-card');
-  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在右栏当记录 */
+  /* 已提交 / 已取消 / **提交失败** —— 都定格在右栏当记录，不再被轮询重画。
+     判据从「值等于 '1'」放宽为「属性存在」（2026-10-15）：失败态也得留在纸上，
+     否则下一轮对账发现 gate 已被后端销毁会把卡片整个收掉，用户看不到失败原因。 */
+  if(box&&box.getAttribute('data-locked')) return;
   var g=H.gate?H.gate():null;
   if(!g){ if(box) box.remove(); railGateBadge(); return; }
   if(box){

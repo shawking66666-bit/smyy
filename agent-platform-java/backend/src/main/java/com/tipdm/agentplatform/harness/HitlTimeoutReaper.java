@@ -2,6 +2,7 @@ package com.tipdm.agentplatform.harness;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.tipdm.agentplatform.config.HitlTimeoutProperties;
 import com.tipdm.agentplatform.service.AgentAssemblyService;
 import com.tipdm.agentplatform.service.AguiEventPersistenceService;
@@ -132,7 +133,7 @@ public class HitlTimeoutReaper {
                 String title = node.get("title").asText();
                 return title.isBlank() ? null : title;
             }
-        } catch (RuntimeException | com.fasterxml.jackson.core.JsonProcessingException ignored) {
+        } catch (RuntimeException | JsonProcessingException ignored) {
             // toolInput 非法 JSON：留痕回退 toolName，不因展示信息失败放弃取消
         }
         return null;
@@ -267,16 +268,18 @@ public class HitlTimeoutReaper {
         if (toolInput != null) {
             try {
                 toolInputJson = new ObjectMapper().writeValueAsString(toolInput);
-            } catch (RuntimeException | com.fasterxml.jackson.core.JsonProcessingException e) {
+            } catch (RuntimeException | JsonProcessingException e) {
                 log.debug("HITL timeout reaper: failed to serialize tool input for {}: {}",
                         toolCallId, e.getMessage());
             }
         }
         Object replyId = interrupt.metadata().get(AguiInterruptConstants.METADATA_REPLY_ID);
+        // runId=null：框架快照里的中断不带 runId，这里如实留空（前端自造，见
+        // PendingFormInterruptStore.PendingFormInterrupt 的字段说明）
         pendingFormInterruptStore.put(agentId, userId, sessionId,
                 new PendingFormInterruptStore.PendingFormInterrupt(
                         interrupt.id(), replyId instanceof String s ? s : null, toolCallId,
-                        toolName, toolInputJson, Instant.now().toString()));
+                        toolName, toolInputJson, Instant.now().toString(), null));
         // P-01：补登记成功后立刻播一次游标信号。本路径此前静默补登记，前端只能等
         // 30s/120s 兜底轮询才可能发现这张闸门，信号窗口内的丢包无从弥补。
         // 信号只含 {sessionId, runId, reason} 游标，重复投递由前端转录合并吸收。

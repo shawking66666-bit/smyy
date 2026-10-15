@@ -45,6 +45,23 @@ export interface GateSpec {
   fields: GateField[]
 }
 
+/**
+ * 一次「提交 / 取消」的真实结果 —— **渲染层必须收它**。
+ *
+ * 为什么非有不可（2026-10-15 实测）：渲染那段是纯乐观 UI —— 用户一点就先把卡片
+ * 定格成「已提交，智能体继续处理…」，而提交通道是异步的、还可能整条没发出去
+ * （转录重建的闸门要先自己发一次 resume，任何一环失败都送不到后端）。于是出现
+ * 后端闸门一直挂到 30 分钟超时销毁、前端却定格在「已提交」的假象，用户白等。
+ *
+ * 约定：`ok=false` 时渲染层必须**解除定格**并把 `reason` 写在卡片上；`ok=true`
+ * 只代表「后端收下了这次提交」，产物仍在后台产出（那由对话区/等待气泡表达）。
+ */
+export interface GateSubmitResult {
+  ok: boolean
+  /** ok=false 时给用户看的原因（人话，非英文原文） */
+  reason: string
+}
+
 /** 认得的 kind → 站点侧控件。`other-text` 归到单选（「其他」由渲染层补一个输入框） */
 const KIND_ALIAS: Record<string, GateKind> = {
   text: 'text',
