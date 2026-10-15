@@ -22,7 +22,7 @@
     <nav class="nav-links">
       <button id="nv-home" class="on" onclick="go('home')">首页</button>
       <button id="nv-mine" onclick="go('mine')">我的成果</button>
-      <button id="nv-case-admin" @click="openCaseAdmin">案例管理</button>
+      <button v-if="isAdmin" id="nv-case-admin" @click="openCaseAdmin">案例管理</button>
       <button id="nv-work" style="display:none" @click="openWorkTask()">工作台</button>
     </nav>
     <div class="nav-right">
@@ -378,6 +378,7 @@ function sandboxIdOf(protoId?: string | null): string {
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const isAdmin = computed(() => userStore.user?.permissions?.includes('admin:access') || userStore.user?.role?.toLowerCase().includes('admin') || false)
 
 /** 视图 → URL 路径（detail 要看当前题目 id） */
 function pathOf(view: string): string {
@@ -725,6 +726,7 @@ function openLogin(): void {
 }
 
 function openCaseAdmin(): void {
+  if (!isAdmin.value) return
   void router.push({ name: 'case-admin' })
 }
 

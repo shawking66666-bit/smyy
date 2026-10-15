@@ -8,7 +8,6 @@
       </div>
       <div class="head-actions">
         <button class="btn secondary" @click="goHome">返回主站</button>
-        <button class="btn secondary" @click="seedBuiltins">导入 SEM 案例</button>
         <button class="btn primary" @click="openNew">提交案例</button>
       </div>
     </div>
@@ -95,12 +94,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { outsourcedCaseApi, type CaseSection, type OutsourcedCase } from '@/api/outsourcedCases'
 import { outsourcedCaseState, loadOutsourcedCases, reloadOutsourcedCases } from '@/stores/outsourcedCases'
-import { buildSemFileSeed, type AnimationSegmentSeed } from '@/data/outsourcedCaseSeeds'
+import { type AnimationSegmentSeed } from '@/data/outsourcedCaseSeeds'
 import { PROBLEMS } from '@/legacy/prototype/core'
 
 const router = useRouter()
@@ -110,6 +109,9 @@ const cases = computed(() => state.cases.value)
 const loading = computed(() => state.loading.value)
 const error = computed(() => state.error.value)
 const isAdmin = computed(() => userStore.user?.permissions?.includes('admin:access') || userStore.user?.role?.toLowerCase().includes('admin') || false)
+onMounted(() => {
+  if (!isAdmin.value) void router.replace({ name: 'home' })
+})
 const problems = PROBLEMS.map((p) => ({ id: p.id, title: p.title }))
 const sectionList: { key: CaseSection; label: string }[] = [
   { key: 'guide', label: '实训指导书' },
@@ -304,16 +306,6 @@ async function submit() {
     await reloadOutsourcedCases(true)
     dialogOpen.value = false
   } catch (e) { formError.value = e instanceof Error ? e.message : '保存失败' } finally { saving.value = false }
-}
-async function seedBuiltins() {
-  if (!isAdmin.value) { window.alert('当前账号没有管理员权限'); return }
-  if (!window.confirm('确认把 public/anims/emod-0 至 emod-4 的「SEM 广告投放策略优化」导入外包案例库？已有 SEM 案例会递增版本并替换四个板块。')) return
-  try {
-    const seed = await buildSemFileSeed()
-    await outsourcedCaseApi.upsert(seed)
-    await reloadOutsourcedCases(true)
-    window.alert('SEM 案例导入完成')
-  } catch (e) { window.alert(e instanceof Error ? e.message : 'SEM 案例导入失败') }
 }
 async function removeCase(item: OutsourcedCase) {
   if (!isAdmin.value) return

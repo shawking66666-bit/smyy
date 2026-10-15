@@ -9,8 +9,10 @@ spring:
     timeout-per-shutdown-phase: ${SPRING_LIFECYCLE_SHUTDOWN_TIMEOUT:250s}
 
   datasource:
+    # 注意：默认库暂回退 agent_platform。本机代码（develop 分支）迁移最高到 V65，
+    # 而 smyy 库已是 V74，Flyway 校验不通过会导致启动失败。等代码跟上（拉到含
+    # V66+ 的版本）后再改回 smyy。临时换库用环境变量 DB_NAME 覆盖即可。
     url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:agent_platform}
-    # 本地用数据库名agent_platform，服务器用的agent_platform_server，账号密码不变
     username: ${DB_USER:agent_platform}
     password: ${DB_PASSWORD:agent_platform}
 

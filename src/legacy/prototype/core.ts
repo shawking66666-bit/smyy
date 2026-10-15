@@ -7,7 +7,7 @@ import { outsourcedCase, hasPublishedCase } from '@/stores/outsourcedCases'
 
    内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
    改动只有六类，都有据可查：
-     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/anim-shots/*.png
+     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/cases/p3/anim-shots/*.png
         的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
      2. 每个顶层声明加上 export，供桥接层还原到 window。
      3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：
@@ -727,6 +727,17 @@ export function renderDetailPanels(p){
     $('panel-anim').innerHTML=empty;
     $('panel-code').innerHTML=empty;
     $('panel-result').innerHTML=empty;
+    window._bookReady=true;
+    return;
+  }
+  /* 空白占位案例（status=BLANK）：四个板块都没有内容，直接渲染占位，
+     不再回落到内置内容（否则会串成 p3 微网的内容） */
+  if(managed.status==='BLANK'){
+    var blankCard='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该案例为空白占位<span>请在「案例管理」中提交实训指导书、可视化演示、代码和成果。</span></div></div></div>';
+    $('panel-guide').innerHTML=blankCard;
+    $('panel-anim').innerHTML=blankCard;
+    $('panel-code').innerHTML=blankCard;
+    $('panel-result').innerHTML=blankCard;
     window._bookReady=true;
     return;
   }
@@ -1641,7 +1652,7 @@ export let ALL_ANIMS =[
   ['3','问题三 · 四次预报下的计划修正效果'],
   ['4','问题四 · 波动电价与预测带宽叠加演示']
 ];
-/* E 题（p5 · SEM 广告投放）演示集 —— 与 public/anims/emod-0~4.html 一一对应 */
+/* E 题（p5 · SEM 广告投放）演示集 —— 与 public/cases/p5/anims/emod-0~4.html 一一对应 */
 export let ALL_ANIMS_E =[
   ['0','全局分析 · 规模核对 / 三附件对应四问 / 五方案十二单元 / 结构性事实'],
   ['1','问题一 · 投放策略合理性 / 效益时间规律 / 星期层面规律'],
@@ -1657,6 +1668,22 @@ export let P1_ANIMS =[
   ['3','问题三 · 烘干时长判定与 Cmax 阈值搜索'],
   ['4','问题四 · 动边界收缩与 Landau 坐标变换']
 ];
+/* B 题（无线电干扰源定位 · p2）演示集 —— 与 public/cases/p2/anims/rid-0~4.html 一一对应 */
+export let P2_ANIMS =[
+  ['0','全局分析 · 干扰源定位整体框架 / 数据 / 约束 / 四问关系'],
+  ['1','问题一 · 干扰源定位分析'],
+  ['2','问题二 · 干扰源定位分析'],
+  ['3','问题三 · 干扰源定位分析'],
+  ['4','问题四 · 干扰源定位分析']
+];
+/* p2 目前只有动画：指导书 / 代码 / 成果 / 支撑材料均无内容。
+   按「有就显示、没有就留白」的原则置空，不串用其它题（p3 微网）的内置内容。 */
+export let P2_BOOK:any[] = [];
+export let P2_PY_CODE = '';
+export let P2_RUN_OUT = '';
+export let P2_SUPPORT = { code: [], image: [], file: [] };
+/* p2 无专属演示截图 → animShotHTML 走 iframe 直挂真实动画文件 */
+export const ANIM_SHOT_P2: Record<string, string> = {};
 export function genAnim(k,title,sub){
   for(var i=0;i<ANIM_BANK.length;i++){
     if(ANIM_BANK[i].k===k){ ANIM_CUR=k; return; }
@@ -1689,37 +1716,42 @@ export let IC_FS ='<svg class="ico-fs" width="16" height="16" viewBox="0 0 24 24
 /* ===== 五个可视化演示：HTML / CSS / JS 全部内联在本文件里
        （见文件底部的 <template id="anim-tpl-0..4">），
        双击 file:// 打开即可播放，不依赖外部 HTML、不需要本地服务器、也不使用 iframe ===== */
+/* 静态资源已按案例分目录：public/cases/<protoId>/{anims,anim-shots}/
+   —— 详见 public/cases/README.md */
 export const ANIM_SHOT: Record<string, string> = {
-  '0': './anim-shots/0.png',
-  '1': './anim-shots/1.png',
-  '2': './anim-shots/2.png',
-  '3': './anim-shots/3.png',
-  '4': './anim-shots/4.png'
+  '0': './cases/p3/anim-shots/0.png',
+  '1': './cases/p3/anim-shots/1.png',
+  '2': './cases/p3/anim-shots/2.png',
+  '3': './cases/p3/anim-shots/3.png',
+  '4': './cases/p3/anim-shots/4.png'
 };
-/* E 题演示截图 —— 由 emod-0~4.html 截取后放入 public/anim-shots-e/ */
+/* E 题演示截图 —— 由 emod-0~4.html 截取后放入 public/cases/p5/anim-shots/ */
 export const ANIM_SHOT_E: Record<string, string> = {
-  '0':'./anim-shots-e/0.png','1':'./anim-shots-e/1.png',
-  '2':'./anim-shots-e/2.png','3':'./anim-shots-e/3.png','4':'./anim-shots-e/4.png'
+  '0':'./cases/p5/anim-shots/0.png','1':'./cases/p5/anim-shots/1.png',
+  '2':'./cases/p5/anim-shots/2.png','3':'./cases/p5/anim-shots/3.png','4':'./cases/p5/anim-shots/4.png'
 };
 /* 当前激活演示集 —— 进题时由 setAnimSet() 按题目切换；
    列表 / 截图 / 文件前缀三元组同源切换，避免 C/E 题演示串扰 */
 export let ANIM_CUR_SET = ALL_ANIMS;
 export let ANIM_SHOT_CUR = ANIM_SHOT;
 export let ANIM_PREFIX_CUR = 'mod-';
+/* 案例静态资源目录名（public/cases/<ANIM_DIR_CUR>/），与 ANIM_PREFIX_CUR 同源切换 */
+export let ANIM_DIR_CUR = 'p3';
 export function setAnimSet(pid:string, keepBank?:boolean){
-  if(pid==='p5'){ ANIM_CUR_SET=ALL_ANIMS_E; ANIM_SHOT_CUR=ANIM_SHOT_E; ANIM_PREFIX_CUR='emod-'; BOOK_CUR=BOOK_E; PY_CODE_CUR=PY_CODE_E; RUN_OUT_CUR=RUN_OUT_E; SUPPORT_CUR=SUPPORT_E; }
-  else if(pid==='p1'){ ANIM_CUR_SET=P1_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-p1-'; BOOK_CUR=P1_BOOK; PY_CODE_CUR=P1_PY_CODE; RUN_OUT_CUR=P1_RUN_OUT; SUPPORT_CUR=P1_SUPPORT; }
-  else { ANIM_CUR_SET=ALL_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-'; BOOK_CUR=BOOK; PY_CODE_CUR=PY_CODE; RUN_OUT_CUR=RUN_OUT; SUPPORT_CUR=SUPPORT; }
+  if(pid==='p5'){ ANIM_CUR_SET=ALL_ANIMS_E; ANIM_SHOT_CUR=ANIM_SHOT_E; ANIM_PREFIX_CUR='emod-'; ANIM_DIR_CUR='p5'; BOOK_CUR=BOOK_E; PY_CODE_CUR=PY_CODE_E; RUN_OUT_CUR=RUN_OUT_E; SUPPORT_CUR=SUPPORT_E; }
+  else if(pid==='p1'){ ANIM_CUR_SET=P1_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-p1-'; ANIM_DIR_CUR='p1'; BOOK_CUR=P1_BOOK; PY_CODE_CUR=P1_PY_CODE; RUN_OUT_CUR=P1_RUN_OUT; SUPPORT_CUR=P1_SUPPORT; }
+  else if(pid==='p2'){ ANIM_CUR_SET=P2_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT_P2; ANIM_PREFIX_CUR='rid-'; ANIM_DIR_CUR='p2'; BOOK_CUR=P2_BOOK; PY_CODE_CUR=P2_PY_CODE; RUN_OUT_CUR=P2_RUN_OUT; SUPPORT_CUR=P2_SUPPORT; }
+  else { ANIM_CUR_SET=ALL_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-'; ANIM_DIR_CUR='p3'; BOOK_CUR=BOOK; PY_CODE_CUR=PY_CODE; RUN_OUT_CUR=RUN_OUT; SUPPORT_CUR=SUPPORT; }
   /* 切题清空工作台会话登记的演示与当前指针，避免上一题的登记项混入新题列表；
      会话恢复(workSessionResume)时保留，由恢复逻辑自行重建 ANIM_BANK */
   if(!keepBank){ ANIM_BANK=[]; ANIM_CUR='0'; }
 }
 export function animShotHTML(k){
   var a=animMeta(k);
-  /* A 题（p1）无专属截图资源 → 直接在舞台用 iframe 挂载真实动画文件 */
-  if(state.detailId==='p1'){
+  /* 无专属截图资源的案例（A 题 p1 中药材 / B 题 p2 无线电）→ 直接在舞台用 iframe 挂载真实动画文件 */
+  if(state.detailId==='p1' || !ANIM_SHOT_CUR[k]){
     var _src=animRealURL(k);
-    if(!_src) _src='./anims/'+ANIM_PREFIX_CUR+k+'.html';
+    if(!_src) _src='./cases/'+ANIM_DIR_CUR+'/anims/'+ANIM_PREFIX_CUR+k+'.html';
     return '<iframe class="anim-frame" src="'+_src+'" title="'+esc(a)+' 可视化演示" loading="lazy"></iframe>';
   }
   return '<img class="anim-shot" src="'+(ANIM_SHOT_CUR[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
@@ -2429,7 +2461,7 @@ export function initPrototype(){
    迁移桥接层（非原型原码，本次新增）
    ================================================================== */
 
-/** 演示模块已外置成 public/anims/mod-N.html → 改用 iframe 挂载，
+/** 演示模块已外置成 public/cases/<protoId>/anims/mod-N.html → 改用 iframe 挂载，
  *  CSS 与全局变量天然隔离（原型当年是靠 Shadow DOM + 代理 document 达到同样效果）。
  *  为什么不用原来的 Shadow DOM 方案：外置成独立页面后浏览器本身就提供了隔离，
  *  再套一层 Shadow DOM 只会让「按 F12 排查」变难。 */
@@ -2440,9 +2472,9 @@ export function mountAnim(k) {
   const ifr = document.createElement('iframe')
   ifr.className = 'anim-frame'
   ifr.setAttribute('data-anim', String(k))
-  /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/anims/ */
+  /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/cases/<protoId>/anims/ */
   ifr.setAttribute('title', (animRealTitle(k) || animMeta(k)) + ' 可视化演示')
-  ifr.setAttribute('src', animRealURL(k) || './anims/' + ANIM_PREFIX_CUR + k + '.html')
+  ifr.setAttribute('src', animRealURL(k) || './cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html')
   holder.appendChild(ifr)
   ANIM_HOST = ifr
   return true

@@ -33,11 +33,11 @@ async function loadText(path: string): Promise<string> {
 
 export async function buildSemFileSeed(): Promise<SeedCaseContent> {
   const sources = [
-    { key: 'global', label: '全局分析', path: '/anims/emod-0.html' },
-    { key: 'problem1', label: '问题一', path: '/anims/emod-1.html' },
-    { key: 'problem2', label: '问题二', path: '/anims/emod-2.html' },
-    { key: 'problem3', label: '问题三', path: '/anims/emod-3.html' },
-    { key: 'problem4', label: '问题四', path: '/anims/emod-4.html' },
+    { key: 'global', label: '全局分析', path: '/cases/p5/anims/emod-0.html' },
+    { key: 'problem1', label: '问题一', path: '/cases/p5/anims/emod-1.html' },
+    { key: 'problem2', label: '问题二', path: '/cases/p5/anims/emod-2.html' },
+    { key: 'problem3', label: '问题三', path: '/cases/p5/anims/emod-3.html' },
+    { key: 'problem4', label: '问题四', path: '/cases/p5/anims/emod-4.html' },
   ]
   const segments: AnimationSegmentSeed[] = []
   for (const item of sources) {

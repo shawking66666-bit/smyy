@@ -7,8 +7,11 @@
  * 本脚本产出（全部可重复生成、幂等）：
  *   1. src/styles/prototype.scss      原型 44K 主样式 + 变量别名层
  *   2. src/legacy/prototype/core.ts   原型应用脚本（去掉 1.02M 截图 base64）
- *   3. public/anim-shots/0..4.png     5 张演示缩略图（从 base64 解码成真图片）
- *   4. public/anims/mod-0..4.html     5 个自包含演示模块（可 iframe 直挂）
+ *   3. public/cases/p3/anim-shots/0..4.png  5 张演示缩略图（从 base64 解码成真图片）
+ *   4. public/cases/p3/anims/mod-0..4.html  5 个自包含演示模块（可 iframe 直挂）
+ *
+ *   注：静态资源已按案例分目录（public/cases/<protoId>/{anims,anim-shots}/），
+ *   详见 public/cases/README.md。本脚本只产出 p3（默认兜底）那一份。
  *
  * 设计取舍（为什么 core.ts 是「逐字搬运 + ts-nocheck」）：
  *   原型是 1.2M 字符的原生 JS，162 个函数、52 个数据常量，全部靠
@@ -81,7 +84,7 @@ for (const [, k, ext, b64] of shotEntries) {
   const buf = Buffer.from(b64, 'base64')
   if (buf.length < 1024) fail(`截图 ${k} 解出来只有 ${buf.length} 字节，不像图片`)
   if (buf[0] !== 0x89 || buf.subarray(1, 4).toString() !== 'PNG') fail(`截图 ${k} 不是 PNG（魔数不符）`)
-  write(`public/anim-shots/${k}.png`, buf)
+  write(`public/cases/p3/anim-shots/${k}.png`, buf)
 }
 
 // ── A3：截图数 == 模块数 ───────────────────────────────────────────────────
@@ -509,7 +512,7 @@ function injectCoverImages(seg) {
   return out
 }
 
-const shotMap = `var ANIM_SHOT = {\n${shotEntries.map(([, k]) => `  '${k}': './anim-shots/${k}.png'`).join(',\n')}\n};\n`
+const shotMap = `var ANIM_SHOT = {\n${shotEntries.map(([, k]) => `  '${k}': './cases/p3/anim-shots/${k}.png'`).join(',\n')}\n};\n`
 const parts = []
 for (const r of index.app) {
   if (r.name === 'ANIM_SHOT') { parts.push(shotMap); continue }
@@ -1595,7 +1598,7 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
 
    内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
    改动只有六类，都有据可查：
-     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/anim-shots/*.png
+     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/cases/p3/anim-shots/*.png
         的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
      2. 每个顶层声明加上 export，供桥接层还原到 window。
      3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：
@@ -1658,7 +1661,7 @@ const bridge = `
    迁移桥接层（非原型原码，本次新增）
    ================================================================== */
 
-/** 演示模块已外置成 public/anims/mod-N.html → 改用 iframe 挂载，
+/** 演示模块已外置成 public/cases/<protoId>/anims/mod-N.html → 改用 iframe 挂载，
  *  CSS 与全局变量天然隔离（原型当年是靠 Shadow DOM + 代理 document 达到同样效果）。
  *  为什么不用原来的 Shadow DOM 方案：外置成独立页面后浏览器本身就提供了隔离，
  *  再套一层 Shadow DOM 只会让「按 F12 排查」变难。 */
@@ -1669,9 +1672,9 @@ export function mountAnim(k) {
   const ifr = document.createElement('iframe')
   ifr.className = 'anim-frame'
   ifr.setAttribute('data-anim', String(k))
-  /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/anims/ */
+  /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/cases/<protoId>/anims/ */
   ifr.setAttribute('title', (animRealTitle(k) || animMeta(k)) + ' 可视化演示')
-  ifr.setAttribute('src', animRealURL(k) || './anims/mod-' + k + '.html')
+  ifr.setAttribute('src', animRealURL(k) || './cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html')
   holder.appendChild(ifr)
   ANIM_HOST = ifr
   return true
@@ -3829,7 +3832,7 @@ ${h}
 </body>
 </html>
 `
-  write(`public/anims/mod-${i}.html`, doc)
+  write(`public/cases/p3/anims/mod-${i}.html`, doc)
   console.log(`     （模块 ${i}：替换了 ${hostCount} 处 :host，标题「${title}」）`)
 }
 
