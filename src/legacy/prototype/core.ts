@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 /* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
    所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
 /* ==================================================================
@@ -452,16 +453,24 @@ export function demoProblem(){
   startWork(state.workTitle,true);
 }
 async function extractPdfText(file){
-  var pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
-  var data=await file.arrayBuffer();
-  var doc=await pdfjs.getDocument({data:data,disableWorker:true}).promise;
-  var pages=[];
-  for(var pageNo=1;pageNo<=doc.numPages;pageNo++){
-    var page=await doc.getPage(pageNo);
-    var content=await page.getTextContent();
-    pages.push(content.items.map(function(item){return item.str||''}).join(' '));
+  try{
+    var pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
+    var data=await file.arrayBuffer();
+    var doc=await pdfjs.getDocument({data:data}).promise;
+    var pages=[];
+    for(var pageNo=1;pageNo<=doc.numPages;pageNo++){
+      var page=await doc.getPage(pageNo);
+      var content=await page.getTextContent();
+      pages.push(content.items.map(function(item){return item.str||''}).join(' '));
+    }
+    var text=pages.join('\n');
+    console.log('[PDF诊断] 1. PDF提取出的原始文本:', text);
+    return text;
+  }catch(e){
+    console.error('PDF提取失败',e);
+    throw e;
   }
-  return pages.join('\n');
 }
 
 function problemById(id){
@@ -472,7 +481,13 @@ function problemById(id){
 async function recognizeProblemPdf(scope,files){
   var pdfs=[];
   for(var i=0;i<files.length;i++){
-    if((files[i].type||'').toLowerCase()==='application/pdf'||/\.pdf$/i.test(files[i].name)) pdfs.push(files[i]);
+    var file=files[i];
+    var isPdf=(file.type||'').toLowerCase()==='application/pdf'||/\.pdf$/i.test(file.name);
+    if(isPdf){
+      pdfs.push(file);
+    }else{
+      console.log('[PDF诊断] 文件未判定为PDF，已跳过:', {name:file.name,type:file.type,size:file.size,reason:'MIME不是application/pdf且文件名不是.pdf'});
+    }
   }
   if(!pdfs.length) return;
   var text='';
@@ -483,11 +498,13 @@ async function recognizeProblemPdf(scope,files){
     return;
   }
   text=text.replace(/\s+/g,' ').trim();
+  console.log('[PDF诊断] 2. 合并空白后的文本:', text);
   if(!text){
     toast('这个 PDF 没有可提取的文本层，暂不支持扫描件识别');
     return;
   }
   var protoId=protoIdFromInputTitle(text);
+  console.log('[PDF诊断] 3. protoIdFromInputTitle(PDF文本)返回值:', protoId);
   var input=$(scope==='work'?'work-input':'home-input');
   var p=problemById(protoId);
   if(p){
@@ -523,6 +540,7 @@ export async function sendFromHome(){
   if(!v&&!paper){ toast('请先在输入框写下题目，或点「上传题目」把题目文件传上来'); return; }
   var title=v||paper;
   var protoId=protoIdFromInputTitle(title);
+  console.log('[PDF诊断] 4. sendFromHome提交标题及识别protoId:', {title:title,protoId:protoId});
   PENDING_WORK_PROTO_ID=protoId;
   var W=getWorkHooks();
   if(W&&W.choose){
@@ -3947,6 +3965,7 @@ function workSessionDrop(key){
 function workSessionBegin(fromDetail){
   var W=getWorkHooks(); if(!W) return;
   var protoId=fromDetail?(state.detailId||''):(PENDING_WORK_PROTO_ID||'');
+  console.log('[PDF诊断] 5. 新建任务登记WorkTask.protoId:', protoId);
   PENDING_WORK_PROTO_ID='';
   W.begin({
     title: state.workTitle||'',
