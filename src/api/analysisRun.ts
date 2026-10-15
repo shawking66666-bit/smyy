@@ -16,7 +16,15 @@
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { registerInterrupts } from '@/api/formInterrupt'
-import type { AguiInterrupt, AguiResumeItem } from '@/types/agui'
+import {
+  UNRESOLVED_HINT,
+  humanizeFailure,
+  isUnresolvedInterruptsError,
+  releaseInterrupts,
+  releasePendingInterrupts,
+  submitResumeCoveringAll,
+} from '@/api/interruptRelease'
+import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
@@ -287,8 +295,6 @@ export interface RunAnalysisOptions {
   timeoutMs?: number
   /** 本次开始时间（毫秒），用于排除会话内旧产物 */
   since?: number
-  /** 只做第 n 问（1 基）；缺省为全范围 */
-  only?: number
   signal?: AbortSignal
   onProgress?: (p: AnalysisProgress) => void
   /**
@@ -314,20 +320,6 @@ export interface RunAnalysisOptions {
 }
 
 /**
- * 「本轮只做第几问」。
- *
- * 为什么要有这个：真机实测发现，「数学建模解答助手」在**全范围**模式下给每一问
- * 的篇幅是有限的（四问版里单问只占约 30 行），而**明确只让它做一问**时，
- * 它会写到 700+ 行 / 76 KB —— 深度差 20 倍以上。它的子智能体定义里也写着
- * 「若父任务明确要求只分析单一问题，可只加载与该问题直接相关的 Skill」。
- * 所以单问模式不是「省事」，是**用户想要更深的这一问**时的正路。
- */
-export interface PromptScope {
-  /** 只做第 n 问（1 基：1 = 问题一） */
-  only?: number
-}
-
-/**
  * 把请求拼成给智能体的用户消息。
  *
  * 对接对象是 **smyy 自带的「数学建模解答助手」**——一个**总控型**智能体：
@@ -339,10 +331,19 @@ export interface PromptScope {
  *      写「未随请求提供内容」—— 它那条「缺件即停」的硬约束明令不得用示例数据顶替，
  *      所以这个口径含糊不得，两侧必须一致（见 flow.buildRequest 与 CaseAttachment.uploaded）
  *
- * **不**替它定 case_id（它会按 `YYYYMMDD_题目标识_短随机码` 自编，站点靠文件名取产物），
- * 也**不**要它发闸门 —— 本站点是自动发起的一次 run，不是人机来回。
+ * **不**替它定 case_id（它会按 `YYYYMMDD_题目标识_短随机码` 自编，站点靠文件名取产物）。
+ *
+ * 闸门**是流程的一部分**，不是异常：S1a 收尾的「整题确认」、S1b 每问的「模型选择」
+ * 与「满意度」，都由它在 run 内用 `ui_form_advanced` / `ui_gate` 发起；站点把表单画在
+ * 对话区（或右栏），用户填完按同一条 (threadId, runId) 续跑（闸门循环见 `attemptAnalysis`）。
+ * 单 run 闸门上限 `MAX_GATES`，所以提示词里明令**按需发、别把预算用满**。
+ *
+ * ⚠ 2026-10-14 口径修正：**站点只为开题起这一次 run**（`stores/analysis.ts` 的
+ *   `start()`），之后逐问／重做全靠用户在对话区自由输入驱动（`askAgent`）。
+ *   早先这段写着「S1a／S1b／S2／S3 由站点逐阶段各起一次 run」——与站点实际形态
+ *   不符，会误导智能体空等；前端的逐问 run 驱动（`startQuestion` 等）已随之删除。
  */
-export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptScope = {}): string {
+export function buildAnalysisPrompt(req: ProblemAnalysisRequest): string {
   const anyUploaded = req.attachments.some((a) => a.uploaded)
   const anyMissing = req.attachments.some((a) => !a.uploaded)
   /** 题面是不是由题目文件承担（用户只传了文件、没写题面文字） */
@@ -367,20 +368,29 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptSc
         .join('\n')
     : '（本题没有附件）'
 
-  const only = scope.only
-  const scopeLines = only
-    ? [
-        '## 本轮范围（重要）',
-        `本轮**只做问题 ${only}**，其余问题不要展开 ——`,
-        `- 产物的 \`questions\` 数组只含这一问题；其余问题在 \`scope.out_of_scope\` 里登记为「本轮不展开」即可。`,
-        '- 这一问要做到**可落地到编码**的深度：输入与缺件、决策粒度、假设与符号、目标函数与约束逐条编号、求解器选型与理由、可量化的验收判据。',
-        '- 其余问题最多用一句话指出与本题的依赖关系，**不要**顺手把它们的路线也写了。',
-        '',
-      ]
-    : []
+  /* 站点只为开题起这一次 run，所以开场白恒是 S1a 整题解析 */
+  const stageLine =
+    '这是一道数学建模赛题，请做**整题解析**（S1a 阶段）：题目契约、子问题依赖与模型路线。'
+
+  /**
+   * 期望产物（S1a 整题级）。
+   *
+   * 逐问产物（`questions/qNN/*`）由你在**同一条会话里**按用户输入推进时自己写
+   * （口径见 AGENTS.md §五「逐问闭环」）；本条消息只交代整题这几份。
+   */
+  const productLines = [
+    '- `analysis/analysis_v1.0.md`（版本号按你的修订节奏）',
+    '- `truth/problem_contract.json`',
+    '- `truth/solution_map.json`',
+    '- `analysis_result.json`（含 `primary_artifacts` 权威版本指针）',
+  ]
 
   return [
-    '这是一道数学建模赛题，请做**题目分析**（S1 阶段）：题目契约、子问题依赖与模型路线。',
+    stageLine,
+    '',
+    '## 你在整条流水线里的位置（顺序固定，不得越位）',
+    "S0 收题 → **S1a 整题解析** → 闸门 1'A（整题确认）→ **S1b 逐问闭环**（逐问按用户输入推进：① 初步分析 → ② 模型选择闸门 → ③ 按选定模型完整分析 → ④ 满意度由用户自己开口）→ 闸门 2'（逐问汇总）→ **S2 分析动画** → **S3 解题代码**（逐问沿用已选模型）→ S4 回传核验 → S5 论文。",
+    "- 本轮＝**S1a**：只做整题解析，做完停在闸门 1'A 等用户确认；**不要**自行推进 S1b/S2/S3。",
     '',
     '## 题面',
     req.problem.text?.trim()
@@ -392,22 +402,20 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest, scope: PromptSc
     attachHead,
     attachLines,
     '',
-    ...scopeLines,
     '## 本次的边界',
-    '- 只做题意分析与建模路线，**不求解、不写代码、不生成动画**。',
-    '- 可视化演示（S2 动画）**已由站点另行并行**调用独立的「数模动画生成助手」生成：你推进到 S2 时**不要**再派发分析动画智能体，把 S2 记为「由站点并行通道承担」后直接进入 S3（代码阶段）—— 避免同一道题生成两套动画。',
+    '- 本轮只做**题意分析与建模路线**，**不求解、不写代码、不生成动画**。',
+    '- **没有第二个智能体、也没有站点另起的并行通道**：S2 分析动画与 S3 解题代码都归你（总控）承担，在**同一条会话**里派发子智能体完成 —— S2 → `分析动画智能体`（能力在你的 `skills/mm-2-*`），S3 → `解题代码智能体`。',
+    '- 但**本轮的边界只到 S1**：本轮**不要**派发「分析动画智能体」或「解题代码智能体」，也**不要**把任何阶段记为「由站点承担」而跳过。',
+    '- ⚠ **站点只为开题起这一次 run**：此后的逐问、跳问、重做、出代码**都由用户在对话区打字驱动**，你按他的原话判定（判定口径见 AGENTS.md §九）。**不要等站点再发一次 run，也不要因为「没收到结构化指令」就停住**；反过来说，**用户没开口也不要自己把四问一路跑完**。',
     anyUploaded && !anyMissing
       ? '- 附件已上传到本会话工作区：先读文件再用里面的数据，**不要**用示意数据顶替；读不到的按缺件如实登记。'
       : anyUploaded
         ? '- 已上传的附件请直接读取；只有名字没给内容的那些，按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。'
         : '- 附件内容没有提供：按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。',
-    '- 遇到**确实需要用户拍板**的关键决策（题面理解有歧义、模型路线二选一、数据口径要定），用 `ui_form_advanced` 发一张闸门表单当场问清楚 —— 站点会把表单画在对话里让用户填，填完你接着往下做。不要用文字追问代替表单，也不要在没有决策点时滥用。',
+    '- 遇到**确实需要用户拍板**的关键决策（题面理解有歧义、模型路线二选一、数据口径要定），用 `ui_form_advanced` 发一张闸门表单当场问清楚 —— 站点会把表单画在对话区／右栏让用户填，填完你接着往下做。**闸门按需发，不是每轮必发**：能用一句话问清的就别发表单，也**别把闸门预算用满**（单 run 累计 ≤ 6 张，建议 ≤ 5）。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/` 下）',
-    '- `analysis/analysis_v1.0.md`（版本号按你的修订节奏）',
-    '- `truth/problem_contract.json`',
-    '- `truth/solution_map.json`',
-    '- `analysis_result.json`（含 `primary_artifacts` 权威版本指针）',
+    ...productLines,
     '',
     '## 关于 case_id',
     `建议用 \`${req.case_id}\`；你按自己的命名规范另起也可以 —— 站点按产物文件名取，不依赖这个值。`,
@@ -465,8 +473,11 @@ function reasonOf(e: unknown, timedOut: boolean, timeoutMs: number): string {
  * 失败（网络、401、超时、产物全缺）一律返回 `status: 'BLOCKED'` 的结果，
  * **不抛错** —— 调用方（站点那条对话）拿到 BLOCKED 就回落内置剧本，
  * 不需要再写 try/catch，也就不会因为一个异常把整页弄崩。
+ *
+ * 外面还套了一层「会话中毒」自愈（见 `runProblemAnalysis`）：线程上挂着没人答的
+ * 中断时平台会先把这次请求拒掉，那种失败可以先清干净再原样重跑一次。
  */
-export async function runProblemAnalysis(
+async function attemptAnalysis(
   req: ProblemAnalysisRequest,
   opts: RunAnalysisOptions,
 ): Promise<AnalysisOutcome> {
@@ -510,6 +521,21 @@ export async function runProblemAnalysis(
   let streamError = ''
   let finished = false
 
+  /**
+   * 不提交就离开闸门 = 必须把中断消费掉。
+   *
+   * 平台框架的契约：线程上只要还挂着未决 HITL 中断，之后**任何不带 resume 的 run
+   * 都会被拒**（`Thread has unresolved interrupts…`）—— 而中断是进程内存里的登记，
+   * 不主动回答就永远挂着、整条会话废掉。取消是合法答案（`status:'cancelled'`）。
+   * 详见 `@/api/interruptRelease`。
+   */
+  const releaseNow = async (): Promise<boolean> => {
+    if (!pending.length) return false
+    const ids = pending.map((it) => (it.id || it.interruptId || '').trim()).filter(Boolean)
+    pending = []
+    return releaseInterrupts(AGENT_ID, opts.threadId, opts.runId, ids)
+  }
+
   /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
   const handleEvent = (ev: AguiEvent): void => {
     const type = String(ev['type'] ?? '')
@@ -546,7 +572,7 @@ export async function runProblemAnalysis(
         threadId: opts.threadId,
         runId: opts.runId,
         // id 不是可选项：后端 RunAgentInput 反序列化缺 id 直接 400
-        messages: [userMessage(`u-${opts.runId}`, buildAnalysisPrompt(req, { only: opts.only }))],
+        messages: [userMessage(`u-${opts.runId}`, buildAnalysisPrompt(req))],
       },
       ctl.signal,
     )
@@ -563,6 +589,7 @@ export async function runProblemAnalysis(
     while (interrupted && finished && !streamError && !ctl.signal.aborted) {
       if (gateCount >= MAX_GATES) {
         streamError = `连续 ${MAX_GATES} 次人工确认仍未结束，已停止等待`
+        await releaseNow()
         break
       }
       gateCount += 1
@@ -575,45 +602,61 @@ export async function runProblemAnalysis(
       }
       const gate = gateFromInterrupts(pending)
       if (!gate) {
+        /* 认不出来的中断同样要消费掉：留在后端，这条会话之后连普通提问都会被拒 */
         streamError = '智能体要人工确认，但没给出可填写的表单'
+        await releaseNow()
         break
       }
       window.clearTimeout(timer)
       const values = opts.onGate ? await opts.onGate(gate) : null
-      if (!values) return { ...empty, replyText: text, failureNote: '你取消了这次确认' }
+      if (!values) {
+        await releaseNow()
+        return {
+          ...empty,
+          replyText: text,
+          failureNote: '你取消了这次确认（这条确认已从会话上撤掉，可以直接重发）',
+        }
+      }
       arm()
-      const resume: AguiResumeItem[] = pending
-        .map((it) => ({
-          interruptId: (it.id || it.interruptId || '').trim(),
-          status: 'resolved' as const,
-          payload: gatePayload(values),
-        }))
-        .filter((r) => !!r.interruptId)
+      /* 提交前按「线程上的**全量**未决中断」拼 resume：要答的这条 resolved、其余 cancelled。
+         框架要求 resume 集合与未决集合精确相等，只答一条必被整体拒掉；查不到全量时
+         还会从后端报错里的 `missing=[…]` 补一次再发 —— 详见 submitResumeCoveringAll。 */
+      const answerId = (pending[0]?.id || pending[0]?.interruptId || '').trim()
       interrupted = false
       pending = []
       finished = false
-      const next = await runAgui(
-        AGENT_ID,
-        { threadId: opts.threadId, runId: opts.runId, messages: [], resume },
-        ctl.signal,
-      )
-      await parseAguiStream(next, handleEvent, ctl.signal)
+      const attempt = await submitResumeCoveringAll({
+        agentId: AGENT_ID,
+        threadId: opts.threadId,
+        runId: opts.runId,
+        answerId,
+        payload: gatePayload(values),
+        signal: ctl.signal,
+        onEvent: handleEvent,
+      })
+      if (attempt.error) {
+        streamError = attempt.error
+        break
+      }
     }
   } catch (e) {
     // 网络 / 401 / 超时 / 流解析异常：按失败回落，不把异常抛给页面 ——
     // 但原因得留着，页面上必须说得出「为什么」
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
-    return { ...empty, replyText: text, failureNote: streamError || reasonOf(e, timedOut, timeoutMs) }
+    return { ...empty, replyText: text, failureNote: humanizeFailure(streamError || reasonOf(e, timedOut, timeoutMs)) }
   } finally {
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
+    /* 兜底：超时 / 异常 / 被暂停打断在半路时，后端登记的中断不能留在那儿 ——
+       留着就会让这条会话之后所有 run 被平台拒掉。这里不 await，清理是后台动作。 */
+    if (pending.length) void releaseNow()
   }
 
   if (streamError || interrupted || !finished || ctl.signal.aborted) {
-    return { ...empty, replyText: text, failureNote: streamError || (interrupted
+    return { ...empty, replyText: text, failureNote: humanizeFailure(streamError || (interrupted
       ? '智能体需要人工确认，但这次确认没有完成'
-      : !finished ? '分析流意外断开，未收到 RUN_FINISHED' : '分析请求已取消') }
+      : !finished ? '分析流意外断开，未收到 RUN_FINISHED' : '分析请求已取消')) }
   }
 
   /* ── 收产物 ───────────────────────────────────────────────── */
@@ -622,7 +665,7 @@ export async function runProblemAnalysis(
      见 harvestAnalysis() 的说明。这里只负责「本轮流关掉时顺手看一眼」。 */
   const harvested = await harvestAnalysis(caseId, opts.threadId, opts.since ?? 0)
 
-  const failureNote = streamError || undefined
+  const failureNote = streamError ? humanizeFailure(streamError) : undefined
   if (!harvested) {
     /* 流里报过错（例如被并发守卫拒绝）却没拿到东西 —— 把原因带给页面 */
     return { ...empty, replyText: text, failureNote }
@@ -633,4 +676,32 @@ export async function runProblemAnalysis(
     interrupted && harvested.status === 'COMPLETED' ? 'PARTIAL' : harvested.status
 
   return { ...harvested, status, replyText: text, failureNote }
+}
+
+/**
+ * 会话中毒自愈：线程上还挂着没人答的中断时，平台会**先把请求拒掉**
+ * （`Thread has unresolved interrupts…`），而中断只活在后端框架的进程内存里 ——
+ * 用户不管怎么重发都过不去。这种情况自己把残留清干净，再原样重跑一次。
+ *
+ * 什么时候会发生：上一次闸门被「取消 / 认不出表单 / 追问打断」后前端没消费掉它
+ * （见 `interruptRelease.ts`）。修了那些出口之后新会话不会再中毒，但**已经中毒的
+ * 会话**还在后端内存里挂着 —— 这一层就是给它兜底。
+ *
+ * 两条护栏：
+ *   · 只在首轮**一个字都没产出**时重试（被拒发生在 run 起跑之前，真出了正文就说明
+ *     这次不是被拒，重跑只会把同一段话在气泡里再念一遍）；
+ *   · 清理本身失败就原样返回第一次的结果，不假装成功（`releasePendingInterrupts`
+ *     查不到条目会返回 0，这正是「后端登记表也是空的」那种没法从这一侧救的情况）。
+ */
+export async function runProblemAnalysis(
+  req: ProblemAnalysisRequest,
+  opts: RunAnalysisOptions,
+): Promise<AnalysisOutcome> {
+  const first = await attemptAnalysis(req, opts)
+  const note = first.failureNote ?? ''
+  const poisoned = note === UNRESOLVED_HINT || isUnresolvedInterruptsError(note)
+  if (!poisoned || (first.replyText ?? '').trim()) return first
+  const cleared = await releasePendingInterrupts(AGENT_ID, opts.threadId, opts.runId)
+  if (!cleared) return first
+  return attemptAnalysis(req, opts)
 }

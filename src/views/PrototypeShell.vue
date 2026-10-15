@@ -22,6 +22,7 @@
     <nav class="nav-links">
       <button id="nv-home" class="on" onclick="go('home')">首页</button>
       <button id="nv-mine" onclick="go('mine')">我的成果</button>
+      <button v-if="isAdmin" id="nv-case-admin" @click="openCaseAdmin">案例管理</button>
       <button id="nv-work" style="display:none" @click="openWorkTask()">工作台</button>
     </nav>
     <div class="nav-right">
@@ -335,6 +336,7 @@ import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
    （「对话内容没样式」，2026-10-12 用户报）。所以挂载时统一补一次，幂等。 */
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { useUserStore } from '@/stores/user'
+import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
@@ -398,6 +400,7 @@ function sandboxIdOf(protoId?: string | null): string {
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const isAdmin = computed(() => userStore.user?.permissions?.includes('admin:access') || userStore.user?.role?.toLowerCase().includes('admin') || false)
 
 /** 视图 → URL 路径（detail 要看当前题目 id） */
 function pathOf(view: string): string {
@@ -492,7 +495,7 @@ setPrototypeWorkHooks({
        「别人的会话」而 rotateThread。结果每开一道新题都白建一条死会话，任务仓记的
        正是它，暂停/删除打上去 404（实测 probe-pause：请求打到 main-bdbc1d63，后端 404）。
        会话 id 本身改由 start() 真正落地后回写（见下面的 setThreadLandedSink）。 */
-    setTaskCase(t.id, resolveCaseIdFor(init.protoId, init.title, init.fromDetail))
+    setTaskCase(t.id, resolveCaseIdFor(init.protoId, init.title, init.fromDetail, init.paperNames))
     setTaskThread(t.id, threadIdForTask(init.protoId, init.title, init.fromDetail))
   },
 })
@@ -778,6 +781,11 @@ function openLogin(): void {
   void router.push({ name: 'login', query: { redirect: route.fullPath } })
 }
 
+function openCaseAdmin(): void {
+  if (!isAdmin.value) return
+  void router.push({ name: 'case-admin' })
+}
+
 /* ── 沙箱入口（本轮新增）─────────────────────────────────────────────────
    双轨并存：原型那套演示工作台原样不动，这两个入口通向真沙箱。
    登录闸门不在按钮上做，交给路由 meta.requiresAuth —— 一个地方管，
@@ -866,6 +874,10 @@ onMounted(async () => {
      吞掉所有网络错误，这里只是加一道时间闸）。 */
   await Promise.race([
     hydrateTasks(),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+  ])
+  await Promise.race([
+    loadOutsourcedCases(),
     new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
   ])
 

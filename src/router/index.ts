@@ -1,6 +1,10 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 
-import { useUserStore } from '@/stores/user'
+import { useUserStore, type UserInfo } from '@/stores/user'
+
+function isAdminUser(user: UserInfo | null): boolean {
+  return user?.permissions?.includes('admin:access') === true || user?.role?.toLowerCase().includes('admin') === true
+}
 
 /**
  * 站点路由
@@ -36,6 +40,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     { path: '/p/:id', name: 'problem', component: () => import('@/views/PrototypeShell.vue') },
+    {
+      path: '/case-admin',
+      name: 'case-admin',
+      component: () => import('@/views/CaseManagementView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
 
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
 
@@ -83,6 +93,9 @@ router.beforeEach(async (to) => {
   await userStore.ensureRestored()
   if (!userStore.isLogged) {
     return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.requiresAdmin && !isAdminUser(userStore.user)) {
+    return { name: 'home' }
   }
   return true
 })

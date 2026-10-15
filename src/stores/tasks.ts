@@ -86,6 +86,14 @@ export interface WorkTask {
   threadId: string
   /** 用户主动暂停过（后端那份 run 已被 interrupt 端点叫停，产物目录保留） */
   paused: boolean
+  /**
+   * 开题那一刻的**题目文件名列表**（题面由文件承担的任务才有）。
+   *
+   * 附件暂存区是内存态，刷新即丢 —— 不把文件名持久化下来，「用题目文件开的题」
+   * 刷新后就永远解不出题面（resolveCase 返回 null），对话区一句话都发不出去。
+   * 文件名列表不变 ⇒ 算出的 caseId 不变 ⇒ 还能接回原会话。
+   */
+  paperNames: string[]
 }
 
 const KEY = 'smyy.work.tasks'
@@ -169,6 +177,8 @@ function coerce(v: unknown): WorkTask | null {
     caseId: typeof o.caseId === 'string' ? o.caseId : '',
     threadId: typeof o.threadId === 'string' ? o.threadId : '',
     paused: o.paused === true,
+    /* 升级前的老任务没有这个字段 —— 当空列表（那些题刷新后仍需重传一次题目文件） */
+    paperNames: Array.isArray(o.paperNames) ? o.paperNames.filter((x) => typeof x === 'string') : [],
   }
 }
 
@@ -239,6 +249,7 @@ function snapshotOf(t: WorkTask): WorkbenchSnapshot {
     rail: cut(t.rail, MAX_REMOTE_RAIL),
     caseId: t.caseId,
     paused: t.paused,
+    paperNames: t.paperNames,
   }
 }
 
@@ -288,6 +299,8 @@ function applyRemote(t: WorkTask, s: WorkbenchSnapshot): void {
   t.rail = s.rail
   if (s.caseId) t.caseId = s.caseId
   t.paused = s.paused
+  /* 老快照没有 paperNames（v 不升，缺字段回落空数组）—— 别拿空数组盖掉本地已有的 */
+  if (s.paperNames.length) t.paperNames = s.paperNames
 }
 
 /**
@@ -327,7 +340,12 @@ export function currentTask(): WorkTask | null {
 }
 
 /** 开一道新题：登记一条任务并置为前台。返回这条任务 */
-export function beginTask(init: { title: string; protoId: string; fromDetail: boolean }): WorkTask {
+export function beginTask(init: {
+  title: string
+  protoId: string
+  fromDetail: boolean
+  paperNames?: string[]
+}): WorkTask {
   loadTasks()
   const now = Date.now()
   const t: WorkTask = {
@@ -344,6 +362,7 @@ export function beginTask(init: { title: string; protoId: string; fromDetail: bo
     caseId: '',
     threadId: '',
     paused: false,
+    paperNames: Array.isArray(init.paperNames) ? init.paperNames.filter((x) => !!x) : [],
   }
   tasks.value = [t, ...tasks.value]
   currentId.value = t.id

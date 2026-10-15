@@ -22,16 +22,20 @@
  */
 
 import type { AguiEvent } from '@/types/agui'
+import { Typewriter } from '@/utils/typewriter'
 import {
+  drainPending,
   emptyStream,
   reduce,
   closeOpenBlocks,
+  settlePending,
   type LiveBlock,
   type LiveStream,
+  type LiveTextBlock,
   type LiveThinkingBlock,
   type LiveToolBlock,
 } from './blocks'
-import { blockHTML, busyHTML, isLive, procFoldHTML } from './render'
+import { blockHTML, busyHTML, isLive, paintElapsed, procFoldHTML } from './render'
 
 export type { LiveBlock, LiveStream } from './blocks'
 export { resultText } from './blocks'
@@ -58,6 +62,98 @@ function streamOf(el: HTMLElement | null | undefined): LiveStream | null {
   return s
 }
 
+/* ── 打字机（移植自 kuaike） ──────────────────────────────────────────────── */
+
+/**
+ * 每个**正文块**一台打字机，而不是每轮一条。
+ *
+ * 为什么按块分：一轮 run 里可以有多个正文块（「说一句 → 干点活 → 再说一句」），
+ * 归约层按到达顺序往各块的 `pending` 里堆。若全轮共用一台，就得维护「这段增量属于
+ * 哪个块」的队列，顺序一乱正文就串位。按块各持一台，块自身的闭包就是归属，
+ * 不存在串位问题，代价只是同屏可能有两台在跑（罕见，且互不干扰）。
+ *
+ * 表用 WeakMap 挂在块对象上：`liveBegin` 把 `s.blocks` 换掉之后，旧块被回收，
+ * 对应的打字机与定时器也随之失联（不会有人再 append），无需手工清理。
+ */
+const typers = new WeakMap<LiveTextBlock, Typewriter>()
+
+/** 块 → 它所在的容器：打字机吐出字符后要知道重画哪一块对话区 */
+const blockBox = new WeakMap<LiveTextBlock, HTMLElement>()
+
+/**
+ * 打字机重画的节流间隔。
+ *
+ * 打字机约 50 次/秒回调，但一次回调就整块重写 `innerHTML`（含 markdown 转换）
+ * 代价太高。压到 ~12 帧/秒肉眼已足够顺，且与桥接层的 700ms 兜底轮询叠加后
+ * 观感是连续的。真正的「一帧不差」不是这里的目标 —— 目标是别一次性蹦出一整段。
+ */
+const PAINT_MS = 80
+const paintAt = new WeakMap<HTMLElement, number>()
+const paintTimer = new WeakMap<HTMLElement, number>()
+
+function schedulePaint(box: HTMLElement): void {
+  const now = Date.now()
+  const last = paintAt.get(box) ?? 0
+  if (now - last >= PAINT_MS) {
+    paintAt.set(box, now)
+    liveRender(box)
+    return
+  }
+  if (paintTimer.has(box)) return
+  const t = window.setTimeout(() => {
+    paintTimer.delete(box)
+    paintAt.set(box, Date.now())
+    liveRender(box)
+  }, PAINT_MS - (now - last))
+  paintTimer.set(box, t)
+}
+
+/** 取（或建）某正文块的打字机；吐出字符直接写回该块，并按节流重画它的容器 */
+function typerFor(b: LiveTextBlock, box: HTMLElement): Typewriter {
+  let t = typers.get(b)
+  if (!t) {
+    t = new Typewriter({
+      onDrain: (chunk) => {
+        b.text += chunk
+        const el = blockBox.get(b)
+        if (el) schedulePaint(el)
+      },
+    })
+    typers.set(b, t)
+    blockBox.set(b, box)
+  }
+  return t
+}
+
+/** 把归约层堆下的增量交给各自的打字机（有容器可画时） */
+function pump(stream: LiveStream, box: HTMLElement): void {
+  for (const { block, text } of drainPending(stream)) {
+    typerFor(block, box).append(text)
+  }
+}
+
+/** 收尾：剩余增量全部同步吐出（不留半句在缓冲里） */
+function settle(stream: LiveStream): void {
+  for (const { block, text } of drainPending(stream)) {
+    const t = typers.get(block)
+    if (t) t.append(text)
+    else block.text += text
+  }
+  for (const b of stream.blocks) {
+    if (b.kind !== 'text') continue
+    typers.get(b)?.flushNow()
+  }
+}
+
+/** 硬清：丢弃所有未吐出的字符并停掉定时器（换题 / 退出工作台） */
+function discard(stream: LiveStream): void {
+  for (const b of stream.blocks) {
+    if (b.kind !== 'text') continue
+    typers.get(b)?.cancel()
+  }
+  settlePending(stream)
+}
+
 /* ── 生命周期 ────────────────────────────────────────────────────────────── */
 
 /**
@@ -70,34 +166,74 @@ function streamOf(el: HTMLElement | null | undefined): LiveStream | null {
  * @param userText 触发这一轮的用户输入（自动发起的 run 传空）
  */
 export function liveBegin(userText = ''): HTMLElement | null {
-  const box = mounted
-  const s = streamOf(box)
+  return beginOn(mounted, userText)
+}
+
+/**
+ * 在一张**指定**容器上开始一轮 —— **不碰「当前容器」**。
+ *
+ * 为什么需要它（2026-10-13）：动画浮窗与代码等待气泡是**与工作台对话区并发**
+ * 存在的。它们若走 `liveBegin()`，画的是「当前挂载的那个容器」，三条通道就会
+ * 互相抢 —— 浮窗一开始动，下一轮 run 的落点就被带偏到浮窗里去了。
+ * 并发通道一律走这个显式口：宿主是谁，调用方自己说得清。
+ */
+export function liveBeginOn(el: HTMLElement | null, userText = ''): HTMLElement | null {
+  return beginOn(el, userText)
+}
+
+function beginOn(el: HTMLElement | null, userText: string): HTMLElement | null {
+  const s = streamOf(el)
   if (s) {
+    /* 上一轮可能还有打字机在吐（用户刚切回来又发起新一轮）：先把它的定时器停掉，
+       否则那台会继续往已作废的块里写、白跑一趟。 */
+    discard(s)
     s.blocks = []
     s.events = 0
     s.closed = false
     s.userText = userText
     s.startedAt = Date.now()
   }
-  if (box) box.innerHTML = ''
-  return box
+  if (el) el.innerHTML = ''
+  return el
 }
 
 /** 喂一个 AG-UI 事件（box 缺省=最近挂载的那个容器） */
 export function liveFeed(ev: AguiEvent, box?: HTMLElement | null): void {
-  const s = streamOf(box ?? mounted)
+  feedOn(box ?? mounted, ev)
+}
+
+/**
+ * 喂一个事件到**指定**容器。与 `liveFeed` 的差别只有一条：**不做「当前容器」回退**。
+ *
+ * 传 null 就是「这一步没有容器」，事件直接丢弃 —— 绝不落到对话区那份流里。
+ * （`liveFeed(ev, null)` 会回退到 mounted，对并发通道来说这就是「动画的思考
+ * 漏进了工作台对话」，所以并发通道必须用这个口。）
+ */
+export function liveFeedOn(el: HTMLElement | null, ev: AguiEvent): void {
+  feedOn(el, ev)
+}
+
+function feedOn(el: HTMLElement | null, ev: AguiEvent): void {
+  const s = streamOf(el)
   if (!s) return
   if (!s.startedAt) s.startedAt = Date.now()
   reduce(s, ev)
+  /* 有容器就交给打字机逐字吐；没有（桥接层还没挂上）就直接并入 text，
+     宁可少一段动画，也不能把正文丢在 pending 里没人管。 */
+  if (el) pump(s, el)
+  else settlePending(s)
 }
 
 /**
  * 收尾。**不改状态为「已关闭」以外的任何东西** ——
  * 真正的「活干完了」由 flow 决定（异步编排型智能体会先关流、后写产物）。
+ *
+ * 但打字机要在此**结清**：流关了还有字符在缓冲里的话，正文会永远缺个尾巴。
  */
 export function liveClose(box?: HTMLElement | null): void {
   const s = streamOf(box ?? mounted)
   if (!s) return
+  settle(s)
   closeOpenBlocks(s)
   s.closed = true
 }
@@ -106,8 +242,48 @@ export function liveClose(box?: HTMLElement | null): void {
 export function liveReset(box?: HTMLElement | null): void {
   const el = box ?? mounted
   if (!el) return
+  const s = streams.get(el)
+  if (s) discard(s)
   streams.delete(el)
   el.innerHTML = ''
+}
+
+/* ── 具名通道（2026-10-13：动画浮窗 / 代码等待气泡） ──────────────────────── */
+
+/**
+ * 通道名 → 当前宿主容器。
+ *
+ * 为什么要有名字这一层：那两个容器**是流动的**。
+ *   · 动画浮窗：`animFloatRender` 只在「在跑」时才建它，收起、失败、完成都会被摘掉；
+ *   · 代码等待气泡：一问一个，回答完就 remove。
+ * 而事件是由 store（`stores/animation` / `stores/codegen`）在跑 run 时喂进来的 ——
+ * store 不该认识 DOM，也不该在每次容器重建后重新拿一次引用。所以让**容器这一侧**
+ * 主动登记（core 建好就 `liveBind`，摘掉就 `liveBind(name, null)`），
+ * store 只按名字投递。名字没了 = 现在没人在看，事件丢弃（不落进对话区）。
+ */
+const channels = new Map<string, HTMLElement>()
+
+/** 登记 / 注销一个通道的宿主容器 */
+export function liveBind(name: string, el: HTMLElement | null): void {
+  if (el) channels.set(name, el)
+  else channels.delete(name)
+}
+
+/** 在具名通道的宿主上开始一轮；宿主还没登记就什么也不做（事件会按「没人在看」丢弃） */
+export function liveBeginChannel(name: string, userText = ''): HTMLElement | null {
+  const el = channels.get(name)
+  return el ? beginOn(el, userText) : null
+}
+
+/** 往具名通道投一个事件；宿主不在就丢弃 */
+export function liveFeedChannel(name: string, ev: AguiEvent): void {
+  feedOn(channels.get(name) ?? null, ev)
+}
+
+/** 具名通道收尾（结清打字机缓冲、停掉转圈）；宿主不在就什么也不做 */
+export function liveCloseChannel(name: string): void {
+  const el = channels.get(name)
+  if (el) liveClose(el)
 }
 
 /** 这一轮有没有内容可显示（正文 / 错误 / 过程块都算） */
@@ -157,6 +333,11 @@ export function liveMount(el: HTMLElement | null): void {
  * 刷新。由桥接层的轮询调用（也可在事件回调里调）。
  * 传容器时以参数为准（气泡重建后旧引用会失效），且**不改「当前容器」** ——
  * 否则别条任务的一次刷新会把「下一轮 run 该画哪」带偏。
+ *
+ * ⚠️ **2026-10-13 从「整块重写」改成「按块增量 patch」**，原因见文件顶部那段
+ * 「为什么会闪」——整块重写会把每个子节点都换掉，里面的 `<i class="lv-spin">`
+ * 跟着重生、CSS 动画从 0° 重头转，打字机吐字期间（最高 12.5 次/秒）肉眼就是闪。
+ * 现在只动**模具真的变了**的那些块；秒数单独走 {@link paintElapsed}。
  */
 export function liveRender(target?: HTMLElement | null): void {
   const el = target ?? mounted
@@ -166,43 +347,106 @@ export function liveRender(target?: HTMLElement | null): void {
   const s = streamOf(el)
   if (!s) return
 
-  const html = streamHTML(s, Date.now())
-  if (el.innerHTML === html) return
-  /* 整块重写会把用户的展开态一起冲掉 —— 先记后补 */
   const open = openState(el)
-  el.innerHTML = html
+  patchChildren(el, streamPieces(s))
   restoreOpen(el, open)
+  paintElapsed(el, Date.now())
 }
 
-/** 块列表 → 一轮对话的 HTML：过程折成折叠条，正文与错误直接铺 */
-function streamHTML(s: LiveStream, now: number): string {
-  const parts: string[] = []
+/** 一块对话内容：`key` 稳定（块只往后追加，前面那些键不会变），`html` 与时间无关 */
+interface Piece {
+  key: string
+  html: string
+}
+
+/**
+ * 上一轮写进每个块节点的「HTML 模具」。
+ *
+ * 为什么不能拿 `el.innerHTML` 去比：里面 `.lv-elapsed` 的秒数每秒都在变，
+ * 比 innerHTML 会永远不等、等于没有守卫。模具里秒数是**空壳**，所以两轮之间
+ * 只要真有新内容它才会变。节点被换掉时这份记录随 WeakMap 一起走。
+ */
+const molds = new WeakMap<HTMLElement, string>()
+
+/** 块列表 → 一块块「与时间无关」的 HTML（过程折成折叠条，正文与错误直接铺） */
+function streamPieces(s: LiveStream): Piece[] {
+  const out: Piece[] = []
   let buf: Array<LiveThinkingBlock | LiveToolBlock> = []
   let foldIdx = 0
 
   const flush = (): void => {
     if (!buf.length) return
-    parts.push(`<div class="lv-block">${procFoldHTML(buf, now, foldIdx)}</div>`)
+    out.push({ key: `f${foldIdx}`, html: procFoldHTML(buf, foldIdx) })
     foldIdx += 1
     buf = []
   }
 
-  for (const b of s.blocks) {
+  s.blocks.forEach((b, i) => {
     if (b.kind === 'thinking' || b.kind === 'tool') {
       buf.push(b)
-      continue
+      return
     }
     flush()
-    if (b.kind === 'text' || b.kind === 'error') parts.push(`<div class="lv-block">${blockHTML(b, now)}</div>`)
-  }
+    if (b.kind === 'text' || b.kind === 'error') out.push({ key: `b${i}`, html: blockHTML(b) })
+  })
 
   const tail = s.blocks[s.blocks.length - 1]
   const tailIsProc = !!tail && (tail.kind === 'thinking' || tail.kind === 'tool') && isLive(tail)
   flush()
 
   /* 还在干活、且转圈没画在折叠条里 → 补一个独立的 */
-  if (!s.closed && !tailIsProc && pending(s)) parts.push(busyHTML(s.startedAt, now))
-  return parts.join('')
+  if (!s.closed && !tailIsProc && pending(s)) out.push({ key: 'busy', html: busyHTML(s.startedAt) })
+  return out
+}
+
+/**
+ * 按块更新：**只动模具真的变了的那些块**，结构变化也走键控增删。
+ *
+ * 两条路：
+ *   · 有 DOM（真浏览器）—— 按 `data-lvk` 认领既有节点：用不上的摘掉、缺的建出来、
+ *     顺序不对的挪一下；然后只对「模具变了」的节点写 innerHTML。于是打字机吐字时
+ *     只有正文那一块被重写，**转圈与折叠条的节点原地不动**（动画不中断）；
+ *   · 无 DOM（单测的极简桩）—— 直接回退成字符串拼接整体写入。桩里 `children`
+ *     恒空，逐块 patch 无从谈起，而这层逻辑本来也不是那些用例要测的东西。
+ */
+function patchChildren(el: HTMLElement, pieces: Piece[]): void {
+  if (typeof document === 'undefined') {
+    el.innerHTML = pieces
+      .map((p) => `<div class="lv-block" data-lvk="${p.key}">${p.html}</div>`)
+      .join('')
+    return
+  }
+
+  const cur = Array.from(el.children) as HTMLElement[]
+  const byKey = new Map<string, HTMLElement>()
+  for (const c of cur) {
+    const k = c.dataset.lvk
+    if (k && !byKey.has(k)) byKey.set(k, c)
+  }
+
+  /* 先摘掉这一轮用不上的（含没有键的杂节点），免得它占着位置把顺序带偏 */
+  const wanted = new Set(pieces.map((p) => p.key))
+  for (const c of cur) {
+    if (!c.dataset.lvk || !wanted.has(c.dataset.lvk)) c.remove()
+  }
+
+  let at = 0
+  for (const p of pieces) {
+    let node = byKey.get(p.key)
+    if (!node) {
+      node = document.createElement('div')
+      node.className = 'lv-block'
+      node.dataset.lvk = p.key
+    }
+    /* 新建的、以及顺序不对的，都要落到第 at 位 —— 新建的那支别漏插（实测漏过一次：
+       节点建出来却没进 DOM，整块实时区空白，只有探针抓得住） */
+    if (el.children[at] !== node) el.insertBefore(node, el.children[at] ?? null)
+    if (molds.get(node) !== p.html) {
+      node.innerHTML = p.html
+      molds.set(node, p.html)
+    }
+    at += 1
+  }
 }
 
 /** 记下当前哪些折叠条是打开的（data-lv → 是否 open） */

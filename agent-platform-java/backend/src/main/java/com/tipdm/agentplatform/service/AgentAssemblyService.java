@@ -17,12 +17,15 @@ import io.agentscope.harness.agent.bus.MessageBus;
 import com.tipdm.agentplatform.harness.AttachmentInlineGuardMiddleware;
 import com.tipdm.agentplatform.harness.ExpandedAttachmentTruncationMiddleware;
 import com.tipdm.agentplatform.harness.HitlRecoveryGuardMiddleware;
+import com.tipdm.agentplatform.harness.LibraryRefHintMiddleware;
 import com.tipdm.agentplatform.harness.MalformedToolCallGuardMiddleware;
 import com.tipdm.agentplatform.harness.SessionActivityMiddleware;
 import com.tipdm.agentplatform.harness.SubagentPendingCallGuardMiddleware;
 import com.tipdm.agentplatform.harness.SubagentSessionMaintenance;
 import com.tipdm.agentplatform.harness.SessionKnowledgeContextMiddleware;
 import com.tipdm.agentplatform.harness.SessionSkillInvocationMiddleware;
+import com.tipdm.agentplatform.config.DocumentPreviewProperties;
+import com.tipdm.agentplatform.harness.VersionSafePostgresAgentStateStore;
 import com.tipdm.agentplatform.config.FileSystemAgentLoader;
 import com.tipdm.agentplatform.repository.AgentConfigRepository;
 import com.tipdm.agentplatform.repository.FileAgentDraftRepository;
@@ -32,10 +35,10 @@ import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
 import io.agentscope.harness.agent.memory.compaction.CompactionConfig;
 import io.agentscope.harness.agent.memory.compaction.ToolResultEvictionConfig;
-import io.agentscope.harness.agent.filesystem.spec.LocalFilesystemSpec;
 import io.agentscope.harness.agent.skill.curator.SkillCuratorConfig;
 import io.agentscope.harness.agent.subagent.SubagentDeclaration;
 import io.agentscope.harness.agent.subagent.WorkspaceMode;
+import io.agentscope.core.model.GenerateOptions;
 import com.tipdm.agentplatform.domain.AgentConfig;
 import com.tipdm.agentplatform.domain.FileAgentDraft;
 import com.tipdm.agentplatform.domain.Subagent;
@@ -54,6 +57,8 @@ import org.springframework.stereotype.Service;
 import javax.sql.DataSource;
 
 import java.io.IOException;
+import java.util.Comparator;
+import java.util.stream.Stream;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,6 +93,13 @@ public class AgentAssemblyService {
     private final AgentConfigRepository configRepository;
     private final FileSystemAgentLoader fileSystemAgentLoader;
     private final KnowledgeBaseService knowledgeBaseService;
+    /** 资料库正文读取（供 {@code library_read} 工具使用）。 */
+    private final LibraryContentService libraryContentService;
+    /** 文档预览工具的依赖（供 {@code document_preview} 使用）。 */
+    private final LibraryAccessService libraryAccessService;
+    private final PreviewTicketService previewTicketService;
+    private final DocumentPreviewClient documentPreviewClient;
+    private final DocumentPreviewProperties documentPreviewProperties;
     /**
      * 子会话维护器（P-02 派发前对账用）。
      *
@@ -158,26 +170,6 @@ public class AgentAssemblyService {
     /** 多模态读图模型（qwen-vl 系列），默认 qwen3-vl-plus。 */
     @Value("${agent-platform.dashscope.multimodal-model:qwen3-vl-plus}")
     private String dashscopeVlModel;
-
-    /**
-     * 默认模型自己的 apiKey（agent-platform.model-api-key）：yml 这条默认模型走
-     * 第三方中转站 / 自建网关时填。ModelCreationContext 是框架里唯一能携带
-     * apiKey+baseUrl 的通道，而只有「凭证覆盖装配」那条路会填它；yml 这条路若不显式
-     * 下发，就只能回落各供应商自己的环境变量（OPENAI_API_KEY / DASHSCOPE_API_KEY …），
-     * 中转站的 key 没有对应的环境变量可用。留空 = 沿用旧行为（dashscope: 前缀回落
-     * agent-platform.dashscope.api-key，其余交回框架的环境变量回退）。
-     */
-    @Value("${agent-platform.model-api-key:}")
-    private String modelApiKey;
-
-    /**
-     * 默认模型的 baseUrl（agent-platform.model-base-url）：中转站 / 自建网关地址，
-     * 形如 https://<中转站域名>/v1。留空 = 供应商官方端点（openai 为
-     * https://api.openai.com/v1）。框架各供应商的 baseUrl 一律只认 ctx，没有环境变量
-     * 口子，故只能从本项传入。
-     */
-    @Value("${agent-platform.model-base-url:}")
-    private String modelBaseUrl;
 
     /**
      * 博查（Bocha）搜索 API key：平台版 web_search 工具的数据源。
@@ -402,7 +394,12 @@ public class AgentAssemblyService {
             UiTools.FORM_TOOL, UiTools.CARD_TOOL, UiTools.FORM_ADVANCED_TOOL,
             UiTools.GATE_TOOL, ImageTools.READ_IMAGE_TOOL, "agent_spawn",
             "task_output", "wait_async_results", "agent_send", "task_cancel",
-            "task_list", "agent_list");
+            "task_list", "agent_list",
+            // 内置检索工具：防止 DB 里同名行把它们当数据库工具覆盖（会绕开上面的权限放行）
+            "knowledge_search", LibraryReadTool.TOOL_NAME,
+            // 文档预览工具同样是平台内置：外部服务不可用时它返回提示而非报错，
+            // 但权限规则仍必须由平台兜底（见 buildPermissions），故一并纳入防覆盖集
+            DocumentPreviewTool.TOOL_NAME);
 
     public AgentAssemblyService(
             ToolRepository toolRepository,
@@ -417,6 +414,11 @@ public class AgentAssemblyService {
             AgentConfigRepository configRepository,
             FileSystemAgentLoader fileSystemAgentLoader,
             KnowledgeBaseService knowledgeBaseService,
+            LibraryContentService libraryContentService,
+            LibraryAccessService libraryAccessService,
+            PreviewTicketService previewTicketService,
+            DocumentPreviewClient documentPreviewClient,
+            DocumentPreviewProperties documentPreviewProperties,
             ObjectProvider<SubagentSessionMaintenance> subagentMaintenanceProvider,
             AgentDebugDraftStore debugDraftStore,
             FileAgentDraftRepository fileAgentDraftRepository,
@@ -433,6 +435,11 @@ public class AgentAssemblyService {
         this.configRepository = configRepository;
         this.fileSystemAgentLoader = fileSystemAgentLoader;
         this.knowledgeBaseService = knowledgeBaseService;
+        this.libraryContentService = libraryContentService;
+        this.libraryAccessService = libraryAccessService;
+        this.previewTicketService = previewTicketService;
+        this.documentPreviewClient = documentPreviewClient;
+        this.documentPreviewProperties = documentPreviewProperties;
         this.subagentMaintenanceProvider = subagentMaintenanceProvider;
         this.debugDraftStore = debugDraftStore;
         this.fileAgentDraftRepository = fileAgentDraftRepository;
@@ -581,54 +588,14 @@ public class AgentAssemblyService {
                 ? null : Boolean.parseBoolean(modelThinking.trim());
     }
 
-    /**
-     * 解析平台默认模型实例，注入思考通道开关与 apiKey/baseUrl（与 run 级覆盖同一口径）。
-     *
-     * <p><b>为什么必须显式下发</b>：供应商的 ModelProvider 取凭据的口径是
-     * {@code firstNonBlank(ctx.apiKey, System.getenv("<厂商>_API_KEY"))}，baseUrl 更是
-     * 只认 {@code ctx.getBaseUrl()}（无环境变量口子）。而装配期这一路没有凭证上下文——
-     * 于是 yml 里 {@code agent-platform.dashscope.api-key} 这类平台自有配置项根本到不了
-     * 模型工厂（yml 里的 {@code ${DASHSCOPE_API_KEY:…}} 只是 Spring 去读环境变量，
-     * 不会反过来写进进程环境）。缺 key 时装配期硬抛 {@code ... is required to
-     * auto-create model}，异常穿到对话页就是「一进智能体就报运行出错 / 服务器内部错误」，
-     * 且发生在 run 级模型覆盖之前（见 doAssemble 第 6 步），前端选了默认模型也救不回来。</p>
-     *
-     * <p>下发口径见 {@link #defaultModelApiKey()}；baseUrl 仅在中转站/自建网关
-     * （{@code agent-platform.model-base-url}）时下发，留空即供应商官方端点。</p>
-     */
+    /** 解析平台默认模型实例，注入思考通道开关（与 run 级覆盖同一口径）。 */
     private Model resolveDefaultModel() {
         Boolean thinking = modelThinking();
-        ModelCreationContext.Builder context = ModelCreationContext.builder();
-        if (thinking != null) {
-            context.enableThinking(thinking);
+        if (thinking == null) {
+            return ModelRegistry.resolve(platformModel);
         }
-        String apiKey = defaultModelApiKey();
-        if (apiKey != null) {
-            context.apiKey(apiKey);
-        }
-        if (modelBaseUrl != null && !modelBaseUrl.isBlank()) {
-            context.baseUrl(modelBaseUrl.trim());
-        }
-        // 空 context 与旧版 ModelRegistry.resolve(platformModel) 等价：
-        // 单参重载就是 resolve(modelId, ModelCreationContext.empty())。
-        return ModelRegistry.resolve(platformModel, context.build());
-    }
-
-    /**
-     * 默认模型的 apiKey 选取：显式配置优先（agent-platform.model-api-key，中转站/自建
-     * 网关走这条）；未配时 {@code dashscope:} 前缀沿用 agent-platform.dashscope.api-key
-     * （与主模型同款百炼 key 的历史配置）；其余情况返回 null——不下发就回落框架自己的
-     * 环境变量，绝不能把某家的 key 当另一家的发出去。
-     */
-    private String defaultModelApiKey() {
-        if (modelApiKey != null && !modelApiKey.isBlank()) {
-            return modelApiKey.trim();
-        }
-        if (platformModel != null && platformModel.startsWith("dashscope:")
-                && dashscopeApiKey != null && !dashscopeApiKey.isBlank()) {
-            return dashscopeApiKey.trim();
-        }
-        return null;
+        return ModelRegistry.resolve(platformModel,
+                ModelCreationContext.builder().enableThinking(thinking).build());
     }
 
     private HarnessAgent doAssemble(AgentConfig config) {
@@ -655,7 +622,7 @@ public class AgentAssemblyService {
         PostgresAgentStateStore stateStore = buildStateStore();
 
         // 5. 构建运行态文件系统规格（SESSION 隔离；可写根 / 上下文根统一在 runtimes/{agentId}）
-        LocalFilesystemSpec runtimeFilesystem = buildRuntimeFilesystemSpec(config);
+        RuntimeLocalFilesystemSpec runtimeFilesystem = buildRuntimeFilesystemSpec(config);
 
         // 6. 主智能体模型统一取平台配置 agent-platform.model，不读 config.getModel()
         //（DB 遗留列不作依据）；file-based 的 config.getModel() 来自同一配置项。
@@ -782,9 +749,17 @@ public class AgentAssemblyService {
         }
         // 读图工具：让纯文本主模型也能通过独立多模态模型「看」图（导图/视觉素材内容核对）
         toolkit.registerTool(ImageTools.readImageTool(dashscopeApiKey, dashscopeVlModel));
-        // 会话知识库检索：检索范围由 RuntimeContext 里的 SessionKnowledgeRef 决定
+        // 会话知识库检索：检索范围由 RuntimeContext里的 SessionKnowledgeRef 决定
         // （按会话挂库，装配期不感知），详见 KnowledgeSearchTool 类注释。
         toolkit.registerTool(new KnowledgeSearchTool(knowledgeBaseService));
+        // 资料库节点读取：按 library://node/<id> 回读正文。每次调用按 RuntimeContext
+        // 里的当前用户重新判权（装配产物按 agentId 缓存，身份不能构造期注入）。
+        toolkit.registerTool(new LibraryReadTool(libraryContentService));
+        // 文档预览：为资料库里的二进制文件（office/pdf/压缩包/图片）生成在线预览地址。
+        // 只产出地址、不把内容读进上下文。外部服务未启用时工具返回一句提示，
+        // 不抛异常，因此装配期无条件注册。
+        toolkit.registerTool(new DocumentPreviewTool(libraryAccessService,
+                previewTicketService, documentPreviewClient, documentPreviewProperties));
         return toolkit;
     }
 
@@ -813,6 +788,19 @@ public class AgentAssemblyService {
         // 检索内部逐个 requireVisible；避免每次调用都弹 ASK 挂起整轮 run）。
         builder.addAllowRule(KnowledgeSearchTool.TOOL_NAME,
                 new PermissionRule(KnowledgeSearchTool.TOOL_NAME, null, PermissionBehavior.ALLOW, "platform-ui"));
+
+        // 资料库读取工具：只读、无副作用，永久放行。
+        //⚠️ 这一条是硬性要求——AG-UI 下 permission-confirm 中断不可恢复
+        //（见下方 allowFrameworkInternalTools 的注释），漏了会让整轮 run 卡死。
+        // 范围由 RuntimeContext 的当前用户 + LibraryAccessService 每次调用复核约束。
+        builder.addAllowRule(LibraryReadTool.TOOL_NAME,
+                new PermissionRule(LibraryReadTool.TOOL_NAME, null, PermissionBehavior.ALLOW, "platform-ui"));
+
+        // 文档预览工具：只读、无副作用（产出的是地址，不改任何数据），永久放行。
+        // ⚠️ 与上面同理，AG-UI 下 permission-confirm 中断不可恢复，漏这一条会让整轮run 卡死。
+        // 访问范围由工具内部每次调用重新判权 + 外部服务本身的窄门票据约束。
+        builder.addAllowRule(DocumentPreviewTool.TOOL_NAME,
+                new PermissionRule(DocumentPreviewTool.TOOL_NAME, null, PermissionBehavior.ALLOW, "platform-ui"));
 
         // agent_spawn（子智能体委派工具）永久放行
         builder.addAllowRule("agent_spawn",
@@ -850,15 +838,18 @@ public class AgentAssemblyService {
     }
 
     /**
-     * 构建 PostgresAgentStateStore，统一使用 {@code public} schema。
+     * 构建平台版会话状态库（{@link VersionSafePostgresAgentStateStore}），统一使用 {@code public} schema。
      *
-     * @return PostgresAgentStateStore 实例
+     * <p>用平台子类而非框架原生 builder：只覆盖 {@code saveIfVersion(expectedVersion = -1)}
+     * 那条「无已知版本 → 覆盖写」分支 —— 框架在该分支回读时误用抽象基类 {@code State.class}，
+     * 必抛 {@code Failed to get versioned state}（详见子类 javadoc）。其余行为与原生完全一致。</p>
+     *
+     * @return PostgresAgentStateStore 实例（平台子类）
      */
     private PostgresAgentStateStore buildStateStore() {
-        return PostgresAgentStateStore.builder(dataSource)
-                .schemaName("public")
-                .createIfNotExist(true)
-                .build();
+        // 参数沿用原 builder 取值：schema=public；表名不显式指定（与框架默认 agentscope_sessions 等值）；
+        // createIfNotExist 保持 true。父类四参构造器即 builder 的等价展开。
+        return new VersionSafePostgresAgentStateStore(dataSource, "public", "agentscope_sessions", true);
     }
 
     /**
@@ -873,7 +864,7 @@ public class AgentAssemblyService {
      * 避免 pathNormalizer 把产物绝对路径剥成相对路径后叠加 SESSION 命名空间
      * （产物落进 runtimes/{agentId}/sub-xxx/{sessionId}/ 双重嵌套）。</p>
      */
-    private LocalFilesystemSpec buildRuntimeFilesystemSpec(AgentConfig config) {
+    private RuntimeLocalFilesystemSpec buildRuntimeFilesystemSpec(AgentConfig config) {
         Path runtimeRoot = sessionWorkspaceManager.resolveRuntimeRoot(config.getId().toString());
         Path definitionDir = resolveDefinitionDir(config);
         return new RuntimeLocalFilesystemSpec(runtimeRoot, definitionDir);
@@ -895,13 +886,13 @@ public class AgentAssemblyService {
         }
         Path dst = harnessWorkspace.resolve("skills");
         if (Files.exists(dst)) {
-            try (java.util.stream.Stream<Path> walk = Files.walk(dst)) {
-                for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+            try (Stream<Path> walk = Files.walk(dst)) {
+                for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
                     Files.deleteIfExists(p);
                 }
             }
         }
-        try (java.util.stream.Stream<Path> walk = Files.walk(src)) {
+        try (Stream<Path> walk = Files.walk(src)) {
             for (Path p : walk.toList()) {
                 Path target = dst.resolve(src.relativize(p).toString());
                 if (Files.isDirectory(p)) {
@@ -940,7 +931,7 @@ public class AgentAssemblyService {
     private HarnessAgent.Builder buildAgentBuilder(AgentConfig config, Toolkit toolkit,
                                                     PermissionContextState permission,
                                                     PostgresAgentStateStore stateStore,
-                                                    LocalFilesystemSpec runtimeFilesystem) {
+                                                    RuntimeLocalFilesystemSpec runtimeFilesystem) {
         Path runtimeRoot = sessionWorkspaceManager.resolveRuntimeRoot(config.getId().toString());
         Path definitionDir = resolveDefinitionDir(config);
         // harness 的 workspace（上下文注入 / pathNormalizer 剥离前缀 / 会话本地副本根）指向
@@ -951,7 +942,7 @@ public class AgentAssemblyService {
         try {
             Files.createDirectories(harnessWorkspace);
             copyDefinitionSkills(harnessWorkspace, definitionDir);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             throw new IllegalStateException("Failed to prepare harness workspace: " + harnessWorkspace, e);
         }
         AbstractFilesystem runtimeBackend = runtimeFilesystem.toFilesystem(
@@ -959,9 +950,12 @@ public class AgentAssemblyService {
         // 平台版 execute 工具：框架 ShellExecuteTool 默认超时写死 30 秒（timeout==null 即
         // 30），模型漏传 timeout 时稍长命令即被杀。平台版默认取 SHELL_EXECUTE_TIMEOUT_SECONDS，
         // 模型显式传入的 timeout 仍然优先。注册后禁用框架同名工具避免覆盖。
+        // 同时把「规格 + 运行态根」交给它：execute 按 RuntimeContext.sessionId 现造会话专属
+        // shell（cwd ＝ 会话目录，env 带 SMYY_SESSION_DIR / SMYY_SKILLS_DIR / SMYY_PYTHON）。
         boolean platformShellEnabled = runtimeBackend instanceof AbstractSandboxFilesystem;
         if (platformShellEnabled) {
-            toolkit.registerTool(new PlatformShellExecuteTool((AbstractSandboxFilesystem) runtimeBackend));
+            toolkit.registerTool(new PlatformShellExecuteTool(
+                    (AbstractSandboxFilesystem) runtimeBackend, runtimeFilesystem, runtimeRoot));
         }
         HarnessAgent.Builder builder = HarnessAgent.builder()
                 .name(config.getName())
@@ -1006,6 +1000,10 @@ public class AgentAssemblyService {
                 .middleware(new AttachmentInlineGuardMiddleware(
                         sessionWorkspaceManager, attachmentsMaxInlineBytes))
                 .middleware(new ExpandedAttachmentTruncationMiddleware(attachmentsMaxInlineChars))
+                // 资料库引用提示：把 library://node/<id> 就地补一句「用 library_read 读取正文」。
+                // 必须有这一层——引用只带协议不带正文，模型能否意识到要调工具取决于
+                // 提示与引用是否同处一个上下文；只在系统提示里说不够（旧消息里的引用会被忽略）。
+                .middleware(new LibraryRefHintMiddleware())
                 .modelExecutionConfig(modelExecutionConfig())
                 .toolExecutionConfig(PLATFORM_TOOL_EXECUTION_CONFIG)
                 .asyncToolTimeout(PLATFORM_ASYNC_TOOL_TIMEOUT)
@@ -1032,7 +1030,7 @@ public class AgentAssemblyService {
         // 输出预算（可选）：agent-platform.model-max-tokens 配置了才下发，
         // 与每次请求的其余 GenerateOptions 合并时本值只填 maxTokens 一个字段。
         if (modelMaxTokens != null && modelMaxTokens > 0) {
-            builder.generateOptions(io.agentscope.core.model.GenerateOptions.builder()
+            builder.generateOptions(GenerateOptions.builder()
                     .maxTokens(modelMaxTokens)
                     .build());
         }

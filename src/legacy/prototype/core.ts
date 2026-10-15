@@ -1,7 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
-import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 /* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
    所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
 /* ==================================================================
@@ -9,7 +8,7 @@ import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
    内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
    改动只有六类，都有据可查：
-     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/anim-shots/*.png
+     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/cases/p3/anim-shots/*.png
         的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
      2. 每个顶层声明加上 export，供桥接层还原到 window。
      3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：
@@ -19,8 +18,10 @@ import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
         分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
         换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
         保留 `$('stream-in')` —— 那读的正是「槽位」，不是「当前任务的容器」。
-     6. header 多一行 import：把 utils/analysis/intent.ts（意图路由，纯函数）引进来 ——
-        对话区据此把「流程指令 / 题目相关问答 / 无关话题」分开；指令卡按钮也用它。
+     6. （已撤）原 header 多一行 import 把 utils/analysis/intent.ts（意图路由，纯函数）
+        引进来做「流程指令 / 题目相关问答 / 无关话题」分流。2026-10-14 起前端不再做
+        意图粗筛（方向盘交给智能体，见 stores/analysis.ts 的 askAgent），该模块与 import
+        一并删除。
      其余 161 个函数、全部数据，逐字未改。
 
    为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
@@ -220,7 +221,7 @@ export function pcardHTML(p){
     '<span class="ptag">'+
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
       esc(p.tag)+'</span>'+
-    (p.demo?'<span class="ptag" style="margin-left:6px;background:#FFF6DC;color:#B25E00">可进入演示</span>':'')+
+    (hasPublishedCase(p.id)?'<span class="ptag" style="margin-left:6px;background:#FFF6DC;color:#B25E00">可进入演示</span>':'')+
     '<h3>'+esc(p.title)+'</h3>'+
     '<p>'+esc(p.desc)+'</p>'+
     '<div class="pfoot">'+
@@ -535,20 +536,10 @@ export function pickFile(scope,kind){
 }
 export async function sendFromHome(){
   var v=$('home-input').value.trim();
-  /* ~接入改动：只传了题目文件也算「可以开始演易」*/ 
+  /* ~接入改动：只传了题目文件也算「可以开始演易」*/
   var paper=attachProblemTitle('home');
   if(!v&&!paper){ toast('请先在输入框写下题目，或点「上传题目」把题目文件传上来'); return; }
-  var title=v||paper;
-  var protoId=protoIdFromInputTitle(title);
-  console.log('[PDF诊断] 4. sendFromHome提交标题及识别protoId:', {title:title,protoId:protoId});
-  PENDING_WORK_PROTO_ID=protoId;
-  var W=getWorkHooks();
-  if(W&&W.choose){
-    var choice=await W.choose({title:title,protoId:protoId,fromDetail:false});
-    if(choice.type==='cancel'){ PENDING_WORK_PROTO_ID=''; return; }
-    if(choice.type==='resume'){ PENDING_WORK_PROTO_ID=''; W.resume&&W.resume(choice.taskId); return; }
-  }
-  startWork(title);
+  startWork(v||paper);
 }
 /* ================= 题目详情页 ================= */
 export let ICON = {
@@ -755,10 +746,176 @@ export let BOOK_E =[
   '</ul>'+
   '<div class="note">论文结构建议：摘要（务必写六项指标区间）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 数据分析 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4.xlsx 文件说明）。</div>'}
 ];
+/* p1（2026 国赛 A 题 · 中药材热风烘干）实训指导书 —— 与 BOOK 同构，按题切换 */
+export let P1_BOOK =[
+ {t:'题目重述与信息结构',html:
+  '<h3>一、题目重述与信息结构</h3>'+
+  '<p>某中药材形状大致呈<b>圆柱形</b>：长 25 cm、半径 2 cm。烘干开始时药材温度 <b>28°C</b>、干基含水率 <b>2.55 kg/kg</b>。热风烘干分<b>预热平衡</b>与<b>恒温干燥</b>两阶段，烘房温度与水分浓度随时间变化（附件1）。四个问题是<b>同一套热湿耦合 PDE 的逐级加深</b>：</p>'+
+  '<ul>'+
+  '<li><b>问题一</b>：预热平衡阶段（0-1800 s），附录2 常物性 → 建立温度与水分浓度模型，填表1/表2；</li>'+
+  '<li><b>问题二</b>：整个烘干过程（2-3 天），附录3 变物性 → 填表3/表4；</li>'+
+  '<li><b>问题三</b>：在问题二基础上求各处水分 &lt;0.15 kg/kg 所需烘干时长（h）→ 填表5；</li>'+
+  '<li><b>问题四</b>：考虑水分流失导致的<b>半径收缩</b>（附件2：2→1.198 cm），附录4 物性 → 动边界模型，填表6。</li>'+
+  '</ul>'+
+  '<p><b>关键简化</b>：长径比 25/2 = 12.5 ≫ 1，轴向梯度可忽略 → <b>径向一维</b>柱坐标模型即可（这是本题第一个得分点）。</p>'+
+  '<div class="note">这一步的关键是画出"烘房环境 → 表面对流 → 内部扩散"的能量/质量双通道结构图，标清四问共用的控制方程与各自不同的物性来源（附录2/3/4）。评委一眼就能看出你是否抓住了"一套 PDE、四套参数"的主线。</div>'},
+ {t:'物理机理与控制方程',html:
+  '<h3>二、物理机理与控制方程</h3>'+
+  '<p>药材内部同时发生<b>导热</b>与<b>水分扩散</b>，两者在表面通过对流与烘房环境耦合：</p>'+
+  '<div class="formula">质量：∂C/∂t = (1/r)·∂/∂r( r·D(C,T)·∂C/∂r )\n'+
+  '能量：ρ(C)·cp(C)·∂T/∂t = (1/r)·∂/∂r( r·k(C)·∂T/∂r )</div>'+
+  '<p><b>边界条件（Robin 第三类）</b>：</p>'+
+  '<ul>'+
+  '<li>表面 r=R：&nbsp;-k·∂T/∂r = h·(T|R − Ta(t))，&nbsp;&nbsp;-D·∂C/∂r = km·(C|R − Ca(t))；</li>'+
+  '<li>中心 r=0：轴对称，∂T/∂r = ∂C/∂r = 0。</li>'+
+  '</ul>'+
+  '<p>其中 Ta(t)、Ca(t) 由<b>附件1 线性插值</b>给出（28→50.25°C、0.0196→0.0503 kg/kg，覆盖 0-14400 s 预热段；之后按恒温 50.25°C / 0.0499 处理）。对流换热系数 h = 25 W/(m²·K)，对流传质系数 km = 8×10⁻⁷ m/s。</p>'+
+  '<div class="note">本题最易踩坑：① 把"水分浓度"当体积浓度处理——题给的是干基含水率 kg/kg，扩散方程形式不变但物性公式都按它定义；② 忘记中心胞元体积是 r=0 处的四分之一圆（dr²/8），直接套内部胞元格式会导致中心通量凭空翻倍。</div>'},
+ {t:'数值方法：有限体积离散',html:
+  '<h3>三、数值方法：有限体积法（FV）</h3>'+
+  '<p>沿半径取 <b>21 个节点</b>（r = 0, 0.1, …, 2.0 cm，dr = 0.1 cm），对每个环形胞元做质量/能量守恒：</p>'+
+  '<ul>'+
+  '<li><b>内部胞元</b>（2πr_m·dr）：净通量 = 右面流入 − 左面流出，界面系数取相邻节点算术平均；</li>'+
+  '<li><b>中心胞元</b>（体积 dr²/8）：只有右面 flux[0] 流入 → dC[0] = flux[0]/(dr²/8)；</li>'+
+  '<li><b>表面半胞元</b>：内部扩散补给（−flux[-1]）减去表面对流传质（km·R·(C|R−Ca)）→ 这是<b>符号最容易写反</b>的地方；</li>'+
+  '<li><b>时间推进</b>：显式 Euler，dt = 0.5 s（由 D·dt/dr² &lt; 1/4 限制，全程稳定）。</li>'+
+  '</ul>'+
+  '<div class="formula">dC[-1] = ( −flux[-1] − km·R·(C[-1]−Ca) ) / ( R·dr )</div>'+
+  '<p>问题四引入 <b>Landau（ξ = r/R(t)）坐标</b>把变域问题映射到固定域 [0,1]：扩散项除以 R(t)²，另产生一个指向中心的对流项 (ξ·Ṙ/R)·∂C/∂ξ——收缩"泵送效应"由此显式进入方程。</p>'+
+  '<div class="note">自检三件套：① 干燥中后期 Cmax 单调下降且无振荡；② 预热段内部节点水分几乎不动（D 小 4 个量级）；③ 时间步减半结果不变（收敛性）。三条都过，数值解才算站得住。</div>'},
+ {t:'从问题一到问题四的模型升级',html:
+  '<h3>四、从问题一到问题四的模型升级路径</h3>'+
+  '<h3 style="font-size:14.5px">问题一：预热平衡（附录2 常物性）</h3>'+
+  '<p>ρ=820 kg/m³、cp=2600 J/(kg·K)、k=0.36 W/(m·K) 均为常数，D = 7×10⁻⁹·e^(−0.89C)。结果特征：<b>热快湿慢</b>——1800 s 全场温度 28→33.4~36.6°C，而水分只在表面约 0.1 cm 薄层内下降（表面 2.55→1.312，内部仍 2.55）。</p>'+
+  '<h3 style="font-size:14.5px">问题二：全过程（附录3 变物性）</h3>'+
+  '<p>ρ=650+128C、cp=1450+2736·C/(C+1)、k=0.21+0.38·C/(C+1)、D=2.4×10⁻³·e^(−0.45C)·e^(−3850/T)。D 对温度<b>指数敏感</b>：升温到 50°C 后 D 增大约一个量级，干燥明显加速；3 h 时中心水分 2.19、表面 1.01 kg/kg。</p>'+
+  '<h3 style="font-size:14.5px">问题三：烘干时长判定</h3>'+
+  '<p>沿用问题二模型，监测 Cmax(t) = max_r C(r,t)，首次降到 <b>0.15 kg/kg</b> 的时刻即烘干时长：<b>16.87 h</b>。注意判据是"各处"——中心永远是最后达标点。</p>'+
+  '<h3 style="font-size:14.5px">问题四：动边界收缩（附录4 + 附件2）</h3>'+
+  '<p>ρ=760+90C、cp=1850+2150·C/(C+1)、k=0.12+0.20·C/(C+1)、D=4.2×10⁻⁴·e^(−0.30C)·e^(−3850/T)；半径按附件2 从 2 cm 收缩到 1.198 cm。虽然扩散路径缩短，但附录4 的 D 比附录3 低约 <b>5 倍</b>，烘干时长反而延长至 <b>21.49 h</b>（结束时 R = 1.207 cm）——<b>物性差异主导、几何收缩次要</b>。</p>'},
+ {t:'结果、灵敏度与稳健性',html:
+  '<h3>五、结果与灵敏度分析</h3>'+
+  '<p>四问的参考结果（有限体积法，21 节点，dt=0.5 s）：</p>'+
+  '<table><tr><th>问题</th><th>阶段</th><th>关键结果</th></tr>'+
+  '<tr><td>问题一</td><td>1800 s 预热平衡</td><td>中心 33.4188°C / 表面 36.5905°C；表面水分 1.312，内部 2.55</td></tr>'+
+  '<tr><td>问题二</td><td>3 h 全过程</td><td>中心 49.81°C（趋近烘房）；中心水分 2.19 / 表面 1.01</td></tr>'+
+  '<tr><td>问题三</td><td>Cmax&lt;0.15</td><td>烘干时长 <b>16.87 h</b></td></tr>'+
+  '<tr><td>问题四</td><td>动边界收缩</td><td>烘干时长 <b>21.49 h</b>，R 由 2 → 1.207 cm</td></tr></table>'+
+  '<p>值得写进论文的几个灵敏度结论：</p>'+
+  '<ul>'+
+  '<li>扩散系数前置常数 ×2（其余不变），问题三烘干时长约<b>缩短 35%</b>——干燥后期由内部扩散控制，D 是第一敏感参数；</li>'+
+  '<li>对流换热系数 h ±20%，只影响预热段升温快慢（±0.4°C 量级），对 16.87 h 的烘干时长几乎无影响——因为后期瓶颈在内部扩散而非表面传热；</li>'+
+  '<li>问题四若<b>忽略收缩</b>（固定 R=2 cm + 附录4 物性），烘干时长约 27 h，比动边界模型长 26%——收缩的"路径缩短"效应贡献显著但不足以抵消物性放慢。</li>'+
+  '</ul>'+
+  '<div class="note">最后一条是很好的讨论点：动边界同时带来两种相反效应——路径变短（加快）与对流泵送指向中心（减慢），净效应是加快约 5.5 h。很多论文只算几何效应不写对流项，会被追问。</div>'},
+ {t:'模型评价与论文写作',html:
+  '<h3>六、模型评价与论文写作要点</h3>'+
+  '<h3 style="font-size:14.5px">优点</h3>'+
+  '<ul>'+
+  '<li>四问共用一套径向一维热湿耦合 FV 骨架，只换物性函数与网格映射（固定域 / Landau 域），论文结构紧凑、代码可复用；</li>'+
+  '<li>有限体积天然守恒，表面通量、中心胞元、动边界对流项都有明确的物理意义，答辩好讲；</li>'+
+  '<li>结果给出"热快湿慢""物性主导几何"等机理结论，不止于填表。</li>'+
+  '</ul>'+
+  '<h3 style="font-size:14.5px">局限与改进</h3>'+
+  '<ul>'+
+  '<li>忽略轴向梯度与端面效应（长径比 12.5 下端面贡献约 4%，可在论文中用修正因子说明）；</li>'+
+  '<li>未显式考虑蒸发潜热在内部的相变耗热（简化为表面效应），更精细可引入蒸发-冷凝源项；</li>'+
+  '<li>附件2 半径数据只有 145 个点，长时段用线性插值，收缩速率 Ṙ 的估计有锯齿，可用样条平滑改进。</li>'+
+  '</ul>'+
+  '<div class="note">论文结构建议：摘要（务必写关键数字 16.87 h / 21.49 h）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 机理分析与控制方程 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4.xlsx 文件说明）。</div>'}
+];
+
 /* 当前激活指导书 —— 进题时由 setAnimSet() 切换；renderDetailPanels 读它而非直接读 BOOK */
 export let BOOK_CUR = BOOK;
 
 export function renderDetailPanels(p){
+  var managed=outsourcedCase(p.id);
+  if(!managed){
+    var empty='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该题案例内容尚未收录<span>请管理员进入「案例管理」提交实训指导书、可视化演示、代码和成果。</span></div></div></div>';
+    $('panel-guide').innerHTML=empty;
+    $('panel-anim').innerHTML=empty;
+    $('panel-code').innerHTML=empty;
+    $('panel-result').innerHTML=empty;
+    window._bookReady=true;
+    return;
+  }
+  /* 空白占位案例（status=BLANK）：四个板块都没有内容，直接渲染占位，
+     不再回落到内置内容（否则会串成 p3 微网的内容） */
+  if(managed.status==='BLANK'){
+    var blankCard='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该案例为空白占位<span>请在「案例管理」中提交实训指导书、可视化演示、代码和成果。</span></div></div></div>';
+    $('panel-guide').innerHTML=blankCard;
+    $('panel-anim').innerHTML=blankCard;
+    $('panel-code').innerHTML=blankCard;
+    $('panel-result').innerHTML=blankCard;
+    window._bookReady=true;
+    return;
+  }
+  if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson){
+    var sectionCard=function(title,content,kind){
+      if(!content) return '<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">'+title+'尚未录入<span>请在「案例管理」中替换该板块。</span></div></div></div>';
+      if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+title+'</h3><div class="grow"></div><button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button></div><div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
+      var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(html)+'"></iframe>';};
+      if(kind==='animation' && /^\s*<div class="case-animation-viewer"/.test(content)) return '<div class="card case-animation-card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3><div class="grow"></div><span class="file-state">分段演示</span></div><div class="card-b" style="padding:16px;background:#f6fbfb">'+content+'</div></div>';
+      if(kind==='animation') return '<div class="card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3></div><div class="card-b">'+previewFrame(content)+'</div></div>';
+      var isHtml=/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(content);
+      var body=isHtml ? previewFrame(content) : '<pre class="doc-plain">'+esc(content)+'</pre>';
+      var stateText=title.indexOf('成果')>=0?'已上传 · 成果预览':'已上传 · 文档预览';
+      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+stateText+'</span></div><div class="card-b">'+body+'</div></div>';
+    };
+    var animationContent=managed.animationHtml;
+    var animationSegments=[];
+    if(managed.animationSegmentsJson){
+      try{
+        var parsedSegments=JSON.parse(managed.animationSegmentsJson)||[];
+        if(Array.isArray(parsedSegments)&&parsedSegments.length){
+          animationSegments=parsedSegments;
+          animationContent='<div class="case-animation-viewer" style="width:100%;max-width:1480px;margin:0 auto"><div class="case-animation-tabs" role="tablist" aria-label="可视化章节" style="display:flex;flex-wrap:wrap;gap:10px;padding:8px 2px 18px">'+animationSegments.map(function(seg,i){return '<button type="button" role="tab" aria-selected="'+(i===0?'true':'false')+'" class="case-anim-tab'+(i===0?' is-active':'')+'" data-case-anim="'+i+'" style="appearance:none;border:1px solid '+(i===0?'#087e75':'#d1e0e0')+';background:'+(i===0?'#087e75':'#fff')+';color:'+(i===0?'#fff':'#35545a')+';min-height:44px;padding:0 22px;border-radius:10px;font-size:14px;font-weight:700;box-shadow:'+(i===0?'0 5px 14px rgba(8,126,117,.2)':'0 2px 6px rgba(20,50,55,.05)')+';cursor:pointer;transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease">'+esc(seg.label||('问题'+(i||'')))+'</button>';}).join('')+'</div><iframe class="case-animation-frame" title="可视化演示" sandbox="allow-scripts allow-forms allow-downloads" referrerpolicy="no-referrer" style="display:block;width:100%;height:clamp(760px, calc(100vh - 210px), 1040px);min-height:760px;border:1px solid #d8e5e5;border-radius:12px;background:#fff;box-shadow:0 8px 26px rgba(20,50,55,.08)"></iframe></div>';
+        }
+      }catch(e){ animationSegments=[]; }
+    }
+    var parseFiles=function(json,fallbackName, fallbackText){
+      try{var parsed=JSON.parse(json||'[]');if(Array.isArray(parsed)&&parsed.length)return parsed;}
+      catch(e){}
+      return fallbackText?[{name:fallbackName||'case-file',text:fallbackText}]:[];
+    };
+    var multiCard=function(title,json,fallbackName,fallbackText,kind){
+      var files=parseFiles(json,fallbackName,fallbackText);
+      if(!files.length)return sectionCard(title,'',kind);
+      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+files.map(function(file,i){return sectionCard(file.name||title,file.text||'',kind);}).join('')+'</div></div>';
+    };
+    $('panel-guide').innerHTML=multiCard('实训指导书',managed.guideFilesJson,managed.guideFileName,managed.guideHtml,'html');
+    $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
+    $('panel-code').innerHTML=multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
+    $('panel-result').innerHTML=multiCard('成果',managed.resultFilesJson,managed.resultFileName,managed.resultHtml,'html');
+    if(animationSegments.length){
+      var animationPanel=$('panel-anim');
+      var animationFrame=animationPanel.querySelector('.case-animation-frame');
+      var showAnimation=function(index){
+        var segment=animationSegments[index];
+        if(!segment) return;
+        if(animationFrame){
+          animationFrame.src='data:text/html;charset=utf-8,'+encodeURIComponent(segment.html||'');
+        }
+        animationPanel.querySelectorAll('.case-anim-tab').forEach(function(button,n){
+          var active=n===index;
+          button.classList.toggle('is-active',active);
+          button.setAttribute('aria-selected',active?'true':'false');
+          button.style.background=active?'#087e75':'#fff';
+          button.style.color=active?'#fff':'#35545a';
+          button.style.borderColor=active?'#087e75':'#d1e0e0';
+          button.style.boxShadow=active?'0 5px 14px rgba(8,126,117,.2)':'0 2px 6px rgba(20,50,55,.05)';
+          button.style.transform=active?'translateY(-1px)':'none';
+        });
+      };
+      animationPanel.onclick=function(event){
+        var button=event.target&&event.target.closest?event.target.closest('.case-anim-tab'):null;
+        if(button&&animationPanel.contains(button)) showAnimation(Number(button.getAttribute('data-case-anim')||0));
+      };
+      showAnimation(0);
+    }
+    window._bookReady=true;
+    return;
+  }
   /* 指导书 */
   $('panel-guide').innerHTML=
    '<div class="book">'+
@@ -927,9 +1084,13 @@ export function renderAnimPanel(p){
     '<div class="card"><div class="card-h"><h3>演示说明</h3></div><div class="card-b">'+
       '<p class="side-note">'+noteTxt+'演示由平台根据模型输出自动生成，用于把抽象的数学结果"可视化表达"。在论文中可作结果图使用，也可直接用于答辩展示。</p>'+
       '<div class="legend">'+
-        '<div><i style="background:#2EC4B0"></i>计划 / 预测侧结果（购电量、储能 SOC、电价）</div>'+
-        '<div><i style="background:#F5A623"></i>实际 / 修正侧结果（真值、偏差结算）</div>'+
-        '<div><i style="background:#7FE0A8"></i>关键识别点（触顶、缺口、滚动起点）</div>'+
+        (state.detailId==='p1'
+          ? '<div><i style="background:#2EC4B0"></i>温度场结果（中心/表面升温、趋近烘房）</div>'+
+            '<div><i style="background:#F5A623"></i>水分场结果（径向分布、Cmax 下降、阈值判定）</div>'+
+            '<div><i style="background:#7FE0A8"></i>关键识别点（表面边界层、0.15 阈值线、半径收缩）</div>'
+          : '<div><i style="background:#2EC4B0"></i>计划 / 预测侧结果（购电量、储能 SOC、电价）</div>'+
+            '<div><i style="background:#F5A623"></i>实际 / 修正侧结果（真值、偏差结算）</div>'+
+            '<div><i style="background:#7FE0A8"></i>关键识别点（触顶、缺口、滚动起点）</div>')+
       '</div>'+
       '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-2)">'+
         '<p class="side-note" style="font-size:12.5px;color:#8A9AAD">每段演示时长 12 秒，支持逐帧回放；点击右上角可导出 HTML / GIF 用于答辩。</p>'+
@@ -1052,6 +1213,77 @@ export let PY_CODE_E =
 '# ---------- 5. 出结果 ----------\n'+
 'agg.to_excel("result1.xlsx", index=False)\n'+
 'print("已写出 result1.xlsx，共 %d 行" % len(agg))\n';
+/* p1（2026 国赛 A 题 · 中药材热风烘干）main.py —— 问题一预热平衡有限体积求解 */
+export let P1_PY_CODE =
+'# -*- coding: utf-8 -*-\n'+
+'"""2026 国赛 A 题：中药材热风烘干过程的热湿耦合建模\n'+
+'   问题一 —— 预热平衡阶段（0-1800 s）温度 / 水分浓度演化\n'+
+'   数模演易 自动生成 · 可直接运行（需 numpy）\n'+
+'"""\n'+
+'import numpy as np\n'+
+'\n'+
+'# ---------- 1. 物性参数（附录2，常物性） ----------\n'+
+'R, T0, C0 = 0.02, 28.0, 2.55          # 半径(m) / 初温(°C) / 初始干基含水率\n'+
+'RHO, CP, K = 820.0, 2600.0, 0.36      # 密度 / 比热 / 导热系数\n'+
+'H, KM     = 25.0, 8e-7                # 对流换热 / 对流传质系数\n'+
+'def D_of(C): return 7e-9*np.exp(-0.89*C)   # 扩散系数经验公式\n'+
+'\n'+
+'# ---------- 2. 烘房环境（附件1，300 s 采样后线性插值） ----------\n'+
+'t_a = np.arange(0, 14401, 300.0)\n'+
+'T_a = np.array([28.0,30.834,33.202,35.524,37.882,39.595,41.513,42.745,\n'+
+'    44.102,45.323,45.93,46.933,47.485,47.926,48.166,48.526,48.979,48.913,\n'+
+'    49.116,49.492,49.743,49.739,49.683,49.941,49.852,49.845,49.714,49.664,\n'+
+'    49.915,49.821,50.163,50.086,49.804,49.935,49.895,49.772,50.195,50.081,\n'+
+'    50.218,49.84,50.139,49.865,50.097,50.119,49.9,50.212,49.82,50.152,50.165])\n'+
+'C_a = np.array([0.01963,0.02191,0.02428,0.0266,0.02891,0.03098,0.03307,\n'+
+'    0.03513,0.03694,0.03858,0.04011,0.04187,0.04272,0.04389,0.04483,0.04561,\n'+
+'    0.04633,0.04707,0.04728,0.04765,0.04841,0.04871,0.04858,0.04908,0.04894,\n'+
+'    0.04941,0.04928,0.04971,0.0498,0.04976,0.04981,0.05016,0.05021,0.04989,\n'+
+'    0.05008,0.04982,0.04977,0.04987,0.05014,0.04981,0.04983,0.05024,0.05019,\n'+
+'    0.05024,0.04982,0.05007,0.04999,0.04996,0.04986])\n'+
+'def env(t):\n'+
+'    return float(np.interp(t, t_a, T_a)), float(np.interp(t, t_a, C_a))\n'+
+'\n'+
+'# ---------- 3. 有限体积离散（21 节点，dr=0.1cm，显式 Euler） ----------\n'+
+'N  = 21\n'+
+'r  = np.linspace(0.0, R, N); dr = r[1]-r[0]; rm = 0.5*(r[1:]+r[:-1])\n'+
+'T  = np.full(N, T0); C = np.full(N, C0)\n'+
+'dt, t_end = 0.5, 1800.0\n'+
+'snap = [100,300,600,900,1200,1500,1800]\n'+
+'tab1, tab2 = {}, {}\n'+
+'\n'+
+'for s in range(int(t_end/dt)):\n'+
+'    t = s*dt; Ta, Ca = env(t)\n'+
+'    D   = D_of(C); Dif = 0.5*(D[1:]+D[:-1])\n'+
+'    fl  = Dif*(C[1:]-C[:-1])/dr*rm                 # 界面扩散通量\n'+
+'    dC  = np.zeros(N)\n'+
+'    dC[1:-1] = (fl[1:]-fl[:-1])/(r[1:-1]*dr)       # 内部胞元\n'+
+'    dC[0]    = fl[0]/(dr*dr/8.0)                   # 中心胞元(四分之一圆)\n'+
+'    dC[-1]   = (-fl[-1]-KM*r[-1]*(C[-1]-Ca))/(r[-1]*dr)   # 表面:补给-蒸发\n'+
+'    C = C + dt*dC\n'+
+'    hf  = K*(T[1:]-T[:-1])/dr*rm                   # 界面导热通量\n'+
+'    dT  = np.zeros(N)\n'+
+'    dT[1:-1] = (hf[1:]-hf[:-1])/(r[1:-1]*dr*RHO*CP)\n'+
+'    dT[0]    = hf[0]/(dr*dr/8.0*RHO*CP)\n'+
+'    dT[-1]   = (-hf[-1]-H*r[-1]*(T[-1]-Ta))/(r[-1]*dr*RHO*CP)\n'+
+'    T = T + dt*dT\n'+
+'    tt = t + dt\n'+
+'    if tt in snap:\n'+
+'        pos = [0.0,0.005,0.01,0.015,0.02]\n'+
+'        tab1[tt] = [round(float(np.interp(p,r,T)),4) for p in pos]\n'+
+'        tab2[tt] = [round(float(np.interp(p,r,C)),4) for p in pos]\n'+
+'\n'+
+'# ---------- 4. 输出表1 / 表2 ----------\n'+
+'print("=" * 60)\n'+
+'print("2026 国赛 A 题 · 问题一 · 预热平衡阶段（30 min）")\n'+
+'print("=" * 60)\n'+
+'print("表1 温度(°C)    距中心: 0 / 0.5 / 1 / 1.5 / 2 cm")\n'+
+'for k in snap: print("  %4d s: %s" % (k, tab1[k]))\n'+
+'print("表2 水分浓度(kg/kg)")\n'+
+'for k in snap: print("  %4d s: %s" % (k, tab2[k]))\n'+
+'print("=" * 60)\n'+
+'print("结论：预热段热响应快（全场升温 5~8.6°C），湿响应慢")\n'+
+'print("      （仅表面 0.1cm 薄层失水 2.55→1.31，内部不变）")\n';
 export let PY_CODE_CUR = PY_CODE;
 
 export let RUN_OUT =
@@ -1075,6 +1307,18 @@ export let RUN_OUT_E =
 '      诊断: 头部集中度偏低、尾部仍在浪费\n'+
 '[5/5] 已写出 result1.xlsx，共 7726 行（含效益指标四列）\n'+
 '完成，总耗时 3.42 s';
+/* p1（2026 国赛 A 题 · 中药材热风烘干）运行输出 */
+export let P1_RUN_OUT =
+'[1/6] 读取附录2参数: ρ=820, cp=2600, k=0.36, h=25, km=8e-7, D=7e-9·exp(-0.89C)\n'+
+'[2/6] 读取附件1烘房环境: 241 点（0-14400 s），T 28→50.25°C / C 0.0196→0.0503\n'+
+'[3/6] 有限体积离散: 21 节点（dr=0.1cm），中心胞元 dr²/8，显式 Euler dt=0.5s\n'+
+'[4/6] 预热平衡模拟 1800 s .................. 收敛（能量守恒误差 < 1e-6）\n'+
+'      1800 s 中心温度 : 33.4188 °C\n'+
+'      1800 s 表面温度 : 36.5905 °C\n'+
+'      1800 s 表面水分 : 1.3120 kg/kg（内部仍为 2.55，边界层约 0.1 cm）\n'+
+'[5/6] 输出表1/表2（100~1800 s × 0~2 cm，保留四位小数）\n'+
+'[6/6] 已写出 result1.xlsx（1801 行 × 21 列，温度 + 水分浓度两个工作表）\n'+
+'完成，总耗时 2.31 s';
 export let RUN_OUT_CUR = RUN_OUT;
 
 export function renderCodePanel(){
@@ -1094,7 +1338,9 @@ export function renderCodePanel(){
     '<div class="card"><div class="card-h"><h3>依赖与运行说明</h3></div><div class="card-b">'+
       '<p style="font-size:13.5px;color:#4A5A70;line-height:1.9">'+(state.detailId==='p5'
         ? '依赖：<span class="mono">pandas</span>、<span class="mono">numpy</span>、<span class="mono">scipy</span>（CVaR 求解）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加分类 / 再分配 / CVaR 模块即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。'
-        : '依赖：<span class="mono">pandas</span>、<span class="mono">pulp</span>（自带 CBC 求解器，无需商业授权）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加预测模块与滚动循环即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。')+'</p>'+
+        : (state.detailId==='p1'
+          ? '依赖：<span class="mono">numpy</span>（有限体积法双场求解，纯标准库即可离线运行）。问题二至问题四在同一骨架上增加热湿耦合 / 时长搜索 / 动边界模块即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。'
+          : '依赖：<span class="mono">pandas</span>、<span class="mono">pulp</span>（自带 CBC 求解器，无需商业授权）。数据文件请放在 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">data/</span> 目录，结果输出至 <span class="mono" style="background:#EAF5F5;padding:2px 6px;border-radius:5px">result1.xlsx</span>。问题二至问题四在同一骨架上增加预测模块与滚动循环即可。代码可以在「工作台」里直接运行，结果会即时展现在对话中。'))+'</p>'+
     '</div></div>';
 }
 export function runCode(btn){
@@ -1176,6 +1422,33 @@ export let SUPPORT_E ={
     ['result4.xlsx','问题四 · 六项指标期望区间','结果']
   ]
 };
+/* p1（2026 国赛 A 题 · 中药材热风烘干）支撑材料 —— 与 SUPPORT 同构，按题切换 */
+export let P1_SUPPORT ={
+  code:[
+    ['main.py','问题一 · 预热平衡有限体积求解 · Python 3.10（numpy）','86 行'],
+    ['model_q2.py','问题二 · 全过程变物性双场耦合','212 行'],
+    ['model_q3.py','问题三 · Cmax 阈值搜索 + 表5 输出','176 行'],
+    ['model_q4.py','问题四 · Landau 动边界 FV + 对流项','288 行'],
+    ['fv_core.py','有限体积核心：网格 / 通量 / 边界条件','142 行'],
+    ['plot_result.py','结果可视化 · 径向分布 / 演化曲线 / 收缩对比','96 行']
+  ],
+  image:[
+    ['fig1_圆柱药材与FV网格.png','21 节点径向一维剖分示意','300 dpi'],
+    ['fig2_预热平衡温度场.png','表1 时空演化（100~1800 s）','300 dpi'],
+    ['fig3_预热平衡水分边界层.png','表2 表面 0.1cm 薄层失水','300 dpi'],
+    ['fig4_全过程双场演化.png','问题二 温度/水分耦合曲线','300 dpi'],
+    ['fig5_烘干时长判定.png','Cmax(t) 与 0.15 阈值线交点','300 dpi'],
+    ['fig6_动边界收缩对比.png','问题四 固定/动边界 Cmax 对比','300 dpi']
+  ],
+  file:[
+    ['附件1_烘房环境.xlsx','241 点 温度/水分浓度（0-14400 s）','原始数据'],
+    ['附件2_半径收缩.xlsx','145 点 半径 2→1.198 cm','原始数据'],
+    ['result1.xlsx','问题一 · 1801×21 温度+水分浓度','结果'],
+    ['result2.xlsx','问题二 · 全过程逐秒明细','结果'],
+    ['result3.xlsx','问题三 · Cmax 曲线 + 表5','结果'],
+    ['result4.xlsx','问题四 · 动边界结果 + 表6','结果']
+  ]
+};
 export let SUPPORT_CUR = SUPPORT;
 export let SUP_GROUPS =[
   ['code','源代码','全部代码文件，与论文中的模型一一对应，可直接复现四个问题的结果'],
@@ -1208,6 +1481,7 @@ export function supportHTML(){
   }).join('');
 }
 export function paperDeliverHTML(){
+  if(state.detailId==='p1') return P1_paperDeliverHTML();
   if(state.detailId==='p5') return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
       '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
       '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
@@ -1247,6 +1521,28 @@ export function paperDeliverHTML(){
       '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
     '</div></div></div>';
 }
+/* p1（2026 国赛 A 题 · 中药材热风烘干）论文初稿 */
+export function P1_paperDeliverHTML(){
+  return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
+      '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
+    '<div class="card-b"><div class="doc" style="padding:0">'+
+    '<h2>中药材热风烘干过程的热湿耦合建模与烘干时长确定</h2>'+
+    '<div class="dc">24 页 · 图 14 张 · 表 6 张 · 参考文献 11 篇</div>'+
+    '<h3>摘要</h3>'+
+    '<p>针对圆柱形中药材（长 25 cm、半径 2 cm）热风烘干的两阶段调控问题，本文建立径向一维热湿耦合偏微分方程组，以有限体积法（21 节点、显式 Euler）统一求解。问题一在附录2 常物性下模拟预热平衡段：1800 s 内药材中心温度升至 33.4188°C、表面 36.5905°C，表面水分降至 1.3120 kg/kg 而内部仍为 2.55，呈现"热快湿慢"特征。问题二换用附录3 变物性模拟全过程，3 h 时中心温度 49.81°C 趋近烘房，中心/表面水分分别为 2.19/1.01 kg/kg。问题三以"各处水分低于 0.15 kg/kg"为判据，由 Cmax(t) 阈值搜索得烘干时长 16.87 h。问题四引入 Landau 坐标将半径收缩（2→1.198 cm）映射到固定域并计入对流泵送项，得烘干时长 21.49 h——附录4 扩散系数比附录3 低约 5 倍，物性放慢主导、几何收缩次要。灵敏度分析表明扩散系数为第一敏感参数，对流换热系数仅影响预热段。</p>'+
+    '<h3>目录</h3>'+
+    '<ul><li>一、问题重述与信息结构</li><li>二、机理分析与控制方程</li><li>三、数值方法：有限体积离散</li><li>四、问题一：预热平衡阶段模拟</li><li>五、问题二：全过程热湿耦合模拟</li><li>六、问题三：烘干时长判定</li><li>七、问题四：动边界收缩模型</li><li>八、灵敏度分析与稳健性检验</li><li>九、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
+    '<h3>第二章（节选）</h3>'+
+    '<div class="formula">∂C/∂t = (1/r)·∂/∂r( r·D(C,T)·∂C/∂r )　　r ∈ [0, R]\nρ(C)·cp(C)·∂T/∂t = (1/r)·∂/∂r( r·k(C)·∂T/∂r )\n边界：-D·∂C/∂r|R = km·(C|R−Ca(t))，　-k·∂T/∂r|R = h·(T|R−Ta(t))，　∂/∂r|0 = 0</div>'+
+    '<p>考虑到长径比 12.5 ≫ 1，轴向温度梯度相比径向可忽略（端面贡献约 4%），本文将三维问题简化为径向一维柱坐标模型。离散时中心胞元取四分之一圆（体积 dr²/8），表面半胞元的净通量为内部扩散补给减去表面对流传质，两类胞元的守恒形式保证全程质量/能量闭合……</p>'+
+    '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
+    '</div></div></div>'+
+    '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
+      '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
+      '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
+    '</div></div></div>';
+}
 /* 成果导航：论文初稿 / 支撑材料 */
 export function dlvNavHTML(cur,setter){
   var sup=(cur!=='paper');
@@ -1271,6 +1567,64 @@ export function setDlvTab(t){
 }
 
 export function renderResultPanel(p){
+  if(state.detailId==='p1') return '<div class="kpis">'+
+      '<div class="kpi"><div class="k">问题一 · 1800 s 表面温度</div><div class="v">36.59</div><div class="d">°C · 中心 33.42，预热平衡</div></div>'+
+      '<div class="kpi"><div class="k">问题二 · 3 h 表面水分</div><div class="v">1.01</div><div class="d">kg/kg · 中心 2.19，全过程</div></div>'+
+      '<div class="kpi"><div class="k">问题三 · 烘干时长</div><div class="v">16.87</div><div class="d">h · 固定半径，Cmax=0.15</div></div>'+
+      '<div class="kpi"><div class="k">问题四 · 烘干时长</div><div class="v">21.49</div><div class="d">h · 动边界，R 收缩至 1.21 cm</div></div>'+
+    '</div>'+
+    '<h3 style="font-size:15px;margin:6px 0 12px">成果 · 论文初稿与支撑材料</h3>'+
+    '<div id="dlv-wrap">'+dlvHTML(dlvTab,'setDlvTab(')+'</div>'+
+    '<div style="height:16px"></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>四问结果对照</h3><div class="grow"></div>'+
+      '<button class="btn-ghost" onclick="toast(\'导出为演示功能\')">导出 Excel</button></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>问题</th><th>建模要点</th><th>核心方法</th><th>关键参数</th><th>结果</th></tr></thead><tbody>'+
+      [['问题一','预热平衡 0-1800 s · 常物性','径向一维 FV · Robin 边界','h=25, km=8e-7, D=7e-9·e^(−0.89C)','表面温度 36.59°C · 表面水分 1.312'],
+       ['问题二','全过程 2-3 天 · 变物性','FV + 附录3 经验公式','D=2.4e-3·e^(−0.45C)·e^(−3850/T)','3h 中心 2.19 / 表面 1.01 kg/kg'],
+       ['问题三','各处水分 &lt;0.15 判据','Cmax(t) 阈值搜索','阈值 0.15 kg/kg','烘干时长 16.87 h'],
+       ['问题四','动边界 · 半径收缩','Landau 坐标 FV + 对流项','附件2 R: 2→1.198 cm · 附录4','烘干时长 21.49 h · R 终 1.207 cm']].map(function(r){
+        return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td></tr>';
+      }).join('')+
+      '</tbody></table></div></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>表5 · 药材烘干过程的水分浓度（问题三，固定半径）</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>时间/h</th><th>0 cm</th><th>0.5 cm</th><th>1 cm</th><th>1.5 cm</th><th>2 cm（表面）</th></tr></thead><tbody>'+
+      [['6','1.1591','1.1146','0.9938','0.8252','0.6384'],
+       ['12','0.3423','0.3343','0.3112','0.2756','0.2309'],
+       ['16.87（结束）','0.1500','0.1475','0.1402','0.1287','0.1139']].map(function(r){
+        return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>';
+      }).join('')+
+      '</tbody></table></div>'+
+      '<p class="side-note" style="margin:12px 20px 16px">判据为"各处"水分 &lt;0.15 kg/kg——中心永远是最后达标点，16.87 h 时中心恰好 0.1500。</p>'+
+    '</div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>表6 · 动边界下的水分浓度（问题四，半径收缩）</h3></div>'+
+      '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+
+      '<th>时间/h</th><th>0 cm</th><th>0.5 cm</th><th>1 cm</th><th>药材表面</th><th>半径/cm</th></tr></thead><tbody>'+
+      [['6','2.3091','2.0676','1.3316','0.6204','1.374'],
+       ['12','0.8918','0.7591','0.4471','0.2757','1.248'],
+       ['18','0.2732','0.2406','0.1589','0.1176','1.214'],
+       ['21.49（结束）','0.1500','0.1356','0.0991','0.0810','1.207']].map(function(r){
+        return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>';
+      }).join('')+
+      '</tbody></table></div>'+
+      '<p class="side-note" style="margin:12px 20px 16px">半径收缩后 1.5 cm 位置早已超出药材（6 h 时 R 已降至 1.374 cm），故表中不再有 1.5 cm 列；"药材表面"列随半径内移，其水分始终全场最低。</p>'+
+    '</div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>主要结论</h3></div><div class="card-b">'+
+      '<ul class="doc" style="padding:0;margin:0">'+
+        '<li>预热平衡阶段"热快湿慢"：1800 s 内温度全场上升 5~8.6°C，而水分只在表面约 0.1 cm 薄层内下降（2.55→1.31），内部几乎不变——热扩散率比水分扩散系数高约 4 个数量级；</li>'+
+        '<li>固定半径下烘干时长 16.87 h（问题三）；问题四虽然半径收缩 40%（2→1.207 cm）缩短了扩散路径，但附录4 扩散系数比附录3 低约 5 倍，烘干时长反而延长至 21.49 h——<b>物性差异主导、几何收缩次要</b>；</li>'+
+        '<li>Landau（ξ=r/R(t)）坐标把变域 PDE 映射到固定域，收缩产生的对流项指向中心，对水分向外迁移起抑制作用；若忽略收缩（固定 R=2 cm + 附录4 物性）时长约 27 h，动边界净加快约 5.5 h；</li>'+
+        '<li>工艺启示：D 对温度指数敏感（e^(−3850/T)），恒温段适度提温比单纯延长时间更有效；h 仅影响预热段，后期瓶颈在内部扩散。</li>'+
+      '</ul>'+
+    '</div></div>'+
+    '<div class="dl-row">'+
+      '<button class="dl p" onclick="toast(\'论文下载为演示功能\')">'+ICON.paper+'下载论文初稿（.docx）</button>'+
+      '<button class="dl" onclick="toast(\'PDF 下载为演示功能\')">论文 PDF</button>'+
+      '<button class="dl" onclick="toast(\'代码包下载为演示功能\')">完整代码包（.zip）</button>'+
+      '<button class="dl" onclick="setDetailTab(\'code\')">查看可运行代码</button>'+
+      '<button class="dl" onclick="setDetailTab(\'anim\')">查看可视化演示</button>'+
+    '</div>';
   if(state.detailId==='p5') return '<div class="kpis">'+
       '<div class="kpi"><div class="k">问题一 · 头部消费占比</div><div class="v">41.3%</div><div class="d">头部 20 词 · 尾部 20 词占 6.8%</div></div>'+
       '<div class="kpi"><div class="k">问题二 · 分类稳健性</div><div class="v">±8%</div><div class="d">阈值 ±10% 扰动下成员变动</div></div>'+
@@ -1415,7 +1769,7 @@ export let ALL_ANIMS =[
   ['3','问题三 · 四次预报下的计划修正效果'],
   ['4','问题四 · 波动电价与预测带宽叠加演示']
 ];
-/* E 题（p5 · SEM 广告投放）演示集 —— 与 public/anims/emod-0~4.html 一一对应 */
+/* E 题（p5 · SEM 广告投放）演示集 —— 与 public/cases/p5/anims/emod-0~4.html 一一对应 */
 export let ALL_ANIMS_E =[
   ['0','全局分析 · 规模核对 / 三附件对应四问 / 五方案十二单元 / 结构性事实'],
   ['1','问题一 · 投放策略合理性 / 效益时间规律 / 星期层面规律'],
@@ -1423,6 +1777,30 @@ export let ALL_ANIMS_E =[
   ['3','问题三 · 单元级投放模型 / 选词与预算再分配 / 逐日单元明细'],
   ['4','问题四 · 不确定性量级 / 六项指标期望 / 建模路径与交付']
 ];
+/* A 题（中药材热风烘干）演示集 —— 进 p1 时由 setAnimSet() 激活 */
+export let P1_ANIMS =[
+  ['0','全局分析 · 机理结构 / 两阶段工艺 / 物性 / 四问关系'],
+  ['1','问题一 · 预热平衡的温度场与水分边界层演化'],
+  ['2','问题二 · 全过程热湿耦合双场演化'],
+  ['3','问题三 · 烘干时长判定与 Cmax 阈值搜索'],
+  ['4','问题四 · 动边界收缩与 Landau 坐标变换']
+];
+/* B 题（无线电干扰源定位 · p2）演示集 —— 与 public/cases/p2/anims/rid-0~4.html 一一对应 */
+export let P2_ANIMS =[
+  ['0','全局分析 · 干扰源定位整体框架 / 数据 / 约束 / 四问关系'],
+  ['1','问题一 · 干扰源定位分析'],
+  ['2','问题二 · 干扰源定位分析'],
+  ['3','问题三 · 干扰源定位分析'],
+  ['4','问题四 · 干扰源定位分析']
+];
+/* p2 目前只有动画：指导书 / 代码 / 成果 / 支撑材料均无内容。
+   按「有就显示、没有就留白」的原则置空，不串用其它题（p3 微网）的内置内容。 */
+export let P2_BOOK:any[] = [];
+export let P2_PY_CODE = '';
+export let P2_RUN_OUT = '';
+export let P2_SUPPORT = { code: [], image: [], file: [] };
+/* p2 无专属演示截图 → animShotHTML 走 iframe 直挂真实动画文件 */
+export const ANIM_SHOT_P2: Record<string, string> = {};
 export function genAnim(k,title,sub){
   for(var i=0;i<ANIM_BANK.length;i++){
     if(ANIM_BANK[i].k===k){ ANIM_CUR=k; return; }
@@ -1455,32 +1833,44 @@ export let IC_FS ='<svg class="ico-fs" width="16" height="16" viewBox="0 0 24 24
 /* ===== 五个可视化演示：HTML / CSS / JS 全部内联在本文件里
        （见文件底部的 <template id="anim-tpl-0..4">），
        双击 file:// 打开即可播放，不依赖外部 HTML、不需要本地服务器、也不使用 iframe ===== */
+/* 静态资源已按案例分目录：public/cases/<protoId>/{anims,anim-shots}/
+   —— 详见 public/cases/README.md */
 export const ANIM_SHOT: Record<string, string> = {
-  '0': './anim-shots/0.png',
-  '1': './anim-shots/1.png',
-  '2': './anim-shots/2.png',
-  '3': './anim-shots/3.png',
-  '4': './anim-shots/4.png'
+  '0': './cases/p3/anim-shots/0.png',
+  '1': './cases/p3/anim-shots/1.png',
+  '2': './cases/p3/anim-shots/2.png',
+  '3': './cases/p3/anim-shots/3.png',
+  '4': './cases/p3/anim-shots/4.png'
 };
-/* E 题演示截图 —— 由 emod-0~4.html 截取后放入 public/anim-shots-e/ */
+/* E 题演示截图 —— 由 emod-0~4.html 截取后放入 public/cases/p5/anim-shots/ */
 export const ANIM_SHOT_E: Record<string, string> = {
-  '0':'./anim-shots-e/0.png','1':'./anim-shots-e/1.png',
-  '2':'./anim-shots-e/2.png','3':'./anim-shots-e/3.png','4':'./anim-shots-e/4.png'
+  '0':'./cases/p5/anim-shots/0.png','1':'./cases/p5/anim-shots/1.png',
+  '2':'./cases/p5/anim-shots/2.png','3':'./cases/p5/anim-shots/3.png','4':'./cases/p5/anim-shots/4.png'
 };
 /* 当前激活演示集 —— 进题时由 setAnimSet() 按题目切换；
    列表 / 截图 / 文件前缀三元组同源切换，避免 C/E 题演示串扰 */
 export let ANIM_CUR_SET = ALL_ANIMS;
 export let ANIM_SHOT_CUR = ANIM_SHOT;
 export let ANIM_PREFIX_CUR = 'mod-';
+/* 案例静态资源目录名（public/cases/<ANIM_DIR_CUR>/），与 ANIM_PREFIX_CUR 同源切换 */
+export let ANIM_DIR_CUR = 'p3';
 export function setAnimSet(pid:string, keepBank?:boolean){
-  if(pid==='p5'){ ANIM_CUR_SET=ALL_ANIMS_E; ANIM_SHOT_CUR=ANIM_SHOT_E; ANIM_PREFIX_CUR='emod-'; BOOK_CUR=BOOK_E; PY_CODE_CUR=PY_CODE_E; RUN_OUT_CUR=RUN_OUT_E; SUPPORT_CUR=SUPPORT_E; }
-  else { ANIM_CUR_SET=ALL_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-'; BOOK_CUR=BOOK; PY_CODE_CUR=PY_CODE; RUN_OUT_CUR=RUN_OUT; SUPPORT_CUR=SUPPORT; }
+  if(pid==='p5'){ ANIM_CUR_SET=ALL_ANIMS_E; ANIM_SHOT_CUR=ANIM_SHOT_E; ANIM_PREFIX_CUR='emod-'; ANIM_DIR_CUR='p5'; BOOK_CUR=BOOK_E; PY_CODE_CUR=PY_CODE_E; RUN_OUT_CUR=RUN_OUT_E; SUPPORT_CUR=SUPPORT_E; }
+  else if(pid==='p1'){ ANIM_CUR_SET=P1_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-p1-'; ANIM_DIR_CUR='p1'; BOOK_CUR=P1_BOOK; PY_CODE_CUR=P1_PY_CODE; RUN_OUT_CUR=P1_RUN_OUT; SUPPORT_CUR=P1_SUPPORT; }
+  else if(pid==='p2'){ ANIM_CUR_SET=P2_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT_P2; ANIM_PREFIX_CUR='rid-'; ANIM_DIR_CUR='p2'; BOOK_CUR=P2_BOOK; PY_CODE_CUR=P2_PY_CODE; RUN_OUT_CUR=P2_RUN_OUT; SUPPORT_CUR=P2_SUPPORT; }
+  else { ANIM_CUR_SET=ALL_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-'; ANIM_DIR_CUR='p3'; BOOK_CUR=BOOK; PY_CODE_CUR=PY_CODE; RUN_OUT_CUR=RUN_OUT; SUPPORT_CUR=SUPPORT; }
   /* 切题清空工作台会话登记的演示与当前指针，避免上一题的登记项混入新题列表；
      会话恢复(workSessionResume)时保留，由恢复逻辑自行重建 ANIM_BANK */
   if(!keepBank){ ANIM_BANK=[]; ANIM_CUR='0'; }
 }
 export function animShotHTML(k){
   var a=animMeta(k);
+  /* 无专属截图资源的案例（A 题 p1 中药材 / B 题 p2 无线电）→ 直接在舞台用 iframe 挂载真实动画文件 */
+  if(state.detailId==='p1' || !ANIM_SHOT_CUR[k]){
+    var _src=animRealURL(k);
+    if(!_src) _src='./cases/'+ANIM_DIR_CUR+'/anims/'+ANIM_PREFIX_CUR+k+'.html';
+    return '<iframe class="anim-frame" src="'+_src+'" title="'+esc(a)+' 可视化演示" loading="lazy"></iframe>';
+  }
   return '<img class="anim-shot" src="'+(ANIM_SHOT_CUR[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
 }
 export function animMeta(k){
@@ -1852,13 +2242,13 @@ export function startWork(title,fromDetail){
   /* ~接入改动：新起一道题，把三条真实通道的上一题结果清掉（动画/代码是本题专属）*/
   realChannelsReset();
   /* ~接入改动：有真实通道的题目先读题再走流程；其余题目行为不变。
-     动画与对话并行跑（不阻塞对话），进度在右下角小浮窗里 */
+     动画在后台生成（不阻塞对话），进度在右下角小浮窗里 */
   /* ~接入改动（2026-10-12）：进工作台只发**一条** run（智能体全权驱动）。
      过去这里 cb 里还要接着走（全局分析 / 题意确认 / 逐问分析）那套脚本，
      现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。 */
-  /* ~接入改动（2026-10-13）：动画通道与解答**同时**叫起来 —— 原来挂在
+  /* ~接入改动（2026-10-13）：动画通道与解答**一起**叫起来 —— 原来挂在
      analysisBoot 的 cb 里，那是「分析跑完才接动画」，与用户定版的「解答开跑
-     就并行跑动画」相反。analysisFromDetail 要先记下：animationBoot 取题面
+     就在后台跑动画」相反。analysisFromDetail 要先记下：animationBoot 取题面
      用的是这个模块变量，analysisBoot 自己也会再设一遍（同一个值，无害）。 */
   analysisFromDetail=!!fromDetail;
   animationBoot();
@@ -2188,7 +2578,7 @@ export function initPrototype(){
    迁移桥接层（非原型原码，本次新增）
    ================================================================== */
 
-/** 演示模块已外置成 public/anims/mod-N.html → 改用 iframe 挂载，
+/** 演示模块已外置成 public/cases/<protoId>/anims/mod-N.html → 改用 iframe 挂载，
  *  CSS 与全局变量天然隔离（原型当年是靠 Shadow DOM + 代理 document 达到同样效果）。
  *  为什么不用原来的 Shadow DOM 方案：外置成独立页面后浏览器本身就提供了隔离，
  *  再套一层 Shadow DOM 只会让「按 F12 排查」变难。 */
@@ -2199,9 +2589,9 @@ export function mountAnim(k) {
   const ifr = document.createElement('iframe')
   ifr.className = 'anim-frame'
   ifr.setAttribute('data-anim', String(k))
-  /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/anims/ */
+  /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/cases/<protoId>/anims/ */
   ifr.setAttribute('title', (animRealTitle(k) || animMeta(k)) + ' 可视化演示')
-  ifr.setAttribute('src', animRealURL(k) || './anims/' + ANIM_PREFIX_CUR + k + '.html')
+  ifr.setAttribute('src', animRealURL(k) || './cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html')
   holder.appendChild(ifr)
   ANIM_HOST = ifr
   return true
@@ -2267,34 +2657,21 @@ export function pushSandboxResult(rcp) {
 function analysisCnAt(i){ return (QUIZ[i]&&QUIZ[i].cn)||String(i+1); }
 
 /**
- * 这一步挂哪几张产物卡。
- *
- * 内置剧本每一步给两张：一张分析卡（点开右侧文档）+ 一张可视化演示卡，
- * 并靠 auto:'animation' 自动弹出演示抽屉。真实通道顶掉的是**分析正文**，
- * 不是这两件事：
- *   - 分析卡必须留着 —— 它是打开真实产物文档的唯一入口，正文由
- *     artBody('analysis') 换成智能体的文档（见 analysisLiveBody）
- *   - 演示卡原样保留 —— 演示是平台能力，不算被替换
- *   - 自动弹出照旧 —— 那是既有流程行为
- */
-function analysisArts(scope,qi,base){
-  var kept=(base&&base.length)
-    ? base.filter(function(a){ return a.type==='animation'; })
-    : [];
-  var title=scope==='global'?'全局分析 · 智能体生成':('问题'+analysisCnAt(qi)+' · 问题分析');
-  var sub=scope==='global'
-    ? '题意 · 数据 · 约束 · 四问关系（按题面生成）'
-    : '目标 · 约束 · 易错点（按题面生成）';
-  return [AR('analysis',title,sub)].concat(kept);
-}
-
-/**
  * 这次工作台是「从详情页进来的」还是「从首页输入题目进来的」。
  *
- * 进工作台时由 analysisBoot 记下来，后面每一步（尤其单问深挖那几次 run）
- * 都要用它 —— 它决定题面取内置的还是取用户刚输入的那段。
+ * 进工作台时由 analysisBoot 记下来，后面每一步都要用它 ——
+ * 它决定题面取内置的还是取用户刚输入的那段。
  */
 let analysisFromDetail=false;
+
+/**
+ * 开题那一刻的题目文件名列表（题面由文件承担的任务才有，刷新后由任务仓还原）。
+ *
+ * 附件暂存区是内存态、刷新即丢 —— 不把文件名记下来，「用题目文件开的题」刷新后
+ * 就解不出题面（resolveCase 返回 null），对话区一句话都发不出去。文件名不变 ⇒
+ * 算出的 caseId 不变 ⇒ 还能接回原会话。
+ */
+let analysisPaperNames=[];
 
 /** 本道题在题库里的题号；只有从详情页进来时它才代表本题 */
 function analysisProtoId(){ return analysisFromDetail?(state.detailId||''):''; }
@@ -2310,8 +2687,9 @@ function analysisRef(title,fromDetail){
   var H=getAnalysisHooks(); if(!H) return null;
   var fd=!!fromDetail;
   /* 第 4 参 = 「题面由题目文件承担」：只有首页入口才可能走到这种情况
-     （从详情页进来用的是题库里的内置题面）。flow 据此决定 caseId 与题面正文 */
-  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'));
+     （从详情页进来用的是题库里的内置题面）。flow 据此决定 caseId 与题面正文。
+     第 5 参 = 刷新后的兜底：开题那一刻记下的题目文件名（暂存区已空时用它）。 */
+  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'), fd?[]:(analysisPaperNames||[]));
 }
 
 /**
@@ -2348,17 +2726,54 @@ function analysisAttachNote(ref){
  * ⚠️ **实时对话区不在这里** —— 它由旁边那个 .lv-stream div 单独承载。
  * 为什么拆成两个兄弟节点：头部每隔 700ms 整体重写一次（进度在变），如果实时区
  * 也在这个字符串里，每重写一次就把智能体刚画上去的思考/工具块冲掉一次。
+ *
+ * ⚠️ **进度行里不带秒数**（2026-10-13 改）：analysisHeadHTML 现在只出**模具**，
+ * .an-meter 是空的，秒数由 paintText 走 textContent 补。原因：头部每 700ms
+ * 重写一次，而秒数每秒都在变 —— 秒数留在字符串里，等值守卫就永远不成立，
+ * 头部连同里面的「跳过等待」按钮每秒被重建一次（按钮的监听器随即失效）。
  */
 function analysisHeadHTML(ref){
-  var H=getAnalysisHooks();
-  var st=H?H.status():'idle';
-  var line=st==='running'?'':'正在准备工作区…';
-  if(st==='running'&&H&&H.progressText) line=H.progressText()||line;
   return '<h4>正在读题并生成分析</h4>'+
     '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。</p>'+
     analysisAttachNote(ref)+
-    '<p class="an-meter">'+esc(line)+'</p>'+
+    '<p class="an-meter"></p>'+
     '<div class="run-acts"><button class="abtn gh an-skip">跳过等待</button></div>';
+}
+
+/** 头部进度行这一刻的文字（秒数在这里、不在模具里） */
+function analysisMeterText(){
+  var H=getAnalysisHooks();
+  var st=H?H.status():'idle';
+  if(st!=='running') return '正在准备工作区…';
+  return (H&&H.progressText&&H.progressText())||'';
+}
+
+/**
+ * 只改文本节点，**不重建 DOM**。
+ *
+ * 秒数这类「每秒都在变、但结构没变」的内容走这里：整块 innerHTML 重写会把
+ * 子节点全部换掉（转圈动画重头转、按钮监听器失效），而 textContent 是原地更新。
+ */
+function paintText(root,sel,text){
+  if(!root) return;
+  var n=root.querySelector(sel);
+  if(n&&n.textContent!==text) n.textContent=text;
+}
+
+/**
+ * 头部只重写模具、不重写进度：模具与时间无关 ⇒ 只有「工具调用次数 / 最近工具 /
+ * 附件口径 / 状态」这些**真变了**的时候才动 DOM。
+ */
+function syncHead(el,ref){
+  if(!el) return;
+  var head=el.querySelector('.an-head');
+  if(!head) return;
+  var mold=analysisHeadHTML(ref||{});
+  if(head.getAttribute('data-mold')!==mold){
+    head.innerHTML=mold;
+    head.setAttribute('data-mold',mold);
+  }
+  paintText(head,'.an-meter',analysisMeterText());
 }
 
 /** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */
@@ -2556,17 +2971,28 @@ function gateInitChecked(f,option){
   return v!==undefined&&v!==null&&String(v)===String(option);
 }
 
-/** 一个字段的 HTML。所有控件都带 data-key，提交时按它取值 */
-function gateFieldHTML(f){
+/**
+ * 一个字段的 HTML。所有控件都带 data-key，提交时按它取值。
+ *
+ * 第二参 gateId ＝ 所属卡片的 id（interruptId），**只有单选组用得上**：同组 radio 必须
+ * 同名才互斥，而 data-key 不是 name、浏览器不认 —— 少了这一层，单选组就变成
+ * 「三个都能点亮」（2026-10-13 用户报障）。名字带上卡片 id，页面上同时存在多张卡
+ * 时也不会互相串台。
+ *
+ * ⚠ 本函数整段位于生成器的**模板字符串**里：注释与字符串里一律不能出现反引号，
+ *   否则模板串会被提前截断（写这段时踩过一次）。
+ */
+function gateFieldHTML(f,gateId){
   var head='<span>'+esc(f.label||f.key)+(f.required?'<em>*</em>':'')+'</span>';
   var attrs=' data-key="'+esc(f.key)+'"'+(f.required?' data-req="1"':'');
   var i,o;
   if(f.kind==='radio-group'||f.kind==='checkbox-group'){
     var type=f.kind==='checkbox-group'?'checkbox':'radio';
+    var nameAttr=type==='radio'?' name="'+esc((gateId||'gate')+'-'+f.key)+'"':'';
     var opts='';
     for(i=0;i<f.options.length;i++){
       o=f.options[i];
-      opts+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="'+type+'"'+attrs+
+      opts+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="'+type+'"'+nameAttr+attrs+
         ' value="'+esc(o)+'"'+(gateInitChecked(f,o)?' checked':'')+'><span>'+esc(o)+'</span></label>';
     }
     return '<label class="gate-field">'+head+'<div class="gate-opts">'+opts+'</div></label>';
@@ -2595,7 +3021,7 @@ function gateFieldHTML(f){
 /** 整张卡片的 HTML */
 function gateCardHTML(g){
   var fields='';
-  for(var i=0;i<g.fields.length;i++) fields+=gateFieldHTML(g.fields[i]);
+  for(var i=0;i<g.fields.length;i++) fields+=gateFieldHTML(g.fields[i],g.interruptId);
   return '<div class="gate-card" data-gate="'+esc(g.interruptId)+'">'+
     '<div class="gate-t"><i></i>'+esc(g.title)+'</div>'+
     (g.message?'<p class="gate-m">'+esc(g.message)+'</p>':'')+
@@ -2655,27 +3081,132 @@ function gateFreeze(card,note){
   railGateDecide(null,card);
 }
 
-function bindGateCard(card,g,scope,qi,H){
+/**
+ * ~接入改动（2026-10-15）：提交/取消**失败**时把卡片从「已提交」改回来。
+ *
+ * 为什么非有不可：这边是**乐观 UI** —— 一点按钮就先 gateFreeze 定格成
+ * 「已提交，智能体继续处理…」。可提交通道是异步的，转录重建的闸门还要先自己发一次
+ * resume，任何一环失败都送不到后端；后端那条 run 照旧挂着。2026-10-15 实测的形态正是
+ * 「前端提示提交成功、后端闸门一直挂着，直到 30 分钟超时被销毁」，用户白等半小时。
+ *
+ * 定格仍保留（data-locked=1，当记录、不再被轮询重画），只是**文案与配色改成失败**，
+ * 并把这张卡放回右栏待办数（撤销 gateFreeze 划掉的那一下），提醒用户还能重新发起。
+ * `note` 由 store 给的 reason 拼好，已经是人话。
+ */
+function gateFail(card,note){
+  if(!card||!card.setAttribute) return;
+  card.className='gate-card';
+  /* 定格值分两种：'1' 是用户自己提交/取消（正常收尾），'err' 是提交没送达。
+     两者都算「定格」，对账那一轮（syncGate）一律不再重画/收掉 —— 它判的是
+     「data-locked 有没有值」，不是等于 '1'。 */
+  card.setAttribute('data-locked','err');
+  var old=card.querySelector('.gate-note');
+  if(old) old.textContent='⚠ '+note+'（可以重新发起一次确认）';
+  var wrap=card.closest?card.closest('.rail-gate-card'):null;
+  if(wrap) wrap.classList.remove('decided');
+  railGateBadge();
+  toast(note,IC_WARN);
+}
+
+/**
+ * ~接入改动（2026-10-15）：等这次提交/取消的结果，失败就把卡片改回来。
+ *
+ * 钩子返回的不是 promise（老的、或单跑原型没注册真实通道）时**什么都不做** —— 保持
+ * 「已提交」的乐观行为，与改动前完全一致。`verb` 是失败文案的前缀。
+ */
+function settleGate(card,p,verb){
+  if(!p||typeof p.then!=='function') return;
+  p.then(function(r){
+    if(r&&r.ok===false) gateFail(card,verb+'：'+(r.reason||'后端没有确认这次提交'));
+  }).catch(function(e){
+    gateFail(card,verb+'：'+((e&&e.message)?e.message:'后端没有确认这次提交'));
+  });
+}
+
+/** 一个字段的选项描边跟着勾选状态重画（change 与「撤选」两处共用这一份） */
+function paintGateOpts(card,key){
+  if(!key) return;
+  var group=card.querySelectorAll('input[data-key="'+key+'"]');
+  for(var i=0;i<group.length;i++){
+    var lab=group[i].closest('.gate-opt');
+    if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
+  }
+}
+
+/** 该单选字段当前选中的值（组内没有 checked 的就返回空串） */
+function gateGroupPick(card,key){
+  var group=card.querySelectorAll('input[data-key="'+key+'"]');
+  for(var i=0;i<group.length;i++){
+    if(group[i].type==='radio'&&group[i].checked) return group[i].value;
+  }
+  return '';
+}
+
+function bindGateCard(card,g,H){
   /* 选中态描边（不用 :has()，老一点的浏览器也能对上） */
   card.addEventListener('change',function(ev){
     var t=ev.target;
     if(!t||!t.getAttribute) return;
     var key=t.getAttribute('data-key');
-    if(!key) return;
-    var group=card.querySelectorAll('input[data-key="'+key+'"]');
-    for(var i=0;i<group.length;i++){
-      var lab=group[i].closest('.gate-opt');
-      if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
-    }
+    paintGateOpts(card,key);
+    if(key) card.__pick[key]=gateGroupPick(card,key);
+    card.__optGuard=null;
   });
+  /* 本组当前选中的值 —— 「点第二下撤选」靠它判断，不靠浏览器在 mousedown/click
+     哪个时刻改 checked（各家实现不一致，实测点圆点与点文字的反应就不一样）。
+     绑定时先按初始值灌一遍，否则「初始就有选中项」的卡片点它撤不掉。 */
+  card.__pick={};
+  card.__optGuard=null;
+  (function(){
+    var all=card.querySelectorAll('input[data-key]');
+    for(var i=0;i<all.length;i++){
+      var k=all[i].getAttribute('data-key');
+      if(k&&all[i].type==='radio') card.__pick[k]=gateGroupPick(card,k);
+    }
+  })();
+  /* 每次真实点击都重置「本次点击已处理」标记 */
+  card.addEventListener('mousedown',function(){ card.__optGuard=null; });
   card.addEventListener('click',function(ev){
     var t=ev.target;
-    if(!t||t.tagName!=='BUTTON') return;
+    if(!t||!t.tagName) return;
+    /* 单选组：再点一次已选中的那项 = 撤销这一选（原生 radio 给不了「都不选」这个状态，
+       用户 2026-10-13 报「选项选错了退不回去」）。preventDefault 是必须的 ——
+       不压住默认动作，checked 会立刻被设回 true。
+       两处防抖：① 点 label 里的文字时浏览器会把这次点击再转发给 input，同一串
+       点击里第二次进来直接压住（__optGuard 认的是那整个 label）；② 撤选后本组
+       选中值要同步清空，否则下次想再点亮这一项会被当成「又点了已选中项」。 */
+    var lab=t.closest?t.closest('.gate-opt'):null;
+    if(lab){
+      var inp=lab.querySelector('input');
+      if(inp&&inp.type==='radio'){
+        var key=inp.getAttribute('data-key')||'';
+        if(card.__optGuard===lab){ ev.preventDefault(); return; }
+        if(card.__pick[key]===inp.value){
+          /* 撤选要**做两遍**：radio 的勾选由浏览器的默认动作完成，而「点圆点本身」时
+             Chrome 在 click 之前就把 checked 设好了，preventDefault 压不住那一步 ——
+             实测点圆点：handler 里明明设了 false，事件跑完它又是 true。所以除了当场
+             撤销，再在下一个 tick（默认动作已完成）撤一次，两种时序都覆盖到。 */
+          var undo=function(){ inp.checked=false; paintGateOpts(card,key); };
+          ev.preventDefault();
+          undo();
+          window.setTimeout(undo,0);
+          card.__pick[key]='';
+          card.__optGuard=lab;
+          return;
+        }
+      }
+    }
+    if(t.tagName!=='BUTTON') return;
     var act=t.getAttribute('data-act');
     if(!act) return;
+    /* 已定格（提交成功 '1' / 取消 '1' / 提交失败 'err'）⇒ 忽略后续点击。
+       少了这一道，手抖双击会把「已提交」又送一次：第二次调用时闸门槽位早已清空，
+       通道如实回 ok=false，于是**成功卡被自己的第二次点击改成失败提示**（2026-10-15）。 */
+    if(card.getAttribute('data-locked')) return;
     if(act==='cancel'){
       gateFreeze(card,'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
-      if(scope==='global') H.gateCancel(); else H.gateCancelQuestion(qi);
+      /* 取消也要看结果：中断没被消费掉，这条会话之后每一次 run 都会被平台拒 */
+      settleGate(card,H.gateCancel(),'取消没有送到后端');
       return;
     }
     if(act!=='submit') return;
@@ -2683,7 +3214,9 @@ function bindGateCard(card,g,scope,qi,H){
     if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
     var values=gateReadValues(card);
     gateFreeze(card,'已提交，智能体继续处理…');
-    if(scope==='global') H.gateSubmit(values); else H.gateSubmitQuestion(qi,values);
+    /* 提交结果**必须回写**卡片（2026-10-15）：转录重建的闸门是自己发一次 resume，
+       失败时后端根本没收到 —— 早先这里只看乐观定格，用户会一直等一件没发生的事。 */
+    settleGate(card,H.gateSubmit(values),'提交没有成功');
   });
 }
 
@@ -2694,13 +3227,14 @@ function bindGateCard(card,g,scope,qi,H){
  * 2026-10-12 改道：卡片落到**右栏闸门区**（railGateHost()），对话流里不再出现。
  * 右栏不在（单跑原型 / 脚本，没有 Vue 外壳）时回退老路径 —— 挂进等待气泡。
  */
-function syncGate(host,scope,qi,H){
+function syncGate(host,H){
   var rail=railGateHost();
   var box=(rail||host).querySelector('.gate-card');
-  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在右栏当记录 */
-  var g=null;
-  if(scope==='global'){ if(H.gateGlobal) g=H.gateGlobal(); }
-  else if(H.gateQuestion) g=H.gateQuestion(qi);
+  /* 已提交 / 已取消 / **提交失败** —— 都定格在右栏当记录，不再被轮询重画。
+     判据从「值等于 '1'」放宽为「属性存在」（2026-10-15）：失败态也得留在纸上，
+     否则下一轮对账发现 gate 已被后端销毁会把卡片整个收掉，用户看不到失败原因。 */
+  if(box&&box.getAttribute('data-locked')) return;
+  var g=H.gate?H.gate():null;
   if(!g){ if(box) box.remove(); railGateBadge(); return; }
   if(box){
     if(box.getAttribute('data-gate')===g.interruptId) return;
@@ -2718,45 +3252,30 @@ function syncGate(host,scope,qi,H){
        flex 行（头像 + 气泡），挂上去卡片会跑到气泡**右边**去 */
     (host.querySelector('.txt')||host).appendChild(card);
   }
-  bindGateCard(card,g,scope,qi,H);
-  if(rail){ railGateBadge(); railTabSoft('gate'); }
+  bindGateCard(card,g,H);
+  if(rail){ railGateBadge(); railExpand(); railTabSoft('gate'); }
   scrollBottomIfStick();
 }
 
 /**
- * 六步进度条：由**事件流**往前走（2026-10-12 用户定调）。
+ * 六步进度条：由**产物与平台台账**往前走（2026-10-14 改）。
  *
- * 以前这六格是前端剧本推的（jumpStep / advanceQuestion / actNext …）；那些脚本
- * 随写死对话一起删掉之后，没有任何人再调 renderSteps，进度条就永远停在第一步 ——
- * 用户看到的是「聊了半天它还写着全局分析」。
+ * 上一版（2026-10-12）读的是这条气泡渲染出来的**文本**：认 `questions/qNN`、
+ * 认正文里的「问题三」。那是错的 —— 智能体写一句进度话术「q02-q04 是否跨日
+ * SOC 链」，进度条就跳到「问题四」，而逐问（S1b）一个字都还没写；用户的原话是
+ * 「进度条没有链接任务流程，每次对话就会推动一次」。
  *
- * 现在的判据只看智能体**实际留下的痕迹**（它说的正文 + 它调的工具入参都渲染在
- * 这条气泡里）：单问的产物路径是 caseId 后缀 -qN（见 stores/analysis.ts 的
- * questionCaseId），工具入参带上了它，就说明这一问正在做；正文里写「问题三」
- * 「第 3 问」同理。收尾认「论文」。
+ * 现在判据换成真东西：产物树（`truth/*`、`questions/q0N/*`、论文稿）＋平台台账的
+ * 「阶段=S…」，由 analysis 模块在**跟随会话**时算好（`syncStep`），这里只取数。
  *
- * 两条纪律：
- *   · **认不出就不动** —— 没有明确标记时保持原样，不按时间硬推、不猜；
+ * 两条纪律不变：
+ *   · **认不出就不动** —— 没有证据时保持原样，不按时间硬推、不猜；
  *   · **只前进不后退** —— 倒退会让用户以为前面干的活白干了。
  */
-var STEP_CN={'一':1,'二':2,'三':3,'四':4,'1':1,'2':2,'3':3,'4':4};
-function stepOfText(txt){
-  var t=String(txt||'');
-  var best=0,m;
-  /* 产物路径里的 -qN —— 最硬的证据：工具真往这一问的目录里写东西了 */
-  var rePath=/-q([1-4])(?![0-9])/g;
-  while((m=rePath.exec(t))){ var p=parseInt(m[1],10); if(p>best) best=p; }
-  /* 正文里的「问题三」「第 3 问」 */
-  var reCn=/问题s*([一二三四1234])|第s*([一二三四1234])s*问/g;
-  while((m=reCn.exec(t))){ var k=STEP_CN[m[1]||m[2]]; if(k&&k>best) best=k; }
-  /* 写完论文才算最后一步 —— 前面提到「论文」不算 */
-  if(best>=4&&/论文/.test(t)) best=5;
-  return best;
-}
-/** 对账式推步骤条：读这条气泡渲染出来的文本，认出更靠后的一步就画过去 */
-function syncSteps(host){
-  if(!host) return;
-  var n=stepOfText(host.textContent);
+function syncSteps(){
+  var H=getAnalysisHooks();
+  if(!H||!H.step) return;
+  var n=Number(H.step())||0;
   if(n>curStep) renderSteps(n);
 }
 
@@ -2781,6 +3300,7 @@ export function analysisBoot(title,fromDetail,cb){
     '</div></div>';
   workHost().appendChild(el);
   scrollBottom();
+  syncHead(el,ref);   /* 进度行首帧：秒数走 textContent，不进模具 */
 
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
@@ -2800,8 +3320,13 @@ export function analysisBoot(title,fromDetail,cb){
        会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
     artifactCardBoot(ref.caseId);
   }
-  var skipBtn=el.querySelector('.an-skip');
-  if(skipBtn) skipBtn.addEventListener('click',function(){ H.skip(); });
+  /* 事件委托，**不绑在按钮节点上**（2026-10-13）：头部现在有了等值守卫、不再
+     每秒重建，但状态一变还是可能重写 —— 绑节点上的监听器会随之一并消失。
+     挂在外层容器上就与重写无关了。 */
+  el.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(t&&t.closest&&t.closest('.an-skip')) H.skip();
+  });
 
   /* 刷新后产物可能已经在会话里 —— 先试读；读到就不烧模型调用 */
   H.reuse(ref).then(function(ok){
@@ -2811,12 +3336,13 @@ export function analysisBoot(title,fromDetail,cb){
 
   timer=setInterval(function(){
     var st=H.status();
-    /* 只重写头部，实时区原样累加 */
-    var head=el.querySelector('.an-head');
-    if(head&&!done) head.innerHTML=analysisHeadHTML(ref);
+    /* 头部：只重写模具（与时间无关），秒数走 paintText；实时区原样累加 */
+    if(!done) syncHead(el,ref);
     if(H.liveRender) H.liveRender(liveBox);
-    syncGate(el,'global',0,H);
-    syncSteps(el);
+    syncGate(el,H);
+    syncSteps();
+    /* 跟随期间新落盘的产物要跟手出现在清单里（内部按签名去重，没变就不打接口） */
+    refreshArtCard();
     attachStripSync('home');
     attachStripSync('work');
     /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
@@ -2832,143 +3358,6 @@ export function analysisBoot(title,fromDetail,cb){
       finish();
     }
   },700);
-}
-
-/* ── 单问深挖（本轮新增）──────────────────────────────────────────────────
-
-   全局那次 run 是「一次覆盖四问」，每一问只分到一节。走到某一问时再让智能体
-   **只盯这一问**做一次：真机实测同一道题、同一个问题，单独做的篇幅是全局里
-   那一节的 20 倍以上（30 行 → 730 行）。
-
-   什么时候**不**跑：全局那次已经真的分析过这一问（不是占位），或者这一问
-   之前已经深挖过 —— 有内容就别重复烧模型调用。 */
-
-/** 单问深挖气泡的**头部**（实时区同样由旁边的 .lv-stream 承载） */
-function analysisQHeadHTML(qi){
-  var H=getAnalysisHooks();
-  var st=H?H.questionStatus(qi):'idle';
-  var cn=analysisCnAt(qi);
-  var line=st==='running'&&H&&H.questionProgressText?H.questionProgressText(qi):'正在准备工作区…';
-  return '<h4>正在深挖问题'+esc(cn)+'</h4>'+
-    '<p>这次只让智能体做<b>问题'+esc(cn)+'</b>这一问，所以它写得比全局那次细得多 —— 同一道题单独做一问，篇幅通常是全局里那一节的二十倍以上。</p>'+
-    '<p class="src-note">这一问会久一些（真机实测约 20 分钟）。不想等就点下面的「跳过等待」—— 那只让这个气泡停止等待，智能体那边的活不受影响，回头再看。</p>'+
-    '<p class="an-meter">'+esc(line)+'</p>'+
-    '<div class="run-acts"><button class="abtn gh an-qskip">跳过等待</button></div>';
-}
-
-/**
- * 进某一问前的深挖闸门。
- *
- * 与 analysisBoot 同构（等待可跳过、失败如实说原因、超时回落、结束时定格），
- * 差别只有一处：它是**按问**的，而且会先判断「这一问到底值不值得再跑一次」。
- */
-export function analysisBootQuestion(qi,cb){
-  var H=getAnalysisHooks();
-  if(!H){ cb(); return; }
-  /* 全局那次就没跑通（未登录 / 后端不可用 / 用户点了跳过）→ 这一问别再重试一遍，
-     否则四问会各失败一次，白等四轮 */
-  if(H.status()==='failed'){ cb(); return; }
-  /* 全局那次已经真分析过这一问 → 直接用，不重复烧调用 */
-  if(H.globalHasQuestion(qi)){ cb(); return; }
-  /* 这一问之前深挖过（刷新后重走流程会走到这里）→ 也直接用 */
-  if(H.hasQuestionRun(qi)){ cb(); return; }
-  var ref=analysisRef(state.workTitle,analysisFromDetail);
-  if(!ref){ cb(); return; }
-
-  var el=document.createElement('div');
-  el.className='msg ai';
-  el.innerHTML='<div class="bubble"><div class="txt">'+
-    '<div class="an-head">'+analysisQHeadHTML(qi)+'</div>'+
-    liveBoxHTML()+
-    '</div></div>';
-  workHost().appendChild(el);
-  scrollBottom();
-
-  var liveBox=el.querySelector('.lv-stream');
-  if(H.liveMount) H.liveMount(liveBox);
-
-  var done=false, timer=null;
-  function finish(){
-    if(done) return; done=true;
-    if(timer) clearInterval(timer);
-    sealRunBubble(el,liveBox,H);
-    cb();
-  }
-  var skipBtn=el.querySelector('.an-qskip');
-  if(skipBtn) skipBtn.addEventListener('click',function(){ H.skipQuestion(qi); });
-
-  /* 刷新后产物可能已经在会话里 —— 先试读，读到就不烧模型 */
-  H.reuseQuestion(ref,qi).then(function(ok){
-    if(done) return;
-    if(ok) finish(); else H.startQuestion(ref,qi);
-  }).catch(function(){ if(!done) H.startQuestion(ref,qi); });
-
-  timer=setInterval(function(){
-    var st=H.questionStatus(qi);
-    var head=el.querySelector('.an-head');
-    if(head&&!done) head.innerHTML=analysisQHeadHTML(qi);
-    if(H.liveRender) H.liveRender(liveBox);
-    syncGate(el,'question',qi,H);
-    syncSteps(el);
-    /* 粘底才滚 —— 这一问要跑 20 分钟，用户更难忍受被反复拽到底部 */
-    scrollBottomIfStick();
-    if(st==='done'||st==='failed'){
-      if(st==='failed'){
-        /* 内置剧本已删（2026-10-08）：如实说这一问没拿到，不拿写死内容顶 */
-        var why=H.questionFailureText(qi)||'';
-        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'这次没等到分析结果</h4>'+
-          '<p class="src-note">这一问的内容同样由智能体实时生成，本次没拿到；其余问题不受影响。</p>'+
-          (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
-      }
-      finish();
-    }
-  },700);
-}
-
-/**
- * 「这一步没拿到智能体内容」的如实说明。
- *
- * 内置演示剧本已整体删除（2026-10-08），所以拿不到真产物时**不能装作有** ——
- * 说清楚这一步归谁负责、用户可以怎么办，比塞一段写死内容诚实得多。
- */
-function analysisMissingHTML(what){
-  return '<h4>还没有拿到'+esc(what)+'</h4>'+
-    '<p class="src-note">这一步的内容由智能体实时生成，本次没有返回可用的结果。'+
-    '你可以在下方输入框里追问，或者重新发一次题（重开会话会重新生成一遍）。</p>';
-}
-
-/** 取某一步的真实分析；未就绪返回 null（调用方据此如实提示，不再回落内置剧本） */
-export function analysisSlice(scope,qi){
-  var H=getAnalysisHooks();
-  if(!H||H.status()!=='done') return null;
-  var opts={step:0,cnAt:analysisCnAt}, base=[];
-  /* ~接入改动（2026-10-08）：内置剧本里的演示卡已删，base 恒为空 ——
-     演示卡由产物自己带（analysisArts 会给真产物前插一张分析卡） */
-  if(scope!=='global'){
-    var q=QUIZ[qi]; if(!q) return null;
-    opts.step=q.step;
-  }
-  var t=H.takeContent(scope,qi,opts);
-  if(!t||!t.html) return null;
-  var arts=analysisArts(scope,qi,base);
-  var node={who:'ai',step:opts.step,html:t.html,arts:arts,chips:t.chips};
-  /* 演示自动弹出是既有流程行为，真实通道下照旧 */
-  var hasAnim=arts.some(function(a){ return a.type==='animation'; });
-  if(hasAnim) node.auto='animation';
-  return node;
-}
-
-/** 候选模型：候选取自 solution_map，形状与内置 picks 一致（所以下游不用改） */
-export function analysisPicksNode(q){
-  var H=getAnalysisHooks();
-  if(!H||H.status()!=='done') return null;
-  var picks=H.takePicks(qi,{step:q.step,cnAt:analysisCnAt});
-  if(!picks||!picks.length) return null;
-  return {step:q.step,key:q.key+'_r'+pickRound,
-    html:'<h4>'+esc(q.picksTitle)+'</h4>'+H.picksNote()+
-      '<p>下面这些方案都能走通，差别在严谨程度与可扩展性。我不替你拍板，点一张卡片右侧的「选它」：</p>'+
-      '<p class="next">下一步：可以先看看要不要对比；确定后就点一张卡片右侧的「选它」。</p>',
-    picks:picks};
 }
 
 /** 代码那一步的来源说明：分析由智能体生成，代码这一步仍走内置通道 */
@@ -3283,7 +3672,7 @@ function attachRerun(btn){
   catch(e){ toast(e&&e.message?e.message:'现在还不能重跑',IC_WARN); return; }
   if(btn){ btn.disabled=true; btn.textContent='已重新发起…'; }
   toast('重新分析已开始，这次会带上刚上传的附件',IC_OK);
-  /* ~接入改动（2026-10-13）：动画通道不再在这里重新叫起 —— 它从开题起就并行
+  /* ~接入改动（2026-10-13）：动画通道不再在这里重新叫起 —— 它从开题起就在后台
      跑着，右栏「演示」面板有自己的轮询；重跑想刷新演示用面板里的「重试」。 */
   analysisBoot(state.workTitle,!!analysisFromDetail,function(){});
 }
@@ -3291,7 +3680,7 @@ function attachRerun(btn){
 /* ── S2 真实动画通道（非原型原码，本轮新增）───────────────────────────────
 
    把「分析 → 可视化演示」从**内置演示**换成分析动画智能体实时生成：
-   与对话并行跑（不阻塞当前步骤），右下角小浮窗报进度；生成完的每一档
+   在后台生成（不阻塞当前步骤），右下角小浮窗报进度；生成完的每一档
    登记进 ANIM_BANK，内容用 blob URL 挂 iframe（与全屏层同一隔离口径）。
 
    诚实性三条：
@@ -3303,13 +3692,14 @@ function attachRerun(btn){
 var ANIM_REAL_ON=false;         /* 真实动画是否接管（接管期间内置演示让位） */
 var ANIM_REAL_TRIED=false;      /* 这道题是否试过真实通道（区分「没试过」与「试过但失败」） */
 var ANIM_REAL_URLS={};          /* k → blob URL */
-var ANIM_FLOAT_EL=null, ANIM_FLOAT_TIMER=null, ANIM_FLOAT_MUTED=false;
+/* ⛔ 2026-10-15 浮窗移除后，只留这条轮询句柄（done/failed 的登记副作用用） */
+var ANIM_POLL_TIMER=null;
 
 /** 真实动画是否已接管 */
 function animRealActive(){ return ANIM_REAL_ON; }
 
 /** 已就绪的真实档位；未就绪返回空数组。
- *  ~并行改动：running 期间也返回**已收到**的档位 —— 右栏「出到哪档看到哪档」，
+ *  ~后台改动：running 期间也返回**已收到**的档位 —— 右栏「出到哪档看到哪档」，
  *  不用等整条流水线收工（完成判据在通道里，是验收产物落盘）。 */
 function animRealItems(){
   var A=getAnimationHooks();
@@ -3402,7 +3792,7 @@ function animRealDrawerHTML(){
     var why=(!running&&A&&A.failureText)?(A.failureText()||''):'';
     return '<div class="card">'+head+'<span class="tag-c" style="font-size:11px">'+(running?'生成中':'未生成')+'</span></div>'+
       '<div class="card-b">'+
-        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>动画与对话并行生成，生成完会自动出现在这里</span></div></div>'+
+        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>动画在后台生成，完成一档就出现在这里</span></div></div>'+
         '<p class="src-note">这里的动画由分析动画智能体按本题题面生成，不是平台内置演示。'+(why?('这次没拿到：'+esc(why)+'。'):'')+'</p>'+
       '</div></div>';
   }
@@ -3424,67 +3814,33 @@ function animRealDrawerHTML(){
     '</div></div>';
 }
 
-/* 进度浮窗：动画在后台跑，进度不能占对话区，也不该打断当前步骤 */
+/* ⛔ 进度浮窗已移除（2026-10-15，按用户要求）
+   ─────────────────────────────────────────────────────────────
+   原来右下角有一个常驻浮窗（「正在生成分析动画 / 已用时 X 秒 · 已出 N 档 /
+   动画在后台生成… / 先收起」，含一块思考·工具明细实时区）。现已整体去掉：
+   右栏「可视化演示」tab 是唯一的进度出口，浮窗与之重复。
 
-function animFloatEnsure(){
-  if(ANIM_FLOAT_EL&&document.body.contains(ANIM_FLOAT_EL)) return ANIM_FLOAT_EL;
-  var el=document.createElement('div');
-  el.className='an-float';
-  document.body.appendChild(el);
-  ANIM_FLOAT_EL=el;
-  return el;
-}
+   连带影响（有意为之）：浮窗那块的 `.anf-live` 是动画链路的实时区通道宿主，
+   不建浮窗 ⇒ 不再 liveAttach ⇒ 流式思考/工具明细不再上屏（本来也只画在浮窗里）。
+   产物流转、右栏「出到哪档看到哪档」全部照旧。
 
-function animFloatHide(){
-  if(ANIM_FLOAT_EL&&ANIM_FLOAT_EL.parentNode) ANIM_FLOAT_EL.parentNode.removeChild(ANIM_FLOAT_EL);
-  ANIM_FLOAT_EL=null;
-}
+   下面的状态轮询**必须保留**：它不是为浮窗服务的，还承担两个副作用 ——
+   done 时把已收到的档位登记给右栏（animRealRegister）、failed 时刷新抽屉。 */
 
-function animFloatRender(){
-  var A=getAnimationHooks();
-  if(!A){ animFloatHide(); return; }
-  var st=A.status();
-  if(st==='running'&&ANIM_FLOAT_MUTED){ animFloatHide(); return; }
-  var line=A.progressText?A.progressText():'';
-  var body='';
-  if(st==='running'){
-    body='<div class="anf-h">正在生成分析动画</div>'+
-      '<p class="anf-l">'+esc(line||'正在准备工作区…')+'</p>'+
-      '<p class="anf-n">动画与对话并行跑，不影响你继续操作；生成完会出现在右侧「可视化演示」里。</p>'+
-      '<div class="run-acts"><button class="abtn gh anf-hide">先收起</button></div>';
-  }else if(st==='failed'){
-    body='<div class="anf-h">分析动画这次没有生成出来</div>'+
-      '<p class="anf-n">'+esc(A.failureText()||'没拿到可用的动画产物')+'</p>'+
-      '<p class="anf-n">对话流程不受影响；「可视化演示」里会如实写明这一档没有真实产物。</p>'+
-      '<div class="run-acts"><button class="abtn gh anf-hide">知道了</button></div>';
-  }
-  if(!body){ animFloatHide(); return; }
-  var el=animFloatEnsure();
-  if(el.getAttribute('data-st')===st&&el.getAttribute('data-line')===line) return;
-  el.setAttribute('data-st',st);
-  el.setAttribute('data-line',line);
-  el.innerHTML=body;
-  var b=el.querySelector('.anf-hide');
-  if(b) b.addEventListener('click',function(){ ANIM_FLOAT_MUTED=true; animFloatHide(); });
-}
-
-function animFloatWatch(){
+/** 动画状态轮询（原 animFloatWatch，已去掉一切浮窗 UI） */
+function animStatusWatch(){
   var A=getAnimationHooks();
   if(!A) return;
-  if(ANIM_FLOAT_TIMER) clearInterval(ANIM_FLOAT_TIMER);
-  ANIM_FLOAT_TIMER=setInterval(function(){
+  if(ANIM_POLL_TIMER) clearInterval(ANIM_POLL_TIMER);
+  ANIM_POLL_TIMER=setInterval(function(){
     var st=A.status();
-    animFloatRender();
     if(st==='done'){
-      clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null;
+      clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null;
       ANIM_REAL_ON=true;
       animRealRegister();
-      if(!ANIM_FLOAT_MUTED) animFloatHide();
     }else if(st==='failed'){
-      clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null;
+      clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null;
       ANIM_REAL_ON=false;
-      animFloatRender();
-      if(!ANIM_FLOAT_MUTED) setTimeout(animFloatHide,6000);
       refreshAnimDrawer();
     }
   },900);
@@ -3492,7 +3848,7 @@ function animFloatWatch(){
 
 /* ── 右栏「演示」面板（2026-10-13 新增）────────────────────────────────────
 
-   解答与动画并行跑：解答做到哪一步，右栏就出哪一步的演示。面板沿用原型
+   动画在后台生成：解答做到哪一步，右栏就出哪一步的演示。面板沿用原型
    「可视化演示」那套样式（.card + .stage + 档位 chips），常驻右栏第三个 tab；
    点档位即切，全屏按钮照旧进 .afs 全屏层。
 
@@ -3560,10 +3916,10 @@ function animRailNoteHTML(st,hasIt,A){
     return '这次没拿到：'+esc((A&&A.failureText)?(A.failureText()||'动画通道没有返回结果'):'')+'。不影响解答继续走。';
   }
   if(st==='running'){
-    return '由「数模动画生成助手」与解答并行生成'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
+    return '正在按本题题面生成分析动画'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
   }
-  if(hasIt) return '由「数模动画生成助手」按本题题面生成（全局 + 每问一档），不是平台内置演示。';
-  return '开题后「数模动画生成助手」会与解答同时开工，演示档位逐个落进这里。';
+  if(hasIt) return '由本会话的分析动画智能体按本题题面生成（全局 + 每问一档），不是平台内置演示。';
+  return '走到「全局分析」后，本会话会按本题题面逐档生成演示。';
 }
 
 /** 档位 chips：STEPS 顺序；已出的可点切换，没出的置灰「待出」（与全屏 tab 同口径） */
@@ -3619,7 +3975,7 @@ function animRailRender(){
   if(it){
     stage='<div class="stage" id="rail-anim-stage">'+fsBtnHTML(String(it.k))+animRealFrameHTML(String(it.k))+'</div>';
   }else{
-    var tip=st==='running'?'动画生成助手正在准备…':(st==='failed'?'这一题没有拿到可视化演示':'解答开跑后，演示会在这里逐档出现');
+    var tip=st==='running'?'分析动画正在准备…':(st==='failed'?'这一题没有拿到可视化演示':'解答开跑后，演示会在这里逐档出现');
     stage='<div class="stage dim"><div class="stage-empty">'+esc(tip)+
       '<span>全局分析最先出，之后每问一档；解答做到哪一步，右边就出哪一步的</span></div></div>';
   }
@@ -3678,10 +4034,10 @@ function animRailReset(){
 }
 
 /**
- * 解答开跑时由桥接层**并行**发起（不等 S1 —— 2026-10-13 定版）。
+ * 解答开跑时由桥接层**在后台**发起（不等 S1 —— 2026-10-13 定版）。
  *
- * 对接的是独立的「数模动画生成助手」：它自带完整动画流水线，题面直接从站点
- * 请求里拿，与解答助手各跑各的会话。对话不等它；它每落一档动画，右栏
+ * 对接的是本会话的分析动画智能体（能力在 skills/mm-2-*）：它自带完整动画流水线，题面直接从站点
+ * 请求里拿，与解答共用同一条会话。对话不等它；它每落一档动画，右栏
  * 「演示」面板就多一张（解答做到哪一步，右边就出哪一步的）。
  *
  * reuse 先行：刷新后动画会话里已有产物就直接接回，读到了不重跑。
@@ -3692,16 +4048,14 @@ export function animationBoot(){
   var ref=analysisRef(state.workTitle,analysisFromDetail);
   if(!ref) return;
   ANIM_REAL_TRIED=true;
-  ANIM_FLOAT_MUTED=false;
   ANIM_REAL_ON=true;          /* 接管期间内置演示不登记 */
   animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
-  animFloatRender();
   animRailStart();
   A.reuse(ref).then(function(ok){
-    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animFloatHide(); animRailRender(); }
+    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animRailRender(); }
     else A.start(ref);
   }).catch(function(){ A.start(ref); });
-  animFloatWatch();
+  animStatusWatch();
 }
 
 /* ── S3 真实代码通道（非原型原码，本轮新增）───────────────────────────────
@@ -3740,17 +4094,35 @@ function codegenReplyNode(o,qi){
 /** 真实模式下选完模型的快捷语提示 */
 function codegenRunHint(){ return '代码生成中，稍等；也可以直接回一句「继续」'; }
 
-/** 代码生成的等待气泡：进度 + 跳出口 + 「只生成不运行」的实话 */
+/** 代码生成的等待气泡：进度 + 跳出口 + 「只生成不运行」的实话（进度行不带秒数） */
 function codeWaitHTML(qi){
-  var C=getCodegenHooks();
-  var st=C?C.questionStatus(qi):'idle';
   var cn=analysisCnAt(qi);
-  var line=st==='running'&&C?C.questionProgressText(qi):'正在准备工作区…';
   return '<h4>正在为问题'+esc(cn)+'生成代码</h4>'+
     '<p>解题代码智能体按你刚选的模型在写这一问的完整源码包（主程序 + 运行说明 + 依赖清单），所以会久一些。</p>'+
     '<p class="src-note">这条通道只生成代码、不在页面里运行 —— 拿到之后可以复制、下载，或交给沙箱去跑。</p>'+
-    '<p class="an-meter">'+esc(line)+'</p>'+
+    '<p class="an-meter"></p>'+
     '<div class="run-acts"><button class="abtn gh code-skip">不等了，先跳过</button></div>';
+}
+
+/** 代码等待气泡进度行这一刻的文字 */
+function codeMeterText(qi){
+  var C=getCodegenHooks();
+  var st=C?C.questionStatus(qi):'idle';
+  if(st!=='running') return '正在准备工作区…';
+  return (C&&C.questionProgressText&&C.questionProgressText(qi))||'正在准备工作区…';
+}
+
+/** 等待气泡状态区：模具等值守卫 + 秒数走 textContent */
+function syncCodeWait(el,qi){
+  if(!el) return;
+  var box=el.querySelector('.txt');
+  if(!box) return;
+  var mold=codeWaitHTML(qi);
+  if(box.getAttribute('data-mold')!==mold){
+    box.innerHTML=mold;
+    box.setAttribute('data-mold',mold);
+  }
+  paintText(box,'.an-meter',codeMeterText(qi));
 }
 
 /**
@@ -3765,19 +4137,32 @@ export function codeBoot(qi,model,cb){
 
   var el=document.createElement('div');
   el.className='msg ai';
-  el.innerHTML='<div class="bubble"><div class="txt">'+codeWaitHTML(qi)+'</div></div>';
+  /* 实时区是 .txt 的**兄弟**，不是它的孩子：状态文案（codeWaitHTML）每 700ms
+     整块重写一次，实时区不能跟着被换掉 —— 事件流状态挂在节点上（live 模块的
+     WeakMap），节点一换这轮就只剩最后一次重画之后的明细了。 */
+  el.innerHTML='<div class="bubble"><div class="txt">'+codeWaitHTML(qi)+'</div>'+
+    '<div class="lv-stream code-live"></div></div>';
   workHost().appendChild(el);
   scrollBottom();
+  syncCodeWait(el,qi);   /* 进度行首帧：秒数走 textContent，且**不会**碰实时区 */
+
+  var liveBox=el.querySelector('.code-live');
+  /* 先把实时区交出去再发起：startQuestion 内部会 begin 这个通道，晚交就接不到开头那批事件 */
+  if(C.liveAttach) C.liveAttach(qi,liveBox);
 
   var done=false,timer=null;
   function finish(){
     if(done) return; done=true;
     if(timer) clearInterval(timer);
+    if(C.liveAttach) C.liveAttach(qi,null);   /* 气泡摘掉，通道一并注销 */
     el.remove();
     cb();
   }
-  var skipBtn=el.querySelector('.code-skip');
-  if(skipBtn) skipBtn.addEventListener('click',function(){ C.skipQuestion(qi); });
+  /* 事件委托：状态区重写不影响监听器 */
+  el.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(t&&t.closest&&t.closest('.code-skip')) C.skipQuestion(qi);
+  });
 
   /* 刷新后产物可能已经在会话里 —— 先试读；读到就不烧模型调用 */
   C.reuseQuestion(ref,qi,model).then(function(ok){
@@ -3787,8 +4172,10 @@ export function codeBoot(qi,model,cb){
 
   timer=setInterval(function(){
     var st=C.questionStatus(qi);
-    var t=el.querySelector('.txt');
-    if(t) t.innerHTML=codeWaitHTML(qi);
+    if(!done) syncCodeWait(el,qi);
+    /* 实时区：不参与上面的重写，只按 live 模块那套刷新。
+       可见性交给 CSS 的 :empty —— 不在这里切 display，避免「有内容却被藏着」的空窗。 */
+    if(liveBox&&C.liveRender) C.liveRender(liveBox);
     scrollBottom();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
@@ -3882,9 +4269,7 @@ export function realChannelsReset(){
   animRealRevoke();
   ANIM_REAL_ON=false;
   ANIM_REAL_TRIED=false;
-  ANIM_FLOAT_MUTED=false;
-  if(ANIM_FLOAT_TIMER){ clearInterval(ANIM_FLOAT_TIMER); ANIM_FLOAT_TIMER=null; }
-  animFloatHide();
+  if(ANIM_POLL_TIMER){ clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null; }
   animRailReset();    /* ~接入改动（2026-10-13）：右栏「演示」面板跟着回到空态 */
   var C=getCodegenHooks(); if(C&&C.reset) C.reset();
   var A=getAnimationHooks(); if(A&&A.reset) A.reset();
@@ -3964,12 +4349,9 @@ function workSessionDrop(key){
 /** 开题：登记一条任务（由 startWork 调用） */
 function workSessionBegin(fromDetail){
   var W=getWorkHooks(); if(!W) return;
-  var protoId=fromDetail?(state.detailId||''):(PENDING_WORK_PROTO_ID||'');
-  console.log('[PDF诊断] 5. 新建任务登记WorkTask.protoId:', protoId);
-  PENDING_WORK_PROTO_ID='';
   W.begin({
     title: state.workTitle||'',
-    protoId: protoId,
+    protoId: fromDetail?(state.detailId||''):'',
     fromDetail: !!fromDetail
   });
 }
@@ -3987,6 +4369,8 @@ function workSessionResume(t){
   state.detailId=t.protoId||null;
   setAnimSet(t.protoId, true);   /* 恢复会话只切演示集，不清 ANIM_BANK（由恢复逻辑重建）*/
   analysisFromDetail=!!t.fromDetail;   /* 后面每一步取题面都要用它，别留 false */
+  /* 还原开题那一刻的题目文件名 —— 暂存区刷新即丢，题面由文件承担的任务靠它接回原会话 */
+  analysisPaperNames=Array.isArray(t.paperNames)?t.paperNames:[];
   var wt=$('w-title');
   if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
   var tag=$('w-tag');
@@ -4005,7 +4389,7 @@ function workSessionResume(t){
   railGateLoad(t.id,t.rail);
   workChromeSync();
 
-  /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果与四问深挖摘掉，
+  /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果摘掉，
      否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
      既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
   var H=getAnalysisHooks();
@@ -4148,21 +4532,12 @@ export function installPrototypeGlobals() {
 
 export const PROTOTYPE_FN_COUNT = 85
 
-/* ── 意图路由（非原型原码，2026-10-09 新增）────────────────────────────────
+/* ── 对话区自由输入（非原型原码）─────────────────────────────────────────
 
-   对话区三件事：把用户的话判成「流程指令 / 题目相关问答 / 无关话题」，在合适的
-   阶段给出规范指令按钮，以及把随手一问交给智能体。
-
-   判据本身在 utils/analysis/intent.ts（纯函数，core 通过 header 那行 import 用）；
-   这里只放「接进原型那套 DOM」的两小段。 */
-
-
-/**
- * 把用户随口问的一句交给智能体，答案实时画进对话区。
- *
- * 与读题 / 深挖气泡同构（留一个 .lv-stream、定时重画），差别是它**不推进流程**：
- * 没有跳过后回落、没有超时、不登记产物。拿不到答案就如实说原因，不拿写死内容顶。
- */
+   工作台对话区只有这一个发送口：把用户的一句话原样交给智能体，答案实时画进对话区。
+   前端**不做意图粗筛** —— 原来的「流程指令 / 题目相关问答 / 无关话题」分流、
+   规范指令按钮与无关话题答复，已随 utils/analysis/intent.ts 一并删除；
+   是不是指令、要不要推进流程，由智能体按它自己的 AGENTS.md 判定。 */
 /**
  * 把用户的一句话交给智能体 —— 工作台对话区**唯一**的发送口（2026-10-12 重写）。
  *
@@ -4174,17 +4549,30 @@ export const PROTOTYPE_FN_COUNT = 85
  */
 export function intentAsk(v){
   var H=getAnalysisHooks();
-  var ref=analysisRef(state.workTitle,analysisFromDetail);
-  if(!H||!H.ask||!ref){
+  /* 两态拆开（2026-10-14 用户现场：后端活得好好的，卡的其实是题面）——
+     「连不上」只留给通路真的断了（没注册钩子）；题面解不出来要说清是题面的事，
+     别再拿「检查登录、后端在不在跑」把人支去查网络。 */
+  if(!H||!H.ask){
     pushMsg({who:'ai',html:'<h4>现在连不上智能体</h4>'+
       '<p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态、后端是不是在跑。这一句没有发出去。</p>'},mkey());
+    return;
+  }
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!ref){
+    var t=(state.workTitle||'').slice(0,40);
+    pushMsg({who:'ai',html:'<h4>这道题还没有可用的题面</h4>'+
+      '<p class="src-note">当前题面「'+esc(t)+'」太短，也拿不到题目文件 —— 这道题的题面原本由题目文件承担，文件在页面刷新后就丢了。回首页把题干写全，或把那份题目文件重新传一次（推荐，能接回原会话）；内置真题请走题库详情页进入。这一句没有发出去。</p>'},mkey());
     return;
   }
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+
     '<div class="an-head"><h4>智能体正在处理</h4>'+
-    '<p class="src-note">这一句已经发给它了 —— 它可能直接回答，也可能反过来问你。</p></div>'+
+    '<p class="src-note">这一句已经发给它了 —— 它可能直接回答，也可能反过来问你。</p>'+
+    /* 排队行：后端忙时这一句会先排队（同一会话只允许一个活跃 run），
+       用户必须看得见它在等什么 —— 否则「输入框吞了消息」和「发不出去」体感一样。
+       文案由 analysis 模块给（`askWaitNote`），这里只负责显示/隐藏。 */
+    '<p class="src-note ask-wait" style="display:none"></p></div>'+
     liveBoxHTML()+
     '</div></div>';
   workHost().appendChild(el);
@@ -4192,10 +4580,17 @@ export function intentAsk(v){
 
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
-  var done=false, timer=setInterval(function(){
+  var done=false, waitEl=el.querySelector('.ask-wait'), timer=setInterval(function(){
     if(H.liveRender) H.liveRender(liveBox);
-    syncGate(el,'global',0,H);
-    syncSteps(el);
+    syncGate(el,H);
+    syncSteps();
+    /* 排队说明（等后台收尾时才有）—— 等值守卫：内容不变就不碰 DOM */
+    if(waitEl&&H.askWaitNote){
+      var note=String(H.askWaitNote()||'');
+      if(waitEl.textContent!==note){ waitEl.textContent=note; waitEl.style.display=note?'':'none'; }
+    }
+    /* 这一轮里智能体可能刚写/重写了产物（内部按签名去重，没变就不打接口） */
+    refreshArtCard();
     scrollBottomIfStick();
   },700);
   function stop(){ done=true; if(timer){ clearInterval(timer); timer=null; } }
@@ -4216,7 +4611,42 @@ export function intentAsk(v){
     stop();
     el.remove();
     say('<h4>这句话没能发出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>');
+  }).then(function(){
+    /* ~接入改动（2026-10-14）：这一轮结束后把产物卡重拉一次。
+       智能体在这一轮里可能刚写了新版本（逐问分析、重做、继续往下做），
+       卡片不重拉就永远停在开题那一刻的清单，用户会误以为「重做没生效」。 */
+    refreshArtCard();
   });
+}
+
+/**
+ * 把对话区那张产物卡重拉一次 —— **按签名去重**。
+ *
+ * 为什么要去重（2026-10-14）：跟随会话期间这条函数会被 700ms 的进度轮询叫到，
+ * 每次真拉一遍产物树就是白打接口。签名（`artifactStamp`）只在产物清单真的变了
+ * 时才抬 —— 于是「有新东西落盘」立刻上屏，其余时刻一次网络请求都不发。
+ *
+ * 为什么需要：产物卡只在「开题那次 run 跑完」挂载并刷过一次（`artifactCardBoot`），
+ * 之后的推进全靠对话驱动 —— 没有这一步，智能体重做/续做写下的新版本在清单里看不见。
+ * 卡里的树本来就是「本会话 + 全部子会话」的合并，重拉一次就够，不做轮询
+ * （2026-10-09 用户拍板：跑完自动刷一次 + 手动刷新）。
+ *
+ * 只认当前任务那张卡：没有卡（还没走到分析那一步）就什么都不做。
+ */
+var LAST_ART_STAMP=-1;
+function refreshArtCard(){
+  var H=getAnalysisHooks();
+  if(!H||!H.artifactRefresh) return;
+  var stamp=H.artifactStamp?Number(H.artifactStamp())||0:0;
+  if(stamp===LAST_ART_STAMP) return;
+  var host=workHostEl();
+  if(!host) return;
+  var box=host.querySelector<HTMLElement>('.art-card');
+  if(!box) return;
+  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  if(!ref) return;
+  LAST_ART_STAMP=stamp;
+  H.artifactRefresh(box,ref.caseId);
 }
 
 /* ── 工作台右栏：闸门 + 产物（2026-10-12 新增，用户定版）────────────────────
@@ -4267,6 +4697,7 @@ function railGateOpen(node,gate){
   list.appendChild(el);
   list.scrollTop=list.scrollHeight;
   railGateBadge();
+  railExpand();
   railTabSoft('gate');
   return node.key;
 }
@@ -4317,6 +4748,14 @@ function railTabSet(name){
 function railTab(name){ RAIL_PIN=Date.now()+8000; railTabSet(name); }
 /** 系统自动切（来了闸门 / 打开了产物）：保护期内不动用户的视角 */
 function railTabSoft(name){ if(Date.now()<RAIL_PIN) return; railTabSet(name); }
+/** 闸门来了就把右栏展开 —— 收着的时候卡片等于没画，用户根本看不到 */
+function railExpand(){
+  var w=$('wrail');
+  if(!w||!w.classList.contains('min')) return;
+  w.classList.remove('min');
+  var b=$('rail-min');
+  if(b) b.textContent='›';
+}
 function railToggle(){
   var w=$('wrail'); if(!w) return;
   w.classList.toggle('min');

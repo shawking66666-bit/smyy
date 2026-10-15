@@ -20,11 +20,23 @@ import type { AguiEvent } from '@/types/agui'
 
 export type LiveBlockKind = 'text' | 'thinking' | 'tool' | 'error'
 
-/** 助手正文（markdown 原文，渲染时才转 HTML） */
+/**
+ * 助手正文（markdown 原文，渲染时才转 HTML）
+ *
+ * ⚠️ `pending` 与 `text` 是两个字段（2026-10-13，移植 kuaike 打字机）：
+ *   - `pending` —— **刚收到、还没吐出去**的增量。归约层只管往这里堆，不碰 text。
+ *   - `text`    —— 已经**逐字吐出来**的部分，渲染层只读它。
+ * 分开的理由：打字机（`@/utils/typewriter`）是个带定时器的有状态消费者，属于渲染层
+ * （`live/index.ts`）；本文件那三条纪律要求它是**纯数据、可单测**的，所以节奏化这件事
+ * 不能塞进来。index.ts 每次喂完事件把 `pending` 搬到打字机，再由它按节奏写回 `text`。
+ */
 export interface LiveTextBlock {
   kind: 'text'
   id: string
+  /** 已吐出的正文 */
   text: string
+  /** 待吐出的正文增量（无打字机时会一次性并入 text） */
+  pending: string
   done: boolean
 }
 
@@ -162,7 +174,7 @@ function openText(s: LiveStream, id = ''): LiveTextBlock {
   if (found) return found
   const last = tail<LiveTextBlock>(s, 'text')
   if (!id && last && !last.done) return last
-  const b: LiveTextBlock = { kind: 'text', id: id || uid('t'), text: '', done: false }
+  const b: LiveTextBlock = { kind: 'text', id: id || uid('t'), text: '', pending: '', done: false }
   s.blocks.push(b)
   return b
 }
@@ -230,6 +242,31 @@ export function closeOpenBlocks(s: LiveStream): void {
   }
 }
 
+/**
+ * 取走所有「待吐出」的正文增量（打字机路径）。
+ *
+ * 返回 [块, 增量] 对，并把块的 `pending` 清空 —— 归约层只出数据，搬去哪、按什么
+ * 节奏写回，全由渲染层（`live/index.ts`）决定。没有容器可画时走 `settlePending`。
+ */
+export function drainPending(s: LiveStream): Array<{ block: LiveTextBlock; text: string }> {
+  const out: Array<{ block: LiveTextBlock; text: string }> = []
+  for (const b of s.blocks) {
+    if (b.kind !== 'text' || !b.pending) continue
+    out.push({ block: b, text: b.pending })
+    b.pending = ''
+  }
+  return out
+}
+
+/** 收尾：把还没吐出的增量**一次性**并入 `text`（降级路径，不走打字机） */
+export function settlePending(s: LiveStream): void {
+  for (const b of s.blocks) {
+    if (b.kind !== 'text' || !b.pending) continue
+    b.text += b.pending
+    b.pending = ''
+  }
+}
+
 /* ── 归约 ────────────────────────────────────────────────────────────────── */
 
 /**
@@ -250,7 +287,7 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
          重开会让同一条正文在对话区出现两份文本块。 */
       const id = str(ev['messageId'])
       if (id && findText(s, id)) return
-      s.blocks.push({ kind: 'text', id: id || uid('t'), text: '', done: false })
+      s.blocks.push({ kind: 'text', id: id || uid('t'), text: '', pending: '', done: false })
       return
     }
 
@@ -264,10 +301,10 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
          代价：若同一 messageId 发两段（END 之后又 START），第二段会被丢。AG-UI 里
          messageId 就是一条消息的身份，正常协议不会这么发，所以取这个取舍。 */
       if (found) {
-        if (!found.done) found.text += delta
+        if (!found.done) found.pending += delta
         return
       }
-      openText(s, id).text += delta
+      openText(s, id).pending += delta
       return
     }
 

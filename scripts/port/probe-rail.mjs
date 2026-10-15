@@ -12,7 +12,7 @@
  *
  * 八组断言：
  *   A. 三栏成立：左任务条 56px、中对话、右栏 420px，且左右顺序对
- *   B. 右栏结构：两个 tab、闸门 pane 默认在前、产物 pane 里装着清单 + 原型抽屉
+ *   B. 右栏结构：三个 tab（闸门 / 产物 / 演示）、闸门 pane 默认在前、产物 pane 里装着清单 + 原型抽屉
  *   C. 左栏折叠：默认 56px；鼠标移上去展开到 236px；移开收回
  *   D. tab 切换：点「产物」→ 只剩产物 pane；点「闸门」→ 换回来
  *   E. 产物清单：对话区出现 .arts .acard 后，右栏清单跟着列出；点右栏那一行
@@ -30,7 +30,7 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18717 // 避开本机动态端口区
@@ -40,7 +40,7 @@ const PORT = 18717 // 避开本机动态端口区
 const BASE = process.argv[2] || 'http://127.0.0.1:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = 'E:/数模演易/outputs'
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 const profile = mkdtempSync(join(tmpdir(), 'cdp-rail-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -177,6 +177,16 @@ async function fakeApi(cdp) {
     }
     if (path === '/api/auth/me') {
       return void reply({ userId: 'probe-user', username: USER, role: 'admin' })
+    }
+    /* ⚠️ 案例库必须回「空列表」这个**形状**，不能落进下面的空对象：
+       前端读的是 `(await http.get(...)).items`，回 {} 会让 `cases.value` 变成
+       undefined，随后 caseByProtoId 那个 computed 一 `for...of` 就抛
+       「cases.value is not iterable」—— 它是 onMounted 里同步触发的，
+       一抛就把后面的 `snapTimer = setInterval(snapshotWork, 1500)` 整段跳过，
+       右栏产物清单从此没人对账（E 段会假红，且与产物逻辑毫无关系）。
+       2026-10-14 实测：补上这一行，probe-rail 从 14/17 回到 25/25。 */
+    if (path.indexOf('/api/smyy/cases') === 0) {
+      return void reply({ items: [], total: 0 })
     }
     void reply({}) // 其余 /api 一律空对象，省掉一片 502 噪声
   })
@@ -323,7 +333,7 @@ try {
   check('A 对话区明显比右栏宽（对话是主区）', s.chatW > s.railW, `对话 ${s.chatW} vs 右栏 ${s.railW}`)
 
   /* ── B. 右栏结构 ───────────────────────────────────────────────────── */
-  check('B 右栏两个 tab（闸门 / 产物）', s.tabs.length === 2 && s.tabs[0].includes('闸门') && s.tabs[1].includes('产物'), s.tabs.join(' | '))
+  check('B 右栏三个 tab（闸门 / 产物 / 演示）', s.tabs.length === 3 && s.tabs[0].includes('闸门') && s.tabs[1].includes('产物') && s.tabs[2].includes('演示'), s.tabs.join(' | '))
   check('B 默认停在「闸门」页', s.tabGateOn && s.paneGateOn && !s.paneArtOn, `gate=${s.tabGateOn} art=${s.tabArtOn}`)
   check('B 闸门容器在右栏里（不是对话区）', s.gateInRail)
   check('B 原型抽屉搬进了右栏的产物页', s.railInArt)
@@ -388,7 +398,7 @@ try {
   await sleep(6000)
   s = await evaluate(cdp, SNAP)
   check('G 刷新后仍在工作台', s.workOn, `hash=${s.hash}`)
-  check('G 刷新后后台/右栏骨架还在（不是只活一次）', s.railW > 300 && s.tabs.length === 2, `railW=${s.railW} tabs=${s.tabs.length}`)
+  check('G 刷新后后台/右栏骨架还在（不是只活一次）', s.railW > 300 && s.tabs.length === 3, `railW=${s.railW} tabs=${s.tabs.length}`)
   check('G 刷新后左栏仍是窄条', s.sideW > 40 && s.sideW <= 60, `宽 ${s.sideW}`)
   check('G 刷新后闸门区按任务贴回（容器在）', s.gateInRail)
 

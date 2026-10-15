@@ -1,5 +1,6 @@
 package com.tipdm.agentplatform.service.credential;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tipdm.agentplatform.domain.ModelCredential;
@@ -11,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -41,6 +43,20 @@ public class ModelCredentialService {
     public static final String SCOPE_USER = "USER";
     /** 共享范围：平台共享（管理员创建，全员可用于对话选模型）。 */
     public static final String SCOPE_PLATFORM = "PLATFORM";
+
+    /** 出参密钥可用性：全部可解密。 */
+    public static final String SECRET_STATUS_OK = "OK";
+    /** 出参密钥可用性：存在解不开的密钥字段，需重新填写 API Key 才能使用。 */
+    public static final String SECRET_STATUS_UNREADABLE = "UNREADABLE";
+
+    /**
+     * 密文解不开时的统一口径。成因只有一个：{@code agent-platform.external.key}
+     * 被轮换（或密文被手工改写），而本行密文是用旧钥写的。
+     * <p>刻意不写成「服务器内部错误」——用户必须知道动作是「重填 Key」，而不是无脑重试。</p>
+     */
+    private static final String UNREADABLE_HINT =
+            "该凭证的 API Key 无法解密（平台外部加密密钥已轮换或密文被改写），"
+                    + "请在「模型凭证」中重新填写 API Key 后保存";
 
     private final ModelCredentialRepository repository;
     private final ModelProviderRegistry registry;
@@ -111,7 +127,7 @@ public class ModelCredentialService {
         entity.setScope(scope);
         Map<String, Object> stored = storeForm(type, data, Map.of());
         stored.put("vendor_models", vendorModels);
-        stored.put("models_verified_at", java.time.Instant.now().toString());
+        stored.put("models_verified_at", Instant.now().toString());
         entity.setData(objectMapper.valueToTree(stored));
         applyEnabledModels(entity, body.get("enabled_models"));
         repository.save(entity);
@@ -140,7 +156,18 @@ public class ModelCredentialService {
             throw ApiException.badRequest("凭证的供应商类型不可变更");
         }
 
-        Map<String, Object> current = decryptedData(entity);
+        // ✅ 修复：宽容解密 —— 存量密文解不开（external key 轮换 / 密文被手工改写）时
+        // 不能让异常冒到全局兜底变成 500「服务器内部错误」，否则用户连「重填 Key 修好它」
+        // 这条路都被堵死（解密在 validateRequired 之前）。本次提交带新 Key ⇒ 允许就地修复；
+        // 没带 ⇒ 明确报 409 要求重填，绝不静默把该字段丢掉造成丢 Key（2026-10-12）。
+        List<String> unreadable = new ArrayList<>();
+        Map<String, Object> current = decryptedDataLenient(entity, unreadable);
+        for (String secret : unreadable) {
+            String submitted = str(incoming.get(secret));
+            if (submitted.isEmpty() || ModelProviderRegistry.SECRET_MASK.equals(submitted)) {
+                throw ApiException.conflict(UNREADABLE_HINT);
+            }
+        }
         validateRequired(type, incoming);
         // 核验时机：新提交了 api_key，或 base_url 变更（端点变了必须重验）→ 重新核验；
         // 仅改名称等非密钥字段 → 保留原核验结果。
@@ -155,7 +182,7 @@ public class ModelCredentialService {
             List<String> vendorModels = vendorModelClient.verifyAndListModels(
                     type, effectiveKey, newBaseUrl);
             stored.put("vendor_models", vendorModels);
-            stored.put("models_verified_at", java.time.Instant.now().toString());
+            stored.put("models_verified_at", Instant.now().toString());
         }
         entity.setData(objectMapper.valueToTree(stored));
         if (hasEnabledField) {
@@ -251,10 +278,16 @@ public class ModelCredentialService {
     /**
      * 出参视图：密钥字段打掩码；editable = 是否归属者。
      * 平台共享凭证对非归属者只暴露 type / name（base_url 等配置不外泄）。
+     *
+     * <p><b>一条坏密文不能打崩整张列表</b>（2026-10-12 修复）：解密改为宽容模式，
+     * 解不开的密钥字段**不进 data**（避免前端把哨兵回传后又走「保留旧值」，
+     * 那会把坏密文原样留着），改由 {@code secret_status} / {@code unreadable_fields}
+     * 显式告知前端「需重存」。</p>
      */
     private Map<String, Object> toView(ModelCredential entity, UUID viewerId) {
         boolean owner = entity.getUserId().equals(viewerId);
-        Map<String, Object> masked = decryptedData(entity);
+        List<String> unreadable = new ArrayList<>();
+        Map<String, Object> masked = decryptedDataLenient(entity, unreadable);
         for (String secret : registry.secretFields(entity.getCredType())) {
             if (masked.containsKey(secret)) {
                 masked.put(secret, ModelProviderRegistry.SECRET_MASK);
@@ -285,6 +318,11 @@ public class ModelCredentialService {
         view.put("updated_at", entity.getUpdatedAt() == null ? null : entity.getUpdatedAt().toString());
         view.put("data", masked);
         view.put("editable", owner);
+        // 密钥可用性：前端据此显示「需重存」并在编辑时强制要求重填 API Key（2026-10-12）
+        view.put("secret_status", unreadable.isEmpty() ? SECRET_STATUS_OK : SECRET_STATUS_UNREADABLE);
+        if (!unreadable.isEmpty()) {
+            view.put("unreadable_fields", List.copyOf(unreadable));
+        }
         return view;
     }
 
@@ -299,20 +337,59 @@ public class ModelCredentialService {
         return out;
     }
 
-    /** 库中 data（密文字段）→ 明文 Map。解密失败按配置错误抛 500 语义的 IllegalStateException。 */
+    /**
+     * 严格解密：运行期取 Key 用（{@link #resolveDecrypted}）——拿不到真 Key 就必须失败，
+     * <b>绝不静默降级</b>（否则等于谎报可用）。但失败形态是可读的 409 而不是
+     * 冒到全局兜底变成 500「服务器内部错误」。
+     */
     private Map<String, Object> decryptedData(ModelCredential entity) {
+        return decryptData(entity, true, null);
+    }
+
+    /** 宽容解密：出参 / 编辑用，把「解不开的密钥字段名」收集到 {@code unreadable}，其余照常返回。 */
+    private Map<String, Object> decryptedDataLenient(ModelCredential entity, List<String> unreadable) {
+        return decryptData(entity, false, unreadable);
+    }
+
+    /**
+     * 库中 data（密文字段）→ 明文 Map。
+     *
+     * @param strict    true = 任一密钥解不开立即抛 {@link ApiException}（409，带可操作提示）
+     * @param unreadable 非 null 时收集解不开的密钥字段名；strict 模式下不会被填充
+     *
+     * <p>解密失败的唯一成因是 external key 轮换 / 密文被手工改写，属**配置错误**而非偶发故障。
+     * 此前没有 try/catch，于是「一条坏密文」会顺着 {@code toView} 打崩整张凭证列表
+     * （2026-10-12 实测 {@code GET /api/credentials} 500）；此处逐字段兜住并留 WARN。</p>
+     */
+    private Map<String, Object> decryptData(ModelCredential entity, boolean strict, List<String> unreadable) {
         JsonNode node = entity.getData();
         Map<String, Object> raw = node == null
                 ? new HashMap<>()
                 : objectMapper.convertValue(node,
-                        new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() { });
+                        new TypeReference<Map<String, Object>>() { });
         Map<String, Object> out = new LinkedHashMap<>();
         Set<String> secrets = registry.secretFields(entity.getCredType());
         for (Map.Entry<String, Object> e : raw.entrySet()) {
-            if (secrets.contains(e.getKey()) && e.getValue() != null) {
-                out.put(e.getKey(), cipher.decrypt(e.getValue().toString()));
+            String key = e.getKey();
+            if (secrets.contains(key) && e.getValue() != null) {
+                try {
+                    out.put(key, cipher.decrypt(e.getValue().toString()));
+                } catch (RuntimeException ex) {
+                    log.warn("model-credential: 凭证 {} ({}) 的密钥字段 {} 解不开（当前 external key "
+                                    + "与写入时不匹配），标为 {}：{}",
+                            entity.getId(), entity.getCredType(), key,
+                            SECRET_STATUS_UNREADABLE, ex.toString());
+                    if (strict) {
+                        throw ApiException.conflict(UNREADABLE_HINT);
+                    }
+                    if (unreadable != null) {
+                        unreadable.add(key);
+                    }
+                    // 宽容模式：该字段**不放占位符**，让前端看到空值 + secret_status，
+                    // 从而强制用户重填（放哨兵会被「编辑保旧」逻辑原样留回库里）
+                }
             } else {
-                out.put(e.getKey(), e.getValue());
+                out.put(key, e.getValue());
             }
         }
         return out;

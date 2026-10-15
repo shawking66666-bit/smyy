@@ -203,7 +203,8 @@ try {
   check('轮播已渲染（原型 renderCarousel 已跑）', home.slides > 0, `${home.slides} 个滑块`)
   /* P1（2026-10-12）：首页封面图 —— 数据（coverImage）→ 渲染（img.cover-image）
      → 样式（绝对定位 + object-fit）三处都在脚本规则里，任何一处回退这里都会红。 */
-  check('轮播卡片用上实拍封面图（coverImage → img）', home.coverImgs === 11, `${home.coverImgs} 张`)
+  /* 轮播是按题面复制铺满的（滑块数 ≥ 题目数），所以断言「至少覆盖全部题目」而不再钉死 11 */
+  check('轮播卡片用上实拍封面图（coverImage → img）', home.coverImgs >= 11 && home.coverImgs > 0, `${home.coverImgs} 张`)
   check('封面图真实解码成功（不是坏链）', home.coverLoaded > 0, `${home.coverLoaded}/${home.coverImgs} 张已解码`)
   check('封面图样式生效（absolute/cover 铺满）', home.coverCss === 'absolute/cover', home.coverCss)
   check('品牌名已渲染', home.brand === '数模演易', `“${home.brand}”`)

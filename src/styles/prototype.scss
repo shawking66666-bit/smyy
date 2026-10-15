@@ -862,17 +862,11 @@ pre.code .c-str{color:#9BE0B4}
 .at-chip button:hover { background: var(--blue-100, #effaf8); color: var(--ink, #0b2e36); }
 
 /* ==================================================================
-   S2 进度浮窗样式（本轮新增）
-
-   动画生成是**与对话并行**的：进度不能占用对话区、也不该打断当前步骤，
-   所以放在右下角一个小浮窗里。与 .src-note 同理 —— 这些节点由 core.ts
-   在运行时插入，放不进 Vue 的 scoped 样式。
+   S2 进度浮窗样式 —— ⛔ 已随浮窗整体移除（2026-10-15，按用户要求）。
+   右栏「可视化演示」是唯一进度出口，浮窗的 .an-float / .anf-* 全部删除。
    ================================================================== */
-.an-float { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: min(320px, 84vw); padding: 12px 14px; border: 1px solid var(--line, #d8e8e8); border-radius: 12px; background: var(--card, #fff); box-shadow: 0 10px 30px rgba(11, 46, 54, .14); }
-.an-float .anf-h { font-size: 13px; font-weight: 700; color: var(--ink, #0b2e36); }
-.an-float .anf-l { margin: 6px 0 0; color: var(--ink-2, #3d6570); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
-.an-float .anf-n { margin: 6px 0 0; color: var(--ink-3, #57727c); font-size: 12px; line-height: 1.6; }
-.an-float .run-acts { margin-top: 8px; }
+/* 代码等待气泡的实时区同理（它是 .txt 的兄弟，空着时不占位置） */
+.bubble .lv-stream.code-live:empty { display: none; margin-top: 0; }
 
 /* ==================================================================
    工作台左侧任务栏 + 顶栏左对齐（2026-10-08 改版）
@@ -942,10 +936,16 @@ pre.code .c-str{color:#9BE0B4}
 .gate-card .gate-field input:focus, .gate-card .gate-field textarea:focus, .gate-card .gate-field select:focus {
   outline: none; border-color: var(--c-primary, #12a594); box-shadow: 0 0 0 2px rgba(18, 165, 148, .15);
 }
-.gate-card .gate-opts { display: flex; flex-wrap: wrap; gap: 8px; }
-.gate-card .gate-opt { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--line, #d8e8e8); border-radius: 999px; background: #fff; color: var(--ink-2, #3d6570); font-size: 12px; cursor: pointer; }
-.gate-card .gate-opt input { margin: 0; accent-color: var(--c-primary, #12a594); }
-.gate-card .gate-opt.on { border-color: var(--c-primary, #12a594); background: rgba(18, 165, 148, .08); color: var(--c-primary, #0b6e68); font-weight: 600; }
+/* 单选 / 多选组：**竖向铺满、圆点与首行对齐**（2026-10-13 排版重做）。
+   原来那版是胶囊（border-radius:999px）+ align-items:center，选项文字一换行就成
+   「圆点吊在文字中间、胶囊拉成两行大圆角」的怪样；竖向排列还让长短选项左缘一致，
+   一眼看得出是同一组。 */
+.gate-card .gate-opts { display: flex; flex-direction: column; gap: 6px; }
+.gate-card .gate-opt { display: flex; align-items: flex-start; gap: 8px; padding: 8px 11px; border: 1px solid var(--line, #d8e8e8); border-radius: 10px; background: #fff; color: var(--ink-2, #3d6570); font-size: 12.5px; line-height: 1.65; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.gate-card .gate-opt:hover { border-color: var(--blue-200, #bfe6df); background: var(--blue-50, #effaf8); }
+.gate-card .gate-opt > span { flex: 1 1 auto; min-width: 0; }
+.gate-card .gate-opt input { flex: 0 0 auto; margin: 3px 0 0; width: 14px; height: 14px; accent-color: var(--c-primary, #12a594); }
+.gate-card .gate-opt.on { border-color: var(--c-primary, #12a594); background: rgba(18, 165, 148, .08); color: var(--c-primary, #0b6e68); font-weight: 600; box-shadow: inset 3px 0 0 0 var(--c-primary, #12a594); }
 .gate-card .gate-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gate-card .gate-note { margin: 8px 0 0; color: var(--ink-3, #57727c); font-size: 11.5px; line-height: 1.6; }
 
@@ -983,7 +983,13 @@ pre.code .c-str{color:#9BE0B4}
 
 /* ============ 右栏骨架 ============ */
 .wrail { flex: 0 0 420px; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line, #d8e8e8); background: var(--card, #fff); transition: flex-basis .22s ease; }
-.wrail.min { flex-basis: 0; overflow: hidden; border-left-color: transparent; }
+/* 收起态：**留一条 34px 的窄条** —— 那个「展开」按钮得有个地方待着。
+   早先是 flex-basis:0 + overflow:hidden，按钮跟着右栏一起被裁掉，
+   用户点过一次「收起」就再也展不开（2026-10-13 报障）。 */
+.wrail.min { flex: 0 0 34px; overflow: hidden; border-left-color: transparent; }
+.wrail.min .rail-tabs { padding: 10px 0; justify-content: center; border-bottom: 0; }
+.wrail.min .rail-tabs > .grow, .wrail.min .rail-tab, .wrail.min .rail-pane { display: none; }
+.wrail.min .rail-min { border-color: var(--c-primary, #12a594); color: var(--c-primary, #0b6e68); }
 .rail-tabs { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 10px 12px 0; border-bottom: 1px solid var(--line, #d8e8e8); }
 .rail-tab { position: relative; padding: 7px 12px 9px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--ink-3, #57727c); font-size: 13px; font-weight: 700; cursor: pointer; }
 .rail-tab:hover { color: var(--c-primary, #0b6e68); }
@@ -1030,7 +1036,7 @@ pre.code .c-str{color:#9BE0B4}
 /* 演示区（2026-10-13）：「可视化演示」面板 —— 样式沿用原型那套 .card/.stage，
    只是收进 420px 的右栏里：舞台矮一点、卡片的内边距紧一点 */
 .rail-anim-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 12px 18px; background: var(--bg, #f3fafa); }
-.rail-anim-body:empty::after { content: "开题后「数模动画生成助手」会与解答同时开工，演示档位逐个落进这里。"; display: block; padding: 18px 6px; color: var(--ink-3, #57727c); font-size: 12.5px; line-height: 1.9; }
+.rail-anim-body:empty::after { content: "走到「全局分析」后，本会话会按本题题面逐档生成演示。"; display: block; padding: 18px 6px; color: var(--ink-3, #57727c); font-size: 12.5px; line-height: 1.9; }
 .rail-anim-body .card { box-shadow: var(--sh-1, 0 1px 4px rgba(11, 46, 54, .08)); border-radius: 14px; overflow: hidden; }
 .rail-anim-body .card-h { padding: 13px 14px; gap: 8px; }
 .rail-anim-body .card-h h3 { font-size: 14px; }
@@ -1053,5 +1059,6 @@ pre.code .c-str{color:#9BE0B4}
 @media(max-width:1180px){
   .wbody { position: relative; }
   .wrail { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 88vw); z-index: 30; box-shadow: -14px 0 34px rgba(11, 46, 54, .16); }
-  .wrail.min { transform: translateX(100%); }
+  /* 窄屏那套是浮层：收起时也得留出 34px，否则展开按钮同样够不着 */
+  .wrail.min { transform: translateX(calc(100% - 34px)); }
 }

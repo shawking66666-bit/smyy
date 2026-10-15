@@ -1,5 +1,4 @@
-import { createUuid } from '@/utils/uuid'
-/**
+﻿/**
  * 「题目分析」通道的状态机
  *
  * 职责边界：
@@ -20,14 +19,24 @@ import { createUuid } from '@/utils/uuid'
 import { ApiError, USER_ID_KEY, getAccessToken } from '@/api/http'
 import { AGENT_ID } from '@/config'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
-import {
-  deleteAttachment,
-  listAttachments,
-  precheckFiles,
-  uploadAttachment,
-} from '@/api/attachment'
-import { parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import { generatePreviewImage } from '@/api/previewImage'
+import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
+import { fetchSessionProgress, fetchSessionRunStatus, listSessions } from '@/api/session'
+import { isSessionBusyError } from '@/api/sessionBusy'
+import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import type { AguiEvent, AguiInterrupt, AguiMessage } from '@/types/agui'
 import { fetchAguiEventWatermark, followAguiEvents } from '@/api/aguiEvents'
+import { registerInterrupts } from '@/api/formInterrupt'
+import {
+  humanizeFailure,
+  isUnresolvedInterruptsError,
+  pendingInterruptIds,
+  releaseInterrupts,
+  releasePendingInterrupts,
+  submitResumeCoveringAll,
+} from '@/api/interruptRelease'
+import { subscribeSessionActivity } from '@/stores/notifyStream'
+import { rebuildPendingGate } from '@/utils/analysis/gateRebuild'
 import {
   flattenArtifacts,
   findArtifactByTail,
@@ -36,7 +45,15 @@ import {
   pickReport,
   runProblemAnalysis,
 } from '@/api/analysisRun'
-import { isPlaceholderTask, normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
+import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
+import {
+  followStopReason,
+  isSettledAction,
+  type FollowStopReason,
+} from '@/utils/analysis/followPolicy'
+import { judgeSessionUsable, markFreshThread } from '@/utils/analysis/sessionProbe'
+import { currentTask, tasks as workTaskList } from '@/stores/tasks'
+import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 /**
  * 实时对话通道（本轮新增）。
@@ -55,20 +72,7 @@ export {
   liveRender,
   liveReset,
 } from '@/utils/analysis/live'
-import {
-  buildPicks,
-  locate,
-  orderedTasks,
-  picksNote as renderPicksNote,
-  renderGlobal,
-  renderLiveDoc,
-  renderQuestion,
-  statusHint,
-  type AnalysisArt,
-  type AnalysisPick,
-  type AnalysisSlice,
-  type LiveScope,
-} from '@/utils/analysis/render'
+import { renderLiveDoc } from '@/utils/analysis/render'
 import type {
   AnalysisOutcome,
   AnalysisResult,
@@ -76,7 +80,14 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/types/analysis'
-import type { GateSpec, GateValues } from '@/utils/analysis/gate'
+import {
+  gateFromInterrupts,
+  gatePayload,
+  type GateSpec,
+  type GateSubmitResult,
+  type GateValues,
+} from '@/utils/analysis/gate'
+import type { ArtifactNode } from '@/types/sandbox'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 
@@ -127,9 +138,10 @@ const QUESTION_WAIT_MS = 40 * 60 * 1000
  *   而同一时刻后台的 S1 还在跑（14:56 仍在调工具），约 15 分钟后才写出 truth/*。
  * 也就是说那句「没有写出产物」是**误判**，不是失败。
  *
- * 所以这里补一段「等产物」：流一关就开始每隔 HARVEST_POLL_MS 去产物树上看一眼，
- * 直到约定的产物出现，或等到这个上限。期间**只读，不发新 run** —— 后端靠 inbox
- * 唤醒自己接着跑，我们插进去反而会撞上「同会话已有活跃 run」。
+ * 所以这里补一段「跟随」：流一关就开始每隔 {@link FOLLOW_POLL_MS} 问一次
+ * 「后端还在跑吗 / 产物变了吗 / 台账说什么」（见 `followSession`），直到它真的收尾，
+ * 或等到这个上限。期间**只读，不发新 run** —— 后端靠 inbox 唤醒自己接着跑，
+ * 我们插进去反而会撞上「同会话已有活跃 run」。
  *
  * 上限取 40 分钟（与单问深挖同一量级，比全局那 8 分钟宽得多）：实测这类题的 S1
  * 从派发到写完全部四份产物要 **26 分钟以上** —— 14:11 派发的那次 14:37 才写完
@@ -139,8 +151,75 @@ const QUESTION_WAIT_MS = 40 * 60 * 1000
  */
 const HARVEST_WAIT_MS = 40 * 60 * 1000
 
-/** 两次「看产物」之间的间隔 —— 一次 GET 产物树，够轻，10 秒足够跟手 */
-const HARVEST_POLL_MS = 10 * 1000
+/**
+ * 流关掉之后的**跟随轮询**间隔（2026-10-14 新增）。
+ *
+ * 旧的 `harvestUntil` 每 10 秒只看一眼产物，**第一份产物落盘就收工** —— 而那时
+ * 后端往往才刚把 S1 派出去（实测 14:39 开题、15:17 仍在逐件填内容）。收工之后
+ * 气泡定格、事件不再上屏、进度条不动，用户看到的就是「对话不再同步」。
+ * 现在改成持续跟随：每 5 秒并问一次「后端还在跑吗 / 产物变了吗 / 台账说什么」。
+ */
+const FOLLOW_POLL_MS = 5 * 1000
+
+/**
+ * 跟随期间每几轮真正去读一次产物**内容**与台账。
+ *
+ * 产物树的「有没有」每轮都看（便宜），但把 `analysis_result.json` /
+ * `analysis_v*.md` 全文读回来只是为了收尾时能渲染 —— 没必要 5 秒读一次。
+ */
+const FOLLOW_DEEP_EVERY = 3
+
+/**
+ * 「后端没在跑算不算收工」这套判据已经抽到 `utils/analysis/followPolicy.ts`
+ * （纯函数 + 回归测试）—— 2026-10-14 的误判就出在这条规则上。
+ *
+ * 一句话：旧规则「空闲 3 轮（15 秒）即收工」在**异步交接空窗**里会误判 ——
+ * 父会话把活派给子智能体后自己收流空闲，子智能体跑在自己的会话里，
+ * `run-status.running`（`SessionActivityTracker`，按 sessionId 计）读出来恒 false。
+ * 实测空窗 303 秒（16:34:04 收流 → 16:39:07 被 wakeup 唤醒）。
+ *
+ * 现在喂给判据的是 `running || pendingWork`（P0-2：后端 `run-status` 已补
+ * `pendingWork`，含「子任务还在 RUNNING/PENDING」与「结果待投递」两路），
+ * 再加两道保险：台账说 CONTINUE 就不据空闲收尾；拿不到台账才退回「空闲满 3 分钟」。
+ */
+
+/** 顶部六步进度条的终点（论文） */
+const LAST_STEP = 5
+
+/**
+ * 发言排队的最长等待（毫秒）。
+ *
+ * 后端同一会话只允许一个活跃 run，而平台会自己把智能体唤醒着往下做（20–40 分钟）。
+ * 这段时间用户发言必然撞 409，所以只能排队 —— 但不能无限排：等满这个上限就如实
+ * 告诉用户「没发出去」，并把出口指给他（工作台可以暂停这个任务）。
+ */
+const ASK_WAIT_MS = 10 * 60 * 1000
+
+/** 排队期间的探针间隔 —— 后端的「空闲窗口」很短（看门狗 force-release 那一刻），探密一点 */
+const ASK_POLL_MS = 4 * 1000
+
+/** 撞 409 之后重试几次（探到空闲与真正发出之间有竞态） */
+const ASK_RETRY_MAX = 4
+const ASK_RETRY_MS = 4 * 1000
+
+/**
+ * 「读不到线程全量未决中断」时补在失败文案后面的一句话。
+ *
+ * 触发场景（2026-10-14 实测）：会话级接口带归属校验，**换账号操作别人的会话**时
+ * `/interrupts` 直接 404、`/form-interrupts` 静默返回空数组，前端据此拼出的
+ * `resume[]` 凑不齐，被框架整体拒掉。不给这句话，用户只会看到一句英文报错，
+ * 无从知道「这个会话根本不属于当前账号」。
+ */
+const DEGRADED_HINT = '（另外：当前账号读不到这条会话的「未决确认清单」——它可能不属于当前账号）'
+
+/** 台账 nextAction → 人话 */
+const NEXT_ACTION_CN: Record<string, string> = {
+  CONTINUE: '推进中',
+  WAIT_HITL: '在等你确认',
+  DONE: '已完成',
+  IDLE: '已停住',
+  UNKNOWN: '未知',
+}
 
 /**
  * 一个附件条目。
@@ -181,11 +260,6 @@ export interface CaseRef {
   text: string
   source: 'builtin' | 'user'
   attachments: CaseAttachment[]
-}
-
-export interface AnalysisContent {
-  html: string
-  chips: string[]
 }
 
 /* ── 会话映射（独立于沙箱那条，互不干扰） ─────────────────────────────── */
@@ -235,7 +309,11 @@ function writeThreadMap(map: Record<string, string>): void {
 
 /** 前缀必须是 main-：后端按它识别「前端新建的会话」 */
 function newThreadId(): string {
-  return `main-${createUuid()}`
+  const id = `main-${createUuid()}`
+  /* 记进白名单：这会话后端还没登记（登记发生在第一次 run 被处理时），
+     会话探活要跳过列表判定，免得把它误判成「不是我的会话」而白换一条 */
+  markFreshThread(id)
+  return id
 }
 
 function threadOf(caseId: string): string {
@@ -290,6 +368,29 @@ function shortHash(text: string): string {
 const MIN_USER_TEXT = 20
 
 /**
+ * 题目文件名列表的**第三来源**：任务仓里那条任务记下的文件名（2026-10-15 补）。
+ *
+ * 为什么需要：`resolveCase` 拿到的兜底来自 core 的模块态 `analysisPaperNames`，
+ * 而那个变量只在两处被赋值 —— `workSessionBegin`（开题那一刻从附件暂存区收）和
+ * `workSessionResume`（把任务贴回工作台时从 `t.paperNames` 还原）。而
+ * `applyRoute` / `openWorkTask` 都带「已经在工作台上、标题又一样就早退」的守卫，
+ * 于是「把这道题删掉 → 重开同一道题」这类路径会漏：重开那一刻暂存区已经空了，
+ * 文件名只活在**任务对象**里（`t.paperNames`，多半来自后端快照 hydrate）。
+ * 两者一旦不同步，`analysisRef` 就解不出题面 —— 用户点「发送」只会得到
+ * 「这道题还没有可用的题面」，**一个请求都不发**（2026-10-15 现场）。
+ * 修法不是去补让两处状态同步的时序（那有十条路），而是让判定能落到任务仓这一份
+ * 持久化数据上。
+ *
+ * 只在传进来的两个来源都为空时才查，且**标题必须完全一致** —— 别把别的任务的题面借来用。
+ */
+function taskPaperNames(title: string): string[] {
+  const cur = currentTask()
+  if (cur && cur.paperNames.length && (!title || cur.title === title)) return cur.paperNames
+  const hit = workTaskList.value.filter((x) => x.paperNames.length && x.title === title)
+  return hit.length ? hit[0].paperNames : []
+}
+
+/**
  * 判断当前这道题该用哪份题面。
  *
  * 四种情况：
@@ -309,6 +410,8 @@ export function resolveCase(
   title: string,
   fromDetail: boolean,
   paperAsProblem = false,
+  /** 刷新后的兜底：开题那一刻记下的题目文件名列表（附件暂存区已空时用它） */
+  paperNamesFallback: string[] = [],
 ): CaseRef | null {
   const builtin = builtinProblem(protoId)
   if (builtin) {
@@ -327,9 +430,15 @@ export function resolveCase(
   const typed = (title || '').trim()
   if (fromDetail) return null
 
+  /* 题面来自题目文件：首页暂存区还有就用实时的；刷新后暂存区没了，
+     就用开题那一刻持久化下来的文件名列表（同一份文件 ⇒ 同一个 caseId）；
+     连那份也没有（core 的模块态没跟上）再从任务仓里取 —— 见 taskPaperNames。 */
   const papers = paperAsProblem ? problemFiles('home') : []
+  const names = papers.map((f) => f.name)
+  const fallback = paperNamesFallback.filter((n) => !!n)
+  const paperNames = names.length ? names : fallback.length ? fallback : taskPaperNames(typed)
   const hasTyped = typed.length >= MIN_USER_TEXT
-  if (!hasTyped && !papers.length) return null
+  if (!hasTyped && !paperNames.length) return null
 
   if (hasTyped) {
     return {
@@ -344,11 +453,10 @@ export function resolveCase(
 
   /* 题面来自题目文件。会话键用文件名列表算 —— 与「同一段题面得到同一个目录名」
      同一个性质：文件不变，会话就稳定，刷新后还能接回产物。 */
-  const names = papers.map((f) => f.name)
   return {
     protoId: protoId ?? '',
-    caseId: `user-${shortHash(`paper:${names.join('|')}`)}`,
-    title: (problemTitle('home') || names[0] || '').slice(0, 40),
+    caseId: `user-${shortHash(`paper:${paperNames.join('|')}`)}`,
+    title: (problemTitle('home') || paperNames[0] || '').slice(0, 40),
     text: '',
     source: 'user',
     attachments: [],
@@ -668,20 +776,35 @@ const sessionReady = new Set<string>()
 const sessionMissing = (s: string): boolean => s.includes('会话不存在')
 
 /**
- * 这个会话到底属不属于当前登录用户。
+ * 这座会话**现在还能不能接着用**：归属是我的 + 没被删过，两件事一起问。
  *
  * 不能用「run 成功」代替：READY run 落在别人的会话上时后端只告警不报错
  * （SessionOwnerService 保留原 owner），run 会照常 200，附件却必然 404。
- * 只有附件接口能如实回答归属问题，所以列表探一次（与上传同一条校验）。
+ *
+ * **为什么不用附件接口探**（2026-10-13 修）：删除会话**不删归属行** ——
+ * `AgentRuntimeService.clearSession` 第一步就是 `markDeleted`，只置墓碑
+ * `deleted_at`、保留整行；而归属校验 `SessionAccessGuard.requireSessionOwned`
+ * 走的是 `findByAgentIdAndSessionId` 派生查询（**不看墓碑**），owner 仍是本人
+ * ⇒ 放行、目录按路径算得出来 ⇒ 附件接口对一座已删会话照回 200（列表为空）。
+ * 于是探活把墓碑会话读成「可用」，紧接着的 run 被后端终态拒绝：
+ * `PlatformAguiRuntimeContextResolver` 第 2.2 步 `isDeletedBySession` → 410
+ * 「该会话已被删除，请新建会话」。用户看到的正是「删掉旧任务后，同一道题再输
+ * 一遍就报错、旧任务干扰新任务」——因为 caseId 由题面短哈希决定，同一道题的
+ * 会话键永远相同，映射表里那条墓碑会话被反复复用。
+ *
+ * 会话列表才是如实回答这个问题的接口：它按 `deleted_at IS NULL` 过滤
+ * （归档的用 includeArchived 一并取回，归档不算删）。列表里没有 = 已删或
+ * 从不是我的会话，两种都该换一条新的。
+ *
+ * 只按「别误换会话」的三种例外放行：本模块刚新建的（`freshThreads`，后端还没登记）、
+ * 列表请求本身失败（网络抖动 / 后端没起）。
  */
-async function sessionOwnedByMe(threadId: string): Promise<boolean> {
+async function sessionUsable(threadId: string): Promise<boolean> {
   try {
-    await listAttachments(AGENT_ID, threadId)
-    return true
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return false
-    // 其他错误（网络抖动 / 后端没起）不算「不是我的会话」，免得白换一个会话
-    return true
+    return judgeSessionUsable(await listSessions(AGENT_ID, true), threadId)
+  } catch {
+    // 网络抖动 / 后端没起：不算「不能用了」，免得白换一个会话
+    return judgeSessionUsable(null, threadId)
   }
 }
 
@@ -726,7 +849,12 @@ async function ensureSession(threadId: string): Promise<boolean> {
 }
 
 /**
- * 复用旧会话之前先确认归属；新会话没有 owner，不做额外探活。
+ * 复用旧会话之前先确认它**还能用**（是我的 + 没被删）；新会话不做额外探活。
+ *
+ * 为什么复用前要问这一句：会话键由题面短哈希决定，同一道题永远指向同一座会话；
+ * 而「删除任务」会把后端那座会话置墓碑。墓碑会话的归属行还在，光问归属问不出来
+ * （见 `sessionUsable` 的说明），结果就是删了旧任务再输同一道题时，run 被后端
+ * 终态拒绝（410）。这里问一次，判死就换一条全新的，用户无感。
  *
  * 返回值带 `rotated`：换过会话意味着旧会话里的 `@uploads/<存储名>` 引用全部作废
  * （会话是文件可见性的边界），调用方据此把已上传的附件搬进新会话。
@@ -736,7 +864,8 @@ async function ownedThreadForRun(
 ): Promise<{ threadId: string; rotated: boolean }> {
   const previous = readThreadMap()[caseId]
   const threadId = threadOf(caseId)
-  if (previous && !(await sessionOwnedByMe(threadId))) {
+  if (previous && !(await sessionUsable(threadId))) {
+    sessionReady.delete(threadId)
     return { threadId: rotateThread(caseId), rotated: true }
   }
   return { threadId, rotated: false }
@@ -783,14 +912,15 @@ async function carryUploaded(threadId: string): Promise<string[]> {
 }
 
 /**
- * 附件上路：先登记会话，确认这座会话是自己的，再上传。
+ * 附件上路：先确认会话能用，再登记，最后上传。
  *
  * 返回真正落地的 threadId 与没能传上去的原因（空数组表示都成了）。
  * 没有待上传附件、也没换过会话时直接返回，一次网络请求都不发 —— 老路径零额外调用。
  *
- * **为什么要换 threadId**：会话被别的账号登记过时（换账号后 localStorage
- * 残留的旧映射），本账号既传不了附件也读不到产物。这时换一座全新会话是
- * 唯一出路；换完本轮 run 也跑在新会话里，不会再往别人的会话里写东西。
+ * **为什么要换 threadId**：两种情形都只有换新会话这一条出路 ——
+ * ① 会话被别的账号登记过（换账号后 localStorage 残留的旧映射），本账号既传不了
+ *    附件也读不到产物；② 会话已被删除（墓碑，归属行还在，见 `sessionUsable`）。
+ * 换完本轮 run 也跑在新会话里，不会再往死会话里写东西。
  *
  * **换过会话的附件必须搬过来**（`rotated`）：`ownedThreadForRun` 只换了 id，
  * 早先传上去的那几个文件还在旧会话里 —— 不搬的话智能体看到的仍是「文件没有」。
@@ -804,30 +934,26 @@ async function prepareAttachments(
   const carryable = uploadedBlobs.home.size + uploadedBlobs.work.size
   /* 没待传的、也没有要搬的：老路径一次网络请求都不发 */
   if (!pending && !(rotated && carryable)) return { threadId, failed: [] }
-  /* ① 先把会话登记出来。新会话 owner 为空，这时探活必然 404，
-        所以必须先登记、再问归属。登记不了（后端没起 / 超时）就到此为止，
-        不能误判成「会话不属于我」而白换一座会话。 */
-  if (!(await ensureSession(threadId))) {
-    return { threadId, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
+  /* ① 先确认这座会话还能用（已删 / 别人的 → 换新会话，顺带把附件搬过去）。
+        `rotated` 的那条是 `ownedThreadForRun` 刚换出来的，不必重问。 */
+  let tid = threadId
+  let fresh = rotated
+  if (!fresh && !(await sessionUsable(tid))) {
+    sessionReady.delete(tid)
+    tid = rotateThread(caseId)
+    fresh = true
   }
-  /* ② 归属不对 → 换新会话（换账号后残留的旧映射只有这一条出路） */
-  if (!(await sessionOwnedByMe(threadId))) {
-    sessionReady.delete(threadId)
-    const fresh = rotateThread(caseId)
-    if (!(await ensureSession(fresh))) {
-      return { threadId: fresh, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
-    }
-    const moved = await carryUploaded(fresh)
-    return {
-      threadId: fresh,
-      failed: [...moved, ...(await uploadHeld('home', fresh)), ...(await uploadHeld('work', fresh))],
-    }
+  /* ② 把会话登记出来：登记发生在第一次 run 被处理时，而上传接口按 owner 校验，
+        没登记的会话必然 404。登记不了（后端没起 / 超时）就到此为止 ——
+        别把「后端没起来」误判成「会话不属于我」而白换一座会话。 */
+  if (!(await ensureSession(tid))) {
+    return { threadId: tid, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
   }
-  /* ③ 会话是自己的：换会话前已上传的那批补进当前会话 */
-  const moved = rotated ? await carryUploaded(threadId) : []
+  /* ③ 换过会话的那批文件先搬进新会话，再把本轮待传的传上去 */
+  const moved = fresh ? await carryUploaded(tid) : []
   return {
-    threadId,
-    failed: [...moved, ...(await uploadHeld('home', threadId)), ...(await uploadHeld('work', threadId))],
+    threadId: tid,
+    failed: [...moved, ...(await uploadHeld('home', tid)), ...(await uploadHeld('work', tid))],
   }
 }
 
@@ -892,7 +1018,6 @@ const state = {
   attachFailure: '',
   progress: { textLength: 0, toolCalls: 0, lastTool: '' },
   startedAt: 0,
-  scope: { kind: 'global', qi: 0 } as LiveScope,
   skipped: false,
   inflight: null as Promise<void> | null,
   /** 这一轮 run 已经带出去的附件 id —— 用来判断「刚传的这份本轮读不到」 */
@@ -908,9 +1033,41 @@ const state = {
    * 「智能体还在写产物」和「模型正在回话」对用户是两种不同的等待。
    */
   harvesting: false,
+  /**
+   * 顶部六步进度条走到第几步（0=全局分析 … 5=论文）。
+   *
+   * 由**产物树 + 平台台账**推出来，只前进不后退（见 `syncStep`）。
+   * 2026-10-14 之前这个值是 core.ts 扫对话文本猜的 —— 智能体一句进度话术里
+   * 写了 `q02-q04`，进度条就跳到「问题四」，而那一问一个字都没写。
+   */
+  step: 0,
+  /**
+   * 产物签名变更计数 —— 对话区据此决定要不要重拉产物卡。
+   *
+   * 以前产物卡只在「开题那次 run 跑完」刷一次，跟随期间新落盘的产物在清单里看不见。
+   */
+  artifactStamp: 0,
   /** 全局那次 run 挂起的闸门（等用户填表），没有就是 null */
   gate: null as GateSlot | null,
 }
+
+/**
+ * 排队等待期间的说明（空 = 没在排队）。
+ *
+ * 后端忙时发言要排队，而队列可能长达十分钟 —— 用户必须看得见「它在等什么」，
+ * 否则「输入框吞了消息」和「发不出去」在体感上没区别。core 把它写进气泡头部。
+ */
+let askWaitNote = ''
+
+/** 最近一次台账快照（阶段 / 下一步 / 那句话）—— 进度条与进度文案共用 */
+let ledger: { phase: string; nextAction: string; progressLine: string } = {
+  phase: '',
+  nextAction: '',
+  progressLine: '',
+}
+
+/** 产物清单签名（变了才抬 `artifactStamp`，避免每轮都重拉产物卡） */
+let lastArtSig = ''
 
 /* ── 闸门（HITL）：把「智能体在等你填表」这件事交到页面上 ────────────────────
    平台侧闸门（ui_form_advanced / ui_gate）是 external 工具：模型一调，run 就挂起，
@@ -925,114 +1082,370 @@ const state = {
 interface GateSlot {
   spec: GateSpec
   resolve: (values: GateValues | null) => void
+  /**
+   * 转录重建出来的闸门（见 `gateRebuild.ts`）。
+   *
+   * 与 SSE 路径的根本差别：那条背后有一条本地 run 在 `await onGate`，`resolve`
+   * 一下它就顺着跑；**这条背后什么都没有** —— run 是后端自己唤醒的，前端连
+   * SSE 都没见过。所以提交时不能只 resolve，必须自己发一次 resume。
+   * 为 null / 缺省 = 正常的 SSE 闸门。
+   */
+  adopt?: AdoptedGate
 }
 
-/** 取某个作用域当前的挂起闸门（没有返回 null） */
-export function gateOf(scope: 'global' | 'question', qi = 0): GateSpec | null {
-  const slot = scope === 'global' ? state.gate : qRuns.get(qi)?.gate ?? null
-  return slot ? slot.spec : null
+/** 一张「从 transcript 重建来」的闸门：够 resume 一次所需的全部信息 */
+interface AdoptedGate {
+  threadId: string
+  /**
+   * 登记表里记的那条 run id；**空串表示登记表没记**（平台 `PendingFormInterrupt`
+   * 结构上就没有 runId 字段，PUT 时前端带上去的也被丢弃）。
+   *
+   * ⚠ 空串**不再是**「没法提交」：框架 `AguiResumeCoordinator.validate()` 从不读
+   * runId（见 `resumeRunId` 的说明），调用方自造一个即可。2026-10-15 之前这里
+   * 直接 return 报错，结果就是「前端定格在已提交、后端一个请求都没收到」。
+   */
+  runId: string
+  /** resume 用的中断 id（复合 id 优先，见 gateRebuild） */
+  interruptId: string
+  /** 收产物用的 caseId */
+  caseId: string
+  /** 去重键：同一个 toolCallId 只呈现一次 */
+  toolCallId: string
+}
+
+/**
+ * 取当前挂起的闸门（没有返回 null）。
+ *
+ * 只有**一个槽**：分析只有一条 run（进工作台那次开题），闸门不会同时挂两张。
+ */
+export function gateOf(): GateSpec | null {
+  return state.gate ? state.gate.spec : null
 }
 
 /** 用户提交了表单 —— 把值送回那条挂起的 run，它按同一 runId 续跑 */
-export function gateSubmit(scope: 'global' | 'question', qi: number, values: GateValues): void {
-  closeGate(scope, qi, values)
+export function gateSubmit(values: GateValues): Promise<GateSubmitResult> {
+  return closeGate(values)
 }
 
 /** 用户点了「取消」—— 按取消收尾，不让那条 run 永远挂着 */
-export function gateCancel(scope: 'global' | 'question', qi = 0): void {
-  closeGate(scope, qi, null)
+export function gateCancel(): Promise<GateSubmitResult> {
+  return closeGate(null)
 }
 
-function closeGate(scope: 'global' | 'question', qi: number, values: GateValues | null): void {
-  const slot = scope === 'global' ? state.gate : qRuns.get(qi)?.gate ?? null
-  if (!slot) return
-  if (scope === 'global') state.gate = null
-  else {
-    const r = qRuns.get(qi)
-    if (r) r.gate = null
+/**
+ * 收掉当前这张闸门 —— 提交与取消共用。
+ *
+ * **必须把结果交出去**（返回 `GateSubmitResult`）：渲染层是乐观 UI，一点就把卡片
+ * 定格成「已提交」，后端没收到也看不出来。2026-10-15 实测的形态正是「前端提示提交
+ * 成功、后端闸门一直挂着，直到 30 分钟超时被销毁」，用户白等半小时。
+ */
+function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
+  const slot = state.gate
+  if (!slot) {
+    return Promise.resolve({ ok: false, reason: '这张确认卡片已经不在待提交状态了，请重新发起一次' })
+  }
+  state.gate = null
+  /* 转录重建的闸门：本地没有 promise 在等 —— 提交即由本模块**自己发一次 resume**。
+     取消也必须发一次（`status:'cancelled'`）：中断登记在后端框架的进程内存里，
+     不消费掉，这条会话之后**每一次** run 都会被平台拒（`Thread has unresolved interrupts…`）。
+     早先这里写的是「取消只把卡片撤掉，下一轮信号/补拉再扫回来」—— 那正是 2026-10-13
+     用户报的「一追问就报错、右栏却什么都没有」的来源：卡片撤掉了，中断还在。 */
+  if (slot.adopt) {
+    return values ? resumeAdopted(slot.adopt, values) : releaseAdopted(slot.adopt)
   }
   slot.resolve(values)
+  return Promise.resolve({ ok: true, reason: '' })
+}
+
+/**
+ * 取消一张**转录重建**的闸门 —— 也必须真发一次 `status:'cancelled'` 的 resume
+ * （理由见 closeGate 里的注释：不消费掉，整条会话之后每次 run 都被拒）。
+ *
+ * 返回值如实反映「到底送出去了没有」：线程上本来就没有未决中断 = 已经是解锁态，
+ * 记成功；有而未送达（网络 / 后端异常）记失败 —— 卡片上要写清楚，而不是定格成
+ * 「已取消」让用户以为会话已经解锁。
+ */
+async function releaseAdopted(a: AdoptedGate): Promise<GateSubmitResult> {
+  try {
+    const ids = await pendingInterruptIds(AGENT_ID, a.threadId)
+    if (!ids.length) return { ok: true, reason: '' }
+    const sent = await releaseInterrupts(AGENT_ID, a.threadId, a.runId, ids)
+    return sent
+      ? { ok: true, reason: '' }
+      : {
+          ok: false,
+          reason: '取消没有送达后端（网络或后端异常），这张确认卡片可能还挂在会话上，请稍后重试',
+        }
+  } catch (e) {
+    return {
+      ok: false,
+      reason: humanizeFailure(e instanceof Error ? e.message : '取消这张确认卡片失败'),
+    }
+  }
 }
 
 /** 把所有挂起的闸门都放掉（暂停任务 / 重新开题时用），否则 promise 永远挂着 */
 function cancelGates(): void {
-  const global = state.gate
+  const slot = state.gate
   state.gate = null
-  if (global) global.resolve(null)
-  for (const r of qRuns.values()) {
-    const slot = r.gate
-    if (!slot) continue
-    r.gate = null
-    slot.resolve(null)
+  if (slot) slot.resolve(null)
+}
+
+/* ── 会话守望：把「后端自己唤醒出来的闸门」扫回对话区 ──────────────────────
+   移植自 kuaike 的 `notifyStream 订阅 + pollTranscript + detectPendingGate` 三件套
+   （见 `@/utils/analysis/gateRebuild` 的说明）。
+
+   为什么这条通道非有不可：闸门是 run 挂起时的瞬时态，而前端只订阅**自己发起**的
+   那条 SSE。本站点的分析 run 是站点点名发起的**一次性** run —— 流一收尾，后端后续
+   唤醒（子智能体完成 → wakeup 续跑 / 看门狗补投递）产生的闸门就**没有任何路径**
+   能到前端：用户看到的就是「对话区一片安静，怎么点都没反应」。
+   沙箱通道没这个问题（run 是用户自己发的，闸门走 SSE 就到），所以现状只有分析通道
+   （含单问深挖、自由问答）需要这一层。
+   ────────────────────────────────────────────────────────────────────────── */
+
+/** 正在盯的会话：threadId → 它对应哪道题的哪座会话 */
+interface WatchedSession {
+  threadId: string
+  caseId: string
+}
+
+const watched = new Map<string, WatchedSession>()
+/** 通知流订阅句柄（全应用单例连接，引用计数在 notifyStream 里管） */
+let notifyUnsub: (() => void) | null = null
+let visibilityBound = false
+/** 已呈现过的闸门：threadId → toolCallId（避免每轮信号重复弹同一张卡） */
+const shownGates = new Map<string, string>()
+/**
+ * 「死条目」计数：threadId → 连续几轮「登记表上有未决中断，但转录里找不出可呈现的挂起表单」。
+ *
+ * 这种中断是后端框架内存里的孤魂：这条会话之后**每一次** run 都会被平台拒
+ * （`Thread has unresolved interrupts…`），而前端根本拿不出卡片让用户答。
+ * 连数两轮才动手，是防「转录刚落盘、登记已写入」的时序抖动误伤真卡片。
+ */
+const staleRounds = new Map<string, number>()
+/** 重建去重：上一次还在飞时跳过本轮，别把 transcript / 登记表打爆 */
+let rebuildBusy = false
+
+function ensureWatchPlumbing(): void {
+  if (!notifyUnsub) {
+    notifyUnsub = subscribeSessionActivity((a) => {
+      if (!watched.has(a.sessionId)) return
+      void rebuildGateFor(a.sessionId)
+    })
+  }
+  if (!visibilityBound && typeof document !== 'undefined') {
+    visibilityBound = true
+    /* kuaike 的 visibilitychange 补拉：轮询在 `document.hidden` 时一律让路，
+       切回可见却不补一次的话，后台唤醒的闸门会一直看不到（用户切回来只看到
+       一片「还在等」）。这里对所有在盯的会话各补扫一次。 */
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return
+      for (const threadId of [...watched.keys()]) void rebuildGateFor(threadId)
+    })
   }
 }
 
-/* ── 单问深挖：一问一次 run ─────────────────────────────────────────────── */
-
 /**
- * 单问深挖的运行态（按问号各存一份）。
+ * 开始盯一个会话。各条发起通路在**拿到真正落地的 threadId 之后**调它。
  *
- * 为什么不复用全局那一份：
- *   - **深度不同**：全局那次给每一问一节；单问是让智能体只盯着一问写，
- *     实测深度差 20 倍以上。两者结果都要留着（全局给上下文、单问给细节）。
- *   - **会话必须隔离**：单问用独立 threadId，产物落在自己的会话树里。
- *     如果共用同一个会话，`findArtifactByTail` 的「按结尾认文件」回退
- *     会把全局那份 `truth/problem_contract.json` 也捞回来 —— 取到的是旧内容。
- *   - **时机不同**：全局是进工作台时等一次；单问是走到哪一问才等。
+ * 幂等：同一个 threadId 重复登记只覆盖归属信息。
  */
-interface QuestionRun {
-  status: AnalysisStatus
-  outcome: AnalysisOutcome | null
-  failure: string
-  progress: { textLength: number; toolCalls: number; lastTool: string }
-  startedAt: number
-  skipped: boolean
-  inflight: Promise<void> | null
-  /** 流已关、正在等产物落盘（与全局那份同义） */
-  harvesting: boolean
-  /** 这一问挂起的闸门（等用户填表），没有就是 null */
-  gate: GateSlot | null
+export function watchSession(threadId: string, caseId: string): void {
+  if (!threadId || !caseId) return
+  watched.set(threadId, { threadId, caseId })
+  ensureWatchPlumbing()
 }
 
-const qRuns = new Map<number, QuestionRun>()
+/** 停止盯（缺省=全部停止）。任务被清掉时必须调，否则会一直拉着一条 SSE 连接 */
+export function unwatchSession(threadId?: string): void {
+  if (threadId) watched.delete(threadId)
+  else watched.clear()
+  if (!watched.size && notifyUnsub) {
+    notifyUnsub()
+    notifyUnsub = null
+  }
+}
 
-function qRun(qi: number): QuestionRun {
-  let r = qRuns.get(qi)
-  if (!r) {
-    r = {
-      status: 'idle',
-      outcome: null,
-      failure: '',
-      progress: { textLength: 0, toolCalls: 0, lastTool: '' },
-      startedAt: 0,
-      skipped: false,
-      inflight: null,
-      harvesting: false,
-      gate: null,
+/**
+ * 重扫一个会话，把挂起的闸门呈现到对话区。
+ *
+ * 三条护栏：
+ *   ① 本地正有一条 run 在等闸门（SSE 路径已经画过了）→ 让路，别抢；
+ *   ② 同一个 toolCallId 已经呈现过 → 跳过，否则每轮信号都会重弹同一张卡；
+ *   ③ 扫不到挂起闸门 → 把去重记录清掉（那张卡已被后端消解，允许下次重新呈现）。
+ *
+ * 自愈路径失败一律静默：下一轮信号 / 补拉会再来，不该为此打扰用户。
+ */
+async function rebuildGateFor(threadId: string): Promise<void> {
+  const target = watched.get(threadId)
+  if (!target || rebuildBusy) return
+  /* 本地正开着一条流（还没进入等产物阶段）→ 它自己会把闸门走 SSE 画出来，让路。
+     注意「等产物」不算忙：那段可能长达十几分钟，而后端这时是空闲的，闸门正可能在这时冒出来 */
+  if (state.status === 'running' && !state.harvesting) return
+  if (state.gate) return
+  rebuildBusy = true
+  try {
+    const pending = await rebuildPendingGate(AGENT_ID, threadId)
+    if (!pending) {
+      shownGates.delete(threadId)
+      /* 转录里没有可呈现的挂起表单，而登记表上还压着未决中断 ⇒ 后端框架内存里的
+         **死条目**：前端画不出卡片（用户没得答），它却让这条会话之后每一次 run 都被
+         平台拒掉 —— 用户看到的就是「右栏什么都没有，一追问就报 unresolved」。
+         连数两轮再动手（见 staleRounds 的说明），确认不是转录时序抖动。 */
+      const stale = await pendingInterruptIds(AGENT_ID, threadId)
+      if (!stale.length) {
+        staleRounds.delete(threadId)
+        return
+      }
+      const rounds = (staleRounds.get(threadId) ?? 0) + 1
+      if (rounds < 2) {
+        staleRounds.set(threadId, rounds)
+        return
+      }
+      staleRounds.delete(threadId)
+      await releaseInterrupts(AGENT_ID, threadId, '', stale)
+      return
     }
-    qRuns.set(qi, r)
+    staleRounds.delete(threadId)
+    if (shownGates.get(threadId) === pending.toolCallId) return
+    shownGates.set(threadId, pending.toolCallId)
+    const slot: GateSlot = {
+      spec: pending.spec,
+      /* 本地没有 waiter —— resolve 只是占位，真正的续跑走 adopt → resumeAdopted */
+      resolve: () => {},
+      adopt: {
+        threadId,
+        runId: pending.runId,
+        interruptId: pending.interruptId,
+        caseId: target.caseId,
+        toolCallId: pending.toolCallId,
+      },
+    }
+    state.gate = slot
+  } catch {
+    /* 自愈失败不打扰用户 */
+  } finally {
+    rebuildBusy = false
   }
-  return r
-}
-
-/** 单问用的 caseId —— 独立会话键，「-q2」后缀保证与全局那次不共会话 */
-function questionCaseId(caseId: string, qi: number): string {
-  return `${caseId}-q${qi + 1}`
 }
 
 /**
- * 单问用的 ref。
+ * 本次 resume 要用的 runId —— **不必**与挂起那条 run 相同。
  *
- * `qi` 是**0 基**下标（与 qRuns 的键、与站点「问题一 = 0」的口径一致），
- * 编号在 `questionCaseId` 里统一加一。调用方别再自己加 —— 加两次会让
- * 问题一的会话变成 `-q2`，四问整体错位一位。
+ * 为什么能自造（2026-10-15 反编译 `agentscope-2.0.3-tipdm` 的 `AguiResumeCoordinator`
+ * 确认）：`validate()` **从不读 runId** —— 它只校验 `resume[]` 的 interruptId 集合与
+ * `pendingInterruptsByThread[threadId]` **精确相等**、status ∈ {resolved, cancelled}、
+ * interruptId 不重复；`beginRun()` 通过后只做 `activeRunsByThread.put(threadId, runId)`
+ * 占位；平台 `PlatformAguiRuntimeContextResolver` 也只拿它打日志。所以任何非空值都
+ * 合法 —— `interruptRelease.ts` 的 `release-<ts>` 早就是这么发的。
+ *
+ * 为什么非自造不可：闸门若是**后端自己唤醒**的 run 挂出来的（wakeup / 看门狗补投递），
+ * 前端既没订阅到 SSE、登记表里也没有 runId（平台 `PendingFormInterrupt` 结构上不含该
+ * 字段，PUT 时前端带上去的也被静默丢弃）⇒ 拿到的恒是空串。早先这里直接 return 报
+ * 「没法提交」，而渲染层早已把卡片定格成「已提交」—— 假象是提交成功了，实际上后端
+ * **一个请求都没收到**，闸门一直挂到 30 分钟超时被销毁。
  */
-function questionRef(ref: CaseRef, qi: number): CaseRef {
-  return { ...ref, caseId: questionCaseId(ref.caseId, qi) }
+function resumeRunId(hint: string): string {
+  const given = (hint || '').trim()
+  return given || `resume-${Date.now()}`
 }
 
-/** 把请求体拼好（全局与单问共用；单问只是多一个 only 与自己的 case_id） */
-function buildRequest(ref: CaseRef, only?: number): ProblemAnalysisRequest {
+/**
+ * 提交一张**转录重建**的闸门 —— 自己发一次 resume 把那条 run 接着跑完。
+ *
+ * 与 SSE 路径的差别：那条有本地 run 在 `await onGate`，resolve 一下就顺着跑；
+ * 这条背后什么都没有，必须自己按登记的 interruptId POST 一次 resume（runId 见
+ * `resumeRunId`：登记表没记就自造一个）。
+ *
+ * 跑完流之后同样要「跟随后台」（复用 followSession）—— resume 只是把后半段跑起来，
+ * 产物照样可能再等十几分钟才落盘。所以**返回值只说「这次提交后端收下了没有」**：
+ * `ok=true` 指提交已送达（产物仍在后台产出，那由对话区/等待气泡表达）；送不到才
+ * `ok=false` + 原因，让卡片解除「已提交」的定格。
+ */
+async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSubmitResult> {
+  const target = state
+  if (!target) return { ok: false, reason: '这条任务已经不在工作台里了，请重新发起一次' }
+
+  const runId = resumeRunId(a.runId)
+  target.status = 'running'
+  target.failure = ''
+  target.skipped = false
+  target.startedAt = Date.now()
+  const startedAt = target.startedAt
+  const liveBox = liveBegin()
+  const ctl = new AbortController()
+  let pending: AguiInterrupt[] = []
+  let streamErr = ''
+
+  try {
+    /* 线程上未必只有这一条未决中断（登记表回灌 / 超时重发 / 后端唤醒时的多次挂起都会
+       留下更多条），而框架要求 `resume[]` 与未决集合**精确相等** —— 只答一条会被整体
+       拒掉。统一交给提交器：先查回全量（要答的这条 resolved、其余没有卡片可填的一律
+       cancelled），查不到就退回只答这一条；仍被拒时再从后端报错里的 missing 补一次。 */
+    const attempt = await submitResumeCoveringAll({
+      agentId: AGENT_ID,
+      threadId: a.threadId,
+      runId,
+      answerId: a.interruptId,
+      payload: gatePayload(values),
+      signal: ctl.signal,
+      onEvent: (ev) => {
+        liveFeed(ev, liveBox)
+        const forms = extractInterrupts(ev)
+        if (forms.length) pending = forms
+      },
+    })
+    liveClose(liveBox)
+    streamErr = attempt.error
+
+    /* 平台把「拒绝」写在流里（HTTP 依旧 200、流也会正常收尾）：不认它的话，下面会去
+       傻等产物十几分钟，用户看到的就是「一直转圈，最后说没写产物」。 */
+    if (streamErr) {
+      target.status = 'failed'
+      target.failure = humanizeFailure(streamErr) + (attempt.degraded ? DEGRADED_HINT : '')
+      /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
+      if (isUnresolvedInterruptsError(streamErr)) {
+        void releasePendingInterrupts(AGENT_ID, a.threadId, runId)
+      }
+      return { ok: false, reason: target.failure }
+    }
+
+    /* 续跑又挂出一张新闸门（智能体常这么连着问）：登记好，交给守望层下一轮扫回来。
+       自己不再开 resume 循环 —— 嵌套两层的 await 链会把「谁在等谁」搅乱。
+       这一条本身是**提交成功**（用户答的那条已被消费），新卡片会自己画出来。 */
+    if (pending.length) {
+      await registerInterrupts(AGENT_ID, a.threadId, pending, runId).catch(() => {})
+      void rebuildGateFor(a.threadId)
+      return { ok: true, reason: '' }
+    }
+
+    const follow = await followSession({
+      caseId: a.caseId,
+      threadId: a.threadId,
+      since: startedAt - 5000,
+      isStopped: () => target.skipped,
+      onEvent: (ev) => liveFeed(ev, liveBox),
+    })
+    if (follow.outcome) {
+      target.outcome = follow.outcome
+      settle(target, follow.outcome)
+      return { ok: true, reason: '' }
+    }
+    /* 提交送达了、但产物没落盘 —— 这是**产物**层面的失败（对话区/等待气泡会显示
+       原因），不是提交失败，卡片不该反向解除定格。 */
+    target.status = 'failed'
+    target.failure = followNote(follow)
+    return { ok: true, reason: '' }
+  } catch (e) {
+    liveClose(liveBox)
+    target.status = 'failed'
+    target.failure = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
+    return { ok: false, reason: target.failure }
+  }
+}
+
+/** 把请求体拼好（拼成给智能体的那条用户消息的入参） */
+function buildRequest(ref: CaseRef): ProblemAnalysisRequest {
   const uploaded = ref.attachments.filter((a) => a.uploaded)
   const missing = ref.attachments.filter((a) => !a.uploaded)
   const paper = uploaded.filter((a) => a.role === 'problem')
@@ -1055,7 +1468,6 @@ function buildRequest(ref: CaseRef, only?: number): ProblemAnalysisRequest {
     )
   }
   constraints.push('只做题意分析与建模路线，不求解、不写代码、不生成动画')
-  if (only) constraints.push(`本轮只做问题 ${only}，其余问题不要展开`)
   return {
     schema_version: '1.0',
     case_id: ref.caseId,
@@ -1094,69 +1506,237 @@ function settle(
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms))
 
-/**
- * 流关掉之后继续等产物 —— 「异步编排型」智能体的正路。
- *
- * 见 HARVEST_WAIT_MS 的说明：总控把 S1 派给子智能体后就先收尾把流关掉了，
- * 产物要再等十几分钟。这里每 {@link HARVEST_POLL_MS} 来收一次，收到就返回。
- *
- * 全程**只读**：不发 run、不打断后台那轮。用户点「跳过等待」或刷新页面
- * （`isStopped` 返回 true）就立刻退出。
- *
- * @param since 只认这个时刻之后落盘的产物 —— 本次要的是**这一轮**的结果，
- *              别把上一次留下的同名产物当成本轮成果。
- */
-async function harvestUntil(
-  caseId: string,
-  threadId: string,
-  since: number,
-  isStopped: () => boolean,
-  onEvent: (ev: import('@/types/agui').AguiEvent) => void,
-): Promise<AnalysisOutcome | null> {
-  const deadline = Date.now() + HARVEST_WAIT_MS
-  let followerStopped = false
-  let eventFollower: Promise<void> | null = null
-  try {
-    const watermark = await fetchAguiEventWatermark(threadId)
-    if (watermark.latest === true) {
-      eventFollower = followAguiEvents(threadId, watermark.nextAfterSequence ?? 0, onEvent, () => followerStopped || isStopped())
-    }
-  } catch { /* 老版本后端或断网时仍走产物轮询 */ }
-  while (Date.now() < deadline) {
-    await sleep(HARVEST_POLL_MS)
-    if (isStopped()) break
-    let got: AnalysisOutcome | null = null
-    try { got = await harvestAnalysis(caseId, threadId, since) }
-    catch { continue }
-    if (got) {
-      followerStopped = true
-      if (eventFollower) await eventFollower.catch(() => {})
-      return got
-    }
+/* ── 进度条：产物 + 台账（2026-10-14 新增）──────────────────────────────────
+
+   六步进度条（全局分析 / 问题一~四 / 论文）以前由 core.ts 扫**对话文本**推：
+   `stepOfText` 认 `questions/qNN` 与正文里的「问题三」—— 于是智能体在进度话术里
+   写一句「q02-q04 是否跨日 SOC 链」，进度条就跳到「问题四」，而逐问（S1b）
+   一个字都还没写。这不是显示瑕疵：那个数字还被动画栏当「跟随解答步骤」的档位用。
+
+   现在改成两条真证据，取较大者、只前进：
+     · **产物**（硬）：`truth/problem_contract.json` + `truth/solution_map.json`
+       + 报告或 `analysis_result.json` ⇒ 全局分析走完；`questions/q0N/**` ⇒ 第 N 问；
+       论文稿 ⇒ 论文；
+     · **台账**（软）：平台从智能体尾文本抽的「阶段=S5」⇒ 论文。
+   台账拿不到（老后端 / 会话还没被看护扫过）时只用产物，不编。 */
+
+function normPath(p: string): string {
+  return String(p || '').replace(/\\/g, '/')
+}
+
+/** 产物硬证据 → 第几步 */
+function stepFromArtifacts(files: ArtifactNode[]): number {
+  let n = 0
+  let contract = false
+  let solution = false
+  let result = false
+  let report = false
+  let paper = false
+  for (const f of files) {
+    const p = normPath(f.path)
+    if (/\/truth\/problem_contract\.json$/.test(p)) contract = true
+    else if (/\/truth\/solution_map\.json$/.test(p)) solution = true
+    else if (/\/analysis_result\.json$/.test(p)) result = true
+    else if (/\/analysis\/analysis_v[\d.]+\.md$/i.test(p)) report = true
+    if (/\/paper\//i.test(p) || /\/(论文|paper|thesis)/i.test(p)) paper = true
+    /* 逐问产物：artifacts/<case_id>/questions/q01/…（早先 -qN 独立会话的形态已下线） */
+    const m = p.match(/\/questions\/q0?([1-4])(?:\/|$)/)
+    if (m) n = Math.max(n, 1 + parseInt(m[1], 10))
   }
-  followerStopped = true
-  if (eventFollower) await eventFollower.catch(() => {})
+  if (contract && solution && (result || report)) n = Math.max(n, 1)
+  if (paper) n = Math.max(n, LAST_STEP)
+  return n
+}
+
+/** 台账软证据 → 第几步；拿不到返回 null（不编） */
+function stepFromLedger(): number | null {
+  const phase = String(ledger.phase || '').toUpperCase()
+  if (!phase) return null
+  if (/S5/.test(phase)) return LAST_STEP
+  /* S0 / S1a / S1b / S2 / S3 都不足以单独定档（S1b 的「第几问」要靠产物认），
+     所以这里只兜「论文」这一格，其余交给产物。 */
   return null
 }
 
-/** 单问深挖的状态（供等待气泡查询） */
-export function questionStatus(qi: number): AnalysisStatus {
-  return qRuns.get(qi)?.status ?? 'idle'
+/** 只前进：倒退会让用户以为前面干的活白干了（与设计口径一致） */
+function raiseStep(n: number): void {
+  const want = Math.max(0, Math.min(LAST_STEP, Math.round(n) || 0))
+  if (want > state.step) state.step = want
 }
 
-export function questionFailureText(qi: number): string {
-  return qRuns.get(qi)?.failure ?? ''
+/** 产物清单变了就抬一次签名 —— 对话区据此重拉产物卡 */
+function noteArtifacts(files: ArtifactNode[]): void {
+  const sig = files.map((f) => normPath(f.path)).sort().join('|')
+  if (!sig || sig === lastArtSig) return
+  lastArtSig = sig
+  state.artifactStamp += 1
 }
 
-export function questionProgressText(qi: number): string {
-  const r = qRuns.get(qi)
-  if (!r) return ''
-  const bits = [elapsedLine(r.startedAt)]
-  if (r.harvesting) bits.push('模型已交回，正在等它把产物写进工作区（实测常要 20–30 分钟；也可先「跳过等待」，稍后刷新页面会自动接回已完成的产物）')
-  if (r.progress.toolCalls) bits.push(`工具调用 ${r.progress.toolCalls} 次`)
-  if (r.progress.lastTool) bits.push(`最近：${r.progress.lastTool}`)
-  if (r.progress.textLength) bits.push(`输出 ${r.progress.textLength} 字`)
-  return bits.join(' · ')
+/** 用产物树对一次账（进度条 + 产物卡签名） */
+function syncStep(files: ArtifactNode[] | null): void {
+  if (!files || !files.length) return
+  noteArtifacts(files)
+  raiseStep(stepFromArtifacts(files))
+  const fromLedger = stepFromLedger()
+  if (fromLedger != null) raiseStep(fromLedger)
+}
+
+/** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默：跟随是自愈路径，不因它打断 */
+async function refreshLedger(threadId: string): Promise<boolean> {
+  try {
+    const p = await fetchSessionProgress(AGENT_ID, threadId)
+    ledger = {
+      phase: String(p?.phase ?? ''),
+      nextAction: String(p?.nextAction ?? ''),
+      progressLine: String(p?.progressLine ?? ''),
+    }
+    return true
+  } catch {
+    /* 老后端没有该端点 / 会话还没被看护扫过 / 跨账号读不到 —— 保持上一次的值 */
+    return false
+  }
+}
+
+/** 台账已经把话说死了：不必再等产物（判据在 followPolicy，与跟随循环同源） */
+function ledgerSettled(): boolean {
+  return isSettledAction(ledger.nextAction)
+}
+
+/* ── 跟随会话 ─────────────────────────────────────────────────────────────── */
+
+export interface FollowReport {
+  /** 最后一次收上来的可用产物（null = 全程没读到） */
+  outcome: AnalysisOutcome | null
+  /** 后端确实收尾了（不是超时、也不是用户停手） */
+  idle: boolean
+  /** 为什么停 —— 决定失败文案，别把「我们没等到」说成「它空闲了」 */
+  reason: FollowStopReason
+}
+
+/**
+ * 收尾文案：三个停机原因各说各的实话。
+ *
+ * 刻意**不写「会话已空闲」** —— 2026-10-14 实测这句话会被事实证伪：报错卡出现时
+ * 后端子智能体仍在跑（父会话只是暂时收流），用户一看日志就发现前后端对不上。
+ */
+function followNote(r: FollowReport): string {
+  const mins = Math.round(HARVEST_WAIT_MS / 60000)
+  if (r.reason === 'lost') {
+    return '读不到这条会话的实时状态（网络或权限原因），本次没接到产物 —— 可在产物浏览器里核对'
+  }
+  if (r.reason === 'timeout') {
+    return `跟了 ${mins} 分钟仍未见它收尾（后台可能还在跑，可在产物浏览器里核对）`
+  }
+  return '智能体这一轮还没有写出约定的产物（可能仍在后台生成，可在产物浏览器里核对）'
+}
+
+/**
+ * 跟着一条会话跑到它自己收尾 —— 取代旧 `harvestUntil` 的「收到第一份产物就收工」。
+ *
+ * 为什么必须改：smyy 挂的是**异步编排型**智能体 —— 流一关它才刚把 S1 派给子智能体，
+ * 之后靠平台的 wakeup 自驱续跑（实测 20–40 分钟），而旧逻辑一看到
+ * `truth/*.json`（「四件骨架落盘」）就返回：气泡定格、事件不再上屏、进度条不动。
+ * 用户那边看到的就是「第一次产物出来之后，对话就不动了」。
+ *
+ * 收尾条件（任一）：
+ *   · 闸门挂出来了（`state.gate`）—— 智能体在等人，跟随再久也不会有新动静；
+ *   · 台账说 DONE / WAIT_HITL / IDLE —— 智能体自己表了态；
+ *   · 探到父会话空闲、**且**空闲满阈值 —— 台账说 CONTINUE 时永不据此收尾
+ *     （那正是「派了子智能体、在等它回报」的形态）。判据本体见
+ *     {@link followStopReason}，纯函数、有回归测试；
+ *   · 用户停手 / 到 {@link HARVEST_WAIT_MS} 上限 / 探针连续失联。
+ *
+ * 全程**只读**：不发 run、不打断后台那一轮（插进去只会撞并发守卫）。
+ *
+ * @param since 只认这个时刻之后落盘的产物 —— 别把上一轮留下的同名产物当成本轮成果。
+ */
+async function followSession(opts: {
+  caseId: string
+  threadId: string
+  since: number
+  isStopped: () => boolean
+  onEvent: (ev: import('@/types/agui').AguiEvent) => void
+}): Promise<FollowReport> {
+  const deadline = Date.now() + HARVEST_WAIT_MS
+  let outcome: AnalysisOutcome | null = null
+  let followerStopped = false
+  let eventFollower: Promise<void> | null = null
+  try {
+    const watermark = await fetchAguiEventWatermark(opts.threadId)
+    if (watermark.latest === true) {
+      eventFollower = followAguiEvents(
+        opts.threadId,
+        watermark.nextAfterSequence ?? 0,
+        opts.onEvent,
+        () => followerStopped || opts.isStopped(),
+      )
+    }
+  } catch { /* 老版本后端或断网时仍走产物轮询 */ }
+
+  const stop = async (reason: FollowStopReason): Promise<FollowReport> => {
+    followerStopped = true
+    if (eventFollower) await eventFollower.catch(() => {})
+    return { outcome, idle: reason === 'settled' || reason === 'idle', reason }
+  }
+
+  /* 开工先拉一次台账：后面「CONTINUE 就不收尾」这条判据只认**本会话**刚拉到的值
+     （`ledger` 是模块级的，可能是上一轮留下的），拉不到就退回时间阈值 */
+  let ledgerOk = await refreshLedger(opts.threadId)
+
+  let idleStreak = 0
+  let idleSince = 0
+  let probeFails = 0
+  let round = 0
+  while (Date.now() < deadline) {
+    await sleep(FOLLOW_POLL_MS)
+    if (opts.isStopped()) return stop('stopped')
+    /* 闸门一挂出就收手 —— 人在环优先，而且那条 run 已经挂起，产物不会再动 */
+    if (state.gate) return stop('settled')
+    round += 1
+
+    /* 每轮只问「变了吗」：产物树 + 后端还有没有在途工作（都便宜）。
+       `busy` = `running || pendingWork` —— 只看父会话在不在跑会漏掉「子智能体
+       还在跑、父会话在等回报」这段空窗（P0-2 后端补的 `pendingWork` 就是它）。 */
+    const [busy, tree] = await Promise.all([
+      fetchSessionRunStatus(AGENT_ID, opts.threadId)
+        .then((r) => (r?.running || r?.pendingWork ? true : false))
+        .catch(() => null),
+      fetchArtifactTree(AGENT_ID, opts.threadId).then(flattenArtifacts).catch(() => null),
+    ])
+    syncStep(tree)
+
+    /* 每隔几轮才做「贵」的两件事：读产物内容（收尾要渲染）、拉台账（定档） */
+    if (round % FOLLOW_DEEP_EVERY === 0) {
+      if (await refreshLedger(opts.threadId)) ledgerOk = true
+      try {
+        const got = await harvestAnalysis(opts.caseId, opts.threadId, opts.since)
+        if (got) outcome = got
+      } catch { /* 单轮读不到不算失败 */ }
+    }
+
+    if (busy === true) {
+      idleStreak = 0
+      idleSince = 0
+      probeFails = 0
+    } else if (busy === false) {
+      probeFails = 0
+      idleStreak += 1
+      if (!idleSince) idleSince = Date.now()
+    } else {
+      probeFails += 1
+    }
+
+    const why = followStopReason({
+      ledgerOk,
+      nextAction: ledger.nextAction,
+      busy,
+      idleStreak,
+      idleForMs: idleSince ? Date.now() - idleSince : 0,
+      probeFails,
+    })
+    if (why) return stop(why)
+  }
+  return stop('timeout')
 }
 
 /** 「已用时 X 分 Y 秒」—— 等久了要说得出等了多久，光写秒数看不出在不在动 */
@@ -1166,135 +1746,24 @@ function elapsedLine(startedAt: number): string {
   return `已用时 ${Math.floor(secs / 60)} 分 ${secs % 60} 秒`
 }
 
-/** 用户点单问等待气泡里的「跳过」 */
-export function skipQuestion(qi: number): void {
-  const r = qRuns.get(qi)
-  if (!r || r.status !== 'running') return
-  r.skipped = true
-  r.failure = '你选择了跳过等待'
-  r.status = 'failed'
-  /* 卡在闸门上等填表时也要放掉，否则那条 run 挂着不走、气泡一直转圈 */
-  if (r.gate) closeGate('question', qi, null)
-}
-
-/**
- * 全局那次 run 里，这一问是不是真的被分析过。
- *
- * 判据：不是占位 task，或者已经有候选路线。用来决定「要不要为这一问单独跑一次」——
- * 已经有内容就别重复烧模型调用，没有才补。
- */
-export function globalHasQuestion(qi: number): boolean {
-  if (!ready() || !state.outcome) return false
-  const { task, route } = locate(state.outcome.contract, state.outcome.solutionMap, qi)
-  if (!task && !route) return false
-  if (isPlaceholderTask(task)) return false
-  return !!task || !!route?.candidate_models?.length
-}
-
-/** 单问的结果有没有 */
-export function hasQuestionRun(qi: number): boolean {
-  const r = qRuns.get(qi)
-  return !!r && r.status === 'done' && !!r.outcome
-}
-
-/**
- * 发起单问深挖（幂等）。
- *
- * 与全局 start() 同构，差别只有三处：独立 caseId、独立 threadId、等待上限更宽。
- * 失败同样落 'failed' 并带原因，由桥接层如实标注后回落内置剧本。
- */
-export function startQuestion(ref: CaseRef, qi: number): Promise<void> {
-  const r = qRun(qi)
-  if (r.status === 'done' && r.outcome) return Promise.resolve()
-  if (r.inflight) return r.inflight
-
-  const only = qi + 1
-  const qref = questionRef(ref, qi)
-  r.status = 'running'
-  r.failure = ''
-  r.skipped = false
-  r.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
-  r.startedAt = Date.now()
-  /* 新的一轮（这一问的深挖）：清空实时块。
-     liveBegin 交回「这一轮的宿主容器」—— 用户中途切到别的任务去看时，
-     这一轮的事件流不能改道，所以后面一律认这个凭据、不用「当前容器」 */
-  const liveBox = liveBegin()
-
-  const runId = `run-${createUuid()}`
-  const startedAt = r.startedAt
-  /* 这一问的会话 id 要在第二个 then（等产物）里用，所以提到外面存一份 */
-  let qThreadId = threadOf(qref.caseId)
-
-  const p = ownedThreadForRun(qref.caseId).then(async ({ threadId }) => {
-    qThreadId = threadId
-    /* 单问是**独立会话**，全局那轮传上来的附件不在那里 —— 先把它传过去，
-       否则这一条的提示词只能写「附件清单为空」，智能体读不到任何材料。
-       （换过会话也一样：attachmentsForQuestion 从本地原始 File 重传，
-        不依赖旧会话里的 ref，所以这里不需要另做搬运。） */
-    const extra = await attachmentsForQuestion(threadId)
-    const withAtt: CaseRef = extra.length ? { ...qref, attachments: [...qref.attachments, ...extra] } : qref
-    return runProblemAnalysis(buildRequest(withAtt, only), {
-      threadId,
-      runId,
-      only,
-      timeoutMs: QUESTION_WAIT_MS,
-      since: startedAt - 2000,
-      onProgress: (prog) => {
-        r.progress = prog
-      },
-      onEvent: (ev) => liveFeed(ev, liveBox),
-      /* 智能体发闸门时把表单交给对话区渲染，等用户填完再续跑同一条 run */
-      onGate: (spec) => new Promise((resolve) => {
-        r.gate = { spec, resolve }
-      }),
-    })
-  })
-    .then(async (outcome) => {
-      /* 与全局 start() 同一套：流关了不等于活干完，产物没到就接着等 */
-      liveClose(liveBox)
-      if (outcome.result || outcome.contract || outcome.solutionMap || outcome.report) return outcome
-      if (r.skipped || outcome.failureNote) return outcome
-      r.harvesting = true
-      try {
-        const late = await harvestUntil(qref.caseId, qThreadId, startedAt - 5000, () => r.skipped, (ev) => liveFeed(ev, liveBox))
-        if (late) return late
-        return {
-          ...outcome,
-          failureNote:
-            outcome.failureNote ||
-            `等了 ${Math.round(HARVEST_WAIT_MS / 60000)} 分钟，智能体仍未把约定产物写进工作区（后台可能还在跑）`,
-        }
-      } finally {
-        r.harvesting = false
-      }
-    })
-    .then((outcome) => {
-      r.outcome = outcome
-      settle(r, outcome)
-    })
-    .catch((e: unknown) => {
-      r.status = 'failed'
-      r.failure = e instanceof Error ? e.message : '智能体调用失败'
-    })
-    .finally(() => {
-      r.inflight = null
-      r.harvesting = false
-      if (r.skipped) r.status = 'failed'
-    })
-
-  r.inflight = p
-  return p
-}
-
 /* ==================================================================
-   自由问答（2026-10-09 新增）
+   对话区（2026-10-09 新增，2026-10-12 改为智能体全权驱动）
 
-   用户可以在对话区像跟 AI 聊天一样随口问一句 —— 但**只聊这道题**。
-   这条通路与 start / startQuestion 的区别只有一点：**不推进状态机、不要产物**，
-   所以它不碰 qRuns / state.outcome，只走「发一条消息 → 收流」这段。
+   用户在对话区说一句，就是**发给智能体的这一轮指令**。方向盘在智能体手里：
+   它可以只是回答，可以接着往下做（派子智能体、写产物、出论文），
+   也可以反过来发一张闸门（ui_form_advanced / ui_gate）问用户要一个决定。
 
-   分工：前端只做粗筛（utils/analysis/intent.ts 判「是不是题目相关」），
-   细筛在智能体侧 —— 它的 AGENTS.md 里那一节「意图路由」负责把无关话题挡回去。
+   所以这条通路的边界只剩两条：
+     · 不碰 state.outcome —— 产物由智能体自己写进工作区，
+       站点不再替它规划「第几步该干什么」；
+     · 闸门走与读题同一个槽位（state.gate，桥接层按 gateOf() 渲染成卡片），
+       用户填完由 gateSubmit 把值送回这里 await 中的那条 run，按同一 (threadId, runId) 续跑。
+
+   与 start 的区别：那一条是「站点点名要一次分析」，
+   这一条只是「用户说了一句话」。
+
+   分工：前端不再做意图粗筛（判「是不是跑题」的那套同写死对话一起删掉了），
+   跑题与否由智能体自己按它的 AGENTS.md 意图路由处理。
    ================================================================== */
 
 export interface AskResult {
@@ -1307,33 +1776,100 @@ export interface AskResult {
 }
 
 /**
- * 随手一问的提示词。
+ * 对话区一句话的提示词（2026-10-12 重写）。
  *
- * 三句话必须写死，否则轻则答非所问、重则把流程带偏：
- *   ① 这是**随手一问**，不是流程推进 —— 别改 S0~S5 的状态机；
- *   ② **不要**发人工确认表单 —— 模型一发 ui_form_advanced，run 就会挂起等一张
- *      对话区根本没画出来的表，用户那边看着就是「问了一句卡住了」；
- *   ③ 无关话题一句话拒答拉回 —— 站点这一侧的粗筛宁可放过，细筛靠它。
+ * 旧版把这一句钉死成「随手一问、不许推进流程、不许发闸门」—— 那是「前端脚本掌方向盘」
+ * 时代的口径。现在方向盘交给智能体，用户说的每一句都是**这一轮的真实指令**：
+ * 它可以只是回答，也可以是「继续」，还可以反过来发一张闸门问用户。
+ *
+ * 仍然写死的只有两条，因为它们是站点这一侧的事实，不是流程约束：
+ *   · 本题的 case_id 与产物目录（它得知道在哪落文件）；
+ *   · 闸门是允许的 —— 前端会把表单画在右栏并等他填，填完他自己续跑。
  */
 function buildAskPrompt(ref: CaseRef, question: string): string {
   return [
-    '（站点对话区 · 随手一问）用户在流程之外问了一句，请直接回答。',
+    '（站点对话区 · 用户在对话里说的一句）',
     '',
-    '## 用户的问题',
+    '## 用户的话',
     question,
     '',
-    '## 这一问的边界',
-    '- 只回答与本题有关的内容：题面理解、数据分析、建模思路、假设与符号、代码与运行、论文写作。',
-    '- 与本题无关的话题，用一句话礼貌拒答并把话题拉回本题，**不要展开**。',
-    '- 这是**随手一问**，不是流程推进：不要改动 S0~S5 的状态机，也不要推进阶段。',
-    '- **不要**发起人工确认表单（`ui_form_advanced` / `ui_gate`）—— 需要用户拍板的事留给流程里的闸门。',
-    '- 回答简洁，能用短列表就别写长段落。',
-    `- 本题 case_id：\`${ref.caseId}\`；你的会话空间里产物在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
+    '## 这一轮的边界',
+    '- 按你自己的判断处理这一句：他在问就回答；他让你继续就继续做（派子智能体、写产物、出论文都行）；',
+    '  需要他拍板的事，就按平台规范发闸门（`ui_form_advanced` / `ui_gate`），站点会把表单画在右栏并等他提交。',
+    '  ⚠ **闸门按需发**：能用一句话问清的就别发表单；单次 run 累计别超过 6 张（站点硬限），建议 ≤ 5。',
+    '- 他的话**可能就是一条流程指令**（继续 / 重做问题二 / 换成 XX 模型 / 跳过这一问 / 出代码），',
+    '  也**可能是想改主意**（不满意、这个不行、再来一遍）—— 这两类都按你 `AGENTS.md` 的 §五 状态机与 §六「重做通道」走一步，',
+    '  **不要**当成普通问答答一句就过去；站点侧的前端意图路由已下线，**它不会替你判意图，原话什么样就什么样**。',
+    '- 只谈与本题有关的内容。与本题无关的话题一句话带过，把话题拉回本题，**不要展开**。',
+    '- 回答简洁：能用短列表就别写长段落。',
+    `- 本题 case_id：\`${ref.caseId}\`；产物落在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
   ].join('\n')
 }
 
 /**
- * 把用户随口问的一句交给智能体，答案实时画进对话区。
+ * 一次对话最多允许几张闸门 —— 与读题那条链路同口径，防止模型来回问个不停。
+ * 超了不静默放弃，而是把原因写在 note 里如实告诉用户。
+ */
+const ASK_MAX_GATES = 6
+
+/**
+ * 等这条会话的后端 run 收尾 —— 忙就**排队**，别硬发。
+ *
+ * 2026-10-14 之前这里只拦「本地正开着流」，于是「流关了但后端还在跑」时照发，
+ * 撞上并发守卫 409，用户看到的是「这句话没能发出去 / 该会话有正在执行的任务，
+ * 请等待其完成后再试」，而且完全不知道要等多久。真实原因只有一个：**没排队**。
+ *
+ * 判据用后端的 run-status（`SessionActivityTracker` 权威）。它有已知的滞后
+ * （计数泄漏时看门狗 300s 才放），所以：
+ *   · 探针**问不出来**（老后端 404 / 网络抖动）→ 退回旧的本地判据，不把用户卡死；
+ *   · 等待有上限（{@link ASK_WAIT_MS}），到点如实回报「没发出去」并把出口指给用户。
+ *
+ * ⚠ 这里**刻意只认 `running`、不看 `pendingWork`**（2026-10-14 P0-2）。两个字段答的是
+ * 两个问题：`running`＝「这条会话能不能再发一条」（并发守卫会不会 409）；`pendingWork`＝
+ * 「这单活干完没有」。子智能体在后台跑时未必会拒新 run —— 把它并进来会让用户
+ * 想追问的一句被排队卡到子任务结束（最长 10 分钟）。判「该不该收工」的地方
+ * （`followSession`）才取两者的并集。
+ *
+ * @returns true = 可以发了；false = 等到上限还没空闲
+ */
+async function waitForIdle(threadId: string): Promise<boolean> {
+  const t0 = Date.now()
+  const deadline = t0 + ASK_WAIT_MS
+  for (;;) {
+    const running = await fetchSessionRunStatus(AGENT_ID, threadId)
+      .then((r) => !!r?.running)
+      .catch(() => null)
+    if (running === false) {
+      askWaitNote = ''
+      return true
+    }
+    if (running === null) {
+      /* 探针不可用：退回旧的本地判据。本地流开着（且不是在跟随）＝后端正为我们这条
+         run 忙着；其余情况按「可以发」处理，别因为探针不可达就把用户卡死在这。 */
+      if (!(state.status === 'running' && !state.harvesting)) {
+        askWaitNote = ''
+        return true
+      }
+    }
+    if (Date.now() >= deadline) {
+      askWaitNote = ''
+      return false
+    }
+    const secs = Math.round((Date.now() - t0) / 1000)
+    askWaitNote = `上一步还在后台跑（已等 ${secs} 秒），这条已排队，等它收尾后会自动发出；等不及可以在上方「暂停任务」`
+    await sleep(ASK_POLL_MS)
+  }
+}
+
+/**
+ * 把用户在对话区说的一句交给智能体，它说的话、思考、工具调用实时画进这条气泡。
+ *
+ * 闸门也在这里收：智能体全权驱动之后，「问你一件事」就是它发闸门的方式。
+ * 表单交给桥接层画（同一个 state.gate 槽位），用户在右栏填完 → gateSubmit
+ * → 这里的 promise resolve → 按同一 (threadId, runId) 续跑，事件继续喂给
+ * liveFeed，所以对话区里始终是同一条气泡、同一段实时输出。
+ *
+ * 后端忙时**先排队**（见 `waitForIdle`）：等它收尾再发，而不是把 409 甩给用户。
  *
  * 返回而不是抛错 —— 调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，
  * 不让一次网络抖动把整页弄崩。
@@ -1342,157 +1878,193 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   const question = String(text ?? '').trim()
   if (!question) return { ok: false, text: '', note: '没有输入内容' }
 
-  /* 同一会话同一时刻只允许一个活跃 run（后端并发守卫，被拒时是
-     HTTP 200 + 流里的 RAW error）。但「忙」只算**流真的开着**的时候 ——
-     「流已关、还在等产物落盘」（harvesting）时后端是空闲的，而那段等待可能长达
-     十几分钟；把它一并算忙的话，用户整个分析期都问不了话，自由对话就形同虚设。 */
-  const streaming =
-    (!!state.inflight && !state.harvesting) ||
-    [...qRuns.values()].some((r) => !!r.inflight && !r.harvesting)
-  if (streaming) {
-    return { ok: false, text: '', note: '智能体正在回话，等它说完再问这一句' }
-  }
-
-  const threadId = threadOf(ref.caseId)
+  /* 复用旧会话之前先探一次活（2026-10-15 补）。
+     这条通路早先直接 `threadOf(caseId)` 拿既有映射就用，而「删除任务」会把后端那条
+     会话置墓碑；墓碑会话的归属行还在（`SessionAccessGuard` 不看墓碑）⇒ 附件接口照回
+     200，唯一会说话的是 run 的终态拒绝：`PlatformAguiRuntimeContextResolver` 的
+     `isDeletedBySession` → 410「该会话已被删除，请新建会话」。而 `caseId → threadId`
+     映射**不会自愈** ⇒ 这道题从此**永远**发不出去（现场：删掉 C题 任务后重开，点发送
+     只得到这句）。
+     开题那条路早就带这道探活（`ownedThreadForRun` → `start()`），这里补齐同一个判据：
+     判死就换一条全新会话，用户无感。**只探一次、不缓存**——同页里刚删过会话也得立刻判死。 */
+  const owned = await ownedThreadForRun(ref.caseId)
+  const threadId = owned.threadId
   const runId = `ask-${createUuid()}`
-  /* 这一轮的宿主容器：话题答案就画在这条气泡里（与读题/深挖气泡同一套实时渲染） */
+  /* 自由问答落在全局那一摊上，守望按同一摊登记 ——
+     它扫回来的闸门才会画到对应的卡片槽里。 */
+  watchSession(threadId, ref.caseId)
+  /* 这一轮的宿主容器：答案就画在这条气泡里（与读题气泡同一套实时渲染） */
   const liveBox = liveBegin()
+
+  /* ── 排队：同一会话只允许一个活跃 run，忙就等（不是失败）─────────────── */
+  const ready = await waitForIdle(threadId)
+  if (!ready) {
+    return { ok: false, text: '', note: `上一步还在后台跑，等了 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没收尾，这条没有发出去（可以等它写完再发，或先暂停这个任务）` }
+  }
+  /* 换过会话要如实说一句：旧会话的产物与 @uploads 引用都作废了（会话是文件可见性的
+     边界），不说的话用户会以为「对话记录被吃掉了」。这句只在本轮 run 跑动期间显示，
+     收尾时被清掉（`askWaitNote` 的既有口径）。 */
+  if (owned.rotated) {
+    askWaitNote = '这道题原来的会话已被删除，已在一条新会话里继续（旧产物不再可读）'
+    /* 把落地会话回写任务仓 —— 与 `start()` 同一口径（`onThreadLanded` 的注释解释了
+       为什么不能两边各存一份：任务仓那条死会话会让「暂停/删除」打上去 404） */
+    onThreadLanded?.(ref.caseId, threadId)
+  }
 
   let out = ''
   let streamError = ''
+  let interrupted = false
+  let pending: AguiInterrupt[] = []
+  let finished = false
+  /** 提交 resume 前读不到线程全量未决中断（跨账号 / 会话级接口被归属校验挡掉） */
+  let degradedProbe = false
+  /* 本函数自己挂上的那个闸门槽（收尾时要放掉，否则 promise 永远挂着）。
+     用盒子装一层：TS 的控制流分析看不见闭包里的赋值，直接用变量会让收尾那段被窄化成 never */
+  const slotRef: { current: GateSlot | null } = { current: null }
   const ctl = new AbortController()
+
+  /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
+  const handle = (ev: AguiEvent): void => {
+    liveFeed(ev, liveBox)
+    const type = String(ev['type'] ?? '')
+    if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
+      const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
+      if (delta) out += delta
+    }
+    if (type === 'RUN_FINISHED') {
+      finished = true
+      const outcome = ev['outcome']
+      if (outcome && typeof outcome === 'object' && (outcome as Record<string, unknown>)['type'] === 'interrupt') {
+        interrupted = true
+      }
+    }
+    /* 闸门也可能不靠 RUN_FINISHED 带出来（老版本事件形状不同），单独认一次 */
+    const forms = extractInterrupts(ev)
+    if (forms.length) {
+      pending = forms
+      interrupted = true
+    }
+    streamError ||= runEventError(ev)
+  }
+
   try {
-    const res = await runAgui(
-      AGENT_ID,
-      {
+    const body = {
+      threadId,
+      runId,
+      messages: [userMessage(`u-${runId}`, buildAskPrompt(ref, question))],
+    }
+    /* 竞态兜底：探到「空闲」与真正发出之间，后台可能又起了一轮（wakeup 的空闲窗口
+       很短）。撞 409 不算失败 —— 退避重试，别让它变成一句「发不出去」。 */
+    let res: Response | null = null
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        res = await runAgui(AGENT_ID, body, ctl.signal)
+        break
+      } catch (e) {
+        if (!isSessionBusyError(e) || attempt >= ASK_RETRY_MAX) throw e
+        askWaitNote = `上一步刚好又起了一轮，这条正在重试（第 ${attempt} 次）`
+        await sleep(ASK_RETRY_MS)
+      }
+    }
+    askWaitNote = ''
+    await parseAguiStream(res, handle, ctl.signal)
+
+    /* ── 闸门：这一轮里智能体反过来问用户一件事 ────────────────────────────
+       平台把表单做成 external 工具：模型一调，run 就停在 RUN_FINISHED(interrupt)。
+       与读题那条链路共用 state.gate 槽位（桥接层按 gateOf() 画卡），
+       用户填完 → gateSubmit → resolve → 本函数按同一 (threadId, runId) 续跑。 */
+    let gates = 0
+    /* 不提交就离开闸门时，必须把中断消费掉 —— 详见 @/api/interruptRelease 的说明：
+       留在后端框架的内存里，这条会话之后**每一次** run 都会被平台拒掉。 */
+    const releasePending = async (): Promise<void> => {
+      if (!pending.length) return
+      const ids = pending.map((it) => (it.id || it.interruptId || '').trim()).filter(Boolean)
+      pending = []
+      await releaseInterrupts(AGENT_ID, threadId, runId, ids)
+    }
+    while (interrupted && finished && !streamError && !ctl.signal.aborted) {
+      if (gates >= ASK_MAX_GATES) {
+        streamError = `连续 ${ASK_MAX_GATES} 次人工确认仍未结束，已停止等待`
+        await releasePending()
+        break
+      }
+      gates += 1
+      const spec = gateFromInterrupts(pending)
+      if (!spec) {
+        /* 认不出来的闸门不能假装已处理 —— 否则这条 run 会永远挂着、气泡一直转圈 */
+        streamError = '智能体要人工确认，但没给出可填写的表单'
+        await releasePending()
+        break
+      }
+      const values = await new Promise<GateValues | null>((resolve) => {
+        slotRef.current = { spec, resolve }
+        state.gate = slotRef.current
+      })
+      if (!values) {
+        streamError = '你取消了这次确认'
+        await releasePending()
+        break
+      }
+      /* 提交前按「线程上的**全量**未决中断」拼 resume：要答的这条 resolved、其余 cancelled。
+         框架要求集合精确相等，只答一条必被整体拒；查不到全量时还会从后端报错里的
+         `missing=[…]` 补一次再发 —— 详见 submitResumeCoveringAll。 */
+      const answerId = (pending[0]?.id || pending[0]?.interruptId || '').trim()
+      interrupted = false
+      pending = []
+      finished = false
+      const attempt = await submitResumeCoveringAll({
+        agentId: AGENT_ID,
         threadId,
         runId,
-        messages: [userMessage(`u-${runId}`, buildAskPrompt(ref, question))],
-      },
-      ctl.signal,
-    )
-    await parseAguiStream(
-      res,
-      (ev) => {
-        liveFeed(ev, liveBox)
-        const type = String(ev['type'] ?? '')
-        if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
-          const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
-          if (delta) out += delta
-        }
-        streamError ||= runEventError(ev)
-      },
-      ctl.signal,
-    )
+        answerId,
+        payload: gatePayload(values),
+        signal: ctl.signal,
+        onEvent: handle,
+      })
+      degradedProbe = attempt.degraded
+      if (attempt.error) {
+        streamError = attempt.error
+        break
+      }
+    }
+
     liveClose(liveBox)
-    if (streamError) return { ok: false, text: out, note: streamError }
-    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话（可能被并发守卫拒绝，稍后再问一次）' }
+    if (streamError) {
+      /* 被「未决中断」拒掉时顺手清一次 —— 用户重发就能过（失败只是回到原样，不更糟） */
+      if (isUnresolvedInterruptsError(streamError)) {
+        void releasePendingInterrupts(AGENT_ID, threadId, runId)
+      }
+      return { ok: false, text: out, note: humanizeFailure(streamError) + (degradedProbe ? DEGRADED_HINT : '') }
+    }
+    if (interrupted) return { ok: false, text: out, note: '智能体需要人工确认，但这次确认没有完成' }
+    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话，稍后再发一次' }
+
+    /* 流关了 ≠ 活干完：它这一轮里可能刚派了子智能体（「继续」「重做问题二」都会），
+       后台还要跑一阵。跟着它，直到收尾或挂出闸门 —— 事件照旧画进这条气泡。 */
+    state.harvesting = true
+    try {
+      await followSession({
+        caseId: ref.caseId,
+        threadId,
+        since: Date.now() - 5000,
+        isStopped: () => state.skipped,
+        onEvent: (ev) => handle(ev),
+      })
+    } finally {
+      state.harvesting = false
+    }
     return { ok: true, text: out, note: '' }
   } catch (e) {
     liveClose(liveBox)
-    return { ok: false, text: out, note: e instanceof Error ? e.message : '调用失败' }
-  }
-}
-
-/** 刷新后先试读这一问已有的产物，读到就不重跑 */
-export async function reuseQuestion(ref: CaseRef, qi: number): Promise<boolean> {
-  const r = qRun(qi)
-  if (r.status === 'running') return false
-  try {
-    const qref = questionRef(ref, qi)
-    const threadId = threadOf(qref.caseId)
-    const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
-    if (!files.length) return false
-
-    const read = async (tail: string): Promise<unknown> => {
-      const node = findArtifactByTail(files, qref.caseId, tail)
-      if (!node) return null
-      try {
-        const got = await fetchArtifactContent(AGENT_ID, threadId, node.path)
-        return parseJsonLoose<unknown>(got?.content ?? '')
-      } catch {
-        return null
-      }
+    return { ok: false, text: out, note: humanizeFailure(e instanceof Error ? e.message : '调用失败') }
+  } finally {
+    /* 半路抛错 / 被取消时槽位可能还挂着 —— 放掉它，别让页面停留在「等你填表」 */
+    const held = slotRef.current
+    if (held && state.gate === held) {
+      state.gate = null
+      held.resolve(null)
     }
-
-    const jsonResult = await read('analysis_result.json')
-    const jsonSolution = await read('truth/solution_map.json')
-    const jsonContract = await read('truth/problem_contract.json')
-    const result = normalizeResult(jsonResult)
-    const contract = normalizeContract(jsonContract)
-    if (!contract && !result) return false
-
-    /* 报告名带版本号，靠 analysis_result.json 的 primary_artifacts 指路 */
-    const reportNode = pickReport(files, qref.caseId, result)
-    let report = ''
-    if (reportNode) {
-      try {
-        report = (await fetchArtifactContent(AGENT_ID, threadId, reportNode.path))?.content ?? ''
-      } catch {
-        report = ''
-      }
-    }
-
-    r.outcome = {
-      status: result?.status ?? 'PARTIAL',
-      caseId: qref.caseId,
-      contract: normalizeContract(jsonContract, report),
-      solutionMap: normalizeSolutionMap(jsonSolution),
-      result,
-      report,
-      replyText: '',
-      artifacts: files.map((f) => f.path),
-    }
-    r.status = 'done'
-    r.failure = ''
-    return true
-  } catch {
-    return false
   }
-}
-
-/** 清掉某一问的结果，强制重新生成 */
-export function resetQuestion(qi: number): void {
-  qRuns.delete(qi)
-}
-
-/**
- * 把单问结果并进全局那一份 —— 产物抽屉要显示的是「一份完整文档」，
- * 用户不该因为细节来自另一次 run 就在抽屉里看不到它。
- *
- * 按 question_id 对齐覆盖（normalize 已把问号补齐，序号一致）。
- */
-function mergedOutcome(): AnalysisOutcome | null {
-  const base = state.outcome
-  if (!base) return null
-  const overlays: AnalysisOutcome[] = []
-  for (const r of qRuns.values()) {
-    if (r.status === 'done' && r.outcome) overlays.push(r.outcome)
-  }
-  if (!overlays.length) return base
-
-  const put = <T extends { question_id: string }>(pool: T[], item: T | undefined): T[] => {
-    if (!item || !pool.length) return pool
-    const i = pool.findIndex((x) => x.question_id === item.question_id)
-    if (i < 0) return pool
-    const next = pool.slice()
-    next[i] = item
-    return next
-  }
-
-  let contract = base.contract
-  let solutionMap = base.solutionMap
-  const artifacts = base.artifacts.slice()
-  for (const ov of overlays) {
-    if (contract && ov.contract?.tasks?.length) {
-      contract = { ...contract, tasks: put(contract.tasks, ov.contract.tasks[0]) }
-    }
-    if (solutionMap && ov.solutionMap?.routes?.length) {
-      solutionMap = { ...solutionMap, routes: put(solutionMap.routes, ov.solutionMap.routes[0]) }
-    }
-    for (const p of ov.artifacts) artifacts.push(p)
-  }
-  return { ...base, contract, solutionMap, artifacts }
 }
 
 /** 这道题现在能不能走真实通道 */
@@ -1517,11 +2089,32 @@ export function failureText(): string {
 
 export function progressText(): string {
   const bits: string[] = [elapsedLine(state.startedAt)]
-  if (state.harvesting) bits.push('模型已交回，正在等它把产物写进工作区（实测常要 20–30 分钟；也可先「跳过等待」，稍后刷新页面会自动接回已完成的产物）')
+  if (state.harvesting) {
+    bits.push('模型已交回，正在跟随后台推进（实测这类题要 20–40 分钟；可先「跳过等待」，稍后刷新会自动接回已落盘的产物）')
+  }
+  /* 平台台账是智能体自己那句「阶段=… 状态=…」的镜像 —— 比站点猜的要准 */
+  if (ledger.phase) bits.push(`阶段 ${ledger.phase}${ledger.nextAction ? `（${NEXT_ACTION_CN[ledger.nextAction] ?? ledger.nextAction}）` : ''}`)
   if (state.progress.toolCalls) bits.push(`工具调用 ${state.progress.toolCalls} 次`)
   if (state.progress.lastTool) bits.push(`最近：${state.progress.lastTool}`)
   if (state.progress.textLength) bits.push(`输出 ${state.progress.textLength} 字`)
   return bits.join(' · ')
+}
+
+/* ── 交给对话区的三个数（core.ts 只取数，不猜）───────────────────────────── */
+
+/** 六步进度条走到第几步（0=全局分析 … 5=论文） */
+export function step(): number {
+  return state.step
+}
+
+/** 产物签名变更计数 —— 变了说明有新东西落盘，对话区该重拉产物卡 */
+export function artifactStamp(): number {
+  return state.artifactStamp
+}
+
+/** 排队等待的说明（空 = 没在排队）—— 后端忙时发言要排队，用户得看得见它在等什么 */
+export function askWaitNoteText(): string {
+  return askWaitNote
 }
 
 /** 用户点「跳过等待」——立刻回落内置剧本 */
@@ -1531,7 +2124,7 @@ export function skip(): void {
   state.failure = '你选择了跳过等待'
   state.status = 'failed'
   /* 正卡在闸门上等填表时也要放掉，否则这条 run 挂着不走 */
-  if (state.gate) closeGate('global', 0, null)
+  if (state.gate) closeGate(null)
 }
 
 /**
@@ -1551,14 +2144,6 @@ export function suspend(): void {
   if (state.status === 'running') {
     state.failure = '你暂停了这个任务'
     state.status = 'failed'
-  }
-  /* 单问深挖是**独立的运行态**（qRuns）：只停全局那一份的话，用户暂停时
-     真正在跑的那一问会继续空转等产物（harvestUntil 的上限是 40 分钟）。 */
-  for (const r of qRuns.values()) {
-    if (r.status !== 'running') continue
-    r.skipped = true
-    r.failure = '你暂停了这个任务'
-    r.status = 'failed'
   }
   /* 卡在闸门上等填表的 run 也要放掉，否则那条 promise 一直挂着、对话区永远在转圈 */
   cancelGates()
@@ -1594,33 +2179,34 @@ export function threadIdForTask(protoId: string, title: string, fromDetail: bool
  * 之后无论刷新还是切视图都还能按它查出会话（2026-10-09 修）。
  * 算不出（题面太短、或只有题目文件但暂存区已空）返回空串。
  */
-export function resolveCaseIdFor(protoId: string, title: string, fromDetail: boolean): string {
-  const c = resolveCase(protoId || null, title || '', !!fromDetail, !fromDetail && hasProblemFile('home'))
+export function resolveCaseIdFor(
+  protoId: string,
+  title: string,
+  fromDetail: boolean,
+  paperNamesFallback: string[] = [],
+): string {
+  const c = resolveCase(
+    protoId || null,
+    title || '',
+    !!fromDetail,
+    !fromDetail && hasProblemFile('home'),
+    paperNamesFallback,
+  )
   return c ? c.caseId : ''
 }
 
 /**
- * 某个 caseId 在后端**已经存在**的全部会话 id（全局那次 + 四问深挖各一条）。
+ * 某个 caseId 在后端**已经存在**的会话 id（0 或 1 条）。
  *
- * 为什么暂停/删除必须按这一组来打：单问深挖跑在独立会话（`-q1`..`-q4`），
- * 用户点「暂停」时真正在烧模型的那条很可能就是某一问 —— 只中断全局那次，
- * 界面说「已暂停」、后端还在跑，正是用户报的那个毛病。
- *
- * 入口是 **caseId 本身**（而不是题面）：不重算、不看内存暂存区，因此刷新之后
- * 暂停/删除照样查得动。只取映射表里已有的，绝不 `threadOf()` 新建 —— 那会凭空
- * 造出四条没人认领的会话，中断接口只能拿到 404，反倒把真失败掩盖成含糊提示。
+ * 一道题只有一条分析会话；这里只查映射表里已有的，绝不 `threadOf()` 新建 ——
+ * 那会凭空造出一条没人认领的会话，中断接口只能拿到 404，反倒把真失败掩盖成
+ * 含糊提示。入口是 **caseId 本身**（而不是题面）：不重算、不看内存暂存区，
+ * 因此刷新之后暂停/删除照样查得动。
  */
 export function threadIdsForCase(caseId: string): string[] {
   if (!caseId) return []
-  const map = readThreadMap()
-  const ids: string[] = []
-  const take = (key: string): void => {
-    const tid = map[key]
-    if (tid && !ids.includes(tid)) ids.push(tid)
-  }
-  take(caseId)
-  for (let qi = 0; qi < 4; qi += 1) take(questionCaseId(caseId, qi))
-  return ids
+  const tid = readThreadMap()[caseId]
+  return tid ? [tid] : []
 }
 
 export function threadIdsForTask(protoId: string, title: string, fromDetail: boolean): string[] {
@@ -1642,6 +2228,43 @@ export function setThreadLandedSink(fn: ((caseId: string, threadId: string) => v
 }
 
 /**
+ * 由题面拼出封面图的提示词。
+ *
+ * 只取标题 + 题面开头一小段：出图模型对长文不敏感，塞整篇题面只会让画面跑偏；
+ * 结尾那几句风格约束是统一观感的（站点首页的案例卡都是这个调性）。
+ */
+function coverPrompt(ref: CaseRef): string {
+  const title = (ref.title || '').trim()
+  const brief = (ref.text || '').replace(/\s+/g, ' ').trim().slice(0, 300)
+  return [
+    '为数学建模案例生成一张横向预览封面插画。',
+    title ? `案例标题：${title}` : '',
+    brief ? `题面要点：${brief}` : '',
+    '风格：简约、理性、有学术科技感；扁平插画；浅色背景；主体居中并留白；画面中不要出现任何文字。',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * 让**后端直接出图**并落盘到本会话的 `artifacts/`（不经智能体，见 `PreviewImageController`）。
+ *
+ * 两个刻意的选择：
+ *  ① **不 await、失败只 warn**：出图是几十秒的慢请求，还可能因余额/渠道失败；
+ *     绝不能让它拖住解题主流程，更不能把失败算成"分析失败"。
+ *  ② **落盘位置由后端决定**：这里只把返回的 `path` 记在 console，产物卡刷新时自然能看到。
+ */
+async function requestPreviewCover(threadId: string, ref: CaseRef): Promise<void> {
+  if (!AGENT_ID || !threadId) return
+  try {
+    const got = await generatePreviewImage(AGENT_ID, threadId, coverPrompt(ref))
+    console.info('[preview-cover] 已生成：', got.path, `（${got.size} 字节）`)
+  } catch (e: unknown) {
+    console.warn('[preview-cover] 生成失败（不影响解题）：', e instanceof Error ? e.message : e)
+  }
+}
+
+/**
  * 发起一次分析（幂等）。
  *
  * - 同一道题已经有结果 → 什么都不做
@@ -1660,11 +2283,15 @@ export function start(c: CaseRef): Promise<void> {
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
   state.startedAt = Date.now()
   state.harvesting = false
+  /* 新的一轮：进度条回到起点、产物签名作废（否则上一轮的签名会让新产物卡不刷新） */
+  state.step = 0
+  state.artifactStamp += 1
+  lastArtSig = ''
+  ledger = { phase: '', nextAction: '', progressLine: '' }
   /* 新的一轮：清空实时对话块（上一轮的内容由桥接层定格在对话区里了）。
      liveBegin 交回「这一轮的宿主容器」，后面的事件与收尾都认它 ——
      用户中途切到别的任务时，这一轮的输出不会跟着改道 */
   const liveBox = liveBegin()
-  if (state.scope.kind !== 'global') state.scope = { kind: 'global', qi: 0 }
 
   const runId = `run-${createUuid()}`
   /* 本轮的起跑时刻：等产物时用它把「上一轮留下的同名产物」挡在外面 */
@@ -1679,6 +2306,8 @@ export function start(c: CaseRef): Promise<void> {
       /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
       onThreadLanded?.(c.caseId, prep.threadId)
+      /* 会话一旦落地就盯上：流收尾之后，后端唤醒产生的闸门只能靠守望层扫回来 */
+      watchSession(prep.threadId, c.caseId)
       if (prep.failed.length) state.attachFailure = prep.failed.join('；')
       const withAtt: CaseRef = {
         ...c,
@@ -1688,6 +2317,9 @@ export function start(c: CaseRef): Promise<void> {
       /* 记下这一轮真正带出去的附件 —— 之后在工作台里补传的就能据此认出「本轮读不到」 */
       state.sentIds = withAtt.attachments.filter((a) => a.uploaded).map((a) => a.attachment_id)
       state.lateIds = []
+      /* 附件与题面都到位了 —— 顺手让后端直接出一张封面图落进本会话的 artifacts/。
+         必须 fire-and-forget：它慢且可能失败，但绝不能拖住/拖垮下面的解题主流程。 */
+      void requestPreviewCover(prep.threadId, withAtt)
       return runProblemAnalysis(buildRequest(withAtt), {
         /* 会话可能刚被换过（旧 threadId 属于别的账号）——用真正落地的那个，
            否则 run 又落回别人的会话，产物本账号读不到 */
@@ -1706,24 +2338,31 @@ export function start(c: CaseRef): Promise<void> {
         }),
       }).then(async (outcome) => {
         /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
-           注意：**这不代表活干完了**，异步编排型智能体的产物还要再等（见下） */
+           注意：**这不代表活干完了**，异步编排型智能体才刚把 S1 派出去（见下） */
         liveClose(liveBox)
-        /* 流关了但产物没到 —— 大概率是总控把 S1 派出去后就收尾了，活还在后台跑。
-           接着等产物，别急着报「没有写出产物」去回落内置剧本（那是误判）。 */
-        if (outcome.result || outcome.contract || outcome.solutionMap || outcome.report) return outcome
+        /* 这一轮已经报错 / 用户点了跳过 → 不跟随，如实收尾 */
         if (state.skipped || outcome.failureNote) return outcome
+        /* 流关了才是正经的「跟随」起点。
+           ⚠ 2026-10-14 前这里有一句 `if (outcome.result || …) return outcome` ——
+           只要流收尾时手里已经有一份产物就直接收工，比 `harvestUntil` 更早退出。
+           现在一律跟着走，产物只是「顺手收」，不再当结束信号。 */
         state.harvesting = true
         try {
           /* 前后各留 5 秒余量：产物可能就落在我们发请求的那一两秒里，
              掐得太死会把刚写好的那份当成「上一轮的」而白等满 40 分钟 */
-          const late = await harvestUntil(withAtt.caseId, prep.threadId, startedAt - 5000, () => state.skipped, (ev) => liveFeed(ev, liveBox))
-          if (late) return late
-          /* 等满了还是没等到 —— 原因要说实话，别一句「没有写出产物」把后台还在跑说成失败 */
+          const follow = await followSession({
+            caseId: withAtt.caseId,
+            threadId: prep.threadId,
+            since: startedAt - 5000,
+            isStopped: () => state.skipped,
+            onEvent: (ev) => liveFeed(ev, liveBox),
+          })
+          if (follow.outcome) return { ...follow.outcome, replyText: follow.outcome.replyText || outcome.replyText }
+          /* 没收到产物 —— 原因照实说：停机原因不同说法不同（见 followNote），
+             再也别写「会话已空闲」—— 那会在子智能体还在跑时被事实打脸 */
           return {
             ...outcome,
-            failureNote:
-              outcome.failureNote ||
-              `等了 ${Math.round(HARVEST_WAIT_MS / 60000)} 分钟，智能体仍未把约定产物写进工作区（后台可能还在跑，可在产物浏览器里核对）`,
+            failureNote: outcome.failureNote || followNote(follow),
           }
         } finally {
           state.harvesting = false
@@ -1756,6 +2395,14 @@ export function start(c: CaseRef): Promise<void> {
  * 由调用方决定是否重跑。
  */
 export async function reuse(c: CaseRef): Promise<boolean> {
+  /* 进工作台就先盯上这个会话（幂等）。
+     为什么放在最前面而不是「有产物才盯」：刷新后本地没有任何 run 在跑，而后台可能
+     正挂着一张闸门 —— 这时候**恰恰没有产物**，若等产物才登记就永远扫不到它。
+     这条通路自己不发 run，守望层只是借它知道「该盯哪个会话」。 */
+  const reuseThread = threadOf(c.caseId)
+  watchSession(reuseThread, c.caseId)
+  void rebuildGateFor(reuseThread)
+
   if (state.status === 'running') return false
   /* 用户点了重跑：会话里的旧产物是上一轮留下的，接回来就等于没重跑 */
   if (state.reuseBlocked) {
@@ -1766,6 +2413,10 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     const threadId = threadOf(c.caseId)
     const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
     if (!files.length) return false
+    /* 接回产物时把进度条 / 产物卡一起接回来：否则刷新之后盘上明明有产物，
+       顶上的进度条还停在「全局分析」，产物卡也要等用户手点刷新 */
+    syncStep(files)
+    void refreshLedger(threadId)
     const hasResult = !!findArtifactByTail(files, c.caseId, 'analysis_result.json')
     const hasContract = !!findArtifactByTail(files, c.caseId, 'truth/problem_contract.json')
     if (!hasResult && !hasContract) return false
@@ -1824,105 +2475,57 @@ export function reset(): void {
   state.failure = ''
   state.attachFailure = ''
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
+  state.step = 0
+  askWaitNote = ''
+  ledger = { phase: '', nextAction: '', progressLine: '' }
 }
 
 /**
- * 连四问深挖的结果一起清掉。
+ * 清掉结果 —— 工作台**在多条任务之间切换**时用。
  *
- * 什么时候用：工作台在多条任务之间切换时。这个模块是**模块级单例**（消费方是
- * core 那套同步渲染流程），一次只有一条任务是「当前」的；切到另一条之前必须
- * 把上一条的全局结果与四问深挖全部摘掉 —— 否则渲染层的
- * analysisSlice('question', qi) 会把**上一条任务**的分析贴到这一条的对话里。
- * 摘掉之后，若这条任务在会话里本来就有产物，由紧随其后的 reuse() 接回来。
+ * 这个模块是**模块级单例**（消费方是 core 那套同步渲染流程），一次只有一条任务是
+ * 「当前」的；切到另一条之前必须把上一条的结果摘干净，否则渲染层会把**上一条任务**
+ * 的分析贴进这一条的对话里。摘掉之后，若这条任务在会话里本来就有产物，由紧随其后的
+ * reuse() 接回来。
  */
 export function resetRuns(): void {
   reset()
   /* 上一条任务挂着的闸门必须放掉，否则切走之后那张卡片还留在别条任务的对话里 */
   cancelGates()
-  qRuns.clear()
   state.current = null
   state.startedAt = 0
   state.harvesting = false
-  state.scope = { kind: 'global', qi: 0 }
+  state.step = 0
+  askWaitNote = ''
+  ledger = { phase: '', nextAction: '', progressLine: '' }
   state.sentIds = []
   state.lateIds = []
+  /* 停止守望：不进工作台就不该再拉着那条通知流连接（切回来时 reuse/start 会重新登记） */
+  unwatchSession()
 }
 
 /* ── 取内容 ─────────────────────────────────────────────────────────────── */
-
-type Scope = 'global' | 'question'
-
-interface TakeOpts {
-  /** 步骤号（用于消息分组） */
-  step?: number
-  /** 四问的中文序号映射（一/二/三/四），由调用方给 */
-  cnAt?: (i: number) => string
-}
 
 function ready(): boolean {
   return state.status === 'done' && !!state.outcome
 }
 
-/** 这一问如果已经跑过深挖，内容以深挖那份为准（它比全局那一节详细得多） */
-function questionOutcome(qi: number): AnalysisOutcome | null {
-  const r = qRuns.get(qi)
-  return r && r.status === 'done' ? r.outcome : null
-}
-
-/** 某一步该用哪份结果：单问深挖优先，没有则全局那份 */
-function outcomeFor(scope: Scope, qi: number): AnalysisOutcome | null {
-  if (scope === 'question') {
-    const q = questionOutcome(qi)
-    if (q) return q
-  }
+/** 当前这一摊的结果；没就绪返回 null（调用方据此如实提示） */
+function outcomeFor(): AnalysisOutcome | null {
   return ready() ? state.outcome : null
-}
-
-/** 有内容就返回，没有返回 null（调用方据此回落内置剧本） */
-export function takeContent(scope: Scope, qi: number, opts: TakeOpts = {}): AnalysisContent | null {
-  const o = outcomeFor(scope, qi)
-  if (!o) return null
-  /* PARTIAL / BLOCKED 必须在内容前面说清楚 —— 不能把部分分析当完整分析读 */
-  const hint = statusHint(o)
-
-  if (scope === 'global') {
-    const slice = renderGlobal(o, 'agent', opts)
-    if (!slice) return null
-    state.scope = { kind: 'global', qi: 0 }
-    return { html: hint + slice.html, chips: slice.chips ?? [] }
-  }
-
-  const slice = renderQuestion(o, qi, 'agent', opts)
-  if (!slice) return null
-  state.scope = { kind: 'question', qi }
-  return { html: hint + slice.html, chips: slice.chips ?? [] }
-}
-
-/** 候选模型；没有则 null */
-export function takePicks(qi: number, opts: TakeOpts = {}): AnalysisPick[] | null {
-  const o = outcomeFor('question', qi)
-  if (!o) return null
-  return buildPicks(o, qi, opts)
-}
-
-/** picks 卡片上方的来源说明 */
-export function picksNote(): string {
-  return renderPicksNote()
 }
 
 /** 代码那一步的标注 —— 分析走真实、代码仍走内置，这件事要如实写出来 */
 export function codeNote(): string {
-  const o = outcomeFor('global', 0)
+  const o = outcomeFor()
   if (!o) return ''
-  const deep = [...qRuns.values()].filter((r) => r.status === 'done').length
-  const tail = deep ? `其中 ${deep} 问做过单独的深度分析。` : ''
-  return '<p class="src-note">说明：本步代码来自平台内置示例；分析部分（本研究由智能体生成）已按题面实际产出。' + tail + '</p>'
+  return '<p class="src-note">说明：本步代码来自平台内置示例；分析部分（本研究由智能体生成）已按题面实际产出。</p>'
 }
 
 /** 产物抽屉里的真实文档；没有真实产物返回空串（抽屉回落到原有内容） */
 export function liveDoc(type: string): string {
   if (type !== 'analysis') return ''
-  const o = mergedOutcome()
+  const o = outcomeFor()
   if (!o) return ''
   /* 整份文档，不按当前进度裁剪 —— 否则回头点早先那张卡会看到别的问题的分析 */
   return renderLiveDoc(o)
@@ -1933,8 +2536,4 @@ export function artifactPaths(): string[] {
   return state.outcome?.artifacts ?? []
 }
 
-/** 供调试与自检：四问对齐情况 */
-export function questionCount(): number {
-  return Math.max(orderedTasks(state.outcome?.contract ?? null).length, state.outcome?.solutionMap?.routes?.length ?? 0)
-}
 

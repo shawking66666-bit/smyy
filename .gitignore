@@ -8,8 +8,17 @@
 node_modules/
 dist/
 dist-ssr/
+<<<<<<< HEAD
+# 验证构建产物：dist-animation-verify / dist-case-*-verify 等，结构同 dist/，
+# 纯本地验证用（动画截图、生成 HTML），一律不进库。已统一归档到 .artifacts/verify/。
+=======
+# 构建后验证残留（曾经被误提交：8 个旧构建快照 + 截图）
+>>>>>>> 39cc484b8bbb01971da565c4e619584443a1d283
+dist-*/
 .vite/
 *.tsbuildinfo
+# 本地归档区：验证产物、临时备份等不该污染项目根的东西
+.artifacts/
 agent-platform/backend/target/
 agent-platform/frontend/dist/
 agent-platform/frontend/node_modules/

@@ -8,6 +8,8 @@
 
 import type { PrototypeAnalysisHooks } from '@/legacy/prototype/hooks'
 import {
+  artifactStamp,
+  askWaitNoteText,
   askAgent,
   attachFailureText,
   available,
@@ -18,9 +20,7 @@ import {
   gateCancel,
   gateOf,
   gateSubmit,
-  globalHasQuestion,
   hasProblemFile,
-  hasQuestionRun,
   heldList,
   holdFiles,
   lateAttachments,
@@ -30,12 +30,8 @@ import {
   liveMount,
   liveRender,
   liveReset,
-  picksNote,
   problemTitle,
   progressText,
-  questionFailureText,
-  questionProgressText,
-  questionStatus,
   rejectedList,
   removeHeld,
   rerun,
@@ -43,14 +39,10 @@ import {
   resetRuns,
   resolveCase,
   reuse,
-  reuseQuestion,
   skip,
-  skipQuestion,
   start,
-  startQuestion,
   status,
-  takeContent,
-  takePicks,
+  step,
   uploadHeldNow,
 } from '@/stores/analysis'
 import {
@@ -76,26 +68,19 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
     reuse,
     status,
     progressText,
+    /* 六步进度条 —— 接真流程（产物 + 台账），不再扫气泡文本 */
+    step,
+    /* 产物签名 —— 每次刷新产物树且内容有变化就 +1，用来驱动产物卡重画 */
+    artifactStamp,
+    /* 发言排队提示 —— 上一步还在后台跑时显示的等待文案 */
+    askWaitNote: () => askWaitNoteText(),
     failureText,
-    takeContent,
-    takePicks,
-    picksNote,
     codeNote,
     liveDoc,
     skip,
     reset,
     resetRuns,
-    globalHasQuestion,
-    hasQuestionRun,
-    startQuestion: (ref, qi) => {
-      void startQuestion(ref, qi)
-    },
-    reuseQuestion,
-    questionStatus,
-    questionProgressText,
-    questionFailureText,
-    skipQuestion,
-    /* 自由问答（限题目相关）—— 不推进状态机、不要产物 */
+    /* 对话区自由输入 —— 不推进前端状态机、不要产物 */
     ask: (ref, text) => askAgent(ref, text),
     attachFailureText,
   holdFiles,
@@ -115,13 +100,10 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
   liveActive,
   liveCounters,
   liveReset,
-  /* 闸门（HITL）—— 表单画在对话区，值回送到挂起的那条 run */
-  gateGlobal: () => gateOf('global'),
-  gateQuestion: (qi) => gateOf('question', qi),
-  gateSubmit: (values) => gateSubmit('global', 0, values),
-  gateSubmitQuestion: (qi, values) => gateSubmit('question', qi, values),
-  gateCancel: () => gateCancel('global'),
-  gateCancelQuestion: (qi) => gateCancel('question', qi),
+  /* 闸门（HITL）—— 表单画在右栏，值回送到挂起的那条 run */
+  gate: () => gateOf(),
+  gateSubmit: (values) => gateSubmit(values),
+  gateCancel: () => gateCancel(),
   /* 产物卡 —— 转发到 artifact 模块（拉树、画墙、预览都在那边） */
   artifactMount,
   artifactRefresh,

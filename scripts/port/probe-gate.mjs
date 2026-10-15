@@ -25,14 +25,14 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18718 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = 'E:/数模演易/outputs'
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 /** 探针用的题面：短，不依赖附件 —— 只为把 run 打起来 */
 const PROBLEM =
@@ -270,7 +270,9 @@ const PROBE_GATE = `(() => {
     submitLabel: btn ? (btn.textContent || '').trim() : '',
     /* 卡片必须挂进气泡的**内容流**（.txt）—— 挂在 .msg 上会跑到气泡右边去
        （.msg 是 flex 行：头像 + 气泡），看着像突然多出一列侧栏 */
-    inBubble: card ? !!(card.parentElement && card.parentElement.classList.contains('txt')) : false,
+    /* 2026-10-12 定版：闸门卡改挂**右栏**（左对话 / 右闸门+产物），容器是 .rail-gate-card，
+       不再是对话气泡里的 .txt —— 见 probe-rail 的「闸门容器在右栏里」。 */
+    inRail: card ? !!(card.parentElement && card.parentElement.classList.contains('rail-gate-card')) : false,
     parentCls: card && card.parentElement ? card.parentElement.className : '',
     streamLen: stream ? stream.textContent.length : 0,
   }
@@ -413,7 +415,7 @@ try {
     `实得 [${cur.required.join(', ')}]`,
   )
   check('提交按钮用工具给的文案', cur.submitLabel === GATE_INPUT.submitLabel, `“${cur.submitLabel}”`)
-  check('卡片挂在气泡内容流里（.txt），不是气泡的兄弟节点', cur.inBubble, `父节点 .${cur.parentCls || '?'}`)
+  check('卡片挂在右栏闸门容器里（.rail-gate-card），不是散落的兄弟节点', cur.inRail, `父节点 .${cur.parentCls || '?'}`)
   check('闸门卡还没被定格（等用户填）', !cur.done && !cur.locked)
 
   /* 5b. 必填项为空时提交必须被拦下 */

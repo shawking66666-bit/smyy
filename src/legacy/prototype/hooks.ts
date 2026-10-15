@@ -51,14 +51,6 @@ export interface PrototypeWorkHooks {
   currentId: () => string
   /** 开一道新题：登记一条任务（题面 / 题号 / 是否来自详情页） */
   begin: (init: { title: string; protoId: string; fromDetail: boolean }) => void
-  /** 同题已有任务时，由页面弹窗让用户明确选择新建或恢复；没有历史时直接返回新建。 */
-  choose?: (init: { title: string; protoId: string; fromDetail: boolean }) => Promise<
-    | { type: 'new' }
-    | { type: 'resume'; taskId: string }
-    | { type: 'cancel' }
-  >
-  /** 用户明确选择历史任务后恢复它。 */
-  resume?: (taskId: string) => void
 }
 
 /* ==================================================================
@@ -78,24 +70,24 @@ export interface PrototypeWorkHooks {
    ================================================================== */
 
 import type {
-  AnalysisContent,
   AttachScope,
   CaseAttachment,
   CaseRef,
   HeldFile,
   RejectedFile,
 } from '@/stores/analysis'
-import type { AnalysisPick } from '@/utils/analysis/render'
-import type { GateSpec, GateValues } from '@/utils/analysis/gate'
+import type { GateSpec, GateSubmitResult, GateValues } from '@/utils/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
   /** 这道题该用哪份题面；没有可用题面返回 null（→ 不启用真实通道）
-   *  paperAsProblem：题面由用户上传的题目文件承担（只可能来自首页入口） */
+   *  paperAsProblem：题面由用户上传的题目文件承担（只可能来自首页入口）
+   *  paperNamesFallback：刷新后的兜底 —— 开题那一刻记下的题目文件名列表 */
   resolveCase: (
     protoId: string,
     title: string,
     fromDetail: boolean,
     paperAsProblem?: boolean,
+    paperNamesFallback?: string[],
   ) => CaseRef | null
   /** 是否具备真实通道（题面 + 登录 + 非 mock） */
   available: (protoId: string, title: string, fromDetail: boolean) => boolean
@@ -109,16 +101,26 @@ export interface PrototypeAnalysisHooks {
   progressText: () => string
   /** 失败或回落原因 */
   failureText: () => string
-  /** 取某一步的内容；未就绪返回 null */
-  takeContent: (
-    scope: 'global' | 'question',
-    qi: number,
-    opts: { step?: number; cnAt?: (i: number) => string },
-  ) => AnalysisContent | null
-  /** 取候选模型卡片；未就绪返回 null */
-  takePicks: (qi: number, opts: { step?: number; cnAt?: (i: number) => string }) => AnalysisPick[] | null
-  /** picks 卡片上方的来源说明 */
-  picksNote: () => string
+  /**
+   * 六步进度条走到第几步（0=全局分析 … 5=论文）。
+   *
+   * 判据在 analysis 模块里（产物树 + 平台台账，见 `syncStep`）—— core 只取数。
+   * 2026-10-14 之前是 core 自己扫对话文本猜的，猜错过一次（进度话术里写 q02-q04
+   * 就跳到「问题四」）。未接时返回 0，进度条不动。
+   */
+  step?: () => number
+  /**
+   * 产物签名（变了说明有新东西落盘）。对话区据此决定要不要重拉产物卡 ——
+   * 跟随会话期间 700ms 叫一次，靠它去重，不能每次都真打接口。
+   */
+  artifactStamp?: () => number
+  /**
+   * 排队等待的说明（空 = 没在排队）。
+   *
+   * 后端同一会话只允许一个活跃 run，而平台自己会唤醒着往下做（20–40 分钟），
+   * 这段时间用户发言要排队 —— 这条文案就是「它在等什么」，得让用户看得见。
+   */
+  askWaitNote?: () => string
   /** 代码那一步的说明（分析真实、代码仍内置，要如实写出来） */
   codeNote: () => string
   /** 产物抽屉里的真实分析文档；没有返回空串 */
@@ -128,41 +130,16 @@ export interface PrototypeAnalysisHooks {
   /** 清掉结果，强制重新生成 */
   reset: () => void
   /**
-   * 连四问深挖的结果一起清掉 —— 工作台**在多条任务之间切换**时用。
+   * 清掉结果 —— 工作台**在多条任务之间切换**时用。
    * 分析通道是模块级单例（一次只有一条任务是「当前」的），切走之前必须把上一条
    * 的结果摘干净，否则会把上一条的分析贴进这一条的对话里。
    */
   resetRuns: () => void
 
-  /* ── 单问深挖 ────────────────────────────────────────────────────────────
-     全局那次 run 是「一次覆盖四问」，每一问只分到一节。走到某一问时，可以让
-     智能体**只盯这一问**再做一次 —— 实测深度差 20 倍以上。下面这组钩子就是
-     这条通道；core 那边在进入某一问前先问一句「这一问有没有深挖过」。 */
-
-  /** 全局那次 run 里这一问是否真的被分析过（不是占位）——有就省掉一次 run */
-  globalHasQuestion: (qi: number) => boolean
-  /** 这一问是否已有深挖结果 */
-  hasQuestionRun: (qi: number) => boolean
-  /** 发起这一问的深挖（幂等） */
-  startQuestion: (ref: CaseRef, qi: number) => void
-  /** 用已存在的产物接回这一问（刷新后免重跑） */
-  reuseQuestion: (ref: CaseRef, qi: number) => Promise<boolean>
-  /** 这一问深挖的状态：idle | running | done | failed */
-  questionStatus: (qi: number) => string
-  /** 这一问深挖的进度文案 */
-  questionProgressText: (qi: number) => string
-  /** 这一问深挖的失败原因 */
-  questionFailureText: (qi: number) => string
-  /** 用户点「跳过这一问的深挖」 */
-  skipQuestion: (qi: number) => void
-
-  /* ── 自由问答（2026-10-09）──────────────────────────────────────────────────
-     用户可以在对话区随口问一句（限题目相关）。判据在前端做粗筛
-     （utils/analysis/intent.ts），细筛在智能体侧。这条通路**不推进状态机、
-     不要产物**，与 start / startQuestion 是两回事，所以单独一个口子。
-
-     为什么不是一个「发消息」的通用口子：问题的边界（别改状态机、别发闸门、
-     无关话题拒答）必须写在提示词里，那是业务知识，不该由 core 拼。 */
+  /* ── 对话区自由输入 ──────────────────────────────────────────────────────
+     用户在对话区说的每一句 = 这一轮的真实指令，原样交给智能体（前端不做意图
+     分流）；它可能只是回答，也可能接着往下做，还可能反过来发一张闸门。
+     这条通路**不推进前端状态机、不要产物**，与 start 是两回事。 */
 
   /** 问一句；答案实时画进对话区。返回 ok=false 时 note 说明原因 */
   ask: (ref: CaseRef, text: string) => Promise<{ ok: boolean; text: string; note: string }>
@@ -231,17 +208,16 @@ export interface PrototypeAnalysisHooks {
      卡片、把用户填的值送回去；填完后按**同一 (threadId, runId)** 续跑，所以对话区里
      仍是同一条气泡、同一段实时输出。 */
 
-  /** 全局那次 run 挂起的闸门；没有返回 null */
-  gateGlobal: () => GateSpec | null
-  /** 第 qi 问深挖挂起的闸门；没有返回 null */
-  gateQuestion: (qi: number) => GateSpec | null
-  /** 用户填完并提交（全局） */
-  gateSubmit: (values: GateValues) => void
-  /** 用户填完并提交（第 qi 问） */
-  gateSubmitQuestion: (qi: number, values: GateValues) => void
-  /** 用户放弃这张表单（全局）—— 按取消收尾，不让那条 run 永远挂着 */
-  gateCancel: () => void
-  gateCancelQuestion: (qi: number) => void
+  /** 当前挂起的闸门；没有返回 null */
+  gate: () => GateSpec | null
+  /**
+   * 用户填完并提交。**必须收返回的结果**：`ok=false` 说明这次提交根本没送到
+   * 后端（例：转录重建的闸门要自己发一次 resume，而登记表缺 runId / 网络失败），
+   * 渲染层要解除「已提交」的定格并把原因写在卡上，不能定格成一个没发生的成功。
+   */
+  gateSubmit: (values: GateValues) => Promise<GateSubmitResult>
+  /** 用户放弃这张表单 —— 按取消收尾，不让那条 run 永远挂着（同样要收结果） */
+  gateCancel: () => Promise<GateSubmitResult>
 
   /* ── 产物卡（2026-10-09）──────────────────────────────────────────────────
      智能体写出的文件以前只在抽屉里按「分析 / 代码 / 论文」那几种固定档位看得到，
@@ -320,7 +296,13 @@ export interface PrototypeAnimItem {
 }
 
 export interface PrototypeAnimationHooks {
-  /** 后台发起一次动画生成（幂等；解答开始时就由桥接层并行调用） */
+  /**
+   * 发起一次动画生成（幂等；进工作台、S1 跑通后由桥接层调用）。
+   *
+   * 2026-10-13 起是 **S2**：同一个智能体、S1 的同一条会话，先接回会话里已有的
+   * 动画产物，再等闸门 1（分析确认）被消费掉，最后才发请求。详见
+   * `@/stores/animation` 文件头的三条硬约束。
+   */
   start: (ref: CaseRef) => void
   /** 用会话里已有的动画产物接回（刷新后免重跑）；成功返回 true */
   reuse: (ref: CaseRef) => Promise<boolean>
@@ -343,6 +325,20 @@ export interface PrototypeAnimationHooks {
   onUpdate: (cb: () => void) => () => void
   /** 清掉结果（重新开始一道题时） */
   reset: () => void
+
+  /* ── 实时区（2026-10-13：浮窗里的进展明细）───────────────────────────────
+     与工作台对话区同构（见 PrototypeAnalysisHooks 的「实时对话通道」），
+     差别只有一条：**它不走全局「当前容器」**。
+
+     浮窗是**与对话区并发**的：`liveMount` 会把「下一轮 run 该画哪」改到浮窗里，
+     对话区那条流就被截了。所以这一组全是**显式容器**的口子 ——
+     core 只管留一个 `.lv-stream` 并把它交进来，画什么、什么时候画全在 store 里。 */
+
+  /** 把浮窗的实时区容器交进来（传 null 卸载）。登记之后事件流才认这个通道 */
+  liveAttach: (el: HTMLElement | null) => void
+  /** 增量刷新实时区（传容器，气泡重建后旧引用会失效）。
+   *  可见性不在这里管 —— 空着由 CSS `:empty` 收掉，JS 切 display 会有空窗。 */
+  liveRender: (el?: HTMLElement | null) => void
 }
 
 let animationHooks: PrototypeAnimationHooks | null = null
@@ -397,6 +393,16 @@ export interface PrototypeCodegenHooks {
   takeQuestion: (qi: number) => PrototypeCodePackage | null
   /** 清掉结果（重新开始一道题时） */
   reset: () => void
+
+  /* ── 实时区（2026-10-13：等待气泡里的进展明细）─────────────────────────────
+     与动画浮窗同一套口径（也不走全局「当前容器」），只多一个**问题号**：
+     代码通道是**按问**的，一问一条等待气泡，通道名得跟着问走，否则第二问的
+     事件会画进第一问那条（即将被 remove 的）气泡里。 */
+
+  /** 把第 qi 问等待气泡的实时区容器交进来（传 null 卸载） */
+  liveAttach: (qi: number, el: HTMLElement | null) => void
+  /** 增量刷新实时区（可见性由 CSS `:empty` 管，不在这里切 display） */
+  liveRender: (el?: HTMLElement | null) => void
 }
 
 let codegenHooks: PrototypeCodegenHooks | null = null

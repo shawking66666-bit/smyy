@@ -30,14 +30,14 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18713 // 避开本机动态端口区（1024–15001）
-const BASE = process.argv[2] || 'http://localhost:5181'
+const BASE = process.argv[2] || 'http://127.0.0.1:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = 'E:/数模演易/outputs'
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 const PROBLEM_A = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'
 const PROBLEM_B = '某城市要在地铁沿线布置共享单车投放点，已知各站点日均需求与调度成本，求总成本最小的投放方案。'
@@ -54,6 +54,9 @@ function launch() {
       `--user-data-dir=${profile}`,
       '--no-first-run',
       '--no-default-browser-check',
+      /* 本机挂着系统代理（HTTP_PROXY），Chrome 继承后连 127.0.0.1 也走代理 ⇒
+         页面变 chrome-error://chromewebdata，所有断言一起灭。必须显式关掉。 */
+      '--no-proxy-server',
       '--disable-gpu',
       '--window-size=1440,1100',
       'about:blank',
@@ -136,12 +139,18 @@ async function newPage() {
  */
 function controlCalls(cdp, tail) {
   const out = []
+  const endpoint = tail.replace(/^\//, '') // 'interrupt' | 'clear'
+  /* ⚠️ 不能只按子串匹配：vite dev 会把源码模块也当 URL 发出（`/src/api/interruptRelease.ts`），
+     它含 `interrupt` 字样，旧版过滤器会把它当成一次中断请求（sessionId 记成空串，
+     于是「带的都是真实会话 id」这条断言假失败）。只认平台控制端点：
+     `/api/agents/<agentId>/sessions/<sid>/<endpoint>`。 */
+  const re = new RegExp('/api/agents/[^/]+/sessions/([^/]+)/' + endpoint + '(?:s|\\b)')
   for (const e of cdp.events) {
     if (e.method !== 'Network.requestWillBeSent') continue
     const url = e.params?.request?.url || ''
-    if (!url.includes(tail)) continue
-    const m = url.match(/\/sessions\/([^/]+)\/(?:interrupt|clear)/)
-    out.push({ url, sessionId: m ? decodeURIComponent(m[1]) : '' })
+    const m = url.match(re)
+    if (!m) continue
+    out.push({ url, sessionId: decodeURIComponent(m[1]) })
   }
   return out
 }
@@ -199,7 +208,7 @@ const SNAP = `(() => {
   const txt = (el) => (el ? el.textContent.trim() : '')
   const wtop = document.querySelector('#view-work .wtop')
   const badge = document.querySelector('#view-work .env-badge')
-  const tools = document.querySelector('#view-work .flow-tools')
+  const tools = document.querySelector('#view-work .stag') /* .flow-tools 已随顶栏重构移除，右侧状态组改看 .stag */
   let top = null
   if (wtop && badge && tools) {
     const r = wtop.getBoundingClientRect(), b = badge.getBoundingClientRect(), t = tools.getBoundingClientRect()

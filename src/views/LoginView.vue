@@ -165,7 +165,8 @@ async function submit(): Promise<void> {
   } finally {
     submitting.value = false
   }
-  void router.push((route.query.redirect as string) || '/')
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  void router.push(redirect && redirect !== '/case-admin' ? redirect : '/')
 }
 </script>
 

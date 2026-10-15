@@ -59,6 +59,11 @@ export interface RunCodeOptions {
   timeoutMs?: number
   signal?: AbortSignal
   onProgress?: (p: CodeProgress) => void
+  /**
+   * 每个原始 AG-UI 事件（透给等待气泡的实时区）。
+   * 与 `onProgress` 的分工同 `animRun`：那个给摘要数字，这个给事件流本身。
+   */
+  onEvent?: (ev: AguiEvent) => void
 }
 
 /** S3 阶段请求 */
@@ -283,6 +288,8 @@ export async function runCodeStage(req: CodeStageRequest, opts: RunCodeOptions):
     await parseAguiStream(
       res,
       (ev) => {
+        /* 先原样透给等待气泡的实时区，再做本模块的摘要统计 */
+        opts.onEvent?.(ev)
         const type = String(ev['type'] ?? '')
         if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
           const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''

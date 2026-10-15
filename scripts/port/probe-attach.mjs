@@ -1,25 +1,20 @@
 /**
- * 「附件跟着单问走」端到端探针（CDP，无第三方依赖）
+ * 「附件跟着开题走」端到端探针（CDP，无第三方依赖）
  *
  * 验什么（2026-10-09 修的那个「上传了文件智能体读不到」）：
  *   1. 首页选的文件，开题时会真的 POST 到**全局会话**的 attachments 端点；
- *   2. 走到单问深挖时，**同一个文件会被再传一份进这一问自己的会话**（`…-q1`）——
- *      会话是文件可见性的边界，全局那份在 `-q1` 会话里根本不存在；
- *   3. 发给 `-q1` 的那条 run，提示词里的附件清单写着「已上传到本会话工作区，可直接读取」，
- *      而不是「本次未随请求提供内容」。
+ *   2. 那条 run 的附件清单指向会话工作区（而不是「本次未随请求提供内容」）。
  *
- * 为什么非真跑不可：这条链路横跨「file input → 暂存区 → 开题时上传 → 单问启动时重传
- * → 提示词渲染」，早先的 bug 正是「全局传了、单问没传」，而两边代码看着都挺对
- * （`startQuestion` 走的是另一条 ref 拼装路径，从不带 attachments）。静态检查看不出来。
+ * 为什么非真跑不可：这条链路横跨「file input → 暂存区 → 开题时上传 → 提示词渲染」，
+ * 静态检查看不出来。
  *
  * 断网打法：用 CDP 的 Fetch 域在浏览器网络层拦下 AG-UI 的 run 端点与附件端点，
  * 自己造假响应。**正式分析 run 故意不响应** —— 页面就停在「智能体正在跑」，
- * 于是不必等真模型（那样单问要 20 分钟、还要赌它愿意发闸门）。
- * 因此本探针不依赖后端在跑，只依赖 vite dev server（登录那一步仍打真接口）。
+ * 于是不必等真模型。本探针不依赖后端在跑，只依赖 vite dev server（登录那一步仍打真接口）。
  *
- * ⚠️ 单问深挖平时是由「全局分析完成 → 推进到问题一」触发的，很慢。这里直接在页面里
- *    `import()` 出 core 模块，调它导出的 `analysisBootQuestion(1)` —— 它的前置检查
- *    （全局没跑完、这一问没跑过）在刚开题时正好都通过，链路与真实推进完全同一条。
+ * ── 2026-10-14 变更：单问深挖（`analysisBootQuestion` / `…-q1` 会话重传）整条通路已从
+ *    前端删除（逐问改由用户在对话区自由输入驱动，见 AGENTS.md §五），本探针相应去掉
+ *    那一半检查，只留「首页附件 → 开题上传到全局会话」。
  *
  * 运行：node scripts/port/probe-attach.mjs [baseUrl] [user] [pass]
  */
@@ -27,14 +22,14 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18721 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = 'E:/数模演易/outputs'
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 const PROBLEM = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'
 const ATTACH_NAME = 'data-2026.csv'
@@ -185,23 +180,6 @@ let shotPath = ''
 
 /** 上传请求：{ sessionId, name } */
 const uploads = []
-
-/**
- * ⚠️ 单问的 caseId 带 `-q1` 后缀，但**会话 id 不带** —— `main-<uuid>` 与 caseId 无关。
- *    所以「这一问的会话是哪个」只能查会话映射表（caseId → threadId）。
- */
-async function threadMap(cdp) {
-  return evaluate(
-    cdp,
-    `(() => {
-       try {
-         const uid = localStorage.getItem('user_id') || ''
-         const raw = localStorage.getItem('smyy.analysis_thread_map' + (uid ? '.' + uid : '')) || '{}'
-         return JSON.parse(raw) || {}
-       } catch (e) { return {} }
-     })()`,
-  )
-}
 
 /** run 请求：{ threadId, runId, prompt, ready } */
 const runs = []
@@ -377,69 +355,6 @@ try {
   }
   const globalTid = globalUpload ? globalUpload.sessionId : ''
   check('开题时文件真的上传到了全局会话', !!globalUpload, globalUpload ? `session=${globalTid} · ${globalUpload.name}` : '30s 内没有上传请求')
-
-  /* 3. 直接触发「问题一」的单问深挖（等价于流程推进到问题一；qi 是 0 基，问题一 = 0） */
-  const kicked = await evaluate(
-    cdp,
-    `(async () => {
-       const out = { ok: false }
-       try {
-         /* ⚠️ 直接 import('/src/legacy/prototype/core.ts') 会拿到**另一个模块实例**
-            （Vite 给页面加载的那份带 ?t= 之类的查询串）。拿错实例的后果很隐蔽：
-            getAnalysisHooks() 是空的 → analysisBootQuestion 静默 return，什么都不做。
-            所以从 performance 里取页面真正加载过的那个 URL 来 import。
-            判据用 core 自己导出的 $：只有同一实例才会与 window 上那份相等。 */
-         const urls = performance.getEntriesByType('resource')
-           .map((e) => e.name).filter((n) => n.includes('/legacy/prototype/core')).slice(0, 4)
-         let m = null
-         for (const u of urls) {
-           const cand = await import(u).catch(() => null)
-           if (cand && cand.$ === window.$) { m = cand; break }
-         }
-         out.same = !!m
-         if (!m) { out.why = '拿不到与页面同一个 core 模块实例'; return out }
-         /* qi 是**0 基**下标（问题一 = 0）—— 传 1 就会跑到问题二的会话上 */
-         m.analysisBootQuestion(0, function () { out.cbCalled = true })
-         out.ok = true
-       } catch (e) { out.why = String(e) }
-       return out
-     })()`,
-  )
-  check(
-    '能触发问题一的单问深挖（analysisBootQuestion(0)）',
-    kicked.ok,
-    kicked.why || `同实例=${kicked.same} 被前置检查短路=${kicked.cbCalled || false}`,
-  )
-
-  /* 4. q1 会话应收到同一份文件的重传 + 一条带附件清单的 run。
-        这一问的 threadId 通过会话映射表的 `…-q1` 键反查（见 threadMap 的说明） */
-  let q1Key = ''
-  let q1Tid = ''
-  let qUpload = null
-  let qRun = null
-  const d2 = Date.now() + 30_000
-  while (Date.now() < d2) {
-    const map = await threadMap(cdp)
-    q1Key = Object.keys(map).find((k) => k.endsWith('-q1')) || ''
-    q1Tid = q1Key ? map[q1Key] : ''
-    qUpload = q1Tid ? uploads.find((u) => u.sessionId === q1Tid) : null
-    qRun = q1Tid ? runs.find((r) => r.threadId === q1Tid && !r.ready) : null
-    if (qUpload && qRun) break
-    await sleep(600)
-  }
-
-  check('问题一自己的会话被建出来了（映射表里出现 …-q1）', !!q1Tid, q1Key ? `${q1Key} → ${q1Tid}` : '映射表里没有 -q1 键')
-  check('文件被**再传一份**进问题一自己的会话（这就是修复点）', !!qUpload, qUpload ? `session=${qUpload.sessionId} · ${qUpload.name}` : '没有发往该会话的上传请求')
-  check('两处上传的会话不同（会话是文件可见性的边界）', !!globalTid && !!qUpload && qUpload.sessionId !== globalTid, `${globalTid || '(无)'} vs ${qUpload ? qUpload.sessionId : '(无)'}`)
-  check('同一份文件（文件名一致）', !!qUpload && qUpload.name === ATTACH_NAME, qUpload ? qUpload.name : '(无)')
-
-  if (qRun) {
-    const p = qRun.prompt
-    check('问题一的 run 提示词里点名了这份文件', p.includes(ATTACH_NAME), p.includes(ATTACH_NAME) ? '命中文件名' : p.slice(0, 120))
-    check('提示词说「已上传到本会话工作区，可直接读取」', p.includes('已上传到本会话工作区，可直接读取'))
-    check('提示词**没有**说「本次未随请求提供内容」', !p.includes('本次未随请求提供内容'))
-    check('提示词带了「本轮范围」限定（只做问题一）', p.includes('本轮') && p.includes('只做问题'), p.includes('只做问题') ? '命中' : p.slice(0, 120))
-  }
 
   /* 5. 截图留证 */
   mkdirSync(OUT_DIR, { recursive: true })

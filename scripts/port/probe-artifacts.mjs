@@ -17,28 +17,38 @@
  * 怎么做到零模型消耗：
  *   · 后端**不用起** —— 所有 `/api/*` 与 `/agui/*` 请求都在 CDP 的 Fetch 层拦下并
  *     现场作答（对话/产物树/内容/auth 全是我们给的响应）；
- *   · 产物树与文件内容**不是编的**：探针启动时真的去读磁盘上那次 D 题会话的
- *     `artifacts/`，按后端的合并口径（本会话 + 子会话、目录 union、同名文件加会话短标）
- *     生成树，内容也按路径回读真实文件。所以断言里的文件名、大小、正文都是真的。
+ *   · 产物树与文件内容**不是编的**：探针启动时真的去读**仓内夹具**
+ *     `scripts/port/fixtures/artifact-runroot/`（那次 D 题会话 `artifacts/` 的字节级快照），
+ *     按后端的合并口径（本会话 + 子会话、目录 union、同名文件加会话短标）生成树，
+ *     内容也按路径回读真实文件。所以断言里的文件名、大小、正文都是真的。
+ *     夹具放在仓内 ⇒ 不依赖任何本机运行态根，换设备/换工作区照样能跑。
  *
  * 运行：node scripts/port/probe-artifacts.mjs
+ *   环境变量（都可选）：CHROME_PATH=Chrome 可执行文件 · SMYY_OUT_DIR=截图输出目录
  */
 
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+/** 本脚本所在目录（…/smyy/scripts/port）—— 所有相对定位都从它出发，不写绝对路径 */
+const HERE = import.meta.dirname
+
+/** Chrome 路径：默认按 Windows 常见安装位，换设备用 CHROME_PATH 覆盖 */
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18710 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
-const OUT_DIR = 'E:/数模演易/outputs'
+/** 截图输出目录：默认 <数模演易>/outputs（仓外一级），用 SMYY_OUT_DIR 覆盖 */
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(HERE, '../../../outputs')
 
 /** 探针用的题面（≥ 20 字即可开题） */
 const PROBLEM = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'
 
-/* ── 真产物：直接读磁盘上那次 D 题会话 ─────────────────────────────────── */
-const RUN_ROOT = 'E:/数模演易/smyy/workspace/runtimes/14ef7e16-06c8-34ff-8845-c19866cb2689'
+/* ── 真产物：仓内夹具（D 题会话 artifacts 的字节级快照，设备无关）───────── */
+/* 夹具只保留探针真正读取的 `<会话ID>/artifacts/` 子树（28 个文件，约 2 MB）。
+   换设备、换运行态根都不影响 —— 不再指向任何本机 workspace。 */
+const RUN_ROOT = resolve(HERE, 'fixtures/artifact-runroot')
 const MAIN_ID = 'main-c9fd55c6-ea9a-4fee-84bd-0b8eb970a5d5'
 const SUB_IDS = [
   'sub-9a891f9f-849f-4403-8c21-42c711c71cba',
@@ -326,7 +336,11 @@ let shotPath = ''
 try {
   await getBrowserWs()
   console.log(`产物树：${TREE[0]?.children?.length ?? 0} 个顶层节点 · ${EXPECT} 个文件`)
-  check('磁盘上确实有真产物可验（> 0 个文件）', EXPECT > 0, `${EXPECT} 个`)
+  check(
+    '仓内夹具确实有真产物可验（> 0 个文件）',
+    EXPECT > 0,
+    EXPECT > 0 ? `${EXPECT} 个 · ${RUN_ROOT}` : `夹具为空/缺失：${RUN_ROOT}`,
+  )
 
   const cdp = await newPage('about:blank')
   /* 登录态：直接注 token（不走表单，也不依赖后端） */

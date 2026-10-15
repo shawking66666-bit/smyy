@@ -1,5 +1,4 @@
-import { createUuid } from '@/utils/uuid'
-/**
+﻿/**
  * 「S3 解题代码」通道的状态机（与 `@/stores/analysis` 的单问深挖同构）
  *
  * 职责边界：
@@ -21,10 +20,18 @@ import { createUuid } from '@/utils/uuid'
  * 并回落内置剧本代码（标注来源，绝不冒充真实生成）。
  */
 
+import { createUuid } from '@/utils/uuid'
 import type { CaseRef } from '@/stores/analysis'
 import { artifactPaths, threadIdOf } from '@/stores/analysis'
 import { collectCodePackage, runCodeStage } from '@/api/codeRun'
 import type { CodePackage, CodeProgress } from '@/api/codeRun'
+import {
+  liveBeginChannel,
+  liveBind,
+  liveCloseChannel,
+  liveFeedChannel,
+  liveRender as liveRenderOn,
+} from '@/utils/analysis/live'
 
 export type CodeStatus = 'idle' | 'running' | 'done' | 'failed'
 export type { CodePackage, CodeProgress, CodeFile } from '@/api/codeRun'
@@ -117,6 +124,25 @@ export function takeQuestion(qi: number): CodePackage | null {
   return r && r.status === 'done' && r.pkg ? r.pkg : null
 }
 
+/* ── 实时区（等待气泡里的进展明细，2026-10-13）───────────────────────────── */
+
+/**
+ * 通道名带问题号 —— 代码通道是**按问**的：一问一条等待气泡，第二问若与第一问
+ * 共用一个通道名，它的事件会画进第一问那条（即将被 remove 的）气泡里。
+ */
+const liveCh = (qi: number): string => `code:${qi}`
+
+/** 第 qi 问的等待气泡把它的 `.lv-stream` 交进来（传 null 表示气泡已摘掉） */
+export function liveAttach(qi: number, el: HTMLElement | null): void {
+  liveBind(liveCh(qi), el)
+  if (el) liveRenderOn(el)
+}
+
+/** 增量刷新气泡实时区（core 的 700ms 轮询 + 事件到达时都会调） */
+export function liveRender(el?: HTMLElement | null): void {
+  if (el) liveRenderOn(el)
+}
+
 /** 用户点等待气泡里的「跳过」→ 按失败处理，回落内置剧本 */
 export function skipQuestion(qi: number): void {
   const r = runs.get(qi)
@@ -159,6 +185,9 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
   const controller = new AbortController()
   r.controller = controller
 
+  /* 等待气泡若已登记，先清掉上一轮内容；没登记就什么也不做 */
+  liveBeginChannel(liveCh(qi))
+
   const p = runCodeStage(
     {
       case_id: ref.caseId,
@@ -175,6 +204,11 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
       onProgress: (prog) => {
         if (r.skipped) return
         r.progress = prog
+      },
+      /* 事件流实时画进等待气泡（思考 / 工具 / 正文） */
+      onEvent: (ev) => {
+        if (r.skipped) return
+        liveFeedChannel(liveCh(qi), ev)
       },
     },
   )
@@ -196,6 +230,8 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
       r.failure = e instanceof Error ? e.message : '代码通道调用失败'
     })
     .finally(() => {
+      /* 流已收（或断了）：结清打字机缓冲，气泡随后会被摘掉 */
+      liveCloseChannel(liveCh(qi))
       r.controller = null
       r.inflight = null
       if (r.skipped) r.status = 'failed'
