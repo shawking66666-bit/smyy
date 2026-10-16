@@ -1596,6 +1596,11 @@ const TODO_VUE = [
 const header = `/* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
+/* 卡片「可进入演示」角标读的是外包案例库的发布态。core 是 ESM，裸标识符不会
+   回落到 window，所以必须显式引入 —— 否则 pcardHTML 抛 ReferenceError，
+   连带 renderCarousel/renderFilters/renderGrid 全不执行（首页卡片整片空白）。
+   （~迁移改动 2026-10-16） */
+import { hasPublishedCase } from '../../stores/outsourcedCases'
 /* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
    所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
 /* ==================================================================

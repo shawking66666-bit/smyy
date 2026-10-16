@@ -87,4 +87,18 @@ public interface PlatformNotificationRepository
     @Transactional
     @Query("DELETE FROM PlatformNotification n WHERE n.createdAt < :before")
     int deleteOlderThan(@Param("before") Instant before);
+
+    /**
+     * 会话清理：删除该会话关联的全部通知。
+     *
+     * <p>2026-10-15 实测漏在 {@code SessionCleanupService.purgeSessionData} 的清理链外：
+     * 300 行通知里 147 行属早已删掉的会话（孤儿），且删会话后「铃铛」仍可点进死会话。</p>
+     *
+     * <p>不带 {@code user_id} 过滤——与其余清理项同口径：半删状态下归属行可能已不在，
+     * 无法反查归属。系统级通知的 {@code session_id} 为空，天然不被本方法命中。</p>
+     */
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM PlatformNotification n WHERE n.sessionId = :sessionId")
+    int deleteBySessionId(@Param("sessionId") String sessionId);
 }
