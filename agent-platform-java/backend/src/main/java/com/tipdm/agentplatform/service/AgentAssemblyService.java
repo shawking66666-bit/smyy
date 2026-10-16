@@ -17,14 +17,12 @@ import io.agentscope.harness.agent.bus.MessageBus;
 import com.tipdm.agentplatform.harness.AttachmentInlineGuardMiddleware;
 import com.tipdm.agentplatform.harness.ExpandedAttachmentTruncationMiddleware;
 import com.tipdm.agentplatform.harness.HitlRecoveryGuardMiddleware;
-import com.tipdm.agentplatform.harness.LibraryRefHintMiddleware;
 import com.tipdm.agentplatform.harness.MalformedToolCallGuardMiddleware;
 import com.tipdm.agentplatform.harness.SessionActivityMiddleware;
 import com.tipdm.agentplatform.harness.SubagentPendingCallGuardMiddleware;
 import com.tipdm.agentplatform.harness.SubagentSessionMaintenance;
 import com.tipdm.agentplatform.harness.SessionKnowledgeContextMiddleware;
 import com.tipdm.agentplatform.harness.SessionSkillInvocationMiddleware;
-import com.tipdm.agentplatform.config.DocumentPreviewProperties;
 import com.tipdm.agentplatform.harness.VersionSafePostgresAgentStateStore;
 import com.tipdm.agentplatform.config.FileSystemAgentLoader;
 import com.tipdm.agentplatform.repository.AgentConfigRepository;
@@ -93,13 +91,6 @@ public class AgentAssemblyService {
     private final AgentConfigRepository configRepository;
     private final FileSystemAgentLoader fileSystemAgentLoader;
     private final KnowledgeBaseService knowledgeBaseService;
-    /** 资料库正文读取（供 {@code library_read} 工具使用）。 */
-    private final LibraryContentService libraryContentService;
-    /** 文档预览工具的依赖（供 {@code document_preview} 使用）。 */
-    private final LibraryAccessService libraryAccessService;
-    private final PreviewTicketService previewTicketService;
-    private final DocumentPreviewClient documentPreviewClient;
-    private final DocumentPreviewProperties documentPreviewProperties;
     /**
      * 子会话维护器（P-02 派发前对账用）。
      *
@@ -396,10 +387,7 @@ public class AgentAssemblyService {
             "task_output", "wait_async_results", "agent_send", "task_cancel",
             "task_list", "agent_list",
             // 内置检索工具：防止 DB 里同名行把它们当数据库工具覆盖（会绕开上面的权限放行）
-            "knowledge_search", LibraryReadTool.TOOL_NAME,
-            // 文档预览工具同样是平台内置：外部服务不可用时它返回提示而非报错，
-            // 但权限规则仍必须由平台兜底（见 buildPermissions），故一并纳入防覆盖集
-            DocumentPreviewTool.TOOL_NAME);
+            "knowledge_search");
 
     public AgentAssemblyService(
             ToolRepository toolRepository,
@@ -414,11 +402,6 @@ public class AgentAssemblyService {
             AgentConfigRepository configRepository,
             FileSystemAgentLoader fileSystemAgentLoader,
             KnowledgeBaseService knowledgeBaseService,
-            LibraryContentService libraryContentService,
-            LibraryAccessService libraryAccessService,
-            PreviewTicketService previewTicketService,
-            DocumentPreviewClient documentPreviewClient,
-            DocumentPreviewProperties documentPreviewProperties,
             ObjectProvider<SubagentSessionMaintenance> subagentMaintenanceProvider,
             AgentDebugDraftStore debugDraftStore,
             FileAgentDraftRepository fileAgentDraftRepository,
@@ -435,11 +418,6 @@ public class AgentAssemblyService {
         this.configRepository = configRepository;
         this.fileSystemAgentLoader = fileSystemAgentLoader;
         this.knowledgeBaseService = knowledgeBaseService;
-        this.libraryContentService = libraryContentService;
-        this.libraryAccessService = libraryAccessService;
-        this.previewTicketService = previewTicketService;
-        this.documentPreviewClient = documentPreviewClient;
-        this.documentPreviewProperties = documentPreviewProperties;
         this.subagentMaintenanceProvider = subagentMaintenanceProvider;
         this.debugDraftStore = debugDraftStore;
         this.fileAgentDraftRepository = fileAgentDraftRepository;
@@ -752,14 +730,6 @@ public class AgentAssemblyService {
         // 会话知识库检索：检索范围由 RuntimeContext里的 SessionKnowledgeRef 决定
         // （按会话挂库，装配期不感知），详见 KnowledgeSearchTool 类注释。
         toolkit.registerTool(new KnowledgeSearchTool(knowledgeBaseService));
-        // 资料库节点读取：按 library://node/<id> 回读正文。每次调用按 RuntimeContext
-        // 里的当前用户重新判权（装配产物按 agentId 缓存，身份不能构造期注入）。
-        toolkit.registerTool(new LibraryReadTool(libraryContentService));
-        // 文档预览：为资料库里的二进制文件（office/pdf/压缩包/图片）生成在线预览地址。
-        // 只产出地址、不把内容读进上下文。外部服务未启用时工具返回一句提示，
-        // 不抛异常，因此装配期无条件注册。
-        toolkit.registerTool(new DocumentPreviewTool(libraryAccessService,
-                previewTicketService, documentPreviewClient, documentPreviewProperties));
         return toolkit;
     }
 
@@ -789,18 +759,6 @@ public class AgentAssemblyService {
         builder.addAllowRule(KnowledgeSearchTool.TOOL_NAME,
                 new PermissionRule(KnowledgeSearchTool.TOOL_NAME, null, PermissionBehavior.ALLOW, "platform-ui"));
 
-        // 资料库读取工具：只读、无副作用，永久放行。
-        //⚠️ 这一条是硬性要求——AG-UI 下 permission-confirm 中断不可恢复
-        //（见下方 allowFrameworkInternalTools 的注释），漏了会让整轮 run 卡死。
-        // 范围由 RuntimeContext 的当前用户 + LibraryAccessService 每次调用复核约束。
-        builder.addAllowRule(LibraryReadTool.TOOL_NAME,
-                new PermissionRule(LibraryReadTool.TOOL_NAME, null, PermissionBehavior.ALLOW, "platform-ui"));
-
-        // 文档预览工具：只读、无副作用（产出的是地址，不改任何数据），永久放行。
-        // ⚠️ 与上面同理，AG-UI 下 permission-confirm 中断不可恢复，漏这一条会让整轮run 卡死。
-        // 访问范围由工具内部每次调用重新判权 + 外部服务本身的窄门票据约束。
-        builder.addAllowRule(DocumentPreviewTool.TOOL_NAME,
-                new PermissionRule(DocumentPreviewTool.TOOL_NAME, null, PermissionBehavior.ALLOW, "platform-ui"));
 
         // agent_spawn（子智能体委派工具）永久放行
         builder.addAllowRule("agent_spawn",
@@ -1000,16 +958,9 @@ public class AgentAssemblyService {
                 .middleware(new AttachmentInlineGuardMiddleware(
                         sessionWorkspaceManager, attachmentsMaxInlineBytes))
                 .middleware(new ExpandedAttachmentTruncationMiddleware(attachmentsMaxInlineChars))
-                // 资料库引用提示：把 library://node/<id> 就地补一句「用 library_read 读取正文」。
-                // 必须有这一层——引用只带协议不带正文，模型能否意识到要调工具取决于
-                // 提示与引用是否同处一个上下文；只在系统提示里说不够（旧消息里的引用会被忽略）。
-                .middleware(new LibraryRefHintMiddleware())
                 .modelExecutionConfig(modelExecutionConfig())
                 .toolExecutionConfig(PLATFORM_TOOL_EXECUTION_CONFIG)
                 .asyncToolTimeout(PLATFORM_ASYNC_TOOL_TIMEOUT)
-                // 工具进度心跳：长工具执行期每 30s 发 tool_progress 事件喂饱静默时钟，30 分钟窗口后静默重现
-                .toolHeartbeat(Duration.ofSeconds(30))
-                .toolHeartbeatWindow(Duration.ofMinutes(30))
                 // 上下文保护：压缩阈值/尾巴按 token 预算显式设定（见常量注释），
                 // 大工具结果转存阈值放宽以保住【TASK_RESULT】契约链。
                 .compaction(CompactionConfig.builder()
@@ -1017,7 +968,6 @@ public class AgentAssemblyService {
                         .triggerTokens(COMPACTION_TRIGGER_TOKENS)
                         .keepTokens(COMPACTION_KEEP_TOKENS)
                         .keepMessages(COMPACTION_KEEP_MESSAGES)
-                        .maxSummaryChars(COMPACTION_MAX_SUMMARY_CHARS)
                         .summaryPrompt(COMPACTION_SUMMARY_PROMPT)
                         .build())
                 .toolResultEviction(ToolResultEvictionConfig.builder()

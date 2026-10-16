@@ -21,14 +21,12 @@ spring:
   #   DB_PASSWORD=<...> REDIS_HOST=localhost
   # ─────────────────────────────────────────────────────────────────────────
   datasource:
-<<<<<<< HEAD
     # 注意：默认库暂回退 agent_platform。本机代码（develop 分支）迁移最高到 V65，
     # 而 smyy 库已是 V74，Flyway 校验不通过会导致启动失败。等代码跟上（拉到含
     # V66+ 的版本）后再改回 smyy。临时换库用环境变量 DB_NAME 覆盖即可。
+    # （2026-10-15 清理：本文件曾被误提交，内含未解决的 git 冲突标记（七字符尖括号那三行），
+    #   已移除并保留 HEAD 侧配置 agent_platform。下次 maven 编译才不会覆盖坏 target。）
     url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:agent_platform}
-=======
-    url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:smyy}
->>>>>>> 39cc484b8bbb01971da565c4e619584443a1d283
     username: ${DB_USER:agent_platform}
     password: ${DB_PASSWORD:agent_platform}
 

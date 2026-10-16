@@ -43,6 +43,17 @@ STEPS_USER_PROMPT_PATH = TEMPLATE_DIR / "steps_user_prompt.txt"
 STEPS_END_MARKER = "<!--STEPS_END-->"
 
 BLOCK_TYPES = {"html", "pills", "matrix", "svgclick", "slider", "chart"}
+MIN_BLOCKS_PER_SCENE = 4
+MIN_SCENE_PAYLOAD = 1800
+_GENERIC_SLIDER_WORDS = ("当前", "观测", "查看", "游标", "采样", "数据", "序列", "样本")
+
+
+def _slider_label_is_semantic(label: str) -> bool:
+    """滑杆必须有题目语义：不能只有「第 %v 点」这类无意义序号游标。"""
+    body = str(label or "").replace("%v", " ")
+    words = re.findall(r"[\u4e00-\u9fa5]{2,}", body)
+    meaningful = [w for w in words if not any(g in w for g in _GENERIC_SLIDER_WORDS)]
+    return bool(meaningful)
 
 INTERACTIVE_BLOCK_TYPES = {'pills', 'matrix', 'svgclick', 'slider', 'chart'}
 
@@ -507,9 +518,12 @@ def _validate_reference_structure(parts: List[dict]) -> None:
         if pi > 0 and not re.fullmatch(r"\u95ee\u9898[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u53410-9]+\u5206\u6790", name):
             errors.append(f"{name}: invalid question-part name")
         scenes = part.get("scenes") or []
-        expected = 3 if pi == 0 else 1
-        if len(scenes) != expected:
-            errors.append(f"{name}: expected {expected} scene(s), got {len(scenes)}")
+        if pi == 0:
+            if len(scenes) != 3:
+                errors.append(f"{name}: expected 3 scene(s), got {len(scenes)}")
+        else:
+            if not 1 <= len(scenes) <= 3:
+                errors.append(f"{name}: expected 1-3 scene(s), got {len(scenes)}")
 
         for si, scene in enumerate(scenes):
             label = f"{name} scene {si + 1}"
@@ -519,12 +533,14 @@ def _validate_reference_structure(parts: List[dict]) -> None:
                 errors.append(f"{label}: missing heading")
             if not str(scene.get("lead") or "").strip():
                 errors.append(f"{label}: missing lead")
-            if len(blocks) < 3:
-                errors.append(f"{label}: fewer than three content blocks")
+            if len(blocks) < MIN_BLOCKS_PER_SCENE:
+                errors.append(f"{label}: fewer than {MIN_BLOCKS_PER_SCENE} content blocks (got {len(blocks)})")
             if not types.intersection(INTERACTIVE_BLOCK_TYPES):
                 errors.append(f"{label}: no interactive visualization")
-            if len(json.dumps(scene, ensure_ascii=False)) < 900:
-                errors.append(f"{label}: content payload is too sparse")
+            if len(json.dumps(scene, ensure_ascii=False)) < MIN_SCENE_PAYLOAD:
+                errors.append(f"{label}: content payload is too sparse (< {MIN_SCENE_PAYLOAD} chars)")
+            if len(types.intersection(INTERACTIVE_BLOCK_TYPES)) < 2:
+                errors.append(f"{label}: needs at least two different interactive block types")
 
             if pi == 0 and si == 0 and "svgclick" not in types:
                 errors.append(f"{label}: missing clickable SVG")
@@ -532,13 +548,28 @@ def _validate_reference_structure(parts: List[dict]) -> None:
                 errors.append(f"{label}: attachment matrix and pills are required")
             if pi == 0 and si == 2 and not {"chart", "slider"}.issubset(types):
                 errors.append(f"{label}: chart and slider are required")
-            if pi > 0 and not {"pills", "chart", "slider"}.issubset(types):
-                errors.append(f"{label}: pills, chart and slider are required")
+            for block in blocks:
+                if block.get("type") == "slider" and not _slider_label_is_semantic(str(block.get("label") or "")):
+                    errors.append(f"{label}: slider label '{block.get('label')}' has no problem-specific meaning")
 
+        # 子问题档：整档至少有一幕具备完整的「滑杆 + 图表 + 视图切换」闭环
+        if pi > 0:
+            loop_scenes = 0
+            for scene in scenes:
+                types = {str(b.get("type") or "") for b in (scene.get("blocks") or []) if isinstance(b, dict)}
+                if {"pills", "chart", "slider"}.issubset(types):
+                    loop_scenes += 1
+            if loop_scenes < 1:
+                errors.append(f"{name}: no scene provides the slider + chart + view-pills loop")
+
+        for si, scene in enumerate(scenes):
+            label = f"{name} scene {si + 1}"
+            blocks = [b for b in (scene.get("blocks") or []) if isinstance(b, dict)]
+            types = {str(b.get("type") or "") for b in blocks}
             chart_ids = {str(b.get("id") or "") for b in blocks if b.get("type") == "chart"}
             sliders = {str(b.get("id") or ""): b for b in blocks if b.get("type") == "slider"}
             view_pills = [b for b in blocks if b.get("type") == "pills" and str(b.get("chartId") or "")]
-            needs_chart_loop = (pi == 0 and si == 2) or pi > 0
+            needs_chart_loop = (pi == 0 and si == 2) or (pi > 0 and {"pills", "chart", "slider"}.issubset(types))
             linked_pairs = 0
             for chart_block in (b for b in blocks if b.get("type") == "chart"):
                 spec = chart_block.get("spec") or {}

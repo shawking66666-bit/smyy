@@ -93,12 +93,29 @@ def _fill_scene_meta(scene: dict, fallback: dict) -> dict:
     return out
 
 
-def _merge_question_scenes(scenes: List[dict], fallback: dict) -> dict:
-    if not scenes:
-        return deepcopy(fallback)
-    merged = _fill_scene_meta(scenes[0], fallback)
-    merged["blocks"] = [b for scene in scenes if isinstance(scene, dict) for b in (scene.get("blocks") or []) if isinstance(b, dict)]
-    return merged
+MAX_QUESTION_SCENES = 3
+
+
+def _merge_question_scenes(scenes: List[dict], fallback: dict) -> List[dict]:
+    """每个子问题允许最多 MAX_QUESTION_SCENES 幕（默认 1 幕）。
+
+    旧实现把所有幕压成一幕，导致子问题档篇幅被硬性截断、四问排版雷同。
+    现在保留作者写出的每一幕，仅在完全没给场景时回退到一幕空壳。
+    """
+    usable = [scene for scene in scenes if isinstance(scene, dict)]
+    if not usable:
+        return [deepcopy(fallback)]
+    out = []
+    for index, scene in enumerate(usable[:MAX_QUESTION_SCENES]):
+        base = deepcopy(fallback) if index == 0 else _blank_question_scene(index + 1)
+        out.append(_fill_scene_meta(scene, base))
+    # 超出上限的幕并入最后一幕，避免内容被静默丢弃
+    if len(usable) > MAX_QUESTION_SCENES:
+        tail = usable[MAX_QUESTION_SCENES:]
+        out[-1]["blocks"].extend(
+            b for scene in tail for b in (scene.get("blocks") or []) if isinstance(b, dict)
+        )
+    return out
 
 
 def normalize_parts(parts: List[dict], question: str) -> Tuple[List[dict], int]:
@@ -130,8 +147,8 @@ def normalize_parts(parts: List[dict], question: str) -> Tuple[List[dict], int]:
     normalized = [{"name": "全局问题分析", "scenes": scenes}]
     for index in range(1, count + 1):
         part = mapped.get(index) or (leftovers.pop(0) if leftovers else None)
-        qscene = _merge_question_scenes(list((part or {}).get("scenes") or []), _blank_question_scene(index))
-        normalized.append({"name": f"问题{chinese_number(index)}分析", "scenes": [qscene]})
+        qscenes = _merge_question_scenes(list((part or {}).get("scenes") or []), _blank_question_scene(index))
+        normalized.append({"name": f"问题{chinese_number(index)}分析", "scenes": qscenes})
     return normalized, count
 
 
@@ -542,7 +559,8 @@ def _global_stack_chart(facts: Dict[str, Any], chart_id: str, slider_id: str) ->
                 "xTicks": x_ticks, "xName": x_name, "cursor": {"i": 0},
                 "drag": slider_id, "series": [{"name": key or "可用序列", "c": "#146c87", "w": 2.2,
                                                   "fill": "rgba(20,108,135,.10)", "d": fallback}]}
-        return _slider_block(slider_id, chart_id, len(fallback), "当前观测：第 %v 点"), _chart_block(
+        axis_name = _column_of(str(key) or "") or "样本"
+        return _slider_block(slider_id, chart_id, len(fallback), f"{axis_name}序列 · 第 %v 点"), _chart_block(
             chart_id, "附件真实序列交互预览", spec, _legend([(key or "可用序列", "#146c87")]), "悬停读值  拖动游标")
     p_lo, p_hi = _axis(price)
     power_lo, power_hi = _axis(load + pv)
@@ -705,12 +723,15 @@ def _generic_chart(facts: Dict[str, Any], index: int, hint: str = "") -> Tuple[d
     lo, hi = _axis(values)
     x_ticks, x_name = _x_axis_for(facts, key, len(values))
     chart_id, slider_id = f"q{index}Chart", f"q{index}Cursor"
+    # 游标必须带题目语义：用真实字段名/轴名命名，禁止"第 %v 点"这类无意义措辞
+    axis_name = _column_of(str(key)) or "样本"
+    unit_name = str(x_name or "").strip() or "个采样"
     spec = {"type": "line", "n": len(values), "h": 260, "yMin": lo, "yMax": hi, "yFmt": "x",
             "xTicks": x_ticks, "xName": x_name, "cursor": {"i": 0}, "drag": slider_id,
             "series": [{"name": key or "数据序列", "c": "#146c87", "w": 2.2,
                         "fill": "rgba(20,108,135,.10)", "d": values}]}
-    return _slider_block(slider_id, chart_id, len(values), "当前观测：第 %v 点"), _chart_block(
-        chart_id, f"问题{chinese_number(index)}：附件数据交互图", spec,
+    return _slider_block(slider_id, chart_id, len(values), f"{axis_name} · {unit_name}：第 %v 点"), _chart_block(
+        chart_id, f"问题{chinese_number(index)}：{axis_name}沿{unit_name}的真实取值", spec,
         _legend([(key or "数据序列", "#146c87")]), "悬停读值  图上拖动")
 
 
@@ -722,6 +743,43 @@ def _generic_question_pills(index: int, segment: str) -> dict:
         {"label": "模型与变量", "html": "<div class='card'><h3>建模闭环</h3><p>把输入映射为决策变量、状态变量、约束与目标函数；所有单位和时间粒度保持一致。</p></div>"},
         {"label": "输出核验", "html": "<div class='card'><h3>交付检查</h3><p>结果字段与题目要求逐项对应，并通过边界、守恒、量纲和敏感性检查。</p></div>"}],
             "note": "<span class='badge q'>交互</span>切换查看本问的条件、模型与交付。"}
+
+def _density_backfill(facts: Dict[str, Any], need: int) -> List[dict]:
+    """稀疏页兜底：只用附件里真实读到的统计与清单补内容，不编造数值。"""
+    out: List[dict] = []
+    stats = facts.get("_stats") or {}
+    if stats and need > 0:
+        rows = []
+        for key, item in list(stats.items())[:6]:
+            if not isinstance(item, dict):
+                continue
+            column = _column_of(str(key)) or str(key)
+            rows.append(
+                f"<tr><td>{html.escape(column)}</td><td>{html.escape(_fmt(item.get('min')))}</td>"
+                f"<td>{html.escape(_fmt(item.get('max')))}</td><td>{html.escape(_fmt(item.get('mean')))}</td>"
+                f"<td>{html.escape(_fmt(item.get('n'), 0))}</td></tr>"
+            )
+        if rows:
+            out.append({"type": "html", "html":
+                        "<div class='card'><h3>附件字段实测统计</h3><table class='tbl'><thead><tr>"
+                        "<th>字段</th><th>最小</th><th>最大</th><th>均值</th><th>样本数</th></tr></thead><tbody>"
+                        + "".join(rows) + "</tbody></table></div>"})
+            need -= 1
+    catalog = facts.get("_catalog") or []
+    if catalog and need > 0:
+        items = []
+        for entry in catalog[:6]:
+            if not isinstance(entry, dict):
+                continue
+            sheet = (entry.get("sheets") or [{}])[0] or {}
+            rows_cnt = sheet.get("rows") or 0
+            flag = "空模板（待运行求解）" if not rows_cnt else f"{rows_cnt} 行 × {sheet.get('columns') or 0} 列"
+            items.append(f"<div class='card'><h3>{html.escape(str(entry.get('label') or entry.get('name') or '附件'))}</h3>"
+                         f"<p>{html.escape(str(entry.get('name') or ''))}：{flag}。</p></div>")
+        if items:
+            out.append({"type": "html", "html": "<div class='grid3'>" + "".join(items) + "</div>"})
+    return out
+
 
 def _c_question_intro(index: int) -> str:
     blocks = {
@@ -851,29 +909,46 @@ def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any
     if not any(b.get("type") == "html" for b in g1.get("blocks") or [] if isinstance(b, dict)):
         g1["blocks"].append({"type": "html", "html": "<div class='note'><strong>数据血缘：</strong>每个附件字段都要映射到明确的问题列和可核验输出。</div>"})
     g1["blocks"].append({"type": "html", "html": "<div class='card'><h3>附件核验清单</h3><p>逐项确认本地路径、工作表名、行列规模、单位、缺失值、时间粒度，以及该表是输入数据还是空白结果模板；再由矩阵把每个已核验字段映射到实际使用它的问题和交付物。</p></div>"})
-    slider, chart = _global_stack_chart(facts, "globalBaseChart", "globalCursor")
-    g2["blocks"] = [
-        block for block in (g2.get("blocks") or [])
-        if isinstance(block, dict)
-        and block.get("type") not in {"slider", "chart"}
-        and not (block.get("type") == "pills" and block.get("chartId"))
-    ]
-    g2["blocks"].extend([slider, _chart_view_pills(chart), chart])
+    g2_kept = [block for block in (g2.get("blocks") or []) if isinstance(block, dict)]
+    g2_has = any(b.get("type") == "slider" for b in g2_kept) and any(b.get("type") == "chart" for b in g2_kept)
+    if g2_has:
+        # 作者已给出题目专属的游标与图表，保留原样，不被通用堆叠图覆盖
+        g2["blocks"] = g2_kept
+    else:
+        slider, chart = _global_stack_chart(facts, "globalBaseChart", "globalCursor")
+        g2["blocks"] = [
+            block for block in g2_kept
+            if block.get("type") not in {"slider", "chart"}
+            and not (block.get("type") == "pills" and block.get("chartId"))
+        ]
+        g2["blocks"].extend([slider, _chart_view_pills(chart), chart])
     if not any(b.get("type") == "html" for b in g2.get("blocks") or [] if isinstance(b, dict)):
         g2["blocks"].insert(0, {"type": "html", "html": "<div class='card'><h3>共同底座</h3><p>统一时间粒度、变量单位、状态递推、边界条件和评价指标，再逐问替换新增模块。</p></div>"})
     for index in range(1, count + 1):
-        scene = normalized[index]["scenes"][0]
+        part = normalized[index]
         segment = segments[index - 1] if index - 1 < len(segments) else ""
-        scene["blocks"] = [
-            block for block in (scene.get("blocks") or [])
-            if isinstance(block, dict)
-            and block.get("type") not in {"slider", "chart"}
-            and not (block.get("type") == "pills" and block.get("chartId"))
-        ]
-        _append_if_missing(scene, _generic_question_pills(index, segment), "pills")
-        slider, chart = _generic_chart(facts, index, segment)
-        scene["blocks"].extend([slider, _chart_view_pills(chart), chart])
-        scene["blocks"].append({"type": "html", "html": "<div class='note'><strong>交付判断：</strong>本问必须做到输入可追溯、约束可核验、结果字段与题面逐项对应。</div>"})
+        all_blocks = [b for scene in (part.get("scenes") or []) for b in (scene.get("blocks") or []) if isinstance(b, dict)]
+        part_has = any(b.get("type") == "slider" for b in all_blocks) and any(b.get("type") == "chart" for b in all_blocks)
+        for order, scene in enumerate(part.get("scenes") or []):
+            kept = [block for block in (scene.get("blocks") or []) if isinstance(block, dict)]
+            scene["blocks"] = kept
+            _append_if_missing(scene, _generic_question_pills(index, segment), "pills")
+            if not part_has:
+                # 整档完全没有专属图表时才回填一次通用图表；有则一个都不加，
+                # 避免与作者图表撞 ID、也避免四问排版雷同
+                kept = [
+                    block for block in kept
+                    if not (block.get("type") == "pills" and block.get("chartId"))
+                ]
+                scene["blocks"] = kept
+                slider, chart = _generic_chart(facts, index, segment)
+                scene["blocks"].extend([slider, _chart_view_pills(chart), chart])
+                part_has = True
+            # 稀疏页兜底：块数不足时用附件真实统计补齐，避免整页只有两三个方块
+            if len(scene["blocks"]) < 4:
+                scene["blocks"].extend(_density_backfill(facts, 4 - len(scene["blocks"])))
+            if not any(block.get("type") == "html" for block in scene["blocks"]):
+                scene["blocks"].append({"type": "html", "html": "<div class='note'><strong>交付判断：</strong>本问必须做到输入可追溯、约束可核验、结果字段与题面逐项对应。</div>"})
     return normalized, count
 
 
