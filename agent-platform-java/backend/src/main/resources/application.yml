@@ -306,7 +306,6 @@ management:
         include: health,info
 
 # 自检入口：curl http://localhost:8080/actuator/info
-# 直接确认「当前后端连的是哪个库 / 读的是哪个工作区 / 日志落哪」，不必翻 IDEA 控制台。
 # workspace-root-source：detected（自推导命中仓库根）/ fallback（回落启动目录）/ explicit（显式声明）。
 info:
   app:

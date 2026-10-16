@@ -1,6 +1,7 @@
 # Isolated source + mock-JDBC verification only. Does not build/start the backend or migrate a database.
+param([string]$BackendPath = (Join-Path $PSScriptRoot '../../agent-platform-java/backend'))
 $ErrorActionPreference = 'Stop'
-$backend = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../agent-platform-java/backend'))
+$backend = [IO.Path]::GetFullPath($BackendPath)
 Push-Location -LiteralPath $backend
 try {
     $out = Join-Path $backend 'target/phase1-isolated'
