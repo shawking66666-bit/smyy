@@ -48,15 +48,7 @@ export interface PendingGate {
   spec: GateSpec
   /** resume 要用的中断 id（登记表里有复合 id 就用它，否则退化为裸 toolCallId） */
   interruptId: string
-  /**
-   * 登记表里记着的 run id；**空串 = 登记表没记**。
-   *
-   * ⚠ 平台 `PendingFormInterrupt` 结构上就没有这个字段（PUT 时前端带上去的也被
-   * 丢弃），所以对「后端自己唤醒的 run」挂出来的闸门，这里**恒为空串**。
-   * 空串**不代表不可提交** —— 调用方自造一个即可（框架 `AguiResumeCoordinator.validate()`
-   * 不读 runId，见 `stores/analysis.ts` 的 `resumeRunId`）。本模块只出数据，
-   * 「用不用它、缺了怎么办」由调用方决定。
-   */
+  /** 待续跑的那条 run；登记表里没有就为空串（调用方据此判断「没法替用户提交」） */
   runId: string
   /** 裸 toolCallId —— 去重键，用来避免每轮轮询重复渲染同一张卡 */
   toolCallId: string

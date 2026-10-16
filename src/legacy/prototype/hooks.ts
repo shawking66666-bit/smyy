@@ -50,7 +50,7 @@ export interface PrototypeWorkHooks {
   /** 前台任务 id；空串 = 任务仓还没起来（此时 core 退回单容器老行为） */
   currentId: () => string
   /** 开一道新题：登记一条任务（题面 / 题号 / 是否来自详情页） */
-  begin: (init: { title: string; protoId: string; fromDetail: boolean }) => void
+  begin: (init: { title: string; protoId: string; fromDetail: boolean; paperNames?: string[] }) => void
 }
 
 /* ==================================================================
@@ -76,7 +76,7 @@ import type {
   HeldFile,
   RejectedFile,
 } from '@/stores/analysis'
-import type { GateSpec, GateSubmitResult, GateValues } from '@/utils/analysis/gate'
+import type { GateSpec, GateValues } from '@/utils/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
   /** 这道题该用哪份题面；没有可用题面返回 null（→ 不启用真实通道）
@@ -210,14 +210,10 @@ export interface PrototypeAnalysisHooks {
 
   /** 当前挂起的闸门；没有返回 null */
   gate: () => GateSpec | null
-  /**
-   * 用户填完并提交。**必须收返回的结果**：`ok=false` 说明这次提交根本没送到
-   * 后端（例：转录重建的闸门要自己发一次 resume，而登记表缺 runId / 网络失败），
-   * 渲染层要解除「已提交」的定格并把原因写在卡上，不能定格成一个没发生的成功。
-   */
-  gateSubmit: (values: GateValues) => Promise<GateSubmitResult>
-  /** 用户放弃这张表单 —— 按取消收尾，不让那条 run 永远挂着（同样要收结果） */
-  gateCancel: () => Promise<GateSubmitResult>
+  /** 用户填完并提交 */
+  gateSubmit: (values: GateValues) => void
+  /** 用户放弃这张表单 —— 按取消收尾，不让那条 run 永远挂着 */
+  gateCancel: () => void
 
   /* ── 产物卡（2026-10-09）──────────────────────────────────────────────────
      智能体写出的文件以前只在抽屉里按「分析 / 代码 / 论文」那几种固定档位看得到，

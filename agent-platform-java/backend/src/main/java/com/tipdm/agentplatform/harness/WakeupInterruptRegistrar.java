@@ -21,7 +21,6 @@ import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Field;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -135,9 +134,8 @@ public class WakeupInterruptRegistrar implements ApplicationContextAware {
                     : replyId + ":" + toolCallId;
             registerAguiPendingInterrupt(sessionId, interruptId,
                     buildInterrupt(replyId, toolUse, toolResult, toolCallId));
-            /* runId=null：服务端自发 run 没有对外 runId，如实留空（前端会自造，见方法注释） */
             registerPlatformFormInterrupt(agentId, userId, sessionId, interruptId, replyId,
-                    toolCallId, toolName, toolUse, null);
+                    toolCallId, toolName, toolUse);
             // 实时通知发布点（interrupt）：闸门在后台 run 中挂起、前端 SSE 看不到，
             // 若不推信号，表单要等 30s 兜底轮询才浮现。尽力而为，失败不影响登记。
             notifyPublisher.publish(userId, sessionId, replyId == null ? "" : replyId, null,
@@ -295,19 +293,10 @@ public class WakeupInterruptRegistrar implements ApplicationContextAware {
         });
     }
 
-    /**
-     * 平台 form-interrupts 登记表：前端刷新/轮询恢复表单与 interruptId 的数据源。
-     *
-     * <p><b>runId 一律传 null</b>（2026-10-15 补字段）：本类处理的全是**服务端自发
-     * run**（wakeup / 看门狗补投递 / 停滞自检）挂出来的闸门，这类 run 没有对外暴露的
-     * runId，登记方如实留空——<b>不编假值</b>。前端拿到空值会自造一个再发 resume
-     * （框架 {@code AguiResumeCoordinator.validate()} 从不读 runId，只校验 resume[] 与
-     * pendingInterruptsByThread 精确相等），因此空值不影响可提交性；真正需要真值的是
-     * AG-UI 请求路径的闸门，那条由前端 PUT 上报并原样透传。</p>
-     */
+    /** 平台 form-interrupts 登记表：前端刷新/轮询恢复表单与 interruptId 的数据源。 */
     private void registerPlatformFormInterrupt(
             String agentId, String userId, String sessionId, String interruptId, String replyId,
-            String toolCallId, String toolName, ToolUseBlock toolUse, String runId) {
+            String toolCallId, String toolName, ToolUseBlock toolUse) {
         String toolInputJson = "{}";
         if (toolUse != null && toolUse.getInput() != null && !toolUse.getInput().isEmpty()) {
             try {
@@ -317,7 +306,7 @@ public class WakeupInterruptRegistrar implements ApplicationContextAware {
             }
         }
         pendingFormInterruptStore.put(agentId, userId, sessionId, new PendingFormInterruptStore.PendingFormInterrupt(
-                interruptId, replyId, toolCallId, toolName, toolInputJson, Instant.now().toString(), runId));
+                interruptId, replyId, toolCallId, toolName, toolInputJson, Instant.now().toString()));
     }
 
     /**
@@ -475,7 +464,7 @@ public class WakeupInterruptRegistrar implements ApplicationContextAware {
      * 移除；映射为空时返回 null 摘除整个线程条目。反射不可达时静默跳过（平台登记表
      * 仍会清理，框架残留的中断由 cancelled resume / user-message 降级路径兜底）。</p>
      */
-    public void unregisterInterrupts(String sessionId, Collection<String> interruptIds) {
+    public void unregisterInterrupts(String sessionId, java.util.Collection<String> interruptIds) {
         if (sessionId == null || sessionId.isBlank()
                 || interruptIds == null || interruptIds.isEmpty()) {
             return;

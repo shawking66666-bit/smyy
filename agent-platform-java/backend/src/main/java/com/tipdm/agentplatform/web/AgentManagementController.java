@@ -387,14 +387,7 @@ public class AgentManagementController {
     // 用标准 AG-UI resume 续填。后端重启后框架 pending 与登记表一并清空，
     // 前端 resume 降级为 user-message 新 run，语义自洽（见 PendingFormInterruptStore 注释）。
 
-    /**
-     * 前端上报该会话的一条 pending form interrupt（按 toolCallId 覆盖）。
-     *
-     * <p><b>runId 必须透传</b>（2026-10-15 修）：早先 {@code FormInterruptBody} 里压根
-     * 没有这个组件，前端带上来的 runId 被静默丢弃，{@code listFormInterrupts} 自然
-     * 也永不返回它 ⇒ 前端刷新后重建闸门时拿不到待续跑的 run，提交要么整条发不出去、
-     * 要么只能自造一个。允许为空（服务端自发 run 的闸门没有对外 runId）。</p>
-     */
+    /** 前端上报该会话的一条 pending form interrupt（按 toolCallId 覆盖）。 */
     @PutMapping("/{id}/sessions/{sessionId}/form-interrupts")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void putFormInterrupt(
@@ -410,7 +403,7 @@ public class AgentManagementController {
         pendingFormStore.put(id.toString(), requireUserId(request), sessionId,
                 new PendingFormInterruptStore.PendingFormInterrupt(
                         body.interruptId(), body.replyId(), body.toolCallId(),
-                        body.toolName(), body.toolInput(), body.createdAt(), body.runId()));
+                        body.toolName(), body.toolInput(), body.createdAt()));
     }
 
     /**
@@ -539,15 +532,8 @@ public class AgentManagementController {
         pendingFormStore.remove(id.toString(), requireUserId(request), sessionId, toolCallId);
     }
 
-    /**
-     * 前端上报的待续填表单（字段与 {@code PendingFormInterruptStore.PendingFormInterrupt} 对齐）。
-     *
-     * @param runId 该闸门挂在哪条 run 上；可为空（服务端自发 run 没有对外 runId）。
-     *              2026-10-15 补——此前该字段不存在，前端报上来的被静默丢弃。
-     */
     public record FormInterruptBody(String interruptId, String replyId, String toolCallId,
-                                    String toolName, String toolInput, String createdAt,
-                                    String runId) {
+                                    String toolName, String toolInput, String createdAt) {
     }
 
     /**

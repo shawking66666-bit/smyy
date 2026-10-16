@@ -1,13 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
-/* 卡片「可进入演示」角标读的是外包案例库的发布态。core 是 ESM，裸标识符不会
-   回落到 window，所以必须显式引入 —— 否则 pcardHTML 抛 ReferenceError，
-   连带 renderCarousel/renderFilters/renderGrid 全不执行（首页卡片整片空白）。
-   （~迁移改动 2026-10-16） */
-import { hasPublishedCase } from '../../stores/outsourcedCases'
-/* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
-   所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
+import { outsourcedCase, hasPublishedCase } from '@/stores/outsourcedCases'
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -80,47 +74,6 @@ export let PROBLEMS = [
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 export let TYPES = ['全部','机理建模','优化决策','数据分析','组合优化','搜索仿真','评价预测'];
 export let YEARS = ['全部','2026'];
-
-function normalizeProblemTitle(value){
-  return String(value||'').trim().replace(/mcm\s*[-—]?\s*([a-f])/gi,'美赛$1').replace(/icm\s*[-—]?\s*([a-f])/gi,'美赛$1').replace(/[\s·：:、，,。？！!?（）()【】\[\]“”"'‘’]/g,'').replace(/美赛美赛/gi,'美赛').toLowerCase();
-}
-
-function hasDescPart(input,desc){
-  var parts=String(desc||'').split(/[，,。；;：:]/);
-  for(var i=0;i<parts.length;i++){
-    var part=normalizeProblemTitle(parts[i]);
-    if(part.length<2) continue;
-    var minLength=Math.ceil(part.length/2);
-    for(var start=0;start+minLength<=part.length;start++){
-      if(input.indexOf(part.slice(start,start+minLength))>=0) return true;
-    }
-  }
-  return false;
-}
-
-export function protoIdFromInputTitle(title){
-  var input=normalizeProblemTitle(title);
-  if(!input) return '';
-  for(var i=0;i<PROBLEMS.length;i++){
-    var p=PROBLEMS[i];
-    var candidates=[p.title,p.tag,p.tag+'：'+p.title];
-    var normalizedTag=normalizeProblemTitle(p.tag);
-    if(normalizedTag&&input.indexOf(normalizedTag)===0) return p.id;
-    for(var j=0;j<candidates.length;j++){
-      if(input===normalizeProblemTitle(candidates[j])) return p.id;
-    }
-  }
-  for(var k=0;k<PROBLEMS.length;k++){
-    if(hasDescPart(input,PROBLEMS[k].desc)) return PROBLEMS[k].id;
-  }
-  return '';
-}
-
-export function protoIdFromHistoricalTitle(title){
-  return protoIdFromInputTitle(title);
-}
-
-var PENDING_WORK_PROTO_ID='';
 
 /* 我的成果 */
 export let WORKS = [
@@ -455,83 +408,20 @@ export function demoProblem(){
   if(!p) return;
   state.detailId=p.id;
   setAnimSet(p.id);   /* 按题切换演示集，避免与其它题的演示登记串扰 */
+  if(p.id==='p3'){
+    openMicrogridReplay();
+    return;
+  }
   state.workTitle=p.tag+'：'+p.title;
   startWork(state.workTitle,true);
 }
-async function extractPdfText(file){
-  try{
-    var pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
-    pdfjs.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
-    var data=await file.arrayBuffer();
-    var doc=await pdfjs.getDocument({data:data}).promise;
-    var pages=[];
-    for(var pageNo=1;pageNo<=doc.numPages;pageNo++){
-      var page=await doc.getPage(pageNo);
-      var content=await page.getTextContent();
-      pages.push(content.items.map(function(item){return item.str||''}).join(' '));
-    }
-    var text=pages.join('\n');
-    console.log('[PDF诊断] 1. PDF提取出的原始文本:', text);
-    return text;
-  }catch(e){
-    console.error('PDF提取失败',e);
-    throw e;
-  }
-}
-
-function problemById(id){
-  for(var i=0;i<PROBLEMS.length;i++) if(PROBLEMS[i].id===id) return PROBLEMS[i];
-  return null;
-}
-
-async function recognizeProblemPdf(scope,files){
-  var pdfs=[];
-  for(var i=0;i<files.length;i++){
-    var file=files[i];
-    var isPdf=(file.type||'').toLowerCase()==='application/pdf'||/\.pdf$/i.test(file.name);
-    if(isPdf){
-      pdfs.push(file);
-    }else{
-      console.log('[PDF诊断] 文件未判定为PDF，已跳过:', {name:file.name,type:file.type,size:file.size,reason:'MIME不是application/pdf且文件名不是.pdf'});
-    }
-  }
-  if(!pdfs.length) return;
-  var text='';
-  try{
-    for(var j=0;j<pdfs.length;j++) text+=(text?'\n':'')+await extractPdfText(pdfs[j]);
-  }catch(e){
-    toast('PDF 文本读取失败，仍会保留文件供后续分析');
-    return;
-  }
-  text=text.replace(/\s+/g,' ').trim();
-  console.log('[PDF诊断] 2. 合并空白后的文本:', text);
-  if(!text){
-    toast('这个 PDF 没有可提取的文本层，暂不支持扫描件识别');
-    return;
-  }
-  var protoId=protoIdFromInputTitle(text);
-  console.log('[PDF诊断] 3. protoIdFromInputTitle(PDF文本)返回值:', protoId);
-  var input=$(scope==='work'?'work-input':'home-input');
-  var p=problemById(protoId);
-  if(p){
-    if(input) input.value=p.tag+'：'+p.title;
-    toast('已识别为 '+p.tag+'：'+p.title,IC_OK);
-  }else if(scope==='home'&&input&&!input.value.trim()){
-    input.value=text.slice(0,12000);
-    toast('已提取 PDF 文本，但暂未匹配到题库；可直接开始作为自定义题目分析',IC_WARN);
-  }else{
-    toast('已提取 PDF 文本，但暂未匹配到题库，将按自定义题面处理',IC_WARN);
-  }
-}
-
 export function pickFile(scope,kind){
   var fi=$('file-input');
   fi.value='';
-  fi.onchange=async function(){
+  fi.onchange=function(){
     var fs=fi.files;
     if(fs&&fs.length){
       var names=[]; for(var i=0;i<fs.length;i++) names.push(fs[i].name);
-      await recognizeProblemPdf(scope,fs);
       /* ~接入改动：真的把文件交出去（校验 + 暂存，开题或在工作台里选完即上传）。
          原型这里是把文件名写进输入框冒充「已上传」，文件读完就丢 —— 这次换掉 */
       attachPick(scope,fs,names,kind||'data');
@@ -539,11 +429,16 @@ export function pickFile(scope,kind){
   };
   fi.click();
 }
-export async function sendFromHome(){
+export function sendFromHome(){
   var v=$('home-input').value.trim();
   /* ~接入改动：只传了题目文件也算「可以开始演易」*/
   var paper=attachProblemTitle('home');
   if(!v&&!paper){ toast('请先在输入框写下题目，或点「上传题目」把题目文件传上来'); return; }
+  /* ~接入改动（2026-10-14）：与 analysisRef 同一判据的准入闸 —— 题面太短又没有
+     题目文件就拦下，别开出一条注定跑不动的任务（对话区连一句话都发不出去）。 */
+  var H=getAnalysisHooks();
+  var ref=(H&&H.resolveCase)?H.resolveCase('', v||paper, false, attachHasProblem('home')):null;
+  if(!ref){ toast('这道题还开不了工：把题干写全一点（不少于 20 字），或传一份题目文件'); return; }
   startWork(v||paper);
 }
 /* ================= 题目详情页 ================= */
@@ -1728,17 +1623,29 @@ export function renderResultPanel(p){
       '<button class="dl" onclick="setDetailTab(\'anim\')">查看可视化演示</button>'+
     '</div>';
 }
-export async function openWorkFromDetail(){
+export function openMicrogridReplay(){
+  var box=$('microgrid-replay');
+  var frame=$('microgrid-replay-frame') as HTMLIFrameElement | null;
+  if(!box||!frame) return;
+  if(frame.src==='about:blank') frame.src='./cases/p3/microgrid-replay.html';
+  box.classList.add('on');
+  box.setAttribute('aria-hidden','false');
+  document.body.style.overflow='hidden';
+}
+export function closeMicrogridReplay(){
+  var box=$('microgrid-replay');
+  if(!box) return;
+  box.classList.remove('on');
+  box.setAttribute('aria-hidden','true');
+  document.body.style.overflow='';
+}
+export function openWorkFromDetail(){
   var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
-  var title=p?p.tag+'：'+p.title:'';
-  PENDING_WORK_PROTO_ID='';
-  var W=getWorkHooks();
-  if(W&&W.choose){
-    var choice=await W.choose({title:title,protoId:state.detailId||'',fromDetail:true});
-    if(choice.type==='cancel') return;
-    if(choice.type==='resume'){ W.resume&&W.resume(choice.taskId); return; }
+  if(p&&p.id==='p3'){
+    openMicrogridReplay();
+    return;
   }
-  startWork(title,true);
+  startWork((p?p.tag+'：'+p.title:''),true);
 }
 /* ================= 工作台 ================= */
 export let STEPS =['全局分析','问题一','问题二','问题三','问题四','论文'];
@@ -3086,48 +2993,6 @@ function gateFreeze(card,note){
   railGateDecide(null,card);
 }
 
-/**
- * ~接入改动（2026-10-15）：提交/取消**失败**时把卡片从「已提交」改回来。
- *
- * 为什么非有不可：这边是**乐观 UI** —— 一点按钮就先 gateFreeze 定格成
- * 「已提交，智能体继续处理…」。可提交通道是异步的，转录重建的闸门还要先自己发一次
- * resume，任何一环失败都送不到后端；后端那条 run 照旧挂着。2026-10-15 实测的形态正是
- * 「前端提示提交成功、后端闸门一直挂着，直到 30 分钟超时被销毁」，用户白等半小时。
- *
- * 定格仍保留（data-locked=1，当记录、不再被轮询重画），只是**文案与配色改成失败**，
- * 并把这张卡放回右栏待办数（撤销 gateFreeze 划掉的那一下），提醒用户还能重新发起。
- * `note` 由 store 给的 reason 拼好，已经是人话。
- */
-function gateFail(card,note){
-  if(!card||!card.setAttribute) return;
-  card.className='gate-card';
-  /* 定格值分两种：'1' 是用户自己提交/取消（正常收尾），'err' 是提交没送达。
-     两者都算「定格」，对账那一轮（syncGate）一律不再重画/收掉 —— 它判的是
-     「data-locked 有没有值」，不是等于 '1'。 */
-  card.setAttribute('data-locked','err');
-  var old=card.querySelector('.gate-note');
-  if(old) old.textContent='⚠ '+note+'（可以重新发起一次确认）';
-  var wrap=card.closest?card.closest('.rail-gate-card'):null;
-  if(wrap) wrap.classList.remove('decided');
-  railGateBadge();
-  toast(note,IC_WARN);
-}
-
-/**
- * ~接入改动（2026-10-15）：等这次提交/取消的结果，失败就把卡片改回来。
- *
- * 钩子返回的不是 promise（老的、或单跑原型没注册真实通道）时**什么都不做** —— 保持
- * 「已提交」的乐观行为，与改动前完全一致。`verb` 是失败文案的前缀。
- */
-function settleGate(card,p,verb){
-  if(!p||typeof p.then!=='function') return;
-  p.then(function(r){
-    if(r&&r.ok===false) gateFail(card,verb+'：'+(r.reason||'后端没有确认这次提交'));
-  }).catch(function(e){
-    gateFail(card,verb+'：'+((e&&e.message)?e.message:'后端没有确认这次提交'));
-  });
-}
-
 /** 一个字段的选项描边跟着勾选状态重画（change 与「撤选」两处共用这一份） */
 function paintGateOpts(card,key){
   if(!key) return;
@@ -3204,14 +3069,9 @@ function bindGateCard(card,g,H){
     if(t.tagName!=='BUTTON') return;
     var act=t.getAttribute('data-act');
     if(!act) return;
-    /* 已定格（提交成功 '1' / 取消 '1' / 提交失败 'err'）⇒ 忽略后续点击。
-       少了这一道，手抖双击会把「已提交」又送一次：第二次调用时闸门槽位早已清空，
-       通道如实回 ok=false，于是**成功卡被自己的第二次点击改成失败提示**（2026-10-15）。 */
-    if(card.getAttribute('data-locked')) return;
     if(act==='cancel'){
       gateFreeze(card,'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
-      /* 取消也要看结果：中断没被消费掉，这条会话之后每一次 run 都会被平台拒 */
-      settleGate(card,H.gateCancel(),'取消没有送到后端');
+      H.gateCancel();
       return;
     }
     if(act!=='submit') return;
@@ -3219,9 +3079,7 @@ function bindGateCard(card,g,H){
     if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
     var values=gateReadValues(card);
     gateFreeze(card,'已提交，智能体继续处理…');
-    /* 提交结果**必须回写**卡片（2026-10-15）：转录重建的闸门是自己发一次 resume，
-       失败时后端根本没收到 —— 早先这里只看乐观定格，用户会一直等一件没发生的事。 */
-    settleGate(card,H.gateSubmit(values),'提交没有成功');
+    H.gateSubmit(values);
   });
 }
 
@@ -3235,10 +3093,7 @@ function bindGateCard(card,g,H){
 function syncGate(host,H){
   var rail=railGateHost();
   var box=(rail||host).querySelector('.gate-card');
-  /* 已提交 / 已取消 / **提交失败** —— 都定格在右栏当记录，不再被轮询重画。
-     判据从「值等于 '1'」放宽为「属性存在」（2026-10-15）：失败态也得留在纸上，
-     否则下一轮对账发现 gate 已被后端销毁会把卡片整个收掉，用户看不到失败原因。 */
-  if(box&&box.getAttribute('data-locked')) return;
+  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在右栏当记录 */
   var g=H.gate?H.gate():null;
   if(!g){ if(box) box.remove(); railGateBadge(); return; }
   if(box){
@@ -4354,10 +4209,20 @@ function workSessionDrop(key){
 /** 开题：登记一条任务（由 startWork 调用） */
 function workSessionBegin(fromDetail){
   var W=getWorkHooks(); if(!W) return;
+  /* 题目文件名只在开题这一刻收（那时暂存区一定是对的）：收进任务仓持久化，
+     刷新后 workSessionResume 用它还原 —— 同一份文件算出同一个 caseId，接得回原会话。
+     内置真题（从详情页进）不该有文件题面，一律不收。 */
+  var names=[];
+  if(!fromDetail){
+    var H=getAnalysisHooks(), held=(H&&H.heldList)?H.heldList('home'):[];
+    for(var i=0;i<held.length;i++) if(held[i].kind==='problem') names.push(held[i].name);
+  }
+  analysisPaperNames=names;
   W.begin({
     title: state.workTitle||'',
     protoId: fromDetail?(state.detailId||''):'',
-    fromDetail: !!fromDetail
+    fromDetail: !!fromDetail,
+    paperNames: names
   });
 }
 
@@ -4481,6 +4346,8 @@ export function installPrototypeGlobals() {
     "setDlvTab": setDlvTab,
     "renderResultPanel": renderResultPanel,
     "openWorkFromDetail": openWorkFromDetail,
+    "openMicrogridReplay": openMicrogridReplay,
+    "closeMicrogridReplay": closeMicrogridReplay,
     "AR": AR,
     "genAnim": genAnim,
     "refreshAnimDrawer": refreshAnimDrawer,

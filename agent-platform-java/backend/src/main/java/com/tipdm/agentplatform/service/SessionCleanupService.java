@@ -2,7 +2,6 @@ package com.tipdm.agentplatform.service;
 
 import com.tipdm.agentplatform.repository.AgentSessionProgressRepository;
 import com.tipdm.agentplatform.repository.AguiEventRecordRepository;
-import com.tipdm.agentplatform.repository.PlatformNotificationRepository;
 import com.tipdm.agentplatform.repository.SessionAlertPushRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,8 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>背景（2026-09-19 实测）：clearSession 原先只清状态行、归属行、产物目录与
  * inbox 队列，agui_events（长会话可达数千行）、agent_session_progress、
  * session_alert_push、agent_session_extensions 全部残留——表现即「会话删除不彻底」，
- * 且 inbox 残留条目让 InboxWatchdog 每 30 秒 WARN 一次。platform_notification
- * 于 2026-10-15 补入（同样是删除不彻底的一环）。</p>
+ * 且 inbox 残留条目让 InboxWatchdog 每 30 秒 WARN 一次。</p>
  *
  * <p><b>每项独立 try/catch</b>：清理是尽力而为的兜底，一项失败（如某表结构异常）
  * 不应中断其余项——否则又制造新的「删除不彻底」。各表删除均按 sessionId 匹配，
@@ -30,18 +28,15 @@ public class SessionCleanupService {
     private final AguiEventRecordRepository aguiEventRepository;
     private final AgentSessionProgressRepository progressRepository;
     private final SessionAlertPushRepository alertPushRepository;
-    private final PlatformNotificationRepository notificationRepository;
     private final SessionExtensionService sessionExtensionService;
 
     public SessionCleanupService(AguiEventRecordRepository aguiEventRepository,
                                  AgentSessionProgressRepository progressRepository,
                                  SessionAlertPushRepository alertPushRepository,
-                                 PlatformNotificationRepository notificationRepository,
                                  SessionExtensionService sessionExtensionService) {
         this.aguiEventRepository = aguiEventRepository;
         this.progressRepository = progressRepository;
         this.alertPushRepository = alertPushRepository;
-        this.notificationRepository = notificationRepository;
         this.sessionExtensionService = sessionExtensionService;
     }
 
@@ -63,14 +58,6 @@ public class SessionCleanupService {
                 progressRepository.deleteBySessionId(sessionId));
         failures += step("session_alert_push", () ->
                 alertPushRepository.deleteBySessionId(sessionId));
-        // platform_notification：删会话后「铃铛」里的告警仍指向死会话（2026-10-15 补，此前
-        // 实测 300 行通知里 147 行是已删会话的孤儿）。系统级通知 session_id 为空，不受影响。
-        failures += step("platform_notification", () -> {
-            int n = notificationRepository.deleteBySessionId(sessionId);
-            if (n > 0) {
-                log.info("Session cleanup: deleted {} notification rows, session={}", n, sessionId);
-            }
-        });
         failures += step("agent_session_extensions", () -> {
             if (agentId != null && !agentId.isBlank()) {
                 sessionExtensionService.deleteAll(agentId, sessionId);
