@@ -472,6 +472,12 @@ export function openDetail(id){
 }
 export function setDetailTab(t){
   state.detailTab=t;
+  if(t==='result'){
+    dlvTab='paper';
+    var resultPanel=$('panel-result');
+    var resultProblem=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
+    if(resultPanel&&resultProblem) resultPanel.innerHTML=renderUnifiedResultPanel(resultProblem,outsourcedCase(state.detailId));
+  }
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
   ['guide','anim','code','result'].forEach(function(k){
@@ -732,22 +738,21 @@ export let BOOK_CUR = BOOK;
 export function renderDetailPanels(p){
   var managed=outsourcedCase(p.id);
   if(!managed){
-    var empty='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该题案例内容尚未收录<span>请管理员进入「案例管理」提交实训指导书、可视化演示、代码和成果。</span></div></div></div>';
+    var empty='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该题案例内容尚未收录</div></div></div>';
     $('panel-guide').innerHTML=empty;
     $('panel-anim').innerHTML=empty;
     $('panel-code').innerHTML=empty;
-    $('panel-result').innerHTML=empty;
+    $('panel-result').innerHTML=renderUnifiedResultPanel(p,null);
     window._bookReady=true;
     return;
   }
-  /* 空白占位案例（status=BLANK）：四个板块都没有内容，直接渲染占位，
-     不再回落到内置内容（否则会串成 p3 微网的内容） */
+  /* 案例成果统一由双 Tab 面板渲染，避免后端单文件成果破坏页面结构。 */
   if(managed.status==='BLANK'){
-    var blankCard='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该案例为空白占位<span>请在「案例管理」中提交实训指导书、可视化演示、代码和成果。</span></div></div></div>';
+    var blankCard='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该案例为空白占位</div></div></div>';
     $('panel-guide').innerHTML=blankCard;
     $('panel-anim').innerHTML=blankCard;
     $('panel-code').innerHTML=blankCard;
-    $('panel-result').innerHTML=blankCard;
+    $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
     window._bookReady=true;
     return;
   }
@@ -788,7 +793,7 @@ export function renderDetailPanels(p){
     wireGuideBook();
     $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
     $('panel-code').innerHTML=multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
-    $('panel-result').innerHTML=multiCard('成果',managed.resultFilesJson,managed.resultFileName,managed.resultHtml,'html');
+    $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
     if(animationSegments.length){
       var animationPanel=$('panel-anim');
       var animationFrame=animationPanel.querySelector('.case-animation-frame');
@@ -1596,7 +1601,32 @@ export function setDlvTab(t){
   if(w) w.innerHTML=dlvHTML(t,'setDlvTab(');
 }
 
+function renderUnifiedResultPanel(p,managed){
+  var resultText='';
+  if(managed){
+    try{
+      var files=JSON.parse(managed.resultFilesJson||'[]');
+      if(Array.isArray(files)&&files.length) resultText=files[0].text||'';
+    }catch(e){}
+    resultText=resultText||managed.resultHtml||'';
+  }
+  var builtIn=state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5';
+  var paper= builtIn ? paperDeliverHTML() : (resultText ? '<div class="result-source">'+resultText+'</div>' : '<div class="result-empty">暂无论文初稿</div>');
+  var support= builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>代码</div><div>预处理数据</div><div>result 数据</div><div>可视化图</div></div></div>';
+  return '<div class="result-shell"><h2 class="result-title">成果 · 论文初稿与支撑材料</h2><div class="result-tabs" role="tablist">'+
+    '<button type="button" class="result-tab'+(dlvTab==='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab==='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'paper\')">论文初稿</button>'+
+    '<button type="button" class="result-tab'+(dlvTab!=='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab!=='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'support\')">支撑材料</button></div>'+
+    '<div class="result-content" id="unified-result-content">'+(dlvTab==='paper'?paper:support)+'</div></div>';
+}
+export function setUnifiedResultTab(tab){
+  dlvTab=tab;
+  var panel=$('panel-result');
+  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0]||{id:state.detailId,title:'',tag:'',cat:''};
+  panel.innerHTML=renderUnifiedResultPanel(p,outsourcedCase(state.detailId));
+}
+
 export function renderResultPanel(p){
+  return renderUnifiedResultPanel(p,null);
   if(state.detailId==='p1') return '<div class="kpis">'+
       '<div class="kpi"><div class="k">问题一 · 1800 s 表面温度</div><div class="v">36.59</div><div class="d">°C · 中心 33.42，预热平衡</div></div>'+
       '<div class="kpi"><div class="k">问题二 · 3 h 表面水分</div><div class="v">1.01</div><div class="d">kg/kg · 中心 2.19，全过程</div></div>'+
@@ -4479,6 +4509,7 @@ export function installPrototypeGlobals() {
     "dlvNavHTML": dlvNavHTML,
     "dlvHTML": dlvHTML,
     "setDlvTab": setDlvTab,
+    "setUnifiedResultTab": setUnifiedResultTab,
     "renderResultPanel": renderResultPanel,
     "openWorkFromDetail": openWorkFromDetail,
     "openMicrogridReplay": openMicrogridReplay,
