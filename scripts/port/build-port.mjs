@@ -1066,19 +1066,21 @@ core = core.replace(
     ` * 卡片封面。\n` +
     ` *\n` +
     ` * \`coverImage\` 指向**后端生成的** \`/covers/<slug>-cover.png\`（\`ProblemCoverController\` 落盘）。\n` +
-    ` * 该图还没生成时，\`onerror\` 退回旧的静态封面 \`coverFallback\`（\`/hero-assets/…\`），\n` +
-    ` * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张没生成就是碎图。\n` +
+    ` * ⚠ 该控制器至今不存在 ⇒ 这些请求**恒 404**：\`onerror\` 兜住了视觉，代价是每张卡白打一次\n` +
+    ` * 请求、后端日志被它们刷满（真故障会被淹没）。故当前**优先取本地静态封面** \`coverFallback\`\n` +
+    ` * （\`/hero-assets/…\`，11 张都在）；后端真做出封面生成后，把下面 \`var src=\` 的候选次序换回来。\n` +
     ` *\n` +
-    ` * 为什么不先探测"后端有没有这张图"：那要给每张卡各发一个请求，且图生成后还得自己失效重取；\n` +
-    ` * 让 \`<img>\` 自己兜底最省事，且图片一旦生成，刷新即生效。\n` +
+    ` * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张缺失就是碎图。\n` +
     ` */\n` +
     `export function pcardHTML(p){\n` +
     `  var cover;\n` +
-    `  if(p.coverImage){\n` +
-    `    var onerr = p.coverFallback\n` +
-    `      ? ' onerror="this.onerror=null;this.src=\\''+esc(p.coverFallback)+'\\'"'\n` +
+    `  var src = p.coverFallback || p.coverImage;\n` +
+    `  if(src){\n` +
+    `    var spare = src === p.coverImage ? p.coverFallback : p.coverImage;\n` +
+    `    var onerr = spare\n` +
+    `      ? ' onerror="this.onerror=null;this.src=\\''+esc(spare)+'\\'"'\n` +
     `      : ' onerror="this.style.display=\\'none\\'"';\n` +
-    `    cover = '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)\n` +
+    `    cover = '<img class="cover-image" src="'+esc(src)+'" alt="'+esc(p.title)\n` +
     `      +' 预览图" loading="lazy"'+onerr+'>';\n` +
     `  } else {\n` +
     `    cover = COVER_ICON[p.cover]||COVER_ICON.chart;\n` +
@@ -1596,6 +1598,11 @@ const TODO_VUE = [
 const header = `/* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
+/* 外包案例库的读取口：hasPublishedCase 供首页卡片「可进入演示」角标，outsourcedCase 供
+   详情页 renderDetailPanels，outsourcedCaseError 供详情页空态提示。core 是 ESM，裸标识符
+   不会回落到 window，必须显式引入 —— 缺了就是 ReferenceError，并中断整条渲染链：
+   缺 hasPublishedCase 时 pcardHTML 抛错，首页轮播/筛选/网格全空。（~迁移改动 2026-10-16） */
+import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/outsourcedCases'
 /* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
    所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
 /* ==================================================================

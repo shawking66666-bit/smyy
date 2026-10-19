@@ -19,6 +19,24 @@ import type { AguiInterrupt } from '@/types/agui'
 /** 用户提交的字段值（key → 值；多选是数组） */
 export type GateValues = Record<string, unknown>
 
+/**
+ * 一次闸门提交（或取消）的回执。
+ *
+ * 为什么非要有它：提交是**异步**的（要发 run、要读流），而卡片在 core 那边只有
+ * 同步的「点了」这一个信号。没有回执就只能先定格成「已提交、失败也不管」——
+ * 2026-10-16 实测的故障正是这个形状：前端一个请求都没发出去（重建闸门拿不到
+ * runId 就提前 bail），卡片却写着「已提交，智能体继续处理…」，用户和排查的人
+ * 都看不到失败。
+ *
+ * 语义边界：**只表示「后端受理了这次提交」**，不表示整条链路跑完 —— 受理之后
+ * 收产物可能还要十几分钟，那不归提交回执管（卡片该随即定格）。
+ */
+export interface GateSubmitResult {
+  ok: boolean
+  /** 失败原因（人话，直接摊在卡片上）；ok 时为空串 */
+  reason: string
+}
+
 export type GateKind = 'text' | 'textarea' | 'number' | 'select' | 'radio-group' | 'checkbox-group'
 
 export interface GateField {

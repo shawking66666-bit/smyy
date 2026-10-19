@@ -27,6 +27,18 @@ export function hasPublishedCase(protoId: string | null | undefined): boolean {
   return !!item && item.status === 'PUBLISHED'
 }
 
+/**
+ * 最近一次案例库加载失败的原因（空串＝没失败）。
+ *
+ * 为什么要单独暴露：`loadOutsourcedCases` 把 401 / 404 / 超时一律收进 error 字段，
+ * 而此前**没有任何地方读它** —— 于是「后端没起」「接口 404」「未登录」在前端
+ * 长得一模一样：详情页四个面板全是占位，用户只看到「什么都没有」。
+ * 2026-10-16 定位该现象时就是被这一点拖长了排查。
+ */
+export function outsourcedCaseError(): string {
+  return error.value
+}
+
 export async function loadOutsourcedCases(admin = false): Promise<void> {
   if (loading.value) return
   loading.value = true
