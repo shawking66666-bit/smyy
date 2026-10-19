@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 @Service
 public class SmyyOutsourcedCaseService {
 
-    private static final Set<String> SECTIONS = Set.of("guide", "animation", "code", "result");
+    private static final Set<String> SECTIONS = Set.of("guide", "animation", "code", "result", "replay");
     private static final Pattern NON_ASCII_ALNUM = Pattern.compile("[^a-z0-9]+", Pattern.CASE_INSENSITIVE);
 
     private final SmyyOutsourcedCaseRepository repository;
@@ -105,6 +105,7 @@ public class SmyyOutsourcedCaseService {
                     entity.setResultHtml(content);
                     entity.setResultFileName(filename);
                 }
+                case "replay" -> entity.setReplayHtml(content);
                 default -> {
                 }
             }

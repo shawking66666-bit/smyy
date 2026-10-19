@@ -415,7 +415,8 @@ export function demoProblem(){
   state.detailId=p.id;
   setAnimSet(p.id);   /* 按题切换演示集，避免与其它题的演示登记串扰 */
   if(p.id==='p3'){
-    openMicrogridReplay();
+    var m=outsourcedCase('p3');
+    openMicrogridReplay(m&&m.replayHtml?m.replayHtml:undefined);
     return;
   }
   state.workTitle=p.tag+'：'+p.title;
@@ -477,6 +478,12 @@ export function openDetail(id){
 }
 export function setDetailTab(t){
   state.detailTab=t;
+  if(t==='result'){
+    dlvTab='paper';
+    var resultPanel=$('panel-result');
+    var resultProblem=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
+    if(resultPanel&&resultProblem) resultPanel.innerHTML=renderUnifiedResultPanel(resultProblem,outsourcedCase(state.detailId));
+  }
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
   ['guide','anim','code','result'].forEach(function(k){
@@ -753,18 +760,17 @@ export function renderDetailPanels(p){
     $('panel-guide').innerHTML=empty;
     $('panel-anim').innerHTML=empty;
     $('panel-code').innerHTML=empty;
-    $('panel-result').innerHTML=empty;
+    $('panel-result').innerHTML=renderUnifiedResultPanel(p,null);
     window._bookReady=true;
     return;
   }
-  /* 空白占位案例（status=BLANK）：四个板块都没有内容，直接渲染占位，
-     不再回落到内置内容（否则会串成 p3 微网的内容） */
+  /* 案例成果统一由双 Tab 面板渲染，避免后端单文件成果破坏页面结构。 */
   if(managed.status==='BLANK'){
     var blankCard=missingCard('该案例为空白占位','请在「案例管理」中提交实训指导书、可视化演示、代码和成果。');
     $('panel-guide').innerHTML=blankCard;
     $('panel-anim').innerHTML=blankCard;
     $('panel-code').innerHTML=blankCard;
-    $('panel-result').innerHTML=blankCard;
+    $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
     window._bookReady=true;
     return;
   }
@@ -801,10 +807,11 @@ export function renderDetailPanels(p){
       if(!files.length)return sectionCard(title,'',kind);
       return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+files.map(function(file,i){return sectionCard(file.name||title,file.text||'',kind);}).join('')+'</div></div>';
     };
-    $('panel-guide').innerHTML=multiCard('实训指导书',managed.guideFilesJson,managed.guideFileName,managed.guideHtml,'html');
+    $('panel-guide').innerHTML=renderGuideBook(p,managed,sectionCard);
+    wireGuideBook();
     $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
     $('panel-code').innerHTML=multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
-    $('panel-result').innerHTML=multiCard('成果',managed.resultFilesJson,managed.resultFileName,managed.resultHtml,'html');
+    $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
     if(animationSegments.length){
       var animationPanel=$('panel-anim');
       var animationFrame=animationPanel.querySelector('.case-animation-frame');
@@ -868,6 +875,134 @@ export function jumpBook(i){
     var b=$('toc-'+k);
     if(b) b.classList.toggle('on',k===i);
   }
+}
+
+/* ── 外包案例「实训指导书」：与内置样例（.book/.toc/.doc）同构的排版 ──
+   原 managed 路径把指导书整体塞进 iframe（无大纲 / 无下载 / 尺寸不对），
+   这里改为解析正文章节生成左侧目录 + 点击定位 + 下载按钮，与《微网…》样例一致。 */
+var _guideSpy=null;
+function parseManagedFiles(json,fallbackName,fallbackText){
+  try{var parsed=JSON.parse(json||'[]');if(Array.isArray(parsed)&&parsed.length)return parsed;}
+  catch(e){}
+  return fallbackText?[{name:fallbackName||'case-file',text:fallbackText}]:[];
+}
+/* 剥离正文里自带的「目录」块（如上传指导书里手写的目录），左侧大纲由 renderGuideBook 生成，
+   不在正文里重复出现。命中规则：标题为「目录 / 目 录 / Contents」的章节，删掉该标题及其后
+   同级或更高级标题之前的兄弟节点（目录列表）；以及正文内直接内嵌的 .toc/.contents 容器。 */
+function stripInlineToc(doc){
+  var heads=[].slice.call(doc.querySelectorAll('h1,h2,h3,h4'));
+  for(var i=0;i<heads.length;i++){
+    var h=heads[i];
+    var t=(h.textContent||'').replace(/\s+/g,' ').trim();
+    if(/^目\s*录/.test(t) || /^contents$/i.test(t) || /^table\s+of\s+contents$/i.test(t)){
+      /* 删除「目录」标题，并删除其后紧邻的连续兄弟节点，直到遇到下一个标题（正文章节开始） */
+      var n=h.nextElementSibling;
+      while(n){
+        var nx=n.nextElementSibling;
+        if(/^H[1-4]$/.test(n.tagName)) break; /* 遇到下一个章节标题即停 */
+        n.remove(); n=nx;
+      }
+      h.remove();
+      break;
+    }
+  }
+  /* 兼容：正文内直接内嵌的目录容器（本渲染器的左侧大纲不在 doc 内，不受影响） */
+  [].slice.call(doc.querySelectorAll('.toc,.contents,.catalog,.mulu')).forEach(function(el){ el.remove(); });
+}
+function renderGuideBook(p,managed,sectionCard){
+  if(!sectionCard) sectionCard=function(){return '';};
+  var files=parseManagedFiles(managed.guideFilesJson,managed.guideFileName,managed.guideHtml);
+  if(!files.length) return sectionCard('实训指导书','', 'html');
+  var parts=files.map(function(f,idx){
+    var text=f.text||'';
+    if(files.length>1 && f.name) text='<h2 class="guide-file-h">'+esc(f.name)+'</h2>'+text;
+    return text;
+  });
+  var raw=parts.join('\n');
+  var bodyMatch=raw.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  var body=bodyMatch?bodyMatch[1]:raw;
+  var doc=new DOMParser().parseFromString(body,'text/html');
+  /* 去掉脚本与内联样式：避免脚本执行风险与样式污染，章节正文交给页面 .doc 样式排版 */
+  [].slice.call(doc.querySelectorAll('script,style')).forEach(function(n){n.remove();});
+  /* 去掉正文里自带的「目录」块：左侧大纲已由本渲染器统一生成，避免页面出现两份目录 */
+  stripInlineToc(doc);
+  var heads=[].slice.call(doc.querySelectorAll('h1,h2,h3,h4'));
+  var toc='';var order=0;
+  heads.forEach(function(h){
+    var text=(h.textContent||'').replace(/\s+/g,' ').trim();
+    if(!text) return;
+    var id='gsec-'+(order++);
+    h.setAttribute('id',id);
+    var lvl=Number(h.tagName.charAt(1))||2;
+    toc+='<button type="button" class="toc-item lvl'+lvl+'" data-gsec="'+id+'">'+esc(text)+'</button>';
+  });
+  var inner=doc.body?doc.body.innerHTML:doc.documentElement.innerHTML;
+  if(!toc) toc='<div class="toc-empty">本文档未包含章节标题</div>';
+  return '<div class="book guide-book">'+
+    '<nav class="toc" aria-label="实训指导书目录"><div class="tt">实训指导书目录</div>'+toc+'</nav>'+
+    '<div class="card"><div class="card-h">'+
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12A594" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'+
+      '<h3>《'+esc(p.title)+'》实训指导书</h3><div class="grow"></div>'+
+      '<button type="button" class="btn-ghost" id="guide-download" data-title="'+esc(p.title)+'">下载</button>'+
+    '</div>'+
+    '<div class="card-b" style="padding:0"><div class="doc" id="guide-doc">'+inner+'</div></div>'+
+  '</div>';
+}
+/* 渲染完成后补绑：下载按钮 + 大纲点击定位 + 滚动高亮 */
+function wireGuideBook(){
+  var panel=$('panel-guide');if(!panel) return;
+  var dl=panel.querySelector('#guide-download');
+  if(dl) dl.addEventListener('click',function(){
+    var title=dl.getAttribute('data-title')||'实训指导书';
+    var docEl=panel.querySelector('#guide-doc');
+    downloadGuide(title,docEl?docEl.innerHTML:'');
+  });
+  var items=[].slice.call(panel.querySelectorAll('.toc-item'));
+  if(!items.length) return;
+  items.forEach(function(btn){
+    btn.addEventListener('click',function(){ jumpGuide(btn.getAttribute('data-gsec')); });
+  });
+  if(_guideSpy) window.removeEventListener('scroll',_guideSpy);
+  var spy=function(){
+    var cur=null;
+    items.forEach(function(btn){
+      var el=document.getElementById(btn.getAttribute('data-gsec'));
+      if(el && el.getBoundingClientRect().top<=160) cur=btn;
+    });
+    items.forEach(function(btn){ btn.classList.toggle('on',btn===cur); });
+  };
+  _guideSpy=spy;
+  window.addEventListener('scroll',spy,{passive:true});
+  spy();
+}
+/* 点击大纲 → 平滑滚动定位到对应章节，并高亮当前项 */
+export function jumpGuide(id){
+  var el=document.getElementById(id);if(!el) return;
+  window.scrollTo({top:el.getBoundingClientRect().top+window.scrollY-140,behavior:'smooth'});
+  var panel=$('panel-guide');
+  if(panel) [].slice.call(panel.querySelectorAll('.toc-item')).forEach(function(b){
+    b.classList.toggle('on',b.getAttribute('data-gsec')===id);
+  });
+}
+/* 把指导书正文导出为自带样式的 .html 文件下载（真实可用，区别于演示占位） */
+function downloadGuide(title,html){
+  if(!html){ toast('指导书内容为空，无法下载'); return; }
+  var page='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>'+esc(title)+' · 实训指导书</title>'+
+    '<style>body{font:15px/1.85 system-ui,"Microsoft YaHei",sans-serif;max-width:840px;margin:36px auto;padding:0 28px;color:#1f2d3d}'+
+    'h1,h2{color:#0b6e68}h3{color:#22384a;margin-top:26px}.note{background:#fff8e8;border:1px solid #fbe3b8;padding:10px 14px;border-radius:8px;margin:12px 0}'+
+    '.formula{background:#eef7f6;border:1px solid #cfe9e6;padding:10px 14px;border-radius:8px;margin:12px 0}'+
+    'ul{padding-left:22px}li{margin:6px 0}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #ddd;padding:8px 12px}'+
+    'img{max-width:100%}@media print{body{margin:0}}</style></head><body>'+html+'</body></html>';
+  try{
+    var blob=new Blob([page],{type:'text/html;charset=utf-8'});
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    a.href=url;
+    a.download=(title||'实训指导书').replace(/[\\/:*?"<>|]/g,'_')+'.html';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);},1000);
+    toast('已下载《'+(title||'实训指导书')+'》指导书');
+  }catch(e){ toast('下载失败'); }
 }
 
 export function animSVG(kind){
@@ -1484,7 +1619,32 @@ export function setDlvTab(t){
   if(w) w.innerHTML=dlvHTML(t,'setDlvTab(');
 }
 
+function renderUnifiedResultPanel(p,managed){
+  var resultText='';
+  if(managed){
+    try{
+      var files=JSON.parse(managed.resultFilesJson||'[]');
+      if(Array.isArray(files)&&files.length) resultText=files[0].text||'';
+    }catch(e){}
+    resultText=resultText||managed.resultHtml||'';
+  }
+  var builtIn=state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5';
+  var paper= builtIn ? paperDeliverHTML() : (resultText ? '<div class="result-source">'+resultText+'</div>' : '<div class="result-empty">暂无论文初稿</div>');
+  var support= builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>代码</div><div>预处理数据</div><div>result 数据</div><div>可视化图</div></div></div>';
+  return '<div class="result-shell"><h2 class="result-title">成果 · 论文初稿与支撑材料</h2><div class="result-tabs" role="tablist">'+
+    '<button type="button" class="result-tab'+(dlvTab==='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab==='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'paper\')">论文初稿</button>'+
+    '<button type="button" class="result-tab'+(dlvTab!=='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab!=='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'support\')">支撑材料</button></div>'+
+    '<div class="result-content" id="unified-result-content">'+(dlvTab==='paper'?paper:support)+'</div></div>';
+}
+export function setUnifiedResultTab(tab){
+  dlvTab=tab;
+  var panel=$('panel-result');
+  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0]||{id:state.detailId,title:'',tag:'',cat:''};
+  panel.innerHTML=renderUnifiedResultPanel(p,outsourcedCase(state.detailId));
+}
+
 export function renderResultPanel(p){
+  return renderUnifiedResultPanel(p,null);
   if(state.detailId==='p1') return '<div class="kpis">'+
       '<div class="kpi"><div class="k">问题一 · 1800 s 表面温度</div><div class="v">36.59</div><div class="d">°C · 中心 33.42，预热平衡</div></div>'+
       '<div class="kpi"><div class="k">问题二 · 3 h 表面水分</div><div class="v">1.01</div><div class="d">kg/kg · 中心 2.19，全过程</div></div>'+
@@ -1659,6 +1819,11 @@ export function closeMicrogridReplay(){
 }
 export function openWorkFromDetail(){
   var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
+  var m=outsourcedCase(state.detailId);
+  if(m&&m.replayHtml){
+    openMicrogridReplay(m.replayHtml);
+    return;
+  }
   if(p&&p.id==='p3'){
     openMicrogridReplay();
     return;
@@ -4474,6 +4639,7 @@ export function installPrototypeGlobals() {
     "dlvNavHTML": dlvNavHTML,
     "dlvHTML": dlvHTML,
     "setDlvTab": setDlvTab,
+    "setUnifiedResultTab": setUnifiedResultTab,
     "renderResultPanel": renderResultPanel,
     "openWorkFromDetail": openWorkFromDetail,
     "openMicrogridReplay": openMicrogridReplay,

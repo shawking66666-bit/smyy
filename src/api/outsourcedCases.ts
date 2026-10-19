@@ -1,6 +1,6 @@
 import { http } from '@/api/http'
 
-export type CaseSection = 'guide' | 'animation' | 'code' | 'result'
+export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
 
 export interface OutsourcedCase {
   id: string
@@ -16,6 +16,7 @@ export interface OutsourcedCase {
   animationSegmentsJson: string | null
   codeText: string | null
   resultHtml: string | null
+  replayHtml: string | null
   guideFileName: string | null
   guideFilesJson: string | null
   animationFileName: string | null
@@ -33,6 +34,7 @@ export interface CaseSectionInput {
   animation?: string | null
   code?: string | null
   result?: string | null
+  replay?: string | null
   animationSegments?: string | null
   guideFiles?: string | null
   codeFiles?: string | null

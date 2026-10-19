@@ -49,6 +49,9 @@ public class SmyyOutsourcedCase extends BaseEntity {
     @Column(name = "result_html", columnDefinition = "TEXT")
     private String resultHtml;
 
+    @Column(name = "replay_html", columnDefinition = "TEXT")
+    private String replayHtml;
+
     @Column(name = "guide_file_name", length = 220)
     private String guideFileName;
 
@@ -167,6 +170,14 @@ public class SmyyOutsourcedCase extends BaseEntity {
 
     public void setResultHtml(String resultHtml) {
         this.resultHtml = resultHtml;
+    }
+
+    public String getReplayHtml() {
+        return replayHtml;
+    }
+
+    public void setReplayHtml(String replayHtml) {
+        this.replayHtml = replayHtml;
     }
 
     public String getGuideFileName() {
