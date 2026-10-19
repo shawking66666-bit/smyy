@@ -2,6 +2,28 @@
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
 import { outsourcedCase, hasPublishedCase } from '@/stores/outsourcedCases'
+import JSZip from 'jszip'
+import { saveAs } from 'file-saver'
+import html2pdf from 'html2pdf.js'
+/* ⚠ 2026-10-19 去掉 html-docx-js 的 import：
+   它的 build/templates/*.js 里含 `with (obj) {...}`，Vite 依赖预构建（esbuild → ESM）
+   直接报 "With statements cannot be used with the esm output format" 并让 dev server 崩溃。
+   改用文件末尾 htmlToDocxBlob()（基于已装的 jszip 生成最小可用 .docx），零新依赖。 */
+/* ==================================================================
+   ⚠⚠ 本文件自 2026-10-19 起是「手工维护的产物」，不要用生成器覆盖它
+   ------------------------------------------------------------------
+   scripts/port/build-port.mjs 已经**无法复现**本文件：磁盘产物比它能生成的
+   多出约 1050 行 / 89 处，包括但不限于：
+     · 成果页双 Tab（论文初稿 / 支撑材料）+ 真实下载（PDF / Word / ZIP）
+     · 外包案例库（outsourcedCase / hasPublishedCase 的接入）
+     · E 题（p5 SEM）数据 BOOK_E / PY_CODE_E / RUN_OUT_E / SUPPORT_E / ALL_ANIMS_E
+     · 动画 rail（animRail*）、微网回放 openMicrogridReplay
+   用仓库里能找到的原型 HTML 重新分片后再跑生成器，自检会报 89 处差异，
+   脚本会**跳过写入**并告警（不会再中断，但也千万别加 --force 硬覆盖）。
+
+   ⇒ 改这个文件：直接改，改完在提交信息里说明（它就是产物，不是生成的）。
+   ⇒ 谁跑 `node scripts/port/build-port.mjs --force`：上面这一批会全部丢失。
+   ================================================================== */
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
@@ -1601,6 +1623,83 @@ export function setDlvTab(t){
   if(w) w.innerHTML=dlvHTML(t,'setDlvTab(');
 }
 
+function downloadResultBlob(blob,name){
+  saveAs(blob,name);
+}
+function resultPaperElement(){
+  var root=document.querySelector('#unified-result-content .doc, #unified-result-content .result-source');
+  return root as HTMLElement|null;
+}
+function downloadPaperPdf(){
+  var root=resultPaperElement();
+  if(!root){toast('暂无论文初稿可下载');return;}
+  html2pdf().set({margin:10,filename:(state.detailId||'case')+'_论文初稿.pdf',image:{type:'jpeg',quality:.96},html2canvas:{scale:1.5,useCORS:true},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(root).save();
+}
+/* 最小可用的 .docx 生成器（替代 html-docx-js，2026-10-19）
+   只做一件事：把论文初稿的 HTML 文本按段落塞进 WordprocessingML。
+   产物是标准 docx 包（[Content_Types].xml + _rels/.rels + word/document.xml），Word/WPS 都能打开。 */
+async function htmlToDocxBlob(html){
+  var text=String(html||'')
+    .replace(/^[\s\S]*?<body[^>]*>/i,'')
+    .replace(/<\/body>[\s\S]*$/i,'')
+    .replace(/<br\s*\/?>/gi,'\n')
+    .replace(/<\/(h1|h2|h3|h4|p|div|li|tr)>/gi,'\n')
+    .replace(/<[^>]+>/g,'')
+    .replace(/&nbsp;/g,' ')
+    .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
+  var esc=function(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};
+  var paras=text.split(/\n+/).map(function(t){return t.replace(/\s+$/,'');}).filter(function(t){return t.replace(/\s/g,'')!=='';});
+  var xml=paras.map(function(t){
+    return '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="Microsoft YaHei"/><w:sz w:val="21"/></w:rPr></w:pPr>'+
+           '<w:r><w:t xml:space="preserve">'+esc(t)+'</w:t></w:r></w:p>';
+  }).join('');
+  var zip=new JSZip();
+  zip.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+    '<Default Extension="xml" ContentType="application/xml"/>'+
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+
+    '</Types>');
+  zip.folder('_rels').file('.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'+
+    '</Relationships>');
+  zip.folder('word').file('document.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+xml+
+    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>'+
+    '</w:body></w:document>');
+  return await zip.generateAsync({type:'blob'});
+}
+function downloadPaperWord(){
+  var root=resultPaperElement();
+  if(!root){toast('暂无论文初稿可下载');return;}
+  var html='<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial,"Microsoft YaHei",sans-serif;line-height:1.7}h2{text-align:center}h3{margin-top:24px}.formula{font-family:monospace;white-space:pre-wrap}</style></head><body>'+root.innerHTML+'</body></html>';
+  htmlToDocxBlob(html).then(function(blob){
+    downloadResultBlob(blob,(state.detailId||'case')+'_论文初稿.docx');
+  }).catch(function(){toast('Word 导出失败，请稍后重试');});
+}
+function supportEntries(){
+  var entries=[];
+  if(state.detailId!=='p1'&&state.detailId!=='p3'&&state.detailId!=='p5') return entries;
+  ['code','image','file'].forEach(function(kind){
+    var list=SUPPORT_CUR[kind]||[];
+    list.forEach(function(file){entries.push({kind:kind,name:file[0],description:file[1],state:file[2]});});
+  });
+  return entries;
+}
+async function downloadSupportZip(){
+  var entries=supportEntries();
+  if(!entries.length){toast('暂无支撑材料可下载');return;}
+  var zip=new JSZip();
+  var folders={code:'01_源代码',file:'02_数据结果',image:'03_可视化图表'};
+  entries.forEach(function(file){
+    var safe=String(file.name||'支撑材料').replace(/[\\/:*?"<>|]/g,'_');
+    var content='文件名：'+file.name+'\n说明：'+(file.description||'')+'\n状态：'+(file.state||'Mock 占位文件')+'\n';
+    zip.file(folders[file.kind]+'/'+safe+'.txt',content);
+  });
+  downloadResultBlob(await zip.generateAsync({type:'blob'}),(state.detailId||'case')+'_支撑材料.zip');
+}
+function downloadIcon(){return '<svg class="result-download-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';}
 function renderUnifiedResultPanel(p,managed){
   var resultText='';
   if(managed){
@@ -1613,10 +1712,13 @@ function renderUnifiedResultPanel(p,managed){
   var builtIn=state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5';
   var paper= builtIn ? paperDeliverHTML() : (resultText ? '<div class="result-source">'+resultText+'</div>' : '<div class="result-empty">暂无论文初稿</div>');
   var support= builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>代码</div><div>预处理数据</div><div>result 数据</div><div>可视化图</div></div></div>';
+  var actions=dlvTab==='paper'
+    ? '<div class="result-actions"><button type="button" class="result-action" onclick="downloadPaperPdf()">'+downloadIcon()+'下载 PDF</button><button type="button" class="result-action" onclick="downloadPaperWord()">'+downloadIcon()+'下载 Word</button></div>'
+    : '<div class="result-actions"><button type="button" class="result-action result-action-primary" onclick="downloadSupportZip()">'+downloadIcon()+'打包下载支撑材料</button></div>';
   return '<div class="result-shell"><h2 class="result-title">成果 · 论文初稿与支撑材料</h2><div class="result-tabs" role="tablist">'+
     '<button type="button" class="result-tab'+(dlvTab==='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab==='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'paper\')">论文初稿</button>'+
     '<button type="button" class="result-tab'+(dlvTab!=='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab!=='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'support\')">支撑材料</button></div>'+
-    '<div class="result-content" id="unified-result-content">'+(dlvTab==='paper'?paper:support)+'</div></div>';
+    '<div class="result-content" id="unified-result-content"><div class="result-content-toolbar">'+actions+'</div>'+(dlvTab==='paper'?paper:support)+'</div></div>';
 }
 export function setUnifiedResultTab(tab){
   dlvTab=tab;
@@ -4510,6 +4612,9 @@ export function installPrototypeGlobals() {
     "dlvHTML": dlvHTML,
     "setDlvTab": setDlvTab,
     "setUnifiedResultTab": setUnifiedResultTab,
+    "downloadPaperPdf": downloadPaperPdf,
+    "downloadPaperWord": downloadPaperWord,
+    "downloadSupportZip": downloadSupportZip,
     "renderResultPanel": renderResultPanel,
     "openWorkFromDetail": openWorkFromDetail,
     "openMicrogridReplay": openMicrogridReplay,

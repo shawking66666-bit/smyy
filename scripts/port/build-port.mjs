@@ -35,7 +35,13 @@ import path from 'node:path'
 import os from 'node:os'
 
 const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
-const ROOT = 'E:/数模演易/smyy'
+/* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
+   连下面的 typescript require 都会 MODULE_NOT_FOUND。这里改成「旧路径在就用旧的，
+   不在就按脚本自身位置推仓库根」，两台机器都能跑。 */
+const LEGACY_ROOT = 'E:/数模演易/smyy'
+const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
+  ? LEGACY_ROOT
+  : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
 
 function fail(msg) {
@@ -1599,6 +1605,15 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
 /* 意图路由（2026-10-09）：纯粹的判据模块 —— 不碰 DOM、不认识路由与 store，
    所以直接 import，不占注册表。core 只用它三样：分流、按钮文案、无关话题的答复。 */
 /* ==================================================================
+   ⚠⚠ 2026-10-19：本脚本已**无法复现**磁盘上的 core.ts
+   ------------------------------------------------------------------
+   磁盘产物比本脚本能生成的多约 1050 行 / 89 处（成果页双 Tab + PDF/Word/ZIP 下载、
+   外包案例库接入、E 题 p5 数据、动画 rail、微网回放…），因此 core.ts 已转为
+   **手工维护的产物**：改动直接改产物文件，不要再指望重跑本脚本把它们长出来。
+   本脚本结尾的自检已改为「告警 + 跳过写入」，跑一次最坏结果是「什么都没发生」；
+   只有显式 --force 才会用生成结果覆盖（那会丢掉上面那一批）。
+   ================================================================== */
+/* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
    内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
@@ -3031,7 +3046,7 @@ function animRealDrawerHTML(){
    动画在后台生成… / 先收起」，含一块思考·工具明细实时区）。现已整体去掉：
    右栏「可视化演示」tab 是唯一的进度出口，浮窗与之重复。
 
-   连带影响（有意为之）：浮窗那块的 `.anf-live` 是动画链路的实时区通道宿主，
+   连带影响（有意为之）：浮窗那块的 .anf-live 是动画链路的实时区通道宿主，
    不建浮窗 ⇒ 不再 liveAttach ⇒ 流式思考/工具明细不再上屏（本来也只画在浮窗里）。
    产物流转、右栏「出到哪档看到哪档」全部照旧。
 
@@ -4694,15 +4709,22 @@ if (!FORCE) {
     if (disk !== next) mismatch.push([rel, firstDiff(disk, next)])
   }
 }
+/* ── 产物一致性自检（2026-10-19 由「硬 ABORT」改为「告警 + 跳过写入」） ──────
+   背景：core.ts 已是**手工维护的产物**（成果页双 Tab + PDF/Word/ZIP 下载、E 题数据、
+   动画 rail、微网回放等约 1050 行，本脚本用现有原型 HTML 再生不出来）。
+   所以这里不再 `process.exit(1)` 中断流水线，而是：
+     · 有差异 → 打印告警 + **整体跳过写入**（磁盘一个字节都不动），exit 0；
+     · 想强制覆盖 → 加 `--force`（会丢掉上面那批手工内容，慎用）。
+   这样「误跑一次」最坏结果是「什么都没发生」，而不是把手工改动抹掉。 */
 if (mismatch.length) {
-  console.error('\n⛔ ABORT：生成结果与磁盘产物不一致 —— 磁盘上有本脚本再生不出来的内容：')
+  console.warn('\n⚠ WARN：生成结果与磁盘产物不一致 —— 磁盘上有本脚本再生不出来的内容：')
   for (const [rel, detail] of mismatch) {
-    console.error(`   - ${rel}`)
-    console.error('     ' + detail)
+    console.warn(`   - ${rel}`)
+    console.warn('     ' + detail)
   }
-  console.error('\n   处置：把差异内容写成脚本规则，或直接改产物文件；确需覆盖加 --force。')
-  console.error('   已拒绝全部写入，磁盘未改动。\n')
-  process.exit(1)
+  console.warn('\n   已跳过全部写入（磁盘未改动）。core.ts 现为手工维护产物，')
+  console.warn('   改动请直接改产物文件；确需用生成结果覆盖，才加 --force。\n')
+  process.exit(0)
 }
 for (const [rel, text] of pending) {
   const p = path.join(ROOT, rel)
