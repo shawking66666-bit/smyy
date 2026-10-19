@@ -291,10 +291,10 @@
 
 <div class="microgrid-replay" id="microgrid-replay" aria-hidden="true">
   <div class="microgrid-replay-top">
-    <span>微网案例复现</span>
+    <span>案例复现</span>
     <button type="button" onclick="closeMicrogridReplay()" title="退出复现">退出复现</button>
   </div>
-  <iframe id="microgrid-replay-frame" title="微网与外部电网的电力调控策略复现" src="about:blank"></iframe>
+  <iframe id="microgrid-replay-frame" title="案例复现交互演示" src="about:blank"></iframe>
 </div>
 
 <div class="toast" id="toast"></div>

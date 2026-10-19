@@ -51,7 +51,7 @@
           <label>标签<input v-model.trim="form.tag" maxlength="80" placeholder="2026国赛E题" /></label>
           <label>赛别<input v-model.trim="form.category" maxlength="80" placeholder="国赛专科" /></label>
         </div>
-        <div class="naming-tip">自动命名：<code>{{ previewName('guide') }}</code>、<code>{{ previewName('animation') }}</code>、<code>{{ previewName('code') }}</code>、<code>{{ previewName('result') }}</code>。替换时版本号自动递增，不覆盖历史文件名。</div>
+        <div class="naming-tip">自动命名：<code>{{ previewName('guide') }}</code>、<code>{{ previewName('animation') }}</code>、<code>{{ previewName('code') }}</code>、<code>{{ previewName('result') }}</code>、<code>{{ previewName('replay') }}</code>。替换时版本号自动递增，不覆盖历史文件名。</div>
         <div class="upload-section">
           <div class="upload-section-head"><div><strong>实训指导书</strong><small>HTML / Markdown / TXT，上传后会在案例中按文档预览</small></div><span class="upload-state" :class="{ ready: !!form.sections.guide }">{{ form.sections.guide ? '已准备' : '待上传' }}</span></div>
           <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'guide')">
@@ -86,6 +86,14 @@
           </label>
           <div v-if="formFiles.result.length" class="selected-file-list"><div v-for="(file, index) in formFiles.result" :key="`${file.name}-${index}`" class="selected-file"><span>成果</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em><button type="button" @click="removeSectionFile('result', index)">移除</button></div></div>
         </div>
+        <div class="upload-section">
+          <div class="upload-section-head"><div><strong>复现</strong><small>单个 HTML，案例页「在平台复现一遍」会全屏运行该交互演示</small></div><span class="upload-state" :class="{ ready: !!form.sections.replay }">{{ form.sections.replay ? '已准备' : '待上传' }}</span></div>
+          <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'replay')">
+            <input type="file" accept=".html,.htm,text/html" @change="readSectionFiles($event, 'replay')" />
+            <span class="upload-icon">⟳</span><span class="upload-main">点击选择或拖入复现 HTML</span><span class="upload-sub">支持独立 HTML、内嵌 CSS / JavaScript 的完整交互复现页</span>
+          </label>
+          <div v-if="formFiles.replay.length" class="selected-file-list"><div v-for="(file, index) in formFiles.replay" :key="`${file.name}-${index}`" class="selected-file"><span>复现</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em><button type="button" @click="removeSectionFile('replay', index)">移除</button></div></div>
+        </div>
         <div v-if="formError" class="notice error">{{ formError }}</div>
         <div class="form-actions"><button type="button" class="btn secondary" @click="closeDialog">取消</button><button class="btn primary" :disabled="saving">{{ saving ? '保存中…' : '保存案例' }}</button></div>
       </form>
@@ -118,6 +126,7 @@ const sectionList: { key: CaseSection; label: string }[] = [
   { key: 'animation', label: '可视化演示' },
   { key: 'code', label: '代码' },
   { key: 'result', label: '成果' },
+  { key: 'replay', label: '复现' },
 ]
 const dialogOpen = ref(false)
 const editing = ref<OutsourcedCase | null>(null)
@@ -125,8 +134,8 @@ const saving = ref(false)
 const formError = ref('')
 type UploadFile = { name: string; text: string; size: number }
 type UploadSection = Exclude<CaseSection, 'animation'>
-const form = reactive({ protoId: 'p1', title: '', tag: '', category: '', sections: { guide: '', animation: '', code: '', result: '' } as Record<CaseSection, string> })
-const formFiles = reactive<Record<UploadSection, UploadFile[]>>({ guide: [], code: [], result: [] })
+const form = reactive({ protoId: 'p1', title: '', tag: '', category: '', sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string> })
+const formFiles = reactive<Record<UploadSection, UploadFile[]>>({ guide: [], code: [], result: [], replay: [] })
 const animationSegments = ref<(AnimationSegmentSeed & { id: number })[]>([{ id: 1, key: 'global', label: '全局分析', fileName: '', html: '' }])
 let nextSegmentId = 2
 
@@ -287,7 +296,7 @@ function openNew() { resetForm(); applyProblemMeta(form.protoId); dialogOpen.val
 function openEdit(item: OutsourcedCase) { resetForm(item); dialogOpen.value = true }
 function closeDialog() { if (!saving.value) dialogOpen.value = false }
 function goHome() { void router.push('/') }
-function sectionValue(item: OutsourcedCase, section: CaseSection) { return section === 'guide' ? item.guideHtml : section === 'animation' ? item.animationHtml : section === 'code' ? item.codeText : item.resultHtml }
+function sectionValue(item: OutsourcedCase, section: CaseSection) { return section === 'guide' ? item.guideHtml : section === 'animation' ? item.animationHtml : section === 'code' ? item.codeText : section === 'result' ? item.resultHtml : section === 'replay' ? item.replayHtml : null }
 function statusText(status: string) { return status === 'PUBLISHED' ? '已发布' : status === 'BLANK' ? '空白' : '草稿' }
 function slugPreview() { return form.title.trim().toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'case' }
 function previewName(section: CaseSection) { return `${form.protoId}_${slugPreview()}_${section}_v${(editing.value?.version || 0) + 1}.${section === 'code' ? 'py' : 'html'}` }
@@ -302,7 +311,7 @@ async function submit() {
       ...file,
       name: `${form.protoId}_${slugPreview()}_${section}_${String(index + 1).padStart(2, '0')}_v${(editing.value?.version || 0) + 1}.${file.name.split('.').pop() || (section === 'code' ? 'py' : 'html')}`,
     })))
-    await outsourcedCaseApi.upsert({ protoId: form.protoId, title: form.title, tag: form.tag, category: form.category, sections: { animation: form.sections.animation, animationSegments: animationSegmentsJson, guideFiles: filesPayload('guide'), codeFiles: filesPayload('code'), resultFiles: filesPayload('result'), guide: formFiles.guide[0]?.text || null, code: formFiles.code[0]?.text || null, result: formFiles.result[0]?.text || null } })
+    await outsourcedCaseApi.upsert({ protoId: form.protoId, title: form.title, tag: form.tag, category: form.category, sections: { animation: form.sections.animation, animationSegments: animationSegmentsJson, guideFiles: filesPayload('guide'), codeFiles: filesPayload('code'), resultFiles: filesPayload('result'), guide: formFiles.guide[0]?.text || null, code: formFiles.code[0]?.text || null, result: formFiles.result[0]?.text || null, replay: formFiles.replay[0]?.text || null } })
     await reloadOutsourcedCases(true)
     dialogOpen.value = false
   } catch (e) { formError.value = e instanceof Error ? e.message : '保存失败' } finally { saving.value = false }
