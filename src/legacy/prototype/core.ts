@@ -1,7 +1,11 @@
 /* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
-import { outsourcedCase, hasPublishedCase } from '@/stores/outsourcedCases'
+/* 外包案例库的读取口：hasPublishedCase 供首页卡片「可进入演示」角标，outsourcedCase 供
+   详情页 renderDetailPanels，outsourcedCaseError 供详情页空态提示。core 是 ESM，裸标识符
+   不会回落到 window，必须显式引入 —— 缺了就是 ReferenceError，并中断整条渲染链：
+   缺 hasPublishedCase 时 pcardHTML 抛错，首页轮播/筛选/网格全空。（~迁移改动 2026-10-16） */
+import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/outsourcedCases'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
@@ -179,19 +183,21 @@ export function go(v){
  * 卡片封面。
  *
  * `coverImage` 指向**后端生成的** `/covers/<slug>-cover.png`（`ProblemCoverController` 落盘）。
- * 该图还没生成时，`onerror` 退回旧的静态封面 `coverFallback`（`/hero-assets/…`），
- * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张没生成就是碎图。
+ * ⚠ 该控制器至今不存在 ⇒ 这些请求**恒 404**：`onerror` 兜住了视觉，代价是每张卡白打一次
+ * 请求、后端日志被它们刷满（真故障会被淹没）。故当前**优先取本地静态封面** `coverFallback`
+ * （`/hero-assets/…`，11 张都在）；后端真做出封面生成后，把下面 `var src=` 的候选次序换回来。
  *
- * 为什么不先探测"后端有没有这张图"：那要给每张卡各发一个请求，且图生成后还得自己失效重取；
- * 让 `<img>` 自己兜底最省事，且图片一旦生成，刷新即生效。
+ * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张缺失就是碎图。
  */
 export function pcardHTML(p){
   var cover;
-  if(p.coverImage){
-    var onerr = p.coverFallback
-      ? ' onerror="this.onerror=null;this.src=\''+esc(p.coverFallback)+'\'"'
+  var src = p.coverFallback || p.coverImage;
+  if(src){
+    var spare = src === p.coverImage ? p.coverFallback : p.coverImage;
+    var onerr = spare
+      ? ' onerror="this.onerror=null;this.src=\''+esc(spare)+'\'"'
       : ' onerror="this.style.display=\'none\'"';
-    cover = '<img class="cover-image" src="'+esc(p.coverImage)+'" alt="'+esc(p.title)
+    cover = '<img class="cover-image" src="'+esc(src)+'" alt="'+esc(p.title)
       +' 预览图" loading="lazy"'+onerr+'>';
   } else {
     cover = COVER_ICON[p.cover]||COVER_ICON.chart;
@@ -759,8 +765,20 @@ export let BOOK_CUR = BOOK;
 
 export function renderDetailPanels(p){
   var managed=outsourcedCase(p.id);
+  /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
+     样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
+     且整块脱离文档流，卡片塌成一条 40px 白条：用户看到的就是「案例内容一片空白」。
+     2026-10-16 实测（占位矩形落在 0,0,1418,802＝整个视口）后改掉。 */
+  var missingCard=function(title,hint){
+    return '<div class="card"><div class="card-b"><div class="case-empty"><b>'+esc(title)+'</b><span>'+esc(hint)+'</span></div></div></div>';
+  };
+  /* 案例库没取到东西时，把真实原因写进空态 —— 否则 401 / 404 / 超时在前端
+     长得一模一样，全是「什么都没有」（stores/outsourcedCases.ts 的 error 此前无人读）。 */
+  var loadErr=outsourcedCaseError();
   if(!managed){
-    var empty='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该题案例内容尚未收录</div></div></div>';
+    var empty=loadErr
+      ? missingCard('案例库暂时取不到数据','接口 /api/smyy/cases 返回：'+loadErr+'。请确认后端已启动并已加载案例接口，或当前账号已登录。')
+      : missingCard('该题案例内容尚未收录','请管理员进入「案例管理」提交实训指导书、可视化演示、代码和成果。');
     $('panel-guide').innerHTML=empty;
     $('panel-anim').innerHTML=empty;
     $('panel-code').innerHTML=empty;
@@ -770,7 +788,7 @@ export function renderDetailPanels(p){
   }
   /* 案例成果统一由双 Tab 面板渲染，避免后端单文件成果破坏页面结构。 */
   if(managed.status==='BLANK'){
-    var blankCard='<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">该案例为空白占位</div></div></div>';
+    var blankCard=missingCard('该案例为空白占位','请在「案例管理」中提交实训指导书、可视化演示、代码和成果。');
     $('panel-guide').innerHTML=blankCard;
     $('panel-anim').innerHTML=blankCard;
     $('panel-code').innerHTML=blankCard;
@@ -780,7 +798,7 @@ export function renderDetailPanels(p){
   }
   if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson){
     var sectionCard=function(title,content,kind){
-      if(!content) return '<div class="card"><div class="card-b"><div class="stage-empty" style="min-height:180px">'+title+'尚未录入<span>请在「案例管理」中替换该板块。</span></div></div></div>';
+      if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
       if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+title+'</h3><div class="grow"></div><button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button></div><div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
       var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(html)+'"></iframe>';};
       if(kind==='animation' && /^\s*<div class="case-animation-viewer"/.test(content)) return '<div class="card case-animation-card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3><div class="grow"></div><span class="file-state">分段演示</span></div><div class="card-b" style="padding:16px;background:#f6fbfb">'+content+'</div></div>';
@@ -2747,6 +2765,8 @@ export function initPrototype(){
   renderFilters();
   renderGrid();
   startCarousel();
+  /* 闸门看护常驻（见 ensureGateTick）：气泡定时器会随状态收尾而停，闸门不能跟着停 */
+  ensureGateTick();
 }
 
 /* ⚠️ 这个 bridge 是模板字符串（反引号是它的结束符）：
@@ -3250,10 +3270,84 @@ function gateMissing(card){
   return '';
 }
 
+/* ── 提交回执（2026-10-16 手改产物）───────────────────────────────────────
+   病根：闸门卡片的「已提交」早先是**同步**写上去的 —— 点下去就定格，后端那边
+   成没成、甚至有没有发出去（重建闸门拿不到 runId 时会提前 bail，一个请求都不发）
+   界面上完全看不出来。用户报的就是「前端确定闸门之后，后端接收不到」：右栏写着
+   「已提交，智能体继续处理…」，而后端零请求、零日志。
+
+   现在改成三态：提交中（禁用按钮）→ 回执 ok 才定格 / 回执失败就如实报错并把卡片
+   恢复成可交互（用户能当场重试）。回执只代表「后端受理了没有」，收产物那十几分钟
+   不归它管 —— 那一段受理后卡片就该定格。 */
+
+/** 这张卡还在跟用户对话（提交中 / 刚失败）—— 轮询不许把它收掉，见 syncGate 的判据 */
+function gateSticky(card){
+  return card.getAttribute('data-busy')==='1'||card.classList.contains('fail');
+}
+
+/**
+ * 把一张卡从右栏**整块**摘掉（连 `.rail-gate-card` 外壳一起）。
+ * 只 remove 内层 `.gate-card` 会留下一串空壳：右栏越换越多、徽标数跟着虚高。
+ */
+function dropGateCard(card){
+  var wrap=(card&&card.closest)?card.closest('.rail-gate-card'):null;
+  (wrap||card).remove();
+}
+
+/** 提交/取消已经发出去了、还没回执：按钮禁用 + 如实说明在等后端 */
+function gateBusy(card,note){
+  card.setAttribute('data-busy','1');
+  var btns=card.querySelectorAll('.gate-acts button');
+  for(var i=0;i<btns.length;i++) btns[i].disabled=true;
+  var el=card.querySelector('.gate-note');
+  if(el) el.textContent=note;
+}
+
+/**
+ * 等一次提交/取消的回执，再决定卡片是定格还是报错。
+ *
+ * 钩子没实现（单独跑原型、脚本里没有 Vue 外壳）时可能拿到 undefined —— 按
+ * 「受理了」处理：本地 resolve 那条老路没有失败可言，不能把正常收尾打成失败。
+ */
+function gateSettle(card,p,okNote){
+  if(!p||typeof p.then!=='function'){ gateFreeze(card,okNote); return; }
+  p.then(function(r){
+    if(r&&r.ok===false){ gateFail(card,r.reason||'提交没有成功'); return; }
+    gateFreeze(card,okNote);
+  },function(e){
+    gateFail(card,(e&&e.message)?e.message:'提交失败（前端异常）');
+  });
+}
+
+/**
+ * 提交失败：卡片**不定格**、恢复成可交互，把原因摊在卡片上。
+ *
+ * 恢复可交互是关键 —— 这次失败多半是「这条会话上还挂着别的未决中断」这类可以
+ * 当场重试的情形，把卡片锁死等于逼用户刷新整页。
+ */
+function gateFail(card,reason){
+  card.removeAttribute('data-busy');
+  card.classList.add('fail');
+  var btns=card.querySelectorAll('.gate-acts button');
+  for(var i=0;i<btns.length;i++) btns[i].disabled=false;
+  var el=card.querySelector('.gate-note');
+  if(el) el.textContent='没提交成功：'+reason;
+  railGateReopen(card);
+  toast('闸门没提交成功，请看右侧卡片上的原因',IC_WARN);
+}
+
+/** 提交失败后把右栏那张卡放回待办（railGateDecide 的反向动作） */
+function railGateReopen(card){
+  var wrap=(card&&card.closest)?card.closest('.rail-gate-card'):null;
+  if(wrap) wrap.classList.remove('decided');
+  railGateBadge();
+}
+
 /** 提交/取消后把卡片定格：留在右栏当记录，不再被轮询重画 */
 function gateFreeze(card,note){
   card.className='gate-card done';
   card.setAttribute('data-locked','1');
+  card.removeAttribute('data-busy');
   var old=card.querySelector('.gate-note');
   if(old) old.textContent=note;
   /* ~接入改动（2026-10-12）：右栏那张卡片跟着定格成「已确认」，并从待办数里划掉 */
@@ -3337,16 +3431,20 @@ function bindGateCard(card,g,H){
     var act=t.getAttribute('data-act');
     if(!act) return;
     if(act==='cancel'){
-      gateFreeze(card,'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
-      H.gateCancel();
+      gateBusy(card,'取消中…');
+      gateSettle(card,H.gateCancel(),'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
       return;
     }
     if(act!=='submit') return;
     var missing=gateMissing(card);
     if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
     var values=gateReadValues(card);
-    gateFreeze(card,'已提交，智能体继续处理…');
-    H.gateSubmit(values);
+    /* ~手改产物（2026-10-16，生成器崩在 build-port.mjs 3057「live is not defined」，
+       改不进规则，见 topics/smyy-原型与沙箱.md）：先报「提交中」，拿到回执再定格。
+       早先是同步 gateFreeze('已提交…') —— 后端那边失败（哪怕一个请求都没发出去，
+       例如重建闸门拿不到 runId 就提前 bail）卡片也照样写着「已提交」，用户零线索。 */
+    gateBusy(card,'提交中…');
+    gateSettle(card,H.gateSubmit(values),'已提交，智能体继续处理…');
   });
 }
 
@@ -3359,14 +3457,28 @@ function bindGateCard(card,g,H){
  */
 function syncGate(host,H){
   var rail=railGateHost();
+  /* 全局 tick 用 host=null 调进来（右栏才是常驻宿主）。不在工作台视图时右栏为 null，
+     早先直接 (rail||host).querySelector 会抛 TypeError，把整条重绘链打断。 */
+  if(!rail&&!host) return;
   var box=(rail||host).querySelector('.gate-card');
-  if(box&&box.getAttribute('data-locked')==='1') return;   /* 已提交/已取消，留在右栏当记录 */
   var g=H.gate?H.gate():null;
-  if(!g){ if(box) box.remove(); railGateBadge(); return; }
-  if(box){
-    if(box.getAttribute('data-gate')===g.interruptId) return;
-    box.remove();
-  }
+  /* 「是不是同一张卡」不能只看 data-gate：重建路径可能拿不到中断 id（空串），
+     两张空 id 的卡会被判成同一张，新闸门就再也画不出来。id 为空一律算不同。 */
+  var same=!!(box&&g&&g.interruptId&&box.getAttribute('data-gate')===g.interruptId);
+  /* ~手改产物（2026-10-16，生成器崩在 build-port.mjs「live is not defined」）：
+     提交那一刻槽位就清空了（state.gate=null），照旧判据这张卡会在 700ms 内被删掉 ——
+     用户点完提交、卡片凭空消失，成功失败都看不出来。故 in-flight / 失败两种卡另判。 */
+  /* 提交在途（data-busy）的卡谁也别动 —— 回执还没回来，挪走等于把结果藏了 */
+  if(box&&box.getAttribute('data-busy')==='1') return;
+  /* 定格卡（已提交/已取消）与刚失败的卡，**只在这张就是当前闸门（或压根没闸门）时**
+     才留着当记录。早先定格卡是无条件 return —— 提交过一次，右栏那张卡就锁死在那儿
+     （按钮也禁用了），后面所有新闸门都画不出来：智能体说「已重渲染，等你提交」，
+     用户看到的是一张点不动的旧卡（报的就是「没有反应」）。 */
+  if(box&&gateSticky(box)&&(!g||same)) return;
+  if(box&&box.getAttribute('data-locked')==='1'&&(!g||same)) return;
+  if(!g){ if(box) dropGateCard(box); railGateBadge(); return; }
+  if(same) return;
+  if(box) dropGateCard(box);
   var wrap=document.createElement('div');
   wrap.innerHTML=gateCardHTML(g);
   var card=wrap.firstChild;
@@ -3374,14 +3486,32 @@ function syncGate(host,H){
     wrap.className='rail-gate-card';
     rail.appendChild(wrap);
     rail.scrollTop=rail.scrollHeight;
-  }else{
+  }else if(host){
     /* 回退老路径：挂进气泡的**内容流**（.txt），不能挂在 .msg 上 —— 那个是
-       flex 行（头像 + 气泡），挂上去卡片会跑到气泡**右边**去 */
+       flex 行（头像 + 气泡），挂上去卡片会跑到气泡**右边**去。
+       两处都没有（比如还没切到工作台）就什么都不挂 —— 早先直接 appendChild 会抛
+       TypeError，把 700ms 的轮询整条打断。 */
     (host.querySelector('.txt')||host).appendChild(card);
   }
   bindGateCard(card,g,H);
   if(rail){ railGateBadge(); railExpand(); railTabSoft('gate'); }
   scrollBottomIfStick();
+}
+
+/* ~手改产物（2026-10-19）：闸门重绘的第二个驱动源。
+ *
+ * 原先右栏闸门只由那条分析气泡的 700ms 定时器画（见 finish 里的 clearInterval）：
+ * status 一变 done/failed 它就把自己清掉，之后再重建出来的闸门**没有任何东西**
+ * 会把它画出来 —— 用户看到右栏还是上一张卡，读作「智能体说重渲染了闸门，我没反应」。
+ * 这一条与气泡无关，进页面起一次就常驻；syncGate 自带 same 判据，两边同时调也不会重画。 */
+var gateTick=null;
+function ensureGateTick(){
+  if(gateTick) return;
+  gateTick=setInterval(function(){
+    var H=getAnalysisHooks();
+    if(!H||!H.gate) return;
+    syncGate(null,H);
+  },700);
 }
 
 /**

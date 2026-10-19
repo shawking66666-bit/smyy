@@ -22,6 +22,8 @@ export interface ExportedDoc {
   size: number
   /** 服务端落盘位置（会话内相对路径，形如 `exports/analysis_v1.0.docx`） */
   storedPath: string
+  /** true = 浏览器本地生成的 `.doc`（后端没有 /export，见 `utils/analysis/docExport.ts`） */
+  local?: boolean
 }
 
 /** 后端错误体是 `{ code, message }`；网关 HTML 错误页则回原文 */

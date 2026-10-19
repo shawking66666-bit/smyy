@@ -79,7 +79,7 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/types/analysis'
-import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
+import { gateFromInterrupts, gatePayload, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
 import type { ArtifactNode } from '@/types/sandbox'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
@@ -1084,18 +1084,51 @@ export function gateOf(): GateSpec | null {
 }
 
 /** 用户提交了表单 —— 把值送回那条挂起的 run，它按同一 runId 续跑 */
-export function gateSubmit(values: GateValues): void {
-  closeGate(values)
+export function gateSubmit(values: GateValues): Promise<GateSubmitResult> {
+  return closeGate(values)
 }
 
 /** 用户点了「取消」—— 按取消收尾，不让那条 run 永远挂着 */
-export function gateCancel(): void {
-  closeGate(null)
+export function gateCancel(): Promise<GateSubmitResult> {
+  return closeGate(null)
 }
 
-function closeGate(values: GateValues | null): void {
+/**
+ * 给「转录重建」出来的闸门自造一个 runId。
+ *
+ * 为什么非自造不可（2026-10-16 实测故障的根因）：重建闸门的 runId 只能从平台
+ * form-interrupts 登记表里取，而那个 record **根本没有 runId 字段**（后端
+ * `PendingFormInterruptStore.PendingFormInterrupt` 的六个字段是 interruptId /
+ * replyId / toolCallId / toolName / toolInput / createdAt）⇒ 恒为空串。早先这里
+ * 写的是「没 runId 就续不了」直接 bail —— 后果是**一个请求都没发出去**，而卡片
+ * 已经被定格成「已提交」，用户看到的就是「确定闸门之后后端接收不到」。
+ *
+ * 而 runId 在框架侧只作本次 run 的标识：resume 的契约（`AguiResumeCoordinator`）
+ * 只比对 **interruptId 集合**与 `pendingInterruptsByThread` 是否精确相等，不校验
+ * 这个 runId 是不是那条挂起 run 的名字。取消路径（`releaseInterrupts`）一直用的
+ * 就是这个手法（`release-<时间戳>`），后端照常处理。故同款自造。
+ */
+function resumeRunId(): string {
+  return `resume-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+/**
+ * 关掉当前闸门：提交（values）或取消（null）；返回回执。
+ *
+ * 回执存在的唯一理由是**失败必须看得见** —— 早先这三个函数都是 void，core 只能
+ * 盲着定格「已提交」，于是「后端没收到」在界面上长得跟「提交成功」一模一样。
+ */
+function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
   const slot = state.gate
-  if (!slot) return
+  /* 没有槽位不是「成功」：这张卡背后已经没有可提交的东西了（平台清理过 / 已经提交过
+     一次）。早先 `if (!slot) return` 静默什么都不做，卡片照样定格成「已提交」——
+     用户等一个永远不会来的答复。如实报错，让卡片自己说清楚。 */
+  if (!slot) {
+    return Promise.resolve({
+      ok: false,
+      reason: '这张闸门已经不在挂起状态了（平台侧可能已清理或已被提交过）。刷新页面再看一眼右栏。',
+    })
+  }
   state.gate = null
   /* 转录重建的闸门：本地没有 promise 在等 —— 提交即由本模块**自己发一次 resume**。
      取消也必须发一次（`status:'cancelled'`）：中断登记在后端框架的进程内存里，
@@ -1103,11 +1136,22 @@ function closeGate(values: GateValues | null): void {
      早先这里写的是「取消只把卡片撤掉，下一轮信号/补拉再扫回来」—— 那正是 2026-10-13
      用户报的「一追问就报错、右栏却什么都没有」的来源：卡片撤掉了，中断还在。 */
   if (slot.adopt) {
-    if (values) void resumeAdopted(slot.adopt, values)
-    else void releasePendingInterrupts(AGENT_ID, slot.adopt.threadId, slot.adopt.runId)
-    return
+    /* 取消是幂等的（线程上本来就没有未决中断也算把线程理干净了），故一律报 ok */
+    if (!values) {
+      return releasePendingInterrupts(AGENT_ID, slot.adopt.threadId, slot.adopt.runId).then(() => ({
+        ok: true,
+        reason: '',
+      }))
+    }
+    return resumeAdopted(slot.adopt, values).then((r) => {
+      /* 失败要把槽位还回去：卡片没定格，用户能当场重试 —— 重试时 gateSubmit 得找得到它 */
+      if (!r.ok && !state.gate) state.gate = slot
+      return r
+    })
   }
+  /* 本地 promise 那条老路（run 在 `await onGate`）：resolve 一下它就顺着跑，没有失败可言 */
   slot.resolve(values)
+  return Promise.resolve({ ok: true, reason: '' })
 }
 
 /** 把所有挂起的闸门都放掉（暂停任务 / 重新开题时用），否则 promise 永远挂着 */
@@ -1151,6 +1195,24 @@ const shownGates = new Map<string, string>()
 const staleRounds = new Map<string, number>()
 /** 重建去重：上一次还在飞时跳过本轮，别把 transcript / 登记表打爆 */
 let rebuildBusy = false
+/**
+ * 「提交重建闸门 → 跟随后台」的在飞计数（2026-10-19）。
+ *
+ * 这段窗口里本地**没有** SSE 会把闸门直接画进槽位（那条 resume 流只管回执），
+ * 续跑又挂出的新闸门全靠守望层扫回来。而守望层原先的让路判据是
+ * `status === 'running' && !harvesting` —— 而重建闸门提交时这两条正好都成立
+ * （`resumeAdopted` 会把 status 置成 running），于是**新闸门永远画不出来**：
+ * 用户点完一张、智能体接着问第二件事，右栏还是那张定格的老卡。
+ */
+let adoptedBusy = 0
+
+function enterAdopted(): void {
+  adoptedBusy += 1
+}
+
+function leaveAdopted(): void {
+  if (adoptedBusy > 0) adoptedBusy -= 1
+}
 
 function ensureWatchPlumbing(): void {
   if (!notifyUnsub) {
@@ -1206,9 +1268,14 @@ async function rebuildGateFor(threadId: string): Promise<void> {
   const target = watched.get(threadId)
   if (!target || rebuildBusy) return
   /* 本地正开着一条流（还没进入等产物阶段）→ 它自己会把闸门走 SSE 画出来，让路。
-     注意「等产物」不算忙：那段可能长达十几分钟，而后端这时是空闲的，闸门正可能在这时冒出来 */
-  if (state.status === 'running' && !state.harvesting) return
-  if (state.gate) return
+     注意「等产物」不算忙：那段可能长达十几分钟，而后端这时是空闲的，闸门正可能在这时冒出来。
+     重建闸门的「提交 + 跟随」也不算忙（`adoptedBusy`）：那段窗口里没有本地 waiter 会
+     把闸门画出来，让路就等于把新闸门饿死（见 `adoptedBusy` 的说明）。 */
+  if (state.status === 'running' && !state.harvesting && !adoptedBusy) return
+  /* 槽位里是本地那条 run 在等用户答（没有 adopt）→ 让路。重建出来的槽位（有 adopt）
+     可以被新扫到的闸门顶掉：那张卡背后的中断可能早已被取消/超时，霸着槽位会让
+     新闸门永远进不来（右栏只剩一张点不动的旧卡）。 */
+  if (state.gate && !state.gate.adopt) return
   rebuildBusy = true
   try {
     const pending = await rebuildPendingGate(AGENT_ID, threadId)
@@ -1255,25 +1322,27 @@ async function rebuildGateFor(threadId: string): Promise<void> {
   }
 }
 
+/** 回执等多久算「后端没收下」：受理后 RUN_STARTED 一般 1 秒内就到，给 20 秒余量 */
+const RECEIPT_TIMEOUT_MS = 20_000
+
 /**
  * 提交一张**转录重建**的闸门 —— 自己发一次 resume 把那条 run 接着跑完。
  *
  * 与 SSE 路径的差别：那条有本地 run 在 `await onGate`，resolve 一下就顺着跑；
- * 这条背后什么都没有，必须按登记表里的 (threadId, runId) 重新 POST。
+ * 这条背后什么都没有，必须按 (threadId, interruptId) 重新 POST —— runId 自造，
+ * 见 `resumeRunId()`。
  *
- * 跑完流之后同样要「跟随后台」（复用 followSession）—— resume 只是把后半段跑起来，
- * 产物照样可能再等十几分钟才落盘。
+ * 回执边界（2026-10-19 修正）：**回执 = run 起来了**，不是流跑完了。早先这里
+ * `await submitResumeCoveringAll(...)`，而那个函数会一直读到 SSE 收尾 —— 受理后的
+ * run 可能连跑几分钟，卡片就被「提交中…」钉在那儿（实测 11:46:50 已受理、11:49 还在转）。
+ * 现在只等第一个非错误事件（RUN_STARTED），其余交给 tail 在后台收尾。
  */
-async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> {
+async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSubmitResult> {
   const target = state
-  if (!target) return
-  /* 登记表里没记 runId 就续不了（后端认 (threadId, runId) 这一对）——
-     如实报「提交失败」，别假装成功让用户白等 */
-  if (!a.runId) {
-    target.status = 'failed'
-    target.failure = '这张闸门没有可续跑的 runId（后端登记表缺记），无法提交；请刷新页面后重试'
-    return
-  }
+  if (!target) return { ok: false, reason: '分析模块还没准备好，稍后再试' }
+
+  /* 空串 = 后端登记表没记（它压根没这个字段），不是「不能提交」——自造一个 */
+  const runId = a.runId || resumeRunId()
 
   target.status = 'running'
   target.failure = ''
@@ -1283,49 +1352,118 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> 
   const liveBox = liveBegin()
   const ctl = new AbortController()
   let pending: AguiInterrupt[] = []
-  let streamErr = ''
 
   try {
+    let accepted = false
+    let tellAccepted: () => void = () => {}
+    const acceptedOnce = new Promise<void>((res) => {
+      tellAccepted = res
+    })
+    const markAccepted = (): void => {
+      if (accepted) return
+      accepted = true
+      tellAccepted()
+    }
+
     /* 线程上未必只有这一条未决中断（登记表回灌 / 超时重发 / 后端唤醒时的多次挂起都会
        留下更多条），而框架要求 `resume[]` 与未决集合**精确相等** —— 只答一条会被整体
        拒掉。统一交给提交器：先查回全量（要答的这条 resolved、其余没有卡片可填的一律
        cancelled），查不到就退回只答这一条；仍被拒时再从后端报错里的 missing 补一次。 */
-    const attempt = await submitResumeCoveringAll({
+    /* 从这里到流收尾/跟随结束，本地没有 waiter 会画闸门 ⇒ 守望层必须能扫（见 adoptedBusy） */
+    enterAdopted()
+    const work = submitResumeCoveringAll({
       agentId: AGENT_ID,
       threadId: a.threadId,
-      runId: a.runId,
+      runId,
       answerId: a.interruptId,
       payload: gatePayload(values),
       signal: ctl.signal,
+      onAccepted: markAccepted,
       onEvent: (ev) => {
         liveFeed(ev, liveBox)
         const forms = extractInterrupts(ev)
         if (forms.length) pending = forms
       },
-    })
-    liveClose(liveBox)
-    streamErr = attempt.error
+    }).catch((e: unknown) => ({
+      error: humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败'),
+      repaired: false,
+      degraded: false,
+    }))
 
-    /* 平台把「拒绝」写在流里（HTTP 依旧 200、流也会正常收尾）：不认它的话，下面会去
-       傻等产物十几分钟，用户看到的就是「一直转圈，最后说没写产物」。 */
-    if (streamErr) {
-      target.status = 'failed'
-      target.failure = humanizeFailure(streamErr) + (attempt.degraded ? DEGRADED_HINT : '')
-      /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
-      if (isUnresolvedInterruptsError(streamErr)) {
-        void releasePendingInterrupts(AGENT_ID, a.threadId, a.runId)
+    /* 后台收尾：等流真的结束（或被拒 / 崩了）再谈「登记新闸门」「跟着收产物」——
+       这些都不该压住回执。平台把「拒绝」写在流里（HTTP 依旧 200），只有走到这里
+       才拿得到原文。 */
+    void work.then((r) => {
+      liveClose(liveBox)
+      if (r.error) {
+        leaveAdopted()
+        target.status = 'failed'
+        target.failure = r.error + (r.degraded ? DEGRADED_HINT : '')
+        /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
+        if (isUnresolvedInterruptsError(r.error)) {
+          void releasePendingInterrupts(AGENT_ID, a.threadId, runId)
+        }
+        return
       }
-      return
-    }
+      /* 续跑又挂出一张新闸门（智能体常这么连着问）：登记好，交给守望层下一轮扫回来。
+         先退出「跟随窗口」再 rebuild —— 顺序反了会被让路判据挡在门外。 */
+      if (pending.length) {
+        void registerInterrupts(AGENT_ID, a.threadId, pending, runId)
+          .catch(() => {})
+          .then(() => {
+            leaveAdopted()
+            void rebuildGateFor(a.threadId)
+          })
+        return
+      }
+      void followAdopted(a, startedAt, liveBox).finally(leaveAdopted)
+    })
 
-    /* 续跑又挂出一张新闸门（智能体常这么连着问）：登记好，交给守望层下一轮扫回来。
-       自己不再开 resume 循环 —— 嵌套两层的 await 链会把「谁在等谁」搅乱。 */
-    if (pending.length) {
-      await registerInterrupts(AGENT_ID, a.threadId, pending, a.runId).catch(() => {})
-      void rebuildGateFor(a.threadId)
-      return
+    /* 回执：受理信号 / 流整体落定 / 超时，谁先到算谁 */
+    const which = await Promise.race([
+      acceptedOnce.then(() => 'accepted' as const),
+      work.then((r) => (r.error ? ('failed' as const) : ('done' as const))),
+      sleep(RECEIPT_TIMEOUT_MS).then(() => 'timeout' as const),
+    ])
+    if (which === 'failed') {
+      const r = await work
+      return { ok: false, reason: r.error + (r.degraded ? DEGRADED_HINT : '') }
     }
+    if (which === 'timeout') {
+      /* 不假装成功：包已经发出去了，但后端连 run 都没起 —— 让用户自己看一眼再决策 */
+      return {
+        ok: false,
+        reason: `提交已经发出，但后端 ${RECEIPT_TIMEOUT_MS / 1000} 秒内没有确认受理。刷新页面看看右栏和对话区是不是已经在跑。`,
+      }
+    }
+    return { ok: true, reason: '' }
+  } catch (e) {
+    liveClose(liveBox)
+    leaveAdopted()
+    const reason = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
+    target.status = 'failed'
+    target.failure = reason
+    return { ok: false, reason }
+  }
+}
 
+/**
+ * 提交受理之后的「跟着跑」那一段（原 `resumeAdopted` 的后半截）。
+ *
+ * 单独拆出来的理由只有一个：**回执与跟随的时限差两个数量级** —— 提交几百毫秒就
+ * 该有回执，而收产物可以十几分钟。回执交给卡片，跟随留在后台。
+ */
+async function followAdopted(
+  a: AdoptedGate,
+  startedAt: number,
+  liveBox: ReturnType<typeof liveBegin>,
+): Promise<void> {
+  const target = state
+  if (!target) return
+  /* 与 `askAgent` 那条路对齐：流已关、正在跟后台推进 ⇒ harvesting。它同时是
+     守望层让路判据里的「这段不算忙」（见 `rebuildGateFor`），也让进度文案说得准。 */
+  target.harvesting = true
+  try {
     const follow = await followSession({
       caseId: a.caseId,
       threadId: a.threadId,
@@ -1341,12 +1479,12 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<void> 
     target.status = 'failed'
     target.failure = followNote(follow)
   } catch (e) {
-    liveClose(liveBox)
     target.status = 'failed'
     target.failure = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
+  } finally {
+    target.harvesting = false
   }
 }
-
 /** 把请求体拼好（拼成给智能体的那条用户消息的入参） */
 function buildRequest(ref: CaseRef): ProblemAnalysisRequest {
   const uploaded = ref.attachments.filter((a) => a.uploaded)

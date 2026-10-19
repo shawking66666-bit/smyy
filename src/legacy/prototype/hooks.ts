@@ -76,7 +76,7 @@ import type {
   HeldFile,
   RejectedFile,
 } from '@/stores/analysis'
-import type { GateSpec, GateValues } from '@/utils/analysis/gate'
+import type { GateSpec, GateSubmitResult, GateValues } from '@/utils/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
   /** 这道题该用哪份题面；没有可用题面返回 null（→ 不启用真实通道）
@@ -210,10 +210,16 @@ export interface PrototypeAnalysisHooks {
 
   /** 当前挂起的闸门；没有返回 null */
   gate: () => GateSpec | null
-  /** 用户填完并提交 */
-  gateSubmit: (values: GateValues) => void
-  /** 用户放弃这张表单 —— 按取消收尾，不让那条 run 永远挂着 */
-  gateCancel: () => void
+  /**
+   * 用户填完并提交。
+   *
+   * 返回**回执**（后端受理了没有）：core 那边据此决定卡片是定格成「已提交」还是
+   * 如实报错 + 恢复可交互。钩子没实现（单独跑原型）时允许返回 void，core 按
+   * 「受理了」处理 —— 本地 resolve 那条老路没有失败可言。
+   */
+  gateSubmit: (values: GateValues) => Promise<GateSubmitResult | void>
+  /** 用户放弃这张表单 —— 按取消收尾，不让那条 run 永远挂着（同样带回执） */
+  gateCancel: () => Promise<GateSubmitResult | void>
 
   /* ── 产物卡（2026-10-09）──────────────────────────────────────────────────
      智能体写出的文件以前只在抽屉里按「分析 / 代码 / 论文」那几种固定档位看得到，

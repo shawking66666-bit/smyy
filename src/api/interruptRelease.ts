@@ -248,10 +248,24 @@ export async function submitResumeCoveringAll(opts: {
   payload: { output: string }
   signal?: AbortSignal
   onEvent: (event: AguiEvent) => void
+  /**
+   * 平台受理了这次 resume（第一个非错误事件到达 / 空流无错）。
+   *
+   * 存在理由：**回执不该等整条流**。受理后的 run 可能连跑几分钟，调用方若等
+   * `submitResumeCoveringAll` 返回才交回执，卡片会一直停在「提交中…」。
+   */
+  onAccepted?: () => void
 }): Promise<ResumeAttempt> {
-  const { agentId, threadId, runId, answerId, payload, signal, onEvent } = opts
+  const { agentId, threadId, runId, answerId, payload, signal, onEvent, onAccepted } = opts
   let extra: string[] = []
   let degraded = false
+  /** 只报一次「受理」：多轮补发时第一轮就该报出去 */
+  let told = false
+  const say = (): void => {
+    if (told) return
+    told = true
+    onAccepted?.()
+  }
   for (let round = 0; round < 3; round += 1) {
     let live: string[] = []
     if (round === 0) {
@@ -278,9 +292,16 @@ export async function submitResumeCoveringAll(opts: {
         held.push(ev)
         return
       }
+      /* 第一个非错误事件 = 平台已经接了这个 resume（run 起来了）。契约拒绝发生在 run
+         开始**之前**，只会给 RUN_ERROR、不会有任何先导事件 —— 2026-10-19 用
+         agui_events 实证：被拒的 run 一条事件都没落库，受理的从 RUN_STARTED 开始。 */
+      say()
       onEvent(ev)
     }, signal)
-    if (!error) return { error: '', repaired: round > 0, degraded }
+    if (!error) {
+      say() /* 空流也算受理：后端没动静，但也没报错 */
+      return { error: '', repaired: round > 0, degraded }
+    }
     /* 只有「resume 集合不匹配」才值得补一次；模型崩 / 权限 / 超时补了也没用 */
     const missing = isUnresolvedInterruptsError(error) && round < 2 ? parseMissingInterruptIds(error) : []
     if (!missing.length) {
