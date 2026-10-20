@@ -72,3 +72,26 @@ export async function fetchArtifactObjectUrl(
   }
   return URL.createObjectURL(await res.blob())
 }
+
+/** Read bytes for the browser Python workspace using the existing authenticated artifact route. */
+export async function fetchArtifactBytes(agentId: string, sessionId: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
+  const response = await rawFetch(`${base(agentId, sessionId)}/raw`, { method: 'GET', params: { path }, signal })
+  if (!response.ok) throw new ApiError(response.status, `读取运行数据失败 ${path}（HTTP ${response.status}）`)
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error(`读取运行数据失败 ${path}`)
+  const parts: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > 20 * 1024 * 1024) { await reader.cancel(); throw new Error(`文件 ${path} 超过 20 MB`) }
+      parts.push(value)
+    }
+  } finally { reader.releaseLock() }
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const part of parts) { bytes.set(part, offset); offset += part.byteLength }
+  return bytes
+}

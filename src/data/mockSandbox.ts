@@ -11,16 +11,7 @@
 import type { ArtifactNode, AttachmentItem } from '@/types/sandbox'
 import type { AguiEvent } from '@/types/agui'
 
-/**
- * 造一棵像样的产物树。
- *
- * 语言口径（2026-09-28 定，别改回去）：
- *   沙箱引擎用 `new Function` 在浏览器里执行，**只能跑 JavaScript**。
- *   所以可运行的产物一律给 `.js`。智能体在真实环境里生成的是 Python，
- *   那种文件在沙箱里**能看能改但不能就地运行** —— 这是引擎的既有限制，
- *   不是 mock 偷懒。要跑 Python 得走后端 execute 通道（有真实解释器）。
- *   mock 这里给 .js，是为了让「改代码→运行」这条闭环在演示时真的能走通。
- */
+/** 演示文件同时提供 Python 3.11 和既有 JavaScript 示例，内容仅用于界面验证。 */
 export function mockArtifactTree(): ArtifactNode[] {
   return [
     {
@@ -37,6 +28,7 @@ export function mockArtifactTree(): ArtifactNode[] {
       path: 'artifacts/src',
       type: 'dir',
       children: [
+        { name: 'solve_q1.py', path: 'artifacts/src/solve_q1.py', type: 'file', size: 600 },
         { name: 'clean.js', path: 'artifacts/src/clean.js', type: 'file', size: 2140 },
         { name: 'solve_q1.js', path: 'artifacts/src/solve_q1.js', type: 'file', size: 5820 },
       ],
@@ -49,6 +41,22 @@ export function mockArtifactTree(): ArtifactNode[] {
 /** 造文件内容 */
 export function mockArtifactContent(path: string): { content: string; binary: boolean } {
   const files: Record<string, string> = {
+    'artifacts/src/solve_q1.py': [
+      '# Python 3.11 演示代码 不是赛题答案',
+      'import csv',
+      'import json',
+      'import sys',
+      'from pathlib import Path',
+      '',
+      'data = Path(__file__).parent.parent / "data" / "附件1_光伏出力.csv"',
+      'with data.open(encoding="utf-8") as stream:',
+      '    rows = list(csv.DictReader(stream))',
+      'cost = sum((float(row["load"]) - float(row["pv"])) * float(row["price"]) for row in rows)',
+      'print(f"Python {sys.version.split()[0]}")',
+      'print(f"数据行数 {len(rows)}")',
+      'print(f"切片购电费 {cost:.4f}")',
+      'Path("result_preview.json").write_text(json.dumps({"cost": round(cost, 4)}), encoding="utf-8")',
+    ].join('\n'),
     // 数据文件：可读、可改，被上面两个脚本 readFile 读走
     'artifacts/data/附件1_光伏出力.csv': [
       'time,price,load,pv',

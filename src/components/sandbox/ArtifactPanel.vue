@@ -93,7 +93,7 @@ const visibleNodes = computed(() => {
 })
 
 /** 当前预览的文件能否运行（决定是否给「编辑并运行」入口） */
-const runnable = computed(() => isRunnable(sandbox.selectedPath))
+const runnable = computed(() => (/\.py$/i.test(sandbox.selectedPath) || isRunnable(sandbox.selectedPath)))
 
 /**
  * 内容不可预览（二进制 / 超限 / 非 UTF-8）。

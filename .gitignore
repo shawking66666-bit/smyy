@@ -61,3 +61,8 @@ agent-platform-java/backend/target/
 agent-platform-java/workspace/agents/*/.smoke/
 agent-platform-java/backend/.skill-repository-cache.catalog.json
 agent-platform-java/codex.md
+
+# Python runtime binaries are prepared locally and copied into dist at build time
+public/python/*
+!public/python/runtime.json
+!public/python/LICENSE

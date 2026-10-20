@@ -59,8 +59,7 @@ const router = createRouter({
     {
       path: '/sandbox/work/:problemId',
       name: 'sandbox-work',
-      component: () => import('@/views/WorkbenchView.vue'),
-      props: true,
+      redirect: to => ({ name: 'editor', params: { problemId: to.params.problemId }, query: to.query }),
       meta: { requiresAuth: true },
     },
     {
