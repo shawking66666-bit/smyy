@@ -45,6 +45,25 @@ export function isFreshThread(threadId: string): boolean {
 }
 
 /**
+ * 会话已跑通过一次 run ⇒ 后端必然登记过它，从此不再用「刚新建」豁免，
+ * 探活一律以会话列表为准（否则墓碑会话会被这条豁免永久放行）。
+ */
+export function settleThread(threadId: string): void {
+  fresh.delete(threadId)
+}
+
+/**
+ * 会话被后端删掉（`POST …/clear` 置墓碑）后调用：把它从「刚新建」白名单摘掉。
+ *
+ * 不摘的后果就是 2026-10-20 云端报的那条：同一页面里先发题（进白名单）→ 删对话 →
+ * 再输同一道题，探活看到白名单直接放行墓碑会话，run 被后端 410 拒绝，
+ * 界面只会重复「该会话已被删除」。
+ */
+export function forgetThreads(ids: readonly string[]): void {
+  for (const id of ids) if (id) fresh.delete(id)
+}
+
+/**
  * @param listed 该用户的会话列表；`null` = 列表请求失败（按放行处理）
  * @param threadId 待判定的会话
  * @returns true = 可以接着用；false = 已删 / 不是我的会话，调用方该换新的
