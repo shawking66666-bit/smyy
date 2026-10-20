@@ -51,7 +51,7 @@ import {
   isSettledAction,
   type FollowStopReason,
 } from '@/utils/analysis/followPolicy'
-import { judgeSessionUsable, markFreshThread } from '@/utils/analysis/sessionProbe'
+import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 /**
@@ -323,6 +323,29 @@ export function rotateThread(caseId: string): string {
   const tid = newThreadId()
   writeThreadMap({ ...readThreadMap(), [caseId]: tid })
   return tid
+}
+
+/**
+ * 会话被硬删（后端 `POST …/clear` 置墓碑）后，清掉本地对它的全部记忆。
+ *
+ * 两处都得清：① `sessionProbe` 的「刚新建」白名单会永久放行墓碑会话（同页面删完再输同一题
+ * 就是这条路）；② `caseId → threadId` 映射留着会让下次输入同一道题又指回同一座墓碑。
+ * 清掉映射后，同一题面会由 `threadOf` 派生一条全新会话。
+ */
+export function forgetSessions(ids: readonly string[]): void {
+  const drop = new Set(ids.filter(Boolean))
+  if (!drop.size) return
+  for (const id of drop) sessionReady.delete(id)
+  const map = readThreadMap()
+  let dirty = false
+  for (const [caseId, tid] of Object.entries(map)) {
+    if (drop.has(tid)) {
+      delete map[caseId]
+      dirty = true
+    }
+  }
+  if (dirty) writeThreadMap(map)
+  forgetThreads([...drop])
 }
 
 /**
@@ -800,6 +823,8 @@ async function ensureSession(threadId: string): Promise<boolean> {
     }, ctl.signal)
     if (ctl.signal.aborted || failure || !terminal) return false
     sessionReady.add(threadId)
+    // 跑通过一次 = 后端已登记，从此探活以会话列表为准（见 sessionProbe.settleThread）
+    settleThread(threadId)
     return true
   } catch {
     return false

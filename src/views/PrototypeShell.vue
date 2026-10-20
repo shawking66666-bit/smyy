@@ -326,6 +326,7 @@ import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
+  forgetSessions,
   resolveCaseIdFor,
   setThreadLandedSink,
   suspend,
@@ -659,6 +660,9 @@ async function dropWorkTask(id: string): Promise<void> {
     } finally {
       busyTask.value = ''
     }
+    /* 后端置了墓碑 ⇒ 本地也不能再认这座会话：清「刚新建」豁免与 caseId→threadId 映射，
+       否则同一道题再输一遍会指回墓碑，run 被 410 拒（界面表现为反复「会话已删除」）。 */
+    forgetSessions(sids)
   }
   removeTask(id)
   core.workSessionDrop(id)

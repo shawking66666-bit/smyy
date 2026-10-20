@@ -21,7 +21,7 @@ import { fetchArtifactTree } from '@/api/artifact'
 import { AGENT_ID } from '@/config'
 import { artifactPreview, sessionThreadFor } from '@/utils/analysis/artifact'
 import { flattenFiles, type ArtifactFile } from '@/utils/analysis/artifact/render'
-import { exportDocx, saveBlob, type ExportedDoc } from '@/api/exportDoc'
+import { saveBlob, type ExportedDoc } from '@/api/exportDoc'
 import { exportDocLocal } from '@/utils/analysis/docExport'
 
 type Stage = 'idle' | 'finding' | 'exporting' | 'ready' | 'error'
@@ -131,10 +131,9 @@ export function reportRefresh(el?: HTMLElement | null, caseId = ''): Promise<voi
       v.source = src
       v.stage = 'exporting'
       paint(box, v)
-      return exportDocx(threadId, src.path)
-        /* 后端没有 `/export`（活跃侧缺 SessionExportController）时在浏览器里出 .doc ——
-           免得「点导出只得到一句接口不存在」。后端补上后这里不再触发。 */
-        .catch(() => exportDocLocal(AGENT_ID, threadId, src.path))
+      /* 不叫服务端导出：脚手架没有该路由（私有扩展在云端不存在），
+         直接在浏览器里按原稿生成 docx（见 utils/analysis/docxWriter.ts）。 */
+      return exportDocLocal(AGENT_ID, threadId, src.path)
         .then((doc) => {
           v.doc = doc
           v.stage = 'ready'
@@ -205,7 +204,7 @@ function cardHTML(v: View): string {
     body = '<div class="rep-note">正在把《' + esc(v.source?.name ?? '') + '》整理成 Word…</div>'
   } else if (v.stage === 'ready' && v.doc) {
     body =
-      '<div class="rep-file"><span class="rep-ico">' + (v.doc.local ? 'DOC' : 'DOCX') + '</span>' +
+      '<div class="rep-file"><span class="rep-ico">DOCX</span>' +
       '<span class="rep-meta"><b>' + esc(v.doc.fileName) + '</b>' +
       '<em>' + esc(fmtSize(v.doc.size)) + ' · 源：' + esc(v.doc.storedPath || (v.source?.name ?? '')) + '</em>' +
       '</span></div>' +
@@ -214,10 +213,7 @@ function cardHTML(v: View): string {
       '<button type="button" class="rep-btn" data-report="preview">预览原稿</button>' +
       '</div>' +
       '<div class="rep-note small">' +
-      (v.doc.local
-        ? '这份 Word 是在浏览器里按原稿现场排的（.doc，可直接编辑），没有落到会话目录；' +
-          '服务端导出接口补上后会自动改走服务端（真 .docx）。'
-        : '文件已存在本会话的 exports/ 里（默认下载到本机）。') +
+      '这份 Word 由浏览器按原稿现场生成（标准 .docx，可直接编辑），没有落到会话目录；' +
       '原稿仍按 Markdown 保存在产物区，随时可再导出。</div>'
   } else if (v.missing) {
     body = '<div class="rep-note warn">' + esc(v.missing) + '</div>'
