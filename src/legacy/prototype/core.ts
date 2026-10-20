@@ -1903,11 +1903,19 @@ export function renderResultPanel(p){
       '<button class="dl" onclick="setDetailTab(\'anim\')">查看可视化演示</button>'+
     '</div>';
 }
-export function openMicrogridReplay(){
+export function openMicrogridReplay(replayHtml){
   var box=$('microgrid-replay');
   var frame=$('microgrid-replay-frame') as HTMLIFrameElement | null;
   if(!box||!frame) return;
-  if(frame.src==='about:blank') frame.src='./cases/p3/microgrid-replay.html';
+  if(replayHtml && replayHtml.trim()){
+    /* 案例自带复现 HTML：用 srcdoc 直接渲染，不再回落 p3 静态文件 */
+    frame.removeAttribute('src');
+    frame.srcdoc = replayHtml;
+  } else {
+    /* 无自带复现：回落到 p3 内置微网演示（兜底） */
+    if(frame.getAttribute('srcdoc')) frame.removeAttribute('srcdoc');
+    if(frame.src==='about:blank') frame.src='./cases/p3/microgrid-replay.html';
+  }
   box.classList.add('on');
   box.setAttribute('aria-hidden','false');
   document.body.style.overflow='hidden';
