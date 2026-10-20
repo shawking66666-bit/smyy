@@ -1,14 +1,15 @@
 /**
  * 产物卡渲染层（Step3）
  *
- * 把产物树拍平成一列文件，画成卡片墙。配色跟站点走（青绿 / 墨色 / 浅底），
- * 不照抄平台那套深色卡片。
+ * 只做一件事：把产物树拍平成一列文件，画成**站点风格**的卡片墙。
+ * 不做像素级复刻平台那套深色卡片 —— 配色一律沿用站点（青绿主色 / 墨色文字 / 浅底），
+ * 与 live 那条通道同一个口径。
  *
- * 2026-10-20 改成只列主要产物，推翻 2026-10-09 的「先不过滤」：`truth/*` 契约、
- * 运行说明、依赖清单、上传的原题都不算产物，一律不列；名字换成中文短名，原文件名
- * 塞进悬停提示。过滤在 `pickMainFiles`，改名在 `labelOf`，都是纯函数，能单测。
- *
- * 样式自己注入（`#smyy-artifact-style`），不动生成物那套 prototype.scss。
+ * 两条纪律：
+ *   ① **只列主要产物**
+ *      过程件（`truth/*` 契约、运行说明、依赖清单、上传的原题附件）不进清单；
+ *      名字一律换成中文短名（全局分析 / 问题一代码），原文件名只在悬停提示里。
+ *      过滤与改名都在 `pickMainFiles` / `labelOf` 两个纯函数里，可单测。
  */
 
 import type { ArtifactNode } from '@/types/sandbox'
@@ -25,8 +26,9 @@ export interface ArtifactFile {
 /**
  * 产物树 → 文件列表。
  *
- * 顺序照接口给的来（每层目录优先、名称升序），深度优先展开。这样同一批产物会连成
- * 一片，不用再排一遍，也不用去判断哪份更重要。
+ * **保留接口给的顺序**（每层「目录优先、名称升序」），深度优先展开 ——
+ * 这样同一批产物（`analysis/` 那几个、`truth/` 那几个）会连在一起，
+ * 不需要额外排序，也就不必引入「谁更重要」这种判断。
  */
 export function flattenFiles(nodes: ArtifactNode[] | null | undefined): ArtifactFile[] {
   const out: ArtifactFile[] = []
@@ -51,7 +53,7 @@ export function esc(s: string): string {
     .replace(/"/g, '&quot;')
 }
 
-/** 文件大小写成 `12.1 KB` 这种样子：1024 进制，留一位小数 */
+/** 文件大小：`12.1 KB` 这种口径（1024 进制、一位小数），与截图一致 */
 export function fmtSize(bytes: number): string {
   if (!bytes || bytes < 0) return '0 B'
   if (bytes < 1024) return `${bytes} B`
@@ -60,8 +62,8 @@ export function fmtSize(bytes: number): string {
 }
 
 /**
- * 扩展名 → 图标。按「拿什么工具打开」分色，不看业务：
- * 文档青绿、代码和结构化文件青蓝、表格绿、图片暖金、PDF 砖红、其余灰。
+ * 扩展名 → 图标。**按「打开它要什么工具」分色**，不按智能体业务分：
+ * 文档＝青绿、代码/结构化＝青蓝、表格＝绿、图片＝暖金、PDF＝砖红、其余＝灰。
  */
 const EXT_ICON: Record<string, { text: string; tone: string }> = {
   md: { text: 'M', tone: 'doc' },
@@ -100,15 +102,16 @@ export function iconOf(name: string): { text: string; tone: string } {
   return EXT_ICON[extOf(name)] ?? { text: '·', tone: 'bin' }
 }
 
-/* ── 主要产物：过滤 + 中文短名（2026-10-20 用户定版） ───────────────────────
+/* ── 主要产物：过滤 + 中文短名───────────────────────
    用户原话：「产物进行过滤，只要任务主要产物，比如说全局分析只要全局分析的文件；
    然后产物名字也简单做一下修改，全局分析的文件就叫全局分析，问题一的代码就叫问题一代码」。
 
-   过滤（`pickMainFiles`）留四类：全局与逐问的分析稿、各问代码、各问动画、各问结果。
-   契约文件、运行说明、依赖清单、上传的原题附件都算过程件，不列。
-
-   改名（`labelOf`）按「哪一问 + 什么类型」拼。智能体起的名字（`q01_m01_a01/main.py`）
-   给人看没有意义，原文件名降级到悬停提示里。
+   两条规则分开写，改一条不影响另一条：
+     ① **过滤**（`pickMainFiles`）：只留四类能直接交出去的东西 —— 全局/逐问分析稿、
+        各问解题代码、各问动画、各问结果图表。契约文件（`truth/*`）、运行说明、
+        依赖清单、上传的原题附件一律不列（它们不是产物，是过程件）。
+     ② **改名**（`labelOf`）：按「哪一问 + 什么类型」拼中文短名，原文件名降级成
+        悬停提示里的副标题 —— 智能体起的文件名（`q01_m01_a01/main.py`）对用户没有意义。
    ────────────────────────────────────────────────────────────────────────── */
 
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
@@ -173,13 +176,14 @@ export function labelOf(f: ArtifactFile): string {
 const KIND_RANK: Record<MainKind, number> = { analysis: 0, code: 1, anim: 2, result: 3, other: 4 }
 
 /**
- * 产物列表 → 主要产物列表。
+ * 产物列表 → **主要产物**列表。
  *
- * 代码一问收成一条。一问常有十几个 `.py`，全列出来跟没过滤一样。挑主入口的规矩
- * 跟 `codeRun.ts` 一致：先认 `main.py`，没有就取路径最短的那个。
+ * 代码按问收成一条：一问常常十几个 `.py`，全列出来等于没过滤。收的口径是
+ * 「主入口优先」（`main.py`），没有就取路径最短的那个 —— 与 `codeRun.ts`
+ * 挑主入口的口径一致，两边不会各说各话。
  *
- * 一条都认不出来（换了套目录约定的新题）就不过滤、原样全列。宁可多列几行，
- * 也别让面板空着说没产物。
+ * 兜底：一条都认不出来时（换了一套目录约定的新题）就把过滤放下、原样全列 ——
+ * 宁可多列，也不能让「产物」面板空着骗人说没产物。
  */
 export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
   const keep: MainFile[] = []
@@ -248,9 +252,9 @@ export interface WallState {
   error: string
 }
 
-/** 整张卡的 HTML，含头部和刷新按钮，塞进 `.art-card` 的 innerHTML */
+/** 整张卡的 HTML（含头部与刷新按钮）—— 作为 `.art-card` 的 innerHTML */
 export function wallHTML(s: WallState): string {
-  /* 2026-10-20：上屏只列主要产物，过滤和改名都在 pickMainFiles 里 */
+  /* 2026-10-20：上屏只列**主要产物**（过滤 + 中文短名都在 pickMainFiles 里） */
   const main = pickMainFiles(s.files)
   const filtered = s.files.length > main.length
   const count = s.loaded ? '<em class="art-count">' + main.length + ' 项</em>' : ''

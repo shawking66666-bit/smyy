@@ -1,57 +1,61 @@
 /* eslint-disable */
 // @ts-nocheck
 import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
-/* 外包案例库的读取口：hasPublishedCase 供首页卡片「可进入演示」角标，outsourcedCase 供详情页
-   renderDetailPanels，outsourcedCaseError 供详情页空态提示。core 是 ESM，裸标识符不会回落到
-   window，必须显式引入 —— 缺了就是 ReferenceError，还会中断整条渲染链：缺 hasPublishedCase 时
-   pcardHTML 抛错，首页轮播、筛选、网格全空。（~迁移改动 2026-10） */
+/* 外包案例库的读取口：hasPublishedCase 供首页卡片「可进入演示」角标，outsourcedCase 供
+   详情页 renderDetailPanels，outsourcedCaseError 供详情页空态提示。core 是 ESM，裸标识符
+   不会回落到 window，必须显式引入 —— 缺了就是 ReferenceError，并中断整条渲染链：
+   缺 hasPublishedCase 时 pcardHTML 抛错，首页轮播/筛选/网格全空。（~迁移改动 2026-10-16） */
 import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/outsourcedCases'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
-/* 2026-10-19 去掉 html-docx-js 的 import：它的 build/templates/*.js 里含 `with (obj) {...}`，
-   Vite 依赖预构建（esbuild → ESM）直接报 "With statements cannot be used with the esm output
-   format" 并让 dev server 崩掉。改用文件末尾的 htmlToDocxBlob()（基于已装的 jszip 生成最小
-   可用的 .docx），零新依赖。 */
+/* ⚠ 2026-10-19 去掉 html-docx-js 的 import：
+   它的 build/templates/*.js 里含 `with (obj) {...}`，Vite 依赖预构建（esbuild → ESM）
+   直接报 "With statements cannot be used with the esm output format" 并让 dev server 崩溃。
+   改用文件末尾 htmlToDocxBlob()（基于已装的 jszip 生成最小可用 .docx），零新依赖。 */
 /* ==================================================================
-   本文件自 2026-10-19 起是手工维护的产物，不要用生成器覆盖
+   ⚠⚠ 本文件自 2026-10-19 起是「手工维护的产物」，不要用生成器覆盖它
    ------------------------------------------------------------------
-   scripts/port/build-port.mjs 已经复现不出这个文件：磁盘产物比它能生成的多出约 1050 行 /
-   89 处，包括成果页双 Tab（论文初稿 / 支撑材料）加真实下载（PDF / Word / ZIP）、外包案例库
-   （outsourcedCase / hasPublishedCase 的接入）、E 题（p5 SEM）那套数据（BOOK_E / PY_CODE_E /
-   RUN_OUT_E / SUPPORT_E / ALL_ANIMS_E）、动画 rail（animRail*）、微网回放 openMicrogridReplay。
+   scripts/port/build-port.mjs 已经**无法复现**本文件：磁盘产物比它能生成的
+   多出约 1050 行 / 89 处，包括但不限于：
+     · 成果页双 Tab（论文初稿 / 支撑材料）+ 真实下载（PDF / Word / ZIP）
+     · 外包案例库（outsourcedCase / hasPublishedCase 的接入）
+     · E 题（p5 SEM）数据 BOOK_E / PY_CODE_E / RUN_OUT_E / SUPPORT_E / ALL_ANIMS_E
+     · 动画 rail（animRail*）、微网回放 openMicrogridReplay
+   用仓库里能找到的原型 HTML 重新分片后再跑生成器，自检会报 89 处差异，
+   脚本会**跳过写入**并告警（不会再中断，但也千万别加 --force 硬覆盖）。
 
-   拿仓库里那份原型 HTML 重新分片再跑生成器，自检会报 89 处差异，脚本会跳过写入并告警
-   （不会再中断，但也别加 --force 硬覆盖）。
-
-   改这个文件就直接改，改完在提交信息里说明。谁跑 `node scripts/port/build-port.mjs --force`，
-   上面这批会全部丢失。
+   ⇒ 改这个文件：直接改，改完在提交信息里说明（它就是产物，不是生成的）。
+   ⇒ 谁跑 `node scripts/port/build-port.mjs --force`：上面这一批会全部丢失。
    ================================================================== */
 /* ==================================================================
-   原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 生成，但已手改，见上）
+   原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
-   内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，逐字搬过来。
+   内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
    改动只有六类，都有据可查：
-     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/cases/p3/anim-shots/*.png 的
-        URL 表。图片本该是文件，不该塞在 JS 里。
-     2. 每个顶层声明加 export，供桥接层还原到 window。
-     3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：它们在
-        <script> 里跑时 DOM 已就位，进 ESM 后会在 Vue 挂载前执行并抛异常。
+     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/cases/p3/anim-shots/*.png
+        的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
+     2. 每个顶层声明加上 export，供桥接层还原到 window。
+     3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：
+        它们在 <script> 里跑时 DOM 已就位，进 ESM 后会在 Vue 挂载前执行并抛异常。
      4. go() 里加两行：登录闸门 + 路由同步（标了「~迁移改动」）。
-     5. core 3 处、bridge 3 处的 `$('stream-in')` 改成 `workHost()`：对话区按任务分桶，前台
-        任务的容器挂在 #stream-in 里，换台只搬容器本身。桥接层内部那几处（workHost /
-        workHostShow / workHostEl）保留 `$('stream-in')`，那读的是槽位，不是当前任务的容器。
-     6. （已撤）原 header 多一行 import，把 utils/analysis/intent.ts 引进来做「流程指令 / 题目
-        相关问答 / 无关话题」分流。2026-10-14 起前端不再做意图粗筛（方向盘交给智能体，见
-        stores/analysis.ts 的 askAgent），该模块与 import 一并删了。
-   其余 161 个函数、全部数据，一字未改。
+     5. core 3 处 + bridge 3 处的 `$('stream-in')` 改成 `workHost()`：对话区按任务
+        分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
+        换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
+        保留 `$('stream-in')` —— 那读的正是「槽位」，不是「当前任务的容器」。
+     6. （已撤）原 header 多一行 import 把 utils/analysis/intent.ts（意图路由，纯函数）
+        引进来做「流程指令 / 题目相关问答 / 无关话题」分流。2026-10-14 起前端不再做
+        意图粗筛（方向盘交给智能体，见 stores/analysis.ts 的 askAgent），该模块与 import
+        一并删除。
+     其余 161 个函数、全部数据，逐字未改。
 
-   为什么加 @ts-nocheck：这是没类型化的原生 JS（162 个函数全隐式 any）。强类型化要么重写全部
-   代码，要么加 2000 处 any，两条路都会让「行为与原型逐字一致」失去保障。所以先豁免类型检查，
+   为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
+   强类型化要么改写全部代码、要么引入 2000 处 any 注解，两者都会让
+   「行为与原型逐字一致」这件事失去保障。所以本文件先豁免类型检查，
    由 scripts/port/probe-*.mjs 做真机断言，随后逐函数 Vue 化。
 
-   标了「~待 Vue 化」的函数直接操作 DOM，是后续拆成 Vue 组件的目标；在那之前它们跟 Vue 模板
-   共用同一套 id / class 契约（见 PrototypeShell.vue）。
+   ⚠ 标了「~待 Vue 化」的函数直接操作 DOM，是后续拆成 Vue 组件的目标；
+     在那之前，它们与 Vue 模板共用同一套 id / class 契约（见 PrototypeShell.vue）。
    ================================================================== */
 
 
@@ -178,12 +182,12 @@ export function go(v){
 /**
  * 卡片封面。
  *
- * `coverImage` 指向后端生成的 `/covers/<slug>-cover.png`（`ProblemCoverController` 落盘）。
- * 该控制器至今不存在，这些请求恒 404：`onerror` 兜住了视觉，代价是每张卡白打一次请求、后端
- * 日志被刷满（真故障会被淹没）。所以当前优先取本地静态封面 `coverFallback`（`/hero-assets/…`，
- * 11 张都在）；后端真做出封面生成后，把下面 `var src=` 的候选次序换回来。
+ * `coverImage` 指向**后端生成的** `/covers/<slug>-cover.png`（`ProblemCoverController` 落盘）。
+ * ⚠ 该控制器至今不存在 ⇒ 这些请求**恒 404**：`onerror` 兜住了视觉，代价是每张卡白打一次
+ * 请求、后端日志被它们刷满（真故障会被淹没）。故当前**优先取本地静态封面** `coverFallback`
+ * （`/hero-assets/…`，11 张都在）；后端真做出封面生成后，把下面 `var src=` 的候选次序换回来。
  *
- * 两者都没有才落在内联 SVG 图标上，不这么兜的话任何一张缺失就是碎图。
+ * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张缺失就是碎图。
  */
 export function pcardHTML(p){
   var cover;
@@ -448,7 +452,7 @@ export function pickFile(scope,kind){
     if(fs&&fs.length){
       var names=[]; for(var i=0;i<fs.length;i++) names.push(fs[i].name);
       /* ~接入改动：真的把文件交出去（校验 + 暂存，开题或在工作台里选完即上传）。
-         原型这里是把文件名写进输入框冒充「已上传」，文件读完就丢，这次换掉 */
+         原型这里是把文件名写进输入框冒充「已上传」，文件读完就丢 —— 这次换掉 */
       attachPick(scope,fs,names,kind||'data');
     }
   };
@@ -459,8 +463,8 @@ export function sendFromHome(){
   /* ~接入改动：只传了题目文件也算「可以开始演易」*/
   var paper=attachProblemTitle('home');
   if(!v&&!paper){ toast('请先在输入框写下题目，或点「上传题目」把题目文件传上来'); return; }
-  /* ~接入改动（2026-10-14）：跟 analysisRef 同一判据的准入闸 —— 题面太短又没有题目文件就
-     拦下，别开出一条注定跑不动的任务（对话区连一句话都发不出去）。 */
+  /* ~接入改动（2026-10-14）：与 analysisRef 同一判据的准入闸 —— 题面太短又没有
+     题目文件就拦下，别开出一条注定跑不动的任务（对话区连一句话都发不出去）。 */
   var H=getAnalysisHooks();
   var ref=(H&&H.resolveCase)?H.resolveCase('', v||paper, false, attachHasProblem('home')):null;
   if(!ref){ toast('这道题还开不了工：把题干写全一点（不少于 20 字），或传一份题目文件'); return; }
@@ -761,15 +765,15 @@ export let BOOK_CUR = BOOK;
 
 export function renderDetailPanels(p){
   var managed=outsourcedCase(p.id);
-  /* 空态卡片。必须用浅色 .case-empty：原来用的 .stage-empty 是深色动画台的样式
-     （color:#fff + position:absolute;inset:0），放进白色 .card 里会白字白底，还整块脱离文档流，
-     卡片塌成一条 40px 白条，用户看到的就是「案例内容一片空白」。
-     2026-10 实测（占位矩形落在 0,0,1418,802，等于整个视口）后改掉。 */
+  /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
+     样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
+     且整块脱离文档流，卡片塌成一条 40px 白条：用户看到的就是「案例内容一片空白」。
+     2026-10-16 实测（占位矩形落在 0,0,1418,802＝整个视口）后改掉。 */
   var missingCard=function(title,hint){
     return '<div class="card"><div class="card-b"><div class="case-empty"><b>'+esc(title)+'</b><span>'+esc(hint)+'</span></div></div></div>';
   };
-  /* 案例库没取到东西时把真实原因写进空态，否则 401 / 404 / 超时在前端长得一模一样，全是
-     「什么都没有」（stores/outsourcedCases.ts 的 error 此前无人读）。 */
+  /* 案例库没取到东西时，把真实原因写进空态 —— 否则 401 / 404 / 超时在前端
+     长得一模一样，全是「什么都没有」（stores/outsourcedCases.ts 的 error 此前无人读）。 */
   var loadErr=outsourcedCaseError();
   if(!managed){
     var empty=loadErr
@@ -896,8 +900,8 @@ export function jumpBook(i){
 }
 
 /* ── 外包案例「实训指导书」：与内置样例（.book/.toc/.doc）同构的排版 ──
-   原 managed 路径把指导书整体塞进 iframe（无大纲、无下载、尺寸不对），这里改成解析正文章节
-   生成左侧目录、点击定位、下载按钮，与《微网…》那套样例一致。 */
+   原 managed 路径把指导书整体塞进 iframe（无大纲 / 无下载 / 尺寸不对），
+   这里改为解析正文章节生成左侧目录 + 点击定位 + 下载按钮，与《微网…》样例一致。 */
 var _guideSpy=null;
 function parseManagedFiles(json,fallbackName,fallbackText){
   try{var parsed=JSON.parse(json||'[]');if(Array.isArray(parsed)&&parsed.length)return parsed;}
@@ -1957,8 +1961,8 @@ export let ART ={
 export function AR(type,title,sub,k){ return {type:type,title:title,sub:sub,k:k}; }
 
 /* ---------- 演示按流程逐步生成 ----------
-   走到哪一步才生成哪一步的演示，没走到的步骤不出现在列表里。
-   ANIM_BANK 记录已生成的演示，点列表即可回看。
+   走到哪一步，才生成哪一步的演示；未走到的步骤不出现在列表里。
+   ANIM_BANK 记录"已生成"的演示，点击列表即可回看。
    ---------------------------------------- */
 /* ANIM_FULL = true 表示正在看"平台已完赛案例"（5 张全部可看）；
    进入工作台后被置 false，此后只有 ANIM_BANK 里登记过的才出现在列表里 */
@@ -2225,9 +2229,9 @@ export function renderAfsTabs(cur){
 document.addEventListener('keydown',function(e){
   if((e.key==='Escape'||e.key==='Esc')&&AFS_K!==null) closeAnimFs();
 });
-/* 演示列表：没走到的步骤不列出来。
-   详情页（ANIM_FULL=true，看平台已完赛案例）列出 5 张全部；
-   工作台会话只列已经登记进 ANIM_BANK 的演示。 */
+/* 演示列表：未走到的步骤**不出现在列表里**。
+   详情页（ANIM_FULL=true，看平台已完赛案例）→ 5 张全部列出；
+   工作台会话 → 只列出已经登记进 ANIM_BANK 的演示。 */
 export function animDone(k){
   if(ANIM_FULL) return true;
   for(var i=0;i<ANIM_BANK.length;i++) if(ANIM_BANK[i].k===k) return true;
@@ -2278,10 +2282,10 @@ export let IC_FILE ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none"
 export let IC_EDIT ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>';
 
 /* ---------------- 引擎：一次一条，由用户驱动 ----------------
-   两层分析：全局分析（演示一）→ 各问题分析（每问一张演示）
-   然后是代码生成、当前页面运行、显示输出或报错、结果解读，再由用户判定走向
-   用户可跳过当前步，也可点顶部进度条回退重做
-   每一步结束后，AI 都会明确说出下一步做什么
+   ① 两层分析：全局分析（演示一）→ 各问题分析（每问一张演示）
+   ② 代码生成 → 当前页面运行 → 显示输出或报错 → 结果解读 → 用户判定走向
+   ③ 用户可跳过当前步，也可点顶部进度条回退重做
+   ④ 每一步结束后，AI 都会明确说出"下一步做什么"
    ------------------------------------------------------------ */
 export let qi =0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0;
 export let FLOW_GATE =null, FLOW_HISTORY=[], FLOW_PREFS={}, FLOW_PAUSED=false, FLOW_PAUSE_PHASE=null, SELECTED_PICK=null;
@@ -2302,7 +2306,6 @@ export let PHASE_LABEL ={
   lab:'等待：在当前页面运行代码',
   adjust:'等待：你描述遇到的问题',
   needPaper:'等待：生成论文初稿',
-  needNext:'等待：说「开始下一题」我就往下走',
   done:'全部完成'
 };
 export function setPhase(p){
@@ -2445,10 +2448,10 @@ export function startWork(title,fromDetail){
   realChannelsReset();
   /* ~接入改动：有真实通道的题目先读题再走流程；其余题目行为不变。
      动画在后台生成（不阻塞对话），进度在右下角小浮窗里 */
-  /* ~接入改动（2026-10-12）：进工作台只发一条 run（智能体全权驱动）。过去 cb 里还要接着走
-     （全局分析 / 题意确认 / 逐问分析）那套脚本，现在没了：分析、四问、论文全由智能体自己
-     推进，前端只画事件流与产物卡。 */
-  /* ~接入改动（2026-10-13）：动画通道与解答一起叫起来 —— 原来挂在
+  /* ~接入改动（2026-10-12）：进工作台只发**一条** run（智能体全权驱动）。
+     过去这里 cb 里还要接着走（全局分析 / 题意确认 / 逐问分析）那套脚本，
+     现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。 */
+  /* ~接入改动（2026-10-13）：动画通道与解答**一起**叫起来 —— 原来挂在
      analysisBoot 的 cb 里，那是「分析跑完才接动画」，与用户定版的「解答开跑
      就在后台跑动画」相反。analysisFromDetail 要先记下：animationBoot 取题面
      用的是这个模块变量，analysisBoot 自己也会再设一遍（同一个值，无害）。 */
@@ -2775,16 +2778,17 @@ export function initPrototype(){
 }
 
 /* ⚠️ 这个 bridge 是模板字符串（反引号是它的结束符）：
- *    - 代码里要写反引号必须转义，注释里干脆别写 —— 顺手写一个就会把模板截断，报的是
- *      「Unexpected identifier」这种对不上号的语法错
- *    - 内联处理器里不要写转义单引号，会被提前解义成 ' 而生成坏代码；参数走 data-*
+ *    - 代码里要写反引号必须转义成 \`，注释里干脆别写 —— 顺手写一个就会把
+ *      模板截断，报的是「Unexpected identifier」这种对不上号的语法错
+ *    - 内联处理器里不要写 \' ，会被提前解义成 ' 而生成坏代码；参数走 data-*
  * ==================================================================
    迁移桥接层（非原型原码，本次新增）
    ================================================================== */
 
-/** 演示模块已外置成 public/cases/<protoId>/anims/mod-N.html，改用 iframe 挂载，CSS 与全局
- *  变量天然隔离（原型当年是靠 Shadow DOM + 代理 document 达到同样效果）。不再用 Shadow DOM
- *  是因为外置成独立页面后浏览器本身就隔离了，再套一层只会让 F12 排查变难。 */
+/** 演示模块已外置成 public/cases/<protoId>/anims/mod-N.html → 改用 iframe 挂载，
+ *  CSS 与全局变量天然隔离（原型当年是靠 Shadow DOM + 代理 document 达到同样效果）。
+ *  为什么不用原来的 Shadow DOM 方案：外置成独立页面后浏览器本身就提供了隔离，
+ *  再套一层 Shadow DOM 只会让「按 F12 排查」变难。 */
 export function mountAnim(k) {
   unmountAnim()
   const holder = $('afs-stage')
@@ -2802,13 +2806,13 @@ export function mountAnim(k) {
 
 /* ── 沙箱衔接（非原型原码，本次新增）─────────────────────────────────────
 
-   对话里代码生成好之后，用户可以选择把它丢进真沙箱去跑，跑完的产物再回到这条对话里。这两
-   件事原型都没有，所以放在桥接层，规则跟上面一致：按钮跟原型其它按钮一样走 inline onclick，
-   必须挂到 window；跳转不在这里做（core 不认识路由），通过 hooks 交给接入方；去程回程的凭据
-   格式见 data/runHandoff.ts。
-
-   下面刻意不写内联处理器里的引号（让按钮从 data-* 读参数），因为这个 bridge 本身是模板字符串，
-   转义引号会被提前解义而生成出坏代码。 */
+   对话里代码生成好之后，用户可以选择把它丢进真沙箱去跑；跑完的产物再回到
+   这条对话里。这两件事原型都没有，所以放在桥接层，规则与上面一致：
+     - 按钮跟原型其它按钮一样走 inline onclick → 必须挂到 window（见下）
+     - 跳转不在这里做 —— core 不认识路由，通过 hooks 交给接入方
+     - 去程/回程的凭据格式见 data/runHandoff.ts
+   注意：下面刻意不写内联处理器里的引号（让按钮从 data-* 读参数），
+   因为这个 bridge 本身是模板字符串，写 \' 会被提前解成 ' 而生成出坏代码。 */
 
 /** 「进入沙箱运行」按钮 —— 这道题在沙箱里没有环境时返回空串，按钮不出现 */
 export function sandboxRunBtn(qn) {
@@ -2848,12 +2852,13 @@ export function pushSandboxResult(rcp) {
 
 /* ── 真实分析通道（非原型原码，本轮新增）─────────────────────────────────
 
-   把 2026 国赛 C 题那条「分析 → 候选模型」从写死的剧本换成智能体实时生成。三条规矩：内置
-   剧本一行不改，取不到真实内容时原样走它（它是永久兜底）；页内标注来源，真实和内置要看得出来，
-   别把生成内容说成预设内容；只在这一层动手，core 段里的原型逻辑仍逐字未改（除几处标了
-   「~接入改动」的开口）。
+   把 2026 国赛 C 题那条「分析 → 候选模型」从**写死的剧本**换成**智能体实时生成**。
+   三道纪律：
+     - 内置剧本一行不改：取不到真实内容时原样走它，它是永久的兜底
+     - 页内标注来源：真实 / 内置要看得出来，不把生成内容说成预设内容
+     - 只在这一层动手：core 段里的原型逻辑仍逐字未改（除几处标了「~接入改动」的开口）
 
-   跟沙箱那套的分工：沙箱解决「怎么跑代码」，这里解决「分析和候选从哪来」。 */
+   与沙箱那套的区别：沙箱解决「怎么跑代码」，这里解决「分析和候选从哪来」。 */
 
 /** 四问的中文序号，用来拼「问题一」这种说法 */
 function analysisCnAt(i){ return (QUIZ[i]&&QUIZ[i].cn)||String(i+1); }
@@ -2923,15 +2928,16 @@ function analysisAttachNote(ref){
 }
 
 /**
- * 读题气泡的头部：标题 + 附件口径 + 进度 + 跳出口。
+ * 读题气泡的**头部**：标题 + 附件口径 + 进度 + 跳出口。
  *
- * 实时对话区不在这里，它由旁边那个 .lv-stream div 单独承载。拆成两个兄弟节点是因为头部每
- * 700ms 整体重写一次（进度在变），实时区若在这个字符串里，每重写一次就把智能体刚画上去的
- * 思考、工具块冲掉一次。
+ * ⚠️ **实时对话区不在这里** —— 它由旁边那个 .lv-stream div 单独承载。
+ * 为什么拆成两个兄弟节点：头部每隔 700ms 整体重写一次（进度在变），如果实时区
+ * 也在这个字符串里，每重写一次就把智能体刚画上去的思考/工具块冲掉一次。
  *
- * 进度行里也不带秒数（2026-10-13 改）：analysisHeadHTML 只出模具，.an-meter 是空的，秒数由
- * paintText 走 textContent 补。头部每 700ms 重写一次，秒数每秒都在变，留在字符串里等值守卫
- * 就永远不成立，头部连同「跳过等待」按钮每秒被重建一次，按钮的监听器随即失效。
+ * ⚠️ **进度行里不带秒数**（2026-10-13 改）：analysisHeadHTML 现在只出**模具**，
+ * .an-meter 是空的，秒数由 paintText 走 textContent 补。原因：头部每 700ms
+ * 重写一次，而秒数每秒都在变 —— 秒数留在字符串里，等值守卫就永远不成立，
+ * 头部连同里面的「跳过等待」按钮每秒被重建一次（按钮的监听器随即失效）。
  */
 function analysisHeadHTML(ref){
   return '<h4>正在读题并生成分析</h4>'+
@@ -2950,10 +2956,10 @@ function analysisMeterText(){
 }
 
 /**
- * 只改文本节点，不重建 DOM。
+ * 只改文本节点，**不重建 DOM**。
  *
- * 秒数这类「每秒都在变、结构没变」的内容走这里：整块 innerHTML 重写会把子节点全换掉（转圈
- * 动画重头转、按钮监听器失效），textContent 是原地更新。
+ * 秒数这类「每秒都在变、但结构没变」的内容走这里：整块 innerHTML 重写会把
+ * 子节点全部换掉（转圈动画重头转、按钮监听器失效），而 textContent 是原地更新。
  */
 function paintText(root,sel,text){
   if(!root) return;
@@ -2962,8 +2968,8 @@ function paintText(root,sel,text){
 }
 
 /**
- * 头部只重写模具、不重写进度：模具与时间无关，只有工具调用次数、最近工具、附件口径、状态
- * 这些真变了的时候才动 DOM。
+ * 头部只重写模具、不重写进度：模具与时间无关 ⇒ 只有「工具调用次数 / 最近工具 /
+ * 附件口径 / 状态」这些**真变了**的时候才动 DOM。
  */
 function syncHead(el,ref){
   if(!el) return;
@@ -2983,12 +2989,14 @@ function liveBoxHTML(){ return '<div class="lv-stream"></div>'; }
 /* ==================================================================
    产物卡（Step3，2026-10-09）
 
-   跑完分析后往对话区追一张「智能体产物」卡，列出本会话 + 全部子会话 artifacts/ 下的全部
-   文件，点一张进右侧抽屉看文本。（2026-10-20 起宿主搬到右栏，见 railArtHost）
+   跑完分析后往对话区追一张「智能体产物」卡：列出本会话 + 全部子会话
+   artifacts/ 下的**全部**文件（先不过滤），点一张进右侧抽屉看文本。
 
-   两条不能破的：不写内联 onclick（bridge 是模板字符串，内联处理器里的引号会在生成期被提前
-   解义），参数一律走 data-* 加事件委托；事件委托挂在外层容器上，卡片墙是整块 innerHTML
-   重画的（点一次刷新就重画一次），绑在卡片上的监听器会随节点一起消失。
+   两个纪律：
+     · **不写内联 onclick**（bridge 是模板字符串，内联处理器里的引号会在生成期
+       被提前解义），参数一律走 data-* + 事件委托；
+     · **事件委托挂在外层容器上**：卡片墙是整块 innerHTML 重画的（点一次「刷新」
+       就重画一次），直接绑在卡片上的监听器会随节点一起消失，挂容器不会。
    ================================================================== */
 
 /** 产物卡的容器（内部由 analysis 模块整块重画） */
@@ -3010,13 +3018,7 @@ function bindArtifactCard(box,H,caseId){
 }
 
 /**
- * 产物清单挂到右栏「产物」里（2026-10-20 用户改判，原先画在对话区）。
- *
- * 搬走的理由很实在：几十行文件清单戳在对话中间，往下问一次就得滚过一遍。
- * 用户原话是「对话里别显示产物，放到右边去」。
- *
- * 刷新时机没变：跑完这一次刷一遍，其余靠用户点刷新，不轮询。
- */
+/** 产物区 */
 function artifactCardBoot(caseId){
   var H=getAnalysisHooks();
   if(!H||!H.artifactMount) return;
@@ -3039,14 +3041,14 @@ function artifactCardBoot(caseId){
 }
 
 /* ==================================================================
-   分析报告卡（P2，2026-10-09）
+   分析报告卡
 
-   「以 docx 为主，动画以 html」：分析跑完后把产物里的分析主稿整理成 Word 交到对话区（挑文件、
-   调后端导出、下载都在 analysis 模块里）。动画产物本身就是 HTML，浏览器能直接跑，不进这条
-   路径。
+   「以 docx 为主，动画以 html」：分析跑完后，把产物里的分析主稿整理成 Word
+   交到对话区（挑文件 + 调后端导出 + 下载全在 analysis 模块里）。动画产物是
+   HTML，本来就能在浏览器里直接跑，不进这条路径。
 
-   跟产物卡同构，但各占一条气泡：产物卡是清单，报告卡是这一份成品，混在一起用户分不清哪个
-   能直接交出去。
+   与产物卡同构，刻意**各占一条气泡**：产物卡是「清单」，报告卡是「这一份成品」，
+   混在一起用户分不清哪个是能直接交出去的东西。
    ================================================================== */
 
 /** 报告卡的容器（内部由 analysis 模块整块重画） */
@@ -3088,12 +3090,7 @@ function reportCardBoot(caseId){
 }
 
 /**
- * 运行结束后把气泡定格成一条运行记录。
- *
- * 早先这里直接 el.remove()：这条通道把等待气泡当纯进度条，跑完就删。但需求是要「把平台那边
- * 的对话内容留在站点对话里」，一删，智能体刚说的话、刚跑的工具就全没了。现在只在真收到过
- * 事件时定格，其余情形（刷新后直接接回产物、压根没跑 run）照旧删掉，不给对话区留空壳。
- *
+ * 运行结束后把气泡**定格**成一条运行记录。
  * @returns true = 已定格；false = 已删除
  */
 function sealRunBubble(el,liveBox,H){
@@ -3114,14 +3111,7 @@ function sealRunBubble(el,liveBox,H){
 }
 
 /* ==================================================================
-   智能滚动（2026-10-09）
-
-   读题气泡每 700ms 重画一次进度，早先那里无条件 scrollBottom()，于是智能体一边输出、用户
-   一边被拽回底部，前面的内容根本看不了。现在改成「粘底才跟随」：本来贴着底部才跟着走，往上
-   翻过就停手，用户自己滑回底部后自动恢复。
-
-   判据只看 scrollTop 有没有变小（用户往上滚）。不用「距底部多少像素」判，是因为内容变高同样
-   会触发 scroll 事件，那不是用户操作，算进去会让跟随莫名其妙关掉。
+   智能滚动
    ================================================================== */
 function stickEl(){
   var st=$('stream');
@@ -3146,17 +3136,8 @@ function scrollBottomIfStick(){
   st.__smyyTop=st.scrollTop;
 }
 
-/* ==================================================================
-   闸门卡片（HITL，2026-10-09）
-
-   平台的 ui_form_advanced / ui_gate 是 external 工具：模型一调，run 就挂起等人填表。表单形状
-   由 analysis 模块解析成 GateSpec（平铺字段描述），这里只负责画成卡片、把用户填的值送回挂起
-   的那条 run。填完按同一 (threadId, runId) 续跑，所以对话区里仍是同一条气泡。
-
-   不写内联 onclick（bridge 是模板字符串，引号会被提前解义），一律 data-* 加
-   addEventListener。提交或取消后卡片留在对话里当记录（加 .done），不再被 700ms 轮询重画掉。
-   ================================================================== */
-
+/*
+   闸门卡片
 /** 字段初始值 → 文本 */
 function gateInitText(f){
   var v=f&&f.initialValue;
@@ -3173,13 +3154,8 @@ function gateInitChecked(f,option){
 
 /**
  * 一个字段的 HTML。所有控件都带 data-key，提交时按它取值。
- *
- * 第二参 gateId 是所属卡片的 id（interruptId），只有单选组用得上：同组 radio 必须同名才互斥，
- * 而 data-key 不是 name，浏览器不认。少了这一层，单选组就变成「三个都能点亮」
- * （2026-10-13 用户报障）。名字带上卡片 id，页面上同时有多张卡也不会串台。
- *
- * 注意本函数整段位于生成器的模板字符串里：注释和字符串里一律不能出现反引号，否则模板串会被
- * 提前截断（写这段时踩过一次）。
+ * ⚠ 本函数整段位于生成器的**模板字符串**里：注释与字符串里一律不能出现反引号，
+ *   否则模板串会被提前截断（写这段时踩过一次）。
  */
 function gateFieldHTML(f,gateId){
   var head='<span>'+esc(f.label||f.key)+(f.required?'<em>*</em>':'')+'</span>';
@@ -3270,23 +3246,15 @@ function gateMissing(card){
   return '';
 }
 
-/* ── 提交回执（2026-10 手改产物）──────────────────────────────────────────
-   病根：闸门卡片的「已提交」早先是同步写上去的，点下去就定格，后端成没成、甚至有没有发出去
-   （重建闸门拿不到 runId 时会提前 bail，一个请求都不发）界面上完全看不出来。用户报的就是
-   「前端确定闸门之后，后端接收不到」：右栏写着「已提交，智能体继续处理…」，后端零请求、零日志。
-
-   现在改成三态：提交中（禁用按钮）→ 回执 ok 才定格 / 回执失败就如实报错并把卡片恢复成可
-   交互，用户能当场重试。回执只代表「后端受理了没有」，收产物那十几分钟不归它管，那一段受理
-   后卡片就该定格。 */
-
+/* ── 提交回执───────────────────────────────────────
 /** 这张卡还在跟用户对话（提交中 / 刚失败）—— 轮询不许把它收掉，见 syncGate 的判据 */
 function gateSticky(card){
   return card.getAttribute('data-busy')==='1'||card.classList.contains('fail');
 }
 
 /**
- * 把一张卡从右栏整块摘掉（连 `.rail-gate-card` 外壳一起）。
- * 只 remove 内层 `.gate-card` 会留下一串空壳，右栏越换越多、徽标数跟着虚高。
+ * 把一张卡从右栏**整块**摘掉（连 `.rail-gate-card` 外壳一起）。
+ * 只 remove 内层 `.gate-card` 会留下一串空壳：右栏越换越多、徽标数跟着虚高。
  */
 function dropGateCard(card){
   var wrap=(card&&card.closest)?card.closest('.rail-gate-card'):null;
@@ -3303,10 +3271,10 @@ function gateBusy(card,note){
 }
 
 /**
- * 等一次提交或取消的回执，再决定卡片是定格还是报错。
+ * 等一次提交/取消的回执，再决定卡片是定格还是报错。
  *
- * 钩子没实现（单独跑原型、脚本里没有 Vue 外壳）时可能拿到 undefined，按「受理了」处理：
- * 本地 resolve 那条老路没有失败可言，不能把正常收尾打成失败。
+ * 钩子没实现（单独跑原型、脚本里没有 Vue 外壳）时可能拿到 undefined —— 按
+ * 「受理了」处理：本地 resolve 那条老路没有失败可言，不能把正常收尾打成失败。
  */
 function gateSettle(card,p,okNote){
   if(!p||typeof p.then!=='function'){ gateFreeze(card,okNote); return; }
@@ -3319,10 +3287,10 @@ function gateSettle(card,p,okNote){
 }
 
 /**
- * 提交失败：卡片不定格，恢复成可交互，把原因摊在卡片上。
+ * 提交失败：卡片**不定格**、恢复成可交互，把原因摊在卡片上。
  *
- * 恢复可交互是关键。这次失败多半是「这条会话上还挂着别的未决中断」这类能当场重试的情形，
- * 把卡片锁死等于逼用户刷新整页。
+ * 恢复可交互是关键 —— 这次失败多半是「这条会话上还挂着别的未决中断」这类可以
+ * 当场重试的情形，把卡片锁死等于逼用户刷新整页。
  */
 function gateFail(card,reason){
   card.removeAttribute('data-busy');
@@ -3349,8 +3317,8 @@ function gateFreeze(card,note){
   card.removeAttribute('data-busy');
   var old=card.querySelector('.gate-note');
   if(old) old.textContent=note;
-  /* 2026-10-20：定格这一刻把「问了什么 / 选了什么」抄进闸门记录。
-     新闸门一来 dropGateCard 就把这张卡顶掉了，不抄一份用户再想看就没有了 */
+  /* 2026-10-20：定格这一刻把「问了什么 / 选了什么」抄进闸门记录 ——
+     新闸门一到这张卡会被 dropGateCard 顶掉，不抄下来用户就再也看不到它了 */
   gateHistPush(card,note);
   /* ~接入改动（2026-10-12）：右栏那张卡片跟着定格成「已确认」，并从待办数里划掉 */
   railGateDecide(null,card);
@@ -3402,11 +3370,12 @@ function bindGateCard(card,g,H){
   card.addEventListener('click',function(ev){
     var t=ev.target;
     if(!t||!t.tagName) return;
-    /* 单选组：再点一次已选中的那项就撤选（原生 radio 给不了「都不选」这个状态，用户
-       2026-10-13 报「选项选错了退不回去」）。preventDefault 是必须的，不压住默认动作，
-       checked 会立刻被设回 true。两处防抖：点 label 里的文字时浏览器会把这次点击再转发给
-       input，同一串点击里第二次进来直接压住（__optGuard 认的是整个 label）；撤选后本组选中值
-       要同步清空，否则下次想再点亮这一项会被当成「又点了已选中项」。 */
+    /* 单选组：再点一次已选中的那项 = 撤销这一选（原生 radio 给不了「都不选」这个状态，
+       用户 2026-10-13 报「选项选错了退不回去」）。preventDefault 是必须的 ——
+       不压住默认动作，checked 会立刻被设回 true。
+       两处防抖：① 点 label 里的文字时浏览器会把这次点击再转发给 input，同一串
+       点击里第二次进来直接压住（__optGuard 认的是那整个 label）；② 撤选后本组
+       选中值要同步清空，否则下次想再点亮这一项会被当成「又点了已选中项」。 */
     var lab=t.closest?t.closest('.gate-opt'):null;
     if(lab){
       var inp=lab.querySelector('input');
@@ -3414,10 +3383,10 @@ function bindGateCard(card,g,H){
         var key=inp.getAttribute('data-key')||'';
         if(card.__optGuard===lab){ ev.preventDefault(); return; }
         if(card.__pick[key]===inp.value){
-          /* 撤选要做两遍：radio 的勾选由浏览器默认动作完成，而点圆点本身时 Chrome 在 click
-             之前就把 checked 设好了，preventDefault 压不住那一步（实测：handler 里明明设了
-             false，事件跑完它又是 true）。所以除了当场撤销，再在下一个 tick（默认动作已完成）
-             撤一次，两种时序都覆盖到。 */
+          /* 撤选要**做两遍**：radio 的勾选由浏览器的默认动作完成，而「点圆点本身」时
+             Chrome 在 click 之前就把 checked 设好了，preventDefault 压不住那一步 ——
+             实测点圆点：handler 里明明设了 false，事件跑完它又是 true。所以除了当场
+             撤销，再在下一个 tick（默认动作已完成）撤一次，两种时序都覆盖到。 */
           var undo=function(){ inp.checked=false; paintGateOpts(card,key); };
           ev.preventDefault();
           undo();
@@ -3440,21 +3409,21 @@ function bindGateCard(card,g,H){
     var missing=gateMissing(card);
     if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
     var values=gateReadValues(card);
-    /* 手改产物：先报「提交中」，拿到回执再定格。早先是同步 gateFreeze('已提交…')，后端那边
-       失败（哪怕一个请求都没发出去，比如重建闸门拿不到 runId 就提前 bail）卡片也照样写着
-       「已提交」，用户零线索。生成器崩在 build-port.mjs 的「live is not defined」，改不进规则，
-       见 topics/smyy-原型与沙箱.md。 */
+    /* ~手改产物（2026-10-16，生成器崩在 build-port.mjs 3057「live is not defined」，
+       改不进规则，见 topics/smyy-原型与沙箱.md）：先报「提交中」，拿到回执再定格。
+       早先是同步 gateFreeze('已提交…') —— 后端那边失败（哪怕一个请求都没发出去，
+       例如重建闸门拿不到 runId 就提前 bail）卡片也照样写着「已提交」，用户零线索。 */
     gateBusy(card,'提交中…');
     gateSettle(card,H.gateSubmit(values),'已提交，智能体继续处理…');
   });
 }
 
 /**
- * 对账式挂闸门：每 700ms 看一眼这条气泡所属的那次 run 有没有挂起的闸门。有就画卡（同一张已
- * 画过就跳过），没有就把还没提交过的卡片收掉。
+ * 对账式挂闸门：每 700ms 看一眼「这条气泡所属的那次 run 有没有挂起的闸门」。
+ * 有就画卡（已画过同一张就跳过），没有就把还没提交过的卡片收掉。
  *
- * 2026-10-12 改道：卡片落到右栏闸门区（railGateHost()），对话流里不再出现。右栏不在（单跑
- * 原型、脚本，没有 Vue 外壳）时回退老路径，挂进等待气泡。
+ * 2026-10-12 改道：卡片落到**右栏闸门区**（railGateHost()），对话流里不再出现。
+ * 右栏不在（单跑原型 / 脚本，没有 Vue 外壳）时回退老路径 —— 挂进等待气泡。
  */
 function syncGate(host,H){
   var rail=railGateHost();
@@ -3471,10 +3440,10 @@ function syncGate(host,H){
      用户点完提交、卡片凭空消失，成功失败都看不出来。故 in-flight / 失败两种卡另判。 */
   /* 提交在途（data-busy）的卡谁也别动 —— 回执还没回来，挪走等于把结果藏了 */
   if(box&&box.getAttribute('data-busy')==='1') return;
-  /* 定格卡（已提交 / 已取消）与刚失败的卡，只在这张就是当前闸门（或压根没闸门）时才留着当
-     记录。早先定格卡是无条件 return，提交过一次右栏那张卡就锁死在那儿、按钮也禁用了，后面
-     所有新闸门都画不出来：智能体说「已重渲染，等你提交」，用户看到一张点不动的旧卡
-     （报的就是「没有反应」）。 */
+  /* 定格卡（已提交/已取消）与刚失败的卡，**只在这张就是当前闸门（或压根没闸门）时**
+     才留着当记录。早先定格卡是无条件 return —— 提交过一次，右栏那张卡就锁死在那儿
+     （按钮也禁用了），后面所有新闸门都画不出来：智能体说「已重渲染，等你提交」，
+     用户看到的是一张点不动的旧卡（报的就是「没有反应」）。 */
   if(box&&gateSticky(box)&&(!g||same)) return;
   if(box&&box.getAttribute('data-locked')==='1'&&(!g||same)) return;
   if(!g){ if(box) dropGateCard(box); railGateBadge(); return; }
@@ -3488,8 +3457,8 @@ function syncGate(host,H){
     rail.appendChild(wrap);
     rail.scrollTop=rail.scrollHeight;
   }else if(host){
-    /* 回退老路径：挂进气泡的内容流（.txt），不能挂在 .msg 上 —— 那个是
-       flex 行（头像 + 气泡），挂上去卡片会跑到气泡右边去。
+    /* 回退老路径：挂进气泡的**内容流**（.txt），不能挂在 .msg 上 —— 那个是
+       flex 行（头像 + 气泡），挂上去卡片会跑到气泡**右边**去。
        两处都没有（比如还没切到工作台）就什么都不挂 —— 早先直接 appendChild 会抛
        TypeError，把 700ms 的轮询整条打断。 */
     (host.querySelector('.txt')||host).appendChild(card);
@@ -3499,12 +3468,12 @@ function syncGate(host,H){
   scrollBottomIfStick();
 }
 
-/* 手改产物（2026-10-19）：闸门重绘的第二个驱动源。
+/* ~手改产物（2026-10-19）：闸门重绘的第二个驱动源。
  *
- * 原先右栏闸门只由那条分析气泡的 700ms 定时器画（finish 里会 clearInterval）：status 一变
- * done/failed 它就把自己清掉，之后再重建出来的闸门没有任何东西会把它画出来 —— 用户看到右栏
- * 还是上一张卡。这一条与气泡无关，进页面起一次就常驻；syncGate 自带 same 判据，两边同时调
- * 也不会重画。 */
+ * 原先右栏闸门只由那条分析气泡的 700ms 定时器画（见 finish 里的 clearInterval）：
+ * status 一变 done/failed 它就把自己清掉，之后再重建出来的闸门**没有任何东西**
+ * 会把它画出来 —— 用户看到右栏还是上一张卡，读作「智能体说重渲染了闸门，我没反应」。
+ * 这一条与气泡无关，进页面起一次就常驻；syncGate 自带 same 判据，两边同时调也不会重画。 */
 var gateTick=null;
 function ensureGateTick(){
   if(gateTick) return;
@@ -3516,17 +3485,7 @@ function ensureGateTick(){
 }
 
 /**
- * 六步进度条：由产物和平台台账往前走（2026-10-14 改）。
- *
- * 上一版（2026-10-12）读的是这条气泡渲染出来的文本：认 `questions/qNN`、认正文里的「问题三」。
- * 那是错的 —— 智能体写一句进度话术「q02-q04 是否跨日 SOC 链」，进度条就跳到「问题四」，而
- * 逐问一个字都还没写。用户原话是「进度条没有链接任务流程，每次对话就会推动一次」。
- *
- * 现在判据换成真东西：产物树（`truth/*`、`questions/q0N/*`、论文稿）加平台台账的「阶段=S…」，
- * 由 analysis 模块在跟随会话时算好（`syncStep`），这里只取数。
- *
- * 两条不变：认不出就不动，没证据时保持原样，不按时间硬推；只前进不后退，倒退会让用户以为
- * 前面干的活白干了。
+ * 六步进度条。
  */
 function syncSteps(){
   var H=getAnalysisHooks();
@@ -3538,8 +3497,8 @@ function syncSteps(){
 /**
  * 进工作台时的读题闸门。
  *
- * 一次 run 覆盖四个问题，所以只在入口等一次，后面每一步读的都是同一份缓存，不会再等第二次。
- * 失败、超时、用户点跳过，都直接放行走内置剧本。
+ * 一次 run 覆盖四个问题，所以只在入口等一次；后面每一步读的都是同一份缓存，
+ * 不会再等第二次。失败 / 超时 / 用户点跳过，都直接放行走内置剧本。
  */
 export function analysisBoot(title,fromDetail,cb){
   analysisFromDetail=!!fromDetail;   /* 后面每一步都要用它决定题面来源 */
@@ -3576,7 +3535,7 @@ export function analysisBoot(title,fromDetail,cb){
        会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
     artifactCardBoot(ref.caseId);
   }
-  /* 事件委托，不绑在按钮节点上（2026-10-13）：头部现在有了等值守卫、不再
+  /* 事件委托，**不绑在按钮节点上**（2026-10-13）：头部现在有了等值守卫、不再
      每秒重建，但状态一变还是可能重写 —— 绑节点上的监听器会随之一并消失。
      挂在外层容器上就与重写无关了。 */
   el.addEventListener('click',function(ev){
@@ -3611,8 +3570,9 @@ export function analysisBoot(title,fromDetail,cb){
           '<p class="src-note">这一步的内容由智能体实时生成，本次没拿到。你可以在下方输入框里追问，或重新发一次题。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }else{
-        /* 2026-10-20 用户报「子问题结束之后没有回应，一直在等」。全局分析跑完这里
-           原先一句不说，气泡收完页面就没动静了，人分不清是还在跑还是轮到他说。 */
+        /* 2026-10-20（用户报「子问题结束之后没有回应，我一直在等」）：全局分析跑完
+           必须**明确交棒**。早先这里什么都不说，气泡一收尾页面上就再没有任何动静，
+           用户不知道「已经做完了、下一步该我说一句」。 */
         pushMsg({who:'ai',html:'<h4>全局分析已完成</h4>'+
           '<p>四问的思路、假设与模型路线都写好了，文件在右侧「产物」里（<b>全局分析</b>）。</p>'+
           '<p class="next">我停在这里等你发话 —— 前端不会自己往下跑：</p>'+
@@ -3641,15 +3601,18 @@ export function analysisLiveBody(type){
 
 /* ── 附件真上传（非原型原码，本轮新增）─────────────────────────────────────
 
-   把首页与工作台那两个「上传」按钮接成真上传。校验与暂存交给 flow（只有它知道 caseId 与
-   会话）；首页入口选完先留着，点「开始演易」时随 start() 传到本题会话；工作台入口题目已经
-   定了，选完当场传。
+   把首页与工作台那两个「上传」按钮接成真上传。分工：
+     -    校验与暂存交给 flow（只有它知道 caseId 与会话）
+     - 首页入口：选完先留着，点「开始演易」时随 start() 传到本题会话
+     - 工作台入口：题目已经定了，选完当场传
 
-   附件条插在 composer 内部（textarea 与工具条之间），看起来就是输入框自带的一排附件。这样
-   不改模板结构，也就不碰原型那 162 个函数依赖的 id。三种状态各自可见：待上传（黄点，文件还
-   只在浏览器里）、上传中（蓝点闪，正在送进会话）、已上传（绿点，智能体读得到）。
+   附件条插在 composer **内部**（textarea 与工具条之间），看起来就是输入框
+   自带的一排附件 —— 不改模板结构，也就不碰原型那 162 个函数依赖的 id。
+   三种状态各自可见：待上传（黄点，文件还只在浏览器里）、上传中（蓝点闪，
+   正在送进会话）、已上传（绿点，智能体读得到）。传完还会 toast 一次。
 
-   内联处理器一律从 data-* 取参数、不写引号（bridge 是模板字符串，转义引号会被提前解义）。 */
+   注意：这里的内联处理器一律从 data-* 取参数、不写引号（bridge 是模板字符串，
+   写 \' 会被提前解义成 ' 而生成出坏代码）。 */
 
 /** 附件条的挂载点：composer 内部、textarea 之后、工具条之前 */
 function attachStripEl(scope,create){
@@ -3850,9 +3813,9 @@ function attachBeginProblem(){
 
 /* ── 题目文件（本轮新增）─────────────────────────────────────────────────
 
-   题面有两个来源：输入框里手写的文字，用户上传的题目文件。后者让「只传文件、一个字不打」
-   也能开跑 —— 题面正文由文件承担，站点只负责把它送进会话，并告诉智能体「题面在这个文件里，
-   先读它」。 */
+   题面有两个来源：输入框里手写的文字，和用户上传的题目文件。后者让
+   「只传文件、一个字不打」也能开跑 —— 题面正文由文件承担，站点只负责
+   把它送进会话，并告诉智能体「题面在这个文件里，先读它」。 */
 
 /** 题目文件的显示名（去掉扩展名）—— 只传了题目文件时，用它当工作台标题 */
 function attachProblemTitle(scope){
@@ -3907,10 +3870,11 @@ function attachLateList(){
 }
 
 /**
- * 刚传的附件没赶上这一轮的实话，外加一个重跑入口。
+ * 刚传的附件没赶上这一轮的实话 + 重跑入口。
  *
- * 这一轮 run 的提示词在进工作台时就发出去了，里面没有这份附件，智能体那一轮确实读不到。
- * 只显示一个绿色的「已上传」，用户会以为它已经看到，所以把话说清楚，并给一个动作补进去。
+ * 这一轮 run 的提示词在进工作台时就发出去了，里面没有这份附件 —— 智能体
+ * 那一轮确实读不到。只显示一个绿色的「已上传」会让用户以为它已经看到，
+ * 所以这里把话说清楚，并给一个动作把它补进去。
  */
 function attachLateNotice(){
   var H=getAnalysisHooks();
@@ -3942,12 +3906,15 @@ function attachRerun(btn){
 
 /* ── S2 真实动画通道（非原型原码，本轮新增）───────────────────────────────
 
-   把「分析 → 可视化演示」从内置演示换成分析动画智能体实时生成：后台生成，不阻塞当前步骤，
-   做成几档登记进 ANIM_BANK，内容用 blob URL 挂 iframe（与全屏层同一隔离口径）。
+   把「分析 → 可视化演示」从**内置演示**换成分析动画智能体实时生成：
+   在后台生成（不阻塞当前步骤），右下角小浮窗报进度；生成完的每一档
+   登记进 ANIM_BANK，内容用 blob URL 挂 iframe（与全屏层同一隔离口径）。
 
-   三条为了不撒谎：接管期间不登记内置演示（regAnims 改走 animRealRegister），免得真实和内置
-   混在一张列表里分不清；失败不说成成功，抽屉里如实写「这一档没有真实产物」；换题或重试时
-   把上一题留下的 blob URL 全部 revoke。 */
+   诚实性三条：
+     - 接管期间**不登记内置演示**（regAnims 改走 animRealRegister），
+       免得真实与内置混在一张列表里分不清；
+     - 失败不说成成功：抽屉里如实写「这一档没有真实产物」；
+     - 换题 / 重试把上一题留下的 blob URL 全部 revoke。 */
 
 var ANIM_REAL_ON=false;         /* 真实动画是否接管（接管期间内置演示让位） */
 var ANIM_REAL_TRIED=false;      /* 这道题是否试过真实通道（区分「没试过」与「试过但失败」） */
@@ -3959,7 +3926,7 @@ var ANIM_POLL_TIMER=null;
 function animRealActive(){ return ANIM_REAL_ON; }
 
 /** 已就绪的真实档位；未就绪返回空数组。
- *  ~后台改动：running 期间也返回已收到的档位 —— 右栏「出到哪档看到哪档」，
+ *  ~后台改动：running 期间也返回**已收到**的档位 —— 右栏「出到哪档看到哪档」，
  *  不用等整条流水线收工（完成判据在通道里，是验收产物落盘）。 */
 function animRealItems(){
   var A=getAnimationHooks();
@@ -4074,18 +4041,18 @@ function animRealDrawerHTML(){
     '</div></div>';
 }
 
-/* 进度浮窗已移除（2026-10-15，按用户要求）
+/* ⛔ 进度浮窗已移除（2026-10-15，按用户要求）
    ─────────────────────────────────────────────────────────────
-   原来右下角有个常驻浮窗（「正在生成分析动画 / 已用时 X 秒 · 已出 N 档 / 动画在后台生成… /
-   先收起」，含一块思考·工具明细实时区）。现在整体去掉，右栏「可视化演示」tab 是唯一的进度
-   出口，浮窗跟它重复。
+   原来右下角有一个常驻浮窗（「正在生成分析动画 / 已用时 X 秒 · 已出 N 档 /
+   动画在后台生成… / 先收起」，含一块思考·工具明细实时区）。现已整体去掉：
+   右栏「可视化演示」tab 是唯一的进度出口，浮窗与之重复。
 
-   连带影响是有意为之：浮窗那块的 `.anf-live` 是动画链路的实时区通道宿主，不建浮窗就不再
-   liveAttach，流式思考、工具明细不再上屏（本来也只画在浮窗里）。产物流转、右栏「出到哪档
-   看到哪档」全部照旧。
+   连带影响（有意为之）：浮窗那块的 `.anf-live` 是动画链路的实时区通道宿主，
+   不建浮窗 ⇒ 不再 liveAttach ⇒ 流式思考/工具明细不再上屏（本来也只画在浮窗里）。
+   产物流转、右栏「出到哪档看到哪档」全部照旧。
 
-   下面的状态轮询必须留着：它不是为浮窗服务的，还担着两个副作用 —— done 时把已收到的档位
-   登记给右栏（animRealRegister），failed 时刷新抽屉。 */
+   下面的状态轮询**必须保留**：它不是为浮窗服务的，还承担两个副作用 ——
+   done 时把已收到的档位登记给右栏（animRealRegister）、failed 时刷新抽屉。 */
 
 /** 动画状态轮询（原 animFloatWatch，已去掉一切浮窗 UI） */
 function animStatusWatch(){
@@ -4108,16 +4075,17 @@ function animStatusWatch(){
 
 /* ── 右栏「演示」面板（2026-10-13 新增）────────────────────────────────────
 
-   动画在后台生成，解答做到哪一步，右栏就出哪一步的演示。面板沿用原型「可视化演示」那套样式
-   （.card + .stage + 档位 chips），常驻右栏第三个 tab；点档位即切，全屏按钮照旧进 .afs 全屏层。
+   动画在后台生成：解答做到哪一步，右栏就出哪一步的演示。面板沿用原型
+   「可视化演示」那套样式（.card + .stage + 档位 chips），常驻右栏第三个 tab；
+   点档位即切，全屏按钮照旧进 .afs 全屏层。
 
-   「跟随解答步骤」用 curStep（renderSteps / syncSteps 写入，0=全局分析、1..4=问题一～四），
-   跟动画档位的 k 是同一套序号（动画助手的产物文件名序号前缀就是步骤号）。自动跟随的取法：
-   优先与解答当前步骤同号的档；动画还没跑到解答进度就退回不超过它的最大号；先行出了后面的档
-   也不留空。
+   「跟随解答步骤」用 curStep（renderSteps / syncSteps 写入，0=全局分析、
+   1..4=问题一～四）—— 与动画档位的 k 是同一套序号（动画助手的产物文件名
+   序号前缀就是步骤号）。自动跟随的取法：优先与解答当前步骤同号的档；
+   动画还没跑到解答进度就退回不超过它的最大号；先行出了后面的档也不留空。
 
-   驱动：onUpdate（档位新增）加 1.2 秒轮询（状态、进度、解答步骤变化）。重画前先对签名，
-   stage 里的 iframe 一重画就重播，能省则省。 */
+   驱动：onUpdate（档位新增）+ 1.2 秒轮询（状态 / 进度 / 解答步骤变化）。
+   重画前先对签名 —— stage 里的 iframe 一重画就重播，能省则省。 */
 
 var ANIM_RAIL_TIMER=null;      /* 面板轮询句柄 */
 var ANIM_RAIL_SIG='';          /* 上次渲染签名 */
@@ -4293,10 +4261,11 @@ function animRailReset(){
 }
 
 /**
- * 解答开跑时由桥接层在后台发起（不等 S1，2026-10-13 定版）。
+ * 解答开跑时由桥接层**在后台**发起（不等 S1 —— 2026-10-13 定版）。
  *
- * 对接的是本会话的分析动画智能体（能力在 skills/mm-2-*）：它自带完整动画流水线，题面直接从
- * 站点请求里拿，与解答共用同一条会话。对话不等它，它每落一档动画，右栏「演示」面板就多一张。
+ * 对接的是本会话的分析动画智能体（能力在 skills/mm-2-*）：它自带完整动画流水线，题面直接从站点
+ * 请求里拿，与解答共用同一条会话。对话不等它；它每落一档动画，右栏
+ * 「演示」面板就多一张（解答做到哪一步，右边就出哪一步的）。
  *
  * reuse 先行：刷新后动画会话里已有产物就直接接回，读到了不重跑。
  */
@@ -4318,12 +4287,12 @@ export function animationBoot(){
 
 /* ── S3 真实代码通道（非原型原码，本轮新增）───────────────────────────────
 
-   把「选定模型 → 代码」从内置剧本代码换成解题代码智能体实时生成：选定后弹等待气泡（可跳过），
-   完成后真实源码包交给抽屉展示。
+   把「选定模型 → 代码」从**内置剧本代码**换成解题代码智能体实时生成：
+   选定后弹等待气泡（可跳过），完成后真实源码包交给抽屉展示。
 
-   跟 S2 的关键差别：智能体的契约是只生成不运行（executed_problem_code:false）。所以页内那个
-   「▶ 运行代码」不给 —— 它打的是内置剧本的输出，挂在真实源码下面等于把示意值说成实算结果。
-   只留「复制 / 下载 / 交给沙箱」。 */
+   与 S2 的关键差别：智能体的契约是**只生成不运行**（executed_problem_code:false）。
+   所以页内那个「▶ 运行代码」不给 —— 它打的是内置剧本的输出，挂在真实源码下面
+   等于把示意值说成实算结果。只留「复制 / 下载 / 交给沙箱」。 */
 
 /** 这道题该用哪份题面（与 S2 同一口径） */
 function codegenRef(){ return analysisRef(state.workTitle,analysisFromDetail); }
@@ -4395,7 +4364,7 @@ export function codeBoot(qi,model,cb){
 
   var el=document.createElement('div');
   el.className='msg ai';
-  /* 实时区是 .txt 的兄弟，不是它的孩子：状态文案（codeWaitHTML）每 700ms
+  /* 实时区是 .txt 的**兄弟**，不是它的孩子：状态文案（codeWaitHTML）每 700ms
      整块重写一次，实时区不能跟着被换掉 —— 事件流状态挂在节点上（live 模块的
      WeakMap），节点一换这轮就只剩最后一次重画之后的明细了。 */
   el.innerHTML='<div class="bubble"><div class="txt">'+codeWaitHTML(qi)+'</div>'+
@@ -4443,28 +4412,9 @@ export function codeBoot(qi,model,cb){
           '<p class="src-note">这一问的源码由解题代码智能体生成，本次没拿到；你可以在下方输入框里追问，或稍后重试。</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }else{
-        /* 2026-10-20 同上：这一问收尾得说清做完了什么、下一句该谁说，再给个点了
-           就走的按钮。原先只有一句「把源码交给沙箱」，看着像流程还在自己往下跑。 */
-        var nextQi=qi+1;
-        var hasNext=nextQi<QUIZ.length;
-        var nextCn=hasNext?analysisCnAt(nextQi):'';
-        var wrap='<h4>问题'+esc(analysisCnAt(qi))+'已完成</h4>'+
-          '<p>这一问的分析、动画与代码都齐了（代码按 <b>'+esc(model.name||'')+'</b> 生成，<b>只生成不运行</b>）。'+
-          '文件在右侧「产物」里，动画在「演示」里。</p>';
-        if(hasNext){
-          wrap+='<p class="next">我停在这里等你发话 —— 说一句就往下走：</p>'+
-            '<div class="quick-row">'+
-            '<button type="button" class="abtn pri" data-quick="开始问题'+esc(nextCn)+'的分析" onclick="sendQuick(this.dataset.quick)">开始问题'+esc(nextCn)+'的分析</button>'+
-            '<button type="button" class="abtn gh" data-quick="先把问题'+esc(analysisCnAt(qi))+'的代码讲一遍" onclick="sendQuick(this.dataset.quick)">先讲讲这一问的代码</button>'+
-            '</div>';
-        }else{
-          wrap+='<p class="next">四问都做完了，我停在这里等你说「生成论文」。</p>'+
-            '<div class="quick-row">'+
-            '<button type="button" class="abtn pri" data-quick="生成论文初稿" onclick="sendQuick(this.dataset.quick)">生成论文初稿</button>'+
-            '</div>';
-        }
-        pushMsg({who:'ai',html:wrap},mkey());
-        setPhase(hasNext?'needNext':'done');
+        pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'的代码已生成</h4>'+
+          '<p>源码包来自解题代码智能体（按 <b>'+esc(model.name||'')+'</b> 生成的这一问），右侧「代码」抽屉里可以看全文、复制、下载。它<b>只生成不运行</b>。</p>'+
+          '<p class="next">下一步：把源码交给沙箱或本地环境去跑。</p>'},mkey());
       }
       finish();
     }
@@ -4555,17 +4505,19 @@ export function realChannelsReset(){
 /* ==================================================================
    工作台任务仓（2026-10-08 新增）
 
-   工作台的状态（state.workTitle / detailId / 对话区 DOM）以前只在内存里，一次刷新、一次 Vite
-   热更新重载就全没了。重载后 applyRoute 会调 go('work')，而 go() 第一行是
-   if(!state.workTitle){ toast(...); return }，于是视图停在首页、地址栏却还挂着 #/work，用户
-   看着就是「聊着聊着跳回首页」。
+   为什么：工作台的状态（state.workTitle / detailId / 对话区 DOM）以前只在内存里，
+   一次刷新、一次 Vite 热更新重载就全没了 —— 重载后 applyRoute 会调 go('work')，
+   而 go() 第一行是 if(!state.workTitle){ toast(...); return }，于是视图停在首页、
+   地址栏却还挂着 #/work，看着就是「聊着聊着跳回首页」。
 
-   这里做两件事：开题时向任务仓登记一条（题面 / 题号 / 是否来自详情页）；对话区按任务分桶，
-   每个任务一个容器，前台那个挂在 #stream-in 里，其余任务的容器留在内存（节点不销毁）。所以
-   切走再切回来两边内容都在，也不会出现「A 的异步回调把消息写进 B 的对话」。
+   这里做两件事：
+     ① 开题时向任务仓登记一条（题面 / 题号 / 是否来自详情页）；
+     ② 对话区**按任务分桶** —— 每个任务一个容器，前台那个挂在 #stream-in 里，
+        其余任务的容器留在内存（节点不销毁）。所以切走再切回来，两边内容都在，
+        也不会出现「A 的异步回调把消息写进 B 的对话」。
 
-   数据落盘在 stores/tasks.ts（Vue 侧）。这里只通过 hooks 问两个问题：「现在前台是哪条任务」
-   「开一条新任务」。core 不认识 localStorage。
+   数据落盘在 stores/tasks.ts（Vue 侧）；这里只通过 hooks 问两个问题：
+   「现在前台是哪条任务」「开一条新任务」。core 不认识 localStorage。
    ================================================================== */
 var WORK_HOSTS={};      /* taskId -> 该任务的对话区容器 */
 var WORK_HOST_ID='';    /* 当前挂在 #stream-in 里的那条任务的 id */
@@ -4642,11 +4594,11 @@ function workSessionBegin(fromDetail){
 }
 
 /**
- * 把一条任务贴回工作台（页面外壳在「返回工作台」或「刷新后落到 #/work」时调）。
+ * 把一条任务贴回工作台（页面外壳在「返回工作台」或「刷新后落到 #/work」时调用）。
  *
- * 只恢复上下文与视图，不重新发起任何 run —— 上一轮跑没跑完由既有产物决定（analysisBoot 那套
- * reuse 依旧管用）。容器还在内存里（同一页面内切走切回）就原样接上，不拿快照覆盖正在跑的
- * 内容；不在（刷新过）才用快照铺回来。
+ * 只恢复上下文与视图，**不重新发起任何 run** —— 上一轮跑没跑完由既有产物决定
+ * （analysisBoot 那套 reuse 依旧管用）。容器还在内存里（同一页面内切走切回）就
+ * 原样接上，不拿快照覆盖正在跑的内容；不在（刷新过）才用快照铺回来。
  */
 function workSessionResume(t){
   if(!t||!t.title) return false;
@@ -4663,7 +4615,7 @@ function workSessionResume(t){
   var host=workHostShow(t.id);
   if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
 
-  /* ~接入改动（2026-10-12）：进度条与附件条是视图级的骨架，只有 startWork() 画过。
+  /* ~接入改动（2026-10-12）：进度条与附件条是**视图级**的骨架，只有 startWork() 画过。
      刷新 / 换任务走的是这一条路，必须补一次 —— 否则顶上那块永远是空的（实测那 67K
      原型 CSS 一直在，丢的就是 #w-steps 与 #attach-strip-work 这两块 DOM）。
      步骤取**本条任务记下的第几步**，不能一律第 0 步 —— 明明停在问题二却高亮
@@ -4675,7 +4627,7 @@ function workSessionResume(t){
   workChromeSync();
 
   /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果摘掉，
-     否则渲染层会把上一条任务的分析贴进这一条的对话里。摘完再试接回本条的
+     否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
      既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
   var H=getAnalysisHooks();
   if(H){
@@ -4685,7 +4637,7 @@ function workSessionResume(t){
   }
 
   /* ~接入改动（2026-10-13）：动画通道同为模块级单例，同一个道理 —— 通道里挂着的
-     若是另一道题的会话，摘掉并接回这一条的既有产物（右栏「演示」面板跟着换）；
+     若是**另一道题**的会话，摘掉并接回这一条的既有产物（右栏「演示」面板跟着换）；
      就是本题（含后台还在跑）则不动，面板原样续着画。 */
   var A2=getAnimationHooks();
   if(A2&&A2.reuse){
@@ -4712,9 +4664,10 @@ function workSessionResume(t){
 
 /** 把原型那一整套全局函数还原到 window。
  *
- *  原型的 HTML 里写的是 inline onclick="go('home')" 这类内联处理器，浏览器只在 window 上找
- *  这些名字。Vue 模板沿用同一套 HTML（行为才能逐字不变），所以函数得回到 window 上。
- *  这也是原型原本的运行时形态，它的函数本来就是全局的。 */
+ *  为什么必须这么做：原型的 HTML 里写的是 inline onclick="go('home')" 这类
+ *  内联处理器，浏览器只在 window 上找这些名字。Vue 模板沿用同一套 HTML
+ *  （这样行为逐字不变），所以函数得回到 window 上。
+ *  这也是原型原本的运行时形态（它的函数本来就是全局的）。 */
 export function installPrototypeGlobals() {
   const w = window as unknown as Record<string, unknown>
   const fns: Record<string, unknown> = {
@@ -4815,28 +4768,27 @@ export function installPrototypeGlobals() {
     'attachRerun': attachRerun,
     'pickProblem': pickProblem,
     'pickData': pickData,
-    'sendQuick': sendQuick,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 86 }
+  w.__smyyPrototype = { installed: true, count: 85 }
 }
 
-export const PROTOTYPE_FN_COUNT = 86
+export const PROTOTYPE_FN_COUNT = 85
 
 /* ── 对话区自由输入（非原型原码）─────────────────────────────────────────
 
-   工作台对话区只有这一个发送口：把用户的一句话原样交给智能体，答案实时画进对话区。前端不做
-   意图粗筛 —— 原来的「流程指令 / 题目相关问答 / 无关话题」分流、规范指令按钮与无关话题答复，
-   已随 utils/analysis/intent.ts 一起删了。是不是指令、要不要推进流程，由智能体按它自己的
-   AGENTS.md 判定。 */
+   工作台对话区只有这一个发送口：把用户的一句话原样交给智能体，答案实时画进对话区。
+   前端**不做意图粗筛** —— 原来的「流程指令 / 题目相关问答 / 无关话题」分流、
+   规范指令按钮与无关话题答复，已随 utils/analysis/intent.ts 一并删除；
+   是不是指令、要不要推进流程，由智能体按它自己的 AGENTS.md 判定。 */
 /**
- * 把用户的一句话交给智能体。工作台对话区唯一的发送口（2026-10-12 重写）。
+ * 把用户的一句话交给智能体 —— 工作台对话区**唯一**的发送口（2026-10-12 重写）。
  *
- * 跟读题气泡同构：留一个 .lv-stream 装事件流、700ms 重画一次；平台真闸门
+ * 与读题气泡同构：留一个 .lv-stream 装事件流、700ms 重画一次；平台真闸门
  * （ui_form_advanced / ui_gate）由 syncGate 挂进这条气泡。
  *
- * 它不推进任何前端流程，前端已经没有流程可推。用户说「继续」，智能体自己知道该继续什么；
- * 用户只是问一句，它就只答一句。
+ * 它**不推进任何前端流程** —— 前端已经没有流程可推了。用户说「继续」，智能体
+ * 自己知道该继续什么；用户只是问一句，它就只答一句。
  */
 export function intentAsk(v){
   var H=getAnalysisHooks();
@@ -4911,18 +4863,18 @@ export function intentAsk(v){
 }
 
 /**
- * 把右栏那张产物卡重拉一次，按签名去重。
+ * 把对话区那张产物卡重拉一次 —— **按签名去重**。
  *
- * 去重是因为（2026-10-14）跟随会话期间这条函数会被 700ms 的进度轮询叫到，每次真拉一遍产物树
- * 就是白打接口。签名（`artifactStamp`）只在产物清单真变了时才抬，于是有新东西落盘立刻上屏，
- * 其余时刻一次网络请求都不发。
+ * 为什么要去重（2026-10-14）：跟随会话期间这条函数会被 700ms 的进度轮询叫到，
+ * 每次真拉一遍产物树就是白打接口。签名（`artifactStamp`）只在产物清单真的变了
+ * 时才抬 —— 于是「有新东西落盘」立刻上屏，其余时刻一次网络请求都不发。
  *
- * 而它必须存在，是因为产物卡只在「开题那次 run 跑完」挂载并刷过一次（`artifactCardBoot`），
- * 之后的推进全靠对话驱动 —— 没有这一步，智能体重做、续做写下的新版本在清单里看不见。卡里的
- * 树本来就是「本会话 + 全部子会话」的合并，重拉一次就够，不做轮询（2026-10-09 用户拍板：
- * 跑完自动刷一次，其余靠手动刷新）。
+ * 为什么需要：产物卡只在「开题那次 run 跑完」挂载并刷过一次（`artifactCardBoot`），
+ * 之后的推进全靠对话驱动 —— 没有这一步，智能体重做/续做写下的新版本在清单里看不见。
+ * 卡里的树本来就是「本会话 + 全部子会话」的合并，重拉一次就够，不做轮询
+ * （2026-10-09 用户拍板：跑完自动刷一次 + 手动刷新）。
  *
- * 只认当前任务那张卡，没有卡（还没走到分析那一步）就什么都不做。
+ * 只认当前任务那张卡：没有卡（还没走到分析那一步）就什么都不做。
  */
 var LAST_ART_STAMP=-1;
 function refreshArtCard(){
@@ -4930,8 +4882,8 @@ function refreshArtCard(){
   if(!H||!H.artifactRefresh) return;
   var stamp=H.artifactStamp?Number(H.artifactStamp())||0:0;
   if(stamp===LAST_ART_STAMP) return;
-  /* 2026-10-20：卡搬去右栏了，这里跟着改查法。不改的话「跟随期间新落盘的产物
-     跟着冒出来」会悄悄失效 —— 对话区已经没有 .art-card 了 */
+  /* 2026-10-20：产物卡搬到右栏了，这里也要跟着改口径 —— 否则「跟随期间新落盘的
+     产物跟手出现」这条会静默失效（对话区已经没有 .art-card 了） */
   var host=railArtHost(false);
   if(!host) return;
   var box=host.querySelector<HTMLElement>('.art-card');
@@ -4944,15 +4896,19 @@ function refreshArtCard(){
 }
 
 /* ── 工作台右栏：闸门 + 产物（2026-10-12 新增，用户定版）────────────────────
-   版式是左边对话、右边闸门加产物。两条人工决策链路都改道到这里 —— 原型流程闸门
-   （pushFlowGate → railGateOpen）与平台 HITL 闸门（syncGate → railGateHost）。对话流里从此
-   不再出现闸门卡片，用户选择或跳过后仍会留一条用户消息，叙事没断。
+   版式：**左对话 / 右（闸门 + 产物）**。两条人工决策链路都改道到这里 ——
+   原型流程闸门（pushFlowGate → railGateOpen）与平台 HITL 闸门（syncGate →
+   railGateHost）。对话流里从此不再出现闸门卡片；用户选择/跳过后仍会留一条
+   用户消息，所以对话的叙事没有断。
 
-   四个必须守住的点：右栏不在（单跑原型 / 脚本 / 不在工作台视图）时一律回退老路径，不能因为
-   多了一块 UI 就让原型逻辑跑不动；闸门区按任务，DOM 是真相，只在换任务时用任务仓里的快照铺
-   回来（RAIL_GATE_TASK 记住当前贴的是哪条，避免同一条任务被旧快照覆盖）；产物清单靠对账
-   重画，签名变了才动 innerHTML，每 1.5 秒重写会把用户的点击打断；一律不写内联 onclick，
-   本段是模板字符串，引号会在生成期被解义。 */
+   四个必须守住的点：
+     · 右栏不在（单跑原型 / 脚本 / 不在工作台视图）时一律回退老路径 ——
+       不能因为新增一块 UI 就让原型逻辑跑不动；
+     · 闸门区**按任务**：DOM 是真相，只在换任务时用任务仓里的快照铺回来
+       （RAIL_GATE_TASK 记住当前贴的是哪条，避免同一条任务被旧快照覆盖）；
+     · 产物清单靠**对账**重画（签名变了才动 innerHTML）—— 每 1.5 秒重写
+       会把用户的点击打断；
+     · 一律不写内联 onclick：本段是模板字符串，引号会在生成期被解义。 */
 var RAIL_GATE_TASK='';    /* 右栏闸门区当前贴的是哪条任务 */
 var RAIL_ART_SIG='';      /* 产物清单上次渲染的签名 */
 var RAIL_PIN=0;           /* 用户手动切过 tab 的保护期（时间戳） */
@@ -5138,22 +5094,25 @@ function railArtSync(){
     var rows=box.querySelectorAll('.ra-row');
     for(var k=0;k<rows.length&&k<items.length;k++) rows[k].classList.toggle('on',items[k].on);
   }
-  /* 徽标数以右栏那份主要产物为准。对话区那批 .acard 是内置剧本时代留下的，真跑时是空的 */
+  /* 徽标以**主要产物**那份数为准（对话区那批 .acard 是内置剧本时代的卡，真跑时是空的） */
   var mainHost=railArtHost(false);
   var mainCount=mainHost?mainHost.querySelectorAll('.art-item').length:0;
   railArtBadge(mainCount||items.length);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   右栏这块（2026-10-20 照用户三条意见改的）
+   右栏三件事（2026-10-20）：闸门可追溯 / 产物搬进右栏 / 「下一步」快捷按钮
 
-   闸门记录：每次定格（提交或取消）抄一条进 localStorage，按任务分键，画在闸门区
-   下面，点开看各字段选了什么。新闸门一来旧卡片就被顶掉，不留记录用户回头就翻不到。
-
-   产物卡：`.art-card` 从对话气泡搬到 `#rail-pane-art` 里的 `.art-rail-host`，
-   对话区剩下的旧卡用 CSS 收掉。
-
-   快捷按钮：`sendQuick` 把一句话塞进输入框，跟手打走同一条发送口。
+   用户原话：
+     ①「闸门选项可以追溯查看，可以查看本轮任务出现了哪几个闸门，分别选择了什么」
+     ②「产物产出位置从对话内改到对话右侧的产物栏；对话中不显示」
+     ③「子问题结束之后没有回应，我不知道已经分析完成在等我说开始下一题」
+   三件事的落点：
+     · 闸门记录：每次定格（提交 / 取消）抄一条进 localStorage（按任务分键），
+       画在闸门区下方，`<details>` 点开看字段明细 —— 新闸门顶掉旧卡片也不丢。
+     · 产物：`.art-card` 的宿主从对话气泡换成 `#rail-pane-art` 里的
+       `.art-rail-host`；对话区里的旧产物卡用 CSS 收起来。
+     · 快捷按钮：`sendQuick` 把一句话塞进输入框走同一条发送口，不另开一条通路。
    ══════════════════════════════════════════════════════════════════════════ */
 
 var RAIL_EXTRA_CSS = [
@@ -5174,8 +5133,6 @@ var RAIL_EXTRA_CSS = [
   '.gh-body p.gh-note{color:#8fa5a9}',
   '.art-rail-host{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 12px 4px}',
   '.art-rail-host .art-card{margin:0;padding:0;border:0;background:transparent}',
-  '.art-rail-host .art-grid{grid-template-columns:minmax(0,1fr)}',
-  '.art-rail-host .art-note{margin:5px 0 8px}',
   '#rail-pane-art.preview .art-rail-host{display:none}',
   '#stream .arts{display:none!important}',
   '.quick-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}',
@@ -5206,7 +5163,7 @@ function railArtHost(create){
   return el;
 }
 
-/** 产物 tab 上的数字，按主要产物数算（右栏没开就不动） */
+/** 产物 tab 上的数字：以**主要产物**为准（右栏没开就不动） */
 function railArtCount(box){
   var host=box||railArtHost(false);
   if(!host) return;
@@ -5335,16 +5292,19 @@ function railSync(){ ensureRailExtraStyle(); railBind(); railArtSync(); gateHist
 /**
  * 补齐工作台的「视图级骨架」：顶部六步进度条 + 输入框上方那条附件条（2026-10-12）。
  *
- * 为什么会缺：#view-work 的模板里进度条 #w-steps 是个空 div，附件条 #attach-strip-work 根本
- * 不在模板里，两块都只有 startWork() 现场画得出来（renderSteps / attachBeginProblem）。而刷新、
- * 从别的视图点回工作台、从沙箱返回后组件重建，走的都是 workSessionResume()，它只贴对话快照
- * 就 go('work')，于是这两块永远缺席：顶上一片空、布局豁一块，用户会当成「样式丢了」。
- * （2026-10-12 实测：那份 67K 原型 CSS 刷新前后逐字节一致，丢的自始至终是这两块 DOM。）
+ * 为什么会缺：#view-work 的模板里，进度条 #w-steps 是个**空 div**，附件条
+ * #attach-strip-work **根本不在模板里** —— 两块都只有 startWork() 现场画得出来
+ * （renderSteps / attachBeginProblem）。而刷新、从别的视图点回工作台、从沙箱返回后
+ * 组件重建，走的都是 workSessionResume()，它只贴对话快照就 go('work')，于是这两块
+ * 永远缺席：顶上一片空、布局豁一块，用户会当成「样式丢了」。
+ * （2026-10-12 实测：那份 67K 原型 CSS 刷新前后逐字节一致 —— 丢的自始至终是这两块
+ *  DOM，不是样式表。）
  *
- * 所以收成这一个幂等函数，由 workSessionResume 每次调用：进度条按当前 curStep 重画（调用方已
- * 把它同步成这条任务记下的第几步），换任务时它跟着换，不再是上一条任务的残留；附件条按当前
- * 暂存清单重画，没有待上传文件时它就是空节点，与 startWork 同口径（刷新后暂存区本来就是空的，
- * 那些文件早已在会话里，不是被删了）。
+ * 所以把「进工作台要补的骨架」收成这一个幂等函数，由 workSessionResume 每次调用：
+ *   · 进度条按当前 curStep 重画（调用方已把它同步成这条任务记下的第几步）——
+ *     换任务时它跟着换，不再是上一条任务的残留；
+ *   · 附件条按当前暂存清单重画：没有待上传的文件时它就是空节点，与 startWork 同口径
+ *     （刷新后暂存区本来就是空的 —— 那些文件早已在会话里，不是被删了）。
  */
 function workChromeSync(){
   renderSteps(Math.max(0,Math.min(STEPS.length-1,curStep)));
