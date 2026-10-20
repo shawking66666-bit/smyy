@@ -57,11 +57,11 @@ import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 /**
  * 实时对话通道（本轮新增）。
  *
- * 过去这条通路**只把产物收回来**、事件流当场丢掉，所以站点对话区里看不到
- * 智能体「思考了多久、跑了哪些工具、逐段说了什么」—— 而这些在平台那边都看得见。
- * 现在每个 AG-UI 事件都喂给 live 模块，由它渲染成对话块。
+ * 过去这条通路只把产物收回来，事件流当场丢掉，所以站点对话区看不到智能体「思考了多久、
+ * 跑了哪些工具、逐段说了什么」，而这些在平台那边都看得见。现在每个 AG-UI 事件都喂给 live
+ * 模块，由它渲染成对话块。
  */
-import { liveBegin, liveClose, liveFeed } from '@/utils/analysis/live'
+import { liveBegin, liveBeginResume, liveClose, liveFeed, liveFinishResume, liveNoteResume } from '@/utils/analysis/live'
 export {
   liveActive,
   liveBlocks,
@@ -87,10 +87,9 @@ export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 /**
  * 通道开关。
  *
- * 与沙箱的 `VITE_SANDBOX_MODE` 分开：那个开关管的是沙箱模块的假会话，
- * 这里管的是「要不要真的调智能体做分析」。两者混在一个开关上，
- * 会出现「沙箱用 mock 演示、分析也跟着永不生效」这种莫名其妙的结果。
- * 默认 real —— 后端不可用时链路自己会回落，不会把页面卡住。
+ * 跟沙箱的 `VITE_SANDBOX_MODE` 分开：那个管沙箱模块的假会话，这里管「要不要真的调智能体做
+ * 分析」。混在一个开关上会出现「沙箱用 mock 演示、分析也跟着永不生效」这种莫名其妙的结果。
+ * 默认 real，后端不可用时链路自己会回落，不会把页面卡住。
  */
 const rawMode = import.meta.env.VITE_ANALYSIS_MODE as string | undefined
 export const ANALYSIS_MODE: 'mock' | 'real' = rawMode === 'mock' ? 'mock' : 'real'
@@ -98,82 +97,77 @@ export const ANALYSIS_MODE: 'mock' | 'real' = rawMode === 'mock' ? 'mock' : 'rea
 /**
  * 最长等待（毫秒）。超时按失败回落，不无限期挂着。
  *
- * 2026-10-09 由 8 分钟放宽到 40 分钟。原因：8 分钟是 2026-09-29 定的，那时一轮跑四问
- * 约 5 分钟即交回；现在的运行方式是「派子智能体 → agent_spawn 同步等 600 秒 →
- * 转后台 → 唤醒父会话继续」，全程实测 20–30 分钟（等待气泡里也是这么写的）。
- * 8 分钟到点会 abort()，而 abort 不只是前端放弃等待——它会掐断 SSE 连接，
- * 后端 AguiMvcController 收到 "SSE connection error" 后直接 interrupting agent，
- * 整轮 run 作废（2026-10-09 13:58 实测：run-35839643 就是这样死的，压缩刚跑完、
- * 刚要往下写就发现连接已断）。所以这里必须大于正常完成时间。
- * 用户想提前脱身就点「跳过等待」，那是显式操作，不走这条超时。
+ * 2026-10-09 由 8 分钟放宽到 40 分钟。8 分钟是 2026-09-29 定的，那时一轮跑四问约 5 分钟就交回；
+ * 现在的跑法是「派子智能体 → agent_spawn 同步等 600 秒 → 转后台 → 唤醒父会话继续」，实测
+ * 20–30 分钟（等待气泡里也是这么写的）。
+ * 8 分钟到点会 abort()，而 abort 不只是前端放弃等待 —— 它会掐断 SSE 连接，后端
+ * AguiMvcController 收到 "SSE connection error" 后直接 interrupting agent，整轮 run 作废
+ * （2026-10-09 13:58 实测：run-35839643 就是这么死的，压缩刚跑完、刚要往下写就发现连接已断）。
+ * 所以这个值必须大于正常完成时间。用户想提前脱身就点「跳过等待」，那是显式操作，不走超时。
  */
 const MAX_WAIT_MS = 40 * 60 * 1000
 
 /**
- * 单问深挖的最长等待 —— 比全局那次宽得多。
+ * 单问深挖的最长等待，比全局那次宽得多。
  *
- * 实测（2026-09-29 真机）：全局一次跑四问约 5 分钟就交回；但**只做一问**时
- * 子智能体会把这一问写到 700+ 行，全程 **21 分钟**。这不是慢，是深。
- * 所以这里不按全局的 8 分钟卡，免得把正常在跑的深挖当成失败回落到剧本。
- * 用户随时可以点「跳过等待」——等待气泡里也写明了大概要多久。
+ * 实测（2026-09-29 真机）：全局一次跑四问约 5 分钟交回；只做一问时子智能体会把这一问写到
+ * 700 多行，全程 21 分钟。这不是慢，是深。所以这里不按全局的 8 分钟卡，免得把正常在跑的
+ * 深挖当成失败回落到剧本。用户随时可以点「跳过等待」，气泡里也写明了大概要多久。
  */
 const QUESTION_WAIT_MS = 40 * 60 * 1000
 
 /**
  * 流关掉之后，再给产物多少时间才认输（毫秒）。
  *
- * 为什么必须有这一段：smyy 挂的「数学建模解答助手」是**异步编排型**智能体 ——
- * 它把 S1 派给「题目解析智能体」（`agent_spawn` 同步等 120s 超时后转后台），
- * 本轮就先收尾**把 SSE 流关掉**，产物要再等十几到二十几分钟才落盘。
- * 流关掉 ≠ 活干完。旧逻辑把两者当成一回事，于是：
- *   14:47:22 发 run → 14:48:16 流结束（只回了一句「S1 仍在跑」）→ 立刻收产物 →
- *   什么都没有 → 报「智能体没有写出约定的产物文件」并回落内置剧本。
- *   而同一时刻后台的 S1 还在跑（14:56 仍在调工具），约 15 分钟后才写出 truth/*。
- * 也就是说那句「没有写出产物」是**误判**，不是失败。
+ * 为什么必须有这一段：smyy 挂的「数学建模解答助手」是异步编排型智能体 —— 它把 S1 派给
+ * 「题目解析智能体」（`agent_spawn` 同步等 120s 超时后转后台），本轮就先收尾把 SSE 流关掉，
+ * 产物要再等十几到二十几分钟才落盘。流关掉 ≠ 活干完。
+ * 旧逻辑把两者当成一回事，于是：14:47:22 发 run → 14:48:16 流结束（只回了一句「S1 仍在跑」）
+ * → 立刻收产物 → 什么都没有 → 报「智能体没有写出约定的产物文件」并回落内置剧本。而同一时刻
+ * 后台的 S1 还在跑（14:56 仍在调工具），约 15 分钟后才写出 truth/*。那句「没有写出产物」是
+ * 误判，不是失败。
  *
- * 所以这里补一段「跟随」：流一关就开始每隔 {@link FOLLOW_POLL_MS} 问一次
- * 「后端还在跑吗 / 产物变了吗 / 台账说什么」（见 `followSession`），直到它真的收尾，
- * 或等到这个上限。期间**只读，不发新 run** —— 后端靠 inbox 唤醒自己接着跑，
- * 我们插进去反而会撞上「同会话已有活跃 run」。
+ * 所以这里补一段跟随：流一关就每隔 {@link FOLLOW_POLL_MS} 问一次「后端还在跑吗 / 产物变了吗 /
+ * 台账说什么」（见 `followSession`），直到它真的收尾，或等到这个上限。期间只读，不发新 run ——
+ * 后端靠 inbox 唤醒自己接着跑，我们插进去反而会撞上「同会话已有活跃 run」。
  *
- * 上限取 40 分钟（与单问深挖同一量级，比全局那 8 分钟宽得多）：实测这类题的 S1
- * 从派发到写完全部四份产物要 **26 分钟以上** —— 14:11 派发的那次 14:37 才写完
- * `analysis_result.json`；用户当前这次 14:37 派发、15:02 仍在写。按 8 分钟卡必然误判。
- * 用户不想等，等待气泡里有「跳过等待，先用内置演示」；跳过之后后台**不会停**，
- * 回头刷新页面时 `reuse()` 会把已经落盘的产物接回来，不用重跑模型。
+ * 上限取 40 分钟，跟单问深挖一个量级，比全局那 8 分钟宽得多：实测这类题从派发到写完全部四份
+ * 产物要 26 分钟以上（14:11 派发那次 14:37 才写完 `analysis_result.json`；用户当前这次 14:37
+ * 派发、15:02 仍在写）。按 8 分钟卡必然误判。
+ * 用户不想等，气泡里有「跳过等待，先用内置演示」；跳过之后后台不会停，回头刷新页面时
+ * `reuse()` 会把已经落盘的产物接回来，不用重跑模型。
  */
 const HARVEST_WAIT_MS = 40 * 60 * 1000
 
 /**
- * 流关掉之后的**跟随轮询**间隔（2026-10-14 新增）。
+ * 流关掉之后的跟随轮询间隔（2026-10-14 新增）。
  *
- * 旧的 `harvestUntil` 每 10 秒只看一眼产物，**第一份产物落盘就收工** —— 而那时
- * 后端往往才刚把 S1 派出去（实测 14:39 开题、15:17 仍在逐件填内容）。收工之后
- * 气泡定格、事件不再上屏、进度条不动，用户看到的就是「对话不再同步」。
- * 现在改成持续跟随：每 5 秒并问一次「后端还在跑吗 / 产物变了吗 / 台账说什么」。
+ * 旧的 `harvestUntil` 每 10 秒只看一眼产物，第一份落盘就收工 —— 而那时后端往往才刚把 S1 派
+ * 出去（实测 14:39 开题、15:17 仍在逐件填内容）。收工之后气泡定格、事件不再上屏、进度条不动，
+ * 用户看到的就是「对话不再同步」。现在改成持续跟随，每 5 秒并问一次「后端还在跑吗 / 产物变了
+ * 吗 / 台账说什么」。
  */
 const FOLLOW_POLL_MS = 5 * 1000
 
 /**
- * 跟随期间每几轮真正去读一次产物**内容**与台账。
+ * 跟随期间每几轮真正去读一次产物内容和台账。
  *
- * 产物树的「有没有」每轮都看（便宜），但把 `analysis_result.json` /
- * `analysis_v*.md` 全文读回来只是为了收尾时能渲染 —— 没必要 5 秒读一次。
+ * 产物树的「有没有」每轮都看（便宜），但把 `analysis_result.json` / `analysis_v*.md` 全文读
+ * 回来只是为了收尾时能渲染，没必要 5 秒读一次。
  */
 const FOLLOW_DEEP_EVERY = 3
 
 /**
- * 「后端没在跑算不算收工」这套判据已经抽到 `utils/analysis/followPolicy.ts`
- * （纯函数 + 回归测试）—— 2026-10-14 的误判就出在这条规则上。
+ * 「后端没在跑算不算收工」这套判据已经抽到 `utils/analysis/followPolicy.ts`（纯函数 + 回归
+ * 测试），2026-10-14 的误判就出在这条规则上。
  *
- * 一句话：旧规则「空闲 3 轮（15 秒）即收工」在**异步交接空窗**里会误判 ——
- * 父会话把活派给子智能体后自己收流空闲，子智能体跑在自己的会话里，
- * `run-status.running`（`SessionActivityTracker`，按 sessionId 计）读出来恒 false。
- * 实测空窗 303 秒（16:34:04 收流 → 16:39:07 被 wakeup 唤醒）。
+ * 一句话：旧规则「空闲 3 轮（15 秒）即收工」在异步交接的空窗里会误判。父会话把活派给子智能体
+ * 后自己收流空闲，子智能体跑在自己的会话里，`run-status.running`（`SessionActivityTracker`，按
+ * sessionId 计）读出来恒 false。实测空窗 303 秒（16:34:04 收流 → 16:39:07 被 wakeup 唤醒）。
  *
- * 现在喂给判据的是 `running || pendingWork`（P0-2：后端 `run-status` 已补
- * `pendingWork`，含「子任务还在 RUNNING/PENDING」与「结果待投递」两路），
- * 再加两道保险：台账说 CONTINUE 就不据空闲收尾；拿不到台账才退回「空闲满 3 分钟」。
+ * 现在喂给判据的是 `running || pendingWork`（P0-2：后端 `run-status` 已补 `pendingWork`，含
+ * 「子任务还在 RUNNING/PENDING」与「结果待投递」两路），再加两道保险：台账说 CONTINUE 就不据
+ * 空闲收尾；拿不到台账才退回「空闲满 3 分钟」。
  */
 
 /** 顶部六步进度条的终点（论文） */
@@ -182,13 +176,13 @@ const LAST_STEP = 5
 /**
  * 发言排队的最长等待（毫秒）。
  *
- * 后端同一会话只允许一个活跃 run，而平台会自己把智能体唤醒着往下做（20–40 分钟）。
- * 这段时间用户发言必然撞 409，所以只能排队 —— 但不能无限排：等满这个上限就如实
- * 告诉用户「没发出去」，并把出口指给他（工作台可以暂停这个任务）。
+ * 后端同一会话只允许一个活跃 run，而平台会自己把智能体唤醒着往下做（20–40 分钟）。这段时间
+ * 用户发言必然撞 409，所以只能排队，但不能无限排：等满这个上限就如实告诉用户「没发出去」，
+ * 并把出口指给他（工作台可以暂停这个任务）。
  */
 const ASK_WAIT_MS = 10 * 60 * 1000
 
-/** 排队期间的探针间隔 —— 后端的「空闲窗口」很短（看门狗 force-release 那一刻），探密一点 */
+/** 排队期间的探针间隔。后端的「空闲窗口」很短（看门狗 force-release 那一刻），探密一点 */
 const ASK_POLL_MS = 4 * 1000
 
 /** 撞 409 之后重试几次（探到空闲与真正发出之间有竞态） */
@@ -198,10 +192,9 @@ const ASK_RETRY_MS = 4 * 1000
 /**
  * 「读不到线程全量未决中断」时补在失败文案后面的一句话。
  *
- * 触发场景（2026-10-14 实测）：会话级接口带归属校验，**换账号操作别人的会话**时
- * `/interrupts` 直接 404、`/form-interrupts` 静默返回空数组，前端据此拼出的
- * `resume[]` 凑不齐，被框架整体拒掉。不给这句话，用户只会看到一句英文报错，
- * 无从知道「这个会话根本不属于当前账号」。
+ * 触发场景（2026-10-14 实测）：会话级接口带归属校验，换账号操作别人的会话时 `/interrupts`
+ * 直接 404、`/form-interrupts` 静默返回空数组，前端据此拼出的 `resume[]` 凑不齐，被框架整体
+ * 拒掉。不给这句话，用户只会看到一句英文报错，无从知道「这个会话根本不属于当前账号」。
  */
 const DEGRADED_HINT = '（另外：当前账号读不到这条会话的「未决确认清单」——它可能不属于当前账号）'
 
@@ -217,19 +210,18 @@ const NEXT_ACTION_CN: Record<string, string> = {
 /**
  * 一个附件条目。
  *
- * 两种来源：① 内置题面里点名、但只有名字的（`uploaded` 为空，提示词照旧写「内容未提供」）；
- * ② 用户真上传到本会话工作区的（`uploaded: true`，提示词要如实写「已提供」）。
- * 这个标记决定提示词与页内文案怎么措辞，不能靠猜 —— 见 analysisRun.buildAnalysisPrompt。
+ * 两种来源：内置题面里点名、但只有名字的（`uploaded` 为空，提示词照旧写「内容未提供」）；
+ * 用户真上传到本会话工作区的（`uploaded: true`，提示词写「已提供」）。这个标记决定提示词与
+ * 页内文案怎么措辞，不能靠猜，见 analysisRun.buildAnalysisPrompt。
  */
 export interface CaseAttachment extends BuiltinAttachment {
   uploaded?: boolean
   /**
    * 这份文件在本题里扮什么角色。
    *
-   *   'problem' —— 题目文件：题面本身。用户没在输入框写题面时，题目要求全在这里，
-   *                提示词要请智能体先读它。
-   *   'data'    —— 数据附件：补充材料，题面另有出处。
-   * 缺省（内置题面里点名的那几个）按 'data' 对待。
+   * 'problem' 是题目文件，题面本身。用户没在输入框写题面时，题目要求全在这里，提示词要请
+   * 智能体先读它。'data' 是数据附件，补充材料，题面另有出处。缺省（内置题面里点名的那几个）
+   * 按 'data' 对待。
    */
   role?: AttachKind
 }
@@ -241,12 +233,12 @@ export type AttachKind = 'problem' | 'data'
 export interface CaseRef {
   protoId: string
   /**
-   * **站点这一侧的会话键**，不是智能体的 case_id。
+   * 站点这一侧的会话键，不是智能体的 case_id。
    *
-   * 只有两个用途：分配 threadId、在产物树里优先精确匹配。
-   * 智能体那边按自己的口径另起 case_id（`YYYYMMDD_题目标识_短随机码`），
-   * 所以产物**不能只靠这个值去找** —— 见 analysisRun.findArtifactByTail 的回退匹配。
-   * 形如 `2026-C` / `user-xxxx`，需匹配 ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$。
+   * 只有两个用途：分配 threadId、在产物树里优先精确匹配。智能体那边按自己的口径另起 case_id
+   * （`YYYYMMDD_题目标识_短随机码`），所以产物不能只靠这个值去找，见
+   * analysisRun.findArtifactByTail 的回退匹配。形如 `2026-C` / `user-xxxx`，需匹配
+   * ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$。
    */
   caseId: string
   title: string
@@ -260,16 +252,15 @@ export interface CaseRef {
 const THREAD_KEY = 'smyy.analysis_thread_map'
 
 /**
- * 会话映射必须**按登录用户隔离**，否则会拿到别人的会话。
+ * 会话映射必须按登录用户隔离，否则会拿到别人的会话。
  *
- * 后端把「会话归属」当权限：owner 只在一次 run 被处理时登记，附件 / 产物接口
- * 一律按 owner 校验，不属于你的会话回 404「会话不存在」（SessionAccessGuard）。
- * 而这份映射落在 localStorage 里、跨登录态保留 —— 换账号后如果 caseId 相同
- * （例如两次都传同一组文件名 → 同一个 `user-<hash>`），就会命中**上一个账号**
- * 分配的 threadId。此时后端对这次 run 只告警不报错（SessionOwnerService 的
- * keep-existing），run 照常 200，附件却在下一步必然 404。
+ * 后端把「会话归属」当权限：owner 只在一次 run 被处理时登记，附件和产物接口一律按 owner 校验，
+ * 不属于你的会话回 404「会话不存在」（SessionAccessGuard）。而这份映射落在 localStorage 里、
+ * 跨登录态保留 —— 换账号后如果 caseId 相同（比如两次都传同一组文件名，同一个 `user-<hash>`），
+ * 就会命中上一个账号分配的 threadId。此时后端对这次 run 只告警不报错
+ * （SessionOwnerService 的 keep-existing），run 照常 200，附件却在下一步必然 404。
  *
- * key 带上 userId 之后，换账号即换映射空间，各账号只看得见自己的会话。
+ * key 带上 userId，换账号即换映射空间，各账号只看得见自己的会话。
  */
 function threadKey(): string {
   try {
@@ -300,11 +291,11 @@ function writeThreadMap(map: Record<string, string>): void {
   }
 }
 
-/** 前缀必须是 main-：后端按它识别「前端新建的会话」 */
+/** 前缀必须是 main-，后端按它识别「前端新建的会话」 */
 function newThreadId(): string {
   const id = `main-${createUuid()}`
-  /* 记进白名单：这会话后端还没登记（登记发生在第一次 run 被处理时），
-     会话探活要跳过列表判定，免得把它误判成「不是我的会话」而白换一条 */
+  /* 记进白名单：后端还没登记这会话（登记发生在第一次 run 被处理时），会话探活要跳过列表
+     判定，免得把它误判成「不是我的会话」白换一条 */
   markFreshThread(id)
   return id
 }
@@ -320,12 +311,11 @@ function threadOf(caseId: string): string {
 /**
  * 丢掉 caseId 现有的 threadId，换一个全新的（并写回映射）。
  *
- * 用在拿到 404「会话不存在」之后：那说明这个 threadId 已被别的账号登记过
- * （换账号后残留的旧映射），本账号永远写不进去。换新 id 后本账号就是它的
- * 第一个 owner —— 上一轮想上传的附件也才有着落。
+ * 用在拿到 404「会话不存在」之后：那说明这个 threadId 已被别的账号登记过（换账号后残留的
+ * 旧映射），本账号永远写不进去。换新 id 后本账号就是它的第一个 owner，上一轮想上传的附件
+ * 也才有着落。
  *
- * 代价：旧会话里的产物不再被本账号读到。但那些产物本来就读不到（同样 404），
- * 所以这是纯改善。
+ * 代价是旧会话里的产物不再被本账号读到，但那些本来也读不到（同样 404），所以是纯改善。
  */
 export function rotateThread(caseId: string): string {
   const tid = newThreadId()
@@ -336,9 +326,9 @@ export function rotateThread(caseId: string): string {
 /**
  * 会话键 → threadId 的对外只读口。
  *
- * S2（动画）/ S3（代码）与 S1 跑在**同一个会话**里：智能体只有在本会话空间内
- * 才能按相对路径读到 S1 落盘的分析产物。两个后续通道一律经这里取同一个 thread，
- * 不得自己再开映射（会分叉会话，产物互不可见）。
+ * S2（动画）/ S3（代码）跟 S1 跑在同一个会话里：智能体只有在本会话空间内才能按相对路径读到
+ * S1 落盘的分析产物。两个后续通道一律经这里取同一个 thread，不得自己再开映射（会分叉会话，
+ * 产物互不可见）。
  */
 export function threadIdOf(caseId: string): string {
   return threadOf(caseId)
@@ -347,9 +337,9 @@ export function threadIdOf(caseId: string): string {
 /**
  * 用户自己输入的那道题也要一个合规的 case_id。
  *
- * 这里用的是一个**纯前端、只需稳定**的短哈希 —— 它不参与任何跨语言一致性校验，
- * 只要求「同一段题面得到同一个目录名」。所以可以就地算，不必像 agentId 那样
- * 写成常量 + 校验脚本（那类值的纪律见 config/index.ts 的注释）。
+ * 这里用的是纯前端、只求稳定的短哈希：它不参与任何跨语言一致性校验，只要求「同一段题面
+ * 得到同一个目录名」。所以可以就地算，不必像 agentId 那样写成常量加校验脚本（那类值的做法
+ * 见 config/index.ts 的注释）。
  */
 function shortHash(text: string): string {
   let h = 5381
@@ -363,17 +353,14 @@ const MIN_USER_TEXT = 20
 /**
  * 判断当前这道题该用哪份题面。
  *
- * 四种情况：
- *   1. 题库里登记了内置题面的真题 → 用内置题面（真实公开材料）
- *   2. 用户从首页输入框自己写的题 → 用用户那段文本
- *   3. **只传了题目文件**（`paperAsProblem` 为真且首页有待上传/已上传的题目文件）
- *      → 题面正文由文件承担：这里给一个稳定会话键与标题，`text` 留空，
- *        提示词那边会写明「题面在文件里，先读它」
- *   4. 其余（题库真题但没有内置题面 / 输入太短 / 两者都没有）→ 返回 null，走内置剧本
+ * 四种情况：题库里登记了内置题面的真题，用内置题面（真实公开材料）；用户从首页输入框自己写的
+ * 题，用用户那段文本；只传了题目文件（`paperAsProblem` 为真且首页有待上传或已上传的题目文件），
+ * 题面正文由文件承担 —— 这里给一个稳定会话键与标题，`text` 留空，提示词那边写明「题面在文件里，
+ * 先读它」；其余（题库真题但没有内置题面、输入太短、两者都没有）返回 null，走内置剧本。
  *
- * 第 4 个参数由桥接层给出（`attachHasProblem('home')`）—— 只有首页入口可能为真；
- * 从详情页进来用的始终是题库题面。之所以不让本函数自己去读暂存区：暂存区是
- * 模块私有状态，摆到参数上，调用点与判定条件在同一处看得见。
+ * 第 4 个参数由桥接层给出（`attachHasProblem('home')`），只有首页入口可能为真，从详情页进来
+ * 用的始终是题库题面。不让本函数自己去读暂存区，是因为暂存区是模块私有状态，摆到参数上，
+ * 调用点与判定条件在同一处看得见。
  */
 export function resolveCase(
   protoId: string | null,
@@ -400,8 +387,8 @@ export function resolveCase(
   const typed = (title || '').trim()
   if (fromDetail) return null
 
-  /* 题面来自题目文件：首页暂存区还有就用实时的；刷新后暂存区没了，
-     就用开题那一刻持久化下来的文件名列表（同一份文件 ⇒ 同一个 caseId）。 */
+  /* 题面来自题目文件：首页暂存区还有就用实时的；刷新后暂存区没了，就用开题那一刻持久化
+     下来的文件名列表（同一份文件 ⇒ 同一个 caseId） */
   const papers = paperAsProblem ? problemFiles('home') : []
   const names = papers.map((f) => f.name)
   const paperNames = names.length ? names : paperNamesFallback.filter((n) => !!n)
@@ -419,8 +406,8 @@ export function resolveCase(
     }
   }
 
-  /* 题面来自题目文件。会话键用文件名列表算 —— 与「同一段题面得到同一个目录名」
-     同一个性质：文件不变，会话就稳定，刷新后还能接回产物。 */
+  /* 题面来自题目文件。会话键用文件名列表算，跟「同一段题面得到同一个目录名」一个性质：
+     文件不变，会话就稳定，刷新后还能接回产物 */
   return {
     protoId: protoId ?? '',
     caseId: `user-${shortHash(`paper:${paperNames.join('|')}`)}`,
@@ -436,22 +423,21 @@ export function resolveCase(
 /**
  * 选文件与上传是两件事，中间要有个暂存区。
  *
- * 原因：上传必须落在「本次分析那个会话」里，而会话是由 caseId 决定的、caseId
- * 又是由题面算出来的 —— 用户在首页选文件那一刻，caseId 还不存在。所以：
- *   - home 入口：先留着，点「开始演易」时随 start() 一起传
- *   - work 入口：题目已经定了，当场传到本题会话
- * 两个入口各存一份，不共用一个槽（否则在工作台选的文件会跟着下一道题走）。
+ * 上传必须落在本次分析那个会话里，而会话由 caseId 决定、caseId 又由题面算出来 —— 用户在首页选
+ * 文件那一刻，caseId 还不存在。所以 home 入口先留着，点「开始演易」时随 start() 一起传；
+ * work 入口题目已经定了，当场传到本题会话。两个入口各存一份，不共用一个槽，否则在工作台选的
+ * 文件会跟着下一道题走。
  */
 export type AttachScope = 'home' | 'work'
 
 export interface HeldFile {
-  /** 前端稳定键：待上传用序号+文件名，已上传用后端给的附件 ref */
+  /** 前端稳定键：待上传用序号加文件名，已上传用后端给的附件 ref */
   key: string
   name: string
   uploaded: boolean
-  /** 正在传 —— 首次开题要先登记会话再传，这段时间界面得看得见 */
+  /** 正在传。首次开题要先登记会话再传，这段时间界面得看得见 */
   uploading?: boolean
-  /** 题目文件还是数据附件 —— 决定附件条上打不打「题目」标、提示词怎么写 */
+  /** 题目文件还是数据附件，决定附件条上打不打「题目」标、提示词怎么写 */
   kind: AttachKind
 }
 
@@ -468,8 +454,8 @@ const uploading: Record<AttachScope, boolean> = { home: false, work: false }
 /**
  * 没过校验的文件（白名单 / 体积）。
  *
- * 这一条得留着，不能只靠一句一闪而过的 toast：用户选完看到"没反应"，
- * 会以为文件已经交出去了，转头就来问"智能体怎么读不到"。
+ * 这条得留着，不能只靠一句一闪而过的 toast：用户选完看到「没反应」，会以为文件已经交出去，
+ * 转头就来问「智能体怎么读不到」。
  */
 export interface RejectedFile {
   key: string
@@ -482,7 +468,7 @@ const heldRejected: Record<AttachScope, RejectedFile[]> = { home: [], work: [] }
  * 已上传附件的原始 `File`（按 attachment_id 存）。
  *
  * 为什么非留不可：`uploadHeld` 成功后文件就被移出待上传区、`File` 随之失去引用；
- * 而**单问深挖跑在独立会话（`-q1`..`-q4`）**，智能体的文件工具锚定在本会话目录 ——
+ * 而单问深挖跑在独立会话（`-q1`..`-q4`），智能体的文件工具锚定在本会话目录 ——
  * 全局那次传上去的文件在那一问的会话里根本不存在，只能重传一份过去。
  * 没有原始 File 就没法重传，于是提示词里只能写「未提供」，用户看到的就是
  * 「我明明传了，它却读不到」。
@@ -492,7 +478,7 @@ const uploadedBlobs: Record<AttachScope, Map<string, { file: File; kind: AttachK
   work: new Map(),
 }
 
-/** 选文件：先过白名单与体积，通过的留下来（kind 记录它算题目还是附件） */
+/** 选文件：先过白名单与体积，通过的留下（kind 记它算题目还是附件） */
 export function holdFiles(
   scope: AttachScope,
   files: File[],
@@ -539,7 +525,7 @@ export function heldList(scope: AttachScope): HeldFile[] {
   ]
 }
 
-/** 题目文件（含已上传的）—— 只有它们算题面来源 */
+/** 题目文件（含已上传的），只有它们算题面来源 */
 export function problemFiles(scope: AttachScope): HeldFile[] {
   return heldList(scope).filter((f) => f.kind === 'problem')
 }
@@ -547,14 +533,14 @@ export function problemFiles(scope: AttachScope): HeldFile[] {
 /**
  * 这个入口有没有题目文件。
  *
- * 用来回答「只传了题目文件、一个字没写，能不能开始演易」—— 能。
- * 题面的正文由文件承担（见 resolveCase 的 paperAsProblem）。
+ * 用来回答「只传了题目文件、一个字没写，能不能开始演易」—— 能，题面正文由文件承担
+ * （见 resolveCase 的 paperAsProblem）。
  */
 export function hasProblemFile(scope: AttachScope): boolean {
   return heldList(scope).some((f) => f.kind === 'problem')
 }
 
-/** 题目文件的显示名（去扩展名）—— 只传了题目文件时，用它当工作台标题 */
+/** 题目文件的显示名（去扩展名）。只传了题目文件时用它当工作台标题 */
 export function problemTitle(scope: AttachScope): string {
   const hit = heldList(scope).find((f) => f.kind === 'problem')
   if (!hit) return ''
@@ -562,7 +548,7 @@ export function problemTitle(scope: AttachScope): string {
   return (stem || hit.name).slice(0, 60)
 }
 
-/** 撤掉一个：待上传的直接丢；已上传的连会话里的文件一起删 */
+/** 撤掉一个：待上传的直接丢，已上传的连会话里的文件一起删 */
 export async function removeHeld(scope: AttachScope, key: string): Promise<void> {
   const idx = heldFiles[scope].findIndex((e, i) => `pending-${i}-${e.file.name}` === key)
   if (idx >= 0) {
@@ -590,10 +576,9 @@ export function uploadedOf(scope: AttachScope): CaseAttachment[] {
 }
 
 /**
- * 工作台里选完就传：那时题目已经定了，当场送到本题会话。
+ * 工作台里选完就传：那会儿题目已经定了，当场送到本题会话。
  *
- * 还没跑过分析（`state.current` 为空）就返回空 —— 待上传的先留着，
- * 等开题那次 start() 一起传。
+ * 还没跑过分析（`state.current` 为空）就返回空 —— 待上传的先留着，等开题那次 start() 一起传。
  */
 export async function uploadHeldNow(scope: AttachScope): Promise<string[]> {
   const cur = state.current
@@ -601,14 +586,14 @@ export async function uploadHeldNow(scope: AttachScope): Promise<string[]> {
   const before = new Set(heldUploaded[scope].map((a) => a.attachment_id))
   let failed = await uploadHeld(scope, threadOf(cur.caseId))
   if (failed.some(sessionMissing)) {
-    /* 会话已被别的账号登记（换账号后残留的旧 threadId）→ 换一个会话再传一次。
-       不换的话这份文件永远传不上去，用户只看到一句没头没尾的「会话不存在」。
-       换会话同时意味着本任务早先传上去的附件也在旧会话里 —— 一并搬过来。 */
+    /* 会话已被别的账号登记（换账号后残留的旧 threadId），换一个会话再传一次。不换的话这份
+       文件永远传不上去，用户只看到一句没头没尾的「会话不存在」。换会话也意味着本任务早先传
+       的附件还在旧会话里，一并搬过来。 */
     const fresh = rotateThread(cur.caseId)
     failed = [...(await carryUploaded(fresh)), ...(await uploadHeld(scope, fresh))]
   }
-  /* 这一轮 run 已经发过请求了吗？发过了，刚传上来的这份就不在那一轮里 —— 智能体读不到。
-     记下来，让界面如实说清楚（否则用户只看到一个绿色的「已上传」，以为智能体已经看到） */
+  /* 这一轮 run 已经发过请求了吗？发过了，刚传上来的这份就不在那一轮里，智能体读不到。
+     记下来让界面如实说清楚，否则用户只看到一个绿色的「已上传」，以为智能体已经看到 */
   if (state.sentIds.length || state.status === 'running' || state.status === 'done') {
     for (const a of heldUploaded[scope]) {
       if (!before.has(a.attachment_id) && !state.sentIds.includes(a.attachment_id)) {
@@ -619,7 +604,7 @@ export async function uploadHeldNow(scope: AttachScope): Promise<string[]> {
   return failed
 }
 
-/** 传上去了、但这一轮 run 已经发过请求、智能体读不到的附件 */
+/** 传上去了，但这一轮 run 已经发过请求、智能体读不到的附件 */
 export function lateAttachments(): CaseAttachment[] {
   const all = [...heldUploaded.home, ...heldUploaded.work]
   return all.filter((a) => state.lateIds.includes(a.attachment_id))
@@ -628,8 +613,8 @@ export function lateAttachments(): CaseAttachment[] {
 /**
  * 「带上刚传的附件重新分析」。
  *
- * 只丢结果，不动附件：它们已经在会话工作区里，重跑时照常随请求带上。
- * 正在跑的那一轮不打断（同会话并发 run 会被平台拒），交给调用方先拦。
+ * 只丢结果不动附件：它们已经在会话工作区里，重跑时照常随请求带上。正在跑的那一轮不打断
+ * （同会话并发 run 会被平台拒），交给调用方先拦。
  */
 export function rerun(): void {
   if (state.status === 'running') throw new Error('这一轮分析还在跑，等它结束再重跑')
@@ -648,8 +633,8 @@ export function rerun(): void {
 /**
  * 换了一道题：把上一题已上传的附件摘下来。
  *
- * 只清「已上传」，**不动待上传的那些** —— 首页是「先选文件、再点开始演易」，
- * 这个动作发生在开题时，那时用户的文件还没上传，清掉就白选了。
+ * 只清「已上传」，不动待上传的那些 —— 首页是「先选文件、再点开始演易」，这个动作发生在开题时，
+ * 那时文件还没上传，清掉就白选了。
  */
 export function beginProblem(): void {
   heldUploaded.home = []
@@ -676,10 +661,10 @@ export function resetHeld(scope?: AttachScope): void {
 }
 
 /**
- * 真上传：把暂存区里那几个文件送进 threadId 对应的会话工作区。
+ * 真上传：把暂存区那几个文件送进 threadId 对应的会话工作区。
  *
- * 不抛异常 —— 返回没传上去的原因列表，由调用方如实告诉用户。
- * 少一个附件不该把整条分析通道拖垮：传上去几个就用几个。
+ * 不抛异常，返回没传上去的原因列表，由调用方如实告诉用户。少一个附件不该把整条分析通道
+ * 拖垮，传上去几个就用几个。
  */
 export async function uploadHeld(scope: AttachScope, threadId: string): Promise<string[]> {
   const jobs = heldFiles[scope]
@@ -693,10 +678,10 @@ export async function uploadHeld(scope: AttachScope, threadId: string): Promise<
         const item = await uploadAttachment(AGENT_ID, threadId, f)
         const id = item.ref || item.fileName
         heldUploaded[scope].push({
-          /* 后端上传响应只有 fileName / ref（没有 fileId —— 类型里的 fileId 是理想化字段，
-             实测恒为 undefined）。ref 形如 `@uploads/<uuid>-<ascii 名>`，后端自己说它就是
-             「用户消息里应携带的引用文本」，所以拿它当附件 id：提示词里智能体可以照抄引用。
-             删的时候再去掉 `@uploads/` 前缀（删除端点要的是真实文件名）。 */
+          /* 后端上传响应只有 fileName / ref（类型里的 fileId 是理想化字段，实测恒为 undefined）。
+             ref 形如 `@uploads/<uuid>-<ascii 名>`，后端自己说它就是「用户消息里应携带的引用文本」，
+             所以拿它当附件 id，提示词里智能体可以照抄。删的时候再去掉 `@uploads/` 前缀
+             （删除端点要的是真实文件名）。 */
           attachment_id: id,
           name: item.fileName,
           media_type: f.type || 'application/octet-stream',
@@ -705,8 +690,8 @@ export async function uploadHeld(scope: AttachScope, threadId: string): Promise<
         })
         /* 原始 File 留一份 —— 单问深挖要在自己的会话里重传（见 uploadedBlobs 的说明） */
         uploadedBlobs[scope].set(id, { file: f, kind: job.kind })
-        /* 传成一个摘一个 —— 而不是开头把待上传区清空：清空的话上传过程中
-           附件条会空掉，用户看不见「上传中」，只会看到东西先消失再出现 */
+        /* 传成一个摘一个，而不是开头就把待上传区清空：清空的话上传过程中附件条会空掉，
+           用户看不见「上传中」，只会看到东西先消失再出现 */
         heldFiles[scope] = heldFiles[scope].filter((x) => x !== job)
       } catch (e) {
         failed.push(`「${f.name}」上传失败：${e instanceof Error ? e.message : '未知原因'}`)
@@ -723,49 +708,46 @@ export async function uploadHeld(scope: AttachScope, threadId: string): Promise<
 /* ── 会话登记（上传附件的前置条件）───────────────────────────────────────── */
 
 /**
- * 会话归属是**一次 run 被处理时才登记**的，附件接口按归属校验。
+ * 会话归属是一次 run 被处理时才登记的，附件接口按归属校验。
  *
- * 后端在模型调用**之前**就 ensureSessionDir + record（见
- * PlatformAguiRuntimeContextResolver），没登记的会话一律 404「会话不存在」。
- * 也就是说：第一次开一道新题时，会话还不存在，直接传附件必然失败。
+ * 后端在模型调用之前就 ensureSessionDir + record（见 PlatformAguiRuntimeContextResolver），
+ * 没登记的会话一律 404「会话不存在」。也就是说第一次开一道新题时，会话还不存在，直接传附件
+ * 必然失败。
  *
- * 办法：先用一条极短的 run 把会话登记下来，等它跑完再上传。
- * 不能与正式 run 并发 —— 平台对同一会话有 run 互斥守卫（已有 run 在跑时 409）。
+ * 办法：先用一条极短的 run 把会话登记下来，等它跑完再上传。不能跟正式 run 并发，平台对同一
+ * 会话有 run 互斥守卫（已有 run 在跑时 409）。
  *
- * 只在真的选了附件时才会走到这里：没选附件的老路径一次调用都不多。
+ * 只有真选了附件才会走到这里，没选附件的老路径一次调用都不多。
  */
 const sessionReady = new Set<string>()
 
 /**
  * 后端对「不属于你的会话」统一回 404，文案写死在 SessionAccessGuard
- * （`ApiException.notFound("会话不存在")`）。上传失败原因被 uploadHeld 拍平成
- * 字符串带出来，所以这里按文案判 —— 后端改文案时要同步改这一行。
+ * （`ApiException.notFound("会话不存在")`）。上传失败原因被 uploadHeld 拍平成字符串带出来，
+ * 所以这里按文案判，后端改文案时要同步改这一行。
  */
 const sessionMissing = (s: string): boolean => s.includes('会话不存在')
 
 /**
- * 这座会话**现在还能不能接着用**：归属是我的 + 没被删过，两件事一起问。
+ * 这座会话现在还能不能接着用：归属是我的、没被删过，两件事一起问。
  *
  * 不能用「run 成功」代替：READY run 落在别人的会话上时后端只告警不报错
- * （SessionOwnerService 保留原 owner），run 会照常 200，附件却必然 404。
+ * （SessionOwnerService 保留原 owner），run 照常 200，附件却必然 404。
  *
- * **为什么不用附件接口探**（2026-10-13 修）：删除会话**不删归属行** ——
- * `AgentRuntimeService.clearSession` 第一步就是 `markDeleted`，只置墓碑
- * `deleted_at`、保留整行；而归属校验 `SessionAccessGuard.requireSessionOwned`
- * 走的是 `findByAgentIdAndSessionId` 派生查询（**不看墓碑**），owner 仍是本人
- * ⇒ 放行、目录按路径算得出来 ⇒ 附件接口对一座已删会话照回 200（列表为空）。
- * 于是探活把墓碑会话读成「可用」，紧接着的 run 被后端终态拒绝：
- * `PlatformAguiRuntimeContextResolver` 第 2.2 步 `isDeletedBySession` → 410
- * 「该会话已被删除，请新建会话」。用户看到的正是「删掉旧任务后，同一道题再输
- * 一遍就报错、旧任务干扰新任务」——因为 caseId 由题面短哈希决定，同一道题的
- * 会话键永远相同，映射表里那条墓碑会话被反复复用。
+ * 为什么不用附件接口探（2026-10-13 修）：删除会话不删归属行。`AgentRuntimeService.clearSession`
+ * 第一步就是 `markDeleted`，只置墓碑 `deleted_at`、保留整行；而归属校验
+ * `SessionAccessGuard.requireSessionOwned` 走 `findByAgentIdAndSessionId` 派生查询，不看墓碑，
+ * owner 仍是本人，于是放行、目录按路径算得出来，附件接口对一座已删会话照回 200（列表为空）。
+ * 探活把墓碑会话读成「可用」，紧接着的 run 被后端终态拒绝：
+ * `PlatformAguiRuntimeContextResolver` 第 2.2 步 `isDeletedBySession` → 410「该会话已被删除，
+ * 请新建会话」。用户看到的正是「删掉旧任务后，同一道题再输一遍就报错、旧任务干扰新任务」——
+ * 因为 caseId 由题面短哈希决定，同一道题的会话键永远相同，映射表里那条墓碑会话被反复复用。
  *
- * 会话列表才是如实回答这个问题的接口：它按 `deleted_at IS NULL` 过滤
- * （归档的用 includeArchived 一并取回，归档不算删）。列表里没有 = 已删或
- * 从不是我的会话，两种都该换一条新的。
+ * 会话列表才是如实回答这个问题的接口：它按 `deleted_at IS NULL` 过滤（归档的用 includeArchived
+ * 一并取回，归档不算删）。列表里没有，就是已删或从不是我的会话，两种都该换一条新的。
  *
- * 只按「别误换会话」的三种例外放行：本模块刚新建的（`freshThreads`，后端还没登记）、
- * 列表请求本身失败（网络抖动 / 后端没起）。
+ * 只按三种「别误换会话」的例外放行：本模块刚新建的（`freshThreads`，后端还没登记）、列表请求
+ * 本身失败（网络抖动 / 后端没起）。
  */
 async function sessionUsable(threadId: string): Promise<boolean> {
   try {
@@ -817,15 +799,15 @@ async function ensureSession(threadId: string): Promise<boolean> {
 }
 
 /**
- * 复用旧会话之前先确认它**还能用**（是我的 + 没被删）；新会话不做额外探活。
+ * 复用旧会话之前先确认它还能用（是我的、没被删），新会话不做额外探活。
  *
- * 为什么复用前要问这一句：会话键由题面短哈希决定，同一道题永远指向同一座会话；
- * 而「删除任务」会把后端那座会话置墓碑。墓碑会话的归属行还在，光问归属问不出来
- * （见 `sessionUsable` 的说明），结果就是删了旧任务再输同一道题时，run 被后端
- * 终态拒绝（410）。这里问一次，判死就换一条全新的，用户无感。
+ * 为什么非要问这一句：会话键由题面短哈希决定，同一道题永远指向同一座会话，而「删除任务」会把
+ * 后端那座会话置墓碑。墓碑会话的归属行还在，光问归属问不出来（见 `sessionUsable` 的说明），
+ * 结果就是删了旧任务再输同一道题时 run 被终态拒绝（410）。这里问一次，判死就换一条全新的，
+ * 用户无感。
  *
- * 返回值带 `rotated`：换过会话意味着旧会话里的 `@uploads/<存储名>` 引用全部作废
- * （会话是文件可见性的边界），调用方据此把已上传的附件搬进新会话。
+ * 返回值带 `rotated`：换过会话意味着旧会话里的 `@uploads/<存储名>` 引用全部作废（会话是文件
+ * 可见性的边界），调用方据此把已上传的附件搬进新会话。
  */
 async function ownedThreadForRun(
   caseId: string,
@@ -842,13 +824,12 @@ async function ownedThreadForRun(
 /**
  * 换会话后把已上传的附件搬过去。
  *
- * 会话是文件可见性的边界：旧会话里的 `@uploads/<存储名>` 在新会话里根本不存在，
- * 提示词若照抄旧 ref，智能体会如实回「没有这份文件」。所以一旦换过会话，就用本地
- * 留存的原始 `File` 在新会话里重传一份，并把 `heldUploaded` / `uploadedBlobs` 的键
- * 一起换成新会话的 ref（旧 ref 从这里起作废）。
+ * 会话是文件可见性的边界：旧会话里的 `@uploads/<存储名>` 在新会话里根本不存在，提示词若照抄
+ * 旧 ref，智能体会如实回「没有这份文件」。所以一旦换过会话，就用本地留存的原始 `File` 在新会话
+ * 里重传一份，并把 `heldUploaded` / `uploadedBlobs` 的键一起换成新 ref（旧 ref 从此作废）。
  *
- * 拿不到原始 `File` 的（刷新或换账号后本地已清空）无从搬运：那种情况下文件本就在
- * 别的账号的会话里，按归属规则本账号也读不到 —— 只能请用户重传。
+ * 拿不到原始 `File` 的（刷新或换账号后本地已清空）无从搬运：那种情况下文件本就在别的账号的
+ * 会话里，按归属规则本账号也读不到，只能请用户重传。
  */
 async function carryUploaded(threadId: string): Promise<string[]> {
   const failed: string[] = []
@@ -882,16 +863,15 @@ async function carryUploaded(threadId: string): Promise<string[]> {
 /**
  * 附件上路：先确认会话能用，再登记，最后上传。
  *
- * 返回真正落地的 threadId 与没能传上去的原因（空数组表示都成了）。
- * 没有待上传附件、也没换过会话时直接返回，一次网络请求都不发 —— 老路径零额外调用。
+ * 返回真正落地的 threadId 和没传上去的原因（空数组表示都成了）。没有待上传附件、也没换过会话
+ * 时直接返回，一次网络请求都不发，老路径零额外调用。
  *
- * **为什么要换 threadId**：两种情形都只有换新会话这一条出路 ——
- * ① 会话被别的账号登记过（换账号后 localStorage 残留的旧映射），本账号既传不了
- *    附件也读不到产物；② 会话已被删除（墓碑，归属行还在，见 `sessionUsable`）。
- * 换完本轮 run 也跑在新会话里，不会再往死会话里写东西。
+ * 为什么要换 threadId：两种情形都只有换新会话这一条出路 —— 会话被别的账号登记过（换账号后
+ * localStorage 残留的旧映射），本账号既传不了附件也读不到产物；会话已被删除（墓碑，归属行还在，
+ * 见 `sessionUsable`）。换完本轮 run 也跑在新会话里，不会再往死会话里写东西。
  *
- * **换过会话的附件必须搬过来**（`rotated`）：`ownedThreadForRun` 只换了 id，
- * 早先传上去的那几个文件还在旧会话里 —— 不搬的话智能体看到的仍是「文件没有」。
+ * 换过会话的附件必须搬过来（`rotated`）：`ownedThreadForRun` 只换了 id，早先传上去的那几个文件
+ * 还在旧会话里，不搬的话智能体看到的仍是「文件没有」。
  */
 async function prepareAttachments(
   caseId: string,
@@ -902,8 +882,8 @@ async function prepareAttachments(
   const carryable = uploadedBlobs.home.size + uploadedBlobs.work.size
   /* 没待传的、也没有要搬的：老路径一次网络请求都不发 */
   if (!pending && !(rotated && carryable)) return { threadId, failed: [] }
-  /* ① 先确认这座会话还能用（已删 / 别人的 → 换新会话，顺带把附件搬过去）。
-        `rotated` 的那条是 `ownedThreadForRun` 刚换出来的，不必重问。 */
+  /* 先确认这座会话还能用（已删 / 别人的就换新会话，顺带把附件搬过去）。
+     `rotated` 那条是 `ownedThreadForRun` 刚换出来的，不用重问。 */
   let tid = threadId
   let fresh = rotated
   if (!fresh && !(await sessionUsable(tid))) {
@@ -911,13 +891,13 @@ async function prepareAttachments(
     tid = rotateThread(caseId)
     fresh = true
   }
-  /* ② 把会话登记出来：登记发生在第一次 run 被处理时，而上传接口按 owner 校验，
-        没登记的会话必然 404。登记不了（后端没起 / 超时）就到此为止 ——
-        别把「后端没起来」误判成「会话不属于我」而白换一座会话。 */
+  /* 再把会话登记出来：登记发生在第一次 run 被处理时，而上传接口按 owner 校验，
+     没登记的会话必然 404。登记不了（后端没起 / 超时）就到此为止 ——
+     别把「后端没起来」误判成「会话不属于我」，白换一座会话。 */
   if (!(await ensureSession(tid))) {
     return { threadId: tid, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
   }
-  /* ③ 换过会话的那批文件先搬进新会话，再把本轮待传的传上去 */
+  /* 换过会话的：那批文件先搬进新会话，再把本轮待传的传上去 */
   const moved = fresh ? await carryUploaded(tid) : []
   return {
     threadId: tid,
@@ -926,18 +906,17 @@ async function prepareAttachments(
 }
 
 /**
- * 单问深挖要用的附件 —— 把本任务**已经传过**的文件再传一份进这一问自己的会话。
+ * 单问深挖要用的附件：把本任务已经传过的文件再传一份进这一问自己的会话。
  *
- * 为什么必须重传：会话是文件可见性的边界（智能体的文件工具锚定在本会话目录），
- * 全局那轮落在 `uploads/` 里的文件在 `-qN` 会话里根本不存在。早先只把附件清单
- * 写进提示词、文件没过去，智能体只能如实回「附件清单为空」—— 用户看到的就是
- * 「我明明传了，它却读不到」。
+ * 必须重传，因为会话是文件可见性的边界（智能体的文件工具锚定在本会话目录），全局那轮
+ * 落在 `uploads/` 里的文件在 `-qN` 会话里根本不存在。早先只把清单写进提示词、文件没过去，
+ * 智能体只能如实回「附件清单为空」，用户看到的就是「我明明传了，它却读不到」。
  *
- * 会话是新的（第一次进这一问）时先按附件通道的硬规矩 `ensureSession` 把它登记出来，
- * 否则上传必然 404「会话不存在」。
+ * 会话是新的（第一次进这一问）时先按附件通道的硬规矩 `ensureSession` 登记出来，否则上传
+ * 必然 404「会话不存在」。
  *
- * 传不上去的照样列进清单，但 `uploaded:false` —— 提示词那边会写「本次未随请求
- * 提供内容」。宁可如实说没给，也不能让智能体以为手上真有这份文件。
+ * 传不上去的照样列进清单，但 `uploaded:false`，提示词那边会写「本次未随请求提供内容」。
+ * 宁可如实说没给，也别让智能体以为手上真有这份文件。
  */
 async function attachmentsForQuestion(threadId: string): Promise<CaseAttachment[]> {
   const jobs: Array<{ file: File; kind: AttachKind }> = []
@@ -997,22 +976,22 @@ const state = {
   /**
    * 流已经关了、正在等产物落盘。
    *
-   * 与「正在跑」区分开只为了一件事：等待气泡上那句进度得说实话 ——
-   * 「智能体还在写产物」和「模型正在回话」对用户是两种不同的等待。
+   * 跟「正在跑」分开只为了一件事：等待气泡上那句进度得说实话。「智能体还在写产物」和
+   * 「模型正在回话」是两种不同的等待。
    */
   harvesting: false,
   /**
    * 顶部六步进度条走到第几步（0=全局分析 … 5=论文）。
    *
-   * 由**产物树 + 平台台账**推出来，只前进不后退（见 `syncStep`）。
-   * 2026-10-14 之前这个值是 core.ts 扫对话文本猜的 —— 智能体一句进度话术里
-   * 写了 `q02-q04`，进度条就跳到「问题四」，而那一问一个字都没写。
+   * 由产物树 + 平台台账推出来，只前进不后退（见 `syncStep`）。2026-10-14 之前这个值是
+   * core.ts 扫对话文本猜的：智能体一句进度话术里写了 `q02-q04`，进度条就跳到「问题四」，
+   * 而那一问一个字都没写。
    */
   step: 0,
   /**
-   * 产物签名变更计数 —— 对话区据此决定要不要重拉产物卡。
+   * 产物签名变更计数，对话区据此决定要不要重拉产物卡。
    *
-   * 以前产物卡只在「开题那次 run 跑完」刷一次，跟随期间新落盘的产物在清单里看不见。
+   * 以前产物卡只在开题那次 run 跑完刷一次，跟随期间新落盘的产物在清单里看不见。
    */
   artifactStamp: 0,
   /** 全局那次 run 挂起的闸门（等用户填表），没有就是 null */
@@ -1022,8 +1001,8 @@ const state = {
 /**
  * 排队等待期间的说明（空 = 没在排队）。
  *
- * 后端忙时发言要排队，而队列可能长达十分钟 —— 用户必须看得见「它在等什么」，
- * 否则「输入框吞了消息」和「发不出去」在体感上没区别。core 把它写进气泡头部。
+ * 后端忙时发言要排队，队列可能长达十分钟，用户必须看得见它在等什么。否则「输入框吞了
+ * 消息」和「发不出去」在体感上没区别。core 把它写进气泡头部。
  */
 let askWaitNote = ''
 
@@ -1039,13 +1018,15 @@ let lastArtSig = ''
 
 /* ── 闸门（HITL）：把「智能体在等你填表」这件事交到页面上 ────────────────────
    平台侧闸门（ui_form_advanced / ui_gate）是 external 工具：模型一调，run 就挂起，
-   等人提交后按同一 (threadId, runId) 续跑。站点这边要做两件事：
-     ① 把挂起的表单交给对话区渲染成卡片（`gateOf` → 桥接层画卡）；
-     ② 用户填完把值送回 await 中的那条 run（`gateSubmit` → resolve）。
-   所以这里是「一个 promise 的两个头」：flow 持有 resolver，页面持有规范化的表单描述。
-   一个任务同时最多只有一张挂起的闸门（run 是串行发起的），故全局/单问各存一个槽。
-   注意：run 一侧的 `onGate` 触发点目前未接（2026-10-10 重构移除），槽位不会被创建，
-   gateOf 恒为 null、闸门按取消收尾 —— 这组 API 仅为桥接层/原型 UI 的既有调用保留。 */
+   等人提交后按同一 (threadId, runId) 续跑。站点这边做两件事：把挂起的表单交给对话区
+   渲染成卡片（`gateOf` → 桥接层画卡），用户填完把值送回 await 中的那条 run（`gateSubmit`）。
+
+   说白了是「一个 promise 的两个头」：flow 持有 resolver，页面持有规范化的表单描述。
+   一个任务同时最多一张挂起的闸门（run 是串行发的），所以全局和单问各存一个槽。
+
+   注意：run 一侧的 `onGate` 触发点目前没接（2026-10-10 重构移除），槽位不会被创建，
+   gateOf 恒为 null、闸门按取消收尾。这组 API 只为桥接层和原型 UI 的既有调用保留。
+   ────────────────────────────────────────────────────────────────────────── */
 
 interface GateSlot {
   spec: GateSpec
@@ -1053,10 +1034,9 @@ interface GateSlot {
   /**
    * 转录重建出来的闸门（见 `gateRebuild.ts`）。
    *
-   * 与 SSE 路径的根本差别：那条背后有一条本地 run 在 `await onGate`，`resolve`
-   * 一下它就顺着跑；**这条背后什么都没有** —— run 是后端自己唤醒的，前端连
-   * SSE 都没见过。所以提交时不能只 resolve，必须自己发一次 resume。
-   * 为 null / 缺省 = 正常的 SSE 闸门。
+   * 跟 SSE 路径的根本差别：那条背后有一条本地 run 在 `await onGate`，resolve 一下就顺着跑；
+   * 这条背后什么都没有，run 是后端自己唤醒的，前端连 SSE 都没见过。所以提交时不能只
+   * resolve，得自己发一次 resume。为 null 或没这个字段，就是正常的 SSE 闸门。
    */
   adopt?: AdoptedGate
 }
@@ -1077,7 +1057,7 @@ interface AdoptedGate {
 /**
  * 取当前挂起的闸门（没有返回 null）。
  *
- * 只有**一个槽**：分析只有一条 run（进工作台那次开题），闸门不会同时挂两张。
+ * 只有一个槽：分析只有一条 run（进工作台那次开题），闸门不会同时挂两张。
  */
 export function gateOf(): GateSpec | null {
   return state.gate ? state.gate.spec : null
@@ -1094,35 +1074,34 @@ export function gateCancel(): Promise<GateSubmitResult> {
 }
 
 /**
- * 给「转录重建」出来的闸门自造一个 runId。
+ * 给转录重建出来的闸门自造一个 runId。
  *
- * 为什么非自造不可（2026-10-16 实测故障的根因）：重建闸门的 runId 只能从平台
- * form-interrupts 登记表里取，而那个 record **根本没有 runId 字段**（后端
- * `PendingFormInterruptStore.PendingFormInterrupt` 的六个字段是 interruptId /
- * replyId / toolCallId / toolName / toolInput / createdAt）⇒ 恒为空串。早先这里
- * 写的是「没 runId 就续不了」直接 bail —— 后果是**一个请求都没发出去**，而卡片
- * 已经被定格成「已提交」，用户看到的就是「确定闸门之后后端接收不到」。
+ * 非造不可（2026-10-19 实测故障的根因）：重建闸门的 runId 只能从平台 form-interrupts
+ * 登记表里取，而那条 record 根本没有 runId 字段（后端
+ * `PendingFormInterruptStore.PendingFormInterrupt` 六个字段是 interruptId / replyId /
+ * toolCallId / toolName / toolInput / createdAt），恒为空串。早先这里写的是「没 runId 就
+ * 续不了」直接 bail，后果是一个请求都没发出去，卡片却已经定格成「已提交」，用户看到的就是
+ * 「确定闸门之后后端接收不到」。
  *
- * 而 runId 在框架侧只作本次 run 的标识：resume 的契约（`AguiResumeCoordinator`）
- * 只比对 **interruptId 集合**与 `pendingInterruptsByThread` 是否精确相等，不校验
- * 这个 runId 是不是那条挂起 run 的名字。取消路径（`releaseInterrupts`）一直用的
- * 就是这个手法（`release-<时间戳>`），后端照常处理。故同款自造。
+ * runId 在框架侧只作本次 run 的标识：resume 的契约（`AguiResumeCoordinator`）只比对
+ * interruptId 集合与 `pendingInterruptsByThread` 是否精确相等，不校验这个名字对不对。取消
+ * 路径（`releaseInterrupts`）一直用这个手法（`release-<时间戳>`），后端照常处理。
  */
 function resumeRunId(): string {
   return `resume-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 /**
- * 关掉当前闸门：提交（values）或取消（null）；返回回执。
+ * 关掉当前闸门：提交（values）或取消（null），返回回执。
  *
- * 回执存在的唯一理由是**失败必须看得见** —— 早先这三个函数都是 void，core 只能
- * 盲着定格「已提交」，于是「后端没收到」在界面上长得跟「提交成功」一模一样。
+ * 回执存在的唯一理由是失败必须看得见。这三个函数早先都是 void，core 只能盲着定格
+ * 「已提交」，于是「后端没收到」在界面上跟「提交成功」一模一样。
  */
 function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
   const slot = state.gate
-  /* 没有槽位不是「成功」：这张卡背后已经没有可提交的东西了（平台清理过 / 已经提交过
-     一次）。早先 `if (!slot) return` 静默什么都不做，卡片照样定格成「已提交」——
-     用户等一个永远不会来的答复。如实报错，让卡片自己说清楚。 */
+  /* 没有槽位不是成功：这张卡背后已经没有可提交的东西了（平台清理过，或已经提交过一次）。
+     早先 `if (!slot) return` 静默什么都不做，卡片照样定格成「已提交」，用户等一个永远
+     不会来的答复。这里如实报错，让卡片自己说清楚。 */
   if (!slot) {
     return Promise.resolve({
       ok: false,
@@ -1130,11 +1109,11 @@ function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
     })
   }
   state.gate = null
-  /* 转录重建的闸门：本地没有 promise 在等 —— 提交即由本模块**自己发一次 resume**。
-     取消也必须发一次（`status:'cancelled'`）：中断登记在后端框架的进程内存里，
-     不消费掉，这条会话之后**每一次** run 都会被平台拒（`Thread has unresolved interrupts…`）。
-     早先这里写的是「取消只把卡片撤掉，下一轮信号/补拉再扫回来」—— 那正是 2026-10-13
-     用户报的「一追问就报错、右栏却什么都没有」的来源：卡片撤掉了，中断还在。 */
+  /* 转录重建的闸门：本地没有 promise 在等，提交即由本模块自己发一次 resume。
+     取消也必须发（`status:'cancelled'`）：中断登记在后端框架的进程内存里，不消费掉，
+     这条会话之后每一次 run 都会被平台拒（`Thread has unresolved interrupts…`）。
+     早先这里写的是「取消只把卡片撤掉，下一轮信号再扫回来」，那正是 2026-10-13 用户报的
+     「一追问就报错、右栏却什么都没有」的来源：卡片撤了，中断还在。 */
   if (slot.adopt) {
     /* 取消是幂等的（线程上本来就没有未决中断也算把线程理干净了），故一律报 ok */
     if (!values) {
@@ -1162,15 +1141,15 @@ function cancelGates(): void {
 }
 
 /* ── 会话守望：把「后端自己唤醒出来的闸门」扫回对话区 ──────────────────────
-   移植自 kuaike 的 `notifyStream 订阅 + pollTranscript + detectPendingGate` 三件套
+   移植自 kuaike 的 notifyStream 订阅 + pollTranscript + detectPendingGate 三件套
    （见 `@/utils/analysis/gateRebuild` 的说明）。
 
-   为什么这条通道非有不可：闸门是 run 挂起时的瞬时态，而前端只订阅**自己发起**的
-   那条 SSE。本站点的分析 run 是站点点名发起的**一次性** run —— 流一收尾，后端后续
-   唤醒（子智能体完成 → wakeup 续跑 / 看门狗补投递）产生的闸门就**没有任何路径**
-   能到前端：用户看到的就是「对话区一片安静，怎么点都没反应」。
-   沙箱通道没这个问题（run 是用户自己发的，闸门走 SSE 就到），所以现状只有分析通道
-   （含单问深挖、自由问答）需要这一层。
+   这条通道非有不可：闸门是 run 挂起时的瞬时态，而前端只订阅自己发起的那条 SSE。本站点
+   的分析 run 是点名的、一次性的，流一收尾，后端后续唤醒（子智能体完成 → wakeup 续跑，
+   或看门狗补投递）产生的闸门就没有任何路径能到前端，用户看到的是「对话区一片安静，
+   怎么点都没反应」。
+   沙箱通道没这问题（run 是用户自己发的，闸门走 SSE 就到），所以只有分析通道（含单问
+   深挖、自由问答）需要这一层。
    ────────────────────────────────────────────────────────────────────────── */
 
 /** 正在盯的会话：threadId → 它对应哪道题的哪座会话 */
@@ -1188,9 +1167,9 @@ const shownGates = new Map<string, string>()
 /**
  * 「死条目」计数：threadId → 连续几轮「登记表上有未决中断，但转录里找不出可呈现的挂起表单」。
  *
- * 这种中断是后端框架内存里的孤魂：这条会话之后**每一次** run 都会被平台拒
- * （`Thread has unresolved interrupts…`），而前端根本拿不出卡片让用户答。
- * 连数两轮才动手，是防「转录刚落盘、登记已写入」的时序抖动误伤真卡片。
+ * 这种中断是后端框架内存里的孤魂：这条会话之后每一次 run 都会被平台拒（`Thread has
+ * unresolved interrupts…`），而前端拿不出卡片让用户答。连数两轮才动手，是防「转录刚落盘、
+ * 登记已写入」的时序抖动误伤真卡片。
  */
 const staleRounds = new Map<string, number>()
 /** 重建去重：上一次还在飞时跳过本轮，别把 transcript / 登记表打爆 */
@@ -1198,11 +1177,10 @@ let rebuildBusy = false
 /**
  * 「提交重建闸门 → 跟随后台」的在飞计数（2026-10-19）。
  *
- * 这段窗口里本地**没有** SSE 会把闸门直接画进槽位（那条 resume 流只管回执），
- * 续跑又挂出的新闸门全靠守望层扫回来。而守望层原先的让路判据是
- * `status === 'running' && !harvesting` —— 而重建闸门提交时这两条正好都成立
- * （`resumeAdopted` 会把 status 置成 running），于是**新闸门永远画不出来**：
- * 用户点完一张、智能体接着问第二件事，右栏还是那张定格的老卡。
+ * 这段窗口里本地没有 SSE 会把闸门画进槽位（那条 resume 流只管回执），续跑又挂出的新闸门
+ * 全靠守望层扫回来。而守望层原先的让路判据是 `status === 'running' && !harvesting`，重建
+ * 闸门提交时这两条正好都成立（`resumeAdopted` 会把 status 置成 running），于是新闸门永远
+ * 画不出来：用户点完一张、智能体接着问第二件事，右栏还是那张定格的老卡。
  */
 let adoptedBusy = 0
 
@@ -1223,9 +1201,9 @@ function ensureWatchPlumbing(): void {
   }
   if (!visibilityBound && typeof document !== 'undefined') {
     visibilityBound = true
-    /* kuaike 的 visibilitychange 补拉：轮询在 `document.hidden` 时一律让路，
-       切回可见却不补一次的话，后台唤醒的闸门会一直看不到（用户切回来只看到
-       一片「还在等」）。这里对所有在盯的会话各补扫一次。 */
+    /* kuaike 的 visibilitychange 补拉：轮询在 `document.hidden` 时一律让路，切回可见却不补
+       一次，后台唤醒的闸门就会一直看不到（用户切回来只看到一片「还在等」）。这里对所有
+       在盯的会话各补扫一次。 */
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return
       for (const threadId of [...watched.keys()]) void rebuildGateFor(threadId)
@@ -1234,7 +1212,7 @@ function ensureWatchPlumbing(): void {
 }
 
 /**
- * 开始盯一个会话。各条发起通路在**拿到真正落地的 threadId 之后**调它。
+ * 开始盯一个会话。各条发起通路在拿到真正落地的 threadId 之后调它。
  *
  * 幂等：同一个 threadId 重复登记只覆盖归属信息。
  */
@@ -1257,34 +1235,33 @@ export function unwatchSession(threadId?: string): void {
 /**
  * 重扫一个会话，把挂起的闸门呈现到对话区。
  *
- * 三条护栏：
- *   ① 本地正有一条 run 在等闸门（SSE 路径已经画过了）→ 让路，别抢；
- *   ② 同一个 toolCallId 已经呈现过 → 跳过，否则每轮信号都会重弹同一张卡；
- *   ③ 扫不到挂起闸门 → 把去重记录清掉（那张卡已被后端消解，允许下次重新呈现）。
+ * 三条护栏：本地正有一条 run 在等闸门（SSE 路径已经画过）就让路；同一个 toolCallId 呈现
+ * 过就跳过，否则每轮信号都重弹同一张卡；扫不到挂起闸门就把去重记录清掉（那张卡已被后端
+ * 消解，允许下次重新呈现）。
  *
- * 自愈路径失败一律静默：下一轮信号 / 补拉会再来，不该为此打扰用户。
+ * 自愈路径失败一律静默：下一轮信号或补拉会再来，不该为这个打扰用户。
  */
 async function rebuildGateFor(threadId: string): Promise<void> {
   const target = watched.get(threadId)
   if (!target || rebuildBusy) return
-  /* 本地正开着一条流（还没进入等产物阶段）→ 它自己会把闸门走 SSE 画出来，让路。
+  /* 本地正开着一条流（还没进入等产物阶段）就让路，它自己会把闸门走 SSE 画出来。
      注意「等产物」不算忙：那段可能长达十几分钟，而后端这时是空闲的，闸门正可能在这时冒出来。
-     重建闸门的「提交 + 跟随」也不算忙（`adoptedBusy`）：那段窗口里没有本地 waiter 会
-     把闸门画出来，让路就等于把新闸门饿死（见 `adoptedBusy` 的说明）。 */
+     重建闸门的「提交 + 跟随」也不算忙（`adoptedBusy`）：那段窗口里没有本地 waiter 会画
+     闸门，让路就等于把新闸门饿死。 */
   if (state.status === 'running' && !state.harvesting && !adoptedBusy) return
-  /* 槽位里是本地那条 run 在等用户答（没有 adopt）→ 让路。重建出来的槽位（有 adopt）
-     可以被新扫到的闸门顶掉：那张卡背后的中断可能早已被取消/超时，霸着槽位会让
-     新闸门永远进不来（右栏只剩一张点不动的旧卡）。 */
+  /* 槽位里是本地那条 run 在等用户答（没有 adopt）就让路。重建出来的槽位（有 adopt）可以被
+     新扫到的闸门顶掉：那张卡背后的中断可能早已被取消或超时，霸着槽位新闸门永远进不来，
+     右栏只剩一张点不动的旧卡。 */
   if (state.gate && !state.gate.adopt) return
   rebuildBusy = true
   try {
     const pending = await rebuildPendingGate(AGENT_ID, threadId)
     if (!pending) {
       shownGates.delete(threadId)
-      /* 转录里没有可呈现的挂起表单，而登记表上还压着未决中断 ⇒ 后端框架内存里的
-         **死条目**：前端画不出卡片（用户没得答），它却让这条会话之后每一次 run 都被
-         平台拒掉 —— 用户看到的就是「右栏什么都没有，一追问就报 unresolved」。
-         连数两轮再动手（见 staleRounds 的说明），确认不是转录时序抖动。 */
+      /* 转录里没有可呈现的挂起表单，登记表上却还压着未决中断，那就是后端框架内存里的
+         死条目：前端画不出卡片（用户没得答），它却让这条会话之后每一次 run 都被平台拒。
+         用户看到的就是「右栏什么都没有，一追问就报 unresolved」。连数两轮再动手
+         （见 staleRounds），确认不是转录时序抖动。 */
       const stale = await pendingInterruptIds(AGENT_ID, threadId)
       if (!stale.length) {
         staleRounds.delete(threadId)
@@ -1326,16 +1303,15 @@ async function rebuildGateFor(threadId: string): Promise<void> {
 const RECEIPT_TIMEOUT_MS = 20_000
 
 /**
- * 提交一张**转录重建**的闸门 —— 自己发一次 resume 把那条 run 接着跑完。
+ * 提交一张转录重建的闸门：自己发一次 resume，把那条 run 接着跑完。
  *
- * 与 SSE 路径的差别：那条有本地 run 在 `await onGate`，resolve 一下就顺着跑；
- * 这条背后什么都没有，必须按 (threadId, interruptId) 重新 POST —— runId 自造，
- * 见 `resumeRunId()`。
+ * 跟 SSE 路径的差别：那条有本地 run 在 `await onGate`，resolve 一下就顺着跑；这条背后
+ * 什么都没有，必须按 (threadId, interruptId) 重新 POST，runId 自造（见 `resumeRunId()`）。
  *
- * 回执边界（2026-10-19 修正）：**回执 = run 起来了**，不是流跑完了。早先这里
- * `await submitResumeCoveringAll(...)`，而那个函数会一直读到 SSE 收尾 —— 受理后的
- * run 可能连跑几分钟，卡片就被「提交中…」钉在那儿（实测 11:46:50 已受理、11:49 还在转）。
- * 现在只等第一个非错误事件（RUN_STARTED），其余交给 tail 在后台收尾。
+ * 回执边界（2026-10-19 修正）：回执 = run 起来了，不是流跑完了。早先这里 await
+ * `submitResumeCoveringAll(...)`，而那个函数会一直读到 SSE 收尾，受理后的 run 可能连跑
+ * 几分钟，卡片就被「提交中…」钉在那儿（实测 11:46:50 已受理、11:49 还在转）。现在只等
+ * 第一个非错误事件（RUN_STARTED），其余交给 tail 在后台收尾。
  */
 async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSubmitResult> {
   const target = state
@@ -1349,7 +1325,10 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
   target.skipped = false
   target.startedAt = Date.now()
   const startedAt = target.startedAt
-  const liveBox = liveBegin()
+  /* 2026-10-20：这一轮新开一条气泡，别再走 liveBegin()。它会把上一条气泡的实时区
+     清空（beginOn 里 el.innerHTML=''），用户看到的就是刚跑完的内容被洗掉、
+     只剩自己上一句话。 */
+  const liveBox = liveBeginResume('闸门已提交 —— 智能体接着往下做，这条气泡会实时显示它的输出。')
   const ctl = new AbortController()
   let pending: AguiInterrupt[] = []
 
@@ -1365,10 +1344,10 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
       tellAccepted()
     }
 
-    /* 线程上未必只有这一条未决中断（登记表回灌 / 超时重发 / 后端唤醒时的多次挂起都会
-       留下更多条），而框架要求 `resume[]` 与未决集合**精确相等** —— 只答一条会被整体
-       拒掉。统一交给提交器：先查回全量（要答的这条 resolved、其余没有卡片可填的一律
-       cancelled），查不到就退回只答这一条；仍被拒时再从后端报错里的 missing 补一次。 */
+    /* 线程上未必只有这一条未决中断（登记表回灌、超时重发、后端唤醒时的多次挂起都会留下
+       更多条），而框架要求 `resume[]` 与未决集合精确相等，只答一条会被整体拒掉。统一交给
+       提交器：先查回全量（要答的这条 resolved，其余没有卡片可填的一律 cancelled），查不到
+       就退回只答这一条；仍被拒时再从后端报错里的 missing 补一次。 */
     /* 从这里到流收尾/跟随结束，本地没有 waiter 会画闸门 ⇒ 守望层必须能扫（见 adoptedBusy） */
     enterAdopted()
     const work = submitResumeCoveringAll({
@@ -1390,12 +1369,12 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
       degraded: false,
     }))
 
-    /* 后台收尾：等流真的结束（或被拒 / 崩了）再谈「登记新闸门」「跟着收产物」——
-       这些都不该压住回执。平台把「拒绝」写在流里（HTTP 依旧 200），只有走到这里
-       才拿得到原文。 */
+    /* 后台收尾：等流真的结束（或被拒、或崩了）再谈登记新闸门和跟着收产物，这些都不该压住
+       回执。平台把「拒绝」写在流里（HTTP 依旧 200），只有走到这里才拿得到原文。 */
     void work.then((r) => {
-      liveClose(liveBox)
       if (r.error) {
+        liveNoteResume(liveBox, '续跑没成功：' + r.error + (r.degraded ? DEGRADED_HINT : ''))
+        liveClose(liveBox)
         leaveAdopted()
         target.status = 'failed'
         target.failure = r.error + (r.degraded ? DEGRADED_HINT : '')
@@ -1406,8 +1385,9 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
         return
       }
       /* 续跑又挂出一张新闸门（智能体常这么连着问）：登记好，交给守望层下一轮扫回来。
-         先退出「跟随窗口」再 rebuild —— 顺序反了会被让路判据挡在门外。 */
+         先退出跟随窗口再 rebuild，顺序反了会被让路判据挡在门外。 */
       if (pending.length) {
+        liveFinishResume(liveBox, '智能体又要你拍一件事 —— 到右栏「闸门」里填一下。')
         void registerInterrupts(AGENT_ID, a.threadId, pending, runId)
           .catch(() => {})
           .then(() => {
@@ -1438,9 +1418,10 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
     }
     return { ok: true, reason: '' }
   } catch (e) {
+    const reason = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
+    liveNoteResume(liveBox, '续跑没成功：' + reason)
     liveClose(liveBox)
     leaveAdopted()
-    const reason = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
     target.status = 'failed'
     target.failure = reason
     return { ok: false, reason }
@@ -1450,8 +1431,8 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
 /**
  * 提交受理之后的「跟着跑」那一段（原 `resumeAdopted` 的后半截）。
  *
- * 单独拆出来的理由只有一个：**回执与跟随的时限差两个数量级** —— 提交几百毫秒就
- * 该有回执，而收产物可以十几分钟。回执交给卡片，跟随留在后台。
+ * 拆出来只为一件：回执和跟随的时限差两个数量级。提交几百毫秒就该有回执，收产物可以
+ * 十几分钟。回执交给卡片，跟随留后台。
  */
 async function followAdopted(
   a: AdoptedGate,
@@ -1460,8 +1441,8 @@ async function followAdopted(
 ): Promise<void> {
   const target = state
   if (!target) return
-  /* 与 `askAgent` 那条路对齐：流已关、正在跟后台推进 ⇒ harvesting。它同时是
-     守望层让路判据里的「这段不算忙」（见 `rebuildGateFor`），也让进度文案说得准。 */
+  /* 跟 askAgent 那条路对齐：流已关、正在跟后台推进就置 harvesting。它同时是守望层让路
+     判据里的「这段不算忙」（见 rebuildGateFor），也让进度文案说得准。 */
   target.harvesting = true
   try {
     const follow = await followSession({
@@ -1474,15 +1455,22 @@ async function followAdopted(
     if (follow.outcome) {
       target.outcome = follow.outcome
       settle(target, follow.outcome)
+      /* 2026-10-20：这一轮得在对话里收个尾。早先结果只写进状态机，气泡永远停在
+         「思考中」，用户以为后端没连上。 */
+      liveFinishResume(liveBox, '这一轮做完了。接着说一句 —— 比如「开始下一题的分析」—— 我就接着往下走。')
       return
     }
     target.status = 'failed'
     target.failure = followNote(follow)
+    liveFinishResume(liveBox, '这一轮没等到结果：' + followNote(follow))
   } catch (e) {
     target.status = 'failed'
     target.failure = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
+    liveFinishResume(liveBox, '这一轮没跑完：' + target.failure)
   } finally {
     target.harvesting = false
+    /* 兜底：上面哪条路提前 return 了，气泡都别停在「进行中」 */
+    liveFinishResume(liveBox)
   }
 }
 /** 把请求体拼好（拼成给智能体的那条用户消息的入参） */
@@ -1529,7 +1517,7 @@ function buildRequest(ref: CaseRef): ProblemAnalysisRequest {
   }
 }
 
-/** 从结果里判定「拿到了东西没有」—— 全局与单问同一套判据 */
+/** 从结果里判「拿到了东西没有」，全局和单问同一套判据 */
 function settle(
   target: { status: AnalysisStatus; failure: string; skipped: boolean },
   outcome: AnalysisOutcome,
@@ -1549,17 +1537,17 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => window.setTimeou
 
 /* ── 进度条：产物 + 台账（2026-10-14 新增）──────────────────────────────────
 
-   六步进度条（全局分析 / 问题一~四 / 论文）以前由 core.ts 扫**对话文本**推：
-   `stepOfText` 认 `questions/qNN` 与正文里的「问题三」—— 于是智能体在进度话术里
-   写一句「q02-q04 是否跨日 SOC 链」，进度条就跳到「问题四」，而逐问（S1b）
-   一个字都还没写。这不是显示瑕疵：那个数字还被动画栏当「跟随解答步骤」的档位用。
+   六步进度条（全局分析 / 问题一~四 / 论文）以前由 core.ts 扫对话文本推：`stepOfText`
+   认 `questions/qNN` 和正文里的「问题三」。于是智能体在进度话术里写一句「q02-q04 是否
+   跨日 SOC 链」，进度条就跳到「问题四」，而逐问一个字都还没写。这还不只是显示瑕疵，
+   那个数字还被动画栏当「跟随解答步骤」的档位用。
 
    现在改成两条真证据，取较大者、只前进：
-     · **产物**（硬）：`truth/problem_contract.json` + `truth/solution_map.json`
-       + 报告或 `analysis_result.json` ⇒ 全局分析走完；`questions/q0N/**` ⇒ 第 N 问；
-       论文稿 ⇒ 论文；
-     · **台账**（软）：平台从智能体尾文本抽的「阶段=S5」⇒ 论文。
-   台账拿不到（老后端 / 会话还没被看护扫过）时只用产物，不编。 */
+   产物（硬）—— `truth/problem_contract.json` + `truth/solution_map.json` + 报告或
+   `analysis_result.json` 说明全局分析走完；`questions/q0N/**` 说明第 N 问；论文稿说明论文。
+   台账（软）—— 平台从智能体尾文本抽的「阶段=S5」说明论文。台账拿不到（老后端，或会话
+   还没被看护扫过）时只看产物，不编。
+   ─────────────────────────────────────────────────────────────────────────── */
 
 function normPath(p: string): string {
   return String(p || '').replace(/\\/g, '/')
@@ -1594,18 +1582,18 @@ function stepFromLedger(): number | null {
   const phase = String(ledger.phase || '').toUpperCase()
   if (!phase) return null
   if (/S5/.test(phase)) return LAST_STEP
-  /* S0 / S1a / S1b / S2 / S3 都不足以单独定档（S1b 的「第几问」要靠产物认），
-     所以这里只兜「论文」这一格，其余交给产物。 */
+  /* S0 / S1a / S1b / S2 / S3 都不足以单独定档（S1b 的「第几问」得靠产物认），所以这里
+     只兜「论文」这一格，其余交给产物。 */
   return null
 }
 
-/** 只前进：倒退会让用户以为前面干的活白干了（与设计口径一致） */
+/** 只前进：倒退会让用户以为前面干的活白干了 */
 function raiseStep(n: number): void {
   const want = Math.max(0, Math.min(LAST_STEP, Math.round(n) || 0))
   if (want > state.step) state.step = want
 }
 
-/** 产物清单变了就抬一次签名 —— 对话区据此重拉产物卡 */
+/** 产物清单变了就抬一次签名，对话区据此重拉产物卡 */
 function noteArtifacts(files: ArtifactNode[]): void {
   const sig = files.map((f) => normPath(f.path)).sort().join('|')
   if (!sig || sig === lastArtSig) return
@@ -1622,7 +1610,7 @@ function syncStep(files: ArtifactNode[] | null): void {
   if (fromLedger != null) raiseStep(fromLedger)
 }
 
-/** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默：跟随是自愈路径，不因它打断 */
+/** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默，跟随是自愈路径，不因它打断 */
 async function refreshLedger(threadId: string): Promise<boolean> {
   try {
     const p = await fetchSessionProgress(AGENT_ID, threadId)
@@ -1638,7 +1626,7 @@ async function refreshLedger(threadId: string): Promise<boolean> {
   }
 }
 
-/** 台账已经把话说死了：不必再等产物（判据在 followPolicy，与跟随循环同源） */
+/** 台账已经把话说死了，不必再等产物（判据在 followPolicy，跟跟随循环同源） */
 function ledgerSettled(): boolean {
   return isSettledAction(ledger.nextAction)
 }
@@ -1650,15 +1638,15 @@ export interface FollowReport {
   outcome: AnalysisOutcome | null
   /** 后端确实收尾了（不是超时、也不是用户停手） */
   idle: boolean
-  /** 为什么停 —— 决定失败文案，别把「我们没等到」说成「它空闲了」 */
+  /** 为什么停。这决定失败文案，别把「我们没等到」说成「它空闲了」 */
   reason: FollowStopReason
 }
 
 /**
  * 收尾文案：三个停机原因各说各的实话。
  *
- * 刻意**不写「会话已空闲」** —— 2026-10-14 实测这句话会被事实证伪：报错卡出现时
- * 后端子智能体仍在跑（父会话只是暂时收流），用户一看日志就发现前后端对不上。
+ * 刻意不写「会话已空闲」—— 2026-10-14 实测这句话会被事实证伪：报错卡出现时后端子智能体
+ * 仍在跑（父会话只是暂时收流），用户一看日志就发现前后端对不上。
  */
 function followNote(r: FollowReport): string {
   const mins = Math.round(HARVEST_WAIT_MS / 60000)
@@ -1672,24 +1660,20 @@ function followNote(r: FollowReport): string {
 }
 
 /**
- * 跟着一条会话跑到它自己收尾 —— 取代旧 `harvestUntil` 的「收到第一份产物就收工」。
+ * 跟着一条会话跑到它自己收尾，取代旧 `harvestUntil` 的「收到第一份产物就收工」。
  *
- * 为什么必须改：smyy 挂的是**异步编排型**智能体 —— 流一关它才刚把 S1 派给子智能体，
- * 之后靠平台的 wakeup 自驱续跑（实测 20–40 分钟），而旧逻辑一看到
- * `truth/*.json`（「四件骨架落盘」）就返回：气泡定格、事件不再上屏、进度条不动。
- * 用户那边看到的就是「第一次产物出来之后，对话就不动了」。
+ * 必须改的原因：smyy 挂的是异步编排型智能体，流一关它才刚把 S1 派给子智能体，之后靠平台的
+ * wakeup 自驱续跑（实测 20–40 分钟）。旧逻辑一看到 `truth/*.json`（四件骨架落盘）就返回，
+ * 于是气泡定格、事件不再上屏、进度条不动，用户看到的就是「第一次产物出来之后对话就不动了」。
  *
- * 收尾条件（任一）：
- *   · 闸门挂出来了（`state.gate`）—— 智能体在等人，跟随再久也不会有新动静；
- *   · 台账说 DONE / WAIT_HITL / IDLE —— 智能体自己表了态；
- *   · 探到父会话空闲、**且**空闲满阈值 —— 台账说 CONTINUE 时永不据此收尾
- *     （那正是「派了子智能体、在等它回报」的形态）。判据本体见
- *     {@link followStopReason}，纯函数、有回归测试；
- *   · 用户停手 / 到 {@link HARVEST_WAIT_MS} 上限 / 探针连续失联。
+ * 收尾条件（任一）：闸门挂出来了（智能体在等人，再跟也没动静）；台账说 DONE / WAIT_HITL /
+ * IDLE；探到父会话空闲且空闲满阈值（台账说 CONTINUE 时永不据此收尾，那正是「派了子智能体、
+ * 在等它回报」的形态，判据本体见 {@link followStopReason}）；用户停手、到
+ * {@link HARVEST_WAIT_MS} 上限、探针连续失联。
  *
- * 全程**只读**：不发 run、不打断后台那一轮（插进去只会撞并发守卫）。
+ * 全程只读：不发 run，不打断后台那一轮（插进去只会撞并发守卫）。
  *
- * @param since 只认这个时刻之后落盘的产物 —— 别把上一轮留下的同名产物当成本轮成果。
+ * @param since 只认这个时刻之后落盘的产物，别把上一轮留下的同名产物当成本轮成果。
  */
 async function followSession(opts: {
   caseId: string
@@ -1720,8 +1704,8 @@ async function followSession(opts: {
     return { outcome, idle: reason === 'settled' || reason === 'idle', reason }
   }
 
-  /* 开工先拉一次台账：后面「CONTINUE 就不收尾」这条判据只认**本会话**刚拉到的值
-     （`ledger` 是模块级的，可能是上一轮留下的），拉不到就退回时间阈值 */
+  /* 开工先拉一次台账：后面「CONTINUE 就不收尾」这条判据只认本会话刚拉到的值（`ledger` 是
+     模块级的，可能是上一轮留下的），拉不到就退回时间阈值 */
   let ledgerOk = await refreshLedger(opts.threadId)
 
   let idleStreak = 0
@@ -1735,9 +1719,9 @@ async function followSession(opts: {
     if (state.gate) return stop('settled')
     round += 1
 
-    /* 每轮只问「变了吗」：产物树 + 后端还有没有在途工作（都便宜）。
-       `busy` = `running || pendingWork` —— 只看父会话在不在跑会漏掉「子智能体
-       还在跑、父会话在等回报」这段空窗（P0-2 后端补的 `pendingWork` 就是它）。 */
+    /* 每轮只问「变了吗」：产物树 + 后端还有没有在途工作，这两样都便宜。
+       busy = running || pendingWork，只看父会话在不在跑会漏掉「子智能体还在跑、父会话在
+       等回报」那段空窗（P0-2 后端补的 pendingWork 就是它）。 */
     const [busy, tree] = await Promise.all([
       fetchSessionRunStatus(AGENT_ID, opts.threadId)
         .then((r) => (r?.running || r?.pendingWork ? true : false))
@@ -1780,7 +1764,7 @@ async function followSession(opts: {
   return stop('timeout')
 }
 
-/** 「已用时 X 分 Y 秒」—— 等久了要说得出等了多久，光写秒数看不出在不在动 */
+/** 「已用时 X 分 Y 秒」。等久了要说得出等了多久，光写秒数看不出在不在动 */
 function elapsedLine(startedAt: number): string {
   const secs = startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0
   if (secs < 60) return `已用时 ${secs} 秒`
@@ -1788,23 +1772,21 @@ function elapsedLine(startedAt: number): string {
 }
 
 /* ==================================================================
-   对话区（2026-10-09 新增，2026-10-12 改为智能体全权驱动）
+   对话区（2026-10-09 新增，2026-10-12 改成智能体全权驱动）
 
-   用户在对话区说一句，就是**发给智能体的这一轮指令**。方向盘在智能体手里：
-   它可以只是回答，可以接着往下做（派子智能体、写产物、出论文），
-   也可以反过来发一张闸门（ui_form_advanced / ui_gate）问用户要一个决定。
+   用户在对话区说一句，就是发给智能体的这一轮指令。方向盘在智能体手里：它可以只是回答，
+   可以接着往下做（派子智能体、写产物、出论文），也可以反过来发一张闸门
+   （ui_form_advanced / ui_gate）问用户要一个决定。
 
-   所以这条通路的边界只剩两条：
-     · 不碰 state.outcome —— 产物由智能体自己写进工作区，
-       站点不再替它规划「第几步该干什么」；
-     · 闸门走与读题同一个槽位（state.gate，桥接层按 gateOf() 渲染成卡片），
-       用户填完由 gateSubmit 把值送回这里 await 中的那条 run，按同一 (threadId, runId) 续跑。
+   所以这条通路的边界只剩两条：不碰 state.outcome —— 产物由智能体自己写进工作区，站点
+   不再替它规划「第几步该干什么」；闸门走跟读题同一个槽位（state.gate，桥接层按 gateOf()
+   渲染成卡片），用户填完由 gateSubmit 把值送回这里 await 中的那条 run，按同一
+   (threadId, runId) 续跑。
 
-   与 start 的区别：那一条是「站点点名要一次分析」，
-   这一条只是「用户说了一句话」。
+   跟 start 的区别：那条是「站点点名要一次分析」，这条只是「用户说了一句话」。
 
-   分工：前端不再做意图粗筛（判「是不是跑题」的那套同写死对话一起删掉了），
-   跑题与否由智能体自己按它的 AGENTS.md 意图路由处理。
+   前端不再做意图粗筛（判「是不是跑题」那套跟写死对话一起删了），跑题与否由智能体按它
+   自己的 AGENTS.md 意图路由处理。
    ================================================================== */
 
 export interface AskResult {
@@ -1819,13 +1801,12 @@ export interface AskResult {
 /**
  * 对话区一句话的提示词（2026-10-12 重写）。
  *
- * 旧版把这一句钉死成「随手一问、不许推进流程、不许发闸门」—— 那是「前端脚本掌方向盘」
- * 时代的口径。现在方向盘交给智能体，用户说的每一句都是**这一轮的真实指令**：
- * 它可以只是回答，也可以是「继续」，还可以反过来发一张闸门问用户。
+ * 旧版把这一句钉死成「随手一问、不许推进流程、不许发闸门」，那是「前端脚本掌方向盘」时代的
+ * 口径。现在方向盘交给智能体，用户说的每一句都是这一轮的真实指令：可以只是回答，也可以是
+ * 「继续」，还可以反过来发一张闸门问用户。
  *
- * 仍然写死的只有两条，因为它们是站点这一侧的事实，不是流程约束：
- *   · 本题的 case_id 与产物目录（它得知道在哪落文件）；
- *   · 闸门是允许的 —— 前端会把表单画在右栏并等他填，填完他自己续跑。
+ * 仍然写死的只有两条，因为它们是站点这侧的事实，不是流程约束：本题的 case_id 与产物目录
+ * （它得知道在哪落文件）；闸门是允许的，前端会把表单画在右栏并等它填，填完继续跑。
  */
 function buildAskPrompt(ref: CaseRef, question: string): string {
   return [
@@ -1848,28 +1829,26 @@ function buildAskPrompt(ref: CaseRef, question: string): string {
 }
 
 /**
- * 一次对话最多允许几张闸门 —— 与读题那条链路同口径，防止模型来回问个不停。
- * 超了不静默放弃，而是把原因写在 note 里如实告诉用户。
+ * 一次对话最多允许几张闸门。跟读题那条链路同口径，防止模型来回问个不停。
+ * 超了不静默放弃，把原因写进 note 如实告诉用户。
  */
 const ASK_MAX_GATES = 6
 
 /**
- * 等这条会话的后端 run 收尾 —— 忙就**排队**，别硬发。
+ * 等这条会话的后端 run 收尾。忙就排队，别硬发。
  *
- * 2026-10-14 之前这里只拦「本地正开着流」，于是「流关了但后端还在跑」时照发，
- * 撞上并发守卫 409，用户看到的是「这句话没能发出去 / 该会话有正在执行的任务，
- * 请等待其完成后再试」，而且完全不知道要等多久。真实原因只有一个：**没排队**。
+ * 2026-10-14 之前这里只拦「本地正开着流」，于是「流关了但后端还在跑」时照发，撞上并发守卫
+ * 409，用户看到的是「这句话没能发出去 / 该会话有正在执行的任务」，而且不知道要等多久。
+ * 真实原因只有一个：没排队。
  *
- * 判据用后端的 run-status（`SessionActivityTracker` 权威）。它有已知的滞后
- * （计数泄漏时看门狗 300s 才放），所以：
- *   · 探针**问不出来**（老后端 404 / 网络抖动）→ 退回旧的本地判据，不把用户卡死；
- *   · 等待有上限（{@link ASK_WAIT_MS}），到点如实回报「没发出去」并把出口指给用户。
+ * 判据用后端的 run-status（`SessionActivityTracker` 权威）。它有已知滞后（计数泄漏时看门狗
+ * 300 秒才放），所以：探针问不出来（老后端 404、网络抖动）就退回旧的本地判据，不把用户
+ * 卡死；等待有上限（{@link ASK_WAIT_MS}），到点如实回报「没发出去」，并把出口指给用户。
  *
- * ⚠ 这里**刻意只认 `running`、不看 `pendingWork`**（2026-10-14 P0-2）。两个字段答的是
- * 两个问题：`running`＝「这条会话能不能再发一条」（并发守卫会不会 409）；`pendingWork`＝
- * 「这单活干完没有」。子智能体在后台跑时未必会拒新 run —— 把它并进来会让用户
- * 想追问的一句被排队卡到子任务结束（最长 10 分钟）。判「该不该收工」的地方
- * （`followSession`）才取两者的并集。
+ * 这里刻意只认 `running`，不看 `pendingWork`（2026-10-14 P0-2）。两个字段答的是两个问题：
+ * `running` 是「这条会话能不能再发一条」（并发守卫会不会 409），`pendingWork` 是「这单活干完
+ * 没有」。子智能体在后台跑时未必会拒新 run，并进来会让用户想追问的一句被排队卡到子任务
+ * 结束（最长 10 分钟）。判「该不该收工」的地方（`followSession`）才取并集。
  *
  * @returns true = 可以发了；false = 等到上限还没空闲
  */
@@ -1885,8 +1864,8 @@ async function waitForIdle(threadId: string): Promise<boolean> {
       return true
     }
     if (running === null) {
-      /* 探针不可用：退回旧的本地判据。本地流开着（且不是在跟随）＝后端正为我们这条
-         run 忙着；其余情况按「可以发」处理，别因为探针不可达就把用户卡死在这。 */
+      /* 探针不可用就退回旧的本地判据：本地流开着（且不在跟随）说明后端正为我们这条 run
+         忙着，其余情况按「可以发」处理，别因为探针不可达把用户卡死 */
       if (!(state.status === 'running' && !state.harvesting)) {
         askWaitNote = ''
         return true
@@ -1903,17 +1882,17 @@ async function waitForIdle(threadId: string): Promise<boolean> {
 }
 
 /**
- * 把用户在对话区说的一句交给智能体，它说的话、思考、工具调用实时画进这条气泡。
+ * 把用户在对话区说的一句交给智能体，它说的话、思考、工具调用都实时画进这条气泡。
  *
- * 闸门也在这里收：智能体全权驱动之后，「问你一件事」就是它发闸门的方式。
- * 表单交给桥接层画（同一个 state.gate 槽位），用户在右栏填完 → gateSubmit
- * → 这里的 promise resolve → 按同一 (threadId, runId) 续跑，事件继续喂给
- * liveFeed，所以对话区里始终是同一条气泡、同一段实时输出。
+ * 闸门也在这里收。智能体全权驱动之后，「问你一件事」就是它发闸门的方式：表单交给
+ * 桥接层画（同一个 state.gate 槽位），用户在右栏填完 → gateSubmit → 这里的 promise
+ * resolve → 按同一 (threadId, runId) 续跑。事件继续喂给 liveFeed，所以对话区里始终
+ * 是同一条气泡。
  *
- * 后端忙时**先排队**（见 `waitForIdle`）：等它收尾再发，而不是把 409 甩给用户。
+ * 后端忙就先排队（见 `waitForIdle`），等它收尾再发，别把 409 甩给用户。
  *
- * 返回而不是抛错 —— 调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，
- * 不让一次网络抖动把整页弄崩。
+ * 返回而不是抛错：调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，一次网络抖动
+ * 不该把整页弄崩。
  */
 export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   const question = String(text ?? '').trim()
@@ -1938,10 +1917,10 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   let interrupted = false
   let pending: AguiInterrupt[] = []
   let finished = false
-  /** 提交 resume 前读不到线程全量未决中断（跨账号 / 会话级接口被归属校验挡掉） */
+  /** 提交 resume 前读不到线程的全量未决中断（跨账号，或被归属校验挡掉） */
   let degradedProbe = false
-  /* 本函数自己挂上的那个闸门槽（收尾时要放掉，否则 promise 永远挂着）。
-     用盒子装一层：TS 的控制流分析看不见闭包里的赋值，直接用变量会让收尾那段被窄化成 never */
+  /* 本函数自己挂上的那个闸门槽，收尾时要放掉，否则 promise 永远挂着。
+     用盒子装一层：TS 的控制流分析看不见闭包里的赋值，直接写变量会让收尾那段被窄化成 never */
   const slotRef: { current: GateSlot | null } = { current: null }
   const ctl = new AbortController()
 
@@ -1975,8 +1954,8 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
       runId,
       messages: [userMessage(`u-${runId}`, buildAskPrompt(ref, question))],
     }
-    /* 竞态兜底：探到「空闲」与真正发出之间，后台可能又起了一轮（wakeup 的空闲窗口
-       很短）。撞 409 不算失败 —— 退避重试，别让它变成一句「发不出去」。 */
+    /* 竞态兜底：探到空闲和真正发出之间，后台可能又起了一轮（wakeup 的空闲窗口很短）。
+       撞 409 不算失败，退避重试，别让它变成一句「发不出去」 */
     let res: Response | null = null
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -1992,12 +1971,12 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     await parseAguiStream(res, handle, ctl.signal)
 
     /* ── 闸门：这一轮里智能体反过来问用户一件事 ────────────────────────────
-       平台把表单做成 external 工具：模型一调，run 就停在 RUN_FINISHED(interrupt)。
-       与读题那条链路共用 state.gate 槽位（桥接层按 gateOf() 画卡），
+       平台把表单做成 external 工具，模型一调，run 就停在 RUN_FINISHED(interrupt)。
+       跟读题那条链路共用 state.gate 槽位（桥接层按 gateOf() 画卡），
        用户填完 → gateSubmit → resolve → 本函数按同一 (threadId, runId) 续跑。 */
     let gates = 0
-    /* 不提交就离开闸门时，必须把中断消费掉 —— 详见 @/api/interruptRelease 的说明：
-       留在后端框架的内存里，这条会话之后**每一次** run 都会被平台拒掉。 */
+    /* 不提交就离开闸门时，必须把中断消费掉，详见 @/api/interruptRelease：
+       留在后端框架内存里，这条会话之后每一次 run 都会被拒 */
     const releasePending = async (): Promise<void> => {
       if (!pending.length) return
       const ids = pending.map((it) => (it.id || it.interruptId || '').trim()).filter(Boolean)
@@ -2027,9 +2006,9 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
         await releasePending()
         break
       }
-      /* 提交前按「线程上的**全量**未决中断」拼 resume：要答的这条 resolved、其余 cancelled。
-         框架要求集合精确相等，只答一条必被整体拒；查不到全量时还会从后端报错里的
-         `missing=[…]` 补一次再发 —— 详见 submitResumeCoveringAll。 */
+      /* 提交前按线程上的全量未决中断拼 resume：要答的这条 resolved，其余 cancelled。
+         框架要求集合精确相等，只答一条会被整体拒；查不到全量时还会从后端报错的
+         `missing=[…]` 里补一次再发，详见 submitResumeCoveringAll。 */
       const answerId = (pending[0]?.id || pending[0]?.interruptId || '').trim()
       interrupted = false
       pending = []
@@ -2061,8 +2040,8 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     if (interrupted) return { ok: false, text: out, note: '智能体需要人工确认，但这次确认没有完成' }
     if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话，稍后再发一次' }
 
-    /* 流关了 ≠ 活干完：它这一轮里可能刚派了子智能体（「继续」「重做问题二」都会），
-       后台还要跑一阵。跟着它，直到收尾或挂出闸门 —— 事件照旧画进这条气泡。 */
+    /* 流关了不等于活干完：这一轮可能刚派了子智能体（「继续」「重做问题二」都会），
+       后台还要跑一阵。跟着它，直到收尾或挂出闸门，事件照旧画进这条气泡。 */
     state.harvesting = true
     try {
       await followSession({
@@ -2129,17 +2108,17 @@ export function step(): number {
   return state.step
 }
 
-/** 产物签名变更计数 —— 变了说明有新东西落盘，对话区该重拉产物卡 */
+  /** 产物签名变更计数，变了说明有新东西落盘，对话区该重拉产物卡 */
 export function artifactStamp(): number {
   return state.artifactStamp
 }
 
-/** 排队等待的说明（空 = 没在排队）—— 后端忙时发言要排队，用户得看得见它在等什么 */
+  /** 排队等待的说明（空 = 没排队）。后端忙时发言要排队，用户得看得见它在等什么 */
 export function askWaitNoteText(): string {
   return askWaitNote
 }
 
-/** 用户点「跳过等待」——立刻回落内置剧本 */
+  /** 用户点「跳过等待」，立刻回落内置剧本 */
 export function skip(): void {
   if (state.status !== 'running') return
   state.skipped = true
@@ -2152,14 +2131,13 @@ export function skip(): void {
 /**
  * 用户在工作台点了「暂停任务」：停止本地这一轮的等待。
  *
- * 与 {@link skip} 的区别只在**话术**与**谁去停后端**：
- *   - skip 是「不等了，先跳过这一步」（后端 run 仍在跑）；
- *   - suspend 是「这个任务先停住」—— 调用方**已经**先调了后端的 interrupt 端点，
- *     那边会把在跑的 run 按中断路径收尾（状态照落，产物目录保留）。
+ * 跟 {@link skip} 只差话术和「谁去停后端」。skip 是「不等了，先跳过这一步」，后端 run
+ * 还在跑；suspend 是「这个任务先停住」，调用方已经先调了后端的 interrupt 端点，那边会
+ * 按中断路径收尾（状态照落，产物目录保留）。
  *
- * 本地这一侧必须跟着收手：否则流关掉之后 harvestUntil 会照旧空转最多 40 分钟
- * （它靠 state.skipped 这个出口退出）。会话与产物都不动 —— 用户「继续」时
- * 在原会话上再发一条消息就是新一轮 run，上一轮已落盘的产物照旧读得到。
+ * 本地这侧也得跟着收手，否则流关掉之后 harvestUntil 会照旧空转最多 40 分钟（它靠
+ * state.skipped 退出）。会话和产物都不动：用户点「继续」时在原会话上再发一条就是
+ * 新一轮 run，上一轮落盘的东西照旧读得到。
  */
 export function suspend(): void {
   state.skipped = true
@@ -2174,32 +2152,31 @@ export function suspend(): void {
 /**
  * 工作台的一条任务 → 它在平台后端那边的会话 id。
  *
- * 为什么让页面外壳来问、而不是把 threadId 存进任务仓：
- *   会话映射（`caseId → threadId`）的 owner 是本模块（见 threadOf / rotateThread），
- *   两边各存一份必然分叉（比如换账号触发的 rotateThread 只会更新这里那份）。
- *   本函数是**纯函数式**的：同一条任务问几次都是同一个 id（首次调用会把它写进映射，
- *   与随后 start() 用的正是同一条 —— 因为 resolveCase 对同一入参是确定性的）。
+ * 为什么让页面外壳来问，而不是把 threadId 存进任务仓：会话映射（`caseId → threadId`）
+ * 归本模块管（见 threadOf / rotateThread），两边各存一份必然分叉 —— 比如换账号触发的
+ * rotateThread 只会更新这里那份。本函数是纯函数式的，同一条任务问几次都是同一个 id，
+ * 首次调用写进映射的就是随后 start() 用的那条（resolveCase 对同一入参是确定性的）。
  *
- * 返回空串 = 这条任务当前不该有会话（题面太短、或只有题目文件时题面在文件里，
- * 这种任务的「暂停/删除」就只作用于本地）。
+ * 返回空串表示这条任务当前不该有会话（题面太短，或只有题目文件、题面在文件里），
+ * 这种任务的「暂停 / 删除」只作用于本地。
  */
 export function threadIdForTask(protoId: string, title: string, fromDetail: boolean): string {
   const caseId = resolveCaseIdFor(protoId, title, fromDetail)
   if (!caseId) return ''
-  /* ⚠ 只读，**不建会话**（2026-10-09 修）。
-     原先是 `threadOf(caseId)`：它顺手把 caseId 写进映射表并生成一条新 threadId。于是
-     `start()` 里 `ownedThreadForRun` 读到的 previous 恒为非空，对这条**刚建、后端还不认识**
-     的会话探活必然 404，判成「别人的会话」而 `rotateThread` —— 每开一道新题都白建一条死会话，
-     而任务仓里记的正是它（暂停/删除打上去必然 404，实测见 probe-pause）。 */
+  /* 只读，不建会话（2026-10-09 修）。原先调的是 `threadOf(caseId)`，它顺手写映射并
+     生成新 threadId，于是 `start()` 里 `ownedThreadForRun` 读到的 previous 恒非空，
+     对这条刚建、后端还不认识的会话探活必然 404，判成「别人的会话」又 rotateThread ——
+     每开一道新题都白建一条死会话，任务仓记的正是它（暂停/删除打上去必然 404，
+     见 probe-pause）。 */
   return readThreadMap()[caseId] || ''
 }
 
 /**
- * 这条任务该用哪个 caseId —— **纯计算，不碰会话**。
+ * 这条任务该用哪个 caseId。纯计算，不碰会话。
  *
- * 给页面外壳在「开题那一刻」算一次、存进任务仓用：那一刻附件暂存区一定是对的，
- * 之后无论刷新还是切视图都还能按它查出会话（2026-10-09 修）。
- * 算不出（题面太短、或只有题目文件但暂存区已空）返回空串。
+ * 页面外壳在开题那一刻算一次存进任务仓：那会儿附件暂存区一定是对的，之后刷新或切视图
+ * 都还能按它查出会话（2026-10-09 修）。算不出来（题面太短，或只有题目文件而暂存区
+ * 已空）就返回空串。
  */
 export function resolveCaseIdFor(
   protoId: string,
@@ -2218,12 +2195,11 @@ export function resolveCaseIdFor(
 }
 
 /**
- * 某个 caseId 在后端**已经存在**的会话 id（0 或 1 条）。
+ * 某个 caseId 在后端已经存在的会话 id，0 或 1 条。
  *
- * 一道题只有一条分析会话；这里只查映射表里已有的，绝不 `threadOf()` 新建 ——
- * 那会凭空造出一条没人认领的会话，中断接口只能拿到 404，反倒把真失败掩盖成
- * 含糊提示。入口是 **caseId 本身**（而不是题面）：不重算、不看内存暂存区，
- * 因此刷新之后暂停/删除照样查得动。
+ * 一道题只有一条分析会话。这里只查映射表里已有的，绝不 `threadOf()` 新建 —— 那会凭空
+ * 造一条没人认领的会话，中断接口只能拿 404，反倒把真失败盖成含糊提示。入口是 caseId
+ * 本身而不是题面，不重算、不看内存暂存区，所以刷新之后暂停/删除照样查得动。
  */
 export function threadIdsForCase(caseId: string): string[] {
   if (!caseId) return []
@@ -2236,12 +2212,11 @@ export function threadIdsForTask(protoId: string, title: string, fromDetail: boo
 }
 
 /**
- * 「这一轮真正落地用了哪座会话」的回写口。
+ * 「这一轮真正落地用的是哪座会话」的回写口。
  *
- * 为什么需要：会话 id 的最终决定权在 `start()` 里（`ownedThreadForRun` 可能换过），
- * 而任务仓是**页面外壳**的地盘。两边各存一份必然分叉 —— 实测任务仓那份是一条
- * 后端从未登记过的死会话，暂停/删除打上去 404（见 probe-pause）。
- * 由本模块在拿到落地会话后回调一次，外壳据此把任务仓纠正过来。
+ * 会话 id 的最终决定权在 `start()`（`ownedThreadForRun` 可能换过），而任务仓是页面外壳
+ * 的地盘，两边各存一份必然分叉 —— 实测任务仓那份是一条后端从未登记过的死会话，
+ * 暂停/删除打上去 404（见 probe-pause）。本模块拿到落地会话后回调一次，外壳据此纠正。
  */
 let onThreadLanded: ((caseId: string, threadId: string) => void) | null = null
 
@@ -2250,10 +2225,10 @@ export function setThreadLandedSink(fn: ((caseId: string, threadId: string) => v
 }
 
 /**
- * 由题面拼出封面图的提示词。
+ * 由题面拼封面图的提示词。
  *
- * 只取标题 + 题面开头一小段：出图模型对长文不敏感，塞整篇题面只会让画面跑偏；
- * 结尾那几句风格约束是统一观感的（站点首页的案例卡都是这个调性）。
+ * 只取标题和题面开头一小段：出图模型对长文不敏感，塞整篇只会让画面跑偏。结尾那几句
+ * 风格约束是为了跟首页案例卡一个调性。
  */
 function coverPrompt(ref: CaseRef): string {
   const title = (ref.title || '').trim()
@@ -2269,12 +2244,11 @@ function coverPrompt(ref: CaseRef): string {
 }
 
 /**
- * 让**后端直接出图**并落盘到本会话的 `artifacts/`（不经智能体，见 `PreviewImageController`）。
+ * 让后端直接出图并落盘到本会话的 `artifacts/`（不经智能体，见 `PreviewImageController`）。
  *
- * 两个刻意的选择：
- *  ① **不 await、失败只 warn**：出图是几十秒的慢请求，还可能因余额/渠道失败；
- *     绝不能让它拖住解题主流程，更不能把失败算成"分析失败"。
- *  ② **落盘位置由后端决定**：这里只把返回的 `path` 记在 console，产物卡刷新时自然能看到。
+ * 两个刻意的选择：不 await，失败只 warn —— 出图几十秒，还可能因余额或渠道失败，
+ * 绝不能拖住解题主流程，更不能算成「分析失败」；落盘位置由后端定，这里只把返回的
+ * `path` 记进 console，产物卡刷新时自然看得到。
  */
 async function requestPreviewCover(threadId: string, ref: CaseRef): Promise<void> {
   if (!AGENT_ID || !threadId) return
@@ -2287,11 +2261,8 @@ async function requestPreviewCover(threadId: string, ref: CaseRef): Promise<void
 }
 
 /**
- * 发起一次分析（幂等）。
- *
- * - 同一道题已经有结果 → 什么都不做
- * - 正在跑 → 复用同一个 promise，不会并发起两次
- * - 之前失败过 → 允许重试（重新生成按钮走这里）
+ * 发起一次分析（幂等）：已有结果就什么都不做，正在跑就复用同一个 promise，
+ * 上次失败过则允许重试（重新生成走这里）。
  */
 export function start(c: CaseRef): Promise<void> {
   if (state.status === 'done' && state.current?.caseId === c.caseId) return Promise.resolve()
@@ -2310,22 +2281,21 @@ export function start(c: CaseRef): Promise<void> {
   state.artifactStamp += 1
   lastArtSig = ''
   ledger = { phase: '', nextAction: '', progressLine: '' }
-  /* 新的一轮：清空实时对话块（上一轮的内容由桥接层定格在对话区里了）。
-     liveBegin 交回「这一轮的宿主容器」，后面的事件与收尾都认它 ——
-     用户中途切到别的任务时，这一轮的输出不会跟着改道 */
+  /* 新的一轮，清空实时对话块（上一轮的内容由桥接层定格在对话区了）。
+     liveBegin 交回这一轮的宿主容器，后面的事件与收尾都认它 —— 用户中途切任务时，
+     这一轮的输出不会跟着改道。 */
   const liveBox = liveBegin()
 
   const runId = `run-${createUuid()}`
   /* 本轮的起跑时刻：等产物时用它把「上一轮留下的同名产物」挡在外面 */
   const startedAt = state.startedAt
 
-  /* 首页选的附件：先登记会话再上传，然后才拼请求 —— 提示词里写「已提供」
-     还是「未提供」，取决于这一步真的成了没有。传失败不中断流程：传上去几个
-     算几个，原因如实带出去 */
+  /* 首页选的附件：先登记会话再上传，然后才拼请求。提示词里写「已提供」还是「未提供」
+     取决于这一步真成了没有；传失败不中断流程，传上去几个算几个，原因如实带出去。 */
   const p = ownedThreadForRun(c.caseId)
     .then(({ threadId, rotated }) => prepareAttachments(c.caseId, threadId, rotated))
     .then((prep) => {
-      /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
+      /* 会话 id 到这里才真正定下来（ownedThreadForRun / prepareAttachments 都可能换过），
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
       onThreadLanded?.(c.caseId, prep.threadId)
       /* 会话一旦落地就盯上：流收尾之后，后端唤醒产生的闸门只能靠守望层扫回来 */
@@ -2339,11 +2309,11 @@ export function start(c: CaseRef): Promise<void> {
       /* 记下这一轮真正带出去的附件 —— 之后在工作台里补传的就能据此认出「本轮读不到」 */
       state.sentIds = withAtt.attachments.filter((a) => a.uploaded).map((a) => a.attachment_id)
       state.lateIds = []
-      /* 附件与题面都到位了 —— 顺手让后端直接出一张封面图落进本会话的 artifacts/。
-         必须 fire-and-forget：它慢且可能失败，但绝不能拖住/拖垮下面的解题主流程。 */
+      /* 附件和题面都到位了，顺手让后端出一张封面图落进 artifacts/。必须 fire-and-forget：
+         它慢、可能失败，但不能拖住下面这条解题主流程。 */
       void requestPreviewCover(prep.threadId, withAtt)
       return runProblemAnalysis(buildRequest(withAtt), {
-        /* 会话可能刚被换过（旧 threadId 属于别的账号）——用真正落地的那个，
+        /* 会话可能刚被换过（旧 threadId 属于别的账号），用真正落地的那个，
            否则 run 又落回别人的会话，产物本账号读不到 */
         threadId: prep.threadId,
         runId,
@@ -2359,19 +2329,19 @@ export function start(c: CaseRef): Promise<void> {
           state.gate = { spec, resolve }
         }),
       }).then(async (outcome) => {
-        /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
-           注意：**这不代表活干完了**，异步编排型智能体才刚把 S1 派出去（见下） */
+        /* 流读完了，把还开着的块收掉，别让它们一直转圈。注意这不代表活干完了 ——
+           异步编排型智能体才刚把 S1 派出去 */
         liveClose(liveBox)
         /* 这一轮已经报错 / 用户点了跳过 → 不跟随，如实收尾 */
         if (state.skipped || outcome.failureNote) return outcome
-        /* 流关了才是正经的「跟随」起点。
-           ⚠ 2026-10-14 前这里有一句 `if (outcome.result || …) return outcome` ——
-           只要流收尾时手里已经有一份产物就直接收工，比 `harvestUntil` 更早退出。
-           现在一律跟着走，产物只是「顺手收」，不再当结束信号。 */
+        /* 流关掉才是正经的跟随起点。
+           2026-10-14 之前这里有一句 `if (outcome.result || …) return outcome`：只要收尾时
+           手里已有一份产物就直接收工，比 harvestUntil 退出还早。现在一律跟着走，产物只是
+           顺手收，不再当结束信号。 */
         state.harvesting = true
         try {
-          /* 前后各留 5 秒余量：产物可能就落在我们发请求的那一两秒里，
-             掐得太死会把刚写好的那份当成「上一轮的」而白等满 40 分钟 */
+          /* 前后各留 5 秒余量：产物可能就落在发请求那一两秒里，掐太死会把刚写好的
+             当成「上一轮的」，白等满 40 分钟 */
           const follow = await followSession({
             caseId: withAtt.caseId,
             threadId: prep.threadId,
@@ -2380,8 +2350,8 @@ export function start(c: CaseRef): Promise<void> {
             onEvent: (ev) => liveFeed(ev, liveBox),
           })
           if (follow.outcome) return { ...follow.outcome, replyText: follow.outcome.replyText || outcome.replyText }
-          /* 没收到产物 —— 原因照实说：停机原因不同说法不同（见 followNote），
-             再也别写「会话已空闲」—— 那会在子智能体还在跑时被事实打脸 */
+          /* 没收到产物，原因照实说：停机原因不同，说法也不同（见 followNote）。
+             别写「会话已空闲」—— 子智能体还在跑的时候，这句话会被打脸 */
           return {
             ...outcome,
             failureNote: outcome.failureNote || followNote(follow),
@@ -2411,16 +2381,14 @@ export function start(c: CaseRef): Promise<void> {
 }
 
 /**
- * 刷新后用已有产物把结果接回来，避免重跑一次模型。
+ * 刷新后用已有产物把结果接回来，省一次模型。
  *
- * 只在「本地没有结果」时调用。产物不在（或后端不可用）就返回 false，
- * 由调用方决定是否重跑。
+ * 只在本地没有结果时调。产物不在（或后端不可用）就返回 false，由调用方决定要不要重跑。
  */
 export async function reuse(c: CaseRef): Promise<boolean> {
-  /* 进工作台就先盯上这个会话（幂等）。
-     为什么放在最前面而不是「有产物才盯」：刷新后本地没有任何 run 在跑，而后台可能
-     正挂着一张闸门 —— 这时候**恰恰没有产物**，若等产物才登记就永远扫不到它。
-     这条通路自己不发 run，守望层只是借它知道「该盯哪个会话」。 */
+  /* 进工作台就先盯上这个会话（幂等）。放在最前面而不是「有产物才盯」：刷新后本地没有
+     任何 run 在跑，后台却可能正挂着一张闸门，这时候恰恰没有产物，等产物才登记就永远
+     扫不到它。这条通路自己不发 run，守望层只是借它知道该盯哪个会话。 */
   const reuseThread = threadOf(c.caseId)
   watchSession(reuseThread, c.caseId)
   void rebuildGateFor(reuseThread)
@@ -2435,8 +2403,8 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     const threadId = threadOf(c.caseId)
     const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
     if (!files.length) return false
-    /* 接回产物时把进度条 / 产物卡一起接回来：否则刷新之后盘上明明有产物，
-       顶上的进度条还停在「全局分析」，产物卡也要等用户手点刷新 */
+    /* 接回产物时把进度条和产物卡一起接回来，否则刷新后盘上明明有产物，顶上还停在
+       「全局分析」，产物卡也要等用户手点刷新 */
     syncStep(files)
     void refreshLedger(threadId)
     const hasResult = !!findArtifactByTail(files, c.caseId, 'analysis_result.json')
@@ -2503,12 +2471,11 @@ export function reset(): void {
 }
 
 /**
- * 清掉结果 —— 工作台**在多条任务之间切换**时用。
+ * 清掉结果。工作台在多条任务之间切换时用。
  *
- * 这个模块是**模块级单例**（消费方是 core 那套同步渲染流程），一次只有一条任务是
- * 「当前」的；切到另一条之前必须把上一条的结果摘干净，否则渲染层会把**上一条任务**
- * 的分析贴进这一条的对话里。摘掉之后，若这条任务在会话里本来就有产物，由紧随其后的
- * reuse() 接回来。
+ * 本模块是模块级单例（消费方是 core 那套同步渲染流程），一次只有一条任务是「当前」的。
+ * 切到另一条之前必须把上一条摘干净，否则渲染层会把上一条的分析贴进这一条的对话里。
+ * 摘掉之后若这条任务在会话里本来就有产物，由紧随其后的 reuse() 接回来。
  */
 export function resetRuns(): void {
   reset()

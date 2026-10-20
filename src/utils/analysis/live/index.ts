@@ -1,24 +1,21 @@
 /**
- * 实时对话通道 —— 单例状态机 + DOM 渲染
+ * 实时对话通道：单例状态机 + DOM 渲染
  *
- * 把一次 AG-UI run 的事件流，实时画进工作台对话区的一条气泡里。
- * 之前这条通道**只收产物**，事件流全丢，所以平台那边看得见的对话，站点这边看不见。
+ * 把一次 AG-UI run 的事件流实时画进工作台的一条气泡。早先这条通道只收产物，事件流
+ * 全丢，于是平台那边看得见的对话，站点这边看不见。
  *
- * ⚠️ 2026-10-08 定调（两次，口径合起来看）：
- *   - 直接铺：智能体写给用户的**正文**（`text`）、真出错（`error`）
- *   - 收起来：**思考与工具调用**折成一条默认收起的「思考过程」（`<details>`），
- *     想看时点开 —— 既不把对话变成日志查看器，又不至于让过程彻底不可见
- *   - 转圈只留一个：还没有过程可展开、或最后一块是正在流的正文时，补一个 `busyHTML`
+ * 2026-10-08 定的铺法：正文（`text`）和真出错（`error`）直接铺；思考与工具调用折成
+ * 一条默认收起的「思考过程」，想看再点开，不把对话变成日志查看器；还没有过程可展开、
+ * 或最后一块正在流正文时，补一个 `busyHTML` 转圈。
  *
- * 两个必须守住的细节：
- *   ① **块要按顺序分段落** —— 连续的过程块合成一条折叠条，正文穿插其间，
- *      这样「说一句 → 干点活 → 再说一句」的节奏才对得上。
- *   ② **折叠条的展开态是用户的** —— 每次重画都是整块 innerHTML 重写，
- *      所以重画前先记下哪些 `[data-lv]` 是打开的，重画后原样恢复；
- *      否则用户刚点开的思考，会被 700ms 一次的进度轮询收回去。
+ * 两处容易写错的：
+ *   块要按到达顺序分段，连续的过程块合成一条折叠条，正文穿插其间，这样「说一句、
+ *   干点活、再说一句」的节奏才对；
+ *   折叠条的展开态是用户的。整块 innerHTML 重写之前先记下哪些开着，重画后补回去，
+ *   不然用户刚点开，700ms 一次的轮询就给他收回去了。
  *
- * 为什么不放在 flow.ts 里：flow 那条纪律是「不碰 DOM」。这里是渲染器，
- * 注定要碰 DOM —— 单独一层，边界才清楚（blocks 归约 → 本文件渲染）。
+ * 没并进 flow.ts，因为 flow 那层不碰 DOM。这是渲染器，注定要碰，分开之后边界才清楚：
+ * blocks 归约，本文件渲染。
  */
 
 import type { AguiEvent } from '@/types/agui'
@@ -43,13 +40,12 @@ export { resultText } from './blocks'
 /**
  * 每个对话容器一份流状态。
  *
- * 为什么不是单例：任务仓把工作台的对话区按任务分了桶（见 core.ts 桥接层的
- * workHost），实时区必须跟着分 —— 否则「A 还在跑，我去 B 看看」之后，
- * A 剩下的事件会画进 B 的对话里。容器是 key，节点一旦被回收，这份状态
- * 也跟着走（WeakMap），不用手工清理。
+ * 不设单例：任务仓把工作台对话区按任务分了桶（core.ts 桥接层的 workHost），实时区
+ * 得跟着分。否则 A 还在跑、我去 B 看一眼，A 剩下的事件就画进 B 里了。容器当 key，
+ * 节点回收时状态跟着走（WeakMap），不用手工清。
  */
 const streams = new WeakMap<HTMLElement, LiveStream>()
-/** 最近一次挂载的容器。只在 liveMount 时更新 —— 由它决定「新一轮 run 该画哪」 */
+/** 最近一次挂载的容器，只在 liveMount 时更新，决定新一轮画哪 */
 let mounted: HTMLElement | null = null
 
 function streamOf(el: HTMLElement | null | undefined): LiveStream | null {
@@ -65,27 +61,26 @@ function streamOf(el: HTMLElement | null | undefined): LiveStream | null {
 /* ── 打字机（移植自 kuaike） ──────────────────────────────────────────────── */
 
 /**
- * 每个**正文块**一台打字机，而不是每轮一条。
+ * 每个正文块一台打字机，不是每轮一台。
  *
- * 为什么按块分：一轮 run 里可以有多个正文块（「说一句 → 干点活 → 再说一句」），
- * 归约层按到达顺序往各块的 `pending` 里堆。若全轮共用一台，就得维护「这段增量属于
- * 哪个块」的队列，顺序一乱正文就串位。按块各持一台，块自身的闭包就是归属，
- * 不存在串位问题，代价只是同屏可能有两台在跑（罕见，且互不干扰）。
+ * 一轮 run 可以有多个正文块（说一句、干点活、再说一句），归约层按到达顺序往各块的
+ * `pending` 里堆。全轮共用一台就得维护「这段增量属于哪个块」的队列，顺序一乱正文就
+ * 串位。按块分，块自己的闭包就是归属，不会串，代价只是同屏偶尔两台在跑。
  *
- * 表用 WeakMap 挂在块对象上：`liveBegin` 把 `s.blocks` 换掉之后，旧块被回收，
- * 对应的打字机与定时器也随之失联（不会有人再 append），无需手工清理。
+ * 表是 WeakMap，挂在块对象上。`liveBegin` 换掉 `s.blocks` 之后旧块被回收，打字机和
+ * 定时器跟着失联，不用手工清。
  */
 const typers = new WeakMap<LiveTextBlock, Typewriter>()
 
-/** 块 → 它所在的容器：打字机吐出字符后要知道重画哪一块对话区 */
+/** 块 → 它所在的容器，打字机吐字后要知道重画哪一块 */
 const blockBox = new WeakMap<LiveTextBlock, HTMLElement>()
 
 /**
  * 打字机重画的节流间隔。
  *
- * 打字机约 50 次/秒回调，但一次回调就整块重写 `innerHTML`（含 markdown 转换）
- * 代价太高。压到 ~12 帧/秒肉眼已足够顺，且与桥接层的 700ms 兜底轮询叠加后
- * 观感是连续的。真正的「一帧不差」不是这里的目标 —— 目标是别一次性蹦出一整段。
+ * 打字机一秒回调约 50 次，每次都要整块重写 innerHTML（还要转 markdown），太贵。
+ * 压到 12 帧/秒肉眼已经够顺，再叠上桥接层 700ms 的兜底轮询，看着是连续的。
+ * 这里不求一帧不差，只求别一次性蹦出一整段。
  */
 const PAINT_MS = 80
 const paintAt = new WeakMap<HTMLElement, number>()
@@ -108,7 +103,7 @@ function schedulePaint(box: HTMLElement): void {
   paintTimer.set(box, t)
 }
 
-/** 取（或建）某正文块的打字机；吐出字符直接写回该块，并按节流重画它的容器 */
+/** 取（或建）某正文块的打字机，吐字直接写回该块并按节流重画 */
 function typerFor(b: LiveTextBlock, box: HTMLElement): Typewriter {
   let t = typers.get(b)
   if (!t) {
@@ -125,14 +120,14 @@ function typerFor(b: LiveTextBlock, box: HTMLElement): Typewriter {
   return t
 }
 
-/** 把归约层堆下的增量交给各自的打字机（有容器可画时） */
+/** 把归约层堆下的增量交给各自的打字机 */
 function pump(stream: LiveStream, box: HTMLElement): void {
   for (const { block, text } of drainPending(stream)) {
     typerFor(block, box).append(text)
   }
 }
 
-/** 收尾：剩余增量全部同步吐出（不留半句在缓冲里） */
+/** 收尾：剩余增量全部吐出，别留半句在缓冲里 */
 function settle(stream: LiveStream): void {
   for (const { block, text } of drainPending(stream)) {
     const t = typers.get(block)
@@ -145,7 +140,7 @@ function settle(stream: LiveStream): void {
   }
 }
 
-/** 硬清：丢弃所有未吐出的字符并停掉定时器（换题 / 退出工作台） */
+/** 硬清：丢掉没吐完的字符，停掉定时器（换题 / 退出工作台） */
 function discard(stream: LiveStream): void {
   for (const b of stream.blocks) {
     if (b.kind !== 'text') continue
@@ -157,11 +152,11 @@ function discard(stream: LiveStream): void {
 /* ── 生命周期 ────────────────────────────────────────────────────────────── */
 
 /**
- * 开始一轮 run：清空**这一轮宿主容器**里上一轮的内容，并把它交回调用方当凭据。
+ * 开始一轮 run：清空这一轮宿主容器里上一轮的内容，把容器交回调用方当凭据。
  *
- * 为什么要返回容器：一轮 run 的「宿主」必须在它开始的那一刻定下来。用户中途
- * 切到别的任务时 mounted 会变，但这一轮的事件流不能因此改道 —— 调用方拿着
- * 这个凭据调 liveFeed / liveClose，就永远写在自己那块对话区里。
+ * 为什么要凭据：一轮 run 的宿主得在它开始那一刻定下来。用户中途切任务，mounted 会变，
+ * 但这一轮的事件流不能跟着改道。调用方拿着这个容器调 liveFeed / liveClose，就永远写在
+ * 自己那块对话区里。
  *
  * @param userText 触发这一轮的用户输入（自动发起的 run 传空）
  */
@@ -170,12 +165,11 @@ export function liveBegin(userText = ''): HTMLElement | null {
 }
 
 /**
- * 在一张**指定**容器上开始一轮 —— **不碰「当前容器」**。
+ * 在指定容器上开始一轮，不动「当前容器」。
  *
- * 为什么需要它（2026-10-13）：动画浮窗与代码等待气泡是**与工作台对话区并发**
- * 存在的。它们若走 `liveBegin()`，画的是「当前挂载的那个容器」，三条通道就会
- * 互相抢 —— 浮窗一开始动，下一轮 run 的落点就被带偏到浮窗里去了。
- * 并发通道一律走这个显式口：宿主是谁，调用方自己说得清。
+ * 2026-10-13 加的：动画浮窗和代码等待气泡跟工作台对话区是并发的。它们要走 `liveBegin()`，
+ * 画的就是当前挂载的容器，三条通道互相抢 —— 浮窗一动，下一轮 run 的落点被带偏到浮窗里。
+ * 并发通道一律走这个口，宿主是谁由调用方说清。
  */
 export function liveBeginOn(el: HTMLElement | null, userText = ''): HTMLElement | null {
   return beginOn(el, userText)
@@ -184,8 +178,8 @@ export function liveBeginOn(el: HTMLElement | null, userText = ''): HTMLElement 
 function beginOn(el: HTMLElement | null, userText: string): HTMLElement | null {
   const s = streamOf(el)
   if (s) {
-    /* 上一轮可能还有打字机在吐（用户刚切回来又发起新一轮）：先把它的定时器停掉，
-       否则那台会继续往已作废的块里写、白跑一趟。 */
+    /* 上一轮可能还有打字机在吐（用户切回来又发起新一轮），先把定时器停掉，
+       不然它接着往作废的块里写，白跑。 */
     discard(s)
     s.blocks = []
     s.events = 0
@@ -197,17 +191,17 @@ function beginOn(el: HTMLElement | null, userText: string): HTMLElement | null {
   return el
 }
 
-/** 喂一个 AG-UI 事件（box 缺省=最近挂载的那个容器） */
+/** 喂一个 AG-UI 事件，box 缺省就是最近挂载的那个容器 */
 export function liveFeed(ev: AguiEvent, box?: HTMLElement | null): void {
   feedOn(box ?? mounted, ev)
 }
 
 /**
- * 喂一个事件到**指定**容器。与 `liveFeed` 的差别只有一条：**不做「当前容器」回退**。
+ * 喂一个事件到指定容器。跟 `liveFeed` 只差一条：不做「当前容器」回退。
  *
- * 传 null 就是「这一步没有容器」，事件直接丢弃 —— 绝不落到对话区那份流里。
- * （`liveFeed(ev, null)` 会回退到 mounted，对并发通道来说这就是「动画的思考
- * 漏进了工作台对话」，所以并发通道必须用这个口。）
+ * 传 null 就是这一步没有容器，事件直接丢，绝不落进对话区那份流。`liveFeed(ev, null)`
+ * 会回退到 mounted，对并发通道来说等于「动画的思考漏进了工作台对话」，所以并发通道
+ * 必须用这个口。
  */
 export function liveFeedOn(el: HTMLElement | null, ev: AguiEvent): void {
   feedOn(el, ev)
@@ -218,17 +212,17 @@ function feedOn(el: HTMLElement | null, ev: AguiEvent): void {
   if (!s) return
   if (!s.startedAt) s.startedAt = Date.now()
   reduce(s, ev)
-  /* 有容器就交给打字机逐字吐；没有（桥接层还没挂上）就直接并入 text，
-     宁可少一段动画，也不能把正文丢在 pending 里没人管。 */
+  /* 有容器就交给打字机逐字吐；没有（桥接层还没挂上）就直接并进 text。
+     宁可少一段动画，也别把正文丢在 pending 里没人管。 */
   if (el) pump(s, el)
   else settlePending(s)
 }
 
 /**
- * 收尾。**不改状态为「已关闭」以外的任何东西** ——
- * 真正的「活干完了」由 flow 决定（异步编排型智能体会先关流、后写产物）。
+ * 收尾。除了把状态标成已关闭，别的都不改 —— 「活干完了」由 flow 判
+ * （异步编排型智能体会先关流、后写产物）。
  *
- * 但打字机要在此**结清**：流关了还有字符在缓冲里的话，正文会永远缺个尾巴。
+ * 打字机在这里结清：流都关了还有字符压在缓冲里，正文就永远缺个尾巴。
  */
 export function liveClose(box?: HTMLElement | null): void {
   const s = streamOf(box ?? mounted)
@@ -238,7 +232,7 @@ export function liveClose(box?: HTMLElement | null): void {
   s.closed = true
 }
 
-/** 彻底清掉某个容器的实时记录（换题、退出工作台）；缺省=最近挂载的那个 */
+/** 彻底清掉某个容器的实时记录（换题、退出工作台），缺省是最近挂载的那个 */
 export function liveReset(box?: HTMLElement | null): void {
   const el = box ?? mounted
   if (!el) return
@@ -248,28 +242,90 @@ export function liveReset(box?: HTMLElement | null): void {
   el.innerHTML = ''
 }
 
+/* ── 「提交闸门 → 自己发 resume」那一轮：单独一条气泡（2026-10-20） ────────── */
+
+function escHTML(s: string): string {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** 从已挂载的实时区往上找到任务级对话区（`.msg` 的父节点），找不到退回 #stream-in */
+function resumeHost(): HTMLElement | null {
+  const anchor = mounted && mounted.closest ? mounted.closest('.msg') : null
+  if (anchor && anchor.parentElement) return anchor.parentElement
+  return typeof document === 'undefined' ? null : document.getElementById('stream-in')
+}
+
+/**
+ * 给「闸门提交后的续跑」单开一条气泡，返回它的实时区。
+ *
+ * 不能复用 `liveBegin()`。2026-10-20 用户点完提交，对话里只剩他自己上一句话，
+ * 智能体写着思考却像没接上后端。原因是 `liveBegin()` 画在 `mounted` 那块上，
+ * 而 `beginOn` 一进来就 `el.innerHTML=''`：上一条气泡刚跑完的内容当场被洗掉，
+ * 这一轮的输出又接着往这条空壳里写。
+ *
+ * 现在这一轮自己开一条，旧气泡留着不动，新的从下面长出来。
+ */
+export function liveBeginResume(note = ''): HTMLElement | null {
+  const host = resumeHost()
+  if (!host || typeof document === 'undefined') return null
+  const el = document.createElement('div')
+  el.className = 'msg ai resume-run'
+  el.innerHTML =
+    '<div class="bubble"><div class="txt">' +
+    '<div class="an-head"><h4>已收到你的选择，接着往下做</h4>' +
+    '<p class="src-note resume-note">' +
+    escHTML(note || '智能体正在按你的选择继续，进度会实时显示在这里。') +
+    '</p></div>' +
+    '<div class="lv-stream"></div>' +
+    '</div></div>'
+  host.appendChild(el)
+  const st = host.closest ? (host.closest('.stream') as HTMLElement | null) : null
+  if (st) st.scrollTop = st.scrollHeight
+  const box = el.querySelector('.lv-stream') as HTMLElement | null
+  if (box) beginOn(box, '')
+  return box
+}
+
+/** 改续跑气泡的说明行 */
+export function liveNoteResume(box: HTMLElement | null, text: string): void {
+  const msg = box && box.closest ? box.closest('.msg') : null
+  const note = msg ? msg.querySelector('.resume-note') : null
+  if (note && text) note.textContent = text
+}
+
+/** 续跑收尾：结清打字机，再补一句「这轮完了，等你发话」 */
+export function liveFinishResume(box: HTMLElement | null, text = ''): void {
+  if (!box) return
+  liveClose(box)
+  const msg = box.closest ? box.closest('.msg') : null
+  if (!msg || msg.querySelector('.resume-end')) return
+  const p = document.createElement('p')
+  p.className = 'src-note resume-end'
+  p.textContent = text || '这一轮做完了。接着说一句，我就接着往下走。'
+  const txt = msg.querySelector('.txt')
+  if (txt) txt.appendChild(p)
+}
+
 /* ── 具名通道（2026-10-13：动画浮窗 / 代码等待气泡） ──────────────────────── */
 
 /**
  * 通道名 → 当前宿主容器。
  *
- * 为什么要有名字这一层：那两个容器**是流动的**。
- *   · 动画浮窗：`animFloatRender` 只在「在跑」时才建它，收起、失败、完成都会被摘掉；
- *   · 代码等待气泡：一问一个，回答完就 remove。
- * 而事件是由 store（`stores/animation` / `stores/codegen`）在跑 run 时喂进来的 ——
- * store 不该认识 DOM，也不该在每次容器重建后重新拿一次引用。所以让**容器这一侧**
- * 主动登记（core 建好就 `liveBind`，摘掉就 `liveBind(name, null)`），
- * store 只按名字投递。名字没了 = 现在没人在看，事件丢弃（不落进对话区）。
+ * 那两个容器是流动的：动画浮窗只在跑的时候才建（`animFloatRender`），收起、失败、完成
+ * 都会被摘掉；代码等待气泡一问一个，答完就 remove。而事件是 store（`stores/animation` /
+ * `stores/codegen`）在跑 run 时喂进来的，store 不该认识 DOM，也不该每次重建容器后重拿
+ * 一次引用。所以让容器这侧主动登记：core 建好就 `liveBind`，摘掉就 `liveBind(name, null)`，
+ * store 只按名字投递。名字没了说明没人在看，事件丢弃。
  */
 const channels = new Map<string, HTMLElement>()
 
-/** 登记 / 注销一个通道的宿主容器 */
+/** 登记或注销一个通道的宿主 */
 export function liveBind(name: string, el: HTMLElement | null): void {
   if (el) channels.set(name, el)
   else channels.delete(name)
 }
 
-/** 在具名通道的宿主上开始一轮；宿主还没登记就什么也不做（事件会按「没人在看」丢弃） */
+/** 在具名通道的宿主上开始一轮；宿主还没登记就什么也不做 */
 export function liveBeginChannel(name: string, userText = ''): HTMLElement | null {
   const el = channels.get(name)
   return el ? beginOn(el, userText) : null
@@ -280,21 +336,21 @@ export function liveFeedChannel(name: string, ev: AguiEvent): void {
   feedOn(channels.get(name) ?? null, ev)
 }
 
-/** 具名通道收尾（结清打字机缓冲、停掉转圈）；宿主不在就什么也不做 */
+/** 具名通道收尾：结清打字机、停掉转圈；宿主不在就什么也不做 */
 export function liveCloseChannel(name: string): void {
   const el = channels.get(name)
   if (el) liveClose(el)
 }
 
-/** 这一轮有没有内容可显示（正文 / 错误 / 过程块都算） */
+/** 这一轮有没有东西可显示（正文、错误、过程块都算） */
 export function liveActive(box?: HTMLElement | null): boolean {
-  /* 注意别只认正文与错误：跑完一轮只有工具调用、它没来得及说话是常态 ——
-     那种时候气泡里那条「思考过程」也该留下，否则用户点开什么都看不到 */
+  /* 别只认正文和错误：一轮只跑了工具调用、没来得及说话是常态，那种时候气泡里
+     那条「思考过程」也该留着，不然用户点开是空的 */
   const s = streamOf(box ?? mounted)
   return !!s && s.blocks.length > 0
 }
 
-/** 这一轮是不是已经收到 RUN_FINISHED */
+/** 这一轮收到 RUN_FINISHED 没有 */
 export function liveClosed(box?: HTMLElement | null): boolean {
   return !!streamOf(box ?? mounted)?.closed
 }
@@ -303,7 +359,7 @@ export function liveBlocks(box?: HTMLElement | null): LiveBlock[] {
   return streamOf(box ?? mounted)?.blocks ?? []
 }
 
-/** 思考段数与工具次数（只用于判断「还在不在干活」，不再上屏） */
+/** 思考段数、工具次数（只用来判断还在不在干活，不再上屏） */
 export function liveCounters(box?: HTMLElement | null): { think: number; tools: number } {
   let think = 0
   let tools = 0
@@ -317,8 +373,8 @@ export function liveCounters(box?: HTMLElement | null): { think: number; tools: 
 /* ── DOM 渲染 ────────────────────────────────────────────────────────────── */
 
 /**
- * 把实时区挂到某个容器上。传 null 卸载。
- * 这是我们唯一更新「当前容器」的地方 —— 它决定下一轮 run 往哪画。
+ * 把实时区挂到某个容器上，传 null 卸载。
+ * 这里是唯一更新「当前容器」的地方，下一轮 run 画哪由它决定。
  */
 export function liveMount(el: HTMLElement | null): void {
   if (el === mounted) return
@@ -330,14 +386,13 @@ export function liveMount(el: HTMLElement | null): void {
 }
 
 /**
- * 刷新。由桥接层的轮询调用（也可在事件回调里调）。
- * 传容器时以参数为准（气泡重建后旧引用会失效），且**不改「当前容器」** ——
- * 否则别条任务的一次刷新会把「下一轮 run 该画哪」带偏。
+ * 刷新，桥接层的轮询会调（事件回调里也能调）。
+ * 传了容器就以参数为准（气泡重建后旧引用会失效），并且不改「当前容器」，否则别的
+ * 任务刷一下，下一轮 run 就画错地方。
  *
- * ⚠️ **2026-10-13 从「整块重写」改成「按块增量 patch」**，原因见文件顶部那段
- * 「为什么会闪」——整块重写会把每个子节点都换掉，里面的 `<i class="lv-spin">`
- * 跟着重生、CSS 动画从 0° 重头转，打字机吐字期间（最高 12.5 次/秒）肉眼就是闪。
- * 现在只动**模具真的变了**的那些块；秒数单独走 {@link paintElapsed}。
+ * 2026-10-13 从整块重写改成按块 patch。整块重写会把每个子节点换掉，里面的
+ * `<i class="lv-spin">` 跟着重生、CSS 动画从 0° 重头转，打字机吐字时（最高 12.5 次/秒）
+ * 肉眼就是闪。现在只动模具真变了的块，秒数单独走 {@link paintElapsed}。
  */
 export function liveRender(target?: HTMLElement | null): void {
   const el = target ?? mounted
@@ -353,7 +408,7 @@ export function liveRender(target?: HTMLElement | null): void {
   paintElapsed(el, Date.now())
 }
 
-/** 一块对话内容：`key` 稳定（块只往后追加，前面那些键不会变），`html` 与时间无关 */
+/** 一块对话内容：`key` 稳定（块只往后追加，前面的键不变），`html` 与时间无关 */
 interface Piece {
   key: string
   html: string
@@ -362,13 +417,13 @@ interface Piece {
 /**
  * 上一轮写进每个块节点的「HTML 模具」。
  *
- * 为什么不能拿 `el.innerHTML` 去比：里面 `.lv-elapsed` 的秒数每秒都在变，
- * 比 innerHTML 会永远不等、等于没有守卫。模具里秒数是**空壳**，所以两轮之间
- * 只要真有新内容它才会变。节点被换掉时这份记录随 WeakMap 一起走。
+ * 不能拿 `el.innerHTML` 去比：里面 `.lv-elapsed` 的秒数每秒都变，永远比不相等，等于
+ * 没有守卫。模具里秒数是空壳，只有真有新内容时才变。节点被换掉时这份记录随 WeakMap
+ * 一起走。
  */
 const molds = new WeakMap<HTMLElement, string>()
 
-/** 块列表 → 一块块「与时间无关」的 HTML（过程折成折叠条，正文与错误直接铺） */
+/** 块列表 → 一块块与时间无关的 HTML（过程折成折叠条，正文和错误直接铺） */
 function streamPieces(s: LiveStream): Piece[] {
   const out: Piece[] = []
   let buf: Array<LiveThinkingBlock | LiveToolBlock> = []
@@ -400,14 +455,14 @@ function streamPieces(s: LiveStream): Piece[] {
 }
 
 /**
- * 按块更新：**只动模具真的变了的那些块**，结构变化也走键控增删。
+ * 按块更新，只动模具真变了的块，结构变化也按键增删。
  *
- * 两条路：
- *   · 有 DOM（真浏览器）—— 按 `data-lvk` 认领既有节点：用不上的摘掉、缺的建出来、
- *     顺序不对的挪一下；然后只对「模具变了」的节点写 innerHTML。于是打字机吐字时
- *     只有正文那一块被重写，**转圈与折叠条的节点原地不动**（动画不中断）；
- *   · 无 DOM（单测的极简桩）—— 直接回退成字符串拼接整体写入。桩里 `children`
- *     恒空，逐块 patch 无从谈起，而这层逻辑本来也不是那些用例要测的东西。
+ * 有 DOM 的时候按 `data-lvk` 认领既有节点：多余的摘掉、缺的建出来、顺序不对的挪一下，
+ * 然后只给模具变了的节点写 innerHTML。于是打字机吐字时只有正文那块被重写，转圈和
+ * 折叠条的节点原地不动，动画不中断。
+ *
+ * 没 DOM（单测的极简桩）就退回字符串拼接整体写入。桩里 children 恒空，逐块 patch
+ * 无从谈起，这层逻辑也不是那些用例要测的。
  */
 function patchChildren(el: HTMLElement, pieces: Piece[]): void {
   if (typeof document === 'undefined') {
@@ -438,8 +493,8 @@ function patchChildren(el: HTMLElement, pieces: Piece[]): void {
       node.className = 'lv-block'
       node.dataset.lvk = p.key
     }
-    /* 新建的、以及顺序不对的，都要落到第 at 位 —— 新建的那支别漏插（实测漏过一次：
-       节点建出来却没进 DOM，整块实时区空白，只有探针抓得住） */
+    /* 新建的和顺序不对的都要落到第 at 位。新建那支别漏插 —— 漏过一次：节点建出来
+       没进 DOM，整块实时区空白，只有探针抓得住 */
     if (el.children[at] !== node) el.insertBefore(node, el.children[at] ?? null)
     if (molds.get(node) !== p.html) {
       node.innerHTML = p.html
@@ -449,7 +504,7 @@ function patchChildren(el: HTMLElement, pieces: Piece[]): void {
   }
 }
 
-/** 记下当前哪些折叠条是打开的（data-lv → 是否 open） */
+/** 记下当前哪些折叠条开着（data-lv → 是否 open） */
 function openState(el: HTMLElement): Map<string, boolean> {
   const m = new Map<string, boolean>()
   el.querySelectorAll<HTMLElement>('[data-lv]').forEach((d) => {
@@ -458,7 +513,7 @@ function openState(el: HTMLElement): Map<string, boolean> {
   return m
 }
 
-/** 重画后把展开态补回去。没记过的（新出现的块）保持默认收起 */
+/** 重画后把展开态补回去，没记过的（新块）保持收起 */
 function restoreOpen(el: HTMLElement, m: Map<string, boolean>): void {
   if (!m.size) return
   el.querySelectorAll<HTMLElement>('[data-lv]').forEach((d) => {
@@ -469,7 +524,7 @@ function restoreOpen(el: HTMLElement, m: Map<string, boolean>): void {
   })
 }
 
-/** 还有活没干完吗：没有任何块（刚开始）/ 最后一块还在变 */
+/** 还有活没干完吗：没有块（刚开始），或最后一块还在变 */
 function pending(s: LiveStream): boolean {
   if (!s.blocks.length) return !!s.startedAt
   return isLive(s.blocks[s.blocks.length - 1])
@@ -480,23 +535,21 @@ function pending(s: LiveStream): boolean {
 const STYLE_ID = 'smyy-live-style'
 
 /**
- * 把对话流那张样式表挂到 head（幂等）。
+ * 把对话流那张样式表挂进 head，幂等。
  *
- * ⚠️ **导出的理由**（2026-10-12）：它原来只由 liveRender 懒注入 —— 页面刷新后，
- *    工作台的对话区是从任务快照整块 innerHTML 贴回来的，那一刻没有任何渲染函数
- *    被调用，这张表就不在 head 里，于是快照里那堆 lv-* 节点（正文 / 列表 / 折叠的
- *    思考过程 / 工具明细）全部掉回浏览器默认样式。用户看到的就是「对话内容没样式」。
- *    现在由页面外壳挂载时统一补一次（见 utils/analysis/styles.ts）。
+ * 2026-10-12 起导出：它原先只由 liveRender 懒注入。页面刷新后，工作台对话区是从任务
+ * 快照整块 innerHTML 贴回来的，那一刻没有任何渲染函数被调用，这张表就不在 head 里，
+ * 快照里那堆 lv-* 节点全掉回浏览器默认样式，用户看到的是「对话内容没样式」。现在由
+ * 页面外壳挂载时统一补一次（见 utils/analysis/styles.ts）。
  */
 export function ensureLiveStyle(): void {
   if (typeof document === 'undefined') return
   const prev = document.getElementById(STYLE_ID)
   if (prev) {
-    /* 2026-10-12 补：**光看 id 在不在是不够的**。
-       一份文档活久了（HMR 更新过模块、或这页压根没重载），head 里那张 <style> 是
-       **旧版本的**：id 还在、内容却不是现在的 —— 于是新标记配旧样式，页面上就表现为
-       「对话内容没样式」（或只掉一部分）。id 命中就 return 会让这种错位**永久**存在，
-       因为每次调用都只会早退。内容一致才放过；不一致就换掉。 */
+    /* 2026-10-12 补：光看 id 在不在不够。文档活久了（HMR 更新过模块，或者这页根本
+       没重载），head 里那张 <style> 是旧版本的：id 还在、内容不是现在的，新标记配
+       旧样式，页面上就是「对话内容没样式」或者只掉一部分。id 命中就 return 会让这种
+       错位永远修不好，因为每次调用都早退。内容一致才放过，不一致就换掉。 */
     if (prev.textContent === LIVE_CSS) return
     prev.remove()
   }
