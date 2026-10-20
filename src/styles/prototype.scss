@@ -771,13 +771,21 @@ pre.code .c-str{color:#9BE0B4}
 .result-tab:hover{color:var(--blue-800)}
 .result-tab.is-active{color:var(--blue-800);font-weight:800}
 .result-tab.is-active:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--blue-800);border-radius:2px 2px 0 0}
-.result-content{padding-top:22px}
+.result-content{padding-top:22px;overflow:visible;position:relative}
+.result-content-toolbar{display:flex;justify-content:flex-end;position:relative;z-index:5;margin:-4px 0 18px;min-height:44px;overflow:visible}
+.result-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;position:relative;z-index:6;overflow:visible}
+.result-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 15px;border:1px solid #0b6e68;border-radius:8px;background:#0b6e68;color:#fff;font:inherit;font-size:13px;font-weight:800;line-height:1;cursor:pointer;box-shadow:0 3px 8px rgba(11,110,104,.2);visibility:visible;opacity:1;position:relative;z-index:7}
+.result-action:hover{background:#095b57;border-color:#095b57;transform:translateY(-1px)}
+.result-action-primary{background:#c62828;border-color:#a91f1f;box-shadow:0 3px 8px rgba(198,40,40,.22)}
+.result-action-primary:hover{background:#a91f1f;border-color:#8e1919}
+.result-download-icon{display:block;flex:0 0 auto}
 .result-source{line-height:1.8}
 .result-empty,.support-empty{padding:48px 20px;text-align:center;color:var(--ink-3)}
 .support-empty h3{margin:0 0 18px;color:var(--ink-2);font-size:16px}
 .support-placeholder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;text-align:left}
 .support-placeholder div{padding:14px 16px;border:1px dashed var(--line);border-radius:8px;color:var(--ink-2);background:var(--blue-50)}
 .result-shell .dl-row,.result-shell .kpis,.result-shell .btn-ghost,.result-shell .tag-c,.result-shell .note{display:none}
+.result-shell .result-actions,.result-shell .result-action{display:inline-flex}
 .result-shell .result-content .card{border:0;border-radius:0;box-shadow:none;background:transparent}
 .result-shell .result-content .card-h{padding-left:0;padding-right:0}
 .result-shell .result-content .card-b{padding-left:0;padding-right:0}
