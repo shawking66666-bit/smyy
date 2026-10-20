@@ -22,6 +22,12 @@ export default defineConfig(({ mode }) => {
      * 不必带鉴权：后端那条路由在 /api 之外，本来就免鉴权。
      */
     '/covers': { target: backendTarget, changeOrigin: true },
+    /**
+     * 案例正文：外置后 DB 只存相对路径，文件由后端 WebConfig 静态映射到内容根
+     * （<仓库>/public/cases）暴露在 /case-files/**。同样在 /api 之外、免鉴权，
+     * 不代理的话 dev 下会去 public/ 找 → 404。
+     */
+    '/case-files': { target: backendTarget, changeOrigin: true },
   }
 
   return {

@@ -1,58 +1,49 @@
-# public/cases/ —— 案例静态资源（按案例分目录）
+# public/cases/ —— 案例正文内容根（DB 只存路径）
 
-每个案例一个目录：`public/cases/<protoId>/`，里面放该案例专属的动画与截图。
+这里是**外包案例正文的唯一存储位置**。数据库 `smyy_outsourced_cases` 只保存**相对本目录的路径**，
+正文（指导书 / 可视化演示 / 代码 / 成果 / 复现）全部落在磁盘上，由后端读取后按原字段形状回填给前端。
+
+## 目录约定
 
 ```
-public/cases/
-├── p1/anims/          中药材热风烘干过程的热湿耦合建模（2026 国赛 A 题）
-├── p2/anims/          无线电干扰源的快速自动定位与清除（2026 国赛 B 题）
-├── p3/anims/          微网与外部电网的电力调控策略（2026 国赛 C 题）
-│   └── anim-shots/    演示缩略图 0..4.png
-└── p5/anims/          SEM 广告投放策略优化（2026 国赛 E 题）
-    ├── anims/         emod-0..4.html + emod.html
-    └── anim-shots/    演示缩略图 0..4.png
+public/cases/<protoId>/
+├── guide/      指导书（可多份，HTML/MD/TXT）
+├── animation/  可视化演示，每段一个 HTML（key: global / problem1..problem4）
+├── code/       源代码（可多份）
+├── result/     成果（可多份）
+└── replay/     复现（单份 HTML）
 ```
 
-## protoId 对照表
+DB 里存的就是相对路径，例如 `p3/guide/p3_case_guide_01_v6.html`。
 
-| protoId | 标题 | DB slug | 动画前缀 |
-|---|---|---|---|
-| p1 | 中药材热风烘干过程的热湿耦合建模 | `case-p1` | `mod-p1-` |
-| p2 | 无线电干扰源的快速自动定位与清除 | `radio-interference-localization` | `rid-` |
-| p3 | 微网与外部电网的电力调控策略 | `microgrid-power-dispatch` | `mod-` |
-| p4 | 用频装备的时频冲突检测与消解 | —（未入库） | 兜底 `mod-` |
-| p5 | SEM 广告投放策略优化 | `sem-ad-optimization`（BLANK） | `emod-` |
-| p6 | 智能手机电池耗电建模 | —（未入库） | 兜底 `mod-` |
-| p7 | 太空电梯系统建立月球殖民地 | `space-elevator-moon` | 无动画 |
-| p8 | 舞动明星的数据洞察 | —（未入库） | 兜底 `mod-` |
-| p9 | 成功的体育管理 | —（未入库） | 兜底 `mod-` |
+## DB 列语义
 
-> p2 已接线：`setAnimSet()` 有 `pid==='p2'` 分支，5 段动画（`rid-0..4.html`）已作为
-> `animation_segments_json` 入库；指导书 / 代码 / 成果在库里留空，前端渲染成「尚未录入」占位。
+| 列 | 存什么 |
+|---|---|
+| `guide_file_name` / `animation_file_name` / `code_file_name` / `result_file_name` / `replay_file_name` | 该板块**主文件**的相对路径 |
+| `guide_files_json` / `code_files_json` / `result_files_json` | `[{"name":原名,"path":相对路径}]` |
+| `animation_segments_json` | `[{"key","label","fileName","path"}]` |
+| `guide_html` / `animation_html` / `code_text` / `result_html` / `replay_html` | **废弃**，一律为 NULL（内容已落盘） |
 
-## 代码里的两处约定
+> 主文件列与 `*_files_json` 指向的文件内容相同：前者是后端按板块正文单独落盘的主文件
+> （单文件兜底口径），后者是管理端上传时按原名落盘的副本。前端渲染用的是 `*_files_json`。
 
-路由在 `src/legacy/prototype/core.ts` 的 `setAnimSet(pid)` 里，进题时按 pid 同时切换三样东西，三者必须同源：
+## 后端与前端接线
 
-```ts
-ANIM_PREFIX_CUR   // 文件名前缀，如 'emod-'
-ANIM_DIR_CUR      // 案例目录名，如 'p5'
-ANIM_SHOT_CUR     // 截图 URL 表
-```
+- 后端 `SmyyCaseContentResolver` 按路径读文件，拼回 `guideHtml` / `animationSegmentsJson` 等
+  **内容字段**，前端契约与改造前完全一致。
+- 静态路由 `/case-files/**` → 本目录（`WebConfig.addResourceHandlers`，免 JWT）；
+  Vite 侧同名代理转发。
+- 管理端【案例管理】上传 / 替换板块时，后端把内容写到 `<protoId>/<板块>/`，DB 只更新路径。
 
-运行时拼出：`'./cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html'`
+## 新增一个案例
 
-## ⚠️ 两个已知问题（本次整理时发现，未擅自修改）
+在管理端【案例管理】新建即可：后端会按 `p<编号>/<板块>/<文件名>` 落盘并写路径，
+无需手工在本目录建文件。
 
-1. **p4/p6~p9 没有自己的动画**，全部走 `else` 兜底分支，实际加载的是 p3 的 `mod-*.html`。这是既有行为，不是本次改动引入的——但语义上是错的，需要时得逐个补。
-2. **p2 的 `rid-*.html` 做好了但没接线**：`setAnimSet()` 里没有 `pid==='p2'` 分支，`'rid-'` 前缀从未被使用。文件先放在 `p2/anims/` 待接线，接上只需在 `setAnimSet()` 里加一个分支。
+## 已废弃
 
-## 新增一个案例要做什么
-
-1. 建 `public/cases/<protoId>/anims/`，动画命名沿用统一前缀 `<prefix>-0..N.html`
-2. 在 `setAnimSet()` 里加分支，同时设 `ANIM_PREFIX_CUR` 和 `ANIM_DIR_CUR`
-3. 有截图就建 `anim-shots/`，并加对应的 `ANIM_SHOT_*` 表
-
-## 注意
-
-管理员在【案例管理】上传的内容**不在这里**，存在数据库 `smyy_outsourced_cases` 表里（`guide_html` / `animation_html` / `code_text` / `result_html`）。本目录只放随代码发布的种子/内置资源，两者不冲突。
+`p1/anims/`、`p2/anims/`、`p5/anims/`、`p5/anim-shots/`、`p3/anims/`、`p3/anim-shots/`、
+`p3/microgrid-replay.html` 是改造前的**内置兜底演示**，仅当库中**没有**该题记录时才会被
+`core.ts` 的内置渲染分支使用。8 个案例现在都有库记录，兜底分支不可达，相关文件已删除。
+`core.ts` 里指向它们的常量（`ANIM_SHOT` / `ANIM_SHOT_E` / `ANIM_PREFIX_CUR` 等）保留未动。

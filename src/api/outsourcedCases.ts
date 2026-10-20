@@ -24,6 +24,7 @@ export interface OutsourcedCase {
   codeFilesJson: string | null
   resultFileName: string | null
   resultFilesJson: string | null
+  replayFileName: string | null
   version: number
   createdAt: string
   updatedAt: string

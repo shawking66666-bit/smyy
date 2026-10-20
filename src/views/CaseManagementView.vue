@@ -53,7 +53,7 @@
         </div>
         <div class="naming-tip">自动命名：<code>{{ previewName('guide') }}</code>、<code>{{ previewName('animation') }}</code>、<code>{{ previewName('code') }}</code>、<code>{{ previewName('result') }}</code>、<code>{{ previewName('replay') }}</code>。替换时版本号自动递增，不覆盖历史文件名。</div>
         <div class="upload-section">
-          <div class="upload-section-head"><div><strong>实训指导书</strong><small>HTML / Markdown / TXT，上传后会在案例中按文档预览</small></div><span class="upload-state" :class="{ ready: !!form.sections.guide }">{{ form.sections.guide ? '已准备' : '待上传' }}</span></div>
+          <div class="upload-section-head"><div><strong>实训指导书</strong><small>HTML / Markdown / TXT，上传后会在案例中按文档预览</small></div><span class="upload-state" :class="{ ready: sectionReady('guide') }">{{ sectionState('guide') }}</span></div>
           <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'guide')">
             <input type="file" multiple accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'guide')" />
             <span class="upload-icon">↑</span><span class="upload-main">点击选择或拖入指导书文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
@@ -71,7 +71,7 @@
           </div>
         </div>
         <div class="upload-section">
-          <div class="upload-section-head"><div><strong>代码</strong><small>PY / TXT / R / M / JS / TS，案例页按代码编辑器样式展示</small></div><span class="upload-state" :class="{ ready: !!form.sections.code }">{{ form.sections.code ? '已准备' : '待上传' }}</span></div>
+          <div class="upload-section-head"><div><strong>代码</strong><small>PY / TXT / R / M / JS / TS，案例页按代码编辑器样式展示</small></div><span class="upload-state" :class="{ ready: sectionReady('code') }">{{ sectionState('code') }}</span></div>
           <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'code')">
             <input type="file" multiple accept=".py,.txt,.r,.m,.js,.ts,text/plain" @change="readSectionFiles($event, 'code')" />
             <span class="upload-icon">&lt;/&gt;</span><span class="upload-main">点击选择或拖入代码文件</span><span class="upload-sub">支持同时选择多个代码文件，提交后按文件分别展示</span>
@@ -79,7 +79,7 @@
           <div v-if="formFiles.code.length" class="selected-file-list"><div v-for="(file, index) in formFiles.code" :key="`${file.name}-${index}`" class="selected-file"><span>代码</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em><button type="button" @click="removeSectionFile('code', index)">移除</button></div></div>
         </div>
         <div class="upload-section">
-          <div class="upload-section-head"><div><strong>成果</strong><small>HTML / Markdown / TXT，HTML 会在案例中直接预览</small></div><span class="upload-state" :class="{ ready: !!form.sections.result }">{{ form.sections.result ? '已准备' : '待上传' }}</span></div>
+          <div class="upload-section-head"><div><strong>成果</strong><small>HTML / Markdown / TXT，HTML 会在案例中直接预览</small></div><span class="upload-state" :class="{ ready: sectionReady('result') }">{{ sectionState('result') }}</span></div>
           <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'result')">
             <input type="file" multiple accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'result')" />
             <span class="upload-icon">▤</span><span class="upload-main">点击选择或拖入成果文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
@@ -87,7 +87,7 @@
           <div v-if="formFiles.result.length" class="selected-file-list"><div v-for="(file, index) in formFiles.result" :key="`${file.name}-${index}`" class="selected-file"><span>成果</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em><button type="button" @click="removeSectionFile('result', index)">移除</button></div></div>
         </div>
         <div class="upload-section">
-          <div class="upload-section-head"><div><strong>复现</strong><small>单个 HTML，案例页「在平台复现一遍」会全屏运行该交互演示</small></div><span class="upload-state" :class="{ ready: !!form.sections.replay }">{{ form.sections.replay ? '已准备' : '待上传' }}</span></div>
+          <div class="upload-section-head"><div><strong>复现</strong><small>单个 HTML，案例页「在平台复现一遍」会全屏运行该交互演示</small></div><span class="upload-state" :class="{ ready: sectionReady('replay') }">{{ sectionState('replay') }}</span></div>
           <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'replay')">
             <input type="file" accept=".html,.htm,text/html" @change="readSectionFiles($event, 'replay')" />
             <span class="upload-icon">⟳</span><span class="upload-main">点击选择或拖入复现 HTML</span><span class="upload-sub">支持独立 HTML、内嵌 CSS / JavaScript 的完整交互复现页</span>
@@ -136,6 +136,10 @@ type UploadFile = { name: string; text: string; size: number }
 type UploadSection = Exclude<CaseSection, 'animation'>
 const form = reactive({ protoId: 'p1', title: '', tag: '', category: '', sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string> })
 const formFiles = reactive<Record<UploadSection, UploadFile[]>>({ guide: [], code: [], result: [], replay: [] })
+/** 各板块数据库原值（打开编辑时记录），移除本次选择后回落到此，避免误清空已存内容 */
+const originalSections = reactive<Record<UploadSection, string>>({ guide: '', code: '', result: '', replay: '' })
+/** 各板块数据库是否已有内容，用于状态标签区分「已上传」与「已准备」 */
+const stored = reactive<Record<UploadSection, boolean>>({ guide: false, code: false, result: false, replay: false })
 const animationSegments = ref<(AnimationSegmentSeed & { id: number })[]>([{ id: 1, key: 'global', label: '全局分析', fileName: '', html: '' }])
 let nextSegmentId = 2
 
@@ -156,12 +160,24 @@ function resetForm(item?: OutsourcedCase) {
   form.sections.animation = item?.animationHtml || ''
   form.sections.code = item?.codeText || ''
   form.sections.result = item?.resultHtml || ''
+  form.sections.replay = item?.replayHtml || ''
+  originalSections.guide = form.sections.guide
+  originalSections.code = form.sections.code
+  originalSections.result = form.sections.result
+  originalSections.replay = form.sections.replay
+  stored.guide = !!form.sections.guide
+  stored.code = !!form.sections.code
+  stored.result = !!form.sections.result
+  stored.replay = !!form.sections.replay
   formFiles.guide = []
   formFiles.code = []
   formFiles.result = []
+  formFiles.replay = []
   restoreFiles(formFiles.guide, item?.guideFilesJson, item?.guideFileName, item?.guideHtml)
   restoreFiles(formFiles.code, item?.codeFilesJson, item?.codeFileName, item?.codeText)
   restoreFiles(formFiles.result, item?.resultFilesJson, item?.resultFileName, item?.resultHtml)
+  // 复现板块库里只存单个 HTML 文本（replayHtml），无独立文件名/列表字段，重建一个文件对象用于显示已上传文件名
+  if (item?.replayHtml) formFiles.replay = [{ name: 'replay.html', text: item.replayHtml, size: item.replayHtml.length }]
   if (item?.animationSegmentsJson) {
     try {
       const parsed = JSON.parse(item.animationSegmentsJson) as AnimationSegmentSeed[]
@@ -287,7 +303,7 @@ async function dropAnimationFile(event: DragEvent, id: number) {
 
 function removeSectionFile(section: UploadSection, index: number) {
   formFiles[section].splice(index, 1)
-  form.sections[section] = formFiles[section][0]?.text || ''
+  form.sections[section] = formFiles[section][0]?.text || originalSections[section]
 }
 function formatBytes(size: number) {
   return size < 1024 ? `${size} B` : `${(size / 1024).toFixed(1)} KB`
@@ -298,6 +314,15 @@ function closeDialog() { if (!saving.value) dialogOpen.value = false }
 function goHome() { void router.push('/') }
 function sectionValue(item: OutsourcedCase, section: CaseSection) { return section === 'guide' ? item.guideHtml : section === 'animation' ? item.animationHtml : section === 'code' ? item.codeText : section === 'result' ? item.resultHtml : section === 'replay' ? item.replayHtml : null }
 function statusText(status: string) { return status === 'PUBLISHED' ? '已发布' : status === 'BLANK' ? '空白' : '草稿' }
+/** 板块上传状态：本次新选文件→已准备；数据库已有内容→已上传；都没有→待上传 */
+function sectionState(section: UploadSection): string {
+  if (formFiles[section].length) return '已准备'
+  if (stored[section]) return '已上传'
+  return '待上传'
+}
+function sectionReady(section: UploadSection): boolean {
+  return formFiles[section].length > 0 || stored[section]
+}
 function slugPreview() { return form.title.trim().toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'case' }
 function previewName(section: CaseSection) { return `${form.protoId}_${slugPreview()}_${section}_v${(editing.value?.version || 0) + 1}.${section === 'code' ? 'py' : 'html'}` }
 async function submit() {
@@ -311,7 +336,7 @@ async function submit() {
       ...file,
       name: `${form.protoId}_${slugPreview()}_${section}_${String(index + 1).padStart(2, '0')}_v${(editing.value?.version || 0) + 1}.${file.name.split('.').pop() || (section === 'code' ? 'py' : 'html')}`,
     })))
-    await outsourcedCaseApi.upsert({ protoId: form.protoId, title: form.title, tag: form.tag, category: form.category, sections: { animation: form.sections.animation, animationSegments: animationSegmentsJson, guideFiles: filesPayload('guide'), codeFiles: filesPayload('code'), resultFiles: filesPayload('result'), guide: formFiles.guide[0]?.text || null, code: formFiles.code[0]?.text || null, result: formFiles.result[0]?.text || null, replay: formFiles.replay[0]?.text || null } })
+    await outsourcedCaseApi.upsert({ protoId: form.protoId, title: form.title, tag: form.tag, category: form.category, sections: { animation: form.sections.animation, animationSegments: animationSegmentsJson, guideFiles: filesPayload('guide'), codeFiles: filesPayload('code'), resultFiles: filesPayload('result'), guide: form.sections.guide || null, code: form.sections.code || null, result: form.sections.result || null, replay: form.sections.replay || null } })
     await reloadOutsourcedCases(true)
     dialogOpen.value = false
   } catch (e) { formError.value = e instanceof Error ? e.message : '保存失败' } finally { saving.value = false }
