@@ -11,7 +11,7 @@ import { fileURLToPath, URL } from 'node:url'
  */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const backendTarget = env.VITE_BACKEND_TARGET || 'http://localhost:8080'
+  const backendTarget = env.VITE_BACKEND_TARGET || 'http://192.168.1.245:8084'
 
   const proxyOptions = {
     '/api': { target: backendTarget, changeOrigin: true },
