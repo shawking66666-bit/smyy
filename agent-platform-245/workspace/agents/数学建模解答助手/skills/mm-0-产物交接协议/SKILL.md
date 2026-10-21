@@ -1,6 +1,6 @@
 ---
 name: mm-0-产物交接协议
-description: 数学建模解答助手汇报与交接的唯一权威来源。定义【TASK_RESULT】YAML 块的字段与状态取值、artifacts 运行态根相对路径的登记口径、缺件与可续跑语义、[HITL_REQUIRED] 与 [进度] 行的机器契约。所有子智能体（题目解析／分析动画／解题代码）在 return 前必须遵循本规范。
+description: 数学建模解答助手汇报与交接的唯一权威来源。定义【TASK_RESULT】YAML 块的字段与状态取值、artifacts 运行态根相对路径的登记口径、缺件与可续跑语义、[HITL_REQUIRED] 与 [进度] 行的机器契约、以及逐问级台账（`questions/qNN/state.json`）与重做（版本递增 + STALE 打标）口径。所有子智能体（题目解析／分析动画／解题代码／结果接收／论文生成／质检）在 return 前必须遵循本规范。
 ---
 
 # mm-0-产物交接协议
@@ -18,10 +18,10 @@ completed: ["输入盘点", "场景映射", "渲染"]
 in_progress: []
 remaining: ["人工预览确认"]
 artifacts:                   # 逐文件登记运行态根相对路径，见第二节
-  - sub-1a2b3c4d/animation/01_全局问题分析.html
-  - sub-1a2b3c4d/animation/quality_report.json
+  - sub-1a2b3c4d/artifacts/<case_id>/animation/01_全局问题分析.html
+  - sub-1a2b3c4d/artifacts/<case_id>/animation/quality_report.json
 missing_artifacts: []        # 应有而未产出的文件（含原因）
-next_action: 用户打开 animation/ 首档页面确认交互与移动端显示
+next_action: 用户打开 artifacts/<case_id>/animation/ 首档页面确认交互与移动端显示
 summary: 已产出 N 档分档动画，静态验收 0 FAIL，视觉待人工确认
 resumable: true
 ```
@@ -36,13 +36,14 @@ resumable: true
 
 ```yaml
 artifacts:
-  - sub-1a2b3c4d/animation/01_全局问题分析.html      ✅ 自身会话目录打头
-  - sub-1a2b3c4d/qa/qa_animation.json                ✅
+  - sub-1a2b3c4d/artifacts/<case_id>/animation/01_全局问题分析.html  ✅ 自身会话目录打头
+  - sub-1a2b3c4d/artifacts/<case_id>/qa/qa_animation.json           ✅
   - animation/01_全局问题分析.html                   ❌ 缺会话目录前缀，平台核不到
   - E:/somewhere/01_全局问题分析.html                 ❌ 绝对路径、且不在运行态根内
 ```
 
 - 自身会话目录的取法见 `mm-0-路径与会话隔离`（system prompt 的 `AgentStateStore ID:` 行）。
+- `<case_id>` 是占位符，回报前必须替换为父任务注入的真实值；写入文件时只用会话内相对路径 `artifacts/<case_id>/...`。历史会话根目录下的旧文件只能按原路径读取，不要在汇报中把它们虚报成新路径。
 - 只登记**本次真实产出**；只供自己排查的临时件放 `private`（可省略），不登记交付件。
 - 下游/父编排要读这些文件时，会用**运行态根绝对路径 + 你登记的这条相对路径**，原样拼接即可读到。
 
@@ -76,7 +77,26 @@ artifacts:
 
 输出后**结束本轮**，由父编排渲染闸门。不要自己替用户选，也不要在同一条消息里既上报又开始按某个选项推进。
 
-## 五、禁止事项
+## 五、逐问级台账与重做口径（S1b，2026-10-14 加）
+
+逐问闭环里，**每一问除交付自己的分析产物外，还要写一份问题级台账** `artifacts/<case_id>/questions/qNN/state.json`：
+
+| 字段 | 含义 |
+|---|---|
+| `question_id` | `q01`、`q02`… |
+| `stage` | `QB`（逐问阶段） |
+| `status` | `ANALYSIS_INITIAL` / `MODEL_PICKED` / `ANALYSIS_DONE` / `STALE` |
+| `question_status` | `PENDING` / `SATISFIED` / `SKIPPED` |
+| `revision` | 从 1 起，**每次重做 +1** |
+| `selected_model_id` / `selected_model_name` / `selection_source` / `selected_at` | 用户选定模型（P0-3 契约，**下游与站点前端只认这里与 `solution_map` 的对应字段**） |
+| `primary_artifacts` | 本问当前版本文件（数组） |
+| `supersedes` | 被本版本替代的旧文件（重做时填） |
+| `stale_at` / `stale_reason` | 被标 `STALE` 的时间与原因（**记用户原话**） |
+| `updated_at` | ISO 时间戳 |
+
+**重做口径（硬）**：平台**没有撤销 API**，所以重做 ＝ **追加新版本 + 旧版在台账里标 `STALE`**。旧版本**保留在盘上**，**不要删文件、不要原地覆盖**——原地覆盖会让"当前版本"失去可追溯性。
+
+## 六、禁止事项
 
 - 不伪造结果、不把 `NOT_TESTED` 说成已验证、不把示意数字写成实测结论。
 - 不在交接文本里粘贴大段产物内容（HTML/JSON 正文）；只给路径与摘要。
