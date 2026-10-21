@@ -2,6 +2,7 @@ package com.tipdm.agentplatform.web;
 
 import com.tipdm.agentplatform.domain.SmyyOutsourcedCase;
 import com.tipdm.agentplatform.service.PermissionCodeCache;
+import com.tipdm.agentplatform.service.SmyyCaseContentResolver;
 import com.tipdm.agentplatform.service.SmyyOutsourcedCaseService;
 import com.tipdm.agentplatform.web.auth.RequirePermission;
 import org.springframework.http.HttpStatus;
@@ -25,26 +26,29 @@ import java.util.UUID;
 public class SmyyOutsourcedCaseController {
 
     private final SmyyOutsourcedCaseService service;
+    private final SmyyCaseContentResolver contentResolver;
 
-    public SmyyOutsourcedCaseController(SmyyOutsourcedCaseService service) {
+    public SmyyOutsourcedCaseController(SmyyOutsourcedCaseService service,
+                                        SmyyCaseContentResolver contentResolver) {
         this.service = service;
+        this.contentResolver = contentResolver;
     }
 
     @GetMapping("/cases")
     public CaseListResponse publicCases() {
-        List<CaseView> items = service.list().stream().map(CaseView::from).toList();
+        List<CaseView> items = service.list().stream().map(this::view).toList();
         return new CaseListResponse(items, items.size());
     }
 
     @GetMapping("/cases/{protoId}")
     public CaseView publicCase(@PathVariable String protoId) {
-        return CaseView.from(service.get(protoId));
+        return view(service.get(protoId));
     }
 
     @GetMapping("/admin/cases")
     @RequirePermission(PermissionCodeCache.ADMIN_ACCESS)
     public CaseListResponse adminCases() {
-        List<CaseView> items = service.list().stream().map(CaseView::from).toList();
+        List<CaseView> items = service.list().stream().map(this::view).toList();
         return new CaseListResponse(items, items.size());
     }
 
@@ -52,7 +56,7 @@ public class SmyyOutsourcedCaseController {
     @ResponseStatus(HttpStatus.CREATED)
     @RequirePermission(PermissionCodeCache.ADMIN_ACCESS)
     public CaseView upsert(@RequestBody Map<String, Object> request) {
-        return CaseView.from(service.upsert(request));
+        return view(service.upsert(request));
     }
 
     @PutMapping("/admin/cases/{protoId}/sections/{section}")
@@ -60,7 +64,11 @@ public class SmyyOutsourcedCaseController {
     public CaseView replaceSection(@PathVariable String protoId,
                                    @PathVariable String section,
                                    @RequestBody SectionRequest request) {
-        return CaseView.from(service.replaceSection(protoId, section, request.content()));
+        return view(service.replaceSection(protoId, section, request.content()));
+    }
+
+    private CaseView view(SmyyOutsourcedCase entity) {
+        return CaseView.from(entity, contentResolver);
     }
 
     @DeleteMapping("/admin/cases/{protoId}")
@@ -76,6 +84,10 @@ public class SmyyOutsourcedCaseController {
     public record SectionRequest(String content) {
     }
 
+    /**
+     * 对外视图。内容字段（{@code guideHtml} 等）由 {@code contentResolver} 按库里的相对路径读文件回填，
+     * 路径字段（{@code guideFileName} 等）原样输出——契约与改造前完全一致，前端无需改动。
+     */
     public record CaseView(
             UUID id,
             String protoId,
@@ -98,11 +110,13 @@ public class SmyyOutsourcedCaseController {
             String codeFilesJson,
             String resultFileName,
             String resultFilesJson,
+            String replayFileName,
             int version,
             Instant createdAt,
             Instant updatedAt
     ) {
-        static CaseView from(SmyyOutsourcedCase c) {
+        static CaseView from(SmyyOutsourcedCase c, SmyyCaseContentResolver resolver) {
+            SmyyCaseContentResolver.Content content = resolver.resolve(c);
             return new CaseView(
                     c.getId(),
                     c.getProtoId(),
@@ -112,19 +126,20 @@ public class SmyyOutsourcedCaseController {
                     c.getCategory(),
                     c.getSource(),
                     c.getStatus(),
-                    c.getGuideHtml(),
-                    c.getAnimationHtml(),
-                    c.getAnimationSegmentsJson(),
-                    c.getCodeText(),
-                    c.getResultHtml(),
-                    c.getReplayHtml(),
+                    content.guideHtml(),
+                    content.animationHtml(),
+                    content.animationSegmentsJson(),
+                    content.codeText(),
+                    content.resultHtml(),
+                    content.replayHtml(),
                     c.getGuideFileName(),
-                    c.getGuideFilesJson(),
+                    content.guideFilesJson(),
                     c.getAnimationFileName(),
                     c.getCodeFileName(),
-                    c.getCodeFilesJson(),
+                    content.codeFilesJson(),
                     c.getResultFileName(),
-                    c.getResultFilesJson(),
+                    content.resultFilesJson(),
+                    c.getReplayFileName(),
                     c.getVersion(),
                     c.getCreatedAt(),
                     c.getUpdatedAt()

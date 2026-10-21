@@ -34,6 +34,12 @@ public class SmyyOutsourcedCase extends BaseEntity {
     @Column(nullable = false, length = 20)
     private String status = "PUBLISHED";
 
+    /*
+     * 以下内容列是「正文内联」时代的遗留字段：
+     * 新模型下正文已落到 public/cases/<protoId>/<板块>/，库表只存 *_file_name / *_files_json 里的相对路径，
+     * 由 SmyyCaseContentResolver 读文件回填。这些列保留只为给尚未迁移的案例兜底（路径为空时回落到内联值），
+     * 全量迁移完成后可整体删除（参见 docs/sql/20261020_smyy_case_content_paths.sql）。
+     */
     @Column(name = "guide_html", columnDefinition = "TEXT")
     private String guideHtml;
 
@@ -72,6 +78,9 @@ public class SmyyOutsourcedCase extends BaseEntity {
 
     @Column(name = "result_file_name", length = 220)
     private String resultFileName;
+
+    @Column(name = "replay_file_name", length = 220)
+    private String replayFileName;
 
     @Column(nullable = false)
     private int version = 1;
@@ -234,6 +243,14 @@ public class SmyyOutsourcedCase extends BaseEntity {
 
     public void setResultFileName(String resultFileName) {
         this.resultFileName = resultFileName;
+    }
+
+    public String getReplayFileName() {
+        return replayFileName;
+    }
+
+    public void setReplayFileName(String replayFileName) {
+        this.replayFileName = replayFileName;
     }
 
     public int getVersion() {

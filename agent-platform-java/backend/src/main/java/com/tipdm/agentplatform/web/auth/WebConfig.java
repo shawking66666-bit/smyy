@@ -1,12 +1,14 @@
 package com.tipdm.agentplatform.web.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tipdm.agentplatform.config.SmyyCaseContentProperties;
 import com.tipdm.agentplatform.service.JwtService;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.List;
@@ -15,9 +17,11 @@ import java.util.List;
 public class WebConfig implements WebMvcConfigurer {
 
     private final JwtInterceptor jwtInterceptor;
+    private final SmyyCaseContentProperties caseContentProperties;
 
-    public WebConfig(JwtInterceptor jwtInterceptor) {
+    public WebConfig(JwtInterceptor jwtInterceptor, SmyyCaseContentProperties caseContentProperties) {
         this.jwtInterceptor = jwtInterceptor;
+        this.caseContentProperties = caseContentProperties;
     }
 
     @Override
@@ -29,6 +33,22 @@ public class WebConfig implements WebMvcConfigurer {
             .addPathPatterns("/api/**")
             .excludePathPatterns("/api/auth/login", "/api/auth/refresh", "/api/auth/callback",
                     "/api/users/register", "/api/users/captcha/**");
+    }
+
+    /**
+     * 案例正文静态映射：库表只存相对路径，文件落在项目 {@code public/cases}（内容根）。
+     * 暴露在 {@code /case-files/**} 而不是 {@code /api/**}，与 JWT 强制登录的路径隔开，
+     * 便于直接以 URL 引用（和前端同源时由 Vite 代理转发）。
+     */
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        String location = caseContentProperties.root().toUri().toString();
+        if (!location.endsWith("/")) {
+            location = location + "/";
+        }
+        registry.addResourceHandler("/case-files/**")
+            .addResourceLocations(location)
+            .setCachePeriod(3600);
     }
 
     /**

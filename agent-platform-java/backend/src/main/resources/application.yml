@@ -79,6 +79,12 @@ spring:
           min-idle: 0  # 连接池中的最小空闲连接
 
 
+# 数模演易案例内容根：smyy_outsourced_cases 表只存相对路径，正文落在该目录
+# （<protoId>/<板块>/<文件>）。默认 = <仓库根>/public/cases（自推导，无绝对路径）。
+# 部署时可覆盖，例：SMYY_CASE_CONTENT_ROOT=/srv/smyy/cases
+smyy:
+  case-content-root: ${SMYY_CASE_CONTENT_ROOT:}
+
 server:
   port: 8080
 
