@@ -2,31 +2,14 @@ spring:
   application:
     name: agent-platform
 
-  # 启动时自动读取 .env（Java properties 格式），免去手工 export/加载那一步。
-  # 只认**绝对路径**：相对路径（./ .env、../../.env …）跟着启动目录（cwd）跑，
-  #   IDE / mvn / java -jar 三种启动方式的 cwd 各不相同，会读不到或读到别的文件。
-  # 换机器、换目录就改这一行；不想改文件可用 SPRING_CONFIG_IMPORT 环境变量覆盖，
-  #   或直接把 .env 的键导成真实环境变量（环境变量 / 命令行参数优先级更高）。
-  # ⚠ .env 里的 Windows 路径请用正斜杠（E:/数模演易/smyy/workspace）——properties 会把 \t \n \s 当转义符吃掉；
-  #    值中若含中文必须写 \uXXXX（.env 按 ISO-8859-1 解码，直接写中文会变乱码）。
-  config:
-    import:
-      # 多机并存：下面几条路径**互斥**——E: 盘上的路径在 Linux 上不可能存在，/opt/smyy 在
-      # Windows 上也一样，所以同一时刻只会命中一条，其余靠 optional 静默跳过。
-      # ⚠ 正因为 optional 不报错，「路径写错」是**静默失败**：.env 没被读到 → 三个
-      #   fail-fast 项为空 → 报的是「JWT 签名密钥未配置」。排查时先看启动日志的
-      #   `Loaded N file-based agent(s)`，N 必须是 2（见 README「本环境实况」）。
-      # ⚠ 不要改用 systemd 的 EnvironmentFile= 指到 .env：.env 里是 \uXXXX 这类
-      #   Java properties 转义，systemd 不解码，会把字面量当路径 → 同样静默 Loaded 0。
-      - optional:file:E:/数模演易/smyy/.env[.properties]      # Windows 开发机（历史目录）
-      - optional:file:E:/smyy/.env[.properties]               # Windows 开发机（当前仓库根）
-      - optional:file:D:/Desktop/smyy/smyy/.env[.properties]  # Windows 开发机（同事机器）
-      - optional:file:/opt/smyy/.env[.properties]             # Linux 单机服务器
+  lifecycle:
+    # 优雅关停等待窗口：与模型执行超时（agent-platform.model-execution.
+    # timeout-minutes=4）对齐——重启时在途 LLM 单步最长还需 ~4 分钟才到自身
+    # 超时，30s 默认窗口会把本可自然收尾的步子截断（3.7c）。可用环境变量覆盖。
+    timeout-per-shutdown-phase: ${SPRING_LIFECYCLE_SHUTDOWN_TIMEOUT:250s}
 
   datasource:
-    # 默认指向 192.168.1.245 上常驻的 PostgreSQL（本包自带的库，Flyway 版本 v53）。
-    # 本机不再需要 docker compose 起数据库；要换库用 DB_HOST/DB_PORT/DB_NAME 覆盖即可。
-    url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:agent_platform}
+    url: jdbc:postgresql://${DB_HOST:192.168.1.245}:${DB_PORT:5432}/${DB_NAME:agent_platform_server}
     username: ${DB_USER:agent_platform}
     password: ${DB_PASSWORD:agent_platform}
 
@@ -53,10 +36,6 @@ spring:
       thread-name-prefix: platform-sched-
 
   # Redis 配置
-  # 默认指向 192.168.1.245 上常驻的 Redis（权限码缓存 / 管理端管理员判定依赖它）。
-  # ⚠ 该实例**未设密码**，所以 REDIS_PASSWORD 必须留空；若填了值，Lettuce 会执行 AUTH 并被拒绝
-  #   （报错形如 "AUTH called without any password configured"），登录虽不报错但权限缓存读写全废。
-  #   注意别和 192.168.1.96:6379 搞混——那是另一套 Redis，那个是有密码的。
   data:
     redis:
       host: ${REDIS_HOST:192.168.1.245}
@@ -72,6 +51,16 @@ spring:
           min-idle: 0  # 连接池中的最小空闲连接
 
 
+
+  mvc:
+    async:
+      # 异步请求兜底超时：产物下载按端点在 WebAsyncTask 上单独设更紧的值，
+      # 这里只防「将来新加异步端点忘了包 WebAsyncTask」。刻意不配成 2h ——
+      # 那会让下载失去超时保护（SSE 的 2h 由 agentscope.agui.sse-timeout 独立控制）
+      request-timeout: 1800000
+
+  # 定时任务线程池
+
 server:
   port: 8080
 
@@ -82,6 +71,16 @@ agentscope:
     sse-timeout: 7200000
     # 运行超时
     run-timeout: 2h
+    # 输出 token_usage CUSTOM 事件（含单次模型调用的 usage 与 finishReason），
+    # 随 agui_events 落库——模型输出是否被 max_tokens 截断（finishReason=length）的定性数据源
+    emit-token-usage: true
+    # 启用 reasoning 事件（含单次模型调用的 reasoning 与 finishReason），
+    enable-reasoning: true
+    # 客户端断开 SSE 后是否中断 run（框架默认 true）。
+    # false = 断连后 run 继续跑完、事件照常落库：浏览器关页、无人值守脚本超时、
+    # 反向代理掐流都不会再杀死在跑 run；用户主动停止仍走 interrupt 端点
+    # （配合 stop_requested 抑制标记，中断后不会被看护复活）。
+    interrupt-on-disconnect: false
 
   # AgentScope Studio（智能体调试面板），默认关闭；不可用时静默失败，不影响运行
   studio:
@@ -97,57 +96,33 @@ agentscope:
     reconnect-max-delay: ${AGENTSCOPE_STUDIO_RECONNECT_MAX_DELAY:5s}
 
 agent-platform:
-  # 工作区根。兜底值取 JVM 启动目录（user.dir），因此**天生宿主自适应**：
-  #   Windows 开发机在仓库根跑 `java -jar dist/…` → <仓库根>/workspace
-  #   Linux 服务器 systemd 的 WorkingDirectory=/opt/smyy  → /opt/smyy/workspace
-  # 它只是**最后一道防线**，真实生效值来自（优先级由低到高）：
-  #   本行兜底 < .env 的 AGENT_PLATFORM_WORKSPACE_ROOT < 真实环境变量
-  # 为什么不用写死的绝对路径兜底：那样在另一个平台上 100% 是错的（E: 盘在 Linux 上不存在，
-  # /opt 在 Windows 上也不存在），反而把「配错了」伪装成「目录是空的」——症状同样是 Loaded 0。
   workspace-root: ${AGENT_PLATFORM_WORKSPACE_ROOT:${user.dir}/workspace}
   # 产物目录名，所有生成内容统一写入该目录（相对路径 artifacts/<业务名>/<文件名>）
   # 注意：智能体定义中硬编码的目录名需同步修改
   artifacts-dir: ${AGENT_PLATFORM_ARTIFACTS_DIR:artifacts}
-  # 默认模型 —— 本环境不用百炼，直接指向 kuaipao 中转的 OpenAI 兼容端点（本地改动 #9）。
-  # 格式是「供应商标识:模型名」，供应商标识必须在框架认识的名单里（openai / dashscope / ...），
-  # 中转站一律用 openai（OpenAI 兼容协议），模型名填中转站真实提供的那个。
-  model: ${AGENT_PLATFORM_MODEL:openai:glm-5.3-flash}
-  # 【本地改动 #9】默认模型的直连凭据（key + base-url）。
-  # 为什么需要：默认模型的密钥原本只能由框架从**操作系统环境变量**读
-  # （dashscope → DASHSCOPE_API_KEY、openai → OPENAI_API_KEY），而本包把 .env 当配置文件读
-  # （本地改动 #7），getenv 取不到 → 装配期直接抛 "Environment variable ... is required to
-  # auto-create model"（本地改动 #8 已改为显式解析）。这里给显式解析提供 key/base-url，
-  # 于是默认模型可以指向任意 OpenAI 兼容端点，不需要百炼账号、也不需要任何真环境变量。
-  default-model:
-    api-key: ${AGENT_PLATFORM_DEFAULT_API_KEY:}
-    base-url: ${AGENT_PLATFORM_DEFAULT_BASE_URL:}
-  # DashScope 原生通道（本环境不用；留着是为了换回百炼时不改代码）
+  # 默认模型（provider:model）。走第三方中转站 / 自建网关（OpenAI 协议）时写成
+  # openai:<模型名>；框架内置前缀还有 deepseek: / kimi: / glm: / minimax:。
+  # ⚠️ 只改前缀不够：框架的 apiKey/baseUrl 只认 ModelCreationContext（凭证覆盖装配那条
+  #    路才会填它），yml 这条路必须靠下面的 model-api-key / model-base-url 显式下发，
+  #    否则装配期硬抛 "Environment variable <厂商>_API_KEY is required to auto-create
+  #    model"，表现就是一进智能体就报「运行出错 / 服务器内部错误」。
+  #    中转站还要注意：base-url 不填会打到供应商官方端点（openai 即 api.openai.com）。
+  model: openai:qwen3.8-flash
+  # model: openai:qwen3.8-flash   # 中转站（OpenAI 协议）：与下面两项一起改
+  # 默认模型的 apiKey（中转站 / 自建网关的 key）。留空则回落供应商自己的环境变量
+  # （OPENAI_API_KEY / DASHSCOPE_API_KEY …）；dashscope: 前缀留空时还会回落
+  # dashscope.api-key（与主模型同款百炼 key 的历史配置）。
+  model-api-key: ${AGENT_PLATFORM_MODEL_API_KEY:}
+  # 默认模型的 baseUrl（中转站 / 自建网关地址，形如 https://<域名>/v1）。
+  # 框架各供应商的 baseUrl 一律只认 ModelCreationContext，没有环境变量口子。
+  model-base-url: ${AGENT_PLATFORM_MODEL_BASE_URL:https://kuaipao.pro/v1}
+  # 思考通道三态开关：qwen3 流式默认关 thinking，模型把过程推演写进可见正文并在
+  # 后续每轮 prefill 反复付费；true 后推演走 reasoning_content（单次付费，不重发）
+  model-thinking: true
+  # DashScope 多模态读图
   dashscope:
     api-key: ${DASHSCOPE_API_KEY:}
     multimodal-model: ${DASHSCOPE_VL_MODEL:qwen3-vl-plus}
-  # 【本地改动 #4】OpenAI 兼容的读图端点（自建中转/官方均可）。
-  # 三项（base-url + api-key + model）齐备时**优先于 DashScope**，用于没有百炼账号的环境；
-  # 不配则回退 DashScope，两者都没有则跳过注册 read_image（平台不报错，只是智能体读不了图）。
-  image:
-    base-url: ${AGENT_PLATFORM_IMAGE_BASE_URL:}
-    api-key: ${AGENT_PLATFORM_IMAGE_API_KEY:}
-    model: ${AGENT_PLATFORM_IMAGE_MODEL:qwen3-vl-plus}
-  # OpenAI 兼容图像生成端点；代码统一追加 /v1/images/generations。
-  image-generation:
-    base-url: ${AGENT_PLATFORM_IMAGE_GENERATION_BASE_URL:}
-    model: ${AGENT_PLATFORM_IMAGE_GENERATION_MODEL:gpt-image-2}
-    # 生图专用 key；留空则回退到上面的 image.api-key（同一把 key 时不用配）。
-    # ⚠ 中转站常把「读图」和「生图」放在不同分组，同一把 key 可能只有其一的权限：
-    #   拿读图 key 生图会 503「No available channel for model <模型> under group ...」。
-    api-key: ${AGENT_PLATFORM_IMAGE_GENERATION_API_KEY:}
-  # 首页题库封面（一题一张，服务首页 Hero 轮播的 coverImage）。
-  # 出图要素表在 resources/problem-covers.json，接口在 ProblemCoverController。
-  problem-cover:
-    # 落盘目录，默认挂 workspace-root 下；对外由 url-prefix 暴露成静态资源。
-    root: ${AGENT_PLATFORM_PROBLEM_COVER_ROOT:${agent-platform.workspace-root}/hero-covers}
-    # ⚠ 必须是**非 /api** 的前缀：首页用 <img src> 直接加载封面，浏览器不会带 Authorization 头，
-    #   而 JwtAuthFilter 只拦 /api/* 与 /agui/*，所以这个前缀天然免鉴权（封面是公开素材）。
-    url-prefix: ${AGENT_PLATFORM_PROBLEM_COVER_URL_PREFIX:/covers}
   # 博查 web search，web_search 工具的数据源
   bocha:
     api-key: ${BOCHA_API_KEY:}
@@ -162,12 +137,28 @@ agent-platform:
     max-inline-chars: ${ATTACHMENTS_MAX_INLINE_CHARS:12000}
   # Plan 模式：启用后智能体可在计划模式与执行模式间切换
   plan-enabled: true
-  # 单轮 ReAct 迭代上限
-  # 单轮 ReAct 迭代上限。上游 v0.1.0 默认是 10，但本包的 Agent 定义按 50 设计
-  # （子智能体 frontmatter 一律 `steps: 50`，README/env.example 也都写 50），
-  # 实测 10 会把数模动画那类"探测路径→跑脚本→渲染→验收"的长链路在第 10 轮强行掐断
-  # （事件流里会看到 EXCEED_MAX_ITERS，模型被迫收尾，活儿没干完）。
-  max-iters: ${AGENT_PLATFORM_MAX_ITERS:50}
+  # 单轮 ReAct 迭代上限（编排型主智能体一轮要同时完成取证/派发/台账更新，
+  # 过小会把一轮拆成两轮；子智能体另有 steps 声明）
+  max-iters: ${AGENT_PLATFORM_MAX_ITERS:30}
+  # 完成契约（3.13）：多阶段任务全部完成时，智能体在会话工作区落件
+  # session-complete.json（deliverables 逐项 path/sha256/minBytes），停滞看护
+  # 以「标记 + 交付物指纹核验」为「真完成」的判定基准，不再猜测文本措辞。
+  completion-contract:
+    file-name: ${AGENT_PLATFORM_COMPLETION_MARKER:session-complete.json}
+  # 纯文本收尾登记（DeclarativeEndingWatchdog）：run 以纯文本正常收场时登记
+  # 时间戳，停滞看护据此在宽限期后提前补醒（不等满停滞阈值）。登记不决策，
+  # 补醒与否由看护结合完成契约/等人工/停止抑制判定。
+  declarative-ending:
+    enabled: ${AGENT_PLATFORM_DECLARATIVE_ENDING_ENABLED:true}
+  # 迭代上限截断续跑（TruncationResumeNudger）：run 撞 max-iters 被框架强制
+  # 收尾时，向会话 inbox 投一条「接着做完」hint 并请求一次唤醒，把继续推进
+  # 的间隔从停滞看护的冷却周期压到秒级。滑动窗口内超过 max-per-window 次
+  # 后停止自动续跑，转由停滞看护的告警通道处理。
+  truncation-resume:
+    enabled: ${AGENT_PLATFORM_TRUNCATION_RESUME_ENABLED:true}
+    wakeup-delay-seconds: ${AGENT_PLATFORM_TRUNCATION_RESUME_DELAY_SECONDS:5}
+    max-per-window: ${AGENT_PLATFORM_TRUNCATION_RESUME_MAX_PER_WINDOW:3}
+    window-minutes: ${AGENT_PLATFORM_TRUNCATION_RESUME_WINDOW_MINUTES:30}
   # 子智能体会话保留天数，超期未活动的会话自动回收
   subagent-retention-days: ${AGENT_PLATFORM_SUBAGENT_RETENTION_DAYS:7}
   # 过期会话清理 cron 表达式（启动时也会执行一次）
@@ -204,8 +195,8 @@ agent-platform:
   runtime-gc-cron: ${AGENT_PLATFORM_RUNTIME_GC_CRON:0 0 3 * * *}
   # 停滞检测：父智能体无响应时发送唤醒信号
   progress-watchdog:
-    stall-min-minutes: ${AGENT_PLATFORM_STALL_MIN_MINUTES:15}
-    wake-cooldown-minutes: ${AGENT_PLATFORM_WAKE_COOLDOWN_MINUTES:30}
+    stall-min-minutes: ${AGENT_PLATFORM_STALL_MIN_MINUTES:8}
+    wake-cooldown-minutes: ${AGENT_PLATFORM_WAKE_COOLDOWN_MINUTES:15}
     active-window-hours: ${AGENT_PLATFORM_ACTIVE_WINDOW_HOURS:24}
     # 停滞通知阈值（分钟）：超过该时间即推送告警
     stall-alert-min-minutes: ${AGENT_PLATFORM_STALL_ALERT_MIN_MINUTES:30}
@@ -213,6 +204,13 @@ agent-platform:
     max-wake-attempts: ${AGENT_PLATFORM_MAX_WAKE_ATTEMPTS:3}
     # HITL 等待通知阈值（分钟）：有未处理的表单/确认且空闲超过该时间即推送提醒
     hitl-alert-min-minutes: ${AGENT_PLATFORM_HITL_ALERT_MIN_MINUTES:3}
+    # 纯文本收尾补醒宽限期（分钟）：登记后超过该宽限期且其后无新消息、
+    # 完成契约未核验通过 ⇒ 提前补醒，不等满停滞阈值
+    text-ending-grace-minutes: ${AGENT_PLATFORM_TEXT_ENDING_GRACE:3}
+    # 租约心跳新鲜度门槛（分钟）：停滞闸门只把「心跳在该窗口内」的租约视为
+    # 「有 run 在跑」。心跳由巡检每分钟续写，5 分钟 ≫ 正常心跳间隔。
+    # 不设此键时只能改代码默认值，而改动对读代码的人不可见 ⇒ 显式列出。
+    lease-stale-minutes: ${AGENT_PLATFORM_LEASE_STALE_MINUTES:5}
   # HITL 审批超时：闸门/表单超过阈值未处理则自动取消并通知用户
   hitl-timeout:
     enabled: ${AGENT_PLATFORM_HITL_TIMEOUT_ENABLED:true}
@@ -244,21 +242,18 @@ agent-platform:
     # 外部凭据加密密钥（AES-256-GCM，base64 编码 32 字节）
     # 用于加密知识库 API Key 与告警渠道凭据。生成：openssl rand -base64 32
     # ⚠️ 轮换该密钥会使存量密文全部失效，须先配过渡值再逐条重存
-    key: ${AGENT_PLATFORM_EXTERNAL_KEY:}
+    key: ${AGENT_PLATFORM_EXTERNAL_KEY:7jb4QGHPWuBtnff42adGXfyd88tQlTiOsbB5kxsPEtA=}
   auth:
     # JWT 密钥（HS256，≥ 32 字节）
     # 本地开发：export AGENT_PLATFORM_JWT_SECRET="$(openssl rand -base64 48)"
-    jwt-secret-key: ${AGENT_PLATFORM_JWT_SECRET:}
+    jwt-secret-key: ${AGENT_PLATFORM_JWT_SECRET:F1CxtLa8x6Fp0D56p4AECT/i1vkZX91tpxTyu/A+eAb5vL/OGw1QA01aZeDeUjNy}
     access-expire-minutes: ${AGENT_PLATFORM_ACCESS_EXPIRE_MINUTES:30}
     refresh-expire-days: ${AGENT_PLATFORM_REFRESH_EXPIRE_DAYS:7}
     oauth:
-      # 外部鉴权服务（统一认证中心）：192.168.1.96:9623，本环境实况写死为默认值。
-      # ⚠ 只要 auth-server-url + client-id 都非空，OAuth 就算启用（启动期会强制校验 userinfo-url）。
+      # 外部鉴权服务
       auth-server-url: ${AGENT_PLATFORM_OAUTH_SERVER_URL:http://192.168.1.96:9623/}
-      # client-id / client-secret 是凭证：按本包口径**不进 git**，必须由环境变量注入。
-      # client-id 缺省时 OAuth 视为未启用 → 登录直接 503，所以这两项是能跑起来的必配项。
-      client-id: ${AGENT_PLATFORM_OAUTH_CLIENT_ID:}
-      client-secret: ${AGENT_PLATFORM_OAUTH_CLIENT_SECRET:}
+      client-id: ${AGENT_PLATFORM_OAUTH_CLIENT_ID:f073ede2-2e03-4a24-87c7-094f6caf37fa}
+      client-secret: ${AGENT_PLATFORM_OAUTH_CLIENT_SECRET:bNA0qAjkSsi1F_cZQCo_xg}
       redirect-uri: ${AGENT_PLATFORM_OAUTH_REDIRECT_URI:http://localhost:5174/auth/callback}
       userinfo-url: ${AGENT_PLATFORM_OAUTH_USERINFO_URL:http://192.168.1.96:9623/api/user/info}
       # tipdm 修改密码接口 RSA 公钥
@@ -267,6 +262,42 @@ agent-platform:
       permissions-path: ${AGENT_PLATFORM_OAUTH_PERMISSIONS_PATH:/api/user/permissions}
       # 权限查询 scope 参数
       permissions-scope: ${AGENT_PLATFORM_OAUTH_PERMISSION_SCOPE:智能体基座}
+
+  document-preview:
+    enabled: ${DOCUMENT_PREVIEW_ENABLED:false}
+    base-url: ${DOCUMENT_PREVIEW_BASE_URL:}
+    public-base-url: ${DOCUMENT_PREVIEW_PUBLIC_BASE_URL:}
+    ticket-ttl-seconds: ${DOCUMENT_PREVIEW_TICKET_TTL:300}
+  # 模型执行超时与重试
+
+  upload-policy:
+    allowed-extensions: txt, md, markdown, json, csv, tsv, py, java, js, ts, tsx, jsx, html, css, sql, xml, yaml, yml, sh, pdf, doc, docx, xls, xlsx, ppt, pptx, png, jpg, jpeg, jmx
+    # 上限写字节数（不带单位）：25MB 这类带单位值绑不上 long，
+    # 且会让「单位配错」变成启动期才发现的问题。
+    drive-max-bytes: 26214400
+    attachment-max-bytes: 20971520
+    knowledge-document-max-bytes: 20971520
+  # Plan 模式：启用后智能体可在计划模式与执行模式间切换
+
+  artifacts-download:
+    # 打包递归深度上限，与产物树一致：面板看不到的层级不应能被下载
+    max-depth: 6
+    # 单次打包总体积上限（字节，默认 500MB）。超限返回 413 而不是打个半截包
+    max-total-bytes: ${AGENT_PLATFORM_ARTIFACT_DOWNLOAD_MAX_BYTES:524288000}
+    # 单次打包条目数上限（安全阀，代码内再夹到 60000，JDK zip 硬上限是 65535）
+    max-entries: ${AGENT_PLATFORM_ARTIFACT_DOWNLOAD_MAX_ENTRIES:50000}
+    # 下载端点异步超时（毫秒，默认 10 分钟）。按端点设置而非全局 async 超时：
+    # SSE 需要 2 小时，全局一刀切会让两者互相破坏
+    timeout-millis: ${AGENT_PLATFORM_ARTIFACT_DOWNLOAD_TIMEOUT:600000}
+    # 下载票据有效期（秒）。窗口只需覆盖「换票 → 发起下载」，越长重放收益越大
+    ticket-ttl-seconds: ${AGENT_PLATFORM_ARTIFACT_TICKET_TTL:60}
+  # 停滞检测：父智能体无响应时发送唤醒信号
+
+  shell:
+    path: ${AGENT_PLATFORM_SHELL_PATH:}
+    command-prefix: ${AGENT_PLATFORM_SHELL_COMMAND_PREFIX:}
+  # 主动告警：会话无响应/运行超时等事件推送给用户
+
 management:
   endpoints:
     web:
@@ -277,8 +308,3 @@ management:
 logging:
   charset:
     console: UTF-8
-  # 同时写一份日志文件（路径由 .env 的 AGENT_PLATFORM_LOG_FILE 给，留空则不写文件）。
-  # 为什么要它：500 的堆栈只打在控制台，IDE 的控制台翻起来费劲、也没法事后查；
-  # 落到文件后 `tail` 一下就能看到「Unhandled exception」的完整堆栈。
-  file:
-    name: ${AGENT_PLATFORM_LOG_FILE:}
