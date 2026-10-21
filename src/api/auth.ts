@@ -13,7 +13,18 @@
  *   目标 Java 后端 JWT 为 HS256，access token 默认有效期 30 分钟（可通过后端配置覆盖）。
  */
 
-import { http, saveTokens, USER_ID_KEY, USER_INFO_KEY } from '@/api/http'
+import {
+  http,
+  saveTokens,
+  USER_ID_KEY,
+  USER_INFO_KEY,
+  AGENT_USER_ID_KEY,
+  AGENT_AUTH_BASE,
+  DUAL_TOKEN,
+  hasAgentSession,
+  isAccessTokenExpired,
+  refreshAccessToken,
+} from '@/api/http'
 
 export interface TokenResponse {
   accessToken: string
@@ -56,8 +67,41 @@ function persist(tokens: TokenResponse): void {
   )
 }
 
+/**
+ * 智能体侧（8084）独立登录 —— 双 token 的第二份。
+ * 两端 JWT 密钥不同、同账号 userId 也不同，业务 token 打智能体接口恒 401，
+ * 所以必须另签一份，且单独存放（互不覆盖）。
+ */
+async function agentLogin(username: string, password: string): Promise<TokenResponse> {
+  const tokens = await http.post<TokenResponse>(
+    `${AGENT_AUTH_BASE}/login`,
+    { username, password },
+    { skipAuth: true, timeoutMs: 10000 },
+  )
+  if (!tokens.accessToken) throw new Error('智能体侧未返回 token')
+  saveTokens(tokens.accessToken, tokens.refreshToken, 'agent')
+  if (tokens.userId) localStorage.setItem(AGENT_USER_ID_KEY, tokens.userId)
+  return tokens
+}
+
+/** 把业务侧的 userId 换成智能体侧的（会话归属表在 8084 那套库里，用它才对得上） */
+function preferAgentUserId(agentUserId: string): void {
+  if (!agentUserId) return
+  localStorage.setItem(USER_ID_KEY, agentUserId)
+  try {
+    const info = JSON.parse(localStorage.getItem(USER_INFO_KEY) ?? '{}') as Record<string, unknown>
+    localStorage.setItem(USER_INFO_KEY, JSON.stringify({ ...info, userId: agentUserId }))
+  } catch {
+    // 旧缓存结构异常就只更新 USER_ID_KEY
+  }
+}
+
 export const authApi = {
-  /** 账号密码登录，成功即落盘 token */
+  /**
+   * 账号密码登录，成功即落盘 token。
+   * 业务侧（8080）是硬依赖；智能体侧（8084）尽力而为 —— 它挂了不该让用户登不进来，
+   * 但那样智能体功能会带着「智能体侧登录已失效」如实报错，而不是静默无响应。
+   */
   async login(username: string, password: string): Promise<TokenResponse> {
     const tokens = await http.post<TokenResponse>(
       '/api/auth/login',
@@ -65,8 +109,36 @@ export const authApi = {
       { skipAuth: true, timeoutMs: 10000 },
     )
     persist(tokens)
-    return tokens
+
+    // 逃生舱：显式关掉双通道时，业务 token 就是全部
+    if (!DUAL_TOKEN) return tokens
+
+    let agentUserId = ''
+    try {
+      agentUserId = (await agentLogin(username, password)).userId
+      preferAgentUserId(agentUserId)
+    } catch (e) {
+      /**
+       * 环境里没有独立的智能体认证端点（生产同源部署）⇒ 复用业务 token。
+       * 这不是降级兜底：同源时业务签的那份，智能体本来就认。
+       */
+      saveTokens(tokens.accessToken, tokens.refreshToken, 'agent')
+      console.warn('[auth] 智能体侧独立登录不可用，已复用业务 token：', e)
+    }
+    return { ...tokens, userId: agentUserId || tokens.userId }
   },
+
+  /**
+   * 保证智能体会话可用（页面刷新后用）。
+   * 有未过期 agent token 直接过；否则用 agent refresh 续一次（没有密码可重登）。
+   */
+  async ensureAgentSession(): Promise<boolean> {
+    if (hasAgentSession() && !isAccessTokenExpired('agent')) return true
+    return refreshAccessToken('agent')
+  },
+
+  /** 当前智能体侧 userId（没有则会话未建立） */
+  agentUserId: (): string => localStorage.getItem(AGENT_USER_ID_KEY) ?? '',
 
   /** 当前登录用户信息（需 token；用于刷新页面后校验会话是否还有效） */
   me: () => http.get<UserInfoResponse>('/api/auth/me', undefined, { timeoutMs: 10000 }),
@@ -86,11 +158,11 @@ export const authApi = {
 
   /** 登出：JWT 无状态，后端不吊销，仅作契约协调；失败也要清本地 */
   async logout(): Promise<void> {
-    try {
-      await http.post<void>('/api/auth/logout', undefined, { timeoutMs: 5000 })
-    } catch {
-      // 网络错误或 401 都不影响本地退出
-    }
+    // 两套后端各登一次，任一失败都不影响本地退出
+    await Promise.allSettled([
+      http.post<void>('/api/auth/logout', undefined, { timeoutMs: 5000 }),
+      http.post<void>(`${AGENT_AUTH_BASE}/logout`, undefined, { timeoutMs: 5000 }),
+    ])
   },
 
   /* ── 以下端点来自 kuaike 登录框架，**尚未对 agent-platform 实测** ──────────

@@ -144,6 +144,9 @@ export const useUserStore = defineStore('user', () => {
   /**
    * 刷新页面后恢复会话：有 token 就用 /api/auth/me 校验，
    * 失败再尝试 refresh，都不行则清空登录态。
+   *
+   * 顺带把智能体会话续上（双 token）：两端 userId 不同，展示与本地映射
+   * 一律用智能体侧那一份 —— 会话归属表在 8084 那套库里。
    */
   async function restore(): Promise<void> {
     if (AUTH_MODE !== 'real') return
@@ -154,9 +157,17 @@ export const useUserStore = defineStore('user', () => {
     }
     try {
       const info = await authApi.me()
+      // 智能体 token 过期就静默续一次；续不上也不踢人，只是智能体功能会如实报错
+      await authApi.ensureAgentSession()
       const cached = localStorage.getItem('user_info')
       const permissions = cached ? ((JSON.parse(cached).permissions as string[] | undefined) ?? []) : []
-      user.value = { username: info.username, name: info.username, userId: info.userId, role: info.role, permissions }
+      user.value = {
+        username: info.username,
+        name: info.username,
+        userId: authApi.agentUserId() || info.userId,
+        role: info.role,
+        permissions,
+      }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
       return
     } catch {
@@ -166,7 +177,13 @@ export const useUserStore = defineStore('user', () => {
       const tokens = await authApi.refresh()
       token.value = tokens.accessToken
       const uname = tokens.username || user.value?.username || ''
-      user.value = { username: uname, name: uname, userId: tokens.userId, role: tokens.role, permissions: tokens.permissions ?? [] }
+      user.value = {
+        username: uname,
+        name: uname,
+        userId: authApi.agentUserId() || tokens.userId,
+        role: tokens.role,
+        permissions: tokens.permissions ?? [],
+      }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
     } catch {
       clearTokens()

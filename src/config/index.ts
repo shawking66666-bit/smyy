@@ -5,6 +5,11 @@
  *   智能体侧 `/agui` `/api/agents` `/api/agui-events` `/api/notify` → `VITE_BACKEND_TARGET_AGENT`
  *   业务侧 `/api/auth` `/api/users` `/api/smyy` `/covers` `/case-files` → `VITE_BACKEND_TARGET`
  * 前端一律写相对路径，分流全在代理层，业务代码不感知。
+ *
+ * ⚠ 双 token：两端 JWT 密钥不同、同账号 userId 也不同（实测 51964be9… vs c93f6ee1…），
+ *   一个 token 打两边必然 401 ⇒ `/agent-auth/*` 另签一份智能体 token，
+ *   分派与刷新在 `src/api/http.ts`（channelOf / DUAL_TOKEN），登录编排在 `src/api/auth.ts`。
+ *   生产同源部署时自动退化为单 token，无需额外配置。
  * （本仓库自带的 `agent-platform/` 已不再使用，见 `.env.local` 说明。）
  *
  * agentId 由「智能体中文名」经 `agentIdFromName` 推导 —— 等价于 Java

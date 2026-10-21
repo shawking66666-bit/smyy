@@ -14,16 +14,25 @@ import { fileURLToPath, URL } from 'node:url'
  */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  /** 业务侧后端（登录 / 用户 / 案例库 / 静态资源） */
-  const backendTarget = env.VITE_BACKEND_TARGET || 'http://127.0.0.1:8080'
+  /** 业务侧后端（登录 / 用户 / 案例库 / 静态资源）；process.env 优先，便于命令行临时覆盖 */
+  const backendTarget = process.env.VITE_BACKEND_TARGET || env.VITE_BACKEND_TARGET || 'http://127.0.0.1:8080'
   /** 智能体侧后端（AG-UI 运行流 / 会话 / 中断 / 通知流） */
-  const agentTarget = env.VITE_BACKEND_TARGET_AGENT || 'http://192.168.1.245:8084'
+  const agentTarget =
+    process.env.VITE_BACKEND_TARGET_AGENT || env.VITE_BACKEND_TARGET_AGENT || 'http://192.168.1.245:8084'
 
   /**
    * 顺序敏感：vite 按 key 定义顺序做 startsWith 匹配、首个命中即止，
    * 所以智能体的具体前缀必须排在 `/api` 兜底之前。
    */
   const proxyOptions = {
+    /**
+     * 智能体侧的登录通道（双 token）：两端 JWT 密钥与本地 users 镜像都不通用，
+     */
+    '/agent-auth': {
+      target: agentTarget,
+      changeOrigin: true,
+      rewrite: (p: string) => p.replace(/^\/agent-auth/, '/api/auth'),
+    },
     '/agui': { target: agentTarget, changeOrigin: true },
     '/api/agents': { target: agentTarget, changeOrigin: true },
     '/api/agui-events': { target: agentTarget, changeOrigin: true },
