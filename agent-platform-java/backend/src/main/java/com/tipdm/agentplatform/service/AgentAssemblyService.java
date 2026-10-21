@@ -162,6 +162,14 @@ public class AgentAssemblyService {
     @Value("${agent-platform.dashscope.multimodal-model:qwen3-vl-plus}")
     private String dashscopeVlModel;
 
+    /** API key configured for the deployment default model. */
+    @Value("${agent-platform.model-api-key:}")
+    private String modelApiKey;
+
+    /** Optional OpenAI-compatible relay URL for the deployment default model. */
+    @Value("${agent-platform.model-base-url:}")
+    private String modelBaseUrl;
+
     /**
      * 博查（Bocha）搜索 API key：平台版 web_search 工具的数据源。
      * 框架版 web_search 硬编码 Tavily（api.tavily.com + TAVILY_API_KEY），国内环境不可用；
@@ -568,12 +576,36 @@ public class AgentAssemblyService {
 
     /** 解析平台默认模型实例，注入思考通道开关（与 run 级覆盖同一口径）。 */
     private Model resolveDefaultModel() {
+        return ModelRegistry.resolve(platformModel, defaultModelContext());
+    }
+
+    private ModelCreationContext defaultModelContext() {
         Boolean thinking = modelThinking();
-        if (thinking == null) {
-            return ModelRegistry.resolve(platformModel);
+        ModelCreationContext.Builder context = ModelCreationContext.builder();
+        if (thinking != null) {
+            context.enableThinking(thinking);
         }
-        return ModelRegistry.resolve(platformModel,
-                ModelCreationContext.builder().enableThinking(thinking).build());
+        String apiKey = defaultModelApiKey();
+        if (apiKey != null) {
+            context.apiKey(apiKey);
+        }
+        if (modelBaseUrl != null && !modelBaseUrl.isBlank()) {
+            context.baseUrl(modelBaseUrl.trim());
+        }
+        // 空 context 与旧版 ModelRegistry.resolve(platformModel) 等价：
+        // 单参重载就是 resolve(modelId, ModelCreationContext.empty())。
+        return context.build();
+    }
+
+    private String defaultModelApiKey() {
+        if (modelApiKey != null && !modelApiKey.isBlank()) {
+            return modelApiKey.trim();
+        }
+        if (platformModel != null && platformModel.startsWith("dashscope:")
+                && dashscopeApiKey != null && !dashscopeApiKey.isBlank()) {
+            return dashscopeApiKey.trim();
+        }
+        return null;
     }
 
     private HarnessAgent doAssemble(AgentConfig config) {

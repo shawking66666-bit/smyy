@@ -63,3 +63,10 @@ gates documented here.
 - 内容列（`guide_html` / `animation_html` / `code_text` / `result_html` / `replay_html`）
   现在 8 行全为 NULL，但**实体映射仍保留**（多机共享库，删列需与其他连库实例协调后单独执行）。
 
+
+
+## 2026-10-21: Reuse platform model and OAuth settings in the smyy backend
+
+**Decision:** At the user's explicit request, reuse the model name, relay URL, model/read-image credential configuration and OAuth service/client settings from the local E:/agent-platform-java copy. Port only the default ModelCreationContext forwarding logic into the smyy AgentAssemblyService.
+
+**Consequences:** The smyy backend continues using agent_platform, its existing JWT/encryption keys and case functionality. Deployment settings for the extra instance remain external in config/application.yml. Do not replace the entire YAML or the authentication implementation. Real model credentials and browser callback/login require deployment-time verification; secret values are not recorded here.
