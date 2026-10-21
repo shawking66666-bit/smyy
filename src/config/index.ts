@@ -1,7 +1,7 @@
 /**
  * 前端运行期配置（沙箱 / 工作台）
  *
- * 后端：`E:\象数演易\agent-platform-java`（本机 :8080）。
+ * 后端：`http://192.168.1.245:8084`（部署版，nginx 同源反代 /api 与 /agui）。
  * 它与 kuaike 对接的 project01/backend 同属一个平台家族，路由与端点一致。
  * （本仓库自带的 `agent-platform/` 已不再使用，见 `.env.local` 说明。）
  *
