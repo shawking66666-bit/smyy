@@ -14,8 +14,9 @@ import { fileURLToPath, URL } from 'node:url'
  */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  /** 业务侧后端（登录 / 用户 / 案例库 / 静态资源）；process.env 优先，便于命令行临时覆盖 */
-  const backendTarget = process.env.VITE_BACKEND_TARGET || env.VITE_BACKEND_TARGET || 'http://127.0.0.1:8080'
+  /** 业务侧后端（登录 / 用户 / 案例库 / 静态资源），库 = agent_platform */
+  const backendTarget =
+    process.env.VITE_BACKEND_TARGET || env.VITE_BACKEND_TARGET || 'http://192.168.1.245:8085'
   /** 智能体侧后端（AG-UI 运行流 / 会话 / 中断 / 通知流） */
   const agentTarget =
     process.env.VITE_BACKEND_TARGET_AGENT || env.VITE_BACKEND_TARGET_AGENT || 'http://192.168.1.245:8084'
