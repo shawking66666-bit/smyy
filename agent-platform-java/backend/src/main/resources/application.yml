@@ -135,7 +135,9 @@ agent-platform:
   # 注意：智能体定义中硬编码的目录名需同步修改
   artifacts-dir: ${AGENT_PLATFORM_ARTIFACTS_DIR:artifacts}
   # 默认模型
-  model: dashscope:qwen3.8-flash
+  model: openai:qwen3.8-flash
+  model-api-key: ${AGENT_PLATFORM_MODEL_API_KEY:}
+  model-base-url: ${AGENT_PLATFORM_MODEL_BASE_URL:https://kuaipao.pro/v1}
   # 思考通道三态开关：qwen3 流式默认关 thinking，模型把过程推演写进可见正文并在
   # 后续每轮 prefill 反复付费；true 后推演走 reasoning_content（单次付费，不重发）
   model-thinking: true
@@ -286,17 +288,17 @@ agent-platform:
     # 外部凭据加密密钥（AES-256-GCM，base64 编码 32 字节）
     # 用于加密知识库 API Key 与告警渠道凭据。生成：openssl rand -base64 32
     # ⚠️ 轮换该密钥会使存量密文全部失效，须先配过渡值再逐条重存
-    key: ${AGENT_PLATFORM_EXTERNAL_KEY:HTKqny62+Gu74ZIGZJBJ6vQQijTHW/IiDn0nGjCZLg0=}
+    key: ${AGENT_PLATFORM_EXTERNAL_KEY:}
   auth:
     # JWT 密钥（HS256，≥ 32 字节）
     # 本地开发：export AGENT_PLATFORM_JWT_SECRET="$(openssl rand -base64 48)"
-    jwt-secret-key: ${AGENT_PLATFORM_JWT_SECRET:4wot2SlFWfBfvIKBTJ5rIfmLOwufgUjtwtqD41duAv+5n9YcweDqp1IDtCOO8SFF}
+    jwt-secret-key: ${AGENT_PLATFORM_JWT_SECRET:}
     access-expire-minutes: ${AGENT_PLATFORM_ACCESS_EXPIRE_MINUTES:30}
     refresh-expire-days: ${AGENT_PLATFORM_REFRESH_EXPIRE_DAYS:7}
     oauth:
       # 外部鉴权服务
-      auth-server-url: ${AGENT_PLATFORM_OAUTH_SERVER_URL:}
-      client-id: ${AGENT_PLATFORM_OAUTH_CLIENT_ID:}
+      auth-server-url: ${AGENT_PLATFORM_OAUTH_SERVER_URL:http://192.168.1.96:9623/}
+      client-id: ${AGENT_PLATFORM_OAUTH_CLIENT_ID:f073ede2-2e03-4a24-87c7-094f6caf37fa}
       client-secret: ${AGENT_PLATFORM_OAUTH_CLIENT_SECRET:}
       redirect-uri: ${AGENT_PLATFORM_OAUTH_REDIRECT_URI:http://localhost:5174/auth/callback}
       userinfo-url: ${AGENT_PLATFORM_OAUTH_USERINFO_URL:http://192.168.1.96:9623/api/user/info}
