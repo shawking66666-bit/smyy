@@ -3577,8 +3577,6 @@ export function analysisBoot(title,fromDetail,cb){
           '<p>四问的思路、假设与模型路线都写好了，文件在右侧「产物」里（<b>全局分析</b>）。</p>'+
           '<p class="next">我停在这里等你发话 —— 前端不会自己往下跑：</p>'+
           '<div class="quick-row">'+
-          '<button type="button" class="abtn pri" data-quick="开始问题一的分析" onclick="sendQuick(this.dataset.quick)">开始问题一的分析</button>'+
-          '<button type="button" class="abtn gh" data-quick="先把全局分析讲一遍" onclick="sendQuick(this.dataset.quick)">先把全局分析讲一遍</button>'+
           '</div>'},mkey());
         setPhase('needNext');
       }

@@ -1,8 +1,10 @@
 /**
  * 前端运行期配置（沙箱 / 工作台）
  *
- * 后端：`http://192.168.1.245:8084`（部署版，nginx 同源反代 /api 与 /agui）。
- * 它与 kuaike 对接的 project01/backend 同属一个平台家族，路由与端点一致。
+ * 后端：双后端分流（见 `vite.config.ts` 的 proxyOptions）——
+ *   智能体侧 `/agui` `/api/agents` `/api/agui-events` `/api/notify` → `VITE_BACKEND_TARGET_AGENT`
+ *   业务侧 `/api/auth` `/api/users` `/api/smyy` `/covers` `/case-files` → `VITE_BACKEND_TARGET`
+ * 前端一律写相对路径，分流全在代理层，业务代码不感知。
  * （本仓库自带的 `agent-platform/` 已不再使用，见 `.env.local` 说明。）
  *
  * agentId 由「智能体中文名」经 `agentIdFromName` 推导 —— 等价于 Java

@@ -49,7 +49,8 @@ export function isUnresolvedInterruptsError(text: string): boolean {
 /** 给用户看的中文说法 —— 英文原文对用户没有可操作性 */
 export const UNRESOLVED_HINT =
   '这条会话上还挂着一张没处理完的确认卡片（平台因此拒绝了新的请求）。' +
-  '请到右栏「闸门」里把它提交或取消，再发一次；若右栏什么都没有，说明是上一次留下的残留，刷新页面重试即可。'
+  '右栏「闸门」里若还有卡片，先把它提交或取消；已经没有了就直接把这一句再发一次 —— 站点会自动把这条残留作废。' +
+  '（刷新页面没用：它挂在后端进程内存里。若重发仍被挡，等 1~2 分钟后端的超时巡检把它回收掉再发。）'
 
 /** 把英文原文换成人话（其余原样带出） */
 export function humanizeFailure(note: string): string {
