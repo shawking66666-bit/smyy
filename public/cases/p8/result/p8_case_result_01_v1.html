@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data With The Stars · 建模论文初稿</title>
+<style>
+  :root{--ink:#0B2E36;--sub:#4A6572;--line:#E2EAEE;--bg:#F4F8FA;--brand:#1E6FA8;--brand2:#12A594;--note:#FFF8E6;--note-b:#F0C36D}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.8;font-size:15px}
+  .wrap{max-width:860px;margin:0 auto;padding:32px 22px 72px}
+  header.top{background:linear-gradient(120deg,#0B2E36,#1E6FA8);color:#fff;border-radius:16px;padding:30px;box-shadow:0 10px 30px rgba(11,46,54,.18)}
+  header.top h1{margin:0 0 8px;font-size:26px}
+  header.top .dc{opacity:.9;font-size:13.5px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px 28px;margin-top:20px;box-shadow:0 2px 10px rgba(11,46,54,.04)}
+  h2{font-size:22px;margin:0 0 6px;text-align:center}
+  .dc2{text-align:center;color:var(--sub);font-size:13px;margin-bottom:22px}
+  h3{font-size:18px;margin:24px 0 10px;color:var(--ink);border-left:4px solid var(--brand2);padding-left:12px}
+  p{margin:10px 0;color:#22323A;text-align:justify}
+  ul{margin:10px 0;padding-left:22px}
+  li{margin:6px 0}
+  table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:7px 10px;text-align:center}
+  th{background:#F0F7FA;color:#0B4A5C;font-weight:600}
+  .formula{background:#F0F7FA;border:1px dashed #9CC7D8;border-radius:10px;padding:12px 16px;margin:14px 0;font-family:"SFMono-Regular",Consolas,monospace;font-size:14px;color:#0B4A5C;text-align:center;overflow-x:auto}
+  .note{background:var(--note);border-left:4px solid var(--note-b);border-radius:8px;padding:12px 16px;margin:16px 0;font-size:13.5px;color:#6B5320}
+  footer{margin-top:28px;text-align:center;color:var(--sub);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>建模论文初稿 · v1</h1>
+    <div class="dc">Data With The Stars（与星共舞）· 2026 MCM/ICM C 题 · 约 20 页 · 图 9 张 · 表 5 张</div>
+  </header>
+
+  <div class="card">
+    <h2>Data With The Stars：隐藏粉丝票数与赛制公平性建模</h2>
+    <div class="dc2">约 20 页 · 图 9 张 · 表 5 张 · 参考文献 10 篇</div>
+
+    <h3>摘要</h3>
+    <p>本题围绕综艺节目《与星共舞》（DWTS）的公开数据展开。官方仅公布<b>评委打分</b>与<b>每周淘汰结果</b>，而真正决定去留的<b>粉丝票数</b>被隐藏。四个子问题分别要求：① 从评委分与淘汰结果反推每对选手每周的隐藏粉丝票区间；② 比较两套官方合并规则（名次法 r<sub>i</sub>+s<sub>i</sub> 与占比法 J<sub>i</sub>/ΣJ+V<sub>i</sub>/ΣV）的公平性差异并复盘争议案例；③ 量化职业舞者经验、明星年龄、往季人气等特征对<b>评委分</b>与<b>粉丝票</b>的差异化影响；④ 设计一套更公平且更具观赏性的新赛制并论证。本文以「评委分决定可见排序、粉丝票决定隐藏权重」为基本假设，把四问统一在<b>同一套投票—排序—合并</b>骨架上：问题一用<b>可行区间 + 蒙特卡洛一致性</b>反演隐藏票；问题二用<b>两套规则分别重排并比对淘汰集合</b>度量规则敏感度；问题三用<b>双回归系数对比</b>刻画专业侧与人气侧的背离；问题四用<b>动态权重 + 五维指标雷达</b>论证新赛制优越性。结果表明，占比法天然放大人气侧特征、名次法更依赖相对排序，二者差异在「票数拉锯周」最为显著；新赛制通过早期护硬实力、后期放观众声量的动态权重，在补齐公平短板的同时未牺牲观赏性。</p>
+
+    <h3>表 1　四问方法对照</h3>
+    <table>
+      <tr><th>子问题</th><th>核心对象</th><th>主要方法</th><th>关键输出</th></tr>
+      <tr><td>问题一</td><td>隐藏粉丝票</td><td>逆问题可行区间 + 蒙特卡洛一致性</td><td>每对每周票数区间 [L, U]</td></tr>
+      <tr><td>问题二</td><td>两套合并规则</td><td>双规则重排 + 淘汰集合差异</td><td>命运反转数、争议案例</td></tr>
+      <tr><td>问题三</td><td>特征影响</td><td>双回归系数对比 γ<sub>j</sub> vs β<sub>j</sub></td><td>分歧条、符号一致性</td></tr>
+      <tr><td>问题四</td><td>新赛制</td><td>动态权重 + 五维公平性/观赏性雷达</td><td>权重曲线、雷达图、指标表</td></tr>
+    </table>
+
+    <h3>目录</h3>
+    <ul>
+      <li>一、问题重述与信息结构分析</li>
+      <li>二、数据预处理与缺失值规则化</li>
+      <li>三、问题一：隐藏粉丝票的可行区间估计</li>
+      <li>四、问题二：两套合并规则的公平性差</li>
+      <li>五、问题三：专业侧与人气侧的特征背离</li>
+      <li>六、问题四：动态权重新赛制设计</li>
+      <li>七、灵敏度分析与稳健性检验</li>
+      <li>八、结论与改进方向</li>
+      <li>附录：代码与结果文件说明</li>
+    </ul>
+
+    <h3>第三章（节选）</h3>
+    <p>设第 t 周第 i 对的评委总分排序为 r<sub>i</sub>（1 为最优），粉丝票占比排序为 s<sub>i</sub>。已知淘汰判据由二者合并量决定，但官方未公布票数的绝对刻度，仅给出淘汰名单。我们构造<b>可行区间</b>：在评委分给定的条件下，使该对恰好处于淘汰线边缘的票数即为其下界 L<sub>i</sub>；使该对由淘汰翻转为晋级的票数即为其上界 U<sub>i</sub>。</p>
+    <div class="formula">
+      名次法　C<sup>rank</sup><sub>i</sub> = r<sub>i</sub> + s<sub>i</sub><br>
+      占比法　C<sup>pct</sup><sub>i</sub> = J<sub>i</sub>/Σ<sub>j</sub>J<sub>j</sub> + V<sub>i</sub>/Σ<sub>j</sub>V<sub>j</sub><br>
+      可行区间　L<sub>i</sub>(t) ≤ V<sub>i</sub>(t) ≤ U<sub>i</sub>(t)，由「恰好卡在淘汰线」反解
+    </div>
+    <p>由于票数绝对刻度未知，问题一本质是<b>欠定逆问题</b>：给定评委分与淘汰结果，存在一族满足条件的票数分布。我们以<b>蒙特卡洛</b>在该可行域内抽样多组票数，检验其是否与全部周次的淘汰结果自洽，从而把「可行」升级为「一致」，并据此刻画每个组合区间宽度的<b>不确定性来源</b>（评委分接近度、是否双淘汰周、是否决赛周）。</p>
+
+    <h3>第四章（节选）</h3>
+    <p>对每一季分别用名次法与占比法计算合并量并判定淘汰，统计两套规则下<b>被淘汰集合的差异</b>（即因切换规则而改变命运的组合数 flip）。差异为 0 表示该季两种规则结论一致；差异越大，该季越是<b>规则敏感季</b>，应优先进入案例复盘。</p>
+    <div class="formula">flip(赛季 k) = | { i : 淘汰<sup>rank</sup><sub>i</sub>(k) ≠ 淘汰<sup>pct</sup><sub>i</sub>(k) } |</div>
+    <p>在差异显著的赛季里，挑选具体的争议组合做案例复盘——题面点名了 Jerry Rice、Billy Ray Cyrus、Bristol Palin、Bobby Bones 等真实争议案例。我们在这里用合成数据复现「切换规则是否改变结局」的分析结构，并补充<b>评委救人机制</b>（season 28 起引入的保底名额）对反转数的修正。</p>
+
+    <div class="note">本稿为<b>论文初稿骨架</b>：摘要、目录、表 1 与两章节选已就位；表 1 与正文中的所有统计数字在运行 <span style="font-family:Consolas,monospace">代码/main.py</span> 生成 result1~4.json 后直接填入即可。<b>本演示所有数值均为合成数据，仅用于说明建模思路，不代表真实赛果。</b>论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>
+  </div>
+
+  <footer>2026 MCM/ICM C 题 · Data With The Stars · 建模论文初稿（合成数据演示）</footer>
+</div>
+</body>
+</html>
