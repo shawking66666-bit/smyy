@@ -51,7 +51,7 @@
 
       <div class="hero-reco">
         <div class="sec-head">
-          <h2>2026 年竞赛真题</h2>
+          <h2>精选案例</h2>
           <span class="sub">已完成完整解答 · 点击查看全部产物</span>
           <div class="grow"></div>
           <div class="sec-acts">
@@ -98,7 +98,7 @@
   <div class="section" style="padding-top:30px">
     <div class="sec-head">
       <h2>全部赛题</h2>
-      <span class="sub">2026 年真题 · 按赛别与题型筛选</span>
+      <span class="sub">按年份 / 赛别 / 题型筛选</span>
     </div>
     <div class="filters" id="filters"></div>
     <div class="grid" id="grid"></div>
@@ -322,7 +322,7 @@ import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
    （「对话内容没样式」，2026-10-12 用户报）。所以挂载时统一补一次，幂等。 */
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { useUserStore } from '@/stores/user'
-import { loadOutsourcedCases } from '@/stores/outsourcedCases'
+import { loadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
@@ -423,8 +423,8 @@ setPrototypeNavHooks({
   /** 当前这道题在真沙箱里有没有环境 —— 决定「进入沙箱运行」按钮出不出现 */
   sandboxReady: () => sandboxIdOf(core.state.detailId) !== '',
 
-  /** 「进入沙箱运行」：写下交接单再过去，沙箱那边据此预填运行指令 */
-  gotoSandboxRun: (qn) => {
+  /** 「去实训平台运行」：写下交接单再过去，沙箱那边据此预填运行指令 */
+  gotoSandboxRun: (qn, files) => {
     const sid = sandboxIdOf(core.state.detailId)
     if (!sid) {
       toastTip('这道题的沙箱环境还没有开放，先用上面的演示流程走一遍', '')
@@ -438,10 +438,39 @@ setPrototypeNavHooks({
       qLabel: q.cn ? `问题${q.cn}` : `第 ${qn + 1} 问`,
       codeName: q.codeName || 'main.py',
       instruction: `运行 ${q.codeName || 'main.py'}，把结果写进产物目录`,
+      files: files?.length ? files : undefined,
+      source: 'replay',
       at: Date.now(),
     })
     leaveTalk()
     void router.push('/sandbox/work/' + sid)
+  },
+
+  /**
+   * 案例详情页「代码」里的「在沙箱上运行」。
+   *
+   * 案例代码是静态录入的，会话产物目录里根本没有这些文件 —— 所以必须把正文一起
+   * 带过去，沙箱那边以「本页草稿」打开（见 stores/sandbox 的 drafts）。
+   * 直接进 editor：详情页没有「哪一问」的概念，不需要 /sandbox/work 那层 redirect。
+   */
+  gotoSandboxCode: ({ files, codeName, label }) => {
+    const sid = sandboxIdOf(core.state.detailId)
+    if (!sid) {
+      toastTip('这道题的沙箱环境还没有开放，暂时不能运行它的代码', '')
+      return
+    }
+    putRequest({
+      protoId: String(core.state.detailId ?? ''),
+      sandboxId: sid,
+      qn: -1,
+      qLabel: label || '案例代码',
+      codeName,
+      instruction: `打开 ${codeName}`,
+      files,
+      source: 'case',
+      at: Date.now(),
+    })
+    void router.push('/sandbox/editor/' + sid)
   },
 
   /** 对话里那张回执卡片的「在沙箱中查看产物」 */
@@ -836,6 +865,11 @@ onMounted(async () => {
     loadOutsourcedCases(),
     new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
   ])
+  /* 案例库接管首页题库：轮播 / 筛选 / 全部赛题都以库为准。
+     必须在 bootPrototype() 之前调用 —— 那里面 initPrototype 会用当前 PROBLEMS
+     画一次轮播与网格，晚于它应用就得多重绘一遍（会闪）。库里一条都没有时
+     保持内置题库不动，后端没起也还能演示。 */
+  core.applyCaseLibrary(outsourcedCases())
 
   // 原型逻辑必须在模板进 DOM 之后启动（它一上来就 $('d-tabs') 找元素）
   bootPrototype()
