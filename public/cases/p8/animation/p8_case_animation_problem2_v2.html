@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 MCM/ICM C题 · 问题二 · 规则对比</title>
+<style>
+:root{
+  --bg:#f3fafa; --card:#ffffff; --line:#d9e9e9; --line2:#eaf4f4;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --teal:#12a594; --teal-d:#0b6e68; --blue:#146c87; --cyan:#1e9fc4;
+  --gold:#e0a04a; --gold-d:#8a6313; --warn:#b8543a; --warn-bg:#fbf0ec;
+  --r:12px; --sh:0 1px 2px rgba(11,46,54,.05),0 8px 24px rgba(11,46,54,.06);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);overflow:hidden;
+  font:15px/1.72 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;}
+b,strong{font-weight:600;color:var(--ink)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.topbar{position:fixed;left:0;right:0;top:0;height:56px;z-index:40;display:flex;align-items:center;gap:14px;padding:0 18px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{font-size:12.5px;letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+.brand i{font-style:normal;color:var(--teal);font-weight:600}
+.scene-title{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--teal-d);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;gap:8px}
+.tbtn{font:inherit;font-size:12.5px;padding:5px 11px;border-radius:999px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s}
+.tbtn:hover{border-color:var(--teal);color:var(--teal-d)}
+.tbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
+#stage{position:fixed;left:0;right:0;top:56px;bottom:76px;overflow:hidden}
+.scene{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:22px 26px 28px;opacity:0;visibility:hidden;transform:translateY(22px) scale(.994);
+  transition:opacity .45s ease,transform .5s cubic-bezier(.22,.8,.3,1),visibility .45s}
+.scene::-webkit-scrollbar{width:9px}.scene::-webkit-scrollbar-thumb{background:#cfe4e4;border-radius:9px}
+.scene.active{opacity:1;visibility:visible;transform:none}
+.wrap{max-width:1180px;margin:0 auto}.wrap>*{margin-bottom:16px}.wrap>*:last-child{margin-bottom:0}
+.wrap>.stg{opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s cubic-bezier(.22,.8,.3,1)}
+.wrap>.stg.in{opacity:1;transform:none}
+.kicker{font-size:12px;letter-spacing:.14em;color:var(--teal);font-weight:600;text-transform:uppercase}
+h1{font-size:26px;line-height:1.4;margin:6px 0 8px;font-weight:600;letter-spacing:-.01em}
+h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:6px;letter-spacing:0}
+.lead{font-size:15px;color:var(--ink2);line-height:1.85;max-width:960px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--sh)}
+.card h3{margin:0 0 10px;font-size:15px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:8px}
+.card h3 em{font-style:normal;font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:.04em}
+.card p{margin:0 0 8px;font-size:14px;color:var(--ink2);line-height:1.8}.card p:last-child{margin-bottom:0}
+.quote{font-size:14px;line-height:1.9;color:var(--ink);background:var(--line2);border-left:3px solid var(--teal);border-radius:0 8px 8px 0;padding:12px 14px;margin:10px 0}
+.small{font-size:12.5px;color:var(--muted);line-height:1.75}
+.hl{color:var(--warn);font-weight:600}.hl-t{color:var(--teal-d);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:960px){.grid2,.grid3,.grid4{grid-template-columns:1fr}.scene{padding:16px 14px 24px}}
+.badge{display:inline-block;font-size:11px;line-height:1.6;padding:1px 7px;border-radius:5px;background:var(--line2);color:var(--blue);border:1px solid #d5e8ea;margin-right:6px;white-space:nowrap}
+.badge.p{background:#fdf4e8;color:var(--gold-d);border-color:#f0dcbb}
+.badge.q{background:#eef7f6;color:var(--teal-d);border-color:#cfe7e5}
+.badge.w{background:var(--warn-bg);color:var(--warn);border-color:#f0d5cd}
+.badge.n{background:#f6f8f9;color:var(--muted);border-color:#e3eaec}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.pill{font:inherit;font-size:12.5px;padding:5px 13px;border-radius:999px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.16s}
+.pill:hover{border-color:var(--teal);color:var(--teal-d)}
+.pill.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px}.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
+.kpi .v{font-size:19px;font-weight:600;color:var(--teal-d);line-height:1.3}.kpi .v u{text-decoration:none;font-size:12px;font-weight:500;color:var(--muted);margin-left:3px}
+.kpi.g .v{color:var(--gold-d)}.kpi.b .v{color:var(--blue)}.kpi.w .v{color:var(--warn)}
+table.tb{width:100%;border-collapse:collapse;font-size:13px}
+table.tb th,table.tb td{border-bottom:1px solid var(--line2);padding:7px 9px;text-align:left}
+table.tb th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fafdfd;letter-spacing:.03em}
+table.tb td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.tb tr:hover td{background:#f6fbfb}.table.tb tr:hover td{background:#f6fbfb}
+.note{font-size:12.5px;color:var(--muted);background:#fafdfd;border:1px dashed var(--line);border-radius:9px;padding:9px 12px;line-height:1.75}
+.note.w{background:var(--warn-bg);border-color:#eed8d1;color:#8d4229}
+.hint{font-size:12px;color:var(--teal-d);background:#eef8f6;border-radius:8px;padding:7px 11px;display:inline-block}
+.ctl{margin-bottom:10px}
+.slabel{font-size:13px;color:var(--ink)}
+.sld{flex:1;min-width:180px;accent-color:var(--teal-d);height:4px}
+.btn{font:inherit;font-size:13px;padding:7px 15px;border-radius:9px;cursor:pointer;border:1px solid var(--teal-d);background:var(--teal-d);color:#fff;transition:.16s}
+.btn:hover{opacity:.9}
+.canvasbox{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px 8px;box-shadow:var(--sh)}
+.canvasbox svg{display:block;width:100%;height:auto}
+.cvtop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.cvtop .ct{font-size:13px;font-weight:600;color:var(--teal-d)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:76px;z-index:40;display:flex;align-items:center;justify-content:center;gap:16px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.navbar button.nb{font:inherit;font-size:19px;line-height:1;width:40px;height:40px;border-radius:50%;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s}
+.navbar button.nb:hover{border-color:var(--teal);color:var(--teal-d);background:#f4fbfa}
+#dots{display:flex;gap:7px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:#cfe4e4;border:0;padding:0;cursor:pointer;transition:.2s}
+.dot:hover{background:var(--cyan)}.dot.on{background:var(--teal-d);width:24px;border-radius:5px}
+.pageind{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+.pageind b{color:var(--teal-d);font-size:14px}
+.progwrap{position:fixed;left:0;right:0;top:56px;height:2px;background:transparent;z-index:41}
+#prog{height:2px;background:linear-gradient(90deg,var(--teal),var(--cyan));width:0;transition:width .45s ease}
+#tip{position:fixed;z-index:80;pointer-events:none;background:rgba(9,38,45,.96);color:#eaf7f5;border-radius:9px;padding:9px 12px;font-size:12px;line-height:1.6;box-shadow:0 8px 26px rgba(0,0,0,.24);opacity:0;transition:opacity .12s;max-width:330px}
+#tip.on{opacity:1}#tip b{color:#7fd8c9}#tip .tt{display:block;font-weight:700;color:#fff;margin-bottom:3px;font-size:12.5px}
+#tip .row{display:flex;justify-content:space-between;gap:14px}
+body.reduce .pulse,body.reduce .flowdot{animation:none !important}
+body.reduce .wrap>.stg{opacity:1;transform:none;transition:none}
+body.reduce .scene{transition:none}
+body.reduce .grow,body.reduce .fadein{animation:none !important}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}.pulse{animation:pulse 2.2s ease-in-out infinite}
+@keyframes growY{from{transform:scaleY(.02)}to{transform:scaleY(1)}}.grow{transform-box:fill-box;transform-origin:50% 100%;animation:growY .60s cubic-bezier(.2,.7,.3,1) both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}.fadein{animation:fadeIn .5s ease-out both}
+.formula{font-family:"SFMono-Regular",Consolas,monospace;background:#0b2e36;color:#cdeee9;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.75;overflow:auto}
+.formula .c{color:#7fd8c9}
+.dpanel{background:#0b2e36;border-radius:10px;padding:14px}.dpanel svg{width:100%;height:auto;display:block}
+.dlegend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:#9ab7bd;margin-top:8px}
+.dlegend span{display:flex;align-items:center;gap:4px}.dlegend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.interact-hint{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);background:var(--line2);border:1px solid var(--line);border-radius:8px;padding:6px 11px;margin-bottom:6px}
+.interact-hint b{color:var(--teal-d);font-weight:600}
+.interact-hint .kbd{font-size:11px;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:#fff;font-family:monospace}
+.approach-tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:3px 9px;border-radius:999px;background:#eef7f6;color:var(--teal-d);border:1px solid #cfe7e5;margin-right:6px}
+.approach-tag::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">数模演易 · <i>赛题分析动画</i></div>
+  <div class="scene-title" id="scTitle">加载中</div>
+  <div class="tools">
+    <button class="tbtn on" id="btnFx">动效 开</button>
+    <button class="tbtn" id="btnReplay">重播本幕</button>
+  </div>
+</header>
+<div class="progwrap"><div id="prog"></div></div>
+<main id="stage">
+
+<!-- ========= 幕 1：两种规则原理 ========= -->
+<section class="scene" id="s1" data-title="一 · 名次法 vs 占比法 原理">
+  <div class="wrap">
+    <div>
+      <div class="kicker">问题二 · 起点</div>
+      <h1>两种合并规则，两种"公平观"
+        <small>名次法只看排序位置，占比法保留比例——后者会放大热门的票数优势。</small>
+      </h1>
+      <p class="lead">问题二要求用问题一估计出的票数，比较两种官方合并规则，并讨论是否某种更“偏向粉丝票”。核心差异在合并公式：<b>名次法</b>把评委排名 r<sub>i</sub> 与粉丝票排名 s<sub>i</sub> 直接相加（名次和越大越差）；<b>占比法</b>把评委总分占比与粉丝票占比相加（占比越小越差）。</p>
+      <p class="lead">名次法只用到<b>排序位置</b>，对票数 / 分数本身的绝对差距不敏感；占比法保留了<b>比例信息</b>——一个拿到 40% 票数的超级热门，其票数优势会被完整带入综合量。因此占比法天然更“偏向粉丝票”，名次法则更“偏向相对排序”。这正是题面要你量化讨论的点。</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>名次法 <em>rank method</em></h3>
+        <div class="formula">
+<span class="c">排名</span>：r<sub>i</sub> = 评委总分排名（1 最好）
+       s<sub>i</sub> = 粉丝票数排名（1 最好）
+<span class="c">合并量</span>：M<sub>i</sub> = r<sub>i</sub> + s<sub>i</sub>
+<span class="c">判据</span>：M<sub>i</sub> 越大 → 综合位置越差 → 越易被淘汰
+        </div>
+        <p class="small">特点：只看“谁第几”，不关心领先多少。一个大热门（票数第 1）和一个小热门（票数第 2）在名次法里只差 1 名。</p>
+      </div>
+      <div class="card">
+        <h3>占比法 <em>percent method</em></h3>
+        <div class="formula">
+<span class="c">占比</span>：Ĵ<sub>i</sub> = J<sub>i</sub> / Σ<sub>j</sub>J<sub>j</sub>
+       V̂<sub>i</sub> = V<sub>i</sub> / Σ<sub>j</sub>V<sub>j</sub>
+<span class="c">合并量</span>：P<sub>i</sub> = Ĵ<sub>i</sub> + V̂<sub>i</sub>
+<span class="c">判据</span>：P<sub>i</sub> 越小 → 综合位置越差 → 越易被淘汰
+        </div>
+        <p class="small">特点：保留比例。大热门的票数占比高，综合量显著拉低（更危险），对粉丝票更敏感。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>一个简单的对照 <em>同一组数据，两种规则</em></h3>
+      <table class="tb">
+        <tr><th>组合</th><th>评委分 J</th><th>票数 V</th><th>名次法 M=r+s</th><th>占比法 P=Ĵ+V̂</th><th>谁更危险</th></tr>
+        <tr><td class="l">A（大热门）</td><td class="num">30</td><td class="num">5000</td><td class="num">1+1=2</td><td class="num">0.30+0.50=0.80</td><td class="l">占比法下最危险</td></tr>
+        <tr><td class="l">B（均衡）</td><td class="num">28</td><td class="num">3000</td><td class="num">2+2=4</td><td class="num">0.28+0.30=0.58</td><td class="l">居中</td></tr>
+        <tr><td class="l">C（低票）</td><td class="num">20</td><td class="num">2000</td><td class="num">3+3=6</td><td class="num">0.20+0.20=0.40</td><td class="l">名次法下最危险</td></tr>
+      </table>
+      <p class="small">注意口径差异：名次法“综合量越大越差”，占比法“综合量越小越差”。上表为演示用合成数值，仅说明机制——真实参赛时用问题一估计的真实票数代入。</p>
+      <div class="note w">⚠️ 跨季应用时必须按题面分期：第 1、2 季与第 28—34 季用名次法，第 3—27 季用占比法；第 28 季恢复名次法是<b>允许假设</b>，不能当史实。</div>
+    </div>
+
+    <div class="note">💡 <b>建模提示</b>：问题二不是“二选一推荐”，而是“两种口径各给出什么结果、差异在哪、是否偏向粉丝票”。题面要的是<b>对比与讨论</b>，不是替节目组拍板。</div>
+  </div>
+</section>
+
+<!-- ========= 幕 2：跨季对比与争议案例 ========= -->
+<section class="scene" id="s2" data-title="二 · 跨季对比与争议案例">
+  <div class="wrap">
+    <div>
+      <div class="kicker">问题二 · 主体分析</div>
+      <h1>把两种规则“跑”过 34 季
+        <small>统计每个赛季因规则切换而改变命运的组合数，再对争议案例做逐个复盘。</small>
+      </h1>
+      <p class="lead">做法：对每一季，分别用名次法和占比法计算综合量并判定淘汰，统计两种方法下<b>被淘汰集合的差异</b>（即“因规则切换而改变命运的组合数”）。若某季差异为 0，说明该季两种规则结论一致；差异越大，该季越是“规则敏感季”。</p>
+      <p class="lead">在差异显著的赛季里，挑出具体的<b>争议组合</b>做案例复盘——题面点名了 Jerry Rice、Billy Ray Cyrus、Bristol Palin、Bobby Bones 等真实争议案例。我们在这里用合成数据复现“切换规则是否改变结局”的分析结构。</p>
+    </div>
+
+    <div class="grid4" id="q2Kpi"></div>
+
+    <div class="grid2">
+      <div class="canvasbox">
+        <div class="cvtop">
+          <div class="ct">10 个样本赛季的"命运反转名额" <em>合成数据</em></div>
+          <div class="legend"><span><i style="background:#e0a04a"></i>因规则切换改变命运的组合数</span></div>
+        </div>
+        <div class="interact-hint">
+          <b>▶ 真交互</b>
+          <span>点「▶ 切换合并规则」按钮：柱高在"名次法"与"占比法"两种解读之间<b>实时 morph 过渡</b>（不是悬停）；右侧案例 pills 可点选切换不同争议案例。</span>
+        </div>
+        <div class="ctl" style="display:flex;gap:10px;align-items:center;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px;flex-wrap:wrap">
+          <button class="pill" id="btnRule" style="border-color:var(--teal-d);color:var(--teal-d)">▶ 切换到占比法</button>
+          <span class="hint" id="ruleNow">当前规则：名次法（r_i + s_i）</span>
+        </div>
+        <div id="diffPanel" class="dpanel"></div>
+        <div class="dlegend" id="diffLegend"></div>
+        <div class="note" id="diffNote"></div>
+      </div>
+
+      <div class="card">
+        <h3>争议案例复盘 <em>点选切换不同案例</em></h3>
+        <p>下列案例演示“换一种合成规则是否会改变结局”。注意：真实案例应使用官方数据，此处为<b>合成演示</b>。</p>
+        <div class="pills" id="casePills"></div>
+        <div id="caseBox"></div>
+        <div class="note" id="caseNote"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>差异率统计的思路 <em>获奖论文通常做法</em></h3>
+      <p>多数获奖论文会：① 对每一季分别应用两种规则；② 统计淘汰 / 晋级差异率 = 命运改变的组合数 ÷ 当季组合数；③ 跨季汇总平均差异率；④ 对差异率最高的若干季做案例复盘。差异率本身就是一个“规则敏感性”的量化指标，比单纯说“两种规则不同”有力得多。</p>
+      <div class="note">观察：占比法因保留比例，对“票数两极分化”的赛季更敏感——这类赛季往往也是粉丝票与评委分分歧最大的赛季，正好对应题面所说的“节目乐于见到的冲突”。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========= 幕 3：评委救人机制 ========= -->
+<section class="scene" id="s3" data-title="三 · 评委救人机制">
+  <div class="wrap">
+    <div>
+      <div class="kicker">问题二 · 赛制变体</div>
+      <h1>倒数两名 + 评委救人
+        <small>第 28 季起新增的环节，如何影响两种规则的对比结论？</small>
+      </h1>
+      <p class="lead">第 27 季出现评委评分与最终冠军结果的明显分歧后，<b>第 28 季起</b>增加环节：先依据综合结果选出<b>倒数两组</b>，再由评委决定其中谁被淘汰（“评委救人”）。这相当于在合并规则之外，又插入了一道“评委终审”——它会部分抵消合并规则的影响，尤其当倒数两组的评委分与粉丝票分歧很大时。</p>
+      <p class="lead">分析时要把这一机制纳入对比：在启用“评委救人”的赛季里，两种合并规则的差异可能被评委终审稀释；在未启用的赛季里，规则差异会更直接地体现在淘汰结果上。</p>
+    </div>
+
+    <div class="card">
+      <h3>评委救人流程 <em>示意图</em></h3>
+      <svg viewBox="0 0 920 170" width="100%" style="display:block">
+        <defs><marker id="ah3" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="var(--ink2)"/></marker></defs>
+        <rect x="20" y="55" width="150" height="60" rx="10" fill="#eef7f6" stroke="var(--teal)" stroke-width="2"/>
+        <text x="95" y="80" text-anchor="middle" fill="var(--teal-d)" font-size="13" font-weight="600">① 综合排名</text>
+        <text x="95" y="100" text-anchor="middle" fill="var(--muted)" font-size="11">两种规则之一</text>
+        <path d="M170 85 L210 85" stroke="var(--ink2)" stroke-width="2" fill="none" marker-end="url(#ah3)"/>
+        <rect x="210" y="55" width="170" height="60" rx="10" fill="#fdf4e8" stroke="var(--gold)" stroke-width="2"/>
+        <text x="295" y="80" text-anchor="middle" fill="var(--gold-d)" font-size="13" font-weight="600">② 取倒数两组</text>
+        <text x="295" y="100" text-anchor="middle" fill="var(--muted)" font-size="11">综合量最差 2 名</text>
+        <path d="M380 85 L420 85" stroke="var(--ink2)" stroke-width="2" fill="none" marker-end="url(#ah3)"/>
+        <rect x="420" y="55" width="180" height="60" rx="10" fill="var(--warn-bg)" stroke="var(--warn)" stroke-width="2"/>
+        <text x="510" y="80" text-anchor="middle" fill="var(--warn)" font-size="13" font-weight="600">③ 评委终审救人</text>
+        <text x="510" y="100" text-anchor="middle" fill="var(--muted)" font-size="11">评委决定留谁</text>
+        <path d="M600 85 L640 85" stroke="var(--ink2)" stroke-width="2" fill="none" marker-end="url(#ah3)"/>
+        <rect x="640" y="55" width="150" height="60" rx="10" fill="#eef3f7" stroke="var(--blue)" stroke-width="2"/>
+        <text x="715" y="80" text-anchor="middle" fill="var(--blue)" font-size="13" font-weight="600">④ 最终淘汰</text>
+        <text x="715" y="100" text-anchor="middle" fill="var(--muted)" font-size="11">1 名离开</text>
+      </svg>
+      <div class="note">关键影响：第 ③ 步的“评委终审”会在综合量之外引入<b>评委主观裁决</b>。当倒数两组的评委分分歧大时，评委更可能“救”评委分高的一方——这会系统性地<b>削弱粉丝票（占比法）的作用</b>，使得在启用救人机制的赛季里，两种规则的淘汰结论差异被部分抹平。</div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>对规则对比的含义 <em>分期讨论</em></h3>
+        <table class="tb">
+          <tr><th>赛季段</th><th>规则</th><th>评委救人</th><th>规则差异体现</th></tr>
+          <tr><td class="l">1–2 季</td><td class="l">名次法</td><td class="l">无</td><td class="l">直接体现</td></tr>
+          <tr><td class="l">3–27 季</td><td class="l">占比法</td><td class="l">无</td><td class="l">直接体现（偏向粉丝票）</td></tr>
+          <tr><td class="l">28–34 季</td><td class="l">名次法（假设）</td><td class="l">有</td><td class="l">被终审部分稀释</td></tr>
+        </table>
+        <p class="small">因此问题二的差异率统计应<b>分期汇报</b>：区分“无救人季”与"有救人季"，避免把机制差异掩盖成单纯的规则差异。</p>
+      </div>
+      <div class="card">
+        <h3>口径声明 <em>避免踩坑</em></h3>
+        <div class="quote">「第 28 季恢复名次法」是题目允许的分析假设，不是毫无不确定性的历史事实。</div>
+        <p>论文中必须把它写成<b>显式假设</b>，并做敏感性分析：若第 28 季实际仍用占比法，结论会不会变？这种“假设—敏感性”的写法，是问题二拿分的关键。</p>
+        <div class="badge w">需敏感性分析</div>
+        <div class="badge q">分期汇报</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========= 幕 4：结果输出与小结 ========= -->
+<section class="scene" id="s4" data-title="四 · 结果输出与小结">
+  <div class="wrap">
+    <div>
+      <div class="kicker">问题二 · 交付物</div>
+      <h1>输出什么，怎么写
+        <small>差异率汇总 + 争议案例表 + 是否偏向粉丝票的讨论。</small>
+      </h1>
+      <p class="lead">问题二的交付物应包含：① 逐季差异率表（两种规则下淘汰集合的差异）；② 争议案例复盘表（组合、两种规则下的名次 / 结局、是否翻转）；③ 对“是否某种规则更偏向粉丝票”的量化讨论（结合占比法的比例特性与救人机制的分期影响）。</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>建议输出表（result2 风格） <em>逐季</em></h3>
+        <table class="tb">
+          <tr><th>字段</th><th>说明</th></tr>
+          <tr><td class="l">season</td><td class="l">赛季</td></tr>
+          <tr><td class="l">rule_applied</td><td class="l">该季实际口径（按分期）</td></tr>
+          <tr><td class="l">n_diff</td><td class="l">两种规则命运反转名额</td></tr>
+          <tr><td class="l">diff_rate</td><td class="l">反转名额 ÷ 组合数</td></tr>
+          <tr><td class="l">judge_save</td><td class="l">是否启用评委救人</td></tr>
+        </table>
+        <div class="note w">⚠️ 差异率应分期（无救人 / 有救人）汇报，避免机制差异被规则差异掩盖。</div>
+      </div>
+      <div class="card">
+        <h3>小结 <em>两种“公平观”的结论</em></h3>
+        <p>基于机制分析可给出方向性结论：<b>占比法更偏向粉丝票</b>（保留比例、放大热门优势），<b>名次法更偏向相对排序</b>（不关心领先幅度）。在启用评委救人的赛季，评委终审会部分抵消这一偏向。</p>
+        <p class="small">措辞上应写成“在 X% 的赛季里两种规则结论不同，且差异集中在票数两极分化赛季”，而非“占比法一定更好 / 更差”。题面要的是对比与讨论，不是单一推荐。</p>
+        <div class="badge q">逐季回放</div>
+        <div class="badge q">差异率统计</div>
+        <div class="badge q">争议案例复盘</div>
+      </div>
+    </div>
+
+    <div class="note">💡 <b>论文写作建议</b>：问题二最容易丢分的地方是“把第 28 季恢复名次法当史实”以及“只给结论不给差异率量化”。守住分期口径 + 差异率量化 + 假设敏感性三条，结论自然立得住。</div>
+  </div>
+</section>
+
+</main>
+<div class="navbar"><button class="nb" id="btnPrev" title="上一幕">‹</button><div id="dots"></div><button class="nb" id="btnNext" title="下一幕">›</button><div class="pageind"><b id="pgNow">1</b> / <span id="pgAll">1</span></div></div>
+<div id="tip"></div>
+
+<script>
+const NS="http://www.w3.org/2000/svg";
+function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+function txt(x,y,s,a){const t=el("text",Object.assign({x,y},a||{}));t.textContent=s;return t;}
+function fmtInt(v){return Number(v).toLocaleString("en-US");}
+function clear(id){const e=document.getElementById(id);if(e)e.innerHTML="";}
+const tipEl=document.getElementById("tip");
+function tipShow(html,x,y){tipEl.innerHTML=html;tipEl.classList.add("on");const w=tipEl.offsetWidth,h=tipEl.offsetHeight;let nx=x+16,ny=y+16;if(nx+w>window.innerWidth-10)nx=x-w-16;if(ny+h>window.innerHeight-10)ny=y-h-16;tipEl.style.left=Math.max(8,nx)+"px";tipEl.style.top=Math.max(8,ny)+"px";}
+function tipHide(){tipEl.classList.remove("on");}
+function bindTip(node,build){node.addEventListener("mouseenter",e=>tipShow(build(),e.clientX,e.clientY));node.addEventListener("mousemove",e=>tipShow(build(),e.clientX,e.clientY));node.addEventListener("mouseleave",tipHide);}
+function mulberry32(seed){return function(){let t=seed+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+
+/* 合成：10 个赛季的命运反转名额 + 争议案例 */
+function genSeasons(seed){
+  const rnd=mulberry32(seed||11);const arr=[];
+  for(let s=1;s<=10;s++){
+    const nC=10+Math.floor(rnd()*3);
+    const diff=Math.floor(rnd()*rnd()*5); // 0~4
+    arr.push({s,nC,diff,save:rnd()<0.4});
+  }
+  return arr;
+}
+const SEASONS=genSeasons(11);
+// 占比法视角：关闭评委救人机制 / 改用比例合成时，命运反转名额上升（合成敏感性演示）
+SEASONS.forEach(s=>{ s.alt = s.save ? s.diff + 1 + Math.floor(s.diff*0.6) : Math.max(1, s.diff + Math.floor(s.diff*0.4)); });
+const CASES=[
+  {name:"争议案例 A（类 Bristol Palin）",judgeRank:5,voteRank:1,outcome:"票数第1但评委分靠后；占比法下安全，名次法下危险",flip:true},
+  {name:"争议案例 B（类 Jerry Rice）",judgeRank:2,voteRank:6,outcome:"评委分高但票数落后；名次法下安全，占比法下危险",flip:true},
+  {name:"争议案例 C（均衡型）",judgeRank:3,voteRank:3,outcome:"两种规则下名次接近，结局不翻转",flip:false}
+];
+function panel(id,W,H){clear(id);const svg=el("svg",{viewBox:"0 0 "+W+" "+H,preserveAspectRatio:"xMidYMid meet"});svg.appendChild(el("rect",{x:0,y:0,width:W,height:H,rx:10,fill:"#0b2e36"}));document.getElementById(id).appendChild(svg);return svg;}
+
+/* ===== 真正的动效工具（非悬停）：绘制动画 + 交互 ===== */
+function easeOutCubic(p){return 1-Math.pow(1-p,3);}
+function isReduce(){return document.body.classList.contains("reduce");}
+function _af(stagger,dur,i,fn){
+  if(isReduce()){fn(1);return;}
+  const delay=i*stagger;let t0=null;
+  function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0-delay)/dur);
+    if(p<0){requestAnimationFrame(step);return;}fn(easeOutCubic(p));if(p<1)requestAnimationFrame(step);}
+  requestAnimationFrame(step);
+}
+function animV(rects,opt){opt=opt||{};const st=opt.stagger||42,dur=opt.dur||560;
+  rects.forEach((r,i)=>{const base=+r.getAttribute("data-base"),h=+r.getAttribute("data-h");
+    _af(st,dur,i,p=>{const hh=h*p;r.setAttribute("y",base-hh);r.setAttribute("height",Math.max(hh,0.4));});});}
+function animH(rects,opt){opt=opt||{};const st=opt.stagger||90,dur=opt.dur||620;
+  rects.forEach((r,i)=>{const w=+r.getAttribute("data-w");
+    _af(st,dur,i,p=>{r.setAttribute("width",Math.max(w*p,0.4));});});}
+function animStroke(path,opt){opt=opt||{};const dur=opt.dur||900;
+  if(isReduce()){path.style.strokeDasharray="none";path.style.strokeDashoffset=0;return;}
+  const len=path.getTotalLength();path.style.strokeDasharray=len;path.style.strokeDashoffset=len;
+  let t0=null;function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0)/dur);
+    path.style.strokeDashoffset=len*(1-easeOutCubic(p));if(p<1)requestAnimationFrame(step);}
+  requestAnimationFrame(step);}
+function animScale(node,opt){opt=opt||{};const dur=opt.dur||720;
+  node.style.transformBox="fill-box";node.style.transformOrigin="center";
+  if(isReduce()){node.style.transform="scale(1)";node.style.opacity=1;return;}
+  let t0=null;function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0)/dur);
+    const e=easeOutCubic(p);node.style.transform="scale("+(0.02+0.98*e)+")";node.style.opacity=e;if(p<1)requestAnimationFrame(step);}
+  node.style.opacity=0;requestAnimationFrame(step);}
+function animDots(nodes,opt){opt=opt||{};const st=opt.stagger||55,dur=opt.dur||420;
+  nodes.forEach((n,i)=>{n.style.opacity=0;n.style.transformBox="fill-box";n.style.transformOrigin="center";
+    _af(st,dur,i,p=>{n.style.opacity=p;n.style.transform="scale("+(0.3+0.7*p)+")";});});}
+
+(function(){
+  const scenes=document.querySelectorAll(".scene");
+  const dots=document.getElementById("dots");let cur=0;
+  scenes.forEach((s,i)=>{const d=document.createElement("button");d.className="dot"+(i===0?" on":"");d.title=s.getAttribute("data-title");d.onclick=()=>goto(i);dots.appendChild(d);});
+  function goto(i){
+    cur=Math.max(0,Math.min(scenes.length-1,i));
+    for(let k=0;k<scenes.length;k++){scenes[k].classList.toggle("active",k===cur);dots.children[k].classList.toggle("on",k===cur);}
+    document.getElementById("scTitle").textContent=scenes[cur].getAttribute("data-title");
+    document.getElementById("pgNow").textContent=cur+1;document.getElementById("pgAll").textContent=scenes.length;
+    document.getElementById("prog").style.width=((cur+1)/scenes.length*100)+"%";
+    const stgs=scenes[cur].querySelectorAll(".wrap>.stg");stgs.forEach((s,idx)=>{s.classList.remove("in");setTimeout(()=>s.classList.add("in"),60+idx*90);});
+    if(scenes[cur]._onEnter)scenes[cur]._onEnter();
+  }
+  document.getElementById("btnPrev").onclick=()=>goto(cur-1);
+  document.getElementById("btnNext").onclick=()=>goto(cur+1);
+  document.getElementById("btnReplay").onclick=()=>goto(cur);
+  document.getElementById("btnFx").onclick=function(){document.body.classList.toggle("reduce");this.classList.toggle("on",!document.body.classList.contains("reduce"));this.textContent=document.body.classList.contains("reduce")?"动效 关":"动效 开";};
+  document.addEventListener("keydown",ev=>{if(ev.key==="ArrowRight")goto(cur+1);else if(ev.key==="ArrowLeft")goto(cur-1);});
+
+  /* 幕 1 */
+  scenes[0]._onEnter=function(){};
+
+  /* 幕 2：差异柱状 + 案例 */
+  scenes[1]._onEnter=function(){
+    const totalDiff=SEASONS.reduce((a,s)=>a+s.diff,0);
+    const avg=totalDiff/SEASONS.length;
+    const card=function(x){return "<div class='kpi "+x[3]+"'><div class='k'>"+x[0]+"</div><div class='v'>"+x[2]+"</div><div class='small'>"+x[1]+"</div></div>";};
+    document.getElementById("q2Kpi").innerHTML=[
+      ["样本赛季","演示抽 10 季",SEASONS.length+" 季",""],
+      ["命运反转总额","两规则淘汰集合差异",totalDiff+" 名","w"],
+      ["平均反转率","反转名额÷组合数",(avg/11*100).toFixed(0)+"%",""],
+      ["含救人季","评委终审稀释差异",SEASONS.filter(s=>s.save).length+" 季","g"]
+    ].map(card).join("");
+
+    clear("diffPanel");clear("diffLegend");
+    const W=900,H=320,pad=42;const svg=panel("diffPanel",W,H);
+    const maxD=Math.max(...SEASONS.map(s=>Math.max(s.diff,s.alt)))*1.2||1;
+    const n=SEASONS.length;const bw=(W-pad*2)/n*0.6;
+    const diffBars=[];
+    SEASONS.forEach((s,i)=>{
+      const cx=pad+(W-pad*2)*(i+0.5)/n;
+      const h=(H-pad*2)*s.diff/maxD;
+      const r=el("rect",{x:cx-bw/2,y:H-pad,width:bw,height:0,rx:2,fill:s.diff===0?"#3d6570":"#e0a04a",opacity:.92});
+      r.setAttribute("data-base",H-pad);r.setAttribute("data-h",Math.max(h,1));r.setAttribute("data-h0",Math.max(h,1));r.setAttribute("data-alt",Math.max((H-pad*2)*s.alt/maxD,1));
+      svg.appendChild(r);diffBars.push(r);
+      svg.appendChild(txt(cx,H-pad+13,"S"+s.s,{"text-anchor":"middle","font-size":9,fill:"#9ab7bd"}));
+      bindTip(r,()=>"<span class='tt'>第 "+s.s+" 季</span><div class='row'><span>组合数</span><span>"+s.nC+"</span></div><div class='row'><span>名次法反转</span><span>"+s.diff+"</span></div><div class='row'><span>占比法反转</span><span>"+s.alt+"</span></div><div class='row'><span>评委救人</span><span>"+(s.save?"启用":"未启用")+"</span></div>");
+    });
+    svg.appendChild(txt(pad-6,pad-4,"反转",{"text-anchor":"end","font-size":9,fill:"#9ab7bd"}));
+    animV(diffBars,{stagger:30});
+    document.getElementById("diffLegend").innerHTML="<span><i style='background:#e0a04a'></i>有反转（规则敏感）</span><span><i style='background:#3d6570'></i>无反转（结论一致）</span>";
+    document.getElementById("diffNote").innerHTML="合成示意：10 个样本赛季中，名次法下命运反转名额从 0 到 "+Math.max(...SEASONS.map(s=>s.diff))+" 不等。灰色柱（0 反转）说明该季两种规则结论一致；橙色柱越高，该季越是“规则敏感季”，应优先进入案例复盘。点上方按钮可切换为占比法视角。";
+    // 规则切换 morph
+    let diffMode=0;
+    function morphDiff(toAlt){
+      diffBars.forEach((r,i)=>{
+        const base=+r.getAttribute("data-base");
+        const start=+r.getAttribute("data-h");
+        const target=+r.getAttribute(toAlt?"data-alt":"data-h0");
+        _af(0,700,i,p=>{const h=start+(target-start)*p;r.setAttribute("data-h",h);r.setAttribute("y",base-h);r.setAttribute("height",Math.max(h,0.4));r.setAttribute("fill",h<0.9?"#3d6570":"#e0a04a");});
+      });
+    }
+    if(!document.getElementById("diffPanel").hasAttribute("data-h0init")){
+      document.getElementById("diffPanel").setAttribute("data-h0init","1");
+    }
+    const btnRule=document.getElementById("btnRule");
+    btnRule.textContent="▶ 切换到占比法";
+    document.getElementById("ruleNow").textContent="当前规则：名次法（r_i + s_i）";
+    btnRule.onclick=function(){
+      diffMode=diffMode?0:1;
+      morphDiff(diffMode);
+      this.textContent=diffMode?"▶ 切回名次法":"▶ 切换到占比法";
+      document.getElementById("ruleNow").textContent="当前规则："+(diffMode?"占比法（J/ΣJ + V/ΣV）":"名次法（r_i + s_i）");
+      document.getElementById("diffNote").innerHTML=diffMode
+        ?"占比法视角（合成演示）：关闭评委救人 / 改用比例合成后，命运反转名额整体上升（灰色柱也变橙）——说明<b>合并规则与救人机制会显著改变结局</b>，这正是问题二要量化的“规则敏感性”。"
+        :"名次法视角（r_i + s_i）：合成示意 10 季反转名额从 0 到 "+Math.max(...SEASONS.map(s=>s.diff))+" 不等。橙色柱越高越“规则敏感”，应优先进入案例复盘。点上方按钮可切换为占比法视角。";
+    };
+
+    // 案例 pills
+    const box=document.getElementById("casePills");box.innerHTML="";
+    CASES.forEach((c,i)=>{
+      const b=document.createElement("button");b.type="button";b.className="pill"+(i===0?" on":"");b.textContent=c.name;
+      b.onclick=function(){for(const x of box.children)x.classList.remove("on");this.classList.add("on");showCase(i);};
+      box.appendChild(b);
+    });
+    function showCase(i){
+      const c=CASES[i];
+      document.getElementById("caseBox").innerHTML=
+        "<div class='card' style='background:#fafdfd;border:1px solid var(--line2);padding:12px 14px;margin-top:8px'>"+
+        "<h3 style='margin-bottom:6px'>"+c.name+"</h3>"+
+        "<p style='margin:0 0 6px'>"+c.outcome+"</p>"+
+        "<p class='small' style='margin:0'>"+(c.flip?"<b style='color:#b8543a'>结论：切换合并规则会改变该组合命运。</b>":"<b style='color:#0b6e68'>结论：两种规则下结局一致，非争议组合。</b>")+"</p></div>";
+      document.getElementById("caseNote").innerHTML=c.flip
+        ?"该案例演示了题面要求的“切换规则是否改变结局”分析。真实参赛时应使用对应赛季的官方数据与问题一估计的票数，逐个验证 Jerry Rice、Bristol Palin、Bobby Bones 等点名案例。"
+        :"均衡型案例用于对照：当评委分与票数排名接近时，两种规则结论收敛，这类组合不是争议复盘的重点。";
+    }
+    showCase(0);
+  };
+
+  /* 幕 3 */
+  scenes[2]._onEnter=function(){};
+
+  /* 幕 4 */
+  scenes[3]._onEnter=function(){};
+
+  goto(0);
+})();
+</script>
+</body>
+</html>

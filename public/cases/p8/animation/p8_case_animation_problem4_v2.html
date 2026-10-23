@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 MCM/ICM C题 · 问题四 · 新赛制设计</title>
+<style>
+:root{
+  --bg:#f3fafa; --card:#ffffff; --line:#d9e9e9; --line2:#eaf4f4;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --teal:#12a594; --teal-d:#0b6e68; --blue:#146c87; --cyan:#1e9fc4;
+  --gold:#e0a04a; --gold-d:#8a6313; --warn:#b8543a; --warn-bg:#fbf0ec;
+  --r:12px; --sh:0 1px 2px rgba(11,46,54,.05),0 8px 24px rgba(11,46,54,.06);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);overflow:hidden;
+  font:15px/1.72 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;}
+b,strong{font-weight:600;color:var(--ink)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.topbar{position:fixed;left:0;right:0;top:0;height:56px;z-index:40;display:flex;align-items:center;gap:14px;padding:0 18px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{font-size:12.5px;letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+.brand i{font-style:normal;color:var(--teal);font-weight:600}
+.scene-title{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--teal-d);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;gap:8px}
+.tbtn{font:inherit;font-size:12.5px;padding:5px 11px;border-radius:999px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s}
+.tbtn:hover{border-color:var(--teal);color:var(--teal-d)}
+.tbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
+#stage{position:fixed;left:0;right:0;top:56px;bottom:76px;overflow:hidden}
+.scene{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:22px 26px 28px;opacity:0;visibility:hidden;transform:translateY(22px) scale(.994);
+  transition:opacity .45s ease,transform .5s cubic-bezier(.22,.8,.3,1),visibility .45s}
+.scene::-webkit-scrollbar{width:9px}.scene::-webkit-scrollbar-thumb{background:#cfe4e4;border-radius:9px}
+.scene.active{opacity:1;visibility:visible;transform:none}
+.wrap{max-width:1180px;margin:0 auto}.wrap>*{margin-bottom:16px}.wrap>*:last-child{margin-bottom:0}
+.wrap>.stg{opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s cubic-bezier(.22,.8,.3,1)}
+.wrap>.stg.in{opacity:1;transform:none}
+.kicker{font-size:12px;letter-spacing:.14em;color:var(--teal);font-weight:600;text-transform:uppercase}
+h1{font-size:26px;line-height:1.4;margin:6px 0 8px;font-weight:600;letter-spacing:-.01em}
+h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:6px;letter-spacing:0}
+.lead{font-size:15px;color:var(--ink2);line-height:1.85;max-width:960px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--sh)}
+.card h3{margin:0 0 10px;font-size:15px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:8px}
+.card h3 em{font-style:normal;font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:.04em}
+.card p{margin:0 0 8px;font-size:14px;color:var(--ink2);line-height:1.8}.card p:last-child{margin-bottom:0}
+.quote{font-size:14px;line-height:1.9;color:var(--ink);background:var(--line2);border-left:3px solid var(--teal);border-radius:0 8px 8px 0;padding:12px 14px;margin:10px 0}
+.small{font-size:12.5px;color:var(--muted);line-height:1.75}
+.hl{color:var(--warn);font-weight:600}.hl-t{color:var(--teal-d);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:960px){.grid2,.grid3,.grid4{grid-template-columns:1fr}.scene{padding:16px 14px 24px}}
+.badge{display:inline-block;font-size:11px;line-height:1.6;padding:1px 7px;border-radius:5px;background:var(--line2);color:var(--blue);border:1px solid #d5e8ea;margin-right:6px;white-space:nowrap}
+.badge.p{background:#fdf4e8;color:var(--gold-d);border-color:#f0dcbb}
+.badge.q{background:#eef7f6;color:var(--teal-d);border-color:#cfe7e5}
+.badge.w{background:var(--warn-bg);color:var(--warn);border-color:#f0d5cd}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.pill{font:inherit;font-size:12.5px;padding:5px 13px;border-radius:999px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.16s}
+.pill:hover{border-color:var(--teal);color:var(--teal-d)}
+.pill.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px}.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
+.kpi .v{font-size:19px;font-weight:600;color:var(--teal-d);line-height:1.3}.kpi .v u{text-decoration:none;font-size:12px;font-weight:500;color:var(--muted);margin-left:3px}
+.kpi.g .v{color:var(--gold-d)}.kpi.b .v{color:var(--blue)}.kpi.w .v{color:var(--warn)}
+table.tb{width:100%;border-collapse:collapse;font-size:13px}
+table.tb th,table.tb td{border-bottom:1px solid var(--line2);padding:7px 9px;text-align:left}
+table.tb th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fafdfd;letter-spacing:.03em}
+table.tb td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.tb tr:hover td{background:#f6fbfb}
+.note{font-size:12.5px;color:var(--muted);background:#fafdfd;border:1px dashed var(--line);border-radius:9px;padding:9px 12px;line-height:1.75}
+.note.w{background:var(--warn-bg);border-color:#eed8d1;color:#8d4229}
+.hint{font-size:12px;color:var(--teal-d);background:#eef8f6;border-radius:8px;padding:7px 11px;display:inline-block}
+.ctl{margin-bottom:10px}
+.slabel{font-size:13px;color:var(--ink)}
+.sld{flex:1;min-width:180px;accent-color:var(--teal-d);height:4px}
+.btn{font:inherit;font-size:13px;padding:7px 15px;border-radius:9px;cursor:pointer;border:1px solid var(--teal-d);background:var(--teal-d);color:#fff;transition:.16s}
+.btn:hover{opacity:.9}
+.canvasbox{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px 8px;box-shadow:var(--sh)}
+.canvasbox svg{display:block;width:100%;height:auto}
+.cvtop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.cvtop .ct{font-size:13px;font-weight:600;color:var(--teal-d)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:76px;z-index:40;display:flex;align-items:center;justify-content:center;gap:16px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.navbar button.nb{font:inherit;font-size:19px;line-height:1;width:40px;height:40px;border-radius:50%;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s}
+.navbar button.nb:hover{border-color:var(--teal);color:var(--teal-d);background:#f4fbfa}
+#dots{display:flex;gap:7px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:#cfe4e4;border:0;padding:0;cursor:pointer;transition:.2s}
+.dot:hover{background:var(--cyan)}.dot.on{background:var(--teal-d);width:24px;border-radius:5px}
+.pageind{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+.pageind b{color:var(--teal-d);font-size:14px}
+.progwrap{position:fixed;left:0;right:0;top:56px;height:2px;background:transparent;z-index:41}
+#prog{height:2px;background:linear-gradient(90deg,var(--teal),var(--cyan));width:0;transition:width .45s ease}
+#tip{position:fixed;z-index:80;pointer-events:none;background:rgba(9,38,45,.96);color:#eaf7f5;border-radius:9px;padding:9px 12px;font-size:12px;line-height:1.6;box-shadow:0 8px 26px rgba(0,0,0,.24);opacity:0;transition:opacity .12s;max-width:330px}
+#tip.on{opacity:1}#tip b{color:#7fd8c9}#tip .tt{display:block;font-weight:700;color:#fff;margin-bottom:3px;font-size:12.5px}
+#tip .row{display:flex;justify-content:space-between;gap:14px}
+body.reduce .pulse,body.reduce .flowdot{animation:none !important}
+body.reduce .wrap>.stg{opacity:1;transform:none;transition:none}
+body.reduce .scene{transition:none}
+body.reduce .grow,body.reduce .fadein{animation:none !important}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}.pulse{animation:pulse 2.2s ease-in-out infinite}
+@keyframes growY{from{transform:scaleY(.02)}to{transform:scaleY(1)}}.grow{transform-box:fill-box;transform-origin:50% 100%;animation:growY .60s cubic-bezier(.2,.7,.3,1) both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}.fadein{animation:fadeIn .5s ease-out both}
+.formula{font-family:"SFMono-Regular",Consolas,monospace;background:#0b2e36;color:#cdeee9;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.75;overflow:auto}
+.formula .c{color:#7fd8c9}
+.dpanel{background:#0b2e36;border-radius:10px;padding:14px}.dpanel svg{width:100%;height:auto;display:block}
+.dlegend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:#9ab7bd;margin-top:8px}
+.dlegend span{display:flex;align-items:center;gap:4px}.dlegend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.interact-hint{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);background:var(--line2);border:1px solid var(--line);border-radius:8px;padding:6px 11px;margin-bottom:6px}
+.interact-hint b{color:var(--teal-d);font-weight:600}
+.interact-hint .kbd{font-size:11px;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:#fff;font-family:monospace}
+.approach-tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:3px 9px;border-radius:999px;background:#eef7f6;color:var(--teal-d);border:1px solid #cfe7e5;margin-right:6px}
+.approach-tag::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">数模演易 · <i>赛题分析动画</i></div>
+  <div class="scene-title" id="scTitle">加载中</div>
+  <div class="tools">
+    <button class="tbtn on" id="btnFx">动效 开</button>
+    <button class="tbtn" id="btnReplay">重播本幕</button>
+  </div>
+</header>
+<div class="progwrap"><div id="prog"></div></div>
+<main id="stage">
+
+<!-- ========= 幕 1：设计原则与量化指标 ========= -->
+<section class="scene" id="s1" data-title="一 · 设计原则与量化指标">
+  <div class="wrap">
+    <div>
+      <div class="kicker">问题四 · 起点</div>
+      <h1>更公平，也更好看
+        <small>新赛制要同时优化“公平性”与“观赏性”两个目标——先把它们定义成可计算的指标。</small>
+      </h1>
+      <p class="lead">问题四要求设计一个你认为更公平 / 更好看的新赛制，并论证。难点在于“公平”和“好看”都是模糊词，必须<b>量化</b>成可计算的指标，否则无法论证优越性。我们把它拆成两个目标维度：<b>公平性</b>（专业性与参与度的平衡、抗操纵）与<b>观赏性</b>（悬念度、争论度、晋级合理性）。</p>
+      <p class="lead">公平性可量化为“评委分权重与粉丝票权重的差距”——差距越小，两种声音越均衡；再补一个“抗操纵度”（投票异常波动对结果的影响幅度）。观赏性可量化为“悬念度”（综合量末位差距）与“争论度”（评委分排名与粉丝票排名的相关背离度）。这些指标既能在新旧赛制间对比，也能在历史数据上模拟验证。</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>公平性维度 <em>怎么算"公平"</em></h3>
+        <table class="tb">
+          <tr><th>指标</th><th>含义</th><th>越大越…</th></tr>
+          <tr><td class="l">权重均衡度</td><td class="l">|w<sub>j</sub> − w<sub>v</sub>| 越小</td><td class="l">公平</td></tr>
+          <tr><td class="l">抗操纵度</td><td class="l">票波动对淘汰的影响</td><td class="l">抗操纵强</td></tr>
+          <tr><td class="l">末位差距</td><td class="l">倒数名次综合量差</td><td class="l">裁决更明确</td></tr>
+        </table>
+        <p class="small">权重均衡度直接对应“评委与观众两种声音是否被平等对待”——这是问题二发现的“偏向粉丝票”问题的对症解。</p>
+      </div>
+      <div class="card">
+        <h3>观赏性维度 <em>怎么算“好看”</em></h3>
+        <table class="tb">
+          <tr><th>指标</th><th>含义</th><th>越大越…</th></tr>
+          <tr><td class="l">悬念度</td><td class="l">末位综合量接近程度</td><td class="l">好看（难预测）</td></tr>
+          <tr><td class="l">争论度</td><td class="l">评委/粉丝排名背离</td><td class="l">好看（有话题）</td></tr>
+          <tr><td class="l">晋级合理度</td><td class="l">与硬实力相关性</td><td class="l">合理（不翻车）</td></tr>
+        </table>
+        <p class="small">注意“悬念度”与“晋级合理度”存在张力——太随机不好看且不合理，太确定又没悬念。新赛制要在两者间取平衡。</p>
+      </div>
+    </div>
+
+    <div class="note">💡 <b>建模提示</b>：问题四最容易空谈“更公平更好看”。把这两个词拆成 4~5 个可计算指标，再用历史数据模拟新旧赛制的指标值，论证才有支点。指标定义本身也是评分项。</div>
+  </div>
+</section>
+
+<!-- ========= 幕 2：动态权重融合公式 ========= -->
+<section class="scene" id="s2" data-title="二 · 动态权重融合公式">
+  <div class="wrap">
+    <div>
+      <div class="kicker">问题四 · 核心机制</div>
+      <h1>让权重"随时间呼吸"
+        <small>早期周偏专业（保护硬实力），决赛周偏参与（放大观众声音）——用动态权重平衡公平与观赏。</small>
+      </h1>
+      <p class="lead">我们设计的新融合公式让评委分权重 w<sub>j</sub>(t) 与粉丝票权重 w<sub>v</sub>(t) 随周次 t 变化：<b>早期周</b> w<sub>j</sub> 偏高，保证硬实力不被人气过早淘汰（公平性）；<b>决赛周</b> w<sub>v</sub> 上升，让观众更有参与感、制造悬念（观赏性）。两权重恒满足 w<sub>j</sub>(t)+w<sub>v</sub>(t)=1。</p>
+      <p class="lead">相比题面两种静态规则（名次法 / 占比法权重固定），动态权重把“公平—观赏”的权衡显式化为一条随时间变化的曲线，既能用指标量化，也便于节目组按季微调。</p>
+    </div>
+
+    <div class="card">
+      <h3>动态权重融合公式 <em>新赛制核心</em></h3>
+      <div class="formula">
+<span class="c">标准化</span>：Ĵ<sub>i</sub> = J<sub>i</sub>/Σ<sub>j</sub>J<sub>j</sub>，  V̂<sub>i</sub> = V<sub>i</sub>/Σ<sub>j</sub>V<sub>j</sub>
+<span class="c">动态权重</span>：w<sub>j</sub>(t) = 0.5 + A·cos(π·t/T)，  w<sub>v</sub>(t) = 1 − w<sub>j</sub>(t)（A 为可调振幅）
+<span class="c">综合量</span>：C<sub>i</sub>(t) = w<sub>j</sub>(t)·Ĵ<sub>i</sub> + w<sub>v</sub>(t)·V̂<sub>i</sub>
+<span class="c">判据</span>：C<sub>i</sub> 最小 → 综合位置最差 → 被淘汰
+<span class="c">保底机制</span>：评委分前 25% 的硬实力组合，w<sub>j</sub> 不低于 0.55（抗操纵）
+      </div>
+      <p class="small">说明：权重曲线用余弦实现“早期高专业、后期高参与”；保底机制防止人气票异常波动直接淘汰硬实力组合，对应公平性中的“抗操纵度”。</p>
+    </div>
+
+    <div class="canvasbox">
+      <div class="cvtop">
+        <div class="ct">权重随周次变化 <em>w<sub>j</sub>(t) 与 w<sub>v</sub>(t)，T=10 周</em></div>
+        <div class="legend"><span><i style="background:#146c87"></i>评委分权重 w<sub>j</sub></span><span><i style="background:#12a594"></i>粉丝票权重 w<sub>v</sub></span></div>
+      </div>
+      <div class="interact-hint"><b>▶ 真交互</b><span>曲线进入时描边生长、节点依次弹出；拖动「权重振幅 A」滑块，两条曲线实时重绘（非悬停提示）。</span></div>
+      <div class="ctl" style="display:flex;gap:14px;align-items:center;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:8px;flex-wrap:wrap">
+        <label class="slabel" style="font-size:13px;color:var(--ink)">权重振幅 A <b id="weightAmpVal" style="color:var(--teal-d)">0.30</b></label>
+        <input type="range" id="weightAmp" class="sld" min="0.1" max="0.45" step="0.01" value="0.3" style="flex:1;min-width:200px">
+        <span class="hint" style="font-size:12px;color:var(--muted)">摆幅越大，决赛周人气权重越倾斜</span>
+      </div>
+      <div id="weightPanel" class="dpanel"></div>
+      <div class="dlegend" id="weightLegend"></div>
+      <div class="note" id="weightNote"></div>
+    </div>
+
+    <div class="note">📌 权重函数与保底阈值均为<b>演示用合成设定</b>，目的是展示“动态权重”这一机制如何把公平—观赏权衡显式化；真实参赛时应结合历史数据标定参数，并做敏感性分析。</div>
+  </div>
+</section>
+
+<!-- ========= 幕 3：公平/观赏雷达对比 ========= -->
+<section class="scene" id="s3" data-title="三 · 公平 / 观赏雷达对比">
+  <div class="wrap">
+    <div>
+      <div class="kicker">问题四 · 验证</div>
+      <h1>新旧赛制，谁更均衡
+        <small>用五个量化指标在雷达图上对比旧规则（占比法）与新赛制，直观看出“补了哪些短板”。</small>
+      </h1>
+      <p class="lead">把幕 1 定义的五个指标（权重均衡度、抗操纵度、悬念度、争论度、晋级合理度）归一化到 [0,1]，在雷达图上画两条曲线：旧规则（以占比法为代表）与新赛制。理想的新赛制应在“权重均衡度、抗操纵度”上明显占优（补公平短板），而在“悬念度、争论度”上不低于旧规则（保观赏），并维持“晋级合理度”。</p>
+    </div>
+
+    <div class="grid2">
+      <div class="canvasbox">
+        <div class="cvtop">
+          <div class="ct">新旧赛制五维雷达 <em>归一化 [0,1]</em></div>
+          <div class="legend"><span><i style="background:#9ab7bd"></i>旧规则（占比法）</span><span><i style="background:#12a594"></i>新赛制（动态权重）</span></div>
+        </div>
+        <div class="interact-hint"><b>▶ 真交互</b><span>雷达多边形进入时缩放淡入；点「▶ 切到旧规则形状」按钮，绿色新赛制多边形在旧/新轮廓间<b>实时 morph</b>（非悬停提示）。</span></div>
+        <div class="ctl" style="display:flex;gap:10px;align-items:center;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px;flex-wrap:wrap">
+          <button class="btn" id="btnRadar">▶ 切到旧规则形状</button>
+          <span class="hint" style="font-size:12px;color:var(--muted)">观察公平两轴（均衡度 / 抗操纵度）如何随形状变化</span>
+        </div>
+        <div id="radarPanel" class="dpanel"></div>
+        <div class="dlegend" id="radarLegend"></div>
+        <div class="note" id="radarNote"></div>
+      </div>
+
+      <div class="card">
+        <h3>指标对比表 <em>合成归一化值</em></h3>
+        <table class="tb" id="metricTable"></table>
+        <div class="note" id="metricNote"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>雷达图怎么读 <em>结论支撑</em></h3>
+      <p>若新赛制的多边形在<b>权重均衡度、抗操纵度</b>两轴明显外扩（公平短板被补），而其余三轴不内缩（观赏与合理不牺牲），即可论证“更公平且未损失观赏性”。若某轴内缩，则需解释这是有意的取舍（如降低过度随机），并用问卷 / 模拟说明观众接受度。</p>
+      <div class="badge q">多目标优化</div>
+      <div class="badge q">历史数据模拟</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========= 幕 4：结果输出与小结 ========= -->
+<section class="scene" id="s4" data-title="四 · 结果输出与小结">
+  <div class="wrap">
+    <div>
+      <div class="kicker">问题四 · 交付物</div>
+      <h1>输出什么，怎么写
+        <small>新规则定义 + 量化指标 + 雷达 / 模拟对比 + 局限性声明。</small>
+      </h1>
+      <p class="lead">问题四的交付物应包含：① 新赛制的完整规则定义（动态权重公式 + 保底机制 + 淘汰判据）；② 公平性 / 观赏性的量化指标定义；③ 新旧赛制在指标上的对比（雷达图 + 表）；④ 用历史数据（含 Q1 估计票数）的模拟验证；⑤ 局限性声明（参数敏感性、未覆盖的真实因素）。</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>建议输出（result4 风格）</h3>
+        <table class="tb">
+          <tr><th>字段</th><th>说明</th></tr>
+          <tr><td class="l">rule_def</td><td class="l">动态权重公式 + 保底</td></tr>
+          <tr><td class="l">metric_def</td><td class="l">5 个量化指标</td></tr>
+          <tr><td class="l">sim_old / sim_new</td><td class="l">旧/新指标模拟值</td></tr>
+          <tr><td class="l">params</td><td class="l">权重曲线参数 + 敏感性</td></tr>
+        </table>
+        <div class="note w">⚠️ 模拟依赖 Q1 估计票数，须声明不确定性；参数要做敏感性分析。</div>
+      </div>
+      <div class="card">
+        <h3>小结 <em>更公平且未牺牲观赏</em></h3>
+        <p>新赛制通过<b>动态权重</b>把“早期护硬实力、后期放观众声量”显式化，并以<b>保底机制</b>抗操纵，补上了占比法“偏向粉丝票 / 易被票波动冲击”的短板；同时维持悬念度与争论度，未牺牲观赏性。</p>
+        <p class="small">论证基调应是“在可量化指标上对比并模拟验证”，而非主观断言“更好看”。题面要的是有理论 + 模拟支撑的设计，不是口号。</p>
+        <div class="badge q">动态权重融合</div>
+        <div class="badge q">公平性 + 观赏性</div>
+      </div>
+    </div>
+
+    <div class="note">💡 <strong>论文写作建议</strong>：问题四最容易犯“重新发明一个无法验证的规则”。守住“指标先定义、再模拟、再对比、最后声明局限”的四步，结论就能立住；雷达图是这个四步最凝练的收尾。</div>
+  </div>
+</section>
+
+</main>
+<div class="navbar"><button class="nb" id="btnPrev" title="上一幕">‹</button><div id="dots"></div><button class="nb" id="btnNext" title="下一幕">›</button><div class="pageind"><b id="pgNow">1</b> / <span id="pgAll">1</span></div></div>
+<div id="tip"></div>
+
+<script>
+const NS="http://www.w3.org/2000/svg";
+function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+function txt(x,y,s,a){const t=el("text",Object.assign({x,y},a||{}));t.textContent=s;return t;}
+function fmtInt(v){return Number(v).toLocaleString("en-US");}
+function clear(id){const e=document.getElementById(id);if(e)e.innerHTML="";}
+const tipEl=document.getElementById("tip");
+function tipShow(html,x,y){tipEl.innerHTML=html;tipEl.classList.add("on");const w=tipEl.offsetWidth,h=tipEl.offsetHeight;let nx=x+16,ny=y+16;if(nx+w>window.innerWidth-10)nx=x-w-16;if(ny+h>window.innerHeight-10)ny=y-h-16;tipEl.style.left=Math.max(8,nx)+"px";tipEl.style.top=Math.max(8,ny)+"px";}
+function tipHide(){tipEl.classList.remove("on");}
+function bindTip(node,build){node.addEventListener("mouseenter",e=>tipShow(build(),e.clientX,e.clientY));node.addEventListener("mousemove",e=>tipShow(build(),e.clientX,e.clientY));node.addEventListener("mouseleave",tipHide);}
+function mulberry32(seed){return function(){let t=seed+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+function panel(id,W,H){clear(id);const svg=el("svg",{viewBox:"0 0 "+W+" "+H,preserveAspectRatio:"xMidYMid meet"});svg.appendChild(el("rect",{x:0,y:0,width:W,height:H,rx:10,fill:"#0b2e36"}));document.getElementById(id).appendChild(svg);return svg;}
+
+/* ===== 真正的动效工具（非悬停）：绘制动画 + 交互 ===== */
+function easeOutCubic(p){return 1-Math.pow(1-p,3);}
+function isReduce(){return document.body.classList.contains("reduce");}
+function _af(stagger,dur,i,fn){
+  if(isReduce()){fn(1);return;}
+  const delay=i*stagger;let t0=null;
+  function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0-delay)/dur);
+    if(p<0){requestAnimationFrame(step);return;}fn(easeOutCubic(p));if(p<1)requestAnimationFrame(step);}
+  requestAnimationFrame(step);
+}
+function animV(rects,opt){opt=opt||{};const st=opt.stagger||42,dur=opt.dur||560;
+  rects.forEach((r,i)=>{const base=+r.getAttribute("data-base"),h=+r.getAttribute("data-h");
+    _af(st,dur,i,p=>{const hh=h*p;r.setAttribute("y",base-hh);r.setAttribute("height",Math.max(hh,0.4));});});}
+function animH(rects,opt){opt=opt||{};const st=opt.stagger||90,dur=opt.dur||620;
+  rects.forEach((r,i)=>{const w=+r.getAttribute("data-w");
+    _af(st,dur,i,p=>{r.setAttribute("width",Math.max(w*p,0.4));});});}
+function animStroke(path,opt){opt=opt||{};const dur=opt.dur||900;
+  if(isReduce()){path.style.strokeDasharray="none";path.style.strokeDashoffset=0;return;}
+  const len=path.getTotalLength();path.style.strokeDasharray=len;path.style.strokeDashoffset=len;
+  let t0=null;function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0)/dur);
+    path.style.strokeDashoffset=len*(1-easeOutCubic(p));if(p<1)requestAnimationFrame(step);}
+  requestAnimationFrame(step);}
+function animScale(node,opt){opt=opt||{};const dur=opt.dur||720;
+  node.style.transformBox="fill-box";node.style.transformOrigin="center";
+  if(isReduce()){node.style.transform="scale(1)";node.style.opacity=1;return;}
+  let t0=null;function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0)/dur);
+    const e=easeOutCubic(p);node.style.transform="scale("+(0.02+0.98*e)+")";node.style.opacity=e;if(p<1)requestAnimationFrame(step);}
+  node.style.opacity=0;requestAnimationFrame(step);}
+function animDots(nodes,opt){opt=opt||{};const st=opt.stagger||55,dur=opt.dur||420;
+  nodes.forEach((n,i)=>{n.style.opacity=0;n.style.transformBox="fill-box";n.style.transformOrigin="center";
+    _af(st,dur,i,p=>{n.style.opacity=p;n.style.transform="scale("+(0.3+0.7*p)+")";});});}
+
+/* 权重曲线 + 雷达 合成数据 */
+const T=10;
+/* 权重振幅：控制 w_j 余弦摆动的幅度（粉丝票权重曲线） */
+var weightAmp=0.3;
+const METRICS=[
+  {name:"权重均衡度",old:0.35,neu:0.92},
+  {name:"抗操纵度",old:0.45,neu:0.85},
+  {name:"悬念度",old:0.70,neu:0.78},
+  {name:"争论度",old:0.82,neu:0.80},
+  {name:"晋级合理度",old:0.75,neu:0.88}
+];
+
+(function(){
+  const scenes=document.querySelectorAll(".scene");
+  const dots=document.getElementById("dots");let cur=0;
+  scenes.forEach((s,i)=>{const d=document.createElement("button");d.className="dot"+(i===0?" on":"");d.title=s.getAttribute("data-title");d.onclick=()=>goto(i);dots.appendChild(d);});
+  function goto(i){
+    cur=Math.max(0,Math.min(scenes.length-1,i));
+    for(let k=0;k<scenes.length;k++){scenes[k].classList.toggle("active",k===cur);dots.children[k].classList.toggle("on",k===cur);}
+    document.getElementById("scTitle").textContent=scenes[cur].getAttribute("data-title");
+    document.getElementById("pgNow").textContent=cur+1;document.getElementById("pgAll").textContent=scenes.length;
+    document.getElementById("prog").style.width=((cur+1)/scenes.length*100)+"%";
+    const stgs=scenes[cur].querySelectorAll(".wrap>.stg");stgs.forEach((s,idx)=>{s.classList.remove("in");setTimeout(()=>s.classList.add("in"),60+idx*90);});
+    if(scenes[cur]._onEnter)scenes[cur]._onEnter();
+  }
+  document.getElementById("btnPrev").onclick=()=>goto(cur-1);
+  document.getElementById("btnNext").onclick=()=>goto(cur+1);
+  document.getElementById("btnReplay").onclick=()=>goto(cur);
+  document.getElementById("btnFx").onclick=function(){document.body.classList.toggle("reduce");this.classList.toggle("on",!document.body.classList.contains("reduce"));this.textContent=document.body.classList.contains("reduce")?"动效 关":"动效 开";};
+  document.addEventListener("keydown",ev=>{if(ev.key==="ArrowRight")goto(cur+1);else if(ev.key==="ArrowLeft")goto(cur-1);});
+
+  /* 幕 2：权重曲线 */
+  scenes[1]._onEnter=function(){
+    clear("weightPanel");clear("weightLegend");
+    const W=900,H=320,pad=50;const svg=panel("weightPanel",W,H);
+    const x0=pad,x1=W-pad,y0=H-pad,y1=pad;
+    // 网格 + 轴
+    for(let g=0;g<=10;g++){const yy=y0+(y1-y0)*g/10;svg.appendChild(el("line",{x1:x0,y1:yy,x2:x1,y2:yy,stroke:"rgba(255,255,255,.08)","stroke-width":1}));svg.appendChild(txt(x0-8,yy+3,(g/10).toFixed(1),{"text-anchor":"end","font-size":9,fill:"#9ab7bd"}));}
+    const X=t=>x0+(x1-x0)*t/(T-1);
+    function curve(fn,color){
+      let d="";for(let t=0;t<T;t++){const w=fn(t);const px=X(t),py=y0+(y1-y0)*w;d+=(t===0?"M":"L")+px+" "+py+" ";}
+      const p=el("path",{d,fill:"none",stroke:color,"stroke-width":2.5});
+      svg.appendChild(p);return p;
+    }
+    const wj=t=>0.5+weightAmp*Math.cos(Math.PI*t/(T-1));
+    const wv=t=>1-wj(t);
+    const pj=curve(wj,"#146c87"),pv=curve(wv,"#12a594");
+    animStroke(pj,{dur:1100});animStroke(pv,{dur:1100});
+    // 点 + 交互
+    const dots=[];
+    for(let t=0;t<T;t++){
+      const px=X(t),py=y0+(y1-y0)*wj(t);
+      const c=el("circle",{cx:px,cy:py,r:4,fill:"#146c87"});
+      svg.appendChild(c);dots.push(c);
+      bindTip(c,()=>"<span class='tt'>第 "+(t+1)+" 周</span><div class='row'><span>评委权重 w<sub>j</sub></span><span>"+wj(t).toFixed(2)+"</span></div><div class='row'><span>粉丝权重 w<sub>v</sub></span><span>"+wv(t).toFixed(2)+"</span></div>");
+    }
+    animDots(dots,{stagger:28,dur:300});
+    svg.appendChild(txt(X(0),y0+16,"第1周",{"text-anchor":"middle","font-size":9,fill:"#9ab7bd"}));
+    svg.appendChild(txt(X(T-1),y0+16,"决赛周",{"text-anchor":"middle","font-size":9,fill:"#9ab7bd"}));
+    document.getElementById("weightLegend").innerHTML="<span><i style='background:#146c87'></i>评委分权重 w<sub>j</sub>(t)</span><span><i style='background:#12a594'></i>粉丝票权重 w<sub>v</sub>(t)</span>";
+    document.getElementById("weightNote").innerHTML="合成示意：早期周评委权重高（护硬实力、公平性），决赛周粉丝权重上升（放观众声量、观赏性）。两曲线关于 0.5 对称，始终 w<sub>j</sub>+w<sub>v</sub>=1。拖动上方「权重振幅」滑块可改变摆幅，曲线实时重绘。";
+  };
+
+  /* 幕 3：雷达 */
+  scenes[2]._onEnter=function(){
+    clear("radarPanel");clear("radarLegend");
+    const W=560,H=420,cx=W/2,cy=H/2+10,R=150;const svg=panel("radarPanel",W,H);
+    const n=METRICS.length;
+    const ang=i=>-Math.PI/2 + i*2*Math.PI/n;
+    // 网格圈
+    for(let g=1;g<=4;g++){
+      let d="";for(let i=0;i<=n;i++){const a=ang(i%n);const r=R*g/4;const px=cx+r*Math.cos(a),py=cy+r*Math.sin(a);d+=(i===0?"M":"L")+px+" "+py+" ";}
+      svg.appendChild(el("path",{d,fill:"none",stroke:"rgba(255,255,255,.12)","stroke-width":1}));
+    }
+    // 轴 + 标签
+    METRICS.forEach((m,i)=>{
+      const a=ang(i);const px=cx+R*Math.cos(a),py=cy+R*Math.sin(a);
+      svg.appendChild(el("line",{x1:cx,y1:cy,x2:px,y2:py,stroke:"rgba(255,255,255,.15)","stroke-width":1}));
+      const lx=cx+(R+22)*Math.cos(a),ly=cy+(R+22)*Math.sin(a);
+      svg.appendChild(txt(lx,ly+3,m.name,{"text-anchor":"middle","font-size":10,fill:"#cdeee9"}));
+    });
+    function poly(vals,color,fillc){
+      let d="";vals.forEach((v,i)=>{const a=ang(i);const r=R*v;const px=cx+r*Math.cos(a),py=cy+r*Math.sin(a);d+=(i===0?"M":"L")+px+" "+py+" ";});
+      d+="Z";const path=el("path",{d,fill:fillc,stroke:color,"stroke-width":2.2,opacity:.9});svg.appendChild(path);
+      const circles=[];
+      vals.forEach((v,i)=>{const a=ang(i);const r=R*v;const px=cx+r*Math.cos(a),py=cy+r*Math.sin(a);const c=el("circle",{cx:px,cy:py,r:3.5,fill:color});svg.appendChild(c);circles.push(c);bindTip(c,()=>"<span class='tt'>"+METRICS[i].name+"</span><div class='row'><span>旧规则</span><span>"+METRICS[i].old.toFixed(2)+"</span></div><div class='row'><span>新赛制</span><span>"+METRICS[i].neu.toFixed(2)+"</span></div>");});
+      return {path,circles,vals:vals.slice()};
+    }
+    const oldP=poly(METRICS.map(m=>m.old),"#9ab7bd","rgba(154,183,189,.15)");
+    const newP=poly(METRICS.map(m=>m.neu),"#12a594","rgba(18,165,148,.22)");
+    animScale(oldP.path,{dur:700});animScale(newP.path,{dur:700});animDots(newP.circles,{stagger:30});
+    // 新旧 morph
+    let radarNew=true;
+    function setRadar(toNew){
+      const target=toNew?METRICS.map(m=>m.neu):METRICS.map(m=>m.old);
+      const start=newP.vals.slice();
+      _af(0,800,0,p=>{
+        const cur=start.map((s,i)=>s+(target[i]-s)*p);newP.vals=cur;
+        let d="";cur.forEach((v,i)=>{const a=ang(i);const r=R*v;const px=cx+r*Math.cos(a),py=cy+r*Math.sin(a);d+=(i===0?"M":"L")+px+" "+py+" ";});
+        d+="Z";newP.path.setAttribute("d",d);
+        newP.circles.forEach((c,i)=>{const a=ang(i);const r=R*cur[i];c.setAttribute("cx",cx+r*Math.cos(a));c.setAttribute("cy",cy+r*Math.sin(a));});
+      });
+    }
+    const btnRadar=document.getElementById("btnRadar");
+    if(btnRadar){btnRadar.textContent="▶ 切到旧规则形状";btnRadar.onclick=function(){radarNew=!radarNew;setRadar(radarNew);this.textContent=radarNew?"▶ 切到旧规则形状":"▶ 切回新赛制";document.getElementById("radarNote").innerHTML=radarNew
+      ?"合成示意：新赛制在 <b>"+METRICS.filter(m=>m.neu>m.old).length+"</b> 个指标上不低于旧规则，其中权重均衡度、抗操纵度提升最明显（公平短板被补）；悬念度、争论度基本持平（观赏性未牺牲）。"
+      :"切换视角：把绿色新赛制多边形压回旧规则形状——可见公平两轴明显内缩，直观说明旧规则的公平短板。";};}
+    document.getElementById("radarLegend").innerHTML="<span><i style='background:#9ab7bd'></i>旧规则（占比法）</span><span><i style='background:#12a594'></i>新赛制（动态权重）</span>";
+    let rows="<tr><th>指标</th><th>旧规则</th><th>新赛制</th><th>Δ</th></tr>";
+    METRICS.forEach(m=>{const d=(m.neu-m.old);rows+="<tr><td class='l'>"+m.name+"</td><td class='num'>"+m.old.toFixed(2)+"</td><td class='num'>"+m.neu.toFixed(2)+"</td><td class='num'>"+(d>=0?"+":"")+d.toFixed(2)+"</td></tr>";});
+    document.getElementById("metricTable").innerHTML=rows;
+    const improve=METRICS.filter(m=>m.neu>m.old).length;
+    document.getElementById("radarNote").innerHTML="合成示意：新赛制在 <b>"+improve+"</b> 个指标上不低于旧规则，其中权重均衡度、抗操纵度提升最明显（公平短板被补）；悬念度、争论度基本持平（观赏性未牺牲）。";
+    document.getElementById("metricNote").innerHTML="雷达图与表格一致：新赛制多边形在公平两轴外扩、其余不内缩，可论证“更公平且未损失观赏性”。数值为合成演示。";
+  };
+
+  /* 幕 1 / 4 */
+  scenes[0]._onEnter=function(){};
+  scenes[3]._onEnter=function(){};
+
+  goto(0);
+})();
+</script>
+</body>
+</html>

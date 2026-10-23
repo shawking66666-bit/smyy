@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data With The Stars · 实训指导书</title>
+<style>
+  :root{
+    --ink:#0B2E36; --sub:#4A6572; --line:#E2EAEE; --bg:#F4F8FA;
+    --brand:#1E6FA8; --brand2:#12A594; --note:#FFF8E6; --note-b:#F0C36D;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.75;font-size:15px}
+  .wrap{max-width:880px;margin:0 auto;padding:32px 22px 72px}
+  header.top{background:linear-gradient(120deg,#0B2E36,#1E6FA8);color:#fff;
+    border-radius:16px;padding:30px 30px 26px;box-shadow:0 10px 30px rgba(11,46,54,.18)}
+  header.top h1{margin:0 0 8px;font-size:26px;letter-spacing:.5px}
+  header.top .sub{opacity:.9;font-size:13.5px}
+  header.top .tags{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+  header.top .tags span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);
+    padding:4px 11px;border-radius:999px;font-size:12px}
+  nav.toc{background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:16px 20px;margin:20px 0 26px}
+  nav.toc h2{margin:0 0 10px;font-size:14px;color:var(--sub);font-weight:600;letter-spacing:1px}
+  nav.toc ol{margin:0;padding-left:20px}
+  nav.toc li{margin:4px 0}
+  nav.toc a{color:var(--brand);text-decoration:none}
+  nav.toc a:hover{text-decoration:underline}
+  section.ch{background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:24px 26px;margin-bottom:20px;box-shadow:0 2px 10px rgba(11,46,54,.04)}
+  h3{font-size:19px;margin:0 0 12px;color:var(--ink);
+    border-left:4px solid var(--brand2);padding-left:12px}
+  p{margin:10px 0;color:#22323A}
+  ul{margin:10px 0;padding-left:22px}
+  li{margin:6px 0}
+  b{color:var(--ink)}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:6px 10px;text-align:center}
+  th{background:#F0F7FA;color:#0B4A5C;font-weight:600}
+  .mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    background:#EEF4F7;border:1px solid var(--line);border-radius:5px;
+    padding:1px 6px;font-size:13px;color:#0B5E70}
+  .formula{background:#F0F7FA;border:1px dashed #9CC7D8;border-radius:10px;
+    padding:12px 16px;margin:12px 0;font-family:"SFMono-Regular",Consolas,monospace;
+    font-size:14px;color:#0B4A5C;text-align:center;overflow-x:auto}
+  .note{background:var(--note);border-left:4px solid var(--note-b);border-radius:8px;
+    padding:12px 16px;margin:14px 0;font-size:13.5px;color:#6B5320}
+  footer{margin-top:28px;text-align:center;color:var(--sub);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Data With The Stars · 实训指导书</h1>
+    <div class="sub">2026 MCM/ICM C 题 · 与星共舞（DWTS）· 隐藏粉丝票数估计与赛制公平性</div>
+    <div class="tags">
+      <span>6 章实训要点</span><span>赛制与数据结构</span>
+      <span>缺失值规则化</span><span>逆问题 + 蒙特卡洛</span>
+      <span>双规则公平对比</span><span>双回归分歧</span><span>动态权重新赛制</span>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <h2>目录</h2>
+    <ol>
+      <li><a href="#c1">题目重述与信息结构</a></li>
+      <li><a href="#c2">数据预处理与缺失值规则化</a></li>
+      <li><a href="#c3">问题一：隐藏票数可行区间估计</a></li>
+      <li><a href="#c4">问题二：双规则对比与公平性</a></li>
+      <li><a href="#c5">问题三：专业侧与人气侧的特征背离</a></li>
+      <li><a href="#c6">问题四：动态权重新赛制与论文写作</a></li>
+    </ol>
+  </nav>
+
+  <section class="ch" id="c1">
+    <h3>一、题目重述与信息结构</h3>
+    <p>《与星共舞》（DWTS）是周播综艺：每对「明星 + 职业舞者」组合每周表演，由<b>评委打分</b>与<b>观众投票</b>共同决定去留，但官方<b>只公布评委分与淘汰结果，隐藏了粉丝票的绝对数值</b>。题目给出 34 个赛季的数据，并要求围绕四问展开建模。</p>
+    <p>四个子问题的递进，本质是<b>信息完备度</b>与<b>决策自由度</b>的不同：</p>
+    <ul>
+      <li><b>问题一</b>：从评委分 + 淘汰结果<b>反推</b>每对每周的隐藏票数区间（逆问题）；</li>
+      <li><b>问题二</b>：比较两套官方合并规则——<b>名次法</b>（r<sub>i</sub>+s<sub>i</sub>）与<b>占比法</b>（J<sub>i</sub>/ΣJ+V<sub>i</sub>/ΣV），量化规则切换带来的命运反转；</li>
+      <li><b>问题三</b>：用回归量化<b>特征</b>对评委分与粉丝票的<b>差异化</b>影响；</li>
+      <li><b>问题四</b>：设计更公平 + 更好看的新赛制并论证。</li>
+    </ul>
+    <table>
+      <tr><th>赛季区间</th><th>合并规则</th><th>特殊机制</th></tr>
+      <tr><td>第 1–2 季、第 28–34 季</td><td>名次法（演示假设）</td><td>第 28 季起引入评委救人</td></tr>
+      <tr><td>第 3–27 季</td><td>占比法</td><td>—</td></tr>
+    </table>
+    <div class="note">写这一步的关键是画出「<b>四问 × 信息/自由度</b>」对应矩阵：哪一问动哪个量、哪一问只能估计区间、约束写在哪。再补一张「赛季—规则—机制」核对表，评委一眼就能看出你是否读懂了赛制。</div>
+  </section>
+
+  <section class="ch" id="c2">
+    <h3>二、数据预处理与缺失值规则化</h3>
+    <p>本题的「缺失」不是数据库漏录，而是<b>规则性缺失</b>，必须按规则显式编码，绝不能简单删除行：</p>
+    <ul>
+      <li><b>第 4 位评委</b>：仅部分赛季出现，缺失即 N/A，需标记而非填 0；</li>
+      <li><b>淘汰后清零</b>：被淘汰组合后续周次的分数记为 0 或缺失，应视作「已出局」状态码；</li>
+      <li><b>无淘汰周</b>：部分周次（如节日特辑）不淘汰，淘汰人数 E=0；</li>
+      <li><b>双淘汰周</b>：个别周次淘汰 2 人，E=2，需单独处理；</li>
+      <li><b>量纲统一</b>：评委分与粉丝票量纲不同，合并前必须归一化（百分位或占比）。</li>
+    </ul>
+    <div class="formula">占比法合并量　C<sup>pct</sup><sub>i</sub> = J<sub>i</sub>/Σ<sub>j</sub>J<sub>j</sub> + V<sub>i</sub>/Σ<sub>j</sub>V<sub>j</sub>　（各对求和，天然归一）</div>
+    <p>探索阶段至少产出两张图：<b>34 季规模条形图</b>（选手数 / 周数 / 是否含第 4 评委），<b>缺失类型分布图</b>（无淘汰周、双淘汰周、N/A 周的占比）。</p>
+    <div class="note">红线：<b>规则性缺失必须编码，不能删行</b>。把「已淘汰」当成缺失值删除，会污染后续周的存活集合与合并量计算，问题一的区间与问题二的淘汰集都会整体失真。</div>
+  </section>
+
+  <section class="ch" id="c3">
+    <h3>三、问题一：隐藏票数可行区间估计</h3>
+    <p>核心思路：合并量由评委分与粉丝票线性组合而成，淘汰判据是「合并量最低的 E 对被淘汰」。给定评委分与淘汰名单，可对每对反解出粉丝票的<b>可行区间</b>：</p>
+    <ul>
+      <li><b>晋级对</b>：其合并量 ≥ 淘汰线 C* → 粉丝票 ≥ (C* − J<sub>i</sub>)/w；</li>
+      <li><b>淘汰对</b>：其合并量 ≤ C* → 粉丝票 ≤ (C* − J<sub>i</sub>)/w；</li>
+      <li><b>淘汰线 C*</b> 介于「被淘汰者最大合并量」与「晋级者最小合并量」之间，是一个<b>区间</b>，这本身就贡献了不确定性。</li>
+    </ul>
+    <div class="formula">L<sub>i</sub> ≤ V<sub>i</sub> ≤ U<sub>i</sub>　，其中 L/U 由「晋级 / 淘汰」不等式反解，C*∈(C<sub>lo</sub>, C<sub>hi</sub>)</div>
+    <p><b>蒙特卡洛一致性</b>：在可行域内抽样多组票数，重构每周淘汰集，检验是否与官方淘汰名单自洽。一致性越低，说明该对越「刚好卡在淘汰线」，是不确定性最高的可疑周——这正是问题二复盘的优先对象。</p>
+    <div class="note">难点：票数绝对刻度未知，问题一是<b>欠定逆问题</b>。不要试图给出单点估计，而应给出<b>区间 + 一致性</b>，并把不确定性按「评委分接近度 / 是否双淘汰周 / 是否决赛周」分层汇报。</div>
+  </section>
+
+  <section class="ch" id="c4">
+    <h3>四、问题二：双规则对比与公平性</h3>
+    <p>对每一季分别用名次法与占比法计算合并量并判定淘汰，统计两套规则下<b>被淘汰集合的对称差</b>（即因切换规则而改变命运的组合数 flip）：</p>
+    <div class="formula">flip(赛季 k) = | { i : 淘汰<sup>rank</sup><sub>i</sub>(k) ≠ 淘汰<sup>pct</sup><sub>i</sub>(k) } |</div>
+    <ul>
+      <li>flip=0 表示该季两种规则结论一致；flip 越大，该季越是<b>规则敏感季</b>，优先进入案例复盘；</li>
+      <li>在差异显著的赛季里，挑出具体<b>争议组合</b>复盘——题面点名了 Jerry Rice、Bristol Palin、Bobby Bones 等真实案例，用对应赛季数据逐个验证；</li>
+      <li><b>评委救人机制</b>：第 28 季起，本应淘汰但票数最接近的组合可获一次保底，反转数应相应减 1。</li>
+    </ul>
+    <table>
+      <tr><th>规则</th><th>偏向</th><th>公平性隐患</th></tr>
+      <tr><td>名次法 r<sub>i</sub>+s<sub>i</sub></td><td>相对排序</td><td>对绝对票数差距不敏感</td></tr>
+      <tr><td>占比法 J/ΣJ+V/ΣV</td><td>放大人气侧</td><td>高人气组合更易被票数拯救</td></tr>
+    </table>
+    <div class="note">论证公平性差异时，<b>不要空谈</b>。用 flip 分布 + 争议案例 + 评委救人修正，把「哪种规则更公平」落到可计数的反转名额与具体组合上。</div>
+  </section>
+
+  <section class="ch" id="c5">
+    <h3>五、问题三：专业侧与人气侧的特征背离</h3>
+    <p>把每个特征当作自变量，分别建立两个回归模型——一个以<b>评委分</b>为因变量，一个以<b>估计粉丝票</b>为因变量——然后比较系数：</p>
+    <ul>
+      <li><b>硬实力特征</b>（职业舞者经验、舞蹈基础）：在两模型<b>同向且显著</b>，评委与观众都买账，无论用哪种规则都不制造分歧；</li>
+      <li><b>人气侧特征</b>（往季人气、行业曝光）：主要拉动粉丝票，对评委分影响弱，是分歧的主要来源；</li>
+      <li>用<b>分歧条</b> γ<sub>j</sub> − β<sub>j</sub> 直观展示：偏正=更讨好观众，偏负=更讨好评委。</li>
+    </ul>
+    <div class="formula">分歧<sub>j</sub> = γ<sub>j</sub>(粉丝票模型) − β<sub>j</sub>(评委分模型)</div>
+    <p>这一结论与问题二呼应：合并规则正是放大 / 缩小这类分歧的旋钮——占比法更放大人气侧特征的作用，名次法更依赖相对排序。</p>
+    <div class="note">回归前务必<b>先估计问题一的票数</b>再作因变量；特征需做标准化以便跨模型比较系数；注意多重共线性（人气与曝光常相关），可用方差膨胀因子或岭回归佐证。</div>
+  </section>
+
+  <section class="ch" id="c6">
+    <h3>六、问题四：动态权重新赛制与论文写作</h3>
+    <p>问题四最难的是把「更公平 / 更好看」这种<b>模糊词量化</b>。建议拆成 5 个可计算指标：</p>
+    <ul>
+      <li><b>权重均衡度</b>：|w<sub>j</sub> − w<sub>v</sub>| 越小越均衡；</li>
+      <li><b>抗操纵度</b>：票数异常波动对结果的影响幅度；</li>
+      <li><b>悬念度</b>：末位综合量接近程度（越接近越难预测）；</li>
+      <li><b>争论度</b>：评委分排名与粉丝票排名的背离度（有话题）；</li>
+      <li><b>晋级合理度</b>：结果与硬实力的相关性（不翻车）。</li>
+    </ul>
+    <div class="formula">w<sub>j</sub>(t) 早期偏高（护硬实力）　w<sub>v</sub>(t) 决赛周上升（放观众声量）　w<sub>j</sub>(t)+w<sub>v</sub>(t)=1</div>
+    <p>用历史数据（含问题一估计票数）模拟新旧赛制的指标值，在<b>雷达图</b>上对比：新赛制应在权重均衡度、抗操纵度上明显占优（补公平短板），而在悬念度、争论度上不低于旧规则（保观赏）。</p>
+    <div class="note">论证基调应是「在可量化指标上对比并模拟验证」，而非主观断言「更好看」。题面要的是有理论 + 模拟支撑的设计，不是口号。指标定义本身也是评分项。</div>
+  </section>
+
+  <footer>2026 MCM/ICM C 题 · Data With The Stars · 实训指导书（合成数据演示）</footer>
+</div>
+</body>
+</html>
