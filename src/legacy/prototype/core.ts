@@ -3319,6 +3319,27 @@ function gateFieldHTML(f,gateId){
   var head='<span>'+esc(f.label||f.key)+(f.required?'<em>*</em>':'')+'</span>';
   var attrs=' data-key="'+esc(f.key)+'"'+(f.required?' data-req="1"':'');
   var i,o;
+  /* other-text（平台协议的「选项 + 其他」）：选项照常画成单选，末尾固定补一项「其他」，
+     再跟一个文本框装真正的输入。二者靠 data-other / data-for 关联，不共用 data-key ——
+     共用会让 gateReadValues 一轮遍历里把文本框当成该字段的值把选项覆盖掉。
+     选中「其他」才启用文本框（paintGateOther），否则用户会以为自己选了别的还能填字。 */
+  if(f.kind==='other-text'){
+    var oname=(gateId||'gate')+'-'+f.key;
+    var olist='';
+    for(i=0;i<f.options.length;i++){
+      o=f.options[i];
+      olist+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="radio" name="'+esc(oname)+'"'+attrs+
+        ' value="'+esc(o)+'"'+(gateInitChecked(f,o)?' checked':'')+'><span>'+esc(o)+'</span></label>';
+    }
+    var onOther=gateInitText(f)==='__other__';
+    olist+='<label class="gate-opt gate-opt-other'+(onOther?' on':'')+'"><input type="radio" name="'+esc(oname)+'"'+attrs+
+      ' value="__other__"'+(onOther?' checked':'')+'><span>其他</span></label>';
+    return '<label class="gate-field">'+head+'<div class="gate-opts">'+olist+'</div></label>'+
+      '<div class="gate-other" data-other-key="'+esc(f.key)+'"'+(onOther?' data-on="1"':'')+'>'+
+        '<input type="text" data-other="1" data-for="'+esc(f.key)+'"'+
+        (onOther?'':' disabled')+
+        ' placeholder="'+esc(f.placeholder||'请填写具体内容')+'"></div>';
+  }
   if(f.kind==='radio-group'||f.kind==='checkbox-group'){
     var type=f.kind==='checkbox-group'?'checkbox':'radio';
     var nameAttr=type==='radio'?' name="'+esc((gateId||'gate')+'-'+f.key)+'"':'';
@@ -3367,7 +3388,7 @@ function gateCardHTML(g){
   '</div>';
 }
 
-/** 从卡片上读出用户填的值（多选是数组，数字转 Number） */
+/** 从卡片上读出用户填的值（多选是数组，数字转 Number；schema 里有的字段一个都不能缺） */
 function gateReadValues(card){
   var out={}, nodes=card.querySelectorAll('[data-key]');
   for(var i=0;i<nodes.length;i++){
@@ -3384,24 +3405,73 @@ function gateReadValues(card){
       out[k]=el.value;
     }
   }
+  /* other-text：只有选了「其他」才拿文本框里的字，否则这一项就是选项本身 */
+  var boxes=card.querySelectorAll('.gate-other');
+  for(i=0;i<boxes.length;i++){
+    var ok=boxes[i].getAttribute('data-other-key');
+    if(!ok||boxes[i].getAttribute('data-on')!=='1') continue;
+    var ti=boxes[i].querySelector('input[type=text]');
+    out[ok]=ti?String(ti.value||'').trim():'';
+  }
+  /* 补齐：schema 声明的字段必须都出现在回传里。文本类控件本来就给空串，
+     这里补的是**压根没产生值**的那类（最典型：一个都没选的单选组）——
+     留 undefined 会被 JSON.stringify 整个丢掉，智能体那边就是「这一项压根没问」。 */
+  var all=card.__fields||[];
+  for(i=0;i<all.length;i++){
+    var fk=all[i]&&all[i].key;
+    if(fk&&out[fk]===undefined) out[fk]=null;
+  }
   return out;
 }
 
-/** 必填项为空就拦下来 —— 提交一份缺字段的答复，智能体只能再来问一次 */
+/**
+ * 提交前校验：必填 + 长度 + 正则。返回第一个问题的 {key,label,note}，全过返回 null。
+ * ⚠ 必须给**人话** —— 调用处直接把 note 摊在 toast 上，只回一个 key 用户看不懂。
+ */
 function gateMissing(card){
+  var fields=card.__fields||[], byKey={}, i, k, el, label;
+  for(i=0;i<fields.length;i++) if(fields[i]&&fields[i].key) byKey[fields[i].key]=fields[i];
+
   var nodes=card.querySelectorAll('[data-req="1"]');
-  for(var i=0;i<nodes.length;i++){
-    var el=nodes[i], k=el.getAttribute('data-key');
+  for(i=0;i<nodes.length;i++){
+    el=nodes[i]; k=el.getAttribute('data-key');
+    if(!k) continue;
+    label=(byKey[k]&&byKey[k].label)||k;
     if(el.type==='checkbox'){
       var picked=card.querySelectorAll('input[type=checkbox][data-key="'+k+'"]:checked');
-      if(!picked.length) return k;
+      if(!picked.length) return {key:k,label:label,note:'「'+label+'」至少要选一项'};
     }else if(el.type==='radio'){
-      if(!card.querySelector('input[type=radio][data-key="'+k+'"]:checked')) return k;
+      var pick=gateGroupPick(card,k);
+      if(!pick) return {key:k,label:label,note:'「'+label+'」还没选'};
+      /* 选了「其他」等于还没给答案 —— 文本框空着就拦住，别把「其他」两个字交上去 */
+      if(pick==='__other__'){
+        var obox=card.querySelector('.gate-other[data-other-key="'+k+'"]');
+        var oti=obox?obox.querySelector('input[type=text]'):null;
+        if(!oti||!String(oti.value||'').trim()) return {key:k,label:label,note:'「'+label+'」选了「其他」，请把具体内容填上'};
+      }
     }else if(!String(el.value||'').trim()){
-      return k;
+      return {key:k,label:label,note:'「'+label+'」还没填'};
     }
   }
-  return '';
+
+  /* 填了就要合格式（非必填同样有约束）—— 让后端拒一次再回来重填，比当场拦下差得多 */
+  var all=card.querySelectorAll('[data-key]');
+  for(i=0;i<all.length;i++){
+    el=all[i]; k=el.getAttribute('data-key');
+    if(!k||el.type==='radio'||el.type==='checkbox') continue;
+    var f=byKey[k]; if(!f) continue;
+    var v=String(el.value||'').trim();
+    if(!v) continue;
+    label=f.label||k;
+    if(typeof f.minLength==='number'&&v.length<f.minLength) return {key:k,label:label,note:'「'+label+'」至少 '+f.minLength+' 个字'};
+    if(typeof f.maxLength==='number'&&v.length>f.maxLength) return {key:k,label:label,note:'「'+label+'」最多 '+f.maxLength+' 个字'};
+    if(f.pattern){
+      var ok=true;
+      try{ ok=new RegExp(f.pattern).test(v); }catch(e){ ok=true; }   /* 正则编不过就不拦 */
+      if(!ok) return {key:k,label:label,note:'「'+label+'」格式不对'};
+    }
+  }
+  return null;
 }
 
 /* ── 提交回执───────────────────────────────────────
@@ -3488,7 +3558,9 @@ function paintGateOpts(card,key){
   var group=card.querySelectorAll('input[data-key="'+key+'"]');
   for(var i=0;i<group.length;i++){
     var lab=group[i].closest('.gate-opt');
-    if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
+    /* 用 classList 而不是重置 className：other-text 的「其他」项还带着
+       gate-opt-other（探针与样式都靠它定位），整串覆盖会把这个标记抹掉 */
+    if(lab) lab.classList.toggle('on',!!group[i].checked);
   }
 }
 
@@ -3501,13 +3573,29 @@ function gateGroupPick(card,key){
   return '';
 }
 
+/** other-text 的文本框跟着「其他」这一项启用 / 禁用（选中即聚焦，省一次点击） */
+function paintGateOther(card,key){
+  if(!key) return;
+  var box=card.querySelector('.gate-other[data-other-key="'+key+'"]');
+  if(!box) return;
+  var on=gateGroupPick(card,key)==='__other__';
+  box.setAttribute('data-on',on?'1':'0');
+  var inp=box.querySelector('input[type=text]');
+  if(!inp) return;
+  inp.disabled=!on;
+  if(on){ try{ inp.focus(); }catch(e){} }
+}
+
 function bindGateCard(card,g,H){
+  /* 校验与取值都要按「schema 声明了哪些字段」对账，挂在卡上随卡生灭 */
+  card.__fields=(g&&g.fields)||[];
   /* 选中态描边（不用 :has()，老一点的浏览器也能对上） */
   card.addEventListener('change',function(ev){
     var t=ev.target;
     if(!t||!t.getAttribute) return;
     var key=t.getAttribute('data-key');
     paintGateOpts(card,key);
+    paintGateOther(card,key);
     if(key) card.__pick[key]=gateGroupPick(card,key);
     card.__optGuard=null;
   });
@@ -3522,6 +3610,11 @@ function bindGateCard(card,g,H){
       var k=all[i].getAttribute('data-key');
       if(k&&all[i].type==='radio') card.__pick[k]=gateGroupPick(card,k);
     }
+  })();
+  /* 初始值可能就落在「其他」上（initialValue=__other__）→ 文本框一开始就得可用 */
+  (function(){
+    var boxes=card.querySelectorAll('.gate-other');
+    for(var i=0;i<boxes.length;i++) paintGateOther(card,boxes[i].getAttribute('data-other-key'));
   })();
   /* 每次真实点击都重置「本次点击已处理」标记 */
   card.addEventListener('mousedown',function(){ card.__optGuard=null; });
@@ -3545,7 +3638,7 @@ function bindGateCard(card,g,H){
              Chrome 在 click 之前就把 checked 设好了，preventDefault 压不住那一步 ——
              实测点圆点：handler 里明明设了 false，事件跑完它又是 true。所以除了当场
              撤销，再在下一个 tick（默认动作已完成）撤一次，两种时序都覆盖到。 */
-          var undo=function(){ inp.checked=false; paintGateOpts(card,key); };
+          var undo=function(){ inp.checked=false; paintGateOpts(card,key); paintGateOther(card,key); };
           ev.preventDefault();
           undo();
           window.setTimeout(undo,0);
@@ -3564,8 +3657,8 @@ function bindGateCard(card,g,H){
       return;
     }
     if(act!=='submit') return;
-    var missing=gateMissing(card);
-    if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
+    var miss=gateMissing(card);
+    if(miss){ toast(miss.note||('有必填项还没填：'+(miss.label||miss.key)),IC_WARN); return; }
     var values=gateReadValues(card);
     /* ~手改产物（2026-10-16，生成器崩在 build-port.mjs 3057「live is not defined」，
        改不进规则，见 topics/smyy-原型与沙箱.md）：先报「提交中」，拿到回执再定格。

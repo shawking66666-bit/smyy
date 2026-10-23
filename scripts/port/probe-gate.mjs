@@ -63,6 +63,19 @@ const GATE_INPUT = {
         { key: 'calendar', label: '时间口径', kind: 'select', options: ['按工作日', '按自然日'], required: false },
         { key: 'tol', label: '数值容差', kind: 'number', required: false, initialValue: 1e-6 },
         { key: 'note', label: '补充说明', kind: 'textarea', required: false, placeholder: '有话可以写在这里' },
+        /* 故意留空：验证「schema 声明了但用户没填」的字段必须补 null 回传，
+           而不是从 JSON 里整个消失（智能体那边会读成「这一项压根没问」）。 */
+        { key: 'extra', label: '选填备注', kind: 'text', required: false, placeholder: '留空测试' },
+        /* other-text（平台协议的「选项 + 其他」）：闸门 1'A 的动画档数方案、1'B 的自填模型都是它。
+           2026-10-22 之前它被并进 radio-group ⇒ 「其他」是个死选项，选了没地方写。 */
+        {
+          key: 'tier_plan',
+          label: '动画档数方案',
+          kind: 'other-text',
+          options: ['全局一档', '每问一档'],
+          required: true,
+          placeholder: '不在这两项里就写你自己的方案',
+        },
       ],
     },
   ],
@@ -265,6 +278,16 @@ const PROBE_GATE = `(() => {
     textareas: card ? card.querySelectorAll('.gate-field textarea').length : 0,
     numbers: card ? card.querySelectorAll('.gate-field input[type=number]').length : 0,
     texts: card ? card.querySelectorAll('.gate-field input[type=text]').length : 0,
+    /* other-text：容器 + 末尾「其他」项 + 那个补充输入框的可用状态 */
+    otherBoxes: card ? card.querySelectorAll('.gate-other').length : 0,
+    otherOpts: card ? card.querySelectorAll('.gate-opt-other').length : 0,
+    otherPicked: card ? !!(card.querySelector('.gate-opt-other.on')) : false,
+    otherInput: card
+      ? (() => {
+          const i = card.querySelector('.gate-other[data-other-key="tier_plan"] input[type=text]')
+          return i ? { disabled: i.disabled, on: card.querySelector('.gate-other[data-other-key="tier_plan"]').getAttribute('data-on') } : null
+        })()
+      : null,
     /* 单选组每个 input 都带 data-req，所以按 data-key 去重才是「几个必填字段」 */
     required: card ? [...new Set([...card.querySelectorAll('[data-req="1"]')].map((n) => n.getAttribute('data-key')))] : [],
     submitLabel: btn ? (btn.textContent || '').trim() : '',
@@ -404,14 +427,20 @@ try {
 
   /* 5a. 字段按 kind 渲染 */
   check('闸门卡标题来自工具入参（不是写死文案）', cur.title === GATE_INPUT.title, `“${cur.title}”`)
-  check('四个字段都画出来了', cur.fields === 4, `实得 ${cur.fields}`)
-  check('单选组画成选项胶囊（3 个候选）', cur.opts === 3, `实得 ${cur.opts}`)
+  check('六个字段都画出来了', cur.fields === 6, `实得 ${cur.fields}`)
+  check('单选组画成选项胶囊（3 个候选 + other-text 的 2 候选 + 1 个「其他」）', cur.opts === 6, `实得 ${cur.opts}`)
+  check('other-text 画出「其他」这一项', cur.otherOpts === 1, `实得 ${cur.otherOpts}`)
+  check('other-text 的补充输入框默认禁用（没选「其他」不该能填）', cur.otherInput?.disabled === true && cur.otherInput?.on === '0', JSON.stringify(cur.otherInput))
   check('select 画成下拉', cur.selects === 1, `实得 ${cur.selects}`)
   check('textarea 画成多行输入', cur.textareas === 1, `实得 ${cur.textareas}`)
-  check('number 画成数字输入（且未被降级成 text）', cur.numbers === 1 && cur.texts === 0, `number ${cur.numbers} · text ${cur.texts}`)
+  check(
+    'number 画成数字输入（且未被降级成 text）',
+    cur.numbers === 1 && cur.texts === 1,
+    `number ${cur.numbers} · text ${cur.texts}（那个 text 是选填备注；other 的补充框不在 .gate-field 内，不计数）`,
+  )
   check(
     '必填标记落到对应字段上（data-req）',
-    cur.required.length === 1 && cur.required[0] === 'route',
+    cur.required.length === 2 && cur.required.includes('route') && cur.required.includes('tier_plan'),
     `实得 [${cur.required.join(', ')}]`,
   )
   check('提交按钮用工具给的文案', cur.submitLabel === GATE_INPUT.submitLabel, `“${cur.submitLabel}”`)
@@ -425,16 +454,49 @@ try {
   check('必填项为空时提交被拦下（卡片不定格）', !blank.done && !blank.locked)
   check('被拦下时没有发出 resume 请求', hits.filter((h) => !h.ready).length === 1, `实得 ${hits.filter((h) => !h.ready).length} 条`)
 
+  /* 5c. other-text：选了「其他」却不写内容 = 还没答，必须继续拦 */
+  const pickOther = await evaluate(
+    cdp,
+    `(() => {
+       const card = document.querySelector('.gate-card')
+       if (!card) return { ok: false, why: 'no card' }
+       const route = card.querySelector('input[type=radio][data-key="route"][value="离散优化模型"]')
+       if (route) { route.checked = true; route.dispatchEvent(new Event('change', { bubbles: true })) }
+       const oth = card.querySelector('input[type=radio][data-key="tier_plan"][value="__other__"]')
+       if (!oth) return { ok: false, why: 'no other radio' }
+       oth.checked = true
+       oth.dispatchEvent(new Event('change', { bubbles: true }))
+       return { ok: true }
+     })()`,
+  )
+  check('闸门卡能选到 other-text 的「其他」这一项', pickOther.ok, pickOther.why || '')
+  await sleep(260)
+  const picked = await evaluate(cdp, PROBE_GATE)
+  check(
+    '选「其他」后补充输入框启用并展开',
+    picked.otherInput?.disabled === false && picked.otherInput?.on === '1',
+    JSON.stringify(picked.otherInput),
+  )
+  check('「其他」这一项的选中描边生效', picked.otherPicked)
+
+  await evaluate(cdp, `document.querySelector('.gate-card button[data-act="submit"]').click(); 1`)
+  await sleep(700)
+  const emptyOther = await evaluate(cdp, PROBE_GATE)
+  check('选了「其他」但没写内容 → 提交仍被拦（不许只交「其他」两个字）', !emptyOther.done && !emptyOther.locked)
+  check(
+    '被拦下时依旧只有首轮那一条请求',
+    hits.filter((h) => !h.ready).length === 1,
+    `实得 ${hits.filter((h) => !h.ready).length} 条`,
+  )
+
   /* 6. 填完再提交 → 卡片定格 + 发 resume */
   const filled = await evaluate(
     cdp,
     `(() => {
        const card = document.querySelector('.gate-card')
        if (!card) return { ok: false, why: 'no card' }
-       const radio = card.querySelector('input[type=radio][data-key="route"][value="离散优化模型"]')
-       if (!radio) return { ok: false, why: 'no radio' }
-       radio.checked = true
-       radio.dispatchEvent(new Event('change', { bubbles: true }))
+       const oi = card.querySelector('.gate-other[data-other-key="tier_plan"] input[type=text]')
+       if (oi) oi.value = '只保留全局一档'
        const sel = card.querySelector('select[data-key="calendar"]')
        if (sel) { sel.value = '按自然日'; sel.dispatchEvent(new Event('change', { bubbles: true })) }
        const ta = card.querySelector('textarea[data-key="note"]')
@@ -474,6 +536,21 @@ try {
     check('用户填的下拉值原样回传', payload?.calendar === '按自然日', String(payload?.calendar))
     check('数字字段回传成 Number 而非字符串', payload?.tol === 0.000001, `${typeof payload?.tol}:${payload?.tol}`)
     check('文本域回传原文', payload?.note === '时间口径按自然日算。', String(payload?.note))
+    check(
+      'other-text 选「其他」时回传用户写的文本（不是 __other__ 标记）',
+      payload?.tier_plan === '只保留全局一档',
+      String(payload?.tier_plan),
+    )
+    check(
+      '没填的选填字段仍然出现在载荷里（不会因 undefined 被 JSON.stringify 丢掉）',
+      payload && Object.prototype.hasOwnProperty.call(payload, 'extra') && payload.extra === '',
+      payload ? `extra=${JSON.stringify(payload.extra)}` : 'no payload',
+    )
+    check(
+      '载荷里只有 schema 声明的键（内部草稿键不外泄）',
+      payload && Object.keys(payload).length === 6,
+      payload ? Object.keys(payload).join(', ') : 'no payload',
+    )
   }
 
   /* 8. 截图留证 */
