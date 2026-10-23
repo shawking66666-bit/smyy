@@ -2091,7 +2091,7 @@ export function openWorkFromDetail(){
   startWork((p?p.tag+'：'+p.title:''),true);
 }
 /* ================= 工作台 ================= */
-export let STEPS =['全局分析','问题一','问题二','问题三','问题四','论文'];
+export let STEPS =['全局分析','问题一','问题二','问题三','问题四','代码','论文'];
 export let ART ={
   analysis:{c:'linear-gradient(120deg,#12A594,#17A2C4)',t:'问题分析',
     icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>'},
@@ -2528,11 +2528,15 @@ export function scrollBottom(){ var st=$('stream'); if(st) st.scrollTop=st.scrol
 export function renderSteps(cur){
   curStep=cur;
   var el=$('w-steps'); if(!el) return;
+  /* 后端步骤序号仍是旧六步（0..5，5=论文）；显示层在论文前插了「代码」，
+     后端走到论文步时映射到 index+1，「代码」随之落成 done —— 一次 run 覆盖全流程 */
+  var dc = cur>=5 ? cur+1 : cur;
   el.innerHTML=STEPS.map(function(s,i){
-    var cls = i<cur?'done':(i===cur?'now':'');
-    var can = i<=cur;
-    return (i?'<span class="step-line"></span>':'')+
-      '><span class="n">'+(i<cur?'✓':(i+1))+'</span>'+s+'</span>';
+    var cls = i<dc?'done':(i===dc?'now':'');
+    var can = i<=dc;
+    return (i?'<span class="step-line'+(i<=dc?' done':'')+'"></span>':'')+
+      '<span class="step '+cls+(can?' clickable':'')+'">'+
+      '<span class="n">'+(i<dc?'✓':(i+1))+'</span>'+s+'</span>';
   }).join('');
 }
 /* 回退：重新走某一步（只允许回到已经走过的步） */
