@@ -355,6 +355,7 @@ import {
   type WorkTask,
 } from '@/stores/tasks'
 import { clearSession, interruptSession } from '@/api/taskSync'
+import { forget as forgetAnimCache } from '@/stores/animation'
 import {
   clearRequest,
   putRequest,
@@ -569,9 +570,18 @@ function toastTip(msg: string, icon?: string): void {
 function openWorkTask(id?: string): void {
   const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
   if (!t) return
+  /* 换台前先把**旧**那条存一次：快照改成脏标驱动之后，最后几百毫秒的消息
+     可能还没落盘（同页切走内容在容器里不丢，但用户随后刷新就丢了）。 */
+  if (workCurrentId.value && core.workMountedId() === workCurrentId.value) snapshotWork()
   selectTask(t.id)
-  if (core.state.view === 'work' && core.state.workTitle === t.title) return
-  core.workSessionResume(t)
+  /* 判据是**挂载中的任务 id**，不是题面：同一道题开两次题面完全相同，
+     按题面比会直接 return，左栏高亮换了、对话区还停在上一条。 */
+  if (core.state.view === 'work' && core.workMountedId() === t.id) return
+  /* 换台自己会改动对话区（摘旧容器 / 贴快照）—— 那一下的变化不该被当成
+     「对话有新内容」再序列化一次，用抑制窗口圈起来 */
+  muteSnapshot(() => {
+    core.workSessionResume(t)
+  })
 }
 
 /**
@@ -689,6 +699,8 @@ async function dropWorkTask(id: string): Promise<void> {
        否则同一道题再输一遍会指回墓碑，run 被 410 拒（界面表现为反复「会话已删除」）。 */
     forgetSessions(sids)
   }
+  /* 同一题面会算出同一个 caseId：不清动画缓存的话，新建的同题任务会命中被删任务的档位 */
+  if (t.caseId) forgetAnimCache(t.caseId)
   removeTask(id)
   core.workSessionDrop(id)
   if (!wasCurrent) return
@@ -697,16 +709,103 @@ async function dropWorkTask(id: string): Promise<void> {
   else if (core.state.view === 'work') core.go('home')
 }
 
+/* ── 脏标驱动：对话区变了才存快照（2026-10-23 改口径）────────────────────────
+
+   原来是 1.5 秒一次无条件全量对账，三笔开销一直挂在整个会话上：
+     ① el.innerHTML —— 整棵子树的字符串化，长对话一次几十 KB；
+     ② saveStream() —— 内部还要 persist() 把**全部任务**序列化进 localStorage；
+     ③ core.railSync() —— 三次全量 DOM 扫描（绑定 / 产物清单 / 闸门记录重建）。
+   对话静止的时候这三件事也照跑，长会话下就是持续掉帧 + 持续写盘。
+
+   现在的主驱动是 #stream-in 的 MutationObserver（对话区一切变化都在它下面，
+   包括按任务分桶的那些容器）：变化只打个脏标，空闲（requestIdleCallback）才序列化。
+   另有保底节拍 8 秒，兜 observer 看不见的变化（属性类改动、iframe 内部、外溢节点）。 */
+
+/** 有未落盘的对话变化 */
+let snapDirty = false
+/** 已排了一次空闲回调（每次 DOM 变化都排一个会把空闲队列塞满） */
+let snapQueued = false
+/** 右栏对账的去抖句柄 */
+let railTimer = 0
+/** 抑制窗口：换台贴快照时自己造成的变化，不必立刻再序列化一遍 */
+let snapMute = 0
+let streamObs: MutationObserver | null = null
+
 /**
- * 对话快照对账：每 1.5 秒把前台任务的对话区 HTML 存一次（内容没变就跳过）。
- *
- * 为什么是轮询而不是让 core 回调：往对话区写东西的地方有十几处
- * （pushMsg / thinking / analysisBoot / 各条真实通道 / 沙箱回执），逐个挂钩子
- * 既散又容易漏；而这条链路本来就有 700ms 的进度轮询，对账式读取与它同一口径。
+ * 空闲时跑。两条腿都得有：
+ *   · requestIdleCallback —— 正常前台页面上不抢渲染时间；
+ *   · 定时器兜底 —— 页面在后台 / 无头浏览器里 rIC 可能长期不调度（给了 timeout 也不保证），
+ *     只靠 rIC 的话快照会一直不落盘。先到先跑，用 once 去重。
  */
-function snapshotWork(): void {
+function idleRun(fn: () => void, timeout = 700): void {
+  let done = false
+  const once = (): void => {
+    if (done) return
+    done = true
+    fn()
+  }
+  const ric = (window as unknown as {
+    requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number
+  }).requestIdleCallback
+  if (typeof ric === 'function') ric(once, { timeout })
+  window.setTimeout(once, timeout + 200)
+}
+
+/** 打脏：排一次空闲快照 + 去抖一次右栏对账 */
+function markStreamDirty(): void {
+  if (snapMute) return
+  snapDirty = true
+  if (!snapQueued) {
+    snapQueued = true
+    idleRun(() => {
+      snapQueued = false
+      if (!snapDirty) return
+      snapDirty = false
+      snapshotWork()
+    })
+  }
+  /* 右栏产物清单的来源就是对话区里那批 .acard：变化之后 260ms 对一次，
+     比跟着固定节拍无脑扫三遍省得多 */
+  if (!railTimer) {
+    railTimer = window.setTimeout(() => {
+      railTimer = 0
+      core.railSync()
+    }, 260)
+  }
+}
+
+/** 换台贴快照期间别把自己贴进去的内容再存一遍 */
+function muteSnapshot(fn: () => void): void {
+  snapMute += 1
+  try {
+    fn()
+  } finally {
+    window.setTimeout(() => {
+      snapMute = Math.max(0, snapMute - 1)
+    }, 150)
+  }
+}
+
+function bindStreamObserver(): void {
+  const slot = document.getElementById('stream-in')
+  if (!slot || streamObs) return
+  streamObs = new MutationObserver(() => markStreamDirty())
+  /* characterData 也要：流式正文是往同一个文本节点里追加的，只开 childList 会漏 */
+  streamObs.observe(slot, { childList: true, subtree: true, characterData: true })
+}
+
+/**
+ * 对话快照对账：把前台任务的对话区 HTML 存一次（内容没变就跳过）。
+ *
+ * rail 为真时顺带做一次右栏对账 —— 只给保底节拍用。变化驱动的那一路
+ * 由 markStreamDirty() 里的去抖单独调 railSync，不走这里。
+ */
+function snapshotWork(rail = false): void {
   const id = workCurrentId.value
   if (!id || core.state.view !== 'work') return
+  /* 只给**真正挂着**的那条存快照。不守这一条的话，选中已换、换台未落地时读到的
+     是一个空容器，空串会被写进快照，那条任务的对话就再也贴不回来了。 */
+  if (core.workMountedId() !== id) return
   const el = core.workHostEl()
   if (!el) return
   saveStream(id, el.innerHTML)
@@ -719,9 +818,9 @@ function snapshotWork(): void {
      不单独存的话，刷新 / 切任务回来右栏会空掉，用户以为闸门丢了。 */
   const rg = document.getElementById('rail-gate-list')
   saveRail(id, rg ? rg.innerHTML : '')
-  /* 右栏产物清单是对账出来的（来源是对话区里的 .arts .acard），
-     顺手在这里对一次 —— 它与上面这条 1.5 秒的节拍天然同频。 */
-  core.railSync()
+  /* 右栏产物清单是对账出来的（来源是对话区里的 .arts .acard）——
+     保底节拍这一趟顺手对一次，覆盖 observer 可能漏掉的变化。 */
+  if (rail) core.railSync()
 }
 
 /**
@@ -741,7 +840,12 @@ function applyRoute(path: string): void {
     const t = currentTask()
     if (t) {
       selectTask(t.id)
-      if (core.workSessionResume(t)) return
+      /* 贴快照自己会改对话区，别把它当成新内容再存一遍 */
+      let ok = false
+      muteSnapshot(() => {
+        ok = core.workSessionResume(t)
+      })
+      if (ok) return
     }
     void router.replace('/')
     return
@@ -827,9 +931,12 @@ watch(workTasks, () => {
   refreshNav()
 })
 
-/** 页面临走前把还没推上去的任务推一次（切标签页、关页面都算） */
+/** 页面临走前把还没落盘的快照与还没推上去的任务各推一次（切标签页、关页面都算） */
 function flushOnHide(): void {
-  if (document.visibilityState === 'hidden') void flushRemote()
+  if (document.visibilityState !== 'hidden') return
+  /* 快照改成脏标驱动之后，静止 8 秒内的变化只躺在内存里 —— 切走这一下必须补存 */
+  snapshotWork()
+  void flushRemote()
 }
 
 onMounted(async () => {
@@ -880,7 +987,10 @@ onMounted(async () => {
   // 任务仓的三条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
   // ③ 任务正文推后端（10s —— 对话快照几十 KB，不跟着 1.5 秒的节拍推）
   refreshNav()
-  snapTimer = window.setInterval(snapshotWork, 1500)
+  bindStreamObserver()
+  /* 保底节拍 8 秒（2026-10-23：原 1.5 秒，改为脏标驱动后只留兜底）。
+     覆盖 observer 看不见的那几类变化：属性类改动、iframe 内部、外溢到别处的节点。 */
+  snapTimer = window.setInterval(() => snapshotWork(true), 8000)
   tickTimer = window.setInterval(() => {
     nowTick.value = Date.now()
   }, 15000)
@@ -897,6 +1007,10 @@ onUnmounted(() => {
   snapTimer = null
   tickTimer = null
   pushTimer = null
+  streamObs?.disconnect()
+  streamObs = null
+  if (railTimer) window.clearTimeout(railTimer)
+  railTimer = 0
   document.removeEventListener('visibilitychange', flushOnHide)
   /* 临走再推一次：切路由 / 关页面时不该把最后几句话丢在本地 */
   void flushRemote()

@@ -161,6 +161,9 @@ export function reset(): void {
   state.generation += 1
   state.controller?.abort()
   state.controller = null
+  /* 重新开始一道题 = 这套产物要重做：这一题的档位缓存必须作废，
+     否则下一次 reuse 会把刚被作废的旧动画又贴回来（2026-10-23） */
+  if (state.current?.caseId) animCache.delete(state.current.caseId)
   state.status = 'idle'
   state.anims = []
   state.failure = ''
@@ -262,6 +265,7 @@ export function start(ref: CaseRef): Promise<void> {
         if (state.anims.length) {
           state.status = 'done'
           state.failure = ''
+          cachePut(ref.caseId, state.anims)
         } else if (state.firedAt && Date.now() - state.firedAt > 3 * 60 * 1000) {
           state.status = 'failed'
           state.failure = state.failure || '动画流水线走到了验收，但没有产出任何动画档位'
@@ -273,6 +277,7 @@ export function start(ref: CaseRef): Promise<void> {
       /* 会话里已经有动画产物（重进工作台 / 上一轮跑过）→ 直接接回，不再发 run */
       if (!fired && state.anims.length) {
         state.status = 'done'
+        cachePut(ref.caseId, state.anims)
         notify()
         return
       }
@@ -379,7 +384,21 @@ export function start(ref: CaseRef): Promise<void> {
  * 会话里没有动画产物（或后端不可用）返回 false，由调用方决定是否重跑。
  */
 export async function reuse(ref: CaseRef): Promise<boolean> {
-  if (state.status === 'running') return false
+  /* 同一道题正在跑（切走又切回来）：面板该原样续着画，不能当成「没有产物」
+     返回 false —— 那会让调用方把 ANIM_REAL_ON 落成假、右栏演示退回空态（2026-10-23） */
+  if (state.status === 'running') return state.current?.caseId === ref.caseId
+  /* 缓存命中：先把档位贴回来，再在后台对一次产物树。
+     切走再切回不该重新下载几 MB 的动画文档（每一档都是一个完整 HTML）。 */
+  const hit = animCache.get(ref.caseId)
+  if (hit && hit.length) {
+    state.current = ref
+    state.anims = hit
+    state.status = 'done'
+    state.failure = ''
+    notify()
+    refreshInBackground(ref)
+    return true
+  }
   try {
     const threadId = threadIdOf(ref.caseId)
     const { anims } = await collectAnimations(threadId)
@@ -388,9 +407,67 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
     state.anims = anims
     state.status = 'done'
     state.failure = ''
+    cachePut(ref.caseId, anims)
     notify()
     return true
   } catch {
     return false
   }
+}
+
+/* ── 档位缓存（2026-10-23）─────────────────────────────────────────────────
+   一档动画就是一个完整 HTML（几十 KB ~ 几百 KB）。切到别条任务再切回来时，
+   reuse() 原本要重拉一次产物树 + 每档正文 —— 那几秒里右栏是空的，
+   用户看到的就是「切回来动画没了、等一会儿又出来」。
+
+   只留最近 3 道题：留多了等于把十几 MB 的文档一直压在内存里。
+   blob URL 不在这里缓存 —— 从 html 重建 createObjectURL 是一次内存操作，
+   而握着 URL 更危险（revoke 之后就是失效地址）。 */
+
+const animCache = new Map<string, RealAnimation[]>()
+const ANIM_CACHE_MAX = 3
+
+function cachePut(caseId: string, list: RealAnimation[]): void {
+  if (!caseId || !list.length) return
+  animCache.delete(caseId)
+  animCache.set(caseId, list)
+  while (animCache.size > ANIM_CACHE_MAX) {
+    const first = animCache.keys().next().value
+    if (first === undefined) break
+    animCache.delete(first)
+  }
+}
+
+/** 后台对一次产物树：命中缓存先贴旧的那一份，新落盘的档位再补进来 */
+function refreshInBackground(ref: CaseRef): void {
+  const threadId = threadIdOf(ref.caseId)
+  void (async () => {
+    try {
+      const { anims } = await collectAnimations(threadId)
+      if (!anims.length) {
+        /* 会话里已经没有动画产物了（任务被删 / 重新生成过）：卡片被清掉之后
+           不能还拿着缓存硬撑，那样用户会看到「删掉的任务动画又回来了」 */
+        if (state.current?.caseId === ref.caseId && state.anims.length) {
+          state.anims = []
+          state.status = 'idle'
+          notify()
+        }
+        animCache.delete(ref.caseId)
+        return
+      }
+      /* 对账期间用户可能又切走了：只认「还是这道题」 */
+      if (state.current?.caseId !== ref.caseId) return
+      state.anims = anims
+      state.status = 'done'
+      cachePut(ref.caseId, anims)
+      notify()
+    } catch {
+      /* 后台对账失败不影响已经贴回来的那一份 */
+    }
+  })()
+}
+
+/** 删任务 / 清会话时把这道题的档位缓存一起丢掉（同一题面会算出同一个 caseId） */
+export function forget(caseId: string): void {
+  if (caseId) animCache.delete(caseId)
 }

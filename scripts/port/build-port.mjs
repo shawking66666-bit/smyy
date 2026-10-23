@@ -1022,14 +1022,49 @@ needUnique(core, ARTIFACT_VIEW_ANCHOR, 'openArt()')
 core = core.replace(
   ARTIFACT_VIEW_ANCHOR,
   `/* ~接入改动（2026-10-09）：通用文本抽屉 —— 产物卡点开走这里。\n` +
-    `   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。 */\n` +
-    `export function openArtifactView(title,sub,html){\n` +
+    `   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。\n` +
+    `   2026-10-23：抽屉里补「下载」—— 懒建按钮，只给有真实文件路径的预览。 */\n` +
+    `var ART_VIEW_PATH='';\n` +
+    `function artDlBtn(create){\n` +
+    `  var dh=document.querySelector('#drawer .dh'); if(!dh) return null;\n` +
+    `  var b=dh.querySelector('.art-dl');\n` +
+    `  if(b) return b;\n` +
+    `  if(!create) return null;\n` +
+    `  b=document.createElement('button');\n` +
+    `  b.type='button'; b.className='btn-ghost art-dl';\n` +
+    `  b.textContent='下载'; b.title='下载这个文件到本地';\n` +
+    `  b.style.display='none'; b.style.fontSize='12.5px';\n` +
+    `  b.style.padding='4px 10px'; b.style.borderRadius='8px';\n` +
+    `  b.addEventListener('click',function(){ downloadArtifactView(); });\n` +
+    `  var close=dh.lastElementChild;\n` +
+    `  if(close) dh.insertBefore(b,close); else dh.appendChild(b);\n` +
+    `  return b;\n` +
+    `}\n` +
+    `export function downloadArtifactView(){\n` +
+    `  var p=ART_VIEW_PATH;\n` +
+    `  if(!p){ toast('这个预览没有对应的文件，不能下载',IC_WARN); return; }\n` +
+    `  var H=getAnalysisHooks();\n` +
+    `  if(!H||!H.artifactDownload){ toast('当前没有可下载的产物通道',IC_WARN); return; }\n` +
+    `  var b=artDlBtn(false);\n` +
+    `  if(b){ b.disabled=true; b.textContent='下载中'; }\n` +
+    `  H.artifactDownload(p).then(function(err){\n` +
+    `    if(b){ b.disabled=false; b.textContent='下载'; }\n` +
+    `    if(err) toast('下载失败：'+err,IC_WARN);\n` +
+    `  }).catch(function(e){\n` +
+    `    if(b){ b.disabled=false; b.textContent='下载'; }\n` +
+    `    toast('下载失败：'+((e&&e.message)?e.message:e),IC_WARN);\n` +
+    `  });\n` +
+    `}\n` +
+    `export function openArtifactView(title,sub,html,path){\n` +
     `  state.drawerOpen=true; state.drawerType='artifact';\n` +
     `  var d=$('drawer'); if(!d) return;\n` +
     `  d.classList.add('on'); d.classList.remove('wide');\n` +
     `  var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';\n` +
     `  var b=$('drawer-body'); if(b) b.innerHTML=html||'';\n` +
     `  var c=$('btn-drawer-close'); if(c) c.style.display='';\n` +
+    `  ART_VIEW_PATH=path||'';\n` +
+    `  var dl=artDlBtn(true);\n` +
+    `  if(dl){ dl.disabled=false; dl.textContent='下载'; dl.style.display=ART_VIEW_PATH?'':'none'; }\n` +
     `}\n` +
     ARTIFACT_VIEW_ANCHOR,
 )
@@ -1668,7 +1703,7 @@ import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/
 
 const DRAWER_OPEN_ANCHOR = `  state.drawerOpen=true; state.drawerType=type;\n  var d=$('drawer');\n  d.classList.add('on');`
 needUnique(core, DRAWER_OPEN_ANCHOR, 'openDrawer() 的开抽屉落点')
-core = core.replace(DRAWER_OPEN_ANCHOR, `  railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */\n` + DRAWER_OPEN_ANCHOR)
+core = core.replace(DRAWER_OPEN_ANCHOR, `  railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */\n` + `  ART_VIEW_PATH='';   /* 内置档位抽屉没有单一文件可下载 */\n  var dl0=artDlBtn(false); if(dl0) dl0.style.display='none';\n` + DRAWER_OPEN_ANCHOR)
 
 const DRAWER_ART_ANCHOR = `  state.drawerOpen=true; state.drawerType='artifact';\n`
 needUnique(core, DRAWER_ART_ANCHOR, 'openArtifactView() 的开抽屉落点')
@@ -1676,7 +1711,7 @@ core = core.replace(DRAWER_ART_ANCHOR, DRAWER_ART_ANCHOR + `  railArtView(true);
 
 const DRAWER_CLOSE_ANCHOR = `  $('drawer').classList.remove('on','wide');`
 needUnique(core, DRAWER_CLOSE_ANCHOR, 'closeDrawer() 的收抽屉落点')
-core = core.replace(DRAWER_CLOSE_ANCHOR, DRAWER_CLOSE_ANCHOR + `\n  railArtView(false);   /* ~接入改动：右栏回到产物清单 */`)
+core = core.replace(DRAWER_CLOSE_ANCHOR, DRAWER_CLOSE_ANCHOR + `\n  railArtView(false);   /* ~接入改动：右栏回到产物清单 */` + `\n  ART_VIEW_PATH='';   /* 关抽屉就摘掉下载目标 */\n  var dlClose=artDlBtn(false); if(dlClose) dlClose.style.display='none';`)
 console.log('✅ 工作台右栏已接入（闸门改道右栏 4 处 + 抽屉与右栏产物区联动 3 处）')
 
 const bridge = `
@@ -1937,7 +1972,7 @@ function bindArtifactCard(box,H,caseId){
     if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
     var p=t.getAttribute('data-path'); if(!p) return;
     H.artifactPreview(p,box,caseId).then(function(r){
-      if(r) openArtifactView(r.title,r.sub,r.html);
+      if(r) openArtifactView(r.title,r.sub,r.html,r.path||p);
     }).catch(function(){});
   });
 }
@@ -3379,6 +3414,14 @@ function workHost(){
 /** 给页面外壳用：当前任务的对话区容器（沙箱快照 / 离开前快照要读写的那个） */
 function workHostEl(){ var el=workHost(); return el||$('stream-in'); }
 
+/**
+ * 当前**真正挂在链路上**的那条任务（不是任务仓里选中的那条）。
+ *
+ * 外壳的「要不要换台」必须按它判断：用题面比较的话，同一道题开两次（题面完全相同）
+ * 点左栏就只会换高亮、不换对话区。
+ */
+function workMountedId(){ return WORK_HOST_ID||''; }
+
 /** 任务被移除时把它的容器也丢掉，别把 DOM 攒在内存里 */
 function workSessionDrop(key){
   if(!key) return;
@@ -3438,21 +3481,77 @@ function workSessionResume(t){
   /* ~接入改动（2026-10-12）：右栏闸门区也按任务贴回 —— 闸门现在只活在右栏，
      它不在 t.stream 里，不单独恢复的话刷新/切任务回来右栏会空掉。 */
   railGateLoad(t.id,t.rail);
-  workChromeSync();
 
-  /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果与四问深挖摘掉，
-     否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
-     既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
-  var H=getAnalysisHooks();
-  if(H){
-    if(H.resetRuns) H.resetRuns();
-    var ref=analysisRef(state.workTitle,!!t.fromDetail);
-    if(ref&&H.reuse) H.reuse(ref);
-  }
-
+  /* ── 第一段：视觉先到位（2026-10-23 分两段）──────────────────────────────
+     换台真正必需的只有三件事：容器切过去、骨架补上、视图落下来。三件都便宜。
+     原先把「右栏对账（railSync 三次全量 DOM 扫描）+ 两条单例通道的 reuse
+     （1+4~6 次请求）」也塞在这一段里同步做，于是点一下左栏要等这一整套跑完
+     才看得见画面 —— 那正是「切任务卡一下」的来源。 */
+  workChromeSkeleton();
   go('work');
   scrollBottom();
+
+  /* ── 第二段：资产恢复推到下一帧 ──────────────────────────────────────── */
+  resumeAssetsSoon(t);
   return true;
+}
+
+/**
+ * 换台的第二段：右栏对账 + 把两条单例通道换成**本条任务**的。
+ *
+ * 为什么必须放到下一帧：这一段是纯恢复性质（对话区已经贴好了，用户看得见东西），
+ * 但它很贵 —— railSync 全量扫三遍 DOM、分析 reuse 打 1 次树 + 4~6 次内容请求、
+ * 动画 reuse 再打 1 次。同步做等于把首帧时间拉长到这些请求排队之后。
+ * 双 rAF：第一帧把 DOM 变化提交并画出去，回调落在同一帧绘制之后。
+ *
+ * 守一条：跑之前再看一次「前台还是不是这条」。16~30ms 里用户又点走的话，
+ * 这份恢复就是给一条已经不在前台的对话做的 —— 白白覆盖当前那条的通道状态。
+ */
+function resumeAssetsSoon(t){
+  var run=function(){
+    if(WORK_HOST_ID!==t.id) return;
+    railSync();
+
+    /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果摘掉，
+       否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
+       既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
+    var H=getAnalysisHooks();
+    if(H){
+      if(H.resetRuns) H.resetRuns();
+      var ref=analysisRef(state.workTitle,!!t.fromDetail);
+      /* 2026-10-23：右栏产物面板得自己长回来。artifactCardBoot 原来只在分析 run
+         收尾时被调过，走恢复这条路没人建卡 —— 盘上明明有产物，右栏却一直空着
+         （刷新后用户以为产物丢了）。这里补一次挂载 + 拉树，幂等。 */
+      if(ref) artifactCardBoot(ref.caseId);
+      if(ref&&H.reuse) H.reuse(ref);
+    }
+
+    /* ~接入改动（2026-10-13）：动画通道同为模块级单例，同一个道理 —— 通道里挂着的
+       若是**另一道题**的会话，摘掉并接回这一条的既有产物（右栏「演示」面板跟着换）；
+       就是本题（含后台还在跑）则不动，面板原样续着画。 */
+    var A2=getAnimationHooks();
+    if(A2&&A2.reuse){
+      var aref=analysisRef(state.workTitle,!!t.fromDetail);
+      var acur=A2.currentCase?A2.currentCase():null;
+      if(aref&&(!acur||acur.caseId!==aref.caseId)){
+        if(A2.reset) A2.reset();
+        animRealRevoke();
+        ANIM_REAL_ON=false;
+        animRailReset();
+        A2.reuse(aref).then(function(ok){
+          if(ok){ ANIM_REAL_ON=true; ANIM_REAL_TRIED=true; animRealRegister(); animRailRender(); }
+        });
+      }else{
+        if(A2.status&&A2.status()!=='idle') ANIM_REAL_ON=true;
+        animRailRender();
+      }
+    }
+  };
+  if(typeof requestAnimationFrame==='function'){
+    requestAnimationFrame(function(){ requestAnimationFrame(run); });
+  }else{
+    setTimeout(run,16);
+  }
 }
 
 /** 把原型那一整套全局函数还原到 window。
@@ -3818,16 +3917,21 @@ function railSync(){ railBind(); railArtSync(); }
  *   · 附件条按当前暂存清单重画：没有待上传的文件时它就是空节点，与 startWork 同口径
  *     （刷新后暂存区本来就是空的 —— 那些文件早已在会话里，不是被删了）。
  */
-function workChromeSync(){
+/** 只补骨架（进度条 + 附件条）—— 换台首帧用，不做右栏对账（2026-10-23） */
+function workChromeSkeleton(){
   renderSteps(Math.max(0,Math.min(STEPS.length-1,curStep)));
   attachStripRender('work');
+}
+
+function workChromeSync(){
+  workChromeSkeleton();
   railSync();
 }
 
 /* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
    下面这几个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
    不该再手写一套 DOM 恢复逻辑（那会和这里的容器分桶规则打架）。 */
-export { workSessionResume, workHostEl, workSessionDrop, workChromeSync, railSync }
+export { workSessionResume, workHostEl, workMountedId, workSessionDrop, workChromeSync, railSync }
 `
 /* ── A5：语法自检 ────────────────────────────────────────────────────────
    core.ts 是生成物，**一个括号不配平就是整页白屏**。前面那些断言看不出语法错
@@ -4353,9 +4457,18 @@ function toastTip(msg: string, icon?: string): void {
 function openWorkTask(id?: string): void {
   const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
   if (!t) return
+  /* 换台前先把**旧**那条存一次：快照改成脏标驱动之后，最后几百毫秒的消息
+     可能还没落盘（同页切走内容在容器里不丢，但用户随后刷新就丢了）。 */
+  if (workCurrentId.value && core.workMountedId() === workCurrentId.value) snapshotWork()
   selectTask(t.id)
-  if (core.state.view === 'work' && core.state.workTitle === t.title) return
-  core.workSessionResume(t)
+  /* 判据是**挂载中的任务 id**，不是题面：同一道题开两次题面完全相同，
+     按题面比会直接 return，左栏高亮换了、对话区还停在上一条。 */
+  if (core.state.view === 'work' && core.workMountedId() === t.id) return
+  /* 换台自己会改动对话区（摘旧容器 / 贴快照）—— 那一下的变化不该被当成
+     「对话有新内容」再序列化一次，用抑制窗口圈起来 */
+  muteSnapshot(() => {
+    core.workSessionResume(t)
+  })
 }
 
 /**
@@ -4478,16 +4591,103 @@ async function dropWorkTask(id: string): Promise<void> {
   else if (core.state.view === 'work') core.go('home')
 }
 
+/* ── 脏标驱动：对话区变了才存快照（2026-10-23 改口径）────────────────────────
+
+   原来是 1.5 秒一次无条件全量对账，三笔开销一直挂在整个会话上：
+     ① el.innerHTML —— 整棵子树的字符串化，长对话一次几十 KB；
+     ② saveStream() —— 内部还要 persist() 把**全部任务**序列化进 localStorage；
+     ③ core.railSync() —— 三次全量 DOM 扫描（绑定 / 产物清单 / 闸门记录重建）。
+   对话静止的时候这三件事也照跑，长会话下就是持续掉帧 + 持续写盘。
+
+   现在的主驱动是 #stream-in 的 MutationObserver（对话区一切变化都在它下面，
+   包括按任务分桶的那些容器）：变化只打个脏标，空闲（requestIdleCallback）才序列化。
+   另有保底节拍 8 秒，兜 observer 看不见的变化（属性类改动、iframe 内部、外溢节点）。 */
+
+/** 有未落盘的对话变化 */
+let snapDirty = false
+/** 已排了一次空闲回调（每次 DOM 变化都排一个会把空闲队列塞满） */
+let snapQueued = false
+/** 右栏对账的去抖句柄 */
+let railTimer = 0
+/** 抑制窗口：换台贴快照时自己造成的变化，不必立刻再序列化一遍 */
+let snapMute = 0
+let streamObs: MutationObserver | null = null
+
 /**
- * 对话快照对账：每 1.5 秒把前台任务的对话区 HTML 存一次（内容没变就跳过）。
- *
- * 为什么是轮询而不是让 core 回调：往对话区写东西的地方有十几处
- * （pushMsg / thinking / analysisBoot / 各条真实通道 / 沙箱回执），逐个挂钩子
- * 既散又容易漏；而这条链路本来就有 700ms 的进度轮询，对账式读取与它同一口径。
+ * 空闲时跑。两条腿都得有：
+ *   · requestIdleCallback —— 正常前台页面上不抢渲染时间；
+ *   · 定时器兜底 —— 页面在后台 / 无头浏览器里 rIC 可能长期不调度（给了 timeout 也不保证），
+ *     只靠 rIC 的话快照会一直不落盘。先到先跑，用 once 去重。
  */
-function snapshotWork(): void {
+function idleRun(fn: () => void, timeout = 700): void {
+  let done = false
+  const once = (): void => {
+    if (done) return
+    done = true
+    fn()
+  }
+  const ric = (window as unknown as {
+    requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number
+  }).requestIdleCallback
+  if (typeof ric === 'function') ric(once, { timeout })
+  window.setTimeout(once, timeout + 200)
+}
+
+/** 打脏：排一次空闲快照 + 去抖一次右栏对账 */
+function markStreamDirty(): void {
+  if (snapMute) return
+  snapDirty = true
+  if (!snapQueued) {
+    snapQueued = true
+    idleRun(() => {
+      snapQueued = false
+      if (!snapDirty) return
+      snapDirty = false
+      snapshotWork()
+    })
+  }
+  /* 右栏产物清单的来源就是对话区里那批 .acard：变化之后 260ms 对一次，
+     比跟着固定节拍无脑扫三遍省得多 */
+  if (!railTimer) {
+    railTimer = window.setTimeout(() => {
+      railTimer = 0
+      core.railSync()
+    }, 260)
+  }
+}
+
+/** 换台贴快照期间别把自己贴进去的内容再存一遍 */
+function muteSnapshot(fn: () => void): void {
+  snapMute += 1
+  try {
+    fn()
+  } finally {
+    window.setTimeout(() => {
+      snapMute = Math.max(0, snapMute - 1)
+    }, 150)
+  }
+}
+
+function bindStreamObserver(): void {
+  const slot = document.getElementById('stream-in')
+  if (!slot || streamObs) return
+  streamObs = new MutationObserver(() => markStreamDirty())
+  /* characterData 也要：流式正文是往同一个文本节点里追加的，只开 childList 会漏 */
+  streamObs.observe(slot, { childList: true, subtree: true, characterData: true })
+}
+
+/**
+ * 对话快照对账：把前台任务的对话区 HTML 存一次（内容没变就跳过）。
+ *
+ * rail 为真时顺带做一次右栏对账 —— 只给保底节拍用。变化驱动的那一路
+ * 由 markStreamDirty() 里的去抖单独调 railSync，不走这里。
+ */
+function snapshotWork(rail = false): void {
   const id = workCurrentId.value
   if (!id || core.state.view !== 'work') return
+  /* 只给**真正挂着**的那条存快照。不守这一条的话，选中已换、换台未落地时读到的
+     是一个空容器，空串会被写进快照，那条任务的对话就再也贴不回来了。 */
+  if (core.workMountedId() !== id) return
   const el = core.workHostEl()
   if (!el) return
   saveStream(id, el.innerHTML)
@@ -4500,9 +4700,9 @@ function snapshotWork(): void {
      不单独存的话，刷新 / 切任务回来右栏会空掉，用户以为闸门丢了。 */
   const rg = document.getElementById('rail-gate-list')
   saveRail(id, rg ? rg.innerHTML : '')
-  /* 右栏产物清单是对账出来的（来源是对话区里的 .arts .acard），
-     顺手在这里对一次 —— 它与上面这条 1.5 秒的节拍天然同频。 */
-  core.railSync()
+  /* 右栏产物清单是对账出来的（来源是对话区里的 .arts .acard）——
+     保底节拍这一趟顺手对一次，覆盖 observer 可能漏掉的变化。 */
+  if (rail) core.railSync()
 }
 
 /**
@@ -4522,7 +4722,12 @@ function applyRoute(path: string): void {
     const t = currentTask()
     if (t) {
       selectTask(t.id)
-      if (core.workSessionResume(t)) return
+      /* 贴快照自己会改对话区，别把它当成新内容再存一遍 */
+      let ok = false
+      muteSnapshot(() => {
+        ok = core.workSessionResume(t)
+      })
+      if (ok) return
     }
     void router.replace('/')
     return
@@ -4603,9 +4808,12 @@ watch(workTasks, () => {
   refreshNav()
 })
 
-/** 页面临走前把还没推上去的任务推一次（切标签页、关页面都算） */
+/** 页面临走前把还没落盘的快照与还没推上去的任务各推一次（切标签页、关页面都算） */
 function flushOnHide(): void {
-  if (document.visibilityState === 'hidden') void flushRemote()
+  if (document.visibilityState !== 'hidden') return
+  /* 快照改成脏标驱动之后，静止 8 秒内的变化只躺在内存里 —— 切走这一下必须补存 */
+  snapshotWork()
+  void flushRemote()
 }
 
 onMounted(async () => {
@@ -4644,10 +4852,13 @@ onMounted(async () => {
     deliverSandboxReceipt()
   }
 
-  // 任务仓的三条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
-  // ③ 任务正文推后端（10s —— 对话快照几十 KB，不跟着 1.5 秒的节拍推）
+  // 任务仓的三条对账：① 对话快照（脏标驱动 + 8s 兜底）② 界面时钟（15s，让「进行中」自己灭）
+  // ③ 任务正文推后端（10s —— 对话快照几十 KB，不跟着快照节拍推）
   refreshNav()
-  snapTimer = window.setInterval(snapshotWork, 1500)
+  bindStreamObserver()
+  /* 保底节拍 8 秒（2026-10-23：原 1.5 秒，改为脏标驱动后只留兜底）。
+     覆盖 observer 看不见的那几类变化：属性类改动、iframe 内部、外溢到别处的节点。 */
+  snapTimer = window.setInterval(() => snapshotWork(true), 8000)
   tickTimer = window.setInterval(() => {
     nowTick.value = Date.now()
   }, 15000)
@@ -4664,6 +4875,10 @@ onUnmounted(() => {
   snapTimer = null
   tickTimer = null
   pushTimer = null
+  streamObs?.disconnect()
+  streamObs = null
+  if (railTimer) window.clearTimeout(railTimer)
+  railTimer = 0
   document.removeEventListener('visibilitychange', flushOnHide)
   /* 临走再推一次：切路由 / 关页面时不该把最后几句话丢在本地 */
   void flushRemote()

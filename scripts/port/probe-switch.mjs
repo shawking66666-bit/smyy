@@ -176,6 +176,18 @@ const clickRow = (kw) => `(() => {
   return -1
 })()`
 
+/** 点**另一条**同名任务（同题面开两次时，按关键词点会永远点到同一条） */
+const clickRowOther = (kw) => `(() => {
+  const rows = [...document.querySelectorAll('.wside .ws-row')]
+  const cur = rows.findIndex((r) => r.classList.contains('on'))
+  for (let j = 0; j < rows.length; j++) {
+    if (j === cur) continue
+    const n = (rows[j].querySelector('.ws-name') || {}).textContent || ''
+    if (n.includes(${JSON.stringify(kw)})) { rows[j].click(); return j }
+  }
+  return -1
+})()`
+
 const chrome = launch()
 let shotDir = ''
 try {
@@ -315,6 +327,30 @@ try {
   } else {
     check('E 第一条还没长出折叠条，跳过展开态用例', true, `folds=${d.folds}`)
   }
+
+  /* ── 同题面两条任务（2026-10-23 用户报「切不过去」）──────────────────
+     判据必须是**任务 id**：按题面比的话，同一道题开两次会直接 return，
+     左栏高亮换了、对话区还停在上一条。 */
+  await evaluate(cdp, `document.getElementById('nv-home').click(); 1`)
+  await sleep(1400)
+  await writeAndStart(PROBLEM_A)
+  await sleep(6000)
+  const dup = await evaluate(cdp, SNAP)
+  check(
+    'G 同题面再开一条，拿到独立容器',
+    !!dup.hostId && dup.hostId !== idA,
+    `旧 ${idA} vs 新 ${dup.hostId}`,
+  )
+  const dupId = dup.hostId
+  await evaluate(cdp, clickRowOther('工厂'))
+  await sleep(1500)
+  const back = await evaluate(cdp, SNAP)
+  check('G 点另一条同名任务，确实换台到它', back.hostId === idA, `期望 ${idA} 实得 ${back.hostId}`)
+  await evaluate(cdp, clickRowOther('工厂'))
+  await sleep(1500)
+  const again = await evaluate(cdp, SNAP)
+  check('G 再点回来，换回新那条', again.hostId === dupId, `期望 ${dupId} 实得 ${again.hostId}`)
+  check('G 两条同题面任务的内容互不覆盖', again.hostLen > 0, `len=${again.hostLen}`)
 
   await shot('04-final')
   const errs = pageErrors(cdp)
