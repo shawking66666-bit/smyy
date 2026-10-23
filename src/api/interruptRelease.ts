@@ -31,19 +31,32 @@ const RELEASE_TIMEOUT_MS = 20_000
 const CANCELLED_PAYLOAD = { approved: false }
 
 /**
- * 后端「线程上还有未决中断」的那句报错 —— **三种形状**都要认：
+ * 后端「线程上还有未决中断」的那句报错 —— **四种形状**都要认：
  *
  * | 形状 | 什么时候出现 |
  * |---|---|
  * | `Thread has unresolved interrupts; RunAgentInput.resume must address all of them` | 不带 resume 的裸 run |
  * | `resume does not match any open interrupt` | resume 里带了线程上不存在的 id |
  * | `RunAgentInput.resume must cover all open interrupts. missing=[…], unknown=[]` | **resume 少了几条**（2026-10-14 实测：跨账号操作时前端只凑出 1 条，就是这一句） |
+ * | `Invalid tool result IDs: [X]. Expected: [Y]` | **resume 答了陈旧 id**（卡片上的 id 与线程当前 tool_call 不在同一次挂起） |
  *
  * ⚠ 第三种（带 `missing=` 列表的）曾是漏网之鱼 —— 前两种的正则都认不出它，
  * 于是「失败后顺手清一次未决中断」的兜底从来不触发，用户被彻底卡死。
+ *
+ * ⚠ 第四种来自 `io.agentscope.core.ReActAgent$CallExecution`
+ * 的消息配对校验，**不是** resume 契约层：框架拿 interruptId 里的 toolCallId 拼
+ * tool_result，与线程 pending 的 tool_call 比不相等就报这句。前三种正则同样认不出。
+ * 它比第三种更可救：报错里直接给出线程**正在等**的 `Expected: [Y]`。
  */
 export function isUnresolvedInterruptsError(text: string): boolean {
-  return /unresolved interrupts|resume does not match|must cover all open interrupts/i.test(text || '')
+  return /unresolved interrupts|resume does not match|must cover all open interrupts|invalid tool result ids/i.test(
+    text || '',
+  )
+}
+
+/** 第四种 */
+function isInvalidToolResultError(text: string): boolean {
+  return /invalid tool result ids/i.test(text || '')
 }
 
 /** 给用户看的中文说法 —— 英文原文对用户没有可操作性 */
@@ -52,9 +65,20 @@ export const UNRESOLVED_HINT =
   '右栏「闸门」里若还有卡片，先把它提交或取消；已经没有了就直接把这一句再发一次 —— 站点会自动把这条残留作废。' +
   '（刷新页面没用：它挂在后端进程内存里。若重发仍被挡，等 1~2 分钟后端的超时巡检把它回收掉再发。）'
 
+/**
+ * 「卡片 id 陈旧」的提示（见 {@link isUnresolvedInterruptsError} 第四种形状）。
+ *
+ * 与 {@link UNRESOLVED_HINT} 的关键差别：那种情况要用户自己去「取消 / 重发」，
+ * 这种情况提交器已经自动换 id 重试过一轮 —— 所以只在**最终仍失败**时才露出。
+ */
+export const STALE_ID_HINT =
+  '这张确认卡片已经过期：平台把同一次确认重发成了新的 id，按旧 id 提交被拒。' +
+  '站点已自动改用新 id 重试过；若你仍看到这句，请刷新页面后重新填写这张卡片。'
+
 /** 把英文原文换成人话（其余原样带出） */
 export function humanizeFailure(note: string): string {
   if (!note) return note
+  if (isInvalidToolResultError(note)) return STALE_ID_HINT
   if (isUnresolvedInterruptsError(note)) return UNRESOLVED_HINT
   return note
 }
@@ -217,6 +241,56 @@ export function parseMissingInterruptIds(text: string): string[] {
     .filter(Boolean)
 }
 
+/**
+ * 从 `Invalid tool result IDs: [X]. Expected: [Y]` 里取出 **Y** —— 线程当前真正在等的 id。
+ *
+ * 为什么只有它能救这种情况：卡片上的 interruptId 可能是**陈旧**的。平台侧 HITL 重发 /
+ * 唤醒重试会把同一次确认换成一个新的 tool_call id，而新 id 只活在框架进程内存里；
+ * 一旦会话级接口被归属校验挡掉（`degraded`），前端**没有任何接口**能查到它。
+ * 这条报错是唯一不依赖查询权限的入口。
+ */
+export function parseExpectedInterruptIds(text: string): string[] {
+  const hit = /Expected:\s*\[([^\]]*)\]/i.exec(text || '')
+  if (!hit) return []
+  return hit[1]
+    .split(',')
+    .map((s) => s.trim().replace(/^['"]+|['"]+$/g, ''))
+    .filter(Boolean)
+}
+
+/**
+ * 把 `Expected: […]` 里的 id 补齐成 resume 要的形态。
+ *
+ * ⚠ 两者口径不同，别混：
+ *   · 报错来自 `ReActAgent` 的 tool_result 配对校验 ⇒ 给的是**裸 toolCallId**（`call_xxx`）；
+ *   · resume 的 `interruptId` 是**复合** `{replyId}:{toolCallId}`。
+ * 直接把裸 id 塞回去，后端会换一句 `does not match any open interrupt` 继续拒 ——
+ * 所以用旧 id 的 replyId 前缀把它补回去（同一次挂起被重发时 replyId 不变）。
+ */
+function composeExpectedIds(answerId: string, expected: string[]): string[] {
+  const cut = (answerId || '').indexOf(':')
+  const prefix = cut > 0 ? answerId.slice(0, cut) : ''
+  return expected.map((id) => (id.includes(':') || !prefix ? id : `${prefix}:${id}`))
+}
+
+/**
+ * 把「陈旧的中断 id」换成线程正在等的那条（入参已由 {@link composeExpectedIds} 补齐）。
+ *
+ * 只换 toolCallId：先按裸 id 配对（同一 replyId 前缀的常态），配不上且只有一条才直接取。
+ * 多条又对不上时宁可不动 —— 把用户的答案答到另一个确认上比失败更糟。
+ */
+function retargetAnswerId(answerId: string, composed: string[]): string {
+  if (!answerId || !composed.length) return answerId
+  const bareOf = (id: string): string => {
+    const i = id.indexOf(':')
+    return i > 0 ? id.slice(i + 1) : id
+  }
+  const target = bareOf(answerId)
+  const hit = composed.find((c) => bareOf(c) === target)
+  if (hit) return hit
+  return composed.length === 1 ? composed[0] : answerId
+}
+
 /** 一次「覆盖全量」的 resume 提交结果 */
 export interface ResumeAttempt {
   /** 非空 = 最终仍失败，后端错误原文 */
@@ -259,6 +333,8 @@ export async function submitResumeCoveringAll(opts: {
 }): Promise<ResumeAttempt> {
   const { agentId, threadId, runId, answerId, payload, signal, onEvent, onAccepted } = opts
   let extra: string[] = []
+  /** 用户真正要答的那条。可能被「答错 id」的报错改写（见下方 ① 分支） */
+  let answer = (answerId || '').trim()
   let degraded = false
   /** 只报一次「受理」：多轮补发时第一轮就该报出去 */
   let told = false
@@ -280,7 +356,7 @@ export async function submitResumeCoveringAll(opts: {
         threadId,
         runId,
         messages: [],
-        resume: resumeCoveringAll(answerId, [...live, ...extra], payload),
+        resume: resumeCoveringAll(answer, [...live, ...extra], payload),
       },
       signal,
     )
@@ -303,7 +379,20 @@ export async function submitResumeCoveringAll(opts: {
       say() /* 空流也算受理：后端没动静，但也没报错 */
       return { error: '', repaired: round > 0, degraded }
     }
-    /* 只有「resume 集合不匹配」才值得补一次；模型崩 / 权限 / 超时补了也没用 */
+    /* ① 「答了陈旧 id」：卡片上的 interruptId 与线程当前 tool_call 不是同一次挂起
+       （平台重发换了 id，而会话级接口读不到新 id）。报错里直接带着在等的那条 ⇒
+       换 id 后**用原来的答案**重发一次，用户的填写不丢。 */
+    if (round < 2 && isInvalidToolResultError(error)) {
+      const expected = composeExpectedIds(answer, parseExpectedInterruptIds(error))
+      const next = retargetAnswerId(answer, expected)
+      if (next && next !== answer) {
+        answer = next
+        /* 只带框架明确认账的那些：live 里可能全是陈旧 id，带上会被再拒一次 */
+        extra = expected.filter((id) => id !== answer)
+        continue
+      }
+    }
+    /* ② 「少答几条」：从报错里补 missing 重发 */
     const missing = isUnresolvedInterruptsError(error) && round < 2 ? parseMissingInterruptIds(error) : []
     if (!missing.length) {
       held.forEach(onEvent)

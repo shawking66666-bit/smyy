@@ -37,7 +37,23 @@ export interface GateSubmitResult {
   reason: string
 }
 
-export type GateKind = 'text' | 'textarea' | 'number' | 'select' | 'radio-group' | 'checkbox-group'
+export type GateKind =
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'select'
+  | 'radio-group'
+  | 'checkbox-group'
+  /** 选项 + 末尾「其他」自由填写（平台协议里的 other-text）。渲染层要为它多画一个输入框 */
+  | 'other-text'
+
+/**
+ * 「其他」这一项的标记值 —— 渲染层与取值层必须用同一个字面量。
+ *
+ * 为什么不共用常量：`core.ts` 那一段在生成器的模板字符串里，不能 import 本模块。
+ * 故两边各写一份，靠这条注释与单测（`tests/gate-protocol.test.mjs`）锁住。
+ */
+export const OTHER_PICK = '__other__'
 
 export interface GateField {
   key: string
@@ -51,6 +67,11 @@ export interface GateField {
   min?: number
   max?: number
   step?: number
+  /** 文本长度约束（平台字段级校验，提交前拦，省一次往返） */
+  minLength?: number
+  maxLength?: number
+  /** 正则约束（字符串形态；渲染层自己编译，编不过就跳过） */
+  pattern?: string
 }
 
 /** 一张挂起的闸门 —— 渲染层据此画卡片，提交后按 (threadId, runId) 续跑 */
@@ -63,10 +84,10 @@ export interface GateSpec {
   fields: GateField[]
 }
 
-/** 认得的 kind → 站点侧控件。`other-text` 归到单选（「其他」由渲染层补一个输入框） */
+/** 认得的 kind → 站点侧控件。`other-text` 保留原样，由渲染层画「选项 + 其他输入」 */
 const KIND_ALIAS: Record<string, GateKind> = {
   text: 'text',
-  'other-text': 'radio-group',
+  'other-text': 'other-text',
   textarea: 'textarea',
   number: 'number',
   select: 'select',
@@ -99,8 +120,11 @@ function itemField(raw: unknown): GateField | null {
   if (!key) return null
   let kind: GateKind = KIND_ALIAS[String(o.kind ?? '')] ?? 'text'
   const options = Array.isArray(o.options) ? o.options.map((x) => String(x)) : []
-  /* 没有候选的「选择类」控件退化成单行输入 —— 画一个空下拉等于让用户没得选 */
-  if (!options.length && (kind === 'select' || kind === 'radio-group' || kind === 'checkbox-group')) kind = 'text'
+  /* 没有候选的「选择类」控件退化成单行输入 —— 画一个空下拉等于让用户没得选。
+     other-text 同样：连选项都没有就只剩自由填写，没必要再补一个「其他」项。 */
+  if (!options.length && (kind === 'select' || kind === 'radio-group' || kind === 'checkbox-group' || kind === 'other-text')) {
+    kind = 'text'
+  }
   return {
     key,
     label: typeof o.label === 'string' && o.label.trim() ? o.label : key,
@@ -112,6 +136,9 @@ function itemField(raw: unknown): GateField | null {
     min: num(o.min),
     max: num(o.max),
     step: num(o.step),
+    minLength: num(o.minLength),
+    maxLength: num(o.maxLength),
+    pattern: typeof o.pattern === 'string' && o.pattern ? o.pattern : undefined,
   }
 }
 
@@ -148,6 +175,9 @@ function schemaFields(input: Record<string, unknown>): GateField[] {
       min: num(prop.minimum),
       max: num(prop.maximum),
       step: num(prop.multipleOf),
+      minLength: num(prop.minLength),
+      maxLength: num(prop.maxLength),
+      pattern: typeof prop.pattern === 'string' && prop.pattern ? prop.pattern : undefined,
     })
   }
   return out

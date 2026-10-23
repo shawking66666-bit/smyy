@@ -1003,6 +1003,23 @@ pre.code .c-str{color:#9BE0B4}
 .gate-card .gate-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gate-card .gate-note { margin: 8px 0 0; color: var(--ink-3, #57727c); font-size: 11.5px; line-height: 1.6; }
 
+/* other-text（平台协议的「选项 + 其他」）—— 选中「其他」那一项才展开的补充输入框。
+   折叠用 max-height 而不是 display，这样展开/收起都有过渡（和站点其他动效同一节奏）；
+   它故意画在 .gate-field 之外，所以文本输入样式要单独给一份。 */
+.gate-card .gate-other {
+  margin: 0 0 0; max-height: 0; opacity: 0; overflow: hidden;
+  transition: max-height .22s ease, opacity .16s ease, margin-top .22s ease;
+}
+.gate-card .gate-other[data-on="1"] { max-height: 72px; opacity: 1; margin-top: 7px; }
+.gate-card .gate-other input[type=text] {
+  width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--line, #d8e8e8);
+  border-radius: 8px; background: #fff; color: var(--ink, #0b2e36); font-size: 12.5px; font-family: inherit;
+  transition: border-color .15s, box-shadow .15s;
+}
+.gate-card .gate-other input[type=text]:focus {
+  outline: none; border-color: var(--c-primary, #12a594); box-shadow: 0 0 0 2px rgba(18, 165, 148, .15);
+}
+
 
 /* ==================================================================
    开题气泡 —— 「开始演易」这条用户消息里的文件清单（2026-10-12 新增）

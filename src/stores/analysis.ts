@@ -1415,11 +1415,13 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
        才拿得到原文。 */
     void work.then((r) => {
       if (r.error) {
-        liveNoteResume(liveBox, '续跑没成功：' + r.error + (r.degraded ? DEGRADED_HINT : ''))
+        /* 原文只用于判据，露给用户的必须是中文说法（humanizeFailure 覆盖四种报错形状） */
+        const shown = humanizeFailure(r.error)
+        liveNoteResume(liveBox, '续跑没成功：' + shown + (r.degraded ? DEGRADED_HINT : ''))
         liveClose(liveBox)
         leaveAdopted()
         target.status = 'failed'
-        target.failure = r.error + (r.degraded ? DEGRADED_HINT : '')
+        target.failure = shown + (r.degraded ? DEGRADED_HINT : '')
         /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
         if (isUnresolvedInterruptsError(r.error)) {
           void releasePendingInterrupts(AGENT_ID, a.threadId, runId)
@@ -1451,7 +1453,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
     ])
     if (which === 'failed') {
       const r = await work
-      return { ok: false, reason: r.error + (r.degraded ? DEGRADED_HINT : '') }
+      return { ok: false, reason: humanizeFailure(r.error) + (r.degraded ? DEGRADED_HINT : '') }
     }
     if (which === 'timeout') {
       /* 不假装成功：包已经发出去了，但后端连 run 都没起 —— 让用户自己看一眼再决策 */
