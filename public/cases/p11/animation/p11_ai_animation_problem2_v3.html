@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生成式 AI 的取舍 · 问题二 Pareto 前沿求解</title>
+<style>
+  :root{
+    --teal:#0f9d8f; --cyan:#16b8c4; --ink:#1f2a33; --muted:#6b7a86;
+    --line:#e3e9ee; --bg:#f5f8f9; --ok:#1f9d55; --warn:#e08600; --bad:#d23b3b;
+    --front:#0f9d8f; --comp:#ff6b35; --cloud:#b9c6cd; --ideal:#9b6bff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+  .wrap{max-width:1080px;margin:0 auto;padding:22px 18px 48px}
+  header h1{font-size:23px;margin:0 0 2px;background:linear-gradient(90deg,var(--teal),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--muted);font-size:13.5px;margin:0 0 4px}
+  .badge{display:inline-block;background:#eefaf8;color:var(--teal);border:1px solid #cdeae6;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;margin-left:6px}
+  .prob{background:#fff;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:0 10px 10px 0;padding:11px 15px;font-size:13.5px;color:#33424c;margin:12px 0 18px}
+  .body{display:flex;gap:18px;align-items:stretch;flex-wrap:wrap}
+  .plot-card{flex:1 1 540px;min-width:320px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+  .plot-card canvas{width:100%;height:auto;display:block;border-radius:8px}
+  .side{flex:1 1 320px;min-width:300px;display:flex;flex-direction:column;gap:14px}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+  .panel h3{margin:0 0 10px;font-size:15px;color:var(--teal);display:flex;align-items:center;gap:7px}
+  .panel h3 .n{background:var(--teal);color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:0 0 auto}
+  .ctl{margin:14px 0}
+  .ctl label{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:6px}
+  .ctl label .v{color:var(--teal);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--teal);height:22px;cursor:pointer}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:3px}
+  button.regen{width:100%;padding:9px;border:1px solid var(--teal);background:#eefaf8;color:var(--teal);font-weight:600;border-radius:8px;cursor:pointer;font-size:13px}
+  button.regen:hover{background:#dcf3ef}
+  .readout{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+  .ro{background:#f4f8f8;border-radius:8px;padding:8px 10px}
+  .ro .k{font-size:11.5px;color:var(--muted)}
+  .ro .val{font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  .ro .val small{font-size:11px;color:var(--muted);font-weight:500}
+  .tradeoff{margin-top:10px;background:#fff8ec;border-left:3px solid var(--warn);border-radius:0 8px 8px 0;padding:8px 11px;font-size:12.5px;color:#5a4a2a}
+  ol.steps{margin:6px 0 0;padding-left:20px;font-size:13px}
+  ol.steps li{margin:6px 0}
+  .note{font-size:12.5px;color:#33424c}
+  .note b{color:var(--teal)}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  .foot{color:var(--muted);font-size:12px;margin-top:18px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Pareto 前沿：把「不亏」的方案筛出来<span class="badge">可视化演示 · 问题二</span></h1>
+    <p class="sub">求解前沿：用「支配」判据从候选云中筛出非支配方案，构成左下凸包络。</p>
+  </header>
+
+  <div class="prob">
+    <b>问题二：</b>如何在众多候选中挑出「理性方案」？用<b>支配</b>判据——若方案 A 在两个目标上都不差于 B 且至少一项更优，则 A 支配 B、B 可丢弃。所有<b>不被任何方案支配</b>的点连成的曲线，就是 <b>Pareto 前沿</b>，决策只能从这里选。
+  </div>
+
+  <div class="body">
+    <div class="plot-card">
+      <canvas id="cv" width="720" height="540"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--cloud)"></i>候选方案云</span>
+        <span><i style="background:var(--front)"></i>Pareto 前沿（非支配）</span>
+        <span><i style="background:var(--comp)"></i>当前妥协方案</span>
+        <span><i style="background:var(--ideal)"></i>理想点</span>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <h3><span class="n">⚙</span>交互控制</h3>
+        <div class="ctl">
+          <label>偏好权重 λ（看重成本 ↔ 看重等待）<span class="v" id="lamV">0.50</span></label>
+          <input type="range" id="lam" min="0" max="100" value="50">
+          <div class="hint">左=更看重"等待最短"，右=更看重"成本最低"。</div>
+        </div>
+        <div class="ctl">
+          <label>技术水平 T（创新/预算）<span class="v" id="techV">0.30</span></label>
+          <input type="range" id="tech" min="0" max="100" value="30">
+          <div class="hint">提高 T，整条前沿向原点平移 —— 同样的权衡下两项都更优。</div>
+        </div>
+        <button class="regen" id="regen">↻ 重新生成候选方案</button>
+      </div>
+
+      <div class="panel">
+        <h3><span class="n">📊</span>当前方案读数</h3>
+        <div class="readout">
+          <div class="ro"><div class="k">建设成本</div><div class="val" id="roCost">–<small> 万元</small></div></div>
+          <div class="ro"><div class="k">平均等待</div><div class="val" id="roWait">–<small> 分钟</small></div></div>
+          <div class="ro"><div class="k">建站强度 s</div><div class="val" id="roS">–</div></div>
+          <div class="ro"><div class="k">加权目标 g</div><div class="val" id="roG">–<small> 越小越好</small></div></div>
+        </div>
+        <div class="tradeoff" id="tradeoff">拖动 λ，看边际权衡如何变化。</div>
+      </div>
+
+      <div class="panel">
+        <h3><span class="n">?</span>怎么看这个动画</h3>
+        <ol class="steps">
+          <li><b>看灰点</b>：散落的候选方案，大多数被其它点「支配」。</li><li><b>看青线</b>：幸存下来的非支配点连成 Pareto 前沿（左下凸包络）。</li><li><b>想筛选</b>：算法是 O(n²) 支配检验——两两比较，剔弱留强。</li><li><b>记结论</b>：前沿之外的点没有理由选；前沿之上才谈得上「取舍」。</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h3><span class="n">📚</span>知识点</h3>
+    <p class="note">
+      <b>支配判据：</b>A ≻ B ⟺ f₁(A)≤f₁(B) 且 f₂(A)≤f₂(B) 且至少一项严格更小。<br><b>非支配筛选：</b>对每个点检验是否被支配，幸存者即前沿。<br><b>几何意义：</b>前沿 = 目标空间左下方向的「有效边界」，是理性决策的可行域。
+    </p>
+  </div>
+
+  <p class="foot">纯前端单文件 · 无外部依赖 · 可单独打开，也可整体内联进复现页的演示区块。</p>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var DPR = Math.max(1, Math.min(2, window.devicePixelRatio||1));
+
+  // ---- 模型参数 ----
+  var A = 100;   // 成本轴上限(万元)
+  var B = 80;    // 等待轴上限(分钟)
+  var seed = 20261022;
+  var lambda = 0.5;   // 偏好 0..1
+  var Tech = 0.30;    // 技术水平 0..1
+
+  function rng(s){ return function(){ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+
+  // 候选方案：s∈[0,1] 建站强度 -> (成本, 等待)
+  function cost(s){ return A*(0.15 + 0.85*s)*(1 - 0.55*Tech); }
+  function wait(s){ return B*Math.exp(-2.2*s)*(1 - 0.55*Tech); }
+
+  var cands = [];      // {s, f1, f2, front}
+  var front = [];      // 非支配点（按 f1 升序）
+  var ideal = {f1:A, f2:B};
+
+  function gen(){
+    var r = rng(seed);
+    cands = [];
+    var N = 60;
+    for(var i=0;i<N;i++){
+      var s = r();
+      var f1 = cost(s) + (r()-0.5)*A*0.16*(1-0.55*Tech);
+      var f2 = wait(s) + (r()-0.5)*B*0.16*(1-0.55*Tech);
+      f1 = Math.max(0, f1); f2 = Math.max(0, f2);
+      cands.push({s:s, f1:f1, f2:f2, front:false});
+    }
+    // 确定性前沿采样点（保证曲线平滑）
+    for(var k=0;k<=24;k++){
+      var t = k/24;
+      cands.push({s:t, f1:cost(t), f2:wait(t), front:true});
+    }
+    computeFront();
+  }
+
+  function computeFront(){
+    // 非支配：不存在其它点 f1'<=f1 且 f2'<=f2 且至少一个严格更小
+    for(var i=0;i<cands.length;i++){
+      var ci = cands[i], dominated=false;
+      for(var j=0;j<cands.length;j++){
+        if(i===j) continue;
+        var cj = cands[j];
+        if(cj.f1 <= ci.f1 + 1e-9 && cj.f2 <= ci.f2 + 1e-9 && (cj.f1 < ci.f1 - 1e-9 || cj.f2 < ci.f2 - 1e-9)){ dominated=true; break; }
+      }
+      ci.front = !dominated && ci.f1>1e-6 && ci.f2>1e-6;
+    }
+    front = cands.filter(function(c){return c.front;}).sort(function(a,b){return a.f1-b.f1;});
+    // 理想点 = (min f1, min f2)
+    var m1=A, m2=B;
+    for(var k=0;k<cands.length;k++){ if(cands[k].f1<m1) m1=cands[k].f1; if(cands[k].f2<m2) m2=cands[k].f2; }
+    ideal = {f1:m1, f2:m2};
+  }
+
+  // 加权标量化妥协点（在连续 s 上取最优）
+  function compromise(){
+    var best=null, bg=Infinity;
+    for(var k=0;k<=200;k++){
+      var s=k/200, g = lambda*cost(s) + (1-lambda)*wait(s);
+      if(g<bg){ bg=g; best={s:s, f1:cost(s), f2:wait(s)}; }
+    }
+    return best;
+  }
+
+  // ---- 绘图 ----
+  var M = {l:64, r:18, t:18, b:52};
+  function plot(){
+    var W = cv.width/DPR, H = cv.height/DPR;
+    var pw = W - M.l - M.r, ph = H - M.t - M.b;
+    return {W:W,H:H,pw:pw,ph:ph,
+      px:function(f1){ return M.l + (f1/A)*pw; },
+      py:function(f2){ return M.t + ph - (f2/B)*ph; }
+    };
+  }
+
+  function draw(){
+    var g = plot();
+    ctx.clearRect(0,0,g.W,g.H);
+    // 背景
+    ctx.fillStyle = '#fbfdfd'; ctx.fillRect(M.l, M.t, g.pw, g.ph);
+
+    // 网格
+    ctx.strokeStyle = '#eef3f4'; ctx.lineWidth = 1; ctx.font = '11px sans-serif'; ctx.fillStyle='#9aa7ad';
+    for(var i=0;i<=5;i++){
+      var gx = M.l + g.pw*i/5, gy = M.t + g.ph*i/5;
+      ctx.beginPath(); ctx.moveTo(gx,M.t); ctx.lineTo(gx,M.t+g.ph); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(M.l,gy); ctx.lineTo(M.l+g.pw,gy); ctx.stroke();
+      ctx.textAlign='center'; ctx.fillText((A*i/5).toFixed(0), gx, M.t+g.ph+16);
+      ctx.textAlign='right'; ctx.fillText((B*(5-i)/5).toFixed(0), M.l-8, gy+4);
+    }
+    // 轴标题
+    ctx.fillStyle='#5b6b73'; ctx.font='12px sans-serif';
+    ctx.textAlign='center'; ctx.fillText('建设成本 f₁（万元，越小越好）→', M.l+g.pw/2, g.H-10);
+    ctx.save(); ctx.translate(16, M.t+g.ph/2); ctx.rotate(-Math.PI/2);
+    ctx.fillText('平均等待 f₂（分钟，越小越好）→', 0, 0); ctx.restore();
+
+    // 候选云
+    for(var i=0;i<cands.length;i++){
+      var c=cands[i]; if(c.front) continue;
+      ctx.fillStyle='rgba(150,170,180,.45)';
+      ctx.beginPath(); ctx.arc(g.px(c.f1), g.py(c.f2), 3, 0, 7); ctx.fill();
+    }
+
+    // 前沿曲线
+    if(front.length>1){
+      ctx.strokeStyle='#0f9d8f'; ctx.lineWidth=3; ctx.beginPath();
+      ctx.moveTo(g.px(front[0].f1), g.py(front[0].f2));
+      for(var j=1;j<front.length;j++) ctx.lineTo(g.px(front[j].f1), g.py(front[j].f2));
+      ctx.stroke();
+      ctx.fillStyle='#0f9d8f';
+      for(var k=0;k<front.length;k+=3){ ctx.beginPath(); ctx.arc(g.px(front[k].f1), g.py(front[k].f2), 3.2, 0, 7); ctx.fill(); }
+    }
+
+    // 理想点（星）
+    var ix=g.px(ideal.f1), iy=g.py(ideal.f2);
+    ctx.strokeStyle='rgba(155,107,255,.55)'; ctx.setLineDash([4,4]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(ix,M.t); ctx.lineTo(ix,iy); ctx.lineTo(M.l,iy); ctx.stroke();
+    ctx.setLineDash([]);
+    drawStar(ix, iy, 6, '#9b6bff');
+    ctx.fillStyle='#9b6bff'; ctx.font='11px sans-serif'; ctx.textAlign='left';
+    ctx.fillText('理想点', ix+8, iy-6);
+
+    // 妥协点（带动画插值）
+    var tgt = compromise();
+    disp.f1 += (tgt.f1-disp.f1)*0.25; disp.f2 += (tgt.f2-disp.f2)*0.25; disp.s += (tgt.s-disp.s)*0.25;
+    var cx=g.px(disp.f1), cy=g.py(disp.f2);
+    // 投影虚线
+    ctx.strokeStyle='rgba(255,107,53,.5)'; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(cx,M.t); ctx.lineTo(cx,cy); ctx.lineTo(M.l,cy); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='#ff6b35'; ctx.beginPath(); ctx.arc(cx,cy,6,0,7); ctx.fill();
+    ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+    // 值标签
+    ctx.fillStyle='#ff6b35'; ctx.font='bold 12px sans-serif'; ctx.textAlign='left';
+    ctx.fillText(disp.f1.toFixed(1)+'万 / '+disp.f2.toFixed(1)+'分', cx+10, cy-8);
+
+    update(tgt);
+    if(Math.abs(tgt.f1-disp.f1)>0.05 || Math.abs(tgt.f2-disp.f2)>0.05){
+      requestAnimationFrame(draw);
+    }
+  }
+
+  var disp = {f1:0, f2:0, s:0};
+  function resetDisp(){ var t=compromise(); disp={f1:t.f1,f2:t.f2,s:t.s}; }
+
+  function drawStar(x,y,r,color){
+    ctx.fillStyle=color; ctx.beginPath();
+    for(var i=0;i<10;i++){ var ang=-Math.PI/2 + i*Math.PI/5, rad=(i%2===0)?r:r*0.45;
+      var px=x+Math.cos(ang)*rad, py=y+Math.sin(ang)*rad; i===0?ctx.moveTo(px,py):ctx.lineTo(px,py); }
+    ctx.closePath(); ctx.fill();
+  }
+
+  function update(tgt){
+    document.getElementById('roCost').innerHTML = disp.f1.toFixed(1)+'<small> 万元</small>';
+    document.getElementById('roWait').innerHTML = disp.f2.toFixed(1)+'<small> 分钟</small>';
+    document.getElementById('roS').textContent = disp.s.toFixed(2);
+    var g = lambda*disp.f1 + (1-lambda)*disp.f2;
+    document.getElementById('roG').innerHTML = g.toFixed(1)+'<small> 越小越好</small>';
+    // 边际权衡：妥协点附近斜率 d f2 / d f1
+    var ds=0.01;
+    var f1a=cost(tgt.s-ds), f2a=wait(tgt.s-ds), f1b=cost(tgt.s+ds), f2b=wait(tgt.s+ds);
+    var slope = (f2b-f2a)/((f1b-f1a)||1e-9); // 分钟/万元
+    var txt = (slope<0)
+      ? '当前每<b>多花 1 万元</b>，平均等待约<b>减少 '+Math.abs(slope).toFixed(2)+' 分钟</b>。'
+      : '当前区间已近饱和：加钱对等待改善有限。';
+    document.getElementById('tradeoff').innerHTML = txt;
+  }
+
+  function resize(){
+    var cssW = cv.clientWidth || 720;
+    var cssH = Math.round(cssW*0.75);
+    cv.style.height = cssH+'px';
+    cv.width = Math.round(cssW*DPR); cv.height = Math.round(cssH*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    draw();
+  }
+
+  // 事件
+  document.getElementById('lam').addEventListener('input', function(e){
+    lambda = (+e.target.value)/100; document.getElementById('lamV').textContent = lambda.toFixed(2);
+    requestAnimationFrame(draw);
+  });
+  document.getElementById('tech').addEventListener('input', function(e){
+    Tech = (+e.target.value)/100; document.getElementById('techV').textContent = Tech.toFixed(2);
+    gen(); resetDisp(); requestAnimationFrame(draw);
+  });
+  document.getElementById('regen').addEventListener('click', function(){
+    seed = (seed*1103515245 + 12345) & 0x7fffffff; gen(); resetDisp(); requestAnimationFrame(draw);
+  });
+  window.addEventListener('resize', resize);
+
+  // 初始化
+  gen(); resetDisp(); resize();
+})();
+</script>
+</body>
+</html>

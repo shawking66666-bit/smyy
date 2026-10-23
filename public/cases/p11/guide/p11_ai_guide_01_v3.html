@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>生成式 AI 的取舍 · 实训指导书</title>
+<style>
+:root{--teal:#12a594;--teal-d:#0b6e68;--cyan:#1e9fc4;--ink:#0b3d3a;--ink2:#57727c;--muted:#8aa5a2;--line:#d9e9e9;--bg:#f4fbfa;--card:#fff;--amber:#e0a04a;--rust:#b8543a}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+.page{max-width:920px;margin:0 auto;padding:40px 28px 60px}
+.topbar{background:linear-gradient(120deg,#0b6e68,#1e9fc4);color:#fff;padding:26px 32px;border-radius:16px;margin-bottom:24px}
+.topbar .kick{font-size:12px;letter-spacing:.14em;opacity:.85;font-weight:600}
+.topbar h1{font-size:24px;margin-top:6px;line-height:1.4}
+.topbar .sub{font-size:13px;opacity:.9;margin-top:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 26px;margin-bottom:18px;box-shadow:0 4px 18px rgba(11,110,104,.07)}
+.card h2{font-size:17px;color:var(--teal-d);margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.card h3{font-size:14.5px;color:var(--teal-d);margin:14px 0 6px}
+.card p{font-size:13.5px;color:var(--ink2);margin-bottom:8px}
+.card ul,.card ol{padding-left:22px;font-size:13.5px;color:var(--ink2)}
+.card li{margin-bottom:5px}
+.formula{font-family:"Cambria Math",Georgia,serif;background:#f7fcfb;border:1px dashed var(--line);border-radius:10px;padding:12px 18px;font-size:14.5px;line-height:2.1;margin:10px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-align:center}
+.kpi .k{font-size:11.5px;color:var(--muted);font-weight:600}
+.kpi .v{font-size:24px;font-weight:800;color:var(--teal-d);font-variant-numeric:tabular-nums;margin:3px 0}
+.kpi .d{font-size:11px;color:var(--ink2)}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.tbl th{background:#f0faf8;color:var(--teal-d);padding:8px 10px;text-align:left;border:1px solid var(--line)}
+.tbl td{padding:8px 10px;border:1px solid var(--line);color:var(--ink2)}
+.tbl tr.hl td{background:#eef8f6;color:var(--teal-d);font-weight:700}
+.tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;background:#eef8f6;color:var(--teal-d);font-weight:700;border:1px solid var(--line);margin-right:6px}
+.tag.b{background:#fdf6e8;color:#8a6313;border-color:#f3e2bb}
+.tag.r{background:#fbeeea;color:#8a3b28;border-color:#f0d2c8}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+.quote{background:#eef8f6;border-left:3px solid var(--teal);border-radius:0 12px 12px 0;padding:12px 18px;font-size:13px;color:var(--ink);margin:10px 0}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><div class="kick">2026 美赛 F 题 · 实训指导书</div><h1>生成式 AI 的取舍 · 实训指导书</h1><div class="sub">目标冲突 → Pareto 前沿 → 偏好选点 → 前沿外移 · 四问递进</div></div>
+<div class="card"><h2>一、题目重述与信息结构</h2>
+<p>某城区要布设新能源充电站，<b>决策变量</b>是<b>建站强度 s</b>（0=几乎不建，1=全力建站）。两个目标都<b>越小越好</b>：① <b>建设成本</b>（万元）——站越多越贵；② <b>用户平均等待</b>（分钟）——站越多越短，但边际改善递减。不存在"成本最低且等待最短"的方案，只能在两者间<b>取舍</b>。</p>
+<p>四个问题本质上是<b>多目标优化的递进</b>：</p>
+<ul>
+<li><b>问题一</b>：认清目标冲突本质——两个目标此消彼长，左下角"又便宜又快"是不可达区；</li>
+<li><b>问题二</b>：用非支配筛选求出 Pareto 前沿——理性决策只能落在这条曲线上；</li>
+<li><b>问题三</b>：引入决策者偏好 λ，用加权标量化把"取舍偏好"转化为前沿上的一个妥协点；</li>
+<li><b>问题四</b>：引入技术水平 T，把整条前沿外移——两个目标同时更优的"第二种进步"。</li>
+</ul>
+<p><b>关键参数</b>：成本 f₁(s) = A(0.15+0.85s)(1−0.55T)；等待 f₂(s) = B·e^(−2.2s)(1−0.55T)；A=100、B=80、默认 T=0.30。</p>
+<p class="note">这一步关键是画出"决策变量 s → 两目标 f₁/f₂ → 权衡曲面"的传导链，标清"选点"与"移动前沿"两条进步路径的区别。</p></div>
+
+<div class="card"><h2>二、参数假设与数据基础</h2>
+<ul>
+<li><b>成本模型</b>：随 s 近似线性上升（站越多越贵），T 提高整体下降；</li>
+<li><b>等待模型</b>：随 s 指数衰减（边际改善递减），T 提高整体下降；</li>
+<li><b>支配判据</b>：A 支配 B ⟺ A 两目标都不差于 B 且至少一项更优；</li>
+<li><b>加权标量化</b>：g = λ·f₁ + (1−λ)·f₂，λ∈[0,1] 代表偏好权重；</li>
+<li><b>前沿外移</b>：T 作为创新/预算代理，整体压缩两条目标曲线。</li>
+</ul>
+<div class="formula">f₁(s) = A(0.15 + 0.85s)(1 − 0.55T)<br>f₂(s) = B·e^(−2.2s)(1 − 0.55T)<br>min g = λ·f₁(s) + (1−λ)·f₂(s),&nbsp; s.t. s ∈ [0,1]</div>
+<p class="note">论文里务必给每个参数标来源与合理区间（A/B 的量纲、指数系数 −2.2 的边际递减含义、T 的基准值）。</p></div>
+
+<div class="card"><h2>三、模型骨架：从冲突到前沿到选点</h2>
+<p>解法主线：<b>问题一</b>散点采样看反相关；<b>问题二</b> O(n²) 非支配筛出前沿；<b>问题三</b> 连续扫描 s 求加权标量化最优妥协点；<b>问题四</b> 调 T 对比前沿整体位移。</p>
+<div class="formula">支配：A ≻ B ⟺ f₁(A)≤f₁(B) 且 f₂(A)≤f₂(B) 且至少一项严格<br>选点：s* = argmin_s [λ·f₁(s) + (1−λ)·f₂(s)]<br>外移：T↑ ⇒ f₁(s)↓ 且 f₂(s)↓ 同时发生</div>
+<p>两处"进步"要分清：在 λ 上选点只是<b>分配</b>既有权衡；提高 T 才是<b>改善</b>权衡本身。</p></div>
+
+<div class="card"><h2>四、四问结果速览</h2>
+<table class="tbl"><thead><tr><th>问题</th><th>建模要点</th><th>核心方法</th><th>结果</th></tr></thead><tbody>
+<tr><td><b>问题一</b></td><td>目标冲突</td><td>候选采样散点</td><td>左下"又便宜又快"不可达</td></tr>
+<tr><td><b>问题二</b></td><td>Pareto 前沿</td><td>非支配筛选</td><td>前沿=左下凸包络曲线</td></tr>
+<tr><td><b>问题三</b></td><td>偏好选点</td><td>加权标量化</td><td>λ=1/0.5/0 → s=0/0.33/1</td></tr>
+<tr><td><b>问题四</b></td><td>前沿外移</td><td>提高 T</td><td>两目标和 70.2→47.1</td></tr>
+</tbody></table></div>
+
+<div class="card"><h2>五、复现入口</h2>
+<p>打开 <span class="tag">可视化演示-全局分析.html</span> 看完整 Pareto 沙盘；或逐题打开 <span class="tag">可视化演示-问题X.html</span>——问题一拖 s 看此消彼长、问题三拖 λ 看妥协点沿前沿滑动、问题四拖 T 看整条前沿外移。配套代码 <span class="tag">p11_case-p11_code_v1.py</span> 可直接运行。</p></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>成果 · 中药材热风烘干过程的热湿耦合建模与烘干时长确定</title>
+<style>
+  :root{
+    --bg:#f7fafa; --card:#ffffff; --line:#dcebeb; --line2:#eaf4f4;
+    --ink:#12252c; --ink2:#3d5560; --muted:#63757f;
+    --teal:#12a594; --teal-d:#0b6e68; --sh:0 1px 2px rgba(11,46,54,.05),0 8px 24px rgba(11,46,54,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:15px/1.85 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:900px;margin:0 auto;padding:40px 24px 64px}
+  .hd{border-bottom:2px solid var(--teal);padding-bottom:18px;margin-bottom:26px}
+  .kicker{font-size:12px;letter-spacing:.14em;color:var(--teal);font-weight:600;text-transform:uppercase}
+  h1{font-size:26px;line-height:1.35;margin:8px 0 6px;font-weight:600;letter-spacing:-.01em}
+  .dc{font-size:13px;color:var(--muted);margin:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px 24px;
+    box-shadow:var(--sh);margin-bottom:18px}
+  h2{font-size:18px;font-weight:600;color:var(--teal-d);margin:0 0 12px}
+  h3{margin:18px 0 10px;font-size:15.5px;font-weight:600;color:var(--teal-d)}
+  h3:first-child{margin-top:0}
+  p{margin:0 0 10px;font-size:14.5px;color:var(--ink2);line-height:1.85}
+  b,strong{font-weight:600;color:var(--ink)}
+  ul{margin:0 0 10px;padding-left:22px}
+  li{font-size:14px;color:var(--ink2);line-height:1.9;margin-bottom:3px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:var(--sh)}
+  .kpi .k{font-size:11.5px;color:var(--muted);margin-bottom:4px}
+  .kpi .v{font-size:22px;font-weight:600;color:var(--teal-d);line-height:1.2}
+  .kpi .d{font-size:12px;color:var(--muted);margin-top:3px}
+  @media(max-width:760px){.kpis{grid-template-columns:1fr 1fr}}
+  .formula{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;background:#0b2e36;
+    color:#cdeee9;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.9;
+    overflow:auto;white-space:pre-wrap;margin:4px 0 12px;
+  }
+  .note{font-size:12.5px;color:#5a6b78;background:#fafdfd;border:1px dashed var(--line);
+    border-radius:9px;padding:10px 14px;line-height:1.8;margin-top:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 4px}
+  th,td{border-bottom:1px solid var(--line2);padding:7px 9px;text-align:left}
+  th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fafdfd;letter-spacing:.03em}
+  td b{color:var(--teal-d)}
+  .side{font-size:12px;color:var(--muted);margin:8px 2px 12px;line-height:1.7}
+  .foot{margin-top:8px;font-size:12.5px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <div class="kicker">2026 国赛 A 题 · 成果</div>
+    <h1>中药材热风烘干过程的热湿耦合建模与烘干时长确定</h1>
+    <p class="dc">论文初稿 · v1 · 24 页 · 图 14 张 · 表 6 张 · 参考文献 11 篇</p>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="k">问题一 · 1800 s 预热</div><div class="v">36.5905</div><div class="d">°C 表面（中心 33.4188）</div></div>
+    <div class="kpi"><div class="k">问题二 · 3 h 全过程</div><div class="v">49.81</div><div class="d">°C 中心（趋近烘房）</div></div>
+    <div class="kpi"><div class="k">问题三 · Cmax&lt;0.15</div><div class="v">16.87</div><div class="d">h · 烘干时长</div></div>
+    <div class="kpi"><div class="k">问题四 · 动边界</div><div class="v">21.49</div><div class="d">h · R 由 2 → 1.207 cm</div></div>
+  </div>
+
+  <div class="card">
+    <h3>摘要</h3>
+    <p>针对圆柱形中药材（长 25 cm、半径 2 cm）热风烘干的两阶段调控问题，本文建立径向一维热湿耦合偏微分方程组，以有限体积法（21 节点、显式 Euler）统一求解。问题一在附录2 常物性下模拟预热平衡段：1800 s 内药材中心温度升至 33.4188°C、表面 36.5905°C，表面水分降至 1.3120 kg/kg 而内部仍为 2.55，呈现“热快湿慢”特征。问题二换用附录3 变物性模拟全过程，3 h 时中心温度 49.81°C 趋近烘房，中心/表面水分分别为 2.19/1.01 kg/kg。问题三以“各处水分低于 0.15 kg/kg”为判据，由 Cmax(t) 阈值搜索得烘干时长 16.87 h。问题四引入 Landau 坐标将半径收缩（2→1.198 cm）映射到固定域并计入对流泵送项，得烘干时长 21.49 h——附录4 扩散系数比附录3 低约 5 倍，物性放慢主导、几何收缩次要。灵敏度分析表明扩散系数为第一敏感参数，对流换热系数仅影响预热段。</p>
+
+    <h3>目录</h3>
+    <ul>
+      <li>一、问题重述与信息结构</li>
+      <li>二、机理分析与控制方程</li>
+      <li>三、数值方法：有限体积离散</li>
+      <li>四、问题一：预热平衡阶段模拟</li>
+      <li>五、问题二：全过程热湿耦合模拟</li>
+      <li>六、问题三：烘干时长判定</li>
+      <li>七、问题四：动边界收缩模型</li>
+      <li>八、灵敏度分析与稳健性检验</li>
+      <li>九、结论与改进方向</li>
+      <li>附录：代码与结果文件说明</li>
+    </ul>
+
+    <h3>第二章（节选）</h3>
+    <div class="formula">∂C/∂t = (1/r)·∂/∂r( r·D(C,T)·∂C/∂r )　　r ∈ [0, R]
+ρ(C)·cp(C)·∂T/∂t = (1/r)·∂/∂r( r·k(C)·∂T/∂r )
+边界：-D·∂C/∂r|R = km·(C|R−Ca(t))，　-k·∂T/∂r|R = h·(T|R−Ta(t))，　∂/∂r|0 = 0</div>
+    <p>考虑到长径比 12.5 ≫ 1，轴向温度梯度相比径向可忽略（端面贡献约 4%），本文将三维问题简化为径向一维柱坐标模型。离散时中心胞元取四分之一圆（体积 dr²/8），表面半胞元的净通量为内部扩散补给减去表面对流传质，两类胞元的守恒形式保证全程质量/能量闭合……</p>
+    <div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>
+  </div>
+
+  <div class="card">
+    <h3>四问结果对照</h3>
+    <table>
+      <tr><th>问题</th><th>阶段 / 判据</th><th>物性来源</th><th>关键结果</th></tr>
+      <tr><td><b>问题一</b></td><td>预热平衡 0-1800 s</td><td>附录2 常物性</td><td>中心 33.4188°C / 表面 36.5905°C；表面水分 1.312，内部 2.55</td></tr>
+      <tr><td><b>问题二</b></td><td>全过程 2-3 天</td><td>附录3 变物性</td><td>3 h 中心 49.81°C；中心水分 2.19 / 表面 1.01</td></tr>
+      <tr><td><b>问题三</b></td><td>Cmax(t) &lt; 0.15 kg/kg</td><td>沿用问题二</td><td>烘干时长 <b>16.87 h</b></td></tr>
+      <tr><td><b>问题四</b></td><td>动边界收缩 2→1.198 cm</td><td>附录4 物性</td><td>烘干时长 <b>21.49 h</b>，结束 R = 1.207 cm</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>灵敏度分析与稳健性（问题四 / 检验）</h3>
+    <table>
+      <tr><th>扰动对象</th><th>扰动幅度</th><th>对烘干时长的影响</th><th>敏感性</th></tr>
+      <tr><td><b>扩散系数 D 前置常数 ×2</b></td><td>×2</td><td>约缩短 35%</td><td>极高</td></tr>
+      <tr><td><b>对流换热系数 h</b></td><td>±20%</td><td>仅预热段 ±0.4°C，对时长几乎无影响</td><td>低</td></tr>
+      <tr><td><b>忽略半径收缩</b></td><td>固定 R=2 cm</td><td>约 27 h，比动边界长 26%</td><td>高</td></tr>
+    </table>
+    <p class="side">干燥后期由内部扩散控制，D 是第一敏感参数；表面传热只决定预热段快慢；动边界的“路径缩短”与“对流泵送指向中心”两种相反效应净加快约 5.5 h。</p>
+  </div>
+
+  <div class="card">
+    <h3>主要结论</h3>
+    <ul>
+      <li>四问共用一套径向一维热湿耦合有限体积骨架，只换物性函数与网格映射（固定域 / Landau 域），论文结构紧凑、代码可复用；</li>
+      <li>预热段呈现鲜明“热快湿慢”：1800 s 全场升温 5~8.6°C，而失水只发生在表面约 0.1 cm 薄层（2.55→1.312 kg/kg），内部几乎不动；</li>
+      <li>以“各处水分 &lt; 0.15 kg/kg”为判据，中心永远是最后达标点，烘干时长 16.87 h；</li>
+      <li>动边界模型下附录4 物性放慢主导（D 低约 5 倍），烘干时长延至 21.49 h，几何收缩为次要效应；灵敏度检验表明扩散系数 D 为第一敏感参数。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>支撑材料 · 源代码</h3>
+    <table>
+      <tr><th>文件</th><th>说明</th><th>规模</th></tr>
+      <tr><td>main.py</td><td>问题一 · 预热平衡有限体积求解 · Python 3.10（numpy）</td><td>86 行</td></tr>
+      <tr><td>model_q2.py</td><td>问题二 · 全过程变物性双场耦合</td><td>212 行</td></tr>
+      <tr><td>model_q3.py</td><td>问题三 · Cmax 阈值搜索 + 表 5 输出</td><td>176 行</td></tr>
+      <tr><td>model_q4.py</td><td>问题四 · Landau 动边界 FV + 对流项</td><td>288 行</td></tr>
+      <tr><td>fv_core.py</td><td>有限体积核心：网格 / 通量 / 边界条件</td><td>142 行</td></tr>
+      <tr><td>plot_result.py</td><td>结果可视化 · 径向分布 / 演化曲线 / 收缩对比</td><td>96 行</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>支撑材料 · 图片</h3>
+    <table>
+      <tr><th>文件</th><th>说明</th><th>规格</th></tr>
+      <tr><td>fig1_圆柱药材与FV网格.png</td><td>21 节点径向一维剖分示意</td><td>300 dpi</td></tr>
+      <tr><td>fig2_预热平衡温度场.png</td><td>表 1 时空演化（100~1800 s）</td><td>300 dpi</td></tr>
+      <tr><td>fig3_预热平衡水分边界层.png</td><td>表 2 表面 0.1 cm 薄层失水</td><td>300 dpi</td></tr>
+      <tr><td>fig4_全过程双场演化.png</td><td>问题二 温度 / 水分耦合曲线</td><td>300 dpi</td></tr>
+      <tr><td>fig5_烘干时长判定.png</td><td>Cmax(t) 与 0.15 阈值线交点</td><td>300 dpi</td></tr>
+      <tr><td>fig6_动边界收缩对比.png</td><td>问题四 固定 / 动边界 Cmax 对比</td><td>300 dpi</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>支撑材料 · 文件</h3>
+    <table>
+      <tr><th>文件</th><th>说明</th><th>类型</th></tr>
+      <tr><td>附件1_烘房环境.xlsx</td><td>241 点 温度 / 水分浓度（0-14400 s）</td><td>原始数据</td></tr>
+      <tr><td>附件2_半径收缩.xlsx</td><td>145 点 半径 2→1.198 cm</td><td>原始数据</td></tr>
+      <tr><td>result1.xlsx</td><td>问题一 · 1801×21 温度 + 水分浓度</td><td>结果</td></tr>
+      <tr><td>result2.xlsx</td><td>问题二 · 全过程逐秒明细</td><td>结果</td></tr>
+      <tr><td>result3.xlsx</td><td>问题三 · Cmax 曲线 + 表 5</td><td>结果</td></tr>
+      <tr><td>result4.xlsx</td><td>问题四 · 动边界结果 + 表 6</td><td>结果</td></tr>
+    </table>
+  </div>
+
+  <div class="foot">数模演易 · 2026 国赛 A 题成果交付</div>
+</div>
+</body>
+</html>

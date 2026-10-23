@@ -780,6 +780,15 @@ pre.code .c-str{color:#9BE0B4}
 .result-action-primary:hover{background:#a91f1f;border-color:#8e1919}
 .result-download-icon{display:block;flex:0 0 auto}
 .result-source{line-height:1.8}
+/* 案例成果：论文 / 表格 / 代码 / 图片（2026-10-23） */
+.result-file-card + .result-file-card{margin-top:18px}
+.result-file-row{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--blue-50)}
+.result-file-row .info{display:flex;flex-direction:column;gap:4px;min-width:0}
+.result-file-row .info b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--ink-1,#15333a);overflow-wrap:anywhere}
+.result-file-row .info span{font-size:12px;color:var(--ink-3)}
+.result-file-row .result-action{margin-left:auto}
+.result-hint{align-self:center;font-size:12.5px;color:var(--ink-3)}
+.case-csv{padding:2px 0}
 .result-empty,.support-empty{padding:48px 20px;text-align:center;color:var(--ink-3)}
 .support-empty h3{margin:0 0 18px;color:var(--ink-2);font-size:16px}
 .support-placeholder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;text-align:left}

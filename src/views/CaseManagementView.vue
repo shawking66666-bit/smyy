@@ -33,8 +33,8 @@
           </span>
         </div>
         <div class="card-actions">
-          <button class="btn secondary" :disabled="pinBusy === item.protoId" @click="togglePin(item)">
-            {{ item.pinned ? '取消置顶' : '置顶到轮播' }}
+          <button class="btn secondary" :disabled="!!pinBusy" :title="isAdmin ? '' : '需要管理员权限'" @click="togglePin(item)">
+            {{ pinBusy === item.protoId ? '处理中…' : item.pinned ? '取消置顶' : '置顶到轮播' }}
           </button>
           <button class="btn secondary" @click="openEdit(item)">编辑 / 替换</button>
           <button class="text-danger" @click="removeCase(item)">删除</button>
@@ -207,18 +207,48 @@
 
           <div class="upload-section">
             <div class="upload-section-head">
-              <div><strong>成果</strong><small>HTML / Markdown / TXT，HTML 会在案例中直接预览</small></div>
+              <div><strong>成果</strong><small>默认提交论文；表格 / 代码 / 图片成果按需添加入口</small></div>
               <span class="upload-state" :class="{ ready: sectionReady('result') }">{{ sectionState('result') }}</span>
             </div>
-            <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'result')">
-              <input type="file" multiple accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'result')" />
-              <span class="upload-icon">▤</span><span class="upload-main">点击选择或拖入成果文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
-            </label>
-            <div v-if="formFiles.result.length" class="selected-file-list">
-              <div v-for="(file, index) in formFiles.result" :key="`${file.name}-${index}`" class="selected-file">
-                <span>成果</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
-                <button type="button" @click="removeSectionFile('result', index)">移除</button>
+
+            <div v-for="cat in enabledResultCategories" :key="cat.key" class="result-category">
+              <div class="result-category-head">
+                <b>{{ cat.label }}</b>
+                <small>{{ cat.hint }} · 单文件不超过 {{ cat.maxMB }}MB</small>
+                <span class="grow"></span>
+                <button
+                  v-if="cat.key !== 'paper'"
+                  type="button"
+                  class="link-btn"
+                  @click="removeResultCategory(cat.key)"
+                >移除该入口</button>
               </div>
+              <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropResultFiles($event, cat.key)">
+                <input type="file" multiple :accept="cat.accept" @change="pickResultFiles($event, cat.key)" />
+                <span class="upload-icon">▤</span>
+                <span class="upload-main">点击选择或拖入{{ cat.label }}文件</span>
+                <span class="upload-sub">{{ cat.hint }}，可多选；选完即上传到暂存区，提交时归入本案例</span>
+              </label>
+              <div v-if="resultFilesOf(cat.key).length" class="selected-file-list">
+                <div v-for="file in resultFilesOf(cat.key)" :key="file.key" class="selected-file">
+                  <span>{{ cat.label }}</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                  <i v-if="file.uploading" class="uploading">上传中…</i>
+                  <button type="button" :disabled="file.uploading" @click="removeResultFile(file.key)">移除</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="result-add-row">
+              <button
+                v-for="cat in addableResultCategories"
+                :key="cat.key"
+                type="button"
+                class="btn secondary"
+                @click="addResultCategory(cat.key)"
+              >＋ 添加{{ cat.label }}入口</button>
+              <span class="result-total">
+                已选 {{ formFiles.result.length }} 个文件<template v-if="resultTotalSize">，合计 {{ formatBytes(resultTotalSize) }}</template>
+              </span>
             </div>
           </div>
 
@@ -259,7 +289,13 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteSelect from '@/components/common/SiteSelect.vue'
-import { outsourcedCaseApi, type CaseDicts, type CaseSection, type OutsourcedCase } from '@/api/outsourcedCases'
+import {
+  outsourcedCaseApi,
+  type CaseDicts,
+  type CaseSection,
+  type OutsourcedCase,
+  type ResultCategory,
+} from '@/api/outsourcedCases'
 import {
   loadCaseDicts,
   loadOutsourcedCases,
@@ -311,7 +347,78 @@ const dictError = reactive({ category: '', problemType: '' })
 const manual = reactive({ category: false, problemType: false })
 
 type UploadFile = { name: string; text: string; size: number }
-type UploadSection = Exclude<CaseSection, 'animation'>
+type UploadSection = Exclude<CaseSection, 'animation' | 'result'>
+
+/**
+ * 成果分类定义（2026-10-23）。
+ *
+ * 与后端 SmyyCaseAssetService 的 ALLOWED_EXTENSIONS / MAX_BYTES 严格对应；
+ * 论文常开，表格 / 代码 / 图片按需添加。单文件上限：表格 50MB，其余 30MB。
+ */
+interface ResultCategoryDef {
+  key: ResultCategory
+  label: string
+  hint: string
+  exts: string[]
+  accept: string
+  maxMB: number
+}
+
+const RESULT_CATEGORY_DEFS: ResultCategoryDef[] = [
+  {
+    key: 'paper',
+    label: '论文',
+    hint: 'PDF / HTML / TXT / Markdown / Word',
+    exts: ['pdf', 'html', 'htm', 'txt', 'md', 'markdown', 'docx'],
+    accept: '.pdf,.html,.htm,.txt,.md,.markdown,.docx',
+    maxMB: 30,
+  },
+  {
+    key: 'table',
+    label: '表格成果',
+    hint: 'Excel / CSV',
+    exts: ['xlsx', 'xls', 'csv'],
+    accept: '.xlsx,.xls,.csv',
+    maxMB: 50,
+  },
+  {
+    key: 'code',
+    label: '代码成果',
+    hint: 'PY / R / M / JS / TS / Java / IPYNB / SH',
+    exts: ['py', 'r', 'm', 'js', 'ts', 'java', 'ipynb', 'sh', 'txt'],
+    accept: '.py,.r,.m,.js,.ts,.java,.ipynb,.sh,.txt',
+    maxMB: 30,
+  },
+  {
+    key: 'image',
+    label: '图片成果',
+    hint: 'PNG / JPG / WEBP / GIF / SVG',
+    exts: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'],
+    accept: '.png,.jpg,.jpeg,.webp,.gif,.svg',
+    maxMB: 30,
+  },
+]
+
+/** 直接读成文本的扩展名；其余走二进制暂存上传。 */
+const TEXT_EXTS = ['html', 'htm', 'txt', 'md', 'markdown']
+
+/** 其他板块（指导书 / 代码 / 复现 / 演示）的单文件上限：与「单文件 30MB」一致。 */
+const SECTION_MAX_MB = 30
+
+/** 成果条目：text 用于文本类，token 用于本轮新上传的二进制，path 用于库里已有的文件。 */
+interface ResultFile {
+  key: string
+  name: string
+  size: number
+  category: ResultCategory
+  kind: 'text' | 'binary'
+  text?: string
+  token?: string
+  path?: string
+  url?: string
+  mime?: string
+  uploading?: boolean
+}
 
 const form = reactive({
   protoId: 'auto',
@@ -323,11 +430,25 @@ const form = reactive({
   pinned: false,
   sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
 })
-const formFiles = reactive<Record<UploadSection, UploadFile[]>>({ guide: [], code: [], result: [], replay: [] })
+const formFiles = reactive<{ guide: UploadFile[]; code: UploadFile[]; result: ResultFile[]; replay: UploadFile[] }>({
+  guide: [],
+  code: [],
+  result: [],
+  replay: [],
+})
+/** 已开启的成果入口，论文常开。 */
+const enabledResultKeys = ref<ResultCategory[]>(['paper'])
+const enabledResultCategories = computed(() =>
+  RESULT_CATEGORY_DEFS.filter((cat) => enabledResultKeys.value.includes(cat.key)),
+)
+const addableResultCategories = computed(() =>
+  RESULT_CATEGORY_DEFS.filter((cat) => !enabledResultKeys.value.includes(cat.key)),
+)
+const resultTotalSize = computed(() => formFiles.result.reduce((sum, file) => sum + (file.size || 0), 0))
 /** 各板块数据库原值（打开编辑时记录），移除本次选择后回落到此，避免误清空已存内容 */
-const originalSections = reactive<Record<UploadSection, string>>({ guide: '', code: '', result: '', replay: '' })
+const originalSections = reactive<Record<UploadSection | 'result', string>>({ guide: '', code: '', result: '', replay: '' })
 /** 各板块数据库是否已有内容，用于状态标签区分「已上传」与「已准备」 */
-const stored = reactive<Record<UploadSection, boolean>>({ guide: false, code: false, result: false, replay: false })
+const stored = reactive<Record<UploadSection | 'result', boolean>>({ guide: false, code: false, result: false, replay: false })
 const animationSegments = ref<(AnimationSegmentSeed & { id: number })[]>([
   { id: 1, key: 'global', label: '全局分析', fileName: '', html: '' },
 ])
@@ -400,21 +521,21 @@ function resetForm(item?: OutsourcedCase) {
   originalSections.code = form.sections.code
   originalSections.result = form.sections.result
   originalSections.replay = form.sections.replay
-  stored.guide = !!form.sections.guide
-  stored.code = !!form.sections.code
-  stored.result = !!form.sections.result
-  stored.replay = !!form.sections.replay
+  // 正文外置后 content 列多为 NULL，判断「已上传」必须同时看文件引用，否则编辑态会误显示「待上传」
+  stored.guide = !!form.sections.guide || hasFilesJson(item?.guideFilesJson)
+  stored.code = !!form.sections.code || hasFilesJson(item?.codeFilesJson)
+  stored.result = !!form.sections.result || hasFilesJson(item?.resultFilesJson)
+  stored.replay = !!form.sections.replay || !!item?.replayFileName
   formFiles.guide = []
   formFiles.code = []
-  formFiles.result = []
   formFiles.replay = []
   restoreFiles(formFiles.guide, item?.guideFilesJson, item?.guideFileName, item?.guideHtml)
   restoreFiles(formFiles.code, item?.codeFilesJson, item?.codeFileName, item?.codeText)
-  restoreFiles(formFiles.result, item?.resultFilesJson, item?.resultFileName, item?.resultHtml)
   // 复现板块库里只存单个 HTML 文本（replayHtml），无独立列表字段，重建一个文件对象用于显示已上传文件名
   if (item?.replayHtml) {
     formFiles.replay = [{ name: item.replayFileName?.split('/').pop() || 'replay.html', text: item.replayHtml, size: item.replayHtml.length }]
   }
+  restoreResultFiles(item)
   if (item?.animationSegmentsJson) {
     try {
       const parsed = JSON.parse(item.animationSegmentsJson) as AnimationSegmentSeed[]
@@ -505,15 +626,6 @@ function toChineseNumber(value: number) {
   return ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][value] || String(value)
 }
 
-async function readTextFile(event: Event): Promise<UploadFile | null> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return null
-  const text = await file.text()
-  input.value = ''
-  return { name: file.name, text, size: file.size }
-}
-
 function restoreFiles(
   target: UploadFile[],
   json: string | null | undefined,
@@ -543,10 +655,26 @@ async function applySectionFiles(files: UploadFile[], section: UploadSection) {
   form.sections[section] = formFiles[section][0]?.text || ''
 }
 
+/** 非成果板块的体积闸门：单文件 30MB（与后端 MAX_SECTION_CHARS 对齐）。 */
+function acceptWithinSectionLimit(files: File[]): File[] {
+  const limit = SECTION_MAX_MB * 1024 * 1024
+  const accepted: File[] = []
+  const errors: string[] = []
+  for (const file of files) {
+    if (file.size > limit) {
+      errors.push(`「${file.name}」${formatBytes(file.size)}，超过 ${SECTION_MAX_MB}MB 上限`)
+    } else {
+      accepted.push(file)
+    }
+  }
+  if (errors.length) formError.value = errors.join('；')
+  return accepted
+}
+
 async function readSectionFiles(event: Event, section: UploadSection) {
   try {
     const input = event.target as HTMLInputElement
-    const selected = Array.from(input.files || [])
+    const selected = acceptWithinSectionLimit(Array.from(input.files || []))
     input.value = ''
     await applySectionFiles(
       await Promise.all(selected.map(async (file) => ({ name: file.name, text: await file.text(), size: file.size }))),
@@ -558,7 +686,7 @@ async function readSectionFiles(event: Event, section: UploadSection) {
 }
 
 async function dropSectionFiles(event: DragEvent, section: UploadSection) {
-  const selected = Array.from(event.dataTransfer?.files || [])
+  const selected = acceptWithinSectionLimit(Array.from(event.dataTransfer?.files || []))
   try {
     await applySectionFiles(
       await Promise.all(selected.map(async (file) => ({ name: file.name, text: await file.text(), size: file.size }))),
@@ -579,8 +707,12 @@ async function applyAnimationFile(file: { name: string; text: string }, id: numb
 
 async function readAnimationFile(event: Event, id: number) {
   try {
-    const file = await readTextFile(event)
-    if (file) await applyAnimationFile(file, id)
+    const input = event.target as HTMLInputElement
+    const selected = input.files?.[0]
+    input.value = ''
+    if (!selected) return
+    if (!acceptWithinSectionLimit([selected]).length) return
+    await applyAnimationFile({ name: selected.name, text: await selected.text() }, id)
   } catch (e) {
     formError.value = e instanceof Error ? e.message : 'HTML 文件读取失败'
   }
@@ -589,6 +721,7 @@ async function readAnimationFile(event: Event, id: number) {
 async function dropAnimationFile(event: DragEvent, id: number) {
   const file = event.dataTransfer?.files?.[0]
   if (!file) return
+  if (!acceptWithinSectionLimit([file]).length) return
   try {
     await applyAnimationFile({ name: file.name, text: await file.text() }, id)
   } catch (e) {
@@ -601,8 +734,167 @@ function removeSectionFile(section: UploadSection, index: number) {
   form.sections[section] = formFiles[section][0]?.text || originalSections[section]
 }
 
+/* ── 成果分类（论文 / 表格 / 代码 / 图片）──────────────────────── */
+
+function resultDef(key: ResultCategory): ResultCategoryDef {
+  return RESULT_CATEGORY_DEFS.find((cat) => cat.key === key) ?? RESULT_CATEGORY_DEFS[0]
+}
+
+function resultFilesOf(key: ResultCategory): ResultFile[] {
+  return formFiles.result.filter((file) => file.category === key)
+}
+
+function newResultKey(): string {
+  return `rf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+function addResultCategory(key: ResultCategory) {
+  if (!enabledResultKeys.value.includes(key)) enabledResultKeys.value = [...enabledResultKeys.value, key]
+}
+
+function removeResultCategory(key: ResultCategory) {
+  if (key === 'paper') return
+  formFiles.result = formFiles.result.filter((file) => file.category !== key)
+  enabledResultKeys.value = enabledResultKeys.value.filter((item) => item !== key)
+}
+
+function removeResultFile(key: string) {
+  formFiles.result = formFiles.result.filter((file) => file.key !== key)
+}
+
+/**
+ * 收下一个分类的文件：
+ * - HTML / TXT / MD 直接读成文本（沿用原来的 JSON 通道）；
+ * - PDF / Word / Excel / 图片走二进制暂存上传，拿到 token 等提交时归位。
+ */
+async function ingestResultFiles(files: File[], category: ResultCategory) {
+  const def = resultDef(category)
+  const limit = def.maxMB * 1024 * 1024
+  const errors: string[] = []
+  for (const file of files) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase()
+    if (!def.exts.includes(ext)) {
+      errors.push(`「${file.name}」不是${def.label}支持的格式（${def.hint}）`)
+      continue
+    }
+    if (file.size > limit) {
+      errors.push(`「${file.name}」${formatBytes(file.size)}，超过 ${def.label} ${def.maxMB}MB 上限`)
+      continue
+    }
+    const isText = TEXT_EXTS.includes(ext)
+    formFiles.result.push({
+      key: newResultKey(),
+      name: file.name,
+      size: file.size,
+      category,
+      kind: isText ? 'text' : 'binary',
+    })
+    const entry = formFiles.result[formFiles.result.length - 1]
+    if (isText) {
+      try {
+        entry.text = await file.text()
+      } catch (e) {
+        formFiles.result = formFiles.result.filter((item) => item.key !== entry.key)
+        errors.push(`「${file.name}」读取失败`)
+      }
+      continue
+    }
+    entry.uploading = true
+    try {
+      const staged = await outsourcedCaseApi.uploadResultAsset(file, category)
+      entry.token = staged.token
+      entry.mime = staged.mime
+      entry.size = staged.size || entry.size
+    } catch (e) {
+      formFiles.result = formFiles.result.filter((item) => item.key !== entry.key)
+      errors.push(e instanceof Error ? e.message : `「${file.name}」上传失败`)
+    } finally {
+      entry.uploading = false
+    }
+  }
+  formError.value = errors.join('；')
+}
+
+async function pickResultFiles(event: Event, category: ResultCategory) {
+  const input = event.target as HTMLInputElement
+  const selected = Array.from(input.files || [])
+  input.value = ''
+  await ingestResultFiles(selected, category)
+}
+
+async function dropResultFiles(event: DragEvent, category: ResultCategory) {
+  await ingestResultFiles(Array.from(event.dataTransfer?.files || []), category)
+}
+
+/** 编辑态：把库里 resultFilesJson 还原成带分类的条目，并打开对应入口。 */
+function restoreResultFiles(item?: OutsourcedCase) {
+  formFiles.result = []
+  const raw = item?.resultFilesJson
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Array<Record<string, unknown>>
+      parsed.forEach((file, index) => {
+        const name = typeof file?.name === 'string' ? file.name : ''
+        if (!name) return
+        const rawCategory = typeof file.category === 'string' ? file.category : 'paper'
+        const category = RESULT_CATEGORY_DEFS.some((def) => def.key === rawCategory)
+          ? (rawCategory as ResultCategory)
+          : 'paper'
+        formFiles.result.push({
+          key: `stored-${index}`,
+          name,
+          size: Number(file.size ?? 0),
+          category,
+          kind: file.kind === 'binary' ? 'binary' : 'text',
+          text: typeof file.text === 'string' ? file.text : undefined,
+          path: typeof file.path === 'string' ? file.path : undefined,
+          url: typeof file.url === 'string' ? file.url : undefined,
+          mime: typeof file.mime === 'string' ? file.mime : undefined,
+        })
+      })
+    } catch {
+      // 旧数据格式忽略
+    }
+  }
+  if (!formFiles.result.length && item?.resultHtml) {
+    formFiles.result.push({
+      key: 'stored-0',
+      name: item.resultFileName?.split('/').pop() || 'result.html',
+      size: item.resultHtml.length,
+      category: 'paper',
+      kind: 'text',
+      text: item.resultHtml,
+    })
+  }
+  const existing = new Set(formFiles.result.map((file) => file.category))
+  enabledResultKeys.value = [
+    'paper',
+    ...RESULT_CATEGORY_DEFS.map((def) => def.key).filter((key) => key !== 'paper' && existing.has(key)),
+  ]
+  stored.result = formFiles.result.length > 0
+}
+
+/** 提交用：文本带 text，新上传的二进制带 token，库里已有的带 path（后端按形态分流）。 */
+function resultFilesPayload(): string {
+  return JSON.stringify(
+    formFiles.result.map((file) => {
+      if (file.token) {
+        return { name: file.name, category: file.category, kind: file.kind, token: file.token, size: file.size, mime: file.mime }
+      }
+      if (file.kind === 'text' && typeof file.text === 'string') {
+        return { name: file.name, category: file.category, kind: 'text', text: file.text, size: file.size }
+      }
+      return { name: file.name, category: file.category, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime }
+    }),
+  )
+}
+
 function formatBytes(size: number) {
-  return size < 1024 ? `${size} B` : `${(size / 1024).toFixed(1)} KB`
+  if (!size) return '0 B'
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  if (size < 1024 * 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`
+  return `${(size / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
 
 function openNew() {
@@ -633,16 +925,33 @@ function metaLine(item: OutsourcedCase) {
   return `${bits.length ? bits.join(' · ') : '元数据未填写'} · v${item.version}`
 }
 
+/** 文件引用集合是否非空：正文外置后 content 列可能是 NULL，真正内容在 *FilesJson 里 */
+function hasFilesJson(json: string | null | undefined): boolean {
+  if (!json) return false
+  try {
+    const parsed = JSON.parse(json)
+    return Array.isArray(parsed) && parsed.length > 0
+  } catch {
+    return false
+  }
+}
+
+/** 板块是否有内容：内联正文优先，其次看文件引用（含成果的文件集合） */
 function sectionValue(item: OutsourcedCase, section: CaseSection) {
-  return section === 'guide'
-    ? item.guideHtml
-    : section === 'animation'
-      ? item.animationHtml
-      : section === 'code'
-        ? item.codeText
-        : section === 'result'
-          ? item.resultHtml
-          : item.replayHtml
+  const inlineOrFiles = (inline?: string | null, filesJson?: string | null) =>
+    inline || (hasFilesJson(filesJson) ? 'files' : null)
+  switch (section) {
+    case 'guide':
+      return inlineOrFiles(item.guideHtml, item.guideFilesJson)
+    case 'animation':
+      return inlineOrFiles(item.animationHtml, item.animationSegmentsJson)
+    case 'code':
+      return inlineOrFiles(item.codeText, item.codeFilesJson)
+    case 'result':
+      return inlineOrFiles(item.resultHtml, item.resultFilesJson)
+    case 'replay':
+      return item.replayHtml || item.replayFileName || null
+  }
 }
 
 function statusText(status: string) {
@@ -650,13 +959,18 @@ function statusText(status: string) {
 }
 
 /** 板块上传状态：本次新选文件→已准备；数据库已有内容→已上传；都没有→待上传 */
-function sectionState(section: UploadSection): string {
+function sectionState(section: UploadSection | 'result'): string {
+  if (section === 'result') {
+    if (formFiles.result.length) return '已准备'
+    return stored.result ? '已上传' : '待上传'
+  }
   if (formFiles[section].length) return '已准备'
   if (stored[section]) return '已上传'
   return '待上传'
 }
 
-function sectionReady(section: UploadSection): boolean {
+function sectionReady(section: UploadSection | 'result'): boolean {
+  if (section === 'result') return formFiles.result.length > 0 || stored.result
   return formFiles[section].length > 0 || stored[section]
 }
 
@@ -700,8 +1014,14 @@ function sortCases(list: OutsourcedCase[]) {
 }
 
 async function togglePin(item: OutsourcedCase) {
-  if (!isAdmin.value || pinBusy.value) return
+  if (pinBusy.value) return
+  // 原来这里静默 return，点了完全没反应也无提示；权限不足要说清楚
+  if (!isAdmin.value) {
+    state.error.value = '当前账号没有管理员权限，无法修改置顶状态'
+    return
+  }
   pinBusy.value = item.protoId
+  state.error.value = ''
   try {
     const updated = await outsourcedCaseApi.pin(item.protoId, !item.pinned)
     state.cases.value = sortCases(
@@ -709,7 +1029,10 @@ async function togglePin(item: OutsourcedCase) {
     )
     flashFor(updated.pinned ? `「${item.title}」已置顶到首页轮播` : `「${item.title}」已取消置顶`)
   } catch (e) {
-    window.alert(e instanceof Error ? e.message : '置顶操作失败')
+    // alert 在部分内嵌场景会被拦，同时写到页面顶部红条，避免再次「点了没反应」
+    const message = e instanceof Error ? e.message : '置顶操作失败'
+    state.error.value = `置顶失败：${message}`
+    window.alert(message)
   } finally {
     pinBusy.value = ''
   }
@@ -729,6 +1052,12 @@ async function submit() {
   if (!editing.value) {
     const missing = missingSections()
     if (missing.length) problems.push(`${missing.join('、')}还没有上传文件（五个板块都提交后才能创建案例）`)
+  }
+  if (formFiles.result.some((file) => file.uploading)) {
+    problems.push('成果文件还在上传中，请等上传完成后再保存')
+  }
+  if (formFiles.result.some((file) => !file.token && !file.path && file.kind === 'binary')) {
+    problems.push('有成果文件没有上传成功，请移除后重新选择')
   }
   if (problems.length) {
     formError.value = problems.join('；')
@@ -776,10 +1105,11 @@ async function submit() {
         animationSegments: animationSegmentsJson,
         guideFiles: filesPayload('guide'),
         codeFiles: filesPayload('code'),
-        resultFiles: filesPayload('result'),
+        resultFiles: resultFilesPayload(),
         guide: form.sections.guide || null,
         code: form.sections.code || null,
-        result: form.sections.result || null,
+        // 成果正文改由 resultFiles 承载（分类 + 二进制），不再写单个 result 文件
+        result: null,
         replay: form.sections.replay || null,
       },
     })
@@ -1313,6 +1643,53 @@ async function removeCase(item: OutsourcedCase) {
   color: #d84f5b;
   cursor: pointer;
   font-weight: 800;
+}
+.selected-file button:disabled {
+  color: #b9c6c9;
+  cursor: progress;
+}
+.selected-file .uploading {
+  color: #0f8f83;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* 成果分类：论文 / 表格 / 代码 / 图片 */
+.result-category {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #d9e8e7;
+  border-radius: 14px;
+  background: #ffffff;
+}
+.result-category-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.result-category-head b {
+  color: #0f7d72;
+  font-size: 13px;
+}
+.result-category-head small {
+  color: #789096;
+  font-size: 12px;
+}
+.result-category-head .grow {
+  flex: 1;
+}
+.result-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.result-total {
+  margin-left: auto;
+  color: #789096;
+  font-size: 12px;
 }
 .animation-segment {
   margin-top: 12px;

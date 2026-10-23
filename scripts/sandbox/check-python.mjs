@@ -14,6 +14,10 @@ try {
     if (hash !== metadata.hashes[name]) throw new Error(`Runtime integrity mismatch: ${name}`)
   }
   for (const name of ['numpy', 'scipy', 'pandas', 'matplotlib', 'sympy', 'swiglpk', 'optlang']) if (!metadata.packages.includes(name)) throw new Error(`Missing required package ${name}`)
+  /* 额外运行库：pulp 兼容层 + pandas 读写 xlsx 的 openpyxl（不进 runtime.json 的 hashes） */
+  for (const name of ['pulp.py', 'openpyxl-3.1.2-py2.py3-none-any.whl', 'et_xmlfile-1.1.0-py3-none-any.whl']) {
+    if (!(await stat(path.join(root, name))).size) throw new Error(`Empty extra runtime file ${name}`)
+  }
   await stat(path.join(root, 'LICENSE'))
   console.log(`Bundled Python ${metadata.python} verified (${metadata.packages.length} packages)`)
 } catch (error) {

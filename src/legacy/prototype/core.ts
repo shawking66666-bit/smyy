@@ -872,6 +872,7 @@ export function renderDetailPanels(p){
     $('panel-anim').innerHTML=empty;
     $('panel-code').innerHTML=empty;
     $('panel-result').innerHTML=renderUnifiedResultPanel(p,null);
+    wireResultFiles();
     window._bookReady=true;
     return;
   }
@@ -882,6 +883,7 @@ export function renderDetailPanels(p){
     $('panel-anim').innerHTML=blankCard;
     $('panel-code').innerHTML=blankCard;
     $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
+    wireResultFiles();
     window._bookReady=true;
     return;
   }
@@ -928,6 +930,7 @@ export function renderDetailPanels(p){
     $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
     $('panel-code').innerHTML=multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
     $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
+    wireResultFiles();
     if(animationSegments.length){
       var animationPanel=$('panel-anim');
       var animationFrame=animationPanel.querySelector('.case-animation-frame');
@@ -1813,21 +1816,161 @@ async function downloadSupportZip(){
   downloadResultBlob(await zip.generateAsync({type:'blob'}),(state.detailId||'case')+'_支撑材料.zip');
 }
 function downloadIcon(){return '<svg class="result-download-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';}
-function renderUnifiedResultPanel(p,managed){
-  var resultText='';
-  if(managed){
-    try{
-      var files=JSON.parse(managed.resultFilesJson||'[]');
-      if(Array.isArray(files)&&files.length) resultText=files[0].text||'';
-    }catch(e){}
-    resultText=resultText||managed.resultHtml||'';
+
+/* ================= 案例成果（2026-10-23 分类化） =================
+   后端把成果拆成 4 类：paper / table / code / image，条目形如
+   {name, category, kind:'text'|'binary', url, size, text?}。
+   渲染口径：能在线看的就内嵌（PDF / 图片 / HTML / CSV），docx、xlsx 给下载。 */
+var CASE_RESULT_BINARY_EXT=['pdf','docx','xlsx','xls','png','jpg','jpeg','webp','gif','svg'];
+var CASE_RESULT_IMAGE_EXT=['png','jpg','jpeg','webp','gif','svg'];
+function caseResultExt(name){
+  var m=/\.([a-z0-9]+)\s*$/i.exec(String(name||''));
+  return m?m[1].toLowerCase():'';
+}
+function caseResultEntries(managed){
+  if(!managed||!managed.resultFilesJson) return [];
+  try{
+    var parsed=JSON.parse(managed.resultFilesJson);
+    if(!Array.isArray(parsed)) return [];
+    return parsed.filter(function(file){return file&&file.name;}).map(function(file){
+      var ext=caseResultExt(file.name);
+      return {
+        name:String(file.name),
+        category:String(file.category||'paper'),
+        kind:String(file.kind||(CASE_RESULT_BINARY_EXT.indexOf(ext)>=0?'binary':'text')),
+        url:String(file.url||(file.path?'/case-files/'+file.path:'')),
+        text:typeof file.text==='string'?file.text:'',
+        size:Number(file.size||0),
+        mime:String(file.mime||''),
+        ext:ext
+      };
+    });
+  }catch(e){ return []; }
+}
+function caseResultSize(bytes){
+  if(!bytes) return '';
+  return bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':(bytes/1024).toFixed(0)+' KB';
+}
+function caseResultDownloadCard(file){
+  var meta=caseResultSize(file.size);
+  /* 落盘名 ASCII 化过（中文名 → result.pdf），下载文件名用展示名兜回来 */
+  return '<div class="result-file-row"><div class="info"><b>'+esc(file.name)+'</b>'+(meta?'<span>'+meta+'</span>':'')+'</div>'+
+    '<a class="result-action" href="'+esc(file.url)+'" download="'+esc(file.name)+'" target="_blank" rel="noopener">'+downloadIcon()+'下载</a></div>';
+}
+function caseResultOpenLink(file){
+  return file.url?'<a class="result-action" href="'+esc(file.url)+'" target="_blank" rel="noopener">'+downloadIcon()+'新窗口打开</a>':'';
+}
+function caseResultCard(file,body,stateText){
+  return '<div class="card result-file-card"><div class="card-h"><h3>'+esc(file.name)+'</h3><div class="grow"></div><span class="file-state">'+esc(stateText)+'</span></div>'+
+    '<div class="card-b">'+body+'</div></div>';
+}
+function caseResultFileHTML(file){
+  var ext=file.ext,url=file.url,text=file.text||'';
+  if(!url&&!text) return '';
+  if(ext==='pdf'&&url){
+    return caseResultCard(file,
+      '<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:clamp(640px, calc(100vh - 260px), 900px);border:1px solid #d9e8e7;border-radius:10px;background:#fff" src="'+esc(url)+'"></iframe>'+
+      '<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>','PDF · 内嵌预览');
   }
+  if(CASE_RESULT_IMAGE_EXT.indexOf(ext)>=0&&url){
+    return caseResultCard(file,
+      '<div style="text-align:center"><img src="'+esc(url)+'" alt="'+esc(file.name)+'" loading="lazy" style="max-width:100%;height:auto;border-radius:10px;border:1px solid #e2eeed" /></div>'+
+      '<div style="margin-top:10px;text-align:center">'+caseResultOpenLink(file)+'</div>','图片 · 直接预览');
+  }
+  if(ext==='csv'&&url){
+    return caseResultCard(file,'<div class="case-csv" data-case-csv="'+esc(url)+'">正在载入表格…</div>','表格 · 在线预览');
+  }
+  if(ext==='docx'||ext==='xlsx'||ext==='xls'){
+    return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
+  }
+  if(text){
+    if(/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(text)){
+      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(text)+'"></iframe>','HTML · 直接预览');
+    }
+    return caseResultCard(file,'<pre class="doc-plain">'+esc(text)+'</pre>','文本 · 直接预览');
+  }
+  if(url&&(ext==='html'||ext==='htm')){
+    return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(url)+'"></iframe>','HTML · 直接预览');
+  }
+  if(url&&ext==='pdf'){
+    return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
+  }
+  return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
+}
+function caseResultGroupHTML(files,label){
+  if(!files.length) return '';
+  return '<h3 style="font-size:15px;margin:6px 0 12px">'+esc(label)+' · '+files.length+' 个文件</h3>'+files.map(caseResultFileHTML).join('');
+}
+/* CSV 在线预览：静态资源是同源的，直接取文本换成表格（xlsx 需要解析库，一律下载）。 */
+function parseCsvRows(text){
+  var rows=[],row=[],cell='',quoted=false;
+  for(var i=0;i<text.length;i++){
+    var ch=text.charAt(i);
+    if(quoted){
+      if(ch==='"'){
+        if(text.charAt(i+1)==='"'){cell+='"';i++;}else{quoted=false;}
+      }else{cell+=ch;}
+      continue;
+    }
+    if(ch==='"'){quoted=true;continue;}
+    if(ch===','){row.push(cell);cell='';continue;}
+    if(ch==='\n'){row.push(cell);rows.push(row);row=[];cell='';continue;}
+    if(ch==='\r'){continue;}
+    cell+=ch;
+  }
+  if(cell.length||row.length){row.push(cell);rows.push(row);}
+  return rows.filter(function(r){return r.length&&r.some(function(c){return String(c).trim()!=='';});});
+}
+function csvToTableHTML(text){
+  var rows=parseCsvRows(String(text||''));
+  if(!rows.length) return '<div class="result-empty">表格为空</div>';
+  var head=rows[0],body=rows.slice(1,501);
+  return '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+head.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead><tbody>'+
+    body.map(function(r){return '<tr>'+head.map(function(_,i){return '<td>'+esc(r[i]||'')+'</td>';}).join('')+'</tr>';}).join('')+
+    '</tbody></table></div>'+(rows.length>501?'<p class="side-note" style="margin:10px 4px">仅展示前 500 行，完整数据请下载原文件。</p>':'');
+}
+export function wireResultFiles(){
+  var nodes=document.querySelectorAll('[data-case-csv]');
+  Array.prototype.forEach.call(nodes,function(node:HTMLElement){
+    if(node.dataset.loaded) return;
+    node.dataset.loaded='1';
+    var url=node.getAttribute('data-case-csv')||'';
+    fetch(url).then(function(res){
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      return res.text();
+    }).then(function(text){
+      node.innerHTML=csvToTableHTML(text);
+    }).catch(function(e){
+      node.innerHTML='<div class="result-empty">表格载入失败：'+esc(e&&e.message?e.message:'未知错误')+'</div>';
+    });
+  });
+}
+function renderUnifiedResultPanel(p,managed){
+  var entries=caseResultEntries(managed);
+  var paperFiles=entries.filter(function(file){return file.category==='paper';});
+  var supportFiles=entries.filter(function(file){return file.category!=='paper';});
+  var resultText=entries.length?(entries[0].text||''):'';
+  resultText=resultText||(managed&&managed.resultHtml)||'';
   var builtIn=state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5';
-  var paper= builtIn ? paperDeliverHTML() : (resultText ? '<div class="result-source">'+resultText+'</div>' : '<div class="result-empty">暂无论文初稿</div>');
-  var support= builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>代码</div><div>预处理数据</div><div>result 数据</div><div>可视化图</div></div></div>';
+
+  var paper=paperFiles.length
+    ? paperFiles.map(caseResultFileHTML).join('')
+    : (builtIn ? paperDeliverHTML() : (resultText ? '<div class="result-source">'+resultText+'</div>' : '<div class="result-empty">暂无论文初稿</div>'));
+
+  var support=supportFiles.length
+    ? (caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='table';}),'表格成果')+
+       caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='code';}),'代码成果')+
+       caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='image';}),'图片成果'))
+    : (builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>表格成果</div><div>代码成果</div><div>图片成果</div><div>可在「案例管理」添加对应入口</div></div></div>');
+
+  /* 演示案例保留原来的「下载 PDF / 下载 Word」；真实案例的按钮由每个文件卡片自己给。 */
   var actions=dlvTab==='paper'
-    ? '<div class="result-actions"><button type="button" class="result-action" onclick="downloadPaperPdf()">'+downloadIcon()+'下载 PDF</button><button type="button" class="result-action" onclick="downloadPaperWord()">'+downloadIcon()+'下载 Word</button></div>'
-    : '<div class="result-actions"><button type="button" class="result-action result-action-primary" onclick="downloadSupportZip()">'+downloadIcon()+'打包下载支撑材料</button></div>';
+    ? (paperFiles.length
+        ? '<div class="result-actions"><span class="result-hint">论文文件 '+paperFiles.length+' 个</span></div>'
+        : '<div class="result-actions"><button type="button" class="result-action" onclick="downloadPaperPdf()">'+downloadIcon()+'下载 PDF</button><button type="button" class="result-action" onclick="downloadPaperWord()">'+downloadIcon()+'下载 Word</button></div>')
+    : (supportFiles.length
+        ? '<div class="result-actions"><span class="result-hint">支撑材料 '+supportFiles.length+' 个文件</span></div>'
+        : '<div class="result-actions"><button type="button" class="result-action result-action-primary" onclick="downloadSupportZip()">'+downloadIcon()+'打包下载支撑材料</button></div>');
   return '<div class="result-shell"><h2 class="result-title">成果 · 论文初稿与支撑材料</h2><div class="result-tabs" role="tablist">'+
     '<button type="button" class="result-tab'+(dlvTab==='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab==='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'paper\')">论文初稿</button>'+
     '<button type="button" class="result-tab'+(dlvTab!=='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab!=='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'support\')">支撑材料</button></div>'+
@@ -1838,6 +1981,7 @@ export function setUnifiedResultTab(tab){
   var panel=$('panel-result');
   var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0]||{id:state.detailId,title:'',tag:'',cat:''};
   panel.innerHTML=renderUnifiedResultPanel(p,outsourcedCase(state.detailId));
+  wireResultFiles();
 }
 
 export function renderResultPanel(p){

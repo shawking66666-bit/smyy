@@ -2,6 +2,39 @@ import { http } from '@/api/http'
 
 export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
 
+/** 成果分类：论文（默认）/ 表格 / 代码 / 图片（2026-10-23）。 */
+export type ResultCategory = 'paper' | 'table' | 'code' | 'image'
+
+/**
+ * 成果文件条目。
+ *
+ * 三种形态（与后端 SmyyOutsourcedCaseService#applyResultFiles 对齐）：
+ * - 文本：{ name, category, kind:'text', text } —— HTML / TXT / MD
+ * - 二进制新上传：{ name, category, kind:'binary', token } —— PDF / Word / Excel / 图片
+ * - 已存在（编辑回环）：{ name, category, kind, path, url, size }
+ */
+export interface CaseResultFile {
+  name: string
+  category?: ResultCategory
+  kind?: 'text' | 'binary'
+  text?: string
+  token?: string
+  path?: string
+  url?: string
+  size?: number
+  mime?: string
+  missing?: boolean
+}
+
+/** 二进制成果暂存上传的返回（token 提交案例时带回）。 */
+export interface StagedCaseAsset {
+  token: string
+  name: string
+  category: ResultCategory
+  size: number
+  mime: string
+}
+
 /**
  * 案例库行（后端 CaseView 的 1:1 映射）。
  *
@@ -86,11 +119,23 @@ export const outsourcedCaseApi = {
   get: (protoId: string) => http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`),
   dicts: () => http.get<CaseDicts>('/api/smyy/case-dicts'),
   upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data),
+  /**
+   * 成果文件暂存上传（PDF / Word / Excel / 图片等二进制）。
+   * 返回 token，提交案例时放进 resultFiles 条目；后端 upsert 时搬到案例目录。
+   */
+  uploadResultAsset: (file: File, category: ResultCategory) => {
+    const fd = new FormData()
+    fd.append('file', file, file.name)
+    fd.append('category', category)
+    return http.upload<StagedCaseAsset>('/api/smyy/admin/case-assets', fd)
+  },
   replaceSection: (protoId: string, section: CaseSection, content: string | null) =>
     http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/sections/${section}`, { content }),
-  /** 置顶开关：只动 pinned，不涨版本号、不碰内容文件。 */
+  /** 置顶开关：只动 pinned，不涨版本号、不碰内容文件。
+   *  显式 15s 超时：http 的业务请求默认没有超时，一旦请求挂住，
+   *  页面里的 pinBusy 会一直非空，按钮点下去全部静默无反应。 */
   pin: (protoId: string, pinned: boolean) =>
-    http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/pin`, { pinned }),
+    http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/pin`, { pinned }, { timeoutMs: 15000 }),
   /** 删除：后端连带删 entries 子表与 public/cases/<protoId> 目录。 */
   remove: (protoId: string) => http.delete<void>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}`),
 }

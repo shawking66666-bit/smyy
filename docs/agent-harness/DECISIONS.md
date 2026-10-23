@@ -70,3 +70,29 @@ gates documented here.
 **Decision:** At the user's explicit request, reuse the model name, relay URL, model/read-image credential configuration and OAuth service/client settings from the local E:/agent-platform-java copy. Port only the default ModelCreationContext forwarding logic into the smyy AgentAssemblyService.
 
 **Consequences:** The smyy backend continues using agent_platform, its existing JWT/encryption keys and case functionality. Deployment settings for the extra instance remain external in config/application.yml. Do not replace the entire YAML or the authentication implementation. Real model credentials and browser callback/login require deployment-time verification; secret values are not recorded here.
+
+## 2026-10-23: 案例成果分类 + 二进制成果通道 + 上限调整
+
+**Decision:** 案例提交的「成果」由单一文本板块拆成 4 个分类（paper / table / code / image）。
+论文默认开启且不可移除，表格 / 代码 / 图片按需添加。单文件上限：论文 30MB、代码 30MB、
+图片 30MB、表格 50MB；整单不设合计上限。二进制（PDF / docx / xlsx / 图片）不走 JSON，
+改由 `POST /api/smyy/admin/case-assets` 流式暂存到 `<内容根>/.staging/<token>/`，
+upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind,path,url,size,mime}`。
+案例页按扩展名分流渲染：PDF 内嵌、图片直显、HTML 内嵌、CSV 取文本渲染成表格、docx / xlsx 下载。
+
+**落点（2026-10-23 修正）：** 后端实现只落在 `agents-backend-smyy`（包名 `com.tipdm.agent.demo`，
+端口 8081），`agent-platform-java` 里同名类**不再承载**该功能——先前误改的那份已 `git checkout` 回滚，
+避免两个后端各有一份分叉实现。
+
+**Consequences:**
+- `SmyyOutsourcedCaseService.MAX_SECTION_CHARS` 2MB → 30MB，`MAX_FILES_CHARS` 8MB → 32MB；
+  `spring.servlet.multipart` 25MB → 60MB（表格 50MB 需容器层余量）。
+- 二进制文件落盘名 ASCII 化（中文名压成 `result.*`，同名补 `-2`），展示名仍存原名；
+  因此下载链接必须带 `download="<原名>"`，否则浏览器用落盘名。
+- `/case-files/**` 是无鉴权静态映射，`.staging` 也在内容根下：暂存文件凭 UUID token 才能命中，
+  24 小时后由下一次上传顺手清理；未做定时任务。
+- `SmyyCaseContentResolver#filesJson` 必须回传 `path`：前端编辑态原样带回，缺 path 会被 upsert
+  当成无内容条目，二进制成果会丢引用（自检脚本 `target/e2e-case-assets.mjs` 覆盖此回环）。
+- 成果正文不再写单文件 `result`（`sections.result` 恒为 null），`resultHtml` 仅作旧数据兜底。
+- `CaseManagementView` 原来不做任何体积校验，现前端也拦；`protoId='auto'` 由
+  `agents-backend-smyy` 的 `nextProtoId()` 分配（该断点在那边早已修好，无需搬运）。
