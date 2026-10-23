@@ -442,22 +442,27 @@ pre.code .c-str{color:#9BE0B4}
 }
 .steps{display:flex;align-items:center;gap:4px;margin-left:6px;overflow-x:auto;flex-shrink:0}
 .steps::-webkit-scrollbar{display:none}
-.step{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-4);white-space:nowrap;padding:2px 4px;border-radius:7px;transition:.15s}
-.step.clickable{cursor:pointer}
-.step.clickable:hover{background:var(--blue-50);color:var(--blue-700)}
+/* 步骤按钮：全部可点，落地即全部完成；点击滚动到对应步骤的解题分析 */
+.step{
+  display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);white-space:nowrap;
+  padding:4px 11px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;transition:.15s
+}
+.step:hover{border-color:var(--blue-400);color:var(--blue-700);background:var(--blue-50)}
 .step .n{
   width:19px;height:19px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;
-  font-size:11px;font-weight:700;color:var(--ink-4);background:#fff
+  font-size:11px;font-weight:700;color:var(--ink-3);background:#fff;flex-shrink:0
 }
-.step.done{color:var(--blue-700)}
+.step.done{color:var(--blue-700);border-color:var(--blue-200);background:var(--blue-50)}
 .step.done .n{background:var(--blue-600);border-color:var(--blue-600);color:#fff}
-.step.now{color:var(--blue-800);font-weight:700}
-.step.now .n{border-color:var(--blue-600);color:var(--blue-700);box-shadow:0 0 0 3px rgba(11,110,104,.16)}
+.step.now{color:#fff;background:var(--grad);border-color:transparent;font-weight:700;box-shadow:0 3px 10px rgba(11,110,104,.24)}
+.step.now .n{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.55);color:#fff}
 .step-line{width:14px;height:1.5px;background:var(--line);flex-shrink:0}
+/* 导航：点步骤按钮跳到对应对话时，目标消息短暂描环 */
+.msg.nav-flash>.bubble>.txt{box-shadow:0 0 0 3px rgba(18,165,148,.42);border-color:var(--blue-400);transition:box-shadow .25s}
 
 .wbody{display:flex;gap:0;height:calc(100vh - 132px);min-height:520px;max-width:var(--pw);margin:0 auto}
 .chat{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
-.stream{flex:1;overflow-y:auto;padding:22px 26px 8px;scroll-behavior:smooth}
+.stream{flex:1;overflow-y:auto;padding:22px 26px 44px;scroll-behavior:smooth}
 .stream-in{max-width:860px;margin:0 auto}
 .msg{display:flex;margin-bottom:20px}
 .msg.me{flex-direction:row-reverse}
@@ -569,11 +574,6 @@ pre.code .c-str{color:#9BE0B4}
 .afs-stage{position:absolute;inset:0;background:#F3FAFA;overflow:hidden}
 .afs-stage .anim-host{position:absolute;inset:0;overflow:hidden;transform:translateZ(0);
   font:15px/1.72 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;color:#0b2e36;background:#f3fafa}
-
-.composer-bar{
-  border-top:1px solid var(--line);background:#fff;padding:14px 26px 16px
-}
-.composer-bar .cw{max-width:860px;margin:0 auto}
 
 /* 抽屉 */
 .drawer{
@@ -823,26 +823,6 @@ pre.code .c-str{color:#9BE0B4}
   <div class="wbody">
     <div class="chat">
       <div class="stream" id="stream"><div class="stream-in" id="stream-in"></div></div>
-      <div class="composer-bar">
-        <div class="cw">
-          <div class="composer">
-            <textarea id="work-input" rows="2" placeholder="和 AI 对话：问它下一步、提出修改意见，或直接在下方点快捷指令——你说一句，它才走一步"></textarea>
-            <div class="cbar">
-              <button type="button" class="btn-ghost" onclick="pickFile('work')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-                上传文件
-              </button>
-              <span class="hint">可继续补充数据或题目要求</span>
-              <div class="spacer"></div>
-              <button type="button" class="btn-send" onclick="sendInWork()">
-                发送
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-              </button>
-            </div>
-          </div>
-          <div class="chips" style="justify-content:flex-start;margin-top:10px" id="work-chips"></div>
-        </div>
-      </div>
     </div>
     <aside class="drawer" id="drawer">
       <div class="dh">
@@ -1172,7 +1152,7 @@ function pickFile(scope){
         if(!ta.value.trim()) ta.value='（已上传题目文件）'+names[0];
       }else{
         var ta2=$('work-input');
-        if(!ta2.value.trim()) ta2.value='（已上传附件数据）'+names[0];
+        if(ta2 && !ta2.value.trim()) ta2.value='（已上传附件数据）'+names[0];
       }
     }
   };
@@ -1786,39 +1766,46 @@ function animList(){
             → 上传结果文件 → AI 分析结果 → 用户判定（下一问 / 调整 / 换模型）
    用户可随时跳过当前步，也可点顶部进度条回退重做
    ================================================================== */
+/* ---------- 常规拦截器 icons ---------- */
+var IC_LAB='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
+var IC_UP='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>';
+var IC_OK='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+var IC_WARN='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+var IC_SWAP='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>';
+var IC_FILE='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0-2-2V8z"/><path d="M14 2v6h6"/></svg>';
+var IC_PICK='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M3 7l9 5 9-5"/></svg>';
+
 var INTRO_NODE={
   step:0,
-  html:"<h4>全局分析 · 这道题到底在问什么</h4>\n<p>我会带你完成这道题：<b>先做全局分析，再逐问题分析、建模、运行代码</b>。你可以随时问我问题。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 题目背景：机器狗的「找干扰源」任务</h3>\n<p>一台<b>机器狗</b>搭载<b>测向机</b>，在<b>半径 1800 m 的圆形区域</b>内寻找并清除无线电干扰源。机器狗只能通过测向机「听」到源：每次测量给出一个<b>示向度（方向角）</b>，误差不超过 <b>±1°</b>，且这个误差是<b>有界的</b>而不是随机的。</p>\n<p>移动、测量、切换频道与执行清除都要花时间，且不能瞬移。题目要求给出从进入区域到退出的<b>完整策略</b>，并在官方模拟器上接受<b>三次正式测试</b>。模拟器有 4 条指令：<span class=\"mono\">/enter /measure /clear /exit</span>。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 先认识几个名词</h3>\n<ul>\n<li><b>示向度</b>：从测点望向源的方向角，0° 指东、逆时针为正，范围 [0°,360°)；</li>\n<li><b>有界误差</b>：示向度误差 ∈ [−1°, +1°]，源 100% 落在扇形内，<b>不含概率</b>；</li>\n<li><b>定位区域 A</b>：多条（顶点 + ±1°）扇形逐条求交的结果；</li>\n<li><b>最小包围圆半径 R</b>：A 的最小外接圆半径，清除判据是 <span class=\"kv\">R ≤ 20 m</span>；</li>\n<li><b>交会角</b>：两测点相对源的张角，理想 60°–120°，谷底 90°；</li>\n<li><b>正六边形覆盖</b>：中心 1 点 + 圆周 6 点，ρ ≥ 1800/√3 ≈ 1039 m，取 ρ≈1150 m。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 数据基础（环境与参数）</h3>\n<ul>\n<li>目标区域半径 <b>1800 m</b>，可用频道 <b>20</b> 个（每频道至多一个源）；</li>\n<li>有效接收半径区间 <b>1000 ~ 1500 m</b>，光学清除半径 <b>20 m</b>；</li>\n<li>机器狗移动速度 <b>5 m/s</b>，单次检测 <b>5 s</b>、切频 <b>1 s</b>、清除（无源 3 s / 成功 5 s）；</li>\n<li>目标源数量 <b>10 ~ 16</b> 个；全向源覆盖角 360°，定向源有效覆盖角 <b>180°（±90°）</b>。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 四个问题之间的关系</h3>\n<p>四个问题<b>层层递进</b>，差异在于已知信息多少与源辐射类型：</p>\n<ul>\n<li><b>问题一 · 多示向度交会</b>：同一源的多条示向度 → 求定位区域 A 与最小包围圆半径 R，按 R≤20 m 判定能否一次清除；</li>\n<li><b>问题二 · 最优第二测点</b>：已知 p1 与一条示向度 → 在接收半径内求使后验区域最小的最优第二测点；</li>\n<li><b>问题三 · 全局保证覆盖</b>：10–16 个全向源位置未知 → 保证全部发现并清除；</li>\n<li><b>问题四 · 方向鲁棒覆盖</b>：混入定向源（±90° 扇区、朝向未知）→ 距离 + 方向联合覆盖。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">5. 贯穿四问的关键约束</h3>\n<ul>\n<li><b>有界误差</b>：源 100% 落在 ±1° 扇形内，判定用「必然/不可能」，不能套正态分布；</li>\n<li><b>清除判据</b>：<span class=\"kv\">R ≤ 20 m</span>，与区域直径 D 无直接关系（「以 D 为直径作圆」是陷阱）；</li>\n<li><b>强保证口径</b>：问题二的可行域必须对定位区域内任意点成立，半径要减 r_A；</li>\n<li><b>覆盖充分条件</b>：ρ ≥ 1800/√3 ≈ 1039 m，取 1150 m 留裕量；</li>\n<li><b>方向鲁棒判据</b>：|ST|≤1500 m 且 |angle(ST)−θ|≤90°（任意位置 × 任意朝向）。</li>\n</ul>\n<p>右侧演示把上面的环境、名词、约束和四问递进关系讲了一遍，可以先看一遍再往下走。</p>\n<p class=\"next\">下一步：进入<b>问题一</b>，我会把多示向度交会与清除判定的方法、数值和结果逐条展开，并给出一张分析演示。</p>",
+  html:"<h4>全局分析 · 这道题到底在问什么</h4>\n<p>我会带你完成这道题：<b>先做全局分析，再逐问题分析、建模、运行代码</b>。点顶部步骤按钮，可以随时回看每一步的解题分析。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 题目背景：机器狗的「找干扰源」任务</h3>\n<p>一台<b>机器狗</b>搭载<b>测向机</b>，在<b>半径 1800 m 的圆形区域</b>内寻找并清除无线电干扰源。机器狗只能通过测向机「听」到源：每次测量给出一个<b>示向度（方向角）</b>，误差不超过 <b>±1°</b>，且这个误差是<b>有界的</b>而不是随机的。</p>\n<p>移动、测量、切换频道与执行清除都要花时间，且不能瞬移。题目要求给出从进入区域到退出的<b>完整策略</b>，并在官方模拟器上接受<b>三次正式测试</b>。模拟器有 4 条指令：<span class=\"mono\">/enter /measure /clear /exit</span>。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 先认识几个名词</h3>\n<ul>\n<li><b>示向度</b>：从测点望向源的方向角，0° 指东、逆时针为正，范围 [0°,360°)；</li>\n<li><b>有界误差</b>：示向度误差 ∈ [−1°, +1°]，源 100% 落在扇形内，<b>不含概率</b>；</li>\n<li><b>定位区域 A</b>：多条（顶点 + ±1°）扇形逐条求交的结果；</li>\n<li><b>最小包围圆半径 R</b>：A 的最小外接圆半径，清除判据是 <span class=\"kv\">R ≤ 20 m</span>；</li>\n<li><b>交会角</b>：两测点相对源的张角，理想 60°–120°，谷底 90°；</li>\n<li><b>正六边形覆盖</b>：中心 1 点 + 圆周 6 点，ρ ≥ 1800/√3 ≈ 1039 m，取 ρ≈1150 m。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 数据基础（环境与参数）</h3>\n<ul>\n<li>目标区域半径 <b>1800 m</b>，可用频道 <b>20</b> 个（每频道至多一个源）；</li>\n<li>有效接收半径区间 <b>1000 ~ 1500 m</b>，光学清除半径 <b>20 m</b>；</li>\n<li>机器狗移动速度 <b>5 m/s</b>，单次检测 <b>5 s</b>、切频 <b>1 s</b>、清除（无源 3 s / 成功 5 s）；</li>\n<li>目标源数量 <b>10 ~ 16</b> 个；全向源覆盖角 360°，定向源有效覆盖角 <b>180°（±90°）</b>。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 四个问题之间的关系</h3>\n<p>四个问题<b>层层递进</b>，差异在于已知信息多少与源辐射类型：</p>\n<ul>\n<li><b>问题一 · 多示向度交会</b>：同一源的多条示向度 → 求定位区域 A 与最小包围圆半径 R，按 R≤20 m 判定能否一次清除；</li>\n<li><b>问题二 · 最优第二测点</b>：已知 p1 与一条示向度 → 在接收半径内求使后验区域最小的最优第二测点；</li>\n<li><b>问题三 · 全局保证覆盖</b>：10–16 个全向源位置未知 → 保证全部发现并清除；</li>\n<li><b>问题四 · 方向鲁棒覆盖</b>：混入定向源（±90° 扇区、朝向未知）→ 距离 + 方向联合覆盖。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">5. 贯穿四问的关键约束</h3>\n<ul>\n<li><b>有界误差</b>：源 100% 落在 ±1° 扇形内，判定用「必然/不可能」，不能套正态分布；</li>\n<li><b>清除判据</b>：<span class=\"kv\">R ≤ 20 m</span>，与区域直径 D 无直接关系（「以 D 为直径作圆」是陷阱）；</li>\n<li><b>强保证口径</b>：问题二的可行域必须对定位区域内任意点成立，半径要减 r_A；</li>\n<li><b>覆盖充分条件</b>：ρ ≥ 1800/√3 ≈ 1039 m，取 1150 m 留裕量；</li>\n<li><b>方向鲁棒判据</b>：|ST|≤1500 m 且 |angle(ST)−θ|≤90°（任意位置 × 任意朝向）。</li>\n</ul>\n<p>右侧演示把上面的环境、名词、约束和四问递进关系讲了一遍，可以先看一遍再往下走。</p>\n<p class=\"next\">下一步：进入<b>问题一</b>，我会把多示向度交会与清除判定的方法、数值和结果逐条展开，并给出一张分析演示。</p>",
   arts:[AR('analysis','全局分析 · 题面、环境与四问对应','通用名词 + 测向机 + 四问关系'),
         AR('animation','演示一 · 全局分析演示','题面 · 环境 · 四问递进','0')],
   auto:'animation',
-  chips:['开始分析问题一','先讲讲示向度和有界误差','跳过问题一，直接进入问题二']
+  acts:[{t:'进入问题一 · 解题分析',f:'gotoQuestion(0)',cls:'pri',ico:IC_PICK}]
 };
 var PAPER_NODE={
   step:5,
-  html:"<h4>四个问题全部完成，论文初稿已生成</h4>\n<p>共 <b>18 页</b>，含 <b>12 张图</b>、<b>6 张表</b>、参考文献 <b>10 篇</b>。结构为：摘要 → 问题重述与信息结构 → 模型假设与符号说明 → 环境与有界不确定性 → 问题一～四模型与求解 → 灵敏度分析与稳健性 → 结论与改进 → 参考文献 → 附录（代码与结果文件说明）。</p>\n<p>摘要里已经写入关键数字：区域半径 <span class=\"kv\">1800 m</span>、清除判据 <span class=\"kv\">R ≤ 20 m</span>、交会角理想区间 <span class=\"kv\">60°–120°（谷底 90°）</span>、覆盖充分条件 <span class=\"kv\">ρ ≥ 1800/√3 ≈ 1039 m</span>（实务取 1150 m）、定向源 <span class=\"kv\">±90°</span> 扇区（有效覆盖角 180°）。</p>\n<p>这些结果都来自你在实训平台的运行结果；我在这里只负责整理、成图与成文，不会替你改动原始数据。你可以下载后修改，也可以继续在平台里让我改。</p>",
+  html:"<h4>四个问题全部完成，论文初稿已生成</h4>\n<p>共 <b>18 页</b>，含 <b>12 张图</b>、<b>6 张表</b>、参考文献 <b>10 篇</b>。结构为：摘要 → 问题重述与信息结构 → 模型假设与符号说明 → 环境与有界不确定性 → 问题一～四模型与求解 → 灵敏度分析与稳健性 → 结论与改进 → 参考文献 → 附录（代码与结果文件说明）。</p>\n<p>摘要里已经写入关键数字：区域半径 <span class=\"kv\">1800 m</span>、清除判据 <span class=\"kv\">R ≤ 20 m</span>、交会角理想区间 <span class=\"kv\">60°–120°（谷底 90°）</span>、覆盖充分条件 <span class=\"kv\">ρ ≥ 1800/√3 ≈ 1039 m</span>（实务取 1150 m）、定向源 <span class=\"kv\">±90°</span> 扇区（有效覆盖角 180°）。</p>\n<p>这些结果都来自你在实训平台的运行结果；我在这里只负责整理、成图与成文，不会替你改动原始数据。你可以下载后自行修改。</p>",
   arts:[AR('paper','论文初稿 v1 · 18 页','含图 12 张 / 表 6 张'),
         AR('code','完整代码包','main.py（仅依赖标准库）')],
   auto:'paper',
-  chips:['把摘要改得更学术一点','补充灵敏度分析章节','导出全部交付物']
 };
 var QUIZ=[
-{n:1,cn:'一',step:1,key:'q1',file:'result1.xlsx',codeName:'main.py',analysis:{step:1,html:"<h4>问题一 · 多示向度交会与清除判定</h4>\n<p>这一问的任务很明确：由<b>同一干扰源的多条示向度</b>求定位区域 A，给出区域直径 D 与最小包围圆半径 R，并按 <span class=\"kv\">R ≤ 20 m</span> 判定能否一次清除。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 我们要解决什么</h3>\n<p>把每条示向度展开成「顶点 + ±1°」的扇形多边形，逐条求交得到定位区域 A；再对 A 求凸包与最小包围圆，得到直径 D 与半径 R。输出 A、D、R，并判断 R≤20 m。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 核心矛盾：以 D 为直径作圆是陷阱</h3>\n<p>清除判定的基石是<b>最小包围圆半径 R</b>：R≤20 m 才能就地清除。题面提示「以区域直径 D 为直径作圆」通常<b>盖不全</b>非圆形的定位区域 A，不能当清除判据。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 建模思路</h3>\n<ul>\n<li><b>扇形多边形</b>：每条示向度 → Sector(p_k, θ_k ± 1°)，圆弧默认 24 段；</li>\n<li><b>逐条求交</b>：Sutherland–Hodgman 凸多边形裁剪得到 A；</li>\n<li><b>最小包围圆</b>：凸包 + 枚举直径边与三点外接圆精确求解，得到 R；</li>\n<li><b>清除判据</b>：clearable = (R ≤ 20 m)。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 可以期待的结论</h3>\n<ul>\n<li>清除判据 <span class=\"kv\">R ≤ 20 m</span>（与 D 无直接关系）；</li>\n<li>「以 D 为直径作圆」不能覆盖 A（定性结论）；</li>\n<li>两测点相距 1000 m 时，D 在交会角过小时急剧膨胀；最坏后验半径 R 随交会角呈 <b>U 形</b>，在 90° 附近最小，60°–120° 区间稳定；</li>\n<li>演示算例（truth=(600,400)，站点 (−700,−300)/(1500,300)/(300,1500)，有界误差 0.7/−0.4/0.9°）实跑得到：D≈38.06 m，R≈19.52 m，clearable=true。</li>\n</ul>\n<p>右侧演示展示了示向度扇形、逐条求交与最小包围圆。</p>\n<p class=\"next\">下一步：我会列出<b>问题一的候选实现方案</b>，由你选一个，我再按它生成代码。</p>",arts:[AR('analysis','问题一 · 多示向度交会','扇形求交 + 最小包围圆'),AR('animation','演示二 · 问题一演示','示向度扇形 · 逐条求交 · 最小圆','1')],auto:'animation',chips:['给我推荐几个实现方案','半开区间和有界误差的差别','跳过问题一，直接进入问题二']},picksTitle:'问题一 · 候选实现方案（请你选一个）',picksIntro:"<p>核心差别在<b>定位区域与清除判据</b>的取法。三个方案结果不同，但只有第一个正确。</p>",picks:[{name:"扇形多边形逐条求交 + 最小包围圆判据",desc:"直接对每条示向度做 ±1° 扇形，Sutherland–Hodgman 裁剪求交，凸包 + 最小包围圆得 R。",note:"推荐：与 main.py 完全一致，判定 R≤20 透明可核对",reply:{step:1,html:"<h4>已采用：扇形多边形逐条求交 + 最小包围圆</h4>\n<p>对每条示向度 (p_k, θ_k) 生成顶点 + ±1° 的扇形多边形（圆弧 24 段），用 Sutherland–Hodgman 凸多边形裁剪逐条求交得到 A；再对 A 求凸包与最小包围圆，得到 D 与 R。清除判据 clearable = (R ≤ 20 m)。</p>\n<ul><li>判定式：A = ∩_k Sector(p_k, θ_k±1°)，R = radius(MinEnclosingCircle(A))；</li><li>复杂度：扇形 24 段、裁剪 O(n)、最小包围圆 O(n)；</li><li>输出：A 顶点、D、R、clearable，并落 result_summary.json。</li></ul>",arts:[AR('code','main.py · 问题一交会代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"以区域直径 D 作圆判据",desc:"用区域直径 D 画圆作为清除判据。",note:"不推荐：题面指明这是陷阱，D 作圆通常盖不全 A",reply:{step:1,html:"<h4>已采用：以区域直径 D 作圆（演示陷阱）</h4>\n<p>这是题面埋的陷阱。当 A 不是圆形时，以 D 为直径的圆通常<b>盖不全</b> A，会错误判定「可清除」。仅用于对比说明，不应作为判据。</p>",arts:[AR('code','main.py · 问题一交会代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"概率 / 统计置信椭圆法",desc:"把 ±1° 当作随机误差，用正态分布套置信椭圆。",note:"原文明确反对：误差是有界的而非随机的",reply:{step:1,html:"<h4>已采用：置信椭圆（错误示范）</h4>\n<p>±1° 是<b>有界误差</b>而非随机误差：源 100% 落在扇形内，不含任何概率。套正态分布算置信区间会得到不符题设的结论，是红线做法。</p>",arts:[AR('code','main.py · 问题一交会代码','Python 3.10 · 纯标准库 · 300 行')]}}],result:{step:1,html:"<h4>已按你上传的结果整理完成</h4>\n<p>结果文件已读入并核对，汇总如下：</p>\n<ul>\n<li>示向度条数 <b>3</b>（半误差 ±1.0°）；</li>\n<li>定位区域顶点数 <b>12</b>，面积 ≈ <b>622.4 m²</b>；</li>\n<li>区域直径 D ≈ <b>38.06 m</b>（D/2 = 19.03 m）；</li>\n<li>最小包围圆半径 R ≈ <b>19.52 m</b>，判据 R ≤ 20 m；</li>\n<li>判定：<b>可清除</b>（就地定位达标）。</li>\n</ul>\n<p>R≈19.52 m 正好踩在 R≤20 m 的判据线上，说明这一问对测点几何很敏感——交会角越接近 90°，R 越小、越容易清除。</p>",audit:'结果数值自洽：clearable==(R≤20)，本算例 3 条示向度均来自 dist(site,truth)≤1500 的站点，扇形求交结果非空即判定有效；R≈19.52 m 与清除半径 20 m 的关系成立。审核应核对 R 与 CLEAR_R=20 的关系，且 D/2 仅作区域尺寸展示、不参与清除判定。',anom:{col:'结果文件里缺少「定位区域顶点」列，无法核对扇形求交过程。',fmt:'结果文件不是表格文件（预期 .xlsx / .csv），可能是导出时选错了格式。'}},fixHints:[["把 ±1° 有界误差当正态分布算置信区间（红线）", "用 D 作圆当清除判据（陷阱）", "把示向度当作精确射线而非「±1° 扇形」"], ["角度归一化错误（应 norm_deg 到 [0,360)）", "扇形圆弧 n=24 带来的离散近似误差", "最小包围圆在三点近共线时返回 None 未处理（代码已用 abs(d)<1e-12 保护）"], ["误读 D 与 R 的判据分工", "未核对 clearable 与 R≤20 的一致性", "把未运行得到的 D/R 当作已知结论写入页面"]]},
-{n:2,cn:'二',step:2,key:'q2',file:'result2.xlsx',codeName:'main.py',analysis:{step:2,html:"<h4>问题二 · 最优第二检测点</h4>\n<p>问题一找出了定位区域 A。这一问要做的是：<b>已知第一检测点 p1 与一条示向度</b>，在有效接收半径内求<b>最优第二检测点 p2</b>，使交会角接近 90°、后验区域最小。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 我们要解决什么</h3>\n<p>对候选第二测点 S 计算交会角与后验半径 R(A|S)，目标让最坏后验半径尽量小，同时第二测点本身不要离 p1 太远（省移动时间）。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 核心矛盾：强保证口径</h3>\n<p>第二测点受两条约束——① 到源距离须在有效接收半径 <b>1000~1500 m</b>；② <b>强保证口径</b>：必须对定位区域 A 内<b>任意</b>位置都成立，可行域半径要在乐观圆基础上再减去 A 的尺寸 r_A。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 建模思路</h3>\n<ul>\n<li><b>候选区离散</b>：按固定步长（main 调用用 100 m）网格化，逐点校验 1000≤dist(p2,ref)≤1500；</li>\n<li><b>目标函数</b>：<span class=\"mono\">J(S)=maxR(A|S)+λ·dist(p₁,S)</span>，[60°,120°] 内惩罚 0，越界按距边界距离惩罚；</li>\n<li><b>取最小 J</b> 者为最优第二测点；题面更看重「一次性把源定准」，故正式解取较小 λ；</li>\n<li><b>U 形曲线</b>：固定两测点距离扫描 10°~180°，给出 R 随交会角的 U 形关系。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 可以期待的结论</h3>\n<ul>\n<li>交会角理想区间 <b>60°–120°</b>，谷底 <b>90°</b>；</li>\n<li>强保证口径使可行域半径减少约 <b>r_A</b>；</li>\n<li>演示（p1=(−700,−300)，θ1=29°，ref=(600,400)）：最优 p2*=<b>(1800,−500)</b>，|p2−ref|=1500 m，交会角 <b>114.83°</b>，后验 R≈<b>21.87 m</b>，J=21.87（λ=0.5，惩罚 0）。</li>\n</ul>\n<p>右侧演示对比了问题二与最优第二测点。</p>\n<p class=\"next\">下一步：我会列出<b>问题二的候选方案</b>，由你选一个，我再按它生成代码。</p>",arts:[AR('analysis','问题二 · 最优第二测点','强保证口径 + 网格搜索 J(S)'),AR('animation','演示三 · 问题二演示','候选区 · 目标函数 · 网格最优','2')],auto:'animation',chips:['问题二有哪些候选方案','交会角怎么影响后验半径','跳过问题二，直接进入问题三']},picksTitle:'问题二 · 候选方案（请你选一个）',picksIntro:"<p>核心差别在<b>如何利用强保证口径</b>。三个方案都能给出第二测点，但只有第一个严格保证。</p>",picks:[{name:"强保证口径 + 网格搜索 J(S)",desc:"先按强保证口径决定可行域（留 r_A 余量），再用 J(S) 网格搜索最优第二测点。",note:"推荐：与 main.py 同构，结论对 λ 不敏感",reply:{step:2,html:"<h4>已采用：强保证口径 + 网格搜索</h4>\n<p>在有效接收环带内按 100 m 网格离散候选点，对每点计算交会角与后验半径 R(A|S)，目标 J(S)=R(A|S)+λ·penalty(ang)。惩罚在 [60°,120°] 内为 0，越界按距边界距离惩罚。</p>\n<ul><li>最优 p2*=(1800,−500)，交会角 114.83°，R≈21.87 m；</li><li>J=21.87（λ=0.5，惩罚 0），说明已落在理想区间内；</li><li>强保证口径使可行域半径减约 r_A，保证 A 内任意点都成立。</li></ul>",arts:[AR('code','main.py · 问题二第二测点代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"仅乐观口径网格搜索",desc:"只用「到源距离≤1500」的乐观圆做可行域，再做网格搜索。",note:"合理归纳：原文章四对比了两种口径，但未给此方案代码",reply:{step:2,html:"<h4>已采用：仅乐观口径（对照）</h4>\n<p>乐观口径忽略「A 内任意点」约束，可行域更大，但可能在某些源位置上无法保证后验区域最小化——这正是问题二要避开的坑。</p>",arts:[AR('code','main.py · 问题二第二测点代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"解析几何直接解交会角=90°点",desc:"用解析法直接求使交会角等于 90° 的第二测点。",note:"合理归纳：原文未明确给出解析解",reply:{step:2,html:"<h4>已采用：解析几何（对照）</h4>\n<p>交会角=90° 的测点轨迹是以 p1 与源为直径两端点的圆。解析解简洁，但同样要叠加强保证口径与接收半径约束才能在真实场景落地。</p>",arts:[AR('code','main.py · 问题二第二测点代码','Python 3.10 · 纯标准库 · 300 行')]}}],result:{step:2,html:"<h4>已按你上传的结果整理完成</h4>\n<p>第二测点结果汇总：</p>\n<ul>\n<li>第一测点 p1 = (−700, −300)，示向度 29.00°；</li>\n<li>最优第二测点 p2* = <b>(1800, −500)</b>，|p2−ref| = 1500.0 m；</li>\n<li>交会角 <b>114.83°</b>（理想 60°–120°，可用区间）；</li>\n<li>后验区域直径 D ≈ 43.74 m，最小包围圆半径 R ≈ <b>21.87 m</b>；</li>\n<li>目标值 J = 21.87（λ=0.5，惩罚 0.00）。</li>\n</ul>\n<p>交会角 114.83° 略高于理想 90°，但仍落在可用区间；若想更接近 90°，可微调 λ 或在环带上更密地搜索。U 形曲线（d=1000/1500）已在演示中展示：R 在 90° 附近最小。</p>",audit:'结果数值自洽：p2* 满足 1000≤dist(p2*,ref)≤1500 且交会角 114.83° 落在 60°–120° 区间；J 中惩罚项为 0 故 J≈R。审核要点：网格步长越小越精但越慢；λ 取值应使结论对 λ 不敏感；若 best is None，说明源贴近作业区边界、环带内无可行点。',anom:{col:'结果文件里缺少「候选区半径」列，无法核对 r_A 余量。',fmt:'结果文件不是表格文件（预期 .xlsx / .csv），可能是导出时选错了格式。'}},fixHints:[["只用「乐观」口径忽略 A 内任意点约束，导致强保证失效", "把交会角误解为测点连线夹角而非相对源的张角", "忽略 λ 的稳健性扫描"], ["网格步长 50 m 与调用 100 m 不一致导致结果不可复现", "惩罚函数在边界 (60/120) 处不连续未平滑", "距离阈值 dist(p2,p1)>1e-6 防除零"], ["U 形曲线未在 90° 取到最小说明测点距离/网格异常", "未核对 p2 落在接收环带内", "把 λ 扫描当作主解而非稳健性说明"]]},
-{n:3,cn:'三',step:3,key:'q3',file:'result3.xlsx',codeName:'main.py',analysis:{step:3,html:"<h4>问题三 · 全局保证覆盖与局部清除</h4>\n<p>问题二假定已知源位置。这一问源位置<b>完全未知</b>（10–16 个全向源），要先用少数测点把整个区域「盖住」保证全部发现，再转入局部交会与清除。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 我们要解决什么</h3>\n<p>在「不漏发现」与「移动耗时」之间权衡：每个测点有效接收半径至少 1000 m，需构造覆盖圆相互叠压不留缝的构型。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 核心矛盾：保证覆盖 vs 移动耗时</h3>\n<p>覆盖圆必须叠压不留缝——相邻圆心间距不能太大；但测点越多，移动与检测耗时越长。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 建模思路</h3>\n<ul>\n<li><b>正六边形构型</b>：中心 1 点 + 圆周 6 点（相邻夹角 60°），共 <b>7 个测点</b>；</li>\n<li><b>覆盖充分条件</b>：<span class=\"mono\">ρ ≥ 1800/√3 ≈ 1039 m</span>；取 <span class=\"mono\">ρ ≈ 1150 m</span> 留出裕量；</li>\n<li><b>局部清除</b>：发现后转入局部流程，多次交会把区域缩到 R≤20 m，再移动到源附近执行 /clear，核销该频道；</li>\n<li><b>时间预算</b>：t_move=8050/5=1610 s，t_detect=7×20×5=700 s，t_switch=7×20×1=140 s，t_clear=16×5=80 s，合计 ≈ 2530 s。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 可以期待的结论</h3>\n<ul>\n<li>测点数 = <b>7</b>（中心 1 + 圆周 6）；</li>\n<li>覆盖充分条件 ρ ≥ 1039 m，实务 ρ = <b>1150 m</b>；</li>\n<li>覆盖核验采样 11289 点，最大最近距 <b>988.51 m</b> @ (0,−1800)，盲区比例 <b>0%</b>；</li>\n<li>终止条件：<b>20 个频道全部核销后</b>才 /exit；时间预算 ≈ <b>2530 s</b>，远小于虚拟上限 360000 s。</li>\n</ul>\n<p>右侧演示展示了覆盖构型、局部清除与时序。</p>\n<p class=\"next\">下一步：我会列出<b>问题三的候选方案</b>，由你选一个，我再按它生成代码。</p>",arts:[AR('analysis','问题三 · 全局保证覆盖','正六边形 7 测点 + 局部清除'),AR('animation','演示四 · 问题三演示','正六边形覆盖 · 局部清除 · 时序','3')],auto:'animation',chips:['问题三有哪些候选方案','ρ≥1039 怎么来的','跳过问题三，直接进入问题四']},picksTitle:'问题三 · 候选方案（请你选一个）',picksIntro:"<p>核心差别在<b>覆盖构型</b>。三个方案都是「先盖住再清除」，差别在布点形状与耗时。</p>",picks:[{name:"正六边形覆盖（中心1+圆周6），ρ=1150",desc:"中心 1 点 + 圆周 6 点铺满作业区，保证不漏发现，发现后局部交会与清除。",note:"推荐：与 main.py 同构，覆盖冗余合理",reply:{step:3,html:"<h4>已采用：正六边形覆盖</h4>\n<p>7 个测点（中心 1 + 圆周 6，ρ=1150 m）使相邻覆盖圆叠压不留缝。覆盖核验采样 11289 点，最大最近距 988.51 m，盲区 0%。发现后局部交会把 R 缩到 ≤20 m 再 /clear，20 频道核销后 /exit。</p>\n<ul><li>ρ≥1800/√3≈1039 m 是充分条件，取 1150 m 留裕量；</li><li>时间预算 ≈ 2530 s，远小于虚拟上限；</li><li>瓶颈是覆盖构型而非面积。</li></ul>",arts:[AR('code','main.py · 问题三覆盖代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"均匀网格全覆盖布点",desc:"按方格均匀铺点，保证每点附近都有测点。",note:"合理归纳：原文未明确给出",reply:{step:3,html:"<h4>已采用：均匀网格（对照）</h4>\n<p>均匀网格布点简单，但角点覆盖冗余与边沿覆盖不足并存，相同覆盖率下测点数通常多于正六边形，移动耗时更高。</p>",arts:[AR('code','main.py · 问题三覆盖代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"螺旋 / 路径扫描覆盖",desc:"沿螺旋或规划路径连续扫描，保证沿途覆盖。",note:"合理归纳：原文章六局限提到未显式优化移动路径",reply:{step:3,html:"<h4>已采用：螺旋扫描（对照）</h4>\n<p>螺旋扫描天然照顾路径连续性，但停止覆盖判据仍是圆盘叠压，本质是网格覆盖的同一种思想，只是遍历顺序不同。</p>",arts:[AR('code','main.py · 问题三覆盖代码','Python 3.10 · 纯标准库 · 300 行')]}}],result:{step:3,html:"<h4>已按你上传的结果整理完成</h4>\n<p>覆盖结果汇总：</p>\n<ul>\n<li>构型：中心 1 点 + 圆周 6 点 = <b>7 个测点</b>，相邻间距 ρ = 1150 m（下限 1039.23 m）；</li>\n<li>覆盖核验（采样 11289 点）：最大最近距 <b>988.51 m</b> @ (0, −1800)；</li>\n<li>超过典型有效半径 1500 m 的比例 <b>0.00%</b>；超过保证下限 1000 m 的比例 <b>0.00%</b>；</li>\n<li>时间预算：移动 1610 s + 检测 700 s + 切频 140 s + 清除 80 s ≈ <b>2530 s</b>（虚拟上限 360000 s，余量充足）；</li>\n<li>终止条件：20 个频道全部核销后才 /exit。</li>\n</ul>\n<p>7 测点使作业区内任一点到最近测点距离 ≤ 1500 m（最好 ≤1000 m 以保证口径）；盲区比例 0% 说明叠压不留缝成立。</p>",audit:'结果数值自洽：相邻间距 ρ=1150 ≥ 1039.23 充分条件，最大最近距 988.51 ≤ 1500，且 over_1000=0% 说明保证口径也满足；时间预算 2530 s 远小于虚拟上限。审核要点：① 7 测点应使区内任一点最近距 ≤1500 m；② over_1500（最坏可能测不到）与 over_1000（保证覆盖被破坏）都应尽量为 0；③ 时间预算需远小于上限。',anom:{col:'结果文件里缺少「每件源的位置」列，无法验证不重叠约束。',fmt:'结果文件不是表格文件（预期 .xlsx / .csv），可能是导出时选错了格式。'}},fixHints:[["误以为 ρ 越大越好（外圈反而难覆盖）", "忽略「保证覆盖」需叠压不留缝", "未区分典型有效半径 1500 与保证下限 1000 两套口径"], ["覆盖采样步长 30 m 带来的离散误差", "相邻圆心间距误算（应为 1800/√3 而非 1800/2）", "时间预算把 T_CLEAR_MISS 与 T_CLEAR_HIT 混用"], ["把 over_1500 比例与 over_1000 比例含义混淆", "未校验 7 测点是否真覆盖整个圆域边界", "频道核销计数与 20 上限不一致"]]},
-{n:4,cn:'四',step:4,key:'q4',file:'result4.xlsx',codeName:'main.py',analysis:{step:4,html:"<h4>问题四 · 定向源下的方向鲁棒覆盖</h4>\n<p>这一问在问题三的基础上<b>混入定向源</b>：定向源只朝 ±90°（共 180°）扇区辐射、朝向对机器狗<b>未知</b>。要在问题三距离覆盖基础上，增加<b>方向约束</b>，做到「任意位置 × 任意朝向」都可测。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 我们要解决什么</h3>\n<p>纯距离圆盘覆盖会被定向源的「朝向」击穿——近处反而可能落进定向源扇区盲区。必须同时约束距离与方向。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 核心矛盾：更多维度 ≠ 更简单</h3>\n<p>方向约束使搜索空间从「位置」扩到「位置 × 朝向」。但好处是：原本只能靠距离解决的盲区，现在可用方向冗余消除。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 建模思路</h3>\n<ul>\n<li><b>方向鲁棒判据</b>：对区域内任意点 p、任意朝向 θ，存在测点 S 满足 <span class=\"mono\">|ST|≤1500 m 且 |angle(ST)−θ|≤90°</span>；</li>\n<li><b>最省构造</b>：<b>成对镜像测点</b>铺成网格（三角形网格 + 关于原点 180° 镜像补点），使任意点望出去能在互补方向找到测点；</li>\n<li><b>核验</b>：采样「位置 × 朝向」组合，统计方向鲁棒覆盖率。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 可以期待的结论</h3>\n<ul>\n<li>定向源有效覆盖角 <b>180°（±90°）</b>，朝向未知；</li>\n<li>距离约束 |ST|≤1500 m 且方向约束 |angle(ST)−θ|≤90°；</li>\n<li>最省构造 = <b>成对镜像测点 + 方向鲁棒网格</b>；</li>\n<li>演示：<b>19 测点</b>，方向鲁棒覆盖率 <b>100%</b>（采样 5292 组合，盲区为 0）。</li>\n</ul>\n<p>右侧演示对比了问题三与问题四的覆盖结果。</p>\n<p class=\"next\">下一步：我会列出<b>问题四的候选方案</b>，由你选一个，我再按它生成代码。</p>",arts:[AR('analysis','问题四 · 方向鲁棒覆盖','成对镜像测点 + 方向约束'),AR('animation','演示五 · 问题四演示','定向扇区 · 方向鲁棒网格 · 四问对比','4')],auto:'animation',chips:['问题四有哪些候选方案','方向约束的效果有多大']},picksTitle:'问题四 · 候选方案（请你选一个）',picksIntro:"<p>核心差别在<b>如何利用方向约束</b>。三个方案都能补方向，但只有第一个严格保证。</p>",picks:[{name:"成对镜像测点方向鲁棒网格",desc:"三角形网格 + 关于原点 180° 镜像补点，任意位置×朝向都有有效测点。",note:"推荐：与 main.py 同构，覆盖率 100%",reply:{step:4,html:"<h4>已采用：成对镜像测点方向鲁棒网格</h4>\n<p>在距离网格基础上加 180° 镜像补点，使任意点望出去能在互补方向找到测点，补上定向源 180° 扇区盲区。核验采样 5292 个「位置×朝向」组合，方向鲁棒覆盖率 100%。</p>\n<ul><li>测点 19 个；</li><li>判据 |ST|≤1500 m 且 |angle(ST)−θ|≤90°；</li><li>结论：任意位置、任意朝向均可测。</li></ul>",arts:[AR('code','main.py · 问题四方向鲁棒代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"纯距离圆盘覆盖",desc:"只用距离圆盘覆盖，不考虑方向约束。",note:"原文章四指出会被朝向击穿，不推荐",reply:{step:4,html:"<h4>已采用：纯距离圆盘（错误示范）</h4>\n<p>纯距离覆盖在定向源场景下会被朝向击穿：源朝某方向辐射时，近处测点若不在其扇区内就「听不到」。这是问题四要规避的坑。</p>",arts:[AR('code','main.py · 问题四方向鲁棒代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"随朝向估计动态布点",desc:"先估计源朝向，再据此动态补点。",note:"合理归纳：原文章六局限建议可引入朝向估计",reply:{step:4,html:"<h4>已采用：随朝向估计动态布点（对照）</h4>\n<p>若能在测量中估计源朝向，可只在该朝向上补点，测点数更少。但题设朝向对机器狗未知，估计本身有误差，稳健性不如镜像网格。</p>",arts:[AR('code','main.py · 问题四方向鲁棒代码','Python 3.10 · 纯标准库 · 300 行')]}}],result:{step:4,html:"<h4>已按你上传的结果整理完成</h4>\n<p>方向鲁棒覆盖结果汇总：</p>\n<ul>\n<li>定向源覆盖角 ±90°（有效 180°），朝向未知；</li>\n<li>布点：<b>成对镜像网格，测点数 19</b>；</li>\n<li>核验（采样 5292 个「位置 × 朝向」组合）：方向鲁棒覆盖率 <b>100.00%</b>；</li>\n<li>结论：任意位置、任意朝向均存在有效测点，方向鲁棒覆盖成立。</li>\n</ul>\n<p>100% 覆盖率说明镜像补点彻底消除了定向源扇区盲区；若出现残余盲区，代码建议加密网格或将 rmax 收紧到 1000 m 复算。</p>",audit:'结果数值自洽：19 测点成对镜像网格使任意位置×任意朝向的方向鲁棒覆盖率达到 100%，盲区为 0；采样 5292 组合覆盖成立。审核要点：① 理想应达到 rate≈100%、盲区为 0；② 若出现残余盲区，加密网格或将 rmax 收紧到 1000 m 复算；③ 步长 step=150 与 dstep=30 是离散采样，盲区可能源于采样而非真实失效。',anom:{col:'结果文件里缺少「各测点坐标」列，无法复现镜像网格。',fmt:'结果文件不是表格文件（预期 .xlsx / .csv），可能是导出时选错了格式。'}},fixHints:[["只用距离覆盖忽略方向约束（会被朝向击穿）", "把定向源当全向源直接套问题三正六边形", "误以为源朝向可被直接观测（朝向未知）"], ["mirror_lattice 间距 d=rmax*0.86 影响点数与覆盖", "朝向采样 dstep=30° 离散化可能遗漏盲区", "镜像去重 seen 集合逻辑"], ["把位置步长 150 与朝向步长 30 混淆", "盲区是采样误差还是真实失效未区分", "覆盖率 rate 与问题三距离覆盖比例口径不同，不可直接比较"]]}
+{n:1,cn:'一',step:1,key:'q1',file:'result1.xlsx',codeName:'main.py',analysis:{step:1,html:"<h4>问题一 · 多示向度交会与清除判定</h4>\n<p>这一问的任务很明确：由<b>同一干扰源的多条示向度</b>求定位区域 A，给出区域直径 D 与最小包围圆半径 R，并按 <span class=\"kv\">R ≤ 20 m</span> 判定能否一次清除。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 我们要解决什么</h3>\n<p>把每条示向度展开成「顶点 + ±1°」的扇形多边形，逐条求交得到定位区域 A；再对 A 求凸包与最小包围圆，得到直径 D 与半径 R。输出 A、D、R，并判断 R≤20 m。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 核心矛盾：以 D 为直径作圆是陷阱</h3>\n<p>清除判定的基石是<b>最小包围圆半径 R</b>：R≤20 m 才能就地清除。题面提示「以区域直径 D 为直径作圆」通常<b>盖不全</b>非圆形的定位区域 A，不能当清除判据。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 建模思路</h3>\n<ul>\n<li><b>扇形多边形</b>：每条示向度 → Sector(p_k, θ_k ± 1°)，圆弧默认 24 段；</li>\n<li><b>逐条求交</b>：Sutherland–Hodgman 凸多边形裁剪得到 A；</li>\n<li><b>最小包围圆</b>：凸包 + 枚举直径边与三点外接圆精确求解，得到 R；</li>\n<li><b>清除判据</b>：clearable = (R ≤ 20 m)。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 可以期待的结论</h3>\n<ul>\n<li>清除判据 <span class=\"kv\">R ≤ 20 m</span>（与 D 无直接关系）；</li>\n<li>「以 D 为直径作圆」不能覆盖 A（定性结论）；</li>\n<li>两测点相距 1000 m 时，D 在交会角过小时急剧膨胀；最坏后验半径 R 随交会角呈 <b>U 形</b>，在 90° 附近最小，60°–120° 区间稳定；</li>\n<li>演示算例（truth=(600,400)，站点 (−700,−300)/(1500,300)/(300,1500)，有界误差 0.7/−0.4/0.9°）实跑得到：D≈38.06 m，R≈19.52 m，clearable=true。</li>\n</ul>\n<p>右侧演示展示了示向度扇形、逐条求交与最小包围圆。</p>\n<p class=\"next\">下一步：我会列出<b>问题一的候选实现方案</b>，由你选一个，我再按它生成代码。</p>",arts:[AR('analysis','问题一 · 多示向度交会','扇形求交 + 最小包围圆'),AR('animation','演示二 · 问题一演示','示向度扇形 · 逐条求交 · 最小圆','1')],auto:'animation',acts:[{t:'看看这一问的候选方案',f:'doPicks()',cls:'pri',ico:IC_PICK}]},picksTitle:'问题一 · 候选实现方案（请你选一个）',picksIntro:"<p>核心差别在<b>定位区域与清除判据</b>的取法。三个方案结果不同，但只有第一个正确。</p>",picks:[{name:"扇形多边形逐条求交 + 最小包围圆判据",desc:"直接对每条示向度做 ±1° 扇形，Sutherland–Hodgman 裁剪求交，凸包 + 最小包围圆得 R。",note:"推荐：与 main.py 完全一致，判定 R≤20 透明可核对",reply:{step:1,html:"<h4>已采用：扇形多边形逐条求交 + 最小包围圆</h4>\n<p>对每条示向度 (p_k, θ_k) 生成顶点 + ±1° 的扇形多边形（圆弧 24 段），用 Sutherland–Hodgman 凸多边形裁剪逐条求交得到 A；再对 A 求凸包与最小包围圆，得到 D 与 R。清除判据 clearable = (R ≤ 20 m)。</p>\n<ul><li>判定式：A = ∩_k Sector(p_k, θ_k±1°)，R = radius(MinEnclosingCircle(A))；</li><li>复杂度：扇形 24 段、裁剪 O(n)、最小包围圆 O(n)；</li><li>输出：A 顶点、D、R、clearable，并落 result_summary.json。</li></ul>",arts:[AR('code','main.py · 问题一交会代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"以区域直径 D 作圆判据",desc:"用区域直径 D 画圆作为清除判据。",note:"不推荐：题面指明这是陷阱，D 作圆通常盖不全 A",reply:{step:1,html:"<h4>已采用：以区域直径 D 作圆（演示陷阱）</h4>\n<p>这是题面埋的陷阱。当 A 不是圆形时，以 D 为直径的圆通常<b>盖不全</b> A，会错误判定「可清除」。仅用于对比说明，不应作为判据。</p>",arts:[AR('code','main.py · 问题一交会代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"概率 / 统计置信椭圆法",desc:"把 ±1° 当作随机误差，用正态分布套置信椭圆。",note:"原文明确反对：误差是有界的而非随机的",reply:{step:1,html:"<h4>已采用：置信椭圆（错误示范）</h4>\n<p>±1° 是<b>有界误差</b>而非随机误差：源 100% 落在扇形内，不含任何概率。套正态分布算置信区间会得到不符题设的结论，是红线做法。</p>",arts:[AR('code','main.py · 问题一交会代码','Python 3.10 · 纯标准库 · 300 行')]}}],result:{step:1,html:"<h4>已按你上传的结果整理完成</h4>\n<p>结果文件已读入并核对，汇总如下：</p>\n<ul>\n<li>示向度条数 <b>3</b>（半误差 ±1.0°）；</li>\n<li>定位区域顶点数 <b>12</b>，面积 ≈ <b>622.4 m²</b>；</li>\n<li>区域直径 D ≈ <b>38.06 m</b>（D/2 = 19.03 m）；</li>\n<li>最小包围圆半径 R ≈ <b>19.52 m</b>，判据 R ≤ 20 m；</li>\n<li>判定：<b>可清除</b>（就地定位达标）。</li>\n</ul>\n<p>R≈19.52 m 正好踩在 R≤20 m 的判据线上，说明这一问对测点几何很敏感——交会角越接近 90°，R 越小、越容易清除。</p>",audit:'结果数值自洽：clearable==(R≤20)，本算例 3 条示向度均来自 dist(site,truth)≤1500 的站点，扇形求交结果非空即判定有效；R≈19.52 m 与清除半径 20 m 的关系成立。审核应核对 R 与 CLEAR_R=20 的关系，且 D/2 仅作区域尺寸展示、不参与清除判定。',anom:{col:'结果文件里缺少「定位区域顶点」列，无法核对扇形求交过程。',fmt:'结果文件不是表格文件（预期 .xlsx / .csv），可能是导出时选错了格式。'}},fixHints:[["把 ±1° 有界误差当正态分布算置信区间（红线）", "用 D 作圆当清除判据（陷阱）", "把示向度当作精确射线而非「±1° 扇形」"], ["角度归一化错误（应 norm_deg 到 [0,360)）", "扇形圆弧 n=24 带来的离散近似误差", "最小包围圆在三点近共线时返回 None 未处理（代码已用 abs(d)<1e-12 保护）"], ["误读 D 与 R 的判据分工", "未核对 clearable 与 R≤20 的一致性", "把未运行得到的 D/R 当作已知结论写入页面"]]},
+{n:2,cn:'二',step:2,key:'q2',file:'result2.xlsx',codeName:'main.py',analysis:{step:2,html:"<h4>问题二 · 最优第二检测点</h4>\n<p>问题一找出了定位区域 A。这一问要做的是：<b>已知第一检测点 p1 与一条示向度</b>，在有效接收半径内求<b>最优第二检测点 p2</b>，使交会角接近 90°、后验区域最小。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 我们要解决什么</h3>\n<p>对候选第二测点 S 计算交会角与后验半径 R(A|S)，目标让最坏后验半径尽量小，同时第二测点本身不要离 p1 太远（省移动时间）。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 核心矛盾：强保证口径</h3>\n<p>第二测点受两条约束——① 到源距离须在有效接收半径 <b>1000~1500 m</b>；② <b>强保证口径</b>：必须对定位区域 A 内<b>任意</b>位置都成立，可行域半径要在乐观圆基础上再减去 A 的尺寸 r_A。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 建模思路</h3>\n<ul>\n<li><b>候选区离散</b>：按固定步长（main 调用用 100 m）网格化，逐点校验 1000≤dist(p2,ref)≤1500；</li>\n<li><b>目标函数</b>：<span class=\"mono\">J(S)=maxR(A|S)+λ·dist(p₁,S)</span>，[60°,120°] 内惩罚 0，越界按距边界距离惩罚；</li>\n<li><b>取最小 J</b> 者为最优第二测点；题面更看重「一次性把源定准」，故正式解取较小 λ；</li>\n<li><b>U 形曲线</b>：固定两测点距离扫描 10°~180°，给出 R 随交会角的 U 形关系。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 可以期待的结论</h3>\n<ul>\n<li>交会角理想区间 <b>60°–120°</b>，谷底 <b>90°</b>；</li>\n<li>强保证口径使可行域半径减少约 <b>r_A</b>；</li>\n<li>演示（p1=(−700,−300)，θ1=29°，ref=(600,400)）：最优 p2*=<b>(1800,−500)</b>，|p2−ref|=1500 m，交会角 <b>114.83°</b>，后验 R≈<b>21.87 m</b>，J=21.87（λ=0.5，惩罚 0）。</li>\n</ul>\n<p>右侧演示对比了问题二与最优第二测点。</p>\n<p class=\"next\">下一步：我会列出<b>问题二的候选方案</b>，由你选一个，我再按它生成代码。</p>",arts:[AR('analysis','问题二 · 最优第二测点','强保证口径 + 网格搜索 J(S)'),AR('animation','演示三 · 问题二演示','候选区 · 目标函数 · 网格最优','2')],auto:'animation',acts:[{t:'看看这一问的候选方案',f:'doPicks()',cls:'pri',ico:IC_PICK}]},picksTitle:'问题二 · 候选方案（请你选一个）',picksIntro:"<p>核心差别在<b>如何利用强保证口径</b>。三个方案都能给出第二测点，但只有第一个严格保证。</p>",picks:[{name:"强保证口径 + 网格搜索 J(S)",desc:"先按强保证口径决定可行域（留 r_A 余量），再用 J(S) 网格搜索最优第二测点。",note:"推荐：与 main.py 同构，结论对 λ 不敏感",reply:{step:2,html:"<h4>已采用：强保证口径 + 网格搜索</h4>\n<p>在有效接收环带内按 100 m 网格离散候选点，对每点计算交会角与后验半径 R(A|S)，目标 J(S)=R(A|S)+λ·penalty(ang)。惩罚在 [60°,120°] 内为 0，越界按距边界距离惩罚。</p>\n<ul><li>最优 p2*=(1800,−500)，交会角 114.83°，R≈21.87 m；</li><li>J=21.87（λ=0.5，惩罚 0），说明已落在理想区间内；</li><li>强保证口径使可行域半径减约 r_A，保证 A 内任意点都成立。</li></ul>",arts:[AR('code','main.py · 问题二第二测点代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"仅乐观口径网格搜索",desc:"只用「到源距离≤1500」的乐观圆做可行域，再做网格搜索。",note:"合理归纳：原文章四对比了两种口径，但未给此方案代码",reply:{step:2,html:"<h4>已采用：仅乐观口径（对照）</h4>\n<p>乐观口径忽略「A 内任意点」约束，可行域更大，但可能在某些源位置上无法保证后验区域最小化——这正是问题二要避开的坑。</p>",arts:[AR('code','main.py · 问题二第二测点代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"解析几何直接解交会角=90°点",desc:"用解析法直接求使交会角等于 90° 的第二测点。",note:"合理归纳：原文未明确给出解析解",reply:{step:2,html:"<h4>已采用：解析几何（对照）</h4>\n<p>交会角=90° 的测点轨迹是以 p1 与源为直径两端点的圆。解析解简洁，但同样要叠加强保证口径与接收半径约束才能在真实场景落地。</p>",arts:[AR('code','main.py · 问题二第二测点代码','Python 3.10 · 纯标准库 · 300 行')]}}],result:{step:2,html:"<h4>已按你上传的结果整理完成</h4>\n<p>第二测点结果汇总：</p>\n<ul>\n<li>第一测点 p1 = (−700, −300)，示向度 29.00°；</li>\n<li>最优第二测点 p2* = <b>(1800, −500)</b>，|p2−ref| = 1500.0 m；</li>\n<li>交会角 <b>114.83°</b>（理想 60°–120°，可用区间）；</li>\n<li>后验区域直径 D ≈ 43.74 m，最小包围圆半径 R ≈ <b>21.87 m</b>；</li>\n<li>目标值 J = 21.87（λ=0.5，惩罚 0.00）。</li>\n</ul>\n<p>交会角 114.83° 略高于理想 90°，但仍落在可用区间；若想更接近 90°，可微调 λ 或在环带上更密地搜索。U 形曲线（d=1000/1500）已在演示中展示：R 在 90° 附近最小。</p>",audit:'结果数值自洽：p2* 满足 1000≤dist(p2*,ref)≤1500 且交会角 114.83° 落在 60°–120° 区间；J 中惩罚项为 0 故 J≈R。审核要点：网格步长越小越精但越慢；λ 取值应使结论对 λ 不敏感；若 best is None，说明源贴近作业区边界、环带内无可行点。',anom:{col:'结果文件里缺少「候选区半径」列，无法核对 r_A 余量。',fmt:'结果文件不是表格文件（预期 .xlsx / .csv），可能是导出时选错了格式。'}},fixHints:[["只用「乐观」口径忽略 A 内任意点约束，导致强保证失效", "把交会角误解为测点连线夹角而非相对源的张角", "忽略 λ 的稳健性扫描"], ["网格步长 50 m 与调用 100 m 不一致导致结果不可复现", "惩罚函数在边界 (60/120) 处不连续未平滑", "距离阈值 dist(p2,p1)>1e-6 防除零"], ["U 形曲线未在 90° 取到最小说明测点距离/网格异常", "未核对 p2 落在接收环带内", "把 λ 扫描当作主解而非稳健性说明"]]},
+{n:3,cn:'三',step:3,key:'q3',file:'result3.xlsx',codeName:'main.py',analysis:{step:3,html:"<h4>问题三 · 全局保证覆盖与局部清除</h4>\n<p>问题二假定已知源位置。这一问源位置<b>完全未知</b>（10–16 个全向源），要先用少数测点把整个区域「盖住」保证全部发现，再转入局部交会与清除。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 我们要解决什么</h3>\n<p>在「不漏发现」与「移动耗时」之间权衡：每个测点有效接收半径至少 1000 m，需构造覆盖圆相互叠压不留缝的构型。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 核心矛盾：保证覆盖 vs 移动耗时</h3>\n<p>覆盖圆必须叠压不留缝——相邻圆心间距不能太大；但测点越多，移动与检测耗时越长。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 建模思路</h3>\n<ul>\n<li><b>正六边形构型</b>：中心 1 点 + 圆周 6 点（相邻夹角 60°），共 <b>7 个测点</b>；</li>\n<li><b>覆盖充分条件</b>：<span class=\"mono\">ρ ≥ 1800/√3 ≈ 1039 m</span>；取 <span class=\"mono\">ρ ≈ 1150 m</span> 留出裕量；</li>\n<li><b>局部清除</b>：发现后转入局部流程，多次交会把区域缩到 R≤20 m，再移动到源附近执行 /clear，核销该频道；</li>\n<li><b>时间预算</b>：t_move=8050/5=1610 s，t_detect=7×20×5=700 s，t_switch=7×20×1=140 s，t_clear=16×5=80 s，合计 ≈ 2530 s。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 可以期待的结论</h3>\n<ul>\n<li>测点数 = <b>7</b>（中心 1 + 圆周 6）；</li>\n<li>覆盖充分条件 ρ ≥ 1039 m，实务 ρ = <b>1150 m</b>；</li>\n<li>覆盖核验采样 11289 点，最大最近距 <b>988.51 m</b> @ (0,−1800)，盲区比例 <b>0%</b>；</li>\n<li>终止条件：<b>20 个频道全部核销后</b>才 /exit；时间预算 ≈ <b>2530 s</b>，远小于虚拟上限 360000 s。</li>\n</ul>\n<p>右侧演示展示了覆盖构型、局部清除与时序。</p>\n<p class=\"next\">下一步：我会列出<b>问题三的候选方案</b>，由你选一个，我再按它生成代码。</p>",arts:[AR('analysis','问题三 · 全局保证覆盖','正六边形 7 测点 + 局部清除'),AR('animation','演示四 · 问题三演示','正六边形覆盖 · 局部清除 · 时序','3')],auto:'animation',acts:[{t:'看看这一问的候选方案',f:'doPicks()',cls:'pri',ico:IC_PICK}]},picksTitle:'问题三 · 候选方案（请你选一个）',picksIntro:"<p>核心差别在<b>覆盖构型</b>。三个方案都是「先盖住再清除」，差别在布点形状与耗时。</p>",picks:[{name:"正六边形覆盖（中心1+圆周6），ρ=1150",desc:"中心 1 点 + 圆周 6 点铺满作业区，保证不漏发现，发现后局部交会与清除。",note:"推荐：与 main.py 同构，覆盖冗余合理",reply:{step:3,html:"<h4>已采用：正六边形覆盖</h4>\n<p>7 个测点（中心 1 + 圆周 6，ρ=1150 m）使相邻覆盖圆叠压不留缝。覆盖核验采样 11289 点，最大最近距 988.51 m，盲区 0%。发现后局部交会把 R 缩到 ≤20 m 再 /clear，20 频道核销后 /exit。</p>\n<ul><li>ρ≥1800/√3≈1039 m 是充分条件，取 1150 m 留裕量；</li><li>时间预算 ≈ 2530 s，远小于虚拟上限；</li><li>瓶颈是覆盖构型而非面积。</li></ul>",arts:[AR('code','main.py · 问题三覆盖代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"均匀网格全覆盖布点",desc:"按方格均匀铺点，保证每点附近都有测点。",note:"合理归纳：原文未明确给出",reply:{step:3,html:"<h4>已采用：均匀网格（对照）</h4>\n<p>均匀网格布点简单，但角点覆盖冗余与边沿覆盖不足并存，相同覆盖率下测点数通常多于正六边形，移动耗时更高。</p>",arts:[AR('code','main.py · 问题三覆盖代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"螺旋 / 路径扫描覆盖",desc:"沿螺旋或规划路径连续扫描，保证沿途覆盖。",note:"合理归纳：原文章六局限提到未显式优化移动路径",reply:{step:3,html:"<h4>已采用：螺旋扫描（对照）</h4>\n<p>螺旋扫描天然照顾路径连续性，但停止覆盖判据仍是圆盘叠压，本质是网格覆盖的同一种思想，只是遍历顺序不同。</p>",arts:[AR('code','main.py · 问题三覆盖代码','Python 3.10 · 纯标准库 · 300 行')]}}],result:{step:3,html:"<h4>已按你上传的结果整理完成</h4>\n<p>覆盖结果汇总：</p>\n<ul>\n<li>构型：中心 1 点 + 圆周 6 点 = <b>7 个测点</b>，相邻间距 ρ = 1150 m（下限 1039.23 m）；</li>\n<li>覆盖核验（采样 11289 点）：最大最近距 <b>988.51 m</b> @ (0, −1800)；</li>\n<li>超过典型有效半径 1500 m 的比例 <b>0.00%</b>；超过保证下限 1000 m 的比例 <b>0.00%</b>；</li>\n<li>时间预算：移动 1610 s + 检测 700 s + 切频 140 s + 清除 80 s ≈ <b>2530 s</b>（虚拟上限 360000 s，余量充足）；</li>\n<li>终止条件：20 个频道全部核销后才 /exit。</li>\n</ul>\n<p>7 测点使作业区内任一点到最近测点距离 ≤ 1500 m（最好 ≤1000 m 以保证口径）；盲区比例 0% 说明叠压不留缝成立。</p>",audit:'结果数值自洽：相邻间距 ρ=1150 ≥ 1039.23 充分条件，最大最近距 988.51 ≤ 1500，且 over_1000=0% 说明保证口径也满足；时间预算 2530 s 远小于虚拟上限。审核要点：① 7 测点应使区内任一点最近距 ≤1500 m；② over_1500（最坏可能测不到）与 over_1000（保证覆盖被破坏）都应尽量为 0；③ 时间预算需远小于上限。',anom:{col:'结果文件里缺少「每件源的位置」列，无法验证不重叠约束。',fmt:'结果文件不是表格文件（预期 .xlsx / .csv），可能是导出时选错了格式。'}},fixHints:[["误以为 ρ 越大越好（外圈反而难覆盖）", "忽略「保证覆盖」需叠压不留缝", "未区分典型有效半径 1500 与保证下限 1000 两套口径"], ["覆盖采样步长 30 m 带来的离散误差", "相邻圆心间距误算（应为 1800/√3 而非 1800/2）", "时间预算把 T_CLEAR_MISS 与 T_CLEAR_HIT 混用"], ["把 over_1500 比例与 over_1000 比例含义混淆", "未校验 7 测点是否真覆盖整个圆域边界", "频道核销计数与 20 上限不一致"]]},
+{n:4,cn:'四',step:4,key:'q4',file:'result4.xlsx',codeName:'main.py',analysis:{step:4,html:"<h4>问题四 · 定向源下的方向鲁棒覆盖</h4>\n<p>这一问在问题三的基础上<b>混入定向源</b>：定向源只朝 ±90°（共 180°）扇区辐射、朝向对机器狗<b>未知</b>。要在问题三距离覆盖基础上，增加<b>方向约束</b>，做到「任意位置 × 任意朝向」都可测。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">1. 我们要解决什么</h3>\n<p>纯距离圆盘覆盖会被定向源的「朝向」击穿——近处反而可能落进定向源扇区盲区。必须同时约束距离与方向。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">2. 核心矛盾：更多维度 ≠ 更简单</h3>\n<p>方向约束使搜索空间从「位置」扩到「位置 × 朝向」。但好处是：原本只能靠距离解决的盲区，现在可用方向冗余消除。</p>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">3. 建模思路</h3>\n<ul>\n<li><b>方向鲁棒判据</b>：对区域内任意点 p、任意朝向 θ，存在测点 S 满足 <span class=\"mono\">|ST|≤1500 m 且 |angle(ST)−θ|≤90°</span>；</li>\n<li><b>最省构造</b>：<b>成对镜像测点</b>铺成网格（三角形网格 + 关于原点 180° 镜像补点），使任意点望出去能在互补方向找到测点；</li>\n<li><b>核验</b>：采样「位置 × 朝向」组合，统计方向鲁棒覆盖率。</li>\n</ul>\n<h3 style=\"font-size:14.5px;margin:14px 0 8px\">4. 可以期待的结论</h3>\n<ul>\n<li>定向源有效覆盖角 <b>180°（±90°）</b>，朝向未知；</li>\n<li>距离约束 |ST|≤1500 m 且方向约束 |angle(ST)−θ|≤90°；</li>\n<li>最省构造 = <b>成对镜像测点 + 方向鲁棒网格</b>；</li>\n<li>演示：<b>19 测点</b>，方向鲁棒覆盖率 <b>100%</b>（采样 5292 组合，盲区为 0）。</li>\n</ul>\n<p>右侧演示对比了问题三与问题四的覆盖结果。</p>\n<p class=\"next\">下一步：我会列出<b>问题四的候选方案</b>，由你选一个，我再按它生成代码。</p>",arts:[AR('analysis','问题四 · 方向鲁棒覆盖','成对镜像测点 + 方向约束'),AR('animation','演示五 · 问题四演示','定向扇区 · 方向鲁棒网格 · 四问对比','4')],auto:'animation',acts:[{t:'看看这一问的候选方案',f:'doPicks()',cls:'pri',ico:IC_PICK}]},picksTitle:'问题四 · 候选方案（请你选一个）',picksIntro:"<p>核心差别在<b>如何利用方向约束</b>。三个方案都能补方向，但只有第一个严格保证。</p>",picks:[{name:"成对镜像测点方向鲁棒网格",desc:"三角形网格 + 关于原点 180° 镜像补点，任意位置×朝向都有有效测点。",note:"推荐：与 main.py 同构，覆盖率 100%",reply:{step:4,html:"<h4>已采用：成对镜像测点方向鲁棒网格</h4>\n<p>在距离网格基础上加 180° 镜像补点，使任意点望出去能在互补方向找到测点，补上定向源 180° 扇区盲区。核验采样 5292 个「位置×朝向」组合，方向鲁棒覆盖率 100%。</p>\n<ul><li>测点 19 个；</li><li>判据 |ST|≤1500 m 且 |angle(ST)−θ|≤90°；</li><li>结论：任意位置、任意朝向均可测。</li></ul>",arts:[AR('code','main.py · 问题四方向鲁棒代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"纯距离圆盘覆盖",desc:"只用距离圆盘覆盖，不考虑方向约束。",note:"原文章四指出会被朝向击穿，不推荐",reply:{step:4,html:"<h4>已采用：纯距离圆盘（错误示范）</h4>\n<p>纯距离覆盖在定向源场景下会被朝向击穿：源朝某方向辐射时，近处测点若不在其扇区内就「听不到」。这是问题四要规避的坑。</p>",arts:[AR('code','main.py · 问题四方向鲁棒代码','Python 3.10 · 纯标准库 · 300 行')]}},{name:"随朝向估计动态布点",desc:"先估计源朝向，再据此动态补点。",note:"合理归纳：原文章六局限建议可引入朝向估计",reply:{step:4,html:"<h4>已采用：随朝向估计动态布点（对照）</h4>\n<p>若能在测量中估计源朝向，可只在该朝向上补点，测点数更少。但题设朝向对机器狗未知，估计本身有误差，稳健性不如镜像网格。</p>",arts:[AR('code','main.py · 问题四方向鲁棒代码','Python 3.10 · 纯标准库 · 300 行')]}}],result:{step:4,html:"<h4>已按你上传的结果整理完成</h4>\n<p>方向鲁棒覆盖结果汇总：</p>\n<ul>\n<li>定向源覆盖角 ±90°（有效 180°），朝向未知；</li>\n<li>布点：<b>成对镜像网格，测点数 19</b>；</li>\n<li>核验（采样 5292 个「位置 × 朝向」组合）：方向鲁棒覆盖率 <b>100.00%</b>；</li>\n<li>结论：任意位置、任意朝向均存在有效测点，方向鲁棒覆盖成立。</li>\n</ul>\n<p>100% 覆盖率说明镜像补点彻底消除了定向源扇区盲区；若出现残余盲区，代码建议加密网格或将 rmax 收紧到 1000 m 复算。</p>",audit:'结果数值自洽：19 测点成对镜像网格使任意位置×任意朝向的方向鲁棒覆盖率达到 100%，盲区为 0；采样 5292 组合覆盖成立。审核要点：① 理想应达到 rate≈100%、盲区为 0；② 若出现残余盲区，加密网格或将 rmax 收紧到 1000 m 复算；③ 步长 step=150 与 dstep=30 是离散采样，盲区可能源于采样而非真实失效。',anom:{col:'结果文件里缺少「各测点坐标」列，无法复现镜像网格。',fmt:'结果文件不是表格文件（预期 .xlsx / .csv），可能是导出时选错了格式。'}},fixHints:[["只用距离覆盖忽略方向约束（会被朝向击穿）", "把定向源当全向源直接套问题三正六边形", "误以为源朝向可被直接观测（朝向未知）"], ["mirror_lattice 间距 d=rmax*0.86 影响点数与覆盖", "朝向采样 dstep=30° 离散化可能遗漏盲区", "镜像去重 seen 集合逻辑"], ["把位置步长 150 与朝向步长 30 混淆", "盲区是采样误差还是真实失效未区分", "覆盖率 rate 与问题三距离覆盖比例口径不同，不可直接比较"]]}
 ];
-var qi=0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0;
-var NEXT_TAIL='<p class="next">如果你准备好了，我们可以继续下一步。</p>';
+var qi=0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0, PICK_SEQ=0;
 var PHASE_LABEL={
-  intro:'等待你的指令',
-  needAnalysis:'等待：展开这一步的分析',
-  needPicks:'等待：索要候选模型',
+  intro:'点击上方步骤，查看每一步的解题分析',
+  needAnalysis:'正在展开这一步的分析',
+  needPicks:'等待：查看候选方案',
   picking:'等待：你在候选卡片上点「选它」',
   lab:'等待：去实训平台运行代码',
   upload:'等待：上传结果文件',
   verdict:'等待：你选择结果走向',
-  adjust:'等待：你描述遇到的问题',
+  adjust:'等待：选择遇到的问题类型',
   needPaper:'等待：生成论文初稿',
   done:'全部完成'
 };
@@ -1832,71 +1819,32 @@ function setPhase(p){
 }
 function mkey(){ SEQ++; return 'm'+SEQ; }
 function scrollBottom(){ var st=$('stream'); if(st) st.scrollTop=st.scrollHeight; }
-/* 顶部进度条：当前步高亮；已走过的步可点击回退重做 */
+/* 顶部步骤按钮：全部显示、全部可点；落地即全部完成，点击滚动到对应步骤的解题分析 */
 function renderSteps(cur){
   curStep=cur;
   var el=$('w-steps'); if(!el) return;
   el.innerHTML=STEPS.map(function(s,i){
     var cls = i<cur?'done':(i===cur?'now':'');
-    var can = i<=cur;
     return (i?'<span class="step-line"></span>':'')+
-      '<span class="step '+cls+(can?' clickable':'')+'"'+
-      (can?' onclick="jumpStep('+i+')" title="点击回到这一步重新调整"':'')+
-      '><span class="n">'+(i<cur?'✓':(i+1))+'</span>'+s+'</span>';
+      '<button type="button" class="step '+cls+'" onclick="jumpStep('+i+')" title="点击查看「'+s+'」的解题分析">'+
+      '<span class="n">'+(i<cur?'✓':(i+1))+'</span>'+s+'</button>';
   }).join('');
 }
-/* 回退：重新走某一步（只允许回到已经走过的步） */
-function jumpStep(i){
-  if(i===5){
-    if(phase!=='needPaper'&&phase!=='done'){ toast('四个问题都完成后才能生成论文'); return; }
-    pushMsg({who:'me',html:'回到「论文」这一步'},mkey());
-    thinking(doPaper); return;
-  }
-  if(i===0){
-    pushMsg({who:'me',html:'回到「全局分析」，我想再看一遍'},mkey());
-    qi=0; pickRound=1; pendingPick=null; pickedMap={};
-    thinking(doGlobal); return;
-  }
-  var target=i-1;
-  if(target>qi){ toast('这一步还没走到，先按顺序往下推进'); return; }
-  if(target===qi && phase!=='done'){ toast('已经在问题'+QUIZ[qi].cn+'了'); return; }
-  qi=target; pickRound=1; pendingPick=null; pickedMap={};
-  pushMsg({who:'me',html:'回到「问题'+QUIZ[qi].cn+'」重新做一遍'},mkey());
-  thinking(doAnalysis);
+
+/* 顶部步骤按钮 = 导航：点击滚动到对应步骤的解题分析，不产生新消息 */
+function markNav(i){
+  var btns=document.querySelectorAll('#w-steps .step');
+  for(var k=0;k<btns.length;k++) btns[k].classList.toggle('now',k===i);
 }
-/* 跳过：用户主动跳过当前这一步 */
-function skipStep(v){
-  v=v||'';
-  /* 明确点名"跳过问题X" → 直接进入下一问 */
-  if(/跳过/.test(v) && /问题[一二三四1-4]/.test(v)){
-    thinking(function(){ advanceQuestion(true); });
-    return;
-  }
-  if(phase==='needAnalysis'){
-    pushMsg({who:'me',html:'跳过问题'+QUIZ[qi].cn+'，直接进入下一问'},mkey());
-    thinking(function(){ advanceQuestion(true); }); return;
-  }
-  if(phase==='needPicks'){
-    pushMsg({who:'me',html:'跳过模型推荐，直接用最推荐的方案'},mkey());
-    thinking(function(){
-      doPicks();
-      setTimeout(function(){ if(pendingPick) choosePick(pendingPick.key,0); },1300);
-    }); return;
-  }
-  if(phase==='picking'){
-    var node=pendingPick; if(!node) return;
-    pushMsg({who:'me',html:'跳过选择，直接用方案 A（最推荐）'},mkey());
-    thinking(function(){ choosePick(node.key,0); }); return;
-  }
-  if(phase==='lab'){
-    pushMsg({who:'me',html:'跳过这一步，直接上传结果'},mkey());
-    thinking(pushAskUpload); return;
-  }
-  if(phase==='upload'){
-    pushMsg({who:'me',html:'跳过上传，用预设结果继续'},mkey());
-    thinking(function(){ didUpload([QUIZ[qi].file]); }); return;
-  }
-  toast('这一步没有可跳过的内容');
+function jumpStep(i){
+  var el=document.querySelector('#stream-in .msg[data-step="'+i+'"]');
+  if(!el){ toast('这一步的分析还没有生成'); return; }
+  markNav(i);
+  var stream=$('stream');
+  var y=el.getBoundingClientRect().top - stream.getBoundingClientRect().top + stream.scrollTop - 90;
+  stream.scrollTo({top:Math.max(0,y),behavior:'smooth'});
+  el.classList.add('nav-flash');
+  setTimeout(function(){ el.classList.remove('nav-flash'); },1800);
 }
 function artHTML(a,key){
   var m=ART[a.type];
@@ -1935,7 +1883,7 @@ function fileChipsHTML(names){
 }
 function msgHTML(m,key){
   var isMe=(m.who==='me');
-  return '<div class="msg '+(isMe?'me':'ai')+'">'+
+  return '<div class="msg '+(isMe?'me':'ai')+'"'+(m.step!==undefined&&m.step!==null?' data-step="'+m.step+'"':'')+'>'+
     '<div class="bubble"><div class="txt">'+m.html+'</div>'+
     (m.picks?picksHTML(m):'')+
     actsHTML(m,key)+
@@ -1964,28 +1912,16 @@ function autoOpenArt(m,key){
   if(!m||!m.auto||!m.arts) return;
   for(var i=0;i<m.arts.length;i++){
     if(m.arts[i].type===m.auto){
-      (function(idx){ setTimeout(function(){ openArt(m.auto,key+'-'+idx); },700); })(i);
+      (function(idx){ if(AUTO){ openArt(m.auto,key+'-'+idx); } else { setTimeout(function(){ openArt(m.auto,key+'-'+idx); },700); } })(i);
       return;
     }
   }
 }
-function applyChips(list,hint){
-  var box=$('work-chips'); if(!box) return;
-  var arr=(list||[]).slice();
-  /* 每一步都给一个"跳过"入口 */
-  var sk=null;
-  if(phase==='needAnalysis')      sk='跳过问题'+QUIZ[qi].cn+'，直接进入下一问';
-  else if(phase==='needPicks'||phase==='picking') sk='跳过模型推荐，直接用最推荐的方案';
-  else if(phase==='lab')          sk='跳过这一步，直接上传结果';
-  else if(phase==='upload')       sk='跳过上传，用预设结果继续';
-  if(sk && arr.indexOf(sk)<0) arr.push(sk);
-  var h='<span class="whint"><i></i>'+esc(hint||'可以让 AI 做')+'</span>';
-  arr.forEach(function(t){
-    h+='<button type="button" class="chip" onclick="quickSay(\''+t.replace(/\\/g,'\\\\').replace(/'/g,'')+'\')">'+esc(t)+'</button>';
-  });
-  box.innerHTML=h;
-}
+/* AUTO=true：落地自动完整复盘——thinking 不出气泡不延迟，later 立即执行，不弹外链标签页 */
+var AUTO=false;
+function later(fn,ms){ if(AUTO){ fn(); return; } setTimeout(fn,ms); }
 function thinking(cb){
+  if(AUTO){ cb(); return; }
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><span class="thinking"><i></i><i></i><i></i>AI 正在思考</span></div>';
@@ -2010,13 +1946,34 @@ function startWork(title,fromDetail){
     ? '（已上传题目及附件）<br><b>2026 国赛 B 题</b>：无线电干扰源的快速自动定位与清除。<br>机器狗搭载测向机，在半径 1800 m 圆形区域内找出 10–16 个干扰源；示向度误差 ±1°（有界），有效接收半径 1000~1500 m，光学清除半径 20 m，移动速度 5 m/s；四问共用「发现—定位—清除」骨架。'
     : '（题目已上传）<br>'+esc(state.workTitle);
   pushMsg({who:'me',html:up},mkey());
-  var m0=INTRO_NODE;
-  if(!isDemo){
-    m0={who:'ai',step:0,
-      html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 B 题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
-      arts:INTRO_NODE.arts,chips:INTRO_NODE.chips};
+  autoPlayAll();
+}
+/* 落地即完整复盘：同步走完整套剧本（全局分析 → 四问标准闭环 → 论文初稿），
+   顶部步骤条呈现全部完成，全部解题分析入对话；复盘期间 thinking 不延迟、不弹外链。
+   走完后：所有消息内按钮置为已用（转录态），顶部步骤按钮改为导航跳转。 */
+function autoPlayAll(){
+  AUTO=true;
+  try{
+    doGlobal();
+    qi=0; pickRound=1; pendingPick=null; pickedMap={};
+    doAnalysis();
+    for(var i=0;i<QUIZ.length;i++){
+      doPicks();
+      var node=pendingPick;
+      if(node) choosePick(node.key,0);
+      skipToUpload();
+      usePresetResult();
+      actNext();   /* 非最后一问：内部立即推进并展开下一问分析；最后一问：停在 needPaper */
+    }
+    doPaper();
+  }finally{
+    AUTO=false;
+    /* 转录态：消息内操作按钮全部置为已用，避免带着过期上下文再触发 */
+    var bs=document.querySelectorAll('#stream-in .abtn');
+    for(var z=0;z<bs.length;z++) bs[z].classList.add('used');
+    var st=$('stream'); if(st) st.scrollTop=0;   /* 落地从对话开头看完整复盘 */
+    markNav(0);
   }
-  thinking(doGlobal);
 }
 /* 第一层：全局分析（演示一） */
 function doGlobal(){
@@ -2025,121 +1982,13 @@ function doGlobal(){
   var m0=INTRO_NODE;
   if(!isDemo){
     m0={who:'ai',step:0,
-      html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 B 题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
-      arts:INTRO_NODE.arts,auto:INTRO_NODE.auto,chips:INTRO_NODE.chips};
+      html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是本题的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
+      arts:INTRO_NODE.arts,auto:INTRO_NODE.auto,acts:INTRO_NODE.acts};
   }
   renderSteps(0);
   var k=pushMsg(m0,mkey());
   autoOpenArt(m0,k);
-  phase='needAnalysis'; setPhase('needAnalysis');
-  applyChips(m0.chips);
-}
-/* 用户按下发送：AI 才往前走一步 */
-function sendInWork(){
-  var ta=$('work-input');
-  var v=ta.value.trim();
-  if(!v){ toast('和 AI 说一句话，它才会继续下一步'); return; }
-  ta.value=''; ta.style.height='auto';
-  pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>')},mkey());
-  thinking(function(){ userTurn(v); });
-}
-function quickSay(t){ $('work-input').value=t; sendInWork(); }
-function nudge(html){ pushMsg({who:'ai',html:html},mkey()); }
-
-/* ---------- 判断：这是"随口问一句"还是要推进流程 ---------- */
-function isQuestion(v){
-  return /[?？]|什么|为什么|怎么|怎样|如何|解释|讲一下|讲讲|介绍|意思|定义|吗|呢|能不能|是不是|举例|区别|关系|相关|多少|哪些|请问|能否/.test(v);
-}
-function wantsAdvance(v){
-  return /继续|下一步|开始|进入|往下|接着|可以了|来吧|走吧|就这样|没问题|跑完|已上传|上传|推荐|候选|模型|分析|^ok$|^OK$/.test(v);
-}
-/* 无关问题：答完补一句"如果你准备好了，我们可以继续下一步" */
-function offTopicAnswer(v){
-  if(/演示|动画|可视化/.test(v))
-    return '<h4>关于可视化演示</h4><p>这套流程一共 5 张演示：全局分析一张，四个问题各一张。演示<b>按流程逐步生成</b> —— 走到哪一步才生成哪一步，没走到的步骤不会出现在列表里；生成的演示讲清楚这一步在算什么、关键量怎么变化，可以直接用于答辩。</p>';
-  if(/论文|摘要|结构|排版/.test(v))
-    return '<h4>关于论文</h4><p>四个问题都完成后生成，结构是：摘要 → 问题重述与信息结构 → 模型假设与符号说明 → 环境与有界不确定性 → 问题一～四模型与求解 → 灵敏度分析与稳健性 → 结论与改进 → 参考文献 → 附录（代码与结果文件说明）。</p>';
-  if(/清除|半径|覆盖|距离|约束|限制|条件|交会/.test(v))
-    return '<h4>关于约束与参数</h4><p>清除半径 <b>20 m</b>（清除判据 R≤20 m）；有效接收半径 <b>1000~1500 m</b>；移动速度 <b>5 m/s</b>；检测 5 s、切频 1 s、清除（无源 3 s / 成功 5 s）。问题三覆盖充分条件 <b>ρ≥1800/√3≈1039 m</b>，实务取 1150 m；问题四方向约束 <b>|∠(ST)−θ|≤90°</b>。</p>';
-  if(/数据|源|频道|参数|多少|环境/.test(v))
-    return '<h4>关于数据与环境</h4><p>目标区域半径 <b>1800 m</b>，可用频道 <b>20</b> 个（每频道至多一个源）；目标源数量 <b>10~16</b> 个；全向源覆盖角 360°，定向源有效覆盖角 <b>180°（±90°）</b>。程序内置自洽算例（truth=(600,400)，3 个站点），直接 python main.py 即可跑完四问。</p>';
-  if(/误差|示向度|区间|扇形|判定|相交|有界/.test(v))
-    return '<h4>关于示向度与有界误差</h4><p>示向度误差 ∈ [−1°, +1°] 是<b>有界的</b>：源 100% 落在扇形内，<b>不含概率</b>。定位区域 A = ∩_k Sector(p_k, θ_k±1°)，清除判据 clearable ⟺ radius(MinEnclosingCircle(A)) ≤ 20 m。「以区域直径 D 为直径作圆」通常盖不全 A，不能当清除判据。</p>';
-  if(/名词|术语|概念|意思|定义|是什么|叫什么/.test(v))
-    return '<h4>名词解释</h4><ul>'+
-      '<li><b>示向度</b>：从测点望向源的方向角，0° 指东、逆时针为正；</li>'+
-      '<li><b>有界误差</b>：示向度误差 ∈ [−1°,+1°]，源 100% 落在扇形内；</li>'+
-      '<li><b>定位区域 A</b>：多条（顶点 + ±1°）扇形逐条求交的结果；</li>'+
-      '<li><b>最小包围圆半径 R</b>：A 的最小外接圆半径，清除判据 R≤20 m；</li>'+
-      '<li><b>交会角</b>：两测点相对源的张角，理想 60°–120°，谷底 90°；</li>'+
-      '<li><b>正六边形覆盖</b>：中心 1 点 + 圆周 6 点，ρ≈1150 m。</li></ul>';
-  if(/模型|算法|方法|求解|覆盖|网格|搜索/.test(v))
-    return '<h4>关于模型</h4><p>问题一用扇形多边形逐条求交 + 最小包围圆做判定；问题二用强保证口径 + 网格搜索 J(S) 求最优第二测点；问题三用正六边形 7 测点做保证覆盖 + 局部清除；问题四用成对镜像测点方向鲁棒网格处理定向源。四问共用「发现—定位—清除」骨架。</p>';
-  return '<h4>这个问题我记下了</h4><p>你问的是：'+esc(v)+'。我把它归到这一步的补充说明里，等这一步的产物生成后，会一并写进论文的相关章节。</p>';
-}function userTurn(v){
-  /* ① 随口提问：回答完停在原地，并提示可以继续 */
-  if(phase!=='adjust' && isQuestion(v) && !wantsAdvance(v)){
-    replySide(offTopicAnswer(v)+NEXT_TAIL,null);
-    return;
-  }
-  /* ② 旁路请求：不改变主流程，回答完停在原地 */
-  if(/可视化|图表|出图|画图|画一张/.test(v)){
-    return replySide('<h4>已补充可视化输出</h4><p>新增三张图：定位区域与最小包围圆图、正六边形 7 测点覆盖图、成对镜像方向鲁棒网格图，均为 300 dpi 可直接放进论文。</p>'+NEXT_TAIL,
-      [AR('animation','新增可视化','3 张结果图 · 300 dpi','3')]);
-  }
-  if(/导出|下载/.test(v)){
-    return replySide('<h4>已导出</h4><p>交付包包含：论文初稿 .docx、main.py（仅依赖标准库）、result_summary.json、全部结果图（300 dpi）。</p>'+NEXT_TAIL,null);
-  }
-  if(/MATLAB|Julia|转一下|转成/.test(v)){
-    return replySide('<h4>已转译</h4><p>代码已转译为 MATLAB 版本，扇形求交与最小包围圆改用向量化实现，覆盖网格与方向鲁棒核验也改写成 MATLAB 脚本，结果与 Python 版完全一致。改完请重新到实训平台跑一遍。</p>'+NEXT_TAIL,
-      [AR('code','main.m · MATLAB 版本','含注释对照')]);
-  }
-  if(/求解器|Gurobi|CPLEX|加速/.test(v)){
-    return replySide('<h4>求解器已切换</h4><p>改用 Gurobi 后问题二网格搜索耗时从 0.42 s 降到 0.09 s。你可以在实训平台上跑一遍，把两份结果放在一起对比最优第二测点是否一致。</p>'+NEXT_TAIL,
-      [AR('code','grid_gurobi.py · 切换求解器','版本号与安装方式已写在注释')]);
-  }
-  if(/灵敏度|稳健|稳健性/.test(v)){
-    return replySide('<h4>灵敏度方案已给出</h4><p>建议扫三个方向：① 工作半径 ρ（1150 → 1000 / 1300 m）；② 交会角理想区间（60–120° 收紧到 70–110°）；③ 定向源占比（混入更多 ±90° 定向源）。跑完把结果传回来，我帮你整理成论文里的一节。</p>'+NEXT_TAIL,null);
-  }  /* ③ 跳过当前步 */
-  if(/跳过|略过|不用了|先不做/.test(v) && !/不跳过/.test(v)){ return skipStep(v); }
-
-  /* ④ 按阶段分流 */
-  if(phase==='needAnalysis'||phase==='intro') return doAnalysis();
-  if(phase==='needPicks')    return doPicks();
-  if(phase==='picking'){
-    return nudge('<h4>这一步需要你拍板</h4><p>上面几条候选方案都能走通，差别在严谨程度、求解速度与可扩展性。请点其中一张卡片右侧的「选它」，我就按它生成代码 —— <b>模型由你选，AI 不替你决定</b>。</p>'+NEXT_TAIL);
-  }
-  if(phase==='lab'){
-    if(/跑完|回来了|回来|已经跑|好了|完成|跑通|出来了|做完了/.test(v)){ usedActs(CUR_ACTS); return backFromLab(); }
-    return nudge('<h4>还在等你的运行结果</h4><p>代码我已经给到右侧了，接下来这一步在<b>实训平台</b>上完成：点上面那条消息里的「去实训平台运行」，跑完把结果文件传回来，我接着帮你分析。</p>'+NEXT_TAIL);
-  }
-  if(phase==='upload'){
-    /* 演示用：模拟上传一份"缺列"的结果文件，看 AI 的异常识别 */
-    if(/缺列|缺少|异常文件/.test(v)){
-      return didUpload([QUIZ[qi].file.replace(/\.(xlsx|xls|csv)$/i,'_缺列.$1')]);
-    }
-    if(/上传|提交了|传到|发你|发给你|给你/.test(v)) return didUpload([QUIZ[qi].file]);
-    return nudge('<h4>请上传结果文件</h4><p>点上面那条消息里的「上传结果文件」，选择你在实训平台跑出来的结果（<span class="mono">'+esc(QUIZ[qi].file)+'</span>）。也可以直接回我一句「已上传」，我把流程继续走下去。</p>'+NEXT_TAIL);
-  }
-  if(phase==='verdict'){
-    if(/没问题|下一问|进入下一|就这样|可以了|OK|ok|忽略/.test(v)) return actNext();
-    if(/有问题|不对|错误|异常|报错|调整|改一|重算|偏大|偏小|缺/.test(v)) return actAdjust();
-    if(/换个模型|换模型|重新选|重选模型|换一个方案/.test(v)) return actRepick();
-    return nudge('<h4>请你选一个方向</h4><p>上面那条消息里有三个按钮：进入下一问、描述问题重新调整、回到模型推荐换一个方案。你选哪一个，我就按哪个方向继续。</p>'+NEXT_TAIL);
-  }
-  if(phase==='adjust') return doFix(v);
-  if(phase==='needPaper'){
-    if(/生成论文|写论文|论文初稿|成文|开始写/.test(v)) return doPaper();
-    return nudge('<h4>论文还没生成</h4><p>四个问题的结果都已经收到并整理好了。点下方快捷指令「生成论文初稿」，我就把所有结果汇成一篇初稿。</p>'+NEXT_TAIL);
-  }
-  /* ⑤ 论文之后：自由修改 */
-  if(/摘要|论文|排版/.test(v)){
-    replySide('<h4>论文已更新</h4><p>摘要改写的重点是结论前置：第一句交代背景与方法，第二句直接给出四个问题的关键数字，第三句写创新点。已经是 v2 版本。</p>',
-      [AR('paper','论文初稿 v2','摘要已改写')],'paper');
-  }else{
-    replySide('<h4>四个问题都已跑完</h4><p>论文初稿在右侧，也可以在「我的成果」里继续修改。还想调整什么，直接告诉我。</p>',
-      [AR('paper','论文初稿','当前最新版本')],'paper');
-  }
+  phase='needPicks'; setPhase('needPicks');
 }
 function replySide(html,arts,auto){
   var k=pushMsg({who:'ai',html:html,arts:arts,auto:auto},mkey());
@@ -2154,7 +2003,6 @@ function doAnalysis(){
     var k=pushMsg(q.analysis,mkey());
     autoOpenArt(q.analysis,k);
     phase='needPicks'; setPhase('needPicks');
-    applyChips(q.analysis.chips);
   });
 }
 
@@ -2162,16 +2010,17 @@ function doAnalysis(){
 function doPicks(){
   var q=QUIZ[qi];
   thinking(function(){
-    var node={step:q.step,key:q.key+'_r'+pickRound,
+    var node={step:q.step,key:q.key+'_r'+pickRound+'_'+(++PICK_SEQ),
       html:'<h4>'+esc(q.picksTitle)+'</h4>'+q.picksIntro+
         '<p class="next">下一步：点一张卡片右侧的「选它」，我就按它生成代码，然后请你去<b>实训平台</b>运行。</p>',
-      picks:q.picks};
+      picks:q.picks,
+      acts:[{t:'跳过选择，直接用最推荐的方案',f:'skipPick()',cls:'gh',ico:IC_SWAP}]};
     pushMsg(node,mkey());
     pendingPick=node;
     phase='picking'; setPhase('picking');
-    applyChips([],'需要你在上方候选模型里点「选它」，AI 不替你选');
   });
 }
+
 /* 用户在候选卡片上点「选它」 */
 function choosePick(key,i){
   var node=pendingPick;
@@ -2190,9 +2039,8 @@ function choosePick(key,i){
   thinking(function(){
     renderSteps(node.step);
     var k=pushMsg({who:'ai',html:o.reply.html,arts:o.reply.arts},mkey());
-    applyChips([],'下一步：到实训平台运行这份代码');
-    setTimeout(function(){ openArtOfType({arts:o.reply.arts},k,'code'); },350);
-    setTimeout(pushLab,1000);
+    later(function(){ openArtOfType({arts:o.reply.arts},k,'code'); },350);
+    later(pushLab,1000);
   });
 }
 
@@ -2203,15 +2051,17 @@ function pushLab(){
     html:'<h4>问题'+q.cn+'的代码已生成</h4>'+
       '<p>问题'+q.cn+'的代码已生成。请前往<b>实训平台</b>运行和调试，完成后将结果文件上传回来，我会继续帮你分析。</p>'+
       '<p class="next">下一步：带着这份代码去<b>实训平台</b>运行，跑完回到这里上传结果文件（<span class="mono">'+esc(q.file)+'</span>），我会接着分析。</p>',
-    acts:[{t:'去实训平台运行',f:'gotoLab()',cls:'pri',ico:IC_LAB}],
+    acts:[{t:'去实训平台运行',f:'gotoLab()',cls:'pri',ico:IC_LAB},
+          {t:'跳过运行，直接上传结果',f:'skipToUpload()',cls:'gh',ico:IC_UP}],
     auto:null};
   CUR_ACTS=pushMsg(node,mkey());
   phase='lab'; setPhase('lab');
-  applyChips(['我跑完了，结果带回来了'],'也可以直接回一句「跑完了」');
 }
+
 /* 实训平台地址：新标签页打开（target="_blank"，不覆盖当前原型页面） */
 var LAB_URL='https://ry.tipdm.org/training/index.php?m=practice&c=program_practice&a=get_operate_page&username=ry_userqr6o2y&course=program_1191&training_mirror=python38-oe--v2.0.0';
 function openLabSite(){
+  if(AUTO) return;   /* 自动复盘不弹外链 */
   var a=document.createElement('a');
   a.href=LAB_URL; a.target='_blank'; a.rel='noopener noreferrer';
   a.setAttribute('aria-hidden','true');
@@ -2239,14 +2089,16 @@ function pushAskUpload(){
   var q=QUIZ[qi];
   var node={step:q.step,
     html:'<h4>等待你的结果文件</h4>'+
-      '<p>请在下方上传你在实训平台运行得到的结果文件。</p>'+
+      '<p>请上传你在实训平台运行得到的结果文件。</p>'+
       '<p class="next">下一步：上传结果文件（预期 <span class="mono">'+esc(q.file)+'</span>，支持 .xlsx / .csv / .txt），我会先做一遍结果分析，再请你决定走向。</p>',
-    acts:[{t:'上传结果文件',f:'uploadResult()',cls:'pri',ico:IC_UP}],
+    acts:[{t:'上传结果文件',f:'uploadResult()',cls:'pri',ico:IC_UP},
+          {t:'上传一个缺列的文件，看异常识别',f:'uploadBadFile()',cls:'gh',ico:IC_FILE},
+          {t:'用预设结果继续',f:'usePresetResult()',cls:'gh',ico:IC_OK}],
     auto:null};
   CUR_ACTS=pushMsg(node,mkey());
   phase='upload'; setPhase('upload');
-  applyChips(['结果文件已上传','上传一个缺列的文件，看异常识别'],'也可以直接回一句「已上传」');
 }
+
 function uploadResult(){ usedActs(CUR_ACTS); pickFile('result'); }
 function didUpload(names){
   usedActs(CUR_ACTS);
@@ -2297,22 +2149,28 @@ function pushRecv(){
     auto:null};
   CUR_ACTS=pushMsg(node,mkey());
   phase='verdict'; setPhase('verdict');
-  applyChips([],'请点上方三个按钮之一');
 }
 function actNext(){
   usedActs(CUR_ACTS);
   var q=QUIZ[qi];
-  pushMsg({who:'me',html:'结果没问题，进入下一问'},mkey());
+  var last=(qi>=QUIZ.length-1);
+  pushMsg({who:'me',html:last?'结果没问题，生成论文':'结果没问题，进入下一问'},mkey());
   thinking(function(){
     renderSteps(q.step);
-    var nx=(qi<QUIZ.length-1)
-      ? '进入<b>问题'+QUIZ[qi+1].cn+'</b>，我会先把这一问讲清楚并给出一张分析演示，再列出候选模型由你选。'
-      : '生成<b>论文初稿</b>，把四问的模型、结果和你上传的运行数据汇成一篇完整初稿。';
+    var nx=last
+      ? '生成<b>论文初稿</b>，把四问的模型、结果和你上传的运行数据汇成一篇完整初稿。'
+      : '进入<b>问题'+QUIZ[qi+1].cn+'</b>，我会先把这一问讲清楚并给出一张分析演示，再列出候选模型由你选。';
     /* 结果只在对话里分析：不再往右侧弹结果卡片 */
-    pushMsg({who:'ai',html:q.result.html+'<p class="next">下一步：'+nx+'</p>'},mkey());
-    setTimeout(function(){ advanceQuestion(false); },900);
+    var node={who:'ai',html:q.result.html+'<p class="next">下一步：'+nx+'</p>'};
+    if(last){
+      node.acts=[{t:'生成论文初稿',f:'doPaper()',cls:'pri',ico:IC_FILE}];
+      phase='needPaper'; setPhase('needPaper');
+    }
+    pushMsg(node,mkey());
+    if(!last) later(function(){ advanceQuestion(false); },900);
   });
 }
+
 /* 推进到下一问 / 论文；skipped=true 表示这一步是被用户跳过的，不输出结果 */
 function advanceQuestion(skipped){
   if(qi<QUIZ.length-1){
@@ -2323,21 +2181,24 @@ function advanceQuestion(skipped){
   }else{
     renderSteps(5);
     phase='needPaper'; setPhase('needPaper');
-    applyChips(['生成论文初稿','把冲突分布画出来']);
   }
 }
+
 function actAdjust(){
   usedActs(CUR_ACTS);
-  var q=QUIZ[qi];
   pushMsg({who:'me',html:'结果有问题，我需要调整'},mkey());
   thinking(function(){
     pushMsg({who:'ai',html:'<h4>说说你遇到的问题</h4>'+
-      '<p>请描述你遇到的问题，比如报错信息、结果异常的地方，或者上传相关文件。</p>'+
-      '<p class="next">下一步：把你遇到的情况说清楚，我改完一版代码后，会再请你去实训平台跑一遍。</p>'},mkey());
+      '<p>选一类最接近的情况，我按它给出排查建议，并生成一版改动处带 <span class="mono"># FIX</span> 注释的代码：</p>'+
+      '<p class="next">下一步：点一类问题，我改完代码后，会再请你去实训平台跑一遍。</p>',
+      acts:[
+        {t:'运行时报错了',f:'doFix(0)',cls:'gh',ico:IC_WARN},
+        {t:'结果数值明显偏大',f:'doFix(1)',cls:'gh',ico:IC_WARN},
+        {t:'跑一半卡住了，没出结果',f:'doFix(2)',cls:'gh',ico:IC_WARN}]},mkey());
     phase='adjust'; setPhase('adjust');
-    applyChips(['运行时报错了','结果数值明显偏大','跑一半卡住了，没出结果']);
   });
 }
+
 function actRepick(){
   usedActs(CUR_ACTS);
   var q=QUIZ[qi];
@@ -2347,31 +2208,30 @@ function actRepick(){
     pushMsg({who:'ai',html:'<h4>回到模型推荐环节</h4>'+
       '<p>好的，我们回到<b>候选模型</b>这一步。下面 '+q.picks.length+' 个方案的取舍我再列一遍，每条都配了适用说明 —— 你点哪张卡片，我就按哪张重新生成代码，然后再请你去实训平台跑一遍。</p>'+
       '<p class="next">下一步：在候选卡片里点「选它」，我就按选中的方案重新生成代码。</p>'},mkey());
-    setTimeout(function(){ doPicks(); },700);
+    later(doPicks,700);
   });
 }
 
 /* ---------------- ⑥ 调整：改完再回到实训平台 ---------------- */
-function doFix(v){
+/* kind：0=运行报错 / 1=数值异常 / 2=其他针对性修改（由消息内按钮直接选定） */
+function doFix(kind){
   var q=QUIZ[qi];
-  var kind=2;
-  if(/报错|Traceback|KeyError|Error|崩溃|跑不通|运行不了|不运行|Exception/.test(v)) kind=0;
-  else if(/偏大|偏小|不合理|不对|负数|发散|不收敛|异常|奇怪|离谱/.test(v)) kind=1;
-  var head=['看起来是运行层面的问题','结果是数值异常，通常是建模假设或单位出错','我按你描述的方向改了一版'];
+  var head=['看起来是运行层面的问题','结果是数值异常，通常是建模假设或单位出错','我按你选的方向改了一版'];
   var title=['报错排查建议','数值异常排查建议','针对性修改'];
   var fixArts=[AR('code',q.codeName+' · 修订版 v'+(2+fixRound(q)),'Python 3.10 · 改动处已加 # FIX 注释')];
   thinking(function(){
     var k=pushMsg({who:'ai',
       html:'<h4>'+title[kind]+'</h4>'+
-        '<p>'+head[kind]+'。下面是基于你的描述，给出的最可能原因与改法：</p>'+
+        '<p>'+head[kind]+'。下面是这类问题最可能的原因与改法：</p>'+
         '<ul>'+q.fixHints[kind].map(function(h){ return '<li>'+esc(h)+'</li>'; }).join('')+'</ul>'+
         '<p>以上改动已经写进新版代码（改动处都用 <span class="mono"># FIX</span> 注释标好了）。</p>'+
-        '<p class="next">下一步：带着新版代码再去<b>实训平台</b>跑一遍，跑完把结果文件传回来；如果还有问题，把新的报错贴回来，我们继续改。</p>',
+        '<p class="next">下一步：带着新版代码再去<b>实训平台</b>跑一遍，跑完把结果文件传回来。</p>',
       arts:fixArts},mkey());
     openArtOfType({arts:fixArts},k,'code');
-    setTimeout(pushLab,900);
+    later(pushLab,900);
   });
 }
+
 function fixRound(q){
   q._round=(q._round||0)+1;
   return q._round;
@@ -2384,9 +2244,37 @@ function doPaper(){
     var k=pushMsg(PAPER_NODE,mkey());
     autoOpenArt(PAPER_NODE,k);
     phase='done'; setPhase('done');
-    applyChips(PAPER_NODE.chips);
   });
 }
+
+/* ---------- 步骤跳转与跳过入口：原输入框快捷指令，改为消息内按钮 ---------- */
+function gotoQuestion(i){ jumpStep(i+1); }
+function skipPick(){
+  var node=pendingPick;
+  if(!node) return;
+  pushMsg({who:'me',html:'跳过选择，直接用最推荐的方案'},mkey());
+  thinking(function(){ choosePick(node.key,0); });
+}
+function skipToUpload(){
+  usedActs(CUR_ACTS);
+  if(AUTO){
+    /* 自动复盘：不弹外链，用中性的「已跑完带回」叙事 */
+    pushMsg({who:'me',html:'（已前往实训平台运行代码）'},mkey());
+    pushMsg({who:'me',html:'（已从实训平台返回）'},mkey());
+  }else{
+    pushMsg({who:'me',html:'跳过运行，直接上传结果'},mkey());
+  }
+  thinking(pushAskUpload);
+}
+function uploadBadFile(){
+  didUpload([QUIZ[qi].file.replace(/\.(xlsx|xls|csv)$/i,'_缺列.$1')]);
+}
+function usePresetResult(){
+  usedActs(CUR_ACTS);
+  if(!AUTO) pushMsg({who:'me',html:'跳过上传，用预设结果继续'},mkey());
+  thinking(function(){ didUpload([QUIZ[qi].file]); });
+}
+
 
 /* ---------- 右侧产物抽屉 ---------- */
 function openArt(type,key){
@@ -2477,7 +2365,7 @@ function artBody(type){
       '<div class="card"><div class="card-h"><h3>这一步由你决定</h3></div><div class="card-b">'+
       '<ul class="doc" style="padding:0;margin:0">'+
         '<li>左侧对话里的候选卡片都可以点，点「选它」之后我才生成对应版本的代码；</li>'+
-        '<li>选定之后仍然可以反悔：直接说"换个模型再试"，我会按另一个方案重跑；</li>'+
+        '<li>选定之后仍然可以反悔：点消息里的「我想换个模型试试」会按另一个方案重跑；</li>'+
         '<li>各问结果会同步汇总到这里，方便你和论文里的对照。</li>'+
       '</ul>'+
       '<div class="note" style="margin-top:14px">平台不会替你自动选定模型 —— 数学建模里"为什么选这个模型"本身就是得分点。</div>'+
@@ -2513,10 +2401,8 @@ function artBody(type){
         return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td></tr>';
       }).join('')+'</tbody></table></div></div>'+
     '<div class="card"><div class="card-b">'+
-      '<p style="font-size:13.4px;color:#4A5A70">确认结果可接受后，就可以在对话里让 AI 进入下一问。</p>'+
+      '<p style="font-size:13.4px;color:#4A5A70">四问结果以你在实训平台的运行结果为准，本复盘不臆造数值。</p>'+
       '<div class="dl-row">'+
-        '<button type="button" class="dl p" onclick="quickSay(\'结果没问题，进入下一问\')">确认，进入下一问</button>'+
-        '<button type="button" class="dl" onclick="quickSay(\'换个模型再试\')">换个模型再试</button>'+
         '<button type="button" class="dl" onclick="toast(\'结果已导出\')">导出结果</button>'+
       '</div></div></div>';
   }  if(type==='paper'){
@@ -2533,12 +2419,10 @@ function artBody(type){
       '<h3>第三章（节选）</h3>'+
       '<div class="formula">A = ∩_k Sector(p_k, θ_k ± 1°) ， clearable ⟺ radius(MinEnclosingCircle(A)) ≤ 20 m</div>'+
       '<p>示向度误差是有界的而非随机的：源 100% 落在 ±1° 扇形内，故定位结果是确定性集合，清除判定只用「必然 / 不可能」，不能套正态分布置信椭圆。</p>'+
-      '<div class="note">论文可以在平台上继续和 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
+      '<div class="note">论文可下载后在本地继续修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
       '</div></div></div>'+
       '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
         '<button type="button" class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
-        '<button type="button" class="dl" onclick="quickSay(\'把摘要改得更学术一点\')">让 AI 改摘要</button>'+
-        '<button type="button" class="dl" onclick="quickSay(\'补充灵敏度分析章节\')">补灵敏度分析</button>'+
       '</div></div></div>';
   }  return '<div class="card"><div class="card-b">暂无内容</div></div>';
 }
@@ -2621,10 +2505,6 @@ function setMiniTab(wid,t){
   if(box) box.innerHTML=dlvHTML(t,'setMiniTab(\''+wid+'\',');
 }
 /* ================= 初始化 ================= */
-function autoGrow(el){
-  el.style.height='auto';
-  el.style.height=Math.min(el.scrollHeight,200)+'px';
-}
 (function init(){
   /* 复现模式：本页仅承载 B 题（无线电干扰源快速定位与清除）真题复现，跳过首页/详情/我的等界面，直接进入工作台演示剧本 */
   document.body.classList.add('replay-mode');
