@@ -204,6 +204,13 @@ export async function rebuildPendingGate(
                 options: f.options,
                 required: f.required,
                 placeholder: f.placeholder,
+                /* 约束也一并带过去：沙箱那条通道自己做校验，拿不到就永远不拦 */
+                min: f.min,
+                max: f.max,
+                step: f.step,
+                minLength: f.minLength,
+                maxLength: f.maxLength,
+                pattern: f.pattern,
               })),
             }],
           }

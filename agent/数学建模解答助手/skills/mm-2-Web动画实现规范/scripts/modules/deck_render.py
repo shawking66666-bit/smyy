@@ -42,9 +42,9 @@ STEPS_USER_PROMPT_PATH = TEMPLATE_DIR / "steps_user_prompt.txt"
 
 STEPS_END_MARKER = "<!--STEPS_END-->"
 
-BLOCK_TYPES = {"html", "pills", "matrix", "svgclick", "slider", "chart"}
+BLOCK_TYPES = {"html", "pills", "matrix", "svgclick", "slider", "chart", "steps", "flow", "counter"}
 
-INTERACTIVE_BLOCK_TYPES = {'pills', 'matrix', 'svgclick', 'slider', 'chart'}
+INTERACTIVE_BLOCK_TYPES = {'pills', 'matrix', 'svgclick', 'slider', 'chart', 'steps', 'flow'}
 
 _FORBIDDEN_INTRO_PHRASES = (
     '题目原文',
@@ -437,6 +437,60 @@ def _clean_block(b, idx: int) -> Optional[dict]:
                 out["labelW"] = int(b["labelW"])
             except (TypeError, ValueError):
                 out["labelW"] = 130
+    elif btype == "steps":
+        items = b.get("items")
+        if not isinstance(items, list) or len(items) < 2:
+            return None
+        out["items"] = []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            out["items"].append({
+                "t": str(it.get("t") or ""),
+                "html": str(it.get("html") or ""),
+            })
+        out["title"] = str(b.get("title") or "")
+        out["em"] = str(b.get("em") or "")
+        out["note"] = _sanitize_diagram(str(b.get("note") or ""))
+        if b.get("openFirst") is not None:
+            out["openFirst"] = bool(b["openFirst"])
+    elif btype == "flow":
+        nodes = b.get("nodes")
+        if not isinstance(nodes, list) or len(nodes) < 2:
+            return None
+        out["nodes"] = []
+        for n in nodes:
+            if not isinstance(n, dict):
+                continue
+            out["nodes"].append({
+                "key": str(n.get("key") or ""),
+                "label": str(n.get("label") or ""),
+                "sub": str(n.get("sub") or ""),
+                "html": str(n.get("html") or ""),
+            })
+        edges = b.get("edges")
+        if isinstance(edges, list):
+            out["edges"] = [list(e) for e in edges if isinstance(e, (list, tuple)) and len(e) >= 2]
+        else:
+            out["edges"] = []
+        out["title"] = str(b.get("title") or "")
+        out["em"] = str(b.get("em") or "")
+        out["note"] = _sanitize_diagram(str(b.get("note") or ""))
+    elif btype == "counter":
+        items = b.get("items")
+        if not isinstance(items, list) or len(items) < 1:
+            return None
+        out["items"] = []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            out["items"].append({
+                "k": str(it.get("k") or ""),
+                "v": float(it.get("v", 0)) if it.get("v") is not None else 0,
+                "unit": str(it.get("unit") or ""),
+                "digits": int(it.get("digits", 0)) if it.get("digits") is not None else 0,
+                "cls": str(it.get("cls") or ""),
+            })
     elif btype == "chart":
         cid = str(b.get("id") or f"cv{idx}")
         spec = b.get("spec")
@@ -507,9 +561,11 @@ def _validate_reference_structure(parts: List[dict]) -> None:
         if pi > 0 and not re.fullmatch(r"\u95ee\u9898[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u53410-9]+\u5206\u6790", name):
             errors.append(f"{name}: invalid question-part name")
         scenes = part.get("scenes") or []
-        expected = 3 if pi == 0 else 1
-        if len(scenes) != expected:
-            errors.append(f"{name}: expected {expected} scene(s), got {len(scenes)}")
+        if pi == 0:
+            if len(scenes) != 3:
+                errors.append(f"{name}: expected 3 scene(s), got {len(scenes)}")
+        elif not (1 <= len(scenes) <= 2):
+            errors.append(f"{name}: expected 1~2 scene(s), got {len(scenes)}")
 
         for si, scene in enumerate(scenes):
             label = f"{name} scene {si + 1}"
@@ -532,13 +588,13 @@ def _validate_reference_structure(parts: List[dict]) -> None:
                 errors.append(f"{label}: attachment matrix and pills are required")
             if pi == 0 and si == 2 and not {"chart", "slider"}.issubset(types):
                 errors.append(f"{label}: chart and slider are required")
-            if pi > 0 and not {"pills", "chart", "slider"}.issubset(types):
+            if pi > 0 and si == 0 and not {"pills", "chart", "slider"}.issubset(types):
                 errors.append(f"{label}: pills, chart and slider are required")
 
             chart_ids = {str(b.get("id") or "") for b in blocks if b.get("type") == "chart"}
             sliders = {str(b.get("id") or ""): b for b in blocks if b.get("type") == "slider"}
             view_pills = [b for b in blocks if b.get("type") == "pills" and str(b.get("chartId") or "")]
-            needs_chart_loop = (pi == 0 and si == 2) or pi > 0
+            needs_chart_loop = (pi == 0 and si == 2) or (pi > 0 and si == 0)
             linked_pairs = 0
             for chart_block in (b for b in blocks if b.get("type") == "chart"):
                 spec = chart_block.get("spec") or {}
@@ -580,6 +636,15 @@ def _validate_reference_structure(parts: List[dict]) -> None:
                 elif btype == "chart":
                     if not str(block.get("id") or "").strip() or chart_points(block.get("spec")) < 2:
                         errors.append(f"{label}: chart has no usable data series")
+                elif btype == "steps":
+                    if len(block.get("items") or []) < 2:
+                        errors.append(f"{label}: steps needs at least two items")
+                elif btype == "flow":
+                    if len(block.get("nodes") or []) < 2:
+                        errors.append(f"{label}: flow needs at least two nodes")
+                elif btype == "counter":
+                    if len(block.get("items") or []) < 1:
+                        errors.append(f"{label}: counter needs at least one item")
 
             visible_text = " ".join(
                 str(scene.get(k) or "") for k in ("title", "kicker", "h1", "small", "lead")

@@ -6,6 +6,11 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxCode
    不会回落到 window，必须显式引入 —— 缺了就是 ReferenceError，并中断整条渲染链：
    缺 hasPublishedCase 时 pcardHTML 抛错，首页轮播/筛选/网格全空。（~迁移改动 2026-10-16） */
 import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/outsourcedCases'
+/* 案例复现 iframe 的手机端覆盖层：复现页是独立文档，父页面 mobile.scss 进不去，
+   只能等它 load 完再往它 <head> 里补一层（详见 styles/embedCss.ts）。
+   演示动画页走的是另一份 deck 覆盖层，理由同上 —— 而且复现页里的动画还多一层
+   Shadow DOM，连复现页文档的 CSS 都穿不过去，只能注入 shadowRoot。 */
+import { injectEmbedMobileCss, injectDeckCss, watchEmbedFrame, watchDeckFrame } from '@/styles/embedCss'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
@@ -237,6 +242,13 @@ export let VIEWS = ['home','detail','work','mine'];
 export function go(v){
   if(v==='work'&&!state.workTitle){ toast('先在首页输入题目'); return; }
   if(!guardView(v)) return;   /* ~迁移改动：受保护视图先过登录闸门 */
+  /* 全屏演示层（#afs）/ 案例复现层（#microgrid-replay）打开时会把 body 锁成
+     overflow:hidden。异常路径（中途跳走、层被别处关掉）下这把锁会残留，
+     表现是「回到首页却整页滑不动」。这里只清「没有任何全屏层却还锁着」的残留态，
+     正常开着层的流程不会走到，不改变原有行为。 */
+  var fsOn=($('afs')&&$('afs').classList.contains('on'))
+        || ($('microgrid-replay')&&$('microgrid-replay').classList.contains('on'));
+  if(!fsOn && document.body.style.overflow) document.body.style.overflow='';
   state.view=v;
   VIEWS.forEach(function(x){
     var el=$('view-'+x);
@@ -311,12 +323,43 @@ export function renderCarousel(){
   carDotIdx=0;
   var before=CAR.slice(-carOffset), after=CAR.slice(0,carPer);
   tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+  /* 窄屏补一次测量：第一次 carMeasure 时轨道还是空的，量不到卡宽。
+     手机断点卡宽是 88vw（≈343），沿用桌面步长 312 会让 translateX 与真实
+     卡距错位 31px/张 —— 越翻越偏、卡片右侧被视口切掉。
+     ⚠ 只在窄屏做：网页端卡宽恒定 296（步长 312），多这一次测量与可能的
+     轨道重排纯属多余，属于「改手机端动到了网页端」。 */
+  if(isNarrowCarousel()){
+    var per=(CAR.length>carPer)?carPer:0;
+    carMeasure();
+    var per2=(CAR.length>carPer)?carPer:0;
+    if(per2!==per){
+      carOffset=per2;
+      before=CAR.slice(-carOffset); after=CAR.slice(0,carPer);
+      tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+    }
+  }
   carRender();
+}
+/** 与 mobile.scss 的主力断点一致：只有窄屏才需要按实测卡宽算步长 */
+function isNarrowCarousel(){
+  return !!(window.matchMedia && window.matchMedia('(max-width: 820px)').matches);
 }
 export function carMeasure(){
   var v=$('car-view'); if(!v) return;
   var w=v.clientWidth;
   if(!w||w<200) w=1176;                       /* 视图未渲染时给一个默认宽度 */
+  /* 步长：网页端恒定 —— .pcard 296px + gap 16（prototype.scss），沿用原值 312，
+     一行不动。只有窄屏才按实测卡宽算（手机断点卡宽是 88vw，写死 312 会错位）。
+     ⚠ carStep 是模块级变量，从窄屏切回宽屏必须显式写回 312，否则会残留手机值。 */
+  if(isNarrowCarousel()){
+    var first=v.querySelector('.car-track .pcard');
+    if(first){
+      var cw=first.getBoundingClientRect().width;
+      if(cw>40) carStep=Math.round(cw+16);
+    }
+  }else{
+    carStep=312;
+  }
   carPer=Math.max(1,Math.min(CAR.length,Math.floor((w+16)/carStep)));
   carMax=Math.max(0,CAR.length-carPer);
   if(CAR.length&&carIdx>=CAR.length) carIdx=0;
@@ -2151,10 +2194,22 @@ export function openMicrogridReplay(replayHtml){
     frame.removeAttribute('src');
     frame.srcdoc = replayHtml;
   } else {
-    /* 无自带复现：回落到 p3 内置微网演示（兜底） */
+    /* 无自带复现：回落到 p3 内置的「案例复现」静态页（兜底）。
+       ⚠ 2026-10-22 修：原先写的是 './cases/p3/microgrid-replay.html'，public 下
+       根本没有这个文件 —— Vite dev 的 SPA fallback 会静默回 index.html，
+       iframe 表现为一片空白，于是「首页 → 2026 国赛 C 题 · 进入演示」点了没反应。
+       真实文件在 public/cases/p3/replay/ 下（1.9MB，与库里 replay_file_name 一致）。
+       另：用 getAttribute('src') 比对而不是 frame.src==='about:blank' —— 后者在
+       第二次打开时已被真实 URL 顶掉，会导致「开过一次之后再也刷不出来」。 */
     if(frame.getAttribute('srcdoc')) frame.removeAttribute('srcdoc');
-    if(frame.src==='about:blank') frame.src='./cases/p3/microgrid-replay.html';
+    var fallback='./cases/p3/replay/p3_case_replay_01_v6.html';
+    if(frame.getAttribute('src')!==fallback) frame.setAttribute('src',fallback);
   }
+  /* 手机端覆盖层：srcdoc 与静态文件两条路都要补。
+     监听只管「之后每次 load」（换 src / 首次加载都靠它）；
+     再立刻调一次，兜住「src 没变、不会重新 load」的第二次打开。 */
+  watchEmbedFrame(frame);
+  injectEmbedMobileCss(frame);
   box.classList.add('on');
   box.setAttribute('aria-hidden','false');
   document.body.style.overflow='hidden';
@@ -2180,7 +2235,7 @@ export function openWorkFromDetail(){
   startWork((p?p.tag+'：'+p.title:''),true);
 }
 /* ================= 工作台 ================= */
-export let STEPS =['全局分析','问题一','问题二','问题三','问题四','论文'];
+export let STEPS =['全局分析','问题一','问题二','问题三','问题四','代码','论文'];
 export let ART ={
   analysis:{c:'linear-gradient(120deg,#12A594,#17A2C4)',t:'问题分析',
     icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>'},
@@ -2328,6 +2383,61 @@ export function fsBtnHTML(k){
 export let AFS_K =null;          /* 全屏层当前演示 */
 export let ANIM_HOST =null;      /* 当前挂载的演示宿主 */
 export let ANIM_CLEANUP =[];     /* 卸载时要清理的定时器 / 监听 */
+/* ---------- 手机端：建议横屏观看（软提示，不锁方向）----------
+
+   演示画面是按 16:9 桌面稿做的，手机竖屏下只能「变窄重排」，版式必然走样。
+   浏览器不允许网页强制旋转屏幕，所以这里只做一次可读的说明：
+     · 转到横屏         → 提示自动消失（resize / orientationchange）
+     · 继续竖屏观看     → 关掉本次
+     · 本次不再提示     → 记 sessionStorage，本标签页后续不再打扰
+   只在「短边 ≤820（手机 / 小平板）且当前是竖着拿」时出现，桌面端完全不触发。 */
+var FS_TIP_KEY='smyy.afsLandscapeTipOff';
+function fsTipRemove(){
+  if(window.__smyyFsTipOff){
+    window.removeEventListener('resize', window.__smyyFsTipOff);
+    window.removeEventListener('orientationchange', window.__smyyFsTipOff);
+    window.__smyyFsTipOff=null;
+  }
+  var t=$('afs-land-tip'); if(t&&t.parentNode) t.parentNode.removeChild(t);
+}
+export function askLandscape(){
+  fsTipRemove();                                   /* 每次重开都从干净状态起 */
+  try{ if(sessionStorage.getItem(FS_TIP_KEY)==='1') return; }catch(e){}
+  var w=window.innerWidth||document.documentElement.clientWidth||0;
+  var h=window.innerHeight||document.documentElement.clientHeight||0;
+  if(!w||!h) return;
+  if(Math.min(w,h)>820) return;                    /* 桌面 / 大平板：不打扰 */
+  if(w>=h) return;                                 /* 已经横屏了 */
+  var box=$('afs'); if(!box||!box.classList.contains('on')) return;
+  var tip=document.createElement('div');
+  tip.className='afs-land-tip'; tip.id='afs-land-tip';
+  tip.innerHTML=
+    '<div class="lt-card">'+
+      '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" '+
+           'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+        '<rect x="14" y="8" width="20" height="32" rx="3" transform="rotate(90 24 24)"/>'+
+        '<path d="M21 18h6"/>'+
+      '</svg>'+
+      '<h4>建议横屏观看</h4>'+
+      '<p>演示画面按 16:9 制作，横屏能拿到完整版式。<br>把手机转过来，这条提示会自动消失。</p>'+
+      '<div class="lt-acts">'+
+        '<button type="button" class="lt-main">继续竖屏观看</button>'+
+        '<button type="button" class="lt-sub">本次不再提示</button>'+
+      '</div>'+
+    '</div>';
+  box.appendChild(tip);
+  tip.querySelector('.lt-main').addEventListener('click', fsTipRemove);
+  tip.querySelector('.lt-sub').addEventListener('click', function(){
+    try{ sessionStorage.setItem(FS_TIP_KEY,'1'); }catch(e){}
+    fsTipRemove();
+  });
+  window.__smyyFsTipOff=function(){
+    var w2=window.innerWidth||0, h2=window.innerHeight||0;
+    if(w2>h2) fsTipRemove();                       /* 一转成横屏就自己撤掉 */
+  };
+  window.addEventListener('resize', window.__smyyFsTipOff);
+  window.addEventListener('orientationchange', window.__smyyFsTipOff);
+}
 export function openAnimFs(k){
   if(!animDone(k)){ pendAnim(k); return; }
   var box=$('afs'); if(!box) return;
@@ -2337,6 +2447,7 @@ export function openAnimFs(k){
   box.setAttribute('aria-hidden','false');
   document.body.style.overflow='hidden';
   mountAnim(k);            /* 先显示再挂载：动画初始化时能量到真实宽高 */
+  askLandscape();          /* ~手机端：竖屏时给一次「建议横屏」的软提示 */
 }
 export function switchAfsTab(k){
   if(!animDone(k)){ pendAnim(k); return; }   /* 未生成的演示：不切换内容，提示先走流程 */
@@ -2346,6 +2457,7 @@ export function switchAfsTab(k){
 }
 export function closeAnimFs(){
   AFS_K=null;
+  fsTipRemove();           /* 顺手收掉横屏提示与它的 resize 监听 */
   unmountAnim();           /* 拆掉内联演示，清空它的定时器与全局监听 */
   var box=$('afs'); if(!box) return;
   box.classList.remove('on');
@@ -2560,11 +2672,15 @@ export function scrollBottom(){ var st=$('stream'); if(st) st.scrollTop=st.scrol
 export function renderSteps(cur){
   curStep=cur;
   var el=$('w-steps'); if(!el) return;
+  /* 后端步骤序号仍是旧六步（0..5，5=论文）；显示层在论文前插了「代码」，
+     后端走到论文步时映射到 index+1，「代码」随之落成 done —— 一次 run 覆盖全流程 */
+  var dc = cur>=5 ? cur+1 : cur;
   el.innerHTML=STEPS.map(function(s,i){
-    var cls = i<cur?'done':(i===cur?'now':'');
-    var can = i<=cur;
-    return (i?'<span class="step-line"></span>':'')+
-      '><span class="n">'+(i<cur?'✓':(i+1))+'</span>'+s+'</span>';
+    var cls = i<dc?'done':(i===dc?'now':'');
+    var can = i<=dc;
+    return (i?'<span class="step-line'+(i<=dc?' done':'')+'"></span>':'')+
+      '<span class="step '+cls+(can?' clickable':'')+'">'+
+      '<span class="n">'+(i<dc?'✓':(i+1))+'</span>'+s+'</span>';
   }).join('');
 }
 /* 回退：重新走某一步（只允许回到已经走过的步） */
@@ -2731,6 +2847,19 @@ export function openArt(type,key){
   for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');
   var el=$('art-'+key);
   if(el) el.classList.add('open');
+  /* 对话区点产物卡 → 右栏联动：openDrawer→railArtView 已软切到「产物」Tab，
+     这里把清单里对应那行滚进视野并闪一下，让用户看到「它在这儿」 */
+  flashRailArtRow('art-'+key);
+}
+/** 右栏产物清单定位：找到 data-card=cardId 的行，滚进视野 + 加 1.6s 高亮闪烁 */
+function flashRailArtRow(cardId){
+  var row:any=document.querySelector('.ra-row[data-card="'+cardId+'"]');
+  if(!row) return;
+  row.scrollIntoView({behavior:'smooth',block:'nearest'});
+  row.classList.remove('flash');
+  void row.offsetWidth;   /* 强制回流，动画才能重复触发 */
+  row.classList.add('flash');
+  setTimeout(function(){ row.classList.remove('flash'); },1700);
 }
 export function openDrawer(type,title,sub){
   railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */
@@ -3039,6 +3168,10 @@ export function mountAnim(k) {
   /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/cases/<protoId>/anims/ */
   ifr.setAttribute('title', (animRealTitle(k) || animMeta(k)) + ' 可视化演示')
   ifr.setAttribute('src', animRealURL(k) || './cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html')
+  /* 演示页也是独立文档（桌面 16:9 稿），父页面样式进不去：
+     同样等它 load 完再往 head 里补一层手机端覆盖（同源才注得进去，失败静默）。 */
+  watchDeckFrame(ifr)
+  injectDeckCss(ifr)
   holder.appendChild(ifr)
   ANIM_HOST = ifr
   return true
@@ -3463,6 +3596,27 @@ function gateFieldHTML(f,gateId){
   var head='<span>'+esc(f.label||f.key)+(f.required?'<em>*</em>':'')+'</span>';
   var attrs=' data-key="'+esc(f.key)+'"'+(f.required?' data-req="1"':'');
   var i,o;
+  /* other-text（平台协议的「选项 + 其他」）：选项照常画成单选，末尾固定补一项「其他」，
+     再跟一个文本框装真正的输入。二者靠 data-other / data-for 关联，不共用 data-key ——
+     共用会让 gateReadValues 一轮遍历里把文本框当成该字段的值把选项覆盖掉。
+     选中「其他」才启用文本框（paintGateOther），否则用户会以为自己选了别的还能填字。 */
+  if(f.kind==='other-text'){
+    var oname=(gateId||'gate')+'-'+f.key;
+    var olist='';
+    for(i=0;i<f.options.length;i++){
+      o=f.options[i];
+      olist+='<label class="gate-opt'+(gateInitChecked(f,o)?' on':'')+'"><input type="radio" name="'+esc(oname)+'"'+attrs+
+        ' value="'+esc(o)+'"'+(gateInitChecked(f,o)?' checked':'')+'><span>'+esc(o)+'</span></label>';
+    }
+    var onOther=gateInitText(f)==='__other__';
+    olist+='<label class="gate-opt gate-opt-other'+(onOther?' on':'')+'"><input type="radio" name="'+esc(oname)+'"'+attrs+
+      ' value="__other__"'+(onOther?' checked':'')+'><span>其他</span></label>';
+    return '<label class="gate-field">'+head+'<div class="gate-opts">'+olist+'</div></label>'+
+      '<div class="gate-other" data-other-key="'+esc(f.key)+'"'+(onOther?' data-on="1"':'')+'>'+
+        '<input type="text" data-other="1" data-for="'+esc(f.key)+'"'+
+        (onOther?'':' disabled')+
+        ' placeholder="'+esc(f.placeholder||'请填写具体内容')+'"></div>';
+  }
   if(f.kind==='radio-group'||f.kind==='checkbox-group'){
     var type=f.kind==='checkbox-group'?'checkbox':'radio';
     var nameAttr=type==='radio'?' name="'+esc((gateId||'gate')+'-'+f.key)+'"':'';
@@ -3511,7 +3665,7 @@ function gateCardHTML(g){
   '</div>';
 }
 
-/** 从卡片上读出用户填的值（多选是数组，数字转 Number） */
+/** 从卡片上读出用户填的值（多选是数组，数字转 Number；schema 里有的字段一个都不能缺） */
 function gateReadValues(card){
   var out={}, nodes=card.querySelectorAll('[data-key]');
   for(var i=0;i<nodes.length;i++){
@@ -3528,24 +3682,73 @@ function gateReadValues(card){
       out[k]=el.value;
     }
   }
+  /* other-text：只有选了「其他」才拿文本框里的字，否则这一项就是选项本身 */
+  var boxes=card.querySelectorAll('.gate-other');
+  for(i=0;i<boxes.length;i++){
+    var ok=boxes[i].getAttribute('data-other-key');
+    if(!ok||boxes[i].getAttribute('data-on')!=='1') continue;
+    var ti=boxes[i].querySelector('input[type=text]');
+    out[ok]=ti?String(ti.value||'').trim():'';
+  }
+  /* 补齐：schema 声明的字段必须都出现在回传里。文本类控件本来就给空串，
+     这里补的是**压根没产生值**的那类（最典型：一个都没选的单选组）——
+     留 undefined 会被 JSON.stringify 整个丢掉，智能体那边就是「这一项压根没问」。 */
+  var all=card.__fields||[];
+  for(i=0;i<all.length;i++){
+    var fk=all[i]&&all[i].key;
+    if(fk&&out[fk]===undefined) out[fk]=null;
+  }
   return out;
 }
 
-/** 必填项为空就拦下来 —— 提交一份缺字段的答复，智能体只能再来问一次 */
+/**
+ * 提交前校验：必填 + 长度 + 正则。返回第一个问题的 {key,label,note}，全过返回 null。
+ * ⚠ 必须给**人话** —— 调用处直接把 note 摊在 toast 上，只回一个 key 用户看不懂。
+ */
 function gateMissing(card){
+  var fields=card.__fields||[], byKey={}, i, k, el, label;
+  for(i=0;i<fields.length;i++) if(fields[i]&&fields[i].key) byKey[fields[i].key]=fields[i];
+
   var nodes=card.querySelectorAll('[data-req="1"]');
-  for(var i=0;i<nodes.length;i++){
-    var el=nodes[i], k=el.getAttribute('data-key');
+  for(i=0;i<nodes.length;i++){
+    el=nodes[i]; k=el.getAttribute('data-key');
+    if(!k) continue;
+    label=(byKey[k]&&byKey[k].label)||k;
     if(el.type==='checkbox'){
       var picked=card.querySelectorAll('input[type=checkbox][data-key="'+k+'"]:checked');
-      if(!picked.length) return k;
+      if(!picked.length) return {key:k,label:label,note:'「'+label+'」至少要选一项'};
     }else if(el.type==='radio'){
-      if(!card.querySelector('input[type=radio][data-key="'+k+'"]:checked')) return k;
+      var pick=gateGroupPick(card,k);
+      if(!pick) return {key:k,label:label,note:'「'+label+'」还没选'};
+      /* 选了「其他」等于还没给答案 —— 文本框空着就拦住，别把「其他」两个字交上去 */
+      if(pick==='__other__'){
+        var obox=card.querySelector('.gate-other[data-other-key="'+k+'"]');
+        var oti=obox?obox.querySelector('input[type=text]'):null;
+        if(!oti||!String(oti.value||'').trim()) return {key:k,label:label,note:'「'+label+'」选了「其他」，请把具体内容填上'};
+      }
     }else if(!String(el.value||'').trim()){
-      return k;
+      return {key:k,label:label,note:'「'+label+'」还没填'};
     }
   }
-  return '';
+
+  /* 填了就要合格式（非必填同样有约束）—— 让后端拒一次再回来重填，比当场拦下差得多 */
+  var all=card.querySelectorAll('[data-key]');
+  for(i=0;i<all.length;i++){
+    el=all[i]; k=el.getAttribute('data-key');
+    if(!k||el.type==='radio'||el.type==='checkbox') continue;
+    var f=byKey[k]; if(!f) continue;
+    var v=String(el.value||'').trim();
+    if(!v) continue;
+    label=f.label||k;
+    if(typeof f.minLength==='number'&&v.length<f.minLength) return {key:k,label:label,note:'「'+label+'」至少 '+f.minLength+' 个字'};
+    if(typeof f.maxLength==='number'&&v.length>f.maxLength) return {key:k,label:label,note:'「'+label+'」最多 '+f.maxLength+' 个字'};
+    if(f.pattern){
+      var ok=true;
+      try{ ok=new RegExp(f.pattern).test(v); }catch(e){ ok=true; }   /* 正则编不过就不拦 */
+      if(!ok) return {key:k,label:label,note:'「'+label+'」格式不对'};
+    }
+  }
+  return null;
 }
 
 /* ── 提交回执───────────────────────────────────────
@@ -3632,7 +3835,9 @@ function paintGateOpts(card,key){
   var group=card.querySelectorAll('input[data-key="'+key+'"]');
   for(var i=0;i<group.length;i++){
     var lab=group[i].closest('.gate-opt');
-    if(lab) lab.className='gate-opt'+(group[i].checked?' on':'');
+    /* 用 classList 而不是重置 className：other-text 的「其他」项还带着
+       gate-opt-other（探针与样式都靠它定位），整串覆盖会把这个标记抹掉 */
+    if(lab) lab.classList.toggle('on',!!group[i].checked);
   }
 }
 
@@ -3645,13 +3850,29 @@ function gateGroupPick(card,key){
   return '';
 }
 
+/** other-text 的文本框跟着「其他」这一项启用 / 禁用（选中即聚焦，省一次点击） */
+function paintGateOther(card,key){
+  if(!key) return;
+  var box=card.querySelector('.gate-other[data-other-key="'+key+'"]');
+  if(!box) return;
+  var on=gateGroupPick(card,key)==='__other__';
+  box.setAttribute('data-on',on?'1':'0');
+  var inp=box.querySelector('input[type=text]');
+  if(!inp) return;
+  inp.disabled=!on;
+  if(on){ try{ inp.focus(); }catch(e){} }
+}
+
 function bindGateCard(card,g,H){
+  /* 校验与取值都要按「schema 声明了哪些字段」对账，挂在卡上随卡生灭 */
+  card.__fields=(g&&g.fields)||[];
   /* 选中态描边（不用 :has()，老一点的浏览器也能对上） */
   card.addEventListener('change',function(ev){
     var t=ev.target;
     if(!t||!t.getAttribute) return;
     var key=t.getAttribute('data-key');
     paintGateOpts(card,key);
+    paintGateOther(card,key);
     if(key) card.__pick[key]=gateGroupPick(card,key);
     card.__optGuard=null;
   });
@@ -3666,6 +3887,11 @@ function bindGateCard(card,g,H){
       var k=all[i].getAttribute('data-key');
       if(k&&all[i].type==='radio') card.__pick[k]=gateGroupPick(card,k);
     }
+  })();
+  /* 初始值可能就落在「其他」上（initialValue=__other__）→ 文本框一开始就得可用 */
+  (function(){
+    var boxes=card.querySelectorAll('.gate-other');
+    for(var i=0;i<boxes.length;i++) paintGateOther(card,boxes[i].getAttribute('data-other-key'));
   })();
   /* 每次真实点击都重置「本次点击已处理」标记 */
   card.addEventListener('mousedown',function(){ card.__optGuard=null; });
@@ -3689,7 +3915,7 @@ function bindGateCard(card,g,H){
              Chrome 在 click 之前就把 checked 设好了，preventDefault 压不住那一步 ——
              实测点圆点：handler 里明明设了 false，事件跑完它又是 true。所以除了当场
              撤销，再在下一个 tick（默认动作已完成）撤一次，两种时序都覆盖到。 */
-          var undo=function(){ inp.checked=false; paintGateOpts(card,key); };
+          var undo=function(){ inp.checked=false; paintGateOpts(card,key); paintGateOther(card,key); };
           ev.preventDefault();
           undo();
           window.setTimeout(undo,0);
@@ -3708,8 +3934,8 @@ function bindGateCard(card,g,H){
       return;
     }
     if(act!=='submit') return;
-    var missing=gateMissing(card);
-    if(missing){ toast('有必填项还没填：'+missing,IC_WARN); return; }
+    var miss=gateMissing(card);
+    if(miss){ toast(miss.note||('有必填项还没填：'+(miss.label||miss.key)),IC_WARN); return; }
     var values=gateReadValues(card);
     /* ~手改产物（2026-10-16，生成器崩在 build-port.mjs 3057「live is not defined」，
        改不进规则，见 topics/smyy-原型与沙箱.md）：先报「提交中」，拿到回执再定格。
@@ -5299,6 +5525,8 @@ function railTabSet(name){
   /* ~接入改动（2026-10-13）：第三个 tab「演示」—— 切过去顺手把「已到 N 档」徽标清掉 */
   if(n) n.classList.toggle('on',name==='anim');
   if(name==='anim') animRailBadge(0);
+  /* 演示面板需要更宽的舞台：切到「演示」时右栏加宽（SCSS .anim-wide），切走自动恢复 */
+  w.classList.toggle('anim-wide',name==='anim');
 }
 /** 用户手动切的 tab：给 8 秒保护期，别被自动切换立刻抢走 */
 function railTab(name){ RAIL_PIN=Date.now()+8000; railTabSet(name); }
@@ -5328,6 +5556,44 @@ function railBind(){
   }
   var m=w.querySelector('.rail-min');
   if(m) m.addEventListener('click',railToggle);
+  railResizeBind();
+}
+
+/* ── 右栏左缘拖拽调宽（2026-10-23）：拖=inline flex-basis（320~820px，localStorage 记住），双击手柄复位 ── */
+function railResizeBind(){
+  var w=$('wrail'); if(!w) return;
+  if($('rail-resizer')) return;
+  var bar=document.createElement('div');
+  bar.id='rail-resizer'; bar.title='拖动调整右栏宽度 · 双击复位';
+  w.appendChild(bar);
+  /* 恢复上次拖的宽度；注意 inline flex-basis 优先级高于 #wrail.anim-wide 的 flex 简写，
+     拖过之后「演示」Tab 不再自动加宽 —— 手动优先，双击复位后恢复自动 */
+  try{
+    var saved=localStorage.getItem('smyy.rail.w');
+    if(saved){ var sv=parseInt(saved,10); if(sv>=320&&sv<=820) w.style.flexBasis=sv+'px'; }
+  }catch(e){}
+  bar.addEventListener('dblclick',function(){
+    w.style.flexBasis='';
+    try{ localStorage.removeItem('smyy.rail.w'); }catch(e){}
+  });
+  bar.addEventListener('mousedown',function(ev){
+    ev.preventDefault();
+    var startX=ev.clientX, startW=w.getBoundingClientRect().width;
+    document.body.classList.add('rail-resizing');   /* 关过渡 + 禁选字 + iframe 指针穿透（SCSS） */
+    function mv(e2){
+      var v=Math.round(startW+(startX-e2.clientX));   /* 往左拖 = 变宽 */
+      if(v<320)v=320; if(v>820)v=820;
+      w.style.flexBasis=v+'px';
+    }
+    function up(){
+      document.removeEventListener('mousemove',mv);
+      document.removeEventListener('mouseup',up);
+      document.body.classList.remove('rail-resizing');
+      try{ localStorage.setItem('smyy.rail.w',String(Math.round(w.getBoundingClientRect().width))); }catch(e){}
+    }
+    document.addEventListener('mousemove',mv);
+    document.addEventListener('mouseup',up);
+  });
 }
 
 /* ── 右栏产物浏览 ──────────────────────────────────────────────────────── */
@@ -5562,6 +5828,13 @@ function gateHistRender(){
     return;
   }
   host.removeAttribute('data-empty');
+  /* 重建前记住哪些记录是展开的：railSync 每次都会重画这里，不恢复的话用户点开就被冲掉 */
+  var openKeys={};
+  var oldOpen=host.querySelectorAll('details.gh-item[open]');
+  for(var k=0;k<oldOpen.length;k++){
+    var ot=oldOpen[k].querySelector('.gh-t'), oa=oldOpen[k].querySelector('.gh-at');
+    openKeys[(ot?ot.textContent:'')+'|'+(oa?oa.textContent:'')]=1;
+  }
   var h='<div class="gh-head">本轮闸门记录<b>'+list.length+'</b></div>';
   for(var i=0;i<list.length;i++){
     var r=list[i]||{};
@@ -5579,6 +5852,12 @@ function gateHistRender(){
     h+='</div></details>';
   }
   host.innerHTML=h;
+  /* 恢复展开状态 */
+  var items2=host.querySelectorAll('details.gh-item');
+  for(var k2=0;k2<items2.length;k2++){
+    var nt=items2[k2].querySelector('.gh-t'), na=items2[k2].querySelector('.gh-at');
+    if(openKeys[(nt?nt.textContent:'')+'|'+(na?na.textContent:'')]) items2[k2].setAttribute('open','');
+  }
 }
 
 /** 「下一步」按钮：把一句话塞进输入框，走与手打完全同一条发送口 */

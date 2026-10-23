@@ -69,9 +69,9 @@ const mocks = {
 const bundled = await build({
   stdin: {
     contents: `export {
-      isUnresolvedInterruptsError, humanizeFailure, UNRESOLVED_HINT,
+      isUnresolvedInterruptsError, humanizeFailure, UNRESOLVED_HINT, STALE_ID_HINT,
       pendingInterruptIds, releaseInterrupts, releasePendingInterrupts, resumeCoveringAll,
-      parseMissingInterruptIds, probePendingInterruptIds, submitResumeCoveringAll,
+      parseMissingInterruptIds, parseExpectedInterruptIds, probePendingInterruptIds, submitResumeCoveringAll,
     } from '@/api/interruptRelease';`,
     resolveDir: root,
     loader: 'ts',
@@ -115,8 +115,24 @@ test('认得出「未决中断」的三种报错形状（第三种曾是漏网�
   assert.equal(mod.isUnresolvedInterruptsError(
     'RunAgentInput.resume must cover all open interrupts. missing=[reply:a], unknown=[]'), true,
   '2026-10-14 用户报的就是这一种：必须认出来，否则兜底清理永不触发')
+  assert.equal(mod.isUnresolvedInterruptsError(
+    'Invalid tool result IDs: [call_91624b56]. Expected: [call_c6dfbff1]'), true,
+  '2026-10-22 实测第四种：ReActAgent 的 tool_result 配对校验，旧正则全认不出')
   assert.equal(mod.isUnresolvedInterruptsError('该会话有正在执行的任务'), false)
   assert.equal(mod.isUnresolvedInterruptsError(''), false)
+})
+
+test('从 `Invalid tool result IDs` 里捞出线程在等的 id', () => {
+  assert.deepEqual(
+    mod.parseExpectedInterruptIds('Invalid tool result IDs: [call_91624b56]. Expected: [call_c6dfbff1]'),
+    ['call_c6dfbff1'],
+  )
+  assert.deepEqual(
+    mod.parseExpectedInterruptIds("Invalid tool result IDs: [a]. Expected: ['call_x', \"call_y\"]"),
+    ['call_x', 'call_y'],
+    '引号要剥掉',
+  )
+  assert.deepEqual(mod.parseExpectedInterruptIds('模型崩了'), [])
 })
 
 test('英文原文换成有出路的中文说法，别的错误原样带出', () => {
@@ -330,4 +346,63 @@ test('非「集合不匹配」的错误不浪费重试', async () => {
   })
   assert.equal(attempt.error, '模型崩了')
   assert.equal(g.calls.length, 1, '补了也没用，不该再发')
+})
+
+/* ── 第四种形状：卡片上的 id 陈旧（2026-10-22 用户截图） ─────────────────── */
+
+test('答了陈旧 id → 自动换成线程在等的 id 重发，用户答案不丢', async () => {
+  const g = env({
+    formsError: true, liveError: true,
+    streamRounds: [
+      [{ type: 'RUN_ERROR', message: 'Invalid tool result IDs: [call_91624b56]. Expected: [call_c6dfbff1]' }],
+      [{ type: 'TEXT_MESSAGE_CONTENT', delta: '好了' }],
+    ],
+  })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:call_91624b56', payload: { output: '{"decision":"通过"}' }, onEvent: () => {},
+  })
+  assert.equal(attempt.error, '')
+  assert.equal(attempt.repaired, true, '是靠换 id 才过的')
+  assert.equal(attempt.degraded, true, '两个来源失联要如实标出来')
+  assert.equal(g.calls.length, 2)
+  assert.deepEqual(g.calls[0].input.resume.map((r) => r.interruptId), ['reply:call_91624b56'])
+  assert.deepEqual(
+    g.calls[1].input.resume.map((r) => `${r.interruptId}:${r.status}`),
+    ['reply:call_c6dfbff1:resolved'],
+    'Expected 给的是裸 toolCallId，必须补回 replyId 前缀；状态仍为 resolved',
+  )
+  assert.equal(g.calls[1].input.resume[0].payload.output, '{"decision":"通过"}', '用户填写不能丢')
+})
+
+test('换过 id 仍被拒 → 不再无限重试，最终错误换成「卡片过期」的中文说法', async () => {
+  const g = env({
+    formsError: true, liveError: true,
+    streamRounds: [
+      [{ type: 'RUN_ERROR', message: 'Invalid tool result IDs: [call_a]. Expected: [call_b]' }],
+      [{ type: 'RUN_ERROR', message: 'Invalid tool result IDs: [call_b]. Expected: [call_c]' }],
+      [{ type: 'RUN_ERROR', message: 'Invalid tool result IDs: [call_c]. Expected: [call_d]' }],
+    ],
+  })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:call_a', payload: { output: '{}' }, onEvent: () => {},
+  })
+  assert.equal(g.calls.length, 3, '最多三轮，不能打爆后端')
+  assert.equal(attempt.error, 'Invalid tool result IDs: [call_c]. Expected: [call_d]')
+  assert.equal(mod.humanizeFailure(attempt.error), mod.STALE_ID_HINT)
+  assert.ok(/刷新/.test(mod.STALE_ID_HINT), '要给出可操作的下一条')
+})
+
+test('Expected 有多条又对不上 → 不硬换（宁可失败也不答到别的确认上）', async () => {
+  const g = env({
+    formsError: true, liveError: true,
+    streamRounds: [[{ type: 'RUN_ERROR', message: 'Invalid tool result IDs: [call_a]. Expected: [call_b, call_c]' }]],
+  })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:call_a', payload: { output: '{}' }, onEvent: () => {},
+  })
+  assert.equal(g.calls.length, 1, '判不出该答哪条就不发')
+  assert.match(attempt.error, /Invalid tool result IDs/)
 })

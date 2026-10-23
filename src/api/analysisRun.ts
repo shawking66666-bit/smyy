@@ -17,6 +17,7 @@ import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { registerInterrupts } from '@/api/formInterrupt'
 import {
+  STALE_ID_HINT,
   UNRESOLVED_HINT,
   humanizeFailure,
   isUnresolvedInterruptsError,
@@ -699,7 +700,8 @@ export async function runProblemAnalysis(
 ): Promise<AnalysisOutcome> {
   const first = await attemptAnalysis(req, opts)
   const note = first.failureNote ?? ''
-  const poisoned = note === UNRESOLVED_HINT || isUnresolvedInterruptsError(note)
+  const poisoned =
+    note === UNRESOLVED_HINT || note === STALE_ID_HINT || isUnresolvedInterruptsError(note)
   if (!poisoned || (first.replyText ?? '').trim()) return first
   const cleared = await releasePendingInterrupts(AGENT_ID, opts.threadId, opts.runId)
   if (!cleared) return first

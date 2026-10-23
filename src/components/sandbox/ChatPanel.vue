@@ -39,6 +39,35 @@
               <span>{{ option }}</span>
             </label>
           </div>
+          <!-- other-text：候选 + 末尾「其他」，选中才展开输入框（与原型通道同一套协议） -->
+          <div v-else-if="item.kind === 'other-text'" class="choices" role="group" :aria-labelledby="fieldId(intr, item.key, 'label')">
+            <label v-for="option in item.options || []" :key="String(option)" class="choice">
+              <input
+                type="radio"
+                :name="`${interruptId(intr)}-${item.key}`"
+                :checked="valueOf(intr, item.key) === option"
+                @change="setValue(intr, item.key, option)"
+              />
+              <span>{{ option }}</span>
+            </label>
+            <label class="choice">
+              <input
+                type="radio"
+                :name="`${interruptId(intr)}-${item.key}`"
+                :checked="valueOf(intr, item.key) === OTHER_PICK"
+                @change="setValue(intr, item.key, OTHER_PICK)"
+              />
+              <span>其他</span>
+            </label>
+            <input
+              v-if="valueOf(intr, item.key) === OTHER_PICK"
+              class="other-input"
+              type="text"
+              :value="otherTextOf(intr, item.key)"
+              placeholder="请填写具体内容"
+              @input="setOtherText(intr, item.key, $event)"
+            />
+          </div>
           <div v-else-if="item.kind === 'checkbox-group'" class="choices" role="group" :aria-labelledby="fieldId(intr, item.key, 'label')">
             <label v-for="option in item.options || []" :key="String(option)" class="choice">
               <input
@@ -116,7 +145,11 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
+import { OTHER_PICK } from '@/utils/analysis/gate'
 import type { AguiInterrupt } from '@/types/agui'
+
+/** 「其他」文本在草稿里的键后缀（内部键，提交前由 valuesOf 剥掉） */
+const OTHER_SUFFIX = '__other_text'
 
 interface HitlItem {
   key: string
@@ -226,6 +259,29 @@ function draftFor(intr: AguiInterrupt): Record<string, unknown> {
 }
 function valueOf(intr: AguiInterrupt, key: string): unknown { return draftFor(intr)[key] }
 function setValue(intr: AguiInterrupt, key: string, value: unknown): void { draftFor(intr)[key] = value }
+
+/** other-text 的「其他」文本单独存一份，不混进要提交的字段里 */
+function otherTextOf(intr: AguiInterrupt, key: string): string {
+  return String(draftFor(intr)[key + OTHER_SUFFIX] ?? '')
+}
+function setOtherText(intr: AguiInterrupt, key: string, event: Event): void {
+  setValue(intr, key + OTHER_SUFFIX, (event.target as HTMLInputElement).value)
+}
+
+/**
+ * 要提交的字段值：按 schema 白名单重建（丢掉 __other 这类内部键），
+ * 未填的补 null —— undefined 会被 JSON.stringify 整段丢掉，智能体那边就成「没问过」。
+ */
+function valuesOf(intr: AguiInterrupt): Record<string, unknown> {
+  const draft = draftFor(intr)
+  const out: Record<string, unknown> = {}
+  for (const item of fields(intr)) {
+    let v = draft[item.key]
+    if (item.kind === 'other-text' && v === OTHER_PICK) v = String(draft[item.key + OTHER_SUFFIX] ?? '').trim()
+    out[item.key] = v === undefined ? null : v
+  }
+  return out
+}
 function setFromEvent(intr: AguiInterrupt, key: string, event: Event, numberValue = false): void {
   const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   setValue(intr, key, numberValue && target.value !== '' ? Number(target.value) : target.value)
@@ -243,9 +299,12 @@ function toggleValue(intr: AguiInterrupt, key: string, option: unknown): void {
 }
 function valid(intr: AguiInterrupt): boolean {
   return fields(intr).every((item) => {
-    if (!item.required) return true
     const value = valueOf(intr, item.key)
-    return !(value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0))
+    const empty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+    if (empty) return !item.required
+    /* 选了「其他」但没写内容 = 还没答，按钮保持禁用 */
+    if (item.kind === 'other-text' && value === OTHER_PICK) return otherTextOf(intr, item.key).trim() !== ''
+    return true
   })
 }
 function submitLabel(intr: AguiInterrupt): string {
@@ -254,7 +313,7 @@ function submitLabel(intr: AguiInterrupt): string {
 }
 function submitInterrupt(intr: AguiInterrupt): void {
   const name = toolName(intr)
-  const values = draftFor(intr)
+  const values = valuesOf(intr)
   const payload = name === 'ui_gate' || name === 'ui_form' || name === 'ui_form_advanced'
     ? { output: JSON.stringify(values) }
     : { approved: values['decision'] === '通过' }
@@ -505,6 +564,8 @@ watch(() => [sandbox.messages.length, sandbox.messages.at(-1)?.text, sandbox.sta
 .required { margin-left: 2px; color: var(--c-error); }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choice { display: inline-flex; align-items: center; gap: 4px; color: var(--c-ink-2); font-size: 12px; }
+/* other-text 的补充输入框：独占一行跟在候选后面 */
+.other-input { flex: 1 1 100%; }
 .hitl-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
 @media (prefers-reduced-motion: reduce) {

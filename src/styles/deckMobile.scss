@@ -1,0 +1,87 @@
+/* ==================================================================
+   动画 deck（「可视化演示」里的 16:9 动画页）· 手机端覆盖层
+
+   ⚠ 这份样式会进两个**不同的容器**，都由 styles/embedCss.ts 负责：
+     1. 独立动画页 iframe（public/cases/<题>/animation|anims/*.html）
+        → 注入它的 <head>
+     2. 案例复现页里的动画：`#afs-stage > .anim-host` 的 **Shadow DOM**
+        → 注入它的 shadowRoot（父文档 / 复现页文档的 CSS 都进不去）
+
+   所以这里的选择器一律**相对容器根**写（.topbar / .tbtn / .navbar …），
+   不加任何祖先前缀 —— 加了对 shadow 就命中不了。
+
+   这些 deck 是按 16:9 桌面稿做的，三个硬伤：
+     · .topbar 是 fixed 56px：.brand(nowrap≈180px) + .scene-title + .tools
+     · .tbtn **没有 white-space:nowrap** → 390 宽下被压到二三十像素，
+       中文逐字换行，看上去是一条竖排的「动/效/开」，还飘在屏幕中间
+     · .scene::-webkit-scrollbar{width:9px;thumb #cfe4e4} → 右侧一条浅绿粗条
+
+   ⚠ 不要动 .topbar 的 56px 与 .navbar 的 76px：
+     #stage{position:fixed;top:56px;bottom:76px} 是照这两个数算死的，
+     改任一个，舞台和底栏就会错位 / 遮内容。
+   ================================================================== */
+
+@media (max-width: 768px) {
+  /* ---------- ① 滚动条 & 拖拽手柄 ---------- */
+  ::-webkit-scrollbar { width: 0 !important; height: 0 !important; }
+  ::-webkit-scrollbar-thumb { background: transparent !important; }
+  textarea { resize: none !important; }
+
+  /* ---------- ② 顶栏：一行放下 ---------- */
+  .topbar {
+    height: 56px;                        /* 与 #stage 的 top 绑定，别改 */
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .brand { display: none; }              /* 「数模演易 · 赛题分析动画」：手机上纯占地 */
+  .scene-title { font-size: 12.5px; }
+  .tools {
+    flex: 0 0 auto;
+    gap: 6px;
+    flex-wrap: nowrap;                   /* 三个开关始终横排，不换行 */
+  }
+  .tbtn {
+    white-space: nowrap;                 /* ← 关键：不让「动效 开」竖着排 */
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+
+  /* ---------- ③ 舞台正文 ---------- */
+  .scene { padding: 14px 12px 22px; }
+  .scene::-webkit-scrollbar { width: 0; height: 0; }   /* 那条浅绿粗条的真正来源 */
+  .wrap > * { margin-bottom: 12px; }
+  h1 { font-size: 21px; line-height: 1.42; }
+  h1 small { font-size: 13px; }
+  .lead { font-size: 14px; line-height: 1.8; }
+  .kicker { font-size: 11px; }
+  .card { padding: 12px 14px; }
+  .card h3 { font-size: 14px; }
+  .card p,
+  .quote { font-size: 13.5px; }
+  .canvasbox,
+  .stage,
+  .chartbox { max-width: 100%; }
+  .grid2,
+  .grid3,
+  .grid4 { grid-template-columns: 1fr; gap: 10px; }
+  .grow { min-width: 0; }                /* 原型 min-width:320px 在 390 宽下会横溢 */
+
+  /* ---------- ④ 底栏：居中、收紧边距 ---------- */
+  /* 只收内部元素，高度仍是 76（#stage 的 bottom 依赖它） */
+  .navbar { gap: 10px; padding: 0 10px; }
+  .navbar button.nb { width: 34px; height: 34px; font-size: 17px; }
+  #dots { gap: 5px; }
+  .dot { width: 7px; height: 7px; }
+  .dot.on { width: 18px; }
+  .pageind {
+    min-width: 0;                        /* 原型 52px 在窄屏白占一大截 */
+    font-size: 12px;
+    white-space: nowrap;
+    text-align: center;
+  }
+
+  /* ---------- ⑤ 兜底：任何超宽内容都别撑出横向滚动 ---------- */
+  .wrap,
+  .scene > * { max-width: 100%; }
+  svg { max-width: 100%; }
+}

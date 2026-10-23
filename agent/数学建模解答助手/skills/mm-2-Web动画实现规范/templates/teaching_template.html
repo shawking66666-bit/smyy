@@ -176,7 +176,78 @@ table.tb tr:hover td{background:#f6fbfb}
 #prog{height:2px;background:linear-gradient(90deg,var(--teal),var(--cyan));width:0;transition:width .45s ease}
 .kbd{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;background:#fff}
 
-body.reduce .pulse,body.reduce .flowdot,body.reduce .blink{animation:none !important}
+/* ---- 质感与微交互 ---- */
+.card,.kpi{transition:transform .2s cubic-bezier(.22,.8,.3,1),box-shadow .24s ease}
+.card:hover,.kpi:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(11,46,54,.05),0 14px 34px rgba(11,46,54,.10)}
+.pill:active,.tbtn:active,.nb:active,.dot:active,.stbtn:active{transform:scale(.94)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.legend span{cursor:pointer;border-radius:5px;padding:1px 5px;margin:-1px -5px;transition:background .16s,opacity .16s}
+.legend span:hover{background:#eef8f6}
+.legend span.off{opacity:.42;text-decoration:line-through}
+
+/* ---- counter 数字滚动 ---- */
+.counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.counter{position:relative;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 15px;
+  transition:transform .2s cubic-bezier(.22,.8,.3,1),box-shadow .24s ease}
+.counter:hover{transform:translateY(-2px);box-shadow:var(--sh)}
+.counter::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--teal)}
+.counter.b::before{background:var(--blue)}.counter.g::before{background:var(--gold)}.counter.w::before{background:var(--warn)}
+.counter .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
+.counter .v{font-size:26px;font-weight:650;color:var(--teal-d);line-height:1.25;font-variant-numeric:tabular-nums}
+.counter.b .v{color:var(--blue)}.counter.g .v{color:var(--gold-d)}.counter.w .v{color:var(--warn)}
+.counter .v u{text-decoration:none;font-size:12.5px;font-weight:500;color:var(--muted);margin-left:3px}
+
+/* ---- steps 分步推导 ---- */
+.steps-card .stools{margin-left:auto;display:flex;gap:6px}
+.stbtn{font:inherit;font-size:11.5px;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.16s}
+.stbtn:hover{border-color:var(--teal);color:var(--teal-d)}
+.steps{display:flex;flex-direction:column}
+.step{position:relative;padding-left:34px;padding-bottom:4px}
+.step:not(:last-child)::before{content:"";position:absolute;left:13px;top:30px;bottom:-2px;width:2px;background:var(--line2);transition:background .3s}
+.step.done:not(:last-child)::before{background:var(--teal)}
+.sh{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:5px 0;cursor:pointer;font:inherit}
+.sn{flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:12.5px;font-weight:650;background:#fff;border:1.5px solid var(--line);color:var(--muted);
+  transition:all .25s cubic-bezier(.22,.8,.3,1)}
+.step.open .sn{background:var(--teal-d);border-color:var(--teal-d);color:#fff;box-shadow:0 2px 8px rgba(11,110,104,.3)}
+.step.done:not(.open) .sn{background:var(--teal);border-color:var(--teal);color:#fff}
+.sh:hover .sn{border-color:var(--teal)}
+.st{font-size:14px;font-weight:600;color:var(--ink)}
+.step.open .st{color:var(--teal-d)}
+.sa{margin-left:auto;flex:none;width:16px;height:16px;position:relative;transition:transform .3s cubic-bezier(.22,.8,.3,1)}
+.sa::before,.sa::after{content:"";position:absolute;left:7px;top:3px;width:2px;height:10px;border-radius:2px;background:var(--muted);transition:background .3s}
+.sa::after{transform:rotate(90deg)}
+.step.open .sa{transform:rotate(45deg)}
+.step.open .sa::before,.step.open .sa::after{background:var(--teal-d)}
+.sb{overflow:hidden;max-height:0;opacity:0;transform:translateY(-6px);
+  transition:max-height .4s cubic-bezier(.22,.8,.3,1),opacity .3s ease,transform .4s cubic-bezier(.22,.8,.3,1)}
+.step.open .sb{max-height:1000px;opacity:1;transform:none}
+.sbi{padding:2px 0 12px;font-size:13.5px;color:var(--ink2);line-height:1.8}
+
+/* ---- flow 流程图 ---- */
+.flowbox{position:relative}
+.flownodes{display:flex;flex-wrap:wrap;gap:26px 44px;position:relative;z-index:1}
+.fnode{background:#fff;border:1.5px solid var(--line);border-radius:11px;padding:10px 14px;min-width:120px;max-width:200px;
+  cursor:pointer;box-shadow:0 1px 2px rgba(11,46,54,.04);opacity:0;transform:translateY(10px) scale(.96);
+  transition:border-color .2s,box-shadow .22s,transform .2s cubic-bezier(.22,.8,.3,1),background .2s}
+.stg.in .fnode{animation:fnodein .5s cubic-bezier(.22,.8,.3,1) both;animation-delay:var(--fd,0s)}
+@keyframes fnodein{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+.fnode:hover{transform:translateY(-2px);border-color:var(--teal);box-shadow:var(--sh)}
+.fnode:active{transform:scale(.96)}
+.fnode.on{border-color:var(--teal-d);background:linear-gradient(180deg,#f4fbfa,#fff);box-shadow:0 4px 16px rgba(11,110,104,.18)}
+.fnode .fl{font-size:13.5px;font-weight:650;color:var(--ink)}
+.fnode.on .fl{color:var(--teal-d)}
+.fnode .fs{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.5}
+.flowsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
+.flowsvg path{fill:none;stroke:#c6dbe4;stroke-width:1.6;transition:stroke .25s,stroke-width .25s}
+.flowsvg path.lit{stroke:var(--teal);stroke-width:2.4}
+.flowsvg path.anim{stroke-dasharray:5 5;animation:flowdash 1.2s linear infinite}
+@keyframes flowdash{to{stroke-dashoffset:-20}}
+.flowdetail{margin-top:12px}
+
+body.reduce .pulse,body.reduce .flowdot,body.reduce .blink,body.reduce .flowsvg path.anim{animation:none !important}
+body.reduce .sb{transition:none}
+body.reduce .fnode{animation:none;opacity:1;transform:none}
 body.reduce .wrap>.stg{transition:none;opacity:1;transform:none}
 body.reduce .scene{transition:none}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
@@ -300,7 +371,7 @@ function plot(cv,cfg){
     var label=String(t.t), tw=textW(label), lx=xx, align='center';
     if(xx-tw/2<2){ align='left'; lx=2; } else if(xx+tw/2>w-2){ align='right'; lx=w-2; }
     g.fillStyle='#8aa3aa'; g.textAlign=align; g.textBaseline='alphabetic'; g.fillText(label,lx,T+PH+16); });
-  (cfg.series||[]).forEach(function(s){ if(!s.d) return; var yy=s.ax==='y2'?Y2:Y, pv=null;
+  (cfg.series||[]).forEach(function(s){ if(!s.d||s.hide) return; var yy=s.ax==='y2'?Y2:Y, pv=null;
     g.beginPath();
     for(var i=0;i<s.d.length;i++){ var px=X(i), py=yy(s.d[i]);
       if(!i) g.moveTo(px,py); else if(s.step){ g.lineTo(px,pv); g.lineTo(px,py); } else g.lineTo(px,py); pv=py; }
@@ -314,6 +385,15 @@ function plot(cv,cfg){
   if(cfg.cursor){ var cx=X(cfg.cursor.i);
     g.save(); g.setLineDash([3,3]); g.strokeStyle='#8fb6bd'; g.lineWidth=1;
     g.beginPath(); g.moveTo(cx,T); g.lineTo(cx,T+PH); g.stroke(); g.restore(); }
+  /* 十字光标：跟随鼠标的预览游标，区别于 slider 驱动的选定游标 */
+  var hi=cfg._hoverI;
+  if(hi!=null&&isFinite(hi)&&hi>=0&&hi<n){ var hx=X(hi);
+    g.save(); g.setLineDash([3,3]); g.strokeStyle='#7fa8b0'; g.lineWidth=1;
+    g.beginPath(); g.moveTo(hx,T); g.lineTo(hx,T+PH); g.stroke(); g.restore();
+    (cfg.series||[]).forEach(function(s){ if(!s.d||s.hide||s.d[hi]==null) return;
+      var yy=(s.ax==='y2'&&Y2)?Y2:Y, py=yy(s.d[hi]);
+      g.beginPath(); g.arc(hx,py,3.4,0,6.2832); g.fillStyle=s.c||'#0b6e68'; g.fill();
+      g.strokeStyle='#fff'; g.lineWidth=1.4; g.stroke(); }); }
   (cfg.tags||[]).forEach(function(t){ note(g,t.text,X(t.i),(t.ax==='y2'?Y2:Y)(t.v),
       {right:L+PW,left:L+2,top:T+2,line:t.line,tc:t.tc,up:t.up}); });
   cv._chartInfo={L:L,R:R,T:T,B:B,PW:PW,PH:PH,n:n,X:X,series:cfg.series||[],Y:Y,
@@ -362,18 +442,30 @@ function plotStack(cv,cfg){
     (p.hlines||[]).forEach(function(hl){ var hy=Y(hl.v);
       g.save(); g.setLineDash([5,4]); g.strokeStyle=hl.c||'#8aa3aa'; g.lineWidth=hl.w||1.2;
       g.beginPath(); g.moveTo(L,hy); g.lineTo(L+PW,hy); g.stroke(); g.restore(); });
-    (p.series||[]).forEach(function(s){ if(!s.d) return; var sy=(s.ax==='y2'&&Y2)?Y2:Y, pv=null;
+    (p.series||[]).forEach(function(s){ if(!s.d||s.hide) return; var sy=(s.ax==='y2'&&Y2)?Y2:Y, pv=null;
       g.beginPath();
       for(var i=0;i<s.d.length;i++){ var px=X(i), py=sy(s.d[i]);
         if(!i) g.moveTo(px,py); else if(s.step){ g.lineTo(px,pv); g.lineTo(px,py); } else g.lineTo(px,py); pv=py; }
       if(s.fill){ g.save(); g.lineTo(X(s.d.length-1),y0+ph); g.lineTo(X(0),y0+ph); g.closePath();
         g.fillStyle=s.fill; g.fill(); g.restore(); }
       g.strokeStyle=s.c; g.lineWidth=s.w||1.8; g.setLineDash(s.dash||[]); g.lineJoin='round'; g.stroke(); g.setLineDash([]); });
+    /* 十字光标：本子图内在鼠标位置打圆点 */
+    var phi=cfg._hoverI;
+    if(phi!=null&&isFinite(phi)&&phi>=0&&phi<n){ var phx=X(phi);
+      (p.series||[]).forEach(function(s){ if(!s.d||s.hide||s.d[phi]==null) return;
+        var sy2=(s.ax==='y2'&&Y2)?Y2:Y, py2=sy2(s.d[phi]);
+        g.beginPath(); g.arc(phx,py2,3.2,0,6.2832); g.fillStyle=s.c||'#0b6e68'; g.fill();
+        g.strokeStyle='#fff'; g.lineWidth=1.3; g.stroke(); }); }
     (p.tags||[]).forEach(function(t){ note(g,t.text,X(t.i),Y(t.v),{right:L+PW,left:L+2,top:y0+2,line:t.line,tc:t.tc,up:t.up}); });
   });
   if(cfg.cursor){ var cx=X(cfg.cursor.i);
     g.save(); g.setLineDash([3,3]); g.strokeStyle='#8fb6bd'; g.lineWidth=1;
     g.beginPath(); g.moveTo(cx,top0); g.lineTo(cx,bot0); g.stroke(); g.restore(); }
+  /* 十字光标：跟随鼠标的预览游标（贯穿所有子图），区别于 slider 驱动的选定游标 */
+  var chi=cfg._hoverI;
+  if(chi!=null&&isFinite(chi)&&chi>=0&&chi<n){ var chx=X(chi);
+    g.save(); g.setLineDash([3,3]); g.strokeStyle='#7fa8b0'; g.lineWidth=1;
+    g.beginPath(); g.moveTo(chx,top0); g.lineTo(chx,bot0); g.stroke(); g.restore(); }
   (cfg.xTicks||[]).forEach(function(t){ g.fillStyle='#8aa3aa'; g.font='11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
     var label=String(t.t), xx=X(t.i), tw=stextW(label), lx=xx, align='center';
     if(xx-tw/2<2){ align='left'; lx=2; } else if(xx+tw/2>w-2){ align='right'; lx=w-2; }
@@ -384,6 +476,7 @@ function plotStack(cv,cfg){
   if(cfg.hover!==false) bindHover(cv);
   if(cfg.drag) bindDrag(cv);
 }
+function scheduleRedraw(cv){ if(cv._raf) return; cv._raf=requestAnimationFrame(function(){ cv._raf=null; if(CHARTS[cv.id]) CHARTS[cv.id](cv); }); }
 function bindHover(cv){
   if(cv._hoverBound) return;
   cv._hoverBound=true;
@@ -394,17 +487,19 @@ function bindHover(cv){
     var r=cv.getBoundingClientRect(), px=e.clientX-r.left;
     var i=Math.round((px-info.L)/info.PW*(info.n-1));
     if(i<0||i>=info.n||!isFinite(i)){box.style.display='none';return;}
+    var cfg=cv._chartCfg||{};
+    if(cfg.crosshair!==false&&cfg._hoverI!==i){ cfg._hoverI=i; scheduleRedraw(cv); }
     var xLabel=String(info.xName||'index %i').replace('%i',(i+1));
     var rows='<b>'+esc(xLabel)+'</b>';
     if(info.stack){
       (info.panels||[]).forEach(function(panel){(panel.series||[]).forEach(function(series){
-        if(series.d&&series.d[i]!=null){
+        if(!series.hide&&series.d&&series.d[i]!=null){
           rows+='<div class="ttr"><i style="background:'+escAttr(series.c||'#888')+'"></i>'+esc(series.name||panel.cap||'')+' '+esc(fmt(+series.d[i],panel.fmt||0))+'</div>';
         }
       });});
     }else{
       (info.series||[]).forEach(function(series){
-        if(series.d&&series.d[i]!=null){
+        if(!series.hide&&series.d&&series.d[i]!=null){
           rows+='<div class="ttr"><i style="background:'+escAttr(series.c||'#888')+'"></i>'+esc(series.name||'')+' '+esc(fmt(+series.d[i],info.yFmt))+'</div>';
         }
       });
@@ -415,7 +510,8 @@ function bindHover(cv){
     if(by+rh>window.innerHeight-8) by=e.clientY-rh-12;
     box.style.left=bx+'px'; box.style.top=by+'px';
   });
-  cv.addEventListener('mouseleave',function(){box.style.display='none';});
+  cv.addEventListener('mouseleave',function(){box.style.display='none';
+    var cfg=cv._chartCfg||{}; if(cfg._hoverI!=null){cfg._hoverI=null; scheduleRedraw(cv);}});
 }
 function bindDrag(cv){
   if(cv._dragBound) return;
@@ -479,6 +575,7 @@ function blockPills(b,wrap){
       var title=$('.ct',box), legend=$('.legend',box);
       if(title&&option.chartTitle) title.textContent=option.chartTitle;
       if(legend&&option.legend!==undefined) legend.innerHTML=raw(option.legend||'');
+      bindLegend(box,id);
     }
     var spec=CHART_SPECS[id], drag=spec&&spec.drag;
     var sliderKey=typeof drag==='string'?drag:(drag&&(drag.sliderId||drag.slider));
@@ -593,15 +690,19 @@ function blockSlider(b,wrap){
 function blockChart(b,wrap){
   var d=document.createElement('div'); d.className='stg';
   var id=String(b.id||('chart'+Object.keys(CHARTS).length));
+  if(!CHART_SPECS[id]) CHART_SPECS[id]=resolveSpec(cloneJSON(b.spec||{}));
   var pending=CHART_META[id]||{};
   var title=pending.title||b.title||'', legend=pending.legend!==undefined?pending.legend:(b.legend||'');
+  /* legend 缺省时按系列名自动生成，保证图例开关总可用 */
+  if(!legend){ legend=seriesList(CHART_SPECS[id]).map(function(s){ if(!s||!s.name) return '';
+    return '<span><i class="ln" style="background:'+escAttr(s.c||'#888')+'"></i>'+esc(s.name)+'</span>'; }).join(''); }
   var h='<div class="canvasbox"><div class="cvtop">';
   h+='<div class="ct">'+esc(title)+(b.em?' <span class="small">'+esc(b.em)+'</span>':'')+'</div>';
   h+='<div class="legend">'+raw(legend)+'</div>';
   h+='</div><canvas id="'+escAttr(id)+'" role="img" tabindex="0" aria-label="'+escAttr(title||'Interactive data chart')+'">Interactive data chart</canvas></div>';
   d.innerHTML=h; wrap.appendChild(d);
-  if(!CHART_SPECS[id]) CHART_SPECS[id]=resolveSpec(cloneJSON(b.spec||{}));
   CHARTS[id]=function(cv){var spec=CHART_SPECS[id]||{};if(spec.type==='stack')plotStack(cv,spec);else plot(cv,spec);};
+  bindLegend(d,id);
   var spec=CHART_SPECS[id]||{}, drag=spec.drag;
   var sliderId=typeof drag==='string'?drag:(drag&&(drag.sliderId||drag.slider));
   var linked=sliderId&&SLIDERS[sliderId];
@@ -616,6 +717,135 @@ function resolveSpec(spec){
   (spec.panels||[]).forEach(function(panel){(panel.series||[]).forEach(function(series){if(series.d&&typeof series.d==='object'&&!Array.isArray(series.d))series.d=[];});});
   return spec;
 }
+/* 把 stack 子图的系列拍平成一列，与 legend 的 span 顺序一一对应 */
+function seriesList(spec){ if(!spec) return [];
+  if(spec.type==='stack'){ var out=[]; (spec.panels||[]).forEach(function(p){(p.series||[]).forEach(function(s){out.push(s);});}); return out; }
+  return spec.series||[]; }
+/* 图例点击开关系列：第 n 个 legend span ↔ 拍平后的第 n 条 series */
+function bindLegend(box,id){
+  var legend=$('.legend',box); if(!legend) return;
+  $$('span',legend).forEach(function(sp,i){
+    sp.onclick=function(){
+      var s=seriesList(CHART_SPECS[id])[i]; if(!s) return;
+      s.hide=!s.hide; sp.classList.toggle('off',!!s.hide); redrawChart(id);
+    };
+  });
+}
+/* ---- counter：数字滚动，块入场时由 onEnter 触发 ---- */
+function animateCounter(el){
+  if(el.dataset.done==='1') return; el.dataset.done='1';
+  var target=parseFloat(el.dataset.v||'0'), digits=+(el.dataset.digits||0);
+  if(!isFinite(target)) target=0;
+  if(reduce){ el.textContent=target.toFixed(digits); return; }
+  var t0=null, dur=900;
+  function frame(ts){ if(!t0)t0=ts; var p=Math.min(1,(ts-t0)/dur), e=1-Math.pow(1-p,3);
+    el.textContent=(target*e).toFixed(digits);
+    if(p<1) requestAnimationFrame(frame); else el.textContent=target.toFixed(digits); }
+  requestAnimationFrame(frame);
+}
+function blockCounter(b,wrap){
+  var d=document.createElement('div'); d.className='stg';
+  var items=(b.items||[]).filter(function(it){return it&&typeof it==='object';});
+  var h='<div class="counters">';
+  items.forEach(function(it){
+    var v=+it.v; if(!isFinite(v)) v=0;
+    var digits=+(it.digits||0);
+    h+='<div class="counter '+escAttr(it.cls||'')+'"><div class="k">'+esc(it.k||'')+'</div>'
+      +'<div class="v"><span class="num" data-v="'+v+'" data-digits="'+digits+'">'+(reduce?v.toFixed(digits):'0')+'</span>'
+      +(it.unit?'<u>'+esc(it.unit)+'</u>':'')+'</div></div>';
+  });
+  h+='</div>'; d.innerHTML=h; wrap.appendChild(d);
+}
+/* ---- steps：分步推导，点头逐步展开 ---- */
+function blockSteps(b,wrap){
+  var d=document.createElement('div'); d.className='stg';
+  var items=(b.items||[]).filter(function(it){return it&&typeof it==='object';});
+  var h='<div class="card steps-card">';
+  if(b.title) h+='<h3>'+esc(b.title)+(b.em?' <em>'+esc(b.em)+'</em>':'')
+    +'<span class="stools"><button type="button" class="stbtn" data-act="all">全部展开</button>'
+    +'<button type="button" class="stbtn" data-act="none">收起</button></span></h3>';
+  h+='<div class="steps">';
+  items.forEach(function(it,i){
+    h+='<div class="step"><button type="button" class="sh"><span class="sn">'+(i+1)+'</span>'
+      +'<span class="st">'+esc(it.t||('步骤 '+(i+1)))+'</span><span class="sa"></span></button>'
+      +'<div class="sb"><div class="sbi">'+raw(it.html||'')+'</div></div></div>';
+  });
+  h+='</div>';
+  if(b.note) h+='<div class="note" style="margin-top:8px">'+raw(b.note)+'</div>';
+  h+='</div>'; d.innerHTML=h; wrap.appendChild(d);
+  var steps=$$('.step',d);
+  function syncDone(){ var lastOpen=-1;
+    steps.forEach(function(s,i){ if(s.classList.contains('open')) lastOpen=Math.max(lastOpen,i); });
+    steps.forEach(function(s,i){ s.classList.toggle('done',i<lastOpen); }); }
+  steps.forEach(function(s){ $('.sh',s).addEventListener('click',function(){
+    s.classList.toggle('open'); syncDone(); }); });
+  $$('.stbtn',d).forEach(function(btn){ btn.addEventListener('click',function(){
+    var open=btn.dataset.act==='all';
+    steps.forEach(function(s){ s.classList.toggle('open',open); }); syncDone(); }); });
+  if(b.openFirst!==false&&steps.length){ steps[0].classList.add('open'); }
+  syncDone();
+}
+/* ---- flow：流程图，连线流动动画，点节点看职责 ---- */
+function blockFlow(b,wrap){
+  var d=document.createElement('div'); d.className='stg';
+  var nodes=(b.nodes||[]).filter(function(n){return n&&n.key;});
+  var edges=(b.edges||[]).filter(function(e){return Array.isArray(e)&&e.length>=2;});
+  if(!edges.length&&nodes.length>1){ for(var i=0;i<nodes.length-1;i++) edges.push([nodes[i].key,nodes[i+1].key]); }
+  var h='<div class="card">';
+  if(b.title) h+='<h3>'+esc(b.title)+(b.em?' <em>'+esc(b.em)+'</em>':'')+'</h3>';
+  h+='<div class="flowbox"><svg class="flowsvg" aria-hidden="true"></svg><div class="flownodes">';
+  nodes.forEach(function(n,i){
+    h+='<div class="fnode" data-k="'+escAttr(n.key)+'" style="--fd:'+(i*0.07).toFixed(2)+'s">'
+      +'<div class="fl">'+esc(n.label||n.key)+'</div>'
+      +(n.sub?'<div class="fs">'+esc(n.sub)+'</div>':'')+'</div>';
+  });
+  h+='</div></div><div class="flowdetail"></div>';
+  if(b.note) h+='<div class="note" style="margin-top:10px">'+raw(b.note)+'</div>';
+  h+='</div>'; d.innerHTML=h; wrap.appendChild(d);
+  var box=$('.flowbox',d), svg=$('.flowsvg',d), detail=$('.flowdetail',d);
+  var byKey={}; nodes.forEach(function(n){ byKey[n.key]=n; });
+  function drawEdges(){
+    var bw=box.clientWidth, bh=box.clientHeight;
+    if(bw<10||bh<10) return;
+    svg.setAttribute('viewBox','0 0 '+bw+' '+bh);
+    var pos={};
+    $$('.fnode',box).forEach(function(el){ pos[el.dataset.k]={x:el.offsetLeft,y:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight}; });
+    var hh='';
+    edges.forEach(function(e){
+      var a=pos[e[0]], c=pos[e[1]]; if(!a||!c) return;
+      var horiz=(c.x>=a.x+a.w-4);
+      var x1,y1,x2,y2,c1x,c1y,c2x,c2y,arrow;
+      if(horiz){ x1=a.x+a.w; y1=a.y+a.h/2; x2=c.x; y2=c.y+c.h/2;
+        var mx=(x1+x2)/2; c1x=mx; c1y=y1; c2x=mx; c2y=y2;
+        arrow='M '+x2+' '+y2+' l -7 -4 M '+x2+' '+y2+' l -7 4';
+      }else{ x1=a.x+a.w/2; y1=a.y+a.h; x2=c.x+c.w/2; y2=c.y;
+        var my=(y1+y2)/2; c1x=x1; c1y=my; c2x=x2; c2y=my;
+        arrow='M '+x2+' '+y2+' l -4 -7 M '+x2+' '+y2+' l 4 -7';
+      }
+      var ek=escAttr(e[0])+'|'+escAttr(e[1]);
+      hh+='<path class="anim" data-e="'+ek+'" d="M '+x1.toFixed(1)+' '+y1.toFixed(1)+' C '+c1x.toFixed(1)+' '+c1y.toFixed(1)+', '+c2x.toFixed(1)+' '+c2y.toFixed(1)+', '+x2.toFixed(1)+' '+y2.toFixed(1)+'"/>'
+        +'<path data-e="'+ek+'" d="'+arrow+'"/>';
+    });
+    svg.innerHTML=hh;
+    var on=$('.fnode.on',box);
+    if(on){ var key=on.dataset.k;
+      $$('path',svg).forEach(function(p){ var pr=(p.dataset.e||'').split('|');
+        p.classList.toggle('lit',pr[0]===key||pr[1]===key); }); }
+  }
+  function show(key){
+    $$('.fnode',box).forEach(function(el){ el.classList.toggle('on',el.dataset.k===key); });
+    $$('path',svg).forEach(function(p){ var pr=(p.dataset.e||'').split('|');
+      p.classList.toggle('lit',pr[0]===key||pr[1]===key); });
+    var n=byKey[key];
+    detail.innerHTML=(n&&n.html)?'<div class="note">'+raw(n.html)+'</div>':'';
+  }
+  $$('.fnode',box).forEach(function(el){ el.addEventListener('click',function(){ show(el.dataset.k); }); });
+  drawEdges();
+  window.addEventListener('resize',drawEdges);
+  if(nodes.length) show(nodes[0].key);
+}
+/* 块入场统一钩子：画图 + 触发数字滚动 */
+function onEnter(b){ drawCanvas(b); $$('.counter .num',b).forEach(animateCounter); }
 
 /* ================= scene 构建 ================= */
 function newScene(title){
@@ -634,6 +864,9 @@ function buildScene(sc){
       case 'svgclick': blockSvgClick(b,wrap); break;
       case 'slider': blockSlider(b,wrap); break;
       case 'chart': blockChart(b,wrap); break;
+      case 'steps': blockSteps(b,wrap); break;
+      case 'flow': blockFlow(b,wrap); break;
+      case 'counter': blockCounter(b,wrap); break;
       case 'html': default: blockHtml(b,wrap); break; } });
 }
 
@@ -654,17 +887,18 @@ function buildDots(){ var N=SCENES.length, h='';
     if(t) goTo(+t.dataset.i); });
 }
 function resetScene(sc){ $$('canvas',sc).forEach(function(cv){ cv.removeAttribute('data-done'); });
+  $$('.counter .num',sc).forEach(function(el){ el.removeAttribute('data-done'); if(!reduce) el.textContent='0'; });
   $$('.wrap > *',sc).forEach(function(b){ b.classList.remove('stg','in'); }); }
 function drawCanvas(el){ $$('canvas',el).forEach(function(cv){
   if(cv.dataset.done==='1') return; cv.dataset.done='1';
   if(CHARTS[cv.id]) CHARTS[cv.id](cv); }); }
 function tlRun(i){ tlT.forEach(clearTimeout); tlT=[];
-  var sc=SCENES[i], bs=$$('.wrap > *',sc), tk=TOKEN, gap=430;
-  if(reduce){ bs.forEach(function(b){ b.classList.remove('stg'); b.classList.add('in'); }); drawCanvas(sc); return; }
+  var sc=SCENES[i], bs=$$('.wrap > *',sc), tk=TOKEN, gap=360;
+  if(reduce){ bs.forEach(function(b){ b.classList.remove('stg'); b.classList.add('in'); onEnter(b); }); return; }
   bs.forEach(function(b){ b.classList.remove('in'); b.classList.add('stg'); });
   var pos=0;
-  bs.forEach(function(b,k){ var t=260+k*gap;
-    tlT.push(setTimeout(function(){ if(tk!==TOKEN) return; b.classList.add('in'); drawCanvas(b); },t)); pos=t; });
+  bs.forEach(function(b,k){ var t=240+k*gap;
+    tlT.push(setTimeout(function(){ if(tk!==TOKEN) return; b.classList.add('in'); onEnter(b); },t)); pos=t; });
   tlT.push(setTimeout(function(){ if(tk!==TOKEN) return;
     bs.forEach(function(b){ b.classList.remove('stg'); }); auto=false; syncAuto(); },pos+820));
 }
@@ -676,7 +910,7 @@ function goTo(i){ i=Math.max(0,Math.min(SCENES.length-1,i)); if(i===cur) return;
   $('#pgNow').textContent=i+1;
   $('#prog').style.width=(SCENES.length<=1?100:(i/(SCENES.length-1))*100)+'%';
   $('#btnPrev').disabled=(i===0); $('#btnNext').disabled=(i===SCENES.length-1);
-  if(auto) tlRun(i); else { $$('.wrap > *',sc).forEach(function(b){ b.classList.add('in'); }); drawCanvas(sc); }
+  if(auto) tlRun(i); else { $$('.wrap > *',sc).forEach(function(b){ b.classList.add('in'); onEnter(b); }); }
 }
 function syncAuto(){ $('#btnAuto').classList.toggle('on',auto); $('#btnAuto').textContent=auto?'自动讲解 · 开':'自动讲解'; }
 function setReduce(v){ reduce=v; document.body.classList.toggle('reduce',v);
@@ -717,7 +951,7 @@ function setReduce(v){ reduce=v; document.body.classList.toggle('reduce',v);
     var dx=e.changedTouches[0].clientX-tx;
     if(Math.abs(dx)>50) dx<0?goTo(cur+1):goTo(cur-1); tx=null; },{passive:true});
   /* Split reference pages show all content immediately; auto narration is opt-in. */
-  setReduce(false); auto=false; syncAuto(); goTo(0);
+  setReduce(!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)); auto=false; syncAuto(); goTo(0);
   window.addEventListener('resize',function(){ $$('canvas').forEach(function(cv){ cv.removeAttribute('data-done'); });
     if(cur>=0) drawCanvas(SCENES[cur]); });
   window.__deck={plot:plot,plotStack:plotStack,fmt:fmt,kpi:kpiHTML,$:$,$$:$$,DATA:D,CHARTS:CHARTS,CHART_SPECS:CHART_SPECS,SLIDERS:SLIDERS};

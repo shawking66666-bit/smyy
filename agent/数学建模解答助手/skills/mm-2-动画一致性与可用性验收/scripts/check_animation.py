@@ -12,8 +12,8 @@ NOT_TESTED，交给人工预览（平台没有浏览器工具时，视觉验收�
     F2 模板占位符已全部替换（__TITLE__ / __STEPS_JSON__ 不得残留）
     F3 内嵌 <script id="DATA"> 的 JSON 可解析（LaTeX 转义 / </script> 逃逸的兜底）
     F4 每份含分档切换锚点 splitnav，且 DATA.deck 的档名/文件清单自洽
-    F5 每档至少一幕、每幕至少一块；块类型限定 html/pills/matrix/svgclick/slider/chart
-    F6 质量报告阈值：parts ≥ 2、scenes ≥ 4、blocks ≥ 12、chart_points > 0
+    F5 每档至少一幕、每幕至少一块；块类型限定 html/pills/matrix/svgclick/slider/chart/steps/flow/counter
+    F6 质量报告阈值：parts ≥ 2、scenes ≥ 4、blocks ≥ 16、chart_points > 0
     F7 禁用开场词（题目原文 / 题面原文 / 赛题原文 / 原题全文 / 封面 / 内容概览）
 
 退出码：0 全通过（可含 NOT_TESTED）；1 存在 FAIL
@@ -28,14 +28,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-BLOCK_TYPES = {"html", "pills", "matrix", "svgclick", "slider", "chart"}
+BLOCK_TYPES = {"html", "pills", "matrix", "svgclick", "slider", "chart", "steps", "flow", "counter"}
 FORBIDDEN = ("题目原文", "题面原文", "赛题原文", "原题全文", "封面", "内容概览")
 DATA_PATTERN = re.compile(
     r'<script[^>]*id="DATA"[^>]*>(.*?)</script>', flags=re.DOTALL | re.IGNORECASE
 )
 DEFAULT_MIN_PARTS = 2
 DEFAULT_MIN_SCENES = 4
-DEFAULT_MIN_BLOCKS = 12
+DEFAULT_MIN_BLOCKS = 16
 
 
 def _fix_stdout_encoding() -> None:

@@ -112,7 +112,6 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
 .interact-hint .kbd{font-size:11px;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:#fff;font-family:monospace}
 .approach-tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:3px 9px;border-radius:999px;background:#eef7f6;color:var(--teal-d);border:1px solid #cfe7e5;margin-right:6px}
 .approach-tag::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal)}
-.splitnav{display:none}
 </style>
 </head>
 <body>
@@ -123,7 +122,6 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
     <button class="tbtn on" id="btnFx">动效 开</button>
     <button class="tbtn" id="btnReplay">重播本幕</button>
   </div>
-  <div class="splitnav"><a href="01_全局分析.html">全局</a><a href="index.html">目录</a></div>
 </header>
 <div class="progwrap"><div id="prog"></div></div>
 <main id="stage">
@@ -199,7 +197,7 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
           <div class="ct">评委分模型 · 标准化系数 β</div>
           <div class="legend"><span><i style="background:#146c87"></i>β 系数</span></div>
         </div>
-        <div class="interact-hint"><b>▶ 真交互</b><span>横条进入时从零位生长；拖动上方「系数强度 α」滑块，γ 列与下方对比表实时重算重绘（非悬停提示）。</span></div>
+        <div class="interact-hint"><b>▶ 操作说明</b><span>横条进入时从零位生长；拖动上方「系数强度 α」滑块，γ 列与下方对比表实时重算重绘。</span></div>
         <div id="betaJ" class="dpanel"></div>
         <div class="dlegend" id="betaJLegend"></div>
       </div>
@@ -208,7 +206,7 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
           <div class="ct">粉丝票模型 · 标准化系数 γ</div>
           <div class="legend"><span><i style="background:#12a594'></i>γ 系数</span></div>
         </div>
-        <div class="interact-hint"><b>▶ 真交互</b><span>本图 γ 已乘 α；拖动 α 滑块，本图与右图、对比表同步变化，可观察“人气权重”如何影响分歧判断。</span></div>
+        <div class="interact-hint"><b>▶ 操作说明</b><span>本图 γ 已乘 α；拖动 α 滑块，本图与右图、对比表同步变化，可观察“人气权重”如何影响分歧判断。</span></div>
         <div id="betaV" class="dpanel"></div>
         <div class="dlegend" id="betaVLegend"></div>
       </div>
@@ -238,7 +236,7 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
         <div class="ct">特征影响的分歧（γ − β，合成数据） <em>正=更讨好观众，负=更讨好评委</em></div>
         <div class="legend"><span><i style="background:#12a594"></i>更影响粉丝票</span><span><i style="background:#146c87"></i>更影响评委分</span></div>
       </div>
-      <div class="interact-hint"><b>▶ 真交互</b><span>分歧条按 γ×α−β 实时生长；在上一幕拖动「系数强度 α」会改变本幕的人气侧/专业侧归属与条长。</span></div>
+      <div class="interact-hint"><b>▶ 操作说明</b><span>分歧条按 γ×α−β 实时生长；在上一幕拖动「系数强度 α」会改变本幕的人气侧/专业侧归属与条长。</span></div>
       <div id="divPanel" class="dpanel"></div>
       <div class="dlegend" id="divLegend"></div>
       <div class="note" id="divNote"></div>
@@ -315,7 +313,7 @@ function bindTip(node,build){node.addEventListener("mouseenter",e=>tipShow(build
 function mulberry32(seed){return function(){let t=seed+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
 function panel(id,W,H){clear(id);const svg=el("svg",{viewBox:"0 0 "+W+" "+H,preserveAspectRatio:"xMidYMid meet"});svg.appendChild(el("rect",{x:0,y:0,width:W,height:H,rx:10,fill:"#0b2e36"}));document.getElementById(id).appendChild(svg);return svg;}
 
-/* ===== 真正的动效工具（非悬停）：绘制动画 + 交互 ===== */
+/* ===== 绘制动画工具 ===== */
 function easeOutCubic(p){return 1-Math.pow(1-p,3);}
 function isReduce(){return document.body.classList.contains("reduce");}
 function _af(stagger,dur,i,fn){
@@ -360,7 +358,7 @@ const FEATURES=[
 /* 系数强度 α：放大/缩小粉丝票系数 γ，演示合并规则对人气权重的敏感度 */
 var coefAlpha=1;
 
-function hbars(id,values,color,unit){
+function hbars(id,values,color,pk){
   const W=520,H=300,pad=110,padR=40;const svg=panel(id,W,H);
   const maxV=Math.max(...values.map(v=>Math.abs(v)))*1.15||1;
   const n=values.length;const rowH=(H-40)/n;
@@ -412,8 +410,8 @@ function hbars(id,values,color,unit){
     if(al){al.value=coefAlpha;document.getElementById("coefAlphaVal").textContent=coefAlpha.toFixed(2);}
   };
   function drawCoef(){
-    hbars("betaJ",FEATURES.map(f=>f.bj),"#146c87");
-    hbars("betaV",FEATURES.map(f=>f.bv*coefAlpha),"#12a594");
+    hbars("betaJ",FEATURES.map(f=>f.bj),"#146c87","pj");
+    hbars("betaV",FEATURES.map(f=>f.bv*coefAlpha),"#12a594","py");
     document.getElementById("betaJLegend").innerHTML="<span><i style='background:#146c87'></i>评委分标准化 β</span>";
     document.getElementById("betaVLegend").innerHTML="<span><i style='background:#12a594'></i>粉丝票标准化 γ × α</span>";
     let rows="<tr><th>特征</th><th>β 评委分</th><th>γ 粉丝票</th><th>p(β)</th><th>p(γ)</th><th>一致性</th></tr>";
