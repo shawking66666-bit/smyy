@@ -6,6 +6,11 @@ import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArti
    不会回落到 window，必须显式引入 —— 缺了就是 ReferenceError，并中断整条渲染链：
    缺 hasPublishedCase 时 pcardHTML 抛错，首页轮播/筛选/网格全空。（~迁移改动 2026-10-16） */
 import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/outsourcedCases'
+/* 案例复现 iframe 的手机端覆盖层：复现页是独立文档，父页面 mobile.scss 进不去，
+   只能等它 load 完再往它 <head> 里补一层（详见 styles/embedCss.ts）。
+   演示动画页走的是另一份 deck 覆盖层，理由同上 —— 而且复现页里的动画还多一层
+   Shadow DOM，连复现页文档的 CSS 都穿不过去，只能注入 shadowRoot。 */
+import { injectEmbedMobileCss, injectDeckCss, watchEmbedFrame, watchDeckFrame } from '@/styles/embedCss'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
@@ -163,6 +168,13 @@ export let VIEWS = ['home','detail','work','mine'];
 export function go(v){
   if(v==='work'&&!state.workTitle){ toast('先在首页输入题目'); return; }
   if(!guardView(v)) return;   /* ~迁移改动：受保护视图先过登录闸门 */
+  /* 全屏演示层（#afs）/ 案例复现层（#microgrid-replay）打开时会把 body 锁成
+     overflow:hidden。异常路径（中途跳走、层被别处关掉）下这把锁会残留，
+     表现是「回到首页却整页滑不动」。这里只清「没有任何全屏层却还锁着」的残留态，
+     正常开着层的流程不会走到，不改变原有行为。 */
+  var fsOn=($('afs')&&$('afs').classList.contains('on'))
+        || ($('microgrid-replay')&&$('microgrid-replay').classList.contains('on'));
+  if(!fsOn && document.body.style.overflow) document.body.style.overflow='';
   state.view=v;
   VIEWS.forEach(function(x){
     var el=$('view-'+x);
@@ -230,12 +242,43 @@ export function renderCarousel(){
   carDotIdx=0;
   var before=CAR.slice(-carOffset), after=CAR.slice(0,carPer);
   tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+  /* 窄屏补一次测量：第一次 carMeasure 时轨道还是空的，量不到卡宽。
+     手机断点卡宽是 88vw（≈343），沿用桌面步长 312 会让 translateX 与真实
+     卡距错位 31px/张 —— 越翻越偏、卡片右侧被视口切掉。
+     ⚠ 只在窄屏做：网页端卡宽恒定 296（步长 312），多这一次测量与可能的
+     轨道重排纯属多余，属于「改手机端动到了网页端」。 */
+  if(isNarrowCarousel()){
+    var per=(CAR.length>carPer)?carPer:0;
+    carMeasure();
+    var per2=(CAR.length>carPer)?carPer:0;
+    if(per2!==per){
+      carOffset=per2;
+      before=CAR.slice(-carOffset); after=CAR.slice(0,carPer);
+      tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+    }
+  }
   carRender();
+}
+/** 与 mobile.scss 的主力断点一致：只有窄屏才需要按实测卡宽算步长 */
+function isNarrowCarousel(){
+  return !!(window.matchMedia && window.matchMedia('(max-width: 820px)').matches);
 }
 export function carMeasure(){
   var v=$('car-view'); if(!v) return;
   var w=v.clientWidth;
   if(!w||w<200) w=1176;                       /* 视图未渲染时给一个默认宽度 */
+  /* 步长：网页端恒定 —— .pcard 296px + gap 16（prototype.scss），沿用原值 312，
+     一行不动。只有窄屏才按实测卡宽算（手机断点卡宽是 88vw，写死 312 会错位）。
+     ⚠ carStep 是模块级变量，从窄屏切回宽屏必须显式写回 312，否则会残留手机值。 */
+  if(isNarrowCarousel()){
+    var first=v.querySelector('.car-track .pcard');
+    if(first){
+      var cw=first.getBoundingClientRect().width;
+      if(cw>40) carStep=Math.round(cw+16);
+    }
+  }else{
+    carStep=312;
+  }
   carPer=Math.max(1,Math.min(CAR.length,Math.floor((w+16)/carStep)));
   carMax=Math.max(0,CAR.length-carPer);
   if(CAR.length&&carIdx>=CAR.length) carIdx=0;
@@ -1912,10 +1955,22 @@ export function openMicrogridReplay(replayHtml){
     frame.removeAttribute('src');
     frame.srcdoc = replayHtml;
   } else {
-    /* 无自带复现：回落到 p3 内置微网演示（兜底） */
+    /* 无自带复现：回落到 p3 内置的「案例复现」静态页（兜底）。
+       ⚠ 2026-10-22 修：原先写的是 './cases/p3/microgrid-replay.html'，public 下
+       根本没有这个文件 —— Vite dev 的 SPA fallback 会静默回 index.html，
+       iframe 表现为一片空白，于是「首页 → 2026 国赛 C 题 · 进入演示」点了没反应。
+       真实文件在 public/cases/p3/replay/ 下（1.9MB，与库里 replay_file_name 一致）。
+       另：用 getAttribute('src') 比对而不是 frame.src==='about:blank' —— 后者在
+       第二次打开时已被真实 URL 顶掉，会导致「开过一次之后再也刷不出来」。 */
     if(frame.getAttribute('srcdoc')) frame.removeAttribute('srcdoc');
-    if(frame.src==='about:blank') frame.src='./cases/p3/microgrid-replay.html';
+    var fallback='./cases/p3/replay/p3_case_replay_01_v6.html';
+    if(frame.getAttribute('src')!==fallback) frame.setAttribute('src',fallback);
   }
+  /* 手机端覆盖层：srcdoc 与静态文件两条路都要补。
+     监听只管「之后每次 load」（换 src / 首次加载都靠它）；
+     再立刻调一次，兜住「src 没变、不会重新 load」的第二次打开。 */
+  watchEmbedFrame(frame);
+  injectEmbedMobileCss(frame);
   box.classList.add('on');
   box.setAttribute('aria-hidden','false');
   document.body.style.overflow='hidden';
@@ -2089,6 +2144,61 @@ export function fsBtnHTML(k){
 export let AFS_K =null;          /* 全屏层当前演示 */
 export let ANIM_HOST =null;      /* 当前挂载的演示宿主 */
 export let ANIM_CLEANUP =[];     /* 卸载时要清理的定时器 / 监听 */
+/* ---------- 手机端：建议横屏观看（软提示，不锁方向）----------
+
+   演示画面是按 16:9 桌面稿做的，手机竖屏下只能「变窄重排」，版式必然走样。
+   浏览器不允许网页强制旋转屏幕，所以这里只做一次可读的说明：
+     · 转到横屏         → 提示自动消失（resize / orientationchange）
+     · 继续竖屏观看     → 关掉本次
+     · 本次不再提示     → 记 sessionStorage，本标签页后续不再打扰
+   只在「短边 ≤820（手机 / 小平板）且当前是竖着拿」时出现，桌面端完全不触发。 */
+var FS_TIP_KEY='smyy.afsLandscapeTipOff';
+function fsTipRemove(){
+  if(window.__smyyFsTipOff){
+    window.removeEventListener('resize', window.__smyyFsTipOff);
+    window.removeEventListener('orientationchange', window.__smyyFsTipOff);
+    window.__smyyFsTipOff=null;
+  }
+  var t=$('afs-land-tip'); if(t&&t.parentNode) t.parentNode.removeChild(t);
+}
+export function askLandscape(){
+  fsTipRemove();                                   /* 每次重开都从干净状态起 */
+  try{ if(sessionStorage.getItem(FS_TIP_KEY)==='1') return; }catch(e){}
+  var w=window.innerWidth||document.documentElement.clientWidth||0;
+  var h=window.innerHeight||document.documentElement.clientHeight||0;
+  if(!w||!h) return;
+  if(Math.min(w,h)>820) return;                    /* 桌面 / 大平板：不打扰 */
+  if(w>=h) return;                                 /* 已经横屏了 */
+  var box=$('afs'); if(!box||!box.classList.contains('on')) return;
+  var tip=document.createElement('div');
+  tip.className='afs-land-tip'; tip.id='afs-land-tip';
+  tip.innerHTML=
+    '<div class="lt-card">'+
+      '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" '+
+           'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+        '<rect x="14" y="8" width="20" height="32" rx="3" transform="rotate(90 24 24)"/>'+
+        '<path d="M21 18h6"/>'+
+      '</svg>'+
+      '<h4>建议横屏观看</h4>'+
+      '<p>演示画面按 16:9 制作，横屏能拿到完整版式。<br>把手机转过来，这条提示会自动消失。</p>'+
+      '<div class="lt-acts">'+
+        '<button type="button" class="lt-main">继续竖屏观看</button>'+
+        '<button type="button" class="lt-sub">本次不再提示</button>'+
+      '</div>'+
+    '</div>';
+  box.appendChild(tip);
+  tip.querySelector('.lt-main').addEventListener('click', fsTipRemove);
+  tip.querySelector('.lt-sub').addEventListener('click', function(){
+    try{ sessionStorage.setItem(FS_TIP_KEY,'1'); }catch(e){}
+    fsTipRemove();
+  });
+  window.__smyyFsTipOff=function(){
+    var w2=window.innerWidth||0, h2=window.innerHeight||0;
+    if(w2>h2) fsTipRemove();                       /* 一转成横屏就自己撤掉 */
+  };
+  window.addEventListener('resize', window.__smyyFsTipOff);
+  window.addEventListener('orientationchange', window.__smyyFsTipOff);
+}
 export function openAnimFs(k){
   if(!animDone(k)){ pendAnim(k); return; }
   var box=$('afs'); if(!box) return;
@@ -2098,6 +2208,7 @@ export function openAnimFs(k){
   box.setAttribute('aria-hidden','false');
   document.body.style.overflow='hidden';
   mountAnim(k);            /* 先显示再挂载：动画初始化时能量到真实宽高 */
+  askLandscape();          /* ~手机端：竖屏时给一次「建议横屏」的软提示 */
 }
 export function switchAfsTab(k){
   if(!animDone(k)){ pendAnim(k); return; }   /* 未生成的演示：不切换内容，提示先走流程 */
@@ -2107,6 +2218,7 @@ export function switchAfsTab(k){
 }
 export function closeAnimFs(){
   AFS_K=null;
+  fsTipRemove();           /* 顺手收掉横屏提示与它的 resize 监听 */
   unmountAnim();           /* 拆掉内联演示，清空它的定时器与全局监听 */
   var box=$('afs'); if(!box) return;
   box.classList.remove('on');
@@ -2799,6 +2911,10 @@ export function mountAnim(k) {
   /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/cases/<protoId>/anims/ */
   ifr.setAttribute('title', (animRealTitle(k) || animMeta(k)) + ' 可视化演示')
   ifr.setAttribute('src', animRealURL(k) || './cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html')
+  /* 演示页也是独立文档（桌面 16:9 稿），父页面样式进不去：
+     同样等它 load 完再往 head 里补一层手机端覆盖（同源才注得进去，失败静默）。 */
+  watchDeckFrame(ifr)
+  injectDeckCss(ifr)
   holder.appendChild(ifr)
   ANIM_HOST = ifr
   return true

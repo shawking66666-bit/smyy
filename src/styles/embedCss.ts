@@ -1,0 +1,133 @@
+/**
+ * 手机端覆盖层注入器（案例复现 / 可视化演示）
+ *
+ * 为什么需要它：这些界面不在主文档里，主站挂的 mobile.scss 摸不到。
+ * 一共三种容器，三种注入位置：
+ *
+ *   ① 案例复现 iframe（public/cases/p3/replay/*.html）
+ *      → 注入 embedMobile.scss 到它的 <head>（复现页自己的 .afs 顶栏就在这层）
+ *   ② 复现页里的动画：`#afs-stage > .anim-host` 的 **Shadow DOM**
+ *      → 注入 deckMobile.scss 到它的 shadowRoot（父文档 / 复现页文档都进不去）
+ *   ③ 独立的动画 iframe（public/cases/<题>/animation|anims/*.html）
+ *      → 注入 deckMobile.scss 到它的 <head>
+ *
+ * 边界：
+ *   · 同源才可注入（静态资源 / srcdoc / blob 都同源）。跨域时 contentDocument 为
+ *     null 或抛异常 —— 一律 catch 掉，绝不影响演示本身能不能跑。
+ *   · 两份样式自己都带 @media (max-width:768px) 闸门，桌面端注入等于空跑。
+ *   · 幂等：用 style 的 id 标记，重复 load / 反复 mount 只插一次。
+ */
+
+import embedCss from './embedMobile.scss?inline'
+import deckCss from './deckMobile.scss?inline'
+
+const MARK = 'smyy-embed-mobile'
+const DECK_MARK = 'smyy-deck-mobile'
+
+/** 往某个文档的 <head> 里补一层样式（失败静默、按 id 幂等） */
+function injectIntoDoc(
+  doc: Document | null | undefined,
+  css: string,
+  id: string,
+): void {
+  if (!doc || !doc.head) return
+  try {
+    if (doc.getElementById(id)) return
+    const style = doc.createElement('style')
+    style.id = id
+    style.textContent = css
+    doc.head.appendChild(style)
+  } catch {
+    /* 跨域 / 文档还没就绪：跳过，不影响演示 */
+  }
+}
+
+/**
+ * 把 deck 覆盖层补进复现页里**每一个**动画 Shadow Root。
+ * 复现页的 mountAnim 是 `host.attachShadow()` + template 克隆，
+ * 外部 CSS 一律不穿透 shadow 边界 —— 只能拿到 shadowRoot 往里塞 <style>。
+ */
+export function injectShadowDeck(doc: Document | null | undefined): void {
+  if (!doc) return
+  let hosts: Element[] = []
+  try {
+    hosts = Array.from(doc.querySelectorAll('.afs-stage .anim-host'))
+  } catch {
+    return
+  }
+  for (const host of hosts) {
+    try {
+      const root = (host as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot
+      if (!root || root.querySelector('#' + DECK_MARK)) continue
+      const style = doc.createElement('style')
+      style.id = DECK_MARK
+      style.textContent = deckCss
+      root.appendChild(style)
+    } catch {
+      /* 老浏览器没有 shadowRoot / 已被拆掉：跳过 */
+    }
+  }
+}
+
+/**
+ * 盯住 `#afs-stage`：切 tab 时复现页会先 `innerHTML=''` 再重建 shadow host，
+ * 旧的 <style> 随 host 一起没了，得重新注入一次。
+ */
+function watchShadowDeck(doc: Document): void {
+  const stage = doc.getElementById('afs-stage')
+  if (!stage || stage.dataset.smyyDeckWatch === '1') return
+  stage.dataset.smyyDeckWatch = '1'
+  try {
+    const mo = new MutationObserver(() => injectShadowDeck(doc))
+    mo.observe(stage, { childList: true, subtree: true })
+  } catch {
+    /* 没有 MutationObserver（极老环境）：只靠上面的即时注入 */
+  }
+}
+
+/** ① 案例复现 iframe：文档层 + 它内部的动画 shadowRoot 一起处理 */
+export function injectEmbedMobileCss(frame: HTMLIFrameElement | null | undefined): void {
+  if (!frame) return
+  try {
+    const doc = frame.contentDocument
+    if (!doc || !doc.head) return
+    injectIntoDoc(doc, embedCss, MARK)
+    injectShadowDeck(doc)
+    watchShadowDeck(doc)
+  } catch {
+    /* 跨域 / 还没就绪：跳过 */
+  }
+}
+
+/** ③ 独立动画 iframe（主站演示 / 外置动画页）：只补 deck 那套 */
+export function injectDeckCss(frame: HTMLIFrameElement | null | undefined): void {
+  if (!frame) return
+  try {
+    injectIntoDoc(frame.contentDocument, deckCss, DECK_MARK)
+  } catch {
+    /* 跨域：跳过 */
+  }
+}
+
+/**
+ * 给 iframe 挂一次性 load 监听，之后每次 load 都会补样式。
+ * 已经加载完的（src 没变、走缓存）由调用方在设置完 src 后直接再调一次
+ * injectEmbedMobileCss / injectDeckCss 兜住。
+ *
+ * 两个 watch 分开，是为了不把 deck 那套（h1 / .card / .lead 等裸标签与通用类）
+ * 误注入到复现页文档里 —— 那会连带把复现页自己的标题、卡片缩小一圈。
+ */
+export function watchEmbedFrame(frame: HTMLIFrameElement | null | undefined): void {
+  if (!frame) return
+  if (frame.dataset.smyyEmbedWatch === '1') return
+  frame.dataset.smyyEmbedWatch = '1'
+  frame.addEventListener('load', () => injectEmbedMobileCss(frame))
+}
+
+/** 同上，但只补 deck 覆盖层（独立动画页 iframe 用） */
+export function watchDeckFrame(frame: HTMLIFrameElement | null | undefined): void {
+  if (!frame) return
+  if (frame.dataset.smyyDeckWatch === '1') return
+  frame.dataset.smyyDeckWatch = '1'
+  frame.addEventListener('load', () => injectDeckCss(frame))
+}

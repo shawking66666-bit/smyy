@@ -6,11 +6,9 @@
   "description": "数模演易 · 沙箱工作台（复用既有智能体会话运行底座）",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/sandbox/check-python.mjs && vue-tsc -b && vite build",
+    "build": "vue-tsc -b && vite build",
     "test": "node --test tests/*.test.mjs",
-    "preview": "vite preview",
-    "python:prepare": "node scripts/sandbox/prepare-python.mjs",
-    "python:check": "node scripts/sandbox/check-python.mjs"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.5",
@@ -28,7 +26,6 @@
     "jszip": "^3.10.1",
     "markdown-it": "^14.3.1",
     "pinia": "^2.2.0",
-    "pyodide": "0.25.1",
     "vue": "^3.4.38",
     "vue-router": "^4.4.3"
   },
