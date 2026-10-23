@@ -17,6 +17,7 @@
  */
 
 import type { AguiEvent } from '@/types/agui'
+import { shadowText } from './shadow'
 
 export type LiveBlockKind = 'text' | 'thinking' | 'tool' | 'error'
 
@@ -35,6 +36,8 @@ export interface LiveTextBlock {
   id: string
   /** 已吐出的正文 */
   text: string
+  /** 原始正文（影子统计 / 原文追溯；不参与显示过滤） */
+  raw: string
   /** 待吐出的正文增量（无打字机时会一次性并入 text） */
   pending: string
   done: boolean
@@ -174,7 +177,7 @@ function openText(s: LiveStream, id = ''): LiveTextBlock {
   if (found) return found
   const last = tail<LiveTextBlock>(s, 'text')
   if (!id && last && !last.done) return last
-  const b: LiveTextBlock = { kind: 'text', id: id || uid('t'), text: '', pending: '', done: false }
+  const b: LiveTextBlock = { kind: 'text', id: id || uid('t'), text: '', pending: '', raw: '', done: false }
   s.blocks.push(b)
   return b
 }
@@ -234,7 +237,10 @@ function pushError(s: LiveStream, text: string): void {
 export function closeOpenBlocks(s: LiveStream): void {
   const now = Date.now()
   for (const b of s.blocks) {
-    if (b.kind === 'text') b.done = true
+    if (b.kind === 'text') {
+      if (!b.done) shadowText('live', b.raw, b.id)
+      b.done = true
+    }
     else if (b.kind === 'thinking') { if (!b.endedAt) b.endedAt = now }
     else if (b.kind === 'tool') {
       if (b.status === 'running') { b.status = 'done'; b.endedAt = now }
@@ -287,7 +293,7 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
          重开会让同一条正文在对话区出现两份文本块。 */
       const id = str(ev['messageId'])
       if (id && findText(s, id)) return
-      s.blocks.push({ kind: 'text', id: id || uid('t'), text: '', pending: '', done: false })
+      s.blocks.push({ kind: 'text', id: id || uid('t'), text: '', pending: '', raw: '', done: false })
       return
     }
 
@@ -301,16 +307,24 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
          代价：若同一 messageId 发两段（END 之后又 START），第二段会被丢。AG-UI 里
          messageId 就是一条消息的身份，正常协议不会这么发，所以取这个取舍。 */
       if (found) {
-        if (!found.done) found.pending += delta
+        if (!found.done) {
+          found.pending += delta
+          found.raw += delta
+        }
         return
       }
-      openText(s, id).pending += delta
+      const opened = openText(s, id)
+      opened.pending += delta
+      opened.raw += delta
       return
     }
 
     case 'TEXT_MESSAGE_END': {
       const b = findText(s, str(ev['messageId'])) ?? tail<LiveTextBlock>(s, 'text')
-      if (b) b.done = true
+      if (b) {
+        if (!b.done) shadowText('live', b.raw, b.id)
+        b.done = true
+      }
       return
     }
 

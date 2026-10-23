@@ -18,6 +18,8 @@ interface ImportMetaEnv {
   readonly VITE_SANDBOX_EXEC_STRUCTURED?: string
   readonly VITE_SANDBOX_RETENTION_DAYS?: string
   readonly VITE_AUTH_MODE?: string
+  /** 智能体输出过滤：off / shadow / on；默认 shadow（只统计、不隐藏） */
+  readonly VITE_DIALOGUE_FILTER?: string
 }
 
 interface ImportMeta {

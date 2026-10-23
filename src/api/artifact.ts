@@ -4,6 +4,8 @@
  * 对接后端 SessionArtifactController：
  *   GET  /api/agents/{agentId}/sessions/{sessionId}/artifacts          产物树
  *   GET  /api/agents/{agentId}/sessions/{sessionId}/artifacts/content  文件内容（≤5MB）
+ *   GET  /api/agents/{agentId}/sessions/{sessionId}/artifacts/download?path=…
+ *        真字节（单文件直出、目录打 zip）—— 图片预览与「下载」都走这条
  *   PUT  /api/agents/{agentId}/sessions/{sessionId}/artifacts/content?path=…
  *        覆盖写（≤2MB，只能改已存在文件），body 仅传 { content }，成功返回 204
  *
@@ -48,10 +50,14 @@ export function saveArtifactContent(
 }
 
 /**
- * 取产物文件的**原始字节**并转成 objectURL——图片等二进制预览用。
+ * 取产物文件的**原始字节**并转成 objectURL——图片等二进制预览 / 下载用。
  *
- * 为什么不用 `/content`：那个接口对二进制只回 `content=null` + reason，
- * 图拿不到；`/raw` 才回真字节（Content-Type 由后端按扩展名给）。
+ * 为什么不用 `/content`：那个接口对二进制只回 `content=null` + reason，图拿不到。
+ * 走 `/download?path=`：后端 `SessionArtifactController#download` 单文件时直出字节流
+ * （目录才打包 zip），响应虽然是 attachment，但 blob 取到的是同一份真字节。
+ *
+ * ⚠️ 2026-10-23 修正：这里原先打的是 `/raw`，后端从来没有这个路由（只有
+ * `GET /content` 与 `GET /download`）⇒ 图片预览与下载一律 404。
  *
  * ⚠️ 返回的 objectURL 由调用方负责在不用时 `URL.revokeObjectURL`（这里不回收，
  * 因为调用方可能还要把 URL 挂在 DOM 上）。
@@ -62,7 +68,7 @@ export async function fetchArtifactObjectUrl(
   path: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const res = await rawFetch(`${base(agentId, sessionId)}/raw`, {
+  const res = await rawFetch(`${base(agentId, sessionId)}/download`, {
     method: 'GET',
     params: { path },
     signal,
@@ -75,7 +81,7 @@ export async function fetchArtifactObjectUrl(
 
 /** Read bytes for the browser Python workspace using the existing authenticated artifact route. */
 export async function fetchArtifactBytes(agentId: string, sessionId: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
-  const response = await rawFetch(`${base(agentId, sessionId)}/raw`, { method: 'GET', params: { path }, signal })
+  const response = await rawFetch(`${base(agentId, sessionId)}/download`, { method: 'GET', params: { path }, signal })
   if (!response.ok) throw new ApiError(response.status, `读取运行数据失败 ${path}（HTTP ${response.status}）`)
   const reader = response.body?.getReader()
   if (!reader) throw new Error(`读取运行数据失败 ${path}`)

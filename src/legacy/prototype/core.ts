@@ -2831,7 +2831,49 @@ export function sendInWork(){
 export function userTurn(v){
   intentAsk(v);
 }
-export function openArtifactView(title,sub,html){
+/* 产物抽屉的「下载」按钮（2026-10-23）：预览任何一个真实文件都能落地到本地。
+   懒建 —— 抽屉头部来自原型 HTML，不往里加节点；报告卡那种没有文件路径的预览不显示。 */
+var ART_VIEW_PATH='';
+
+function artDlBtn(create){
+  var dh:any=document.querySelector('#drawer .dh'); if(!dh) return null;
+  var b:any=dh.querySelector('.art-dl');
+  if(b) return b;
+  if(!create) return null;
+  b=document.createElement('button');
+  b.type='button';
+  b.className='btn-ghost art-dl';
+  b.textContent='下载';
+  b.title='下载这个文件到本地';
+  b.style.display='none';
+  /* 右栏窄，按钮比常规 btn-ghost 收一号，挤在标题与关闭之间 */
+  b.style.fontSize='12.5px';
+  b.style.padding='4px 10px';
+  b.style.borderRadius='8px';
+  b.addEventListener('click',function(){ downloadArtifactView(); });
+  var close=dh.lastElementChild;
+  if(close) dh.insertBefore(b,close); else dh.appendChild(b);
+  return b;
+}
+
+/** 抽屉里正在预览的那个文件 → 走 /download 取字节下载（文本 / xlsx / 图片同一套） */
+export function downloadArtifactView(){
+  var p=ART_VIEW_PATH;
+  if(!p){ toast('这个预览没有对应的文件，不能下载',IC_WARN); return; }
+  var H=getAnalysisHooks();
+  if(!H||!H.artifactDownload){ toast('当前没有可下载的产物通道',IC_WARN); return; }
+  var b:any=artDlBtn(false);
+  if(b){ b.disabled=true; b.textContent='下载中'; }
+  H.artifactDownload(p).then(function(err){
+    if(b){ b.disabled=false; b.textContent='下载'; }
+    if(err) toast('下载失败：'+err,IC_WARN);
+  }).catch(function(e){
+    if(b){ b.disabled=false; b.textContent='下载'; }
+    toast('下载失败：'+((e&&e.message)?e.message:e),IC_WARN);
+  });
+}
+
+export function openArtifactView(title,sub,html,path){
   state.drawerOpen=true; state.drawerType='artifact';
   railArtView(true);   /* ~接入改动：右栏切到产物预览态 */
   var d=$('drawer'); if(!d) return;
@@ -2839,6 +2881,10 @@ export function openArtifactView(title,sub,html){
   var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';
   var b=$('drawer-body'); if(b) b.innerHTML=html||'';
   var c=$('btn-drawer-close'); if(c) c.style.display='';
+  /* 只有带真实文件路径的预览才给下载（报告卡预览的是拼出来的 Markdown，不给） */
+  ART_VIEW_PATH=path||'';
+  var dl:any=artDlBtn(true);
+  if(dl){ dl.disabled=false; dl.textContent='下载'; dl.style.display=ART_VIEW_PATH?'':'none'; }
 }
 export function openArt(type,key){
   var m=ART[type];
@@ -2864,6 +2910,9 @@ function flashRailArtRow(cardId){
 export function openDrawer(type,title,sub){
   railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */
   state.drawerOpen=true; state.drawerType=type;
+  /* 内置档位抽屉（代码 / 论文 / 演示）没有单一文件可下载 —— 别让上一份产物的按钮留着 */
+  ART_VIEW_PATH='';
+  var dl0:any=artDlBtn(false); if(dl0) dl0.style.display='none';
   var d=$('drawer');
   d.classList.add('on');
   if(type==='code'||type==='paper') d.classList.add('wide'); else d.classList.remove('wide');
@@ -2878,6 +2927,9 @@ export function closeDrawer(silent){
   $('drawer').classList.remove('on','wide');
   railArtView(false);   /* ~接入改动：右栏回到产物清单 */
   $('btn-drawer-close').style.display='none';
+  /* 关掉抽屉就把下载目标摘掉 —— 下次 openDrawer('code') 之类不该带着上一份文件的下载 */
+  ART_VIEW_PATH='';
+  var dl:any=artDlBtn(false); if(dl) dl.style.display='none';
   var cards=document.querySelectorAll('.acard');
   for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');
 }
@@ -3447,7 +3499,7 @@ function bindArtifactCard(box,H,caseId){
     if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
     var p=t.getAttribute('data-path'); if(!p) return;
     H.artifactPreview(p,box,caseId).then(function(r){
-      if(r) openArtifactView(r.title,r.sub,r.html);
+      if(r) openArtifactView(r.title,r.sub,r.html,r.path||p);
     }).catch(function(){});
   });
 }
@@ -5219,6 +5271,10 @@ function resumeAssetsSoon(t){
     if(H){
       if(H.resetRuns) H.resetRuns();
       var ref=analysisRef(state.workTitle,!!t.fromDetail);
+      /* 2026-10-23：右栏产物面板得自己长回来。artifactCardBoot 原来只在分析 run
+         收尾时被调过，走恢复这条路没人建卡 —— 盘上明明有产物，右栏却一直空着
+         （刷新后用户以为产物丢了）。这里补一次挂载 + 拉树，幂等。 */
+      if(ref) artifactCardBoot(ref.caseId);
       if(ref&&H.reuse) H.reuse(ref);
     }
 

@@ -23,6 +23,7 @@
  */
 
 import { http } from '@/api/http'
+import { shadowText } from '@/utils/analysis/live/shadow'
 
 /* ── 会话列表 / 生命周期 ─────────────────────────────────────────────── */
 
@@ -165,6 +166,7 @@ export function mergeTranscript(
     seen.add(item.id)
     const text = (item.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('')
     if (!text) continue
+    if (item.role === 'assistant') shadowText('transcript', text, item.id)
     const match =
       local.find((m) => !consumed.has(m.id) && (m.id === item.id || m.remoteId === item.id)) ??
       local.find((m) => m.local && !consumed.has(m.id) && m.role === item.role && m.text === text)

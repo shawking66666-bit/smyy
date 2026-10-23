@@ -1022,14 +1022,49 @@ needUnique(core, ARTIFACT_VIEW_ANCHOR, 'openArt()')
 core = core.replace(
   ARTIFACT_VIEW_ANCHOR,
   `/* ~接入改动（2026-10-09）：通用文本抽屉 —— 产物卡点开走这里。\n` +
-    `   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。 */\n` +
-    `export function openArtifactView(title,sub,html){\n` +
+    `   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。\n` +
+    `   2026-10-23：抽屉里补「下载」—— 懒建按钮，只给有真实文件路径的预览。 */\n` +
+    `var ART_VIEW_PATH='';\n` +
+    `function artDlBtn(create){\n` +
+    `  var dh=document.querySelector('#drawer .dh'); if(!dh) return null;\n` +
+    `  var b=dh.querySelector('.art-dl');\n` +
+    `  if(b) return b;\n` +
+    `  if(!create) return null;\n` +
+    `  b=document.createElement('button');\n` +
+    `  b.type='button'; b.className='btn-ghost art-dl';\n` +
+    `  b.textContent='下载'; b.title='下载这个文件到本地';\n` +
+    `  b.style.display='none'; b.style.fontSize='12.5px';\n` +
+    `  b.style.padding='4px 10px'; b.style.borderRadius='8px';\n` +
+    `  b.addEventListener('click',function(){ downloadArtifactView(); });\n` +
+    `  var close=dh.lastElementChild;\n` +
+    `  if(close) dh.insertBefore(b,close); else dh.appendChild(b);\n` +
+    `  return b;\n` +
+    `}\n` +
+    `export function downloadArtifactView(){\n` +
+    `  var p=ART_VIEW_PATH;\n` +
+    `  if(!p){ toast('这个预览没有对应的文件，不能下载',IC_WARN); return; }\n` +
+    `  var H=getAnalysisHooks();\n` +
+    `  if(!H||!H.artifactDownload){ toast('当前没有可下载的产物通道',IC_WARN); return; }\n` +
+    `  var b=artDlBtn(false);\n` +
+    `  if(b){ b.disabled=true; b.textContent='下载中'; }\n` +
+    `  H.artifactDownload(p).then(function(err){\n` +
+    `    if(b){ b.disabled=false; b.textContent='下载'; }\n` +
+    `    if(err) toast('下载失败：'+err,IC_WARN);\n` +
+    `  }).catch(function(e){\n` +
+    `    if(b){ b.disabled=false; b.textContent='下载'; }\n` +
+    `    toast('下载失败：'+((e&&e.message)?e.message:e),IC_WARN);\n` +
+    `  });\n` +
+    `}\n` +
+    `export function openArtifactView(title,sub,html,path){\n` +
     `  state.drawerOpen=true; state.drawerType='artifact';\n` +
     `  var d=$('drawer'); if(!d) return;\n` +
     `  d.classList.add('on'); d.classList.remove('wide');\n` +
     `  var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';\n` +
     `  var b=$('drawer-body'); if(b) b.innerHTML=html||'';\n` +
     `  var c=$('btn-drawer-close'); if(c) c.style.display='';\n` +
+    `  ART_VIEW_PATH=path||'';\n` +
+    `  var dl=artDlBtn(true);\n` +
+    `  if(dl){ dl.disabled=false; dl.textContent='下载'; dl.style.display=ART_VIEW_PATH?'':'none'; }\n` +
     `}\n` +
     ARTIFACT_VIEW_ANCHOR,
 )
@@ -1668,7 +1703,7 @@ import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/
 
 const DRAWER_OPEN_ANCHOR = `  state.drawerOpen=true; state.drawerType=type;\n  var d=$('drawer');\n  d.classList.add('on');`
 needUnique(core, DRAWER_OPEN_ANCHOR, 'openDrawer() 的开抽屉落点')
-core = core.replace(DRAWER_OPEN_ANCHOR, `  railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */\n` + DRAWER_OPEN_ANCHOR)
+core = core.replace(DRAWER_OPEN_ANCHOR, `  railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */\n` + `  ART_VIEW_PATH='';   /* 内置档位抽屉没有单一文件可下载 */\n  var dl0=artDlBtn(false); if(dl0) dl0.style.display='none';\n` + DRAWER_OPEN_ANCHOR)
 
 const DRAWER_ART_ANCHOR = `  state.drawerOpen=true; state.drawerType='artifact';\n`
 needUnique(core, DRAWER_ART_ANCHOR, 'openArtifactView() 的开抽屉落点')
@@ -1676,7 +1711,7 @@ core = core.replace(DRAWER_ART_ANCHOR, DRAWER_ART_ANCHOR + `  railArtView(true);
 
 const DRAWER_CLOSE_ANCHOR = `  $('drawer').classList.remove('on','wide');`
 needUnique(core, DRAWER_CLOSE_ANCHOR, 'closeDrawer() 的收抽屉落点')
-core = core.replace(DRAWER_CLOSE_ANCHOR, DRAWER_CLOSE_ANCHOR + `\n  railArtView(false);   /* ~接入改动：右栏回到产物清单 */`)
+core = core.replace(DRAWER_CLOSE_ANCHOR, DRAWER_CLOSE_ANCHOR + `\n  railArtView(false);   /* ~接入改动：右栏回到产物清单 */` + `\n  ART_VIEW_PATH='';   /* 关抽屉就摘掉下载目标 */\n  var dlClose=artDlBtn(false); if(dlClose) dlClose.style.display='none';`)
 console.log('✅ 工作台右栏已接入（闸门改道右栏 4 处 + 抽屉与右栏产物区联动 3 处）')
 
 const bridge = `
@@ -1937,7 +1972,7 @@ function bindArtifactCard(box,H,caseId){
     if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
     var p=t.getAttribute('data-path'); if(!p) return;
     H.artifactPreview(p,box,caseId).then(function(r){
-      if(r) openArtifactView(r.title,r.sub,r.html);
+      if(r) openArtifactView(r.title,r.sub,r.html,r.path||p);
     }).catch(function(){});
   });
 }
@@ -3484,6 +3519,10 @@ function resumeAssetsSoon(t){
     if(H){
       if(H.resetRuns) H.resetRuns();
       var ref=analysisRef(state.workTitle,!!t.fromDetail);
+      /* 2026-10-23：右栏产物面板得自己长回来。artifactCardBoot 原来只在分析 run
+         收尾时被调过，走恢复这条路没人建卡 —— 盘上明明有产物，右栏却一直空着
+         （刷新后用户以为产物丢了）。这里补一次挂载 + 拉树，幂等。 */
+      if(ref) artifactCardBoot(ref.caseId);
       if(ref&&H.reuse) H.reuse(ref);
     }
 

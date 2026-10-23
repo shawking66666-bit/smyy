@@ -46,6 +46,7 @@ import {
   uploadHeldNow,
 } from '@/stores/analysis'
 import {
+  artifactDownload,
   artifactMount,
   artifactPreview,
   artifactRefresh,
@@ -109,6 +110,7 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
   artifactRefresh,
   artifactReset,
   artifactPreview,
+  artifactDownload,
   /* 分析报告卡 —— 转发到 report 模块（挑主稿、调后端导出、下载都在那边） */
   reportMount,
   reportRefresh,
