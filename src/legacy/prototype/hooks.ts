@@ -28,8 +28,17 @@ export interface PrototypeNavHooks {
   syncNav?: () => void
   /** 当前这道题在真沙箱里有没有环境 —— 决定「进入沙箱运行」按钮出不出现 */
   sandboxReady?: () => boolean
-  /** 把这一问的代码交给真沙箱去跑（跳哪、怎么记交接单，由接入方决定） */
-  gotoSandboxRun?: (qn: number) => void
+  /**
+   * 把这一问的代码交给真沙箱去跑（跳哪、怎么记交接单，由接入方决定）。
+   * files 是随交接单带过去的代码正文 —— 复现通道里它通常为空（代码已在会话产物里），
+   * 带上是给「产物还没落盘 / 换了会话」那一档兜底。
+   */
+  gotoSandboxRun?: (qn: number, files?: HandoffCodeFile[]) => void
+  /**
+   * 案例详情页「代码」里的「在沙箱上运行」：把这一批静态代码带进沙箱。
+   * 案例代码不在会话产物里，沙箱那边以「本页草稿」的形式打开，可直接运行。
+   */
+  gotoSandboxCode?: (payload: { files: HandoffCodeFile[]; codeName: string; label?: string }) => void
   /** 跳到沙箱的产物浏览页 */
   gotoSandboxArtifacts?: (sandboxId: string) => void
 }
@@ -76,6 +85,7 @@ import type {
   HeldFile,
   RejectedFile,
 } from '@/stores/analysis'
+import type { HandoffCodeFile } from '@/data/runHandoff'
 import type { GateSpec, GateSubmitResult, GateValues } from '@/utils/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
@@ -465,8 +475,17 @@ export function sandboxReady(): boolean {
 }
 
 /** 把第 qn 问的代码交给真沙箱；未注册时什么也不做 */
-export function gotoSandboxRun(qn: number): void {
-  navHooks?.gotoSandboxRun?.(qn)
+export function gotoSandboxRun(qn: number, files?: HandoffCodeFile[]): void {
+  navHooks?.gotoSandboxRun?.(qn, files)
+}
+
+/** 把案例详情页的一批静态代码带进沙箱打开；未注册时什么也不做 */
+export function gotoSandboxCode(payload: {
+  files: HandoffCodeFile[]
+  codeName: string
+  label?: string
+}): void {
+  navHooks?.gotoSandboxCode?.(payload)
 }
 
 /** 跳到沙箱产物浏览；未注册时什么也不做 */

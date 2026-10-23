@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 
-import { outsourcedCaseApi, type OutsourcedCase } from '@/api/outsourcedCases'
+import { outsourcedCaseApi, type CaseDicts, type OutsourcedCase } from '@/api/outsourcedCases'
 
 const cases = ref<OutsourcedCase[]>([])
 const loading = ref(false)
@@ -15,6 +15,11 @@ export const caseByProtoId = computed<Record<string, OutsourcedCase>>(() => {
 
 export function outsourcedCases(): OutsourcedCase[] {
   return cases.value
+}
+
+/** 置顶案例 —— 首页轮播只认这一批（2026-10-22）。 */
+export function pinnedOutsourcedCases(): OutsourcedCase[] {
+  return cases.value.filter((item) => item.pinned)
 }
 
 export function outsourcedCase(protoId: string | null | undefined): OutsourcedCase | null {
@@ -56,6 +61,37 @@ export async function loadOutsourcedCases(admin = false): Promise<void> {
 export async function reloadOutsourcedCases(admin = false): Promise<void> {
   loaded.value = false
   await loadOutsourcedCases(admin)
+}
+
+/* ================= 字典缓存 =================
+   赛别 / 题型 / 题号由后端 smyy_case_dict 驱动（加新值只改表，不改前端）。
+   案例管理页和后续筛选都可能用到，这里做一次会话级缓存；后端不可用时返回 null，
+   由调用方回落到内置的同类清单。 */
+let dictsCache: CaseDicts | null = null
+let dictsPromise: Promise<CaseDicts | null> | null = null
+
+export async function loadCaseDicts(): Promise<CaseDicts | null> {
+  if (dictsCache) return dictsCache
+  if (dictsPromise) return dictsPromise
+  dictsPromise = outsourcedCaseApi
+    .dicts()
+    .then((value) => {
+      dictsCache = value
+      return value
+    })
+    .catch(() => null)
+    .finally(() => {
+      dictsPromise = null
+    })
+  return dictsPromise
+}
+
+export function caseDicts(): CaseDicts | null {
+  return dictsCache
+}
+
+export function invalidateCaseDicts(): void {
+  dictsCache = null
 }
 
 export function outsourcedCaseState() {

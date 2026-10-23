@@ -114,17 +114,12 @@ body.reduce .scene{transition:none}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .grow{transform-box:fill-box;transform-origin:50% 100%;animation:growY .60s cubic-bezier(.2,.7,.3,1) both}
 @keyframes growY{from{transform:scaleY(.02)}to{transform:scaleY(1)}}
-.splitnav{display:flex;gap:6px;align-items:center;margin-left:auto;font-size:12px;white-space:nowrap}
-.splitnav a{color:var(--ink2);text-decoration:none;padding:4px 7px;border:1px solid var(--line);border-radius:6px}
-.splitnav a:hover{color:var(--teal-d);border-color:var(--teal)}
-.splitnav a.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="brand">数模演易 · <i>赛题分析动画</i></div>
   <div class="scene-title" id="scTitle">加载中</div>
-  <div class="splitnav"><a href="./01_全局问题分析.html">全局</a></div>
 </header>
 <div class="progwrap"><div id="prog"></div></div>
 <main id="stage">

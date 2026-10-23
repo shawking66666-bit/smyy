@@ -22,13 +22,26 @@
 const REQ_KEY = 'smyy.sandbox_handoff_request'
 const RCP_KEY = 'smyy.sandbox_handoff_receipt'
 
+/** 随交接单带过去的代码正文 */
+export interface HandoffCodeFile {
+  path: string
+  content: string
+}
+
+/**
+ * 来路 —— 决定沙箱那边怎么处理这批文件：
+ *   replay 复现对话里生成的代码，本来就落在会话产物里，files 只是兜底；
+ *   case   案例详情页「代码」里的静态代码，会话产物里没有，只能作为本页草稿打开。
+ */
+export type HandoffSource = 'replay' | 'case'
+
 /** 去程：对话交给沙箱的那件事 */
 export interface HandoffRequest {
   /** 原型题号（p3） */
   protoId: string
   /** 沙箱题号（2026-C） */
   sandboxId: string
-  /** 原型 QUIZ 下标 —— 回执里要带回来，好知道是哪一问 */
+  /** 原型 QUIZ 下标 —— 回执里要带回来，好知道是哪一问；案例代码为 -1 */
   qn: number
   /** 「问题一」这种给人看的说法 */
   qLabel: string
@@ -36,6 +49,10 @@ export interface HandoffRequest {
   codeName: string
   /** 给沙箱输入框预填的指令 */
   instruction: string
+  /** 连代码正文一起带过去；不带则沙箱只认会话产物里已有的文件 */
+  files?: HandoffCodeFile[]
+  /** 来路，见 HandoffSource */
+  source?: HandoffSource
   at: number
 }
 

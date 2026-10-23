@@ -5,8 +5,9 @@
   "type": "module",
   "description": "数模演易 · 沙箱工作台（复用既有智能体会话运行底座）",
   "scripts": {
-    "dev": "vite",
-    "build": "vue-tsc -b && vite build",
+    "dev": "node scripts/sandbox/prepare-python.mjs && vite",
+    "dev:fast": "vite",
+    "build": "node scripts/sandbox/check-python.mjs && vue-tsc -b && vite build",
     "test": "node --test tests/*.test.mjs",
     "preview": "vite preview"
   },

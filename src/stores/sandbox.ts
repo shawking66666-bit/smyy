@@ -75,6 +75,17 @@ export const useSandboxStore = defineStore('sandbox', () => {
   const dirty = ref(false)
   const saving = ref(false)
   /**
+   * 交接过来的代码（案例详情页「代码」里点「在沙箱上运行」带进来的那一批）。
+   *
+   * 为什么不能直接写进产物目录：后端 `PUT /artifacts/content` **只能覆盖已存在文件、
+   * 不能新建**（见 api/artifact.ts）。案例代码是静态录入的，产物目录里没有对应文件，
+   * 所以只能在页内挂成「草稿」：出现在文件列表里、能打开、能运行（Python 在浏览器里跑），
+   * 但不落盘 —— 这一层必须如实告诉用户，不能让人以为已经写进会话产物。
+   */
+  const drafts = ref<Record<string, string>>({})
+  /** 最近一次保存的结果文案（真实保存与草稿保存说法不同，由视图显示） */
+  const saveNote = ref('')
+  /**
    * 打开文件时的原始内容 —— 「还原」的基准。
    *
    * 只存一份文本，不存历史栈：用户要的是「改坏了能回到刚打开的样子」，
@@ -82,6 +93,8 @@ export const useSandboxStore = defineStore('sandbox', () => {
    */
   const baseline = ref('')
   let fileRequestId = 0
+  /** 后端产物树的原样结果（草稿要合并进 tree，但不能污染这一份，否则刷一次多一份） */
+  let serverTree: ArtifactNode[] | null = null
 
   /* ── 附件 ────────────────────────────────────────────────── */
   const attachments = ref<AttachmentItem[]>([])
@@ -145,6 +158,10 @@ export const useSandboxStore = defineStore('sandbox', () => {
     state.value = 'idle'
     runError.value = ''
     closeFile()
+    /* 上一次交接带来的草稿不跨会话留着：换了题就该只看这道题的文件 */
+    drafts.value = {}
+    serverTree = null
+    saveNote.value = ''
     await Promise.all([refreshTree(), loadAttachments()])
     if (epoch !== generation) return
     /* 首次进工作台走 deep：本地没有任何 run 在跑，而会话里可能正挂着一张
@@ -501,7 +518,8 @@ export const useSandboxStore = defineStore('sandbox', () => {
       const nodes = isMock ? mockArtifactTree() : await fetchArtifactTree(AGENT_ID, sid)
       if (epoch !== generation || sid !== sessionId.value) return
       const flat = flatten(nodes)
-      tree.value = flat
+      serverTree = flat
+      mergeTree()
       // 区分两种空：从未产生过产物 vs 产物被清理
       if (flat.length === 0) {
         emptyReason.value = hasExecuted.value || messages.value.length > 0 ? 'cleaned' : 'no-artifacts'
@@ -511,7 +529,8 @@ export const useSandboxStore = defineStore('sandbox', () => {
     } catch {
       if (epoch !== generation || sid !== sessionId.value) return
       // 401/404/网络错：降级空树，不阻断工作台（登录未就绪时会走这里）
-      tree.value = []
+      serverTree = []
+      mergeTree()
       treeError.value = '产物接口暂不可用（需登录后调用）'
       emptyReason.value = 'none'
     } finally {
@@ -519,8 +538,64 @@ export const useSandboxStore = defineStore('sandbox', () => {
     }
   }
 
+  /* ── 交接代码（草稿文件） ─────────────────────────────────── */
+
+  /**
+   * 把交接单带过来的代码挂进文件列表。
+   *
+   * 与产物树合并，不覆盖：同名文件以后端那份为准显示（正文仍是草稿，
+   * 因为用户点「在沙箱上运行」要看的就是案例里那一份），但列表里不会重复两行。
+   */
+  function adoptDrafts(files: ReadonlyArray<{ path: string; content: string }> | null | undefined): void {
+    const next: Record<string, string> = {}
+    for (const f of files ?? []) {
+      const path = String(f?.path ?? '').trim().replace(/^\.?\//, '')
+      if (!path || path.includes('..') || path.startsWith('/')) continue
+      if (typeof f.content !== 'string') continue
+      next[path] = f.content
+    }
+    drafts.value = next
+    mergeTree()
+  }
+
+  /** 这个路径是不是交接过来的草稿；不是返回 null */
+  function draftContent(path: string): string | null {
+    const hit = drafts.value[path]
+    return typeof hit === 'string' ? hit : null
+  }
+
+  /** 产物树 = 后端那一份 + 只属于草稿的文件（草稿排前面，一眼看得见） */
+  function mergeTree(): void {
+    const base = serverTree ?? []
+    const known = new Set(base.map(n => n.path))
+    const extra: ArtifactNode[] = []
+    for (const [path, text] of Object.entries(drafts.value)) {
+      if (known.has(path)) continue
+      extra.push({
+        name: path,
+        path,
+        type: 'file',
+        size: new TextEncoder().encode(text).byteLength,
+        updatedAt: Date.now(),
+      })
+    }
+    tree.value = extra.length ? [...extra, ...base] : base
+  }
+
   async function openFile(node: ArtifactNode): Promise<void> {
     if (node.type !== 'file') return
+    /* 草稿文件不在后端，直接给内容 —— 走接口只会 404 */
+    const draft = draftContent(node.path)
+    if (draft != null) {
+      fileRequestId++
+      selectedPath.value = node.path
+      content.value = { path: node.path, content: draft }
+      contentLoading.value = false
+      contentError.value = ''
+      dirty.value = false
+      baseline.value = draft
+      return
+    }
     const requestId = ++fileRequestId
     const sid = sessionId.value
     const epoch = generation
@@ -562,6 +637,14 @@ export const useSandboxStore = defineStore('sandbox', () => {
     if (content.value.content == null) return false
     const path = content.value.path
     const text = content.value.content
+    /* 草稿文件：后端只支持覆盖已存在文件，写不进去 —— 留在页内，并如实说明 */
+    if (draftContent(path) != null) {
+      drafts.value = { ...drafts.value, [path]: text }
+      baseline.value = text
+      dirty.value = false
+      saveNote.value = '已保存在本次沙箱（案例代码为本页草稿，不写入会话产物）'
+      return true
+    }
     const sid = sessionId.value
     saving.value = true
     try {
@@ -571,6 +654,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
         dirty.value = content.value.content !== text
       }
       if (!isMock && sid === sessionId.value) await refreshTree()
+      saveNote.value = '已保存回产物目录'
       return true
     } catch (e) {
       treeError.value = `保存失败：${describeError(e)}`
@@ -833,6 +917,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     // 产物
     tree, treeLoading, treeError, emptyReason,
     selectedPath, content, contentLoading, contentError, dirty, saving, baseline,
+    drafts, saveNote,
     // 附件
     attachments, attachLoading, attachError,
     // 环境信息
@@ -840,6 +925,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     // 动作
     attach, detach, syncSession, send, resumeInterrupt, cancelInterrupts, stop, runLocal, runFile, clearExecs,
     refreshTree, openFile, editContent, saveFile, closeFile, revertFile,
+    adoptDrafts, draftContent,
     loadAttachments, uploadFiles, removeAttachment,
   }
 })
