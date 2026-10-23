@@ -2,13 +2,26 @@ import { http } from '@/api/http'
 
 export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
 
+/**
+ * 案例库行（后端 CaseView 的 1:1 映射）。
+ *
+ * 2026-10-22 对齐 agents-backend-smyy：
+ * - 元数据从「标签字符串」拆成结构化字段 year / category / problemType / problemCode；
+ * - tag 仍保留（后端从 entries 子表 entry_key='tag' 读出），但现在由前端按元数据自动拼；
+ * - pinned 决定它进不进首页轮播；summary 保留在库里但案例管理不再让手填。
+ */
 export interface OutsourcedCase {
   id: string
   protoId: string
   slug: string
   title: string
-  tag: string
-  category: string
+  tag: string | null
+  category: string | null
+  year: string | null
+  problemType: string | null
+  problemCode: string | null
+  summary: string | null
+  pinned: boolean
   source: string
   status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
   guideHtml: string | null
@@ -42,20 +55,42 @@ export interface CaseSectionInput {
   resultFiles?: string | null
 }
 
+/** 提交 / 编辑案例的请求体。新建时 protoId 传 'auto'，编号由后端按顺序分配。 */
+export interface CaseUpsertInput {
+  protoId: string
+  title: string
+  tag?: string | null
+  year: string
+  category: string
+  problemType: string
+  problemCode?: string | null
+  summary?: string | null
+  pinned?: boolean
+  sections: CaseSectionInput
+}
+
+/** 赛别 / 题型 / 题号字典 + 年份区间（下限 1985，上限由服务器当前年份决定）。 */
+export interface CaseDicts {
+  categories: string[]
+  problemTypes: string[]
+  problemCodes: string[]
+  yearMin: number
+  yearMax: number
+}
+
 export const outsourcedCaseApi = {
   list: async (admin = false) => {
     const path = admin ? '/api/smyy/admin/cases' : '/api/smyy/cases'
     return (await http.get<{ items: OutsourcedCase[]; total: number }>(path)).items
   },
   get: (protoId: string) => http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`),
-  upsert: (data: {
-    protoId: string
-    title: string
-    tag: string
-    category: string
-    sections: CaseSectionInput
-  }) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data),
+  dicts: () => http.get<CaseDicts>('/api/smyy/case-dicts'),
+  upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data),
   replaceSection: (protoId: string, section: CaseSection, content: string | null) =>
     http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/sections/${section}`, { content }),
+  /** 置顶开关：只动 pinned，不涨版本号、不碰内容文件。 */
+  pin: (protoId: string, pinned: boolean) =>
+    http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/pin`, { pinned }),
+  /** 删除：后端连带删 entries 子表与 public/cases/<protoId> 目录。 */
   remove: (protoId: string) => http.delete<void>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}`),
 }

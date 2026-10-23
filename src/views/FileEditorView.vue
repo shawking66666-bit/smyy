@@ -10,14 +10,14 @@
         <button v-else class="tool-button primary" :disabled="!editable || !canRun" title="运行 Ctrl+Enter" @click="run"><el-icon><VideoPlay /></el-icon>运行文件</button>
       </div>
     </header>
-    <div v-if="handoff" class="handoff"><el-icon><Connection /></el-icon>{{ handoff.qLabel }}<span>{{ handoff.codeName }}</span><span class="dim">打开代码后即可运行</span><RouterLink to="/work">返回对话</RouterLink></div>
+    <div v-if="handoff" class="handoff"><el-icon><Connection /></el-icon>{{ handoff.qLabel }}<span>{{ handoff.codeName }}</span><span class="dim">{{ handoff.source === 'case' ? '案例代码已打开 · 本页草稿' : '打开代码后即可运行' }}</span><RouterLink :to="handoff.source === 'case' ? (handoff.protoId ? '/p/' + handoff.protoId : '/') : '/work'">{{ handoff.source === 'case' ? '返回案例' : '返回对话' }}</RouterLink></div>
     <div class="ide-body">
       <IdeSplit direction="horizontal" :initial="23" :min="16" :max="48" storage-key="smyy.ide.solution-width" label="调整文件区宽度">
         <template #first>
           <aside class="project-panel">
             <div class="panel-heading"><el-icon><Document /></el-icon><strong>问题代码</strong><span class="count" title="Python 代码文件数">{{ solutionFiles.length }}</span></div>
-            <p class="solution-caption">每个问题的 Python 解题代码</p>
-            <div v-if="sandbox.treeError" class="panel-empty error" role="alert">{{ sandbox.treeError }}<button class="tool-button" @click="sandbox.refreshTree()">重试</button></div>
+            <p class="solution-caption">{{ hasDraft ? '案例代码 · 本页草稿，点开即可运行' : '每个问题的 Python 解题代码' }}</p>
+            <div v-if="sandbox.treeError && !solutionFiles.length" class="panel-empty error" role="alert">{{ sandbox.treeError }}<button class="tool-button" @click="sandbox.refreshTree()">重试</button></div>
             <div v-else-if="!solutionFiles.length" class="panel-empty">{{ sandbox.treeLoading ? '正在同步代码' : '等待生成解题代码' }}<small>智能体生成的 Python 代码会显示在这里</small></div>
             <div v-else class="solution-list" aria-label="问题解题代码">
               <TransitionGroup name="file">
@@ -65,7 +65,7 @@
     </div>
     <footer class="ide-statusbar"><span><span class="status-dot" :class="{ running: busy }" />{{ busy ? '执行中' : '就绪' }}</span><Transition name="pane" mode="out-in"><span :key="msg" class="status-message" role="status">{{ msg || (isPython(sandbox.selectedPath) ? 'Python 在浏览器内运行 生成文件可在终端下载' : '选择文件后编辑运行') }}</span></Transition><span>{{ language }}</span><span>UTF-8</span><span>行 列 {{ cursor }}</span></footer>
     <Transition name="dialog">
-      <div v-if="confirming" class="mask" @click.self="closeConfirm"><div class="save-dialog" role="dialog" aria-modal="true" aria-labelledby="save-title" @keydown="onDialogKeydown"><el-icon><DocumentChecked /></el-icon><h2 id="save-title">保存到产物目录</h2><p>将覆盖智能体生成的原始文件</p><code>{{ sandbox.selectedPath }}</code><div class="dialog-actions"><button ref="cancelButton" class="tool-button" @click="closeConfirm">取消</button><button class="tool-button primary" @click="doSave">确认保存</button></div></div></div>
+      <div v-if="confirming" class="mask" @click.self="closeConfirm"><div class="save-dialog" role="dialog" aria-modal="true" aria-labelledby="save-title" @keydown="onDialogKeydown"><el-icon><DocumentChecked /></el-icon><h2 id="save-title">{{ editingDraft ? '保存到本次沙箱' : '保存到产物目录' }}</h2><p>{{ editingDraft ? '案例代码以本页草稿打开，保存只在本页生效，不写入会话产物' : '将覆盖智能体生成的原始文件' }}</p><code>{{ sandbox.selectedPath }}</code><div class="dialog-actions"><button ref="cancelButton" class="tool-button" @click="closeConfirm">取消</button><button class="tool-button primary" @click="doSave">确认保存</button></div></div></div>
     </Transition>
   </section>
 </template>
@@ -115,8 +115,14 @@ const currentName = computed(() => sandbox.selectedPath.split('/').pop())
 const language = computed(() => isPython(sandbox.selectedPath) ? 'Python' : /\.[cm]?js$/i.test(sandbox.selectedPath) ? 'JavaScript' : /\.ts$/i.test(sandbox.selectedPath) ? 'TypeScript' : /\.json$/i.test(sandbox.selectedPath) ? 'JSON' : '文本')
 const unreadable = computed(() => sandbox.content != null && sandbox.content.content == null)
 const editable = computed(() => !!sandbox.content && sandbox.content.content != null && !sandbox.contentLoading && !sandbox.contentError)
+/** 当前打开的是交接过来的草稿（案例代码）—— 保存文案与真实产物要区分开 */
+const editingDraft = computed(() => !!sandbox.selectedPath && sandbox.draftContent(sandbox.selectedPath) != null)
+/** 这一趟进来是否带了交接代码（决定左侧说明与空态文案） */
+const hasDraft = computed(() => Object.keys(sandbox.drafts).length > 0)
 // Preserve real filenames and paths; never invent question assignments for unknown names.
-const solutionFiles = computed(() => files.value.filter(file => /\.py$/i.test(file.path) && !/(?:^|\/)(?:__[^/]*|conftest|test_[^/]*|[^/]*_test)\.py$/i.test(file.path)))
+// 草稿（交接过来的案例代码）不按扩展名筛：案例里传什么就让它出现在列表里，
+// 否则点「在沙箱上运行」进来会是一片空列表，像是没生效。
+const solutionFiles = computed(() => files.value.filter(file => sandbox.draftContent(file.path) != null || (/\.py$/i.test(file.path) && !/(?:^|\/)(?:__[^/]*|conftest|test_[^/]*|[^/]*_test)\.py$/i.test(file.path))))
 function questionNumber(file: ArtifactNode): number | undefined {
   const match = file.path.match(/(?:^|[\/_\-])(?:q|question|problem)[_\-]?(\d+)(?=$|[\/_.\-])/i) ?? file.path.match(/(?:问题|第)[_\-]?(\d+)(?:问|题)?/)
   return match ? Number(match[1]) : undefined
@@ -157,6 +163,10 @@ async function bind() {
   if (sandbox.sessionId !== tid) await sandbox.attach(props.problemId, tid)
   else await sandbox.refreshTree()
   if (generation !== lifecycle) return
+  /* 交接单带来的代码 —— 案例详情页「代码」里点「在沙箱上运行」时，那批文件不在会话
+     产物里（后端也不能新建文件），只能挂成页内草稿。必须在 attach 之后做：attach 会清
+     掉上一次交接的草稿。 */
+  if (handoff.value?.files?.length) sandbox.adoptDrafts(handoff.value.files)
   if (sandbox.selectedPath) {
     const node = files.value.find(file => file.path === sandbox.selectedPath)
     if (node && !sandbox.content) await sandbox.openFile(node)
@@ -196,6 +206,9 @@ async function run() {
   try {
     const snapshot = await pythonSnapshot(files.value, path, code, async node => {
       if (signal.aborted) throw new Error('已取消运行')
+      /* 交接过来的草稿文件在后端不存在，先查本地那一份，别去发一个注定 404 的请求 */
+      const draft = sandbox.draftContent(node.path)
+      if (draft != null) return draft
       if (sandbox.isMock) return mockArtifactContent(node.path).content
       const bytes = await fetchArtifactBytes(AGENT_ID, session, node.path, signal)
       return /\.(py|csv|tsv|txt|json|ya?ml|md|js|ts)$/i.test(node.path) ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : bytes
@@ -236,7 +249,7 @@ function onDialogKeydown(event: KeyboardEvent) {
   if (!event.shiftKey && index === buttons.length - 1) { event.preventDefault(); buttons[0]?.focus() }
 }
 function revert() { sandbox.revertFile(); msg.value = '已恢复到打开文件时的内容' }
-async function doSave() { closeConfirm(); const ok = await sandbox.saveFile(); msg.value = ok ? '已保存回产物目录' : '保存失败 请检查连接后重试' }
+async function doSave() { closeConfirm(); const ok = await sandbox.saveFile(); msg.value = ok ? (sandbox.saveNote || '已保存回产物目录') : '保存失败 请检查连接后重试' }
 function allowLeave() { if (sandbox.saving) return false; return !sandbox.dirty || window.confirm('当前文件有未保存的修改 确定离开并放弃修改吗') }
 onBeforeRouteLeave(allowLeave)
 onBeforeRouteUpdate(allowLeave)
