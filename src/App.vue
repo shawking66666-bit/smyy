@@ -27,6 +27,9 @@
       </div>
     </header>
 
+    <!-- 手机提示：沙箱是三栏并排的代码台，手机上只能浏览，先说清再让他用 -->
+    <p class="mobile-tip">代码编辑与运行是按大屏设计的，手机上只能浏览。建议在电脑上打开这一页。</p>
+
     <main class="app-body">
       <RouterView />
     </main>
@@ -150,10 +153,28 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
   }
 }
 
+/* 只在手机宽度下出现：桌面端不占版面、不打扰 */
+.mobile-tip {
+  display: none;
+}
+
 .app-body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+@media (max-width: 820px) {
+  .mobile-tip {
+    display: block;
+    margin: 0;
+    padding: 8px 14px;
+    background: var(--c-warn-soft, #fdf6e9);
+    border-bottom: 1px solid var(--c-warn-line, #f0dcc0);
+    color: var(--c-warn-ink, #8a6313);
+    font-size: 12px;
+    line-height: 1.6;
+  }
 }
 
 @media (max-width: 600px) {

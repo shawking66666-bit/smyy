@@ -199,8 +199,8 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
           <div class="legend"><span><i style="background:#e0a04a"></i>因规则切换改变命运的组合数</span></div>
         </div>
         <div class="interact-hint">
-          <b>▶ 真交互</b>
-          <span>点「▶ 切换合并规则」按钮：柱高在"名次法"与"占比法"两种解读之间<b>实时 morph 过渡</b>（不是悬停）；右侧案例 pills 可点选切换不同争议案例。</span>
+          <b>▶ 操作说明</b>
+          <span>点「▶ 切换合并规则」按钮：柱高在"名次法"与"占比法"两种解读之间<b>实时 morph 过渡</b>；右侧案例 pills 可点选切换不同争议案例。</span>
         </div>
         <div class="ctl" style="display:flex;gap:10px;align-items:center;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px;flex-wrap:wrap">
           <button class="pill" id="btnRule" style="border-color:var(--teal-d);color:var(--teal-d)">▶ 切换到占比法</button>
@@ -359,7 +359,7 @@ const CASES=[
 ];
 function panel(id,W,H){clear(id);const svg=el("svg",{viewBox:"0 0 "+W+" "+H,preserveAspectRatio:"xMidYMid meet"});svg.appendChild(el("rect",{x:0,y:0,width:W,height:H,rx:10,fill:"#0b2e36"}));document.getElementById(id).appendChild(svg);return svg;}
 
-/* ===== 真正的动效工具（非悬停）：绘制动画 + 交互 ===== */
+/* ===== 绘制动画工具 ===== */
 function easeOutCubic(p){return 1-Math.pow(1-p,3);}
 function isReduce(){return document.body.classList.contains("reduce");}
 function _af(stagger,dur,i,fn){

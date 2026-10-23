@@ -176,7 +176,7 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
         </div>
       </div>
         <div class="interact-hint">
-          <b>▶ 真交互</b>
+          <b>▶ 操作说明</b>
           <span>点「🎲 随机采样一组票数」：每次从各组合可行区间内随机取一个票数，动画标出采样点并判定能否复现淘汰——反复点会看到“多种票数都能得到同一淘汰结果”（逆问题多解）。区间条进入时从左侧生长。</span>
         </div>
         <div class="ctl" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px">
@@ -213,8 +213,8 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
           <div class="legend"><span><i style="background:#12a594"></i>每次试验的一致性比例</span></div>
         </div>
         <div class="interact-hint">
-          <b>▶ 真交互</b>
-          <span>点击「重跑模拟」按钮重新采样：直方图每条实时从基线生长，均值与分布随之变化（真实按钮操作，非悬停）。</span>
+          <b>▶ 操作说明</b>
+          <span>点击「重跑模拟」按钮重新采样：直方图每条实时从基线生长，均值与分布随之变化。</span>
         </div>
         <div class="ctl" style="display:flex;gap:10px;align-items:center;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px">
           <button class="pill on" id="btnRun" style="background:var(--teal-d);color:#fff;border-color:var(--teal-d)">重跑模拟</button>
@@ -233,7 +233,7 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
         <p class="small">论文里应明确区分“复现一致性（内部）”与"预测准确率（需真值）"，后者在真实赛题中也因票数保密而无法给出。</p>
         <div class="card" style="margin-top:10px;background:#fafdfd;border:1px solid var(--line2);padding:10px 14px">
           <h3>获奖论文通常怎么做 <em>思路参考</em></h3>
-          <p>多数获奖论文会先对数据做一轮统计扫描：计算每个类别的平均带宽、平均间隔、平均使用次数、时频占用面积（bw × τ × n），然后用这些统计量指导消解算法的参数选择——例如带宽特别宽的装备应优先尝试频移，而间隔特别密的装备可能更适合时移。</p>
+          <p>多数获奖论文会先把每周的淘汰约束写成不等式组（合并规则 + 实际淘汰结果），求解每位组合的票数可行区间；再在区间内做蒙特卡洛采样，用「复现淘汰的比例」作为一致性度量，并逐周汇报而非只给全局均值。区间宽、一致性低的周次会被单独标注为高不确定周，进入问题二的重点复盘。</p>
           <span class="approach-tag">线性不等式组求可行集</span>
           <span class="approach-tag">蒙特卡洛采样一致性</span>
         </div>
@@ -263,8 +263,8 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
           <div class="legend"><span><i style="background:#1e9fc4"></i>区间宽度 ΔV</span><span><i style="background:#b8543a"></i>宽=高不确定</span></div>
         </div>
         <div class="interact-hint">
-          <b>▶ 真交互</b>
-          <span>拖动「淘汰边缘阈值」滑块：高于阈值的组合实时标红（高不确定区），下方即时显示高不确定组合数；这是贯穿全演示的"实时重着色"操作，不是悬停提示。</span>
+          <b>▶ 操作说明</b>
+          <span>拖动「淘汰边缘阈值」滑块：高于阈值的组合实时标红（高不确定区），下方即时显示高不确定组合数，图表随阈值实时重着色。</span>
         </div>
         <div class="ctl">
           <button id="btnUncPlay" class="btn">▶ 自动扫描阈值</button>
@@ -378,7 +378,7 @@ const WEEK=genWeek(7);
 /* 暗色面板 */
 function panel(id,W,H){clear(id);const svg=el("svg",{viewBox:"0 0 "+W+" "+H,preserveAspectRatio:"xMidYMid meet"});svg.appendChild(el("rect",{x:0,y:0,width:W,height:H,rx:10,fill:"#0b2e36"}));document.getElementById(id).appendChild(svg);return svg;}
 
-/* ===== 真正的动效工具（非悬停）：绘制动画 + 交互 ===== */
+/* ===== 绘制动画工具 ===== */
 function easeOutCubic(p){return 1-Math.pow(1-p,3);}
 function isReduce(){return document.body.classList.contains("reduce");}
 function _af(stagger,dur,i,fn){
@@ -464,7 +464,7 @@ function animDots(nodes,opt){opt=opt||{};const st=opt.stagger||55,dur=opt.dur||4
     document.getElementById("feasNote").innerHTML="合成示意：被淘汰的组合（红）不一定区间最宽——它取决于是不是“刚好卡在淘汰线”。本批数据中共有 <b>"+wide+"</b> 个组合区间较宽（>1500），属于“票数拉锯”的可疑周；真实参赛时应逐周标出这类组合。";
     animH(hBars,{stagger:70});
 
-    // 真交互：多次随机采样，演示逆问题多解
+    // 多次随机采样，演示逆问题多解
     window._feas={geo:feasGeo,marksG,cnt:0,repro:0};
     const btnS=document.getElementById("btnSample");
     const stat=document.getElementById("sampleStat");

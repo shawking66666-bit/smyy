@@ -12,23 +12,44 @@
  *   改坏的活），完全可逆。
  *
  * 代价：45K CSS 会作为字符串进主 bundle。相对「样式互相污染」，这个代价划算。
+ *
+ * 手机端覆盖层（mobile.scss）跟着原型样式同进同出：它是原型的补充，
+ *   单独全局引入同样会碰到沙箱，而且会脱离「进站点才生效」这条边界。
  */
 
 import prototypeCss from './prototype.scss?inline'
+import mobileCss from './mobile.scss?inline'
 
 let styleEl: HTMLStyleElement | null = null
+let mobileEl: HTMLStyleElement | null = null
+
+/**
+ * ⚠ 2026-10-22 用户要求恢复：这里曾经在窄屏下给右栏 `#wrail` 加 `min` 类、
+ *   让它一进工作台就默认收起成 46px 的 tab 条。用户认定这改变了「进入工作台
+ *   的默认状态」，已按原样撤销 —— 右栏展开与否完全交回原型自己的 rail-min
+ *   切换（core.ts），本文件只管样式，不再插手默认状态。
+ */
 
 /** 挂载原型样式（幂等：重复调用只插一次） */
 export function mountPrototypeCss(): void {
-  if (styleEl) return
-  styleEl = document.createElement('style')
-  styleEl.setAttribute('data-smyy', 'prototype-css')
-  styleEl.textContent = prototypeCss
-  document.head.appendChild(styleEl)
+  if (!styleEl) {
+    styleEl = document.createElement('style')
+    styleEl.setAttribute('data-smyy', 'prototype-css')
+    styleEl.textContent = prototypeCss
+    document.head.appendChild(styleEl)
+  }
+  if (!mobileEl) {
+    mobileEl = document.createElement('style')
+    mobileEl.setAttribute('data-smyy', 'mobile-css')
+    mobileEl.textContent = mobileCss
+    document.head.appendChild(mobileEl)
+  }
 }
 
 /** 卸载原型样式，恢复其他模块的样式环境 */
 export function unmountPrototypeCss(): void {
   styleEl?.remove()
   styleEl = null
+  mobileEl?.remove()
+  mobileEl = null
 }
