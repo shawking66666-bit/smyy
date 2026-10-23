@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
+import { guardView, syncViewRoute, sandboxReady, gotoSandboxRun, gotoSandboxCode, gotoSandboxArtifacts, getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from './hooks'
 /* 外包案例库的读取口：hasPublishedCase 供首页卡片「可进入演示」角标，outsourcedCase 供
    详情页 renderDetailPanels，outsourcedCaseError 供详情页空态提示。core 是 ESM，裸标识符
    不会回落到 window，必须显式引入 —— 缺了就是 ReferenceError，并中断整条渲染链：
@@ -100,6 +100,80 @@ export let PROBLEMS = [
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 export let TYPES = ['全部','机理建模','优化决策','数据分析','组合优化','搜索仿真','评价预测'];
 export let YEARS = ['全部','2026'];
+
+/* ================= 案例库 → 首页题库（2026-10-22） =================
+   背景：上面这 11 条是写死的真题，首页轮播 / 筛选 / 全部赛题都直接读它。
+   案例管理改接后端库以后，**库才是事实来源**：库里新增的案例要出现在首页、
+   库里删掉的案例要从首页消失。原先只靠 hasPublishedCase 加一个角标，
+   于是「案例管理里删掉 p8」之后首页卡片纹丝不动 —— 用户看到的正是「删了还在」。
+
+   做法：把后端列表合成为 PROBLEMS 的形状（保留内置的封面 / 简介 / 浏览量等
+   静态资产，元数据以库为准），再重建筛选选项并重绘三块区域。
+   BASE_PROBLEMS 是原始快照：每次重载都从快照重建，连点两次也不会丢内置字段。 */
+export let BASE_PROBLEMS = PROBLEMS.map(function(p){ return Object.assign({}, p); });
+
+function caseLevelOf(category){
+  if(category==='国赛专科') return '高职';
+  if(category==='美赛MCM'||category==='美赛ICM') return '本科';
+  return '本科';
+}
+/** 标签不再是手填项：由 年份 + 赛别 + 题号 自动拼（与存量 '2026国赛C题' 同形）。 */
+function caseTagOf(c){
+  if(c.tag) return c.tag;
+  var prefix=c.category ? (c.category.indexOf('美赛')===0 ? '美赛' : (c.category.indexOf('国赛')===0 ? '国赛' : c.category)) : '';
+  return (c.year||'')+prefix+(c.problemCode? c.problemCode+'题' : '');
+}
+function rebuildTaxonomy(){
+  var cats=['全部'], types=['全部'], years=['全部'];
+  PROBLEMS.forEach(function(p){
+    if(p.cat && cats.indexOf(p.cat)<0) cats.push(p.cat);
+    if(p.type && types.indexOf(p.type)<0) types.push(p.type);
+    if(p.year && years.indexOf(p.year)<0) years.push(p.year);
+  });
+  years=['全部'].concat(years.slice(1).sort(function(a,b){ return String(b).localeCompare(String(a)); }));
+  CATS=cats; TYPES=types; YEARS=years;
+  if(state.cat!=='全部' && cats.indexOf(state.cat)<0) state.cat='全部';
+  if(state.type!=='全部' && types.indexOf(state.type)<0) state.type='全部';
+  if(state.year!=='全部' && years.indexOf(state.year)<0) state.year='全部';
+}
+/**
+ * 用后端案例列表重写首页题库。
+ * @param {Array} items 后端 /api/smyy/cases 的 items
+ * @returns {boolean} 是否接管成功（列表为空时保持内置题库，后端挂了仍能演示）
+ */
+export function applyCaseLibrary(items){
+  if(!Array.isArray(items) || !items.length) return false;
+  var builtin={};
+  BASE_PROBLEMS.forEach(function(p){ builtin[p.id]=p; });
+  var list=items.map(function(c){
+    var base=builtin[c.protoId]||{};
+    var tags=(base.tags && base.tags.length) ? base.tags : [c.category,c.problemType].filter(Boolean);
+    return Object.assign({}, base, {
+      id:c.protoId,
+      title:c.title||base.title||c.protoId,
+      tag:caseTagOf(c),
+      cat:c.category||base.cat||'',
+      year:c.year||base.year||'',
+      type:c.problemType||base.type||'',
+      level:base.level||caseLevelOf(c.category),
+      desc:c.summary||base.desc||'',
+      tags:tags,
+      views:base.views||0,
+      diff:base.diff||'',
+      team:base.team||'3 人',
+      pinned:!!c.pinned,
+      cover:base.cover||'chart',
+      coverImage:base.coverImage,
+      coverFallback:base.coverFallback,
+      demo:base.demo
+    });
+  });
+  PROBLEMS.length=0;
+  for(var i=0;i<list.length;i++) PROBLEMS.push(list[i]);
+  rebuildTaxonomy();
+  renderFilters(); renderCarousel(); renderGrid(); startCarousel();
+  return true;
+}
 
 /* 我的成果 */
 export let WORKS = [
@@ -211,7 +285,7 @@ export function pcardHTML(p){
     '<h3>'+esc(p.title)+'</h3>'+
     '<p>'+esc(p.desc)+'</p>'+
     '<div class="pfoot">'+
-      '<span>'+fmt(p.views)+' 次浏览</span>'+
+      '<span>'+(p.views?fmt(p.views)+' 次浏览':'新收录案例')+'</span>'+
       '<span class="go">查看<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>'+
     '</div>'+
   '</button>';
@@ -220,9 +294,16 @@ export function pcardHTML(p){
 export let CAR =[];
 export let carIdx =0, carPer=3, carMax=0, carStep=312, carTimer=null;
 var carOffset=0, carDotIdx=0;
+/**
+ * 轮播只放**置顶**案例（2026-10-22 用户定版）：未置顶的不进轮播，只落在下方
+ * 「全部赛题」网格里。一条都没置顶时整块收起 —— 与其留一条空轨道，不如让英雄区
+ * 干净地收在输入框上。
+ */
 export function renderCarousel(){
-  var demos=PROBLEMS.filter(function(p){return p.demo});
-  CAR=demos.concat(PROBLEMS.filter(function(p){return !p.demo}));
+  var pinned=PROBLEMS.filter(function(p){return p.pinned});
+  var box=document.querySelector('.hero-reco');
+  if(box) box.style.display=pinned.length?'':'none';
+  CAR=pinned;
   carMeasure();
   var tr=$('car-track');
   if(!tr) return;
@@ -414,12 +495,12 @@ export function renderGrid(){
   $('grid').innerHTML=list.map(function(p){
     return '<button class="gcard" onclick="openDetail(\''+p.id+'\')">'+
       '<div class="top">'+
-        '<span class="tag-c '+cls[p.cat]+'">'+esc(p.tag)+'</span>'+
-        '<span class="mtag">'+esc(p.level)+'</span>'+
+        '<span class="tag-c '+(cls[p.cat]||'')+'">'+esc(p.tag||'')+'</span>'+
+        (p.level?'<span class="mtag">'+esc(p.level)+'</span>':'')+
       '</div>'+
       '<h4>'+esc(p.title)+'</h4>'+
-      '<p>'+esc(p.desc)+'</p>'+
-      '<div class="mtags">'+p.tags.map(function(t){return '<span class="mtag">'+esc(t)+'</span>'}).join('')+'</div>'+
+      (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
+      '<div class="mtags">'+(p.tags||[]).map(function(t){return '<span class="mtag">'+esc(t)+'</span>'}).join('')+'</div>'+
     '</button>';
   }).join('');
 }
@@ -485,15 +566,18 @@ export function openDetail(id){
   var p=PROBLEMS.filter(function(x){return x.id===id})[0];
   if(!p) return;
   $('d-title').textContent=p.title;
-  $('d-meta').innerHTML=[
-    '<span>'+ICON.guide.replace('width="16" height="16"','width="14" height="14"')+esc(p.tag)+'</span>',
-    '<span>赛别：'+esc(p.cat)+'</span>',
-    '<span>年份：'+esc(p.year)+'</span>',
-    '<span>层次：'+esc(p.level)+'</span>',
-    '<span>难度：'+esc(p.diff)+'</span>',
-    '<span>建议队伍：'+esc(p.team)+'</span>',
-    '<span>'+fmt(p.views)+' 次浏览</span>'
-  ].join('');
+  /* 元数据按「有才显示」拼：新收录的案例没有难度 / 建议队伍 / 浏览量，
+     照旧全量拼会渲染出「难度：undefined」这种脏数据。 */
+  var dmeta=[
+    '<span>'+ICON.guide.replace('width="16" height="16"','width="14" height="14"')+esc(p.tag||'案例')+'</span>'
+  ];
+  if(p.cat) dmeta.push('<span>赛别：'+esc(p.cat)+'</span>');
+  if(p.year) dmeta.push('<span>年份：'+esc(p.year)+'</span>');
+  if(p.level) dmeta.push('<span>层次：'+esc(p.level)+'</span>');
+  if(p.diff) dmeta.push('<span>难度：'+esc(p.diff)+'</span>');
+  if(p.team) dmeta.push('<span>建议队伍：'+esc(p.team)+'</span>');
+  if(p.views) dmeta.push('<span>'+fmt(p.views)+' 次浏览</span>');
+  $('d-meta').innerHTML=dmeta.join('');
   renderDetailPanels(p);
   setDetailTab('guide');
   go('detail');
@@ -763,6 +847,11 @@ export let P1_BOOK =[
 /* 当前激活指导书 —— 进题时由 setAnimSet() 切换；renderDetailPanels 读它而非直接读 BOOK */
 export let BOOK_CUR = BOOK;
 
+/* 详情页「代码」面板这一次渲染出来的文件（{name,text}）。
+   为什么留一份：文件正文里全是引号和换行，塞不进 inline onclick ——
+   按钮只带下标，取正文走这张表（见 openCaseCodeSandbox）。 */
+export let CASE_CODE_FILES = [];
+
 export function renderDetailPanels(p){
   var managed=outsourcedCase(p.id);
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
@@ -797,9 +886,12 @@ export function renderDetailPanels(p){
     return;
   }
   if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson){
-    var sectionCard=function(title,content,kind){
+    var sectionCard=function(title,content,kind,codeIdx){
       if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
-      if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+title+'</h3><div class="grow"></div><button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button></div><div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
+      if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
+        '<button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button>'+
+        '<button class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="openCaseCodeSandbox(this)">在沙箱上运行</button></div>'+
+        '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
       var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(html)+'"></iframe>';};
       if(kind==='animation' && /^\s*<div class="case-animation-viewer"/.test(content)) return '<div class="card case-animation-card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3><div class="grow"></div><span class="file-state">分段演示</span></div><div class="card-b" style="padding:16px;background:#f6fbfb">'+content+'</div></div>';
       if(kind==='animation') return '<div class="card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3></div><div class="card-b">'+previewFrame(content)+'</div></div>';
@@ -827,7 +919,9 @@ export function renderDetailPanels(p){
     var multiCard=function(title,json,fallbackName,fallbackText,kind){
       var files=parseFiles(json,fallbackName,fallbackText);
       if(!files.length)return sectionCard(title,'',kind);
-      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+files.map(function(file,i){return sectionCard(file.name||title,file.text||'',kind);}).join('')+'</div></div>';
+      /* 代码面板这一批文件留一份给「在沙箱上运行」按钮按序号取正文 */
+      if(kind==='code') CASE_CODE_FILES=files;
+      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+files.map(function(file,i){return sectionCard(file.name||title,file.text||'',kind,i);}).join('')+'</div></div>';
     };
     $('panel-guide').innerHTML=renderGuideBook(p,managed,sectionCard);
     wireGuideBook();
@@ -1401,6 +1495,7 @@ export function renderCodePanel(){
       ICON.code+'<h3>建模主程序 main.py</h3><div class="grow"></div>'+
       '<button class="btn-ghost" onclick="toast(\'代码已复制到剪贴板\')">复制代码</button>'+
       '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .py</button>'+
+      '<button class="btn-ghost" data-code-idx="-1" onclick="openCaseCodeSandbox(this)">在沙箱上运行</button>'+
     '</div><div class="card-b" style="padding:0">'+
       '<div class="code-box">'+
         '<div class="code-top"><span class="f">main.py · Python 3.10</span><div class="grow"></div>'+
@@ -2596,7 +2691,8 @@ export function artBody(type){
     if(realCode) return realCode;
     return '<div class="card"><div class="card-h">'+ART.code.icon.replace('#fff','#1E9FC4')+'<h3>main.py</h3><div class="grow"></div>'+
         '<button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button>'+
-        '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载</button></div>'+
+        '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载</button>'+
+        '<button class="btn-ghost" data-qn="'+qi+'" onclick="openSandboxRun(this)">去实训平台运行</button></div>'+
       '<div class="card-b" style="padding:0"><div class="code-box">'+
         '<div class="code-top"><span class="f">main.py · Python 3.10 · 78 行</span><div class="grow"></div>'+
         '<button onclick="toast(\'代码已复制\')">复制</button><button onclick="runCode(this)">运行</button></div>'+
@@ -2814,16 +2910,78 @@ export function mountAnim(k) {
    注意：下面刻意不写内联处理器里的引号（让按钮从 data-* 读参数），
    因为这个 bridge 本身是模板字符串，写 \' 会被提前解成 ' 而生成出坏代码。 */
 
-/** 「进入沙箱运行」按钮 —— 这道题在沙箱里没有环境时返回空串，按钮不出现 */
-export function sandboxRunBtn(qn) {
-  if (!sandboxReady()) return ''
+/** 「去实训平台运行」按钮 —— 复现对话里代码出现后给的那条去沙箱的路。
+ *
+ *  为什么不在这里判沙箱环境：按需求这个入口必须稳定出现（用户看到代码就该看到它）；
+ *  真的没有环境时由 openSandboxRun 的原路给一句提示，比按钮时有时无好解释。 */
+export function sandboxRunBtn(qn, label) {
   var q = QUIZ[qn] || {}
-  return '<button class="abtn pri" onclick="openSandboxRun(' + qn + ')">进入沙箱运行（' + esc(q.codeName || 'main.py') + '）</button>'
+  return '<button class="abtn pri" data-qn="' + qn + '" onclick="openSandboxRun(this)">' +
+    esc(label || '去实训平台运行') + (label ? '' : '（' + esc(q.codeName || 'main.py') + '）') + '</button>'
 }
 
 /** inline onclick 的两个入口 —— 原型那套 HTML 只在 window 上找名字 */
-export function openSandboxRun(qn) { gotoSandboxRun(qn) }
+/** 「去实训平台运行」：切到沙箱。点过之后按钮文案改成「在沙箱上运行」，
+ *  这样从沙箱回到这条对话时，一眼看得出这份代码已经进过沙箱。 */
+export function openSandboxRun(el) {
+  var qn = -1
+  if (el && el.getAttribute) qn = Number(el.getAttribute('data-qn'))
+  else if (typeof el === 'number') qn = el
+  if (!(qn >= 0)) return
+  if (el && el.tagName === 'BUTTON' && el.textContent) el.textContent = '在沙箱上运行'
+  gotoSandboxRun(qn, codeFilesOf(qn))
+}
+
+/**
+ * 这一问的代码正文 —— 交给沙箱时一起带过去。
+ *
+ * 正常路径下沙箱能自己从会话产物里读到（同一个 caseId 同一个会话），
+ * 但「产物还没落盘 / 进沙箱时换了会话 / 只生成了没写盘」这几档需要兜底；
+ * 没有真实源码包时返回空数组，沙箱就只按 codeName 选中已有文件。
+ */
+function codeFilesOf(qn) {
+  var pkg = codeRealOf(qn)
+  if (!pkg || !pkg.mainText) return []
+  var main = pkg.mainName || 'main.py'
+  var out = [{ path: main, content: pkg.mainText }]
+  var files = pkg.files || []
+  for (var i = 0; i < files.length; i++) {
+    var f = files[i]
+    if (f && f.path && typeof f.content === 'string' && f.path !== main) out.push({ path: f.path, content: f.content })
+  }
+  return out
+}
 export function openSandboxArtifacts(sandboxId) { gotoSandboxArtifacts(sandboxId) }
+
+/**
+ * 案例详情页「代码」里的「在沙箱上运行」。
+ *
+ * 两种来源共用这一个入口：
+ *   data-code-idx >= 0  管理员录入的案例代码（CASE_CODE_FILES 里那一条）
+ *   data-code-idx = -1  内置样例的主程序（PY_CODE_CUR）
+ *
+ * 带**整批**文件过去、默认打开被点的那个：一问的代码常要 import 另一问的模块，
+ * 只带一个文件进沙箱等于让它半路 ENOENT。
+ */
+export function openCaseCodeSandbox(btn) {
+  var idx = -1
+  if (btn && btn.getAttribute) idx = Number(btn.getAttribute('data-code-idx'))
+  if (!(idx >= 0)) idx = -1
+  var files = [], target = ''
+  if (idx >= 0 && CASE_CODE_FILES[idx]) {
+    for (var i = 0; i < CASE_CODE_FILES.length; i++) {
+      var f = CASE_CODE_FILES[i]
+      if (f && typeof f.text === 'string' && f.text) {
+        files.push({ path: f.name || ('code' + (i + 1) + '.py'), content: f.text })
+      }
+    }
+    target = CASE_CODE_FILES[idx].name || ''
+  }
+  if (!files.length && PY_CODE_CUR) files = [{ path: 'main.py', content: PY_CODE_CUR }]
+  if (!files.length) { toast('这个案例还没有可运行的代码'); return }
+  if (!target) target = files[0].path
+  gotoSandboxCode({ files: files, codeName: target, label: '案例代码' })
+}
 
 /** 沙箱跑完的回执 → 一条对话消息：退出码 + 产物清单 + 回沙箱的入口 */
 export function pushSandboxResult(rcp) {
@@ -4412,7 +4570,8 @@ export function codeBoot(qi,model,cb){
       }else{
         pushMsg({who:'ai',html:'<h4>问题'+esc(analysisCnAt(qi))+'的代码已生成</h4>'+
           '<p>源码包来自解题代码智能体（按 <b>'+esc(model.name||'')+'</b> 生成的这一问），右侧「代码」抽屉里可以看全文、复制、下载。它<b>只生成不运行</b>。</p>'+
-          '<p class="next">下一步：把源码交给沙箱或本地环境去跑。</p>'},mkey());
+          '<p class="next">下一步：把源码交给沙箱或本地环境去跑。</p>'+
+          '<div class="run-acts">'+sandboxRunBtn(qi)+'</div>'},mkey());
       }
       finish();
     }
@@ -4445,7 +4604,8 @@ function codeRealBody(qn){
   var lines=String(pkg.mainText).split('\n').length;
   return '<div class="card"><div class="card-h">'+ART.code.icon.replace('#fff','#1E9FC4')+'<h3>'+esc(pkg.mainName||'main.py')+'</h3><div class="grow"></div>'+
       '<button class="btn-ghost" data-act="copy">复制</button>'+
-      '<button class="btn-ghost" data-act="download">下载</button></div>'+
+      '<button class="btn-ghost" data-act="download">下载</button>'+
+      '<button class="btn-ghost" data-act="sandbox" data-qn="'+qn+'">去实训平台运行</button></div>'+
     '<p class="src-note">这份源码由解题代码智能体按本题题面生成（模型：'+esc(pkg.model||'')+'），<b>只生成不运行</b> —— 页内不给模拟运行，要跑请交给沙箱或本地环境。</p>'+
     '<div class="card-b" style="padding:0"><div class="code-box">'+
       '<div class="code-top"><span class="f">'+esc(pkg.mainName||'main.py')+' · Python · '+lines+' 行</span></div>'+
@@ -4462,6 +4622,8 @@ export function wireRealCodeActions(){
   if(c) c.addEventListener('click',function(){ codeCopyText(); });
   var d=box.querySelector('[data-act="download"]');
   if(d) d.addEventListener('click',function(){ codeDownloadText(); });
+  var s=box.querySelector('[data-act="sandbox"]');
+  if(s) s.addEventListener('click',function(){ openSandboxRun(s); });
 }
 
 function codeCopyText(){
@@ -4761,17 +4923,19 @@ export function installPrototypeGlobals() {
     "setMiniTab": setMiniTab,
     "autoGrow": autoGrow,
     'openSandboxRun': openSandboxRun,
+    'sandboxRunBtn': sandboxRunBtn,
     'openSandboxArtifacts': openSandboxArtifacts,
+    'openCaseCodeSandbox': openCaseCodeSandbox,
     'attachStripRemove': attachStripRemove,
     'attachRerun': attachRerun,
     'pickProblem': pickProblem,
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 85 }
+  w.__smyyPrototype = { installed: true, count: 87 }
 }
 
-export const PROTOTYPE_FN_COUNT = 85
+export const PROTOTYPE_FN_COUNT = 87
 
 /* ── 对话区自由输入（非原型原码）─────────────────────────────────────────
 

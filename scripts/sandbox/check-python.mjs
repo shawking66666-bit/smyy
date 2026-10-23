@@ -13,7 +13,7 @@ try {
     const hash = createHash('sha256').update(await readFile(path.join(root, name))).digest('hex')
     if (hash !== metadata.hashes[name]) throw new Error(`Runtime integrity mismatch: ${name}`)
   }
-  for (const name of ['numpy', 'scipy', 'pandas', 'matplotlib', 'sympy']) if (!metadata.packages.includes(name)) throw new Error(`Missing required package ${name}`)
+  for (const name of ['numpy', 'scipy', 'pandas', 'matplotlib', 'sympy', 'swiglpk', 'optlang']) if (!metadata.packages.includes(name)) throw new Error(`Missing required package ${name}`)
   await stat(path.join(root, 'LICENSE'))
   console.log(`Bundled Python ${metadata.python} verified (${metadata.packages.length} packages)`)
 } catch (error) {

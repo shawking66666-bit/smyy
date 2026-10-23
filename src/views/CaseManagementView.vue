@@ -12,23 +12,30 @@
       </div>
     </div>
 
+    <div v-if="flash" class="notice ok">{{ flash }}</div>
     <div v-if="error" class="notice error">{{ error }}</div>
     <div v-if="!isAdmin" class="notice warn">当前账号没有 admin:access 权限，只能返回主站；提交、替换和删除需要管理员账号。</div>
 
     <div class="case-grid">
-      <article v-for="item in cases" :key="item.protoId" class="case-card">
+      <article v-for="item in cases" :key="item.protoId" class="case-card" :class="{ 'is-pinned': item.pinned }">
         <div class="case-card-top">
           <span class="case-id">{{ item.protoId }}</span>
-          <span class="status" :class="item.status.toLowerCase()">{{ statusText(item.status) }}</span>
+          <span class="card-flags">
+            <span v-if="item.pinned" class="pin-flag">置顶</span>
+            <span class="status" :class="item.status.toLowerCase()">{{ statusText(item.status) }}</span>
+          </span>
         </div>
         <h2>{{ item.title }}</h2>
-        <p class="meta">{{ item.tag || '未填写标签' }} · {{ item.category || '未填写赛别' }} · v{{ item.version }}</p>
+        <p class="meta">{{ metaLine(item) }}</p>
         <div class="section-chips">
           <span v-for="section in sectionList" :key="section.key" :class="{ empty: !sectionValue(item, section.key) }">
             {{ section.label }} {{ sectionValue(item, section.key) ? '已录入' : '空白' }}
           </span>
         </div>
         <div class="card-actions">
+          <button class="btn secondary" :disabled="pinBusy === item.protoId" @click="togglePin(item)">
+            {{ item.pinned ? '取消置顶' : '置顶到轮播' }}
+          </button>
           <button class="btn secondary" @click="openEdit(item)">编辑 / 替换</button>
           <button class="text-danger" @click="removeCase(item)">删除</button>
         </div>
@@ -45,57 +52,203 @@
           </div>
           <button type="button" class="close" @click="closeDialog">×</button>
         </div>
-        <div class="form-grid">
-          <label>题目编号<select v-model="form.protoId" :disabled="!!editing" @change="applyProblemMeta(form.protoId)"><option v-for="p in problems" :key="p.id" :value="p.id">{{ p.id }} · {{ p.title }}</option></select></label>
-          <label>案例名称<input v-model.trim="form.title" required maxlength="200" placeholder="例如：SEM 广告投放策略优化" /></label>
-          <label>标签<input v-model.trim="form.tag" maxlength="80" placeholder="2026国赛E题" /></label>
-          <label>赛别<input v-model.trim="form.category" maxlength="80" placeholder="国赛专科" /></label>
-        </div>
-        <div class="naming-tip">自动命名：<code>{{ previewName('guide') }}</code>、<code>{{ previewName('animation') }}</code>、<code>{{ previewName('code') }}</code>、<code>{{ previewName('result') }}</code>、<code>{{ previewName('replay') }}</code>。替换时版本号自动递增，不覆盖历史文件名。</div>
-        <div class="upload-section">
-          <div class="upload-section-head"><div><strong>实训指导书</strong><small>HTML / Markdown / TXT，上传后会在案例中按文档预览</small></div><span class="upload-state" :class="{ ready: sectionReady('guide') }">{{ sectionState('guide') }}</span></div>
-          <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'guide')">
-            <input type="file" multiple accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'guide')" />
-            <span class="upload-icon">↑</span><span class="upload-main">点击选择或拖入指导书文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
-          </label>
-          <div v-if="formFiles.guide.length" class="selected-file-list"><div v-for="(file, index) in formFiles.guide" :key="`${file.name}-${index}`" class="selected-file"><span>文件</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em><button type="button" @click="removeSectionFile('guide', index)">移除</button></div></div>
-        </div>
-        <div class="upload-section animation-upload">
-          <div class="upload-section-head"><div><strong>可视化演示</strong><small>每段上传一个独立 HTML，案例页会直接运行预览，不显示源码</small></div><button type="button" class="btn secondary" @click="addAnimationSegment">＋ 添加问题章节</button></div>
-          <div v-for="(segment, index) in animationSegments" :key="segment.id" class="animation-segment">
-            <div class="segment-head"><div class="segment-index">{{ String(index + 1).padStart(2, '0') }}</div><input v-model="segment.label" :aria-label="`第 ${index + 1} 段标题`" placeholder="全局分析 / 问题一" /><button v-if="animationSegments.length > 1" type="button" class="text-danger" @click="removeAnimationSegment(segment.id)">移除</button></div>
-            <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropAnimationFile($event, segment.id)">
-              <input type="file" accept=".html,.htm,text/html" @change="readAnimationFile($event, segment.id)" />
-              <span class="upload-icon">◇</span><span class="upload-main">{{ segment.fileName || '选择本段 HTML 文件' }}</span><span class="upload-sub">支持独立 HTML、内嵌 CSS / JavaScript</span>
+
+        <!-- 只有这块滚动：头部与底部按钮始终可见 -->
+        <div class="form-scroll">
+          <div class="form-grid">
+            <div class="field">
+              <span class="field-label">题目编号</span>
+              <div class="static-field" :class="{ muted: !editing }">{{ editing ? form.protoId : `自动分配 · ${nextProtoId}` }}</div>
+              <small class="hint">按案例库顺序生成，与数据库一一对应，无需手填</small>
+            </div>
+            <label class="field">
+              <span class="field-label">案例名称</span>
+              <input v-model.trim="form.title" required maxlength="200" placeholder="例如：SEM 广告投放策略优化" />
             </label>
+
+            <label class="field">
+              <span class="field-label">年份</span>
+              <input
+                v-model.trim="form.year"
+                maxlength="4"
+                inputmode="numeric"
+                placeholder="例如：2026"
+                :class="{ invalid: !!yearError }"
+                @blur="validateYear()"
+              />
+              <small v-if="yearError" class="err">{{ yearError }}</small>
+              <small v-else class="hint">{{ dicts.yearMin }}–{{ dicts.yearMax }}；最早为 {{ dicts.yearMin }} 年美赛，上限随当前年份自动更新</small>
+            </label>
+            <div class="field">
+              <span class="field-label">题号</span>
+              <SiteSelect v-model="form.problemCode" :options="dicts.problemCodes" placeholder="不选择题号" allow-empty empty-label="不选择题号" />
+              <small class="hint">选填，取自字典表 PROBLEM_CODE</small>
+            </div>
+
+            <div class="field">
+              <span class="field-label">赛别</span>
+              <div v-if="manual.category" class="manual-row">
+                <input
+                  v-model.trim="form.category"
+                  maxlength="80"
+                  placeholder="例如：国赛本科"
+                  :class="{ invalid: !!dictError.category }"
+                  @blur="validateDict('category')"
+                />
+                <button type="button" class="link-btn" @click="backToDict('category')">从选项选</button>
+              </div>
+              <SiteSelect
+                v-else
+                v-model="form.category"
+                :options="dicts.categories"
+                placeholder="选择赛别"
+                allow-custom
+                custom-label="手动输入赛别"
+                @custom="manual.category = true"
+              />
+              <small v-if="dictError.category" class="err">{{ dictError.category }}</small>
+              <small v-else class="hint">字典表 CATEGORY；手动输入的赛别也必须已在表中</small>
+            </div>
+            <div class="field">
+              <span class="field-label">题型</span>
+              <div v-if="manual.problemType" class="manual-row">
+                <input
+                  v-model.trim="form.problemType"
+                  maxlength="80"
+                  placeholder="例如：优化决策"
+                  :class="{ invalid: !!dictError.problemType }"
+                  @blur="validateDict('problemType')"
+                />
+                <button type="button" class="link-btn" @click="backToDict('problemType')">从选项选</button>
+              </div>
+              <SiteSelect
+                v-else
+                v-model="form.problemType"
+                :options="dicts.problemTypes"
+                placeholder="选择题型"
+                allow-custom
+                custom-label="手动输入题型"
+                @custom="manual.problemType = true"
+              />
+              <small v-if="dictError.problemType" class="err">{{ dictError.problemType }}</small>
+              <small v-else class="hint">字典表 PROBLEM_TYPE；手动输入的题型也必须已在表中</small>
+            </div>
           </div>
+
+          <div class="pin-row" :class="{ on: form.pinned }">
+            <button
+              type="button"
+              class="switch"
+              :class="{ on: form.pinned }"
+              role="switch"
+              :aria-checked="form.pinned"
+              aria-label="置顶到首页轮播"
+              @click="form.pinned = !form.pinned"
+            >
+              <i></i>
+            </button>
+            <div class="pin-text">
+              <b>置顶到首页轮播</b>
+              <small>{{ form.pinned ? '会出现在首页顶部轮播位，同时也留在「全部赛题」里' : '只在首页下方「全部赛题」展示，不进轮播' }}</small>
+            </div>
+          </div>
+
+          <div class="upload-section">
+            <div class="upload-section-head">
+              <div><strong>实训指导书</strong><small>HTML / Markdown / TXT，上传后会在案例中按文档预览</small></div>
+              <span class="upload-state" :class="{ ready: sectionReady('guide') }">{{ sectionState('guide') }}</span>
+            </div>
+            <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'guide')">
+              <input type="file" multiple accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'guide')" />
+              <span class="upload-icon">↑</span><span class="upload-main">点击选择或拖入指导书文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
+            </label>
+            <div v-if="formFiles.guide.length" class="selected-file-list">
+              <div v-for="(file, index) in formFiles.guide" :key="`${file.name}-${index}`" class="selected-file">
+                <span>文件</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                <button type="button" @click="removeSectionFile('guide', index)">移除</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="upload-section animation-upload">
+            <div class="upload-section-head">
+              <div><strong>可视化演示</strong><small>每段上传一个独立 HTML，案例页会直接运行预览，不显示源码</small></div>
+              <button type="button" class="btn secondary" @click="addAnimationSegment">＋ 添加问题章节</button>
+            </div>
+            <div v-for="(segment, index) in animationSegments" :key="segment.id" class="animation-segment">
+              <div class="segment-head">
+                <div class="segment-index">{{ String(index + 1).padStart(2, '0') }}</div>
+                <input v-model="segment.label" :aria-label="`第 ${index + 1} 段标题`" placeholder="全局分析 / 问题一" />
+                <button v-if="animationSegments.length > 1" type="button" class="text-danger" @click="removeAnimationSegment(segment.id)">移除</button>
+              </div>
+              <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropAnimationFile($event, segment.id)">
+                <input type="file" accept=".html,.htm,text/html" @change="readAnimationFile($event, segment.id)" />
+                <span class="upload-icon">◇</span><span class="upload-main">{{ segment.fileName || '选择本段 HTML 文件' }}</span><span class="upload-sub">支持独立 HTML、内嵌 CSS / JavaScript</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="upload-section">
+            <div class="upload-section-head">
+              <div><strong>代码</strong><small>PY / TXT / R / M / JS / TS，案例页按代码编辑器样式展示</small></div>
+              <span class="upload-state" :class="{ ready: sectionReady('code') }">{{ sectionState('code') }}</span>
+            </div>
+            <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'code')">
+              <input type="file" multiple accept=".py,.txt,.r,.m,.js,.ts,text/plain" @change="readSectionFiles($event, 'code')" />
+              <span class="upload-icon">&lt;/&gt;</span><span class="upload-main">点击选择或拖入代码文件</span><span class="upload-sub">支持同时选择多个代码文件，提交后按文件分别展示</span>
+            </label>
+            <div v-if="formFiles.code.length" class="selected-file-list">
+              <div v-for="(file, index) in formFiles.code" :key="`${file.name}-${index}`" class="selected-file">
+                <span>代码</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                <button type="button" @click="removeSectionFile('code', index)">移除</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="upload-section">
+            <div class="upload-section-head">
+              <div><strong>成果</strong><small>HTML / Markdown / TXT，HTML 会在案例中直接预览</small></div>
+              <span class="upload-state" :class="{ ready: sectionReady('result') }">{{ sectionState('result') }}</span>
+            </div>
+            <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'result')">
+              <input type="file" multiple accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'result')" />
+              <span class="upload-icon">▤</span><span class="upload-main">点击选择或拖入成果文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
+            </label>
+            <div v-if="formFiles.result.length" class="selected-file-list">
+              <div v-for="(file, index) in formFiles.result" :key="`${file.name}-${index}`" class="selected-file">
+                <span>成果</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                <button type="button" @click="removeSectionFile('result', index)">移除</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="upload-section">
+            <div class="upload-section-head">
+              <div><strong>复现</strong><small>单个 HTML，案例页「在平台复现一遍」会全屏运行该交互演示</small></div>
+              <span class="upload-state" :class="{ ready: sectionReady('replay') }">{{ sectionState('replay') }}</span>
+            </div>
+            <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'replay')">
+              <input type="file" accept=".html,.htm,text/html" @change="readSectionFiles($event, 'replay')" />
+              <span class="upload-icon">⟳</span><span class="upload-main">点击选择或拖入复现 HTML</span><span class="upload-sub">支持独立 HTML、内嵌 CSS / JavaScript 的完整交互复现页</span>
+            </label>
+            <div v-if="formFiles.replay.length" class="selected-file-list">
+              <div v-for="(file, index) in formFiles.replay" :key="`${file.name}-${index}`" class="selected-file">
+                <span>复现</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                <button type="button" @click="removeSectionFile('replay', index)">移除</button>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="formError" class="notice error form-error">{{ formError }}</div>
         </div>
-        <div class="upload-section">
-          <div class="upload-section-head"><div><strong>代码</strong><small>PY / TXT / R / M / JS / TS，案例页按代码编辑器样式展示</small></div><span class="upload-state" :class="{ ready: sectionReady('code') }">{{ sectionState('code') }}</span></div>
-          <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'code')">
-            <input type="file" multiple accept=".py,.txt,.r,.m,.js,.ts,text/plain" @change="readSectionFiles($event, 'code')" />
-            <span class="upload-icon">&lt;/&gt;</span><span class="upload-main">点击选择或拖入代码文件</span><span class="upload-sub">支持同时选择多个代码文件，提交后按文件分别展示</span>
-          </label>
-          <div v-if="formFiles.code.length" class="selected-file-list"><div v-for="(file, index) in formFiles.code" :key="`${file.name}-${index}`" class="selected-file"><span>代码</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em><button type="button" @click="removeSectionFile('code', index)">移除</button></div></div>
+
+        <!-- 冻结在弹窗底部：滚到哪都能点保存 -->
+        <div class="form-actions">
+          <span class="form-tip">{{ editing ? '编辑时未重新上传的板块会保留库里原文件' : '五个板块都至少上传 1 个文件后才能创建案例' }}</span>
+          <div class="grow"></div>
+          <button type="button" class="btn secondary" @click="closeDialog">取消</button>
+          <button class="btn primary" :disabled="saving">{{ saving ? '保存中…' : '保存案例' }}</button>
         </div>
-        <div class="upload-section">
-          <div class="upload-section-head"><div><strong>成果</strong><small>HTML / Markdown / TXT，HTML 会在案例中直接预览</small></div><span class="upload-state" :class="{ ready: sectionReady('result') }">{{ sectionState('result') }}</span></div>
-          <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'result')">
-            <input type="file" multiple accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'result')" />
-            <span class="upload-icon">▤</span><span class="upload-main">点击选择或拖入成果文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
-          </label>
-          <div v-if="formFiles.result.length" class="selected-file-list"><div v-for="(file, index) in formFiles.result" :key="`${file.name}-${index}`" class="selected-file"><span>成果</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em><button type="button" @click="removeSectionFile('result', index)">移除</button></div></div>
-        </div>
-        <div class="upload-section">
-          <div class="upload-section-head"><div><strong>复现</strong><small>单个 HTML，案例页「在平台复现一遍」会全屏运行该交互演示</small></div><span class="upload-state" :class="{ ready: sectionReady('replay') }">{{ sectionState('replay') }}</span></div>
-          <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'replay')">
-            <input type="file" accept=".html,.htm,text/html" @change="readSectionFiles($event, 'replay')" />
-            <span class="upload-icon">⟳</span><span class="upload-main">点击选择或拖入复现 HTML</span><span class="upload-sub">支持独立 HTML、内嵌 CSS / JavaScript 的完整交互复现页</span>
-          </label>
-          <div v-if="formFiles.replay.length" class="selected-file-list"><div v-for="(file, index) in formFiles.replay" :key="`${file.name}-${index}`" class="selected-file"><span>复现</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em><button type="button" @click="removeSectionFile('replay', index)">移除</button></div></div>
-        </div>
-        <div v-if="formError" class="notice error">{{ formError }}</div>
-        <div class="form-actions"><button type="button" class="btn secondary" @click="closeDialog">取消</button><button class="btn primary" :disabled="saving">{{ saving ? '保存中…' : '保存案例' }}</button></div>
       </form>
     </div>
   </div>
@@ -104,11 +257,17 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+
+import SiteSelect from '@/components/common/SiteSelect.vue'
+import { outsourcedCaseApi, type CaseDicts, type CaseSection, type OutsourcedCase } from '@/api/outsourcedCases'
+import {
+  loadCaseDicts,
+  loadOutsourcedCases,
+  outsourcedCaseState,
+  reloadOutsourcedCases,
+} from '@/stores/outsourcedCases'
 import { useUserStore } from '@/stores/user'
-import { outsourcedCaseApi, type CaseSection, type OutsourcedCase } from '@/api/outsourcedCases'
-import { outsourcedCaseState, loadOutsourcedCases, reloadOutsourcedCases } from '@/stores/outsourcedCases'
 import { type AnimationSegmentSeed } from '@/data/outsourcedCaseSeeds'
-import { PROBLEMS } from '@/legacy/prototype/core'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -116,11 +275,23 @@ const state = outsourcedCaseState()
 const cases = computed(() => state.cases.value)
 const loading = computed(() => state.loading.value)
 const error = computed(() => state.error.value)
-const isAdmin = computed(() => userStore.user?.permissions?.includes('admin:access') || userStore.user?.role?.toLowerCase().includes('admin') || false)
-onMounted(() => {
-  if (!isAdmin.value) void router.replace({ name: 'home' })
-})
-const problems = PROBLEMS.map((p) => ({ id: p.id, title: p.title }))
+const isAdmin = computed(
+  () =>
+    userStore.user?.permissions?.includes('admin:access') ||
+    userStore.user?.role?.toLowerCase().includes('admin') ||
+    false,
+)
+
+/** 后端字典没取到时的兜底：与 smyy_case_dict 的初始值一致，保证表单可用 */
+const FALLBACK_DICTS: CaseDicts = {
+  categories: ['国赛本科', '国赛专科', '美赛MCM', '美赛ICM'],
+  problemTypes: ['机理建模', '优化决策', '数据分析', '组合优化', '搜索仿真', '评价预测'],
+  problemCodes: ['A', 'B', 'C', 'D', 'E', 'F'],
+  yearMin: 1985,
+  yearMax: new Date().getFullYear(),
+}
+const dicts = reactive<CaseDicts>({ ...FALLBACK_DICTS })
+
 const sectionList: { key: CaseSection; label: string }[] = [
   { key: 'guide', label: '实训指导书' },
   { key: 'animation', label: '可视化演示' },
@@ -128,34 +299,98 @@ const sectionList: { key: CaseSection; label: string }[] = [
   { key: 'result', label: '成果' },
   { key: 'replay', label: '复现' },
 ]
+
 const dialogOpen = ref(false)
 const editing = ref<OutsourcedCase | null>(null)
 const saving = ref(false)
 const formError = ref('')
+const flash = ref('')
+const pinBusy = ref('')
+const yearError = ref('')
+const dictError = reactive({ category: '', problemType: '' })
+const manual = reactive({ category: false, problemType: false })
+
 type UploadFile = { name: string; text: string; size: number }
 type UploadSection = Exclude<CaseSection, 'animation'>
-const form = reactive({ protoId: 'p1', title: '', tag: '', category: '', sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string> })
+
+const form = reactive({
+  protoId: 'auto',
+  title: '',
+  year: String(FALLBACK_DICTS.yearMax),
+  category: '',
+  problemType: '',
+  problemCode: '',
+  pinned: false,
+  sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
+})
 const formFiles = reactive<Record<UploadSection, UploadFile[]>>({ guide: [], code: [], result: [], replay: [] })
 /** 各板块数据库原值（打开编辑时记录），移除本次选择后回落到此，避免误清空已存内容 */
 const originalSections = reactive<Record<UploadSection, string>>({ guide: '', code: '', result: '', replay: '' })
 /** 各板块数据库是否已有内容，用于状态标签区分「已上传」与「已准备」 */
 const stored = reactive<Record<UploadSection, boolean>>({ guide: false, code: false, result: false, replay: false })
-const animationSegments = ref<(AnimationSegmentSeed & { id: number })[]>([{ id: 1, key: 'global', label: '全局分析', fileName: '', html: '' }])
+const animationSegments = ref<(AnimationSegmentSeed & { id: number })[]>([
+  { id: 1, key: 'global', label: '全局分析', fileName: '', html: '' },
+])
 let nextSegmentId = 2
+
+/** 新建时后端分配的编号（取现有最大数字 + 1，仅用于展示与文件命名） */
+const nextProtoId = computed(() => {
+  let max = 0
+  for (const item of cases.value) {
+    const matched = /^p(\d+)$/.exec(item.protoId)
+    if (matched) max = Math.max(max, Number(matched[1]))
+  }
+  return `p${max + 1}`
+})
+
+function flashFor(message: string) {
+  flash.value = message
+  window.setTimeout(() => {
+    if (flash.value === message) flash.value = ''
+  }, 3200)
+}
+
+async function loadDicts() {
+  const remote = await loadCaseDicts()
+  if (!remote) return
+  dicts.categories = remote.categories?.length ? remote.categories : dicts.categories
+  dicts.problemTypes = remote.problemTypes?.length ? remote.problemTypes : dicts.problemTypes
+  dicts.problemCodes = remote.problemCodes?.length ? remote.problemCodes : dicts.problemCodes
+  dicts.yearMin = remote.yearMin || dicts.yearMin
+  dicts.yearMax = remote.yearMax || dicts.yearMax
+  // 编辑态下重新判定「是否只能手动输入」：后端字典到位后，标准值应落回下拉
+  if (editing.value) {
+    manual.category = !!form.category && !dicts.categories.includes(form.category)
+    manual.problemType = !!form.problemType && !dicts.problemTypes.includes(form.problemType)
+  }
+}
+
+onMounted(async () => {
+  if (!isAdmin.value) {
+    void router.replace({ name: 'home' })
+    return
+  }
+  await Promise.all([loadOutsourcedCases(true), loadDicts()])
+})
 
 function resetForm(item?: OutsourcedCase) {
   animationSegments.value = [{ id: 1, key: 'global', label: '全局分析', fileName: '', html: '' }]
   nextSegmentId = 2
 
   editing.value = item || null
-  form.protoId = item?.protoId || 'p1'
-  if (item) {
-    form.title = item.title
-    form.tag = item.tag || ''
-    form.category = item.category || ''
-  } else {
-    applyProblemMeta(form.protoId)
-  }
+  form.protoId = item?.protoId || 'auto'
+  form.title = item?.title || ''
+  form.year = item?.year || String(dicts.yearMax)
+  form.category = item?.category || ''
+  form.problemType = item?.problemType || ''
+  form.problemCode = item?.problemCode || ''
+  form.pinned = item ? !!item.pinned : false
+  manual.category = !!item?.category && !dicts.categories.includes(item.category)
+  manual.problemType = !!item?.problemType && !dicts.problemTypes.includes(item.problemType)
+  yearError.value = ''
+  dictError.category = ''
+  dictError.problemType = ''
+
   form.sections.guide = item?.guideHtml || ''
   form.sections.animation = item?.animationHtml || ''
   form.sections.code = item?.codeText || ''
@@ -176,25 +411,72 @@ function resetForm(item?: OutsourcedCase) {
   restoreFiles(formFiles.guide, item?.guideFilesJson, item?.guideFileName, item?.guideHtml)
   restoreFiles(formFiles.code, item?.codeFilesJson, item?.codeFileName, item?.codeText)
   restoreFiles(formFiles.result, item?.resultFilesJson, item?.resultFileName, item?.resultHtml)
-  // 复现板块库里只存单个 HTML 文本（replayHtml），无独立文件名/列表字段，重建一个文件对象用于显示已上传文件名
-  if (item?.replayHtml) formFiles.replay = [{ name: 'replay.html', text: item.replayHtml, size: item.replayHtml.length }]
+  // 复现板块库里只存单个 HTML 文本（replayHtml），无独立列表字段，重建一个文件对象用于显示已上传文件名
+  if (item?.replayHtml) {
+    formFiles.replay = [{ name: item.replayFileName?.split('/').pop() || 'replay.html', text: item.replayHtml, size: item.replayHtml.length }]
+  }
   if (item?.animationSegmentsJson) {
     try {
       const parsed = JSON.parse(item.animationSegmentsJson) as AnimationSegmentSeed[]
       animationSegments.value = parsed.map((segment) => ({ ...segment, id: nextSegmentId++ }))
       form.sections.animation = animationSegments.value[0]?.html || form.sections.animation
     } catch {
-      animationSegments.value = [{ id: 1, key: 'global', label: '全局分析', fileName: item.animationFileName || '', html: form.sections.animation }]
+      animationSegments.value = [
+        { id: 1, key: 'global', label: '全局分析', fileName: item.animationFileName || '', html: form.sections.animation },
+      ]
       nextSegmentId = 2
     }
   } else if (form.sections.animation) {
-    animationSegments.value = [{ id: 1, key: 'global', label: '全局分析', fileName: item?.animationFileName || '', html: form.sections.animation }]
+    animationSegments.value = [
+      { id: 1, key: 'global', label: '全局分析', fileName: item?.animationFileName || '', html: form.sections.animation },
+    ]
     nextSegmentId = 2
   }
   formError.value = ''
 }
 
-function makeSegmentKey(label: string, index: number) {
+function backToDict(kind: 'category' | 'problemType') {
+  manual[kind] = false
+  dictError[kind] = ''
+}
+
+function validateYear(): boolean {
+  const value = form.year.trim()
+  if (!value) {
+    yearError.value = '年份必填，例如 2026'
+    return false
+  }
+  if (!/^\d{4}$/.test(value)) {
+    yearError.value = '年份必须是 4 位数字，例如 2026'
+    return false
+  }
+  const year = Number(value)
+  if (year < dicts.yearMin || year > dicts.yearMax) {
+    yearError.value = `年份必须在 ${dicts.yearMin} 至 ${dicts.yearMax} 之间（美赛最早 ${dicts.yearMin} 年，最晚不能超过今年），请重新输入`
+    return false
+  }
+  yearError.value = ''
+  return true
+}
+
+function validateDict(kind: 'category' | 'problemType'): boolean {
+  const label = kind === 'category' ? '赛别' : '题型'
+  const value = (kind === 'category' ? form.category : form.problemType).trim()
+  const list = kind === 'category' ? dicts.categories : dicts.problemTypes
+  const dictType = kind === 'category' ? 'CATEGORY' : 'PROBLEM_TYPE'
+  if (!value) {
+    dictError[kind] = `${label}必填，请从选项中选择或手动输入`
+    return false
+  }
+  if (!list.includes(value)) {
+    dictError[kind] = `${label}「${value}」不在字典表内，请从选项中选择，或先在 smyy_case_dict 增加 dict_type=${dictType} 的条目`
+    return false
+  }
+  dictError[kind] = ''
+  return true
+}
+
+function makeSegmentKey(index: number) {
   if (index === 0) return 'global'
   return `problem${index}`
 }
@@ -205,7 +487,13 @@ function syncAnimationSection() {
 
 function addAnimationSegment() {
   const index = animationSegments.value.length
-  animationSegments.value.push({ id: nextSegmentId++, key: makeSegmentKey('', index), label: `问题${toChineseNumber(index)}`, fileName: '', html: '' })
+  animationSegments.value.push({
+    id: nextSegmentId++,
+    key: makeSegmentKey(index),
+    label: `问题${toChineseNumber(index)}`,
+    fileName: '',
+    html: '',
+  })
 }
 
 function removeAnimationSegment(id: number) {
@@ -226,18 +514,12 @@ async function readTextFile(event: Event): Promise<UploadFile | null> {
   return { name: file.name, text, size: file.size }
 }
 
-function applyProblemMeta(protoId: string, preserveContent = false) {
-  const problem = problems.find((item) => item.id === protoId)
-  if (!problem) return
-  if (!preserveContent || !editing.value) {
-    form.title = problem.title
-    const source = PROBLEMS.find((item) => item.id === protoId) as { tag?: string; cat?: string } | undefined
-    form.tag = source?.tag || ''
-    form.category = source?.cat || ''
-  }
-}
-
-function restoreFiles(target: UploadFile[], json: string | null | undefined, fallbackName: string | null | undefined, fallbackText: string | null | undefined) {
+function restoreFiles(
+  target: UploadFile[],
+  json: string | null | undefined,
+  fallbackName: string | null | undefined,
+  fallbackText: string | null | undefined,
+) {
   if (json) {
     try {
       const parsed = JSON.parse(json) as UploadFile[]
@@ -250,6 +532,13 @@ function restoreFiles(target: UploadFile[], json: string | null | undefined, fal
 }
 
 async function applySectionFiles(files: UploadFile[], section: UploadSection) {
+  // 复现只认单个 HTML：多选/多拖时只取第一个，避免库里出现半截数据
+  if (section === 'replay') {
+    if (!files.length) return
+    formFiles.replay = [files[0]]
+    form.sections.replay = files[0].text
+    return
+  }
   formFiles[section].push(...files)
   form.sections[section] = formFiles[section][0]?.text || ''
 }
@@ -259,7 +548,10 @@ async function readSectionFiles(event: Event, section: UploadSection) {
     const input = event.target as HTMLInputElement
     const selected = Array.from(input.files || [])
     input.value = ''
-    await applySectionFiles(await Promise.all(selected.map(async (file) => ({ name: file.name, text: await file.text(), size: file.size }))), section)
+    await applySectionFiles(
+      await Promise.all(selected.map(async (file) => ({ name: file.name, text: await file.text(), size: file.size }))),
+      section,
+    )
   } catch (e) {
     formError.value = e instanceof Error ? e.message : '文件读取失败'
   }
@@ -268,7 +560,10 @@ async function readSectionFiles(event: Event, section: UploadSection) {
 async function dropSectionFiles(event: DragEvent, section: UploadSection) {
   const selected = Array.from(event.dataTransfer?.files || [])
   try {
-    await applySectionFiles(await Promise.all(selected.map(async (file) => ({ name: file.name, text: await file.text(), size: file.size }))), section)
+    await applySectionFiles(
+      await Promise.all(selected.map(async (file) => ({ name: file.name, text: await file.text(), size: file.size }))),
+      section,
+    )
   } catch (e) {
     formError.value = e instanceof Error ? e.message : '文件读取失败'
   }
@@ -305,48 +600,217 @@ function removeSectionFile(section: UploadSection, index: number) {
   formFiles[section].splice(index, 1)
   form.sections[section] = formFiles[section][0]?.text || originalSections[section]
 }
+
 function formatBytes(size: number) {
   return size < 1024 ? `${size} B` : `${(size / 1024).toFixed(1)} KB`
 }
-function openNew() { resetForm(); applyProblemMeta(form.protoId); dialogOpen.value = true }
-function openEdit(item: OutsourcedCase) { resetForm(item); dialogOpen.value = true }
-function closeDialog() { if (!saving.value) dialogOpen.value = false }
-function goHome() { void router.push('/') }
-function sectionValue(item: OutsourcedCase, section: CaseSection) { return section === 'guide' ? item.guideHtml : section === 'animation' ? item.animationHtml : section === 'code' ? item.codeText : section === 'result' ? item.resultHtml : section === 'replay' ? item.replayHtml : null }
-function statusText(status: string) { return status === 'PUBLISHED' ? '已发布' : status === 'BLANK' ? '空白' : '草稿' }
+
+function openNew() {
+  resetForm()
+  dialogOpen.value = true
+}
+
+function openEdit(item: OutsourcedCase) {
+  resetForm(item)
+  dialogOpen.value = true
+}
+
+function closeDialog() {
+  if (!saving.value) dialogOpen.value = false
+}
+
+function goHome() {
+  void router.push('/')
+}
+
+function metaLine(item: OutsourcedCase) {
+  const bits = [
+    item.year,
+    item.category,
+    item.problemType,
+    item.problemCode ? `题号 ${item.problemCode}` : '',
+  ].filter(Boolean)
+  return `${bits.length ? bits.join(' · ') : '元数据未填写'} · v${item.version}`
+}
+
+function sectionValue(item: OutsourcedCase, section: CaseSection) {
+  return section === 'guide'
+    ? item.guideHtml
+    : section === 'animation'
+      ? item.animationHtml
+      : section === 'code'
+        ? item.codeText
+        : section === 'result'
+          ? item.resultHtml
+          : item.replayHtml
+}
+
+function statusText(status: string) {
+  return status === 'PUBLISHED' ? '已发布' : status === 'BLANK' ? '空白' : '草稿'
+}
+
 /** 板块上传状态：本次新选文件→已准备；数据库已有内容→已上传；都没有→待上传 */
 function sectionState(section: UploadSection): string {
   if (formFiles[section].length) return '已准备'
   if (stored[section]) return '已上传'
   return '待上传'
 }
+
 function sectionReady(section: UploadSection): boolean {
   return formFiles[section].length > 0 || stored[section]
 }
-function slugPreview() { return form.title.trim().toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'case' }
-function previewName(section: CaseSection) { return `${form.protoId}_${slugPreview()}_${section}_v${(editing.value?.version || 0) + 1}.${section === 'code' ? 'py' : 'html'}` }
+
+/** 新建案例的完整性闸门：五个板块都要有内容（对应后端 requireAllSections） */
+function missingSections(): string[] {
+  const missing: string[] = []
+  if (!formFiles.guide.length && !stored.guide) missing.push('实训指导书')
+  if (!animationSegments.value.some((segment) => (segment.html || '').trim())) missing.push('可视化演示')
+  if (!formFiles.code.length && !stored.code) missing.push('代码')
+  if (!formFiles.result.length && !stored.result) missing.push('成果')
+  if (!formFiles.replay.length && !stored.replay) missing.push('复现')
+  return missing
+}
+
+function slugPreview() {
+  return (
+    form.title
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-|-$/g, '') || 'case'
+  )
+}
+
+/** 标签不再手填：由 年份 + 赛别 + 题号 自动拼（与存量 '2026国赛C题' 同形） */
+function composeTag(): string | null {
+  const year = form.year.trim()
+  const category = form.category.trim()
+  const prefix = category.startsWith('美赛') ? '美赛' : category.startsWith('国赛') ? '国赛' : category
+  const code = form.problemCode ? `${form.problemCode}题` : ''
+  const tag = `${year}${prefix}${code}`.trim()
+  return tag || null
+}
+
+function sortCases(list: OutsourcedCase[]) {
+  const seq = (protoId: string) => {
+    const matched = /^p(\d+)$/.exec(protoId)
+    return matched ? Number(matched[1]) : Number.MAX_SAFE_INTEGER
+  }
+  return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || seq(a.protoId) - seq(b.protoId))
+}
+
+async function togglePin(item: OutsourcedCase) {
+  if (!isAdmin.value || pinBusy.value) return
+  pinBusy.value = item.protoId
+  try {
+    const updated = await outsourcedCaseApi.pin(item.protoId, !item.pinned)
+    state.cases.value = sortCases(
+      state.cases.value.map((row) => (row.protoId === updated.protoId ? { ...row, pinned: updated.pinned } : row)),
+    )
+    flashFor(updated.pinned ? `「${item.title}」已置顶到首页轮播` : `「${item.title}」已取消置顶`)
+  } catch (e) {
+    window.alert(e instanceof Error ? e.message : '置顶操作失败')
+  } finally {
+    pinBusy.value = ''
+  }
+}
+
 async function submit() {
-  if (!isAdmin.value) { formError.value = '当前账号没有管理员权限'; return }
-  if (!form.title.trim()) { formError.value = '案例名称不能为空'; return }
-  saving.value = true; formError.value = ''
+  if (!isAdmin.value) {
+    formError.value = '当前账号没有管理员权限'
+    return
+  }
+  formError.value = ''
+  const problems: string[] = []
+  if (!form.title.trim()) problems.push('案例名称不能为空')
+  if (!validateYear()) problems.push(yearError.value)
+  if (!validateDict('category')) problems.push(dictError.category)
+  if (!validateDict('problemType')) problems.push(dictError.problemType)
+  if (!editing.value) {
+    const missing = missingSections()
+    if (missing.length) problems.push(`${missing.join('、')}还没有上传文件（五个板块都提交后才能创建案例）`)
+  }
+  if (problems.length) {
+    formError.value = problems.join('；')
+    return
+  }
+
+  saving.value = true
   try {
     syncAnimationSection()
-    const animationSegmentsJson = JSON.stringify(animationSegments.value.map(({ id, ...segment }) => segment))
-    const filesPayload = (section: UploadSection) => JSON.stringify(formFiles[section].map((file, index) => ({
-      ...file,
-      name: `${form.protoId}_${slugPreview()}_${section}_${String(index + 1).padStart(2, '0')}_v${(editing.value?.version || 0) + 1}.${file.name.split('.').pop() || (section === 'code' ? 'py' : 'html')}`,
-    })))
-    await outsourcedCaseApi.upsert({ protoId: form.protoId, title: form.title, tag: form.tag, category: form.category, sections: { animation: form.sections.animation, animationSegments: animationSegmentsJson, guideFiles: filesPayload('guide'), codeFiles: filesPayload('code'), resultFiles: filesPayload('result'), guide: form.sections.guide || null, code: form.sections.code || null, result: form.sections.result || null, replay: form.sections.replay || null } })
+    const namePrefix = editing.value ? form.protoId : nextProtoId.value
+    const version = (editing.value?.version || 0) + 1
+    const slug = slugPreview()
+    const animationSegmentsJson = JSON.stringify(
+      animationSegments.value.map((segment, index) => ({
+        key: segment.key,
+        label: segment.label,
+        fileName: segment.fileName
+          ? `${namePrefix}_${slug}_animation_${segment.key || `seg${index + 1}`}_v${version}.html`
+          : '',
+        html: segment.html,
+      })),
+    )
+    const filesPayload = (section: UploadSection) =>
+      JSON.stringify(
+        formFiles[section].map((file, index) => ({
+          ...file,
+          name: `${namePrefix}_${slug}_${section}_${String(index + 1).padStart(2, '0')}_v${version}.${
+            file.name.split('.').pop() || (section === 'code' ? 'py' : 'html')
+          }`,
+        })),
+      )
+
+    await outsourcedCaseApi.upsert({
+      protoId: editing.value ? form.protoId : 'auto',
+      title: form.title.trim(),
+      tag: composeTag(),
+      year: form.year.trim(),
+      category: form.category.trim(),
+      problemType: form.problemType.trim(),
+      problemCode: form.problemCode || null,
+      summary: editing.value?.summary ?? null,
+      pinned: form.pinned,
+      sections: {
+        animation: form.sections.animation || null,
+        animationSegments: animationSegmentsJson,
+        guideFiles: filesPayload('guide'),
+        codeFiles: filesPayload('code'),
+        resultFiles: filesPayload('result'),
+        guide: form.sections.guide || null,
+        code: form.sections.code || null,
+        result: form.sections.result || null,
+        replay: form.sections.replay || null,
+      },
+    })
+    const created = !editing.value
     await reloadOutsourcedCases(true)
     dialogOpen.value = false
-  } catch (e) { formError.value = e instanceof Error ? e.message : '保存失败' } finally { saving.value = false }
+    flashFor(created ? '案例已创建，已同步到首页案例库' : '案例已更新')
+  } catch (e) {
+    formError.value = e instanceof Error ? e.message : '保存失败'
+  } finally {
+    saving.value = false
+  }
 }
+
 async function removeCase(item: OutsourcedCase) {
   if (!isAdmin.value) return
-  if (!window.confirm(`确认删除「${item.title}」？删除后案例展示将变为空白，且不可恢复。`)) return
-  try { await outsourcedCaseApi.remove(item.protoId); await reloadOutsourcedCases(true) } catch (e) { window.alert(e instanceof Error ? e.message : '删除失败') }
+  const ok = window.confirm(
+    `确认删除「${item.title}」？\n会同时删除数据库记录（含 entries 子表）与 public/cases/${item.protoId} 下的全部文件，不可恢复。`,
+  )
+  if (!ok) return
+  try {
+    await outsourcedCaseApi.remove(item.protoId)
+    await reloadOutsourcedCases(true)
+    if (state.cases.value.some((row) => row.protoId === item.protoId)) {
+      throw new Error('后端返回成功，但该案例仍在列表中；请检查 agents-backend-smyy 日志')
+    }
+    flashFor(`案例「${item.title}」已删除（数据库与本地文件）`)
+  } catch (e) {
+    window.alert(e instanceof Error ? e.message : '删除失败')
+  }
 }
-void loadOutsourcedCases(true)
 </script>
 
 <style scoped>
@@ -383,11 +847,11 @@ void loadOutsourcedCases(true)
   color: #647b83;
 }
 .head-actions,
-.card-actions,
-.form-actions {
+.card-actions {
   display: flex;
   gap: 10px;
   align-items: center;
+  flex-wrap: wrap;
 }
 .btn {
   border: 1px solid #cddddd;
@@ -412,11 +876,15 @@ void loadOutsourcedCases(true)
   border-color: #12a594;
   color: #0b887b;
 }
+.btn:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
 .case-grid {
   max-width: 1200px;
   margin: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
 }
 .case-card {
@@ -426,15 +894,32 @@ void loadOutsourcedCases(true)
   padding: 20px;
   box-shadow: 0 14px 32px rgba(28, 67, 72, .08);
 }
+.case-card.is-pinned {
+  border-color: #9ed5ce;
+  box-shadow: 0 14px 32px rgba(18, 165, 148, .14);
+}
 .case-card-top {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+}
+.card-flags {
+  display: flex;
+  gap: 6px;
   align-items: center;
 }
 .case-id {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #0f8f83;
   font-size: 12px;
+  font-weight: 800;
+}
+.pin-flag {
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 99px;
+  background: #12a594;
+  color: #fff;
   font-weight: 800;
 }
 .status {
@@ -513,6 +998,11 @@ void loadOutsourcedCases(true)
   color: #8b6518;
   border-color: #f7df9f;
 }
+.notice.ok {
+  background: #e6f9f3;
+  color: #0a7a6e;
+  border-color: #b6e9dc;
+}
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -526,17 +1016,20 @@ void loadOutsourcedCases(true)
 .case-form {
   width: min(980px, 96vw);
   max-height: 92vh;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: #ffffff;
   border: 1px solid #d9e8e7;
   border-radius: 20px;
-  padding: 24px;
   box-shadow: 0 24px 80px rgba(17, 50, 56, .22);
 }
 .form-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 22px 24px 14px;
+  flex: none;
 }
 .form-head h2 {
   margin: 8px 0 0;
@@ -552,19 +1045,29 @@ void loadOutsourcedCases(true)
   font-size: 24px;
   cursor: pointer;
 }
+.form-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 24px 8px;
+}
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-  margin: 18px 0;
+  margin: 8px 0 18px;
 }
-.case-form label {
+.field {
   display: flex;
   flex-direction: column;
   gap: 8px;
   color: #34565e;
   font-size: 13px;
   font-weight: 800;
+  min-width: 0;
+}
+.field-label {
+  display: block;
 }
 .case-form input,
 .case-form select,
@@ -575,7 +1078,9 @@ void loadOutsourcedCases(true)
   color: #15333a;
   padding: 10px 12px;
   font: inherit;
+  font-weight: 600;
   outline: none;
+  width: 100%;
 }
 .case-form input:focus,
 .case-form select:focus,
@@ -583,22 +1088,112 @@ void loadOutsourcedCases(true)
   border-color: #12a594;
   box-shadow: 0 0 0 3px rgba(18, 165, 148, .14);
 }
-.case-form textarea {
-  min-height: 130px;
-  resize: vertical;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+.case-form input.invalid {
+  border-color: #e08b94;
+  background: #fff8f9;
 }
-.naming-tip {
-  background: #f4fbfa;
+.case-form input.invalid:focus {
+  border-color: #d84f5b;
+  box-shadow: 0 0 0 3px rgba(216, 79, 91, .12);
+}
+.static-field {
+  padding: 10px 12px;
   border: 1px dashed #9ed5ce;
-  border-radius: 12px;
-  padding: 12px;
-  color: #597177;
-  font-size: 12px;
-}
-.naming-tip code {
+  border-radius: 10px;
+  background: #f4fbfa;
   color: #08796f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
   font-weight: 800;
+}
+.static-field.muted {
+  color: #0b887b;
+}
+.hint {
+  color: #7f959b;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.err {
+  color: #c0392f;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.manual-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.manual-row input {
+  flex: 1;
+  min-width: 0;
+}
+.link-btn {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: #0b887b;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 6px 2px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border: 1px solid #dbe9e8;
+  border-radius: 14px;
+  background: #fbfefe;
+}
+.pin-row.on {
+  border-color: #9ed5ce;
+  background: #f3fbf9;
+}
+.switch {
+  flex: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid #cddddd;
+  background: #eef2f3;
+  padding: 2px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  transition: background .16s ease, border-color .16s ease;
+}
+.switch i {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(20, 50, 55, .22);
+  transition: transform .16s ease;
+}
+.switch.on {
+  background: #12a594;
+  border-color: #12a594;
+  justify-content: flex-end;
+}
+.pin-text b {
+  display: block;
+  color: #173940;
+  font-size: 14px;
+}
+.pin-text small {
+  display: block;
+  margin-top: 3px;
+  color: #789096;
+  font-size: 12px;
+  font-weight: 500;
 }
 .upload-section {
   margin-top: 18px;
@@ -735,21 +1330,32 @@ void loadOutsourcedCases(true)
   background: #e1f7f2;
   color: #08796f;
   font-weight: 900;
+  flex: none;
 }
 .segment-head input {
   flex: 1;
 }
-.upload-section textarea,
-.animation-segment textarea {
-  margin-top: 10px;
-  min-height: 128px;
-}
-.animation-segment textarea {
-  min-height: 180px;
+.form-error {
+  max-width: none;
+  margin: 4px 0 12px;
 }
 .form-actions {
-  justify-content: flex-end;
-  margin-top: 18px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid #e2eeed;
+  background: #ffffff;
+  box-shadow: 0 -8px 20px rgba(17, 50, 56, .06);
+}
+.form-tip {
+  color: #8095a0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.grow {
+  flex: 1;
 }
 @media (max-width: 760px) {
   .case-admin-head {
@@ -761,6 +1367,9 @@ void loadOutsourcedCases(true)
   }
   .head-actions {
     flex-wrap: wrap;
+  }
+  .form-tip {
+    display: none;
   }
 }
 </style>
