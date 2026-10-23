@@ -4735,6 +4735,10 @@ function animRailRender(){
   var retry=st==='failed'
     ?'<div class="run-acts"><button class="abtn gh" id="rail-anim-retry">重试生成演示</button></div>'
     :'';
+  /* 同一档就保住旧的 iframe 节点：innerHTML 重建会让 iframe 重新加载文档，
+     动画从 0 重播 —— 用户看到的就是「切回来 / 换个 tab 动画又从头开始」（2026-10-23） */
+  var keepFrame=host.querySelector('#rail-anim-stage iframe.anim-frame');
+  var keepKey=keepFrame?String(keepFrame.getAttribute('data-anim')||''):'';
   host.innerHTML='<div class="card">'+
     '<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>'+
       '<span class="tag-c" style="font-size:11px">'+(st==='running'?'生成中':(st==='failed'?'未生成':(it?('已就绪 · '+list.length+' 档'):'待启动')))+'</span>'+
@@ -4743,6 +4747,14 @@ function animRailRender(){
       '<p class="src-note" id="rail-anim-note" data-note="'+esc(noteSig)+'">'+animRailNoteHTML(st,!!it,A)+'</p>'+
       (list.length?animRailChipsHTML(list):'')+retry+
     '</div></div>';
+
+  /* 把旧 iframe 原样搬回新结构（同档同 URL 才有意义）—— 搬节点不重载文档，
+     动画接着刚才的进度播，而不是从 0 开始 */
+  if(keepFrame&&it&&keepKey===String(it.k)){
+    var ns=host.querySelector('#rail-anim-stage');
+    var nf=ns?ns.querySelector('iframe.anim-frame'):null;
+    if(nf&&nf!==keepFrame&&nf.parentNode) nf.parentNode.replaceChild(keepFrame,nf);
+  }
 
   /* 档位 chips 与重试按钮：渲染后才有，用监听补（原型 inline onclick 只认 window 上的名字） */
   var chips=host.querySelectorAll('[data-animk]');
@@ -4768,7 +4780,14 @@ function animRailStart(){
   if(ANIM_RAIL_UN){ try{ ANIM_RAIL_UN(); }catch(e){} ANIM_RAIL_UN=null; }
   if(A.onUpdate) ANIM_RAIL_UN=A.onUpdate(function(){ animRailRender(); });
   if(!ANIM_RAIL_TIMER){
-    ANIM_RAIL_TIMER=setInterval(function(){ animRailRender(); },1200);
+    ANIM_RAIL_TIMER=setInterval(function(){
+      /* 只在跑着的时候需要这个节拍：它的作用是把「已用时 / 工具调用」那行字刷新出来。
+         done / failed / idle 之后状态不会自己变，档位一到就由 onUpdate 重画了 ——
+         以前这条定时器从启动起就永远每 1.2 秒空转一次（2026-10-23 收窄）。 */
+      var A0=getAnimationHooks();
+      if(!A0||A0.status()!=='running') return;
+      animRailRender();
+    },1200);
   }
   animRailRender();
 }
@@ -5094,6 +5113,14 @@ function workHost(){
 /** 给页面外壳用：当前任务的对话区容器（沙箱快照 / 离开前快照要读写的那个） */
 function workHostEl(){ var el=workHost(); return el||$('stream-in'); }
 
+/**
+ * 当前**真正挂在链路上**的那条任务（不是任务仓里选中的那条）。
+ *
+ * 外壳的「要不要换台」必须按它判断：用题面比较的话，同一道题开两次（题面完全相同）
+ * 点左栏就只会换高亮、不换对话区。
+ */
+function workMountedId(){ return WORK_HOST_ID||''; }
+
 /** 任务被移除时把它的容器也丢掉，别把 DOM 攒在内存里 */
 function workSessionDrop(key){
   if(!key) return;
@@ -5154,42 +5181,73 @@ function workSessionResume(t){
   /* ~接入改动（2026-10-12）：右栏闸门区也按任务贴回 —— 闸门现在只活在右栏，
      它不在 t.stream 里，不单独恢复的话刷新/切任务回来右栏会空掉。 */
   railGateLoad(t.id,t.rail);
-  workChromeSync();
 
-  /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果摘掉，
-     否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
-     既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
-  var H=getAnalysisHooks();
-  if(H){
-    if(H.resetRuns) H.resetRuns();
-    var ref=analysisRef(state.workTitle,!!t.fromDetail);
-    if(ref&&H.reuse) H.reuse(ref);
-  }
-
-  /* ~接入改动（2026-10-13）：动画通道同为模块级单例，同一个道理 —— 通道里挂着的
-     若是**另一道题**的会话，摘掉并接回这一条的既有产物（右栏「演示」面板跟着换）；
-     就是本题（含后台还在跑）则不动，面板原样续着画。 */
-  var A2=getAnimationHooks();
-  if(A2&&A2.reuse){
-    var aref=analysisRef(state.workTitle,!!t.fromDetail);
-    var acur=A2.currentCase?A2.currentCase():null;
-    if(aref&&(!acur||acur.caseId!==aref.caseId)){
-      if(A2.reset) A2.reset();
-      animRealRevoke();
-      ANIM_REAL_ON=false;
-      animRailReset();
-      A2.reuse(aref).then(function(ok){
-        if(ok){ ANIM_REAL_ON=true; ANIM_REAL_TRIED=true; animRealRegister(); animRailRender(); }
-      });
-    }else{
-      if(A2.status&&A2.status()!=='idle') ANIM_REAL_ON=true;
-      animRailRender();
-    }
-  }
-
+  /* ── 第一段：视觉先到位（2026-10-23 分两段）──────────────────────────────
+     换台真正必需的只有三件事：容器切过去、骨架补上、视图落下来。三件都便宜。
+     原先把「右栏对账（railSync 三次全量 DOM 扫描）+ 两条单例通道的 reuse
+     （1+4~6 次请求）」也塞在这一段里同步做，于是点一下左栏要等这一整套跑完
+     才看得见画面 —— 那正是「切任务卡一下」的来源。 */
+  workChromeSkeleton();
   go('work');
   scrollBottom();
+
+  /* ── 第二段：资产恢复推到下一帧 ──────────────────────────────────────── */
+  resumeAssetsSoon(t);
   return true;
+}
+
+/**
+ * 换台的第二段：右栏对账 + 把两条单例通道换成**本条任务**的。
+ *
+ * 为什么必须放到下一帧：这一段是纯恢复性质（对话区已经贴好了，用户看得见东西），
+ * 但它很贵 —— railSync 全量扫三遍 DOM、分析 reuse 打 1 次树 + 4~6 次内容请求、
+ * 动画 reuse 再打 1 次。同步做等于把首帧时间拉长到这些请求排队之后。
+ * 双 rAF：第一帧把 DOM 变化提交并画出去，回调落在同一帧绘制之后。
+ *
+ * 守一条：跑之前再看一次「前台还是不是这条」。16~30ms 里用户又点走的话，
+ * 这份恢复就是给一条已经不在前台的对话做的 —— 白白覆盖当前那条的通道状态。
+ */
+function resumeAssetsSoon(t){
+  var run=function(){
+    if(WORK_HOST_ID!==t.id) return;
+    railSync();
+
+    /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果摘掉，
+       否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
+       既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
+    var H=getAnalysisHooks();
+    if(H){
+      if(H.resetRuns) H.resetRuns();
+      var ref=analysisRef(state.workTitle,!!t.fromDetail);
+      if(ref&&H.reuse) H.reuse(ref);
+    }
+
+    /* ~接入改动（2026-10-13）：动画通道同为模块级单例，同一个道理 —— 通道里挂着的
+       若是**另一道题**的会话，摘掉并接回这一条的既有产物（右栏「演示」面板跟着换）；
+       就是本题（含后台还在跑）则不动，面板原样续着画。 */
+    var A2=getAnimationHooks();
+    if(A2&&A2.reuse){
+      var aref=analysisRef(state.workTitle,!!t.fromDetail);
+      var acur=A2.currentCase?A2.currentCase():null;
+      if(aref&&(!acur||acur.caseId!==aref.caseId)){
+        if(A2.reset) A2.reset();
+        animRealRevoke();
+        ANIM_REAL_ON=false;
+        animRailReset();
+        A2.reuse(aref).then(function(ok){
+          if(ok){ ANIM_REAL_ON=true; ANIM_REAL_TRIED=true; animRealRegister(); animRailRender(); }
+        });
+      }else{
+        if(A2.status&&A2.status()!=='idle') ANIM_REAL_ON=true;
+        animRailRender();
+      }
+    }
+  };
+  if(typeof requestAnimationFrame==='function'){
+    requestAnimationFrame(function(){ requestAnimationFrame(run); });
+  }else{
+    setTimeout(run,16);
+  }
 }
 
 /** 把原型那一整套全局函数还原到 window。
@@ -5891,13 +5949,18 @@ function railSync(){ ensureRailExtraStyle(); railBind(); railArtSync(); gateHist
  *   · 附件条按当前暂存清单重画：没有待上传的文件时它就是空节点，与 startWork 同口径
  *     （刷新后暂存区本来就是空的 —— 那些文件早已在会话里，不是被删了）。
  */
-function workChromeSync(){
+/** 只补骨架（进度条 + 附件条）—— 换台首帧用，不做右栏对账（2026-10-23） */
+function workChromeSkeleton(){
   renderSteps(Math.max(0,Math.min(STEPS.length-1,curStep)));
   attachStripRender('work');
+}
+
+function workChromeSync(){
+  workChromeSkeleton();
   railSync();
 }
 
 /* bridge 里手写的函数默认「既不挂 window 也不 export」—— 它们只服务 core 内部。
    下面这几个是给 Vue 外壳用的：外壳要贴回一条任务、要拿当前对话区容器去存取快照，
    不该再手写一套 DOM 恢复逻辑（那会和这里的容器分桶规则打架）。 */
-export { workSessionResume, workHostEl, workSessionDrop, workChromeSync, railSync }
+export { workSessionResume, workHostEl, workMountedId, workSessionDrop, workChromeSync, railSync }
