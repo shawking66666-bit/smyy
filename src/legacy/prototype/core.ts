@@ -2587,6 +2587,19 @@ export function openArt(type,key){
   for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');
   var el=$('art-'+key);
   if(el) el.classList.add('open');
+  /* 对话区点产物卡 → 右栏联动：openDrawer→railArtView 已软切到「产物」Tab，
+     这里把清单里对应那行滚进视野并闪一下，让用户看到「它在这儿」 */
+  flashRailArtRow('art-'+key);
+}
+/** 右栏产物清单定位：找到 data-card=cardId 的行，滚进视野 + 加 1.6s 高亮闪烁 */
+function flashRailArtRow(cardId){
+  var row:any=document.querySelector('.ra-row[data-card="'+cardId+'"]');
+  if(!row) return;
+  row.scrollIntoView({behavior:'smooth',block:'nearest'});
+  row.classList.remove('flash');
+  void row.offsetWidth;   /* 强制回流，动画才能重复触发 */
+  row.classList.add('flash');
+  setTimeout(function(){ row.classList.remove('flash'); },1700);
 }
 export function openDrawer(type,title,sub){
   railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */
@@ -5248,6 +5261,8 @@ function railTabSet(name){
   /* ~接入改动（2026-10-13）：第三个 tab「演示」—— 切过去顺手把「已到 N 档」徽标清掉 */
   if(n) n.classList.toggle('on',name==='anim');
   if(name==='anim') animRailBadge(0);
+  /* 演示面板需要更宽的舞台：切到「演示」时右栏加宽（SCSS .anim-wide），切走自动恢复 */
+  w.classList.toggle('anim-wide',name==='anim');
 }
 /** 用户手动切的 tab：给 8 秒保护期，别被自动切换立刻抢走 */
 function railTab(name){ RAIL_PIN=Date.now()+8000; railTabSet(name); }
@@ -5277,6 +5292,44 @@ function railBind(){
   }
   var m=w.querySelector('.rail-min');
   if(m) m.addEventListener('click',railToggle);
+  railResizeBind();
+}
+
+/* ── 右栏左缘拖拽调宽（2026-10-23）：拖=inline flex-basis（320~820px，localStorage 记住），双击手柄复位 ── */
+function railResizeBind(){
+  var w=$('wrail'); if(!w) return;
+  if($('rail-resizer')) return;
+  var bar=document.createElement('div');
+  bar.id='rail-resizer'; bar.title='拖动调整右栏宽度 · 双击复位';
+  w.appendChild(bar);
+  /* 恢复上次拖的宽度；注意 inline flex-basis 优先级高于 #wrail.anim-wide 的 flex 简写，
+     拖过之后「演示」Tab 不再自动加宽 —— 手动优先，双击复位后恢复自动 */
+  try{
+    var saved=localStorage.getItem('smyy.rail.w');
+    if(saved){ var sv=parseInt(saved,10); if(sv>=320&&sv<=820) w.style.flexBasis=sv+'px'; }
+  }catch(e){}
+  bar.addEventListener('dblclick',function(){
+    w.style.flexBasis='';
+    try{ localStorage.removeItem('smyy.rail.w'); }catch(e){}
+  });
+  bar.addEventListener('mousedown',function(ev){
+    ev.preventDefault();
+    var startX=ev.clientX, startW=w.getBoundingClientRect().width;
+    document.body.classList.add('rail-resizing');   /* 关过渡 + 禁选字 + iframe 指针穿透（SCSS） */
+    function mv(e2){
+      var v=Math.round(startW+(startX-e2.clientX));   /* 往左拖 = 变宽 */
+      if(v<320)v=320; if(v>820)v=820;
+      w.style.flexBasis=v+'px';
+    }
+    function up(){
+      document.removeEventListener('mousemove',mv);
+      document.removeEventListener('mouseup',up);
+      document.body.classList.remove('rail-resizing');
+      try{ localStorage.setItem('smyy.rail.w',String(Math.round(w.getBoundingClientRect().width))); }catch(e){}
+    }
+    document.addEventListener('mousemove',mv);
+    document.addEventListener('mouseup',up);
+  });
 }
 
 /* ── 右栏产物浏览 ──────────────────────────────────────────────────────── */
@@ -5511,6 +5564,13 @@ function gateHistRender(){
     return;
   }
   host.removeAttribute('data-empty');
+  /* 重建前记住哪些记录是展开的：railSync 每次都会重画这里，不恢复的话用户点开就被冲掉 */
+  var openKeys={};
+  var oldOpen=host.querySelectorAll('details.gh-item[open]');
+  for(var k=0;k<oldOpen.length;k++){
+    var ot=oldOpen[k].querySelector('.gh-t'), oa=oldOpen[k].querySelector('.gh-at');
+    openKeys[(ot?ot.textContent:'')+'|'+(oa?oa.textContent:'')]=1;
+  }
   var h='<div class="gh-head">本轮闸门记录<b>'+list.length+'</b></div>';
   for(var i=0;i<list.length;i++){
     var r=list[i]||{};
@@ -5528,6 +5588,12 @@ function gateHistRender(){
     h+='</div></details>';
   }
   host.innerHTML=h;
+  /* 恢复展开状态 */
+  var items2=host.querySelectorAll('details.gh-item');
+  for(var k2=0;k2<items2.length;k2++){
+    var nt=items2[k2].querySelector('.gh-t'), na=items2[k2].querySelector('.gh-at');
+    if(openKeys[(nt?nt.textContent:'')+'|'+(na?na.textContent:'')]) items2[k2].setAttribute('open','');
+  }
 }
 
 /** 「下一步」按钮：把一句话塞进输入框，走与手打完全同一条发送口 */

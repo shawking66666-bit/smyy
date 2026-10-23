@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Deterministic deck normalization and enrichment.
 
 The LLM supplies the narrative; this module guarantees the reference-example
@@ -7,6 +7,7 @@ structure, real attachment charts, and usable interactions on every run.
 from __future__ import annotations
 
 import html
+import json
 import math
 import re
 from copy import deepcopy
@@ -101,6 +102,36 @@ def _merge_question_scenes(scenes: List[dict], fallback: dict) -> dict:
     return merged
 
 
+def _question_scenes(part: Optional[dict], index: int) -> List[dict]:
+    """每问保留 1~2 幕：LLM 给的第 1、2 幕各自补齐元信息，第 3 幕起并入第 2 幕。"""
+    fallback = _blank_question_scene(index)
+    raw = [s for s in ((part or {}).get("scenes") or []) if isinstance(s, dict)]
+    if not raw:
+        return [_fill_scene_meta({}, fallback)]
+    kept = [_fill_scene_meta(s, fallback) for s in raw[:2]]
+    for extra in raw[2:]:
+        kept[-1]["blocks"].extend(extra.get("blocks") or [])
+    return kept
+
+
+_INTERACTIVE_TYPES = {"pills", "matrix", "svgclick", "slider", "chart", "steps", "flow"}
+
+
+def _collapse_thin_second_scene(part: dict) -> None:
+    """第二幕太薄就并回第一幕，避免被结构闸门（≥3 块 + 交互 + 900 字节）误杀。"""
+    scenes = part.get("scenes") or []
+    if len(scenes) < 2:
+        return
+    second = scenes[1]
+    blocks = [b for b in (second.get("blocks") or []) if isinstance(b, dict)]
+    has_interactive = any(str(b.get("type") or "") in _INTERACTIVE_TYPES for b in blocks)
+    rich = len(blocks) >= 3 and has_interactive and len(json.dumps(second, ensure_ascii=False)) >= 900
+    if rich:
+        return
+    scenes[0].setdefault("blocks", []).extend(blocks)
+    del scenes[1]
+
+
 def normalize_parts(parts: List[dict], question: str) -> Tuple[List[dict], int]:
     raw = [deepcopy(p) for p in (parts or []) if isinstance(p, dict)]
     count = infer_question_count(question, raw)
@@ -130,8 +161,7 @@ def normalize_parts(parts: List[dict], question: str) -> Tuple[List[dict], int]:
     normalized = [{"name": "全局问题分析", "scenes": scenes}]
     for index in range(1, count + 1):
         part = mapped.get(index) or (leftovers.pop(0) if leftovers else None)
-        qscene = _merge_question_scenes(list((part or {}).get("scenes") or []), _blank_question_scene(index))
-        normalized.append({"name": f"问题{chinese_number(index)}分析", "scenes": [qscene]})
+        normalized.append({"name": f"问题{chinese_number(index)}分析", "scenes": _question_scenes(part, index)})
     return normalized, count
 
 
@@ -834,6 +864,7 @@ def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any
                 slider, _chart_view_pills(chart), chart,
                 {"type": "html", "html": _c_question_summary(index)},
             ]
+            _collapse_thin_second_scene(normalized[index])
         return normalized, count
 
     # Generic deterministic backfill: preserve useful model narrative, but guarantee the reference interactions.
@@ -874,6 +905,7 @@ def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any
         slider, chart = _generic_chart(facts, index, segment)
         scene["blocks"].extend([slider, _chart_view_pills(chart), chart])
         scene["blocks"].append({"type": "html", "html": "<div class='note'><strong>交付判断：</strong>本问必须做到输入可追溯、约束可核验、结果字段与题面逐项对应。</div>"})
+        _collapse_thin_second_scene(normalized[index])
     return normalized, count
 
 
@@ -944,7 +976,7 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
                 type_counts[btype] = type_counts.get(btype, 0) + 1
                 if btype == "chart":
                     chart_points += _chart_point_count(block.get("spec"))
-            scene_interactions.append(sum(1 for t in types if t in {"pills", "matrix", "svgclick", "slider", "chart"}))
+            scene_interactions.append(sum(1 for t in types if t in {"pills", "matrix", "svgclick", "slider", "chart", "steps", "flow"}))
         warnings.extend(_formula_warnings(str(part.get("name") or ""), part))
     return {
         "parts": len(parts),
