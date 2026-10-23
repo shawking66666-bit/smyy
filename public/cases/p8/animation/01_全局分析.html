@@ -280,7 +280,7 @@ body.reduce .grow,body.reduce .fadein{animation:none !important}
           </div>
         </div>
         <div class="interact-hint">
-          <b>▶ 真交互</b>
+          <b>▶ 操作说明</b>
           <span>拖动滑块聚焦某一季（其余柱变暗），或点「逐季播放」自动巡览——观察每季选手数 / 周数 / 评委人数如何随季变化。柱子进入时自动从基线生长。</span>
         </div>
         <div class="ctl" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px">
@@ -522,9 +522,19 @@ function genData(seed){
   }
   // 数据维度视图
   const dims=[
-    {name:"选手特征表",fields:["明星姓名","年龄","行业","职业舞者姓名","职业舞者经验(季)","最终名次"],na:"少数季缺职业舞者经验"},
-    {name:"每周评分表",fields:["赛季","周次","组合","评委1分","评委2分","评委3分","评委4分(部分N/A)","是否淘汰"],na:"评委4分、淘汰后0分"},
-    {name:"淘汰结果表",fields:["赛季","周次","被淘汰组合","当周淘汰名额","是否决赛周","评委救人"],na:"不淘汰周名额=0"}
+    {name:"选手特征表",cols:[
+      ["明星姓名","参赛名人标识"],["年龄","名人年龄（岁）"],["行业","名人职业领域"],
+      ["职业舞者姓名","搭档职业舞者标识"],["职业舞者经验(季)","搭档已参赛季数"],["最终名次","该季最终排名"]
+    ],na:"少数季缺职业舞者经验"},
+    {name:"每周评分表",cols:[
+      ["赛季","所属季编号（1–34）"],["周次","该季第几周"],["组合","明星 × 职业舞者搭档"],
+      ["评委1分","第 1 位评委打分"],["评委2分","第 2 位评委打分"],["评委3分","第 3 位评委打分"],
+      ["评委4分(部分N/A)","第 4 位评委，仅部分季有"],["是否淘汰","该组合当周是否离开"]
+    ],na:"评委4分、淘汰后0分"},
+    {name:"淘汰结果表",cols:[
+      ["赛季","所属季编号"],["周次","该季第几周"],["被淘汰组合","当周离开的组合"],
+      ["当周淘汰名额","0 / 1 / 多人（双淘汰周）"],["是否决赛周","决赛周标记"],["评委救人","是否启用评委终审"]
+    ],na:"不淘汰周名额=0"}
   ];
   const totalContestants=seasons.reduce((a,b)=>a+b.contestants,0);
   const totalWeeks=seasons.reduce((a,b)=>a+b.weeks,0);
@@ -542,7 +552,7 @@ function panel(containerId,W,H){
   return svg;
 }
 
-/* ===== 真正的动效工具（非悬停）：绘制动画 + 交互 ===== */
+/* ===== 绘制动画工具 ===== */
 function easeOutCubic(p){return 1-Math.pow(1-p,3);}
 function isReduce(){return document.body.classList.contains("reduce");}
 function _af(stagger,dur,i,fn){
@@ -642,7 +652,7 @@ function pAxis(svg,W,H,pad,labels){
     const top=[
       ["赛季总数","题面固定跨季","34 季",""],
       ["选手总数","34 季累计（合成）",DATA.totalContestants+" 对",""],
-      ["每周记录总数","34 季 × 周数（合成）",DATA.totalWeeks+" 周","b"],
+      ["赛季周数合计","34 季逐季周数求和（合成）",DATA.totalWeeks+" 周","b"],
       ["评委人数","多为 3，偶尔 4","3 / 4 人","g"]
     ];
     const mid=[
@@ -670,7 +680,7 @@ function pAxis(svg,W,H,pad,labels){
       const d=DATA.dims[i];
       document.getElementById("dimTable").innerHTML=
         "<tr><th>字段</th><th>含义</th></tr>"+
-        d.fields.map(f=>"<tr><td class='l'>"+f+"</td><td class='l'>—</td></tr>").join("");
+        d.cols.map(f=>"<tr><td class='l'>"+f[0]+"</td><td class='l'>"+f[1]+"</td></tr>").join("");
       document.getElementById("dimNote").innerHTML="<b>"+d.name+"</b> 的典型缺失：<b style='color:#b8543a'>"+d.na+"</b>。清洗时须显式标记，不能删除或填零。";
     });
 

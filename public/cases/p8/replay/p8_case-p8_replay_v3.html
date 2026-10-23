@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data With The Stars · 复现指南</title>
+<style>
+  :root{--ink:#0B2E36;--sub:#4A6572;--line:#E2EAEE;--bg:#F4F8FA;--brand:#1E6FA8;--brand2:#12A594;--note:#FFF8E6;--note-b:#F0C36D}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.75;font-size:15px}
+  .wrap{max-width:920px;margin:0 auto;padding:32px 22px 72px}
+  header.top{background:linear-gradient(120deg,#0B2E36,#1E6FA8);color:#fff;border-radius:16px;padding:30px 30px 26px;box-shadow:0 10px 30px rgba(11,46,54,.18)}
+  header.top h1{margin:0 0 8px;font-size:26px;letter-spacing:.5px}
+  header.top .sub{opacity:.9;font-size:13.5px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-top:20px;box-shadow:0 2px 10px rgba(11,46,54,.04)}
+  h2{font-size:20px;margin:0 0 14px;color:var(--ink);border-left:4px solid var(--brand2);padding-left:12px}
+  h3{font-size:16px;margin:18px 0 8px;color:var(--brand)}
+  p{margin:10px 0;color:#22323A}
+  ol.steps{counter-reset:s;margin:10px 0;padding-left:0;list-style:none}
+  ol.steps li{position:relative;padding:12px 14px 12px 52px;margin:10px 0;background:#F0F7FA;border:1px solid var(--line);border-radius:10px}
+  ol.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:14px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--brand2);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px}
+  .mono{font-family:"SFMono-Regular",Consolas,monospace;background:#EEF4F7;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:13px;color:#0B5E70}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:14px}
+  .gcard{display:block;text-decoration:none;color:inherit;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;transition:transform .15s,border-color .15s;box-shadow:0 1px 2px rgba(11,46,54,.05)}
+  .gcard:hover{transform:translateY(-2px);border-color:var(--brand2)}
+  .gcard .n{font-size:12px;letter-spacing:.14em;color:var(--brand2);font-weight:600}
+  .gcard h4{margin:6px 0 8px;font-size:16px}
+  .gcard p{font-size:13px;color:var(--sub);margin:0}
+  .note{background:var(--note);border-left:4px solid var(--note-b);border-radius:8px;padding:12px 16px;margin:16px 0;font-size:13.5px;color:#6B5320}
+  footer{margin-top:28px;text-align:center;color:var(--sub);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Data With The Stars · 复现指南</h1>
+    <div class="sub">2026 MCM/ICM C 题 · 与星共舞 · 从代码到动画的一站式复现说明</div>
+  </header>
+
+  <div class="card">
+    <h2>这个交付包包含什么</h2>
+    <p>本演示包围绕 2026 MCM/ICM C 题（DWTS）分为五个相互独立的文件夹，可单独查看，也可串联复现：</p>
+    <div class="grid">
+      <a class="gcard" href="../可视化演示/index.html"><div class="n">可视化演示</div><h4>5 页 16 幕动画</h4><p>全局分析与四问建模路线，逐页讲解、可交互。</p></a>
+      <a class="gcard" href="../代码/README.md"><div class="n">代码</div><h4>main.py（可运行）</h4><p>四问模型合成数据实现，输出 result1~4.json。</p></a>
+      <a class="gcard" href="../成果/Data_With_The_Stars_论文初稿.html"><div class="n">成果</div><h4>论文初稿骨架</h4><p>摘要、目录、表 1 与两章节选。</p></a>
+      <a class="gcard" href="../实训指导书/Data_With_The_Stars_实训指导书.html"><div class="n">实训指导书</div><h4>6 章实训要点</h4><p>从读题到论文写作的完整路径。</p></a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>如何复现</h2>
+    <ol class="steps">
+      <li><b>运行建模代码。</b>在 <span class="mono">代码/</span> 目录执行 <span class="mono">python main.py</span>（纯标准库，无需安装依赖）。程序生成 34 个赛季的合成数据，并输出 <span class="mono">result1.json ~ result4.json</span> 与控制台统计报告。</li>
+      <li><b>查看四问结果。</b>打开生成的 <span class="mono">result1~4.json</span>，分别对应问题一的票数区间 + 蒙特卡洛一致性、问题二的命运反转、问题三的双回归系数、问题四的动态权重与指标。</li>
+      <li><b>浏览动画讲解。</b>打开 <span class="mono">可视化演示/index.html</span>，点击卡片进入各页；页面底部按钮可在「幕」之间前后切换，顶部导航可跳转其他问题，鼠标悬停或点击色块 / 按钮可查看交互细节。</li>
+      <li><b>对照论文与实训。</b>将 <span class="mono">result1~4.json</span> 中的统计数字回填至 <span class="mono">成果/论文初稿.html</span>，并参考 <span class="mono">实训指导书/</span> 按六章路径复盘建模思路。</li>
+    </ol>
+    <div class="note">所有数值均为<b>演示用合成数据</b>（以固定随机种子生成），仅用于说明建模流程与动画交互，<b>不代表真实赛果</b>。真实参赛时请用官方附件数据替换 <span class="mono">代码/main.py</span> 中的 <span class="mono">gen_synthetic()</span>，并把真实统计结果回填论文与实训书。</div>
+  </div>
+
+  <div class="card">
+    <h2>目录结构与产物</h2>
+    <p><span class="mono">2026美赛C题演示/</span></p>
+    <p>
+      ├─ 可视化演示/（index.html + 01~05 五页动画）<br>
+      ├─ 代码/（main.py + README.md + result1~4.json）<br>
+      ├─ 成果/（论文初稿.html + 支撑材料清单.md）<br>
+      ├─ 实训指导书/（实训指导书.html）<br>
+      └─ 复现/（本页 index.html）
+    </p>
+    <h3>四问与文件对应</h3>
+    <p>问题一 → result1.json / 02_问题一_投票估计.html；问题二 → result2.json / 03_问题二_规则对比.html；问题三 → result3.json / 04_问题三_特征影响.html；问题四 → result4.json / 05_问题四_新赛制.html。</p>
+  </div>
+
+  <footer>2026 MCM/ICM C 题 · Data With The Stars · 复现指南（合成数据演示）</footer>
+</div>
+</body>
+</html>

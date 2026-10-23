@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 MCM/ICM C题 · 全局分析</title>
+<style>
+:root{
+  --bg:#f3fafa; --card:#ffffff; --line:#d9e9e9; --line2:#eaf4f4;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --teal:#12a594; --teal-d:#0b6e68; --blue:#146c87; --cyan:#1e9fc4;
+  --gold:#e0a04a; --gold-d:#8a6313; --warn:#b8543a; --warn-bg:#fbf0ec;
+  --r:12px; --sh:0 1px 2px rgba(11,46,54,.05),0 8px 24px rgba(11,46,54,.06);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg);color:var(--ink);overflow:hidden;
+  font:15px/1.72 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+b,strong{font-weight:600;color:var(--ink)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+.topbar{position:fixed;left:0;right:0;top:0;height:56px;z-index:40;
+  display:flex;align-items:center;gap:14px;padding:0 18px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{font-size:12.5px;letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+.brand i{font-style:normal;color:var(--teal);font-weight:600}
+.scene-title{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--teal-d);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;gap:8px}
+.tbtn{font:inherit;font-size:12.5px;padding:5px 11px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s}
+.tbtn:hover{border-color:var(--teal);color:var(--teal-d)}
+.tbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
+
+
+#stage{position:fixed;left:0;right:0;top:56px;bottom:76px;overflow:hidden}
+.scene{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:22px 26px 28px;
+  opacity:0;visibility:hidden;transform:translateY(22px) scale(.994);
+  transition:opacity .45s ease,transform .5s cubic-bezier(.22,.8,.3,1),visibility .45s}
+.scene::-webkit-scrollbar{width:9px}
+.scene::-webkit-scrollbar-thumb{background:#cfe4e4;border-radius:9px}
+.scene.active{opacity:1;visibility:visible;transform:none}
+.wrap{max-width:1180px;margin:0 auto}
+.wrap>*{margin-bottom:16px}
+.wrap>*:last-child{margin-bottom:0}
+.wrap>.stg{opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s cubic-bezier(.22,.8,.3,1)}
+.wrap>.stg.in{opacity:1;transform:none}
+
+.kicker{font-size:12px;letter-spacing:.14em;color:var(--teal);font-weight:600;text-transform:uppercase}
+h1{font-size:26px;line-height:1.4;margin:6px 0 8px;font-weight:600;letter-spacing:-.01em}
+h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:6px;letter-spacing:0}
+.lead{font-size:15px;color:var(--ink2);line-height:1.85;max-width:960px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--sh)}
+.card h3{margin:0 0 10px;font-size:15px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:8px}
+.card h3 em{font-style:normal;font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:.04em}
+.card p{margin:0 0 8px;font-size:14px;color:var(--ink2);line-height:1.8}
+.card p:last-child{margin-bottom:0}
+.quote{font-size:14px;line-height:1.9;color:var(--ink);background:var(--line2);
+  border-left:3px solid var(--teal);border-radius:0 8px 8px 0;padding:12px 14px;margin:10px 0}
+.small{font-size:12.5px;color:var(--muted);line-height:1.75}
+.hl{color:var(--warn);font-weight:600}
+.hl-t{color:var(--teal-d);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:960px){
+  .grid2,.grid3,.grid4{grid-template-columns:1fr}
+  .scene{padding:16px 14px 24px}
+}
+
+.badge{display:inline-block;font-size:11px;line-height:1.6;padding:1px 7px;border-radius:5px;
+  background:var(--line2);color:var(--blue);border:1px solid #d5e8ea;margin-right:6px;white-space:nowrap}
+.badge.p{background:#fdf4e8;color:var(--gold-d);border-color:#f0dcbb}
+.badge.q{background:#eef7f6;color:var(--teal-d);border-color:#cfe7e5}
+.badge.w{background:var(--warn-bg);color:var(--warn);border-color:#f0d5cd}
+.badge.n{background:#f6f8f9;color:var(--muted);border-color:#e3eaec}
+
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.pill{font:inherit;font-size:12.5px;padding:5px 13px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.16s}
+.pill:hover{border-color:var(--teal);color:var(--teal-d)}
+.pill.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
+
+.kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
+.kpi .v{font-size:19px;font-weight:600;color:var(--teal-d);line-height:1.3}
+.kpi .v u{text-decoration:none;font-size:12px;font-weight:500;color:var(--muted);margin-left:3px}
+.kpi.g .v{color:var(--gold-d)}
+.kpi.b .v{color:var(--blue)}
+.kpi.w .v{color:var(--warn)}
+
+table.tb{width:100%;border-collapse:collapse;font-size:13px}
+table.tb th,table.tb td{border-bottom:1px solid var(--line2);padding:7px 9px;text-align:left}
+table.tb th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fafdfd;letter-spacing:.03em}
+table.tb td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.tb tr.on td{background:#eef8f6}
+table.tb tr:hover td{background:#f6fbfb}
+
+.note{font-size:12.5px;color:var(--muted);background:#fafdfd;border:1px dashed var(--line);
+  border-radius:9px;padding:9px 12px;line-height:1.75}
+.note.w{background:var(--warn-bg);border-color:#eed8d1;color:#8d4229}
+.hint{font-size:12px;color:var(--teal-d);background:#eef8f6;border-radius:8px;padding:7px 11px;display:inline-block}
+
+.canvasbox{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px 8px;box-shadow:var(--sh)}
+.canvasbox svg{display:block;width:100%;height:auto}
+.cvtop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.cvtop .ct{font-size:13px;font-weight:600;color:var(--teal-d)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+.navbar{position:fixed;left:0;right:0;bottom:0;height:76px;z-index:40;
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.navbar button.nb{font:inherit;font-size:19px;line-height:1;width:40px;height:40px;border-radius:50%;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s}
+.navbar button.nb:hover{border-color:var(--teal);color:var(--teal-d);background:#f4fbfa}
+#dots{display:flex;gap:7px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:#cfe4e4;border:0;padding:0;cursor:pointer;transition:.2s}
+.dot:hover{background:var(--cyan)}
+.dot.on{background:var(--teal-d);width:24px;border-radius:5px}
+.pageind{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+.pageind b{color:var(--teal-d);font-size:14px}
+.progwrap{position:fixed;left:0;right:0;top:56px;height:2px;background:transparent;z-index:41}
+#prog{height:2px;background:linear-gradient(90deg,var(--teal),var(--cyan));width:0;transition:width .45s ease}
+
+#tip{position:fixed;z-index:80;pointer-events:none;background:rgba(9,38,45,.96);color:#eaf7f5;
+  border-radius:9px;padding:9px 12px;font-size:12px;line-height:1.6;
+  box-shadow:0 8px 26px rgba(0,0,0,.24);opacity:0;transition:opacity .12s;max-width:320px}
+#tip.on{opacity:1}
+#tip b{color:#7fd8c9}
+#tip .tt{display:block;font-weight:700;color:#fff;margin-bottom:3px;font-size:12.5px}
+#tip .row{display:flex;justify-content:space-between;gap:14px}
+
+body.reduce .pulse,body.reduce .flowdot{animation:none !important}
+body.reduce .wrap>.stg{opacity:1;transform:none;transition:none}
+body.reduce .scene{transition:none}
+body.reduce .grow,body.reduce .fadein{animation:none !important}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.pulse{animation:pulse 2.2s ease-in-out infinite}
+@keyframes growY{from{transform:scaleY(.02)}to{transform:scaleY(1)}}
+.grow{transform-box:fill-box;transform-origin:50% 100%;animation:growY .60s cubic-bezier(.2,.7,.3,1) both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.fadein{animation:fadeIn .5s ease-out both}
+
+.formula{font-family:"SFMono-Regular",Consolas,monospace;background:#0b2e36;
+  color:#cdeee9;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.75;overflow:auto}
+.formula .c{color:#7fd8c9}
+
+.dpanel{background:#0b2e36;border-radius:10px;padding:14px}
+.dpanel svg{width:100%;height:auto;display:block}
+.dlegend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:#9ab7bd;margin-top:8px}
+.dlegend span{display:flex;align-items:center;gap:4px}
+.dlegend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+
+.interact-hint{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  font-size:12px;color:var(--muted);background:var(--line2);
+  border:1px solid var(--line);border-radius:8px;padding:6px 11px;margin-bottom:6px;
+}
+.interact-hint b{color:var(--teal-d);font-weight:600}
+.interact-hint .kbd{
+  font-size:11px;color:var(--ink);border:1px solid var(--line);border-radius:4px;
+  padding:1px 5px;background:#fff;font-family:monospace}
+
+.approach-tag{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11.5px;padding:3px 9px;border-radius:999px;
+  background:#eef7f6;color:var(--teal-d);border:1px solid #cfe7e5;margin-right:6px;
+}
+.approach-tag::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal)}
+
+.flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap}
+.flow .box{flex:1;min-width:150px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:var(--sh)}
+.flow .box h4{margin:0 0 6px;font-size:13.5px;color:var(--teal-d)}
+.flow .box p{margin:0;font-size:12.5px;color:var(--ink2);line-height:1.7}
+.flow .arrow{display:flex;align-items:center;justify-content:center;width:46px;color:var(--muted);font-size:22px}
+@media(max-width:760px){.flow .arrow{width:100%;height:30px;transform:rotate(90deg)}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">数模演易 · <i>赛题分析动画</i></div>
+  <div class="scene-title" id="scTitle">加载中</div>
+  <div class="tools">
+    <button class="tbtn on" id="btnFx">动效 开</button>
+    <button class="tbtn" id="btnReplay">重播本幕</button>
+  </div>
+</header>
+<div class="progwrap"><div id="prog"></div></div>
+<main id="stage">
+
+<!-- ========= 幕 1：赛制背景与隐藏投票 ========= -->
+<section class="scene" id="s1" data-title="一 · 赛制背景与隐藏投票">
+  <div class="wrap">
+    <div>
+      <div class="kicker">2026 MCM/ICM C 题 · Data With The Stars</div>
+      <h1>与星共舞（DWTS）的数据建模
+        <small>34 季综艺数据，粉丝投票被严格保密——我们要做的第一件事，是从已知的淘汰结果反向推测它。</small>
+      </h1>
+      <p class="lead">美国真人秀《Dancing with the Stars》让一位明星与一位职业舞者搭档，每周表演后由<b>评委打分</b>，观众通过电话或网络为希望留下的组合<b>投票</b>（投的是“支持票”，不是直接指定淘汰谁）。两类信息共同决定选手去留：通常综合表现最差的组合被淘汰，进入决赛的组合再根据两类信息确定最终名次。</p>
+      <p class="lead">题面的关键设定是：<b>粉丝投票数被严格保密</b>，参赛队伍数、赛季周数、评委人数都会随季 / 周变化，数据中因此出现 N/A、淘汰后记为 0 分等结构性记录。问题一的本质是一个<b>逆问题</b>——已知评委得分和淘汰结果，反推每对组合每周的粉丝投票数；而问题二到四则在此基础上比较合成规则、分析影响因素、设计新赛制。</p>
+      <p class="lead">两类信息反映的内容并不完全相同：评委分衡量舞蹈技术水平（仍含主观性）；粉丝票更主观，还会受到明星人气、魅力等影响。节目制作方甚至“乐见”评委与粉丝偏好冲突，因为这种冲突能提升讨论度与观众兴趣。建模时不应预先断定哪一方总是更合理，而是要研究<b>合并规则怎样放大或掩盖这种分歧</b>。</p>
+    </div>
+
+    <div class="card">
+      <h3>每周决策流程 <em>两类信息如何汇成"谁离开"</em></h3>
+      <div class="flow">
+        <div class="box"><h4>① 评委打分</h4><p>每位评委给出技术分，合成当周评委总分 J<sub>i</sub>。评委人数随季变化（多为 3 人，偶尔 4 人 → 出现 N/A）。</p></div>
+        <div class="arrow">→</div>
+        <div class="box" style="border-left:3px solid var(--gold)"><h4>② 粉丝投票（隐藏）</h4><p>观众支持票 V<sub>i</sub> 严格保密。题面只给出淘汰结果，不直接给出票数，需要反推。</p></div>
+        <div class="arrow">→</div>
+        <div class="box" style="border-left:3px solid var(--teal)"><h4>③ 合并规则</h4><p>名次法 r<sub>i</sub>+s<sub>i</sub> 或 占比法 J<sub>i</sub>/ΣJ + V<sub>i</sub>/ΣV，把两类信息合成一个综合量。</p></div>
+        <div class="arrow">→</div>
+        <div class="box" style="border-left:3px solid var(--warn)"><h4>④ 排名与淘汰</h4><p>综合量越差越靠后；倒数若干名被淘汰（后期为“倒数两名 + 评委救人”）。</p></div>
+      </div>
+      <div class="note">💡 <b>核心洞察</b>：整个 C 题的“戏”都在第 ② 和第 ③ 步——投票是隐藏的、规则是可选择的。问题一解决“② 是多少”，问题二解决“③ 怎么合更合理”，问题三研究“①② 各自被什么影响”，问题四重新设计“③④”。</div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>两种官方合并规则 <em>题面附录给定</em></h3>
+        <div class="quote">「按名次合并：分别排列当周各组合的评委总分和观众票数，两份排名都以第 1 名为最好，再将两个名次相加。名次和越大，合并后的位置越差。」</div>
+        <div class="quote">「按占比合并：先把两类结果分别换算成当周的占比再相加。合并量越小，位置越差。它保留了分数和票数所占比例的差别。」</div>
+        <p class="small">关键差异：名次法只用到<b>排序位置</b>（r<sub>i</sub>+s<sub>i</sub>），对票数 / 分数本身的绝对值不敏感；占比法保留<b>比例信息</b>，大热门的票数优势会被完整带入综合量。两者对“粉丝票权重”的刻画截然不同。</p>
+      </div>
+      <div class="card">
+        <h3>赛制演变 <em>分数线会随季变化</em></h3>
+        <p>题面明确：第 1、2 季以及“假定恢复该规则后的”第 28—34 季采用<b>名次法</b>；第 3—27 季采用<b>占比法</b>。</p>
+        <p>第 27 季出现评委评分与最终冠军结果的明显分歧后，<b>第 28 季起</b>增加环节：先依据综合结果选出<b>倒数两组</b>，再由评委决定其中谁被淘汰（“评委救人”）。</p>
+        <div class="note w">⚠️ <b>口径注意</b>：“第 28 季恢复名次法”是题目<b>允许的分析假设</b>，不是毫无不确定性的历史事实。论文里必须把它写成假设，不能当成既定事实引用。</div>
+      </div>
+    </div>
+
+    <div class="note">📌 本演示所有数值均为<b>固定种子的合成数据</b>（种子 42），仅用于演示建模思路与交互效果，不等于真实 DWTS 数据；真实数据需从官方附件读取。这与“不要重新跑题”的约定一致——我们只做演示，不重算真实结果。</div>
+  </div>
+</section>
+
+<!-- ========= 幕 2：数据结构与缺失值 ========= -->
+<section class="scene" id="s2" data-title="二 · 数据结构与缺失值处理">
+  <div class="wrap">
+    <div>
+      <div class="kicker">附件 · 跨 1–34 季的选手信息与每周评委打分</div>
+      <h1>三层数据，四类缺失
+        <small>选手特征表、每周评分表、淘汰结果表——任何一步清洗错了，淘汰周的识别都会跟着错。</small>
+      </h1>
+      <p class="lead">题面提供跨 1–34 季的选手信息与每周评委打分数据。粉丝投票数未知且保密；参赛队伍数、赛季周数、评委人数随季 / 周变化，因此数据中会出现 <b>N/A</b>（无第 4 位评委、或该季没那么多周）、以及“淘汰后记为 0 分”等结构性规则。必须先统一处理，否则淘汰周识别会错。</p>
+      <p class="lead">还要处理“有的周不淘汰、有的周淘汰 &gt; 1 人”的情况。这些不是噪声，而是<b>赛制规则本身</b>——建模前必须显式编码，而不是简单删除。</p>
+    </div>
+
+    <div class="grid4" id="kpiTop"></div>
+    <div class="grid4" id="kpiMid"></div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>数据维度视图 <em>点选查看不同层面的字段</em></h3>
+        <p>点击下方按钮切换视图，观察每一层数据包含的关键字段与典型缺失模式。</p>
+        <div class="pills" id="dimPills"></div>
+        <table class="tb" id="dimTable"></table>
+        <div class="note" id="dimNote"></div>
+        <div class="card" style="margin-top:10px;background:#fafdfd;border:1px solid var(--line2);padding:10px 14px">
+          <h3>获奖论文通常怎么处理 <em>思路参考</em></h3>
+          <p>多数获奖论文会先建立“周—组合”宽表，对 N/A 显式标记（而非填 0），对淘汰后 0 分用“是否被淘汰”标志位区分，再据此判断每周的淘汰名额。这一步做错，后续所有反推都会系统性偏移。</p>
+          <span class="approach-tag">宽表拼接</span>
+          <span class="approach-tag">缺失语义编码</span>
+        </div>
+      </div>
+
+      <div class="canvasbox">
+        <div class="cvtop">
+          <div class="ct">34 季的"规模画像" <em>合成数据示意</em></div>
+          <div class="legend">
+            <span><i style="background:#1e9fc4"></i>每季选手数</span>
+            <span><i style="background:#e0a04a"></i>每季周数</span>
+            <span><i style="background:#b8543a"></i>含 4 评委（N/A 风险）</span>
+          </div>
+        </div>
+        <div class="interact-hint">
+          <b>▶ 操作说明</b>
+          <span>拖动滑块聚焦某一季（其余柱变暗），或点「逐季播放」自动巡览——观察每季选手数 / 周数 / 评委人数如何随季变化。柱子进入时自动从基线生长。</span>
+        </div>
+        <div class="ctl" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px">
+          <button class="pill" id="btnPlaySeason" style="border-color:var(--teal-d);color:var(--teal-d)">▶ 逐季播放</button>
+          <input type="range" id="seasonSlider" min="1" max="34" value="1" style="flex:1;min-width:160px;accent-color:#0b6e68">
+          <span class="hint" id="seasonFocusLabel" style="white-space:nowrap">聚焦：第 1 季</span>
+        </div>
+        <div id="seasonPanel" class="dpanel"></div>
+        <div class="dlegend" id="seasonLegend"></div>
+        <div class="note" id="seasonFocusNote"></div>
+        <div class="note" id="seasonNote"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>四类缺失 / 结构性记录 <em>清洗时必须显式处理</em></h3>
+      <table class="tb constr">
+        <tr><th>类型</th><th>出现原因</th><th>错误做法</th><th>正确做法</th></tr>
+        <tr><td class="l">N/A（第 4 评委缺失）</td><td class="l">多数季只有 3 位评委</td><td class="l">直接填 0</td><td class="l">标记为缺失，按实际评委人数标准化</td></tr>
+        <tr><td class="l">淘汰后记为 0 分</td><td class="l">该组合当周已离开</td><td class="l">当作真实低分参与排名</td><td class="l">用“是否已被淘汰”标志位排除</td></tr>
+        <tr><td class="l">某周不淘汰</td><td class="l">赛制安排（如节日特辑）</td><td class="l">强行排出倒数一名</td><td class="l">该周淘汰名额记为 0</td></tr>
+        <tr><td class="l">某周淘汰 &gt; 1 人</td><td class="l">双淘汰 / 三淘汰周</td><td class="l">只取最末一名</td><td class="l">按实际名额识别多名淘汰</td></tr>
+      </table>
+      <div class="note">观察：这四类都属于<b>规则性缺失</b>，不是随机噪声。把它们当成噪声删除，会系统性地扭曲“每周谁被淘汰”的判定，进而让问题一的投票反推失去校准基准。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========= 幕 3：四问任务与建模路线 ========= -->
+<section class="scene" id="s3" data-title="三 · 四问任务与建模路线">
+  <div class="wrap">
+    <div>
+      <div class="kicker">四个子问题的逻辑与依赖</div>
+      <h1>一条主线，四个层次
+        <small>从「把隐藏的票数算出来」，到「比规则、找因素、改规则」——每问都为下一问铺路。</small>
+      </h1>
+      <p class="lead">四问共用同一套数据（选手特征 + 每周评分 + 淘汰结果）和同一个隐藏变量（粉丝投票），差异只在于目标和所用的方法族。问题一先把隐藏票数估计出来；问题二用估计票数比较两种官方合成规则；问题三用估计票数 + 特征做回归，分析职业舞者与名人特征的影响；问题四在前三者之上重新设计赛制。</p>
+      <p class="lead">一个值得注意的依赖：<b>问题二、三、四都依赖问题一的估计票数</b>——但它是一个“软依赖”。如果问题一的估计不准，后面三问的结论都会连带偏移。因此问题一的<b>不确定性量化</b>（置信度、随选手 / 周次的变化）不是锦上添花，而是整个后续分析的信任基础。</p>
+    </div>
+
+    <div class="grid4">
+      <div class="card" style="border-left:3px solid var(--teal)">
+        <h3>问题一 <em>投票估计</em></h3>
+        <div class="quote">"为每位选手在其参赛的每一周生成估计粉丝票数，并验证配合裁判分数能否复现每周淘汰；给出不确定性与置信度。"</div>
+        <p>把票数反推当成<b>带约束的隐变量问题</b>：能产生同样淘汰结果的票数组合有很多组（逆问题多解），需给出可行区间而非单点。</p>
+        <div class="badge q">逆问题 + 蒙特卡洛</div>
+        <p class="small">获奖论文通常做法：线性不等式组（约束=合并规则）求可行区间，再用蒙特卡洛评估“复现一致性”与置信度。</p>
+      </div>
+      <div class="card" style="border-left:3px solid var(--blue)">
+        <h3>问题二 <em>规则对比</em></h3>
+        <div class="quote">"用估计票数比较名次法 / 占比法，看结果差异，讨论是否某种更偏向粉丝票；复盘争议案例与评委救人机制。"</div>
+        <p>把两种规则都应用到每一季（跨季对比），统计淘汰 / 晋级差异率，对争议选手（如 Jerry Rice、Bristol Palin）测试规则切换是否改变结局。</p>
+        <div class="badge q">假设检验 + 敏感性</div>
+        <p class="small">获奖论文通常做法：<span class="approach-tag">逐季回放</span>两种规则，<span class="approach-tag">差异率统计</span>，<span class="approach-tag">争议案例复盘</span>。</p>
+      </div>
+      <div class="card" style="border-left:3px solid var(--gold)">
+        <h3>问题三 <em>特征影响</em></h3>
+        <div class="quote">"用数据（含估计票数）建模：职业舞者、名人特征等对'走多远 / 名次'的影响有多大？并比较对裁判分与粉丝票的作用是否一致。“</div>
+        <p>分别对评委得分和估计粉丝票做回归，比较系数大小与显著性，看哪些因素”两边都重要“、哪些”只在一边显著"。</p>
+        <div class="badge q">多元回归 + 随机森林</div>
+        <p class="small">获奖论文通常做法：<span class="approach-tag">多元线性回归</span>量化线性效应，<span class="approach-tag">随机森林</span>捕捉非线性与交互。</p>
+      </div>
+      <div class="card" style="border-left:3px solid var(--warn)">
+        <h3>问题四 <em>新赛制设计</em></h3>
+        <div class="quote">"提出一个你认为更公平 / 更好看的新赛制，论证为何更公平或更能提升节目效果。“</div>
+        <p>定义”公平 / 精彩"的量化指标，设计新的合并与淘汰规则（如动态权重、保底机制），用历史数据验证效果。</p>
+        <div class="badge q">加权融合 + 模拟</div>
+        <p class="small">获奖论文通常做法：<span class="approach-tag">动态权重</span>平衡专业性与参与度，<span class="approach-tag">博弈 / 模拟</span>验证接受度。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>四问的依赖关系 <em>可视化</em></h3>
+      <svg viewBox="0 0 820 200" width="100%" style="display:block">
+        <defs><marker id="ah2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="var(--ink2)"/></marker></defs>
+        <path class="depArrow" d="M150 85 L230 85" stroke="var(--teal)" stroke-width="2" fill="none" marker-end="url(#ah2)"/>
+        <path class="depArrow" d="M370 85 L430 85" stroke="var(--blue)" stroke-width="2" fill="none" marker-end="url(#ah2)"/>
+        <path class="depArrow" d="M570 85 L630 85" stroke="var(--gold)" stroke-width="2" fill="none" marker-end="url(#ah2)"/>
+        <path d="M110 130 C110 185 700 185 700 130" stroke="var(--warn)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#ah2)"/>
+        <text x="400" y="195" text-anchor="middle" fill="var(--warn)" font-size="11">问题四 在前三问之上重新设计规则（依赖 Q1 估计票数）</text>
+        <rect x="20" y="40" width="140" height="90" rx="10" fill="#eef7f6" stroke="var(--teal)" stroke-width="2"/>
+        <text x="90" y="75" text-anchor="middle" fill="var(--teal-d)" font-size="14" font-weight="600">① 投票估计</text>
+        <text x="90" y="95" text-anchor="middle" fill="var(--muted)" font-size="11">逆问题 + 蒙特卡洛</text>
+        <text x="90" y="115" text-anchor="middle" fill="var(--muted)" font-size="11">可信区间 + 置信度</text>
+        <rect x="230" y="40" width="140" height="90" rx="10" fill="#eef3f7" stroke="var(--blue)" stroke-width="2"/>
+        <text x="300" y="75" text-anchor="middle" fill="var(--blue)" font-size="14" font-weight="600">② 规则对比</text>
+        <text x="300" y="95" text-anchor="middle" fill="var(--muted)" font-size="11">名次法 vs 占比法</text>
+        <text x="300" y="115" text-anchor="middle" fill="var(--muted)" font-size="11">争议案例复盘</text>
+        <rect x="430" y="40" width="140" height="90" rx="10" fill="#fdf4e8" stroke="var(--gold)" stroke-width="2"/>
+        <text x="500" y="75" text-anchor="middle" fill="var(--gold-d)" font-size="14" font-weight="600">③ 特征影响</text>
+        <text x="500" y="95" text-anchor="middle" fill="var(--muted)" font-size="11">回归 + 特征重要性</text>
+        <text x="500" y="115" text-anchor="middle" fill="var(--muted)" font-size="11">评委分 vs 粉丝票</text>
+        <rect x="630" y="40" width="170" height="90" rx="10" fill="var(--warn-bg)" stroke="var(--warn)" stroke-width="2"/>
+        <text x="715" y="75" text-anchor="middle" fill="var(--warn)" font-size="14" font-weight="600">④ 新赛制设计</text>
+        <text x="715" y="95" text-anchor="middle" fill="var(--muted)" font-size="11">动态权重 + 公平性</text>
+        <text x="715" y="115" text-anchor="middle" fill="var(--muted)" font-size="11">模拟验证</text>
+      </svg>
+    </div>
+
+    <div class="card">
+      <h3>四问的统一视角 <em>隐藏票数 + 合并规则是共同的语言</em></h3>
+      <p>无论哪一问，我们都在围绕同一个核心对象操作——<b>隐藏的粉丝投票</b>和<b>把它与评委分合并的方式</b>。问题一把它“算出来”（带区间）；问题二用它“比规则”；问题三用它“找因素”；问题四重新设计“怎么合”。</p>
+      <p>这个统一视角的好处是：四问的动画演示可以复用同一套可视化组件（暗色面板 + 柱状 / 散点 / 雷达），每一页只是展示的数据与交互不同（估计区间 vs 两规则对比 vs 特征系数 vs 新赛制雷达）。这种一致性让观众能在四页之间快速建立直觉联系。</p>
+      <div class="note">💡 <b>论文写作建议</b>：获奖论文通常在“模型假设”部分就明确写出“粉丝票是隐藏变量、合并规则有两种口径、缺失是规则性缺失”这三点，后续所有模型（逆推、对比、回归、设计）都在这个框架下展开。统一的设定让模型之间的衔接非常自然。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========= 幕 4：全题统一视角 ========= -->
+<section class="scene" id="s4" data-title="四 · 全题统一视角与数值纪律">
+  <div class="wrap">
+    <div>
+      <div class="kicker">贯穿全题的三条纪律</div>
+      <h1>隐藏变量 · 多解性 · 规则性缺失
+        <small>守住这三条，四问的模型才不会在根基上崩。</small>
+      </h1>
+      <p class="lead">回顾全题，三件事决定了建模的难度与可信度：粉丝票是<b>隐藏变量</b>（只能反推、不能直读）；逆问题是<b>多解的</b>（同一淘汰结果对应无数组票数，必须给区间而非单点）；缺失是<b>规则性的</b>（N/A、淘汰后 0 分、不淘汰 / 多淘汰都是赛制使然）。这三条同时也是评委打分时最容易踩的坑。</p>
+    </div>
+
+    <div class="grid3">
+      <div class="card">
+        <h3>① 隐藏变量 <em>只能反推</em></h3>
+        <p>粉丝票没有真值可校验，所有“估计”都应以<b>区间 + 置信度</b>呈现，而非假装算出了精确值。问题一的可信度直接决定问题二三四的信任底座。</p>
+        <div class="formula">目标：求 V<sub>i</sub> 的可行集
+使得 合并(V<sub>i</sub>, J<sub>i</sub>) 复现当周淘汰</div>
+        <p class="small">纪律：凡标注“估计票数”处，一律附不确定性；不把估计值当观测值写进结论。</p>
+      </div>
+      <div class="card">
+        <h3>② 逆问题多解 <em>给区间不给点</em></h3>
+        <p>题面附录已提醒：能产生同样淘汰结果的票数组合有很多组。单点估计会误导后续分析，必须给出<b>可行区间</b>，并用蒙特卡洛刻画区间的宽度。</p>
+        <div class="formula">约束：合并量排序 ⟹ 淘汰集合 = 实际
+可行集：{ V | 约束成立 }
+单点估计 ⊂ 可行集（不唯一）</div>
+        <p class="small">纪律：用“复现一致性”指标度量估计质量，而不是用某个绝对误差。</p>
+      </div>
+      <div class="card">
+        <h3>③ 规则性缺失 <em>显式编码</em></h3>
+        <p>N/A、淘汰后 0 分、不淘汰 / 多淘汰周，都是赛制规则而非噪声。清洗时<b>显式编码</b>这些语义，否则淘汰周识别系统性偏移。</p>
+        <div class="formula">字段：is_eliminated, n_eliminated
+缺失：judge4 = NA（不填 0）
+规则：部分周 n_eliminated = 0 或 &gt; 1</div>
+        <p class="small">纪律：缺失用标志位，不删除、不填零；淘汰名额按实际计数。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>本演示的数值纪律 <em>与真实参赛的区别</em></h3>
+      <p>本套可视化演示<b>不重新跑题</b>——所有柱状、散点、表格中的数值均来自固定种子的合成数据生成器（种子 42），仅用于演示交互与建模思路。真实参赛时，这些数值应替换为官方附件的真实统计。我们刻意把“合成 / 估计 / 真实”三级来源分开标注，避免把演示数据误当成赛题结论。</p>
+      <table class="tb constr">
+        <tr><th>数据层级</th><th>本演示来源</th><th>真实参赛来源</th><th>能否上屏为"结论"</th></tr>
+        <tr><td class="l">题面常数（赛季数、规则口径）</td><td class="l">题面逐字整理</td><td class="l">题面原文</td><td class="l">可（逐字比对）</td></tr>
+        <tr><td class="l">附件统计（选手数、评分）</td><td class="l">种子 42 合成</td><td class="l">官方附件读取</td><td class="l">本演示标“合成”，真实标"实测"</td></tr>
+        <tr><td class="l">估计票数 / 置信度</td><td class="l">合成数据上反推</td><td class="l">真实附件上反推</td><td class="l">一律附区间与置信度</td></tr>
+      </table>
+      <div class="note">回到 D 题演示的统一纪律：<b>无出处的数字一律判错</b>。本演示把“合成”明确写进图注和文字说明，正是为了在“只做动画、不重算真实赛题”的前提下，仍然守住可溯源的底线。</div>
+    </div>
+  </div>
+</section>
+
+</main>
+<div class="navbar"><button class="nb" id="btnPrev" title="上一幕">‹</button><div id="dots"></div><button class="nb" id="btnNext" title="下一幕">›</button><div class="pageind"><b id="pgNow">1</b> / <span id="pgAll">1</span></div></div>
+<div id="tip"></div>
+
+<script>
+/* ========= 通用工具 ========= */
+const NS="http://www.w3.org/2000/svg";
+function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+function txt(x,y,s,a){const t=el("text",Object.assign({x,y},a||{}));t.textContent=s;return t;}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function fmtInt(v){return Number(v).toLocaleString("en-US");}
+function pct(v,d){return v==null?"—":(v*100).toFixed(d==null?1:d)+"%";}
+function clear(id){const e=document.getElementById(id);if(e)e.innerHTML="";}
+
+const tipEl=document.getElementById("tip");
+function tipShow(html,x,y){
+  tipEl.innerHTML=html;tipEl.classList.add("on");
+  const w=tipEl.offsetWidth,h=tipEl.offsetHeight;
+  let nx=x+16,ny=y+16;
+  if(nx+w>window.innerWidth-10)nx=x-w-16;
+  if(ny+h>window.innerHeight-10)ny=y-h-16;
+  tipEl.style.left=Math.max(8,nx)+"px";tipEl.style.top=Math.max(8,ny)+"px";
+}
+function tipHide(){tipEl.classList.remove("on");}
+function bindTip(node,build){
+  node.addEventListener("mouseenter",e=>tipShow(build(),e.clientX,e.clientY));
+  node.addEventListener("mousemove",e=>tipShow(build(),e.clientX,e.clientY));
+  node.addEventListener("mouseleave",tipHide);
+}
+function mkPills(boxId,labels,onPick){
+  const box=document.getElementById(boxId);if(!box)return;
+  labels.forEach((lab,i)=>{
+    const b=document.createElement("button");
+    b.type="button";b.className="pill"+(i===0?" on":"");b.textContent=lab;
+    b.onclick=function(){
+      for(const c of box.children)c.classList.remove("on");
+      this.classList.add("on");onPick(i,lab);
+    };
+    box.appendChild(b);
+  });
+  if(labels.length)onPick(0,labels[0]);
+}
+
+/* 数值滚动：从 0 缓动到目标值 */
+function countUp(node,target,opt){
+  if(!node)return;
+  opt=opt||{};
+  const dur=opt.dur||760, dec=opt.dec==null?0:opt.dec;
+  const fmt=opt.fmt||function(v){
+    return Number(v).toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec});
+  };
+  const reduce=document.body&&document.body.classList&&document.body.classList.contains("reduce");
+  if(reduce||typeof requestAnimationFrame!=="function"){node.textContent=fmt(target);return;}
+  let t0=null;
+  function step(ts){
+    if(t0===null)t0=ts;
+    const p=Math.min(1,(ts-t0)/dur);
+    node.textContent=fmt(target*(1-Math.pow(1-p,3)));
+    if(p<1)requestAnimationFrame(step);else node.textContent=fmt(target);
+  }
+  node.textContent=fmt(0);
+  requestAnimationFrame(step);
+}
+
+/* ========= 合成数据生成 ========= */
+function mulberry32(seed){return function(){
+  let t=seed+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);
+  return((t^t>>>14)>>>0)/4294967296;
+};}
+
+function genData(seed){
+  const rnd=mulberry32(seed||42);
+  const seasons=[];
+  for(let s=1;s<=34;s++){
+    const contestants=10+Math.floor(rnd()*3);      // 10~12
+    const weeks=8+Math.floor(rnd()*4);               // 8~11
+    const judges=3+(rnd()<0.25?1:0);                 // 3 或 4（4 评委季有 N/A 风险）
+    const naRisk=judges===4;
+    seasons.push({s,contestants,weeks,judges,naRisk});
+  }
+  // 数据维度视图
+  const dims=[
+    {name:"选手特征表",cols:[
+      ["明星姓名","参赛名人标识"],["年龄","名人年龄（岁）"],["行业","名人职业领域"],
+      ["职业舞者姓名","搭档职业舞者标识"],["职业舞者经验(季)","搭档已参赛季数"],["最终名次","该季最终排名"]
+    ],na:"少数季缺职业舞者经验"},
+    {name:"每周评分表",cols:[
+      ["赛季","所属季编号（1–34）"],["周次","该季第几周"],["组合","明星 × 职业舞者搭档"],
+      ["评委1分","第 1 位评委打分"],["评委2分","第 2 位评委打分"],["评委3分","第 3 位评委打分"],
+      ["评委4分(部分N/A)","第 4 位评委，仅部分季有"],["是否淘汰","该组合当周是否离开"]
+    ],na:"评委4分、淘汰后0分"},
+    {name:"淘汰结果表",cols:[
+      ["赛季","所属季编号"],["周次","该季第几周"],["被淘汰组合","当周离开的组合"],
+      ["当周淘汰名额","0 / 1 / 多人（双淘汰周）"],["是否决赛周","决赛周标记"],["评委救人","是否启用评委终审"]
+    ],na:"不淘汰周名额=0"}
+  ];
+  const totalContestants=seasons.reduce((a,b)=>a+b.contestants,0);
+  const totalWeeks=seasons.reduce((a,b)=>a+b.weeks,0);
+  const naSeasonCount=seasons.filter(s=>s.naRisk).length;
+  return {seasons,totalContestants,totalWeeks,naSeasonCount,dims};
+}
+const DATA=genData(42);
+
+/* ========= 暗色面板 SVG 组件 ========= */
+function panel(containerId,W,H){
+  clear(containerId);
+  const svg=el("svg",{viewBox:"0 0 "+W+" "+H,preserveAspectRatio:"xMidYMid meet"});
+  svg.appendChild(el("rect",{x:0,y:0,width:W,height:H,rx:10,fill:"#0b2e36"}));
+  document.getElementById(containerId).appendChild(svg);
+  return svg;
+}
+
+/* ===== 绘制动画工具 ===== */
+function easeOutCubic(p){return 1-Math.pow(1-p,3);}
+function isReduce(){return document.body.classList.contains("reduce");}
+function _af(stagger,dur,i,fn){
+  if(isReduce()){fn(1);return;}
+  const delay=i*stagger;let t0=null;
+  function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0-delay)/dur);
+    if(p<0){requestAnimationFrame(step);return;}fn(easeOutCubic(p));if(p<1)requestAnimationFrame(step);}
+  requestAnimationFrame(step);
+}
+/* 竖向柱：从基线向上生长 */
+function animV(rects,opt){opt=opt||{};const st=opt.stagger||42,dur=opt.dur||560;
+  rects.forEach((r,i)=>{const base=+r.getAttribute("data-base"),h=+r.getAttribute("data-h");
+    _af(st,dur,i,p=>{const hh=h*p;r.setAttribute("y",base-hh);r.setAttribute("height",Math.max(hh,0.4));});});}
+/* 横向条：从 0 向右生长 */
+function animH(rects,opt){opt=opt||{};const st=opt.stagger||48,dur=opt.dur||560;
+  rects.forEach((r,i)=>{const w=+r.getAttribute("data-w");
+    _af(st,dur,i,p=>{r.setAttribute("width",Math.max(w*p,0.4));});});}
+/* 路径：描边生长（线 / 雷达轮廓） */
+function animStroke(path,opt){opt=opt||{};const dur=opt.dur||900;
+  if(isReduce()){path.style.strokeDasharray="none";path.style.strokeDashoffset=0;return;}
+  const len=path.getTotalLength();path.style.strokeDasharray=len;path.style.strokeDashoffset=len;
+  let t0=null;function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0)/dur);
+    path.style.strokeDashoffset=len*(1-easeOutCubic(p));if(p<1)requestAnimationFrame(step);}
+  requestAnimationFrame(step);}
+/* 多边形：从中心缩放淡入 */
+function animScale(node,opt){opt=opt||{};const dur=opt.dur||720;
+  node.style.transformBox="fill-box";node.style.transformOrigin="center";
+  if(isReduce()){node.style.transform="scale(1)";node.style.opacity=1;return;}
+  let t0=null;function step(ts){if(t0===null)t0=ts;const p=Math.min(1,(ts-t0)/dur);
+    const e=easeOutCubic(p);node.style.transform="scale("+(0.02+0.98*e)+")";node.style.opacity=e;if(p<1)requestAnimationFrame(step);}
+  node.style.opacity=0;requestAnimationFrame(step);}
+/* 圆形点：逐个弹入 */
+function animDots(nodes,opt){opt=opt||{};const st=opt.stagger||60,dur=opt.dur||420;
+  nodes.forEach((n,i)=>{n.style.opacity=0;n.style.transformBox="fill-box";n.style.transformOrigin="center";
+    _af(st,dur,i,p=>{n.style.opacity=p;n.style.transform="scale("+(0.3+0.7*p)+")";});});}
+function pAxis(svg,W,H,pad,labels){
+  const g=svg._p;
+  // 横向基准线
+  svg.appendChild(el("line",{x1:pad,y1:H-pad,x2:W-pad,y2:H-pad,stroke:"rgba(255,255,255,.25)","stroke-width":1}));
+  labels.forEach((lab,i)=>{
+    const x=pad+(W-pad*2)*i/(labels.length-1);
+    svg.appendChild(txt(x,H-pad+13,lab,{"text-anchor":"middle","font-size":9,fill:"#9ab7bd"}));
+  });
+}
+
+/* ========= 场景控制 ========= */
+(function(){
+  const scenes=document.querySelectorAll(".scene");
+  const dots=document.getElementById("dots");
+  let cur=0;
+
+  scenes.forEach((s,i)=>{
+    const d=document.createElement("button");
+    d.className="dot"+(i===0?" on":"");
+    d.title=s.getAttribute("data-title");
+    d.onclick=()=>goto(i);
+    dots.appendChild(d);
+  });
+
+  function goto(i){
+    cur=Math.max(0,Math.min(scenes.length-1,i));
+    for(let k=0;k<scenes.length;k++){
+      scenes[k].classList.toggle("active",k===cur);
+      dots.children[k].classList.toggle("on",k===cur);
+    }
+    document.getElementById("scTitle").textContent=scenes[cur].getAttribute("data-title");
+    document.getElementById("pgNow").textContent=cur+1;
+    document.getElementById("pgAll").textContent=scenes.length;
+    document.getElementById("prog").style.width=((cur+1)/scenes.length*100)+"%";
+    const stgs=scenes[cur].querySelectorAll(".wrap>.stg");
+    stgs.forEach((s,idx)=>{
+      s.classList.remove("in");
+      setTimeout(()=>s.classList.add("in"),60+idx*90);
+    });
+    if(scenes[cur]._onEnter)scenes[cur]._onEnter();
+  }
+
+  document.getElementById("btnPrev").onclick=()=>goto(cur-1);
+  document.getElementById("btnNext").onclick=()=>goto(cur+1);
+  document.getElementById("btnReplay").onclick=()=>goto(cur);
+  document.getElementById("btnFx").onclick=function(){
+    document.body.classList.toggle("reduce");
+    this.classList.toggle("on",!document.body.classList.contains("reduce"));
+    this.textContent=document.body.classList.contains("reduce")?"动效 关":"动效 开";
+  };
+
+  document.addEventListener("keydown",ev=>{
+    if(ev.key==="ArrowRight")goto(cur+1);
+    else if(ev.key==="ArrowLeft")goto(cur-1);
+  });
+
+  /* ========= 幕 1 ========= */
+  scenes[0]._onEnter=function(){};
+
+  /* ========= 幕 2：数据结构 ========= */
+  scenes[1]._onEnter=function(){
+    const top=[
+      ["赛季总数","题面固定跨季","34 季",""],
+      ["选手总数","34 季累计（合成）",DATA.totalContestants+" 对",""],
+      ["赛季周数合计","34 季逐季周数求和（合成）",DATA.totalWeeks+" 周","b"],
+      ["评委人数","多为 3，偶尔 4","3 / 4 人","g"]
+    ];
+    const mid=[
+      ["含 N/A 风险季","4 评委季（合成）",DATA.naSeasonCount+" 季",""],
+      ["小问数量","题面规定","4 问",""],
+      ["缺失类型","规则性缺失","4 类",""],
+      ["隐藏变量","粉丝投票","1 个","w"]
+    ];
+    const card=function(x){
+      return "<div class='kpi "+x[3]+"'><div class='k'>"+x[0]+"</div><div class='v'>"+x[2]+"</div><div class='small'>"+x[1]+"</div></div>";
+    };
+    document.getElementById("kpiTop").innerHTML=top.map(card).join("");
+    document.getElementById("kpiMid").innerHTML=mid.map(card).join("");
+    // 触发 KPI 数字滚动（仅当数值为纯整数时，避免吞掉单位）
+    document.querySelectorAll("#kpiTop .v, #kpiMid .v").forEach(n=>{
+      const raw=n.textContent.trim();
+      if(/^[\d,]+$/.test(raw)){
+        const num=parseInt(raw.replace(/,/g,""),10);
+        if(!isNaN(num))countUp(n,num,{fmt:v=>fmtInt(v)});
+      }
+    });
+
+    // 维度 pills
+    mkPills("dimPills",DATA.dims.map(d=>d.name),function(i){
+      const d=DATA.dims[i];
+      document.getElementById("dimTable").innerHTML=
+        "<tr><th>字段</th><th>含义</th></tr>"+
+        d.cols.map(f=>"<tr><td class='l'>"+f[0]+"</td><td class='l'>"+f[1]+"</td></tr>").join("");
+      document.getElementById("dimNote").innerHTML="<b>"+d.name+"</b> 的典型缺失：<b style='color:#b8543a'>"+d.na+"</b>。清洗时须显式标记，不能删除或填零。";
+    });
+
+    // 34 季规模画像柱状图（生长动画 + 聚焦交互）
+    clear("seasonPanel");clear("seasonLegend");
+    const W=900,H=320,pad=42;
+    const svg=panel("seasonPanel",W,H); svg._p={W,H,pad};
+    const maxC=14, maxW=12;
+    const n=DATA.seasons.length;
+    const bw=(W-pad*2)/n*0.62;
+    const baseY=H-pad;
+    const seasonBars={};
+    const growBars=[];
+    DATA.seasons.forEach((s,i)=>{
+      const cx=pad+(W-pad*2)*(i+0.5)/n;
+      const hC=(H-pad*2)*s.contestants/maxC;
+      const hW=(H-pad*2)*s.weeks/maxW;
+      const xC=cx-bw-3, xW=cx+3;
+      const rC=el("rect",{x:xC,y:baseY,width:bw,height:0,rx:1.5,fill:"#1e9fc4",opacity:.88,style:"transition:opacity .3s"});
+      const rW=el("rect",{x:xW,y:baseY,width:bw,height:0,rx:1.5,fill:"#e0a04a",opacity:.88,style:"transition:opacity .3s"});
+      rC.setAttribute("data-base",baseY);rC.setAttribute("data-h",hC);
+      rW.setAttribute("data-base",baseY);rW.setAttribute("data-h",hW);
+      const rN=s.naRisk?el("rect",{x:xC,y:baseY-hC-4,width:bw*2+6,height:4,rx:2,fill:"#b8543a",opacity:.9}):null;
+      if(rN)svg.appendChild(rN);
+      svg.appendChild(rC);svg.appendChild(rW);
+      svg.appendChild(txt(cx,H-pad+13,String(s.s),{"text-anchor":"middle","font-size":8,fill:"#9ab7bd"}));
+      const build=()=>"<span class='tt'>第 "+s.s+" 季</span>"+
+        "<div class='row'><span>选手数</span><span>"+s.contestants+" 对</span></div>"+
+        "<div class='row'><span>周数</span><span>"+s.weeks+" 周</span></div>"+
+        "<div class='row'><span>评委</span><span>"+s.judges+" 人</span></div>"+
+        "<div class='row'><span>N/A 风险</span><span>"+(s.naRisk?"有（4评委）":"无")+"</span></div>";
+      [rC,rW].forEach(r=>bindTip(r,build));
+      seasonBars[s.s]={rC,rW,rN};
+      growBars.push(rC,rW);
+    });
+    // 纵轴标注
+    svg.appendChild(txt(pad-6,pad-2,"规模",{"text-anchor":"end","font-size":9,fill:"#9ab7bd"}));
+    const leg=document.getElementById("seasonLegend");
+    leg.innerHTML="<span><i style='background:#1e9fc4'></i>每季选手数</span><span><i style='background:#e0a04a'></i>每季周数</span><span><i style='background:#b8543a'></i>顶部红条=含4评委(N/A风险)</span>";
+    document.getElementById("seasonNote").innerHTML="34 季的规模大致平稳（选手 10~12 对、周数 8~11 周），少数季有第 4 位评委从而带来 <b>N/A</b>。规模画像能帮助判断“每周平均记录数”与“缺失密度”，是数据预处理阶段的第一张概览图。";
+
+    // 生长动画（进入本幕 / 重播本幕时触发）
+    animV(growBars,{stagger:22});
+    // 聚焦交互：滑块 + 逐季播放
+    const slider=document.getElementById("seasonSlider");
+    const fLabel=document.getElementById("seasonFocusLabel");
+    const fNote=document.getElementById("seasonFocusNote");
+    function focusSeason(k){
+      for(const key in seasonBars){
+        const o=seasonBars[key];const on=(+key===k);
+        [o.rC,o.rW].forEach(r=>{r.setAttribute("opacity",on?0.96:0.2);r.setAttribute("stroke",on?"#fff":"none");r.setAttribute("stroke-width",on?1.6:0);});
+        if(o.rN)o.rN.setAttribute("opacity",on?1:0);
+      }
+      const s=DATA.seasons[k-1];
+      fLabel.textContent="聚焦：第 "+k+" 季";
+      fNote.innerHTML="<b>第 "+k+" 季</b>：选手 <b>"+s.contestants+" 对</b>、周数 <b>"+s.weeks+" 周</b>、评委 <b>"+s.judges+" 人</b>"+(s.naRisk?"，<b style='color:#b8543a'>含第 4 评委 → N/A 风险</b>":"，无 N/A 风险")+"。拖动滑块或播放，可逐季观察赛制规模如何随季波动。";
+    }
+    let playTimer=null;
+    const btnPlay=document.getElementById("btnPlaySeason");
+    btnPlay.onclick=function(){
+      if(playTimer){clearInterval(playTimer);playTimer=null;this.textContent="▶ 逐季播放";return;}
+      this.textContent="⏸ 暂停";let k=+slider.value;focusSeason(k);
+      playTimer=setInterval(()=>{k=k>=34?1:k+1;slider.value=k;focusSeason(k);},650);
+    };
+    slider.oninput=function(){if(playTimer){clearInterval(playTimer);playTimer=null;btnPlay.textContent="▶ 逐季播放";}focusSeason(+this.value);};
+    focusSeason(1);
+  };
+
+  /* ========= 幕 3：四问 ========= */
+  scenes[2]._onEnter=function(){
+    document.querySelectorAll("#s3 .depArrow").forEach((p,i)=>{
+      if(!isReduce()){p.style.strokeDasharray="";animStroke(p,{dur:600});p.style.animationDelay=(i*180)+"ms";}
+    });
+  };
+
+  /* ========= 幕 4：统一视角 ========= */
+  scenes[3]._onEnter=function(){};
+
+  goto(0);
+})();
+</script>
+</body>
+</html>
