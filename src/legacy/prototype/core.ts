@@ -10,7 +10,16 @@ import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/
    只能等它 load 完再往它 <head> 里补一层（详见 styles/embedCss.ts）。
    演示动画页走的是另一份 deck 覆盖层，理由同上 —— 而且复现页里的动画还多一层
    Shadow DOM，连复现页文档的 CSS 都穿不过去，只能注入 shadowRoot。 */
-import { injectEmbedMobileCss, injectDeckCss, watchEmbedFrame, watchDeckFrame } from '@/styles/embedCss'
+import {
+  injectEmbedMobileCss,
+  injectDeckCss,
+  watchEmbedFrame,
+  watchDeckFrame,
+  /* withDeckCss：把 deck 覆盖层织进 HTML **字符串**。详情页分段演示的 iframe 带了
+     sandbox 且无 allow-same-origin（不透明源），contentDocument 恒为 null ——
+     上面那四个注入器对它全部失效，只能这样把样式带进去。 */
+  withDeckCss,
+} from '@/styles/embedCss'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
@@ -981,7 +990,12 @@ export function renderDetailPanels(p){
         var segment=animationSegments[index];
         if(!segment) return;
         if(animationFrame){
-          animationFrame.src='data:text/html;charset=utf-8,'+encodeURIComponent(segment.html||'');
+          /* ⚠ 必须经 withDeckCss 包一层：
+             这个 iframe 是 sandbox（无 allow-same-origin）+ data: URL → 不透明源，
+             watchDeckFrame/injectDeckCss 拿不到 contentDocument，什么都不做；
+             不包这层的话，手机上的演示页就是「照桌面 1180px 画布排的版」——
+             顶栏挤爆、正文横向溢出且划不动（原稿 .scene 是 overflow-x:hidden）。 */
+          animationFrame.src='data:text/html;charset=utf-8,'+encodeURIComponent(withDeckCss(segment.html||''));
         }
         animationPanel.querySelectorAll('.case-anim-tab').forEach(function(button,n){
           var active=n===index;
@@ -1024,6 +1038,8 @@ export function renderDetailPanels(p){
    '</div>';
   /* 动画 */
   $('panel-anim').innerHTML=renderAnimPanel(p);
+  /* 舞台里的演示 iframe 是 innerHTML 拼出来的，mountAnim() 够不着这里，补一次手机端注入 */
+  hookAnimFrame($('panel-anim'));
   /* 代码 */
   $('panel-code').innerHTML=renderCodePanel();
   /* 结果 */
@@ -1313,9 +1329,22 @@ export function renderAnimPanel(p){
     '</div></div>'+
   '</div>';
 }
+/** 给容器里的演示 iframe 补上手机端 deck 覆盖层。
+ *  mountAnim()（全屏层 $afs-stage）那条注入路径够不着这里：
+ *  舞台 / 右栏抽屉里的 iframe 是 innerHTML 拼出来的，DOM 一换监听就没了，
+ *  每次重建后都得重新挂一次。src 是同源静态页才补得上；跨域 / 沙箱由
+ *  embedCss.ts 内部 catch 掉，不会影响演示本身。 */
+function hookAnimFrame(root){
+  if(!root||!root.querySelector) return;
+  try{
+    var f=root.querySelector('iframe.anim-frame');
+    if(f){ watchDeckFrame(f); injectDeckCss(f); }
+  }catch(e){ /* 拿不到就算了，演示照跑 */ }
+}
+
 export function switchAnim(k){
   if(!animDone(k)){ pendAnim(k); return; }
-  var st=$('stage'); if(st){ st.innerHTML=fsBtnHTML(k)+animShotHTML(k); }   /* 截图占位 + 全屏按钮 */
+  var st=$('stage'); if(st){ st.innerHTML=fsBtnHTML(k)+animShotHTML(k); hookAnimFrame(st); }   /* 截图占位 + 全屏按钮 */
   ['0','1','2','3','4'].forEach(function(i){
     var el=$('q-'+i); if(el) el.classList.toggle('open',i===k);
   });
@@ -2939,6 +2968,7 @@ export function drawerAnim(k){
   /* ~接入改动：真实档位用 blob URL 挂 iframe（与全屏层同一隔离口径）*/
   var stageShot=animRealURL(k)?animRealFrameHTML(k):animShotHTML(k);
   var st=$('d-stage'); if(st) st.innerHTML=fsBtnHTML(k)+stageShot;   /* 截图占位 + 全屏按钮 */
+  hookAnimFrame(st);   /* 演示 iframe 是重建出来的，手机端 deck 覆盖层跟着重挂 */
   wireAnimTabs();   /* ~接入改动：真实列表是渲染后才有的节点，事件在这里补绑 */
   ANIM_CUR_SET.map(function(a){return a[0]}).forEach(function(i){
     var el=$('dq-'+i); if(el) el.classList.toggle('open',i===k);
@@ -4799,6 +4829,8 @@ function animRailRender(){
       '<p class="src-note" id="rail-anim-note" data-note="'+esc(noteSig)+'">'+animRailNoteHTML(st,!!it,A)+'</p>'+
       (list.length?animRailChipsHTML(list):'')+retry+
     '</div></div>';
+  /* 抽屉舞台里的演示 iframe 是同源静态页，但 mountAnim() 只管全屏层 —— 这里补一次 */
+  hookAnimFrame(host);
 
   /* 把旧 iframe 原样搬回新结构（同档同 URL 才有意义）—— 搬节点不重载文档，
      动画接着刚才的进度播，而不是从 0 开始 */
