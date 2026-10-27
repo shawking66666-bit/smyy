@@ -1,0 +1,388 @@
+/* eslint-disable */
+// @ts-nocheck
+/* 首页：轮播 / 筛选 / 全部赛题 / 题库接管。 */
+import { state } from './shared/state'
+import { $, esc, fmt } from './shared/dom'
+import { PROBLEMS, BASE_PROBLEMS, SAMPLES } from './data/problems'
+import { COVER_ICON } from './data/ui'
+import { hasPublishedCase } from '@/stores/outsourcedCases'
+
+export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
+
+export let TYPES = ['全部','机理建模','优化决策','数据分析','组合优化','搜索仿真','评价预测'];
+
+export let YEARS = ['全部','2026'];
+
+function caseLevelOf(category){
+  if(category==='国赛专科') return '高职';
+  if(category==='美赛MCM'||category==='美赛ICM') return '本科';
+  return '本科';
+}
+
+/** 标签不再是手填项：由 年份 + 赛别 + 题号 自动拼（与存量 '2026国赛C题' 同形）。 */
+function caseTagOf(c){
+  if(c.tag) return c.tag;
+  var prefix=c.category ? (c.category.indexOf('美赛')===0 ? '美赛' : (c.category.indexOf('国赛')===0 ? '国赛' : c.category)) : '';
+  return (c.year||'')+prefix+(c.problemCode? c.problemCode+'题' : '');
+}
+
+function rebuildTaxonomy(){
+  var cats=['全部'], types=['全部'], years=['全部'];
+  PROBLEMS.forEach(function(p){
+    if(p.cat && cats.indexOf(p.cat)<0) cats.push(p.cat);
+    if(p.type && types.indexOf(p.type)<0) types.push(p.type);
+    if(p.year && years.indexOf(p.year)<0) years.push(p.year);
+  });
+  years=['全部'].concat(years.slice(1).sort(function(a,b){ return String(b).localeCompare(String(a)); }));
+  CATS=cats; TYPES=types; YEARS=years;
+  if(state.cat!=='全部' && cats.indexOf(state.cat)<0) state.cat='全部';
+  if(state.type!=='全部' && types.indexOf(state.type)<0) state.type='全部';
+  if(state.year!=='全部' && years.indexOf(state.year)<0) state.year='全部';
+}
+
+/**
+ * 用后端案例列表重写首页题库。
+ * @param {Array} items 后端 /api/smyy/cases 的 items
+ * @returns {boolean} 是否接管成功（列表为空时保持内置题库，后端挂了仍能演示）
+ */
+export function applyCaseLibrary(items){
+  if(!Array.isArray(items) || !items.length) return false;
+  var builtin={};
+  BASE_PROBLEMS.forEach(function(p){ builtin[p.id]=p; });
+  var list=items.map(function(c){
+    var base=builtin[c.protoId]||{};
+    var tags=(base.tags && base.tags.length) ? base.tags : [c.category,c.problemType].filter(Boolean);
+    return Object.assign({}, base, {
+      id:c.protoId,
+      title:c.title||base.title||c.protoId,
+      tag:caseTagOf(c),
+      cat:c.category||base.cat||'',
+      year:c.year||base.year||'',
+      type:c.problemType||base.type||'',
+      level:base.level||caseLevelOf(c.category),
+      desc:c.summary||base.desc||'',
+      tags:tags,
+      views:base.views||0,
+      diff:base.diff||'',
+      team:base.team||'3 人',
+      pinned:!!c.pinned,
+      cover:base.cover||'chart',
+      coverImage:base.coverImage,
+      coverFallback:base.coverFallback,
+      demo:base.demo
+    });
+  });
+  PROBLEMS.length=0;
+  for(var i=0;i<list.length;i++) PROBLEMS.push(list[i]);
+  rebuildTaxonomy();
+  renderFilters(); renderCarousel(); renderGrid(); startCarousel();
+  return true;
+}
+
+/* ================= 首页：轮播 ================= */
+/**
+ * 卡片封面。
+ *
+ * `coverImage` 指向**后端生成的** `/covers/<slug>-cover.png`（`ProblemCoverController` 落盘）。
+ * ⚠ 该控制器至今不存在 ⇒ 这些请求**恒 404**：`onerror` 兜住了视觉，代价是每张卡白打一次
+ * 请求、后端日志被它们刷满（真故障会被淹没）。故当前**优先取本地静态封面** `coverFallback`
+ * （`/hero-assets/…`，11 张都在）；后端真做出封面生成后，把下面 `var src=` 的候选次序换回来。
+ *
+ * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张缺失就是碎图。
+ */
+export function pcardHTML(p){
+  var cover;
+  var src = p.coverFallback || p.coverImage;
+  if(src){
+    var spare = src === p.coverImage ? p.coverFallback : p.coverImage;
+    var onerr = spare
+      ? ' onerror="this.onerror=null;this.src=\''+esc(spare)+'\'"'
+      : ' onerror="this.style.display=\'none\'"';
+    cover = '<img class="cover-image" src="'+esc(src)+'" alt="'+esc(p.title)
+      +' 预览图" loading="lazy"'+onerr+'>';
+  } else {
+    cover = COVER_ICON[p.cover]||COVER_ICON.chart;
+  }
+  return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
+    '<div class="cover">'+cover+'</div>'+
+    '<span class="ptag">'+
+      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
+      esc(p.tag)+'</span>'+
+    (hasPublishedCase(p.id)?'<span class="ptag" style="margin-left:6px;background:#FFF6DC;color:#B25E00">可进入演示</span>':'')+
+    '<h3>'+esc(p.title)+'</h3>'+
+    '<p>'+esc(p.desc)+'</p>'+
+    '<div class="pfoot">'+
+      '<span>'+(p.views?fmt(p.views)+' 次浏览':'新收录案例')+'</span>'+
+      '<span class="go">查看<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>'+
+    '</div>'+
+  '</button>';
+}
+
+/* ---------- 首页 Hero 轮播：自动播放 + 按钮 / 圆点 / 鼠标拖拽 ---------- */
+export let CAR =[];
+
+export let carIdx =0, carPer=3, carMax=0, carStep=312, carTimer=null;
+
+var carOffset=0, carDotIdx=0;
+
+/**
+ * 轮播只放**置顶**案例（2026-10-22 用户定版）：未置顶的不进轮播，只落在下方
+ * 「全部赛题」网格里。一条都没置顶时整块收起 —— 与其留一条空轨道，不如让英雄区
+ * 干净地收在输入框上。
+ */
+export function renderCarousel(){
+  var pinned=PROBLEMS.filter(function(p){return p.pinned});
+  var box=document.querySelector('.hero-reco');
+  if(box) box.style.display=pinned.length?'':'none';
+  CAR=pinned;
+  carMeasure();
+  var tr=$('car-track');
+  if(!tr) return;
+  carOffset=CAR.length>carPer?carPer:0;
+  carDotIdx=0;
+  var before=CAR.slice(-carOffset), after=CAR.slice(0,carPer);
+  tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+  /* 窄屏补一次测量：第一次 carMeasure 时轨道还是空的，量不到卡宽。
+     手机断点卡宽是 88vw（≈343），沿用桌面步长 312 会让 translateX 与真实
+     卡距错位 31px/张 —— 越翻越偏、卡片右侧被视口切掉。
+     ⚠ 只在窄屏做：网页端卡宽恒定 296（步长 312），多这一次测量与可能的
+     轨道重排纯属多余，属于「改手机端动到了网页端」。 */
+  if(isNarrowCarousel()){
+    var per=(CAR.length>carPer)?carPer:0;
+    carMeasure();
+    var per2=(CAR.length>carPer)?carPer:0;
+    if(per2!==per){
+      carOffset=per2;
+      before=CAR.slice(-carOffset); after=CAR.slice(0,carPer);
+      tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+    }
+  }
+  carRender();
+}
+
+/** 与 mobile.scss 的主力断点一致：只有窄屏才需要按实测卡宽算步长 */
+function isNarrowCarousel(){
+  return !!(window.matchMedia && window.matchMedia('(max-width: 820px)').matches);
+}
+
+export function carMeasure(){
+  var v=$('car-view'); if(!v) return;
+  var w=v.clientWidth;
+  if(!w||w<200) w=1176;                       /* 视图未渲染时给一个默认宽度 */
+  /* 步长：网页端恒定 —— .pcard 296px + gap 16（prototype.scss），沿用原值 312，
+     一行不动。只有窄屏才按实测卡宽算（手机断点卡宽是 88vw，写死 312 会错位）。
+     ⚠ carStep 是模块级变量，从窄屏切回宽屏必须显式写回 312，否则会残留手机值。 */
+  if(isNarrowCarousel()){
+    var first=v.querySelector('.car-track .pcard');
+    if(first){
+      var cw=first.getBoundingClientRect().width;
+      if(cw>40) carStep=Math.round(cw+16);
+    }
+  }else{
+    carStep=312;
+  }
+  carPer=Math.max(1,Math.min(CAR.length,Math.floor((w+16)/carStep)));
+  carMax=Math.max(0,CAR.length-carPer);
+  if(CAR.length&&carIdx>=CAR.length) carIdx=0;
+}
+
+function carRenderPosition(position,animate){
+  var tr=$('car-track'); if(!tr) return;
+  if(animate===false) tr.style.transition='none';
+  tr.style.transform='translateX('+(-position*carStep)+'px)';
+  if(animate===false){ tr.offsetHeight; tr.style.removeProperty('transition'); }
+}
+
+function carRenderDots(){
+  var d=$('car-dots'), h='', dotCount=carMax+1, active=dotCount?carDotIdx%dotCount:0;
+  for(var i=0;i<dotCount;i++) h+='<i class="'+(i===active?'on':'')+'" onclick="carGo('+i+')"></i>';
+  if(d) d.innerHTML=h;
+}
+
+export function carRender(animate){
+  carRenderPosition(carOffset+carIdx,animate);
+  carRenderDots();
+  var pv=$('car-prev'), nx=$('car-next');
+  if(pv) pv.disabled=false;
+  if(nx) nx.disabled=false;
+}
+
+function carStepDot(steps){
+  var dotCount=carMax+1;
+  if(dotCount<=0||!steps) return;
+  carDotIdx=(carDotIdx+steps%dotCount+dotCount)%dotCount;
+  carRenderDots();
+}
+
+export function carGo(i){ carDotIdx=Math.max(0,Math.min(carMax,i)); carIdx=Math.max(0,Math.min(carMax,i)); carRender(); startCarousel(); }
+
+export function carMove(d){
+  if(CAR.length<=carPer) return;
+  carStepDot(d);
+  var raw=carIdx+d, tr=$('car-track');
+  if(raw>=CAR.length){
+    carIdx=0;
+    carRenderPosition(carOffset+CAR.length);
+    finishCarouselWrap(tr);
+  }else if(raw<0){
+    carIdx=CAR.length-1;
+    carRenderPosition(carOffset-1);
+    finishCarouselWrap(tr);
+  }else{
+    carIdx=raw;
+    carRender();
+  }
+  startCarousel();
+}
+
+function finishCarouselWrap(tr){
+  if(!tr) return;
+  tr.addEventListener('transitionend',function onEnd(e){
+    if(e.target!==tr||e.propertyName!=='transform') return;
+    tr.removeEventListener('transitionend',onEnd);
+    carRender(false);
+  });
+}
+
+function normalizeCarouselTarget(position){
+  if(CAR.length<=carPer) return {idx:0,visual:carOffset};
+  var count=CAR.length;
+  var idx=((position-carOffset)%count+count)%count;
+  var min=carOffset-carPer, max=carOffset+count+carPer-1;
+  var visual=carOffset+idx;
+  var before=visual-count, after=visual+count;
+  if(before>=min&&Math.abs(before-position)<Math.abs(visual-position)) visual=before;
+  if(after<=max&&Math.abs(after-position)<Math.abs(visual-position)) visual=after;
+  return {idx:idx,visual:visual};
+}
+
+export function startCarousel(){
+  stopCarousel();
+  if(!$('car-view')||carMax<=0) return;
+  carTimer=setInterval(function(){
+    if(state.view!=='home') return;
+    carMove(1);
+  },3800);
+}
+
+export function stopCarousel(){ if(carTimer){clearInterval(carTimer);carTimer=null;} }
+
+export function installCarouselDrag(){
+  var v=document.getElementById('car-view');
+  var tr=document.getElementById('car-track');
+  if(!v||!tr) return;
+  var down=false, sx=0, lastX=0, lastTime=0, velocity=0, moved=false;
+  var dragDx=0, dragStart=0;
+  var renderDrag=function(dx){
+    tr.style.transform='translateX('+(-(dragStart*carStep-dx))+'px)';
+  };
+  var finishDrag=function(){
+    var distance=dragDx;
+    var target=Math.round(dragStart-distance/carStep);
+    var fling=Math.abs(velocity)>0.45;
+    if(fling && Math.abs(distance)<carStep*0.5) target=dragStart+(velocity<0?1:-1);
+    var snap=normalizeCarouselTarget(target);
+    carStepDot(target-dragStart);
+    carIdx=snap.idx;
+    tr.classList.remove('grabbing');
+    if(snap.visual!==dragStart){
+      tr.addEventListener('transitionend',function onEnd(e){
+        if(e.target!==tr||e.propertyName!=='transform') return;
+        tr.removeEventListener('transitionend',onEnd);
+        carRender(false);
+      });
+    }
+    carRenderPosition(snap.visual);
+    if(state.view==='home') startCarousel();
+  };
+  v.addEventListener('mouseenter',stopCarousel);
+  v.addEventListener('mouseleave',function(){ if(!down&&state.view==='home') startCarousel(); });
+  v.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='mouse'&&e.button!==0) return;
+    down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
+    dragStart=carOffset+carIdx;
+    tr.classList.add('grabbing'); stopCarousel();
+    /* 不在 pointerdown 时就 setPointerCapture —— 那会让 pointerup/mouseup 重定向到
+       car-view，浏览器因此不在 pcard 按钮上生成 click，inline onclick 失效。
+       改为仅在真正开始拖拽（移动超 4px）时才捕获，纯点击不受影响。 */
+  });
+  v.addEventListener('pointermove',function(e){
+    if(!down) return;
+    var now=Date.now(), dx=e.clientX-sx, dt=now-lastTime;
+    if(Math.abs(dx)>4){
+      if(!moved){ try{ v.setPointerCapture(e.pointerId); }catch(err){} }
+      moved=true;
+    }
+    if(dt>0) velocity=(e.clientX-lastX)/dt;
+    lastX=e.clientX; lastTime=now; dragDx=dx;
+    renderDrag(dx);
+    if(moved) e.preventDefault();
+  });
+  var release=function(e){
+    if(!down) return;
+    if(e.pointerId!==undefined){
+      try{ v.releasePointerCapture(e.pointerId); }catch(err){}
+    }
+    down=false;
+    finishDrag();
+  };
+  v.addEventListener('pointerup',release);
+  v.addEventListener('pointercancel',release);
+  /* 拖动过程中松手会触发卡片的 click，这里拦截掉 */
+  tr.addEventListener('click',function(e){
+    if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; }
+  },true);
+  window.addEventListener('resize',function(){ carMeasure(); carRender(); });
+}
+
+/* ================= 首页：全部赛题筛选 ================= */
+export function frowHTML(label,list,cur,setter){
+  return '<div class="frow">'+
+    '<span class="lbl">'+esc(label)+'</span>'+
+    '<div class="opts">'+
+      list.map(function(v){
+        return '<button class="chip'+(cur===v?' on':'')+'" onclick="'+setter+'(\''+v+'\')">'+esc(v)+'</button>';
+      }).join('')+
+    '</div>'+
+  '</div>';
+}
+
+export function renderFilters(){
+  $('filters').innerHTML=
+    frowHTML('赛别',CATS,state.cat,'setCat')+
+    frowHTML('题型',TYPES,state.type,'setType')+
+    frowHTML('年份',YEARS,state.year,'setYear');
+}
+
+export function setCat(c){ state.cat=c; renderFilters(); renderGrid(); }
+
+export function setYear(y){ state.year=y; renderFilters(); renderGrid(); }
+
+export function setType(t){ state.type=t; renderFilters(); renderGrid(); }
+
+export function filtered(){
+  return PROBLEMS.filter(function(p){
+    return (state.cat==='全部'||p.cat===state.cat)
+        && (state.year==='全部'||p.year===state.year)
+        && (state.type==='全部'||p.type===state.type);
+  });
+}
+
+export function renderGrid(){
+  var list=filtered();
+  if(!list.length){ $('grid').innerHTML='<div style="grid-column:1/-1;padding:40px;text-align:center;color:#8A9AAD">该筛选条件下暂无赛题</div>'; return; }
+  var cls={'国赛本科':'','国赛专科':'g','美赛MCM':'m','美赛ICM':'o'};
+  $('grid').innerHTML=list.map(function(p){
+    return '<button class="gcard" onclick="openDetail(\''+p.id+'\')">'+
+      '<div class="top">'+
+        '<span class="tag-c '+(cls[p.cat]||'')+'">'+esc(p.tag||'')+'</span>'+
+        (p.level?'<span class="mtag">'+esc(p.level)+'</span>':'')+
+      '</div>'+
+      '<h4>'+esc(p.title)+'</h4>'+
+      (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
+      '<div class="mtags">'+(p.tags||[]).map(function(t){return '<span class="mtag">'+esc(t)+'</span>'}).join('')+'</div>'+
+    '</button>';
+  }).join('');
+}
+
+export function useSample(i){ $('home-input').value=SAMPLES[i]; $('home-input').focus(); }

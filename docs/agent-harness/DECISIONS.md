@@ -130,3 +130,19 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
   `shared/state.ts` 取。
 - 各子系统内部状态（轮播、流程 `qi`/`phase`、`miniTab`、右栏 `RAIL_*`）仍在
   core，等对应子系统拆出时再迁。
+
+## 2026-10-27: core.ts 第三阶段拆分（首页 / 动画 / 详情页外置）
+
+**Decision:** 首页（轮播 / 筛选 / 题库接管）→ `home.ts`；内置动画与真实动画
+助手 → `animation/index.ts` / `animation/real.ts`；详情页指导书 / 代码 / 成果 /
+复现 → `detail/*`；p2 占位数据 → `data/cases/p2.ts`。`core.ts` 只保留视图切换、
+开题入口、工作台 / 分析 / 闸门 / 沙箱 / 右栏与全局注册。
+
+**Reason:** 这三块对新模块没有反向依赖，边界干净；工作台集群仍互相成环，留到
+后续 Vue 化时再拆。
+
+**Consequences:**
+- 122 个声明逐字迁出；`core.ts` 5295 → 3502 行；core 导出面 199 个名字不变。
+- `outsourcedCaseSeeds.ts` 改为直接从 `data/cases/*` 取数据，切断 store → core 的环。
+- 动画全屏的 ESC 监听随动画模块走；`detail/index.ts` 作为详情页 barrel。
+- 工作台开题 / 分析 / 闸门 / 附件 / 沙箱 / 右栏仍在 core，下一步再拆。

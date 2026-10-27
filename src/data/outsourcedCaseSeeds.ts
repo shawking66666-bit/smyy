@@ -1,4 +1,5 @@
-import { BOOK, BOOK_E, PY_CODE, PY_CODE_E, RUN_OUT, RUN_OUT_E, SUPPORT, SUPPORT_E, ALL_ANIMS, ALL_ANIMS_E, ANIM_SHOT, ANIM_SHOT_E } from '@/legacy/prototype/core'
+import { BOOK, PY_CODE, RUN_OUT, SUPPORT, ALL_ANIMS, ANIM_SHOT } from '@/legacy/prototype/data/cases/p3'
+import { BOOK_E, PY_CODE_E, RUN_OUT_E, SUPPORT_E, ALL_ANIMS_E, ANIM_SHOT_E } from '@/legacy/prototype/data/cases/p5'
 
 export interface AnimationSegmentSeed {
   key: string
