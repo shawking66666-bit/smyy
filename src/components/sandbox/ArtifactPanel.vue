@@ -2,7 +2,21 @@
   <section class="panel artifact">
     <div class="p-head">
       <span>产物</span>
-      <span v-if="sandbox.tree?.length" class="count">{{ sandbox.tree.length }} 项</span>
+      <div class="head-right">
+        <span v-if="sandbox.tree?.length" class="count">{{ sandbox.tree.length }} 项</span>
+        <!-- 产物原本只活在会话里，跑完就散；这里给一个打包出口，跑完能带走 -->
+        <button
+          v-if="leafCount"
+          class="btn tiny dl"
+          type="button"
+          :disabled="downloading"
+          :title="`把 ${leafCount} 个产物打成 zip 下载`"
+          @click="downloadAll"
+        >
+          <el-icon><Download /></el-icon>
+          {{ zipLabel }}
+        </button>
+      </div>
     </div>
 
     <div class="p-body">
@@ -23,20 +37,40 @@
         </template>
       </div>
 
-      <ul v-else class="tree">
-        <li v-for="{ node: n, depth } in visibleNodes" :key="n.path">
-          <button type="button" class="node" :class="{ on: n.path === sandbox.selectedPath }"
-            :style="{ paddingLeft: `${8 + depth * 16}px` }"
-            :aria-pressed="n.type === 'file' ? n.path === sandbox.selectedPath : undefined"
-            :aria-expanded="n.type === 'dir' ? !collapsed.has(n.path) : undefined"
-            @click="open(n)">
-            <ArrowRight v-if="n.type === 'dir'" class="chevron" :class="{ expanded: !collapsed.has(n.path) }" aria-hidden="true" />
-            <component :is="iconOf(n)" class="ico" aria-hidden="true" />
-            <span class="name" :title="n.path">{{ n.name }}</span>
-            <span v-if="n.size != null" class="size">{{ fmtSize(n.size) }}</span>
-          </button>
-        </li>
-      </ul>
+      <template v-else>
+        <!-- 下载失败可能发生在没打开预览的时候（直接点列表行下载），
+             所以提示必须挂在列表层级，不能只放在预览块里 -->
+        <p v-if="downloadError" class="dl-err" role="alert">
+          {{ downloadError }}
+          <button class="btn tiny" type="button" @click="downloadError = ''">知道了</button>
+        </p>
+
+        <ul class="tree">
+          <li v-for="{ node: n, depth } in visibleNodes" :key="n.path" class="row">
+            <button type="button" class="node" :class="{ on: n.path === sandbox.selectedPath }"
+              :style="{ paddingLeft: `${8 + depth * 16}px` }"
+              :aria-pressed="n.type === 'file' ? n.path === sandbox.selectedPath : undefined"
+              :aria-expanded="n.type === 'dir' ? !collapsed.has(n.path) : undefined"
+              @click="open(n)">
+              <ArrowRight v-if="n.type === 'dir'" class="chevron" :class="{ expanded: !collapsed.has(n.path) }" aria-hidden="true" />
+              <component :is="iconOf(n)" class="ico" aria-hidden="true" />
+              <span class="name" :title="n.path">{{ n.name }}</span>
+              <span v-if="n.size != null" class="size">{{ fmtSize(n.size) }}</span>
+            </button>
+            <!-- 文件行直接给下载：不必先点开预览再下载（2026-10-27） -->
+            <button
+              v-if="n.type === 'file'"
+              type="button"
+              class="row-dl"
+              :class="{ busy: pendingPath === n.path }"
+              :disabled="downloading"
+              :title="`下载 ${n.name}`"
+              :aria-label="`下载 ${n.name}`"
+              @click.stop="downloadOne(n)"
+            ><el-icon><Download /></el-icon></button>
+          </li>
+        </ul>
+      </template>
     </div>
 
     <!-- 内容预览 -->
@@ -52,6 +86,13 @@
         >
           编辑并运行
         </button>
+        <button
+          class="btn tiny"
+          type="button"
+          :disabled="downloading"
+          title="下载当前文件"
+          @click="downloadCurrent"
+        >{{ pendingPath === sandbox.selectedPath ? '下载中…' : '下载' }}</button>
         <button class="btn tiny" @click="sandbox.closeFile()">关闭</button>
       </div>
       <div v-if="sandbox.contentLoading" class="empty-hint">读取中…</div>
@@ -70,8 +111,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, Document, Folder, Grid, Picture } from '@element-plus/icons-vue'
+import { ArrowRight, Document, Download, Folder, Grid, Picture } from '@element-plus/icons-vue'
+import JSZip from 'jszip'
+import { saveAs } from 'file-saver'
 
+import { fetchArtifactBytes } from '@/api/artifact'
+import { AGENT_ID } from '@/config'
 import { isRunnable } from '@/engine/runnable'
 import { useSandboxStore } from '@/stores/sandbox'
 import type { ArtifactNode } from '@/types/sandbox'
@@ -135,6 +180,115 @@ function iconOf(n: ArtifactNode) {
   return Document
 }
 
+/* ── 产物下载（2026-10-23）──────────────────────────────────────────────
+   产物原本只能在这个面板里看，跑完就散在会话里，带不走。
+   这里补两个出口：单文件下载、全部打包 zip。字节走 `artifacts/raw`，
+   与预览同一条通道，不额外开后端接口。 */
+
+const downloading = ref(false)
+const downloadError = ref('')
+/** 正在下载的单文件路径 —— 列表行与预览共用，避免同一个人连点两次 */
+const pendingPath = ref('')
+/** 打包进度：文件多时只写「打包中…」会像卡死 */
+const zipProgress = ref({ done: 0, total: 0 })
+const zipLabel = computed(() =>
+  downloading.value && zipProgress.value.total > 1
+    ? `打包中 ${zipProgress.value.done}/${zipProgress.value.total}`
+    : downloading.value
+      ? '打包中…'
+      : '全部下载',
+)
+
+/** 树里所有文件（递归，不含目录） */
+const leaves = computed(() => {
+  const out: ArtifactNode[] = []
+  const visit = (items: ArtifactNode[]) => {
+    for (const node of items) {
+      if (node.type === 'file') out.push(node)
+      else visit(node.children ?? [])
+    }
+  }
+  visit(sandbox.tree ?? [])
+  return out
+})
+const leafCount = computed(() => leaves.value.length)
+
+/** Uint8Array → Blob（复制一份，避免 SharedArrayBuffer 与 BlobPart 的类型冲突） */
+function toBlob(bytes: Uint8Array): Blob {
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  return new Blob([copy.buffer])
+}
+
+function describe(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback
+}
+
+async function readBytes(path: string): Promise<Uint8Array> {
+  const sid = sandbox.sessionId
+  if (!sid) throw new Error('当前会话没有标识，无法读取产物')
+  return fetchArtifactBytes(AGENT_ID, sid, path)
+}
+
+/**
+ * 下载单个产物。
+ *
+ * 列表行和预览区走同一条路：文件名用树里的 `name`（保留原扩展名，含中文），
+ * 内容走 `artifacts/raw`，与预览同一条通道，不额外开后端接口。
+ */
+async function downloadOne(node: ArtifactNode): Promise<void> {
+  if (downloading.value) return
+  downloading.value = true
+  pendingPath.value = node.path
+  downloadError.value = ''
+  try {
+    const name = node.name || node.path.split('/').pop() || 'artifact'
+    saveAs(toBlob(await readBytes(node.path)), name)
+  } catch (e) {
+    downloadError.value = `「${node.name || node.path}」下载失败：${describe(e, '未知错误')}`
+  } finally {
+    downloading.value = false
+    pendingPath.value = ''
+  }
+}
+
+/** 下载当前预览的那个文件 —— 找不到树节点时按路径兜底，别让预览里的按钮失效 */
+async function downloadCurrent(): Promise<void> {
+  const path = sandbox.selectedPath
+  if (!path) return
+  const node = leaves.value.find((item) => item.path === path)
+  await downloadOne(node ?? ({ path, name: path.split('/').pop() ?? 'artifact', type: 'file' } as ArtifactNode))
+}
+
+/** 全部产物打成一个 zip；个别文件读不到只跳过，不整体失败 */
+async function downloadAll(): Promise<void> {
+  const files = leaves.value
+  if (!files.length || downloading.value) return
+  downloading.value = true
+  downloadError.value = ''
+  zipProgress.value = { done: 0, total: files.length }
+  try {
+    const zip = new JSZip()
+    const failed: string[] = []
+    for (const file of files) {
+      try {
+        zip.file(file.path, await readBytes(file.path))
+      } catch {
+        failed.push(file.path)
+      }
+      zipProgress.value = { done: zipProgress.value.done + 1, total: files.length }
+    }
+    if (failed.length === files.length) throw new Error('所有产物都读取失败')
+    saveAs(await zip.generateAsync({ type: 'blob' }), `产物-${sandbox.problemId || 'session'}.zip`)
+    if (failed.length) downloadError.value = `${failed.length} 个文件读取失败已跳过：${failed.join('、')}`
+  } catch (e) {
+    downloadError.value = `打包失败：${describe(e, '未知错误')}`
+  } finally {
+    downloading.value = false
+    zipProgress.value = { done: 0, total: 0 }
+  }
+}
+
 function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}K`
@@ -148,6 +302,31 @@ function fmtSize(bytes: number): string {
   flex-direction: column;
   min-height: 0;
   background: var(--c-surface);
+}
+
+/* 右侧「N 项 + 全部下载」一组，避免 space-between 把按钮甩到中间 */
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  /* 头部这颗按钮不在 pv-head 的嵌套样式里，单独给一套 */
+  .btn.dl {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+    border-color: var(--c-primary);
+    color: var(--c-primary-ink);
+    background: var(--c-primary-soft);
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
+  }
 }
 
 .p-head {
@@ -193,6 +372,77 @@ function fmtSize(bytes: number): string {
   margin: 0;
   padding: 0;
   list-style: none;
+
+  /* 每行 = 主按钮 + 行内下载，下载不占主按钮的可点区域 */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+
+    .node {
+      flex: 1;
+      min-width: 0;
+      width: auto;
+    }
+  }
+}
+
+/* 行内下载：默认淡出，hover / 聚焦时出现；触屏没有 hover，所以常显半透明 */
+.row-dl {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--c-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+
+  &:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--c-primary);
+    outline-offset: -2px;
+  }
+
+  &:disabled { cursor: progress; }
+  &.busy { opacity: 0.7; }
+}
+
+.row:hover .row-dl,
+.row:focus-within .row-dl { opacity: 1; }
+
+.row-dl:hover {
+  color: var(--c-primary-ink);
+  background: var(--c-primary-soft);
+  border-color: var(--c-primary);
+}
+
+@media (hover: none) {
+  .row-dl { opacity: 0.55; }
+}
+
+.dl-err {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--c-error-soft);
+  color: var(--c-error);
+  font-size: 11.5px;
+  line-height: 1.5;
+
+  .btn {
+    flex: none;
+    margin-left: auto;
+  }
 }
 
 .node {

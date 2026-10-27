@@ -25,11 +25,11 @@ export { state, runtime }
 /* 首页 / 动画 / 详情页 / 工作台已外置；core 只保留门面与初始化。 */
 import { carGo, carMeasure, carMove, carRender, filtered, frowHTML, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
 import { AR, animDone, animList, animMeta, animSVG, animShotHTML, closeAnimFs, fsBtnHTML, mountAnim, openAnimFs, pendAnim, renderAfsTabs, renderAnimPanel, runAnimScript, setAnimSet, switchAfsTab, switchAnim, unmountAnim } from './animation'
-import { closeMicrogridReplay, dlvHTML, dlvNavHTML, downloadPaperPdf, downloadPaperWord, downloadSupportZip, jumpBook, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML } from './detail'
+import { closeMicrogridReplay, dlvHTML, dlvNavHTML, downloadCaseDataZip, downloadPaperPdf, downloadPaperWord, downloadSupportZip, jumpBook, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML } from './detail'
 
 export { CAR, CATS, TYPES, YEARS, applyCaseLibrary, carGo, carIdx, carMax, carMeasure, carMove, carPer, carRender, carStep, carTimer, filtered, frowHTML, installCarouselDrag, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
 export { AFS_K, AR, animDone, animList, animMeta, animSVG, animShotHTML, askLandscape, closeAnimFs, fsBtnHTML, mountAnim, mountAnimLegacy, openAnimFs, pendAnim, renderAfsTabs, renderAnimPanel, runAnimScript, setAnimSet, switchAfsTab, switchAnim, unmountAnim } from './animation'
-export { CASE_CODE_FILES, P1_paperDeliverHTML, closeMicrogridReplay, dlvHTML, dlvNavHTML, dlvTab, jumpBook, jumpGuide, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML, wireResultFiles } from './detail'
+export { CASE_CODE_FILES, CASE_DATA_FILES, P1_paperDeliverHTML, closeMicrogridReplay, dlvHTML, dlvNavHTML, dlvTab, jumpBook, jumpGuide, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML, wireResultFiles } from './detail'
 export { ANIM_SHOT_P2, P2_ANIMS, P2_BOOK, P2_PY_CODE, P2_RUN_OUT, P2_SUPPORT } from './data/cases/p2'
 /* 工作台模块 */
 import { miniHTML, renderMine, setMiniTab, toggleShare, toggleWork } from './mine'
@@ -233,6 +233,7 @@ export function installPrototypeGlobals() {
     "downloadPaperPdf": downloadPaperPdf,
     "downloadPaperWord": downloadPaperWord,
     "downloadSupportZip": downloadSupportZip,
+    "downloadCaseDataZip": downloadCaseDataZip,
     "renderResultPanel": renderResultPanel,
     "openWorkFromDetail": openWorkFromDetail,
     "openMicrogridReplay": openMicrogridReplay,
@@ -290,7 +291,7 @@ export function installPrototypeGlobals() {
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 87 }
+  w.__smyyPrototype = { installed: true, count: 88 }
 }
 
-export const PROTOTYPE_FN_COUNT = 87
+export const PROTOTYPE_FN_COUNT = 88

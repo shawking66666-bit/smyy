@@ -6,6 +6,7 @@ import { $, esc, fmt } from './shared/dom'
 import { PROBLEMS, BASE_PROBLEMS, SAMPLES } from './data/problems'
 import { COVER_ICON } from './data/ui'
 import { hasPublishedCase } from '@/stores/outsourcedCases'
+import { CASE_COVER_ALIAS, staticCaseCover } from '@/utils/caseCover'
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 
@@ -39,6 +40,31 @@ function rebuildTaxonomy(){
   if(state.type!=='全部' && types.indexOf(state.type)<0) state.type='全部';
   if(state.year!=='全部' && years.indexOf(state.year)<0) state.year='全部';
 }
+/**
+ * 题库别名：**编号漂移时仍能拿到内置静态资产**（封面图 / 难度 / 浏览量 / 标签 / 演示标记）。
+ *
+ * 内置题库按 `id` 绑定这些字段，一旦库里的 protoId 对不上，整条资产的引用就落空，
+ * 卡片只剩一个内联 SVG 占位图标 —— 2026-10-26 的「与星共舞（DWTS）没有预览图」就是这么来的：
+ * 它是 2026 美赛 C 题，题库里对应 p8「舞动明星的数据洞察」，但提交时被分配成 p12、p8 空着。
+ *
+ * 键可以是 protoId，也可以是库里的 slug。**只影响资产回填，不改变案例编号**：
+ * `Object.assign` 之后 `id` 仍会被 `c.protoId` 覆盖，链接和详情页口径不变。
+ * 编号归位（p12→p8）之后这些别名会自然闲置，无需删。
+ */
+export const CASE_ALIAS = CASE_COVER_ALIAS;
+
+/** 按「编号 → slug → 标题」三级查找内置题库条目，兜住编号漂移。 */
+function resolveBaseProblem(c, builtin){
+  var hit = builtin[c.protoId];
+  if(hit) return hit;
+  var aliasId = CASE_ALIAS[c.protoId] || CASE_ALIAS[c.slug] || '';
+  if(aliasId && builtin[aliasId]) return builtin[aliasId];
+  /* 标题完全一致也算命中：管理员改了编号但没改题目名时，资产照样能对上 */
+  for(var i=0;i<BASE_PROBLEMS.length;i++){
+    if(BASE_PROBLEMS[i].title === c.title) return BASE_PROBLEMS[i];
+  }
+  return {};
+}
 
 /**
  * 用后端案例列表重写首页题库。
@@ -50,8 +76,17 @@ export function applyCaseLibrary(items){
   var builtin={};
   BASE_PROBLEMS.forEach(function(p){ builtin[p.id]=p; });
   var list=items.map(function(c){
-    var base=builtin[c.protoId]||{};
+    var base=resolveBaseProblem(c, builtin);
     var tags=(base.tags && base.tags.length) ? base.tags : [c.category,c.problemType].filter(Boolean);
+    /* 封面候选顺序（2026-10-26 定）：
+       1) 库里的 coverImage —— 管理员在案例管理里上传或生成的，落盘在 <protoId>/cover/；
+       2) 案例目录里的静态封面 /cases/<protoId>/cover/cover.jpg —— 图跟着案例走，随前端一起发布，
+          不需要后端参与，也不会像老接口那样 404。
+       内置题库里原来那条 `/covers/<slug>-cover.png` 已删除：那个接口从来没实现过，全是死链。 */
+    var libCover=c.coverImage||'';
+    /* 静态封面统一交给 utils/caseCover 算：它按「编号 → slug → 别名」定位，还负责按
+       部署路径（BASE_URL）拼出可用 URL。案例管理页用的是同一个函数，两边不会再错位。 */
+    var staticCover=staticCaseCover(c.protoId, c.slug)||base.coverFallback||'';
     return Object.assign({}, base, {
       id:c.protoId,
       title:c.title||base.title||c.protoId,
@@ -60,6 +95,8 @@ export function applyCaseLibrary(items){
       year:c.year||base.year||'',
       type:c.problemType||base.type||'',
       level:base.level||caseLevelOf(c.category),
+      /* 简介以库为准：这是管理员在「提交案例」里填的那句，首页每张卡片都显示。
+         之前库里 summary 全是 NULL（表单没这个字段），所以只能靠 base.desc 兜底。 */
       desc:c.summary||base.desc||'',
       tags:tags,
       views:base.views||0,
@@ -67,8 +104,10 @@ export function applyCaseLibrary(items){
       team:base.team||'3 人',
       pinned:!!c.pinned,
       cover:base.cover||'chart',
-      coverImage:base.coverImage,
-      coverFallback:base.coverFallback,
+      /* 库封面优先；没有就落到案例目录里的静态图。两者的差别只在「谁覆盖谁」，
+         `pcardHTML` 会先试 coverImage、失败再换 coverFallback，所以两个字段都填上同一张也无妨。 */
+      coverImage:libCover||staticCover,
+      coverFallback:staticCover||libCover,
       demo:base.demo
     });
   });
@@ -83,18 +122,22 @@ export function applyCaseLibrary(items){
 /**
  * 卡片封面。
  *
- * `coverImage` 指向**后端生成的** `/covers/<slug>-cover.png`（`ProblemCoverController` 落盘）。
- * ⚠ 该控制器至今不存在 ⇒ 这些请求**恒 404**：`onerror` 兜住了视觉，代价是每张卡白打一次
- * 请求、后端日志被它们刷满（真故障会被淹没）。故当前**优先取本地静态封面** `coverFallback`
- * （`/hero-assets/…`，11 张都在）；后端真做出封面生成后，把下面 `var src=` 的候选次序换回来。
+ * 候选顺序由 `applyCaseLibrary` 算好：
+ *   1) 库里的 `coverImage`（管理员上传 / 生图模型生成，落 `<protoId>/cover/`）；
+ *   2) 案例目录里的静态封面 `/cases/<protoId>/cover/cover.jpg`（图随案例走，11 张都在）。
+ * 两者都没有才落到内联 SVG 图标 —— 不这么兜的话，任何一张缺失就是碎图。
  *
- * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张缺失就是碎图。
+ * ⚠ 历史的 `/covers/<slug>-cover.png` 从未实现（`ProblemCoverController` 不存在，实测全 404），
+ * 已从内置题库里彻底移除，不再作为候选项。
  */
 export function pcardHTML(p){
   var cover;
-  var src = p.coverFallback || p.coverImage;
+  var src = p.coverImage || p.coverFallback;
   if(src){
     var spare = src === p.coverImage ? p.coverFallback : p.coverImage;
+    /* 库封面还没传时（绝大多数案例如此），`coverImage` 和 `coverFallback` 指向同一张静态图，
+       此时不该再挂一次同名请求：`this.onerror=null` 只挡递归，挡不住浏览器对同一个 URL 白重试一次。 */
+    if(spare === src) spare = '';
     var onerr = spare
       ? ' onerror="this.onerror=null;this.src=\''+esc(spare)+'\'"'
       : ' onerror="this.style.display=\'none\'"';

@@ -2,7 +2,7 @@
 // @ts-nocheck
 /* 沙箱衔接：去程交接单与回程回执。 */
 import { QUIZ } from '../data/ui'
-import { CASE_CODE_FILES } from '../detail'
+import { CASE_CODE_FILES, CASE_DATA_FILES } from '../detail'
 import { gotoSandboxArtifacts, gotoSandboxCode, gotoSandboxRun } from '../hooks'
 import { esc, fmt, toast } from '../shared/dom'
 import { runtime } from '../shared/state'
@@ -81,7 +81,11 @@ export function openCaseCodeSandbox(btn) {
   if (!files.length && runtime.pyCodeCur) files = [{ path: 'main.py', content: runtime.pyCodeCur }]
   if (!files.length) { toast('这个案例还没有可运行的代码'); return }
   if (!target) target = files[0].path
-  gotoSandboxCode({ files: files, codeName: target, label: '案例代码' })
+  /* 连同赛题数据一起交给沙箱：只带代码不带数据，读者进去还是跑不动（2026-10-23） */
+  var dataFiles = CASE_DATA_FILES.filter(function (f) { return f && f.url }).map(function (f) {
+    return { name: f.name, url: f.url, size: f.size || 0 }
+  })
+  gotoSandboxCode({ files: files, codeName: target, label: '案例代码', dataFiles: dataFiles })
 }
 
 /** 沙箱跑完的回执 → 一条对话消息：退出码 + 产物清单 + 回沙箱的入口 */

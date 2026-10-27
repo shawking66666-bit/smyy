@@ -18,6 +18,16 @@
 
     <div class="case-grid">
       <article v-for="item in cases" :key="item.protoId" class="case-card" :class="{ 'is-pinned': item.pinned }">
+        <div class="case-card-cover">
+          <img
+            v-if="caseCoverOf(item) && !brokenCovers.has(item.protoId)"
+            :src="caseCoverOf(item)"
+            :alt="`${item.title} 封面`"
+            @error="markCoverBroken(item.protoId)"
+          />
+          <div v-else class="cover-empty">无封面</div>
+          <span v-if="!item.coverImage && caseCoverOf(item)" class="cover-badge">内置封面</span>
+        </div>
         <div class="case-card-top">
           <span class="case-id">{{ item.protoId }}</span>
           <span class="card-flags">
@@ -27,6 +37,9 @@
         </div>
         <h2>{{ item.title }}</h2>
         <p class="meta">{{ metaLine(item) }}</p>
+        <p class="summary" :class="{ missing: !item.summary }">
+          {{ item.summary || '未填写简介 —— 编辑案例补上，首页卡片会显示这句' }}
+        </p>
         <div class="section-chips">
           <span v-for="section in sectionList" :key="section.key" :class="{ empty: !sectionValue(item, section.key) }">
             {{ section.label }} {{ sectionValue(item, section.key) ? '已录入' : '空白' }}
@@ -64,6 +77,20 @@
             <label class="field">
               <span class="field-label">案例名称</span>
               <input v-model.trim="form.title" required maxlength="200" placeholder="例如：SEM 广告投放策略优化" />
+            </label>
+
+            <label class="field span-2">
+              <span class="field-label">简介 <em class="required">必填</em></span>
+              <textarea
+                v-model="form.summary"
+                rows="3"
+                maxlength="500"
+                placeholder="一两句话说明这道题要解决什么，会显示在首页案例卡片上"
+              ></textarea>
+              <small class="hint">
+                首页每张案例卡片都显示这句简介，之前没有这个输入框，库里 11 条案例全是空的 —— 现在已经补全存量。
+                还可以输入 {{ 500 - form.summary.length }} 字
+              </small>
             </label>
 
             <label class="field">
@@ -153,6 +180,38 @@
             </div>
           </div>
 
+          <div class="cover-section">
+            <div class="cover-preview">
+              <img
+                v-if="coverPreview && !coverBroken"
+                :src="coverPreview"
+                alt="案例封面预览"
+                @error="coverBroken = true"
+              />
+              <div v-else class="cover-empty">暂无封面</div>
+              <span v-if="coverPreview && !form.coverImage" class="cover-badge">内置封面</span>
+            </div>
+            <div class="cover-info">
+              <strong>首页封面</strong>
+              <small>这张图就是首页卡片上的封面。可以上传本地图片，也可以让后端调生图模型按题目重新画一张。</small>
+              <p v-if="coverPreview && !form.coverImage" class="hint ok-hint">
+                当前显示的是随前端发布的内置封面（<code>/cases/{{ normalizeCaseId(form.protoId, editing?.slug) }}/cover/cover.jpg</code>）。上传或生成后会换成新图。
+              </p>
+              <div class="cover-actions">
+                <label class="btn secondary" :class="{ disabled: coverBusy }">
+                  {{ coverBusy ? '上传中…' : '上传图片' }}
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden @change="pickCover" />
+                </label>
+                <button type="button" class="btn secondary" :disabled="coverGenBusy || coverBusy" @click="regenerateCover">
+                  {{ coverGenBusy ? '生成中，请稍候…' : '重新调用生图模型生成' }}
+                </button>
+              </div>
+              <p v-if="coverError" class="err">{{ coverError }}</p>
+              <p v-else-if="!editing" class="hint">新案例要先保存一次才能上传或生成封面（封面落在 <code>&lt;编号&gt;/cover/</code>）。</p>
+              <p v-else-if="coverModel.checked && !coverModel.available" class="hint">{{ coverModel.hint }}</p>
+            </div>
+          </div>
+
           <div class="upload-section">
             <div class="upload-section-head">
               <div><strong>实训指导书</strong><small>HTML / Markdown / TXT，上传后会在案例中按文档预览</small></div>
@@ -190,24 +249,88 @@
 
           <div class="upload-section">
             <div class="upload-section-head">
-              <div><strong>代码</strong><small>PY / TXT / R / M / JS / TS，案例页按代码编辑器样式展示</small></div>
-              <span class="upload-state" :class="{ ready: sectionReady('code') }">{{ sectionState('code') }}</span>
+              <div>
+                <strong>题目附件</strong>
+                <small>题目给的原始材料（数据表 / 说明 PDF / 压缩包），会落盘到 <code>&lt;编号&gt;/attachments/</code>，沙箱运行代码时从这里读输入</small>
+              </div>
+              <span class="upload-state" :class="{ ready: sectionReady('attachments') }">{{ sectionState('attachments') }}</span>
             </div>
-            <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'code')">
-              <input type="file" multiple accept=".py,.txt,.r,.m,.js,.ts,text/plain" @change="readSectionFiles($event, 'code')" />
-              <span class="upload-icon">&lt;/&gt;</span><span class="upload-main">点击选择或拖入代码文件</span><span class="upload-sub">支持同时选择多个代码文件，提交后按文件分别展示</span>
+            <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropAttachmentFiles($event)">
+              <input type="file" multiple :accept="ATTACHMENT_ACCEPT" @change="pickAttachmentFiles" />
+              <span class="upload-icon">▣</span>
+              <span class="upload-main">点击选择或拖入题目附件</span>
+              <span class="upload-sub">任意格式，可多选；单文件不超过 {{ ATTACHMENT_MAX_MB }}MB</span>
             </label>
-            <div v-if="formFiles.code.length" class="selected-file-list">
-              <div v-for="(file, index) in formFiles.code" :key="`${file.name}-${index}`" class="selected-file">
-                <span>代码</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
-                <button type="button" @click="removeSectionFile('code', index)">移除</button>
+            <div v-if="formFiles.attachments.length" class="selected-file-list">
+              <div v-for="file in formFiles.attachments" :key="file.key" class="selected-file">
+                <span>附件</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                <i v-if="file.uploading" class="uploading">上传中…</i>
+                <button type="button" :disabled="file.uploading" @click="removeAttachmentFile(file.key)">移除</button>
+              </div>
+            </div>
+            <p v-else-if="stored.attachments" class="hint">库里已有附件，本次不选则保持原样。</p>
+          </div>
+
+          <div class="upload-section">
+            <div class="upload-section-head">
+              <div>
+                <strong>代码</strong>
+                <small>按题分组，每题可以放多个文件；落盘到 <code>&lt;编号&gt;/code/&lt;题号&gt;/</code>，文件名保留你上传的原名</small>
+              </div>
+              <button type="button" class="btn secondary" @click="addCodeGroup">＋ 添加问题章节</button>
+            </div>
+            <div class="code-group-summary">
+              <span class="upload-state" :class="{ ready: sectionReady('code') }">{{ sectionState('code') }}</span>
+              <span class="hint">共 {{ sectionCount('code') }} 个代码文件</span>
+            </div>
+
+            <div v-for="(group, groupIndex) in codeGroups" :key="group.id" class="animation-segment code-group">
+              <div class="segment-head">
+                <div class="segment-index">{{ String(groupIndex + 1).padStart(2, '0') }}</div>
+                <input v-model="group.label" :aria-label="`第 ${groupIndex + 1} 组标题`" placeholder="全局 / 预处理 / 问题一" />
+                <span class="code-dir">{{ group.step }}/</span>
+                <button type="button" class="code-move" :disabled="groupIndex === 0" title="上移" @click="moveCodeGroup(group.id, -1)">↑</button>
+                <button
+                  type="button"
+                  class="code-move"
+                  :disabled="groupIndex === codeGroups.length - 1"
+                  title="下移"
+                  @click="moveCodeGroup(group.id, 1)"
+                >↓</button>
+                <button v-if="codeGroups.length > 1" type="button" class="text-danger" @click="removeCodeGroup(group.id)">移除</button>
+              </div>
+
+              <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropCodeFiles($event, group.id)">
+                <input type="file" multiple accept=".py,.txt,.r,.m,.js,.ts,.java,.ipynb,.sh,text/plain" @change="addCodeFiles($event, group.id)" />
+                <span class="upload-icon">&lt;/&gt;</span>
+                <span class="upload-main">给「{{ group.label }}」添加代码文件</span>
+                <span class="upload-sub">可以一次选多个；同名文件再次上传会覆盖</span>
+              </label>
+
+              <div v-if="group.files.length" class="code-order-list">
+                <div v-for="(file, index) in group.files" :key="`${file.name}-${index}`" class="code-order-item">
+                  <span class="step-no">{{ index + 1 }}</span>
+                  <div class="code-order-main">
+                    <div class="code-order-row">
+                      <b>{{ file.name }}</b>
+                      <em>{{ formatBytes(file.size) }}</em>
+                    </div>
+                    <input v-model="file.title" type="text" maxlength="40" placeholder="步骤标题（选填），如：数据预处理" />
+                    <input v-model="file.note" type="text" maxlength="120" placeholder="一句话说明（选填），如：读附件1，产出 clean.xlsx" />
+                  </div>
+                  <div class="code-order-actions">
+                    <button type="button" :disabled="index === 0" title="上移" @click="moveCodeFile(group.id, index, -1)">↑</button>
+                    <button type="button" :disabled="index === group.files.length - 1" title="下移" @click="moveCodeFile(group.id, index, 1)">↓</button>
+                    <button type="button" @click="removeCodeFile(group.id, index)">移除</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
           <div class="upload-section">
             <div class="upload-section-head">
-              <div><strong>成果</strong><small>默认提交论文；表格 / 代码 / 图片成果按需添加入口</small></div>
+              <div><strong>成果与数据</strong><small>默认提交论文；表格 / 代码 / 图片 / 数据文件按需添加入口</small></div>
               <span class="upload-state" :class="{ ready: sectionReady('result') }">{{ sectionState('result') }}</span>
             </div>
 
@@ -289,6 +412,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteSelect from '@/components/common/SiteSelect.vue'
+import { caseCoverOf, normalizeCaseId, staticCaseCover } from '@/utils/caseCover'
 import {
   outsourcedCaseApi,
   type CaseDicts,
@@ -302,6 +426,7 @@ import {
   outsourcedCaseState,
   reloadOutsourcedCases,
 } from '@/stores/outsourcedCases'
+import { ApiError } from '@/api/http'
 import { useUserStore } from '@/stores/user'
 import { type AnimationSegmentSeed } from '@/data/outsourcedCaseSeeds'
 
@@ -346,8 +471,35 @@ const yearError = ref('')
 const dictError = reactive({ category: '', problemType: '' })
 const manual = reactive({ category: false, problemType: false })
 
-type UploadFile = { name: string; text: string; size: number }
-type UploadSection = Exclude<CaseSection, 'animation' | 'result'>
+/**
+ * 板块文件。
+ *
+ * order / title / note 是 2026-10-23 新增的运行顺序元数据（代码板块用）：
+ * 小白打开案例页要能看出「先跑哪个、这一步干什么」，所以除了文件名还要标题与说明。
+ * 后端 storeFiles 会把它们原样存进 filesJson（见 copyExtraFields）。
+ */
+type UploadFile = {
+  name: string
+  text: string
+  size: number
+  /** 运行顺序（1 基）。提交时按列表顺序重排，编辑时按它还原顺序 */
+  order?: number
+  /** 代码分组（global / problem1..4）：决定落盘子目录，也决定页面上归到哪一题 */
+  step?: string
+  /** 给人看的步骤标题，如「数据预处理」；空则显示文件名 */
+  title?: string
+  /** 一句话说明，如「读附件1，产出 clean.xlsx」 */
+  note?: string
+  path?: string
+  url?: string
+}
+/**
+ * 走「前端读成文本 → JSON 提交」通道的板块。
+ *
+ * 代码自 2026-10-26 起改为按题分组（codeGroups），不再走这条平铺通道；
+ * 附件走二进制暂存 + attachmentFiles。这里只剩指导书和复现。
+ */
+type UploadSection = 'guide' | 'replay'
 
 /**
  * 成果分类定义（2026-10-23）。
@@ -397,6 +549,14 @@ const RESULT_CATEGORY_DEFS: ResultCategoryDef[] = [
     accept: '.png,.jpg,.jpeg,.webp,.gif,.svg',
     maxMB: 30,
   },
+  {
+    key: 'data',
+    label: '数据文件',
+    hint: 'CSV / Excel / JSON / DAT / MAT / ZIP，赛题附件放这里',
+    exts: ['csv', 'xlsx', 'xls', 'json', 'txt', 'dat', 'mat', 'zip', 'rar', '7z', 'parquet'],
+    accept: '.csv,.xlsx,.xls,.json,.txt,.dat,.mat,.zip,.rar,.7z,.parquet',
+    maxMB: 100,
+  },
 ]
 
 /** 直接读成文本的扩展名；其余走二进制暂存上传。 */
@@ -420,9 +580,33 @@ interface ResultFile {
   uploading?: boolean
 }
 
+/**
+ * 题目附件条目（2026-10-26）。
+ *
+ * 与成果条目的区别：附件没有「分类」概念（它就是题目给的输入），
+ * 所以不套 ResultCategory，字段也更少；三种形态与成果一致：
+ * text（纯文本）、token（本轮新上传的二进制）、path（库里已有的）。
+ */
+interface AttachmentFile {
+  key: string
+  name: string
+  size: number
+  kind: 'text' | 'binary'
+  text?: string
+  token?: string
+  path?: string
+  url?: string
+  mime?: string
+  uploading?: boolean
+}
+
 const form = reactive({
   protoId: 'auto',
   title: '',
+  /** 简介：首页每张案例卡片都会显示，2026-10-26 起必填（此前根本没这个输入框，库里全是 NULL）。 */
+  summary: '',
+  /** 封面：已存在的封面 URL（编辑回显）或本轮上传后后端返回的新 URL。 */
+  coverImage: '',
   year: String(FALLBACK_DICTS.yearMax),
   category: '',
   problemType: '',
@@ -430,12 +614,45 @@ const form = reactive({
   pinned: false,
   sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
 })
-const formFiles = reactive<{ guide: UploadFile[]; code: UploadFile[]; result: ResultFile[]; replay: UploadFile[] }>({
+const formFiles = reactive<{ guide: UploadFile[]; result: ResultFile[]; replay: UploadFile[]; attachments: AttachmentFile[] }>({
   guide: [],
-  code: [],
   result: [],
   replay: [],
+  attachments: [],
 })
+
+/**
+ * 代码按题分组（2026-10-26）。
+ *
+ * 为什么改成分组：原来代码是一个平铺列表 + 一次多选，提交时按序号自动命名
+ * p3_case_code_02_v21.py，谁也看不出这是哪一题的、干什么用的。
+ * 现在和「可视化演示」一样按题分块（全局 / 问题一…），每题可以放多个文件，
+ * 后端落盘到 <protoId>/code/<step>/，目录与页面结构一一对应。
+ */
+interface CodeGroup {
+  id: number
+  /** 落盘子目录名：global / problem1..problem9 */
+  step: string
+  /** 给人看的组标题，如「全局 / 预处理」「问题一」 */
+  label: string
+  files: UploadFile[]
+}
+const codeGroups = ref<CodeGroup[]>([])
+let nextCodeGroupId = 1
+
+/** 代码分组候选题号；与 animationSegments 的 key 口径一致。 */
+function codeStepOf(index: number): string {
+  return index === 0 ? 'global' : `problem${index}`
+}
+
+function createCodeGroup(index: number): CodeGroup {
+  return {
+    id: nextCodeGroupId++,
+    step: codeStepOf(index),
+    label: index === 0 ? '全局 / 预处理' : `问题${toChineseNumber(index)}`,
+    files: [],
+  }
+}
 /** 已开启的成果入口，论文常开。 */
 const enabledResultKeys = ref<ResultCategory[]>(['paper'])
 const enabledResultCategories = computed(() =>
@@ -446,9 +663,18 @@ const addableResultCategories = computed(() =>
 )
 const resultTotalSize = computed(() => formFiles.result.reduce((sum, file) => sum + (file.size || 0), 0))
 /** 各板块数据库原值（打开编辑时记录），移除本次选择后回落到此，避免误清空已存内容 */
-const originalSections = reactive<Record<UploadSection | 'result', string>>({ guide: '', code: '', result: '', replay: '' })
+const originalSections = reactive<Record<UploadSection | 'result', string>>({ guide: '', result: '', replay: '' })
+/** 板块状态键：五个正文板块 + 题目附件 */
+type SectionKey = 'guide' | 'animation' | 'code' | 'result' | 'replay' | 'attachments'
 /** 各板块数据库是否已有内容，用于状态标签区分「已上传」与「已准备」 */
-const stored = reactive<Record<UploadSection | 'result', boolean>>({ guide: false, code: false, result: false, replay: false })
+const stored = reactive<Record<SectionKey, boolean>>({
+  guide: false,
+  animation: false,
+  code: false,
+  result: false,
+  replay: false,
+  attachments: false,
+})
 const animationSegments = ref<(AnimationSegmentSeed & { id: number })[]>([
   { id: 1, key: 'global', label: '全局分析', fileName: '', html: '' },
 ])
@@ -491,16 +717,22 @@ onMounted(async () => {
     void router.replace({ name: 'home' })
     return
   }
-  await Promise.all([loadOutsourcedCases(true), loadDicts()])
+  await Promise.all([loadOutsourcedCases(true), loadDicts(), loadCoverAvailability()])
 })
 
 function resetForm(item?: OutsourcedCase) {
   animationSegments.value = [{ id: 1, key: 'global', label: '全局分析', fileName: '', html: '' }]
   nextSegmentId = 2
+  codeGroups.value = [createCodeGroup(0)]
+  coverError.value = ''
 
   editing.value = item || null
   form.protoId = item?.protoId || 'auto'
   form.title = item?.title || ''
+  form.summary = item?.summary || ''
+  form.coverImage = item?.coverImage || ''
+  /* 换案例时清掉上一张的破图标记，否则新案例会沿用「已损坏」状态一直显示占位 */
+  coverBroken.value = false
   form.year = item?.year || String(dicts.yearMax)
   form.category = item?.category || ''
   form.problemType = item?.problemType || ''
@@ -518,7 +750,6 @@ function resetForm(item?: OutsourcedCase) {
   form.sections.result = item?.resultHtml || ''
   form.sections.replay = item?.replayHtml || ''
   originalSections.guide = form.sections.guide
-  originalSections.code = form.sections.code
   originalSections.result = form.sections.result
   originalSections.replay = form.sections.replay
   // 正文外置后 content 列多为 NULL，判断「已上传」必须同时看文件引用，否则编辑态会误显示「待上传」
@@ -526,11 +757,13 @@ function resetForm(item?: OutsourcedCase) {
   stored.code = !!form.sections.code || hasFilesJson(item?.codeFilesJson)
   stored.result = !!form.sections.result || hasFilesJson(item?.resultFilesJson)
   stored.replay = !!form.sections.replay || !!item?.replayFileName
+  stored.attachments = hasFilesJson(item?.attachmentFilesJson)
   formFiles.guide = []
-  formFiles.code = []
   formFiles.replay = []
+  formFiles.attachments = []
   restoreFiles(formFiles.guide, item?.guideFilesJson, item?.guideFileName, item?.guideHtml)
-  restoreFiles(formFiles.code, item?.codeFilesJson, item?.codeFileName, item?.codeText)
+  restoreCodeGroups(item)
+  restoreAttachmentFiles(item)
   // 复现板块库里只存单个 HTML 文本（replayHtml），无独立列表字段，重建一个文件对象用于显示已上传文件名
   if (item?.replayHtml) {
     formFiles.replay = [{ name: item.replayFileName?.split('/').pop() || 'replay.html', text: item.replayHtml, size: item.replayHtml.length }]
@@ -635,7 +868,12 @@ function restoreFiles(
   if (json) {
     try {
       const parsed = JSON.parse(json) as UploadFile[]
-      if (Array.isArray(parsed)) target.push(...parsed.filter((file) => file?.name && typeof file.text === 'string'))
+      if (Array.isArray(parsed)) {
+        const list = parsed.filter((file) => file?.name && typeof file.text === 'string')
+        /* 按 order 还原顺序；没有 order 的老数据保持原数组顺序（order 默认为 0，稳定排序不改变相对次序） */
+        list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        target.push(...list)
+      }
     } catch {
       // 旧数据格式不影响编辑
     }
@@ -643,8 +881,374 @@ function restoreFiles(
   if (!target.length && fallbackName && fallbackText) target.push({ name: fallbackName, text: fallbackText, size: fallbackText.length })
 }
 
-async function applySectionFiles(files: UploadFile[], section: UploadSection) {
-  // 复现只认单个 HTML：多选/多拖时只取第一个，避免库里出现半截数据
+/* ── 代码：按题分组 ────────────────────────────────────────────── */
+
+/**
+ * 编辑态还原代码分组。
+ *
+ * 老数据没有 step 字段（全部平铺在 code/ 下），统一归到「全局 / 预处理」；
+ * 新数据按 step 建组并按 order 排序。组内顺序保留 order，组间按 global → problemN。
+ */
+function restoreCodeGroups(item?: OutsourcedCase) {
+  codeGroups.value = []
+  const raw = item?.codeFilesJson
+  let parsed: UploadFile[] = []
+  if (raw) {
+    try {
+      const json = JSON.parse(raw)
+      if (Array.isArray(json)) parsed = json.filter((file) => file?.name)
+    } catch {
+      parsed = []
+    }
+  }
+  if (!parsed.length && item?.codeText) {
+    parsed = [
+      {
+        name: item.codeFileName?.split('/').pop() || 'main.py',
+        text: item.codeText,
+        size: item.codeText.length,
+      },
+    ]
+  }
+  if (!parsed.length) {
+    codeGroups.value = [createCodeGroup(0)]
+    return
+  }
+  const buckets = new Map<string, UploadFile[]>()
+  for (const file of parsed) {
+    const step = file.step && /^(global|problem[1-9])$/.test(file.step) ? file.step : 'global'
+    if (!buckets.has(step)) buckets.set(step, [])
+    buckets.get(step)!.push(file)
+  }
+  const order = (step: string) => (step === 'global' ? 0 : Number(step.replace('problem', '')) || 99)
+  for (const step of [...buckets.keys()].sort((a, b) => order(a) - order(b))) {
+    const index = order(step)
+    const group = createCodeGroup(index)
+    group.step = step
+    group.label = step === 'global' ? '全局 / 预处理' : `问题${toChineseNumber(index)}`
+    group.files = buckets
+      .get(step)!
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+      .map((file) => ({ ...file, step }))
+    codeGroups.value.push(group)
+  }
+}
+
+function addCodeGroup() {
+  if (codeGroups.value.length >= 10) {
+    formError.value = '代码最多分 10 组（全局 + 问题一至九）'
+    return
+  }
+  codeGroups.value.push(createCodeGroup(codeGroups.value.length))
+}
+
+function removeCodeGroup(id: number) {
+  if (codeGroups.value.length <= 1) return
+  codeGroups.value = codeGroups.value.filter((group) => group.id !== id)
+}
+
+function moveCodeGroup(id: number, delta: number) {
+  const index = codeGroups.value.findIndex((group) => group.id === id)
+  const target = index + delta
+  if (index < 0 || target < 0 || target >= codeGroups.value.length) return
+  const [moved] = codeGroups.value.splice(index, 1)
+  codeGroups.value.splice(target, 0, moved)
+  // 分组顺序变了，step 跟着重排，落盘目录才与页面顺序一致
+  codeGroups.value.forEach((group, i) => {
+    if (i > 0 || group.step === 'global') group.step = codeStepOf(i)
+  })
+}
+
+/** 读文件成文本（代码/指导书/复现都走这条）；单文件 30MB 上限。 */
+async function readAsUploadFiles(files: File[]): Promise<UploadFile[]> {
+  const accepted = acceptWithinSectionLimit(files)
+  return Promise.all(
+    accepted.map(async (file) => ({ name: file.name, text: await file.text(), size: file.size })),
+  )
+}
+
+async function addCodeFiles(event: Event, groupId: number) {
+  const input = event.target as HTMLInputElement
+  const selected = Array.from(input.files || [])
+  input.value = ''
+  const group = codeGroups.value.find((item) => item.id === groupId)
+  if (!group) return
+  try {
+    group.files.push(...(await readAsUploadFiles(selected)))
+  } catch (e) {
+    formError.value = e instanceof Error ? e.message : '文件读取失败'
+  }
+}
+
+async function dropCodeFiles(event: DragEvent, groupId: number) {
+  const group = codeGroups.value.find((item) => item.id === groupId)
+  if (!group) return
+  try {
+    group.files.push(...(await readAsUploadFiles(Array.from(event.dataTransfer?.files || []))))
+  } catch (e) {
+    formError.value = e instanceof Error ? e.message : '文件读取失败'
+  }
+}
+
+function removeCodeFile(groupId: number, index: number) {
+  const group = codeGroups.value.find((item) => item.id === groupId)
+  group?.files.splice(index, 1)
+}
+
+function moveCodeFile(groupId: number, index: number, delta: number) {
+  const group = codeGroups.value.find((item) => item.id === groupId)
+  if (!group) return
+  const target = index + delta
+  if (target < 0 || target >= group.files.length) return
+  const [moved] = group.files.splice(index, 1)
+  group.files.splice(target, 0, moved)
+}
+
+/** 分组里的文件铺平成提交用的 codeFiles，每条带 step + order。 */
+function flattenCodeFiles(): UploadFile[] {
+  const out: UploadFile[] = []
+  codeGroups.value.forEach((group) => {
+    group.files.forEach((file) => {
+      out.push({ ...file, step: group.step, order: out.length + 1 })
+    })
+  })
+  return out
+}
+
+/* ── 题目附件 ──────────────────────────────────────────────────── */
+
+function newAttachmentKey(): string {
+  return `at-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+/** 附件支持全格式（赛题附件很杂），单文件 100MB。 */
+const ATTACHMENT_MAX_MB = 100
+const ATTACHMENT_ACCEPT =
+  '.pdf,.doc,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.dat,.mat,.zip,.rar,.7z,.tar,.gz,.png,.jpg,.jpeg,.webp,.gif,.bmp,.py,.m,.r,.sav,.dta,.parquet,.html,.htm'
+const ATTACHMENT_TEXTS = ['txt', 'md', 'csv', 'json', 'html', 'htm']
+
+async function ingestAttachmentFiles(files: File[]) {
+  const errors: string[] = []
+  for (const file of files) {
+    if (file.size > ATTACHMENT_MAX_MB * 1024 * 1024) {
+      errors.push(`「${file.name}」超过 ${ATTACHMENT_MAX_MB}MB 上限`)
+      continue
+    }
+    const ext = (file.name.split('.').pop() || '').toLowerCase()
+    const isText = ATTACHMENT_TEXTS.includes(ext)
+    const entry: AttachmentFile = {
+      key: newAttachmentKey(),
+      name: file.name,
+      size: file.size,
+      kind: isText ? 'text' : 'binary',
+    }
+    formFiles.attachments.push(entry)
+    if (isText) {
+      try {
+        entry.text = await file.text()
+      } catch {
+        formFiles.attachments = formFiles.attachments.filter((item) => item.key !== entry.key)
+        errors.push(`「${file.name}」读取失败`)
+      }
+      continue
+    }
+    entry.uploading = true
+    try {
+      // 附件与成果共用同一套暂存通道，只是分类固定为 attachment
+      const staged = await outsourcedCaseApi.uploadResultAsset(file, 'attachment')
+      entry.token = staged.token
+      entry.mime = staged.mime
+      entry.size = staged.size || entry.size
+    } catch (e) {
+      formFiles.attachments = formFiles.attachments.filter((item) => item.key !== entry.key)
+      errors.push(e instanceof Error ? e.message : `「${file.name}」上传失败`)
+    } finally {
+      entry.uploading = false
+    }
+  }
+  formError.value = errors.join('；')
+}
+
+async function pickAttachmentFiles(event: Event) {
+  const input = event.target as HTMLInputElement
+  const selected = Array.from(input.files || [])
+  input.value = ''
+  await ingestAttachmentFiles(selected)
+}
+
+async function dropAttachmentFiles(event: DragEvent) {
+  await ingestAttachmentFiles(Array.from(event.dataTransfer?.files || []))
+}
+
+function removeAttachmentFile(key: string) {
+  formFiles.attachments = formFiles.attachments.filter((file) => file.key !== key)
+}
+
+function restoreAttachmentFiles(item?: OutsourcedCase) {
+  formFiles.attachments = []
+  const raw = item?.attachmentFilesJson
+  if (!raw) {
+    stored.attachments = false
+    return
+  }
+  try {
+    const parsed = JSON.parse(raw) as Array<Record<string, unknown>>
+    parsed.forEach((file, index) => {
+      const name = typeof file?.name === 'string' ? file.name : ''
+      if (!name) return
+      formFiles.attachments.push({
+        key: `stored-at-${index}`,
+        name,
+        size: Number(file.size ?? 0),
+        kind: file.kind === 'binary' ? 'binary' : 'text',
+        text: typeof file.text === 'string' ? file.text : undefined,
+        path: typeof file.path === 'string' ? file.path : undefined,
+        url: typeof file.url === 'string' ? file.url : undefined,
+        mime: typeof file.mime === 'string' ? file.mime : undefined,
+      })
+    })
+  } catch {
+    // 旧数据忽略
+  }
+  stored.attachments = formFiles.attachments.length > 0
+}
+
+/**
+ * 附件提交体：库里已有的带 path 原样带回，新上传的带 token，纯文本带 text。
+ * 三种形态与成果同构，后端 applyAttachmentFiles 按形态分流。
+ */
+function attachmentFilesPayload(): string | null {
+  if (!formFiles.attachments.length) return null
+  return JSON.stringify(
+    formFiles.attachments.map((file) => {
+      if (file.token) {
+        return { name: file.name, kind: file.kind, token: file.token, size: file.size, mime: file.mime }
+      }
+      if (file.kind === 'text' && typeof file.text === 'string') {
+        return { name: file.name, kind: 'text', text: file.text, size: file.size }
+      }
+      return { name: file.name, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime }
+    }),
+  )
+}
+
+/* ── 封面 ──────────────────────────────────────────────────────── */
+
+const coverError = ref('')
+const coverBusy = ref(false)
+const coverGenBusy = ref(false)
+const coverModel = reactive({ checked: false, available: false, hint: '' })
+
+/** 卡片缩略图加载失败时回落到占位，不显示浏览器的碎图图标。 */
+const coverBroken = ref(false)
+/** 列表里逐个案例记录封面加载失败，避免一张 404 让整列表反复重试。 */
+const brokenCovers = ref<Set<string>>(new Set())
+
+/**
+ * 编辑表单的封面预览。
+ * 库里没传过封面时（当前 11 个案例几乎都是），回落到内置静态封面 ——
+ * 否则这里会一直显示「暂无封面」，而首页其实有图，看着像功能坏了。
+ * 新建案例（protoId='auto'）识别不出编号，`staticCaseCover` 会返回空串，符合预期。
+ */
+const coverPreview = computed(() => {
+  if (form.coverImage) return form.coverImage
+  return staticCaseCover(form.protoId, editing.value?.slug)
+})
+
+function markCoverBroken(protoId: string) {
+  const next = new Set(brokenCovers.value)
+  next.add(protoId)
+  brokenCovers.value = next
+}
+
+/**
+ * 封面接口的失败文案。
+ *
+ * 后端封面能力（上传 / 生图 / 能力探测）是随新版 jar 一起上的，旧的线上 jar 里没有这三条路由，
+ * 直接透传后端文案会显示成「接口不存在」—— 看着像前端调错了地址，实际只是后端没更新。
+ * 这里把 404 单独翻译成实话，避免误判。
+ */
+function coverFailure(e: unknown, fallback: string): string {
+  if (e instanceof ApiError && e.status === 404) {
+    return '当前后端还没有封面接口（新版后端 jar 尚未部署）。部署后即可上传或生成封面。'
+  }
+  return e instanceof Error ? e.message : fallback
+}
+
+async function loadCoverAvailability() {
+  if (coverModel.checked) return
+  coverModel.checked = true
+  try {
+    const info = await outsourcedCaseApi.coverAvailable()
+    coverModel.available = !!info.available
+    coverModel.hint = info.hint || ''
+  } catch (e) {
+    coverModel.available = false
+    coverModel.hint = coverFailure(e, '无法获取生图能力状态')
+  }
+}
+
+/** 手动上传一张封面（改完立刻生效，不依赖生图模型）。 */
+async function pickCover(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const protoId = editing.value?.protoId
+  if (!protoId) {
+    coverError.value = '请先保存案例，再上传封面（新案例还没有编号）'
+    return
+  }
+  coverBusy.value = true
+  coverError.value = ''
+  try {
+    const updated = await outsourcedCaseApi.uploadCover(protoId, file)
+    form.coverImage = updated.coverImage || ''
+    coverBroken.value = false
+    applyCasePatch(protoId, updated)
+    flashFor('封面已更新')
+  } catch (e) {
+    coverError.value = coverFailure(e, '封面上传失败')
+  } finally {
+    coverBusy.value = false
+  }
+}
+
+/** 调生图模型重新生成封面。 */
+async function regenerateCover() {
+  const protoId = editing.value?.protoId
+  if (!protoId) {
+    coverError.value = '请先保存案例，再生成封面（新案例还没有编号）'
+    return
+  }
+  coverGenBusy.value = true
+  coverError.value = ''
+  try {
+    await loadCoverAvailability()
+    if (!coverModel.available) {
+      coverError.value = coverModel.hint || '后端未配置生图模型'
+      return
+    }
+    const updated = await outsourcedCaseApi.generateCover(protoId)
+    form.coverImage = updated.coverImage || ''
+    coverBroken.value = false
+    applyCasePatch(protoId, updated)
+    flashFor('封面已重新生成')
+  } catch (e) {
+    coverError.value = coverFailure(e, '封面生成失败')
+  } finally {
+    coverGenBusy.value = false
+  }
+}
+
+/** 把后端返回的最新案例合并回列表，避免整页重载把表单关掉。 */
+function applyCasePatch(protoId: string, updated: OutsourcedCase) {
+  state.cases.value = state.cases.value.map((row) =>
+    row.protoId === protoId ? { ...row, coverImage: updated.coverImage, summary: updated.summary } : row,
+  )
+}
+
+async function applySectionFiles(files: UploadFile[], section: UploadSection) {  // 复现只认单个 HTML：多选/多拖时只取第一个，避免库里出现半截数据
   if (section === 'replay') {
     if (!files.length) return
     formFiles.replay = [files[0]]
@@ -732,6 +1336,20 @@ async function dropAnimationFile(event: DragEvent, id: number) {
 function removeSectionFile(section: UploadSection, index: number) {
   formFiles[section].splice(index, 1)
   form.sections[section] = formFiles[section][0]?.text || originalSections[section]
+}
+
+/**
+ * 调整文件顺序（上移 delta=-1 / 下移 delta=1）。
+ *
+ * 只影响列表顺序；真正的 order 在提交时按下标重算（见 filesPayload），
+ * 这样"用户排的"和"存进库的"永远是同一个口径。
+ */
+function moveSectionFile(section: UploadSection, index: number, delta: number) {
+  const list = formFiles[section]
+  const target = index + delta
+  if (target < 0 || target >= list.length) return
+  const [moved] = list.splice(index, 1)
+  list.splice(target, 0, moved)
 }
 
 /* ── 成果分类（论文 / 表格 / 代码 / 图片）──────────────────────── */
@@ -958,28 +1576,31 @@ function statusText(status: string) {
   return status === 'PUBLISHED' ? '已发布' : status === 'BLANK' ? '空白' : '草稿'
 }
 
+/** 各板块当前「本次已选」的文件数（代码按分组汇总，附件单独算）。 */
+function sectionCount(section: SectionKey): number {
+  if (section === 'code') return codeGroups.value.reduce((sum, group) => sum + group.files.length, 0)
+  if (section === 'attachments') return formFiles.attachments.length
+  if (section === 'result') return formFiles.result.length
+  if (section === 'animation') return animationSegments.value.filter((segment) => (segment.html || '').trim()).length
+  return formFiles[section].length
+}
+
 /** 板块上传状态：本次新选文件→已准备；数据库已有内容→已上传；都没有→待上传 */
-function sectionState(section: UploadSection | 'result'): string {
-  if (section === 'result') {
-    if (formFiles.result.length) return '已准备'
-    return stored.result ? '已上传' : '待上传'
-  }
-  if (formFiles[section].length) return '已准备'
-  if (stored[section]) return '已上传'
-  return '待上传'
+function sectionState(section: SectionKey): string {
+  if (sectionCount(section)) return '已准备'
+  return stored[section] ? '已上传' : '待上传'
 }
 
-function sectionReady(section: UploadSection | 'result'): boolean {
-  if (section === 'result') return formFiles.result.length > 0 || stored.result
-  return formFiles[section].length > 0 || stored[section]
+function sectionReady(section: SectionKey): boolean {
+  return sectionCount(section) > 0 || stored[section]
 }
 
-/** 新建案例的完整性闸门：五个板块都要有内容（对应后端 requireAllSections） */
+/** 新建案例的完整性闸门：五个板块都要有内容（对应后端 requireAllSections）；附件不是必填 */
 function missingSections(): string[] {
   const missing: string[] = []
   if (!formFiles.guide.length && !stored.guide) missing.push('实训指导书')
   if (!animationSegments.value.some((segment) => (segment.html || '').trim())) missing.push('可视化演示')
-  if (!formFiles.code.length && !stored.code) missing.push('代码')
+  if (!sectionCount('code') && !stored.code) missing.push('代码')
   if (!formFiles.result.length && !stored.result) missing.push('成果')
   if (!formFiles.replay.length && !stored.replay) missing.push('复现')
   return missing
@@ -1046,6 +1667,8 @@ async function submit() {
   formError.value = ''
   const problems: string[] = []
   if (!form.title.trim()) problems.push('案例名称不能为空')
+  if (!form.summary.trim()) problems.push('简介不能为空（首页每张案例卡片都会显示这句简介）')
+  else if (form.summary.trim().length > 500) problems.push('简介不能超过 500 字')
   if (!validateYear()) problems.push(yearError.value)
   if (!validateDict('category')) problems.push(dictError.category)
   if (!validateDict('problemType')) problems.push(dictError.problemType)
@@ -1059,6 +1682,12 @@ async function submit() {
   if (formFiles.result.some((file) => !file.token && !file.path && file.kind === 'binary')) {
     problems.push('有成果文件没有上传成功，请移除后重新选择')
   }
+  if (formFiles.attachments.some((file) => file.uploading)) {
+    problems.push('题目附件还在上传中，请等上传完成后再保存')
+  }
+  if (formFiles.attachments.some((file) => !file.token && !file.path && file.kind === 'binary')) {
+    problems.push('有附件没有上传成功，请移除后重新选择')
+  }
   if (problems.length) {
     formError.value = problems.join('；')
     return
@@ -1067,28 +1696,40 @@ async function submit() {
   saving.value = true
   try {
     syncAnimationSection()
-    const namePrefix = editing.value ? form.protoId : nextProtoId.value
-    const version = (editing.value?.version || 0) + 1
-    const slug = slugPreview()
+    /*
+     * 2026-10-26：不再自动重命名。
+     * 以前每个文件都会被改成 <protoId>_<slug>_<板块>_<序号>_v<版本>.ext，
+     * 于是每保存一次版本号 +1、文件名整批换掉，目录里同时躺着 v13/v15/v16/v18 好几代，
+     * 谁也认不出哪个文件是什么。现在一律保留上传时的原名（重名即覆盖，等于「替换」语义）。
+     * 只有在原名未知（老数据没有文件名）时才回落到 <板块>-<序号>。
+     */
     const animationSegmentsJson = JSON.stringify(
       animationSegments.value.map((segment, index) => ({
         key: segment.key,
         label: segment.label,
-        fileName: segment.fileName
-          ? `${namePrefix}_${slug}_animation_${segment.key || `seg${index + 1}`}_v${version}.html`
-          : '',
+        // 动画按段命名：global.html / problem1.html…，稳定、可读、覆盖式更新
+        fileName: segment.html ? `${segment.key || `seg${index + 1}`}.html` : '',
         html: segment.html,
       })),
     )
-    const filesPayload = (section: UploadSection) =>
+    const filesPayload = (section: 'guide') =>
       JSON.stringify(
         formFiles[section].map((file, index) => ({
           ...file,
-          name: `${namePrefix}_${slug}_${section}_${String(index + 1).padStart(2, '0')}_v${version}.${
-            file.name.split('.').pop() || (section === 'code' ? 'py' : 'html')
-          }`,
+          order: index + 1,
         })),
       )
+    const codePayload = JSON.stringify(
+      flattenCodeFiles().map((file) => ({
+        name: file.name,
+        text: file.text,
+        size: file.size,
+        step: file.step,
+        order: file.order,
+        title: file.title,
+        note: file.note,
+      })),
+    )
 
     await outsourcedCaseApi.upsert({
       protoId: editing.value ? form.protoId : 'auto',
@@ -1098,19 +1739,25 @@ async function submit() {
       category: form.category.trim(),
       problemType: form.problemType.trim(),
       problemCode: form.problemCode || null,
-      summary: editing.value?.summary ?? null,
+      summary: form.summary.trim(),
+      // 封面单走到 /cover 通道；这里只在已有封面时把当前值带回，避免 upsert 抹掉
+      coverImage: form.coverImage || null,
       pinned: form.pinned,
       sections: {
         animation: form.sections.animation || null,
         animationSegments: animationSegmentsJson,
         guideFiles: filesPayload('guide'),
-        codeFiles: filesPayload('code'),
+        codeFiles: codePayload,
         resultFiles: resultFilesPayload(),
+        attachmentFiles: attachmentFilesPayload(),
         guide: form.sections.guide || null,
-        code: form.sections.code || null,
+        // 代码正文由 codeFiles 承载（分组 + 原名）；不再写重复的单个主文件
+        code: null,
         // 成果正文改由 resultFiles 承载（分类 + 二进制），不再写单个 result 文件
         result: null,
         replay: form.sections.replay || null,
+        // 复现只有一个 HTML，文件名单独带过去，避免后端按旧规则重命名
+        replayFileName: formFiles.replay[0]?.name || editing.value?.replayFileName?.split('/').pop() || null,
       },
     })
     const created = !editing.value
@@ -1654,6 +2301,101 @@ async function removeCase(item: OutsourcedCase) {
   font-weight: 700;
   white-space: nowrap;
 }
+/* 代码运行顺序：序号 + 标题 + 说明 + 上下移 */
+.code-order-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.code-order-hint {
+  margin: 0;
+  color: #82949a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.code-order-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #d9e8e7;
+  border-radius: 10px;
+  background: #f1f8f7;
+}
+.step-no {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #0f8f83;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-top: 2px;
+}
+.code-order-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.code-order-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+.code-order-row b {
+  color: #0f8f83;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.code-order-row em {
+  color: #82949a;
+  font-style: normal;
+  white-space: nowrap;
+}
+.code-order-main input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid #d9e8e7;
+  border-radius: 7px;
+  background: #fff;
+  color: #22484f;
+  font-size: 12px;
+}
+.code-order-main input:focus {
+  outline: none;
+  border-color: #0f8f83;
+}
+.code-order-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.code-order-actions button {
+  border: 1px solid #d9e8e7;
+  background: #fff;
+  color: #49666d;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.code-order-actions button:disabled {
+  color: #c3d0d2;
+  cursor: not-allowed;
+}
+.code-order-actions button:last-child {
+  color: #d84f5b;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 700;
+}
 /* 成果分类：论文 / 表格 / 代码 / 图片 */
 .result-category {
   margin-top: 12px;
@@ -1733,6 +2475,170 @@ async function removeCase(item: OutsourcedCase) {
 }
 .grow {
   flex: 1;
+}
+/* ── 简介字段 ───────────────────────────────────────────────── */
+.field.span-2 {
+  grid-column: 1 / -1;
+}
+.field .required {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  color: #d84f5b;
+  margin-left: 4px;
+}
+.case-form textarea {
+  resize: vertical;
+  min-height: 68px;
+  line-height: 1.6;
+}
+/* ── 封面预览 ───────────────────────────────────────────────── */
+.cover-section {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 16px;
+  margin-top: 6px;
+  border: 1px solid #dbe9e8;
+  border-radius: 16px;
+  background: #fbfefe;
+}
+.cover-preview {
+  flex: none;
+  width: 240px;
+  aspect-ratio: 3 / 2;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #eef5f4;
+  border: 1px solid #d9e8e7;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.cover-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cover-empty {
+  color: #8ba0a5;
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+/* 「内置封面」角标：库里的 cover_image 还空着，现在显示的是随前端发布的静态图 */
+.cover-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(9, 42, 48, 0.62);
+  color: #eaf7f5;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  pointer-events: none;
+}
+.hint.ok-hint {
+  color: #0b7a6e;
+}
+.cover-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.cover-info strong {
+  color: #173940;
+  font-size: 15px;
+}
+.cover-info small {
+  color: #789096;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+.cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cover-actions .btn.disabled {
+  opacity: .6;
+  cursor: progress;
+}
+.cover-info code,
+.upload-section-head code {
+  background: #eaf5f3;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 11.5px;
+  color: #0b7a6e;
+}
+/* ── 案例卡片：封面 + 简介 ──────────────────────────────────── */
+.case-card-cover {
+  margin: -20px -20px 14px;
+  height: 132px;
+  border-radius: 15px 15px 0 0;
+  overflow: hidden;
+  background: linear-gradient(135deg, #e7f4f2, #d7ebe8);
+  position: relative;
+}
+.case-card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.summary {
+  margin: 6px 0 0;
+  color: #55707a;
+  font-size: 13px;
+  line-height: 1.65;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.summary.missing {
+  color: #b08a2e;
+  font-style: italic;
+}
+/* ── 代码分组 ───────────────────────────────────────────────── */
+.code-group-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.code-dir {
+  flex: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: #0f8f83;
+  background: #eaf5f3;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.code-move {
+  flex: none;
+  border: 1px solid #d9e8e7;
+  background: #fff;
+  color: #49666d;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.code-move:disabled {
+  color: #c3d0d2;
+  cursor: not-allowed;
 }
 @media (max-width: 760px) {
   .case-admin-head {

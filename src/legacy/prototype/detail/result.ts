@@ -259,6 +259,51 @@ function caseResultOpenLink(file){
   return file.url?'<a class="result-action" href="'+esc(file.url)+'" target="_blank" rel="noopener">'+downloadIcon()+'新窗口打开</a>':'';
 }
 
+/* ── 赛题数据（2026-10-23）──────────────────────────────────────────────
+   数据文件走成果通道的第 5 类（category='data'），落盘在 <protoId>/result/data/。
+   以前案例只有论文和代码，读者拿到代码却没有任何输入文件，跑不起来；
+   这里把数据单独立一张卡放在代码面板最上面 —— 先下数据，再跑代码。 */
+export let CASE_DATA_FILES = [];
+
+function caseDataEntries(managed){
+  return caseResultEntries(managed).filter(function(file){ return file.category==='data'; });
+}
+
+export function renderCaseDataCard(managed){
+  var files=caseDataEntries(managed);
+  CASE_DATA_FILES=files;
+  if(!files.length) return '';
+  var total=files.reduce(function(sum,file){ return sum+(file.size||0); },0);
+  return '<div class="card case-data-card"><div class="card-h"><h3>赛题数据</h3><div class="grow"></div>'+
+    '<span class="file-state">'+files.length+' 个文件'+(total?' · '+caseResultSize(total):'')+'</span>'+
+    '<button class="btn-ghost" onclick="downloadCaseDataZip(this)">'+downloadIcon()+'全部下载</button></div>'+
+    '<div class="card-b"><p class="case-data-tip">跑下面的代码之前，先把数据下载到本地；代码按相对路径 <code>data/</code> 读取。</p>'+
+    files.map(caseResultDownloadCard).join('')+'</div></div>';
+}
+
+/** 全部数据打成一个 zip —— 逐个点太慢，赛题附件常有五六个 */
+export async function downloadCaseDataZip(btn){
+  if(!CASE_DATA_FILES.length){ toast('这个案例还没有数据文件'); return; }
+  var old=btn?btn.textContent:'';
+  if(btn){ btn.textContent='打包中…'; btn.disabled=true; }
+  try{
+    var zip=new JSZip();
+    for(var i=0;i<CASE_DATA_FILES.length;i++){
+      var file=CASE_DATA_FILES[i];
+      if(!file.url) continue;
+      var res=await fetch(file.url);
+      if(!res.ok) throw new Error(file.name+' 读取失败（HTTP '+res.status+'）');
+      zip.file(file.name, await res.blob());
+    }
+    saveAs(await zip.generateAsync({type:'blob'}), '赛题数据.zip');
+    toast('已打包 '+CASE_DATA_FILES.length+' 个数据文件');
+  }catch(e){
+    toast('打包失败：'+(e&&e.message?e.message:'未知错误'));
+  }finally{
+    if(btn){ btn.textContent=old; btn.disabled=false; }
+  }
+}
+
 function caseResultCard(file,body,stateText){
   return '<div class="card result-file-card"><div class="card-h"><h3>'+esc(file.name)+'</h3><div class="grow"></div><span class="file-state">'+esc(stateText)+'</span></div>'+
     '<div class="card-b">'+body+'</div></div>';

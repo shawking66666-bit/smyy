@@ -18,6 +18,10 @@ dist-*/
 *.tsbuildinfo
 # 本地归档区：验证产物、临时备份等不该污染项目根的东西
 .artifacts/
+
+# 临时工作区：数据库备份、一次性脚本、验证构建输出（grep/构建都会用到）
+.tmp_case/
+.tmp_*/
 agent-platform/backend/target/
 agent-platform/frontend/dist/
 agent-platform/frontend/node_modules/
@@ -28,6 +32,8 @@ agent-platform/frontend/.vite/
 logs/
 workspace/runtimes/
 workspace/knowledge_bases/
+# 沙箱产物工作区：后端 sandbox-root 未配置时的本地默认落点（2026-10-27）
+.sandbox-workspace/
 # 首页题库封面：后端直连生图的本机产物（一题一张，按 slug 覆盖）。
 # 不进库 —— 随包发布的那一份在 agent-platform/backend/src/main/resources/seed/hero-covers/，
 # 由 WebConfig 的 /covers/** 静态映射「生成目录优先、jar 内种子兜底」。

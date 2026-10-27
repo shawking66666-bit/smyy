@@ -206,9 +206,11 @@ body.reduce .scene{transition:none}
 .pulse{animation:pulse 2.2s ease-in-out infinite}
 @keyframes flow{0%{stroke-dashoffset:0}100%{stroke-dashoffset:-26}}
 .flowdot{animation:flow 1.5s linear infinite}
+ .splitnav{display:flex;gap:6px;align-items:center;margin-left:auto;font-size:12px;white-space:nowrap}.splitnav a{color:var(--ink2);text-decoration:none;padding:4px 7px;border:1px solid var(--line);border-radius:6px}.splitnav a:hover{color:var(--teal-d);border-color:var(--teal)}
 
 /* ====== 本演示追加的组件（位置与尺寸沿用原型栅格） ====== */
 .canvasbox svg{display:block;width:100%;height:auto}
+.splitnav a.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
 .dotc{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .formula{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;background:#0b2e36;
   color:#cdeee9;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.75;overflow:auto;white-space:pre}
@@ -284,7 +286,7 @@ body.reduce .draw{stroke-dashoffset:0 !important}
   <div class="tools">
     <button class="tbtn on" id="btnFx">动效 开</button>
     <button class="tbtn" id="btnReplay">重播本幕</button>
-  </div>
+  </div><div class="splitnav"><a href="./01_全局问题分析.html">全局</a></div>
 </header>
 <div class="progwrap"><div id="prog"></div></div>
 <main id="stage">

@@ -38,7 +38,13 @@ export interface PrototypeNavHooks {
    * 案例详情页「代码」里的「在沙箱上运行」：把这一批静态代码带进沙箱。
    * 案例代码不在会话产物里，沙箱那边以「本页草稿」的形式打开，可直接运行。
    */
-  gotoSandboxCode?: (payload: { files: HandoffCodeFile[]; codeName: string; label?: string }) => void
+  gotoSandboxCode?: (payload: {
+    files: HandoffCodeFile[]
+    codeName: string
+    label?: string
+    /** 赛题数据清单：沙箱要据此渲染下载入口（2026-10-23） */
+    dataFiles?: HandoffDataFile[]
+  }) => void
   /** 跳到沙箱的产物浏览页 */
   gotoSandboxArtifacts?: (sandboxId: string) => void
 }
@@ -85,7 +91,7 @@ import type {
   HeldFile,
   RejectedFile,
 } from '@/stores/analysis'
-import type { HandoffCodeFile } from '@/data/runHandoff'
+import type { HandoffCodeFile, HandoffDataFile } from '@/data/runHandoff'
 import type { GateSpec, GateSubmitResult, GateValues } from '@/utils/analysis/gate'
 
 export interface PrototypeAnalysisHooks {
@@ -491,6 +497,7 @@ export function gotoSandboxCode(payload: {
   files: HandoffCodeFile[]
   codeName: string
   label?: string
+  dataFiles?: HandoffDataFile[]
 }): void {
   navHooks?.gotoSandboxCode?.(payload)
 }
