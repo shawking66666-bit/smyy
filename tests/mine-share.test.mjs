@@ -6,14 +6,14 @@ import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const core = readFileSync(join(root, 'src/legacy/prototype/core.ts'), 'utf8')
+const mine = readFileSync(join(root, 'src/legacy/prototype/mine.ts'), 'utf8')
 const generator = readFileSync(join(root, 'scripts/port/build-port.mjs'), 'utf8')
 
 function extractFunction(name) {
-  const start = core.indexOf(`export function ${name}(`)
+  const start = mine.indexOf(`export function ${name}(`)
   assert.notEqual(start, -1)
-  const end = core.indexOf('\n}', start) + 2
-  return core.slice(start, end).replace('export function', 'function')
+  const end = mine.indexOf('\n}', start) + 2
+  return mine.slice(start, end).replace('export function', 'function')
 }
 
 test('演示分享开关只更改内存状态并同步可访问性反馈', () => {
@@ -44,7 +44,7 @@ test('生成器恢复的开关模板与当前成果页保持一致', () => {
   const start = from + 'core = core.replace(mineSwitch, '.length
   const end = generator.indexOf('`)', start) + 1
   const generated = runInNewContext(generator.slice(start, end))
-  assert.ok(core.replaceAll('\r\n', '\n').includes(generated))
+  assert.ok(mine.replaceAll('\r\n', '\n').includes(generated))
   assert.match(generated, /role="switch" aria-checked/)
   assert.match(generated, /toggleShare\(\\'/)
 })

@@ -129,7 +129,7 @@
         rows="3"
         placeholder="例如：把附件 1 读进来，按 144 段做数据清洗"
         :disabled="sandbox.interrupts.length > 0"
-        @keydown.enter.exact.prevent="submit"
+        @keydown.enter.exact="onEnter"
       />
       <div class="actions">
         <span class="tip">Enter 发送 · Shift+Enter 换行<span v-if="sandbox.interrupts.length"> · 请先处理上方确认</span></span>
@@ -329,6 +329,13 @@ function submit(): void {
   draft.value = ''
   const runId = ps.beginRun(sandbox.problemId)
   void sandbox.send(text, { threadId: sandbox.sessionId, runId })
+}
+
+/** Enter 发送：中文输入法选词时的 Enter 属于输入法，不是发送指令 */
+function onEnter(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  submit()
 }
 
 function nearBottom(el: HTMLElement): boolean {

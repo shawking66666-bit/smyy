@@ -97,6 +97,7 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
 - `CaseManagementView` 原来不做任何体积校验，现前端也拦；`protoId='auto'` 由
   `agents-backend-smyy` 的 `nextProtoId()` 分配（该断点在那边早已修好，无需搬运）。
 
+<<<<<<< HEAD
 ## 2026-10-23: 沙箱本机路径兼容层 + 依赖加载收敛 + 补 sklearn/lightgbm
 
 **问题：** 案例代码写死本机绝对路径（`E:/Desktop/竞赛题目/C题/附件/附件1.xlsx`），
@@ -154,3 +155,72 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
   读回 / 越界拒绝 / 能力探测（9 项全 PASS）；`probe-local-paths.mjs` 确认 worker 提示语
   在选定目录后改为「会同步到你电脑的 xxx/output/」。vue-tsc 与 vite build 均通过。
 - 未覆盖：`/sandbox/work`（工作台视图）的运行入口还没接这套流程，目前只在案例代码编辑器里生效。
+=======
+## 2026-10-27: core.ts 第一阶段拆分（静态数据外置）
+
+**Decision:** 把 `src/legacy/prototype/core.ts` 里的静态数据逐字迁到
+`src/legacy/prototype/data/`（`problems.ts` / `ui.ts` / `cases/p1|p3|p5.ts`），
+`core.ts` 保留 import + re-export 作为唯一门面；外部引用方
+（`PrototypeShell.vue` / `outsourcedCaseSeeds.ts`）零改动。函数逻辑与 DOM 契约不动。
+
+**Reason:** `core.ts` 已转为手工维护产物（见 2026-10-19 说明），6000+ 行里约 700 行
+是可以零风险迁出的纯数据；先拆数据层，为后续共享状态与页面拆分降低风险。
+
+**Consequences:**
+- 迁出的 38 个声明与拆分前逐字一致；`core.ts` 导出面 213 个名字不变。
+- 会被运行时重新赋值的绑定（`CATS`/`TYPES`/`YEARS`、`*_CUR`、`ANIM_BANK` 等）
+  有意留在 `core.ts` —— ESM 下 import 方不能给导入的 `let` 赋值。
+- `scripts/port/build-port.mjs` 与 `core.ts` 的失同步进一步扩大；`--force` 会覆盖
+  门面，仍禁止使用。修改产物层后仍以 `npm run build`、`npm test` 与
+  `scripts/port/probe-*.mjs` 为准。
+
+## 2026-10-27: core.ts 第二阶段拆分（共享工具与状态收口）
+
+**Decision:** DOM 工具（`$`/`esc`/`hl`/`fmt`/`toast`/`autoGrow`）迁到
+`src/legacy/prototype/shared/dom.ts`；`state` 与 23 个跨模块可写变量迁到
+`shared/state.ts`，后者收成 `runtime` 对象属性。`core.ts` 继续 import + re-export。
+
+**Reason:** ESM 下 import 方不能给导入的 `let` 赋值；收成对象属性后，后续拆出的
+模块可以直接读写同一份状态，不必再经过 core。
+
+**Consequences:**
+- 外部唯一改动：`PrototypeShell.vue` 的 `core.curStep` → `core.runtime.curStep`。
+- `ANIM_*` / `*_CUR` / `workHosts` 等不再以顶层 export 暴露；新模块从
+  `shared/state.ts` 取。
+- 各子系统内部状态（轮播、流程 `qi`/`phase`、`miniTab`、右栏 `RAIL_*`）仍在
+  core，等对应子系统拆出时再迁。
+
+## 2026-10-27: core.ts 第三阶段拆分（首页 / 动画 / 详情页外置）
+
+**Decision:** 首页（轮播 / 筛选 / 题库接管）→ `home.ts`；内置动画与真实动画
+助手 → `animation/index.ts` / `animation/real.ts`；详情页指导书 / 代码 / 成果 /
+复现 → `detail/*`；p2 占位数据 → `data/cases/p2.ts`。`core.ts` 只保留视图切换、
+开题入口、工作台 / 分析 / 闸门 / 沙箱 / 右栏与全局注册。
+
+**Reason:** 这三块对新模块没有反向依赖，边界干净；工作台集群仍互相成环，留到
+后续 Vue 化时再拆。
+
+**Consequences:**
+- 122 个声明逐字迁出；`core.ts` 5295 → 3502 行；core 导出面 199 个名字不变。
+- `outsourcedCaseSeeds.ts` 改为直接从 `data/cases/*` 取数据，切断 store → core 的环。
+- 动画全屏的 ESC 监听随动画模块走；`detail/index.ts` 作为详情页 barrel。
+- 工作台开题 / 分析 / 闸门 / 附件 / 沙箱 / 右栏仍在 core，下一步再拆。
+
+## 2026-10-27: core.ts 第四阶段拆分（工作台外置）
+
+**Decision:** 工作台对话 / 抽屉 / 分析 / 闸门 / 附件 / 真实通道 / 任务仓 / 右栏 /
+沙箱拆到 `src/legacy/prototype/workbench/*.ts`；我的成果 → `mine.ts`；
+视图切换 → `shell.ts`。`core.ts` 只保留 demoProblem / sendFromHome / openDetail /
+openWorkFromDetail / initPrototype / installPrototypeGlobals 与 re-export 门面。
+
+**Reason:** core.ts 剩余部分已全部是工作台及其桥接；按内聚性拆开后，单文件回到
+可读规模，core 只承担站点外壳需要的入口。
+
+**Consequences:**
+- 207 个声明逐字迁出；`core.ts` 3503 → 716 行；core 导出面 199 个名字不变。
+- 工作台 9 个模块之间是函数级循环引用（同一个 SCC）：都只有声明、没有顶层副作用，
+  ESM 下安全；新增依赖不要放到模块顶层执行。
+- 流程状态收进 `workbench/state.ts` 的 `resetFlow()`；startWork 不再给导入的 `let` 赋值。
+- 测试 / 探针路径同步更新：mine-share → `mine.ts`；gate-card → `gates.ts` + `shared/dom.ts`；
+  rail-fold → `rail.ts`。
+>>>>>>> 73800957be8163108af704be245967ff9fbeb556

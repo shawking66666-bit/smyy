@@ -33,6 +33,19 @@ import { pendingInterruptIds } from '@/api/interruptRelease'
 import { AGENT_ID } from '@/config'
 import { createUuid } from '@/utils/uuid'
 import {
+  agentActivity,
+  agentBackground,
+  agentClearChannel,
+  agentConnect,
+  agentDone,
+  agentFailed,
+  agentRecover,
+  agentRecoverMiss,
+  agentSkip,
+  agentStreamEvent,
+  agentWaiting,
+} from '@/stores/workbenchAgent'
+import {
   liveBeginChannel,
   liveBind,
   liveCloseChannel,
@@ -161,6 +174,9 @@ export function reset(): void {
   state.generation += 1
   state.controller?.abort()
   state.controller = null
+  /* 重新开始一道题 = 这套产物要重做：这一题的档位缓存必须作废，
+     否则下一次 reuse 会把刚被作废的旧动画又贴回来（2026-10-23） */
+  if (state.current?.caseId) animCache.delete(state.current.caseId)
   state.status = 'idle'
   state.anims = []
   state.failure = ''
@@ -170,6 +186,28 @@ export function reset(): void {
   state.firedAt = 0
   state.streamDone = false
   state.inflight = null
+  /* 顶栏状态机里这条通道的记录一并撤掉（换题 / 重开题） */
+  agentClearChannel('animation')
+}
+
+/**
+ * 取消这一轮动画生成（顶栏监控面板的「取消」）。
+ *
+ * 后端那条 run 由调用方先行 interrupt；这里只负责本地收手：
+ * 停轮询、断流，已收到的档位留在右栏（已经生成好的东西不该被取消动作吞掉）。
+ */
+export function cancel(reason = '你取消了这次动画生成'): void {
+  if (state.status !== 'running') return
+  state.generation += 1
+  state.controller?.abort()
+  state.controller = null
+  state.inflight = null
+  state.streamDone = true
+  state.status = 'failed'
+  state.failure = reason
+  agentSkip('animation', reason)
+  liveCloseChannel(LIVE_CH)
+  notify()
 }
 
 /**
@@ -198,6 +236,12 @@ export function start(ref: CaseRef): Promise<void> {
   const threadId = threadIdOf(ref.caseId)
   // createUuid：http 的 ip 访问下 crypto.randomUUID 取不到，须走带兜底的实现
   const runId = `run-anim-${createUuid()}`
+  /* 顶栏状态机：动画一上来先查会话里有没有现成产物 ⇒ 恢复中 */
+  agentRecover('animation', {
+    label: '动画生成',
+    detail: '正在检查本会话已有的动画产物…',
+    runId,
+  })
   const since = Date.now() - 2000
   const generation = ++state.generation
   const controller = new AbortController()
@@ -262,9 +306,12 @@ export function start(ref: CaseRef): Promise<void> {
         if (state.anims.length) {
           state.status = 'done'
           state.failure = ''
+          cachePut(ref.caseId, state.anims)
+          agentDone('animation', `动画已生成 ${state.anims.length} 档`)
         } else if (state.firedAt && Date.now() - state.firedAt > 3 * 60 * 1000) {
           state.status = 'failed'
           state.failure = state.failure || '动画流水线走到了验收，但没有产出任何动画档位'
+          agentFailed('animation', state.failure)
         }
         notify()
         return
@@ -273,6 +320,8 @@ export function start(ref: CaseRef): Promise<void> {
       /* 会话里已经有动画产物（重进工作台 / 上一轮跑过）→ 直接接回，不再发 run */
       if (!fired && state.anims.length) {
         state.status = 'done'
+        cachePut(ref.caseId, state.anims)
+        agentDone('animation', '已接回本会话已有的动画产物')
         notify()
         return
       }
@@ -289,12 +338,18 @@ export function start(ref: CaseRef): Promise<void> {
         }
         if (blocked) {
           state.progress = { ...state.progress, lastTool: WAIT_CONFIRM_HINT }
+          agentWaiting('animation', WAIT_CONFIRM_HINT)
           continue
         }
 
         fired = true
         state.firedAt = Date.now()
         state.progress = { ...state.progress, lastTool: '已发起分析动画' }
+        agentConnect('animation', {
+          label: '动画生成',
+          detail: '正在发起分析动画流水线…',
+          runId,
+        })
         void runAnimationStage(
           { case_id: ref.caseId, title: ref.title },
           {
@@ -306,11 +361,16 @@ export function start(ref: CaseRef): Promise<void> {
             onProgress: (p: AnimProgress) => {
               if (!alive()) return
               state.progress = p
+              agentActivity('animation', p)
+              if (p.lastTool === '等待后台动画产物') {
+                agentBackground('animation', '动画流水线在后台渲染，正在等产物落盘')
+              }
             },
             /* 事件流实时画进浮窗（思考 / 工具 / 正文）—— 与工作台对话区同一套归约与渲染 */
             onEvent: (ev) => {
               if (!alive()) return
               liveFeedChannel(LIVE_CH, ev)
+              agentStreamEvent('animation', ev)
             },
           },
         )
@@ -319,6 +379,7 @@ export function start(ref: CaseRef): Promise<void> {
             if (outcome.status === 'COMPLETED') {
               state.streamDone = true
               if (merge(outcome.anims)) notify()
+              agentBackground('animation', '动画流水线在后台渲染，正在等验收报告')
               return
             }
             state.streamDone = true
@@ -326,10 +387,13 @@ export function start(ref: CaseRef): Promise<void> {
                → 不当失败，继续按「后台在跑」轮询产物 */
             if (/正在执行|已在执行|已有.{0,6}任务|concurrent/i.test(outcome.failureNote || '')) {
               state.progress = { ...state.progress, lastTool: '等待后台动画任务' }
+              agentBackground('animation', '会话上还有一条动画任务在跑，继续等产物')
               return
             }
             /* 真失败：原因如实记下；已收到的档位保留，收尾交给轮询判据 */
             state.failure = outcome.failureNote || '动画通道没有返回可用的结果'
+            if (state.anims.length) agentBackground('animation', '动画流提前收尾，仍在等已派出的档位落盘')
+            else agentFailed('animation', state.failure)
             notify()
           })
           .catch((e: unknown) => {
@@ -338,7 +402,10 @@ export function start(ref: CaseRef): Promise<void> {
             if (!state.anims.length) {
               state.status = 'failed'
               state.failure = e instanceof Error ? e.message : '动画通道调用失败'
+              agentFailed('animation', state.failure)
               notify()
+            } else {
+              agentBackground('animation', '动画流断开，已收到的档位保留，继续等后台验收')
             }
           })
           .finally(() => {
@@ -352,6 +419,7 @@ export function start(ref: CaseRef): Promise<void> {
       if (state.streamDone && !state.anims.length && state.failure &&
         state.firedAt && Date.now() - state.firedAt > 3 * 60 * 1000) {
         state.status = 'failed'
+        agentFailed('animation', state.failure || '动画通道没有返回可用的结果')
         notify()
         return
       }
@@ -360,6 +428,7 @@ export function start(ref: CaseRef): Promise<void> {
         state.failure = state.anims.length
           ? '等待超时：已收到的档位保留，后续档位可能没有生成完'
           : '等待动画产物超时，后台可能仍在运行'
+        agentFailed('animation', state.failure)
         notify()
         return
       }
@@ -379,18 +448,100 @@ export function start(ref: CaseRef): Promise<void> {
  * 会话里没有动画产物（或后端不可用）返回 false，由调用方决定是否重跑。
  */
 export async function reuse(ref: CaseRef): Promise<boolean> {
-  if (state.status === 'running') return false
+  /* 同一道题正在跑（切走又切回来）：面板该原样续着画，不能当成「没有产物」
+     返回 false —— 那会让调用方把 runtime.animRealOn 落成假、右栏演示退回空态（2026-10-23） */
+  if (state.status === 'running') return state.current?.caseId === ref.caseId
+  /* 缓存命中：先把档位贴回来，再在后台对一次产物树。
+     切走再切回不该重新下载几 MB 的动画文档（每一档都是一个完整 HTML）。 */
+  const hit = animCache.get(ref.caseId)
+  if (hit && hit.length) {
+    state.current = ref
+    state.anims = hit
+    state.status = 'done'
+    state.failure = ''
+    agentDone('animation', '已从缓存接回动画产物')
+    notify()
+    refreshInBackground(ref)
+    return true
+  }
+  agentRecover('animation', {
+    label: '动画生成',
+    detail: '正在接回本会话已有的动画产物…',
+  })
   try {
     const threadId = threadIdOf(ref.caseId)
     const { anims } = await collectAnimations(threadId)
-    if (!anims.length) return false
+    if (!anims.length) {
+      agentRecoverMiss('animation')
+      return false
+    }
     state.current = ref
     state.anims = anims
     state.status = 'done'
     state.failure = ''
+    cachePut(ref.caseId, anims)
+    agentDone('animation', '已接回本会话已有的动画产物')
     notify()
     return true
   } catch {
+    agentRecoverMiss('animation')
     return false
   }
+}
+
+/* ── 档位缓存（2026-10-23）─────────────────────────────────────────────────
+   一档动画就是一个完整 HTML（几十 KB ~ 几百 KB）。切到别条任务再切回来时，
+   reuse() 原本要重拉一次产物树 + 每档正文 —— 那几秒里右栏是空的，
+   用户看到的就是「切回来动画没了、等一会儿又出来」。
+
+   只留最近 3 道题：留多了等于把十几 MB 的文档一直压在内存里。
+   blob URL 不在这里缓存 —— 从 html 重建 createObjectURL 是一次内存操作，
+   而握着 URL 更危险（revoke 之后就是失效地址）。 */
+
+const animCache = new Map<string, RealAnimation[]>()
+const ANIM_CACHE_MAX = 3
+
+function cachePut(caseId: string, list: RealAnimation[]): void {
+  if (!caseId || !list.length) return
+  animCache.delete(caseId)
+  animCache.set(caseId, list)
+  while (animCache.size > ANIM_CACHE_MAX) {
+    const first = animCache.keys().next().value
+    if (first === undefined) break
+    animCache.delete(first)
+  }
+}
+
+/** 后台对一次产物树：命中缓存先贴旧的那一份，新落盘的档位再补进来 */
+function refreshInBackground(ref: CaseRef): void {
+  const threadId = threadIdOf(ref.caseId)
+  void (async () => {
+    try {
+      const { anims } = await collectAnimations(threadId)
+      if (!anims.length) {
+        /* 会话里已经没有动画产物了（任务被删 / 重新生成过）：卡片被清掉之后
+           不能还拿着缓存硬撑，那样用户会看到「删掉的任务动画又回来了」 */
+        if (state.current?.caseId === ref.caseId && state.anims.length) {
+          state.anims = []
+          state.status = 'idle'
+          notify()
+        }
+        animCache.delete(ref.caseId)
+        return
+      }
+      /* 对账期间用户可能又切走了：只认「还是这道题」 */
+      if (state.current?.caseId !== ref.caseId) return
+      state.anims = anims
+      state.status = 'done'
+      cachePut(ref.caseId, anims)
+      notify()
+    } catch {
+      /* 后台对账失败不影响已经贴回来的那一份 */
+    }
+  })()
+}
+
+/** 删任务 / 清会话时把这道题的档位缓存一起丢掉（同一题面会算出同一个 caseId） */
+export function forget(caseId: string): void {
+  if (caseId) animCache.delete(caseId)
 }

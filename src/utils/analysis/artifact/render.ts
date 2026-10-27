@@ -131,7 +131,10 @@ function qCn(qi: number): string {
 
 /** 过程件 / 辅助件：不进「主要产物」 */
 const NOISE_NAME = /^(requirements\.txt|expected_outputs\.json|analysis_result\.json|readme(\S*)?\.md|readme_run\.md|\.ds_store)$/i
-const NOISE_DIR = /\/(truth|input|uploads|__pycache__)\//i
+/* `logs/` 是校验、探针、审计的日志（q01_validate.txt 之类）：扩展名是 .txt，
+   但它是过程记录不是分析稿 —— 不收进来，否则「分析」一栏里混进一堆日志，
+   名字还都塌成「全局分析 / 问题一分析」，跟真的分析稿分不出来。 */
+const NOISE_DIR = /\/(truth|input|uploads|logs|__pycache__)\//i
 
 function isNoise(f: ArtifactFile): boolean {
   const p = String(f.path).replace(/\\/g, '/')
@@ -146,6 +149,10 @@ type MainKind = 'analysis' | 'code' | 'anim' | 'result' | 'other'
 export interface MainFile extends ArtifactFile {
   /** 上屏用的中文短名（原文件名进 title） */
   label: string
+  /** 下载落盘名（短名 + 原扩展名；短名撞车时带原文件名区分） */
+  dlName: string
+  /** 副行补充（短名撞车时才给原文件名，让两张同名卡在屏上也能分辨） */
+  hint: string
   kind: MainKind
 }
 
@@ -161,12 +168,29 @@ function kindOf(f: ArtifactFile): MainKind {
   return 'other'
 }
 
+/**
+ * 分析类里**另有专名**的那几份（都曾被一律叫成「全局分析」，三张卡一模一样）。
+ *
+ * 只是改名，不删：它们在库里是不同阶段的不同文档 —— `inventory` 是第一段快速盘点、
+ * `input_digest` 是题面与附件的输入摘要，都给一个一眼能认的名字，谁都不丢。
+ */
+const ANALYSIS_ALIAS: Record<string, string> = {
+  inventory: '快速盘点',
+  input_digest: '输入摘要',
+  digest: '输入摘要',
+  facts: '事实清单',
+}
+
 /** 中文短名：全局分析 / 问题一分析 / 问题一代码 / 问题一动画 / 问题一结果 */
 export function labelOf(f: ArtifactFile): string {
   const kind = kindOf(f)
   const qi = qIndexOf(f.path) >= 0 ? qIndexOf(f.path) : qIndexOf(f.name)
   const cn = qCn(qi)
-  if (kind === 'analysis') return cn ? `问题${cn}分析` : '全局分析'
+  if (kind === 'analysis') {
+    const alias = ANALYSIS_ALIAS[stemOf(f.name).toLowerCase()]
+    if (alias) return cn ? `问题${cn}${alias}` : alias
+    return cn ? `问题${cn}分析` : '全局分析'
+  }
   if (kind === 'code') return cn ? `问题${cn}代码` : '解题代码'
   if (kind === 'anim') return cn ? `问题${cn}动画` : '可视化演示'
   if (kind === 'result') return cn ? `问题${cn}结果` : '结果文件'
@@ -174,6 +198,18 @@ export function labelOf(f: ArtifactFile): string {
 }
 
 const KIND_RANK: Record<MainKind, number> = { analysis: 0, code: 1, anim: 2, result: 3, other: 4 }
+
+/** 文件名里的版本号（`analysis_v1.1.md` → 1001）；没有版本号当 0（最旧） */
+function versionOf(name: string): number {
+  const m = /v(\d+)(?:[._](\d+))?/i.exec(name)
+  if (!m) return 0
+  return Number(m[1]) * 1000 + Number(m[2] ?? 0)
+}
+
+/** 去掉版本号的文件名主干 —— 同一份稿子的不同版本靠它归组（analysis_v1.0 / v1.1 → analysis） */
+function stemOf(name: string): string {
+  return name.replace(/\.[^.]+$/, '').replace(/[._-]?v\d+(?:[._]\d+)*$/i, '')
+}
 
 /**
  * 产物列表 → **主要产物**列表。
@@ -194,7 +230,7 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
     if (isNoise(f)) continue
     const kind = kindOf(f)
     if (kind === 'other') continue
-    const out: MainFile = { ...f, kind, label: labelOf(f) }
+    const out: MainFile = { ...f, kind, label: labelOf(f), dlName: '', hint: '' }
     if (kind !== 'code') {
       keep.push(out)
       continue
@@ -215,11 +251,30 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
   for (const v of codeByQ.values()) keep.push(v)
 
   if (!keep.length) {
-    return files.filter((f) => f && f.name).map((f) => ({ ...f, kind: 'other' as MainKind, label: f.name }))
+    return files
+      .filter((f) => f && f.name)
+      .map((f) => ({ ...f, kind: 'other' as MainKind, label: f.name, dlName: f.name, hint: '' }))
   }
 
+  /* 同一问的同一份稿子常有 v1.0 / v1.1 两版（智能体每改一版就另写一个文件），
+     只留最新那版 —— 旧版是过程稿，列出来只会让人以为「有两份分析」。
+     归组键＝「哪一问 + 去版本号的主干」，所以 `analysis/analysis_v1.1` 与
+     `questions/q01/analysis_v1.1` 各算一份，不会互相吃掉。 */
+  const latest = new Map<string, MainFile>()
+  const noVer: MainFile[] = []
+  for (const f of keep) {
+    if (f.kind !== 'analysis') {
+      noVer.push(f)
+      continue
+    }
+    const key = (qIndexOf(f.path) >= 0 ? 'q' + qIndexOf(f.path) : 'all') + '|' + stemOf(f.name)
+    const prev = latest.get(key)
+    if (!prev || versionOf(f.name) >= versionOf(prev.name)) latest.set(key, f)
+  }
+  const kept: MainFile[] = [...noVer, ...latest.values()]
+
   /* 同一类里按问题号排；不同类型按 分析 → 代码 → 动画 → 结果 */
-  keep.sort((a, b) => {
+  kept.sort((a, b) => {
     const ka = KIND_RANK[a.kind] - KIND_RANK[b.kind]
     if (ka) return ka
     const qa = qIndexOf(a.path)
@@ -227,16 +282,31 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
     if (qa !== qb) return qa - qb
     return a.label.localeCompare(b.label, 'zh')
   })
-  return keep
+
+  /* 落盘名：短名 + 原扩展名。**短名撞车时必须带上原文件名** —— 全局稿与逐问稿都叫
+     analysis_v1.0.md，若两份都按短名落盘，用户下载回来就是一堆同名文件，回看时
+     分不清哪份是哪份；撞车时顺带把原名标在卡片副行，屏上也能分辨。 */
+  const dup = new Map<string, number>()
+  for (const f of kept) dup.set(f.label, (dup.get(f.label) ?? 0) + 1)
+  for (const f of kept) {
+    const ext = extOf(f.name) ? '.' + extOf(f.name) : ''
+    const stem = f.name.replace(/\.[^.]+$/, '')
+    const same = (dup.get(f.label) ?? 0) > 1
+    f.dlName = same ? `${f.label}-${stem}${ext}` : `${f.label}${ext}`
+    f.hint = same ? stem : ''
+  }
+  return kept
 }
 
-/** 一张文件卡（`data-path` 是给桥接层做事件委托用的，路径原样） */
-export function cardHTML(f: ArtifactFile, label?: string): string {
+/** 一张文件卡（`data-path` / `data-label` / `data-dl` 是给桥接层做事件委托用的，路径原样） */
+export function cardHTML(f: ArtifactFile, label?: string, dlName?: string, hint?: string): string {
   const ic = iconOf(f.name)
+  const sub = fmtSize(f.size) + (hint ? ' · ' + hint : '')
   return (
-    '<button type="button" class="art-item" data-path="' + esc(f.path) + '" title="' + esc(f.path) + '">' +
+    '<button type="button" class="art-item" data-path="' + esc(f.path) + '" title="' + esc(f.path) + '"' +
+    ' data-label="' + esc(label || f.name) + '" data-dl="' + esc(dlName || f.name) + '">' +
     '<span class="art-ico ' + ic.tone + '">' + esc(ic.text) + '</span>' +
-    '<span class="art-meta"><b>' + esc(label || f.name) + '</b><em>' + fmtSize(f.size) + '</em></span>' +
+    '<span class="art-meta"><b>' + esc(label || f.name) + '</b><em>' + esc(sub) + '</em></span>' +
     '<span class="art-go">›</span>' +
     '</button>'
   )
@@ -275,7 +345,7 @@ export function wallHTML(s: WallState): string {
       '<div class="art-empty">这个会话还没有产物。智能体写出来的文件会出现在这里 —— ' +
       '它可能还在写（这类题常见要二三十分钟），过会儿点上方「刷新」再看。</div>'
   } else {
-    body = '<div class="art-grid">' + main.map((f) => cardHTML(f, f.label)).join('') + '</div>'
+    body = '<div class="art-grid">' + main.map((f) => cardHTML(f, f.label, f.dlName, f.hint)).join('') + '</div>'
   }
 
   const note = main.length
@@ -324,7 +394,7 @@ const ARTIFACT_CSS = `
 .art-ico.pdf{background:#b0563f}
 .art-meta{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
 .art-meta b{font-size:12.5px;font-weight:600;color:#123039;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.art-meta em{font-style:normal;font-size:11px;color:#8fa5a9}
+.art-meta em{font-style:normal;font-size:11px;color:#8fa5a9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .art-go{flex:0 0 auto;color:#bfd5d3;font-size:15px;line-height:1}
 .art-item:hover .art-go{color:#0b6e68}
 .art-empty{margin:6px 0 2px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}

@@ -97,7 +97,6 @@ const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
 const router = useRouter()
 
-const title = computed(() => props.title || props.problemId)
 const questions = computed(() => props.questions ?? [])
 const activeQ = ref(props.questions?.[0] ?? '')
 const panes = [
@@ -111,6 +110,12 @@ const activePane = ref<(typeof panes)[number]['id']>('chat')
    在 setup 里同步读，不走 bind() 那套异步流程 —— ChatPanel 是在本组件
    首次渲染时就挂上的，异步读会让预填晚一拍、到不了输入框。 */
 const req = ref<HandoffRequest | null>(requestFor(props.problemId))
+/** 顶栏标题：优先显式传入；否则用交接单的「问题一 · main.py」，别把 caseId 直接摆给用户 */
+const title = computed(() => {
+  if (props.title) return props.title
+  if (req.value) return `${req.value.qLabel} · ${req.value.codeName}`
+  return props.problemId
+})
 /** 回执是否已经交出去（决定提示条文案） */
 const delivered = ref(false)
 const fileCount = computed(() => sandbox.tree?.length ?? 0)

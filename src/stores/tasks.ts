@@ -400,13 +400,17 @@ export function patchTask(id: string, patch: Partial<Omit<WorkTask, 'id'>>): voi
 /**
  * 存一次对话区快照。
  *
- * 调用方（页面外壳）每 1.5 秒读一次 `#stream-in` —— 所以这里必须先比一遍，
- * 内容没变就直接返回：不然每 1.5 秒往 localStorage 写一遍几十 KB 的字符串。
+ * 调用方（页面外壳）在对话区变化后（或 8 秒保底节拍）读一次 `#stream-in` ——
+ * 所以这里必须先比一遍，内容没变就直接返回：不然每次都要往 localStorage
+ * 写一遍几十 KB 的字符串。
  */
 export function saveStream(id: string, html: string): void {
   const t = getTask(id)
   if (!t) return
   const next = html.length > MAX_STREAM ? `${html.slice(0, MAX_STREAM)}<!--truncated-->` : html
+  /* 空内容永不覆盖已有快照：换台/恢复的那几十毫秒里可能读到空容器，
+     覆盖掉就等于把这条任务的对话删了（之后 paste 也无从贴回）。 */
+  if (!next.trim() && t.stream) return
   if (t.stream === next) return
   t.stream = next
   t.updatedAt = Date.now()
@@ -422,7 +426,7 @@ export function saveStage(id: string, stage: string): void {
 /**
  * 存一次「步骤条走到第几步」。
  *
- * 与 saveStage 同一口径：每 1.5 秒被外壳读一次，只有真变了才写盘
+ * 与 saveStage 同一口径：外壳随快照节拍读一次，只有真变了才写盘
  * （patchTask 会先比对，没变就直接返回，不会把 updatedAt 顶起来）。
  */
 export function saveStep(id: string, step: number): void {

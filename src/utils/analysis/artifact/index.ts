@@ -35,8 +35,12 @@ function viewOf(box: HTMLElement, caseId: string): View {
   if (!v) {
     v = { caseId, files: [], loading: false, loaded: false, error: '' }
     views.set(box, v)
-  } else if (caseId) {
+  } else if (caseId && caseId !== v.caseId) {
+    // 换题：旧清单属于上一道题，先清空再拉，避免串味
     v.caseId = caseId
+    v.files = []
+    v.loaded = false
+    v.error = ''
   }
   return v
 }
@@ -119,6 +123,8 @@ export interface ArtifactPreview {
   title: string
   sub: string
   html: string
+  /** 文件在原会话里的路径 —— 抽屉的「下载」按它取字节，没路径（如报告卡）就不给下载 */
+  path: string
 }
 
 /** 后端内容接口在二进制 / 超限 / 非 UTF-8 时**不抛错**，只把内容置空并给 reason */
@@ -136,7 +142,7 @@ function noteHTML(text: string): string {
  * 可当图片预览的扩展名。
  *
  * 与后端的二进制名单（`SessionArtifactController.BINARY_EXT`）不冲突：那边决定的只是
- * 「`/content` 不给文本」，图片实际内容走 `/raw` 取字节，两条路互不干扰。
+ * 「`/content` 不给文本」，图片实际内容走 `/download` 取字节，两条路互不干扰。
  */
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i
 
@@ -153,25 +159,71 @@ export async function artifactPreview(
 
   const name = path.slice(path.lastIndexOf('/') + 1) || path
 
-  // 图片走 /raw 取字节再转 objectURL —— /content 对二进制只回 reason，拿不到图。
+  // 图片走 /download 取字节再转 objectURL —— /content 对二进制只回 reason，拿不到图。
   // ⚠️ objectURL 生命周期交给浏览器缓存（同一次预览里复用同一张），不再逐个 revoke：
   //    预览抽屉会反复打开同一个文件，每次 revoke 反而会让还在显示的图变空。
   if (IMAGE_EXT.test(path)) {
     try {
       const url = await fetchArtifactObjectUrl(AGENT_ID, threadId, path)
-      return { title: name, sub: path, html: '<img class="art-pv-img" src="' + esc(url) + '" alt="">' }
+      return { title: name, sub: path, path, html: '<img class="art-pv-img" src="' + esc(url) + '" alt="">' }
     } catch (e: unknown) {
-      return { title: name, sub: path, html: noteHTML(e instanceof Error ? e.message : String(e)) }
+      return { title: name, sub: path, path, html: noteHTML(e instanceof Error ? e.message : String(e)) }
     }
   }
 
   try {
     const got = (await fetchArtifactContent(AGENT_ID, threadId, path)) as unknown as ContentEnvelope
     if (typeof got?.content !== 'string') {
-      return { title: name, sub: path, html: noteHTML(got?.reason || '这个文件没有可预览的文本内容') }
+      return { title: name, sub: path, path, html: noteHTML(got?.reason || '这个文件没有可预览的文本内容') }
     }
-    return { title: name, sub: path, html: '<pre class="art-pv">' + esc(got.content) + '</pre>' }
+    return { title: name, sub: path, path, html: '<pre class="art-pv">' + esc(got.content) + '</pre>' }
   } catch (e: unknown) {
-    return { title: name, sub: path, html: noteHTML(e instanceof Error ? e.message : String(e)) }
+    return { title: name, sub: path, path, html: noteHTML(e instanceof Error ? e.message : String(e)) }
+  }
+}
+
+/**
+ * 下载一个产物到本地 —— 走 `/download` 取**真字节**，文本与二进制一视同仁。
+ *
+ * 不用 `/content`：那个接口只回文本，二进制给 null；xlsx / docx / png 都得靠字节。
+ *
+ * `fileName` 是落盘名（产物短名，如「问题一分析.md」）。不传才退回原文件名 ——
+ * 全局稿与逐问稿的原文件名都是 `analysis_v1.0.md`，一律用原名下载等于把两份文件
+ * 存成同一个名字，用户回看时分不清哪份是哪份。
+ *
+ * 返回空串表示成功，否则返回给人看的原因（core 那边直接 toast）。
+ */
+export async function artifactDownload(
+  path: string,
+  el?: HTMLElement | null,
+  caseId = '',
+  fileName = '',
+): Promise<string> {
+  const box = el ?? mounted
+  const v = box ? views.get(box) : null
+  const threadId = sessionThreadFor(caseId || v?.caseId || '')
+  if (!AGENT_ID || !threadId) return '这道题的会话还没在后端建立，暂时取不到文件'
+  if (!path) return '这个预览没有对应的文件'
+
+  const saveAs = String(fileName || path.slice(path.lastIndexOf('/') + 1) || 'artifact')
+    .replace(/[\\/:*?"<>|]/g, '_')
+
+  let url = ''
+  try {
+    url = await fetchArtifactObjectUrl(AGENT_ID, threadId, path)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = saveAs
+    a.rel = 'noopener'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    return ''
+  } catch (e: unknown) {
+    if (url) URL.revokeObjectURL(url)
+    return e instanceof Error ? e.message : String(e)
+  } finally {
+    /* 让浏览器先把字节读走，再回收 blob（立刻 revoke 会让下载变空文件） */
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
 }

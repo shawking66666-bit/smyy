@@ -43,6 +43,23 @@ function injectIntoDoc(
 }
 
 /**
+ * 把覆盖层样式直接写进 HTML 字符串。
+ *
+ * 给「要加 sandbox、拿不到 contentDocument」的 iframe 用：沙箱化之后
+ * `frame.contentDocument === null`，`injectEmbedMobileCss` / `injectDeckCss`
+ * 全都注入不进去 —— 手机端样式会静默消失。在生成 Blob / srcdoc 之前拼进去，
+ * 就不依赖同源访问。
+ */
+export function withMobileCss(html: string, kind: 'embed' | 'deck'): string {
+  const css = kind === 'deck' ? deckCss : embedCss
+  const id = kind === 'deck' ? DECK_MARK : MARK
+  const tag = `<style id="${id}">${css}</style>`
+  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${tag}</head>`)
+  if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}${tag}`)
+  return `${tag}${html}`
+}
+
+/**
  * 把 deck 覆盖层补进复现页里**每一个**动画 Shadow Root。
  * 复现页的 mountAnim 是 `host.attachShadow()` + template 克隆，
  * 外部 CSS 一律不穿透 shadow 边界 —— 只能拿到 shadowRoot 往里塞 <style>。
@@ -107,6 +124,43 @@ export function injectDeckCss(frame: HTMLIFrameElement | null | undefined): void
   } catch {
     /* 跨域：跳过 */
   }
+}
+
+/**
+ * 把 deck 覆盖层**直接织进 HTML 字符串**（而不是用上面的 iframe 注入器）。
+ *
+ * 什么时候必须用这条：
+ *   iframe 一旦带了 `sandbox` 且**不含 allow-same-origin**（详情页的分段演示
+ *   `.case-animation-frame` 就是 `sandbox="allow-scripts allow-forms allow-downloads"`
+ *   + data: URL），它就是一个「不透明源」—— contentDocument 恒为 null，
+ *   injectDeckCss / watchDeckFrame 全部静默失效，���面的那份 deckMobile
+ *   一份也进不去。改 src 时顺便把 CSS 拼进 HTML，是从外面唯一能生效的做法。
+ *
+ *   ⚠ 反过来：不要为了让注入器能工作，就去给 data: URL 的 iframe 加
+ *     allow-same-origin —— allow-scripts + allow-same-origin 组合下，
+ *     框内脚本能改掉自己的 sandbox 属性直接逃出沙箱，这是公认的坑。
+ *
+ * @param html 原始 HTML（案例托管的演示页全文）
+ * @returns 追加了 <style id="smyy-deck-mobile"> 的 HTML；幂等，重复调用只织一次
+ */
+export function withDeckCss(html: string): string {
+  if (!html) return html
+  /* 已经织过 / 页面本来就带了同一份：不重复塞 */
+  if (html.indexOf(DECK_MARK) >= 0) return html
+  const style = '<style id="' + DECK_MARK + '">' + deckCss + '</style>'
+  if (/<\/head\s*>/i.test(html)) return html.replace(/<\/head\s*>/i, style + '</head>')
+  if (/<html[^>]*>/i.test(html)) return html.replace(/<html([^>]*)>/i, '<html$1><head>' + style + '</head>')
+  if (/<body[^>]*>/i.test(html)) return html.replace(/<body([^>]*)>/i, '<body$1>' + style)
+  return style + html
+}
+
+/** 同上，但织的是复现页那套（暂无调用方，留作对称 API） */
+export function withEmbedCss(html: string): string {
+  if (!html) return html
+  if (html.indexOf(MARK) >= 0) return html
+  const style = '<style id="' + MARK + '">' + embedCss + '</style>'
+  if (/<\/head\s*>/i.test(html)) return html.replace(/<\/head\s*>/i, style + '</head>')
+  return style + html
 }
 
 /**

@@ -170,6 +170,8 @@
     <div class="steps" id="w-steps"></div>
     <div style="flex:1"></div>
     <span class="env-badge inactive" id="w-env-badge"><span>未创建环境</span></span><span class="stag" id="w-stage"><i></i>等待你的指令</span>
+    <!-- 智能体工作状态：空闲 / 连接中 / 思考中 / 等待确认 / 后台运行 / 完成 / 失败 / 取消中 / 恢复中 -->
+    <AgentStateBadge />
     <button class="btn-ghost" id="btn-drawer-close" style="display:none" onclick="closeDrawer()">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       收起产物
@@ -333,6 +335,11 @@ import {
 import { builtinProblem } from '@/data/problemStatement'
 import { createAnimationHooks } from '@/legacy/bridge/animationHooks'
 import { createCodegenHooks } from '@/legacy/bridge/codegenHooks'
+import AgentStateBadge from '@/components/workbench/AgentStateBadge.vue'
+import { setAgentCancelHandler } from '@/stores/workbenchAgent'
+import { cancel as cancelAnimationRun } from '@/stores/animation'
+import { cancelQuestion } from '@/stores/codegen'
+import { cancelRun as cancelAnalysisRun } from '@/stores/analysis'
 import {
   beginTask,
   currentId as workCurrentId,
@@ -355,6 +362,7 @@ import {
   type WorkTask,
 } from '@/stores/tasks'
 import { clearSession, interruptSession } from '@/api/taskSync'
+import { forget as forgetAnimCache } from '@/stores/animation'
 import {
   clearRequest,
   putRequest,
@@ -384,6 +392,18 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.user?.permissions?.includes('admin:access') || userStore.user?.role?.toLowerCase().includes('admin') || false)
+
+/**
+ * 案例库是异步到达的：首屏最多只等 1.5 秒，晚到的结果必须重新接管首页题库。
+ *
+ * 之前只在 onMounted 里应用一次 —— 后端稍慢时拿到空数组，等真正的响应回来
+ * 也没有人再调用 applyCaseLibrary，首页就一直停在内置题库上。
+ */
+const caseLibrary = computed(() => outsourcedCases())
+let casesBooted = false
+watch(caseLibrary, (items) => {
+  if (casesBooted && items.length) core.applyCaseLibrary(items)
+})
 
 /** 视图 → URL 路径（detail 要看当前题目 id） */
 function pathOf(view: string): string {
@@ -489,6 +509,28 @@ setPrototypeAnalysisHooks(createAnalysisHooks())
 setPrototypeAnimationHooks(createAnimationHooks())
 setPrototypeCodegenHooks(createCodegenHooks())
 
+/* ── 顶栏智能体状态机的「取消」入口 ─────────────────────────────────────────
+   状态机自己不发网络请求：这里负责两件事，顺序不能反 ——
+     ① 先让**后端**把本题所有会话上的活跃 run 按中断路径收尾（同一任务可能同时有
+        全局分析、单问深挖、动画几条 run，少打断一条就会出现「界面说取消、后端还在跑」）；
+     ② 再让**本地**通道收手（analysis 的 harvest 循环 / animation 的轮询 / codegen 的
+        按问等待），否则它们会继续空转到超时。
+   中断失败不拦本地收手：用户点的是取消，至少要真的停住这一侧。 */
+setAgentCancelHandler(async (run) => {
+  const t = currentTask()
+  const sids = new Set<string>()
+  if (t) {
+    for (const sid of threadIdsForCase(t.caseId)) sids.add(sid)
+    for (const sid of threadIdsForTask(t.protoId, t.title, t.fromDetail)) sids.add(sid)
+    if (t.threadId) sids.add(t.threadId)
+  }
+  await Promise.allSettled([...sids].map((sid) => interruptSession(sid)))
+
+  if (run.channel === 'animation') cancelAnimationRun('你在监控面板取消了这次动画生成')
+  else if (run.channel === 'code') cancelQuestion(run.qi ?? 0, '你在监控面板取消了这次代码生成')
+  else cancelAnalysisRun('你在监控面板取消了这次运行')
+})
+
 /* ── 工作台任务仓（2026-10-08 新增）────────────────────────────────────────
    为什么有它：工作台的状态只在内存里，一次刷新或一次热更新重载就全没了 ——
    表现是「聊着聊着跳回首页，地址栏还停在 #/work」。这里把每条任务（题面、
@@ -573,9 +615,18 @@ function toastTip(msg: string, icon?: string): void {
 function openWorkTask(id?: string): void {
   const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
   if (!t) return
+  /* 换台前先把**旧**那条存一次：快照改成脏标驱动之后，最后几百毫秒的消息
+     可能还没落盘（同页切走内容在容器里不丢，但用户随后刷新就丢了）。 */
+  if (workCurrentId.value && core.workMountedId() === workCurrentId.value) snapshotWork()
   selectTask(t.id)
-  if (core.state.view === 'work' && core.state.workTitle === t.title) return
-  core.workSessionResume(t)
+  /* 判据是**挂载中的任务 id**，不是题面：同一道题开两次题面完全相同，
+     按题面比会直接 return，左栏高亮换了、对话区还停在上一条。 */
+  if (core.state.view === 'work' && core.workMountedId() === t.id) return
+  /* 换台自己会改动对话区（摘旧容器 / 贴快照）—— 那一下的变化不该被当成
+     「对话有新内容」再序列化一次，用抑制窗口圈起来 */
+  muteSnapshot(() => {
+    core.workSessionResume(t)
+  })
 }
 
 /**
@@ -693,6 +744,8 @@ async function dropWorkTask(id: string): Promise<void> {
        否则同一道题再输一遍会指回墓碑，run 被 410 拒（界面表现为反复「会话已删除」）。 */
     forgetSessions(sids)
   }
+  /* 同一题面会算出同一个 caseId：不清动画缓存的话，新建的同题任务会命中被删任务的档位 */
+  if (t.caseId) forgetAnimCache(t.caseId)
   removeTask(id)
   core.workSessionDrop(id)
   if (!wasCurrent) return
@@ -701,16 +754,103 @@ async function dropWorkTask(id: string): Promise<void> {
   else if (core.state.view === 'work') core.go('home')
 }
 
+/* ── 脏标驱动：对话区变了才存快照（2026-10-23 改口径）────────────────────────
+
+   原来是 1.5 秒一次无条件全量对账，三笔开销一直挂在整个会话上：
+     ① el.innerHTML —— 整棵子树的字符串化，长对话一次几十 KB；
+     ② saveStream() —— 内部还要 persist() 把**全部任务**序列化进 localStorage；
+     ③ core.railSync() —— 三次全量 DOM 扫描（绑定 / 产物清单 / 闸门记录重建）。
+   对话静止的时候这三件事也照跑，长会话下就是持续掉帧 + 持续写盘。
+
+   现在的主驱动是 #stream-in 的 MutationObserver（对话区一切变化都在它下面，
+   包括按任务分桶的那些容器）：变化只打个脏标，空闲（requestIdleCallback）才序列化。
+   另有保底节拍 8 秒，兜 observer 看不见的变化（属性类改动、iframe 内部、外溢节点）。 */
+
+/** 有未落盘的对话变化 */
+let snapDirty = false
+/** 已排了一次空闲回调（每次 DOM 变化都排一个会把空闲队列塞满） */
+let snapQueued = false
+/** 右栏对账的去抖句柄 */
+let railTimer = 0
+/** 抑制窗口：换台贴快照时自己造成的变化，不必立刻再序列化一遍 */
+let snapMute = 0
+let streamObs: MutationObserver | null = null
+
 /**
- * 对话快照对账：每 1.5 秒把前台任务的对话区 HTML 存一次（内容没变就跳过）。
- *
- * 为什么是轮询而不是让 core 回调：往对话区写东西的地方有十几处
- * （pushMsg / thinking / analysisBoot / 各条真实通道 / 沙箱回执），逐个挂钩子
- * 既散又容易漏；而这条链路本来就有 700ms 的进度轮询，对账式读取与它同一口径。
+ * 空闲时跑。两条腿都得有：
+ *   · requestIdleCallback —— 正常前台页面上不抢渲染时间；
+ *   · 定时器兜底 —— 页面在后台 / 无头浏览器里 rIC 可能长期不调度（给了 timeout 也不保证），
+ *     只靠 rIC 的话快照会一直不落盘。先到先跑，用 once 去重。
  */
-function snapshotWork(): void {
+function idleRun(fn: () => void, timeout = 700): void {
+  let done = false
+  const once = (): void => {
+    if (done) return
+    done = true
+    fn()
+  }
+  const ric = (window as unknown as {
+    requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number
+  }).requestIdleCallback
+  if (typeof ric === 'function') ric(once, { timeout })
+  window.setTimeout(once, timeout + 200)
+}
+
+/** 打脏：排一次空闲快照 + 去抖一次右栏对账 */
+function markStreamDirty(): void {
+  if (snapMute) return
+  snapDirty = true
+  if (!snapQueued) {
+    snapQueued = true
+    idleRun(() => {
+      snapQueued = false
+      if (!snapDirty) return
+      snapDirty = false
+      snapshotWork()
+    })
+  }
+  /* 右栏产物清单的来源就是对话区里那批 .acard：变化之后 260ms 对一次，
+     比跟着固定节拍无脑扫三遍省得多 */
+  if (!railTimer) {
+    railTimer = window.setTimeout(() => {
+      railTimer = 0
+      core.railSync()
+    }, 260)
+  }
+}
+
+/** 换台贴快照期间别把自己贴进去的内容再存一遍 */
+function muteSnapshot(fn: () => void): void {
+  snapMute += 1
+  try {
+    fn()
+  } finally {
+    window.setTimeout(() => {
+      snapMute = Math.max(0, snapMute - 1)
+    }, 150)
+  }
+}
+
+function bindStreamObserver(): void {
+  const slot = document.getElementById('stream-in')
+  if (!slot || streamObs) return
+  streamObs = new MutationObserver(() => markStreamDirty())
+  /* characterData 也要：流式正文是往同一个文本节点里追加的，只开 childList 会漏 */
+  streamObs.observe(slot, { childList: true, subtree: true, characterData: true })
+}
+
+/**
+ * 对话快照对账：把前台任务的对话区 HTML 存一次（内容没变就跳过）。
+ *
+ * rail 为真时顺带做一次右栏对账 —— 只给保底节拍用。变化驱动的那一路
+ * 由 markStreamDirty() 里的去抖单独调 railSync，不走这里。
+ */
+function snapshotWork(rail = false): void {
   const id = workCurrentId.value
   if (!id || core.state.view !== 'work') return
+  /* 只给**真正挂着**的那条存快照。不守这一条的话，选中已换、换台未落地时读到的
+     是一个空容器，空串会被写进快照，那条任务的对话就再也贴不回来了。 */
+  if (core.workMountedId() !== id) return
   const el = core.workHostEl()
   if (!el) return
   saveStream(id, el.innerHTML)
@@ -718,14 +858,14 @@ function snapshotWork(): void {
   saveStage(id, st ? (st.textContent || '').trim() : '')
   /* 步骤条也要一起存（2026-10-12）：它只在 startWork() 里画过一次，刷新后没人补，
      顶上那块就是空的；恢复时得按「他当时停在第几步」画回来，不能一律第 0 步。 */
-  saveStep(id, core.curStep)
+  saveStep(id, core.runtime.curStep)
   /* 右栏闸门区（2026-10-12）：闸门现在只活在右栏，不在对话区快照里 ——
      不单独存的话，刷新 / 切任务回来右栏会空掉，用户以为闸门丢了。 */
   const rg = document.getElementById('rail-gate-list')
   saveRail(id, rg ? rg.innerHTML : '')
-  /* 右栏产物清单是对账出来的（来源是对话区里的 .arts .acard），
-     顺手在这里对一次 —— 它与上面这条 1.5 秒的节拍天然同频。 */
-  core.railSync()
+  /* 右栏产物清单是对账出来的（来源是对话区里的 .arts .acard）——
+     保底节拍这一趟顺手对一次，覆盖 observer 可能漏掉的变化。 */
+  if (rail) core.railSync()
 }
 
 /**
@@ -745,7 +885,12 @@ function applyRoute(path: string): void {
     const t = currentTask()
     if (t) {
       selectTask(t.id)
-      if (core.workSessionResume(t)) return
+      /* 贴快照自己会改对话区，别把它当成新内容再存一遍 */
+      let ok = false
+      muteSnapshot(() => {
+        ok = core.workSessionResume(t)
+      })
+      if (ok) return
     }
     void router.replace('/')
     return
@@ -831,9 +976,12 @@ watch(workTasks, () => {
   refreshNav()
 })
 
-/** 页面临走前把还没推上去的任务推一次（切标签页、关页面都算） */
+/** 页面临走前把还没落盘的快照与还没推上去的任务各推一次（切标签页、关页面都算） */
 function flushOnHide(): void {
-  if (document.visibilityState === 'hidden') void flushRemote()
+  if (document.visibilityState !== 'hidden') return
+  /* 快照改成脏标驱动之后，静止 8 秒内的变化只躺在内存里 —— 切走这一下必须补存 */
+  snapshotWork()
+  void flushRemote()
 }
 
 onMounted(async () => {
@@ -857,23 +1005,30 @@ onMounted(async () => {
      用户会看到对话闪一下。
      后端慢或挂了也不能卡住页面：1.5 秒拿不到就按本地缓存走（hydrateTasks 自己
      吞掉所有网络错误，这里只是加一道时间闸）。 */
-  await Promise.race([
-    hydrateTasks(),
-    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
-  ])
-  await Promise.race([
-    loadOutsourcedCases(),
-    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+  /* 两路并行拉取：串行会让首屏白等两个 1.5 秒。案例库的请求与 main.ts 的预取
+     共享同一个 Promise，不会出现「第二次调用直接返回空列表」的竞态。 */
+  await Promise.all([
+    Promise.race([
+      hydrateTasks(),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+    ]),
+    Promise.race([
+      loadOutsourcedCases(),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+    ]),
   ])
   /* 案例库接管首页题库：轮播 / 筛选 / 全部赛题都以库为准。
      必须在 bootPrototype() 之前调用 —— 那里面 initPrototype 会用当前 PROBLEMS
      画一次轮播与网格，晚于它应用就得多重绘一遍（会闪）。库里一条都没有时
-     保持内置题库不动，后端没起也还能演示。 */
+     保持内置题库不动，后端没起也还能演示。
+     晚于 1.5 秒闸门才到的响应由上面的 caseLibrary watcher 补应用。 */
   core.applyCaseLibrary(outsourcedCases())
 
   // 原型逻辑必须在模板进 DOM 之后启动（它一上来就 $('d-tabs') 找元素）
   bootPrototype()
   applyRoute(route.path)
+  /* 启动完成，晚到的案例库结果可以安全重绘首页了 */
+  casesBooted = true
 
   // 顺序要紧：先把对话贴回来，再把沙箱的回执接在它后面
   if (wasInWork) {
@@ -884,7 +1039,10 @@ onMounted(async () => {
   // 任务仓的三条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
   // ③ 任务正文推后端（10s —— 对话快照几十 KB，不跟着 1.5 秒的节拍推）
   refreshNav()
-  snapTimer = window.setInterval(snapshotWork, 1500)
+  bindStreamObserver()
+  /* 保底节拍 8 秒（2026-10-23：原 1.5 秒，改为脏标驱动后只留兜底）。
+     覆盖 observer 看不见的那几类变化：属性类改动、iframe 内部、外溢到别处的节点。 */
+  snapTimer = window.setInterval(() => snapshotWork(true), 8000)
   tickTimer = window.setInterval(() => {
     nowTick.value = Date.now()
   }, 15000)
@@ -901,6 +1059,10 @@ onUnmounted(() => {
   snapTimer = null
   tickTimer = null
   pushTimer = null
+  streamObs?.disconnect()
+  streamObs = null
+  if (railTimer) window.clearTimeout(railTimer)
+  railTimer = 0
   document.removeEventListener('visibilitychange', flushOnHide)
   /* 临走再推一次：切路由 / 关页面时不该把最后几句话丢在本地 */
   void flushRemote()

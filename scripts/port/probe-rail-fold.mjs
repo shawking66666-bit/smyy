@@ -43,7 +43,7 @@ const scss = process.env.SMYY_RAIL_OLD
       .replace(/^\.wrail\.min \.rail-tabs > \.grow[^\n]*\n/m, '')
       .replace(/^\.wrail\.min \.rail-min \{[^\n]*\n/m, '')
   : scssRaw
-const core = readFileSync(join(ROOT, 'src/legacy/prototype/core.ts'), 'utf8')
+const core = readFileSync(join(ROOT, 'src/legacy/prototype/workbench/rail.ts'), 'utf8')
 const shell = readFileSync(join(ROOT, 'src/views/PrototypeShell.vue'), 'utf8')
 
 const railStart = shell.indexOf('<!-- 右栏：闸门 + 产物')
@@ -54,7 +54,7 @@ const railHtml = shell.slice(railStart, railEnd + '</aside>'.length)
 
 /* 生成物里的 railToggle：探针不另写一份逻辑，用的就是线上跑的那份 */
 const toggleFn = core.slice(core.indexOf('function railToggle(){'), core.indexOf('\n}', core.indexOf('function railToggle(){')) + 2)
-if (!/railToggle/.test(toggleFn)) throw new Error('core.ts 里没抽到 railToggle')
+if (!/railToggle/.test(toggleFn)) throw new Error('rail.ts 里没抽到 railToggle')
 
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>${scss}</style></head>
 <body style="margin:0">

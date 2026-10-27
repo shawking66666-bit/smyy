@@ -84,4 +84,46 @@
   .wrap,
   .scene > * { max-width: 100%; }
   svg { max-width: 100%; }
+
+  /* ---------- ⑥ 横向滚动能力（本文件的重点） ---------- */
+  /* 症状：舞台右侧内容被切掉一截，手指划不过去。
+     根因两条，缺一不可：
+       · 原稿 `.scene{position:absolute;inset:0;overflow-y:auto;**overflow-x:hidden**}`
+         —— hidden 不是 auto：超出宽度的内容被直接裁掉，而且**不可滚动**，
+           连滚动条都不会出现（「溢出遮挡 + 缺少水平滚动能力」就是这么来的）；
+       · 卡片上写着内联的 `style="min-width:420px" / 340px`（按 1180px 桌面画布排的版），
+         在 390 宽的手机上**一张卡就比整屏还宽**，必定溢出。
+     上一版的思路是「裁剪 + 缩字号」，等于把内容藏起来；这里改成两个动作：
+       ① 舞台自己可以横向滑（内容不超宽就不出现滚动条，不影响正常演示）；
+       ② 排不开的大卡改成上下列，从根本上少一半溢出。
+     ⚠ .topbar / .navbar 是 fixed，祖先的 overflow 管不住它们，保持 ②④ 的收缩即可。 */
+  .scene {
+    overflow-x: auto;                    /* ← 关键：hidden → auto */
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;      /* 横滑到头别把外层页面也带着一起滑 */
+  }
+  /* 内联样式优先级最高，min-width 必须 !important 才压得住。
+     只收 .flexrow 的孩子与 .grow —— 那些 104px 的标签、数值不动它们。
+     .flexrow 原稿自带 flex-wrap:wrap，再给大卡一个整行 basis，就自然堆叠了。 */
+  .flexrow > *,
+  .grow { min-width: 0 !important; }
+  .flexrow > .grow { flex: 1 1 100%; }   /* 390 宽下两列并排放不下任何一张 420px 卡 */
+  /* 矩阵 / 表格 / 画布容器：内部自己横滑，不拽着整屏跑 */
+  .mx,
+  .tb,
+  .mc,
+  .canvasbox,
+  .chartbox {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .mx::-webkit-scrollbar,
+  .tb::-webkit-scrollbar,
+  .mc::-webkit-scrollbar,
+  .canvasbox::-webkit-scrollbar,
+  .chartbox::-webkit-scrollbar { width: 0; height: 0; }
+  canvas,
+  img { max-width: 100%; }
+  canvas { height: auto; }               /* canvas 有内在尺寸，只限宽会把它压变形 */
 }

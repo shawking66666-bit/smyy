@@ -32,6 +32,20 @@ import {
   liveFeedChannel,
   liveRender as liveRenderOn,
 } from '@/utils/analysis/live'
+import {
+  agentActivity,
+  agentBackground,
+  agentClearChannel,
+  agentConnect,
+  agentDone,
+  agentFailed,
+  agentRecover,
+  agentRecoverMiss,
+  agentSkip,
+  agentStreamEvent,
+  codeLabel,
+  codeRunId,
+} from '@/stores/workbenchAgent'
 
 export type CodeStatus = 'idle' | 'running' | 'done' | 'failed'
 export type { CodePackage, CodeProgress, CodeFile } from '@/api/codeRun'
@@ -144,13 +158,14 @@ export function liveRender(el?: HTMLElement | null): void {
 }
 
 /** 用户点等待气泡里的「跳过」→ 按失败处理，回落内置剧本 */
-export function skipQuestion(qi: number): void {
+export function skipQuestion(qi: number, reason = '你选择了跳过等待'): void {
   const r = runs.get(qi)
   if (!r || r.status !== 'running') return
   r.skipped = true
   r.controller?.abort()
-  r.failure = '你选择了跳过等待'
+  r.failure = reason
   r.status = 'failed'
+  agentSkip(codeRunId(qi), reason)
 }
 
 /* ── 发起 ─────────────────────────────────────────────────────────────── */
@@ -184,6 +199,14 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
   const runId = `run-code-${createUuid()}`
   const controller = new AbortController()
   r.controller = controller
+  const agentId = codeRunId(qi)
+  /* 顶栏状态机：代码通道按问各一条记录 */
+  agentConnect(agentId, {
+    label: codeLabel(qi),
+    detail: `正在为问题${['一', '二', '三', '四', '五', '六', '七', '八'][qi] ?? qi + 1}连接代码智能体…`,
+    runId,
+    qi,
+  })
 
   /* 等待气泡若已登记，先清掉上一轮内容；没登记就什么也不做 */
   liveBeginChannel(liveCh(qi))
@@ -204,11 +227,16 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
       onProgress: (prog) => {
         if (r.skipped) return
         r.progress = prog
+        agentActivity(agentId, prog)
+        if (prog.lastTool === '等待后台代码产物') {
+          agentBackground(agentId, '代码智能体已交回，正在等后台把源码文件写进产物目录')
+        }
       },
       /* 事件流实时画进等待气泡（思考 / 工具 / 正文） */
       onEvent: (ev) => {
         if (r.skipped) return
         liveFeedChannel(liveCh(qi), ev)
+        agentStreamEvent(agentId, ev)
       },
     },
   )
@@ -219,15 +247,18 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
         r.status = 'done'
         r.failure = ''
         rememberModel(ref.caseId, qi, model.name)
+        agentDone(agentId, `问题${['一', '二', '三', '四', '五', '六', '七', '八'][qi] ?? qi + 1}的代码已生成`)
         return
       }
       r.status = 'failed'
       r.failure = outcome.failureNote || (outcome.replyText ? '智能体没有写出代码产物文件' : '代码通道没有返回可用的源码包')
+      agentFailed(agentId, r.failure)
     })
     .catch((e: unknown) => {
       if (r.skipped) return
       r.status = 'failed'
       r.failure = e instanceof Error ? e.message : '代码通道调用失败'
+      agentFailed(agentId, r.failure)
     })
     .finally(() => {
       /* 流已收（或断了）：结清打字机缓冲，气泡随后会被摘掉 */
@@ -259,15 +290,26 @@ export async function reuseQuestion(
   /* 上次是换模型前生成的 → 不复用，直接重跑，免得把旧模型的代码挂在新模型名下 */
   if (remembered && remembered !== model.name) return false
 
+  const agentId = codeRunId(qi)
+  agentRecover(agentId, {
+    label: codeLabel(qi),
+    detail: `正在接回问题${['一', '二', '三', '四', '五', '六', '七', '八'][qi] ?? qi + 1}已有的代码产物…`,
+    qi,
+  })
   try {
     const { pkg } = await collectCodePackage(threadIdOf(ref.caseId), qi, model.name)
-    if (!pkg || !pkg.mainText) return false
+    if (!pkg || !pkg.mainText) {
+      agentRecoverMiss(agentId)
+      return false
+    }
     r.pkg = pkg
     r.status = 'done'
     r.failure = ''
     rememberModel(ref.caseId, qi, model.name)
+    agentDone(agentId, '已接回已有代码产物，不重跑模型')
     return true
   } catch {
+    agentRecoverMiss(agentId)
     return false
   }
 }
@@ -276,4 +318,10 @@ export async function reuseQuestion(
 export function reset(): void {
   for (const r of runs.values()) r.controller?.abort()
   runs.clear()
+  agentClearChannel('code')
+}
+
+/** 顶栏监控面板的「取消」：按问题号停掉这一问，已收到的结果保留 */
+export function cancelQuestion(qi: number, reason = '你取消了这次代码生成'): void {
+  skipQuestion(qi, reason)
 }

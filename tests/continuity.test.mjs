@@ -10,6 +10,7 @@ const mocks = {
   '@/api/http': `
     export const http = {
       get: async p => globalThis.__ct.get(p),
+      post: async p => { globalThis.__ct.posted.push(p); return { interrupted: true } },
       put: async (p, b) => { globalThis.__ct.registered.push(b); globalThis.__ct.forms.push(b) },
       delete: async p => { globalThis.__ct.deleted.push(p) }
     }
@@ -59,7 +60,7 @@ const gate = (...ids) => ({type:'RUN_FINISHED',outcome:{type:'interrupt',interru
 const deferred = () => {let resolve; const promise = new Promise(r=>resolve=r); return {promise,resolve}}
 const remote = (id,role,text) => ({id,role,content:[{type:'text',text}]})
 function setup() {
-  const env = globalThis.__ct = {requests:[],registered:[],deleted:[],forms:[],transcript:[],progress:{},
+  const env = globalThis.__ct = {requests:[],registered:[],deleted:[],posted:[],forms:[],transcript:[],progress:{},
     stream:async()=>sse([success]),
     get:async p=>p.endsWith('/transcript') ? {messages:env.transcript} :
       p.endsWith('/progress') ? env.progress : env.forms}
