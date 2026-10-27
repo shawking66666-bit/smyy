@@ -260,15 +260,26 @@ function buildHeaders(path: string, hasBody: boolean, skipAuth?: boolean): Recor
   return headers
 }
 
+/** 网关暂不可用：幂等请求可重试 */
+const GATEWAY_RETRY_STATUS = new Set([502, 503, 504])
+const GATEWAY_RETRY_MAX = 2
+const GATEWAY_RETRY_DELAY_MS = 400
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms))
+
 /** 后端统一错误体为 { code, message }，同时兼容 FastAPI 风格的 detail */
 async function extractErrorMessage(res: Response): Promise<string> {
   const text = await res.text()
+  /* 网关 HTML 错误页转人话 */
+  if (GATEWAY_RETRY_STATUS.has(res.status) || /^\s*<(?:!doctype|html|head|body)/i.test(text)) {
+    return `后端网关暂时不可用（HTTP ${res.status}），请稍后重试`
+  }
   try {
     const json = JSON.parse(text) as { message?: unknown; detail?: unknown }
     if (typeof json.message === 'string') return json.message
     if (typeof json.detail === 'string') return json.detail
   } catch {
-    // 非 JSON（例如网关 HTML 错误页），回落到原文
+    // 非 JSON，回落原文
   }
   return text || res.statusText || `请求失败（HTTP ${res.status}）`
 }
@@ -311,7 +322,7 @@ async function rawFetch(path: string, options: RequestOptions = {}): Promise<Res
     if (!timedOut && e instanceof DOMException && e.name === 'AbortError') throw e
     throw timedOut
       ? new ApiError(408, '请求超时，请确认后端已启动')
-      : new ApiError(0, '无法连接后端服务，请确认后端已启动（默认 :8080）')
+      : new ApiError(0, '无法连接后端服务：网络不可达或后端未启动')
   } finally {
     if (timer) window.clearTimeout(timer)
   }
@@ -328,14 +339,35 @@ const isAuthPath = (path: string): boolean =>
 async function fetchWithAuth(path: string, options: RequestOptions): Promise<Response> {
   const channel = channelOf(path)
   const needsAuth = !options.skipAuth && !isAuthPath(path)
+  const method = (options.method ?? 'GET').toUpperCase()
+  /* 有副作用的 POST 不重试；登录 / 刷新例外 */
+  const idempotent = method === 'GET' || method === 'HEAD' || (method === 'POST' && isAuthPath(path))
+
+  const fetchOnce = async (): Promise<Response> => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const res = await rawFetch(path, options)
+        if (idempotent && GATEWAY_RETRY_STATUS.has(res.status) && attempt < GATEWAY_RETRY_MAX) {
+          await sleep(GATEWAY_RETRY_DELAY_MS * (attempt + 1))
+          continue
+        }
+        return res
+      } catch (e) {
+        const retryable =
+          e instanceof ApiError && (e.status === 0 || e.status === 408)
+        if (!idempotent || !retryable || attempt >= GATEWAY_RETRY_MAX) throw e
+        await sleep(GATEWAY_RETRY_DELAY_MS * (attempt + 1))
+      }
+    }
+  }
 
   if (needsAuth && isAccessTokenExpired(channel)) {
     if (!(await ensureFreshToken(channel))) throw unauthorized(channel)
   }
-  let res = await rawFetch(path, options)
+  let res = await fetchOnce()
   if (res.status === 401 && needsAuth) {
     if (!(await ensureFreshToken(channel))) throw unauthorized(channel)
-    res = await rawFetch(path, options)
+    res = await fetchOnce()
   }
   return res
 }

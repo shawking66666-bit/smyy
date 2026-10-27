@@ -82,11 +82,11 @@ export function animRealDrawerHTML(){
   if(!list.length){
     var st=A?A.status():'idle';
     var running=st==='running';
-    var tip=running?'正在生成分析动画…':'这一档没有拿到真实动画';
+    var tip=running?'正在生成分析动画…':'这一档还没有真实动画';
     var why=(!running&&A&&A.failureText)?(A.failureText()||''):'';
     return '<div class="card">'+head+'<span class="tag-c" style="font-size:11px">'+(running?'生成中':'未生成')+'</span></div>'+
       '<div class="card-b">'+
-        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>动画在后台生成，完成一档就出现在这里</span></div></div>'+
+        '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>四问分析完成并确认后，智能体开始生成动画；完成一档就出现在这里</span></div></div>'+
         '<p class="src-note">这里的动画由分析动画智能体按本题题面生成，不是平台内置演示。'+(why?('这次没拿到：'+esc(why)+'。'):'')+'</p>'+
       '</div></div>';
   }
@@ -186,10 +186,10 @@ export function animRailNoteHTML(st,hasIt,A){
     return '这次没拿到：'+esc((A&&A.failureText)?(A.failureText()||'动画通道没有返回结果'):'')+'。不影响解答继续走。';
   }
   if(st==='running'){
-    return '正在按本题题面生成分析动画'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
+    return '智能体正在按本题题面生成分析动画'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
   }
   if(hasIt) return '由本会话的分析动画智能体按本题题面生成（全局 + 每问一档），不是平台内置演示。';
-  return '走到「全局分析」后，本会话会按本题题面逐档生成演示。';
+  return '按流程，四问分析全部完成并确认后，智能体才会开始生成演示；每落一档这里就多一张。';
 }
 
 /** 档位 chips：STEPS 顺序；已出的可点切换，没出的置灰「待出」（与全屏 tab 同口径） */
@@ -245,12 +245,16 @@ export function animRailRender(){
   if(it){
     stage='<div class="stage" id="rail-anim-stage">'+fsBtnHTML(String(it.k))+animRealFrameHTML(String(it.k))+'</div>';
   }else{
-    var tip=st==='running'?'分析动画正在准备…':(st==='failed'?'这一题没有拿到可视化演示':'解答开跑后，演示会在这里逐档出现');
+    var tip=st==='running'?'分析动画正在生成…':(st==='failed'?'这一题没有拿到可视化演示':'四问分析完成后，演示会在这里逐档出现');
     stage='<div class="stage dim"><div class="stage-empty">'+esc(tip)+
-      '<span>全局分析最先出，之后每问一档；解答做到哪一步，右边就出哪一步的</span></div></div>';
+      '<span>按设计顺序：全部分析 → 确认 → 生成动画 → 生成代码；动画每落一档，右边就多一张</span></div></div>';
   }
   var retry=st==='failed'
     ?'<div class="run-acts"><button class="abtn gh" id="rail-anim-retry">重试生成演示</button></div>'
+    :'';
+  /* 四问完成、智能体尚未进入 S2 时的手动入口 */
+  var startBtn=(st==='idle'&&!list.length&&(Number(runtime.curStep)||0)>=4)
+    ?'<div class="run-acts"><button class="abtn gh" id="rail-anim-start">生成演示</button></div>'
     :'';
   /* 同一档就保住旧的 iframe 节点：innerHTML 重建会让 iframe 重新加载文档，
      动画从 0 重播 —— 用户看到的就是「切回来 / 换个 tab 动画又从头开始」（2026-10-23） */
@@ -262,7 +266,7 @@ export function animRailRender(){
     '</div>'+
     '<div class="card-b">'+stage+
       '<p class="src-note" id="rail-anim-note" data-note="'+esc(noteSig)+'">'+animRailNoteHTML(st,!!it,A)+'</p>'+
-      (list.length?animRailChipsHTML(list):'')+retry+
+      (list.length?animRailChipsHTML(list):'')+retry+startBtn+
     '</div></div>';
   /* 抽屉舞台里的演示 iframe 是同源静态页，但 mountAnim() 只管全屏层 —— 这里补一次 */
   hookAnimFrame(host);
@@ -287,6 +291,8 @@ export function animRailRender(){
   }
   var r=host.querySelector('#rail-anim-retry');
   if(r) r.addEventListener('click',function(){ ANIM_RAIL_CUR=null; animationBoot(); });
+  var s=host.querySelector('#rail-anim-start');
+  if(s) s.addEventListener('click',function(){ ANIM_RAIL_CUR=null; animationBoot(); });
 }
 
 export function animRailStart(){
@@ -324,15 +330,20 @@ export function animRailReset(){
   animRailBadge(0);
 }
 
-/**
- * 解答开跑时由桥接层**在后台**发起（不等 S1 —— 2026-10-13 定版）。
- *
- * 对接的是本会话的分析动画智能体（能力在 skills/mm-2-*）：它自带完整动画流水线，题面直接从站点
- * 请求里拿，与解答共用同一条会话。对话不等它；它每落一档动画，右栏
- * 「演示」面板就多一张（解答做到哪一步，右边就出哪一步的）。
- *
- * reuse 先行：刷新后动画会话里已有产物就直接接回，读到了不重跑。
- */
+/** 进工作台只被动跟随动画产物：S2 由智能体在 S1b 通过后派发，站点不再抢跑。 */
+export function animationWatch(){
+  var A=getAnimationHooks();
+  if(!A) return;
+  var ref=analysisRef(state.workTitle,runtime.analysisFromDetail);
+  if(!ref) return;
+  runtime.animRealTried=true;
+  runtime.animRealOn=true;          /* 接管期间内置演示不登记 */
+  animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
+  animRailStart();
+  if(A.watch) A.watch(ref,{ isPaused: function(){ return state.view!=='work'; } });
+}
+
+/** 手动发起 S2 动画（右栏「重试生成演示」）；reuse 先行，有产物不重跑。 */
 export function animationBoot(){
   var A=getAnimationHooks();
   if(!A) return;

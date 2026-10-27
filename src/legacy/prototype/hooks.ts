@@ -319,14 +319,10 @@ export interface PrototypeAnimItem {
 }
 
 export interface PrototypeAnimationHooks {
-  /**
-   * 发起一次动画生成（幂等；进工作台、S1 跑通后由桥接层调用）。
-   *
-   * 2026-10-13 起是 **S2**：同一个智能体、S1 的同一条会话，先接回会话里已有的
-   * 动画产物，再等闸门 1（分析确认）被消费掉，最后才发请求。详见
-   * `@/stores/animation` 文件头的三条硬约束。
-   */
+  /** 发起动画生成（幂等，仅手动重试用）；开题不再自动调用，S2 由智能体在 S1b 通过后派发。 */
   start: (ref: CaseRef) => void
+  /** 被动跟随动画产物（不发 run）；isPaused 用于离开工作台时暂停。 */
+  watch: (ref: CaseRef, opts?: { isPaused?: () => boolean }) => void
   /** 用会话里已有的动画产物接回（刷新后免重跑）；成功返回 true */
   reuse: (ref: CaseRef) => Promise<boolean>
   /** 通道当前持有的是哪道题的会话；空闲返回 null（多任务切换时对账用） */

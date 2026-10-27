@@ -20,6 +20,7 @@ import {
   start,
   status,
   takeAnims,
+  watch,
 } from '@/stores/animation'
 
 export function createAnimationHooks(): PrototypeAnimationHooks {
@@ -27,6 +28,7 @@ export function createAnimationHooks(): PrototypeAnimationHooks {
     start: (ref) => {
       void start(ref)
     },
+    watch,
     reuse,
     currentCase,
     status,

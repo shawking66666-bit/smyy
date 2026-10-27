@@ -15,11 +15,12 @@ export let FLOW_GATE =null, FLOW_HISTORY=[], FLOW_PREFS={}, FLOW_PAUSED=false, F
 
 export function setPhase(p){
   phase=p;
+  /* 顶栏阶段徽章已下掉（2026-10-27）：节点不在时只记状态，不再写 DOM */
   var el=$('w-stage');
   if(!el) return;
   var done=(p==='done');
   el.className='stag'+(done?' done':'');
-  el.innerHTML='<i></i>'+esc(PHASE_LABEL[p]||'等待你的指令');
+  el.innerHTML='<i></i>'+esc(PHASE_LABEL[p]||'');
 }
 
 export function mkey(){ SEQ++; return 'm'+SEQ; }

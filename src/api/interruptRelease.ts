@@ -75,11 +75,19 @@ export const STALE_ID_HINT =
   '这张确认卡片已经过期：平台把同一次确认重发成了新的 id，按旧 id 提交被拒。' +
   '站点已自动改用新 id 重试过；若你仍看到这句，请刷新页面后重新填写这张卡片。'
 
+/** 模型流中断时的兜底说明 */
+const TRANSPORT_HINT =
+  '模型流被上游网关中断了（通常是模型服务瞬时故障，不是你的操作问题）。' +
+  '会话和已落盘的产物都保留着：稍等几十秒再发一句「继续」即可从断点接着做；重复失败时把这句话换个时间再发。'
+
 /** 把英文原文换成人话（其余原样带出） */
 export function humanizeFailure(note: string): string {
   if (!note) return note
   if (isInvalidToolResultError(note)) return STALE_ID_HINT
   if (isUnresolvedInterruptsError(note)) return UNRESOLVED_HINT
+  if (/transport error|SSE\/NDJSON|RST_STREAM|IOException/i.test(note)) {
+    return `${note}\n${TRANSPORT_HINT}`
+  }
   return note
 }
 

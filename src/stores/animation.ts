@@ -27,7 +27,7 @@
 
 import type { CaseRef } from '@/stores/analysis'
 import { threadIdOf } from '@/stores/analysis'
-import { collectAnimations, runAnimationStage } from '@/api/animRun'
+import { collectAnimationFiles, collectAnimations, runAnimationStage } from '@/api/animRun'
 import type { RealAnimation } from '@/api/animRun'
 import { pendingInterruptIds } from '@/api/interruptRelease'
 import { AGENT_ID } from '@/config'
@@ -90,6 +90,8 @@ const state = {
   firedAt: 0,
   /** 流是否已经关掉（关掉只说明本轮结束，完成与否看验收产物） */
   streamDone: false,
+  /** 被动跟随中（站点不发 S2） */
+  watching: false,
   inflight: null as Promise<void> | null,
   controller: null as AbortController | null,
   generation: 0,
@@ -109,11 +111,36 @@ export function failureText(): string {
 }
 
 export function progressText(): string {
+  /* 跟随模式没有本方 run，只报已出档数 */
+  if (state.watching && !state.firedAt) return `已出 ${state.anims.length} 档 · 智能体生成中`
   const secs = state.startedAt ? Math.round((Date.now() - state.startedAt) / 1000) : 0
   const bits = [`已用时 ${secs} 秒`, `已出 ${state.anims.length} 档`]
   if (state.progress.toolCalls) bits.push(`工具调用 ${state.progress.toolCalls} 次`)
   if (state.progress.lastTool) bits.push(`最近：${state.progress.lastTool}`)
   return bits.join(' · ')
+}
+
+/** 合并新档位，按文件路径排序并重编 k（先到的档不占错位）。 */
+function pathRank(p: string): number {
+  const name = p.replace(/\\/g, '/').split('/').pop() ?? ''
+  const n = Number(name.match(/^(\d+)/)?.[1] ?? 'NaN')
+  return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER
+}
+
+function merge(anims: RealAnimation[]): boolean {
+  let added = false
+  for (const a of anims) {
+    if (state.anims.some((x) => x.path === a.path)) continue
+    state.anims.push(a)
+    added = true
+  }
+  if (added) {
+    state.anims.sort((x, y) => pathRank(x.path) - pathRank(y.path) || x.path.localeCompare(y.path))
+    state.anims.forEach((a, i) => {
+      a.k = String(i)
+    })
+  }
+  return added
 }
 
 /** 当前已收到的档位（running 期间也在长）——右栏「边跑边出」读这里 */
@@ -171,6 +198,7 @@ export function liveRender(el?: HTMLElement | null): void {
 
 /** 清掉结果（重新开始一道题时由桥接层调用） */
 export function reset(): void {
+  stopWatch()
   state.generation += 1
   state.controller?.abort()
   state.controller = null
@@ -224,6 +252,9 @@ export function start(ref: CaseRef): Promise<void> {
   if (state.status === 'running' && state.inflight) return state.inflight
   if (state.status === 'done' && state.current?.caseId === ref.caseId) return Promise.resolve()
 
+  /* 手动发起接管这条链，停掉被动跟随 */
+  stopWatch()
+
   state.current = ref
   state.status = 'running'
   state.failure = ''
@@ -252,30 +283,6 @@ export function start(ref: CaseRef): Promise<void> {
   liveBeginChannel(LIVE_CH)
 
   const alive = (): boolean => state.generation === generation && !controller.signal.aborted
-
-  /* 边跑边收：每轮把新落盘的档位并进来。k（站点步骤号）不能按当轮收集序号定 ——
-     那样先到的档占错位、后到的档会撞号。统一按文件路径全序排好再重编 k，
-     与 collectAnimations 的排序口径（文件名序号前缀）一致。 */
-  const pathRank = (p: string): number => {
-    const name = p.replace(/\\/g, '/').split('/').pop() ?? ''
-    const n = Number(name.match(/^(\d+)/)?.[1] ?? 'NaN')
-    return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER
-  }
-  const merge = (anims: RealAnimation[]): boolean => {
-    let added = false
-    for (const a of anims) {
-      if (state.anims.some((x) => x.path === a.path)) continue
-      state.anims.push(a)
-      added = true
-    }
-    if (added) {
-      state.anims.sort((x, y) => pathRank(x.path) - pathRank(y.path) || x.path.localeCompare(y.path))
-      state.anims.forEach((a, i) => {
-        a.k = String(i)
-      })
-    }
-    return added
-  }
 
   const poller = (async () => {
     let idleRounds = 0
@@ -443,6 +450,100 @@ export function start(ref: CaseRef): Promise<void> {
   return state.inflight
 }
 
+/* ── 被动跟随 ─────────────────────────────────────────────────────────
+   S2 由智能体在 S1b 通过后自己派发，站点只盯本会话的 animation/*.html；
+   qa/qa_animation.json 落盘即完成。轻量探针避免反复下载整档 HTML。 */
+
+/** 产物树探针间隔（动画一档要几分钟，15 秒足够跟手） */
+const WATCH_POLL_MS = 15 * 1000
+
+const watchState = {
+  generation: 0,
+  timer: null as number | null,
+}
+
+function stopWatch(): void {
+  watchState.generation += 1
+  if (watchState.timer != null) {
+    window.clearTimeout(watchState.timer)
+    watchState.timer = null
+  }
+  state.watching = false
+}
+
+export function isWatching(): boolean {
+  return state.watching
+}
+
+/** 跟随本 case 的动画产物；idle → running → done，缺席不算失败。 */
+export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): void {
+  if (state.current?.caseId === ref.caseId && state.watching) return
+  /* 已有真实 S2 run 在收，不要开两套轮询 */
+  if (state.status === 'running' && state.inflight) return
+
+  stopWatch()
+  if (state.current?.caseId !== ref.caseId) {
+    state.anims = []
+    state.status = 'idle'
+    state.failure = ''
+  }
+  state.current = ref
+  state.watching = true
+  state.startedAt = 0
+  state.firedAt = 0
+  state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
+
+  const generation = watchState.generation
+
+  const schedule = (): void => {
+    if (generation !== watchState.generation) return
+    watchState.timer = window.setTimeout(tick, WATCH_POLL_MS)
+  }
+
+  const tick = async (): Promise<void> => {
+    watchState.timer = null
+    if (generation !== watchState.generation) return
+    /* 离开工作台时暂停轮询 */
+    if (opts.isPaused?.()) {
+      schedule()
+      return
+    }
+    /* 已被手动发起 / 重置接管 */
+    if (state.status === 'running' && state.inflight) {
+      stopWatch()
+      return
+    }
+    try {
+      /* threadId 可能因会话归属被换过，每轮现取 */
+      const light = await collectAnimationFiles(threadIdOf(ref.caseId))
+      if (generation !== watchState.generation) return
+      const fresh = light.paths.filter((p) => !state.anims.some((a) => a.path === p))
+      if (fresh.length || (light.qaReady && state.anims.length)) {
+        const got = await collectAnimations(threadIdOf(ref.caseId))
+        if (generation !== watchState.generation) return
+        if (merge(got.anims)) {
+          if (state.status === 'idle') state.status = 'running'
+          state.failure = ''
+          notify()
+        }
+        if (got.qaReport != null && state.anims.length) {
+          state.status = 'done'
+          state.failure = ''
+          state.watching = false
+          cachePut(ref.caseId, state.anims)
+          notify()
+          return
+        }
+      }
+    } catch {
+      /* 接口抖动静默重试 */
+    }
+    schedule()
+  }
+
+  void tick()
+}
+
 /**
  * 刷新后用本会话里已有的动画产物接回，避免重跑一次模型。
  * 会话里没有动画产物（或后端不可用）返回 false，由调用方决定是否重跑。
@@ -470,17 +571,19 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
   })
   try {
     const threadId = threadIdOf(ref.caseId)
-    const { anims } = await collectAnimations(threadId)
+    const { anims, qaReport } = await collectAnimations(threadId)
     if (!anims.length) {
       agentRecoverMiss('animation')
       return false
     }
     state.current = ref
     state.anims = anims
-    state.status = 'done'
+    /* 无验收报告 = 流水线仍在跑 */
+    state.status = qaReport != null ? 'done' : 'running'
     state.failure = ''
-    cachePut(ref.caseId, anims)
-    agentDone('animation', '已接回本会话已有的动画产物')
+    if (qaReport != null) cachePut(ref.caseId, anims)
+    if (qaReport != null) agentDone('animation', '已接回本会话已有的动画产物')
+    else agentBackground('animation', '已接回已出档位，动画流水线仍在后台渲染')
     notify()
     return true
   } catch {
@@ -517,7 +620,7 @@ function refreshInBackground(ref: CaseRef): void {
   const threadId = threadIdOf(ref.caseId)
   void (async () => {
     try {
-      const { anims } = await collectAnimations(threadId)
+      const { anims, qaReport } = await collectAnimations(threadId)
       if (!anims.length) {
         /* 会话里已经没有动画产物了（任务被删 / 重新生成过）：卡片被清掉之后
            不能还拿着缓存硬撑，那样用户会看到「删掉的任务动画又回来了」 */
@@ -532,8 +635,8 @@ function refreshInBackground(ref: CaseRef): void {
       /* 对账期间用户可能又切走了：只认「还是这道题」 */
       if (state.current?.caseId !== ref.caseId) return
       state.anims = anims
-      state.status = 'done'
-      cachePut(ref.caseId, anims)
+      state.status = qaReport != null ? 'done' : 'running'
+      if (qaReport != null) cachePut(ref.caseId, anims)
       notify()
     } catch {
       /* 后台对账失败不影响已经贴回来的那一份 */

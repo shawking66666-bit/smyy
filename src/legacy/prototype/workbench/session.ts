@@ -7,7 +7,7 @@ import { $ } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { go } from '../shell'
 import { analysisRef, artifactCardBoot } from './analysis'
-import { animRailRender, animRailReset, animRealRegister } from './channels'
+import { animRailRender, animRailReset, animRailStart, animRealRegister } from './channels'
 import { railGateLoad, railSync, workChromeSkeleton } from './rail'
 import { scrollBottom } from './state'
 
@@ -173,6 +173,7 @@ export function resumeAssetsSoon(t){
     if(A2&&A2.reuse){
       var aref=analysisRef(state.workTitle,!!t.fromDetail);
       var acur=A2.currentCase?A2.currentCase():null;
+      if(aref) runtime.animRealTried=true;   /* 真实通道接管，不回落到内置演示 */
       if(aref&&(!acur||acur.caseId!==aref.caseId)){
         if(A2.reset) A2.reset();
         animRealRevoke();
@@ -181,10 +182,14 @@ export function resumeAssetsSoon(t){
         A2.reuse(aref).then(function(ok){
           if(ok){ runtime.animRealOn=true; runtime.animRealTried=true; animRealRegister(); animRailRender(); }
         });
+        /* 被动跟随后续落盘的动画（reuse 只读一次） */
+        if(A2.watch) A2.watch(aref,{ isPaused: function(){ return state.view!=='work'; } });
       }else{
+        if(aref&&A2.watch&&A2.status&&A2.status()==='idle') A2.watch(aref,{ isPaused: function(){ return state.view!=='work'; } });
         if(A2.status&&A2.status()!=='idle') runtime.animRealOn=true;
-        animRailRender();
       }
+      /* 恢复订阅与节拍，后续档位才会重画右栏 */
+      animRailStart();
     }
   };
   if(typeof requestAnimationFrame==='function'){

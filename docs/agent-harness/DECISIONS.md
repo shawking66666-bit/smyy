@@ -164,3 +164,37 @@ openWorkFromDetail / initPrototype / installPrototypeGlobals 与 re-export 门�
 - 流程状态收进 `workbench/state.ts` 的 `resetFlow()`；startWork 不再给导入的 `let` 赋值。
 - 测试 / 探针路径同步更新：mine-share → `mine.ts`；gate-card → `gates.ts` + `shared/dom.ts`；
   rail-fold → `rail.ts`。
+
+## 2026-10-27: S2 动画改为「跟随智能体产物」，站点不再抢跑
+
+**Decision:** 开题时不再由站点发 S2 动画 run。`startWork` 只做被动跟随
+（`stores/animation.watch`）：每 15 秒看一眼同一会话的产物树，`animation/*.html`
+出现就登记进右栏，`qa/qa_animation.json` 落盘即完成。S2 由智能体的状态机在
+S1b 全部通过后自行派发（AGENTS.md §五），S3 随 S2 完成接上。
+
+**Reason:** 旧口径在开题即发 S2，动画与 S1a 并行跑，与设计顺序
+（S1a → 闸门 1'A → S1b 逐问 → 闸门 2' → S2 → S3）相反；同会话并发多条
+模型流也放大了上游网关的流中断（RST_STREAM）。
+
+**Consequences:**
+- `animationBoot()` 保留，仅由右栏「重试生成演示」/「生成演示」（`curStep >= 4`
+  时才出现）手动触发；启动时的入口是 `animationWatch()`。
+- 完成判据仍是验收报告，不再依赖「站点自己那条 run 的流」。
+- 刷新 / 切任务时 `resumeAssetsSoon` 也会启动跟随，并恢复右栏订阅（`animRailStart`）。
+- 回归探针：`outputs/probe/watch-order.mjs`（开题只发 1 条 S1 run；产物出现后右栏被动接上）。
+
+## 2026-10-27: 网关 5xx 与模型流中断的前端兜底
+
+**Decision:** `api/http.ts` 对幂等请求（GET/HEAD，以及无副作用的登录 POST）
+在 502/503/504 与网络错误时重试 2 次；HTML 网关错误页统一翻译成
+「后端网关暂时不可用（HTTP xxx）」。S1/对话 run 遇到 `RST_STREAM` / transport
+error 时不再立刻判失败：先跟随会话 5 分钟收产物/事件，接到内容就继续，
+否则给出带可操作提示的原因。
+
+**Reason:** 245 后端前面是 nginx，实测会瞬时回 502；模型网关也会偶发
+`Received RST_STREAM: Protocol error`。旧逻辑把这两类当终态，用户看到的是
+「连不上后端 / 导出没成功一屏 HTML / 智能体跑不起来」。
+
+**Consequences:**
+- POST /agui/run 等有副作用的请求不重试，避免一条 run 发两遍。
+- 回归探针：`outputs/probe/http-retry-check.mjs`（重试、文案、POST 不重发、登录例外）。
