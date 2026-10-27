@@ -42,6 +42,9 @@
       <button v-if="!embedded" class="btn tiny" @click="backToTalk">返回对话</button>
     </div>
 
+    <!-- 案例带来的赛题数据条：沙箱里可直接下载（2026-10-23） -->
+    <CaseDataBar v-if="req?.dataFiles?.length" :files="req.dataFiles" />
+
     <nav class="pane-switch" aria-label="工作台面板">
       <button v-for="pane in panes" :key="pane.id" type="button"
         :aria-pressed="activePane === pane.id" :aria-controls="`wb-${pane.id}`"
@@ -66,6 +69,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import ArtifactPanel from '@/components/sandbox/ArtifactPanel.vue'
+import CaseDataBar from '@/components/sandbox/CaseDataBar.vue'
 import ChatPanel from '@/components/sandbox/ChatPanel.vue'
 import FileBar from '@/components/sandbox/FileBar.vue'
 import RunPanel from '@/components/sandbox/RunPanel.vue'

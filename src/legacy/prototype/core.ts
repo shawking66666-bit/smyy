@@ -14,6 +14,9 @@ import { injectEmbedMobileCss, injectDeckCss, watchEmbedFrame, watchDeckFrame } 
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
+/* 案例编号漂移的别名表与案例管理页共用一份（权威定义在 utils/caseCover.ts）：
+   两处各写一份时，一边加了别名另一边不知道，就会出现「首页有图、管理页无图」。 */
+import { CASE_COVER_ALIAS, staticCaseCover } from '@/utils/caseCover'
 /* ⚠ 2026-10-19 去掉 html-docx-js 的 import：
    它的 build/templates/*.js 里含 `with (obj) {...}`，Vite 依赖预构建（esbuild → ESM）
    直接报 "With statements cannot be used with the esm output format" 并让 dev server 崩溃。
@@ -69,37 +72,37 @@ import html2pdf from 'html2pdf.js'
 export let PROBLEMS = [
   {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
    desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
-   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/covers/herb-drying-cover.png',coverFallback:'/hero-assets/herb-drying-cover-v1.png'},
+   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverFallback:'/cases/p1/cover/cover.jpg'},
   {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
    desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
-   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map',coverImage:'/covers/radio-interference-localization-cover.png',coverFallback:'/hero-assets/radio-interference-localization-cover-v1.png'},
+   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map',coverFallback:'/cases/p2/cover/cover.jpg'},
   {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
    desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
-   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true,coverImage:'/covers/microgrid-power-dispatch-cover.png',coverFallback:'/hero-assets/microgrid-power-dispatch-cover-v1.png'},
+   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true,coverFallback:'/cases/p3/cover/cover.jpg'},
   {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
    desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
-   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net',coverImage:'/covers/frequency-conflict-resolution-cover.png',coverFallback:'/hero-assets/frequency-conflict-resolution-cover-v1.png'},
+   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net',coverFallback:'/cases/p4/cover/cover.jpg'},
   {id:'p5',title:'SEM 广告投放策略优化',tag:'2026国赛E题',cat:'国赛专科',year:'2026',level:'高职',type:'数据分析',
    desc:'基于某公司 2025 年 SEM 投放数据构造关键词效益指标，把词划分为黄金 / 重点 / 潜力 / 问题四类，在预算约束下给出选词、出价与投放节奏最优策略。',
-   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter',demo:true,coverImage:'/covers/sem-ad-optimization-cover.png',coverFallback:'/hero-assets/sem-ad-optimization-cover-v1.png'},
+   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter',demo:true,coverFallback:'/cases/p5/cover/cover.jpg'},
   {id:'p6',title:'智能手机电池耗电建模',tag:'2026美赛A题',cat:'美赛MCM',year:'2026',level:'本科',type:'机理建模',
    desc:'建立锂电池 SOC 的连续时间模型，刻画屏幕亮度、处理器负载、网络活动与温度对耗电的影响，预测不同场景下的剩余可用时间并给出续航建议。',
-   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line',coverImage:'/covers/smartphone-battery-cover.png',coverFallback:'/hero-assets/smartphone-battery-cover-v1.png'},
+   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line',coverFallback:'/cases/p6/cover/cover.jpg'},
   {id:'p7',title:'太空电梯系统建立月球殖民地',tag:'2026美赛B题',cat:'美赛MCM',year:'2026',level:'本科',type:'优化决策',
    desc:'比较太空电梯三银河港、传统火箭与两者组合三种方案，计算运送 1 亿公吨物资到月球的时间表与成本，并分析系统失效、水需求与环境影响。',
-   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net',coverImage:'/covers/space-elevator-moon-cover.png',coverFallback:'/hero-assets/space-elevator-moon-cover-v1.png'},
+   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net',coverFallback:'/cases/p7/cover/cover.jpg'},
   {id:'p8',title:'舞动明星的数据洞察',tag:'2026美赛C题',cat:'美赛MCM',year:'2026',level:'本科',type:'数据分析',
    desc:'依据各赛季评委分与淘汰结果反演每位选手的粉丝投票，比较排名法与百分比法对淘汰的影响，并设计一个更公平的投票机制。',
-   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter',coverImage:'/covers/dancing-stars-insight-cover.png',coverFallback:'/hero-assets/dancing-stars-insight-cover-v1.png'},
+   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter',coverFallback:'/cases/p8/cover/cover.jpg'},
   {id:'p9',title:'成功的体育管理',tag:'2026美赛D题',cat:'美赛ICM',year:'2026',level:'本科',type:'优化决策',
    desc:'为球队老板设计动态决策模型，随战绩与财务变化调整阵容招募与运营策略，量化门票定价、场馆投资等商业决策对球队利润与价值的影响。',
-   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart',coverImage:'/covers/sports-management-cover.png',coverFallback:'/hero-assets/sports-management-cover-v1.png'},
+   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart',coverFallback:'/cases/p9/cover/cover.jpg'},
   {id:'p10',title:'被动式太阳能遮阳设计',tag:'2026美赛E题',cat:'美赛ICM',year:'2026',level:'本科',type:'机理建模',
    desc:'为 Sungrove 与 Borealis 两所大学设计被动太阳能遮阳方案，在建筑朝向、窗墙比与热惰性约束下预测太阳得热并优化供暖制冷能耗。',
-   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line',coverImage:'/covers/passive-solar-shading-cover.png',coverFallback:'/hero-assets/passive-solar-shading-cover-v1.png'},
+   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line',coverFallback:'/cases/p10/cover/cover.jpg'},
   {id:'p11',title:'生成式 AI 的取舍',tag:'2026美赛F题',cat:'美赛ICM',year:'2026',level:'本科',type:'评价预测',
    desc:'选取 STEM、技工与艺术三类职业，建立数据驱动模型量化生成式 AI 的岗位替代与增强效应，并据此为不同类型高校给出课程调整建议。',
-   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar',coverImage:'/covers/generative-ai-tradeoffs-cover.png',coverFallback:'/hero-assets/generative-ai-tradeoffs-cover-v1.png'}
+   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar',coverFallback:'/cases/p11/cover/cover.jpg'}
 ];
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
@@ -142,6 +145,32 @@ function rebuildTaxonomy(){
   if(state.year!=='全部' && years.indexOf(state.year)<0) state.year='全部';
 }
 /**
+ * 题库别名：**编号漂移时仍能拿到内置静态资产**（封面图 / 难度 / 浏览量 / 标签 / 演示标记）。
+ *
+ * 内置题库按 `id` 绑定这些字段，一旦库里的 protoId 对不上，整条资产的引用就落空，
+ * 卡片只剩一个内联 SVG 占位图标 —— 2026-10-26 的「与星共舞（DWTS）没有预览图」就是这么来的：
+ * 它是 2026 美赛 C 题，题库里对应 p8「舞动明星的数据洞察」，但提交时被分配成 p12、p8 空着。
+ *
+ * 键可以是 protoId，也可以是库里的 slug。**只影响资产回填，不改变案例编号**：
+ * `Object.assign` 之后 `id` 仍会被 `c.protoId` 覆盖，链接和详情页口径不变。
+ * 编号归位（p12→p8）之后这些别名会自然闲置，无需删。
+ */
+export const CASE_ALIAS = CASE_COVER_ALIAS;
+
+/** 按「编号 → slug → 标题」三级查找内置题库条目，兜住编号漂移。 */
+function resolveBaseProblem(c, builtin){
+  var hit = builtin[c.protoId];
+  if(hit) return hit;
+  var aliasId = CASE_ALIAS[c.protoId] || CASE_ALIAS[c.slug] || '';
+  if(aliasId && builtin[aliasId]) return builtin[aliasId];
+  /* 标题完全一致也算命中：管理员改了编号但没改题目名时，资产照样能对上 */
+  for(var i=0;i<BASE_PROBLEMS.length;i++){
+    if(BASE_PROBLEMS[i].title === c.title) return BASE_PROBLEMS[i];
+  }
+  return {};
+}
+
+/**
  * 用后端案例列表重写首页题库。
  * @param {Array} items 后端 /api/smyy/cases 的 items
  * @returns {boolean} 是否接管成功（列表为空时保持内置题库，后端挂了仍能演示）
@@ -151,8 +180,17 @@ export function applyCaseLibrary(items){
   var builtin={};
   BASE_PROBLEMS.forEach(function(p){ builtin[p.id]=p; });
   var list=items.map(function(c){
-    var base=builtin[c.protoId]||{};
+    var base=resolveBaseProblem(c, builtin);
     var tags=(base.tags && base.tags.length) ? base.tags : [c.category,c.problemType].filter(Boolean);
+    /* 封面候选顺序（2026-10-26 定）：
+       1) 库里的 coverImage —— 管理员在案例管理里上传或生成的，落盘在 <protoId>/cover/；
+       2) 案例目录里的静态封面 /cases/<protoId>/cover/cover.jpg —— 图跟着案例走，随前端一起发布，
+          不需要后端参与，也不会像老接口那样 404。
+       内置题库里原来那条 `/covers/<slug>-cover.png` 已删除：那个接口从来没实现过，全是死链。 */
+    var libCover=c.coverImage||'';
+    /* 静态封面统一交给 utils/caseCover 算：它按「编号 → slug → 别名」定位，还负责按
+       部署路径（BASE_URL）拼出可用 URL。案例管理页用的是同一个函数，两边不会再错位。 */
+    var staticCover=staticCaseCover(c.protoId, c.slug)||base.coverFallback||'';
     return Object.assign({}, base, {
       id:c.protoId,
       title:c.title||base.title||c.protoId,
@@ -161,6 +199,8 @@ export function applyCaseLibrary(items){
       year:c.year||base.year||'',
       type:c.problemType||base.type||'',
       level:base.level||caseLevelOf(c.category),
+      /* 简介以库为准：这是管理员在「提交案例」里填的那句，首页每张卡片都显示。
+         之前库里 summary 全是 NULL（表单没这个字段），所以只能靠 base.desc 兜底。 */
       desc:c.summary||base.desc||'',
       tags:tags,
       views:base.views||0,
@@ -168,8 +208,10 @@ export function applyCaseLibrary(items){
       team:base.team||'3 人',
       pinned:!!c.pinned,
       cover:base.cover||'chart',
-      coverImage:base.coverImage,
-      coverFallback:base.coverFallback,
+      /* 库封面优先；没有就落到案例目录里的静态图。两者的差别只在「谁覆盖谁」，
+         `pcardHTML` 会先试 coverImage、失败再换 coverFallback，所以两个字段都填上同一张也无妨。 */
+      coverImage:libCover||staticCover,
+      coverFallback:staticCover||libCover,
       demo:base.demo
     });
   });
@@ -268,18 +310,22 @@ export function go(v){
 /**
  * 卡片封面。
  *
- * `coverImage` 指向**后端生成的** `/covers/<slug>-cover.png`（`ProblemCoverController` 落盘）。
- * ⚠ 该控制器至今不存在 ⇒ 这些请求**恒 404**：`onerror` 兜住了视觉，代价是每张卡白打一次
- * 请求、后端日志被它们刷满（真故障会被淹没）。故当前**优先取本地静态封面** `coverFallback`
- * （`/hero-assets/…`，11 张都在）；后端真做出封面生成后，把下面 `var src=` 的候选次序换回来。
+ * 候选顺序由 `applyCaseLibrary` 算好：
+ *   1) 库里的 `coverImage`（管理员上传 / 生图模型生成，落 `<protoId>/cover/`）；
+ *   2) 案例目录里的静态封面 `/cases/<protoId>/cover/cover.jpg`（图随案例走，11 张都在）。
+ * 两者都没有才落到内联 SVG 图标 —— 不这么兜的话，任何一张缺失就是碎图。
  *
- * 两者都没有才落在内联 SVG 图标上 —— 不这么兜的话，任何一张缺失就是碎图。
+ * ⚠ 历史的 `/covers/<slug>-cover.png` 从未实现（`ProblemCoverController` 不存在，实测全 404），
+ * 已从内置题库里彻底移除，不再作为候选项。
  */
 export function pcardHTML(p){
   var cover;
-  var src = p.coverFallback || p.coverImage;
+  var src = p.coverImage || p.coverFallback;
   if(src){
     var spare = src === p.coverImage ? p.coverFallback : p.coverImage;
+    /* 库封面还没传时（绝大多数案例如此），`coverImage` 和 `coverFallback` 指向同一张静态图，
+       此时不该再挂一次同名请求：`this.onerror=null` 只挡递归，挡不住浏览器对同一个 URL 白重试一次。 */
+    if(spare === src) spare = '';
     var onerr = spare
       ? ' onerror="this.onerror=null;this.src=\''+esc(spare)+'\'"'
       : ' onerror="this.style.display=\'none\'"';
@@ -895,6 +941,28 @@ export let BOOK_CUR = BOOK;
    按钮只带下标，取正文走这张表（见 openCaseCodeSandbox）。 */
 export let CASE_CODE_FILES = [];
 
+/* 详情页「赛题数据」这一次渲染出来的文件（{name,url,size}，category='data'）。
+   和 CASE_CODE_FILES 同理：URL 不进 inline onclick，按钮只负责触发，数据从这张表取。
+   「在沙箱上运行」也读它 —— 数据清单要跟着代码一起交给沙箱。 */
+export let CASE_DATA_FILES = [];
+
+/** 代码步骤标题：「第 3 步 · 数据预处理」；没填标题就只显示步号（2026-10-23） */
+function codeStepTitle(file,index){
+  var title=file&&typeof file.title==='string'?file.title.trim():'';
+  return '第 '+(index+1)+' 步'+(title?' · '+title:'');
+}
+
+/** 代码卡片副行：真实文件名 + 一句话说明 + 沙箱适配性 */
+function codeStepMeta(file){
+  var bits=[];
+  if(file&&file.name) bits.push('<code>'+esc(file.name)+'</code>');
+  var note=file&&typeof file.note==='string'?file.note.trim():'';
+  if(note) bits.push('<span>'+esc(note)+'</span>');
+  /* 沙箱（浏览器 Pyodide）装不上 sklearn / lightgbm / 多进程 —— 先标出来，别让读者白试 */
+  if(file&&file.needsEnv) bits.push('<span class="code-needs-env">需完整 Python 环境</span>');
+  return bits.join('');
+}
+
 export function renderDetailPanels(p){
   var managed=outsourcedCase(p.id);
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
@@ -931,11 +999,12 @@ export function renderDetailPanels(p){
     return;
   }
   if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson){
-    var sectionCard=function(title,content,kind,codeIdx){
+    var sectionCard=function(title,content,kind,codeIdx,meta){
       if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
       if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
         '<button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button>'+
         '<button class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="openCaseCodeSandbox(this)">在沙箱上运行</button></div>'+
+        (meta?'<div class="code-meta">'+meta+'</div>':'')+
         '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
       var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(html)+'"></iframe>';};
       if(kind==='animation' && /^\s*<div class="case-animation-viewer"/.test(content)) return '<div class="card case-animation-card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3><div class="grow"></div><span class="file-state">分段演示</span></div><div class="card-b" style="padding:16px;background:#f6fbfb">'+content+'</div></div>';
@@ -963,15 +1032,27 @@ export function renderDetailPanels(p){
     };
     var multiCard=function(title,json,fallbackName,fallbackText,kind){
       var files=parseFiles(json,fallbackName,fallbackText);
+      /* 代码按 order 排序：管理员在「案例管理」里排的顺序就是这里的展示顺序。
+         老数据没有 order（全为 0），稳定排序会保留原数组次序，不会打乱。 */
+      if(kind==='code') files=files.slice().sort(function(a,b){
+        return (Number(a&&a.order)||0)-(Number(b&&b.order)||0);
+      });
       if(!files.length)return sectionCard(title,'',kind);
       /* 代码面板这一批文件留一份给「在沙箱上运行」按钮按序号取正文 */
       if(kind==='code') CASE_CODE_FILES=files;
-      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+files.map(function(file,i){return sectionCard(file.name||title,file.text||'',kind,i);}).join('')+'</div></div>';
+      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+
+        files.map(function(file,i){
+          if(kind!=='code') return sectionCard(file.name||title,file.text||'',kind,i);
+          /* 代码：标题写成「第 N 步 · 说明」，副行标出真实文件名与一句话说明 ——
+             读者不用猜先跑哪个（2026-10-23）。 */
+          return sectionCard(codeStepTitle(file,i),file.text||'',kind,i,codeStepMeta(file));
+        }).join('')+'</div></div>';
     };
     $('panel-guide').innerHTML=renderGuideBook(p,managed,sectionCard);
     wireGuideBook();
     $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
-    $('panel-code').innerHTML=multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
+    /* 数据卡片在最上面：读者先拿到赛题数据，再往下看代码（2026-10-23） */
+    $('panel-code').innerHTML=renderCaseDataCard(managed)+multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
     $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
     wireResultFiles();
     if(animationSegments.length){
@@ -1903,6 +1984,49 @@ function caseResultDownloadCard(file){
 function caseResultOpenLink(file){
   return file.url?'<a class="result-action" href="'+esc(file.url)+'" target="_blank" rel="noopener">'+downloadIcon()+'新窗口打开</a>':'';
 }
+/* ── 赛题数据（2026-10-23）──────────────────────────────────────────────
+   数据文件走成果通道的第 5 类（category='data'），落盘在 <protoId>/result/data/。
+   以前案例只有论文和代码，读者拿到代码却没有任何输入文件，跑不起来；
+   这里把数据单独立一张卡放在代码面板最上面 —— 先下数据，再跑代码。 */
+function caseDataEntries(managed){
+  return caseResultEntries(managed).filter(function(file){ return file.category==='data'; });
+}
+
+function renderCaseDataCard(managed){
+  var files=caseDataEntries(managed);
+  CASE_DATA_FILES=files;
+  if(!files.length) return '';
+  var total=files.reduce(function(sum,file){ return sum+(file.size||0); },0);
+  return '<div class="card case-data-card"><div class="card-h"><h3>赛题数据</h3><div class="grow"></div>'+
+    '<span class="file-state">'+files.length+' 个文件'+(total?' · '+caseResultSize(total):'')+'</span>'+
+    '<button class="btn-ghost" onclick="downloadCaseDataZip(this)">'+downloadIcon()+'全部下载</button></div>'+
+    '<div class="card-b"><p class="case-data-tip">跑下面的代码之前，先把数据下载到本地；代码按相对路径 <code>data/</code> 读取。</p>'+
+    files.map(caseResultDownloadCard).join('')+'</div></div>';
+}
+
+/** 全部数据打成一个 zip —— 逐个点太慢，赛题附件常有五六个 */
+export async function downloadCaseDataZip(btn){
+  if(!CASE_DATA_FILES.length){ toast('这个案例还没有数据文件'); return; }
+  var old=btn?btn.textContent:'';
+  if(btn){ btn.textContent='打包中…'; btn.disabled=true; }
+  try{
+    var zip=new JSZip();
+    for(var i=0;i<CASE_DATA_FILES.length;i++){
+      var file=CASE_DATA_FILES[i];
+      if(!file.url) continue;
+      var res=await fetch(file.url);
+      if(!res.ok) throw new Error(file.name+' 读取失败（HTTP '+res.status+'）');
+      zip.file(file.name, await res.blob());
+    }
+    saveAs(await zip.generateAsync({type:'blob'}), '赛题数据.zip');
+    toast('已打包 '+CASE_DATA_FILES.length+' 个数据文件');
+  }catch(e){
+    toast('打包失败：'+(e&&e.message?e.message:'未知错误'));
+  }finally{
+    if(btn){ btn.textContent=old; btn.disabled=false; }
+  }
+}
+
 function caseResultCard(file,body,stateText){
   return '<div class="card result-file-card"><div class="card-h"><h3>'+esc(file.name)+'</h3><div class="grow"></div><span class="file-state">'+esc(stateText)+'</span></div>'+
     '<div class="card-b">'+body+'</div></div>';
@@ -3257,7 +3381,11 @@ export function openCaseCodeSandbox(btn) {
   if (!files.length && PY_CODE_CUR) files = [{ path: 'main.py', content: PY_CODE_CUR }]
   if (!files.length) { toast('这个案例还没有可运行的代码'); return }
   if (!target) target = files[0].path
-  gotoSandboxCode({ files: files, codeName: target, label: '案例代码' })
+  /* 连同赛题数据一起交给沙箱：只带代码不带数据，读者进去还是跑不动（2026-10-23） */
+  var dataFiles = CASE_DATA_FILES.filter(function (f) { return f && f.url }).map(function (f) {
+    return { name: f.name, url: f.url, size: f.size || 0 }
+  })
+  gotoSandboxCode({ files: files, codeName: target, label: '案例代码', dataFiles: dataFiles })
 }
 
 /** 沙箱跑完的回执 → 一条对话消息：退出码 + 产物清单 + 回沙箱的入口 */

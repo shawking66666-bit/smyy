@@ -29,6 +29,19 @@ export interface HandoffCodeFile {
 }
 
 /**
+ * 案例附带的赛题数据（2026-10-23）。
+ *
+ * 只有 `source: 'case'` 的交接单才会带 —— 案例代码是静态录入的，会话产物里没有
+ * 它的输入文件；不把数据清单一起交过去，读者进沙箱还是只能对着一堆 FileNotFound 发呆。
+ */
+export interface HandoffDataFile {
+  name: string
+  /** `/case-files/<protoId>/result/data/<file>`，同源，可直接 fetch */
+  url: string
+  size: number
+}
+
+/**
  * 来路 —— 决定沙箱那边怎么处理这批文件：
  *   replay 复现对话里生成的代码，本来就落在会话产物里，files 只是兜底；
  *   case   案例详情页「代码」里的静态代码，会话产物里没有，只能作为本页草稿打开。
@@ -45,12 +58,19 @@ export interface HandoffRequest {
   qn: number
   /** 「问题一」这种给人看的说法 */
   qLabel: string
+  /**
+   * 本题标题（如「C题　微网与外部电网电力调控策略」）。
+   * 沙箱用它给用户电脑上的产物目录起名 —— 一眼能对上是哪道题。
+   */
+  caseTitle?: string
   /** 待运行的文件名（main.py） */
   codeName: string
   /** 给沙箱输入框预填的指令 */
   instruction: string
   /** 连代码正文一起带过去；不带则沙箱只认会话产物里已有的文件 */
   files?: HandoffCodeFile[]
+  /** 赛题数据清单（案例来路才有）：沙箱顶部据此渲染「下载 / 加载到工作区」 */
+  dataFiles?: HandoffDataFile[]
   /** 来路，见 HandoffSource */
   source?: HandoffSource
   at: number

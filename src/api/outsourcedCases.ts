@@ -2,8 +2,8 @@ import { http } from '@/api/http'
 
 export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
 
-/** 成果分类：论文（默认）/ 表格 / 代码 / 图片（2026-10-23）。 */
-export type ResultCategory = 'paper' | 'table' | 'code' | 'image'
+/** 成果分类：论文（默认）/ 表格 / 代码 / 图片 / 数据文件 / 题目附件（2026-10-26 增加 attachment）。 */
+export type ResultCategory = 'paper' | 'table' | 'code' | 'image' | 'data'
 
 /**
  * 成果文件条目。
@@ -54,6 +54,8 @@ export interface OutsourcedCase {
   problemType: string | null
   problemCode: string | null
   summary: string | null
+  /** 封面：已归一化成可直接用的 URL（/case-files/... 或 /hero-assets/...），可能为空。 */
+  coverImage: string | null
   pinned: boolean
   source: string
   status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
@@ -71,6 +73,8 @@ export interface OutsourcedCase {
   resultFileName: string | null
   resultFilesJson: string | null
   replayFileName: string | null
+  /** 题目附件清单 [{"name","path","url","size","kind"}]，落盘在 <protoId>/attachments/ */
+  attachmentFilesJson: string | null
   version: number
   createdAt: string
   updatedAt: string
@@ -82,10 +86,14 @@ export interface CaseSectionInput {
   code?: string | null
   result?: string | null
   replay?: string | null
+  /** 复现 HTML 的上传原名：后端落盘时用它当文件名（不再自动重命名）。 */
+  replayFileName?: string | null
   animationSegments?: string | null
   guideFiles?: string | null
   codeFiles?: string | null
   resultFiles?: string | null
+  /** 题目附件集合（2026-10-26）：与成果同一套三种条目形态（token / text / path）。 */
+  attachmentFiles?: string | null
 }
 
 /** 提交 / 编辑案例的请求体。新建时 protoId 传 'auto'，编号由后端按顺序分配。 */
@@ -98,6 +106,8 @@ export interface CaseUpsertInput {
   problemType: string
   problemCode?: string | null
   summary?: string | null
+  /** 封面路径；不传表示不改动已有封面。 */
+  coverImage?: string | null
   pinned?: boolean
   sections: CaseSectionInput
 }
@@ -120,10 +130,11 @@ export const outsourcedCaseApi = {
   dicts: () => http.get<CaseDicts>('/api/smyy/case-dicts'),
   upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data),
   /**
-   * 成果文件暂存上传（PDF / Word / Excel / 图片等二进制）。
-   * 返回 token，提交案例时放进 resultFiles 条目；后端 upsert 时搬到案例目录。
+   * 二进制文件暂存上传（PDF / Word / Excel / 图片 / 题目附件）。
+   * 返回 token，提交案例时放进对应板块条目；后端 upsert 时搬到案例目录。
+   * `attachment` 是题目附件专用分类，落盘到 <protoId>/attachments/（不套分类子目录）。
    */
-  uploadResultAsset: (file: File, category: ResultCategory) => {
+  uploadResultAsset: (file: File, category: ResultCategory | 'attachment') => {
     const fd = new FormData()
     fd.append('file', file, file.name)
     fd.append('category', category)
@@ -138,4 +149,29 @@ export const outsourcedCaseApi = {
     http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/pin`, { pinned }, { timeoutMs: 15000 }),
   /** 删除：后端连带删 entries 子表与 public/cases/<protoId> 目录。 */
   remove: (protoId: string) => http.delete<void>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}`),
+
+  /* ── 封面（2026-10-26）──────────────────────────────────────────
+     封面此前一直是「前端硬编码 + 静态图兜底」，后端 /covers 从来没有实现过。
+     现在 DB 有 cover_image 列，两条写入通道：手动上传、调生图模型重新生成。 */
+
+  /** 上传一张本地图片作为封面，落盘 <protoId>/cover/ 并更新 DB。 */
+  uploadCover: (protoId: string, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file, file.name)
+    return http.upload<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover`, fd)
+  },
+
+  /** 调后端生图模型重新生成封面（同步慢请求，给 5 分钟）。 */
+  generateCover: (protoId: string) =>
+    http.post<OutsourcedCase>(
+      `/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover/generate`,
+      {},
+      { timeoutMs: 300_000 },
+    ),
+
+  /** 生图能力是否已配置（未配置时按钮置灰并给出原因）。 */
+  coverAvailable: () =>
+    http.get<{ available: boolean; hint: string }>('/api/smyy/admin/cover-available', undefined, {
+      timeoutMs: 10_000,
+    }),
 }

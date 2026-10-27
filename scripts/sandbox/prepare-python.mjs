@@ -10,7 +10,10 @@ const base = `https://fastly.jsdelivr.net/pyodide/v${version}/full/`
 /* 除常规科学计算栈外，补一套「浏览器里真能解 LP / MILP」的组合：
    pulp 依赖 CBC 原生二进制，wasm 无法执行；optlang + swiglpk 是 pyodide 官方
    打包的 GLPK 绑定，覆盖同一类线性/混合整数规划。 */
-const requested = ['numpy', 'scipy', 'pandas', 'matplotlib', 'sympy', 'swiglpk', 'optlang']
+/* scikit-learn / lightgbm：数模代码的建模主力（p3 里 5 处 sklearn、2 处 lightgbm）。
+   只把名字写进清单不够 —— loadPackage 走的是本地 indexURL，wheel 不在 public/python 里
+   就只会报 “Failed to fetch”，所以必须一并下载。lightgbm 会带出 joblib / threadpoolctl。 */
+const requested = ['numpy', 'scipy', 'pandas', 'matplotlib', 'sympy', 'swiglpk', 'optlang', 'scikit-learn', 'lightgbm']
 await mkdir(destination, { recursive: true })
 async function validFile(target, expected) {
   try {

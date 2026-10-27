@@ -432,6 +432,7 @@ setPrototypeNavHooks({
       sandboxId: sid,
       qn,
       qLabel: q.cn ? `问题${q.cn}` : `第 ${qn + 1} 问`,
+      caseTitle: builtinProblem(core.state.detailId)?.title,
       codeName: q.codeName || 'main.py',
       instruction: `运行 ${q.codeName || 'main.py'}，把结果写进产物目录`,
       files: files?.length ? files : undefined,
@@ -449,7 +450,7 @@ setPrototypeNavHooks({
    * 带过去，沙箱那边以「本页草稿」打开（见 stores/sandbox 的 drafts）。
    * 直接进 editor：详情页没有「哪一问」的概念，不需要 /sandbox/work 那层 redirect。
    */
-  gotoSandboxCode: ({ files, codeName, label }) => {
+  gotoSandboxCode: ({ files, codeName, label, dataFiles }) => {
     const sid = sandboxIdOf(core.state.detailId)
     if (!sid) {
       toastTip('这道题的沙箱环境还没有开放，暂时不能运行它的代码', '')
@@ -460,9 +461,12 @@ setPrototypeNavHooks({
       sandboxId: sid,
       qn: -1,
       qLabel: label || '案例代码',
+      caseTitle: builtinProblem(core.state.detailId)?.title,
       codeName,
       instruction: `打开 ${codeName}`,
       files,
+      /* 赛题数据随交接单一起过去：沙箱顶部据此给出「下载 / 加载到工作区」 */
+      dataFiles: dataFiles?.length ? dataFiles : undefined,
       source: 'case',
       at: Date.now(),
     })

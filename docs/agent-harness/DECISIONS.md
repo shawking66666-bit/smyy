@@ -96,3 +96,61 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
 - 成果正文不再写单文件 `result`（`sections.result` 恒为 null），`resultHtml` 仅作旧数据兜底。
 - `CaseManagementView` 原来不做任何体积校验，现前端也拦；`protoId='auto'` 由
   `agents-backend-smyy` 的 `nextProtoId()` 分配（该断点在那边早已修好，无需搬运）。
+
+## 2026-10-23: 沙箱本机路径兼容层 + 依赖加载收敛 + 补 sklearn/lightgbm
+
+**问题：** 案例代码写死本机绝对路径（`E:/Desktop/竞赛题目/C题/附件/附件1.xlsx`），
+而 Pyodide 只有虚拟文件系统 `/workspace`，一跑就是 `FileNotFoundError`。
+同时 `scikit-learn / lightgbm / joblib / threadpoolctl` 虽在 `pyodide-lock.json` 里，
+但 wheel 没下载到 `public/python`，`loadPackage` 只报 `Failed to fetch`。
+
+**Decision:** 三处最小改动，都不改用户代码。
+1. `prepare-python.mjs` 的 `requested` 增加 `scikit-learn`、`lightgbm`（会带出 joblib / threadpoolctl），
+   把 wheel 真正落到 `public/python`。
+2. `python-worker.js` 启动时向 `/pyshim/localpaths.py` 装一层路径解析，在
+   `builtins.open / io.open / os.makedirs / os.mkdir / os.listdir / os.path.exists|isfile|isdir / glob.glob`
+   边界把本机绝对路径按 basename 映射到工作区：
+   读路径命中 `data/` 下同名文件即用；`附件N.ext` 额外兜底 `N.ext`；
+   写路径统一落到 `/workspace/output/<name>` 并自动建目录；找不到时抛中文错误并列出 `data/` 现有文件。
+3. `loadPackagesFromImports` 改成只扫「入口文件 + 它递归 import 的本地模块」，
+   不再把工作区所有 `.py` 的 import 拼一起（跑第 1 步不必加载 lightgbm）。
+
+**Consequences:**
+- 虚拟 FS 内部路径（`/workspace`、`/lib`、`/pyshim` 等）必须先排除，且要折叠 `//lib/...` 这类双斜杠，
+  否则 Emscripten 的 distutils 路径会被误判成本机路径；`os.makedirs` 内部会调 `os.mkdir`，
+  两个补丁必须共用同一份「已排除工作区」判断，否则会无限递归。
+- 映射发生时向 stderr 打一行 `[沙箱] 本机路径已映射 A -> B`，不静默改路径。
+- 验证脚本 `scripts/sandbox/probe-local-paths.mjs` 用 Node 起真实 Pyodide 跑 `p3_case_code_01_v15.py`：
+  读 `附件1.xlsx`→`data/1.xlsx`、写产物→`output/附件1_预处理后.xlsx`（14480B）、
+  sklearn `RandomForestRegressor` 与 `lightgbm.LGBMRegressor` 均可训练。
+  该脚本需把运行时复制到带 `{"type":"commonjs"}` 的临时目录，否则仓库 `type: module` 会让
+  `pyodide.asm.js`（require + 顶层 await 混用）报 `ERR_AMBIGUOUS_MODULE_SYNTAX`。
+- 仍未解决：沙箱跨步骤不传产物（第 2 步读不到第 1 步的 `output/`），要跑完整链路还需另做持久化。
+
+## 2026-10-23: 沙箱产物直写本机文件夹（File System Access）
+
+**问题：** 沙箱产物只能待在浏览器内存里，用户必须手动点下载才拿得到 —— 对不熟悉 Python 的用户，
+这一步是纯粹的摩擦，违背「网站帮小白做题」的初衷。
+
+**Decision:** 点「运行文件」时先弹「产物放哪儿」，用户选一个本机文件夹后，
+由 `src/engine/localFolder.ts`（`showDirectoryPicker({mode:'readwrite'})`）在该目录下建
+`<题目标题>/data/` 与 `<题目标题>/output/`，运行前把本机 `data/` 读进工作区、
+运行后把产物写回本机 `output/`；网站上仍保留一份 blob 供预览与下载。
+
+**Consequences:**
+- **拿不到完整路径字符串**（浏览器安全模型）。用户选 `D:/Desktop`，页面只知道句柄名 `Desktop`，
+  界面一律用「Desktop / 题目 / output」的相对说法，不假装知道盘符。
+- 仅 Chromium 系支持；Firefox / Safari 走「只在沙箱里跑」降级，功能不丢、多一步下载。
+  必须 https 或 localhost（安全上下文）。
+- 权限申请必须在用户手势内：挂载时只 `recallRoot()` 取句柄名做提示，
+  `requestPermission()` 一律放在点击回调链路里；否则浏览器直接拒。
+- 句柄存 IndexedDB，刷新后还在，但权限可能回到 prompt，用前要 `ensurePermission()`。
+- 本机 `data/` 里同名文件**优先于**网站上的赛题数据（用户自己替换的数据不能被覆盖）；
+  本机缺的赛题数据在首次运行时补齐写入，用户本机看得到原始数据。
+- **跨步骤传递顺手解决了**：运行前把本机 `output/` 装回工作区（`loadHostOutput`），
+  于是第 2 步能读到第 1 步的产物 —— 16 步链路第一次能连贯跑。
+- 写盘路径禁止 `..`；单文件 20MB / 整次 32MB 的上限与快照层保持同一口径。
+- 验证：`scripts/sandbox/probe-local-folder.mjs` 用内存假句柄跑通建目录 / 多级写入 /
+  读回 / 越界拒绝 / 能力探测（9 项全 PASS）；`probe-local-paths.mjs` 确认 worker 提示语
+  在选定目录后改为「会同步到你电脑的 xxx/output/」。vue-tsc 与 vite build 均通过。
+- 未覆盖：`/sandbox/work`（工作台视图）的运行入口还没接这套流程，目前只在案例代码编辑器里生效。
