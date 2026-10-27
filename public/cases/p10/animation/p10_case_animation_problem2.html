@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 MCM E题 · 问题二 · 挑檐遮阳几何判据</title>
+<style>
+:root{
+  --bg:#f3fafa; --card:#ffffff; --line:#d9e9e9; --line2:#eaf4f4;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --teal:#12a594; --teal-d:#0b6e68; --blue:#146c87; --cyan:#1e9fc4;
+  --gold:#e0a04a; --gold-d:#8a6313; --warn:#b8543a; --warn-bg:#fbf0ec;
+  --sh:0 1px 2px rgba(11,46,54,.05),0 8px 24px rgba(11,46,54,.06);
+  --r:12px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:15px/1.72 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+b,strong{font-weight:600;color:var(--ink)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+.topbar{
+  position:fixed;left:0;right:0;top:0;height:56px;z-index:40;
+  display:flex;align-items:center;gap:14px;padding:0 18px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.brand{font-size:12.5px;letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+.brand i{font-style:normal;color:var(--teal);font-weight:600}
+.scene-title{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--teal-d);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;gap:8px}
+.tbtn{
+  font:inherit;font-size:12.5px;padding:5px 11px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s;
+}
+.tbtn:hover{border-color:var(--teal);color:var(--teal-d)}
+.tbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.splitnav{display:flex;gap:6px;align-items:center;margin-left:auto;font-size:12px;white-space:nowrap}
+.splitnav a{color:var(--ink2);text-decoration:none;padding:4px 7px;border:1px solid var(--line);border-radius:6px}
+.splitnav a:hover{color:var(--teal-d);border-color:var(--teal)}
+
+#stage{position:fixed;left:0;right:0;top:56px;bottom:76px;overflow:hidden}
+.scene{
+  position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:22px 26px 28px;
+  opacity:0;visibility:hidden;transform:translateY(22px) scale(.994);
+  transition:opacity .45s ease,transform .5s cubic-bezier(.22,.8,.3,1),visibility .45s;
+}
+.scene::-webkit-scrollbar{width:9px}
+.scene::-webkit-scrollbar-thumb{background:#cfe4e4;border-radius:9px}
+.scene.active{opacity:1;visibility:visible;transform:none}
+.wrap{max-width:1180px;margin:0 auto}
+.wrap>*{margin-bottom:16px}
+.wrap>*:last-child{margin-bottom:0}
+
+.wrap>.stg{opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s cubic-bezier(.22,.8,.3,1)}
+.wrap>.stg.in{opacity:1;transform:none}
+
+.kicker{font-size:12px;letter-spacing:.14em;color:var(--teal);font-weight:600;text-transform:uppercase}
+h1{font-size:26px;line-height:1.4;margin:6px 0 8px;font-weight:600;letter-spacing:-.01em}
+h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:6px;letter-spacing:0}
+.lead{font-size:15px;color:var(--ink2);line-height:1.85;max-width:960px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--sh)}
+.card h3{margin:0 0 10px;font-size:15px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:8px}
+.card h3 em{font-style:normal;font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:.04em}
+.card p{margin:0 0 8px;font-size:14px;color:var(--ink2);line-height:1.8}
+.card p:last-child{margin-bottom:0}
+.quote{
+  font-size:14px;line-height:1.9;color:var(--ink);background:var(--line2);
+  border-left:3px solid var(--teal);border-radius:0 8px 8px 0;padding:12px 14px;margin:10px 0;
+}
+.small{font-size:12.5px;color:var(--muted);line-height:1.75}
+.hl{color:var(--warn);font-weight:600}
+.hl-t{color:var(--teal-d);font-weight:600}
+.hl-g{color:var(--gold-d);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.flexrow{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.grow{flex:1;min-width:320px}
+@media(max-width:960px){
+  .grid2,.grid3,.grid4{grid-template-columns:1fr}
+  .scene{padding:16px 14px 24px}
+}
+
+.badge{display:inline-block;font-size:11px;line-height:1.6;padding:1px 7px;border-radius:5px;
+  background:var(--line2);color:var(--blue);border:1px solid #d5e8ea;margin-right:6px;white-space:nowrap}
+.badge.p{background:#fdf4e8;color:var(--gold-d);border-color:#f0dcbb}
+.badge.q{background:#eef7f6;color:var(--teal-d);border-color:#cfe7e5}
+.badge.w{background:var(--warn-bg);color:var(--warn);border-color:#f0d5cd}
+.badge.n{background:#f6f8f9;color:var(--muted);border-color:#e3eaec}
+
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.pill{
+  font:inherit;font-size:12.5px;padding:5px 13px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.16s;
+}
+.pill:hover{border-color:var(--teal);color:var(--teal-d)}
+.pill.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
+
+.kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
+.kpi .v{font-size:19px;font-weight:600;color:var(--teal-d);line-height:1.3}
+.kpi .v u{text-decoration:none;font-size:12px;font-weight:500;color:var(--muted);margin-left:3px}
+.kpi.g .v{color:var(--gold-d)}
+.kpi.b .v{color:var(--blue)}
+.kpi.w .v{color:var(--warn)}
+
+table.tb{width:100%;border-collapse:collapse;font-size:13px}
+table.tb th,table.tb td{border-bottom:1px solid var(--line2);padding:7px 9px;text-align:left}
+table.tb th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fafdfd;letter-spacing:.03em}
+table.tb td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.tb tr.on td{background:#eef8f6}
+table.tb tr:hover td{background:#f6fbfb}
+
+.canvasbox{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px 8px;box-shadow:var(--sh)}
+.canvasbox canvas{display:block;width:100%}
+.cvtop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.cvtop .ct{font-size:13px;font-weight:600;color:var(--teal-d)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.legend i.ln{height:3px;width:16px;border-radius:2px;vertical-align:3px}
+
+.note{
+  font-size:12.5px;color:var(--muted);background:#fafdfd;border:1px dashed var(--line);
+  border-radius:9px;padding:9px 12px;line-height:1.75;
+}
+.note.w{background:var(--warn-bg);border-color:#eed8d1;color:#8d4229}
+.hint{font-size:12px;color:var(--teal-d);background:#eef8f6;border-radius:8px;padding:7px 11px;display:inline-block}
+
+.formula{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;background:#0b2e36;
+  color:#cdeee9;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.75;overflow:auto;white-space:pre}
+.formula .c{color:#7fd8c9}
+
+.navbar{
+  position:fixed;left:0;right:0;bottom:0;height:76px;z-index:40;
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);
+}
+.navbar button.nb{
+  font:inherit;font-size:19px;line-height:1;width:40px;height:40px;border-radius:50%;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s;
+}
+.navbar button.nb:hover{border-color:var(--teal);color:var(--teal-d);background:#f4fbfa}
+#dots{display:flex;gap:7px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:#cfe4e4;border:0;padding:0;cursor:pointer;transition:.2s}
+.dot:hover{background:var(--cyan)}
+.dot.on{background:var(--teal-d);width:24px;border-radius:5px}
+.pageind{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+.pageind b{color:var(--teal-d);font-size:14px}
+.progwrap{position:fixed;left:0;right:0;top:56px;height:2px;background:transparent;z-index:41}
+#prog{height:2px;background:linear-gradient(90deg,var(--teal),var(--cyan));width:0;transition:width .45s ease}
+
+body.reduce .pulse,body.reduce .flowdot,body.reduce .blink{animation:none !important}
+body.reduce .wrap>.stg{transition:none}
+body.reduce .wrap>.stg{opacity:1;transform:none}
+body.reduce .scene{transition:none}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.pulse{animation:pulse 2.2s ease-in-out infinite}
+@keyframes flow{0%{stroke-dashoffset:0}100%{stroke-dashoffset:-26}}
+.flowdot{animation:flow 1.5s linear infinite}
+
+.ctl{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:2px 0 6px}
+.ctl .grp{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--ink2)}
+.ctl .grp b{font-weight:600;color:var(--teal-d);min-width:58px}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:150px;height:4px;border-radius:3px;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+  background:#fff;border:2.5px solid var(--teal-d);box-shadow:0 1px 4px rgba(11,46,54,.25);cursor:grab}
+.ctl input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#fff;
+  border:2.5px solid var(--teal-d);cursor:grab}
+.ctl .val{font-variant-numeric:tabular-nums;font-weight:600;color:var(--warn);min-width:64px;font-size:13px}
+.verdict{display:inline-block;font-size:12.5px;font-weight:600;padding:4px 13px;border-radius:999px;margin-left:8px}
+.verdict.ok{background:#e6f6f0;color:#0b6e68;border:1px solid #bfe6da}
+.verdict.no{background:var(--warn-bg);color:var(--warn);border:1px solid #f0d5cd}
+.scene .cvtop .tt2{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 2026 MCM E · 被动式太阳能遮阳</div>
+  <div class="scene-title" id="scTitle"></div>
+  <div class="tools"><button class="tbtn on" id="btnFx">动效 开</button><button class="tbtn" id="btnReplay">重播</button></div>
+  <div class="splitnav"><a href="#" id="lnkHome">全局</a><a href="#" id="lnkQ2">问题二</a></div>
+</div>
+<div class="progwrap"><div id="prog"></div></div>
+<div id="stage">
+<section class="scene" data-title="第一幕 · 挑檐遮阳判据">
+<div class="wrap">
+  <div class="kicker">Q2 · 问题二</div>
+  <h1>一块水平挑檐，如何夏挡冬进<small>判据：太阳高度角 α 与挑檐仰角 β = atan(D/H) 的关系——α + β > 90° 被挡，α + β < 90° 进</small></h1>
+  <div class="stg grid2">
+    <div class="card"><h3>几何判据</h3>
+      <div class="formula">临界射线：过挑檐前缘 → 窗底
+tan(αc) = H_win / D = 1 / (D/H)
+<span class="c">// α > αc → 光线被挑檐截断（挡）</span>
+<span class="c">// α < αc → 光线钻过挑檐进窗（进）</span></div>
+      <p> equivalently：<b>α + β &gt; 90° 挡，α + β &lt; 90° 进</b>（β = atan(D/H)）。</p></div>
+    <div class="card"><h3>可行域</h3>
+      <div class="formula">tan(α冬) < D/H < tan(α夏)
+<span class="c">// 下界：冬至阳光要能进窗</span>
+<span class="c">// 上界：夏至阳光要被挡住</span></div>
+      <p>Sungrove：tan(36.05°)=0.726 < D/H < tan(82.95°)=8.14 → 取 <b>1.00</b>；Borealis：tan(11.55°)=0.204 < D/H < tan(58.45°)=1.63 → 取 <b>0.35</b>。</p></div>
+  </div>
+  <div class="stg"><div class="note" id="critNote"></div></div>
+</div>
+</section>
+<section class="scene" data-title="第二幕 · 剖面几何实验台（拖滑块玩）">
+<div class="wrap">
+  <div class="kicker">OVERHANG LAB · 实验台</div>
+  <h1>拖 D/H 和日期，亲眼看光线进不进窗<small>切换学校 → 拖 D/H → 拖日期，红色=被挡、绿色=入射</small></h1>
+  <div class="stg">
+    <div class="canvasbox">
+      <div class="cvtop"><div class="ct">剖面几何 · 南向窗与挑檐</div>
+        <div class="legend"><span><i style="background:#e0a04a"></i>太阳光线</span><span><i style="background:#12a594"></i>窗</span><span><i style="background:#8a6313"></i>挑檐</span></div>
+      </div>
+      <canvas id="cvSection" height="400"></canvas>
+      <div class="ctl">
+        <div class="grp"><b>学校</b>
+          <span class="pills" style="margin:0">
+            <button class="pill on" id="pillSG" data-k="sg">Sungrove</button>
+            <button class="pill" id="pillBO" data-k="bo">Borealis</button>
+          </span>
+        </div>
+        <div class="grp"><b>D/H</b><input type="range" id="dhSl2" min="0" max="1.6" step="0.05" value="1.00"><span class="val" id="dhV2">1.00</span></div>
+        <div class="grp"><b>日期</b><input type="range" id="daySl" min="1" max="365" step="1" value="172"><span class="val" id="dayV">6/21 夏至</span></div>
+        <span class="verdict ok" id="verdict">入射 ☀</span>
+      </div></div>
+    </div>
+  </div>
+  <div class="stg"><div class="note" id="secNote"></div></div>
+</div>
+</section>
+<section class="scene" data-title="第三幕 · 两校方案与几何校验">
+<div class="wrap">
+  <div class="kicker">SOLUTIONS · 方案校验</div>
+  <h1>两个方案，双双通过可行域<small>Sungrove 深挑檐克夏、Borealis 浅挑檐保冬</small></h1>
+  <div class="stg grid2" id="solCards"></div>
+  <div class="stg grid4" id="solKPI"></div>
+  <div class="stg"><div class="quote"><b>为什么不能互换：</b>把 Sungrove 的 D/H=1.00 搬到 Borealis——冬至 α=11.55°，αc=atan(1/1.00)=45°，11.55 < 45 本该能进？再验可行域：tan(11.55°)=0.204 < 1.00 < tan(58.45°)=1.63 ✓ 竟也成立？但能量上：Borealis 冬需得热，深挑檐把已很弱的冬日阳光再挡掉一部分，年供暖能耗反升——<b>可行域只是几何约束，最优解还要能耗目标说话</b>。</div></div>
+</div>
+</section>
+</div>
+<div class="navbar">
+  <button class="nb" id="btnPrev" title="上一幕">‹</button>
+  <div id="dots"><button class="dot" data-i="0"></button><button class="dot" data-i="1"></button><button class="dot" data-i="2"></button></div>
+  <button class="nb" id="btnNext" title="下一幕">›</button>
+  <div class="pageind"><b id="pgNow">1</b> / <span id="pgAll">3</span></div>
+</div>
+<script id="DATA" type="application/json">{"schools":[{"k":"sg","name":"Sungrove","lat":30.5,"altSummer":82.95,"altWinter":36.05,"climate":"炎热湿润 · 制冷主导","dh":1,"beta":45,"wwr":0.3,"mass":200,"e":75.2,"eBase":136.5,"lcc":262,"lccBase":476,"col":"#12a594"},{"k":"bo","name":"Borealis","lat":55,"altSummer":58.45,"altWinter":11.55,"climate":"寒冷 · 供暖主导","dh":0.35,"beta":19.3,"wwr":0.45,"mass":300,"e":107.7,"eBase":183.5,"lcc":376,"lccBase":640,"col":"#146c87"}],"massDecay":[{"mm":100,"att":44},{"mm":200,"att":20},{"mm":300,"att":9}]}</script>
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s);};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
+var D=JSON.parse($('#DATA').textContent);
+
+function animDraw(cv,drawFn,dur){
+  var start=performance.now();
+  function frame(t){
+    var p=Math.min(1,(t-start)/dur);
+    var eased=1-Math.pow(1-p,3);
+    drawFn(eased);
+    if(p<1) requestAnimationFrame(frame);
+  }
+  if(document.body.classList.contains('reduce')) drawFn(1);
+  else requestAnimationFrame(frame);
+}
+function plot(cv,cfg){
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  var w=Math.max(240,cv.clientWidth||520), h=cfg.h||220;
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  cv.style.height=h+'px';
+  var g=cv.getContext('2d');
+  g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  var L=cfg.L||44, R=cfg.R||(cfg.y2?54:16), T=cfg.T||18, B=cfg.B||26;
+  var PW=w-L-R, PH=h-T-B, n=cfg.n;
+  var ymin=cfg.yMin, ymax=cfg.yMax;
+  function X(i){ return L+PW*(n<=1?0:i/(n-1)); }
+  function Y(v){ return T+PH*(1-(v-ymin)/(ymax-ymin)); }
+  var Y2=null;
+  if(cfg.y2){ Y2=function(v){ return T+PH*(1-(v-cfg.y2.min)/(cfg.y2.max-cfg.y2.min)); }; }
+  var progress=cfg.progress||1;
+  if(cfg.band){
+    g.fillStyle=cfg.band.c;
+    g.fillRect(L,Y(cfg.band.hi),PW,Math.max(0,Y(cfg.band.lo)-Y(cfg.band.hi)));
+  }
+  g.font='11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+  var k;
+  for(k=0;k<=4;k++){
+    var v=ymin+(ymax-ymin)*k/4, yy=Y(v);
+    g.strokeStyle='#eaf4f4'; g.lineWidth=1;
+    g.beginPath(); g.moveTo(L,yy+.5); g.lineTo(L+PW,yy+.5); g.stroke();
+    g.fillStyle='#57727c'; g.textAlign='right'; g.textBaseline='middle';
+    g.fillText(fmt(v,cfg.yFmt),L-7,yy);
+  }
+  if(cfg.hlines) cfg.hlines.forEach(function(hl){
+    var yy=Y(hl.v);
+    g.save(); g.setLineDash([5,4]); g.strokeStyle=hl.c||'#b8543a'; g.lineWidth=hl.w||1.3;
+    g.beginPath(); g.moveTo(L,yy); g.lineTo(L+PW,yy); g.stroke(); g.restore();
+    if(hl.label){
+      g.font='600 11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+      g.textAlign='left'; g.textBaseline='alphabetic';
+      var mt=g.measureText?g.measureText(hl.label):null;
+      var tw=(mt&&mt.width)?mt.width:hl.label.length*12;
+      g.fillStyle='rgba(255,255,255,.95)';
+      g.fillRect(L+3,yy-19,tw+12,16);
+      g.strokeStyle='rgba(217,233,233,.95)'; g.lineWidth=1;
+      g.strokeRect(L+3.5,yy-18.5,tw+11,15);
+      g.fillStyle=hl.c||'#b8543a';
+      g.fillText(hl.label,L+9,yy-7);
+    }
+  });
+  if(cfg.xTicks) cfg.xTicks.forEach(function(t){
+    var xx=X(t.i);
+    g.strokeStyle='#f2f9f9'; g.beginPath(); g.moveTo(xx,T); g.lineTo(xx,T+PH); g.stroke();
+    g.fillStyle='#8aa3aa'; g.textAlign='center'; g.textBaseline='alphabetic';
+    g.fillText(t.t,xx,T+PH+16);
+  });
+  (cfg.series||[]).forEach(function(s){
+    var drawN=Math.max(1,Math.ceil(s.d.length*progress));
+    var yy=s.ax==='y2'?Y2:Y, pv=null;
+    g.beginPath();
+    for(var i=0;i<drawN;i++){
+      var px=X(i),py=yy(s.d[i]);
+      if(!i) g.moveTo(px,py);
+      else if(s.step){ g.lineTo(px,pv); g.lineTo(px,py); }
+      else g.lineTo(px,py);
+      pv=py;
+    }
+    if(s.fill){
+      g.save(); g.lineTo(X(drawN-1),T+PH); g.lineTo(X(0),T+PH); g.closePath();
+      g.fillStyle=s.fill; g.fill(); g.restore();
+    }
+    g.strokeStyle=s.c; g.lineWidth=s.w||1.8;
+    if(s.dash) g.setLineDash(s.dash); else g.setLineDash([]);
+    g.lineJoin='round'; g.stroke(); g.setLineDash([]);
+  });
+  if(cfg.tags) cfg.tags.forEach(function(t){
+    note(g,t.text,X(t.i),Y(t.v),
+         {right:L+PW,left:L+2,top:T+2,line:t.line,tc:t.tc,up:t.up});
+  });
+  g.strokeStyle='#d9e9e9'; g.lineWidth=1;
+  g.beginPath(); g.moveTo(L,T); g.lineTo(L,T+PH); g.lineTo(L+PW,T+PH); g.stroke();
+  function fmt(v,f){
+    if(f==='pct') return (v*100).toFixed(0)+'%';
+    if(f==='x') return v.toFixed(2);
+    if(f==='k') return v>=1000?(v/1000).toFixed(1)+'k':v.toFixed(0);
+    if(typeof f==='number') return v.toFixed(f);
+    return String(Math.round(v));
+  }
+  return {X:X,Y:Y,PW:PW,PH:PH,L:L,T:T,B:B,w:w,h:h,g:g};
+}
+function note(g,text,px,py,o){
+  o=o||{};
+  var dy=o.up===undefined?24:o.up, dx=o.dx===undefined?8:o.dx;
+  g.font='600 12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+  var mt=g.measureText?g.measureText(text):null;
+  var tw=(mt&&mt.width)?mt.width:text.length*12;
+  var x=px+dx, y=py-dy;
+  if(o.right!==undefined && x+tw+14>o.right && o.left!==undefined) x=px-dx-tw-12;
+  if(o.left!==undefined && x<o.left) x=o.left;
+  if(o.top!==undefined && y<o.top) y=py+12;
+  g.fillStyle='rgba(255,255,255,.96)'; g.fillRect(x,y,tw+12,18);
+  g.strokeStyle=o.line||'#cfe4e4'; g.lineWidth=1; g.strokeRect(x+.5,y+.5,tw+11,17);
+  g.fillStyle=o.tc||'#0b6e68'; g.textAlign='left'; g.textBaseline='middle';
+  g.fillText(text,x+6,y+9);
+}
+function kpi(v,k,cls){ return '<div class="kpi '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>'; }
+/* 太阳几何：赤纬 δ(日角 n)，高度角 α = asin(sinφ·sinδ + cosφ·cosδ·cosω) */
+function declin(dayN){ return 23.45*Math.PI/180*Math.sin(2*Math.PI*(284+dayN)/365); }
+function altAt(lat,dayN,omega){
+  var d=declin(dayN), p=lat*Math.PI/180;
+  return Math.asin(Math.sin(p)*Math.sin(d)+Math.cos(p)*Math.cos(d)*Math.cos(omega))/Math.PI*180;
+}
+
+/* 剖面几何实验台 */
+var SEC={school:'sg',dh:1.00,day:172};
+var DAYNAME={1:'1/1',80:'3/21',172:'6/21 夏至',266:'9/23',355:'12/21 冬至'};
+function dayLabel(d){
+  if(d===172) return '6/21 夏至';
+  if(d===355) return '12/21 冬至';
+  if(d===80||d===81) return '3/21 春分';
+  if(d===266) return '9/23 秋分';
+  var m=Math.min(12,1+Math.floor((d-1)/30.4));
+  var dd=Math.max(1,Math.round(d-(m-1)*30.4));
+  return m+'/'+dd;
+}
+function drawSection(cv,dh,day,lat){
+  var g=cv.getContext('2d');
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  var w=Math.max(300,cv.clientWidth||560), h=400;
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); cv.style.height=h+'px';
+  g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  /* 世界坐标：窗底 0.6m，窗顶 2.1m，墙高 3.2m；比例 s px/m */
+  var s=Math.min((w-150)/3.4,(h-70)/4.6);
+  var xw=w*0.30, gy=h-46;           /* 墙根 x、地面 y */
+  function X(m){ return xw+m*s; }
+  function Y(m){ return gy-m*s; }
+  var alpha=altAt(lat,day,0);
+  var D=dh*1.5;                      /* 挑檐深度（窗高 1.5m） */
+  var alphaC=Math.atan(1.5/D)*180/Math.PI;
+  var beta=Math.atan(dh)*180/Math.PI;
+  var blocked=alpha>alphaC;
+  /* 天空（夏暖冬冷色调） */
+  var sky=g.createLinearGradient(0,0,0,gy);
+  if(alpha>60){ sky.addColorStop(0,'#fdf3e0'); sky.addColorStop(1,'#fbe8c8'); }
+  else if(alpha<20){ sky.addColorStop(0,'#e8eef4'); sky.addColorStop(1,'#dce6ee'); }
+  else { sky.addColorStop(0,'#eef6f5'); sky.addColorStop(1,'#e2eff0'); }
+  g.fillStyle=sky; g.fillRect(0,0,w,gy);
+  /* 太阳（右上，位置随 α） */
+  var sunR=16, sunD=Math.min(w,h)*0.42;
+  var sx=xw+sunD*Math.cos(alpha*Math.PI/180), sy=gy-sunD*Math.sin(alpha*Math.PI/180);
+  if(sx>w-20){ sx=w-20; }
+  var sg2=g.createRadialGradient(sx,sy,2,sx,sy,sunR*2.2);
+  sg2.addColorStop(0,'rgba(224,160,74,.9)'); sg2.addColorStop(1,'rgba(224,160,74,0)');
+  g.fillStyle=sg2; g.beginPath(); g.arc(sx,sy,sunR*2.2,0,Math.PI*2); g.fill();
+  g.fillStyle='#e0a04a'; g.beginPath(); g.arc(sx,sy,sunR,0,Math.PI*2); g.fill();
+  g.fillStyle='#fff'; g.beginPath(); g.arc(sx,sy,sunR*0.55,0,Math.PI*2); g.fill();
+  g.fillStyle='#8a6313'; g.font='600 12px "PingFang SC",system-ui,sans-serif';
+  g.textAlign='center'; g.fillText('α='+alpha.toFixed(1)+'°',sx,sy+sunR+16);
+  /* 地面 */
+  g.fillStyle='#e7efec'; g.fillRect(0,gy,w,h-gy);
+  g.strokeStyle='#9db5b0'; g.lineWidth=1.5;
+  g.beginPath(); g.moveTo(0,gy); g.lineTo(w,gy); g.stroke();
+  /* 墙 */
+  g.fillStyle='#f4efe7'; g.fillRect(X(-0.24),Y(3.2),0.24*s,3.2*s);
+  g.strokeStyle='#c9b9a3'; g.lineWidth=1.2;
+  g.strokeRect(X(-0.24),Y(3.2),0.24*s,3.2*s);
+  /* 窗（玻璃） */
+  var winTop=2.1, winBot=0.6;
+  var glass=g.createLinearGradient(X(0),Y(winTop),X(0),Y(winBot));
+  glass.addColorStop(0,'rgba(30,159,196,.30)'); glass.addColorStop(1,'rgba(18,165,148,.42)');
+  g.fillStyle=glass; g.fillRect(X(0),Y(winTop),0.1*s,(winTop-winBot)*s);
+  g.strokeStyle='#0b6e68'; g.lineWidth=1.6; g.strokeRect(X(0),Y(winTop),0.1*s,(winTop-winBot)*s);
+  /* 挑檐（窗顶伸出 D） */
+  var eh=0.09;
+  g.fillStyle='#8a6313';
+  g.beginPath(); g.moveTo(X(0),Y(winTop)); g.lineTo(X(D),Y(winTop));
+  g.lineTo(X(D),Y(winTop+eh)); g.lineTo(X(0),Y(winTop+eh)); g.closePath(); g.fill();
+  g.strokeStyle='#6b4c0e'; g.lineWidth=1; g.stroke();
+  /* 挑檐前缘标记 + D 标注 */
+  g.save(); g.setLineDash([3,3]); g.strokeStyle='#8a6313'; g.lineWidth=1;
+  g.beginPath(); g.moveTo(X(D),Y(winTop)); g.lineTo(X(D),gy); g.stroke(); g.restore();
+  g.fillStyle='#8a6313'; g.font='11px system-ui,sans-serif'; g.textAlign='center';
+  g.fillText('D='+D.toFixed(2)+'m',X(D/2),Y(winTop+eh)-6);
+  /* 窗高标注 H */
+  g.save(); g.setLineDash([3,3]); g.strokeStyle='#b9c6c9';
+  g.beginPath(); g.moveTo(X(-0.5),Y(winBot)); g.lineTo(X(0),Y(winBot)); g.stroke(); g.restore();
+  g.fillStyle='#57727c'; g.font='11px system-ui,sans-serif'; g.textAlign='right';
+  g.fillText('H=1.5m',X(-0.06),Y((winTop+winBot)/2)+4);
+  /* 光线（3 条平行） */
+  var rayDx=Math.cos(alpha*Math.PI/180), rayDy=Math.sin(alpha*Math.PI/180);
+  var len=Math.min(w,h)*0.75;
+  [-0.55,0,0.55].forEach(function(off){
+    /* 光线起点（沿垂直于光线方向偏移） */
+    var px=sx-rayDx*len+(-rayDy)*off*0.34, py=sy-rayDy*len+rayDx*off*0.34;
+    /* 与挑檐前缘竖线 x=X(D) 的交点 */
+    var tHit=((X(D))-px)/rayDx;
+    var hitY=py+rayDy*tHit;
+    var hitTop=Y(winTop);
+    var isHit=(tHit>0)&&(hitY<hitTop)&&(hitY>Y(winTop+1.2));
+    g.strokeStyle=isHit?'#b8543a':'#e0a04a'; g.lineWidth=isHit?1.8:2.2;
+    if(isHit) g.setLineDash([]);
+    g.beginPath(); g.moveTo(px,py);
+    if(isHit){ g.lineTo(X(D),hitY); }
+    else { g.lineTo(px+rayDx*len,py+rayDy*len); }
+    g.stroke(); g.setLineDash([]);
+    /* 箭头 */
+    var ex=isHit?X(D):px+rayDx*len, ey=isHit?hitY:py+rayDy*len;
+    g.save(); g.translate(ex,ey); g.rotate(-alpha*Math.PI/180);
+    g.fillStyle=isHit?'#b8543a':'#e0a04a';
+    g.beginPath(); g.moveTo(0,0); g.lineTo(-9,4); g.lineTo(-9,-4); g.closePath(); g.fill();
+    g.restore();
+  });
+  /* 进窗时画窗内地面光斑 */
+  if(!blocked){
+    var spotW=(1.5/Math.tan(alpha*Math.PI/180))*s*0.5;
+    var lg=g.createLinearGradient(X(0),gy-30,X(0),gy);
+    lg.addColorStop(0,'rgba(224,160,74,.42)'); lg.addColorStop(1,'rgba(224,160,74,.06)');
+    g.fillStyle=lg;
+    g.beginPath(); g.moveTo(X(0),gy); g.lineTo(X(-Math.max(0.4,spotW/s)),gy-26);
+    g.lineTo(X(0.1),gy-26); g.lineTo(X(0.1),gy); g.closePath(); g.fill();
+    g.fillStyle='#8a6313'; g.font='600 11px system-ui,sans-serif'; g.textAlign='center';
+    g.fillText('地面光斑',X(-0.5),gy-30);
+  }
+  /* β 标注：窗底 → 挑檐前缘 的仰角虚线 */
+  g.save(); g.setLineDash([4,4]); g.strokeStyle='#146c87'; g.lineWidth=1.2;
+  g.beginPath(); g.moveTo(X(0),Y(winBot)); g.lineTo(X(D),Y(winTop)); g.stroke(); g.restore();
+  g.fillStyle='#146c87'; g.font='600 11px system-ui,sans-serif'; g.textAlign='left';
+  g.fillText('β='+beta.toFixed(1)+'°',X(D*0.5)+4,Y((winBot+winTop)/2)-6);
+  /* 参数标签 */
+  g.fillStyle='#0b2e36'; g.font='600 12px "PingFang SC",system-ui,sans-serif'; g.textAlign='left';
+  g.fillText('D/H = '+dh.toFixed(2)+'   β = '+beta.toFixed(1)+'°',14,22);
+  g.fillStyle='#57727c'; g.font='11.5px system-ui,sans-serif';
+  g.fillText('临界角 αc = '+alphaC.toFixed(1)+'°   α = '+alpha.toFixed(1)+'°',14,40);
+  return {alpha:alpha,beta:beta,alphaC:alphaC,blocked:blocked};
+}
+function initS1(){
+  var c=Math.atan(1/1.5)*180/Math.PI;
+  $('#critNote').innerHTML='<span class="badge">判据解读</span>临界射线连接<b>挑檐前缘</b>与<b>窗底</b>：它与竖直方向夹角的正切 = D/H。太阳高度角 α 大于这个临界角 → 高角度阳光（夏天）被挑檐截断；小于它 → 低角度阳光（冬天）钻进窗。Sungrove 夏至 α=82.95°、D/H=1.00 时 αc='+c.toFixed(1)+'°，82.95 > '+c.toFixed(1)+' → <b class="hl">挡</b>；冬至 α=36.05° < '+c.toFixed(1)+' → <b class="hl-t">进</b>。';
+}
+function initS2(){
+  var dhr=$('#dhSl2'), dayr=$('#daySl');
+  var pills=$$('.pill');
+  function render(){
+    var school=D.schools.filter(function(s){return s.k===SEC.school;})[0];
+    var r=drawSection($('#cvSection'),SEC.dh,SEC.day,school.lat);
+    $('#dhV2').textContent=SEC.dh.toFixed(2);
+    $('#dayV').textContent=dayLabel(SEC.day);
+    var vd=$('#verdict');
+    if(r.blocked){ vd.textContent='被挡 ⛏'; vd.className='verdict no'; }
+    else { vd.textContent='入射 ☀'; vd.className='verdict ok'; }
+    $('#secNote').innerHTML='<span class="badge">'+school.name+' · '+dayLabel(SEC.day)+'</span>'+
+      'D/H='+SEC.dh.toFixed(2)+'（β='+r.beta.toFixed(1)+'°），正午太阳高度角 α='+r.alpha.toFixed(1)+'°，临界角 αc='+r.alphaC.toFixed(1)+'°。'+
+      (r.blocked
+        ? 'α > αc，<b class="hl">光线被挑檐截断</b>——夏天的高角度阳光被挡在窗外，室内得热大减。'
+        : 'α < αc，<b class="hl-t">光线钻过挑檐照进窗户</b>——冬天的低角度阳光直达窗内，地面出现光斑。')+
+      ' 拖 D/H 滑块把挑檐加深，或拖日期滑块从夏至滑到冬至，看判定翻转。';
+  }
+  pills.forEach(function(p){
+    p.addEventListener('click',function(){
+      pills.forEach(function(q){q.classList.remove('on');});
+      p.classList.add('on');
+      SEC.school=p.dataset.k;
+      var school=D.schools.filter(function(s){return s.k===SEC.school;})[0];
+      SEC.dh=school.dh; dhr.value=school.dh;
+      SEC.day=school.k==='sg'?172:355;
+      dayr.value=school.day||SEC.day;
+      render();
+    });
+  });
+  dhr.addEventListener('input',function(){ SEC.dh=parseFloat(dhr.value); render(); });
+  dayr.addEventListener('input',function(){ SEC.day=parseInt(dayr.value,10); render(); });
+  /* 初始：Sungrove 夏至 */
+  render();
+}
+function initS3(){
+  var sols=D.schools.map(function(s){
+    var lo=Math.tan(s.altWinter*Math.PI/180), hi=Math.tan(s.altSummer*Math.PI/180);
+    var pass=(s.dh>lo&&s.dh<hi);
+    var beta=Math.atan(s.dh)*180/Math.PI;
+    var aCS=Math.atan(1/s.dh)*180/Math.PI;
+    return '<div class="card">'+
+      '<h3><span class="badge q">'+s.name+'</span>D/H = '+s.dh.toFixed(2)+' <span class="verdict '+(pass?'ok':'no')+'" style="margin-left:6px">'+(pass?'几何校验 PASS':'FAIL')+'</span></h3>'+
+      '<p><b>可行域：</b>tan('+s.altWinter.toFixed(1)+'°)='+lo.toFixed(3)+' &lt; '+s.dh.toFixed(2)+' &lt; tan('+s.altSummer.toFixed(1)+'°)='+hi.toFixed(2)+'</p>'+
+      '<p><b>临界角 αc：</b>'+aCS.toFixed(1)+'° —— 夏至 '+s.altSummer.toFixed(1)+'° '+(s.altSummer>aCS?'<b class="hl">挡（85%）</b>':'进')+'，冬至 '+s.altWinter.toFixed(1)+'° '+(s.altWinter<aCS?'<b class="hl-t">进（保留99%）</b>':'挡')+'</p>'+
+      '<p><b>配套：</b>WWR '+s.wwr.toFixed(2)+' · 热惰性 '+s.mass+'mm · 年能耗 '+s.e.toFixed(1)+' kWh/m²</p>'+
+      '</div>';
+  }).join('');
+  $('#solCards').innerHTML=sols;
+  $('#solKPI').innerHTML=
+    kpi('82.95° / 36.05°','Sungrove 夏/冬至高度角','')+
+    kpi('58.45° / 11.55°','Borealis 夏/冬至高度角','b')+
+    kpi('45° / 19.3°','两校挑檐仰角 β','g')+
+    kpi('2 / 2','可行域校验通过','g');
+}
+
+/* ---- 幕切换框架 ---- */
+var SCENES=$$('.scene'), N=SCENES.length, cur=-1, TOKEN=0;
+var st={last:0,armed:false,fired:0};
+var H=[function(){ initS1(); ensureScene(0); },function(){ initS2(); ensureScene(1); },function(){ initS3(); ensureScene(2); }];
+var R={cvSection:function(cv){ drawSection(cv, SEC.dh, SEC.day, D.schools.filter(function(s){return s.k===SEC.school;})[0].lat); }};
+function ensure(id){
+  var cv=document.getElementById(id);
+  if(!cv||cv.dataset.done==='1') return;
+  if(!R[id]) return;
+  cv.dataset.done='1'; R[id](cv);
+}
+function ensureScene(i){
+  var sc=SCENES[i];
+  $$('canvas',sc).forEach(function(cv){ ensure(cv.id); });
+}
+function resetScene(sc){
+  $$('canvas',sc).forEach(function(cv){ cv.removeAttribute('data-done'); });
+  $$('.wrap > *',sc).forEach(function(b){ b.classList.remove('stg','in'); });
+}
+function goTo(i,silent){
+  i=Math.max(0,Math.min(N-1,i));
+  if(i===cur) return;
+  if(cur>=0) SCENES[cur].classList.remove('active');
+  cur=i; TOKEN++;
+  var sc=SCENES[i];
+  resetScene(sc);
+  sc.scrollTop=0;
+  sc.classList.add('active');
+  $('#scTitle').textContent=sc.dataset.title||'';
+  $$('#dots .dot').forEach(function(d,k){ d.classList.toggle('on',k===i); });
+  $('#pgNow').textContent=i+1;
+  $('#prog').style.width=(N<=1?100:(i/(N-1))*100)+'%';
+  st.armed=false;
+  if(H[i]) H[i]();
+}
+function setReduce(v){
+  document.body.classList.toggle('reduce',v);
+  var b=$('#btnFx'); b.classList.toggle('on',!v); b.textContent=v?'动效 关':'动效 开';
+  $$('.wrap > *').forEach(function(e){ if(v) e.classList.remove('stg'); });
+}
+function init(){
+  var dots='';
+  for(var i=0;i<N;i++) dots+='<button class="dot" data-i="'+i+'" title="第 '+(i+1)+' 幕"></button>';
+  $('#dots').innerHTML=dots;
+  $('#pgAll').textContent=N;
+  $('#dots').addEventListener('click',function(e){
+    var t=e.target.closest?e.target.closest('.dot'):null; if(t) goTo(+t.dataset.i);
+  });
+  $('#btnNext').onclick=function(){ goTo(cur+1); };
+  $('#btnPrev').onclick=function(){ goTo(cur-1); };
+  $('#btnReplay').onclick=function(){ resetScene(SCENES[cur]); ensureScene(cur); };
+  $('#btnFx').onclick=function(){ setReduce(!document.body.classList.contains('reduce')); };
+  var lh=$('#lnkHome'); if(lh) lh.onclick=function(e){e.preventDefault();goTo(0);};
+  var lq=$('#lnkQ2'); if(lq) lq.onclick=function(e){e.preventDefault();goTo(1);};
+  document.addEventListener('keydown',function(e){
+    var tag=(e.target.tagName||'').toLowerCase();
+    if(tag==='input'||tag==='textarea'||tag==='select') return;
+    var k=e.key;
+    if(k==='ArrowRight'||k==='PageDown'){ e.preventDefault(); goTo(cur+1); }
+    else if(k==='ArrowLeft'||k==='PageUp'){ e.preventDefault(); goTo(cur-1); }
+    else if(k===' '){ e.preventDefault(); goTo(cur+1); }
+    else if(k==='Home'){ e.preventDefault(); goTo(0); }
+    else if(k==='End'){ e.preventDefault(); goTo(N-1); }
+    else if(k==='r'||k==='R'){ $('#btnReplay').click(); }
+    else if(k>='1'&&k<='9'&&+k<=N){ e.preventDefault(); goTo(+k-1); }
+  });
+  window.addEventListener('wheel',function(e){
+    var sc=SCENES[cur]; if(!sc) return;
+    var max=sc.scrollHeight-sc.clientHeight;
+    var atTop=sc.scrollTop<=1, atBot=max<=4||sc.scrollTop>=max-1;
+    var want=e.deltaY>0?1:-1;
+    var edge=(max<=4)||(want>0&&atBot)||(want<0&&atTop);
+    if(!edge){ st.armed=false; st.last=Date.now(); return; }
+    e.preventDefault();
+    var now=Date.now(), dt=now-st.last;
+    if(!st.armed){ st.armed=true; st.last=now; return; }
+    if(dt>280 && now-st.fired>1100 && Math.abs(e.deltaY)>=8){
+      st.fired=now; st.armed=false;
+      goTo(cur+want);
+    }
+    st.last=now;
+  },{passive:false});
+  H.forEach(function(f){ if(f) f(); });
+  setReduce(false); goTo(0);
+}
+window.__deck={goTo:goTo,get cur(){return cur;},R:R,D:D};
+init();
+window.addEventListener('resize',function(){
+  $$('canvas').forEach(function(cv){ cv.removeAttribute('data-done'); });
+  ensureScene(cur);
+});
+
+undefined
+})();
+</script>
+</body>
+</html>
