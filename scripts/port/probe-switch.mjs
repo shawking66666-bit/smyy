@@ -141,7 +141,7 @@ function check(name, ok, detail = '') {
 
 /**
  * 快照：把「当前挂载的容器」与「所有内存里的容器」都量一遍。
- * WORK_HOSTS 是 core 的内部变量（不是 window），拿不到 —— 所以改用
+ * runtime.workHosts 是 core 的内部状态（不是 window），拿不到 —— 所以改用
  * 「切过去之后量到的内容」侧写：字数 / 气泡数 / 折叠条数。
  */
 const SNAP = `(() => {

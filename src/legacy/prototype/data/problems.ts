@@ -1,9 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-/* 静态数据外置（2026-10-27）：以下数据逐字迁自 src/legacy/prototype/core.ts。
-   本文件只放数据，不放逻辑；对外仍由 core.ts import + re-export，
-   现有引用方（PrototypeShell.vue / outsourcedCaseSeeds.ts）不用改。
-   题库 / 我的成果 / 首页样例。注意 CATS、TYPES、YEARS 会被 rebuildTaxonomy() 重新赋值，仍留在 core.ts。 */
+/* 题库 / 我的成果 / 首页样例。CATS、TYPES、YEARS 会被 rebuildTaxonomy() 重新赋值，留在 core.ts。 */
 
 /* ================= 数据 ================= */
 /* 题库：全部为 2026 年真题（2026 高教社杯国赛 A–E + 2026 MCM/ICM A–F） */

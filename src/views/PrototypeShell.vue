@@ -854,7 +854,7 @@ function snapshotWork(rail = false): void {
   saveStage(id, st ? (st.textContent || '').trim() : '')
   /* 步骤条也要一起存（2026-10-12）：它只在 startWork() 里画过一次，刷新后没人补，
      顶上那块就是空的；恢复时得按「他当时停在第几步」画回来，不能一律第 0 步。 */
-  saveStep(id, core.curStep)
+  saveStep(id, core.runtime.curStep)
   /* 右栏闸门区（2026-10-12）：闸门现在只活在右栏，不在对话区快照里 ——
      不单独存的话，刷新 / 切任务回来右栏会空掉，用户以为闸门丢了。 */
   const rg = document.getElementById('rail-gate-list')

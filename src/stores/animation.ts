@@ -449,7 +449,7 @@ export function start(ref: CaseRef): Promise<void> {
  */
 export async function reuse(ref: CaseRef): Promise<boolean> {
   /* 同一道题正在跑（切走又切回来）：面板该原样续着画，不能当成「没有产物」
-     返回 false —— 那会让调用方把 ANIM_REAL_ON 落成假、右栏演示退回空态（2026-10-23） */
+     返回 false —— 那会让调用方把 runtime.animRealOn 落成假、右栏演示退回空态（2026-10-23） */
   if (state.status === 'running') return state.current?.caseId === ref.caseId
   /* 缓存命中：先把档位贴回来，再在后台对一次产物树。
      切走再切回不该重新下载几 MB 的动画文档（每一档都是一个完整 HTML）。 */

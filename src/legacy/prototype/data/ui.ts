@@ -1,9 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-/* 静态数据外置（2026-10-27）：以下数据逐字迁自 src/legacy/prototype/core.ts。
-   本文件只放数据，不放逻辑；对外仍由 core.ts import + re-export，
-   现有引用方（PrototypeShell.vue / outsourcedCaseSeeds.ts）不用改。
-   图标、支撑材料配色、步骤与阶段文案、四问骨架。 */
+/* 图标、支撑材料配色、步骤与阶段文案、四问骨架。 */
 
 /* 封面插画 */
 export let COVER_ICON = {

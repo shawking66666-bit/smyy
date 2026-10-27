@@ -1,9 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-/* 静态数据外置（2026-10-27）：以下数据逐字迁自 src/legacy/prototype/core.ts。
-   本文件只放数据，不放逻辑；对外仍由 core.ts import + re-export，
-   现有引用方（PrototypeShell.vue / outsourcedCaseSeeds.ts）不用改。
-   案例正文与演示数据（p3）。 */
+/* p3 案例正文与演示数据。 */
 
 export let BOOK =[
  {t:'题目重述与信息结构',html:

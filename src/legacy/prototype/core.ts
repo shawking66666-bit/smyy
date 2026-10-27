@@ -31,12 +31,7 @@ import html2pdf from 'html2pdf.js'
    直接报 "With statements cannot be used with the esm output format" 并让 dev server 崩溃。
    改用文件末尾 htmlToDocxBlob()（基于已装的 jszip 生成最小可用 .docx），零新依赖。 */
 
-/* ── 静态数据外置（2026-10-27）────────────────────────────────────────────
-   题库与作品样例（./data/problems）、图标文案与台阶常量（./data/ui）、
-   p1/p3/p5 案例的指导书/代码/成果/演示数据（./data/cases/*）已逐字迁出。
-   本文件保留 import + re-export，外部引用方无需改动。
-   仍留在这里的是运行时会重新赋值 / 追加的绑定：CATS、TYPES、YEARS、*_CUR、
-   ANIM_BANK 等 —— ESM 下 import 方不能给导入的 let 重新赋值。 */
+/* 静态数据在 ./data/*；CATS/TYPES/YEARS 会被重建，留在本文件。 */
 import { PROBLEMS, BASE_PROBLEMS, WORKS, SAMPLES } from './data/problems'
 import {
   COVER_ICON, ICON, SUP_GROUPS, SUP_COLOR, SUP_ICON,
@@ -56,6 +51,12 @@ export {
 export { BOOK, PY_CODE, RUN_OUT, SUPPORT, ALL_ANIMS, ANIM_SHOT }
 export { BOOK_E, PY_CODE_E, RUN_OUT_E, SUPPORT_E, ALL_ANIMS_E, ANIM_SHOT_E }
 export { P1_BOOK, P1_PY_CODE, P1_RUN_OUT, P1_SUPPORT, P1_ANIMS }
+/* DOM 工具与共享状态。 */
+import { $, esc, hl, fmt, toast, toastTimer, autoGrow } from './shared/dom'
+import { state, runtime } from './shared/state'
+
+export { $, esc, hl, fmt, toast, toastTimer, autoGrow }
+export { state, runtime }
 /* ==================================================================
    ⚠⚠ 本文件自 2026-10-19 起是「手工维护的产物」，不要用生成器覆盖它
    ------------------------------------------------------------------
@@ -90,10 +91,7 @@ export { P1_BOOK, P1_PY_CODE, P1_RUN_OUT, P1_SUPPORT, P1_ANIMS }
         引进来做「流程指令 / 题目相关问答 / 无关话题」分流。2026-10-14 起前端不再做
         意图粗筛（方向盘交给智能体，见 stores/analysis.ts 的 askAgent），该模块与 import
         一并删除。
-     其余 161 个函数、全部数据，逐字未改。
-
-   ⚠ 2026-10-27 静态数据外置：题库 / 图标文案 / p1、p3、p5 案例正文与演示数据
-     已逐字迁到 ./data/*，本文件只留 import + re-export；函数逻辑未改。
+     其余函数逐字未改；静态数据在 ./data/*，DOM 工具与状态在 ./shared/*。
 
    为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
    强类型化要么改写全部代码、要么引入 2000 处 any 注解，两者都会让
@@ -104,8 +102,7 @@ export { P1_BOOK, P1_PY_CODE, P1_RUN_OUT, P1_SUPPORT, P1_ANIMS }
      在那之前，它们与 Vue 模板共用同一套 id / class 契约（见 PrototypeShell.vue）。
    ================================================================== */
 
-/* 题库筛选分类：会被 applyCaseLibrary → rebuildTaxonomy() 重新赋值，
-   所以留在 core.ts 而不是 data/problems.ts（ESM 下 import 方不能给导入的 let 赋值）。 */
+/* 会被 rebuildTaxonomy() 重新赋值，故留在 core。 */
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 export let TYPES = ['全部','机理建模','优化决策','数据分析','组合优化','搜索仿真','评价预测'];
 export let YEARS = ['全部','2026'];
@@ -173,32 +170,8 @@ export function applyCaseLibrary(items){
   return true;
 }
 
-/* ================= 工具 ================= */
-export function $(id){return document.getElementById(id)}
-export function esc(s){
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-export function hl(code){
-  return esc(code)
-    .replace(/(#[^\n]*)/g,'<span class="c-com">$1</span>')
-    .replace(/\b(def|return|import|from|for|in|if|else|elif|while|with|as|class|try|except|lambda|print|and|or|not|None|True|False|np|pd|plt)\b/g,'<span class="c-kw">$1</span>')
-    .replace(/('[^']*'|"[^"]*")/g,'<span class="c-str">$1</span>')
-    .replace(/\b(\d+\.?\d*)\b/g,'<span class="c-num">$1</span>');
-}
-export let toastTimer =null;
-export function toast(msg,icon){
-  var t=$('toast');
-  t.innerHTML=(icon||'')+'<span>'+esc(msg)+'</span>';
-  t.classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer=setTimeout(function(){t.classList.remove('on')},2200);
-}
-export function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
-
-
 /* ================= 视图切换 ================= */
-export let state = {view:'home',cat:'全部',type:'全部',year:'全部',detailId:null,detailTab:'guide',
-             workTitle:'',workId:'',drawerOpen:false,drawerType:'',openWork:null,envReady:false};
+
 export let VIEWS = ['home','detail','work','mine'];
 export function go(v){
   if(v==='work'&&!state.workTitle){ toast('先在首页输入题目'); return; }
@@ -553,7 +526,7 @@ export function sendFromHome(){
 
 export function openDetail(id){
   state.detailId=id;
-  ANIM_FULL=true;   /* 详情页看的是平台已完赛案例：5 张演示全部可回看 */
+  runtime.animFull=true;   /* 详情页看的是平台已完赛案例：5 张演示全部可回看 */
   setAnimSet(id);   /* 按题切换演示集：C 题→mod-，E 题→emod- */
   var p=PROBLEMS.filter(function(x){return x.id===id})[0];
   if(!p) return;
@@ -589,9 +562,6 @@ export function setDetailTab(t){
   });
   window.scrollTo({top:0,behavior:'smooth'});
 }
-
-/* 当前激活指导书 —— 进题时由 setAnimSet() 切换；renderDetailPanels 读它而非直接读 BOOK */
-export let BOOK_CUR = BOOK;
 
 /* 详情页「代码」面板这一次渲染出来的文件（{name,text}）。
    为什么留一份：文件正文里全是引号和换行，塞不进 inline onclick ——
@@ -715,7 +685,7 @@ export function renderDetailPanels(p){
   $('panel-guide').innerHTML=
    '<div class="book">'+
      '<div class="toc"><div class="tt">实训指导书目录</div>'+
-       BOOK_CUR.map(function(c,i){
+       runtime.bookCur.map(function(c,i){
          return '<button onclick="jumpBook('+i+')" id="toc-'+i+'">'+(i+1)+'. '+esc(c.t)+'</button>';
        }).join('')+
      '</div>'+
@@ -727,7 +697,7 @@ export function renderDetailPanels(p){
       '<div class="card-b" style="padding:0"><div class="doc">'+
         '<h2>'+esc(p.title)+'</h2>'+
         '<div class="dc">'+esc(p.tag)+' · '+esc(p.cat)+' · 实训指导书 · 全文约 12,000 字 · 建议实训时长 8 课时</div>'+
-        BOOK_CUR.map(function(c,i){return '<div id="sec-'+i+'">'+c.html+'</div>'}).join('')+
+        runtime.bookCur.map(function(c,i){return '<div id="sec-'+i+'">'+c.html+'</div>'}).join('')+
       '</div></div></div>'+
    '</div>';
   /* 动画 */
@@ -986,7 +956,7 @@ export function renderAnimPanel(p){
   var doneN=qs.length;
   var first=qs[0]||null;
   var cur=first?first.k:'0';
-  ANIM_CUR=cur;
+  runtime.animCur=cur;
   var noteTxt = doneN
     ? '本次已生成 <b>'+doneN+' / 5</b> 张：<b>走到哪一步，才生成哪一步的演示</b>，还没走到的步骤不会出现在列表里；已经生成的演示点击列表即可回看。'
     : '演示<b>按流程逐步生成</b>：走到「全局分析」生成<b>演示一</b>，走到「问题一 / 二 / 三 / 四」分别生成<b>演示二～五</b>。当前还没有走到任何一步，列表里暂时是空的。';
@@ -1044,10 +1014,6 @@ export function switchAnim(k){
   });
 }
 
-export let PY_CODE_CUR = PY_CODE;
-
-export let RUN_OUT_CUR = RUN_OUT;
-
 export function renderCodePanel(){
   return '<div class="card" style="margin-bottom:16px"><div class="card-h">'+
       ICON.code+'<h3>建模主程序 main.py</h3><div class="grow"></div>'+
@@ -1059,7 +1025,7 @@ export function renderCodePanel(){
         '<div class="code-top"><span class="f">main.py · Python 3.10</span><div class="grow"></div>'+
           '<button onclick="toast(\'代码已复制到剪贴板\')">复制</button>'+
           '<button onclick="runCode(this)">运行</button></div>'+
-        '<pre class="code">'+hl(PY_CODE_CUR)+'</pre>'+
+        '<pre class="code">'+hl(runtime.pyCodeCur)+'</pre>'+
         '<div class="run-out"><span class="lbl">RUN OUTPUT</span><span id="run-txt">$</span></div>'+
       '</div>'+
     '</div></div>'+
@@ -1075,7 +1041,7 @@ export function runCode(btn){
   var out=$('run-txt'); if(!out) return;
   if(btn) btn.textContent='运行中...';
   out.textContent='$ ';
-  var lines=RUN_OUT_CUR.split('\n'), i=0;
+  var lines=runtime.runOutCur.split('\n'), i=0;
   (function tick(){
     if(i<lines.length){
       out.textContent+=lines[i]+'\n';
@@ -1083,8 +1049,6 @@ export function runCode(btn){
     }else{ if(btn) btn.textContent='运行'; toast('运行完成，结果已同步'); }
   })();
 }
-
-export let SUPPORT_CUR = SUPPORT;
 
 export function supRow(g,f){
   return '<button class="acard" onclick="toast(\''+f[0]+' 下载为演示功能\')">'+
@@ -1095,7 +1059,7 @@ export function supRow(g,f){
 }
 export function supportHTML(){
   return SUP_GROUPS.map(function(g){
-    var list=SUPPORT_CUR[g[0]];
+    var list=runtime.supportCur[g[0]];
     return '<div class="card" style="margin-bottom:14px"><div class="card-h">'+
         SUP_ICON[g[0]].replace(/#fff/g,'#12A594')+'<h3>'+g[1]+'</h3>'+
         '<span class="tag-c" style="font-size:11px">'+list.length+' 项</span><div class="grow"></div>'+
@@ -1172,7 +1136,7 @@ export function P1_paperDeliverHTML(){
 export function dlvNavHTML(cur,setter){
   var sup=(cur!=='paper');
   var meta = sup
-    ? '源代码 '+SUPPORT_CUR.code.length+' 项 · 图片 '+SUPPORT_CUR.image.length+' 项 · 文件 '+SUPPORT_CUR.file.length+' 项'
+    ? '源代码 '+runtime.supportCur.code.length+' 项 · 图片 '+runtime.supportCur.image.length+' 项 · 文件 '+runtime.supportCur.file.length+' 项'
     : '22 页 · 图 15 张 · 表 8 张';
   return '<div class="mini-tabs">'+
     '<button class="mini-tab'+(cur==='paper'?' on':'')+'" onclick="'+setter+'\'paper\')">论文初稿</button>'+
@@ -1250,7 +1214,7 @@ function supportEntries(){
   var entries=[];
   if(state.detailId!=='p1'&&state.detailId!=='p3'&&state.detailId!=='p5') return entries;
   ['code','image','file'].forEach(function(kind){
-    var list=SUPPORT_CUR[kind]||[];
+    var list=runtime.supportCur[kind]||[];
     list.forEach(function(file){entries.push({kind:kind,name:file[0],description:file[1],state:file[2]});});
   });
   return entries;
@@ -1651,14 +1615,6 @@ export function openWorkFromDetail(){
 
 export function AR(type,title,sub,k){ return {type:type,title:title,sub:sub,k:k}; }
 
-/* ---------- 演示按流程逐步生成 ----------
-   走到哪一步，才生成哪一步的演示；未走到的步骤不出现在列表里。
-   ANIM_BANK 记录"已生成"的演示，点击列表即可回看。
-   ---------------------------------------- */
-/* ANIM_FULL = true 表示正在看"平台已完赛案例"（5 张全部可看）；
-   进入工作台后被置 false，此后只有 ANIM_BANK 里登记过的才出现在列表里 */
-export let ANIM_BANK =[], ANIM_CUR='0', ANIM_FULL=true;
-
 /* B 题（无线电干扰源定位 · p2）演示集 —— 与 public/cases/p2/anims/rid-0~4.html 一一对应 */
 export let P2_ANIMS =[
   ['0','全局分析 · 干扰源定位整体框架 / 数据 / 约束 / 四问关系'],
@@ -1676,11 +1632,11 @@ export let P2_SUPPORT = { code: [], image: [], file: [] };
 /* p2 无专属演示截图 → animShotHTML 走 iframe 直挂真实动画文件 */
 export const ANIM_SHOT_P2: Record<string, string> = {};
 export function genAnim(k,title,sub){
-  for(var i=0;i<ANIM_BANK.length;i++){
-    if(ANIM_BANK[i].k===k){ ANIM_CUR=k; return; }
+  for(var i=0;i<runtime.animBank.length;i++){
+    if(runtime.animBank[i].k===k){ runtime.animCur=k; return; }
   }
-  ANIM_BANK.push({k:k,title:title,sub:sub});
-  ANIM_CUR=k;
+  runtime.animBank.push({k:k,title:title,sub:sub});
+  runtime.animCur=k;
   refreshAnimDrawer();          /* 新生成一张：抽屉开着就立刻把这张演示加进列表 */
 }
 /* 抽屉正在看演示时，跟着流程进度刷新列表 */
@@ -1688,7 +1644,7 @@ export function refreshAnimDrawer(){
   if(!state.drawerOpen||state.drawerType!=='animation') return;
   var b=$('drawer-body'); if(!b) return;
   b.innerHTML=artBody('animation');
-  drawerAnim(ANIM_CUR);          /* 重渲染后回到当前这张演示（列表保持展开态） */
+  drawerAnim(runtime.animCur);          /* 重渲染后回到当前这张演示（列表保持展开态） */
 }
 export function regAnims(m){
   /* ~接入改动：真实动画接管期间不登记内置演示（免得真实与内置混在一张列表里）*/
@@ -1700,34 +1656,27 @@ export function regAnims(m){
   }
 }
 
-/* 当前激活演示集 —— 进题时由 setAnimSet() 按题目切换；
-   列表 / 截图 / 文件前缀三元组同源切换，避免 C/E 题演示串扰 */
-export let ANIM_CUR_SET = ALL_ANIMS;
-export let ANIM_SHOT_CUR = ANIM_SHOT;
-export let ANIM_PREFIX_CUR = 'mod-';
-/* 案例静态资源目录名（public/cases/<ANIM_DIR_CUR>/），与 ANIM_PREFIX_CUR 同源切换 */
-export let ANIM_DIR_CUR = 'p3';
 export function setAnimSet(pid:string, keepBank?:boolean){
-  if(pid==='p5'){ ANIM_CUR_SET=ALL_ANIMS_E; ANIM_SHOT_CUR=ANIM_SHOT_E; ANIM_PREFIX_CUR='emod-'; ANIM_DIR_CUR='p5'; BOOK_CUR=BOOK_E; PY_CODE_CUR=PY_CODE_E; RUN_OUT_CUR=RUN_OUT_E; SUPPORT_CUR=SUPPORT_E; }
-  else if(pid==='p1'){ ANIM_CUR_SET=P1_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-p1-'; ANIM_DIR_CUR='p1'; BOOK_CUR=P1_BOOK; PY_CODE_CUR=P1_PY_CODE; RUN_OUT_CUR=P1_RUN_OUT; SUPPORT_CUR=P1_SUPPORT; }
-  else if(pid==='p2'){ ANIM_CUR_SET=P2_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT_P2; ANIM_PREFIX_CUR='rid-'; ANIM_DIR_CUR='p2'; BOOK_CUR=P2_BOOK; PY_CODE_CUR=P2_PY_CODE; RUN_OUT_CUR=P2_RUN_OUT; SUPPORT_CUR=P2_SUPPORT; }
-  else { ANIM_CUR_SET=ALL_ANIMS; ANIM_SHOT_CUR=ANIM_SHOT; ANIM_PREFIX_CUR='mod-'; ANIM_DIR_CUR='p3'; BOOK_CUR=BOOK; PY_CODE_CUR=PY_CODE; RUN_OUT_CUR=RUN_OUT; SUPPORT_CUR=SUPPORT; }
+  if(pid==='p5'){ runtime.animCurSet=ALL_ANIMS_E; runtime.animShotCur=ANIM_SHOT_E; runtime.animPrefixCur='emod-'; runtime.animDirCur='p5'; runtime.bookCur=BOOK_E; runtime.pyCodeCur=PY_CODE_E; runtime.runOutCur=RUN_OUT_E; runtime.supportCur=SUPPORT_E; }
+  else if(pid==='p1'){ runtime.animCurSet=P1_ANIMS; runtime.animShotCur=ANIM_SHOT; runtime.animPrefixCur='mod-p1-'; runtime.animDirCur='p1'; runtime.bookCur=P1_BOOK; runtime.pyCodeCur=P1_PY_CODE; runtime.runOutCur=P1_RUN_OUT; runtime.supportCur=P1_SUPPORT; }
+  else if(pid==='p2'){ runtime.animCurSet=P2_ANIMS; runtime.animShotCur=ANIM_SHOT_P2; runtime.animPrefixCur='rid-'; runtime.animDirCur='p2'; runtime.bookCur=P2_BOOK; runtime.pyCodeCur=P2_PY_CODE; runtime.runOutCur=P2_RUN_OUT; runtime.supportCur=P2_SUPPORT; }
+  else { runtime.animCurSet=ALL_ANIMS; runtime.animShotCur=ANIM_SHOT; runtime.animPrefixCur='mod-'; runtime.animDirCur='p3'; runtime.bookCur=BOOK; runtime.pyCodeCur=PY_CODE; runtime.runOutCur=RUN_OUT; runtime.supportCur=SUPPORT; }
   /* 切题清空工作台会话登记的演示与当前指针，避免上一题的登记项混入新题列表；
-     会话恢复(workSessionResume)时保留，由恢复逻辑自行重建 ANIM_BANK */
-  if(!keepBank){ ANIM_BANK=[]; ANIM_CUR='0'; }
+     会话恢复(workSessionResume)时保留，由恢复逻辑自行重建演示列表 */
+  if(!keepBank){ runtime.animBank=[]; runtime.animCur='0'; }
 }
 export function animShotHTML(k){
   var a=animMeta(k);
   /* 无专属截图资源的案例（A 题 p1 中药材 / B 题 p2 无线电）→ 直接在舞台用 iframe 挂载真实动画文件 */
-  if(state.detailId==='p1' || !ANIM_SHOT_CUR[k]){
+  if(state.detailId==='p1' || !runtime.animShotCur[k]){
     var _src=animRealURL(k);
-    if(!_src) _src='./cases/'+ANIM_DIR_CUR+'/anims/'+ANIM_PREFIX_CUR+k+'.html';
+    if(!_src) _src='./cases/'+runtime.animDirCur+'/anims/'+runtime.animPrefixCur+k+'.html';
     return '<iframe class="anim-frame" src="'+_src+'" title="'+esc(a)+' 可视化演示" loading="lazy"></iframe>';
   }
-  return '<img class="anim-shot" src="'+(ANIM_SHOT_CUR[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
+  return '<img class="anim-shot" src="'+(runtime.animShotCur[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
 }
 export function animMeta(k){
-  for(var i=0;i<ANIM_CUR_SET.length;i++) if(ANIM_CUR_SET[i][0]===k) return ANIM_CUR_SET[i][1].split(' · ')[0];
+  for(var i=0;i<runtime.animCurSet.length;i++) if(runtime.animCurSet[i][0]===k) return runtime.animCurSet[i][1].split(' · ')[0];
   return '可视化演示';
 }
 export function fsBtnHTML(k){
@@ -1735,8 +1684,8 @@ export function fsBtnHTML(k){
     IC_FS+'<i class="tip">全屏</i></button>';
 }
 export let AFS_K =null;          /* 全屏层当前演示 */
-export let ANIM_HOST =null;      /* 当前挂载的演示宿主 */
-export let ANIM_CLEANUP =[];     /* 卸载时要清理的定时器 / 监听 */
+      /* 当前挂载的演示宿主 */
+     /* 卸载时要清理的定时器 / 监听 */
 /* ---------- 手机端：建议横屏观看（软提示，不锁方向）----------
 
    演示画面是按 16:9 桌面稿做的，手机竖屏下只能「变窄重排」，版式必然走样。
@@ -1820,11 +1769,11 @@ export function closeAnimFs(){
 }
 /* ---------- 内联挂载：把 template 里的动画挂到全屏层（样式互不污染） ---------- */
 export function unmountAnim(){
-  for(var i=0;i<ANIM_CLEANUP.length;i++){ try{ ANIM_CLEANUP[i](); }catch(e){} }
-  ANIM_CLEANUP=[];
+  for(var i=0;i<runtime.animCleanup.length;i++){ try{ runtime.animCleanup[i](); }catch(e){} }
+  runtime.animCleanup=[];
   var holder=$('afs-stage');
   if(holder) holder.innerHTML='';
-  ANIM_HOST=null;
+  runtime.animHost=null;
 }
 export /* ~待 Vue 化：原实现依赖内联 <template>，演示模块已外置为独立页面，
    此处保留原码留档，实际挂载见文件末尾的 mountAnim（iframe 版）。 */
@@ -1835,7 +1784,7 @@ function mountAnimLegacy(k){
   var host=document.createElement('div');
   host.className='anim-host'; host.setAttribute('data-anim',k);
   holder.appendChild(host);
-  ANIM_HOST=host;
+  runtime.animHost=host;
   var root=null;
   try{ root=host.attachShadow({mode:'open'}); }catch(e){ root=host; }   /* 老浏览器降级：直接挂宿主里 */
   try{ root.appendChild(tpl.content.cloneNode(true)); }
@@ -1855,7 +1804,7 @@ export function runAnimScript(code,root,host){
   function mkAdd(p){
     return function(){ listens.push([p,arguments[0],arguments[1],arguments[2]]); return p.addEventListener.apply(p,arguments); };
   }
-  ANIM_CLEANUP.push(function(){
+  runtime.animCleanup.push(function(){
     try{
       for(var i=0;i<timers.length;i++){ clearTimeout(timers[i]); clearInterval(timers[i]); }
       for(var j=0;j<rafs.length;j++) cancelAnimationFrame(rafs[j]);
@@ -1922,7 +1871,7 @@ export function runAnimScript(code,root,host){
 /* 全屏层顶部 tab：只放已生成的演示；未走到的步骤置灰「待生成」，点了不切换 */
 export function renderAfsTabs(cur){
   var box=$('afs-tabs'); if(!box) return;
-  box.innerHTML=ANIM_CUR_SET.map(function(a){
+  box.innerHTML=runtime.animCurSet.map(function(a){
     if(!animDone(a[0])){
       return '<button type="button" class="afs-tab lock" title="还没走到这一步，流程生成后即可查看" onclick="pendAnim(\''+a[0]+'\')">'+
         esc(a[1].split(' · ')[0])+'<span class="lk"> · 待生成</span></button>';
@@ -1935,24 +1884,24 @@ document.addEventListener('keydown',function(e){
   if((e.key==='Escape'||e.key==='Esc')&&AFS_K!==null) closeAnimFs();
 });
 /* 演示列表：未走到的步骤**不出现在列表里**。
-   详情页（ANIM_FULL=true，看平台已完赛案例）→ 5 张全部列出；
-   工作台会话 → 只列出已经登记进 ANIM_BANK 的演示。 */
+   详情页（runtime.animFull=true，看平台已完赛案例）→ 5 张全部列出；
+   工作台会话 → 只列出已经登记进 runtime.animBank 的演示。 */
 export function animDone(k){
-  if(ANIM_FULL) return true;
-  for(var i=0;i<ANIM_BANK.length;i++) if(ANIM_BANK[i].k===k) return true;
+  if(runtime.animFull) return true;
+  for(var i=0;i<runtime.animBank.length;i++) if(runtime.animBank[i].k===k) return true;
   return false;
 }
 export function pendAnim(k){
   var a=null;
-  for(var i=0;i<ANIM_CUR_SET.length;i++) if(ANIM_CUR_SET[i][0]===k) a=ANIM_CUR_SET[i];
+  for(var i=0;i<runtime.animCurSet.length;i++) if(runtime.animCurSet[i][0]===k) a=runtime.animCurSet[i];
   toast('「'+(a?a[1].split(' · ')[0]:'这一步')+'」还没走到，进入这一步后会自动生成对应的可视化演示');
 }
 export function animList(){
   var map={}, out=[];
-  for(var i=0;i<ANIM_BANK.length;i++) map[ANIM_BANK[i].k]=ANIM_BANK[i];
-  for(var j=0;j<ANIM_CUR_SET.length;j++){
-    var a=ANIM_CUR_SET[j], g=map[a[0]];
-    if(ANIM_FULL) out.push({k:a[0],title:a[1],sub:g?g.sub:'全流程已跑完 · 点击回看',done:true});
+  for(var i=0;i<runtime.animBank.length;i++) map[runtime.animBank[i].k]=runtime.animBank[i];
+  for(var j=0;j<runtime.animCurSet.length;j++){
+    var a=runtime.animCurSet[j], g=map[a[0]];
+    if(runtime.animFull) out.push({k:a[0],title:a[1],sub:g?g.sub:'全流程已跑完 · 点击回看',done:true});
     else if(g)    out.push({k:g.k,title:g.title,sub:g.sub,done:true});
   }
   return out;
@@ -1977,7 +1926,7 @@ export let PAPER_CHIPS =[] as any[];
    ③ 用户可跳过当前步，也可点顶部进度条回退重做
    ④ 每一步结束后，AI 都会明确说出"下一步做什么"
    ------------------------------------------------------------ */
-export let qi =0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0;
+export let qi =0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null;
 export let FLOW_GATE =null, FLOW_HISTORY=[], FLOW_PREFS={}, FLOW_PAUSED=false, FLOW_PAUSE_PHASE=null, SELECTED_PICK=null;
 
 export function setPhase(p){
@@ -1991,7 +1940,7 @@ export function setPhase(p){
 export function mkey(){ SEQ++; return 'm'+SEQ; }
 export function scrollBottom(){ var st=$('stream'); if(st) st.scrollTop=st.scrollHeight; }
 export function renderSteps(cur){
-  curStep=cur;
+  runtime.curStep=cur;
   var el=$('w-steps'); if(!el) return;
   /* 后端步骤序号仍是旧六步（0..5，5=论文）；显示层在论文前插了「代码」，
      后端走到论文步时映射到 index+1，「代码」随之落成 done —— 一次 run 覆盖全流程 */
@@ -2101,7 +2050,7 @@ export function startWork(title,fromDetail){
   closeDrawer(true);
   qi=0; phase='intro'; pickRound=1; pendingPick=null; pickedMap={}; SEQ=0; CUR_ACTS=null;
   FLOW_GATE=null; FLOW_HISTORY=[]; FLOW_PREFS={}; FLOW_PAUSED=false; FLOW_PAUSE_PHASE=null; SELECTED_PICK=null;
-  ANIM_BANK=[]; ANIM_CUR='0'; ANIM_FULL=false;  /* 重新开始：演示列表清空，按流程逐步追加 */
+  runtime.animBank=[]; runtime.animCur='0'; runtime.animFull=false;  /* 重新开始：演示列表清空，按流程逐步追加 */
   renderSteps(0);
   setPhase('intro');
   go('work');
@@ -2129,9 +2078,9 @@ export function startWork(title,fromDetail){
      现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。 */
   /* ~接入改动（2026-10-13）：动画通道与解答**一起**叫起来 —— 原来挂在
      analysisBoot 的 cb 里，那是「分析跑完才接动画」，与用户定版的「解答开跑
-     就在后台跑动画」相反。analysisFromDetail 要先记下：animationBoot 取题面
+     就在后台跑动画」相反。runtime.analysisFromDetail 要先记下：animationBoot 取题面
      用的是这个模块变量，analysisBoot 自己也会再设一遍（同一个值，无害）。 */
-  analysisFromDetail=!!fromDetail;
+  runtime.analysisFromDetail=!!fromDetail;
   animationBoot();
   analysisBoot(state.workTitle,!!fromDetail,function(){});
 }
@@ -2245,7 +2194,7 @@ export function openDrawer(type,title,sub){
   $('drawer-body').innerHTML=artBody(type);
   if(type==='code') wireRealCodeActions();   /* ~接入改动：真实代码的复制/下载在这里接上 */
   $('btn-drawer-close').style.display='';
-  if(type==='animation'){ drawerAnim(ANIM_CUR); }
+  if(type==='animation'){ drawerAnim(runtime.animCur); }
 }
 export function closeDrawer(silent){
   state.drawerOpen=false;
@@ -2260,13 +2209,13 @@ export function closeDrawer(silent){
 }
 export function drawerAnim(k){
   if(!animDone(k)){ pendAnim(k); return; }
-  ANIM_CUR=k;
+  runtime.animCur=k;
   /* ~接入改动：真实档位用 blob URL 挂 iframe（与全屏层同一隔离口径）*/
   var stageShot=animRealURL(k)?animRealFrameHTML(k):animShotHTML(k);
   var st=$('d-stage'); if(st) st.innerHTML=fsBtnHTML(k)+stageShot;   /* 截图占位 + 全屏按钮 */
   hookAnimFrame(st);   /* 演示 iframe 是重建出来的，手机端 deck 覆盖层跟着重挂 */
   wireAnimTabs();   /* ~接入改动：真实列表是渲染后才有的节点，事件在这里补绑 */
-  ANIM_CUR_SET.map(function(a){return a[0]}).forEach(function(i){
+  runtime.animCurSet.map(function(a){return a[0]}).forEach(function(i){
     var el=$('dq-'+i); if(el) el.classList.toggle('open',i===k);
   });
 }
@@ -2303,9 +2252,9 @@ export function artBody(type){
     var doneN=qs.length;
     var first=qs[0]||null;
     var cur=first?first.k:'0';
-    ANIM_CUR=cur;
+    runtime.animCur=cur;
     return '<div class="card"><div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>'+
-        '<span class="tag-c" style="font-size:11px">已生成 '+doneN+' / '+ANIM_CUR_SET.length+'</span><div class="grow"></div>'+
+        '<span class="tag-c" style="font-size:11px">已生成 '+doneN+' / '+runtime.animCurSet.length+'</span><div class="grow"></div>'+
         '<button class="btn-ghost" onclick="toast(\'导出 HTML 为演示功能\')">导出 HTML</button></div>'+
       '<div class="card-b">'+
         '<div class="stage'+(first?'':' dim')+'" id="d-stage">'+(first?fsBtnHTML(cur)+animShotHTML(cur):'')+
@@ -2347,7 +2296,7 @@ export function artBody(type){
       '<div class="card-b" style="padding:0"><div class="code-box">'+
         '<div class="code-top"><span class="f">main.py · Python 3.10 · 78 行</span><div class="grow"></div>'+
         '<button onclick="toast(\'代码已复制\')">复制</button><button onclick="runCode(this)">运行</button></div>'+
-        '<pre class="code">'+hl(PY_CODE_CUR)+'</pre>'+
+        '<pre class="code">'+hl(runtime.pyCodeCur)+'</pre>'+
         '<div class="run-out"><span class="lbl">RUN OUTPUT</span><span id="run-txt">$</span></div>'+
       '</div></div></div>';
   }
@@ -2418,7 +2367,7 @@ export function artBody(type){
   return '<div class="card"><div class="card-b">暂无内容</div></div>';
 }
 /* ================= 我的成果 ================= */
-export let openWorkId =null, miniTab={};
+export let miniTab={};
 
 export function renderMine(){
   if(!WORKS.length){
@@ -2429,7 +2378,7 @@ export function renderMine(){
   }
   $('mine-list').innerHTML=WORKS.map(function(w){
     var on=!!w.share;
-    return '<div class="wcard'+(openWorkId===w.id?' open':'')+'" id="wc-'+w.id+'">'+
+    return '<div class="wcard'+(runtime.openWorkId===w.id?' open':'')+'" id="wc-'+w.id+'">'+
       '<div class="wrow" onclick="toggleWork(\''+w.id+'\')">'+
         '<span class="wico">'+ART.paper.icon.replace('#fff','#12A594')+'</span>'+
         '<div class="wm">'+
@@ -2442,7 +2391,7 @@ export function renderMine(){
           '<div class="meta">'+
             '<span>'+ICON.guide.replace('width="16" height="16"','width="13" height="13"')+'更新于 '+esc(w.time)+'</span>'+
             '<span>模型：'+esc(w.models.join(' / '))+'</span>'+
-            '<span>'+(openWorkId===w.id?'收起内容':'展开查看全部内容')+'</span>'+
+            '<span>'+(runtime.openWorkId===w.id?'收起内容':'展开查看全部内容')+'</span>'+
           '</div>'+
         '</div>'+
         '<div class="switch-box" onclick="event.stopPropagation()">'+
@@ -2450,15 +2399,15 @@ export function renderMine(){
           '<button type="button" class="sw'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="演示分享：'+esc(w.title)+'" aria-describedby="share-state-'+w.id+'" onclick="event.stopPropagation();toggleShare(\''+w.id+'\',this)"></button>'+
         '</div>'+
       '</div>'+
-      '<div class="wmore" id="wm-'+w.id+'" style="display:'+(openWorkId===w.id?'block':'none')+'">'+
-        (openWorkId===w.id?miniHTML(w):'')+
+      '<div class="wmore" id="wm-'+w.id+'" style="display:'+(runtime.openWorkId===w.id?'block':'none')+'">'+
+        (runtime.openWorkId===w.id?miniHTML(w):'')+
       '</div>'+
     '</div>';
   }).join('');
 }
 export function toggleWork(id){
-  if(openWorkId===id){ openWorkId=null; renderMine(); return; }
-  openWorkId=id; renderMine();
+  if(runtime.openWorkId===id){ runtime.openWorkId=null; renderMine(); return; }
+  runtime.openWorkId=id; renderMine();
   var el=$('wc-'+id);
   if(el) setTimeout(function(){ el.scrollIntoView({behavior:'smooth',block:'nearest'}); },60);
 }
@@ -2497,10 +2446,7 @@ export function setMiniTab(wid,t){
   if(box) box.innerHTML=dlvHTML(t,'setMiniTab(\''+wid+'\',');
 }
 /* ================= 初始化 ================= */
-export function autoGrow(el){
-  el.style.height='auto';
-  el.style.height=Math.min(el.scrollHeight,200)+'px';
-}
+
 export function initPrototype(){
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++){
@@ -2556,14 +2502,14 @@ export function mountAnim(k) {
     ifr.setAttribute('sandbox', 'allow-scripts allow-forms allow-downloads')
     ifr.setAttribute('src', realUrl)
   } else {
-    ifr.setAttribute('src', './cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html')
+    ifr.setAttribute('src', './cases/' + runtime.animDirCur + '/anims/' + runtime.animPrefixCur + k + '.html')
   }
   /* 演示页也是独立文档（桌面 16:9 稿），父页面样式进不去：
      同样等它 load 完再往 head 里补一层手机端覆盖（同源才注得进去，失败静默）。 */
   watchDeckFrame(ifr)
   injectDeckCss(ifr)
   holder.appendChild(ifr)
-  ANIM_HOST = ifr
+  runtime.animHost = ifr
   return true
 }
 
@@ -2644,7 +2590,7 @@ export function openCaseCodeSandbox(btn) {
     }
     target = CASE_CODE_FILES[idx].name || ''
   }
-  if (!files.length && PY_CODE_CUR) files = [{ path: 'main.py', content: PY_CODE_CUR }]
+  if (!files.length && runtime.pyCodeCur) files = [{ path: 'main.py', content: runtime.pyCodeCur }]
   if (!files.length) { toast('这个案例还没有可运行的代码'); return }
   if (!target) target = files[0].path
   gotoSandboxCode({ files: files, codeName: target, label: '案例代码' })
@@ -2688,25 +2634,8 @@ export function pushSandboxResult(rcp) {
 /** 四问的中文序号，用来拼「问题一」这种说法 */
 function analysisCnAt(i){ return (QUIZ[i]&&QUIZ[i].cn)||String(i+1); }
 
-/**
- * 这次工作台是「从详情页进来的」还是「从首页输入题目进来的」。
- *
- * 进工作台时由 analysisBoot 记下来，后面每一步都要用它 ——
- * 它决定题面取内置的还是取用户刚输入的那段。
- */
-let analysisFromDetail=false;
-
-/**
- * 开题那一刻的题目文件名列表（题面由文件承担的任务才有，刷新后由任务仓还原）。
- *
- * 附件暂存区是内存态、刷新即丢 —— 不把文件名记下来，「用题目文件开的题」刷新后
- * 就解不出题面（resolveCase 返回 null），对话区一句话都发不出去。文件名不变 ⇒
- * 算出的 caseId 不变 ⇒ 还能接回原会话。
- */
-let analysisPaperNames=[];
-
 /** 本道题在题库里的题号；只有从详情页进来时它才代表本题 */
-function analysisProtoId(){ return analysisFromDetail?(state.detailId||''):''; }
+function analysisProtoId(){ return runtime.analysisFromDetail?(state.detailId||''):''; }
 
 /**
  * 当前这道题该用哪份题面（内置真题用内置题面，用户自己输入的题目用用户文本）。
@@ -2721,7 +2650,7 @@ function analysisRef(title,fromDetail){
   /* 第 4 参 = 「题面由题目文件承担」：只有首页入口才可能走到这种情况
      （从详情页进来用的是题库里的内置题面）。flow 据此决定 caseId 与题面正文。
      第 5 参 = 刷新后的兜底：开题那一刻记下的题目文件名（暂存区已空时用它）。 */
-  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'), fd?[]:(analysisPaperNames||[]));
+  return H.resolveCase(fd?analysisProtoId():'', title||state.workTitle||'', fd, !fd&&attachHasProblem('home'), fd?[]:(runtime.analysisPaperNames||[]));
 }
 
 /**
@@ -3413,7 +3342,7 @@ function syncSteps(){
   var H=getAnalysisHooks();
   if(!H||!H.step) return;
   var n=Number(H.step())||0;
-  if(n>curStep) renderSteps(n);
+  if(n>runtime.curStep) renderSteps(n);
 }
 
 /**
@@ -3423,7 +3352,7 @@ function syncSteps(){
  * 不会再等第二次。失败 / 超时 / 用户点跳过，都直接放行走内置剧本。
  */
 export function analysisBoot(title,fromDetail,cb){
-  analysisFromDetail=!!fromDetail;   /* 后面每一步都要用它决定题面来源 */
+  runtime.analysisFromDetail=!!fromDetail;   /* 后面每一步都要用它决定题面来源 */
   var H=getAnalysisHooks();
   if(!H){ cb(); return; }
   var ref=analysisRef(title,fromDetail);
@@ -3821,7 +3750,7 @@ function attachRerun(btn){
   toast('重新分析已开始，这次会带上刚上传的附件',IC_OK);
   /* ~接入改动（2026-10-13）：动画通道不再在这里重新叫起 —— 它从开题起就在后台
      跑着，右栏「演示」面板有自己的轮询；重跑想刷新演示用面板里的「重试」。 */
-  analysisBoot(state.workTitle,!!analysisFromDetail,function(){});
+  analysisBoot(state.workTitle,!!runtime.analysisFromDetail,function(){});
 }
 
 /* ── S2 真实动画通道（非原型原码，本轮新增）───────────────────────────────
@@ -3836,14 +3765,13 @@ function attachRerun(btn){
      - 失败不说成成功：抽屉里如实写「这一档没有真实产物」；
      - 换题 / 重试把上一题留下的 blob URL 全部 revoke。 */
 
-var ANIM_REAL_ON=false;         /* 真实动画是否接管（接管期间内置演示让位） */
-var ANIM_REAL_TRIED=false;      /* 这道题是否试过真实通道（区分「没试过」与「试过但失败」） */
-var ANIM_REAL_URLS={};          /* k → blob URL */
-/* ⛔ 2026-10-15 浮窗移除后，只留这条轮询句柄（done/failed 的登记副作用用） */
-var ANIM_POLL_TIMER=null;
+         /* 真实动画是否接管（接管期间内置演示让位） */
+      /* 这道题是否试过真实通道（区分「没试过」与「试过但失败」） */
+          /* k → blob URL */
+
 
 /** 真实动画是否已接管 */
-function animRealActive(){ return ANIM_REAL_ON; }
+function animRealActive(){ return runtime.animRealOn; }
 
 /** 已就绪的真实档位；未就绪返回空数组。
  *  ~后台改动：running 期间也返回**已收到**的档位 —— 右栏「出到哪档看到哪档」，
@@ -3870,20 +3798,20 @@ function animRealTitle(k){ var it=animRealItem(k); return it?it.title:''; }
 function animRealURL(k){
   var it=animRealItem(k);
   if(!it||!it.html) return '';
-  if(!ANIM_REAL_URLS[k]){
-    try{ ANIM_REAL_URLS[k]=URL.createObjectURL(new Blob([withMobileCss(it.html,'deck')],{type:'text/html'})); }
+  if(!runtime.animRealUrls[k]){
+    try{ runtime.animRealUrls[k]=URL.createObjectURL(new Blob([withMobileCss(it.html,'deck')],{type:'text/html'})); }
     catch(e){ return ''; }
   }
-  return ANIM_REAL_URLS[k];
+  return runtime.animRealUrls[k];
 }
 
 /** 撤掉所有 blob URL（换题 / 重试 / 重新开始） */
 function animRealRevoke(){
-  for(var k in ANIM_REAL_URLS){
-    if(!Object.prototype.hasOwnProperty.call(ANIM_REAL_URLS,k)) continue;
-    try{ URL.revokeObjectURL(ANIM_REAL_URLS[k]); }catch(e){}
+  for(var k in runtime.animRealUrls){
+    if(!Object.prototype.hasOwnProperty.call(runtime.animRealUrls,k)) continue;
+    try{ URL.revokeObjectURL(runtime.animRealUrls[k]); }catch(e){}
   }
-  ANIM_REAL_URLS={};
+  runtime.animRealUrls={};
 }
 
 /** 把真实档位登记进 ANIM_BANK（regAnims 在接管期间改走这里） */
@@ -3891,9 +3819,9 @@ function animRealRegister(){
   var list=animRealItems();
   for(var i=0;i<list.length;i++){
     var it=list[i], hit=null;
-    for(var j=0;j<ANIM_BANK.length;j++) if(String(ANIM_BANK[j].k)===String(it.k)) hit=ANIM_BANK[j];
+    for(var j=0;j<runtime.animBank.length;j++) if(String(runtime.animBank[j].k)===String(it.k)) hit=runtime.animBank[j];
     if(hit){ hit.title=it.title; hit.sub=it.sub; }
-    else ANIM_BANK.push({k:String(it.k),title:it.title,sub:it.sub});
+    else runtime.animBank.push({k:String(it.k),title:it.title,sub:it.sub});
   }
   refreshAnimDrawer();     /* 抽屉开着就立刻换成真实内容 */
 }
@@ -3928,7 +3856,7 @@ function wireAnimTabs(){
  * 绝不拿内置演示冒充真实结果。
  */
 function animRealDrawerHTML(){
-  if(!ANIM_REAL_TRIED) return '';
+  if(!runtime.animRealTried) return '';
   var A=getAnimationHooks();
   var head='<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>';
   var list=animRealItems();
@@ -3943,10 +3871,10 @@ function animRealDrawerHTML(){
         '<p class="src-note">这里的动画由分析动画智能体按本题题面生成，不是平台内置演示。'+(why?('这次没拿到：'+esc(why)+'。'):'')+'</p>'+
       '</div></div>';
   }
-  var cur=String(ANIM_CUR), has=false;
+  var cur=String(runtime.animCur), has=false;
   for(var i=0;i<list.length;i++) if(String(list[i].k)===cur) has=true;
   if(!has) cur=String(list[0].k);
-  ANIM_CUR=cur;
+  runtime.animCur=cur;
   var cards=list.map(function(it){
     var k=String(it.k);
     return '<button class="acard'+(k===cur?' open':'')+'" id="dq-'+esc(k)+'" data-dq="'+esc(k)+'" style="margin-bottom:8px">'+
@@ -3978,16 +3906,16 @@ function animRealDrawerHTML(){
 function animStatusWatch(){
   var A=getAnimationHooks();
   if(!A) return;
-  if(ANIM_POLL_TIMER) clearInterval(ANIM_POLL_TIMER);
-  ANIM_POLL_TIMER=setInterval(function(){
+  if(runtime.animPollTimer) clearInterval(runtime.animPollTimer);
+  runtime.animPollTimer=setInterval(function(){
     var st=A.status();
     if(st==='done'){
-      clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null;
-      ANIM_REAL_ON=true;
+      clearInterval(runtime.animPollTimer); runtime.animPollTimer=null;
+      runtime.animRealOn=true;
       animRealRegister();
     }else if(st==='failed'){
-      clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null;
-      ANIM_REAL_ON=false;
+      clearInterval(runtime.animPollTimer); runtime.animPollTimer=null;
+      runtime.animRealOn=false;
       refreshAnimDrawer();
     }
   },900);
@@ -4028,7 +3956,7 @@ function animRailBadge(n){
 /** 自动跟随该看哪一档（见上方注释）；列表为空返回 null */
 function animRailFollow(list){
   if(!list.length) return null;
-  var cur=Number(curStep)||0, floor=null, min=null;
+  var cur=Number(runtime.curStep)||0, floor=null, min=null;
   for(var i=0;i<list.length;i++){
     var k=Number(list[i].k);
     if(k===cur) return list[i];
@@ -4052,7 +3980,7 @@ function animRailPick(list){
 function animRailSig(){
   var A=getAnimationHooks();
   var bits=[A?A.status():'idle', animRealItems().map(function(x){return x.k;}).join(','),
-    ANIM_RAIL_CUR===null?'':String(ANIM_RAIL_CUR), String(curStep||0)];
+    ANIM_RAIL_CUR===null?'':String(ANIM_RAIL_CUR), String(runtime.curStep||0)];
   if(A&&A.status()==='failed'&&A.failureText) bits.push(A.failureText());
   return bits.join('|');
 }
@@ -4213,14 +4141,14 @@ function animRailReset(){
 export function animationBoot(){
   var A=getAnimationHooks();
   if(!A) return;
-  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  var ref=analysisRef(state.workTitle,runtime.analysisFromDetail);
   if(!ref) return;
-  ANIM_REAL_TRIED=true;
-  ANIM_REAL_ON=true;          /* 接管期间内置演示不登记 */
+  runtime.animRealTried=true;
+  runtime.animRealOn=true;          /* 接管期间内置演示不登记 */
   animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
   animRailStart();
   A.reuse(ref).then(function(ok){
-    if(ok){ ANIM_REAL_ON=true; animRealRegister(); animRailRender(); }
+    if(ok){ runtime.animRealOn=true; animRealRegister(); animRailRender(); }
     else A.start(ref);
   }).catch(function(){ A.start(ref); });
   animStatusWatch();
@@ -4236,7 +4164,7 @@ export function animationBoot(){
    等于把示意值说成实算结果。只留「复制 / 下载 / 交给沙箱」。 */
 
 /** 这道题该用哪份题面（与 S2 同一口径） */
-function codegenRef(){ return analysisRef(state.workTitle,analysisFromDetail); }
+function codegenRef(){ return analysisRef(state.workTitle,runtime.analysisFromDetail); }
 
 /** 真实代码通道这次是否可用：S1 跑通 + 有题面 + 钩子已注册 */
 function codegenReady(){
@@ -4439,9 +4367,9 @@ function codeDownloadText(){
 /** 重新开始一道题：把动画 / 代码两条通道里属于上一题的东西清掉 */
 export function realChannelsReset(){
   animRealRevoke();
-  ANIM_REAL_ON=false;
-  ANIM_REAL_TRIED=false;
-  if(ANIM_POLL_TIMER){ clearInterval(ANIM_POLL_TIMER); ANIM_POLL_TIMER=null; }
+  runtime.animRealOn=false;
+  runtime.animRealTried=false;
+  if(runtime.animPollTimer){ clearInterval(runtime.animPollTimer); runtime.animPollTimer=null; }
   animRailReset();    /* ~接入改动（2026-10-13）：右栏「演示」面板跟着回到空态 */
   var C=getCodegenHooks(); if(C&&C.reset) C.reset();
   var A=getAnimationHooks(); if(A&&A.reset) A.reset();
@@ -4464,8 +4392,8 @@ export function realChannelsReset(){
    数据落盘在 stores/tasks.ts（Vue 侧）；这里只通过 hooks 问两个问题：
    「现在前台是哪条任务」「开一条新任务」。core 不认识 localStorage。
    ================================================================== */
-var WORK_HOSTS={};      /* taskId -> 该任务的对话区容器 */
-var WORK_HOST_ID='';    /* 当前挂在 #stream-in 里的那条任务的 id */
+      /* taskId -> 该任务的对话区容器 */
+    /* 当前挂在 #stream-in 里的那条任务的 id */
 
 function workKey(){
   var W=getWorkHooks();
@@ -4475,20 +4403,20 @@ function workKey(){
 /** 把某条任务的容器切到前台（换台） */
 function workHostShow(key){
   var slot=$('stream-in'); if(!slot||!key) return null;
-  var el=WORK_HOSTS[key];
+  var el=runtime.workHosts[key];
   if(!el){
     el=document.createElement('div');
     el.className='stream-in';              /* 宽度约束沿用原型那条 .stream-in */
     el.setAttribute('data-work-task',key);
-    WORK_HOSTS[key]=el;
+    runtime.workHosts[key]=el;
   }
   if(el.parentNode!==slot){
-    /* 清 slot 只是把「上一条任务」的容器摘下来，节点与它的子树都还在 WORK_HOSTS 里，
+    /* 清 slot 只是把「上一条任务」的容器摘下来，节点与它的子树都还在 runtime.workHosts 里，
        被摘下的那条任务继续往自己的 DOM 写也写得到，切回来原样可见 */
     slot.innerHTML='';
     slot.appendChild(el);
   }
-  WORK_HOST_ID=key;
+  runtime.workHostId=key;
   return el;
 }
 
@@ -4501,7 +4429,7 @@ function workHost(){
   if(!slot) return null;
   var key=workKey();
   if(!key) return slot;
-  var el=WORK_HOSTS[key];
+  var el=runtime.workHosts[key];
   if(el&&el.parentNode===slot) return el;
   return workHostShow(key);
 }
@@ -4515,15 +4443,15 @@ function workHostEl(){ var el=workHost(); return el||$('stream-in'); }
  * 外壳的「要不要换台」必须按它判断：用题面比较的话，同一道题开两次（题面完全相同）
  * 点左栏就只会换高亮、不换对话区。
  */
-function workMountedId(){ return WORK_HOST_ID||''; }
+function workMountedId(){ return runtime.workHostId||''; }
 
 /** 任务被移除时把它的容器也丢掉，别把 DOM 攒在内存里 */
 function workSessionDrop(key){
   if(!key) return;
-  var el=WORK_HOSTS[key];
+  var el=runtime.workHosts[key];
   if(el&&el.parentNode) el.parentNode.removeChild(el);
-  delete WORK_HOSTS[key];
-  if(WORK_HOST_ID===key) WORK_HOST_ID='';
+  delete runtime.workHosts[key];
+  if(runtime.workHostId===key) runtime.workHostId='';
 }
 
 /** 开题：登记一条任务（由 startWork 调用） */
@@ -4537,7 +4465,7 @@ function workSessionBegin(fromDetail){
     var H=getAnalysisHooks(), held=(H&&H.heldList)?H.heldList('home'):[];
     for(var i=0;i<held.length;i++) if(held[i].kind==='problem') names.push(held[i].name);
   }
-  analysisPaperNames=names;
+  runtime.analysisPaperNames=names;
   W.begin({
     title: state.workTitle||'',
     protoId: fromDetail?(state.detailId||''):'',
@@ -4558,9 +4486,9 @@ function workSessionResume(t){
   state.workTitle=t.title;
   state.detailId=t.protoId||null;
   setAnimSet(t.protoId, true);   /* 恢复会话只切演示集，不清 ANIM_BANK（由恢复逻辑重建）*/
-  analysisFromDetail=!!t.fromDetail;   /* 后面每一步取题面都要用它，别留 false */
+  runtime.analysisFromDetail=!!t.fromDetail;   /* 后面每一步取题面都要用它，别留 false */
   /* 还原开题那一刻的题目文件名 —— 暂存区刷新即丢，题面由文件承担的任务靠它接回原会话 */
-  analysisPaperNames=Array.isArray(t.paperNames)?t.paperNames:[];
+  runtime.analysisPaperNames=Array.isArray(t.paperNames)?t.paperNames:[];
   var wt=$('w-title');
   if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
   var tag=$('w-tag');
@@ -4573,7 +4501,7 @@ function workSessionResume(t){
      原型 CSS 一直在，丢的就是 #w-steps 与 #attach-strip-work 这两块 DOM）。
      步骤取**本条任务记下的第几步**，不能一律第 0 步 —— 明明停在问题二却高亮
      「1 全局分析」，那是说假话。 */
-  if(typeof t.step==='number'&&t.step>=0) curStep=t.step;
+  if(typeof t.step==='number'&&t.step>=0) runtime.curStep=t.step;
   /* ~接入改动（2026-10-12）：右栏闸门区也按任务贴回 —— 闸门现在只活在右栏，
      它不在 t.stream 里，不单独恢复的话刷新/切任务回来右栏会空掉。 */
   railGateLoad(t.id,t.rail);
@@ -4605,7 +4533,7 @@ function workSessionResume(t){
  */
 function resumeAssetsSoon(t){
   var run=function(){
-    if(WORK_HOST_ID!==t.id) return;
+    if(runtime.workHostId!==t.id) return;
     railSync();
 
     /* 分析通道是模块级单例：换到这一条之前先把上一条的全局结果摘掉，
@@ -4632,13 +4560,13 @@ function resumeAssetsSoon(t){
       if(aref&&(!acur||acur.caseId!==aref.caseId)){
         if(A2.reset) A2.reset();
         animRealRevoke();
-        ANIM_REAL_ON=false;
+        runtime.animRealOn=false;
         animRailReset();
         A2.reuse(aref).then(function(ok){
-          if(ok){ ANIM_REAL_ON=true; ANIM_REAL_TRIED=true; animRealRegister(); animRailRender(); }
+          if(ok){ runtime.animRealOn=true; runtime.animRealTried=true; animRealRegister(); animRailRender(); }
         });
       }else{
-        if(A2.status&&A2.status()!=='idle') ANIM_REAL_ON=true;
+        if(A2.status&&A2.status()!=='idle') runtime.animRealOn=true;
         animRailRender();
       }
     }
@@ -4790,7 +4718,7 @@ export function intentAsk(v){
       '<p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态、后端是不是在跑。这一句没有发出去。</p>'},mkey());
     return;
   }
-  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  var ref=analysisRef(state.workTitle,runtime.analysisFromDetail);
   if(!ref){
     var t=(state.workTitle||'').slice(0,40);
     pushMsg({who:'ai',html:'<h4>这道题还没有可用的题面</h4>'+
@@ -4878,7 +4806,7 @@ function refreshArtCard(){
   if(!host) return;
   var box=host.querySelector<HTMLElement>('.art-card');
   if(!box) return;
-  var ref=analysisRef(state.workTitle,analysisFromDetail);
+  var ref=analysisRef(state.workTitle,runtime.analysisFromDetail);
   if(!ref) return;
   LAST_ART_STAMP=stamp;
   var p=H.artifactRefresh(box,ref.caseId);
@@ -5351,7 +5279,7 @@ function railSync(){ ensureRailExtraStyle(); railBind(); railArtSync(); gateHist
  */
 /** 只补骨架（进度条 + 附件条）—— 换台首帧用，不做右栏对账（2026-10-23） */
 function workChromeSkeleton(){
-  renderSteps(Math.max(0,Math.min(STEPS.length-1,curStep)));
+  renderSteps(Math.max(0,Math.min(STEPS.length-1,runtime.curStep)));
   attachStripRender('work');
 }
 

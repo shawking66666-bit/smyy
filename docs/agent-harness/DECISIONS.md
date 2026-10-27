@@ -114,3 +114,19 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
 - `scripts/port/build-port.mjs` 与 `core.ts` 的失同步进一步扩大；`--force` 会覆盖
   门面，仍禁止使用。修改产物层后仍以 `npm run build`、`npm test` 与
   `scripts/port/probe-*.mjs` 为准。
+
+## 2026-10-27: core.ts 第二阶段拆分（共享工具与状态收口）
+
+**Decision:** DOM 工具（`$`/`esc`/`hl`/`fmt`/`toast`/`autoGrow`）迁到
+`src/legacy/prototype/shared/dom.ts`；`state` 与 23 个跨模块可写变量迁到
+`shared/state.ts`，后者收成 `runtime` 对象属性。`core.ts` 继续 import + re-export。
+
+**Reason:** ESM 下 import 方不能给导入的 `let` 赋值；收成对象属性后，后续拆出的
+模块可以直接读写同一份状态，不必再经过 core。
+
+**Consequences:**
+- 外部唯一改动：`PrototypeShell.vue` 的 `core.curStep` → `core.runtime.curStep`。
+- `ANIM_*` / `*_CUR` / `workHosts` 等不再以顶层 export 暴露；新模块从
+  `shared/state.ts` 取。
+- 各子系统内部状态（轮播、流程 `qi`/`phase`、`miniTab`、右栏 `RAIL_*`）仍在
+  core，等对应子系统拆出时再迁。
