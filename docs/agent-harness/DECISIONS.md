@@ -97,7 +97,6 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
 - `CaseManagementView` 原来不做任何体积校验，现前端也拦；`protoId='auto'` 由
   `agents-backend-smyy` 的 `nextProtoId()` 分配（该断点在那边早已修好，无需搬运）。
 
-<<<<<<< HEAD
 ## 2026-10-23: 沙箱本机路径兼容层 + 依赖加载收敛 + 补 sklearn/lightgbm
 
 **问题：** 案例代码写死本机绝对路径（`E:/Desktop/竞赛题目/C题/附件/附件1.xlsx`），
@@ -155,7 +154,6 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
   读回 / 越界拒绝 / 能力探测（9 项全 PASS）；`probe-local-paths.mjs` 确认 worker 提示语
   在选定目录后改为「会同步到你电脑的 xxx/output/」。vue-tsc 与 vite build 均通过。
 - 未覆盖：`/sandbox/work`（工作台视图）的运行入口还没接这套流程，目前只在案例代码编辑器里生效。
-=======
 ## 2026-10-27: core.ts 第一阶段拆分（静态数据外置）
 
 **Decision:** 把 `src/legacy/prototype/core.ts` 里的静态数据逐字迁到
@@ -223,4 +221,3 @@ openWorkFromDetail / initPrototype / installPrototypeGlobals 与 re-export 门�
 - 流程状态收进 `workbench/state.ts` 的 `resetFlow()`；startWork 不再给导入的 `let` 赋值。
 - 测试 / 探针路径同步更新：mine-share → `mine.ts`；gate-card → `gates.ts` + `shared/dom.ts`；
   rail-fold → `rail.ts`。
->>>>>>> 73800957be8163108af704be245967ff9fbeb556

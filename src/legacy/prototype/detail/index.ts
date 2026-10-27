@@ -10,7 +10,7 @@ import { injectEmbedMobileCss, watchEmbedFrame, withDeckCss, withMobileCss } fro
 import { hookAnimFrame, renderAnimPanel } from '../animation'
 import { renderCodePanel } from './code'
 import { renderGuideBook, wireGuideBook } from './guide'
-import { renderResultPanel, renderUnifiedResultPanel, wireResultFiles, resetDlvTab } from './result'
+import { renderCaseDataCard, renderResultPanel, renderUnifiedResultPanel, wireResultFiles, resetDlvTab } from './result'
 
 export * from './guide'
 export * from './code'
@@ -36,6 +36,23 @@ export function setDetailTab(t){
    为什么留一份：文件正文里全是引号和换行，塞不进 inline onclick ——
    按钮只带下标，取正文走这张表（见 openCaseCodeSandbox）。 */
 export let CASE_CODE_FILES = [];
+
+/** 代码步骤标题：「第 3 步 · 数据预处理」；没填标题就只显示步号（2026-10-23） */
+function codeStepTitle(file,index){
+  var title=file&&typeof file.title==='string'?file.title.trim():'';
+  return '第 '+(index+1)+' 步'+(title?' · '+title:'');
+}
+
+/** 代码卡片副行：真实文件名 + 一句话说明 + 沙箱适配性 */
+function codeStepMeta(file){
+  var bits=[];
+  if(file&&file.name) bits.push('<code>'+esc(file.name)+'</code>');
+  var note=file&&typeof file.note==='string'?file.note.trim():'';
+  if(note) bits.push('<span>'+esc(note)+'</span>');
+  /* 沙箱（浏览器 Pyodide）装不上 sklearn / lightgbm / 多进程 —— 先标出来，别让读者白试 */
+  if(file&&file.needsEnv) bits.push('<span class="code-needs-env">需完整 Python 环境</span>');
+  return bits.join('');
+}
 
 export function renderDetailPanels(p){
   var managed=outsourcedCase(p.id);
@@ -73,11 +90,12 @@ export function renderDetailPanels(p){
     return;
   }
   if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson){
-    var sectionCard=function(title,content,kind,codeIdx){
+    var sectionCard=function(title,content,kind,codeIdx,meta){
       if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
       if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
         '<button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button>'+
         '<button class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="openCaseCodeSandbox(this)">在沙箱上运行</button></div>'+
+        (meta?'<div class="code-meta">'+meta+'</div>':'')+
         '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
       var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(html)+'"></iframe>';};
       if(kind==='animation' && /^\s*<div class="case-animation-viewer"/.test(content)) return '<div class="card case-animation-card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3><div class="grow"></div><span class="file-state">分段演示</span></div><div class="card-b" style="padding:16px;background:#f6fbfb">'+content+'</div></div>';
@@ -105,15 +123,27 @@ export function renderDetailPanels(p){
     };
     var multiCard=function(title,json,fallbackName,fallbackText,kind){
       var files=parseFiles(json,fallbackName,fallbackText);
+      /* 代码按 order 排序：管理员在「案例管理」里排的顺序就是这里的展示顺序。
+         老数据没有 order（全为 0），稳定排序会保留原数组次序，不会打乱。 */
+      if(kind==='code') files=files.slice().sort(function(a,b){
+        return (Number(a&&a.order)||0)-(Number(b&&b.order)||0);
+      });
       if(!files.length)return sectionCard(title,'',kind);
       /* 代码面板这一批文件留一份给「在沙箱上运行」按钮按序号取正文 */
       if(kind==='code') CASE_CODE_FILES=files;
-      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+files.map(function(file,i){return sectionCard(file.name||title,file.text||'',kind,i);}).join('')+'</div></div>';
+      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+
+        files.map(function(file,i){
+          if(kind!=='code') return sectionCard(file.name||title,file.text||'',kind,i);
+          /* 代码：标题写成「第 N 步 · 说明」，副行标出真实文件名与一句话说明 ——
+             读者不用猜先跑哪个（2026-10-23）。 */
+          return sectionCard(codeStepTitle(file,i),file.text||'',kind,i,codeStepMeta(file));
+        }).join('')+'</div></div>';
     };
     $('panel-guide').innerHTML=renderGuideBook(p,managed,sectionCard);
     wireGuideBook();
     $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
-    $('panel-code').innerHTML=multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
+    /* 数据卡片在最上面：读者先拿到赛题数据，再往下看代码（2026-10-23） */
+    $('panel-code').innerHTML=renderCaseDataCard(managed)+multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
     $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
     wireResultFiles();
     if(animationSegments.length){

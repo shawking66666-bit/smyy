@@ -35,6 +35,25 @@
 - `/covers/**` 从未实现（全 404）。案例封面走 `/case-files/<protoId>/cover/...`。
 - 245 无 SMB/NFS，SSH 需要密码 —— 涉及服务器磁盘的操作需要人工配合。
 
+## 原型代码模块地图（2026-10-27 起，改功能先看这里）
+
+`src/legacy/prototype/core.ts` 已是 **716 行门面**（只留 demoProblem / sendFromHome / openDetail /
+openWorkFromDetail / initPrototype / installPrototypeGlobals + re-export）。**不要往里加实现**：
+
+| 要改的东西 | 去哪 |
+|---|---|
+| 静态数据、题库、案例内容 | `data/`（`problems.ts` / `ui.ts` / `cases/pN.ts`） |
+| 共享状态、DOM 工具 | `shared/`（`state.ts` 的 `runtime` 对象 / `dom.ts`） |
+| 首页、轮播、筛选、题库接管、卡片封面 | `home.ts` |
+| 详情页四个面板、代码卡、成果下载、赛题数据 | `detail/`（`index.ts` 调度 / `code.ts` / `guide.ts` / `result.ts`） |
+| 工作台对话、抽屉、闸门、沙箱衔接、右栏 | `workbench/*.ts` |
+| 内置动画、真实动画通道 | `animation/` |
+| 我的成果、视图切换 | `mine.ts` / `shell.ts` |
+
+- 全局 web 函数集中在 `installPrototypeGlobals()` 的白名单里 —— 新加的 inline onclick 处理函数
+  **必须登记**，否则浏览器只在 window 上找不到（`downloadCaseDataZip` 就漏过）。计数 `PROTOTYPE_FN_COUNT` 同步 +1。
+- 封面统一走 `utils/caseCover.ts`（`staticCaseCover` / `caseCoverOf`），静态图在 `public/cases/<id>/cover/cover.jpg`（p1–p11）。
+
 ## 沙箱产物存储（2026-10-27 起）
 
 - 产物落**服务端**：`<sandbox-root>/<userId>/<protoId>/output/`，接口 `/api/smyy/sandbox/**`（要求登录）。
