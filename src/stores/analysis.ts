@@ -162,6 +162,17 @@ const HARVEST_WAIT_MS = 40 * 60 * 1000
  */
 const FOLLOW_POLL_MS = 5 * 1000
 
+/** 模型流中断后再跟随后台多久：流断 ≠ 活干完，期间落盘的产物照常接上 */
+const TRANSPORT_FOLLOW_MS = 5 * 60 * 1000
+
+/** 「模型流中断」类错误（只决定要不要继续跟随，不改文案） */
+const TRANSPORT_FAILURE_RE =
+  /transport error|SSE\/NDJSON|RST_STREAM|stream failed|IOException|ECONNRESET|ECONNABORTED|Failed to fetch|NetworkError|network error|网关|HTTP 50[234]/i
+
+function isTransportFailure(note: string): boolean {
+  return !!note && TRANSPORT_FAILURE_RE.test(note)
+}
+
 /**
  * 跟随期间每几轮真正去读一次产物**内容**与台账。
  *
@@ -1754,8 +1765,8 @@ export interface FollowReport {
  * 刻意**不写「会话已空闲」** —— 2026-10-14 实测这句话会被事实证伪：报错卡出现时
  * 后端子智能体仍在跑（父会话只是暂时收流），用户一看日志就发现前后端对不上。
  */
-function followNote(r: FollowReport): string {
-  const mins = Math.round(HARVEST_WAIT_MS / 60000)
+function followNote(r: FollowReport, waitMs = HARVEST_WAIT_MS): string {
+  const mins = Math.round(waitMs / 60000)
   if (r.reason === 'lost') {
     return '读不到这条会话的实时状态（网络或权限原因），本次没接到产物 —— 可在产物浏览器里核对'
   }
@@ -1791,8 +1802,11 @@ async function followSession(opts: {
   since: number
   isStopped: () => boolean
   onEvent: (ev: import('@/types/agui').AguiEvent) => void
+  /** 跟随上限；默认 40 分钟，流中断时用较短上限 */
+  maxWaitMs?: number
 }): Promise<FollowReport> {
-  const deadline = Date.now() + HARVEST_WAIT_MS
+  const waitMs = opts.maxWaitMs ?? HARVEST_WAIT_MS
+  const deadline = Date.now() + waitMs
   let outcome: AnalysisOutcome | null = null
   let followerStopped = false
   let eventFollower: Promise<void> | null = null
@@ -2182,6 +2196,30 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
 
     liveClose(liveBox)
     if (streamError) {
+      /* 模型流中断：后端可能仍在跑，先跟随再判失败 */
+      if (isTransportFailure(streamError) && !state.skipped && !ctl.signal.aborted) {
+        state.harvesting = true
+        agentBackground('chat', '模型流中断，正在跟随后台推进…')
+        try {
+          await followSession({
+            caseId: ref.caseId,
+            threadId,
+            since: Date.now() - 5000,
+            isStopped: () => state.skipped,
+            onEvent: (ev) => handle(ev),
+            maxWaitMs: TRANSPORT_FOLLOW_MS,
+          })
+        } catch {
+          /* 只关心是否收到正文 */
+        } finally {
+          state.harvesting = false
+        }
+        liveClose(liveBox)
+        if (out.trim()) {
+          agentDone('chat', '模型流中断后，后台继续输出已完成')
+          return { ok: true, text: out, note: '' }
+        }
+      }
       const poisoned = isUnresolvedInterruptsError(streamError)
       /* 自愈没覆盖到的两种情况：右栏有闸门在填、或探测不到残留 id。这里再补一次作废 */
       if (poisoned) await releasePendingInterrupts(AGENT_ID, threadId, runId).catch(() => 0)
@@ -2226,7 +2264,31 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     return { ok: true, text: out, note: '' }
   } catch (e) {
     liveClose(liveBox)
-    const note = humanizeFailure(e instanceof Error ? e.message : '调用失败')
+    const raw = e instanceof Error ? e.message : '调用失败'
+    /* 网络 / 网关中断：同样先跟随再判失败 */
+    if (isTransportFailure(raw) && !ctl.signal.aborted && !state.skipped) {
+      state.harvesting = true
+      agentBackground('chat', '连接中断，正在跟随后台推进…')
+      try {
+        await followSession({
+          caseId: ref.caseId,
+          threadId,
+          since: Date.now() - 5000,
+          isStopped: () => state.skipped,
+          onEvent: (ev) => handle(ev),
+          maxWaitMs: TRANSPORT_FOLLOW_MS,
+        })
+      } catch {
+        /* 跟随失败不掩盖原始错误 */
+      } finally {
+        state.harvesting = false
+      }
+      if (out.trim()) {
+        agentDone('chat', '连接中断后，后台继续输出已完成')
+        return { ok: true, text: out, note: '' }
+      }
+    }
+    const note = humanizeFailure(raw)
     agentFailed('chat', note)
     return { ok: false, text: out, note }
   } finally {
@@ -2545,14 +2607,19 @@ export function start(c: CaseRef): Promise<void> {
         /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
            注意：**这不代表活干完了**，异步编排型智能体才刚把 S1 派出去（见下） */
         liveClose(liveBox)
-        /* 这一轮已经报错 / 用户点了跳过 → 不跟随，如实收尾 */
-        if (state.skipped || outcome.failureNote) return outcome
+        /* 用户点了跳过 → 不跟随，如实收尾 */
+        if (state.skipped) return outcome
+        /* 模型流中断时后端可能仍在跑，先跟随产物；其余错误直接收尾 */
+        const transport = isTransportFailure(outcome.failureNote || '')
+        if (outcome.failureNote && !transport) return outcome
         /* 流关了才是正经的「跟随」起点。
            ⚠ 2026-10-14 前这里有一句 `if (outcome.result || …) return outcome` ——
            只要流收尾时手里已经有一份产物就直接收工，比 `harvestUntil` 更早退出。
            现在一律跟着走，产物只是「顺手收」，不再当结束信号。 */
         state.harvesting = true
-        agentBackground('analysis', '模型已交回，正在等后台子任务落盘产物')
+        agentBackground('analysis', transport
+          ? '模型流中断，正在跟随后台产物（已落盘的会接回来）'
+          : '模型已交回，正在等后台子任务落盘产物')
         try {
           /* 前后各留 5 秒余量：产物可能就落在我们发请求的那一两秒里，
              掐得太死会把刚写好的那份当成「上一轮的」而白等满 40 分钟 */
@@ -2561,17 +2628,21 @@ export function start(c: CaseRef): Promise<void> {
             threadId: prep.threadId,
             since: startedAt - 5000,
             isStopped: () => state.skipped,
+            maxWaitMs: transport ? TRANSPORT_FOLLOW_MS : undefined,
             onEvent: (ev) => {
               liveFeed(ev, liveBox)
               agentStreamEvent('analysis', ev)
             },
           })
-          if (follow.outcome) return { ...follow.outcome, replyText: follow.outcome.replyText || outcome.replyText }
+          if (follow.outcome) {
+            /* 跟到了产物 = 这一轮其实接上了：流错误不再往下传 */
+            return { ...follow.outcome, replyText: follow.outcome.replyText || outcome.replyText, failureNote: undefined }
+          }
           /* 没收到产物 —— 原因照实说：停机原因不同说法不同（见 followNote），
              再也别写「会话已空闲」—— 那会在子智能体还在跑时被事实打脸 */
           return {
             ...outcome,
-            failureNote: outcome.failureNote || followNote(follow),
+            failureNote: outcome.failureNote || followNote(follow, transport ? TRANSPORT_FOLLOW_MS : undefined),
           }
         } finally {
           state.harvesting = false

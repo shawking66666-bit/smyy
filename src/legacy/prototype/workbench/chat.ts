@@ -9,7 +9,7 @@ import { runtime, state } from '../shared/state'
 import { go } from '../shell'
 import { analysisBoot, analysisRef, liveBoxHTML, refreshArtCard, scrollBottomIfStick } from './analysis'
 import { attachBeginProblem } from './attachments'
-import { animationBoot, realChannelsReset, regAnims } from './channels'
+import { animationWatch, realChannelsReset, regAnims } from './channels'
 import { closeDrawer, openArt } from './drawer'
 import { syncGate, syncSteps } from './gates'
 import { railGateReset } from './rail'
@@ -147,12 +147,10 @@ export function startWork(title,fromDetail){
   /* ~接入改动（2026-10-12）：进工作台只发**一条** run（智能体全权驱动）。
      过去这里 cb 里还要接着走（全局分析 / 题意确认 / 逐问分析）那套脚本，
      现在没有了：分析、四问、论文全部由智能体自己推进，前端只画事件流与产物卡。 */
-  /* ~接入改动（2026-10-13）：动画通道与解答**一起**叫起来 —— 原来挂在
-     analysisBoot 的 cb 里，那是「分析跑完才接动画」，与用户定版的「解答开跑
-     就在后台跑动画」相反。runtime.analysisFromDetail 要先记下：animationBoot 取题面
-     用的是这个模块变量，analysisBoot 自己也会再设一遍（同一个值，无害）。 */
+  /* ~接入改动（2026-10-27）：动画不再与解答并行。S2 由智能体在 S1b 通过后派发，
+     站点只被动跟随产物；手动入口见 channels.animationBoot。 */
   runtime.analysisFromDetail=!!fromDetail;
-  animationBoot();
+  animationWatch();
   analysisBoot(state.workTitle,!!fromDetail,function(){});
 }
 

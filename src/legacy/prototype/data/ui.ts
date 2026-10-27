@@ -85,7 +85,7 @@ export let IC_FILE ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none"
 export let IC_EDIT ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>';
 
 export let PHASE_LABEL ={
-  intro:'等待你的指令',
+  intro:'',
   interaction:'等待：点一个选项，或跳过',
   needUnderstanding:'等待：确认题意理解',
   understandingSupplement:'等待：补充题目理解',

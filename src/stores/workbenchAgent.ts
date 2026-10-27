@@ -140,7 +140,7 @@ export const agentRuns = reactive<AgentRunView[]>([])
 export const agentMonitor = reactive<AgentMonitorView>({
   state: 'idle',
   label: AGENT_STATE_LABEL.idle,
-  detail: '等待你的指令',
+  detail: '',
   since: 0,
   startedAt: 0,
   activeId: '',
@@ -309,7 +309,7 @@ function scheduleHold(run: AgentRunView): void {
   const t = setTimeout(() => {
     holdTimers.delete(run.id)
     if (run.state !== 'completed' && run.state !== 'failed') return
-    const note = run.state === 'completed' ? '上一轮已完成，等待你的指令' : `上一轮失败：${run.detail}`
+    const note = run.state === 'completed' ? '上一轮已完成' : `上一轮失败：${run.detail}`
     transition(run, 'idle', note, { quiet: true })
   }, wait)
   holdTimers.set(run.id, t)
@@ -406,7 +406,7 @@ function syncMonitor(): void {
   if (!dominant) {
     agentMonitor.state = 'idle'
     agentMonitor.label = AGENT_STATE_LABEL.idle
-    agentMonitor.detail = '等待你的指令'
+    agentMonitor.detail = ''
     agentMonitor.since = 0
     agentMonitor.startedAt = 0
     agentMonitor.activeId = ''

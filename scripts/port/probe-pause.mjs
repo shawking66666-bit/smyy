@@ -140,7 +140,6 @@ const PROBE = `(async () => {
     heldListHome: flow.heldList('home').map((f) => ({ name: f.name, kind: f.kind, uploaded: f.uploaded })),
     idsForTask: flow.threadIdsForTask(t.protoId || '', t.title || '', !!t.fromDetail),
     idForTask: flow.threadIdForTask(t.protoId || '', t.title || '', !!t.fromDetail),
-    stage: (document.getElementById('w-stage') || {}).textContent || '',
     rows: [...document.querySelectorAll('.wside .ws-row')].map((r) => ({
       name: (r.querySelector('.ws-name') || {}).textContent || '',
       meta: (r.querySelector('.ws-meta') || {}).textContent || '',
@@ -234,7 +233,6 @@ try {
     say('heldList(home)', st.heldListHome)
     say('threadIdsForTask(...)', st.idsForTask)
     say('threadIdForTask(...)', st.idForTask)
-    say('顶栏 stage', st.stage)
     say('左侧任务行', st.rows)
 
     const v = st.mapValues || []

@@ -4238,6 +4238,7 @@ import {
   setPrototypeWorkHooks,
 } from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
+import { PHASE_LABEL } from '@/legacy/prototype/data/ui'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 /* 分析通道自带的三张样式表（对话流 / 产物卡 / 报告卡）原本只在各自的渲染函数里
    懒注入。对话区是**可恢复**的：刷新后它是从任务快照整块贴回来的，那一刻没有任何
@@ -4698,8 +4699,9 @@ function snapshotWork(rail = false): void {
   const el = core.workHostEl()
   if (!el) return
   saveStream(id, el.innerHTML)
-  const st = document.getElementById('w-stage')
-  saveStage(id, st ? (st.textContent || '').trim() : '')
+  /* 顶栏阶段徽章已下掉（2026-10-27）：阶段文案改由 core.phase 直接映射，
+     任务列表那行的副标题仍要有东西可显示 */
+  saveStage(id, (PHASE_LABEL as Record<string, string>)[core.phase] || '')
   /* 步骤条也要一起存（2026-10-12）：它只在 startWork() 里画过一次，刷新后没人补，
      顶上那块就是空的；恢复时得按「他当时停在第几步」画回来，不能一律第 0 步。 */
   saveStep(id, core.curStep)

@@ -47,7 +47,7 @@ export interface WorkTask {
   createdAt: number
   /** 最后一次动过的时间（对话区有变化 / 阶段变化时更新） */
   updatedAt: number
-  /** 顶栏那条阶段文案（读自 #w-stage） */
+  /** 顶栏那条阶段文案（顶栏徽章已下掉，现由 snapshotWork 从 core.phase 映射；只喂任务行副标题） */
   stage: string
   /**
    * 顶栏六步进度条走到第几步（0 = 全局分析，5 = 论文）。

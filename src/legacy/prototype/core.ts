@@ -29,7 +29,7 @@ import { closeMicrogridReplay, dlvHTML, dlvNavHTML, downloadCaseDataZip, downloa
 
 export { CAR, CATS, TYPES, YEARS, applyCaseLibrary, carGo, carIdx, carMax, carMeasure, carMove, carPer, carRender, carStep, carTimer, filtered, frowHTML, installCarouselDrag, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
 export { AFS_K, AR, animDone, animList, animMeta, animSVG, animShotHTML, askLandscape, closeAnimFs, fsBtnHTML, mountAnim, mountAnimLegacy, openAnimFs, pendAnim, renderAfsTabs, renderAnimPanel, runAnimScript, setAnimSet, switchAfsTab, switchAnim, unmountAnim } from './animation'
-export { CASE_CODE_FILES, P1_paperDeliverHTML, closeMicrogridReplay, dlvHTML, dlvNavHTML, dlvTab, jumpBook, jumpGuide, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML, wireResultFiles } from './detail'
+export { CASE_CODE_FILES, CASE_DATA_FILES, P1_paperDeliverHTML, closeMicrogridReplay, dlvHTML, dlvNavHTML, dlvTab, jumpBook, jumpGuide, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML, wireResultFiles } from './detail'
 export { ANIM_SHOT_P2, P2_ANIMS, P2_BOOK, P2_PY_CODE, P2_RUN_OUT, P2_SUPPORT } from './data/cases/p2'
 /* 工作台模块 */
 import { miniHTML, renderMine, setMiniTab, toggleShare, toggleWork } from './mine'
@@ -68,33 +68,22 @@ export { VIEWS, go } from './shell'
    不要用 build-port.mjs --force 覆盖。
    ================================================================== */
 /* ==================================================================
-   原型逻辑层 · Stage 1（原始搬运说明；现为手工维护）
+   原型逻辑层（原数模演易原型v2.html 内联脚本，逐字搬运后逐步外置）
 
-   内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
-   改动只有六类，都有据可查：
-     1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/cases/p3/anim-shots/*.png
-        的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
-     2. 每个顶层声明加上 export，供桥接层还原到 window。
-     3. 两处随文档自动执行的 IIFE 改成具名导出（initPrototype / installCarouselDrag）：
-        它们在 <script> 里跑时 DOM 已就位，进 ESM 后会在 Vue 挂载前执行并抛异常。
-     4. go() 里加两行：登录闸门 + 路由同步（标了「~迁移改动」）。
-     5. core 3 处 + bridge 3 处的 `$('stream-in')` 改成 `workHost()`：对话区按任务
-        分桶（见桥接层的「工作台任务仓」），前台任务的容器挂在 #stream-in 里，
-        换台只搬容器本身。桥接层内部那几处（workHost / workHostShow / workHostEl）
-        保留 `$('stream-in')` —— 那读的正是「槽位」，不是「当前任务的容器」。
-     6. （已撤）原 header 多一行 import 把 utils/analysis/intent.ts（意图路由，纯函数）
-        引进来做「流程指令 / 题目相关问答 / 无关话题」分流。2026-10-14 起前端不再做
-        意图粗筛（方向盘交给智能体，见 stores/analysis.ts 的 askAgent），该模块与 import
-        一并删除。
-     其余函数逐字未改；数据、工具、首页/动画/详情页与工作台已外置。
+   搬运时的六类改动（保留备查）：
+     1. 剔除 1,015,738 字符截图 base64，改引用 public/cases/p3/anim-shots/*.png
+     2. 顶层声明加 export，供桥接层还原到 window
+     3. 两处自动执行 IIFE 改为 initPrototype / installCarouselDrag
+        （在 <script> 里跑时 DOM 已就位，进 ESM 后会在 Vue 挂载前执行并抛异常）
+     4. go() 内加登录闸门 + 路由同步（标「~迁移改动」）
+     5. 会话流容器由 $('stream-in') 改为 workHost()：对话区按任务分桶，
+        换台只搬容器本身；桥接层内部仍读 #stream-in 槽位
+     6. 意图粗筛已撤（2026-10-14 起方向盘交给智能体，见 stores/analysis.ts）
 
-   为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
-   强类型化要么改写全部代码、要么引入 2000 处 any 注解，两者都会让
-   「行为与原型逐字一致」这件事失去保障。所以本文件先豁免类型检查，
+   保留 @ts-nocheck 的原因：未类型化原生 JS 全是隐式 any，强类型化要么改写全部
+   代码、要么引 2000 处 any 注解，都会破坏「与原型逐字一致」的保证；
    由 scripts/port/probe-*.mjs 做真机断言，随后逐函数 Vue 化。
-
-   ⚠ 标了「~待 Vue 化」的函数直接操作 DOM，是后续拆成 Vue 组件的目标；
-     在那之前，它们与 Vue 模板共用同一套 id / class 契约（见 PrototypeShell.vue）。
+   ⚠ 标「~待 Vue 化」的函数直接操作 DOM，与 PrototypeShell.vue 共用 id/class 契约。
    ================================================================== */
 
 export function demoProblem(){
@@ -162,55 +151,6 @@ export function openWorkFromDetail(){
   startWork((p?p.tag+'：'+p.title:''),true);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /* ================= 初始化 ================= */
 
 export function initPrototype(){
@@ -261,6 +201,42 @@ export function initPrototype(){
 
 
 
+<<<<<<< HEAD
+/**
+ * 案例详情页「代码」里的「在沙箱上运行」。
+ *
+ * 两种来源共用这一个入口：
+ *   data-code-idx >= 0  管理员录入的案例代码（CASE_CODE_FILES 里那一条）
+ *   data-code-idx = -1  内置样例的主程序（PY_CODE_CUR）
+ *
+ * 带**整批**文件过去、默认打开被点的那个：一问的代码常要 import 另一问的模块，
+ * 只带一个文件进沙箱等于让它半路 ENOENT。
+ */
+export function openCaseCodeSandbox(btn) {
+  var idx = -1
+  if (btn && btn.getAttribute) idx = Number(btn.getAttribute('data-code-idx'))
+  if (!(idx >= 0)) idx = -1
+  var files = [], target = ''
+  if (idx >= 0 && CASE_CODE_FILES[idx]) {
+    for (var i = 0; i < CASE_CODE_FILES.length; i++) {
+      var f = CASE_CODE_FILES[i]
+      if (f && typeof f.text === 'string' && f.text) {
+        files.push({ path: f.name || ('code' + (i + 1) + '.py'), content: f.text })
+      }
+    }
+    target = CASE_CODE_FILES[idx].name || ''
+  }
+  if (!files.length && PY_CODE_CUR) files = [{ path: 'main.py', content: PY_CODE_CUR }]
+  if (!files.length) { toast('这个案例还没有可运行的代码'); return }
+  if (!target) target = files[0].path
+  /* 连同赛题数据一起交给沙箱：只带代码不带数据，读者进去还是跑不动（2026-10-23） */
+  var dataFiles = CASE_DATA_FILES.filter(function (f) { return f && f.url }).map(function (f) {
+    return { name: f.name, url: f.url, size: f.size || 0 }
+  })
+  gotoSandboxCode({ files: files, codeName: target, label: '案例代码', dataFiles: dataFiles })
+}
+=======
+>>>>>>> 73800957be8163108af704be245967ff9fbeb556
 
 
 
@@ -711,7 +687,7 @@ export function installPrototypeGlobals() {
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 87 }
+  w.__smyyPrototype = { installed: true, count: 88 }
 }
 
-export const PROTOTYPE_FN_COUNT = 88
+export const PROTOTYPE_FN_COUNT = 87

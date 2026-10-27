@@ -121,6 +121,21 @@ export function renderDetailPanels(p){
       catch(e){}
       return fallbackText?[{name:fallbackName||'case-file',text:fallbackText}]:[];
     };
+    /** 代码步骤标题：「第 3 步 · 数据预处理」；没填标题就只显示步号（2026-10-23） */
+    var codeStepTitle=function(file,index){
+      var title=file&&typeof file.title==='string'?file.title.trim():'';
+      return '第 '+(index+1)+' 步'+(title?' · '+title:'');
+    };
+    /** 代码卡片副行：真实文件名 + 一句话说明 + 沙箱适配性 */
+    var codeStepMeta=function(file){
+      var bits=[];
+      if(file&&file.name) bits.push('<code>'+esc(file.name)+'</code>');
+      var note=file&&typeof file.note==='string'?file.note.trim():'';
+      if(note) bits.push('<span>'+esc(note)+'</span>');
+      /* 沙箱（浏览器 Pyodide）装不上 sklearn / lightgbm / 多进程 —— 先标出来，别让读者白试 */
+      if(file&&file.needsEnv) bits.push('<span class="code-needs-env">需完整 Python 环境</span>');
+      return bits.join('');
+    };
     var multiCard=function(title,json,fallbackName,fallbackText,kind){
       var files=parseFiles(json,fallbackName,fallbackText);
       /* 代码按 order 排序：管理员在「案例管理」里排的顺序就是这里的展示顺序。
@@ -142,8 +157,7 @@ export function renderDetailPanels(p){
     $('panel-guide').innerHTML=renderGuideBook(p,managed,sectionCard);
     wireGuideBook();
     $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
-    /* 数据卡片在最上面：读者先拿到赛题数据，再往下看代码（2026-10-23） */
-    $('panel-code').innerHTML=renderCaseDataCard(managed)+multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
+    $('panel-code').innerHTML=multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
     $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
     wireResultFiles();
     if(animationSegments.length){

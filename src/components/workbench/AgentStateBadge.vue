@@ -6,7 +6,7 @@
       :class="[`state-${state}`, { live: isActive, open }]"
       :aria-expanded="open"
       aria-haspopup="dialog"
-      :title="`${label} · ${detail}`"
+      :title="detail ? `${label} · ${detail}` : label"
       @click.stop="open = !open"
     >
       <span class="as-dot" aria-hidden="true"><i /></span>
@@ -30,7 +30,7 @@
           <span class="as-overall" :class="`state-${state}`">{{ label }}</span>
         </header>
 
-        <p class="as-detail">{{ detail }}</p>
+        <p v-if="detail" class="as-detail">{{ detail }}</p>
 
         <div v-if="rows.length" class="as-runs">
           <div v-for="r in rows" :key="r.id" class="as-run" :class="`state-${r.state}`">

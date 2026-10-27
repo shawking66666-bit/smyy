@@ -6,9 +6,6 @@ import { $, esc, fmt } from './shared/dom'
 import { PROBLEMS, BASE_PROBLEMS, SAMPLES } from './data/problems'
 import { COVER_ICON } from './data/ui'
 import { hasPublishedCase } from '@/stores/outsourcedCases'
-/* 案例编号漂移的别名表与案例管理页共用一份（权威定义在 utils/caseCover.ts）：
-   两处各写一份时，一边加了别名另一边不知道，就会出现「首页有图、管理页无图」。 */
-import { CASE_COVER_ALIAS, staticCaseCover } from '@/utils/caseCover'
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 
@@ -41,32 +38,6 @@ function rebuildTaxonomy(){
   if(state.cat!=='全部' && cats.indexOf(state.cat)<0) state.cat='全部';
   if(state.type!=='全部' && types.indexOf(state.type)<0) state.type='全部';
   if(state.year!=='全部' && years.indexOf(state.year)<0) state.year='全部';
-}
-
-/**
- * 题库别名：**编号漂移时仍能拿到内置静态资产**（封面图 / 难度 / 浏览量 / 标签 / 演示标记）。
- *
- * 内置题库按 `id` 绑定这些字段，一旦库里的 protoId 对不上，整条资产的引用就落空，
- * 卡片只剩一个内联 SVG 占位图标 —— 2026-10-26 的「与星共舞（DWTS）没有预览图」就是这么来的：
- * 它是 2026 美赛 C 题，题库里对应 p8「舞动明星的数据洞察」，但提交时被分配成 p12、p8 空着。
- *
- * 键可以是 protoId，也可以是库里的 slug。**只影响资产回填，不改变案例编号**：
- * `Object.assign` 之后 `id` 仍会被 `c.protoId` 覆盖，链接和详情页口径不变。
- * 编号归位（p12→p8）之后这些别名会自然闲置，无需删。
- */
-export const CASE_ALIAS = CASE_COVER_ALIAS;
-
-/** 按「编号 → slug → 标题」三级查找内置题库条目，兜住编号漂移。 */
-function resolveBaseProblem(c, builtin){
-  var hit = builtin[c.protoId];
-  if(hit) return hit;
-  var aliasId = CASE_ALIAS[c.protoId] || CASE_ALIAS[c.slug] || '';
-  if(aliasId && builtin[aliasId]) return builtin[aliasId];
-  /* 标题完全一致也算命中：管理员改了编号但没改题目名时，资产照样能对上 */
-  for(var i=0;i<BASE_PROBLEMS.length;i++){
-    if(BASE_PROBLEMS[i].title === c.title) return BASE_PROBLEMS[i];
-  }
-  return {};
 }
 
 /**

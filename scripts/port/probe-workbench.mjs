@@ -207,8 +207,9 @@ const SNAP = `(() => {
   const th = [...document.querySelectorAll('.lv-think')]
   const txt = (el) => (el ? el.textContent.trim() : '')
   const wtop = document.querySelector('#view-work .wtop')
-  const badge = document.querySelector('#view-work .env-badge')
-  const tools = document.querySelector('#view-work .stag') /* .flow-tools 已随顶栏重构移除，右侧状态组改看 .stag */
+  /* 环境徽章 / 阶段徽章已下掉（2026-10-27），右侧状态组只剩智能体状态徽标 */
+  const badge = document.querySelector('#view-work .as-chip')
+  const tools = document.querySelector('#view-work .agent-state')
   let top = null
   if (wtop && badge && tools) {
     const r = wtop.getBoundingClientRect(), b = badge.getBoundingClientRect(), t = tools.getBoundingClientRect()
@@ -312,7 +313,7 @@ try {
   check('A 任务仓登记了 1 条', s.taskCount === 1, `count=${s.taskCount}`)
   check('A 左侧任务栏出现且恰 1 行', s.sideShown && s.sideCount === 1, `shown=${s.sideShown} rows=${s.sideCount}`)
   check('A 左侧栏显示的是这道题', (s.sideNames[0] || '').includes('工厂'), s.sideNames[0] || '')
-  check('A 顶栏状态与操作贴最右，左半区只留 返回/标签/题名/进度条', !!s.top && s.top.groupRight > s.top.width - 70 && s.top.badgeLeft > s.top.width * 0.4, s.top ? `组右缘 ${s.top.groupRight} / 栏宽 ${s.top.width} · 徽标左缘 ${s.top.badgeLeft}` : '取不到 .wtop')
+  check('A 顶栏状态与操作贴最右，左半区只留 返回/标签/题名/进度条', !!s.top && s.top.groupRight > s.top.width - 70 && s.top.badgeLeft > s.top.width * 0.4, s.top ? `组右缘 ${s.top.groupRight} / 栏宽 ${s.top.width} · 徽标左缘 ${s.top.badgeLeft}` : '取不到 .wtop / 状态徽标')
   const idA = s.hostId
 
   /* ── B. 思考过程折叠条 ─────────────────────────────────────────────── */

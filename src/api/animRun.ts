@@ -214,6 +214,21 @@ export async function collectAnimations(
   return { anims, sceneMap, qaReport, paths: [...paths, ...extra] }
 }
 
+/** 轻量产物探针：只列动画档与验收报告，不读 HTML 正文（跟随轮询用）。 */
+export async function collectAnimationFiles(
+  threadId: string,
+  since = 0,
+): Promise<{ paths: string[]; qaReady: boolean; sceneMapReady: boolean }> {
+  const tree = await fetchArtifactTree(AGENT_ID, threadId)
+  const files = flattenArtifacts(tree).filter((f) => !since || (f.updatedAt != null && f.updatedAt >= since))
+  const has = (tail: string): boolean => files.some((f) => normPath(f.path).endsWith(`/${tail}`))
+  return {
+    paths: collectAnimationPaths(files),
+    qaReady: has(QA_TAIL),
+    sceneMapReady: has(SCENE_MAP_TAIL),
+  }
+}
+
 /** 从 SSE 事件里取工具名（字段名有版本差异，挨个试） */
 function toolNameOf(ev: AguiEvent): string {
   const candidates = ['toolCallName', 'toolName', 'name']
