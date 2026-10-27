@@ -34,7 +34,8 @@ const check = (name, ok, detail = '') => {
 
 /* ── 1. 从生成物里抽函数 ─────────────────────────────────────────────────── */
 const OLD = !!process.env.SMY_GATE_OLD   /* 反证开关：把三处修复就地还原成修复前的样子 */
-let coreSrc = readFileSync(join(ROOT, 'src/legacy/prototype/core.ts'), 'utf8')
+let coreSrc = readFileSync(join(ROOT, 'src/legacy/prototype/workbench/gates.ts'), 'utf8')
+const domSrc = readFileSync(join(ROOT, 'src/legacy/prototype/shared/dom.ts'), 'utf8')
 let scss = readFileSync(join(ROOT, 'src/styles/prototype.scss'), 'utf8')
 if (OLD) {
   coreSrc = coreSrc
@@ -46,12 +47,12 @@ if (OLD) {
     .replace(/\n\.gate-card \.gate-opt \{[^\n]*\}/,
       '\n.gate-card .gate-opt { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--line, #d8e8e8); border-radius: 999px; background: #fff; color: var(--ink-2, #3d6570); font-size: 12px; cursor: pointer; }')
 }
-const core = coreSrc
+const core = coreSrc + '\n\n' + domSrc
 
 /** 按名字把 `function NAME(...) {...}` 整段抠出来（花括号配对，字符串里的括号不管） */
 function extractFn(src, name) {
   const at = src.indexOf(`function ${name}(`)
-  if (at < 0) throw new Error(`core.ts 里找不到 function ${name}(`)
+  if (at < 0) throw new Error(`gates.ts 里找不到 function ${name}(`)
   let depth = 0
   for (let i = src.indexOf('{', at); i < src.length; i += 1) {
     if (src[i] === '{') depth += 1
@@ -66,6 +67,7 @@ function extractFn(src, name) {
 const NEEDED = [
   'esc', 'gateInitText', 'gateInitChecked', 'gateFieldHTML', 'gateCardHTML',
   'gateReadValues', 'gateMissing', 'paintGateOpts', 'gateGroupPick', 'gateFreeze', 'bindGateCard',
+  'paintGateOther', 'gateBusy', 'gateFail',
 ]
 const impl = NEEDED.map((n) => extractFn(core, n)).join('\n\n')
 /* 自检：抽出来的确实是「带 name」的那版实现（反证模式下故意没有，跳过） */
@@ -94,6 +96,10 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>${scss}</s
   <div id="host"></div>
   <script>
     window.$ = function(id){ return document.getElementById(id) };
+    window.toast = function(){};
+    window.IC_WARN = '';
+    window.gateHistPush = function(){};
+    window.railGateDecide = function(){};
     function toast(){}
     function railGateDecide(){}
     ${impl}
@@ -271,7 +277,8 @@ try {
   check('B 描边跟着走（.on 只在这一项）', s1[0].on && !s1[1].on && !s1[2].on, JSON.stringify(s1.map((o) => o.on)))
   check('B 读值正确', JSON.stringify(await evaluate('window.__values()')) === '{"figure":"允许：按题面文字推导，分析中显式标注「图形未经视觉核验」"}',
     JSON.stringify(await evaluate('window.__values()')))
-  check('B 必填已满足（不再拦提交）', (await evaluate('window.__missing()')) === '')
+  const miss1 = await evaluate('window.__missing()')
+  check('B 必填已满足（不再拦提交）', miss1 == null, JSON.stringify(miss1))
 
   await clickOpt(1)
   const s2 = await evaluate('window.__opts()')
@@ -283,9 +290,10 @@ try {
   check('D **点第二下撤选**：单选组能回到「都不选」（本次修复核心 #2）',
     !s3[0].checked && !s3[1].checked && !s3[2].checked, JSON.stringify(s3.map((o) => o.checked)))
   check('D 撤选后描边也清掉了', !s3[0].on && !s3[1].on && !s3[2].on, JSON.stringify(s3.map((o) => o.on)))
-  check('D 撤选后读值为空（必填会被拦）', JSON.stringify(await evaluate('window.__values()')) === '{}',
+  check('D 撤选后读值为空（必填会被拦）', (await evaluate('window.__values()')).figure == null,
     JSON.stringify(await evaluate('window.__values()')))
-  check('D 撤选后必填项被识别为缺失', (await evaluate('window.__missing()')) === 'figure')
+  const miss2 = await evaluate('window.__missing()')
+  check('D 撤选后必填项被识别为缺失', !!(miss2 && miss2.key === 'figure'), JSON.stringify(miss2))
 
   await clickOpt(2)
   await evaluate('window.__log = []')

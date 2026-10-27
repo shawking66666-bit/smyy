@@ -146,3 +146,21 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
 - `outsourcedCaseSeeds.ts` 改为直接从 `data/cases/*` 取数据，切断 store → core 的环。
 - 动画全屏的 ESC 监听随动画模块走；`detail/index.ts` 作为详情页 barrel。
 - 工作台开题 / 分析 / 闸门 / 附件 / 沙箱 / 右栏仍在 core，下一步再拆。
+
+## 2026-10-27: core.ts 第四阶段拆分（工作台外置）
+
+**Decision:** 工作台对话 / 抽屉 / 分析 / 闸门 / 附件 / 真实通道 / 任务仓 / 右栏 /
+沙箱拆到 `src/legacy/prototype/workbench/*.ts`；我的成果 → `mine.ts`；
+视图切换 → `shell.ts`。`core.ts` 只保留 demoProblem / sendFromHome / openDetail /
+openWorkFromDetail / initPrototype / installPrototypeGlobals 与 re-export 门面。
+
+**Reason:** core.ts 剩余部分已全部是工作台及其桥接；按内聚性拆开后，单文件回到
+可读规模，core 只承担站点外壳需要的入口。
+
+**Consequences:**
+- 207 个声明逐字迁出；`core.ts` 3503 → 716 行；core 导出面 199 个名字不变。
+- 工作台 9 个模块之间是函数级循环引用（同一个 SCC）：都只有声明、没有顶层副作用，
+  ESM 下安全；新增依赖不要放到模块顶层执行。
+- 流程状态收进 `workbench/state.ts` 的 `resetFlow()`；startWork 不再给导入的 `let` 赋值。
+- 测试 / 探针路径同步更新：mine-share → `mine.ts`；gate-card → `gates.ts` + `shared/dom.ts`；
+  rail-fold → `rail.ts`。
