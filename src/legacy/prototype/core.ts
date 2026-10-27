@@ -19,7 +19,8 @@ import {
   withMobileCss,
   /* withDeckCss：把 deck 覆盖层织进 HTML **字符串**。详情页分段演示的 iframe 带了
      sandbox 且无 allow-same-origin（不透明源），contentDocument 恒为 null ——
-     上面那四个注入器对它全部失效，只能这样把样式带进去。 */
+     injectEmbedMobileCss / injectDeckCss / watchEmbedFrame / watchDeckFrame
+     这四个直接操作 DOM 的注入器对它全部失效，只能这样把样式带进去。 */
   withDeckCss,
 } from '@/styles/embedCss'
 import JSZip from 'jszip'
@@ -29,6 +30,32 @@ import html2pdf from 'html2pdf.js'
    它的 build/templates/*.js 里含 `with (obj) {...}`，Vite 依赖预构建（esbuild → ESM）
    直接报 "With statements cannot be used with the esm output format" 并让 dev server 崩溃。
    改用文件末尾 htmlToDocxBlob()（基于已装的 jszip 生成最小可用 .docx），零新依赖。 */
+
+/* ── 静态数据外置（2026-10-27）────────────────────────────────────────────
+   题库与作品样例（./data/problems）、图标文案与台阶常量（./data/ui）、
+   p1/p3/p5 案例的指导书/代码/成果/演示数据（./data/cases/*）已逐字迁出。
+   本文件保留 import + re-export，外部引用方无需改动。
+   仍留在这里的是运行时会重新赋值 / 追加的绑定：CATS、TYPES、YEARS、*_CUR、
+   ANIM_BANK 等 —— ESM 下 import 方不能给导入的 let 重新赋值。 */
+import { PROBLEMS, BASE_PROBLEMS, WORKS, SAMPLES } from './data/problems'
+import {
+  COVER_ICON, ICON, SUP_GROUPS, SUP_COLOR, SUP_ICON,
+  STEPS, ART, PHASE_LABEL, QUIZ,
+  IC_FS, IC_LAB, IC_UP, IC_OK, IC_WARN, IC_SWAP, IC_FILE, IC_EDIT,
+} from './data/ui'
+import { BOOK, PY_CODE, RUN_OUT, SUPPORT, ALL_ANIMS, ANIM_SHOT } from './data/cases/p3'
+import { BOOK_E, PY_CODE_E, RUN_OUT_E, SUPPORT_E, ALL_ANIMS_E, ANIM_SHOT_E } from './data/cases/p5'
+import { P1_BOOK, P1_PY_CODE, P1_RUN_OUT, P1_SUPPORT, P1_ANIMS } from './data/cases/p1'
+
+export { PROBLEMS, BASE_PROBLEMS, WORKS, SAMPLES }
+export {
+  COVER_ICON, ICON, SUP_GROUPS, SUP_COLOR, SUP_ICON,
+  STEPS, ART, PHASE_LABEL, QUIZ,
+  IC_FS, IC_LAB, IC_UP, IC_OK, IC_WARN, IC_SWAP, IC_FILE, IC_EDIT,
+}
+export { BOOK, PY_CODE, RUN_OUT, SUPPORT, ALL_ANIMS, ANIM_SHOT }
+export { BOOK_E, PY_CODE_E, RUN_OUT_E, SUPPORT_E, ALL_ANIMS_E, ANIM_SHOT_E }
+export { P1_BOOK, P1_PY_CODE, P1_RUN_OUT, P1_SUPPORT, P1_ANIMS }
 /* ==================================================================
    ⚠⚠ 本文件自 2026-10-19 起是「手工维护的产物」，不要用生成器覆盖它
    ------------------------------------------------------------------
@@ -65,6 +92,9 @@ import html2pdf from 'html2pdf.js'
         一并删除。
      其余 161 个函数、全部数据，逐字未改。
 
+   ⚠ 2026-10-27 静态数据外置：题库 / 图标文案 / p1、p3、p5 案例正文与演示数据
+     已逐字迁到 ./data/*，本文件只留 import + re-export；函数逻辑未改。
+
    为什么加 @ts-nocheck：这是未类型化的原生 JS（162 个函数全部隐式 any），
    强类型化要么改写全部代码、要么引入 2000 处 any 注解，两者都会让
    「行为与原型逐字一致」这件事失去保障。所以本文件先豁免类型检查，
@@ -74,59 +104,11 @@ import html2pdf from 'html2pdf.js'
      在那之前，它们与 Vue 模板共用同一套 id / class 契约（见 PrototypeShell.vue）。
    ================================================================== */
 
-
-/* ================= 数据 ================= */
-/* 题库：全部为 2026 年真题（2026 高教社杯国赛 A–E + 2026 MCM/ICM A–F） */
-export let PROBLEMS = [
-  {id:'p1',title:'中药材热风烘干过程的热湿耦合建模',tag:'2026国赛A题',cat:'国赛本科',year:'2026',level:'本科',type:'机理建模',
-   desc:'对圆柱形药材建立预热平衡与恒温干燥两阶段的热质传递模型，求解内部温度与水分浓度演化，并据此确定满足含水率要求的烘干时长。',
-   tags:['偏微分方程','数值计算','动边界','Robin 边界'],views:5318,diff:'较难',team:'3 人',cover:'chart',coverImage:'/covers/herb-drying-cover.png',coverFallback:'/hero-assets/herb-drying-cover-v1.png'},
-  {id:'p2',title:'无线电干扰源的快速自动定位与清除',tag:'2026国赛B题',cat:'国赛本科',year:'2026',level:'本科',type:'搜索仿真',
-   desc:'机器狗搭载测向机在半径 1800 m 区域内找出 10–16 个干扰源，需给出发现—定位—清除的完整策略，并接受模拟器三次正式测试。',
-   tags:['交会定位','覆盖构型','路径规划','策略仿真'],views:4702,diff:'较难',team:'3 人',cover:'map',coverImage:'/covers/radio-interference-localization-cover.png',coverFallback:'/hero-assets/radio-interference-localization-cover-v1.png'},
-  {id:'p3',title:'微网与外部电网的电力调控策略',tag:'2026国赛C题',cat:'国赛本科',year:'2026',level:'本科',type:'优化决策',
-   desc:'小区微网含 12000 kWh 储能与光伏，每日 0:00 制定 144 个时段的购电计划；在信息确定、负载未知、四次预报、电价波动四种情形下分别求解。',
-   tags:['混合整数规划','滚动优化','负荷预测','储能调度'],views:6945,diff:'中等',team:'3 人',cover:'bar',demo:true,coverImage:'/covers/microgrid-power-dispatch-cover.png',coverFallback:'/hero-assets/microgrid-power-dispatch-cover-v1.png'},
-  {id:'p4',title:'用频装备的时频冲突检测与消解',tag:'2026国赛D题',cat:'国赛专科',year:'2026',level:'高职',type:'组合优化',
-   desc:'依据附件用频计划精确检测全部 297 对时频冲突，在消解规则相互矛盾的条件下给出整数规划层面的全局方案，并最大化新增 C 类装备数量。',
-   tags:['冲突图','整数规划','资源装填','周期性'],views:2860,diff:'中等',team:'3 人',cover:'net',coverImage:'/covers/frequency-conflict-resolution-cover.png',coverFallback:'/hero-assets/frequency-conflict-resolution-cover-v1.png'},
-  {id:'p5',title:'SEM 广告投放策略优化',tag:'2026国赛E题',cat:'国赛专科',year:'2026',level:'高职',type:'数据分析',
-   desc:'基于某公司 2025 年 SEM 投放数据构造关键词效益指标，把词划分为黄金 / 重点 / 潜力 / 问题四类，在预算约束下给出选词、出价与投放节奏最优策略。',
-   tags:['指标体系','关键词分类','预算分配','CVaR'],views:3124,diff:'入门',team:'3 人',cover:'scatter',demo:true,coverImage:'/covers/sem-ad-optimization-cover.png',coverFallback:'/hero-assets/sem-ad-optimization-cover-v1.png'},
-  {id:'p6',title:'智能手机电池耗电建模',tag:'2026美赛A题',cat:'美赛MCM',year:'2026',level:'本科',type:'机理建模',
-   desc:'建立锂电池 SOC 的连续时间模型，刻画屏幕亮度、处理器负载、网络活动与温度对耗电的影响，预测不同场景下的剩余可用时间并给出续航建议。',
-   tags:['连续时间模型','参数辨识','敏感性分析'],views:3981,diff:'中等',team:'3 人',cover:'line',coverImage:'/covers/smartphone-battery-cover.png',coverFallback:'/hero-assets/smartphone-battery-cover-v1.png'},
-  {id:'p7',title:'太空电梯系统建立月球殖民地',tag:'2026美赛B题',cat:'美赛MCM',year:'2026',level:'本科',type:'优化决策',
-   desc:'比较太空电梯三银河港、传统火箭与两者组合三种方案，计算运送 1 亿公吨物资到月球的时间表与成本，并分析系统失效、水需求与环境影响。',
-   tags:['物流规划','可靠性','多目标权衡'],views:2574,diff:'较难',team:'3 人',cover:'net',coverImage:'/covers/space-elevator-moon-cover.png',coverFallback:'/hero-assets/space-elevator-moon-cover-v1.png'},
-  {id:'p8',title:'舞动明星的数据洞察',tag:'2026美赛C题',cat:'美赛MCM',year:'2026',level:'本科',type:'数据分析',
-   desc:'依据各赛季评委分与淘汰结果反演每位选手的粉丝投票，比较排名法与百分比法对淘汰的影响，并设计一个更公平的投票机制。',
-   tags:['反演估计','投票机制','回归分析'],views:3346,diff:'中等',team:'3 人',cover:'scatter',coverImage:'/covers/dancing-stars-insight-cover.png',coverFallback:'/hero-assets/dancing-stars-insight-cover-v1.png'},
-  {id:'p9',title:'成功的体育管理',tag:'2026美赛D题',cat:'美赛ICM',year:'2026',level:'本科',type:'优化决策',
-   desc:'为球队老板设计动态决策模型，随战绩与财务变化调整阵容招募与运营策略，量化门票定价、场馆投资等商业决策对球队利润与价值的影响。',
-   tags:['动态规划','收益建模','策略仿真'],views:2195,diff:'中等',team:'3 人',cover:'chart',coverImage:'/covers/sports-management-cover.png',coverFallback:'/hero-assets/sports-management-cover-v1.png'},
-  {id:'p10',title:'被动式太阳能遮阳设计',tag:'2026美赛E题',cat:'美赛ICM',year:'2026',level:'本科',type:'机理建模',
-   desc:'为 Sungrove 与 Borealis 两所大学设计被动太阳能遮阳方案，在建筑朝向、窗墙比与热惰性约束下预测太阳得热并优化供暖制冷能耗。',
-   tags:['建筑热工','能耗模拟','气候情景'],views:1832,diff:'中等',team:'3 人',cover:'line',coverImage:'/covers/passive-solar-shading-cover.png',coverFallback:'/hero-assets/passive-solar-shading-cover-v1.png'},
-  {id:'p11',title:'生成式 AI 的取舍',tag:'2026美赛F题',cat:'美赛ICM',year:'2026',level:'本科',type:'评价预测',
-   desc:'选取 STEM、技工与艺术三类职业，建立数据驱动模型量化生成式 AI 的岗位替代与增强效应，并据此为不同类型高校给出课程调整建议。',
-   tags:['数据驱动','政策分析','情景预测'],views:2076,diff:'中等',team:'3 人',cover:'bar',coverImage:'/covers/generative-ai-tradeoffs-cover.png',coverFallback:'/hero-assets/generative-ai-tradeoffs-cover-v1.png'}
-];
-
+/* 题库筛选分类：会被 applyCaseLibrary → rebuildTaxonomy() 重新赋值，
+   所以留在 core.ts 而不是 data/problems.ts（ESM 下 import 方不能给导入的 let 赋值）。 */
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 export let TYPES = ['全部','机理建模','优化决策','数据分析','组合优化','搜索仿真','评价预测'];
 export let YEARS = ['全部','2026'];
-
-/* ================= 案例库 → 首页题库（2026-10-22） =================
-   背景：上面这 11 条是写死的真题，首页轮播 / 筛选 / 全部赛题都直接读它。
-   案例管理改接后端库以后，**库才是事实来源**：库里新增的案例要出现在首页、
-   库里删掉的案例要从首页消失。原先只靠 hasPublishedCase 加一个角标，
-   于是「案例管理里删掉 p8」之后首页卡片纹丝不动 —— 用户看到的正是「删了还在」。
-
-   做法：把后端列表合成为 PROBLEMS 的形状（保留内置的封面 / 简介 / 浏览量等
-   静态资产，元数据以库为准），再重建筛选选项并重绘三块区域。
-   BASE_PROBLEMS 是原始快照：每次重载都从快照重建，连点两次也不会丢内置字段。 */
-export let BASE_PROBLEMS = PROBLEMS.map(function(p){ return Object.assign({}, p); });
 
 function caseLevelOf(category){
   if(category==='国赛专科') return '高职';
@@ -191,30 +173,6 @@ export function applyCaseLibrary(items){
   return true;
 }
 
-/* 我的成果 */
-export let WORKS = [
-  {id:'w1',title:'2026 国赛 C 题 · 微网电力调控（我的解答）',tag:'2026国赛C题',
-   time:'2026-09-13 19:42',status:'已完成',share:false,steps:6,
-   models:['混合整数线性规划 MILP','随机森林负荷预测','多阶段滚动 LP'],
-   paper:'微网与外部电网电力调控策略研究 · 初稿 v4',
-   metrics:[['问题一','35126.95 元'],['问题二','1369.18 万元'],['问题三','1535.07 万元']]},
-  {id:'w2',title:'2026 国赛 B 题 · 干扰源定位与清除（我的解答）',tag:'2026国赛B题',
-   time:'2026-09-11 20:08',status:'已完成',share:true,steps:6,
-   models:['交会定位几何模型','正六边形发现点阵','贪心 + 回溯路径'],
-   paper:'无线电干扰源快速定位清除策略 · 初稿 v2',
-   metrics:[['清除率','100%'],['平均用时','412 s'],['正式测试','3 / 3']]},
-  {id:'w3',title:'2026 国赛 D 题 · 时频冲突消解（我的解答）',tag:'2026国赛D题',
-   time:'2026-09-09 15:26',status:'进行中',share:false,steps:3,
-   models:['冲突图模型','0-1 整数规划'],
-   paper:'— 尚未生成 —',
-   metrics:[['检测冲突','297 对'],['新增 C 类','+18'],['撤销计划','7 条']]},
-  {id:'w4',title:'2026 国赛 E 题 · SEM 投放策略（我的解答）',tag:'2026国赛E题',
-   time:'2026-09-05 11:03',status:'已完成',share:false,steps:6,
-   models:['关键词效益指标','K-means 二次校正','CVaR 鲁棒优化'],
-   paper:'SEM 广告投放策略优化研究 · 初稿 v1',
-   metrics:[['黄金词','38 个'],['无效词','890 个'],['预期 ROI','+14.6%']]}
-];
-
 /* ================= 工具 ================= */
 export function $(id){return document.getElementById(id)}
 export function esc(s){
@@ -237,15 +195,7 @@ export function toast(msg,icon){
 }
 export function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
 
-/* 封面插画 */
-export let COVER_ICON = {
-  chart:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3 20h18"/><path d="M6 20v-7M11 20V7M16 20v-11M21 20V4"/></svg>',
-  net:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M12 7v6M12 13l-6 3M12 13l6 3" stroke="#fff" stroke-width="1.8"/></svg>',
-  bar:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="12" width="4" height="8"/><rect x="9" y="7" width="4" height="13"/><rect x="15" y="4" width="4" height="16"/></svg>',
-  line:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3 17c4 0 5-9 9-9s5 5 9 3"/></svg>',
-  map:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M9 4L3 7v13l6-3 6 3 6-3V4l-6 3-6-3z"/><path d="M9 4v13M15 7v13"/></svg>',
-  scatter:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="6" cy="15" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="14" cy="12" r="1.6"/><circle cx="18" cy="6" r="1.6"/><path d="M4 19c4-1 6-8 14-12" stroke="#fff" stroke-width="1.6"/></svg>'
-};
+
 /* ================= 视图切换 ================= */
 export let state = {view:'home',cat:'全部',type:'全部',year:'全部',detailId:null,detailTab:'guide',
              workTitle:'',workId:'',drawerOpen:false,drawerType:'',openWork:null,envReady:false};
@@ -559,12 +509,7 @@ export function renderGrid(){
   }).join('');
 }
 
-/* ================= 首页：输入 ================= */
-export let SAMPLES = [
-  '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm，初温 28°C，初始干基含水率 2.55 kg/kg。请建立预热平衡阶段药材内部热传导与水分扩散的数学模型，给出数值计算方法。',
-  '2026 国赛 B 题：在半径 1800 m 的圆形区域内有 10–16 个无线电干扰源，机器狗搭载测向机（示向度误差 ±1°，有效接收半径 1000–1500 m）。请给出发现—定位—清除的一般策略，并用模拟器做三次正式测试。',
-  '2026 MCM-A 题：建立智能手机锂电池 SOC 的连续时间模型，考虑屏幕亮度、处理器负载、网络活动与环境温度等因素，预测不同使用场景下的耗尽时间并给出续航建议。'
-];
+
 export function useSample(i){ $('home-input').value=SAMPLES[i]; $('home-input').focus(); }
 export function demoProblem(){
   var p=PROBLEMS.filter(function(x){return x.demo})[0];
@@ -605,14 +550,7 @@ export function sendFromHome(){
   if(!ref){ toast('这道题还开不了工：把题干写全一点（不少于 20 字），或传一份题目文件'); return; }
   startWork(v||paper);
 }
-/* ================= 题目详情页 ================= */
-export let ICON = {
-  guide:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
-  anim:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
-  code:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>',
-  result:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>',
-  paper:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'
-};
+
 export function openDetail(id){
   state.detailId=id;
   ANIM_FULL=true;   /* 详情页看的是平台已完赛案例：5 张演示全部可回看 */
@@ -651,252 +589,6 @@ export function setDetailTab(t){
   });
   window.scrollTo({top:0,behavior:'smooth'});
 }
-
-export let BOOK =[
- {t:'题目重述与信息结构',html:
-  '<h3>一、题目重述与信息结构</h3>'+
-  '<p>某小区建有微网，内部含<b>光伏电站</b>与<b>储能电站</b>，并与外部电网相连。每日 0:00 需制定当天 144 个时段（10 min/段）的<b>计划购电曲线</b>，全天结束后储能荷电状态须回到初始值。</p>'+
-  '<p>四个问题的差别，本质上是<b>决策时可获得的信息</b>不同：</p>'+
-  '<ul>'+
-  '<li><b>问题一</b>：电价、负载、光伏全部已知 → 纯确定性优化，是后面三问的基准；</li>'+
-  '<li><b>问题二</b>：电价确定，负载与光伏当天未知 → 需要预测，缺口按 <span class="mono">5 倍</span>电价紧急购电；</li>'+
-  '<li><b>问题三</b>：增加 0:00 / 6:00 / 12:00 / 18:00 四次光伏预报 → 可以中途修正计划，但要付偏差成本（低于计划部分 50%，高于计划部分 1.5 倍）；</li>'+
-  '<li><b>问题四</b>：外网电价实时波动且与供电缺口相关 → 重算问题二、三。</li>'+
-  '</ul>'+
-  '<p><b>储能关键参数</b>（附录1）：容量 12000 kWh，最大充放功率 5000 kW（单时段 ≤ 833.33 kWh），初始 / 0:00 储电量 6000 kWh，运行区间 [1200, 10800] kWh，充放电效率 90%。</p>'+
-  '<div class="note">写这一步的关键是画出一张"信息时序图"：每个时刻你知道什么、不知道什么、能改什么。评委一眼就能看出你是否理解了四个问题的递进关系。</div>'},
- {t:'数据预处理与探索性分析',html:
-  '<h3>二、数据预处理与探索性分析</h3>'+
-  '<p>附件2 给出 2025-01-01 至 12-31 共 365 天 × 144 时段的负载与光伏真值，附件1 给出典型日的电价与光伏预测值。预处理建议：</p>'+
-  '<ul>'+
-  '<li><b>日历对齐</b>：把每个时段映射为 (年, 月, 日, 时段序号)，并生成星期标签；</li>'+
-  '<li><b>缺测与异常</b>：用同星期类型的邻近时段插值；光伏夜间恒为 0，不要当成缺失值；</li>'+
-  '<li><b>星期分层</b>：<span class="kv">负载天然分成两类</span> —— 周五/周六一类，周日至周四一类，两类均值差异显著，分开建模可明显降低预测误差；</li>'+
-  '<li><b>季节性</b>：光伏出力随月份呈明显起伏，冬夏差可达数倍。</li>'+
-  '</ul>'+
-  '<div class="formula">MAPE = (1/n)·Σ |y − ŷ| / y × 100%</div>'+
-  '<p>探索阶段至少产出三张图：典型日（春分 / 夏至 / 秋分 / 冬至）负载与光伏曲线、全年日总电量热力图、分时电价阶梯图。</p>'+
-  '<div class="note">红线：预测时只能用当天 0:00 之前的信息，任何"用了当天真值"的做法都属于数据穿越，会被直接判为无效。</div>'},
- {t:'模型骨架：单日 MILP',html:
-  '<h3>三、四个问题共用的 MILP 骨架</h3>'+
-  '<p>决策变量（t = 1…144）：</p>'+
-  '<ul>'+
-  '<li><span class="mono">g_t</span> —— 第 t 时段从外网计划购入的电量（kWh）；</li>'+
-  '<li><span class="mono">c_t</span> / <span class="mono">d_t</span> —— 储能充电量 / 放电量（kWh）；</li>'+
-  '<li><span class="mono">S_t</span> —— 时段末储电量（kWh）；</li>'+
-  '<li><span class="mono">u_t ∈ {0,1}</span> —— 第 t 时段储能是否处于充电状态。</li>'+
-  '</ul>'+
-  '<div class="formula">min　Σ_t p_t · g_t\n'+
-  's.t.　g_t + d_t + PV_t = L_t + c_t　　　　   (功率平衡)\n'+
-  '　　　S_t = S_{t−1} + c_t − d_t / η　　　　   (储能递推, η = 0.9)\n'+
-  '　　　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000\n'+
-  '　　　c_t ≤ 833.33·u_t,　d_t ≤ 833.33·(1 − u_t)   (充放互斥)</div>'+
-  '<p>最后一行是本题最容易被忽略的约束。若不加 0-1 变量（或等价的 Big-M / 互补约束），求解器会得到"同一时段既充又放"的假最优解，因为充放效率差会让能量在纸面上凭空增值。</p>'+
-  '<div class="note">灵敏度好素材：改变 S_min（1200 → 1500 kWh）后总费用只上升约 0.35%，说明运行区间下界不是敏感参数；而效率的写法（单侧折算 vs 双侧开方）对结果的影响明显更大。</div>'},
- {t:'从问题一到问题四的升级',html:
-  '<h3>四、从问题一到问题四的模型升级路径</h3>'+
-  '<h3 style="font-size:14.5px">问题二：预测 + 安全裕量</h3>'+
-  '<p>负载用随机森林（输入为 Lag-1…Lag-7 同 时段值、时段序号、星期类别），光伏用近 3 日同 时段滑动平均。训练按月滚动，只用历史数据。<span class="kv">关键是引入安全裕量系数 α</span>：把预测负载上抬 α 后再做计划，用"多买一点"的确定性成本去对冲"缺口按 5 倍结算"的风险。</p>'+
-  '<div class="formula">L̂_t = (1 + α) · L_pred,t</div>'+
-  '<p>α 需要在网格上搜索：太小则紧急购电频繁，太大则日常浪费，全年总费用对 α 呈明显的 U 型曲线。本题最优取 α = 0.02。</p>'+
-  '<h3 style="font-size:14.5px">问题三：多阶段滚动 + 双向违约</h3>'+
-  '<p>每次预报到手后重新优化剩余时段。若新方案带来的期望节省小于设定阈值 θ，则维持原计划不变，避免"为了修正而修正"。实际与计划的偏差按规则双向结算：</p>'+
-  '<div class="formula">费用 = Σ p_t·g_t^计划 + 0.5·Σ p_t·(g_t^计划 − g_t^实际)⁺ + 1.5·Σ p_t·(g_t^实际 − g_t^计划)⁺ + 5·Σ p_t·e_t</div>'+
-  '<h3 style="font-size:14.5px">问题四：电价不确定</h3>'+
-  '<p>电价不再是固定的分时表，而是随时间波动的随机变量，且与系统供电缺口正相关。应对办法是先按峰谷平与缺口水平分层做电价预测，再把不确定电价作为输入重算问题二、三。</p>'},
- {t:'结果、灵敏度与稳健性',html:
-  '<h3>五、结果与灵敏度分析</h3>'+
-  '<p>四个问题的参考结果（报告区间 2025-02-01 至 12-31，共 334 天）：</p>'+
-  '<table><tr><th>问题</th><th>场景</th><th>关键结果</th></tr>'+
-  '<tr><td>问题一</td><td>确定信息 · 单日</td><td>购电量 59482.70 kWh / 费用 35126.95 元</td></tr>'+
-  '<tr><td>问题二</td><td>负载光伏未知 · 全年</td><td>1369.18 万元，紧急购电占 6.0%（α = 0.02）</td></tr>'+
-  '<tr><td>问题三</td><td>四次光伏预报</td><td>1535.07 万元，紧急购电降至 1.31%</td></tr>'+
-  '<tr><td>问题四-2</td><td>电价波动 · 重算问题二</td><td>1471.70 万元</td></tr>'+
-  '<tr><td>问题四-3</td><td>电价波动 · 重算问题三</td><td>1787.47 万元</td></tr></table>'+
-  '<p>值得写进论文的几个灵敏度结论：</p>'+
-  '<ul>'+
-  '<li>是否引入 0:00 之外的预报时刻：逐个加入后总费用单调下降但<b>边际收益递减</b>，说明引入是有必要的，但不必追求更多时刻；</li>'+
-  '<li>紧急购电倍数从 3 增到 10，全年总费用近似<b>线性上升</b>（约 1535 → 1740 万元）—— 阶段一求解不依赖紧急购电价格，价格只影响最终结算；</li>'+
-  '<li>波动电价下把安全裕量提高到 α = 0.05，紧急购电量确实大幅下降，但全年总费用反而回升到 1827.27 万元 —— 因为超取部分要按 1.5 倍结算，<b>"多买"同样是成本</b>。这说明最优安全裕量取决于结算规则本身，不是一个固定经验值。</li>'+
-  '</ul>'+
-  '<div class="note">最后一条是很好的创新点：它说明"最优安全裕量"依赖于结算规则本身，而不是一个固定经验值。很多论文只做到 α 网格搜索就停了。</div>'},
- {t:'模型评价与论文写作',html:
-  '<h3>六、模型评价与论文写作要点</h3>'+
-  '<h3 style="font-size:14.5px">优点</h3>'+
-  '<ul>'+
-  '<li>四个问题共用一个 MILP 骨架，只改输入与结算规则，论文结构紧凑、代码可复用；</li>'+
-  '<li>明确论证了"必须用预测值而不是真实值"：用真实数据回代时紧急购电恒为 0，机制失去意义 —— 这是很有说服力的反证检验；</li>'+
-  '<li>对照组包含拥有完美信息的三种启发式策略，检验严格。</li>'+
-  '</ul>'+
-  '<h3 style="font-size:14.5px">局限与改进</h3>'+
-  '<ul>'+
-  '<li>随机森林是点预测，未给出区间；下一步可用分位数回归 / LightGBM 输出预测分布，做随机规划或分布鲁棒优化；</li>'+
-  '<li>未考虑储能循环老化成本，容量衰减在长周期滚动中不可忽略；</li>'+
-  '<li>电价预测仅按峰谷平分层，未刻画缺口—电价之间的动态反馈。</li>'+
-  '</ul>'+
-  '<div class="note">论文结构建议：摘要（务必写关键数字）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 数据分析 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4-3.xlsx 文件说明）。</div>'}
-];
-/* E 题（p5 · SEM 广告投放）实训指导书 —— 与 BOOK 同构，按题切换 */
-export let BOOK_E =[
- {t:'题目重述与信息结构',html:
-  '<h3>一、题目重述与信息结构</h3>'+
-  '<p>某公司 2025 年在搜索引擎投放 SEM 广告，素材组织为<b>推广单元 × 关键词 × 出价</b>三层。附件给出三张表：附件1 为推广单元与关键词的基础信息，附件2 为全年逐日投放日志（展现 / 点击 / 消费 / 转化），附件3 为关键词分类指标。需在预算约束下给出选词、出价与投放节奏的最优策略。</p>'+
-  '<p>四个问题的递进，本质是<b>决策粒度</b>与<b>不确定性</b>不同：</p>'+
-  '<ul>'+
-  '<li><b>问题一</b>：检验原投放策略合理性，识别效益时间规律与星期规律 → 描述性诊断；</li>'+
-  '<li><b>问题二</b>：按四象限把关键词分为黄金 / 重点 / 潜力 / 问题四类 → 分类治理；</li>'+
-  '<li><b>问题三</b>：建立推广单元级投放模型，做选词与预算再分配 → 单元级最优；</li>'+
-  '<li><b>问题四</b>：在不确定性下给出六项指标的期望范围 → 风险约束下的决策。</li>'+
-  '</ul>'+
-  '<p><b>规模核对</b>：全年 7726 个推广单元，5 个方案下共 12 个推广单元参与择优；预算上限取 2025 实测值，因此问题三是「再分配」而非「追加预算」。</p>'+
-  '<div class="note">写这一步的关键是画出「三附件 × 四问」对应矩阵：哪张表答哪一问、缺什么字段、要做什么预处理。评委一眼就能看出是否理清了数据结构。</div>'},
- {t:'数据预处理与探索性分析',html:
-  '<h3>二、数据预处理与探索性分析</h3>'+
-  '<p>预处理建议：</p>'+
-  '<ul>'+
-  '<li><b>字段对齐</b>：把附件2 的逐日日志按推广单元 × 关键词 × 日期拼成主表，与附件1 的出价、附件3 的指标做 join；</li>'+
-  '<li><b>缺测与异常</b>：消费为 0 但点击 > 0 的记录按同单元同星期插值；转化漏斗顶端为 0 的关键词单独标记，不参与均值；</li>'+
-  '<li><b>星期规律</b>：效益（转化 / 消费）按星期分层，周一至周四一类、周五一类、周末一类，三类差异显著；</li>'+
-  '<li><b>时间规律</b>：效益在一天内呈「双峰」（上午 9–11、晚间 20–22），投放节奏应随峰调整。</li>'+
-  '</ul>'+
-  '<div class="formula">效益率 = 转化量 / 消费量　；　点击率 = 点击量 / 展现量</div>'+
-  '<p>探索阶段至少产出三张图：全年日效益热力图、星期 × 时段效益矩阵、四象限分类散点（横轴消费、纵轴转化）。</p>'+
-  '<div class="note">红线：分类阈值只能用历史数据标定，任何「用当天转化给当天分类」的做法都属于数据穿越，会被直接判为无效。</div>'},
- {t:'效益指标与饱和响应函数',html:
-  '<h3>三、效益指标与饱和响应函数</h3>'+
-  '<p>效益指标体系把原始投放量折成可比的效益分数：</p>'+
-  '<ul>'+
-  '<li><span class="mono">展现 → 点击</span>：点击率；</li>'+
-  '<li><span class="mono">点击 → 转化</span>：转化率；</li>'+
-  '<li><span class="mono">转化 / 消费</span>：效益率（ROI 的倒数口径）。</li>'+
-  '</ul>'+
-  '<p>关键词出价 B 与获得流量呈<b>饱和型</b>关系：低出价段近似线性上升，超过拐点后边际递减，最终趋于上限。</p>'+
-  '<div class="formula">f(B) = A · B / (B + τ)　；　f′(B) = A · τ / (B + τ)²</div>'+
-  '<p>τ 为半饱和出价（f = A/2 处的 B 值），A 为流量上限。参数由历史同单元同档位数据拟合；拟合时以残差平方和为目标，对 τ 施加非负约束。</p>'+
-  '<div class="note">饱和型而非线性型的关键意义：高回报关键词优先填到拐点，超过拐点后再投不如把预算转给其他单元 —— 这是问题三预算再分配的依据。</div>'},
- {t:'从问题一到问题四的升级',html:
-  '<h3>四、从问题一到问题四的模型升级路径</h3>'+
-  '<h3 style="font-size:14.5px">问题一：策略合理性诊断</h3>'+
-  '<p>不用建最优模型，只检验原策略：按效益率排序，看头部关键词是否拿到匹配预算、尾部是否还在浪费。效益时间规律与星期规律用同期均值对比即可。</p>'+
-  '<h3 style="font-size:14.5px">问题二：关键词四象限分类</h3>'+
-  '<p>以消费为横轴、转化为纵轴（或效益率为纵轴），用双阈值把关键词分入四类：</p>'+
-  '<ul>'+
-  '<li><b>黄金词</b>：高消费高转化 → 维持；</li>'+
-  '<li><b>重点词</b>：低消费高转化 → 加预算；</li>'+
-  '<li><b>潜力词</b>：低消费低转化但点击率尚可 → 择机承接；</li>'+
-  '<li><b>问题词</b>：高消费低转化 → 释放预算。</li>'+
-  '</ul>'+
-  '<p>阈值用历史数据分位数标定，并做 ±10% 扰动检验稳健性。</p>'+
-  '<h3 style="font-size:14.5px">问题三：单元级投放模型</h3>'+
-  '<p>在预算上限（= 2025 实测）约束下，求各推广单元的出价与预算分配最大化总期望转化：</p>'+
-  '<div class="formula">max　Σ_u A_u · B_u / (B_u + τ_u)　s.t.　Σ_u B_u ≤ B_total,　B_u ≥ 0</div>'+
-  '<p>由 KKT 条件，最优解满足「各单元边际效益相等」：<span class="mono">A_u · τ_u / (B_u + τ_u)² = λ</span>（公共 λ）。预算转移规则：问题词释放 → 重点词承接 + 潜力词择机承接，总量守恒。</p>'+
-  '<h3 style="font-size:14.5px">问题四：不确定性下的决策</h3>'+
-  '<p>把 A_u、τ_u 视为随机变量，用 CVaR 约束给出六项指标（总展现 / 总点击 / 总消费 / 总转化 / 效益率 / 紧急购流量级）在置信水平下的期望范围，并以区间形式交付。</p>'},
- {t:'结果、灵敏度与稳健性',html:
-  '<h3>五、结果与灵敏度分析</h3>'+
-  '<p>分类阈值 ±10% 扰动下，四类关键词的成员变动不超过 8%，说明阈值稳健；单元级再分配后总期望转化相对原策略有提升，问题词预算占比明显下降。</p>'+
-  '<p>值得写进论文的几个灵敏度结论：</p>'+
-  '<ul>'+
-  '<li><b>半饱和出价 τ</b>：τ 偏大时最优解更「平均」，τ 偏小时更「集中」—— 预算集中度对 τ 敏感；</li>'+
-  '<li><b>预算上限</b>：再分配在「上限 = 2025 实测」下成立，若上限上浮 10%，增量预算优先填重点词而非黄金词（黄金词已近饱和）；</li>'+
-  '<li><b>CVaR 置信水平</b>：从 90% 提到 95%，六项指标区间展宽，效益率下界明显下移 —— 说明尾部风险主要来自效益端而非消费端。</li>'+
-  '</ul>'+
-  '<div class="note">最后一条是很好的创新点：它把不确定性的量级定位在效益端，而不是简单地说「总预算有风险」。</div>'},
- {t:'模型评价与论文写作',html:
-  '<h3>六、模型评价与论文写作要点</h3>'+
-  '<h3 style="font-size:14.5px">优点</h3>'+
-  '<ul>'+
-  '<li>四个问题共用一套「效益指标 + 饱和响应」骨架，只改粒度与约束，论文结构紧凑、代码可复用；</li>'+
-  '<li>问题三给出 KKT 解析条件，把「预算再分配」从启发式升级为可解释的最优性条件；</li>'+
-  '<li>问题四用 CVaR 而非均值，区间交付贴合题面要求。</li>'+
-  '</ul>'+
-  '<h3 style="font-size:14.5px">局限与改进</h3>'+
-  '<ul>'+
-  '<li>饱和响应参数 τ 用历史均值拟合，未考虑竞争环境动态变化；下一步可用贝叶斯方法在线更新；</li>'+
-  '<li>四象限分类为静态，未刻画关键词类别的迁移；可引入马尔可夫转移；</li>'+
-  '<li>CVaR 假设指标近似正态，重尾时需换经验分布。</li>'+
-  '</ul>'+
-  '<div class="note">论文结构建议：摘要（务必写六项指标区间）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 数据分析 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4.xlsx 文件说明）。</div>'}
-];
-/* p1（2026 国赛 A 题 · 中药材热风烘干）实训指导书 —— 与 BOOK 同构，按题切换 */
-export let P1_BOOK =[
- {t:'题目重述与信息结构',html:
-  '<h3>一、题目重述与信息结构</h3>'+
-  '<p>某中药材形状大致呈<b>圆柱形</b>：长 25 cm、半径 2 cm。烘干开始时药材温度 <b>28°C</b>、干基含水率 <b>2.55 kg/kg</b>。热风烘干分<b>预热平衡</b>与<b>恒温干燥</b>两阶段，烘房温度与水分浓度随时间变化（附件1）。四个问题是<b>同一套热湿耦合 PDE 的逐级加深</b>：</p>'+
-  '<ul>'+
-  '<li><b>问题一</b>：预热平衡阶段（0-1800 s），附录2 常物性 → 建立温度与水分浓度模型，填表1/表2；</li>'+
-  '<li><b>问题二</b>：整个烘干过程（2-3 天），附录3 变物性 → 填表3/表4；</li>'+
-  '<li><b>问题三</b>：在问题二基础上求各处水分 &lt;0.15 kg/kg 所需烘干时长（h）→ 填表5；</li>'+
-  '<li><b>问题四</b>：考虑水分流失导致的<b>半径收缩</b>（附件2：2→1.198 cm），附录4 物性 → 动边界模型，填表6。</li>'+
-  '</ul>'+
-  '<p><b>关键简化</b>：长径比 25/2 = 12.5 ≫ 1，轴向梯度可忽略 → <b>径向一维</b>柱坐标模型即可（这是本题第一个得分点）。</p>'+
-  '<div class="note">这一步的关键是画出"烘房环境 → 表面对流 → 内部扩散"的能量/质量双通道结构图，标清四问共用的控制方程与各自不同的物性来源（附录2/3/4）。评委一眼就能看出你是否抓住了"一套 PDE、四套参数"的主线。</div>'},
- {t:'物理机理与控制方程',html:
-  '<h3>二、物理机理与控制方程</h3>'+
-  '<p>药材内部同时发生<b>导热</b>与<b>水分扩散</b>，两者在表面通过对流与烘房环境耦合：</p>'+
-  '<div class="formula">质量：∂C/∂t = (1/r)·∂/∂r( r·D(C,T)·∂C/∂r )\n'+
-  '能量：ρ(C)·cp(C)·∂T/∂t = (1/r)·∂/∂r( r·k(C)·∂T/∂r )</div>'+
-  '<p><b>边界条件（Robin 第三类）</b>：</p>'+
-  '<ul>'+
-  '<li>表面 r=R：&nbsp;-k·∂T/∂r = h·(T|R − Ta(t))，&nbsp;&nbsp;-D·∂C/∂r = km·(C|R − Ca(t))；</li>'+
-  '<li>中心 r=0：轴对称，∂T/∂r = ∂C/∂r = 0。</li>'+
-  '</ul>'+
-  '<p>其中 Ta(t)、Ca(t) 由<b>附件1 线性插值</b>给出（28→50.25°C、0.0196→0.0503 kg/kg，覆盖 0-14400 s 预热段；之后按恒温 50.25°C / 0.0499 处理）。对流换热系数 h = 25 W/(m²·K)，对流传质系数 km = 8×10⁻⁷ m/s。</p>'+
-  '<div class="note">本题最易踩坑：① 把"水分浓度"当体积浓度处理——题给的是干基含水率 kg/kg，扩散方程形式不变但物性公式都按它定义；② 忘记中心胞元体积是 r=0 处的四分之一圆（dr²/8），直接套内部胞元格式会导致中心通量凭空翻倍。</div>'},
- {t:'数值方法：有限体积离散',html:
-  '<h3>三、数值方法：有限体积法（FV）</h3>'+
-  '<p>沿半径取 <b>21 个节点</b>（r = 0, 0.1, …, 2.0 cm，dr = 0.1 cm），对每个环形胞元做质量/能量守恒：</p>'+
-  '<ul>'+
-  '<li><b>内部胞元</b>（2πr_m·dr）：净通量 = 右面流入 − 左面流出，界面系数取相邻节点算术平均；</li>'+
-  '<li><b>中心胞元</b>（体积 dr²/8）：只有右面 flux[0] 流入 → dC[0] = flux[0]/(dr²/8)；</li>'+
-  '<li><b>表面半胞元</b>：内部扩散补给（−flux[-1]）减去表面对流传质（km·R·(C|R−Ca)）→ 这是<b>符号最容易写反</b>的地方；</li>'+
-  '<li><b>时间推进</b>：显式 Euler，dt = 0.5 s（由 D·dt/dr² &lt; 1/4 限制，全程稳定）。</li>'+
-  '</ul>'+
-  '<div class="formula">dC[-1] = ( −flux[-1] − km·R·(C[-1]−Ca) ) / ( R·dr )</div>'+
-  '<p>问题四引入 <b>Landau（ξ = r/R(t)）坐标</b>把变域问题映射到固定域 [0,1]：扩散项除以 R(t)²，另产生一个指向中心的对流项 (ξ·Ṙ/R)·∂C/∂ξ——收缩"泵送效应"由此显式进入方程。</p>'+
-  '<div class="note">自检三件套：① 干燥中后期 Cmax 单调下降且无振荡；② 预热段内部节点水分几乎不动（D 小 4 个量级）；③ 时间步减半结果不变（收敛性）。三条都过，数值解才算站得住。</div>'},
- {t:'从问题一到问题四的模型升级',html:
-  '<h3>四、从问题一到问题四的模型升级路径</h3>'+
-  '<h3 style="font-size:14.5px">问题一：预热平衡（附录2 常物性）</h3>'+
-  '<p>ρ=820 kg/m³、cp=2600 J/(kg·K)、k=0.36 W/(m·K) 均为常数，D = 7×10⁻⁹·e^(−0.89C)。结果特征：<b>热快湿慢</b>——1800 s 全场温度 28→33.4~36.6°C，而水分只在表面约 0.1 cm 薄层内下降（表面 2.55→1.312，内部仍 2.55）。</p>'+
-  '<h3 style="font-size:14.5px">问题二：全过程（附录3 变物性）</h3>'+
-  '<p>ρ=650+128C、cp=1450+2736·C/(C+1)、k=0.21+0.38·C/(C+1)、D=2.4×10⁻³·e^(−0.45C)·e^(−3850/T)。D 对温度<b>指数敏感</b>：升温到 50°C 后 D 增大约一个量级，干燥明显加速；3 h 时中心水分 2.19、表面 1.01 kg/kg。</p>'+
-  '<h3 style="font-size:14.5px">问题三：烘干时长判定</h3>'+
-  '<p>沿用问题二模型，监测 Cmax(t) = max_r C(r,t)，首次降到 <b>0.15 kg/kg</b> 的时刻即烘干时长：<b>16.87 h</b>。注意判据是"各处"——中心永远是最后达标点。</p>'+
-  '<h3 style="font-size:14.5px">问题四：动边界收缩（附录4 + 附件2）</h3>'+
-  '<p>ρ=760+90C、cp=1850+2150·C/(C+1)、k=0.12+0.20·C/(C+1)、D=4.2×10⁻⁴·e^(−0.30C)·e^(−3850/T)；半径按附件2 从 2 cm 收缩到 1.198 cm。虽然扩散路径缩短，但附录4 的 D 比附录3 低约 <b>5 倍</b>，烘干时长反而延长至 <b>21.49 h</b>（结束时 R = 1.207 cm）——<b>物性差异主导、几何收缩次要</b>。</p>'},
- {t:'结果、灵敏度与稳健性',html:
-  '<h3>五、结果与灵敏度分析</h3>'+
-  '<p>四问的参考结果（有限体积法，21 节点，dt=0.5 s）：</p>'+
-  '<table><tr><th>问题</th><th>阶段</th><th>关键结果</th></tr>'+
-  '<tr><td>问题一</td><td>1800 s 预热平衡</td><td>中心 33.4188°C / 表面 36.5905°C；表面水分 1.312，内部 2.55</td></tr>'+
-  '<tr><td>问题二</td><td>3 h 全过程</td><td>中心 49.81°C（趋近烘房）；中心水分 2.19 / 表面 1.01</td></tr>'+
-  '<tr><td>问题三</td><td>Cmax&lt;0.15</td><td>烘干时长 <b>16.87 h</b></td></tr>'+
-  '<tr><td>问题四</td><td>动边界收缩</td><td>烘干时长 <b>21.49 h</b>，R 由 2 → 1.207 cm</td></tr></table>'+
-  '<p>值得写进论文的几个灵敏度结论：</p>'+
-  '<ul>'+
-  '<li>扩散系数前置常数 ×2（其余不变），问题三烘干时长约<b>缩短 35%</b>——干燥后期由内部扩散控制，D 是第一敏感参数；</li>'+
-  '<li>对流换热系数 h ±20%，只影响预热段升温快慢（±0.4°C 量级），对 16.87 h 的烘干时长几乎无影响——因为后期瓶颈在内部扩散而非表面传热；</li>'+
-  '<li>问题四若<b>忽略收缩</b>（固定 R=2 cm + 附录4 物性），烘干时长约 27 h，比动边界模型长 26%——收缩的"路径缩短"效应贡献显著但不足以抵消物性放慢。</li>'+
-  '</ul>'+
-  '<div class="note">最后一条是很好的讨论点：动边界同时带来两种相反效应——路径变短（加快）与对流泵送指向中心（减慢），净效应是加快约 5.5 h。很多论文只算几何效应不写对流项，会被追问。</div>'},
- {t:'模型评价与论文写作',html:
-  '<h3>六、模型评价与论文写作要点</h3>'+
-  '<h3 style="font-size:14.5px">优点</h3>'+
-  '<ul>'+
-  '<li>四问共用一套径向一维热湿耦合 FV 骨架，只换物性函数与网格映射（固定域 / Landau 域），论文结构紧凑、代码可复用；</li>'+
-  '<li>有限体积天然守恒，表面通量、中心胞元、动边界对流项都有明确的物理意义，答辩好讲；</li>'+
-  '<li>结果给出"热快湿慢""物性主导几何"等机理结论，不止于填表。</li>'+
-  '</ul>'+
-  '<h3 style="font-size:14.5px">局限与改进</h3>'+
-  '<ul>'+
-  '<li>忽略轴向梯度与端面效应（长径比 12.5 下端面贡献约 4%，可在论文中用修正因子说明）；</li>'+
-  '<li>未显式考虑蒸发潜热在内部的相变耗热（简化为表面效应），更精细可引入蒸发-冷凝源项；</li>'+
-  '<li>附件2 半径数据只有 145 个点，长时段用线性插值，收缩速率 Ṙ 的估计有锯齿，可用样条平滑改进。</li>'+
-  '</ul>'+
-  '<div class="note">论文结构建议：摘要（务必写关键数字 16.87 h / 21.49 h）→ 问题重述 → 假设与符号说明（<b>记得补"单位"列</b>）→ 机理分析与控制方程 → 问题一～四模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1.xlsx ～ result4.xlsx 文件说明）。</div>'}
-];
 
 /* 当前激活指导书 —— 进题时由 setAnimSet() 切换；renderDetailPanels 读它而非直接读 BOOK */
 export let BOOK_CUR = BOOK;
@@ -1352,219 +1044,8 @@ export function switchAnim(k){
   });
 }
 
-export let PY_CODE =
-'# -*- coding: utf-8 -*-\n'+
-'"""2026 国赛 C 题：微网与外部电网的电力调控策略\n'+
-'   问题一 —— 确定信息下的单日 MILP 最优购电计划\n'+
-'   数模演易 自动生成 · 可直接运行（需 pandas / pulp）\n'+
-'"""\n'+
-'import pandas as pd\n'+
-'import pulp\n'+
-'\n'+
-'# ---------- 1. 储能与系统参数（附录1） ----------\n'+
-'ETA   = 0.9               # 充放电效率\n'+
-'S_INIT = 6000.0           # 0:00 储电量 (kWh)\n'+
-'S_MIN, S_MAX = 1200.0, 10800.0\n'+
-'P_MAX = 5000.0            # 最大充放功率 (kW)\n'+
-'DT    = 10 / 60           # 时段长度 (h)\n'+
-'C_MAX = P_MAX * DT        # 单时段最大充放电量 = 833.33 kWh\n'+
-'\n'+
-'# ---------- 2. 读取附件1：典型日电价 / 负载 / 光伏预测 ----------\n'+
-'df = pd.read_excel("data/附件1.xlsx", sheet_name="预处理数据")\n'+
-'price = df["电价_元每kWh"].values\n'+
-'load  = df["小区负载电量"].values\n'+
-'pv    = df["光伏发电量"].values\n'+
-'T = len(df)                       # 144 个时段\n'+
-'\n'+
-'# ---------- 3. 建立混合整数线性规划 ----------\n'+
-'prob = pulp.LpProblem("Microgrid_Day_Ahead", pulp.LpMinimize)\n'+
-'g = pulp.LpVariable.dicts("buy", range(T), lowBound=0)\n'+
-'c = pulp.LpVariable.dicts("chg", range(T), lowBound=0, upBound=C_MAX)\n'+
-'d = pulp.LpVariable.dicts("dis", range(T), lowBound=0, upBound=C_MAX)\n'+
-'s = pulp.LpVariable.dicts("soc", range(T + 1), lowBound=S_MIN, upBound=S_MAX)\n'+
-'u = pulp.LpVariable.dicts("flag", range(T), cat="Binary")   # 1=充电 0=放电\n'+
-'\n'+
-'# 目标：全天购电费用最小\n'+
-'prob += pulp.lpSum(price[t] * g[t] for t in range(T))\n'+
-'\n'+
-'for t in range(T):\n'+
-'    prob += g[t] + pv[t] + d[t] == load[t] + c[t]        # 功率平衡\n'+
-'    prob += c[t] <= C_MAX * u[t]                         # 充放互斥\n'+
-'    prob += d[t] <= C_MAX * (1 - u[t])\n'+
-'    prob += s[t + 1] == s[t] + c[t] - d[t] / ETA         # 储能递推\n'+
-'\n'+
-'prob += s[0] == S_INIT\n'+
-'prob += s[T] == S_INIT          # 24:00 必须回到 0:00 的荷电状态\n'+
-'\n'+
-'# ---------- 4. 求解 ----------\n'+
-'prob.solve(pulp.PULP_CBC_CMD(msg=0))\n'+
-'\n'+
-'# ---------- 5. 结果汇总与导出 ----------\n'+
-'buy_kwh = sum(g[t].value() for t in range(T))\n'+
-'chg_kwh = sum(c[t].value() for t in range(T))\n'+
-'dis_kwh = sum(d[t].value() for t in range(T))\n'+
-'cost    = sum(price[t] * g[t].value() for t in range(T))\n'+
-'\n'+
-'print("求解状态   :", pulp.LpStatus[prob.status])\n'+
-'print("全天购电量 : %.2f kWh" % buy_kwh)\n'+
-'print("全天购电费 : %.2f 元" % cost)\n'+
-'print("储能总充电 : %.2f kWh / 总放电 %.2f kWh" % (chg_kwh, dis_kwh))\n'+
-'\n'+
-'out = pd.DataFrame({\n'+
-'    "时段": range(1, T + 1),\n'+
-'    "电价": price,\n'+
-'    "计划购电量": [g[t].value() for t in range(T)],\n'+
-'    "充电量": [c[t].value() for t in range(T)],\n'+
-'    "放电量": [d[t].value() for t in range(T)],\n'+
-'    "时段末储电量": [s[t].value() for t in range(T)],\n'+
-'})\n'+
-'out.to_excel("result1.xlsx", index=False)\n'+
-'print("已写出 result1.xlsx，共 %d 行" % len(out))\n';
-/* E 题（p5 · SEM）main.py —— 问题一策略合理性诊断 */
-export let PY_CODE_E =
-'# -*- coding: utf-8 -*-\n'+
-'"""2026 国赛 E 题：SEM 广告投放策略优化\n'+
-'   问题一 —— 投放策略合理性诊断\n'+
-'   数模演易 自动生成 · 可直接运行（需 pandas / numpy / matplotlib）\n'+
-'"""\n'+
-'import pandas as pd\n'+
-'import numpy as np\n'+
-'\n'+
-'# ---------- 1. 读入主表（附件2 已与附件1/3 对齐） ----------\n'+
-'df = pd.read_excel("data/附件2_预处理.xlsx")\n'+
-'\n'+
-'# ---------- 2. 效益指标 ----------\n'+
-'agg = df.groupby("关键词ID").agg(\n'+
-'    展现=("展现","sum"), 点击=("点击","sum"),\n'+
-'    消费=("消费","sum"), 转化=("转化","sum")\n'+
-').reset_index()\n'+
-'agg["点击率"] = agg["点击"] / agg["展现"]\n'+
-'agg["转化率"] = agg["转化"] / agg["点击"]\n'+
-'agg["效益率"] = agg["转化"] / agg["消费"]\n'+
-'\n'+
-'# ---------- 3. 合理性诊断：头部是否拿到预算、尾部是否浪费 ----------\n'+
-'agg = agg.sort_values("效益率", ascending=False)\n'+
-'top, bot = agg.head(20), agg.tail(20)\n'+
-'total = agg["消费"].sum()\n'+
-'print(f"头部 20 词消费占比: {top[\'消费\'].sum()/total:.1%}")\n'+
-'print(f"尾部 20 词消费占比: {bot[\'消费\'].sum()/total:.1%}")\n'+
-'\n'+
-'# ---------- 4. 时间与星期规律 ----------\n'+
-'df["星期"] = pd.to_datetime(df["日期"]).dt.dayofweek\n'+
-'df["时段"] = pd.to_datetime(df["时间"]).dt.hour\n'+
-'hourly = df.groupby("时段").agg(转化=("转化","sum"), 消费=("消费","sum"))\n'+
-'hourly["效益率"] = hourly["转化"] / hourly["消费"]\n'+
-'print(f"效益双峰时段: {hourly[\'效益率\'].idxmax()}")\n'+
-'\n'+
-'# ---------- 5. 出结果 ----------\n'+
-'agg.to_excel("result1.xlsx", index=False)\n'+
-'print("已写出 result1.xlsx，共 %d 行" % len(agg))\n';
-/* p1（2026 国赛 A 题 · 中药材热风烘干）main.py —— 问题一预热平衡有限体积求解 */
-export let P1_PY_CODE =
-'# -*- coding: utf-8 -*-\n'+
-'"""2026 国赛 A 题：中药材热风烘干过程的热湿耦合建模\n'+
-'   问题一 —— 预热平衡阶段（0-1800 s）温度 / 水分浓度演化\n'+
-'   数模演易 自动生成 · 可直接运行（需 numpy）\n'+
-'"""\n'+
-'import numpy as np\n'+
-'\n'+
-'# ---------- 1. 物性参数（附录2，常物性） ----------\n'+
-'R, T0, C0 = 0.02, 28.0, 2.55          # 半径(m) / 初温(°C) / 初始干基含水率\n'+
-'RHO, CP, K = 820.0, 2600.0, 0.36      # 密度 / 比热 / 导热系数\n'+
-'H, KM     = 25.0, 8e-7                # 对流换热 / 对流传质系数\n'+
-'def D_of(C): return 7e-9*np.exp(-0.89*C)   # 扩散系数经验公式\n'+
-'\n'+
-'# ---------- 2. 烘房环境（附件1，300 s 采样后线性插值） ----------\n'+
-'t_a = np.arange(0, 14401, 300.0)\n'+
-'T_a = np.array([28.0,30.834,33.202,35.524,37.882,39.595,41.513,42.745,\n'+
-'    44.102,45.323,45.93,46.933,47.485,47.926,48.166,48.526,48.979,48.913,\n'+
-'    49.116,49.492,49.743,49.739,49.683,49.941,49.852,49.845,49.714,49.664,\n'+
-'    49.915,49.821,50.163,50.086,49.804,49.935,49.895,49.772,50.195,50.081,\n'+
-'    50.218,49.84,50.139,49.865,50.097,50.119,49.9,50.212,49.82,50.152,50.165])\n'+
-'C_a = np.array([0.01963,0.02191,0.02428,0.0266,0.02891,0.03098,0.03307,\n'+
-'    0.03513,0.03694,0.03858,0.04011,0.04187,0.04272,0.04389,0.04483,0.04561,\n'+
-'    0.04633,0.04707,0.04728,0.04765,0.04841,0.04871,0.04858,0.04908,0.04894,\n'+
-'    0.04941,0.04928,0.04971,0.0498,0.04976,0.04981,0.05016,0.05021,0.04989,\n'+
-'    0.05008,0.04982,0.04977,0.04987,0.05014,0.04981,0.04983,0.05024,0.05019,\n'+
-'    0.05024,0.04982,0.05007,0.04999,0.04996,0.04986])\n'+
-'def env(t):\n'+
-'    return float(np.interp(t, t_a, T_a)), float(np.interp(t, t_a, C_a))\n'+
-'\n'+
-'# ---------- 3. 有限体积离散（21 节点，dr=0.1cm，显式 Euler） ----------\n'+
-'N  = 21\n'+
-'r  = np.linspace(0.0, R, N); dr = r[1]-r[0]; rm = 0.5*(r[1:]+r[:-1])\n'+
-'T  = np.full(N, T0); C = np.full(N, C0)\n'+
-'dt, t_end = 0.5, 1800.0\n'+
-'snap = [100,300,600,900,1200,1500,1800]\n'+
-'tab1, tab2 = {}, {}\n'+
-'\n'+
-'for s in range(int(t_end/dt)):\n'+
-'    t = s*dt; Ta, Ca = env(t)\n'+
-'    D   = D_of(C); Dif = 0.5*(D[1:]+D[:-1])\n'+
-'    fl  = Dif*(C[1:]-C[:-1])/dr*rm                 # 界面扩散通量\n'+
-'    dC  = np.zeros(N)\n'+
-'    dC[1:-1] = (fl[1:]-fl[:-1])/(r[1:-1]*dr)       # 内部胞元\n'+
-'    dC[0]    = fl[0]/(dr*dr/8.0)                   # 中心胞元(四分之一圆)\n'+
-'    dC[-1]   = (-fl[-1]-KM*r[-1]*(C[-1]-Ca))/(r[-1]*dr)   # 表面:补给-蒸发\n'+
-'    C = C + dt*dC\n'+
-'    hf  = K*(T[1:]-T[:-1])/dr*rm                   # 界面导热通量\n'+
-'    dT  = np.zeros(N)\n'+
-'    dT[1:-1] = (hf[1:]-hf[:-1])/(r[1:-1]*dr*RHO*CP)\n'+
-'    dT[0]    = hf[0]/(dr*dr/8.0*RHO*CP)\n'+
-'    dT[-1]   = (-hf[-1]-H*r[-1]*(T[-1]-Ta))/(r[-1]*dr*RHO*CP)\n'+
-'    T = T + dt*dT\n'+
-'    tt = t + dt\n'+
-'    if tt in snap:\n'+
-'        pos = [0.0,0.005,0.01,0.015,0.02]\n'+
-'        tab1[tt] = [round(float(np.interp(p,r,T)),4) for p in pos]\n'+
-'        tab2[tt] = [round(float(np.interp(p,r,C)),4) for p in pos]\n'+
-'\n'+
-'# ---------- 4. 输出表1 / 表2 ----------\n'+
-'print("=" * 60)\n'+
-'print("2026 国赛 A 题 · 问题一 · 预热平衡阶段（30 min）")\n'+
-'print("=" * 60)\n'+
-'print("表1 温度(°C)    距中心: 0 / 0.5 / 1 / 1.5 / 2 cm")\n'+
-'for k in snap: print("  %4d s: %s" % (k, tab1[k]))\n'+
-'print("表2 水分浓度(kg/kg)")\n'+
-'for k in snap: print("  %4d s: %s" % (k, tab2[k]))\n'+
-'print("=" * 60)\n'+
-'print("结论：预热段热响应快（全场升温 5~8.6°C），湿响应慢")\n'+
-'print("      （仅表面 0.1cm 薄层失水 2.55→1.31，内部不变）")\n';
 export let PY_CODE_CUR = PY_CODE;
 
-export let RUN_OUT =
-'[1/5] 读取 data/附件1.xlsx .................. 144 行 × 4 列（10 min 粒度）\n'+
-'[2/5] 储能参数: 容量 12000 kWh, 功率 5000 kW, η=0.9, S∈[1200, 10800]\n'+
-'[3/5] 构建 MILP: 576 连续变量 + 144 整数变量 + 864 条约束\n'+
-'[4/5] CBC 求解 .............................. Status: Optimal\n'+
-'      全天购电量 : 59482.70 kWh\n'+
-'      全天购电费 : 35126.95 元\n'+
-'      储能总充电 : 20740.67 kWh / 总放电 16799.94 kWh\n'+
-'      S(0:00) = 6000.00 kWh, S(24:00) = 6000.00 kWh  ✓ 递推闭合\n'+
-'[5/5] 已写出 result1.xlsx，共 144 行（含逐时段 SOC 与充放电）\n'+
-'完成，总耗时 4.18 s';
-/* E 题（p5 · SEM）运行输出 */
-export let RUN_OUT_E =
-'[1/5] 读取 data/附件2_预处理.xlsx ......... 7726 推广单元 × 全年日志\n'+
-'[2/5] 效益指标: 点击率 / 转化率 / 效益率 ............ 已计算\n'+
-'[3/5] 头部 20 词消费占比: 41.3%\n'+
-'      尾部 20 词消费占比: 6.8%\n'+
-'[4/5] 效益双峰时段: 10 时（上午峰） / 21 时（晚间峰）\n'+
-'      诊断: 头部集中度偏低、尾部仍在浪费\n'+
-'[5/5] 已写出 result1.xlsx，共 7726 行（含效益指标四列）\n'+
-'完成，总耗时 3.42 s';
-/* p1（2026 国赛 A 题 · 中药材热风烘干）运行输出 */
-export let P1_RUN_OUT =
-'[1/6] 读取附录2参数: ρ=820, cp=2600, k=0.36, h=25, km=8e-7, D=7e-9·exp(-0.89C)\n'+
-'[2/6] 读取附件1烘房环境: 241 点（0-14400 s），T 28→50.25°C / C 0.0196→0.0503\n'+
-'[3/6] 有限体积离散: 21 节点（dr=0.1cm），中心胞元 dr²/8，显式 Euler dt=0.5s\n'+
-'[4/6] 预热平衡模拟 1800 s .................. 收敛（能量守恒误差 < 1e-6）\n'+
-'      1800 s 中心温度 : 33.4188 °C\n'+
-'      1800 s 表面温度 : 36.5905 °C\n'+
-'      1800 s 表面水分 : 1.3120 kg/kg（内部仍为 2.55，边界层约 0.1 cm）\n'+
-'[5/6] 输出表1/表2（100~1800 s × 0~2 cm，保留四位小数）\n'+
-'[6/6] 已写出 result1.xlsx（1801 行 × 21 列，温度 + 水分浓度两个工作表）\n'+
-'完成，总耗时 2.31 s';
 export let RUN_OUT_CUR = RUN_OUT;
 
 export function renderCodePanel(){
@@ -1603,111 +1084,8 @@ export function runCode(btn){
   })();
 }
 
-/* ================= 成果结构 =================
-   「我的成果」页与平台已生成案例（题目详情页）共用同一套展示结构：
-     成果
-     ├── 论文初稿
-     └── 支撑材料
-         ├── 源代码（全部代码）
-         ├── 图片（可视化图表等）
-         └── 文件（数据预处理后的文件等）
-   =========================================== */
-export let SUPPORT ={
-  code:[
-    ['main.py','问题一 · 单日 MILP · Python 3.10（PuLP/CBC）','78 行'],
-    ['model_q2.py','问题二 · 随机森林预测 + 滚动 LP','214 行'],
-    ['model_q3.py','问题三 · 多阶段滚动修正 + 双向结算','268 行'],
-    ['model_q4.py','问题四 · 波动电价下的随机规划','302 行'],
-    ['preprocess.py','数据预处理 · 日历对齐 / 缺测插值 / 星期分层','136 行'],
-    ['plot_result.py','结果可视化 · 全部图表 300 dpi 出图','92 行']
-  ],
-  image:[
-    ['fig1_典型日负载与光伏.png','春分 / 夏至 / 秋分 / 冬至四组曲线','300 dpi'],
-    ['fig2_全年日电量热力图.png','365 天 × 144 时段','300 dpi'],
-    ['fig3_储能SOC与分时电价.png','问题一三联图：购电 / SOC / 电价','300 dpi'],
-    ['fig4_全年费用累计曲线.png','计划费用 vs 实际费用','300 dpi'],
-    ['fig5_安全裕量U型曲线.png','α 网格搜索灵敏度','300 dpi'],
-    ['fig6_四问结果对照.png','四问费用柱状对比','300 dpi']
-  ],
-  file:[
-    ['附件1_预处理.xlsx','典型日 144 时段 · 已日历对齐','预处理后'],
-    ['附件2_预处理.xlsx','全年 365 × 144 真值 · 已插值','预处理后'],
-    ['附件3_预报整理.xlsx','0:00 / 6:00 / 12:00 / 18:00 四时刻预报','预处理后'],
-    ['附件4_分时电价.xlsx','全年分时电价表','预处理后'],
-    ['result1.xlsx','问题一 · 144 行逐时段明细','结果'],
-    ['result2.xlsx','问题二 · 全年滚动结果','结果'],
-    ['result3.xlsx','问题三 · 滚动修正结果','结果'],
-    ['result4-2.xlsx','问题四-2 · 波动电价重算问题二','结果'],
-    ['result4-3.xlsx','问题四-3 · 波动电价重算问题三','结果']
-  ]
-};
-/* E 题（p5 · SEM）支撑材料 —— 与 SUPPORT 同构，按题切换 */
-export let SUPPORT_E ={
-  code:[
-    ['main.py','问题一 · 策略合理性诊断 · Python 3.10','86 行'],
-    ['classify.py','问题二 · 四象限分类 + 阈值稳健性','198 行'],
-    ['allocate.py','问题三 · 单元级投放 + 预算再分配（KKT）','242 行'],
-    ['uncertain.py','问题四 · CVaR 约束 + 六项指标区间','286 行'],
-    ['preprocess.py','数据预处理 · 主表拼装 / 缺测插值 / 星期分层','142 行'],
-    ['plot_result.py','结果可视化 · 全部图表 300 dpi 出图','98 行']
-  ],
-  image:[
-    ['fig1_全年日效益热力图.png','365 天 × 效益率','300 dpi'],
-    ['fig2_星期时段效益矩阵.png','7 × 24 双峰结构','300 dpi'],
-    ['fig3_四象限分类散点.png','消费 vs 转化','300 dpi'],
-    ['fig4_单元级预算分配.png','12 推广单元再分配','300 dpi'],
-    ['fig5_阈值U型曲线.png','±10% 扰动稳健性','300 dpi'],
-    ['fig6_六项指标区间.png','CVaR 90% / 95% 对照','300 dpi']
-  ],
-  file:[
-    ['附件1_预处理.xlsx','推广单元 × 关键词基础信息 · 已对齐','预处理后'],
-    ['附件2_预处理.xlsx','全年逐日投放日志 · 已插值','预处理后'],
-    ['附件3_预处理.xlsx','关键词分类指标 · 已标定','预处理后'],
-    ['result1.xlsx','问题一 · 策略诊断明细','结果'],
-    ['result2.xlsx','问题二 · 四象限分类结果','结果'],
-    ['result3.xlsx','问题三 · 单元级逐日投放明细','结果'],
-    ['result4.xlsx','问题四 · 六项指标期望区间','结果']
-  ]
-};
-/* p1（2026 国赛 A 题 · 中药材热风烘干）支撑材料 —— 与 SUPPORT 同构，按题切换 */
-export let P1_SUPPORT ={
-  code:[
-    ['main.py','问题一 · 预热平衡有限体积求解 · Python 3.10（numpy）','86 行'],
-    ['model_q2.py','问题二 · 全过程变物性双场耦合','212 行'],
-    ['model_q3.py','问题三 · Cmax 阈值搜索 + 表5 输出','176 行'],
-    ['model_q4.py','问题四 · Landau 动边界 FV + 对流项','288 行'],
-    ['fv_core.py','有限体积核心：网格 / 通量 / 边界条件','142 行'],
-    ['plot_result.py','结果可视化 · 径向分布 / 演化曲线 / 收缩对比','96 行']
-  ],
-  image:[
-    ['fig1_圆柱药材与FV网格.png','21 节点径向一维剖分示意','300 dpi'],
-    ['fig2_预热平衡温度场.png','表1 时空演化（100~1800 s）','300 dpi'],
-    ['fig3_预热平衡水分边界层.png','表2 表面 0.1cm 薄层失水','300 dpi'],
-    ['fig4_全过程双场演化.png','问题二 温度/水分耦合曲线','300 dpi'],
-    ['fig5_烘干时长判定.png','Cmax(t) 与 0.15 阈值线交点','300 dpi'],
-    ['fig6_动边界收缩对比.png','问题四 固定/动边界 Cmax 对比','300 dpi']
-  ],
-  file:[
-    ['附件1_烘房环境.xlsx','241 点 温度/水分浓度（0-14400 s）','原始数据'],
-    ['附件2_半径收缩.xlsx','145 点 半径 2→1.198 cm','原始数据'],
-    ['result1.xlsx','问题一 · 1801×21 温度+水分浓度','结果'],
-    ['result2.xlsx','问题二 · 全过程逐秒明细','结果'],
-    ['result3.xlsx','问题三 · Cmax 曲线 + 表5','结果'],
-    ['result4.xlsx','问题四 · 动边界结果 + 表6','结果']
-  ]
-};
 export let SUPPORT_CUR = SUPPORT;
-export let SUP_GROUPS =[
-  ['code','源代码','全部代码文件，与论文中的模型一一对应，可直接复现四个问题的结果'],
-  ['image','图片','论文与答辩用到的可视化图表，均为 300 dpi，可直接插入论文'],
-  ['file','文件','数据预处理后的输入文件，以及各问运行得到的结果文件']
-];
-export let SUP_COLOR ={code:'linear-gradient(120deg,#0B2E36,#1E6FA8)',image:'linear-gradient(120deg,#17A2C4,#2EC4B0)',file:'linear-gradient(120deg,#2BA471,#12A594)'};
-export let SUP_ICON ={
-  code:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>',
-  image:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg>',
-  file:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'
-};
+
 export function supRow(g,f){
   return '<button class="acard" onclick="toast(\''+f[0]+' 下载为演示功能\')">'+
     '<span class="ai" style="background:'+SUP_COLOR[g]+'">'+SUP_ICON[g]+'</span>'+
@@ -2269,24 +1647,8 @@ export function openWorkFromDetail(){
   }
   startWork((p?p.tag+'：'+p.title:''),true);
 }
-/* ================= 工作台 ================= */
-export let STEPS =['全局分析','问题一','问题二','问题三','问题四','代码','论文'];
-export let ART ={
-  analysis:{c:'linear-gradient(120deg,#12A594,#17A2C4)',t:'问题分析',
-    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>'},
-  animation:{c:'linear-gradient(120deg,#17A2C4,#2EC4B0)',t:'可视化演示',
-    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v17a1 1 0 0 0 1 1h17"/><rect x="7" y="12" width="3" height="6"/><rect x="12.5" y="8" width="3" height="10"/><rect x="18" y="4.5" width="3" height="13.5"/></svg>'},
-  model:{c:'linear-gradient(120deg,#F5A623,#FF7E00)',t:'模型方案',
-    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M3 7l9 5 9-5"/></svg>'},
-  code:{c:'linear-gradient(120deg,#0B2E36,#1E6FA8)',t:'可运行代码',
-    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>'},
-  result:{c:'linear-gradient(120deg,#2BA471,#12A594)',t:'运行结果',
-    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M3 17l5-6 4 3 5-7 4 4"/><path d="M3 21h18"/></svg>'},
-  paper:{c:'linear-gradient(120deg,#0B6E68,#2EC4B0)',t:'论文初稿',
-    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'},
-  env:{c:'linear-gradient(120deg,#0B6E68,#2BA471)',t:'运行环境',
-    icon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 9h20M6 14h2M11 14h2"/></svg>'}
-};
+
+
 export function AR(type,title,sub,k){ return {type:type,title:title,sub:sub,k:k}; }
 
 /* ---------- 演示按流程逐步生成 ----------
@@ -2296,29 +1658,7 @@ export function AR(type,title,sub,k){ return {type:type,title:title,sub:sub,k:k}
 /* ANIM_FULL = true 表示正在看"平台已完赛案例"（5 张全部可看）；
    进入工作台后被置 false，此后只有 ANIM_BANK 里登记过的才出现在列表里 */
 export let ANIM_BANK =[], ANIM_CUR='0', ANIM_FULL=true;
-export let ALL_ANIMS =[
-  ['0','全局分析 · 通用名词 / 数据 / 约束 / 四问关系'],
-  ['1','问题一 · 确定信息下的储能套利轨迹'],
-  ['2','问题二 · 全年滚动的计划 vs 实际费用累计'],
-  ['3','问题三 · 四次预报下的计划修正效果'],
-  ['4','问题四 · 波动电价与预测带宽叠加演示']
-];
-/* E 题（p5 · SEM 广告投放）演示集 —— 与 public/cases/p5/anims/emod-0~4.html 一一对应 */
-export let ALL_ANIMS_E =[
-  ['0','全局分析 · 规模核对 / 三附件对应四问 / 五方案十二单元 / 结构性事实'],
-  ['1','问题一 · 投放策略合理性 / 效益时间规律 / 星期层面规律'],
-  ['2','问题二 · 关键词四象限分类 / 阈值稳健性 / 分类结果落地'],
-  ['3','问题三 · 单元级投放模型 / 选词与预算再分配 / 逐日单元明细'],
-  ['4','问题四 · 不确定性量级 / 六项指标期望 / 建模路径与交付']
-];
-/* A 题（中药材热风烘干）演示集 —— 进 p1 时由 setAnimSet() 激活 */
-export let P1_ANIMS =[
-  ['0','全局分析 · 机理结构 / 两阶段工艺 / 物性 / 四问关系'],
-  ['1','问题一 · 预热平衡的温度场与水分边界层演化'],
-  ['2','问题二 · 全过程热湿耦合双场演化'],
-  ['3','问题三 · 烘干时长判定与 Cmax 阈值搜索'],
-  ['4','问题四 · 动边界收缩与 Landau 坐标变换']
-];
+
 /* B 题（无线电干扰源定位 · p2）演示集 —— 与 public/cases/p2/anims/rid-0~4.html 一一对应 */
 export let P2_ANIMS =[
   ['0','全局分析 · 干扰源定位整体框架 / 数据 / 约束 / 四问关系'],
@@ -2359,28 +1699,7 @@ export function regAnims(m){
     if(a.type==='animation') genAnim(a.k||'0',a.title,a.sub);
   }
 }
-/* ---------- 演示播放器 · 全屏遮罩层 ----------
-   舞台里是静态截图占位；点击右上角全屏图标 → 弹出全屏遮罩层，
-   把内联在本文件的动画 <template> 通过 Shadow DOM 挂载进来（全程无 iframe、无外部文件）；
-   顶部 tab 可直接切换演示，不退出全屏。ESC 或「退出全屏」按钮关闭，回到原型页面。 */
-export let IC_FS ='<svg class="ico-fs" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6"/><path d="M15 3h6v6"/><path d="M15 21h6v-6"/><path d="M9 21H3v-6"/></svg>';
-/* ===== 五个可视化演示：HTML / CSS / JS 全部内联在本文件里
-       （见文件底部的 <template id="anim-tpl-0..4">），
-       双击 file:// 打开即可播放，不依赖外部 HTML、不需要本地服务器、也不使用 iframe ===== */
-/* 静态资源已按案例分目录：public/cases/<protoId>/{anims,anim-shots}/
-   —— 详见 public/cases/README.md */
-export const ANIM_SHOT: Record<string, string> = {
-  '0': './cases/p3/anim-shots/0.png',
-  '1': './cases/p3/anim-shots/1.png',
-  '2': './cases/p3/anim-shots/2.png',
-  '3': './cases/p3/anim-shots/3.png',
-  '4': './cases/p3/anim-shots/4.png'
-};
-/* E 题演示截图 —— 由 emod-0~4.html 截取后放入 public/cases/p5/anim-shots/ */
-export const ANIM_SHOT_E: Record<string, string> = {
-  '0':'./cases/p5/anim-shots/0.png','1':'./cases/p5/anim-shots/1.png',
-  '2':'./cases/p5/anim-shots/2.png','3':'./cases/p5/anim-shots/3.png','4':'./cases/p5/anim-shots/4.png'
-};
+
 /* 当前激活演示集 —— 进题时由 setAnimSet() 按题目切换；
    列表 / 截图 / 文件前缀三元组同源切换，避免 C/E 题演示串扰 */
 export let ANIM_CUR_SET = ALL_ANIMS;
@@ -2651,21 +1970,6 @@ export function animList(){
    ================================================================== */
 export let INTRO_NODE ={step:0} as any;
 export let PAPER_CHIPS =[] as any[];
-export let QUIZ =[
-/* ~接入改动（2026-10-08）：内置演示剧本已删除，这里只保留流程骨架字段。
-   分析 / 候选模型 / 结果 / 排查建议一律由智能体实时生成。 */
-{n:1,cn:'一',step:1,key:'q1',file:'result1.xlsx',codeName:'main.py'},
-{n:2,cn:'二',step:2,key:'q2',file:'result2.xlsx',codeName:'model_q2.py'},
-{n:3,cn:'三',step:3,key:'q3',file:'result3.xlsx',codeName:'model_q3.py'},
-{n:4,cn:'四',step:4,key:'q4',file:'result4-2.xlsx、result4-3.xlsx',codeName:'model_q4.py'}
-] as any[];
-export let IC_LAB ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
-export let IC_UP ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>';
-export let IC_OK ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
-export let IC_WARN ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
-export let IC_SWAP ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>';
-export let IC_FILE ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
-export let IC_EDIT ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>';
 
 /* ---------------- 引擎：一次一条，由用户驱动 ----------------
    ① 两层分析：全局分析（演示一）→ 各问题分析（每问一张演示）
@@ -2675,25 +1979,7 @@ export let IC_EDIT ='<svg width="15" height="15" viewBox="0 0 24 24" fill="none"
    ------------------------------------------------------------ */
 export let qi =0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0;
 export let FLOW_GATE =null, FLOW_HISTORY=[], FLOW_PREFS={}, FLOW_PAUSED=false, FLOW_PAUSE_PHASE=null, SELECTED_PICK=null;
-export let PHASE_LABEL ={
-  intro:'等待你的指令',
-  interaction:'等待：点一个选项，或跳过',
-  needUnderstanding:'等待：确认题意理解',
-  understandingSupplement:'等待：补充题目理解',
-  needCompare:'等待：决定是否对比模型',
-  needParameter:'等待：选择参数设定方式',
-  needResultAngle:'等待：选择结果解读角度',
-  needSatisfaction:'等待：评价当前结果',
-  needPaperStyle:'等待：选择论文风格',
-  needFigureSelection:'等待：勾选论文图片',
-  needAnalysis:'等待：展开这一步的分析',
-  needPicks:'等待：索要候选模型',
-  picking:'等待：你在候选卡片上点「选它」',
-  lab:'等待：在当前页面运行代码',
-  adjust:'等待：你描述遇到的问题',
-  needPaper:'等待：生成论文初稿',
-  done:'全部完成'
-};
+
 export function setPhase(p){
   phase=p;
   var el=$('w-stage');
@@ -3395,7 +2681,7 @@ export function pushSandboxResult(rcp) {
    三道纪律：
      - 内置剧本一行不改：取不到真实内容时原样走它，它是永久的兜底
      - 页内标注来源：真实 / 内置要看得出来，不把生成内容说成预设内容
-     - 只在这一层动手：core 段里的原型逻辑仍逐字未改（除几处标了「~接入改动」的开口）
+     - 只在这一层动手：core.ts 里的原型逻辑仍逐字未改（除几处标了「~接入改动」的开口）
 
    与沙箱那套的区别：沙箱解决「怎么跑代码」，这里解决「分析和候选从哪来」。 */
 
@@ -4489,7 +3775,7 @@ function attachPick(scope,files,names,kind){
   toast(msg,bad.length?IC_WARN:IC_OK);
   attachStripRender(scope);
   if(scope!=='work'||!r.accepted||!H.attachNow) return;
-  attachStripSync('work');   /* 先亮出「上传中」—— 不然这一段是看不见的 */
+  attachStripSync('work');   /* 先亮出「上传中」—— 不然这块是看不见的 */
   H.attachNow('work').then(function(failed){
     attachStripSync('work');
     if(failed&&failed.length) toast(failed.join('；'),IC_WARN);
@@ -5292,24 +4578,24 @@ function workSessionResume(t){
      它不在 t.stream 里，不单独恢复的话刷新/切任务回来右栏会空掉。 */
   railGateLoad(t.id,t.rail);
 
-  /* ── 第一段：视觉先到位（2026-10-23 分两段）──────────────────────────────
+  /* ── 先出画面（2026-10-23 拆成两拍）─────────────────────────────────────
      换台真正必需的只有三件事：容器切过去、骨架补上、视图落下来。三件都便宜。
      原先把「右栏对账（railSync 三次全量 DOM 扫描）+ 两条单例通道的 reuse
-     （1+4~6 次请求）」也塞在这一段里同步做，于是点一下左栏要等这一整套跑完
+     （1+4~6 次请求）」也塞进这一拍同步做，于是点一下左栏要等这一整套跑完
      才看得见画面 —— 那正是「切任务卡一下」的来源。 */
   workChromeSkeleton();
   go('work');
   scrollBottom();
 
-  /* ── 第二段：资产恢复推到下一帧 ──────────────────────────────────────── */
+  /* ── 后补资产：恢复推到下一帧 ────────────────────────────────────────── */
   resumeAssetsSoon(t);
   return true;
 }
 
 /**
- * 换台的第二段：右栏对账 + 把两条单例通道换成**本条任务**的。
+ * 换台后的资产恢复：右栏对账 + 把两条单例通道换成**本条任务**的。
  *
- * 为什么必须放到下一帧：这一段是纯恢复性质（对话区已经贴好了，用户看得见东西），
+ * 为什么必须放到下一帧：这一拍是纯恢复性质（对话区已经贴好了，用户看得见东西），
  * 但它很贵 —— railSync 全量扫三遍 DOM、分析 reuse 打 1 次树 + 4~6 次内容请求、
  * 动画 reuse 再打 1 次。同步做等于把首帧时间拉长到这些请求排队之后。
  * 双 rAF：第一帧把 DOM 变化提交并画出去，回调落在同一帧绘制之后。
@@ -5612,7 +4898,7 @@ function refreshArtCard(){
        （RAIL_GATE_TASK 记住当前贴的是哪条，避免同一条任务被旧快照覆盖）；
      · 产物清单靠**对账**重画（签名变了才动 innerHTML）—— 每 1.5 秒重写
        会把用户的点击打断；
-     · 一律不写内联 onclick：本段是模板字符串，引号会在生成期被解义。 */
+     · 一律不写内联 onclick：本块是模板字符串，引号会在生成期被解义。 */
 var RAIL_GATE_TASK='';    /* 右栏闸门区当前贴的是哪条任务 */
 var RAIL_ART_SIG='';      /* 产物清单上次渲染的签名 */
 var RAIL_PIN=0;           /* 用户手动切过 tab 的保护期（时间戳） */

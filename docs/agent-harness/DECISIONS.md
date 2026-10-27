@@ -96,3 +96,21 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
 - 成果正文不再写单文件 `result`（`sections.result` 恒为 null），`resultHtml` 仅作旧数据兜底。
 - `CaseManagementView` 原来不做任何体积校验，现前端也拦；`protoId='auto'` 由
   `agents-backend-smyy` 的 `nextProtoId()` 分配（该断点在那边早已修好，无需搬运）。
+
+## 2026-10-27: core.ts 第一阶段拆分（静态数据外置）
+
+**Decision:** 把 `src/legacy/prototype/core.ts` 里的静态数据逐字迁到
+`src/legacy/prototype/data/`（`problems.ts` / `ui.ts` / `cases/p1|p3|p5.ts`），
+`core.ts` 保留 import + re-export 作为唯一门面；外部引用方
+（`PrototypeShell.vue` / `outsourcedCaseSeeds.ts`）零改动。函数逻辑与 DOM 契约不动。
+
+**Reason:** `core.ts` 已转为手工维护产物（见 2026-10-19 说明），6000+ 行里约 700 行
+是可以零风险迁出的纯数据；先拆数据层，为后续共享状态与页面拆分降低风险。
+
+**Consequences:**
+- 迁出的 38 个声明与拆分前逐字一致；`core.ts` 导出面 213 个名字不变。
+- 会被运行时重新赋值的绑定（`CATS`/`TYPES`/`YEARS`、`*_CUR`、`ANIM_BANK` 等）
+  有意留在 `core.ts` —— ESM 下 import 方不能给导入的 `let` 赋值。
+- `scripts/port/build-port.mjs` 与 `core.ts` 的失同步进一步扩大；`--force` 会覆盖
+  门面，仍禁止使用。修改产物层后仍以 `npm run build`、`npm test` 与
+  `scripts/port/probe-*.mjs` 为准。
