@@ -18,10 +18,9 @@ function isAdminUser(user: UserInfo | null): boolean {
  *  2. 沙箱模块（/sandbox/*）—— 独立多页模块，路径与改造前完全一致。
      它内部全部用路径跳转（没有命名路由依赖），所以合表不会影响它。
 
-  沙箱工作台**不再有独立路由**：它以「站点内全屏层」的形态从首页里打开
-  （见 PrototypeShell.vue 的 .sb-layer），进入方式只有一个 —— 对话里生成
-  解题代码后点「进入沙箱运行」。这里只留两个可以被直接打开的沙箱子页：
-  产物浏览与文件编辑，供对话回执里的「在沙箱中查看产物」落脚。
+  沙箱工作台（/sandbox/work）从站点对话「进入沙箱运行」进入：它复用同一个
+  会话（problemId 使用当前分析 CaseRef 的 caseId），交接单里的运行指令由
+  对话输入框预填。产物浏览与文件编辑保留为可直接打开的沙箱子页。
  */
 const router = createRouter({
   history: createWebHashHistory(),
@@ -52,14 +51,17 @@ const router = createRouter({
     // ── 沙箱模块（路径原样保留；requiresAuth 是接入站点登录体系时新加的） ──
     // 沙箱的每个请求都带 Bearer 直连后端，未登录进来只会满屏 401，
     // 所以统一交给路由守卫拦在门口 —— 与 /mine、/work 同款，不在按钮上各自判断。
-    // 环境列表页与代码台已随「删掉沙箱预留题目数据」一并移除；
-    // 工作台改由站点内全屏层承载，也没有独立路由。
+    // 环境列表页与代码台已随「删掉沙箱预留题目数据」一并移除。
     // 工作台由代码生成后的「进入沙箱运行」按钮进入；problemId 使用当前
     // 分析 CaseRef 的 caseId，确保与 S1/S2/S3 复用同一会话。
     {
       path: '/sandbox/work/:problemId',
       name: 'sandbox-work',
-      redirect: to => ({ name: 'editor', params: { problemId: to.params.problemId }, query: to.query }),
+      /* 沙箱工作台（对话 + 执行 + 产物）：站点对话里「进入沙箱运行」的落脚点。
+         交接单的运行指令由 ChatPanel 预填，用户确认发送后智能体才会真正开跑 ——
+         这条路由曾经被重定向到编辑器，导致交接单里的指令无人消费，按钮名不副实。 */
+      component: () => import('@/views/WorkbenchView.vue'),
+      props: true,
       meta: { requiresAuth: true },
     },
     {

@@ -186,21 +186,34 @@ export async function artifactPreview(
  * 下载一个产物到本地 —— 走 `/download` 取**真字节**，文本与二进制一视同仁。
  *
  * 不用 `/content`：那个接口只回文本，二进制给 null；xlsx / docx / png 都得靠字节。
+ *
+ * `fileName` 是落盘名（产物短名，如「问题一分析.md」）。不传才退回原文件名 ——
+ * 全局稿与逐问稿的原文件名都是 `analysis_v1.0.md`，一律用原名下载等于把两份文件
+ * 存成同一个名字，用户回看时分不清哪份是哪份。
+ *
  * 返回空串表示成功，否则返回给人看的原因（core 那边直接 toast）。
  */
-export async function artifactDownload(path: string, el?: HTMLElement | null, caseId = ''): Promise<string> {
+export async function artifactDownload(
+  path: string,
+  el?: HTMLElement | null,
+  caseId = '',
+  fileName = '',
+): Promise<string> {
   const box = el ?? mounted
   const v = box ? views.get(box) : null
   const threadId = sessionThreadFor(caseId || v?.caseId || '')
   if (!AGENT_ID || !threadId) return '这道题的会话还没在后端建立，暂时取不到文件'
   if (!path) return '这个预览没有对应的文件'
 
+  const saveAs = String(fileName || path.slice(path.lastIndexOf('/') + 1) || 'artifact')
+    .replace(/[\\/:*?"<>|]/g, '_')
+
   let url = ''
   try {
     url = await fetchArtifactObjectUrl(AGENT_ID, threadId, path)
     const a = document.createElement('a')
     a.href = url
-    a.download = path.slice(path.lastIndexOf('/') + 1) || 'artifact'
+    a.download = saveAs
     a.rel = 'noopener'
     document.body.appendChild(a)
     a.click()

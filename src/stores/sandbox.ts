@@ -17,6 +17,7 @@ import { computed, ref } from 'vue'
 
 import { parseAguiStream, extractInterrupts, runAgui, userMessage, runEventError } from '@/api/agui'
 import { listPendingInterrupts, registerInterrupts } from '@/api/formInterrupt'
+import { interruptSession } from '@/api/taskSync'
 import { fetchSessionTranscript, fetchSessionProgress, mergeTranscript, type SyncedChatMessage, type SessionTextMessage } from '@/api/session'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { fetchArtifactContent, fetchArtifactTree, saveArtifactContent } from '@/api/artifact'
@@ -403,11 +404,26 @@ export const useSandboxStore = defineStore('sandbox', () => {
     await submitAnswers()
   }
 
-  /** Stop the browser request; backend/background task cancellation is not implied. */
-  function stop(): void {
+  /**
+   * 停止本轮运行。
+   *
+   * 只 abort 浏览器这条流是不够的：后端会继续把这一轮跑完（异步编排型智能体
+   * 尤其明显），随后用户再发消息就会撞上「同会话已有活跃 run」的 409。
+   * 所以这里在本地收流之后，还要让后端按中断路径收尾。
+   *
+   * 本地执行通道（lastChannel === 'local'）没有后端 run，不能误中断。
+   */
+  async function stop(): Promise<void> {
+    const wasAgent = lastChannel.value === 'agent'
     invalidateRun()
     state.value = 'idle'
     startPollingIfNeeded()
+    if (!wasAgent || isMock || !sessionId.value) return
+    try {
+      await interruptSession(sessionId.value)
+    } catch (e) {
+      runError.value = `已停止本地接收，但后端中断失败：${describeError(e)}`
+    }
   }
   /**
    * 本地执行通道 —— 不经 LLM，直接跑一段代码。

@@ -170,6 +170,8 @@
     <div class="steps" id="w-steps"></div>
     <div style="flex:1"></div>
     <span class="env-badge inactive" id="w-env-badge"><span>未创建环境</span></span><span class="stag" id="w-stage"><i></i>等待你的指令</span>
+    <!-- 智能体工作状态：空闲 / 连接中 / 思考中 / 等待确认 / 后台运行 / 完成 / 失败 / 取消中 / 恢复中 -->
+    <AgentStateBadge />
     <button class="btn-ghost" id="btn-drawer-close" style="display:none" onclick="closeDrawer()">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       收起产物
@@ -333,6 +335,11 @@ import {
 import { builtinProblem } from '@/data/problemStatement'
 import { createAnimationHooks } from '@/legacy/bridge/animationHooks'
 import { createCodegenHooks } from '@/legacy/bridge/codegenHooks'
+import AgentStateBadge from '@/components/workbench/AgentStateBadge.vue'
+import { setAgentCancelHandler } from '@/stores/workbenchAgent'
+import { cancel as cancelAnimationRun } from '@/stores/animation'
+import { cancelQuestion } from '@/stores/codegen'
+import { cancelRun as cancelAnalysisRun } from '@/stores/analysis'
 import {
   beginTask,
   currentId as workCurrentId,
@@ -385,6 +392,18 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.user?.permissions?.includes('admin:access') || userStore.user?.role?.toLowerCase().includes('admin') || false)
+
+/**
+ * 案例库是异步到达的：首屏最多只等 1.5 秒，晚到的结果必须重新接管首页题库。
+ *
+ * 之前只在 onMounted 里应用一次 —— 后端稍慢时拿到空数组，等真正的响应回来
+ * 也没有人再调用 applyCaseLibrary，首页就一直停在内置题库上。
+ */
+const caseLibrary = computed(() => outsourcedCases())
+let casesBooted = false
+watch(caseLibrary, (items) => {
+  if (casesBooted && items.length) core.applyCaseLibrary(items)
+})
 
 /** 视图 → URL 路径（detail 要看当前题目 id） */
 function pathOf(view: string): string {
@@ -485,6 +504,28 @@ setPrototypeAnalysisHooks(createAnalysisHooks())
    单跑原型逻辑（脚本 / 测试）不受影响。 */
 setPrototypeAnimationHooks(createAnimationHooks())
 setPrototypeCodegenHooks(createCodegenHooks())
+
+/* ── 顶栏智能体状态机的「取消」入口 ─────────────────────────────────────────
+   状态机自己不发网络请求：这里负责两件事，顺序不能反 ——
+     ① 先让**后端**把本题所有会话上的活跃 run 按中断路径收尾（同一任务可能同时有
+        全局分析、单问深挖、动画几条 run，少打断一条就会出现「界面说取消、后端还在跑」）；
+     ② 再让**本地**通道收手（analysis 的 harvest 循环 / animation 的轮询 / codegen 的
+        按问等待），否则它们会继续空转到超时。
+   中断失败不拦本地收手：用户点的是取消，至少要真的停住这一侧。 */
+setAgentCancelHandler(async (run) => {
+  const t = currentTask()
+  const sids = new Set<string>()
+  if (t) {
+    for (const sid of threadIdsForCase(t.caseId)) sids.add(sid)
+    for (const sid of threadIdsForTask(t.protoId, t.title, t.fromDetail)) sids.add(sid)
+    if (t.threadId) sids.add(t.threadId)
+  }
+  await Promise.allSettled([...sids].map((sid) => interruptSession(sid)))
+
+  if (run.channel === 'animation') cancelAnimationRun('你在监控面板取消了这次动画生成')
+  else if (run.channel === 'code') cancelQuestion(run.qi ?? 0, '你在监控面板取消了这次代码生成')
+  else cancelAnalysisRun('你在监控面板取消了这次运行')
+})
 
 /* ── 工作台任务仓（2026-10-08 新增）────────────────────────────────────────
    为什么有它：工作台的状态只在内存里，一次刷新或一次热更新重载就全没了 ——
@@ -960,23 +1001,30 @@ onMounted(async () => {
      用户会看到对话闪一下。
      后端慢或挂了也不能卡住页面：1.5 秒拿不到就按本地缓存走（hydrateTasks 自己
      吞掉所有网络错误，这里只是加一道时间闸）。 */
-  await Promise.race([
-    hydrateTasks(),
-    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
-  ])
-  await Promise.race([
-    loadOutsourcedCases(),
-    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+  /* 两路并行拉取：串行会让首屏白等两个 1.5 秒。案例库的请求与 main.ts 的预取
+     共享同一个 Promise，不会出现「第二次调用直接返回空列表」的竞态。 */
+  await Promise.all([
+    Promise.race([
+      hydrateTasks(),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+    ]),
+    Promise.race([
+      loadOutsourcedCases(),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+    ]),
   ])
   /* 案例库接管首页题库：轮播 / 筛选 / 全部赛题都以库为准。
      必须在 bootPrototype() 之前调用 —— 那里面 initPrototype 会用当前 PROBLEMS
      画一次轮播与网格，晚于它应用就得多重绘一遍（会闪）。库里一条都没有时
-     保持内置题库不动，后端没起也还能演示。 */
+     保持内置题库不动，后端没起也还能演示。
+     晚于 1.5 秒闸门才到的响应由上面的 caseLibrary watcher 补应用。 */
   core.applyCaseLibrary(outsourcedCases())
 
   // 原型逻辑必须在模板进 DOM 之后启动（它一上来就 $('d-tabs') 找元素）
   bootPrototype()
   applyRoute(route.path)
+  /* 启动完成，晚到的案例库结果可以安全重绘首页了 */
+  casesBooted = true
 
   // 顺序要紧：先把对话贴回来，再把沙箱的回执接在它后面
   if (wasInWork) {

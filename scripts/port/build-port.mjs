@@ -1025,6 +1025,9 @@ core = core.replace(
     `   不复用 openDrawer(type)：那个按内置键去算 artBody，产物是任意文件名。\n` +
     `   2026-10-23：抽屉里补「下载」—— 懒建按钮，只给有真实文件路径的预览。 */\n` +
     `var ART_VIEW_PATH='';\n` +
+    `/* 落盘文件名：产物短名（问题一分析.md）。\n` +
+    `   全局稿与逐问稿都叫 analysis_v1.0.md，只用原名下载等于把两份存成同一个名字。 */\n` +
+    `var ART_VIEW_NAME='';\n` +
     `function artDlBtn(create){\n` +
     `  var dh=document.querySelector('#drawer .dh'); if(!dh) return null;\n` +
     `  var b=dh.querySelector('.art-dl');\n` +
@@ -1047,7 +1050,7 @@ core = core.replace(
     `  if(!H||!H.artifactDownload){ toast('当前没有可下载的产物通道',IC_WARN); return; }\n` +
     `  var b=artDlBtn(false);\n` +
     `  if(b){ b.disabled=true; b.textContent='下载中'; }\n` +
-    `  H.artifactDownload(p).then(function(err){\n` +
+    `  H.artifactDownload(p,null,'',ART_VIEW_NAME).then(function(err){\n` +
     `    if(b){ b.disabled=false; b.textContent='下载'; }\n` +
     `    if(err) toast('下载失败：'+err,IC_WARN);\n` +
     `  }).catch(function(e){\n` +
@@ -1055,14 +1058,14 @@ core = core.replace(
     `    toast('下载失败：'+((e&&e.message)?e.message:e),IC_WARN);\n` +
     `  });\n` +
     `}\n` +
-    `export function openArtifactView(title,sub,html,path){\n` +
+    `export function openArtifactView(title,sub,html,path,name){\n` +
     `  state.drawerOpen=true; state.drawerType='artifact';\n` +
     `  var d=$('drawer'); if(!d) return;\n` +
     `  d.classList.add('on'); d.classList.remove('wide');\n` +
     `  var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';\n` +
     `  var b=$('drawer-body'); if(b) b.innerHTML=html||'';\n` +
     `  var c=$('btn-drawer-close'); if(c) c.style.display='';\n` +
-    `  ART_VIEW_PATH=path||'';\n` +
+    `  ART_VIEW_PATH=path||''; ART_VIEW_NAME=name||'';\n` +
     `  var dl=artDlBtn(true);\n` +
     `  if(dl){ dl.disabled=false; dl.textContent='下载'; dl.style.display=ART_VIEW_PATH?'':'none'; }\n` +
     `}\n` +
@@ -1703,7 +1706,7 @@ import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/
 
 const DRAWER_OPEN_ANCHOR = `  state.drawerOpen=true; state.drawerType=type;\n  var d=$('drawer');\n  d.classList.add('on');`
 needUnique(core, DRAWER_OPEN_ANCHOR, 'openDrawer() 的开抽屉落点')
-core = core.replace(DRAWER_OPEN_ANCHOR, `  railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */\n` + `  ART_VIEW_PATH='';   /* 内置档位抽屉没有单一文件可下载 */\n  var dl0=artDlBtn(false); if(dl0) dl0.style.display='none';\n` + DRAWER_OPEN_ANCHOR)
+core = core.replace(DRAWER_OPEN_ANCHOR, `  railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */\n` + `  ART_VIEW_PATH=''; ART_VIEW_NAME='';   /* 内置档位抽屉没有单一文件可下载 */\n  var dl0=artDlBtn(false); if(dl0) dl0.style.display='none';\n` + DRAWER_OPEN_ANCHOR)
 
 const DRAWER_ART_ANCHOR = `  state.drawerOpen=true; state.drawerType='artifact';\n`
 needUnique(core, DRAWER_ART_ANCHOR, 'openArtifactView() 的开抽屉落点')
@@ -1711,7 +1714,7 @@ core = core.replace(DRAWER_ART_ANCHOR, DRAWER_ART_ANCHOR + `  railArtView(true);
 
 const DRAWER_CLOSE_ANCHOR = `  $('drawer').classList.remove('on','wide');`
 needUnique(core, DRAWER_CLOSE_ANCHOR, 'closeDrawer() 的收抽屉落点')
-core = core.replace(DRAWER_CLOSE_ANCHOR, DRAWER_CLOSE_ANCHOR + `\n  railArtView(false);   /* ~接入改动：右栏回到产物清单 */` + `\n  ART_VIEW_PATH='';   /* 关抽屉就摘掉下载目标 */\n  var dlClose=artDlBtn(false); if(dlClose) dlClose.style.display='none';`)
+core = core.replace(DRAWER_CLOSE_ANCHOR, DRAWER_CLOSE_ANCHOR + `\n  railArtView(false);   /* ~接入改动：右栏回到产物清单 */` + `\n  ART_VIEW_PATH=''; ART_VIEW_NAME='';   /* 关抽屉就摘掉下载目标 */\n  var dlClose=artDlBtn(false); if(dlClose) dlClose.style.display='none';`)
 console.log('✅ 工作台右栏已接入（闸门改道右栏 4 处 + 抽屉与右栏产物区联动 3 处）')
 
 const bridge = `
@@ -1971,8 +1974,12 @@ function bindArtifactCard(box,H,caseId){
     if(!t || t===box || !t.getAttribute) return;
     if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
     var p=t.getAttribute('data-path'); if(!p) return;
+    /* 短名与落盘名都跟着卡片走：原文件名（analysis_v1.0.md）全局稿与逐问稿重名，
+       抽屉标题和下载文件名只看它必然分不清是哪一份。 */
+    var lb=t.getAttribute('data-label')||'';
+    var dn=t.getAttribute('data-dl')||'';
     H.artifactPreview(p,box,caseId).then(function(r){
-      if(r) openArtifactView(r.title,r.sub,r.html,r.path||p);
+      if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb);
     }).catch(function(){});
   });
 }

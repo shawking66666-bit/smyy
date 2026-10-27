@@ -114,11 +114,12 @@ export interface CaseDicts {
 export const outsourcedCaseApi = {
   list: async (admin = false) => {
     const path = admin ? '/api/smyy/admin/cases' : '/api/smyy/cases'
-    return (await http.get<{ items: OutsourcedCase[]; total: number }>(path)).items
+    /* 案例库是首页首屏数据，不能等默认的 60 秒：15 秒拿不到就让调用方回落内置题库 */
+    return (await http.get<{ items: OutsourcedCase[]; total: number }>(path, undefined, { timeoutMs: 15_000 })).items
   },
   get: (protoId: string) => http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`),
   dicts: () => http.get<CaseDicts>('/api/smyy/case-dicts'),
-  upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data),
+  upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data, { timeoutMs: 300_000 }),
   /**
    * 成果文件暂存上传（PDF / Word / Excel / 图片等二进制）。
    * 返回 token，提交案例时放进 resultFiles 条目；后端 upsert 时搬到案例目录。
@@ -130,7 +131,7 @@ export const outsourcedCaseApi = {
     return http.upload<StagedCaseAsset>('/api/smyy/admin/case-assets', fd)
   },
   replaceSection: (protoId: string, section: CaseSection, content: string | null) =>
-    http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/sections/${section}`, { content }),
+    http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/sections/${section}`, { content }, { timeoutMs: 300_000 }),
   /** 置顶开关：只动 pinned，不涨版本号、不碰内容文件。
    *  显式 15s 超时：http 的业务请求默认没有超时，一旦请求挂住，
    *  页面里的 pinBusy 会一直非空，按钮点下去全部静默无反应。 */

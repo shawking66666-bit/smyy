@@ -16,7 +16,7 @@
  *   2. **覆盖写不能新建、不能删除**，只能改已存在的文件。新建文件由智能体自己写。
  */
 
-import { http, rawFetch, ApiError } from '@/api/http'
+import { http, rawFetchWithAuth, ApiError } from '@/api/http'
 import type { ArtifactContent, ArtifactNode } from '@/types/sandbox'
 
 const base = (agentId: string, sessionId: string) =>
@@ -68,10 +68,11 @@ export async function fetchArtifactObjectUrl(
   path: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const res = await rawFetch(`${base(agentId, sessionId)}/download`, {
+  const res = await rawFetchWithAuth(`${base(agentId, sessionId)}/download`, {
     method: 'GET',
     params: { path },
     signal,
+    timeoutMs: 120_000,
   })
   if (!res.ok) {
     throw new ApiError(res.status, `读取产物字节失败（HTTP ${res.status}）`)
@@ -81,7 +82,12 @@ export async function fetchArtifactObjectUrl(
 
 /** Read bytes for the browser Python workspace using the existing authenticated artifact route. */
 export async function fetchArtifactBytes(agentId: string, sessionId: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
-  const response = await rawFetch(`${base(agentId, sessionId)}/download`, { method: 'GET', params: { path }, signal })
+  const response = await rawFetchWithAuth(`${base(agentId, sessionId)}/download`, {
+    method: 'GET',
+    params: { path },
+    signal,
+    timeoutMs: 120_000,
+  })
   if (!response.ok) throw new ApiError(response.status, `读取运行数据失败 ${path}（HTTP ${response.status}）`)
   const reader = response.body?.getReader()
   if (!reader) throw new Error(`读取运行数据失败 ${path}`)

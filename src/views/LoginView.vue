@@ -105,6 +105,13 @@ async function sendCode(): Promise<void> {
   }
 }
 
+/** Enter 提交：中文输入法选词时的 Enter 属于输入法，不触发提交 */
+function onSubmitKey(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  void submit()
+}
+
 async function submit(): Promise<void> {
   if (submitting.value) return
   err.value = ''
@@ -239,24 +246,24 @@ async function submit(): Promise<void> {
         <div class="grid-form">
           <label v-if="mode !== 'register' || regType === 'account'" class="field">
             <span class="fl">账号</span>
-            <input v-model="username" class="input" type="text" placeholder="请输入账号" @keyup.enter="submit" />
+            <input v-model="username" class="input" type="text" placeholder="请输入账号" @keydown.enter="onSubmitKey" />
             <span v-if="usernameErr" class="msg err">{{ usernameErr }}</span>
           </label>
 
           <label v-if="mode === 'register' && regType === 'phone'" class="field">
             <span class="fl">手机号</span>
-            <input v-model="phone" class="input" type="tel" placeholder="11 位手机号" @keyup.enter="submit" />
+            <input v-model="phone" class="input" type="tel" placeholder="11 位手机号" @keydown.enter="onSubmitKey" />
           </label>
 
           <label v-if="mode === 'register' && regType === 'email'" class="field">
             <span class="fl">邮箱</span>
-            <input v-model="email" class="input" type="email" placeholder="you@example.com" @keyup.enter="submit" />
+            <input v-model="email" class="input" type="email" placeholder="you@example.com" @keydown.enter="onSubmitKey" />
           </label>
 
           <label v-if="(mode === 'register' && (regType === 'phone' || regType === 'email')) || mode === 'forgot'" class="field">
             <span class="fl">验证码</span>
             <div class="pwd-wrap">
-              <input v-model="code" class="input" placeholder="6 位验证码" @keyup.enter="submit" />
+              <input v-model="code" class="input" placeholder="6 位验证码" @keydown.enter="onSubmitKey" />
               <button type="button" class="code-btn" :disabled="codeBtnText !== '获取验证码' || codeSending" @click="sendCode">
                 {{ codeSending ? '发送中…' : codeBtnText }}
               </button>
@@ -271,7 +278,7 @@ async function submit(): Promise<void> {
                 class="input"
                 :type="showPwd ? 'text' : 'password'"
                 :placeholder="mode === 'forgot' ? '设置一个新密码' : mode === 'register' ? '请设置登录密码' : '请输入登录密码'"
-                @keyup.enter="submit"
+                @keydown.enter="onSubmitKey"
               />
               <span class="pwd-eye" @click="showPwd = !showPwd" role="button" aria-label="显示或隐藏密码">
                 <svg v-if="!showPwd" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-6.5 11-6.5S23 12 23 12s-4 6.5-11 6.5S1 12 1 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
@@ -283,7 +290,7 @@ async function submit(): Promise<void> {
 
           <label v-if="mode !== 'login'" class="field">
             <span class="fl">{{ mode === 'register' ? '确认密码' : '确认新密码' }}</span>
-            <input v-model="confirm" class="input" type="password" placeholder="再次输入" @keyup.enter="submit" />
+            <input v-model="confirm" class="input" type="password" placeholder="再次输入" @keydown.enter="onSubmitKey" />
           </label>
 
           <p v-if="err" class="msg err">{{ err }}</p>

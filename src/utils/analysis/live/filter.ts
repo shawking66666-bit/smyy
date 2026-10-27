@@ -54,6 +54,8 @@ export interface FilterOptions {
   sanitizeInline?: boolean
   /** 未完成单行最多缓冲多少字符；默认 4096 */
   maxLineHold?: number
+  /** 加载中先显示未完成的普通行（仅显示层用；默认 false） */
+  eagerPartial?: boolean
 }
 
 export interface FilterResult {
@@ -73,12 +75,18 @@ export interface DialogueFilter {
   flush(): FilterChunk
 }
 
+/** 渲染层适配器：同一条正文可以先按增量显示，收尾时再按完整规则定稿 */
+export interface DialogueTextView {
+  sync(raw: string, final?: boolean): FilterResult
+}
+
 const DEFAULT_OPTIONS: Required<FilterOptions> = {
   dropProtocol: true,
   dropAck: false,
   dropOps: false,
   sanitizeInline: true,
   maxLineHold: 4096,
+  eagerPartial: false,
 }
 
 const ACK_RE = /^(?:就绪|收到|明白|好的|已就绪|准备就绪)[。.!！]?$/
@@ -96,6 +104,15 @@ const HASH_G = /\b[a-f0-9]{64}\b/gi
 const ARTIFACT_PATH_G = /(^|[\s`(（])((?:[\w.-]+\/)*artifacts\/[^\s`"'）)]+)/g
 const OPS_HINT_RE = /(?:已转后台|转后台|重派|取消回执|并发守卫|水位线|轮询|幂等|InvalidApiKey|401|409|仍在后台|还在后台|后台运行|运行中)/i
 const CONCLUSION_HINT_RE = /(?:结论|建议|推荐|因此|所以|风险|注意|需要你|请选择|方案|结果|说明)/
+
+/** 未完成行是否可能长成协议标记；可能就先不吐，避免先把协议头闪出来 */
+function couldBeProtocolLine(text: string): boolean {
+  const t = text.trimStart()
+  if (!t) return false
+  return ['[进度]', '[HITL_REQUIRED]', '【TASK_RESULT】', '```'].some(
+    (mark) => mark.startsWith(t) || t.startsWith(mark),
+  )
+}
 
 const PROTOCOL_JSON_KEYS = new Set([
   'artifacts',
@@ -249,6 +266,8 @@ class StreamFilter implements DialogueFilter {
   private task: { opener: string; lines: string[]; startLine: number } | null = null
   private queued: FilteredItem[] = []
   private progress: ProgressInfo | undefined
+  /** 当前未完成行已经先显示出去的长度（仅 eagerPartial） */
+  private partialEmitted = 0
 
   constructor(options: FilterOptions = {}) {
     this.opts = resolveOptions(options)
@@ -264,11 +283,21 @@ class StreamFilter implements DialogueFilter {
       if (nl < 0) break
       const line = this.pending.slice(0, nl)
       this.pending = this.pending.slice(nl + 1)
-      out += this.consumeLine(line, true)
+      const skip = this.partialEmitted
+      this.partialEmitted = 0
+      out += this.consumeLine(line, true, skip)
+    }
+
+    /* 显示层：普通未完成行先吐字；协议行/代码围栏先扣住，避免闪现。 */
+    if (this.opts.eagerPartial && !this.fence && !this.task && this.pending) {
+      if (!couldBeProtocolLine(this.pending) && this.pending.length > this.partialEmitted) {
+        out += this.pending.slice(this.partialEmitted)
+        this.partialEmitted = this.pending.length
+      }
     }
 
     /* 超长单行兜底：分段喂也能出字；正常行仍等到换行，保证切分一致 */
-    if (!this.fence && !this.task && this.pending.length > this.opts.maxLineHold) {
+    if (!this.opts.eagerPartial && !this.fence && !this.task && this.pending.length > this.opts.maxLineHold) {
       out += this.consumeLine(this.pending, false)
       this.pending = ''
     }
@@ -278,7 +307,9 @@ class StreamFilter implements DialogueFilter {
   flush(): FilterChunk {
     let out = ''
     if (this.pending) {
-      out += this.consumeLine(this.pending, true)
+      const skip = this.partialEmitted
+      this.partialEmitted = 0
+      out += this.consumeLine(this.pending, true, skip)
       this.pending = ''
     }
     if (this.fence) out += this.closeFence()
@@ -286,7 +317,7 @@ class StreamFilter implements DialogueFilter {
     return this.take(out)
   }
 
-  private consumeLine(line: string, complete: boolean): string {
+  private consumeLine(line: string, complete: boolean, skip = 0): string {
     if (this.fence) {
       if (FENCE_RE.test(line)) {
         const out = this.closeFence(line)
@@ -327,7 +358,8 @@ class StreamFilter implements DialogueFilter {
     this.queued.push(...decision.items)
     if (decision.progress) this.progress = decision.progress
     if (decision.dropped) return ''
-    return complete ? `${decision.text}\n` : decision.text
+    const text = skip > 0 ? decision.text.slice(Math.min(skip, decision.text.length)) : decision.text
+    return complete ? `${text}\n` : text
   }
 
   private closeFence(closingLine?: string): string {
@@ -397,4 +429,94 @@ export function filterDialogueText(raw: string, options: FilterOptions = {}): Fi
     items,
     progress: last.progress ?? first.progress,
   }
+}
+
+/**
+ * 流式显示适配器。
+ *
+ * 加载中：普通正文立即显示，协议行/协议围栏先扣住，避免先闪现再消失。
+ * 收尾：直接按完整规则重算一次，保证最终结果与一次性过滤完全一致。
+ */
+class TextView implements DialogueTextView {
+  private readonly opts: FilterOptions
+  private stream: DialogueFilter
+  private source = ''
+  private streamed = ''
+  private items: FilteredItem[] = []
+  private progress: ProgressInfo | undefined
+  private finalSource = ''
+  private finalResult: FilterResult | null = null
+
+  constructor(options: FilterOptions = {}) {
+    this.opts = { ...options }
+    this.stream = this.makeStream()
+  }
+
+  sync(raw: string, final = false): FilterResult {
+    if (final) {
+      if (this.finalResult && this.finalSource === raw) return cloneResult(this.finalResult)
+      const result = filterDialogueText(raw, this.opts)
+      this.finalSource = raw
+      this.finalResult = cloneResult(result)
+      return cloneResult(result)
+    }
+
+    if (this.finalResult || !raw.startsWith(this.source)) this.reset()
+    const delta = raw.slice(this.source.length)
+    if (delta) {
+      this.apply(this.stream.push(delta))
+      this.source = raw
+    }
+
+    /* 加载中的尾换行来自已完整吐出的上一行，是真实分隔，不当作合成换行删掉。 */
+    return {
+      display: this.streamed,
+      items: this.items.map((item) => ({ ...item })),
+      progress: cloneProgress(this.progress),
+    }
+  }
+
+  private makeStream(): DialogueFilter {
+    /* 加载中先不做行内短写：未完成行的前缀可能正好截在 task_ / 路径中间，
+       先吐原文、收尾再统一按完整规则定稿，避免半截文本被错误改写。 */
+    return createDialogueFilter({ ...this.opts, eagerPartial: true, sanitizeInline: false })
+  }
+
+  private reset(): void {
+    this.stream = this.makeStream()
+    this.source = ''
+    this.streamed = ''
+    this.items = []
+    this.progress = undefined
+    this.finalSource = ''
+    this.finalResult = null
+  }
+
+  private apply(chunk: FilterChunk): void {
+    this.streamed += chunk.display
+    this.items.push(...chunk.items)
+    if (chunk.progress) this.progress = chunk.progress
+  }
+}
+
+function cloneProgress(progress: ProgressInfo | undefined): ProgressInfo | undefined {
+  if (!progress) return undefined
+  return {
+    ...progress,
+    done: [...progress.done],
+    doing: [...progress.doing],
+    remaining: [...progress.remaining],
+  }
+}
+
+function cloneResult(result: FilterResult): FilterResult {
+  return {
+    display: result.display,
+    items: result.items.map((item) => ({ ...item })),
+    progress: cloneProgress(result.progress),
+  }
+}
+
+export function createDialogueView(options: FilterOptions = {}): DialogueTextView {
+  return new TextView(options)
 }

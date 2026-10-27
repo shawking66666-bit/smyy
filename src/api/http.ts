@@ -232,7 +232,7 @@ export interface RequestOptions {
   method?: string
   body?: unknown
   params?: Record<string, string>
-  /** 超时毫秒数；不传则一直等（留给 SSE 之类长连接） */
+  /** 超时毫秒数；不传走默认值（{@link DEFAULT_TIMEOUT_MS}），传 0 表示不设超时（留给 SSE 之类长连接） */
   timeoutMs?: number
   /** 跳过 Authorization 头（登录/刷新等公开端点） */
   skipAuth?: boolean
@@ -240,6 +240,15 @@ export interface RequestOptions {
   /** multipart 上传：传 FormData 时不要设 Content-Type，浏览器自己带 boundary */
   formData?: FormData
 }
+
+/**
+ * 普通业务请求的默认超时。
+ *
+ * 此前默认「一直等」：后端挂住、网络半断时，Promise 永远不 settle，
+ * 界面只能一直转圈（案例库尤其致命 —— loading 永远为 true，后续重试全被挡住）。
+ * 60 秒覆盖 5MB 级文本读取，又不至于让用户无限期卡住。
+ */
+const DEFAULT_TIMEOUT_MS = 60_000
 
 function buildHeaders(path: string, hasBody: boolean, skipAuth?: boolean): Record<string, string> {
   const headers: Record<string, string> = {}
@@ -265,7 +274,8 @@ async function extractErrorMessage(res: Response): Promise<string> {
 }
 
 async function rawFetch(path: string, options: RequestOptions = {}): Promise<Response> {
-  const { method = 'GET', body, params, skipAuth, timeoutMs, signal, formData } = options
+  const { method = 'GET', body, params, skipAuth, signal, formData } = options
+  const timeoutMs = options.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : options.timeoutMs
   const url = new URL(path, window.location.origin)
   if (params) {
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
@@ -273,7 +283,7 @@ async function rawFetch(path: string, options: RequestOptions = {}): Promise<Res
 
   const controller = new AbortController()
   let timedOut = false
-  const timer = timeoutMs
+  const timer = timeoutMs > 0
     ? window.setTimeout(() => {
         timedOut = true
         controller.abort()
@@ -354,7 +364,7 @@ export async function httpStream(
   body: unknown,
   signal?: AbortSignal,
 ): Promise<Response> {
-  const res = await fetchWithAuth(path, { method: 'POST', body, signal })
+  const res = await fetchWithAuth(path, { method: 'POST', body, signal, timeoutMs: 0 })
   if (!res.ok) throw new ApiError(res.status, await extractErrorMessage(res))
   return res
 }
@@ -368,9 +378,20 @@ export async function httpStreamGet(
   path: string,
   signal?: AbortSignal,
 ): Promise<Response> {
-  const res = await fetchWithAuth(path, { method: 'GET', signal })
+  const res = await fetchWithAuth(path, { method: 'GET', signal, timeoutMs: 0 })
   if (!res.ok) throw new ApiError(res.status, await extractErrorMessage(res))
   return res
+}
+
+/**
+ * 需要自行读流的认证请求（二进制下载等）。
+ *
+ * 不能直接用 `rawFetch`：那条路只带 token，不做「本地预判过期 → 刷新」与
+ * 「401 刷新后重放」，token 一过期下载/预览就失败，而普通请求却正常 ——
+ * 同一页面两套表现，排查成本极高。这里把认证兜底补齐。
+ */
+export function rawFetchWithAuth(path: string, options: RequestOptions = {}): Promise<Response> {
+  return fetchWithAuth(path, options)
 }
 
 export const http = {
@@ -384,9 +405,9 @@ export const http = {
     request<T>(path, { ...options, method: 'PATCH', body }),
   delete: <T = void>(path: string, options?: Omit<RequestOptions, 'method' | 'body' | 'formData'>) =>
     request<T>(path, { ...options, method: 'DELETE' }),
-  /** multipart 上传 */
+  /** multipart 上传：大文件（附件上限 20MB、案例成果 50MB）给足 5 分钟 */
   upload: <T>(path: string, formData: FormData, options?: Omit<RequestOptions, 'method' | 'body' | 'formData'>) =>
-    request<T>(path, { ...options, method: 'POST', formData }),
+    request<T>(path, { ...options, method: 'POST', formData, timeoutMs: options?.timeoutMs ?? 300_000 }),
   /** 期望纯文本响应 */
   getText: (path: string, params?: Record<string, string>, options?: Omit<RequestOptions, 'method' | 'body' | 'params' | 'formData'>) =>
     requestText(path, { ...options, method: 'GET', params }),

@@ -265,6 +265,33 @@ test('dropProtocol=false：保留原文但标记 dropped=false', () => {
   assert.equal(item.dropped, false)
 })
 
+test('流式视图：普通正文不等到换行，协议行不闪现', () => {
+  const view = filter.createDialogueView()
+  assert.equal(view.sync('结论：先', false).display, '结论：先')
+
+  const first = view.sync('结论：先做 q01。\n[进度] 阶段=S1', false)
+  assert.equal(first.display, '结论：先做 q01。\n')
+
+  const raw = '结论：先做 q01。\n[进度] 阶段=S1 状态=执行中'
+  const streaming = view.sync(raw, false)
+  assert.equal(streaming.display, '结论：先做 q01。\n')
+
+  const final = view.sync(raw, true)
+  assert.equal(final.display, '结论：先做 q01。')
+  assert.ok(final.items.some((item) => item.category === 'progress'))
+})
+
+test('流式视图收尾时补做行内短写', () => {
+  const raw = '产物在 artifacts/20261019_C_k3v9kt/analysis/facts_brief.md'
+  const view = filter.createDialogueView()
+  const streaming = view.sync(raw, false)
+  assert.equal(streaming.display, raw)
+
+  const final = view.sync(raw, true)
+  assert.match(final.display, /facts_brief\.md/)
+  assert.doesNotMatch(final.display, /artifacts\//)
+})
+
 test('任意 delta 切分下过滤结果一致', () => {
   const raw = [
     '结论：先做 q01。',

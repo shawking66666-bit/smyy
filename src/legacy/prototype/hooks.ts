@@ -254,9 +254,15 @@ export interface PrototypeAnalysisHooks {
   ) => Promise<{ title: string; sub: string; html: string; path?: string } | null>
   /**
    * 下载一个产物到本地（走 /download 真字节，二进制与文本一视同仁）。
+   * `fileName` 是落盘名（产物短名 + 原扩展名）；不传才用原文件名。
    * 成功返回空串，失败返回给人看的原因 —— core 直接 toast，不自己猜。
    */
-  artifactDownload: (path: string, el?: HTMLElement | null, caseId?: string) => Promise<string>
+  artifactDownload: (
+    path: string,
+    el?: HTMLElement | null,
+    caseId?: string,
+    fileName?: string,
+  ) => Promise<string>
 
   /* ── 分析报告卡（2026-10-09，P2）─────────────────────────────────────────
      需求口径「以 docx 为主，动画以 html」：分析跑完后，把产物里的**分析主稿**

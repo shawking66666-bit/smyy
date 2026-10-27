@@ -43,6 +43,23 @@ function injectIntoDoc(
 }
 
 /**
+ * 把覆盖层样式直接写进 HTML 字符串。
+ *
+ * 给「要加 sandbox、拿不到 contentDocument」的 iframe 用：沙箱化之后
+ * `frame.contentDocument === null`，`injectEmbedMobileCss` / `injectDeckCss`
+ * 全都注入不进去 —— 手机端样式会静默消失。在生成 Blob / srcdoc 之前拼进去，
+ * 就不依赖同源访问。
+ */
+export function withMobileCss(html: string, kind: 'embed' | 'deck'): string {
+  const css = kind === 'deck' ? deckCss : embedCss
+  const id = kind === 'deck' ? DECK_MARK : MARK
+  const tag = `<style id="${id}">${css}</style>`
+  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${tag}</head>`)
+  if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}${tag}`)
+  return `${tag}${html}`
+}
+
+/**
  * 把 deck 覆盖层补进复现页里**每一个**动画 Shadow Root。
  * 复现页的 mountAnim 是 `host.attachShadow()` + template 克隆，
  * 外部 CSS 一律不穿透 shadow 边界 —— 只能拿到 shadowRoot 往里塞 <style>。

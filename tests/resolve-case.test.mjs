@@ -23,7 +23,7 @@ const root = path.resolve(import.meta.dirname, '..')
 
 const bundled = await build({
   stdin: {
-    contents: `export { resolveCase, resolveCaseIdFor, holdFiles, hasProblemFile } from '@/stores/analysis';`,
+    contents: `export { resolveCase, resolveCaseIdFor, holdFiles, hasProblemFile, resetHeld } from '@/stores/analysis';`,
     resolveDir: root,
     loader: 'ts',
   },
@@ -31,7 +31,7 @@ const bundled = await build({
   platform: 'browser',
   format: 'esm',
   write: false,
-  define: { 'process.env.NODE_ENV': 'production', 'import.meta.env': '{}' },
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
   plugins: [
     {
       name: 'test-alias',
@@ -48,7 +48,7 @@ const bundled = await build({
     },
   ],
 })
-const { resolveCase, resolveCaseIdFor, holdFiles, hasProblemFile } =
+const { resolveCase, resolveCaseIdFor, holdFiles, hasProblemFile, resetHeld } =
   await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'))
 
 const TYPED = '某小区建有微网，含光伏与储能，每日需制定 144 个时段的购电计划，请建立优化模型求解。'
@@ -89,6 +89,9 @@ test('★回归：刷新后暂存区丢了 → 文件名兜底算出同一个 ca
 })
 
 test('resolveCaseIdFor 透传兜底：开题存证 / 刷新还原都算得准', () => {
+  /* 暂存区是模块级全局状态：本文件前面的用例往里放过 C题.pdf，
+     这里先清空才能验证「没有实时暂存时只认文件名兜底」这一档。 */
+  resetHeld('home')
   assert.equal(resolveCaseIdFor('', 'C题', false, ['C题.pdf']), 'user-4mbvi2')
   assert.equal(resolveCaseIdFor('', 'C题', false, []), '')
 })

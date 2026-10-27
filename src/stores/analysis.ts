@@ -1,4 +1,4 @@
-﻿﻿/**
+﻿﻿﻿﻿/**
  * 「题目分析」通道的状态机
  *
  * 职责边界：
@@ -36,6 +36,22 @@ import {
   submitResumeCoveringAll,
 } from '@/api/interruptRelease'
 import { subscribeSessionActivity } from '@/stores/notifyStream'
+import {
+  agentActivity,
+  agentBackground,
+  agentClearChannel,
+  agentConnect,
+  agentDetail,
+  agentDone,
+  agentFailed,
+  agentRecover,
+  agentRecoverMiss,
+  agentResumed,
+  agentSkip,
+  agentStreamEvent,
+  agentWaiting,
+  type AgentChannel,
+} from '@/stores/workbenchAgent'
 import { rebuildPendingGate } from '@/utils/analysis/gateRebuild'
 import {
   flattenArtifacts,
@@ -1068,6 +1084,14 @@ interface GateSlot {
   spec: GateSpec
   resolve: (values: GateValues | null) => void
   /**
+   * 这张闸门归哪条工作台通道（顶栏状态机用）。
+   *
+   * 分析与对话追问共用同一个 state.gate 槽位，但它们是状态机里的两条记录 ——
+   * 不记 owner 的话，「等待用户确认」会永远记在分析头上，对话追问那条
+   * 记录就停在思考中，面板显示的通道是错的。缺省按分析处理。
+   */
+  owner?: AgentChannel
+  /**
    * 转录重建出来的闸门（见 `gateRebuild.ts`）。
    *
    * 与 SSE 路径的根本差别：那条背后有一条本地 run 在 `await onGate`，`resolve`
@@ -1147,6 +1171,11 @@ function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
     })
   }
   state.gate = null
+  /* 顶栏状态机：确认提交 → 回「连接中」；取消 → 短暂「取消中」后归零。
+     分析与对话追问共用槽位，按 owner 记到各自记录上。 */
+  const gateChannel: AgentChannel = slot.owner ?? 'analysis'
+  if (values) agentResumed(gateChannel)
+  else agentSkip(gateChannel, '已取消这次确认')
   /* 转录重建的闸门：本地没有 promise 在等 —— 提交即由本模块**自己发一次 resume**。
      取消也必须发一次（`status:'cancelled'`）：中断登记在后端框架的进程内存里，
      不消费掉，这条会话之后**每一次** run 都会被平台拒（`Thread has unresolved interrupts…`）。
@@ -1162,7 +1191,10 @@ function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
     }
     return resumeAdopted(slot.adopt, values).then((r) => {
       /* 失败要把槽位还回去：卡片没定格，用户能当场重试 —— 重试时 gateSubmit 得找得到它 */
-      if (!r.ok && !state.gate) state.gate = slot
+      if (!r.ok && !state.gate) {
+        state.gate = slot
+        agentWaiting(gateChannel, '确认没有提交成功，请重试')
+      }
       return r
     })
   }
@@ -1323,6 +1355,7 @@ async function rebuildGateFor(threadId: string): Promise<void> {
       spec: pending.spec,
       /* 本地没有 waiter —— resolve 只是占位，真正的续跑走 adopt → resumeAdopted */
       resolve: () => {},
+      owner: 'analysis',
       adopt: {
         threadId,
         runId: pending.runId,
@@ -1332,6 +1365,8 @@ async function rebuildGateFor(threadId: string): Promise<void> {
       },
     }
     state.gate = slot
+    /* 后台唤醒出来的闸门同样要算进顶栏状态：用户此刻确实在等确认 */
+    agentWaiting('analysis', '后台发来一张确认，等待你在右栏处理')
   } catch {
     /* 自愈失败不打扰用户 */
   } finally {
@@ -1366,6 +1401,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
   target.skipped = false
   target.startedAt = Date.now()
   const startedAt = target.startedAt
+  agentDetail('analysis', '正在提交确认，续跑分析…')
   /* 2026-10-20：这一轮**新开一条气泡**，不再复用 liveBegin()。
      liveBegin() 会把上一条气泡的实时区清空（beginOn 里 el.innerHTML=''），
      用户看到的就是「点完提交，刚跑完那轮内容被洗掉、只剩我自己说过的上一句话」。 */
@@ -1401,6 +1437,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
       onAccepted: markAccepted,
       onEvent: (ev) => {
         liveFeed(ev, liveBox)
+        agentStreamEvent('analysis', ev)
         const forms = extractInterrupts(ev)
         if (forms.length) pending = forms
       },
@@ -1422,6 +1459,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
         leaveAdopted()
         target.status = 'failed'
         target.failure = shown + (r.degraded ? DEGRADED_HINT : '')
+        agentFailed('analysis', target.failure)
         /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
         if (isUnresolvedInterruptsError(r.error)) {
           void releasePendingInterrupts(AGENT_ID, a.threadId, runId)
@@ -1432,6 +1470,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
          先退出「跟随窗口」再 rebuild —— 顺序反了会被让路判据挡在门外。 */
       if (pending.length) {
         liveFinishResume(liveBox, '智能体又要你拍一件事 —— 到右栏「闸门」里填一下。')
+        agentWaiting('analysis', '智能体又挂出一张确认，等待你在右栏处理')
         void registerInterrupts(AGENT_ID, a.threadId, pending, runId)
           .catch(() => {})
           .then(() => {
@@ -1504,17 +1543,22 @@ async function followAdopted(
   /* 与 `askAgent` 那条路对齐：流已关、正在跟后台推进 ⇒ harvesting。它同时是
      守望层让路判据里的「这段不算忙」（见 `rebuildGateFor`），也让进度文案说得准。 */
   target.harvesting = true
+  agentBackground('analysis', '确认已提交，正在跟随后台推进')
   try {
     const follow = await followSession({
       caseId: a.caseId,
       threadId: a.threadId,
       since: startedAt - 5000,
       isStopped: () => target.skipped,
-      onEvent: (ev) => liveFeed(ev, liveBox),
+      onEvent: (ev) => {
+        liveFeed(ev, liveBox)
+        agentStreamEvent('analysis', ev)
+      },
     })
     if (follow.outcome) {
       target.outcome = follow.outcome
       settle(target, follow.outcome)
+      agentDone('analysis', '续跑完成，产物已落盘')
       /* 2026-10-20：这一轮在对话里收个尾 —— 早先续跑的结果只落到状态机里，
          页面上那条气泡永远停在「思考中」，用户以为没连上后端（用户原话）。 */
       liveFinishResume(liveBox, '这一轮做完了。接着说一句 —— 比如「开始下一题的分析」—— 我就接着往下走。')
@@ -1522,10 +1566,12 @@ async function followAdopted(
     }
     target.status = 'failed'
     target.failure = followNote(follow)
+    agentFailed('analysis', target.failure)
     liveFinishResume(liveBox, '这一轮没等到结果：' + followNote(follow))
   } catch (e) {
     target.status = 'failed'
     target.failure = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
+    agentFailed('analysis', target.failure)
     liveFinishResume(liveBox, '这一轮没跑完：' + target.failure)
   } finally {
     target.harvesting = false
@@ -1975,12 +2021,20 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   watchSession(threadId, ref.caseId)
   /* 这一轮的宿主容器：答案就画在这条气泡里（与读题气泡同一套实时渲染） */
   const liveBox = liveBegin()
+  /* 顶栏状态机：对话追问是独立一条记录（不覆盖正在跑的分析） */
+  agentConnect('chat', {
+    label: '对话追问',
+    detail: '正在等上一步收尾（后端同一会话只允许一条活跃 run）…',
+    runId,
+  })
 
   /* ── 排队：同一会话只允许一个活跃 run，忙就等（不是失败）─────────────── */
   const ready = await waitForIdle(threadId)
   if (!ready) {
+    agentFailed('chat', `上一步还在后台跑，这条排队 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没发出去`)
     return { ok: false, text: '', note: `上一步还在后台跑，等了 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没收尾，这条没有发出去（可以等它写完再发，或先暂停这个任务）` }
   }
+  agentDetail('chat', '会话已就绪，正在把这句话发给智能体…')
 
   let out = ''
   let streamError = ''
@@ -1997,6 +2051,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
   const handle = (ev: AguiEvent): void => {
     liveFeed(ev, liveBox)
+    agentStreamEvent('chat', ev)
     const type = String(ev['type'] ?? '')
     if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
       const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
@@ -2093,7 +2148,8 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
         break
       }
       const values = await new Promise<GateValues | null>((resolve) => {
-        slotRef.current = { spec, resolve }
+        agentWaiting('chat', '等待你确认：' + (spec.title || '人工确认'))
+        slotRef.current = { spec, resolve, owner: 'chat' }
         state.gate = slotRef.current
       })
       if (!values) {
@@ -2134,18 +2190,27 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
         : healed
           ? '刚刚已经把它作废并重发过一次，仍被挡 —— 这条会话可能卡在别的地方了。'
           : ''
+      const note = humanizeFailure(streamError) + (tail ? '（' + tail + '）' : '') + (degradedProbe ? DEGRADED_HINT : '')
+      agentFailed('chat', note)
       return {
         ok: false,
         text: out,
-        note: humanizeFailure(streamError) + (tail ? '（' + tail + '）' : '') + (degradedProbe ? DEGRADED_HINT : ''),
+        note,
       }
     }
-    if (interrupted) return { ok: false, text: out, note: '智能体需要人工确认，但这次确认没有完成' }
-    if (!out.trim()) return { ok: false, text: '', note: '智能体没有回话，稍后再发一次' }
+    if (interrupted) {
+      agentWaiting('chat', '智能体需要人工确认，等待你在右栏处理')
+      return { ok: false, text: out, note: '智能体需要人工确认，但这次确认没有完成' }
+    }
+    if (!out.trim()) {
+      agentFailed('chat', '智能体没有回话')
+      return { ok: false, text: '', note: '智能体没有回话，稍后再发一次' }
+    }
 
     /* 流关了 ≠ 活干完：它这一轮里可能刚派了子智能体（「继续」「重做问题二」都会），
        后台还要跑一阵。跟着它，直到收尾或挂出闸门 —— 事件照旧画进这条气泡。 */
     state.harvesting = true
+    agentBackground('chat', '模型已交回，正在跟随后台推进')
     try {
       await followSession({
         caseId: ref.caseId,
@@ -2157,10 +2222,13 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     } finally {
       state.harvesting = false
     }
+    agentDone('chat', '这一轮完成')
     return { ok: true, text: out, note: '' }
   } catch (e) {
     liveClose(liveBox)
-    return { ok: false, text: out, note: humanizeFailure(e instanceof Error ? e.message : '调用失败') }
+    const note = humanizeFailure(e instanceof Error ? e.message : '调用失败')
+    agentFailed('chat', note)
+    return { ok: false, text: out, note }
   } finally {
     /* 半路抛错 / 被取消时槽位可能还挂着 —— 放掉它，别让页面停留在「等你填表」 */
     const held = slotRef.current
@@ -2227,6 +2295,7 @@ export function skip(): void {
   state.skipped = true
   state.failure = '你选择了跳过等待'
   state.status = 'failed'
+  agentSkip('analysis', '已跳过等待，后台可能仍在运行')
   /* 正卡在闸门上等填表时也要放掉，否则这条 run 挂着不走 */
   if (state.gate) closeGate(null)
 }
@@ -2251,6 +2320,26 @@ export function suspend(): void {
   }
   /* 卡在闸门上等填表的 run 也要放掉，否则那条 promise 一直挂着、对话区永远在转圈 */
   cancelGates()
+  agentSkip('analysis', '任务已暂停')
+  agentSkip('chat', '任务已暂停')
+}
+
+/**
+ * 顶栏状态机的「取消」：主动停止本地这一轮（后端由页面外壳调用 interrupt 端点）。
+ *
+ * 与 suspend 的差别只在话术与出口：suspend 是任务仓的「暂停」，这条是监控面板上
+ * 对某一条智能体运行的「取消」。两者收手方式一致 —— 置 skipped 让 harvestUntil /
+ * followSession 的等待循环退出，再放掉挂起的闸门。
+ */
+export function cancelRun(reason = '你取消了这次运行'): void {
+  state.skipped = true
+  if (state.status === 'running') {
+    state.failure = reason
+    state.status = 'failed'
+  }
+  cancelGates()
+  agentSkip('analysis', reason)
+  agentSkip('chat', reason)
 }
 
 /**
@@ -2398,6 +2487,12 @@ export function start(c: CaseRef): Promise<void> {
   const liveBox = liveBegin()
 
   const runId = `run-${createUuid()}`
+  /* 顶栏状态机：从「连接中」起跑（准备会话、传附件、拼请求都算连接阶段） */
+  agentConnect('analysis', {
+    label: '题目分析',
+    detail: '正在准备会话与题面…',
+    runId,
+  })
   /* 本轮的起跑时刻：等产物时用它把「上一轮留下的同名产物」挡在外面 */
   const startedAt = state.startedAt
 
@@ -2424,6 +2519,7 @@ export function start(c: CaseRef): Promise<void> {
       /* 附件与题面都到位了 —— 顺手让后端直接出一张封面图落进本会话的 artifacts/。
          必须 fire-and-forget：它慢且可能失败，但绝不能拖住/拖垮下面的解题主流程。 */
       void requestPreviewCover(prep.threadId, withAtt)
+      agentDetail('analysis', '会话已就绪，正在把题面交给智能体…')
       return runProblemAnalysis(buildRequest(withAtt), {
         /* 会话可能刚被换过（旧 threadId 属于别的账号）——用真正落地的那个，
            否则 run 又落回别人的会话，产物本账号读不到 */
@@ -2433,12 +2529,17 @@ export function start(c: CaseRef): Promise<void> {
         since: startedAt - 2000,
         onProgress: (prog) => {
           state.progress = prog
+          agentActivity('analysis', prog)
         },
         /* 事件流原样交给 live 模块 —— 对话区靠它实时画思考/工具/正文 */
-        onEvent: (ev) => liveFeed(ev, liveBox),
+        onEvent: (ev) => {
+          liveFeed(ev, liveBox)
+          agentStreamEvent('analysis', ev)
+        },
         /* 智能体发闸门时把表单交给对话区渲染，等用户填完再按同一 runId 续跑 */
         onGate: (spec) => new Promise((resolve) => {
-          state.gate = { spec, resolve }
+          agentWaiting('analysis', '等待你确认：' + (spec.title || '人工确认'))
+          state.gate = { spec, resolve, owner: 'analysis' }
         }),
       }).then(async (outcome) => {
         /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
@@ -2451,6 +2552,7 @@ export function start(c: CaseRef): Promise<void> {
            只要流收尾时手里已经有一份产物就直接收工，比 `harvestUntil` 更早退出。
            现在一律跟着走，产物只是「顺手收」，不再当结束信号。 */
         state.harvesting = true
+        agentBackground('analysis', '模型已交回，正在等后台子任务落盘产物')
         try {
           /* 前后各留 5 秒余量：产物可能就落在我们发请求的那一两秒里，
              掐得太死会把刚写好的那份当成「上一轮的」而白等满 40 分钟 */
@@ -2459,7 +2561,10 @@ export function start(c: CaseRef): Promise<void> {
             threadId: prep.threadId,
             since: startedAt - 5000,
             isStopped: () => state.skipped,
-            onEvent: (ev) => liveFeed(ev, liveBox),
+            onEvent: (ev) => {
+              liveFeed(ev, liveBox)
+              agentStreamEvent('analysis', ev)
+            },
           })
           if (follow.outcome) return { ...follow.outcome, replyText: follow.outcome.replyText || outcome.replyText }
           /* 没收到产物 —— 原因照实说：停机原因不同说法不同（见 followNote），
@@ -2477,10 +2582,15 @@ export function start(c: CaseRef): Promise<void> {
       state.outcome = outcome
       /* PARTIAL 也算「有内容」：产物能读就直接用，页内另行标注状态 */
       settle(state, outcome)
+      /* 用户主动跳过/取消的这一轮：状态机已经按「取消中」收尾，不覆盖成失败 */
+      if (state.skipped) return
+      if (state.status === 'done') agentDone('analysis', '分析完成，产物已落盘')
+      else agentFailed('analysis', state.failure || outcome.failureNote || '分析没有返回可用结果')
     })
     .catch((e: unknown) => {
       state.status = 'failed'
       state.failure = e instanceof Error ? e.message : '智能体调用失败'
+      if (!state.skipped) agentFailed('analysis', state.failure)
     })
     .finally(() => {
       state.inflight = null
@@ -2513,17 +2623,26 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     state.reuseBlocked = false
     return false
   }
+  /* 顶栏状态机：刷新/切任务进来先显示「恢复中」，命中产物就转完成，
+     没有产物则静默归零（紧接着 start() 会把它接成「连接中」）。 */
+  agentRecover('analysis', { label: '题目分析', detail: '正在接回本会话已有的分析产物…' })
   try {
     const threadId = threadOf(c.caseId)
     const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
-    if (!files.length) return false
+    if (!files.length) {
+      agentRecoverMiss('analysis')
+      return false
+    }
     /* 接回产物时把进度条 / 产物卡一起接回来：否则刷新之后盘上明明有产物，
        顶上的进度条还停在「全局分析」，产物卡也要等用户手点刷新 */
     syncStep(files)
     void refreshLedger(threadId)
     const hasResult = !!findArtifactByTail(files, c.caseId, 'analysis_result.json')
     const hasContract = !!findArtifactByTail(files, c.caseId, 'truth/problem_contract.json')
-    if (!hasResult && !hasContract) return false
+    if (!hasResult && !hasContract) {
+      agentRecoverMiss('analysis')
+      return false
+    }
 
     const readJson = async (tail: string): Promise<unknown> => {
       const node = findArtifactByTail(files, c.caseId, tail)
@@ -2551,7 +2670,10 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     }
     /* 适配在报告之后：材料清单 / 假设 / 符号表要从报告表格里抽 */
     const contract = normalizeContract(jsonContract, report)
-    if (!contract && !result) return false
+    if (!contract && !result) {
+      agentRecoverMiss('analysis')
+      return false
+    }
 
     state.current = c
     state.outcome = {
@@ -2566,8 +2688,10 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     }
     state.status = 'done'
     state.failure = ''
+    agentDone('analysis', '已接回已有分析产物，不重跑模型')
     return true
   } catch {
+    agentRecoverMiss('analysis')
     return false
   }
 }
@@ -2582,6 +2706,10 @@ export function reset(): void {
   state.step = 0
   askWaitNote = ''
   ledger = { phase: '', nextAction: '', progressLine: '' }
+  /* 结果被主动清掉 = 这一轮不再代表当前任务：顶栏状态机里也一并撤掉，
+     免得监控面板挂着一条早已不存在的“思考中/完成”记录。 */
+  agentClearChannel('analysis')
+  agentClearChannel('chat')
 }
 
 /**

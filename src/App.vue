@@ -14,8 +14,8 @@
       </div>
 
       <nav class="nav">
-        <!-- 环境列表与工作台入口已撤：前者随沙箱预留题目数据删除，
-             后者待改由站点内全屏层承载（见 router/index.ts 的说明）。 -->
+        <!-- 工作台（/sandbox/work）由站点对话的「进入沙箱运行」进入；这里保留
+             产物浏览与文件编辑两个可直接打开的常驻入口。 -->
         <RouterLink v-if="sandbox.problemId" :to="`/sandbox/artifacts/${sandbox.problemId}`">产物浏览</RouterLink>
         <RouterLink v-if="sandbox.problemId" :to="`/sandbox/editor/${sandbox.problemId}`">文件编辑</RouterLink>
       </nav>

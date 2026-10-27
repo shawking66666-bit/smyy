@@ -10,7 +10,7 @@ import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/
    只能等它 load 完再往它 <head> 里补一层（详见 styles/embedCss.ts）。
    演示动画页走的是另一份 deck 覆盖层，理由同上 —— 而且复现页里的动画还多一层
    Shadow DOM，连复现页文档的 CSS 都穿不过去，只能注入 shadowRoot。 */
-import { injectEmbedMobileCss, injectDeckCss, watchEmbedFrame, watchDeckFrame } from '@/styles/embedCss'
+import { injectEmbedMobileCss, injectDeckCss, watchEmbedFrame, watchDeckFrame, withMobileCss } from '@/styles/embedCss'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
@@ -2190,10 +2190,14 @@ export function openMicrogridReplay(replayHtml){
   var frame=$('microgrid-replay-frame') as HTMLIFrameElement | null;
   if(!box||!frame) return;
   if(replayHtml && replayHtml.trim()){
-    /* 案例自带复现 HTML：用 srcdoc 直接渲染，不再回落 p3 静态文件 */
+    /* 复现页来自后端案例库（可被管理员上传），按不可信内容处理：
+       加 sandbox 隔离同源访问，手机端覆盖样式在拼 srcdoc 时写进去。 */
+    frame.setAttribute('sandbox','allow-scripts allow-forms allow-downloads');
     frame.removeAttribute('src');
-    frame.srcdoc = replayHtml;
+    frame.srcdoc = withMobileCss(replayHtml,'embed');
   } else {
+    /* 内置静态页是仓库自带内容，保留同源注入（含 shadow DOM 里的演示样式） */
+    frame.removeAttribute('sandbox');
     /* 无自带复现：回落到 p3 内置的「案例复现」静态页（兜底）。
        ⚠ 2026-10-22 修：原先写的是 './cases/p3/microgrid-replay.html'，public 下
        根本没有这个文件 —— Vite dev 的 SPA fallback 会静默回 index.html，
@@ -2834,6 +2838,10 @@ export function userTurn(v){
 /* 产物抽屉的「下载」按钮（2026-10-23）：预览任何一个真实文件都能落地到本地。
    懒建 —— 抽屉头部来自原型 HTML，不往里加节点；报告卡那种没有文件路径的预览不显示。 */
 var ART_VIEW_PATH='';
+/* 落盘文件名：产物短名（问题一分析.md）。
+   为什么不用原文件名：全局稿与逐问稿都叫 analysis_v1.0.md，光看文件名分不出哪份是哪份 ——
+   下载下来两份同名文件，用户回看时必然张冠李戴。 */
+var ART_VIEW_NAME='';
 
 function artDlBtn(create){
   var dh:any=document.querySelector('#drawer .dh'); if(!dh) return null;
@@ -2864,7 +2872,7 @@ export function downloadArtifactView(){
   if(!H||!H.artifactDownload){ toast('当前没有可下载的产物通道',IC_WARN); return; }
   var b:any=artDlBtn(false);
   if(b){ b.disabled=true; b.textContent='下载中'; }
-  H.artifactDownload(p).then(function(err){
+  H.artifactDownload(p,null,'',ART_VIEW_NAME).then(function(err){
     if(b){ b.disabled=false; b.textContent='下载'; }
     if(err) toast('下载失败：'+err,IC_WARN);
   }).catch(function(e){
@@ -2873,7 +2881,7 @@ export function downloadArtifactView(){
   });
 }
 
-export function openArtifactView(title,sub,html,path){
+export function openArtifactView(title,sub,html,path,name){
   state.drawerOpen=true; state.drawerType='artifact';
   railArtView(true);   /* ~接入改动：右栏切到产物预览态 */
   var d=$('drawer'); if(!d) return;
@@ -2882,7 +2890,7 @@ export function openArtifactView(title,sub,html,path){
   var b=$('drawer-body'); if(b) b.innerHTML=html||'';
   var c=$('btn-drawer-close'); if(c) c.style.display='';
   /* 只有带真实文件路径的预览才给下载（报告卡预览的是拼出来的 Markdown，不给） */
-  ART_VIEW_PATH=path||'';
+  ART_VIEW_PATH=path||''; ART_VIEW_NAME=name||'';
   var dl:any=artDlBtn(true);
   if(dl){ dl.disabled=false; dl.textContent='下载'; dl.style.display=ART_VIEW_PATH?'':'none'; }
 }
@@ -2911,7 +2919,7 @@ export function openDrawer(type,title,sub){
   railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */
   state.drawerOpen=true; state.drawerType=type;
   /* 内置档位抽屉（代码 / 论文 / 演示）没有单一文件可下载 —— 别让上一份产物的按钮留着 */
-  ART_VIEW_PATH='';
+  ART_VIEW_PATH=''; ART_VIEW_NAME='';
   var dl0:any=artDlBtn(false); if(dl0) dl0.style.display='none';
   var d=$('drawer');
   d.classList.add('on');
@@ -2928,7 +2936,7 @@ export function closeDrawer(silent){
   railArtView(false);   /* ~接入改动：右栏回到产物清单 */
   $('btn-drawer-close').style.display='none';
   /* 关掉抽屉就把下载目标摘掉 —— 下次 openDrawer('code') 之类不该带着上一份文件的下载 */
-  ART_VIEW_PATH='';
+  ART_VIEW_PATH=''; ART_VIEW_NAME='';
   var dl:any=artDlBtn(false); if(dl) dl.style.display='none';
   var cards=document.querySelectorAll('.acard');
   for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');
@@ -3183,11 +3191,15 @@ export function initPrototype(){
   var hi=$('home-input');
   hi.addEventListener('input',function(){ autoGrow(this); });
   hi.addEventListener('keydown',function(e){
+    /* 中文输入法选词时按 Enter 也会走到这里（isComposing / keyCode 229），
+       那不是「发送」的意图 —— 放行给输入法，别把半句话发出去。 */
+    if(e.isComposing||e.keyCode===229) return;
     if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendFromHome(); }
   });
   var wi=$('work-input');
   wi.addEventListener('input',function(){ autoGrow(this); });
   wi.addEventListener('keydown',function(e){
+    if(e.isComposing||e.keyCode===229) return;
     if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendInWork(); }
   });
   renderCarousel();
@@ -3219,7 +3231,15 @@ export function mountAnim(k) {
   ifr.setAttribute('data-anim', String(k))
   /* ~接入改动：真实档位（智能体生成的动画）用 blob URL，内置档位照旧走 public/cases/<protoId>/anims/ */
   ifr.setAttribute('title', (animRealTitle(k) || animMeta(k)) + ' 可视化演示')
-  ifr.setAttribute('src', animRealURL(k) || './cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html')
+  var realUrl = animRealURL(k)
+  if (realUrl) {
+    /* 智能体生成的 HTML 按不可信内容处理：sandbox 掉同源访问，
+       手机端样式已在 blob 生成时写进文档（见 animRealURL）。 */
+    ifr.setAttribute('sandbox', 'allow-scripts allow-forms allow-downloads')
+    ifr.setAttribute('src', realUrl)
+  } else {
+    ifr.setAttribute('src', './cases/' + ANIM_DIR_CUR + '/anims/' + ANIM_PREFIX_CUR + k + '.html')
+  }
   /* 演示页也是独立文档（桌面 16:9 稿），父页面样式进不去：
      同样等它 load 完再往 head 里补一层手机端覆盖（同源才注得进去，失败静默）。 */
   watchDeckFrame(ifr)
@@ -3498,8 +3518,12 @@ function bindArtifactCard(box,H,caseId){
     if(!t || t===box || !t.getAttribute) return;
     if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
     var p=t.getAttribute('data-path'); if(!p) return;
+    /* 短名与落盘名都跟着卡片走：原文件名（analysis_v1.0.md）全局稿与逐问稿重名，
+       抽屉标题和下载文件名只看它必然分不清是哪一份。 */
+    var lb=t.getAttribute('data-label')||'';
+    var dn=t.getAttribute('data-dl')||'';
     H.artifactPreview(p,box,caseId).then(function(r){
-      if(r) openArtifactView(r.title,r.sub,r.html,r.path||p);
+      if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb);
     }).catch(function(){});
   });
 }
@@ -4529,7 +4553,7 @@ function animRealURL(k){
   var it=animRealItem(k);
   if(!it||!it.html) return '';
   if(!ANIM_REAL_URLS[k]){
-    try{ ANIM_REAL_URLS[k]=URL.createObjectURL(new Blob([it.html],{type:'text/html'})); }
+    try{ ANIM_REAL_URLS[k]=URL.createObjectURL(new Blob([withMobileCss(it.html,'deck')],{type:'text/html'})); }
     catch(e){ return ''; }
   }
   return ANIM_REAL_URLS[k];
