@@ -434,7 +434,7 @@ pre.code .c-str{color:#9BE0B4}
 /* ============ 工作台 ============ */
 .wtop{
   background:#fff;border-bottom:1px solid var(--line);padding:12px 24px;display:flex;align-items:center;gap:14px;
-  position:sticky;top:66px;z-index:50
+  flex-wrap:wrap;row-gap:8px;position:sticky;top:66px;z-index:50
 }
 .wtop .wt{font-size:15px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
 .wtop .wtb{
@@ -442,22 +442,27 @@ pre.code .c-str{color:#9BE0B4}
 }
 .steps{display:flex;align-items:center;gap:4px;margin-left:6px;overflow-x:auto;flex-shrink:0}
 .steps::-webkit-scrollbar{display:none}
-.step{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-4);white-space:nowrap;padding:2px 4px;border-radius:7px;transition:.15s}
-.step.clickable{cursor:pointer}
-.step.clickable:hover{background:var(--blue-50);color:var(--blue-700)}
+/* 步骤按钮：全部可点，点击直接弹出对应步骤的解题分析 */
+.step{
+  display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);white-space:nowrap;
+  padding:4px 11px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;transition:.15s
+}
+.step:hover{border-color:var(--blue-400);color:var(--blue-700);background:var(--blue-50)}
 .step .n{
   width:19px;height:19px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;
-  font-size:11px;font-weight:700;color:var(--ink-4);background:#fff
+  font-size:11px;font-weight:700;color:var(--ink-3);background:#fff;flex-shrink:0
 }
-.step.done{color:var(--blue-700)}
+.step.done{color:var(--blue-700);border-color:var(--blue-200);background:var(--blue-50)}
 .step.done .n{background:var(--blue-600);border-color:var(--blue-600);color:#fff}
-.step.now{color:var(--blue-800);font-weight:700}
-.step.now .n{border-color:var(--blue-600);color:var(--blue-700);box-shadow:0 0 0 3px rgba(11,110,104,.16)}
+.step.now{color:#fff;background:var(--grad);border-color:transparent;font-weight:700;box-shadow:0 3px 10px rgba(11,110,104,.24)}
+.step.now .n{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.55);color:#fff}
 .step-line{width:14px;height:1.5px;background:var(--line);flex-shrink:0}
+/* 导航：点步骤按钮跳到对应对话时，目标消息短暂描环 */
+.msg.nav-flash>.bubble>.txt{box-shadow:0 0 0 3px rgba(18,165,148,.42);border-color:var(--blue-400);transition:box-shadow .25s}
 
 .wbody{display:flex;gap:0;height:calc(100vh - 132px);min-height:520px;max-width:var(--pw);margin:0 auto}
 .chat{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
-.stream{flex:1;overflow-y:auto;padding:22px 26px 8px;scroll-behavior:smooth}
+.stream{flex:1;overflow-y:auto;padding:22px 26px 44px;scroll-behavior:smooth}
 .stream-in{max-width:860px;margin:0 auto}
 .msg{display:flex;margin-bottom:20px}
 .msg.me{flex-direction:row-reverse}
@@ -569,11 +574,6 @@ pre.code .c-str{color:#9BE0B4}
 .afs-stage{position:absolute;inset:0;background:#F3FAFA;overflow:hidden}
 .afs-stage .anim-host{position:absolute;inset:0;overflow:hidden;transform:translateZ(0);
   font:15px/1.72 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;color:#0b2e36;background:#f3fafa}
-
-.composer-bar{
-  border-top:1px solid var(--line);background:#fff;padding:14px 26px 16px
-}
-.composer-bar .cw{max-width:860px;margin:0 auto}
 
 /* 抽屉 */
 .drawer{
@@ -823,26 +823,6 @@ pre.code .c-str{color:#9BE0B4}
   <div class="wbody">
     <div class="chat">
       <div class="stream" id="stream"><div class="stream-in" id="stream-in"></div></div>
-      <div class="composer-bar">
-        <div class="cw">
-          <div class="composer">
-            <textarea id="work-input" rows="2" placeholder="和 AI 对话：问它下一步、提出修改意见，或直接在下方点快捷指令——你说一句，它才走一步"></textarea>
-            <div class="cbar">
-              <button type="button" class="btn-ghost" onclick="pickFile('work')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-                上传文件
-              </button>
-              <span class="hint">可继续补充数据或题目要求</span>
-              <div class="spacer"></div>
-              <button type="button" class="btn-send" onclick="sendInWork()">
-                发送
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-              </button>
-            </div>
-          </div>
-          <div class="chips" style="justify-content:flex-start;margin-top:10px" id="work-chips"></div>
-        </div>
-      </div>
     </div>
     <aside class="drawer" id="drawer">
       <div class="dh">
@@ -1178,7 +1158,7 @@ function pickFile(scope){
         if(!ta.value.trim()) ta.value='（已上传题目文件）'+names[0];
       }else{
         var ta2=$('work-input');
-        if(!ta2.value.trim()) ta2.value='（已上传附件数据）'+names[0];
+        if(ta2 && !ta2.value.trim()) ta2.value='（已上传附件数据）'+names[0];
       }
     }
   };
@@ -2091,10 +2071,19 @@ function animList(){
             → 上传结果文件 → AI 分析结果 → 用户判定（下一问 / 调整 / 换模型）
    用户可随时跳过当前步，也可点顶部进度条回退重做
    ================================================================== */
+/* ---------- 常规拦截器 icons ---------- */
+var IC_LAB='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
+var IC_UP='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>';
+var IC_OK='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+var IC_WARN='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+var IC_SWAP='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>';
+var IC_FILE='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+var IC_PICK='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M3 7l9 5 9-5"/></svg>';
+
 var INTRO_NODE={
   step:0,
   html:'<h4>全局分析 · 这道题到底在问什么</h4>'+
-    '<p>我会带你完成这道题：<b>先做全局分析，再逐个问题分析、建模、生成代码</b>。你可以随时问我问题。</p>'+
+    '<p>我会带你完成这道题：<b>先做全局分析，再逐个问题分析、建模、生成代码</b>。点顶部步骤按钮，可以随时回看每一步的解题分析。</p>'+
     '<h3 style="font-size:14.5px;margin:14px 0 8px">1. 题目背景：SEM 投放的「选词 + 预算」决策</h3>'+
     '<p>这道题研究一家企业在搜索引擎投放 SEM 广告的<b>选词与预算决策</b>。企业 2025 全年把广告投在 5 个方案、12 个推广单元上，留下三张明细表：展现 / 点击 / 消费等逐日记录、每日新注册、以及逐关键词的表现。题面要求先评价这一年投得合不合理，再按成本与效益给关键词分类，然后在预算约束下为每个单元选词建模，最后在 2026 年预算不增、各项指标全部不确定的条件下给出 9 月的投放策略与指标期望范围。</p>'+
     '<h3 style="font-size:14.5px;margin:14px 0 8px">2. 先认识三张附件表</h3>'+
@@ -2131,7 +2120,7 @@ var INTRO_NODE={
   arts:[AR('analysis','全局分析 · SEM 投放系统与四问关系','三张附件 + 五方案十二单元 + 四问递进'),
         AR('animation','演示一 · 全局分析演示','三张表 · 集中度 · 四问关系','0')],
   auto:'animation',
-  chips:['开始分析问题一','先讲讲三张附件表怎么用','跳过问题一，直接进入问题二']
+  acts:[{t:'进入问题一 · 解题分析',f:'gotoQuestion(0)',cls:'pri',ico:IC_PICK}]
 };
 
 var PAPER_NODE={
@@ -2139,11 +2128,10 @@ var PAPER_NODE={
   html:'<h4>四个问题全部完成，论文初稿已生成</h4>'+
     '<p>共 22 页，含 15 张图、8 张表。结构为：摘要 → 问题重述与信息结构分析 → 数据预处理与探索性分析 → 四个问题的模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1～result4.xlsx 说明）。</p>'+
     '<p>摘要里已经写入关键数字：头部 20 词消费占比 <span class="kv">41.3%</span>、尾部 20 词占比 <span class="kv">6.8%</span>；双阈值四象限分类在 ±10% 扰动下成员变动不超过 <span class="kv">8%</span>；问题三由 KKT 条件导出边际效益相等的预算再分配；问题四给出六项指标在 90% 与 95% 置信水平下的期望区间。</p>'+
-    '<p>这些结果都来自你在实训平台的运行结果；我在这里只负责整理、成图与成文，不会替你改动原始数据。你可以下载后修改，也可以继续在平台里让我改。</p>',
+    '<p>这些结果都来自你在实训平台的运行结果；我在这里只负责整理、成图与成文，不会替你改动原始数据。你可以下载后自行修改。</p>',
   arts:[AR('paper','论文初稿 v1 · 22 页','含图 15 张 / 表 8 张'),
         AR('code','完整代码包','main.py + diagnose.py + classify.py + allocate.py + cvar.py')],
-  auto:'paper',
-  chips:['把摘要改得更学术一点','补充灵敏度分析章节','导出全部交付物']
+  auto:'paper'
 };
 var QUIZ=[
 
@@ -2175,7 +2163,7 @@ var QUIZ=[
   arts:[AR('analysis','问题一 · 合理性与时间规律','集中度 + 注册归因 + 假日 / 星期效应'),
         AR('animation','演示二 · 问题一演示','集中度 · 假日负效应 · 星期效应','1')],
   auto:'animation',
-  chips:['给我推荐几个实现方案','假日效应为什么是负的','跳过问题一，直接进入问题二']
+  acts:[{t:'看看这一问的候选方案',f:'doPicks()',cls:'pri',ico:IC_PICK}]
  },
  picksTitle:'问题一 · 候选实现方案（请你选一个）',
  picksIntro:'<p>问题一的难点在「把新注册归因到单元」与「控制广告投入后再看假日效应」。三个方案都能跑通：</p>',
@@ -2264,7 +2252,7 @@ var QUIZ=[
   arts:[AR('analysis','问题二 · 四象限分类','双阈值 + 稳健标准化 + 落到单元'),
         AR('animation','演示三 · 问题二演示','四象限散点 · 阈值稳健性','2')],
   auto:'animation',
-  chips:['问题二有哪些候选方案','分界阈值怎么选才稳','跳过问题二，直接进入问题三']
+  acts:[{t:'看看这一问的候选方案',f:'doPicks()',cls:'pri',ico:IC_PICK}]
  },
  picksTitle:'问题二 · 候选方案（请你选一个）',
  picksIntro:'<p>核心差别在<b>分界方式</b>。三个方案都能给出五类，差别在稳健性与可解释性：</p>',
@@ -2351,7 +2339,7 @@ var QUIZ=[
   arts:[AR('analysis','问题三 · 饱和响应与预算再分配','KKT 边际效益相等'),
         AR('animation','演示四 · 问题三演示','饱和曲线 · 边际效益相等','3')],
   auto:'animation',
-  chips:['问题三有哪些候选方案','KKT 条件怎么导出','跳过问题三，直接进入问题四']
+  acts:[{t:'看看这一问的候选方案',f:'doPicks()',cls:'pri',ico:IC_PICK}]
  },
  picksTitle:'问题三 · 候选方案（请你选一个）',
  picksIntro:'<p>核心差别在<b>如何求边际效益相等的分配</b>。三个方案的上界逻辑一致，差别在实现方式：</p>',
@@ -2439,7 +2427,7 @@ var QUIZ=[
   arts:[AR('analysis','问题四 · CVaR 不确定决策','SP / RO / DRO + 六项指标区间'),
         AR('animation','演示五 · 问题四演示','CVaR 区间 · 三条路径','4')],
   auto:'animation',
-  chips:['问题四有哪些候选方案','为什么不直接用正态区间','跳过问题四，直接进入论文']
+  acts:[{t:'看看这一问的候选方案',f:'doPicks()',cls:'pri',ico:IC_PICK}]
  },
  picksTitle:'问题四 · 候选方案（请你选一个）',
  picksIntro:'<p>核心差别在<b>对不确定性的假定有多少</b>。三条路径都给六指标区间，差别在保守程度：</p>',
@@ -2498,31 +2486,23 @@ var QUIZ=[
    '把日分布直方图与正态叠加，肉眼核对尾部偏离']]
 }
 ];
-/* ---------- 常规拦截器 icons ---------- */
-var IC_LAB='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
-var IC_UP='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>';
-var IC_OK='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
-var IC_WARN='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
-var IC_SWAP='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>';
-var IC_FILE='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
 
 /* ---------------- 引擎：一次一条，由用户驱动 ----------------
    ① 两层分析：全局分析（演示一）→ 各问题分析（每问一张演示）
    ② 代码生成 → 用户去实训平台跑 → 用户上传结果 → AI 分析结果 → 用户判定走向
-   ③ 用户可跳过当前步，也可点顶部进度条回退重做
+   ③ 落地即自动完整复盘（全局分析 → 四问标准闭环 → 论文初稿）；复盘后顶部步骤按钮为导航，点击滚动到对应解题分析
    ④ 每一步结束后，AI 都会明确说出"下一步做什么"
    ------------------------------------------------------------ */
-var qi=0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0;
-var NEXT_TAIL='<p class="next">如果你准备好了，我们可以继续下一步。</p>';
+var qi=0, phase='intro', pickRound=1, pendingPick=null, pickedMap={}, SEQ=0, CUR_ACTS=null, curStep=0, PICK_SEQ=0;
 var PHASE_LABEL={
-  intro:'等待你的指令',
-  needAnalysis:'等待：展开这一步的分析',
-  needPicks:'等待：索要候选模型',
+  intro:'点击上方步骤，查看每一步的解题分析',
+  needAnalysis:'正在展开这一步的分析',
+  needPicks:'等待：查看候选方案',
   picking:'等待：你在候选卡片上点「选它」',
   lab:'等待：去实训平台运行代码',
   upload:'等待：上传结果文件',
   verdict:'等待：你选择结果走向',
-  adjust:'等待：你描述遇到的问题',
+  adjust:'等待：选择遇到的问题类型',
   needPaper:'等待：生成论文初稿',
   done:'全部完成'
 };
@@ -2536,71 +2516,31 @@ function setPhase(p){
 }
 function mkey(){ SEQ++; return 'm'+SEQ; }
 function scrollBottom(){ var st=$('stream'); if(st) st.scrollTop=st.scrollHeight; }
-/* 顶部进度条：当前步高亮；已走过的步可点击回退重做 */
+/* 顶部步骤按钮：全部显示、全部可点，点击直接弹出这一步的解题分析 */
 function renderSteps(cur){
   curStep=cur;
   var el=$('w-steps'); if(!el) return;
   el.innerHTML=STEPS.map(function(s,i){
     var cls = i<cur?'done':(i===cur?'now':'');
-    var can = i<=cur;
     return (i?'<span class="step-line"></span>':'')+
-      '<span class="step '+cls+(can?' clickable':'')+'"'+
-      (can?' onclick="jumpStep('+i+')" title="点击回到这一步重新调整"':'')+
-      '><span class="n">'+(i<cur?'✓':(i+1))+'</span>'+s+'</span>';
+      '<button type="button" class="step '+cls+'" onclick="jumpStep('+i+')" title="点击查看「'+s+'」的解题分析">'+
+      '<span class="n">'+(i<cur?'✓':(i+1))+'</span>'+s+'</button>';
   }).join('');
 }
-/* 回退：重新走某一步（只允许回到已经走过的步） */
-function jumpStep(i){
-  if(i===5){
-    if(phase!=='needPaper'&&phase!=='done'){ toast('四个问题都完成后才能生成论文'); return; }
-    pushMsg({who:'me',html:'回到「论文」这一步'},mkey());
-    thinking(doPaper); return;
-  }
-  if(i===0){
-    pushMsg({who:'me',html:'回到「全局分析」，我想再看一遍'},mkey());
-    qi=0; pickRound=1; pendingPick=null; pickedMap={};
-    thinking(doGlobal); return;
-  }
-  var target=i-1;
-  if(target>qi){ toast('这一步还没走到，先按顺序往下推进'); return; }
-  if(target===qi && phase!=='done'){ toast('已经在问题'+QUIZ[qi].cn+'了'); return; }
-  qi=target; pickRound=1; pendingPick=null; pickedMap={};
-  pushMsg({who:'me',html:'回到「问题'+QUIZ[qi].cn+'」重新做一遍'},mkey());
-  thinking(doAnalysis);
+/* 顶部步骤按钮 = 导航：点击滚动到对应步骤的解题分析，不产生新消息 */
+function markNav(i){
+  var btns=document.querySelectorAll('#w-steps .step');
+  for(var k=0;k<btns.length;k++) btns[k].classList.toggle('now',k===i);
 }
-/* 跳过：用户主动跳过当前这一步 */
-function skipStep(v){
-  v=v||'';
-  /* 明确点名"跳过问题X" → 直接进入下一问 */
-  if(/跳过/.test(v) && /问题[一二三四1-4]/.test(v)){
-    thinking(function(){ advanceQuestion(true); });
-    return;
-  }
-  if(phase==='needAnalysis'){
-    pushMsg({who:'me',html:'跳过问题'+QUIZ[qi].cn+'，直接进入下一问'},mkey());
-    thinking(function(){ advanceQuestion(true); }); return;
-  }
-  if(phase==='needPicks'){
-    pushMsg({who:'me',html:'跳过模型推荐，直接用最推荐的方案'},mkey());
-    thinking(function(){
-      doPicks();
-      setTimeout(function(){ if(pendingPick) choosePick(pendingPick.key,0); },1300);
-    }); return;
-  }
-  if(phase==='picking'){
-    var node=pendingPick; if(!node) return;
-    pushMsg({who:'me',html:'跳过选择，直接用方案 A（最推荐）'},mkey());
-    thinking(function(){ choosePick(node.key,0); }); return;
-  }
-  if(phase==='lab'){
-    pushMsg({who:'me',html:'跳过这一步，直接上传结果'},mkey());
-    thinking(pushAskUpload); return;
-  }
-  if(phase==='upload'){
-    pushMsg({who:'me',html:'跳过上传，用预设结果继续'},mkey());
-    thinking(function(){ didUpload([QUIZ[qi].file]); }); return;
-  }
-  toast('这一步没有可跳过的内容');
+function jumpStep(i){
+  var el=document.querySelector('#stream-in .msg[data-step="'+i+'"]');
+  if(!el){ toast('这一步的分析还没有生成'); return; }
+  markNav(i);
+  var stream=$('stream');
+  var y=el.getBoundingClientRect().top - stream.getBoundingClientRect().top + stream.scrollTop - 90;
+  stream.scrollTo({top:Math.max(0,y),behavior:'smooth'});
+  el.classList.add('nav-flash');
+  setTimeout(function(){ el.classList.remove('nav-flash'); },1800);
 }
 function artHTML(a,key){
   var m=ART[a.type];
@@ -2639,7 +2579,7 @@ function fileChipsHTML(names){
 }
 function msgHTML(m,key){
   var isMe=(m.who==='me');
-  return '<div class="msg '+(isMe?'me':'ai')+'">'+
+  return '<div class="msg '+(isMe?'me':'ai')+'"'+(m.step!==undefined&&m.step!==null?' data-step="'+m.step+'"':'')+'>'+
     '<div class="bubble"><div class="txt">'+m.html+'</div>'+
     (m.picks?picksHTML(m):'')+
     actsHTML(m,key)+
@@ -2668,28 +2608,16 @@ function autoOpenArt(m,key){
   if(!m||!m.auto||!m.arts) return;
   for(var i=0;i<m.arts.length;i++){
     if(m.arts[i].type===m.auto){
-      (function(idx){ setTimeout(function(){ openArt(m.auto,key+'-'+idx); },700); })(i);
+      (function(idx){ if(AUTO){ openArt(m.auto,key+'-'+idx); } else { setTimeout(function(){ openArt(m.auto,key+'-'+idx); },700); } })(i);
       return;
     }
   }
 }
-function applyChips(list,hint){
-  var box=$('work-chips'); if(!box) return;
-  var arr=(list||[]).slice();
-  /* 每一步都给一个"跳过"入口 */
-  var sk=null;
-  if(phase==='needAnalysis')      sk='跳过问题'+QUIZ[qi].cn+'，直接进入下一问';
-  else if(phase==='needPicks'||phase==='picking') sk='跳过模型推荐，直接用最推荐的方案';
-  else if(phase==='lab')          sk='跳过这一步，直接上传结果';
-  else if(phase==='upload')       sk='跳过上传，用预设结果继续';
-  if(sk && arr.indexOf(sk)<0) arr.push(sk);
-  var h='<span class="whint"><i></i>'+esc(hint||'可以让 AI 做')+'</span>';
-  arr.forEach(function(t){
-    h+='<button type="button" class="chip" onclick="quickSay(\''+t.replace(/\\/g,'\\\\').replace(/'/g,'')+'\')">'+esc(t)+'</button>';
-  });
-  box.innerHTML=h;
-}
+/* AUTO=true：落地自动完整复盘——thinking 不出气泡不延迟，later 立即执行，不弹外链标签页 */
+var AUTO=false;
+function later(fn,ms){ if(AUTO){ fn(); return; } setTimeout(fn,ms); }
 function thinking(cb){
+  if(AUTO){ cb(); return; }
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><span class="thinking"><i></i><i></i><i></i>AI 正在思考</span></div>';
@@ -2714,13 +2642,34 @@ function startWork(title,fromDetail){
     ? '（已上传题目及附件）<br><b>2026 国赛 E 题</b>：SEM 广告投放策略优化。<br>5 个投放方案 × 12 个推广单元；三张附件表（Sheet1 投放记录 / Sheet2 每日新注册 / Sheet3 关键词表现）；头部 20 词消费占比 41.3%、尾部 20 词 6.8%，假日日均注册为全年日均的 0.24–0.29 倍。'
     : '（题目已上传）<br>'+esc(state.workTitle);
   pushMsg({who:'me',html:up},mkey());
-  var m0=INTRO_NODE;
-  if(!isDemo){
-    m0={who:'ai',step:0,
-      html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 E 题（SEM 广告投放策略优化）的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
-      arts:INTRO_NODE.arts,chips:INTRO_NODE.chips};
+  autoPlayAll();
+}
+/* 落地即完整复盘：同步走完整套剧本（全局分析 → 四问标准闭环 → 论文初稿），
+   顶部步骤条呈现全部完成，全部解题分析入对话；复盘期间 thinking 不延迟、不弹外链。
+   走完后：所有消息内按钮置为已用（转录态），顶部步骤按钮改为导航跳转。 */
+function autoPlayAll(){
+  AUTO=true;
+  try{
+    doGlobal();
+    qi=0; pickRound=1; pendingPick=null; pickedMap={};
+    doAnalysis();
+    for(var i=0;i<QUIZ.length;i++){
+      doPicks();
+      var node=pendingPick;
+      if(node) choosePick(node.key,0);
+      skipToUpload();
+      usePresetResult();
+      actNext();   /* 非最后一问：内部立即推进并展开下一问分析；最后一问：停在 needPaper */
+    }
+    doPaper();
+  }finally{
+    AUTO=false;
+    /* 转录态：消息内操作按钮全部置为已用，避免带着过期上下文再触发 */
+    var bs=document.querySelectorAll('#stream-in .abtn');
+    for(var z=0;z<bs.length;z++) bs[z].classList.add('used');
+    var st=$('stream'); if(st) st.scrollTop=0;   /* 落地从对话开头看完整复盘 */
+    markNav(0);
   }
-  thinking(doGlobal);
 }
 /* 第一层：全局分析（演示一） */
 function doGlobal(){
@@ -2730,125 +2679,12 @@ function doGlobal(){
   if(!isDemo){
     m0={who:'ai',step:0,
       html:'<div class="tip-line" style="margin:0 0 12px">演示说明：平台当前内置的是 2026 国赛 E 题（SEM 广告投放策略优化）的完整演示剧本，以下按该题逐步演示建模全流程。你可以照这个流程和 AI 一起做你自己的题目。</div>'+INTRO_NODE.html,
-      arts:INTRO_NODE.arts,auto:INTRO_NODE.auto,chips:INTRO_NODE.chips};
+      arts:INTRO_NODE.arts,auto:INTRO_NODE.auto,acts:INTRO_NODE.acts};
   }
   renderSteps(0);
   var k=pushMsg(m0,mkey());
   autoOpenArt(m0,k);
-  phase='needAnalysis'; setPhase('needAnalysis');
-  applyChips(m0.chips);
-}
-/* 用户按下发送：AI 才往前走一步 */
-function sendInWork(){
-  var ta=$('work-input');
-  var v=ta.value.trim();
-  if(!v){ toast('和 AI 说一句话，它才会继续下一步'); return; }
-  ta.value=''; ta.style.height='auto';
-  pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>')},mkey());
-  thinking(function(){ userTurn(v); });
-}
-function quickSay(t){ $('work-input').value=t; sendInWork(); }
-function nudge(html){ pushMsg({who:'ai',html:html},mkey()); }
-
-/* ---------- 判断：这是"随口问一句"还是要推进流程 ---------- */
-function isQuestion(v){
-  return /[?？]|什么|为什么|怎么|怎样|如何|解释|讲一下|讲讲|介绍|意思|定义|吗|呢|能不能|是不是|举例|区别|关系|相关|多少|哪些|请问|能否/.test(v);
-}
-function wantsAdvance(v){
-  return /继续|下一步|开始|进入|往下|接着|可以了|来吧|走吧|就这样|没问题|跑完|已上传|上传|推荐|候选|模型|分析|^ok$|^OK$/.test(v);
-}
-/* 无关问题：答完补一句"如果你准备好了，我们可以继续下一步" */
-function offTopicAnswer(v){
-  if(/演示|动画|可视化/.test(v))
-    return '<h4>关于可视化演示</h4><p>这套流程一共 5 张演示：全局分析一张，四个问题各一张。演示<b>按流程逐步生成</b> —— 走到哪一步才生成哪一步，没走到的步骤不会出现在列表里；生成的演示讲清楚这一步在算什么、关键量怎么变化，可以直接用于答辩。</p>';
-  if(/论文|摘要|结构|排版/.test(v))
-    return '<h4>关于论文</h4><p>四个问题都完成后生成，结构是：摘要 → 问题重述与信息结构 → 数据预处理与探索性分析 → 四问模型与求解 → 灵敏度与稳健性 → 结论 → 参考文献 → 附录（代码 + result1～result4.xlsx 说明）。</p>';
-  if(/分类|类别|象限|阈值|分界|五类|黄金词|重点词|潜力词|问题词|无效词/.test(v))
-    return '<h4>关于关键词分类</h4><p>题面只给了维度、没给分界，所以分界是建模选择。本文以<b>消费为横轴、转化为纵轴</b>建二维平面，成本项用<b>总消费额 + CPC</b> 双口径（避免把高搜索量的高效核心词误判为问题词），效益项用点击 / 有效访问；先 log(1+x) 变换再用<b>中位数 + MAD</b> 稳健标准化，最后用帕累托比例双阈值划出黄金 / 重点 / 潜力 / 问题四档，零投入零回报词单列为<b>无效词</b>。在 ±10% 扰动下成员变动不超过 8%。</p>';
-  if(/数据|附件|三张表|Sheet1|Sheet2|Sheet3|方案|单元|关键词/.test(v))
-    return '<h4>关于数据</h4><p>三张附件表：<b>Sheet1</b> 方案—单元—日期三级，给展现 / 点击 / 消费 / 上方位；<b>Sheet2</b> 全年逐日新注册（唯一效益总量口径，但只到天）；<b>Sheet3</b> 逐关键词的消费 / 点击 / 浏览 / 跳出率 / 平均访问时长。共 <b>5 个方案 × 12 个推广单元</b>。三张表只通过日期对齐、都没有关键词级注册字段，所以问题二的效益口径只能取到点击一层。</p>';
-  if(/饱和|响应|边际|KKT|τ|预算|再分配|加投/.test(v))
-    return '<h4>关于饱和响应与预算再分配</h4><p>问题三用饱和型响应 f(B)=A·B/(B+τ) 刻画「边际递减」，避免线性响应高估高出价段流量。在总预算不变约束下，由 KKT 条件导出最优性条件 <b>A_u·τ_u/(B_u+τ_u)²=λ</b>，即各单元<b>边际效益相等</b>。预算从饱和区（边际效益低）流向未饱和区（边际效益高），总期望转化提升来自再分配而非加预算。</p>';
-  if(/不确定|CVaR|置信|区间|分布|随机|鲁棒|尾部|正态/.test(v))
-    return '<h4>关于不确定性与 CVaR</h4><p>问题四把响应参数 A_u、τ_u 视为随机，用 2025 日波动刻画量级。三条路径：<b>SP</b>（经验分布抽样）、<b>RO</b>（不确定集合最坏情形）、<b>DRO</b>（经验分布邻域）。关键纪律：<b>不直接套正态置信区间</b>——这份数据尾部与正态偏差大，应改用经验分位数 / bootstrap；六指标（总展现 / 总点击 / 总消费 / 总转化 / 效益率 / 紧急购流量级）给 90% 与 95% 期望区间，<b>尾部风险主要来自效益端</b>。</p>';
-  if(/时间|假日|星期|月份|季节|效应/.test(v))
-    return '<h4>关于效益时间规律</h4><p>问题一揭示：月度注册与消费同向但注册波动更大；四个主要假日窗口日均注册仅为全年日均的 <b>0.24–0.29 倍</b>，假日效应为负向，应按淡季配置预算；注册的星期差异明显大于消费，投放节奏与效益节奏不同步，存在错峰配置空间。注意要先<b>控制广告投入规模</b>再判定假日效应，否则会把「企业少投」误认为「用户少搜」。</p>';
-  if(/模型|算法|方法|求解|路径/.test(v))
-    return '<h4>关于模型</h4><p>问题一用单元层注册归因 + 时间固定效应（星期 / 假日虚拟变量）；问题二用帕累托阈值 + 稳健标准化（或 K-means / 决策树对照）；问题三用饱和响应 + KKT 解析再分配；问题四用随机规划 / 鲁棒优化 / 分布鲁棒三条路径。四问共用「先诊断、再分类、后优化、终不确定」这条主线。</p>';
-  return '<h4>这个问题我记下了</h4><p>你问的是：'+esc(v)+'。我把它归到这一步的补充说明里，等这一步的产物生成后，会一并写进论文的相关章节。</p>';
-}
-/* ==================== 主流程：按当前阶段推进 ==================== */
-function userTurn(v){
-  /* ① 随口提问：回答完停在原地，并提示可以继续 */
-  if(phase!=='adjust' && isQuestion(v) && !wantsAdvance(v)){
-    replySide(offTopicAnswer(v)+NEXT_TAIL,null);
-    return;
-  }
-  /* ② 旁路请求：不改变主流程，回答完停在原地 */
-  if(/可视化|图表|出图|画图|画一张/.test(v)){
-    replySide('<h4>已补充可视化输出</h4><p>新增三张图：消费集中度图（头部 / 尾部关键词占比）、四象限散点图（黄金 / 重点 / 潜力 / 问题 / 无效）、饱和响应曲线 f(B)=A·B/(B+τ)，均为 300 dpi 可直接放进论文。</p>'+NEXT_TAIL,
-      [AR('animation','新增可视化','3 张结果图 · 300 dpi','2')]);
-    return;
-  }
-  if(/导出|下载/.test(v)){
-    replySide('<h4>已导出</h4><p>交付包包含：论文初稿 .docx、classify.py / saturate.py / robust.py、result2 ~ result4.xlsx、全部结果图（300 dpi）。</p>'+NEXT_TAIL,null);
-    toast('交付包已准备（演示）');
-    return;
-  }
-  if(/MATLAB|Julia|转一下|转成/.test(v)){
-    replySide('<h4>已转译</h4><p>代码已转译为 MATLAB 版本，关键词稳健标准化与双阈值分类改用向量化实现，问题三的 KKT 预算再分配改用 <span class="mono">fmincon</span>，分类与再分配结果与 Python 版一致。改完请重新到实训平台跑一遍。</p>'+NEXT_TAIL,
-      [AR('code','detect.m · MATLAB 版本','含注释对照')]);
-    return;
-  }
-  if(/求解器|Gurobi|CPLEX/.test(v)){
-    replySide('<h4>求解器已切换</h4><p>改用 Gurobi 后同一 KKT 预算再分配求解耗时从 1.86 s 降到 0.31 s。你可以在实训平台上跑一遍，把两份结果放在一起对比各类预算与边际效益是否一致。</p>'+NEXT_TAIL,
-      [AR('code','resolve_gurobi.py · 切换求解器','版本号与安装方式已写在注释')]);
-    return;
-  }
-  if(/灵敏度|稳健|稳健性/.test(v)){
-    replySide('<h4>灵敏度方案已给出</h4><p>建议扫三个方向：① 双阈值（消费 / 效益）各自上下浮动 10%；② 饱和响应参数 A、τ 各扰动 ±10% 重估再分配；③ 效益端随机扰动重估 CVaR 六指标区间。跑完把结果传回来，我帮你整理成论文里的一节。</p>'+NEXT_TAIL,null);
-    return;
-  }
-  /* ③ 跳过当前步 */
-  if(/跳过|略过|不用了|先不做/.test(v) && !/不跳过/.test(v)){ return skipStep(v); }
-
-  /* ④ 按阶段分流 */
-  if(phase==='needAnalysis'||phase==='intro') return doAnalysis();
-  if(phase==='needPicks')    return doPicks();
-  if(phase==='picking'){
-    return nudge('<h4>这一步需要你拍板</h4><p>上面几条候选方案都能走通，差别在严谨程度、求解速度与可扩展性。请点其中一张卡片右侧的「选它」，我就按它生成代码 —— <b>模型由你选，AI 不替你决定</b>。</p>'+NEXT_TAIL);
-  }
-  if(phase==='lab'){
-    if(/跑完|回来了|回来|已经跑|好了|完成|跑通|出来了|做完了/.test(v)){ usedActs(CUR_ACTS); return backFromLab(); }
-    return nudge('<h4>还在等你的运行结果</h4><p>代码我已经给到右侧了，接下来这一步在<b>实训平台</b>上完成：点上面那条消息里的「去实训平台运行」，跑完把结果文件传回来，我接着帮你分析。</p>'+NEXT_TAIL);
-  }
-  if(phase==='upload'){
-    /* 演示用：模拟上传一份"缺列"的结果文件，看 AI 的异常识别 */
-    if(/缺列|缺少|异常文件/.test(v)){
-      return didUpload([QUIZ[qi].file.replace(/\.(xlsx|xls|csv)$/i,'_缺列.$1')]);
-    }
-    if(/上传|提交了|传到|发你|发给你|给你/.test(v)) return didUpload([QUIZ[qi].file]);
-    return nudge('<h4>请上传结果文件</h4><p>点上面那条消息里的「上传结果文件」，选择你在实训平台跑出来的结果（<span class="mono">'+esc(QUIZ[qi].file)+'</span>）。也可以直接回我一句「已上传」，我把流程继续走下去。</p>'+NEXT_TAIL);
-  }
-  if(phase==='verdict'){
-    if(/没问题|下一问|进入下一|就这样|可以了|OK|ok|忽略/.test(v)) return actNext();
-    if(/有问题|不对|错误|异常|报错|调整|改一|重算|偏大|偏小|缺/.test(v)) return actAdjust();
-    if(/换个模型|换模型|重新选|重选模型|换一个方案/.test(v)) return actRepick();
-    return nudge('<h4>请你选一个方向</h4><p>上面那条消息里有三个按钮：进入下一问、描述问题重新调整、回到模型推荐换一个方案。你选哪一个，我就按哪个方向继续。</p>'+NEXT_TAIL);
-  }
-  if(phase==='adjust') return doFix(v);
-  if(phase==='needPaper'){
-    if(/生成论文|写论文|论文初稿|成文|开始写/.test(v)) return doPaper();
-    return nudge('<h4>论文还没生成</h4><p>四个问题的结果都已经收到并整理好了。点下方快捷指令「生成论文初稿」，我就把所有结果汇成一篇初稿。</p>'+NEXT_TAIL);
-  }
-  /* ⑤ 论文之后：自由修改 */
-  if(/摘要|论文|排版/.test(v)){
-    replySide('<h4>论文已更新</h4><p>摘要改写的重点是结论前置：第一句交代背景与方法，第二句直接给出四个问题的关键数字，第三句写创新点。已经是 v2 版本。</p>',
-      [AR('paper','论文初稿 v2','摘要已改写')],'paper');
-  }else{
-    replySide('<h4>四个问题都已跑完</h4><p>论文初稿在右侧，也可以在「我的成果」里继续修改。还想调整什么，直接告诉我。</p>',
-      [AR('paper','论文初稿','当前最新版本')],'paper');
-  }
+  phase='needPicks'; setPhase('needPicks');
 }
 function replySide(html,arts,auto){
   var k=pushMsg({who:'ai',html:html,arts:arts,auto:auto},mkey());
@@ -2863,7 +2699,6 @@ function doAnalysis(){
     var k=pushMsg(q.analysis,mkey());
     autoOpenArt(q.analysis,k);
     phase='needPicks'; setPhase('needPicks');
-    applyChips(q.analysis.chips);
   });
 }
 
@@ -2871,14 +2706,14 @@ function doAnalysis(){
 function doPicks(){
   var q=QUIZ[qi];
   thinking(function(){
-    var node={step:q.step,key:q.key+'_r'+pickRound,
+    var node={step:q.step,key:q.key+'_r'+pickRound+'_'+(++PICK_SEQ),
       html:'<h4>'+esc(q.picksTitle)+'</h4>'+q.picksIntro+
         '<p class="next">下一步：点一张卡片右侧的「选它」，我就按它生成代码，然后请你去<b>实训平台</b>运行。</p>',
-      picks:q.picks};
+      picks:q.picks,
+      acts:[{t:'跳过选择，直接用最推荐的方案',f:'skipPick()',cls:'gh',ico:IC_SWAP}]};
     pushMsg(node,mkey());
     pendingPick=node;
     phase='picking'; setPhase('picking');
-    applyChips([],'需要你在上方候选模型里点「选它」，AI 不替你选');
   });
 }
 /* 用户在候选卡片上点「选它」 */
@@ -2899,9 +2734,8 @@ function choosePick(key,i){
   thinking(function(){
     renderSteps(node.step);
     var k=pushMsg({who:'ai',html:o.reply.html,arts:o.reply.arts},mkey());
-    applyChips([],'下一步：到实训平台运行这份代码');
-    setTimeout(function(){ openArtOfType({arts:o.reply.arts},k,'code'); },350);
-    setTimeout(pushLab,1000);
+    later(function(){ openArtOfType({arts:o.reply.arts},k,'code'); },350);
+    later(pushLab,1000);
   });
 }
 
@@ -2912,15 +2746,16 @@ function pushLab(){
     html:'<h4>问题'+q.cn+'的代码已生成</h4>'+
       '<p>问题'+q.cn+'的代码已生成。请前往<b>实训平台</b>运行和调试，完成后将结果文件上传回来，我会继续帮你分析。</p>'+
       '<p class="next">下一步：带着这份代码去<b>实训平台</b>运行，跑完回到这里上传结果文件（<span class="mono">'+esc(q.file)+'</span>），我会接着分析。</p>',
-    acts:[{t:'去实训平台运行',f:'gotoLab()',cls:'pri',ico:IC_LAB}],
+    acts:[{t:'去实训平台运行',f:'gotoLab()',cls:'pri',ico:IC_LAB},
+          {t:'跳过运行，直接上传结果',f:'skipToUpload()',cls:'gh',ico:IC_UP}],
     auto:null};
   CUR_ACTS=pushMsg(node,mkey());
   phase='lab'; setPhase('lab');
-  applyChips(['我跑完了，结果带回来了'],'也可以直接回一句「跑完了」');
 }
 /* 实训平台地址：新标签页打开（target="_blank"，不覆盖当前原型页面） */
 var LAB_URL='https://ry.tipdm.org/training/index.php?m=practice&c=program_practice&a=get_operate_page&username=ry_userqr6o2y&course=program_1191&training_mirror=python38-oe--v2.0.0';
 function openLabSite(){
+  if(AUTO) return;   /* 自动复盘不弹外链 */
   var a=document.createElement('a');
   a.href=LAB_URL; a.target='_blank'; a.rel='noopener noreferrer';
   a.setAttribute('aria-hidden','true');
@@ -2948,13 +2783,14 @@ function pushAskUpload(){
   var q=QUIZ[qi];
   var node={step:q.step,
     html:'<h4>等待你的结果文件</h4>'+
-      '<p>请在下方上传你在实训平台运行得到的结果文件。</p>'+
+      '<p>请上传你在实训平台运行得到的结果文件。</p>'+
       '<p class="next">下一步：上传结果文件（预期 <span class="mono">'+esc(q.file)+'</span>，支持 .xlsx / .csv / .txt），我会先做一遍结果分析，再请你决定走向。</p>',
-    acts:[{t:'上传结果文件',f:'uploadResult()',cls:'pri',ico:IC_UP}],
+    acts:[{t:'上传结果文件',f:'uploadResult()',cls:'pri',ico:IC_UP},
+          {t:'上传一个缺列的文件，看异常识别',f:'uploadBadFile()',cls:'gh',ico:IC_FILE},
+          {t:'用预设结果继续',f:'usePresetResult()',cls:'gh',ico:IC_OK}],
     auto:null};
   CUR_ACTS=pushMsg(node,mkey());
   phase='upload'; setPhase('upload');
-  applyChips(['结果文件已上传','上传一个缺列的文件，看异常识别'],'也可以直接回一句「已上传」');
 }
 function uploadResult(){ usedActs(CUR_ACTS); pickFile('result'); }
 function didUpload(names){
@@ -3006,20 +2842,25 @@ function pushRecv(){
     auto:null};
   CUR_ACTS=pushMsg(node,mkey());
   phase='verdict'; setPhase('verdict');
-  applyChips([],'请点上方三个按钮之一');
 }
 function actNext(){
   usedActs(CUR_ACTS);
   var q=QUIZ[qi];
-  pushMsg({who:'me',html:'结果没问题，进入下一问'},mkey());
+  var last=(qi>=QUIZ.length-1);
+  pushMsg({who:'me',html:last?'结果没问题，生成论文':'结果没问题，进入下一问'},mkey());
   thinking(function(){
     renderSteps(q.step);
-    var nx=(qi<QUIZ.length-1)
-      ? '进入<b>问题'+QUIZ[qi+1].cn+'</b>，我会先把这一问讲清楚并给出一张分析演示，再列出候选模型由你选。'
-      : '生成<b>论文初稿</b>，把四问的模型、结果和你上传的运行数据汇成一篇完整初稿。';
+    var nx=last
+      ? '生成<b>论文初稿</b>，把四问的模型、结果和你上传的运行数据汇成一篇完整初稿。'
+      : '进入<b>问题'+QUIZ[qi+1].cn+'</b>，我会先把这一问讲清楚并给出一张分析演示，再列出候选模型由你选。';
     /* 结果只在对话里分析：不再往右侧弹结果卡片 */
-    pushMsg({who:'ai',html:q.result.html+'<p class="next">下一步：'+nx+'</p>'},mkey());
-    setTimeout(function(){ advanceQuestion(false); },900);
+    var node={who:'ai',html:q.result.html+'<p class="next">下一步：'+nx+'</p>'};
+    if(last){
+      node.acts=[{t:'生成论文初稿',f:'doPaper()',cls:'pri',ico:IC_FILE}];
+      phase='needPaper'; setPhase('needPaper');
+    }
+    pushMsg(node,mkey());
+    if(!last) later(function(){ advanceQuestion(false); },900);
   });
 }
 /* 推进到下一问 / 论文；skipped=true 表示这一步是被用户跳过的，不输出结果 */
@@ -3032,19 +2873,20 @@ function advanceQuestion(skipped){
   }else{
     renderSteps(5);
     phase='needPaper'; setPhase('needPaper');
-    applyChips(['生成论文初稿','把四象限分类画出来']);
   }
 }
 function actAdjust(){
   usedActs(CUR_ACTS);
-  var q=QUIZ[qi];
   pushMsg({who:'me',html:'结果有问题，我需要调整'},mkey());
   thinking(function(){
     pushMsg({who:'ai',html:'<h4>说说你遇到的问题</h4>'+
-      '<p>请描述你遇到的问题，比如报错信息、结果异常的地方，或者上传相关文件。</p>'+
-      '<p class="next">下一步：把你遇到的情况说清楚，我改完一版代码后，会再请你去实训平台跑一遍。</p>'},mkey());
+      '<p>选一类最接近的情况，我按它给出排查建议，并生成一版改动处带 <span class="mono"># FIX</span> 注释的代码：</p>'+
+      '<p class="next">下一步：点一类问题，我改完代码后，会再请你去实训平台跑一遍。</p>',
+      acts:[
+        {t:'运行时报错了',f:'doFix(0)',cls:'gh',ico:IC_WARN},
+        {t:'结果数值明显偏大',f:'doFix(1)',cls:'gh',ico:IC_WARN},
+        {t:'跑一半卡住了，没出结果',f:'doFix(2)',cls:'gh',ico:IC_WARN}]},mkey());
     phase='adjust'; setPhase('adjust');
-    applyChips(['运行时报错了','结果数值明显偏大','跑一半卡住了，没出结果']);
   });
 }
 function actRepick(){
@@ -3056,29 +2898,27 @@ function actRepick(){
     pushMsg({who:'ai',html:'<h4>回到模型推荐环节</h4>'+
       '<p>好的，我们回到<b>候选模型</b>这一步。下面 '+q.picks.length+' 个方案的取舍我再列一遍，每条都配了适用说明 —— 你点哪张卡片，我就按哪张重新生成代码，然后再请你去实训平台跑一遍。</p>'+
       '<p class="next">下一步：在候选卡片里点「选它」，我就按选中的方案重新生成代码。</p>'},mkey());
-    setTimeout(function(){ doPicks(); },700);
+    later(doPicks,700);
   });
 }
 
 /* ---------------- ⑥ 调整：改完再回到实训平台 ---------------- */
-function doFix(v){
+/* kind：0=运行报错 / 1=数值异常 / 2=其他针对性修改（由消息内按钮直接选定） */
+function doFix(kind){
   var q=QUIZ[qi];
-  var kind=2;
-  if(/报错|Traceback|KeyError|Error|崩溃|跑不通|运行不了|不运行|Exception/.test(v)) kind=0;
-  else if(/偏大|偏小|不合理|不对|负数|发散|不收敛|异常|奇怪|离谱/.test(v)) kind=1;
-  var head=['看起来是运行层面的问题','结果是数值异常，通常是建模假设或单位出错','我按你描述的方向改了一版'];
+  var head=['看起来是运行层面的问题','结果是数值异常，通常是建模假设或单位出错','我按你选的方向改了一版'];
   var title=['报错排查建议','数值异常排查建议','针对性修改'];
   var fixArts=[AR('code',q.codeName+' · 修订版 v'+(2+fixRound(q)),'Python 3.10 · 改动处已加 # FIX 注释')];
   thinking(function(){
     var k=pushMsg({who:'ai',
       html:'<h4>'+title[kind]+'</h4>'+
-        '<p>'+head[kind]+'。下面是基于你的描述，给出的最可能原因与改法：</p>'+
+        '<p>'+head[kind]+'。下面是这类问题最可能的原因与改法：</p>'+
         '<ul>'+q.fixHints[kind].map(function(h){ return '<li>'+esc(h)+'</li>'; }).join('')+'</ul>'+
         '<p>以上改动已经写进新版代码（改动处都用 <span class="mono"># FIX</span> 注释标好了）。</p>'+
-        '<p class="next">下一步：带着新版代码再去<b>实训平台</b>跑一遍，跑完把结果文件传回来；如果还有问题，把新的报错贴回来，我们继续改。</p>',
+        '<p class="next">下一步：带着新版代码再去<b>实训平台</b>跑一遍，跑完把结果文件传回来。</p>',
       arts:fixArts},mkey());
     openArtOfType({arts:fixArts},k,'code');
-    setTimeout(pushLab,900);
+    later(pushLab,900);
   });
 }
 function fixRound(q){
@@ -3093,8 +2933,35 @@ function doPaper(){
     var k=pushMsg(PAPER_NODE,mkey());
     autoOpenArt(PAPER_NODE,k);
     phase='done'; setPhase('done');
-    applyChips(PAPER_NODE.chips);
   });
+}
+
+/* ---------- 步骤跳转与跳过入口：原输入框快捷指令，改为消息内按钮 ---------- */
+function gotoQuestion(i){ jumpStep(i+1); }
+function skipPick(){
+  var node=pendingPick;
+  if(!node) return;
+  pushMsg({who:'me',html:'跳过选择，直接用最推荐的方案'},mkey());
+  thinking(function(){ choosePick(node.key,0); });
+}
+function skipToUpload(){
+  usedActs(CUR_ACTS);
+  if(AUTO){
+    /* 自动复盘：不弹外链，用中性的「已跑完带回」叙事 */
+    pushMsg({who:'me',html:'（已前往实训平台运行代码）'},mkey());
+    pushMsg({who:'me',html:'（已从实训平台返回）'},mkey());
+  }else{
+    pushMsg({who:'me',html:'跳过运行，直接上传结果'},mkey());
+  }
+  thinking(pushAskUpload);
+}
+function uploadBadFile(){
+  didUpload([QUIZ[qi].file.replace(/\.(xlsx|xls|csv)$/i,'_缺列.$1')]);
+}
+function usePresetResult(){
+  usedActs(CUR_ACTS);
+  if(!AUTO) pushMsg({who:'me',html:'跳过上传，用预设结果继续'},mkey());
+  thinking(function(){ didUpload([QUIZ[qi].file]); });
 }
 
 /* ---------- 右侧产物抽屉 ---------- */
@@ -3175,7 +3042,7 @@ function artBody(type){
       '<div class="card"><div class="card-h"><h3>这一步由你决定</h3></div><div class="card-b">'+
       '<ul class="doc" style="padding:0;margin:0">'+
         '<li>左侧对话里的候选卡片都可以点，点「选它」之后我才生成对应版本的代码；</li>'+
-        '<li>选定之后仍然可以反悔：直接说"换个模型再试"，我会按另一个方案重跑；</li>'+
+        '<li>选定之后仍然可以反悔：点消息里的「我想换个模型试试」，我会按另一个方案重跑；</li>'+
         '<li>三个方案的结果会同步汇总到这里，方便你和论文里的对照。</li>'+
       '</ul>'+
       '<div class="note" style="margin-top:14px">平台不会替你自动选定模型 —— 数学建模里"为什么选这个模型"本身就是得分点。</div>'+
@@ -3198,10 +3065,8 @@ function artBody(type){
         return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>';
       }).join('')+'</tbody></table></div></div></div>'+
     '<div class="card"><div class="card-b">'+
-      '<p style="font-size:13.4px;color:#4A5A70">确认结果可接受后，就可以在对话里让 AI 进入下一问，或生成论文初稿。</p>'+
+      '<p style="font-size:13.4px;color:#4A5A70">四问结果以你在实训平台的运行结果为准，本复盘不臆造数值。</p>'+
       '<div class="dl-row">'+
-        '<button type="button" class="dl p" onclick="quickSay(\'结果没问题，进入下一问\')">确认，进入下一问</button>'+
-        '<button type="button" class="dl" onclick="quickSay(\'换个模型再试\')">换个模型再试</button>'+
         '<button type="button" class="dl" onclick="toast(\'结果已导出\')">导出结果</button>'+
       '</div></div></div>';
   }
@@ -3219,12 +3084,10 @@ function artBody(type){
       '<h3>第三章（节选）</h3>'+
       '<div class="formula">f(B) = A · B / (B + τ)　　f′(B) = A · τ / (B + τ)²　　KKT: A_u · τ_u / (B_u + τ_u)² = λ</div>'+
       '<p>考虑到线性响应会高估高出价段流量，本文采用饱和型函数刻画"边际递减"，并配合半饱和出价 τ_u 拟合各单元曲线；在预算上限约束下，由 KKT 条件可解析地给出各单元边际效益相等的再分配方案，避免启发式……</p>'+
-      '<div class="note">论文可以在平台上继续和 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
+      '<div class="note">论文可下载后在本地继续修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
       '</div></div></div>'+
       '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
         '<button type="button" class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
-        '<button type="button" class="dl" onclick="quickSay(\'把摘要改得更学术一点\')">让 AI 改摘要</button>'+
-        '<button type="button" class="dl" onclick="quickSay(\'补充灵敏度分析章节\')">补灵敏度分析</button>'+
       '</div></div></div>';
   }
   return '<div class="card"><div class="card-b">暂无内容</div></div>';
@@ -3308,10 +3171,6 @@ function setMiniTab(wid,t){
   if(box) box.innerHTML=dlvHTML(t,'setMiniTab(\''+wid+'\',');
 }
 /* ================= 初始化 ================= */
-function autoGrow(el){
-  el.style.height='auto';
-  el.style.height=Math.min(el.scrollHeight,200)+'px';
-}
 (function init(){
   /* 复现模式：本页仅承载 E 题（SEM 广告投放策略优化）真题复现，跳过首页/详情/我的等界面，直接进入工作台演示剧本 */
   document.body.classList.add('replay-mode');

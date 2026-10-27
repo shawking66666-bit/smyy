@@ -109,6 +109,17 @@
   .dmeta { font-size: 12px; gap: 8px 12px; }
   .dacts { margin-top: 12px; gap: 8px; }
   .dacts .w { flex: 1 1 auto; justify-content: center; min-height: 40px; font-size: 13px; }
+  /* ⚠ Tab 的吸顶位置必须跟着导航栏走：
+     原型写死 `.tabs{position:sticky;top:66px}`（66 = 桌面导航高度），
+     而本文件把 --nav-h 降到了 56px —— 两者对不上，滚动时 Tab 条会停在 66px，
+     导航(56 + 1px 下边框 = 57)到 Tab 之间露出约 9px 的一条背景，
+     看上去就是「全局导航与子 Tab 导航之间多出一截留白」。
+     +1px 是把 .nav 的 border-bottom 算进来，让两条挨死。 */
+  .tabs {
+    position: sticky;
+    top: calc(var(--nav-h) + 1px);
+    z-index: 40;
+  }
   .tabs-in { padding: 0 var(--px); }
   .tabs-in .tab { padding: 10px 12px; font-size: 13px; min-height: 44px; }
   .dbody { padding: 18px var(--px); }
@@ -607,6 +618,49 @@
   .doc .formula,
   .doc pre { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .doc table { display: block; overflow-x: auto; white-space: nowrap; }
+
+  /* ---------- ⑧-b 横向滚动能力（详情正文） ---------- */
+  /* ⚠ 上面给 #view-detail 用的是 clip：clip 能挡住整页横向滚动，但它**不可滚动** ——
+     正文里一旦出现超宽内容（宽表 / 宽代码块 / 宽 SVG / 按桌面宽度做的演示 iframe），
+     右边那一截就被静静裁掉，手指怎么划也划不过去（「溢出遮挡 + 缺水平滚动」）。
+     所以这一层反过来给：容易超宽的正文容器用 auto，谁宽谁自己内部横滑；
+     最外层 #view-detail 仍保留 clip，兜住整页不左右晃。
+     ⚠ 这几层都不是 .tabs 的祖先（Tab 在 .dbody 之外），给它们 auto 不会破坏 Tab 吸顶。 */
+  .dbody,
+  .dbody .panel,
+  .panel .card,
+  .card-b,
+  .doc {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;   /* 横滑到头不要把外层也带着一起滑 */
+  }
+  .dbody::-webkit-scrollbar,
+  .dbody .panel::-webkit-scrollbar,
+  .panel .card::-webkit-scrollbar,
+  .card-b::-webkit-scrollbar,
+  .doc::-webkit-scrollbar { width: 0; height: 0; }
+  /* 内嵌演示 iframe：宽度绝不越界，剩下的横向空间交给 iframe 里那份 deck 自己滚 */
+  .dbody iframe,
+  .panel iframe,
+  .card-b iframe,
+  .case-animation-frame {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+  }
+  /* 演示上方的分段按钮（问题一/二/三…）：一行排完，横向滑动
+     —— 它是 core.ts 内联样式生成的 flex-wrap 行，手机上会换行摞成一列 */
+  .case-animation-tabs {
+    flex-wrap: nowrap !important;     /* inline 样式优先，必须 !important */
+    gap: 8px !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 8px 2px 12px !important;
+  }
+  .case-animation-tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .case-anim-tab { flex: 0 0 auto !important; white-space: nowrap; }
 
   /* ---------- ⑨ 顶部全局导航（.nav / .nav-inner） ---------- */
   /* 症状：整页能左右拉、右边一大片灰。罪魁是 fixed 的 .nav —— 祖先的裁剪挡不住
