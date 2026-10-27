@@ -201,42 +201,6 @@ export function initPrototype(){
 
 
 
-<<<<<<< HEAD
-/**
- * 案例详情页「代码」里的「在沙箱上运行」。
- *
- * 两种来源共用这一个入口：
- *   data-code-idx >= 0  管理员录入的案例代码（CASE_CODE_FILES 里那一条）
- *   data-code-idx = -1  内置样例的主程序（PY_CODE_CUR）
- *
- * 带**整批**文件过去、默认打开被点的那个：一问的代码常要 import 另一问的模块，
- * 只带一个文件进沙箱等于让它半路 ENOENT。
- */
-export function openCaseCodeSandbox(btn) {
-  var idx = -1
-  if (btn && btn.getAttribute) idx = Number(btn.getAttribute('data-code-idx'))
-  if (!(idx >= 0)) idx = -1
-  var files = [], target = ''
-  if (idx >= 0 && CASE_CODE_FILES[idx]) {
-    for (var i = 0; i < CASE_CODE_FILES.length; i++) {
-      var f = CASE_CODE_FILES[i]
-      if (f && typeof f.text === 'string' && f.text) {
-        files.push({ path: f.name || ('code' + (i + 1) + '.py'), content: f.text })
-      }
-    }
-    target = CASE_CODE_FILES[idx].name || ''
-  }
-  if (!files.length && PY_CODE_CUR) files = [{ path: 'main.py', content: PY_CODE_CUR }]
-  if (!files.length) { toast('这个案例还没有可运行的代码'); return }
-  if (!target) target = files[0].path
-  /* 连同赛题数据一起交给沙箱：只带代码不带数据，读者进去还是跑不动（2026-10-23） */
-  var dataFiles = CASE_DATA_FILES.filter(function (f) { return f && f.url }).map(function (f) {
-    return { name: f.name, url: f.url, size: f.size || 0 }
-  })
-  gotoSandboxCode({ files: files, codeName: target, label: '案例代码', dataFiles: dataFiles })
-}
-=======
->>>>>>> 73800957be8163108af704be245967ff9fbeb556
 
 
 
@@ -687,7 +651,7 @@ export function installPrototypeGlobals() {
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 88 }
+  w.__smyyPrototype = { installed: true, count: 100 }
 }
 
-export const PROTOTYPE_FN_COUNT = 87
+export const PROTOTYPE_FN_COUNT = 100
