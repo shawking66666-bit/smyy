@@ -78,6 +78,7 @@ export interface SessionTextMessage {
   id: string
   role: string
   createdAt?: string
+  metadata?: Record<string, unknown> | null
   content: Array<{ type: string; text?: string }>
 }
 
@@ -100,6 +101,12 @@ export interface SyncedChatMessage {
   at: number
   remoteId?: string
   local?: boolean
+  /** 本地真实输入的来源标记，远端确认后仍保留，避免被当作框架伪 user。 */
+  userAuthored?: boolean
+  /** 平台会在转录中透传 synthetic，用于识别运维补发等注入消息。 */
+  metadata?: Record<string, unknown> | null
+  /** 仅显示层赋值，平台留痕不冒充用户发言。 */
+  displayRole?: 'system'
 }
 
 /** 拉取会话完整转录（持久化，刷新/重启都不丢） */
@@ -143,8 +150,9 @@ export function fetchSessionProgress(agentId: string, sessionId: string): Promis
 export function fetchSessionRunStatus(
   agentId: string,
   sessionId: string,
+  isCurrent?: () => boolean,
 ): Promise<{ running: boolean; pendingWork?: boolean }> {
-  return http.get(`${sessionPath(agentId, sessionId)}/run-status`)
+  return http.get(`${sessionPath(agentId, sessionId)}/run-status`, undefined, { isCurrent })
 }
 
 /**
@@ -177,6 +185,8 @@ export function mergeTranscript(
       role: item.role,
       text,
       at: Date.parse(item.createdAt ?? '') || match?.at || 0,
+      ...(item.metadata ? { metadata: item.metadata } : {}),
+      ...(item.role === 'user' && (match?.local || match?.userAuthored) ? { userAuthored: true } : {}),
     })
   }
   return [...out, ...local.filter((m) => m.local && !consumed.has(m.id))]
@@ -206,8 +216,8 @@ function extBase(agentId: string, sessionId: string): string {
 }
 
 /** 读取某会话的全部扩展信息（不存在时后端返回 404） */
-export function getExtension(agentId: string, sessionId: string): Promise<SessionExtension> {
-  return http.get<SessionExtension>(extBase(agentId, sessionId))
+export function getExtension(agentId: string, sessionId: string, isCurrent?: () => boolean): Promise<SessionExtension> {
+  return http.get<SessionExtension>(extBase(agentId, sessionId), undefined, { isCurrent })
 }
 
 /** 批量写入扩展条目（已存在的 key 覆盖，不存在的 key 新增） */
@@ -215,8 +225,9 @@ export function upsertExtensionEntries(
   agentId: string,
   sessionId: string,
   entries: ExtensionEntry[],
+  isCurrent?: () => boolean,
 ): Promise<SessionExtension> {
-  return http.put<SessionExtension>(extBase(agentId, sessionId), { entries })
+  return http.put<SessionExtension>(extBase(agentId, sessionId), { entries }, { isCurrent })
 }
 
 /** 写入单个扩展条目 */

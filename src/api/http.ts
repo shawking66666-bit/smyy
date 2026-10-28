@@ -99,6 +99,14 @@ export function clearAgentTokens(): void {
   localStorage.removeItem(AGENT_TOKEN_KEY)
   localStorage.removeItem(AGENT_REFRESH_TOKEN_KEY)
   localStorage.removeItem(AGENT_USER_ID_KEY)
+  notifyAuthIdentityChanged()
+}
+
+/** 同标签页的 localStorage 写入不会触发 storage 事件。 */
+export function notifyAuthIdentityChanged(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new Event('smyy:auth-identity-changed'))
+  }
 }
 
 export function clearTokens(): void {
@@ -135,6 +143,7 @@ export function isAccessTokenExpired(channel: TokenChannel = 'biz'): boolean {
 // ── 401 / 过期自动刷新 ──────────────────────────────────────────────────────
 /** 正在进行的 refresh（按通道去重），多个 401 共享同一次刷新 */
 const refreshInFlight: Record<TokenChannel, Promise<boolean> | null> = { biz: null, agent: null }
+const refreshIdentity: Record<TokenChannel, string> = { biz: '', agent: '' }
 
 /** 刷新端点：业务侧走 `/api/auth/refresh`，智能体侧走它自己的认证前缀 */
 const REFRESH_PATH: Record<TokenChannel, string> = {
@@ -170,11 +179,14 @@ async function doRefresh(channel: TokenChannel): Promise<boolean> {
         role?: string
       }
       if (!tokens.accessToken) continue
+      // 刷新期间用户可能已换账号；旧响应不能覆盖新凭据。
+      if (getRefreshToken(channel) !== refreshToken) return false
       saveTokens(tokens.accessToken, tokens.refreshToken ?? refreshToken, channel)
 
       // 智能体侧的 userId 与业务侧可能不同，单独存，供展示与会话归属对齐
       if (channel === 'agent') {
         if (tokens.userId) localStorage.setItem(AGENT_USER_ID_KEY, tokens.userId)
+        notifyAuthIdentityChanged()
         return true
       }
       if (tokens.userId) {
@@ -188,6 +200,7 @@ async function doRefresh(channel: TokenChannel): Promise<boolean> {
           }),
         )
       }
+      notifyAuthIdentityChanged()
       return true
     } catch {
       // 换下一个候选端点
@@ -199,10 +212,12 @@ async function doRefresh(channel: TokenChannel): Promise<boolean> {
 /** 用 refresh_token 换新 access token；失败返回 false（调用方负责清会话） */
 export function refreshAccessToken(channel: TokenChannel = 'biz'): Promise<boolean> {
   const inflight = refreshInFlight[channel]
-  if (inflight) return inflight
+  const identity = getRefreshToken(channel)
+  if (inflight && refreshIdentity[channel] === identity) return inflight
   const task = doRefresh(channel).finally(() => {
-    refreshInFlight[channel] = null
+    if (refreshInFlight[channel] === task) refreshInFlight[channel] = null
   })
+  refreshIdentity[channel] = identity
   refreshInFlight[channel] = task
   return task
 }
@@ -212,8 +227,9 @@ export function refreshAccessToken(channel: TokenChannel = 'biz'): Promise<boole
  * ⚠️ 只清**当前通道**：智能体侧失效不该把用户踢出业务登录（否则整站掉线）。
  */
 export async function ensureFreshToken(channel: TokenChannel = 'biz'): Promise<boolean> {
+  const previous = getRefreshToken(channel)
   const ok = await refreshAccessToken(channel)
-  if (!ok) {
+  if (!ok && getRefreshToken(channel) === previous) {
     if (channel === 'agent') clearAgentTokens()
     else clearTokens()
   }
@@ -229,6 +245,8 @@ function unauthorized(channel: TokenChannel): ApiError {
 
 // ── 请求核心 ────────────────────────────────────────────────────────────────
 export interface RequestOptions {
+  /** 账号/任务切换后，阻止认证刷新或重试把旧请求发到新身份。 */
+  isCurrent?: () => boolean
   method?: string
   body?: unknown
   params?: Record<string, string>
@@ -285,6 +303,8 @@ async function extractErrorMessage(res: Response): Promise<string> {
 }
 
 async function rawFetch(path: string, options: RequestOptions = {}): Promise<Response> {
+  if (options.isCurrent && !options.isCurrent()) throw new DOMException('任务身份已变化', 'AbortError')
+  if (options.signal?.aborted) throw new DOMException('请求已取消', 'AbortError')
   const { method = 'GET', body, params, skipAuth, signal, formData } = options
   const timeoutMs = options.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : options.timeoutMs
   const url = new URL(path, window.location.origin)
@@ -339,6 +359,21 @@ const isAuthPath = (path: string): boolean =>
 async function fetchWithAuth(path: string, options: RequestOptions): Promise<Response> {
   const channel = channelOf(path)
   const needsAuth = !options.skipAuth && !isAuthPath(path)
+  // 身份只比较账号，不比较会正常轮换的 access token。
+  const identity = (): string => {
+    const token = getAccessToken(channel)
+    if (!token) return ''
+    try {
+      const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+      const payload = JSON.parse(atob(encoded)) as { userId?: string }
+      if (payload.userId) return payload.userId
+    } catch { /* 不透明 token 使用已登记的用户 ID */ }
+    return localStorage.getItem(channel === 'agent' && DUAL_TOKEN ? AGENT_USER_ID_KEY : USER_ID_KEY) || token
+  }
+  const originalIdentity = needsAuth ? identity() : ''
+  const originalGuard = options.isCurrent
+  if (needsAuth) options = { ...options, isCurrent: () =>
+    identity() === originalIdentity && (!originalGuard || originalGuard()) }
   const method = (options.method ?? 'GET').toUpperCase()
   /* 有副作用的 POST 不重试；登录 / 刷新例外 */
   const idempotent = method === 'GET' || method === 'HEAD' || (method === 'POST' && isAuthPath(path))

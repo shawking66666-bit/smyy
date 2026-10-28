@@ -28,6 +28,7 @@
 
 import { esc } from '@/utils/analysis/render'
 import type { LiveBlock, LiveThinkingBlock, LiveToolBlock } from './blocks'
+import { createAssistantTextView } from './display'
 
 /* ── 轻量 markdown ───────────────────────────────────────────────────────── */
 
@@ -151,10 +152,17 @@ function clip(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max)}\n…（已截断）` : s
 }
 
+const textViews = new WeakMap<LiveBlock, ReturnType<typeof createAssistantTextView>>()
+
 export function blockHTML(b: LiveBlock): string {
   switch (b.kind) {
-    case 'text':
-      return `<div class="lv-answer">${b.text.trim() ? mdToHtml(b.text) : '<p class="lv-muted">…</p>'}</div>`
+    case 'text': {
+      let view = textViews.get(b)
+      if (!view) { view = createAssistantTextView(); textViews.set(b, view) }
+      // TEXT_MESSAGE_END 可能先于打字机排空到达，排空后才按完整文本定稿。
+      const text = view(b.text, b.done && !b.pending && b.text === b.raw)
+      return text.trim() ? `<div class="lv-answer">${mdToHtml(text)}</div>` : ''
+    }
     case 'error':
       return `<div class="lv-error"><b>智能体这条流报了错</b><div>${esc(clip(b.text, CLIP_CHARS))}</div></div>`
     /* 思考 / 工具由 procFoldHTML 折成一条「思考过程」，不在这里单独出块 */

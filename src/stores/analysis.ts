@@ -1,4 +1,4 @@
-﻿﻿﻿﻿/**
+﻿﻿﻿﻿﻿﻿/**
  * 「题目分析」通道的状态机
  *
  * 职责边界：
@@ -70,6 +70,10 @@ import {
 import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
+import { watch } from 'vue'
+import { taskScope, taskScopeSignal } from '@/stores/taskScope'
+import { captureTask, isTaskHandleCurrent, taskForCase, setTaskThread, refreshTaskExecution,
+  setTaskExecution, type TaskHandle } from '@/stores/tasks'
 /**
  * 实时对话通道。
  *
@@ -291,16 +295,12 @@ const THREAD_KEY = 'smyy.analysis_thread_map'
  * key 带上 userId 之后，换账号即换映射空间，各账号只看得见自己的会话。
  */
 function threadKey(): string {
-  try {
-    const uid = localStorage.getItem('user_id')
-    return uid ? `${THREAD_KEY}.${uid}` : THREAD_KEY
-  } catch {
-    return THREAD_KEY
-  }
+  return taskScope.value ? `${THREAD_KEY}.${taskScope.value.key}` : ''
 }
 
 function readThreadMap(): Record<string, string> {
   try {
+    if (!threadKey()) return {}
     const raw = localStorage.getItem(threadKey())
     if (!raw) return {}
     const parsed = JSON.parse(raw) as unknown
@@ -313,6 +313,7 @@ function readThreadMap(): Record<string, string> {
 
 function writeThreadMap(map: Record<string, string>): void {
   try {
+    if (!threadKey()) return
     localStorage.setItem(threadKey(), JSON.stringify(map))
   } catch {
     // 隐私模式：本次会话仍能用，只是刷新后换会话
@@ -328,7 +329,16 @@ function newThreadId(): string {
   return id
 }
 
-function threadOf(caseId: string): string {
+function threadOf(caseId: string, taskId?: string): string {
+  const task = taskForCase(caseId, taskId)
+  if (task) {
+    if (task.threadId) return task.threadId
+    const tid = newThreadId()
+    if (!setTaskThread(task.id, tid)) throw new Error('任务会话绑定失败')
+    return tid
+  }
+  if (taskId) throw new Error('任务已失效或不属于当前账号')
+  if (!taskScope.value) throw new Error('请先登录智能体平台')
   const map = readThreadMap()
   if (map[caseId]) return map[caseId]
   const tid = newThreadId()
@@ -346,8 +356,14 @@ function threadOf(caseId: string): string {
  * 代价：旧会话里的产物不再被本账号读到。但那些产物本来就读不到（同样 404），
  * 所以这是纯改善。
  */
-export function rotateThread(caseId: string): string {
+export function rotateThread(caseId: string, taskId?: string): string {
   const tid = newThreadId()
+  const task = taskForCase(caseId, taskId)
+  if (task) {
+    if (!setTaskThread(task.id, tid)) throw new Error('任务会话绑定失败')
+    return tid
+  }
+  if (taskId || !taskScope.value) throw new Error('任务已失效或不属于当前账号')
   writeThreadMap({ ...readThreadMap(), [caseId]: tid })
   return tid
 }
@@ -873,12 +889,15 @@ async function ensureSession(threadId: string): Promise<boolean> {
  */
 async function ownedThreadForRun(
   caseId: string,
+  handle: TaskHandle | null,
 ): Promise<{ threadId: string; rotated: boolean }> {
-  const previous = readThreadMap()[caseId]
-  const threadId = threadOf(caseId)
+  if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
+  const previous = taskForCase(caseId, handle?.taskId)?.threadId || readThreadMap()[caseId]
+  const threadId = threadOf(caseId, handle?.taskId)
   if (previous && !(await sessionUsable(threadId))) {
+    if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
     sessionReady.delete(threadId)
-    return { threadId: rotateThread(caseId), rotated: true }
+    return { threadId: rotateThread(caseId, handle?.taskId), rotated: true }
   }
   return { threadId, rotated: false }
 }
@@ -941,7 +960,9 @@ async function prepareAttachments(
   caseId: string,
   threadId: string,
   rotated = false,
+  handle: TaskHandle | null = null,
 ): Promise<{ threadId: string; failed: string[] }> {
+  if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
   const pending = heldFiles.home.length + heldFiles.work.length
   const carryable = uploadedBlobs.home.size + uploadedBlobs.work.size
   /* 没待传的、也没有要搬的：老路径一次网络请求都不发 */
@@ -951,8 +972,9 @@ async function prepareAttachments(
   let tid = threadId
   let fresh = rotated
   if (!fresh && !(await sessionUsable(tid))) {
+    if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
     sessionReady.delete(tid)
-    tid = rotateThread(caseId)
+    tid = rotateThread(caseId, handle?.taskId)
     fresh = true
   }
   /* ② 把会话登记出来：登记发生在第一次 run 被处理时，而上传接口按 owner 校验，
@@ -1022,6 +1044,7 @@ async function attachmentsForQuestion(threadId: string): Promise<CaseAttachment[
 /* ── 运行态 ─────────────────────────────────────────────────────────────── */
 
 const state = {
+  taskId: '',
   current: null as CaseRef | null,
   status: 'idle' as AnalysisStatus,
   outcome: null as AnalysisOutcome | null,
@@ -1325,6 +1348,7 @@ export function unwatchSession(threadId?: string): void {
  * 自愈路径失败一律静默：下一轮信号 / 补拉会再来，不该为此打扰用户。
  */
 async function rebuildGateFor(threadId: string): Promise<void> {
+  const scopeSignal = taskScopeSignal()
   const target = watched.get(threadId)
   if (!target || rebuildBusy) return
   /* 本地正开着一条流（还没进入等产物阶段）→ 它自己会把闸门走 SSE 画出来，让路。
@@ -1339,6 +1363,7 @@ async function rebuildGateFor(threadId: string): Promise<void> {
   rebuildBusy = true
   try {
     const pending = await rebuildPendingGate(AGENT_ID, threadId)
+    if (scopeSignal.aborted || watched.get(threadId) !== target) return
     if (!pending) {
       shownGates.delete(threadId)
       /* 转录里没有可呈现的挂起表单，而登记表上还压着未决中断 ⇒ 后端框架内存里的
@@ -1346,6 +1371,7 @@ async function rebuildGateFor(threadId: string): Promise<void> {
          平台拒掉 —— 用户看到的就是「右栏什么都没有，一追问就报 unresolved」。
          连数两轮再动手（见 staleRounds 的说明），确认不是转录时序抖动。 */
       const stale = await pendingInterruptIds(AGENT_ID, threadId)
+      if (scopeSignal.aborted) return
       if (!stale.length) {
         staleRounds.delete(threadId)
         return
@@ -1729,8 +1755,10 @@ function syncStep(files: ArtifactNode[] | null): void {
 
 /** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默：跟随是自愈路径，不因它打断 */
 async function refreshLedger(threadId: string): Promise<boolean> {
+  const scopeSignal = taskScopeSignal()
   try {
     const p = await fetchSessionProgress(AGENT_ID, threadId)
+    if (scopeSignal.aborted) return false
     ledger = {
       phase: String(p?.phase ?? ''),
       nextAction: String(p?.nextAction ?? ''),
@@ -1831,6 +1859,7 @@ async function followSession(opts: {
   /* 开工先拉一次台账：后面「CONTINUE 就不收尾」这条判据只认**本会话**刚拉到的值
      （`ledger` 是模块级的，可能是上一轮留下的），拉不到就退回时间阈值 */
   let ledgerOk = await refreshLedger(opts.threadId)
+  if (opts.isStopped()) return stop('stopped')
 
   let idleStreak = 0
   let idleSince = 0
@@ -1852,6 +1881,7 @@ async function followSession(opts: {
         .catch(() => null),
       fetchArtifactTree(AGENT_ID, opts.threadId).then(flattenArtifacts).catch(() => null),
     ])
+    if (opts.isStopped()) return stop('stopped')
     syncStep(tree)
 
     /* 每隔几轮才做「贵」的两件事：读产物内容（收尾要渲染）、拉台账（定档） */
@@ -1981,13 +2011,15 @@ const ASK_MAX_GATES = 6
  *
  * @returns true = 可以发了；false = 等到上限还没空闲
  */
-async function waitForIdle(threadId: string): Promise<boolean> {
+async function waitForIdle(threadId: string, isCurrent = (): boolean => true): Promise<boolean> {
   const t0 = Date.now()
   const deadline = t0 + ASK_WAIT_MS
   for (;;) {
-    const running = await fetchSessionRunStatus(AGENT_ID, threadId)
+    if (!isCurrent()) return false
+    const running = await fetchSessionRunStatus(AGENT_ID, threadId, isCurrent)
       .then((r) => !!r?.running)
       .catch(() => null)
+    if (!isCurrent()) return false
     if (running === false) {
       askWaitNote = ''
       return true
@@ -2027,7 +2059,11 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   const question = String(text ?? '').trim()
   if (!question) return { ok: false, text: '', note: '没有输入内容' }
 
-  const threadId = threadOf(ref.caseId)
+  const task = taskForCase(ref.caseId)
+  const taskHandle = task ? captureTask(task.id) : null
+  const scopeSignal = taskScopeSignal()
+  const threadId = threadOf(ref.caseId, taskHandle?.taskId)
+  if (taskHandle) setTaskExecution(taskHandle, 'running', threadId)
   /* 换中断残留后要重发，runId 跟着换（同一 id 重发会被平台判重） */
   let runId = `ask-${createUuid()}`
   /* 自由问答落在全局那一摊上，守望按同一摊登记 ——
@@ -2043,8 +2079,10 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   })
 
   /* ── 排队：同一会话只允许一个活跃 run，忙就等（不是失败）─────────────── */
-  const ready = await waitForIdle(threadId)
+  const ready = await waitForIdle(threadId, () => !scopeSignal.aborted)
+  if (taskHandle && !isTaskHandleCurrent(taskHandle)) return { ok: false, text: '', note: '账号已切换，这条消息未继续发送' }
   if (!ready) {
+    if (taskHandle) void refreshTaskExecution(taskHandle.taskId)
     agentFailed('chat', `上一步还在后台跑，这条排队 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没发出去`)
     return { ok: false, text: '', note: `上一步还在后台跑，等了 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没收尾，这条没有发出去（可以等它写完再发，或先暂停这个任务）` }
   }
@@ -2061,9 +2099,13 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
      用盒子装一层：TS 的控制流分析看不见闭包里的赋值，直接用变量会让收尾那段被窄化成 never */
   const slotRef: { current: GateSlot | null } = { current: null }
   const ctl = new AbortController()
+  const stopOnScopeChange = (): void => ctl.abort()
+  scopeSignal.addEventListener('abort', stopOnScopeChange, { once: true })
+  if (scopeSignal.aborted) ctl.abort()
 
   /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
   const handle = (ev: AguiEvent): void => {
+    if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
     liveFeed(ev, liveBox)
     agentStreamEvent('chat', ev)
     const type = String(ev['type'] ?? '')
@@ -2090,6 +2132,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   try {
     /* 发一条 run；抽出来是为了自愈时能原样重发。 */
     const sendOnce = async (): Promise<void> => {
+      if (taskHandle && !isTaskHandleCurrent(taskHandle)) throw new DOMException('任务身份已变化', 'AbortError')
       const body = {
         threadId,
         runId,
@@ -2113,6 +2156,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     }
 
     await sendOnce()
+    if (scopeSignal.aborted) return { ok: false, text: '', note: '账号已切换' }
 
     /* 线程上还挂着没答的中断时，平台会把这次 run 整份拒掉。中断存在后端进程内存里，
        刷新清不掉，所以这里作废掉再重发一次。只在没产出正文时重发（被拒发生在起跑前），
@@ -2263,6 +2307,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     agentDone('chat', '这一轮完成')
     return { ok: true, text: out, note: '' }
   } catch (e) {
+    if (scopeSignal.aborted) return { ok: false, text: '', note: '账号已切换' }
     liveClose(liveBox)
     const raw = e instanceof Error ? e.message : '调用失败'
     /* 网络 / 网关中断：同样先跟随再判失败 */
@@ -2292,6 +2337,8 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     agentFailed('chat', note)
     return { ok: false, text: out, note }
   } finally {
+    if (taskHandle && isTaskHandleCurrent(taskHandle)) void refreshTaskExecution(taskHandle.taskId)
+    scopeSignal.removeEventListener('abort', stopOnScopeChange)
     /* 半路抛错 / 被取消时槽位可能还挂着 —— 放掉它，别让页面停留在「等你填表」 */
     const held = slotRef.current
     if (held && state.gate === held) {
@@ -2424,7 +2471,7 @@ export function threadIdForTask(protoId: string, title: string, fromDetail: bool
      `start()` 里 `ownedThreadForRun` 读到的 previous 恒为非空，对这条**刚建、后端还不认识**
      的会话探活必然 404，判成「别人的会话」而 `rotateThread` —— 每开一道新题都白建一条死会话，
      而任务仓里记的正是它（暂停/删除打上去必然 404，实测见 probe-pause）。 */
-  return readThreadMap()[caseId] || ''
+  return taskForCase(caseId)?.threadId || ''
 }
 
 /**
@@ -2460,7 +2507,7 @@ export function resolveCaseIdFor(
  */
 export function threadIdsForCase(caseId: string): string[] {
   if (!caseId) return []
-  const tid = readThreadMap()[caseId]
+  const tid = taskForCase(caseId)?.threadId || readThreadMap()[caseId]
   return tid ? [tid] : []
 }
 
@@ -2476,9 +2523,9 @@ export function threadIdsForTask(protoId: string, title: string, fromDetail: boo
  * 后端从未登记过的死会话，暂停/删除打上去 404（见 probe-pause）。
  * 由本模块在拿到落地会话后回调一次，外壳据此把任务仓纠正过来。
  */
-let onThreadLanded: ((caseId: string, threadId: string) => void) | null = null
+let onThreadLanded: ((caseId: string, threadId: string, handle: TaskHandle | null) => void) | null = null
 
-export function setThreadLandedSink(fn: ((caseId: string, threadId: string) => void) | null): void {
+export function setThreadLandedSink(fn: ((caseId: string, threadId: string, handle: TaskHandle | null) => void) | null): void {
   onThreadLanded = fn
 }
 
@@ -2527,8 +2574,13 @@ async function requestPreviewCover(threadId: string, ref: CaseRef): Promise<void
  * - 之前失败过 → 允许重试（重新生成按钮走这里）
  */
 export function start(c: CaseRef): Promise<void> {
-  if (state.status === 'done' && state.current?.caseId === c.caseId) return Promise.resolve()
+  const task = taskForCase(c.caseId)
+  const taskHandle = task ? captureTask(task.id) : null
+  const scopeSignal = taskScopeSignal()
+  if (state.status === 'done' && state.current?.caseId === c.caseId && state.taskId === (task?.id || '')) return Promise.resolve()
   if (state.inflight) return state.inflight
+  state.taskId = task?.id || ''
+  if (taskHandle) setTaskExecution(taskHandle, 'running')
 
   state.current = c
   state.status = 'running'
@@ -2561,12 +2613,13 @@ export function start(c: CaseRef): Promise<void> {
   /* 首页选的附件：先登记会话再上传，然后才拼请求 —— 提示词里写「已提供」
      还是「未提供」，取决于这一步真的成了没有。传失败不中断流程：传上去几个
      算几个，原因如实带出去 */
-  const p = ownedThreadForRun(c.caseId)
-    .then(({ threadId, rotated }) => prepareAttachments(c.caseId, threadId, rotated))
+  const p = ownedThreadForRun(c.caseId, taskHandle)
+    .then(({ threadId, rotated }) => prepareAttachments(c.caseId, threadId, rotated, taskHandle))
     .then((prep) => {
+      if (taskHandle && !isTaskHandleCurrent(taskHandle)) throw new Error('任务身份已变化')
       /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
-      onThreadLanded?.(c.caseId, prep.threadId)
+      onThreadLanded?.(c.caseId, prep.threadId, taskHandle)
       /* 会话一旦落地就盯上：流收尾之后，后端唤醒产生的闸门只能靠守望层扫回来 */
       watchSession(prep.threadId, c.caseId)
       if (prep.failed.length) state.attachFailure = prep.failed.join('；')
@@ -2583,6 +2636,7 @@ export function start(c: CaseRef): Promise<void> {
       void requestPreviewCover(prep.threadId, withAtt)
       agentDetail('analysis', '会话已就绪，正在把题面交给智能体…')
       return runProblemAnalysis(buildRequest(withAtt), {
+        signal: scopeSignal,
         /* 会话可能刚被换过（旧 threadId 属于别的账号）——用真正落地的那个，
            否则 run 又落回别人的会话，产物本账号读不到 */
         threadId: prep.threadId,
@@ -2590,20 +2644,25 @@ export function start(c: CaseRef): Promise<void> {
         timeoutMs: MAX_WAIT_MS,
         since: startedAt - 2000,
         onProgress: (prog) => {
+          if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
           state.progress = prog
           agentActivity('analysis', prog)
         },
         /* 事件流原样交给 live 模块 —— 对话区靠它实时画思考/工具/正文 */
         onEvent: (ev) => {
+          if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
           liveFeed(ev, liveBox)
           agentStreamEvent('analysis', ev)
         },
         /* 智能体发闸门时把表单交给对话区渲染，等用户填完再按同一 runId 续跑 */
         onGate: (spec) => new Promise((resolve) => {
+          if (taskHandle && !isTaskHandleCurrent(taskHandle)) { resolve(null); return }
+          if (taskHandle) setTaskExecution(taskHandle, 'waiting', prep.threadId)
           agentWaiting('analysis', '等待你确认：' + (spec.title || '人工确认'))
           state.gate = { spec, resolve, owner: 'analysis' }
         }),
       }).then(async (outcome) => {
+        if (taskHandle && !isTaskHandleCurrent(taskHandle)) return outcome
         /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
            注意：**这不代表活干完了**，异步编排型智能体才刚把 S1 派出去（见下） */
         liveClose(liveBox)
@@ -2627,7 +2686,7 @@ export function start(c: CaseRef): Promise<void> {
             caseId: withAtt.caseId,
             threadId: prep.threadId,
             since: startedAt - 5000,
-            isStopped: () => state.skipped,
+            isStopped: () => state.skipped || scopeSignal.aborted,
             maxWaitMs: transport ? TRANSPORT_FOLLOW_MS : undefined,
             onEvent: (ev) => {
               liveFeed(ev, liveBox)
@@ -2650,6 +2709,7 @@ export function start(c: CaseRef): Promise<void> {
       })
     })
     .then((outcome) => {
+      if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
       state.outcome = outcome
       /* PARTIAL 也算「有内容」：产物能读就直接用，页内另行标注状态 */
       settle(state, outcome)
@@ -2659,11 +2719,14 @@ export function start(c: CaseRef): Promise<void> {
       else agentFailed('analysis', state.failure || outcome.failureNote || '分析没有返回可用结果')
     })
     .catch((e: unknown) => {
+      if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
       state.status = 'failed'
       state.failure = e instanceof Error ? e.message : '智能体调用失败'
       if (!state.skipped) agentFailed('analysis', state.failure)
     })
     .finally(() => {
+      if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
+      if (taskHandle) void refreshTaskExecution(taskHandle.taskId)
       state.inflight = null
       state.harvesting = false
       if (state.skipped) state.status = 'failed'
@@ -2680,6 +2743,7 @@ export function start(c: CaseRef): Promise<void> {
  * 由调用方决定是否重跑。
  */
 export async function reuse(c: CaseRef): Promise<boolean> {
+  const scopeSignal = taskScopeSignal()
   /* 进工作台就先盯上这个会话（幂等）。
      为什么放在最前面而不是「有产物才盯」：刷新后本地没有任何 run 在跑，而后台可能
      正挂着一张闸门 —— 这时候**恰恰没有产物**，若等产物才登记就永远扫不到它。
@@ -2700,6 +2764,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
   try {
     const threadId = threadOf(c.caseId)
     const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
+    if (scopeSignal.aborted) return false
     if (!files.length) {
       agentRecoverMiss('analysis')
       return false
@@ -2716,6 +2781,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     }
 
     const readJson = async (tail: string): Promise<unknown> => {
+      if (scopeSignal.aborted) return null
       const node = findArtifactByTail(files, c.caseId, tail)
       if (!node) return null
       try {
@@ -2728,6 +2794,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     const jsonContract = await readJson('truth/problem_contract.json')
     const jsonSolution = await readJson('truth/solution_map.json')
     const jsonResult = await readJson('analysis_result.json')
+    if (scopeSignal.aborted) return false
     const result = normalizeResult(jsonResult)
     /* 报告名带版本号，由 analysis_result.json 的 primary_artifacts 指路 */
     const reportNode = pickReport(files, c.caseId, result)
@@ -2741,6 +2808,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     }
     /* 适配在报告之后：材料清单 / 假设 / 符号表要从报告表格里抽 */
     const contract = normalizeContract(jsonContract, report)
+    if (scopeSignal.aborted) return false
     if (!contract && !result) {
       agentRecoverMiss('analysis')
       return false
@@ -2762,6 +2830,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     agentDone('analysis', '已接回已有分析产物，不重跑模型')
     return true
   } catch {
+    if (scopeSignal.aborted) return false
     agentRecoverMiss('analysis')
     return false
   }
@@ -2796,6 +2865,7 @@ export function resetRuns(): void {
   /* 上一条任务挂着的闸门必须放掉，否则切走之后那张卡片还留在别条任务的对话里 */
   cancelGates()
   state.current = null
+  state.taskId = ''
   state.startedAt = 0
   state.harvesting = false
   state.step = 0
@@ -2806,6 +2876,14 @@ export function resetRuns(): void {
   /* 停止守望：不进工作台就不该再拉着那条通知流连接（切回来时 reuse/start 会重新登记） */
   unwatchSession()
 }
+
+// 身份变更只撤下本地状态和订阅，不用新账号凭据去停止旧账号任务。
+watch(taskScope, () => {
+  state.skipped = true
+  resetRuns()
+  state.inflight = null
+  resetHeld()
+}, { flush: 'sync' })
 
 /* ── 取内容 ─────────────────────────────────────────────────────────────── */
 

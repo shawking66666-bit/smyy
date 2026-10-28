@@ -2,16 +2,16 @@
   <section class="panel chat">
     <div class="p-head">
       <span>对话</span>
-      <span class="count">{{ sandbox.messages.length }}</span>
+      <span class="count">{{ visibleMessages.length }}</span>
     </div>
 
     <div ref="scroller" class="p-body" @scroll.passive="onScroll">
-      <div v-if="!sandbox.messages.length" class="empty-hint">
+      <div v-if="!visibleMessages.length && sandbox.state !== 'running'" class="empty-hint">
         在下面描述你要做的事，或直接贴一段代码让智能体运行。
       </div>
 
-      <div v-for="m in sandbox.messages" :key="m.id" class="msg" :class="m.role">
-        <div class="who">{{ m.role === 'user' ? '我' : '智能体' }}</div>
+      <div v-for="m in visibleMessages" :key="m.id" class="msg" :class="m.displayRole || m.role">
+        <div class="who">{{ m.displayRole === 'system' ? '系统' : m.role === 'user' ? '我' : '智能体' }}</div>
         <div class="bubble">{{ m.text || '…' }}</div>
       </div>
 
@@ -147,6 +147,7 @@ import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 import { OTHER_PICK } from '@/utils/analysis/gate'
 import type { AguiInterrupt } from '@/types/agui'
+import { createChatDisplay } from '@/utils/analysis/live/display'
 
 /** 「其他」文本在草稿里的键后缀（内部键，提交前由 valuesOf 剥掉） */
 const OTHER_SUFFIX = '__other_text'
@@ -166,6 +167,8 @@ interface HitlItem {
 
 const props = withDefaults(defineProps<{ prefill?: string }>(), { prefill: '' })
 const sandbox = useSandboxStore()
+const displayMessages = createChatDisplay()
+const visibleMessages = computed(() => displayMessages(sandbox.messages, sandbox.state === 'running'))
 const ps = useProblemSessionStore()
 const draft = ref(props.prefill)
 const scroller = ref<HTMLElement | null>(null)
@@ -351,7 +354,7 @@ function jumpToLatest(): void {
   showNewMessages.value = false
 }
 
-watch(() => [sandbox.messages.length, sandbox.messages.at(-1)?.text, sandbox.state, sandbox.interrupts.length, sandbox.runError], async () => {
+watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, sandbox.state, sandbox.interrupts.length, sandbox.runError], async () => {
   const el = scroller.value
   if (!el) return
   const follow = nearBottom(el)
@@ -449,6 +452,11 @@ watch(() => [sandbox.messages.length, sandbox.messages.at(-1)?.text, sandbox.sta
     background: var(--c-bg);
     color: var(--c-ink);
     border: 1px solid var(--c-line);
+  }
+
+  &.system .bubble {
+    color: var(--c-muted);
+    border-left: 2px solid var(--c-line);
   }
 }
 

@@ -39,4 +39,5 @@ export const runtime = {
   /* 对话区按任务分桶：taskId -> 容器，以及当前挂在 #stream-in 里的任务 id */
   workHosts: {} as Record<string, HTMLElement>,
   workHostId: '',
+  workScopeKey: '',
 }

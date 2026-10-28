@@ -4,6 +4,26 @@ This file records durable decisions that affect how coding agents work on this
 repository. For architecture decisions with trade-offs, create a separate ADR
 under `adr/`.
 
+## 2026-10-28: 智能体对话过滤统一放在显示层并默认开启
+
+**Decision:** 按 SMYY 建模交接协议与实际平台注入规则扩展既有 `live/filter.ts`，由
+`live/display.ts` 同时适配实时块和沙箱消息（历史恢复与轮询也由同一组件展示）。
+默认模式改为 `on`，保留环境变量和 localStorage 的 `off` / `shadow` 回退。
+
+**Reason:** 实时流、历史恢复各写一套过滤会造成刷新前后显示不一致；直接改原文会
+影响去重、工具执行、产物探测和闸门重建。
+
+**Consequences:** 明确的系统通知与常态进度不进入正文，纯通知消息不渲染空壳。
+人工请求、阻塞/未知进度、TASK_RESULT、逐问模型与 QA JSON 保留；默认不缩写路径、
+链接和版本哈希。不按未经证实的 PLAN/DECISION/LOG 等英文标签删消息。
+透传并使用平台 synthetic 元数据和压缩摘要 id 识别内部注入；审批超时的
+`[平台留痕]` 仍以系统身份可见。旧后端无 metadata 时回退到已核实的平台通知前缀。
+原始消息与事件保留，错误块、工具/思考折叠和确认表单沿用原链路。
+仅远端未标记来源的伪 user 通知被隐藏；本地真实输入经 transcript 确认后保留
+`userAuthored` 标记。此来源标记仅在当前客户端内存有效，完整刷新后无法仅凭
+文本区分「真实用户以保留协议头开头的输入」与「框架注入」；引用协议示例时
+使用自然语言前缀或代码围栏。新规则应集中维护于过滤内核，并验证分片一致性。
+
 ## 2026-10-19: Introduce agent harness
 
 **Decision:** Use `docs/agent-harness/` as the control plane for coding agents

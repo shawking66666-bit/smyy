@@ -321,6 +321,7 @@ import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
    （「对话内容没样式」，2026-10-12 用户报）。所以挂载时统一补一次，幂等。 */
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { useUserStore } from '@/stores/user'
+import { taskScope } from '@/stores/taskScope'
 import { loadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
@@ -329,22 +330,24 @@ import {
   resolveCaseIdFor,
   setThreadLandedSink,
   suspend,
-  threadIdForTask,
-  threadIdsForCase,
-  threadIdsForTask,
 } from '@/stores/analysis'
 import { builtinProblem } from '@/data/problemStatement'
 import { createAnimationHooks } from '@/legacy/bridge/animationHooks'
 import { createCodegenHooks } from '@/legacy/bridge/codegenHooks'
 import AgentStateBadge from '@/components/workbench/AgentStateBadge.vue'
-import { setAgentCancelHandler } from '@/stores/workbenchAgent'
-import { cancel as cancelAnimationRun } from '@/stores/animation'
-import { cancelQuestion } from '@/stores/codegen'
+import { setAgentCancelHandler, agentClearAll } from '@/stores/workbenchAgent'
+import { cancel as cancelAnimationRun, reset as resetAnimation } from '@/stores/animation'
+import { cancelQuestion, reset as resetCodegen } from '@/stores/codegen'
 import { cancelRun as cancelAnalysisRun } from '@/stores/analysis'
 import {
   beginTask,
   currentId as workCurrentId,
   currentTask,
+  captureTask,
+  isTaskHandleCurrent,
+  refreshTaskExecution,
+  taskExecutions,
+  runningTaskId,
   isLive,
   relTime,
   removeTask,
@@ -518,14 +521,11 @@ setPrototypeCodegenHooks(createCodegenHooks())
         按问等待），否则它们会继续空转到超时。
    中断失败不拦本地收手：用户点的是取消，至少要真的停住这一侧。 */
 setAgentCancelHandler(async (run) => {
-  const t = currentTask()
-  const sids = new Set<string>()
-  if (t) {
-    for (const sid of threadIdsForCase(t.caseId)) sids.add(sid)
-    for (const sid of threadIdsForTask(t.protoId, t.title, t.fromDetail)) sids.add(sid)
-    if (t.threadId) sids.add(t.threadId)
-  }
-  await Promise.allSettled([...sids].map((sid) => interruptSession(sid)))
+  const t = workTasks.value.find((item) => item.id === runningTaskId.value) || currentTask()
+  const handle = t ? captureTask(t.id) : null
+  if (!handle) return
+  if (t?.threadId) await interruptSession(t.threadId, () => isTaskHandleCurrent(handle)).catch(() => false)
+  if (!isTaskHandleCurrent(handle)) return
 
   if (run.channel === 'animation') cancelAnimationRun('你在监控面板取消了这次动画生成')
   else if (run.channel === 'code') cancelQuestion(run.qi ?? 0, '你在监控面板取消了这次代码生成')
@@ -544,44 +544,20 @@ setPrototypeWorkHooks({
   currentId: () => workCurrentId.value,
   begin: (init) => {
     const t = beginTask(init)
-    /* 开题这一刻把**会话键**记下来 —— 附件与题面都还在手上，算得准；此后暂停/删除
-       一律按它查会话，不再重新推导（内存暂存区一刷新就没了）。
-       ⚠ 2026-10-09 修：这里原来只有 setTaskThread(threadIdForTask(...))，而当时
-       threadIdForTask 会顺手**新建**一条会话 → start() 里 ownedThreadForRun
-       读到的 previous 恒非空 → 对这条刚建、后端还不认识的会话探活必然 404 → 判成
-       「别人的会话」而 rotateThread。结果每开一道新题都白建一条死会话，任务仓记的
-       正是它，暂停/删除打上去 404（实测 probe-pause：请求打到 main-bdbc1d63，后端 404）。
-       会话 id 本身改由 start() 真正落地后回写（见下面的 setThreadLandedSink）。 */
+    /* 题目键只描述题目；后端会话由运行通路按任务 ID 分配。 */
     setTaskCase(t.id, resolveCaseIdFor(init.protoId, init.title, init.fromDetail, init.paperNames))
-    setTaskThread(t.id, threadIdForTask(init.protoId, init.title, init.fromDetail))
+    // 新任务只登记题目；会话由运行通路按 taskId 分配，不继承同题的旧会话。
   },
 })
 
-/**
- * 真正落地用的会话 id 由分析通道回报（start() 里 ownedThreadForRun /
- * prepareAttachments 都可能换过会话）。
- *
- * 按 caseId 认领任务，多任务并行时不会串台；一条都没认领到（任务仓里 caseId 为空，
- * 比如升级前留下的老任务）就兜给前台那条。
- */
-setThreadLandedSink((caseId, threadId) => {
-  if (!threadId) return
-  let hit = false
-  for (const t of workTasks.value) {
-    if (t.caseId && t.caseId === caseId) {
-      setTaskThread(t.id, threadId)
-      hit = true
-    }
-  }
-  if (hit) return
-  const id = workCurrentId.value
-  if (id) {
-    setTaskCase(id, caseId)
-    setTaskThread(id, threadId)
-  }
+/** 会话落地只回写启动时捕获的任务与账号，不按相同题目批量认领。 */
+setThreadLandedSink((caseId, threadId, handle) => {
+  if (!handle || !isTaskHandleCurrent(handle) || !threadId) return
+  const task = workTasks.value.find((t) => t.id === handle.taskId)
+  if (task?.caseId === caseId) setTaskThread(task.id, threadId, handle)
 })
 
-/** 左侧任务栏的界面时钟：15 秒一跳，只为让「进行中」的小圆点自己灭掉 */
+/** 列表时间刷新与后端状态核实节拍。 */
 const nowTick = ref(Date.now())
 /** 左栏被钉住（点了标题）：不靠鼠标悬停也保持展开 —— 触屏与「边看边切」时要用 */
 const workSidePinned = ref(false)
@@ -594,10 +570,11 @@ function taskLive(t: WorkTask): boolean {
   return isLive(t, nowTick.value)
 }
 
-/** 侧栏每行的副标题：暂停态优先，其次才是阶段，末尾挂相对时间 */
+/** 执行状态与流程阶段分别呈现；暂停标记不能代替后端状态。 */
 function taskMeta(t: WorkTask): string {
-  const phase = t.paused ? '已暂停' : t.stage || '尚未开始'
-  return phase + ' · ' + relTime(t.updatedAt)
+  const labels = { unknown: '状态待核实', idle: '空闲', running: '运行中', waiting: '等待确认', stopping: '正在停止', stopped: '已停止' }
+  const status = labels[taskExecutions.value[t.id]?.status || 'unknown']
+  return status + (t.stage ? ' · ' + t.stage : '') + ' · ' + relTime(t.updatedAt)
 }
 
 /** 顶栏「工作台」按钮：原型只在 work 视图里显示它；有任务时任何视图都该点得到 */
@@ -620,6 +597,7 @@ function openWorkTask(id?: string): void {
      可能还没落盘（同页切走内容在容器里不丢，但用户随后刷新就丢了）。 */
   if (workCurrentId.value && core.workMountedId() === workCurrentId.value) snapshotWork()
   selectTask(t.id)
+  void refreshTaskExecution(t.id)
   /* 判据是**挂载中的任务 id**，不是题面：同一道题开两次题面完全相同，
      按题面比会直接 return，左栏高亮换了、对话区还停在上一条。 */
   if (core.state.view === 'work' && core.workMountedId() === t.id) return
@@ -647,6 +625,8 @@ async function togglePauseTask(id: string): Promise<void> {
   if (busyTask.value) return
   const t = workTasks.value.find((x) => x.id === id)
   if (!t) return
+  const handle = captureTask(id)
+  if (!handle) return
   if (t.paused) {
     setPaused(id, false)
     toastTip('已继续。这条会话与产物都还在，接着往下走就行')
@@ -654,18 +634,8 @@ async function togglePauseTask(id: string): Promise<void> {
   }
   busyTask.value = id
   try {
-    /* 会话 id 两个来源合并：
-       ① 任务仓里那个**会话键**（开题时记下，刷新/切视图都不丢）—— 主来源；
-       ② 现按题面重算一次 —— 只为兼容升级前的老任务（那些没有 caseId）。
-       ⚠ 必须取**本题全部会话**（全局那次 + 四问深挖各一条）：真正在烧模型的
-       往往正是某一问 —— 单问深挖跑在独立的 -qN 会话里，只中断全局那次会出现
-       「界面说已暂停、后端还在跑」。 */
-    const fromFlow = [...new Set([
-      ...threadIdsForCase(t.caseId),
-      ...threadIdsForTask(t.protoId, t.title, t.fromDetail),
-    ])]
-    const sids = fromFlow.length ? fromFlow : t.threadId ? [t.threadId] : []
-    if (sids.length && sids[0] !== t.threadId) setTaskThread(id, sids[0])
+    /* 只操作这条任务明确绑定的会话，避免同题任务互相停止。 */
+    const sids = t.threadId ? [t.threadId] : []
     if (!sids.length) {
       if (id === workCurrentId.value) suspend()
       toastTip('已暂停（这条任务还没在后端建会话，只停了本地等待）')
@@ -675,23 +645,28 @@ async function togglePauseTask(id: string): Promise<void> {
     let failed = 0
     for (const sid of sids) {
       try {
-        if (await interruptSession(sid)) stopped += 1
+        if (await interruptSession(sid, () => isTaskHandleCurrent(handle))) stopped += 1
       } catch {
         failed += 1
       }
     }
+    if (!isTaskHandleCurrent(handle)) return
     if (id === workCurrentId.value) suspend()
     toastTip(stopped
-      ? '已暂停：后端这一轮（含单问深挖）已中断'
+      ? '已发送这条任务的停止请求'
       : failed
         ? '已停住本地等待；后端中断没成功（' + failed + ' 个会话）'
         : '已暂停（后端这几条本来就没在跑）')
   } catch (e) {
+    if (!isTaskHandleCurrent(handle)) return
     if (id === workCurrentId.value) suspend()
     toastTip('已停住本地等待；后端中断没成功（' + (e instanceof Error ? e.message : '未知原因') + '）')
   } finally {
-    setPaused(id, true)
-    busyTask.value = ''
+    if (isTaskHandleCurrent(handle)) {
+      setPaused(id, true)
+      busyTask.value = ''
+      void refreshTaskExecution(id)
+    }
   }
 }
 
@@ -719,20 +694,18 @@ async function dropWorkTask(id: string): Promise<void> {
   const t = workTasks.value.find((x) => x.id === id)
   dropAsk.value = ''
   if (!t) return
+  const handle = captureTask(id)
+  if (!handle) return
   const wasCurrent = workCurrentId.value === id
-  /* 与「暂停」同一口径：任务仓的会话键优先，现算只兜升级前的老任务 */
-  const fromFlow = [...new Set([
-    ...threadIdsForCase(t.caseId),
-    ...threadIdsForTask(t.protoId, t.title, t.fromDetail),
-  ])]
-  const sids = fromFlow.length ? fromFlow : t.threadId ? [t.threadId] : []
+  /* 暂停和删除均只使用这条任务明确绑定的会话。 */
+  const sids = t.threadId ? [t.threadId] : []
   if (sids.length) {
     busyTask.value = id
     let failed = 0
     try {
       for (const sid of sids) {
         try {
-          await clearSession(sid)
+          await clearSession(sid, () => isTaskHandleCurrent(handle))
         } catch {
           failed += 1
         }
@@ -743,6 +716,7 @@ async function dropWorkTask(id: string): Promise<void> {
     }
     /* 后端置了墓碑 ⇒ 本地也不能再认这座会话：清「刚新建」豁免与 caseId→threadId 映射，
        否则同一道题再输一遍会指回墓碑，run 被 410 拒（界面表现为反复「会话已删除」）。 */
+    if (!isTaskHandleCurrent(handle)) return
     forgetSessions(sids)
   }
   /* 同一题面会算出同一个 caseId：不清动画缓存的话，新建的同题任务会命中被删任务的档位 */
@@ -936,7 +910,7 @@ function leaveTalk(): void {
   /* 取「当前任务的对话容器」而不是 #stream-in 本身 —— 容器是按任务分桶的，
      拿错了会把这份快照贴到别的任务上 */
   const stream = core.workHostEl()
-  if (stream) saveStreamSnapshot(stream.innerHTML)
+  if (stream) saveStreamSnapshot(stream.innerHTML, workCurrentId.value)
 }
 
 // 顶栏「沙箱」与详情页「进入沙箱环境」由路由统一承载；
@@ -950,7 +924,7 @@ async function onLogout(): Promise<void> {
 
 /** 把走之前存下的对话贴回去（没有快照就什么都不做） */
 function restoreTalkStream(): void {
-  const snap = takeStreamSnapshot()
+  const snap = takeStreamSnapshot(workCurrentId.value)
   if (!snap) return
   const box = core.workHostEl()
   if (box) box.innerHTML = snap
@@ -978,6 +952,17 @@ watch(workTasks, () => {
   refreshNav()
 })
 
+watch(taskScope, () => {
+  busyTask.value = ''
+  dropAsk.value = ''
+  resetAnimation()
+  resetCodegen()
+  agentClearAll()
+  muteSnapshot(() => core.workSessionUseScope(taskScope.value?.key || ''))
+  refreshNav()
+  if (core.state.view === 'work') core.go('home')
+}, { flush: 'sync' })
+
 /** 页面临走前把还没落盘的快照与还没推上去的任务各推一次（切标签页、关页面都算） */
 function flushOnHide(): void {
   if (document.visibilityState !== 'hidden') return
@@ -987,6 +972,7 @@ function flushOnHide(): void {
 }
 
 onMounted(async () => {
+  core.workSessionUseScope(taskScope.value?.key || '')
   // 沙箱回来时组件会重建。这条对话要不要接续，看的是「走的时候人在哪个视图」，
   // 而不是回来的 URL —— 用户点顶栏「返回站点」时落的是首页，可这条对话该留着，
   // 切到工作台就能看见。
@@ -1047,6 +1033,7 @@ onMounted(async () => {
   snapTimer = window.setInterval(() => snapshotWork(true), 8000)
   tickTimer = window.setInterval(() => {
     nowTick.value = Date.now()
+    for (const t of workTasks.value) void refreshTaskExecution(t.id)
   }, 15000)
   pushTimer = window.setInterval(() => {
     void flushRemote()

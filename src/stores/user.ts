@@ -15,7 +15,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
 import { authApi } from '@/api/auth'
-import { AUTH_MODE, ApiError, clearTokens, getAccessToken } from '@/api/http'
+import { AUTH_MODE, ApiError, clearTokens, getAccessToken, notifyAuthIdentityChanged } from '@/api/http'
 
 export interface UserInfo {
   username: string
@@ -106,6 +106,7 @@ export const useUserStore = defineStore('user', () => {
       if (password !== PUBLIC_PASSWORD) return '体验账号密码不正确'
       user.value = { username: PUBLIC_USERNAME, name: PUBLIC_NAME }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+      notifyAuthIdentityChanged()
       return null
     }
     const acc = loadAccounts().find((a) => a.username.toLowerCase() === u.toLowerCase())
@@ -113,6 +114,7 @@ export const useUserStore = defineStore('user', () => {
     if (acc.password !== password) return '密码不正确'
     user.value = { username: acc.username, name: acc.name }
     localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+    notifyAuthIdentityChanged()
     return null
   }
 
@@ -251,6 +253,7 @@ export const useUserStore = defineStore('user', () => {
       saveAccounts(list)
       user.value = { username: acc.username, name: acc.name }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+      notifyAuthIdentityChanged()
       return null
     }
 
@@ -275,6 +278,7 @@ export const useUserStore = defineStore('user', () => {
     }
     user.value = null
     localStorage.removeItem(USER_KEY)
+    notifyAuthIdentityChanged()
     // 退出后允许重新恢复会话（否则下次 ensureRestored 会拿到旧的已 resolve 的 Promise）
     restorePromise = null
   }

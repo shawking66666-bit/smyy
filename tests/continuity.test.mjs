@@ -194,6 +194,23 @@ test('对话合并按 ID 优先，重复相同文本逐条匹配，保留未落�
   assert.equal(incremental.length,1);assert.equal(incremental[0].text,'完整回复')
 })
 
+test('真实用户的协议示例输入经后端确认后仍保留来源标记',()=>{
+  const local=[{id:'local-user',role:'user',text:'[LOG] 我输入的示例',at:1,local:true}]
+  const history=[remote('u1','user','[LOG] 我输入的示例')]
+  const merged=mod.mergeTranscript(local,history)
+  assert.equal(merged[0].userAuthored,true)
+  assert.equal(merged[0].local,undefined)
+  assert.deepEqual(mod.mergeTranscript(merged,history),merged)
+})
+
+test('转录同步保留平台 synthetic 元数据供显示层识别',()=>{
+  const message={...remote('system-message','user','无前缀的运维补发'),metadata:{synthetic:true}}
+  const merged=mod.mergeTranscript([], [message])
+  assert.deepEqual(merged[0].metadata,{synthetic:true})
+  assert.deepEqual(message.metadata,{synthetic:true})
+  assert.deepEqual(mod.mergeTranscript(merged,[message]),merged)
+})
+
 test('旧会话同步尚未完成时，新会话仍能立即加载历史', async t=>{
   const {env,store}=await attached(t);const old=deferred();const get=env.get
   env.get=p=>p.includes('/session/') ? old.promise : get(p)

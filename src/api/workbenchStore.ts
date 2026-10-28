@@ -86,10 +86,10 @@ function coerce(raw: unknown): WorkbenchSnapshot | null {
  * 404（后端没有这份扩展）/ 网络异常一律当「没有」—— 调用方据此保留本地那份。
  * 注意后端 `GET .../extensions` 会做会话归属校验，不是自己的会话直接 404。
  */
-export async function readWorkbench(sessionId: string): Promise<WorkbenchSnapshot | null> {
+export async function readWorkbench(sessionId: string, isCurrent?: () => boolean): Promise<WorkbenchSnapshot | null> {
   if (!sessionId) return null
   try {
-    const ext = await getExtension(AGENT_ID, sessionId)
+    const ext = await getExtension(AGENT_ID, sessionId, isCurrent)
     const entry = (ext?.entries ?? []).find((e) => e.key === WORKBENCH_KEY)
     if (!entry || !entry.value) return null
     return coerce(JSON.parse(entry.value) as unknown)
@@ -99,9 +99,9 @@ export async function readWorkbench(sessionId: string): Promise<WorkbenchSnapsho
 }
 
 /** 写入某会话的任务快照（覆盖已有 key；会话扩展不存在时后端会自动建） */
-export function writeWorkbench(sessionId: string, snap: WorkbenchSnapshot): Promise<void> {
+export function writeWorkbench(sessionId: string, snap: WorkbenchSnapshot, isCurrent?: () => boolean): Promise<void> {
   if (!sessionId) return Promise.resolve()
   return upsertExtensionEntries(AGENT_ID, sessionId, [
     { key: WORKBENCH_KEY, value: JSON.stringify(snap) },
-  ]).then(() => undefined)
+  ], isCurrent).then(() => undefined)
 }
