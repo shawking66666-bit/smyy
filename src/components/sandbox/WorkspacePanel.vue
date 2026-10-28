@@ -1,13 +1,16 @@
 <template>
   <Transition name="wp">
     <div v-if="open" class="wp-mask" @click.self="close">
-      <div class="wp" role="dialog" aria-modal="true" aria-labelledby="wp-title" @keydown="onKeydown">
+      <div class="wp" :class="{ 'wp-wide': previewing }" role="dialog" aria-modal="true" aria-labelledby="wp-title" @keydown="onKeydown">
         <header class="wp-head">
           <div class="wp-title">
             <el-icon><FolderOpened /></el-icon>
             <div>
-              <h2 id="wp-title">本站产物</h2>
-              <p>
+              <h2 id="wp-title">{{ previewing ? '产物预览' : '本站产物' }}</h2>
+              <p v-if="previewing">
+                <span class="wp-mono">{{ previewPath }}</span>
+              </p>
+              <p v-else>
                 <template v-if="caseName">{{ caseName }} · </template>
                 存在平台，下一次在这个案例里运行会自动读回
               </p>
@@ -18,70 +21,138 @@
           </button>
         </header>
 
-        <div v-if="!protoId" class="wp-empty">
-          <strong>这个页面没有关联案例</strong>
-          <span>产物只留在本次浏览器会话里，刷新就没了。从案例对话进入沙箱才能存到本站。</span>
-        </div>
-
-        <template v-else>
-          <div v-if="loading" class="wp-empty"><span>正在读取…</span></div>
-
-          <div v-else-if="error" class="wp-empty error" role="alert">
-            <strong>读取失败</strong>
-            <span>{{ error }}</span>
-            <button class="wp-btn" type="button" @click="reload">重试</button>
+        <!-- 预览模式：占满面板，返回按钮回列表 -->
+        <template v-if="previewing">
+          <div class="pv-toolbar">
+            <button class="wp-btn ghost" type="button" @click="closePreview">
+              <el-icon><Back /></el-icon>
+              返回列表
+            </button>
+            <span class="pv-grow" />
+            <button class="wp-btn" type="button" :disabled="busy" @click="downloadPreview">下载</button>
           </div>
 
-          <div v-else-if="!files.length" class="wp-empty">
-            <strong>还没有存过产物</strong>
-            <span>在这个案例里跑一次代码，生成的文件会自动存到这里，下一步运行就能接着读。</span>
+          <div class="pv-body">
+            <div v-if="previewLoading" class="wp-empty"><span>正在读取…</span></div>
+
+            <div v-else-if="previewError" class="wp-empty error" role="alert">
+              <strong>打不开这个文件</strong>
+              <span>{{ previewError }}</span>
+              <button class="wp-btn" type="button" @click="downloadPreview">下载到本机查看</button>
+            </div>
+
+            <div v-else-if="previewKind === 'image'" class="pv-image">
+              <img :src="objectUrl" :alt="previewName" />
+            </div>
+
+            <div v-else-if="previewKind === 'pdf'" class="pv-frame">
+              <iframe :src="objectUrl" :title="previewName" />
+            </div>
+
+            <!-- 表格：xlsx 与 csv 都渲染成表，第一行当表头 -->
+            <div v-else-if="previewKind === 'sheet' || previewKind === 'table'" class="pv-sheet">
+              <div v-if="sheetTabs.length > 1" class="pv-tabs" role="tablist">
+                <button
+                  v-for="(sheet, index) in sheetTabs"
+                  :key="sheet.name"
+                  type="button"
+                  role="tab"
+                  :aria-selected="index === sheetIndex"
+                  :class="{ active: index === sheetIndex }"
+                  @click="sheetIndex = index"
+                >{{ sheet.name }}</button>
+              </div>
+              <p v-if="sheetNote" class="pv-note-line">{{ sheetNote }}</p>
+              <div v-if="!currentSheet?.rows.length" class="wp-empty"><span>这张表是空的</span></div>
+              <div v-else class="pv-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="pv-rowno" />
+                      <th v-for="(_, col) in currentSheet.cols" :key="col">{{ colLabel(col) }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(row, r) in currentSheet.rows" :key="r">
+                      <td class="pv-rowno">{{ r + 1 }}</td>
+                      <td v-for="(cell, c) in padRow(row)" :key="c">{{ cell }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <pre v-else-if="previewKind === 'text'" class="pv-text">{{ previewText }}</pre>
+
+            <div v-else class="wp-empty">
+              <strong>这个格式不支持预览</strong>
+              <span>{{ previewReason }}</span>
+              <button class="wp-btn" type="button" @click="downloadPreview">下载到本机打开</button>
+            </div>
+          </div>
+        </template>
+
+        <template v-else>
+          <div v-if="!protoId" class="wp-empty">
+            <strong>这个页面没有关联案例</strong>
+            <span>产物只留在本次浏览器会话里，刷新就没了。从案例对话进入沙箱才能存到本站。</span>
           </div>
 
           <template v-else>
-            <p v-if="actionError" class="wp-action-err" role="alert">{{ actionError }}</p>
-            <div class="wp-stat">
-              <span><strong>{{ count }}</strong> 个文件</span>
-              <span class="wp-dot" />
-              <span>{{ formatSize(totalBytes) }}</span>
-              <div class="wp-bar" :title="`已用 ${formatSize(totalBytes)} / 上限 ${formatSize(QUOTA_BYTES)}`">
-                <i :style="{ width: Math.min(100, (totalBytes / QUOTA_BYTES) * 100) + '%' }" />
-              </div>
-              <span class="wp-quota">上限 {{ formatSize(QUOTA_BYTES) }}</span>
+            <div v-if="loading" class="wp-empty"><span>正在读取…</span></div>
+
+            <div v-else-if="error" class="wp-empty error" role="alert">
+              <strong>读取失败</strong>
+              <span>{{ error }}</span>
+              <button class="wp-btn" type="button" @click="reload">重试</button>
             </div>
 
-            <ul class="wp-list">
-              <li v-for="file in files" :key="file.path">
-                <el-icon class="wp-file-icon"><Document /></el-icon>
-                <div class="wp-file-main">
-                  <span class="wp-file-path" :title="file.path">{{ displayPath(file.path) }}</span>
-                  <span class="wp-file-meta">{{ formatSize(file.size) }} · {{ formatTime(file.updatedAt) }}</span>
+            <div v-else-if="!files.length" class="wp-empty">
+              <strong>还没有存过产物</strong>
+              <span>在这个案例里跑一次代码，生成的文件会自动存到这里，下一步运行就能接着读。</span>
+            </div>
+
+            <template v-else>
+              <p v-if="actionError" class="wp-action-err" role="alert">{{ actionError }}</p>
+              <div class="wp-stat">
+                <span><strong>{{ count }}</strong> 个文件</span>
+                <span class="wp-dot" />
+                <span>{{ formatSize(totalBytes) }}</span>
+                <div class="wp-bar" :title="`已用 ${formatSize(totalBytes)} / 上限 ${formatSize(QUOTA_BYTES)}`">
+                  <i :style="{ width: Math.min(100, (totalBytes / QUOTA_BYTES) * 100) + '%' }" />
                 </div>
-                <button
-                  class="wp-icon"
-                  type="button"
-                  :disabled="busy"
-                  :title="`下载 ${file.path}`"
-                  :aria-label="`下载 ${file.path}`"
-                  @click="downloadOne(file)"
-                >
-                  <el-icon><Download /></el-icon>
-                </button>
-              </li>
-            </ul>
+                <span class="wp-quota">上限 {{ formatSize(QUOTA_BYTES) }}</span>
+              </div>
+
+              <ul class="wp-list">
+                <li v-for="file in files" :key="file.path">
+                  <!-- 整行可点：产物存到本站之后，最常做的是「看看里面是什么」 -->
+                  <button class="wp-open" type="button" :title="`预览 ${file.path}`" :disabled="busy" @click="openPreview(file)">
+                    <el-icon class="wp-file-icon"><component :is="iconOf(file.path)" /></el-icon>
+                    <span class="wp-file-main">
+                      <span class="wp-file-path">{{ displayPath(file.path) }}</span>
+                      <span class="wp-file-meta">{{ formatSize(file.size) }} · {{ formatTime(file.updatedAt) }} · 点击预览</span>
+                    </span>
+                  </button>
+                  <button
+                    class="wp-icon"
+                    type="button"
+                    :disabled="busy"
+                    :title="`下载 ${file.path}`"
+                    :aria-label="`下载 ${file.path}`"
+                    @click="downloadOne(file)"
+                  >
+                    <el-icon><Download /></el-icon>
+                  </button>
+                </li>
+              </ul>
+            </template>
           </template>
         </template>
 
-        <footer class="wp-foot">
+        <footer v-if="!previewing" class="wp-foot">
           <span class="wp-hint">{{ hint }}</span>
           <div class="wp-actions">
-            <button
-              v-if="localEnabled"
-              class="wp-btn ghost"
-              type="button"
-              :disabled="busy || !protoId"
-              :title="localRootName ? `正在同步一份到「${localRootName}」` : '选一个文件夹，把产物额外同步一份到你电脑'"
-              @click="emit('local')"
-            >{{ localRootName ? `本机副本：${localRootName}` : '本机副本设置' }}</button>
             <button
               v-if="files.length"
               class="wp-btn danger"
@@ -105,22 +176,34 @@
 
 <script setup lang="ts">
 /**
- * 本站产物面板（2026-10-27）
+ * 本站产物面板（2026-10-27，2026-10-28 加预览、去掉本机副本）
  *
- * 为什么需要它：产物从「用户本机文件夹」改存平台之后，界面上反而看不见存了什么 ——
- * 跑完只在终端留一行「已保存到本站」，想确认或带走还得靠猜。
- * 这个面板把平台侧工作区暴露出来：列表、单个下载、打包下载、清空。
+ * 产物统一存平台之后，这里就是唯一的出入口：列表、预览、单个下载、打包下载、清空。
  *
- * 定位上它替代了原来顶栏那个「产物位置」按钮：产物落点已经是平台了，
- * 那按钮原本服务的「选本机文件夹」降级成面板里的一个可选增强入口。
+ * 「本机副本」（选本机文件夹把产物再同步一份）已经撤掉 —— 它只在 Chromium + https
+ * 可用，其余环境是死按钮，而产物既然已经在平台上，需要拿走时下载即可，多一套
+ * 目录授权反而让人误以为产物存在自己电脑上。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElIcon } from 'element-plus'
-import { Close, Document, Download, FolderOpened } from '@element-plus/icons-vue'
+import {
+  Back,
+  Close,
+  Document,
+  Download,
+  FolderOpened,
+  Grid,
+  Picture,
+} from '@element-plus/icons-vue'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import { sandboxWorkspaceApi, type SandboxWorkspaceFile } from '@/api/sandboxWorkspace'
 import { ApiError } from '@/api/http'
+import {
+  parseDelimited,
+  readXlsxPreview,
+  type SheetTable,
+} from '@/utils/sandbox/sheetPreview'
 
 const props = defineProps<{
   open: boolean
@@ -128,16 +211,17 @@ const props = defineProps<{
   protoId?: string
   /** 面板副标题里显示的案例名 */
   caseName?: string
-  /** 是否提供「本机副本设置」入口（只有 Chromium + https 才有意义） */
-  localEnabled?: boolean
-  /** 已开启本机副本时的根目录名，用来在按钮上直接显示状态 */
-  localRootName?: string
+  /**
+   * 打开面板时直接预览这个文件（`output/...`）。
+   *
+   * 产物流程图的 chip 点下去要能看东西 —— 那些文件只存在本站、不在会话产物树里，
+   * 总不能让用户先在流程里看见、再自己翻进列表找同一个名字（2026-10-28）。
+   */
+  initialPath?: string
 }>()
 
 const emit = defineEmits<{
   close: []
-  /** 用户想改「顺带存本机」的设置，交回父组件处理（选目录必须由用户手势触发） */
-  local: []
   /** 产物被清空，父组件可以顺手清掉沙箱里的同名残留 */
   cleared: [count: number]
 }>()
@@ -206,18 +290,41 @@ watch(
   (open) => {
     confirmClear.value = false
     actionError.value = ''
-    if (open) void reload()
+    closePreview()
+    if (open) void reload().then(focusInitial)
+  },
+)
+
+/** 打开即预览指定文件；列表里没有这个路径就退回列表（不报错） */
+function focusInitial(): void {
+  const target = props.initialPath
+  if (!target) return
+  const name = fileName(target)
+  const hit = files.value.find((file) => file.path === target) ?? files.value.find((file) => fileName(file.path) === name)
+  if (hit) void openPreview(hit)
+}
+
+/* 面板已经开着时又点了另一个 chip：换文件而不是重开面板 */
+watch(
+  () => props.initialPath,
+  (path) => {
+    if (!props.open || !path) return
+    if (files.value.length) focusInitial()
+    else void reload().then(focusInitial)
   },
 )
 
 function close(): void {
   if (downloading.value) return
   confirmClear.value = false
+  closePreview()
   emit('close')
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') close()
+  if (event.key !== 'Escape') return
+  if (previewPath.value) closePreview()
+  else close()
 }
 
 function displayPath(path: string): string {
@@ -242,9 +349,188 @@ function formatTime(value: string): string {
   return `${date.getMonth() + 1}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function toBlob(bytes: Uint8Array): Blob {
-  return new Blob([bytes as unknown as BlobPart])
+function toBlob(bytes: Uint8Array, type = ''): Blob {
+  return new Blob([bytes as unknown as BlobPart], type ? { type } : undefined)
 }
+
+function extOf(path: string): string {
+  const index = path.lastIndexOf('.')
+  return index < 0 ? '' : path.slice(index + 1).toLowerCase()
+}
+
+const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']
+const TEXT_EXT = [
+  'txt', 'log', 'json', 'py', 'md', 'yml', 'yaml', 'js', 'mjs', 'ts', 'html', 'htm',
+  'css', 'scss', 'xml', 'ini', 'cfg', 'conf', 'tex', 'sql', 'sh', 'bat', 'r',
+]
+
+const MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+}
+
+function iconOf(path: string): typeof Document {
+  const ext = extOf(path)
+  if (IMAGE_EXT.includes(ext)) return Picture
+  if (['xlsx', 'xls', 'csv', 'tsv'].includes(ext)) return Grid
+  return Document
+}
+
+/* ── 预览 ─────────────────────────────────────────────────────────
+   产物存在服务端，预览必须先把字节取回来：图片/PDF 走 objectURL，
+   表格在本地解析成表，文本直接解码。全部走同一份 download 结果，
+   避免「能下载但打不开」。 */
+
+type PreviewKind = 'image' | 'pdf' | 'sheet' | 'table' | 'text' | 'unsupported'
+
+const previewPath = ref('')
+const previewing = computed(() => previewPath.value !== '')
+const previewName = computed(() => fileName(previewPath.value))
+const previewLoading = ref(false)
+const previewError = ref('')
+const previewKind = ref<PreviewKind>('unsupported')
+const previewReason = ref('')
+const previewText = ref('')
+const objectUrl = ref('')
+/** 表格预览：解析后的工作表（xlsx 多表 / csv 单表） */
+const sheetTabs = ref<SheetTable[]>([])
+const sheetIndex = ref(0)
+const sheetTruncated = ref(false)
+
+const currentSheet = computed(() => {
+  const sheet = sheetTabs.value[sheetIndex.value]
+  if (!sheet) return null
+  const cols = Math.max(1, ...sheet.rows.map((row) => row.length))
+  return { ...sheet, cols: Array.from({ length: cols }, (_, i) => i) }
+})
+
+const sheetNote = computed(() => {
+  if (!sheetTruncated.value) return ''
+  return '内容较多，只显示前 300 行 / 40 列；完整数据请下载查看。'
+})
+
+function colLabel(index: number): string {
+  let n = index + 1
+  let label = ''
+  while (n > 0) {
+    const rem = (n - 1) % 26
+    label = String.fromCharCode(65 + rem) + label
+    n = Math.floor((n - 1) / 26)
+  }
+  return label
+}
+
+function padRow(row: string[]): string[] {
+  const width = currentSheet.value?.cols.length ?? row.length
+  if (row.length === width) return row
+  const out = row.slice(0, width)
+  while (out.length < width) out.push('')
+  return out
+}
+
+function revokeUrl(): void {
+  if (objectUrl.value) {
+    URL.revokeObjectURL(objectUrl.value)
+    objectUrl.value = ''
+  }
+}
+
+function resetPreview(): void {
+  revokeUrl()
+  previewLoading.value = false
+  previewError.value = ''
+  previewKind.value = 'unsupported'
+  previewReason.value = ''
+  previewText.value = ''
+  sheetTabs.value = []
+  sheetIndex.value = 0
+  sheetTruncated.value = false
+}
+
+function closePreview(): void {
+  resetPreview()
+  previewPath.value = ''
+}
+
+/** 需要下载时提示超大文件：download 接口本身有 20MB 上限 */
+async function openPreview(file: SandboxWorkspaceFile): Promise<void> {
+  const protoId = props.protoId
+  if (!protoId) return
+  resetPreview()
+  previewPath.value = file.path
+  previewLoading.value = true
+  const ext = extOf(file.path)
+  try {
+    const bytes = await sandboxWorkspaceApi.download(protoId, file.path)
+    if (previewPath.value !== file.path) return
+
+    if (IMAGE_EXT.includes(ext) || ext === 'pdf') {
+      previewKind.value = ext === 'pdf' ? 'pdf' : 'image'
+      objectUrl.value = URL.createObjectURL(toBlob(bytes, MIME[ext] ?? ''))
+      return
+    }
+
+    /* xlsx 本质是 zip，用 jszip 直接读 OOXML，不引新依赖 */
+    if (ext === 'xlsx') {
+      const preview = await readXlsxPreview(bytes)
+      if (previewPath.value !== file.path) return
+      sheetTabs.value = preview.sheets
+      sheetTruncated.value = preview.truncated
+      previewKind.value = 'sheet'
+      return
+    }
+
+    if (ext === 'csv' || ext === 'tsv') {
+      const text = new TextDecoder('utf-8').decode(bytes)
+      const parsed = parseDelimited(text, ext === 'tsv' ? '\t' : ',')
+      sheetTabs.value = [{ name: ext.toUpperCase(), rows: parsed.rows }]
+      sheetTruncated.value = parsed.truncated
+      previewKind.value = 'table'
+      return
+    }
+
+    if (TEXT_EXT.includes(ext) || ext === '') {
+      /* fatal 用来区分「其实是二进制但扩展名写成 txt」 */
+      previewText.value = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      previewKind.value = 'text'
+      return
+    }
+
+    previewKind.value = 'unsupported'
+    previewReason.value = `.${ext} 是二进制格式，浏览器里没法直接渲染。`
+  } catch (e) {
+    if (previewPath.value !== file.path) return
+    if (e instanceof TypeError) {
+      /* TextDecoder 抛的是 TypeError —— 说明不是 UTF-8 文本 */
+      previewKind.value = 'unsupported'
+      previewReason.value = '这个文件不是 UTF-8 文本，无法直接显示。'
+      return
+    }
+    /* 下载通道对单文件有 20MB 上限（那是给「装回沙箱」定的）。预览撞上就说清楚，
+       别把「未装回沙箱」这种内部说法抛给用户。 */
+    const text = e instanceof Error ? e.message : String(e)
+    previewError.value = /超过 20 MB/.test(text)
+      ? '文件超过 20 MB，这里不做在线预览，请下载后用本地软件打开。'
+      : explain(e)
+  } finally {
+    if (previewPath.value === file.path) previewLoading.value = false
+  }
+}
+
+function downloadPreview(): void {
+  const target = files.value.find((file) => file.path === previewPath.value)
+  if (target) void downloadOne(target)
+}
+
+onBeforeUnmount(revokeUrl)
+
+/* ── 下载 / 清空 ────────────────────────────────────────────────── */
 
 async function downloadOne(file: SandboxWorkspaceFile): Promise<void> {
   const protoId = props.protoId
@@ -325,6 +611,12 @@ async function askClear(): Promise<void> {
   background: var(--c-surface);
   box-shadow: 0 20px 80px #0f172a33;
   overflow: hidden;
+
+  /* 预览态尤其需要宽度：表格 10 列以上在 640px 里会挤成一团 */
+  &.wp-wide {
+    width: min(960px, calc(100vw - 32px));
+    max-height: min(84vh, 820px);
+  }
 }
 
 .wp-head {
@@ -359,7 +651,14 @@ async function askClear(): Promise<void> {
     font-size: 12px;
     line-height: 1.5;
     color: var(--c-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+}
+
+.wp-mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
 }
 
 .wp-action-err {
@@ -424,13 +723,36 @@ async function askClear(): Promise<void> {
   li {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: 6px;
+    padding: 2px 4px 2px 0;
     border-radius: 8px;
 
     &:hover {
       background: var(--c-bg);
     }
+  }
+}
+
+.wp-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--c-primary-soft);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 }
 
@@ -480,7 +802,7 @@ async function askClear(): Promise<void> {
   }
 
   span {
-    max-width: 340px;
+    max-width: 420px;
     line-height: 1.6;
   }
 
@@ -516,6 +838,9 @@ async function askClear(): Promise<void> {
 }
 
 .wp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 14px;
   border: 1px solid var(--c-line);
   border-radius: 8px;
@@ -532,6 +857,11 @@ async function askClear(): Promise<void> {
   &.ghost {
     border-color: transparent;
     color: var(--c-muted);
+
+    &:hover:not(:disabled) {
+      color: var(--c-primary-ink);
+      background: var(--c-primary-soft);
+    }
   }
 
   &.primary {
@@ -571,6 +901,165 @@ async function askClear(): Promise<void> {
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+}
+
+/* ── 预览 ── */
+
+.pv-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--c-line);
+  background: var(--c-bg);
+}
+
+.pv-grow {
+  flex: 1;
+}
+
+.pv-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pv-image {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  overflow: auto;
+  background: var(--c-bg);
+
+  img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+    box-shadow: 0 2px 12px #0f172a22;
+    background: #fff;
+  }
+}
+
+.pv-frame {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+
+  iframe {
+    width: 100%;
+    height: 100%;
+    border: 1px solid var(--c-line);
+    border-radius: 8px;
+    background: #fff;
+  }
+}
+
+.pv-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 14px 18px;
+  overflow: auto;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--c-ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pv-sheet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pv-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 18px 0;
+  overflow-x: auto;
+
+  button {
+    padding: 5px 12px;
+    border: 1px solid var(--c-line);
+    border-bottom: none;
+    border-radius: 7px 7px 0 0;
+    background: var(--c-bg);
+    color: var(--c-muted);
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &.active {
+      background: var(--c-surface);
+      color: var(--c-primary-ink);
+      border-color: var(--c-line-strong);
+    }
+  }
+}
+
+.pv-note-line {
+  margin: 0;
+  padding: 8px 18px;
+  font-size: 11.5px;
+  color: var(--c-muted);
+  border-bottom: 1px solid var(--c-line);
+}
+
+.pv-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 18px 14px;
+
+  table {
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    max-width: 260px;
+    padding: 5px 9px;
+    border: 1px solid var(--c-line);
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--c-bg);
+    color: var(--c-ink-2);
+    font-weight: 600;
+  }
+
+  tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--c-bg) 60%, transparent);
+  }
+
+  .pv-rowno {
+    position: sticky;
+    left: 0;
+    background: var(--c-bg);
+    color: var(--c-muted);
+    text-align: right;
+    font-size: 11px;
+    min-width: 40px;
   }
 }
 

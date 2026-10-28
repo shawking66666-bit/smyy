@@ -25,7 +25,7 @@ export { state, runtime }
 /* 首页 / 动画 / 详情页 / 工作台已外置；core 只保留门面与初始化。 */
 import { carGo, carMeasure, carMove, carRender, filtered, frowHTML, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
 import { AR, animDone, animList, animMeta, animSVG, animShotHTML, closeAnimFs, fsBtnHTML, mountAnim, openAnimFs, pendAnim, renderAfsTabs, renderAnimPanel, runAnimScript, setAnimSet, switchAfsTab, switchAnim, unmountAnim } from './animation'
-import { closeMicrogridReplay, dlvHTML, dlvNavHTML, downloadCaseDataZip, downloadPaperPdf, downloadPaperWord, downloadSupportZip, jumpBook, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML } from './detail'
+import { closeMicrogridReplay, dlvHTML, dlvNavHTML, downloadCaseDataZip, downloadPaperPdf, downloadPaperWord, downloadSupportZip, jumpBook, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML, toggleCaseData } from './detail'
 
 export { CAR, CATS, TYPES, YEARS, applyCaseLibrary, carGo, carIdx, carMax, carMeasure, carMove, carPer, carRender, carStep, carTimer, filtered, frowHTML, installCarouselDrag, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
 export { AFS_K, AR, animDone, animList, animMeta, animSVG, animShotHTML, askLandscape, closeAnimFs, fsBtnHTML, mountAnim, mountAnimLegacy, openAnimFs, pendAnim, renderAfsTabs, renderAnimPanel, runAnimScript, setAnimSet, switchAfsTab, switchAnim, unmountAnim } from './animation'
@@ -594,6 +594,7 @@ export function installPrototypeGlobals() {
     "downloadPaperWord": downloadPaperWord,
     "downloadSupportZip": downloadSupportZip,
     "downloadCaseDataZip": downloadCaseDataZip,
+    "toggleCaseData": toggleCaseData,
     "renderResultPanel": renderResultPanel,
     "openWorkFromDetail": openWorkFromDetail,
     "openMicrogridReplay": openMicrogridReplay,
@@ -651,7 +652,7 @@ export function installPrototypeGlobals() {
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 100 }
+  w.__smyyPrototype = { installed: true, count: 101 }
 }
 
-export const PROTOTYPE_FN_COUNT = 100
+export const PROTOTYPE_FN_COUNT = 101

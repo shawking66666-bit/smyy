@@ -137,14 +137,10 @@ def _note(src, dst, write=False):
         return
     _seen.add(key)
     short = dst.replace(WORKSPACE + '/', '')
-    local = os.environ.get('SMYY_LOCAL_DIR', '')
     if write:
-        if local:
-            sys.stderr.write('[沙箱] 「%s」已存到沙箱 %s，跑完会同步到你电脑的「%s/output/」\n'
-                             % (short.split('/')[-1], short, local))
-        else:
-            sys.stderr.write('[沙箱] 「%s」写不进本机 %s，已暂存沙箱 %s（跑完在终端下方「本次生成」点一下就能下载到本机）\n'
-                             % (short.split('/')[-1], src, short))
+        # 本机副本已撤掉：产物一律先落在沙箱，跑完由页面存到本站，下一步自动读回
+        sys.stderr.write('[沙箱] 「%s」已写到沙箱 %s，跑完会自动存到本站，下一步能直接读回\n'
+                         % (short.split('/')[-1], short))
     else:
         # 用代码里的原始文件名，读者才对得上自己写的那行路径
         sys.stderr.write('[沙箱] 「%s」本机路径 %s 在浏览器里不存在，已改读沙箱里的 %s\n'
@@ -340,9 +336,8 @@ self.onmessage = async ({ data }) => {
       const entry = safePath(data.path)
       const parent = entry.slice(0, entry.lastIndexOf('/'))
       runtime.FS.chdir(parent)
-      /* SMYY_LOCAL_DIR：本次产物会被写回用户电脑上的哪个目录。
-         兼容层据此把提示语从"点下载"改成"已同步到本机 xxx/output/"，别让用户两头找。 */
-      runtime.runPython(`import sys, os\nsys.path[:] = [p for p in sys.path if not p.startswith('/workspace')]\nsys.path[:0] = [${JSON.stringify(parent)}, '/workspace']\nos.environ['MPLBACKEND'] = 'Agg'\nos.environ['SMYY_LOCAL_DIR'] = ${JSON.stringify(String(data.localDir || ''))}\nfor name, module in list(sys.modules.items()):\n    if str(getattr(module, '__file__', '')).startswith('/workspace/'):\n        del sys.modules[name]`)
+      /* 只设置后端与 sys.path；产物一律留在沙箱内，跑完由页面存到本站（本机副本已撤掉） */
+      runtime.runPython(`import sys, os\nsys.path[:] = [p for p in sys.path if not p.startswith('/workspace')]\nsys.path[:0] = [${JSON.stringify(parent)}, '/workspace']\nos.environ['MPLBACKEND'] = 'Agg'\nfor name, module in list(sys.modules.items()):\n    if str(getattr(module, '__file__', '')).startswith('/workspace/'):\n        del sys.modules[name]`)
     }
     for (const path of listFiles()) before.set(path, runtime.FS.readFile(path))
     postMessage({ type: 'status', text: '正在准备代码依赖' })

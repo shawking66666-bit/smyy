@@ -6,6 +6,7 @@ import { runtime, state } from '../shared/state'
 import { PROBLEMS } from '../data/problems'
 import { ART, ICON, SUP_COLOR, SUP_GROUPS, SUP_ICON } from '../data/ui'
 import { outsourcedCase } from '@/stores/outsourcedCases'
+import { caseInputFiles } from '@/data/caseInputs'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
 import JSZip from 'jszip'
@@ -249,8 +250,8 @@ function caseResultSize(bytes){
 }
 
 function caseResultDownloadCard(file){
-  var meta=caseResultSize(file.size);
   /* 落盘名 ASCII 化过（中文名 → result.pdf），下载文件名用展示名兜回来 */
+  var meta=[file.fromAttachment?'案例附件':''].concat(file.size?[caseResultSize(file.size)]:[]).filter(Boolean).join(' · ');
   return '<div class="result-file-row"><div class="info"><b>'+esc(file.name)+'</b>'+(meta?'<span>'+meta+'</span>':'')+'</div>'+
     '<a class="result-action" href="'+esc(file.url)+'" download="'+esc(file.name)+'" target="_blank" rel="noopener">'+downloadIcon()+'下载</a></div>';
 }
@@ -269,8 +270,28 @@ function caseResultOpenLink(file){
    「在沙箱上运行」也读它 —— 数据清单要跟着代码一起交给沙箱。 */
 export let CASE_DATA_FILES = [];
 
+/**
+ * 输入清单 = 赛题数据（成果的 data 类）+ 题目附件（提交案例时上传的）。
+ *
+ * 2026-10-28：以前只认前者，于是后台上传的附件虽然能下载，却从来没被装进沙箱 data/，
+ * 代码 `pd.read_excel("data/附件1.xlsx")` 直接 FileNotFoundError。
+ * 两边的字段在库里完全不同（resultFilesJson / attachmentFilesJson），统一到 caseInputFiles 里解析。
+ */
 function caseDataEntries(managed){
-  return caseResultEntries(managed).filter(function(file){ return file.category==='data'; });
+  return caseInputFiles(managed).map(function(file){
+    var ext=caseResultExt(file.name);
+    return {
+      name:file.name,
+      category:'data',
+      kind:CASE_RESULT_BINARY_EXT.indexOf(ext)>=0?'binary':'text',
+      url:file.url,
+      text:'',
+      size:file.size,
+      mime:'',
+      ext:ext,
+      fromAttachment:file.origin==='attachment'
+    };
+  });
 }
 
 export function renderCaseDataCard(managed){
@@ -278,11 +299,49 @@ export function renderCaseDataCard(managed){
   CASE_DATA_FILES=files;
   if(!files.length) return '';
   var total=files.reduce(function(sum,file){ return sum+(file.size||0); },0);
-  return '<div class="card case-data-card"><div class="card-h"><h3>赛题数据</h3><div class="grow"></div>'+
+  /* 默认折叠（2026-10-28）：数据文件常有五六个，整卡摊开会把下面的代码压到屏幕外。
+     标题栏常驻（文件数 + 总体积 + 全部下载），点一下展开；三角指示与过渡在 scss 里，
+     展开高度由 toggleCaseData 精确设置。 */
+  return '<div class="card case-data-card"><div class="card-h cd-head" role="button" tabindex="0" aria-expanded="false"'+
+    ' title="点一下展开/收起赛题数据" onclick="toggleCaseData(this)"'+
+    ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleCaseData(this)}">'+
+    '<h3>赛题数据</h3><div class="grow"></div>'+
     '<span class="file-state">'+files.length+' 个文件'+(total?' · '+caseResultSize(total):'')+'</span>'+
-    '<button class="btn-ghost" onclick="downloadCaseDataZip(this)">'+downloadIcon()+'全部下载</button></div>'+
-    '<div class="card-b"><p class="case-data-tip">跑下面的代码之前，先把数据下载到本地；代码按相对路径 <code>data/</code> 读取。</p>'+
-    files.map(caseResultDownloadCard).join('')+'</div></div>';
+    /* 按钮在标题栏里，不拦一下冒泡会连带把卡片折起来 */
+    '<button class="btn-ghost" onclick="event.stopPropagation();downloadCaseDataZip(this)">'+downloadIcon()+'全部下载</button></div>'+
+    '<div class="case-data-body"><div class="card-b"><p class="case-data-tip">跑下面的代码之前，先把这些输入备好；代码按相对路径 <code>data/</code> 读取（赛题数据与题目附件都算）。</p>'+
+    files.map(caseResultDownloadCard).join('')+'</div></div></div>';
+}
+
+/**
+ * 赛题数据卡片展开 / 收起（标题栏 onclick 走这里，函数必须登记到 core.ts 的全局白名单）。
+ *
+ * 为什么用 JS 写 max-height 而不是纯 CSS：文件条数是变的，固定上限（比如 2000px）
+ * 在窄屏换行、或数据文件很多时会把最后几条裁掉。这里展开先设成内容实际高度，
+ * 过渡结束再置 none —— 之后窗口缩放、内容变高都不会截断。
+ */
+export function toggleCaseData(head){
+  var card=head&&head.closest?head.closest('.case-data-card'):null;
+  if(!card) return;
+  var body=card.querySelector('.case-data-body');
+  var open=!card.classList.contains('is-open');
+  card.classList.toggle('is-open',open);
+  if(head.setAttribute) head.setAttribute('aria-expanded',open?'true':'false');
+  if(!body) return;
+  if(open){
+    body.style.maxHeight=body.scrollHeight+'px';
+    body.addEventListener('transitionend',function done(event){
+      if(event.propertyName!=='max-height') return;
+      body.removeEventListener('transitionend',done);
+      /* 过渡没走完又点了收起：别把 none 盖回去，否则收不动 */
+      if(card.classList.contains('is-open')) body.style.maxHeight='none';
+    });
+  }else{
+    /* 从 none 回到具体像素才能过渡 */
+    body.style.maxHeight=body.scrollHeight+'px';
+    void body.offsetHeight;
+    body.style.maxHeight='0px';
+  }
 }
 
 /** 全部数据打成一个 zip —— 逐个点太慢，赛题附件常有五六个 */

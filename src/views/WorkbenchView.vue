@@ -42,8 +42,8 @@
       <button v-if="!embedded" class="btn tiny" @click="backToTalk">返回对话</button>
     </div>
 
-    <!-- 案例带来的赛题数据条：沙箱里可直接下载（2026-10-23） -->
-    <CaseDataBar v-if="req?.dataFiles?.length" :files="req.dataFiles" />
+    <!-- 案例带来的输入文件条：沙箱里可直接下载（2026-10-23，2026-10-28 起含题目附件） -->
+    <CaseDataBar v-if="caseDataList.length" :files="caseDataList" />
 
     <nav class="pane-switch" aria-label="工作台面板">
       <button v-for="pane in panes" :key="pane.id" type="button"
@@ -79,6 +79,8 @@ import {
   requestFor,
   type HandoffRequest,
 } from '@/data/runHandoff'
+import { caseInputFiles } from '@/data/caseInputs'
+import { outsourcedCase } from '@/stores/outsourcedCases'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 
@@ -110,6 +112,21 @@ const activePane = ref<(typeof panes)[number]['id']>('chat')
    在 setup 里同步读，不走 bind() 那套异步流程 —— ChatPanel 是在本组件
    首次渲染时就挂上的，异步读会让预填晚一拍、到不了输入框。 */
 const req = ref<HandoffRequest | null>(requestFor(props.problemId))
+
+/** 输入文件（赛题数据 + 题目附件）：交接单和案例库两路合并，与编辑器页口径一致 */
+const caseDataList = computed<Array<{ name: string; url: string; size: number }>>(() => {
+  const list: Array<{ name: string; url: string; size: number }> = []
+  const seen = new Set<string>()
+  const add = (name: string, url: string, size?: number): void => {
+    const key = String(name ?? '').trim()
+    if (!key || !url || seen.has(key)) return
+    seen.add(key)
+    list.push({ name: key, url, size: Number(size) || 0 })
+  }
+  for (const file of req.value?.dataFiles ?? []) add(file.name, file.url, file.size)
+  for (const file of caseInputFiles(outsourcedCase(props.problemId))) add(file.name, file.url, file.size)
+  return list
+})
 /** 顶栏标题：优先显式传入；否则用交接单的「问题一 · main.py」，别把 caseId 直接摆给用户 */
 const title = computed(() => {
   if (props.title) return props.title

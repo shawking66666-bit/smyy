@@ -487,6 +487,27 @@ pre.code .c-str{color:#9BE0B4}
   background:#E6F4F2;padding:1px 6px;border-radius:5px
 }
 
+/* 赛题数据默认折叠（2026-10-28）
+   数据文件常有五六个，整卡摊开会把下面的代码压到屏幕外 —— 标题栏常驻
+   （文件数 + 总体积 + 全部下载），点标题栏展开。三角画在 h3::before 里，
+   靠 .is-open 旋转；展开高度由 toggleCaseData 写内联 max-height，不在这里定死。 */
+.case-data-card .cd-head{
+  cursor:pointer;user-select:none;
+  border-bottom-color:transparent;transition:border-color .2s ease
+}
+.case-data-card.is-open .cd-head{border-bottom-color:var(--line-2)}
+.case-data-card .cd-head:hover h3{color:#0F8F83}
+.case-data-card .cd-head:focus-visible{outline:2px solid var(--c-primary);outline-offset:-2px}
+.case-data-card .cd-head h3{display:flex;align-items:center}
+.case-data-card .cd-head h3::before{
+  content:'';flex:none;width:0;height:0;margin-right:8px;
+  border-left:6px solid #7A9AA0;
+  border-top:4.5px solid transparent;border-bottom:4.5px solid transparent;
+  transition:transform .2s ease
+}
+.case-data-card.is-open .cd-head h3::before{transform:rotate(90deg)}
+.case-data-body{max-height:0;overflow:hidden;transition:max-height .26s ease}
+
 /* ============ 运行环境（按赛题独立） ============ */
 .env-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px;box-shadow:var(--sh-1)}
 .env-head{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}

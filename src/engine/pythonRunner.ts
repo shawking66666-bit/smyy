@@ -39,12 +39,13 @@ export class PythonRunner {
   }
   init() { return this.execute({ type: 'init' }) }
   /**
-   * options.localDir：本次产物会同步到用户电脑上的哪个目录名。
-   * 只用于让沙箱里的提示语说实话（"会同步到 xxx/output/"），worker 不做任何写盘 ——
-   * 写盘由页面侧用 File System Access 完成，worker 碰不到用户磁盘。
+   * 跑一个代码文件。
+   *
+   * 以前还有一个 `localDir`（产物会同步到用户电脑上的哪个目录），只用来让沙箱里的
+   * 提示语说实话。本机副本功能撤掉后这个参数也随之删除 —— worker 本来就不碰用户磁盘。
    */
-  run(code: string, path: string, files: PythonFile[], options?: { localDir?: string }) {
-    return this.execute({ type: 'run', code, path, files, localDir: options?.localDir })
+  run(code: string, path: string, files: PythonFile[]) {
+    return this.execute({ type: 'run', code, path, files })
   }
   repl(code: string) { return this.execute({ type: 'repl', code }) }
   stop(message = '已停止 Python 运行，解释器将在下次执行时重新初始化') {

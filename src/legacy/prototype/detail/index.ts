@@ -49,7 +49,9 @@ function codeStepMeta(file){
   if(file&&file.name) bits.push('<code>'+esc(file.name)+'</code>');
   var note=file&&typeof file.note==='string'?file.note.trim():'';
   if(note) bits.push('<span>'+esc(note)+'</span>');
-  /* 沙箱（浏览器 Pyodide）装不上 sklearn / lightgbm / 多进程 —— 先标出来，别让读者白试 */
+  /* 沙箱（浏览器 Pyodide）已能装 sklearn / lightgbm（public/python 里备了 emscripten wheel），
+     真正装不上的是**多进程**与原生求解器二进制。needsEnv 现在只标这一类。
+     （2026-10-28 更正：原来这里写的是「装不上 sklearn / lightgbm」，已经不成立了） */
   if(file&&file.needsEnv) bits.push('<span class="code-needs-env">需完整 Python 环境</span>');
   return bits.join('');
 }
