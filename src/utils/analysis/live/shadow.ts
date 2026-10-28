@@ -2,10 +2,10 @@
  * 智能体输出过滤 · 影子模式（Phase 0）
  *
  * 只算、不改显示：把「如果开启过滤会隐藏什么」统计下来，供规则调参与
- * 误过滤评估。默认模式 shadow，不改变任何用户看到的界面。
+ * 误过滤评估。显示层默认启用过滤，shadow 可用于回退评估。
  *
  * 开关优先级：
- *   localStorage['smyy.dialogueFilter']  >  VITE_DIALOGUE_FILTER  >  shadow
+ *   localStorage['smyy.dialogueFilter']  >  VITE_DIALOGUE_FILTER  >  on
  * 取值：off / shadow / on
  *
  * 控制台：
@@ -24,6 +24,7 @@ const SAMPLE_LIMIT = 12
 const MAX_SHADOW_CHARS = 200_000
 
 const CATEGORIES: FilterCategory[] = [
+  'system',
   'progress',
   'gate',
   'artifact',
@@ -36,6 +37,7 @@ const CATEGORIES: FilterCategory[] = [
 
 function emptyCounts(): Record<FilterCategory, number> {
   return {
+    system: 0,
     progress: 0,
     gate: 0,
     artifact: 0,
@@ -97,7 +99,7 @@ export function dialogueFilterMode(): DialogueFilterMode {
   } catch {
     /* 隐私模式 / 非浏览器环境：忽略本地覆盖 */
   }
-  return normalizeMode(readEnv()) ?? 'shadow'
+  return normalizeMode(readEnv()) ?? 'on'
 }
 
 function hashText(text: string): string {
@@ -111,7 +113,7 @@ function hashText(text: string): string {
 
 const seen = new Set<string>()
 const stats: ShadowStats = {
-  mode: 'shadow',
+  mode: 'on',
   messages: 0,
   chars: 0,
   messagesWithNoise: 0,

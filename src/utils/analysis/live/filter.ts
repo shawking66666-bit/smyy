@@ -1,10 +1,10 @@
 /**
- * 智能体输出过滤 · 纯规则内核（Phase 0/1）
+ * 智能体输出过滤 · 纯规则内核
  *
  * 边界：
  * - 只处理「显示层文本」，不改 AG-UI 事件、replyText、transcript 原始数据。
- * - 默认只整行丢弃协议块（[进度] / [HITL_REQUIRED] / 【TASK_RESULT】）；
- *   运维播报默认保留，路径、任务 ID、哈希默认只做短写。
+ * - 隐藏框架注入通知与常态进度；保留人工决策、阻塞原因和任务交付回报。
+ * - 默认保留路径、任务 ID 与哈希，数模结果复现与版本核验需要这些信息。
  * - 不确定时 fail-open：宁可多显示，不误删结论。
  * - 不碰 DOM，可单测；流式与一次性共用同一套状态机。
  *
@@ -15,6 +15,7 @@
  */
 
 export type FilterCategory =
+  | 'system'
   | 'progress'
   | 'gate'
   | 'artifact'
@@ -44,13 +45,13 @@ export interface ProgressInfo {
 }
 
 export interface FilterOptions {
-  /** 丢弃 [进度] / [HITL_REQUIRED] / 【TASK_RESULT】；默认 true */
+  /** 丢弃系统通知与常态进度；决策/阻塞/结果回报仍保留；默认 true */
   dropProtocol?: boolean
   /** 丢弃纯寒暄；默认 false（影子阶段只统计） */
   dropAck?: boolean
   /** 丢弃纯运维播报；默认 false（误伤风险高，Phase 2 再打开） */
   dropOps?: boolean
-  /** 把 task_xxx / 会话 ID / 产物绝对路径 / 64 位哈希改成短写法；默认 true */
+  /** 可选短写 task_xxx / 会话 ID / 产物路径 / 哈希；数模核验需要原值，默认 false */
   sanitizeInline?: boolean
   /** 未完成单行最多缓冲多少字符；默认 4096 */
   maxLineHold?: number
@@ -84,7 +85,7 @@ const DEFAULT_OPTIONS: Required<FilterOptions> = {
   dropProtocol: true,
   dropAck: false,
   dropOps: false,
-  sanitizeInline: true,
+  sanitizeInline: false,
   maxLineHold: 4096,
   eagerPartial: false,
 }
@@ -97,6 +98,18 @@ const HITL_FIELD_RE = /(?:问题|选项|影响)=/
 const TASK_RESULT_START_RE = /^\s*【TASK_RESULT】\s*(.*)$/
 const TASK_RESULT_END_RE = /^\s*(?:【\/TASK_RESULT】|【TASK_RESULT_END】)\s*$/
 const FENCE_RE = /^\s*```/
+// 与实际平台 AguiWakeupTarget / SessionProgressService / HitlRecoveryGuardMiddleware 对齐。
+// [PLAN] / [DECISION] / [LOG] 等未被证明是本项目内部协议，不能仅凭名字丢弃。
+const NOTIFICATION_PREFIXES = ['[异步任务完成通知]', '[停滞自检]', '[HITL_RECOVERY]']
+const SYSTEM_TAG = '<system-notification>'
+const SYSTEM_TAG_END = '</system-notification>'
+
+/** 平台明确的注入通知前缀；真实本地用户输入不走此判断。 */
+export function isSystemInjectedText(text: string): boolean {
+  const t = text.trimStart()
+  return NOTIFICATION_PREFIXES.some((prefix) => t.startsWith(prefix)) ||
+    t.startsWith(SYSTEM_TAG)
+}
 
 const TASK_ID_G = /\btask_[0-9a-z][0-9a-z_-]{5,}(?:…|\.{3})?/gi
 const SESSION_ID_G = /\b(?:main|sub)-[0-9a-f]{8}-[0-9a-f-]{8,}(?:…|\.{3})?/gi
@@ -109,19 +122,11 @@ const CONCLUSION_HINT_RE = /(?:结论|建议|推荐|因此|所以|风险|注意|
 function couldBeProtocolLine(text: string): boolean {
   const t = text.trimStart()
   if (!t) return false
-  return ['[进度]', '[HITL_REQUIRED]', '【TASK_RESULT】', '```'].some(
+  return ['[进度]', '[HITL_REQUIRED]', '【TASK_RESULT】', '```', SYSTEM_TAG,
+    ...NOTIFICATION_PREFIXES].some(
     (mark) => mark.startsWith(t) || t.startsWith(mark),
   )
 }
-
-const PROTOCOL_JSON_KEYS = new Set([
-  'artifacts',
-  'primary_artifacts',
-  'question_id',
-  'task_result',
-  'qa_report',
-  'analysis_result',
-])
 
 function resolveOptions(options: FilterOptions): Required<FilterOptions> {
   return { ...DEFAULT_OPTIONS, ...options }
@@ -160,27 +165,23 @@ export function parseProgress(rest: string): ProgressInfo {
   }
 }
 
-function protocolJsonCategory(content: string): FilterCategory | null {
-  const t = content.trim()
-  if (!t || (t[0] !== '{' && t[0] !== '[')) return null
-  try {
-    const parsed = JSON.parse(t) as unknown
-    if (!parsed || typeof parsed !== 'object') return null
-    const keys = Array.isArray(parsed) ? [] : Object.keys(parsed as Record<string, unknown>)
-    return keys.some((k) => PROTOCOL_JSON_KEYS.has(k)) ? 'artifact' : null
-  } catch {
-    return null
-  }
+function isActionableProgress(progress: ProgressInfo): boolean {
+  // 只确认两种常态可以省略；缺状态/新状态也保留，避免吞掉未来的阻塞语义。
+  return !['执行中', '已完成'].includes(progress.status)
 }
 
 /** 围栏整段是什么协议；不是协议就返回 null（普通代码围栏原样保留） */
 function fenceCategory(content: string): FilterCategory | null {
   const t = content.trim()
   if (!t) return null
-  if (/^\[进度\]/m.test(t) && PROGRESS_FIELD_RE.test(t)) return 'progress'
-  if (/^\[HITL_REQUIRED\]/m.test(t) && HITL_FIELD_RE.test(t)) return 'gate'
-  if (/【TASK_RESULT】/.test(t)) return 'artifact'
-  return protocolJsonCategory(t)
+  // 只有整段都是常态进度才可省略；混有答案/代码、人工决策或阻塞说明时保留。
+  const lines = t.split('\n').filter((line) => line.trim())
+  if (lines.every((line) => {
+    const progress = line.match(PROGRESS_RE)
+    return progress && PROGRESS_FIELD_RE.test(progress[1]) && !isActionableProgress(parseProgress(progress[1]))
+  })) return 'progress'
+  // question_id / primary_artifacts / qa_report 都可能是用户需要的逐问结果，不据此吞 JSON。
+  return null
 }
 
 function basename(path: string): string {
@@ -217,15 +218,16 @@ function decideLine(rawLine: string, lineNo: number, opts: Required<FilterOption
   const progress = rawLine.match(PROGRESS_RE)
   if (progress && PROGRESS_FIELD_RE.test(progress[1] ?? '')) {
     const info = parseProgress(progress[1] ?? '')
-    const dropped = opts.dropProtocol
+    const dropped = opts.dropProtocol && !isActionableProgress(info)
     items.push({ category: 'progress', text: rawLine, line: lineNo, dropped })
     return { text: dropped ? '' : rawLine, dropped, items, progress: info }
   }
 
-  if (HITL_RE.test(rawLine) && HITL_FIELD_RE.test(rawLine)) {
-    const dropped = opts.dropProtocol
-    items.push({ category: 'gate', text: rawLine, line: lineNo, dropped })
-    return { text: dropped ? '' : rawLine, dropped, items }
+  const hitl = rawLine.match(HITL_RE)
+  if (hitl && HITL_FIELD_RE.test(hitl[1])) {
+    // 表单登记/重建可能失败，文本不能随之消失。保留问题、选项与影响作为兜底。
+    items.push({ category: 'gate', text: rawLine, line: lineNo, dropped: false })
+    return { text: opts.dropProtocol ? `需要你确认：${hitl[1]}` : rawLine, dropped: false, items }
   }
 
   if (ACK_RE.test(trimmed)) {
@@ -261,11 +263,16 @@ function decideLine(rawLine: string, lineNo: number, opts: Required<FilterOption
 class StreamFilter implements DialogueFilter {
   private readonly opts: Required<FilterOptions>
   private pending = ''
+  private previousCR = false
   private lineNo = 1
   private fence: { opener: string; lines: string[]; startLine: number } | null = null
   private task: { opener: string; lines: string[]; startLine: number } | null = null
   private queued: FilteredItem[] = []
   private progress: ProgressInfo | undefined
+  /** 框架通知的后续行也属于通知；不能只删标题而留下任务 JSON。 */
+  private notification = false
+  private systemTag = false
+  private seenContent = false
   /** 当前未完成行已经先显示出去的长度（仅 eagerPartial） */
   private partialEmitted = 0
 
@@ -275,7 +282,10 @@ class StreamFilter implements DialogueFilter {
 
   push(delta: string): FilterChunk {
     if (!delta) return this.take('')
-    this.pending += delta.replace(/\r\n?/g, '\n')
+    // CRLF 可能跨两个 delta；上一片的 CR 已转成换行，不再重复计下一片的 LF。
+    const chunk = this.previousCR && delta.startsWith('\n') ? delta.slice(1) : delta
+    this.previousCR = delta.endsWith('\r')
+    this.pending += chunk.replace(/\r\n?/g, '\n')
 
     let out = ''
     for (;;) {
@@ -289,7 +299,7 @@ class StreamFilter implements DialogueFilter {
     }
 
     /* 显示层：普通未完成行先吐字；协议行/代码围栏先扣住，避免闪现。 */
-    if (this.opts.eagerPartial && !this.fence && !this.task && this.pending) {
+    if (this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag && this.pending) {
       if (!couldBeProtocolLine(this.pending) && this.pending.length > this.partialEmitted) {
         out += this.pending.slice(this.partialEmitted)
         this.partialEmitted = this.pending.length
@@ -297,7 +307,8 @@ class StreamFilter implements DialogueFilter {
     }
 
     /* 超长单行兜底：分段喂也能出字；正常行仍等到换行，保证切分一致 */
-    if (!this.opts.eagerPartial && !this.fence && !this.task && this.pending.length > this.opts.maxLineHold) {
+    if (!this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag &&
+      !couldBeProtocolLine(this.pending) && this.pending.length > this.opts.maxLineHold) {
       out += this.consumeLine(this.pending, false)
       this.pending = ''
     }
@@ -338,6 +349,32 @@ class StreamFilter implements DialogueFilter {
       this.task.lines.push(line)
       this.lineNo += 1
       return ''
+    }
+
+    if (!this.seenContent && line.trim()) {
+      this.notification = NOTIFICATION_PREFIXES.some((prefix) => line.trimStart().startsWith(prefix))
+      this.seenContent = true
+    }
+    if (this.notification) {
+      this.queued.push({ category: 'system', text: line, line: this.lineNo++, dropped: this.opts.dropProtocol })
+      return this.opts.dropProtocol ? '' : `${line}${complete ? '\n' : ''}`
+    }
+
+    if (this.systemTag || line.trimStart().startsWith(SYSTEM_TAG)) {
+      const end = line.indexOf(SYSTEM_TAG_END)
+      this.systemTag = end < 0
+      const cut = end < 0 ? line.length : end + SYSTEM_TAG_END.length
+      this.queued.push({ category: 'system', text: line.slice(0, cut), line: this.lineNo, dropped: this.opts.dropProtocol })
+      if (!this.opts.dropProtocol) {
+        this.lineNo += 1
+        return `${line}${complete ? '\n' : ''}`
+      }
+      line = line.slice(cut)
+      skip = 0
+      if (!line.trim()) {
+        this.lineNo += 1
+        return ''
+      }
     }
 
     if (FENCE_RE.test(line)) {
@@ -390,9 +427,9 @@ class StreamFilter implements DialogueFilter {
     this.task = null
     const lines = [t.opener, ...t.lines, ...(closingLine === undefined ? [] : [closingLine])]
     const content = lines.join('\n')
-    const dropped = this.opts.dropProtocol
-    this.queued.push({ category: 'artifact', text: content, line: t.startLine, dropped })
-    return dropped ? '' : `${content}\n`
+    // SMYY 的回报含 COMPLETED/PARTIAL/BLOCKED/FAILED、缺件与下一步；不能统一抹掉。
+    this.queued.push({ category: 'artifact', text: content, line: t.startLine, dropped: false })
+    return `${content}\n`
   }
 
   private take(display: string): FilterChunk {

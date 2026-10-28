@@ -106,6 +106,26 @@ const think = (id, s) => [
   { type: 'REASONING_MESSAGE_END', messageId: id },
 ]
 
+test('实时事件流隐藏协议正文，保留答案、原始块、思考过程与错误', () => {
+  const el = new El('filtered-live')
+  live.liveMount(el)
+  for (const ev of [
+    ...say('protocol', '[进度] 阶段=S1a 状态=执行中'),
+    ...think('reason', '保留可展开的思考'),
+    ...say('answer', '[进度] 阶段=S1b 状态=执行中\n结论：输入已核对'),
+    { type: 'RUN_ERROR', message: '连接失败' },
+  ]) live.liveFeedOn(el, ev)
+  settle(el)
+  live.liveRender(el) // 结算后的最终重画（浏览器由节流回调 / 页面轮询驱动）。
+  assert.match(el.innerHTML, /结论：输入已核对/)
+  assert.match(el.innerHTML, /保留可展开的思考/)
+  assert.match(el.innerHTML, /连接失败/)
+  assert.doesNotMatch(el.innerHTML, /\[进度\]|data-lvk="b0"/)
+  const blocks = live.liveBlocks(el)
+  assert.equal(blocks[0].raw, '[进度] 阶段=S1a 状态=执行中')
+  assert.equal(blocks[0].text, '[进度] 阶段=S1a 状态=执行中')
+})
+
 test('具名通道：事件落在通道宿主，不动「当前容器」', () => {
   const chat = new El('chat')     // 工作台对话区（挂在 mounted 上）
   const anim = new El('anim')     // 动画浮窗

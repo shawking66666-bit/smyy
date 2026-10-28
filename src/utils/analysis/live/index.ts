@@ -442,7 +442,10 @@ function streamPieces(s: LiveStream): Piece[] {
       return
     }
     flush()
-    if (b.kind === 'text' || b.kind === 'error') out.push({ key: `b${i}`, html: blockHTML(b) })
+    if (b.kind === 'text' || b.kind === 'error') {
+      const html = blockHTML(b)
+      if (html) out.push({ key: `b${i}`, html })
+    }
   })
 
   const tail = s.blocks[s.blocks.length - 1]

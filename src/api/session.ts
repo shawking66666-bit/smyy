@@ -78,6 +78,7 @@ export interface SessionTextMessage {
   id: string
   role: string
   createdAt?: string
+  metadata?: Record<string, unknown> | null
   content: Array<{ type: string; text?: string }>
 }
 
@@ -100,6 +101,12 @@ export interface SyncedChatMessage {
   at: number
   remoteId?: string
   local?: boolean
+  /** 本地真实输入的来源标记，远端确认后仍保留，避免被当作框架伪 user。 */
+  userAuthored?: boolean
+  /** 平台会在转录中透传 synthetic，用于识别运维补发等注入消息。 */
+  metadata?: Record<string, unknown> | null
+  /** 仅显示层赋值，平台留痕不冒充用户发言。 */
+  displayRole?: 'system'
 }
 
 /** 拉取会话完整转录（持久化，刷新/重启都不丢） */
@@ -177,6 +184,8 @@ export function mergeTranscript(
       role: item.role,
       text,
       at: Date.parse(item.createdAt ?? '') || match?.at || 0,
+      ...(item.metadata ? { metadata: item.metadata } : {}),
+      ...(item.role === 'user' && (match?.local || match?.userAuthored) ? { userAuthored: true } : {}),
     })
   }
   return [...out, ...local.filter((m) => m.local && !consumed.has(m.id))]
