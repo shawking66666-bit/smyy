@@ -70,6 +70,24 @@ export function workSessionDrop(key){
   if(runtime.workHostId===key) runtime.workHostId='';
 }
 
+/** 切换账号时撤下旧账号所有对话节点与题目上下文。 */
+export function workSessionClear(){
+  Object.keys(runtime.workHosts).forEach(workSessionDrop);
+  runtime.workHostId='';
+  runtime.analysisPaperNames=[];
+  state.workTitle=''; state.workId=''; state.openWork=null;
+  var slot=$('stream-in'); if(slot) slot.innerHTML='';
+  var input=$('work-input'); if(input) input.value='';
+  railGateLoad('','');
+}
+
+/** Shell 在登录页/沙箱往返时会卸载；身份标记必须比组件活得更久。 */
+export function workSessionUseScope(key){
+  if(runtime.workScopeKey===key) return;
+  workSessionClear();
+  runtime.workScopeKey=key;
+}
+
 /** 开题：登记一条任务（由 startWork 调用） */
 export function workSessionBegin(fromDetail){
   var W=getWorkHooks(); if(!W) return;

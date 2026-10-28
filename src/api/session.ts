@@ -150,8 +150,9 @@ export function fetchSessionProgress(agentId: string, sessionId: string): Promis
 export function fetchSessionRunStatus(
   agentId: string,
   sessionId: string,
+  isCurrent?: () => boolean,
 ): Promise<{ running: boolean; pendingWork?: boolean }> {
-  return http.get(`${sessionPath(agentId, sessionId)}/run-status`)
+  return http.get(`${sessionPath(agentId, sessionId)}/run-status`, undefined, { isCurrent })
 }
 
 /**
@@ -215,8 +216,8 @@ function extBase(agentId: string, sessionId: string): string {
 }
 
 /** 读取某会话的全部扩展信息（不存在时后端返回 404） */
-export function getExtension(agentId: string, sessionId: string): Promise<SessionExtension> {
-  return http.get<SessionExtension>(extBase(agentId, sessionId))
+export function getExtension(agentId: string, sessionId: string, isCurrent?: () => boolean): Promise<SessionExtension> {
+  return http.get<SessionExtension>(extBase(agentId, sessionId), undefined, { isCurrent })
 }
 
 /** 批量写入扩展条目（已存在的 key 覆盖，不存在的 key 新增） */
@@ -224,8 +225,9 @@ export function upsertExtensionEntries(
   agentId: string,
   sessionId: string,
   entries: ExtensionEntry[],
+  isCurrent?: () => boolean,
 ): Promise<SessionExtension> {
-  return http.put<SessionExtension>(extBase(agentId, sessionId), { entries })
+  return http.put<SessionExtension>(extBase(agentId, sessionId), { entries }, { isCurrent })
 }
 
 /** 写入单个扩展条目 */

@@ -24,6 +24,8 @@ import {
   hasAgentSession,
   isAccessTokenExpired,
   refreshAccessToken,
+  clearAgentTokens,
+  notifyAuthIdentityChanged,
 } from '@/api/http'
 
 export interface TokenResponse {
@@ -108,10 +110,15 @@ export const authApi = {
       { username, password },
       { skipAuth: true, timeoutMs: 10000 },
     )
+    // 新账号认证成功后先撤下旧智能体身份，不能沿用上一账号的 agent_user_id。
+    clearAgentTokens()
     persist(tokens)
 
     // 逃生舱：显式关掉双通道时，业务 token 就是全部
-    if (!DUAL_TOKEN) return tokens
+    if (!DUAL_TOKEN) {
+      notifyAuthIdentityChanged()
+      return tokens
+    }
 
     let agentUserId = ''
     try {
@@ -123,8 +130,10 @@ export const authApi = {
        * 这不是降级兜底：同源时业务签的那份，智能体本来就认。
        */
       saveTokens(tokens.accessToken, tokens.refreshToken, 'agent')
+      localStorage.setItem(AGENT_USER_ID_KEY, tokens.userId)
       console.warn('[auth] 智能体侧独立登录不可用，已复用业务 token：', e)
     }
+    notifyAuthIdentityChanged()
     return { ...tokens, userId: agentUserId || tokens.userId }
   },
 
@@ -153,6 +162,7 @@ export const authApi = {
       { skipAuth: true, timeoutMs: 10000 },
     )
     persist(tokens)
+    notifyAuthIdentityChanged()
     return tokens
   },
 

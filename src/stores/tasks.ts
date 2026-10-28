@@ -1,43 +1,21 @@
 /**
- * 工作台任务仓
- *
- * 解决两件事：
- *   ① 「聊着聊着跳回首页」—— 工作台的状态（`state.workTitle` / `state.detailId` /
- *      对话区 DOM）以前**只在内存里**，一次刷新或一次 Vite 热更新重载就全没了。
- *      重载后 `applyRoute('#/work')` 调 `go('work')`，而 `go()` 第一行就是
- *      `if(!state.workTitle) { toast(...); return }` —— 于是视图停在首页，
- *      地址栏却还挂着 `#/work`。这里把会话落盘，重载后能原位贴回去。
- *   ② 「首页常驻工作台入口 + 多任务」—— 每条任务各自记题面、题号、阶段、对话快照，
- *      首页那条常驻入口据此列出任务、一键返回。
- *
- * 为什么是 localStorage 而不是 Pinia：
- *   跨刷新要活着，只有落盘一条路；而这条数据同时被「页面外壳（Vue）」与
- *   「core.ts 的桥接层（非 Vue 上下文）」读，放在一个纯模块里最省事 ——
- *   core 侧通过 `legacy/prototype/hooks.ts` 的注册表拿到它，不直接 import。
- *
- * 2026-10-12 起：**任务的正文（对话 / 右栏 / 步骤 / 标题 / 暂停标记）存到 smyy 库**
- * （后端会话扩展，见 `api/workbenchStore.ts`），localStorage 降级为
- * 「任务索引 + 离线缓存」。理由：只存本地的话，换浏览器 / 清站点数据 / 换机器，
- * 聊了半天的任务就没了；而后端本来就按会话存着这条对话的产物与事件流。
- *   写入节拍：改动先攒进 `dirty` 集合，由页面外壳按较慢的节拍（10 秒）
- *   调 `flushRemote()` 推一次 —— 对话快照有几十 KB，跟着 1.5 秒的对账节拍推
- *   会把后端当成写盘缓存用，没必要。
- *   读取时机：外壳挂载时 `hydrateTasks()` 拉一次，**后端更新才覆盖本地**
- *   （本地刚写、还没推上去的改动不能被旧数据盖掉）。
- *   注意：**任务索引本身仍在 localStorage**（后端只有会话级键值，没有用户级），
- *   所以「另一台机器上要看见任务列表」还需要后端加一个用户级接口 —— 见 docs。
- *
- * 容量口径：单条任务的对话快照截到 `MAX_STREAM`，任务数上限 `MAX_TASKS`，
- * 超了按「最久没动」淘汰。localStorage 写失败（配额/隐私模式）不影响页面，
- * 只是退化成「内存内有效」。
+ * 工作台任务仓：taskId 是工作身份，caseId 是题目，threadId 是平台会话。
+ * 本地索引按平台 / agent / 智能体账号分区；旧共享缓存原样保留待迁移。
+ * 查看选择与执行状态分别管理；刷新后的执行状态须重新核实。
+ * 本轮仍沿用 localStorage 与远端 v1 会话扩展；结构化持久化在第二步实现。
  */
 
-import { ref } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { readWorkbench, writeWorkbench, MAX_REMOTE_RAIL, MAX_REMOTE_STREAM, WORKBENCH_VERSION, type WorkbenchSnapshot } from '@/api/workbenchStore'
+import { fetchSessionRunStatus } from '@/api/session'
+import { refreshTaskScope, taskScope, type TaskScope } from '@/stores/taskScope'
+import { createUuid } from '@/utils/uuid'
 
 export interface WorkTask {
-  /** 任务 id（本地生成，形如 t20261008-171203-abcd） */
+  /** 任务 id（本地 UUID，不由题面派生） */
   id: string
+  /** 平台、智能体和账号归属；远端 v1 快照不能改写。 */
+  scope: TaskScope
   /** 题面全文（恢复 state.workTitle 用；界面上一律用 shortTitle 显示） */
   title: string
   /** 内置题号（'p3' 之类）；用户自己输入的题目为空串 */
@@ -78,9 +56,7 @@ export interface WorkTask {
   /**
    * 这条任务在平台后端那边的**会话 id**（形如 main-xxxxxxxx-…）。
    *
-   * 由页面外壳按「题号/题面」向分析通道问出来（`threadIdForTask`），并由分析通道
-   * 在真正落地时回写（`setThreadLandedSink`）—— 会话映射的 owner 是 analysis/flow，
-   * 两边各写一份必然分叉。
+   * 运行通路通过任务 ID 读写本字段；异步落地回调携带账号代次与任务 ID。
    * 空串 = 这条任务还没跑过真实 run（后端没有它的会话），暂停/删除就只能改本地。
    */
   threadId: string
@@ -104,20 +80,69 @@ const MAX_STREAM = 180_000
 export const tasks = ref<WorkTask[]>([])
 /** 前台任务 id；空串 = 还没有任何任务 */
 export const currentId = ref('')
+/** 查看与执行分别管理；保留 currentId 兼容 legacy hooks。 */
+export const viewedTaskId = currentId
 
-let loaded = false
+export type TaskExecutionStatus = 'unknown' | 'idle' | 'running' | 'waiting' | 'stopping' | 'stopped'
+export interface TaskExecution {
+  status: TaskExecutionStatus
+  threadId: string
+  checkedAt: number
+}
+export interface TaskHandle { taskId: string; scopeKey: string; generation: number }
+export const taskExecutions = shallowRef<Record<string, TaskExecution>>({})
+export const runningTaskIds = computed(() => tasks.value.filter((t) =>
+  ['running', 'waiting', 'stopping'].includes(taskExecutions.value[t.id]?.status)).map((t) => t.id))
+export const runningTaskId = computed(() => runningTaskIds.value.length === 1 ? runningTaskIds.value[0] : '')
+
+let loadedKey: string | null | undefined
+let generation = 0
+const executionRevisions = new Map<string, number>()
+
+export function captureTask(id: string): TaskHandle | null {
+  const t = getTask(id)
+  return t ? { taskId: t.id, scopeKey: t.scope.key, generation } : null
+}
+
+export function isTaskHandleCurrent(handle: TaskHandle): boolean {
+  refreshTaskScope()
+  return handle.generation === generation && handle.scopeKey === taskScope.value?.key &&
+    tasks.value.some((t) => t.id === handle.taskId)
+}
+
+/** 请求前固定账号与任务，返回时还必须匹配同一代身份和会话。 */
+export async function refreshTaskExecution(id: string): Promise<void> {
+  const handle = captureTask(id)
+  const t = getTask(id)
+  if (!handle || !t?.threadId) return
+  const threadId = t.threadId
+  const revision = (executionRevisions.get(id) || 0) + 1
+  executionRevisions.set(id, revision)
+  const isCurrent = (): boolean => isTaskHandleCurrent(handle) && getTask(id)?.threadId === threadId &&
+    executionRevisions.get(id) === revision
+  try {
+    const result = await fetchSessionRunStatus(t.scope.agentId, threadId, isCurrent)
+    if (!isCurrent()) return
+    setTaskExecution(handle, result.running || result.pendingWork ? 'running' : 'idle', threadId)
+  } catch {
+    if (isCurrent()) {
+      setTaskExecution(handle, 'unknown', threadId)
+    }
+  }
+}
+
+export function setTaskExecution(handle: TaskHandle, status: TaskExecutionStatus, threadId = ''): void {
+  if (!isTaskHandleCurrent(handle)) return
+  executionRevisions.set(handle.taskId, (executionRevisions.get(handle.taskId) || 0) + 1)
+  taskExecutions.value = { ...taskExecutions.value,
+    [handle.taskId]: { status, threadId: threadId || getTask(handle.taskId)?.threadId || '', checkedAt: Date.now() } }
+}
 
 /* ── id / 时间 ───────────────────────────────────────────────────────────── */
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
-function newId(): string {
-  const d = new Date()
-  const stamp =
-    `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}` +
-    `-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-  return `t${stamp}-${Math.random().toString(36).slice(2, 6)}`
-}
+function newId(): string { return `t-${createUuid()}` }
 
 /** 「刚刚 / 12 分钟前 / 昨天 18:20」—— 任务列表用 */
 export function relTime(ts: number): string {
@@ -130,10 +155,9 @@ export function relTime(ts: number): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-/** 「进行中」的判据：最近两分钟还有人往里写东西 */
-export const LIVE_WINDOW_MS = 2 * 60 * 1000
-export function isLive(t: WorkTask, now = Date.now()): boolean {
-  return now - t.updatedAt < LIVE_WINDOW_MS
+/** 对话更新只影响排序；执行状态来自运行通路或后端核实。 */
+export function isLive(t: WorkTask, _now = Date.now()): boolean {
+  return runningTaskIds.value.includes(t.id)
 }
 
 /** 列表里显示的短题面（原型的 state.workTitle 用的是 46 字截断，这里跟它一致） */
@@ -153,15 +177,19 @@ function safeStorage(): Storage | null {
   }
 }
 
-function coerce(v: unknown): WorkTask | null {
+function coerce(v: unknown, scope: TaskScope): WorkTask | null {
   if (!v || typeof v !== 'object') return null
   const o = v as Record<string, unknown>
   const id = typeof o.id === 'string' ? o.id : ''
   const title = typeof o.title === 'string' ? o.title : ''
   if (!id || !title) return null
+  const owner = o.scope as TaskScope | undefined
+  if (owner?.key !== scope.key || owner.userId !== scope.userId ||
+      owner.platformId !== scope.platformId || owner.agentId !== scope.agentId) return null
   const at = typeof o.updatedAt === 'number' ? o.updatedAt : Date.now()
   return {
     id,
+    scope: { ...scope },
     title,
     protoId: typeof o.protoId === 'string' ? o.protoId : '',
     fromDetail: o.fromDetail === true,
@@ -182,22 +210,34 @@ function coerce(v: unknown): WorkTask | null {
   }
 }
 
-/** 第一次用到时读盘。重复调用只生效一次 */
+/** 首次使用或账号空间变化时读盘，同一空间的重复调用不重载 */
 export function loadTasks(): void {
-  if (loaded) return
-  loaded = true
+  refreshTaskScope()
+  const scope = taskScope.value
+  if (loadedKey === (scope?.key ?? null)) return
+  loadedKey = scope?.key ?? null
+  generation += 1
+  tasks.value = []
+  currentId.value = ''
+  taskExecutions.value = {}
+  executionRevisions.clear()
+  dirty.clear()
+  if (!scope) return
   const ls = safeStorage()
   if (!ls) return
   try {
-    const raw = ls.getItem(KEY)
+    // 共享旧键没有归属证据，留给第二步迁移；绝不自动认领。
+    const raw = ls.getItem(`${KEY}.${scope.key}`)
     if (!raw) return
     const parsed = JSON.parse(raw) as { currentId?: unknown; items?: unknown }
     const items = Array.isArray(parsed.items) ? parsed.items : []
-    const list = items.map(coerce).filter((t): t is WorkTask => !!t)
+    const list = items.map((item) => coerce(item, scope)).filter((t): t is WorkTask => !!t)
     list.sort((a, b) => b.updatedAt - a.updatedAt)
     tasks.value = list.slice(0, MAX_TASKS)
     currentId.value = typeof parsed.currentId === 'string' ? parsed.currentId : ''
-    if (!list.some((t) => t.id === currentId.value)) currentId.value = list[0]?.id ?? ''
+    if (!tasks.value.some((t) => t.id === currentId.value)) currentId.value = tasks.value[0]?.id ?? ''
+    taskExecutions.value = Object.fromEntries(tasks.value.map((t) => [t.id,
+      { status: t.threadId ? 'unknown' : 'idle', threadId: t.threadId, checkedAt: 0 }]))
   } catch {
     /* 盘上的数据坏了就当没有 —— 不要把整页拖垮 */
   }
@@ -206,10 +246,13 @@ export function loadTasks(): void {
 let writeWarned = false
 
 function persist(): void {
+  refreshTaskScope()
+  const scope = taskScope.value
+  if (!scope || loadedKey !== scope.key) return
   const ls = safeStorage()
   if (!ls) return
   try {
-    ls.setItem(KEY, JSON.stringify({ currentId: currentId.value, items: tasks.value }))
+    ls.setItem(`${KEY}.${scope.key}`, JSON.stringify({ v: 2, currentId: currentId.value, items: tasks.value }))
   } catch {
     /* 配额满 / 隐私模式：退化成内存内有效，只提醒一次 */
     if (!writeWarned) {
@@ -263,24 +306,29 @@ let flushWarned = false
  * 推失败的那条留在 dirty 里，下一轮自然再试。
  */
 export async function flushRemote(): Promise<void> {
+  loadTasks()
   if (flushing || !dirty.size) return
   flushing = true
   try {
     for (const id of [...dirty]) {
+      const handle = captureTask(id)
       const t = getTask(id)
-      if (!t || !t.threadId) {
+      if (!handle || !t || !t.threadId) {
         dirty.delete(id)
         continue
       }
       dirty.delete(id)
+      const threadId = t.threadId
       try {
-        await writeWorkbench(t.threadId, snapshotOf(t))
+        await writeWorkbench(threadId, snapshotOf(t), () => isTaskHandleCurrent(handle))
       } catch {
+        if (isTaskHandleCurrent(handle) && getTask(id)?.threadId === threadId) dirty.add(id)
         if (!flushWarned) {
           flushWarned = true
           console.warn('[workbench] 任务没能推到后端（网络或权限），本地那份照常用')
         }
       }
+      if (!isTaskHandleCurrent(handle)) break
     }
   } finally {
     flushing = false
@@ -316,8 +364,11 @@ export async function hydrateTasks(): Promise<boolean> {
   let changed = false
   await Promise.all(
     targets.map(async (t) => {
-      const snap = await readWorkbench(t.threadId)
-      if (!snap || snap.updatedAt <= t.updatedAt) return
+      const handle = captureTask(t.id)
+      const threadId = t.threadId
+      const snap = await readWorkbench(t.threadId, () => !!handle && isTaskHandleCurrent(handle))
+      if (!handle || !isTaskHandleCurrent(handle) || getTask(t.id)?.threadId !== threadId ||
+          !snap || snap.updatedAt <= t.updatedAt) return
       applyRemote(t, snap)
       changed = true
     }),
@@ -332,11 +383,25 @@ export async function hydrateTasks(): Promise<boolean> {
 /* ── 增删改查 ────────────────────────────────────────────────────────────── */
 
 export function getTask(id: string): WorkTask | null {
+  loadTasks()
   return tasks.value.find((t) => t.id === id) ?? null
 }
 
 export function currentTask(): WorkTask | null {
+  loadTasks()
   return getTask(currentId.value) ?? tasks.value[0] ?? null
+}
+
+/** 题目仅用于校验；同题多任务必须优先采用明确的任务 ID。 */
+export function taskForCase(caseId: string, taskId?: string): WorkTask | null {
+  if (taskId) {
+    const t = getTask(taskId)
+    return t?.caseId === caseId ? t : null
+  }
+  const selected = currentTask()
+  if (selected?.caseId === caseId) return selected
+  const matches = tasks.value.filter((t) => t.caseId === caseId)
+  return matches.length === 1 ? matches[0] : null
 }
 
 /** 开一道新题：登记一条任务并置为前台。返回这条任务 */
@@ -347,9 +412,11 @@ export function beginTask(init: {
   paperNames?: string[]
 }): WorkTask {
   loadTasks()
+  if (!taskScope.value) throw new Error('请先登录，再创建工作台任务')
   const now = Date.now()
   const t: WorkTask = {
     id: newId(),
+    scope: { ...taskScope.value },
     title: (init.title || '新题目').slice(0, 4000),
     protoId: init.protoId || '',
     fromDetail: !!init.fromDetail,
@@ -366,6 +433,7 @@ export function beginTask(init: {
   }
   tasks.value = [t, ...tasks.value]
   currentId.value = t.id
+  taskExecutions.value = { ...taskExecutions.value, [t.id]: { status: 'idle', threadId: '', checkedAt: 0 } }
   /* 超上限就淘汰最久没动的（当前这条永远留着） */
   if (tasks.value.length > MAX_TASKS) {
     const keep = tasks.value.slice(0, MAX_TASKS)
@@ -380,11 +448,12 @@ export function beginTask(init: {
 }
 
 /** 改了某条任务（阶段 / 快照 / 标题）；只有真变了才写盘 */
-export function patchTask(id: string, patch: Partial<Omit<WorkTask, 'id'>>): void {
+export function patchTask(id: string, patch: Partial<Omit<WorkTask, 'id' | 'scope' | 'threadId'>>): void {
   const t = getTask(id)
   if (!t) return
   let changed = false
   for (const [k, v] of Object.entries(patch) as Array<[keyof WorkTask, never]>) {
+    if (k === 'id' || k === 'scope' || k === 'threadId') continue
     if (t[k] !== v) {
       ;(t as unknown as Record<string, unknown>)[k] = v
       changed = true
@@ -452,20 +521,21 @@ export function saveRail(id: string, html: string): void {
   touch(t)
 }
 
-/**
- * 记下这条任务在后端的会话 id。
- *
- * 只在拿到非空值时写，且**不刷新 updatedAt 以外的东西**：会话 id 是审计信息，
- * 不该把任务顶到列表最前面（所以这里不走 patchTask 的 resort 语义差异也不重要，
- * 直接复用 patchTask 即可 —— 它只在真有变化时才写盘）。
- *
- * 2026-10-12 起它还有第二个作用：**拿到会话 id 之后，这条任务的正文就能落后端了**
- * （patchTask → touch → dirty → flushRemote）。在此之前后端还没有这条会话，
- * 推过去也没有落点。
- */
-export function setTaskThread(id: string, threadId: string): void {
-  if (!threadId) return
-  patchTask(id, { threadId })
+/** 绑定独立平台会话；异步回写须带捕获的任务身份，禁止两条任务共用会话。 */
+export function setTaskThread(id: string, threadId: string, handle?: TaskHandle): boolean {
+  if (handle && (!isTaskHandleCurrent(handle) || handle.taskId !== id)) return false
+  const t = getTask(id)
+  if (!t || !threadId) return false
+  if (tasks.value.some((other) => other.id !== id && other.threadId === threadId)) return false
+  if (t.threadId === threadId) return true
+  t.threadId = threadId
+  const identity = captureTask(id)
+  const previous = taskExecutions.value[id]?.status
+  if (identity) setTaskExecution(identity,
+    previous === 'running' || previous === 'waiting' ? previous : 'unknown', threadId)
+  persist()
+  touch(t)
+  return true
 }
 
 /**
@@ -485,10 +555,14 @@ export function setPaused(id: string, paused: boolean): void {
 }
 
 export function removeTask(id: string): void {
+  loadTasks()
   const before = tasks.value.length
   tasks.value = tasks.value.filter((t) => t.id !== id)
   if (tasks.value.length === before) return
   if (currentId.value === id) currentId.value = tasks.value[0]?.id ?? ''
+  const { [id]: _removed, ...rest } = taskExecutions.value
+  taskExecutions.value = rest
+  dirty.delete(id)
   persist()
 }
 
@@ -505,9 +579,11 @@ export function ensureLoaded(): void {
 }
 
 export function taskCount(): number {
+  loadTasks()
   return tasks.value.length
 }
 
 /* 模块被引入即读盘：首页那条常驻入口与「刷新落到 #/work」的兜底，
    都要在组件渲染之前就拿到数据。 */
+watch(taskScope, () => loadTasks(), { flush: 'sync' })
 loadTasks()

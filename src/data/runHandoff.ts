@@ -19,6 +19,8 @@
  *    普通沙箱」，不影响沙箱本身可用。
  */
 
+import { refreshTaskScope, taskScope } from '@/stores/taskScope'
+
 const REQ_KEY = 'smyy.sandbox_handoff_request'
 const RCP_KEY = 'smyy.sandbox_handoff_receipt'
 
@@ -93,7 +95,9 @@ export interface HandoffReceipt {
 
 function readJson<T>(key: string): T | null {
   try {
-    const raw = sessionStorage.getItem(key)
+    refreshTaskScope()
+    if (!taskScope.value) return null
+    const raw = sessionStorage.getItem(`${key}.${taskScope.value.key}`)
     if (!raw) return null
     return JSON.parse(raw) as T
   } catch {
@@ -104,8 +108,11 @@ function readJson<T>(key: string): T | null {
 
 function writeJson(key: string, val: unknown | null): void {
   try {
-    if (val === null) sessionStorage.removeItem(key)
-    else sessionStorage.setItem(key, JSON.stringify(val))
+    refreshTaskScope()
+    if (!taskScope.value) return
+    const scoped = `${key}.${taskScope.value.key}`
+    if (val === null) sessionStorage.removeItem(scoped)
+    else sessionStorage.setItem(scoped, JSON.stringify(val))
   } catch {
     // 隐私模式 / 存储配额满：本次往返拿不到东西，但页面照常用
   }
@@ -156,16 +163,21 @@ export function takeReceipt(): HandoffReceipt | null {
 
 /* ── 对话快照（只活在内存里，见文件头说明） ─────────────────────────── */
 
-let streamSnapshot: string | null = null
+const streamSnapshots = new Map<string, { taskId: string; html: string }>()
 
 /** 离开对话去沙箱前，把对话区存一份 */
-export function saveStreamSnapshot(html: string): void {
-  streamSnapshot = html
+export function saveStreamSnapshot(html: string, taskId = ''): void {
+  refreshTaskScope()
+  if (taskScope.value) streamSnapshots.set(taskScope.value.key, { taskId, html })
 }
 
 /** 回到对话时取回；取走即清，避免下次进 #/work 又贴一遍旧内容 */
-export function takeStreamSnapshot(): string | null {
-  const s = streamSnapshot
-  streamSnapshot = null
-  return s
+export function takeStreamSnapshot(taskId = ''): string | null {
+  refreshTaskScope()
+  const key = taskScope.value?.key
+  if (!key) return null
+  const snapshot = streamSnapshots.get(key)
+  if (!snapshot || snapshot.taskId !== taskId) return null
+  streamSnapshots.delete(key)
+  return snapshot.html
 }

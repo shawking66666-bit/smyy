@@ -32,9 +32,9 @@ export interface InterruptResult {
  * `interrupted=false`（旧后端为 `stopped=false`）不是失败：说明这一刻没有 run 在跑（可能刚结束、或在等 HITL 表单），
  * 调用方照常打「已暂停」标记即可 —— 用户看到的是「这个任务停住了」，语义一致。
  */
-export async function interruptSession(sessionId: string): Promise<boolean> {
+export async function interruptSession(sessionId: string, isCurrent?: () => boolean): Promise<boolean> {
   if (!sessionId) return false
-  const r = await http.post<InterruptResult>(`${base(sessionId)}/interrupt`)
+  const r = await http.post<InterruptResult>(`${base(sessionId)}/interrupt`, undefined, { isCurrent })
   return Boolean(r?.interrupted ?? r?.stopped)
 }
 
@@ -43,7 +43,7 @@ export async function interruptSession(sessionId: string): Promise<boolean> {
  *
  * 这是「删除任务」的语义。调用方要先让用户确认。
  */
-export async function clearSession(sessionId: string): Promise<void> {
+export async function clearSession(sessionId: string, isCurrent?: () => boolean): Promise<void> {
   if (!sessionId) return
-  await http.post<void>(`${base(sessionId)}/clear`)
+  await http.post<void>(`${base(sessionId)}/clear`, undefined, { isCurrent })
 }
