@@ -2146,9 +2146,18 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   scopeSignal.addEventListener('abort', stopOnScopeChange, { once: true })
   if (scopeSignal.aborted) ctl.abort()
 
+  let receiptTimer: number | undefined
+  let receiptTimedOut = false
+  const clearReceiptTimer = (): void => {
+    window.clearTimeout(receiptTimer)
+    receiptTimer = undefined
+  }
+
   /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
   const handle = (ev: AguiEvent): void => {
     if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
+    clearReceiptTimer()
+    askWaitNote = ev.type === 'RUN_STARTED' ? '请求已受理，正在等待智能体输出' : ''
     const failure = runEventError(ev)
     if (failure && isUnresolvedInterruptsError(failure)) {
       streamError ||= failure
@@ -2186,15 +2195,22 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
         runId,
         messages: [userMessage(`u-${runId}`, buildAskPrompt(ref, question))],
       }
+      receiptTimedOut = false
+      askWaitNote = '正在提交这句话，等待后端确认受理'
       /* 竞态兜底：探到「空闲」与真正发出之间，后台可能又起了一轮（wakeup 的空闲窗口
          很短）。撞 409 不算失败 —— 退避重试，别让它变成一句「发不出去」。 */
       let res: Response | null = null
       for (let attempt = 1; ; attempt += 1) {
         try {
+          receiptTimer = window.setTimeout(() => {
+            receiptTimedOut = true
+            ctl.abort()
+          }, RECEIPT_TIMEOUT_MS)
           res = await runAgui(AGENT_ID, body, ctl.signal)
           break
         } catch (e) {
           if (!isSessionBusyError(e) || attempt >= ASK_RETRY_MAX) throw e
+          clearReceiptTimer()
           askWaitNote = `上一步刚好又起了一轮，这条正在重试（第 ${attempt} 次）`
           await sleep(ASK_RETRY_MS)
         }
@@ -2335,7 +2351,9 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   } catch (e) {
     if (scopeSignal.aborted) return { ok: false, text: '', note: '账号已切换' }
     liveClose(liveBox)
-    const raw = e instanceof Error ? e.message : '调用失败'
+    const raw = receiptTimedOut
+      ? `后端在 ${RECEIPT_TIMEOUT_MS / 1000} 秒内没有确认受理，本次已停止等待。请求可能已到达后台，请先核对会话状态再决定是否重发。`
+      : e instanceof Error ? e.message : '调用失败'
     /* 网络 / 网关中断：同样先跟随再判失败 */
     if (isTransportFailure(raw) && !ctl.signal.aborted && !state.skipped) {
       state.harvesting = true
@@ -2363,6 +2381,8 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     agentFailed('chat', note)
     return { ok: false, text: out, note }
   } finally {
+    clearReceiptTimer()
+    askWaitNote = ''
     if (taskHandle && isTaskHandleCurrent(taskHandle)) void refreshTaskExecution(taskHandle.taskId)
     scopeSignal.removeEventListener('abort', stopOnScopeChange)
     /* 半路抛错 / 被取消时槽位可能还挂着 —— 放掉它，别让页面停留在「等你填表」 */

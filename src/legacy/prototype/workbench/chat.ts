@@ -212,7 +212,7 @@ export function intentAsk(v){
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+
     '<div class="an-head"><h4>智能体正在处理</h4>'+
-    '<p class="src-note">这一句已经发给它了 —— 它可能直接回答，也可能反过来问你。</p>'+
+    '<p class="src-note">正在发送这句话，受理情况和回复会显示在这里</p>'+
     /* 排队行：后端忙时这一句会先排队（同一会话只允许一个活跃 run），
        用户必须看得见它在等什么 —— 否则「输入框吞了消息」和「发不出去」体感一样。
        文案由 analysis 模块给（`askWaitNote`），这里只负责显示/隐藏。 */

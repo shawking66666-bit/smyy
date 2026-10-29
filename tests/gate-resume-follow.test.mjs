@@ -20,10 +20,13 @@ globalThis.window = {
   addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
 }
 let env
-globalThis.fetch = async (input) => {
+globalThis.fetch = async (input, options) => {
   const url = new URL(String(input), window.location.origin)
   if (url.pathname.startsWith('/agui/run/')) {
     env.runs++
+    env.runBody = JSON.parse(options.body)
+    if (env.runTransport) return env.runTransport(options.signal)
+    if (env.events) return new Response(env.events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
     return new Response('data: ' + JSON.stringify({ type: 'RUN_ERROR', message: 'Thread has unresolved interrupts; RunAgentInput.resume must address all of them' }) + '\n\n')
   }
   if (url.pathname.endsWith('/interrupts')) return Response.json(env.interrupts ?? [])
@@ -47,6 +50,8 @@ globalThis.fetch = async (input) => {
 const out = await build({
   stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession } from '@/stores/analysis';
     export { refreshTaskScope } from '@/stores/taskScope';
+    export { beginTask, setTaskCase, setTaskThread, removeTask, restoreDemoTask, currentTask } from '@/stores/tasks';
+    export { saveDemoBackup, demoBackup } from '@/stores/demoBackup';
     export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
@@ -83,13 +88,74 @@ test('闸门续跑正常结束不强制要求新产物，也不伪造分析完�
   }
 })
 
-const ask = async () => {
+const login = () => {
   const token = `header.${Buffer.from(JSON.stringify({ userId: 'gate-test', exp: 4000000000 })).toString('base64url')}.signature`
   localStorage.setItem('access_token', token)
   localStorage.setItem('agent_access_token', token)
   M.refreshTaskScope()
+}
+const ask = async () => {
+  login()
   return M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '下一题分析')
 }
+
+test('真实存档保存并恢复后，追问仍发送到原会话且能接收新回复', async () => {
+  setup({ events: [
+    { type: 'RUN_STARTED', runId: 'new-run' },
+    { type: 'TEXT_MESSAGE_CONTENT', delta: '继续原来的论文任务' },
+    { type: 'RUN_FINISHED', outcome: { type: 'success' } },
+  ] })
+  login()
+  const original = M.beginTask({ title: '存档题目', protoId: '', fromDetail: false, paperNames: ['E题.pdf'] })
+  M.setTaskCase(original.id, 'case')
+  M.setTaskThread(original.id, 'archived-session')
+  M.saveDemoBackup({ taskId: original.id, stream: '<p>旧对话</p>', rail: '', step: 6, draft: '' })
+  const snapshot = M.demoBackup.value.task
+  M.removeTask(original.id)
+  M.restoreDemoTask(snapshot)
+  const result = await ask()
+  assert.equal(result.ok, true)
+  assert.equal(result.text, '继续原来的论文任务')
+  assert.equal(env.runs, 1)
+  assert.equal(env.runBody.threadId, 'archived-session')
+  assert.equal(M.currentTask().threadId, 'archived-session')
+  M.removeTask(original.id)
+})
+
+test('后端不返回 HTTP 响应时停止等待，说明受理未知而不自动重发', async () => {
+  setup({ runTransport: signal => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+  }) })
+  const result = await ask()
+  assert.equal(result.ok, false)
+  assert.match(result.note, /没有确认受理/)
+  assert.match(result.note, /请求可能已到达后台/)
+  assert.equal(env.runs, 1)
+})
+
+test('已建立 HTTP 流但没有任何运行事件时，也不能一直转圈', async () => {
+  setup({ runTransport: () => new Response(new ReadableStream()) })
+  const result = await ask()
+  assert.equal(result.ok, false)
+  assert.match(result.note, /没有确认受理/)
+  assert.equal(env.runs, 1)
+})
+
+test('收到受理事件后解除时限，保留之后才到达的回复', async () => {
+  const encoder = new TextEncoder()
+  const encode = event => encoder.encode('data: ' + JSON.stringify(event) + '\n\n')
+  setup({ runTransport: () => new Response(new ReadableStream({ start(controller) {
+    controller.enqueue(encode({ type: 'RUN_STARTED', runId: 'long-run' }))
+    setTimeout(() => {
+      controller.enqueue(encode({ type: 'TEXT_MESSAGE_CONTENT', delta: '后台稍后返回的结果' }))
+      controller.enqueue(encode({ type: 'RUN_FINISHED', outcome: { type: 'success' } }))
+      controller.close()
+    }, 15)
+  } })) })
+  const result = await ask()
+  assert.equal(result.ok, true)
+  assert.equal(result.text, '后台稍后返回的结果')
+})
 
 test('发送前发现远程未决中断时，不发新 run、不自动取消中断', async () => {
   setup({ interrupts: [{ interruptId: 'reply:pending' }] })
