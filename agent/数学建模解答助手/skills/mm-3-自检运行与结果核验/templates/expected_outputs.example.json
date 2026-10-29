@@ -1,0 +1,60 @@
+{
+  "_说明": "复制到 code/expected_outputs.json 后替换。数值字段必须有 unit 与 aggregation；日度输出必须有 date_coverage；比率判据必须给 basis.n_items。",
+  "case_id": "YYYYMMDD_X_xxxxxx",
+  "code_revision": "v1.0",
+  "outputs": [
+    {
+      "path": "results/q04_daily_plan.csv",
+      "question_id": "q04",
+      "kind": "csv",
+      "time_basis": "daily",
+      "population": "2026-09-11~09-17 全部投放单元",
+      "fields": [
+        {"name": "日期", "unit": "date", "aggregation": "level"},
+        {"name": "竞价", "unit": "元/次", "aggregation": "weighted_mean", "estimator": "mc_mean"},
+        {"name": "点击量", "unit": "次", "aggregation": "sum", "estimator": "mc_mean"},
+        {"name": "注册量", "unit": "人", "aggregation": "sum", "estimator": "mc_mean"}
+      ],
+      "checks": [
+        {"type": "date_coverage", "col": "日期", "start": "2026-09-11", "end": "2026-09-17",
+         "allow_missing": [], "forbid_extra": true},
+        {"type": "rows_per_key", "col": "日期", "value": 12},
+        {"type": "range", "col": "点击量", "min": 0, "max": 1000000},
+        {"type": "range", "col": "竞价", "min": 0.01, "max": 20}
+      ]
+    },
+    {
+      "path": "results/q04_backtest.json",
+      "question_id": "q04",
+      "kind": "json",
+      "fields": [
+        {"name": "coverage", "unit": "1", "aggregation": "ratio"},
+        {"name": "n_items", "unit": "1", "aggregation": "count"}
+      ],
+      "checks": [
+        {"type": "json_path", "path": "n_items", "equals": 2},
+        {"type": "json_path", "path": "coverage", "min": 0.5, "max": 1.0}
+      ],
+      "basis": {"n_items": 2}
+    },
+    {
+      "path": "results/result4.xlsx",
+      "question_id": "q04",
+      "kind": "xlsx",
+      "template": "附件2：result4 模板.xlsx",
+      "fields": [
+        {"name": "日期", "unit": "date", "aggregation": "level"},
+        {"name": "关键词", "unit": "1", "aggregation": "level"},
+        {"name": "投入金额", "unit": "元", "aggregation": "sum"},
+        {"name": "注册量", "unit": "人", "aggregation": "sum", "estimator": "mc_mean"}
+      ],
+      "checks": [
+        {"type": "header_equals", "value": ["日期", "方案ID", "推广单元", "关键词",
+                                            "投入金额", "上方位展现量", "点击量", "浏览量", "注册量"]},
+        {"type": "date_coverage", "col": "日期", "start": "2026-09-11", "end": "2026-09-17"},
+        {"type": "placeholder_free", "col": "关键词"},
+        {"type": "sum_range", "col": "投入金额", "min": 0, "max": 40000}
+      ]
+    }
+  ]
+}

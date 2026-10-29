@@ -37,6 +37,11 @@ description: 从题目机制和任务目标推导候选模型与算法，从本 
 
 - `method_id`：方法库唯一标识（如 `M-OPT-001`）；库外路线填 `null（库外）`。
 - `selection_summary`：按 `调用协议.md` §1.2 格式的精简版——`primary_method_id`、`backup_method_ids`、`problem_fit`、`data_fit`、`validation_plan`、`key_assumptions`、`known_risks`、`reason_for_selection`、`disqualifying_conditions`（评分为 0~1，`problem_fit` 与 `data_fit` 是硬门槛优先项）。
+- `algorithm_spec`（2026-10-29 加）：`{declared_method, epsilon_grid?, pareto_required?, dominance_check?, truncation_check?, solver, fallback}`。声称 ε-约束必须给 ε 网格；若是贪心就写 `declared_method: greedy`，不得写成 ε-约束。Pareto 必须要求支配性检查与截断检查。
+- `estimator_spec`：每个随机输出指标的估计口径（`deterministic` / `mc_mean` / `mc_quantile`），以及是否存在多口径对账需求。
+- `parameter_strategy`：关键参数的估计层级（global/unit/keyword/day）、单元间离散度与收缩方法；极差 > 3 倍不得默认全局。
+- `test_design`：每个统计检验的 `statistic/grouping_variable/statistic_uses_grouping/population`；统计量不得含分组变量。
+- `metric_spec`：每个指标的 `source_granularity/time_basis/population/aggregation/time_varying_driver`；日度指标若由年度数据加权，必须写明分解或限制。
 
 自检项：
 - 路线逐问覆盖、符号与 problem_contract 一致，模型选择理由可追溯；
