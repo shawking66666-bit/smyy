@@ -158,7 +158,7 @@ export interface PrototypeAnalysisHooks {
      这条通路**不推进前端状态机、不要产物**，与 start 是两回事。 */
 
   /** 问一句；答案实时画进对话区。返回 ok=false 时 note 说明原因 */
-  ask: (ref: CaseRef, text: string) => Promise<{ ok: boolean; text: string; note: string }>
+  ask: (ref: CaseRef, text: string, options?: import('@/stores/analysis').AskOptions) => Promise<{ ok: boolean; text: string; note: string }>
 
   /* ── 附件（2026-09-30）────────────────────────────────────────────────────
      首页与工作台各两个按钮（「上传题目」/「上传附件」）。原型里只有一个按钮，

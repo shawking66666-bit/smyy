@@ -388,3 +388,62 @@ test('多个对话独立存档，同任务更新不增加记录，旧单条备�
   account('demo-multiple')
   assert.equal(M.demoBackups.value.length, 2)
 })
+
+test('删除所选演示存档持久化且保留当前对话，删空后仍已初始化并允许重新保存', () => {
+  account('demo-delete')
+  const first = create('保留的对话')
+  M.saveDemoBackup({ taskId: first.id, stream: '第一条存档', rail: '', step: 0, draft: '' })
+  const second = create('要删除存档的对话')
+  M.saveDemoBackup({ taskId: second.id, stream: '第二条存档', rail: '', step: 1, draft: '草稿' })
+  let requests = 0
+  respond = async () => { requests++; throw Error('删除本地存档不应访问网络') }
+  M.removeDemoBackup(second.id)
+  M.loadDemoBackup()
+  assert.deepEqual(M.demoBackups.value.map(item => item.task.id), [first.id])
+  assert.equal(M.demoBackup.value.task.stream, '第一条存档')
+  assert.equal(M.currentTask().id, second.id)
+  assert.ok(M.getTask(second.id))
+  M.removeDemoBackup(first.id)
+  M.loadDemoBackup()
+  assert.deepEqual(M.demoBackups.value, [])
+  assert.equal(M.demoBackupInitialized.value, true)
+  assert.equal(M.currentTask().id, second.id)
+  assert.equal(requests, 0)
+  M.saveDemoBackup({ taskId: second.id, stream: '重新保存', rail: '', step: 1, draft: '' })
+  M.loadDemoBackup()
+  assert.equal(M.demoBackup.value.task.stream, '重新保存')
+})
+
+test('删除演示存档只影响当前账号，其他账号的存档完整保留', () => {
+  account('demo-delete-a')
+  const a = create('账号 A')
+  M.saveDemoBackup({ taskId: a.id, stream: 'A 存档', rail: '', step: 0, draft: '' })
+  account('demo-delete-b')
+  const b = create('账号 B')
+  M.saveDemoBackup({ taskId: b.id, stream: 'B 存档', rail: '', step: 0, draft: '' })
+  M.removeDemoBackup(a.id)
+  assert.equal(M.demoBackup.value.task.id, b.id)
+  M.removeDemoBackup(b.id)
+  account('demo-delete-a')
+  assert.equal(M.demoBackup.value.task.id, a.id)
+  assert.equal(M.demoBackup.value.task.stream, 'A 存档')
+  account('demo-delete-b')
+  assert.deepEqual(M.demoBackups.value, [])
+  assert.equal(M.demoBackupInitialized.value, true)
+})
+
+test('删除存档写入失败时保留原内存与持久化内容', () => {
+  account('demo-delete-failure')
+  const task = create('删除失败检查')
+  M.saveDemoBackup({ taskId: task.id, stream: '原存档', rail: '', step: 0, draft: '原草稿' })
+  const original = M.demoBackups.value
+  const write = localStorage.setItem
+  try {
+    localStorage.setItem = () => { throw new Error('本地存储不可写') }
+    assert.throws(() => M.removeDemoBackup(task.id), /不可写/)
+    assert.equal(M.demoBackups.value, original)
+  } finally { localStorage.setItem = write }
+  M.loadDemoBackup()
+  assert.equal(M.demoBackup.value.task.stream, '原存档')
+  assert.equal(M.demoBackup.value.draft, '原草稿')
+})

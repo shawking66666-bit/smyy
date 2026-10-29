@@ -200,29 +200,7 @@
     </aside>
     <div class="chat">
       <div class="stream" id="stream"><div class="stream-in" id="stream-in"></div></div>
-      <div class="composer-bar">
-        <div class="cw">
-          <div class="composer">
-            <textarea id="work-input" rows="2" placeholder="和 AI 对话：问它下一步、提出修改意见，或直接在下方点快捷指令——你说一句，它才走一步"></textarea>
-            <div class="cbar">
-              <button class="btn-ghost" data-pick="problem" onclick="pickProblem('work')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4.5a1.5 1.5 0 0 0 1.5 1.5H20"/><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h4"/></svg>
-                上传题目
-              </button>
-              <button class="btn-ghost" data-pick="data" onclick="pickData('work')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-                上传附件
-              </button>
-              <span class="hint">可继续补充题目材料或数据文件</span>
-              <div class="spacer"></div>
-              <button class="btn-send" onclick="sendInWork()">
-                发送
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <WorkChatComposer />
     </div>
     <!-- 右栏：闸门 + 产物 + 演示（2026-10-12 用户定版：左对话 / 右闸门 + 产物；2026-10-13 增「演示」） -->
     <aside class="wrail" id="wrail">
@@ -335,6 +313,7 @@ import { builtinProblem } from '@/data/problemStatement'
 import { createAnimationHooks } from '@/legacy/bridge/animationHooks'
 import { createCodegenHooks } from '@/legacy/bridge/codegenHooks'
 import AgentStateBadge from '@/components/workbench/AgentStateBadge.vue'
+import WorkChatComposer from '@/components/workbench/WorkChatComposer.vue'
 import { setAgentCancelHandler, agentClearAll } from '@/stores/workbenchAgent'
 import { cancel as cancelAnimationRun, reset as resetAnimation } from '@/stores/animation'
 import { cancelQuestion, reset as resetCodegen } from '@/stores/codegen'

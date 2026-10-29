@@ -302,3 +302,12 @@ error 时不再立刻判失败：先跟随会话 5 分钟收产物/事件，接�
 - 顺带清掉本文件里遗留的 6 行 git 冲突标记（只删标记，内容未动）。
 - 回归：`tests/sheet-preview.test.mjs`（11 项），并用真实案例附件 xlsx 复检过
   时间列与数值列的实际显示效果。
+
+## 2026-10-29 主工作台消息队列
+
+主工作台 /work 采用前端 FIFO outbox，沿用既有 AG-UI、附件上传、run-status、interrupt 接口。
+运行中“发送”表示待发送，只有 RUN_STARTED 后显示已受理；已受理后运行失败不自动重发。
+“打断并发送”先请求中断，再等待父会话空闲；不将排队描述成任务不停的即时干预。
+未决确认保持等待，不自动替用户提交/取消。队列仅在当前页面和任务内有效。
+入口使用 Vue WorkChatComposer，保留 work-input 和 sendInWork 事件兼容旧快捷指令，不修改生成 core.ts。
+详见 specs/work-chat-outbox/spec.md 与 progress.md。

@@ -155,18 +155,7 @@ export function startWork(title,fromDetail){
 }
 
 export function sendInWork(){
-  var ta=$('work-input');
-  var v=ta.value.trim();
-  if(!v){ toast('和 AI 说一句话，它才会继续下一步'); return; }
-  /* 有未提交的闸门时不要发新 run：平台会把这句话当成 HITL 中断恢复，
-     只会重新渲染同一张表单，用户看到的仍是「没有回复」。 */
-  var H=getAnalysisHooks();
-  if(H&&H.gate&&H.gate()){ toast('右栏还有一张确认卡没提交，先提交或取消它，再继续对话'); return; }
-  ta.value=''; ta.style.height='auto';
-  pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>')},mkey());
-  /* ~接入改动（2026-10-12）：不再插一条 820ms 的假思考气泡 —— 后端事件流
-     自己会画思考折叠条与转圈，多插一条只会显得卡顿 */
-  userTurn(v);
+  $('work-input')?.dispatchEvent(new Event('smyy:chat-submit'));
 }
 
 /* ~接入改动（2026-10-12）：对话区不再有写死的分支树。
@@ -191,7 +180,7 @@ export function userTurn(v){
  * 它**不推进任何前端流程** —— 前端已经没有流程可推了。用户说「继续」，智能体
  * 自己知道该继续什么；用户只是问一句，它就只答一句。
  */
-export function intentAsk(v){
+export function intentAsk(v, options = {}){
   var H=getAnalysisHooks();
   /* 两态拆开（2026-10-14 用户现场：后端活得好好的，卡的其实是题面）——
      「连不上」只留给通路真的断了（没注册钩子）；题面解不出来要说清是题面的事，
@@ -201,13 +190,14 @@ export function intentAsk(v){
       '<p class="src-note">这条通路要连上智能体才能回答：检查一下登录状态、后端是不是在跑。这一句没有发出去。</p>'},mkey());
     return;
   }
-  var ref=analysisRef(state.workTitle,runtime.analysisFromDetail);
+  var ref=options.ref||analysisRef(state.workTitle,runtime.analysisFromDetail);
   if(!ref){
     var t=(state.workTitle||'').slice(0,40);
     pushMsg({who:'ai',html:'<h4>这道题还没有可用的题面</h4>'+
       '<p class="src-note">当前题面「'+esc(t)+'」太短，也拿不到题目文件 —— 这道题的题面原本由题目文件承担，文件在页面刷新后就丢了。回首页把题干写全，或把那份题目文件重新传一次（推荐，能接回原会话）；内置真题请走题库详情页进入。这一句没有发出去。</p>'},mkey());
     return;
   }
+  pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>')},mkey());
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+
@@ -224,6 +214,12 @@ export function intentAsk(v){
 
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
+  options.signal?.addEventListener('abort',function(){
+    if(H.liveRender) H.liveRender(liveBox);
+    var heading=el.querySelector('.an-head h4');
+    if(heading) heading.textContent='本页已停止接收';
+    stop();
+  },{once:true});
   var done=false, waitEl=el.querySelector('.ask-wait'), timer=setInterval(function(){
     if(H.liveRender) H.liveRender(liveBox);
     syncGate(el,H);
@@ -240,25 +236,30 @@ export function intentAsk(v){
   function stop(){ done=true; if(timer){ clearInterval(timer); timer=null; } }
   function say(html){ stop(); pushMsg({who:'ai',html:html},mkey()); }
 
-  H.ask(ref,v).then(function(res){
-    if(done) return;
+  return H.ask(ref,v,options).then(function(res){
+    if(done || options.signal?.aborted) { stop(); return res; }
     stop();
     if(H.liveRender) H.liveRender(liveBox);
+    var heading=el.querySelector('.an-head h4'), caption=el.querySelector('.an-head > .src-note');
+    if(heading) heading.textContent=res&&res.ok?'智能体回复':'本轮回复未完成';
+    if(caption) caption.textContent=res&&res.ok?'本轮回复已完成':((res&&res.note)||'请核对会话状态');
     /* 有正文就已经画在气泡里了；只有真的一个字都没有才把整条气泡收掉 */
-    if(res&&res.ok) return;
+    if(res&&res.ok) return res;
     var note=(res&&res.note)||'原因未明';
-    if(res&&res.text){ say('<p class="src-note">上面那半段没能收完 —— '+esc(note)+'</p>'); return; }
+    if(res&&res.text){ say('<p class="src-note">上面那半段没能收完 —— '+esc(note)+'</p>'); return res; }
     el.remove();
-    say('<h4>这句话没能发出去</h4><p class="src-note">'+esc(note)+'</p>');
+    say('<h4>本次对话未完成</h4><p class="src-note">'+esc(note)+'</p>');
+    return res;
   }).catch(function(e){
     if(done) return;
     stop();
     el.remove();
     say('<h4>这句话没能发出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>');
-  }).then(function(){
+  }).then(function(res){
     /* ~接入改动（2026-10-14）：这一轮结束后把产物卡重拉一次。
        智能体在这一轮里可能刚写了新版本（逐问分析、重做、继续往下做），
        卡片不重拉就永远停在开题那一刻的清单，用户会误以为「重做没生效」。 */
-    refreshArtCard();
+    if(!options.signal?.aborted) refreshArtCard();
+    return res||{ok:false,text:'',note:'对话未完成 请核对会话'};
   });
 }

@@ -82,7 +82,7 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
     reset,
     resetRuns,
     /* 对话区自由输入 —— 不推进前端状态机、不要产物 */
-    ask: (ref, text) => askAgent(ref, text),
+    ask: (ref, text, options) => askAgent(ref, text, options),
     attachFailureText,
   holdFiles,
   heldList,

@@ -13,10 +13,12 @@ const PREFIX = 'smyy.work.demo-backup.'
 export const demoBackups = shallowRef<DemoBackup[]>([])
 export const demoBackup = computed(() => demoBackups.value[0] ?? null)
 export const demoBackupError = shallowRef('')
+export const demoBackupInitialized = shallowRef(false)
 
 export function loadDemoBackup(): void {
   demoBackups.value = []
   demoBackupError.value = ''
+  demoBackupInitialized.value = false
   const scope = taskScope.value
   if (!scope) return
   try {
@@ -38,6 +40,7 @@ export function loadDemoBackup(): void {
       }
     }
     demoBackups.value = backups
+    demoBackupInitialized.value = true
   } catch (error) {
     demoBackupError.value = error instanceof Error ? error.message : '读取本地演示备份失败'
   }
@@ -56,6 +59,19 @@ export function saveDemoBackup(view: { taskId: string; stream: string; rail: str
   localStorage.setItem(PREFIX + task.scope.key, raw)
   demoBackups.value = JSON.parse(raw).records
   demoBackupError.value = ''
+  demoBackupInitialized.value = true
+}
+
+export function removeDemoBackup(taskId: string): void {
+  const scope = taskScope.value
+  if (!scope) return
+  const records = demoBackups.value.filter(item => item.task.id !== taskId)
+  if (records.length === demoBackups.value.length) return
+  // 空列表也保留：刷新后不能把用户主动删空的存档当作首次使用而自动保存。
+  localStorage.setItem(PREFIX + scope.key, JSON.stringify({ v: 2, records }))
+  demoBackups.value = records
+  demoBackupError.value = ''
+  demoBackupInitialized.value = true
 }
 
 watch(taskScope, loadDemoBackup, { immediate: true, flush: 'sync' })

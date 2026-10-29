@@ -2089,7 +2089,13 @@ async function waitForIdle(threadId: string, isCurrent = (): boolean => true): P
  * 返回而不是抛错 —— 调用方（桥接层的 intentAsk）拿 `ok/note` 如实显示，
  * 不让一次网络抖动把整页弄崩。
  */
-export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
+export interface AskOptions {
+  signal?: AbortSignal
+  onAccepted?: () => void
+  follow?: boolean
+}
+
+export async function askAgent(ref: CaseRef, text: string, options: AskOptions = {}): Promise<AskResult> {
   const question = String(text ?? '').trim()
   if (!question) return { ok: false, text: '', note: '没有输入内容' }
 
@@ -2112,7 +2118,8 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   })
 
   /* ── 排队：同一会话只允许一个活跃 run，忙就等（不是失败）─────────────── */
-  const ready = await waitForIdle(threadId, () => !scopeSignal.aborted)
+  const ready = await waitForIdle(threadId, () => !scopeSignal.aborted && !options.signal?.aborted)
+  if (options.signal?.aborted) return { ok: false, text: '', note: '本地发送已取消' }
   if (taskHandle && !isTaskHandleCurrent(taskHandle)) return { ok: false, text: '', note: '账号已切换，这条消息未继续发送' }
   if (!ready) {
     if (taskHandle) void refreshTaskExecution(taskHandle.taskId)
@@ -2123,7 +2130,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
 
   // 空闲的 run 仍可能挂着确认；必须在排队结束之后重新对账。
   const probe = await probePendingInterruptIds(AGENT_ID, threadId)
-  if (scopeSignal.aborted) return { ok: false, text: '', note: '账号已切换，这条消息未发送' }
+  if (scopeSignal.aborted || options.signal?.aborted) return { ok: false, text: '', note: '消息已取消或账号已切换' }
   if (gateOf() || probe.ids.length) {
     await rebuildGateFor(threadId, true)
     liveClose(liveBox)
@@ -2144,7 +2151,8 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   const ctl = new AbortController()
   const stopOnScopeChange = (): void => ctl.abort()
   scopeSignal.addEventListener('abort', stopOnScopeChange, { once: true })
-  if (scopeSignal.aborted) ctl.abort()
+  options.signal?.addEventListener('abort', stopOnScopeChange, { once: true })
+  if (scopeSignal.aborted || options.signal?.aborted) ctl.abort()
 
   let receiptTimer: number | undefined
   let receiptTimedOut = false
@@ -2156,7 +2164,9 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
   /* 一轮 run 的事件处理：首轮与每次闸门续跑共用（续跑是同一条 run 的下一段） */
   const handle = (ev: AguiEvent): void => {
     if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
+    if (ctl.signal.aborted) return
     clearReceiptTimer()
+    if (ev.type === 'RUN_STARTED') options.onAccepted?.()
     askWaitNote = ev.type === 'RUN_STARTED' ? '请求已受理，正在等待智能体输出' : ''
     const failure = runEventError(ev)
     if (failure && isUnresolvedInterruptsError(failure)) {
@@ -2295,7 +2305,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
             caseId: ref.caseId,
             threadId,
             since: Date.now() - 5000,
-            isStopped: () => state.skipped,
+            isStopped: () => state.skipped || ctl.signal.aborted,
             onEvent: (ev) => handle(ev),
             maxWaitMs: TRANSPORT_FOLLOW_MS,
           })
@@ -2331,6 +2341,11 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
       return { ok: false, text: '', note: '智能体没有回话，稍后再发一次' }
     }
 
+    if (options.follow === false) {
+      agentDone('chat', '这一轮回复完成')
+      return { ok: true, text: out, note: '' }
+    }
+
     /* 流关了 ≠ 活干完：它这一轮里可能刚派了子智能体（「继续」「重做问题二」都会），
        后台还要跑一阵。跟着它，直到收尾或挂出闸门 —— 事件照旧画进这条气泡。 */
     state.harvesting = true
@@ -2340,7 +2355,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
         caseId: ref.caseId,
         threadId,
         since: Date.now() - 5000,
-        isStopped: () => state.skipped,
+        isStopped: () => state.skipped || ctl.signal.aborted,
         onEvent: (ev) => handle(ev),
       })
     } finally {
@@ -2350,6 +2365,10 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     return { ok: true, text: out, note: '' }
   } catch (e) {
     if (scopeSignal.aborted) return { ok: false, text: '', note: '账号已切换' }
+    if (options.signal?.aborted) {
+      liveClose(liveBox)
+      return { ok: false, text: out, note: '本次接收已停止 已完成的动作仍保留' }
+    }
     liveClose(liveBox)
     const raw = receiptTimedOut
       ? `后端在 ${RECEIPT_TIMEOUT_MS / 1000} 秒内没有确认受理，本次已停止等待。请求可能已到达后台，请先核对会话状态再决定是否重发。`
@@ -2363,7 +2382,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
           caseId: ref.caseId,
           threadId,
           since: Date.now() - 5000,
-          isStopped: () => state.skipped,
+          isStopped: () => state.skipped || ctl.signal.aborted,
           onEvent: (ev) => handle(ev),
           maxWaitMs: TRANSPORT_FOLLOW_MS,
         })
@@ -2385,6 +2404,7 @@ export async function askAgent(ref: CaseRef, text: string): Promise<AskResult> {
     askWaitNote = ''
     if (taskHandle && isTaskHandleCurrent(taskHandle)) void refreshTaskExecution(taskHandle.taskId)
     scopeSignal.removeEventListener('abort', stopOnScopeChange)
+    options.signal?.removeEventListener('abort', stopOnScopeChange)
     /* 半路抛错 / 被取消时槽位可能还挂着 —— 放掉它，别让页面停留在「等你填表」 */
     const held = slotRef.current
     if (held && state.gate === held) {

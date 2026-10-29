@@ -35,6 +35,7 @@
           <footer class="demo-actions">
             <button type="button" :disabled="route.name !== 'work' || !currentId" @click="saveCurrent">{{ currentSaved ? '更新当前对话' : '保存当前对话' }}</button>
             <button class="demo-primary" type="button" :disabled="!selectedBackup" @click="continueTask">打开所选</button>
+            <button class="demo-delete" type="button" :disabled="!selectedBackup" @click="deleteSelected"><Delete aria-hidden="true" />删除所选存档</button>
           </footer>
         </section>
       </Transition>
@@ -45,8 +46,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Close, FolderChecked } from '@element-plus/icons-vue'
-import { demoBackups, demoBackupError, saveDemoBackup } from '@/stores/demoBackup'
+import { Close, Delete, FolderChecked } from '@element-plus/icons-vue'
+import { demoBackups, demoBackupError, demoBackupInitialized, removeDemoBackup, saveDemoBackup } from '@/stores/demoBackup'
 import { currentId, getTask, restoreDemoTask, shortTitle } from '@/stores/tasks'
 import { runtime } from '@/legacy/prototype/shared/state'
 import { workMountedId, workSessionResume } from '@/legacy/prototype/workbench/session'
@@ -125,6 +126,19 @@ function saveCurrent() {
     error.value = reason instanceof Error ? reason.message : '保存失败 本地空间可能已满'
   }
 }
+function deleteSelected() {
+  const backup = selectedBackup.value
+  if (!backup) return
+  error.value = ''
+  notice.value = ''
+  try {
+    removeDemoBackup(backup.task.id)
+    clearTimeout(initialSave)
+    notice.value = '已删除本地存档 当前对话仍保留'
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : '删除存档失败 请重试'
+  }
+}
 async function continueTask() {
   const backup = selectedBackup.value
   if (!backup) return
@@ -149,7 +163,7 @@ async function continueTask() {
 let initialSave: ReturnType<typeof setTimeout> | undefined
 watch([() => route.name, currentId], () => {
   clearTimeout(initialSave)
-  if (route.name === 'work' && currentId.value && !demoBackups.value.length && !demoBackupError.value) {
+  if (route.name === 'work' && currentId.value && !demoBackupInitialized.value && !demoBackupError.value) {
     initialSave = setTimeout(saveCurrent, 800)
   }
 }, { immediate: true, flush: 'post' })
@@ -188,10 +202,12 @@ svg { width: 16px; height: 16px; flex-shrink: 0; }
 .demo-error, .demo-notice { margin: 0 0 8px; font-size: 12px; overflow-wrap: anywhere; }
 .demo-error { color: #b91c1c; }
 .demo-notice { color: #1d4ed8; }
-.demo-actions { display: flex; gap: 8px; }
+.demo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .demo-actions button { flex: 1; padding: 7px 8px; color: #1d4ed8; background: white; border: 1px solid #bfdbfe; border-radius: 8px; }
 .demo-actions .demo-primary { background: #2563eb; color: white; border-color: #2563eb; }
 .demo-actions .demo-primary:hover:not(:disabled) { background: #1d4ed8; }
+.demo-actions .demo-delete { display: flex; align-items: center; justify-content: center; gap: 6px; flex-basis: 100%; color: #b91c1c; border-color: #fecaca; }
+.demo-actions .demo-delete:hover:not(:disabled) { background: #fef2f2; }
 .demo-fade-enter-active, .demo-fade-leave-active, .demo-fade-move { transition: opacity .18s ease, transform .18s ease; }
 .demo-fade-enter-from, .demo-fade-leave-to { opacity: 0; transform: translateY(6px) scale(.98); }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01ms !important; } }
