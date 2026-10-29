@@ -255,6 +255,10 @@ function resumeHost(): HTMLElement | null {
   return typeof document === 'undefined' ? null : document.getElementById('stream-in')
 }
 
+export function liveMessageAnchor(): HTMLElement | null {
+  return (mounted?.closest('.msg') as HTMLElement | null) ?? null
+}
+
 /**
  * 给「闸门提交后的续跑」单开一条气泡，返回它的实时区。
  *
@@ -265,8 +269,8 @@ function resumeHost(): HTMLElement | null {
  *
  * 现在这一轮自己开一条，旧气泡留着不动，新的从下面长出来。
  */
-export function liveBeginResume(note = ''): HTMLElement | null {
-  const host = resumeHost()
+export function liveBeginResume(note = '', after?: HTMLElement | null): HTMLElement | null {
+  const host = after?.parentElement ?? resumeHost()
   if (!host || typeof document === 'undefined') return null
   const el = document.createElement('div')
   el.className = 'msg ai resume-run'
@@ -278,7 +282,8 @@ export function liveBeginResume(note = ''): HTMLElement | null {
     '</p></div>' +
     '<div class="lv-stream"></div>' +
     '</div></div>'
-  host.appendChild(el)
+  if (after?.parentElement === host) host.insertBefore(el, after.nextSibling)
+  else host.appendChild(el)
   const st = host.closest ? (host.closest('.stream') as HTMLElement | null) : null
   if (st) st.scrollTop = st.scrollHeight
   const box = el.querySelector('.lv-stream') as HTMLElement | null

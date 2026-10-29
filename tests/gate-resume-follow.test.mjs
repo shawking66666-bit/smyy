@@ -22,8 +22,17 @@ globalThis.window = {
 let env
 globalThis.fetch = async (input) => {
   const url = new URL(String(input), window.location.origin)
+  if (url.pathname.startsWith('/agui/run/')) {
+    env.runs++
+    return new Response('data: ' + JSON.stringify({ type: 'RUN_ERROR', message: 'Thread has unresolved interrupts; RunAgentInput.resume must address all of them' }) + '\n\n')
+  }
+  if (url.pathname.endsWith('/interrupts')) return Response.json(env.interrupts ?? [])
+  if (url.pathname.endsWith('/form-interrupts')) return Response.json([])
+  if (url.pathname.endsWith('/transcript')) return Response.json({ messages: [] })
+  if (url.pathname.endsWith('/notify/stream')) return new Response(new ReadableStream())
   if (url.pathname.endsWith('/progress')) return Response.json({ nextAction: env.action })
   if (url.pathname.endsWith('/run-status')) {
+    env.onStatus?.()
     if (env.lost) throw new Error('offline')
     return Response.json({ running: false, pendingWork: false })
   }
@@ -36,7 +45,8 @@ globalThis.fetch = async (input) => {
   throw new Error(`Unexpected request: ${url}`)
 }
 const out = await build({
-  stdin: { contents: `export { state, followAdopted, followSession } from '@/stores/analysis';
+  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession } from '@/stores/analysis';
+    export { refreshTaskScope } from '@/stores/taskScope';
     export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
@@ -53,10 +63,10 @@ const out = await build({
   } }],
 })
 const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'))
-test.afterEach(() => M.agentClearAll())
+test.afterEach(() => { M.agentClearAll(); M.unwatchSession() })
 const gate = { caseId: 'case', threadId: 'session', interruptId: 'gate', runId: 'run' }
 function setup(overrides = {}) {
-  env = { action: 'DONE', tree: [], treeReads: 0, report: '# 本轮分析', ...overrides }
+  env = { action: 'DONE', tree: [], treeReads: 0, runs: 0, report: '# 本轮分析', ...overrides }
   Object.assign(M.state, { status: 'running', failure: '', skipped: false, gate: null, outcome: null })
 }
 const resume = () => M.followAdopted(gate, Date.now(), null)
@@ -71,6 +81,39 @@ test('闸门续跑正常结束不强制要求新产物，也不伪造分析完�
     assert.equal(M.state.harvesting, false)
     assert.equal(M.peekAgentRuns().at(-1).state, 'completed')
   }
+})
+
+const ask = async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'gate-test', exp: 4000000000 })).toString('base64url')}.signature`
+  localStorage.setItem('access_token', token)
+  localStorage.setItem('agent_access_token', token)
+  M.refreshTaskScope()
+  return M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '下一题分析')
+}
+
+test('发送前发现远程未决中断时，不发新 run、不自动取消中断', async () => {
+  setup({ interrupts: [{ interruptId: 'reply:pending' }] })
+  const result = await ask()
+  assert.equal(result.ok, false)
+  assert.match(result.note, /确认未处理/)
+  assert.equal(env.runs, 0)
+})
+
+test('排队期间出现本地新闸门时，不继续发送追问', async () => {
+  setup({ onStatus: () => { M.state.gate = { spec: { title: '新确认' } } } })
+  const result = await ask()
+  assert.equal(result.ok, false)
+  assert.equal(env.runs, 0)
+  assert.ok(M.state.gate)
+})
+
+test('后端拒绝裸 run 时不发取消或重试 run，提示处理确认', async () => {
+  setup()
+  const result = await ask()
+  assert.equal(result.ok, false)
+  assert.equal(env.runs, 1)
+  assert.match(result.note, /未处理的确认/)
+  assert.doesNotMatch(result.note, /Thread has/)
 })
 
 test('首轮台账收尾早于周期深读时仍能收到新报告', async () => {

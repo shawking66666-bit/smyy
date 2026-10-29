@@ -77,6 +77,35 @@ class El {
   }
 }
 
+test('闸门续跑固定插在原消息后面，不跟随后来挂载的追问移到末尾', () => {
+  const original = { parentElement: null, nextSibling: null }
+  const queued = { parentElement: null, nextSibling: null }
+  const children = [original, queued]
+  const host = {
+    closest: () => null,
+    insertBefore: (el, next) => children.splice(children.indexOf(next), 0, el),
+    appendChild: el => children.push(el),
+  }
+  original.parentElement = queued.parentElement = host
+  original.nextSibling = queued
+  const box = new El('original')
+  box.closest = () => original
+  live.liveMount(box)
+  const anchor = live.liveMessageAnchor()
+  const nextBox = new El('queued')
+  nextBox.closest = () => queued
+  live.liveMount(nextBox)
+  globalThis.document = { createElement: () => ({ querySelector: () => null }) }
+  try {
+    live.liveBeginResume('已提交', anchor)
+    assert.equal(children[0], original)
+    assert.equal(children[1].className, 'msg ai resume-run')
+    assert.equal(children[2], queued)
+  } finally {
+    delete globalThis.document
+  }
+})
+
 const text = (el) =>
   live.liveBlocks(el)
     .filter((b) => b.kind === 'text')
