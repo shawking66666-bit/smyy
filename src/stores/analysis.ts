@@ -1592,6 +1592,17 @@ async function followAdopted(
         agentStreamEvent('analysis', ev)
       },
     })
+    if (follow.reason === 'stopped') {
+      liveFinishResume(liveBox, '已停止跟随这次续跑')
+      return
+    }
+    if (state.gate) {
+      target.status = 'idle'
+      target.failure = ''
+      agentWaiting('analysis', '等待你在右栏处理新的确认')
+      liveFinishResume(liveBox, '智能体需要你确认下一步，请处理右栏闸门')
+      return
+    }
     if (follow.outcome) {
       target.outcome = follow.outcome
       settle(target, follow.outcome)
@@ -1599,6 +1610,14 @@ async function followAdopted(
       /* 2026-10-20：这一轮在对话里收个尾 —— 早先续跑的结果只落到状态机里，
          页面上那条气泡永远停在「思考中」，用户以为没连上后端（用户原话）。 */
       liveFinishResume(liveBox, '这一轮做完了。接着说一句 —— 比如「开始下一题的分析」—— 我就接着往下走。')
+      return
+    }
+    // 续跑也可以只回复文字；没有新分析产物不等于这次对话失败。
+    if (follow.idle) {
+      target.status = 'idle'
+      target.failure = ''
+      agentDone('analysis', '本轮回复已结束')
+      liveFinishResume(liveBox)
       return
     }
     target.status = 'failed'
@@ -1853,6 +1872,13 @@ async function followSession(opts: {
   const stop = async (reason: FollowStopReason): Promise<FollowReport> => {
     followerStopped = true
     if (eventFollower) await eventFollower.catch(() => {})
+    // 台账可能在第一轮就收尾，早于深读产物的轮次；退出前再收一次最新文件。
+    if (reason === 'settled' || reason === 'idle') {
+      try {
+        const got = await harvestAnalysis(opts.caseId, opts.threadId, opts.since)
+        if (got) outcome = got
+      } catch { /* 读取失败不覆盖已经收到的产物 */ }
+    }
     return { outcome, idle: reason === 'settled' || reason === 'idle', reason }
   }
 
