@@ -458,6 +458,9 @@ export const useSandboxStore = defineStore('sandbox', () => {
     } catch (e) {
       state.value = 'error'
       runError.value = describeError(e)
+    } finally {
+      /* 跑完立刻拉一次产物：等 5~20s 的轮询会让用户以为「跑成功了但产物没出来」 */
+      void refreshTree()
     }
   }
 
@@ -516,6 +519,9 @@ export const useSandboxStore = defineStore('sandbox', () => {
     } catch (e) {
       state.value = 'error'
       runError.value = describeError(e)
+    } finally {
+      /* 同上：跑完立刻刷新产物清单 */
+      void refreshTree()
     }
   }
 
@@ -903,7 +909,9 @@ export const useSandboxStore = defineStore('sandbox', () => {
     pollTimer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return
       void syncSession()
-      if (state.value !== 'running' && Date.now() - lastArtifacts >= (ARTIFACTS_POLL_MS > 0 ? ARTIFACTS_POLL_MS : 10000)) {
+      /* 产物刷新不再要求「不在运行中」—— 边跑边出新文件恰恰是最想看流程的时候，
+         旧条件把这一段整个屏蔽了，表现为「已经生成了还显示未生成」（2026-10-28 修）。 */
+      if (Date.now() - lastArtifacts >= (ARTIFACTS_POLL_MS > 0 ? ARTIFACTS_POLL_MS : 5000)) {
         lastArtifacts = Date.now()
         void refreshTree()
       }

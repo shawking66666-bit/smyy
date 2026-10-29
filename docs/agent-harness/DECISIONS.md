@@ -174,10 +174,7 @@ upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind
   读回 / 越界拒绝 / 能力探测（9 项全 PASS）；`probe-local-paths.mjs` 确认 worker 提示语
   在选定目录后改为「会同步到你电脑的 xxx/output/」。vue-tsc 与 vite build 均通过。
 - 未覆盖：`/sandbox/work`（工作台视图）的运行入口还没接这套流程，目前只在案例代码编辑器里生效。
-<<<<<<< HEAD
-=======
 
->>>>>>> f9a7e5bb014b0aa747324d2b0d5ebfaf0e96acd5
 ## 2026-10-27: core.ts 第一阶段拆分（静态数据外置）
 
 **Decision:** 把 `src/legacy/prototype/core.ts` 里的静态数据逐字迁到
@@ -245,8 +242,6 @@ openWorkFromDetail / initPrototype / installPrototypeGlobals 与 re-export 门�
 - 流程状态收进 `workbench/state.ts` 的 `resetFlow()`；startWork 不再给导入的 `let` 赋值。
 - 测试 / 探针路径同步更新：mine-share → `mine.ts`；gate-card → `gates.ts` + `shared/dom.ts`；
   rail-fold → `rail.ts`。
-<<<<<<< HEAD
-=======
 
 ## 2026-10-27: S2 动画改为「跟随智能体产物」，站点不再抢跑
 
@@ -281,4 +276,29 @@ error 时不再立刻判失败：先跟随会话 5 分钟收产物/事件，接�
 **Consequences:**
 - POST /agui/run 等有副作用的请求不重试，避免一条 run 发两遍。
 - 回归探针：`outputs/probe/http-retry-check.mjs`（重试、文案、POST 不重发、登录例外）。
->>>>>>> f9a7e5bb014b0aa747324d2b0d5ebfaf0e96acd5
+
+## 2026-10-28: 撤掉「本机副本」；本站产物支持在线预览
+
+**Decision:** 删除整条「把产物再写一份到用户本机文件夹」的链路
+（`engine/localFolder.ts`、`RunTargetDialog.vue`、`FileSystemDirectoryHandle` 相关分支、
+`PythonRunner.run` 的 `localDir`、worker 里的 `SMYY_LOCAL_DIR`）。产物只存平台。
+「本站产物」面板从「只能下载」改为「点开即预览」：文本、图片、PDF、xlsx、csv/tsv。
+
+**Reason:** 本机副本依赖 File System Access，只有 Chromium + https 可用，
+手机 / Firefox / 企业微信里是死按钮；更要紧的是它让同一份代码在不同机器上读到
+不同的 `data/` 与 `output/`，跨步骤问题反而更难复现。产物既然已经在平台上，
+需要拿走时点下载即可。预览是配套的：产物存到服务端之后，最常做的一件事就是
+「看看里面是什么」，而以前只有下载一条路，跑图脚本的 png 和结果表都打不开。
+
+**Consequences:**
+- 运行路径只剩一条，`executeRun` 不再有「本机能不能写」的分支。
+- `loadCaseData` / `loadPrevOutput` / `landOutputs` 各去掉一个本机参数；
+  输入只来自案例附件清单，产物只来自平台工作区。
+- xlsx 预览不引新依赖：用已有的 jszip 直接读 OOXML（`utils/sandbox/sheetPreview.ts`），
+  跳过隐藏页、按 `styles.xml` 识别日期格式、纯时间不套 1899 那个假日期、
+  数值按最短往返显示（去掉 `0.42480000000000001` 这类双精度噪声）。
+  行列上限 300×40，超出时界面明说「只显示前 300 行 / 40 列」。
+- 单文件 20MB 以上不预览，直接引导下载（下载通道的上限本来是给装回沙箱定的）。
+- 顺带清掉本文件里遗留的 6 行 git 冲突标记（只删标记，内容未动）。
+- 回归：`tests/sheet-preview.test.mjs`（11 项），并用真实案例附件 xlsx 复检过
+  时间列与数值列的实际显示效果。

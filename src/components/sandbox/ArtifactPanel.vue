@@ -2,8 +2,39 @@
   <section class="panel artifact">
     <div class="p-head">
       <span>产物</span>
+      <!-- 视图切换：流程（默认，看每一步的输入输出与代码）/ 文件（原来的树） -->
+      <div class="view-switch" role="tablist" aria-label="产物视图">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="view === 'flow'"
+          :class="{ on: view === 'flow' }"
+          title="按解题步骤看输入输出与代码"
+          @click="setView('flow')"
+        >流程</button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="view === 'files'"
+          :class="{ on: view === 'files' }"
+          title="按目录看全部文件"
+          @click="setView('files')"
+        >文件</button>
+      </div>
       <div class="head-right">
         <span v-if="sandbox.tree?.length" class="count">{{ sandbox.tree.length }} 项</span>
+        <!-- 产物是跑出来的，跑完不一定马上进树：给一个立刻拉一次的手动入口，
+             比等 10s 轮询更符合「我刚跑完，产物呢」的使用节奏（2026-10-28） -->
+        <button
+          class="btn tiny refresh"
+          type="button"
+          :disabled="sandbox.treeLoading"
+          title="重新读取产物清单"
+          @click="refreshAll"
+        >
+          <el-icon :class="{ spin: sandbox.treeLoading }"><Refresh /></el-icon>
+          {{ sandbox.treeLoading ? '读取中' : '刷新' }}
+        </button>
         <!-- 产物原本只活在会话里，跑完就散；这里给一个打包出口，跑完能带走 -->
         <button
           v-if="leafCount"
@@ -19,10 +50,20 @@
       </div>
     </div>
 
-    <div class="p-body">
-      <div v-if="sandbox.treeLoading" class="empty-hint">加载中…</div>
+    <div class="p-body" :class="{ flow: view === 'flow' }">
+      <!-- 只有「一次都还没读到」时才占位：轮询每 5~20s 会把 treeLoading 翻一次，
+           照原来的写法流程图会被整块卸载重挂 —— 每次都重新取代码正文、滚动位置也丢 -->
+      <div v-if="sandbox.treeLoading && !sandbox.tree" class="empty-hint">加载中…</div>
 
       <div v-else-if="sandbox.treeError" class="notice warn">{{ sandbox.treeError }}</div>
+
+      <!-- 流程视图自己会去读「本站产物」：会话产物为空时也可能有东西可看，
+           所以空状态只挡文件视图（2026-10-28） -->
+      <ArtifactFlow
+        v-else-if="view === 'flow'"
+        ref="flowRef"
+        @open-workspace="openWorkspace"
+      />
 
       <!-- 空状态必须区分原因：没产物 vs 被清理 -->
       <div v-else-if="!sandbox.tree?.length" class="empty-hint">
@@ -43,6 +84,10 @@
         <p v-if="downloadError" class="dl-err" role="alert">
           {{ downloadError }}
           <button class="btn tiny" type="button" @click="downloadError = ''">知道了</button>
+        </p>
+
+        <p v-if="codeFileCount" class="code-note">
+          已隐藏 {{ codeFileCount }} 个代码文件 · 看代码请在左侧「问题代码」或切到流程视图
         </p>
 
         <ul class="tree">
@@ -95,40 +140,164 @@
         >{{ pendingPath === sandbox.selectedPath ? '下载中…' : '下载' }}</button>
         <button class="btn tiny" @click="sandbox.closeFile()">关闭</button>
       </div>
-      <div v-if="sandbox.contentLoading" class="empty-hint">读取中…</div>
+      <div v-if="sandbox.contentLoading || bytesLoading" class="empty-hint">读取中…</div>
       <div v-else-if="sandbox.contentError" class="pv-note" role="alert">
         {{ sandbox.contentError }}
         <button class="btn tiny" type="button" @click="retryFile">重试</button>
+      </div>
+      <div v-else-if="bytesError" class="pv-note" role="alert">{{ bytesError }}</div>
+      <!-- 图（含跑图脚本产出的 png）：走字节通道拿到真图，不再报「没有可预览的文本内容」 -->
+      <div v-else-if="isImage" class="pv-img">
+        <img v-if="objectUrl" :src="objectUrl" :alt="fileNameOf(sandbox.selectedPath)" />
+        <div v-else class="empty-hint">图片加载中…</div>
+      </div>
+      <div v-else-if="isPdf" class="pv-frame">
+        <iframe :src="objectUrl" :title="fileNameOf(sandbox.selectedPath)" />
+      </div>
+      <!-- 表格：xlsx / csv 都渲染成表，第一行当表头 -->
+      <div v-else-if="isSheet || isDelimited" class="pv-sheet">
+        <div v-if="sheetTabs.length > 1" class="pv-tabs" role="tablist">
+          <button
+            v-for="(sheet, index) in sheetTabs"
+            :key="sheet.name"
+            type="button"
+            role="tab"
+            :aria-selected="index === sheetIndex"
+            :class="{ active: index === sheetIndex }"
+            @click="sheetIndex = index"
+          >{{ sheet.name }}</button>
+        </div>
+        <p v-if="sheetNote" class="pv-note-line">{{ sheetNote }}</p>
+        <div v-if="!currentSheet?.rows.length" class="empty-hint">这张表是空的</div>
+        <div v-else class="pv-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="pv-rowno" />
+                <th v-for="(_, col) in currentSheet.cols" :key="col">{{ colLabel(col) }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, r) in currentSheet.rows" :key="r">
+                <td class="pv-rowno">{{ r + 1 }}</td>
+                <td v-for="(cell, c) in padRow(row)" :key="c">{{ cell }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
       <div v-else-if="unreadable" class="pv-note">
         {{ sandbox.content?.reason || '这个文件没有可预览的文本内容' }}
       </div>
       <pre v-else class="pv-body">{{ sandbox.content?.content }}</pre>
     </div>
+
+    <!-- 本站产物：流程图里点「只存在本站」的文件，直接开到那个文件的预览。
+         它同时是这些文件在沙箱页唯一的入口 —— 产物存在平台，不该只在一处能看到。 -->
+    <WorkspacePanel
+      :open="wsOpen"
+      :proto-id="sandbox.problemId"
+      :initial-path="wsPath"
+      @close="wsOpen = false"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, Document, Download, Folder, Grid, Picture } from '@element-plus/icons-vue'
+import { ArrowRight, Document, Download, Folder, Grid, Picture, Refresh } from '@element-plus/icons-vue'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 
-import { fetchArtifactBytes } from '@/api/artifact'
+import { fetchArtifactBytes, fetchArtifactObjectUrl } from '@/api/artifact'
 import { AGENT_ID } from '@/config'
 import { isRunnable } from '@/engine/runnable'
 import { useSandboxStore } from '@/stores/sandbox'
 import type { ArtifactNode } from '@/types/sandbox'
+import { parseDelimited, readXlsxPreview, type SheetTable } from '@/utils/sandbox/sheetPreview'
+import ArtifactFlow from './ArtifactFlow.vue'
+import WorkspacePanel from './WorkspacePanel.vue'
 
 const sandbox = useSandboxStore()
 const router = useRouter()
 const route = useRoute()
+
+/**
+ * 视图：流程 / 文件（2026-10-28）
+ *
+ * 原来只有「文件树 + 纯文本预览」，一个多步案例跑完就是几十个文件平铺，
+ * 读者看不出哪一步读了什么、写了什么。默认改成流程图，文件树退成备选。
+ * 选择记在 localStorage，下次进来还是上次那个视图。
+ */
+type ViewMode = 'flow' | 'files'
+const VIEW_KEY = 'smyy.artifact.view'
+function readView(): ViewMode {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'files' ? 'files' : 'flow'
+  } catch {
+    return 'flow'
+  }
+}
+const view = ref<ViewMode>(readView())
+function setView(next: ViewMode): void {
+  view.value = next
+  try {
+    localStorage.setItem(VIEW_KEY, next)
+  } catch {
+    /* 隐私模式下写不进去，不影响本次切换 */
+  }
+}
+
 const collapsed = ref(new Set<string>())
+
+/**
+ * 「本站产物」面板 + 流程图联动（2026-10-28）
+ *
+ * 流程图里的文件有两个家：会话产物树（智能体跑的）和本站产物（编辑器里跑的）。
+ * 后者点开时这里把它转给 WorkspacePanel 的预览 —— 两边同名不同路径，
+ * 只有它知道该读哪个接口。
+ */
+const flowRef = ref<InstanceType<typeof ArtifactFlow> | null>(null)
+const wsOpen = ref(false)
+const wsPath = ref('')
+
+function openWorkspace(path: string): void {
+  wsPath.value = path
+  if (!wsOpen.value) {
+    wsOpen.value = true
+    return
+  }
+  /* 面板已经开着、又点了同一个文件：关一次再开，别让人以为点了没反应 */
+  wsOpen.value = false
+  void nextTick(() => {
+    wsOpen.value = true
+  })
+}
+
+/** 顶部刷新：流程视图要连「本站产物」一起重拉，否则刚跑出来的文件还是暗的 */
+function refreshAll(): void {
+  if (view.value === 'flow' && flowRef.value) {
+    void flowRef.value.refresh()
+    return
+  }
+  void sandbox.refreshTree()
+}
+
+/**
+ * 代码文件不算「产物」。
+ *
+ * 解题代码跑完也会落在工作区里，于是文件视图被 16 个 .py 占满，
+ * 真正要看的 xlsx / png 反而被挤下去。这个面板只回答「跑出了什么」，
+ * 要看代码去左边的「问题代码」或者流程视图里点代码按钮（2026-10-28）。
+ */
+const CODE_FILE = /\.(py|ipynb|mjs|cjs|jsx?|tsx?|sh|bat|r)$/i
+
 const visibleNodes = computed(() => {
   const nodes: { node: ArtifactNode; depth: number }[] = []
   const visit = (items: ArtifactNode[], depth: number) => {
     for (const node of items) {
+      if (node.type === 'file' && CODE_FILE.test(node.name)) continue
       nodes.push({ node, depth })
       if (node.type === 'dir' && !collapsed.value.has(node.path)) visit(node.children ?? [], depth + 1)
     }
@@ -148,6 +317,146 @@ const runnable = computed(() => (/\.py$/i.test(sandbox.selectedPath) || isRunnab
  * `content: null` 还会被当成「空文件」塞进沙箱文件清单。
  */
 const unreadable = computed(() => sandbox.content != null && sandbox.content.content == null)
+
+/* ── 产物预览（2026-10-28）─────────────────────────────────────────
+   这个面板是「看产物」的地方，不是看代码的地方。原来只认图片 + 纯文本，
+   于是 xlsx / csv / pdf 点开只有一句「没有可预览的文本内容」——
+   恰恰是解题最想看的三种结果。这里按类型分流：
+     图片 / pdf → 字节通道转 objectURL
+     xlsx       → jszip 读 OOXML，渲染成表（sheetPreview 与「本站产物」共用）
+     csv / tsv  → 状态机切行，渲染成表
+     其它文本   → 仍走后端 /content（代码、日志、json 都在这条路上） */
+
+const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']
+
+function fileNameOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1) || path
+}
+
+function extOf(path: string): string {
+  const index = path.lastIndexOf('.')
+  return index < 0 ? '' : path.slice(index + 1).toLowerCase()
+}
+
+const previewExt = computed(() => extOf(sandbox.selectedPath ?? ''))
+const isImage = computed(() => IMAGE_EXT.includes(previewExt.value))
+const isPdf = computed(() => previewExt.value === 'pdf')
+const isSheet = computed(() => previewExt.value === 'xlsx')
+const isDelimited = computed(() => previewExt.value === 'csv' || previewExt.value === 'tsv')
+/** 需要走字节通道的类型（后端 /content 只服务文本） */
+const needsBytes = computed(() => isImage.value || isPdf.value || isSheet.value || isDelimited.value)
+
+const MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+}
+
+const objectUrl = ref('')
+const bytesError = ref('')
+const bytesLoading = ref(false)
+
+/* 表格预览（xlsx 多表 / csv 单表） */
+const sheetTabs = ref<SheetTable[]>([])
+const sheetIndex = ref(0)
+const sheetTruncated = ref(false)
+
+const currentSheet = computed(() => {
+  const sheet = sheetTabs.value[sheetIndex.value]
+  if (!sheet) return null
+  const cols = Math.max(1, ...sheet.rows.map((row) => row.length))
+  return { ...sheet, cols: Array.from({ length: cols }, (_, i) => i) }
+})
+
+const sheetNote = computed(() =>
+  sheetTruncated.value ? '内容较多，只显示前 300 行 / 40 列；完整数据请下载查看。' : '',
+)
+
+function colLabel(index: number): string {
+  let n = index + 1
+  let label = ''
+  while (n > 0) {
+    const rem = (n - 1) % 26
+    label = String.fromCharCode(65 + rem) + label
+    n = Math.floor((n - 1) / 26)
+  }
+  return label
+}
+
+function padRow(row: string[]): string[] {
+  const width = currentSheet.value?.cols.length ?? row.length
+  if (row.length === width) return row
+  const out = row.slice(0, width)
+  while (out.length < width) out.push('')
+  return out
+}
+
+function revokeUrl(): void {
+  if (objectUrl.value) {
+    URL.revokeObjectURL(objectUrl.value)
+    objectUrl.value = ''
+  }
+}
+
+function resetBytesView(): void {
+  revokeUrl()
+  bytesError.value = ''
+  bytesLoading.value = false
+  sheetTabs.value = []
+  sheetIndex.value = 0
+  sheetTruncated.value = false
+}
+
+watch(
+  () => [sandbox.selectedPath, needsBytes.value] as const,
+  async ([path, bytes]) => {
+    resetBytesView()
+    if (!bytes || !path) return
+    const sid = sandbox.sessionId
+    if (!sid) {
+      bytesError.value = '当前会话没有标识，无法读取产物'
+      return
+    }
+    bytesLoading.value = true
+    try {
+      if (isImage.value || isPdf.value) {
+        const url = await fetchArtifactObjectUrl(AGENT_ID, sid, path)
+        /* 取图期间用户可能又点了别的文件 —— 迟到的结果直接丢掉，别覆盖当前预览 */
+        if (sandbox.selectedPath !== path) {
+          URL.revokeObjectURL(url)
+          return
+        }
+        objectUrl.value = url
+        return
+      }
+      const raw = await fetchArtifactBytes(AGENT_ID, sid, path)
+      if (sandbox.selectedPath !== path) return
+      if (isSheet.value) {
+        const preview = await readXlsxPreview(raw)
+        if (sandbox.selectedPath !== path) return
+        sheetTabs.value = preview.sheets
+        sheetTruncated.value = preview.truncated
+        return
+      }
+      const text = new TextDecoder('utf-8').decode(raw)
+      const parsed = parseDelimited(text, isDelimited.value && previewExt.value === 'tsv' ? '\t' : ',')
+      sheetTabs.value = [{ name: previewExt.value.toUpperCase(), rows: parsed.rows }]
+      sheetTruncated.value = parsed.truncated
+    } catch (e) {
+      bytesError.value = `读取失败：${describe(e, '未知错误')}`
+    } finally {
+      if (sandbox.selectedPath === path) bytesLoading.value = false
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(revokeUrl)
 
 function open(n: ArtifactNode): void {
   if (n.type === 'dir') {
@@ -212,6 +521,9 @@ const leaves = computed(() => {
   return out
 })
 const leafCount = computed(() => leaves.value.length)
+
+/** 被文件视图藏起来的代码文件数 —— 不写出来会让人以为产物丢了 */
+const codeFileCount = computed(() => leaves.value.filter((node) => CODE_FILE.test(node.name)).length)
 
 /** Uint8Array → Blob（复制一份，避免 SharedArrayBuffer 与 BlobPart 的类型冲突） */
 function toBlob(bytes: Uint8Array): Blob {
@@ -300,11 +612,16 @@ function fmtSize(bytes: number): string {
 .panel {
   display: flex;
   flex-direction: column;
+  /* 必须占满父容器：父级是固定高度 + overflow:hidden，
+     面板本身高度由内容决定的话会被裁掉，内部滚动条永远不出现（2026-10-28 修） */
+  height: 100%;
+  max-height: 100%;
   min-height: 0;
+  overflow: hidden;
   background: var(--c-surface);
 }
 
-/* 右侧「N 项 + 全部下载」一组，避免 space-between 把按钮甩到中间 */
+/* 右侧「刷新 / N 项 / 全部下载」一组，避免 space-between 把按钮甩到中间 */
 .head-right {
   display: flex;
   align-items: center;
@@ -316,7 +633,7 @@ function fmtSize(bytes: number): string {
     align-items: center;
     gap: 4px;
     padding: 1px 8px;
-    font-size: 11px;
+    font-size: 12px;
     white-space: nowrap;
     border-color: var(--c-primary);
     color: var(--c-primary-ink);
@@ -327,6 +644,25 @@ function fmtSize(bytes: number): string {
       cursor: progress;
     }
   }
+
+  .btn.refresh {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+
+    &:disabled { cursor: progress; }
+  }
+
+  .spin {
+    animation: spin 0.9s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 .p-head {
@@ -335,7 +671,7 @@ function fmtSize(bytes: number): string {
   justify-content: space-between;
   padding: 8px 14px;
   border-bottom: 1px solid var(--c-line);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--c-ink-2);
   flex-shrink: 0;
@@ -345,8 +681,45 @@ function fmtSize(bytes: number): string {
     border-radius: 999px;
     background: var(--c-bg);
     color: var(--c-muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 400;
+  }
+}
+
+/* 流程 / 文件 切换：分段控件，跟站点其它两段式入口同一套观感 */
+.view-switch {
+  display: inline-flex;
+  margin-left: 10px;
+  padding: 1px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  background: var(--c-bg);
+
+  button {
+    padding: 0 11px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--c-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 21px;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+
+    &:hover {
+      color: var(--c-primary-ink);
+    }
+
+    &.on {
+      background: var(--c-primary);
+      color: #fff;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--c-primary);
+      outline-offset: 1px;
+    }
   }
 }
 
@@ -355,6 +728,12 @@ function fmtSize(bytes: number): string {
   min-height: 0;
   overflow-y: auto;
   padding: 8px;
+
+  /* 流程图自己管滚动与内边距，外层别再套一层 */
+  &.flow {
+    padding: 0;
+    overflow: hidden;
+  }
 }
 
 .notice {
@@ -427,6 +806,16 @@ function fmtSize(bytes: number): string {
   .row-dl { opacity: 0.55; }
 }
 
+.code-note {
+  margin: 2px 2px 8px;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--c-bg);
+  color: var(--c-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .dl-err {
   display: flex;
   align-items: flex-start;
@@ -436,7 +825,7 @@ function fmtSize(bytes: number): string {
   border-radius: var(--radius-sm);
   background: var(--c-error-soft);
   color: var(--c-error);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.5;
 
   .btn {
@@ -449,16 +838,16 @@ function fmtSize(bytes: number): string {
   display: flex;
   align-items: center;
   width: 100%;
-  gap: 6px;
-  min-height: 40px;
-  padding: 6px 8px;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--c-ink-2);
   text-align: left;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   transition: background 0.12s ease, transform 0.12s ease;
 
   &:hover {
@@ -502,17 +891,20 @@ function fmtSize(bytes: number): string {
 
   .size {
     color: var(--c-muted);
-    font-size: 11px;
+    font-size: 12px;
     flex-shrink: 0;
   }
 }
 
 .preview {
   border-top: 1px solid var(--c-line);
-  max-height: 46%;
+  /* 预览是「看产物」的主区域：表格十几列、图片 dpi 300，46% 太挤 */
+  max-height: 64%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .pv-head {
@@ -530,13 +922,13 @@ function fmtSize(bytes: number): string {
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
     color: var(--c-ink-2);
   }
 
   .btn.tiny {
-    padding: 1px 8px;
-    font-size: 11px;
+    padding: 1px 9px;
+    font-size: 12px;
   }
 
   .btn.edit {
@@ -553,7 +945,7 @@ function fmtSize(bytes: number): string {
 
 .pv-note {
   padding: 10px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--c-muted);
 
@@ -566,13 +958,140 @@ function fmtSize(bytes: number): string {
 }
 
 .pv-body {
+  flex: 1;
+  min-height: 0;
   margin: 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
   overflow: auto;
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.65;
   color: var(--c-ink);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* 图片预览：浅灰格子底，让白底图也能看出边界 */
+.pv-img {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  background:
+    repeating-conic-gradient(var(--c-bg) 0% 25%, var(--c-surface) 0% 50%) 50% / 14px 14px;
+
+  img {
+    display: block;
+    max-width: 100%;
+    margin: 0 auto;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-sm);
+    background: #fff;
+  }
+}
+
+/* PDF：浏览器自带阅读器，白底才好看 */
+.pv-frame {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+
+  iframe {
+    width: 100%;
+    height: 100%;
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-sm);
+    background: #fff;
+  }
+}
+
+/* 表格预览 */
+.pv-sheet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pv-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px 0;
+  overflow-x: auto;
+  flex: none;
+
+  button {
+    padding: 4px 11px;
+    border: 1px solid var(--c-line);
+    border-bottom: none;
+    border-radius: 7px 7px 0 0;
+    background: var(--c-bg);
+    color: var(--c-muted);
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &.active {
+      background: var(--c-surface);
+      color: var(--c-primary-ink);
+      border-color: var(--c-line-strong);
+    }
+  }
+}
+
+.pv-note-line {
+  flex: none;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--c-muted);
+  border-bottom: 1px solid var(--c-line);
+}
+
+.pv-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 10px 10px;
+
+  table {
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    max-width: 240px;
+    padding: 5px 9px;
+    border: 1px solid var(--c-line);
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--c-bg);
+    color: var(--c-ink-2);
+    font-weight: 600;
+  }
+
+  tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--c-bg) 60%, transparent);
+  }
+
+  .pv-rowno {
+    position: sticky;
+    left: 0;
+    background: var(--c-bg);
+    color: var(--c-muted);
+    text-align: right;
+    font-size: 11.5px;
+    min-width: 40px;
+  }
 }
 </style>
