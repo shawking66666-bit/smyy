@@ -187,7 +187,7 @@ const hasDraft = computed(() => Object.keys(sandbox.drafts).length > 0)
 // Preserve real filenames and paths; never invent question assignments for unknown names.
 // 草稿（交接过来的案例代码）不按扩展名筛：案例里传什么就让它出现在列表里，
 // 否则点「在沙箱上运行」进来会是一片空列表，像是没生效。
-const solutionFiles = computed(() => files.value.filter(file => sandbox.draftContent(file.path) != null || (/\.py$/i.test(file.path) && !/(?:^|\/)(?:__[^/]*|conftest|test_[^/]*|[^/]*_test)\.py$/i.test(file.path))))
+const solutionFiles = computed(() => files.value.filter(file => file.path === handoff.value?.artifactPath || sandbox.draftContent(file.path) != null || (/\.py$/i.test(file.path) && !/(?:^|\/)(?:__[^/]*|conftest|test_[^/]*|[^/]*_test)\.py$/i.test(file.path))))
 function questionNumber(file: ArtifactNode): number | undefined {
   const match = file.path.match(/(?:^|[\/_\-])(?:q|question|problem)[_\-]?(\d+)(?=$|[\/_.\-])/i) ?? file.path.match(/(?:问题|第)[_\-]?(\d+)(?:问|题)?/)
   return match ? Number(match[1]) : undefined
@@ -232,6 +232,8 @@ async function bind() {
      产物里（后端也不能新建文件），只能挂成页内草稿。必须在 attach 之后做：attach 会清
      掉上一次交接的草稿。 */
   if (handoff.value?.files?.length) sandbox.adoptDrafts(handoff.value.files)
+  // 从产物栏带完整路径进入时，新点的文件优先于沙箱上次保留的选择。
+  if (handoff.value?.artifactPath) sandbox.closeFile()
   if (sandbox.selectedPath) {
     const node = files.value.find(file => file.path === sandbox.selectedPath)
     if (node && !sandbox.content) await sandbox.openFile(node)
@@ -239,9 +241,14 @@ async function bind() {
 }
 async function autoOpen() {
   if (sandbox.selectedPath || sandbox.dirty) return
-  const requested = handoff.value?.codeName
+  const requested = handoff.value?.artifactPath || handoff.value?.codeName
   const codes = solutionFiles.value
-  const node = codes.find(file => file.name === requested || file.path.endsWith('/' + requested)) ?? [...codes].sort((a, b) => Number(isPython(b.path)) - Number(isPython(a.path)) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
+  const exact = files.value.find(file => file.path === requested)
+  if (handoff.value?.artifactPath && !exact) {
+    msg.value = '未找到指定代码文件 请刷新产物后重试'
+    return
+  }
+  const node = exact ?? codes.find(file => file.name === requested || file.path.endsWith('/' + requested)) ?? [...codes].sort((a, b) => Number(isPython(b.path)) - Number(isPython(a.path)) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
   if (node) await sandbox.openFile(node)
 }
 function pick(node: ArtifactNode) {

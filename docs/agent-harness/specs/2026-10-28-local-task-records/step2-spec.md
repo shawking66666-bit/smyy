@@ -1,5 +1,7 @@
 # 第二步：独立业务库保存工作记录
 
+> 已取消：用户随后改为读取智能体平台 sessions。以下为历史设计，不再实施；当前以 session-history-spec.md 为准。
+
 ## 范围与授权
 
 用户取消本地数据库方案，明确业务后端是 agents-backend-smyy（此前误称 agent-platform-smyy）。

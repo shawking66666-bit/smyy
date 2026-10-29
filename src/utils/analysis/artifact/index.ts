@@ -47,6 +47,7 @@ function viewOf(box: HTMLElement, caseId: string): View {
 
 function paint(box: HTMLElement, v: View): void {
   ensureArtifactStyle()
+  box.dataset.caseId = v.caseId
   box.innerHTML = wallHTML(v)
 }
 

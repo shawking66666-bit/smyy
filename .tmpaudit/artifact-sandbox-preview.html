@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>产物代码沙箱入口验收</title></head><body style="margin:0"><div id="fixture" style="max-width:420px;margin:50px auto"><div class="art-card"></div></div><div id="toast"></div><div id="stream-in"><div data-work-task=""></div></div><div id="app" style="height:100vh"></div>
+<script type="module">
+const token='header.'+btoa(JSON.stringify({sub:'artifact-ui-user',exp:4000000000}))+'.signature';
+localStorage.setItem('access_token',token);localStorage.setItem('agent_access_token',token);
+const paths={q1:'artifacts/case/code/q01_m01/main.py',q2:'artifacts/case/code/q02_m01/main.py',js:'artifacts/case/code/q03_m01/model.js',md:'artifacts/case/analysis/analysis.md'};
+const tree=Object.values(paths).map(path=>({name:path.split('/').pop(),path,type:'file',size:128,updatedAt:Date.now()}));
+const contents={[paths.q1]:"print('问题一')",[paths.q2]:"print('问题二')",[paths.js]:"console.log('问题三')",[paths.md]:'全局分析原文'};
+const nativeFetch=fetch.bind(window);window.__requests=[];
+window.fetch=(input,options)=>{const url=new URL(String(input),location.origin);if(!url.pathname.startsWith('/api/')&&!url.pathname.startsWith('/agent-auth'))return nativeFetch(input,options);window.__requests.push({path:url.pathname,query:url.search,method:options?.method||'GET'});
+if(url.pathname.endsWith('/auth/me'))return Promise.resolve(Response.json({userId:'artifact-ui-user',username:'fixture',role:'USER'}));
+if(url.pathname.endsWith('/artifacts/content')){const path=url.searchParams.get('path');return Promise.resolve(Response.json({path,content:contents[path]??''}));}
+if(url.pathname.endsWith('/artifacts'))return Promise.resolve(Response.json(tree));
+if(url.pathname.endsWith('/attachments'))return Promise.resolve(Response.json({items:[],total:0}));
+if(url.pathname.endsWith('/transcript'))return Promise.resolve(Response.json({messages:[],total:0}));
+if(url.pathname.endsWith('/run-status'))return Promise.resolve(Response.json({running:false,pendingWork:false}));
+if(url.pathname.endsWith('/interrupts')||url.pathname.endsWith('/form-interrupts'))return Promise.resolve(Response.json([]));
+if(url.pathname.endsWith('/stream'))return Promise.resolve(new Response('',{headers:{'Content-Type':'text/event-stream'}}));
+return Promise.resolve(Response.json({}));};
+const {createApp,h}=await import('vue');const {RouterView}=await import('vue-router');const {createPinia,setActivePinia}=await import('pinia');
+await import('/src/styles/global.scss');await import('/node_modules/element-plus/dist/index.css');
+const pinia=createPinia();setActivePinia(pinia);
+const {default:router}=await import('/src/router/index.ts');router.addRoute({path:'/fixture',component:{render:()=>h('div')}});
+const tasks=await import('/src/stores/tasks.ts');const handoff=await import('/src/data/runHandoff.ts');const {useSandboxStore}=await import('/src/stores/sandbox.ts');
+const task=tasks.beginTask({title:'产物栏代码文件测试任务',protoId:'',fromDetail:false});tasks.setTaskCase(task.id,'artifact-demo');tasks.setTaskThread(task.id,'main-code-entry');
+document.querySelector('[data-work-task]').dataset.workTask=task.id;document.querySelector('[data-work-task]').innerHTML='<p>原工作台对话</p>';
+const artifact=await import('/src/utils/analysis/artifact/index.ts');const {bindArtifactCard}=await import('/src/legacy/prototype/workbench/analysis.ts');
+const box=document.querySelector('.art-card');artifact.artifactMount(box,task.caseId);await artifact.artifactRefresh(box,task.caseId);
+window.__previews=[];bindArtifactCard(box,{artifactRefresh:artifact.artifactRefresh,artifactPreview:async path=>{window.__previews.push(path);return null}},'old-case-id');
+router.afterEach(to=>{document.getElementById('fixture').hidden=to.path!='/fixture';});
+await router.replace('/fixture');await router.isReady();createApp({render:()=>h(RouterView)}).use(pinia).use(router).mount('#app');
+window.__test={router,tasks,handoff,paths,task,box,artifact,sandbox:useSandboxStore()};window.__ready=true;
+</script></body></html>
+

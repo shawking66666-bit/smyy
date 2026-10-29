@@ -22,7 +22,7 @@
  * transcript 是权威源（刷新/重启不丢），本地乐观气泡在未被后端确认前保留。
  */
 
-import { http } from '@/api/http'
+import { http, type RequestOptions } from '@/api/http'
 import { shadowText } from '@/utils/analysis/live/shadow'
 
 /* ── 会话列表 / 生命周期 ─────────────────────────────────────────────── */
@@ -48,8 +48,8 @@ function sessionPath(agentId: string, sessionId: string): string {
 }
 
 /** 当前用户的会话列表（后端按真实用户分区，不允许匿名） */
-export function listSessions(agentId: string, includeArchived = false): Promise<SessionInfo[]> {
-  return http.get<SessionInfo[]>(sessionBase(agentId), { includeArchived: String(includeArchived) })
+export function listSessions(agentId: string, includeArchived = false, options?: RequestOptions): Promise<SessionInfo[]> {
+  return http.get<SessionInfo[]>(sessionBase(agentId), { includeArchived: String(includeArchived) }, options)
 }
 
 /**
@@ -109,12 +109,22 @@ export interface SyncedChatMessage {
   displayRole?: 'system'
 }
 
-/** 拉取会话完整转录（持久化，刷新/重启都不丢） */
+export interface SessionTranscript {
+  messages: SessionTextMessage[]
+  total?: number
+  stale?: boolean
+  running?: boolean
+}
+
+/** 不传分页参数时沿用现有全量同步语义。状态被清理后不保证可恢复磁盘镜像。 */
 export function fetchSessionTranscript(
   agentId: string,
   sessionId: string,
-): Promise<{ messages: SessionTextMessage[] }> {
-  return http.get(`${sessionPath(agentId, sessionId)}/transcript`)
+  page?: { limit?: number; before?: string; after?: string },
+  options?: RequestOptions,
+): Promise<SessionTranscript> {
+  const params = page ? Object.fromEntries(Object.entries(page).map(([key, value]) => [key, String(value)])) : undefined
+  return http.get(`${sessionPath(agentId, sessionId)}/transcript`, params, options)
 }
 
 /** 拉取会话进度台账 */

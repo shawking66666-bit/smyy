@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>历史对话离线验收</title></head>
+<body style="margin:0;font-family:Arial,sans-serif;background:#f8fafc"><p style="padding:24px;color:#64748b">历史对话窗口离线验收 使用模拟数据</p><div id="app"></div>
+<script type="module">
+const token = 'header.' + btoa(JSON.stringify({ sub: 'ui-history-user', exp: 4000000000 })) + '.signature'
+localStorage.setItem('access_token', token)
+localStorage.setItem('agent_access_token', token)
+const nativeFetch = window.fetch.bind(window)
+window.__requests = []
+window.fetch = (input, options) => {
+  const url = new URL(String(input), location.origin)
+  if (!url.pathname.startsWith('/api/agents/')) return nativeFetch(input, options)
+  window.__requests.push({ path: url.pathname, method: options?.method || 'GET', query: url.search })
+  if (!url.pathname.endsWith('/transcript')) return Promise.resolve(Response.json([
+    { sessionId: 'main-test-a', title: '建模任务 对话记录', summary: '', updatedAt: '2026-10-28T08:00:00Z', archivedAt: null },
+    { sessionId: 'main-test-b', title: '已归档的任务', summary: '', updatedAt: '2026-10-27T08:00:00Z', archivedAt: '2026-10-27T09:00:00Z' }
+  ]))
+  const messages = url.pathname.includes('main-test-b') ? [] : url.searchParams.has('before') ? [
+    { id: 'm1', role: 'user', content: [{ type: 'text', text: '这是更早的历史消息' }] }
+  ] : [
+    { id: 'm2', role: 'user', content: [{ type: 'text', text: '请继续检查模型假设\n<img src=x onerror="window.bad=true">' }] },
+    { id: 'm3', role: 'assistant', content: [{ type: 'text', text: '已读取此前的讨论\n接下来核对样本、约束和结果解释\n'.repeat(12) }] }
+  ]
+  return Promise.resolve(Response.json({ messages, total: url.pathname.includes('main-test-b') ? 0 : 3 }))
+}
+const { createApp } = await import('/node_modules/.vite/deps/vue.js')
+await import('/node_modules/element-plus/dist/index.css')
+const { default: History } = await import('/src/components/workbench/SessionHistoryPanel.vue')
+createApp(History).mount('#app')
+window.__ready = true
+</script></body></html>

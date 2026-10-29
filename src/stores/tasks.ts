@@ -573,6 +573,29 @@ export function selectTask(id: string): void {
   persist()
 }
 
+/** 本地演示检查点已在读取入口校验归属；已有任务保留最新内容。 */
+export function restoreDemoTask(snapshot: WorkTask): WorkTask {
+  loadTasks()
+  if (snapshot.scope.key !== taskScope.value?.key) throw new Error('请使用保存时的平台和账号')
+  const existing = getTask(snapshot.id)
+  if (existing) {
+    selectTask(existing.id)
+    return existing
+  }
+  if (snapshot.threadId && tasks.value.some(t => t.threadId === snapshot.threadId)) {
+    throw new Error('原会话已关联到另一条任务 请先从任务列表打开')
+  }
+  const task = JSON.parse(JSON.stringify(snapshot)) as WorkTask
+  task.updatedAt = Date.now()
+  tasks.value = [task, ...tasks.value]
+  currentId.value = task.id
+  taskExecutions.value = { ...taskExecutions.value, [task.id]: {
+    status: task.threadId ? 'unknown' : 'idle', threadId: task.threadId, checkedAt: 0,
+  } }
+  persist()
+  return task
+}
+
 /** 任务列表为空时也要能用 —— 页面外壳在挂载时调用 */
 export function ensureLoaded(): void {
   loadTasks()

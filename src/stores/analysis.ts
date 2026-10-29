@@ -53,6 +53,7 @@ import {
   type AgentChannel,
 } from '@/stores/workbenchAgent'
 import { rebuildPendingGate } from '@/utils/analysis/gateRebuild'
+import { isTransportErrorText } from '@/utils/analysis/transportError'
 import {
   flattenArtifacts,
   findArtifactByTail,
@@ -166,15 +167,14 @@ const HARVEST_WAIT_MS = 40 * 60 * 1000
  */
 const FOLLOW_POLL_MS = 5 * 1000
 
-/** 模型流中断后再跟随后台多久：流断 ≠ 活干完，期间落盘的产物照常接上 */
-const TRANSPORT_FOLLOW_MS = 5 * 60 * 1000
+/** 模型流中断后再跟随后台多久：流断 ≠ 活干完，期间落盘的产物照常接上。
+ *  不能只给 5 分钟：平台 run-failure-retry 是 60s/120s… 的退避链，实测 15:00 断流、
+ *  15:04 还在重试、15:07 才落盘；5 分钟会在后台恢复前就把这一轮判死。 */
+const TRANSPORT_FOLLOW_MS = 15 * 60 * 1000
 
-/** 「模型流中断」类错误（只决定要不要继续跟随，不改文案） */
-const TRANSPORT_FAILURE_RE =
-  /transport error|SSE\/NDJSON|RST_STREAM|stream failed|IOException|ECONNRESET|ECONNABORTED|Failed to fetch|NetworkError|network error|网关|HTTP 50[234]/i
-
+/** 「模型流中断」类错误（只决定要不要继续跟随，不改文案；判据见 utils/analysis/transportError） */
 function isTransportFailure(note: string): boolean {
-  return !!note && TRANSPORT_FAILURE_RE.test(note)
+  return isTransportErrorText(note)
 }
 
 /**

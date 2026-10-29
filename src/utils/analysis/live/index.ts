@@ -583,6 +583,7 @@ const LIVE_CSS = `
 .lv-muted{margin:4px 0;color:#9fb0b4;font-size:12.5px}
 .lv-error{margin:8px 0;padding:9px 11px;border:1px solid #e7b7b0;border-left-width:3px;border-radius:7px;background:#fdf4f2;color:#a5352a;font-size:12.5px;line-height:1.7}
 .lv-error b{display:block;margin-bottom:3px}
+.lv-error .transport-retry-hint{display:block;margin-top:6px;padding-top:6px;border-top:1px dashed #e7b7b0;color:#7a4a43;font-size:11.5px;line-height:1.55}
 /* 思考过程：默认收起，点开才看明细 —— 收着是为了对话不变成日志，能展开是为了别把过程藏死 */
 .lv-think{margin:2px 0 6px;border:1px solid #e2eeed;border-radius:8px;background:#fafdfd}
 .lv-think>summary{display:flex;align-items:center;gap:7px;padding:6px 10px;list-style:none;cursor:pointer;color:#57727c;font-size:12px;line-height:1.55}

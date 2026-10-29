@@ -365,8 +365,8 @@ async function fetchWithAuth(path: string, options: RequestOptions): Promise<Res
     if (!token) return ''
     try {
       const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-      const payload = JSON.parse(atob(encoded)) as { userId?: string }
-      if (payload.userId) return payload.userId
+      const payload = JSON.parse(atob(encoded)) as { userId?: string; sub?: string }
+      if (payload.sub || payload.userId) return payload.sub || payload.userId || ''
     } catch { /* 不透明 token 使用已登记的用户 ID */ }
     return localStorage.getItem(channel === 'agent' && DUAL_TOKEN ? AGENT_USER_ID_KEY : USER_ID_KEY) || token
   }

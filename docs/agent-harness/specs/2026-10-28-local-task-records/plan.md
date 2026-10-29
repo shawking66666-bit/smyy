@@ -8,6 +8,7 @@
 
 开源核对：Vue/Pinia 官方状态重置指导 https://pinia.vuejs.org/core-concepts/state.html 。
 当前任务仓同时服务 legacy hooks，保留现有 Vue ref 架构，不增加状态框架依赖。
-第二步持久化方案候选 Dexie.js https://github.com/dexie/Dexie.js ，本轮不安装。
+第二步方案已按用户新要求调整为读取智能体平台 sessions，取消 Dexie 和新增业务库方案。
+具体范围与验收见 session-history-spec.md；UI 复用已有 Element Plus，不增加依赖。
 
 回退：恢复本次前端文件即可；旧共享键和已有后端快照均保持原格式和原内容。

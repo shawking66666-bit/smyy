@@ -85,6 +85,18 @@ http://localhost:5181/
 
 修改 `.env.local` 后需要重启 Vite 才会生效。
 
+### 连接 8084 的智能体历史对话
+
+在 `.env.local` 中设置智能体平台地址，业务侧 `VITE_BACKEND_TARGET` 使用当前环境的原值：
+
+```dotenv
+VITE_BACKEND_TARGET_AGENT=http://192.168.1.245:8084
+```
+
+重启前端并重新登录后，点击页面左下角「历史对话」。窗口按当前智能体账号读取会话列表（含归档），支持搜索和向前加载消息；查看不会触发任务运行或停止。`VITE_SMYY_AGENT_NAME` / `VITE_SMYY_AGENT_ID` 必须对应目标平台的智能体。
+
+`/agent-auth` 与 `/api/agents` 由 Vite 代理到智能体平台，生产部署需配置同样的反向代理。平台的 `sessions` 由后端接口读取，浏览器不直接访问磁盘；当前接口依赖平台会话状态，不能保证状态被清理后仍能从残留 JSONL 恢复。不同部署的登录态和旧任务绑定不会自动共用。
+
 ## 常用命令
 
 ```bash

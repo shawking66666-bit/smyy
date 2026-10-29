@@ -5,6 +5,8 @@ import { QUIZ } from '../data/ui'
 import { getAnalysisHooks } from '../hooks'
 import { $, esc } from '../shared/dom'
 import { runtime, state } from '../shared/state'
+import { isTransportErrorText } from '@/utils/analysis/transportError'
+import { openArtifactSandbox } from '@/legacy/bridge/artifactSandbox'
 import { attachHasProblem, attachStripSync } from './attachments'
 import { pushMsg } from './chat'
 import { openArtifactView } from './drawer'
@@ -132,13 +134,23 @@ export function bindArtifactCard(box,H,caseId){
     /* 从点击处往上找带 data-* 的那个节点（卡片是 button，刷新按钮也在里面） */
     while(t && t!==box && !(t.getAttribute && (t.hasAttribute('data-path')||t.hasAttribute('data-art-refresh')))) t=t.parentNode;
     if(!t || t===box || !t.getAttribute) return;
-    if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,caseId); return; }
+    var activeCaseId=box.getAttribute('data-case-id')||caseId;
+    if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,activeCaseId); return; }
     var p=t.getAttribute('data-path'); if(!p) return;
     /* 短名与落盘名都跟着卡片走：原文件名（analysis_v1.0.md）全局稿与逐问稿重名，
        抽屉标题和下载文件名只看它必然分不清是哪一份。 */
     var lb=t.getAttribute('data-label')||'';
     var dn=t.getAttribute('data-dl')||'';
-    H.artifactPreview(p,box,caseId).then(function(r){
+    if(t.hasAttribute('data-art-sandbox')){
+      t.disabled=true;
+      var exit=t.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.98)'}],
+        {duration:window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:120,fill:'forwards'});
+      exit.finished.then(function(){ return openArtifactSandbox(p,lb,activeCaseId); })
+        .catch(function(error){ toast(error.message); })
+        .finally(function(){ exit.cancel(); t.disabled=false; });
+      return;
+    }
+    H.artifactPreview(p,box,activeCaseId).then(function(r){
       if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb);
     }).catch(function(){});
   });
@@ -323,10 +335,15 @@ export function analysisBoot(title,fromDetail,cb){
     scrollBottomIfStick();
     if(st==='done'||st==='failed'){
       if(st==='failed'){
-        /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上 */
+        /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上。
+           2026-10-28：模型流中断不再写「智能体没有返回」—— 这时后台往往还在
+           run-failure-retry，写「没返回」会误导用户以为任务已经死了。 */
         var why=H.failureText()||'';
-        pushMsg({who:'ai',html:'<h4>智能体这次没有返回分析结果</h4>'+
-          '<p class="src-note">这一步的内容由智能体实时生成，本次没拿到。你可以在下方输入框里追问，或重新发一次题。</p>'+
+        var transport=isTransportErrorText(why);
+        pushMsg({who:'ai',html:'<h4>'+(transport?'模型流中断，暂时没接到结果':'智能体这次没有返回分析结果')+'</h4>'+
+          '<p class="src-note">'+(transport
+            ? '后台可能仍在自动重试；已落盘的产物会在刷新后自动接回。'
+            : '这一步的内容由智能体实时生成，本次没拿到。你可以在下方输入框里追问，或重新发一次题。')+'</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }else{
         /* 2026-10-20（用户报「子问题结束之后没有回应，我一直在等」）：全局分析跑完

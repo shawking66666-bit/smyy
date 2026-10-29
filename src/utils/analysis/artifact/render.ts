@@ -302,7 +302,7 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
 export function cardHTML(f: ArtifactFile, label?: string, dlName?: string, hint?: string): string {
   const ic = iconOf(f.name)
   const sub = fmtSize(f.size) + (hint ? ' · ' + hint : '')
-  return (
+  const preview = (
     '<button type="button" class="art-item" data-path="' + esc(f.path) + '" title="' + esc(f.path) + '"' +
     ' data-label="' + esc(label || f.name) + '" data-dl="' + esc(dlName || f.name) + '">' +
     '<span class="art-ico ' + ic.tone + '">' + esc(ic.text) + '</span>' +
@@ -310,6 +310,13 @@ export function cardHTML(f: ArtifactFile, label?: string, dlName?: string, hint?
     '<span class="art-go">›</span>' +
     '</button>'
   )
+  if (kindOf(f) !== 'code') return preview
+  // Element Plus VideoPlay SVG，沿用已安装的开源图标。
+  return '<div class="art-entry">' + preview +
+    '<button type="button" class="art-sandbox" data-art-sandbox="1" data-path="' + esc(f.path) +
+    '" data-label="' + esc(label || f.name) + '" aria-label="' + esc('在沙箱中打开 ' + (label || f.name)) + '">' +
+    '<svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="currentColor" d="M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896m0 832a384 384 0 0 0 0-768 384 384 0 0 0 0 768m-48-247.616L668.608 512 464 375.616zm10.624-342.656 249.472 166.336a48 48 0 0 1 0 79.872L474.624 718.272A48 48 0 0 1 400 678.336V345.6a48 48 0 0 1 74.624-39.936z"/></svg>' +
+    '进入沙箱</button></div>'
 }
 
 export interface WallState {
@@ -383,7 +390,7 @@ const ARTIFACT_CSS = `
 .art-refresh{margin-left:auto;flex:0 0 auto;padding:2px 10px;border:1px solid #cde6e3;border-radius:999px;background:#f2fbfa;color:#0b6e68;font-size:12px;line-height:18px;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease}
 .art-refresh:hover{background:#12a594;border-color:#12a594;color:#fff}
 .art-note{margin:5px 0 8px;color:#8fa5a9;font-size:11.5px;line-height:1.6}
-.art-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.art-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px}
 .art-item{display:flex;align-items:center;gap:9px;width:100%;min-width:0;padding:8px 9px;border:1px solid #e6f0ef;border-radius:9px;background:#fafdfd;text-align:left;cursor:pointer;transition:background .12s ease,border-color .12s ease}
 .art-item:hover{background:#f0f8f7;border-color:#bfe3df}
 .art-ico{flex:0 0 auto;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:7px;background:#9fb0b4;color:#fff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;font-weight:700;letter-spacing:-.2px}
@@ -397,6 +404,14 @@ const ARTIFACT_CSS = `
 .art-meta em{font-style:normal;font-size:11px;color:#8fa5a9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .art-go{flex:0 0 auto;color:#bfd5d3;font-size:15px;line-height:1}
 .art-item:hover .art-go{color:#0b6e68}
+.art-entry{display:flex;flex-direction:column;gap:5px;min-width:0;animation:art-entry-in .18s ease both}
+.art-sandbox{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:4px 9px;border:1px solid #dbeafe;border-radius:7px;background:#eff6ff;color:#1d4ed8;font:inherit;font-size:11.5px;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease,opacity .18s ease;animation:art-entry-in .18s ease both}
+.art-sandbox svg{width:14px;height:14px;flex-shrink:0}
+.art-sandbox:hover{background:#dbeafe;border-color:#93c5fd;transform:translateY(-1px)}
+.art-sandbox:active{transform:scale(.98)}
+.art-sandbox:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+@keyframes art-entry-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.art-entry,.art-sandbox{animation:none;transition:none}}
 .art-empty{margin:6px 0 2px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv{margin:0;padding:12px 14px;color:#123039;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
 .art-pv-note{margin:10px 12px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}

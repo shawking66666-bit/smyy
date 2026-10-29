@@ -158,6 +158,10 @@ export function sendInWork(){
   var ta=$('work-input');
   var v=ta.value.trim();
   if(!v){ toast('和 AI 说一句话，它才会继续下一步'); return; }
+  /* 有未提交的闸门时不要发新 run：平台会把这句话当成 HITL 中断恢复，
+     只会重新渲染同一张表单，用户看到的仍是「没有回复」。 */
+  var H=getAnalysisHooks();
+  if(H&&H.gate&&H.gate()){ toast('右栏还有一张确认卡没提交，先提交或取消它，再继续对话'); return; }
   ta.value=''; ta.style.height='auto';
   pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>')},mkey());
   /* ~接入改动（2026-10-12）：不再插一条 820ms 的假思考气泡 —— 后端事件流

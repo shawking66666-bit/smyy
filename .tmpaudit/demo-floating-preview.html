@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>本地演示备份验收</title></head><body style="font-family:Arial;background:#f8fafc">
+<div id="nv-home"></div><div id="nv-work"></div><div id="nv-mine"></div><div id="w-title"></div><div id="w-tag"></div><div id="w-steps"></div><div id="view-work"><div id="stream"><div id="stream-in"></div></div><div id="rail-gate-list"></div><textarea id="work-input"></textarea></div><div id="app"></div><style>#view-work{height:200px;overflow:hidden}body{min-height:100vh;margin:0;padding:24px;box-sizing:border-box}</style>
+<script type="module">
+const token = 'header.' + btoa(JSON.stringify({sub:'demo-ui-user',exp:4000000000})) + '.signature';
+localStorage.setItem('access_token',token); localStorage.setItem('agent_access_token',token);
+const {createApp} = await import('vue');
+const {createRouter,createWebHashHistory} = await import('vue-router');
+
+const tasks = await import('/src/stores/tasks.ts');
+const backup = await import('/src/stores/demoBackup.ts');
+const {runtime,state} = await import('/src/legacy/prototype/shared/state.ts');
+const session = await import('/src/legacy/prototype/workbench/session.ts');
+const {setPrototypeWorkHooks} = await import('/src/legacy/prototype/hooks.ts');
+setPrototypeWorkHooks({currentId:()=>tasks.currentId.value,begin:tasks.beginTask});
+const router = createRouter({history:createWebHashHistory(),routes:[{path:'/',name:'home',component:{template:'<div/>'}},{path:'/work',name:'work',component:{template:'<div/>'}}]});
+await router.push('/work'); await router.isReady();
+let task = tasks.currentTask();
+if(!task) {task = tasks.beginTask({title:'灾害救援资源调度 演示任务',protoId:'',fromDetail:false}); tasks.setTaskCase(task.id,'demo-case'); tasks.setTaskThread(task.id,'main-demo-ui'); tasks.saveStream(task.id,'<p>原始缓存消息</p>');}
+session.workHostShow(task.id).innerHTML = '<p>这是当前工作台的完整对话</p><p>'+'详细分析'.repeat(50000)+'</p>';
+runtime.curStep=3; state.view='work';
+document.getElementById('rail-gate-list').innerHTML='<div>等待确认模型约束</div>';
+document.getElementById('work-input').value='继续验证资源约束';
+const {default:Panel}=await import('/src/components/workbench/DemoBackupPanel.vue');
+createApp(Panel).use(router).mount('#app');
+window.__demo={tasks,backup,runtime,session,router}; window.__ready=true;
+</script></body></html>
+
+

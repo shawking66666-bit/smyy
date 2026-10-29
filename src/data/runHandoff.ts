@@ -67,6 +67,8 @@ export interface HandoffRequest {
   caseTitle?: string
   /** 待运行的文件名（main.py） */
   codeName: string
+  /** 从产物栏进入时精确打开的路径，不能仅凭同名 main.py 选择。 */
+  artifactPath?: string
   /** 给沙箱输入框预填的指令 */
   instruction: string
   /** 连代码正文一起带过去；不带则沙箱只认会话产物里已有的文件 */

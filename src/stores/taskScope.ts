@@ -18,7 +18,7 @@ function tokenUserId(token: string): string {
   try {
     const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
     const payload = JSON.parse(atob(encoded)) as { userId?: unknown; sub?: unknown }
-    return typeof payload.userId === 'string' ? payload.userId : ''
+    return typeof payload.sub === 'string' ? payload.sub : typeof payload.userId === 'string' ? payload.userId : ''
   } catch {
     return ''
   }

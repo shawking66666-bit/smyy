@@ -54,3 +54,26 @@
 - 现有 12 条任务和 HTML 截断上限仍在，第二步迁移存储时处理。
 - 真实 SSE、子任务停止与跨设备单任务约束未通过本轮离线测试证明。
 - 若代理后端在同一站点地址后被替换且构建环境未标识平台，使用 VITE_WORKBENCH_PLATFORM_ID 区分本地空间。
+
+## 第二步范围调整：读取平台 sessions
+
+用户取消新增数据库方案，纠正文件夹为 sessions。当前以 session-history-spec.md 为准。
+本轮撤销了尚未交付的工作记录表 / 接口 / 前端保存模块；agents-backend-smyy 的 git status --short 为空，没有执行迁移或部署。
+保留第一步，账号解析补充 JWT sub（与已检查平台 JwtService 一致）。其他并行工作产生的传输层改动原样保留。
+
+已实现：App 中独立只读历史窗口，不改生成的 PrototypeShell；含归档列表、检索、最近 50 条、ID 游标前翻、手动刷新、错误和空记录提示、文本转义、账号切换清理。无运行 / 停止 / 删除请求。
+本机 .env.local 智能体目标改为用户指定的 8084，业务目标保持原值；配置文件不入库，需要重启并重新登录。
+
+| 验收 | 证据 | 结果 |
+|---|---|---|
+| 接口可达性 | 8084 首页 GET；会话列表未携带 token 的 GET | 200 HTML；401 JSON，未读取真实对话 |
+| 账号、分页与错误 | node --test tests/session-history.test.mjs | 6/6 通过，使用真实读取模块与模拟 HTTP |
+| 全量回归 | npm test | 200/200 通过，含其他当前改动的测试 |
+| 类型与构建 | npm run build，TEMP/TMP 指向项目内 .tmpaudit/esbuild-temp | vue-tsc 与 Vite 均通过 |
+| UI 交互 | 项目内临时 CDP 探针，真实 Vue 组件与模拟会话 HTTP | 桌面 1440、手机 390；列表、归档、读取、转义、前翻、空记录、关闭、只读均通过 |
+| UI 视觉 | 查看 session-history-desktop.png / session-history-mobile.png | 白蓝布局，手机无横向溢出；顶部留白调整后底部 786px，视口高 844px |
+| 差异检查 | git diff --check | 通过 |
+
+两轮自审：复用现有 Element Plus 与认证通道，兼容原有 transcript 无参调用；检查只读请求、取消旧响应和切换账号清理。
+当前可查看平台保留的会话，尚未证明直接从独立 JSONL 恢复已失效状态；不把目录镜像当作独立备份。
+尚未完成真实登录后的远端读取、原会话继续、停止确认和恢复包。未修改两套后端代码、未发布部署。

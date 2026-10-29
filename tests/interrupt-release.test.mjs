@@ -141,6 +141,11 @@ test('英文原文换成有出路的中文说法，别的错误原样带出', ()
   assert.ok(/右栏/.test(zh), '要告诉用户去哪儿处理')
   assert.equal(mod.humanizeFailure('等待超过 8 分钟仍没有完整结果，已放弃等待'), '等待超过 8 分钟仍没有完整结果，已放弃等待')
   assert.equal(mod.humanizeFailure(''), '')
+  const transport = mod.humanizeFailure(
+    'HTTP transport error during streaming: SSE/NDJSON stream failed: java.io.IOException: RST_STREAM received')
+  assert.match(transport, /继续任务/, '模型流中断要告诉用户输入「继续任务」接着做')
+  assert.match(transport, /确认卡/, '有 HITL 闸门时要先让用户提交或取消，不能直接发「继续任务」')
+  assert.match(transport, /RST_STREAM/, '原始错误保留，便于排查')
 })
 
 test('提交时带上线程上全部未决：答的那条 resolved，其余 cancelled', () => {

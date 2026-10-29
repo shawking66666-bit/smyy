@@ -27,6 +27,7 @@
  */
 
 import { esc } from '@/utils/analysis/render'
+import { transportRetryHintHTML } from '@/utils/analysis/transportError'
 import type { LiveBlock, LiveThinkingBlock, LiveToolBlock } from './blocks'
 import { createAssistantTextView } from './display'
 
@@ -164,7 +165,7 @@ export function blockHTML(b: LiveBlock): string {
       return text.trim() ? `<div class="lv-answer">${mdToHtml(text)}</div>` : ''
     }
     case 'error':
-      return `<div class="lv-error"><b>智能体这条流报了错</b><div>${esc(clip(b.text, CLIP_CHARS))}</div></div>`
+      return `<div class="lv-error"><b>智能体这条流报了错</b><div>${esc(clip(b.text, CLIP_CHARS))}</div>${transportRetryHintHTML(b.text)}</div>`
     /* 思考 / 工具由 procFoldHTML 折成一条「思考过程」，不在这里单独出块 */
     default:
       return ''

@@ -126,6 +126,28 @@ test('实时事件流隐藏协议正文，保留答案、原始块、思考过�
   assert.equal(blocks[0].text, '[进度] 阶段=S1a 状态=执行中')
 })
 
+test('模型流中断的错误块带一行「继续任务」小字提示', () => {
+  const el = new El('transport-hint')
+  live.liveMount(el)
+  live.liveFeedOn(el, {
+    type: 'RUN_ERROR',
+    message: 'HTTP transport error during streaming: SSE/NDJSON stream failed: java.io.IOException: RST_STREAM received',
+  })
+  live.liveRender(el)
+  assert.match(el.innerHTML, /lv-error/)
+  assert.match(el.innerHTML, /transport-retry-hint/)
+  assert.match(el.innerHTML, /继续任务/)
+})
+
+test('普通错误块不显示「继续任务」提示', () => {
+  const el = new El('plain-hint')
+  live.liveMount(el)
+  live.liveFeedOn(el, { type: 'RUN_ERROR', message: '参数错误：缺少字段' })
+  live.liveRender(el)
+  assert.match(el.innerHTML, /参数错误/)
+  assert.doesNotMatch(el.innerHTML, /继续任务/)
+})
+
 test('具名通道：事件落在通道宿主，不动「当前容器」', () => {
   const chat = new El('chat')     // 工作台对话区（挂在 mounted 上）
   const anim = new El('anim')     // 动画浮窗

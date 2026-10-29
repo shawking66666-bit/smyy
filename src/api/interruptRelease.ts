@@ -22,6 +22,7 @@
 
 import { parseAguiStream, runAgui, runEventError } from '@/api/agui'
 import { listLiveInterruptIds, listPendingInterrupts } from '@/api/formInterrupt'
+import { isTransportErrorText, TRANSPORT_RETRY_HINT } from '@/utils/analysis/transportError'
 import type { AguiEvent, AguiResumeItem } from '@/types/agui'
 
 /** 清理请求自己的超时：中断不是产物，不该陪着等十几分钟 */
@@ -78,14 +79,15 @@ export const STALE_ID_HINT =
 /** 模型流中断时的兜底说明 */
 const TRANSPORT_HINT =
   '模型流被上游网关中断了（通常是模型服务瞬时故障，不是你的操作问题）。' +
-  '会话和已落盘的产物都保留着：稍等几十秒再发一句「继续」即可从断点接着做；重复失败时把这句话换个时间再发。'
+  '会话和已落盘的产物都保留着：' + TRANSPORT_RETRY_HINT +
+  '重复失败时稍后再发。'
 
 /** 把英文原文换成人话（其余原样带出） */
 export function humanizeFailure(note: string): string {
   if (!note) return note
   if (isInvalidToolResultError(note)) return STALE_ID_HINT
   if (isUnresolvedInterruptsError(note)) return UNRESOLVED_HINT
-  if (/transport error|SSE\/NDJSON|RST_STREAM|IOException/i.test(note)) {
+  if (isTransportErrorText(note)) {
     return `${note}\n${TRANSPORT_HINT}`
   }
   return note

@@ -36,6 +36,7 @@
   </div>
 
   <RouterView v-else />
+  <DemoBackupPanel v-if="taskScope && ['home', 'work', 'mine', 'problem'].includes(String(route.name))" :key="`demo-${taskScope.key}`" />
 </template>
 
 <script setup lang="ts">
@@ -43,6 +44,8 @@ import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 
 import { useSandboxStore } from '@/stores/sandbox'
+import { taskScope } from '@/stores/taskScope'
+import DemoBackupPanel from '@/components/workbench/DemoBackupPanel.vue'
 
 const route = useRoute()
 const sandbox = useSandboxStore()
