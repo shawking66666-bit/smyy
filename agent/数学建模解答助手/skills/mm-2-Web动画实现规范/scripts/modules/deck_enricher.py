@@ -124,7 +124,7 @@ def _collapse_thin_second_scene(part: dict) -> None:
         return
     second = scenes[1]
     blocks = [b for b in (second.get("blocks") or []) if isinstance(b, dict)]
-    has_interactive = any(str(b.get("type") or "") in _INTERACTIVE_TYPES for b in blocks)
+    has_interactive = any(str(b.get("type") or "") in _INTERACTIVE_TYPES or 'data-story=' in str(b.get("html") or "") for b in blocks)
     rich = len(blocks) >= 3 and has_interactive and len(json.dumps(second, ensure_ascii=False)) >= 900
     if rich:
         return
@@ -811,7 +811,7 @@ def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any
     segments = _question_segments(question, count)
     is_c = _is_c_microgrid(question, facts)
 
-    if is_c:
+    if is_c and not parts:
         global_meta = [
             ("一  对象与关系", "全局底图", "一张图看懂微网里的能量流与决策流", "先点选光伏、负载、储能和外部电网，明确四问共用的物理关系。"),
             ("二  附件与任务", "数据血缘", "附件确实读到了什么，又分别送进哪一问", "矩阵负责问题映射，标签负责展示程序实际打开的工作表与尺寸。"),
@@ -867,7 +867,7 @@ def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any
             _collapse_thin_second_scene(normalized[index])
         return normalized, count
 
-    # Generic deterministic backfill: preserve useful model narrative, but guarantee the reference interactions.
+    # Preserve authored question visuals: choosing a fact series is a modeling decision.
     for part in normalized:
         for scene in part.get("scenes") or []:
             _drop_broken_blocks(scene)
@@ -882,29 +882,13 @@ def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any
     if not any(b.get("type") == "html" for b in g1.get("blocks") or [] if isinstance(b, dict)):
         g1["blocks"].append({"type": "html", "html": "<div class='note'><strong>数据血缘：</strong>每个附件字段都要映射到明确的问题列和可核验输出。</div>"})
     g1["blocks"].append({"type": "html", "html": "<div class='card'><h3>附件核验清单</h3><p>逐项确认本地路径、工作表名、行列规模、单位、缺失值、时间粒度，以及该表是输入数据还是空白结果模板；再由矩阵把每个已核验字段映射到实际使用它的问题和交付物。</p></div>"})
-    slider, chart = _global_stack_chart(facts, "globalBaseChart", "globalCursor")
-    g2["blocks"] = [
-        block for block in (g2.get("blocks") or [])
-        if isinstance(block, dict)
-        and block.get("type") not in {"slider", "chart"}
-        and not (block.get("type") == "pills" and block.get("chartId"))
-    ]
-    g2["blocks"].extend([slider, _chart_view_pills(chart), chart])
+    if not any(block.get("type") == "chart" for block in g2.get("blocks") or []):
+        slider, chart = _global_stack_chart(facts, "globalBaseChart", "globalCursor")
+        g2["blocks"].extend([slider, _chart_view_pills(chart), chart])
     if not any(b.get("type") == "html" for b in g2.get("blocks") or [] if isinstance(b, dict)):
         g2["blocks"].insert(0, {"type": "html", "html": "<div class='card'><h3>共同底座</h3><p>统一时间粒度、变量单位、状态递推、边界条件和评价指标，再逐问替换新增模块。</p></div>"})
     for index in range(1, count + 1):
         scene = normalized[index]["scenes"][0]
-        segment = segments[index - 1] if index - 1 < len(segments) else ""
-        scene["blocks"] = [
-            block for block in (scene.get("blocks") or [])
-            if isinstance(block, dict)
-            and block.get("type") not in {"slider", "chart"}
-            and not (block.get("type") == "pills" and block.get("chartId"))
-        ]
-        _append_if_missing(scene, _generic_question_pills(index, segment), "pills")
-        slider, chart = _generic_chart(facts, index, segment)
-        scene["blocks"].extend([slider, _chart_view_pills(chart), chart])
-        scene["blocks"].append({"type": "html", "html": "<div class='note'><strong>交付判断：</strong>本问必须做到输入可追溯、约束可核验、结果字段与题面逐项对应。</div>"})
         _collapse_thin_second_scene(normalized[index])
     return normalized, count
 

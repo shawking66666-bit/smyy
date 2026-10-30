@@ -1,5 +1,7 @@
 > **平台内使用说明（读正文前先看这段）**
 >
+> **2026-10-30 本地修订优先**：每问 1–2 幕、每幕至少 3 块；不强制小问首幕 pills/chart/slider，不猜附件序列补图。按 [差异化讲解与过程舞台.md](差异化讲解与过程舞台.md) 设计本问主视觉；可在现有 html 块中声明 explain-story，原有块字段保持兼容。下方保留的上游参考例子不是每问必须复制的布局。
+>
 > 本文是 `scene_map.json` 的**权威契约**，正文自上游 `prompt/steps_system_prompt.txt` **逐字保留**，不自创规则。
 >
 > - 上游把这份文本当作「调 LLM 的 system prompt」，模型输出被代码解析；在平台里**模型就是你（分析动画智能体）**，你要按本文产出 JSON 并写进 `artifacts/<case_id>/analysis/scene_map.json`。

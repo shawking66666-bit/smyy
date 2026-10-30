@@ -7,6 +7,8 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 渲染是**确定性**的：同一份 `scene_map.json` + 同一份 `facts.json` 永远得到同一份 HTML。模型只负责场景内容，渲染由脚本完成——不要在提示词里手写 HTML 顶替这一步。
 
+2026-10-30 本地调整：通用补全器保留作者有效图表与交互，不再删除小问主图并补通用曲线。小问可用分类矩阵、约束流程、分步推导或 html 过程舞台，无强制 chart/slider/pills 组合。微网硬编码整套示例仅用于无作者输入的确定性自测，不覆盖当前已审核场景。包装层将 `templates/teaching_motion.css` 和 `templates/teaching_motion.js` 内联进每份 HTML，原始 teaching_template.html 不改，无 CDN/联网依赖。过程舞台字段和差异化讲解要求见映射 Skill 的 `references/差异化讲解与过程舞台.md`。
+
 ## 一、脚本清单（均在 `MM2_SCRIPTS` 下，探测方法见 `mm-0-路径与会话隔离` 第四节）
 
 | 脚本 | 用途 | 是否调用 LLM |
@@ -64,11 +66,11 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 ## 五、与上游项目的同步规则
 
-本目录的 `modules/*.py` 与 `templates/teaching_template.html` 来自上游项目（`实训书动画生成`），**逐字保留**，不得就地改写；`scripts/*.py` 是平台包装层，可以改。
+本目录 modules 与 teaching_template.html 来源于上游项目（实训书动画生成）。teaching_template.html 仍保留原件；本地平台修复仅包含 deck_enricher 的作者图表保留/停止小问凑图、deck_render 的小问交互类型约束放开和 html 过程舞台识别。同步上游时必须保留并回归这几处本地修复，不能整包覆盖后重新引入重复图表。`scripts/*.py` 和 teaching_motion.css/js 是平台维护源。
 
 同步上游新版时：
 
-1. 覆盖 `modules/doc_parser.py`、`modules/data_facts.py`、`modules/deck_enricher.py` 与 `templates/teaching_template.html`（这三个模块无项目内依赖，可直接覆盖）；
+1. 更新 doc_parser.py、data_facts.py 与 teaching_template.html；deck_enricher.py 必须合并上述本地修复，保留 teaching_motion.css/js；
 2. `modules/deck_render.py` 来自上游 `animation_generator.py`，覆盖后**必须重做三处平台适配**（文件头部有注释标明）：
    - `from openai import OpenAI` 改为可选导入（平台内模型由 harness 提供，渲染链路不依赖 openai）；
    - `import config` 改为可选导入（无 `.env` 也能渲染）；
@@ -101,7 +103,6 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 ## 附：维护者须知（同步上游 / 改脚本前必读，与运行时无关）
 
-- 本目录的**上游同步规则**见第五节；`modules/` 与 `templates/` 是上游逐字保留物，平台侧只做那三处适配。
+- 本目录的上游与本地修复边界见第五节；动画扩展由包装层内联，不手改生成 HTML。
 - `run.cmd` 必须保持**纯 ASCII + CRLF**、`run.sh` 必须保持**纯 ASCII + LF**（理由与 `core.autocrlf` 的坑见 `mm-0-路径与会话隔离` 末尾的「维护者须知」）。
-- 两个 Agent 下的 `scripts/` 是**各自独立的副本**，改一处必须同步另一处。**必须逐字节相同**的是：`run.sh`、`run.cmd`、`install_deps.py`、`prepare_input.py`、`modules/*`、`requirements.txt`、`templates/teaching_template.html`（另一 Agent 的 `check_animation.py` 在验收 Skill 下，同理）。
-  **唯二允许不同**的是 `probe_inputs.py` 与 `render_animation.py` 的**头部 docstring 各一行**——那里写着「模型推理发生在『XX 智能体』自己身上」，两个 Agent 的子智能体名本来就不一样。除这一行外也必须相同。
+- 当前 smyy/agent 下只有组装版使用此渲染链路。旧 agnet/数模动画生成助手 是独立定义，本轮不写入该目录或运行态副本。以后明确同步此版本时应按整套模块、包装层、扩展与回归测试一起同步，不能只复制某一个模板；旧的“只允许 docstring 不同”规则不再适用于本地分支。

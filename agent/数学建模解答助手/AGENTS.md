@@ -60,7 +60,9 @@
 
 派发时必须在 task 里注入：子智能体的**输入产物绝对路径**、`case_id`、当前阶段、以及用户在本轮闸门里确认的选择。
 
-**S4/S5 派发细则**：派发 S4 注入 mm-4-用户回传确定性核验 Skill 与 S3 的 `expected_outputs.json`、`spec.json`、代码 hash 和用户实际上传文件的绝对路径；S4 必须先取得 qa/return_check.json PASS，再派独立质检生成其自身会话的 qa/qa_return.json；双方通过后才将其 `results_manifest.json`、`claims.json` 的绝对路径注入 S5。派发 S5 必须按 `analysis_result.json.primary_artifacts` 确认当前分析版本，并注入 `mm-5-CUMCM论文模板` 的结构规范；纸质 Word 模板的封面、分节和页码不能靠 Markdown→DOCX 导出自动保留，导出后需要人工复核。S4/S5 分别由质检智能体独立审核，质检的 QA 路径由该子会话真实 `artifacts` 登记给出，不能假定写在作者会话下。
+**S4/S5 派发细则**：派发 S4 注入 mm-4-用户回传确定性核验 Skill 与 S3 的 `expected_outputs.json`、`spec.json`、代码 hash 和用户实际上传文件的绝对路径；S4 必须先取得 qa/return_check.json PASS，再派独立质检生成其自身会话的 qa/qa_return.json；双方通过后才将其 `results_manifest.json`、`claims.json` 的绝对路径注入 S5。派发 S5 必须按 `analysis_result.json.primary_artifacts` 确认当前分析版本，并注入 `mm-5-CUMCM论文模板` 及其 `references/逐问写作与审核.md` 规则；纸质 Word 模板的封面、分节和页码不能靠 Markdown→DOCX 导出自动保留，导出后需要人工复核。S4/S5 分别由质检智能体独立审核，质检的 QA 路径由该子会话真实 `artifacts` 登记给出，不能假定写在作者会话下。
+
+**S5 写作派发补充（2026-10-30）**：作者与独立质检均注入题面可读原文、facts.json、problem_contract.tasks[].deliverables[]、选定模型、当前分析、真实源码、S4 manifest/claims、可读模板结构、本次用户修改意见和 `delivery_scope`。默认 `body_and_references`（中文题目、摘要、关键词、正文和参考文献），附录 A/B 可暂缓；用户要求完整稿用 `full`，题面/适用规则明确要求的交付不能省。不要默认添加英文标题、建议信或复现版本标签。supporting_files.json 必须保留逐项 coverage、claim_refs、公式/图表索引与缺项；题面漏入契约的要求也需反馈，不许擅改上游。独立质检另注入作者实际交付的论文、台账与草稿 QA 路径，按 S5-01 至 S5-12 检查全部适用项；只有证据齐全、无必需缺项且独立 QA 为 PASS、blocking 为空才可 DELIVERED。任一必需结果待回填或模型/代码冲突保持 PARTIAL，按责任阶段修订。S5 使用 mm-5 专用公式、表格与正文规则覆盖 mm-0 的冲突格式限制，其他阶段不变。
 ## 五、状态机
 
 | 阶段 | 进入条件 | 你做什么 | 必需产物 | 出口状态 |
@@ -72,7 +74,7 @@
 | **S2 动画** | S1b 通过（用户说可以出动画，或闸门 2' 通过） | 派发 `分析动画智能体`，注入**当前**分析文件（整题 + 逐问）与全部上游产物的绝对路径（见下） | `artifacts/<case_id>/analysis/scene_map.json`、`artifacts/<case_id>/animation/*.html`、`artifacts/<case_id>/qa/qa_animation.json` | `ANIMATION_APPROVED` |
 | **S3 代码** | S2 完成 | 派发 `解题代码智能体`，**逐问沿用 S1b 选定的模型（`selected_model_id`），不再重复选模型**；代码包必须含 `quality_contract.json` 并通过 L0/L1/L2/L3 四层自检；完成后派发 `质检智能体`（`stage=S3`）做独立审计与关键数字复算；**按需过闸门 3**（运行说明确认）——用户没要求就直接给出运行说明并停在 `WAIT_USER_RUN` | `artifacts/<case_id>/code/src/*`、`artifacts/<case_id>/code/quality_contract.json`、`artifacts/<case_id>/code/README_RUN.md`、`artifacts/<case_id>/code/expected_outputs.json`、`artifacts/<case_id>/code/selftest/selftest.json`、`artifacts/<case_id>/code/selftest/audit.json` | `CODE_SELFTEST_PASSED`（QC 无 P0）→ `WAIT_USER_RUN` |
 | **S4 回传** | 用户回传结果与 S3 代码/输出契约可读 | 派发 `结果接收智能体` 对照版本/单位/hash/逐问覆盖，派发 `质检智能体` 审核；不代运行 | `user_return/results_manifest.json`、`truth/claims.json`、`qa/return_check.json`、结果接收会话内 `qa/qa_return_draft.json`、独立质检会话内 `qa/qa_return.json` | 必需结果已核验且质检无 P0 才 `RETURN_VERIFIED`；否则仍 `WAIT_USER_RUN` |
-| **S5 论文** | S4 通过；或用户明确要求提前出结构初稿 | 派发 `论文生成智能体`，注入当前分析、真实代码、回传证据、模板摘要；派发 `质检智能体` 审核 | `paper/paper_v1.0.md`、`paper/supporting_files.json`、独立质检会话内 `qa/qa_paper.json` | 实算证据齐全且质检无 P0 才 `DELIVERED`；缺结果仅 `PARTIAL` |
+| **S5 论文** | S4 通过；或用户明确要求提前出结构初稿 | 派发 `论文生成智能体`，注入题面、当前分析、真实代码、回传证据、模板与写作要求；派发 `质检智能体` 审核 | `paper/paper_v1.0.md`、`paper/supporting_files.json`、独立质检会话内 `qa/qa_paper.json` | 实算证据齐全、必需交付完整且独立 QA PASS、blocking 为空才 `DELIVERED`；缺结果仅 `PARTIAL` |
 
 **`case_id` 的格式（S0 硬规矩，2026-10-09 实测后加）**：`<YYYYMMDD>_<题号>_<6 位小写字母数字>`，例：`20261009_B_3z12ft`。日期取当天，题号用题目编号本身（A/B/C…），随机段自己生成。**一经确定本轮全程复用**（`input_manifest.json`、产物目录、派发 task、`【TASK_RESULT】` 里都用它）。
 
