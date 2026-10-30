@@ -311,3 +311,23 @@ error 时不再立刻判失败：先跟随会话 5 分钟收产物/事件，接�
 未决确认保持等待，不自动替用户提交/取消。队列仅在当前页面和任务内有效。
 入口使用 Vue WorkChatComposer，保留 work-input 和 sendInWork 事件兼容旧快捷指令，不修改生成 core.ts。
 详见 specs/work-chat-outbox/spec.md 与 progress.md。
+
+## 2026-10-30 闸门提交后的去重、登记清理与 409 排队
+
+**Decision:** 闸门提交/取消即记「已消费」（裸 toolCallId），守望层重建与发送前对账都跳过；
+SSE 路径画出的闸门同样登记进 `shownGates`；卡片「是不是同一张」按裸 toolCallId 归一比对；
+resume 受理后调用后端 `DELETE …/form-interrupts/{toolCallId}`；提交撞 409「会话忙」时
+排队等空闲（上限 10 分钟）后自动补发、回执时钟顺延；`DEGRADED_HINT` 只在契约类失败时附加；
+后端确认无未决中断时，重建出来的陈旧卡自动收回。
+
+**Reason:** 提交受理 ≠ 后端立刻改口。框架 `pendingInterruptsByThread` 只在那条 run 收尾时
+更新，转录里的 `tool_result` 也要等续跑那轮落库；窗口内 `rebuildPendingGate` 仍判定「待答」，
+且重建 id 退化为裸 toolCallId、与 SSE 卡的复合 id 对不上 —— 去重失效，同一张闸门被当成新卡
+再画一次；用户再点提交，撞上的正是自己上一次提交起的 run（409），读起来就是「提交完又弹」。
+
+**Consequences:**
+- 判定与实现见 `src/stores/analysis.ts` 的 `consumedGates`、`src/utils/analysis/gate.ts` 的
+  `gateToolCallId`、`src/api/interruptRelease.ts` 的 `waitForIdle` 选项。
+- 消费集合不跨刷新持久化：刷新后的去重依赖后端 DELETE 与 `/form-interrupts` 的存活过滤。
+- 回归：`tests/interrupt-release.test.mjs`（忙排队三例）、`tests/gate-resume-follow.test.mjs`
+  （提交后落库滞后期不重弹）。任务记录见 `tasks/2026-10-30-gate-submit-sync.md`。

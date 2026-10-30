@@ -47,6 +47,27 @@ export function clearPendingInterrupts(agentId: string, sessionId: string): Prom
   return http.delete<void>(base(agentId, sessionId))
 }
 
+/**
+ * 精确移除一条**已提交**的表单中断登记（按 toolCallId）。
+ *
+ * 后端为这一步专门留了接口（`DELETE …/form-interrupts/{toolCallId}`）：登记表是
+ * 进程内记账，提交（resume 受理）不会立刻把条目删掉，要等那一轮 run 收尾或 60s
+ * 巡检。这段窗口里 `/form-interrupts` 仍会把它报成「待答」，前端按转录重建时就会
+ * 把刚提交的闸门再画一遍 —— 用户看到的是「提交完又弹一次」。
+ *
+ * 因此提交**受理**后立刻调它；失败静默（登记表清不掉不影响这次提交，最坏只是
+ * 多一次重建机会，去重还有 `shownGates`/已消费集合兜底）。
+ */
+export function removePendingInterrupt(
+  agentId: string,
+  sessionId: string,
+  toolCallId: string,
+): Promise<void> {
+  const tcid = (toolCallId || '').trim()
+  if (!tcid) return Promise.resolve()
+  return http.delete<void>(`${base(agentId, sessionId)}/${encodeURIComponent(tcid)}`)
+}
+
 /** 框架侧活中断（后端 `AgentManagementController.LiveInterrupt` record）。 */
 interface LiveInterrupt {
   interruptId?: string

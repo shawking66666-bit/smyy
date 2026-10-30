@@ -386,6 +386,17 @@ export function bindGateCard(card,g,H){
 }
 
 /**
+ * 中断 id 的两个写法归一：SSE 卡上是「replyId:toolCallId」（复合 id），转录重建
+ * 拿不到 replyId 时退化成裸 toolCallId —— 同一次挂起必须判成同一张卡。否则提交后
+ * 守望层重建出来的那张 id 对不上，会把定格的旧卡顶掉、再画一张新卡
+ * （用户报的「提交完又弹一次」就是这个）。
+ */
+export function gateInterruptKey(id){
+  var s=String(id||'').trim(), i=s.indexOf(':');
+  return i>0?s.slice(i+1):s;
+}
+
+/**
  * 对账式挂闸门：每 700ms 看一眼「这条气泡所属的那次 run 有没有挂起的闸门」。
  * 有就画卡（已画过同一张就跳过），没有就把还没提交过的卡片收掉。
  *
@@ -400,8 +411,9 @@ export function syncGate(host,H){
   var box=(rail||host).querySelector('.gate-card');
   var g=H.gate?H.gate():null;
   /* 「是不是同一张卡」不能只看 data-gate：重建路径可能拿不到中断 id（空串），
-     两张空 id 的卡会被判成同一张，新闸门就再也画不出来。id 为空一律算不同。 */
-  var same=!!(box&&g&&g.interruptId&&box.getAttribute('data-gate')===g.interruptId);
+     两张空 id 的卡会被判成同一张，新闸门就再也画不出来。id 为空一律算不同。
+     非空时按裸 toolCallId 比 —— 复合 id 与裸 id 指同一次挂起（见 gateInterruptKey）。 */
+  var same=!!(box&&g&&g.interruptId&&gateInterruptKey(box.getAttribute('data-gate'))===gateInterruptKey(g.interruptId));
   /* ~手改产物（2026-10-16，生成器崩在 build-port.mjs「live is not defined」）：
      提交那一刻槽位就清空了（state.gate=null），照旧判据这张卡会在 700ms 内被删掉 ——
      用户点完提交、卡片凭空消失，成功失败都看不出来。故 in-flight / 失败两种卡另判。 */
