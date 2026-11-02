@@ -1,5 +1,8 @@
 <template>
   <div class="case-admin">
+    <!-- 与站点其他页面一致：顶部主菜单，案例管理为高亮项 -->
+    <SiteNav active="case-admin" />
+
     <div class="case-admin-head">
       <div>
         <div class="eyebrow">OUTSOURCED CASE LIBRARY</div>
@@ -412,6 +415,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteSelect from '@/components/common/SiteSelect.vue'
+import SiteNav from '@/components/site/SiteNav.vue'
 import { caseCoverOf, normalizeCaseId, staticCaseCover } from '@/utils/caseCover'
 import {
   outsourcedCaseApi,
@@ -1797,7 +1801,8 @@ async function removeCase(item: OutsourcedCase) {
     radial-gradient(circle at top left, rgba(18, 165, 148, 0.12), transparent 34%),
     linear-gradient(180deg, #f7fbfb 0%, #eef5f4 100%);
   color: #15333a;
-  padding: 42px clamp(20px, 5vw, 72px);
+  /* 顶部留出固定导航的 66px，再留下原来的 42px 呼吸位 */
+  padding: 108px clamp(20px, 5vw, 72px) 42px;
   font-family: Inter, "Microsoft YaHei", sans-serif;
 }
 .case-admin-head {

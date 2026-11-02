@@ -91,9 +91,10 @@ import CodeEditor from '@/components/sandbox/CodeEditor.vue'
 import IdeSplit from '@/components/sandbox/IdeSplit.vue'
 import { isRunnable, whyNotRunnable } from '@/engine/runnable'
 import { PythonRunner, type PythonFile, type PythonOutputFile } from '@/engine/pythonRunner'
+import { JupyterRunner } from '@/engine/jupyterRunner'
 import { flattenArtifacts, pythonSnapshot } from '@/engine/pythonWorkspace'
 import { fetchArtifactBytes } from '@/api/artifact'
-import { AGENT_ID } from '@/config'
+import { AGENT_ID, IS_MOCK } from '@/config'
 import { mockArtifactContent } from '@/data/mockSandbox'
 import { requestFor } from '@/data/runHandoff'
 import { caseInputFiles } from '@/data/caseInputs'
@@ -206,7 +207,8 @@ function append(stream: OutputLine['stream'], text: string) {
   else list.push({ stream, text })
   void nextTick(() => { const el = terminalEl.value; if (el) el.scrollTop = el.scrollHeight })
 }
-const runner = new PythonRunner({ output: append, status: text => runtimeStatus.value = text, ready: version => { pythonVersion.value = version; runtimeStatus.value = `Python ${version} 已就绪` } })
+const runnerHooks = { output: append, status: (text: string) => runtimeStatus.value = text, ready: (version: string) => { pythonVersion.value = version; runtimeStatus.value = `Python ${version} 已就绪` } }
+const runner = IS_MOCK ? new PythonRunner(runnerHooks) : new JupyterRunner(runnerHooks, () => protoId.value)
 let lifecycle = 0
 let snapshotController: AbortController | undefined
 function clearGenerated() { for (const file of generated.value) URL.revokeObjectURL(file.url); generated.value = [] }

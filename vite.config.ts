@@ -20,6 +20,14 @@ export default defineConfig(({ mode }) => {
   /** 智能体侧后端（AG-UI 运行流 / 会话 / 中断 / 通知流） */
   const agentTarget =
     process.env.VITE_BACKEND_TARGET_AGENT || env.VITE_BACKEND_TARGET_AGENT || 'http://192.168.1.245:8084'
+  /**
+   * smyy 业务侧独立后端（案例库 / 会员体系 / 沙箱 / 成果）。
+   *
+   * 本地双后端联调时：agent-platform 负责登录鉴权（默认 8080），smyy 后端负责
+   * /api/smyy/** 业务接口（默认 8081）。留空则全部走 backendTarget，保持单后端行为。
+   * 前提：两侧 JWT 密钥必须一致，否则 smyy 后端验不过主后端签发的 token。
+   */
+  const smyyTarget = process.env.VITE_BACKEND_TARGET_SMYY || env.VITE_BACKEND_TARGET_SMYY || ''
 
   /**
    * 顺序敏感：vite 按 key 定义顺序做 startsWith 匹配、首个命中即止，
@@ -39,6 +47,12 @@ export default defineConfig(({ mode }) => {
     '/api/agui-events': { target: agentTarget, changeOrigin: true },
     /** 用户级常驻 SSE，跟会话/中断同源，否则跨后端会串号 */
     '/api/notify': { target: agentTarget, changeOrigin: true },
+
+    /**
+     * smyy 业务侧：案例库 / 会员体系 / 沙箱 / 成果，由独立的 smyy 后端提供。
+     * 必须排在 `/api` 之前，否则会被兜底规则吃掉（vite 首个命中即止）。
+     */
+    ...(smyyTarget ? { '/api/smyy': { target: smyyTarget, changeOrigin: true } } : {}),
 
     '/api': { target: backendTarget, changeOrigin: true },
     /**

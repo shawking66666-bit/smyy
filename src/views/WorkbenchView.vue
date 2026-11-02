@@ -1,5 +1,15 @@
 <template>
   <div class="workbench">
+    <!-- 计费闸门：新题第一次进入拆解要扣积分，402 或失败时挡在这里 -->
+    <div v-if="billingGate === 'blocked'" class="billing-wall">
+      <p class="bw-title">{{ member.lastShortfall?.message || member.error || '进入本题需要扣费，但当前未通过计费闸门' }}</p>
+      <p class="bw-price">新题单价 {{ member.priceNew }} 积分 · 当前余额 {{ member.balance }}</p>
+      <div class="bw-acts">
+        <button class="btn" type="button" @click="retryBilling">重试</button>
+        <button class="btn primary" type="button" @click="goRecharge">去充值</button>
+      </div>
+    </div>
+    <template v-else>
     <!-- 顶栏：赛题 + 问题 Tab + 运行状态 -->
     <div class="wb-top">
       <button v-if="embedded" class="btn tiny back" @click="emit('exit')">← 返回对话</button>
@@ -61,6 +71,7 @@
 
     <!-- 底部附件条 -->
     <FileBar />
+    </template>
   </div>
 </template>
 
@@ -81,6 +92,7 @@ import {
 } from '@/data/runHandoff'
 import { caseInputFiles } from '@/data/caseInputs'
 import { outsourcedCase } from '@/stores/outsourcedCases'
+import { useMemberStore } from '@/stores/member'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 
@@ -97,6 +109,7 @@ const emit = defineEmits<{ exit: [] }>()
 
 const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
+const member = useMemberStore()
 const router = useRouter()
 
 const questions = computed(() => props.questions ?? [])
@@ -145,9 +158,28 @@ const stateText = computed(() => {
 
 /** 进题：建立（或复用）会话映射，再绑定到 store */
 async function bind(): Promise<void> {
+  /* 计费闸门：进入本题（拆解）先保证已扣费，未通过就不建会话 */
+  const paid = await member.ensureWorkCharged(props.problemId)
+  billingGate.value = paid ? 'ok' : 'blocked'
+  if (!paid) return
   const tid = ps.enterProblem(props.problemId)
   await sandbox.attach(props.problemId, tid)
 }
+
+/** 计费墙上的重试：重新走一次闸门 */
+function retryBilling(): void {
+  billingGate.value = 'checking'
+  void bind()
+}
+
+/** 去会员中心充值 */
+function goRecharge(): void {
+  if (props.embedded) emit('exit')
+  void router.push('/member')
+}
+
+/** 'checking'：闸门请求进行中；'ok'：已放行；'blocked'：挡在计费墙 */
+const billingGate = ref<'checking' | 'ok' | 'blocked'>('checking')
 
 function reload(): void {
   void sandbox.refreshTree()
@@ -201,6 +233,37 @@ onBeforeUnmount(() => sandbox.detach())
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+/* 计费墙：挡住整个工作台，只给重试与充值两个出口 */
+.billing-wall {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 20px;
+  background: var(--c-bg);
+
+  .bw-title {
+    max-width: 460px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--c-ink);
+    text-align: center;
+  }
+
+  .bw-price {
+    font-size: 13px;
+    color: var(--c-muted);
+  }
+
+  .bw-acts {
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
+  }
 }
 
 .wb-top {

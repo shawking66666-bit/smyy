@@ -1,0 +1,270 @@
+import { http } from '@/api/http'
+
+/**
+ * 会员体系接口（积分制）。
+ *
+ * 口径见 docs/20261031-会员体系需求说明.md：
+ *   注册 +100 / 邀请双方各 +100 / 真题 −50（买断）/ 新题 −800（一次性）
+ *   充值 1 元 = 10 积分 / 首充佣金 ¥20 + 200 积分 / 续充 6%
+ *
+ * 全部走业务 token（`/api/smyy/**` 不在 AGENT_PATH_PREFIXES 里），
+ * 因此未登录时由路由守卫拦在页面外，这里不再重复判登录。
+ */
+
+const BASE = '/api/smyy/member'
+const ADMIN = '/api/smyy/admin/member'
+
+export interface MemberOverview {
+  balance: number
+  earned: number
+  spent: number
+  frozen: number
+  inviteCode: string
+  pricePaper: number
+  priceNew: number
+  ownedPapers: string[]
+  chargedWorks: string[]
+}
+
+export interface LedgerItem {
+  id: string
+  type: string
+  delta: number
+  balanceAfter: number
+  remark: string | null
+  createdAt: string
+}
+
+export interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
+
+export interface RechargeOrder {
+  id: string
+  amountCny: number
+  points: number
+  status: string
+  createdAt: string
+}
+
+export interface InviteInfo {
+  code: string
+  invited: number
+  monthInvited: number
+  monthCap: number
+  monthRemaining: number
+  bonusPerPerson: number
+  shareText: string
+}
+
+export interface CommissionItem {
+  id: string
+  type: string
+  amount: number
+  status: string
+  unfreezeAt: string | null
+  createdAt: string
+}
+
+export interface CommissionInfo {
+  able: number
+  frozen: number
+  paid: number
+  withdrawTimesThisMonth: number
+  withdrawMonthLimit: number
+  withdrawMin: number
+  records: CommissionItem[]
+}
+
+export interface WithdrawRecord {
+  id: string
+  amount: number
+  taxAmount: number
+  status: string
+  createdAt: string
+}
+
+export interface TeamMember {
+  id: string
+  userId: string
+  name: string | null
+  studentNo: string | null
+  role: 'member' | 'team_admin'
+  quota: number
+  used: number
+  remaining: number
+}
+
+export interface TeamInfo {
+  id: string | null
+  name: string
+  inviteCode: string
+  adminUserId: string
+  term: string | null
+  quotaTotal: number
+  pool: number
+  quotaUsed: number
+  allocated: number
+  mode: 'member' | 'leader' | 'platform'
+  me: TeamMember | null
+  members: TeamMember[]
+}
+
+export interface QuotaApplication {
+  id: string
+  teamId?: string
+  quota: number
+  purpose: string
+  contact?: string | null
+  status: string
+  expectDate?: string | null
+  createdAt: string
+}
+
+export interface RuleItem {
+  key: string
+  value: number
+  min: number
+  max: number
+  label: string
+  remark: string | null
+  updatedBy: string | null
+  updatedAt: string | null
+}
+
+export interface AdminSummary {
+  totalGranted: number
+  totalSpent: number
+  pending: number
+  manualOps: number
+  monthInvited: number
+  inviteGranted: number
+  blockedInvites: number
+  pendingInvites: number
+  pendingApplications: number
+  commissionCount: number
+}
+
+/** 后端 402 + INSUFFICIENT_POINTS 表示余额不足，前端据此弹积分墙。 */
+export const INSUFFICIENT_STATUS = 402
+
+export const memberApi = {
+  overview: () => http.get<MemberOverview>(`${BASE}/overview`),
+
+  ledger: (page = 0, size = 20) =>
+    http.get<PageResult<LedgerItem>>(`${BASE}/ledger`, { page: String(page), size: String(size) }),
+
+  rules: () => http.get<Record<string, number>>(`${BASE}/rules`),
+
+  unlockPaper: (paperId: string) =>
+    http.post<{ unlocked: boolean; balance: number; price: number; alreadyOwned: boolean }>(
+      `${BASE}/paper/${encodeURIComponent(paperId)}/unlock`,
+    ),
+
+  chargeWork: (workKey: string) =>
+    http.post<{ charged: boolean; balance: number; price: number; alreadyCharged: boolean }>(
+      `${BASE}/work/charge`,
+      { workKey },
+    ),
+
+  createOrder: (amountCny: number) =>
+    http.post<RechargeOrder>(`${BASE}/recharge/orders`, { amountCny }),
+
+  payOrder: (orderId: string) =>
+    http.post<{ points: number; balance: number; firstCharge: boolean }>(
+      `${BASE}/recharge/orders/${encodeURIComponent(orderId)}/pay`,
+    ),
+
+  orders: (page = 0, size = 20) =>
+    http.get<PageResult<RechargeOrder>>(`${BASE}/recharge/orders`, {
+      page: String(page),
+      size: String(size),
+    }),
+
+  invite: () => http.get<InviteInfo>(`${BASE}/invite`),
+
+  bindInvite: (code: string) =>
+    http.post<{ rewarded: boolean; inviterCode: string; message: string }>(`${BASE}/invite/bind`, { code }),
+
+  commission: () => http.get<CommissionInfo>(`${BASE}/commission`),
+
+  withdraw: () =>
+    http.post<WithdrawRecord>(`${BASE}/withdraw`),
+
+  withdrawRecords: () => http.get<WithdrawRecord[]>(`${BASE}/withdraw/records`),
+
+  team: () => http.get<TeamInfo>(`${BASE}/team`),
+
+  joinTeam: (inviteCode: string, name?: string) =>
+    http.post<TeamMember>(`${BASE}/team/join`, { inviteCode, name }),
+
+  allocate: (memberId: string, quota: number) =>
+    http.post<TeamMember>(`${BASE}/team/allocate`, { memberId, quota }),
+
+  allocateAverage: (teamId: string) =>
+    http.post<TeamMember[]>(`${BASE}/team/allocate-average`, { teamId }),
+
+  removeMember: (memberId: string) =>
+    http.delete<void>(`${BASE}/team/members/${encodeURIComponent(memberId)}`),
+
+  myApplications: () => http.get<QuotaApplication[]>(`${BASE}/team/applications`),
+
+  applyQuota: (payload: {
+    quota: number
+    purpose: string
+    contact?: string
+    expectDate?: string
+    note?: string
+  }) => http.post<{ id: string; status: string }>(`${BASE}/team/applications`, payload),
+}
+
+export const memberAdminApi = {
+  summary: () => http.get<AdminSummary>(`${ADMIN}/summary`),
+
+  ledger: (limit = 50) =>
+    http.get<{ items: (LedgerItem & { userId: string; operator: string | null })[]; total: number }>(
+      `${ADMIN}/ledger`,
+      { limit: String(limit) },
+    ),
+
+  grant: (payload: { userId: string; points: number; reason: string; type?: string; requestId: string }) =>
+    http.post<{ userId: string; balance: number }>(`${ADMIN}/grant`, payload),
+
+  rules: () => http.get<RuleItem[]>(`${ADMIN}/rules`),
+
+  updateRule: (key: string, value: number, reason: string) =>
+    http.put<RuleItem>(`${ADMIN}/rules/${encodeURIComponent(key)}`, { value, reason }),
+
+  invites: (page = 0, size = 50) =>
+    http.get<{ items: Record<string, string>[]; total: number }>(`${ADMIN}/invites`, {
+      page: String(page),
+      size: String(size),
+    }),
+
+  commissions: (page = 0, size = 50) =>
+    http.get<{ items: Record<string, string>[]; total: number }>(`${ADMIN}/commissions`, {
+      page: String(page),
+      size: String(size),
+    }),
+
+  logs: (page = 0, size = 50) =>
+    http.get<{ items: Record<string, string>[]; total: number }>(`${ADMIN}/logs`, {
+      page: String(page),
+      size: String(size),
+    }),
+
+  teams: () => http.get<Record<string, unknown>[]>(`${ADMIN}/teams`),
+
+  createTeam: (payload: { name: string; adminUserId: string; term?: string; quotaTotal: number }) =>
+    http.post<{ id: string; inviteCode: string }>(`${ADMIN}/teams`, payload),
+
+  applications: () => http.get<QuotaApplication[]>(`${ADMIN}/team-applications`),
+
+  review: (id: string, approve: boolean) =>
+    http.post<QuotaApplication>(`${ADMIN}/team-applications/${encodeURIComponent(id)}/review`, {
+      approve,
+    }),
+}

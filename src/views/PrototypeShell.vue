@@ -24,6 +24,8 @@
       <button id="nv-mine" onclick="go('mine')">我的成果</button>
       <button v-if="isAdmin" id="nv-case-admin" @click="openCaseAdmin">案例管理</button>
       <button id="nv-work" style="display:none" @click="openWorkTask()">工作台</button>
+      <!-- 原型：团队管理位于工作台之后、管理后台之前（原型 v2 第 1142 行） -->
+      <button v-if="userStore.isLogged" id="nv-team" @click="openMemberTeam">团队管理</button>
     </nav>
     <div class="nav-right">
       <template v-if="!userStore.isLogged">
@@ -34,6 +36,10 @@
         <button class="btn-login" @click="openLogin">登录</button>
       </template>
       <template v-else>
+        <button class="nav-pts" title="打开积分中心" @click="openMemberCenter">
+          {{ memberStore.balance }} 积分
+        </button>
+        <button v-if="isAdmin" class="btn-ghost" @click="openMemberAdmin">会员管理</button>
         <span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>
         <button class="btn-ghost" @click="onLogout">退出</button>
       </template>
@@ -124,7 +130,7 @@
       <h1 id="d-title">—</h1>
       <div class="dmeta" id="d-meta"></div>
       <div class="dacts">
-        <button class="w o" onclick="openWorkFromDetail()">
+        <button class="w o" @click="openWorkFromDetailGated()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
           在平台复现一遍
         </button>
@@ -321,6 +327,7 @@ import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
    （「对话内容没样式」，2026-10-12 用户报）。所以挂载时统一补一次，幂等。 */
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { useUserStore } from '@/stores/user'
+import { useMemberStore } from '@/stores/member'
 import { taskScope } from '@/stores/taskScope'
 import { loadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
@@ -396,6 +403,33 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.user?.permissions?.includes('admin:access') || userStore.user?.role?.toLowerCase().includes('admin') || false)
+
+/**
+ * 真题「在平台复现一遍」的计费闸门：先保证这道真题已解锁（买断），
+ * 没过闸（余额不足 / 计费接口异常）就拦下，不进工作台。
+ */
+async function openWorkFromDetailGated(): Promise<void> {
+  const paperId = String(core.state.detailId ?? '')
+  if (!paperId) return
+  const ok = await memberStore.ensurePaperUnlocked(paperId)
+  if (!ok) {
+    toastTip(memberStore.lastShortfall?.message || memberStore.error || '本题需要先解锁，请先充值或重试')
+    return
+  }
+  core.openWorkFromDetail()
+}
+
+/* 导航栏的积分胶囊：登录后拉一次余额，退出时清缓存
+   —— 不清的话换个账号会看到上一个人的余额。 */
+const memberStore = useMemberStore()
+watch(
+  () => userStore.isLogged,
+  (logged) => {
+    if (logged) void memberStore.ensureLoaded()
+    else memberStore.reset()
+  },
+  { immediate: true },
+)
 
 /**
  * 案例库是异步到达的：首屏最多只等 1.5 秒，晚到的结果必须重新接管首页题库。
@@ -590,8 +624,7 @@ function toastTip(msg: string, icon?: string): void {
 }
 
 /** 回到某条任务的工作台（不传 id = 回最近动过的那条） */
-function openWorkTask(id?: string): void {
-  const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
+function openWorkTask(id?: string): void {  const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
   if (!t) return
   /* 换台前先把**旧**那条存一次：快照改成脏标驱动之后，最后几百毫秒的消息
      可能还没落盘（同页切走内容在容器里不丢，但用户随后刷新就丢了）。 */
@@ -892,6 +925,25 @@ function openCaseAdmin(): void {
   void router.push({ name: 'case-admin' })
 }
 
+/* ── 会员体系入口 ────────────────────────────────────────────────────────
+   积分胶囊常驻：余额是会员体系最需要看的一个数，藏进二级菜单没人会点。
+   未登录时整段不渲染（模板里在 v-else 分支），登录后由 useMemberStore 拉一次；
+   余额在会员中心里变动后 store 会同步，导航栏跟着变。
+   权限不在按钮上判：/member/admin 的 meta.requiresAdmin 是拦入口，
+   真正的校验在后端 MemberAccessGuard.requireAdmin。 */
+function openMemberCenter(): void {
+  void router.push({ name: 'member-center' })
+}
+
+function openMemberTeam(): void {
+  void router.push({ name: 'member-team' })
+}
+
+function openMemberAdmin(): void {
+  if (!isAdmin.value) return
+  void router.push({ name: 'member-admin' })
+}
+
 /* ── 沙箱入口（本轮新增）─────────────────────────────────────────────────
    双轨并存：原型那套演示工作台原样不动，这两个入口通向真沙箱。
    登录闸门不在按钮上做，交给路由 meta.requiresAuth —— 一个地方管，
@@ -1069,5 +1121,26 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 积分胶囊：常驻在导航右侧，点进去是积分中心 */
+.nav-pts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 999px;
+  background: #effaf8;
+  color: #0b6e68;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.nav-pts:hover {
+  background: #d9f3ef;
 }
 </style>

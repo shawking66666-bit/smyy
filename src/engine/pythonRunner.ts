@@ -2,7 +2,7 @@ export interface PythonFile { path: string; content: string | Uint8Array }
 export interface PythonOutputFile { path: string; bytes: Uint8Array }
 export interface PythonResult { exitCode: number; elapsedMs: number; files: PythonOutputFile[] }
 export interface PythonHooks {
-  output: (stream: 'stdout' | 'stderr', text: string) => void
+  output: (stream: 'stdout' | 'stderr' | 'system', text: string) => void
   status: (text: string) => void
   ready: (version: string) => void
 }

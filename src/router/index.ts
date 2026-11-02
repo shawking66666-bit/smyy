@@ -46,6 +46,30 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresAdmin: true },
     },
 
+    // ── 会员体系（积分制） ──
+    // 三个页面都要求登录：积分、佣金、额度都是账号私有数据，
+    // 未登录进来只会满屏 401，交给守卫拦在门口，不在页面里各自判断。
+    // 管理后台额外要求 admin：前端只是隐藏入口，真正的校验在后端
+    // MemberAccessGuard.requireAdmin（JWT role 判定）。
+    {
+      path: '/member',
+      name: 'member-center',
+      component: () => import('@/views/MemberCenterView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/member/team',
+      name: 'member-team',
+      component: () => import('@/views/MemberTeamView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/member/admin',
+      name: 'member-admin',
+      component: () => import('@/views/MemberAdminView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
 
     // ── 沙箱模块（路径原样保留；requiresAuth 是接入站点登录体系时新加的） ──
