@@ -666,6 +666,7 @@ function blockSlider(b,wrap){
     var current=input.value;
     number.value=current;
     label.textContent=formatTemplate(b.label||'',current);
+    input.setAttribute('aria-label',label.textContent||id);
     sv.textContent=formatTemplate(b.valueFmt||'%v',current)+(b.unit||'');
     (b.chartIds||[]).forEach(function(chartId){
       var spec=CHART_SPECS[chartId];

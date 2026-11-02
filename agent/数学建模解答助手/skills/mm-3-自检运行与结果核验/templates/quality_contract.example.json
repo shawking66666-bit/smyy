@@ -1,0 +1,158 @@
+{
+  "_说明": "复制到 code/quality_contract.json 后逐项替换。缺失字段按 L0 审计 FAIL 处理；不适用也要写明理由，不能删字段。",
+  "schema_version": "1.0",
+  "case_id": "YYYYMMDD_X_xxxxxx",
+  "code_revision": "v1.0",
+  "window": {
+    "start": "2026-09-11",
+    "end": "2026-09-17",
+    "days": 7,
+    "time_basis": "daily",
+    "source_anchor": "题面问题四：给出 2026-09-11 至 09-17 每天的最优投放策略"
+  },
+  "windows": [],
+  "_windows_说明": "多窗口题目（如问题三同时有 2 月与 8 月两个窗口）在这里逐项登记 {label,start,end,days}；单窗口可留空。",
+  "data_anchors": {
+    "_说明": "从附件实测的总量锚点，用于给预算/基线对账。数值必须来自 facts.json 或实际读取。",
+    "annual_spend": 0,
+    "annual_regs": 0,
+    "annual_clicks": 0,
+    "window_history": {
+      "2025-09-01~08": {"spend": 0, "regs": 0, "clicks": 0}
+    }
+  },
+  "budget": {
+    "amount": 0,
+    "currency": "CNY",
+    "time_basis": "window",
+    "source_anchor": "题面问题四：预算资金不超过 2025 年的投入",
+    "derivation": "2025 年日均消费 × 窗口天数；年度上限另立约束",
+    "annual_cap": 0,
+    "is_exogenous": true
+  },
+  "parameters": [
+    {
+      "name": "RHO",
+      "symbol": "rho",
+      "value": 0,
+      "unit": "1",
+      "level": "unit",
+      "source_anchor": "附件 Sheet1 各单元浏览量/点击量",
+      "estimator": "ratio_of_sums",
+      "dispersion": {"min": 0, "max": 0, "ratio": 0},
+      "pooling_reason": null
+    }
+  ],
+  "constraints": [
+    {
+      "id": "C1",
+      "type": "budget",
+      "expression": "sum(b[k,t] for k,t) <= B_u",
+      "source_anchor": "题面问题三：各推广单元预算",
+      "implementation": "src/problems/q03.py:102",
+      "bound_source": "外生给定的单元窗口预算",
+      "binding_check": "spend/bound >= 0.99 时视为有效；<=0.5 时报告未用满",
+      "is_exogenous": true,
+      "optimization_space_note": "预算为题目给定，不是用实际花费反推"
+    },
+    {
+      "id": "C2",
+      "type": "big_m",
+      "expression": "b[k,t] <= M[k,t] * x[k,t]",
+      "source_anchor": "投放即成本",
+      "implementation": "src/problems/q03.py:105",
+      "bound_source": "单词历史最大日消费 × 安全系数",
+      "binding_check": "每个词上界必须小于当日预算的 30%",
+      "big_m": {
+        "value": "min(历史日消费最大值 × 3, 当日预算 × 0.3)",
+        "upper_bound_proof": "历史日消费最大值来自附件实测；当日预算×0.3 由预算守恒推出"
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "id": "M1",
+      "name": "日度综合得分",
+      "unit": "1",
+      "time_basis": "daily",
+      "source_granularity": "annual_unit",
+      "time_varying_driver": "单元消费结构权重",
+      "decomposition": "structure_effect + level_effect",
+      "limitation_note": "创意类数据只有年度粒度，日度变化不含创意本身的变化",
+      "population": "2025-01-01~2025-12-31 有消费的全部单元"
+    }
+  ],
+  "tests": [
+    {
+      "id": "T1",
+      "purpose": "检验星期效应",
+      "statistic": "日消费额/CPC/注册数（不含星期项）",
+      "grouping_variable": "weekday",
+      "statistic_uses_grouping": false,
+      "population": "2025 全年有效投放日"
+    }
+  ],
+  "algorithms": [
+    {
+      "id": "A1",
+      "declared_method": "epsilon_constraint",
+      "implementation_method": "epsilon_constraint",
+      "epsilon_grid": "预算上限按 0%,10%,...,100% 扫描",
+      "dominance_check": true,
+      "truncation_check": true
+    }
+  ],
+  "data_rules": {
+    "candidate_filter": {"min_clicks": 10, "min_impressions": 100, "min_sample": 10},
+    "shrinkage": {"method": "empirical_bayes", "target": "unit_mean", "strength": 20},
+    "zero_history_policy": "smoothing",
+    "explicit_skip_approved_by_user": false,
+    "extrapolation_guard": {
+      "max_plan_to_history_ratio": 3.0,
+      "action": "cap_and_report"
+    }
+  },
+  "estimators": [
+    {
+      "metric_id": "regs",
+      "estimator": "mc_mean",
+      "reconciliation": {
+        "deterministic": 0,
+        "mc_mean": 0,
+        "rel_diff": 0,
+        "chosen": "mc_mean",
+        "explanation": "点击=预算/CPC 对随机 CPC 是凸函数，确定性均值会低估期望"
+      }
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "D1",
+      "requirement_anchor": "问题一分析 §4：单元级/方案级/日度三级得分",
+      "output_path": "results/q01_unit_scores.csv",
+      "status": "DELIVERED"
+    },
+    {
+      "id": "D2",
+      "requirement_anchor": "问题一分析 §6.5：稳健性四连",
+      "output_path": null,
+      "status": "DEFERRED",
+      "reason": "本轮仅交付主模型，稳健性待用户确认后补",
+      "approved_by_user": true
+    }
+  ],
+  "validation_plan": [
+    {
+      "id": "V1",
+      "check": "窗口日历完整（每天至少一行或显式停投）",
+      "implementation": "src/common/validate.py:require_full_calendar",
+      "expected": "7/7 天覆盖"
+    },
+    {
+      "id": "V2",
+      "check": "价格字段聚合语义",
+      "implementation": "src/common/validate.py:require_aggregation",
+      "expected": "竞价/CPC 使用 weighted_mean"
+    }
+  ]
+}

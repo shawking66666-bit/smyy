@@ -411,3 +411,66 @@ test('Expected 有多条又对不上 → 不硬换（宁可失败也不答到别
   assert.equal(g.calls.length, 1, '判不出该答哪条就不发')
   assert.match(attempt.error, /Invalid tool result IDs/)
 })
+
+/* ── 2026-10-30：闸门提交撞「会话正忙（409）」要排队，不能把失败甩给用户 ───── */
+
+test('会话忙 → 等空闲后自动补发，最终成功（用户不用再点一次）', async () => {
+  const g = env({
+    streamRounds: [
+      [{ type: 'RUN_ERROR', message: '该会话有正在执行的任务，请等待其完成后再试' }],
+      [{ type: 'RUN_STARTED', threadId: 'main-1', runId: 'run-1' },
+        { type: 'TEXT_MESSAGE_CONTENT', delta: '好' }],
+    ],
+  })
+  const waits = []
+  const seen = []
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' },
+    onEvent: (ev) => seen.push(ev),
+    waitForIdle: async (deadline) => {
+      waits.push(deadline)
+      return true
+    },
+  })
+  assert.equal(attempt.error, '')
+  assert.equal(waits.length, 1, '撞一次忙就排一次队')
+  assert.ok(waits[0] > Date.now() - 60_000, '排队必须有截止时刻，不能无限等')
+  assert.equal(g.calls.length, 2, '排队结束后必须真的补发')
+  assert.deepEqual(
+    g.calls[1].input.resume.map((r) => `${r.interruptId}:${r.status}`),
+    ['reply:mine:resolved'],
+  )
+  assert.deepEqual(
+    seen.map((e) => e.type), ['RUN_STARTED', 'TEXT_MESSAGE_CONTENT'],
+    '被拒那一轮的错误事件不能外抛（否则调用方当场判失败）',
+  )
+})
+
+test('排队等到上限仍忙 → 如实报错，错误事件只交一次', async () => {
+  const g = env({
+    streamRounds: [[{ type: 'RUN_ERROR', message: '该会话有正在执行的任务，请等待其完成后再试' }]],
+  })
+  const seen = []
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' },
+    onEvent: (ev) => seen.push(ev),
+    waitForIdle: async () => false,
+  })
+  assert.match(attempt.error, /该会话有正在执行的任务/)
+  assert.equal(g.calls.length, 1)
+  assert.equal(seen.length, 1, '最终失败那次的事件要交给调用方')
+})
+
+test('调用方没给排队能力时保持旧行为：一次被拒即返回', async () => {
+  const g = env({
+    streamRounds: [[{ type: 'RUN_ERROR', message: '该会话有正在执行的任务，请等待其完成后再试' }]],
+  })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' }, onEvent: () => {},
+  })
+  assert.match(attempt.error, /该会话有正在执行的任务/)
+  assert.equal(g.calls.length, 1)
+})

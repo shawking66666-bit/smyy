@@ -20,34 +20,45 @@ globalThis.window = {
   addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
 }
 let env
-globalThis.fetch = async (input) => {
+globalThis.fetch = async (input, options) => {
   const url = new URL(String(input), window.location.origin)
   if (url.pathname.startsWith('/agui/run/')) {
     env.runs++
+    env.runBody = JSON.parse(options.body)
+    if (env.runTransport) return env.runTransport(options.signal)
+    if (env.events) return new Response(env.events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
     return new Response('data: ' + JSON.stringify({ type: 'RUN_ERROR', message: 'Thread has unresolved interrupts; RunAgentInput.resume must address all of them' }) + '\n\n')
   }
   if (url.pathname.endsWith('/interrupts')) return Response.json(env.interrupts ?? [])
-  if (url.pathname.endsWith('/form-interrupts')) return Response.json([])
-  if (url.pathname.endsWith('/transcript')) return Response.json({ messages: [] })
+  if (url.pathname.endsWith('/form-interrupts')) return Response.json(env.forms ?? [])
+  /* 提交受理后按 toolCallId 精确删除登记（DELETE …/form-interrupts/{toolCallId}） */
+  if (url.pathname.includes('/form-interrupts/')) return new Response(null, { status: 204 })
+  if (url.pathname.endsWith('/transcript')) return Response.json({ messages: env.transcript ?? [] })
   if (url.pathname.endsWith('/notify/stream')) return new Response(new ReadableStream())
-  if (url.pathname.endsWith('/progress')) return Response.json({ nextAction: env.action })
+  if (url.pathname.endsWith('/progress')) {
+    if (env.progressLost) throw new Error('progress unavailable')
+    return Response.json({ nextAction: env.action })
+  }
   if (url.pathname.endsWith('/run-status')) {
     env.onStatus?.()
     if (env.lost) throw new Error('offline')
-    return Response.json({ running: false, pendingWork: false })
+    return Response.json(env.runStatus ?? { running: false, pendingWork: false })
   }
   if (url.pathname.endsWith('/artifacts/content')) return Response.json({ content: env.report })
   if (url.pathname.endsWith('/artifacts')) {
     env.treeReads++
-    return Response.json(env.tree)
+    return Response.json(typeof env.tree === 'function' ? env.tree(env.treeReads) : env.tree)
   }
   if (url.pathname.endsWith('/agui-events')) return Response.json({ latest: false })
   throw new Error(`Unexpected request: ${url}`)
 }
 const out = await build({
-  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession } from '@/stores/analysis';
+  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession } from '@/stores/analysis';
     export { refreshTaskScope } from '@/stores/taskScope';
-    export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';`,
+    export { beginTask, setTaskCase, setTaskThread, removeTask, selectTask, currentTask } from '@/stores/tasks';
+    export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';
+    export { artifactMount, artifactReset, artifactRefresh, sessionThreadFor } from '@/utils/analysis/artifact';
+    export { notifyAll } from '@/stores/notifyStream';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
@@ -58,7 +69,10 @@ const out = await build({
     })
     // 只在测试 bundle 中开放内部入口，执行原始 store 和真实产物解析逻辑。
     api.onLoad({ filter: /[\\/]stores[\\/]analysis\.ts$/ }, ({ path: file }) => ({
-      contents: fs.readFileSync(file, 'utf8') + '\nexport { state, followAdopted, followSession };', loader: 'ts',
+      contents: fs.readFileSync(file, 'utf8') + '\nexport { state, followAdopted, followSession, rebuildGateFor };', loader: 'ts',
+    }))
+    api.onLoad({ filter: /[\\/]stores[\\/]notifyStream\.ts$/ }, ({ path: file }) => ({
+      contents: fs.readFileSync(file, 'utf8') + '\nexport { notifyAll };', loader: 'ts',
     }))
   } }],
 })
@@ -83,13 +97,73 @@ test('闸门续跑正常结束不强制要求新产物，也不伪造分析完�
   }
 })
 
-const ask = async () => {
+const login = () => {
   const token = `header.${Buffer.from(JSON.stringify({ userId: 'gate-test', exp: 4000000000 })).toString('base64url')}.signature`
   localStorage.setItem('access_token', token)
   localStorage.setItem('agent_access_token', token)
   M.refreshTaskScope()
+}
+const ask = async () => {
+  login()
   return M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '下一题分析')
 }
+
+test('切换任务后回到原任务，追问仍发送到原会话且能接收新回复', async () => {
+  setup({ events: [
+    { type: 'RUN_STARTED', runId: 'new-run' },
+    { type: 'TEXT_MESSAGE_CONTENT', delta: '继续原来的论文任务' },
+    { type: 'RUN_FINISHED', outcome: { type: 'success' } },
+  ] })
+  login()
+  const original = M.beginTask({ title: '存档题目', protoId: '', fromDetail: false, paperNames: ['E题.pdf'] })
+  M.setTaskCase(original.id, 'case')
+  M.setTaskThread(original.id, 'archived-session')
+  const other = M.beginTask({ title: '另一道题', protoId: '', fromDetail: false })
+  M.selectTask(original.id)
+  const result = await ask()
+  assert.equal(result.ok, true)
+  assert.equal(result.text, '继续原来的论文任务')
+  assert.equal(env.runs, 1)
+  assert.equal(env.runBody.threadId, 'archived-session')
+  assert.equal(M.currentTask().threadId, 'archived-session')
+  M.removeTask(original.id)
+  M.removeTask(other.id)
+})
+
+test('后端不返回 HTTP 响应时停止等待，说明受理未知而不自动重发', async () => {
+  setup({ runTransport: signal => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+  }) })
+  const result = await ask()
+  assert.equal(result.ok, false)
+  assert.match(result.note, /没有确认受理/)
+  assert.match(result.note, /请求可能已到达后台/)
+  assert.equal(env.runs, 1)
+})
+
+test('已建立 HTTP 流但没有任何运行事件时，也不能一直转圈', async () => {
+  setup({ runTransport: () => new Response(new ReadableStream()) })
+  const result = await ask()
+  assert.equal(result.ok, false)
+  assert.match(result.note, /没有确认受理/)
+  assert.equal(env.runs, 1)
+})
+
+test('收到受理事件后解除时限，保留之后才到达的回复', async () => {
+  const encoder = new TextEncoder()
+  const encode = event => encoder.encode('data: ' + JSON.stringify(event) + '\n\n')
+  setup({ runTransport: () => new Response(new ReadableStream({ start(controller) {
+    controller.enqueue(encode({ type: 'RUN_STARTED', runId: 'long-run' }))
+    setTimeout(() => {
+      controller.enqueue(encode({ type: 'TEXT_MESSAGE_CONTENT', delta: '后台稍后返回的结果' }))
+      controller.enqueue(encode({ type: 'RUN_FINISHED', outcome: { type: 'success' } }))
+      controller.close()
+    }, 15)
+  } })) })
+  const result = await ask()
+  assert.equal(result.ok, true)
+  assert.equal(result.text, '后台稍后返回的结果')
+})
 
 test('发送前发现远程未决中断时，不发新 run、不自动取消中断', async () => {
   setup({ interrupts: [{ interruptId: 'reply:pending' }] })
@@ -142,6 +216,61 @@ test('跟随期间新闸门出现时保留闸门且不报缺失产物', async ()
   assert.equal(M.peekAgentRuns().at(-1).state, 'waiting')
 })
 
+/* ── 2026-10-30：提交成功的闸门不能在「落库滞后窗口」里被守望层再画一次 ──────
+   用户报的现象：提交后后端已受理，右栏却又弹出一张同样的闸门；再点提交就撞
+   「该会话有正在执行的任务」。机制见 analysis.ts 的 consumedGates 说明。 */
+
+const PENDING_GATE_TRANSCRIPT = [{
+  id: 'msg-a1',
+  role: 'assistant',
+  content: [{
+    type: 'tool_call',
+    id: 'call_gate_1',
+    name: 'ui_form_advanced',
+    input: {
+      title: '确认问题一的模型',
+      submitLabel: '确定并生成完整分析',
+      pages: [{ items: [{ key: 'k', label: '口径', kind: 'text', required: false }] }],
+    },
+  }],
+}]
+
+test('提交成功的闸门在转录落库滞后期不会被守望层再弹一次', async () => {
+  login()
+  setup({ transcript: PENDING_GATE_TRANSCRIPT })
+  /* 对话通道：S1 已收尾，守望层的让路判据允许扫描 */
+  M.state.status = 'done'
+  M.watchSession('session', 'case')
+
+  await M.rebuildGateFor('session')
+  const first = M.gateOf()
+  assert.ok(first, '先要把待答闸门画出来')
+  assert.equal(first.interruptId, 'call_gate_1')
+
+  /* 提交：后端受理并收尾。转录仍是同一份 —— tool_result 要等续跑那轮才落库 */
+  env.events = [
+    { type: 'RUN_STARTED', runId: 'resume-1' },
+    { type: 'RUN_FINISHED', outcome: { type: 'success' } },
+  ]
+  const r = await M.gateSubmit({ k: '方案 A' })
+  assert.equal(r.ok, true)
+  assert.equal(M.state.gate, null)
+
+  /* 先让去重记录（shownGates）经历一轮「转录里什么都没有」——模拟轮询见过的空窗 */
+  env.transcript = []
+  M.state.status = 'done'
+  M.state.harvesting = false
+  await M.rebuildGateFor('session')
+  assert.equal(M.state.gate, null)
+
+  /* 转录又报回同一张「待答」闸门（tool_result 还没落库）：已消费的不能再画 */
+  env.transcript = PENDING_GATE_TRANSCRIPT
+  M.state.status = 'done'
+  M.state.harvesting = false
+  await M.rebuildGateFor('session')
+  assert.equal(M.state.gate, null, '已提交的闸门不能再次出现（用户报的「又弹一次」）')
+})
+
 test('停止不转成成功；失联仍报告真实错误', async () => {
   setup()
   M.state.skipped = true
@@ -162,4 +291,105 @@ test('跟随超时不伪装成正常收尾', async () => {
     isStopped: () => false, onEvent() {} })
   assert.equal(result.reason, 'timeout')
   assert.equal(result.idle, false)
+})
+
+test('P04：真实跟随在旧后端缺字段且 CONTINUE 时持续跟随，旧会话 DONE 不污染新会话', async () => {
+  for (const overrides of [
+    { action: 'CONTINUE', runStatus: { running: false }, rounds: 15 },
+    { progressLost: true, runStatus: { running: true }, rounds: 2 },
+  ]) {
+    setup({ action: 'DONE' })
+    await resume()
+    let rounds = 0
+    setup({ ...overrides, onStatus: () => { rounds++ } })
+    const result = await M.followSession({ ...gate, since: Date.now(), maxWaitMs: 5000,
+      isStopped: () => rounds >= overrides.rounds, onEvent() {} })
+    assert.equal(result.reason, 'stopped')
+    assert.equal(result.idle, false)
+    assert.equal(rounds, overrides.rounds)
+  }
+})
+
+test('P01：最终补读才出现的论文更新签名，即使没有 analysis 报告', async () => {
+  const paper = { type: 'file', name: 'paper_v1.0.md', path: 'artifacts/case/paper/paper_v1.0.md', updatedAt: Date.now(), size: 100 }
+  setup({ tree: [] })
+  await resume()
+  setup({ tree: read => read === 1 ? [] : [paper] })
+  const before = M.state.artifactStamp
+  await resume()
+  assert.equal(env.treeReads, 2, '复用最终补读，不另加一轮抓取')
+  assert.equal(M.state.artifactStamp, before + 1, '最终补读的论文同步到签名')
+  assert.equal(M.state.outcome, null, '论文不冒充 analysis 报告')
+
+  setup({ tree: [paper] })
+  await resume()
+  const stable = M.state.artifactStamp
+  assert.equal(stable, before + 1)
+  setup({ tree: [{ ...paper, updatedAt: paper.updatedAt + 1 }] })
+  await resume()
+  assert.equal(M.state.artifactStamp, stable + 1, '同名修改识别时间戳')
+  setup({ tree: [{ ...paper, updatedAt: paper.updatedAt + 1, size: 200 }] })
+  await resume()
+  assert.equal(M.state.artifactStamp, stable + 2, '文件大小也是签名的一部分')
+  setup({ tree: [] })
+  await resume()
+  assert.equal(M.state.artifactStamp, stable + 3, '删除最后一个文件也同步')
+  const backfill = { ...paper, name: 'backfill.md', path: 'artifacts/case/paper/backfill.md' }
+  setup({ tree: [paper, backfill] })
+  await resume()
+  const ordered = M.state.artifactStamp
+  setup({ tree: [backfill, paper] })
+  await resume()
+  assert.equal(M.state.artifactStamp, ordered, '返回顺序变化不引发额外刷新')
+})
+
+test('P01：后台完成通知在无对话定时器时刷新卡片，切回页面补读，卸载后停止', async () => {
+  setup()
+  login()
+  const task = M.beginTask({ title: '后台论文', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'notify-case')
+  M.setTaskThread(task.id, 'notify-session')
+  const domEvents = new EventTarget()
+  globalThis.document = {
+    hidden: false,
+    getElementById: () => null, createElement: () => ({}), head: { appendChild() {} },
+    addEventListener: (...args) => domEvents.addEventListener(...args),
+    removeEventListener: (...args) => domEvents.removeEventListener(...args),
+  }
+  const box = Object.assign(new EventTarget(), { isConnected: true, innerHTML: '', dataset: {} })
+  let refreshed = 0
+  box.addEventListener('artifacts-refreshed', () => refreshed++)
+  const finish = sessionId => M.notifyAll({ sessionId, runId: 'background', reason: 'run-finished', eventSequence: null })
+  const flush = () => new Promise(resolve => setTimeout(resolve, 5))
+  try {
+    M.artifactMount(box, 'notify-case')
+    finish('other-session')
+    assert.equal(env.treeReads, 0)
+    env.tree = [{ type: 'file', name: 'paper_v1.0.md', path: 'artifacts/notify-case/paper/paper_v1.0.md' }]
+    finish('notify-session')
+    await flush()
+    assert.equal(env.treeReads, 1)
+    assert.match(box.innerHTML, /paper_v1\.0\.md/)
+    assert.equal(refreshed, 1)
+    document.hidden = true
+    finish('notify-session')
+    assert.equal(env.treeReads, 1)
+    document.hidden = false
+    domEvents.dispatchEvent(new Event('visibilitychange'))
+    await flush()
+    assert.equal(env.treeReads, 2)
+    M.artifactMount(box, 'notify-case')
+    finish('notify-session')
+    await flush()
+    assert.equal(env.treeReads, 3, '重复挂载只保留一份订阅')
+    M.artifactMount(null)
+    finish('notify-session')
+    domEvents.dispatchEvent(new Event('visibilitychange'))
+    await flush()
+    assert.equal(env.treeReads, 3)
+  } finally {
+    M.artifactReset(box)
+    delete globalThis.document
+    M.removeTask(task.id)
+  }
 })

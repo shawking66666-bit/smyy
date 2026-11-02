@@ -329,6 +329,7 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
     }
 
     case 'REASONING_MESSAGE_START':
+    case 'THINKING_TEXT_MESSAGE_START':
     case 'THINKING_BLOCK_START': {
       const id = str(ev['messageId']) || str(ev['blockId'])
       /* 同 id 已开过就不重开（回放重复批）—— 否则思考段会在折叠条里多出一条 */
@@ -338,6 +339,7 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
     }
 
     case 'REASONING_MESSAGE_CONTENT':
+    case 'THINKING_TEXT_MESSAGE_CONTENT':
     case 'THINKING_BLOCK_DELTA':
     case 'REASONING_MESSAGE_DELTA': {
       const delta = typeof ev['delta'] === 'string' ? ev['delta'] : str(ev['text'])
@@ -353,6 +355,7 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
     }
 
     case 'REASONING_MESSAGE_END':
+    case 'THINKING_TEXT_MESSAGE_END':
     case 'THINKING_BLOCK_END': {
       const b = findThinking(s, str(ev['messageId']) || str(ev['blockId'])) ?? tail<LiveThinkingBlock>(s, 'thinking')
       if (b && !b.endedAt) b.endedAt = Date.now()

@@ -33,6 +33,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { updateShellStartup } from './shell-startup.mjs'
+import { updateMineLibrary } from './mine-library.mjs'
 
 const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
 /* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
@@ -43,6 +45,32 @@ const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   ? LEGACY_ROOT
   : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
+
+// 旧全量生成器与现有外壳存在历史差异，导航修改只重生成下列代码片段。
+function updateShellNavigation(source) {
+  const changes = [
+    ['void router.replace(target).finally(() => {', 'void router.push(target).finally(() => {'],
+    ['<UserMenu @logout="onLogout" />', '<span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>\n        <button class="btn-ghost" @click="onLogout">退出</button>'],
+  ]
+  for (const [before, after] of changes) {
+    if (source.includes(after)) continue
+    if (source.split(before).length !== 2) throw new Error('外壳路由片段不匹配，停止生成')
+    source = source.replace(before, after)
+  }
+  source = source.replace("import UserMenu from '@/components/UserMenu.vue'\n", '')
+  // 兼容尚未应用详情路由修复的旧生成模板。
+  source = source.replace('if (core.state.view === want) return', "if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return")
+  return updateMineLibrary(updateShellStartup(source))
+}
+
+if (process.argv.includes('--navigation-only')) {
+  const file = path.join(SRC, 'views/PrototypeShell.vue')
+  const source = fs.readFileSync(file, 'utf8')
+  const updated = updateShellNavigation(source)
+  if (source !== updated) fs.writeFileSync(file, updated)
+  console.log('PrototypeShell navigation generated')
+  process.exit(0)
+}
 
 function fail(msg) {
   console.error('\n❌ ABORT: ' + msg)
@@ -4908,7 +4936,7 @@ onUnmounted(() => {
 }
 </style>
 `
-write('src/views/PrototypeShell.vue', shellVue)
+write('src/views/PrototypeShell.vue', updateShellNavigation(shellVue))
 
 /* ── 落盘 + 产物一致性自检（2026-10-12） ────────────────────────────────────
    全部产物先在内存里算完（见 write()：只入队、不写盘），到这里才统一落盘。

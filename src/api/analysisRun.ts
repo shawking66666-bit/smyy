@@ -15,7 +15,7 @@
 
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
-import { registerInterrupts } from '@/api/formInterrupt'
+import { registerInterrupts, removePendingInterrupt } from '@/api/formInterrupt'
 import {
   STALE_ID_HINT,
   UNRESOLVED_HINT,
@@ -27,7 +27,7 @@ import {
 } from '@/api/interruptRelease'
 import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
-import { gateFromInterrupts, gatePayload, type GateSpec, type GateValues } from '@/utils/analysis/gate'
+import { gateFromInterrupts, gatePayload, gateToolCallId, type GateSpec, type GateValues } from '@/utils/analysis/gate'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
 import type { AguiEvent } from '@/types/agui'
 import type { ArtifactNode } from '@/types/sandbox'
@@ -181,6 +181,7 @@ export async function harvestAnalysis(
   caseId: string,
   threadId: string,
   since = 0,
+  onArtifacts?: (files: ArtifactNode[]) => void,
 ): Promise<AnalysisOutcome | null> {
   let files: ArtifactNode[]
   try {
@@ -188,6 +189,7 @@ export async function harvestAnalysis(
   } catch {
     return null
   }
+  onArtifacts?.(files)
   if (!files.length) return null
 
   const fresh = (node: ArtifactNode): boolean =>
@@ -318,6 +320,13 @@ export interface RunAnalysisOptions {
    * 注意：等用户思考的这段时间**不计入超时** —— 否则他多想几分钟就被判「等待超时」。
    */
   onGate?: (gate: GateSpec) => Promise<GateValues | null>
+  /**
+   * 闸门提交撞「会话正忙（409）」时，等会话空闲后允许补发。
+   *
+   * 那一刻多半是上一轮续跑（同样是 20–40 分钟量级）还没收尾；不排队就只能把
+   * 409 当失败，读起来像「闸门没提交成功」。返回 true = 可以重试。
+   */
+  waitIdle?: (threadId: string, deadline: number) => Promise<boolean>
 }
 
 /**
@@ -623,6 +632,12 @@ async function attemptAnalysis(
          框架要求 resume 集合与未决集合精确相等，只答一条必被整体拒掉；查不到全量时
          还会从后端报错里的 `missing=[…]` 补一次再发 —— 详见 submitResumeCoveringAll。 */
       const answerId = (pending[0]?.id || pending[0]?.interruptId || '').trim()
+      /* 这次 resume 会把线程上这几条一并消费（answer resolved、其余 cancelled）——
+         受理后按 toolCallId 清掉登记表，已答的闸门就不会在 `/form-interrupts`
+         里滞留到 run 收尾（滞留期间前端会把它重建成「待答」再画一遍）。 */
+      const answeredTools = pending
+        .map((it) => (it.toolCallId || gateToolCallId(it.id || it.interruptId || '')).trim())
+        .filter(Boolean)
       interrupted = false
       pending = []
       finished = false
@@ -634,6 +649,12 @@ async function attemptAnalysis(
         payload: gatePayload(values),
         signal: ctl.signal,
         onEvent: handleEvent,
+        onAccepted: () => {
+          for (const tc of answeredTools) {
+            void removePendingInterrupt(AGENT_ID, opts.threadId, tc).catch(() => {})
+          }
+        },
+        waitForIdle: opts.waitIdle ? (deadline) => opts.waitIdle!(opts.threadId, deadline) : undefined,
       })
       if (attempt.error) {
         streamError = attempt.error

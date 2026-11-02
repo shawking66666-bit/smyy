@@ -31,9 +31,9 @@ let respond = async () => Response.json({})
 globalThis.fetch = (...args) => respond(...args)
 const out = await build({
   stdin: { contents: `export * from '@/stores/tasks'; export * from '@/stores/taskScope';
-    export * from '@/stores/demoBackup';
     export { threadIdOf, rotateThread } from '@/stores/analysis';
     export { authApi } from '@/api/auth'; export { clearTokens, http, rawFetch } from '@/api/http';
+    export { fetchSessionRunStatus, sessionHasWork } from '@/api/session';
     export * from '@/data/runHandoff';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
@@ -154,6 +154,31 @@ test('后端父会话空闲但 pendingWork=true 仍属运行；请求失败为�
   respond = async () => Response.json({ message: '不可用' }, { status: 403 })
   await M.refreshTaskExecution(a.id)
   assert.equal(M.taskExecutions.value[a.id].status, 'unknown')
+})
+
+test('P04：旧后端缺 pendingWork 保留未知，父会话在跑仍可确定有工作', async () => {
+  account('legacy-status')
+  const task = create()
+  M.setTaskThread(task.id, 'legacy-status-session')
+  for (const [payload, expected, busy] of [
+    [{ running: false }, 'unknown', null],
+    [{ running: true }, 'running', true],
+    [{ running: false, pendingWork: true }, 'running', true],
+    [{ running: false, pendingWork: false }, 'idle', false],
+  ]) {
+    respond = async () => Response.json(payload)
+    const status = await M.fetchSessionRunStatus('agent', task.threadId)
+    assert.equal(M.sessionHasWork(status), busy)
+    await M.refreshTaskExecution(task.id)
+    assert.equal(M.taskExecutions.value[task.id].status, expected)
+  }
+  for (const payload of [null, {}, { running: 'false' }, { running: false, pendingWork: null }, { running: false, pendingWork: 'false' }]) {
+    respond = async () => Response.json(payload)
+    await assert.rejects(M.fetchSessionRunStatus('agent', task.threadId), /响应格式/)
+    await M.refreshTaskExecution(task.id)
+    assert.equal(M.taskExecutions.value[task.id].status, 'unknown')
+  }
+  M.removeTask(task.id)
 })
 
 test('A→B→A 后，旧代次的运行状态和会话回写仍被拒绝', async () => {
@@ -294,97 +319,4 @@ test('沙箱往返的记录与内存快照不能跨账号或贴到同账号另�
   assert.equal(M.takeStreamSnapshot('task-b'), null)
   assert.equal(M.takeStreamSnapshot('task-a'), 'A 的对话')
   assert.equal(M.takeReceipt().sandboxId, 'same-case')
-})
-
-test('独立演示检查点完整保存长对话和草稿，任务淘汰后恢复同一会话，不发网络请求', () => {
-  account('demo-full')
-  const original = create('演示题面')
-  M.setTaskThread(original.id, 'main-demo-full')
-  const stream = '<p>' + '完整对话'.repeat(60_000) + '</p>'
-  const rail = '<p>' + '完整右栏'.repeat(20_000) + '</p>'
-  M.saveDemoBackup({ taskId: original.id, stream, rail, step: 3, draft: '接下来检查约束' })
-  for (let i = 0; i < 13; i++) create(`其他任务 ${i}`)
-  assert.equal(M.getTask(original.id), null)
-  M.loadDemoBackup()
-  assert.equal(M.demoBackup.value.task.stream, stream)
-  assert.equal(M.demoBackup.value.task.rail, rail)
-  assert.equal(M.demoBackup.value.draft, '接下来检查约束')
-  let requests = 0
-  respond = async () => { requests++; throw Error('此操作不应访问网络') }
-  const restored = M.restoreDemoTask(M.demoBackup.value.task)
-  assert.equal(restored.id, original.id)
-  assert.equal(restored.threadId, 'main-demo-full')
-  assert.equal(restored.stream, stream)
-  assert.equal(restored.step, 3)
-  assert.equal(M.viewedTaskId.value, original.id)
-  assert.equal(M.taskExecutions.value[original.id].status, 'unknown')
-  assert.equal(requests, 0)
-  account('demo-away')
-  account('demo-full')
-  assert.equal(M.currentTask().id, original.id)
-  assert.equal(M.demoBackup.value.task.stream, stream)
-})
-
-test('演示备份按平台账号隔离，打开仍存在的任务保留最新内容与运行状态', () => {
-  account('demo-a')
-  const task = create('演示 A')
-  M.saveDemoBackup({ taskId: task.id, stream: '备份内容', rail: '', step: 1, draft: '' })
-  const snapshot = M.demoBackup.value.task
-  M.saveStream(task.id, '备份之后的新消息')
-  M.setTaskExecution(M.captureTask(task.id), 'running')
-  M.restoreDemoTask(snapshot)
-  assert.equal(M.getTask(task.id).stream, '备份之后的新消息')
-  assert.equal(M.taskExecutions.value[task.id].status, 'running')
-  account('demo-b')
-  assert.equal(M.demoBackup.value, null)
-  assert.throws(() => M.restoreDemoTask(snapshot), /账号/)
-  account('demo-a')
-  assert.equal(M.demoBackup.value.task.id, task.id)
-  const key = `smyy.work.demo-backup.${M.taskScope.value.key}`
-  const raw = JSON.parse(values.get(key))
-  raw.records[0].task.scope.platformId = 'another-platform'
-  values.set(key, JSON.stringify(raw))
-  M.loadDemoBackup()
-  assert.equal(M.demoBackup.value, null)
-  assert.match(M.demoBackupError.value, /无法读取/)
-})
-
-test('本地空间不足时不冒充保存成功，原备份完整保留', () => {
-  account('demo-quota')
-  const task = create('配额检查')
-  M.saveDemoBackup({ taskId: task.id, stream: '原记录', rail: '', step: 0, draft: '原草稿' })
-  const original = M.demoBackup.value
-  const write = localStorage.setItem
-  try {
-    localStorage.setItem = () => { throw new Error('QuotaExceededError') }
-    assert.throws(() => M.saveDemoBackup({ taskId: task.id, stream: '新记录', rail: '', step: 1, draft: '' }), /Quota/)
-    assert.equal(M.demoBackup.value, original)
-  } finally {
-    localStorage.setItem = write
-  }
-  M.loadDemoBackup()
-  assert.equal(M.demoBackup.value.task.stream, '原记录')
-  assert.equal(M.demoBackup.value.draft, '原草稿')
-})
-
-test('多个对话独立存档，同任务更新不增加记录，旧单条备份兼容', () => {
-  account('demo-multiple')
-  const first = create('第一条对话')
-  M.saveDemoBackup({ taskId: first.id, stream: '第一条全文', rail: '', step: 0, draft: '草稿一' })
-  const key = `smyy.work.demo-backup.${M.taskScope.value.key}`
-  values.set(key, JSON.stringify(M.demoBackup.value))
-  M.loadDemoBackup()
-  assert.equal(M.demoBackups.value.length, 1)
-  const second = create('第二条对话')
-  M.saveDemoBackup({ taskId: second.id, stream: '第二条全文', rail: '', step: 1, draft: '草稿二' })
-  M.selectTask(first.id)
-  M.saveDemoBackup({ taskId: first.id, stream: '第一条更新', rail: '', step: 2, draft: '新草稿一' })
-  M.loadDemoBackup()
-  assert.equal(M.demoBackups.value.length, 2)
-  assert.equal(M.demoBackups.value.find(b => b.task.id === first.id).task.stream, '第一条更新')
-  assert.equal(M.demoBackups.value.find(b => b.task.id === second.id).draft, '草稿二')
-  account('demo-multiple-away')
-  assert.equal(M.demoBackups.value.length, 0)
-  account('demo-multiple')
-  assert.equal(M.demoBackups.value.length, 2)
 })

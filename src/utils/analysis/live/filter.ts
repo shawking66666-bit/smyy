@@ -15,6 +15,7 @@
  */
 
 export type FilterCategory =
+  | 'thinking'
   | 'system'
   | 'progress'
   | 'gate'
@@ -97,7 +98,7 @@ const HITL_RE = /^\s*\[HITL_REQUIRED\]\s*(.*)$/
 const HITL_FIELD_RE = /(?:问题|选项|影响)=/
 const TASK_RESULT_START_RE = /^\s*【TASK_RESULT】\s*(.*)$/
 const TASK_RESULT_END_RE = /^\s*(?:【\/TASK_RESULT】|【TASK_RESULT_END】)\s*$/
-const FENCE_RE = /^\s*```/
+const FENCE_RE = /^\s*(?:`{3,}|~{3,})/
 // 与实际平台 AguiWakeupTarget / SessionProgressService / HitlRecoveryGuardMiddleware 对齐。
 // [PLAN] / [DECISION] / [LOG] 等未被证明是本项目内部协议，不能仅凭名字丢弃。
 const NOTIFICATION_PREFIXES = ['[异步任务完成通知]', '[停滞自检]', '[HITL_RECOVERY]']
@@ -122,7 +123,7 @@ const CONCLUSION_HINT_RE = /(?:结论|建议|推荐|因此|所以|风险|注意|
 function couldBeProtocolLine(text: string): boolean {
   const t = text.trimStart()
   if (!t) return false
-  return ['[进度]', '[HITL_REQUIRED]', '【TASK_RESULT】', '```', SYSTEM_TAG,
+  return ['[进度]', '[HITL_REQUIRED]', '【TASK_RESULT】', '```', '~~~', SYSTEM_TAG,
     ...NOTIFICATION_PREFIXES].some(
     (mark) => mark.startsWith(t) || t.startsWith(mark),
   )
@@ -272,6 +273,8 @@ class StreamFilter implements DialogueFilter {
   /** 框架通知的后续行也属于通知；不能只删标题而留下任务 JSON。 */
   private notification = false
   private systemTag = false
+  private thinking = false
+  private inlineTicks = 0
   private seenContent = false
   /** 当前未完成行已经先显示出去的长度（仅 eagerPartial） */
   private partialEmitted = 0
@@ -299,7 +302,7 @@ class StreamFilter implements DialogueFilter {
     }
 
     /* 显示层：普通未完成行先吐字；协议行/代码围栏先扣住，避免闪现。 */
-    if (this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag && this.pending) {
+    if (this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag && !this.thinking && !this.pending.includes('<') && this.pending) {
       if (!couldBeProtocolLine(this.pending) && this.pending.length > this.partialEmitted) {
         out += this.pending.slice(this.partialEmitted)
         this.partialEmitted = this.pending.length
@@ -307,7 +310,7 @@ class StreamFilter implements DialogueFilter {
     }
 
     /* 超长单行兜底：分段喂也能出字；正常行仍等到换行，保证切分一致 */
-    if (!this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag &&
+    if (!this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag && !this.thinking && !this.pending.includes('<') &&
       !couldBeProtocolLine(this.pending) && this.pending.length > this.opts.maxLineHold) {
       out += this.consumeLine(this.pending, false)
       this.pending = ''
@@ -330,7 +333,7 @@ class StreamFilter implements DialogueFilter {
 
   private consumeLine(line: string, complete: boolean, skip = 0): string {
     if (this.fence) {
-      if (FENCE_RE.test(line)) {
+      if (FENCE_RE.test(line) && line.trimStart().startsWith(this.fence.opener.trimStart().slice(0, 3))) {
         const out = this.closeFence(line)
         this.lineNo += 1
         return out
@@ -377,26 +380,61 @@ class StreamFilter implements DialogueFilter {
       }
     }
 
-    if (FENCE_RE.test(line)) {
+    if (!this.thinking && FENCE_RE.test(line)) {
       this.fence = { opener: line, lines: [], startLine: this.lineNo }
       this.lineNo += 1
       return ''
     }
 
-    if (TASK_RESULT_START_RE.test(line)) {
+    if (!this.thinking && TASK_RESULT_START_RE.test(line)) {
       this.task = { opener: line, lines: [], startLine: this.lineNo }
       this.lineNo += 1
       if (TASK_RESULT_END_RE.test(line)) return this.closeTask()
       return ''
     }
 
+    line = this.separateThinking(line)
+    if (!line && this.thinking) { this.lineNo += 1; return '' }
     const decision = decideLine(line, this.lineNo, this.opts)
     this.lineNo += 1
     this.queued.push(...decision.items)
     if (decision.progress) this.progress = decision.progress
     if (decision.dropped) return ''
     const text = skip > 0 ? decision.text.slice(Math.min(skip, decision.text.length)) : decision.text
-    return complete ? `${text}\n` : text
+    return complete && !this.thinking ? `${text}\n` : text
+  }
+
+  private separateThinking(line: string): string {
+    let cursor = 0
+    let answer = ''
+    let ticks = this.inlineTicks
+    // 现场残缺形态是行首 <thinkingAll good，不能靠英文内容猜测归类。
+    const broken = /^\s*<thinking(?=[A-Z\s]|$)(?!>)/.exec(line)
+    if (!this.thinking && !ticks && broken) { this.thinking = true; cursor = broken[0].length }
+    const tokens = /`+|<\/?thinking>/gi
+    tokens.lastIndex = cursor
+    for (let token = tokens.exec(line); token; token = tokens.exec(line)) {
+      const mark = token[0]
+      if (this.thinking) {
+        if (mark.toLowerCase() !== '</thinking>') continue
+        this.queued.push({ category: 'thinking', text: line.slice(cursor, token.index), line: this.lineNo, dropped: true })
+        this.thinking = false
+        cursor = tokens.lastIndex
+      } else if (mark.startsWith('`')) {
+        if (!ticks) ticks = mark.length
+        else if (ticks === mark.length) ticks = 0
+      } else if (!ticks && mark.toLowerCase() === '<thinking>') {
+        answer += line.slice(cursor, token.index)
+        cursor = tokens.lastIndex
+        this.thinking = true
+      }
+    }
+    this.inlineTicks = ticks
+    if (this.thinking) {
+      this.queued.push({ category: 'thinking', text: line.slice(cursor), line: this.lineNo, dropped: true })
+      return answer
+    }
+    return answer + line.slice(cursor)
   }
 
   private closeFence(closingLine?: string): string {

@@ -1,0 +1,51 @@
+/** 局部生成启动逻辑，避免旧全量生成器覆盖外壳中其他已演进的代码。 */
+export function updateShellStartup(source) {
+  const changes = [
+    ['<section id="view-home" class="view on">', '<section id="view-home" class="view" :class="{ on: route.name === \'home\' }">'],
+    ['<section id="view-detail" class="view">', '<section id="view-detail" class="view" :class="{ on: route.name === \'problem\' }">'],
+    ['<section id="view-work" class="view">', '<section id="view-work" class="view" :class="{ on: route.name === \'work\' }">'],
+    ['<section id="view-mine" class="view">', '<section id="view-mine" class="view" :class="{ on: route.name === \'mine\' }">'],
+    ['id="nv-home" class="on"', 'id="nv-home" :class="{ on: route.name === \'home\' }"'],
+    ['id="nv-mine" onclick=', 'id="nv-mine" :class="{ on: route.name === \'mine\' }" onclick='],
+    ['function applyRoute(path: string): void {', 'function applyRoute(path: string, force = false): void {'],
+    ["if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return", "if (!force && core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return"],
+    ['if (syncing) return', 'if (syncing || !casesBooted) return'],
+    ['onUnmounted(() => {', 'onUnmounted(() => {\n  shellMounted = false'],
+  ]
+  for (const [before, after] of changes) {
+    if (source.includes(after)) continue
+    if (source.split(before).length !== 2) throw new Error('外壳启动片段不匹配：' + before)
+    source = source.replace(before, after)
+  }
+  const start = source.includes('let shellMounted = true')
+    ? source.indexOf('let shellMounted = true') : source.indexOf('onMounted(async () => {')
+  const end = source.indexOf('  // 顺序要紧：先把对话贴回来', start)
+  if (start < 0 || end < 0) throw new Error('找不到外壳初始化边界，停止生成')
+  return source.slice(0, start) + `let shellMounted = true
+
+onMounted(async () => {
+  core.workSessionUseScope(taskScope.value?.key || '')
+  const wasInWork = core.state.view === 'work'
+  mountPrototypeCss()
+  ensureAnalysisStyles()
+
+  // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
+  void loadOutsourcedCases()
+  const hydration = hydrateTasks()
+  core.applyCaseLibrary(outsourcedCases())
+  bootPrototype()
+  // DOM 已可交互，等待工作台正文期间也允许立即切回首页。
+  casesBooted = true
+  if (route.path === '/work') {
+    // 工作台仍先对账远端快照，避免先贴旧对话再被新内容覆盖。
+    await Promise.race([
+      hydration,
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+    ])
+    if (!shellMounted) return
+  }
+  // 原型 state 跨卸载保留，新的 DOM 必须按当前路由重新绘制。
+  applyRoute(route.path, true)
+
+` + source.slice(end)
+}

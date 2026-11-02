@@ -158,7 +158,7 @@ export interface PrototypeAnalysisHooks {
      这条通路**不推进前端状态机、不要产物**，与 start 是两回事。 */
 
   /** 问一句；答案实时画进对话区。返回 ok=false 时 note 说明原因 */
-  ask: (ref: CaseRef, text: string) => Promise<{ ok: boolean; text: string; note: string }>
+  ask: (ref: CaseRef, text: string, options?: import('@/stores/analysis').AskOptions) => Promise<{ ok: boolean; text: string; note: string }>
 
   /* ── 附件（2026-09-30）────────────────────────────────────────────────────
      首页与工作台各两个按钮（「上传题目」/「上传附件」）。原型里只有一个按钮，
@@ -281,7 +281,7 @@ export interface PrototypeAnalysisHooks {
   /** 挂上报告卡容器（传 null 卸载）。caseId 同产物卡一样在挂载时冻结 */
   reportMount: (el: HTMLElement | null, caseId: string) => void
   /** 找主稿并重新导出一次（幂等，覆盖同一份导出物） */
-  reportRefresh: (el?: HTMLElement | null, caseId?: string) => void
+  reportRefresh: (el?: HTMLElement | null, caseId?: string, kind?: 'analysis' | 'paper') => void
   /** 下载已生成的 Word；没有就先导一次 */
   reportDownload: (el?: HTMLElement | null, caseId?: string) => void
   /** 预览导出的**源 Markdown**（Word 本身是下载后本地打开的事） */

@@ -6,7 +6,10 @@ description: 将竞赛题拆分为稳定 ID 的逐问契约，明确每问的动
 
 ## 步骤
 1. 依据题面原问编号建立 `q01`、`q02`…；不合并题面要求不同的任务。
-2. 每问记录 `task_verb`、`objective`、`inputs`、`outputs`、`constraints`、`evaluation_criteria`、`deliverables`、`source_refs`。
+2. 每问记录 `task_verb`、`objective`、`inputs`、`outputs`、`constraints`、`evaluation_criteria`、`deliverables`、`source_refs`。其中 `constraints` / `deliverables` 必须是**结构化数组**，不能只写一段话：
+   - `constraints[]`：`{constraint_id, type, expression, source_anchor, bound_source, time_basis, decision_dependent, note}`；`type` 取 `budget/capacity/min_count/chance/big_m/logic/other`；预算必须写 `time_basis`（annual/window/daily）与换算；机会约束必须写随机变量与拟用方法。
+   - `deliverables[]`：`{deliverable_id, requirement, output_form, acceptance_check}`；把题面/分析里的每个交付要求拆成可验收项（如“单元级得分表”“方案级得分表”“稳健性四连”）。
+   - `acceptance_criteria[]`：`{criterion_id, metric, target, domain, source_anchor}`；比率类判据写清样本项数 n。
 3. 说明问题类型（预测、优化、评价、分类、仿真、判定、解释或组合），允许标记待确认。
 4. 对每条先后依赖记录 `from_question_id`、`to_question_id`、`dependency_type` 和依据；不得仅因题号先后假定依赖。
 5. 写出问间共享状态/数据/符号，以及后问增加的参数、边界、时间范围、随机性或优化目标。

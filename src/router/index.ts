@@ -113,9 +113,13 @@ const router = createRouter({
  * 否则刷新页面时会把已登录用户误判成未登录、直接踢回登录页。
  */
 router.beforeEach(async (to) => {
-  if (!to.meta.requiresAuth) return true
+  if (!to.meta.requiresAuth && to.name !== 'login') return true
   const userStore = useUserStore()
   await userStore.ensureRestored()
+  // 找回密码仍允许已登录用户打开，普通登录地址不应成为返回操作的落点。
+  if (to.name === 'login') {
+    return userStore.isLogged && to.query.mode !== 'forgot' ? { name: 'home', replace: true } : true
+  }
   if (!userStore.isLogged) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }

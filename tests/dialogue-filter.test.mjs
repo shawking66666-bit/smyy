@@ -78,6 +78,51 @@ const clean = (raw, options) => filter.filterDialogueText(raw, options)
 const has = (result, category) => result.items.some((item) => item.category === category)
 const normalize = (s) => s.replace(/\n{3,}/g, '\n\n').trim()
 
+test('P05：明确思考段与残缺行首标记归类，答案和代码保持原样', () => {
+  const raw = 'Before\n<thinking>Now write files.\nKeep final answer concise.\n</thinking>\n论文已生成'
+  const result = clean(raw)
+  assert.equal(normalize(result.display), 'Before\n\n论文已生成')
+  assert.ok(has(result, 'thinking'))
+  assert.ok(result.items.some(item => item.category === 'thinking' && item.text.includes('Now write files.')))
+  assert.equal(clean('<thinkingAll good. Update state.json\nThen declare.').display, '')
+  assert.equal(clean('<thinking>process</thinking>Answer in English').display, 'Answer in English')
+  for (const text of ['Answer in English. 请核对结果', '`<thinking>example</thinking>`',
+    '`example\n<thinking>code</thinking>`', '~~~xml\n<thinking>example</thinking>\n~~~',
+    '```xml\n<thinking>example</thinking>\n```']) {
+    assert.equal(clean(text).display, text)
+  }
+})
+
+test('P05：逐字符加载不闪出思考段，最终与一次性过滤一致', () => {
+  const raw = '结论前缀 <thinking>INTERNAL_PROCESS\nmore process</thinking>最终答案'
+  const view = filter.createDialogueView()
+  let input = ''
+  for (const ch of raw) {
+    input += ch
+    const shown = view.sync(input).display
+    assert.ok(!shown.includes('<') && !shown.includes('INTERNAL_PROCESS') && !shown.includes('more process'))
+  }
+  assert.equal(view.sync(raw, true).display, '结论前缀 最终答案')
+  for (let split = 0; split <= raw.length; split++) {
+    const f = filter.createDialogueFilter()
+    const chunks = [f.push(raw.slice(0, split)), f.push(raw.slice(split)), f.flush()]
+    assert.equal(chunks.map(c => c.display).join('').trimEnd(), clean(raw).display)
+  }
+})
+
+test('P05：历史消息过滤不污染下一消息或用户原文', () => {
+  const raw = '<thinking>未闭合过程'
+  const messages = [{ id: 'a1', role: 'assistant', text: raw },
+    { id: 'u1', role: 'user', text: '<thinking>用户引用</thinking>', local: true },
+    { id: 'a2', role: 'assistant', text: 'Final answer 保留' }]
+  const before = structuredClone(messages)
+  const shown = shadow.createChatDisplay()(messages)
+  assert.deepEqual(shown.map(m => m.id), ['u1', 'a2'])
+  assert.equal(shown[0].text, messages[1].text)
+  assert.equal(shown[1].text, messages[2].text)
+  assert.deepEqual(messages, before)
+})
+
 test('普通正文与 Markdown 表格原样保留', () => {
   const raw = [
     '结论：先做 q01。',

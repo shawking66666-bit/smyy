@@ -23,10 +23,19 @@
 import { parseAguiStream, runAgui, runEventError } from '@/api/agui'
 import { listLiveInterruptIds, listPendingInterrupts } from '@/api/formInterrupt'
 import { isTransportErrorText, TRANSPORT_RETRY_HINT } from '@/utils/analysis/transportError'
+import { isSessionBusyText } from '@/utils/analysis/sessionBusy'
 import type { AguiEvent, AguiResumeItem } from '@/types/agui'
 
 /** 清理请求自己的超时：中断不是产物，不该陪着等十几分钟 */
 const RELEASE_TIMEOUT_MS = 20_000
+
+/**
+ * 闸门提交撞「会话正忙（409）」时最多排队多久。
+ *
+ * 与追问排队（`ASK_WAIT_MS`）同量级：平台一轮续跑就是 20–40 分钟，但让卡片
+ * 无限转圈同样不可接受 —— 等满这个上限还没空闲就如实报错，卡片恢复可交互。
+ */
+const BUSY_WAIT_MAX_MS = 10 * 60 * 1000
 
 /** 取消一条中断时给框架的载荷（平台按 external 工具的结果处理） */
 const CANCELLED_PAYLOAD = { approved: false }
@@ -340,8 +349,19 @@ export async function submitResumeCoveringAll(opts: {
    * `submitResumeCoveringAll` 返回才交回执，卡片会一直停在「提交中…」。
    */
   onAccepted?: () => void
+  /**
+   * 撞上「会话正忙（409）」时等会话空闲；返回 true = 可以补发。
+   *
+   * 为什么闸门提交也要排队（2026-10-30 用户报「提交完又弹一次」）：平台那轮
+   * 续跑是 20–40 分钟量级的，而闸门卡可能因为转录 / tool_result 落库滞后被重建
+   * 出来，用户再点一次提交时撞上的正是**自己上一次提交**起的 run。把 409 直接
+   * 甩给用户，读起来就像「后端没收到」，而且卡也被留在右栏。
+   *
+   * 缺省 = 不排队（保持旧行为）。调用方的实现可以在每次轮询时刷新排队文案。
+   */
+  waitForIdle?: (deadline: number) => Promise<boolean>
 }): Promise<ResumeAttempt> {
-  const { agentId, threadId, runId, answerId, payload, signal, onEvent, onAccepted } = opts
+  const { agentId, threadId, runId, answerId, payload, signal, onEvent, onAccepted, waitForIdle } = opts
   let extra: string[] = []
   /** 用户真正要答的那条。可能被「答错 id」的报错改写（见下方 ① 分支） */
   let answer = (answerId || '').trim()
@@ -353,62 +373,89 @@ export async function submitResumeCoveringAll(opts: {
     told = true
     onAccepted?.()
   }
-  for (let round = 0; round < 3; round += 1) {
-    let live: string[] = []
-    if (round === 0) {
-      const probe = await probePendingInterruptIds(agentId, threadId)
-      live = probe.ids
-      degraded = probe.degraded
-    }
-    const res = await runAgui(
-      agentId,
-      {
-        threadId,
-        runId,
-        messages: [],
-        resume: resumeCoveringAll(answer, [...live, ...extra], payload),
-      },
-      signal,
-    )
-    let error = ''
-    const held: AguiEvent[] = []
-    await parseAguiStream(res, (ev) => {
-      const e = runEventError(ev)
-      if (e) {
-        error ||= e
-        held.push(ev)
-        return
+
+  /**
+   * 内层：契约修复（陈旧 id / 少答几条），最多三轮。
+   *
+   * 失败轮的错误事件**暂扣**在返回值里，不直接交给调用方 —— 外层可能还要为
+   * 「会话忙」再排一次队，扣着的事件等到最终结果再决定放不放。
+   */
+  const submitRound = async (): Promise<ResumeAttempt & { held: AguiEvent[] }> => {
+    extra = []
+    for (let round = 0; round < 3; round += 1) {
+      let live: string[] = []
+      if (round === 0) {
+        const probe = await probePendingInterruptIds(agentId, threadId)
+        live = probe.ids
+        degraded = probe.degraded
       }
-      /* 第一个非错误事件 = 平台已经接了这个 resume（run 起来了）。契约拒绝发生在 run
-         开始**之前**，只会给 RUN_ERROR、不会有任何先导事件 —— 2026-10-19 用
-         agui_events 实证：被拒的 run 一条事件都没落库，受理的从 RUN_STARTED 开始。 */
-      say()
-      onEvent(ev)
-    }, signal)
-    if (!error) {
-      say() /* 空流也算受理：后端没动静，但也没报错 */
-      return { error: '', repaired: round > 0, degraded }
-    }
-    /* ① 「答了陈旧 id」：卡片上的 interruptId 与线程当前 tool_call 不是同一次挂起
-       （平台重发换了 id，而会话级接口读不到新 id）。报错里直接带着在等的那条 ⇒
-       换 id 后**用原来的答案**重发一次，用户的填写不丢。 */
-    if (round < 2 && isInvalidToolResultError(error)) {
-      const expected = composeExpectedIds(answer, parseExpectedInterruptIds(error))
-      const next = retargetAnswerId(answer, expected)
-      if (next && next !== answer) {
-        answer = next
-        /* 只带框架明确认账的那些：live 里可能全是陈旧 id，带上会被再拒一次 */
-        extra = expected.filter((id) => id !== answer)
-        continue
+      const res = await runAgui(
+        agentId,
+        {
+          threadId,
+          runId,
+          messages: [],
+          resume: resumeCoveringAll(answer, [...live, ...extra], payload),
+        },
+        signal,
+      )
+      let error = ''
+      const held: AguiEvent[] = []
+      await parseAguiStream(res, (ev) => {
+        const e = runEventError(ev)
+        if (e) {
+          error ||= e
+          held.push(ev)
+          return
+        }
+        /* 第一个非错误事件 = 平台已经接了这个 resume（run 起来了）。契约拒绝发生在 run
+           开始**之前**，只会给 RUN_ERROR、不会有任何先导事件 —— 2026-10-19 用
+           agui_events 实证：被拒的 run 一条事件都没落库，受理的从 RUN_STARTED 开始。 */
+        say()
+        onEvent(ev)
+      }, signal)
+      if (!error) {
+        say() /* 空流也算受理：后端没动静，但也没报错 */
+        return { error: '', repaired: round > 0, degraded, held: [] }
       }
+      /* ① 「答了陈旧 id」：卡片上的 interruptId 与线程当前 tool_call 不是同一次挂起
+         （平台重发换了 id，而会话级接口读不到新 id）。报错里直接带着在等的那条 ⇒
+         换 id 后**用原来的答案**重发一次，用户的填写不丢。 */
+      if (round < 2 && isInvalidToolResultError(error)) {
+        const expected = composeExpectedIds(answer, parseExpectedInterruptIds(error))
+        const next = retargetAnswerId(answer, expected)
+        if (next && next !== answer) {
+          answer = next
+          /* 只带框架明确认账的那些：live 里可能全是陈旧 id，带上会被再拒一次 */
+          extra = expected.filter((id) => id !== answer)
+          continue
+        }
+      }
+      /* ② 「少答几条」：从报错里补 missing 重发 */
+      const missing = isUnresolvedInterruptsError(error) && round < 2 ? parseMissingInterruptIds(error) : []
+      if (!missing.length) return { error, repaired: round > 0, degraded, held }
+      extra = missing
     }
-    /* ② 「少答几条」：从报错里补 missing 重发 */
-    const missing = isUnresolvedInterruptsError(error) && round < 2 ? parseMissingInterruptIds(error) : []
-    if (!missing.length) {
-      held.forEach(onEvent)
-      return { error, repaired: round > 0, degraded }
-    }
-    extra = missing
+    return { error: '', repaired: true, degraded, held: [] }
   }
-  return { error: '', repaired: true, degraded }
+
+  /* 会话忙的排队上限：与追问排队同量级；超过就如实报错，别让卡片无限转圈。 */
+  const deadline = Date.now() + BUSY_WAIT_MAX_MS
+  for (;;) {
+    const r = await submitRound()
+    if (!r.error) {
+      r.held.forEach(onEvent)
+      return { error: '', repaired: r.repaired, degraded }
+    }
+    const busy = !!waitForIdle && isSessionBusyText(r.error)
+    if (!busy || signal?.aborted) {
+      r.held.forEach(onEvent)
+      return { error: r.error, repaired: r.repaired, degraded }
+    }
+    const idle = await waitForIdle(deadline)
+    if (!idle) {
+      r.held.forEach(onEvent)
+      return { error: r.error, repaired: r.repaired, degraded }
+    }
+  }
 }

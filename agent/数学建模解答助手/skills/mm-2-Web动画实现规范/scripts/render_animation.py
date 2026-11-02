@@ -121,6 +121,18 @@ def _write_outputs(out_dir: Path, htmls: List[Dict[str, str]]) -> List[str]:
     return written
 
 
+def _render_htmls(deck: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Render with the platform motion layer while preserving the imported template."""
+    motion_dir = Path(__file__).resolve().parent.parent / "templates"
+    motion_css = (motion_dir / "teaching_motion.css").read_text(encoding="utf-8")
+    motion_js = (motion_dir / "teaching_motion.js").read_text(encoding="utf-8")
+    htmls = render_deck(deck)
+    for item in htmls:
+        item["html"] = item["html"].replace("</head>", f"<style data-smyy-motion>\n{motion_css}\n</style>\n</head>")
+        item["html"] = item["html"].replace("</body>", f"<script data-smyy-motion>\n{motion_js}\n</script>\n</body>")
+    return htmls
+
+
 def main() -> int:
     _fix_stdout_encoding()
     parser = argparse.ArgumentParser(description="Render split animation HTML from a scene map (no LLM)")
@@ -182,7 +194,8 @@ def main() -> int:
         return 1
 
     quality = deck_quality_report(deck, facts)
-    htmls = render_deck(deck)
+    htmls = _render_htmls(deck)
+    motion_dir = Path(__file__).resolve().parent.parent / "templates"
     written = _write_outputs(out_dir, htmls)
 
     quality_out = dict(quality)
@@ -196,6 +209,10 @@ def main() -> int:
     manifest = {
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "generator": "mm-2-render-animation",
+        "renderer_assets_sha256": {
+            name: _sha256(motion_dir / name)
+            for name in ("teaching_template.html", "teaching_motion.css", "teaching_motion.js")
+        },
         "generation_mode": quality_out["generation_mode"],
         "title": title,
         "question_count": question_count,

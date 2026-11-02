@@ -47,12 +47,19 @@ export function outsourcedCaseError(): string {
 /** 同一时刻只跑一个列表请求；相同 admin 口径的调用复用同一个 Promise（别让并发调用者拿到「立刻返回」的假结果） */
 let loadPromise: Promise<void> | null = null
 let loadPromiseAdmin = false
+let loadedAdmin: boolean | null = null
 
 export function loadOutsourcedCases(admin = false): Promise<void> {
   if (loadPromise) {
     if (loadPromiseAdmin === admin) return loadPromise
     /* 口径不同：排队，等当前这次结束后再按新口径拉一次 */
     return loadPromise.then(() => loadOutsourcedCases(admin))
+  }
+  if (loaded.value && loadedAdmin === admin) return Promise.resolve()
+  // 切换公共/管理列表时，不把上一种口径的数据展示在等待新请求的页面上。
+  if (loadedAdmin !== null && loadedAdmin !== admin) {
+    cases.value = []
+    loaded.value = false
   }
   loading.value = true
   error.value = ''
@@ -61,6 +68,7 @@ export function loadOutsourcedCases(admin = false): Promise<void> {
     try {
       cases.value = await outsourcedCaseApi.list(admin)
       loaded.value = true
+      loadedAdmin = admin
     } catch (e) {
       error.value = e instanceof Error ? e.message : '案例库加载失败'
     } finally {
@@ -77,8 +85,8 @@ export function loadOutsourcedCases(admin = false): Promise<void> {
  * 不能直接走 `loadOutsourcedCases` —— 那会在有请求在飞时把旧结果当成本次结果返回。
  */
 export async function reloadOutsourcedCases(admin = false): Promise<void> {
-  loaded.value = false
   if (loadPromise) await loadPromise
+  loaded.value = false
   await loadOutsourcedCases(admin)
 }
 

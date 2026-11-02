@@ -53,10 +53,11 @@ export function uploadAttachment(
   agentId: string,
   sessionId: string,
   file: File,
+  signal?: AbortSignal,
 ): Promise<AttachmentItem> {
   const fd = new FormData()
   fd.append('file', file, file.name)
-  return http.upload<RawAttachment>(base(agentId, sessionId), fd).then(toItem)
+  return http.upload<RawAttachment>(base(agentId, sessionId), fd, { signal }).then(toItem)
 }
 
 /**

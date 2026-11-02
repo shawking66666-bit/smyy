@@ -29,18 +29,50 @@ description: 为数学建模代码阶段建立可审计的 Python 源码包骨�
 code/
 ├── main.py              # 兼容入口；多问项目可转发到 src/run_all.py
 ├── spec.json             # case/revision/hash/问题规格
+├── quality_contract.json # 质量台账：窗口/预算/参数/约束/指标/检验/算法/数据规则/交付矩阵
 ├── requirements.txt      # 直接依赖，不执行安装
 ├── README.md             # 兼容入口
 ├── README_RUN.md         # 用户安装、运行和回传说明
-├── expected_outputs.json # 结果/图表/指标/单位契约
+├── expected_outputs.json # 结果/图表/指标/单位/聚合语义契约
+├── config/
+│   └── params.json       # 窗口、预算、阈值、种子、样本门槛（问题模块不得写死）
+├── src/
+│   ├── common/
+│   │   ├── validate.py   # 从 mm-3-自检运行与结果核验/templates/validate.py 复制
+│   │   └── ...
+│   └── problems/
+│       └── qXX_mYY_aZZ.py
 ├── data/                 # 用户放入或复制的输入数据，不放秘密
 ├── results/              # 用户运行生成，初始为空
 ├── figures/              # 用户运行生成，初始为空
 ├── logs/                 # 用户运行日志
+├── selftest/             # 自检报告与隔离运行副本（不污染 results/）
 └── run_metadata.json     # 版本、hash、状态和未验证边界
 ```
 
-可增加 `src/`、`tests/`、`configs/`，但根目录必须保留清晰入口和运行说明。
+可增加 `tests/`、`configs/`，但根目录必须保留清晰入口和运行说明。
+
+## 配置与常量纪律（2026-10-29 加，P0）
+
+1. **问题模块零字面量**：`src/problems/*.py` 里不得出现日期（`2025-02-01`）、预算（`1425949.79`）、阈值（`0.85`）、样本门槛（`30`）、随机种子等业务常量。它们一律放 `config/params.json`，由入口读取后传入。
+2. **每个常量必须登记**：`quality_contract.json` 的 `parameters[]` 逐项记录 `name/value/unit/level/source_anchor/estimator/dispersion`。模块级大写数值常量只要没登记，L0 审计判 FAIL。
+3. **窗口唯一来源**：`quality_contract.window.start/end/days` 是唯一窗口定义；代码通过配置读取，禁止在问题模块里写第二份日期。
+4. **预算唯一来源**：`quality_contract.budget.amount/time_basis/derivation` 是唯一预算定义；年度上限放 `annual_cap`，窗口额度放 `amount`，不得混用。
+5. **配置读取失败要报错**：缺字段时抛 `ValidationError` 并以非零码退出，不许用默认值兜底——默认值会把口径错误藏起来。
+
+配置示例：
+
+```json
+{
+  "window": {"start": "2026-09-11", "end": "2026-09-17"},
+  "budget": {"amount": 31151.73, "time_basis": "window", "annual_cap": 1425949.79},
+  "params": {"min_clicks": 10, "min_words": 3, "seed": 20260911, "n_sim": 10000}
+}
+```
+
+## 校验模块（必需）
+
+复制 `mm-3-自检运行与结果核验/templates/validate.py` 为 `src/common/validate.py`。每个问题模块至少调用 2 个校验函数（表头、值域、有限性、守恒、日历覆盖、聚合语义、外推护栏中选）。运行结束写 `results/validation.json`。
 
 ## 规格文件要求
 
@@ -54,7 +86,22 @@ code/
 - 输出文件、指标、验收检查
 - `input_manifest`、`depends_on`、`stale_when_changed`
 
-不确定信息写入 `assumptions` 或待确认清单，不静默猜测。
+`quality_contract.json` 至少包含（字段示例见 `mm-3-自检运行与结果核验/templates/quality_contract.example.json`）：
+
+- `window`（start/end/days/time_basis/source_anchor）
+- `data_anchors`（annual_spend/annual_regs/window_history）
+- `budget`（amount/time_basis/derivation/annual_cap/is_exogenous）
+- `parameters[]`（name/value/unit/level/dispersion/source_anchor）
+- `constraints[]`（id/type/expression/implementation/bound_source/binding_check；机会约束加 chance；Big-M 加 upper_bound_proof）
+- `metrics[]`（source_granularity/time_basis/time_varying_driver/population）
+- `tests[]`（statistic/grouping_variable/statistic_uses_grouping）
+- `algorithms[]`（declared_method/implementation_method/dominance_check/truncation_check）
+- `data_rules`（candidate_filter/shrinkage/zero_history_policy/extrapolation_guard）
+- `estimators[]`（metric_id/estimator；多口径加 reconciliation）
+- `deliverables[]`（requirement_anchor/output_path/status）
+- `validation_plan[]`（check/implementation）
+
+不确定信息写入 `assumptions` 或待确认清单，不静默猜测；**不得删字段来表示不适用**，要写 `null` 或 `not_applicable_reason`。
 
 ## 命名规则
 
@@ -81,4 +128,6 @@ code/
 
 ## 脚手架边界
 
-可以用通用脚手架生成结构，但骨架中的 `NotImplementedError` 表示待实现，不是可交付解题代码。带未实现占位的包只能是 `CODE_DRAFT`，不能标记为 `CODE_READY`。
+可以用通用脚手架生成结构，但骨架中的 `NotImplementedError` 表示待实现，不是可交付解题代码。带未实现占位的包只能是 `CODE_DRAFT`，不能标记为 `CODE_SELFTEST_PASSED`。
+
+**交付前必须过四层自检**（L0 反模式审计 → L1 静态 → L2 真跑 → L3 契约核验），命令与判据见 `mm-3-自检运行与结果核验`。没有 `selftest/selftest.json` 与 `selftest/audit.json` 的包不得交接。

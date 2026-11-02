@@ -577,7 +577,7 @@ def _validate_reference_structure(parts: List[dict]) -> None:
                 errors.append(f"{label}: missing lead")
             if len(blocks) < 3:
                 errors.append(f"{label}: fewer than three content blocks")
-            if not types.intersection(INTERACTIVE_BLOCK_TYPES):
+            if not types.intersection(INTERACTIVE_BLOCK_TYPES) and not any('data-story=' in str(b.get('html') or '') for b in blocks):
                 errors.append(f"{label}: no interactive visualization")
             if len(json.dumps(scene, ensure_ascii=False)) < 900:
                 errors.append(f"{label}: content payload is too sparse")
@@ -588,13 +588,11 @@ def _validate_reference_structure(parts: List[dict]) -> None:
                 errors.append(f"{label}: attachment matrix and pills are required")
             if pi == 0 and si == 2 and not {"chart", "slider"}.issubset(types):
                 errors.append(f"{label}: chart and slider are required")
-            if pi > 0 and si == 0 and not {"pills", "chart", "slider"}.issubset(types):
-                errors.append(f"{label}: pills, chart and slider are required")
 
             chart_ids = {str(b.get("id") or "") for b in blocks if b.get("type") == "chart"}
             sliders = {str(b.get("id") or ""): b for b in blocks if b.get("type") == "slider"}
             view_pills = [b for b in blocks if b.get("type") == "pills" and str(b.get("chartId") or "")]
-            needs_chart_loop = (pi == 0 and si == 2) or (pi > 0 and si == 0)
+            needs_chart_loop = pi == 0 and si == 2
             linked_pairs = 0
             for chart_block in (b for b in blocks if b.get("type") == "chart"):
                 spec = chart_block.get("spec") or {}

@@ -84,6 +84,20 @@ export interface GateSpec {
   fields: GateField[]
 }
 
+/**
+ * 中断 id → 裸 toolCallId（`replyId:toolCallId` 里冒号之后那段）。
+ *
+ * 两个来源对同一次挂起给出两套写法：SSE 路径的中断 id 是框架的复合 id
+ * `{replyId}:{toolCallId}`，而转录重建拿不到 replyId 时会退化成裸 toolCallId
+ * （见 `gateRebuild.ts` 的 synthetic 中断）。去重、比对「是不是同一张闸门」必须
+ * 先归一 —— 否则同一张卡会被当成两张（2026-10-30 用户报「提交完又弹一次」）。
+ */
+export function gateToolCallId(interruptId: string): string {
+  const id = (interruptId || '').trim()
+  const cut = id.indexOf(':')
+  return cut > 0 ? id.slice(cut + 1) : id
+}
+
 /** 认得的 kind → 站点侧控件。`other-text` 保留原样，由渲染层画「选项 + 其他输入」 */
 const KIND_ALIAS: Record<string, GateKind> = {
   text: 'text',

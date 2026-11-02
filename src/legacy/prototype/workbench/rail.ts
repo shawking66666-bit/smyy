@@ -316,7 +316,9 @@ export function railArtHost(create){
 export function railArtCount(box){
   var host=box||railArtHost(false);
   if(!host) return;
-  railArtBadge(host.querySelectorAll('.art-item').length);
+  // 错误态隐藏卡片但保留最后成功的清单计数，徽标不能把它改成零。
+  var count=host.querySelector('.art-count');
+  railArtBadge(count?parseInt(count.textContent,10):host.querySelectorAll('.art-item').length);
 }
 
 export function railTabBadgeRefresh(){ railArtCount(null); }

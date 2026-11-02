@@ -8,12 +8,15 @@
  *
  * 2026-10-14 之前前端把它当普通失败渲染成「这句话没能发出去」，用户看到的是
  * 「对话到一定程度就不能说话了」。真实原因是**没排队**。
+ *
+ * 判据的纯文本部分在 `utils/analysis/sessionBusy` —— 流内错误（字符串）与 HTTP
+ * 异常两种形态共用同一份原文，避免两处各写一份而漂移。
  */
 
 import { ApiError } from '@/api/http'
+import { SESSION_BUSY_TEXT, isSessionBusyText } from '@/utils/analysis/sessionBusy'
 
-/** 后端那句原文（注释里保留，便于对日志） */
-export const SESSION_BUSY_TEXT = '该会话有正在执行的任务'
+export { SESSION_BUSY_TEXT }
 
 /**
  * 是不是「会话正忙」这一类失败。
@@ -23,5 +26,5 @@ export const SESSION_BUSY_TEXT = '该会话有正在执行的任务'
  */
 export function isSessionBusyError(e: unknown): boolean {
   if (e instanceof ApiError && e.status === 409) return true
-  return e instanceof Error && e.message.includes(SESSION_BUSY_TEXT)
+  return e instanceof Error && isSessionBusyText(e.message)
 }
