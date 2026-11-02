@@ -164,10 +164,11 @@
         </div>
         <table class="table rch-table">
           <thead>
-            <tr><th>用户</th><th class="num">金额（元）</th><th class="num">积分</th><th>状态</th><th>提交时间</th><th>操作</th></tr>
+            <tr><th>姓名</th><th>用户 ID</th><th class="num">金额（元）</th><th class="num">积分</th><th>状态</th><th>提交时间</th><th>操作</th></tr>
           </thead>
           <tbody>
             <tr v-for="o in rechargeOrders" :key="o.id">
+              <td class="who">{{ o.userName || '—' }}</td>
               <td class="mono small">{{ o.userId }}</td>
               <td class="num">¥{{ o.amountCny }}</td>
               <td class="num">{{ o.points }}</td>
@@ -185,7 +186,9 @@
                 <span v-else class="muted">已处理</span>
               </td>
             </tr>
-            <tr v-if="!rechargeOrders.length"><td colspan="6" class="empty">没有待处理的充值申请</td></tr>
+            <tr v-if="!rechargeOrders.length">
+              <td colspan="7" class="empty">{{ rechargeStatus === 'PENDING' ? '没有待处理的充值申请' : '该状态下没有充值申请' }}</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -660,21 +663,34 @@ onMounted(async () => {
 .rch-table {
   table-layout: fixed;
 }
-.rch-table th:nth-child(2),
-.rch-table th:nth-child(3) {
-  width: 110px;
-}
-.rch-table th:nth-child(4) {
-  width: 100px;
-}
-.rch-table th:nth-child(5) {
-  width: 160px;
-}
-.rch-table th:nth-child(6) {
+/* 列布局：姓名（定宽）+ 用户 ID（弹性，放得下完整 UUID）+ 两个窄数值列 + 状态 / 时间 / 操作 */
+.rch-table th:nth-child(1) {
   width: 150px;
 }
+.rch-table th:nth-child(3) {
+  width: 80px;
+}
+.rch-table th:nth-child(4) {
+  width: 62px;
+}
+/* 两个数值列居中：表头与数值都不贴边，窄列看起来才不空 */
+.rch-table th:nth-child(3),
+.rch-table th:nth-child(4),
 .rch-table td.num {
-  text-align: left;
+  text-align: center;
+}
+.rch-table th:nth-child(5) {
+  width: 82px;
+}
+.rch-table th:nth-child(6) {
+  width: 140px;
+}
+/* 操作列要能并排放下「通过 / 驳回」两个按钮，窄了就会折成两行 */
+.rch-table th:nth-child(7) {
+  width: 148px;
+}
+.rch-table td:nth-child(7) {
+  white-space: nowrap;
 }
 .rch-table td {
   overflow-wrap: anywhere;

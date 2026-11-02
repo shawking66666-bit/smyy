@@ -38,20 +38,32 @@
       <div class="nav-right">
         <!-- 充值入口与积分胶囊指向同一页面（积分中心里就有充值 tab），只保留积分这一个 -->
         <button class="nav-pts" title="打开积分中心" @click="goMember">{{ memberStore.balance }} 积分</button>
-        <!-- 平台管理员的会员管理入口：原型放在右侧，且每个页面都要有，
-             否则从首页点进团队/案例管理之后就没有回去的路 -->
-        <RouterLink
-          v-if="isAdmin"
-          class="nav-admin"
-          :class="{ on: activeName === 'member-admin' }"
-          :to="{ name: 'member-admin' }"
-        >
-          会员管理
-        </RouterLink>
-        <span v-if="userStore.isLogged" class="nav-user" :title="userStore.displayName">
-          {{ userStore.displayName }}
-        </span>
-        <button v-if="userStore.isLogged" class="nav-quit" @click="onLogout">退出</button>
+
+        <!-- 账号下拉：后台管理（原「会员管理」）收进这里，避免顶栏平铺两个管理员入口。
+             每个页面都挂这条导航，所以从任何页面都能进后台，不再是只有首页才点得到 -->
+        <div v-if="userStore.isLogged" ref="menuEl" class="nav-user-menu">
+          <button
+            class="nav-user"
+            :class="{ on: menuOpen }"
+            :title="userStore.displayName"
+            @click="menuOpen = !menuOpen"
+          >
+            <span class="nav-user-name">{{ userStore.displayName }}</span>
+            <i class="caret" :class="{ up: menuOpen }"></i>
+          </button>
+          <div v-if="menuOpen" class="nav-menu">
+            <RouterLink
+              v-if="isAdmin"
+              class="nav-menu-item"
+              :class="{ on: activeName === 'member-admin' }"
+              :to="{ name: 'member-admin' }"
+              @click="menuOpen = false"
+            >
+              后台管理
+            </RouterLink>
+            <button class="nav-menu-item" @click="onLogout">退出登录</button>
+          </div>
+        </div>
         <button v-else class="nav-quit" @click="goLogin">登录</button>
       </div>
     </div>
@@ -59,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { useMemberStore } from '@/stores/member'
@@ -95,6 +107,20 @@ const links = computed(() => {
 /** 高亮项：显式传入优先，否则取路由名 */
 const activeName = computed(() => props.active || String(route.name ?? ''))
 
+/** 账号下拉：点外部/换页都要收起来，否则会一直悬在内容上 */
+const menuOpen = ref(false)
+const menuEl = ref<HTMLElement | null>(null)
+
+function onDocClick(event: MouseEvent): void {
+  if (!menuOpen.value) return
+  const target = event.target as Node | null
+  if (menuEl.value && target && !menuEl.value.contains(target)) menuOpen.value = false
+}
+
+watch(() => route.fullPath, () => {
+  menuOpen.value = false
+})
+
 function goMember(): void {
   void router.push({ name: 'member-center' })
 }
@@ -111,6 +137,11 @@ async function onLogout(): Promise<void> {
 onMounted(() => {
   /* 余额是导航上常驻的数字，进页面就拉一次；已缓存则为空操作 */
   void memberStore.ensureLoaded()
+  document.addEventListener('click', onDocClick)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('click', onDocClick)
 })
 </script>
 
@@ -217,32 +248,80 @@ onMounted(() => {
 .nav-pts:hover {
   background: #d9f3ef;
 }
-.nav-admin {
-  padding: 6px 12px;
-  border-radius: 9px;
-  color: #3d6570;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: 0.16s;
-}
-.nav-admin:hover {
-  background: #effaf8;
-  color: #12a594;
-}
-.nav-admin.on {
-  background: #dff4f1;
-  color: #0e8f84;
+/* 账号下拉：触发器沿用原来的用户名位置，菜单挂在它下面 */
+.nav-user-menu {
+  position: relative;
 }
 .nav-user {
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
   font-size: 13px;
   font-weight: 600;
   color: #0b6e68;
+  cursor: pointer;
+  transition: 0.16s;
+}
+.nav-user:hover,
+.nav-user.on {
+  background: #effaf8;
+}
+.nav-user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.caret {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  transition: transform 0.16s ease;
+}
+.caret.up {
+  transform: rotate(180deg);
+}
+.nav-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  min-width: 132px;
+  padding: 6px;
+  border: 1px solid #dcedee;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(11, 110, 104, 0.16);
+}
+.nav-menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #3d6570;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: 0.16s;
+}
+.nav-menu-item:hover {
+  background: #effaf8;
+  color: #12a594;
+}
+.nav-menu-item.on {
+  background: #dff4f1;
+  color: #0e8f84;
 }
 .nav-quit {
   padding: 6px 12px;
@@ -284,11 +363,10 @@ onMounted(() => {
   .nav-right {
     gap: 6px;
   }
+  /* 账号下拉在窄屏必须留着：「后台管理 / 退出登录」都在里面 */
   .nav-user {
-    display: none;
-  }
-  .nav-admin {
-    padding: 6px 9px;
+    padding: 6px 8px;
+    max-width: 96px;
     font-size: 12.5px;
   }
 }

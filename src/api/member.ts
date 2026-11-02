@@ -46,6 +46,8 @@ export interface RechargeOrder {
   id: string
   /** 后台列表才有：下单用户 */
   userId?: string
+  /** 后台列表才有：下单用户姓名（取团队成员名 / 账户显示名，可能为空串） */
+  userName?: string
   amountCny: number
   points: number
   /** PENDING 待审批 / PAID 已到账 / REJECTED 已驳回 / REFUNDED 已退款 */

@@ -39,7 +39,7 @@
         <button class="nav-pts" title="打开积分中心" @click="openMemberCenter">
           {{ memberStore.balance }} 积分
         </button>
-        <button v-if="isAdmin" class="btn-ghost" @click="openMemberAdmin">会员管理</button>
+        <button v-if="isAdmin" class="btn-ghost" @click="openMemberAdmin">后台管理</button>
         <span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>
         <button class="btn-ghost" @click="onLogout">退出</button>
       </template>
