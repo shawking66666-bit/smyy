@@ -1,12 +1,14 @@
 import type { ArtifactFile } from './render'
+import { artifactFileName } from './file'
 
 export type DocumentRole = 'analysis' | 'paper' | 'backfill' | 'paper-tables'
 
 /** 只认稿件约定；目录里的说明、清单不能作为主稿导出。 */
 export function documentRoleOf(f: ArtifactFile): DocumentRole | null {
-  if (!/\.(md|txt|rst)$/i.test(f.name)) return null
+  const fileName = artifactFileName(f)
+  if (!/\.(md|txt|rst|docx?|pdf)$/i.test(fileName)) return null
   const path = f.path.replace(/\\/g, '/').toLowerCase()
-  const name = f.name.replace(/\.[^.]+$/, '').toLowerCase()
+  const name = fileName.replace(/\.[^.]+$/, '').toLowerCase()
   if (/^(backfill_list|待回填清单|回填清单)(?:[_\- .]|$)/.test(name)) return 'backfill'
   if (/^(paper_tables|论文表格)(?:[_\- .]|$)/.test(name)) return 'paper-tables'
   if (/^(paper|thesis|manuscript|论文|论文稿|论文初稿)(?:[_\- .]|$|v\d)/.test(name)) return 'paper'

@@ -1,0 +1,181 @@
+{
+  "rows": 2227,
+  "valid_rows": 1337,
+  "units": 12,
+  "per_keyword_match": true,
+  "per_unit_members_match": true,
+  "quantile_scope": "valid",
+  "base_quantile": 0.6,
+  "cost_cut": 14.244000000000002,
+  "benefit_cut": 0.13340507045762337,
+  "sheet1_spend": 1425949.79,
+  "sheet3_spend": 1425949.81,
+  "baseline": [
+    {
+      "类别": "黄金词",
+      "词数": 273,
+      "消费额": 1494.1200000000001,
+      "消费占比": 0.0010478068649555064
+    },
+    {
+      "类别": "重点词",
+      "词数": 262,
+      "消费额": 1184951.5599999998,
+      "消费占比": 0.8309910711373494
+    },
+    {
+      "类别": "潜力词",
+      "词数": 529,
+      "消费额": 1935.22,
+      "消费占比": 0.001357144540732468
+    },
+    {
+      "类别": "问题词",
+      "词数": 273,
+      "消费额": 237568.91,
+      "消费占比": 0.16660397745696254
+    },
+    {
+      "类别": "无效词",
+      "词数": 890,
+      "消费额": 0.0,
+      "消费占比": 0.0
+    }
+  ],
+  "joint_axis_sensitivity": [
+    {
+      "quantile": 0.4,
+      "cost_cut": 5.087999999999999,
+      "benefit_cut": 0.006455945057091728,
+      "无效词": 890,
+      "重点词": 654,
+      "潜力词": 387,
+      "问题词": 148,
+      "黄金词": 148
+    },
+    {
+      "quantile": 0.5,
+      "cost_cut": 8.06,
+      "benefit_cut": 0.06848137539882948,
+      "无效词": 890,
+      "重点词": 454,
+      "潜力词": 452,
+      "问题词": 216,
+      "黄金词": 215
+    },
+    {
+      "quantile": 0.6,
+      "cost_cut": 14.244000000000002,
+      "benefit_cut": 0.13340507045762337,
+      "无效词": 890,
+      "潜力词": 529,
+      "问题词": 273,
+      "黄金词": 273,
+      "重点词": 262
+    },
+    {
+      "quantile": 0.75,
+      "cost_cut": 37.12,
+      "benefit_cut": 0.27667541323967576,
+      "无效词": 890,
+      "潜力词": 734,
+      "问题词": 268,
+      "黄金词": 268,
+      "重点词": 67
+    }
+  ],
+  "cost_only_sensitivity": [
+    {
+      "cost_quantile": 0.4,
+      "benefit_quantile": 0.6,
+      "cost_cut": 5.087999999999999,
+      "benefit_cut": 0.13340507045762337,
+      "黄金词": 148,
+      "重点词": 387,
+      "潜力词": 387,
+      "问题词": 415,
+      "无效词": 890
+    },
+    {
+      "cost_quantile": 0.5,
+      "benefit_quantile": 0.6,
+      "cost_cut": 8.06,
+      "benefit_cut": 0.13340507045762337,
+      "黄金词": 207,
+      "重点词": 328,
+      "潜力词": 460,
+      "问题词": 342,
+      "无效词": 890
+    },
+    {
+      "cost_quantile": 0.6,
+      "benefit_quantile": 0.6,
+      "cost_cut": 14.244000000000002,
+      "benefit_cut": 0.13340507045762337,
+      "黄金词": 273,
+      "重点词": 262,
+      "潜力词": 529,
+      "问题词": 273,
+      "无效词": 890
+    },
+    {
+      "cost_quantile": 0.75,
+      "benefit_quantile": 0.6,
+      "cost_cut": 37.12,
+      "benefit_cut": 0.13340507045762337,
+      "黄金词": 378,
+      "重点词": 157,
+      "潜力词": 624,
+      "问题词": 178,
+      "无效词": 890
+    }
+  ],
+  "legacy_selftest_source_available": false,
+  "remote_revision_verified": false,
+  "inputs": [
+    {
+      "path": "E:\\数模演易\\2026全国数模\\E题\\附件1.xlsx",
+      "sha256": "f6ac8e080a96719428f87109c43a1fffb211cbf6e299ef93e381eed30edd69ca"
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\问题二代码.py",
+      "sha256": "9e5e947a498374f6bf2d1703912419646ac70fa0b0f5375faccd7228737509cd"
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\src\\common\\io_data.py",
+      "sha256": "fc3cdd719169299e216b53b85241cf5eb20a5174fab210653c9ca0beb215c469"
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\src\\common\\metrics.py",
+      "sha256": "d8f803d937df624bc7fa5c23b0b8de6f9abaf1af0ec068b10aeb2e09dad1ce12"
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_keyword_labels.csv",
+      "sha256": "b73f3242a4ea101eb387a66411a052da961b5d76d80c8b2d74af91d68781bc97"
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_summary.json",
+      "sha256": "ca6dd8378ee27c914b7eb5b8349923a9f774fe6bd72876d1188d3f4ac5113fb3"
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_threshold_sensitivity.csv",
+      "sha256": "9ad2b53ac2a59a6f57d53af76e6be05823fdcc3e4e916f8d4f6e299953dc91a3"
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\result2.xlsx",
+      "sha256": "5cd0727cd13e554d4eb2985d75807972d2de7bab4b84d5e39504fe2617335398"
+    },
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\论文初稿.md",
+      "sha256": "b28674f6c9c05e8ff767194e5a366962f42971107b457943120bf1b4b4e5ea67"
+    },
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\问题二代码.py",
+      "sha256": "9e5e947a498374f6bf2d1703912419646ac70fa0b0f5375faccd7228737509cd"
+    },
+    {
+      "path": "E:\\数模演易\\smyy\\.artifacts\\verify\\task-investigation-20261102\\backfill_list_v1.0.preview.md",
+      "sha256": "8cc6b6a5fa4d022a8840b7912b0945130cf61fb35e341e37c9b1210dc710cdae"
+    }
+  ]
+}

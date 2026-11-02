@@ -22,6 +22,7 @@ import { flattenFiles, type ArtifactFile } from '@/utils/analysis/artifact/rende
 import { saveBlob, type ExportedDoc } from '@/api/exportDoc'
 import { exportDocLocal } from '@/utils/analysis/docExport'
 import { documentRoleOf, documentVersion } from './artifact/document'
+import { artifactFileName } from './artifact/file'
 
 export type ReportKind = 'analysis' | 'paper'
 
@@ -72,7 +73,7 @@ const INPUT_DIR = /(^|\/)(input|uploads|truth|logs)\//i
 
 function scoreOf(f: ArtifactFile): number {
   const path = f.path.toLowerCase()
-  const name = f.name.toLowerCase()
+  const name = artifactFileName(f).toLowerCase()
   let s = 0
   if (path.includes('/analysis/')) s += 4
   if (/analysis[v_-]?\d/.test(name)) s += 4
@@ -83,12 +84,12 @@ function scoreOf(f: ArtifactFile): number {
 
 /** 按当前类别挑主稿，缺少该类稿件就返回 null。 */
 export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'analysis'): ArtifactFile | null {
-  const md = files.filter((f) => /\.md$/i.test(f.name) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
+  const md = files.filter((f) => /\.md$/i.test(artifactFileName(f)) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
     && documentRoleOf(f) === kind && !/(?:^|\/)q\d{1,2}(?:[._\-/]|$)/i.test(f.path.replace(/\\/g, '/')))
   if (!md.length) return null
   return md.reduce((best, f) => {
     const d = kind === 'paper'
-      ? documentVersion(f.name).localeCompare(documentVersion(best.name), 'en', { numeric: true })
+      ? documentVersion(artifactFileName(f)).localeCompare(documentVersion(artifactFileName(best)), 'en', { numeric: true })
       : scoreOf(f) - scoreOf(best)
     if (d > 0) return f
     // 同分取更新的一份：重跑过的产物比旧的更可信

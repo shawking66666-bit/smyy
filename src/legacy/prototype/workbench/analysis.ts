@@ -136,7 +136,11 @@ export function bindArtifactCard(box,H,caseId){
     while(t && t!==box && !(t.getAttribute && (t.hasAttribute('data-path')||t.hasAttribute('data-art-refresh')))) t=t.parentNode;
     if(!t || t===box || !t.getAttribute) return;
     var activeCaseId=box.getAttribute('data-case-id')||caseId;
-    if(t.getAttribute('data-art-refresh')!==null){ H.artifactRefresh(box,activeCaseId); return; }
+    if(t.getAttribute('data-art-refresh')!==null){
+      var p=H.artifactRefresh(box,activeCaseId);
+      if(p&&p.then) p.then(function(){ railArtCount(box); });
+      return;
+    }
     var p=t.getAttribute('data-path'); if(!p) return;
     /* 短名与落盘名都跟着卡片走：原文件名（analysis_v1.0.md）全局稿与逐问稿重名，
        抽屉标题和下载文件名只看它必然分不清是哪一份。 */

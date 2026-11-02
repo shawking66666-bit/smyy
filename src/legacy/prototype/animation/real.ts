@@ -5,6 +5,7 @@ import { getAnimationHooks } from '../hooks'
 import { esc } from '../shared/dom'
 import { runtime } from '../shared/state'
 import { withMobileCss } from '@/styles/embedCss'
+import { withSliderAriaLabels } from '@/utils/analysis/animationSliderLabels'
 
 /** 真实动画是否已接管 */
 export function animRealActive(){ return runtime.animRealOn; }
@@ -35,7 +36,7 @@ export function animRealURL(k){
   var it=animRealItem(k);
   if(!it||!it.html) return '';
   if(!runtime.animRealUrls[k]){
-    try{ runtime.animRealUrls[k]=URL.createObjectURL(new Blob([withMobileCss(it.html,'deck')],{type:'text/html'})); }
+    try{ runtime.animRealUrls[k]=URL.createObjectURL(new Blob([withMobileCss(withSliderAriaLabels(it.html),'deck')],{type:'text/html'})); }
     catch(e){ return ''; }
   }
   return runtime.animRealUrls[k];

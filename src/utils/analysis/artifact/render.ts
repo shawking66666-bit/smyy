@@ -14,6 +14,7 @@
 
 import type { ArtifactNode } from '@/types/sandbox'
 import { documentRoleOf, documentVersion } from './document'
+import { artifactFileName } from './file'
 
 /** 一个要上屏的产物文件 */
 export interface ArtifactFile {
@@ -70,6 +71,8 @@ const EXT_ICON: Record<string, { text: string; tone: string }> = {
   md: { text: 'M', tone: 'doc' },
   txt: { text: 'TXT', tone: 'doc' },
   rst: { text: 'TXT', tone: 'doc' },
+  docx: { text: 'W', tone: 'doc' },
+  doc: { text: 'W', tone: 'doc' },
   json: { text: '{}', tone: 'code' },
   jsonl: { text: '{}', tone: 'code' },
   yaml: { text: '{}', tone: 'code' },
@@ -139,13 +142,13 @@ const NOISE_DIR = /\/(truth|input|uploads|logs|__pycache__)\//i
 
 function isNoise(f: ArtifactFile): boolean {
   const p = String(f.path).replace(/\\/g, '/')
-  if (NOISE_NAME.test(f.name)) return true
+  if (NOISE_NAME.test(artifactFileName(f))) return true
   if (NOISE_DIR.test('/' + p.replace(/^\/+/, ''))) return true
   return false
 }
 
 /** 主要产物的类型（决定图标配色与排序） */
-type MainKind = 'analysis' | 'paper' | 'backfill' | 'paper-tables' | 'code' | 'anim' | 'result' | 'other'
+type MainKind = 'analysis' | 'paper' | 'backfill' | 'paper-tables' | 'document' | 'code' | 'anim' | 'result' | 'other'
 
 export interface MainFile extends ArtifactFile {
   /** 上屏用的中文短名（原文件名进 title） */
@@ -159,9 +162,10 @@ export interface MainFile extends ArtifactFile {
 
 function kindOf(f: ArtifactFile): MainKind {
   const p = String(f.path).replace(/\\/g, '/').toLowerCase()
-  const ext = extOf(f.name)
+  const ext = extOf(artifactFileName(f))
   const role = documentRoleOf(f)
   if (role) return role
+  if (ext === 'docx' || ext === 'doc' || ext === 'pdf') return 'document'
   if (ext === 'md' || ext === 'rst' || ext === 'txt') return 'analysis'
   if (ext === 'py' || ext === 'ipynb' || ext === 'js' || ext === 'm' || ext === 'r') return 'code'
   if (ext === 'html' || ext === 'htm') return 'anim'
@@ -187,27 +191,29 @@ const ANALYSIS_ALIAS: Record<string, string> = {
 /** 中文短名：全局分析 / 问题一分析 / 问题一代码 / 问题一动画 / 问题一结果 */
 export function labelOf(f: ArtifactFile): string {
   const kind = kindOf(f)
-  const qi = qIndexOf(f.path) >= 0 ? qIndexOf(f.path) : qIndexOf(f.name)
+  const name = artifactFileName(f)
+  const qi = qIndexOf(f.path) >= 0 ? qIndexOf(f.path) : qIndexOf(name)
   const cn = qCn(qi)
   if (kind === 'paper' || kind === 'backfill') {
-    const version = documentVersion(f.name)
-    const status = /(?:^|[_\-.])SELFTEST(?:[_\-.]|$)/i.test(f.name) ? '自检版'
-      : /(?:^|[_\-.])PARTIAL(?:[_\-.]|$)/i.test(f.name) ? '未完成' : ''
+    const version = documentVersion(name)
+    const status = /(?:^|[_\-.])SELFTEST(?:[_\-.]|$)/i.test(name) ? '自检版'
+      : /(?:^|[_\-.])PARTIAL(?:[_\-.]|$)/i.test(name) ? '未完成' : ''
     return [kind === 'paper' ? '论文稿' : '待回填清单', version ? 'v' + version : '', status].filter(Boolean).join(' ')
   }
   if (kind === 'paper-tables') return '论文表格'
   if (kind === 'analysis') {
-    const alias = ANALYSIS_ALIAS[stemOf(f.name).toLowerCase()]
+    const alias = ANALYSIS_ALIAS[stemOf(name).toLowerCase()]
     if (alias) return cn ? `问题${cn}${alias}` : alias
     return cn ? `问题${cn}分析` : '全局分析'
   }
+  if (kind === 'document') return (cn ? `问题${cn}` : '') + (extOf(name) === 'pdf' ? 'PDF 文档' : 'Word 文档')
   if (kind === 'code') return cn ? `问题${cn}代码` : '解题代码'
   if (kind === 'anim') return cn ? `问题${cn}动画` : '可视化演示'
   if (kind === 'result') return cn ? `问题${cn}结果` : '结果文件'
   return f.name
 }
 
-const KIND_RANK: Record<MainKind, number> = { analysis: 0, paper: 1, backfill: 2, 'paper-tables': 3, code: 4, anim: 5, result: 6, other: 7 }
+const KIND_RANK: Record<MainKind, number> = { analysis: 0, paper: 1, backfill: 2, 'paper-tables': 3, document: 4, code: 5, anim: 6, result: 7, other: 8 }
 
 /** 文件名里的版本号（`analysis_v1.1.md` → 1001）；没有版本号当 0（最旧） */
 function versionOf(name: string): number {
@@ -263,13 +269,12 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
   if (!keep.length) {
     return files
       .filter((f) => f && f.name)
-      .map((f) => ({ ...f, kind: 'other' as MainKind, label: f.name, dlName: f.name, hint: '' }))
+      .map((f) => ({ ...f, kind: 'other' as MainKind, label: f.name, dlName: artifactFileName(f), hint: '' }))
   }
 
   /* 同一问的同一份稿子常有 v1.0 / v1.1 两版（智能体每改一版就另写一个文件），
      只留最新那版 —— 旧版是过程稿，列出来只会让人以为「有两份分析」。
-     归组键＝「哪一问 + 去版本号的主干」，所以 `analysis/analysis_v1.1` 与
-     `questions/q01/analysis_v1.1` 各算一份，不会互相吃掉。 */
+     按原始目录、主干和格式归组，子会话及同稿的不同格式不能互相覆盖。 */
   const latest = new Map<string, MainFile>()
   const noVer: MainFile[] = []
   for (const f of keep) {
@@ -277,9 +282,11 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
       noVer.push(f)
       continue
     }
-    const key = (qIndexOf(f.path) >= 0 ? 'q' + qIndexOf(f.path) : 'all') + '|' + stemOf(f.name)
+    const name = artifactFileName(f)
+    const path = f.path.replace(/\\/g, '/')
+    const key = path.slice(0, path.lastIndexOf('/')) + '|' + stemOf(name) + '|' + extOf(name)
     const prev = latest.get(key)
-    if (!prev || versionOf(f.name) >= versionOf(prev.name)) latest.set(key, f)
+    if (!prev || versionOf(name) >= versionOf(artifactFileName(prev))) latest.set(key, f)
   }
   const kept: MainFile[] = [...noVer, ...latest.values()]
 
@@ -299,8 +306,10 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
   const dup = new Map<string, number>()
   for (const f of kept) dup.set(f.label, (dup.get(f.label) ?? 0) + 1)
   for (const f of kept) {
-    const ext = extOf(f.name) ? '.' + extOf(f.name) : ''
-    const stem = f.name.replace(/\.[^.]+$/, '')
+    const name = artifactFileName(f)
+    const ext = extOf(name) ? '.' + extOf(name) : ''
+    const tag = f.name.startsWith(name) ? f.name.slice(name.length) : ''
+    const stem = name.replace(/\.[^.]+$/, '') + tag
     const same = (dup.get(f.label) ?? 0) > 1
     f.dlName = same ? `${f.label}-${stem}${ext}` : `${f.label}${ext}`
     f.hint = same ? stem : ''
@@ -310,11 +319,12 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
 
 /** 一张文件卡（`data-path` / `data-label` / `data-dl` 是给桥接层做事件委托用的，路径原样） */
 export function cardHTML(f: ArtifactFile, label?: string, dlName?: string, hint?: string): string {
-  const ic = iconOf(f.name)
+  const name = artifactFileName(f)
+  const ic = iconOf(name)
   const sub = fmtSize(f.size) + (hint ? ' · ' + hint : '')
   const preview = (
     '<button type="button" class="art-item" data-path="' + esc(f.path) + '" title="' + esc(f.path) + '"' +
-    ' data-label="' + esc(label || f.name) + '" data-dl="' + esc(dlName || f.name) + '">' +
+    ' data-label="' + esc(label || f.name) + '" data-dl="' + esc(dlName || name) + '">' +
     '<span class="art-ico ' + ic.tone + '">' + esc(ic.text) + '</span>' +
     '<span class="art-meta"><b>' + esc(label || f.name) + '</b><em>' + esc(sub) + '</em></span>' +
     '<span class="art-go">›</span>' +
@@ -368,7 +378,7 @@ export function wallHTML(s: WallState): string {
   const note = main.length
     ? '<div class="art-note">只列主要产物（分析 / 论文稿 / 待回填清单 / 各问代码 · 动画 · 结果）'
       + (filtered ? '，另有 ' + (s.files.length - main.length) + ' 个过程文件已折叠' : '')
-      + '。点一下就能看全文。</div>'
+      + '。点开预览，非文本文件可下载后查看。</div>'
     : ''
 
   return head + note + body
