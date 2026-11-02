@@ -65,7 +65,8 @@ test('P02：现场文件名区分论文、回填清单、表格，保留版本�
 
 test('P02：分析与论文分别选稿，不跨类兜底，不把辅助件和逐问稿当主稿', () => {
   const auxiliary = [backfill, tables, file('README.md', 'analysis'), file('inventory.md', 'analysis'),
-    file('DELIVERY.md', 'code'), file('analysis_v9.0.md', 'questions/q01'), file('paper_v9.0.md', 'input')]
+    file('DELIVERY.md', 'code'), file('analysis_v9.0.md', 'questions/q01'), file('paper_v9.0.md', 'input'),
+    file('q01.md', 'analysis'), file('q2.md', 'analysis')]
   assert.equal(M.pickReportSource(auxiliary), null)
   assert.equal(M.pickReportSource(auxiliary, 'paper'), null)
   assert.equal(M.pickReportSource([paper]), null)

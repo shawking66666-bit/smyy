@@ -35,11 +35,14 @@ globalThis.fetch = async (input, options) => {
   if (url.pathname.includes('/form-interrupts/')) return new Response(null, { status: 204 })
   if (url.pathname.endsWith('/transcript')) return Response.json({ messages: env.transcript ?? [] })
   if (url.pathname.endsWith('/notify/stream')) return new Response(new ReadableStream())
-  if (url.pathname.endsWith('/progress')) return Response.json({ nextAction: env.action })
+  if (url.pathname.endsWith('/progress')) {
+    if (env.progressLost) throw new Error('progress unavailable')
+    return Response.json({ nextAction: env.action })
+  }
   if (url.pathname.endsWith('/run-status')) {
     env.onStatus?.()
     if (env.lost) throw new Error('offline')
-    return Response.json({ running: false, pendingWork: false })
+    return Response.json(env.runStatus ?? { running: false, pendingWork: false })
   }
   if (url.pathname.endsWith('/artifacts/content')) return Response.json({ content: env.report })
   if (url.pathname.endsWith('/artifacts')) {
@@ -288,6 +291,23 @@ test('跟随超时不伪装成正常收尾', async () => {
     isStopped: () => false, onEvent() {} })
   assert.equal(result.reason, 'timeout')
   assert.equal(result.idle, false)
+})
+
+test('P04：真实跟随在旧后端缺字段且 CONTINUE 时持续跟随，旧会话 DONE 不污染新会话', async () => {
+  for (const overrides of [
+    { action: 'CONTINUE', runStatus: { running: false }, rounds: 15 },
+    { progressLost: true, runStatus: { running: true }, rounds: 2 },
+  ]) {
+    setup({ action: 'DONE' })
+    await resume()
+    let rounds = 0
+    setup({ ...overrides, onStatus: () => { rounds++ } })
+    const result = await M.followSession({ ...gate, since: Date.now(), maxWaitMs: 5000,
+      isStopped: () => rounds >= overrides.rounds, onEvent() {} })
+    assert.equal(result.reason, 'stopped')
+    assert.equal(result.idle, false)
+    assert.equal(rounds, overrides.rounds)
+  }
 })
 
 test('P01：最终补读才出现的论文更新签名，即使没有 analysis 报告', async () => {

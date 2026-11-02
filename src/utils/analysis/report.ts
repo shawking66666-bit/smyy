@@ -84,7 +84,7 @@ function scoreOf(f: ArtifactFile): number {
 /** 按当前类别挑主稿，缺少该类稿件就返回 null。 */
 export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'analysis'): ArtifactFile | null {
   const md = files.filter((f) => /\.md$/i.test(f.name) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
-    && documentRoleOf(f) === kind && !/(?:^|\/)q\d{1,2}(?:[_\-/]|$)/i.test(f.path.replace(/\\/g, '/')))
+    && documentRoleOf(f) === kind && !/(?:^|\/)q\d{1,2}(?:[._\-/]|$)/i.test(f.path.replace(/\\/g, '/')))
   if (!md.length) return null
   return md.reduce((best, f) => {
     const d = kind === 'paper'

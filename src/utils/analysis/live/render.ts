@@ -29,7 +29,7 @@
 import { esc } from '@/utils/analysis/render'
 import { transportRetryHintHTML } from '@/utils/analysis/transportError'
 import type { LiveBlock, LiveThinkingBlock, LiveToolBlock } from './blocks'
-import { createAssistantTextView } from './display'
+import { createAssistantDisplayView } from './display'
 
 /* ── 轻量 markdown ───────────────────────────────────────────────────────── */
 
@@ -153,16 +153,19 @@ function clip(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max)}\n…（已截断）` : s
 }
 
-const textViews = new WeakMap<LiveBlock, ReturnType<typeof createAssistantTextView>>()
+const textViews = new WeakMap<LiveBlock, ReturnType<typeof createAssistantDisplayView>>()
 
 export function blockHTML(b: LiveBlock): string {
   switch (b.kind) {
     case 'text': {
       let view = textViews.get(b)
-      if (!view) { view = createAssistantTextView(); textViews.set(b, view) }
+      if (!view) { view = createAssistantDisplayView(); textViews.set(b, view) }
       // TEXT_MESSAGE_END 可能先于打字机排空到达，排空后才按完整文本定稿。
-      const text = view(b.text, b.done && !b.pending && b.text === b.raw)
-      return text.trim() ? `<div class="lv-answer">${mdToHtml(text)}</div>` : ''
+      const result = view(b.text, b.done && !b.pending && b.text === b.raw)
+      const thought = result.items.filter(item => item.category === 'thinking').map(item => item.text).join('\n')
+      const fold = thought.trim() ? procFoldHTML([{ kind: 'thinking', id: b.id, text: thought,
+        startedAt: 0, endedAt: b.done ? 1 : 0 }], `text-${b.id}`) : ''
+      return fold + (result.display.trim() ? `<div class="lv-answer">${mdToHtml(result.display)}</div>` : '')
     }
     case 'error':
       return `<div class="lv-error"><b>智能体这条流报了错</b><div>${esc(clip(b.text, CLIP_CHARS))}</div>${transportRetryHintHTML(b.text)}</div>`
@@ -265,7 +268,7 @@ function procBody(bs: ProcBlock[]): string {
  *
  * @param idx 第几条折叠条（决定 data-lv，重画时据此保住用户点开的那些）
  */
-export function procFoldHTML(bs: ProcBlock[], idx: number): string {
+export function procFoldHTML(bs: ProcBlock[], idx: number | string): string {
   if (!bs.length) return ''
   const live = bs.some((b) => isLive(b))
   const thoughts = bs.filter((b): b is LiveThinkingBlock => b.kind === 'thinking')
@@ -286,7 +289,7 @@ export function procFoldHTML(bs: ProcBlock[], idx: number): string {
   const bits: string[] = [esc(head) + (live ? tick : '')]
   if (tools.length) bits.push(esc(`${live ? '已完成' : '完成'} ${tools.length} 项操作`))
 
-  return `<details class="lv-think" data-lv="p${idx}">` +
+  return `<details class="lv-think" data-lv="p${esc(String(idx))}">` +
     `<summary>${live ? '<i class="lv-spin"></i>' : ''}<span>${bits.join(' · ')}</span></summary>` +
     `<div class="lv-proc">${procBody(bs)}</div>` +
     '</details>'

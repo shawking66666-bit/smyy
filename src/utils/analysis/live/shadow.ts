@@ -24,6 +24,7 @@ const SAMPLE_LIMIT = 12
 const MAX_SHADOW_CHARS = 200_000
 
 const CATEGORIES: FilterCategory[] = [
+  'thinking',
   'system',
   'progress',
   'gate',
@@ -37,6 +38,7 @@ const CATEGORIES: FilterCategory[] = [
 
 function emptyCounts(): Record<FilterCategory, number> {
   return {
+    thinking: 0,
     system: 0,
     progress: 0,
     gate: 0,

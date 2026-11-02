@@ -21,7 +21,7 @@ import { AGENT_ID } from '@/config'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { generatePreviewImage } from '@/api/previewImage'
 import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
-import { fetchSessionProgress, fetchSessionRunStatus, listSessions } from '@/api/session'
+import { fetchSessionProgress, fetchSessionRunStatus, sessionHasWork, listSessions } from '@/api/session'
 import { isSessionBusyError } from '@/api/sessionBusy'
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import type { AguiEvent, AguiInterrupt, AguiMessage } from '@/types/agui'
@@ -1942,7 +1942,7 @@ export interface FollowReport {
 function followNote(r: FollowReport, waitMs = HARVEST_WAIT_MS): string {
   const mins = Math.round(waitMs / 60000)
   if (r.reason === 'lost') {
-    return '读不到这条会话的实时状态（网络或权限原因），本次没接到产物 —— 可在产物浏览器里核对'
+    return '读不到这条会话的完整后台状态（接口字段缺失、网络或权限原因），尚不能确认是否结束 —— 可在产物浏览器里核对'
   }
   if (r.reason === 'timeout') {
     return `跟了 ${mins} 分钟仍未见它收尾（后台可能还在跑，可在产物浏览器里核对）`
@@ -2032,7 +2032,7 @@ async function followSession(opts: {
        还在跑、父会话在等回报」这段空窗（P0-2 后端补的 `pendingWork` 就是它）。 */
     const [busy, tree] = await Promise.all([
       fetchSessionRunStatus(AGENT_ID, opts.threadId)
-        .then((r) => (r?.running || r?.pendingWork ? true : false))
+        .then(sessionHasWork)
         .catch(() => null),
       fetchArtifactTree(AGENT_ID, opts.threadId).then(flattenArtifacts).catch(() => null),
     ])
@@ -2041,7 +2041,7 @@ async function followSession(opts: {
 
     /* 每隔几轮才做「贵」的两件事：读产物内容（收尾要渲染）、拉台账（定档） */
     if (round % FOLLOW_DEEP_EVERY === 0) {
-      if (await refreshLedger(opts.threadId)) ledgerOk = true
+      ledgerOk = await refreshLedger(opts.threadId)
       try {
         const got = await harvestAnalysis(opts.caseId, opts.threadId, opts.since)
         if (got) outcome = got

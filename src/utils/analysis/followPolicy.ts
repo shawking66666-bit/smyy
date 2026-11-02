@@ -12,8 +12,8 @@
  * 平台的 inbox 看门狗 → wakeup 通道（节拍 30s/60s + 冷却，实测隔了 5 分钟）。
  *
  * 所以这里的输入是 {@link FollowTick.busy}，口径是
- * `run-status.running || run-status.pendingWork`（P0-2 后端已提供 `pendingWork`：
- * 父会话在跑 ∪ 子任务 RUNNING/PENDING ∪ 结果待投递）。再加两道保险：
+ * `sessionHasWork(run-status)`（支持 pendingWork 的部署可报告子任务及待投递结果；
+ * 旧部署仅报告父会话空闲时返回未知）。再加两道保险：
  *   · 台账 `nextAction=CONTINUE`（平台 `SessionProgressService` 自己判「应继续推进」，
  *     与它的停滞看护同一判据）⇒ **不以空闲收尾**，只认产物 / 闸门 / 上限；
  *   · 台账拿不到（老后端 / 跨账号 404）⇒ 退回「busy=false 且持续满
@@ -55,8 +55,7 @@ export interface FollowTick {
   /** 台账 nextAction：DONE / WAIT_HITL / IDLE / CONTINUE / UNKNOWN / '' */
   nextAction: string
   /**
-   * 后端还有没有在途工作：`running || pendingWork`
-   * （true 有 / false 没有 / null 探针问不出来）。
+   * 后端还有没有在途工作：true 有 / false 明确没有 / null 接口不完整或探针失败。
    *
    * 刻意不叫 `running` —— 它不等于「父会话在跑」，见文件头。
    */
@@ -71,14 +70,11 @@ export interface FollowTick {
 
 /** 该不该收工；null = 继续跟 */
 export function followStopReason(t: FollowTick): FollowStopReason | null {
-  if (isSettledAction(t.nextAction)) return 'settled'
+  if (t.ledgerOk && isSettledAction(t.nextAction)) return 'settled'
   if (t.busy === true) return null
+  // 父会话空闲或旧接口字段缺失，都不能推翻本会话有效的继续推进台账。
+  if (t.ledgerOk && t.nextAction === NEXT_CONTINUE) return null
   if (t.busy === false) {
-    /* 台账说「应继续推进」⇒ 后端只是把活派给了子智能体、在等它回报。
-       子智能体跑在它自己的会话里，父会话这段时间**必然**报空闲 —— 不是收工。
-       （`pendingWork` 已能覆盖大部分这种形态；这条兜住「子任务记录已消失、
-       但平台仍打算补醒」的尾巴，与平台的停滞看护同口径。） */
-    if (t.ledgerOk && t.nextAction === NEXT_CONTINUE) return null
     if (t.idleStreak < FOLLOW_IDLE_ROUNDS) return null
     return t.idleForMs >= FOLLOW_IDLE_GRACE_MS ? 'idle' : null
   }

@@ -2,9 +2,14 @@
 import { createDialogueView, isSystemInjectedText } from './filter'
 import { dialogueFilterMode, shadowText } from './shadow'
 
-export function createAssistantTextView(): (raw: string, final?: boolean) => string {
+export function createAssistantDisplayView() {
   const view = createDialogueView()
-  return (raw, final = true) => dialogueFilterMode() === 'on' ? view.sync(raw, final).display : raw
+  return (raw: string, final = true) => dialogueFilterMode() === 'on' ? view.sync(raw, final) : { display: raw, items: [] }
+}
+
+export function createAssistantTextView(): (raw: string, final?: boolean) => string {
+  const view = createAssistantDisplayView()
+  return (raw, final = true) => view(raw, final).display
 }
 
 interface DisplayMessage {

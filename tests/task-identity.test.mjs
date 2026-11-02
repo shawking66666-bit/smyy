@@ -33,6 +33,7 @@ const out = await build({
   stdin: { contents: `export * from '@/stores/tasks'; export * from '@/stores/taskScope';
     export { threadIdOf, rotateThread } from '@/stores/analysis';
     export { authApi } from '@/api/auth'; export { clearTokens, http, rawFetch } from '@/api/http';
+    export { fetchSessionRunStatus, sessionHasWork } from '@/api/session';
     export * from '@/data/runHandoff';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
@@ -153,6 +154,31 @@ test('后端父会话空闲但 pendingWork=true 仍属运行；请求失败为�
   respond = async () => Response.json({ message: '不可用' }, { status: 403 })
   await M.refreshTaskExecution(a.id)
   assert.equal(M.taskExecutions.value[a.id].status, 'unknown')
+})
+
+test('P04：旧后端缺 pendingWork 保留未知，父会话在跑仍可确定有工作', async () => {
+  account('legacy-status')
+  const task = create()
+  M.setTaskThread(task.id, 'legacy-status-session')
+  for (const [payload, expected, busy] of [
+    [{ running: false }, 'unknown', null],
+    [{ running: true }, 'running', true],
+    [{ running: false, pendingWork: true }, 'running', true],
+    [{ running: false, pendingWork: false }, 'idle', false],
+  ]) {
+    respond = async () => Response.json(payload)
+    const status = await M.fetchSessionRunStatus('agent', task.threadId)
+    assert.equal(M.sessionHasWork(status), busy)
+    await M.refreshTaskExecution(task.id)
+    assert.equal(M.taskExecutions.value[task.id].status, expected)
+  }
+  for (const payload of [null, {}, { running: 'false' }, { running: false, pendingWork: null }, { running: false, pendingWork: 'false' }]) {
+    respond = async () => Response.json(payload)
+    await assert.rejects(M.fetchSessionRunStatus('agent', task.threadId), /响应格式/)
+    await M.refreshTaskExecution(task.id)
+    assert.equal(M.taskExecutions.value[task.id].status, 'unknown')
+  }
+  M.removeTask(task.id)
 })
 
 test('A→B→A 后，旧代次的运行状态和会话回写仍被拒绝', async () => {

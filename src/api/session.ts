@@ -141,7 +141,7 @@ export function fetchSessionProgress(agentId: string, sessionId: string): Promis
  *
  * - `running`：**父会话**还有 run 在跑（`SessionActivityTracker` 权威）。
  *   决定「用户新发一句话要不要排队」—— `waitForIdle` 只认它。
- * - `pendingWork`（2026-10-14 起后端提供）：这条会话**还有在途工作** ——
+ * - `pendingWork`（可选，取决于部署版本）：这条会话**还有在途工作** ——
  *   父会话在跑 ∪ 子任务还在 RUNNING/PENDING ∪ 子任务结果尚未投递回父会话。
  *   决定「跟随要不要收工」—— `followSession` 取 `running || pendingWork`。
  *
@@ -155,14 +155,26 @@ export function fetchSessionProgress(agentId: string, sessionId: string): Promis
  * 所以 `running=true` 可能是**滞后**的；调用方不要拿它当唯一出口，见 analysis 的
  * `waitForIdle`（有上限）与 `followSession`（还有台账/产物两条旁证）。
  *
- * `pendingWork` 缺席（老后端）按 false 处理 —— 行为退化成只看 `running`。
+ * `pendingWork` 缺席时，父会话空闲不能证明后台工作已结束。
  */
-export function fetchSessionRunStatus(
+export async function fetchSessionRunStatus(
   agentId: string,
   sessionId: string,
   isCurrent?: () => boolean,
 ): Promise<{ running: boolean; pendingWork?: boolean }> {
-  return http.get(`${sessionPath(agentId, sessionId)}/run-status`, undefined, { isCurrent })
+  const response = await http.get<unknown>(`${sessionPath(agentId, sessionId)}/run-status`, undefined, { isCurrent })
+  if (!response || typeof response !== 'object' || !('running' in response)
+    || typeof response.running !== 'boolean'
+    || ('pendingWork' in response && typeof response.pendingWork !== 'boolean')) {
+    throw new Error('会话运行状态响应格式不正确')
+  }
+  return response as { running: boolean; pendingWork?: boolean }
+}
+
+/** null 表示父会话空闲，但部署版本未报告后台工作状态。 */
+export function sessionHasWork(status: { running: boolean; pendingWork?: boolean }): boolean | null {
+  if (status.running || status.pendingWork === true) return true
+  return status.pendingWork === false ? false : null
 }
 
 /**

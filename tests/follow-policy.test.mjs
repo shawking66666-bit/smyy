@@ -106,9 +106,9 @@ test('老后端没有 pendingWork（busy 只反映 running）+ 台账 UNKNOWN �
 })
 
 test('探针问不出来 → 连续失联够多轮才按「跟丢了」收尾', () => {
-  assert.equal(followStopReason(tick({ busy: null, probeFails: FOLLOW_PROBE_LOST_ROUNDS - 1 })), null)
+  assert.equal(followStopReason(tick({ ledgerOk: false, busy: null, probeFails: FOLLOW_PROBE_LOST_ROUNDS - 1 })), null)
   assert.equal(
-    followStopReason(tick({ busy: null, probeFails: FOLLOW_PROBE_LOST_ROUNDS })),
+    followStopReason(tick({ ledgerOk: false, busy: null, probeFails: FOLLOW_PROBE_LOST_ROUNDS })),
     'lost',
   )
 })
@@ -118,4 +118,15 @@ test('探针失联但台账已表态 → 仍按台账收工（不让读不到把
     followStopReason(tick({ busy: null, nextAction: 'DONE', probeFails: 1 })),
     'settled',
   )
+})
+
+test('未读到本会话台账时，上一会话的结束值不能让当前会话收尾', () => {
+  for (const nextAction of ['DONE', 'WAIT_HITL', 'IDLE']) {
+    assert.equal(followStopReason(tick({ ledgerOk: false, nextAction, busy: true })), null)
+  }
+})
+
+test('P04：后台状态未知但本会话台账仍要求继续时，不按失联提前结束', () => {
+  assert.equal(followStopReason(tick({ busy: null, probeFails: 999 })), null)
+  assert.equal(followStopReason(tick({ busy: null, probeFails: 999, ledgerOk: false })), 'lost')
 })
