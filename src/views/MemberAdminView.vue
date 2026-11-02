@@ -149,6 +149,48 @@
       </div>
     </section>
 
+    <!-- 充值审批 -->
+    <section v-else-if="tab === 'recharge'">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>充值审批</h2>
+          <span class="hint">只有通过才会入账；驳回不产生任何流水</span>
+          <select v-model="rechargeStatus" class="input status-filter" @change="loadRechargeOrders">
+            <option value="PENDING">待审批</option>
+            <option value="PAID">已通过</option>
+            <option value="REJECTED">已驳回</option>
+            <option value="">全部</option>
+          </select>
+        </div>
+        <table class="table rch-table">
+          <thead>
+            <tr><th>用户</th><th class="num">金额（元）</th><th class="num">积分</th><th>状态</th><th>提交时间</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="o in rechargeOrders" :key="o.id">
+              <td class="mono small">{{ o.userId }}</td>
+              <td class="num">¥{{ o.amountCny }}</td>
+              <td class="num">{{ o.points }}</td>
+              <td>
+                <span :class="['chip', o.status === 'PAID' ? 'ok' : o.status === 'REJECTED' ? 'bad' : 'warn']">
+                  {{ orderStatus(o.status) }}
+                </span>
+              </td>
+              <td class="muted">{{ short(o.createdAt) }}</td>
+              <td>
+                <template v-if="o.status === 'PENDING'">
+                  <button class="ghost mini-btn" @click="reviewRecharge(o.id, true)">通过</button>
+                  <button class="ghost mini-btn" @click="reviewRecharge(o.id, false)">驳回</button>
+                </template>
+                <span v-else class="muted">已处理</span>
+              </td>
+            </tr>
+            <tr v-if="!rechargeOrders.length"><td colspan="6" class="empty">没有待处理的充值申请</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- 团队与审批 -->
     <section v-else>
       <div class="panel">
@@ -217,10 +259,11 @@ import {
   memberAdminApi,
   type AdminSummary,
   type QuotaApplication,
+  type RechargeOrder,
   type RuleItem,
 } from '@/api/member'
 
-type TabKey = 'ledger' | 'rules' | 'invite' | 'commission' | 'team'
+type TabKey = 'ledger' | 'rules' | 'invite' | 'commission' | 'recharge' | 'team'
 
 const router = useRouter()
 
@@ -230,6 +273,7 @@ const tabs: { key: TabKey; label: string }[] = [
   { key: 'rules', label: '积分配置' },
   { key: 'invite', label: '邀请风控' },
   { key: 'commission', label: '佣金结算' },
+  { key: 'recharge', label: '充值审批' },
   { key: 'team', label: '团队审批' },
 ]
 
@@ -251,6 +295,9 @@ const invites = ref<Record<string, string>[]>([])
 const commissions = ref<Record<string, string>[]>([])
 const applications = ref<QuotaApplication[]>([])
 const teams = ref<Record<string, unknown>[]>([])
+const rechargeOrders = ref<RechargeOrder[]>([])
+/** 充值审批列表的筛选：默认只看待审批，处理完的留在「已通过 / 已驳回」里可查 */
+const rechargeStatus = ref('PENDING')
 
 const ruleDrafts = reactive<Record<string, number>>({})
 const ruleReasons = reactive<Record<string, string>>({})
@@ -321,6 +368,34 @@ async function loadTeamTab(): Promise<void> {
   teams.value = await memberAdminApi.teams()
 }
 
+async function loadRechargeOrders(): Promise<void> {
+  try {
+    const result = await memberAdminApi.rechargeOrders(rechargeStatus.value)
+    rechargeOrders.value = result.items
+  } catch (e) {
+    notify(e instanceof Error ? e.message : '加载充值申请失败', true)
+  }
+}
+
+/** 审批充值：通过即入账（后端同一套入账逻辑），驳回不动余额 */
+async function reviewRecharge(id: string, approve: boolean): Promise<void> {
+  try {
+    await memberAdminApi.reviewRecharge(id, approve)
+    await Promise.all([loadRechargeOrders(), loadSummary()])
+    notify(approve ? '已通过，积分已入账' : '已驳回')
+  } catch (e) {
+    notify(e instanceof Error ? e.message : '审批失败', true)
+  }
+}
+
+function orderStatus(status: string): string {
+  if (status === 'PENDING') return '待审批'
+  if (status === 'PAID') return '已到账'
+  if (status === 'REJECTED') return '已驳回'
+  if (status === 'REFUNDED') return '已退款'
+  return status
+}
+
 async function switchTab(next: TabKey): Promise<void> {
   tab.value = next
   try {
@@ -328,6 +403,7 @@ async function switchTab(next: TabKey): Promise<void> {
     if (next === 'rules') await loadRules()
     if (next === 'invite') await loadInvites()
     if (next === 'commission') await loadCommissions()
+    if (next === 'recharge') await loadRechargeOrders()
     if (next === 'team') await loadTeamTab()
   } catch (e) {
     notify(e instanceof Error ? e.message : '加载失败', true)
@@ -575,6 +651,34 @@ onMounted(async () => {
 .apps-table td {
   overflow-wrap: anywhere;
 }
+/* 充值审批：右侧状态筛选 + 按内容定宽，金额不再被撑出一大截空档 */
+.status-filter {
+  margin-left: auto;
+  flex: 0 0 auto;
+  max-width: 140px;
+}
+.rch-table {
+  table-layout: fixed;
+}
+.rch-table th:nth-child(2),
+.rch-table th:nth-child(3) {
+  width: 110px;
+}
+.rch-table th:nth-child(4) {
+  width: 100px;
+}
+.rch-table th:nth-child(5) {
+  width: 160px;
+}
+.rch-table th:nth-child(6) {
+  width: 150px;
+}
+.rch-table td.num {
+  text-align: left;
+}
+.rch-table td {
+  overflow-wrap: anywhere;
+}
 .muted {
   color: #7c99a1;
 }
@@ -701,10 +805,12 @@ onMounted(async () => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   /* 窄屏放不下固定列宽：回到自动布局 */
-  .apps-table {
+  .apps-table,
+  .rch-table {
     table-layout: auto;
   }
-  .apps-table th:nth-child(n) {
+  .apps-table th:nth-child(n),
+  .rch-table th:nth-child(n) {
     width: auto;
   }
 }

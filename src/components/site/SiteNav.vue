@@ -36,12 +36,7 @@
       </nav>
 
       <div class="nav-right">
-        <button class="nav-charge" title="去积分中心充值" @click="goMember">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z" />
-          </svg>
-          充值
-        </button>
+        <!-- 充值入口与积分胶囊指向同一页面（积分中心里就有充值 tab），只保留积分这一个 -->
         <button class="nav-pts" title="打开积分中心" @click="goMember">{{ memberStore.balance }} 积分</button>
         <!-- 平台管理员的会员管理入口：原型放在右侧，且每个页面都要有，
              否则从首页点进团队/案例管理之后就没有回去的路 -->
@@ -205,24 +200,6 @@ onMounted(() => {
   gap: 12px;
   flex-shrink: 0;
 }
-.nav-charge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 14px;
-  border: 1px solid #cdeee8;
-  border-radius: 999px;
-  background: #fff;
-  color: #0b6e68;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: 0.16s;
-}
-.nav-charge:hover {
-  background: #effaf8;
-  border-color: #92ded5;
-}
 .nav-pts {
   display: inline-flex;
   align-items: center;
@@ -307,7 +284,6 @@ onMounted(() => {
   .nav-right {
     gap: 6px;
   }
-  .nav-charge,
   .nav-user {
     display: none;
   }

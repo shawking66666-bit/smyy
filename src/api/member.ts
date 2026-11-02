@@ -44,8 +44,11 @@ export interface PageResult<T> {
 
 export interface RechargeOrder {
   id: string
+  /** 后台列表才有：下单用户 */
+  userId?: string
   amountCny: number
   points: number
+  /** PENDING 待审批 / PAID 已到账 / REJECTED 已驳回 / REFUNDED 已退款 */
   status: string
   createdAt: string
 }
@@ -170,13 +173,9 @@ export const memberApi = {
       { workKey },
     ),
 
+  /** 提交充值申请：只建单，不直接到账，等平台管理员审批 */
   createOrder: (amountCny: number) =>
     http.post<RechargeOrder>(`${BASE}/recharge/orders`, { amountCny }),
-
-  payOrder: (orderId: string) =>
-    http.post<{ points: number; balance: number; firstCharge: boolean }>(
-      `${BASE}/recharge/orders/${encodeURIComponent(orderId)}/pay`,
-    ),
 
   orders: (page = 0, size = 20) =>
     http.get<PageResult<RechargeOrder>>(`${BASE}/recharge/orders`, {
@@ -260,6 +259,20 @@ export const memberAdminApi = {
 
   createTeam: (payload: { name: string; adminUserId: string; term?: string; quotaTotal: number }) =>
     http.post<{ id: string; inviteCode: string }>(`${ADMIN}/teams`, payload),
+
+  /** 充值申请列表：status 为空表示全部，默认只看待审批 */
+  rechargeOrders: (status = 'PENDING', page = 0, size = 50) =>
+    http.get<{ items: RechargeOrder[]; total: number }>(`${ADMIN}/recharge-orders`, {
+      status,
+      page: String(page),
+      size: String(size),
+    }),
+
+  /** 审批充值申请：通过即入账，驳回只改状态 */
+  reviewRecharge: (id: string, approve: boolean) =>
+    http.post<RechargeOrder>(`${ADMIN}/recharge-orders/${encodeURIComponent(id)}/review`, {
+      approve,
+    }),
 
   applications: () => http.get<QuotaApplication[]>(`${ADMIN}/team-applications`),
 

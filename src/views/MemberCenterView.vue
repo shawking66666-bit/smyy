@@ -83,6 +83,7 @@
         <h2>充值积分</h2>
         <span class="hint">金额自填，不做档位、不做首充特惠；促销只能加在赠送侧，不动换算率</span>
       </div>
+      <p v-if="rechargeMsg" class="notice ok">{{ rechargeMsg }}</p>
       <div class="recharge">
         <div class="rcard">
           <div class="rate">1 元 = 10 积分</div>
@@ -95,25 +96,45 @@
               ¥{{ v }}
             </button>
           </div>
-          <button class="solid wide" :disabled="!canRecharge" @click="doRecharge">
-            {{ amount > 0 ? `充值 ¥${amount}，得 ${amount * 10} 积分` : '请先填写充值金额' }}
+          <button class="solid wide" :disabled="!canRecharge || submitting" @click="doRecharge">
+            {{ submitting ? '提交中…' : amount > 0 ? `提交充值申请 ¥${amount}（${amount * 10} 积分）` : '请先填写充值金额' }}
           </button>
+          <!-- 未接真实支付渠道：充值必须由平台管理员审批，不能点一下就到自己账上 -->
           <p class="dev-note">
-            当前未接真实支付渠道：点击后直接确认到账，仅用于联调。接入后改为支付回调触发。
+            提交后进入「待审批」，平台管理员通过后积分才到账；驳回不产生任何流水。
           </p>
         </div>
         <div class="rcard side">
           <h3>充值说明</h3>
           <dl>
             <dt>金额</dt><dd>任意整数元，最低 1 元</dd>
+            <dt>审批</dt><dd>提交后由平台管理员审批，通过即到账</dd>
             <dt>用途</dt><dd>真题 {{ store.pricePaper }} 积分/道；新题演易 {{ store.priceNew }} 积分/道</dd>
             <dt>有效期</dt><dd>积分永不过期</dd>
             <dt>不可提现</dt><dd>只兑换站内服务，不可转让</dd>
             <dt>退款</dt><dd>订单退款同步追回该笔积分与激励</dd>
-            <dt>失败</dt><dd>支付未完成不产生任何流水</dd>
+            <dt>失败</dt><dd>未通过审批不产生任何流水</dd>
           </dl>
         </div>
       </div>
+
+      <table class="table" style="margin-top: 16px">
+        <thead><tr><th>我的充值申请</th><th class="num">金额（元）</th><th class="num">积分</th><th>状态</th><th>提交时间</th></tr></thead>
+        <tbody>
+          <tr v-for="o in orders" :key="o.id">
+            <td class="mono small">{{ o.id.slice(0, 8) }}</td>
+            <td class="num">¥{{ o.amountCny }}</td>
+            <td class="num">{{ o.points }}</td>
+            <td>
+              <span :class="['chip', o.status === 'PAID' ? 'ok' : o.status === 'REJECTED' ? 'bad' : '']">
+                {{ orderStatusText(o.status) }}
+              </span>
+            </td>
+            <td class="muted">{{ o.createdAt?.slice(0, 16).replace('T', ' ') }}</td>
+          </tr>
+          <tr v-if="!orders.length"><td colspan="5" class="empty">还没有充值申请</td></tr>
+        </tbody>
+      </table>
     </section>
 
     <!-- 邀请 -->
@@ -219,6 +240,7 @@ import {
   type CommissionInfo,
   type InviteInfo,
   type LedgerItem,
+  type RechargeOrder,
 } from '@/api/member'
 import { useMemberStore } from '@/stores/member'
 
@@ -244,6 +266,19 @@ const ledgerPage = ref(0)
 
 const amount = ref(100)
 const canRecharge = computed(() => Number.isInteger(amount.value) && amount.value >= 1)
+const submitting = ref(false)
+/** 提交成功后的提示：充值不再即时到账，必须说清「等审批」 */
+const rechargeMsg = ref('')
+const orders = ref<RechargeOrder[]>([])
+
+/** 订单状态文案：PENDING 是「等平台管理员审批」，不是「支付中」 */
+function orderStatusText(status: string): string {
+  if (status === 'PENDING') return '待审批'
+  if (status === 'PAID') return '已到账'
+  if (status === 'REJECTED') return '已驳回'
+  if (status === 'REFUNDED') return '已退款'
+  return status
+}
 
 const invite = ref<InviteInfo | null>(null)
 const bindCode = ref('')
@@ -304,22 +339,34 @@ async function loadRules(): Promise<void> {
 async function switchTab(next: TabKey): Promise<void> {
   tab.value = next
   if (next === 'ledger') await loadLedger()
+  if (next === 'recharge') await loadOrders()
   if (next === 'invite') await loadInvite()
   if (next === 'commission') await loadCommission()
   if (next === 'rules') await loadRules()
 }
 
+/** 提交充值申请：只建单，等平台管理员审批，这里绝不自行到账 */
 async function doRecharge(): Promise<void> {
-  if (!canRecharge.value) return
+  if (!canRecharge.value || submitting.value) return
+  submitting.value = true
+  rechargeMsg.value = ''
   try {
-    const order = await memberApi.createOrder(amount.value)
-    const result = await memberApi.payOrder(order.id)
-    store.applyBalance(result.balance)
-    bindMsg.value = ''
-    await loadLedger()
-    tab.value = 'ledger'
+    await memberApi.createOrder(amount.value)
+    rechargeMsg.value = `已提交 ¥${amount.value}（${amount.value * 10} 积分）的充值申请，等待平台管理员审批`
+    await loadOrders()
   } catch (e) {
-    store.error = e instanceof Error ? e.message : '充值失败'
+    store.error = e instanceof Error ? e.message : '提交充值申请失败'
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function loadOrders(): Promise<void> {
+  try {
+    const result = await memberApi.orders(0, 20)
+    orders.value = result.items
+  } catch {
+    /* 列表拉不到不影响提交结果，静默即可 */
   }
 }
 
@@ -540,6 +587,20 @@ onMounted(async () => {
   color: #0b6e68;
   font-size: 12px;
   font-weight: 700;
+}
+.chip.ok {
+  background: #eaf7ee;
+  color: #1f8a5f;
+}
+.chip.bad {
+  background: #fdf1ee;
+  color: #a8402b;
+}
+.mono {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+.small {
+  font-size: 11.5px;
 }
 .more {
   margin-top: 12px;
@@ -801,6 +862,11 @@ onMounted(async () => {
   background: #fdf1ee;
   border: 1px solid #f0c0b5;
   color: #a8402b;
+}
+.notice.ok {
+  background: #eaf7ee;
+  border: 1px solid #bfe6cd;
+  color: #1f8a5f;
 }
 @media (max-width: 900px) {
   .member-page {
