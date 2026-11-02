@@ -27,11 +27,6 @@ const router = createRouter({
   routes: [
     { path: '/', name: 'home', component: () => import('@/views/PrototypeShell.vue') },
     {
-      path: '/account', name: 'account',
-      component: () => import('@/views/AccountView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
       path: '/mine',
       name: 'mine',
       component: () => import('@/views/PrototypeShell.vue'),

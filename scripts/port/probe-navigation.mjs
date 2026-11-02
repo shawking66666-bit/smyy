@@ -1,5 +1,5 @@
 /**
- * 导航与个人中心浏览器回归，沿用站点 CDP 探针方式，无新增依赖。
+ * 导航浏览器回归，沿用站点 CDP 探针方式，无新增依赖。
  * 使用临时测试账号和模拟 API 响应，不连接真实认证/生成服务。
  * 运行：node scripts/port/probe-navigation.mjs http://localhost:5181
  */
@@ -179,73 +179,9 @@ try {
   await run("await document.querySelector('#app').__vue_app__.config.globalProperties.$router.push('/')");await at('/');
   await wait("!!document.querySelector('.nav-user')");
   check('顶栏显示当前用户名',await evaluate(cdp,"document.querySelector('.nav-user').textContent.includes('nav_user')"));
-  await run("document.querySelector('.nav-user').click()");await wait("!!document.querySelector('.user-dropdown')");
-  check('用户名下拉提供个人中心和退出',await evaluate(cdp,"document.querySelector('.user-dropdown').textContent.includes('个人中心') && document.querySelector('.logout-option').textContent.includes('退出')"));
-  await run("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");await wait("document.querySelector('.nav-user').getAttribute('aria-expanded')==='false'");
-  check('点击菜单外部可收起',true);
-  await run("document.querySelector('.nav-user').click();document.querySelector('.nav-user').focus()");
-  await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-  await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-  await wait("document.querySelector('.nav-user').getAttribute('aria-expanded')==='false'");
-  check('Escape收起账号菜单',true);
-  await sleep(200);
-  await run("document.querySelector('.nav-user').click()");await wait("!!document.querySelector('.user-dropdown a')");
-  await run("document.querySelector('.user-dropdown a').click()");await at('/account');await wait("!!document.querySelector('.balance-card')");
-  check('个人中心侧栏返回首页已删除',await evaluate(cdp,"!document.querySelector('.back-home') && !document.querySelector('.account-sidebar').textContent.includes('返回首页')"));
-  await sleep(600);
-  check('个人中心真实账号与积分占位',await evaluate(cdp,"document.querySelector('.identity strong').textContent==='nav_user' && document.querySelector('.balance-value strong').textContent==='—'"));
-  const {writeFileSync,mkdirSync}=await import('node:fs');mkdirSync('.artifacts/account-center',{recursive:true});
-  await run("document.querySelector('.nav-user').click()");await wait("!!document.querySelector('.user-dropdown')");await sleep(200);
-  let shot=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync('.artifacts/account-center/desktop.png',Buffer.from(shot.data,'base64'));
-  await run("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));document.querySelector('.generation-card > button').click()");await wait("document.querySelector('.rules-dialog').open");
-  check('生成新题打开待开放说明',await evaluate(cdp,"document.querySelector('.rules-dialog').textContent.includes('不会生成题目或扣除积分')"));
-  await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-  await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-  await wait("!document.querySelector('.rules-dialog').open");
-  await wait("document.activeElement===document.querySelector('.generation-card > button')");
-  check('Escape关闭并恢复焦点',true);
-  await run("document.querySelector('.generation-card > button').click();document.querySelector('.dialog-close').click()");await wait("!document.querySelector('.rules-dialog').open");
-  await run("document.querySelector('.generation-card > button').click();document.querySelector('.rules-dialog').click()");await wait("!document.querySelector('.rules-dialog').open");
-  check('关闭按钮与背景点击可关闭说明',true);
-  await run("document.querySelectorAll('.section-nav button')[1].click()");await wait("!!document.querySelector('.ledger-filters')");
-  await run("document.querySelectorAll('.ledger-filters button')[2].click()");await wait("document.querySelector('.empty-ledger h3').textContent.includes('消耗')");
-  check('积分明细筛选正常',true);
-  await run("document.querySelectorAll('.section-nav button')[2].click()");await wait("!!document.querySelector('.profile-card')");
-  check('账号信息及重置密码入口',await evaluate(cdp,"document.querySelector('.profile-card').textContent.includes('nav_user') && document.querySelector('.security-card a').getAttribute('href').includes('mode=forgot')"));
-  await run("document.querySelectorAll('.section-nav button')[0].click()");await wait("!!document.querySelector('.balance-card')");
-  await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(500);
-  check('手机布局无横向溢出',await evaluate(cdp,"document.documentElement.scrollWidth <= innerWidth"));
-  shot=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync('.artifacts/account-center/mobile.png',Buffer.from(shot.data,'base64'));
-
-  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  for(let pass=0;pass<2;pass++) {
-    await run("window.__views=[];window.__traceViews=true;const sample=()=>{if(!window.__traceViews)return;window.__views.push({hash:location.hash,view:document.querySelector('.view.on')?.id});requestAnimationFrame(sample)};requestAnimationFrame(sample);document.querySelector('.account-header nav a[href=\"#/mine\"]').click()");
-    await at('/mine');await wait("!!document.querySelector('#view-mine.on #mine-list')?.innerHTML");await sleep(200);
-    const samples=await run("window.__traceViews=false;return window.__views");
-    check('个人中心到成果不闪首页 第'+(pass+1)+'次',!samples.some(s=>s.view==='view-home'||s.hash==='#/'),JSON.stringify(samples.slice(0,3)));
-    await run("document.querySelector('.nav-user').click()");await wait("!!document.querySelector('.user-dropdown a')");
-    await run("document.querySelector('.user-dropdown a').click()");await at('/account');await wait("!!document.querySelector('.balance-card')");
-  }
-  check('页面往返不重复请求已缓存的案例',await evaluate(cdp,"window.__caseCalls===1"));
-  await run("const m=await import('/src/stores/tasks.ts');m.setTaskThread(m.currentTask().id,'slow-return-session');window.__taskDelay=2500;window.__caseDelay=2500;window.__caseItems=[{id:'slow-case',protoId:'p1',slug:'slow-case',title:'慢接口案例接管',category:'国赛',year:'2026',problemType:'A',problemCode:'A',pinned:true,status:'PUBLISHED'}];const c=await import('/src/stores/outsourcedCases.ts');void c.reloadOutsourcedCases();window.__returnStart=performance.now();document.querySelector('.account-header nav a[href=\"#/\"]').click()");
-  await at('/');await wait("!!document.querySelector('#view-home.on #grid .gcard')");
-  const timing=await run("return {elapsed:Math.round(performance.now()-window.__returnStart),casesPending:!window.__caseFinished,tasksPending:window.__taskPending>0}");
-  check('首页已有内容不等待慢案例和任务请求',timing.casesPending&&timing.tasksPending,JSON.stringify(timing));
-  await wait("document.querySelector('#grid')?.textContent.includes('慢接口案例接管')");
-  check('案例接口晚到后正常更新首页',true);
-  await run("await document.querySelector('#app').__vue_app__.config.globalProperties.$router.push('/account')");await at('/account');await wait("!!document.querySelector('.balance-card')");
-  await run("await document.querySelector('#app').__vue_app__.config.globalProperties.$router.push('/work')");await at('/work');await wait("!!document.querySelector('#nv-home') && window.__taskPending>0");
-  await run("document.querySelector('#nv-home').click()");await at('/');await wait("!!document.querySelector('#view-home.on #grid .gcard')");
-  check('工作台正文仍在加载时也能立即回首页',await evaluate(cdp,"window.__taskPending>0"));
-
-  await run("document.querySelector('.nav-user').click()");await wait("!!document.querySelector('.user-dropdown a')");
-  await run("document.querySelector('.user-dropdown a').click()");await at('/account');await wait("!!document.querySelector('.balance-card')");
-  await run("document.querySelector('.nav-user').click()");await wait("!!document.querySelector('.logout-option')");
-  await run("document.querySelector('.logout-option').click()");await at('/');await wait("!!document.querySelector('.btn-login')");
-  check('个人中心菜单退出清除登录并返回首页',await evaluate(cdp,"!localStorage.getItem('access_token') && !localStorage.getItem('smyy:user')"));
-  await run("await document.querySelector('#app').__vue_app__.config.globalProperties.$router.push('/account')");
-  await wait("location.hash.startsWith('#/login?redirect=/account') && !!document.querySelector('.auth')");
-  check('未登录个人中心仍要求认证',true);
+  check('个人中心入口已移除',await evaluate(cdp,"!document.querySelector('a[href=\"#/account\"]')"));
+  await run("document.querySelector('.nav-right .btn-ghost').click()");await at('/');await wait("!!document.querySelector('.btn-login')");
+  check('退出清除登录并返回首页',await evaluate(cdp,"!localStorage.getItem('access_token') && !localStorage.getItem('smyy:user')"));
   const exceptions=cdp.events.filter(e=>e.method==='Runtime.exceptionThrown');
   check('浏览器无未捕获异常',exceptions.length===0,JSON.stringify(exceptions).slice(0,200));
 } catch(error) {check('浏览器流程',false,error.stack)}

@@ -48,18 +48,16 @@ const SRC = path.join(ROOT, 'src')
 
 // 旧全量生成器与现有外壳存在历史差异，导航修改只重生成下列代码片段。
 function updateShellNavigation(source) {
-  source = source.replace('<RouterLink class="nav-user" to="/account" :title="userStore.displayName">个人中心</RouterLink>', '<span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>')
-  source = source.replace(/^[ \t]*<button class="btn-ghost" @click="onLogout">退出<\/button>\r?\n/m, '')
   const changes = [
     ['void router.replace(target).finally(() => {', 'void router.push(target).finally(() => {'],
-    ['<span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>', '<UserMenu @logout="onLogout" />'],
-    ["import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'", "import UserMenu from '@/components/UserMenu.vue'\nimport { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'"],
+    ['<UserMenu @logout="onLogout" />', '<span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>\n        <button class="btn-ghost" @click="onLogout">退出</button>'],
   ]
   for (const [before, after] of changes) {
     if (source.includes(after)) continue
     if (source.split(before).length !== 2) throw new Error('外壳路由片段不匹配，停止生成')
     source = source.replace(before, after)
   }
+  source = source.replace("import UserMenu from '@/components/UserMenu.vue'\n", '')
   // 兼容尚未应用详情路由修复的旧生成模板。
   source = source.replace('if (core.state.view === want) return', "if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return")
   return updateMineLibrary(updateShellStartup(source))

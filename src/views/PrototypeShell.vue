@@ -34,7 +34,8 @@
         <button class="btn-login" @click="openLogin">登录</button>
       </template>
       <template v-else>
-        <UserMenu @logout="onLogout" />
+        <span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>
+        <button class="btn-ghost" @click="onLogout">退出</button>
       </template>
     </div>
   </div>
@@ -272,7 +273,6 @@ import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import MineLibrary from '@/components/MineLibrary.vue'
-import UserMenu from '@/components/UserMenu.vue'
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
 import {
   setPrototypeAnalysisHooks,
