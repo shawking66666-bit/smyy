@@ -20,8 +20,8 @@
       </div>
     </a>
     <nav class="nav-links">
-      <button id="nv-home" class="on" onclick="go('home')">首页</button>
-      <button id="nv-mine" onclick="go('mine')">我的成果</button>
+      <button id="nv-home" :class="{ on: route.name === 'home' }" onclick="go('home')">首页</button>
+      <button id="nv-mine" :class="{ on: route.name === 'mine' }" onclick="go('mine')">我的成果</button>
       <button v-if="isAdmin" id="nv-case-admin" @click="openCaseAdmin">案例管理</button>
       <button id="nv-work" style="display:none" @click="openWorkTask()">工作台</button>
     </nav>
@@ -34,15 +34,14 @@
         <button class="btn-login" @click="openLogin">登录</button>
       </template>
       <template v-else>
-        <span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>
-        <button class="btn-ghost" @click="onLogout">退出</button>
+        <UserMenu @logout="onLogout" />
       </template>
     </div>
   </div>
 </header>
 
 <!-- ==================== 首页 ==================== -->
-<section id="view-home" class="view on">
+<section id="view-home" class="view" :class="{ on: route.name === 'home' }">
   <div class="hero">
     <div class="hero-inner">
       <div class="hero-badge"><i class="dot"></i>AI 驱动的数学建模协作工作台</div>
@@ -114,7 +113,7 @@
 </section>
 
 <!-- ==================== 题目详情页 ==================== -->
-<section id="view-detail" class="view">
+<section id="view-detail" class="view" :class="{ on: route.name === 'problem' }">
   <div class="dtop">
     <div class="dtop-in">
       <button class="btn-back" onclick="go('home')">
@@ -160,7 +159,7 @@
 </section>
 
 <!-- ==================== 工作台 ==================== -->
-<section id="view-work" class="view">
+<section id="view-work" class="view" :class="{ on: route.name === 'work' }">
   <div class="wtop">
     <button class="icon-btn" onclick="go('home')" title="返回首页">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
@@ -236,19 +235,9 @@
 </section>
 
 <!-- ==================== 我的成果 ==================== -->
-<section id="view-mine" class="view">
-  <div class="mine">
-    <div class="mine-head">
-      <h1>示例成果</h1>
-      <div class="grow"></div>
-      <button class="btn-ghost" onclick="go('home')">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-        新建建模任务
-      </button>
-    </div>
-    <p class="mine-sub">这里展示预置演示案例，不是你的真实成果。分享开关仅演示交互，仅本次访问有效，不会公开文件。</p>
-    <div id="mine-list"></div>
-  </div>
+<section id="view-mine" class="view" :class="{ on: route.name === 'mine' }">
+  <MineLibrary v-if="route.name === 'mine'" />
+  <div id="mine-list" hidden aria-hidden="true"></div>
 </section>
 
 <!-- 全屏演示遮罩层：挂载内联到本文件的动画 template（无 iframe、无外部文件），顶部 tab 可直接切换。
@@ -282,6 +271,8 @@
 import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import MineLibrary from '@/components/MineLibrary.vue'
+import UserMenu from '@/components/UserMenu.vue'
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
 import {
   setPrototypeAnalysisHooks,
@@ -406,7 +397,7 @@ setPrototypeNavHooks({
     const target = pathOf(view)
     if (route.path === target) return
     syncing = true
-    void router.replace(target).finally(() => {
+    void router.push(target).finally(() => {
       syncing = false
     })
   },
@@ -833,9 +824,9 @@ function snapshotWork(rail = false): void {
  *    所以这里先用任务仓里那条任务把工作台贴回来；贴不回来就把 URL 收回首页，
  *    让地址与视图口径一致，别留错乱。
  */
-function applyRoute(path: string): void {
+function applyRoute(path: string, force = false): void {
   const want = path.startsWith('/p/') ? 'detail' : path === '/mine' ? 'mine' : path === '/work' ? 'work' : 'home'
-  if (core.state.view === want) return
+  if (!force && core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return
   if (want === 'work' && !core.state.workTitle) {
     const t = currentTask()
     if (t) {
@@ -857,7 +848,7 @@ function applyRoute(path: string): void {
 watch(
   () => route.path,
   (p) => {
-    if (syncing) return
+    if (syncing || !casesBooted) return
     applyRoute(p)
   },
 )
@@ -950,52 +941,31 @@ function flushOnHide(): void {
   void flushRemote()
 }
 
+let shellMounted = true
+
 onMounted(async () => {
   core.workSessionUseScope(taskScope.value?.key || '')
-  // 沙箱回来时组件会重建。这条对话要不要接续，看的是「走的时候人在哪个视图」，
-  // 而不是回来的 URL —— 用户点顶栏「返回站点」时落的是首页，可这条对话该留着，
-  // 切到工作台就能看见。
   const wasInWork = core.state.view === 'work'
-
-  // 样式按需挂载：原型那 44K 样式是全局的，与沙箱模块有 17 个类名重叠，
-  // 直接全局引入会静默改掉沙箱页面观感。详见 styles/prototypeCss.ts。
   mountPrototypeCss()
-  /* 分析通道那三张样式表：跑着的时候由各自的渲染函数懒注入，刷新后没人注入 ——
-     而对话区/产物卡/报告卡是**从快照贴回来的**，那些 lv-* / art-* / rep-* 节点
-     就会掉回浏览器默认样式（用户看到的「对话内容没样式」）。这里与原型 CSS 一起
-     补挂，幂等。 */
   ensureAnalysisStyles()
 
-  /* 任务与对话的真相源在后端（会话扩展，见 api/workbenchStore.ts）。
-     顺序要紧：applyRoute → workSessionResume 是「把任务贴回工作台」的唯一时机，
-     所以要**先拉回来再落视图** —— 否则先贴一份本地缓存、随后才被新数据覆盖，
-     用户会看到对话闪一下。
-     后端慢或挂了也不能卡住页面：1.5 秒拿不到就按本地缓存走（hydrateTasks 自己
-     吞掉所有网络错误，这里只是加一道时间闸）。 */
-  /* 两路并行拉取：串行会让首屏白等两个 1.5 秒。案例库的请求与 main.ts 的预取
-     共享同一个 Promise，不会出现「第二次调用直接返回空列表」的竞态。 */
-  await Promise.all([
-    Promise.race([
-      hydrateTasks(),
-      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
-    ]),
-    Promise.race([
-      loadOutsourcedCases(),
-      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
-    ]),
-  ])
-  /* 案例库接管首页题库：轮播 / 筛选 / 全部赛题都以库为准。
-     必须在 bootPrototype() 之前调用 —— 那里面 initPrototype 会用当前 PROBLEMS
-     画一次轮播与网格，晚于它应用就得多重绘一遍（会闪）。库里一条都没有时
-     保持内置题库不动，后端没起也还能演示。
-     晚于 1.5 秒闸门才到的响应由上面的 caseLibrary watcher 补应用。 */
+  // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
+  void loadOutsourcedCases()
+  const hydration = hydrateTasks()
   core.applyCaseLibrary(outsourcedCases())
-
-  // 原型逻辑必须在模板进 DOM 之后启动（它一上来就 $('d-tabs') 找元素）
   bootPrototype()
-  applyRoute(route.path)
-  /* 启动完成，晚到的案例库结果可以安全重绘首页了 */
+  // DOM 已可交互，等待工作台正文期间也允许立即切回首页。
   casesBooted = true
+  if (route.path === '/work') {
+    // 工作台仍先对账远端快照，避免先贴旧对话再被新内容覆盖。
+    await Promise.race([
+      hydration,
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+    ])
+    if (!shellMounted) return
+  }
+  // 原型 state 跨卸载保留，新的 DOM 必须按当前路由重新绘制。
+  applyRoute(route.path, true)
 
   // 顺序要紧：先把对话贴回来，再把沙箱的回执接在它后面
   if (wasInWork) {
@@ -1021,6 +991,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  shellMounted = false
   if (snapTimer) window.clearInterval(snapTimer)
   if (tickTimer) window.clearInterval(tickTimer)
   if (pushTimer) window.clearInterval(pushTimer)

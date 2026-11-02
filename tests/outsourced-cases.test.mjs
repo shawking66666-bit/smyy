@@ -84,4 +84,49 @@ test('相同口径复用 Promise，不同口径排队；结果按最后一次覆
   await mod.reloadOutsourcedCases(true)
   assert.deepEqual(globalThis.__oc.calls, [false, true, true])
   assert.deepEqual(mod.outsourcedCases(), [{ protoId: 'p-fresh' }])
+
+  await mod.loadOutsourcedCases(true)
+  assert.deepEqual(globalThis.__oc.calls, [false, true, true], '页面往返应复用已加载的同口径案例')
+  globalThis.__oc.next = async () => [{ protoId: 'p-public-again' }]
+  await mod.loadOutsourcedCases(false)
+  assert.deepEqual(globalThis.__oc.calls, [false, true, true, false], '不能把管理员结果当成公共案例缓存')
+  assert.deepEqual(mod.outsourcedCases(), [{ protoId: 'p-public-again' }])
+})
+
+test('空列表也是成功缓存；强制刷新等待在飞请求后仍重新请求', async () => {
+  globalThis.__oc = { calls: [], next: async () => [] }
+  await mod.reloadOutsourcedCases()
+  await mod.loadOutsourcedCases()
+  assert.deepEqual(globalThis.__oc.calls, [false])
+
+  const pending = deferred()
+  globalThis.__oc.next = () => pending.promise
+  const first = mod.reloadOutsourcedCases()
+  const second = mod.reloadOutsourcedCases()
+  globalThis.__oc.next = async () => [{ protoId: 'p-after-pending' }]
+  pending.resolve([{ protoId: 'p-pending' }])
+  await Promise.all([first, second])
+  assert.deepEqual(globalThis.__oc.calls, [false, false, false])
+  assert.deepEqual(mod.outsourcedCases(), [{ protoId: 'p-after-pending' }])
+})
+
+test('失败不作为成功缓存，下一次访问可重新加载', async () => {
+  globalThis.__oc = { calls: [], next: async () => { throw new Error('offline') } }
+  await mod.reloadOutsourcedCases()
+  globalThis.__oc.next = async () => [{ protoId: 'p-retry' }]
+  await mod.loadOutsourcedCases()
+  assert.deepEqual(globalThis.__oc.calls, [false, false])
+  assert.deepEqual(mod.outsourcedCases(), [{ protoId: 'p-retry' }])
+})
+
+test('管理列表切回公共页面，等待期间不能把管理列表当公共缓存展示', async () => {
+  globalThis.__oc = { calls: [], next: async () => [{ protoId: 'draft-admin' }] }
+  await mod.reloadOutsourcedCases(true)
+  const pending = deferred()
+  globalThis.__oc.next = () => pending.promise
+  const publicLoad = mod.loadOutsourcedCases()
+  assert.deepEqual(mod.outsourcedCases(), [])
+  pending.resolve([{ protoId: 'published-public' }])
+  await publicLoad
+  assert.deepEqual(mod.outsourcedCases(), [{ protoId: 'published-public' }])
 })

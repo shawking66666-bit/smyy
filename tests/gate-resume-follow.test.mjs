@@ -52,8 +52,7 @@ globalThis.fetch = async (input, options) => {
 const out = await build({
   stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession } from '@/stores/analysis';
     export { refreshTaskScope } from '@/stores/taskScope';
-    export { beginTask, setTaskCase, setTaskThread, removeTask, restoreDemoTask, currentTask } from '@/stores/tasks';
-    export { saveDemoBackup, demoBackup } from '@/stores/demoBackup';
+    export { beginTask, setTaskCase, setTaskThread, removeTask, selectTask, currentTask } from '@/stores/tasks';
     export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
@@ -101,7 +100,7 @@ const ask = async () => {
   return M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '下一题分析')
 }
 
-test('真实存档保存并恢复后，追问仍发送到原会话且能接收新回复', async () => {
+test('切换任务后回到原任务，追问仍发送到原会话且能接收新回复', async () => {
   setup({ events: [
     { type: 'RUN_STARTED', runId: 'new-run' },
     { type: 'TEXT_MESSAGE_CONTENT', delta: '继续原来的论文任务' },
@@ -111,10 +110,8 @@ test('真实存档保存并恢复后，追问仍发送到原会话且能接收�
   const original = M.beginTask({ title: '存档题目', protoId: '', fromDetail: false, paperNames: ['E题.pdf'] })
   M.setTaskCase(original.id, 'case')
   M.setTaskThread(original.id, 'archived-session')
-  M.saveDemoBackup({ taskId: original.id, stream: '<p>旧对话</p>', rail: '', step: 6, draft: '' })
-  const snapshot = M.demoBackup.value.task
-  M.removeTask(original.id)
-  M.restoreDemoTask(snapshot)
+  const other = M.beginTask({ title: '另一道题', protoId: '', fromDetail: false })
+  M.selectTask(original.id)
   const result = await ask()
   assert.equal(result.ok, true)
   assert.equal(result.text, '继续原来的论文任务')
@@ -122,6 +119,7 @@ test('真实存档保存并恢复后，追问仍发送到原会话且能接收�
   assert.equal(env.runBody.threadId, 'archived-session')
   assert.equal(M.currentTask().threadId, 'archived-session')
   M.removeTask(original.id)
+  M.removeTask(other.id)
 })
 
 test('后端不返回 HTTP 响应时停止等待，说明受理未知而不自动重发', async () => {
