@@ -17,6 +17,7 @@
 import { fetchArtifactContent, fetchArtifactObjectUrl, fetchArtifactTree } from '@/api/artifact'
 import { AGENT_ID } from '@/config'
 import { threadIdsForCase } from '@/stores/analysis'
+import { subscribeSessionActivity } from '@/stores/notifyStream'
 
 import { ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactFile, type WallState } from './render'
 
@@ -29,6 +30,7 @@ interface View extends WallState {
 const views = new WeakMap<HTMLElement, View>()
 /** 最近一次挂载的容器 */
 let mounted: HTMLElement | null = null
+let stopWatching: (() => void) | null = null
 
 function viewOf(box: HTMLElement, caseId: string): View {
   let v = views.get(box)
@@ -65,16 +67,37 @@ export function sessionThreadFor(caseId: string): string {
 
 /** 挂上这张卡（传 null 卸载）。caseId 为空时先画空态，刷新时再按参数补 */
 export function artifactMount(el: HTMLElement | null, caseId = ''): void {
+  stopWatching?.()
+  stopWatching = null
   mounted = el
   if (!el) return
   const v = viewOf(el, caseId)
   paint(el, v)
+  const refresh = () => {
+    if (el.isConnected && !document.hidden) {
+      void artifactRefresh(el, v.caseId).then(() => el.dispatchEvent(new Event('artifacts-refreshed')))
+    }
+  }
+  const unsubscribe = subscribeSessionActivity((activity) => {
+    if (activity.reason === 'run-finished' && activity.sessionId === sessionThreadFor(v.caseId)) refresh()
+  })
+  const onVisible = () => { if (!document.hidden) refresh() }
+  document.addEventListener('visibilitychange', onVisible)
+  stopWatching = () => {
+    unsubscribe()
+    document.removeEventListener('visibilitychange', onVisible)
+  }
 }
 
 /** 清掉某个容器的记录（换题、退出工作台） */
 export function artifactReset(el?: HTMLElement | null): void {
   const box = el ?? mounted
   if (!box) return
+  if (box === mounted) {
+    stopWatching?.()
+    stopWatching = null
+    mounted = null
+  }
   views.delete(box)
   box.innerHTML = ''
 }

@@ -44,7 +44,7 @@ globalThis.fetch = async (input, options) => {
   if (url.pathname.endsWith('/artifacts/content')) return Response.json({ content: env.report })
   if (url.pathname.endsWith('/artifacts')) {
     env.treeReads++
-    return Response.json(env.tree)
+    return Response.json(typeof env.tree === 'function' ? env.tree(env.treeReads) : env.tree)
   }
   if (url.pathname.endsWith('/agui-events')) return Response.json({ latest: false })
   throw new Error(`Unexpected request: ${url}`)
@@ -53,7 +53,9 @@ const out = await build({
   stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession } from '@/stores/analysis';
     export { refreshTaskScope } from '@/stores/taskScope';
     export { beginTask, setTaskCase, setTaskThread, removeTask, selectTask, currentTask } from '@/stores/tasks';
-    export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';`,
+    export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';
+    export { artifactMount, artifactReset, artifactRefresh, sessionThreadFor } from '@/utils/analysis/artifact';
+    export { notifyAll } from '@/stores/notifyStream';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
@@ -65,6 +67,9 @@ const out = await build({
     // 只在测试 bundle 中开放内部入口，执行原始 store 和真实产物解析逻辑。
     api.onLoad({ filter: /[\\/]stores[\\/]analysis\.ts$/ }, ({ path: file }) => ({
       contents: fs.readFileSync(file, 'utf8') + '\nexport { state, followAdopted, followSession, rebuildGateFor };', loader: 'ts',
+    }))
+    api.onLoad({ filter: /[\\/]stores[\\/]notifyStream\.ts$/ }, ({ path: file }) => ({
+      contents: fs.readFileSync(file, 'utf8') + '\nexport { notifyAll };', loader: 'ts',
     }))
   } }],
 })
@@ -283,4 +288,88 @@ test('跟随超时不伪装成正常收尾', async () => {
     isStopped: () => false, onEvent() {} })
   assert.equal(result.reason, 'timeout')
   assert.equal(result.idle, false)
+})
+
+test('P01：最终补读才出现的论文更新签名，即使没有 analysis 报告', async () => {
+  const paper = { type: 'file', name: 'paper_v1.0.md', path: 'artifacts/case/paper/paper_v1.0.md', updatedAt: Date.now(), size: 100 }
+  setup({ tree: [] })
+  await resume()
+  setup({ tree: read => read === 1 ? [] : [paper] })
+  const before = M.state.artifactStamp
+  await resume()
+  assert.equal(env.treeReads, 2, '复用最终补读，不另加一轮抓取')
+  assert.equal(M.state.artifactStamp, before + 1, '最终补读的论文同步到签名')
+  assert.equal(M.state.outcome, null, '论文不冒充 analysis 报告')
+
+  setup({ tree: [paper] })
+  await resume()
+  const stable = M.state.artifactStamp
+  assert.equal(stable, before + 1)
+  setup({ tree: [{ ...paper, updatedAt: paper.updatedAt + 1 }] })
+  await resume()
+  assert.equal(M.state.artifactStamp, stable + 1, '同名修改识别时间戳')
+  setup({ tree: [{ ...paper, updatedAt: paper.updatedAt + 1, size: 200 }] })
+  await resume()
+  assert.equal(M.state.artifactStamp, stable + 2, '文件大小也是签名的一部分')
+  setup({ tree: [] })
+  await resume()
+  assert.equal(M.state.artifactStamp, stable + 3, '删除最后一个文件也同步')
+  const backfill = { ...paper, name: 'backfill.md', path: 'artifacts/case/paper/backfill.md' }
+  setup({ tree: [paper, backfill] })
+  await resume()
+  const ordered = M.state.artifactStamp
+  setup({ tree: [backfill, paper] })
+  await resume()
+  assert.equal(M.state.artifactStamp, ordered, '返回顺序变化不引发额外刷新')
+})
+
+test('P01：后台完成通知在无对话定时器时刷新卡片，切回页面补读，卸载后停止', async () => {
+  setup()
+  login()
+  const task = M.beginTask({ title: '后台论文', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'notify-case')
+  M.setTaskThread(task.id, 'notify-session')
+  const domEvents = new EventTarget()
+  globalThis.document = {
+    hidden: false,
+    getElementById: () => null, createElement: () => ({}), head: { appendChild() {} },
+    addEventListener: (...args) => domEvents.addEventListener(...args),
+    removeEventListener: (...args) => domEvents.removeEventListener(...args),
+  }
+  const box = Object.assign(new EventTarget(), { isConnected: true, innerHTML: '', dataset: {} })
+  let refreshed = 0
+  box.addEventListener('artifacts-refreshed', () => refreshed++)
+  const finish = sessionId => M.notifyAll({ sessionId, runId: 'background', reason: 'run-finished', eventSequence: null })
+  const flush = () => new Promise(resolve => setTimeout(resolve, 5))
+  try {
+    M.artifactMount(box, 'notify-case')
+    finish('other-session')
+    assert.equal(env.treeReads, 0)
+    env.tree = [{ type: 'file', name: 'paper_v1.0.md', path: 'artifacts/notify-case/paper/paper_v1.0.md' }]
+    finish('notify-session')
+    await flush()
+    assert.equal(env.treeReads, 1)
+    assert.match(box.innerHTML, /paper_v1\.0\.md/)
+    assert.equal(refreshed, 1)
+    document.hidden = true
+    finish('notify-session')
+    assert.equal(env.treeReads, 1)
+    document.hidden = false
+    domEvents.dispatchEvent(new Event('visibilitychange'))
+    await flush()
+    assert.equal(env.treeReads, 2)
+    M.artifactMount(box, 'notify-case')
+    finish('notify-session')
+    await flush()
+    assert.equal(env.treeReads, 3, '重复挂载只保留一份订阅')
+    M.artifactMount(null)
+    finish('notify-session')
+    domEvents.dispatchEvent(new Event('visibilitychange'))
+    await flush()
+    assert.equal(env.treeReads, 3)
+  } finally {
+    M.artifactReset(box)
+    delete globalThis.document
+    M.removeTask(task.id)
+  }
 })

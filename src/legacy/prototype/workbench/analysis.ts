@@ -129,6 +129,7 @@ export function artifactCardBoxHTML(){ return '<div class="art-card"></div>'; }
 
 /** 产物卡的事件委托：刷新按钮 / 点卡片看内容 */
 export function bindArtifactCard(box,H,caseId){
+  box.addEventListener('artifacts-refreshed',function(){ railArtCount(box); });
   box.addEventListener('click',function(ev){
     var t=ev.target;
     /* 从点击处往上找带 data-* 的那个节点（卡片是 button，刷新按钮也在里面） */
@@ -189,6 +190,7 @@ export function bindReportCard(box,H,caseId){
     while(t && t!==box && !(t.getAttribute && t.hasAttribute('data-report'))) t=t.parentNode;
     if(!t || t===box || !t.getAttribute) return;
     var act=t.getAttribute('data-report');
+    if(act==='analysis'||act==='paper'){ H.reportRefresh(box,caseId,act); return; }
     if(act==='download'){ H.reportDownload(box,caseId); return; }
     if(act==='preview'){
       H.reportPreview(box,caseId).then(function(r){
@@ -389,11 +391,11 @@ export function analysisLiveBody(type){
  */
 export var LAST_ART_STAMP=-1;
 
-export function refreshArtCard(){
+export function refreshArtCard(force=false){
   var H=getAnalysisHooks();
   if(!H||!H.artifactRefresh) return;
   var stamp=H.artifactStamp?Number(H.artifactStamp())||0:0;
-  if(stamp===LAST_ART_STAMP) return;
+  if(!force&&stamp===LAST_ART_STAMP) return;
   /* 2026-10-20：产物卡搬到右栏了，这里也要跟着改口径 —— 否则「跟随期间新落盘的
      产物跟手出现」这条会静默失效（对话区已经没有 .art-card 了） */
   var host=railArtHost(false);

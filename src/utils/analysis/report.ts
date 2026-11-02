@@ -11,10 +11,8 @@
  *   ③ **读不到就如实说**：找不到可导出的 Markdown、后端不可用，都写清楚是哪一种，
  *      不画成「正在生成」转到天荒地老。
  *
- * 自动挑哪一个文件：产物里常有多份 md（`analysis/analysis_v1.0.md`、
- * `truth/*.md`、子会话各写一套…）。这里按「越像分析主稿得分越高」排序（`/analysis/`
- * 目录、文件名带 `analysis_v`、带 result 依次加权），并**排除 `input/`**（那是用户
- * 自己传的原题与附件，不是分析结果）。挑不中就不导出，写明原因让用户点产物卡自己看。
+ * 先按文档角色隔离全局分析与论文，再各自选稿；论文优先版本号。
+ * 逐问稿、输入附件、清单和辅助说明不能兜底成全局主稿。
  */
 
 import { fetchArtifactTree } from '@/api/artifact'
@@ -23,12 +21,16 @@ import { artifactPreview, sessionThreadFor } from '@/utils/analysis/artifact'
 import { flattenFiles, type ArtifactFile } from '@/utils/analysis/artifact/render'
 import { saveBlob, type ExportedDoc } from '@/api/exportDoc'
 import { exportDocLocal } from '@/utils/analysis/docExport'
+import { documentRoleOf, documentVersion } from './artifact/document'
+
+export type ReportKind = 'analysis' | 'paper'
 
 type Stage = 'idle' | 'finding' | 'exporting' | 'ready' | 'error'
 
 interface View {
   /** 挂载时冻结的题号 */
   caseId: string
+  kind: ReportKind
   stage: Stage
   /** 这次导出用的源文件 */
   source: ArtifactFile | null
@@ -44,7 +46,7 @@ let mounted: HTMLElement | null = null
 function viewOf(box: HTMLElement, caseId: string): View {
   let v = views.get(box)
   if (!v) {
-    v = { caseId, stage: 'idle', source: null, doc: null, missing: '', error: '' }
+    v = { caseId, kind: 'analysis', stage: 'idle', source: null, doc: null, missing: '', error: '' }
     views.set(box, v)
   } else if (caseId) {
     v.caseId = caseId
@@ -66,7 +68,7 @@ export function reportMount(el: HTMLElement | null, caseId = ''): void {
 /* ── 挑源文件 ───────────────────────────────────────────────────────────── */
 
 /** 用户自己传的原题 / 附件所在目录，不算分析结果 */
-const INPUT_DIR = /(^|\/)input\//i
+const INPUT_DIR = /(^|\/)(input|uploads|truth|logs)\//i
 
 function scoreOf(f: ArtifactFile): number {
   const path = f.path.toLowerCase()
@@ -79,12 +81,15 @@ function scoreOf(f: ArtifactFile): number {
   return s
 }
 
-/** 从产物清单里挑一份「最像分析主稿」的 Markdown；挑不出返回 null */
-export function pickReportSource(files: ArtifactFile[]): ArtifactFile | null {
-  const md = files.filter((f) => /\.md$/i.test(f.name) && !INPUT_DIR.test(f.path))
+/** 按当前类别挑主稿，缺少该类稿件就返回 null。 */
+export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'analysis'): ArtifactFile | null {
+  const md = files.filter((f) => /\.md$/i.test(f.name) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
+    && documentRoleOf(f) === kind && !/(?:^|\/)q\d{1,2}(?:[_\-/]|$)/i.test(f.path.replace(/\\/g, '/')))
   if (!md.length) return null
   return md.reduce((best, f) => {
-    const d = scoreOf(f) - scoreOf(best)
+    const d = kind === 'paper'
+      ? documentVersion(f.name).localeCompare(documentVersion(best.name), 'en', { numeric: true })
+      : scoreOf(f) - scoreOf(best)
     if (d > 0) return f
     // 同分取更新的一份：重跑过的产物比旧的更可信
     return d === 0 && f.updatedAt > best.updatedAt ? f : best
@@ -96,12 +101,15 @@ export function pickReportSource(files: ArtifactFile[]): ArtifactFile | null {
 /**
  * 拉产物树 → 挑主稿 → 导出 docx（结果存进这一格的 view，供「下载」直接用）。
  *
- * 幂等：重复调用会重新导出并覆盖同一份 `exports/`（后端同名覆盖），不会攒一堆副本。
+ * 重复调用替换卡片里的本地导出缓存，不写会话目录。
  */
-export function reportRefresh(el?: HTMLElement | null, caseId = ''): Promise<void> {
+export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: ReportKind): Promise<void> {
   const box = el ?? mounted
   if (!box) return Promise.resolve()
   const v = viewOf(box, caseId)
+  if (kind) v.kind = kind
+  v.source = null
+  v.doc = null
 
   const threadId = sessionThreadFor(v.caseId)
   if (!AGENT_ID || !threadId) {
@@ -118,12 +126,12 @@ export function reportRefresh(el?: HTMLElement | null, caseId = ''): Promise<voi
 
   return fetchArtifactTree(AGENT_ID, threadId)
     .then((nodes) => {
-      const src = pickReportSource(flattenFiles(nodes))
+      const src = pickReportSource(flattenFiles(nodes), v.kind)
       if (!src) {
         v.stage = 'error'
         v.source = null
         v.doc = null
-        v.missing = '这个会话的产物里还没有 Markdown 分析稿。智能体写产物常见要二三十分钟，'
+        v.missing = '这个会话的产物里还没有 Markdown ' + (v.kind === 'paper' ? '论文主稿' : '全局分析稿') + '。'
           + '过会儿点「重新生成」再看；已经写好的文件都在下面那张「智能体产物」卡里。'
         paint(box, v)
         return
@@ -188,18 +196,23 @@ function fmtSize(bytes: number): string {
 }
 
 function cardHTML(v: View): string {
+  const busy = v.stage === 'finding' || v.stage === 'exporting'
   const head =
-    '<div class="rep-head"><span class="rep-title">分析报告</span>' +
+    '<div class="rep-head"><span class="rep-title">' + (v.kind === 'paper' ? '论文稿' : '分析报告') + '</span>' +
     '<em class="rep-badge">Word</em>' +
     '<button type="button" class="rep-btn ghost" data-report="refresh">' +
     (v.stage === 'exporting' || v.stage === 'finding' ? '处理中…' : '重新生成') +
-    '</button></div>'
+    '</button></div>' +
+    '<div class="rep-acts" role="group" aria-label="导出来源">' +
+    (['analysis', 'paper'] as const).map((kind) => '<button type="button" class="rep-btn' + (v.kind === kind ? ' main' : '') +
+      '" data-report="' + kind + '" aria-pressed="' + (v.kind === kind) + '"' + (busy ? ' disabled' : '') + '>' +
+      (kind === 'paper' ? '论文稿' : '全局分析') + '</button>').join('') + '</div>'
 
   let body: string
   if (v.stage === 'idle') {
     body = '<div class="rep-note">准备生成分析报告…</div>'
   } else if (v.stage === 'finding') {
-    body = '<div class="rep-note">正在读这个会话的产物，找分析主稿…</div>'
+    body = '<div class="rep-note">正在读这个会话的产物，找' + (v.kind === 'paper' ? '论文主稿' : '全局分析稿') + '…</div>'
   } else if (v.stage === 'exporting') {
     body = '<div class="rep-note">正在把《' + esc(v.source?.name ?? '') + '》整理成 Word…</div>'
   } else if (v.stage === 'ready' && v.doc) {
@@ -249,7 +262,10 @@ const REPORT_CSS = `
 .rep-title{font-size:13.5px;font-weight:600;color:#0b2e36}
 .rep-badge{padding:0 6px;border-radius:999px;background:#eef6f5;color:#0b6e68;font-style:normal;font-size:11px;line-height:16px}
 .rep-head .rep-btn{margin-left:auto}
-.rep-btn{flex:0 0 auto;padding:3px 12px;border:1px solid #cde6e3;border-radius:999px;background:#f2fbfa;color:#0b6e68;font-size:12px;line-height:18px;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease}
+.rep-btn{flex:0 0 auto;padding:3px 12px;border:1px solid #cde6e3;border-radius:999px;background:#f2fbfa;color:#0b6e68;font-size:12px;line-height:18px;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease,transform .12s ease}
+.rep-btn:not(:disabled):hover{transform:scale(1.03)}
+.rep-btn:not(:disabled):active{transform:scale(.97)}
+.rep-btn:disabled{opacity:.6;cursor:wait}
 .rep-btn:hover{background:#12a594;border-color:#12a594;color:#fff}
 .rep-btn.main{background:#12a594;border-color:#12a594;color:#fff}
 .rep-btn.main:hover{background:#0b6e68;border-color:#0b6e68}

@@ -13,6 +13,7 @@
  */
 
 import type { ArtifactNode } from '@/types/sandbox'
+import { documentRoleOf, documentVersion } from './document'
 
 /** 一个要上屏的产物文件 */
 export interface ArtifactFile {
@@ -144,7 +145,7 @@ function isNoise(f: ArtifactFile): boolean {
 }
 
 /** 主要产物的类型（决定图标配色与排序） */
-type MainKind = 'analysis' | 'code' | 'anim' | 'result' | 'other'
+type MainKind = 'analysis' | 'paper' | 'backfill' | 'paper-tables' | 'code' | 'anim' | 'result' | 'other'
 
 export interface MainFile extends ArtifactFile {
   /** 上屏用的中文短名（原文件名进 title） */
@@ -159,6 +160,8 @@ export interface MainFile extends ArtifactFile {
 function kindOf(f: ArtifactFile): MainKind {
   const p = String(f.path).replace(/\\/g, '/').toLowerCase()
   const ext = extOf(f.name)
+  const role = documentRoleOf(f)
+  if (role) return role
   if (ext === 'md' || ext === 'rst' || ext === 'txt') return 'analysis'
   if (ext === 'py' || ext === 'ipynb' || ext === 'js' || ext === 'm' || ext === 'r') return 'code'
   if (ext === 'html' || ext === 'htm') return 'anim'
@@ -186,6 +189,13 @@ export function labelOf(f: ArtifactFile): string {
   const kind = kindOf(f)
   const qi = qIndexOf(f.path) >= 0 ? qIndexOf(f.path) : qIndexOf(f.name)
   const cn = qCn(qi)
+  if (kind === 'paper' || kind === 'backfill') {
+    const version = documentVersion(f.name)
+    const status = /(?:^|[_\-.])SELFTEST(?:[_\-.]|$)/i.test(f.name) ? '自检版'
+      : /(?:^|[_\-.])PARTIAL(?:[_\-.]|$)/i.test(f.name) ? '未完成' : ''
+    return [kind === 'paper' ? '论文稿' : '待回填清单', version ? 'v' + version : '', status].filter(Boolean).join(' ')
+  }
+  if (kind === 'paper-tables') return '论文表格'
   if (kind === 'analysis') {
     const alias = ANALYSIS_ALIAS[stemOf(f.name).toLowerCase()]
     if (alias) return cn ? `问题${cn}${alias}` : alias
@@ -197,7 +207,7 @@ export function labelOf(f: ArtifactFile): string {
   return f.name
 }
 
-const KIND_RANK: Record<MainKind, number> = { analysis: 0, code: 1, anim: 2, result: 3, other: 4 }
+const KIND_RANK: Record<MainKind, number> = { analysis: 0, paper: 1, backfill: 2, 'paper-tables': 3, code: 4, anim: 5, result: 6, other: 7 }
 
 /** 文件名里的版本号（`analysis_v1.1.md` → 1001）；没有版本号当 0（最旧） */
 function versionOf(name: string): number {
@@ -356,7 +366,7 @@ export function wallHTML(s: WallState): string {
   }
 
   const note = main.length
-    ? '<div class="art-note">只列主要产物（全局分析 / 各问代码 · 动画 · 结果）'
+    ? '<div class="art-note">只列主要产物（分析 / 论文稿 / 待回填清单 / 各问代码 · 动画 · 结果）'
       + (filtered ? '，另有 ' + (s.files.length - main.length) + ' 个过程文件已折叠' : '')
       + '。点一下就能看全文。</div>'
     : ''

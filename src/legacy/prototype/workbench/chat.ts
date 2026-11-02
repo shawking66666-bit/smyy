@@ -259,7 +259,7 @@ export function intentAsk(v, options = {}){
     /* ~接入改动（2026-10-14）：这一轮结束后把产物卡重拉一次。
        智能体在这一轮里可能刚写了新版本（逐问分析、重做、继续往下做），
        卡片不重拉就永远停在开题那一刻的清单，用户会误以为「重做没生效」。 */
-    if(!options.signal?.aborted) refreshArtCard();
+    if(!options.signal?.aborted) refreshArtCard(true);
     return res||{ok:false,text:'',note:'对话未完成 请核对会话'};
   });
 }

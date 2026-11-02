@@ -8,7 +8,9 @@ const { build } = require(require.resolve('esbuild', { paths: [require.resolve('
 const root = path.resolve(import.meta.dirname, '..')
 globalThis.window = globalThis
 const mocks = {
-  '@/api/http': String.raw`export async function httpStream(_path, body) {
+  '@/api/http': String.raw`export class ApiError extends Error {}
+  export const getAccessToken = () => 'production-flow-test'
+  export async function httpStream(_path, body) {
     globalThis.__api.body = body
     return new Response(globalThis.__api.events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''),
       { headers: { 'Content-Type': 'text/event-stream' } })

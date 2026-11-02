@@ -1884,15 +1884,15 @@ function raiseStep(n: number): void {
 
 /** 产物清单变了就抬一次签名 —— 对话区据此重拉产物卡 */
 function noteArtifacts(files: ArtifactNode[]): void {
-  const sig = files.map((f) => normPath(f.path)).sort().join('|')
-  if (!sig || sig === lastArtSig) return
+  const sig = JSON.stringify(files.map((f) => [normPath(f.path), f.updatedAt ?? null, f.size ?? null]).sort())
+  if (sig === lastArtSig) return
   lastArtSig = sig
   state.artifactStamp += 1
 }
 
 /** 用产物树对一次账（进度条 + 产物卡签名） */
 function syncStep(files: ArtifactNode[] | null): void {
-  if (!files || !files.length) return
+  if (!files) return
   noteArtifacts(files)
   raiseStep(stepFromArtifacts(files))
   const fromLedger = stepFromLedger()
@@ -2002,7 +2002,9 @@ async function followSession(opts: {
     // 台账可能在第一轮就收尾，早于深读产物的轮次；退出前再收一次最新文件。
     if (reason === 'settled' || reason === 'idle') {
       try {
-        const got = await harvestAnalysis(opts.caseId, opts.threadId, opts.since)
+        const got = await harvestAnalysis(opts.caseId, opts.threadId, opts.since, (files) => {
+          if (!opts.isStopped()) syncStep(files)
+        })
         if (got) outcome = got
       } catch { /* 读取失败不覆盖已经收到的产物 */ }
     }

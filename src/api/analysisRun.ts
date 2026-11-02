@@ -181,6 +181,7 @@ export async function harvestAnalysis(
   caseId: string,
   threadId: string,
   since = 0,
+  onArtifacts?: (files: ArtifactNode[]) => void,
 ): Promise<AnalysisOutcome | null> {
   let files: ArtifactNode[]
   try {
@@ -188,6 +189,7 @@ export async function harvestAnalysis(
   } catch {
     return null
   }
+  onArtifacts?.(files)
   if (!files.length) return null
 
   const fresh = (node: ArtifactNode): boolean =>

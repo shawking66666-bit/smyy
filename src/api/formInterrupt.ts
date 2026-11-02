@@ -1,5 +1,5 @@
 /** Pending HITL forms: register on interrupt, rehydrate after refreshing the sandbox. */
-import { http } from '@/api/http'
+import { ApiError, getAccessToken, http } from '@/api/http'
 import type { AguiInterrupt } from '@/types/agui'
 
 const base = (agentId: string, sessionId: string) =>
@@ -79,6 +79,9 @@ interface LiveInterrupt {
 const liveBase = (agentId: string, sessionId: string) =>
   `/api/agents/${encodeURIComponent(agentId)}/sessions/${encodeURIComponent(sessionId)}/interrupts`
 
+const LIVE_NOT_FOUND_COOLDOWN_MS = 60_000
+const liveFailures = new Map<string, { error: ApiError; retryAt: number }>()
+
 /**
  * 线程上**框架认账**的全部未决中断 id（权威快照）。
  *
@@ -90,15 +93,48 @@ const liveBase = (agentId: string, sessionId: string) =>
  *
  * 本接口直接把框架 `pendingInterruptsByThread` 按会话暴露出来（只读、带归属校验），
  * 是「发送前对账 + cancel 解锁」的**正确枚举源**。后端 2026-10-12 新增，
- * 老后端会 404 —— 调用方需与 `/form-interrupts` 取并集并各自兜错。
+ * 缺路由的明确响应在本页内记住；其他 404 仅冷却同凭据、同会话 60 秒。
+ * 缓存期仍抛原错误，让调用方回落登记表并保留 degraded，不冒充空快照。
  */
 export async function listLiveInterruptIds(agentId: string, sessionId: string): Promise<string[]> {
-  const items = await http.get<LiveInterrupt[]>(liveBase(agentId, sessionId))
+  const path = liveBase(agentId, sessionId)
+  const key = `${getAccessToken('agent')}\n${path}`
+  const failure = liveFailures.get(key)
+  if (failure && Date.now() < failure.retryAt) throw failure.error
+
+  let items: LiveInterrupt[]
+  try {
+    const response = await http.get<unknown>(path)
+    items = parseLiveInterrupts(response)
+    liveFailures.delete(key)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      liveFailures.set(key, { error, retryAt: missingLiveEndpoint(error.message, path)
+        ? Infinity : Date.now() + LIVE_NOT_FOUND_COOLDOWN_MS })
+    }
+    throw error
+  }
   return [
     ...new Set(
-      (items || [])
+      items
         .map((it) => (it.interruptId || it.id || '').trim())
         .filter(Boolean),
     ),
   ]
+}
+
+function missingLiveEndpoint(message: string, path: string): boolean {
+  return message === `接口不存在: ${path}`
+    || message === `No static resource ${path.slice(1)}.`
+    || message === `No endpoint GET ${path}.`
+}
+
+function parseLiveInterrupts(response: unknown): LiveInterrupt[] {
+  if (!Array.isArray(response) || response.some((item) =>
+    !item || typeof item !== 'object'
+    || ['interruptId', 'id'].some((field) => item[field] != null && typeof item[field] !== 'string')
+    || !['interruptId', 'id'].some((field) => typeof item[field] === 'string' && item[field].trim()))) {
+    throw new Error('未决中断快照响应格式不正确')
+  }
+  return response
 }
