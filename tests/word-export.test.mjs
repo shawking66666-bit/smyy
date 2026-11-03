@@ -1,0 +1,91 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+const { build } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
+const JSZip = require('jszip')
+const root = path.resolve(import.meta.dirname, '..')
+const bundle = await build({
+  stdin: { contents: `export * from './src/utils/analysis/wordDocument'; export * from './src/utils/analysis/docExport'`, resolveDir: root, loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'browser', write: false,
+  define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"test"' },
+  plugins: [{ name: 'alias', setup(api) { api.onResolve({ filter: /^@\// }, ({ path: p }) => {
+    const file = path.join(root, 'src', p.slice(2))
+    return { path: [file + '.ts', path.join(file, 'index.ts')].find(fs.existsSync) }
+  }) } }],
+})
+const M = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'))
+const unzip = async blob => JSZip.loadAsync(await blob.arrayBuffer())
+const xmlOf = async blob => (await unzip(blob)).file('word/document.xml').async('string')
+const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ1sAAAAASUVORK5CYII=', 'base64'))
+
+test('显式数学转换为原生分数/上下标/矩阵，代码及金额不被猜测转换', async () => {
+  const xml = await xmlOf(await M.markdownToDocx(String.raw`# 模型
+
+行内 $x_i^2$ 与金额 $100
+
+$$
+\frac{a}{b}+\sqrt{x}\tag{1}
+$$
+
+$$\begin{pmatrix}a&b\\c&d\end{pmatrix}$$
+
+` + '\n```python\nprice = "$100"\n# 原始代码\n```'))
+  assert.match(xml, /<m:f>/)
+  assert.match(xml, /<m:sSubSup>/)
+  assert.match(xml, /<m:rad>/)
+  assert.match(xml, /<m:m>/)
+  assert.match(xml, /<m:d>/)
+  assert.match(xml, /<m:grow m:val="1"/)
+  assert.match(xml, /\(1\)/)
+  assert.match(xml, /金额 \$100/)
+  assert.match(xml, /price = &quot;\$100&quot;/)
+  assert.match(xml, /# 原始代码/)
+  assert.doesNotMatch(xml, /\\frac|\\sqrt/)
+})
+
+test('原生编号、嵌套缩进、重复表头、单元格内公式和论文分页', async () => {
+  const doc = await unzip(await M.markdownToDocx('# 题目\n\n## 摘要\n\n摘要\n\n关键词：模型\n\n## 一、问题重述\n\n3. 第一\n   - 子项\n4. 第二\n\n| 符号 | 值 |\n| --- | --- |\n| $x_i$ | 2 |', { kind: 'paper' }))
+  const xml = await doc.file('word/document.xml').async('string')
+  const numbering = await doc.file('word/numbering.xml').async('string')
+  assert.equal((xml.match(/<w:pageBreakBefore\/>/g) ?? []).length, 1)
+  assert.match(xml, /<w:tblHeader\/>/)
+  assert.match(xml, /<m:sSub>/)
+  assert.equal((xml.match(/<w:numPr>/g) ?? []).length, 3)
+  assert.match(numbering, /w:start w:val="3"/)
+  assert.match(numbering, /w:left="840"/)
+  assert.match(xml, /w:pgSz w:w="11906" w:h="16838"/)
+  assert.doesNotMatch(await xmlOf(await M.markdownToDocx('## 摘要\n\n文\n\n## 分析')), /<w:pageBreakBefore/)
+})
+
+test('图片按真字节内嵌并去重，重复绘图 ID 唯一，图片描述正确转义', async () => {
+  let calls = 0
+  const doc = await unzip(await M.markdownToDocx('![图 & 一](figures/a.png)\n\n![重复](figures/a.png)', { resolveImage: async s => { calls++; assert.equal(s, 'figures/a.png'); return png } }))
+  assert.equal(calls, 1)
+  assert.deepEqual(await doc.file('word/media/image1.png').async('uint8array'), png)
+  const xml = await doc.file('word/document.xml').async('string')
+  assert.equal((xml.match(/<w:drawing>/g) ?? []).length, 2)
+  assert.match(xml, /descr="图 &amp; 一"/)
+  assert.match(xml, /wp:docPr id="1"/)
+  assert.match(xml, /wp:docPr id="2"/)
+  assert.match(await doc.file('word/_rels/document.xml.rels').async('string'), /Target="media\/image1.png"/)
+})
+
+test('图片失败、格式不支持及未知公式明确失败', async () => {
+  await assert.rejects(M.markdownToDocx('![缺图](missing.png)'), /missing.png/)
+  await assert.rejects(M.markdownToDocx('![缺图](missing.png)', { resolveImage: async () => { throw new Error('HTTP 404') } }), /missing.png.*404/)
+  await assert.rejects(M.markdownToDocx('![SVG](a.svg)', { resolveImage: async () => new TextEncoder().encode('<svg/>') }), /PNG\/JPEG/)
+  await assert.rejects(M.markdownToDocx('$$\\notARealCommand{x}$$'), /公式转换失败/)
+  await assert.rejects(M.markdownToDocx('$$\na=b'), /缺少/)
+})
+
+test('同来源图片路径保留子会话、中文文件名和合法上级目录', () => {
+  const source = 'sub-abc/artifacts/case/paper/paper_v1.0.md'
+  assert.equal(M.imageArtifactPath(source, 'figures/%E5%9B%BE1.png'), 'sub-abc/artifacts/case/paper/figures/图1.png')
+  assert.equal(M.imageArtifactPath(source, '../results/a.png'), 'sub-abc/artifacts/case/results/a.png')
+  assert.equal(M.imageArtifactPath(source, 'artifacts/case/paper/figures/a.png'), 'sub-abc/artifacts/case/paper/figures/a.png')
+  assert.throws(() => M.imageArtifactPath(source, '../../../../../other.png'), /越出/)
+  assert.throws(() => M.imageArtifactPath(source, 'https://example.com/a.png'), /当前会话/)
+})

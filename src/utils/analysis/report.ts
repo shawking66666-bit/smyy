@@ -18,7 +18,7 @@
 import { fetchArtifactTree } from '@/api/artifact'
 import { AGENT_ID } from '@/config'
 import { artifactPreview, sessionThreadFor } from '@/utils/analysis/artifact'
-import { flattenFiles, type ArtifactFile } from '@/utils/analysis/artifact/render'
+import { flattenFiles, labelOf, type ArtifactFile } from '@/utils/analysis/artifact/render'
 import { saveBlob, type ExportedDoc } from '@/api/exportDoc'
 import { exportDocLocal } from '@/utils/analysis/docExport'
 import { documentRoleOf, documentVersion } from './artifact/document'
@@ -84,7 +84,7 @@ function scoreOf(f: ArtifactFile): number {
 
 /** 按当前类别挑主稿，缺少该类稿件就返回 null。 */
 export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'analysis'): ArtifactFile | null {
-  const md = files.filter((f) => /\.md$/i.test(artifactFileName(f)) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
+  const md = files.filter((f) => /\.(md|txt|rst|docx?)$/i.test(artifactFileName(f)) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
     && documentRoleOf(f) === kind && !/(?:^|\/)q\d{1,2}(?:[._\-/]|$)/i.test(f.path.replace(/\\/g, '/')))
   if (!md.length) return null
   return md.reduce((best, f) => {
@@ -93,7 +93,9 @@ export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'anal
       : scoreOf(f) - scoreOf(best)
     if (d > 0) return f
     // 同分取更新的一份：重跑过的产物比旧的更可信
-    return d === 0 && f.updatedAt > best.updatedAt ? f : best
+    if (d !== 0) return best
+    if (f.updatedAt !== best.updatedAt) return f.updatedAt > best.updatedAt ? f : best
+    return /\.docx?$/i.test(f.path) && !/\.docx?$/i.test(best.path) ? f : best
   })
 }
 
@@ -108,6 +110,7 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
   const box = el ?? mounted
   if (!box) return Promise.resolve()
   const v = viewOf(box, caseId)
+  if (v.stage === 'finding' || v.stage === 'exporting') return Promise.resolve()
   if (kind) v.kind = kind
   v.source = null
   v.doc = null
@@ -132,8 +135,8 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
         v.stage = 'error'
         v.source = null
         v.doc = null
-        v.missing = '这个会话的产物里还没有 Markdown ' + (v.kind === 'paper' ? '论文主稿' : '全局分析稿') + '。'
-          + '过会儿点「重新生成」再看；已经写好的文件都在下面那张「智能体产物」卡里。'
+        v.missing = '这个会话的产物里还没有可导出的' + (v.kind === 'paper' ? '论文文本主稿' : '全局分析文本稿') + '。'
+          + '过会儿点「刷新文件」再看；已生成的文件也可在任务产物列表查看。'
         paint(box, v)
         return
       }
@@ -142,7 +145,7 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
       paint(box, v)
       /* 不叫服务端导出：脚手架没有该路由（私有扩展在云端不存在），
          直接在浏览器里按原稿生成 docx（见 utils/analysis/docxWriter.ts）。 */
-      return exportDocLocal(AGENT_ID, threadId, src.path)
+      return exportDocLocal(AGENT_ID, threadId, src.path, v.kind)
         .then((doc) => {
           v.doc = doc
           v.stage = 'ready'
@@ -201,8 +204,8 @@ function cardHTML(v: View): string {
   const head =
     '<div class="rep-head"><span class="rep-title">' + (v.kind === 'paper' ? '论文稿' : '分析报告') + '</span>' +
     '<em class="rep-badge">Word</em>' +
-    '<button type="button" class="rep-btn ghost" data-report="refresh">' +
-    (v.stage === 'exporting' || v.stage === 'finding' ? '处理中…' : '重新生成') +
+    '<button type="button" class="rep-btn ghost" data-report="refresh"' + (busy ? ' disabled' : '') + '>' +
+    (v.stage === 'exporting' || v.stage === 'finding' ? '处理中…' : '刷新文件') +
     '</button></div>' +
     '<div class="rep-acts" role="group" aria-label="导出来源">' +
     (['analysis', 'paper'] as const).map((kind) => '<button type="button" class="rep-btn' + (v.kind === kind ? ' main' : '') +
@@ -220,15 +223,15 @@ function cardHTML(v: View): string {
     body =
       '<div class="rep-file"><span class="rep-ico">DOCX</span>' +
       '<span class="rep-meta"><b>' + esc(v.doc.fileName) + '</b>' +
-      '<em>' + esc(fmtSize(v.doc.size)) + ' · 源：' + esc(v.doc.storedPath || (v.source?.name ?? '')) + '</em>' +
+      '<em>' + esc(fmtSize(v.doc.size)) + ' · ' + esc(v.source ? labelOf(v.source) : '') + '</em>' +
       '</span></div>' +
       '<div class="rep-acts">' +
       '<button type="button" class="rep-btn main" data-report="download">下载 Word</button>' +
-      '<button type="button" class="rep-btn" data-report="preview">预览原稿</button>' +
+      '<button type="button" class="rep-btn" data-report="preview">' + (v.doc.local === false ? '文件说明' : '预览原稿') + '</button>' +
       '</div>' +
       '<div class="rep-note small">' +
-      '这份 Word 由浏览器按原稿现场生成（标准 .docx，可直接编辑），没有落到会话目录；' +
-      '原稿仍按 Markdown 保存在产物区，随时可再导出。</div>'
+      (v.doc.local === false ? '下载会话中已有的 Word 文件，保留原始格式。' : '根据当前原稿生成可编辑 Word，原稿保留。') +
+      '论文提交前请在 Word 或 WPS 检查摘要分页、公式和图表。</div>'
   } else if (v.missing) {
     body = '<div class="rep-note warn">' + esc(v.missing) + '</div>'
   } else {
@@ -279,4 +282,7 @@ const REPORT_CSS = `
 .rep-note{margin:6px 0 2px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .rep-note.small{margin-top:8px;font-size:11.5px;color:#8fa5a9;border-style:solid;background:#fbfdfd}
 .rep-note.warn{border-color:#e7d9bf;background:#fdfaf3;color:#8a6313}
+.rep-file,.rep-note{animation:rep-content-in .18s ease both}
+@keyframes rep-content-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.rep-file,.rep-note{animation:none}.rep-btn{transition:none}}
 `

@@ -12,13 +12,16 @@ import { railArtView } from './rail'
 import { qi } from './state'
 
 /* 产物抽屉的「下载」按钮（2026-10-23）：预览任何一个真实文件都能落地到本地。
-   懒建 —— 抽屉头部来自原型 HTML，不往里加节点；报告卡那种没有文件路径的预览不显示。 */
+   懒建 —— 抽屉头部来自原型 HTML，不往里加节点；报告卡与产物列表均使用真实文件路径。 */
 export var ART_VIEW_PATH='';
 
 /* 落盘文件名：产物短名（问题一分析.md）。
    为什么不用原文件名：全局稿与逐问稿都叫 analysis_v1.0.md，光看文件名分不出哪份是哪份 ——
    下载下来两份同名文件，用户回看时必然张冠李戴。 */
 export var ART_VIEW_NAME='';
+export var ART_VIEW_CASE='';
+var ART_VIEW_DISPOSE=null;
+function artifactDownloadLabel(){ return /\.(md|txt|rst|docx?)$/i.test(ART_VIEW_PATH)?'下载 Word':'下载文件'; }
 
 export function artDlBtn(create){
   var dh:any=document.querySelector('#drawer .dh'); if(!dh) return null;
@@ -41,35 +44,44 @@ export function artDlBtn(create){
   return b;
 }
 
-/** 抽屉里正在预览的那个文件 → 走 /download 取字节下载（文本 / xlsx / 图片同一套） */
-export function downloadArtifactView(){
-  var p=ART_VIEW_PATH;
+/** 下载当前预览文件，保留所属题目；文本按统一流程导出 Word */
+export async function downloadArtifactView(){
+  var p=ART_VIEW_PATH, caseId=ART_VIEW_CASE, name=ART_VIEW_NAME;
   if(!p){ toast('这个预览没有对应的文件，不能下载',IC_WARN); return; }
   var H=getAnalysisHooks();
   if(!H||!H.artifactDownload){ toast('当前没有可下载的产物通道',IC_WARN); return; }
-  var b:any=artDlBtn(false);
-  if(b){ b.disabled=true; b.textContent='下载中'; }
-  H.artifactDownload(p,null,'',ART_VIEW_NAME).then(function(err){
-    if(b){ b.disabled=false; b.textContent='下载'; }
-    if(err) toast('下载失败：'+err,IC_WARN);
-  }).catch(function(e){
-    if(b){ b.disabled=false; b.textContent='下载'; }
-    toast('下载失败：'+((e&&e.message)?e.message:e),IC_WARN);
-  });
+  var b=artDlBtn(false);
+  if(b&&b.disabled) return;
+  if(b){ b.disabled=true; b.textContent='准备下载…'; b.setAttribute('aria-busy','true'); }
+  try {
+    var error=await H.artifactDownload(p,null,caseId,name);
+    if(error) toast('下载失败：'+error,IC_WARN);
+    else toast('已开始下载');
+  } catch(error){ toast('下载失败：'+(error.message||String(error)),IC_WARN); }
+  finally {
+    if(b&&ART_VIEW_PATH===p&&ART_VIEW_CASE===caseId){
+      b.disabled=false; b.textContent=artifactDownloadLabel(); b.removeAttribute('aria-busy');
+    }
+  }
 }
 
-export function openArtifactView(title,sub,html,path,name){
+export function openArtifactView(title,sub,html,path,name,caseId,dispose){
+  if(ART_VIEW_DISPOSE) ART_VIEW_DISPOSE();
+  ART_VIEW_DISPOSE=dispose||null;
   state.drawerOpen=true; state.drawerType='artifact';
   railArtView(true);   /* ~接入改动：右栏切到产物预览态 */
   var d=$('drawer'); if(!d) return;
   d.classList.add('on'); d.classList.remove('wide');
-  var t=$('d-title2'); if(t) t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(sub||'')+'</span>';
+  var t=$('d-title2'); if(t){
+    var mode=/\.(md|txt|rst)$/i.test(path||'')?'原稿预览 · 可下载 Word':/\.docx?$/i.test(path||'')?'Word 文件 · 下载后查看':'文件预览';
+    t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(mode)+'</span>'; t.title=sub||'';
+  }
   var b=$('drawer-body'); if(b) b.innerHTML=html||'';
   var c=$('btn-drawer-close'); if(c) c.style.display='';
-  /* 只有带真实文件路径的预览才给下载（报告卡预览的是拼出来的 Markdown，不给） */
-  ART_VIEW_PATH=path||''; ART_VIEW_NAME=name||'';
+  /* 只有带真实文件路径的预览才提供下载 */
+  ART_VIEW_PATH=path||''; ART_VIEW_NAME=name||''; ART_VIEW_CASE=caseId||'';
   var dl:any=artDlBtn(true);
-  if(dl){ dl.disabled=false; dl.textContent='下载'; dl.style.display=ART_VIEW_PATH?'':'none'; }
+  if(dl){ dl.disabled=false; dl.textContent=artifactDownloadLabel(); dl.removeAttribute('aria-busy'); dl.style.display=ART_VIEW_PATH?'':'none'; }
 }
 
 export function openArt(type,key){
@@ -99,7 +111,8 @@ export function openDrawer(type,title,sub){
   railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */
   state.drawerOpen=true; state.drawerType=type;
   /* 内置档位抽屉（代码 / 论文 / 演示）没有单一文件可下载 —— 别让上一份产物的按钮留着 */
-  ART_VIEW_PATH=''; ART_VIEW_NAME='';
+  ART_VIEW_PATH=''; ART_VIEW_NAME=''; ART_VIEW_CASE='';
+  if(ART_VIEW_DISPOSE) ART_VIEW_DISPOSE(); ART_VIEW_DISPOSE=null;
   var dl0:any=artDlBtn(false); if(dl0) dl0.style.display='none';
   var d=$('drawer');
   d.classList.add('on');
@@ -117,7 +130,8 @@ export function closeDrawer(silent){
   railArtView(false);   /* ~接入改动：右栏回到产物清单 */
   $('btn-drawer-close').style.display='none';
   /* 关掉抽屉就把下载目标摘掉 —— 下次 openDrawer('code') 之类不该带着上一份文件的下载 */
-  ART_VIEW_PATH=''; ART_VIEW_NAME='';
+  ART_VIEW_PATH=''; ART_VIEW_NAME=''; ART_VIEW_CASE='';
+  if(ART_VIEW_DISPOSE) ART_VIEW_DISPOSE(); ART_VIEW_DISPOSE=null;
   var dl:any=artDlBtn(false); if(dl) dl.style.display='none';
   var cards=document.querySelectorAll('.acard');
   for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');

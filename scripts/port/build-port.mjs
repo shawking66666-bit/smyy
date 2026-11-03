@@ -35,6 +35,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { updateShellStartup } from './shell-startup.mjs'
 import { updateMineLibrary } from './mine-library.mjs'
+import { generateArtifactWorkbench } from './artifact-workbench.mjs'
 
 const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
 /* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
@@ -76,6 +77,12 @@ function applySiteNav(source) {
       .replace(/\n\/\*\* 任务列表变了（新增 \/ 移除）就顺带对账顶栏入口 \*\/\nwatch\(workTasks, \(\) => \{\n  refreshNav\(\)\n\}\)\n/g, '\n')
       .replace(/^  refreshNav\(\)\n/gm, '')
   )
+}
+
+/* 本轮前的既定入口：只重生成产物工作台，不跑其余端口逻辑 */
+if (process.argv.includes('--artifact-workbench-only')) {
+  generateArtifactWorkbench(ROOT)
+  process.exit(0)
 }
 
 // 旧全量生成器与现有外壳存在历史差异，导航修改只重生成下列代码片段。

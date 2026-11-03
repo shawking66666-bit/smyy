@@ -1,0 +1,18 @@
+Word export dependencies
+
+Temml 0.14.0
+Source: https://github.com/ronkok/Temml
+Package: https://www.npmjs.com/package/temml/v/0.14.0
+License: MIT (temml-LICENSE.txt)
+
+mathml2omml 0.5.0
+Source: https://github.com/fiduswriter/mathml2omml
+Package: https://www.npmjs.com/package/mathml2omml/v/0.5.0
+License: LGPL-3.0-or-later (mathml2omml-LICENSE.txt)
+The package is used without modifying its source. Word delimiter adaptation is
+implemented separately in src/utils/analysis/wordDocument.ts.
+
+@xmldom/xmldom 0.9.12
+Source: https://github.com/xmldom/xmldom
+Package: https://www.npmjs.com/package/@xmldom/xmldom/v/0.9.12
+License: MIT (xmldom-LICENSE.txt)

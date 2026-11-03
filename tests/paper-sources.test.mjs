@@ -88,10 +88,11 @@ test('P06：同一分析的多格式、子会话共存，辅助文件仍过滤�
   assert.equal(actual.path, conflicting.path)
 })
 
-test('P06：子会话展示名不影响选稿，二进制稿不进入 Markdown 重导出', () => {
+test('子会话展示名不影响选稿，报告卡支持已有 Word 主稿，PDF 不作为 Word 主稿', () => {
   const child = { ...paper, name: paper.name + ' · abcdef01', path: 'sub-abcdef01/' + paper.path }
-  assert.equal(M.pickReportSource([child, file('paper_v9.0.docx'), file('paper_v9.0.pdf')], 'paper')?.path, child.path)
-  assert.equal(M.pickReportSource([file('paper_v9.0.docx'), file('paper_v9.0.pdf')], 'paper'), null)
+  assert.equal(M.pickReportSource([child, file('paper_v9.0.docx'), file('paper_v9.0.pdf')], 'paper')?.path, file('paper_v9.0.docx').path)
+  assert.equal(M.pickReportSource([file('paper_v9.0.docx')], 'paper')?.path, file('paper_v9.0.docx').path)
+  assert.equal(M.pickReportSource([file('paper_v9.0.pdf')], 'paper'), null)
   const childAnalysis = { ...analysis, name: analysis.name + ' · abcdef01', path: 'sub-abcdef01/' + analysis.path }
   assert.equal(M.pickReportSource([childAnalysis])?.path, childAnalysis.path)
 })
@@ -172,7 +173,7 @@ test('P02：切换报告类别后预览与真实 DOCX 字节使用同一主稿�
     await M.reportRefresh(box, 'case', 'analysis')
     assert.equal(M.reportViews.get(box).doc, null)
     assert.equal(await M.reportPreview(box, 'case'), null)
-    assert.match(box.innerHTML, /还没有 Markdown 全局分析稿/)
+    assert.match(box.innerHTML, /还没有可导出的全局分析文本稿/)
     assert.ok(reads.every(url => !url.pathname.includes('/export')))
   } finally {
     M.reportMount(null)
@@ -190,7 +191,7 @@ test('P06：实际预览与二进制下载保留完整子会话路径和字节',
   M.setTaskThread(task.id, 'binary-session')
   const originalDocument = globalThis.document, originalTimeout = globalThis.setTimeout
   const clicks = []
-  globalThis.document = { body: { appendChild() {} }, createElement: () => ({ click() { clicks.push({ href: this.href, name: this.download }) }, remove() {} }) }
+  globalThis.document = { getElementById() { return null }, head: { appendChild() {} }, body: { appendChild() {} }, createElement: () => ({ click() { clicks.push({ href: this.href, name: this.download }) }, remove() {} }) }
   globalThis.setTimeout = (callback, ms, ...args) => {
     const timer = originalTimeout(callback, ms, ...args)
     if (ms === 60_000) timer.unref()
@@ -220,4 +221,80 @@ test('P06：实际预览与二进制下载保留完整子会话路径和字节',
     M.removeTask(task.id)
     binaries.clear()
   }
+})
+
+test('阅读稿下载复用 Word 导出和来源图片；缺图失败不触发下载', async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'word-test', exp: 4000000000 })).toString('base64url')}.signature`
+  localStorage.setItem('access_token', token)
+  localStorage.setItem('agent_access_token', token)
+  M.refreshTaskScope()
+  const task = M.beginTask({ title: 'Word 产物下载', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'word-case')
+  M.setTaskThread(task.id, 'word-session')
+  const originalDocument = globalThis.document
+  const clicks = []
+  globalThis.document = { getElementById() { return null }, head: { appendChild() {} }, body: { appendChild() {} }, createElement: () => ({ style: {}, click() { clicks.push({ href: this.href, name: this.download }) }, remove() {} }) }
+  try {
+    const source = 'sub-child/artifacts/case/paper/paper_v1.0.md'
+    const image = 'sub-child/artifacts/case/paper/figures/a.png'
+    const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ1sAAAAASUVORK5CYII=', 'base64'))
+    bodies[source] = '# 论文\n\n$$\\frac{a}{b}$$\n\n![实际图片](figures/a.png)'
+    binaries.set(image, png)
+    reads = []
+    assert.equal(await M.artifactDownload(source, null, 'word-case', '论文 v1.0 · child.md'), '')
+    assert.equal(clicks[0].name, '论文 v1.0 · child.docx')
+    const zip = await JSZip.loadAsync(await (await fetchBlob(clicks[0].href)).arrayBuffer())
+    assert.match(await zip.file('word/document.xml').async('string'), /<m:f>/)
+    assert.deepEqual(await zip.file('word/media/image1.png').async('uint8array'), png)
+    assert.ok(reads.some(u => u.searchParams.get('path') === image))
+    URL.revokeObjectURL(clicks[0].href)
+    binaries.delete(image)
+    assert.match(await M.artifactDownload(source, null, 'word-case'), /图片.*导出失败/)
+    assert.equal(clicks.length, 1)
+  } finally {
+    globalThis.document = originalDocument
+    M.removeTask(task.id)
+    binaries.clear()
+  }
+})
+
+test('报告卡直接下载已有 Word 原字节，不调用文本转换；无稿件时不跨类别', async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'native-word-test', exp: 4000000000 })).toString('base64url')}.signature`
+  localStorage.setItem('access_token', token); localStorage.setItem('agent_access_token', token); M.refreshTaskScope()
+  const task = M.beginTask({ title: '已有 Word', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'native-word'); M.setTaskThread(task.id, 'native-session')
+  const box = { innerHTML: '' }, native = file('paper_v2.0.docx')
+  const bytes = new Uint8Array(await (await M.markdownToDocx('# 原生 Word 来源')).arrayBuffer())
+  tree = [native]; binaries.set(native.path, bytes); reads = []
+  try {
+    M.reportMount(box, 'native-word')
+    await M.reportRefresh(box, 'native-word', 'paper')
+    const view = M.reportViews.get(box)
+    assert.equal(view.stage, 'ready'); assert.equal(view.doc.local, false)
+    assert.deepEqual(new Uint8Array(await view.doc.blob.arrayBuffer()), bytes)
+    assert.ok(!reads.some(url => url.pathname.endsWith('/content')))
+    assert.match(box.innerHTML, /已有的 Word/)
+    await M.reportRefresh(box, 'native-word', 'analysis')
+    assert.equal(M.reportViews.get(box).source, null)
+  } finally { M.reportMount(null); M.removeTask(task.id); binaries.clear() }
+})
+
+test('Markdown 预览排版、数学、图片来源和释放；原文 HTML 与代码不执行', async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'preview-test', exp: 4000000000 })).toString('base64url')}.signature`
+  localStorage.setItem('access_token', token); localStorage.setItem('agent_access_token', token); M.refreshTaskScope()
+  const task = M.beginTask({ title: '排版预览', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'preview-case'); M.setTaskThread(task.id, 'preview-session')
+  const source = 'sub-child/artifacts/case/paper/paper.md', image = 'sub-child/artifacts/case/paper/figures/a.png'
+  binaries.set(image, new Uint8Array([1, 2, 3]))
+  bodies[source] = '# 论文标题\n\n| 指标 | 值 |\n| --- | --- |\n| $x_i$ | 2 |\n\n$$\\frac{a}{b}\\tag{1}$$\n\n![图](figures/a.png)\n\n<script>alert(1)</script>\n\n```js\n<script>danger()</script>\n```'
+  try {
+    const preview = await M.artifactPreview(source, null, 'preview-case')
+    assert.equal(preview.caseId, 'preview-case'); assert.equal(preview.path, source)
+    assert.match(preview.html, /<h1>论文标题<\/h1>/); assert.match(preview.html, /<table>/)
+    assert.match(preview.html, /<math/); assert.match(preview.html, /<mfrac>/); assert.match(preview.html, /\(1\)/)
+    assert.doesNotMatch(preview.html, /<script>/); assert.match(preview.html, /&lt;script&gt;/)
+    const url = /src="(blob:[^"]+)"/.exec(preview.html)[1]
+    assert.deepEqual(new Uint8Array(await (await fetchBlob(url)).arrayBuffer()), new Uint8Array([1, 2, 3]))
+    preview.dispose(); await assert.rejects(fetchBlob(url))
+  } finally { M.removeTask(task.id); binaries.clear() }
 })

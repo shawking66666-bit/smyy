@@ -257,7 +257,7 @@ export interface PrototypeAnalysisHooks {
     path: string,
     el?: HTMLElement | null,
     caseId?: string,
-  ) => Promise<{ title: string; sub: string; html: string; path?: string } | null>
+  ) => Promise<{ title: string; sub: string; html: string; path?: string; caseId?: string; dispose?: () => void } | null>
   /**
    * 下载一个产物到本地（走 /download 真字节，二进制与文本一视同仁）。
    * `fileName` 是落盘名（产物短名 + 原扩展名）；不传才用原文件名。
@@ -288,7 +288,7 @@ export interface PrototypeAnalysisHooks {
   reportPreview: (
     el?: HTMLElement | null,
     caseId?: string,
-  ) => Promise<{ title: string; sub: string; html: string } | null>
+  ) => Promise<{ title: string; sub: string; html: string; path?: string; caseId?: string; dispose?: () => void } | null>
 }
 
 let analysisHooks: PrototypeAnalysisHooks | null = null

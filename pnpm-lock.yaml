@@ -29,6 +29,9 @@ importers:
       '@element-plus/icons-vue':
         specifier: ^2.3.1
         version: 2.3.2(vue@3.5.43(typescript@5.5.2))
+      '@xmldom/xmldom':
+        specifier: 0.9.12
+        version: 0.9.12
       codemirror:
         specifier: ^6.0.2
         version: 6.0.2
@@ -50,9 +53,15 @@ importers:
       markdown-it:
         specifier: ^14.3.1
         version: 14.3.2
+      mathml2omml:
+        specifier: 0.5.0
+        version: 0.5.0
       pinia:
         specifier: ^2.2.0
         version: 2.3.1(typescript@5.5.2)(vue@3.5.43(typescript@5.5.2))
+      temml:
+        specifier: 0.14.0
+        version: 0.14.0
       vue:
         specifier: ^3.4.38
         version: 3.5.43(typescript@5.5.2)
@@ -656,6 +665,10 @@ packages:
     peerDependencies:
       vue: ^3.5.0
 
+  '@xmldom/xmldom@0.9.12':
+    resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
+    engines: {node: '>=14.6'}
+
   alien-signals@1.0.13:
     resolution: {integrity: sha512-OGj9yyTnJEttvzhTUWuscOvtqxq5vrhF7vL9oS0xJ2mK0ItPYP1/y+vCFebfxoEyAz0++1AIwJ5CMr+Fk3nDmg==}
 
@@ -885,6 +898,9 @@ packages:
     resolution: {integrity: sha512-sHHjZ5fJKlgrG4qns2YwVcdNep35h5fERrfkD2YNsb9UFk0UIHarbiTaHKVMlPuWAoiilyK8Fv/jAm11slsY7Q==}
     hasBin: true
 
+  mathml2omml@0.5.0:
+    resolution: {integrity: sha512-4eLs37a+TH+CL/M5XZZrlc75SNRJNPiZzIaeSSvH0UFCRaCdSYRHWvrlA7MUbeQks/z4sVhfg+GlcZhVVUHzqg==}
+
   mdurl@2.1.0:
     resolution: {integrity: sha512-1+HBaOx0zi/dQWht8rNv9MYf9qqpqL/kxI0hXImU6Y547zM6Sni8BQibt7ifgMcYtQg41ao3Ivd6cnSM86inpg==}
 
@@ -998,6 +1014,10 @@ packages:
   svg-pathdata@6.0.3:
     resolution: {integrity: sha512-qsjeeq5YjBZ5eMdFuUa4ZosMLxgr5RZ+F+Y1OrDhuOCEInRMA3x74XdBtggJcj9kOeInz0WE+LgCPDkZFlBYJw==}
     engines: {node: '>=12.0.0'}
+
+  temml@0.14.0:
+    resolution: {integrity: sha512-tz1LW/5IZpThK8c7ZpdTSH/n56eAj+ThirLieErtKxYC3EKCIiB4sKdRUehAgH+fQmvIKqMfP3gqTLBdLpy9zw==}
+    engines: {node: '>=18.13.0'}
 
   text-segmentation@1.0.3:
     resolution: {integrity: sha512-iOiPUo/BGnZ6+54OsWxZidGCsdU8YbE4PSpdPinp7DeMtUJNJBoJ/ouUSTJjHkh1KntHaltHl/gDs2FC4i5+Nw==}
@@ -1568,6 +1588,8 @@ snapshots:
     dependencies:
       vue: 3.5.43(typescript@5.5.2)
 
+  '@xmldom/xmldom@0.9.12': {}
+
   alien-signals@1.0.13: {}
 
   argparse@2.0.1: {}
@@ -1853,6 +1875,8 @@ snapshots:
       punycode.js: 2.3.1
       uc.micro: 2.1.0
 
+  mathml2omml@0.5.0: {}
+
   mdurl@2.1.0: {}
 
   memoize-one@6.0.0: {}
@@ -1984,6 +2008,8 @@ snapshots:
 
   svg-pathdata@6.0.3:
     optional: true
+
+  temml@0.14.0: {}
 
   text-segmentation@1.0.3:
     dependencies:
