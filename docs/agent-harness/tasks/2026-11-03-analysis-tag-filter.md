@@ -1,4 +1,4 @@
-# Task: 修复 analysis 思考标签漏到工作台正文
+# Task: 修复 analysis 与 summary 内部内容漏到工作台正文
 
 ## Status
 
@@ -10,7 +10,7 @@ Bounded
 
 ## Goal
 
-用户在 `#/work` 的闸门续跑气泡看到 `<analysis>` 及英文会话复盘。将明确的 analysis 思考段复用既有 thinking 显示规则。
+用户在 `#/work` 的闸门续跑气泡看到 `<analysis>` 英文会话复盘，随后补充了 `<summary>` 会话上下文摘要截图。两种明确标签复用既有 thinking 显示规则，普通摘要正文保留。
 
 ## In Scope
 
@@ -24,7 +24,7 @@ Bounded
 
 ## Acceptance Criteria
 
-1. analysis 内容不进入正文，闭合后的答案保留，未闭合段不泄露
+1. analysis 与 summary 内容不进入正文，闭合后的答案保留，未闭合段不泄露
 2. 任意切分与逐字显示均不闪出内部分析
 3. 代码引用、用户消息和原始数据保留；thinking 规则不回退
 4. 定向测试、类型检查和差异检查通过；运行全量测试并披露失败
@@ -50,6 +50,9 @@ Bounded
 - `git diff --check`：通过
 - HTTP 读取正在运行的 `:5181/src/utils/analysis/live/filter.ts`：开发服务已提供包含 analysis 识别的新代码；这不等于 Edge 内存中的旧气泡已更新
 - 日志：`outputs/analysis-tag-filter-tests.log`、`outputs/analysis-tag-filter-build.log`
+- summary 补充修复：定向用例 75/75 通过；含截图语句、未闭合摘要、大小写、逐字符与任意切分、连续 analysis/summary、普通摘要、代码引用和用户原文保留
+- summary 补充验证：`npm run build` 与限定文件 `git diff --check` 通过；`:5181` 已提供新 summary 规则
+- summary 全量测试：342 项中 339 通过，仍是上述同三项失败，没有新增失败项；日志为 `outputs/summary-tag-filter-tests.log`、`outputs/summary-tag-filter-all-tests.log`、`outputs/summary-tag-filter-build.log`
 
 ## Decisions
 

@@ -22,6 +22,7 @@ import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { generatePreviewImage } from '@/api/previewImage'
 import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
 import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, sessionHasWork, listSessions } from '@/api/session'
+import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
 import { isSessionBusyError } from '@/api/sessionBusy'
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import type { AguiEvent, AguiInterrupt, AguiMessage } from '@/types/agui'
@@ -1811,7 +1812,7 @@ async function followAdopted(
       agentDone('analysis', '续跑完成，产物已落盘')
       /* 2026-10-20：这一轮在对话里收个尾 —— 早先续跑的结果只落到状态机里，
          页面上那条气泡永远停在「思考中」，用户以为没连上后端（用户原话）。 */
-      liveFinishResume(liveBox, '这一轮做完了。接着说一句 —— 比如「开始下一题的分析」—— 我就接着往下走。')
+      liveFinishResume(liveBox)
       return
     }
     // 续跑也可以只回复文字；没有新分析产物不等于这次对话失败。
@@ -2207,12 +2208,13 @@ function buildAskPrompt(ref: CaseRef, question: string): string {
     '## 这一轮的边界',
     '- 按你自己的判断处理这一句：他在问就回答；他让你继续就继续做（派子智能体、写产物、出论文都行）；',
     '  需要他拍板的事，就按平台规范发闸门（`ui_form_advanced` / `ui_gate`），站点会把表单画在右栏并等他提交。',
-    '  ⚠ **闸门按需发**：能用一句话问清的就别发表单；单次 run 累计别超过 6 张（站点硬限），建议 ≤ 5。',
+    '  **关键选择优先发闸门**：未选定的模型、路线、影响结论的关键约束由你主动发选择表单；普通阅读反馈可用对话。单次 run 累计别超过 6 张（站点硬限），建议 ≤ 5；失败或额度耗尽时说明原因再用文字兜底。',
     '- 他的话**可能就是一条流程指令**（继续 / 重做问题二 / 换成 XX 模型 / 跳过这一问 / 出代码），',
     '  也**可能是想改主意**（不满意、这个不行、再来一遍）—— 这两类都按你 `AGENTS.md` 的 §五 状态机与 §六「重做通道」走一步，',
     '  **不要**当成普通问答答一句就过去；站点侧的前端意图路由已下线，**它不会替你判意图，原话什么样就什么样**。',
     '- 只谈与本题有关的内容。与本题无关的话题一句话带过，把话题拉回本题，**不要展开**。',
     '- 回答简洁：能用短列表就别写长段落。',
+    TURN_HANDOFF_PROMPT,
     `- 本题 case_id：\`${ref.caseId}\`；产物落在 \`artifacts/${ref.caseId}/\`，需要看文件时按你的规范去读。`,
   ].join('\n')
 }

@@ -27,6 +27,7 @@ import {
 } from '@/api/interruptRelease'
 import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
+import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
 import { gateFromInterrupts, gatePayload, gateToolCallId, type GateSpec, type GateValues } from '@/utils/analysis/gate'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
 import type { AguiEvent } from '@/types/agui'
@@ -422,13 +423,15 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest): string {
       : anyUploaded
         ? '- 已上传的附件请直接读取；只有名字没给内容的那些，按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。'
         : '- 附件内容没有提供：按你的规范如实记为未读取／缺件，**不要**用示意数据顶替。',
-    '- 遇到**确实需要用户拍板**的关键决策（题面理解有歧义、模型路线二选一、数据口径要定），用 `ui_form_advanced` 发一张闸门表单当场问清楚 —— 站点会把表单画在对话区／右栏让用户填，填完你接着往下做。**闸门按需发，不是每轮必发**：能用一句话问清的就别发表单，也**别把闸门预算用满**（单 run 累计 ≤ 6 张，建议 ≤ 5）。',
+    '- 遇到需要用户拍板的关键决策（模型/路线选择、影响结论的关键约束或数据口径），优先主动调用 `ui_form_advanced` 发选择闸门，不能只列文字选项等用户提醒。用户已明确选定时不重复发；普通阅读反馈可用对话。表单失败或额度耗尽时说明原因再文字兜底，不虚构表单（单 run 累计 ≤ 6 张，建议 ≤ 5）。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/` 下）',
     ...productLines,
     '',
     '## 关于 case_id',
     `建议用 \`${req.case_id}\`；你按自己的命名规范另起也可以 —— 站点按产物文件名取，不依赖这个值。`,
+    '',
+    TURN_HANDOFF_PROMPT,
     '',
     '## 结构化请求',
     '```json',

@@ -168,7 +168,7 @@ test('模型流中断的错误块带一行「继续任务」小字提示', () =>
   assert.match(el.innerHTML, /继续任务/)
 })
 
-for (const tag of ['thinking', 'analysis']) {
+for (const tag of ['thinking', 'analysis', 'summary']) {
 test(`${tag}：普通文本中的思考进入折叠条，答案单独显示，原始块不改写`, () => {
   const el = new El('mixed-thinking')
   live.liveMount(el)
@@ -180,11 +180,54 @@ test(`${tag}：普通文本中的思考进入折叠条，答案单独显示，�
   assert.doesNotMatch(el.innerHTML, /<details[^>]*\bopen\b/)
   assert.match(el.innerHTML, /class="lv-thought">INTERNAL_PROCESS/)
   assert.match(el.innerHTML, /class="lv-answer"><p>论文已生成<\/p>/)
-  assert.doesNotMatch(el.innerHTML, /&lt;\/?(?:thinking|analysis)&gt;/)
+  assert.doesNotMatch(el.innerHTML, /&lt;\/?(?:thinking|analysis|summary)&gt;/)
   assert.equal(live.liveBlocks(el)[0].raw, raw)
   assert.equal(live.liveBlocks(el)[0].text, raw)
 })
 }
+
+test('等待问题一确认直接显示在正文，收尾提示依据真实进度且不改原文', () => {
+  const el = new El('waiting-q1')
+  live.liveMount(el)
+  const raw = '[进度] 阶段=S1b 完成=[q01完整分析] 进行中=[q01待确认] 剩余=[q02,q03] 下步=请确认问题一分析，或提出修改意见 状态=等待人工'
+  for (const ev of say('wait-q1', raw)) live.liveFeedOn(el, ev)
+  settle(el)
+  live.liveRender(el)
+  assert.match(el.innerHTML, /<strong>等待你确认下一步<\/strong>/)
+  assert.match(el.innerHTML, /请确认问题一分析，或提出修改意见/)
+  assert.doesNotMatch(el.innerHTML, /\[进度\]|右栏/)
+  assert.equal(live.liveBlocks(el)[0].raw, raw)
+
+  const notes = []
+  const msg = { querySelector: selector => selector === '.txt' ? { appendChild: node => notes.push(node) } : null }
+  el.closest = () => msg
+  globalThis.document = { createElement: () => ({}) }
+  try {
+    live.liveFinishResume(el)
+    assert.match(notes[0].textContent, /等待你确认下一步/)
+    assert.match(notes[0].textContent, /请确认问题一分析/)
+    assert.doesNotMatch(notes[0].textContent, /右栏|下一题|整题完成/)
+  } finally { delete globalThis.document }
+})
+
+test('TASK_RESULT 原始协议进入默认折叠过程，正文只显示状态缺口及下一步', () => {
+  const el = new El('task-result')
+  live.liveMount(el)
+  const raw = '【TASK_RESULT】\n```yaml\nstatus: PARTIAL\nartifacts:\n  - sub-abc/artifacts/case/private.json\nmissing_inputs:\n  - path: facts.json\n    impact: 电价缺失，无法计算实际成本\nnext_action: 请确认问题二模型\n```\n正常后续回复'
+  for (const ev of say('report', raw)) live.liveFeedOn(el, ev)
+  settle(el)
+  live.liveRender(el)
+  const answer = el.innerHTML.slice(el.innerHTML.indexOf('<div class="lv-answer">'))
+  assert.match(answer, /部分完成/)
+  assert.match(answer, /电价缺失，无法计算实际成本/)
+  assert.match(answer, /请确认问题二模型/)
+  assert.match(answer, /正常后续回复/)
+  assert.doesNotMatch(answer, /TASK_RESULT|status:|private\.json|artifacts:/)
+  assert.match(el.innerHTML, /<details class="lv-think"/)
+  assert.doesNotMatch(el.innerHTML, /<details[^>]*\bopen\b/)
+  assert.match(el.innerHTML, /private\.json/)
+  assert.equal(live.liveBlocks(el)[0].raw, raw)
+})
 
 test('P05：标准 THINKING_TEXT_MESSAGE 事件进入过程，重放已结束消息不重复', () => {
   const el = new El('legacy-thinking-events')

@@ -162,7 +162,7 @@ export function blockHTML(b: LiveBlock): string {
       if (!view) { view = createAssistantDisplayView(); textViews.set(b, view) }
       // TEXT_MESSAGE_END 可能先于打字机排空到达，排空后才按完整文本定稿。
       const result = view(b.text, b.done && !b.pending && b.text === b.raw)
-      const thought = result.items.filter(item => item.category === 'thinking').map(item => item.text).join('\n')
+      const thought = result.items.filter(item => item.category === 'thinking' || item.category === 'artifact' && item.dropped).map(item => item.text).join('\n')
       const fold = thought.trim() ? procFoldHTML([{ kind: 'thinking', id: b.id, text: thought,
         startedAt: 0, endedAt: b.done ? 1 : 0 }], `text-${b.id}`) : ''
       return fold + (result.display.trim() ? `<div class="lv-answer">${mdToHtml(result.display)}</div>` : '')
