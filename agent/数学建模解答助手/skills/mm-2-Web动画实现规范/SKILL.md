@@ -7,7 +7,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 渲染是**确定性**的：同一份 `scene_map.json` + 同一份 `facts.json` 永远得到同一份 HTML。模型只负责场景内容，渲染由脚本完成——不要在提示词里手写 HTML 顶替这一步。
 
-2026-10-30 本地调整：通用补全器保留作者有效图表与交互，不再删除小问主图并补通用曲线。小问可用分类矩阵、约束流程、分步推导或 html 过程舞台，无强制 chart/slider/pills 组合。微网硬编码整套示例仅用于无作者输入的确定性自测，不覆盖当前已审核场景。包装层将 `templates/teaching_motion.css` 和 `templates/teaching_motion.js` 内联进每份 HTML，原始 teaching_template.html 不改，无 CDN/联网依赖。过程舞台字段和差异化讲解要求见映射 Skill 的 `references/差异化讲解与过程舞台.md`。
+2026-11-03 原型对齐调整：页面结构与视觉语言对齐 `template/原型`——全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块且必须有主视觉；每幕用 `takeaway` 渲染「赛题对应与结论小结」。`templates/teaching_motion.css` 的配色恢复原型青绿/金色令牌，`explain-story` 降级为可选补充。包装层将 `templates/teaching_motion.css` 和 `templates/teaching_motion.js` 内联进每份 HTML，原始 teaching_template.html 不改，无 CDN/联网依赖。过程舞台字段和差异化讲解要求见映射 Skill 的 `references/差异化讲解与过程舞台.md`；版面配方见映射 Skill 的 `references/原型对齐规范.md`。
 
 ## 一、脚本清单（均在 `MM2_SCRIPTS` 下，探测方法见 `mm-0-路径与会话隔离` 第四节）
 
@@ -18,7 +18,15 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 | `probe_inputs.py` | 盘点题目与附件、算事实、渲染页码图（见 `mm-2-分析到场景映射`） | 否 |
 | `render_animation.py` | 清洗 → 结构闸门 → 注入真实数组 → 模板填充 → 写分档 HTML | 否 |
 | `modules/` | 上游模块（`deck_render` / `deck_enricher` / `data_facts` / `doc_parser`） | 否 |
-| `templates/teaching_template.html` | 分档动画模板（`__TITLE__` / `__STEPS_JSON__` 两个占位符） | — |
+| `templates/teaching_template.html` | 分档动画模板（`__TITLE__` / `__STEPS_JSON__` 两个占位符；`scene.takeaway` 自动渲染为「赛题对应与结论小结」卡片） | — |
+
+## 二·五、场景字段与原型组件
+
+- **`scene.takeaway`**：必填对象，`{"syllabus": "本幕对应题面哪一问/哪条交付", "conclusion": "本幕得出的具体判断"}`。模板在该幕所有块之后自动追加 `.card` 收尾卡；`syllabus`/`conclusion` 支持 `$$…$$` 公式。
+- **`scene.lead`**：可用 `\n` 分段，模板会渲染为多个 `<p class="lead">`。
+- **原型组件词汇**（`html` 块内可直接使用）：`.canvasbox` + `.cvtop` + `.legend` 图容器；`.card` + `<table class="tb">` 解释卡；`.grid2/3/4` 分栏；`.kpi` 指标卡；`.quote` 题面引用；`.note` / `.note.w` 结论与警示；`.formula` 等宽公式块；`.interact-hint` 可交互提示条；`.approach-tag` 方法标签；`.ctl` / `.hintbar` 控制条；`.badge` 状态标签。
+- **主视觉判定**：`svgclick`、`chart`、`flow`、`matrix`，或 `html` 中包含 `<svg>` / `<div class="canvasbox">` 的块。只有 `steps`/`pills`/`slider` 的幕不算有主视觉。
+- **视觉令牌**：底 `#f3fafa`、主青 `#12a594`、深青 `#0b6e68`、蓝 `#146c87`、金 `#e0a04a`、墨 `#0b2e36`、描边 `#d9e9e9`；正文 14–15px、图注 12–12.5px。`teaching_motion.css` 已按这套令牌覆盖，不要另起蓝紫配色。
 
 ## 二、渲染
 
@@ -49,7 +57,9 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 闸门会拦这些（比 `references/scene_schema.md` 的契约更严）：
 
 - 首档不是 `全局问题分析`、或只有一档；
-- 某一幕 `blocks` 少于 3 个、缺可视化或小切换；
+- 全局幕数不是 3；问题档幕数不在 2–3 之间；
+- 某一幕 `blocks` 少于 4 个、缺主视觉或小切换；
+- 某一幕没有 `takeaway.syllabus` / `takeaway.conclusion`；
 - `chart` 没有可用数据系列（`spec` 为空或点数 < 2）、`slider` 没有 `id`、`svgclick` 少于两个节点；
 - 出现禁用开场词（题目原文 / 题面原文 / 赛题原文 / 原题全文 / 封面 / 内容概览）。
 
@@ -62,15 +72,15 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 - 依赖：`python-docx`、`openpyxl`、`pymupdf`、`latex2mathml`（`pypdf` 仅在缺 `pymupdf` 时才需要，见 `requirements.txt`）。
 - 补齐依赖：`<RUN> install_deps.py`；只想看缺什么就加 `--check-only`。
 - Python 3.8+；脚本自行把 stdout/stderr 重设为 UTF-8（`reconfigure`），**不依赖宿主 locale**。
-- `execute` 的工作目录是**运行态根**（不是会话目录），所以路径参数一律写全。
+- `execute` 的工作目录是**会话目录**（不是运行态根），所以跨会话路径参数一律写全。
 
 ## 五、与上游项目的同步规则
 
-本目录 modules 与 teaching_template.html 来源于上游项目（实训书动画生成）。teaching_template.html 仍保留原件；本地平台修复仅包含 deck_enricher 的作者图表保留/停止小问凑图、deck_render 的小问交互类型约束放开和 html 过程舞台识别。同步上游时必须保留并回归这几处本地修复，不能整包覆盖后重新引入重复图表。`scripts/*.py` 和 teaching_motion.css/js 是平台维护源。
+本目录 modules 与 teaching_template.html 来源于上游项目（实训书动画生成）。teaching_template.html 仍保留原件；本地平台修复包括：deck_enricher 的作者图表保留/停止小问凑图与每问最多 3 幕、deck_render 的小问交互类型约束放开与原型结构闸门（每问 2–3 幕、每幕 ≥4 块、主视觉、`takeaway`）、teaching_template.html 的 `takeaway` 收尾卡与 `lead` 分段、teaching_motion.css 的原型青绿/金色视觉令牌与无顶栏按钮。同步上游时必须保留并回归这些本地修复，不能整包覆盖后重新引入重复图表或蓝紫配色。`scripts/*.py` 和 teaching_motion.css/js 是平台维护源。
 
 同步上游新版时：
 
-1. 更新 doc_parser.py、data_facts.py 与 teaching_template.html；deck_enricher.py 必须合并上述本地修复，保留 teaching_motion.css/js；
+1. 更新 doc_parser.py、data_facts.py 与 teaching_template.html；合并时必须保留 `takeaway` 卡、`lead` 分段、原型组件 CSS 与 deck_enricher 的 3 幕上限/作者图表保留；保留 teaching_motion.css/js 并用原型令牌覆盖上游配色。
 2. `modules/deck_render.py` 来自上游 `animation_generator.py`，覆盖后**必须重做三处平台适配**（文件头部有注释标明）：
    - `from openai import OpenAI` 改为可选导入（平台内模型由 harness 提供，渲染链路不依赖 openai）；
    - `import config` 改为可选导入（无 `.env` 也能渲染）；

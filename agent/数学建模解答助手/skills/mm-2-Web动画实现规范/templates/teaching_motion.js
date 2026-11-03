@@ -26,15 +26,18 @@
   }
   new MutationObserver(syncScene).observe(stage, {subtree:true, attributes:true, attributeFilter:['class']});
   syncScene();
-  $('#btnReplay').addEventListener('click', () => stories.filter(s => active && active.contains(s.root)).forEach(s => s.reset()));
-  $('#btnAuto').addEventListener('click', event => {
+  const btnReplay = $('#btnReplay');
+  if (btnReplay) btnReplay.addEventListener('click', () => stories.filter(s => active && active.contains(s.root)).forEach(s => s.reset()));
+  const btnAuto = $('#btnAuto');
+  if (btnAuto) btnAuto.addEventListener('click', event => {
     const targets = stories.filter(s => active && active.contains(s.root));
     if (!targets.length) return;
     event.stopImmediatePropagation();
     const playing = targets.some(s => $('.story-play', s.root).getAttribute('aria-pressed') === 'true');
     targets.forEach(s => playing ? s.pause() : s.play());
   }, true);
-  $('#btnFx').addEventListener('click', () => {
+  const btnFx = $('#btnFx');
+  if (btnFx) btnFx.addEventListener('click', () => {
     if (reduced()) { stories.forEach(s => s.pause()); $$('.motion-enter').forEach(el => el.classList.remove('motion-enter')); }
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stories.forEach(s => s.pause()); });
@@ -44,10 +47,11 @@
 
   function syncAutoStatus() {
     const targets = stories.filter(s => s.root.closest('.scene.active'));
-    if (!targets.length) return;
+    const btn = $('#btnAuto');
+    if (!targets.length || !btn) return;
     const playing = targets.some(s => $('.story-play', s.root).getAttribute('aria-pressed') === 'true');
-    $('#btnAuto').classList.toggle('on', playing);
-    $('#btnAuto').textContent = playing ? '自动讲解 · 开' : '自动讲解';
+    btn.classList.toggle('on', playing);
+    btn.textContent = playing ? '自动讲解 · 开' : '自动讲解';
   }
 
   function readStory(text) {

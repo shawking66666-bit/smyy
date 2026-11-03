@@ -1,0 +1,49 @@
+{
+  "agent_id": "14ef7e16-06c8-34ff-8845-c19866cb2689",
+  "changes": [
+    {
+      "path": "AGENTS.md",
+      "operation": "update",
+      "before_sha256_lf": "ef9197bf66ab02365e4f5e6f2c7560b56fca72a6f7a8005abf8a8dd089c63a73",
+      "after_sha256_lf": "c2c3c9dcda2b2483f90edb91e8a4ea99297f4b359683306bd0eafe344ca6b759"
+    },
+    {
+      "path": "subagents/论文生成智能体.md",
+      "operation": "update",
+      "before_sha256_lf": "4fda0f26c1b469d106bdfe91c583c920b56c9029cd228a38ab9708375b2e3d52",
+      "after_sha256_lf": "909c158d8f4d68ba49475af7bd801b33a337f09ae1254ef75d63a8fef57f47b0"
+    },
+    {
+      "path": "subagents/质检智能体.md",
+      "operation": "update",
+      "before_sha256_lf": "042bb2f47e0d21a994e2bdc3eb892895e1edfa1e07199307efc2f1e8a7fae909",
+      "after_sha256_lf": "a40dccc0e4d10204f65634ed88a742e647098dc81849a4ea880ae069b267711f"
+    },
+    {
+      "path": "skills/mm-5-CUMCM论文模板/SKILL.md",
+      "operation": "update",
+      "before_sha256_lf": "8d1097f34157c3a9612852b357b3fc56dcfd752d27ed414311ec6961888faa54",
+      "after_sha256_lf": "8efda28a1e0450f00416b30c5c9fbad5acd907f2cc294bdc8f7d0983e78d805d"
+    },
+    {
+      "path": "skills/mm-5-CUMCM论文模板/references/逐问写作与审核.md",
+      "operation": "create",
+      "before_sha256_lf": null,
+      "after_sha256_lf": "862970bedcb7a535e4d4901bba178907e1209fc019dc4bab69335681e878657f"
+    },
+    {
+      "path": "skills/mm-5-CUMCM论文模板/references/结构篇幅与图文编排.md",
+      "operation": "create",
+      "before_sha256_lf": null,
+      "after_sha256_lf": "83f063c5043c05f49b68afd03c9ebd22f497f9a729efb3a863899dc8214c6cbc"
+    },
+    {
+      "path": "skills/mm-5-CUMCM论文模板/references/来源与适用边界.md",
+      "operation": "create",
+      "before_sha256_lf": null,
+      "after_sha256_lf": "09460c48dc6fc80ccfee456c02f8bf62d4e977b408083b437b33faf87a0541b3"
+    }
+  ],
+  "preserves_remote_s2_rule": true,
+  "applied": false
+}

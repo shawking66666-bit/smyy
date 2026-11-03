@@ -517,9 +517,21 @@ def _clean_scene(sc, idx: int) -> Optional[dict]:
     lead = str(sc.get("lead") or "").strip()
     small = str(sc.get("small") or "").strip()
     title = str(sc.get("title") or "").strip()
+    takeaway = sc.get("takeaway")
+    if isinstance(takeaway, dict):
+        takeaway = {
+            "syllabus": str(takeaway.get("syllabus") or "").strip(),
+            "conclusion": str(takeaway.get("conclusion") or "").strip(),
+        }
+        if not takeaway["syllabus"] and not takeaway["conclusion"]:
+            takeaway = None
+    elif isinstance(takeaway, str) and takeaway.strip():
+        takeaway = {"syllabus": "", "conclusion": takeaway.strip()}
+    else:
+        takeaway = None
     if not blocks and not (kicker or h1 or lead):
         return None
-    return {
+    out = {
         "title": title,
         "kicker": kicker,
         "h1": h1,
@@ -527,9 +539,38 @@ def _clean_scene(sc, idx: int) -> Optional[dict]:
         "lead": lead,
         "blocks": blocks,
     }
+    if takeaway:
+        out["takeaway"] = takeaway
+    return out
 
 
-def _validate_reference_structure(parts: List[dict]) -> None:
+def _has_main_visual(blocks: List[dict]) -> bool:
+    for block in blocks:
+        btype = str(block.get("type") or "")
+        if btype in {"svgclick", "chart", "flow", "matrix"}:
+            return True
+        html = str(block.get("html") or "")
+        if "<svg" in html.lower() or 'class="canvasbox"' in html or "class='canvasbox'" in html:
+            return True
+        if btype == "pills":
+            for option in block.get("options") or []:
+                if isinstance(option, dict) and "<svg" in str(option.get("html") or "").lower():
+                    return True
+    return False
+
+
+def _has_takeaway(scene: dict) -> bool:
+    takeaway = scene.get("takeaway")
+    if isinstance(takeaway, str):
+        return bool(takeaway.strip())
+    if isinstance(takeaway, dict):
+        return bool(str(takeaway.get("syllabus") or "").strip()) and bool(
+            str(takeaway.get("conclusion") or "").strip()
+        )
+    return False
+
+
+def _validate_reference_structure(parts: List[dict], strict_layout: bool = True) -> None:
     """Final render gate: enforce reference-level density and interactions."""
     errors: List[str] = []
     if not parts:
@@ -564,8 +605,11 @@ def _validate_reference_structure(parts: List[dict]) -> None:
         if pi == 0:
             if len(scenes) != 3:
                 errors.append(f"{name}: expected 3 scene(s), got {len(scenes)}")
-        elif not (1 <= len(scenes) <= 2):
-            errors.append(f"{name}: expected 1~2 scene(s), got {len(scenes)}")
+        elif strict_layout:
+            if not (2 <= len(scenes) <= 3):
+                errors.append(f"{name}: expected 2~3 scene(s), got {len(scenes)}")
+        elif not (1 <= len(scenes) <= 3):
+            errors.append(f"{name}: expected 1~3 scene(s), got {len(scenes)}")
 
         for si, scene in enumerate(scenes):
             label = f"{name} scene {si + 1}"
@@ -575,10 +619,16 @@ def _validate_reference_structure(parts: List[dict]) -> None:
                 errors.append(f"{label}: missing heading")
             if not str(scene.get("lead") or "").strip():
                 errors.append(f"{label}: missing lead")
-            if len(blocks) < 3:
-                errors.append(f"{label}: fewer than three content blocks")
+            min_blocks = 4 if strict_layout else 3
+            if len(blocks) < min_blocks:
+                errors.append(f"{label}: fewer than {min_blocks} content blocks")
             if not types.intersection(INTERACTIVE_BLOCK_TYPES) and not any('data-story=' in str(b.get('html') or '') for b in blocks):
                 errors.append(f"{label}: no interactive visualization")
+            if strict_layout:
+                if not _has_main_visual(blocks):
+                    errors.append(f"{label}: no main visual (svgclick/chart/flow/matrix or inline SVG)")
+                if not _has_takeaway(scene):
+                    errors.append(f"{label}: missing takeaway.syllabus/conclusion")
             if len(json.dumps(scene, ensure_ascii=False)) < 900:
                 errors.append(f"{label}: content payload is too sparse")
 
@@ -792,7 +842,7 @@ _INLINE_MATH_PATTERNS = (
 )
 # Only these fields are inserted with innerHTML by teaching_template.html.
 # Converting formulas here keeps ordinary text fields escaped as before.
-_MATH_HTML_SCALAR_KEYS = {"html", "note", "legend", "cellNote"}
+_MATH_HTML_SCALAR_KEYS = {"html", "note", "legend", "cellNote", "syllabus", "conclusion"}
 _MATH_HTML_COLLECTION_KEYS = {"cells", "noteFor"}
 
 
@@ -902,10 +952,12 @@ def _nav_label(name: str) -> str:
     return name[:6]
 
 
-def render_deck(deck: Dict[str, Any]) -> List[Dict[str, str]]:
+def render_deck(deck: Dict[str, Any], strict_layout: bool = True, validate_structure: bool = True) -> List[Dict[str, str]]:
     """根据 {title, summary, parts} 生成多档 HTML。
 
     parts = [{"name": 档名, "scenes": [...]}]；返回 [{file, html}]。
+    strict_layout=False 仅供确定性链路自测，不检查每问幕数/takeaway/主视觉。
+    validate_structure=False 用于确定性自测，直接跳过结构闸门。
     """
     title = str(deck.get("title") or "数模演易")
     summary = str(deck.get("summary") or "")
@@ -916,7 +968,8 @@ def render_deck(deck: Dict[str, Any]) -> List[Dict[str, str]]:
         if isinstance(p, dict) and isinstance(p.get("scenes"), list) and p["scenes"]:
             parts.append({"name": str(p.get("name") or "解析"), "scenes": p["scenes"]})
 
-    _validate_reference_structure(parts)
+    if validate_structure:
+        _validate_reference_structure(parts, strict_layout=strict_layout)
 
     names = [p["name"] for p in parts]
     files = [f"{i + 1:02d}_{_safe_filename(n)}.html" for i, n in enumerate(names)]

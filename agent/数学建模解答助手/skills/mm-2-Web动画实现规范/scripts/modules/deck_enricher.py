@@ -103,13 +103,13 @@ def _merge_question_scenes(scenes: List[dict], fallback: dict) -> dict:
 
 
 def _question_scenes(part: Optional[dict], index: int) -> List[dict]:
-    """每问保留 1~2 幕：LLM 给的第 1、2 幕各自补齐元信息，第 3 幕起并入第 2 幕。"""
+    """每问保留 1~3 幕：LLM 给的前 3 幕各自补齐元信息，第 4 幕起并入第 3 幕。"""
     fallback = _blank_question_scene(index)
     raw = [s for s in ((part or {}).get("scenes") or []) if isinstance(s, dict)]
     if not raw:
         return [_fill_scene_meta({}, fallback)]
-    kept = [_fill_scene_meta(s, fallback) for s in raw[:2]]
-    for extra in raw[2:]:
+    kept = [_fill_scene_meta(s, fallback) for s in raw[:3]]
+    for extra in raw[3:]:
         kept[-1]["blocks"].extend(extra.get("blocks") or [])
     return kept
 
@@ -117,19 +117,26 @@ def _question_scenes(part: Optional[dict], index: int) -> List[dict]:
 _INTERACTIVE_TYPES = {"pills", "matrix", "svgclick", "slider", "chart", "steps", "flow"}
 
 
-def _collapse_thin_second_scene(part: dict) -> None:
-    """第二幕太薄就并回第一幕，避免被结构闸门（≥3 块 + 交互 + 900 字节）误杀。"""
+def _collapse_thin_extra_scenes(part: dict) -> None:
+    """第二幕/第三幕太薄就并回前一幕，避免把稀疏页交给结构闸门。"""
     scenes = part.get("scenes") or []
-    if len(scenes) < 2:
-        return
-    second = scenes[1]
-    blocks = [b for b in (second.get("blocks") or []) if isinstance(b, dict)]
-    has_interactive = any(str(b.get("type") or "") in _INTERACTIVE_TYPES or 'data-story=' in str(b.get("html") or "") for b in blocks)
-    rich = len(blocks) >= 3 and has_interactive and len(json.dumps(second, ensure_ascii=False)) >= 900
-    if rich:
-        return
-    scenes[0].setdefault("blocks", []).extend(blocks)
-    del scenes[1]
+    i = 1
+    while i < len(scenes):
+        scene = scenes[i]
+        blocks = [b for b in (scene.get("blocks") or []) if isinstance(b, dict)]
+        has_interactive = any(str(b.get("type") or "") in _INTERACTIVE_TYPES or 'data-story=' in str(b.get("html") or "") for b in blocks)
+        rich = len(blocks) >= 3 and has_interactive and len(json.dumps(scene, ensure_ascii=False)) >= 900
+        if rich:
+            i += 1
+            continue
+        scenes[i - 1].setdefault("blocks", []).extend(blocks)
+        if not scenes[i - 1].get("takeaway") and scene.get("takeaway"):
+            scenes[i - 1]["takeaway"] = scene["takeaway"]
+        del scenes[i]
+
+
+# 兼容旧调用名
+_collapse_thin_second_scene = _collapse_thin_extra_scenes
 
 
 def normalize_parts(parts: List[dict], question: str) -> Tuple[List[dict], int]:
@@ -945,11 +952,17 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
     scenes = 0
     blocks = 0
     chart_points = 0
+    takeaways = 0
     scene_interactions = []
     warnings: List[str] = []
     for part in parts:
         for scene in part.get("scenes") or []:
             scenes += 1
+            takeaway = scene.get("takeaway")
+            if isinstance(takeaway, dict) and str(takeaway.get("conclusion") or "").strip():
+                takeaways += 1
+            elif isinstance(takeaway, str) and takeaway.strip():
+                takeaways += 1
             types = []
             for block in scene.get("blocks") or []:
                 if not isinstance(block, dict):
@@ -966,6 +979,7 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
         "parts": len(parts),
         "scenes": scenes,
         "blocks": blocks,
+        "takeaways": takeaways,
         "block_types": dict(sorted(type_counts.items())),
         "chart_points": chart_points,
         "scene_interactions": scene_interactions,

@@ -60,6 +60,23 @@ test('原生编号、嵌套缩进、重复表头、单元格内公式和论文�
   assert.doesNotMatch(await xmlOf(await M.markdownToDocx('## 摘要\n\n文\n\n## 分析')), /<w:pageBreakBefore/)
 })
 
+test('SEM 正文中的直立指标名称可带原生下标导出', async () => {
+  const xml = await xmlOf(await M.markdownToDocx(String.raw`每点击成本 $\mathrm{CPC}_k$，每注册成本 $\mathrm{CPA}^{W}_u$`))
+  assert.match(xml, /<m:sSub>/)
+  assert.match(xml, /<m:sSubSup>/)
+  assert.match(xml, />CPC<\/m:t>/)
+  assert.match(xml, />CPA<\/m:t>/)
+  assert.doesNotMatch(xml, /\\mathrm|mpadded/)
+})
+
+test('分段函数保留覆盖完整矩阵的单侧大括号', async () => {
+  const xml = await xmlOf(await M.markdownToDocx(String.raw`$$\begin{cases}a,&x>0\\b,&x\leq0\end{cases}$$`))
+  assert.match(xml, /<m:begChr m:val="\{"/)
+  assert.match(xml, /<m:endChr m:val=""/)
+  assert.match(xml, /<m:grow m:val="1"/)
+  assert.match(xml, /<m:m>/)
+})
+
 test('图片按真字节内嵌并去重，重复绘图 ID 唯一，图片描述正确转义', async () => {
   let calls = 0
   const doc = await unzip(await M.markdownToDocx('![图 & 一](figures/a.png)\n\n![重复](figures/a.png)', { resolveImage: async s => { calls++; assert.equal(s, 'figures/a.png'); return png } }))

@@ -56,8 +56,9 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 - `glob_files` 可能同时命中定义区（`agents/<agent>/skills/…`）与物化副本（`.harness/skills/…`）两处：**shell 用物化副本那条**（`SMYY_SKILLS_DIR` 之下，可执行），定义区那条只读、给文件工具读内容用。两条指的是同一份内容，**不要因为一条读不到就停下或改写脚本**。
 - 命中后记为 **`MM2_SCRIPTS`**（该目录含 `run.cmd`、`run.sh`、`render_animation.py`、`probe_inputs.py`、`prepare_input.py`、`install_deps.py`、`modules/`）；`MM2_ACCEPT` 同理用 `glob_files(pattern="**/check_animation.py")` 找。
+- 论文阶段另记 **`MM5_SCRIPTS`**：用 `glob_files(pattern="**/build_paper_docx.py")` 命中 `mm-5-CUMCM论文模板/scripts`（含 `build_paper_docx.py`、`check_paper_format.py`、`check_outline.py`、`install_deps.py`、`run.cmd`、`run.sh`）。`<RUN>` 仍用 `MM2_SCRIPTS` 下的包装脚本，但**第一个参数必须是 `MM5_SCRIPTS` 下脚本的绝对路径**（见 4.2 的绝对路径规则）。
 - **路径模板一律用 `/`**：cmd.exe、Windows 上的 Python `pathlib`、Java 的 `Path.resolve` **都接受正斜杠**，所以 `"<运行态根>/<自身会话目录>/artifacts/<case_id>/analysis/scene_map.json"` 这种写法两边通用。**唯一的例外是 `run.cmd` 这个可执行文件自身的调用路径**（`<MM2_SCRIPTS>\run.cmd`），那里保留 `\`。
-- **`MM2_SCRIPTS` 是三个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `render_animation.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查。谁都不需要各自复制一份脚本。
+- **`MM2_SCRIPTS` 是多个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `render_animation.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查；论文标准化智能体用同一包装脚本跑 `MM5_SCRIPTS` 下的论文脚本（传绝对路径）。谁都不需要各自复制一份包装脚本。
 - 两个值**本轮内复用**，不要每一步重新探测。
 - 一个都找不到 → `[HITL_REQUIRED]` 并把 `glob_files` 原始结果贴出来，**不要**改去重写脚本或猜路径。
 
@@ -72,6 +73,8 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 | Windows | `<MM2_SCRIPTS>\run.cmd` | `<MM2_SCRIPTS>\run.cmd probe_inputs.py --problem "D:/A题" --out-dir "…"` |
 | Linux / macOS | `sh <MM2_SCRIPTS>/run.sh` | `sh <MM2_SCRIPTS>/run.sh probe_inputs.py --problem "/data/A题" --out-dir "…"` |
 
+**脚本不在 `MM2_SCRIPTS` 时**：把脚本的**绝对路径**作为第一个参数传给同一个 `<RUN>`——两个包装脚本都支持绝对脚本路径（`run.cmd` 用盘符判断，`run.sh` 用路径是否为绝对路径判断）。论文阶段的命令统一写成 `<RUN> "<MM5_SCRIPTS>/build_paper_docx.py" --markdown …` 这种形式。
+
 **判宿主（一次就够，本轮内复用，别每步重判）**：跑 `ls "$SMYY_SKILLS_DIR"` 并**只看退出码**——退出码 0 是 POSIX 宿主（用 `sh …/run.sh`），非 0 且提示「不是内部或外部命令」/「command not found」是 Windows 宿主（用 `…\run.cmd`）。
 
 > 判据为什么是 `ls` 而不是 `dir /b`：`dir` 在 **GNU coreutils 里也是真实命令**（≈ `ls -C -b`），Linux 上 `dir` 能跑、只有带 `/b` 时才报错——所以「能跑 `dir /b` 就是 Windows」必须**判退出码**才成立，这个前提太容易在传抄中丢掉。`ls` 在 Windows cmd 里没有任何同名命令，不会假阳性。判错的表现只是「命令找不到」，改过来即可，**不必重开会话、不必改写脚本**。
@@ -84,7 +87,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
   - 它是**机器专属**文件（已在 `.gitignore`），**绝不要在两台机器之间拷**——换机器第一件事是重写它。
 - 包装脚本也失败时，才回退到"手工指定解释器绝对路径"，并把 `--version` 与原始报错一并上报。
 
-**占位符规则**：文档里出现的 `<运行态根>`、`<自身会话目录>`、`<MM2_SCRIPTS>`、`<MM2_ACCEPT>`、`<RUN>` 都表示**运行时填入的真实值**，禁止把尖括号原样传给工具。
+**占位符规则**：文档里出现的 `<运行态根>`、`<自身会话目录>`、`<MM2_SCRIPTS>`、`<MM2_ACCEPT>`、`<MM5_SCRIPTS>`、`<RUN>` 都表示**运行时填入的真实值**，禁止把尖括号原样传给工具。
 
 ### 4.3 禁止对二进制文件用 `read_file`（2026-09-29 实测，会毁掉整个会话）
 

@@ -121,12 +121,12 @@ def _write_outputs(out_dir: Path, htmls: List[Dict[str, str]]) -> List[str]:
     return written
 
 
-def _render_htmls(deck: Dict[str, Any]) -> List[Dict[str, str]]:
+def _render_htmls(deck: Dict[str, Any], strict_layout: bool = True, validate_structure: bool = True) -> List[Dict[str, str]]:
     """Render with the platform motion layer while preserving the imported template."""
     motion_dir = Path(__file__).resolve().parent.parent / "templates"
     motion_css = (motion_dir / "teaching_motion.css").read_text(encoding="utf-8")
     motion_js = (motion_dir / "teaching_motion.js").read_text(encoding="utf-8")
-    htmls = render_deck(deck)
+    htmls = render_deck(deck, strict_layout=strict_layout, validate_structure=validate_structure)
     for item in htmls:
         item["html"] = item["html"].replace("</head>", f"<style data-smyy-motion>\n{motion_css}\n</style>\n</head>")
         item["html"] = item["html"].replace("</body>", f"<script data-smyy-motion>\n{motion_js}\n</script>\n</body>")
@@ -184,17 +184,19 @@ def main() -> int:
     }
     resolve_chart_data(facts, deck)
 
-    try:
-        _validate_reference_structure(parts)
-    except TutorialGenerationError as exc:
-        errors = (exc.debug_info or {}).get("structure_errors") or [str(exc)]
-        print("结构闸门未通过，按下列条目修 scene_map.json 后重跑：", file=sys.stderr)
-        for item in errors:
-            print(f"  - {item}", file=sys.stderr)
-        return 1
+    do_validate = not args.deterministic
+    if do_validate:
+        try:
+            _validate_reference_structure(parts, strict_layout=True)
+        except TutorialGenerationError as exc:
+            errors = (exc.debug_info or {}).get("structure_errors") or [str(exc)]
+            print("结构闸门未通过，按下列条目修 scene_map.json 后重跑：", file=sys.stderr)
+            for item in errors:
+                print(f"  - {item}", file=sys.stderr)
+            return 1
 
     quality = deck_quality_report(deck, facts)
-    htmls = _render_htmls(deck)
+    htmls = _render_htmls(deck, strict_layout=do_validate, validate_structure=do_validate)
     motion_dir = Path(__file__).resolve().parent.parent / "templates"
     written = _write_outputs(out_dir, htmls)
 
