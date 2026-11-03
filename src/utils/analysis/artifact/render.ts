@@ -13,7 +13,7 @@
  */
 
 import type { ArtifactNode } from '@/types/sandbox'
-import { documentRoleOf, documentVersion } from './document'
+import { documentRoleOf, documentVersion, documentState } from './document'
 import { artifactFileName } from './file'
 
 /** 一个要上屏的产物文件 */
@@ -321,12 +321,14 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
 export function cardHTML(f: ArtifactFile, label?: string, dlName?: string, hint?: string): string {
   const name = artifactFileName(f)
   const ic = iconOf(name)
-  const sub = fmtSize(f.size) + (hint ? ' · ' + hint : '')
+  const sub = fmtSize(f.size) + (/\.(md|txt|rst)$/i.test(name) ? ' · 可下载 Word' : '') + (hint ? ' · ' + hint : '')
+  const version = documentVersion(name), status = documentState(f)
   const preview = (
     '<button type="button" class="art-item" data-path="' + esc(f.path) + '" title="' + esc(f.path) + '"' +
     ' data-label="' + esc(label || f.name) + '" data-dl="' + esc(dlName || name) + '">' +
     '<span class="art-ico ' + ic.tone + '">' + esc(ic.text) + '</span>' +
-    '<span class="art-meta"><b>' + esc(label || f.name) + '</b><em>' + esc(sub) + '</em></span>' +
+    '<span class="art-meta"><b>' + esc(label || f.name) + '</b><em>' + esc([version ? 'v' + version : '', sub].filter(Boolean).join(' · ')) + '</em>' +
+    (status ? '<span class="art-status">' + esc(status) + '</span>' : '') + '</span>' +
     '<span class="art-go">›</span>' +
     '</button>'
   )
@@ -358,7 +360,7 @@ export function wallHTML(s: WallState): string {
   const head =
     '<div class="art-head"><span class="art-title">任务产物</span>' +
     count +
-    '<button type="button" class="art-refresh" data-art-refresh="1">' +
+    '<button type="button" class="art-refresh" data-art-refresh="1"' + (s.loading ? ' disabled aria-busy="true"' : '') + '>' +
     (s.loading ? '读取中…' : '刷新') +
     '</button></div>'
 
@@ -424,6 +426,24 @@ const ARTIFACT_CSS = `
 .art-meta em{font-style:normal;font-size:11px;color:#8fa5a9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .art-go{flex:0 0 auto;color:#bfd5d3;font-size:15px;line-height:1}
 .art-item:hover .art-go{color:#0b6e68}
+.art-status{align-self:flex-start;font-size:10px;line-height:17px;padding:0 6px;border-radius:5px;background:#eff6ff;color:#1d4ed8}
+.art-item,.art-refresh,.art-dl{transition:background .18s ease,border-color .18s ease,transform .18s ease,opacity .18s ease}
+.art-item:not(:disabled):hover,.art-refresh:not(:disabled):hover,.art-dl:not(:disabled):hover{transform:scale(1.015)}
+.art-item:not(:disabled):active,.art-refresh:not(:disabled):active,.art-dl:not(:disabled):active{transform:scale(.98)}
+.art-item:disabled,.art-refresh:disabled{opacity:.6;cursor:wait}
+.art-item:focus-visible,.art-refresh:focus-visible,.art-dl:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.art-item,.art-empty,.art-document{animation:art-entry-in .18s ease both}
+.art-document{padding:16px;color:#172b42;line-height:1.85;overflow-wrap:anywhere;font-size:14px;background:#fff}
+.art-document h1,.art-document h2,.art-document h3{color:#0f172a;line-height:1.45;margin:1.3em 0 .6em}
+.art-document h1{font-size:22px}.art-document h2{font-size:19px}.art-document h3{font-size:16px}
+.art-document p{margin:.8em 0}.art-document li{margin:.3em 0}
+.art-document table{display:block;overflow-x:auto;border-collapse:collapse;max-width:100%;margin:16px 0;font-size:12.5px}
+.art-document th,.art-document td{border:1px solid #d9e2ed;padding:7px 10px;text-align:left;min-width:65px}
+.art-document th{background:#eff6ff;color:#172b42}.art-document pre{overflow:auto;padding:12px;background:#f4f6fa;border-radius:8px;white-space:pre;line-height:1.6}
+.art-document code{font-family:Consolas,monospace}.art-document blockquote{margin:12px 0;padding-left:12px;border-left:3px solid #b8c9df;color:#526174}
+.art-math{display:flex;align-items:center;justify-content:center;gap:12px;overflow-x:auto;margin:18px 0;min-height:40px}
+.art-document math{font-family:'Cambria Math',math}.art-equation-number{flex:none}.art-math-error{color:#b45309;white-space:pre-wrap}
+.art-document .art-pv-img{max-height:65vh;object-fit:contain}
 .art-entry{display:flex;flex-direction:column;gap:5px;min-width:0;animation:art-entry-in .18s ease both}
 .art-sandbox{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:4px 9px;border:1px solid #dbeafe;border-radius:7px;background:#eff6ff;color:#1d4ed8;font:inherit;font-size:11.5px;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease,opacity .18s ease;animation:art-entry-in .18s ease both}
 .art-sandbox svg{width:14px;height:14px;flex-shrink:0}
@@ -431,7 +451,7 @@ const ARTIFACT_CSS = `
 .art-sandbox:active{transform:scale(.98)}
 .art-sandbox:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 @keyframes art-entry-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.art-entry,.art-sandbox{animation:none;transition:none}}
+@media(prefers-reduced-motion:reduce){.art-entry,.art-sandbox,.art-item,.art-empty,.art-document,.art-refresh,.art-dl{animation:none;transition:none}}
 .art-empty{margin:6px 0 2px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv{margin:0;padding:12px 14px;color:#123039;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
 .art-pv-note{margin:10px 12px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}

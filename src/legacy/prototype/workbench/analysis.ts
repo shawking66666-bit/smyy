@@ -155,9 +155,12 @@ export function bindArtifactCard(box,H,caseId){
         .finally(function(){ exit.cancel(); t.disabled=false; });
       return;
     }
-    H.artifactPreview(p,box,activeCaseId).then(function(r){
-      if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb);
-    }).catch(function(){});
+    var previewCaseId=activeCaseId;
+    t.disabled=true;
+    H.artifactPreview(p,box,previewCaseId).then(function(r){
+      if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb,r.caseId||previewCaseId,r.dispose);
+    }).catch(function(error){ toast('预览失败：'+(error.message||String(error))); })
+      .finally(function(){ t.disabled=false; });
   });
 }
 
@@ -198,7 +201,7 @@ export function bindReportCard(box,H,caseId){
     if(act==='download'){ H.reportDownload(box,caseId); return; }
     if(act==='preview'){
       H.reportPreview(box,caseId).then(function(r){
-        if(r) openArtifactView(r.title,r.sub,r.html);
+        if(r) openArtifactView(r.title,r.sub,r.html,r.path,r.title,r.caseId||caseId,r.dispose);
       }).catch(function(){});
       return;
     }

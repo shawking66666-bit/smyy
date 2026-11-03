@@ -20,3 +20,11 @@ export function documentRoleOf(f: ArtifactFile): DocumentRole | null {
 export function documentVersion(name: string): string {
   return /(?:^|[_\- .])v(\d+(?:[._]\d+)*)/i.exec(name)?.[1].replace(/_/g, '.') ?? ''
 }
+
+/** Filename labels describe the supplied draft; they do not establish independent QA. */
+export function documentState(f: ArtifactFile): string {
+  const name = artifactFileName(f)
+  if (/(?:^|[_\-.])SELFTEST(?:[_\-.]|$)/i.test(name)) return '自检版'
+  if (/(?:^|[_\-.])PARTIAL(?:[_\-.]|$)/i.test(name)) return '待完善'
+  return documentRoleOf(f) === 'paper' ? '初稿' : ''
+}

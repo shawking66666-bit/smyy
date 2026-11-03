@@ -18,6 +18,8 @@ import { fetchArtifactContent, fetchArtifactObjectUrl, fetchArtifactTree } from 
 import { AGENT_ID } from '@/config'
 import { threadIdsForCase } from '@/stores/analysis'
 import { subscribeSessionActivity } from '@/stores/notifyStream'
+import { exportDocLocal, docNameOf, imageArtifactPath } from '../docExport'
+import { saveBlob } from '@/api/exportDoc'
 
 import { ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactFile, type WallState } from './render'
 
@@ -149,6 +151,8 @@ export interface ArtifactPreview {
   html: string
   /** 文件在原会话里的路径 —— 抽屉的「下载」按它取字节，没路径（如报告卡）就不给下载 */
   path: string
+  caseId?: string
+  dispose?: () => void
 }
 
 /** 后端内容接口在二进制 / 超限 / 非 UTF-8 时**不抛错**，只把内容置空并给 reason */
@@ -176,6 +180,7 @@ export async function artifactPreview(
   el?: HTMLElement | null,
   caseId = '',
 ): Promise<ArtifactPreview | null> {
+  ensureArtifactStyle()
   const box = el ?? mounted
   const v = box ? viewOf(box, caseId) : null
   const threadId = sessionThreadFor(v?.caseId ?? caseId)
@@ -189,7 +194,7 @@ export async function artifactPreview(
   if (IMAGE_EXT.test(path)) {
     try {
       const url = await fetchArtifactObjectUrl(AGENT_ID, threadId, path)
-      return { title: name, sub: path, path, html: '<img class="art-pv-img" src="' + esc(url) + '" alt="">' }
+      return { title: name, sub: path, path, caseId: v?.caseId ?? caseId, html: '<img class="art-pv-img" src="' + esc(url) + '" alt="">', dispose: () => URL.revokeObjectURL(url) }
     } catch (e: unknown) {
       return { title: name, sub: path, path, html: noteHTML(e instanceof Error ? e.message : String(e)) }
     }
@@ -200,14 +205,19 @@ export async function artifactPreview(
     if (typeof got?.content !== 'string') {
       return { title: name, sub: path, path, html: noteHTML(got?.reason || '这个文件没有可预览的文本内容') }
     }
-    return { title: name, sub: path, path, html: '<pre class="art-pv">' + esc(got.content) + '</pre>' }
+    if (/\.md$/i.test(path)) {
+      const { renderDocumentPreview } = await import('../documentPreview')
+      const preview = await renderDocumentPreview(got.content, source => fetchArtifactObjectUrl(AGENT_ID, threadId, imageArtifactPath(path, source)))
+      return { title: name, sub: path, path, caseId: v?.caseId ?? caseId, ...preview }
+    }
+    return { title: name, sub: path, path, caseId: v?.caseId ?? caseId, html: '<pre class="art-pv">' + esc(got.content) + '</pre>' }
   } catch (e: unknown) {
     return { title: name, sub: path, path, html: noteHTML(e instanceof Error ? e.message : String(e)) }
   }
 }
 
 /**
- * 下载一个产物到本地 —— 走 `/download` 取**真字节**，文本与二进制一视同仁。
+ * 阅读型 Markdown/txt/rst 转为 Word；二进制、代码及数据保持原字节。
  *
  * 不用 `/content`：那个接口只回文本，二进制给 null；xlsx / docx / png 都得靠字节。
  *
@@ -234,6 +244,11 @@ export async function artifactDownload(
 
   let url = ''
   try {
+    if (/\.(md|txt|rst)$/i.test(path) && !/(?:^|\/)(input|uploads|truth|logs)\//i.test(path.replace(/\\/g, '/'))) {
+      const doc = await exportDocLocal(AGENT_ID, threadId, path)
+      saveBlob(doc.blob, docNameOf(saveAs))
+      return ''
+    }
     url = await fetchArtifactObjectUrl(AGENT_ID, threadId, path)
     const a = document.createElement('a')
     a.href = url
