@@ -138,7 +138,7 @@ const NOISE_NAME = /^(requirements\.txt|expected_outputs\.json|analysis_result\.
 /* `logs/` 是校验、探针、审计的日志（q01_validate.txt 之类）：扩展名是 .txt，
    但它是过程记录不是分析稿 —— 不收进来，否则「分析」一栏里混进一堆日志，
    名字还都塌成「全局分析 / 问题一分析」，跟真的分析稿分不出来。 */
-const NOISE_DIR = /\/(truth|input|uploads|logs|__pycache__)\//i
+const NOISE_DIR = /\/(truth|input|uploads|logs|__pycache__|selftest)\//i
 
 function isNoise(f: ArtifactFile): boolean {
   const p = String(f.path).replace(/\\/g, '/')
@@ -148,7 +148,20 @@ function isNoise(f: ArtifactFile): boolean {
 }
 
 /** 主要产物的类型（决定图标配色与排序） */
-type MainKind = 'analysis' | 'paper' | 'backfill' | 'paper-tables' | 'document' | 'code' | 'anim' | 'result' | 'other'
+type MainKind = 'analysis' | 'paper' | 'paper-outline' | 'quality' | 'backfill' | 'paper-tables' | 'document' | 'code' | 'anim' | 'result' | 'other'
+
+const QUALITY_LABELS: Record<string, string> = {
+  'quality_contract.json': '代码质量台账',
+  'qa_s3.json': '代码独立质检',
+  'qa_return.json': '用户回传质检',
+  'draft_spec.json': '框架完成标准',
+  'supporting_files.json': '论文支撑与证据清单',
+  'layout_review.json': '论文版式检查记录',
+  'qa_paper_outline.json': '框架独立质检',
+  'qa_paper.json': '论文独立质检',
+  'qa_paper_format.json': '论文格式检查',
+  'qa_paper_draft.json': '论文内容检查',
+}
 
 export interface MainFile extends ArtifactFile {
   /** 上屏用的中文短名（原文件名进 title） */
@@ -163,6 +176,7 @@ export interface MainFile extends ArtifactFile {
 function kindOf(f: ArtifactFile): MainKind {
   const p = String(f.path).replace(/\\/g, '/').toLowerCase()
   const ext = extOf(artifactFileName(f))
+  if (QUALITY_LABELS[artifactFileName(f).toLowerCase()]) return 'quality'
   const role = documentRoleOf(f)
   if (role) return role
   if (ext === 'docx' || ext === 'doc' || ext === 'pdf') return 'document'
@@ -194,6 +208,11 @@ export function labelOf(f: ArtifactFile): string {
   const name = artifactFileName(f)
   const qi = qIndexOf(f.path) >= 0 ? qIndexOf(f.path) : qIndexOf(name)
   const cn = qCn(qi)
+  if (kind === 'quality') return QUALITY_LABELS[name.toLowerCase()]
+  if (kind === 'paper-outline') {
+    const version = documentVersion(name)
+    return '论文初稿框架' + (version ? ' v' + version : '')
+  }
   if (kind === 'paper' || kind === 'backfill') {
     const version = documentVersion(name)
     const status = /(?:^|[_\-.])SELFTEST(?:[_\-.]|$)/i.test(name) ? '自检版'
@@ -213,7 +232,7 @@ export function labelOf(f: ArtifactFile): string {
   return f.name
 }
 
-const KIND_RANK: Record<MainKind, number> = { analysis: 0, paper: 1, backfill: 2, 'paper-tables': 3, document: 4, code: 5, anim: 6, result: 7, other: 8 }
+const KIND_RANK: Record<MainKind, number> = { analysis: 0, 'paper-outline': 1, paper: 2, quality: 3, backfill: 4, 'paper-tables': 5, document: 6, code: 7, anim: 8, result: 9, other: 10 }
 
 /** 文件名里的版本号（`analysis_v1.1.md` → 1001）；没有版本号当 0（最旧） */
 function versionOf(name: string): number {
@@ -268,7 +287,7 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
 
   if (!keep.length) {
     return files
-      .filter((f) => f && f.name)
+      .filter((f) => f && f.name && !isNoise(f))
       .map((f) => ({ ...f, kind: 'other' as MainKind, label: f.name, dlName: artifactFileName(f), hint: '' }))
   }
 
@@ -278,7 +297,7 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
   const latest = new Map<string, MainFile>()
   const noVer: MainFile[] = []
   for (const f of keep) {
-    if (f.kind !== 'analysis') {
+    if (f.kind !== 'analysis' && f.kind !== 'paper-outline') {
       noVer.push(f)
       continue
     }
@@ -378,12 +397,18 @@ export function wallHTML(s: WallState): string {
   }
 
   const note = main.length
-    ? '<div class="art-note">只列主要产物（分析 / 论文稿 / 待回填清单 / 各问代码 · 动画 · 结果）'
+    ? '<div class="art-note">分析 / 论文初稿框架 / 论文稿 / 质量记录 / 各问代码 · 动画 · 结果'
       + (filtered ? '，另有 ' + (s.files.length - main.length) + ' 个过程文件已折叠' : '')
       + '。点开预览，非文本文件可下载后查看。</div>'
     : ''
 
-  return head + note + body
+  const workflow = s.loaded && !s.error
+    ? '<details class="art-workflow"><summary>新版解题流程与交付说明</summary>' +
+      '<p>整题分析 → 逐问选模与分析 → 分析动画 → 代码与四层自检 → 用户运行与结果核验 → 论文初稿框架 → 标准化论文</p>' +
+      '<p>代码自检用于检查可运行性 自检文件不作为正式结果展示 论文数值须来自已核验的用户回传</p>' +
+      '<p>框架包含章节与最低完成标准 标准稿补充正文与图表 文件已生成不代表独立质检或版式审核通过</p></details>'
+    : ''
+  return head + workflow + note + body
 }
 
 /* ── 样式（自己注入，不动生成物那套 CSS） ─────────────────────────────────── */
@@ -407,6 +432,16 @@ export function ensureArtifactStyle(): void {
 const ARTIFACT_CSS = `
 .art-card{display:block;margin:10px 0 2px;padding:10px 12px;border:1px solid #dfeaea;border-radius:10px;background:#fff}
 .art-head{display:flex;align-items:center;gap:8px}
+.art-workflow{margin:8px 0;padding:8px 10px;border:1px solid #dbeafe;border-radius:8px;background:#f8fbff;color:#334155;font-size:12px;animation:art-entry-in .18s ease both}
+.art-workflow summary{cursor:pointer;color:#1d4ed8;transition:color .18s ease,transform .18s ease}
+.art-workflow summary:hover{color:#1e40af;transform:translateX(2px)}
+.art-workflow summary:focus-visible{outline:2px solid #2563eb;outline-offset:3px}
+.art-workflow p{line-height:1.8;margin:6px 0;animation:art-entry-in .18s ease both}
+@supports(interpolate-size:allow-keywords){
+  .art-workflow{interpolate-size:allow-keywords}
+  .art-workflow::details-content{block-size:0;opacity:0;overflow:clip;transition:block-size .2s ease,opacity .2s ease,content-visibility .2s allow-discrete}
+  .art-workflow[open]::details-content{block-size:auto;opacity:1}
+}
 .art-title{font-size:13.5px;font-weight:600;color:#0b2e36}
 .art-count{padding:0 6px;border-radius:999px;background:#eef6f5;color:#0b6e68;font-style:normal;font-size:11px;line-height:16px}
 .art-refresh{margin-left:auto;flex:0 0 auto;padding:2px 10px;border:1px solid #cde6e3;border-radius:999px;background:#f2fbfa;color:#0b6e68;font-size:12px;line-height:18px;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease}
@@ -451,7 +486,8 @@ const ARTIFACT_CSS = `
 .art-sandbox:active{transform:scale(.98)}
 .art-sandbox:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 @keyframes art-entry-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.art-entry,.art-sandbox,.art-item,.art-empty,.art-document,.art-refresh,.art-dl{animation:none;transition:none}}
+@media(prefers-reduced-motion:reduce){.art-workflow,.art-workflow summary,.art-workflow p,.art-entry,.art-sandbox,.art-item,.art-empty,.art-document,.art-refresh,.art-dl{animation:none;transition:none}}
+@media(prefers-reduced-motion:reduce){.art-workflow::details-content{transition:none}}
 .art-empty{margin:6px 0 2px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv{margin:0;padding:12px 14px;color:#123039;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
 .art-pv-note{margin:10px 12px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}

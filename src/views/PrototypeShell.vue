@@ -136,7 +136,6 @@
     </button>
     <span class="wtb" id="w-tag">新题目</span>
     <div class="wt" id="w-title">—</div>
-    <div class="steps" id="w-steps"></div>
     <div style="flex:1"></div>
     <!-- 顶栏状态只留 AgentStateBadge：环境徽章（未创建环境）与阶段徽章（等待你的指令）已下掉（2026-10-27） -->
     <!-- 智能体工作状态：空闲 / 连接中 / 思考中 / 等待确认 / 后台运行 / 完成 / 失败 / 取消中 / 恢复中 -->

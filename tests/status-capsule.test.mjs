@@ -1,0 +1,118 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const { build } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
+const { parse, compileScript } = createRequire(require.resolve('vue'))('@vue/compiler-sfc')
+const root = path.resolve(import.meta.dirname, '..')
+const storage = new Map()
+globalThis.localStorage = globalThis.sessionStorage = {
+  getItem: key => storage.get(key) ?? null,
+  setItem: (key, value) => storage.set(key, String(value)),
+  removeItem: key => storage.delete(key),
+}
+globalThis.window = { location: { origin: 'http://localhost:5181' }, addEventListener() {}, setTimeout, clearTimeout }
+const bundle = await build({
+  stdin: { contents: `import Badge from '@/components/workbench/AgentStateBadge.vue';
+    import {createSSRApp,h} from 'vue'; import {renderToString} from 'vue/server-renderer';
+    export const render = () => renderToString(createSSRApp({render:()=>h(Badge)}));
+    export * from '@/stores/workbenchAgent'; export {workbenchProgress} from '@/stores/analysis';
+    export {beginTask,taskExecutions,patchTask,selectTask,currentTask} from '@/stores/tasks';
+    export {commandedPhase} from '@/utils/analysis/taskPhase';
+    export {fetchSessionClock,formatSessionElapsed} from '@/api/sessionClock';
+    export {refreshTaskScope} from '@/stores/taskScope';`, resolveDir: root, loader: 'ts' },
+  bundle: true, platform: 'node', format: 'esm', write: false,
+  loader: { '.scss': 'text' },
+  banner: { js: "import {createRequire as moduleRequire} from 'node:module';const require=moduleRequire(process.cwd() + '/package.json');" },
+  define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+  plugins: [{ name: 'actual-vue-component', setup(api) {
+    api.onResolve({ filter: /^@\// }, ({path: name}) => {
+      const base = path.join(root, 'src', name.slice(2))
+      return {path: [base, base + '.ts', path.join(base, 'index.ts')].find(p => fs.existsSync(p) && fs.statSync(p).isFile())}
+    })
+    api.onLoad({filter: /\.vue$/}, ({path: file}) => {
+      const {descriptor} = parse(fs.readFileSync(file, 'utf8'), {filename: file})
+      return {contents: compileScript(descriptor, {id: 'capsule-test', inlineTemplate: true}).content, loader: 'ts'}
+    })
+  }}],
+})
+const M = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'))
+const token = 'header.' + Buffer.from(JSON.stringify({userId: 'capsule-test', exp: 4000000000})).toString('base64url') + '.signature'
+localStorage.setItem('access_token', token)
+localStorage.setItem('agent_access_token', token)
+M.refreshTaskScope()
+
+test('真实 Vue 胶囊默认题目分析且后端计时未同步', async () => {
+  const html = await M.render()
+  assert.match(html, /题目分析/)
+  assert.match(html, /--:--/)
+  assert.doesNotMatch(html, /100%|全部完成/)
+})
+
+test('用户阶段优先于后台台账，等待确认停止旋转', async () => {
+  const task = M.beginTask({title: '胶囊测试', protoId: '', fromDetail: false})
+  Object.assign(M.workbenchProgress, {taskId: task.id, phase: 'S5a'})
+  M.agentConnect('analysis')
+  M.agentTouch('analysis')
+  let html = await M.render()
+  assert.match(html, /题目分析/)
+  assert.doesNotMatch(html, /论文初稿框架/)
+  M.patchTask(task.id, {commandPhase:'动画生成'})
+  html = await M.render()
+  assert.match(html, /动画生成/)
+  assert.match(html, /正在处理/)
+  assert.match(html, /spinning/)
+  M.agentWaiting('analysis', '请选择建模路线')
+  html = await M.render()
+  assert.match(html, /等待确认/)
+  assert.doesNotMatch(html, /spinning/)
+  M.agentClearAll(); M.agentClearHistory()
+})
+
+test('其他任务的台账不作为当前阶段，运行失败不会显示完成', async () => {
+  Object.assign(M.workbenchProgress, {taskId: 'other-task', phase: 'S5b'})
+  M.agentConnect('chat', {label: '对话任务'})
+  M.agentFailed('chat', '服务暂不可用')
+  const html = await M.render()
+  assert.match(html, /运行失败/)
+  assert.doesNotMatch(html, /标准化论文|本轮结束/)
+  M.agentClearAll(); M.agentClearHistory()
+})
+
+test('明确阶段指令才切换，普通问题、否定和继续不改变阶段', () => {
+  for (const [text, phase] of [['开始动画生成','动画生成'],['请生成解题代码','代码生成'],['生成论文初稿','论文初稿'],['开始生成最终论文','最终论文'],['重新分析题目','题目分析']]) {
+    assert.equal(M.commandedPhase(text),phase)
+  }
+  for (const text of ['继续任务','动画生成怎么样了','不要开始生成代码','如何生成论文','请问动画如何生成？','请解释动画的原理']) assert.equal(M.commandedPhase(text),null)
+})
+
+test('切任务保持各自阶段，新任务从题目分析开始', () => {
+  const a=M.beginTask({title:'A',protoId:'',fromDetail:false})
+  M.patchTask(a.id,{commandPhase:'论文初稿'})
+  const b=M.beginTask({title:'B',protoId:'',fromDetail:false})
+  assert.equal(M.currentTask().commandPhase,'题目分析')
+  M.selectTask(a.id)
+  assert.equal(M.currentTask().commandPhase,'论文初稿')
+  M.selectTask(b.id)
+})
+
+test('计时来自后端开始事件与服务端 Date，空闲时冻结在最后事件时间', async () => {
+  let running=true
+  globalThis.fetch=async input=>{
+    const url=new URL(String(input),window.location.origin)
+    if(url.pathname.endsWith('/run-status')) return Response.json({running,backgroundBusy:false},{headers:{Date:'Tue, 03 Nov 2026 08:02:00 GMT'}})
+    if(url.searchParams.has('latest')) return Response.json({latest:true,lastRunStartSequence:10,nextAfterSequence:20})
+    const start=url.searchParams.get('afterSequence')==='9'
+    return Response.json({events:[{recordedAt:start?'2026-11-03T08:00:00Z':'2026-11-03T08:01:00Z'}]})
+  }
+  assert.equal(await M.fetchSessionClock('agent','session'),120000)
+  running=false
+  assert.equal(await M.fetchSessionClock('agent','session'),60000)
+  globalThis.fetch=async()=>{throw new Error('offline')}
+  await assert.rejects(M.fetchSessionClock('agent','session'))
+  assert.equal(M.formatSessionElapsed(120000),'02:00')
+  assert.equal(M.formatSessionElapsed(null),'--:--')
+})

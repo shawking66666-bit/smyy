@@ -14,6 +14,39 @@ export function fetchAguiEventWatermark(sessionId: string): Promise<AguiEventWat
 export function fetchAguiEvents(sessionId: string, afterSequence: number, limit = 500): Promise<AguiEventPage> {
   return http.get('/api/agui-events', { sessionId, afterSequence: String(afterSequence), limit: String(limit) })
 }
+
+/** 刷新后只读接回最近一轮；游标仅在事件已交付后推进，临时断网继续重试。 */
+export async function recoverAguiEvents(sessionId: string, opts: {
+  isStopped: () => boolean
+  onEvents: (events: AguiEvent[]) => void
+  onSync: () => Promise<void>
+}, intervalMs = 2000): Promise<void> {
+  let cursor: number | null = null
+  while (!opts.isStopped()) {
+    try {
+      if (cursor === null) {
+        const mark = await fetchAguiEventWatermark(sessionId)
+        if (opts.isStopped()) return
+        if (mark.latest === true) cursor = Math.max(0, (mark.lastRunStartSequence || 1) - 1)
+      }
+      let more = cursor !== null
+      while (more && !opts.isStopped()) {
+        const page = await fetchAguiEvents(sessionId, cursor!)
+        if (opts.isStopped()) return
+        const items = (page.events ?? []).filter(item => item.eventSequence > cursor!)
+        opts.onEvents(items.map(item => item.payload))
+        const next: number = page.nextAfterSequence ?? cursor!
+        more = items.length > 0 && next > cursor!
+        cursor = Math.max(cursor!, next)
+      }
+    } catch { /* 保留游标，下轮恢复；不触发任何新 run。 */ }
+    // 事件服务不可用时仍核对转录和状态，单条恢复通路失败不能饿死其它同步。
+    if (!opts.isStopped()) {
+      try { await opts.onSync() } catch { /* 下轮重试。 */ }
+    }
+    if (!opts.isStopped()) await new Promise<void>(resolve => window.setTimeout(resolve, intervalMs))
+  }
+}
 /** SSE 收尾后跟随 Java 后台仍在落库的事件；不可用时静默降级到产物轮询。 */
 export async function followAguiEvents(sessionId: string, afterSequence: number, onEvent: (event: AguiEvent) => void, isStopped: () => boolean, intervalMs = 2000): Promise<void> {
   try {

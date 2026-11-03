@@ -3,8 +3,8 @@
  *
  * 边界：
  * - 只处理「显示层文本」，不改 AG-UI 事件、replyText、transcript 原始数据。
- * - 隐藏框架注入通知与常态进度；保留人工决策、阻塞原因和任务交付回报。
- * - 默认保留路径、任务 ID 与哈希，数模结果复现与版本核验需要这些信息。
+ * - 隐藏框架注入通知与常态进度；决策、阻塞与交付回报转换成可读说明。
+ * - 普通正文保留路径、任务 ID 与哈希；显式交接块中的内部清单收进过程详情。
  * - 不确定时 fail-open：宁可多显示，不误删结论。
  * - 不碰 DOM，可单测；流式与一次性共用同一套状态机。
  *
@@ -13,6 +13,8 @@
  * 逐字吐出的平滑优化留给 Phase 2；这里不做 partial-line 猜测，避免
  * 「先显示、后消失」的闪烁。超长单行由 maxLineHold 兜底。
  */
+
+import { taskResultText } from './taskResultText'
 
 export type FilterCategory =
   | 'thinking'
@@ -171,6 +173,29 @@ function isActionableProgress(progress: ProgressInfo): boolean {
   return !['执行中', '已完成'].includes(progress.status)
 }
 
+export function waitingProgressText(progress: ProgressInfo): string {
+  return [
+    '**等待你确认下一步**',
+    progress.phase && `当前阶段：${progress.phase}`,
+    progress.done.length && `已完成：${progress.done.join('、')}`,
+    progress.doing.length && `待确认内容：${progress.doing.join('、')}`,
+    progress.next ? `下一步：${progress.next}` : '请在对话区说明你的选择或修改意见',
+    progress.remaining.length && `后续待办：${progress.remaining.join('、')}`,
+  ].filter(Boolean).join('\n\n')
+}
+
+function progressNoticeText(progress: ProgressInfo): string {
+  if (progress.status === '等待人工') return waitingProgressText(progress)
+  return [
+    `**任务进展：${progress.status}**`,
+    progress.phase && `当前阶段：${progress.phase}`,
+    progress.done.length && `已完成：${progress.done.join('、')}`,
+    progress.doing.length && `当前事项：${progress.doing.join('、')}`,
+    progress.remaining.length && `待处理：${progress.remaining.join('、')}`,
+    progress.next && `下一步：${progress.next}`,
+  ].filter(Boolean).join('\n\n')
+}
+
 /** 围栏整段是什么协议；不是协议就返回 null（普通代码围栏原样保留） */
 function fenceCategory(content: string): FilterCategory | null {
   const t = content.trim()
@@ -221,7 +246,8 @@ function decideLine(rawLine: string, lineNo: number, opts: Required<FilterOption
     const info = parseProgress(progress[1] ?? '')
     const dropped = opts.dropProtocol && !isActionableProgress(info)
     items.push({ category: 'progress', text: rawLine, line: lineNo, dropped })
-    return { text: dropped ? '' : rawLine, dropped, items, progress: info }
+    const text = opts.dropProtocol && ['等待人工', '部分完成', '已阻塞'].includes(info.status) ? progressNoticeText(info) : rawLine
+    return { text: dropped ? '' : text, dropped, items, progress: info }
   }
 
   const hitl = rawLine.match(HITL_RE)
@@ -267,7 +293,7 @@ class StreamFilter implements DialogueFilter {
   private previousCR = false
   private lineNo = 1
   private fence: { opener: string; lines: string[]; startLine: number } | null = null
-  private task: { opener: string; lines: string[]; startLine: number } | null = null
+  private task: { opener: string; lines: string[]; startLine: number; fence: string } | null = null
   private queued: FilteredItem[] = []
   private progress: ProgressInfo | undefined
   /** 框架通知的后续行也属于通知；不能只删标题而留下任务 JSON。 */
@@ -350,6 +376,15 @@ class StreamFilter implements DialogueFilter {
         return out
       }
       this.task.lines.push(line)
+      const fence = /^\s*(`{3,}|~{3,})/.exec(line)
+      if (fence) {
+        if (this.task.fence && fence[1] === this.task.fence && line.trim() === this.task.fence) {
+          const out = this.closeTask()
+          this.lineNo += 1
+          return out
+        }
+        if (!this.task.fence) this.task.fence = fence[1]
+      }
       this.lineNo += 1
       return ''
     }
@@ -387,10 +422,15 @@ class StreamFilter implements DialogueFilter {
     }
 
     if (!this.thinking && TASK_RESULT_START_RE.test(line)) {
-      this.task = { opener: line, lines: [], startLine: this.lineNo }
+      this.task = { opener: line, lines: [], startLine: this.lineNo, fence: '' }
       this.lineNo += 1
       if (TASK_RESULT_END_RE.test(line)) return this.closeTask()
       return ''
+    }
+
+    if (!this.thinking && TASK_RESULT_END_RE.test(line)) {
+      this.lineNo += 1
+      return this.opts.dropProtocol ? '' : `${line}\n`
     }
 
     line = this.separateThinking(line)
@@ -411,19 +451,19 @@ class StreamFilter implements DialogueFilter {
     // 现场残缺形态是行首 <thinkingAll good，不能靠英文内容猜测归类。
     const broken = /^\s*<thinking(?=[A-Z\s]|$)(?!>)/.exec(line)
     if (!this.thinking && !ticks && broken) { this.thinking = true; cursor = broken[0].length }
-    const tokens = /`+|<\/?thinking>/gi
+    const tokens = /`+|<\/?(?:thinking|analysis|summary)>/gi
     tokens.lastIndex = cursor
     for (let token = tokens.exec(line); token; token = tokens.exec(line)) {
       const mark = token[0]
       if (this.thinking) {
-        if (mark.toLowerCase() !== '</thinking>') continue
+        if (!/^<\/(?:thinking|analysis|summary)>$/i.test(mark)) continue
         this.queued.push({ category: 'thinking', text: line.slice(cursor, token.index), line: this.lineNo, dropped: true })
         this.thinking = false
         cursor = tokens.lastIndex
       } else if (mark.startsWith('`')) {
         if (!ticks) ticks = mark.length
         else if (ticks === mark.length) ticks = 0
-      } else if (!ticks && mark.toLowerCase() === '<thinking>') {
+      } else if (!ticks && /^<(?:thinking|analysis|summary)>$/i.test(mark)) {
         answer += line.slice(cursor, token.index)
         cursor = tokens.lastIndex
         this.thinking = true
@@ -465,9 +505,8 @@ class StreamFilter implements DialogueFilter {
     this.task = null
     const lines = [t.opener, ...t.lines, ...(closingLine === undefined ? [] : [closingLine])]
     const content = lines.join('\n')
-    // SMYY 的回报含 COMPLETED/PARTIAL/BLOCKED/FAILED、缺件与下一步；不能统一抹掉。
-    this.queued.push({ category: 'artifact', text: content, line: t.startLine, dropped: false })
-    return `${content}\n`
+    this.queued.push({ category: 'artifact', text: content, line: t.startLine, dropped: this.opts.dropProtocol })
+    return `${this.opts.dropProtocol ? taskResultText(content) : content}\n`
   }
 
   private take(display: string): FilterChunk {

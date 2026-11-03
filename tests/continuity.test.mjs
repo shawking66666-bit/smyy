@@ -271,4 +271,14 @@ for(const [name,run,request] of [
    await run(request,{threadId:'session',runId:name+'-run',timeoutMs:500})
    assert.equal(env.registered.length,1);assert.equal(env.registered[0].runId,name+'-run')
   assert.equal(env.registered[0].interruptId,'reply:stage')
+  if (name === 'S1') {
+    const prompt = env.requests[0].messages[0].content[0].text
+    assert.match(prompt, /本轮收尾与下一步/)
+    assert.match(prompt, /现在等待你确认/)
+    assert.match(prompt, /不要为收尾额外创建闸门/)
+    assert.match(prompt, /关键选择优先主动发闸门/)
+    assert.match(prompt, /必须先调用 `ui_form_advanced`/)
+    assert.match(prompt, /工具调用失败或本轮闸门额度耗尽/)
+    assert.doesNotMatch(prompt, /能用一句话问清的就别发表单/)
+  }
 })

@@ -93,8 +93,9 @@ test('P05：明确思考段与残缺行首标记归类，答案和代码保持�
   }
 })
 
-test('P05：逐字符加载不闪出思考段，最终与一次性过滤一致', () => {
-  const raw = '结论前缀 <thinking>INTERNAL_PROCESS\nmore process</thinking>最终答案'
+for (const tag of ['thinking', 'analysis', 'ANALYSIS', 'summary', 'SUMMARY']) {
+test(`${tag}：逐字符加载不闪出思考段，最终与一次性过滤一致`, () => {
+  const raw = `结论前缀 <${tag}>INTERNAL_PROCESS\nmore process</${tag}>最终答案`
   const view = filter.createDialogueView()
   let input = ''
   for (const ch of raw) {
@@ -108,6 +109,55 @@ test('P05：逐字符加载不闪出思考段，最终与一次性过滤一致',
     const chunks = [f.push(raw.slice(0, split)), f.push(raw.slice(split)), f.flush()]
     assert.equal(chunks.map(c => c.display).join('').trimEnd(), clean(raw).display)
   }
+})
+}
+
+test('截图中的 analysis 复盘归入思考，闭合后答案及代码引用保留', () => {
+  const process = 'Let me chronologically reconstruct the whole conversation.\nTurn 1 (system context): The system prompt establishes me as 数学建模解答助手'
+  const raw = `<analysis>\n${process}\n</analysis>\n已收到你的选择，接着往下做`
+  const result = clean(raw)
+  assert.equal(result.display.trim(), '已收到你的选择，接着往下做')
+  assert.ok(result.items.some(item => item.category === 'thinking' && item.text.includes('chronologically')))
+  assert.equal(clean(`<analysis>\n${process}`).display, '')
+  for (const text of ['`<analysis>example</analysis>`',
+    '```xml\n<analysis>example</analysis>\n```', '~~~xml\n<analysis>example</analysis>\n~~~']) {
+    assert.equal(clean(text).display, text)
+  }
+  const messages = [
+    { id: 'analysis', role: 'assistant', text: raw },
+    { id: 'user', role: 'user', text: '<analysis>用户引用</analysis>', local: true },
+    { id: 'next', role: 'assistant', text: '下一条正文' },
+  ]
+  const before = structuredClone(messages)
+  assert.deepEqual(shadow.createChatDisplay()(messages).map(m => m.text),
+    ['\n已收到你的选择，接着往下做', messages[1].text, '下一条正文'])
+  assert.deepEqual(messages, before)
+})
+
+test('截图中的 summary 会话摘要不铺到正文，普通摘要与代码引用保留', () => {
+  const internal = '1. Primary Request and Intent:\nI am the orchestrator (总控) of a math-modeling solution pipeline\nStanding user constraints (verbatim, still in force):'
+  const raw = `<analysis>会话复盘</analysis>\n<summary>\n${internal}\n</summary>\n已完成整题分析，请确认下一步`
+  assert.equal(clean(raw).display.trim(), '已完成整题分析，请确认下一步')
+  assert.equal(clean(`<summary>\n${internal}`).display, '')
+  for (const text of ['## 摘要\n本题研究微网与外部电网的电力调控策略',
+    'Summary: 已完成整题解析', '`<summary>example</summary>`',
+    '```html\n<details><summary>点击展开</summary>内容</details>\n```',
+    '~~~xml\n<summary>example</summary>\n~~~']) {
+    assert.equal(clean(text).display, text)
+  }
+  const messages = [
+    { id: 'summary-only', role: 'assistant', text: `<summary>\n${internal}` },
+    { id: 'summary-answer', role: 'assistant', text: raw },
+    { id: 'summary-user', role: 'user', text: '<summary>用户引用</summary>', local: true },
+    { id: 'next', role: 'assistant', text: '下一条正常回复' },
+  ]
+  const before = structuredClone(messages)
+  const shown = shadow.createChatDisplay()(messages)
+  assert.deepEqual(shown.map(m => m.id), ['summary-answer', 'summary-user', 'next'])
+  assert.equal(shown[0].text.trim(), '已完成整题分析，请确认下一步')
+  assert.equal(shown[1].text, messages[2].text)
+  assert.equal(shown[2].text, '下一条正常回复')
+  assert.deepEqual(messages, before)
 })
 
 test('P05：历史消息过滤不污染下一消息或用户原文', () => {
@@ -203,7 +253,7 @@ test('[HITL_REQUIRED] 转成可读确认提示，表单缺失时仍能看见决�
   assert.equal(has(result, 'empty'), false)
 })
 
-test('【TASK_RESULT】保留回报状态和清单，不能把交付信息整块丢弃', () => {
+test('【TASK_RESULT】显示中文状态，原始产物清单从正文收起', () => {
   const raw = [
     '结论：已完成。',
     '【TASK_RESULT】',
@@ -213,15 +263,16 @@ test('【TASK_RESULT】保留回报状态和清单，不能把交付信息整块
     '【/TASK_RESULT】',
   ].join('\n')
   const result = clean(raw)
-  assert.equal(result.display, raw)
+  assert.equal(result.display, '结论：已完成。\n**任务回报：已完成**')
+  assert.doesNotMatch(result.display, /TASK_RESULT|artifacts|a\.md/)
   assert.ok(has(result, 'artifact'))
   assert.equal(has(result, 'empty'), false)
 })
 
-test('【TASK_RESULT】没有结束标记也在收尾时完整显示', () => {
+test('【TASK_RESULT】没有结束标记也生成中文回报', () => {
   const raw = '结论。\n【TASK_RESULT】\n```json\n{"status":"COMPLETED"}\n```'
   const result = clean(raw)
-  assert.equal(result.display, raw)
+  assert.equal(result.display, '结论。\n**任务回报：已完成**')
   assert.ok(has(result, 'artifact'))
 })
 
@@ -557,12 +608,37 @@ test('逐问模型结果、QA 与产物指针 JSON 不按字段名整段删除',
 })
 
 test('等待人工、阻塞、部分完成与未知进度状态必须可见', () => {
-  for (const status of ['等待人工', '已阻塞', '部分完成', 'WAIT_USER_RUN', 'NEEDS_INPUT']) {
+  for (const status of ['已阻塞', '部分完成', 'WAIT_USER_RUN', 'NEEDS_INPUT']) {
     const raw = `[进度] 阶段=S4 剩余=[用户回传] 下步=请上传真实运行结果 状态=${status}`
-    assert.equal(clean(raw).display, raw)
+    if (['已阻塞', '部分完成'].includes(status)) {
+      assert.match(clean(raw).display, new RegExp(status))
+      assert.match(clean(raw).display, /请上传真实运行结果/)
+      assert.doesNotMatch(clean(raw).display, /\[进度\]|状态=/)
+    } else assert.equal(clean(raw).display, raw)
     assert.equal(clean('```\n' + raw + '\n```').display, '```\n' + raw + '\n```')
   }
   assert.equal(clean('[进度] 阶段=S4 下步=请上传结果').display, '[进度] 阶段=S4 下步=请上传结果')
+})
+
+test('等待确认进度显示明确交接，保留全部字段且不虚构右栏表单', () => {
+  const raw = '[进度] 阶段=S1b 完成=[S1a整题解析,q01完整分析] 进行中=[q01待确认] 剩余=[q02,q03,q04] 下步=等你确认问题一或直接说继续 状态=等待人工'
+  const result = clean(raw)
+  assert.match(result.display, /等待你确认下一步/)
+  for (const field of ['S1b', 'S1a整题解析', 'q01完整分析', 'q01待确认', 'q02、q03、q04', '等你确认问题一或直接说继续']) {
+    assert.ok(result.display.includes(field), field)
+  }
+  assert.doesNotMatch(result.display, /\[进度\]|右栏|已批准/)
+  assert.equal(result.progress.status, '等待人工')
+  assert.equal(clean(raw, { dropProtocol: false }).display, raw)
+  const view = filter.createDialogueView()
+  let input = ''
+  for (const ch of raw) {
+    input += ch
+    assert.equal(view.sync(input).display, '')
+  }
+  assert.equal(view.sync(raw, true).display, result.display)
+  const shown = shadow.createChatDisplay()([{ id: 'wait-q1', role: 'assistant', text: raw }])
+  assert.equal(shown[0].text, result.display)
 })
 
 test('混有普通说明的围栏不因一条进度协议被整块隐藏', () => {
@@ -582,9 +658,37 @@ test('建模人工请求即使没有表单也可见，围栏中的决策内容�
 test('任务回报的失败、缺件和下一步信息保留，包括未闭合回报', () => {
   for (const status of ['COMPLETED', 'PARTIAL', 'BLOCKED', 'FAILED']) {
     const raw = `【TASK_RESULT】\nstatus: ${status}\nmissing_artifacts: ["用户回传结果"]\nnext_action: 上传 results.csv\nsummary: 尚未经过数值验证\n【/TASK_RESULT】`
-    assert.equal(clean(raw).display, raw)
+    const result = clean(raw)
+    assert.doesNotMatch(result.display, /TASK_RESULT|missing_artifacts|next_action|summary:/)
+    for (const text of ['用户回传结果', '上传 results.csv', '尚未经过数值验证']) assert.ok(result.display.includes(text))
     const open = raw.replace('\n【/TASK_RESULT】', '')
-    assert.equal(clean(open).display, open)
+    assert.equal(clean(open).display, result.display)
+  }
+})
+
+test('截图 YAML 回报隐藏内部字段路径，缺口影响与下一步保留且围栏后的正文不丢', () => {
+  const raw = ['说明：问题二初析已完成。',
+    '[进度] 阶段=QB 完成=[q02候选清单,初析正文,state] 进行中=[] 剩余=[模型选择,完整分析] 下步=请为问题二选择模型 状态=部分完成',
+    '【TASK_RESULT】', '```yaml', 'status: PARTIAL', 'case_id: user-4mbvi2', 'question_id: q02',
+    'artifacts:', '  - sub-abc/artifacts/user-4mbvi2/questions/q02/candidate_models.json',
+    'missing_inputs:', '  - path: 父会话 analysis/facts.json', '    impact: 电价、负荷、光伏具体值缺失，本稿不含任何数值引用',
+    'next_action: 请在右栏选择问题二模型，或在对话区说明你的选择', 'resumable: true', '```',
+    '', '问题一已标记为通过，问题二初析已派发（后台运行）。'].join('\n')
+  const result = clean(raw)
+  assert.doesNotMatch(result.display, /TASK_RESULT|\[进度\]|status:|case_id:|question_id:|artifacts:|sub-abc|resumable:/)
+  for (const text of ['部分完成', '模型选择', '请为问题二选择模型', '电价、负荷、光伏具体值缺失', '请在右栏选择问题二模型', '问题一已标记为通过']) assert.ok(result.display.includes(text), text)
+  assert.ok(result.items.some(item => item.category === 'artifact' && item.dropped && item.text.includes('candidate_models.json')))
+  assert.equal(clean(raw, { dropProtocol: false }).display, raw)
+  const view = filter.createDialogueView()
+  let input = ''
+  for (const ch of raw) {
+    input += ch
+    assert.doesNotMatch(view.sync(input).display, /TASK_RESULT|status:|candidate_models\.json|resumable:/)
+  }
+  assert.equal(view.sync(raw, true).display, result.display)
+  for (let split = 0; split <= raw.length; split++) {
+    const stream = filter.createDialogueFilter()
+    assert.equal([stream.push(raw.slice(0, split)), stream.push(raw.slice(split)), stream.flush()].map(chunk => chunk.display).join('').trimEnd(), result.display)
   }
 })
 

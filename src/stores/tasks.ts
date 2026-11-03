@@ -10,6 +10,7 @@ import { readWorkbench, writeWorkbench, MAX_REMOTE_RAIL, MAX_REMOTE_STREAM, WORK
 import { fetchSessionRunStatus, sessionHasWork } from '@/api/session'
 import { refreshTaskScope, taskScope, type TaskScope } from '@/stores/taskScope'
 import { createUuid } from '@/utils/uuid'
+import { TASK_PHASES, type TaskPhase } from '@/utils/analysis/taskPhase'
 
 export interface WorkTask {
   /** 任务 id（本地 UUID，不由题面派生） */
@@ -27,6 +28,7 @@ export interface WorkTask {
   updatedAt: number
   /** 顶栏那条阶段文案（顶栏徽章已下掉，现由 snapshotWork 从 core.phase 映射；只喂任务行副标题） */
   stage: string
+  commandPhase: TaskPhase
   /**
    * 顶栏六步进度条走到第几步（0 = 全局分析，5 = 论文）。
    *
@@ -197,6 +199,7 @@ function coerce(v: unknown, scope: TaskScope): WorkTask | null {
     createdAt: typeof o.createdAt === 'number' ? o.createdAt : at,
     updatedAt: at,
     stage: typeof o.stage === 'string' ? o.stage : '',
+    commandPhase: TASK_PHASES.includes(o.commandPhase as TaskPhase) ? o.commandPhase as TaskPhase : '题目分析',
     /* 升级前的老任务没有这个字段 —— 当第 0 步（与 startWork 的起点一致） */
     step: typeof o.step === 'number' ? o.step : 0,
     stream: typeof o.stream === 'string' ? o.stream : '',
@@ -294,6 +297,7 @@ function snapshotOf(t: WorkTask): WorkbenchSnapshot {
     caseId: t.caseId,
     paused: t.paused,
     paperNames: t.paperNames,
+    commandPhase: t.commandPhase,
   }
 }
 
@@ -338,6 +342,7 @@ export async function flushRemote(): Promise<void> {
 
 /** 后端那份覆盖本地那份 —— **不走 touch / persist 的那套语义**，避免自己推自己 */
 function applyRemote(t: WorkTask, s: WorkbenchSnapshot): void {
+  if (s.commandPhase) t.commandPhase = s.commandPhase
   t.title = s.title || t.title
   t.protoId = s.protoId
   t.fromDetail = s.fromDetail
@@ -424,6 +429,7 @@ export function beginTask(init: {
     createdAt: now,
     updatedAt: now,
     stage: '',
+    commandPhase: '题目分析',
     step: 0,
     stream: '',
     rail: '',

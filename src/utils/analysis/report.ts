@@ -24,7 +24,9 @@ import { exportDocLocal } from '@/utils/analysis/docExport'
 import { documentRoleOf, documentVersion } from './artifact/document'
 import { artifactFileName } from './artifact/file'
 
-export type ReportKind = 'analysis' | 'paper'
+export type ReportKind = 'analysis' | 'paper' | 'paper-outline'
+
+const REPORT_LABEL: Record<ReportKind, string> = { analysis: '全局分析', 'paper-outline': '论文初稿框架', paper: '论文稿' }
 
 type Stage = 'idle' | 'finding' | 'exporting' | 'ready' | 'error'
 
@@ -69,7 +71,7 @@ export function reportMount(el: HTMLElement | null, caseId = ''): void {
 /* ── 挑源文件 ───────────────────────────────────────────────────────────── */
 
 /** 用户自己传的原题 / 附件所在目录，不算分析结果 */
-const INPUT_DIR = /(^|\/)(input|uploads|truth|logs)\//i
+const INPUT_DIR = /(^|\/)(input|uploads|truth|logs|selftest)\//i
 
 function scoreOf(f: ArtifactFile): number {
   const path = f.path.toLowerCase()
@@ -88,7 +90,7 @@ export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'anal
     && documentRoleOf(f) === kind && !/(?:^|\/)q\d{1,2}(?:[._\-/]|$)/i.test(f.path.replace(/\\/g, '/')))
   if (!md.length) return null
   return md.reduce((best, f) => {
-    const d = kind === 'paper'
+    const d = kind !== 'analysis'
       ? documentVersion(artifactFileName(f)).localeCompare(documentVersion(artifactFileName(best)), 'en', { numeric: true })
       : scoreOf(f) - scoreOf(best)
     if (d > 0) return f
@@ -135,7 +137,7 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
         v.stage = 'error'
         v.source = null
         v.doc = null
-        v.missing = '这个会话的产物里还没有可导出的' + (v.kind === 'paper' ? '论文文本主稿' : '全局分析文本稿') + '。'
+        v.missing = '这个会话的产物里还没有可导出的' + (v.kind === 'analysis' ? '全局分析文本稿' : REPORT_LABEL[v.kind]) + '。'
           + '过会儿点「刷新文件」再看；已生成的文件也可在任务产物列表查看。'
         paint(box, v)
         return
@@ -145,7 +147,7 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
       paint(box, v)
       /* 不叫服务端导出：脚手架没有该路由（私有扩展在云端不存在），
          直接在浏览器里按原稿生成 docx（见 utils/analysis/docxWriter.ts）。 */
-      return exportDocLocal(AGENT_ID, threadId, src.path, v.kind)
+      return exportDocLocal(AGENT_ID, threadId, src.path, v.kind === 'analysis' ? 'analysis' : 'paper')
         .then((doc) => {
           v.doc = doc
           v.stage = 'ready'
@@ -202,21 +204,21 @@ function fmtSize(bytes: number): string {
 function cardHTML(v: View): string {
   const busy = v.stage === 'finding' || v.stage === 'exporting'
   const head =
-    '<div class="rep-head"><span class="rep-title">' + (v.kind === 'paper' ? '论文稿' : '分析报告') + '</span>' +
+    '<div class="rep-head"><span class="rep-title">' + REPORT_LABEL[v.kind] + '</span>' +
     '<em class="rep-badge">Word</em>' +
     '<button type="button" class="rep-btn ghost" data-report="refresh"' + (busy ? ' disabled' : '') + '>' +
     (v.stage === 'exporting' || v.stage === 'finding' ? '处理中…' : '刷新文件') +
     '</button></div>' +
     '<div class="rep-acts" role="group" aria-label="导出来源">' +
-    (['analysis', 'paper'] as const).map((kind) => '<button type="button" class="rep-btn' + (v.kind === kind ? ' main' : '') +
+    (['analysis', 'paper-outline', 'paper'] as const).map((kind) => '<button type="button" class="rep-btn' + (v.kind === kind ? ' main' : '') +
       '" data-report="' + kind + '" aria-pressed="' + (v.kind === kind) + '"' + (busy ? ' disabled' : '') + '>' +
-      (kind === 'paper' ? '论文稿' : '全局分析') + '</button>').join('') + '</div>'
+      REPORT_LABEL[kind] + '</button>').join('') + '</div>'
 
   let body: string
   if (v.stage === 'idle') {
     body = '<div class="rep-note">准备生成分析报告…</div>'
   } else if (v.stage === 'finding') {
-    body = '<div class="rep-note">正在读这个会话的产物，找' + (v.kind === 'paper' ? '论文主稿' : '全局分析稿') + '…</div>'
+    body = '<div class="rep-note">正在读这个会话的产物，找' + REPORT_LABEL[v.kind] + '…</div>'
   } else if (v.stage === 'exporting') {
     body = '<div class="rep-note">正在把《' + esc(v.source?.name ?? '') + '》整理成 Word…</div>'
   } else if (v.stage === 'ready' && v.doc) {

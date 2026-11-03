@@ -47,6 +47,10 @@ function artifactDownloadLabel(){ return /\\.(md|txt|rst|docx?)$/i.test(ART_VIEW
 }
 
 export function updateArtifactBindings(source) {
+  source = source
+    .replace('做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。', '先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。')
+    .replace('四问的思路、假设与模型路线都写好了，文件在右侧', '整题分析与建模路线已生成，逐问选模和完整分析由你在对话中继续推进。文件在右侧')
+    .replace("if(act==='analysis'||act==='paper'){", "if(act==='analysis'||act==='paper'||act==='paper-outline'){")
   if (source.includes('r.dispose')) return source
   const before = `    H.artifactPreview(p,box,activeCaseId).then(function(r){
       if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb);

@@ -33,6 +33,7 @@ import {
   type LiveToolBlock,
 } from './blocks'
 import { blockHTML, busyHTML, isLive, paintElapsed, procFoldHTML } from './render'
+import { filterDialogueText, waitingProgressText } from './filter'
 
 export type { LiveBlock, LiveStream } from './blocks'
 export { resultText } from './blocks'
@@ -207,6 +208,22 @@ export function liveFeedOn(el: HTMLElement | null, ev: AguiEvent): void {
   feedOn(el, ev)
 }
 
+/** 转录是落库正文的权威来源，按消息 ID 补齐事件服务遗漏的回复。 */
+export function liveSyncText(box: HTMLElement, id: string, text: string): void {
+  const stream = streamOf(box)!
+  const existing = stream.blocks.find((block): block is LiveTextBlock => block.kind === 'text' && block.id === id)
+  if (existing) {
+    if (existing.raw === text) return
+    typers.get(existing)?.cancel()
+    Object.assign(existing, { text, raw: text, pending: '', done: true })
+  } else {
+    // 有些旧部署的转录 ID 与事件 ID 不同，等值正文已上屏就不再追加。
+    if (stream.blocks.some(block => block.kind === 'text' && block.raw === text)) return
+    stream.blocks.push({ kind: 'text', id, text, raw: text, pending: '', done: true })
+  }
+  liveRender(box)
+}
+
 function feedOn(el: HTMLElement | null, ev: AguiEvent): void {
   const s = streamOf(el)
   if (!s) return
@@ -306,7 +323,13 @@ export function liveFinishResume(box: HTMLElement | null, text = ''): void {
   if (!msg || msg.querySelector('.resume-end')) return
   const p = document.createElement('p')
   p.className = 'src-note resume-end'
-  p.textContent = text || '这一轮做完了。接着说一句，我就接着往下走。'
+  const progress = (streams.get(box)?.blocks ?? []).filter((b): b is LiveTextBlock => b.kind === 'text')
+    .map(b => filterDialogueText(b.raw).progress).filter(p => p !== undefined).pop()
+  p.textContent = text || (progress?.status === '等待人工'
+    ? waitingProgressText(progress).replace(/\*\*/g, '')
+    : progress?.status === '执行中'
+      ? '任务仍在处理中，暂不需要你操作；后续输出会继续同步。'
+      : '本轮回复已结束。请查看当前内容，在对话区说明下一步或提出修改意见。')
   const txt = msg.querySelector('.txt')
   if (txt) txt.appendChild(p)
 }
@@ -576,6 +599,7 @@ const LIVE_CSS = `
 @keyframes lv-rotate{to{transform:rotate(360deg)}}
 .lv-answer{font-size:13.5px;line-height:1.8;color:#123039}
 .lv-answer p{margin:7px 0}
+.resume-end{white-space:pre-line}
 .lv-answer .lv-h{margin:12px 0 6px;color:#0b2e36;font-weight:600}
 .lv-answer .lv-ul,.lv-answer .lv-ol{margin:6px 0;padding-left:20px}
 .lv-answer li{margin:3px 0}

@@ -51,8 +51,11 @@ function viewOf(box: HTMLElement, caseId: string): View {
 
 function paint(box: HTMLElement, v: View): void {
   ensureArtifactStyle()
+  const workflowOpen = box.querySelector<HTMLDetailsElement>('.art-workflow')?.open ?? false
   box.dataset.caseId = v.caseId
   box.innerHTML = wallHTML(v)
+  const workflow = box.querySelector<HTMLDetailsElement>('.art-workflow')
+  if (workflow) workflow.open = workflowOpen
 }
 
 /**
