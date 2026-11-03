@@ -86,9 +86,12 @@
           </tr>
         </tbody>
       </table>
-      <div v-if="ledgerTotal > ledger.length" class="more">
-        <button class="ghost" @click="loadMoreLedger">加载更多</button>
-      </div>
+      <SimplePager
+        :page="ledgerPage"
+        :page-count="ledgerPageCount"
+        :total="ledgerTotal"
+        @change="gotoLedgerPage"
+      />
     </section>
 
     <!-- 充值 -->
@@ -98,7 +101,32 @@
         <span class="hint">金额自填，不做档位、不做首充特惠；促销只能加在赠送侧，不动换算率</span>
       </div>
       <p v-if="rechargeMsg" class="notice ok">{{ rechargeMsg }}</p>
-      <div class="recharge">
+
+      <!-- 支付中：展示收银台链接/二维码，并轮询到账结果 -->
+      <div v-if="paying && payParams" class="rcard pay-wait">
+        <div class="rate">待支付 ¥{{ payParams.amountCny }}</div>
+        <div class="req">到账 {{ payParams.points }} 积分 · {{ channelLabel(payParams.channel) }}</div>
+        <p class="dev-note">{{ payParams.hint }}</p>
+        <a
+          v-if="payParams.payUrl"
+          class="solid wide pay-open"
+          :href="payParams.payUrl"
+          target="_blank"
+          rel="noopener"
+        >
+          打开收银台继续支付
+        </a>
+        <div v-if="payParams.qrCode" class="pay-code">
+          <code>{{ payParams.qrCode }}</code>
+          <button class="ghost" @click="copyPayCode">复制支付链接</button>
+        </div>
+        <p class="muted small">
+          支付完成后本页会自动刷新到账结果（{{ polling ? '正在等待渠道确认…' : '已停止轮询' }}）；也可以稍后回来看「我的充值订单」。
+        </p>
+        <button class="ghost" @click="cancelPay">取消支付</button>
+      </div>
+
+      <div v-else class="recharge">
         <div class="rcard">
           <div class="rate">1 元 = {{ pointsPerCny }} 积分</div>
           <div class="rmoney">¥{{ amount }}</div>
@@ -110,11 +138,28 @@
               ¥{{ v }}
             </button>
           </div>
+          <!-- 渠道由后端按配置下发：未开通时 payChannels 为空，自动退回人工审批流程 -->
+          <template v-if="payChannels.length">
+            <label class="fl">支付方式</label>
+            <div class="quick">
+              <button
+                v-for="c in payChannels"
+                :key="c.code"
+                :class="['ghost', { on: payChannel === c.code }]"
+                @click="payChannel = c.code"
+              >
+                {{ c.label }}
+              </button>
+            </div>
+          </template>
           <button class="solid wide" :disabled="!canRecharge || submitting" @click="doRecharge">
-            {{ submitting ? '提交中…' : amount > 0 ? `提交充值申请 ¥${amount}（${amount * pointsPerCny} 积分）` : '请先填写充值金额' }}
+            {{ submitLabel }}
           </button>
-          <!-- 未接真实支付渠道：充值必须由平台管理员审批，不能点一下就到自己账上 -->
-          <p class="dev-note">
+          <p v-if="payChannels.length" class="dev-note">
+            支付成功后积分立即到账；未支付或支付失败不产生任何流水。
+          </p>
+          <!-- 未开通在线支付：充值必须由平台管理员审批，不能点一下就到自己账上 -->
+          <p v-else class="dev-note">
             提交后进入「待审批」，平台管理员通过后积分才到账；驳回不产生任何流水。
           </p>
         </div>
@@ -122,34 +167,58 @@
           <h3>充值说明</h3>
           <dl>
             <dt>金额</dt><dd>任意整数元，最低 {{ rechargeMin }} 元</dd>
-            <dt>审批</dt><dd>提交后由平台管理员审批，通过即到账</dd>
+            <dt>{{ payChannels.length ? '到账' : '审批' }}</dt>
+            <dd>{{ payChannels.length ? '支付成功后积分立即到账' : '提交后由平台管理员审批，通过即到账' }}</dd>
             <dt>换算</dt><dd>1 元 = {{ pointsPerCny }} 积分</dd>
             <dt>用途</dt><dd>真题 {{ rules.price_paper ?? store.pricePaper }} 积分/道；新题演易 {{ rules.price_new ?? store.priceNew }} 积分/道</dd>
             <dt>有效期</dt><dd>积分永不过期</dd>
             <dt>不可提现</dt><dd>只兑换站内服务，不可转让</dd>
             <dt>退款</dt><dd>订单退款同步追回该笔积分与激励</dd>
-            <dt>失败</dt><dd>未通过审批不产生任何流水</dd>
+            <dt>失败</dt>
+            <dd>{{ payChannels.length ? '未支付或支付失败不产生任何流水' : '未通过审批不产生任何流水' }}</dd>
           </dl>
         </div>
       </div>
 
       <table class="table" style="margin-top: 16px">
-        <thead><tr><th>我的充值申请</th><th class="num">金额（元）</th><th class="num">积分</th><th>状态</th><th>提交时间</th></tr></thead>
+        <thead>
+          <tr>
+            <th>我的充值订单</th><th class="num">金额（元）</th><th class="num">积分</th>
+            <th>方式</th><th>状态</th><th>提交时间</th><th>操作</th>
+          </tr>
+        </thead>
         <tbody>
           <tr v-for="o in orders" :key="o.id">
             <td class="mono small">{{ o.id.slice(0, 8) }}</td>
             <td class="num">¥{{ o.amountCny }}</td>
             <td class="num">{{ o.points }}</td>
+            <td>{{ o.payChannel ? channelLabel(o.payChannel) : '人工审批' }}</td>
             <td>
               <span :class="['chip', o.status === 'PAID' ? 'ok' : o.status === 'REJECTED' ? 'bad' : '']">
-                {{ orderStatusText(o.status) }}
+                {{ orderStatusText(o) }}
               </span>
             </td>
             <td class="muted">{{ o.createdAt?.slice(0, 16).replace('T', ' ') }}</td>
+            <td>
+              <button
+                v-if="o.status === 'PENDING' && o.payChannel && payChannels.length"
+                class="ghost small"
+                @click="resumePay(o)"
+              >
+                继续支付
+              </button>
+            </td>
           </tr>
-          <tr v-if="!orders.length"><td colspan="5" class="empty">还没有充值申请</td></tr>
+          <tr v-if="!orders.length"><td colspan="7" class="empty">还没有充值订单</td></tr>
         </tbody>
       </table>
+      <!-- 分页：充值是持续行为，订单会越积越多，不能一次性铺满整页 -->
+      <SimplePager
+        :page="ordersPage"
+        :page-count="ordersPageCount"
+        :total="ordersTotal"
+        @change="gotoOrdersPage"
+      />
     </section>
 
     <!-- 邀请 -->
@@ -202,17 +271,24 @@
           <tr><th>类型</th><th class="num">金额</th><th>状态</th><th>解冻时间</th></tr>
         </thead>
         <tbody>
-          <tr v-for="row in commission?.records ?? []" :key="row.id">
+          <tr v-for="row in commissionPageRows" :key="row.id">
             <td>{{ row.type === 'FIRST' ? '首充佣金' : '续充佣金' }}</td>
             <td class="num">¥{{ row.amount.toFixed(2) }}</td>
             <td><span class="chip">{{ statusText(row.status) }}</span></td>
             <td class="muted">{{ row.unfreezeAt ? formatTime(row.unfreezeAt) : '—' }}</td>
           </tr>
-          <tr v-if="!(commission?.records ?? []).length">
+          <tr v-if="!commissionRecords.length">
             <td colspan="4" class="empty">还没有佣金记录，邀请同学并等他完成首充</td>
           </tr>
         </tbody>
       </table>
+      <!-- 佣金接口是全量返回，本地切片分页即可；等后端加 page/size 再换服务端分页 -->
+      <SimplePager
+        :page="commissionPage"
+        :page-count="commissionPageCount"
+        :total="commissionRecords.length"
+        @change="gotoCommissionPage"
+      />
     </section>
 
     <!-- 规则 -->
@@ -246,15 +322,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
+import SimplePager from '@/components/common/SimplePager.vue'
 import {
   memberApi,
   type CommissionInfo,
   type InviteInfo,
   type LedgerItem,
+  type PayChannelOption,
+  type PayParams,
   type RechargeOrder,
 } from '@/api/member'
 import { useMemberStore } from '@/stores/member'
@@ -280,21 +359,64 @@ const error = computed(() => store.error)
 const ledger = ref<LedgerItem[]>([])
 const ledgerTotal = ref(0)
 const ledgerPage = ref(0)
+const LEDGER_PAGE_SIZE = 10
+const ledgerPageCount = computed(() =>
+  Math.max(1, Math.ceil(ledgerTotal.value / LEDGER_PAGE_SIZE)),
+)
 
 const amount = ref(100)
 const canRecharge = computed(() => Number.isInteger(amount.value) && amount.value >= rechargeMin.value)
 const submitting = ref(false)
-/** 提交成功后的提示：充值不再即时到账，必须说清「等审批」 */
+/** 提交后的提示：区分「已到账」「等待支付」「等待审批」三种口径 */
 const rechargeMsg = ref('')
 const orders = ref<RechargeOrder[]>([])
+/** 订单分页：后端已支持 page/size，前端按页拉取，避免订单多了铺满整页 */
+const ordersPage = ref(0)
+const ordersTotal = ref(0)
+const ORDERS_PAGE_SIZE = 10
+const ordersPageCount = computed(() => Math.max(1, Math.ceil(ordersTotal.value / ORDERS_PAGE_SIZE)))
 
-/** 订单状态文案：PENDING 是「等平台管理员审批」，不是「支付中」 */
-function orderStatusText(status: string): string {
-  if (status === 'PENDING') return '待审批'
-  if (status === 'PAID') return '已到账'
-  if (status === 'REJECTED') return '已驳回'
-  if (status === 'REFUNDED') return '已退款'
-  return status
+/* ---------------- 在线支付 ---------------- */
+
+/** 后端按配置下发的可用渠道；为空说明在线支付未启用，走人工审批 */
+const payChannels = ref<PayChannelOption[]>([])
+const payChannel = ref('')
+/** 支付中面板：拿到支付参数后展示收银台/二维码，并开始轮询 */
+const paying = ref(false)
+const payParams = ref<PayParams | null>(null)
+const polling = ref(false)
+/** 轮询定时器与已轮询次数（约 5 分钟后放弃，避免用户离开页面还在后台打接口） */
+let pollTimer: ReturnType<typeof setInterval> | null = null
+let pollTicks = 0
+const POLL_INTERVAL_MS = 3000
+const POLL_MAX_TICKS = 100
+
+const submitLabel = computed(() => {
+  if (submitting.value) return '处理中…'
+  if (amount.value <= 0) return '请先填写充值金额'
+  const points = amount.value * pointsPerCny.value
+  return payChannels.value.length
+    ? `去支付 ¥${amount.value}（${points} 积分）`
+    : `提交充值申请 ¥${amount.value}（${points} 积分）`
+})
+
+/** 渠道名称：后端下发的标签优先，列表未加载时退回渠道码 */
+function channelLabel(code: string | null | undefined): string {
+  if (!code) return '—'
+  return payChannels.value.find((c) => c.code === code)?.label ?? code
+}
+
+/**
+ * 订单状态文案。
+ * PENDING 有两种含义：渠道支付单是「待支付」，人工审批单是「待审批」，
+ * 靠 payChannel 是否有值区分——不区分会让用户以为付过钱还在等审核。
+ */
+function orderStatusText(order: RechargeOrder): string {
+  if (order.status === 'PENDING') return order.payChannel ? '待支付' : '待审批'
+  if (order.status === 'PAID') return '已到账'
+  if (order.status === 'REJECTED') return '已驳回'
+  if (order.status === 'REFUNDED') return '已退款'
+  return order.status
 }
 
 const invite = ref<InviteInfo | null>(null)
@@ -302,6 +424,24 @@ const bindCode = ref('')
 const bindMsg = ref('')
 
 const commission = ref<CommissionInfo | null>(null)
+/* 佣金记录本地分页：接口全量返回、单用户条数有限，不值得为它加后端分页参数 */
+const COMMISSION_PAGE_SIZE = 10
+const commissionPage = ref(0)
+const commissionRecords = computed(() => commission.value?.records ?? [])
+const commissionPageCount = computed(() =>
+  Math.max(1, Math.ceil(commissionRecords.value.length / COMMISSION_PAGE_SIZE)),
+)
+const commissionPageRows = computed(() =>
+  commissionRecords.value.slice(
+    commissionPage.value * COMMISSION_PAGE_SIZE,
+    (commissionPage.value + 1) * COMMISSION_PAGE_SIZE,
+  ),
+)
+
+function gotoCommissionPage(next: number): void {
+  if (next < 0 || next >= commissionPageCount.value) return
+  commissionPage.value = next
+}
 const rules = ref<Record<string, number>>({})
 
 /*
@@ -339,20 +479,21 @@ function statusText(status: string): string {
   return status
 }
 
-async function loadLedger(reset = true): Promise<void> {
-  if (reset) ledgerPage.value = 0
+/** 积分明细改为整页翻页：流水会持续累积，「加载更多」翻几页后顶部就找不到了 */
+async function loadLedger(page = ledgerPage.value): Promise<void> {
   try {
-    const page = await memberApi.ledger(ledgerPage.value, 20)
-    ledger.value = reset ? page.items : [...ledger.value, ...page.items]
-    ledgerTotal.value = page.total
+    const result = await memberApi.ledger(page, LEDGER_PAGE_SIZE)
+    ledger.value = result.items
+    ledgerPage.value = page
+    ledgerTotal.value = result.total
   } catch (e) {
     store.error = e instanceof Error ? e.message : '流水加载失败'
   }
 }
 
-async function loadMoreLedger(): Promise<void> {
-  ledgerPage.value += 1
-  await loadLedger(false)
+function gotoLedgerPage(next: number): void {
+  if (next < 0 || next >= ledgerPageCount.value) return
+  void loadLedger(next)
 }
 
 async function loadInvite(): Promise<void> {
@@ -369,36 +510,160 @@ async function loadRules(): Promise<void> {
 
 async function switchTab(next: TabKey): Promise<void> {
   tab.value = next
-  if (next === 'ledger') await loadLedger()
-  if (next === 'recharge') await loadOrders()
+  /* 进入列表 tab 一律回第 1 页：积分明细/充值订单是持续产生新数据的，停留旧页会误以为没到账 */
+  if (next === 'ledger') await loadLedger(0)
+  if (next === 'recharge') await Promise.all([loadOrders(0), loadChannels()])
   if (next === 'invite') await loadInvite()
   if (next === 'commission') await loadCommission()
   if (next === 'rules') await loadRules()
 }
 
-/** 提交充值申请：只建单，等平台管理员审批，这里绝不自行到账 */
+/**
+ * 提交充值：先建单，再决定走哪条路。
+ * 有可用渠道 → 发起支付拿收银台参数；没有渠道 → 退回人工审批申请。
+ * 两条路径都不在前端加积分：钱到账由后端校验渠道回调后写入。
+ */
 async function doRecharge(): Promise<void> {
   if (!canRecharge.value || submitting.value) return
   submitting.value = true
   rechargeMsg.value = ''
   try {
-    await memberApi.createOrder(amount.value)
-    rechargeMsg.value = `已提交 ¥${amount.value}（${amount.value * pointsPerCny.value} 积分）的充值申请，等待平台管理员审批`
-    await loadOrders()
+    const order = await memberApi.createOrder(amount.value)
+    if (payChannels.value.length && payChannel.value) {
+      await startPay(order.id, payChannel.value)
+    } else {
+      rechargeMsg.value = `已提交 ¥${amount.value}（${amount.value * pointsPerCny.value} 积分）的充值申请，等待平台管理员审批`
+      await loadOrders(0)
+    }
   } catch (e) {
-    store.error = e instanceof Error ? e.message : '提交充值申请失败'
+    store.error = e instanceof Error ? e.message : '提交充值订单失败'
   } finally {
     submitting.value = false
   }
 }
 
-async function loadOrders(): Promise<void> {
+/** 发起支付：拿到参数后展示收银台，并开始轮询到账 */
+async function startPay(orderId: string, channel: string): Promise<void> {
+  const params = await memberApi.prepay(orderId, channel)
+  payParams.value = params
+  paying.value = true
+  rechargeMsg.value = ''
+  // 支付宝给的是可直接打开的收银台链接；微信给的是二维码内容，留在页面上
+  if (params.payUrl) window.open(params.payUrl, '_blank', 'noopener')
+  startPolling(orderId)
+}
+
+function startPolling(orderId: string): void {
+  stopPolling()
+  pollTicks = 0
+  polling.value = true
+  pollTimer = setInterval(() => {
+    void pollOnce(orderId)
+  }, POLL_INTERVAL_MS)
+}
+
+/** 轮询一次：到账即刷新余额，非 PENDING 即收摊 */
+async function pollOnce(orderId: string): Promise<void> {
+  pollTicks += 1
+  if (pollTicks > POLL_MAX_TICKS) {
+    stopPolling()
+    return
+  }
   try {
-    const result = await memberApi.orders(0, 20)
+    const status = await memberApi.payStatus(orderId)
+    if (status.status === 'PAID') {
+      stopPolling()
+      paying.value = false
+      payParams.value = null
+      rechargeMsg.value = `支付成功，积分已到账（当前余额 ${status.balance}）`
+      /* 到账必产生流水，积分明细同步回第 1 页，与充值订单的刷新行为保持一致 */
+      await Promise.all([store.refresh(), loadOrders(0), loadLedger(0)])
+      return
+    }
+    if (status.status !== 'PENDING') {
+      stopPolling()
+      paying.value = false
+      payParams.value = null
+      rechargeMsg.value = '订单已关闭或已处理，请查看充值订单列表'
+      await loadOrders(0)
+    }
+  } catch {
+    /* 轮询失败按下一轮再试：网络抖动不该打断用户支付 */
+  }
+}
+
+function stopPolling(): void {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+  polling.value = false
+}
+
+/** 取消支付：只停止本地轮询，订单仍是待支付，可稍后「继续支付」 */
+function cancelPay(): void {
+  stopPolling()
+  paying.value = false
+  payParams.value = null
+  void loadOrders(0)
+}
+
+/** 复制微信二维码内容：本服务不生成二维码图片，交给用户在手机微信里打开 */
+async function copyPayCode(): Promise<void> {
+  const code = payParams.value?.qrCode
+  if (!code) return
+  await navigator.clipboard?.writeText(code)
+  rechargeMsg.value = '支付链接已复制，可在手机微信中打开完成支付'
+}
+
+/** 列表里继续支付：渠道沿用下单时选的那个 */
+async function resumePay(order: RechargeOrder): Promise<void> {
+  if (!order.payChannel) return
+  submitting.value = true
+  try {
+    await startPay(order.id, order.payChannel)
+  } catch (e) {
+    store.error = e instanceof Error ? e.message : '继续支付失败'
+  } finally {
+    submitting.value = false
+  }
+}
+
+/** 可用渠道：拉不到按「未开通在线支付」处理，不让充值入口消失 */
+async function loadChannels(): Promise<void> {
+  try {
+    const list = await memberApi.rechargeChannels()
+    payChannels.value = list
+    if (list.length && !payChannel.value) {
+      payChannel.value = list[0].code
+    }
+  } catch (e) {
+    // 静默降级为人工审批是产品口径，但控制台要留痕：渠道为空时最可能的原因是后端未开通/未重启
+    console.warn('[member] 支付渠道拉取失败，退回人工审批流程', e)
+    payChannels.value = []
+  }
+}
+
+/**
+ * 拉取充值订单：默认刷新当前页；建单/到账后传 0，让最新订单立刻可见。
+ *
+ * @param page 目标页码，从 0 开始，缺省保持当前页
+ */
+async function loadOrders(page = ordersPage.value): Promise<void> {
+  try {
+    const result = await memberApi.orders(page, ORDERS_PAGE_SIZE)
     orders.value = result.items
+    ordersPage.value = page
+    ordersTotal.value = result.total
   } catch {
     /* 列表拉不到不影响提交结果，静默即可 */
   }
+}
+
+/** 翻页：越界直接忽略，不用弹提示 */
+function gotoOrdersPage(next: number): void {
+  if (next < 0 || next >= ordersPageCount.value) return
+  void loadOrders(next)
 }
 
 function copyInvite(): void {
@@ -428,6 +693,8 @@ async function doBind(): Promise<void> {
 async function doWithdraw(): Promise<void> {
   try {
     await memberApi.withdraw()
+    /* 提现会产生新佣金记录，回第 1 页让用户立刻看到，与其他列表的刷新口径一致 */
+    commissionPage.value = 0
     await loadCommission()
     await store.refresh()
   } catch (e) {
@@ -450,9 +717,11 @@ onMounted(async () => {
   /* 台账备注要把案例编号换成真题名称，案例库得先在手上（已加载则直接用缓存） */
   void loadOutsourcedCases()
   await store.ensureLoaded()
-  await loadLedger()
-  await loadRules()
+  await Promise.all([loadLedger(), loadRules(), loadChannels()])
 })
+
+/* 离开页面必须停掉轮询：否则用户走了还在按 3 秒一次打支付状态接口 */
+onUnmounted(stopPolling)
 </script>
 
 <style scoped>
@@ -775,6 +1044,42 @@ onMounted(async () => {
   font-size: 12px;
   color: #a9bec2;
   line-height: 1.7;
+}
+/* 支付方式选中态：与 quick 档位按钮共用骨架，只换配色 */
+.ghost.on {
+  border-color: #12a594;
+  background: #effaf8;
+  color: #0b6e68;
+}
+.ghost.small {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.pay-wait {
+  max-width: 520px;
+}
+.pay-open {
+  display: block;
+  margin: 12px 0;
+  text-align: center;
+  text-decoration: none;
+  line-height: 1.6;
+}
+.pay-code {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px dashed #b8e8e2;
+  border-radius: 10px;
+  background: #f7fbfb;
+}
+.pay-code code {
+  flex: 1;
+  font-size: 12px;
+  word-break: break-all;
+  color: #0b6e68;
 }
 .invite .code-box {
   border: 1px dashed #b8e8e2;

@@ -52,9 +52,47 @@ export interface RechargeOrder {
   userName?: string
   amountCny: number
   points: number
-  /** PENDING 待审批 / PAID 已到账 / REJECTED 已驳回 / REFUNDED 已退款 */
+  /** PENDING 待支付/待审批 / PAID 已到账 / REJECTED 已驳回 / REFUNDED 已退款 */
   status: string
+  /** 支付渠道：有值说明是渠道支付单，为空是人工审批单 */
+  payChannel?: string | null
+  /** 渠道交易号，对账用 */
+  transactionId?: string | null
+  /** 到账来源：CHANNEL 渠道回调 / ADMIN 人工审批 */
+  paidBy?: string | null
+  /** 支付超时时间 */
+  payExpiredAt?: string | null
   createdAt: string
+}
+
+/** 可用支付渠道（后端按配置下发，未启用的渠道不会出现） */
+export interface PayChannelOption {
+  code: string
+  label: string
+  hint: string
+}
+
+/** 发起支付后的支付参数：支付宝给 payUrl，微信给 qrCode */
+export interface PayParams {
+  orderId: string
+  outTradeNo: string
+  channel: string
+  amountCny: number
+  points: number
+  payUrl: string | null
+  qrCode: string | null
+  hint: string
+  expiresAt: string
+}
+
+export interface PayStatus {
+  orderId: string
+  status: string
+  points: number
+  balance: number
+  payChannel: string | null
+  transactionId: string | null
+  paidAt: string
 }
 
 export interface InviteInfo {
@@ -192,6 +230,17 @@ export const memberApi = {
   createOrder: (amountCny: number) =>
     http.post<RechargeOrder>(`${BASE}/recharge/orders`, { amountCny }),
 
+  /** 可用支付渠道：返回空数组表示在线支付未启用，退回人工审批流程 */
+  rechargeChannels: () => http.get<PayChannelOption[]>(`${BASE}/recharge/channels`),
+
+  /** 发起支付：拿到收银台链接或二维码内容，积分要等回调/查单确认后才到账 */
+  prepay: (orderId: string, channel: string) =>
+    http.post<PayParams>(`${BASE}/recharge/orders/${encodeURIComponent(orderId)}/pay`, { channel }),
+
+  /** 轮询支付状态：未支付时后端会顺带向渠道查一次单 */
+  payStatus: (orderId: string) =>
+    http.get<PayStatus>(`${BASE}/recharge/orders/${encodeURIComponent(orderId)}/pay-status`),
+
   orders: (page = 0, size = 20) =>
     http.get<PageResult<RechargeOrder>>(`${BASE}/recharge/orders`, {
       page: String(page),
@@ -238,10 +287,21 @@ export const memberApi = {
 export const memberAdminApi = {
   summary: () => http.get<AdminSummary>(`${ADMIN}/summary`),
 
-  ledger: (limit = 50) =>
+  /** 后台流水类型（与后端 SmyyMemberService 的 type 常量一一对应），供查询下拉使用 */
+  ledgerTypes: [
+    '注册赠送',
+    '邀请赠送',
+    '充值获得',
+    '真题练习消耗',
+    '新题演易消耗',
+    '人工调账',
+  ] as string[],
+
+  /** 后台台账：分页 + 可选筛选（用户 ID 前缀、流水类型），空串表示不过滤 */
+  ledger: (page = 0, size = 10, userId = '', type = '') =>
     http.get<{ items: (LedgerItem & { userId: string; operator: string | null })[]; total: number }>(
       `${ADMIN}/ledger`,
-      { limit: String(limit) },
+      { page: String(page), size: String(size), userId, type },
     ),
 
   grant: (payload: { userId: string; points: number; reason: string; type?: string; requestId: string }) =>

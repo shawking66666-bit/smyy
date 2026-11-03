@@ -52,7 +52,25 @@
       </div>
 
       <div class="panel">
-        <div class="panel-head"><h2>最近流水</h2></div>
+        <div class="panel-head">
+          <h2>最近流水</h2>
+          <span class="hint">支持按用户 ID 前缀与流水类型过滤，可组合使用</span>
+        </div>
+        <!-- 查询条件：点「查询」才生效，输入即查会让手慢的用户看到中间态结果 -->
+        <div class="ledger-filter">
+          <input
+            v-model="ledgerQuery.userId"
+            class="input"
+            placeholder="用户 ID 前缀（可留空）"
+            @keyup.enter="searchLedger"
+          />
+          <select v-model="ledgerQuery.type" class="input">
+            <option value="">全部类型</option>
+            <option v-for="t in memberAdminApi.ledgerTypes" :key="t" :value="t">{{ t }}</option>
+          </select>
+          <button class="solid" @click="searchLedger">查询</button>
+          <button class="ghost" @click="resetLedgerFilter">重置</button>
+        </div>
         <table class="table">
           <thead>
             <tr><th>时间</th><th>姓名</th><th>用户 ID</th><th>类型</th><th class="num">变动</th><th class="num">变动后</th><th>操作人</th><th>备注</th></tr>
@@ -75,9 +93,15 @@
               <td class="muted">{{ row.operator || '系统' }}</td>
               <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
             </tr>
-            <tr v-if="!ledger.length"><td colspan="8" class="empty">暂无流水</td></tr>
+            <tr v-if="!ledger.length"><td colspan="8" class="empty">暂无符合条件的流水</td></tr>
           </tbody>
         </table>
+        <SimplePager
+          :page="ledgerPage"
+          :page-count="ledgerPageCount"
+          :total="ledgerTotal"
+          @change="gotoLedgerPage"
+        />
       </div>
     </section>
 
@@ -137,6 +161,12 @@
             <tr v-if="!invites.length"><td colspan="5" class="empty">暂无邀请记录</td></tr>
           </tbody>
         </table>
+        <SimplePager
+          :page="invitesPage"
+          :page-count="invitesPageCount"
+          :total="invitesTotal"
+          @change="gotoInvitesPage"
+        />
       </div>
     </section>
 
@@ -161,6 +191,12 @@
             <tr v-if="!commissions.length"><td colspan="6" class="empty">暂无佣金记录</td></tr>
           </tbody>
         </table>
+        <SimplePager
+          :page="commissionsPage"
+          :page-count="commissionsPageCount"
+          :total="commissionsTotal"
+          @change="gotoCommissionsPage"
+        />
       </div>
     </section>
 
@@ -170,7 +206,7 @@
         <div class="panel-head">
           <h2>充值审批</h2>
           <span class="hint">只有通过才会入账；驳回不产生任何流水</span>
-          <select v-model="rechargeStatus" class="input status-filter" @change="loadRechargeOrders">
+          <select v-model="rechargeStatus" class="input status-filter" @change="loadRechargeOrders(0)">
             <option value="PENDING">待审批</option>
             <option value="PAID">已通过</option>
             <option value="REJECTED">已驳回</option>
@@ -179,7 +215,7 @@
         </div>
         <table class="table rch-table">
           <thead>
-            <tr><th>姓名</th><th>用户 ID</th><th class="num">金额（元）</th><th class="num">积分</th><th>状态</th><th>提交时间</th><th>操作</th></tr>
+            <tr><th>姓名</th><th>用户 ID</th><th class="num">金额（元）</th><th class="num">积分</th><th>方式</th><th>状态</th><th>提交时间</th><th>操作</th></tr>
           </thead>
           <tbody>
             <tr v-for="o in rechargeOrders" :key="o.id">
@@ -187,6 +223,7 @@
               <td class="mono small">{{ o.userId }}</td>
               <td class="num">¥{{ o.amountCny }}</td>
               <td class="num">{{ o.points }}</td>
+              <td class="small" :title="o.transactionId || ''">{{ o.payChannel ? channelText(o.payChannel) : '人工审批' }}</td>
               <td>
                 <span :class="['chip', o.status === 'PAID' ? 'ok' : o.status === 'REJECTED' ? 'bad' : 'warn']">
                   {{ orderStatus(o.status) }}
@@ -202,10 +239,16 @@
               </td>
             </tr>
             <tr v-if="!rechargeOrders.length">
-              <td colspan="7" class="empty">{{ rechargeStatus === 'PENDING' ? '没有待处理的充值申请' : '该状态下没有充值申请' }}</td>
+              <td colspan="8" class="empty">{{ rechargeStatus === 'PENDING' ? '没有待处理的充值申请' : '该状态下没有充值申请' }}</td>
             </tr>
           </tbody>
         </table>
+        <SimplePager
+          :page="rechargeOrdersPage"
+          :page-count="rechargeOrdersPageCount"
+          :total="rechargeOrdersTotal"
+          @change="gotoRechargeOrdersPage"
+        />
       </div>
     </section>
 
@@ -285,6 +328,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
+import SimplePager from '@/components/common/SimplePager.vue'
 import { PERM, type PermissionCode } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import {
@@ -338,6 +382,13 @@ interface AdminLedgerRow {
 
 const summary = ref<AdminSummary | null>(null)
 const ledger = ref<AdminLedgerRow[]>([])
+/* 台账分页与查询：ledgerQuery 是输入框草稿，ledgerApplied 是点「查询」后生效的条件，
+   两者分开，避免用户输入到一半结果就开始变 */
+const ledgerPage = ref(0)
+const ledgerTotal = ref(0)
+const ledgerPageCount = computed(() => Math.max(1, Math.ceil(ledgerTotal.value / ADMIN_PAGE_SIZE)))
+const ledgerQuery = reactive({ userId: '', type: '' })
+const ledgerApplied = reactive({ userId: '', type: '' })
 const rules = ref<RuleItem[]>([])
 const invites = ref<Record<string, string>[]>([])
 const commissions = ref<Record<string, string>[]>([])
@@ -346,6 +397,25 @@ const teams = ref<AdminTeamRow[]>([])
 const rechargeOrders = ref<RechargeOrder[]>([])
 /** 充值审批列表的筛选：默认只看待审批，处理完的留在「已通过 / 已驳回」里可查 */
 const rechargeStatus = ref('PENDING')
+
+/*
+ * 列表分页：invites / commissions / recharge-orders 的后端接口本来就带 page/size，
+ * 之前前端一次性拉 50 条，量大了既慢又看不过来。统一 20 条一页。
+ */
+const ADMIN_PAGE_SIZE = 10
+const invitesPage = ref(0)
+const invitesTotal = ref(0)
+const invitesPageCount = computed(() => Math.max(1, Math.ceil(invitesTotal.value / ADMIN_PAGE_SIZE)))
+const commissionsPage = ref(0)
+const commissionsTotal = ref(0)
+const commissionsPageCount = computed(() =>
+  Math.max(1, Math.ceil(commissionsTotal.value / ADMIN_PAGE_SIZE)),
+)
+const rechargeOrdersPage = ref(0)
+const rechargeOrdersTotal = ref(0)
+const rechargeOrdersPageCount = computed(() =>
+  Math.max(1, Math.ceil(rechargeOrdersTotal.value / ADMIN_PAGE_SIZE)),
+)
 
 /**
  * 额度申请审批表的行数据：申请单本身只存 teamId，
@@ -408,9 +478,32 @@ async function loadSummary(): Promise<void> {
   summary.value = await memberAdminApi.summary()
 }
 
-async function loadLedger(): Promise<void> {
-  const data = await memberAdminApi.ledger(80)
+async function loadLedger(page = ledgerPage.value): Promise<void> {
+  const data = await memberAdminApi.ledger(page, ADMIN_PAGE_SIZE, ledgerApplied.userId, ledgerApplied.type)
   ledger.value = data.items
+  ledgerPage.value = page
+  ledgerTotal.value = data.total
+}
+
+function gotoLedgerPage(next: number): void {
+  if (next < 0 || next >= ledgerPageCount.value) return
+  void loadLedger(next)
+}
+
+/** 应用查询条件并回第 1 页 */
+function searchLedger(): void {
+  ledgerApplied.userId = ledgerQuery.userId.trim()
+  ledgerApplied.type = ledgerQuery.type
+  void loadLedger(0)
+}
+
+/** 清空条件：草稿与生效值一起清，避免出现「输入框已空但结果还是过滤后的」 */
+function resetLedgerFilter(): void {
+  ledgerQuery.userId = ''
+  ledgerQuery.type = ''
+  ledgerApplied.userId = ''
+  ledgerApplied.type = ''
+  void loadLedger(0)
 }
 
 async function loadRules(): Promise<void> {
@@ -418,12 +511,28 @@ async function loadRules(): Promise<void> {
   for (const rule of rules.value) ruleDrafts[rule.key] = rule.value
 }
 
-async function loadInvites(): Promise<void> {
-  invites.value = (await memberAdminApi.invites()).items
+async function loadInvites(page = invitesPage.value): Promise<void> {
+  const result = await memberAdminApi.invites(page, ADMIN_PAGE_SIZE)
+  invites.value = result.items
+  invitesPage.value = page
+  invitesTotal.value = result.total
 }
 
-async function loadCommissions(): Promise<void> {
-  commissions.value = (await memberAdminApi.commissions()).items
+function gotoInvitesPage(next: number): void {
+  if (next < 0 || next >= invitesPageCount.value) return
+  void loadInvites(next)
+}
+
+async function loadCommissions(page = commissionsPage.value): Promise<void> {
+  const result = await memberAdminApi.commissions(page, ADMIN_PAGE_SIZE)
+  commissions.value = result.items
+  commissionsPage.value = page
+  commissionsTotal.value = result.total
+}
+
+function gotoCommissionsPage(next: number): void {
+  if (next < 0 || next >= commissionsPageCount.value) return
+  void loadCommissions(next)
 }
 
 async function loadTeamTab(): Promise<void> {
@@ -431,13 +540,28 @@ async function loadTeamTab(): Promise<void> {
   teams.value = await memberAdminApi.teams()
 }
 
-async function loadRechargeOrders(): Promise<void> {
+/** 支付渠道文案：后台要能一眼看出这笔钱走的哪条路，未识别的原样显示 */
+function channelText(code: string): string {
+  if (code === 'alipay') return '支付宝'
+  if (code === 'wechat') return '微信支付'
+  if (code === 'mock') return '模拟支付'
+  return code
+}
+
+async function loadRechargeOrders(page = rechargeOrdersPage.value): Promise<void> {
   try {
-    const result = await memberAdminApi.rechargeOrders(rechargeStatus.value)
+    const result = await memberAdminApi.rechargeOrders(rechargeStatus.value, page, ADMIN_PAGE_SIZE)
     rechargeOrders.value = result.items
+    rechargeOrdersPage.value = page
+    rechargeOrdersTotal.value = result.total
   } catch (e) {
     notify(e instanceof Error ? e.message : '加载充值申请失败', true)
   }
+}
+
+function gotoRechargeOrdersPage(next: number): void {
+  if (next < 0 || next >= rechargeOrdersPageCount.value) return
+  void loadRechargeOrders(next)
 }
 
 /** 审批充值：通过即入账（后端同一套入账逻辑），驳回不动余额 */
@@ -448,7 +572,8 @@ async function reviewRecharge(id: string, approve: boolean): Promise<void> {
   }
   try {
     await memberAdminApi.reviewRecharge(id, approve)
-    await Promise.all([loadRechargeOrders(), loadSummary()])
+    /* 审批掉的行会从当前筛选里消失，回第 1 页避免停留在空页 */
+    await Promise.all([loadRechargeOrders(0), loadSummary()])
     notify(approve ? '已通过，积分已入账' : '已驳回')
   } catch (e) {
     notify(e instanceof Error ? e.message : '审批失败', true)
@@ -468,11 +593,12 @@ async function switchTab(next: TabKey): Promise<void> {
   if (!tabs.value.some((item) => item.key === next)) return
   tab.value = next
   try {
+    /* 进入列表 tab 一律回第 1 页：审批动作随时可能发生，停留旧页会看不到最新数据 */
     if (next === 'ledger') await loadLedger()
     if (next === 'rules') await loadRules()
-    if (next === 'invite') await loadInvites()
-    if (next === 'commission') await loadCommissions()
-    if (next === 'recharge') await loadRechargeOrders()
+    if (next === 'invite') await loadInvites(0)
+    if (next === 'commission') await loadCommissions(0)
+    if (next === 'recharge') await loadRechargeOrders(0)
     if (next === 'team') await loadTeamTab()
   } catch (e) {
     notify(e instanceof Error ? e.message : '加载失败', true)
@@ -756,6 +882,19 @@ onMounted(async () => {
   margin-left: auto;
   flex: 0 0 auto;
   max-width: 140px;
+}
+/* 台账查询条：与面板留白对齐，输入框加宽以便粘贴完整用户 ID */
+.ledger-filter {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.ledger-filter .input:first-child {
+  flex: 1 1 280px;
+}
+.ledger-filter select {
+  flex: 0 0 150px;
 }
 .rch-table {
   table-layout: fixed;
