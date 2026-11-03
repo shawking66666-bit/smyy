@@ -21,11 +21,11 @@ import { AGENT_ID } from '@/config'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { generatePreviewImage } from '@/api/previewImage'
 import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
-import { fetchSessionProgress, fetchSessionRunStatus, sessionHasWork, listSessions } from '@/api/session'
+import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, sessionHasWork, listSessions } from '@/api/session'
 import { isSessionBusyError } from '@/api/sessionBusy'
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import type { AguiEvent, AguiInterrupt, AguiMessage } from '@/types/agui'
-import { fetchAguiEventWatermark, followAguiEvents } from '@/api/aguiEvents'
+import { fetchAguiEventWatermark, followAguiEvents, recoverAguiEvents } from '@/api/aguiEvents'
 import { registerInterrupts, removePendingInterrupt } from '@/api/formInterrupt'
 import {
   humanizeFailure,
@@ -71,6 +71,8 @@ import {
 } from '@/utils/analysis/followPolicy'
 import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
+import { commandedPhase } from '@/utils/analysis/taskPhase'
+import { patchTask } from '@/stores/tasks'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 import { reactive, watch } from 'vue'
 import { taskScope, taskScopeSignal } from '@/stores/taskScope'
@@ -83,7 +85,7 @@ import { captureTask, isTaskHandleCurrent, taskForCase, setTaskThread, refreshTa
  * 智能体「思考了多久、跑了哪些工具、逐段说了什么」—— 而这些在平台那边都看得见。
  * 现在每个 AG-UI 事件都喂给 live 模块，由它渲染成对话块。
  */
-import { liveBegin, liveBeginResume, liveMessageAnchor, liveClose, liveFeed, liveFinishResume, liveNoteResume, liveReset } from '@/utils/analysis/live'
+import { liveBegin, liveBeginOn, liveBeginResume, liveMessageAnchor, liveClose, liveFeed, liveFinishResume, liveNoteResume, liveReset, liveMount, liveRender, liveBlocks, liveSyncText } from '@/utils/analysis/live'
 export {
   liveActive,
   liveBlocks,
@@ -1408,6 +1410,7 @@ export function watchSession(threadId: string, caseId: string): void {
 
 /** 停止盯（缺省=全部停止）。任务被清掉时必须调，否则会一直拉着一条 SSE 连接 */
 export function unwatchSession(threadId?: string): void {
+  stopConversationRecovery()
   if (threadId) {
     watched.delete(threadId)
     shownGates.delete(threadId)
@@ -1421,6 +1424,75 @@ export function unwatchSession(threadId?: string): void {
     notifyUnsub()
     notifyUnsub = null
   }
+}
+
+let stopConversationRecovery = (): void => {}
+
+/** 恢复已有会话仅消费事件，不向智能体补发用户消息。 */
+export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
+  stopConversationRecovery()
+  const scopeSignal = taskScopeSignal()
+  const threadId = threadOf(c.caseId)
+  let stopped = false
+  let begun = false
+  stopConversationRecovery = () => { stopped = true }
+  const isStopped = (): boolean => stopped || scopeSignal.aborted
+  state.current = c
+  watchSession(threadId, c.caseId)
+  agentRecover('chat', { label: '智能体对话', detail: '正在自动接回会话输出' })
+  void recoverAguiEvents(threadId, {
+    isStopped,
+    onEvents(events) {
+      if (!events.length) return
+      if (!begun) {
+        liveMount(box)
+        liveBeginOn(box)
+        begun = true
+      }
+      for (const event of events) liveFeed(event, box)
+      liveRender(box)
+    },
+    async onSync() {
+      const [runResult, transcriptResult, progressResult] = await Promise.allSettled([
+        fetchSessionRunStatus(AGENT_ID, threadId),
+        fetchSessionTranscript(AGENT_ID, threadId),
+        fetchSessionProgress(AGENT_ID, threadId),
+      ])
+      if (isStopped()) return
+      if (transcriptResult.status === 'fulfilled' && !transcriptResult.value.stale) {
+        const messages = transcriptResult.value.messages.filter(message => message.role === 'assistant')
+        const ids = new Set(liveBlocks(box).filter(block => block.kind === 'text').map(block => block.id))
+        const first = messages.findIndex(message => ids.has(message.id))
+        const recent = first >= 0 ? messages.slice(first) : messages.slice(-1)
+        for (const message of recent) {
+          const text = message.content.filter(block => block.type === 'text').map(block => block.text || '').join('')
+          if (!text) continue
+          if (!begun) { liveMount(box); liveBeginOn(box); begun = true }
+          liveSyncText(box, message.id, text)
+        }
+      }
+      await rebuildGateFor(threadId)
+      if (isStopped()) return
+      const busy = runResult.status === 'fulfilled' ? sessionHasWork(runResult.value) : null
+      const action = progressResult.status === 'fulfilled' ? progressResult.value.nextAction : ''
+      if (state.gate) {
+        state.status = 'idle'
+        state.harvesting = false
+        agentWaiting('chat')
+      } else if (busy === true || action === 'CONTINUE' || (busy === null && !isSettledAction(action || ''))) {
+        state.status = 'running'
+        state.harvesting = true
+        agentRecover('chat')
+        agentBackground('chat', busy === true ? '已接回会话 正在接收后台输出' : '正在持续同步 父会话空闲时后台子任务状态仍待确认')
+      } else {
+        state.status = state.outcome ? 'done' : 'idle'
+        state.harvesting = false
+        if (begun) { liveClose(box); liveRender(box) }
+        if (state.gate) agentWaiting('chat')
+        else agentDone('chat', '本轮已结束 后续回复仍会自动同步')
+      }
+    },
+  }, FOLLOW_POLL_MS)
 }
 
 /**
@@ -1529,6 +1601,7 @@ const RECEIPT_TIMEOUT_MS = 20_000
  * 现在只等第一个非错误事件（RUN_STARTED），其余交给 tail 在后台收尾。
  */
 async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSubmitResult> {
+  stopConversationRecovery()
   const target = state
   if (!target) return { ok: false, reason: '分析模块还没准备好，稍后再试' }
 
@@ -2244,6 +2317,7 @@ export interface AskOptions {
 }
 
 export async function askAgent(ref: CaseRef, text: string, options: AskOptions = {}): Promise<AskResult> {
+  stopConversationRecovery()
   const question = String(text ?? '').trim()
   if (!question) return { ok: false, text: '', note: '没有输入内容' }
 
@@ -2317,7 +2391,11 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
     if (ctl.signal.aborted) return
     clearReceiptTimer()
-    if (ev.type === 'RUN_STARTED') options.onAccepted?.()
+    if (ev.type === 'RUN_STARTED') {
+      const phase = commandedPhase(question)
+      if (phase && taskHandle) patchTask(taskHandle.taskId, { commandPhase: phase })
+      options.onAccepted?.()
+    }
     askWaitNote = ev.type === 'RUN_STARTED' ? '请求已受理，正在等待智能体输出' : ''
     const failure = runEventError(ev)
     if (failure && isUnresolvedInterruptsError(failure)) {
@@ -2639,6 +2717,7 @@ export function askWaitNoteText(): string {
 
 /** 用户点「跳过等待」——立刻回落内置剧本 */
 export function skip(): void {
+  stopConversationRecovery()
   if (state.status !== 'running') return
   state.skipped = true
   state.failure = '你选择了跳过等待'
@@ -2813,6 +2892,7 @@ async function requestPreviewCover(threadId: string, ref: CaseRef): Promise<void
  * - 之前失败过 → 允许重试（重新生成按钮走这里）
  */
 export function start(c: CaseRef): Promise<void> {
+  stopConversationRecovery()
   const task = taskForCase(c.caseId)
   const taskHandle = task ? captureTask(task.id) : null
   const scopeSignal = taskScopeSignal()

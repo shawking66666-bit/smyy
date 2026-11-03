@@ -49,16 +49,21 @@ globalThis.fetch = async (input, options) => {
     env.treeReads++
     return Response.json(typeof env.tree === 'function' ? env.tree(env.treeReads) : env.tree)
   }
-  if (url.pathname.endsWith('/agui-events')) return Response.json({ latest: false })
+  if (url.pathname.endsWith('/agui-events')) {
+    if (env.eventFetch) return env.eventFetch(url)
+    return Response.json({ latest: false })
+  }
   throw new Error(`Unexpected request: ${url}`)
 }
 const out = await build({
-  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession } from '@/stores/analysis';
+  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession, reconnectConversation } from '@/stores/analysis';
+    export { liveBlocks } from '@/utils/analysis/live';
     export { refreshTaskScope } from '@/stores/taskScope';
     export { beginTask, setTaskCase, setTaskThread, removeTask, selectTask, currentTask } from '@/stores/tasks';
     export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';
     export { artifactMount, artifactReset, artifactRefresh, sessionThreadFor } from '@/utils/analysis/artifact';
-    export { notifyAll } from '@/stores/notifyStream';`,
+    export { notifyAll } from '@/stores/notifyStream';
+    export { recoverAguiEvents } from '@/api/aguiEvents';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
@@ -84,6 +89,78 @@ function setup(overrides = {}) {
   Object.assign(M.state, { status: 'running', failure: '', skipped: false, gate: null, outcome: null })
 }
 const resume = () => M.followAdopted(gate, Date.now(), null)
+
+test('刷新只读回放最近一轮并分页接回后续事件，重试不重复投递', async () => {
+  setup()
+  login()
+  let stopped = false
+  let failed = false
+  let syncs = 0
+  const cursors = []
+  const received = []
+  env.eventFetch = url => {
+    if (url.searchParams.get('latest') === 'true') {
+      return Response.json({ latest: true, nextAfterSequence: 13, lastRunStartSequence: 10 })
+    }
+    const cursor = Number(url.searchParams.get('afterSequence'))
+    cursors.push(cursor)
+    if (cursor === 11 && !failed) { failed = true; throw new Error('offline') }
+    const sequence = cursor === 9 ? 10 : cursor === 10 ? 11 : cursor === 11 ? 12 : syncs ? 13 : null
+    return Response.json({ nextAfterSequence: sequence ?? cursor, events: sequence ? [{
+      eventSequence: sequence, payload: { type: 'TEXT_MESSAGE_CONTENT', delta: String(sequence) },
+    }] : [] })
+  }
+  await M.recoverAguiEvents('session', {
+    isStopped: () => stopped,
+    onEvents: events => received.push(...events.map(event => event.delta)),
+    onSync: async () => { syncs++; if (received.includes('13')) stopped = true },
+  }, 0)
+  assert.deepEqual(received, ['10', '11', '12', '13'])
+  assert.equal(cursors.filter(cursor => cursor === 11).length, 2)
+  assert.equal(env.runs, 0)
+})
+
+test('事件服务缺失仍自动读取后台转录，未知子任务状态不冒充完成', async () => {
+  setup({ action: 'UNKNOWN', runStatus: { running: false }, transcript: [
+    { id: 'assistant-1', role: 'assistant', content: [{ type: 'text', text: '后台第一条回复' }] },
+  ] })
+  login()
+  const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }
+  M.reconnectConversation({ caseId: 'case' }, box)
+  for (let i = 0; i < 100 && !box.innerHTML.includes('后台第一条回复'); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.match(box.innerHTML, /后台第一条回复/)
+  assert.equal(M.state.status, 'running')
+  assert.equal(M.peekAgentRuns().find(run => run.id === 'chat').state, 'background')
+  env.transcript.push({ id: 'assistant-2', role: 'assistant', content: [{ type: 'text', text: '后台新增回复' }] })
+  for (let i = 0; i < 100 && !box.innerHTML.includes('后台新增回复'); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.match(box.innerHTML, /后台新增回复/)
+  assert.equal(M.liveBlocks(box).filter(block => block.kind === 'text').length, 2)
+  env.transcript[1].content[0].text = '后台新增回复已补全'
+  for (let i = 0; i < 100 && !box.innerHTML.includes('已补全'); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.match(box.innerHTML, /后台新增回复已补全/)
+  assert.equal(M.liveBlocks(box).filter(block => block.kind === 'text').length, 2)
+  assert.equal(env.runs, 0)
+  M.unwatchSession()
+})
+
+test('切换任务时忽略在途恢复响应', async () => {
+  setup()
+  login()
+  let stopped = false
+  env.eventFetch = url => {
+    if (url.searchParams.get('latest') === 'true') return Response.json({ latest: true, lastRunStartSequence: 1 })
+    stopped = true
+    return Response.json({ nextAfterSequence: 1, events: [{ eventSequence: 1, payload: { type: 'RUN_STARTED' } }] })
+  }
+  const received = []
+  await M.recoverAguiEvents('session', {
+    isStopped: () => stopped,
+    onEvents: events => received.push(...events),
+    onSync: async () => assert.fail('旧任务不应继续同步'),
+  }, 0)
+  assert.deepEqual(received, [])
+  assert.equal(env.runs, 0)
+})
 
 test('闸门续跑正常结束不强制要求新产物，也不伪造分析完成', async () => {
   for (const action of ['DONE', 'WAIT_HITL', 'IDLE']) {

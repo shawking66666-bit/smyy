@@ -168,10 +168,11 @@ test('模型流中断的错误块带一行「继续任务」小字提示', () =>
   assert.match(el.innerHTML, /继续任务/)
 })
 
-test('P05：普通文本中的思考进入折叠条，答案单独显示，原始块不改写', () => {
+for (const tag of ['thinking', 'analysis']) {
+test(`${tag}：普通文本中的思考进入折叠条，答案单独显示，原始块不改写`, () => {
   const el = new El('mixed-thinking')
   live.liveMount(el)
-  const raw = '<thinking>INTERNAL_PROCESS</thinking>论文已生成'
+  const raw = `<${tag}>INTERNAL_PROCESS</${tag}>论文已生成`
   for (const ev of say('mixed', raw)) live.liveFeedOn(el, ev)
   settle(el)
   live.liveRender(el)
@@ -179,10 +180,11 @@ test('P05：普通文本中的思考进入折叠条，答案单独显示，原�
   assert.doesNotMatch(el.innerHTML, /<details[^>]*\bopen\b/)
   assert.match(el.innerHTML, /class="lv-thought">INTERNAL_PROCESS/)
   assert.match(el.innerHTML, /class="lv-answer"><p>论文已生成<\/p>/)
-  assert.doesNotMatch(el.innerHTML, /&lt;\/?thinking&gt;/)
+  assert.doesNotMatch(el.innerHTML, /&lt;\/?(?:thinking|analysis)&gt;/)
   assert.equal(live.liveBlocks(el)[0].raw, raw)
   assert.equal(live.liveBlocks(el)[0].text, raw)
 })
+}
 
 test('P05：标准 THINKING_TEXT_MESSAGE 事件进入过程，重放已结束消息不重复', () => {
   const el = new El('legacy-thinking-events')

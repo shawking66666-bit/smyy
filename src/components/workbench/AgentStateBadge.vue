@@ -1,40 +1,21 @@
 <template>
   <div ref="root" class="agent-state" :class="'state-' + state" @keydown.esc.stop="close(true)">
+    <span class="as-clock" :class="{ disconnected: connection === '同步异常' }" :title="clockDetail" role="status">
+      <Clock /><time>{{ elapsedText }}</time><span class="as-connection">{{ connection }}</span>
+    </span>
     <button ref="trigger" type="button" class="as-chip" :class="{ open }" :aria-expanded="open"
       :aria-controls="panelId" :title="subject + ' · ' + label" @click="open = !open">
       <component :is="statusIcon" class="as-icon" :class="{ spinning }" aria-hidden="true" />
-      <span class="as-chip-text"><span v-if="subject" class="as-subject">{{ subject }}<span class="as-separator"> · </span></span>{{ label }}</span>
-      <span v-if="activeCount > 1" class="as-count">{{ activeCount }}</span>
+      <Transition name="as-pop" mode="out-in"><span :key="subject" class="as-chip-text as-subject">{{ subject }}</span></Transition>
       <ArrowDown class="as-caret" :class="{ rotated: open }" aria-hidden="true" />
     </button>
     <Transition name="as-pop">
-      <section v-if="open" :id="panelId" class="as-panel" aria-label="当前任务与最近活动">
+      <section v-if="open" :id="panelId" class="as-panel" aria-label="当前阶段与同步状态">
         <header class="as-heading"><span>当前任务</span><button type="button" class="as-icon-button" aria-label="关闭任务记录" @click="close(true)"><Close /></button></header>
         <div class="as-current"><h3>{{ subject || '智能体工作状态' }}</h3><span class="as-state-label" role="status">{{ label }}</span></div>
         <p class="as-detail">{{ detail }}</p>
         <button v-if="state === 'waiting'" type="button" class="as-action" @click="showConfirmation"><span>查看待确认项</span><Right /></button>
-        <div v-if="recent.length" class="as-history">
-          <h4>最近活动</h4>
-          <TransitionGroup name="as-row" tag="ol" class="as-timeline">
-            <li v-for="h in recent" :key="h.at + '-' + h.id + '-' + h.to" class="as-history-row">
-              <component :is="h.to === 'failed' ? Warning : h.to === 'waiting' ? Clock : h.to === 'completed' ? CircleCheck : Document" class="as-history-icon" aria-hidden="true" />
-              <div><b>{{ h.label }} · {{ displayState(h.to) }}</b><p>{{ h.detail }}</p></div><time>{{ clock(h.at) }}</time>
-            </li>
-          </TransitionGroup>
-        </div>
-        <p v-else class="as-empty">尚无当前任务的活动记录</p>
-        <details v-if="rows.length" class="as-runs">
-          <summary>运行详情<span>{{ rows.length }}</span><ArrowDown /></summary>
-          <div class="as-run-list">
-            <div v-for="r in rows" :key="r.id" class="as-run">
-              <div class="as-run-top"><b>{{ r.label }}</b><span>{{ displayState(r.state) }}</span>
-                <button v-if="canCancelAgentRun(r)" type="button" class="as-cancel" :disabled="cancelling === r.id" @click="onCancel(r)">{{ cancelling === r.id ? '正在取消' : '取消' }}</button>
-              </div><p>{{ r.detail }}</p>
-            </div>
-          </div>
-        </details>
-        <p v-if="error" class="as-error" role="alert">{{ error }}</p>
-        <footer class="as-foot">活动记录反映运行状态 不代表结果已通过审核</footer>
+        <footer class="as-foot">{{ clockDetail }}</footer>
       </section>
     </Transition>
   </div>
@@ -44,25 +25,19 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowDown, CircleCheck, Clock, Close, Document, Loading, Right, Warning } from '@element-plus/icons-vue'
 import {
-  agentHistory, agentMonitor, agentRuns, agentClearHistory, canCancelAgentRun, cancelAgentRun,
-  isActiveAgentState, type AgentRunView, type AgentState,
+  agentMonitor, agentRuns, type AgentState,
 } from '@/stores/workbenchAgent'
 import { currentId, currentTask, taskExecutions } from '@/stores/tasks'
-import { workbenchProgress } from '@/stores/analysis'
+import { AGENT_ID } from '@/config'
+import { fetchSessionClock, formatSessionElapsed } from '@/api/sessionClock'
 
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
 const panelId = 'agent-activity-' + useId()
-const error = ref('')
-const cancelling = ref('')
 const labels: Record<AgentState, string> = {
   idle: '等待指令', connecting: '连接中', thinking: '正在处理', waiting: '等待确认',
   background: '后台运行', completed: '本轮结束', failed: '运行失败', cancelling: '正在取消', recovering: '正在同步',
-}
-const phases: Record<string, string> = {
-  S0: '题目整备', S1A: '整题分析', S1B: '逐问分析', S2: '分析动画', S3: '解题代码',
-  S4: '结果核验', S5A: '论文初稿框架', S5B: '标准化论文', S5: '论文',
 }
 const mainRun = computed(() => agentRuns.find(r => r.id === agentMonitor.activeId))
 const execution = computed(() => taskExecutions.value[currentId.value])
@@ -78,17 +53,37 @@ const label = computed(() => {
   if (!mainRun.value && execution.value?.status === 'stopped') return '已停止'
   return displayState(state.value)
 })
-const subject = computed(() => {
-  const phase = workbenchProgress.taskId === currentId.value ? phases[workbenchProgress.phase.toUpperCase()] : ''
-  return phase || mainRun.value?.label || ''
-})
+const subject = computed(() => currentTask()?.commandPhase || '题目分析')
+const elapsed = ref<number | null>(null)
+const elapsedText = computed(() => formatSessionElapsed(elapsed.value))
+const connection = ref('待同步')
+const syncedAt = ref(0)
+const clockDetail = computed(() => `最近一轮运行时间 每 5 秒向后端同步${syncedAt.value ? ' 上次成功同步 ' + new Date(syncedAt.value).toLocaleTimeString('zh-CN') : ''}`)
+let clockTimer: ReturnType<typeof setTimeout> | undefined
+let clockGeneration = 0
+let mounted = false
+async function syncClock(reset = false): Promise<void> {
+  const generation = ++clockGeneration
+  if (clockTimer) clearTimeout(clockTimer)
+  if (reset) { elapsed.value = null; syncedAt.value = 0; connection.value = '待同步' }
+  const thread = currentTask()?.threadId
+  if (!thread) { connection.value = '尚未开始'; return }
+  try {
+    const value = await fetchSessionClock(AGENT_ID, thread)
+    if (!mounted || generation !== clockGeneration) return
+    elapsed.value = value
+    syncedAt.value = Date.now()
+    connection.value = value === null ? '计时待同步' : '已连接'
+  } catch {
+    if (!mounted || generation !== clockGeneration) return
+    connection.value = '同步异常'
+  }
+  if (mounted && generation === clockGeneration) clockTimer = setTimeout(() => void syncClock(), 5000)
+}
 const detail = computed(() => agentMonitor.detail || (label.value === '状态待同步'
   ? '正在等待当前会话的运行状态' : currentTask()?.paused ? '当前任务已暂停 你可以在任务列表中继续' : '可以在对话区继续提问或推进任务'))
 const spinning = computed(() => ['connecting', 'thinking', 'background', 'recovering', 'cancelling'].includes(state.value))
 const statusIcon = computed(() => spinning.value ? Loading : state.value === 'waiting' ? Clock : state.value === 'failed' ? Warning : state.value === 'completed' ? CircleCheck : Document)
-const activeCount = computed(() => agentRuns.filter(r => isActiveAgentState(r.state)).length)
-const rows = computed(() => [...agentRuns].sort((a, b) => Number(isActiveAgentState(b.state)) - Number(isActiveAgentState(a.state)) || b.updatedAt - a.updatedAt))
-const recent = computed(() => agentHistory.slice(-4).reverse())
 
 function close(restoreFocus = false): void {
   open.value = false
@@ -104,23 +99,18 @@ function showConfirmation(): void {
 }
 function displayState(value: AgentState): string { return labels[value] }
 function clock(at: number): string { return new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) }
-async function onCancel(run: AgentRunView): Promise<void> {
-  cancelling.value = run.id
-  error.value = ''
-  try { await cancelAgentRun(run.id) }
-  catch (reason) { error.value = reason instanceof Error ? reason.message : String(reason) }
-  finally { cancelling.value = '' }
-}
 function onDocPointer(event: PointerEvent): void {
   if (event.target instanceof Node && !root.value?.contains(event.target)) close()
 }
-watch(currentId, () => { close(); error.value = ''; agentClearHistory() }, { flush: 'sync' })
-onMounted(() => document.addEventListener('pointerdown', onDocPointer, true))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer, true))
+watch(currentId, () => close(), { flush: 'sync' })
+watch(() => currentTask()?.threadId, () => { if (mounted) void syncClock(true) })
+onMounted(() => { mounted = true; void syncClock(true); document.addEventListener('pointerdown', onDocPointer, true) })
+onBeforeUnmount(() => { mounted = false; clockGeneration++; if (clockTimer) clearTimeout(clockTimer); document.removeEventListener('pointerdown', onDocPointer, true) })
 </script>
 
 <style scoped lang="scss">
-.agent-state{position:relative;flex:0 1 auto;min-width:0;--as-accent:var(--c-primary-ink);--as-soft:var(--c-primary-soft)}
+.agent-state{position:relative;display:flex;align-items:center;gap:12px;flex:0 1 auto;min-width:0;--as-accent:var(--c-primary-ink);--as-soft:var(--c-primary-soft)}
+.as-clock{display:flex;align-items:center;gap:6px;color:var(--c-muted);font-size:12px;white-space:nowrap;transition:color .2s;animation:as-appear .2s ease}.as-clock svg{width:14px;height:14px}.as-clock time{font-variant-numeric:tabular-nums}.as-connection{font-size:10px}.as-clock.disconnected{color:var(--c-error)}@keyframes as-appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 .state-waiting{--as-accent:var(--c-warn-ink);--as-soft:var(--c-warn-soft)}
 .state-failed{--as-accent:var(--c-error);--as-soft:var(--c-error-soft)}
 .state-idle{--as-accent:var(--c-muted);--as-soft:var(--c-bg)}
@@ -150,6 +140,6 @@ button svg{width:14px;height:14px;flex-shrink:0}.as-icon{width:16px;height:16px;
 .as-pop-enter-active,.as-pop-leave-active{transition:opacity .2s ease,transform .2s ease}.as-pop-enter-from,.as-pop-leave-to{opacity:0;transform:translateY(-6px) scale(.97)}
 .as-row-enter-active,.as-row-leave-active,.as-row-move{transition:opacity .2s,transform .2s}.as-row-enter-from,.as-row-leave-to{opacity:0;transform:translateY(-4px)}
 @supports(interpolate-size:allow-keywords){.as-runs{interpolate-size:allow-keywords}.as-runs::details-content{block-size:0;opacity:0;overflow:clip;transition:block-size .2s,opacity .2s,content-visibility .2s allow-discrete}.as-runs[open]::details-content{block-size:auto;opacity:1}}
-@media(max-width:600px){.as-chip{max-width:180px;padding:0 9px}.as-subject{display:none}.as-panel{position:fixed;top:130px;right:12px;width:350px;max-height:calc(100dvh - 150px)}}
+@media(max-width:600px){.agent-state{gap:6px}.as-connection{display:none}.as-chip{max-width:180px;padding:0 9px}.as-panel{position:fixed;top:130px;right:12px;width:350px;max-height:calc(100dvh - 150px)}}
 @media(prefers-reduced-motion:reduce){.agent-state *,.agent-state *::details-content{animation:none!important;transition:none!important}}
 </style>

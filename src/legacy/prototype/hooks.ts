@@ -134,6 +134,7 @@ export interface PrototypeAnalysisHooks {
   start: (ref: CaseRef) => void
   /** 用已存在的产物接回结果（刷新后免重跑）；成功返回 true */
   reuse: (ref: CaseRef) => Promise<boolean>
+  reconnect?: (ref: CaseRef, host: HTMLElement) => void
   /** idle | running | done | failed */
   status: () => string
   /** 进度文案（已用时 / 工具调用次数） */

@@ -39,6 +39,7 @@ import {
   resetRuns,
   resolveCase,
   reuse,
+  reconnectConversation,
   skip,
   start,
   status,
@@ -67,6 +68,18 @@ export function createAnalysisHooks(): PrototypeAnalysisHooks {
       void start(ref)
     },
     reuse,
+    reconnect: (ref, host) => {
+      const streams = host.querySelectorAll<HTMLElement>('.msg.ai .lv-stream')
+      let box = streams.length ? streams[streams.length - 1] : null
+      if (!box) {
+        const message = document.createElement('div')
+        message.className = 'msg ai'
+        message.innerHTML = '<div class="bubble"><div class="txt"><div class="lv-stream"></div></div></div>'
+        host.appendChild(message)
+        box = message.querySelector<HTMLElement>('.lv-stream')!
+      }
+      reconnectConversation(ref, box)
+    },
     status,
     progressText,
     /* 六步进度条 —— 接真流程（产物 + 台账），不再扫气泡文本 */

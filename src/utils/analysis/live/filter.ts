@@ -411,19 +411,19 @@ class StreamFilter implements DialogueFilter {
     // 现场残缺形态是行首 <thinkingAll good，不能靠英文内容猜测归类。
     const broken = /^\s*<thinking(?=[A-Z\s]|$)(?!>)/.exec(line)
     if (!this.thinking && !ticks && broken) { this.thinking = true; cursor = broken[0].length }
-    const tokens = /`+|<\/?thinking>/gi
+    const tokens = /`+|<\/?(?:thinking|analysis)>/gi
     tokens.lastIndex = cursor
     for (let token = tokens.exec(line); token; token = tokens.exec(line)) {
       const mark = token[0]
       if (this.thinking) {
-        if (mark.toLowerCase() !== '</thinking>') continue
+        if (!/^<\/(?:thinking|analysis)>$/i.test(mark)) continue
         this.queued.push({ category: 'thinking', text: line.slice(cursor, token.index), line: this.lineNo, dropped: true })
         this.thinking = false
         cursor = tokens.lastIndex
       } else if (mark.startsWith('`')) {
         if (!ticks) ticks = mark.length
         else if (ticks === mark.length) ticks = 0
-      } else if (!ticks && mark.toLowerCase() === '<thinking>') {
+      } else if (!ticks && /^<(?:thinking|analysis)>$/i.test(mark)) {
         answer += line.slice(cursor, token.index)
         cursor = tokens.lastIndex
         this.thinking = true

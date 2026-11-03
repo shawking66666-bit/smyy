@@ -93,8 +93,9 @@ test('P05：明确思考段与残缺行首标记归类，答案和代码保持�
   }
 })
 
-test('P05：逐字符加载不闪出思考段，最终与一次性过滤一致', () => {
-  const raw = '结论前缀 <thinking>INTERNAL_PROCESS\nmore process</thinking>最终答案'
+for (const tag of ['thinking', 'analysis', 'ANALYSIS']) {
+test(`${tag}：逐字符加载不闪出思考段，最终与一次性过滤一致`, () => {
+  const raw = `结论前缀 <${tag}>INTERNAL_PROCESS\nmore process</${tag}>最终答案`
   const view = filter.createDialogueView()
   let input = ''
   for (const ch of raw) {
@@ -108,6 +109,29 @@ test('P05：逐字符加载不闪出思考段，最终与一次性过滤一致',
     const chunks = [f.push(raw.slice(0, split)), f.push(raw.slice(split)), f.flush()]
     assert.equal(chunks.map(c => c.display).join('').trimEnd(), clean(raw).display)
   }
+})
+}
+
+test('截图中的 analysis 复盘归入思考，闭合后答案及代码引用保留', () => {
+  const process = 'Let me chronologically reconstruct the whole conversation.\nTurn 1 (system context): The system prompt establishes me as 数学建模解答助手'
+  const raw = `<analysis>\n${process}\n</analysis>\n已收到你的选择，接着往下做`
+  const result = clean(raw)
+  assert.equal(result.display.trim(), '已收到你的选择，接着往下做')
+  assert.ok(result.items.some(item => item.category === 'thinking' && item.text.includes('chronologically')))
+  assert.equal(clean(`<analysis>\n${process}`).display, '')
+  for (const text of ['`<analysis>example</analysis>`',
+    '```xml\n<analysis>example</analysis>\n```', '~~~xml\n<analysis>example</analysis>\n~~~']) {
+    assert.equal(clean(text).display, text)
+  }
+  const messages = [
+    { id: 'analysis', role: 'assistant', text: raw },
+    { id: 'user', role: 'user', text: '<analysis>用户引用</analysis>', local: true },
+    { id: 'next', role: 'assistant', text: '下一条正文' },
+  ]
+  const before = structuredClone(messages)
+  assert.deepEqual(shadow.createChatDisplay()(messages).map(m => m.text),
+    ['\n已收到你的选择，接着往下做', messages[1].text, '下一条正文'])
+  assert.deepEqual(messages, before)
 })
 
 test('P05：历史消息过滤不污染下一消息或用户原文', () => {

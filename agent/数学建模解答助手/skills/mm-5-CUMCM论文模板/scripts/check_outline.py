@@ -14,8 +14,9 @@
     O6 missing_inputs/risks 为数组，缺结果项如实登记
     O7 计划图 ≥ 问题数 + 1，且每问有图或 figure_exception_reason
     O8 outline ≤10000 中文字符（>12000 或 ≥3 段长正文 FAIL），不是完整论文
-    O9 structure_variant/unified|per_question，question_template 合法
+    O9 structure_variant/unified|per_question，question_template 合法，subsections 覆盖模板
     O10 问题重述 1.1 问题背景 + 三选一；无附件盘点/清单
+    O11 unified 只有一个模型总章、问题为 5.x 小节；per_question 每问一个模型章且无空总章
 
 退出码：0 无 FAIL（可有 WARN）；1 存在 FAIL。
 """
@@ -246,6 +247,33 @@ def check(spec_path: Path, outline_path: Path) -> List[Dict[str, str]]:
                      and str(q.get("question_template")) not in allowed_templates]
     if bad_templates:
         results.append(_item("O9b-问题模板", "FAIL", "question_template 非法：" + "、".join(bad_templates)))
+    missing_subs = [str(q.get("question_id") or "?") for q in qmap
+                    if isinstance(q, dict) and not isinstance(q.get("subsections"), list)]
+    if missing_subs:
+        results.append(_item("O9c-小节计划", "FAIL", "以下问题缺 subsections 数组：" + "、".join(missing_subs)))
+    template_need = {
+        "optimization": [(r"变量|决策", "变量/决策"), (r"目标", "目标"), (r"约束", "约束"), (r"求解|算法", "求解"), (r"结果", "结果")],
+        "prediction": [(r"数据|特征", "数据/特征"), (r"模型", "模型"), (r"训练|估计|参数", "训练/估计"), (r"预测", "预测"), (r"误差|检验", "误差/检验")],
+        "evaluation": [(r"指标", "指标"), (r"权重|评价", "权重/评价"), (r"结果", "结果"), (r"稳健|对比", "稳健/对比")],
+        "simulation": [(r"场景|假设", "场景/假设"), (r"模型|仿真", "模型/仿真"), (r"算法|参数", "算法/参数"), (r"结果", "结果"), (r"验证|检验", "验证/检验")],
+        "geometry": [(r"坐标|变量", "坐标/变量"), (r"公式|推导", "公式/推导"), (r"求解", "求解"), (r"结果", "结果")],
+    }
+    sub_issues = []
+    for q in qmap:
+        if not isinstance(q, dict):
+            continue
+        tpl = str(q.get("question_template") or "")
+        subs = q.get("subsections")
+        if tpl not in template_need or not isinstance(subs, list):
+            continue
+        joined = " ".join(str(x) for x in subs)
+        missing = [label for pattern, label in template_need[tpl] if not re.search(pattern, joined)]
+        if missing:
+            sub_issues.append(f"{q.get('question_id') or '?'}({tpl}) 缺小节：" + "、".join(missing))
+    if sub_issues:
+        results.append(_item("O9d-模板小节", "WARN", "；".join(sub_issues), severity="P1"))
+    else:
+        results.append(_item("O9d-模板小节", "PASS", "各问 subsections 覆盖方法模板关键要素"))
 
     # O10 问题重述与附件盘点
     titles = [str(s.get("title") or "") for s in sections if isinstance(s, dict)]
@@ -269,6 +297,50 @@ def check(spec_path: Path, outline_path: Path) -> List[Dict[str, str]]:
         results.append(_item("O10-重述与附件", "FAIL", "；".join(o10)))
     else:
         results.append(_item("O10-重述与附件", "PASS", "问题重述 1.1/1.2 三选一，无附件盘点/清单"))
+
+    # O11 结构变体一致性
+    variant = str(spec.get("structure_variant") or "").strip()
+    qpat = re.compile(r"问题\s*([一二三四五六七八九十0-9]+)")
+    model_pat = re.compile(r"模型(的)?建立与求解|模型建立与求解")
+    generic_model = [t for t in titles if model_pat.search(t) and not qpat.search(t)]
+    per_q_chapters = [t for t in titles if qpat.search(t) and model_pat.search(t) and not re.match(r"^\d+(?:\.\d+)+", t)]
+    o11 = []
+    if variant == "unified":
+        if len(generic_model) != 1:
+            o11.append(f"unified 应有且仅有 1 个「模型的建立与求解」总章，实际 {len(generic_model)} 个")
+        if per_q_chapters:
+            o11.append("unified 不应出现每问独立模型章：" + "、".join(per_q_chapters[:4]))
+        for q in qmap:
+            if not isinstance(q, dict):
+                continue
+            sec_key = str(q.get("section") or "")
+            sec = next((t for t in titles if sec_key and sec_key in t), "")
+            if not sec:
+                o11.append(f"{q.get('question_id') or '?'} 的 section {sec_key!r} 未出现在 sections 标题中")
+            elif not re.match(r"^\d+(?:\.\d+)+", sec):
+                o11.append(f"unified 的 {q.get('question_id') or '?'} 应为 5.x 小节，实际标题 {sec!r}")
+    elif variant == "per_question":
+        if generic_model:
+            o11.append("per_question 不应保留空的「模型的建立与求解」总章：" + "、".join(generic_model))
+        if len(per_q_chapters) < qcount:
+            o11.append(f"per_question 每问模型章 {len(per_q_chapters)} 个 < 问题数 {qcount}")
+        for q in qmap:
+            if not isinstance(q, dict):
+                continue
+            qid = str(q.get("question_id") or "?")
+            sec_key = str(q.get("section") or "")
+            sec = next((t for t in titles if sec_key and sec_key in t), "")
+            if not sec:
+                o11.append(f"{qid} 的 section {sec_key!r} 未出现在 sections 标题中")
+            elif not (qpat.search(sec) and model_pat.search(sec)):
+                o11.append(f"per_question 的 {qid} 标题应含问题编号和“模型的建立与求解”：{sec!r}")
+    if variant in ("unified", "per_question"):
+        if o11:
+            results.append(_item("O11-结构一致性", "FAIL", "；".join(o11)))
+        else:
+            results.append(_item("O11-结构一致性", "PASS", f"{variant} 变体与章节/问题映射一致"))
+    else:
+        results.append(_item("O11-结构一致性", "NOT_TESTED", "structure_variant 缺失或非法，未检查", severity="P1"))
     return results
 
 

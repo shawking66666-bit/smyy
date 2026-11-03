@@ -23,6 +23,7 @@
     C14 表后有引用与 ≥40 字解释
     C15 图数 ≥ 问题数 + 1（或 supporting_files.json 登记例外）
     C16 DOCX 版式检查（摘要一页、第 2 页从问题重述开始）
+    C17 结构变体：unified 只有一个模型总章、per_question 每问一个模型章，不混用
 
 退出码：0 无 FAIL（可有 WARN）；1 存在 FAIL。
 """
@@ -98,7 +99,8 @@ def _headings(lines: List[str]) -> List[Dict[str, Any]]:
 
 
 def check(markdown: Path, base_dir: Path, docx: Optional[Path],
-          supporting: Optional[Path] = None, layout: Optional[Path] = None) -> List[Dict[str, str]]:
+          supporting: Optional[Path] = None, layout: Optional[Path] = None,
+          spec: Optional[Path] = None) -> List[Dict[str, str]]:
     text = markdown.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     results: List[Dict[str, str]] = []
@@ -462,6 +464,59 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     else:
         results.append(_item("C16-DOCX版式", "NOT_TESTED", "未提供 --layout，未检查摘要是否真的一页", severity="P1"))
 
+    # C17 结构变体：unified / per_question 不得混用
+    chapter_titles = [h["text"] for h in chapters]
+    model_ch = [t for t in chapter_titles if re.search(r"模型(的)?建立与求解|模型建立与求解", t)]
+    per_q_ch = [t for t in model_ch if QUESTION_HEAD_RE.search(t)]
+    generic_ch = [t for t in model_ch if not QUESTION_HEAD_RE.search(t)]
+    if per_q_ch and generic_ch:
+        actual_variant = "mixed"
+    elif per_q_ch:
+        actual_variant = "per_question"
+    elif generic_ch:
+        actual_variant = "unified"
+    else:
+        actual_variant = ""
+
+    c17 = []
+    if actual_variant == "mixed":
+        c17.append("同时出现每问模型章和通用「模型的建立与求解」章")
+    elif actual_variant == "per_question":
+        labels = [QUESTION_HEAD_RE.search(t).group(1) for t in per_q_ch if QUESTION_HEAD_RE.search(t)]
+        if len(labels) != len(set(labels)):
+            c17.append("每问模型章有问题编号重复")
+        missing = sorted(qnums - set(labels)) if qnums else []
+        if missing:
+            c17.append("缺少问题模型章：" + "、".join(missing))
+    elif actual_variant == "unified":
+        if len(generic_ch) != 1:
+            c17.append(f"统一式应有且仅有 1 个模型总章，实际 {len(generic_ch)} 个")
+        if per_q_ch:
+            c17.append("统一式不应出现每问独立模型章")
+
+    spec_variant = ""
+    if spec is not None and spec.is_file():
+        try:
+            spec_data = json.loads(spec.read_text(encoding="utf-8"))
+            spec_variant = str(spec_data.get("structure_variant") or "").strip()
+            if spec_variant and actual_variant and spec_variant != actual_variant:
+                c17.append(f"论文实际结构 {actual_variant} 与 draft_spec {spec_variant} 不一致")
+            for q in spec_data.get("question_map") or []:
+                if not isinstance(q, dict):
+                    continue
+                sec = str(q.get("section") or "").strip()
+                if sec and not any(sec in t for t in [h["text"] for h in heads]):
+                    c17.append(f"{q.get('question_id') or '?'} 的计划小节 {sec!r} 未出现在论文标题中")
+        except Exception:  # noqa: BLE001
+            c17.append("draft_spec.json 解析失败，无法核对结构变体")
+    if c17:
+        results.append(_item("C17-结构变体", "FAIL", "；".join(c17)))
+    elif actual_variant:
+        results.append(_item("C17-结构变体", "PASS",
+                             f"{actual_variant}" + ("（与 draft_spec 一致）" if spec_variant else "")))
+    else:
+        results.append(_item("C17-结构变体", "NOT_TESTED", "未识别到模型章，无法判断 unified/per_question", severity="P1"))
+
     return results
 
 
@@ -473,6 +528,7 @@ def main() -> int:
     parser.add_argument("--docx", default=None)
     parser.add_argument("--supporting", default=None, help="supporting_files.json（读取 figure_exception_reason）")
     parser.add_argument("--layout", default=None, help="check_docx_layout.py 输出 JSON")
+    parser.add_argument("--spec", default=None, help="S5a draft_spec.json（核对结构变体与计划小节）")
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
 
@@ -483,7 +539,8 @@ def main() -> int:
     docx = Path(args.docx) if args.docx else None
     supporting = Path(args.supporting) if args.supporting else None
     layout = Path(args.layout) if args.layout else None
-    results = check(markdown, base_dir, docx, supporting=supporting, layout=layout)
+    spec = Path(args.spec) if args.spec else None
+    results = check(markdown, base_dir, docx, supporting=supporting, layout=layout, spec=spec)
 
     failures = [r for r in results if r["status"] == "FAIL"]
     warns = [r for r in results if r["status"] == "WARN"]
@@ -497,6 +554,7 @@ def main() -> int:
         "docx": str(docx) if docx else None,
         "supporting": str(supporting) if supporting else None,
         "layout": str(layout) if layout else None,
+        "spec": str(spec) if spec else None,
         "checks": results,
         "summary": {"pass": len(results) - len(failures) - len(warns),
                     "fail": len(failures), "warn": len(warns)},

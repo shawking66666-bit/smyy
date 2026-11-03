@@ -207,6 +207,22 @@ export function liveFeedOn(el: HTMLElement | null, ev: AguiEvent): void {
   feedOn(el, ev)
 }
 
+/** 转录是落库正文的权威来源，按消息 ID 补齐事件服务遗漏的回复。 */
+export function liveSyncText(box: HTMLElement, id: string, text: string): void {
+  const stream = streamOf(box)!
+  const existing = stream.blocks.find((block): block is LiveTextBlock => block.kind === 'text' && block.id === id)
+  if (existing) {
+    if (existing.raw === text) return
+    typers.get(existing)?.cancel()
+    Object.assign(existing, { text, raw: text, pending: '', done: true })
+  } else {
+    // 有些旧部署的转录 ID 与事件 ID 不同，等值正文已上屏就不再追加。
+    if (stream.blocks.some(block => block.kind === 'text' && block.raw === text)) return
+    stream.blocks.push({ kind: 'text', id, text, raw: text, pending: '', done: true })
+  }
+  liveRender(box)
+}
+
 function feedOn(el: HTMLElement | null, ev: AguiEvent): void {
   const s = streamOf(el)
   if (!s) return

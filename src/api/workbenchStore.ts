@@ -18,6 +18,7 @@
  */
 
 import { AGENT_ID } from '@/config'
+import { TASK_PHASES, type TaskPhase } from '@/utils/analysis/taskPhase'
 import { getExtension, upsertExtensionEntries } from '@/api/session'
 
 /** 后端扩展里的键：一条任务一份 JSON 快照 */
@@ -27,6 +28,7 @@ export const WORKBENCH_KEY = 'smyy.workbench'
 export const WORKBENCH_VERSION = 1
 
 export interface WorkbenchSnapshot {
+  commandPhase?: TaskPhase
   v: number
   /** 秒级时间戳：合并时比它，后端更新才覆盖本地 */
   updatedAt: number
@@ -65,6 +67,7 @@ function coerce(raw: unknown): WorkbenchSnapshot | null {
   if (!updatedAt) return null
   return {
     v: num(o.v, 0),
+    commandPhase: TASK_PHASES.includes(o.commandPhase as TaskPhase) ? o.commandPhase as TaskPhase : undefined,
     updatedAt,
     title: str(o.title),
     protoId: str(o.protoId),
