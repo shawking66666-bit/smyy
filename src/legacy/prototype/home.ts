@@ -102,7 +102,9 @@ export function applyCaseLibrary(items){
          之前库里 summary 全是 NULL（表单没这个字段），所以只能靠 base.desc 兜底。 */
       desc:c.summary||base.desc||'',
       tags:tags,
-      views:base.views||0,
+      /* 浏览次数只认真实访问（后端 view_count）：2026-11-03 之前这里用内置题库的静态值，
+         新库上线后那些 5000+ 的数字既是假的、也永远不会变。为 0 时卡片显示「新收录案例」。 */
+      views:Number(c.viewCount||0),
       diff:base.diff||'',
       team:base.team||'3 人',
       pinned:!!c.pinned,
@@ -119,6 +121,22 @@ export function applyCaseLibrary(items){
   rebuildTaxonomy();
   renderFilters(); renderCarousel(); renderGrid(); startCarousel();
   return true;
+}
+
+/**
+ * 浏览次数回写首页题库（2026-11-03）。
+ *
+ * <p>详情页计数成功（或失败退化为本地 +1）后调这里，把新值写回 {@code PROBLEMS}，
+ * 回到首页重渲染时卡片上的「N 次浏览」就是刚更新过的数字，不用整页刷新。</p>
+ *
+ * @param {string} id 题库 id（即 protoId）
+ * @param {number|string} views 新的浏览次数
+ */
+export function setProblemViews(id, views){
+  var n=Number(views)||0;
+  for(var i=0;i<PROBLEMS.length;i++){
+    if(PROBLEMS[i].id===id){ PROBLEMS[i].views=n; return; }
+  }
 }
 
 /* ================= 首页：轮播 ================= */

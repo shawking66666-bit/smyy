@@ -57,6 +57,8 @@ export interface OutsourcedCase {
   /** 封面：已归一化成可直接用的 URL（/case-files/... 或 /hero-assets/...），可能为空。 */
   coverImage: string | null
   pinned: boolean
+  /** 浏览次数：详情页每打开一次 +1，首页卡片展示「N 次浏览」 */
+  viewCount: number
   source: string
   status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
   guideHtml: string | null
@@ -128,6 +130,18 @@ export const outsourcedCaseApi = {
     return (await http.get<{ items: OutsourcedCase[]; total: number }>(path, undefined, { timeoutMs: 15_000 })).items
   },
   get: (protoId: string) => http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`),
+  /**
+   * 浏览次数 +1：打开案例详情时调用。
+   *
+   * <p>单独一个写接口，不走 `get`：详情接口还会被「进演示 / 复现」复用，
+   * 用读接口计数会把预览也算成浏览。</p>
+   */
+  addView: (protoId: string) =>
+    http.post<{ protoId: string; views: number }>(
+      `/api/smyy/cases/${encodeURIComponent(protoId)}/view`,
+      undefined,
+      { timeoutMs: 8_000 },
+    ),
   dicts: () => http.get<CaseDicts>('/api/smyy/case-dicts'),
   upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data, { timeoutMs: 300_000 }),
   /**

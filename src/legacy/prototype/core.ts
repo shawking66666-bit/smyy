@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { getAnalysisHooks, guardDetail, guardWork } from './hooks'
 /* 外包案例库：详情页 / 沙箱入口都要读。 */
-import { ensureCaseReplay, outsourcedCase } from '@/stores/outsourcedCases'
+import { ensureCaseReplay, outsourcedCase, recordCaseView } from '@/stores/outsourcedCases'
 
 /* 静态数据在 ./data/*。 */
 import { PROBLEMS } from './data/problems'
@@ -23,7 +23,7 @@ import { state, runtime } from './shared/state'
 export { $, esc, hl, fmt, toast, toastTimer, autoGrow } from './shared/dom'
 export { state, runtime }
 /* 首页 / 动画 / 详情页 / 工作台已外置；core 只保留门面与初始化。 */
-import { carGo, carMeasure, carMove, carRender, filtered, frowHTML, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
+import { carGo, carMeasure, carMove, carRender, filtered, frowHTML, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setProblemViews, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
 import { AR, animDone, animList, animMeta, animSVG, animShotHTML, closeAnimFs, fsBtnHTML, mountAnim, openAnimFs, pendAnim, renderAfsTabs, renderAnimPanel, runAnimScript, setAnimSet, switchAfsTab, switchAnim, unmountAnim } from './animation'
 import { closeMicrogridReplay, dlvHTML, dlvNavHTML, downloadCaseDataZip, downloadPaperPdf, downloadPaperWord, downloadSupportZip, jumpBook, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supRow, supportHTML, toggleCaseData } from './detail'
 
@@ -170,6 +170,11 @@ export function openDetail(id){
   var pid=String(id||'');
   if(!pid||detailGateId===pid) return;
   detailGateId=pid;
+  /* 2026-11-03：浏览计数放在闸门**之前** —— 用户点了这道题就算一次访问。
+     放在渲染之后的话，余额不足被计费闸门拦下的账号点多少次都是 0。 */
+  recordCaseView(pid).then(function(views){
+    if(views>0) setProblemViews(pid, views);
+  });
   guardDetail(pid).then(function(ok){
     if(detailGateId===pid) detailGateId='';
     if(ok) renderDetail(pid);
