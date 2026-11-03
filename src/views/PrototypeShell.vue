@@ -93,7 +93,7 @@
       <h1 id="d-title">—</h1>
       <div class="dmeta" id="d-meta"></div>
       <div class="dacts">
-        <button class="w o" @click="openWorkFromDetailGated()">
+        <button class="w o" @click="openWorkFromDetail()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
           在平台复现一遍
         </button>
@@ -342,18 +342,13 @@ const userStore = useUserStore()
 const { can } = usePermission()
 
 /**
- * 真题「在平台复现一遍」的计费闸门：先保证这道真题已解锁（买断），
- * 没过闸（余额不足 / 计费接口异常）就拦下，不进工作台。
+ * 详情页「在平台复现一遍」。
+ *
+ * 登录与计费的闸门统一收在 `core.openWorkFromDetail()` 里（`guardWork`）——
+ * 与首页「开始演易」同一套口径；真题是买断制，进详情时已经扣过，这里不会再扣。
  */
-async function openWorkFromDetailGated(): Promise<void> {
-  const paperId = String(core.state.detailId ?? '')
-  if (!paperId) return
-  const ok = await memberStore.ensurePaperUnlocked(paperId)
-  if (!ok) {
-    toastTip(memberStore.lastShortfall?.message || memberStore.error || '本题需要先解锁，请先充值或重试')
-    return
-  }
-  core.openWorkFromDetail()
+function openWorkFromDetail(): void {
+  void core.openWorkFromDetail()
 }
 
 /* 导航栏的积分胶囊：登录后拉一次余额，退出时清缓存
@@ -401,6 +396,54 @@ setPrototypeNavHooks({
     void router.push(target).finally(() => {
       syncing = false
     })
+  },
+
+  /* 详情页是付费内容（2026-11-03）：未登录先去登录；已登录走「真题解锁」闸门。
+     解锁是买断制 —— 已购直接放行不重复扣费，未购调计费接口，余额不足走积分墙提示。
+     ⚠ 不给 admin 开口子：管理员前台同样按会员口径扣费（余额不足就提示、别放进去），
+        要免付费查看走后台的案例管理，不在前台走这条兜底。 */
+  guardDetail: async (protoId) => {
+    if (!userStore.isLogged) {
+      void router.push({ name: 'login', query: { redirect: `/p/${protoId}` } })
+      return false
+    }
+    if (await memberStore.ensurePaperUnlocked(protoId)) return true
+    const shortfall = memberStore.lastShortfall
+    toastTip(
+      shortfall
+        ? `${shortfall.message}：查看这道真题需要 ${shortfall.need} 积分，当前余额 ${shortfall.balance}，可到「会员中心」充值后再看`
+        : memberStore.error || '这道真题还没解锁，暂时看不了',
+    )
+    /* 直接敲 /p/xxx 进来的：闸门拦下后把地址退回首页，
+       否则停在一个不会渲染的详情 URL 上，刷新还是白的。 */
+    if (route.path.startsWith('/p/')) void router.replace('/')
+    return false
+  },
+
+  /* 开工闸门（2026-11-03）：首页「开始演易」、示例/演示芯片、详情页「复现一遍」共用。
+     真题按 protoId 买断（与详情共享，已扣过不再扣）；自己写的新题按 caseId 扣费，
+     而 caseId 是按题面算出来的稳定值 —— 同一段题面反复点「开始演易」也只扣一次。 */
+  guardWork: async ({ protoId, caseId, title, free }) => {
+    if (!userStore.isLogged) {
+      void router.push({ name: 'login', query: { redirect: route.fullPath || '/' } })
+      return false
+    }
+    /* 演示案例（首页「进入演示」芯片）：登录即可看，不扣积分、不看买断状态 */
+    if (free) return true
+    /* ⚠ 不给 admin 开口子（2026-11-03 实测反馈）：管理员账号在前台开工也要真的扣分，
+       余额不足就提示并拦住，而不是「余额 0 照样进工作台」。 */
+    const ok = protoId
+      ? await memberStore.ensurePaperUnlocked(protoId)
+      : await memberStore.ensureWorkCharged(caseId || `title:${title}`)
+    if (ok) return true
+    const shortfall = memberStore.lastShortfall
+    const what = protoId ? '这道真题' : '开始一道新题'
+    toastTip(
+      shortfall
+        ? `${shortfall.message}：${what}需要 ${shortfall.need} 积分，当前余额 ${shortfall.balance}，可到「会员中心」充值后再试`
+        : memberStore.error || '积分校验失败，请稍后重试',
+    )
+    return false
   },
 
   /* ── 沙箱衔接（本轮新增）──────────────────────────────────────────────

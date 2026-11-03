@@ -1,8 +1,8 @@
 /* eslint-disable */
 // @ts-nocheck
-import { getAnalysisHooks } from './hooks'
+import { getAnalysisHooks, guardDetail, guardWork } from './hooks'
 /* 外包案例库：详情页 / 沙箱入口都要读。 */
-import { outsourcedCase } from '@/stores/outsourcedCases'
+import { ensureCaseReplay, outsourcedCase } from '@/stores/outsourcedCases'
 
 /* 静态数据在 ./data/*。 */
 import { PROBLEMS } from './data/problems'
@@ -86,18 +86,59 @@ export { VIEWS, go } from './shell'
    ⚠ 标「~待 Vue 化」的函数直接操作 DOM，与 PrototypeShell.vue 共用 id/class 契约。
    ================================================================== */
 
+/* 2026-11-03：开工前的统一闸门（登录 + 计费）。在飞期间忽略重复点击，
+   免得同一道题在几百毫秒内连点两下发两次扣费请求。 */
+var workGateBusy=false;
+function afterWorkGate(payload, next){
+  if(workGateBusy) return;
+  workGateBusy=true;
+  guardWork(payload).then(function(ok){
+    workGateBusy=false;
+    if(ok) next();
+  }, function(){
+    workGateBusy=false;
+  });
+}
+
+/**
+ * 打开某案例的「案例复现」层。
+ *
+ * 2026-11-03：正文不在列表接口里（`replayHtml` 列表恒为空），必须按需拉详情。
+ * 以前这里直接读列表里的 `replayHtml`，永远是空 → 落到写死的静态页，
+ * 而静态页文件名跟着案例改版变（v6 → v21 → v26），一改名就 404，
+ * 表现就是「点进入演示没反应」。现在统一走 `ensureCaseReplay`，拿不到再让
+ * openMicrogridReplay 用仓库内置的兜底页。
+ */
+function openCaseReplay(protoId){
+  toast('正在加载案例复现…');
+  ensureCaseReplay(protoId).then(function(html){
+    /* 正文拉不到时，只有 p3 有仓库内置的兜底静态页；别的案例硬开兜底页会显示成
+       p3 的微网演示（内容对不上），不如直接告诉用户这次打不开。 */
+    if(!html && protoId!=='p3'){
+      toast('这套案例的复现演示暂时打不开，请稍后再试');
+      return;
+    }
+    openMicrogridReplay(html||undefined);
+  });
+}
+
 export function demoProblem(){
   var p=PROBLEMS.filter(function(x){return x.demo})[0];
   if(!p) return;
-  state.detailId=p.id;
-  setAnimSet(p.id);   /* 按题切换演示集，避免与其它题的演示登记串扰 */
-  if(p.id==='p3'){
-    var m=outsourcedCase('p3');
-    openMicrogridReplay(m&&m.replayHtml?m.replayHtml:undefined);
-    return;
-  }
-  state.workTitle=p.tag+'：'+p.title;
-  startWork(state.workTitle,true);
+  /* 2026-11-03：「进入演示」是平台已完赛案例的公开展示 —— 只要求登录，
+     不扣积分、也不看买断状态（free:true 让闸门跳过计费）。 */
+  var H=getAnalysisHooks();
+  var ref=(H&&H.resolveCase)?H.resolveCase(p.id, p.tag+'：'+p.title, true):null;
+  afterWorkGate({ protoId: p.id, caseId: (ref&&ref.caseId)||'', title: p.title||'', free: true }, function(){
+    state.detailId=p.id;
+    setAnimSet(p.id);   /* 按题切换演示集，避免与其它题的演示登记串扰 */
+    if(p.id==='p3'){
+      openCaseReplay(p.id);
+      return;
+    }
+    state.workTitle=p.tag+'：'+p.title;
+    startWork(state.workTitle,true);
+  });
 }
 
 export function sendFromHome(){
@@ -108,12 +149,34 @@ export function sendFromHome(){
   /* ~接入改动（2026-10-14）：与 analysisRef 同一判据的准入闸 —— 题面太短又没有
      题目文件就拦下，别开出一条注定跑不动的任务（对话区连一句话都发不出去）。 */
   var H=getAnalysisHooks();
+  /* 首页「开始演易」一律按**新题**计费（2026-11-03 定）：哪怕输入框里的文字正好是
+     某条真题的示例原文（芯片灌进去的），这里也是「用户拿这段题面开工」，
+     不认回真题编号 —— 真题价只用于案例详情页/演示这类「看这道真题」的入口。 */
   var ref=(H&&H.resolveCase)?H.resolveCase('', v||paper, false, attachHasProblem('home')):null;
   if(!ref){ toast('这道题还开不了工：把题干写全一点（不少于 20 字），或传一份题目文件'); return; }
-  startWork(v||paper);
+  /* 2026-11-03：开工前先过「登录 + 计费」闸门。新题按 caseId 扣费，
+     而 caseId 是按题面算的稳定值 —— 同一段题面反复点「开始演易」也只扣一次。 */
+  afterWorkGate({ protoId: ref.protoId||'', caseId: ref.caseId||'', title: ref.title||'' }, function(){
+    startWork(v||paper);
+  });
 }
 
+/* 2026-11-03：案例详情是付费内容 —— 先过「已登录 + 这道真题已解锁」闸门再渲染。
+   闸门是异步的（可能要调计费接口），所以入口与渲染拆成两个函数；
+   同一张卡片连点只跑一次闸门，避免重复发扣费请求。 */
+var detailGateId='';
+
 export function openDetail(id){
+  var pid=String(id||'');
+  if(!pid||detailGateId===pid) return;
+  detailGateId=pid;
+  guardDetail(pid).then(function(ok){
+    if(detailGateId===pid) detailGateId='';
+    if(ok) renderDetail(pid);
+  });
+}
+
+function renderDetail(id){
   state.detailId=id;
   runtime.animFull=true;   /* 详情页看的是平台已完赛案例：5 张演示全部可回看 */
   setAnimSet(id);   /* 按题切换演示集：C 题→mod-，E 题→emod- */
@@ -138,17 +201,25 @@ export function openDetail(id){
 }
 
 export function openWorkFromDetail(){
-  var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
-  var m=outsourcedCase(state.detailId);
-  if(m&&m.replayHtml){
-    openMicrogridReplay(m.replayHtml);
-    return;
-  }
-  if(p&&p.id==='p3'){
-    openMicrogridReplay();
-    return;
-  }
-  startWork((p?p.tag+'：'+p.title:''),true);
+  var pid=String(state.detailId||'');
+  if(!pid) return;   /* 没有当前题就别走计费：否则会拿空 title 当新题去扣费 */
+  var p=PROBLEMS.filter(function(x){return x.id===pid})[0];
+  var m=outsourcedCase(pid);
+  /* 2026-11-03：这里也过闸门。正常路径是「进详情时就已买断」，已购命中本地缓存
+     直接放行、不会再扣一次；但旧链接/脚本直接调这个入口时同样要拦住。 */
+  afterWorkGate({ protoId: pid, caseId: '', title: (p&&p.title)||'' }, function(){
+    /* 有复现就放演示：`replayHtml` 列表里是空的，得看 `replayFileName` 才知道这套案例
+       是否上传过复现；正文由 openCaseReplay 按需拉详情补上。 */
+    if(m&&(m.replayHtml||m.replayFileName)){
+      openCaseReplay(pid);
+      return;
+    }
+    if(p&&p.id==='p3'){
+      openCaseReplay('p3');
+      return;
+    }
+    startWork((p?p.tag+'：'+p.title:''),true);
+  });
 }
 
 /* ================= 初始化 ================= */

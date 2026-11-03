@@ -77,7 +77,7 @@
               <template v-else>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</template>
             </td>
             <td class="num">{{ row.balanceAfter }}</td>
-            <td class="muted">{{ row.remark || '—' }}</td>
+            <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
           </tr>
           <tr v-if="!ledger.length">
             <td colspan="5" class="empty">还没有积分流水，登录即送 100 积分</td>
@@ -255,6 +255,8 @@ import {
   type RechargeOrder,
 } from '@/api/member'
 import { useMemberStore } from '@/stores/member'
+import { loadOutsourcedCases } from '@/stores/outsourcedCases'
+import { ledgerRemarkText } from '@/utils/caseTitle'
 
 type TabKey = 'ledger' | 'recharge' | 'invite' | 'commission' | 'rules'
 
@@ -428,6 +430,8 @@ watch(
 )
 
 onMounted(async () => {
+  /* 台账备注要把案例编号换成真题名称，案例库得先在手上（已加载则直接用缓存） */
+  void loadOutsourcedCases()
   await store.ensureLoaded()
   await loadLedger()
   await loadRules()

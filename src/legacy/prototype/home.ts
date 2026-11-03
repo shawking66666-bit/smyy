@@ -173,14 +173,19 @@ var carOffset=0, carDotIdx=0;
 
 /**
  * 轮播只放**置顶**案例（2026-10-22 用户定版）：未置顶的不进轮播，只落在下方
- * 「全部赛题」网格里。一条都没置顶时整块收起 —— 与其留一条空轨道，不如让英雄区
- * 干净地收在输入框上。
+ * 「全部赛题」网格里。
+ *
+ * 2026-11-03：一条都没置顶时不再整块收起。后端列表没接管时（接口失败/超时，
+ * 页面回落到内置题库，而内置题库没有 pinned 字段）这一块会整个消失 ——
+ * 用户看到的就是「精选案例时不时加载不出来」。现在退回前 5 条当精选，
+ * 保住首屏的可用性；库里真有一条都取不到时才收起。
  */
 export function renderCarousel(){
   var pinned=PROBLEMS.filter(function(p){return p.pinned});
+  var list=pinned.length?pinned:PROBLEMS.slice(0,5);
   var box=document.querySelector('.hero-reco');
-  if(box) box.style.display=pinned.length?'':'none';
-  CAR=pinned;
+  if(box) box.style.display=list.length?'':'none';
+  CAR=list;
   carMeasure();
   var tr=$('car-track');
   if(!tr) return;
