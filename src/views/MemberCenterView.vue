@@ -8,7 +8,9 @@
         <div class="eyebrow">MEMBER CENTER</div>
         <h1>积分中心</h1>
         <p class="sub">
-          站内只有一套价：<b>1 元 = 10 积分</b>。真题 50 积分买断，新题 800 积分一次，读懂（全局分析）永远免费。
+          站内只有一套价：<b>1 元 = {{ pointsPerCny }} 积分</b>。真题
+          {{ rules.price_paper ?? store.pricePaper }} 积分买断，新题
+          {{ rules.price_new ?? store.priceNew }} 积分一次。
         </p>
       </div>
       <button class="ghost" @click="goHome">返回首页</button>
@@ -98,18 +100,18 @@
       <p v-if="rechargeMsg" class="notice ok">{{ rechargeMsg }}</p>
       <div class="recharge">
         <div class="rcard">
-          <div class="rate">1 元 = 10 积分</div>
+          <div class="rate">1 元 = {{ pointsPerCny }} 积分</div>
           <div class="rmoney">¥{{ amount }}</div>
-          <div class="req">到账 {{ amount * 10 }} 积分</div>
+          <div class="req">到账 {{ amount * pointsPerCny }} 积分</div>
           <label class="fl">充值金额（元）</label>
-          <input v-model.number="amount" type="number" min="1" step="1" class="input" />
+          <input v-model.number="amount" type="number" :min="rechargeMin" step="1" class="input" />
           <div class="quick">
-            <button v-for="v in [10, 50, 100, 300, 800]" :key="v" class="ghost" @click="amount = v">
+            <button v-for="v in quickAmounts" :key="v" class="ghost" @click="amount = v">
               ¥{{ v }}
             </button>
           </div>
           <button class="solid wide" :disabled="!canRecharge || submitting" @click="doRecharge">
-            {{ submitting ? '提交中…' : amount > 0 ? `提交充值申请 ¥${amount}（${amount * 10} 积分）` : '请先填写充值金额' }}
+            {{ submitting ? '提交中…' : amount > 0 ? `提交充值申请 ¥${amount}（${amount * pointsPerCny} 积分）` : '请先填写充值金额' }}
           </button>
           <!-- 未接真实支付渠道：充值必须由平台管理员审批，不能点一下就到自己账上 -->
           <p class="dev-note">
@@ -119,9 +121,10 @@
         <div class="rcard side">
           <h3>充值说明</h3>
           <dl>
-            <dt>金额</dt><dd>任意整数元，最低 1 元</dd>
+            <dt>金额</dt><dd>任意整数元，最低 {{ rechargeMin }} 元</dd>
             <dt>审批</dt><dd>提交后由平台管理员审批，通过即到账</dd>
-            <dt>用途</dt><dd>真题 {{ store.pricePaper }} 积分/道；新题演易 {{ store.priceNew }} 积分/道</dd>
+            <dt>换算</dt><dd>1 元 = {{ pointsPerCny }} 积分</dd>
+            <dt>用途</dt><dd>真题 {{ rules.price_paper ?? store.pricePaper }} 积分/道；新题演易 {{ rules.price_new ?? store.priceNew }} 积分/道</dd>
             <dt>有效期</dt><dd>积分永不过期</dd>
             <dt>不可提现</dt><dd>只兑换站内服务，不可转让</dd>
             <dt>退款</dt><dd>订单退款同步追回该笔积分与激励</dd>
@@ -220,12 +223,12 @@
       </div>
       <div class="rules">
         <h3>积分</h3>
-        <p>积分是站内唯一货币，只兑换站内服务。<b>1 元 = 10 积分</b>，全站唯一换算率。</p>
+        <p>积分是站内唯一货币，只兑换站内服务。<b>1 元 = {{ pointsPerCny }} 积分</b>，全站唯一换算率。</p>
         <h3>获得</h3>
         <ul>
           <li>注册成功：+{{ rules.register_bonus ?? 100 }} 积分（一次性）</li>
           <li>邀请同学注册：双方各 +{{ rules.invite_bonus_inviter ?? 100 }} 积分</li>
-          <li>充值：1 元 = 10 积分</li>
+          <li>充值：1 元 = {{ pointsPerCny }} 积分</li>
           <li>被邀请人首充：邀请人额外 +{{ rules.first_charge_bonus ?? 200 }} 积分与 ¥{{ rules.first_charge_commission ?? 20 }} 佣金</li>
         </ul>
         <h3>消耗</h3>
@@ -279,7 +282,7 @@ const ledgerTotal = ref(0)
 const ledgerPage = ref(0)
 
 const amount = ref(100)
-const canRecharge = computed(() => Number.isInteger(amount.value) && amount.value >= 1)
+const canRecharge = computed(() => Number.isInteger(amount.value) && amount.value >= rechargeMin.value)
 const submitting = ref(false)
 /** 提交成功后的提示：充值不再即时到账，必须说清「等审批」 */
 const rechargeMsg = ref('')
@@ -300,6 +303,20 @@ const bindMsg = ref('')
 
 const commission = ref<CommissionInfo | null>(null)
 const rules = ref<Record<string, number>>({})
+
+/*
+ * 金额相关全部来自后端规则快照（GET /member/rules），前端不再写死 10 / 1 这类数字：
+ * - points_per_cny：只读换算率（后端刻意不放可配表，历史流水以它为锚点）；
+ * - recharge_min：可配的单次充值门槛，后台「积分配置」改了这里立刻跟着变。
+ * 这里的缺省值只是接口还没回来时的占位，与后端默认值保持一致。
+ */
+const pointsPerCny = computed(() => rules.value.points_per_cny ?? 10)
+const rechargeMin = computed(() => Math.max(1, rules.value.recharge_min ?? 1))
+/** 快捷充值档位：低于门槛的档位直接不显示，免得点一个必然被拒的按钮 */
+const quickAmounts = computed(() => {
+  const list = [10, 50, 100, 300, 800].filter((v) => v >= rechargeMin.value)
+  return list.length ? list : [rechargeMin.value]
+})
 
 const pct = computed(() => {
   if (!invite.value || !invite.value.monthCap) return 0
@@ -366,7 +383,7 @@ async function doRecharge(): Promise<void> {
   rechargeMsg.value = ''
   try {
     await memberApi.createOrder(amount.value)
-    rechargeMsg.value = `已提交 ¥${amount.value}（${amount.value * 10} 积分）的充值申请，等待平台管理员审批`
+    rechargeMsg.value = `已提交 ¥${amount.value}（${amount.value * pointsPerCny.value} 积分）的充值申请，等待平台管理员审批`
     await loadOrders()
   } catch (e) {
     store.error = e instanceof Error ? e.message : '提交充值申请失败'

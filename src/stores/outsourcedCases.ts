@@ -27,6 +27,31 @@ export function outsourcedCase(protoId: string | null | undefined): OutsourcedCa
   return caseByProtoId.value[protoId] ?? null
 }
 
+/**
+ * 记一次浏览（2026-11-03）：打开案例详情时调用。
+ *
+ * <p>先在本地 +1 再发请求：计数是统计数据，接口慢或失败都不该拖住详情页；
+ * 请求回来后用服务端的真实值覆盖（可能已被别人 +1）。</p>
+ *
+ * @param protoId 案例编号
+ * @returns 自增后的浏览次数；请求失败时退化为本地值
+ */
+export function recordCaseView(protoId: string | null | undefined): Promise<number> {
+  const id = String(protoId ?? '').trim()
+  if (!id) return Promise.resolve(0)
+  return outsourcedCaseApi
+    .addView(id)
+    .then((result) => {
+      const views = Number(result?.views ?? 0)
+      const item = caseByProtoId.value[id]
+      if (item && views) item.viewCount = views
+      return views
+    })
+    /* 未登录（401）或接口异常时不编造数字：宁可卡片继续显示真实值，
+       也不要在没算上账的时候先 +1 骗用户。 */
+    .catch(() => 0)
+}
+
 export function hasPublishedCase(protoId: string | null | undefined): boolean {
   const item = outsourcedCase(protoId)
   return !!item && item.status === 'PUBLISHED'

@@ -3,7 +3,7 @@
     <header class="ide-toolbar">
       <div class="ide-title"><el-icon><Monitor /></el-icon><strong>解题工作空间</strong><span class="session-tag">{{ sandbox.isMock ? '演示文件' : '当前会话' }}</span></div>
       <div class="toolbar-actions">
-        <span class="interpreter" :class="{ ready: pythonVersion }" :title="runtimeStatus"><span class="status-dot" />Python {{ pythonVersion || '3.11' }}</span>
+        <span class="interpreter" :class="{ ready: pythonVersion }" :title="runtimeStatus"><span class="status-dot" />{{ interpreterLabel }}</span>
         <!-- 本站产物：产物改存平台后，这里要能看见存了什么、点开看内容（2026-10-27） -->
         <button class="tool-button" :disabled="busy" :title="workspaceHint" @click="openWorkspace"><el-icon><FolderOpened /></el-icon><span>本站产物</span></button>
         <button class="tool-button" :disabled="busy || sandbox.treeLoading" title="刷新智能体生成的文件" @click="sandbox.refreshTree()"><el-icon><Refresh /></el-icon><span>刷新</span></button>
@@ -92,6 +92,7 @@ import IdeSplit from '@/components/sandbox/IdeSplit.vue'
 import { isRunnable, whyNotRunnable } from '@/engine/runnable'
 import { PythonRunner, type PythonFile, type PythonOutputFile } from '@/engine/pythonRunner'
 import { JupyterRunner } from '@/engine/jupyterRunner'
+import { ensureSandboxEngineConfig } from '@/engine/engineMode'
 import { flattenArtifacts, pythonSnapshot } from '@/engine/pythonWorkspace'
 import { fetchArtifactBytes } from '@/api/artifact'
 import { AGENT_ID, IS_MOCK } from '@/config'
@@ -115,7 +116,15 @@ const cursor = ref('1:1')
 const pythonBusy = ref(false)
 const busy = computed(() => pythonBusy.value || sandbox.isRunning)
 const pythonVersion = ref('')
-const runtimeStatus = ref('Python 3.11 尚未初始化')
+/**
+ * 当前执行引擎（空 = 配置还没取回来）。
+ *
+ * <p>2026-11-03：引擎有两种，初始状态的措辞必须分开 —— Pyodide 是「解释器还没下载」，
+ * Jupyter 是「内核还没连上」。以前统一写死「Python 3.11 尚未初始化」，
+ * 在 Jupyter 模式下这句话既不对、也让人以为要等很久。</p>
+ */
+const engineName = ref<'' | 'jupyter' | 'pyodide'>('')
+const runtimeStatus = ref('执行环境待连接')
 const terminalTab = ref<'output' | 'console'>('output')
 const terminalEl = ref<HTMLElement>()
 const command = ref('')
@@ -208,7 +217,51 @@ function append(stream: OutputLine['stream'], text: string) {
   void nextTick(() => { const el = terminalEl.value; if (el) el.scrollTop = el.scrollHeight })
 }
 const runnerHooks = { output: append, status: (text: string) => runtimeStatus.value = text, ready: (version: string) => { pythonVersion.value = version; runtimeStatus.value = `Python ${version} 已就绪` } }
-const runner = IS_MOCK ? new PythonRunner(runnerHooks) : new JupyterRunner(runnerHooks, () => protoId.value)
+/** 徽标文案：Jupyter 模式不谎报版本号（内核版本要等首次执行后才知道） */
+const interpreterLabel = computed(() => engineName.value === 'jupyter'
+  ? 'Jupyter 内核'
+  : `Python ${pythonVersion.value || '3.11'}`)
+/* 进页面就取引擎配置：徽标与 tooltip 要如实说清「现在是什么环境、还没连上 / 没初始化」 */
+void ensureSandboxEngineConfig().then((config) => {
+  if (!engineName.value) engineName.value = config.engine
+  if (pythonVersion.value) return
+  runtimeStatus.value = config.engine === 'jupyter'
+    ? `Jupyter 内核未连接（${config.kernelSpec || 'python3'}）· 首次运行自动创建`
+    : 'Python 3.11 未初始化 · 首次运行会下载解释器'
+})
+/**
+ * 执行引擎二选一（2026-11-03）：后端 `smyy.jupyter.enabled` 开着且配了网关地址，
+ * 就用 Jupyter 内核（`JupyterRunner`）；否则回浏览器 Pyodide（`PythonRunner`）。
+ * 判定来自 `/api/smyy/sandbox/config`，前端不写死；两个 runner 的公开契约完全一致，
+ * 下面的运行/控制台/停止逻辑都不用改。
+ *
+ * <p>IS_MOCK（纯前端演示模式，没有后端）强制 Pyodide。</p>
+ */
+let runner: PythonRunner | JupyterRunner | null = null
+let engineLogged = false
+async function ensureRunner(): Promise<PythonRunner | JupyterRunner> {
+  if (runner) return runner
+  const config = IS_MOCK ? null : await ensureSandboxEngineConfig()
+  const engine = IS_MOCK ? 'pyodide' : (config?.engine ?? 'pyodide')
+  engineName.value = engine
+  runner = engine === 'jupyter'
+    ? new JupyterRunner(runnerHooks, () => protoId.value)
+    : new PythonRunner(runnerHooks)
+  /* 两种引擎行为不同（能装包/内存上限/是否离线），首次执行时在终端里说明用的是哪个 */
+  if (!engineLogged) {
+    engineLogged = true
+    if (engine === 'jupyter') {
+      append('system', `执行引擎：Jupyter 内核（${config?.kernelSpec || 'python3'}）\n`)
+      /* 配置开着但启动探活明确失败：先说清楚，别让用户对着一个报错猜 */
+      if (config?.jupyterReachable === false) {
+        append('system', `注意：后端连不上 Jupyter 网关（${config.gatewayUrl || '未配置地址'}），本次运行可能失败，请检查网关与 token。\n`)
+      }
+    } else {
+      append('system', `执行引擎：浏览器 Pyodide${config?.reason ? `（${config.reason}）` : '（本地运行）'}\n`)
+    }
+  }
+  return runner
+}
 let lifecycle = 0
 let snapshotController: AbortController | undefined
 function clearGenerated() { for (const file of generated.value) URL.revokeObjectURL(file.url); generated.value = [] }
@@ -313,7 +366,7 @@ async function executeRun(code: string, path: string, session: string, generatio
     await loadCaseData(snapshot, signal)
     if (signal.aborted || generation !== lifecycle) return
     await loadPrevOutput(snapshot, signal)
-    const result = await runner.run(code, path, snapshot)
+    const result = await (await ensureRunner()).run(code, path, snapshot)
     if (generation !== lifecycle) return
     receiveFiles(result.files)
     append('system', `\n进程结束 退出码 ${result.exitCode} · ${result.elapsedMs} ms\n`)
@@ -485,11 +538,11 @@ async function runConsole() {
   command.value = ''; terminalTab.value = 'console'; outputTarget = 'console'; append('system', `>>> ${source}\n`)
   const generation = lifecycle
   pythonBusy.value = true
-  try { const result = await runner.repl(source); if (generation === lifecycle) receiveFiles(result.files) }
+  try { const result = await (await ensureRunner()).repl(source); if (generation === lifecycle) receiveFiles(result.files) }
   catch (error) { if (generation === lifecycle) append('stderr', `${error instanceof Error ? error.message : error}\n`) }
   finally { if (generation === lifecycle) { pythonBusy.value = false; runtimeStatus.value = '就绪' } }
 }
-function stopRun() { snapshotController?.abort(); runner.stop(); pythonVersion.value = ''; pythonBusy.value = false; if (sandbox.isRunning) sandbox.stop() }
+function stopRun() { snapshotController?.abort(); runner?.stop(); pythonVersion.value = ''; pythonBusy.value = false; if (sandbox.isRunning) sandbox.stop() }
 function clearOutput() { if (terminalTab.value === 'output') output.value = []; else consoleOutput.value = [] }
 function askSave() {
   if (!editable.value || !sandbox.dirty || sandbox.saving || busy.value) return

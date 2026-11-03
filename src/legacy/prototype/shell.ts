@@ -1,7 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 /* 视图切换：home / detail / work / mine。 */
-import { startCarousel } from './home'
+import { renderGrid, startCarousel } from './home'
 import { renderMine } from './mine'
 import { guardView, syncViewRoute } from './hooks'
 import { $, toast } from './shared/dom'
@@ -25,7 +25,9 @@ export function go(v){
     if(el) el.classList.toggle('on',x===v);
   });
   window.scrollTo(0,0);
-  if(v==='home') startCarousel();
+  /* 2026-11-03：回首页重渲染网格 —— 详情页浏览计数会把新值写回题库，
+     不重渲染的话用户看不到「N 次浏览」刚刚 +1。 */
+  if(v==='home'){ renderGrid(); startCarousel(); }
   if(v==='mine') renderMine();
   syncViewRoute(v);   /* ~迁移改动：把视图同步进 URL，刷新不丢位置 */
 }
