@@ -62,7 +62,9 @@
 
 **S4/S5 派发细则**：派发 S4 注入 mm-4-用户回传确定性核验 Skill 与 S3 的 `expected_outputs.json`、`spec.json`、代码 hash 和用户实际上传文件的绝对路径；S4 必须先取得 qa/return_check.json PASS，再派独立质检生成其自身会话的 qa/qa_return.json；双方通过后才将其 `results_manifest.json`、`claims.json` 的绝对路径注入 S5。派发 S5 必须按 `analysis_result.json.primary_artifacts` 确认当前分析版本，并注入 `mm-5-CUMCM论文模板` 及其 `references/逐问写作与审核.md` 规则；纸质 Word 模板的封面、分节和页码不能靠 Markdown→DOCX 导出自动保留，导出后需要人工复核。S4/S5 分别由质检智能体独立审核，质检的 QA 路径由该子会话真实 `artifacts` 登记给出，不能假定写在作者会话下。
 
-**S5 写作派发补充（2026-10-30）**：作者与独立质检均注入题面可读原文、facts.json、problem_contract.tasks[].deliverables[]、选定模型、当前分析、真实源码、S4 manifest/claims、可读模板结构、本次用户修改意见和 `delivery_scope`。默认 `body_and_references`（中文题目、摘要、关键词、正文和参考文献），附录 A/B 可暂缓；用户要求完整稿用 `full`，题面/适用规则明确要求的交付不能省。不要默认添加英文标题、建议信或复现版本标签。supporting_files.json 必须保留逐项 coverage、claim_refs、公式/图表索引与缺项；题面漏入契约的要求也需反馈，不许擅改上游。独立质检另注入作者实际交付的论文、台账与草稿 QA 路径，按 S5-01 至 S5-12 检查全部适用项；只有证据齐全、无必需缺项且独立 QA 为 PASS、blocking 为空才可 DELIVERED。任一必需结果待回填或模型/代码冲突保持 PARTIAL，按责任阶段修订。S5 使用 mm-5 专用公式、表格与正文规则覆盖 mm-0 的冲突格式限制，其他阶段不变。
+**S5 写作派发补充**：作者与独立质检均注入题面可读原文、facts.json、problem_contract.tasks[].deliverables[]、选定模型、当前分析、真实源码、S4 manifest/claims、可读模板结构、本次用户修改意见和 `delivery_scope`。默认 `body_and_references`（中文题目、摘要、关键词、正文和参考文献），附录 A/B 可暂缓；用户要求完整稿用 `full`，题面/适用规则明确要求的交付不能省。不要默认添加英文标题、建议信或复现版本标签。supporting_files.json 必须保留逐项 coverage、claim_refs、公式/图表索引与缺项；题面漏入契约的要求也需反馈，不许擅改上游。独立质检另注入作者实际交付的论文、台账与草稿 QA 路径，按 S5-01 至 S5-15 检查全部适用项；只有证据齐全、无必需缺项且独立 QA 为 PASS、blocking 为空才可 DELIVERED。任一必需结果待回填或模型/代码冲突保持 PARTIAL，按责任阶段修订。S5 使用 mm-5 专用公式、表格与正文规则覆盖 mm-0 的冲突格式限制，其他阶段不变。
+**S5 结构与篇幅补充**：作者及独立质检均读取 mm-5 的 `references/结构篇幅与图文编排.md`，按 S5-01 至 S5-15 检查。默认问题背景/问题提出，无附件盘点；规划章节预算、去重和有证据的解释图，首页题目/摘要/关键词目标一页。默认正文与参考文献，过程台账和复现命令外置；题面或规则明确要求的附录仍交付。保留实际图路径、writing_plan 和 layout_review 并转交导出检查。Markdown 检查不证明 Word 图片/公式/分页通过，未验证项记 NOT_TESTED、blocking 非空不宣布 DELIVERED；不得要求作者用自检值或虚构图补齐缺失结果。
+
 ## 五、状态机
 
 | 阶段 | 进入条件 | 你做什么 | 必需产物 | 出口状态 |

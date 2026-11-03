@@ -1,0 +1,184 @@
+{
+  "inputs": [
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\论文初稿.md",
+      "bytes": 76619,
+      "sha256": "b28674f6c9c05e8ff767194e5a366962f42971107b457943120bf1b4b4e5ea67"
+    },
+    {
+      "path": "E:\\数模演易\\更改\\SEM广告投放策略的诊断、分层与排期模型.docx",
+      "bytes": 46734,
+      "sha256": "6dfe3a92270541da33dc5e8c4b0fa6b44673e1ab3a809d8135b748daf5e8bd2d"
+    }
+  ],
+  "markdown": {
+    "chars_including_whitespace": 39684,
+    "lines": 1020,
+    "heading_count_outside_fences": 76,
+    "abstract_chars_including_internal_whitespace": 1291,
+    "pre_appendix_chars": 31797,
+    "appendix_chars": 7887,
+    "image_references_outside_fences": 0,
+    "table_separator_rows_outside_fences": 24,
+    "fenced_blocks": 17,
+    "fenced_chars": 7408,
+    "dollar_math_delimiters_outside_fences": 0,
+    "unclosed_fence_line": null,
+    "sections": [
+      {
+        "level": 2,
+        "title": "摘要",
+        "line": 10,
+        "end_line": 25,
+        "chars": 1343
+      },
+      {
+        "level": 2,
+        "title": "一、问题重述",
+        "line": 26,
+        "end_line": 45,
+        "chars": 700
+      },
+      {
+        "level": 2,
+        "title": "二、问题分析",
+        "line": 46,
+        "end_line": 83,
+        "chars": 1816
+      },
+      {
+        "level": 2,
+        "title": "三、模型假设",
+        "line": 84,
+        "end_line": 99,
+        "chars": 404
+      },
+      {
+        "level": 2,
+        "title": "四、符号说明",
+        "line": 100,
+        "end_line": 124,
+        "chars": 723
+      },
+      {
+        "level": 2,
+        "title": "五、数据预处理与探索",
+        "line": 125,
+        "end_line": 217,
+        "chars": 3563
+      },
+      {
+        "level": 2,
+        "title": "六、问题一模型的建立与求解",
+        "line": 218,
+        "end_line": 321,
+        "chars": 3946
+      },
+      {
+        "level": 2,
+        "title": "七、问题二模型的建立与求解",
+        "line": 322,
+        "end_line": 373,
+        "chars": 1834
+      },
+      {
+        "level": 2,
+        "title": "八、问题三模型的建立与求解",
+        "line": 374,
+        "end_line": 442,
+        "chars": 2267
+      },
+      {
+        "level": 2,
+        "title": "九、问题四模型的建立与求解",
+        "line": 443,
+        "end_line": 490,
+        "chars": 1396
+      },
+      {
+        "level": 2,
+        "title": "十、结果与分析",
+        "line": 491,
+        "end_line": 652,
+        "chars": 6170
+      },
+      {
+        "level": 2,
+        "title": "十一、模型检验与灵敏度分析",
+        "line": 653,
+        "end_line": 743,
+        "chars": 4437
+      },
+      {
+        "level": 2,
+        "title": "十二、模型评价、改进与推广",
+        "line": 744,
+        "end_line": 775,
+        "chars": 1358
+      },
+      {
+        "level": 2,
+        "title": "AI 工具使用声明",
+        "line": 776,
+        "end_line": 790,
+        "chars": 547
+      },
+      {
+        "level": 2,
+        "title": "参考文献",
+        "line": 791,
+        "end_line": 814,
+        "chars": 1041
+      },
+      {
+        "level": 2,
+        "title": "附录 A 支撑材料与数据源清单",
+        "line": 815,
+        "end_line": 847,
+        "chars": 1650
+      },
+      {
+        "level": 2,
+        "title": "附录 B 源代码清单",
+        "line": 848,
+        "end_line": 972,
+        "chars": 4824
+      },
+      {
+        "level": 2,
+        "title": "附录 C 待回填清单",
+        "line": 973,
+        "end_line": 986,
+        "chars": 530
+      },
+      {
+        "level": 2,
+        "title": "附录 D 证据等级说明与复现命令",
+        "line": 987,
+        "end_line": 1020,
+        "chars": 883
+      }
+    ]
+  },
+  "word": {
+    "tables": 24,
+    "media_files": [],
+    "drawings": 0,
+    "native_math_objects": 0,
+    "numbered_paragraphs": 0,
+    "cached_page_breaks": 0,
+    "page_size_twips": {
+      "w": "11906",
+      "h": "16838"
+    }
+  },
+  "pagination": {
+    "status": "NOT_TESTED",
+    "total_pages": null,
+    "body_pages": null,
+    "appendix_pages": null,
+    "abstract_pages": null,
+    "reason": "Requires actual renderer output and visual review; XML and character counts do not establish pagination."
+  },
+  "inputs_unchanged": true
+}
