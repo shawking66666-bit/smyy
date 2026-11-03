@@ -6,46 +6,9 @@
 -->
 <template>
 <div class="smyy-proto">
-<header class="nav">
-  <div class="nav-inner">
-    <a class="brand" onclick="go('home')" style="cursor:pointer">
-      <div class="brand-mark">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round">
-          <path d="M4 19V6M4 19h16M8 19v-6M12 19V9M16 19v-8M20 19v-4"/>
-        </svg>
-      </div>
-      <div class="brand-txt">
-        <span class="brand-name">数模演易</span>
-        <span class="brand-sub">MathModeling Studio</span>
-      </div>
-    </a>
-    <nav class="nav-links">
-      <button id="nv-home" :class="{ on: route.name === 'home' }" onclick="go('home')">首页</button>
-      <button id="nv-mine" :class="{ on: route.name === 'mine' }" onclick="go('mine')">我的成果</button>
-      <button v-if="isAdmin" id="nv-case-admin" @click="openCaseAdmin">案例管理</button>
-      <button id="nv-work" style="display:none" @click="openWorkTask()">工作台</button>
-      <!-- 原型：团队管理位于工作台之后、管理后台之前（原型 v2 第 1142 行） -->
-      <button v-if="userStore.isLogged" id="nv-team" @click="openMemberTeam">团队管理</button>
-    </nav>
-    <div class="nav-right">
-      <template v-if="!userStore.isLogged">
-        <button class="btn-ghost" @click="openLogin">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          学生入口
-        </button>
-        <button class="btn-login" @click="openLogin">登录</button>
-      </template>
-      <template v-else>
-        <button class="nav-pts" title="打开积分中心" @click="openMemberCenter">
-          {{ memberStore.balance }} 积分
-        </button>
-        <button v-if="isAdmin" class="btn-ghost" @click="openMemberAdmin">后台管理</button>
-        <span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>
-        <button class="btn-ghost" @click="onLogout">退出</button>
-      </template>
-    </div>
-  </div>
-</header>
+<!-- 顶栏统一走公共 SiteNav：菜单项（首页 / 案例管理 / 团队管理、后台管理收在账号下拉）
+     只在这里维护一份，页面不再各自复制导航 -->
+<SiteNav />
 
 <!-- ==================== 首页 ==================== -->
 <section id="view-home" class="view" :class="{ on: route.name === 'home' }">
@@ -279,6 +242,7 @@ import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import MineLibrary from '@/components/MineLibrary.vue'
+import SiteNav from '@/components/site/SiteNav.vue'
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
 import {
   setPrototypeAnalysisHooks,
@@ -297,6 +261,8 @@ import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { useUserStore } from '@/stores/user'
 import { useMemberStore } from '@/stores/member'
+import { PERM } from '@/config/permissions'
+import { usePermission } from '@/hooks/usePermission'
 import { taskScope } from '@/stores/taskScope'
 import { loadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
@@ -372,7 +338,8 @@ function sandboxIdOf(protoId?: string | null): string {
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const isAdmin = computed(() => userStore.user?.permissions?.includes('admin:access') || userStore.user?.role?.toLowerCase().includes('admin') || false)
+/** 入口守卫全部走权限码（config/permissions.ts），与路由 meta 同一套判据 */
+const { can } = usePermission()
 
 /**
  * 真题「在平台复现一遍」的计费闸门：先保证这道真题已解锁（买断），
@@ -435,9 +402,6 @@ setPrototypeNavHooks({
       syncing = false
     })
   },
-
-  /** 视图切完顺带对账顶栏「工作台」按钮 —— 有任务时它在任何视图都该点得到 */
-  syncNav: refreshNav,
 
   /* ── 沙箱衔接（本轮新增）──────────────────────────────────────────────
      对话里代码生成好之后给一条通往真沙箱的路，跑完的产物再回到这条对话。
@@ -579,13 +543,6 @@ function taskMeta(t: WorkTask): string {
   const labels = { unknown: '状态待核实', idle: '空闲', running: '运行中', waiting: '等待确认', stopping: '正在停止', stopped: '已停止' }
   const status = labels[taskExecutions.value[t.id]?.status || 'unknown']
   return status + (t.stage ? ' · ' + t.stage : '') + ' · ' + relTime(t.updatedAt)
-}
-
-/** 顶栏「工作台」按钮：原型只在 work 视图里显示它；有任务时任何视图都该点得到 */
-function refreshNav(): void {
-  const btn = document.getElementById('nv-work')
-  if (!btn) return
-  btn.style.display = core.state.view === 'work' || workTasks.value.length ? 'block' : 'none'
 }
 
 /** 原型那个 toast 是两参数签名（第二参是图标），包一层免得每处都补个空串 */
@@ -891,7 +848,7 @@ function openLogin(): void {
 }
 
 function openCaseAdmin(): void {
-  if (!isAdmin.value) return
+  if (!can(PERM.CASE_MENU)) return
   void router.push({ name: 'case-admin' })
 }
 
@@ -899,18 +856,20 @@ function openCaseAdmin(): void {
    积分胶囊常驻：余额是会员体系最需要看的一个数，藏进二级菜单没人会点。
    未登录时整段不渲染（模板里在 v-else 分支），登录后由 useMemberStore 拉一次；
    余额在会员中心里变动后 store 会同步，导航栏跟着变。
-   权限不在按钮上判：/member/admin 的 meta.requiresAdmin 是拦入口，
-   真正的校验在后端 MemberAccessGuard.requireAdmin。 */
+   入口准入走路由 meta.permissions（member:menu / team:menu / admin:access），
+   真正的接口校验在后端 MemberAccessGuard。 */
 function openMemberCenter(): void {
+  if (!can(PERM.MEMBER_MENU)) return
   void router.push({ name: 'member-center' })
 }
 
 function openMemberTeam(): void {
+  if (!can(PERM.TEAM_MENU)) return
   void router.push({ name: 'member-team' })
 }
 
 function openMemberAdmin(): void {
-  if (!isAdmin.value) return
+  if (!can(PERM.ADMIN_ACCESS)) return
   void router.push({ name: 'member-admin' })
 }
 
@@ -969,11 +928,6 @@ let tickTimer: number | null = null
 /** 任务正文推后端的慢节拍（对话快照几十 KB，不能跟着 1.5 秒的对账节奏推） */
 let pushTimer: number | null = null
 
-/** 任务列表变了（新增 / 移除）就顺带对账顶栏入口 */
-watch(workTasks, () => {
-  refreshNav()
-})
-
 watch(taskScope, () => {
   busyTask.value = ''
   dropAsk.value = ''
@@ -981,7 +935,6 @@ watch(taskScope, () => {
   resetCodegen()
   agentClearAll()
   muteSnapshot(() => core.workSessionUseScope(taskScope.value?.key || ''))
-  refreshNav()
   if (core.state.view === 'work') core.go('home')
 }, { flush: 'sync' })
 
@@ -1027,7 +980,6 @@ onMounted(async () => {
 
   // 任务仓的三条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
   // ③ 任务正文推后端（10s —— 对话快照几十 KB，不跟着 1.5 秒的节拍推）
-  refreshNav()
   bindStreamObserver()
   /* 保底节拍 8 秒（2026-10-23：原 1.5 秒，改为脏标驱动后只留兜底）。
      覆盖 observer 看不见的那几类变化：属性类改动、iframe 内部、外溢到别处的节点。 */
@@ -1043,6 +995,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  shellMounted = false
   shellMounted = false
   if (snapTimer) window.clearInterval(snapTimer)
   if (tickTimer) window.clearInterval(tickTimer)
@@ -1063,34 +1016,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.nav-user {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--blue-900, #0b6e68);
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 积分胶囊：常驻在导航右侧，点进去是积分中心 */
-.nav-pts {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 999px;
-  background: #effaf8;
-  color: #0b6e68;
-  font-size: 12.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background 0.16s ease;
-}
-
-.nav-pts:hover {
-  background: #d9f3ef;
-}
+/* 顶栏已抽成公共组件 SiteNav（固定定位、自带样式），这里不再保留导航样式，
+   免得两处各写一套导致风格漂移。 */
 </style>

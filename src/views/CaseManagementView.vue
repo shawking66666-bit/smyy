@@ -11,13 +11,15 @@
       </div>
       <div class="head-actions">
         <button class="btn secondary" @click="goHome">返回主站</button>
-        <button class="btn primary" @click="openNew">提交案例</button>
+        <button v-if="canOrAdmin(PERM.CASE_CREATE)" class="btn primary" @click="openNew">提交案例</button>
       </div>
     </div>
 
     <div v-if="flash" class="notice ok">{{ flash }}</div>
     <div v-if="error" class="notice error">{{ error }}</div>
-    <div v-if="!isAdmin" class="notice warn">当前账号没有 admin:access 权限，只能返回主站；提交、替换和删除需要管理员账号。</div>
+    <div v-if="!canManage" class="notice warn">
+      当前账号只能查看案例：提交 / 编辑 / 删除 / 置顶需要对应的权限码（case:create、case:update、case:delete、case:pin）。
+    </div>
 
     <div class="case-grid">
       <article v-for="item in cases" :key="item.protoId" class="case-card" :class="{ 'is-pinned': item.pinned }">
@@ -49,11 +51,16 @@
           </span>
         </div>
         <div class="card-actions">
-          <button class="btn secondary" :disabled="!!pinBusy" :title="isAdmin ? '' : '需要管理员权限'" @click="togglePin(item)">
+          <button
+            v-if="canOrAdmin(PERM.CASE_PIN)"
+            class="btn secondary"
+            :disabled="!!pinBusy"
+            @click="togglePin(item)"
+          >
             {{ pinBusy === item.protoId ? '处理中…' : item.pinned ? '取消置顶' : '置顶到轮播' }}
           </button>
-          <button class="btn secondary" @click="openEdit(item)">编辑 / 替换</button>
-          <button class="text-danger" @click="removeCase(item)">删除</button>
+          <button v-if="canOrAdmin(PERM.CASE_UPDATE)" class="btn secondary" @click="openEdit(item)">编辑 / 替换</button>
+          <button v-if="canOrAdmin(PERM.CASE_DELETE)" class="text-danger" @click="removeCase(item)">删除</button>
         </div>
       </article>
       <div v-if="!cases.length && !loading" class="empty">暂无外包案例。</div>
@@ -201,11 +208,17 @@
                 当前显示的是随前端发布的内置封面（<code>/cases/{{ normalizeCaseId(form.protoId, editing?.slug) }}/cover/cover.jpg</code>）。上传或生成后会换成新图。
               </p>
               <div class="cover-actions">
-                <label class="btn secondary" :class="{ disabled: coverBusy }">
+                <label v-if="canOrAdmin(PERM.CASE_COVER_UPLOAD)" class="btn secondary" :class="{ disabled: coverBusy }">
                   {{ coverBusy ? '上传中…' : '上传图片' }}
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden @change="pickCover" />
                 </label>
-                <button type="button" class="btn secondary" :disabled="coverGenBusy || coverBusy" @click="regenerateCover">
+                <button
+                  v-if="canOrAdmin(PERM.CASE_COVER_GENERATE)"
+                  type="button"
+                  class="btn secondary"
+                  :disabled="coverGenBusy || coverBusy"
+                  @click="regenerateCover"
+                >
                   {{ coverGenBusy ? '生成中，请稍候…' : '重新调用生图模型生成' }}
                 </button>
               </div>
@@ -431,20 +444,23 @@ import {
   reloadOutsourcedCases,
 } from '@/stores/outsourcedCases'
 import { ApiError } from '@/api/http'
-import { useUserStore } from '@/stores/user'
+import { PERM } from '@/config/permissions'
+import { usePermission } from '@/hooks/usePermission'
 import { type AnimationSegmentSeed } from '@/data/outsourcedCaseSeeds'
 
 const router = useRouter()
-const userStore = useUserStore()
 const state = outsourcedCaseState()
 const cases = computed(() => state.cases.value)
 const loading = computed(() => state.loading.value)
 const error = computed(() => state.error.value)
-const isAdmin = computed(
-  () =>
-    userStore.user?.permissions?.includes('admin:access') ||
-    userStore.user?.role?.toLowerCase().includes('admin') ||
-    false,
+/**
+ * 权限判定全部走权限码（`config/permissions.ts`），不看角色名。
+ * 路由 meta 已经挡住了没有 case:menu 的账号，这里的每一处 can() 是给
+ * 「进得来、但只有部分操作权」的账号做按钮级显隐与兜底。
+ */
+const { canOrAdmin } = usePermission()
+const canManage = computed(() =>
+  [PERM.CASE_CREATE, PERM.CASE_UPDATE, PERM.CASE_DELETE, PERM.CASE_PIN].some((code) => canOrAdmin(code)),
 )
 
 /** 后端字典没取到时的兜底：与 smyy_case_dict 的初始值一致，保证表单可用 */
@@ -717,7 +733,8 @@ async function loadDicts() {
 }
 
 onMounted(async () => {
-  if (!isAdmin.value) {
+  // 路由 meta 已拦过 case:menu（这里只是组件被复用/热更时的兜底）
+  if (!canOrAdmin(PERM.CASE_MENU)) {
     void router.replace({ name: 'home' })
     return
   }
@@ -1520,11 +1537,13 @@ function formatBytes(size: number) {
 }
 
 function openNew() {
+  if (!canOrAdmin(PERM.CASE_CREATE)) return
   resetForm()
   dialogOpen.value = true
 }
 
 function openEdit(item: OutsourcedCase) {
+  if (!canOrAdmin(PERM.CASE_UPDATE)) return
   resetForm(item)
   dialogOpen.value = true
 }
@@ -1641,8 +1660,8 @@ function sortCases(list: OutsourcedCase[]) {
 async function togglePin(item: OutsourcedCase) {
   if (pinBusy.value) return
   // 原来这里静默 return，点了完全没反应也无提示；权限不足要说清楚
-  if (!isAdmin.value) {
-    state.error.value = '当前账号没有管理员权限，无法修改置顶状态'
+  if (!canOrAdmin(PERM.CASE_PIN)) {
+    state.error.value = '当前账号没有 case:pin 权限，无法修改置顶状态'
     return
   }
   pinBusy.value = item.protoId
@@ -1664,8 +1683,10 @@ async function togglePin(item: OutsourcedCase) {
 }
 
 async function submit() {
-  if (!isAdmin.value) {
-    formError.value = '当前账号没有管理员权限'
+  // 新建与编辑是两个码：只有 case:update 的账号不能顺手造新案例
+  const required = editing.value ? PERM.CASE_UPDATE : PERM.CASE_CREATE
+  if (!canOrAdmin(required)) {
+    formError.value = `当前账号没有 ${required} 权限，无法保存案例`
     return
   }
   formError.value = ''
@@ -1776,7 +1797,7 @@ async function submit() {
 }
 
 async function removeCase(item: OutsourcedCase) {
-  if (!isAdmin.value) return
+  if (!canOrAdmin(PERM.CASE_DELETE)) return
   const ok = window.confirm(
     `确认删除「${item.title}」？\n会同时删除数据库记录（含 entries 子表）与 public/cases/${item.protoId} 下的全部文件，不可恢复。`,
   )
@@ -1801,12 +1822,14 @@ async function removeCase(item: OutsourcedCase) {
     radial-gradient(circle at top left, rgba(18, 165, 148, 0.12), transparent 34%),
     linear-gradient(180deg, #f7fbfb 0%, #eef5f4 100%);
   color: #15333a;
-  /* 顶部留出固定导航的 66px，再留下原来的 42px 呼吸位 */
-  padding: 108px clamp(20px, 5vw, 72px) 42px;
+  /* 顶部留出固定导航的 66px，再留下原来的 42px 呼吸位。
+     本页自带整屏渐变背景，所以外框保持满宽（不能加 max-width，否则两侧露白），
+     靠内部区块的 1600px 定宽与 SiteNav 的 1680px 容器对齐 */
+  padding: 108px 40px 42px;
   font-family: Inter, "Microsoft YaHei", sans-serif;
 }
 .case-admin-head {
-  max-width: 1200px;
+  max-width: 1600px;
   margin: 0 auto 30px;
   display: flex;
   justify-content: space-between;
@@ -1863,7 +1886,7 @@ async function removeCase(item: OutsourcedCase) {
   cursor: not-allowed;
 }
 .case-grid {
-  max-width: 1200px;
+  max-width: 1600px;
   margin: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -1964,7 +1987,7 @@ async function removeCase(item: OutsourcedCase) {
   border-radius: 16px;
 }
 .notice {
-  max-width: 1200px;
+  max-width: 1600px;
   margin: 0 auto 18px;
   padding: 12px 15px;
   border-radius: 10px;
@@ -2646,6 +2669,10 @@ async function removeCase(item: OutsourcedCase) {
   cursor: not-allowed;
 }
 @media (max-width: 760px) {
+  /* 窄屏收回左右内边距，40px 在手机上太占地方 */
+  .case-admin {
+    padding: 88px 18px 32px;
+  }
   .case-admin-head {
     align-items: flex-start;
     flex-direction: column;

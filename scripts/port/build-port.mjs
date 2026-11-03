@@ -46,21 +46,63 @@ const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
 
+/* 2026-11-02：顶栏整块换成公共组件 SiteNav。
+   菜单项（首页 / 案例管理 / 团队管理，账号下拉里的后台管理）只在
+   src/components/site/SiteNav.vue 维护一份；原型那套 header 连同
+   只为它服务的 refreshNav / syncNav 一起在这里丢掉，
+   否则每次重跑生成器都会把手工改过的顶栏覆盖回去。 */
+const SITE_NAV_MARK = '<SiteNav />'
+const SITE_NAV_IMPORT = "import SiteNav from '@/components/site/SiteNav.vue'\n"
+
+function applySiteNav(source) {
+  if (!source.includes(SITE_NAV_MARK)) {
+    const headerRe = /<header class="nav">[\s\S]*?<\/header>/
+    if (!headerRe.test(source)) throw new Error('外壳顶栏结构已变化，无法替换为 SiteNav')
+    source = source.replace(
+      headerRe,
+      '<!-- 顶栏统一走公共 SiteNav：菜单项集中维护，页面不再各写一份 -->\n' + SITE_NAV_MARK,
+    )
+  }
+  if (!source.includes(SITE_NAV_IMPORT.trim())) {
+    const anchor = "import { useRoute, useRouter } from 'vue-router'\n"
+    if (!source.includes(anchor)) throw new Error('找不到 import 锚点，无法注入 SiteNav')
+    source = source.replace(anchor, anchor + '\n' + SITE_NAV_IMPORT)
+  }
+  return (
+    source
+      /* 顶栏「工作台」按钮已不存在，这些对账逻辑没有作用对象 */
+      .replace(/\n  \/\*\* 视图切完顺带对账顶栏「工作台」按钮[^\n]*\n  syncNav: refreshNav,\n/g, '\n')
+      .replace(/\n\/\*\* 顶栏「工作台」按钮[^\n]*\nfunction refreshNav\(\): void \{[\s\S]*?\n\}\n/g, '\n')
+      .replace(/\n\/\*\* 任务列表变了（新增 \/ 移除）就顺带对账顶栏入口 \*\/\nwatch\(workTasks, \(\) => \{\n  refreshNav\(\)\n\}\)\n/g, '\n')
+      .replace(/^  refreshNav\(\)\n/gm, '')
+  )
+}
+
 // 旧全量生成器与现有外壳存在历史差异，导航修改只重生成下列代码片段。
 function updateShellNavigation(source) {
+  /* 第三位 true = 可选：旧写法与目标写法都不在文件里说明这一步早已迁移过（顶栏换成
+     SiteNav 之后 nav-user / 退出按钮那几行已经不存在），跳过即可，不能再当成错误中断。 */
   const changes = [
     ['void router.replace(target).finally(() => {', 'void router.push(target).finally(() => {'],
-    ['<UserMenu @logout="onLogout" />', '<span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>\n        <button class="btn-ghost" @click="onLogout">退出</button>'],
+    [
+      '<UserMenu @logout="onLogout" />',
+      '<span class="nav-user" :title="userStore.displayName">{{ userStore.displayName }}</span>\n        <button class="btn-ghost" @click="onLogout">退出</button>',
+      true,
+    ],
   ]
-  for (const [before, after] of changes) {
+  for (const [before, after, optional] of changes) {
     if (source.includes(after)) continue
+    if (!source.includes(before)) {
+      if (optional) continue
+      throw new Error('外壳路由片段不匹配，停止生成')
+    }
     if (source.split(before).length !== 2) throw new Error('外壳路由片段不匹配，停止生成')
     source = source.replace(before, after)
   }
   source = source.replace("import UserMenu from '@/components/UserMenu.vue'\n", '')
   // 兼容尚未应用详情路由修复的旧生成模板。
   source = source.replace('if (core.state.view === want) return', "if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return")
-  return updateMineLibrary(updateShellStartup(source))
+  return applySiteNav(updateMineLibrary(updateShellStartup(source)))
 }
 
 if (process.argv.includes('--navigation-only')) {

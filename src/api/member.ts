@@ -30,6 +30,8 @@ export interface LedgerItem {
   id: string
   type: string
   delta: number
+  /** 团队额度侧的消耗（负数）；团队额度支付时 delta 为 0、这里才是实际扣的积分 */
+  teamDelta: number
   balanceAfter: number
   remark: string | null
   createdAt: string
@@ -127,6 +129,17 @@ export interface QuotaApplication {
   status: string
   expectDate?: string | null
   createdAt: string
+}
+
+/** 后台团队列表行：额度申请审批要靠 teamId 拼出团队名称/邀请码 */
+export interface AdminTeamRow {
+  id: string
+  name: string
+  inviteCode: string
+  quotaTotal: number
+  pool: number
+  quotaUsed: number
+  adminUserId: string
 }
 
 export interface RuleItem {
@@ -257,7 +270,7 @@ export const memberAdminApi = {
       size: String(size),
     }),
 
-  teams: () => http.get<Record<string, unknown>[]>(`${ADMIN}/teams`),
+  teams: () => http.get<AdminTeamRow[]>(`${ADMIN}/teams`),
 
   createTeam: (payload: { name: string; adminUserId: string; term?: string; quotaTotal: number }) =>
     http.post<{ id: string; inviteCode: string }>(`${ADMIN}/teams`, payload),

@@ -45,7 +45,9 @@
     <section v-if="tab === 'ledger'" class="panel">
       <div class="panel-head">
         <h2>积分明细</h2>
-        <span class="hint">每一笔都记来路，可逐笔核对；失败的扣减也会留痕</span>
+        <span class="hint">
+          每一笔都记来路，可逐笔核对；走团队额度的消费不扣个人积分，变动列显示团队额度实际扣除的积分
+        </span>
       </div>
       <table class="table">
         <thead>
@@ -61,8 +63,18 @@
           <tr v-for="row in ledger" :key="row.id">
             <td class="muted">{{ formatTime(row.createdAt) }}</td>
             <td><span class="chip">{{ row.type }}</span></td>
-            <td :class="['num', row.delta > 0 ? 'plus' : row.delta === 0 ? 'zero' : 'minus']">
-              {{ row.delta > 0 ? '+' : '' }}{{ row.delta }}
+            <!-- 团队额度支付时个人余额不动（delta=0），实际扣的是团队额度，这里显示 teamDelta -->
+            <td
+              :class="[
+                'num',
+                row.delta > 0 ? 'plus' : row.delta === 0 && !row.teamDelta ? 'zero' : 'minus',
+              ]"
+            >
+              <template v-if="row.delta === 0 && row.teamDelta">
+                {{ row.teamDelta }}
+                <i class="tag-team">团队额度</i>
+              </template>
+              <template v-else>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</template>
             </td>
             <td class="num">{{ row.balanceAfter }}</td>
             <td class="muted">{{ row.remark || '—' }}</td>
@@ -426,7 +438,8 @@ onMounted(async () => {
 .member-page {
   min-height: 100vh;
   padding: 96px 40px 64px;
-  max-width: 1080px;
+  /* 与 SiteNav 的 1680px 容器同宽，和团队额度/后台/案例管理保持一致 */
+  max-width: 1680px;
   margin: 0 auto;
   color: #0b2e36;
   font-family: Inter, 'Microsoft YaHei', sans-serif;
@@ -596,6 +609,18 @@ onMounted(async () => {
   background: #fdf1ee;
   color: #a8402b;
 }
+/* 团队额度消耗标记：说明这笔扣的是团队额度、不是个人积分 */
+.tag-team {
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #effaf8;
+  color: #0b6e68;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  vertical-align: 1px;
+}
 .mono {
   font-family: ui-monospace, Menlo, Consolas, monospace;
 }
@@ -608,7 +633,8 @@ onMounted(async () => {
 }
 .recharge {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  /* 页面变宽后表单卡不再跟着拉长：左侧定宽 520，剩余给说明卡 */
+  grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
   gap: 16px;
 }
 .rcard {

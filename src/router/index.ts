@@ -1,10 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 
-import { useUserStore, type UserInfo } from '@/stores/user'
-
-function isAdminUser(user: UserInfo | null): boolean {
-  return user?.permissions?.includes('admin:access') === true || user?.role?.toLowerCase().includes('admin') === true
-}
+import { PERM, hasAllPermissions } from '@/config/permissions'
+import { useUserStore } from '@/stores/user'
 
 /**
  * 站点路由
@@ -43,14 +40,14 @@ const router = createRouter({
       path: '/case-admin',
       name: 'case-admin',
       component: () => import('@/views/CaseManagementView.vue'),
-      meta: { requiresAuth: true, requiresAdmin: true },
+      meta: { requiresAuth: true, permissions: [PERM.ADMIN_ACCESS] },
     },
 
     // ── 会员体系（积分制） ──
     // 三个页面都要求登录：积分、佣金、额度都是账号私有数据，
     // 未登录进来只会满屏 401，交给守卫拦在门口，不在页面里各自判断。
-    // 管理后台额外要求 admin：前端只是隐藏入口，真正的校验在后端
-    // MemberAccessGuard.requireAdmin（JWT role 判定）。
+    // 页面级准入一律走权限码（与 docs/smyy-权限码清单.xlsx 一一对应），
+    // 不再用「角色名含 admin」这类写死判据；真正的接口校验在后端。
     {
       path: '/member',
       name: 'member-center',
@@ -67,7 +64,7 @@ const router = createRouter({
       path: '/member/admin',
       name: 'member-admin',
       component: () => import('@/views/MemberAdminView.vue'),
-      meta: { requiresAuth: true, requiresAdmin: true },
+      meta: { requiresAuth: true, permissions: [PERM.ADMIN_ACCESS] },
     },
 
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
@@ -123,7 +120,13 @@ router.beforeEach(async (to) => {
   if (!userStore.isLogged) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
-  if (to.meta.requiresAdmin && !isAdminUser(userStore.user)) {
+  /**
+   * 页面级准入：`meta.permissions` 里的码必须全部满足（AND，与 agent-platform 的
+   * ProtectedRoute 一致）。不再有 requiresAdmin 这种「角色名含 admin」的写死判据 ——
+   * 角色是后端接口层的概念，前端只认统一认证下发的权限码。
+   */
+  const required = (to.meta.permissions as string[] | undefined) ?? []
+  if (!hasAllPermissions(userStore.user?.permissions, required)) {
     return { name: 'home' }
   }
   return true

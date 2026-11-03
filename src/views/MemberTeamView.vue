@@ -91,7 +91,7 @@
               <th class="num">额度</th>
               <th class="num">已用</th>
               <th class="num">剩余</th>
-              <th v-if="canManage">调整</th>
+              <th v-if="canAllocate">调整</th>
             </tr>
           </thead>
           <tbody>
@@ -109,17 +109,17 @@
               <td class="num">{{ m.quota }}</td>
               <td class="num">{{ m.used }}</td>
               <td class="num remain">{{ m.remaining }}</td>
-              <td v-if="canManage" class="adjust">
+              <td v-if="canAllocate" class="adjust">
                 <input v-model.number="drafts[m.id]" type="number" min="0" class="mini" />
                 <button class="ghost mini-btn" @click="doAllocate(m)">保存</button>
               </td>
             </tr>
             <tr v-if="!team.members.length">
-              <td :colspan="canManage ? 6 : 5" class="empty">还没有成员，把团队邀请码发给同学</td>
+              <td :colspan="canAllocate ? 6 : 5" class="empty">还没有成员，把团队邀请码发给同学</td>
             </tr>
           </tbody>
         </table>
-        <p v-if="canManage" class="hint" style="margin: 10px 0 0">
+        <p v-if="canAllocate" class="hint" style="margin: 10px 0 0">
           约束：额度和不得低于该成员已用的 {{ ' ' }}积分；调高从池内扣，调低退回池内；池内为 0 时先把其他成员额度调低。
         </p>
       </section>
@@ -237,13 +237,13 @@ const applyForm = reactive({
   note: '',
 })
 
-const isPlatform = computed(
-  () =>
-    (userStore.user?.role ?? '').toLowerCase().includes('admin') ||
-    (userStore.user?.permissions ?? []).includes('admin:access'),
-)
+/** 平台管理员视角：由权限码 admin:access 决定，不看角色名 */
+const isPlatform = computed(() => (userStore.user?.permissions ?? []).includes('admin:access'))
 
 const canManage = computed(() => team.value?.mode === 'leader' || team.value?.mode === 'platform')
+
+/** 成员额度调整列：数据侧允许（团队管理员/平台视角）即可 */
+const canAllocate = computed(() => canManage.value)
 
 /**
  * 能否提交追加额度申请：后端只认「本团队成员且 role=team_admin」（平台管理员只批不申）。
@@ -391,7 +391,8 @@ onMounted(async () => {
 .team-page {
   min-height: 100vh;
   padding: 96px 40px 64px;
-  max-width: 1080px;
+  /* 与 SiteNav 的 1680px 容器同宽：大屏下内容不再缩在中间一小条 */
+  max-width: 1680px;
   margin: 0 auto;
   color: #0b2e36;
   font-family: Inter, 'Microsoft YaHei', sans-serif;

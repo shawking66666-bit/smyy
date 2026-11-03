@@ -16,6 +16,7 @@
 import {
   http,
   saveTokens,
+  saveOAuthToken,
   USER_ID_KEY,
   USER_INFO_KEY,
   AGENT_USER_ID_KEY,
@@ -31,6 +32,8 @@ import {
 export interface TokenResponse {
   accessToken: string
   refreshToken: string
+  /** 统一认证的 OAuth2 access_token：数模演易后端查权限码要用它（X-OAuth-Token） */
+  oauthAccessToken?: string
   tokenType?: string
   userId: string
   /** 后端登录响应里带用户名；refresh 响应可能不带 */
@@ -43,6 +46,11 @@ export interface UserInfoResponse {
   userId: string
   username: string
   role: string
+  /**
+   * 统一认证下发的权限码（`/api/auth/me` 返回的是服务端实时算的，
+   * 比登录响应里的那份更新，会话恢复以它为准）。
+   */
+  permissions?: string[]
   createdAt?: string
 }
 
@@ -61,6 +69,8 @@ export interface RegisterResponse {
 /** 登录/刷新成功后落盘：token 与用户信息分开存，会话恢复时先读后者 */
 function persist(tokens: TokenResponse): void {
   saveTokens(tokens.accessToken, tokens.refreshToken)
+  // 后端按 scope 查权限码的唯一凭证：漏存会让所有 @RequirePermission 接口 503
+  saveOAuthToken(tokens.oauthAccessToken)
   const username = tokens.username ?? ''
   localStorage.setItem(USER_ID_KEY, tokens.userId)
   localStorage.setItem(

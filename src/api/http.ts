@@ -28,6 +28,28 @@ export const REFRESH_TOKEN_KEY = 'refresh_token'
 export const USER_ID_KEY = 'user_id'
 export const USER_INFO_KEY = 'user_info'
 
+/**
+ * 统一认证下发的 OAuth2 access_token（登录/授权码回调时随 TokenResponse 一起返回）。
+ *
+ * <p>数模演易后端（agents-backend-smyy）的 `@RequirePermission` 按 scope 查权限码时，
+ * 必须用这个凭证向认证中心换权限码 —— 本地 JWT 里只有角色和 `admin_access` 位，
+ * 没有 40 个业务权限码。丢了这个 token，带注解的接口就全部 503。</p>
+ */
+export const OAUTH_TOKEN_KEY = 'oauth_access_token'
+
+/** 需要透传 OAuth2 凭证的后端前缀（数模演易后端） */
+const SMYY_PATH_PREFIX = '/api/smyy'
+
+export const getOAuthToken = (): string => localStorage.getItem(OAUTH_TOKEN_KEY) ?? ''
+
+/**
+ * 落盘 OAuth2 凭证：只在拿到新凭证时覆盖。
+ * refresh 响应通常不带它（刷新 JWT 不会续签 OAuth2），传空值绝不能把旧凭证抹掉。
+ */
+export function saveOAuthToken(token?: string): void {
+  if (token) localStorage.setItem(OAUTH_TOKEN_KEY, token)
+}
+
 /** 智能体侧独立存一份，与业务侧互不覆盖 */
 export const AGENT_TOKEN_KEY = 'agent_access_token'
 export const AGENT_REFRESH_TOKEN_KEY = 'agent_refresh_token'
@@ -114,6 +136,7 @@ export function clearTokens(): void {
   localStorage.removeItem(REFRESH_TOKEN_KEY)
   localStorage.removeItem(USER_ID_KEY)
   localStorage.removeItem(USER_INFO_KEY)
+  localStorage.removeItem(OAUTH_TOKEN_KEY)
   clearAgentTokens()
 }
 
@@ -138,6 +161,18 @@ export function isAccessTokenExpired(channel: TokenChannel = 'biz'): boolean {
   const exp = getAccessTokenExpiryMillis(channel)
   if (exp == null) return false
   return Date.now() >= exp
+}
+
+/** 读上一次落盘的权限码（刷新响应不含权限时沿用，避免权限码被清空） */
+function cachedPermissions(): string[] {
+  try {
+    const raw = localStorage.getItem(USER_INFO_KEY)
+    if (!raw) return []
+    const info = JSON.parse(raw) as { permissions?: unknown }
+    return Array.isArray(info.permissions) ? (info.permissions as string[]) : []
+  } catch {
+    return []
+  }
 }
 
 // ── 401 / 过期自动刷新 ──────────────────────────────────────────────────────
@@ -174,14 +209,18 @@ async function doRefresh(channel: TokenChannel): Promise<boolean> {
       })) as {
         accessToken: string
         refreshToken?: string
+        oauthAccessToken?: string
         userId?: string
         username?: string
         role?: string
+        permissions?: string[]
       }
       if (!tokens.accessToken) continue
       // 刷新期间用户可能已换账号；旧响应不能覆盖新凭据。
       if (getRefreshToken(channel) !== refreshToken) return false
       saveTokens(tokens.accessToken, tokens.refreshToken ?? refreshToken, channel)
+      // 刷新一般不续签 OAuth2，只有响应真带了才覆盖（saveOAuthToken 内已做空值保护）
+      saveOAuthToken(tokens.oauthAccessToken)
 
       // 智能体侧的 userId 与业务侧可能不同，单独存，供展示与会话归属对齐
       if (channel === 'agent') {
@@ -197,6 +236,12 @@ async function doRefresh(channel: TokenChannel): Promise<boolean> {
             userId: tokens.userId,
             username: tokens.username ?? '',
             role: tokens.role ?? '',
+            /**
+             * 权限码必须跟着刷新一起落盘：`stores/user.ts` 的 restore() 是从
+             * user_info 读 permissions 的，早先这里没写，导致刷新页面后
+             * 「权限码全丢 → 菜单/按钮全部消失」。刷新响应没带权限时沿用旧值。
+             */
+            permissions: tokens.permissions ?? cachedPermissions(),
           }),
         )
       }
@@ -273,6 +318,12 @@ function buildHeaders(path: string, hasBody: boolean, skipAuth?: boolean): Recor
   if (!skipAuth) {
     const token = getAccessToken(channelOf(path))
     if (token) headers.Authorization = `Bearer ${token}`
+    // 数模演易后端按 scope 查权限码要用 OAuth2 凭证（@RequirePermission 的判据来源），
+    // 只发给该后端，不外泄给其他服务。
+    if (path.startsWith(SMYY_PATH_PREFIX)) {
+      const oauth = getOAuthToken()
+      if (oauth) headers['X-OAuth-Token'] = oauth
+    }
   }
   if (hasBody) headers['Content-Type'] = 'application/json'
   return headers
@@ -411,7 +462,20 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const res = await fetchWithAuth(path, options)
   if (!res.ok) throw new ApiError(res.status, await extractErrorMessage(res))
   if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  /**
+   * 200 + 空 body 是真实存在的一类响应（控制器方法返回 null、或响应体被过滤器吃掉了）。
+   * 直接 res.json() 会抛浏览器原文 "Failed to execute 'json' on 'Response:
+   * Unexpected end of JSON input"，用户看到的是引擎报错而不是业务提示。
+   * 这里按「无内容」返回 undefined，让调用方用自己的空值兜底；
+   * 非空但不是 JSON 时也换成可读的 ApiError。
+   */
+  const text = await res.text()
+  if (!text.trim()) return undefined as T
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new ApiError(res.status, `后端返回的不是 JSON（HTTP ${res.status}）：${text.slice(0, 120)}`)
+  }
 }
 
 /** POST 但期望返回文本（如产物内容接口可能直接回纯文本） */

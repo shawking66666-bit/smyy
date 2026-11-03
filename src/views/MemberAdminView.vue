@@ -14,7 +14,7 @@
 
     <div v-if="msg" :class="['notice', { error: isError }]">{{ msg }}</div>
 
-    <nav class="tabs">
+    <nav v-if="tabs.length" class="tabs">
       <button
         v-for="item in tabs"
         :key="item.key"
@@ -24,6 +24,10 @@
         {{ item.label }}
       </button>
     </nav>
+    <div v-else class="notice warn">
+      当前账号没有任何会员后台查看权限（member:ledger:view / member:rule:view / member:invite:view /
+      member:commission:view / member:recharge:view / member:team:view），请联系管理员授权。
+    </div>
 
     <!-- 台账 -->
     <section v-if="tab === 'ledger'">
@@ -43,7 +47,7 @@
           <input v-model="grantForm.userId" class="input" placeholder="目标用户 ID（JWT sub）" />
           <input v-model.number="grantForm.points" type="number" class="input" placeholder="数量，负数为扣回" />
           <input v-model="grantForm.reason" class="input" placeholder="原因（必填）" />
-          <button class="solid" @click="doGrant">提交</button>
+          <button v-if="canOrAdmin(PERM.MEMBER_LEDGER_GRANT)" class="solid" @click="doGrant">提交</button>
         </div>
       </div>
 
@@ -51,19 +55,27 @@
         <div class="panel-head"><h2>最近流水</h2></div>
         <table class="table">
           <thead>
-            <tr><th>时间</th><th>用户</th><th>类型</th><th class="num">变动</th><th class="num">变动后</th><th>操作人</th><th>备注</th></tr>
+            <tr><th>时间</th><th>姓名</th><th>用户 ID</th><th>类型</th><th class="num">变动</th><th class="num">变动后</th><th>操作人</th><th>备注</th></tr>
           </thead>
           <tbody>
             <tr v-for="row in ledger" :key="row.id">
               <td class="muted">{{ short(row.createdAt) }}</td>
-              <td class="mono">{{ row.userId }}</td>
+              <td class="who">{{ row.userName || '—' }}</td>
+              <td class="mono small">{{ row.userId }}</td>
               <td><span class="chip">{{ row.type }}</span></td>
-              <td :class="['num', row.delta > 0 ? 'plus' : 'minus']">{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</td>
+              <!-- 团队额度支付时个人余额不动，变动列显示团队额度实际扣除的积分 -->
+              <td :class="['num', row.delta > 0 ? 'plus' : row.delta === 0 && !row.teamDelta ? 'muted' : 'minus']">
+                <template v-if="row.delta === 0 && row.teamDelta">
+                  {{ row.teamDelta }}
+                  <i class="tag-team">团队额度</i>
+                </template>
+                <template v-else>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</template>
+              </td>
               <td class="num">{{ row.balanceAfter }}</td>
               <td class="muted">{{ row.operator || '系统' }}</td>
               <td class="muted">{{ row.remark || '—' }}</td>
             </tr>
-            <tr v-if="!ledger.length"><td colspan="7" class="empty">暂无流水</td></tr>
+            <tr v-if="!ledger.length"><td colspan="8" class="empty">暂无流水</td></tr>
           </tbody>
         </table>
       </div>
@@ -92,7 +104,10 @@
               <td class="num muted">{{ rule.min }} ~ {{ rule.max }}</td>
               <td><input v-model.number="ruleDrafts[rule.key]" type="number" class="mini" /></td>
               <td><input v-model="ruleReasons[rule.key]" class="mini wide" placeholder="必填" /></td>
-              <td><button class="ghost mini-btn" @click="saveRule(rule)">保存</button></td>
+              <td>
+            <button v-if="canOrAdmin(PERM.MEMBER_RULE_UPDATE)" class="ghost mini-btn" @click="saveRule(rule)">保存</button>
+            <span v-else class="hint">只读</span>
+          </td>
             </tr>
           </tbody>
         </table>
@@ -180,8 +195,8 @@
               <td class="muted">{{ short(o.createdAt) }}</td>
               <td>
                 <template v-if="o.status === 'PENDING'">
-                  <button class="ghost mini-btn" @click="reviewRecharge(o.id, true)">通过</button>
-                  <button class="ghost mini-btn" @click="reviewRecharge(o.id, false)">驳回</button>
+                  <button v-if="canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)" class="ghost mini-btn" @click="reviewRecharge(o.id, true)">通过</button>
+                  <button v-if="canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)" class="ghost mini-btn" @click="reviewRecharge(o.id, false)">驳回</button>
                 </template>
                 <span v-else class="muted">已处理</span>
               </td>
@@ -202,22 +217,34 @@
           <span class="hint">仅平台管理员可批；通过后额度直接进团队池</span>
         </div>
         <table class="table apps-table">
-          <thead><tr><th>申请额度</th><th>用途</th><th>期望到账</th><th>状态</th><th>操作</th></tr></thead>
+          <thead>
+            <tr><th>申请团队</th><th>申请额度</th><th>用途</th><th>联系人</th><th>期望到账</th><th>状态</th><th>操作</th></tr>
+          </thead>
           <tbody>
-            <tr v-for="app in applications" :key="app.id">
-              <td class="num">{{ app.quota }}</td>
-              <td>{{ app.purpose }}</td>
-              <td class="muted">{{ app.expectDate || '—' }}</td>
-              <td><span :class="['chip', app.status === 'APPROVED' ? 'ok' : app.status === 'REJECTED' ? 'bad' : 'warn']">{{ appStatus(app.status) }}</span></td>
+            <tr v-for="row in applicationRows" :key="row.app.id">
               <td>
-                <template v-if="app.status === 'PENDING'">
-                  <button class="ghost mini-btn" @click="review(app.id, true)">通过</button>
-                  <button class="ghost mini-btn" @click="review(app.id, false)">驳回</button>
+                <template v-if="row.team">
+                  <div class="team-cell">
+                    <span class="who">{{ row.team.name }}</span>
+                    <span class="mono small">邀请码 {{ row.team.inviteCode }}</span>
+                  </div>
+                </template>
+                <span v-else class="muted">{{ row.app.teamId ? `未知团队 ${row.app.teamId.slice(0, 8)}` : '—' }}</span>
+              </td>
+              <td class="num">{{ row.app.quota }}</td>
+              <td>{{ row.app.purpose }}</td>
+              <td class="muted">{{ row.app.contact || '—' }}</td>
+              <td class="muted">{{ row.app.expectDate || '—' }}</td>
+              <td><span :class="['chip', row.app.status === 'APPROVED' ? 'ok' : row.app.status === 'REJECTED' ? 'bad' : 'warn']">{{ appStatus(row.app.status) }}</span></td>
+              <td>
+                <template v-if="row.app.status === 'PENDING'">
+                  <button v-if="canOrAdmin(PERM.MEMBER_TEAM_REVIEW)" class="ghost mini-btn" @click="review(row.app.id, true)">通过</button>
+                  <button v-if="canOrAdmin(PERM.MEMBER_TEAM_REVIEW)" class="ghost mini-btn" @click="review(row.app.id, false)">驳回</button>
                 </template>
                 <span v-else class="muted">已处理</span>
               </td>
             </tr>
-            <tr v-if="!applications.length"><td colspan="5" class="empty">暂无额度申请</td></tr>
+            <tr v-if="!applicationRows.length"><td colspan="7" class="empty">暂无额度申请</td></tr>
           </tbody>
         </table>
       </div>
@@ -232,7 +259,7 @@
           <input v-model="teamForm.adminUserId" class="input" placeholder="团队管理员用户 ID（UUID，不是用户名）" />
           <input v-model="teamForm.term" class="input" placeholder="期次，如 2026 秋季" />
           <input v-model.number="teamForm.quotaTotal" type="number" class="input" placeholder="初始额度" />
-          <button class="solid" @click="createTeam">创建团队</button>
+          <button v-if="canOrAdmin(PERM.MEMBER_TEAM_CREATE)" class="solid" @click="createTeam">创建团队</button>
         </div>
         <table class="table" style="margin-top: 14px">
           <thead><tr><th>团队</th><th>邀请码</th><th class="num">总额度</th><th class="num">池内</th><th class="num">已消费</th><th>管理员</th></tr></thead>
@@ -254,13 +281,16 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
+import { PERM, type PermissionCode } from '@/config/permissions'
+import { usePermission } from '@/hooks/usePermission'
 import {
   memberAdminApi,
   type AdminSummary,
+  type AdminTeamRow,
   type QuotaApplication,
   type RechargeOrder,
   type RuleItem,
@@ -269,22 +299,35 @@ import {
 type TabKey = 'ledger' | 'rules' | 'invite' | 'commission' | 'recharge' | 'team'
 
 const router = useRouter()
+const { canOrAdmin } = usePermission()
 
-const tab = ref<TabKey>('ledger')
-const tabs: { key: TabKey; label: string }[] = [
-  { key: 'ledger', label: '积分台账' },
-  { key: 'rules', label: '积分配置' },
-  { key: 'invite', label: '邀请风控' },
-  { key: 'commission', label: '佣金结算' },
-  { key: 'recharge', label: '充值审批' },
-  { key: 'team', label: '团队审批' },
+/**
+ * 页签 = 二级菜单，逐个挂权限码（与 `docs/smyy-权限码清单.xlsx` 一致）。
+ * 只渲染当前账号有 `*:view` 码的页签，一个都没有时页面给出「无权限」提示，
+ * 不再靠角色名判断能不能进后台。
+ */
+const TAB_DEFS: { key: TabKey; label: string; permission: PermissionCode }[] = [
+  { key: 'ledger', label: '积分台账', permission: PERM.MEMBER_LEDGER_VIEW },
+  { key: 'rules', label: '积分配置', permission: PERM.MEMBER_RULE_VIEW },
+  { key: 'invite', label: '邀请风控', permission: PERM.MEMBER_INVITE_VIEW },
+  { key: 'commission', label: '佣金结算', permission: PERM.MEMBER_COMMISSION_VIEW },
+  { key: 'recharge', label: '充值审批', permission: PERM.MEMBER_RECHARGE_VIEW },
+  { key: 'team', label: '团队审批', permission: PERM.MEMBER_TEAM_VIEW },
 ]
+
+const tabs = computed(() => TAB_DEFS.filter((item) => canOrAdmin(item.permission)))
+/** 默认落在第一个有权限的页签；一个都没有时留空，靠模板的空态提示 */
+const tab = ref<TabKey | ''>(TAB_DEFS.find((item) => canOrAdmin(item.permission))?.key ?? '')
 
 interface AdminLedgerRow {
   id: string
   userId: string
+  /** 用户姓名：团队成员名优先，其次账户显示名，都没有时为空 */
+  userName?: string
   type: string
   delta: number
+  /** 团队额度侧消耗（负数），delta=0 时表示这笔走的是团队额度 */
+  teamDelta?: number
   balanceAfter: number
   remark: string | null
   operator: string | null
@@ -297,10 +340,22 @@ const rules = ref<RuleItem[]>([])
 const invites = ref<Record<string, string>[]>([])
 const commissions = ref<Record<string, string>[]>([])
 const applications = ref<QuotaApplication[]>([])
-const teams = ref<Record<string, unknown>[]>([])
+const teams = ref<AdminTeamRow[]>([])
 const rechargeOrders = ref<RechargeOrder[]>([])
 /** 充值审批列表的筛选：默认只看待审批，处理完的留在「已通过 / 已驳回」里可查 */
 const rechargeStatus = ref('PENDING')
+
+/**
+ * 额度申请审批表的行数据：申请单本身只存 teamId，
+ * 团队名称/邀请码在同页签的团队列表里，这里预先拼好，模板里不用重复查表。
+ */
+const applicationRows = computed(() => {
+  const byId = new Map(teams.value.map((team) => [team.id, team]))
+  return applications.value.map((app) => ({
+    app,
+    team: app.teamId ? byId.get(app.teamId) ?? null : null,
+  }))
+})
 
 const ruleDrafts = reactive<Record<string, number>>({})
 const ruleReasons = reactive<Record<string, string>>({})
@@ -345,6 +400,9 @@ function appStatus(status: string): string {
 }
 
 async function loadSummary(): Promise<void> {
+  // 台账汇总同样受 member:ledger:view 控制：没有该码的账号审批完顺带刷新汇总会拿到 403，
+  // 把一个已经成功的审批渲染成报错，容易误导。
+  if (!canOrAdmin(PERM.MEMBER_LEDGER_VIEW)) return
   summary.value = await memberAdminApi.summary()
 }
 
@@ -382,6 +440,10 @@ async function loadRechargeOrders(): Promise<void> {
 
 /** 审批充值：通过即入账（后端同一套入账逻辑），驳回不动余额 */
 async function reviewRecharge(id: string, approve: boolean): Promise<void> {
+  if (!canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)) {
+    notify('当前账号没有 member:recharge:review 权限，无法审批充值', true)
+    return
+  }
   try {
     await memberAdminApi.reviewRecharge(id, approve)
     await Promise.all([loadRechargeOrders(), loadSummary()])
@@ -400,6 +462,8 @@ function orderStatus(status: string): string {
 }
 
 async function switchTab(next: TabKey): Promise<void> {
+  // 页签是权限码驱动的，无权限的页签既渲染不出来也切不进去
+  if (!tabs.value.some((item) => item.key === next)) return
   tab.value = next
   try {
     if (next === 'ledger') await loadLedger()
@@ -414,6 +478,10 @@ async function switchTab(next: TabKey): Promise<void> {
 }
 
 async function doGrant(): Promise<void> {
+  if (!canOrAdmin(PERM.MEMBER_LEDGER_GRANT)) {
+    notify('当前账号没有 member:ledger:grant 权限，无法人工调账', true)
+    return
+  }
   if (!grantForm.userId.trim() || !grantForm.reason.trim()) {
     notify('目标用户与原因都必须填写', true)
     return
@@ -437,6 +505,10 @@ async function doGrant(): Promise<void> {
 }
 
 async function saveRule(rule: RuleItem): Promise<void> {
+  if (!canOrAdmin(PERM.MEMBER_RULE_UPDATE)) {
+    notify('当前账号没有 member:rule:update 权限，无法修改积分配置', true)
+    return
+  }
   const reason = (ruleReasons[rule.key] ?? '').trim()
   if (!reason) {
     notify('修改配置必须填写原因', true)
@@ -453,6 +525,10 @@ async function saveRule(rule: RuleItem): Promise<void> {
 }
 
 async function review(id: string, approve: boolean): Promise<void> {
+  if (!canOrAdmin(PERM.MEMBER_TEAM_REVIEW)) {
+    notify('当前账号没有 member:team:review 权限，无法审批额度申请', true)
+    return
+  }
   try {
     await memberAdminApi.review(id, approve)
     await loadTeamTab()
@@ -464,6 +540,10 @@ async function review(id: string, approve: boolean): Promise<void> {
 }
 
 async function createTeam(): Promise<void> {
+  if (!canOrAdmin(PERM.MEMBER_TEAM_CREATE)) {
+    notify('当前账号没有 member:team:create 权限，无法创建团队', true)
+    return
+  }
   if (!teamForm.name.trim() || !teamForm.adminUserId.trim()) {
     notify('团队名称与管理员 ID 必填', true)
     return
@@ -491,8 +571,14 @@ async function createTeam(): Promise<void> {
 
 onMounted(async () => {
   try {
-    await loadSummary()
-    await Promise.all([loadLedger(), loadRules()])
+    // 只拉有权限的页签数据：没有 member:ledger:view 还去请求台账，后端会 403，
+    // 页面一进来就报错，反而盖住了「没有权限」这个真实原因。
+    const jobs: Promise<void>[] = []
+    if (canOrAdmin(PERM.MEMBER_LEDGER_VIEW)) {
+      jobs.push(loadSummary(), loadLedger())
+    }
+    if (canOrAdmin(PERM.MEMBER_RULE_VIEW)) jobs.push(loadRules())
+    await Promise.all(jobs)
   } catch (e) {
     notify(e instanceof Error ? e.message : '加载失败', true)
   }
@@ -503,7 +589,8 @@ onMounted(async () => {
 .admin-page {
   min-height: 100vh;
   padding: 96px 40px 64px;
-  max-width: 1240px;
+  /* 与 SiteNav 的 1680px 容器同宽，表格不再挤在中间 */
+  max-width: 1680px;
   margin: 0 auto;
   color: #0b2e36;
   font-family: Inter, 'Microsoft YaHei', sans-serif;
@@ -631,22 +718,28 @@ onMounted(async () => {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* 申请审批表：额度列按内容定宽，富余宽度留给「用途」；
+/* 申请审批表：除「用途」外都按内容定宽，富余宽度全留给用途；
    自动布局会把额度列撑到近 200px，数字右对齐后与表头离得很远 */
 .apps-table {
   table-layout: fixed;
 }
 .apps-table th:nth-child(1) {
-  width: 120px;
+  width: 200px;
 }
-.apps-table th:nth-child(3) {
-  width: 130px;
-}
-.apps-table th:nth-child(4) {
+.apps-table th:nth-child(2) {
   width: 110px;
 }
+.apps-table th:nth-child(4) {
+  width: 90px;
+}
 .apps-table th:nth-child(5) {
-  width: 160px;
+  width: 110px;
+}
+.apps-table th:nth-child(6) {
+  width: 90px;
+}
+.apps-table th:nth-child(7) {
+  width: 150px;
 }
 .apps-table td.num {
   text-align: left;
@@ -705,8 +798,27 @@ onMounted(async () => {
 .small {
   font-size: 11.5px;
 }
+/* 团队额度消耗标记：说明这笔扣的是团队额度、不是个人积分 */
+.tag-team {
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #effaf8;
+  color: #0b6e68;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  vertical-align: 1px;
+}
 .who {
   font-weight: 700;
+}
+/* 申请审批表的团队列：团队名 + 邀请码上下两行，窄列里也读得清 */
+.team-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.35;
 }
 .plus {
   color: #1f8a5f;

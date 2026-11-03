@@ -14,6 +14,10 @@ export function updateShellStartup(source) {
   ]
   for (const [before, after] of changes) {
     if (source.includes(after)) continue
+    /* 2026-11-02：顶栏换成公共 SiteNav 之后，nv-home / nv-mine 这些按钮在文件里
+       已不存在（before 与 after 都匹配不到）。这种情况说明该步早就迁移完，跳过；
+       只有「before 在、替换失败」才是真的结构变了，仍要报错。 */
+    if (!source.includes(before)) continue
     if (source.split(before).length !== 2) throw new Error('外壳启动片段不匹配：' + before)
     source = source.replace(before, after)
   }

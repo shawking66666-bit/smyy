@@ -53,7 +53,7 @@
           </button>
           <div v-if="menuOpen" class="nav-menu">
             <RouterLink
-              v-if="isAdmin"
+              v-if="canAdminConsole"
               class="nav-menu-item"
               :class="{ on: activeName === 'member-admin' }"
               :to="{ name: 'member-admin' }"
@@ -74,6 +74,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import { ADMIN_CONSOLE_ENTRY, SITE_NAV } from '@/config/permissions'
+import { usePermission } from '@/hooks/usePermission'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 
@@ -87,22 +89,22 @@ const router = useRouter()
 const memberStore = useMemberStore()
 const userStore = useUserStore()
 
-const isAdmin = computed(
-  () =>
-    (userStore.user?.role ?? '').toLowerCase().includes('admin') ||
-    (userStore.user?.permissions ?? []).includes('admin:access'),
+const { canAll } = usePermission()
+
+/**
+ * 主入口：首页 / 我的成果 / 案例管理 / 团队管理。
+ * 列表本身在 `config/permissions.ts` 的 SITE_NAV（全站唯一来源），
+ * 这里只按「登录态 + 权限码」过滤，不再写死任何角色名。
+ * 「工作台」没有独立菜单项（有任务时在任务栏里进）；后台管理收在账号下拉里。
+ */
+const links = computed(() =>
+  SITE_NAV.filter(
+    (item) => (!item.requiresLogin || userStore.isLogged) && canAll(item.permissions),
+  ),
 )
 
-/** 主入口：与原型一致，案例管理只给管理员 */
-const links = computed(() => {
-  const list: { name: string; label: string }[] = [
-    { name: 'home', label: '首页' },
-    { name: 'mine', label: '我的成果' },
-    { name: 'member-team', label: '团队管理' },
-  ]
-  if (isAdmin.value) list.push({ name: 'case-admin', label: '案例管理' })
-  return list
-})
+/** 账号下拉里的「后台管理」：同样由 admin:access 决定 */
+const canAdminConsole = computed(() => canAll(ADMIN_CONSOLE_ENTRY.permissions))
 
 /** 高亮项：显式传入优先，否则取路由名 */
 const activeName = computed(() => props.active || String(route.name ?? ''))

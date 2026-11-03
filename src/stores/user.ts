@@ -161,8 +161,14 @@ export const useUserStore = defineStore('user', () => {
       const info = await authApi.me()
       // 智能体 token 过期就静默续一次；续不上也不踢人，只是智能体功能会如实报错
       await authApi.ensureAgentSession()
+      // `/api/auth/me` 是权限码最权威的来源（服务端按用户实时返回）；
+      // 只有它没带时才退回 user_info 里的缓存。以前只读缓存，刷新页面后
+      // 权限码会整批丢失，表现为「菜单和按钮全没了」。
       const cached = localStorage.getItem('user_info')
-      const permissions = cached ? ((JSON.parse(cached).permissions as string[] | undefined) ?? []) : []
+      const cachedPermissions = cached
+        ? ((JSON.parse(cached).permissions as string[] | undefined) ?? [])
+        : []
+      const permissions = info.permissions?.length ? info.permissions : cachedPermissions
       user.value = {
         username: info.username,
         name: info.username,
