@@ -1,0 +1,13 @@
+{
+  "existing_files": [
+    "AGENTS.md",
+    "subagents/论文生成智能体.md",
+    "subagents/质检智能体.md",
+    "skills/mm-5-CUMCM论文模板/SKILL.md"
+  ],
+  "previously_absent": [
+    "skills/mm-5-CUMCM论文模板/references/逐问写作与审核.md",
+    "skills/mm-5-CUMCM论文模板/references/结构篇幅与图文编排.md",
+    "skills/mm-5-CUMCM论文模板/references/来源与适用边界.md"
+  ]
+}

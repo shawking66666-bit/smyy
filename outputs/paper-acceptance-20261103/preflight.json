@@ -1,0 +1,113 @@
+{
+  "source_case_id": "20261030_E_7k2m9x",
+  "source_session_id": "main-11c2beb0-7584-40de-8cb0-7e1868523b4a",
+  "definition_files": [
+    {
+      "path": "AGENTS.md",
+      "bytes": 44980,
+      "sha256": "497667d039dd7fba29a7106548e992e90190d2e61c01480215e8bffe2aa34c14"
+    },
+    {
+      "path": "subagents/论文生成智能体.md",
+      "bytes": 5266,
+      "sha256": "2d31a0bf1c481394cc941da41bbc1c3cb1f2860d472e017591347fcc05c87b29"
+    },
+    {
+      "path": "subagents/质检智能体.md",
+      "bytes": 8431,
+      "sha256": "73207f0c91362aeaba44dd0cc02bf7247fe7053484f35759f85e2aef24393dc5"
+    },
+    {
+      "path": "skills/mm-5-CUMCM论文模板/SKILL.md",
+      "bytes": 6712,
+      "sha256": "e6d048192009e63cfdf78d0c339ce3f73adb44113cfe9e28f1878b03f3617381"
+    },
+    {
+      "path": "skills/mm-5-CUMCM论文模板/references/逐问写作与审核.md",
+      "bytes": 6820,
+      "sha256": "862970bedcb7a535e4d4901bba178907e1209fc019dc4bab69335681e878657f"
+    },
+    {
+      "path": "skills/mm-5-CUMCM论文模板/references/结构篇幅与图文编排.md",
+      "bytes": 5650,
+      "sha256": "83f063c5043c05f49b68afd03c9ebd22f497f9a729efb3a863899dc8214c6cbc"
+    },
+    {
+      "path": "skills/mm-5-CUMCM论文模板/references/来源与适用边界.md",
+      "bytes": 3911,
+      "sha256": "09460c48dc6fc80ccfee456c02f8bf62d4e977b408083b437b33faf87a0541b3"
+    }
+  ],
+  "existing_local_inputs": [
+    {
+      "path": "E:\\数模演易\\2026全国数模\\E题\\附件1.xlsx",
+      "prior_sha256": "f6ac8e080a96719428f87109c43a1fffb211cbf6e299ef93e381eed30edd69ca",
+      "current_sha256": "f6ac8e080a96719428f87109c43a1fffb211cbf6e299ef93e381eed30edd69ca",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\问题二代码.py",
+      "prior_sha256": "9e5e947a498374f6bf2d1703912419646ac70fa0b0f5375faccd7228737509cd",
+      "current_sha256": "9e5e947a498374f6bf2d1703912419646ac70fa0b0f5375faccd7228737509cd",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\src\\common\\io_data.py",
+      "prior_sha256": "fc3cdd719169299e216b53b85241cf5eb20a5174fab210653c9ca0beb215c469",
+      "current_sha256": "fc3cdd719169299e216b53b85241cf5eb20a5174fab210653c9ca0beb215c469",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\src\\common\\metrics.py",
+      "prior_sha256": "d8f803d937df624bc7fa5c23b0b8de6f9abaf1af0ec068b10aeb2e09dad1ce12",
+      "current_sha256": "d8f803d937df624bc7fa5c23b0b8de6f9abaf1af0ec068b10aeb2e09dad1ce12",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_keyword_labels.csv",
+      "prior_sha256": "b73f3242a4ea101eb387a66411a052da961b5d76d80c8b2d74af91d68781bc97",
+      "current_sha256": "b73f3242a4ea101eb387a66411a052da961b5d76d80c8b2d74af91d68781bc97",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_summary.json",
+      "prior_sha256": "ca6dd8378ee27c914b7eb5b8349923a9f774fe6bd72876d1188d3f4ac5113fb3",
+      "current_sha256": "ca6dd8378ee27c914b7eb5b8349923a9f774fe6bd72876d1188d3f4ac5113fb3",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_threshold_sensitivity.csv",
+      "prior_sha256": "9ad2b53ac2a59a6f57d53af76e6be05823fdcc3e4e916f8d4f6e299953dc91a3",
+      "current_sha256": "9ad2b53ac2a59a6f57d53af76e6be05823fdcc3e4e916f8d4f6e299953dc91a3",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\result2.xlsx",
+      "prior_sha256": "5cd0727cd13e554d4eb2985d75807972d2de7bab4b84d5e39504fe2617335398",
+      "current_sha256": "5cd0727cd13e554d4eb2985d75807972d2de7bab4b84d5e39504fe2617335398",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\论文初稿.md",
+      "prior_sha256": "b28674f6c9c05e8ff767194e5a366962f42971107b457943120bf1b4b4e5ea67",
+      "current_sha256": "b28674f6c9c05e8ff767194e5a366962f42971107b457943120bf1b4b4e5ea67",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\问题二代码.py",
+      "prior_sha256": "9e5e947a498374f6bf2d1703912419646ac70fa0b0f5375faccd7228737509cd",
+      "current_sha256": "9e5e947a498374f6bf2d1703912419646ac70fa0b0f5375faccd7228737509cd",
+      "matches_prior_audit": true
+    },
+    {
+      "path": "E:\\数模演易\\smyy\\.artifacts\\verify\\task-investigation-20261102\\backfill_list_v1.0.preview.md",
+      "prior_sha256": "8cc6b6a5fa4d022a8840b7912b0945130cf61fb35e341e37c9b1210dc710cdae",
+      "current_sha256": "8cc6b6a5fa4d022a8840b7912b0945130cf61fb35e341e37c9b1210dc710cdae",
+      "matches_prior_audit": true
+    }
+  ],
+  "remote_state_changed": false,
+  "model_run_started": false,
+  "s4_evidence_verified": false,
+  "note": "Local SHA equality does not establish the remote run revision or S4 acceptance."
+}

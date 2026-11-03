@@ -12,7 +12,7 @@ NOT_TESTED，交给人工预览（平台没有浏览器工具时，视觉验收�
     F2 模板占位符已全部替换（__TITLE__ / __STEPS_JSON__ 不得残留）
     F3 内嵌 <script id="DATA"> 的 JSON 可解析（LaTeX 转义 / </script> 逃逸的兜底）
     F4 每份含分档切换锚点 splitnav，且 DATA.deck 的档名/文件清单自洽
-    F5 每档至少一幕、每幕至少一块；块类型限定 html/pills/matrix/svgclick/slider/chart/steps/flow/counter
+    F5 每档幕数（全局 3、问题 2~3）、每幕 ≥4 块、块类型合法、每幕有 takeaway、无禁用开场词
     F6 质量报告阈值：parts ≥ 2、scenes ≥ 4、blocks ≥ 16、chart_points > 0
     F7 禁用开场词（题目原文 / 题面原文 / 赛题原文 / 原题全文 / 封面 / 内容概览）
 
@@ -122,11 +122,27 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
             hit = [term for term in FORBIDDEN if term in _scene_text(scene)]
             if hit:
                 problems.append(f"第{si + 1}幕含禁用开场词 {hit}")
+            takeaway = scene.get("takeaway")
+            ok_takeaway = (
+                isinstance(takeaway, dict)
+                and str(takeaway.get("syllabus") or "").strip()
+                and str(takeaway.get("conclusion") or "").strip()
+            ) or (isinstance(takeaway, str) and takeaway.strip())
+            if not ok_takeaway:
+                problems.append(f"第{si + 1}幕缺 takeaway.syllabus/conclusion")
+            if len(blocks) < 4:
+                problems.append(f"第{si + 1}幕块数 {len(blocks)} < 4")
+        deck_name = str((data.get("deck") or {}).get("name") or path.name)
+        expected = "3" if "全局" in deck_name else "2~3"
+        if expected == "3" and len(scenes) != 3:
+            problems.append(f"全局档应为 3 幕，实际 {len(scenes)} 幕")
+        elif expected == "2~3" and not (2 <= len(scenes) <= 3):
+            problems.append(f"问题档应为 2~3 幕，实际 {len(scenes)} 幕")
         results.append(
             _item(
                 f"F5-结构[{path.name}]",
                 "FAIL" if problems else "PASS",
-                "; ".join(problems) if problems else f"{len(scenes)} 幕，块类型全部合法，无禁用开场词",
+                "; ".join(problems) if problems else f"{len(scenes)} 幕，块类型合法、块数达标、每幕有 takeaway、无禁用开场词",
             )
         )
         decks[path.name] = data
@@ -179,7 +195,7 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
         _item(
             "F7-视觉与交互",
             "NOT_TESTED",
-            "鼠标/触屏交互、桌面与移动端无裁切、逐幕翻页与自动讲解需人工打开页面确认",
+            "鼠标/触屏交互、桌面与移动端无裁切、逐幕翻页与过程舞台播放需人工打开页面确认",
             severity="P1",
         )
     )

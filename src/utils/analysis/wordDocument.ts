@@ -16,23 +16,57 @@ const p = (body: string, style = 'Body', extra = '') => `<w:p><w:pPr><w:pStyle w
 const r = (text: string, properties = '') => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`
 const MATH_TAGS = new Set('math semantics mrow mi mn mo ms mtext mspace mstyle mfrac msqrt mroot msub msup msubsup munder mover munderover mtable mtr mtd mmultiscripts mprescripts none menclose'.split(' '))
 
-function equation(source: string): string {
+function equation(source: string, displayMode = false): string {
   try {
-    const mathml = temml.renderToString(source, { throwOnError: true, displayMode: false, xml: true, annotate: false })
-    // The converter otherwise warns and flattens unknown MathML nodes, which can change the formula.
-    for (const tag of mathml.matchAll(/<([a-z][a-z0-9]*)\b/g)) {
-      if (!MATH_TAGS.has(tag[1])) throw new Error(`暂不支持 ${tag[1]}`)
-    }
+    const mathml = wordMathml(temml.renderToString(source, { throwOnError: true, displayMode, xml: true, annotate: false }))
     return sizedDelimiters(mml2omml(mathml))
   } catch (error) {
     throw new Error(`公式转换失败「${source.slice(0, 90)}」：${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
+function wordMathml(mathml: string): string {
+  const doc = new DOMParser().parseFromString(mathml, 'application/xml')
+  for (const padded of Array.from(doc.getElementsByTagName('mpadded'))) {
+    // Temml wraps upright scripted names such as CPC_k in zero-offset padding; mathml2omml has no mpadded handler.
+    if (padded.attributes.length !== 1 || padded.getAttribute('lspace') !== '0') throw new Error('暂不支持带排版偏移的 mpadded')
+    const row = doc.createElementNS(padded.namespaceURI, 'mrow')
+    while (padded.firstChild) row.appendChild(padded.firstChild)
+    padded.parentNode!.replaceChild(row, padded)
+  }
+  // The converter otherwise warns and flattens unknown MathML nodes, which can change the formula.
+  for (const element of Array.from(doc.getElementsByTagName('*'))) {
+    if (!MATH_TAGS.has(element.tagName)) throw new Error(`暂不支持 ${element.tagName}`)
+  }
+  return new XMLSerializer().serializeToString(doc.documentElement!)
+}
+
 function sizedDelimiters(omml: string): string {
   const doc = new DOMParser().parseFromString(omml, 'application/xml')
   const ns = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
   const pairs: Record<string, string> = { '(': ')', '[': ']', '{': '}', '|': '|', '‖': '‖' }
+  const wrap = (opening: XmlNode, closing: XmlNode | null, endChar: string) => {
+    const parent = opening.parentNode!
+    const delimiter = doc.createElementNS(ns, 'm:d')
+    const properties = doc.createElementNS(ns, 'm:dPr')
+    for (const [name, value] of [['begChr', opening.textContent ?? ''], ['endChr', endChar], ['grow', '1']]) {
+      const element = doc.createElementNS(ns, 'm:' + name)
+      element.setAttributeNS(ns, 'm:val', value)
+      properties.appendChild(element)
+    }
+    delimiter.appendChild(properties)
+    const expression = doc.createElementNS(ns, 'm:e')
+    delimiter.appendChild(expression)
+    parent.insertBefore(delimiter, opening)
+    let current = opening.nextSibling
+    while (current && current !== closing) {
+      const next = current.nextSibling
+      expression.appendChild(current)
+      current = next
+    }
+    parent.removeChild(opening)
+    if (closing) parent.removeChild(closing)
+  }
   const visit = (parent: XmlNode) => {
     const children = Array.from(parent.childNodes)
     children.forEach(visit)
@@ -42,26 +76,12 @@ function sizedDelimiters(omml: string): string {
       const opening = stack.at(-1)
       if (opening && pairs[opening.char] === char) {
         stack.pop()
-        const delimiter = doc.createElementNS(ns, 'm:d')
-        const properties = doc.createElementNS(ns, 'm:dPr')
-        for (const [name, value] of [['begChr', opening.char], ['endChr', char], ['grow', '1']]) {
-          const element = doc.createElementNS(ns, 'm:' + name)
-          element.setAttributeNS(ns, 'm:val', value)
-          properties.appendChild(element)
-        }
-        delimiter.appendChild(properties)
-        const expression = doc.createElementNS(ns, 'm:e')
-        delimiter.appendChild(expression)
-        parent.insertBefore(delimiter, opening.node)
-        let current = opening.node.nextSibling
-        while (current && current !== child) {
-          const next = current.nextSibling
-          expression.appendChild(current)
-          current = next
-        }
-        parent.removeChild(opening.node)
-        parent.removeChild(child)
+        wrap(opening.node, child, char)
       } else if (pairs[char]) stack.push({ node: child, char })
+    }
+    for (const opening of stack) {
+      const matrix = opening.node.nextSibling
+      if (opening.char === '{' && matrix?.nodeName === 'm:m' && !matrix.nextSibling) wrap(opening.node, null, '')
     }
   }
   visit(doc.documentElement!)
@@ -151,7 +171,7 @@ function bodyXml(tokens: Token[], media: Map<string, Media>, paper: boolean) {
       case 'word_math_block': {
         const tag = /\\tag\{([^{}]+)\}/.exec(t.content)
         const source = t.content.replace(/\\tag\{[^{}]+\}/g, '').trim()
-        result.push(p(equation(source) + (tag ? r(`  (${tag[1]})`) : ''), 'Equation'))
+        result.push(p(equation(source, true) + (tag ? r(`  (${tag[1]})`) : ''), 'Equation'))
         break
       }
       case 'bullet_list_open':

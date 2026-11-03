@@ -1,0 +1,5 @@
+# mm-5 标准化论文 DOCX 构建与格式检查
+python-docx>=1.0.0
+latex2mathml>=3.77.0
+lxml>=4.9.0
+Pillow>=9.0.0
