@@ -8,7 +8,7 @@
 检查：
     C1 必需章节齐全且顺序正确（摘要/关键词/问题重述/问题分析/模型假设/符号说明/
        模型建立与求解/模型检验/模型评价/参考文献）
-    C2 摘要长度在 600–1100 中文字符之间（目标 700–900；超出为 WARN）
+    C2 摘要长度 650–800（硬上限 820）且有关键词
     C3 图有编号、图题、文件存在，并在图前被正文引用；编号连续
     C4 表有编号、表题、管道表非空，并在表前被正文引用；编号连续
     C5 公式有编号且编号唯一
@@ -16,6 +16,13 @@
     C7 无 case_id/TODO/【待填】/占位/会话路径等过程元信息
     C8 每个章至少 2 个有效段落（不含标题/图表题注）
     C9 DOCX 存在且非空（若提供 --docx）
+    C10 无 Markdown bullet；同一节不混用（1）与 1.
+    C11 问题重述 = 1.1 问题背景 + 问题提出/问题要求/需要解决的问题三选一
+    C12 无附件盘点/附件清单章节
+    C13 图后有引用与 ≥40 字解释
+    C14 表后有引用与 ≥40 字解释
+    C15 图数 ≥ 问题数 + 1（或 supporting_files.json 登记例外）
+    C16 DOCX 版式检查（摘要一页、第 2 页从问题重述开始）
 
 退出码：0 无 FAIL（可有 WARN）；1 存在 FAIL。
 """
@@ -58,6 +65,10 @@ FIG_NUM_RE = re.compile(r"图\s*([0-9]+(?:[.．][0-9]+)?)")
 TAB_NUM_RE = re.compile(r"表\s*([0-9]+(?:[.．][0-9]+)?)")
 EQ_TAG_RE = re.compile(r"\\tag\{([^}]*)\}")
 REF_RE = re.compile(r"^\s*\[([0-9]+)\]")
+BULLET_RE = re.compile(r"^\s*[-*]\s+")
+PAREN_NUM_RE = re.compile(r"^\s*[（(]\s*(?:\d+|[一二三四五六七八九十]+)\s*[）)]")
+DOT_NUM_RE = re.compile(r"^\s*\d+[.、]\s+")
+QUESTION_HEAD_RE = re.compile(r"问题\s*([一二三四五六七八九十0-9]+)")
 
 
 def _fix_stdout() -> None:
@@ -86,7 +97,8 @@ def _headings(lines: List[str]) -> List[Dict[str, Any]]:
     return out
 
 
-def check(markdown: Path, base_dir: Path, docx: Optional[Path]) -> List[Dict[str, str]]:
+def check(markdown: Path, base_dir: Path, docx: Optional[Path],
+          supporting: Optional[Path] = None, layout: Optional[Path] = None) -> List[Dict[str, str]]:
     text = markdown.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     results: List[Dict[str, str]] = []
@@ -126,12 +138,21 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path]) -> List[Dict[str
             abstract_lines.append(stripped)
     abstract = "\n".join(abstract_lines)
     cn = _cn_chars(abstract)
+    has_keywords = bool(re.search(r"\*\*关键词|^\s*关键词", text, flags=re.M))
     if not abstract:
         results.append(_item("C2-摘要", "FAIL", "未找到摘要正文"))
-    elif cn < 600 or cn > 1100:
-        results.append(_item("C2-摘要", "WARN", f"摘要 {cn} 个中文字符，目标 700–900（可接受 600–1100）", severity="P1"))
+    elif not has_keywords:
+        results.append(_item("C2-摘要", "FAIL", "摘要后缺少关键词行"))
+    elif cn < 500:
+        results.append(_item("C2-摘要", "FAIL", f"摘要 {cn} 个中文字符，过短（目标 650–800）"))
+    elif cn < 650:
+        results.append(_item("C2-摘要", "WARN", f"摘要 {cn} 个中文字符，低于目标 650–800", severity="P1"))
+    elif cn <= 800:
+        results.append(_item("C2-摘要", "PASS", f"摘要 {cn} 个中文字符（目标 650–800）"))
+    elif cn <= 820:
+        results.append(_item("C2-摘要", "WARN", f"摘要 {cn} 个中文字符，接近硬上限 820；请确认 PDF 第 1 页不溢出", severity="P1"))
     else:
-        results.append(_item("C2-摘要", "PASS", f"摘要 {cn} 个中文字符"))
+        results.append(_item("C2-摘要", "FAIL", f"摘要 {cn} 个中文字符，超过硬上限 820；必须压缩到一页以内"))
 
     # figures
     fig_issues = []
@@ -153,6 +174,13 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path]) -> List[Dict[str
         path = (base_dir / rel).resolve() if not Path(rel).is_absolute() else Path(rel)
         if not path.is_file():
             fig_issues.append(f"图文件不存在：{rel}")
+    def _num_key(value: str):
+        return tuple(int(x) for x in re.split(r"[.．]", value) if x.isdigit())
+
+    if fig_nums:
+        keys = [_num_key(x) for x in fig_nums]
+        if keys != sorted(keys):
+            fig_issues.append("图编号顺序与正文出现顺序不一致：" + "、".join(fig_nums))
     if fig_issues:
         results.append(_item("C3-图", "FAIL", "；".join(fig_issues)))
     elif fig_nums:
@@ -178,6 +206,10 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path]) -> List[Dict[str
             j += 1
         if j >= len(lines) or "|" not in lines[j]:
             tab_issues.append(f"表 {num} 后没有管道表")
+    if tab_nums:
+        keys = [_num_key(x) for x in tab_nums]
+        if keys != sorted(keys):
+            tab_issues.append("表编号顺序与正文出现顺序不一致：" + "、".join(tab_nums))
     if tab_issues:
         results.append(_item("C4-表", "FAIL", "；".join(tab_issues)))
     elif tab_nums:
@@ -260,8 +292,176 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path]) -> List[Dict[str
     else:
         results.append(_item("C9-DOCX", "NOT_TESTED", "未提供 --docx，未检查文档构建", severity="P1"))
 
-    if not fig_nums:
-        pass
+    # C10 分点规范：最终论文不得用 Markdown bullet；同一节不混用（1）与 1.
+    list_issues: List[str] = []
+    section_styles: Dict[str, set] = {}
+    current_section = "(preamble)"
+    in_code = False
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code or not s:
+            continue
+        if s.startswith("#"):
+            current_section = s
+            section_styles.setdefault(current_section, set())
+            continue
+        if s.startswith("|"):
+            continue
+        if BULLET_RE.match(s):
+            list_issues.append(f"第 {i+1} 行使用 Markdown 项目符号：{s[:28]}")
+            continue
+        if PAREN_NUM_RE.match(s):
+            section_styles.setdefault(current_section, set()).add("paren")
+        elif DOT_NUM_RE.match(s):
+            section_styles.setdefault(current_section, set()).add("dot")
+    mixed = [k for k, v in section_styles.items() if "paren" in v and "dot" in v]
+    if list_issues:
+        results.append(_item("C10-分点", "FAIL", "；".join(list_issues[:6])))
+    elif mixed:
+        results.append(_item("C10-分点", "WARN",
+                             "同一节混用（1）与 1. 编号：" + "；".join(mixed[:4]), severity="P1"))
+    else:
+        results.append(_item("C10-分点", "PASS", "无 Markdown bullet，未发现同一节混用编号"))
+
+    # C11 问题重述：1.1 问题背景 + 三选一的问题陈述小节
+    restate = next((h for h in chapters if "问题重述" in h["text"]), None)
+    if restate is None:
+        results.append(_item("C11-问题重述", "FAIL", "未找到“问题重述”章"))
+    else:
+        ridx = chapters.index(restate)
+        rend = chapters[ridx + 1]["line"] if ridx + 1 < len(chapters) else len(lines)
+        subs = [h for h in heads if h["level"] in (2, 3) and restate["line"] < h["line"] < rend]
+        bg = [h for h in subs if "问题背景" in h["text"]]
+        ps = [h for h in subs if re.search(r"问题提出|问题要求|需要解决的问题", h["text"])]
+        both = [h for h in ps if "问题提出" in h["text"]] and [h for h in ps if "需要解决的问题" in h["text"]]
+        issues = []
+        if len(bg) != 1:
+            issues.append(f"“问题背景”小节应恰好 1 个，实际 {len(bg)} 个")
+        if len(ps) != 1:
+            names = "、".join(h["text"] for h in ps) or "0 个"
+            issues.append(f"“问题提出/问题要求/需要解决的问题”应三选一且恰好 1 个，实际 {names}")
+        if both:
+            issues.append("同时出现“问题提出”和“需要解决的问题”，保留一个即可")
+        if issues:
+            results.append(_item("C11-问题重述", "FAIL", "；".join(issues)))
+        else:
+            results.append(_item("C11-问题重述", "PASS", "1.1 问题背景 + " + re.sub(r"^\d+(?:\.\d+)*\s*", "", ps[0]["text"])))
+
+    # C12 附件盘点/附件清单
+    attach = [h["text"] for h in heads if re.search(r"附件盘点|附件清单", h["text"])]
+    if attach:
+        results.append(_item("C12-附件盘点", "FAIL", "出现附件盘点/清单标题：" + "、".join(attach)))
+    else:
+        results.append(_item("C12-附件盘点", "PASS", "无附件盘点/清单章节"))
+
+    # C13/C14 图/表后解释段
+    def _next_nonempty(start: int) -> tuple[int, str]:
+        j = start + 1
+        while j < len(lines) and not lines[j].strip():
+            j += 1
+        return j, (lines[j].strip() if j < len(lines) else "")
+
+    fig_explain_issues = []
+    for i, line in enumerate(lines):
+        m = FIGURE_RE.search(line)
+        if not m:
+            continue
+        alt = m.group(1).strip()
+        nm = FIG_NUM_RE.search(alt)
+        if not nm:
+            continue
+        num = nm.group(1)
+        j, text_after = _next_nonempty(i)
+        if not text_after or text_after.startswith("#") or FIGURE_RE.search(text_after) or TABLE_CAP_RE.match(text_after):
+            fig_explain_issues.append(f"图 {num} 后没有解释段")
+            continue
+        if not re.search(r"图\s*" + re.escape(num) + r"(?!\d)", text_after):
+            fig_explain_issues.append(f"图 {num} 后解释段未引用该图")
+        elif _cn_chars(text_after) < 40:
+            fig_explain_issues.append(f"图 {num} 后解释段少于 40 个中文字符")
+    if fig_explain_issues:
+        results.append(_item("C13-图后解释", "FAIL", "；".join(fig_explain_issues)))
+    else:
+        results.append(_item("C13-图后解释", "PASS" if fig_nums else "NOT_TESTED",
+                             "图后均有引用与解释段" if fig_nums else "未发现图片，无法检查图后解释", severity="P1"))
+
+    tab_explain_issues = []
+    for i, line in enumerate(lines):
+        m = TABLE_CAP_RE.match(line.strip())
+        if not m:
+            continue
+        num = m.group(1)
+        start = i + 1
+        while start < len(lines) and not lines[start].strip():
+            start += 1
+        end = start
+        while end < len(lines) and "|" in lines[end]:
+            end += 1
+        k = end
+        while k < len(lines) and not lines[k].strip():
+            k += 1
+        text_after = lines[k].strip() if k < len(lines) else ""
+        if not text_after or text_after.startswith("#") or FIGURE_RE.search(text_after) or TABLE_CAP_RE.match(text_after):
+            tab_explain_issues.append(f"表 {num} 后没有解释段")
+            continue
+        if not re.search(r"表\s*" + re.escape(num) + r"(?!\d)", text_after):
+            tab_explain_issues.append(f"表 {num} 后解释段未引用该表")
+        elif _cn_chars(text_after) < 40:
+            tab_explain_issues.append(f"表 {num} 后解释段少于 40 个中文字符")
+    if tab_explain_issues:
+        results.append(_item("C14-表后解释", "FAIL", "；".join(tab_explain_issues)))
+    else:
+        results.append(_item("C14-表后解释", "PASS" if tab_nums else "NOT_TESTED",
+                             "表后均有引用与解释段" if tab_nums else "未发现表格，无法检查表后解释", severity="P1"))
+
+    # C15 图数下限：问题数 + 1（总体图 + 每问至少一张）
+    qnums = set()
+    for h in heads:
+        if h["level"] in (1, 2):
+            for qm in QUESTION_HEAD_RE.finditer(h["text"]):
+                qnums.add(qm.group(1))
+    qcount = len(qnums)
+    min_figs = qcount + 1 if qcount else 1
+    fig_count = len(set(fig_nums))
+    exception_reason = ""
+    if supporting is not None and supporting.is_file():
+        try:
+            sup = json.loads(supporting.read_text(encoding="utf-8"))
+            exception_reason = str(sup.get("figure_exception_reason") or "").strip()
+            if not exception_reason and sup.get("figure_exceptions"):
+                exception_reason = "figure_exceptions"
+        except Exception:  # noqa: BLE001
+            exception_reason = ""
+    if fig_count >= min_figs:
+        results.append(_item("C15-图数", "PASS", f"{fig_count} 张图 ≥ 问题数 {qcount} + 1"))
+    elif exception_reason:
+        results.append(_item("C15-图数", "WARN",
+                             f"{fig_count} 张图 < 问题数 {qcount} + 1，但已登记例外：{exception_reason}", severity="P1"))
+    else:
+        results.append(_item("C15-图数", "FAIL",
+                             f"{fig_count} 张图 < 问题数 {qcount} + 1；请补总体思路图/每问解释图，或在 supporting_files.json 写 figure_exception_reason"))
+
+    # C16 DOCX 版式检查（由 check_docx_layout.py 生成）
+    if layout is not None and layout.is_file():
+        try:
+            lay = json.loads(layout.read_text(encoding="utf-8"))
+            st = str(lay.get("status") or "").upper()
+            if st == "PASS":
+                results.append(_item("C16-DOCX版式", "PASS", "摘要一页、第 2 页从问题重述开始"))
+            elif st == "FAIL":
+                results.append(_item("C16-DOCX版式", "FAIL",
+                                     str(lay.get("detail") or "DOCX 版式检查未通过")))
+            else:
+                results.append(_item("C16-DOCX版式", "NOT_TESTED",
+                                     str(lay.get("detail") or "未完成 PDF 版式检查"), severity="P1"))
+        except Exception as exc:  # noqa: BLE001
+            results.append(_item("C16-DOCX版式", "NOT_TESTED", f"版式 JSON 解析失败：{exc}", severity="P1"))
+    else:
+        results.append(_item("C16-DOCX版式", "NOT_TESTED", "未提供 --layout，未检查摘要是否真的一页", severity="P1"))
+
     return results
 
 
@@ -271,6 +471,8 @@ def main() -> int:
     parser.add_argument("--markdown", required=True)
     parser.add_argument("--base-dir", default=None)
     parser.add_argument("--docx", default=None)
+    parser.add_argument("--supporting", default=None, help="supporting_files.json（读取 figure_exception_reason）")
+    parser.add_argument("--layout", default=None, help="check_docx_layout.py 输出 JSON")
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
 
@@ -279,7 +481,9 @@ def main() -> int:
         raise SystemExit(f"Markdown 不存在：{markdown}")
     base_dir = Path(args.base_dir) if args.base_dir else markdown.parent
     docx = Path(args.docx) if args.docx else None
-    results = check(markdown, base_dir, docx)
+    supporting = Path(args.supporting) if args.supporting else None
+    layout = Path(args.layout) if args.layout else None
+    results = check(markdown, base_dir, docx, supporting=supporting, layout=layout)
 
     failures = [r for r in results if r["status"] == "FAIL"]
     warns = [r for r in results if r["status"] == "WARN"]
@@ -291,6 +495,8 @@ def main() -> int:
         "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "markdown": str(markdown),
         "docx": str(docx) if docx else None,
+        "supporting": str(supporting) if supporting else None,
+        "layout": str(layout) if layout else None,
         "checks": results,
         "summary": {"pass": len(results) - len(failures) - len(warns),
                     "fail": len(failures), "warn": len(warns)},

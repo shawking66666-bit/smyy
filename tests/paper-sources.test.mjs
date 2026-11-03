@@ -53,6 +53,42 @@ const backfill = file('backfill_list_v1.0.md')
 const tables = file('paper_tables.md')
 const analysis = file('analysis_v1.0.md', 'analysis')
 
+test('新版 S5a 框架与 S5b 正文分别选稿，版本和子会话名称不串类', () => {
+  const outline = file('paper_outline_v9.0.md')
+  const child = { ...outline, name: outline.name + ' · child', path: 'sub-child/' + outline.path }
+  const shown = M.pickMainFiles([outline, child, paper, file('draft_spec.json')])
+  assert.equal(shown.find(f => f.path === outline.path).kind, 'paper-outline')
+  assert.equal(shown.find(f => f.path === outline.path).label, '论文初稿框架 v9.0')
+  assert.equal(M.pickReportSource([outline, child], 'paper'), null)
+  assert.equal(M.pickReportSource([outline, paper], 'paper')?.path, paper.path)
+  assert.equal(M.pickReportSource([outline, paper], 'paper-outline')?.path, outline.path)
+  assert.equal(M.pickReportSource([child], 'paper-outline')?.path, child.path)
+  assert.equal(M.pickReportSource([outline], 'analysis'), null)
+})
+
+test('新版代码自检不能挤掉正式入口或冒充正式结果，纯自检清单不走兜底', () => {
+  const selftest = [file('main.py', 'code/selftest'), file('curve.png', 'code/selftest/results'), file('paper_v9.0.md', 'code/selftest')]
+  const entry = file('main.py', 'code/src')
+  assert.deepEqual(M.pickMainFiles(selftest), [])
+  const shown = M.pickMainFiles([...selftest, entry])
+  assert.deepEqual(shown.map(f => f.path), [entry.path])
+  assert.equal(M.pickReportSource(selftest, 'paper'), null)
+  assert.equal(M.pickMainFiles([file('unknown.bin')]).length, 1)
+})
+
+test('新版质量与证据台账使用专名，不从文件存在推断审核通过', () => {
+  const records = ['quality_contract.json', 'draft_spec.json', 'supporting_files.json', 'layout_review.json', 'qa_s3.json', 'qa_return.json', 'qa_paper_outline.json', 'qa_paper.json']
+  const files = records.map(name => file(name))
+  const shown = M.pickMainFiles(files)
+  assert.equal(shown.length, records.length)
+  assert.ok(shown.every(f => f.kind === 'quality'))
+  assert.equal(new Set(shown.map(f => f.label)).size, records.length)
+  const html = M.wallHTML({ files, loaded: true, loading: false, error: '' })
+  assert.match(html, /四层自检/)
+  assert.match(html, /文件已生成不代表/)
+  assert.doesNotMatch(html, /已通过|已验证|审核通过<\/span>/)
+})
+
 test('P06：复现调查清单，保留论文二进制和子会话 Markdown，路径不变', () => {
   const input = [analysis, paper, file('paper.docx'), file('paper.pdf'),
     { ...analysis, name: analysis.name + ' · abcdef01', path: 'sub-abcdef01/artifacts/case/questions/q01/analysis_v1.0.md' }]
@@ -139,13 +175,15 @@ test('P02：切换报告类别后预览与真实 DOCX 字节使用同一主稿�
   M.setTaskCase(task.id, 'case')
   M.setTaskThread(task.id, 'paper-session')
   const box = { innerHTML: '' }
-  tree = [paper, oldPaper, analysis, backfill, tables]
-  bodies = { [paper.path]: '# PAPER_SOURCE_ONLY\n论文自检稿', [analysis.path]: '# ANALYSIS_SOURCE_ONLY\n分析主稿' }
+  const outline = file('paper_outline_v2.0.md')
+  tree = [paper, oldPaper, analysis, backfill, tables, outline]
+  bodies = { [paper.path]: '# PAPER_SOURCE_ONLY\n论文自检稿', [analysis.path]: '# ANALYSIS_SOURCE_ONLY\n分析主稿', [outline.path]: '# OUTLINE_SOURCE_ONLY\n论文框架与最低完成标准' }
   reads = []
   try {
     M.reportMount(box, 'case')
     for (const [kind, source, marker, excluded] of [
       ['analysis', analysis, 'ANALYSIS_SOURCE_ONLY', 'PAPER_SOURCE_ONLY'],
+      ['paper-outline', outline, 'OUTLINE_SOURCE_ONLY', 'PAPER_SOURCE_ONLY'],
       ['paper', paper, 'PAPER_SOURCE_ONLY', 'ANALYSIS_SOURCE_ONLY'],
     ]) {
       await M.reportRefresh(box, 'case', kind)

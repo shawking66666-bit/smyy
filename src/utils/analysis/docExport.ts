@@ -51,7 +51,8 @@ export async function exportDocLocal(agentId: string, sessionId: string, path: s
   const file = await fetchArtifactContent(agentId, sessionId, path)
   if (!file || !file.content) throw new Error(file?.reason || '读不到原稿内容，无法生成 Word')
   const fileName = docNameOf(path)
-  const role = kind ?? (documentRoleOf({ path, name: path.split('/').at(-1)!, size: 0, updatedAt: 0 }) === 'paper' ? 'paper' : 'analysis')
+  const documentRole = documentRoleOf({ path, name: path.split('/').at(-1)!, size: 0, updatedAt: 0 })
+  const role = kind ?? (documentRole === 'paper' || documentRole === 'paper-outline' ? 'paper' : 'analysis')
   const blob = await markdownToDocx(file.content, {
     kind: role,
     resolveImage: source => fetchArtifactBytes(agentId, sessionId, imageArtifactPath(path, source)),

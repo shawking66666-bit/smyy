@@ -79,7 +79,7 @@ export function analysisAttachNote(ref){
  */
 export function analysisHeadHTML(ref){
   return '<h4>正在读题并生成分析</h4>'+
-    '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。</p>'+
+    '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。</p>'+
     analysisAttachNote(ref)+
     '<p class="an-meter"></p>'+
     '<div class="run-acts"><button class="abtn gh an-skip">跳过等待</button></div>';
@@ -197,7 +197,7 @@ export function bindReportCard(box,H,caseId){
     while(t && t!==box && !(t.getAttribute && t.hasAttribute('data-report'))) t=t.parentNode;
     if(!t || t===box || !t.getAttribute) return;
     var act=t.getAttribute('data-report');
-    if(act==='analysis'||act==='paper'){ H.reportRefresh(box,caseId,act); return; }
+    if(act==='analysis'||act==='paper'||act==='paper-outline'){ H.reportRefresh(box,caseId,act); return; }
     if(act==='download'){ H.reportDownload(box,caseId); return; }
     if(act==='preview'){
       H.reportPreview(box,caseId).then(function(r){
@@ -359,7 +359,7 @@ export function analysisBoot(title,fromDetail,cb){
            必须**明确交棒**。早先这里什么都不说，气泡一收尾页面上就再没有任何动静，
            用户不知道「已经做完了、下一步该我说一句」。 */
         pushMsg({who:'ai',html:'<h4>全局分析已完成</h4>'+
-          '<p>四问的思路、假设与模型路线都写好了，文件在右侧「产物」里（<b>全局分析</b>）。</p>'+
+          '<p>整题分析与建模路线已生成，逐问选模和完整分析由你在对话中继续推进。文件在右侧「产物」里（<b>全局分析</b>）。</p>'+
           '<p class="next">我停在这里等你发话 —— 前端不会自己往下跑：</p>'+
           '<div class="quick-row">'+
           '</div>'},mkey());

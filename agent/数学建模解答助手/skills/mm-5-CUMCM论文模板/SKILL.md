@@ -12,11 +12,11 @@ description: 数学建模论文 S5 两阶段规则：S5a 只搭论文框架并�
 | 阶段 | 只做什么 | 必读 | 交付 |
 |---|---|---|---|
 | **S5a 初稿框架** | 搭章节骨架、逐节写「最低完成标准」、规划图表与证据；不写完整正文 | [references/初稿框架与最低完成标准.md](references/初稿框架与最低完成标准.md) | `paper/paper_outline_v1.0.md`、`paper/draft_spec.json` |
-| **S5b 标准化论文** | 把 S5a 的框架填充/修改成标准论文；按优秀论文格式排版，做到图文相互对应 | [references/标准化论文格式规范.md](references/标准化论文格式规范.md)、[references/图文对应与图表规范.md](references/图文对应与图表规范.md)、[references/逐问写作与审核.md](references/逐问写作与审核.md) | `paper/paper_v1.0.md`、`paper/paper_v1.0.docx`、`paper/figures/*`、`paper/supporting_files.json`、`paper/layout_review.json`、`qa/qa_paper_format.json`、`qa/qa_paper_draft.json` |
+| **S5b 标准化论文** | 把 S5a 的框架填充/修改成标准论文；按优秀论文格式排版，做到图文相互对应 | [references/标准化论文格式规范.md](references/标准化论文格式规范.md)、[references/图文对应与图表规范.md](references/图文对应与图表规范.md)、[references/逐问写作与审核.md](references/逐问写作与审核.md) | `paper/paper_v1.0.md`、`paper/paper_v1.0.docx`、`paper/figures/*`、`paper/supporting_files.json`、`paper/layout_review.json`、`qa/qa_paper_layout.json`、`qa/qa_paper_format.json`、`qa/qa_paper_draft.json` |
 
 S5b 的输入必须包含 S5a 实际交付的框架与 `draft_spec.json`；没有框架时不得直接跳到标准化。S5a 未确认前，S5b 只可做结构预检，不写正式正文。
 
-作者与独立质检共用 `references/逐问写作与审核.md` 的规则 ID：S5A-01～S5A-10 用于初稿框架，S5-01～S5-18 用于标准化论文。正文不粘贴技能、审核清单、会话路径或修改过程。
+作者与独立质检共用 `references/逐问写作与审核.md` 的规则 ID：S5A-01～S5A-12 用于初稿框架，S5-01～S5-22 用于标准化论文。正文不粘贴技能、审核清单、会话路径或修改过程。
 
 ## 交付范围
 
@@ -46,18 +46,23 @@ S5b 的输入必须包含 S5a 实际交付的框架与 `draft_spec.json`；没�
 ## S5a 初稿框架规则
 
 - 只写 `paper_outline_v1.0.md` 与 `draft_spec.json`：章节树、每节目的、每节最低完成标准、图表计划、证据与缺项。不得写完整摘要、完整正文或未核验结果。
+- **长度上限**：outline 不超过 10,000 个中文字符；每节 `purpose` ≤150 字，`min_standard` 2–6 条；不得出现超过 300 字的完整正文段落。`check_outline.py` 对 >10000 字给 WARN，对 >12000 字或 ≥3 段长正文给 FAIL。
 - 每节的最低完成标准必须是可勾选项，至少 2 条；空话（“内容完整”“论证充分”）不算标准。
+- **图表计划**：至少 1 张总体思路示意图 + 每个问题至少 1 张解释图；确实不需要图的问写 `figure_exception_reason`。`check_outline.py` 的 O7 会拦截缺图计划。
+- **问题重述**：只允许 `1.1 问题背景` + `1.2 问题提出`/`问题要求`/`需要解决的问题` 三选一；不得同时出现“问题提出”和“需要解决的问题”，不得设“附件盘点/附件清单”。
 - 框架写完后经 `<RUN>` 运行 `"<MM5_SCRIPTS>/check_outline.py" --spec paper/draft_spec.json --outline paper/paper_outline_v1.0.md --out qa/qa_paper_outline_format.json`，有 FAIL 回改框架后重跑。
 - `draft_spec.json` 的 `question_map` 必须覆盖题面每个问题的交付物；`planned_figures/tables` 必须区分 `schematic|result`、写来源与正文锚点。
 - 缺关键题目、契约或分析返回 `BLOCKED`；缺运行结果不阻塞框架，但在 `missing_inputs` 与相关结果节明确标注。
-- 框架完成后由独立质检按 S5A-01～S5A-10 审核；未通过不得进入 S5b。
+- 框架完成后由独立质检按 S5A-01～S5A-12 审核；未通过不得进入 S5b。
 
 ## S5b 标准化论文规则
 
 - 输入必须包含 S5a 的 `paper_outline_v1.0.md` 与 `draft_spec.json`；逐节按最低完成标准填充，不能删掉必需节或交付物来“完成”论文。
-- 先写 `paper/paper_v1.0.md`（内容源），再跑 `build_paper_docx.py` 生成 `paper/paper_v1.0.docx`；两者内容必须一致，DOCX 不得另行改数。
-- 版式按 [references/标准化论文格式规范.md](references/标准化论文格式规范.md)：A4、首页题目/摘要/关键词一页、章节居中、正文小四宋体 1.5 倍行距首行缩进、图下表上、公式右侧编号、页脚居中页码、无封面/目录/页眉。
-- 图文按 [references/图文对应与图表规范.md](references/图文对应与图表规范.md)：每图/表先引用后展示、有编号标题和解释段；示意图标“示意”，结果图/表追溯到 S4 claim 或题面/facts；表格保留题面规定字段、日期、时段、单位。
+- 先写 `paper/paper_v1.0.md`（内容源），再跑 `build_paper_docx.py` 生成 `paper/paper_v1.0.docx`；两者内容必须一致，DOCX 不得另行改数。随后运行 `check_docx_layout.py` 与 `check_paper_format.py --supporting ... --layout ...`，有 FAIL 回改 Markdown。
+- **版式**按 [references/标准化论文格式规范.md](references/标准化论文格式规范.md)：A4、上下 2.54cm、左右 2.7cm；首页题目/摘要/关键词一页；章节居中、正文小四宋体 1.5 倍行距首行缩进；图下表上、公式右侧编号、页脚居中页码、无封面/目录/页眉。
+- **摘要** 650–800 个中文字符（硬上限 820），关键词与摘要同页；摘要最后写，不介绍编程依赖或流程。必须用 `check_docx_layout.py` 导出 PDF 验证第 1 页摘要/关键词、第 2 页从“一、问题重述”开始；无转换工具记 NOT_TESTED，不能凭字数声称一页。
+- **分点**：正文并列事项用（1）（2）（3）；假设/步骤用 1. 2. 3.；不得使用 Markdown 的 `-`/`*` 项目符号，不得同一节混用两套编号。`check_paper_format.py` 的 C10 会拦截 bullet。
+- **图文**按 [references/图文对应与图表规范.md](references/图文对应与图表规范.md)：每图/表先引用后展示、有编号标题和 ≥40 字解释段；示意图标“示意”，结果图/表追溯到 S4 claim 或题面/facts；表格保留题面规定字段、日期、时段、单位。图数目标为“问题数 + 1”（总体图 + 每问一张），不足时在 `supporting_files.json` 写 `figure_exception_reason`。
 - 数学式用独立 `$$ ... $$` LaTeX 块，重要公式用 `\tag{1}` 连续编号；符号表与公式后“其中”释义完整说明决策量、已知量、索引、单位和范围。
 - 题目规定表式允许超过五列；宽表可分组/续表，但保留指定日期、时段、字段与单位。
 - 论文首页不放案例编号、阶段、版本和生成日期等流程元信息；这些放交接与台账。关键结果可在摘要、结果表及结论合理重复，来源保持一致。

@@ -72,7 +72,7 @@ import {
 import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
-import { watch } from 'vue'
+import { reactive, watch } from 'vue'
 import { taskScope, taskScopeSignal } from '@/stores/taskScope'
 import { captureTask, isTaskHandleCurrent, taskForCase, setTaskThread, refreshTaskExecution,
   setTaskExecution, type TaskHandle } from '@/stores/tasks'
@@ -1107,11 +1107,13 @@ const state = {
 let askWaitNote = ''
 
 /** 最近一次台账快照（阶段 / 下一步 / 那句话）—— 进度条与进度文案共用 */
-let ledger: { phase: string; nextAction: string; progressLine: string } = {
+export const workbenchProgress = reactive({
+  taskId: '',
   phase: '',
   nextAction: '',
   progressLine: '',
-}
+})
+const ledger = workbenchProgress
 
 /** 产物清单签名（变了才抬 `artifactStamp`，避免每轮都重拉产物卡） */
 let lastArtSig = ''
@@ -1902,14 +1904,16 @@ function syncStep(files: ArtifactNode[] | null): void {
 /** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默：跟随是自愈路径，不因它打断 */
 async function refreshLedger(threadId: string): Promise<boolean> {
   const scopeSignal = taskScopeSignal()
+  const taskId = state.taskId
   try {
     const p = await fetchSessionProgress(AGENT_ID, threadId)
     if (scopeSignal.aborted) return false
-    ledger = {
+    Object.assign(ledger, {
+      taskId,
       phase: String(p?.phase ?? ''),
       nextAction: String(p?.nextAction ?? ''),
       progressLine: String(p?.progressLine ?? ''),
-    }
+    })
     return true
   } catch {
     /* 老后端没有该端点 / 会话还没被看护扫过 / 跨账号读不到 —— 保持上一次的值 */
@@ -2829,7 +2833,7 @@ export function start(c: CaseRef): Promise<void> {
   state.step = 0
   state.artifactStamp += 1
   lastArtSig = ''
-  ledger = { phase: '', nextAction: '', progressLine: '' }
+  Object.assign(ledger, { taskId: '', phase: '', nextAction: '', progressLine: '' })
   /* 新的一轮：清空实时对话块（上一轮的内容由桥接层定格在对话区里了）。
      liveBegin 交回「这一轮的宿主容器」，后面的事件与收尾都认它 ——
      用户中途切到别的任务时，这一轮的输出不会跟着改道 */
@@ -3085,7 +3089,7 @@ export function reset(): void {
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
   state.step = 0
   askWaitNote = ''
-  ledger = { phase: '', nextAction: '', progressLine: '' }
+  Object.assign(ledger, { taskId: '', phase: '', nextAction: '', progressLine: '' })
   /* 结果被主动清掉 = 这一轮不再代表当前任务：顶栏状态机里也一并撤掉，
      免得监控面板挂着一条早已不存在的“思考中/完成”记录。 */
   agentClearChannel('analysis')
@@ -3110,7 +3114,7 @@ export function resetRuns(): void {
   state.harvesting = false
   state.step = 0
   askWaitNote = ''
-  ledger = { phase: '', nextAction: '', progressLine: '' }
+  Object.assign(ledger, { taskId: '', phase: '', nextAction: '', progressLine: '' })
   state.sentIds = []
   state.lateIds = []
   /* 停止守望：不进工作台就不该再拉着那条通知流连接（切回来时 reuse/start 会重新登记） */

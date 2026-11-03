@@ -37,7 +37,7 @@ try:
 except Exception:  # noqa: BLE001
     Image = None
 
-TEXT_WIDTH_CM = 21.0 - 3.17 * 2  # 14.66 cm
+TEXT_WIDTH_CM = 21.0 - 2.7 * 2  # 15.6 cm
 MAX_IMAGE_WIDTH_CM = 14.5
 MAX_IMAGE_HEIGHT_CM = 9.0
 
@@ -378,8 +378,8 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
     section.page_height = Cm(29.7)
     section.top_margin = Cm(2.54)
     section.bottom_margin = Cm(2.54)
-    section.left_margin = Cm(3.17)
-    section.right_margin = Cm(3.17)
+    section.left_margin = Cm(2.7)
+    section.right_margin = Cm(2.7)
     _add_page_number_footer(section)
 
     normal = doc.styles["Normal"]
@@ -534,7 +534,7 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
 
         if line.startswith("**关键词"):
             flush_paragraph()
-            _add_paragraph(doc, line, first_line=False, before=6, after=6,
+            _add_paragraph(doc, line, first_line=False, before=4, after=4,
                            align=WD_ALIGN_PARAGRAPH.LEFT)
             stats["paragraphs"] += 1
             keywords_seen = True
@@ -546,6 +546,16 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
             flush_paragraph()
             _add_paragraph(doc, line.lstrip("> ").strip(), first_line=False,
                            align=WD_ALIGN_PARAGRAPH.LEFT)
+            stats["paragraphs"] += 1
+            i += 1
+            continue
+
+        if re.match(r"^[（(]\s*\d+\s*[）)]", line):
+            flush_paragraph()
+            p = doc.add_paragraph()
+            _para_format(p, first_line=True, before=2, after=2,
+                         align=WD_ALIGN_PARAGRAPH.JUSTIFY)
+            _add_inline(p, line)
             stats["paragraphs"] += 1
             i += 1
             continue

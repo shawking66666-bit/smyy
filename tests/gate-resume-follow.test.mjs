@@ -356,7 +356,7 @@ test('P01：后台完成通知在无对话定时器时刷新卡片，切回页�
     addEventListener: (...args) => domEvents.addEventListener(...args),
     removeEventListener: (...args) => domEvents.removeEventListener(...args),
   }
-  const box = Object.assign(new EventTarget(), { isConnected: true, innerHTML: '', dataset: {} })
+  const box = Object.assign(new EventTarget(), { isConnected: true, innerHTML: '', dataset: {}, querySelector: () => null })
   let refreshed = 0
   box.addEventListener('artifacts-refreshed', () => refreshed++)
   const finish = sessionId => M.notifyAll({ sessionId, runId: 'background', reason: 'run-finished', eventSequence: null })

@@ -24,10 +24,6 @@ export function go(v){
     var el=$('view-'+x);
     if(el) el.classList.toggle('on',x===v);
   });
-  $('nv-home').classList.toggle('on',v==='home');
-  $('nv-mine').classList.toggle('on',v==='mine');
-  $('nv-work').style.display=(v==='work')?'block':'none';
-  $('nv-work').classList.toggle('on',v==='work');
   window.scrollTo(0,0);
   if(v==='home') startCarousel();
   if(v==='mine') renderMine();

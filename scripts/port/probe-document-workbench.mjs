@@ -23,9 +23,12 @@ window.fetch=async(input,init)=>{
  requests.push({url:url.href,path:url.searchParams.get('path')});
  if(url.pathname.endsWith('/artifacts'))return Response.json([
   {name:'analysis_v1.0.md',path:'artifacts/case/analysis/analysis_v1.0.md',type:'file',size:200,updatedAt:100},
-  {name:mode==='native'?'paper_v2.0.docx':'paper_v1.0_SELFTEST.md',path:mode==='native'?native:source,type:'file',size:500,updatedAt:200}
+  {name:mode==='native'?'paper_v2.0.docx':'paper_v1.0_SELFTEST.md',path:mode==='native'?native:source,type:'file',size:500,updatedAt:200},
+  {name:'paper_outline_v9.0.md',path:'artifacts/case/paper/paper_outline_v9.0.md',type:'file',size:200,updatedAt:300},
+  {name:'quality_contract.json',path:'artifacts/case/code/quality_contract.json',type:'file',size:100,updatedAt:300},
+  {name:'main.py',path:'artifacts/case/code/selftest/main.py',type:'file',size:100,updatedAt:300}
  ]);
- if(url.pathname.endsWith('/content')){const p=url.searchParams.get('path');return Response.json({content:p===native?null:p===source?PAPER.replace('figures/a.png',mode==='broken'?'figures/missing.png':'figures/a.png'):'# 全局分析\n\n独立分析来源',reason:'已有 Word 文件，请下载后查看'});}
+ if(url.pathname.endsWith('/content')){const p=url.searchParams.get('path');return Response.json({content:p===native?null:p.includes('paper_outline')?'# 论文初稿框架\n\n## 最低完成标准\n\n按题面覆盖全部问题':p===source?PAPER.replace('figures/a.png',mode==='broken'?'figures/missing.png':'figures/a.png'):'# 全局分析\n\n独立分析来源',reason:'已有 Word 文件，请下载后查看'});}
  if(url.pathname.endsWith('/download')){
   await new Promise(r=>setTimeout(r,180));const p=url.searchParams.get('path');
   if(p===native)return new Response(nativeBytes);
@@ -72,6 +75,15 @@ try{
  await c.send('Emulation.setDeviceMetricsOverride',{width:1280,height:1000,deviceScaleFactor:1,mobile:false})
  await c.send('Page.navigate',{url:base+'/.artifacts/verify/workbench-delivery/probe.html'})
  await until(()=>c.evaluate('window.PROBE_READY===true'),'测试页未完成加载')
+ assert.equal(await c.evaluate('document.querySelectorAll("#files [data-path*=selftest]").length'),0)
+ assert.equal(await c.evaluate('document.querySelector("#files").textContent.includes("代码质量台账")'),true)
+ await c.evaluate('document.querySelector("#report [data-report=paper-outline]").click()')
+ await until(()=>c.evaluate('document.querySelector("#report .rep-file")?.textContent.includes("paper_outline_v9.0")'),'框架按钮未选中独立来源')
+ await c.evaluate('document.querySelector("#report [data-report=preview]").click()')
+ await until(()=>c.evaluate('document.querySelector("#drawer-body").textContent.includes("最低完成标准")'),'框架原稿未预览')
+ checks.push('框架单独选稿预览、代码质量台账、自检产物隔离')
+ await c.evaluate('document.querySelector("#close").click();document.querySelector("#report [data-report=paper]").click()')
+ await until(()=>c.evaluate('document.querySelector("#report .rep-file")?.textContent.includes("paper_v1.0")'),'正文选择混入框架')
  await c.evaluate(`document.querySelector('#files [data-path="'+probe.source+'"]').click()`)
  await until(()=>c.evaluate('!!document.querySelector("#drawer-body table")'),'预览无表格')
  const preview=await c.evaluate('({math:!!document.querySelector("#drawer-body math"),image:!!document.querySelector("#drawer-body img"),label:document.querySelector(".art-dl").textContent,caseId:probe.D.ART_VIEW_CASE,injected:!!window.INJECTED,url:document.querySelector("#drawer-body img").src})')
