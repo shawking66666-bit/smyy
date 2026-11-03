@@ -225,15 +225,18 @@ export function openMicrogridReplay(replayHtml){
   } else {
     /* 内置静态页是仓库自带内容，保留同源注入（含 shadow DOM 里的演示样式） */
     frame.removeAttribute('sandbox');
-    /* 无自带复现：回落到 p3 内置的「案例复现」静态页（兜底）。
-       ⚠ 2026-10-22 修：原先写的是 './cases/p3/microgrid-replay.html'，public 下
-       根本没有这个文件 —— Vite dev 的 SPA fallback 会静默回 index.html，
-       iframe 表现为一片空白，于是「首页 → 2026 国赛 C 题 · 进入演示」点了没反应。
-       真实文件在 public/cases/p3/replay/ 下（1.9MB，与库里 replay_file_name 一致）。
+    /* 无自带复现：回落到仓库内置的 p3「案例复现」静态页（最后的兜底）。
+       ⚠ 2026-10-22：原先写的是 './cases/p3/microgrid-replay.html'，public 下没有这个文件，
+       Vite dev 的 SPA fallback 会静默回 index.html，iframe 一片空白 —— 这就是
+       「首页 → 2026 国赛 C 题 · 进入演示」点了没反应的第一次原因。
+       ⚠ 2026-11-03：这里又写死了 'p3_case_replay_01_v6.html'，而仓库里的文件其实是
+       'p3_microgrid-power-dispatch_replay_v21.html'（案例改版会重命名），于是又 404 了一次。
+       现在正常情况下正文走 store 的 ensureCaseReplay（按需拉详情接口，永远是最新文件），
+       这个静态页只在天关接口失败时才用，文件名要与 public/cases/p3/replay/ 保持一致。
        另：用 getAttribute('src') 比对而不是 frame.src==='about:blank' —— 后者在
        第二次打开时已被真实 URL 顶掉，会导致「开过一次之后再也刷不出来」。 */
     if(frame.getAttribute('srcdoc')) frame.removeAttribute('srcdoc');
-    var fallback='./cases/p3/replay/p3_case_replay_01_v6.html';
+    var fallback='./cases/p3/replay/p3_microgrid-power-dispatch_replay_v21.html';
     if(frame.getAttribute('src')!==fallback) frame.setAttribute('src',fallback);
   }
   /* 手机端覆盖层：srcdoc 与静态文件两条路都要补。

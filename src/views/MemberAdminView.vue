@@ -73,7 +73,7 @@
               </td>
               <td class="num">{{ row.balanceAfter }}</td>
               <td class="muted">{{ row.operator || '系统' }}</td>
-              <td class="muted">{{ row.remark || '—' }}</td>
+              <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
             </tr>
             <tr v-if="!ledger.length"><td colspan="8" class="empty">暂无流水</td></tr>
           </tbody>
@@ -295,6 +295,8 @@ import {
   type RechargeOrder,
   type RuleItem,
 } from '@/api/member'
+import { loadOutsourcedCases } from '@/stores/outsourcedCases'
+import { ledgerRemarkText } from '@/utils/caseTitle'
 
 type TabKey = 'ledger' | 'rules' | 'invite' | 'commission' | 'recharge' | 'team'
 
@@ -571,6 +573,8 @@ async function createTeam(): Promise<void> {
 
 onMounted(async () => {
   try {
+    /* 台账备注里的案例编号要换成真题名称（案例库是名称来源，已加载则走缓存） */
+    void loadOutsourcedCases()
     // 只拉有权限的页签数据：没有 member:ledger:view 还去请求台账，后端会 403，
     // 页面一进来就报错，反而盖住了「没有权限」这个真实原因。
     const jobs: Promise<void>[] = []

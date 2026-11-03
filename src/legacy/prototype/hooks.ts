@@ -18,6 +18,29 @@ export interface PrototypeNavHooks {
   isLogged: () => boolean
   /** 要求登录：由接入方决定跳哪里，并记下登录后要回到哪个视图 */
   requireLogin: (redirectView: string) => void
+  /**
+   * 案例详情的前置闸门（2026-11-03）：详情是付费内容 —— 要已登录，
+   * 且这道真题已解锁（买断/扣费）。返回 false 表示已拦截，
+   * 跳登录、提示余额不足都由实现方负责。未注册时一律放行。
+   */
+  guardDetail?: (protoId: string) => Promise<boolean> | boolean
+  /**
+   * 开工闸门（2026-11-03）：首页「开始演易」、示例/演示芯片、详情页「复现一遍」
+   * 都要先登录，并保证这一题已付费（真题买断 / 新题扣费）。返回 false 表示已拦截。
+   *
+   * <p>protoId 为空表示用户自己写的新题，此时用 caseId 作为扣费键 ——
+   * 它是按题面算的稳定值，同一段题面重复开工不会重复扣费。</p>
+   */
+  guardWork?: (payload: {
+    protoId: string
+    caseId: string
+    title: string
+    /**
+     * 免费内容（目前只有首页「进入演示」芯片）：只校验登录，不扣积分。
+     * 演示回放是平台已完赛案例的公开展示，2026-11-03 定版。
+     */
+    free?: boolean
+  }) => Promise<boolean> | boolean
   /** 把当前视图同步到 URL（刷新与分享不丢位置） */
   syncRoute: (view: string) => void
   /**
@@ -465,6 +488,39 @@ export function guardView(view: string): boolean {
 export function syncViewRoute(view: string): void {
   navHooks?.syncRoute(view)
   navHooks?.syncNav?.()
+}
+
+/**
+ * 进入案例详情前的闸门（异步：可能要调计费接口）。
+ * 钩子没注册时放行；实现里抛错按「拦截」处理 —— 闸门宁紧勿松，
+ * 不能因为一次异常就让没解锁的人白看付费内容。
+ */
+export async function guardDetail(protoId: string): Promise<boolean> {
+  if (!navHooks?.guardDetail) return true
+  try {
+    return await navHooks.guardDetail(protoId)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 开工前的闸门（登录 + 计费）。语义与 guardDetail 一致：
+ * 钩子没注册时放行，实现抛错按拦截处理 —— 宁可让用户重试一次，
+ * 也不能在计费接口异常时白开一条新题。
+ */
+export async function guardWork(payload: {
+  protoId: string
+  caseId: string
+  title: string
+  free?: boolean
+}): Promise<boolean> {
+  if (!navHooks?.guardWork) return true
+  try {
+    return await navHooks.guardWork(payload)
+  } catch {
+    return false
+  }
 }
 
 /* ── 工作台任务仓的钩子 ─────────────────────────────────────────────────── */
