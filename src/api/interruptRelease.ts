@@ -22,7 +22,7 @@
 
 import { parseAguiStream, runAgui, runEventError } from '@/api/agui'
 import { listLiveInterruptIds, listPendingInterrupts } from '@/api/formInterrupt'
-import { isTransportErrorText, TRANSPORT_RETRY_HINT } from '@/utils/analysis/transportError'
+import { isTransportErrorText, isReasoningPassbackError, REASONING_PASSBACK_HINT, TRANSPORT_RETRY_HINT } from '@/utils/analysis/transportError'
 import { isSessionBusyText } from '@/utils/analysis/sessionBusy'
 import type { AguiEvent, AguiResumeItem } from '@/types/agui'
 
@@ -94,6 +94,7 @@ const TRANSPORT_HINT =
 /** 把英文原文换成人话（其余原样带出） */
 export function humanizeFailure(note: string): string {
   if (!note) return note
+  if (isReasoningPassbackError(note)) return `${REASONING_PASSBACK_HINT}\n${note}`
   if (isInvalidToolResultError(note)) return STALE_ID_HINT
   if (isUnresolvedInterruptsError(note)) return UNRESOLVED_HINT
   if (isTransportErrorText(note)) {

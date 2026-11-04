@@ -261,7 +261,8 @@ export function intentAsk(v, options = {}){
        卡片不重拉就永远停在开题那一刻的清单，用户会误以为「重做没生效」。 */
     if(!options.signal?.aborted){
       refreshArtCard(true);
-      if(res&&res.ok&&H.reconnect) H.reconnect(ref,workHost());
+      // A tool-only turn can leave the parent waiting without a text reply.
+      if(res&&H.reconnect) H.reconnect(ref,workHost());
     }
     return res||{ok:false,text:'',note:'对话未完成 请核对会话'};
   });

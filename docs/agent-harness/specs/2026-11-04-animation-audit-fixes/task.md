@@ -26,6 +26,7 @@ Bounded / IMPLEMENTED（待平台真实重跑验证）。范围是 S2 分析动�
 | 手机溢出 | motion CSS 增加 680px 以下顶栏双行、表格/矩阵/图表/SVG/滑杆换行与 `min-width:0` 规则 |
 | 图例/标题语义不一致 | 图例项数 ≠ 曲线条数时自动重建；质量报告检查图表标题数字与实际点数 |
 | 功率/电量、倍价、强结论 | 新增 `references/数值口径与证据核对.md`；质量报告检查 kW/kWh 同段无换算、同图混量纲、无前提强结论 |
+| 仍然像 PPT、动画元素太少 | 默认自动讲解逐块入场；图表从左到右绘制、SVG 路径描边、KPI/计数器滚动、表格行/卡片/pills/矩阵/steps/flow 节点逐拍入场；游标处绘制序列圆点、活动 SVG 节点柔光脉冲、story 活动对象呼吸光；质量报告新增 `motion_scores`（每幕 <8 告警），验收新增 F13 |
 
 ## 验收与验证
 
@@ -33,6 +34,7 @@ Bounded / IMPLEMENTED（待平台真实重跑验证）。范围是 S2 分析动�
 - 真实 C 题附件的测试 scene_map：无纵轴可渲染；滑杆 1–144 绑 24 点图被闸门拒绝；`check_animation.py` 0 FAIL。
 - `--deterministic` 链路自测：0 FAIL（确定性模式放宽 F5/F11/F12 的语义检查）。
 - 浏览器（Chrome headless）：曲线与纵轴可见；滑杆读数从 244 → 408 随游标更新；下载另存为 `可视化演示-02_问题一分析 · d641cf17.html` 后顶栏 href 正确改为同类装饰文件名；390px 模拟视口 `scene.scrollWidth = 390`，无横向溢出；`explain-story` 正常生成 3 个对象与 1/3 进度。
+- 动画密度：关闭 reduced-motion 后，自动讲解逐块入场（早期 2/6 → 全部）；SVG 路径 `data-motion-drawn=2`；KPI 数字从 0 滚到 12000/144；图表 `chart-reveal` 生效；质量报告 `motion_scores`/`low_motion_scenes` 正常输出。
 
 ## 未覆盖 / 后续
 

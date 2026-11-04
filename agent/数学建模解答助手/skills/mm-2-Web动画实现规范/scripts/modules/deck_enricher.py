@@ -1232,6 +1232,44 @@ def _has_result_surface(part: Dict[str, Any]) -> bool:
     return False
 
 
+def _motion_score(scene: Dict[str, Any]) -> float:
+    """估算一幕的动画元素数量：图表、SVG 路径、流程节点、故事拍、KPI、表格行等。"""
+    score = 0.0
+    for block in scene.get("blocks") or []:
+        if not isinstance(block, dict):
+            continue
+        btype = str(block.get("type") or "")
+        score += 1
+        if btype == "chart":
+            score += 4 + len(_spec_series(block.get("spec") or {}))
+        elif btype == "svgclick":
+            score += len(block.get("nodes") or [])
+            score += min(len(re.findall(r"<(?:path|line|polyline)\b", str(block.get("svg") or ""), re.I)), 12)
+        elif btype == "flow":
+            score += len(block.get("nodes") or []) * 2 + len(block.get("edges") or [])
+        elif btype == "steps":
+            score += len(block.get("items") or [])
+        elif btype == "pills":
+            score += len(block.get("options") or [])
+        elif btype == "slider":
+            score += 2
+        elif btype == "counter":
+            score += len(block.get("items") or [])
+        elif btype == "matrix":
+            score += min(len(block.get("rows") or []) * max(1, len(block.get("cols") or [])), 8) * 0.5
+        elif btype == "html":
+            html_text = str(block.get("html") or "")
+            score += min(len(re.findall(r"<(?:path|line|polyline)\b", html_text, re.I)), 10)
+            rows = len(re.findall(r"<tr\b", html_text, re.I))
+            if rows > 1:
+                score += min(rows - 1, 6)
+            score += min(len(re.findall(r"class=[\"'][^\"']*\bkpi\b", html_text, re.I)), 6)
+            score += min(len(re.findall(r"class=[\"'][^\"']*\bcard\b", html_text, re.I)), 4)
+            if "data-story=" in html_text:
+                score += 6
+    return round(score, 1)
+
+
 def _chart_series_sources(part: Dict[str, Any]) -> List[str]:
     sources: List[str] = []
     for scene in part.get("scenes") or []:
@@ -1300,6 +1338,9 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
     strong_claims: List[str] = []
     unit_mix: List[str] = []
     text_heavy: List[str] = []
+    motion_scores: List[Dict[str, Any]] = []
+    low_motion_scenes: List[str] = []
+    card_heavy_scenes: List[str] = []
     for pi, part in enumerate(parts):
         part_name = str(part.get("name") or "")
         for scene in part.get("scenes") or []:
@@ -1320,6 +1361,27 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
                 if btype == "chart":
                     chart_points += _chart_point_count(block.get("spec"))
             scene_interactions.append(sum(1 for t in types if t in {"pills", "matrix", "svgclick", "slider", "chart", "steps", "flow"}))
+            motion = _motion_score(scene)
+            motion_scores.append({
+                "part": part_name,
+                "scene": str(scene.get("title") or scene.get("h1") or "一幕"),
+                "score": motion,
+            })
+            if pi > 0 and motion < 8:
+                low_motion_scenes.append(f"{part_name} · {scene.get('title') or scene.get('h1') or '一幕'}（{motion}）")
+            card_blocks = sum(
+                1 for block in (scene.get("blocks") or [])
+                if isinstance(block, dict) and block.get("type") == "html"
+                and re.search(r"class=[\"'][^\"']*\bcard\b", str(block.get("html") or ""))
+            )
+            dynamic_visual = any(
+                isinstance(block, dict)
+                and (block.get("type") in {"chart", "flow", "svgclick"}
+                     or "data-story=" in str(block.get("html") or ""))
+                for block in (scene.get("blocks") or [])
+            )
+            if card_blocks >= 4 and not dynamic_visual:
+                card_heavy_scenes.append(f"{part_name} · {scene.get('title') or scene.get('h1') or '一幕'}（{card_blocks} 张卡片）")
             text = _scene_text(scene)
             if len(str(scene.get("lead") or "")) > 420 or len(text) > 1800:
                 text_heavy.append(f"{part_name} · {scene.get('title') or scene.get('h1') or '一幕'}")
@@ -1413,6 +1475,10 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
         add_warning("可能混淆功率与电量口径：" + "；".join(unit_mix[:6]))
     if text_heavy:
         add_warning("文字偏多、图形与交互不突出：" + "；".join(text_heavy[:6]))
+    if low_motion_scenes:
+        add_warning("以下问题场景动画元素偏少（低于 8 个，容易像静态 PPT）：" + "；".join(low_motion_scenes[:6]))
+    if card_heavy_scenes:
+        add_warning("以下问题场景卡片过多且没有图表/flow/过程舞台：" + "；".join(card_heavy_scenes[:6]))
     if missing_source:
         add_warning(f"缺少 source_anchor 的场景 {len(missing_source)} 个（无法回溯数据/模型/参数来源）")
 
@@ -1441,5 +1507,9 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
         "strong_claims": strong_claims,
         "unit_mix": unit_mix,
         "text_heavy": text_heavy,
+        "motion_scores": motion_scores,
+        "motion_score_total": round(sum(item["score"] for item in motion_scores), 1),
+        "low_motion_scenes": low_motion_scenes,
+        "card_heavy_scenes": card_heavy_scenes,
         "warnings": warnings,
     }

@@ -11,6 +11,8 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 2026-11-04 数据口径与可用性修复（确定性层）：`render_animation.py` 在解析 facts 之后调用 `normalize_chart_specs`——**缺省纵轴自动按数据范围补齐**、`n` 对齐序列长度、图例按曲线条数重建、缺省横轴刻度补齐；滑杆长度与图表点数不一致直接拦为结构错误；问题档缺 `flow`/`explain-story` 过程演示、三个以上问题档首幕块序列完全相同也拦为结构错误。`teaching_motion.js` 增加滑杆联动读数（`slider.readouts`）、跨页导航文件名装饰修正（下载/另存为后仍能跳转）、场景 `source_anchor` 与图表 `source` 的来源小字；`teaching_motion.css` 增加手机端防溢出规则。质量报告新增重复布局、平均序列、量纲混用、强结论、文字过长、缺来源等字段；`check_animation.py` 新增 F8 纵轴 / F9 滑杆绑定 / F10 图例一致 / F11 布局与过程 / F12 证据与口径。
 
+2026-11-04 动画密度层（解决「像 PPT」）：模板默认开启「自动讲解」，每幕逐块入场；`teaching_motion.js` 在块入场时触发 **图表从左到右绘制**、**SVG 路径描边**、**KPI 数字滚动**；CSS 让表格行、卡片、KPI、pills、矩阵格、steps、flow 节点、SVG 节点逐拍入场，story 活动对象带呼吸光，svgclick 活动节点带柔光脉冲；`flow` 与 `svgclick` 每 3–4 秒自动轮换聚焦节点；图表游标处绘制序列圆点。`quality_report.motion_scores` 统计每幕动画元素数，低于 8 的场景进入 `low_motion_scenes` 警告；`check_animation.py` 新增 F13 动画元素复核。
+
 ## 一、脚本清单（均在 `MM2_SCRIPTS` 下，探测方法见 `mm-0-路径与会话隔离` 第四节）
 
 | 脚本 | 用途 | 是否调用 LLM |
@@ -46,7 +48,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 | 文件 | 内容 |
 |---|---|
 | `NN_<档名>.html` | 分档 HTML，每档一份，顶栏可切换；`01_` 必须是全局档 |
-| `quality_report.json` | 分档/幕/块/图表点数与内容完整性 `warnings`；另含 `layout_signatures`、`average_only_parts`、`repeated_layouts`、`missing_process_parts`、`story_parts`、`missing_result_parts`、`missing_source_scenes`、`chart_title_mismatch`、`series_length_mismatch`、`unit_mix_charts`、`strong_claims`、`text_heavy` |
+| `quality_report.json` | 分档/幕/块/图表点数与内容完整性 `warnings`；另含 `layout_signatures`、`average_only_parts`、`repeated_layouts`、`missing_process_parts`、`story_parts`、`missing_result_parts`、`missing_source_scenes`、`chart_title_mismatch`、`series_length_mismatch`、`unit_mix_charts`、`strong_claims`、`text_heavy`、`motion_scores`、`motion_score_total`、`low_motion_scenes`、`card_heavy_scenes` |
 | `_generation_manifest.json` | 输入哈希（题面 PDF、scene_map）+ 附件清单 + 输出清单 |
 
 ## 三、退出码与修错

@@ -109,7 +109,6 @@ canvas.chart-reveal{animation:smyy-chart-reveal .9s cubic-bezier(.22,.8,.3,1) bo
 .stg.in .kpi:nth-child(2){animation-delay:.07s}.stg.in .kpi:nth-child(3){animation-delay:.14s}
 .stg.in .kpi:nth-child(4){animation-delay:.21s}.stg.in .kpi:nth-child(n+5){animation-delay:.28s}
 .stg.in .mx .mc{animation:smyy-cell-in .32s ease both}
-.stg.in .mobile-only{display:none}
 .stg.in .steps .step{animation:smyy-row-in .42s ease both}
 .stg.in .steps .step:nth-child(2){animation-delay:.07s}.stg.in .steps .step:nth-child(3){animation-delay:.14s}
 .stg.in .steps .step:nth-child(n+4){animation-delay:.21s}
@@ -119,9 +118,12 @@ canvas.chart-reveal{animation:smyy-chart-reveal .9s cubic-bezier(.22,.8,.3,1) bo
 .stg.in .canvasbox svg .nd{animation:smyy-node-in .5s cubic-bezier(.22,.8,.3,1) both;transform-box:fill-box;transform-origin:center}
 .stg.in .canvasbox svg .nd:nth-of-type(2){animation-delay:.08s}.stg.in .canvasbox svg .nd:nth-of-type(3){animation-delay:.16s}
 .stg.in .canvasbox svg .nd:nth-of-type(n+4){animation-delay:.24s}
-.stg.in .story-object{animation:smyy-node-in .5s ease both}
 .stg.in .story-board{animation:smyy-card-in .6s ease both}
 .story-object.active{animation:story-breathe 3.4s ease-in-out 1s infinite}
 @keyframes story-breathe{0%,100%{box-shadow:0 10px 25px rgba(11,110,104,.25)}50%{box-shadow:0 10px 34px rgba(11,110,104,.45)}}
 body.reduce canvas.chart-reveal,body.reduce .stg.in .tb tr,body.reduce .stg.in .grid2>.card,body.reduce .stg.in .grid3>.card,body.reduce .stg.in .grid4>.card,body.reduce .stg.in .counters .counter,body.reduce .stg.in .pills .pill,body.reduce .stg.in .kpi,body.reduce .stg.in .mx .mc,body.reduce .stg.in .steps .step,body.reduce .stg.in .flowbox .fnode,body.reduce .stg.in .canvasbox svg .nd,body.reduce .stg.in .story-object,body.reduce .stg.in .story-board,body.reduce .story-object.active{animation:none!important}
-@media(prefers-reduced-motion:reduce){canvas.chart-reveal,.stg.in .tb tr,.stg.in .grid2>.card,.stg.in .grid3>.card,.stg.in .grid4>.card,.stg.in .counters .counter,.stg.in .pills .pill,.stg.in .kpi,.stg.in .mx .mc,.stg.in .steps .step,.stg.in .flowbox .fnode,.stg.in .canvasbox svg .nd,.stg.in .story-object,.stg.in .story-board,.story-object.active{animation:none!important}}
+@media(prefers-reduced-motion:reduce){canvas.chart-reveal,.stg.in .tb tr,.stg.in .grid2>.card,.stg.in .grid3>.card,.stg.in .grid4>.card,.stg.in .counters .counter,.stg.in .pills .pill,.stg.in .kpi,.stg.in .mx .mc,.stg.in .steps .step,.stg.in .flowbox .fnode,.stg.in .canvasbox svg .nd,.stg.in .story-board,.story-object.active{animation:none!important}}
+@keyframes smyy-node-glow{0%,100%{filter:drop-shadow(0 2px 4px rgba(11,46,74,.12))}50%{filter:drop-shadow(0 5px 14px rgba(18,165,148,.45))}}
+.nd.active-node rect{animation:smyy-node-glow 2.8s ease-in-out infinite}
+body.reduce .nd.active-node rect{animation:none!important}
+@media(prefers-reduced-motion:reduce){.nd.active-node rect{animation:none!important}}

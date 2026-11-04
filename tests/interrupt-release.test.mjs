@@ -72,7 +72,8 @@ const bundled = await build({
       isUnresolvedInterruptsError, humanizeFailure, UNRESOLVED_HINT, STALE_ID_HINT,
       pendingInterruptIds, releaseInterrupts, releasePendingInterrupts, resumeCoveringAll,
       parseMissingInterruptIds, parseExpectedInterruptIds, probePendingInterruptIds, submitResumeCoveringAll,
-    } from '@/api/interruptRelease';`,
+    } from '@/api/interruptRelease';
+    export { isTransportErrorText, transportRetryHintHTML } from '@/utils/analysis/transportError';`,
     resolveDir: root,
     loader: 'ts',
   },
@@ -92,6 +93,17 @@ const bundled = await build({
   }],
 })
 const mod = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'))
+
+test('reasoning_content 400 不被当作临时断流，不承诺继续任务即可恢复', () => {
+  const error = 'HTTP transport error during streaming: HTTP request failed with status 400 | The `reasoning_content` in the thinking mode must be passed back to the API.'
+  assert.equal(mod.isTransportErrorText(error), false)
+  const shown = mod.humanizeFailure(error)
+  assert.match(shown, /缺少必须回传的思考内容/)
+  assert.match(shown, /平台维护者/)
+  assert.match(shown, /status 400/)
+  assert.doesNotMatch(mod.transportRetryHintHTML(error), /就会从断点/)
+  assert.equal(mod.isTransportErrorText('HTTP transport error during streaming: HTTP 503'), true)
+})
 
 const env = (over = {}) => {
   globalThis.__ir = {

@@ -57,7 +57,7 @@ globalThis.fetch = async (input, options) => {
 }
 const out = await build({
   stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession, reconnectConversation } from '@/stores/analysis';
-    export { liveBlocks } from '@/utils/analysis/live';
+    export { liveBlocks, liveBeginOn, liveFeed, liveClose, liveMount } from '@/utils/analysis/live';
     export { refreshTaskScope } from '@/stores/taskScope';
     export { beginTask, setTaskCase, setTaskThread, removeTask, selectTask, currentTask } from '@/stores/tasks';
     export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';
@@ -82,7 +82,7 @@ const out = await build({
   } }],
 })
 const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'))
-test.afterEach(() => { M.agentClearAll(); M.unwatchSession() })
+test.afterEach(() => { M.agentClearAll(); M.unwatchSession(); M.liveMount(null) })
 const gate = { caseId: 'case', threadId: 'session', interruptId: 'gate', runId: 'run' }
 test('事件跟随遇到临时断连后从原游标恢复', async () => {
   const cursors = []
@@ -102,6 +102,52 @@ function setup(overrides = {}) {
   Object.assign(M.state, { status: 'running', failure: '', skipped: false, gate: null, outcome: null })
 }
 const resume = () => M.followAdopted(gate, Date.now(), null)
+
+test('跟随接回水位查询之前已落库的后台回复，不从最新序号之后跳过', async () => {
+  let received = false
+  setup({ action: 'CONTINUE', eventFetch(url) {
+    if (url.searchParams.get('latest') === 'true') return Response.json({ latest: true, nextAfterSequence: 12, lastRunStartSequence: 10 })
+    const cursor = Number(url.searchParams.get('afterSequence'))
+    return Response.json({ nextAfterSequence: 12, events: cursor < 12 ? [{ eventSequence: 12,
+      payload: { type: 'TEXT_MESSAGE_CONTENT', messageId: 'background', delta: '后台已经完成' } }] : [] })
+  } })
+  await M.followSession({ ...gate, since: Date.now(), maxWaitMs: 1000,
+    isStopped: () => received, onEvent: event => { if (event.delta === '后台已经完成') received = true } })
+  assert.equal(received, true)
+  assert.equal(env.runs, 0)
+})
+
+test('后台跟随在事件接口缺失时通过转录补齐正文', async () => {
+  setup({ action: 'CONTINUE', transcript: [
+    { id: 'background', role: 'assistant', content: [{ type: 'text', text: '后台完成后的结论' }] },
+  ] })
+  const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }
+  M.liveBeginOn(box)
+  await M.followSession({ ...gate, since: Date.now(), maxWaitMs: 1000, liveBox: box,
+    isStopped: () => box.innerHTML.includes('后台完成后的结论'), onEvent() {} })
+  assert.match(box.innerHTML, /后台完成后的结论/)
+  assert.equal(env.runs, 0)
+})
+
+test('已结束气泡重新接回时保留原正文，并补齐多条后台回复', async () => {
+  setup({ action: 'DONE', transcript: [
+    { id: 'first', role: 'assistant', content: [{ type: 'text', text: '先等待后台任务' }] },
+    { id: 'second', role: 'assistant', content: [{ type: 'text', text: '后台完成第一条' }] },
+    { id: 'third', role: 'assistant', content: [{ type: 'text', text: '后台完成第二条' }] },
+  ] })
+  login()
+  const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }
+  M.liveBeginOn(box)
+  M.liveFeed({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'first', delta: '先等待后台任务' }, box)
+  M.liveClose(box)
+  M.reconnectConversation({ caseId: 'case' }, box)
+  for (let i = 0; i < 100 && !box.innerHTML.includes('后台完成第二条'); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.match(box.innerHTML, /先等待后台任务/)
+  assert.match(box.innerHTML, /后台完成第一条/)
+  assert.match(box.innerHTML, /后台完成第二条/)
+  assert.equal(M.liveBlocks(box).filter(block => block.kind === 'text').length, 3)
+  assert.equal(env.runs, 0)
+})
 
 test('刷新只读回放最近一轮并分页接回后续事件，重试不重复投递', async () => {
   setup()

@@ -252,7 +252,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offse
 .flowbox{position:relative}
 .flownodes{display:flex;flex-wrap:wrap;gap:26px 44px;position:relative;z-index:1}
 .fnode{background:#fff;border:1.5px solid var(--line);border-radius:11px;padding:10px 14px;min-width:120px;max-width:200px;
-  cursor:pointer;box-shadow:0 1px 2px rgba(11,46,54,.04);opacity:0;transform:translateY(10px) scale(.96);
+  cursor:pointer;box-shadow:0 1px 2px rgba(11,46,54,.04);opacity:1;transform:none;
   transition:border-color .2s,box-shadow .22s,transform .2s cubic-bezier(.22,.8,.3,1),background .2s}
 .stg.in .fnode{animation:fnodein .5s cubic-bezier(.22,.8,.3,1) both;animation-delay:var(--fd,0s)}
 @keyframes fnodein{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
@@ -408,7 +408,11 @@ function plot(cv,cfg){
     g.strokeStyle='#fff'; g.lineWidth=1.6; g.stroke(); }
   if(cfg.cursor){ var cx=X(cfg.cursor.i);
     g.save(); g.setLineDash([3,3]); g.strokeStyle='#8fb6bd'; g.lineWidth=1;
-    g.beginPath(); g.moveTo(cx,T); g.lineTo(cx,T+PH); g.stroke(); g.restore(); }
+    g.beginPath(); g.moveTo(cx,T); g.lineTo(cx,T+PH); g.stroke(); g.restore();
+    (cfg.series||[]).forEach(function(s){ if(!s.d||s.hide||s.d[cfg.cursor.i]==null) return;
+      var yy=(s.ax==='y2'&&Y2)?Y2:Y, cy=yy(s.d[cfg.cursor.i]);
+      g.beginPath(); g.arc(cx,cy,3.2,0,6.2832); g.fillStyle=s.c||'#0b6e68'; g.fill();
+      g.strokeStyle='#fff'; g.lineWidth=1.4; g.stroke(); }); }
   /* 十字光标：跟随鼠标的预览游标，区别于 slider 驱动的选定游标 */
   var hi=cfg._hoverI;
   if(hi!=null&&isFinite(hi)&&hi>=0&&hi<n){ var hx=X(hi);
@@ -484,7 +488,13 @@ function plotStack(cv,cfg){
   });
   if(cfg.cursor){ var cx=X(cfg.cursor.i);
     g.save(); g.setLineDash([3,3]); g.strokeStyle='#8fb6bd'; g.lineWidth=1;
-    g.beginPath(); g.moveTo(cx,top0); g.lineTo(cx,bot0); g.stroke(); g.restore(); }
+    g.beginPath(); g.moveTo(cx,top0); g.lineTo(cx,bot0); g.stroke(); g.restore();
+    lay.forEach(function(it){ var p=it.p, y0=it.y0, ph=it.y1-it.y0;
+      function CY(v){ return y0+ph*(1-(v-p.yMin)/(p.yMax-p.yMin)); }
+      (p.series||[]).forEach(function(s){ if(!s.d||s.hide||s.d[cfg.cursor.i]==null) return;
+        var cy=(s.ax==='y2'&&p.y2)?(y0+ph*(1-(s.d[cfg.cursor.i]-p.y2.min)/(p.y2.max-p.y2.min))):CY(s.d[cfg.cursor.i]);
+        g.beginPath(); g.arc(cx,cy,3,0,6.2832); g.fillStyle=s.c||'#0b6e68'; g.fill();
+        g.strokeStyle='#fff'; g.lineWidth=1.3; g.stroke(); }); }); }
   /* 十字光标：跟随鼠标的预览游标（贯穿所有子图），区别于 slider 驱动的选定游标 */
   var chi=cfg._hoverI;
   if(chi!=null&&isFinite(chi)&&chi>=0&&chi<n){ var chx=X(chi);
@@ -668,12 +678,14 @@ function blockSvgClick(b,wrap){
   h+='</div>'; d.innerHTML=h; wrap.appendChild(d);
   var byKey={};
   (b.nodes||[]).forEach(function(o){ byKey[o.key]=o; });
+  var nodeKeys=(b.nodes||[]).map(function(o){return o.key;}), svgIdx=0, svgTimer=null;
   function show(key){ var o=byKey[key]; if(!o) return;
     var t=$('.svp-t',d); if(t) t.textContent=o.title||'';
     var p=$('.svp-p',d); if(p) p.textContent=o.p||'';
     var q=$('.svp-q',d); if(q) q.textContent=o.q||'';
     var s=$('.svp-s',d); if(s) s.innerHTML='<span class="badge'+(o.lv==='推断'?' w':'')+'">'+(o.lv||'题面原话')+'</span>'+esc(o.src||'');
     $$('.nd',d).forEach(function(nd){ var on=nd.dataset.k===key, r=nd.querySelector('rect');
+      nd.classList.toggle('active-node',on);
       if(r){ r.setAttribute('stroke-width',on?3:1.6); r.setAttribute('filter',on?'drop-shadow(0 3px 8px rgba(11,46,74,.18))':''); } });
     $$('path[id]',d).forEach(function(pth){
       var on=(o.links||[]).indexOf(pth.id)>=0;
@@ -683,10 +695,14 @@ function blockSvgClick(b,wrap){
     });
   }
   $$('.nd',d).forEach(function(nd){ nd.style.cursor='pointer';
-    nd.addEventListener('click',function(){ show(nd.dataset.k); }); });
+    nd.addEventListener('click',function(){ if(svgTimer){ clearInterval(svgTimer); svgTimer=null; } show(nd.dataset.k); }); });
   $$('[data-nodekey]',d).forEach(function(el){ el.style.cursor='pointer';
-    el.addEventListener('click',function(){ show(el.dataset.nodekey); }); });
+    el.addEventListener('click',function(){ if(svgTimer){ clearInterval(svgTimer); svgTimer=null; } show(el.dataset.nodekey); }); });
   var first=(b.nodes&&b.nodes[0])&&b.nodes[0].key; if(first) show(first);
+  if(nodeKeys.length>1){ svgTimer=setInterval(function(){
+    if(reduce || !d.closest('.scene.active')) return;
+    svgIdx=(svgIdx+1)%nodeKeys.length; show(nodeKeys[svgIdx]);
+  }, 3600); }
 }
 function formatTemplate(template,value){return String(template==null?'%v':template).split('%v').join(String(value));}
 function redrawChart(id){var cv=document.getElementById(id);if(cv&&CHARTS[id])CHARTS[id](cv);}
@@ -879,10 +895,17 @@ function blockFlow(b,wrap){
     var n=byKey[key];
     detail.innerHTML=(n&&n.html)?'<div class="note">'+raw(n.html)+'</div>':'';
   }
-  $$('.fnode',box).forEach(function(el){ el.addEventListener('click',function(){ show(el.dataset.k); }); });
+  var flowKeys=nodes.map(function(n){return n.key;}), flowIdx=0, flowTimer=null;
+  $$('.fnode',box).forEach(function(el){ el.addEventListener('click',function(){
+    if(flowTimer){ clearInterval(flowTimer); flowTimer=null; }
+    show(el.dataset.k); }); });
   drawEdges();
   window.addEventListener('resize',drawEdges);
   if(nodes.length) show(nodes[0].key);
+  if(flowKeys.length>1){ flowTimer=setInterval(function(){
+    if(reduce || !d.closest('.scene.active')) return;
+    flowIdx=(flowIdx+1)%flowKeys.length; show(flowKeys[flowIdx]);
+  }, 3000); }
 }
 /* 块入场统一钩子：画图 + 触发数字滚动 */
 function onEnter(b){ drawCanvas(b); $$('.counter .num',b).forEach(animateCounter); }
@@ -954,11 +977,11 @@ function goTo(i){ i=Math.max(0,Math.min(SCENES.length-1,i)); if(i===cur) return;
   $('#pgNow').textContent=i+1;
   $('#prog').style.width=(SCENES.length<=1?100:(i/(SCENES.length-1))*100)+'%';
   $('#btnPrev').disabled=(i===0); $('#btnNext').disabled=(i===SCENES.length-1);
-  if(auto) tlRun(i); else { $$('.wrap > *',sc).forEach(function(b){ b.classList.add('in'); onEnter(b); }); }
+  if(auto) tlRun(i); else { $$('.wrap > *',sc).forEach(function(b){ b.classList.add('stg','in'); onEnter(b); }); }
 }
 function syncAuto(){ var b=$('#btnAuto'); if(!b) return; b.classList.toggle('on',auto); b.textContent=auto?'自动讲解 · 开':'自动讲解'; }
 function setReduce(v){ reduce=v; document.body.classList.toggle('reduce',v);
-  var b=$('#btnFx'); if(!b) return; b.classList.toggle('on',!v); b.textContent=v?'动效 关':'动效 开'; }
+  var b=$('#btnFx'); if(!b) return; b.style.transition='none'; b.classList.toggle('on',!v); b.textContent=v?'动效 关':'动效 开'; }
 
 /* ================= 初始化 ================= */
 (function(){
@@ -968,7 +991,7 @@ function setReduce(v){ reduce=v; document.body.classList.toggle('reduce',v);
   $('#btnPrev').onclick=function(){ goTo(cur-1); };
   var btnAuto=$('#btnAuto');
   if(btnAuto) btnAuto.onclick=function(){ auto=!auto; syncAuto(); if(auto) tlRun(cur); else { tlT.forEach(clearTimeout); tlT=[];
-    $$('.wrap > *',SCENES[cur]).forEach(function(b){ b.classList.add('in'); }); } };
+    $$('.wrap > *',SCENES[cur]).forEach(function(b){ b.classList.add('stg','in'); }); } };
   var btnReplay=$('#btnReplay');
   if(btnReplay) btnReplay.onclick=function(){ tlT.forEach(clearTimeout); resetScene(SCENES[cur]); tlRun(cur); };
   var btnFx=$('#btnFx');

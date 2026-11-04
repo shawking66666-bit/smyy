@@ -437,6 +437,26 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
         _item("F12-证据与口径", evidence_status, evidence_text, severity="P1")
     )
 
+    motion_scores = quality.get("motion_scores") or []
+    low_motion = quality.get("low_motion_scenes") or []
+    if motion_scores:
+        results.append(
+            _item(
+                "F13-动画元素",
+                "NOT_TESTED" if low_motion else "PASS",
+                (
+                    f"动画元素偏少：{'；'.join(low_motion[:6])}（低于 8 个的场景容易像静态 PPT）"
+                    if low_motion
+                    else f"共 {quality.get('motion_score_total')} 个动画元素，各问题场景均 ≥8"
+                ),
+                severity="P1",
+            )
+        )
+    else:
+        results.append(
+            _item("F13-动画元素", "NOT_TESTED", "未提供 motion_scores，动画元素数量未复核", severity="P1")
+        )
+
     # 视觉与交互验收：平台无浏览器工具，只能人工
     results.append(
         _item(

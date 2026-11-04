@@ -1778,6 +1778,7 @@ async function followAdopted(
   startedAt: number,
   liveBox: ReturnType<typeof liveBegin>,
 ): Promise<void> {
+  const scopeSignal = taskScopeSignal()
   const target = state
   if (!target) return
   /* 与 `askAgent` 那条路对齐：流已关、正在跟后台推进 ⇒ harvesting。它同时是
@@ -1790,6 +1791,7 @@ async function followAdopted(
       threadId: a.threadId,
       since: startedAt - 5000,
       isStopped: () => target.skipped,
+      liveBox,
       onEvent: (ev) => {
         liveFeed(ev, liveBox)
         agentStreamEvent('analysis', ev)
@@ -1836,6 +1838,9 @@ async function followAdopted(
     target.harvesting = false
     /* 兜底：上面任何一条提前 return 的路径都不该把气泡留在「进行中」的样子 */
     liveFinishResume(liveBox)
+    if (!scopeSignal.aborted && !target.skipped && liveBox && state.current?.caseId === a.caseId) {
+      reconnectConversation(state.current, liveBox)
+    }
   }
 }
 /** 把请求体拼好（拼成给智能体的那条用户消息的入参） */
@@ -2054,7 +2059,7 @@ async function followSession(opts: {
   since: number
   isStopped: () => boolean
   onEvent: (ev: import('@/types/agui').AguiEvent) => void
-  onText?: (id: string, text: string) => void
+  liveBox?: HTMLElement | null
   /** 跟随上限；默认 40 分钟，流中断时用较短上限 */
   maxWaitMs?: number
 }): Promise<FollowReport> {
@@ -2067,13 +2072,15 @@ async function followSession(opts: {
     isStopped: () => followerStopped || opts.isStopped(),
     onEvents: events => events.forEach(opts.onEvent),
     async onSync() {
-      if (!opts.onText) return
+      if (!opts.liveBox) return
       const transcript = await fetchSessionTranscript(AGENT_ID, opts.threadId)
       if (followerStopped || opts.isStopped() || transcript.stale) return
-      for (const message of transcript.messages) {
-        if (message.role !== 'assistant') continue
+      const messages = transcript.messages.filter(message => message.role === 'assistant')
+      const ids = new Set(liveBlocks(opts.liveBox).filter(block => block.kind === 'text').map(block => block.id))
+      const first = messages.findIndex(message => ids.has(message.id))
+      for (const message of first >= 0 ? messages.slice(first) : messages.slice(-1)) {
         const text = message.content.filter(block => block.type === 'text').map(block => block.text || '').join('')
-        if (text) opts.onText(message.id, text)
+        if (text) liveSyncText(opts.liveBox, message.id, text)
       }
     },
   })
@@ -2563,6 +2570,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
             threadId,
             since: Date.now() - 5000,
             isStopped: () => state.skipped || ctl.signal.aborted,
+            liveBox,
             onEvent: (ev) => handle(ev),
             maxWaitMs: TRANSPORT_FOLLOW_MS,
           })
@@ -2613,6 +2621,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         threadId,
         since: Date.now() - 5000,
         isStopped: () => state.skipped || ctl.signal.aborted,
+        liveBox,
         onEvent: (ev) => handle(ev),
       })
     } finally {
@@ -2640,6 +2649,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
           threadId,
           since: Date.now() - 5000,
           isStopped: () => state.skipped || ctl.signal.aborted,
+          liveBox,
           onEvent: (ev) => handle(ev),
           maxWaitMs: TRANSPORT_FOLLOW_MS,
         })
@@ -3017,6 +3027,7 @@ export function start(c: CaseRef): Promise<void> {
             threadId: prep.threadId,
             since: startedAt - 5000,
             isStopped: () => state.skipped || scopeSignal.aborted,
+            liveBox,
             maxWaitMs: transport ? TRANSPORT_FOLLOW_MS : undefined,
             onEvent: (ev) => {
               liveFeed(ev, liveBox)
@@ -3060,6 +3071,7 @@ export function start(c: CaseRef): Promise<void> {
       state.inflight = null
       state.harvesting = false
       if (state.skipped) state.status = 'failed'
+      if (!state.skipped && !scopeSignal.aborted && liveBox) reconnectConversation(c, liveBox)
     })
 
   state.inflight = p

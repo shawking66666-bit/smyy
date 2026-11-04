@@ -11,8 +11,15 @@ export const TRANSPORT_ERROR_RE =
   /transport error|SSE\/NDJSON|RST_STREAM|stream failed|IOException|ECONNRESET|ECONNABORTED|Failed to fetch|NetworkError|network error|网关|HTTP 50[234]/i
 
 export function isTransportErrorText(text: string): boolean {
-  return !!text && TRANSPORT_ERROR_RE.test(text)
+  return !!text && !isReasoningPassbackError(text) && TRANSPORT_ERROR_RE.test(text)
 }
+
+export function isReasoningPassbackError(text: string): boolean {
+  return /reasoning_content[\s\S]*must be passed back/i.test(text)
+}
+
+export const REASONING_PASSBACK_HINT =
+  '模型接口拒绝了请求：会话历史缺少必须回传的思考内容（reasoning_content）。请由智能体平台维护者检查模型适配器的历史回传；反复发送「继续任务」通常无法解决。'
 
 /** 「继续任务」提示（纯文本；用于 humanizeFailure 等字符串拼接场景）。
  *  挂着的确认卡必须先处理 —— 直接发「继续任务」会被平台当作 HITL 中断恢复，
@@ -22,6 +29,7 @@ export const TRANSPORT_RETRY_HINT =
 
 /** 错误块里那行小字（HTML；只对模型流 / 网关类错误出现） */
 export function transportRetryHintHTML(text: string): string {
+  if (isReasoningPassbackError(text)) return `<small class="transport-retry-hint">${REASONING_PASSBACK_HINT}</small>`
   return isTransportErrorText(text)
     ? `<small class="transport-retry-hint">${TRANSPORT_RETRY_HINT}</small>`
     : ''
