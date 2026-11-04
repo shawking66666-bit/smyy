@@ -23,6 +23,7 @@ export interface ArtifactFile {
   path: string
   size: number
   updatedAt: number
+  analysisVisibility?: 'complete' | 'initial' | 'unverified'
 }
 
 /**
@@ -134,13 +135,14 @@ function qCn(qi: number): string {
 }
 
 /** 过程件 / 辅助件：不进「主要产物」 */
-const NOISE_NAME = /^(requirements\.txt|expected_outputs\.json|analysis_result\.json|readme(\S*)?\.md|readme_run\.md|\.ds_store)$/i
+const NOISE_NAME = /^(requirements\.txt|expected_outputs\.json|analysis_result\.json|state\.json|selection\.json|candidate_models\.json|readme(\S*)?\.md|readme_run\.md|\.ds_store)$/i
 /* `logs/` 是校验、探针、审计的日志（q01_validate.txt 之类）：扩展名是 .txt，
    但它是过程记录不是分析稿 —— 不收进来，否则「分析」一栏里混进一堆日志，
    名字还都塌成「全局分析 / 问题一分析」，跟真的分析稿分不出来。 */
 const NOISE_DIR = /\/(truth|input|uploads|logs|__pycache__|selftest)\//i
 
 function isNoise(f: ArtifactFile): boolean {
+  if (f.analysisVisibility === 'initial') return true
   const p = String(f.path).replace(/\\/g, '/')
   if (NOISE_NAME.test(artifactFileName(f))) return true
   if (NOISE_DIR.test('/' + p.replace(/^\/+/, ''))) return true
@@ -303,9 +305,11 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
     }
     const name = artifactFileName(f)
     const path = f.path.replace(/\\/g, '/')
-    const key = path.slice(0, path.lastIndexOf('/')) + '|' + stemOf(name) + '|' + extOf(name)
+    const question = f.kind === 'analysis' ? /([^/]+\/questions\/q\d+)(?:\/|$)/i.exec(path) : null
+    const key = (question?.[1] ?? path.slice(0, path.lastIndexOf('/'))) + '|' + stemOf(name) + '|' + extOf(name)
     const prev = latest.get(key)
-    if (!prev || versionOf(name) >= versionOf(artifactFileName(prev))) latest.set(key, f)
+    if (!prev || versionOf(name) > versionOf(artifactFileName(prev)) ||
+      versionOf(name) === versionOf(artifactFileName(prev)) && f.updatedAt > prev.updatedAt) latest.set(key, f)
   }
   const kept: MainFile[] = [...noVer, ...latest.values()]
 
@@ -390,7 +394,9 @@ export function wallHTML(s: WallState): string {
     body = '<div class="art-empty">正在读这个会话的产物…</div>'
   } else if (!main.length) {
     body =
-      '<div class="art-empty">这个会话还没有产物。智能体写出来的文件会出现在这里 —— ' +
+      '<div class="art-empty">' + (s.files.some(file => file.analysisVisibility)
+        ? '暂时没有可展示的主要产物，逐问分析尚未由台账确认完整。'
+        : '这个会话还没有产物。智能体写出来的文件会出现在这里 —— ') +
       '它可能还在写（这类题常见要二三十分钟），过会儿点上方「刷新」再看。</div>'
   } else {
     body = '<div class="art-grid">' + main.map((f) => cardHTML(f, f.label, f.dlName, f.hint)).join('') + '</div>'
@@ -401,6 +407,8 @@ export function wallHTML(s: WallState): string {
       + (filtered ? '，另有 ' + (s.files.length - main.length) + ' 个过程文件已折叠' : '')
       + '。点开预览，非文本文件可下载后查看。</div>'
     : ''
+  const pending = s.files.some(file => file.analysisVisibility === 'unverified')
+    ? '<div class="art-note">部分逐问分析台账待同步，已保留最新稿供查看，阶段状态尚未核实</div>' : ''
 
   const workflow = s.loaded && !s.error
     ? '<details class="art-workflow"><summary>新版解题流程与交付说明</summary>' +
@@ -408,7 +416,7 @@ export function wallHTML(s: WallState): string {
       '<p>代码自检用于检查可运行性 自检文件不作为正式结果展示 论文数值须来自已核验的用户回传</p>' +
       '<p>框架包含章节与最低完成标准 标准稿补充正文与图表 文件已生成不代表独立质检或版式审核通过</p></details>'
     : ''
-  return head + workflow + note + body
+  return head + workflow + note + pending + body
 }
 
 /* ── 样式（自己注入，不动生成物那套 CSS） ─────────────────────────────────── */

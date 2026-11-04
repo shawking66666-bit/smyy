@@ -73,7 +73,7 @@ async function syncClock(reset = false): Promise<void> {
     if (!mounted || generation !== clockGeneration) return
     elapsed.value = value
     syncedAt.value = Date.now()
-    connection.value = value === null ? '计时待同步' : '已连接'
+    connection.value = value === null ? '计时待同步' : '计时已同步'
   } catch {
     if (!mounted || generation !== clockGeneration) return
     connection.value = '同步异常'

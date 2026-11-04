@@ -49,16 +49,15 @@ export async function recoverAguiEvents(sessionId: string, opts: {
 }
 /** SSE 收尾后跟随 Java 后台仍在落库的事件；不可用时静默降级到产物轮询。 */
 export async function followAguiEvents(sessionId: string, afterSequence: number, onEvent: (event: AguiEvent) => void, isStopped: () => boolean, intervalMs = 2000): Promise<void> {
-  try {
-    let cursor = afterSequence
-    while (!isStopped()) {
+  let cursor = afterSequence
+  while (!isStopped()) {
+    try {
       const page = await fetchAguiEvents(sessionId, cursor)
+      if (isStopped()) return
       for (const item of page.events ?? []) if (item?.payload && typeof item.payload === 'object') onEvent(item.payload)
       cursor = page.nextAfterSequence ?? cursor
-      await new Promise<void>((resolve) => window.setTimeout(resolve, intervalMs))
-    }
-  } catch {
-    // 老版本后端、权限或网络异常不影响原有产物同步
+    } catch { /* 保留游标，下一轮继续接收。 */ }
+    if (!isStopped()) await new Promise<void>((resolve) => window.setTimeout(resolve, intervalMs))
   }
 }
 

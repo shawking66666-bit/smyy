@@ -88,6 +88,16 @@ test('S3 按问读取本轮代码，不串其它问题', async () => {
   assert.equal(result.pkg?.model, '模型A')
 })
 
+test('S3 完整收集超过十二个文件的代码包', async () => {
+  const main = 'artifacts/case/code/q01_m01_a01/main.py'
+  const paths = Array.from({ length: 15 }, (_, i) => `artifacts/case/code/q01_m01_a01/src/module${i}.py`)
+  const all = [main, ...paths]
+  setup(all.map(p => node(p, Date.now())), Object.fromEntries(all.map(p => [p, p])))
+  const result = await code.collectCodePackage('thread', 0, '模型A')
+  assert.equal(result.pkg.files.length, 15)
+  assert.equal(result.paths.length, 16)
+})
+
 test('S3 未收到终态时直接报告断流，不等待旧产物', async () => {
   setup([node('artifacts/case/code/q01_m01_a01/main.py', Date.now())], {},
     [{ type: 'TEXT_MESSAGE_CONTENT', delta: '开始' }])

@@ -63,7 +63,7 @@ const out = await build({
     export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';
     export { artifactMount, artifactReset, artifactRefresh, sessionThreadFor } from '@/utils/analysis/artifact';
     export { notifyAll } from '@/stores/notifyStream';
-    export { recoverAguiEvents } from '@/api/aguiEvents';`,
+    export { recoverAguiEvents, followAguiEvents } from '@/api/aguiEvents';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
@@ -84,6 +84,19 @@ const out = await build({
 const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'))
 test.afterEach(() => { M.agentClearAll(); M.unwatchSession() })
 const gate = { caseId: 'case', threadId: 'session', interruptId: 'gate', runId: 'run' }
+test('事件跟随遇到临时断连后从原游标恢复', async () => {
+  const cursors = []
+  const received = []
+  let stopped = false
+  setup({ eventFetch(url) {
+    cursors.push(Number(url.searchParams.get('afterSequence')))
+    if (cursors.length === 1) throw new Error('offline')
+    return Response.json({ nextAfterSequence: 8, events: [{ eventSequence: 8, payload: { type: 'RUN_FINISHED' } }] })
+  } })
+  await M.followAguiEvents('session', 7, event => { received.push(event.type); stopped = true }, () => stopped, 0)
+  assert.deepEqual(cursors, [7, 7])
+  assert.deepEqual(received, ['RUN_FINISHED'])
+})
 function setup(overrides = {}) {
   env = { action: 'DONE', tree: [], treeReads: 0, runs: 0, report: '# 本轮分析', ...overrides }
   Object.assign(M.state, { status: 'running', failure: '', skipped: false, gate: null, outcome: null })

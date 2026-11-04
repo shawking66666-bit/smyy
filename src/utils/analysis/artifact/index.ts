@@ -22,6 +22,7 @@ import { exportDocLocal, docNameOf, imageArtifactPath } from '../docExport'
 import { saveBlob } from '@/api/exportDoc'
 
 import { ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactFile, type WallState } from './render'
+import { resolveQuestionAnalyses } from './questionAnalysis'
 
 /** 每张卡一份状态（容器是 key，节点回收则状态跟着走） */
 interface View extends WallState {
@@ -132,8 +133,9 @@ export function artifactRefresh(el?: HTMLElement | null, caseId = ''): Promise<v
   paint(box, v)
 
   return fetchArtifactTree(AGENT_ID, threadId)
-    .then((nodes) => {
-      v.files = flattenFiles(nodes)
+    .then(async (nodes) => {
+      v.files = await resolveQuestionAnalyses(flattenFiles(nodes), async path =>
+        (await fetchArtifactContent(AGENT_ID, threadId, path)).content)
       v.loaded = true
       v.loading = false
       v.error = ''

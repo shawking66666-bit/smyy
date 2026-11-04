@@ -294,7 +294,7 @@ export function start(ref: CaseRef): Promise<void> {
 
       let qaReady = false
       try {
-        const got = await collectAnimations(threadId, since)
+        const got = await collectAnimations(threadId, fired ? since : 0)
         qaReady = got.qaReport != null
         if (merge(got.anims)) {
           idleRounds = 0
@@ -303,8 +303,22 @@ export function start(ref: CaseRef): Promise<void> {
         } else {
           idleRounds += 1
         }
+        if (!fired && !got.anims.length && got.paths.some(path => /\.html?$/i.test(path))) {
+          state.failure = '已找到动画文件，但暂时无法读取，请检查产物后重试'
+          state.status = 'failed'
+          agentFailed('animation', state.failure)
+          notify()
+          return
+        }
       } catch {
         idleRounds += 1
+        if (!fired) {
+          state.failure = '无法检查已有动画，请检查连接后重试'
+          state.status = 'failed'
+          agentFailed('animation', state.failure)
+          notify()
+          return
+        }
       }
 
       /* 完成判据是**验收报告落盘**（它整条流水线的收尾产物），不是流关没关 ——
