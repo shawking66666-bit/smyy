@@ -1,63 +1,65 @@
 ---
 name: mm-0-路径与会话隔离
-description: 数学建模解答助手路径与脚本调用的唯一权威来源。定义运行态根与自身会话目录的读取位置、产物相对路径写法、跨会话绝对路径读法、execute 工作目录与 Skill 脚本路径的探测方法。所有子智能体（题目解析／分析动画／解题代码／结果接收／论文生成／质检）在读写文件、调用脚本、登记产物前必须先遵循本规范。
+description: 数学建模解答助手路径与脚本调用的唯一权威来源。定义自身会话工作区、产物相对路径写法、跨会话输入与交接引用、execute 工作目录与 Skill 脚本路径的探测方法。所有子智能体（题目解析／分析动画／解题代码／结果接收／论文生成／质检）在读写文件、调用脚本、登记产物前必须先遵循本规范。
 ---
 
 # mm-0-路径与会话隔离
 
 路径约定的**唯一权威来源**。其它文件（AGENTS.md、子智能体定义、其它 Skill）一律引用本文，不得复制或改写规则。
 
-> **先读 `AGENTS.md` 的「本机环境事实」一节**：shell 的 `PATH`／`HOME` 缺失是平台**刻意隔离**，属预期行为，不要试图"修复"，也不要据此判定"环境损坏／被污染／是上一台机器的残留"。文档／记忆里出现过的历史盘符或用户名一律忽略（那只是**举例**，不是本机事实）。
+> **以本轮执行环境为准**：先读 `AGENTS.md` 的「执行环境与路径事实」。历史盘符、用户名、宿主操作系统与环境变量保证都不能代替本轮注入信息，不为复现旧环境而修改平台配置。
 
-## 一、两个值从哪来（不要猜、不要 echo）
+## 一、会话工作区与宿主布局
 
-| 值 | 读哪里 | 形如 |
-|---|---|---|
-| **运行态根** | 自己 system prompt 的 `## Workspace` 段，`Project (…)` 行给出的绝对路径 | `…/workspace/runtimes/<agentId>` |
-| **自身会话目录** | 自己 system prompt 的 `## AgentStateStore Context` 段，`AgentStateStore ID:` 行 | 主编 `main-<uuid>` / 子智能体 `sub-<uuid>` |
+**自身会话 ID**取本轮上下文的 `AgentStateStore ID:`，它只是 ID，不是工作区绝对路径。`Project (…)` 表示平台注入的工作区视图，不能固定理解成 agent 运行根，也不能拿它再盲目追加一次会话 ID。
 
-这两个值框架在每个会话的 system prompt 里都给出。**不要**执行 `echo`，不要从别处抄示例值，不要用 `${WORKSPACE_ROOT}` / `${SESSION_ID}` —— 平台**不存在**这两个占位符，写了只会得到字面量目录名，谁都找不到。
+当前宿主布局为 `runtimes/<agentId>/campaigns/<campaignId>/<sessionId>/`。`campaignId` 是根主会话 ID，同组的主、子会话各占一个目录。主会话路径出现两次相同 ID 是「组 / 会话」两层，不是多写了一层。**此布局只供理解，不用于模型手工构造读写路径**。
+
+- 文件工具的相对路径与 `execute` 的 cwd 都以**自身会话工作区**为基准；沙箱内看到的是容器工作区（默认 `/workspace`），不是宿主目录。
+- 需要自身工作区绝对路径时，只用本轮明确注入的真实值；未提供时，可首次通过 `execute` 的 `pwd`（POSIX）或无参数 `cd`（Windows cmd）读取 cwd，后续复用。不要从历史示例、其它会话 ID 或站点脱敏文本猜目录。
+- 不要求 `SMYY_SESSION_DIR`、`SMYY_SKILLS_DIR` 必然存在；仅在本轮实际提供时使用。`${WORKSPACE_ROOT}` / `${SESSION_ID}` 不是约定的运行时变量，不得照抄。
 
 ## 二、两类写法（只有两种）
 
 | 用途 | 写法 | 例子 |
 |---|---|---|
-| **读**（含跨会话输入） | **绝对路径** = 运行态根 + 产出方会话目录 + 相对路径，**原样使用** | `<运行态根>/sub-1a2b3c4d/artifacts/<case_id>/analysis/input_digest.md` |
+| **读**（自身文件或平台注入输入） | 原样使用本轮可读路径，不追加会话 ID | `artifacts/<case_id>/analysis/input_digest.md` 或平台注入的 `inputs/<versionId>/<文件名>` |
 | **写**（自己的产物） | **相对路径**，以 `artifacts/<case_id>/` 开头 | `artifacts/<case_id>/animation/01_全局问题分析.html` |
 
-- 相对路径由文件工具自动拼到**本会话空间**，即 `<运行态根>/<自身会话目录>/<相对路径>`；`write_file` 自动建多级父目录，**不需要 mkdir**。
+- 相对路径由文件工具自动定位到**自身会话工作区**；`write_file` 自动建多级父目录，**不需要 mkdir**。写入路径不带 `campaigns/`、主/子会话 ID 或重复的 `artifacts/artifacts/` 前缀。
 - 交付件、中间分析、脚本输出和逐文件登记统一落在 `artifacts/<case_id>/`；`<case_id>` 替换为父任务注入的真实值。平台产物树只聚合各会话的 `artifacts/`，写在会话根目录即使文件存在也不会展示。仅 `python_path.txt`、`.env.local` 等运行配置保留在会话根目录。
 - **禁止**把产物写进父会话或其它会话目录；**禁止**用相对路径去读别人的产物（会落到自己空间，误判为不存在）。
-- 跨会话路径里的「产出方会话目录」段来自**产出方自己的汇报**（`【TASK_RESULT】artifacts`）。父编排**原样转发**，不要自己拼、不要缩写、不要改成相对路径。
+- **跨会话输入优先交接引用**：`submit_result` 成功返回的 `artifact://<versionId>` 原样放入下游 task；支持此机制的平台会将其转换为消费方工作区内的 `inputs/...`，用转换后的路径读取。若出现 `[MISSING: ...]`，返回缺件，不猜替代路径。引用不是文件路径，不能直接交给 `read_file` 或脚本。
+- 旧版 `【TASK_RESULT】artifacts` 是会话组相对的交接标识（见交接协议），不是消费方的本地路径。没有引用机制时，只使用平台明确提供且当前工具可访问的实际输入路径；读取失败则由原产出方补交或修订，不跨桶写文件、不扫盘、不手拼宿主绝对路径。
 
 ## 三、execute 的工作目录（最容易踩）
 
-`execute` 的工作目录**就是你的会话目录**（`SMYY_SESSION_DIR` 给出的绝对路径），与文件工具里相对路径的基准一致。因此：
+`execute` 的工作目录**就是自身会话工作区**，与文件工具里相对路径的基准一致。因此：
 
-- 脚本里的**相对路径**直接落在自己的会话里（`python solve.py`、`savefig('figs/a.png')` 都是对的）；
-- 要读另一会话的文件（父编排转发来的子会话产物）时，用产出方给出的**绝对路径**；
+- 脚本的产物输出参数使用 `artifacts/<case_id>/...`；例如 `savefig('artifacts/<case_id>/results/figs/a.png')`，不要写到会话根的 `figs/`、临时目录或 skills 目录；
+- 输入参数使用平台注入的真实可读路径，包括 `inputs/...`；沙箱内不要把宿主绝对路径直接传给脚本；
 - 脚本写出的文件等同于你写的产物，**必须**按第五节登记进 `artifacts`；
-- `cd` 只在自己的会话内用，**不要**去碰运行态根或别的会话目录（越界会被文件系统直接拒绝）。
+- 不改变到其它目录后继续用原来的相对输出参数；需要切换时必须恢复自身工作区再写产物。已写出的正式文件在交接前按原路径读取核对，工具报错或读不到时不宣称交付成功。
 
 ## 四、Skill 脚本路径与解释器（首次使用必做）
 
 ### 4.1 找脚本：用文件工具，不要依赖 shell 命令
 
-**执行环境一句话**：平台的 `execute` 跑在**平台所在的那台机器**上，环境被剥到只剩一个固定的 `PATH`（`/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin`，`inheritEnv=false`）。宿主是 **Windows** 时 shell 是 cmd.exe（`ls`/`find`/`grep`/`where` 不可用）；宿主是 **Linux/macOS** 时 shell 是 `sh -c`（这些命令可用，但 `python` 仍不在 `PATH` 上）。
+**执行环境**：本地模式的 `execute` 在宿主会话工作区执行，沙箱模式在本轮绑定的容器内执行。解释器、shell 与路径以当前执行环境为准，不能从宿主操作系统推断容器环境，也不能假定 `python` 在 PATH 中。
 
 两种宿主的**共同结论只有一条**，记住它就够了：**查路径一律用文件工具，跑脚本一律经 `<RUN>`**。不要为差异写两套流程。
 
-查路径要用**文件工具**——它们走 overlay 文件系统，不受 shell 限制：
+查脚本路径先用**文件工具**，不要扫宿主磁盘：
 
 - 首选 `glob_files(pattern="**/render_animation.py")`，命中即得脚本目录；
 - 或 `list_files("skills")`（定义区的脚本目录，文件工具按相对路径即可取到）。
 
-**实测命中路径**：`<运行态根>/.harness/skills/mm-2-Web动画实现规范/scripts`。平台把定义区的 skills 物化到 `<运行态根>/.harness/skills/`，并把该目录的绝对路径注入为环境变量 **`SMYY_SKILLS_DIR`**。`execute` 的 cwd 是自己的**会话目录**（不再是运行态根），所以调脚本一律用 `"$SMYY_SKILLS_DIR/…"`（POSIX）或 `"%SMYY_SKILLS_DIR%\…"`（Windows），或用 `glob_files` 命中的绝对路径；**不要**再写 `.harness/skills/...` 这种相对写法（它相对的是会话目录，不存在）。
+优先使用本轮工作区可见的 `skills/.../scripts/`，或本轮平台注入、工具实际返回的脚本路径。沙箱中 skills 通常只读挂载在工作区下，本地模式可为会话定义副本；**不固定 `.harness/skills/` 的物理位置**。只有本轮确实提供 `SMYY_SKILLS_DIR` 时才引用它，不以未定义变量拼路径。
 
-- `glob_files` 可能同时命中定义区（`agents/<agent>/skills/…`）与物化副本（`.harness/skills/…`）两处：**shell 用物化副本那条**（`SMYY_SKILLS_DIR` 之下，可执行），定义区那条只读、给文件工具读内容用。两条指的是同一份内容，**不要因为一条读不到就停下或改写脚本**。
+- `glob_files` 若命中多份脚本，选择本轮执行环境可见的那份；文件工具路径与 execute 可见路径不一致时，先核对平台注入或工作区内的 `skills/`，不要抄另一环境的宿主路径，也不要改写原脚本。
 - 命中后记为 **`MM2_SCRIPTS`**（该目录含 `run.cmd`、`run.sh`、`render_animation.py`、`probe_inputs.py`、`prepare_input.py`、`install_deps.py`、`modules/`）；`MM2_ACCEPT` 同理用 `glob_files(pattern="**/check_animation.py")` 找。
 - 论文阶段另记 **`MM5_SCRIPTS`**：用 `glob_files(pattern="**/build_paper_docx.py")` 命中 `mm-5-CUMCM论文模板/scripts`（含 `build_paper_docx.py`、`check_paper_format.py`、`check_outline.py`、`install_deps.py`、`run.cmd`、`run.sh`）。`<RUN>` 仍用 `MM2_SCRIPTS` 下的包装脚本，但**第一个参数必须是 `MM5_SCRIPTS` 下脚本的绝对路径**（见 4.2 的绝对路径规则）。
-- **路径模板一律用 `/`**：cmd.exe、Windows 上的 Python `pathlib`、Java 的 `Path.resolve` **都接受正斜杠**，所以 `"<运行态根>/<自身会话目录>/artifacts/<case_id>/analysis/scene_map.json"` 这种写法两边通用。**唯一的例外是 `run.cmd` 这个可执行文件自身的调用路径**（`<MM2_SCRIPTS>\run.cmd`），那里保留 `\`。
+- **产物路径模板一律用 `/`**，例如 `"artifacts/<case_id>/analysis/scene_map.json"`。`run.cmd` 这个可执行文件自身的调用路径使用 `<MM2_SCRIPTS>\run.cmd`。
 - **`MM2_SCRIPTS` 是多个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `render_animation.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查；论文标准化智能体用同一包装脚本跑 `MM5_SCRIPTS` 下的论文脚本（传绝对路径）。谁都不需要各自复制一份包装脚本。
 - 两个值**本轮内复用**，不要每一步重新探测。
 - 一个都找不到 → `[HITL_REQUIRED]` 并把 `glob_files` 原始结果贴出来，**不要**改去重写脚本或猜路径。
@@ -75,9 +77,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 **脚本不在 `MM2_SCRIPTS` 时**：把脚本的**绝对路径**作为第一个参数传给同一个 `<RUN>`——两个包装脚本都支持绝对脚本路径（`run.cmd` 用盘符判断，`run.sh` 用路径是否为绝对路径判断）。论文阶段的命令统一写成 `<RUN> "<MM5_SCRIPTS>/build_paper_docx.py" --markdown …` 这种形式。
 
-**判宿主（一次就够，本轮内复用，别每步重判）**：跑 `ls "$SMYY_SKILLS_DIR"` 并**只看退出码**——退出码 0 是 POSIX 宿主（用 `sh …/run.sh`），非 0 且提示「不是内部或外部命令」/「command not found」是 Windows 宿主（用 `…\run.cmd`）。
-
-> 判据为什么是 `ls` 而不是 `dir /b`：`dir` 在 **GNU coreutils 里也是真实命令**（≈ `ls -C -b`），Linux 上 `dir` 能跑、只有带 `/b` 时才报错——所以「能跑 `dir /b` 就是 Windows」必须**判退出码**才成立，这个前提太容易在传抄中丢掉。`ls` 在 Windows cmd 里没有任何同名命令，不会假阳性。判错的表现只是「命令找不到」，改过来即可，**不必重开会话、不必改写脚本**。
+**判执行环境（一次即可）**：优先使用平台注入的 shell/操作系统信息；未提供时，结合本轮 `pwd` 或无参数 `cd` 的结果确认实际 shell。命令不存在只说明该命令不可用，不能单凭 `ls` 失败断言是 Windows；沙箱按容器环境选择 `run.sh` 或 `run.cmd`。
 
 - 首次运行若提示缺依赖 → 跑 `<RUN> install_deps.py` 补齐；只想看缺什么就加 `--check-only`。
 - **`python_path.txt`**（放在 `scripts/` 下，一行，优先级最高；不生效或路径无效时自动回退候选探测）在两平台语义不同：
@@ -87,7 +87,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
   - 它是**机器专属**文件（已在 `.gitignore`），**绝不要在两台机器之间拷**——换机器第一件事是重写它。
 - 包装脚本也失败时，才回退到"手工指定解释器绝对路径"，并把 `--version` 与原始报错一并上报。
 
-**占位符规则**：文档里出现的 `<运行态根>`、`<自身会话目录>`、`<MM2_SCRIPTS>`、`<MM2_ACCEPT>`、`<MM5_SCRIPTS>`、`<RUN>` 都表示**运行时填入的真实值**，禁止把尖括号原样传给工具。
+**占位符规则**：文档里的 `<自身工作区绝对路径>`、`<自身会话目录>`（会话 ID）、`<MM2_SCRIPTS>`、`<MM2_ACCEPT>`、`<MM5_SCRIPTS>`、`<RUN>` 都必须替换为本轮真实值，禁止把尖括号原样传给工具。绝对工作区路径只在确有需要时使用，自己的产物默认仍用会话内相对路径。
 
 ### 4.3 禁止对二进制文件用 `read_file`（2026-09-29 实测，会毁掉整个会话）
 

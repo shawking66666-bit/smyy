@@ -10,11 +10,11 @@
 
 示例（uploads 下有一个 PDF 和三份附件）：
     python prepare_input.py \
-      --pdf "<运行态根>/<会话>/uploads/A题.pdf" --title "A题" \
-      --out-dir "<运行态根>/<会话>/input" \
-      "<运行态根>/<会话>/uploads/附件1.xlsx" \
-      "<运行态根>/<会话>/uploads/附件2.xlsx" \
-      "<运行态根>/<会话>/uploads/附件3.xlsx"
+      --pdf "<本轮注入的附件目录>/A题.pdf" --title "A题" \
+      --out-dir "artifacts/<case_id>/input" \
+      "<本轮注入的附件目录>/附件1.xlsx" \
+      "<本轮注入的附件目录>/附件2.xlsx" \
+      "<本轮注入的附件目录>/附件3.xlsx"
 
 产出：
     <out-dir>/<题名>/<题名>.pdf      题目正文（原名保留在 manifest 里）
@@ -59,9 +59,9 @@ def _sha256(path: Path) -> str:
 def main() -> int:
     _fix_stdout_encoding()
     parser = argparse.ArgumentParser(description="Normalize uploaded files into <题目目录>/<题名>.pdf + 附件/")
-    parser.add_argument("--pdf", required=True, help="题目 PDF 路径（绝对路径）")
+    parser.add_argument("--pdf", required=True, help="题目 PDF 的本轮可读路径（相对工作区或实际绝对路径）")
     parser.add_argument("--title", required=True, help="题名，作为目录名（如 A题）")
-    parser.add_argument("--out-dir", required=True, help="整备输出的父目录（如 <会话>/input）")
+    parser.add_argument("--out-dir", required=True, help="整备输出的父目录（如 artifacts/<case_id>/input）")
     parser.add_argument("attachments", nargs="*", help="附件文件路径（可多个）")
     args = parser.parse_args()
 

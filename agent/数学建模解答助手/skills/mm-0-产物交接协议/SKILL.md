@@ -1,6 +1,6 @@
 ---
 name: mm-0-产物交接协议
-description: 数学建模解答助手汇报与交接的唯一权威来源。定义【TASK_RESULT】YAML 块的字段与状态取值、artifacts 运行态根相对路径的登记口径、缺件与可续跑语义、[HITL_REQUIRED] 与 [进度] 行的机器契约、以及逐问级台账（`questions/qNN/state.json`）与重做（版本递增 + STALE 打标）口径。所有子智能体（题目解析／分析动画／解题代码／结果接收／论文生成／质检）在 return 前必须遵循本规范。
+description: 数学建模解答助手汇报与交接的唯一权威来源。定义【TASK_RESULT】YAML 块的字段与状态取值、artifacts 会话组相对路径（旧版 YAML）的登记口径、缺件与可续跑语义、[HITL_REQUIRED] 与 [进度] 行的机器契约、以及逐问级台账（`questions/qNN/state.json`）与重做（版本递增 + STALE 打标）口径。所有子智能体（题目解析／分析动画／解题代码／结果接收／论文生成／质检）在 return 前必须遵循本规范。
 ---
 
 # mm-0-产物交接协议
@@ -17,7 +17,7 @@ case_id: <父任务注入的 case_id>
 completed: ["输入盘点", "场景映射", "渲染"]
 in_progress: []
 remaining: ["人工预览确认"]
-artifacts:                   # 逐文件登记运行态根相对路径，见第二节
+artifacts:                   # 逐文件登记会话组相对路径（旧版 YAML），见第二节
   - sub-1a2b3c4d/artifacts/<case_id>/animation/01_全局问题分析.html
   - sub-1a2b3c4d/artifacts/<case_id>/animation/quality_report.json
 missing_artifacts: []        # 应有而未产出的文件（含原因）
@@ -32,7 +32,7 @@ resumable: true
 
 ## 二、artifacts 的写法（最易错的一条）
 
-每条写成**运行态根相对路径** = **`<自身会话目录>/<会话内相对路径>`**：
+旧版 `【TASK_RESULT】` 的字符串条目使用**会话组相对路径** = **`<自身会话目录>/<会话内相对路径>`**。这里「自身会话目录」指 sessionId；平台先去除这段前缀，再在产出方会话桶内核对。它不是 agent 运行根相对路径，也不是消费方可直接读取的路径：
 
 ```yaml
 artifacts:
@@ -45,7 +45,13 @@ artifacts:
 - 自身会话目录的取法见 `mm-0-路径与会话隔离`（system prompt 的 `AgentStateStore ID:` 行）。
 - `<case_id>` 是占位符，回报前必须替换为父任务注入的真实值；写入文件时只用会话内相对路径 `artifacts/<case_id>/...`。历史会话根目录下的旧文件只能按原路径读取，不要在汇报中把它们虚报成新路径。
 - 只登记**本次真实产出**；只供自己排查的临时件放 `private`（可省略），不登记交付件。
-- 下游/父编排要读这些文件时，会用**运行态根绝对路径 + 你登记的这条相对路径**，原样拼接即可读到。
+- 下游不得把此交接标识拼到 agent 运行根，也不得作为自己会话内的路径直接读取。跨会话输入按 `mm-0-路径与会话隔离` 使用平台注入的可读路径或产物引用。
+
+### 当前平台的结构化交付
+
+本轮提供 `submit_result` 时，在结束前调用它，`artifacts` 传对象数组，`path` 使用**本会话内相对路径**，例如 `[{"path":"artifacts/<真实case_id>/analysis/analysis_v1.0.md"}]`；不要带自身会话 ID 前缀。文件必须已经实际写出，工具失败则如实修正，不以一段 YAML 代替成功回执。只有本阶段全部交付完成才设 `complete=true`，否则为 false；只在确无文件交付时传空数组。
+
+成功返回的 `artifact://<versionId>` 是跨会话交接引用，原样放入消费者 task；不得手工生成引用、从前端脱敏文本恢复路径，或把引用直接当文件名。新版结构化提交与旧版 YAML 是两种入口，不能混用对象数组和字符串数组的路径基准。本轮无该工具时仍按上述旧版 YAML 回报，并明确没有结构化交付回执。
 
 ## 三、进度行（每轮结束输出一行）
 

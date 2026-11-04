@@ -48,7 +48,7 @@ cp -r 数学建模解答助手 "<workspace-root>/agents/"
 | 修复 | 位置 |
 |---|---|
 | 子智能体 frontmatter 补齐（`mode`/`steps: 50`/`workspace.mode: shared`/`tools` 白名单，均不含 `agent_spawn`） | 三个 subagent |
-| `artifacts` 登记口径改为**运行态根相对路径**（`<会话目录>/<相对路径>`），否则平台核对不到 | 三个 subagent + `mm-0` |
+| `artifacts` 登记口径改为**会话组相对路径（旧版 YAML）**（`<会话目录>/<相对路径>`），否则平台核对不到 | 三个 subagent + `mm-0` |
 | 补 `[进度]` 行与 `[HITL_REQUIRED]` 口径 | 三个 subagent + `mm-0` |
 | 题目解析智能体补 `read_image`/`execute`/`grep_files`/`glob_files`（原来只有 3 个工具，**读不了 PDF/xlsx**） | `题目解析智能体.md` |
 | 补执行环境说明；**宿主自适应**（Windows 受限 cmd / POSIX `sh`）与 `<RUN>` 占位符 | 三个 subagent + `mm-0` |
@@ -57,7 +57,7 @@ cp -r 数学建模解答助手 "<workspace-root>/agents/"
 
 ## 平台约束备忘（踩过的坑，别再走一遍）
 
-- **脚本必须放在某个 Skill 目录下**：平台只把 `skills/` 物化到 `<运行态根>/.harness/skills/`，方案里设想的顶层 `tools/` 目录在 shell 里不可达。
+- **脚本必须放在某个 Skill 目录下**：使用本轮工作区可见的 `skills/` 或平台注入的实际脚本路径，不固定 `.harness` 所在层级；顶层 `tools/` 不作为约定入口。
 - **`python` 不在 PATH 上**（平台只注入固定的 `PATH`，`inheritEnv=false`），跑脚本一律经 **`<RUN>`** —— 它是宿主相关占位符，Windows 展开为 `<MM2_SCRIPTS>\run.cmd`、Linux/macOS 为 `sh <MM2_SCRIPTS>/run.sh`；定义见 `skills/mm-0-路径与会话隔离` §4.2。它会按候选清单自动挑一个已装依赖的解释器；`python_path.txt` 可覆盖（**机器专属，别跨机拷**）。
 - 包装脚本的行尾/编码要求（`.cmd` 纯 ASCII+CRLF、`.sh` 纯 ASCII+LF）属**维护者须知**，见 `skills/mm-0-路径与会话隔离` 末尾。
 - **定义区只读**：`AGENTS.md`/`skills/`/`subagents/` 读得到、写不了；`schemas/`、`examples/` 没有可寻址的绝对路径，运行时等于读不到。
