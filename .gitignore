@@ -54,6 +54,8 @@ workspace/agents/*/skills/*/scripts/modules/__pycache__/
 .DS_Store
 Thumbs.db
 *.log
+.tmp-build
+.tmpaudit
 
 # ---- AI 协作说明：不进仓库（内含本机环境细节与内部路径）------------------------
 CLAUDE.md

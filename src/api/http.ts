@@ -198,11 +198,13 @@ async function doRefresh(channel: TokenChannel): Promise<boolean> {
 
   for (const path of paths) {
     try {
+      /* 智能体侧 refresh 端点在部分环境不可达（nginx 未配 /agent-auth 重写），
+         第一跳挂起时要等满超时才回落业务端点 —— 收紧到 5s，别拖慢会话恢复 */
       const tokens = (await rawFetch(path, {
         method: 'POST',
         body: { refreshToken },
         skipAuth: true,
-        timeoutMs: 10000,
+        timeoutMs: 5000,
       }).then((res) => {
         if (!res.ok) throw new ApiError(res.status, 'refresh 失败')
         return res.json()

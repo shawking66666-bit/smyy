@@ -88,7 +88,7 @@ async function agentLogin(username: string, password: string): Promise<TokenResp
   const tokens = await http.post<TokenResponse>(
     `${AGENT_AUTH_BASE}/login`,
     { username, password },
-    { skipAuth: true, timeoutMs: 10000 },
+    { skipAuth: true, timeoutMs: 5000 },
   )
   if (!tokens.accessToken) throw new Error('智能体侧未返回 token')
   saveTokens(tokens.accessToken, tokens.refreshToken, 'agent')
@@ -115,36 +115,49 @@ export const authApi = {
    * 但那样智能体功能会带着「智能体侧登录已失效」如实报错，而不是静默无响应。
    */
   async login(username: string, password: string): Promise<TokenResponse> {
-    const tokens = await http.post<TokenResponse>(
-      '/api/auth/login',
-      { username, password },
-      { skipAuth: true, timeoutMs: 10000 },
-    )
-    // 新账号认证成功后先撤下旧智能体身份，不能沿用上一账号的 agent_user_id。
+    /**
+     * 智能体侧登录与业务登录**并行**发起（曾为串行）：/agent-auth 在环境里
+     * 不可达时要等满超时才走兜底，串行会把这段等待叠加到登录总耗时上
+     * （实测 10s+）。先清旧 agent 身份再点火，避免把上一账号的
+     * agent_user_id 带进新会话。
+     */
     clearAgentTokens()
-    persist(tokens)
-
-    // 逃生舱：显式关掉双通道时，业务 token 就是全部
-    if (!DUAL_TOKEN) {
-      notifyAuthIdentityChanged()
-      return tokens
-    }
-
-    let agentUserId = ''
+    const agentTask = DUAL_TOKEN ? agentLogin(username, password) : null
     try {
-      agentUserId = (await agentLogin(username, password)).userId
-      preferAgentUserId(agentUserId)
-    } catch (e) {
-      /**
-       * 环境里没有独立的智能体认证端点（生产同源部署）⇒ 复用业务 token。
-       * 这不是降级兜底：同源时业务签的那份，智能体本来就认。
-       */
-      saveTokens(tokens.accessToken, tokens.refreshToken, 'agent')
-      localStorage.setItem(AGENT_USER_ID_KEY, tokens.userId)
-      console.warn('[auth] 智能体侧独立登录不可用，已复用业务 token：', e)
+      const tokens = await http.post<TokenResponse>(
+        '/api/auth/login',
+        { username, password },
+        { skipAuth: true, timeoutMs: 10000 },
+      )
+      persist(tokens)
+
+      // 逃生舱：显式关掉双通道时，业务 token 就是全部
+      if (!DUAL_TOKEN || !agentTask) {
+        notifyAuthIdentityChanged()
+        return tokens
+      }
+
+      let agentUserId = ''
+      try {
+        agentUserId = (await agentTask).userId
+        preferAgentUserId(agentUserId)
+      } catch (e) {
+        /**
+         * 环境里没有独立的智能体认证端点（生产同源部署）⇒ 复用业务 token。
+         * 这不是降级兜底：同源时业务签的那份，智能体本来就认。
+         */
+        saveTokens(tokens.accessToken, tokens.refreshToken, 'agent')
+        localStorage.setItem(AGENT_USER_ID_KEY, tokens.userId)
+        console.warn('[auth] 智能体侧独立登录不可用，已复用业务 token：', e)
+      }
+      notifyAuthIdentityChanged()
+      return { ...tokens, userId: agentUserId || tokens.userId }
+    } catch (cause) {
+      // 业务登录失败：并行发出的智能体登录结果必须一并作废，不留半套会话
+      agentTask?.catch(() => {})
+      clearAgentTokens()
+      throw cause
     }
-    notifyAuthIdentityChanged()
-    return { ...tokens, userId: agentUserId || tokens.userId }
   },
 
   /**
@@ -178,11 +191,16 @@ export const authApi = {
 
   /** 登出：JWT 无状态，后端不吊销，仅作契约协调；失败也要清本地 */
   async logout(): Promise<void> {
-    // 两套后端各登一次，任一失败都不影响本地退出
-    await Promise.allSettled([
+    // 两套后端各登一次，任一失败都不影响本地退出。
+    // 智能体侧没有会话（复用业务 token 的环境）就不必再打 /agent-auth/logout ——
+    // 该端点不可达时会白等满超时，是「退出要等很久」的直接原因之一。
+    const calls: Array<Promise<unknown>> = [
       http.post<void>('/api/auth/logout', undefined, { timeoutMs: 5000 }),
-      http.post<void>(`${AGENT_AUTH_BASE}/logout`, undefined, { timeoutMs: 5000 }),
-    ])
+    ]
+    if (hasAgentSession()) {
+      calls.push(http.post<void>(`${AGENT_AUTH_BASE}/logout`, undefined, { timeoutMs: 5000 }))
+    }
+    await Promise.allSettled(calls)
   },
 
   /* ── 以下端点来自 kuaike 登录框架，**尚未对 agent-platform 实测** ──────────
