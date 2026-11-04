@@ -210,8 +210,8 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
         <div class="achievement-card-head">
         <button class="wrow achievement-row" type="button" :aria-expanded="openId === session.sessionId" :aria-controls="`achievement-${session.sessionId}`" @click="toggleSession(session.sessionId)">
           <span class="wico"><Document aria-hidden="true" /></span>
-          <span class="wm"><h3>{{ session.title || '未命名赛题' }}<span v-if="session.sourceTag" class="tag-c">{{ session.sourceTag }}</span><span v-if="session.done" class="badge-done">已完成</span><span v-else class="badge-running">进行中</span><span v-if="session.archivedAt" class="tag-c">已归档</span></h3>
-            <span class="meta"><span>更新于 {{ session.updatedAt ? new Date(session.updatedAt).toLocaleString('zh-CN') : '待同步' }}</span><span v-if="session.progressLine || session.phase">{{ session.progressLine || session.phase }}</span><span>{{ session.files.length }} 个文件</span><span>{{ openId === session.sessionId ? '收起内容' : '展开查看全部内容' }}</span></span>
+          <span class="wm"><h3>{{ session.title || '未命名赛题' }}<span v-if="session.sourceTag" class="tag-c">{{ session.sourceTag }}</span><span v-if="session.done" class="badge-done">已完成</span><span v-else-if="session.stageNow" class="badge-running">进行中 {{ session.stageNow }}/{{ session.stageTotal }}</span><span v-else class="badge-running">进行中</span><span v-if="session.archivedAt" class="tag-c">已归档</span></h3>
+            <span class="meta"><span>更新于 {{ session.updatedAt ? new Date(session.updatedAt).toLocaleString('zh-CN') : '待同步' }}</span><span v-if="session.keywords.length">题型：{{ session.keywords.join(' / ') }}</span><span v-else-if="session.progressLine || session.phase">{{ session.progressLine || session.phase }}</span><span>{{ openId === session.sessionId ? '收起内容' : '展开查看全部内容' }}</span></span>
           </span>
           <ArrowDown class="expand-arrow" :class="{ expanded: openId === session.sessionId }" aria-hidden="true" />
         </button>

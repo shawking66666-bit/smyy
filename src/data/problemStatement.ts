@@ -35,6 +35,11 @@ export interface BuiltinProblem {
   attachments: BuiltinAttachment[]
   /** 题面出处，页内标注用 */
   source: string
+  /**
+   * 题型方法关键词（我的成果卡片的「题型：」行展示，对齐原型）。
+   * 不配则卡片回退展示进度台账 progressLine。
+   */
+  keywords?: string[]
 }
 
 const C2026_TEXT = [
@@ -98,6 +103,7 @@ const BUILTIN: Record<string, BuiltinProblem> = {
     text: C2026_TEXT,
     attachments: C2026_ATTACH,
     source: 'C题.pdf 第 1–3 页',
+    keywords: ['混合整数线性规划 MILP', '储能充放电调度', '多阶段动态 LP'],
   },
 }
 

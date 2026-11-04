@@ -25,6 +25,11 @@ export interface AchievementSession extends SessionInfo {
   phase: string
   /** 是否已完整交付：进度台账 nextAction=DONE。进行中的任务也展示（对齐原型/泰迪快课） */
   done: boolean
+  /** 阶段进度（对齐原型「进行中 3/6」徽章）：phase 映射到固定阶段序列的序号，未知为 null */
+  stageNow: number | null
+  stageTotal: number | null
+  /** 题型方法关键词（对齐原型「题型：MILP / …」行），非内置题为空数组 */
+  keywords: string[]
 }
 
 export function extractAchievementTitle(problem: string, fallback: string | null): string {
@@ -54,6 +59,17 @@ function classify(path: string): AchievementKind {
   if (/\.(docx?|pdf|tex|bib)$/.test(name) || /(?:paper|论文)[^/]*\.(md|markdown|txt)$/.test(name)) return 'paper'
   if (/\.(md|markdown|txt|json|csv|tsv|xlsx?|png|jpe?g|webp)$/.test(name)) return 'analysis'
   return 'other'
+}
+
+/**
+ * 阶段序列与平台进度台账口径一致（SessionProgress.phase 注释：S0/S1a/S1b/S2/S3/S5）。
+ * 进行中徽章显示「进行中 x/6」——x 是当前所处阶段（1 起）。
+ */
+const STAGE_ORDER = ['S0', 'S1A', 'S1B', 'S2', 'S3', 'S5']
+
+function stageProgress(phase: string | undefined): { now: number; total: number } | null {
+  const index = STAGE_ORDER.indexOf((phase ?? '').trim().toUpperCase())
+  return index < 0 ? null : { now: index + 1, total: STAGE_ORDER.length }
 }
 
 export function createAchievementLibrary() {
@@ -98,8 +114,12 @@ export function createAchievementLibrary() {
             /* 标题优先级：手工重命名（session.title 非空）> 题面提取 > 自动标题 ——
                用户显式起的名字必须赢过任何自动推导，否则「重命名」看起来无效 */
             const manualTitle = session.title?.trim() || ''
-            const title = manualTitle || problem?.title ||
+            /* 非手工命名的标题追加「（我的解答）」——对齐原型卡片标题样式；
+               手工重命名是用户显式起的名字，保持原样 */
+            const autoTitle = problem?.title ||
               extractAchievementTitle(snapshot?.title || '', session.title)
+            const title = manualTitle ||
+              (autoTitle.endsWith('（我的解答）') ? autoTitle : `${autoTitle}（我的解答）`)
             /* 来源标签与原型卡片的 tag 对齐：真题带题号，平台案例/自建任务按快照来源区分 */
             const sourceTag = snapshot?.fromDetail && snapshot.protoId
               ? snapshot.protoId
@@ -109,13 +129,15 @@ export function createAchievementLibrary() {
                （徽章区分已完成/进行中），不再要求「四件套+QA 通过」才收录——
                那个闸门曾让列表长期为空，看起来像功能没做 */
             const files = collectAchievementFiles(tree)
-            return files.length
-              ? {
-                  ...session, title, files, error: '', share: bundle.share, sourceTag,
-                  progressLine: progress?.progressLine ?? '', phase: progress?.phase ?? '',
-                  done: progress?.nextAction === 'DONE',
-                }
-              : null
+            if (!files.length) return null
+            const stage = stageProgress(progress?.phase)
+            return {
+              ...session, title, files, error: '', share: bundle.share, sourceTag,
+              progressLine: progress?.progressLine ?? '', phase: progress?.phase ?? '',
+              done: progress?.nextAction === 'DONE',
+              stageNow: stage?.now ?? null, stageTotal: stage?.total ?? null,
+              keywords: problem?.keywords ?? [],
+            }
           } catch (cause) {
             if (!request.signal.aborted) error.value = '部分任务的完成状态读取失败，请刷新重试'
             return null
