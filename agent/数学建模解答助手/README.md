@@ -6,7 +6,7 @@
 
 S5 于 2026-11-03 按用户要求拆成两段：S5a 只搭论文框架并给每节「最低完成标准」，产 `paper_outline_v1.0.md` + `draft_spec.json`；S5b 把框架填充/修改为标准论文，格式、结构、排版与图文对应参照近三年优秀论文，产 Markdown + DOCX + `supporting_files.json` + `layout_review.json`，并新增 `check_outline.py`、`build_paper_docx.py`、`check_docx_layout.py` 与 `check_paper_format.py`。P0 版式已按优秀论文校准：左右边距 2.7cm、摘要 650–800 字（硬上限 820）、DOCX 导出 PDF 验证摘要一页；检查脚本覆盖分点、问题重述三选一、附件盘点、图数/图后解释。作者与独立质检共用 mm-5 的 S5A-01～S5A-13、S5-01～S5-23 判据。调整的是定义、规范与脚本，未验证平台真实生成效果；运行态副本未在本次改动中同步。
 
-S2 于 2026-11-03 原型对齐：全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块，必须有手绘 SVG/chart/flow/matrix 主视觉，并以 `takeaway` 渲染「赛题对应与结论小结」；恢复 `template/原型` 的青绿/金色视觉令牌，移除顶栏右上角按钮，`explain-story` 降级为可选补充。新增 `references/原型对齐规范.md` 与结构闸门（问题档 2–3 幕、主视觉、takeaway），并保留作者有效图表、不再强加通用曲线。真实平台智能体能否持续生成高质量场景仍需案例实测，不以人工设计的预览代替该验证。
+S2 于 2026-11-04 优化：修复缺省纵轴导致曲线不绘制；滑杆长度与图表点数不一致直接拦为结构错误；新增滑杆联动读数、声明式派生序列、具体日期 `:row` 序列与维度标记；每问必须有 `flow`/`explain-story` 过程演示，三个以上问题档首幕布局相同会被闸门拒绝；质量报告新增平均序列、量纲混用、强结论、文字过长、缺来源等检查；恢复顶栏动效/自动讲解/重播与分档导航（下载另存为带前后缀文件名后仍可跨页跳转）；手机端增加防溢出规则。新增 `references/数值口径与证据核对.md` 与 F8–F12 验收项。2026-11-03 的原型对齐结构、青绿/金色令牌、`takeaway` 收尾与 `explain-story` 过程舞台保持不变。
 
 ## 目录
 
@@ -65,9 +65,11 @@ cp -r 数学建模解答助手 "<workspace-root>/agents/"
 
 ## 变更记录
 
+- 2026-11-04 按《SMYY 动画问题清单》优化 S2 动画链路：`normalize_chart_specs` 自动补纵轴/点数/图例/横轴；滑杆长度与图表点数不一致、问题档缺 `flow`/`explain-story`、三个以上问题档首幕块序列相同均拦为结构错误；facts 增加维度标记、单日 `:row` 序列、分位数/标准差、净负荷派生键与声明式 `op` 运算；滑杆新增 `readouts` 联动读数；模板恢复顶栏动效/自动讲解/重播与分档导航，并按当前文件名推断下载装饰；motion CSS 增加手机防溢出；验收新增 F8–F12 与平均序列/量纲混用/强结论/来源锚点检查；新增 `references/数值口径与证据核对.md`，同步场景契约、映射 Skill、子智能体与验收规范。
 - 2026-09-28 从 `数模演易` + `数模动画生成助手` + 原 `数学建模解答助手` 三个包合并成组装体；补齐三个子智能体的平台契约；新增本 README 与 `AGENTS.md`。源包已备份到 `test/.backup-20260928-101808/`。
 - 2026-10-29 按 E 题 16 条实跑问题做综合优化：新增 `mm-3-自检运行与结果核验`（L0 反模式审计 + L1 静态 + L2 隔离真跑 + L3 输出契约），新增 `quality_contract.json` 质量台账与 `audit_package.py`；代码智能体改为「不自造正式结果，但必须自证能跑」；质检智能体增加 S3 独立审计与关键数字复算；题目解析与 mm-1 技能补约束/指标/检验/参数/算法的可实施字段。
 - 2026-11-04 S3 改为「先生成全部、再统一静态自检、最后一次性交付、不运行代码」：解题代码智能体按每一小问的分析与 `selected_model_id` 逐问生成源码，全部生成完后统一跑 L0/L1 与逐问覆盖核对并修复；`run_selftest.py --skip-run` 为唯一自检入口，L2/L3 停用；总控 S3、质检智能体与 mm-3 技能同步改为静态口径；交接固定 `executed_problem_code: false`、`execution_scope: none`，状态收口为 `CODE_STATIC_CHECKED` → `WAIT_USER_RUN`。
-- 2026-11-03 原型对齐与论文拆分：动画全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块且有主视觉和 `takeaway` 收尾；恢复原型青绿/金色视觉令牌，移除顶栏右上角按钮，新增「赛题对应与结论小结」组件与 `references/原型对齐规范.md`；S5 拆为 `论文初稿智能体`（S5a）与 `论文标准化智能体`（S5b），新增初稿最低完成标准、标准化论文格式、图文对应三份规范与 DOCX 构建/格式检查脚本。
+- 2026-11-04 参考文献改为「知网不可自动检索时留框架」：平台没有联网检索工具，知网检索页依赖内网服务/登录/反爬，不自动抓取。S5a/S5b 默认 `references_mode=user_fill`，保留「参考文献」章 + `reference_keywords`（5–10 个）+ `【待用户补充参考文献】`，正文引用用 `[待引]`；用户提供可核查文献时用 `user_provided`。`check_outline.py` 校验 `references_mode/reference_keywords`，`check_paper_format.py` 的 C6 在 `user_fill` 时记 WARN 不阻断；质检与 S5A-10/S5-11/S5-12 同步。
+- 2026-11-03 原型对齐与论文拆分：动画全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块且有主视觉和 `takeaway` 收尾；恢复原型青绿/金色视觉令牌，移除顶栏右上角按钮（**2026-11-04 已恢复动效/自动讲解/重播与分档导航**），新增「赛题对应与结论小结」组件与 `references/原型对齐规范.md`；S5 拆为 `论文初稿智能体`（S5a）与 `论文标准化智能体`（S5b），新增初稿最低完成标准、标准化论文格式、图文对应三份规范与 DOCX 构建/格式检查脚本。
 - 2026-11-03 P0 论文版式与硬检查：左右页边距改为 2.7cm，摘要收紧到 650–800 字（硬上限 820）；新增 `check_docx_layout.py` 用 WPS/Word/LibreOffice 导出 PDF 验证摘要一页、第 2 页从问题重述开始；`check_paper_format.py` 增加分点、问题重述三选一、附件盘点、图后/表后解释、图数下限和 DOCX 版式检查；`check_outline.py` 增加框架长度、图数计划和问题重述/附件检查。
 - 2026-11-03 P1 论文框架变体：新增 `structure_variant`（unified/per_question）与逐问 `question_template`（optimization/prediction/evaluation/simulation/geometry）+ `subsections`；统一式一个模型总章，分章式每问一个模型章；`check_outline.py` 增加 O9d/O11，`check_paper_format.py` 增加 C17 结构一致性检查，S5a/S5b/质检/AGENTS 同步。

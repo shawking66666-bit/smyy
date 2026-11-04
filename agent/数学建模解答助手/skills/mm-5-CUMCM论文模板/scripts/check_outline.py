@@ -6,7 +6,7 @@
         [--out qa/qa_paper_outline_format.json]
 
 检查：
-    O1 draft_spec.json 可解析，含 case_id/paper_revision/title_working/delivery_scope/sections
+    O1 draft_spec.json 可解析，含 case_id/paper_revision/title_working/delivery_scope/sections/references_mode/reference_keywords
     O2 sections 覆盖论文骨架且每节有 purpose + ≥2 条可勾选 min_standard
     O3 question_map 覆盖各问并登记 deliverables
     O4 planned_figures/tables 有 id/title/type/source/text_anchor；type 限 schematic|result
@@ -63,12 +63,24 @@ def check(spec_path: Path, outline_path: Path) -> List[Dict[str, str]]:
     except Exception as exc:  # noqa: BLE001
         return [_item("O1-draft_spec", "FAIL", f"JSON 解析失败：{exc}")]
 
-    required = ["case_id", "paper_revision", "title_working", "delivery_scope", "sections"]
+    required = ["case_id", "paper_revision", "title_working", "delivery_scope", "sections",
+                "references_mode", "reference_keywords"]
     missing = [k for k in required if k not in spec]
     if missing:
         results.append(_item("O1-draft_spec", "FAIL", "缺字段：" + "、".join(missing)))
         return results
     results.append(_item("O1-draft_spec", "PASS", "必需顶层字段齐全"))
+
+    ref_mode = str(spec.get("references_mode") or "").strip().lower()
+    if ref_mode not in ("user_fill", "user_provided"):
+        results.append(_item("O1-draft_spec", "FAIL",
+                             "references_mode 必须是 user_fill 或 user_provided"))
+    kws = spec.get("reference_keywords")
+    if not isinstance(kws, list):
+        results.append(_item("O1-draft_spec", "FAIL", "reference_keywords 必须是数组"))
+    elif ref_mode == "user_fill" and not [k for k in kws if str(k).strip()]:
+        results.append(_item("O1-draft_spec", "WARN",
+                             "references_mode=user_fill 但未给检索关键词", severity="P1"))
 
     sections = spec.get("sections") or []
     if not isinstance(sections, list) or not sections:

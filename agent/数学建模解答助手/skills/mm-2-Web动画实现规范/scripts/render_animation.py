@@ -30,7 +30,7 @@ from typing import Any, Dict, List
 sys.path.insert(0, str(Path(__file__).resolve().parent / "modules"))
 
 from data_facts import compute_facts, resolve_chart_data  # noqa: E402
-from deck_enricher import deck_quality_report, enrich_parts  # noqa: E402
+from deck_enricher import deck_quality_report, enrich_parts, normalize_chart_specs  # noqa: E402
 from deck_render import (  # noqa: E402
     TutorialGenerationError,
     _clean_scene,
@@ -183,6 +183,7 @@ def main() -> int:
         "question_count": question_count,
     }
     resolve_chart_data(facts, deck)
+    normalize_chart_specs(deck)
 
     do_validate = not args.deterministic
     if do_validate:

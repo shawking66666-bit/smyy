@@ -63,14 +63,31 @@ def _numbers(values: Iterable[Any]) -> List[float]:
     return out
 
 
+def _quantile(sorted_values: List[float], q: float) -> float:
+    """线性插值分位数（输入必须已排序）。q 取 0~1。"""
+    if not sorted_values:
+        return 0.0
+    if len(sorted_values) == 1:
+        return float(sorted_values[0])
+    pos = (len(sorted_values) - 1) * max(0.0, min(1.0, q))
+    lo = int(math.floor(pos))
+    hi = min(lo + 1, len(sorted_values) - 1)
+    frac = pos - lo
+    return float(sorted_values[lo] * (1 - frac) + sorted_values[hi] * frac)
+
+
 def _stats(values: Iterable[Any]) -> Optional[Dict[str, Any]]:
     nums = _numbers(values)
     if not nums:
         return None
+    ordered = sorted(nums)
     return {
-        "min": float(min(nums)),
-        "max": float(max(nums)),
+        "min": float(ordered[0]),
+        "max": float(ordered[-1]),
         "mean": float(statistics.fmean(nums)),
+        "median": _quantile(ordered, 0.5),
+        "p10": _quantile(ordered, 0.10),
+        "p90": _quantile(ordered, 0.90),
         "std": float(statistics.pstdev(nums)) if len(nums) > 1 else 0.0,
         "n": len(nums),
     }
@@ -239,20 +256,25 @@ def _namespace(label: str, sheet_name: str, sheet_count: int) -> str:
     return f"{label}/{sheet_name}"
 
 
-def _add_series(facts: Dict[str, Any], key: str, values: Iterable[Any]) -> None:
+def _add_series(facts: Dict[str, Any], key: str, values: Iterable[Any],
+                *, kind: str = "series", axis: str = "", label: str = "") -> None:
     nums = _numbers(values)
     if nums:
         facts.setdefault("_series", {})[key] = nums
+        facts.setdefault("_series_meta", {})[key] = {
+            "kind": kind,
+            "axis": axis or "逐行序列",
+            "label": label,
+            "n": len(nums),
+        }
 
 
 def _add_stat(facts: Dict[str, Any], key: str, values: Iterable[Any]) -> None:
     stat = _stats(values)
     if stat:
         facts.setdefault("_stats", {})[key] = stat
-        facts.setdefault("_series", {})[f"{key}:min"] = stat["min"]
-        facts.setdefault("_series", {})[f"{key}:max"] = stat["max"]
-        facts.setdefault("_series", {})[f"{key}:mean"] = stat["mean"]
-        facts.setdefault("_series", {})[f"{key}:std"] = stat["std"]
+        for field in ("min", "max", "mean", "median", "p10", "p90", "std"):
+            facts.setdefault("_series", {})[f"{key}:{field}"] = stat[field]
 
 
 def _read_attachment_tables(path: Path) -> List[Dict[str, Any]]:
@@ -266,10 +288,69 @@ def _read_attachment_tables(path: Path) -> List[Dict[str, Any]]:
     return []
 
 
+def _column_std(rows: List[List[Optional[float]]]) -> List[float]:
+    if not rows:
+        return []
+    width = max((len(row) for row in rows), default=0)
+    out: List[float] = []
+    for col in range(width):
+        vals = [row[col] for row in rows if col < len(row) and row[col] is not None]
+        out.append(float(statistics.pstdev(vals)) if len(vals) > 1 else 0.0)
+    return out
+
+
+def _row_std(rows: List[List[Optional[float]]]) -> List[float]:
+    out: List[float] = []
+    for row in rows:
+        vals = [v for v in row if v is not None]
+        out.append(float(statistics.pstdev(vals)) if len(vals) > 1 else 0.0)
+    return out
+
+
+def _fill_missing(values: List[Optional[float]]) -> List[float]:
+    """单行序列里的空格用前一个有效值补齐；开头空格用后一个有效值。"""
+    out: List[Optional[float]] = [None] * len(values)
+    last: Optional[float] = None
+    for i, value in enumerate(values):
+        if value is not None:
+            last = value
+            out[i] = value
+    nxt: Optional[float] = None
+    for i in range(len(values) - 1, -1, -1):
+        if out[i] is not None:
+            nxt = out[i]
+        elif nxt is not None:
+            out[i] = nxt
+    return [float(v) if v is not None else 0.0 for v in out]
+
+
+def _short_row_label(label: str) -> str:
+    text = re.sub(r"\s+", " ", str(label or "")).strip()
+    m = re.match(r"^(\d{4}[-/]\d{1,2}[-/]\d{1,2})(?:\s+00:00(?::00)?)?$", text)
+    if m:
+        return m.group(1)
+    return text[:24]
+
+
+def _row_profile_key(namespace: str, label: str, index: int) -> str:
+    safe = re.sub(r"[\s:：/\\]+", " ", _short_row_label(label)).strip()
+    return f"{namespace}/{safe or ('第%d行' % (index + 1))}:row"
+
+
+def _row_pick_indices(daily_mean: List[float], nrows: int) -> List[int]:
+    """代表日：等距四天 + 首尾 + 日均最高/最低日，足以让模型引用具体日期。"""
+    picked = {0, nrows - 1, nrows // 4, nrows // 2, 3 * nrows // 4}
+    if daily_mean:
+        picked.add(max(range(len(daily_mean)), key=lambda i: daily_mean[i]))
+        picked.add(min(range(len(daily_mean)), key=lambda i: daily_mean[i]))
+    return sorted(i for i in picked if 0 <= i < nrows)
+
+
 def _add_table_facts(facts: Dict[str, Any], namespace: str, table: Dict[str, Any]) -> None:
     columns = table.get("columns") or {}
     matrix = table.get("matrix") or []
     matrix_headers = table.get("matrix_headers") or []
+    row_labels = [str(x).strip() for x in (table.get("row_labels") or [])]
     facts.setdefault("_table_meta", {})[namespace] = {
         "rows": int(table.get("nrow") or 0),
         "columns": len(matrix_headers) if matrix_headers else len(columns),
@@ -282,7 +363,8 @@ def _add_table_facts(facts: Dict[str, Any], namespace: str, table: Dict[str, Any
         key = f"{namespace}/{col}"
         _add_stat(facts, key, values)
         if len(values) <= 600:
-            _add_series(facts, f"{key}:series", values)
+            _add_series(facts, f"{key}:series", values,
+                        kind="column", axis="逐行序列（与表格行一一对应）", label=str(col))
 
     if not matrix or len(matrix_headers) < 12:
         return
@@ -290,17 +372,51 @@ def _add_table_facts(facts: Dict[str, Any], namespace: str, table: Dict[str, Any
     # 宽表：按列平均（一天的典型 144 格）、按行平均（全年每日均值）。
     slot_mean = _mean_columns(matrix)
     daily_mean = _mean_rows(matrix)
-    _add_series(facts, f"{namespace}:slot_mean", slot_mean)
-    _add_series(facts, f"{namespace}:daily_mean", daily_mean)
+    _add_series(facts, f"{namespace}:slot_mean", slot_mean,
+                kind="slot_profile", axis="日内时段谱（按时刻跨天平均，横轴是当天时刻）")
+    _add_series(facts, f"{namespace}:daily_mean", daily_mean,
+                kind="daily_series", axis="日序列（按天平均，横轴是日期/第几天）")
+    # 方差不大的平均曲线会掩盖真实波动；同时提供逐时刻/逐日标准差。
+    _add_series(facts, f"{namespace}:slot_std", _column_std(matrix),
+                kind="slot_variability", axis="日内时段波动（同一时刻跨天的标准差）")
+    _add_series(facts, f"{namespace}:daily_std", _row_std(matrix),
+                kind="daily_variability", axis="逐日波动（同一天跨时段的标准差）")
+
     for col_index, header in enumerate(matrix_headers):
         values = [row[col_index] for row in matrix if col_index < len(row) and row[col_index] is not None]
         if not values:
             continue
         key = f"{namespace}/{header}"
         _add_stat(facts, key, values)
-        # 365 点以内的单列日序列可供需要时作图；超长数据仍然限制摘要展示。
+        # 单列（某个时刻跨天）序列可供需要时作图。
         if len(values) <= 600:
-            _add_series(facts, f"{key}:series", values)
+            _add_series(facts, f"{key}:series", values,
+                        kind="slot_column", axis=f"逐日序列（固定时刻 {header}）", label=str(header))
+
+    # 单日时刻谱：给"具体日期"而非"全年平均"准备可引用的行序列。
+    nrows = len(matrix)
+    labels = row_labels if len(row_labels) == nrows else []
+    facts.setdefault("_labels", {})[namespace] = labels
+    facts["_table_meta"][namespace]["row_labels"] = [_short_row_label(x) for x in labels[:8]]
+    facts["_table_meta"][namespace]["row_label_count"] = len(labels)
+    if labels:
+        facts["_table_meta"][namespace]["date_range"] = [
+            _short_row_label(labels[0]), _short_row_label(labels[-1])
+        ]
+    for idx in _row_pick_indices(daily_mean, nrows):
+        row = matrix[idx] if idx < len(matrix) else []
+        if not row:
+            continue
+        label = labels[idx] if labels else f"第{idx + 1}行"
+        key = _row_profile_key(namespace, label, idx)
+        filled = _fill_missing(row)
+        _add_series(facts, key, filled, kind="row_profile",
+                    axis=f"单日时刻谱（具体日期/行：{_short_row_label(label)}，横轴是当天时刻）",
+                    label=_short_row_label(label))
+        facts.setdefault("_row_profiles", {}).setdefault(namespace, []).append({
+            "key": key, "label": _short_row_label(label), "row": idx + 1,
+            "daily_mean": daily_mean[idx] if idx < len(daily_mean) else None,
+        })
 
 
 def _find_series(facts: Dict[str, Any], key: str) -> Optional[List[float]]:
@@ -310,6 +426,7 @@ def _find_series(facts: Dict[str, Any], key: str) -> Optional[List[float]]:
 
 def _add_derived_facts(facts: Dict[str, Any]) -> None:
     series = facts.setdefault("_series", {})
+    meta = facts.setdefault("_series_meta", {})
     # 兼容附件 1 与附件 2/4 的 144 段平均谱比较。
     for col in ("小区负载", "光伏发电预测功率"):
         a = _find_series(facts, f"附件1/{col}:series")
@@ -318,10 +435,35 @@ def _add_derived_facts(facts: Dict[str, Any]) -> None:
             if a and b and len(a) == len(b):
                 mae = sum(abs(x - y) for x, y in zip(a, b)) / len(a)
                 series[f"附件1_vs_{att}/{col}:mae"] = float(mae)
+                meta[f"附件1_vs_{att}/{col}:mae"] = {
+                    "kind": "derived", "axis": "单值（MAE）", "label": "平均绝对误差", "n": 1,
+                }
     # 价格附件的全年日均曲线，名称明确，便于问题 4 使用。
     p4 = _find_series(facts, "附件4:daily_mean")
     if p4:
         series["附件4/日均电价:series"] = p4
+        meta["附件4/日均电价:series"] = {
+            "kind": "daily_series", "axis": "日序列（按天平均电价）", "label": "日均电价", "n": len(p4),
+        }
+
+    def add_net(key: str, load_key: str, pv_key: str, axis: str, kind: str) -> None:
+        load = _find_series(facts, load_key)
+        pv = _find_series(facts, pv_key)
+        if not load or not pv:
+            return
+        n = min(len(load), len(pv))
+        series[key] = [float(a) - float(b) for a, b in zip(load[:n], pv[:n])]
+        meta[key] = {
+            "kind": kind, "axis": axis,
+            "label": "净负荷 = 负载 - 光伏", "n": n, "formula": "load - pv",
+        }
+
+    add_net("附件1/净负荷:series", "附件1/小区负载:series", "附件1/光伏发电预测功率:series",
+            "逐行序列（144 段，净负荷 = 负载 - 光伏）", "derived")
+    add_net("附件2/净负荷:slot_mean", "附件2/小区负载:slot_mean", "附件2/光伏发电实际功率:slot_mean",
+            "日内时段谱（按时刻平均的净负荷）", "derived")
+    add_net("附件2/净负荷:daily_mean", "附件2/小区负载:daily_mean", "附件2/光伏发电实际功率:daily_mean",
+            "日序列（按天平均的净负荷）", "derived")
 
 
 def compute_facts(problem: Dict[str, Any]) -> Dict[str, Any]:
@@ -329,9 +471,12 @@ def compute_facts(problem: Dict[str, Any]) -> Dict[str, Any]:
     facts: Dict[str, Any] = {
         "_notes": [],
         "_series": {},
+        "_series_meta": {},
         "_stats": {},
         "_table_meta": {},
         "_catalog": [],
+        "_labels": {},
+        "_row_profiles": {},
     }
     attachments = problem.get("attachments") or []
 
@@ -385,9 +530,45 @@ def _fmt(value: Any) -> str:
     return str(value)
 
 
+def _series_tag(meta: Dict[str, Any], key: str) -> str:
+    kind = str(meta.get("kind") or "")
+    label = str(meta.get("label") or "")
+    n = meta.get("n")
+    axis = str(meta.get("axis") or "")
+    names = {
+        "slot_profile": "日内时刻谱",
+        "daily_series": "日序列",
+        "row_profile": "单日时刻谱",
+        "slot_column": "逐日序列（固定时刻）",
+        "slot_variability": "日内波动（标准差）",
+        "daily_variability": "逐日波动（标准差）",
+        "derived": "派生序列",
+        "column": "逐行序列",
+    }
+    name = names.get(kind)
+    if not name:
+        if "slot_mean" in key:
+            name, axis = "日内时刻谱", "横轴=当天时刻"
+        elif "daily_mean" in key:
+            name, axis = "日序列", "横轴=日期/第几天"
+        elif key.endswith(":row"):
+            name = "单日时刻谱"
+        else:
+            name = "序列"
+    bits = [name]
+    if label and kind in {"row_profile", "slot_column", "derived"}:
+        bits.append(label)
+    if isinstance(n, int) and n > 1:
+        bits.append(f"{n} 点")
+    if axis and axis not in name:
+        bits.append(axis)
+    return "｜".join(bits)
+
+
 def summarize(facts: Dict[str, Any], max_series_points: int = 12) -> str:
     series = facts.get("_series") or {}
     stats = facts.get("_stats") or {}
+    meta = facts.get("_series_meta") or {}
     catalog = facts.get("_catalog") or []
     lines: List[str] = []
     if catalog:
@@ -403,35 +584,90 @@ def summarize(facts: Dict[str, Any], max_series_points: int = 12) -> str:
         lines.append("\n（无可用数值附件；图表只能使用题面中的短序列。）")
         return "\n".join(lines)
 
+    lines.append("\n### 维度约定（绑定滑杆/图表前必读）")
+    lines.append("- **日内时刻谱**（键含 `:slot_mean`）：144 段，横轴是当天 00:00–24:00，只能绑定「时段」滑杆；")
+    lines.append("- **日序列**（键含 `:daily_mean`）：按天排列，横轴是日期/第几天，只能绑定「天」滑杆；")
+    lines.append("- **单日时刻谱**（键以 `:row` 结尾）：某一具体日期的 144 段，横轴是当天时刻，不能当全年日序列；")
+    lines.append("- 同一张图的滑杆长度必须等于该图序列长度；不要用「第几天」滑杆去拖「144 段」曲线。")
+    lines.append("- 平均曲线只适合概览。每个问题档至少引用一条**具体日期**（`:row`）或**具体条件**下的序列，"
+                 "并在标题/图注里写出日期或时段。")
+
+    table_meta = facts.get("_table_meta") or {}
+    for namespace, info in table_meta.items():
+        labels = facts.get("_labels", {}).get(namespace) or []
+        if labels:
+            lines.append(
+                f"- `{namespace}` 行标签范围：{_short_row_label(labels[0])} … {_short_row_label(labels[-1])}"
+                f"（共 {len(labels)} 行，可按行取 `:row` 单日序列）"
+            )
+
     lines.append("\n### 可引用的真实序列（chart 的 series.d 使用 {\"from\":\"facts:键\"}）")
     grouped: Dict[str, List[str]] = {}
     for key in sorted(series):
-        # 单值统计键太多时不占用序列展示配额
-        if key.endswith((":min", ":max", ":mean", ":std")):
+        if key.endswith((":min", ":max", ":mean", ":median", ":p10", ":p90", ":std")):
             continue
         group = key.split(":", 1)[0].split("/", 1)[0]
         grouped.setdefault(group, []).append(key)
+
+    def sort_key(key: str):
+        kind = str((meta.get(key) or {}).get("kind") or "")
+        priority = {
+            "slot_profile": 0, "daily_series": 1, "row_profile": 2,
+            "slot_column": 3, "derived": 4, "slot_variability": 5,
+            "daily_variability": 6,
+        }.get(kind, 7)
+        return (priority, key)
+
     for group, keys in grouped.items():
         lines.append(f"\n#### {group}")
-        # 优先展示能直接画图的典型序列
-        keys = sorted(keys, key=lambda k: (0 if "slot_mean" in k else 1 if "daily_mean" in k else 2, k))
-        for key in keys[:10]:
+        keys = sorted(keys, key=sort_key)
+        rows = facts.get("_row_profiles", {}).get(group) or []
+        if rows:
+            examples = "；".join(
+                f"{item.get('label') or ('第%d行' % (int(item.get('row') or 1)))} → `facts:{item.get('key')}`"
+                for item in rows[:4]
+            )
+            lines.append(f"- 具体日期/行示例：{examples}")
+        shown = 0
+        row_shown = 0
+        for key in keys[:20]:
             value = series[key]
+            kind = str((meta.get(key) or {}).get("kind") or "")
+            if kind == "row_profile":
+                row_shown += 1
+                if row_shown > 4:
+                    continue
+            tag = _series_tag(meta.get(key) or {}, key)
             if isinstance(value, list):
                 head = ", ".join(_fmt(v) for v in value[:max_series_points])
-                lines.append(f"- `facts:{key}`：长度 {len(value)}；前 {min(len(value), max_series_points)} 项 {head}{' …' if len(value) > max_series_points else ''}")
+                lines.append(
+                    f"- `facts:{key}` ［{tag}］：长度 {len(value)}；前 {min(len(value), max_series_points)} 项 "
+                    f"{head}{' …' if len(value) > max_series_points else ''}"
+                )
             else:
-                lines.append(f"- `facts:{key}` = {_fmt(value)}")
+                lines.append(f"- `facts:{key}` ［{tag}］ = {_fmt(value)}")
+            shown += 1
+            if shown >= 10:
+                break
+
+    lines.append("\n### 派生序列写法（按模型公式从真实数据计算，无需运行求解器）")
+    lines.append("- 净负荷：`{\"op\":\"sub\",\"a\":{\"from\":\"facts:附件1/小区负载:series\"},"
+                 "\"b\":{\"from\":\"facts:附件1/光伏发电预测功率:series\"},\"clampMin\":0}`")
+    lines.append("- 电量：`{\"op\":\"mul\",\"a\":{\"from\":\"facts:附件1/小区负载:series\"},\"b\":0.1667}`（kW × 1/6 h = kWh）")
+    lines.append("- 也支持 `add` / `div` / `scale` / `offset` / `cumsum` / `diff` / `abs`，"
+                 "派生结果必须在标题或图注注明公式与「按模型公式派生，非最优解」。")
 
     lines.append("\n### 关键统计（可直接写进说明）")
     for key, stat in sorted(stats.items()):
         if ":" in key:
             continue
         lines.append(
-            f"- `{key}`：min={_fmt(stat['min'])} max={_fmt(stat['max'])} "
-            f"mean={_fmt(stat['mean'])} std={_fmt(stat['std'])} n={stat['n']}"
+            f"- `{key}`：min={_fmt(stat['min'])} p10={_fmt(stat.get('p10', stat['min']))} "
+            f"median={_fmt(stat.get('median', stat['mean']))} mean={_fmt(stat['mean'])} "
+            f"p90={_fmt(stat.get('p90', stat['max']))} max={_fmt(stat['max'])} "
+            f"std={_fmt(stat['std'])} n={stat['n']}"
         )
-        if len(lines) >= 80:
+        if len(lines) >= 110:
             break
     notes = facts.get("_notes") or []
     if notes:
@@ -446,23 +682,152 @@ def resolve_fact_ref(facts: Dict[str, Any], ref: str) -> Any:
     return (facts.get("_series") or {}).get(ref[len("facts:"):])
 
 
+def _expr_label(node: Any) -> str:
+    if isinstance(node, dict):
+        if isinstance(node.get("from"), str):
+            return node["from"][len("facts:"):] if node["from"].startswith("facts:") else node["from"]
+        op = str(node.get("op") or "").strip()
+        if op:
+            return f"{op}({_expr_label(node.get('a'))}, {_expr_label(node.get('b'))})"
+    if isinstance(node, (int, float)):
+        return _fmt(node)
+    if isinstance(node, list):
+        return "内联数组"
+    return "?"
+
+
+def _eval_series_expr(facts: Dict[str, Any], node: Any, notes: List[str], depth: int = 0) -> Any:
+    """解析 {from:...} 与声明式算术（op），返回数值/数值数组。"""
+    if depth > 8:
+        notes.append("派生序列嵌套过深，已忽略")
+        return None
+    if isinstance(node, bool) or node is None:
+        return None
+    if isinstance(node, (int, float)):
+        return float(node)
+    if isinstance(node, list):
+        return [float(v) for v in node if isinstance(v, (int, float)) and math.isfinite(float(v))]
+    if isinstance(node, str):
+        return resolve_fact_ref(facts, node) if node.startswith("facts:") else None
+    if not isinstance(node, dict):
+        return None
+    if isinstance(node.get("from"), str):
+        resolved = resolve_fact_ref(facts, node["from"])
+        if resolved is None:
+            notes.append(f"未解析图表数据引用：{node['from']}")
+            return None
+        value = resolved
+    else:
+        op = str(node.get("op") or "").strip().lower()
+        if not op:
+            return None
+        a = _eval_series_expr(facts, node.get("a"), notes, depth + 1)
+        b = _eval_series_expr(facts, node.get("b"), notes, depth + 1)
+        if op == "neg":
+            value = _map_series(a, lambda x: -x)
+        elif op == "abs":
+            value = _map_series(a, abs)
+        elif op in {"add", "sub", "mul", "div", "min", "max"}:
+            value = _zip_series(a, b, op, notes)
+        elif op in {"scale", "offset"}:
+            factor = b if isinstance(b, (int, float)) else (node.get("factor") if isinstance(node.get("factor"), (int, float)) else node.get("b"))
+            if not isinstance(factor, (int, float)):
+                notes.append(f"派生序列 {op} 缺少数值系数：{_expr_label(node)}")
+                return None
+            if op == "scale":
+                value = _map_series(a, lambda x: x * float(factor))
+            else:
+                value = _map_series(a, lambda x: x + float(factor))
+        elif op == "cumsum":
+            start = node.get("start", 0.0)
+            total = float(start) if isinstance(start, (int, float)) else 0.0
+            value = []
+            for x in (a or []):
+                total += float(x)
+                value.append(total)
+        elif op == "diff":
+            base = a or []
+            value = [0.0] + [float(base[i]) - float(base[i - 1]) for i in range(1, len(base))]
+        else:
+            notes.append(f"不支持的派生运算：{op}")
+            return None
+    if isinstance(value, list):
+        lo = node.get("clampMin") if isinstance(node, dict) else None
+        hi = node.get("clampMax") if isinstance(node, dict) else None
+        if isinstance(lo, (int, float)):
+            value = [max(float(lo), float(x)) for x in value]
+        if isinstance(hi, (int, float)):
+            value = [min(float(hi), float(x)) for x in value]
+    return value
+
+
+def _map_series(value: Any, fn) -> Any:
+    if isinstance(value, list):
+        return [float(fn(x)) for x in value]
+    if isinstance(value, (int, float)):
+        return float(fn(value))
+    return None
+
+
+def _zip_series(a: Any, b: Any, op: str, notes: List[str]) -> Any:
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        pairs = [(float(a), float(b))]
+        scalar_out = True
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            notes.append(f"派生序列长度不一致（{len(a)} vs {len(b)}），已按较短长度截断：{op}")
+        pairs = list(zip(a, b))
+        scalar_out = False
+    elif isinstance(a, list) and isinstance(b, (int, float)):
+        pairs = [(float(x), float(b)) for x in a]
+        scalar_out = False
+    elif isinstance(b, list) and isinstance(a, (int, float)):
+        pairs = [(float(a), float(x)) for x in b]
+        scalar_out = False
+    else:
+        return None
+
+    def apply(pair):
+        x, y = pair
+        if op == "add":
+            return x + y
+        if op == "sub":
+            return x - y
+        if op == "mul":
+            return x * y
+        if op == "div":
+            return x / y if y else 0.0
+        if op == "min":
+            return min(x, y)
+        return max(x, y)
+
+    out = [float(apply(p)) for p in pairs]
+    return out[0] if scalar_out else out
+
+
 def resolve_chart_data(facts: Dict[str, Any], deck: Dict[str, Any]) -> None:
-    """就地解析所有 {from:"facts:..."}，并记录未命中的引用。"""
+    """就地解析 chart series.d 里的 {from:"facts:..."} 与 {op:...}，并记录来源。"""
     notes = facts.setdefault("_notes", [])
 
-    def walk(value: Any) -> Any:
+    def walk(value: Any, key_name: str = "") -> Any:
         if isinstance(value, dict):
-            if isinstance(value.get("from"), str):
-                resolved = resolve_fact_ref(facts, value["from"])
+            if key_name == "d" and (isinstance(value.get("from"), str) or value.get("op")):
+                resolved = _eval_series_expr(facts, value, notes)
                 if resolved is None:
-                    notes.append(f"未解析图表数据引用：{value['from']}")
+                    notes.append(f"未解析图表数据表达式：{_expr_label(value)}")
                     return []
                 return resolved
+            # chart series: 保留可追溯来源，供验收检查“平均数据是否被滥用”。
+            data = value.get("d")
+            if isinstance(data, dict) and ("name" in value or "c" in value):
+                src = _expr_label(data)
+                if src and not value.get("source"):
+                    value["source"] = src
             for key in list(value.keys()):
-                value[key] = walk(value[key])
+                value[key] = walk(value[key], key)
             return value
         if isinstance(value, list):
-            return [walk(item) for item in value]
+            return [walk(item, key_name) for item in value]
         return value
 
     walk(deck)

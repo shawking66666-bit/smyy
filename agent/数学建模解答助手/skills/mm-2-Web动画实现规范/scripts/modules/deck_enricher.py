@@ -132,6 +132,8 @@ def _collapse_thin_extra_scenes(part: dict) -> None:
         scenes[i - 1].setdefault("blocks", []).extend(blocks)
         if not scenes[i - 1].get("takeaway") and scene.get("takeaway"):
             scenes[i - 1]["takeaway"] = scene["takeaway"]
+        if not scenes[i - 1].get("source_anchor") and scene.get("source_anchor"):
+            scenes[i - 1]["source_anchor"] = scene["source_anchor"]
         del scenes[i]
 
 
@@ -789,7 +791,9 @@ def _chart_has_source(spec: Any) -> bool:
             data = item.get("d")
             if isinstance(data, list) and len(data) >= 2:
                 return True
-            if isinstance(data, dict) and str(data.get("from") or "").startswith("facts:"):
+            if isinstance(data, dict) and (
+                str(data.get("from") or "").startswith("facts:") or data.get("op")
+            ):
                 return True
     return False
 
@@ -810,6 +814,193 @@ def _drop_broken_blocks(scene: dict) -> None:
             continue
         kept.append(block)
     scene["blocks"] = kept
+
+
+# ---------------------------------------------------------------------------
+# 图表默认值归一化：纵轴、点数、图例与横轴
+# ---------------------------------------------------------------------------
+
+_CHART_COLORS = ("#146c87", "#12a594", "#b8543a", "#e0a04a", "#1e9fc4", "#0b6e68")
+
+
+def _series_values(series: Any) -> List[float]:
+    if not isinstance(series, dict):
+        return []
+    return _numbers(series.get("d"))
+
+
+def _spec_series(spec: Dict[str, Any]) -> List[dict]:
+    out: List[dict] = []
+    if not isinstance(spec, dict):
+        return out
+    for item in spec.get("series") or []:
+        if isinstance(item, dict):
+            out.append(item)
+    for panel in spec.get("panels") or []:
+        if isinstance(panel, dict):
+            for item in panel.get("series") or []:
+                if isinstance(item, dict):
+                    out.append(item)
+    return out
+
+
+def _auto_axis(values: Iterable[Any], *, include_zero: bool = False) -> Tuple[float, float]:
+    nums = [float(v) for v in values if isinstance(v, (int, float)) and math.isfinite(float(v))]
+    if not nums:
+        return 0.0, 1.0
+    lo, hi = min(nums), max(nums)
+    if lo == hi:
+        pad = abs(lo) * 0.10 or 1.0
+        return lo - pad, hi + pad
+    span = hi - lo
+    pad = span * 0.06
+    lo2, hi2 = lo - pad, hi + pad
+    if include_zero:
+        lo2 = min(0.0, lo2)
+        hi2 = max(0.0, hi2)
+    elif lo >= 0 and lo2 < 0:
+        lo2 = 0.0
+    return lo2, hi2
+
+
+def _axis_values(spec: Dict[str, Any], axis: str = "y") -> List[float]:
+    values: List[float] = []
+    for series in _spec_series(spec):
+        if axis == "y2":
+            if series.get("ax") == "y2":
+                values.extend(_series_values(series))
+        elif series.get("ax") != "y2":
+            values.extend(_series_values(series))
+    if axis == "y":
+        band = spec.get("band")
+        if isinstance(band, dict):
+            for key in ("lo", "hi"):
+                if isinstance(band.get(key), (int, float)):
+                    values.append(float(band[key]))
+        for item in spec.get("hlines") or []:
+            if isinstance(item, dict) and isinstance(item.get("v"), (int, float)):
+                values.append(float(item["v"]))
+        for item in spec.get("tags") or []:
+            if isinstance(item, dict) and isinstance(item.get("v"), (int, float)):
+                values.append(float(item["v"]))
+        mark = spec.get("mark")
+        if isinstance(mark, dict) and isinstance(mark.get("v"), (int, float)):
+            values.append(float(mark["v"]))
+    return values
+
+
+def _auto_fmt(max_abs: float) -> str:
+    if max_abs >= 1000:
+        return "k"
+    if max_abs <= 100:
+        return "x"
+    return "0"
+
+
+def _fit_axis(spec: Dict[str, Any], axis: str = "y") -> None:
+    values = _axis_values(spec, axis)
+    if axis == "y":
+        lo = spec.get("yMin")
+        hi = spec.get("yMax")
+        if not isinstance(lo, (int, float)) or not math.isfinite(float(lo)):
+            lo = None
+        if not isinstance(hi, (int, float)) or not math.isfinite(float(hi)):
+            hi = None
+        if values and (lo is None or hi is None):
+            auto_lo, auto_hi = _auto_axis(values)
+            spec["yMin"] = float(lo) if lo is not None else auto_lo
+            spec["yMax"] = float(hi) if hi is not None else auto_hi
+        if float(spec.get("yMax", 1)) <= float(spec.get("yMin", 0)):
+            auto_lo, auto_hi = _auto_axis(values)
+            spec["yMin"], spec["yMax"] = auto_lo, auto_hi
+        if values and not spec.get("yFmt"):
+            spec["yFmt"] = _auto_fmt(max(abs(float(v)) for v in values))
+        if values and not spec.get("fmt"):
+            spec["fmt"] = spec.get("yFmt") or _auto_fmt(max(abs(float(v)) for v in values))
+    else:
+        y2 = spec.get("y2")
+        if not isinstance(y2, dict) and values:
+            y2 = {}
+            spec["y2"] = y2
+        if isinstance(y2, dict) and values:
+            lo = y2.get("min")
+            hi = y2.get("max")
+            if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)) or float(hi) <= float(lo):
+                auto_lo, auto_hi = _auto_axis(values)
+                y2["min"], y2["max"] = auto_lo, auto_hi
+            if not y2.get("fmt"):
+                y2["fmt"] = _auto_fmt(max(abs(float(v)) for v in values))
+
+
+def _legend_html(series: List[dict]) -> str:
+    items = []
+    for i, item in enumerate(series):
+        name = str(item.get("name") or f"序列{i + 1}")
+        color = str(item.get("c") or _CHART_COLORS[i % len(_CHART_COLORS)])
+        items.append(
+            f'<span><i class="ln" style="background:{html.escape(color)}"></i>{html.escape(name)}</span>'
+        )
+    return "".join(items)
+
+
+def _normalize_ticks(spec: Dict[str, Any], n: int) -> None:
+    ticks = spec.get("xTicks")
+    if isinstance(ticks, list) and len(ticks) >= 2:
+        return
+    if n < 2:
+        return
+    spec["xTicks"] = [{"i": i, "t": str(i + 1)} for i in _tick_positions(n)]
+    if not spec.get("xName"):
+        spec["xName"] = "第 %i 点"
+
+
+def _normalize_one_chart(spec: Any, holder: Dict[str, Any]) -> None:
+    if not isinstance(spec, dict):
+        return
+    if spec.get("type") == "stack":
+        panels = [p for p in spec.get("panels") or [] if isinstance(p, dict)]
+        n = max([len(_series_values(s)) for p in panels for s in (p.get("series") or [])] or [0])
+        if n >= 2:
+            spec["n"] = n
+        for panel in panels:
+            _fit_axis(panel, "y")
+            y2_values = _axis_values(panel, "y2")
+            if y2_values:
+                _fit_axis(panel, "y2")
+        _normalize_ticks(spec, int(spec.get("n") or n or 0))
+    else:
+        series_list = _spec_series(spec)
+        n = max([len(_series_values(s)) for s in series_list] or [0])
+        if n >= 2:
+            spec["n"] = n
+        _fit_axis(spec, "y")
+        if _axis_values(spec, "y2") or isinstance(spec.get("y2"), dict):
+            _fit_axis(spec, "y2")
+        _normalize_ticks(spec, int(spec.get("n") or n or 0))
+    series = _spec_series(spec)
+    legend = str(holder.get("legend") or "")
+    span_count = len(re.findall(r"<span\b", legend, flags=re.IGNORECASE))
+    if series and (not legend.strip() or span_count != len(series)):
+        holder["legend"] = _legend_html(series)
+
+
+def normalize_chart_specs(deck: Dict[str, Any]) -> None:
+    """渲染前补齐纵轴/点数/图例/横轴，保证缺省 spec 也能画出曲线。
+
+    这是对缺失字段的确定性兜底，不改变作者给出的显式值；纵轴只补缺，不覆盖。
+    """
+    for part in deck.get("parts") or []:
+        for scene in part.get("scenes") or []:
+            for block in scene.get("blocks") or []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "chart":
+                    _normalize_one_chart(block.get("spec"), block)
+                elif block.get("type") == "pills" and block.get("chartId"):
+                    for option in block.get("options") or []:
+                        if isinstance(option, dict) and isinstance(option.get("spec"), dict):
+                            _normalize_one_chart(option.get("spec"), option)
+
 
 def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any]] = None) -> Tuple[List[dict], int]:
     """Normalize the model output and deterministically backfill a rich interactive deck."""
@@ -918,6 +1109,148 @@ def _chart_point_count(spec: Any) -> int:
 _APPENDIX_REF_RE = re.compile(r"附录\s*\d+")
 _MATH_MARKERS = ("math-display", "math-inline", "math-fallback")
 _QUESTION_PART_RE = re.compile(r"问题\s*[一二三四五六七八九十百0-9]+")
+_TITLE_NUM_RE = re.compile(r"(\d+)\s*(天|日|段|小时|h)\b", re.IGNORECASE)
+_STRONG_CLAIM_RE = re.compile(r"(恒为零|必然结果|必然为|一定为零|可以证明|无需验证|绝对最优|百分之百)")
+_HEDGE_RE = re.compile(r"(待运行|待验证|待核对|前提|推论|假设|若|在.{0,12}口径下|条件成立|需复核)")
+_UNIT_RE = re.compile(r"(元\s*/\s*kWh|元/kWh|kWh|kW|MW|元|%|℃|m/s|小时|h)\s*$")
+
+
+def _scene_text(scene: Dict[str, Any]) -> str:
+    text = " ".join(str(scene.get(k) or "") for k in ("title", "kicker", "h1", "small", "lead"))
+    for block in scene.get("blocks") or []:
+        if not isinstance(block, dict):
+            continue
+        text += " " + " ".join(
+            str(block.get(k) or "") for k in ("html", "title", "label", "sideTitle", "note")
+        )
+        for option in block.get("options") or []:
+            if isinstance(option, dict):
+                text += " " + str(option.get("label") or "") + " " + str(option.get("html") or "")
+    takeaway = scene.get("takeaway")
+    if isinstance(takeaway, dict):
+        text += " " + str(takeaway.get("conclusion") or "")
+    return text
+
+
+def _chart_n(spec: Any) -> int:
+    if not isinstance(spec, dict):
+        return 0
+    try:
+        declared = int(spec.get("n") or 0)
+    except (TypeError, ValueError):
+        declared = 0
+    actual = max([len(_series_values(s)) for s in _spec_series(spec)] or [0])
+    return actual or declared
+
+
+def _slider_span(block: Dict[str, Any]) -> int:
+    try:
+        lo = float(block.get("min", 0))
+        hi = float(block.get("max", 100))
+        step = float(block.get("step", 1) or 1)
+    except (TypeError, ValueError):
+        return 0
+    if step <= 0:
+        return 0
+    return int(round((hi - lo) / step)) + 1
+
+
+def chart_binding_errors(deck: Dict[str, Any]) -> List[str]:
+    """滑杆长度与图表点数不一致时直接报错（日期/时段错绑的机械拦截）。"""
+    errors: List[str] = []
+    for part in deck.get("parts") or []:
+        name = str(part.get("name") or "")
+        charts: Dict[str, dict] = {}
+        for scene in part.get("scenes") or []:
+            for block in scene.get("blocks") or []:
+                if isinstance(block, dict) and block.get("type") == "chart":
+                    charts[str(block.get("id") or "")] = block
+        for scene in part.get("scenes") or []:
+            for block in scene.get("blocks") or []:
+                if not isinstance(block, dict) or block.get("type") != "slider":
+                    continue
+                sid = str(block.get("id") or "")
+                span = _slider_span(block)
+                for cid in block.get("chartIds") or []:
+                    chart = charts.get(str(cid))
+                    if not chart:
+                        continue
+                    n = _chart_n(chart.get("spec"))
+                    if n >= 2 and span >= 2 and span != n:
+                        errors.append(
+                            f"{name}: 滑杆 {sid} 有 {span} 个取值，但图表 {cid} 有 {n} 个点；"
+                            "滑杆长度必须与图表点数一致（不要用「第几天」滑杆拖「144 段」曲线）"
+                        )
+    return errors
+
+
+def _layout_signature(scene: Dict[str, Any]) -> Tuple[str, ...]:
+    return tuple(str(b.get("type") or "") for b in scene.get("blocks") or [] if isinstance(b, dict))
+
+
+def _primary_visual(types: Iterable[str], blocks: List[dict]) -> str:
+    for kind in ("svgclick", "chart", "flow", "matrix"):
+        if kind in types:
+            return kind
+    for block in blocks:
+        html_text = str(block.get("html") or "").lower()
+        if "<svg" in html_text or "canvasbox" in html_text:
+            return "html-svg"
+    return "none"
+
+
+def _has_process_stage(part: Dict[str, Any]) -> bool:
+    for scene in part.get("scenes") or []:
+        for block in scene.get("blocks") or []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "flow":
+                return True
+            if "data-story=" in str(block.get("html") or ""):
+                return True
+    return False
+
+
+def _has_story_stage(part: Dict[str, Any]) -> bool:
+    for scene in part.get("scenes") or []:
+        for block in scene.get("blocks") or []:
+            if isinstance(block, dict) and "data-story=" in str(block.get("html") or ""):
+                return True
+    return False
+
+
+def _has_result_surface(part: Dict[str, Any]) -> bool:
+    for scene in part.get("scenes") or []:
+        for block in scene.get("blocks") or []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") in {"chart", "matrix"}:
+                return True
+            html_text = str(block.get("html") or "")
+            if "<table" in html_text or "待运行" in html_text or "结果" in html_text:
+                return True
+    return False
+
+
+def _chart_series_sources(part: Dict[str, Any]) -> List[str]:
+    sources: List[str] = []
+    for scene in part.get("scenes") or []:
+        for block in scene.get("blocks") or []:
+            if not isinstance(block, dict):
+                continue
+            pools: List[List[dict]] = []
+            if block.get("type") == "chart" and isinstance(block.get("spec"), dict):
+                pools.append(_spec_series(block["spec"]))
+            if block.get("type") == "pills":
+                for option in block.get("options") or []:
+                    if isinstance(option, dict) and isinstance(option.get("spec"), dict):
+                        pools.append(_spec_series(option["spec"]))
+            for pool in pools:
+                for series in pool:
+                    src = str(series.get("source") or "").strip()
+                    if src:
+                        sources.append(src)
+    return sources
 
 
 def _scene_strings(value: Any) -> List[str]:
@@ -955,7 +1288,20 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
     takeaways = 0
     scene_interactions = []
     warnings: List[str] = []
-    for part in parts:
+    layout_signatures: List[str] = []
+    average_only: List[str] = []
+    missing_process: List[str] = []
+    missing_result: List[str] = []
+    story_parts = 0
+    missing_source: List[str] = []
+    title_mismatch: List[str] = []
+    series_length_mismatch: List[str] = []
+    unit_mix_charts: List[str] = []
+    strong_claims: List[str] = []
+    unit_mix: List[str] = []
+    text_heavy: List[str] = []
+    for pi, part in enumerate(parts):
+        part_name = str(part.get("name") or "")
         for scene in part.get("scenes") or []:
             scenes += 1
             takeaway = scene.get("takeaway")
@@ -974,7 +1320,102 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
                 if btype == "chart":
                     chart_points += _chart_point_count(block.get("spec"))
             scene_interactions.append(sum(1 for t in types if t in {"pills", "matrix", "svgclick", "slider", "chart", "steps", "flow"}))
-        warnings.extend(_formula_warnings(str(part.get("name") or ""), part))
+            text = _scene_text(scene)
+            if len(str(scene.get("lead") or "")) > 420 or len(text) > 1800:
+                text_heavy.append(f"{part_name} · {scene.get('title') or scene.get('h1') or '一幕'}")
+            hits = sorted({m.group(0) for m in _STRONG_CLAIM_RE.finditer(text)})
+            if hits and not _HEDGE_RE.search(text):
+                strong_claims.append(f"{part_name}: {'/'.join(hits)}")
+            if "kW" in text and "kWh" in text and not re.search(r"(1/6|÷\s*6|×\s*1/6|Δt|小时|h\b)", text):
+                unit_mix.append(f"{part_name}: 同段出现 kW 与 kWh，未见段长换算说明")
+            if not str(scene.get("source_anchor") or "").strip():
+                missing_source.append(f"{part_name} · {scene.get('title') or scene.get('h1') or '一幕'}")
+            for block in scene.get("blocks") or []:
+                if not isinstance(block, dict) or block.get("type") != "chart":
+                    continue
+                spec = block.get("spec") or {}
+                n = _chart_n(spec)
+                title_text = str(block.get("title") or "")
+                nums = [int(m.group(1)) for m in _TITLE_NUM_RE.finditer(title_text)]
+                if n >= 2 and nums and n not in nums:
+                    title_mismatch.append(f"{part_name}: 图「{title_text}」标 {nums} 但实际 {n} 个点")
+                series = _spec_series(spec)
+                lengths = {len(item.get("d") or []) for item in series if isinstance(item.get("d"), list)}
+                if len(lengths) > 1:
+                    series_length_mismatch.append(
+                        f"{part_name}: 图「{title_text}」各曲线长度不一致 {sorted(lengths)}（日序列与时段谱不能同图）"
+                    )
+                units = set()
+                for item in series:
+                    match = _UNIT_RE.search(str(item.get("name") or ""))
+                    if match:
+                        units.add(re.sub(r"\s+", "", match.group(1)))
+                if len(units) > 1 and not any(item.get("ax") == "y2" for item in series):
+                    unit_mix_charts.append(
+                        f"{part_name}: 图「{title_text}」混用单位 {'/'.join(sorted(units))}（应拆图或用 y2 双轴）"
+                    )
+        warnings.extend(_formula_warnings(part_name, part))
+        if pi > 0 and "问题" in part_name and part.get("scenes"):
+            first_scene = part["scenes"][0]
+            sig = _layout_signature(first_scene)
+            first_types = [str(b.get("type") or "") for b in first_scene.get("blocks") or [] if isinstance(b, dict)]
+            visual = _primary_visual(first_types, first_scene.get("blocks") or [])
+            layout_signatures.append(f"{part_name}:{visual}:" + "→".join(sig))
+            sources = _chart_series_sources(part)
+            mean_like = [s for s in sources if ("slot_mean" in s or "daily_mean" in s)]
+            concrete = [
+                s for s in sources
+                if (":row" in s or s.endswith(":series")
+                    or s.startswith(("sub(", "add(", "mul(", "div(", "scale(", "offset(", "cumsum(", "diff(")))
+            ]
+            if sources and mean_like and not concrete:
+                average_only.append(part_name)
+            if not _has_process_stage(part):
+                missing_process.append(part_name)
+            if _has_story_stage(part):
+                story_parts += 1
+            if not _has_result_surface(part):
+                missing_result.append(part_name)
+
+    # 三个以上问题档首幕的块类型顺序完全相同 → 重复布局。
+    repeated: List[str] = []
+    seen: Dict[str, List[str]] = {}
+    for sig in layout_signatures:
+        prefix, _visual, body = sig.split(":", 2)
+        seen.setdefault(body, []).append(prefix)
+    for body, names in seen.items():
+        if len(names) >= 3:
+            repeated.append("、".join(names) + f" 首幕块序列均为 {body}")
+
+    def add_warning(text: str) -> None:
+        if text not in warnings:
+            warnings.append(text)
+
+    if average_only:
+        add_warning("以下问题档的图表全部使用平均序列，缺少具体日期/时段：" + "、".join(average_only))
+    if repeated:
+        add_warning("以下问题档首幕布局完全重复，需换主视觉或改变讲述结构：" + "；".join(repeated))
+    if missing_process:
+        add_warning("以下问题档缺少连续过程演示（flow 或 explain-story）：" + "、".join(missing_process))
+    if len(layout_signatures) and story_parts == 0:
+        add_warning("整份动画没有 explain-story 连续形变演示；至少选一个机制较复杂的问题做逐拍演示")
+    if missing_result:
+        add_warning("以下问题档没有结果/交付可视化（图表、矩阵或结果表）：" + "、".join(missing_result))
+    if title_mismatch:
+        add_warning("图表标题与实际点数不一致：" + "；".join(title_mismatch[:6]))
+    if unit_mix_charts:
+        add_warning("同一图表混用不同量纲：" + "；".join(unit_mix_charts[:6]))
+    if series_length_mismatch:
+        add_warning("同一图表混用不同长度/维度的序列：" + "；".join(series_length_mismatch[:6]))
+    if strong_claims:
+        add_warning("结论强度偏高且未见前提/待验证标记：" + "；".join(strong_claims[:6]))
+    if unit_mix:
+        add_warning("可能混淆功率与电量口径：" + "；".join(unit_mix[:6]))
+    if text_heavy:
+        add_warning("文字偏多、图形与交互不突出：" + "；".join(text_heavy[:6]))
+    if missing_source:
+        add_warning(f"缺少 source_anchor 的场景 {len(missing_source)} 个（无法回溯数据/模型/参数来源）")
+
     return {
         "parts": len(parts),
         "scenes": scenes,
@@ -987,5 +1428,18 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
         "fact_series": len(facts.get("_series") or {}),
         "fact_stats": len(facts.get("_stats") or {}),
         "fact_notes": list(facts.get("_notes") or []),
+        "layout_signatures": layout_signatures,
+        "average_only_parts": average_only,
+        "repeated_layouts": repeated,
+        "missing_process_parts": missing_process,
+        "story_parts": story_parts,
+        "missing_result_parts": missing_result,
+        "missing_source_scenes": missing_source,
+        "chart_title_mismatch": title_mismatch,
+        "series_length_mismatch": series_length_mismatch,
+        "unit_mix_charts": unit_mix_charts,
+        "strong_claims": strong_claims,
+        "unit_mix": unit_mix,
+        "text_heavy": text_heavy,
         "warnings": warnings,
     }

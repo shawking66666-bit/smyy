@@ -12,7 +12,7 @@
     C3 图有编号、图题、文件存在，并在图前被正文引用；编号连续
     C4 表有编号、表题、管道表非空，并在表前被正文引用；编号连续
     C5 公式有编号且编号唯一
-    C6 参考文献条目 ≥3，编号连续，无占位文本
+    C6 参考文献条目 ≥3，编号连续，无占位文本；references_mode=user_fill 时保留待补框架记 WARN
     C7 无 case_id/TODO/【待填】/占位/会话路径等过程元信息
     C8 每个章至少 2 个有效段落（不含标题/图表题注）
     C9 DOCX 存在且非空（若提供 --docx）
@@ -241,8 +241,32 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
             break
         if in_refs and REF_RE.match(line):
             ref_lines.append(line.strip())
+    # 参考文献口径：user_fill = 平台不自动检索知网，保留章与关键词，等用户自填。
+    ref_mode = ""
+    ref_keywords: List[str] = []
+    for src in (supporting, spec):
+        if not (src and src.is_file()):
+            continue
+        try:
+            data = json.loads(src.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if not ref_mode:
+            ref_mode = str(data.get("references_mode") or "").strip().lower()
+        kws = data.get("reference_keywords")
+        if not ref_keywords and isinstance(kws, list):
+            ref_keywords = [str(k).strip() for k in kws if str(k).strip()]
+    has_pending = "【待用户补充参考文献】" in text
+    if ref_mode == "user_fill" and not has_pending:
+        results.append(_item("C6-参考文献", "WARN",
+                             "references_mode=user_fill 但缺少【待用户补充参考文献】标记", severity="P1"))
     if len(ref_lines) < 3:
-        results.append(_item("C6-参考文献", "FAIL", f"参考文献条目 {len(ref_lines)} < 3"))
+        if ref_mode == "user_fill" or has_pending:
+            hint = "已给检索关键词" if ref_keywords else "未给检索关键词"
+            results.append(_item("C6-参考文献", "WARN",
+                                 f"references_mode=user_fill，参考文献待用户补充（{hint}）；不阻断交付", severity="P1"))
+        else:
+            results.append(_item("C6-参考文献", "FAIL", f"参考文献条目 {len(ref_lines)} < 3"))
     else:
         nums = [int(REF_RE.match(x).group(1)) for x in ref_lines]
         if nums != list(range(1, len(nums) + 1)):

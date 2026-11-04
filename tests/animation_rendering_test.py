@@ -7,33 +7,121 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1] / "agent/数学建模解答助手/skills/mm-2-Web动画实现规范/scripts"
 sys.path.insert(0, str(SCRIPTS))
 from render_animation import _render_htmls
-from deck_enricher import enrich_parts
+from deck_enricher import enrich_parts, normalize_chart_specs
 from deck_render import TutorialGenerationError, _validate_reference_structure
+
+EXPLANATION = (
+    "每个关键词按单元口径判断所属类别，先核对点击与注册的分母，再读取实际消耗和转化率，"
+    "不把单日变化当全年规律。分类结果进入后续选词模型，但不能代替预算约束下的求解。"
+)
+
+
+def _take(syllabus, conclusion):
+    return {"syllabus": syllabus, "conclusion": conclusion}
+
+
+def _svg():
+    return (
+        "<svg viewBox='0 0 400 200'><path id='e1' d='M80 100H220' stroke='#12a594' stroke-width='3'/>"
+        "<g class='nd' data-k='a'><rect x='20' y='60' width='80' height='80'/><text x='60' y='105'>输入</text></g>"
+        "<g class='nd' data-k='b'><rect x='220' y='60' width='120' height='80'/><text x='280' y='105'>模型</text></g></svg>"
+    )
+
+
+def _chart(cid, n=3, drag=None):
+    spec = {"n": n, "yMin": 0, "yMax": 10, "series": [{"name": "单元成本", "c": "#146c87", "d": [4, 2, 8]}]}
+    if drag:
+        spec["drag"] = drag
+    return {"type": "chart", "id": cid, "title": "本问单元成本", "spec": spec}
+
+
+def _slider(sid, cid, n=3):
+    return {"type": "slider", "id": sid, "min": 1, "max": n, "chartIds": [cid], "cursorOffset": -1}
+
+
+def _view_pills(cid):
+    return {
+        "type": "pills", "chartId": cid,
+        "options": [
+            {"label": "联合", "html": "<p>看全部曲线。</p>", "spec": {"n": 3, "yMin": 0, "yMax": 10, "series": [{"name": "单元成本", "c": "#146c87", "d": [4, 2, 8]}]}},
+            {"label": "单列", "html": "<p>只看一条曲线。</p>", "spec": {"n": 3, "yMin": 0, "yMax": 10, "series": [{"name": "单元成本", "c": "#146c87", "d": [4, 2, 8]}]}},
+        ],
+    }
 
 
 def authored_parts():
-    explanation = "每个关键词按单元口径判断所属类别，先核对点击与注册的分母，再读取实际消耗和转化率，不把单日变化当全年规律。分类结果进入后续选词模型，但不能代替预算约束下的求解。"
-    scene = {
-        "title": "分类规则与变量边界", "h1": "词按规则分流而非按消费排序", "lead": explanation,
-        "kicker": "分类机制", "small": "先识别有效观测，再按本问题面的分类定义比较，最后把结果交给后续模型",
+    g0 = {
+        "title": "对象关系", "h1": "对象与约束", "lead": EXPLANATION, "kicker": "全局",
+        "source_anchor": "题面第 1 节",
         "blocks": [
-            {"type": "flow", "title": "分类路径", "nodes": [{"key":"input","label":"关键词"},{"key":"rule","label":"分类规则"}], "edges":[["input","rule"]]},
-            {"type": "steps", "title":"口径核对", "items":[{"t":"数据","html":explanation},{"t":"规则","html":explanation}]},
-            {"type":"html","html":"<div class='card'><p>"+explanation+"</p><p>"+explanation+"</p></div>"},
-            {"type":"html","html":"<div class='note'>同一关键词的类别可能随观察窗口改变，因此模型应保留所属单元、窗口和规则版本。未观察到点击不代表未来永远无效；此处只讲分类路径，实际阈值必须取自已核准分析。交付应列关键词所属类别、触发规则、原始指标及异常标记，供后续预算模型使用，不能把类别当成最终投放结论。</div>"},
+            {"type": "svgclick", "svg": _svg(), "sideTitle": "节点", "nodes": [
+                {"key": "a", "title": "输入", "p": EXPLANATION, "q": EXPLANATION, "src": "题面", "links": ["e1"]},
+                {"key": "b", "title": "模型", "p": EXPLANATION, "q": EXPLANATION, "src": "题面", "links": ["e1"]},
+            ]},
+            {"type": "counter", "items": [{"k": "样本", "v": 3, "unit": "条"}]},
+            {"type": "html", "html": "<div class='card'><p>" + EXPLANATION + "</p></div>"},
+            {"type": "html", "html": "<div class='note'>" + EXPLANATION + "</div>"},
         ],
+        "takeaway": _take("题面第 1 节", "对象关系决定后续变量边界。"),
     }
-    facts = {"_series":{"attachment/observations:series":[2,4,3,7]}}
-    base, _ = enrich_parts([], "问题一 分类", facts)
-    base[1]["scenes"] = [scene]
-    return base, facts
+    g1 = {
+        "title": "附件与任务", "h1": "附件各归其位", "lead": EXPLANATION, "kicker": "数据",
+        "source_anchor": "附件清单",
+        "blocks": [
+            {"type": "matrix", "title": "附件矩阵", "cols": ["问题一"], "rows": [{"label": "附件A", "cells": ["主数据"]}], "noteFor": ["问题一只用附件A。"]},
+            {"type": "pills", "options": [{"label": "输入", "html": "<p>" + EXPLANATION + "</p>"}, {"label": "输出", "html": "<p>" + EXPLANATION + "</p>"}]},
+            {"type": "html", "html": "<div class='card'><p>" + EXPLANATION + "</p></div>"},
+            {"type": "html", "html": "<div class='note'>" + EXPLANATION + "</div>"},
+        ],
+        "takeaway": _take("附件清单", "附件与问题列一一对应。"),
+    }
+    g2 = {
+        "title": "共同底座", "h1": "统一口径", "lead": EXPLANATION, "kicker": "口径",
+        "source_anchor": "附件A 与题面参数",
+        "blocks": [
+            {"type": "html", "html": "<div class='card'><p>" + EXPLANATION + "</p></div>"},
+            _slider("globalCursor", "globalChart"),
+            _view_pills("globalChart"),
+            _chart("globalChart", drag="globalCursor"),
+        ],
+        "takeaway": _take("题面参数", "所有问题共用同一时间粒度。"),
+    }
+    q1s1 = {
+        "title": "分类规则与变量边界", "h1": "词按规则分流而非按消费排序", "lead": EXPLANATION,
+        "kicker": "分类机制", "small": "先识别有效观测，再按本问题面的分类定义比较，最后把结果交给后续模型",
+        "source_anchor": "已审核分析 · 问题一路线",
+        "blocks": [
+            {"type": "flow", "title": "分类路径", "nodes": [{"key": "input", "label": "关键词"}, {"key": "rule", "label": "分类规则"}, {"key": "out", "label": "分类结果"}], "edges": [["input", "rule"], ["rule", "out"]]},
+            {"type": "steps", "title": "口径核对", "items": [{"t": "数据", "html": EXPLANATION}, {"t": "规则", "html": EXPLANATION}]},
+            {"type": "html", "html": "<div class='card'><p>" + EXPLANATION + "</p><p>" + EXPLANATION + "</p></div>"},
+            {"type": "html", "html": "<div class='note'>" + EXPLANATION + "</div>"},
+        ],
+        "takeaway": _take("问题一分类定义", "分类路径与预算求解是两件事。"),
+    }
+    q1s2 = {
+        "title": "单元成本", "h1": "成本按单元口径计算", "lead": EXPLANATION, "kicker": "数据",
+        "source_anchor": "已审核分析 · 问题一数据表",
+        "blocks": [
+            _chart("authored_cost", drag="authored_threshold"),
+            _slider("authored_threshold", "authored_cost"),
+            _view_pills("authored_cost"),
+            {"type": "html", "html": "<div class='note'>" + EXPLANATION + "</div>"},
+        ],
+        "takeaway": _take("问题一交付", "成本口径要带单位和分母。"),
+    }
+    parts = [
+        {"name": "全局问题分析", "scenes": [g0, g1, g2]},
+        {"name": "问题一分析", "scenes": [q1s1, q1s2]},
+    ]
+    facts = {"_series": {"attachment/observations:series": [2, 4, 3, 7]}}
+    return parts, facts
 
 
 class AnimationRenderingTest(unittest.TestCase):
     def test_preserves_authored_chart_and_slider(self):
         parts, facts = authored_parts()
-        chart = {"type":"chart","id":"authored_cost","title":"本问单元成本","spec":{"n":3,"series":[{"name":"单元成本","d":[4,2,8]}]}}
-        slider = {"type":"slider","id":"authored_threshold","min":0,"max":100,"value":25}
+        chart = {"type": "chart", "id": "extra_cost", "title": "补充成本", "spec": {"n": 3, "yMin": 0, "yMax": 10, "series": [{"name": "成本", "c": "#146c87", "d": [1, 2, 3]}]}}
+        slider = {"type": "slider", "id": "extra_threshold", "min": 0, "max": 100, "value": 25}
         parts[1]["scenes"][0]["blocks"].extend([chart, slider])
         original = copy.deepcopy(parts)
         enriched, _ = enrich_parts(parts, "问题一 分类", facts)
@@ -41,12 +129,12 @@ class AnimationRenderingTest(unittest.TestCase):
         self.assertIn(chart, blocks)
         self.assertIn(slider, blocks)
         self.assertEqual(parts, original)
-        self.assertEqual([b["id"] for b in blocks if b["type"] == "chart"], ["authored_cost"])
+        self.assertEqual([b["id"] for b in blocks if b["type"] == "chart"], ["extra_cost"])
 
     def test_flow_question_passes_without_generic_chart(self):
         parts, facts = authored_parts()
         enriched, _ = enrich_parts(parts, "问题一 分类", facts)
-        self.assertFalse(any(b["type"] in {"chart","slider","pills"} for b in enriched[1]["scenes"][0]["blocks"]))
+        self.assertFalse(any(b["type"] in {"chart", "slider", "pills"} for b in enriched[1]["scenes"][0]["blocks"]))
         _validate_reference_structure(enriched)
 
     def test_missing_analysis_is_not_filled_with_generic_chart(self):
@@ -62,16 +150,37 @@ class AnimationRenderingTest(unittest.TestCase):
         enriched, _ = enrich_parts(parts, "微网 光伏 储能 问题一", facts)
         self.assertEqual(enriched[1]["scenes"][0], expected)
 
+    def test_missing_axis_is_filled_deterministically(self):
+        parts, facts = authored_parts()
+        parts[1]["scenes"][1]["blocks"][0]["spec"].pop("yMin", None)
+        parts[1]["scenes"][1]["blocks"][0]["spec"].pop("yMax", None)
+        deck = {"parts": parts}
+        normalize_chart_specs(deck)
+        spec = parts[1]["scenes"][1]["blocks"][0]["spec"]
+        self.assertLess(spec["yMin"], spec["yMax"])
+
+    def test_slider_length_mismatch_is_rejected(self):
+        parts, facts = authored_parts()
+        parts[1]["scenes"][1]["blocks"][1]["max"] = 99
+        with self.assertRaises(TutorialGenerationError):
+            _validate_reference_structure(parts)
+
+    def test_missing_source_anchor_is_rejected(self):
+        parts, facts = authored_parts()
+        parts[1]["scenes"][0].pop("source_anchor", None)
+        with self.assertRaises(TutorialGenerationError):
+            _validate_reference_structure(parts)
+
     def test_platform_render_inlines_motion_without_external_requests(self):
         parts, facts = authored_parts()
         parts, _ = enrich_parts(parts, "问题一 分类", facts)
-        pages = _render_htmls({"title":"分类讲解","parts":parts})
+        pages = _render_htmls({"title": "分类讲解", "parts": parts})
         self.assertEqual(len(pages), 2)
         for item in pages:
-            self.assertIn('data-smyy-motion', item["html"])
-            self.assertIn('function buildStory', item["html"])
+            self.assertIn("data-smyy-motion", item["html"])
+            self.assertIn("function buildStory", item["html"])
             self.assertNotIn('src="http', item["html"])
-            self.assertNotIn('__STEPS_JSON__', item["html"])
+            self.assertNotIn("__STEPS_JSON__", item["html"])
 
 
 if __name__ == "__main__":

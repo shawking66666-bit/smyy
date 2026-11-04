@@ -7,7 +7,9 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 渲染是**确定性**的：同一份 `scene_map.json` + 同一份 `facts.json` 永远得到同一份 HTML。模型只负责场景内容，渲染由脚本完成——不要在提示词里手写 HTML 顶替这一步。
 
-2026-11-03 原型对齐调整：页面结构与视觉语言对齐 `template/原型`——全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块且必须有主视觉；每幕用 `takeaway` 渲染「赛题对应与结论小结」。`templates/teaching_motion.css` 的配色恢复原型青绿/金色令牌，`explain-story` 降级为可选补充。包装层将 `templates/teaching_motion.css` 和 `templates/teaching_motion.js` 内联进每份 HTML，原始 teaching_template.html 不改，无 CDN/联网依赖。过程舞台字段和差异化讲解要求见映射 Skill 的 `references/差异化讲解与过程舞台.md`；版面配方见映射 Skill 的 `references/原型对齐规范.md`。
+2026-11-03 原型对齐调整：页面结构与视觉语言对齐 `template/原型`——全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块且必须有主视觉；每幕用 `takeaway` 渲染「赛题对应与结论小结」。`templates/teaching_motion.css` 的配色恢复原型青绿/金色令牌，`explain-story` 降级为可选补充。包装层将 `templates/teaching_motion.css` 和 `templates/teaching_motion.js` 内联进每份 HTML；`teaching_template.html` 保留上游结构，仅保留本地修复（`takeaway`/`lead` 分段/顶栏控件），无 CDN/联网依赖。过程舞台字段和差异化讲解要求见映射 Skill 的 `references/差异化讲解与过程舞台.md`；版面配方见映射 Skill 的 `references/原型对齐规范.md`。
+
+2026-11-04 数据口径与可用性修复（确定性层）：`render_animation.py` 在解析 facts 之后调用 `normalize_chart_specs`——**缺省纵轴自动按数据范围补齐**、`n` 对齐序列长度、图例按曲线条数重建、缺省横轴刻度补齐；滑杆长度与图表点数不一致直接拦为结构错误；问题档缺 `flow`/`explain-story` 过程演示、三个以上问题档首幕块序列完全相同也拦为结构错误。`teaching_motion.js` 增加滑杆联动读数（`slider.readouts`）、跨页导航文件名装饰修正（下载/另存为后仍能跳转）、场景 `source_anchor` 与图表 `source` 的来源小字；`teaching_motion.css` 增加手机端防溢出规则。质量报告新增重复布局、平均序列、量纲混用、强结论、文字过长、缺来源等字段；`check_animation.py` 新增 F8 纵轴 / F9 滑杆绑定 / F10 图例一致 / F11 布局与过程 / F12 证据与口径。
 
 ## 一、脚本清单（均在 `MM2_SCRIPTS` 下，探测方法见 `mm-0-路径与会话隔离` 第四节）
 
@@ -44,7 +46,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 | 文件 | 内容 |
 |---|---|
 | `NN_<档名>.html` | 分档 HTML，每档一份，顶栏可切换；`01_` 必须是全局档 |
-| `quality_report.json` | 分档/幕/块/图表点数与内容完整性 `warnings` |
+| `quality_report.json` | 分档/幕/块/图表点数与内容完整性 `warnings`；另含 `layout_signatures`、`average_only_parts`、`repeated_layouts`、`missing_process_parts`、`story_parts`、`missing_result_parts`、`missing_source_scenes`、`chart_title_mismatch`、`series_length_mismatch`、`unit_mix_charts`、`strong_claims`、`text_heavy` |
 | `_generation_manifest.json` | 输入哈希（题面 PDF、scene_map）+ 附件清单 + 输出清单 |
 
 ## 三、退出码与修错
@@ -60,7 +62,11 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 - 全局幕数不是 3；问题档幕数不在 2–3 之间；
 - 某一幕 `blocks` 少于 4 个、缺主视觉或小切换；
 - 某一幕没有 `takeaway.syllabus` / `takeaway.conclusion`；
+- 某一幕没有 `source_anchor`（题面页 / facts 键 / 已审核分析章节）；
 - `chart` 没有可用数据系列（`spec` 为空或点数 < 2）、`slider` 没有 `id`、`svgclick` 少于两个节点；
+- **滑杆长度与所绑定图表的点数不一致**（`max-min+1 ≠ n`），或一个滑杆混绑不同维度的图；
+- **问题档缺少连续过程演示**（`flow` ≥2 节点或 `html` 里带 `data-story=`）；
+- **三个以上问题档首幕块类型序列完全相同**；
 - 出现禁用开场词（题目原文 / 题面原文 / 赛题原文 / 原题全文 / 封面 / 内容概览）。
 
 闸门报错时**改 scene_map，不要改闸门、不要改模板、不要手写 HTML**。注意：结构类的缺失（少幕、少块、档名不对）会被 `deck_enricher` 自动补齐，能落到闸门上的基本是**内容问题**，必须回场景映射修。
@@ -76,7 +82,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 ## 五、与上游项目的同步规则
 
-本目录 modules 与 teaching_template.html 来源于上游项目（实训书动画生成）。teaching_template.html 仍保留原件；本地平台修复包括：deck_enricher 的作者图表保留/停止小问凑图与每问最多 3 幕、deck_render 的小问交互类型约束放开与原型结构闸门（每问 2–3 幕、每幕 ≥4 块、主视觉、`takeaway`）、teaching_template.html 的 `takeaway` 收尾卡与 `lead` 分段、teaching_motion.css 的原型青绿/金色视觉令牌与无顶栏按钮。同步上游时必须保留并回归这些本地修复，不能整包覆盖后重新引入重复图表或蓝紫配色。`scripts/*.py` 和 teaching_motion.css/js 是平台维护源。
+本目录 modules 与 teaching_template.html 来源于上游项目（实训书动画生成）。teaching_template.html 仍保留上游结构；本地平台修复包括：deck_enricher 的作者图表保留/停止小问凑图与每问最多 3 幕、deck_render 的小问交互类型约束放开与原型结构闸门（每问 2–3 幕、每幕 ≥4 块、主视觉、`takeaway`、`source_anchor`）、teaching_template.html 的 `takeaway` 收尾卡、`lead` 分段与顶栏工具/分档导航、teaching_motion.css 的原型青绿/金色视觉令牌与手机防溢出规则。同步上游时必须保留并回归这些本地修复，不能整包覆盖后重新引入重复图表或蓝紫配色。`scripts/*.py` 和 teaching_motion.css/js 是平台维护源。
 
 同步上游新版时：
 

@@ -437,6 +437,33 @@ def _clean_block(b, idx: int) -> Optional[dict]:
                 out["labelW"] = int(b["labelW"])
             except (TypeError, ValueError):
                 out["labelW"] = 130
+        readouts = b.get("readouts")
+        if isinstance(readouts, list):
+            clean_readouts = []
+            for item in readouts[:6]:
+                if not isinstance(item, dict):
+                    continue
+                ro = {"label": str(item.get("label") or "")}
+                for key in ("series", "op", "unit", "fmt"):
+                    if item.get(key) is not None:
+                        ro[key] = str(item.get(key) or "")
+                for key in ("a", "b"):
+                    if isinstance(item.get(key), (int, float)):
+                        ro[key] = float(item[key])
+                    elif item.get(key) is not None:
+                        ro[key] = str(item.get(key) or "")
+                for key in ("scale", "offset"):
+                    if isinstance(item.get(key), (int, float)):
+                        ro[key] = float(item[key])
+                if item.get("digits") is not None:
+                    try:
+                        ro["digits"] = int(item["digits"])
+                    except (TypeError, ValueError):
+                        pass
+                if ro.get("label") and (ro.get("series") or ro.get("a") or ro.get("op")):
+                    clean_readouts.append(ro)
+            if clean_readouts:
+                out["readouts"] = clean_readouts
     elif btype == "steps":
         items = b.get("items")
         if not isinstance(items, list) or len(items) < 2:
@@ -500,6 +527,7 @@ def _clean_block(b, idx: int) -> Optional[dict]:
         out["title"] = str(b.get("title") or "")
         out["em"] = str(b.get("em") or "")
         out["legend"] = str(b.get("legend") or "")
+        out["source"] = str(b.get("source") or "")
         out["spec"] = spec
     return out
 
@@ -539,6 +567,9 @@ def _clean_scene(sc, idx: int) -> Optional[dict]:
         "lead": lead,
         "blocks": blocks,
     }
+    source_anchor = str(sc.get("source_anchor") or "").strip()
+    if source_anchor:
+        out["source_anchor"] = source_anchor
     if takeaway:
         out["takeaway"] = takeaway
     return out
@@ -581,6 +612,11 @@ def _validate_reference_structure(parts: List[dict], strict_layout: bool = True)
         errors.append("The first part must be the global analysis")
     if len(parts) < 2:
         errors.append("A global part and at least one question part are required")
+
+    from deck_enricher import _has_process_stage, _layout_signature, chart_binding_errors
+
+    errors.extend(chart_binding_errors({"parts": parts}))
+    layout_bodies: Dict[str, List[str]] = {}
 
     def chart_points(spec: Any) -> int:
         if not isinstance(spec, dict):
@@ -629,6 +665,8 @@ def _validate_reference_structure(parts: List[dict], strict_layout: bool = True)
                     errors.append(f"{label}: no main visual (svgclick/chart/flow/matrix or inline SVG)")
                 if not _has_takeaway(scene):
                     errors.append(f"{label}: missing takeaway.syllabus/conclusion")
+                if not str(scene.get("source_anchor") or "").strip():
+                    errors.append(f"{label}: missing source_anchor (题面页 / facts 键 / 已审核分析章节)")
             if len(json.dumps(scene, ensure_ascii=False)) < 900:
                 errors.append(f"{label}: content payload is too sparse")
 
@@ -702,6 +740,20 @@ def _validate_reference_structure(parts: List[dict], strict_layout: bool = True)
             )
             if any(term in visible_text for term in _FORBIDDEN_INTRO_PHRASES):
                 errors.append(f"{label}: contains a forbidden cover/overview phrase")
+
+        if pi > 0 and strict_layout:
+            if not _has_process_stage(part):
+                errors.append(f"{name}: missing process visualization (flow or explain-story)")
+            first_scene = scenes[0] if scenes else {}
+            signature = "→".join(_layout_signature(first_scene))
+            layout_bodies.setdefault(signature, []).append(name)
+
+    for signature, names in layout_bodies.items():
+        if len(names) >= 3:
+            errors.append(
+                "question parts repeat the same first-scene layout ("
+                + "、".join(names) + f"): {signature}; change the primary visual or story structure"
+            )
 
     if errors:
         raise TutorialGenerationError(
@@ -1059,6 +1111,12 @@ def generate_teaching_html(
             resolve_chart_data(facts, deck)
         except Exception as exc:  # noqa: BLE001
             log(f"Failed to resolve chart fact references: {exc}", "WARN")
+
+    try:
+        from deck_enricher import normalize_chart_specs
+        normalize_chart_specs(deck)
+    except Exception as exc:  # noqa: BLE001
+        log(f"Failed to normalize chart specs: {exc}", "WARN")
 
     _validate_reference_structure(parts)
     quality = deck_quality_report(deck, facts)

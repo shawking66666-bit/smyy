@@ -26,7 +26,7 @@ import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
 import { isSessionBusyError } from '@/api/sessionBusy'
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import type { AguiEvent, AguiInterrupt, AguiMessage } from '@/types/agui'
-import { fetchAguiEventWatermark, followAguiEvents, recoverAguiEvents } from '@/api/aguiEvents'
+import { recoverAguiEvents } from '@/api/aguiEvents'
 import { registerInterrupts, removePendingInterrupt } from '@/api/formInterrupt'
 import {
   humanizeFailure,
@@ -1447,7 +1447,7 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
       if (!events.length) return
       if (!begun) {
         liveMount(box)
-        liveBeginOn(box)
+        if (!liveBlocks(box).length) liveBeginOn(box)
         begun = true
       }
       for (const event of events) liveFeed(event, box)
@@ -1468,7 +1468,7 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
         for (const message of recent) {
           const text = message.content.filter(block => block.type === 'text').map(block => block.text || '').join('')
           if (!text) continue
-          if (!begun) { liveMount(box); liveBeginOn(box); begun = true }
+          if (!begun) { liveMount(box); if (!liveBlocks(box).length) liveBeginOn(box); begun = true }
           liveSyncText(box, message.id, text)
         }
       }
@@ -2054,6 +2054,7 @@ async function followSession(opts: {
   since: number
   isStopped: () => boolean
   onEvent: (ev: import('@/types/agui').AguiEvent) => void
+  onText?: (id: string, text: string) => void
   /** 跟随上限；默认 40 分钟，流中断时用较短上限 */
   maxWaitMs?: number
 }): Promise<FollowReport> {
@@ -2062,17 +2063,20 @@ async function followSession(opts: {
   let outcome: AnalysisOutcome | null = null
   let followerStopped = false
   let eventFollower: Promise<void> | null = null
-  try {
-    const watermark = await fetchAguiEventWatermark(opts.threadId)
-    if (watermark.latest === true) {
-      eventFollower = followAguiEvents(
-        opts.threadId,
-        watermark.nextAfterSequence ?? 0,
-        opts.onEvent,
-        () => followerStopped || opts.isStopped(),
-      )
-    }
-  } catch { /* 老版本后端或断网时仍走产物轮询 */ }
+  eventFollower = recoverAguiEvents(opts.threadId, {
+    isStopped: () => followerStopped || opts.isStopped(),
+    onEvents: events => events.forEach(opts.onEvent),
+    async onSync() {
+      if (!opts.onText) return
+      const transcript = await fetchSessionTranscript(AGENT_ID, opts.threadId)
+      if (followerStopped || opts.isStopped() || transcript.stale) return
+      for (const message of transcript.messages) {
+        if (message.role !== 'assistant') continue
+        const text = message.content.filter(block => block.type === 'text').map(block => block.text || '').join('')
+        if (text) opts.onText(message.id, text)
+      }
+    },
+  })
 
   const stop = async (reason: FollowStopReason): Promise<FollowReport> => {
     followerStopped = true

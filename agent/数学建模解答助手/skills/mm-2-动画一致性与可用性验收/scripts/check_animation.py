@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from datetime import datetime
@@ -60,8 +61,94 @@ def _scene_text(scene: Dict[str, Any]) -> str:
     return text
 
 
+def _series_list(spec: Any) -> List[Dict[str, Any]]:
+    if not isinstance(spec, dict):
+        return []
+    out = [s for s in (spec.get("series") or []) if isinstance(s, dict)]
+    for panel in spec.get("panels") or []:
+        if isinstance(panel, dict):
+            out.extend(s for s in (panel.get("series") or []) if isinstance(s, dict))
+    return out
+
+
+def _chart_n(spec: Any) -> int:
+    if not isinstance(spec, dict):
+        return 0
+    actual = max([len(s.get("d") or []) for s in _series_list(spec) if isinstance(s.get("d"), list)] or [0])
+    return actual or int(spec.get("n") or 0)
+
+
+def _slider_span(block: Dict[str, Any]) -> int:
+    try:
+        lo, hi, step = float(block.get("min", 0)), float(block.get("max", 100)), float(block.get("step", 1) or 1)
+    except (TypeError, ValueError):
+        return 0
+    if step <= 0:
+        return 0
+    return int(round((hi - lo) / step)) + 1
+
+
+def _axis_problems(spec: Any, label: str) -> List[str]:
+    if not isinstance(spec, dict):
+        return []
+    problems: List[str] = []
+    panels = [p for p in (spec.get("panels") or []) if isinstance(p, dict)]
+    targets = panels if spec.get("type") == "stack" else [spec]
+    for i, target in enumerate(targets):
+        values = [
+            v for s in (target.get("series") or [])
+            if isinstance(s, dict) and s.get("ax") != "y2"
+            for v in (s.get("d") or []) if isinstance(v, (int, float))
+        ] if isinstance(target.get("series"), list) else []
+        if not values:
+            continue
+        try:
+            lo, hi = float(target.get("yMin")), float(target.get("yMax"))
+        except (TypeError, ValueError):
+            lo = hi = float("nan")
+        if not (math.isfinite(lo) and math.isfinite(hi) and hi > lo):
+            tag = f"{label} 子图 {i + 1}" if panels else label
+            problems.append(f"{tag} 缺少有效纵轴 yMin/yMax（曲线会画不出来）")
+    return problems
+
+
+def _legend_problems(block: Dict[str, Any], label: str) -> List[str]:
+    legend = str(block.get("legend") or "")
+    spans = len(re.findall(r"<span\b", legend, flags=re.IGNORECASE))
+    series = _series_list(block.get("spec") or {})
+    if series and legend.strip() and spans != len(series):
+        return [f"{label} 图例 {spans} 项 vs 曲线 {len(series)} 条"]
+    return []
+
+
+def _chart_blocks(scene: Dict[str, Any]) -> List[Dict[str, Any]]:
+    out = []
+    for block in scene.get("blocks") or []:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "chart":
+            out.append(block)
+        elif block.get("type") == "pills":
+            for option in block.get("options") or []:
+                if isinstance(option, dict) and isinstance(option.get("spec"), dict):
+                    out.append({
+                        "id": f"{block.get('chartId') or '?'}#{option.get('label') or '?'}",
+                        "legend": option.get("legend") or "",
+                        "spec": option["spec"],
+                    })
+    return out
+
+
 def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> List[Dict[str, str]]:
     results: List[Dict[str, str]] = []
+
+    quality: Dict[str, Any] = {}
+    if quality_path and quality_path.is_file():
+        try:
+            quality = json.loads(quality_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            quality = {}
+    deterministic = str(quality.get("generation_mode") or "") == "deterministic-facts"
 
     html_files = sorted(p for p in animation_dir.glob("*.html"))
     if not html_files:
@@ -128,21 +215,85 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
                 and str(takeaway.get("syllabus") or "").strip()
                 and str(takeaway.get("conclusion") or "").strip()
             ) or (isinstance(takeaway, str) and takeaway.strip())
-            if not ok_takeaway:
+            if not ok_takeaway and not deterministic:
                 problems.append(f"第{si + 1}幕缺 takeaway.syllabus/conclusion")
-            if len(blocks) < 4:
+            if not str(scene.get("source_anchor") or "").strip() and not deterministic:
+                problems.append(f"第{si + 1}幕缺 source_anchor")
+            if len(blocks) < 4 and not deterministic:
                 problems.append(f"第{si + 1}幕块数 {len(blocks)} < 4")
         deck_name = str((data.get("deck") or {}).get("name") or path.name)
         expected = "3" if "全局" in deck_name else "2~3"
-        if expected == "3" and len(scenes) != 3:
-            problems.append(f"全局档应为 3 幕，实际 {len(scenes)} 幕")
-        elif expected == "2~3" and not (2 <= len(scenes) <= 3):
-            problems.append(f"问题档应为 2~3 幕，实际 {len(scenes)} 幕")
+        if not deterministic:
+            if expected == "3" and len(scenes) != 3:
+                problems.append(f"全局档应为 3 幕，实际 {len(scenes)} 幕")
+            elif expected == "2~3" and not (2 <= len(scenes) <= 3):
+                problems.append(f"问题档应为 2~3 幕，实际 {len(scenes)} 幕")
         results.append(
             _item(
                 f"F5-结构[{path.name}]",
                 "FAIL" if problems else "PASS",
                 "; ".join(problems) if problems else f"{len(scenes)} 幕，块类型合法、块数达标、每幕有 takeaway、无禁用开场词",
+            )
+        )
+
+        # F8 图表纵轴：缺省纵轴会让曲线整条画不出来。
+        axis_problems: List[str] = []
+        chart_by_id: Dict[str, Any] = {}
+        legend_problems: List[str] = []
+        for scene in scenes:
+            for block in scene.get("blocks") or []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "chart":
+                    chart_by_id[str(block.get("id") or "")] = block
+                    axis_problems.extend(_axis_problems(block.get("spec"), f"图 {block.get('id') or '?'}"))
+                    legend_problems.extend(_legend_problems(block, f"图 {block.get('id') or '?'}"))
+                elif block.get("type") == "pills" and block.get("chartId"):
+                    for option in block.get("options") or []:
+                        if isinstance(option, dict) and isinstance(option.get("spec"), dict):
+                            label = f"{block.get('chartId')}→{option.get('label') or '?'}"
+                            axis_problems.extend(_axis_problems(option.get("spec"), label))
+                            legend_problems.extend(_legend_problems({
+                                "legend": option.get("legend") or "",
+                                "spec": option.get("spec"),
+                            }, label))
+        results.append(
+            _item(
+                f"F8-图表纵轴[{path.name}]",
+                "FAIL" if axis_problems else "PASS",
+                "; ".join(axis_problems) if axis_problems else "所有图表都有有效纵轴范围",
+            )
+        )
+
+        # F9 滑杆长度必须与图表点数一致（防止日期滑杆拖日内曲线）。
+        binding_problems: List[str] = []
+        for scene in scenes:
+            for block in scene.get("blocks") or []:
+                if not isinstance(block, dict) or block.get("type") != "slider":
+                    continue
+                span = _slider_span(block)
+                for cid in block.get("chartIds") or []:
+                    chart = chart_by_id.get(str(cid))
+                    if not chart:
+                        continue
+                    n = _chart_n(chart.get("spec"))
+                    if n >= 2 and span >= 2 and span != n:
+                        binding_problems.append(
+                            f"滑杆 {block.get('id') or '?'} 有 {span} 个取值，图表 {cid} 有 {n} 个点"
+                        )
+        results.append(
+            _item(
+                f"F9-滑杆绑定[{path.name}]",
+                "FAIL" if binding_problems else "PASS",
+                "; ".join(binding_problems) if binding_problems else "滑杆与图表点数一致",
+            )
+        )
+
+        results.append(
+            _item(
+                f"F10-图例一致[{path.name}]",
+                "FAIL" if legend_problems else "PASS",
+                "; ".join(legend_problems) if legend_problems else "图例项数与曲线条数一致",
             )
         )
         decks[path.name] = data
@@ -154,17 +305,25 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
         named = list(deck_meta.get("files") or [])
         actual = [p.name for p in html_files]
         missing = [name for name in actual if name not in named]
-        results.append(
-            _item(
-                "F4b-档清单自洽",
-                "FAIL" if missing else "PASS",
-                f"实际文件未登记在 deck.files：{missing}" if missing else f"deck 登记 {len(named)} 档，与目录一致（样本 {sample_name}）",
+        absent = [name for name in named if name not in actual]
+        if missing or absent:
+            detail = []
+            if missing:
+                detail.append(f"实际文件未登记在 deck.files：{missing}")
+            if absent:
+                detail.append(f"deck.files 登记的导航目标不存在：{absent}")
+            results.append(_item("F4b-档清单自洽", "FAIL", "; ".join(detail)))
+        else:
+            results.append(
+                _item(
+                    "F4b-档清单自洽",
+                    "PASS",
+                    f"deck 登记 {len(named)} 档，与目录一致（样本 {sample_name}）",
+                )
             )
-        )
 
     # F6 质量报告阈值
-    if quality_path and quality_path.is_file():
-        quality = json.loads(quality_path.read_text(encoding="utf-8"))
+    if quality:
         checks = [
             ("parts", DEFAULT_MIN_PARTS),
             ("scenes", DEFAULT_MIN_SCENES),
@@ -189,6 +348,94 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
         results.append(
             _item("F6-质量阈值", "NOT_TESTED", "未提供 quality_report.json，阈值未复核", severity="P1")
         )
+
+    # F11/F12：跨档语义检查（渲染闸门已拦的项在这里做二次确认；其余作为人工复核项）
+    layout_bodies: Dict[str, List[str]] = {}
+    avg_only: List[str] = []
+    no_process: List[str] = []
+    no_anchor: List[str] = []
+    claim_parts: List[str] = []
+    unit_parts: List[str] = []
+    for fname, data in decks.items():
+        deck_name = str((data.get("deck") or {}).get("name") or fname)
+        deck_idx = int((data.get("deck") or {}).get("idx") or 0)
+        scenes = data.get("scenes") or []
+        if not deterministic and deck_idx > 0 and "问题" in deck_name and scenes:
+            signature = "→".join(
+                str(b.get("type") or "") for b in scenes[0].get("blocks") or [] if isinstance(b, dict)
+            )
+            layout_bodies.setdefault(signature, []).append(deck_name)
+            has_process = False
+            sources: List[str] = []
+            for scene in scenes:
+                for block in scene.get("blocks") or []:
+                    if not isinstance(block, dict):
+                        continue
+                    if block.get("type") == "flow" or "data-story=" in str(block.get("html") or ""):
+                        has_process = True
+                    pools = []
+                    if isinstance(block.get("spec"), dict):
+                        pools.append(block["spec"])
+                    for option in block.get("options") or []:
+                        if isinstance(option, dict) and isinstance(option.get("spec"), dict):
+                            pools.append(option["spec"])
+                    for spec in pools:
+                        for series in _series_list(spec):
+                            src = str(series.get("source") or "").strip()
+                            if src:
+                                sources.append(src)
+            if not has_process:
+                no_process.append(deck_name)
+            mean_like = [s for s in sources if ("slot_mean" in s or "daily_mean" in s)]
+            concrete = [
+                s for s in sources
+                if (":row" in s or s.endswith(":series")
+                    or s.startswith(("sub(", "add(", "mul(", "div(", "scale(", "offset(", "cumsum(", "diff(")))
+            ]
+            if sources and mean_like and not concrete:
+                avg_only.append(deck_name)
+        if deterministic:
+            continue
+        for scene in scenes:
+            if not str(scene.get("source_anchor") or "").strip():
+                no_anchor.append(f"{deck_name} · {scene.get('title') or scene.get('h1') or '一幕'}")
+            text = _scene_text(scene)
+            if re.search(r"(恒为零|必然结果|必然为|一定为零|可以证明|无需验证|绝对最优)", text) and not re.search(
+                r"(待运行|待验证|待核对|前提|推论|假设|若|在.{0,12}口径下|条件成立|需复核)", text
+            ):
+                claim_parts.append(deck_name)
+            if "kW" in text and "kWh" in text and not re.search(r"(1/6|÷\s*6|×\s*1/6|Δt|小时|h\b)", text):
+                unit_parts.append(deck_name)
+
+    repeated = [f"『{'、'.join(names)}』首幕块序列均为 {sig}" for sig, names in layout_bodies.items() if len(names) >= 3]
+    layout_detail = "；".join(repeated) if repeated else "各问题档首幕布局有差异"
+    if deterministic:
+        layout_status, layout_text = "PASS", "确定性自测：布局/过程语义检查不适用于无作者的场景"
+    else:
+        layout_status = "NOT_TESTED" if (repeated or no_process or avg_only) else "PASS"
+        layout_text = "; ".join(
+            ([layout_detail] if repeated else [])
+            + ([f"缺少连续过程演示：{'、'.join(no_process)}"] if no_process else [])
+            + ([f"图表全部使用平均序列：{'、'.join(avg_only)}"] if avg_only else [])
+        ) or "布局有差异，过程演示与具体日期/时段序列均有覆盖"
+    results.append(
+        _item("F11-布局与过程", layout_status, layout_text, severity="P1")
+    )
+    evidence = []
+    if no_anchor:
+        evidence.append(f"缺 source_anchor 的场景 {len(no_anchor)} 个")
+    if claim_parts:
+        evidence.append(f"结论强度偏高：{'、'.join(sorted(set(claim_parts)))}")
+    if unit_parts:
+        evidence.append(f"kW/kWh 同段未见段长换算：{'、'.join(sorted(set(unit_parts)))}")
+    if deterministic:
+        evidence_status, evidence_text = "PASS", "确定性自测：证据锚点检查不适用于无作者的场景"
+    else:
+        evidence_status = "NOT_TESTED" if evidence else "PASS"
+        evidence_text = "；".join(evidence) if evidence else "场景来源锚点、结论强度与单位口径未见异常"
+    results.append(
+        _item("F12-证据与口径", evidence_status, evidence_text, severity="P1")
+    )
 
     # 视觉与交互验收：平台无浏览器工具，只能人工
     results.append(

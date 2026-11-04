@@ -285,6 +285,12 @@ body.reduce .scene{transition:none}
 <header class="topbar">
   <div class="brand">数模演易 · <i>赛题分析动画</i></div>
   <div class="scene-title" id="scTitle">加载中</div>
+  <div class="tools">
+    <button class="tbtn on" id="btnFx" type="button" title="开/关动效">动效 开</button>
+    <button class="tbtn" id="btnAuto" type="button" aria-pressed="false">自动讲解</button>
+    <button class="tbtn" id="btnReplay" type="button">重播本幕</button>
+  </div>
+  <nav class="splitnav" id="splitnav" aria-label="分档导航"></nav>
 </header>
 <div class="progwrap"><div id="prog"></div></div>
 <main id="stage"></main>
@@ -922,9 +928,11 @@ function buildDots(){ var N=SCENES.length, h='';
   $('#dots').addEventListener('click',function(e){ var t=e.target.closest?e.target.closest('.dot'):null;
     if(t) goTo(+t.dataset.i); });
 }
-function resetScene(sc){ $$('canvas',sc).forEach(function(cv){ cv.removeAttribute('data-done'); });
+function resetScene(sc){ $$('canvas',sc).forEach(function(cv){ cv.removeAttribute('data-done'); cv.classList.remove('chart-reveal'); });
   $$('.counter .num',sc).forEach(function(el){ el.removeAttribute('data-done'); if(!reduce) el.textContent='0'; });
-  $$('.wrap > *',sc).forEach(function(b){ b.classList.remove('stg','in'); }); }
+  $$('.kpi .v',sc).forEach(function(el){ el.removeAttribute('data-counted'); });
+  $$('svg path, svg line, svg polyline',sc).forEach(function(el){ el.removeAttribute('data-motion-drawn'); });
+  $$('.wrap > *',sc).forEach(function(b){ b.classList.remove('stg','in'); b.removeAttribute('data-motion'); }); }
 function drawCanvas(el){ $$('canvas',el).forEach(function(cv){
   if(cv.dataset.done==='1') return; cv.dataset.done='1';
   if(CHARTS[cv.id]) CHARTS[cv.id](cv); }); }
@@ -936,7 +944,7 @@ function tlRun(i){ tlT.forEach(clearTimeout); tlT=[];
   bs.forEach(function(b,k){ var t=240+k*gap;
     tlT.push(setTimeout(function(){ if(tk!==TOKEN) return; b.classList.add('in'); onEnter(b); },t)); pos=t; });
   tlT.push(setTimeout(function(){ if(tk!==TOKEN) return;
-    bs.forEach(function(b){ b.classList.remove('stg'); }); auto=false; syncAuto(); },pos+820));
+    bs.forEach(function(b){ b.classList.remove('stg'); }); syncAuto(); },pos+820));
 }
 function goTo(i){ i=Math.max(0,Math.min(SCENES.length-1,i)); if(i===cur) return;
   if(cur>=0) SCENES[cur].classList.remove('active');
@@ -959,7 +967,8 @@ function setReduce(v){ reduce=v; document.body.classList.toggle('reduce',v);
   $('#btnNext').onclick=function(){ goTo(cur+1); };
   $('#btnPrev').onclick=function(){ goTo(cur-1); };
   var btnAuto=$('#btnAuto');
-  if(btnAuto) btnAuto.onclick=function(){ auto=!auto; syncAuto(); if(auto) tlRun(cur); else { tlT.forEach(clearTimeout); tlT=[]; } };
+  if(btnAuto) btnAuto.onclick=function(){ auto=!auto; syncAuto(); if(auto) tlRun(cur); else { tlT.forEach(clearTimeout); tlT=[];
+    $$('.wrap > *',SCENES[cur]).forEach(function(b){ b.classList.add('in'); }); } };
   var btnReplay=$('#btnReplay');
   if(btnReplay) btnReplay.onclick=function(){ tlT.forEach(clearTimeout); resetScene(SCENES[cur]); tlRun(cur); };
   var btnFx=$('#btnFx');
@@ -989,8 +998,9 @@ function setReduce(v){ reduce=v; document.body.classList.toggle('reduce',v);
   $('#stage').addEventListener('touchend',function(e){ if(tx===null) return;
     var dx=e.changedTouches[0].clientX-tx;
     if(Math.abs(dx)>50) dx<0?goTo(cur+1):goTo(cur-1); tx=null; },{passive:true});
-  /* Split reference pages show all content immediately; auto narration is opt-in. */
-  setReduce(!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)); auto=false; syncAuto(); goTo(0);
+  /* 默认自动讲解：每幕逐块入场；系统低动效或点「自动讲解」可关闭。 */
+  setReduce(!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+  auto=!reduce; syncAuto(); goTo(0);
   window.addEventListener('resize',function(){ $$('canvas').forEach(function(cv){ cv.removeAttribute('data-done'); });
     if(cur>=0) drawCanvas(SCENES[cur]); });
   window.__deck={plot:plot,plotStack:plotStack,fmt:fmt,kpi:kpiHTML,$:$,$$:$$,DATA:D,CHARTS:CHARTS,CHART_SPECS:CHART_SPECS,SLIDERS:SLIDERS};
