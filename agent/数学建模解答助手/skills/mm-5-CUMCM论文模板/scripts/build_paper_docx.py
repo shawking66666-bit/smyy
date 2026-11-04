@@ -13,11 +13,10 @@ Markdown 契约见 mm-5-CUMCM论文模板/references/标准化论文格式规范
 - 图片 "![图 N  标题](相对路径)" 单独成行；表格用 "表 N  标题" + 管道表。
 - 公式用独立 "$$ … \\tag{N} $$"。
 
-版式（2026-11-04 用户格式表）：A4；上下 2.54cm、左右 2.7cm；
-题目小二黑体居中、段前段后各 1 行；摘要标题四号黑体；“关键词”黑体小四、内容宋体小四；
-一级标题小三黑体居中；二级标题四号黑体；三级标题宋体小四加粗、首行缩进 2 字符；
-正文小四宋体 1.5 倍行距首行缩进 2 字符；图表标题与表内文字五号宋体、单倍行距；
-参考文献标题同一级标题、正文五号宋体单倍行距；页脚居中阿拉伯数字页码（小五）。
+版式来自用户指定参考 PDF 的字体元数据与坐标测量：
+A4，上下 2.54 cm、左右约 3.175 cm；题目黑体 16 pt，一级/摘要标题黑体 14 pt，
+二/三级标题黑体 12 pt；正文宋体 12 pt，Times New Roman 西文，固定 19.5 pt 行距、首行 24 pt。
+题注宋体 10 pt，表格/参考文献宋体 12 pt，页码 9 pt。PDF 坐标只能近似复现段落设置。
 公式优先转 OMML（需要 latex2mathml 与本机 MML2OMML.XSL），否则退化为 Cambria Math 文本。
 """
 from __future__ import annotations
@@ -43,7 +42,7 @@ try:
 except Exception:  # noqa: BLE001
     Image = None
 
-TEXT_WIDTH_CM = 21.0 - 2.7 * 2  # 15.6 cm
+TEXT_WIDTH_CM = 21.0 - 3.175 * 2
 MAX_IMAGE_WIDTH_CM = 14.5
 MAX_IMAGE_HEIGHT_CM = 9.0
 
@@ -75,12 +74,12 @@ def _set_run_font(run, name: str = "宋体", size: float = 12, bold: bool = Fals
     rfonts.set(qn("w:hAnsi"), latin)
 
 
-def _para_format(p, first_line: bool = True, line_spacing: float = 1.5,
+def _para_format(p, first_line: bool = True, line_spacing=None,
                  before: float = 0, after: float = 0, align=None,
                  before_lines: Optional[float] = None,
                  after_lines: Optional[float] = None) -> None:
     pf = p.paragraph_format
-    pf.line_spacing = line_spacing
+    pf.line_spacing = Pt(19.5) if line_spacing is None else line_spacing
     pf.space_before = Pt(before)
     pf.space_after = Pt(after)
     pf.first_line_indent = Pt(24) if first_line else Pt(0)
@@ -164,7 +163,7 @@ def _add_inline(p, text: str, name: str = "宋体", size: float = 12) -> None:
 def _add_paragraph(doc, text: str, first_line: bool = True, size: float = 12,
                    name: str = "宋体", align=WD_ALIGN_PARAGRAPH.JUSTIFY,
                    before: float = 0, after: float = 0,
-                   line_spacing: float = 1.5):
+                   line_spacing=None):
     p = doc.add_paragraph()
     _para_format(p, first_line=first_line, line_spacing=line_spacing,
                  before=before, after=after, align=align)
@@ -193,7 +192,7 @@ def _add_keywords(doc, line: str) -> None:
     m = _KEYWORDS_RE.match(line)
     content = m.group(1).strip() if m else line.strip()
     p = doc.add_paragraph()
-    _para_format(p, first_line=False, line_spacing=1.5, before=4, after=4,
+    _para_format(p, first_line=True, before=0, after=0,
                  align=WD_ALIGN_PARAGRAPH.LEFT)
     label = p.add_run("关键词：")
     _set_run_font(label, "黑体", 12)
@@ -204,38 +203,37 @@ def _add_keywords(doc, line: str) -> None:
 
 def _add_heading(doc, text: str, level: int) -> None:
     p = doc.add_paragraph()
-    if level == 0:  # 论文题目：小二黑体居中，段前段后各 1 行
-        _para_format(p, first_line=False, line_spacing=1.5, before=0, after=0,
-                     align=WD_ALIGN_PARAGRAPH.CENTER,
-                     before_lines=1, after_lines=1)
+    if level == 0:
+        _para_format(p, first_line=False, line_spacing=Pt(31.1), before=0, after=0,
+                     align=WD_ALIGN_PARAGRAPH.CENTER)
         r = p.add_run(text)
-        _set_run_font(r, "黑体", 18, bold=True)
-    elif level == 1:  # 一级标题：小三黑体居中
-        _para_format(p, first_line=False, line_spacing=1.5, before=18, after=12,
+        _set_run_font(r, "黑体", 16)
+    elif level == 1:
+        _para_format(p, first_line=False, line_spacing=Pt(22.5), before=0, after=0,
                      align=WD_ALIGN_PARAGRAPH.CENTER)
         _set_outline_level(p, 0)
         r = p.add_run(text)
-        _set_run_font(r, "黑体", 15, bold=True)
-    elif level == 2:  # 二级标题：四号黑体左对齐
-        _para_format(p, first_line=False, line_spacing=1.5, before=12, after=6,
+        _set_run_font(r, "黑体", 14)
+    elif level == 2:
+        _para_format(p, first_line=False, before=0, after=0,
                      align=WD_ALIGN_PARAGRAPH.LEFT)
         _set_outline_level(p, 1)
         r = p.add_run(text)
-        _set_run_font(r, "黑体", 14)
-    elif level == 3:  # 三级标题：宋体小四加粗，首行缩进 2 字符
-        _para_format(p, first_line=True, line_spacing=1.5, before=8, after=4,
+        _set_run_font(r, "黑体", 12)
+    elif level == 3:
+        _para_format(p, first_line=False, before=0, after=0,
                      align=WD_ALIGN_PARAGRAPH.LEFT)
         _set_outline_level(p, 2)
         r = p.add_run(text)
-        _set_run_font(r, "宋体", 12, bold=True)
+        _set_run_font(r, "黑体", 12)
     elif level == 5:  # 目录标题：黑体三号居中，段前段后各 1 行
         _para_format(p, first_line=False, line_spacing=1.5, before=0, after=0,
                      align=WD_ALIGN_PARAGRAPH.CENTER,
                      before_lines=1, after_lines=1)
         r = p.add_run(text)
         _set_run_font(r, "黑体", 16)
-    else:  # 摘要标题：四号黑体居中
-        _para_format(p, first_line=False, line_spacing=1.5, before=12, after=6,
+    else:
+        _para_format(p, first_line=False, line_spacing=Pt(27), before=0, after=0,
                      align=WD_ALIGN_PARAGRAPH.CENTER)
         r = p.add_run(text)
         _set_run_font(r, "黑体", 14)
@@ -285,7 +283,7 @@ def _add_caption(doc, text: str, before: float = 6, after: float = 6) -> None:
     _para_format(p, first_line=False, line_spacing=1.0, before=before, after=after,
                  align=WD_ALIGN_PARAGRAPH.CENTER)
     r = p.add_run(text)
-    _set_run_font(r, "宋体", 10.5)
+    _set_run_font(r, "宋体", 10)
 
 
 def _add_page_number_footer(section) -> None:
@@ -358,7 +356,7 @@ def _set_cell_text(cell, text: str, bold: bool = False, align=WD_ALIGN_PARAGRAPH
     p.paragraph_format.line_spacing = 1.0
     p.paragraph_format.space_before = Pt(2)
     p.paragraph_format.space_after = Pt(2)
-    _add_inline(p, text.strip(), name="宋体", size=10.5)
+    _add_inline(p, text.strip(), name="宋体", size=12)
     if bold:
         for run in p.runs:
             run.font.bold = True
@@ -483,8 +481,8 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
     section.page_height = Cm(29.7)
     section.top_margin = Cm(2.54)
     section.bottom_margin = Cm(2.54)
-    section.left_margin = Cm(2.7)
-    section.right_margin = Cm(2.7)
+    section.left_margin = Cm(3.175)
+    section.right_margin = Cm(3.175)
     _add_page_number_footer(section)
     if header:
         hp = section.header.paragraphs[0] if section.header.paragraphs else section.header.add_paragraph()
@@ -499,11 +497,11 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
     normal_rfonts.set(qn("w:eastAsia"), "宋体")
     normal_rfonts.set(qn("w:ascii"), "Times New Roman")
     normal_rfonts.set(qn("w:hAnsi"), "Times New Roman")
-    normal.paragraph_format.line_spacing = 1.5
+    normal.paragraph_format.line_spacing = Pt(19.5)
 
     stats = {"title": "", "headings": 0, "paragraphs": 0, "figures": 0,
              "tables": 0, "equations": 0, "pictures_missing": 0, "omml_fallback": 0,
-             "toc": 0}
+             "toc": 0, "format_profile": "microgrid-reference-20261104"}
 
     first_heading_seen = False
     first_chapter_seen = False
@@ -519,8 +517,8 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
         text = "".join(para_buf).strip()
         if text:
             if in_references:
-                _add_paragraph(doc, text, first_line=False, size=10.5,
-                               line_spacing=1.0, before=0, after=0)
+                _add_paragraph(doc, text, first_line=False, size=12,
+                               before=0, after=0)
             else:
                 _add_paragraph(doc, text)
             stats["paragraphs"] += 1
@@ -640,11 +638,11 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
                     if toc and not toc_inserted and not first_chapter_seen:
                         doc.add_page_break()
                         insert_toc()
-                    elif (not first_chapter_seen) or text.startswith(("参考文献", "附录")):
+                    elif (not first_chapter_seen) or re.search(r"^(?:[一二三四五六七八九十百]+、)?(?:参考文献|附录)", text):
                         doc.add_page_break()
                     first_chapter_seen = True
                     pending_page_break = False
-                    in_references = text.startswith("参考文献")
+                    in_references = bool(re.search(r"^(?:[一二三四五六七八九十百]+、)?参考文献", text))
                     _add_heading(doc, text, 1)
                 stats["headings"] += 1
             i += 1

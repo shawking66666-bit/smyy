@@ -23,7 +23,7 @@
     C14 表后有引用与 ≥40 字解释
     C15 图数 ≥ 问题数 + 1（或 supporting_files.json 登记例外）
     C16 DOCX 版式检查（摘要一页、第 2 页从问题重述开始）
-    C17 结构变体：unified 只有一个模型总章、per_question 每问一个模型章，不混用
+    C17 结构变体：problem_chapters 每问独立问题章，或兼容 unified/per_question，不混用
     C18 关键词：3–5 个，多个关键词必须用中文分号「；」分隔
 
 退出码：0 无 FAIL（可有 WARN）；1 存在 FAIL。
@@ -109,11 +109,22 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     title_line = next((h["line"] for h in heads if h["level"] == 1), None)
     chapters = [h for h in heads if h["level"] == 1 and h["line"] != title_line]
     chapter_texts = [h["text"] for h in chapters]
+    problem_ch = [h for h in chapters if re.fullmatch(
+        r"[一二三四五六七八九十百]+、\s*问题\s*[一二三四五六七八九十0-9]+", h["text"])]
 
     # C1 chapters
     missing = []
     positions = []
     for label, pattern in REQUIRED_CHAPTERS:
+        if problem_ch and label == "模型的建立与求解":
+            positions.append((chapters.index(problem_ch[0]), label))
+            continue
+        if problem_ch and label == "模型检验":
+            if not any(re.search(pattern, h["text"]) for h in heads):
+                missing.append("问内模型检验/灵敏度")
+            continue
+        if problem_ch and label == "模型评价":
+            pattern = r"模型(?:的)?评价|评价.*改进|评价.*推广"
         found = next((i for i, h in enumerate(chapter_texts) if re.search(pattern, h)), None)
         if found is None:
             missing.append(label)
@@ -518,13 +529,15 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     else:
         results.append(_item("C16-DOCX版式", "NOT_TESTED", "未提供 --layout，未检查摘要是否真的一页", severity="P1"))
 
-    # C17 结构变体：unified / per_question 不得混用
+    # C17 结构变体必须在实际标题与 draft_spec 两侧一致。
     chapter_titles = [h["text"] for h in chapters]
     model_ch = [t for t in chapter_titles if re.search(r"模型(的)?建立与求解|模型建立与求解", t)]
     per_q_ch = [t for t in model_ch if QUESTION_HEAD_RE.search(t)]
     generic_ch = [t for t in model_ch if not QUESTION_HEAD_RE.search(t)]
-    if per_q_ch and generic_ch:
+    if (per_q_ch and generic_ch) or (problem_ch and model_ch):
         actual_variant = "mixed"
+    elif problem_ch:
+        actual_variant = "problem_chapters"
     elif per_q_ch:
         actual_variant = "per_question"
     elif generic_ch:
@@ -535,13 +548,23 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     c17 = []
     if actual_variant == "mixed":
         c17.append("同时出现每问模型章和通用「模型的建立与求解」章")
-    elif actual_variant == "per_question":
-        labels = [QUESTION_HEAD_RE.search(t).group(1) for t in per_q_ch if QUESTION_HEAD_RE.search(t)]
+    elif actual_variant in ("per_question", "problem_chapters"):
+        question_titles = [h["text"] for h in problem_ch] if problem_ch else per_q_ch
+        labels = [QUESTION_HEAD_RE.search(t).group(1) for t in question_titles]
         if len(labels) != len(set(labels)):
             c17.append("每问模型章有问题编号重复")
         missing = sorted(qnums - set(labels)) if qnums else []
         if missing:
             c17.append("缺少问题模型章：" + "、".join(missing))
+        for chapter in problem_ch:
+            end = next((h["line"] for h in chapters if h["line"] > chapter["line"]), len(lines))
+            subtitles = " ".join(h["text"] for h in heads
+                                 if chapter["line"] < h["line"] < end and h["level"] > 1)
+            for label, pattern in (("模型建立", r"模型(?:的)?建立"),
+                                   ("模型求解", r"模型求解"),
+                                   ("结果分析", r"结果分析|结果与分析")):
+                if not re.search(pattern, subtitles):
+                    c17.append(f"{chapter['text']} 缺少章内{label}小节")
     elif actual_variant == "unified":
         if len(generic_ch) != 1:
             c17.append(f"统一式应有且仅有 1 个模型总章，实际 {len(generic_ch)} 个")
@@ -553,7 +576,9 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
         try:
             spec_data = json.loads(spec.read_text(encoding="utf-8"))
             spec_variant = str(spec_data.get("structure_variant") or "").strip()
-            if spec_variant and actual_variant and spec_variant != actual_variant:
+            if spec_variant and spec_variant not in ("problem_chapters", "unified", "per_question"):
+                c17.append(f"未知结构变体：{spec_variant}")
+            elif spec_variant and spec_variant != actual_variant:
                 c17.append(f"论文实际结构 {actual_variant} 与 draft_spec {spec_variant} 不一致")
             for q in spec_data.get("question_map") or []:
                 if not isinstance(q, dict):
@@ -569,7 +594,7 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
         results.append(_item("C17-结构变体", "PASS",
                              f"{actual_variant}" + ("（与 draft_spec 一致）" if spec_variant else "")))
     else:
-        results.append(_item("C17-结构变体", "NOT_TESTED", "未识别到模型章，无法判断 unified/per_question", severity="P1"))
+        results.append(_item("C17-结构变体", "NOT_TESTED", "未识别到模型章，无法判断结构变体", severity="P1"))
 
     return results
 
