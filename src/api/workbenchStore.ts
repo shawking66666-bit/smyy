@@ -24,6 +24,16 @@ import { getExtension, upsertExtensionEntries } from '@/api/session'
 /** 后端扩展里的键：一条任务一份 JSON 快照 */
 export const WORKBENCH_KEY = 'smyy.workbench'
 
+/**
+ * 成果分享开关（「我的成果」页用）：与工作台快照同会话不同 key。
+ *
+ * <p>key 用 {@code isPublic}、值 'true'/'false'——与泰迪快课（同一 agent-platform
+ * 后台）的公开机制完全同款：它的「公开」按钮写的也是这个条目，公开广场
+ * {@code GET /sessions/extensions/public?eq.isPublic=true} 按 it 检索。
+ * 自造 key 会让两边的公开状态互不相认，公开列表也查不到。</p>
+ */
+export const ACHIEVEMENT_SHARE_KEY = 'isPublic'
+
 /** 快照版本 —— 以后字段变了，读到老版本按缺省值补，不整份丢弃 */
 export const WORKBENCH_VERSION = 1
 
@@ -106,5 +116,39 @@ export function writeWorkbench(sessionId: string, snap: WorkbenchSnapshot, isCur
   if (!sessionId) return Promise.resolve()
   return upsertExtensionEntries(AGENT_ID, sessionId, [
     { key: WORKBENCH_KEY, value: JSON.stringify(snap) },
+  ], isCurrent).then(() => undefined)
+}
+
+/** 一次请求同时拿快照与分享开关——「我的成果」列表按会话批量读，不能翻倍发请求 */
+export interface WorkbenchBundle {
+  snapshot: WorkbenchSnapshot | null
+  share: boolean
+}
+
+export async function readWorkbenchBundle(sessionId: string, isCurrent?: () => boolean): Promise<WorkbenchBundle> {
+  if (!sessionId) return { snapshot: null, share: false }
+  try {
+    const ext = await getExtension(AGENT_ID, sessionId, isCurrent)
+    const entries = ext?.entries ?? []
+    const wb = entries.find((e) => e.key === WORKBENCH_KEY)
+    return {
+      snapshot: wb?.value ? coerce(JSON.parse(wb.value) as unknown) : null,
+      share: entries.some((e) => e.key === ACHIEVEMENT_SHARE_KEY && e.value === 'true'),
+    }
+  } catch {
+    /* 与 readWorkbench 同口径：后端没有/网络异常一律当「没有」，调用方保留本地 */
+    return { snapshot: null, share: false }
+  }
+}
+
+/** 写入成果分享开关（仅自己可见 / 公开中）；isPublic 同款口径见上方 key 注释 */
+export function writeAchievementShare(
+  sessionId: string,
+  share: boolean,
+  isCurrent?: () => boolean,
+): Promise<void> {
+  if (!sessionId) return Promise.resolve()
+  return upsertExtensionEntries(AGENT_ID, sessionId, [
+    { key: ACHIEVEMENT_SHARE_KEY, value: share ? 'true' : 'false' },
   ], isCurrent).then(() => undefined)
 }

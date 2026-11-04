@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
-import { Download, Refresh, Document, ChatLineSquare, Plus, ArrowDown, Delete } from '@element-plus/icons-vue'
-import { achievementLabels, createAchievementLibrary, type AchievementFile, type AchievementKind } from '@/stores/achievementLibrary'
+import { RouterLink, useRouter } from 'vue-router'
+import { Download, Refresh, Document, ChatLineSquare, Plus, ArrowDown, Delete, Edit } from '@element-plus/icons-vue'
+import { achievementLabels, createAchievementLibrary, type AchievementFile, type AchievementKind, type AchievementSession } from '@/stores/achievementLibrary'
 import { createSessionHistoryReader } from '@/stores/sessionHistory'
 import { taskScope } from '@/stores/taskScope'
 import { fetchArtifactContent, fetchArtifactObjectUrl } from '@/api/artifact'
+import { loadTasks, selectTask, tasks as workTasks } from '@/stores/tasks'
 
 const library = createAchievementLibrary()
 const { sessions, loading, error, deletingId } = library
+const router = useRouter()
+const sharingId = ref('')
+const exportingId = ref('')
+/* 重命名（泰迪快课同款交互）：renameId 为空表示无编辑中的行 */
+const renameId = ref('')
+const renameValue = ref('')
 const deleteAsk = ref('')
 const history = createSessionHistoryReader()
 const { messages, loadingMessages, messageError, canLoadEarlier } = history
@@ -98,6 +105,53 @@ function toggleSession(sessionId: string) {
   selectKind('analysis')
 }
 
+/* ── 分享开关（原型 switch-box）：状态存会话扩展 KV，切设备不丢 ── */
+async function toggleShare(session: AchievementSession) {
+  if (sharingId.value) return
+  sharingId.value = session.sessionId
+  await library.setShare(session.sessionId, !session.share)
+  if (sharingId.value === session.sessionId) sharingId.value = ''
+}
+
+/* ── 导出全部：空 path 让后端把整个产物目录打成 zip（SessionArtifactController） ── */
+async function exportAll(session: AchievementSession) {
+  const scope = taskScope.value
+  if (!scope || exportingId.value) return
+  exportingId.value = session.sessionId
+  actionError.value = ''
+  try {
+    const url = await fetchArtifactObjectUrl(scope.agentId, session.sessionId, '')
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${(session.title || '成果').replace(/[\\/:*?"<>|]/g, '').slice(0, 40)}-成果.zip`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : '导出失败'
+  } finally { exportingId.value = '' }
+}
+
+/* ── 重命名：与会话标题同源（setSessionTitle），成功后本地即时更新 ── */
+function askRename(session: AchievementSession) {
+  deleteAsk.value = ''
+  renameId.value = session.sessionId
+  renameValue.value = session.title || ''
+}
+async function confirmRename() {
+  if (!renameId.value) return
+  if (await library.rename(renameId.value, renameValue.value)) renameId.value = ''
+}
+
+/* ── 在平台继续修改：本地任务索引里能按会话找到就选中，找不到就落到工作台列表 ── */
+function continueEdit(session: AchievementSession) {
+  loadTasks()
+  const task = workTasks.value.find(item => item.threadId === session.sessionId)
+  if (task) selectTask(task.id)
+  openId.value = ''
+  clearPreview()
+  router.push('/work')
+}
+
 function selectKind(kind: AchievementKind) {
   clearPreview()
   activeKind.value = kind
@@ -140,13 +194,43 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
         <div class="achievement-card-head">
         <button class="wrow achievement-row" type="button" :aria-expanded="openId === session.sessionId" :aria-controls="`achievement-${index}`" @click="toggleSession(session.sessionId)">
           <span class="wico"><Document aria-hidden="true" /></span>
-          <span class="wm"><h3>{{ session.title || '未命名赛题' }}<span v-if="session.archivedAt" class="tag-c">已归档</span></h3>
-            <span class="meta"><span>更新于 {{ session.updatedAt ? new Date(session.updatedAt).toLocaleString('zh-CN') : '待同步' }}</span><span>已完整生成</span><span>{{ openId === session.sessionId ? '收起内容' : '展开查看全部内容' }}</span></span>
+          <span class="wm"><h3>{{ session.title || '未命名赛题' }}<span v-if="session.sourceTag" class="tag-c">{{ session.sourceTag }}</span><span v-if="session.done" class="badge-done">已完成</span><span v-else class="badge-running">进行中</span><span v-if="session.archivedAt" class="tag-c">已归档</span></h3>
+            <span class="meta"><span>更新于 {{ session.updatedAt ? new Date(session.updatedAt).toLocaleString('zh-CN') : '待同步' }}</span><span v-if="session.progressLine || session.phase">{{ session.progressLine || session.phase }}</span><span>{{ session.files.length }} 个文件</span><span>{{ openId === session.sessionId ? '收起内容' : '展开查看全部内容' }}</span></span>
           </span>
           <ArrowDown class="expand-arrow" :class="{ expanded: openId === session.sessionId }" aria-hidden="true" />
         </button>
+        <!-- 分享开关（原型 switch-box）：先写后端再翻转，失败保持原状 -->
+        <div class="switch-box" @click.stop>
+          <div class="st"><b>{{ session.share ? '公开中' : '仅自己可见' }}</b>{{ session.share ? '其他同学可查看' : '关闭分享后他人立刻看不到' }}</div>
+          <button
+            class="sw"
+            :class="{ on: session.share, busy: sharingId === session.sessionId }"
+            type="button"
+            role="switch"
+            :aria-checked="session.share"
+            :aria-label="`分享成果：${session.title || '未命名赛题'}`"
+            :disabled="!!sharingId"
+            @click="toggleShare(session)"
+          ></button>
+        </div>
+        <button class="btn-ghost achievement-rename" type="button" :aria-label="`重命名成果 ${session.title}`" @click.stop="askRename(session)"><Edit aria-hidden="true" />重命名</button>
         <button class="btn-ghost achievement-delete" type="button" :disabled="!!deletingId" :aria-label="`删除成果 ${session.title}`" :aria-expanded="deleteAsk === session.sessionId" @click="deleteAsk = deleteAsk === session.sessionId ? '' : session.sessionId"><Delete aria-hidden="true" />删除</button>
         </div>
+        <Transition name="achievement-content">
+          <div v-if="renameId === session.sessionId" class="achievement-delete-confirm" role="group" aria-label="重命名成果">
+            <input
+              v-model="renameValue"
+              class="input rename-input"
+              maxlength="80"
+              placeholder="输入成果名称"
+              aria-label="成果名称"
+              @keyup.enter="confirmRename"
+              @keyup.esc="renameId = ''"
+            />
+            <button class="btn-ghost" type="button" @click="renameId = ''">取消</button>
+            <button class="btn-ghost" type="button" :disabled="!renameValue.trim()" @click="confirmRename">保存</button>
+          </div>
+        </Transition>
         <Transition name="achievement-content">
           <div v-if="deleteAsk === session.sessionId" class="achievement-delete-confirm" role="group" aria-label="确认删除成果">
             <p>从我的成果中删除这项成果吗 <span>工作台对话和原始文件会保留</span></p>
@@ -156,7 +240,15 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
         </Transition>
         <Transition name="achievement-expand">
           <div v-if="openId === session.sessionId" :id="`achievement-${index}`" class="wmore achievement-expand"><div class="achievement-clip"><div class="wm-in">
-            <div class="achievement-heading"><b>成果全部内容</b><span class="achievement-note">{{ session.title }}</span></div>
+            <div class="achievement-heading">
+              <b>成果全部内容</b><span class="achievement-note">{{ session.title }}</span>
+              <span class="achievement-heading-actions">
+                <button class="btn-ghost" type="button" :disabled="exportingId === session.sessionId" @click="exportAll(session)">
+                  <Download aria-hidden="true" />{{ exportingId === session.sessionId ? '打包中' : '导出全部' }}
+                </button>
+                <RouterLink class="btn-ghost" to="/work" @click="continueEdit(session)">在平台继续修改</RouterLink>
+              </span>
+            </div>
             <p v-if="session.error" role="alert" class="achievement-error">文件读取失败 {{ session.error }} <button class="btn-ghost" type="button" :disabled="loading" @click="library.refresh">重试</button></p>
             <nav class="mini-tabs" aria-label="成果内容"><button v-for="(label, key) in tabs" :key="key" class="mini-tab" :class="{ on: activeKind === key }" type="button" :aria-pressed="activeKind === key" @click="selectKind(key)">{{ label }}<span v-if="session.files.some(file => file.kind === key)" class="achievement-count">{{ session.files.filter(file => file.kind === key).length }}</span></button></nav>
             <Transition name="achievement-content" mode="out-in">
@@ -188,7 +280,7 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
         </Transition>
       </article>
     </TransitionGroup>
-    <div v-if="!loading && !error && !sessions.length" class="card"><div class="empty"><Document aria-hidden="true" /><h3>还没有完整成果</h3><p>工作台任务完整生成至论文并通过核验后 会自动收录在这里</p><RouterLink class="btn-ghost" to="/">新建建模任务</RouterLink></div></div>
+    <div v-if="!loading && !error && !sessions.length" class="card"><div class="empty"><Document aria-hidden="true" /><h3>还没有生成任何成果</h3><p>去首页输入一道题目，10 分钟后你就会拥有第一篇论文初稿</p><RouterLink class="btn-ghost" to="/">新建建模任务</RouterLink></div></div>
   </main>
 </template>
 
@@ -205,6 +297,8 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
 .achievement-card-head { display: flex; align-items: center; padding-right: 18px; }
 .achievement-card-head .achievement-row { flex: 1; min-width: 0; }
 .achievement-library .achievement-delete { color: var(--red-500); flex-shrink: 0; }
+.achievement-library .achievement-rename { flex-shrink: 0; }
+.rename-input { flex: 1 1 240px; min-width: 0; }
 .achievement-delete-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line-2); background: var(--blue-50); }
 .achievement-delete-confirm p { flex: 1; font-size: 13px; }
 .achievement-delete-confirm p span { display: block; font-size: 12px; color: var(--ink-3); margin-top: 3px; }
@@ -213,6 +307,19 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
 .expand-arrow.expanded { transform: rotate(180deg); }
 .achievement-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
 .achievement-heading b { font-size: 14px; }
+.achievement-heading-actions { margin-left: auto; display: inline-flex; gap: 8px; flex-wrap: wrap; }
+/* 卡片状态徽章：nextAction=DONE 才算交付完成，其余按进行中展示（对齐原型） */
+.badge-done { padding: 2px 8px; border-radius: 6px; font-size: 11px; background: #E9F7EF; color: #1E7A4F; font-weight: 700; }
+.badge-running { padding: 2px 8px; border-radius: 6px; font-size: 11px; background: #FFF3E0; color: #B25E00; font-weight: 700; }
+/* 分享开关（对齐原型 .switch-box / .sw） */
+.switch-box { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding-left: 14px; border-left: 1px solid var(--line-2); }
+.switch-box .st { font-size: 12px; color: var(--ink-3); text-align: right; line-height: 1.35; white-space: nowrap; }
+.switch-box .st b { display: block; color: var(--ink-2); font-size: 12.5px; }
+.sw { width: 44px; height: 24px; border-radius: 999px; background: #C8DDDF; position: relative; transition: background .22s; flex-shrink: 0; cursor: pointer; border: 0; padding: 0; }
+.sw:after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: left .22s; }
+.sw.on { background: #12A594; }
+.sw.on:after { left: 23px; }
+.sw.busy { opacity: .6; cursor: wait; }
 .achievement-note { color: var(--ink-3); font-size: 12.5px; }
 .achievement-library > .achievement-note { margin-bottom: 14px; }
 .achievement-error { color: var(--red-500); font-size: 13px; margin-bottom: 12px; }
@@ -244,6 +351,9 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
   .mine-head { flex-wrap: wrap; }
   .mine-head h1 { font-size: 23px; }
   .mine-head .btn-ghost { padding: 7px 10px; }
+  /* 窄屏：开关独占一行靠右（对齐原型），删除按钮跟在旁边 */
+  .achievement-card-head { flex-wrap: wrap; }
+  .switch-box { border-left: none; padding-left: 0; width: 100%; justify-content: flex-end; }
   .achievement-row { gap: 10px; padding: 16px 12px; }
   .wrow .wm h3 { font-size: 14px; overflow-wrap: anywhere; }
   .wrow .wm .meta { gap: 4px 10px; font-size: 11.5px; }
