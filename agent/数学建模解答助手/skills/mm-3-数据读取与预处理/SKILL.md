@@ -43,7 +43,7 @@ description: 实现数学建模代码的数据读取、字段与单位校验、�
 1. 日权重默认 `w = 0.5 * 历史份额 + 0.5 * 均匀`，或给零历史日保底预算；
 2. `data_rules.zero_history_policy` 必须声明（`smoothing`/`floor`/`equal_split`/`carry_forward`/`explicit_skip`）；`explicit_skip` 必须经用户确认；
 3. 输出必须覆盖窗口每一个日历日：不投的日期输出 0 行或“停投”备注；
-4. 运行后调用 `require_full_calendar`，`expected_outputs` 对日度输出必须有 `date_coverage` 断言。
+4. 代码在写出前调用 `require_full_calendar`（用户运行时执行），`expected_outputs` 对日度输出必须有 `date_coverage` 断言。
 
 ## 预处理实现
 
@@ -64,7 +64,7 @@ description: 实现数学建模代码的数据读取、字段与单位校验、�
 - 特征窗口、训练窗口和预测索引（如适用）
 - 输入变化会使哪些结果或回传标记为 `STALE`
 
-用户运行后将校验报告写入 `results/validation.json`。代码阶段会在 `selftest/` 的隔离副本里跑一遍自检，但自检数字**不是正式结果**；正式运行仍由用户完成。
+用户运行后将校验报告写入 `results/validation.json`。代码阶段只做静态自检、**不运行解题代码**，自检不产生数值；正式运行仍由用户完成。
 
 ## 禁止事项
 

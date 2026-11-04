@@ -412,8 +412,8 @@ export function wallHTML(s: WallState): string {
 
   const workflow = s.loaded && !s.error
     ? '<details class="art-workflow"><summary>新版解题流程与交付说明</summary>' +
-      '<p>整题分析 → 逐问选模与分析 → 分析动画 → 代码与四层自检 → 用户运行与结果核验 → 论文初稿框架 → 标准化论文</p>' +
-      '<p>代码自检用于检查可运行性 自检文件不作为正式结果展示 论文数值须来自已核验的用户回传</p>' +
+      '<p>整题分析 → 逐问选模与分析 → 分析动画 → 全部小问代码与静态自检 → 用户运行与结果核验 → 论文初稿框架 → 标准化论文</p>' +
+      '<p>代码自检只做口径审计与静态检查、不运行代码 自检文件不作为正式结果展示 论文数值须来自已核验的用户回传</p>' +
       '<p>框架包含章节与最低完成标准 标准稿补充正文与图表 文件已生成不代表独立质检或版式审核通过</p></details>'
     : ''
   return head + workflow + note + pending + body

@@ -50,7 +50,7 @@ async function installExtras(indexURL) {
   } catch { /* 兼容层可缺席 */ }
   for (const name of ['openpyxl-3.1.2-py2.py3-none-any.whl', 'et_xmlfile-1.1.0-py3-none-any.whl']) {
     try {
-      const response = await fetch(indexURL + name, { cache: 'no-store' })
+      const response = await fetch(indexURL + name)
       if (!response.ok) continue
       const bytes = new Uint8Array(await response.arrayBuffer())
       /* 同样是防 SPA fallback：wheel 是 zip，开头必须是 PK */
