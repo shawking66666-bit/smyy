@@ -24,7 +24,8 @@
       </RouterLink>
 
       <nav class="nav-links">
-        <RouterLink v-if="tasks.length" :to="{ name: 'work' }" class="nav-link" :class="{ on: activeName === 'work' }">工作台</RouterLink>
+        <!-- 工作台不设导航项（2026-11-04 定调）：入口在首页任务栏与成果页「在平台继续修改」，
+             顶栏常驻一项反而让没开过任务的用户点进去落空 -->
         <RouterLink
           v-for="item in links"
           :key="item.name"
