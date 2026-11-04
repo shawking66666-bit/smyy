@@ -24,6 +24,7 @@
     C15 图数 ≥ 问题数 + 1（或 supporting_files.json 登记例外）
     C16 DOCX 版式检查（摘要一页、第 2 页从问题重述开始）
     C17 结构变体：unified 只有一个模型总章、per_question 每问一个模型章，不混用
+    C18 关键词：3–5 个，多个关键词必须用中文分号「；」分隔
 
 退出码：0 无 FAIL（可有 WARN）；1 存在 FAIL。
 """
@@ -309,7 +310,33 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     else:
         results.append(_item("C8-空章", "PASS", "各章均有实质正文"))
 
-    # docx
+    # C18 关键词分隔：多个关键词必须用中文分号「；」
+    kw_line = next((ln.strip() for ln in lines
+                    if re.match(r"^\s*(?:\*\*)?关键词", ln)), "")
+    kw_body = ""
+    if kw_line:
+        kw_body = re.sub(r"^\s*(?:\*\*)?关键词\s*[：:]\s*(?:\*\*)?\s*", "", kw_line)
+        kw_body = re.sub(r"\*\*\s*$", "", kw_body).strip()
+    if kw_body:
+        has_semicolon = bool(re.search(r"[；;]", kw_body))
+        parts = [x.strip() for x in re.split(r"[；;、，,]", kw_body) if x.strip()]
+        if len(parts) == 1 and not has_semicolon:
+            tokens = kw_body.split()
+            if len(tokens) >= 2 and all(re.search(r"[一-鿿]", t) for t in tokens):
+                parts = tokens
+        if len(parts) >= 2 and not has_semicolon:
+            results.append(_item("C18-关键词分隔", "FAIL",
+                                 "多个关键词须用中文分号「；」分隔，不得只用空格或顿号"))
+        elif len(parts) < 3 or len(parts) > 5:
+            results.append(_item("C18-关键词分隔", "WARN",
+                                 f"关键词 {len(parts)} 个，建议 3–5 个并用中文分号分隔", severity="P1"))
+        else:
+            results.append(_item("C18-关键词分隔", "PASS",
+                                 f"{len(parts)} 个关键词，分隔符符合要求"))
+    else:
+        results.append(_item("C18-关键词分隔", "NOT_TESTED", "未找到关键词行", severity="P1"))
+
+    # C9 DOCX
     if docx is not None:
         if docx.is_file() and docx.stat().st_size > 10000:
             results.append(_item("C9-DOCX", "PASS", f"DOCX 存在，{docx.stat().st_size} 字节"))
@@ -476,7 +503,10 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
             lay = json.loads(layout.read_text(encoding="utf-8"))
             st = str(lay.get("status") or "").upper()
             if st == "PASS":
-                results.append(_item("C16-DOCX版式", "PASS", "摘要一页、第 2 页从问题重述开始"))
+                detail = ("摘要一页、第 2 页目录、第 3 页从问题重述开始"
+                          if lay.get("has_toc")
+                          else "摘要一页、第 2 页从问题重述开始")
+                results.append(_item("C16-DOCX版式", "PASS", detail))
             elif st == "FAIL":
                 results.append(_item("C16-DOCX版式", "FAIL",
                                      str(lay.get("detail") or "DOCX 版式检查未通过")))
