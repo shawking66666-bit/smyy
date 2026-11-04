@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Download, Refresh, Document, ChatLineSquare, Plus, ArrowDown, Delete, Edit } from '@element-plus/icons-vue'
+import SimplePager from '@/components/common/SimplePager.vue'
 import { achievementLabels, createAchievementLibrary, type AchievementFile, type AchievementKind, type AchievementSession } from '@/stores/achievementLibrary'
 import { createSessionHistoryReader } from '@/stores/sessionHistory'
 import { taskScope } from '@/stores/taskScope'
@@ -19,6 +20,21 @@ const renameValue = ref('')
 const deleteAsk = ref('')
 const history = createSessionHistoryReader()
 const { messages, loadingMessages, messageError, canLoadEarlier } = history
+/* 本地分页：成果列表是前端拼装的全量数组（agent-platform 会话接口无分页参数），
+   与佣金记录同口径——单用户成果量级有限，不值得为此改后端接口 */
+const PAGE_SIZE = 10
+const page = ref(0)
+const pageCount = computed(() => Math.max(1, Math.ceil(sessions.value.length / PAGE_SIZE)))
+const pagedSessions = computed(() =>
+  sessions.value.slice(page.value * PAGE_SIZE, (page.value + 1) * PAGE_SIZE))
+function gotoPage(next: number) {
+  if (next < 0 || next >= pageCount.value) return
+  page.value = next
+  openId.value = ''
+  clearPreview()
+}
+/* 删除/刷新让总页数变小时把页码拉回界内，避免停在空页 */
+watch(pageCount, count => { if (page.value >= count) page.value = count - 1 })
 const openId = ref('')
 const activeKind = ref<AchievementKind>('analysis')
 const selectedPath = ref('')
@@ -190,9 +206,9 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
     <p v-if="error || actionError" role="alert" class="achievement-error">{{ error || actionError }} <button class="btn-ghost" type="button" @click="library.refresh">重试</button></p>
     <p v-if="loading" role="status" class="achievement-note">正在同步成果</p>
     <TransitionGroup name="achievement" tag="div" class="achievement-list">
-      <article v-for="(session, index) in sessions" :key="session.sessionId" class="wcard" :class="{ open: openId === session.sessionId }" @keydown.esc.stop="deleteAsk = ''">
+      <article v-for="session in pagedSessions" :key="session.sessionId" class="wcard" :class="{ open: openId === session.sessionId }" @keydown.esc.stop="deleteAsk = ''">
         <div class="achievement-card-head">
-        <button class="wrow achievement-row" type="button" :aria-expanded="openId === session.sessionId" :aria-controls="`achievement-${index}`" @click="toggleSession(session.sessionId)">
+        <button class="wrow achievement-row" type="button" :aria-expanded="openId === session.sessionId" :aria-controls="`achievement-${session.sessionId}`" @click="toggleSession(session.sessionId)">
           <span class="wico"><Document aria-hidden="true" /></span>
           <span class="wm"><h3>{{ session.title || '未命名赛题' }}<span v-if="session.sourceTag" class="tag-c">{{ session.sourceTag }}</span><span v-if="session.done" class="badge-done">已完成</span><span v-else class="badge-running">进行中</span><span v-if="session.archivedAt" class="tag-c">已归档</span></h3>
             <span class="meta"><span>更新于 {{ session.updatedAt ? new Date(session.updatedAt).toLocaleString('zh-CN') : '待同步' }}</span><span v-if="session.progressLine || session.phase">{{ session.progressLine || session.phase }}</span><span>{{ session.files.length }} 个文件</span><span>{{ openId === session.sessionId ? '收起内容' : '展开查看全部内容' }}</span></span>
@@ -239,7 +255,7 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
           </div>
         </Transition>
         <Transition name="achievement-expand">
-          <div v-if="openId === session.sessionId" :id="`achievement-${index}`" class="wmore achievement-expand"><div class="achievement-clip"><div class="wm-in">
+          <div v-if="openId === session.sessionId" :id="`achievement-${session.sessionId}`" class="wmore achievement-expand"><div class="achievement-clip"><div class="wm-in">
             <div class="achievement-heading">
               <b>成果全部内容</b><span class="achievement-note">{{ session.title }}</span>
               <span class="achievement-heading-actions">
@@ -280,6 +296,7 @@ onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request =
         </Transition>
       </article>
     </TransitionGroup>
+    <SimplePager :page="page" :page-count="pageCount" :total="sessions.length" @change="gotoPage" />
     <div v-if="!loading && !error && !sessions.length" class="card"><div class="empty"><Document aria-hidden="true" /><h3>还没有生成任何成果</h3><p>去首页输入一道题目，10 分钟后你就会拥有第一篇论文初稿</p><RouterLink class="btn-ghost" to="/">新建建模任务</RouterLink></div></div>
   </main>
 </template>
