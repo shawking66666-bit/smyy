@@ -28,7 +28,8 @@ globalThis.fetch = async raw => {
 }
 const bundled = await build({
   stdin: { contents: `export * from '@/utils/analysis/artifact/render'; export * from '@/utils/analysis/report';
-    export { artifactPreview, artifactDownload } from '@/utils/analysis/artifact';
+    export { artifactPreview, artifactDownload, artifactRefresh } from '@/utils/analysis/artifact';
+    export { resolveQuestionAnalyses } from '@/utils/analysis/artifact/questionAnalysis';
     export { markdownToDocx } from '@/utils/analysis/docxWriter';
     export { reportViews } from '@/utils/analysis/report';
     export { refreshTaskScope } from '@/stores/taskScope';
@@ -47,6 +48,84 @@ const bundled = await build({
 })
 const M = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'))
 const file = (name, dir = 'paper', updatedAt = 100) => ({ name, type: 'file', path: `artifacts/case/${dir}/${name}`, size: 100, updatedAt })
+
+test('问题四跨子会话只展示台账指向的完整分析，初析和更高版本旧稿不展示', async () => {
+  const initial = { ...file('analysis_v1.0.md', 'questions/q04'), path: 'sub-initial/artifacts/case/questions/q04/analysis_v1.0.md' }
+  const final = { ...file('analysis_v1.1.md', 'questions/q04'), path: 'sub-final/artifacts/case/questions/q04/analysis_v1.1.md' }
+  const obsolete = file('analysis_v9.0.md', 'questions/q04')
+  const state = file('state.json', 'questions/q04')
+  const files = [initial, final, obsolete, state, file('analysis_v1.0.md', 'analysis')]
+  const before = structuredClone(files)
+  const resolved = await M.resolveQuestionAnalyses(files, async p => p === state.path
+    ? JSON.stringify({ status: 'ANALYSIS_DONE', primary_artifacts: [final.path] }) : null)
+  const shown = M.pickMainFiles(resolved)
+  assert.deepEqual(shown.filter(f => f.label === '问题四分析').map(f => f.path), [final.path])
+  assert.ok(shown.some(f => f.label === '全局分析'))
+  assert.deepEqual(files, before)
+  assert.doesNotMatch(M.wallHTML({ files: resolved, loaded: true, loading: false, error: '' }), /完整状态或当前版本待同步/)
+})
+
+test('只有初析/选模/STALE 时主要产物不会通过空列表兜底重新放出', async () => {
+  for (const status of ['ANALYSIS_INITIAL', 'MODEL_PICKED', 'STALE']) {
+    const analysis = file('analysis_v1.0.md', 'questions/q04')
+    const state = file('state.json', 'questions/q04')
+    const resolved = await M.resolveQuestionAnalyses([analysis, state], async () => JSON.stringify({ status, primary_artifacts: [analysis.path] }))
+    assert.deepEqual(M.pickMainFiles(resolved), [])
+    assert.doesNotMatch(M.wallHTML({ files: resolved, loaded: true, loading: false, error: '' }), /data-art-preview|这个会话还没有产物/)
+  }
+})
+
+test('完整分析可以是 v1.0，主台账优先，缺台账/缺指针/读取失败保留稿件且提示未核实', async () => {
+  const analysis = file('analysis_v1.0.md', 'questions/q01')
+  const state = file('state.json', 'questions/q01')
+  const childState = { ...state, path: 'sub-child/' + state.path, updatedAt: 999 }
+  const manifest = file('analysis_result.json', 'questions/q01')
+  const refs = { status: 'ANALYSIS_DONE', primary_artifacts: [analysis.path] }
+  const resolved = await M.resolveQuestionAnalyses([analysis, state, childState], async p => JSON.stringify(p === state.path ? refs : { status: 'ANALYSIS_INITIAL' }))
+  assert.equal(M.pickMainFiles(resolved)[0].path, analysis.path)
+  const viaManifest = await M.resolveQuestionAnalyses([analysis, state, manifest], async p => JSON.stringify(p === state.path ? { status: 'ANALYSIS_DONE' } : { primary_artifacts: [analysis.path] }))
+  assert.equal(M.pickMainFiles(viaManifest)[0].path, analysis.path)
+  for (const read of [async () => null, async () => '{broken', async () => { throw Error('offline') },
+    async () => JSON.stringify({ status: 'ANALYSIS_DONE' }),
+    async () => JSON.stringify({ status: 'ANALYSIS_DONE', primary_artifacts: ['missing.md'] })]) {
+    const pending = await M.resolveQuestionAnalyses([analysis, state], read)
+    assert.deepEqual(M.pickMainFiles(pending).map(file => file.path), [analysis.path])
+    assert.match(M.wallHTML({ files: pending, loaded: true, loading: false, error: '' }), /已保留最新稿供查看/)
+  }
+  const noState = await M.resolveQuestionAnalyses([analysis], async () => { throw Error('不应请求不存在的台账') })
+  assert.deepEqual(M.pickMainFiles(noState).map(file => file.path), [analysis.path])
+})
+
+test('缺少台账时四问完整稿保留，问题四跨子会话初析 v1.0 不重复列出', async () => {
+  const finals = [1, 2, 3, 4].map(q => ({ ...file('analysis_v1.1.md', `questions/q0${q}`),
+    path: `sub-final-${q}/artifacts/case/questions/q0${q}/analysis_v1.1.md` }))
+  const initial = { ...file('analysis_v1.0.md', 'questions/q04'), path: 'sub-initial/artifacts/case/questions/q04/analysis_v1.0.md', updatedAt: 999 }
+  for (const read of [async () => null, async () => { throw Error('metadata offline') }]) {
+    const resolved = await M.resolveQuestionAnalyses([...finals, initial], read)
+    assert.deepEqual(new Set(M.pickMainFiles(resolved).map(f => f.path)), new Set(finals.map(f => f.path)))
+    assert.equal(M.pickMainFiles(resolved).filter(f => f.label === '问题四分析').length, 1)
+  }
+})
+
+test('实际产物刷新链路保留四问稿件并去除跨子会话的低版本重复', async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'artifact-filter-test', exp: 4000000000 })).toString('base64url')}.signature`
+  localStorage.setItem('access_token', token)
+  localStorage.setItem('agent_access_token', token)
+  M.refreshTaskScope()
+  const task = M.beginTask({ title: '四问产物筛选', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'artifact-case')
+  M.setTaskThread(task.id, 'artifact-session')
+  const finals = [1, 2, 3, 4].map(q => ({ ...file('analysis_v1.1.md', `questions/q0${q}`),
+    path: `sub-final-${q}/artifacts/case/questions/q0${q}/analysis_v1.1.md` }))
+  tree = [...finals, { ...file('analysis_v1.0.md', 'questions/q04'), path: 'sub-initial/artifacts/case/questions/q04/analysis_v1.0.md' }]
+  const box = { innerHTML: '', dataset: {}, querySelector: () => null }
+  try {
+    await M.artifactRefresh(box, 'artifact-case')
+    for (const f of finals) assert.ok(box.innerHTML.includes(f.path), f.path)
+    assert.doesNotMatch(box.innerHTML, /sub-initial/)
+    assert.match(box.innerHTML, /4 项/)
+  } finally { M.removeTask(task.id); tree = [] }
+})
 const paper = file('paper_v1.0_SELFTEST.md')
 const oldPaper = file('paper_v0.9_PARTIAL.md', 'paper', 999)
 const backfill = file('backfill_list_v1.0.md')

@@ -86,7 +86,6 @@ export interface CodeOutcome {
 
 const CODE_SEG = '/code/'
 const README_NAME = 'README_RUN.md'
-const MAX_FILES = 12
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -202,7 +201,7 @@ export async function collectCodePackage(
   const mainText = await read(main.path)
   const others = nodes
     .filter((n) => n.path !== main.path)
-    /* README 与 expected_outputs 优先，其余按路径排序，最多 MAX_FILES 份 */
+    /* README 与 expected_outputs 优先，其余按路径排序。 */
     .sort((a, b) => {
       const score = (p: string): number => {
         const n = fileNameOf(p)
@@ -214,7 +213,6 @@ export async function collectCodePackage(
       const d = score(a.path) - score(b.path)
       return d !== 0 ? d : normPath(a.path).localeCompare(normPath(b.path))
     })
-    .slice(0, MAX_FILES)
 
   const out: CodeFile[] = []
   let readme = ''

@@ -24,6 +24,7 @@
       </RouterLink>
 
       <nav class="nav-links">
+        <RouterLink v-if="tasks.length" :to="{ name: 'work' }" class="nav-link" :class="{ on: activeName === 'work' }">工作台</RouterLink>
         <RouterLink
           v-for="item in links"
           :key="item.name"
@@ -78,6 +79,7 @@ import { ADMIN_CONSOLE_ENTRY, SITE_NAV } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
+import { tasks } from '@/stores/tasks'
 
 const props = defineProps<{
   /** 当前页标识；不传就按路由名判断高亮 */

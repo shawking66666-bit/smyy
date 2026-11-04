@@ -129,6 +129,10 @@ export function workSessionResume(t){
   if(tag) tag.textContent=t.fromDetail?'2026 真题复现':'新题目';
   var host=workHostShow(t.id);
   if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
+  if(host) host.querySelectorAll('.msg.ai').forEach(function(message){
+    var heading=message.querySelector('h4');
+    if(message.querySelector('.rep-card') || (heading && heading.textContent==='全局分析已完成' && message.textContent.includes('我停在这里等你发话'))) message.remove();
+  });
 
   /* ~接入改动（2026-10-12）：进度条与附件条是**视图级**的骨架，只有 startWork() 画过。
      刷新 / 换任务走的是这一条路，必须补一次 —— 否则顶上那块永远是空的（实测那 67K

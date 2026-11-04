@@ -23,7 +23,7 @@
       <div class="right">
         <span v-if="sandbox.isMock" class="mock-flag" title="后端未就绪，当前为本地演示数据">MOCK 演示数据</span>
         <span v-else class="live-flag" title="已对接真实后端">真实后端</span>
-        <RouterLink class="back-site" to="/">返回站点</RouterLink>
+        <RouterLink class="back-site" :to="sandboxReturn">返回站点</RouterLink>
       </div>
     </header>
 
@@ -40,12 +40,22 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import { useSandboxStore } from '@/stores/sandbox'
 
 const route = useRoute()
+const router = useRouter()
 const sandbox = useSandboxStore()
+const sandboxReturn = computed(() => {
+  void route.fullPath
+  return sessionStorage.getItem('smyy.sandbox.return') || '/'
+})
+router.beforeEach((to, from) => {
+  if (to.path.startsWith('/sandbox') && !from.path.startsWith('/sandbox')) {
+    sessionStorage.setItem('smyy.sandbox.return', from.path === '/work' ? '/work' : from.fullPath)
+  }
+})
 
 /** 沙箱是独立模块，只有路径以 /sandbox 开头时才套沙箱外壳 */
 const isSandbox = computed(() => route.path.startsWith('/sandbox'))
