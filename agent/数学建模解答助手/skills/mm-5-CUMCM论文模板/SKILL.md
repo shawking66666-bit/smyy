@@ -1,9 +1,14 @@
 ---
 name: mm-5-CUMCM论文模板
-description: 数学建模论文 S5 两阶段规则：S5a 只搭论文框架并给每节最低完成标准；S5b 把初稿填充为标准论文，按近三年优秀论文的格式/结构/排版与图文对应要求交付。论文作者和 S5 独立质检共同加载。
+description: 数学建模论文 S5 两阶段规则：S5a 只搭论文框架并给每节最低完成标准；S5b 把初稿填充为标准论文，按用户指定论文的结构与 指定 PDF 实测字体/字号/行距/图文对应要求交付。论文作者和 S5 独立质检共同加载。
 ---
 
 # mm-5-CUMCM论文模板
+
+## 当前默认结构（2026-11-04 指定论文）
+
+S5a、S5b 与独立质检必读 mm-5 的 `references/指定论文框架.md`，总控派发时一并注入。默认 `structure_variant=problem_chapters`、`structure_version=microgrid-reference-20261104`：逐问独立章、检验放问内，不因问数少自动切回 unified。字体排版按 `标准化论文格式规范.md` 的指定 PDF 实测参数，覆盖历史默认值。只参考框架和排版，本题内容仍来自实际分析、代码与 S4 用户结果。
+
 
 本技能是用户模板、近三年优秀论文与修改意见的写作摘要，不是竞赛官方规则。来源及样例局限见 [references/来源与适用边界.md](references/来源与适用边界.md)。实际题面、用户本次明确要求和已核实的当年竞赛规则优先，样例不替代本案例事实。
 
@@ -36,7 +41,7 @@ S5a 在 `draft_spec.references_mode` 与 `reference_keywords` 记录；S5b 沿�
 
 ## 章节与逐问逻辑
 
-无更具体模板要求时依次写：问题重述、问题分析、模型假设、符号说明、逐问模型建立与求解、模型检验与灵敏度分析、模型评价与改进、参考文献。模型章按题目实际选择两种变体：`unified`（一个「五、模型的建立与求解」下分 5.1/5.2……，适合 3–4 问、共享假设/符号）或 `per_question`（每问一个「五/六/七……问题X模型的建立与求解」章，适合 5 问以上或各问模型独立）。S5a 在 `draft_spec.structure_variant` 记录，S5b 不得中途换结构。
+无更具体模板要求时按 [references/指定论文框架.md](references/指定论文框架.md) 使用 `problem_chapters`：前四公共章 → 每问独立章（建立/求解/结果分析与检验）→ 模型的评价、改进与推广 → 参考文献。旧 `unified` / `per_question` 仅显式要求时使用。S5a 记录结构，S5b 严格沿用。
 
 问题重述默认仅设“1.1 问题背景”和“1.2 问题提出/问题要求/需要解决的问题”三选一；各问要求放在问题提出中，不另设重复的“需要解决的问题”。论文不设附件盘点章/节/表，必要数据来源和限制写入相关模型的数据处理段；facts 与内部台账继续保留。
 
@@ -59,7 +64,7 @@ S5a 在 `draft_spec.references_mode` 与 `reference_keywords` 记录；S5b 沿�
 - 每节的最低完成标准必须是可勾选项，至少 2 条；空话（“内容完整”“论证充分”）不算标准。
 - **图表计划**：至少 1 张总体思路示意图 + 每个问题至少 1 张解释图；确实不需要图的问写 `figure_exception_reason`。`check_outline.py` 的 O7 会拦截缺图计划。
 - **问题重述**：只允许 `1.1 问题背景` + `1.2 问题提出`/`问题要求`/`需要解决的问题` 三选一；不得同时出现“问题提出”和“需要解决的问题”，不得设“附件盘点/附件清单”。
-- **结构变体**：`draft_spec.structure_variant` 只能是 `unified` 或 `per_question`；unified 用一个「五、模型的建立与求解」+ 5.x 小节，per_question 每问一个「五/六/七……问题X模型的建立与求解」章且不留空总章；每问写 `question_template` 与 `subsections`，覆盖所选方法模板。
+- **结构变体**：`draft_spec.structure_variant` 为 `problem_chapters`（默认）、`unified` 或 `per_question`；unified 用一个「五、模型的建立与求解」+ 5.x 小节，per_question 每问一个「五/六/七……问题X模型的建立与求解」章且不留空总章；每问写 `question_template` 与 `subsections`，覆盖所选方法模板。
 - 框架写完后经 `<RUN>` 运行 `"<MM5_SCRIPTS>/check_outline.py" --spec paper/draft_spec.json --outline paper/paper_outline_v1.0.md --out qa/qa_paper_outline_format.json`，有 FAIL 回改框架后重跑。
 - `draft_spec.json` 的 `question_map` 必须覆盖题面每个问题的交付物；`planned_figures/tables` 必须区分 `schematic|result`、写来源与正文锚点。
 - 缺关键题目、契约或分析返回 `BLOCKED`；缺运行结果不阻塞框架，但在 `missing_inputs` 与相关结果节明确标注。
@@ -68,15 +73,15 @@ S5a 在 `draft_spec.references_mode` 与 `reference_keywords` 记录；S5b 沿�
 ## S5b 标准化论文规则
 
 - 输入必须包含 S5a 的 `paper_outline_v1.0.md` 与 `draft_spec.json`；逐节按最低完成标准填充，不能删掉必需节或交付物来“完成”论文。
-- **结构一致**：严格按 `draft_spec.structure_variant` 写；unified 只保留一个「模型的建立与求解」总章，per_question 每问一个模型章且不留空总章；每问小节按 `question_template` 展开。`check_paper_format.py --spec` 的 C17 会对照实际标题。
+- **结构一致**：默认 problem_chapters 每问一个问题章，建立/求解/结果分析在章内，检验就近安排，不设空总章。严格按 `draft_spec.structure_variant` 写；unified 只保留一个「模型的建立与求解」总章，per_question 每问一个模型章且不留空总章；每问小节按 `question_template` 展开。`check_paper_format.py --spec` 的 C17 会对照实际标题。
 - 先写 `paper/paper_v1.0.md`（内容源），再跑 `build_paper_docx.py` 生成 `paper/paper_v1.0.docx`；两者内容必须一致，DOCX 不得另行改数。随后运行 `check_docx_layout.py` 与 `check_paper_format.py --supporting ... --layout ...`，有 FAIL 回改 Markdown。
-- **版式**按 [references/标准化论文格式规范.md](references/标准化论文格式规范.md)：A4、上下 2.54cm、左右 2.7cm；首页题目/摘要/关键词一页；章节居中、正文小四宋体 1.5 倍行距首行缩进；图下表上、公式右侧编号、页脚居中页码、无封面/目录/页眉。
-- **摘要** 650–800 个中文字符（硬上限 820），关键词与摘要同页；摘要最后写，不介绍编程依赖或流程。必须用 `check_docx_layout.py` 导出 PDF 验证第 1 页摘要/关键词、第 2 页从“一、问题重述”开始；无转换工具记 NOT_TESTED，不能凭字数声称一页。
-- **分点**：正文并列事项用（1）（2）（3）；假设/步骤用 1. 2. 3.；不得使用 Markdown 的 `-`/`*` 项目符号，不得同一节混用两套编号。`check_paper_format.py` 的 C10 会拦截 bullet。
+- **版式**按 [references/标准化论文格式规范.md](references/标准化论文格式规范.md)：A4、上下 2.54cm、左右约 3.175cm；首页题目/摘要/关键词一页；题目 16 pt 黑体居中（固定 31.1 pt 行距）、“摘要”四号黑体、一级标题四号黑体、二级标题小四黑体、三级标题小四黑体顶格、正文小四宋体固定 19.5 pt 行距首行缩进、图题约 10 pt 宋体、表内 12 pt 宋体、参考文献正文小四宋体固定 19.5 pt 行距、页脚居中页码（小五）；关键词 3–5 个、词间用中文分号「；」；图下表上、公式右侧编号、无封面/目录/页眉（模板要求时按规范生成作者、目录、页眉）。
+- **摘要** 650–800 个中文字符（硬上限 820），关键词 3–5 个、词间用中文分号「；」且与摘要同页；摘要最后写，不介绍编程依赖或流程。必须用 `check_docx_layout.py` 导出 PDF 验证第 1 页摘要/关键词、第 2 页从“一、问题重述”开始（模板要求目录时加 `--toc`，验证第 2 页目录、第 3 页从问题重述开始）；无转换工具记 NOT_TESTED，不能凭字数声称一页。
+- **分点**：正文并列事项用（1）（2）（3）；假设/步骤用 1. 2. 3.；不得使用 Markdown 的 `-`/`*` 项目符号，不得同一节混用两套编号。`check_paper_format.py` 的 C10 会拦截 bullet，C18 会拦截关键词未用中文分号分隔。
 - **图文**按 [references/图文对应与图表规范.md](references/图文对应与图表规范.md)：每图/表先引用后展示、有编号标题和 ≥40 字解释段；示意图标“示意”，结果图/表追溯到 S4 claim 或题面/facts；表格保留题面规定字段、日期、时段、单位。图数目标为“问题数 + 1”（总体图 + 每问一张），不足时在 `supporting_files.json` 写 `figure_exception_reason`。
 - 数学式用独立 `$$ ... $$` LaTeX 块，重要公式用 `\tag{1}` 连续编号；符号表与公式后“其中”释义完整说明决策量、已知量、索引、单位和范围。
 - 题目规定表式允许超过五列；宽表可分组/续表，但保留指定日期、时段、字段与单位。
-- 论文首页不放案例编号、阶段、版本和生成日期等流程元信息；这些放交接与台账。关键结果可在摘要、结果表及结论合理重复，来源保持一致。
+- 论文首页不放案例编号、阶段、版本和生成日期等流程元信息；作者姓名/单位、目录、页眉默认不生成，模板/用户明确要求时按格式规范输出，作者信息必须由用户提供。这些流程信息放交接与台账。关键结果可在摘要、结果表及结论合理重复，来源保持一致。
 - 不强制每节首句先下结论或将论证拆成列表，按因果关系展开段落并用正常中文标点。“本文”是正常用语，不作禁词；删去无关赛题标签、宣传和流程话语。
 - 仍加载 mm-0-文档书写规范；S5b 的公式、表格、图注与版式要求覆盖其冲突条款，其他阶段不变。
 

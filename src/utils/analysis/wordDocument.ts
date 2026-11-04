@@ -127,8 +127,15 @@ function inline(token: Token, media: Map<string, Media>, nextDrawingId: () => nu
     if (child.type === 'image') return drawing(media.get(child.attrGet('src')!)!, child.content, nextDrawingId())
     if (['softbreak', 'hardbreak'].includes(child.type)) return '<w:r><w:br/></w:r>'
     if (child.type.endsWith('_open') || child.type.endsWith('_close')) return ''
-    return r(child.content, (bold ? '<w:b/>' : '') + (italic ? '<w:i/>' : '') + (child.type === 'code_inline' ? '<w:rFonts w:ascii="Consolas"/>' : ''))
+    const keywordLabel = bold && /^关键词\s*[：:]/.test(child.content)
+    const keywordFont = keywordLabel ? '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="黑体"/>' : ''
+    return r(child.content, (bold ? '<w:b/>' : '') + (italic ? '<w:i/>' : '') + keywordFont + (child.type === 'code_inline' ? '<w:rFonts w:ascii="Consolas"/>' : ''))
   }).join('')
+}
+
+function tocPage(): string {
+  return p('目录', 'TocTitle', '<w:pageBreakBefore/>') +
+    `<w:p><w:pPr><w:pStyle w:val="TocField"/></w:pPr><w:fldSimple w:instr="TOC \\o &quot;1-2&quot; \\h \\z \\u"><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:sz w:val="24"/></w:rPr><w:t>打开 Word/WPS 后按 F9 或右键“更新域”生成目录页码。</w:t></w:r></w:fldSimple></w:p>`
 }
 
 function bodyXml(tokens: Token[], media: Map<string, Media>, paper: boolean) {
@@ -136,7 +143,7 @@ function bodyXml(tokens: Token[], media: Map<string, Media>, paper: boolean) {
   const definitions: { id: number; ordered: boolean; start: number; depth: number }[] = []
   let drawingId = 0
   const textXml = (token: Token) => inline(token, media, () => ++drawingId)
-  let quote = false, abstract = false, bodyStarted = false, seenAbstract = false
+  let quote = false, abstract = false, bodyStarted = false, seenAbstract = false, inReferences = false
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]
     switch (t.type) {
@@ -146,16 +153,32 @@ function bodyXml(tokens: Token[], media: Map<string, Media>, paper: boolean) {
         const pageBreak = paper && seenAbstract && !bodyStarted && !isAbstract
         if (pageBreak) bodyStarted = true
         abstract = isAbstract
+        inReferences = paper && /^参考文献/.test(text)
         seenAbstract ||= isAbstract
         const style = level === 1 && result.length === 0 ? 'Title' : isAbstract ? 'AbstractTitle' : `Heading${Math.min(3, level - 1 || 1)}`
         result.push(p(textXml(content), style, pageBreak ? '<w:pageBreakBefore/>' : ''))
         break
       }
+      case 'html_block': {
+        if (paper && /<!--\s*toc\s*-->/i.test(t.content)) result.push(tocPage())
+        break
+      }
       case 'paragraph_open': {
         const content = tokens[++i]
+        const plain = content.content.trim()
+        if (paper && /^<!--\s*toc\s*-->$/i.test(plain)) { result.push(tocPage()); break }
         const imageOnly = content.children?.every(c => c.type === 'image' || (c.type === 'text' && !c.content.trim()))
         const caption = /^(?:图|表)\s*\d+/.test(content.content)
-        let style = imageOnly ? 'Figure' : caption ? (/^表/.test(content.content) ? 'TableCaption' : 'Caption') : abstract ? 'Abstract' : 'Body'
+        const keyword = /^(?:\*\*)?关键词\s*[：:]/.test(plain)
+        const author = /^(?:\*\*)?作者(?:姓名)?\s*[：:]/.test(plain)
+        const affiliation = /^(?:\*\*)?(?:作者单位|单位)\s*[：:]/.test(plain)
+        let style = imageOnly ? 'Figure'
+          : caption ? (/^表/.test(content.content) ? 'TableCaption' : 'Caption')
+          : paper && inReferences ? 'Reference'
+          : paper && keyword ? 'Keywords'
+          : paper && author ? 'Author'
+          : paper && affiliation ? 'Affiliation'
+          : abstract ? 'Abstract' : 'Body'
         let extra = quote ? '<w:ind w:left="420"/>' : ''
         const list = lists.at(-1)
         if (list) {
@@ -210,19 +233,41 @@ function bodyXml(tokens: Token[], media: Map<string, Media>, paper: boolean) {
 }
 
 function styles(paper: boolean): string {
-  const style = (id: string, size: number, extra: string, bold = false) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/><w:basedOn w:val="Normal"/><w:pPr>${extra}</w:pPr><w:rPr>${bold ? '<w:b/><w:rFonts w:eastAsia="黑体"/>' : ''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`
-  return `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:color w:val="000000"/><w:sz w:val="21"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:widowControl/><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
-    style('Title', 32, '<w:keepNext/><w:jc w:val="center"/><w:spacing w:after="180"/>', true) +
-    [1, 2, 3].map((n) => style(`Heading${n}`, n === 1 ? 28 : 24, `<w:keepNext/><w:keepLines/><w:outlineLvl w:val="${n - 1}"/><w:spacing w:before="180" w:after="100"/>`, true)).join('') +
-    style('Body', 21, `<w:spacing w:after="${paper ? 0 : 100}"/><w:ind w:firstLine="420"/><w:jc w:val="both"/>`) +
-    style('AbstractTitle', 28, '<w:keepNext/><w:jc w:val="center"/>', true) +
-    style('Abstract', 21, '<w:ind w:firstLine="420"/><w:jc w:val="both"/><w:spacing w:after="0"/>') +
-    style('Figure', 21, '<w:keepNext/><w:keepLines/><w:jc w:val="center"/>') +
-    style('Caption', 21, '<w:keepLines/><w:jc w:val="center"/>') +
-    style('TableCaption', 21, '<w:keepNext/><w:keepLines/><w:jc w:val="center"/>') +
-    style('Equation', 21, '<w:keepLines/><w:jc w:val="center"/>') +
-    style('Table', 20, '<w:spacing w:line="280" w:lineRule="auto" w:after="0"/>') +
-    style('List', 21, '') + style('Code', 18, '<w:spacing w:line="240" w:lineRule="auto" w:after="0"/>') + '</w:styles>'
+  const font = (eastAsia: string, bold = false) => `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="${eastAsia}"/>` + (bold ? '<w:b/>' : '')
+  const style = (id: string, size: number, extra: string, eastAsia = '宋体', bold = false, name = id) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:pPr>${extra}</w:pPr><w:rPr>${font(eastAsia, bold)}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`
+  const bodySize = paper ? 24 : 21
+  const bodyIndent = paper ? 480 : 420
+  return `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:color w:val="000000"/><w:sz w:val="${bodySize}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:widowControl/><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
+    style('Title', paper ? 36 : 32, paper
+      ? '<w:keepNext/><w:jc w:val="center"/><w:spacing w:beforeLines="100" w:afterLines="100"/>'
+      : '<w:keepNext/><w:jc w:val="center"/><w:spacing w:after="180"/>', '黑体', true) +
+    (paper
+      ? style('Heading1', 30, '<w:keepNext/><w:keepLines/><w:outlineLvl w:val="0"/><w:jc w:val="center"/><w:spacing w:before="360" w:after="240"/>', '黑体', true) +
+        style('Heading2', 28, '<w:keepNext/><w:keepLines/><w:outlineLvl w:val="1"/><w:spacing w:before="240" w:after="120"/>', '黑体') +
+        style('Heading3', 24, `<w:keepNext/><w:keepLines/><w:outlineLvl w:val="2"/><w:spacing w:before="160" w:after="80"/><w:ind w:firstLine="${bodyIndent}"/>`, '宋体', true)
+      : [1, 2, 3].map((n) => style(`Heading${n}`, n === 1 ? 28 : 24, `<w:keepNext/><w:keepLines/><w:outlineLvl w:val="${n - 1}"/><w:spacing w:before="180" w:after="100"/>`, '黑体', true)).join('')) +
+    style('Body', bodySize, `<w:spacing w:after="${paper ? 0 : 100}"/><w:ind w:firstLine="${bodyIndent}"/><w:jc w:val="both"/>`) +
+    style('AbstractTitle', 28, '<w:keepNext/><w:jc w:val="center"/>', '黑体', !paper) +
+    style('Abstract', bodySize, `<w:ind w:firstLine="${bodyIndent}"/><w:jc w:val="both"/><w:spacing w:after="0"/>`) +
+    style('Keywords', bodySize, '<w:spacing w:line="360" w:lineRule="auto" w:after="0"/><w:jc w:val="left"/>') +
+    style('Author', 28, '<w:spacing w:line="360" w:lineRule="auto" w:after="120"/><w:jc w:val="center"/>', '楷体') +
+    style('Affiliation', 18, '<w:spacing w:line="240" w:lineRule="auto" w:after="240"/><w:jc w:val="center"/>') +
+    style('Reference', 21, '<w:spacing w:line="240" w:lineRule="auto" w:after="0"/><w:jc w:val="both"/>') +
+    style('Figure', bodySize, '<w:keepNext/><w:keepLines/><w:jc w:val="center"/>') +
+    style('Caption', 21, '<w:keepLines/><w:jc w:val="center"/><w:spacing w:line="240" w:lineRule="auto" w:before="120" w:after="120"/>') +
+    style('TableCaption', 21, '<w:keepNext/><w:keepLines/><w:jc w:val="center"/><w:spacing w:line="240" w:lineRule="auto" w:before="120" w:after="120"/>') +
+    style('TocTitle', 32, '<w:keepNext/><w:jc w:val="center"/><w:spacing w:beforeLines="100" w:afterLines="100"/>', '黑体') +
+    style('TocField', bodySize, '<w:jc w:val="left"/>') +
+    style('TOC1', 24, '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="8844"/></w:tabs><w:spacing w:line="360" w:lineRule="auto"/>', '黑体', false, 'toc 1') +
+    style('TOC2', 24, '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="8844"/></w:tabs><w:spacing w:line="360" w:lineRule="auto"/>', '宋体', false, 'toc 2') +
+    style('Equation', bodySize, '<w:keepLines/><w:jc w:val="center"/>') +
+    style('Table', paper ? 21 : 20, '<w:spacing w:line="240" w:lineRule="auto" w:after="0"/>') +
+    style('List', bodySize, '') + style('Code', 18, '<w:spacing w:line="240" w:lineRule="auto" w:after="0"/>') + '</w:styles>'
+}
+
+function footerXml(): string {
+  const rpr = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr>'
+  return xml + `<w:ftr xmlns:w="${W}"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r>${rpr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rpr}<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r>${rpr}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rpr}<w:t>1</w:t></w:r><w:r>${rpr}<w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`
 }
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
@@ -239,16 +284,20 @@ export async function markdownToDocx(markdown: string, options: WordOptions = {}
     try { media.set(source, readImage(await options.resolveImage(source), source, media.size + 1)) }
     catch (error) { throw new Error(`图片 ${source} 导出失败：${error instanceof Error ? error.message : String(error)}`) }
   }
-  const { body, numbering } = bodyXml(tokens, media, options.kind === 'paper')
+  const paper = options.kind === 'paper'
+  const { body, numbering } = bodyXml(tokens, media, paper)
   const zip = new JSZip()
   const put = (name: string, data: string | Uint8Array) => zip.file(name, typeof data === 'string' ? xml + data : data, { createFolders: false })
-  put('word/document.xml', `<w:document xmlns:w="${W}" xmlns:r="${REL}" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1701" w:bottom="1440" w:left="1701" w:header="851" w:footer="992"/></w:sectPr></w:body></w:document>`)
-  put('word/styles.xml', styles(options.kind === 'paper'))
+  const footerRef = paper ? '<w:footerReference w:type="default" r:id="footer1"/>' : ''
+  const sideMargin = paper ? 1531 : 1701
+  put('word/document.xml', `<w:document xmlns:w="${W}" xmlns:r="${REL}" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr>${footerRef}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="${sideMargin}" w:bottom="1440" w:left="${sideMargin}" w:header="851" w:footer="992"/></w:sectPr></w:body></w:document>`)
+  put('word/styles.xml', styles(paper))
   put('word/settings.xml', `<w:settings xmlns:w="${W}"><w:compat><w:doNotExpandShiftReturn/></w:compat></w:settings>`)
   put('word/numbering.xml', `<w:numbering xmlns:w="${W}">${numbering}</w:numbering>`)
+  if (paper) put('word/footer1.xml', footerXml().replace(xml, ''))
   put('_rels/.rels', `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="doc" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`)
-  put('word/_rels/document.xml.rels', `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${['styles', 'numbering', 'settings'].map(name => `<Relationship Id="${name}" Type="${REL}/${name}" Target="${name}.xml"/>`).join('')}${[...media.values()].map(m => `<Relationship Id="image${m.id}" Type="${REL}/image" Target="media/image${m.id}.${m.ext}"/>`).join('')}</Relationships>`)
-  put('[Content_Types].xml', `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>${['document', 'styles', 'numbering', 'settings'].map(name => `<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${name === 'document' ? 'document.main' : name}+xml"/>`).join('')}</Types>`)
+  put('word/_rels/document.xml.rels', `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${['styles', 'numbering', 'settings'].map(name => `<Relationship Id="${name}" Type="${REL}/${name}" Target="${name}.xml"/>`).join('')}${paper ? `<Relationship Id="footer1" Type="${REL}/footer" Target="footer1.xml"/>` : ''}${[...media.values()].map(m => `<Relationship Id="image${m.id}" Type="${REL}/image" Target="media/image${m.id}.${m.ext}"/>`).join('')}</Relationships>`)
+  put('[Content_Types].xml', `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>${['document', 'styles', 'numbering', 'settings'].map(name => `<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${name === 'document' ? 'document.main' : name}+xml"/>`).join('')}${paper ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}</Types>`)
   for (const image of media.values()) put(`word/media/image${image.id}.${image.ext}`, image.bytes)
   return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' })
 }

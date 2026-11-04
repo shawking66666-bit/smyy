@@ -21,8 +21,9 @@ import { subscribeSessionActivity } from '@/stores/notifyStream'
 import { exportDocLocal, docNameOf, imageArtifactPath } from '../docExport'
 import { saveBlob } from '@/api/exportDoc'
 
-import { ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactFile, type WallState } from './render'
+import { ARTIFACT_CATEGORIES, ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactCategory, type WallState } from './render'
 import { resolveQuestionAnalyses } from './questionAnalysis'
+import { updateArtifactWall } from './wallDom'
 
 /** 每张卡一份状态（容器是 key，节点回收则状态跟着走） */
 interface View extends WallState {
@@ -46,6 +47,7 @@ function viewOf(box: HTMLElement, caseId: string): View {
     v.files = []
     v.loaded = false
     v.error = ''
+    v.directoriesOnly = false
   }
   return v
 }
@@ -54,7 +56,8 @@ function paint(box: HTMLElement, v: View): void {
   ensureArtifactStyle()
   const workflowOpen = box.querySelector<HTMLDetailsElement>('.art-workflow')?.open ?? false
   box.dataset.caseId = v.caseId
-  box.innerHTML = wallHTML(v)
+  if (typeof (box as Partial<HTMLElement>).replaceChildren === 'function') updateArtifactWall(box, wallHTML(v))
+  else box.innerHTML = wallHTML(v)
   const workflow = box.querySelector<HTMLDetailsElement>('.art-workflow')
   if (workflow) workflow.open = workflowOpen
 }
@@ -79,6 +82,14 @@ export function artifactMount(el: HTMLElement | null, caseId = ''): void {
   if (!el) return
   const v = viewOf(el, caseId)
   paint(el, v)
+  const onFilter = (event: MouseEvent) => {
+    const button = (event.target as Element).closest<HTMLElement>('[data-art-filter]')
+    const key = button?.dataset.artFilter
+    if (!key || !el.contains(button) || (key !== 'all' && !(key in ARTIFACT_CATEGORIES))) return
+    v.filter = key as ArtifactCategory | 'all'
+    paint(el, v)
+  }
+  el.addEventListener('click', onFilter)
   const refresh = () => {
     if (el.isConnected && !document.hidden) {
       void artifactRefresh(el, v.caseId).then(() => el.dispatchEvent(new Event('artifacts-refreshed')))
@@ -92,6 +103,7 @@ export function artifactMount(el: HTMLElement | null, caseId = ''): void {
   stopWatching = () => {
     unsubscribe()
     document.removeEventListener('visibilitychange', onVisible)
+    el.removeEventListener('click', onFilter)
   }
 }
 
@@ -134,7 +146,9 @@ export function artifactRefresh(el?: HTMLElement | null, caseId = ''): Promise<v
 
   return fetchArtifactTree(AGENT_ID, threadId)
     .then(async (nodes) => {
-      v.files = await resolveQuestionAnalyses(flattenFiles(nodes), async path =>
+      const files = flattenFiles(nodes)
+      v.directoriesOnly = nodes.length > 0 && files.length === 0
+      v.files = await resolveQuestionAnalyses(files, async path =>
         (await fetchArtifactContent(AGENT_ID, threadId, path)).content)
       v.loaded = true
       v.loading = false

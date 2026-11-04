@@ -9,7 +9,7 @@ description: 将已审核分析和附件事实映射为逐问差异化 scene_map
 
 ## 输入前提
 
-父任务已注入题目 PDF 与附件目录的**绝对路径**。没有拿到真实路径时返回 `BLOCKED`，不要扫盘找附件。
+父任务已注入题目 PDF 与附件的**本轮可读路径**（可以是平台注入的 `inputs/...`）。没有拿到真实路径时返回 `BLOCKED`，不要扫盘找附件。
 
 ## 第一步：盘点输入（必做，不可跳过）
 
@@ -18,10 +18,10 @@ description: 将已审核分析和附件事实映射为逐问差异化 scene_map
 | 输入形态 | 动作 |
 |---|---|
 | 已经是「题目目录 + `附件/`」结构 | 直接跑下面的 `probe_inputs.py` |
-| 平台聊天上传的平铺文件（`uploads/` 下一堆散文件） | **先整备**（只复制归类、不改内容）：`<RUN> prepare_input.py --pdf <题目.pdf> --title <题名> --out-dir <运行态根>/<自身会话目录>/artifacts/<case_id>/input <附件文件…>`，产出 `artifacts/<case_id>/input/<题名>/input_manifest.json` 及其同目录的题面与附件 |
+| 平台聊天上传的平铺文件（`uploads/` 下一堆散文件） | **先整备**（只复制归类、不改内容）：`<RUN> prepare_input.py --pdf <题目.pdf> --title <题名> --out-dir artifacts/<case_id>/input <附件文件…>`，产出 `artifacts/<case_id>/input/<题名>/input_manifest.json` 及其同目录的题面与附件 |
 
 ```
-<RUN> probe_inputs.py --problem "<题目目录或题目 PDF 的绝对路径>" --out-dir "<运行态根>/<自身会话目录>/artifacts/<case_id>/analysis"
+<RUN> probe_inputs.py --problem "<题目目录或题目 PDF 的绝对路径>" --out-dir "artifacts/<case_id>/analysis"
 ```
 
 `<MM2_SCRIPTS>` 的探测方法见 `mm-0-路径与会话隔离` 第四节（脚本路径因部署而异，首次使用必须先探测）。

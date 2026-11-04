@@ -4,6 +4,7 @@
 用法：
     python check_docx_layout.py --docx paper/paper_v1.0.docx --out qa/qa_paper_layout.json
     python check_docx_layout.py --docx ... --pdf existing.pdf --out ...
+    python check_docx_layout.py --docx ... --toc --out ...   # 模板要求目录时
 
 转换顺序：
     Windows：WPS COM -> Word COM（把 DOCX 复制到临时 ASCII 目录再打开，避免中文路径）
@@ -11,11 +12,13 @@
     也可用 --pdf 直接传入已导出的 PDF。
 
 检查：
-    L1 PDF 至少 2 页
+    L1 PDF 至少 2 页（--toc 时至少 3 页）
     L2 第 1 页含“摘要”和“关键词”
     L3 第 1 页不含“一、问题重述”（否则摘要页混入正文）
-    L4 第 2 页以“一、问题重述”开头
-    L5 关键词不在第 2 页（摘要+关键词确实一页）
+    L4 第 2 页以“一、问题重述”开头（--toc 时为目录页）
+    L5 关键词不在正文起始页（摘要+关键词确实一页）
+    L6 --toc 时第 2 页含“目录”、第 3 页以“一、问题重述”开头
+    L7 关键词未出现在第 2 页
 
 退出码：0 PASS/NOT_TESTED；1 FAIL。
 """
@@ -134,7 +137,7 @@ def convert_to_pdf(docx: Path, tmpdir: Path) -> Tuple[Optional[Path], str]:
     return None, ""
 
 
-def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path]) -> dict:
+def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path], toc: bool = False) -> dict:
     checks: List[dict] = []
     tmpdir_obj = None
     converter = "provided-pdf" if pdf is not None else ""
@@ -171,28 +174,44 @@ def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path]) -> dict:
             "pdf": str(pdf),
         }
 
-    checks.append(_item("L1-页数", "PASS" if len(pages) >= 2 else "FAIL", f"{len(pages)} 页"))
+    checks.append(_item("L1-页数", "PASS" if len(pages) >= (3 if toc else 2) else "FAIL",
+                        f"{len(pages)} 页"))
     p1 = _norm(pages[0]) if pages else ""
     p2 = _norm(pages[1]) if len(pages) > 1 else ""
+    p3 = _norm(pages[2]) if len(pages) > 2 else ""
     p1_abstract = "摘要" in p1
     p1_keywords = "关键词" in p1
     p1_restate = "一、问题重述" in p1
     p2_body = re.sub(r"^[0-9]+[^一-鿿]*", "", p2)
     p2_restate = p2_body.startswith("一、问题重述")
+    p2_toc = "目录" in p2
     p2_keywords = "关键词" in p2
+    p3_body = re.sub(r"^[0-9]+[^一-鿿]*", "", p3)
+    p3_restate = p3_body.startswith("一、问题重述")
 
     checks.append(_item("L2-首页摘要", "PASS" if p1_abstract else "FAIL", "第 1 页含摘要" if p1_abstract else "第 1 页未找到摘要"))
     checks.append(_item("L3-首页关键词", "PASS" if p1_keywords else "FAIL", "第 1 页含关键词" if p1_keywords else "第 1 页未找到关键词"))
     checks.append(_item("L4-首页不混正文", "PASS" if not p1_restate else "FAIL",
                         "第 1 页无“一、问题重述”" if not p1_restate else "第 1 页已进入问题重述，摘要页过短或分页缺失"))
-    checks.append(_item("L5-第二页开头", "PASS" if p2_restate else "FAIL",
-                        "第 2 页以“一、问题重述”开头" if p2_restate else f"第 2 页开头不是问题重述：{p2[:40]}"))
-    checks.append(_item("L6-关键词不跨页", "PASS" if not p2_keywords else "FAIL",
+    if toc:
+        checks.append(_item("L5-第二页目录", "PASS" if p2_toc else "FAIL",
+                            "第 2 页含“目录”" if p2_toc else f"第 2 页未找到目录：{p2[:40]}"))
+        checks.append(_item("L6-第三页开头", "PASS" if p3_restate else "FAIL",
+                            "第 3 页以“一、问题重述”开头" if p3_restate else f"第 3 页开头不是问题重述：{p3[:40]}"))
+    else:
+        checks.append(_item("L5-第二页开头", "PASS" if p2_restate else "FAIL",
+                            "第 2 页以“一、问题重述”开头" if p2_restate else f"第 2 页开头不是问题重述：{p2[:40]}"))
+    checks.append(_item("L7-关键词不跨页", "PASS" if not p2_keywords else "FAIL",
                         "关键词未出现在第 2 页" if not p2_keywords else "关键词出现在第 2 页，摘要未压到一页"))
 
     failed = [c for c in checks if c["status"] == "FAIL"]
     status = "FAIL" if failed else "PASS"
-    detail = "；".join(c["detail"] for c in failed) if failed else "摘要与关键词位于第 1 页，第 2 页从问题重述开始"
+    if failed:
+        detail = "；".join(c["detail"] for c in failed)
+    elif toc:
+        detail = "摘要与关键词位于第 1 页，第 2 页为目录，第 3 页从问题重述开始"
+    else:
+        detail = "摘要与关键词位于第 1 页，第 2 页从问题重述开始"
     pdf_label = str(keep_pdf) if keep_pdf is not None and keep_pdf.is_file() else (str(pdf) if pdf.is_file() else "")
     return {
         "status": status,
@@ -202,8 +221,10 @@ def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path]) -> dict:
         "page1_has_abstract": p1_abstract,
         "page1_has_keywords": p1_keywords,
         "page1_has_problem_restatement": p1_restate,
-        "page2_starts_problem_restatement": p2_restate,
+        "page2_starts_problem_restatement": p3_restate if toc else p2_restate,
+        "toc_on_page2": p2_toc if toc else None,
         "abstract_on_one_page": p1_abstract and p1_keywords and not p1_restate and not p2_keywords,
+        "has_toc": toc,
         "converter": converter,
         "pdf": pdf_label,
     }
@@ -216,6 +237,7 @@ def main() -> int:
     parser.add_argument("--pdf", default=None, help="existing PDF (skip conversion)")
     parser.add_argument("--out", default=None)
     parser.add_argument("--keep-pdf", default=None, help="copy generated PDF here")
+    parser.add_argument("--toc", action="store_true", help="expect a TOC page between abstract and body")
     args = parser.parse_args()
 
     docx = Path(args.docx)
@@ -224,7 +246,7 @@ def main() -> int:
     pdf = Path(args.pdf) if args.pdf else None
     if pdf is not None and not pdf.is_file():
         raise SystemExit(f"PDF 不存在：{pdf}")
-    result = check(docx, pdf, Path(args.keep_pdf) if args.keep_pdf else None)
+    result = check(docx, pdf, Path(args.keep_pdf) if args.keep_pdf else None, toc=args.toc)
     result.update({
         "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "docx": str(docx),

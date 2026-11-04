@@ -14,7 +14,7 @@ description: 对已渲染的分档动画 HTML 做静态验收（占位符、内�
 ## 一、静态验收（自动）
 
 ```
-<RUN> "<MM2_ACCEPT>/check_animation.py" --animation "<运行态根>/<自身会话目录>/artifacts/<case_id>/animation" --out "<运行态根>/<自身会话目录>/artifacts/<case_id>/qa/qa_animation.json"
+<RUN> "<MM2_ACCEPT>/check_animation.py" --animation "artifacts/<case_id>/animation" --out "artifacts/<case_id>/qa/qa_animation.json"
 ```
 
 - 两个值的探测方法见 `mm-0-路径与会话隔离` 第四节（用 `glob_files`／`list_files`，不要依赖 shell 命令）。

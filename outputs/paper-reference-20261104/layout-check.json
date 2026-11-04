@@ -1,0 +1,15 @@
+{
+  "status": "NOT_TESTED",
+  "detail": "未找到 WPS/Word COM 或 LibreOffice，无法导出 PDF；请人工确认摘要一页",
+  "checks": [
+    {
+      "id": "L0-转换",
+      "status": "NOT_TESTED",
+      "detail": "无 DOCX→PDF 转换工具"
+    }
+  ],
+  "pages": 0,
+  "converter": "",
+  "checked_at": "2026-11-04T17:54:07+08:00",
+  "docx": "outputs\\paper-reference-20261104\\framework-style-sample.docx"
+}

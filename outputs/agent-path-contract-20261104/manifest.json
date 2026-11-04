@@ -1,0 +1,70 @@
+[
+  {
+    "path": "数学建模解答助手/AGENTS.md",
+    "sha256": "eeecebb4b6b72f8b5502e3239f324c9753486032aae506d860c90224e6df86ca"
+  },
+  {
+    "path": "数学建模解答助手/README.md",
+    "sha256": "d065d4ad76d5181811fcb3996a4b512ee9989cffea4ec9a50cee8400de903911"
+  },
+  {
+    "path": "数学建模解答助手/skills/mm-0-产物交接协议/SKILL.md",
+    "sha256": "dbd4d1ef710fd54e906324936a16a512ae709c7d241c35775ae5c9559e02b65b"
+  },
+  {
+    "path": "数学建模解答助手/skills/mm-0-路径与会话隔离/SKILL.md",
+    "sha256": "8995c3e24e1b94b48e2122d4ebd8cb544e9c8961edb726157cdb511cc0f60d6e"
+  },
+  {
+    "path": "数学建模解答助手/skills/mm-2-Web动画实现规范/SKILL.md",
+    "sha256": "1931ad21c4d4d2c5f4ae3af3e7ffbe9b5070978723e998031cbd87ba1a42f415"
+  },
+  {
+    "path": "数学建模解答助手/skills/mm-2-Web动画实现规范/scripts/prepare_input.py",
+    "sha256": "7687732456b57d3349e375d02cc0a806dbb645a7053cc051d92580bc4c23604e"
+  },
+  {
+    "path": "数学建模解答助手/skills/mm-2-分析到场景映射/SKILL.md",
+    "sha256": "ab024afcee3e94d0a0e739ad81208456fbe1d9165ce402407a5a3d2fc37bd47d"
+  },
+  {
+    "path": "数学建模解答助手/skills/mm-2-动画一致性与可用性验收/SKILL.md",
+    "sha256": "b15fc807101026d327e91839026d4c9b2314a38aa1492e1abef3a52181031c12"
+  },
+  {
+    "path": "数学建模解答助手/skills/mm-3-自检运行与结果核验/SKILL.md",
+    "sha256": "28297369fe25df80f42aa3eca178fdf9f63e9b65c2119aeda6650422a23351ce"
+  },
+  {
+    "path": "数学建模解答助手/skills/mm-4-用户回传确定性核验/SKILL.md",
+    "sha256": "de478a2af965c206f1568c189ef860c31ca9b213cea40f0a3f57925065b30456"
+  },
+  {
+    "path": "数学建模解答助手/subagents/分析动画智能体.md",
+    "sha256": "3e183e943b2f1b98ff62ea4fa49f19b3f7b934a8a8ec30d58b21e35e39e84480"
+  },
+  {
+    "path": "数学建模解答助手/subagents/结果接收智能体.md",
+    "sha256": "4afc57bdb1df85b96871c8f59b7bddd4b36dfcfd44a94ac1db5e57eda85f8cbd"
+  },
+  {
+    "path": "数学建模解答助手/subagents/解题代码智能体.md",
+    "sha256": "41f0fd1ad75accedfdd3f74fefee0c8fe0f75585feacb528509586fa726d2eb4"
+  },
+  {
+    "path": "数学建模解答助手/subagents/论文初稿智能体.md",
+    "sha256": "05b227df15786ffd1de8fd253794e82f2928763e438be0bb6609b37426b870ac"
+  },
+  {
+    "path": "数学建模解答助手/subagents/论文标准化智能体.md",
+    "sha256": "310660e70ba96f992e22deffa367395a4924cf595fe8067ab4af1d87a51af077"
+  },
+  {
+    "path": "数学建模解答助手/subagents/质检智能体.md",
+    "sha256": "07843b22e7844095706cdda6bc9bdfcbd5540f457be0702848fdbb79ab75f6e4"
+  },
+  {
+    "path": "数学建模解答助手/subagents/题目解析智能体.md",
+    "sha256": "3bd86359fd3a73b23da4c10770b2378b185080111c4044782f8bfd0b9613f2ed"
+  }
+]

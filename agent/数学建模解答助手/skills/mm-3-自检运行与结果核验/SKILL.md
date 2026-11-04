@@ -40,10 +40,10 @@ L0 的规则与依据见 `references/反模式审计清单.md`（16 条，逐条
 
 ```text
 <RUN> <this_skill>/scripts/run_selftest.py \
-  --package <本会话>/artifacts/<case_id>/code \
+  --package artifacts/<case_id>/code \
   --facts <S1 的 facts.json 绝对路径> \
   --skip-run \
-  --out <本会话>/artifacts/<case_id>/code/selftest/selftest.json
+  --out artifacts/<case_id>/code/selftest/selftest.json
 ```
 
 - `<this_skill>` 用 `glob_files(pattern="**/run_selftest.py")` 命中，**不要猜**；调用时用命中路径的绝对路径。

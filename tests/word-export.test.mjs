@@ -60,6 +60,28 @@ test('原生编号、嵌套缩进、重复表头、单元格内公式和论文�
   assert.doesNotMatch(await xmlOf(await M.markdownToDocx('## 摘要\n\n文\n\n## 分析')), /<w:pageBreakBefore/)
 })
 
+test('论文版式按用户格式表：小二题目、小四正文、黑体关键词标签、五号参考文献与页脚页码', async () => {
+  const doc = await unzip(await M.markdownToDocx('# 题目\n\n**作者：** 张三\n\n**单位：** 某大学\n\n## 摘要\n\n摘要正文\n\n**关键词：** 甲；乙；丙\n\n<!-- toc -->\n\n# 一、问题重述\n\n正文\n\n# 参考文献\n\n[1] 作者. 题名[M]. 北京: 出版社, 2024: 1-2.', { kind: 'paper' }))
+  const xml = await doc.file('word/document.xml').async('string')
+  const styles = await doc.file('word/styles.xml').async('string')
+  assert.match(styles, /w:styleId="Title"[\s\S]*?w:sz w:val="36"/)
+  assert.match(styles, /w:styleId="Body"[\s\S]*?w:sz w:val="24"/)
+  assert.match(styles, /w:styleId="Heading1"[\s\S]*?w:sz w:val="30"/)
+  assert.match(styles, /w:styleId="Heading3"[\s\S]*?w:sz w:val="24"/)
+  assert.match(styles, /w:styleId="Reference"[\s\S]*?w:sz w:val="21"/)
+  assert.match(xml, /w:pStyle w:val="Author"/)
+  assert.match(xml, /w:pStyle w:val="Affiliation"/)
+  assert.match(xml, /w:pStyle w:val="Keywords"/)
+  assert.match(xml, /w:pStyle w:val="Reference"/)
+  assert.match(xml, /w:fldSimple w:instr="TOC \\o &quot;1-2&quot;/)
+  const keywordAt = xml.indexOf('关键词：')
+  assert.ok(keywordAt > 0)
+  assert.match(xml.slice(keywordAt - 300, keywordAt), /eastAsia="黑体"/)
+  assert.ok(doc.file('word/footer1.xml'))
+  assert.match(await doc.file('word/footer1.xml').async('string'), /PAGE/)
+  assert.match(xml, /w:footerReference/)
+})
+
 test('SEM 正文中的直立指标名称可带原生下标导出', async () => {
   const xml = await xmlOf(await M.markdownToDocx(String.raw`每点击成本 $\mathrm{CPC}_k$，每注册成本 $\mathrm{CPA}^{W}_u$`))
   assert.match(xml, /<m:sSub>/)
