@@ -163,7 +163,7 @@ test('新版质量与证据台账使用专名，不从文件存在推断审核�
   assert.ok(shown.every(f => f.kind === 'quality'))
   assert.equal(new Set(shown.map(f => f.label)).size, records.length)
   const html = M.wallHTML({ files, loaded: true, loading: false, error: '' })
-  assert.match(html, /四层自检/)
+  assert.match(html, /静态自检/)
   assert.match(html, /文件已生成不代表/)
   assert.doesNotMatch(html, /已通过|已验证|审核通过<\/span>/)
 })

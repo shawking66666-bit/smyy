@@ -54,7 +54,7 @@ figures/
 - `src/common/validate.py`：从模板复制，所有问题模块调用
 - `data/`、`results/`、`figures/`、`logs/`
 
-运行命令由用户在自己的隔离环境执行。代码 Agent 不代跑正式运行，但**必须**在 `code/selftest/` 的隔离副本里跑 L2 自检；自检数字不得写入 `results/`。
+运行命令由用户在自己的隔离环境执行。代码 Agent **不运行任何解题代码**（2026-11-04 起）：`code/` 下不得出现 `results/`、`figures/` 或 `selftest/run/`；交付时明确写「本轮未执行代码」，任何数值都标待运行。
 
 ## 结果文件硬约束
 
@@ -76,16 +76,15 @@ figures/
 
 ## 静态检查与交接
 
-交付前必须过四层：
+交付前必须过静态自检（**不运行解题代码**）：
 
 1. **L0 反模式审计**：`audit_package.py`，查预算口径/参数层级/约束有效性/接受判据/聚合语义/占位符/交付矩阵；
 2. **L1 静态与可移植性**：`check_package.py`；
-3. **L2 隔离自检运行**：`selftest_run.py`（复制到 `code/selftest/run/` 跑）；
-4. **L3 输出契约核验**：`check_outputs.py`。
+3. **逐问覆盖核对**：每一问的分析要求与 `selected_model_id` 是否在代码和 `expected_outputs.json` 中落地。
 
-一键入口与断言写法见 `mm-3-自检运行与结果核验`。静态检查通过也不证明数学正确性、依赖可用或结果可信。
+入口与断言写法见 `mm-3-自检运行与结果核验`（`run_selftest.py --skip-run`）。静态检查通过也不证明依赖可用、代码能跑或结果可信。
 
-交接必须明确：已写文件、revision/hash、四层自检状态、未测试项、缺失产物、`executed_problem_code: true`（仅自检）、`execution_scope: selftest_isolated`、`selftest_numbers_are_official: false`、`user_executed_verified: false` 和下一步用户动作。
+交接必须明确：已写文件、revision/hash、静态自检状态、未测试项、缺失产物、`executed_problem_code: false`、`execution_scope: none`、`selftest_numbers_are_official: false`、`user_executed_verified: false` 和下一步用户动作。
 
 ## 回传清单
 

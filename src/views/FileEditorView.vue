@@ -227,7 +227,7 @@ void ensureSandboxEngineConfig().then((config) => {
   if (pythonVersion.value) return
   runtimeStatus.value = config.engine === 'jupyter'
     ? `Jupyter 内核未连接（${config.kernelSpec || 'python3'}）· 首次运行自动创建`
-    : 'Python 3.11 未初始化 · 首次运行会下载解释器'
+    : 'Python 3.11 未初始化 · 首次运行需要加载环境'
 })
 /**
  * 执行引擎二选一（2026-11-03）：后端 `smyy.jupyter.enabled` 开着且配了网关地址，

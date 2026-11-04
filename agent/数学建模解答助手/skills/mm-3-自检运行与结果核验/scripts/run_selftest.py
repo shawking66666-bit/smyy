@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一键自检：L0 反模式审计 → L1 静态可移植性 → L2 隔离真跑 → L3 输出契约核验。
+"""一键自检：L0 反模式审计 → L1 静态可移植性 →（可选）L2 隔离真跑 → L3 输出契约核验。
 
-智能体只需要跑这一条命令，拿到一个 `selftest.json` 汇总即可。
+⚠ 2026-11-04 起，解题智能体**只允许** `--skip-run`（L0+L1 静态自检）：
+解题代码由用户在本地运行，智能体不代跑。默认模式（含 L2/L3）仅保留作离线调试，
+不要在平台会话里使用。
 
 用法：
-    python run_selftest.py --package <code目录> [--data-dir <附件目录>] \
-        --python <解释器绝对路径> --out <selftest.json> \
-        [--stages q01,q02] [--timeout 900] [--template-dir <模板目录>] [--facts <facts.json>]
+    python run_selftest.py --package <code目录> --skip-run [--facts <facts.json>] \
+        --out <selftest.json>
 
-四层的含义（缺一层都不算「测过」）：
+四层的含义：
     L0  结论口径对不对：预算量级、参数层级、约束有效性、接受判据、聚合语义、占位符
     L1  能不能装：编码/依赖/路径可移植性/契约形状
-    L2  能不能跑：真跑一次，非零退出即 FAIL
-    L3  跑出来对不对：产物是否满足 expected_outputs.json 的声明式断言
+    L2  能不能跑（本流水线停用）：真跑一次，非零退出即 FAIL
+    L3  跑出来对不对（本流水线停用）：产物是否满足 expected_outputs.json 的声明式断言
 
-最终 status 只有四层全 PASS 才是 PASS；任一层 FAIL 或 SKIP 都写清楚是哪一层。
+--skip-run 时 status = SKIP_L2_L3，表示静态自检通过、未执行代码。
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ def _run(script: str, args: list[str]) -> tuple[int, dict]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="一键自检（L0+L1+L2+L3）")
+    ap = argparse.ArgumentParser(description="一键自检（L0+L1；解题智能体必须加 --skip-run）")
     ap.add_argument("--package", required=True)
     ap.add_argument("--data-dir", default=None)
     ap.add_argument("--python", default=sys.executable)
@@ -47,7 +48,7 @@ def main(argv=None) -> int:
     ap.add_argument("--facts", default=None, help="S1 facts.json，用于预算年度锚点对账")
     ap.add_argument("--out", required=True)
     ap.add_argument("--skip-run", action="store_true",
-                    help="只做 L0+L1（用户明确不许执行时用；此时整体 status 记为 SKIP_L2）")
+                    help="只做 L0+L1。解题智能体必填；不加会执行 L2/L3 解题代码，属越界。此时整体 status 记为 SKIP_L2_L3")
     args = ap.parse_args(argv)
 
     pkg = Path(args.package).resolve()
@@ -159,7 +160,10 @@ def main(argv=None) -> int:
                       "L2": summary["layers"]["L2_run"]["status"],
                       "L3": summary["layers"]["L3_outputs"]["status"],
                       "out": str(out)}, ensure_ascii=True))
-    return 0 if summary["status"] == "PASS" else 2
+    # 静态模式（--skip-run）下 SKIP_L2_L3 就是成功：L0/L1 无 FAIL、未执行代码。
+    ok = summary["status"] == "PASS" or (
+        args.skip_run and summary["status"] == "SKIP_L2_L3")
+    return 0 if ok else 2
 
 
 def _read(path: Path) -> str:

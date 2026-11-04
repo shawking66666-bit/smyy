@@ -72,7 +72,7 @@ code/
 
 ## 校验模块（必需）
 
-复制 `mm-3-自检运行与结果核验/templates/validate.py` 为 `src/common/validate.py`。每个问题模块至少调用 2 个校验函数（表头、值域、有限性、守恒、日历覆盖、聚合语义、外推护栏中选）。运行结束写 `results/validation.json`。
+复制 `mm-3-自检运行与结果核验/templates/validate.py` 为 `src/common/validate.py`。每个问题模块至少调用 2 个校验函数（表头、值域、有限性、守恒、日历覆盖、聚合语义、外推护栏中选）。用户运行结束时写 `results/validation.json`（代码里实现该写出逻辑，本智能体不运行）。
 
 ## 规格文件要求
 
@@ -128,6 +128,6 @@ code/
 
 ## 脚手架边界
 
-可以用通用脚手架生成结构，但骨架中的 `NotImplementedError` 表示待实现，不是可交付解题代码。带未实现占位的包只能是 `CODE_DRAFT`，不能标记为 `CODE_SELFTEST_PASSED`。
+可以用通用脚手架生成结构，但骨架中的 `NotImplementedError` 表示待实现，不是可交付解题代码。带未实现占位的包只能是 `CODE_DRAFT`，不能标记为 `CODE_STATIC_CHECKED`。
 
-**交付前必须过四层自检**（L0 反模式审计 → L1 静态 → L2 真跑 → L3 契约核验），命令与判据见 `mm-3-自检运行与结果核验`。没有 `selftest/selftest.json` 与 `selftest/audit.json` 的包不得交接。
+**交付前必须过静态自检**（L0 反模式审计 → L1 静态与可移植性 → 逐问覆盖核对，入口为 `run_selftest.py --skip-run`），命令与判据见 `mm-3-自检运行与结果核验`。**不运行解题代码**；没有 `selftest/selftest.json` 与 `selftest/audit.json` 的包不得交接。

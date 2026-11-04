@@ -1,31 +1,38 @@
 ---
 name: mm-3-自检运行与结果核验
-description: 在交付用户之前，先审口径、再真跑、再核产物：L0 反模式审计 → L1 静态可移植性 → L2 隔离自检运行 → L3 输出契约核验；四层全过才是 CODE_SELFTEST_PASSED。
+description: 全部小问代码生成完毕后统一做静态自检：L0 反模式审计 → L1 静态与可移植性 → 逐问覆盖核对；本流水线不运行解题代码（L2/L3 停用），静态通过即 CODE_STATIC_CHECKED。
 ---
 
-# 自检运行与结果核验（S3 质量闭环）
+# 静态自检与交付核验（S3 质量闭环，2026-11-04 改为不运行）
+
+> 目录名沿用历史名称 `mm-3-自检运行与结果核验`（平台按目录加载，改名会牵动所有引用）；实际只做**静态自检**，不运行解题代码。
 
 ## 为什么必须有这一段
 
-只做静态检查时，`py_compile` 通过、JSON 齐全、哈希对得上，**但包可能根本跑不起来，或者跑起来答案是错的**。已被真实案例证实：
+静态检查能抓住大部分「口径错误、装不上、契约不符、少交付」，但**不能证明代码跑得动、结果对不对**。两类真实事故说明分工：
 
 | 案例 | 静态检查 | 真实情况 |
 |---|---|---|
 | 2026-10-24 E 题 SEM 投放 | 全部文件 PASS | q01 直接崩：`float(pd.NA)`；假日识别 0/28 天 |
 | 2026-10-29 E 题四问复跑 | 四问全部跑通、退出码 0 | 年度消费当 7 天预算（52 倍）、约束形同虚设、覆盖率判据恒不可满足、竞价被求和（错 84 倍）、结果列是占位文本 |
 
-第二类事故**跑得通，但结论不可用**。所以 S3 必须过四层，缺一层都不算测过。
+第二类问题多数能在 L0/L1 与逐问覆盖核对阶段抓到；第一类运行期崩溃静态层抓不到，只能靠**用户本地运行**与 S4 回传发现。所以：
 
-## 四层，缺一层都不算测过
+- 本 Skill 只做**静态自检**，负责把可提前发现的问题挡在交付前；
+- **不运行解题代码**（2026-11-04 用户要求）：智能体不代跑，正式运行与结果回传交给用户；
+- 交付时必须如实写「本轮未执行代码」，不得声称「已跑通」「结果已验证」。
 
-| 层 | 脚本 | 回答的问题 | 判据 |
+## 自检层：两层脚本 + 一项人工核对
+
+| 层 | 脚本/动作 | 回答的问题 | 判据 |
 |---|---|---|---|
 | **L0 反模式审计** | `audit_package.py` | 口径、常量、约束、判据是否自相矛盾 | 无 FAIL |
 | **L1 静态与可移植性** | `check_package.py` | 能不能装、契约形状对不对、路径是否可移植 | 无 FAIL |
-| **L2 隔离自检运行** | `selftest_run.py` | 到底能不能跑 | 每问 exit code = 0 且不超时 |
-| **L3 输出契约核验** | `check_outputs.py` | 跑出来的东西对不对、符不符合题目要求 | 声明式断言全 PASS |
+| **逐问覆盖核对** | 智能体逐问读分析对代码 | 每问分析要求是否真的落地 | 逐问 PASS |
 
 L0 的规则与依据见 `references/反模式审计清单.md`（16 条，逐条对应脚本 rule id）。
+
+**L2/L3 已停用**：`selftest_run.py`、`check_outputs.py` 与 `run_selftest.py` 的默认模式都会执行解题代码，本流水线**禁止**调用；`run_selftest.py` 只能用 `--skip-run`。
 
 ## 怎么跑（一条命令）
 
@@ -34,22 +41,18 @@ L0 的规则与依据见 `references/反模式审计清单.md`（16 条，逐条
 ```text
 <RUN> <this_skill>/scripts/run_selftest.py \
   --package <本会话>/artifacts/<case_id>/code \
-  --data-dir <题目附件所在目录的绝对路径> \
-  --python <解释器绝对路径> \
-  --stages q01,q02,q03,q04 \
-  --timeout 900 \
   --facts <S1 的 facts.json 绝对路径> \
-  --template-dir <题目模板所在目录> \
+  --skip-run \
   --out <本会话>/artifacts/<case_id>/code/selftest/selftest.json
 ```
 
 - `<this_skill>` 用 `glob_files(pattern="**/run_selftest.py")` 命中，**不要猜**；调用时用命中路径的绝对路径。
-- `--python` 必须给**绝对路径**（`execute` 的 `PATH` 里没有 python）。
-- `--data-dir` 必须是**真实附件**所在目录；不要用自己造的假数据冒充。
+- `--skip-run` **必填**。没有它就会进入 L2，等于运行解题代码，属越界。
 - `--facts` 尽量给：L0 会用 `facts.json` 的年度锚点交叉核对预算量级。
-- 一次跑不完就**逐问分开跑**（`--stages q01`），每问单独出结论；不要因为 q03 慢就把 q01/q02 也标成 FAIL。
-- **调用 `execute` 时必须显式传 `timeout`**（建议 ≥ `--timeout` + 60 秒，如 960）：平台 execute 默认只给 30 秒，长自检会被直接杀掉，日志里只剩一行超时。若宿主是 Windows，命令经 `<MM2_SCRIPTS>\run.cmd` 调用本技能脚本的绝对路径（`run.cmd` 支持绝对脚本路径）。
-- 只想先看口径审计：`<RUN> <this_skill>/scripts/audit_package.py --package <code> --out <audit.json> [--facts <facts.json>]`。
+- 本命令只跑 L0+L1（秒级），不需要 `--data-dir`、`--python`、`--stages`、`--timeout`。
+- 若宿主是 Windows，命令经 `run.cmd` 调用本技能脚本的绝对路径；`execute` 仍要显式 `timeout`（静态检查 120 秒足够）。
+
+只想单独看口径审计：`<RUN> <this_skill>/scripts/audit_package.py --package <code> --out <audit.json> [--facts <facts.json>]`。
 
 ## 前置：`quality_contract.json` 必须存在
 
@@ -59,29 +62,28 @@ L0 的规则与依据见 `references/反模式审计清单.md`（16 条，逐条
 
 ## 产出与读数
 
-`run_selftest.py` 写一个 `selftest.json`，另有四份分层报告：
+`run_selftest.py --skip-run` 写一个 `selftest.json`，另有 L0/L1 两份分层报告：
 
 ```text
 code/selftest/
-├── selftest.json          # 总表：status = PASS / FAIL / SKIP_xx
+├── selftest.json          # 总表：status = SKIP_L2_L3（静态通过、未执行）/ FAIL
 ├── audit.json             # L0 逐条反模式审计
-├── check_package.json     # L1 逐项
-├── selftest_run.json      # L2 每问 exit_code / elapsed / error_line
-├── check_outputs.json     # L3 每个产物的断言结果
-└── run/                   # 自检运行目录（代码运行在这里，不污染交付包）
+└── check_package.json     # L1 逐项
 ```
+
+**不得出现** `selftest_run.json`、`check_outputs.json`、`selftest/run/`，交付包里也不得有 `results/`、`figures/` 或任何运行输出。出现即说明执行过解题代码：删除运行产物，重新以 `--skip-run` 复核，并在回报里如实说明。
 
 `selftest.json.status` 的取值与含义：
 
 | 值 | 含义 | 能交接吗 |
 |---|---|---|
-| `PASS` | 四层全过（无 FAIL；WARN 需在 known_risks 登记） | 可进 `CODE_SELFTEST_PASSED` |
+| `SKIP_L2_L3` 且 L0/L1 无 FAIL | 静态自检通过、**未执行代码** | 可进 `CODE_STATIC_CHECKED`，交付时必须写 `executed_problem_code: false` |
 | `FAIL` | 至少一层 FAIL | 必须修，不许交接 |
-| `SKIP_L2_...` | 少跑了某一层（如用户禁止执行） | 只能标 `CODE_READY_UNVERIFIED`，并写明哪层没跑 |
+| `PASS` | 四层全过，意味着执行过 L2 | 本流水线不应出现；删除运行产物并重跑 `--skip-run` |
 
-## 声明式断言怎么写（L3 只认这些）
+## 声明式断言怎么写（L3 停用后仍必须写）
 
-在 `expected_outputs.json` 的每个 output 项里加 `checks: [...]`，只允许：
+`expected_outputs.json` 的 `checks` 用于**用户运行后的核验**与 S4/质检复核；本阶段只由 `check_package.py` 核对契约形状和「契约声明的文件名在代码里到底写没写」，**不执行断言**。每个 output 项可用的断言类型：
 
 | type | 字段 | 用途 |
 |---|---|---|
@@ -111,10 +113,11 @@ code/selftest/
 
 ## 边界（硬约束，别越线）
 
-1. **自检 ≠ 正式结果**：自检跑出来的数字只能写进 `selftest/`，**不得**写进交付包的 `results/`，不得作为论文结论，不得让 `run_metadata.json` 的 `external_run_verified` 变 `true`。正式结果仍然只认用户在自己机器上跑完回传的那一份。
-2. **不许改交付包**：L2 是复制到 `selftest/run/code` 里跑的，交付目录一个字节都不能被自检改动。自检中若发现必须改代码，就升 `code_revision`、重新生成、重新自检。
-3. **不许为了让自检过而放宽断言**：断言是「正确实现必然满足」的物理/契约事实。自检不过，要么改代码，要么按证据把断言改到**更强**而不是更弱。
-4. **不许静默跳过失败问**：某一问跑不动，就在回报里逐问写明 `runnable: false` + `error_line`，不要合并成一句「基本能跑」。
+1. **不运行解题代码**：不得执行 `main.py`、任何 `qNN` 模块、`selftest_run.py`、`check_outputs.py` 或 `run_selftest.py` 的默认模式；不产生 `results/`、`figures/`、`selftest/run/`。`execute` 只用于静态审计脚本。
+2. **自检不产生结果**：`selftest/` 里只有审计报告，**没有数值结果**；不得把自检输出写进交付包的 `results/`，不得让 `run_metadata.json` 的 `external_run_verified` 变 `true`。正式结果仍然只认用户在自己机器上跑完回传的那一份。
+3. **不许为了让静态审计通过而放宽断言**：断言是「正确实现必然满足」的物理/契约事实。审计不过，要么改代码，要么按证据把断言改到**更强**而不是更弱。
+4. **不许静默跳过失败问**：某一问的静态检查或覆盖核对不过，就在回报里逐问写明 `question: qNN` + 失败项，不要合并成一句「基本能过」。
+5. **全部生成完再自检**：生成阶段不跑审计（避免边写边改、口径漂移）；全部小问源码落盘后才进入本 Skill。
 
 ## 失败分类与处理
 
@@ -130,18 +133,14 @@ code/selftest/
 | L1 `encoding:requirements.txt` FAIL | 中文注释 + 无 coding 声明 | 注释改英文或首行加 `# -*- coding: utf-8 -*-` |
 | L1 `deps:undeclared` FAIL | import 了没声明的包 | 补进 `requirements.txt`（带版本范围） |
 | L1 `contract:outputs` FAIL | 没有顶层 `outputs` 数组 | 按 S4 契约重写，见 `mm-4-用户回传确定性核验` |
-| L2 `ModuleNotFoundError` | 依赖没装 | 修 `requirements.txt`；**不许** try-import 后静默降级 |
-| L2 `KeyError/TypeError/ValueError` | 实现 bug | 修实现，升 `code_revision`；**不许**包 `except` 吞掉 |
-| L2 `不可行 / infeasible` | 模型与数据矛盾 | 题面约束不能松：先修模型口径；确属敏感性才降级 |
-| L3 `check:date_coverage` FAIL | 窗口缺天 | 补零历史日权重/保底预算；输出全窗口 |
-| L3 `check:placeholder_free` FAIL | 结果含占位文本 | 同 L0 P10 |
-| L3 `template_header` FAIL | 表头被改 | 必须写模板副本、只填数值区 |
+| 覆盖核对 `question_coverage_missing` | 某问分析要求在代码/契约里找不到 | 补实现；确实缺数据/交付物写 `DEFERRED` 原因，不许静默少交 |
+| 覆盖核对 `model_route_mismatch` | 代码实现与 `selected_model_id` / 分析路线不符 | 按该问选定模型改实现，或回报冲突交总控 |
 
 同类失败连续修 3 次仍不过 → 停止，写 `REPLAN_REQUIRED` + 证据，交总控找用户拍板，**不许无限重试烧预算**。
 
 ## 与上下游的接口
 
-- **上游**：S1 的 `problem_contract.json`（题面要求、模板列、日期窗、约束）与 S1b 的 `selected_model_id`。
-- **本段产出**：`quality_contract.json`、`selftest/selftest.json` + 四份分层报告，路径逐条登记进 `【TASK_RESULT】artifacts`。
-- **下游**：S4 的回传核验只认用户真跑的 `return_manifest.json`；`selftest.json` 只是 **S3 质量证据**，不能替代用户回传。S3 独立质检会读 `audit.json` 与 `selftest.json`。
-- **状态机**：`CODE_DRAFT` →（L0 过）`CODE_AUDITED` →（L1 过）`CODE_STATIC_CHECKED` →（L2 过）`CODE_SELFTEST_RUN` →（L3 过）`CODE_SELFTEST_PASSED` → 交付 → `WAIT_USER_RUN`。任一层不过就停在原地。
+- **上游**：S1 的 `problem_contract.json`（题面要求、模板列、日期窗、约束）、S1b 每一问的分析与 `selected_model_id`。
+- **本段产出**：`quality_contract.json`、`selftest/selftest.json` + `audit.json` + `check_package.json`，路径逐条登记进 `【TASK_RESULT】artifacts`。
+- **下游**：S4 的回传核验只认用户真跑的 `return_manifest.json`；`selftest.json` 只是 **S3 静态质量证据**，不能替代用户回传。S3 独立质检会读 `audit.json`、`check_package.json` 与 `selftest.json`。
+- **状态机**：`CODE_DRAFT` →（L0 过）`CODE_AUDITED` →（L1 + 覆盖核对过）`CODE_STATIC_CHECKED` → 交付 → `WAIT_USER_RUN`。任一层不过就停在原地；不再有 `CODE_SELFTEST_RUN` / `CODE_SELFTEST_PASSED`。

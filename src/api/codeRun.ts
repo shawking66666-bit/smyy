@@ -111,12 +111,12 @@ function relToCode(p: string): string {
  * S3 阶段请求 → 给总控的用户消息。
  *
  * 对接的仍是总控型智能体：它自己会派发「解题代码智能体」并按 `qXX_mYY_aZZ`
- * 落盘。消息只给四样：上游在哪、本问是第几问、用户点了哪个模型、附件没提供。
+ * 落盘。消息只给四样：上游在哪、本问起点、用户点了哪个模型、附件没提供。
  */
 export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): string {
   const seg = `q${String(req.question_id).padStart(2, '0')}`
   return [
-    `这是同一道数学建模赛题的下一阶段：**S3 解题代码**（本会话的**问题 ${req.question_id}**，沿用同一份 case 产物）。`,
+    `这是同一道数学建模赛题的下一阶段：**S3 解题代码**（本会话的问题 ${req.question_id} 只作起点提示，沿用同一份 case 产物）。`,
     '',
     '## 上游（S1 / S2）产物 —— 已在本会话空间落盘，用文件工具读取',
     '- `analysis_result.json`：其 `primary_artifacts` 才是当前分析文件的权威指针，**不要按文件名猜版本**；',
@@ -124,8 +124,8 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
     ...(upstream.length ? ['上游登记的产物相对路径（原样转发）：', ...upstream.map((p) => `- ${p}`)] : []),
     '',
     '## 本阶段任务',
-    `把**已审核**的分析与模型路线实现为可审计的 Python 源码包，只做**问题 ${req.question_id}**（目录按 \`${seg}_mYY_aZZ\` 粒度隔离）。`,
-    '完成后做一次静态检查（AST / JSON / 路径 / 输出契约），**不要运行题目程序**、不要制造正式数值结果。',
+    `把**已审核**的分析与模型路线实现为可审计的 Python 源码包：**覆盖全部已有逐问分析的小问**（每问目录按 \`qXX_mYY_aZZ\` 隔离），问题 ${req.question_id} 只是起点提示、不限制范围。`,
+    '全部小问生成完成后再统一做静态检查（AST / JSON / 路径 / 输出契约），**不要运行题目程序**、不要制造正式数值结果；运行验证交给用户本地完成。',
     '',
     '## 用户在本轮拍板的模型',
     `- 名称：${req.model.name}`,
@@ -133,7 +133,7 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
     '- 这是用户自己选的方案，请按它实现；若它与已审核路线冲突，写清冲突点并在产物里说明。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/code/` 下）',
-    `- \`${seg}_m01_a01/*.py\`（源码，主入口以 \`main.py\` 为佳）`,
+    `- \`qXX_mYY_aZZ/*.py\`（**每一小问一套源码**，主入口以 \`main.py\` 为佳；至少包含 \`${seg}_m01_a01/*.py\`）`,
     '- `README_RUN.md`（环境安装、输入放置、执行命令）',
     '- `expected_outputs.json`（输出契约）',
     '- `requirements.txt`（直接依赖）',
@@ -150,15 +150,18 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
   ].join('\n')
 }
 
-/** 从产物树里挑出 `code/` 下、属于本问的文件；取不到本问段就退回全部 code 文件 */
+/** 从产物树里挑出 `code/` 下、属于本问的文件和公共文件（main.py/README/契约）；取不到本问段就退回全部 code 文件 */
 export function collectCodePaths(files: ArtifactNode[], qi: number): ArtifactNode[] {
   const inCode = files.filter((f) => normPath(f.path).includes(CODE_SEG))
   if (!inCode.length) return []
   const seg = questionSeg(qi)
   const re = new RegExp(`/${seg}[_/]`)
+  const isQuestionScoped = (p: string): boolean => /\/q\d{2}[_\/]/i.test(normPath(p))
+  // 批量生成时公共入口与运行包在 code/ 根下，不属于任何一问；每个问题的视图都要带上它们。
+  const shared = inCode.filter((f) => !isQuestionScoped(f.path))
   const mine = inCode.filter((f) => re.test(normPath(f.path)))
   // 一旦出现 qXX 分区，就不能拿其它问题的代码冒充本问。
-  return mine.length ? mine : inCode.some((f) => /\/q\d{2}[_\/]/i.test(normPath(f.path))) ? [] : inCode
+  return mine.length ? [...mine, ...shared] : inCode.some((f) => isQuestionScoped(f.path)) ? [] : inCode
 }
 
 /** 主入口：优先 main.py；没有就取路径最短的那个 .py（多半就是入口） */
