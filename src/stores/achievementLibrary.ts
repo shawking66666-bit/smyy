@@ -1,19 +1,31 @@
 import { ref, shallowRef, watch } from 'vue'
-import { listSessions, type SessionInfo } from '@/api/session'
+import { fetchSessionProgress, listSessions, setSessionTitle, type SessionInfo } from '@/api/session'
 import { fetchArtifactTree } from '@/api/artifact'
 import type { ArtifactNode } from '@/types/sandbox'
 import { taskScope } from '@/stores/taskScope'
-import { readWorkbench } from '@/api/workbenchStore'
+import { readWorkbenchBundle, writeAchievementShare } from '@/api/workbenchStore'
 import { builtinProblem } from '@/data/problemStatement'
 import { fetchDeletedAchievements, deleteAchievement } from '@/api/achievements'
-import { completedAchievementFiles } from '@/utils/achievementCompletion'
 
 export type AchievementKind = 'analysis' | 'animation' | 'code' | 'paper' | 'other'
 export const achievementLabels: Record<AchievementKind, string> = {
   analysis: '分析', animation: '动画', code: '代码', paper: '论文', other: '其他文件',
 }
 export interface AchievementFile extends ArtifactNode { kind: AchievementKind }
-export interface AchievementSession extends SessionInfo { files: AchievementFile[]; error: string }
+export interface AchievementSession extends SessionInfo {
+  files: AchievementFile[]
+  error: string
+  /** 分享开关：存会话扩展 KV（isPublic，与泰迪快课同款），切设备不丢 */
+  share: boolean
+  /** 题目来源标签（原型卡片的 tag）：内置题号 / 平台案例 / 自建任务 */
+  sourceTag: string
+  /** 进度台账 progressLine（如「阶段 S5 · 交付」），拉不到时为空串 */
+  progressLine: string
+  /** 进度阶段标记（S0/S1a/…），progressLine 为空时兜底展示 */
+  phase: string
+  /** 是否已完整交付：进度台账 nextAction=DONE。进行中的任务也展示（对齐原型/泰迪快课） */
+  done: boolean
+}
 
 export function extractAchievementTitle(problem: string, fallback: string | null): string {
   const lines = problem.split(/\r?\n/).map(line => line.replace(/^\s*#{1,6}\s*/, '').trim()).filter(Boolean)
@@ -68,19 +80,42 @@ export function createAchievementLibrary() {
       ])
       if (request.signal.aborted) return
       deleted.forEach(id => deletedIds.add(id))
-      const list = allSessions.filter(session => !deletedIds.has(session.sessionId))
+      /* 只列主会话：sub-* 是智能体派发的子会话，没有扩展端点（拉快照必 404），
+         且它的产物已合并进父会话的产物树——单独成卡只会重复并制造 404 噪音 */
+      const list = allSessions.filter(session =>
+        !session.sessionId.startsWith('sub-') && !deletedIds.has(session.sessionId))
       // 每批四条，避免历史会话多时一次发出所有文件请求。
       for (let i = 0; i < list.length && !request.signal.aborted; i += 4) {
         const batch = await Promise.all(list.slice(i, i + 4).map(async (session): Promise<AchievementSession | null> => {
           try {
-            const [tree, snapshot] = await Promise.all([
+            const [tree, bundle, progress] = await Promise.all([
               fetchArtifactTree(agentId, session.sessionId, request.signal),
-              readWorkbench(session.sessionId, () => !request.signal.aborted),
+              readWorkbenchBundle(session.sessionId, () => !request.signal.aborted),
+              fetchSessionProgress(agentId, session.sessionId).catch(() => null),
             ])
+            const snapshot = bundle.snapshot
             const problem = snapshot?.fromDetail && snapshot.protoId ? builtinProblem(snapshot.protoId) : null
-            const title = problem?.title || extractAchievementTitle(snapshot?.title || '', session.title)
-            const files = await completedAchievementFiles(agentId, session.sessionId, collectAchievementFiles(tree), request.signal)
-            return files.length ? { ...session, title, files, error: '' } : null
+            /* 标题优先级：手工重命名（session.title 非空）> 题面提取 > 自动标题 ——
+               用户显式起的名字必须赢过任何自动推导，否则「重命名」看起来无效 */
+            const manualTitle = session.title?.trim() || ''
+            const title = manualTitle || problem?.title ||
+              extractAchievementTitle(snapshot?.title || '', session.title)
+            /* 来源标签与原型卡片的 tag 对齐：真题带题号，平台案例/自建任务按快照来源区分 */
+            const sourceTag = snapshot?.fromDetail && snapshot.protoId
+              ? snapshot.protoId
+              : snapshot?.caseId ? '平台案例' : '自建任务'
+            /* 进度台账（泰迪快课同款）：拉不到不阻塞列表，只少一行进度文案 */
+            /* 口径对齐原型与泰迪快课「我的教材」：有产物就展示，进行中的也列出来
+               （徽章区分已完成/进行中），不再要求「四件套+QA 通过」才收录——
+               那个闸门曾让列表长期为空，看起来像功能没做 */
+            const files = collectAchievementFiles(tree)
+            return files.length
+              ? {
+                  ...session, title, files, error: '', share: bundle.share, sourceTag,
+                  progressLine: progress?.progressLine ?? '', phase: progress?.phase ?? '',
+                  done: progress?.nextAction === 'DONE',
+                }
+              : null
           } catch (cause) {
             if (!request.signal.aborted) error.value = '部分任务的完成状态读取失败，请刷新重试'
             return null
@@ -113,10 +148,55 @@ export function createAchievementLibrary() {
     } finally { if (!request.signal.aborted) deletingId.value = '' }
   }
 
+  /**
+   * 切换成果分享开关。
+   *
+   * 先写后端再改本地：写失败时不翻转开关——界面显示「公开中」而别人其实看不到，
+   * 比反过来危险得多。写成功后本地即时更新，不等下一次 refresh。
+   */
+  async function setShare(sessionId: string, share: boolean): Promise<boolean> {
+    if (!taskScope.value) return false
+    try {
+      await writeAchievementShare(sessionId, share)
+      if (controller?.signal.aborted) return false
+      sessions.value = sessions.value.map(session =>
+        session.sessionId === sessionId ? { ...session, share } : session)
+      return true
+    } catch (cause) {
+      if (!controller?.signal.aborted) {
+        error.value = cause instanceof Error ? cause.message : '分享状态保存失败，请重试'
+      }
+      return false
+    }
+  }
+
+  /**
+   * 重命名成果（= 会话标题，泰迪快课同款交互）。
+   *
+   * <p>后端是 UPDATE agent_session_owners，会话不存在时静默影响 0 行——
+   * 成果列表里的会话必然已落库，不用担心改了个寂寞。</p>
+   */
+  async function rename(sessionId: string, title: string): Promise<boolean> {
+    const next = title.trim()
+    if (!taskScope.value || !next) return false
+    try {
+      await setSessionTitle(taskScope.value.agentId, sessionId, next)
+      if (controller?.signal.aborted) return false
+      sessions.value = sessions.value.map(session =>
+        session.sessionId === sessionId ? { ...session, title: next } : session)
+      return true
+    } catch (cause) {
+      if (!controller?.signal.aborted) {
+        error.value = cause instanceof Error ? cause.message : '重命名失败，请重试'
+      }
+      return false
+    }
+  }
+
   function reset() {
     controller?.abort(); deleteController?.abort(); deletedIds.clear()
     sessions.value = []; error.value = ''; loading.value = false; deletingId.value = ''
   }
   const stop = watch(taskScope, reset, { flush: 'sync' })
-  return { sessions, loading, error, deletingId, refresh, remove, dispose() { reset(); stop() } }
+  return { sessions, loading, error, deletingId, refresh, remove, setShare, rename, dispose() { reset(); stop() } }
 }
