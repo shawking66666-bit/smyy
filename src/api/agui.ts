@@ -11,7 +11,6 @@
  *   3. resume 时**复用同一 (threadId, runId)**，body 带 resume:[{interruptId,status,payload}]
  *   4. 继续推送直至 RUN_FINISHED { outcome:{ type:'success' } }
  *
- * 解析是纯函数，不碰 DOM、不碰 store，便于单测。
  */
 
 import { httpStream } from '@/api/http'

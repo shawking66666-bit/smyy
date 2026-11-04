@@ -126,6 +126,51 @@ test('实际产物刷新链路保留四问稿件并去除跨子会话的低版�
     assert.match(box.innerHTML, /4 项/)
   } finally { M.removeTask(task.id); tree = [] }
 })
+test('真实会话仅返回两层空目录时，说明后端未返回文件，不误报为没有产物', async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'empty-directory-test', exp: 4000000000 })).toString('base64url')}.signature`
+  localStorage.setItem('access_token', token)
+  localStorage.setItem('agent_access_token', token)
+  M.refreshTaskScope()
+  const task = M.beginTask({ title: '空目录诊断', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'empty-directory-case')
+  M.setTaskThread(task.id, 'empty-directory-session')
+  tree = [{ name: 'artifacts', path: 'artifacts', type: 'dir', size: null, updatedAt: null, children: [
+    { name: 'artifacts', path: 'artifacts/artifacts', type: 'dir', children: [] },
+    { name: 'user-4mbvi2', path: 'artifacts/user-4mbvi2', type: 'dir', children: [] },
+  ] }]
+  const box = { innerHTML: '', dataset: {}, querySelector: () => null }
+  try {
+    await M.artifactRefresh(box, 'empty-directory-case')
+    assert.match(box.innerHTML, /0 项/)
+    assert.match(box.innerHTML, /后端只返回了空目录，未返回任何文件/)
+    assert.match(box.innerHTML, /这不代表文件已被删除/)
+    assert.doesNotMatch(box.innerHTML, /这个会话还没有产物|data-path=/)
+  } finally { M.removeTask(task.id); tree = [] }
+})
+
+test('产物接口的非数组响应不再静默变成空清单，保留最后一次成功计数', async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'invalid-tree-test', exp: 4000000000 })).toString('base64url')}.signature`
+  localStorage.setItem('access_token', token)
+  localStorage.setItem('agent_access_token', token)
+  M.refreshTaskScope()
+  const task = M.beginTask({ title: '异常产物响应', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'invalid-tree-case')
+  M.setTaskThread(task.id, 'invalid-tree-session')
+  const box = { innerHTML: '', dataset: {}, querySelector: () => null }
+  try {
+    tree = [file('analysis_v1.0.md', 'analysis')]
+    await M.artifactRefresh(box, 'invalid-tree-case')
+    assert.match(box.innerHTML, /1 项/)
+    for (const invalid of [null, { items: [] }, 'unexpected response']) {
+      tree = invalid
+      await M.artifactRefresh(box, 'invalid-tree-case')
+      assert.match(box.innerHTML, /产物接口响应格式不正确/)
+      assert.match(box.innerHTML, /1 项/)
+      assert.doesNotMatch(box.innerHTML, /这个会话还没有产物/)
+    }
+  } finally { M.removeTask(task.id); tree = [] }
+})
+
 const paper = file('paper_v1.0_SELFTEST.md')
 const oldPaper = file('paper_v0.9_PARTIAL.md', 'paper', 999)
 const backfill = file('backfill_list_v1.0.md')
@@ -152,19 +197,17 @@ test('新版代码自检不能挤掉正式入口或冒充正式结果，纯自�
   const shown = M.pickMainFiles([...selftest, entry])
   assert.deepEqual(shown.map(f => f.path), [entry.path])
   assert.equal(M.pickReportSource(selftest, 'paper'), null)
-  assert.equal(M.pickMainFiles([file('unknown.bin')]).length, 1)
+  assert.equal(M.pickMainFiles([file('unknown.bin')]).length, 0)
 })
 
-test('新版质量与证据台账使用专名，不从文件存在推断审核通过', () => {
+test('质量与证据台账留作内部依赖，主要产物栏不再单列，不从文件存在推断审核通过', () => {
   const records = ['quality_contract.json', 'draft_spec.json', 'supporting_files.json', 'layout_review.json', 'qa_s3.json', 'qa_return.json', 'qa_paper_outline.json', 'qa_paper.json']
   const files = records.map(name => file(name))
   const shown = M.pickMainFiles(files)
-  assert.equal(shown.length, records.length)
-  assert.ok(shown.every(f => f.kind === 'quality'))
-  assert.equal(new Set(shown.map(f => f.label)).size, records.length)
+  assert.deepEqual(shown, [])
   const html = M.wallHTML({ files, loaded: true, loading: false, error: '' })
-  assert.match(html, /静态自检/)
-  assert.match(html, /文件已生成不代表/)
+  assert.match(html, /0 项/)
+  assert.doesNotMatch(html, /data-path=/)
   assert.doesNotMatch(html, /已通过|已验证|审核通过<\/span>/)
 })
 
@@ -180,25 +223,25 @@ test('P06：复现调查清单，保留论文二进制和子会话 Markdown，�
   assert.equal(shown.find(f => f.path.includes('sub-abcdef01')).label, '问题一分析')
 })
 
-test('P06：同一分析的多格式、子会话共存，辅助文件仍过滤，下载名保持真实扩展名', () => {
+test('同一分析跨子会话归并，多格式共存，辅助文件仍过滤，下载名保持真实扩展名', () => {
   const child = { ...analysis, name: analysis.name + ' · abcdef01', path: 'sub-abcdef01/' + analysis.path }
   const docs = [file('analysis_v0.9.md', 'analysis'), analysis, child,
     file('analysis_v1.0.docx', 'analysis'), file('analysis_v1.0.pdf', 'analysis'), file('结果说明.DOC', 'results')]
   const noise = [file('README.md', 'analysis'), { ...file('README.md', 'analysis'), name: 'README.md · abcdef01' },
     file('attachment.pdf', 'input'), file('log.pdf', 'logs')]
   const shown = M.pickMainFiles([...docs, ...noise])
-  assert.equal(shown.length, 5)
+  assert.equal(shown.length, 4)
   assert.ok(!shown.some(f => f.path.endsWith('analysis_v0.9.md')))
   for (const f of shown) assert.equal(path.extname(f.dlName).toLowerCase(), path.extname(f.path).toLowerCase())
   const md = shown.filter(f => f.path.endsWith('.md'))
-  assert.equal(new Set(md.map(f => f.dlName)).size, 2)
+  assert.equal(new Set(md.map(f => f.dlName)).size, 1)
   const html = M.wallHTML({ files: [analysis, ...docs.slice(3)], loading: false, loaded: true, error: '' })
   assert.match(html, /art-ico pdf/)
   assert.match(html, /art-ico doc/)
   const conflicting = { ...file('paper_v9.0.md'), path: 'child.with.dots\\results\\说明.PDF' }
   const actual = M.pickMainFiles([conflicting])[0]
-  assert.equal(actual.kind, 'document')
-  assert.equal(actual.label, 'PDF 文档')
+  assert.equal(actual.kind, 'result')
+  assert.equal(actual.label, '结果文件')
   assert.equal(path.extname(actual.dlName), '.pdf')
   assert.equal(actual.path, conflicting.path)
 })
@@ -212,14 +255,14 @@ test('子会话展示名不影响选稿，报告卡支持已有 Word 主稿，PD
   assert.equal(M.pickReportSource([childAnalysis])?.path, childAnalysis.path)
 })
 
-test('P02：现场文件名区分论文、回填清单、表格，保留版本与自检/未完成状态', () => {
+test('论文只保留最新版本，回填清单和支撑表格不再占据主要产物栏', () => {
   const main = M.pickMainFiles([paper, oldPaper, backfill, tables, analysis])
-  assert.equal(main.length, 5)
+  assert.equal(main.length, 2)
   const byPath = p => main.find(f => f.path === p.path)
   assert.equal(byPath(paper).label, '论文稿 v1.0 自检版')
-  assert.equal(byPath(oldPaper).label, '论文稿 v0.9 未完成')
-  assert.equal(byPath(backfill).label, '待回填清单 v1.0')
-  assert.equal(byPath(tables).label, '论文表格')
+  assert.equal(byPath(oldPaper), undefined)
+  assert.equal(byPath(backfill), undefined)
+  assert.equal(byPath(tables), undefined)
   assert.equal(byPath(analysis).label, '全局分析')
   assert.equal(byPath(paper).dlName, '论文稿 v1.0 自检版.md')
   const html = M.wallHTML({ files: [paper, backfill], loading: false, loaded: true, error: '' })

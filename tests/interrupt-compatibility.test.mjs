@@ -42,11 +42,22 @@ function account() {
 test.beforeEach(() => { account(); calls = [] })
 const forms = () => Response.json([{ interruptId: 'reply:form-1', toolCallId: 'form-1', toolName: 'ui_gate' }])
 const probe = (session = 'session', agent = 'agent') => M.probePendingInterruptIds(agent, session)
-const liveCalls = () => calls.filter(c => c.path.endsWith('/interrupts')).length
+const liveCalls = () => calls.filter(c => c.path.endsWith('/live-interrupts')).length
+
+test('当前后端 live-interrupts 返回字符串数组，不请求不存在的 interrupts 路由', async () => {
+  respond = url => url.pathname.endsWith('/live-interrupts')
+    ? Response.json(['reply:live-1', 'reply:live-1', 'reply:form-1']) : forms()
+  assert.deepEqual(await probe(), { ids: ['reply:live-1', 'reply:form-1'], degraded: false })
+  assert.deepEqual(calls.map(c => c.path), [
+    '/api/agents/agent/sessions/session/live-interrupts',
+    '/api/agents/agent/sessions/session/form-interrupts',
+  ])
+  assert.ok(calls.every(c => c.method === 'GET'))
+})
 
 test('P03：明确缺路由仅请求一次，登记表继续更新且始终保持降级', async () => {
   let registered = 'reply:form-1'
-  respond = url => url.pathname.endsWith('/interrupts')
+  respond = url => url.pathname.endsWith('/live-interrupts')
     ? Response.json({ message: `接口不存在: ${url.pathname}` }, { status: 404 })
     : Response.json([{ interruptId: registered, toolCallId: 'form-1' }])
   assert.deepEqual(await probe(), { ids: ['reply:form-1'], degraded: true })
@@ -62,7 +73,7 @@ test('P03：未知和归属 404 按会话冷却，到期重试并恢复为正常
   let now = realNow()
   Date.now = () => now
   let failed = true
-  respond = url => url.pathname.endsWith('/interrupts')
+  respond = url => url.pathname.endsWith('/live-interrupts')
     ? failed ? Response.json({ message: '会话不存在或无权访问' }, { status: 404 })
       : Response.json([{ interruptId: 'reply:live-1' }])
     : forms()
@@ -84,7 +95,7 @@ test('P03：未知和归属 404 按会话冷却，到期重试并恢复为正常
 })
 
 test('P03：普通 Not Found 不判为部署缺路由，换账号立即重新查询', async () => {
-  respond = url => url.pathname.endsWith('/interrupts')
+  respond = url => url.pathname.endsWith('/live-interrupts')
     ? Response.json({ message: 'Not Found' }, { status: 404 }) : forms()
   await probe(); await probe()
   assert.equal(liveCalls(), 1)
@@ -96,7 +107,7 @@ test('P03：普通 Not Found 不判为部署缺路由，换账号立即重新查
 test('P03：403 与 500 不缓存，也不误报空闲', async () => {
   for (const status of [403, 500]) {
     account(); calls = []
-    respond = url => url.pathname.endsWith('/interrupts')
+    respond = url => url.pathname.endsWith('/live-interrupts')
       ? Response.json({ message: 'request failed' }, { status }) : forms()
     assert.equal((await probe()).degraded, true)
     assert.equal((await probe()).degraded, true)
@@ -106,13 +117,13 @@ test('P03：403 与 500 不缓存，也不误报空闲', async () => {
 
 test('P03：不合法的 200 快照不算成功空快照，支持端点仍合并并去重', async () => {
   for (const payload of [null, {}, [{ interruptId: 42, id: 'valid' }], [{ id: ' ' }]]) {
-    respond = url => url.pathname.endsWith('/interrupts') ? Response.json(payload) : forms()
+    respond = url => url.pathname.endsWith('/live-interrupts') ? Response.json(payload) : forms()
     assert.deepEqual(await probe(), { ids: ['reply:form-1'], degraded: true })
   }
-  respond = url => url.pathname.endsWith('/interrupts')
+  respond = url => url.pathname.endsWith('/live-interrupts')
     ? Response.json([{ id: 'reply:form-1' }, { interruptId: 'reply:live-2' }, { id: 'reply:live-2' }]) : forms()
   assert.deepEqual(await probe(), { ids: ['reply:form-1', 'reply:live-2'], degraded: false })
-  respond = url => url.pathname.endsWith('/interrupts') ? Response.json([]) : Response.json([])
+  respond = url => url.pathname.endsWith('/live-interrupts') ? Response.json([]) : Response.json([])
   assert.deepEqual(await probe(), { ids: [], degraded: false })
 })
 
@@ -121,18 +132,18 @@ test('P03：Spring 缺路由响应可识别，会话错误里提到接口路径�
   let now = realNow()
   Date.now = () => now
   try {
-    for (const message of ['接口不存在: /api/agents/agent/sessions/session/interrupts',
-      'No static resource api/agents/agent/sessions/session/interrupts.',
-      'No endpoint GET /api/agents/agent/sessions/session/interrupts.']) {
+    for (const message of ['接口不存在: /api/agents/agent/sessions/session/live-interrupts',
+      'No static resource api/agents/agent/sessions/session/live-interrupts.',
+      'No endpoint GET /api/agents/agent/sessions/session/live-interrupts.']) {
       account(); calls = []
-      respond = url => url.pathname.endsWith('/interrupts') ? Response.json({ message }, { status: 404 }) : forms()
+      respond = url => url.pathname.endsWith('/live-interrupts') ? Response.json({ message }, { status: 404 }) : forms()
       await probe()
       now += 60_001
       await probe()
       assert.equal(liveCalls(), 1, '明确缺路由不在冷却到期后继续请求')
     }
     account(); calls = []
-    respond = url => url.pathname.endsWith('/interrupts')
+    respond = url => url.pathname.endsWith('/live-interrupts')
       ? Response.json({ message: `会话不存在: ${url.pathname}` }, { status: 404 }) : forms()
     await probe()
     now += 60_001
@@ -142,7 +153,7 @@ test('P03：Spring 缺路由响应可识别，会话错误里提到接口路径�
 })
 
 test('P03：SPA HTML 的 200 响应仍是降级，不缓存成正常空快照', async () => {
-  respond = url => url.pathname.endsWith('/interrupts')
+  respond = url => url.pathname.endsWith('/live-interrupts')
     ? new Response('<!doctype html><html>SPA fallback</html>', { headers: { 'Content-Type': 'text/html' } }) : forms()
   assert.deepEqual(await probe(), { ids: ['reply:form-1'], degraded: true })
   assert.deepEqual(await probe(), { ids: ['reply:form-1'], degraded: true })
@@ -151,12 +162,12 @@ test('P03：SPA HTML 的 200 响应仍是降级，不缓存成正常空快照', 
 
 test('P03：短暂网络错误恢复后立即重新读取，不进入 404 冷却', async () => {
   respond = url => {
-    if (url.pathname.endsWith('/interrupts')) throw new TypeError('temporary connection failure')
+    if (url.pathname.endsWith('/live-interrupts')) throw new TypeError('temporary connection failure')
     return forms()
   }
   assert.equal((await probe()).degraded, true)
   const before = liveCalls()
-  respond = url => url.pathname.endsWith('/interrupts') ? Response.json([]) : forms()
+  respond = url => url.pathname.endsWith('/live-interrupts') ? Response.json([]) : forms()
   assert.deepEqual(await probe(), { ids: ['reply:form-1'], degraded: false })
   assert.equal(liveCalls(), before + 1)
 })

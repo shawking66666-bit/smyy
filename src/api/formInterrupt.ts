@@ -69,15 +69,16 @@ export function removePendingInterrupt(
 }
 
 /** 框架侧活中断（后端 `AgentManagementController.LiveInterrupt` record）。 */
-interface LiveInterrupt {
+interface LiveInterruptRecord {
   interruptId?: string
   id?: string
   toolCallId?: string
   toolName?: string | null
 }
+type LiveInterrupt = string | LiveInterruptRecord
 
 const liveBase = (agentId: string, sessionId: string) =>
-  `/api/agents/${encodeURIComponent(agentId)}/sessions/${encodeURIComponent(sessionId)}/interrupts`
+  `/api/agents/${encodeURIComponent(agentId)}/sessions/${encodeURIComponent(sessionId)}/live-interrupts`
 
 const LIVE_NOT_FOUND_COOLDOWN_MS = 60_000
 const liveFailures = new Map<string, { error: ApiError; retryAt: number }>()
@@ -117,7 +118,7 @@ export async function listLiveInterruptIds(agentId: string, sessionId: string): 
   return [
     ...new Set(
       items
-        .map((it) => (it.interruptId || it.id || '').trim())
+        .map((it) => (typeof it === 'string' ? it : it.interruptId || it.id || '').trim())
         .filter(Boolean),
     ),
   ]
@@ -130,7 +131,7 @@ function missingLiveEndpoint(message: string, path: string): boolean {
 }
 
 function parseLiveInterrupts(response: unknown): LiveInterrupt[] {
-  if (!Array.isArray(response) || response.some((item) =>
+  if (!Array.isArray(response) || response.some((item) => typeof item === 'string' ? !item.trim() :
     !item || typeof item !== 'object'
     || ['interruptId', 'id'].some((field) => item[field] != null && typeof item[field] !== 'string')
     || !['interruptId', 'id'].some((field) => typeof item[field] === 'string' && item[field].trim()))) {
