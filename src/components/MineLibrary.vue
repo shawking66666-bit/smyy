@@ -1,25 +1,26 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { Download, Refresh, Document, ChatLineSquare, Plus, ArrowDown, Delete, Edit } from '@element-plus/icons-vue'
+import { Document, ArrowRight } from '@element-plus/icons-vue'
 import SimplePager from '@/components/common/SimplePager.vue'
-import { achievementLabels, createAchievementLibrary, type AchievementFile, type AchievementKind, type AchievementSession } from '@/stores/achievementLibrary'
-import { createSessionHistoryReader } from '@/stores/sessionHistory'
+import { createAchievementLibrary, type AchievementSession } from '@/stores/achievementLibrary'
 import { taskScope } from '@/stores/taskScope'
-import { fetchArtifactContent, fetchArtifactObjectUrl } from '@/api/artifact'
-import { loadTasks, selectTask, tasks as workTasks } from '@/stores/tasks'
+import { beginTask, hydrateTasks, loadTasks, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
+import { useUserStore } from '@/stores/user'
 
 const library = createAchievementLibrary()
 const { sessions, loading, error, deletingId } = library
 const router = useRouter()
-const sharingId = ref('')
-const exportingId = ref('')
-/* 重命名（泰迪快课同款交互）：renameId 为空表示无编辑中的行 */
-const renameId = ref('')
+const userStore = useUserStore()
+const actionError = ref('')
+/* 重命名弹窗（对齐参考图）：renameTarget 为 null 表示未打开 */
+const renameTarget = ref<AchievementSession | null>(null)
 const renameValue = ref('')
-const deleteAsk = ref('')
-const history = createSessionHistoryReader()
-const { messages, loadingMessages, messageError, canLoadEarlier } = history
+const renaming = ref(false)
+const renameInput = ref<HTMLInputElement | null>(null)
+/* 删除确认弹窗 */
+const deleteTarget = ref<AchievementSession | null>(null)
+
 /* 本地分页：成果列表是前端拼装的全量数组（agent-platform 会话接口无分页参数），
    与佣金记录同口径——单用户成果量级有限，不值得为此改后端接口 */
 const PAGE_SIZE = 10
@@ -30,354 +31,270 @@ const pagedSessions = computed(() =>
 function gotoPage(next: number) {
   if (next < 0 || next >= pageCount.value) return
   page.value = next
-  openId.value = ''
-  clearPreview()
 }
 /* 删除/刷新让总页数变小时把页码拉回界内，避免停在空页 */
 watch(pageCount, count => { if (page.value >= count) page.value = count - 1 })
-const openId = ref('')
-const activeKind = ref<AchievementKind>('analysis')
-const selectedPath = ref('')
-const tabs = { analysis: '分析', animation: '动画', code: '代码', paper: '论文', other: '其他文件' } as const
-const activeSession = computed(() => sessions.value.find(session => session.sessionId === openId.value))
-const activeFiles = computed(() => activeSession.value?.files.filter(file => file.kind === activeKind.value) ?? [])
-const title = ref('')
-const previewType = ref('text')
-const content = ref('')
-const objectUrl = ref('')
-const previewError = ref('')
-const previewLoading = ref(false)
-const actionError = ref('')
-const downloading = ref('')
-let previewRequest: AbortController | null = null
-const downloads = new Set<AbortController>()
 
-function clearPreview() {
-  previewRequest?.abort()
-  if (objectUrl.value) URL.revokeObjectURL(objectUrl.value)
-  objectUrl.value = ''; content.value = ''; previewError.value = ''; previewLoading.value = false
-  history.reset()
+/* ── 卡片摘要（对齐泰迪快课「我的教材」） ── */
+
+/** 阶段徽章：进度台账 phase 映射成「阶段N·名称」，拉不到时回退 progressLine */
+const STAGE_LABELS: Record<string, string> = {
+  S0: '阶段一·审题',
+  S1A: '阶段二·建模分析',
+  S1B: '阶段三·求解分析',
+  S2: '阶段四·动画演示',
+  S3: '阶段五·代码求解',
+  S5: '阶段六·论文交付',
+}
+function stageLabel(session: AchievementSession): string {
+  if (session.done) return '已完成'
+  const phase = (session.phase || '').trim().toUpperCase()
+  return STAGE_LABELS[phase] || session.progressLine || '进行中'
 }
 
-async function preview(sessionId: string, file: AchievementFile) {
-  clearPreview()
-  const scope = taskScope.value
-  if (!scope) return
-  const request = previewRequest = new AbortController()
-  title.value = file.name
-  selectedPath.value = file.path
-  previewLoading.value = true
-  const ext = file.path.split('.').pop()?.toLowerCase() || ''
-  previewType.value = /^(png|jpg|jpeg|webp|gif|svg)$/.test(ext) ? 'image' :
-    /^(mp4|webm|mov)$/.test(ext) ? 'video' : /^(html|htm)$/.test(ext) ? 'html' : 'text'
-  try {
-    if (previewType.value !== 'text') {
-      const url = await fetchArtifactObjectUrl(scope.agentId, sessionId, file.path, request.signal)
-      if (request.signal.aborted) { URL.revokeObjectURL(url); return }
-      objectUrl.value = url
-    } else {
-      const result = await fetchArtifactContent(scope.agentId, sessionId, file.path, request.signal)
-      if (request.signal.aborted) return
-      content.value = result.content ?? ''
-      if (result.content === null || result.truncated) previewError.value = result.reason || '此文件无法完整预览，请下载查看'
-    }
-  } catch (cause) {
-    if (!request.signal.aborted) previewError.value = cause instanceof Error ? cause.message : '预览失败'
-  } finally { if (!request.signal.aborted) previewLoading.value = false }
+function timeOf(session: AchievementSession): string {
+  return session.updatedAt ? new Date(session.updatedAt).toLocaleString('zh-CN', { hour12: false }) : '待同步'
 }
 
-function readAnalysis(sessionId: string, name: string) {
-  clearPreview()
-  title.value = name
-  previewType.value = 'conversation'
-  selectedPath.value = ''
-  void history.readSession(sessionId)
-}
-
-async function download(sessionId: string, file: AchievementFile) {
-  const scope = taskScope.value
-  if (!scope) return
-  const request = new AbortController()
-  downloads.add(request)
-  const key = `${sessionId}:${file.path}`
-  downloading.value = key
-  actionError.value = ''
-  try {
-    const url = await fetchArtifactObjectUrl(scope.agentId, sessionId, file.path, request.signal)
-    if (!request.signal.aborted) {
-      const link = document.createElement('a')
-      link.href = url; link.download = file.name; link.click()
-    }
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  } catch (cause) {
-    if (!request.signal.aborted) actionError.value = cause instanceof Error ? cause.message : '下载失败'
-  } finally { downloads.delete(request); if (downloading.value === key) downloading.value = '' }
-}
-
-function toggleSession(sessionId: string) {
-  clearPreview()
-  if (openId.value === sessionId) { openId.value = ''; return }
-  openId.value = sessionId
-  selectKind('analysis')
-}
-
-/* ── 分享开关（原型 switch-box）：状态存会话扩展 KV，切设备不丢 ── */
-async function toggleShare(session: AchievementSession) {
-  if (sharingId.value) return
-  sharingId.value = session.sessionId
-  await library.setShare(session.sessionId, !session.share)
-  if (sharingId.value === session.sessionId) sharingId.value = ''
-}
-
-/* ── 导出全部：空 path 让后端把整个产物目录打成 zip（SessionArtifactController） ── */
-async function exportAll(session: AchievementSession) {
-  const scope = taskScope.value
-  if (!scope || exportingId.value) return
-  exportingId.value = session.sessionId
-  actionError.value = ''
-  try {
-    const url = await fetchArtifactObjectUrl(scope.agentId, session.sessionId, '')
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${(session.title || '成果').replace(/[\\/:*?"<>|]/g, '').slice(0, 40)}-成果.zip`
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : '导出失败'
-  } finally { exportingId.value = '' }
-}
-
-/* ── 重命名：与会话标题同源（setSessionTitle），成功后本地即时更新 ── */
-function askRename(session: AchievementSession) {
-  deleteAsk.value = ''
-  renameId.value = session.sessionId
-  renameValue.value = session.title || ''
-}
-async function confirmRename() {
-  if (!renameId.value) return
-  if (await library.rename(renameId.value, renameValue.value)) renameId.value = ''
-}
-
-/* ── 在平台继续修改：本地任务索引里能按会话找到就选中，找不到就落到工作台列表 ── */
-function continueEdit(session: AchievementSession) {
+/**
+ * 继续编辑：进入开始演易的工作台，历史会话记录原样保留。
+ *
+ * 本机任务索引里有这条会话就直接选中；没有（换设备 / 清过站点数据）就
+ * 登记一条新任务并绑回原会话 id，快照由 hydrateTasks 从后端
+ * `smyy.workbench` 扩展拉回来 —— 后端是真相源，本地索引只是缓存。
+ */
+async function openEditor(session: AchievementSession) {
   loadTasks()
   const task = workTasks.value.find(item => item.threadId === session.sessionId)
-  if (task) selectTask(task.id)
-  openId.value = ''
-  clearPreview()
+  if (task) {
+    selectTask(task.id)
+  } else if (session.sessionId.startsWith('main-')) {
+    const created = beginTask({ title: session.title || '未命名赛题', protoId: '', fromDetail: false })
+    setTaskThread(created.id, session.sessionId)
+    try { await hydrateTasks() } catch { /* 拉不到快照也不拦跳转，工作台还有会话转录兜底 */ }
+  }
   router.push('/work')
 }
 
-function selectKind(kind: AchievementKind) {
-  clearPreview()
-  activeKind.value = kind
-  selectedPath.value = ''
-  const session = activeSession.value
-  if (!session) return
-  const file = session.files.find(item => item.kind === kind)
-  if (file) void preview(session.sessionId, file)
-  else if (kind === 'analysis') readAnalysis(session.sessionId, '对话分析')
+/* ── 重命名：弹窗改名，写会话标题（setSessionTitle），成功后本地即时更新 ── */
+function askRename(session: AchievementSession) {
+  deleteTarget.value = null
+  renameTarget.value = session
+  renameValue.value = session.title || ''
+  void nextTick(() => { renameInput.value?.focus(); renameInput.value?.select() })
+}
+function closeRename() {
+  if (!renaming.value) renameTarget.value = null
+}
+async function confirmRename() {
+  const target = renameTarget.value
+  const next = renameValue.value.trim()
+  if (!target || !next || renaming.value) return
+  renaming.value = true
+  try {
+    if (await library.rename(target.sessionId, next)) renameTarget.value = null
+  } finally { renaming.value = false }
 }
 
-watch(loading, value => { if (!value && openId.value) selectKind(activeKind.value) })
-async function confirmDelete(sessionId: string) {
-  if (!await library.remove(sessionId)) return
-  deleteAsk.value = ''
-  if (openId.value === sessionId) { openId.value = ''; clearPreview() }
+/* ── 删除：确认弹窗，写 smyy 后端的删除清单（工作台对话与原始文件保留） ── */
+function askDelete(session: AchievementSession) {
+  renameTarget.value = null
+  deleteTarget.value = session
+}
+function closeDelete() {
+  if (!deletingId.value) deleteTarget.value = null
+}
+async function confirmDelete() {
+  const target = deleteTarget.value
+  if (!target || deletingId.value) return
+  if (await library.remove(target.sessionId)) deleteTarget.value = null
 }
 
 const stopScope = watch(taskScope, () => {
-  openId.value = ''; deleteAsk.value = ''; clearPreview(); actionError.value = ''
-  downloads.forEach(request => request.abort())
+  renameTarget.value = null; deleteTarget.value = null; actionError.value = ''
   void library.refresh()
 }, { flush: 'sync' })
 onMounted(() => void library.refresh())
-onBeforeUnmount(() => { stopScope(); clearPreview(); downloads.forEach(request => request.abort()); library.dispose(); history.dispose() })
+onBeforeUnmount(() => { stopScope(); library.dispose() })
 </script>
 
 <template>
   <main class="mine achievement-library">
     <div class="mine-head">
-      <h1>我的成果</h1><div class="grow"></div>
-      <button class="btn-ghost" type="button" :disabled="loading" @click="library.refresh"><Refresh aria-hidden="true" />{{ loading ? '同步中' : '刷新' }}</button>
-      <RouterLink class="btn-ghost" to="/"><Plus aria-hidden="true" />新建建模任务</RouterLink>
+      <h1>我的成果</h1>
     </div>
-    <p class="mine-sub">完整生成至论文并通过核验的成果会收录在这里 点开赛题查看分析 动画 代码和论文</p>
+    <p class="mine-sub">点击「继续编辑」回到演易工作台，历史对话与产物原样保留</p>
     <p v-if="error || actionError" role="alert" class="achievement-error">{{ error || actionError }} <button class="btn-ghost" type="button" @click="library.refresh">重试</button></p>
     <p v-if="loading" role="status" class="achievement-note">正在同步成果</p>
     <TransitionGroup name="achievement" tag="div" class="achievement-list">
-      <article v-for="session in pagedSessions" :key="session.sessionId" class="wcard" :class="{ open: openId === session.sessionId }" @keydown.esc.stop="deleteAsk = ''">
-        <div class="achievement-card-head">
-        <button class="wrow achievement-row" type="button" :aria-expanded="openId === session.sessionId" :aria-controls="`achievement-${session.sessionId}`" @click="toggleSession(session.sessionId)">
-          <span class="wico"><Document aria-hidden="true" /></span>
-          <span class="wm"><h3>{{ session.title || '未命名赛题' }}<span v-if="session.sourceTag" class="tag-c">{{ session.sourceTag }}</span><span v-if="session.done" class="badge-done">已完成</span><span v-else-if="session.stageNow" class="badge-running">进行中 {{ session.stageNow }}/{{ session.stageTotal }}</span><span v-else class="badge-running">进行中</span><span v-if="session.archivedAt" class="tag-c">已归档</span></h3>
-            <span class="meta"><span>更新于 {{ session.updatedAt ? new Date(session.updatedAt).toLocaleString('zh-CN') : '待同步' }}</span><span v-if="session.keywords.length">题型：{{ session.keywords.join(' / ') }}</span><span v-else-if="session.progressLine || session.phase">{{ session.progressLine || session.phase }}</span><span>{{ openId === session.sessionId ? '收起内容' : '展开查看全部内容' }}</span></span>
-          </span>
-          <ArrowDown class="expand-arrow" :class="{ expanded: openId === session.sessionId }" aria-hidden="true" />
-        </button>
-        <!-- 分享开关（原型 switch-box）：先写后端再翻转，失败保持原状 -->
-        <div class="switch-box" @click.stop>
-          <div class="st"><b>{{ session.share ? '公开中' : '仅自己可见' }}</b>{{ session.share ? '其他同学可查看' : '关闭分享后他人立刻看不到' }}</div>
-          <button
-            class="sw"
-            :class="{ on: session.share, busy: sharingId === session.sessionId }"
-            type="button"
-            role="switch"
-            :aria-checked="session.share"
-            :aria-label="`分享成果：${session.title || '未命名赛题'}`"
-            :disabled="!!sharingId"
-            @click="toggleShare(session)"
-          ></button>
-        </div>
-        <button class="btn-ghost achievement-rename" type="button" :aria-label="`重命名成果 ${session.title}`" @click.stop="askRename(session)"><Edit aria-hidden="true" />重命名</button>
-        <button class="btn-ghost achievement-delete" type="button" :disabled="!!deletingId" :aria-label="`删除成果 ${session.title}`" :aria-expanded="deleteAsk === session.sessionId" @click="deleteAsk = deleteAsk === session.sessionId ? '' : session.sessionId"><Delete aria-hidden="true" />删除</button>
-        </div>
-        <Transition name="achievement-content">
-          <div v-if="renameId === session.sessionId" class="achievement-delete-confirm" role="group" aria-label="重命名成果">
-            <input
-              v-model="renameValue"
-              class="input rename-input"
-              maxlength="80"
-              placeholder="输入成果名称"
-              aria-label="成果名称"
-              @keyup.enter="confirmRename"
-              @keyup.esc="renameId = ''"
-            />
-            <button class="btn-ghost" type="button" @click="renameId = ''">取消</button>
-            <button class="btn-ghost" type="button" :disabled="!renameValue.trim()" @click="confirmRename">保存</button>
-          </div>
-        </Transition>
-        <Transition name="achievement-content">
-          <div v-if="deleteAsk === session.sessionId" class="achievement-delete-confirm" role="group" aria-label="确认删除成果">
-            <p>从我的成果中删除这项成果吗 <span>工作台对话和原始文件会保留</span></p>
-            <button class="btn-ghost" type="button" :disabled="!!deletingId" @click="deleteAsk = ''">取消</button>
-            <button class="btn-ghost achievement-delete" type="button" :disabled="!!deletingId" @click="confirmDelete(session.sessionId)">{{ deletingId === session.sessionId ? '删除中' : '确认删除' }}</button>
-          </div>
-        </Transition>
-        <Transition name="achievement-expand">
-          <div v-if="openId === session.sessionId" :id="`achievement-${session.sessionId}`" class="wmore achievement-expand"><div class="achievement-clip"><div class="wm-in">
-            <div class="achievement-heading">
-              <b>成果全部内容</b><span class="achievement-note">{{ session.title }}</span>
-              <span class="achievement-heading-actions">
-                <button class="btn-ghost" type="button" :disabled="exportingId === session.sessionId" @click="exportAll(session)">
-                  <Download aria-hidden="true" />{{ exportingId === session.sessionId ? '打包中' : '导出全部' }}
-                </button>
-                <RouterLink class="btn-ghost" to="/work" @click="continueEdit(session)">在平台继续修改</RouterLink>
-              </span>
+      <article v-for="(session, index) in pagedSessions" :key="session.sessionId" class="wcard ach-card">
+        <div class="ach-main">
+          <div class="ach-avatar" aria-hidden="true">{{ page * PAGE_SIZE + index + 1 }}</div>
+          <div class="ach-info">
+            <h3 class="ach-title">{{ session.title || '未命名赛题' }}</h3>
+            <div class="ach-meta">
+              <span class="ach-stage" :class="{ done: session.done }">{{ stageLabel(session) }}</span>
+              <span v-if="userStore.displayName" class="ach-user">{{ userStore.displayName }}</span>
+              <span class="ach-percent">{{ session.percent }}%</span>
             </div>
-            <p v-if="session.error" role="alert" class="achievement-error">文件读取失败 {{ session.error }} <button class="btn-ghost" type="button" :disabled="loading" @click="library.refresh">重试</button></p>
-            <nav class="mini-tabs" aria-label="成果内容"><button v-for="(label, key) in tabs" :key="key" class="mini-tab" :class="{ on: activeKind === key }" type="button" :aria-pressed="activeKind === key" @click="selectKind(key)">{{ label }}<span v-if="session.files.some(file => file.kind === key)" class="achievement-count">{{ session.files.filter(file => file.kind === key).length }}</span></button></nav>
-            <Transition name="achievement-content" mode="out-in">
-              <div :key="activeKind" class="achievement-content">
-                <div v-if="activeFiles.length" class="achievement-files" aria-label="当前分类文件">
-                  <div v-for="file in activeFiles" :key="file.path" class="achievement-file">
-                    <button class="btn-ghost achievement-file-name" :class="{ selected: selectedPath === file.path }" type="button" :title="file.path" @click="preview(session.sessionId, file)"><Document aria-hidden="true" />{{ file.name }}</button>
-                    <button class="btn-ghost" type="button" :disabled="downloading === `${session.sessionId}:${file.path}`" :aria-label="`下载 ${file.name}`" @click="download(session.sessionId, file)"><Download aria-hidden="true" />{{ downloading === `${session.sessionId}:${file.path}` ? '下载中' : '下载' }}</button>
-                  </div>
-                </div>
-                <button v-if="activeKind === 'analysis' && activeFiles.length" class="btn-ghost analysis-link" type="button" @click="readAnalysis(session.sessionId, '对话分析')"><ChatLineSquare aria-hidden="true" />查看对话分析</button>
-                <p v-if="!activeFiles.length && activeKind !== 'analysis'" class="achievement-empty">尚未生成{{ achievementLabels[activeKind] }}成果</p>
-                <div v-if="activeFiles.length || activeKind === 'analysis'" class="achievement-preview" :aria-label="title || tabs[activeKind]">
-                  <p v-if="previewLoading || loadingMessages" role="status" class="achievement-note">正在读取</p>
-                  <p v-if="previewError || messageError" role="alert" class="achievement-error">{{ previewError || messageError }}</p>
-                  <template v-if="previewType === 'conversation'">
-                    <button v-if="canLoadEarlier" class="btn-ghost" type="button" :disabled="loadingMessages" @click="history.readSession(history.selectedId.value, true)">加载更早对话</button>
-                    <p v-if="!loadingMessages && !messageError && !messages.length" class="achievement-empty">暂无对话分析</p>
-                    <article v-for="message in messages" :key="message.id" class="analysis-message"><b>{{ message.role === 'assistant' ? '分析助手' : message.role === 'user' ? '我' : '系统' }}</b><p v-for="(part, partIndex) in message.content.filter(item => item.type === 'text')" :key="partIndex">{{ part.text }}</p></article>
-                  </template>
-                  <img v-else-if="previewType === 'image' && objectUrl" :src="objectUrl" :alt="title" class="file-preview" />
-                  <video v-else-if="previewType === 'video' && objectUrl" :src="objectUrl" controls class="file-preview" />
-                  <iframe v-else-if="previewType === 'html' && objectUrl" :src="objectUrl" sandbox="allow-scripts" :title="title" class="animation-preview"></iframe>
-                  <pre v-else class="text-preview">{{ content }}</pre>
-                </div>
-              </div>
-            </Transition>
-          </div></div></div>
-        </Transition>
+            <div class="ach-bar" role="progressbar" :aria-valuenow="session.percent" aria-valuemin="0" aria-valuemax="100" :aria-label="`进度 ${session.percent}%`">
+              <i :style="{ width: `${session.percent}%` }"></i>
+            </div>
+            <p class="ach-time">更新于 {{ timeOf(session) }}</p>
+          </div>
+        </div>
+        <div class="ach-actions">
+          <button class="ach-btn" type="button" :aria-label="`重命名 ${session.title || '未命名赛题'}`" @click="askRename(session)">重命名</button>
+          <button class="ach-btn" type="button" :disabled="!!deletingId" :aria-label="`删除 ${session.title || '未命名赛题'}`" @click="askDelete(session)">删除</button>
+          <button class="ach-btn primary" type="button" :aria-label="`继续编辑 ${session.title || '未命名赛题'}`" @click="openEditor(session)">继续编辑 <ArrowRight aria-hidden="true" /></button>
+        </div>
       </article>
     </TransitionGroup>
     <SimplePager :page="page" :page-count="pageCount" :total="sessions.length" @change="gotoPage" />
     <div v-if="!loading && !error && !sessions.length" class="card"><div class="empty"><Document aria-hidden="true" /><h3>还没有生成任何成果</h3><p>去首页输入一道题目，10 分钟后你就会拥有第一篇论文初稿</p><RouterLink class="btn-ghost" to="/">新建建模任务</RouterLink></div></div>
+
+    <!-- 重命名 / 删除弹窗（对齐参考图） -->
+    <Teleport to="body">
+      <Transition name="ach-modal">
+        <div v-if="renameTarget" class="ach-mask" @click.self="closeRename">
+          <div class="ach-modal" role="dialog" aria-modal="true" aria-labelledby="ach-rename-title">
+            <button class="ach-modal-close" type="button" aria-label="关闭" @click="closeRename">×</button>
+            <h3 id="ach-rename-title" class="ach-modal-title">重命名成果</h3>
+            <p class="ach-modal-text">将《{{ renameTarget.title || '未命名赛题' }}》重命名为：</p>
+            <input
+              ref="renameInput"
+              v-model="renameValue"
+              class="ach-modal-input"
+              maxlength="80"
+              placeholder="输入成果名称"
+              aria-label="成果名称"
+              @keyup.enter="confirmRename"
+              @keyup.esc="closeRename"
+            />
+            <div class="ach-modal-actions">
+              <button class="ach-btn" type="button" :disabled="renaming" @click="closeRename">取消</button>
+              <button class="ach-btn primary" type="button" :disabled="!renameValue.trim() || renaming" @click="confirmRename">{{ renaming ? '保存中' : '重命名' }}</button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+      <Transition name="ach-modal">
+        <div v-if="deleteTarget" class="ach-mask" @click.self="closeDelete">
+          <div class="ach-modal" role="dialog" aria-modal="true" aria-labelledby="ach-delete-title">
+            <button class="ach-modal-close" type="button" aria-label="关闭" @click="closeDelete">×</button>
+            <h3 id="ach-delete-title" class="ach-modal-title">删除成果</h3>
+            <p class="ach-modal-text">将《{{ deleteTarget.title || '未命名赛题' }}》彻底删除？<span class="ach-modal-hint">会话对话、全部产物文件与运行记录会被永久删除，不可恢复。</span></p>
+            <div class="ach-modal-actions">
+              <button class="ach-btn" type="button" :disabled="!!deletingId" @click="closeDelete">取消</button>
+              <button class="ach-btn primary" type="button" :disabled="!!deletingId" @click="confirmDelete">{{ deletingId ? '删除中' : '删除' }}</button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </main>
 </template>
 
 <style scoped>
 .achievement-library { animation: achievement-in .22s ease both; }
-.achievement-library svg { width: 16px; height: 16px; flex-shrink: 0; }
+.achievement-library svg { width: 15px; height: 15px; flex-shrink: 0; }
 .achievement-library .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background .18s, transform .18s, border-color .18s; }
 .achievement-library .btn-ghost:hover { transform: translateY(-1px); }
-.achievement-library .btn-ghost:active { transform: scale(.97); }
 .achievement-library button:disabled { opacity: .5; cursor: wait; }
-.achievement-library :is(button,a):focus-visible { outline: 2px solid var(--blue-600); outline-offset: 3px; }
-.achievement-row { width: 100%; text-align: left; font: inherit; color: inherit; background: transparent; border: 0; transition: background .2s; }
-.achievement-row:hover { background: var(--blue-50); }
-.achievement-card-head { display: flex; align-items: center; padding-right: 18px; }
-.achievement-card-head .achievement-row { flex: 1; min-width: 0; }
-.achievement-library .achievement-delete { color: var(--red-500); flex-shrink: 0; }
-.achievement-library .achievement-rename { flex-shrink: 0; }
-.rename-input { flex: 1 1 240px; min-width: 0; }
-.achievement-delete-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line-2); background: var(--blue-50); }
-.achievement-delete-confirm p { flex: 1; font-size: 13px; }
-.achievement-delete-confirm p span { display: block; font-size: 12px; color: var(--ink-3); margin-top: 3px; }
-.wico svg { width: 23px; height: 23px; }
-.expand-arrow { color: var(--ink-3); transition: transform .25s; }
-.expand-arrow.expanded { transform: rotate(180deg); }
-.achievement-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
-.achievement-heading b { font-size: 14px; }
-.achievement-heading-actions { margin-left: auto; display: inline-flex; gap: 8px; flex-wrap: wrap; }
-/* 卡片状态徽章：nextAction=DONE 才算交付完成，其余按进行中展示（对齐原型） */
-.badge-done { padding: 2px 8px; border-radius: 6px; font-size: 11px; background: #E9F7EF; color: #1E7A4F; font-weight: 700; }
-.badge-running { padding: 2px 8px; border-radius: 6px; font-size: 11px; background: #FFF3E0; color: #B25E00; font-weight: 700; }
-/* 分享开关（对齐原型 .switch-box / .sw） */
-.switch-box { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding-left: 14px; border-left: 1px solid var(--line-2); }
-.switch-box .st { font-size: 12px; color: var(--ink-3); text-align: right; line-height: 1.35; white-space: nowrap; }
-.switch-box .st b { display: block; color: var(--ink-2); font-size: 12.5px; }
-.sw { width: 44px; height: 24px; border-radius: 999px; background: #C8DDDF; position: relative; transition: background .22s; flex-shrink: 0; cursor: pointer; border: 0; padding: 0; }
-.sw:after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: left .22s; }
-.sw.on { background: #12A594; }
-.sw.on:after { left: 23px; }
-.sw.busy { opacity: .6; cursor: wait; }
-.achievement-note { color: var(--ink-3); font-size: 12.5px; }
+.achievement-library :is(button,a):focus-visible { outline: 2px solid #12A594; outline-offset: 3px; }
+
+/* ── 卡片（对齐泰迪快课「我的教材」列表） ── */
+.ach-card { display: flex; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 14px; }
+.ach-card:hover { border-color: #C9E9E3; box-shadow: 0 6px 18px rgba(18, 165, 148, .1); }
+.ach-main { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; cursor: default; }
+.ach-avatar {
+  width: 54px; height: 54px; flex-shrink: 0; border-radius: 13px;
+  background: #E7F5F2; color: #12A594; font-size: 22px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; user-select: none;
+}
+.ach-info { flex: 1; min-width: 0; }
+.ach-title { margin: 0 0 8px; font-size: 15.5px; font-weight: 700; color: var(--blue-900, #17323B); line-height: 1.4; overflow-wrap: anywhere; }
+.ach-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.ach-stage { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E7F5F2; color: #0E8C7F; }
+.ach-stage.done { background: #E9F7EF; color: #1E7A4F; }
+.ach-user { font-size: 12.5px; color: var(--ink-3, #8A9AAD); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-percent { font-size: 12.5px; font-weight: 700; color: #12A594; }
+.ach-bar { height: 6px; border-radius: 999px; background: #EDF2F5; overflow: hidden; }
+.ach-bar i { display: block; height: 100%; border-radius: inherit; background: #12A594; transition: width .3s ease; }
+.ach-time { margin: 8px 0 0; font-size: 12px; color: var(--ink-3, #8A9AAD); }
+
+/* ── 行级操作 ── */
+.ach-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.ach-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 18px; border-radius: 999px; border: 1px solid #E2EAF0;
+  background: #fff; color: var(--ink-2, #3E5866); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: background .18s, border-color .18s, transform .18s, box-shadow .18s; white-space: nowrap;
+}
+.ach-btn:hover { border-color: #9FD9CF; color: #0E8C7F; background: #F5FBFA; transform: translateY(-1px); }
+.ach-btn:active { transform: scale(.97); }
+.ach-btn.danger:hover { border-color: #F3B6B6; color: #D64545; background: #FDF6F6; }
+.ach-btn.primary {
+  border-color: #12A594; background: #12A594; color: #fff;
+  box-shadow: 0 4px 12px rgba(18, 165, 148, .28);
+}
+.ach-btn.primary:hover { background: #0E8C7F; border-color: #0E8C7F; color: #fff; }
+.ach-btn.primary svg { width: 14px; height: 14px; }
+
+/* ── 重命名 / 删除弹窗（对齐参考图） ── */
+.ach-mask {
+  position: fixed; inset: 0; z-index: 3000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(18, 34, 45, .38); backdrop-filter: blur(2px);
+}
+.ach-modal {
+  position: relative; width: 560px; max-width: 100%;
+  background: #fff; border-radius: 14px; padding: 26px 30px 24px;
+  box-shadow: 0 24px 60px rgba(15, 45, 55, .22);
+}
+.ach-modal-close {
+  position: absolute; top: 14px; right: 16px; width: 30px; height: 30px;
+  border: 0; background: transparent; color: #9AAAB6; font-size: 22px; line-height: 1;
+  border-radius: 8px; cursor: pointer; transition: background .15s, color .15s;
+}
+.ach-modal-close:hover { background: #F1F6F8; color: #3E5866; }
+.ach-modal-title { margin: 0 0 14px; font-size: 19px; font-weight: 700; color: var(--blue-900, #17323B); }
+.ach-modal-text { margin: 0 0 16px; font-size: 14px; color: var(--ink-2, #3E5866); line-height: 1.7; overflow-wrap: anywhere; }
+.ach-modal-hint { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ink-3, #8A9AAD); }
+.ach-modal-input {
+  width: 100%; box-sizing: border-box; padding: 12px 14px;
+  border: 1.5px solid #12A594; border-radius: 9px; font-size: 14px;
+  color: var(--ink-1, #17323B); background: #fff; outline: none;
+  transition: box-shadow .18s, border-color .18s;
+}
+.ach-modal-input:focus { box-shadow: 0 0 0 3px rgba(18, 165, 148, .16); }
+.ach-modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px; }
+.ach-modal-actions .ach-btn { min-width: 88px; }
+.ach-modal-enter-active, .ach-modal-leave-active { transition: opacity .18s ease; }
+.ach-modal-enter-active .ach-modal, .ach-modal-leave-active .ach-modal { transition: transform .18s ease, opacity .18s ease; }
+.ach-modal-enter-from, .ach-modal-leave-to { opacity: 0; }
+.ach-modal-enter-from .ach-modal, .ach-modal-leave-to .ach-modal { opacity: 0; transform: translateY(8px) scale(.98); }
+
+.achievement-note { color: var(--ink-3, #8A9AAD); font-size: 12.5px; }
 .achievement-library > .achievement-note { margin-bottom: 14px; }
-.achievement-error { color: var(--red-500); font-size: 13px; margin-bottom: 12px; }
-.achievement-count { margin-left: 6px; font-size: 11px; color: var(--ink-3); }
-.achievement-files { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
-.achievement-file { display: flex; gap: 4px; min-width: 0; max-width: 100%; }
-.achievement-file-name { min-width: 0; overflow-wrap: anywhere; text-align: left; }
-.achievement-library .selected { background: var(--blue-100); color: var(--blue-800); border-color: var(--blue-300); }
-.analysis-link { margin-bottom: 14px; }
-.achievement-preview { padding: 18px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; min-width: 0; }
-.achievement-empty { padding: 34px 12px; text-align: center; color: var(--ink-3); }
-.file-preview { display: block; max-width: 100%; max-height: 65vh; margin: auto; }
-.animation-preview { width: 100%; height: 65vh; border: 0; }
-.text-preview { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; font-size: 13px; max-height: 65vh; overflow: auto; }
-.analysis-message { padding: 14px 0; border-bottom: 1px solid var(--line-2); }
-.analysis-message:last-child { border-bottom: 0; }
-.analysis-message b { font-size: 12px; color: var(--blue-800); }
-.analysis-message p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; margin-top: 8px; }
+.achievement-error { color: var(--red-500, #D64545); font-size: 13px; margin-bottom: 12px; }
 .empty > svg { width: 46px; height: 46px; margin: 0 auto 14px; }
 .empty .btn-ghost { margin-top: 14px; }
-.achievement-expand { display: grid; grid-template-rows: 1fr; }
-.achievement-clip { min-height: 0; overflow: hidden; }
-.achievement-expand-enter-active,.achievement-expand-leave-active { transition: grid-template-rows .28s ease, opacity .28s ease; }
-.achievement-expand-enter-from,.achievement-expand-leave-to { grid-template-rows: 0fr; opacity: 0; }
+
 .achievement-enter-active,.achievement-leave-active,.achievement-move,.achievement-content-enter-active,.achievement-content-leave-active { transition: opacity .16s, transform .16s; }
 .achievement-enter-from,.achievement-leave-to,.achievement-content-enter-from,.achievement-content-leave-to { opacity: 0; transform: translateY(5px); }
 @keyframes achievement-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+@media(max-width:860px) {
+  .ach-card { flex-wrap: wrap; }
+  .ach-actions { width: 100%; justify-content: flex-end; }
+}
 @media(max-width:640px) {
-  .mine-head { flex-wrap: wrap; }
   .mine-head h1 { font-size: 23px; }
-  .mine-head .btn-ghost { padding: 7px 10px; }
-  /* 窄屏：开关独占一行靠右（对齐原型），删除按钮跟在旁边 */
-  .achievement-card-head { flex-wrap: wrap; }
-  .switch-box { border-left: none; padding-left: 0; width: 100%; justify-content: flex-end; }
-  .achievement-row { gap: 10px; padding: 16px 12px; }
-  .wrow .wm h3 { font-size: 14px; overflow-wrap: anywhere; }
-  .wrow .wm .meta { gap: 4px 10px; font-size: 11.5px; }
-  .wmore .wm-in { padding: 16px 12px; }
-  .achievement-preview { padding: 12px; }
-  .achievement-heading > span { display: none; }
-  .mini-tab { padding: 9px 10px; }
+  .ach-main { gap: 12px; }
+  .ach-avatar { width: 44px; height: 44px; border-radius: 11px; font-size: 18px; }
+  .ach-title { font-size: 14px; }
+  .ach-actions .ach-btn { padding: 8px 13px; font-size: 12.5px; }
 }
 @media(prefers-reduced-motion:reduce) { .achievement-library,.achievement-library * { animation: none !important; transition: none !important; } }
 </style>

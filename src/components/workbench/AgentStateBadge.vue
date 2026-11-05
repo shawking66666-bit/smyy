@@ -55,13 +55,33 @@ const label = computed(() => {
 })
 const subject = computed(() => currentTask()?.commandPhase || '题目分析')
 const elapsed = ref<number | null>(null)
-const elapsedText = computed(() => formatSessionElapsed(elapsed.value))
+/* 本地滴答：运行中秒级推进显示，不必为了刷新秒数反复打后端 */
+const clockNow = ref(Date.now())
+const elapsedText = computed(() => {
+  const extra = busy.value && syncedAt.value ? Math.max(0, clockNow.value - syncedAt.value) : 0
+  return formatSessionElapsed(elapsed.value === null ? null : elapsed.value + extra)
+})
 const connection = ref('待同步')
 const syncedAt = ref(0)
-const clockDetail = computed(() => `最近一轮运行时间 每 5 秒向后端同步${syncedAt.value ? ' 上次成功同步 ' + new Date(syncedAt.value).toLocaleTimeString('zh-CN') : ''}`)
+const clockDetail = computed(() => `最近一轮运行时间 · 运行中每 15 秒同步${syncedAt.value ? ' 上次成功同步 ' + new Date(syncedAt.value).toLocaleTimeString('zh-CN') : ''}`)
+/* 只有真正在跑时才向后端要时间；空闲/结束后不再轮询 */
+const BUSY_STATES: AgentState[] = ['connecting', 'thinking', 'background', 'waiting', 'recovering', 'cancelling']
+const busy = computed(() => BUSY_STATES.includes(state.value))
+const SYNC_MS = 15_000
 let clockTimer: ReturnType<typeof setTimeout> | undefined
+let tickTimer: ReturnType<typeof setInterval> | undefined
 let clockGeneration = 0
 let mounted = false
+function startTicker(): void {
+  if (tickTimer != null) return
+  clockNow.value = Date.now()
+  tickTimer = setInterval(() => { clockNow.value = Date.now() }, 1000)
+}
+function stopTicker(): void {
+  if (tickTimer == null) return
+  clearInterval(tickTimer)
+  tickTimer = undefined
+}
 async function syncClock(reset = false): Promise<void> {
   const generation = ++clockGeneration
   if (clockTimer) clearTimeout(clockTimer)
@@ -78,7 +98,9 @@ async function syncClock(reset = false): Promise<void> {
     if (!mounted || generation !== clockGeneration) return
     connection.value = '同步异常'
   }
-  if (mounted && generation === clockGeneration) clockTimer = setTimeout(() => void syncClock(), 5000)
+  if (mounted && generation === clockGeneration && busy.value && !document.hidden) {
+    clockTimer = setTimeout(() => void syncClock(), SYNC_MS)
+  }
 }
 const detail = computed(() => agentMonitor.detail || (label.value === '状态待同步'
   ? '正在等待当前会话的运行状态' : currentTask()?.paused ? '当前任务已暂停 你可以在任务列表中继续' : '可以在对话区继续提问或推进任务'))
@@ -104,8 +126,33 @@ function onDocPointer(event: PointerEvent): void {
 }
 watch(currentId, () => close(), { flush: 'sync' })
 watch(() => currentTask()?.threadId, () => { if (mounted) void syncClock(true) })
-onMounted(() => { mounted = true; void syncClock(true); document.addEventListener('pointerdown', onDocPointer, true) })
-onBeforeUnmount(() => { mounted = false; clockGeneration++; if (clockTimer) clearTimeout(clockTimer); document.removeEventListener('pointerdown', onDocPointer, true) })
+/* 开始跑才启动同步与本地滴答；跑完立即停掉，避免空闲时反复打后端 */
+watch(busy, value => {
+  if (!mounted) return
+  if (value) {
+    startTicker()
+    void syncClock()
+  } else {
+    if (clockTimer) { clearTimeout(clockTimer); clockTimer = undefined }
+    stopTicker()
+    /* 收尾时补一次，把最终用时对齐后端 */
+    void syncClock()
+  }
+}, { flush: 'post' })
+/* 页面切回来且仍在跑时补一次 */
+watch(() => document.hidden, hidden => { if (mounted && !hidden && busy.value) void syncClock() })
+onMounted(() => {
+  mounted = true
+  if (busy.value) startTicker()
+  void syncClock(true)
+  document.addEventListener('pointerdown', onDocPointer, true)
+})
+onBeforeUnmount(() => {
+  mounted = false; clockGeneration++
+  if (clockTimer) clearTimeout(clockTimer)
+  stopTicker()
+  document.removeEventListener('pointerdown', onDocPointer, true)
+})
 </script>
 
 <style scoped lang="scss">

@@ -967,6 +967,8 @@ function deliverSandboxReceipt(): void {
 /** 任务仓的两条对账定时器（卸载时收掉） */
 let snapTimer: number | null = null
 let tickTimer: number | null = null
+/** 空闲任务对账的慢节拍计数：每 4 个节拍（60 秒）扫一次 */
+let idleSweep = 0
 /** 任务正文推后端的慢节拍（对话快照几十 KB，不能跟着 1.5 秒的对账节奏推） */
 let pushTimer: number | null = null
 
@@ -1027,8 +1029,17 @@ onMounted(async () => {
      覆盖 observer 看不见的那几类变化：属性类改动、iframe 内部、外溢到别处的节点。 */
   snapTimer = window.setInterval(() => snapshotWork(true), 8000)
   tickTimer = window.setInterval(() => {
+    if (document.hidden) return
     nowTick.value = Date.now()
-    for (const t of workTasks.value) void refreshTaskExecution(t.id)
+    /* 只对「在跑」的任务每 15 秒对账；空闲任务每 60 秒扫一次，
+       避免一屏任务每个节拍都打一次 run-status（用户反馈：不需要一直刷新） */
+    idleSweep = (idleSweep + 1) % 4
+    const sweepIdle = idleSweep === 0
+    for (const t of workTasks.value) {
+      const status = taskExecutions.value[t.id]?.status
+      const active = status === 'running' || status === 'waiting' || status === 'stopping'
+      if (active || sweepIdle) void refreshTaskExecution(t.id)
+    }
   }, 15000)
   pushTimer = window.setInterval(() => {
     void flushRemote()
