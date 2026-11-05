@@ -415,8 +415,8 @@ export function forgetSessions(ids: readonly string[]): void {
  * 才能按相对路径读到 S1 落盘的分析产物。两个后续通道一律经这里取同一个 thread，
  * 不得自己再开映射（会分叉会话，产物互不可见）。
  */
-export function threadIdOf(caseId: string): string {
-  return threadOf(caseId)
+export function threadIdOf(caseId: string, taskId?: string): string {
+  return threadOf(caseId, taskId)
 }
 
 /**

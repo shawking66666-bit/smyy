@@ -353,10 +353,12 @@ export function animationBoot(){
   runtime.animRealOn=true;          /* 接管期间内置演示不登记 */
   animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
   animRailStart();
+  var animTaskId=runtime.workHostId;
   A.reuse(ref).then(function(ok){
+    if(runtime.workHostId!==animTaskId) return;
     if(ok){ runtime.animRealOn=true; animRealRegister(); animRailRender(); }
     else A.start(ref);
-  }).catch(function(){ A.start(ref); });
+  }).catch(function(){ if(runtime.workHostId===animTaskId) A.start(ref); });
   animStatusWatch();
 }
 

@@ -167,14 +167,15 @@ export function collectAnimationPaths(files: ArtifactNode[]): string[] {
 export async function collectAnimations(
   threadId: string,
   since = 0,
+  signal?: AbortSignal,
 ): Promise<{ anims: RealAnimation[]; sceneMap: unknown | null; qaReport: unknown | null; paths: string[] }> {
-  const tree = await fetchArtifactTree(AGENT_ID, threadId)
+  const tree = await fetchArtifactTree(AGENT_ID, threadId, signal)
   const files = flattenArtifacts(tree).filter((f) => !since || (f.updatedAt != null && f.updatedAt >= since))
   const paths = collectAnimationPaths(files)
 
   const read = async (path: string): Promise<string> => {
     try {
-      return (await fetchArtifactContent(AGENT_ID, threadId, path))?.content ?? ''
+      return (await fetchArtifactContent(AGENT_ID, threadId, path, signal))?.content ?? ''
     } catch {
       return ''
     }

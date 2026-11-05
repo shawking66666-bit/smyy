@@ -199,11 +199,11 @@ export function resumeAssetsSoon(t){
       var acur=A2.currentCase?A2.currentCase():null;
       if(aref) runtime.animRealTried=true;   /* 真实通道接管，不回落到内置演示 */
       if(aref&&(!acur||acur.caseId!==aref.caseId)){
-        if(A2.reset) A2.reset();
         animRealRevoke();
         runtime.animRealOn=false;
         animRailReset();
         A2.reuse(aref).then(function(ok){
+          if(runtime.workHostId!==t.id) return;
           if(ok){ runtime.animRealOn=true; runtime.animRealTried=true; animRealRegister(); animRailRender(); }
         });
         /* 被动跟随后续落盘的动画（reuse 只读一次） */

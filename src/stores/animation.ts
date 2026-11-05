@@ -27,6 +27,8 @@
 
 import type { CaseRef } from '@/stores/analysis'
 import { threadIdOf } from '@/stores/analysis'
+import { currentId, taskForCase } from '@/stores/tasks'
+import { taskScope } from '@/stores/taskScope'
 import { collectAnimationFiles, collectAnimations, runAnimationStage } from '@/api/animRun'
 import type { RealAnimation } from '@/api/animRun'
 import { pendingInterruptIds } from '@/api/interruptRelease'
@@ -78,7 +80,16 @@ const POLL_MS = 10 * 1000
 /** S2 还没发出去（闸门 1 未消费）时浮窗显示的提示 */
 const WAIT_CONFIRM_HINT = '等你在对话区确认分析后开始'
 
+interface AnimationOwner {
+  key: string
+  caseId: string
+  taskId: string
+  scopeKey: string
+  threadId: string
+}
+
 const state = {
+  owner: null as AnimationOwner | null,
   current: null as CaseRef | null,
   status: 'idle' as AnimationStatus,
   anims: [] as RealAnimation[],
@@ -99,11 +110,42 @@ const state = {
 }
 
 export function status(): AnimationStatus {
-  return state.status
+  return ownerCurrent(state.owner) ? state.status : 'idle'
 }
 
 export function currentCase(): CaseRef | null {
-  return state.current
+  // 同题任务共享 caseId，恢复层必须把非当前任务的单例状态视为空。
+  return ownerCurrent(state.owner) ? state.current : null
+}
+
+function ownerOf(ref: CaseRef): AnimationOwner {
+  const task = taskForCase(ref.caseId)
+  const threadId = threadIdOf(ref.caseId, task?.id)
+  const scopeKey = taskScope.value?.key || ''
+  const taskId = task?.id || ''
+  return { key: JSON.stringify([scopeKey, taskId, ref.caseId, threadId]),
+    caseId: ref.caseId, taskId, scopeKey, threadId }
+}
+
+function ownerCurrent(owner: AnimationOwner | null): boolean {
+  if (!owner || owner.scopeKey !== (taskScope.value?.key || '')) return false
+  const task = taskForCase(owner.caseId)
+  return owner.taskId ? currentId.value === owner.taskId && task?.id === owner.taskId && task.threadId === owner.threadId :
+    !task && threadIdOf(owner.caseId) === owner.threadId
+}
+
+function selectOwner(ref: CaseRef): AnimationOwner {
+  const owner = ownerOf(ref)
+  if (state.owner?.key !== owner.key) {
+    reset({ preserveCache: true })
+    state.owner = owner
+    state.current = ref
+  }
+  return state.owner!
+}
+
+function alive(owner: AnimationOwner, generation: number): boolean {
+  return state.owner === owner && state.generation === generation && ownerCurrent(owner)
 }
 
 export function failureText(): string {
@@ -145,7 +187,7 @@ function merge(anims: RealAnimation[]): boolean {
 
 /** 当前已收到的档位（running 期间也在长）——右栏「边跑边出」读这里 */
 export function knownAnims(): RealAnimation[] {
-  return state.anims
+  return ownerCurrent(state.owner) ? state.anims : []
 }
 
 /** 档位有新增时通知订阅者（右栏重画、登记进全屏列表） */
@@ -168,7 +210,7 @@ function notify(): void {
 
 /** 动画全部就绪时返回档位列表；未就绪返回 null（兼容旧调用方） */
 export function takeAnims(): RealAnimation[] | null {
-  return state.status === 'done' && state.anims.length ? state.anims : null
+  return status() === 'done' && state.anims.length ? state.anims : null
 }
 
 /* ── 实时区（浮窗里的进展明细，2026-10-13）───────────────────────────────── */
@@ -197,19 +239,20 @@ export function liveRender(el?: HTMLElement | null): void {
 }
 
 /** 清掉结果（重新开始一道题时由桥接层调用） */
-export function reset(): void {
+export function reset(opts: { preserveCache?: boolean } = {}): void {
   stopWatch()
   state.generation += 1
   state.controller?.abort()
   state.controller = null
   /* 重新开始一道题 = 这套产物要重做：这一题的档位缓存必须作废，
      否则下一次 reuse 会把刚被作废的旧动画又贴回来（2026-10-23） */
-  if (state.current?.caseId) animCache.delete(state.current.caseId)
+  if (!opts.preserveCache && state.owner) animCache.delete(state.owner.key)
   state.status = 'idle'
   state.anims = []
   state.failure = ''
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
   state.current = null
+  state.owner = null
   state.startedAt = 0
   state.firedAt = 0
   state.streamDone = false
@@ -249,6 +292,7 @@ export function cancel(reason = '你取消了这次动画生成'): void {
  * 再等闸门 1 被消费掉，最后才发 S2 请求。详见文件头的三条硬约束。
  */
 export function start(ref: CaseRef): Promise<void> {
+  const owner = selectOwner(ref)
   if (state.status === 'running' && state.inflight) return state.inflight
   if (state.status === 'done' && state.current?.caseId === ref.caseId) return Promise.resolve()
 
@@ -264,7 +308,7 @@ export function start(ref: CaseRef): Promise<void> {
   state.firedAt = 0
 
   /* S1 的那条会话 —— 只此一个来源，不许自建映射（见文件头约束 1） */
-  const threadId = threadIdOf(ref.caseId)
+  const threadId = owner.threadId
   // createUuid：http 的 ip 访问下 crypto.randomUUID 取不到，须走带兜底的实现
   const runId = `run-anim-${createUuid()}`
   /* 顶栏状态机：动画一上来先查会话里有没有现成产物 ⇒ 恢复中 */
@@ -282,7 +326,7 @@ export function start(ref: CaseRef): Promise<void> {
      「现在没人在看」丢弃，绝不落进工作台对话区那条流里） */
   liveBeginChannel(LIVE_CH)
 
-  const alive = (): boolean => state.generation === generation && !controller.signal.aborted
+  const isAlive = (): boolean => alive(owner, generation) && !controller.signal.aborted
 
   const poller = (async () => {
     let idleRounds = 0
@@ -290,11 +334,12 @@ export function start(ref: CaseRef): Promise<void> {
     let fired = false
     for (;;) {
       await new Promise((r) => window.setTimeout(r, POLL_MS))
-      if (!alive()) return
+      if (!isAlive()) return
 
       let qaReady = false
       try {
-        const got = await collectAnimations(threadId, fired ? since : 0)
+        const got = await collectAnimations(threadId, fired ? since : 0, controller.signal)
+        if (!isAlive()) return
         qaReady = got.qaReport != null
         if (merge(got.anims)) {
           idleRounds = 0
@@ -311,6 +356,7 @@ export function start(ref: CaseRef): Promise<void> {
           return
         }
       } catch {
+        if (!isAlive()) return
         idleRounds += 1
         if (!fired) {
           state.failure = '无法检查已有动画，请检查连接后重试'
@@ -327,7 +373,7 @@ export function start(ref: CaseRef): Promise<void> {
         if (state.anims.length) {
           state.status = 'done'
           state.failure = ''
-          cachePut(ref.caseId, state.anims)
+          cachePut(owner, state.anims)
           agentDone('animation', `动画已生成 ${state.anims.length} 档`)
         } else if (state.firedAt && Date.now() - state.firedAt > 3 * 60 * 1000) {
           state.status = 'failed'
@@ -341,7 +387,7 @@ export function start(ref: CaseRef): Promise<void> {
       /* 会话里已经有动画产物（重进工作台 / 上一轮跑过）→ 直接接回，不再发 run */
       if (!fired && state.anims.length) {
         state.status = 'done'
-        cachePut(ref.caseId, state.anims)
+        cachePut(owner, state.anims)
         agentDone('animation', '已接回本会话已有的动画产物')
         notify()
         return
@@ -357,6 +403,7 @@ export function start(ref: CaseRef): Promise<void> {
         } catch {
           blocked = false
         }
+        if (!isAlive()) return
         if (blocked) {
           state.progress = { ...state.progress, lastTool: WAIT_CONFIRM_HINT }
           agentWaiting('animation', WAIT_CONFIRM_HINT)
@@ -380,7 +427,7 @@ export function start(ref: CaseRef): Promise<void> {
             timeoutMs: MAX_WAIT_MS,
             signal: controller.signal,
             onProgress: (p: AnimProgress) => {
-              if (!alive()) return
+              if (!isAlive()) return
               state.progress = p
               agentActivity('animation', p)
               if (p.lastTool === '等待后台动画产物') {
@@ -389,14 +436,14 @@ export function start(ref: CaseRef): Promise<void> {
             },
             /* 事件流实时画进浮窗（思考 / 工具 / 正文）—— 与工作台对话区同一套归约与渲染 */
             onEvent: (ev) => {
-              if (!alive()) return
+              if (!isAlive()) return
               liveFeedChannel(LIVE_CH, ev)
               agentStreamEvent('animation', ev)
             },
           },
         )
           .then((outcome) => {
-            if (!alive()) return
+            if (!isAlive()) return
             if (outcome.status === 'COMPLETED') {
               state.streamDone = true
               if (merge(outcome.anims)) notify()
@@ -418,7 +465,7 @@ export function start(ref: CaseRef): Promise<void> {
             notify()
           })
           .catch((e: unknown) => {
-            if (!alive()) return
+            if (!isAlive()) return
             state.streamDone = true
             if (!state.anims.length) {
               state.status = 'failed'
@@ -431,7 +478,7 @@ export function start(ref: CaseRef): Promise<void> {
           })
           .finally(() => {
             /* 流已收（或断了）：把打字机缓冲结清，别让正文缺个尾巴 —— 浮窗随后会被摘掉 */
-            liveCloseChannel(LIVE_CH)
+            if (isAlive()) liveCloseChannel(LIVE_CH)
           })
         continue
       }
@@ -457,7 +504,7 @@ export function start(ref: CaseRef): Promise<void> {
   })()
 
   state.inflight = poller.then(() => {
-    if (!alive()) return
+    if (!isAlive()) return
     state.controller = null
     state.inflight = null
   })
@@ -491,6 +538,7 @@ export function isWatching(): boolean {
 
 /** 跟随本 case 的动画产物；idle → running → done，缺席不算失败。 */
 export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): void {
+  const owner = selectOwner(ref)
   if (state.current?.caseId === ref.caseId && state.watching) return
   /* 已有真实 S2 run 在收，不要开两套轮询 */
   if (state.status === 'running' && state.inflight) return
@@ -508,15 +556,17 @@ export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): vo
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
 
   const generation = watchState.generation
+  const ownerGeneration = state.generation
+  const isAlive = (): boolean => generation === watchState.generation && alive(owner, ownerGeneration)
 
   const schedule = (): void => {
-    if (generation !== watchState.generation) return
+    if (!isAlive()) return
     watchState.timer = window.setTimeout(tick, WATCH_POLL_MS)
   }
 
   const tick = async (): Promise<void> => {
     watchState.timer = null
-    if (generation !== watchState.generation) return
+    if (!isAlive()) return
     /* 离开工作台时暂停轮询 */
     if (opts.isPaused?.()) {
       schedule()
@@ -528,13 +578,12 @@ export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): vo
       return
     }
     try {
-      /* threadId 可能因会话归属被换过，每轮现取 */
-      const light = await collectAnimationFiles(threadIdOf(ref.caseId))
-      if (generation !== watchState.generation) return
+      const light = await collectAnimationFiles(owner.threadId)
+      if (!isAlive()) return
       const fresh = light.paths.filter((p) => !state.anims.some((a) => a.path === p))
       if (fresh.length || (light.qaReady && state.anims.length)) {
-        const got = await collectAnimations(threadIdOf(ref.caseId))
-        if (generation !== watchState.generation) return
+        const got = await collectAnimations(owner.threadId)
+        if (!isAlive()) return
         if (merge(got.anims)) {
           if (state.status === 'idle') state.status = 'running'
           state.failure = ''
@@ -544,7 +593,7 @@ export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): vo
           state.status = 'done'
           state.failure = ''
           state.watching = false
-          cachePut(ref.caseId, state.anims)
+          cachePut(owner, state.anims)
           notify()
           return
         }
@@ -563,12 +612,14 @@ export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): vo
  * 会话里没有动画产物（或后端不可用）返回 false，由调用方决定是否重跑。
  */
 export async function reuse(ref: CaseRef): Promise<boolean> {
+  const owner = selectOwner(ref)
+  const generation = state.generation
   /* 同一道题正在跑（切走又切回来）：面板该原样续着画，不能当成「没有产物」
      返回 false —— 那会让调用方把 runtime.animRealOn 落成假、右栏演示退回空态（2026-10-23） */
   if (state.status === 'running') return state.current?.caseId === ref.caseId
   /* 缓存命中：先把档位贴回来，再在后台对一次产物树。
      切走再切回不该重新下载几 MB 的动画文档（每一档都是一个完整 HTML）。 */
-  const hit = animCache.get(ref.caseId)
+  const hit = animCache.get(owner.key)?.anims
   if (hit && hit.length) {
     state.current = ref
     state.anims = hit
@@ -576,7 +627,7 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
     state.failure = ''
     agentDone('animation', '已从缓存接回动画产物')
     notify()
-    refreshInBackground(ref)
+    refreshInBackground(owner, generation)
     return true
   }
   agentRecover('animation', {
@@ -584,8 +635,8 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
     detail: '正在接回本会话已有的动画产物…',
   })
   try {
-    const threadId = threadIdOf(ref.caseId)
-    const { anims, qaReport } = await collectAnimations(threadId)
+    const { anims, qaReport } = await collectAnimations(owner.threadId)
+    if (!alive(owner, generation)) return false
     if (!anims.length) {
       agentRecoverMiss('animation')
       return false
@@ -595,12 +646,13 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
     /* 无验收报告 = 流水线仍在跑 */
     state.status = qaReport != null ? 'done' : 'running'
     state.failure = ''
-    if (qaReport != null) cachePut(ref.caseId, anims)
+    if (qaReport != null) cachePut(owner, anims)
     if (qaReport != null) agentDone('animation', '已接回本会话已有的动画产物')
     else agentBackground('animation', '已接回已出档位，动画流水线仍在后台渲染')
     notify()
     return true
   } catch {
+    if (!alive(owner, generation)) return false
     agentRecoverMiss('animation')
     return false
   }
@@ -611,17 +663,17 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
    reuse() 原本要重拉一次产物树 + 每档正文 —— 那几秒里右栏是空的，
    用户看到的就是「切回来动画没了、等一会儿又出来」。
 
-   只留最近 3 道题：留多了等于把十几 MB 的文档一直压在内存里。
+   只留最近 3 个任务会话：留多了等于把十几 MB 的文档一直压在内存里。
    blob URL 不在这里缓存 —— 从 html 重建 createObjectURL 是一次内存操作，
    而握着 URL 更危险（revoke 之后就是失效地址）。 */
 
-const animCache = new Map<string, RealAnimation[]>()
+const animCache = new Map<string, { owner: AnimationOwner; anims: RealAnimation[] }>()
 const ANIM_CACHE_MAX = 3
 
-function cachePut(caseId: string, list: RealAnimation[]): void {
-  if (!caseId || !list.length) return
-  animCache.delete(caseId)
-  animCache.set(caseId, list)
+function cachePut(owner: AnimationOwner, list: RealAnimation[]): void {
+  if (!list.length) return
+  animCache.delete(owner.key)
+  animCache.set(owner.key, { owner, anims: list })
   while (animCache.size > ANIM_CACHE_MAX) {
     const first = animCache.keys().next().value
     if (first === undefined) break
@@ -630,27 +682,25 @@ function cachePut(caseId: string, list: RealAnimation[]): void {
 }
 
 /** 后台对一次产物树：命中缓存先贴旧的那一份，新落盘的档位再补进来 */
-function refreshInBackground(ref: CaseRef): void {
-  const threadId = threadIdOf(ref.caseId)
+function refreshInBackground(owner: AnimationOwner, generation: number): void {
   void (async () => {
     try {
-      const { anims, qaReport } = await collectAnimations(threadId)
+      const { anims, qaReport } = await collectAnimations(owner.threadId)
+      if (!alive(owner, generation)) return
       if (!anims.length) {
         /* 会话里已经没有动画产物了（任务被删 / 重新生成过）：卡片被清掉之后
            不能还拿着缓存硬撑，那样用户会看到「删掉的任务动画又回来了」 */
-        if (state.current?.caseId === ref.caseId && state.anims.length) {
+        if (state.anims.length) {
           state.anims = []
           state.status = 'idle'
           notify()
         }
-        animCache.delete(ref.caseId)
+        animCache.delete(owner.key)
         return
       }
-      /* 对账期间用户可能又切走了：只认「还是这道题」 */
-      if (state.current?.caseId !== ref.caseId) return
       state.anims = anims
       state.status = qaReport != null ? 'done' : 'running'
-      if (qaReport != null) cachePut(ref.caseId, anims)
+      if (qaReport != null) cachePut(owner, anims)
       notify()
     } catch {
       /* 后台对账失败不影响已经贴回来的那一份 */
@@ -660,5 +710,7 @@ function refreshInBackground(ref: CaseRef): void {
 
 /** 删任务 / 清会话时把这道题的档位缓存一起丢掉（同一题面会算出同一个 caseId） */
 export function forget(caseId: string): void {
-  if (caseId) animCache.delete(caseId)
+  for (const [key, entry] of animCache) {
+    if (entry.owner.caseId === caseId) animCache.delete(key)
+  }
 }
