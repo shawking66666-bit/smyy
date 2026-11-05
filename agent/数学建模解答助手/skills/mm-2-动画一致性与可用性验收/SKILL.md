@@ -5,6 +5,10 @@ description: 对已渲染的分档动画 HTML 做静态验收（占位符、内�
 
 # mm-2-动画一致性与可用性验收
 
+## explanation-v1 开发分流（2026-11-05）
+
+新协议契约见实现 Skill 的 `templates/explanation-v1/README.md`。当前仅目录/预检已实现，新版独立 QA 和渲染未实现；质量报告带显式 protocol 时 check_animation.py 返回 EX1-协议分流 FAIL，禁止套下文旧固定幕数/四块/密度阈值或 deterministic 自测放行。目录查询或 validate_spec 成功不代表来源实读、HTML 已生成、QA 通过或真实智能体交接。独立新版验收完成后再开放生成；视觉/理解与运行态未测必须保留 NOT_TESTED。
+
 验收分两半：**能自动判的**交给脚本，**判不了的**明确标 `NOT_TESTED` 并交人工。这条边界不能含糊——把没看过的页面说成"已验收"是本环节最严重的错误。
 
 2026-11-03 原型对齐补充：先按映射 Skill 的 `references/原型对齐规范.md` 对照版面——全局 3 幕、每问 2–3 幕、每幕 ≥4 块且有主视觉（手绘 SVG／chart／flow／matrix）、每幕有 `takeaway.syllabus/conclusion`。再按 `references/差异化讲解与过程舞台.md` 检查主交互是否解释本问机制，不能只换标题、标签文案或重复第一条附件曲线；同方法可共享风格但不得丢掉本问约束。`explain-story` 只作补充，整幕只有过程舞台判为未对齐。静态结构达标不能证明讲解质量。

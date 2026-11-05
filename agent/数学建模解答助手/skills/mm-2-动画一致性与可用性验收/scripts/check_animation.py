@@ -148,6 +148,8 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
             quality = json.loads(quality_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             quality = {}
+    if "protocol" in quality:
+        return [_item("EX1-协议分流", "FAIL", "显式协议尚无对应验收实现；禁止套用旧阈值或确定性自测放行")]
     deterministic = str(quality.get("generation_mode") or "") == "deterministic-facts"
 
     html_files = sorted(p for p in animation_dir.glob("*.html"))

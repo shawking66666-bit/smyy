@@ -151,6 +151,16 @@ def main() -> int:
     if not args.deterministic and not args.scene_map:
         raise SystemExit("缺少 --scene-map（或用 --deterministic 做链路自测）")
 
+    payload = _load_scene_map(Path(args.scene_map)) if args.scene_map else None
+    if payload is not None and "protocol" in payload:
+        from modules.explanation_contract import PROTOCOL, reject_unimplemented_render
+        if payload["protocol"] == PROTOCOL:
+            failure = reject_unimplemented_render()
+        else:
+            failure = {"status": "error", "errors": [{"code": "UNSUPPORTED_CAPABILITY", "field_path": "$.protocol", "message": "Unknown explicit protocol"}]}
+        print(json.dumps(failure, ensure_ascii=False))
+        return 1
+
     question, problem = _resolve_problem_question(args.problem)
 
     if args.facts and Path(args.facts).is_file():
@@ -167,9 +177,6 @@ def main() -> int:
             "summary": "Audited deterministic deck built from the problem statement and parsed attachment facts.",
             "parts": [],
         }
-    else:
-        payload = _load_scene_map(Path(args.scene_map))
-
     title = str(args.title or payload.get("title") or problem.get("title") or "数模演易")
     summary = str(payload.get("summary") or "")
 

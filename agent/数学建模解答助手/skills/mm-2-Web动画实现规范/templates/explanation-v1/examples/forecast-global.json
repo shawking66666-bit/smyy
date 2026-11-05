@@ -1,0 +1,88 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "title": "预测偏差",
+  "data_status": "synthetic",
+  "result_status": "pending",
+  "source_map": {
+    "analysis": {
+      "document_ref": "examples/forecast-analysis.md",
+      "version": "fixture-1",
+      "locator": "机制说明"
+    }
+  },
+  "scope": "global",
+  "context": {
+    "objective": "观察偏差对平方误差的影响"
+  },
+  "scenes": [
+    {
+      "id": "panorama",
+      "template_id": "global-panorama",
+      "template_version": "1.0.0",
+      "mode": "explain",
+      "content": {
+        "objects": [
+          {
+            "id": "object-0",
+            "label": "预测值",
+            "description": "预测值的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "object-1",
+            "label": "实际观测",
+            "description": "实际观测的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "object-2",
+            "label": "误差评估",
+            "description": "误差评估的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "from": "object-0",
+            "to": "object-2",
+            "label": "机制联系",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "from": "object-1",
+            "to": "object-2",
+            "label": "输入条件",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "overview",
+          "intent": "explain",
+          "caption": "先认识对象与关系",
+          "explanation": "教学合成数据 尚未运行正式模型",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-0",
+            "object-2"
+          ]
+        }
+      ]
+    }
+  ]
+}

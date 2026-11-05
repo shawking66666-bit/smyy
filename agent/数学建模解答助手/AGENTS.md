@@ -127,6 +127,8 @@ S5a、S5b 与独立质检必读 mm-5 的 `references/指定论文框架.md`，�
 - 站点前端已按 `selected_model_id` 渲染「已选」；S2／S3 一律读这个字段，**不得另起一套命名**。
 - 用户明确说「跳过这一问／跳过逐问分析」时，该问标 `SKIPPED` 并记原因，**不阻塞**后续；该问沿用 S1a 的 `recommended_route`。
 
+**新协议开发状态（2026-11-05）**：`explanation-v1` 的 schema、只读目录与预检正在维护源开发，两个注册模板仍为 planned，不启用为默认 S2 生成链路。调用与错误契约见 `skills/mm-2-Web动画实现规范/templates/explanation-v1/README.md`。显式新协议不能套旧清洗/补幕/四块/固定幕数/自测；当前生成与 QA 会明确拒绝，回报能力缺口。真实智能体闭环、目标运行态同步及前端展示仍待验证。后续试验任务必须继续注入当前分析、problem_contract、solution_map（含 selected_model_id）、facts 及可选结果引用，不提供验收的最终配置；scene-demo 不能登记成完整 S2 档组。
+
 **派发 S2 的注入清单（版本指针是硬要求，实测踩过）**：S1a 可能修订过多轮，`analysis_v1.0.md` **不一定是当前版**——曾出现 v1.0 写着「附件无法读取、`series=0`」（首轮失败产物）而 v1.1 才是正确内容。所以派发 `分析动画智能体` 前，你必须：
 
 1. 读 `analysis_result.json` 的 **`primary_artifacts`** 拿到当前分析文件名（它就是权威版本指针，不要按文件名里的版本号猜）；

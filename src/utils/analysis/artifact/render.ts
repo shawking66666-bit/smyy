@@ -487,5 +487,42 @@ const ARTIFACT_CSS = `
 .art-pv{margin:0;padding:12px 14px;color:#123039;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
 .art-pv-note{margin:10px 12px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv-img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:9px}
+.art-document-view{container-type:inline-size;min-width:0;padding:12px;background:#f1f4f8;box-sizing:border-box;animation:art-entry-in .2s ease both}
+.art-document{box-sizing:border-box;min-width:0;max-width:794px;margin:0 auto;padding:36px 40px 48px;background:#fff;border:1px solid #e2e8f0;box-shadow:0 2px 8px #0f172a08;color:#202733;font:14px/1.85 "Times New Roman","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif;overflow-wrap:anywhere;text-align:left}
+.art-document :where(h1,h2,h3,h4,h5,h6){font-family:Arial,"Microsoft YaHei",sans-serif;font-weight:700;line-height:1.5;color:#111827;overflow-wrap:anywhere;break-after:avoid}
+.art-document h1{font-size:23px;margin:30px 0 18px}
+.art-document>h1:first-child{margin:0 0 22px;text-align:center;line-height:1.55}
+.art-document h2{font-size:19px;margin:28px 0 12px;padding-bottom:8px;border-bottom:1px solid #e2e8f0}
+.art-document h3{font-size:16px;margin:22px 0 10px}
+.art-document :where(h4,h5,h6){font-size:14px;margin:18px 0 8px}
+.art-document p{margin:0 0 14px}
+.art-document :where(ul,ol){margin:10px 0 16px;padding-left:1.8em}
+.art-document li{margin:5px 0}
+.art-document li>p{margin:0 0 6px}
+.art-document blockquote{margin:16px 0;padding:10px 16px;border-left:3px solid #94a3b8;background:#f8fafc;color:#475569}
+.art-document blockquote>:last-child{margin-bottom:0}
+.art-document hr{margin:24px 0;border:0;border-top:1px solid #e2e8f0}
+.art-document a{color:#2563eb;text-decoration:underline;text-underline-offset:3px;transition:color .16s ease}
+.art-document a:hover{color:#1e40af}
+.art-document :where(a,.art-document-table):focus-visible{outline:2px solid #2563eb;outline-offset:3px}
+.art-document-table{max-width:100%;overflow-x:auto;margin:18px 0 22px;overscroll-behavior-x:contain;border-block:1.5px solid #64748b;scrollbar-width:thin}
+.art-document table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.7;text-align:left}
+.art-document :where(th,td){padding:9px 12px;vertical-align:top;border-bottom:1px solid #e2e8f0;min-width:4em}
+.art-document th{font-family:Arial,"Microsoft YaHei",sans-serif;font-weight:600;white-space:nowrap;background:#f8fafc;color:#334155;border-bottom:1px solid #94a3b8}
+.art-document td:first-child{white-space:nowrap}
+.art-document tbody tr:last-child td{border-bottom:0}
+.art-document :where(pre,code){font-family:Consolas,"Courier New",monospace;font-size:.9em}
+.art-document code{padding:2px 4px;border-radius:3px;background:#f1f5f9;color:#334155}
+.art-document pre{max-width:100%;overflow:auto;margin:16px 0;padding:14px 16px;border:1px solid #e2e8f0;border-radius:5px;background:#f8fafc;line-height:1.65;white-space:pre;overflow-wrap:normal}
+.art-document pre code{padding:0;background:none;color:inherit}
+.art-document .art-pv-img{margin:20px auto;border-radius:0}
+.art-document .art-math{display:flex;align-items:center;gap:16px;max-width:100%;overflow-x:auto;margin:20px 0;padding:10px 0;color:#111827}
+.art-document .art-math math{margin:auto;flex-shrink:0}
+.art-document .art-equation-number{margin-left:auto;white-space:nowrap;font-size:12px}
+.art-document .art-math-error{white-space:pre-wrap}
+.art-document>:last-child{margin-bottom:0}
+@container(max-width:440px){.art-document{padding:24px 20px 32px;font-size:13px}.art-document h1{font-size:21px}.art-document h2{font-size:17px}.art-document h3{font-size:15px}.art-document :where(th,td){padding:8px 10px}}
+@container(max-width:300px){.art-document{padding:20px 14px 28px}.art-document h1{font-size:19px}}
+@media(prefers-reduced-motion:reduce){.art-document-view{animation:none}.art-document a{transition:none}}
 @media (max-width:560px){.art-grid{grid-template-columns:minmax(0,1fr)}}
 `

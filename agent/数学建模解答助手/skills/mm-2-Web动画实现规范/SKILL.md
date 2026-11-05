@@ -5,6 +5,10 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 # mm-2-Web动画实现规范
 
+## explanation-v1 开发分流（2026-11-05）
+
+新协议资源与调用契约见 [templates/explanation-v1/README.md](templates/explanation-v1/README.md)。`explanation_catalog.py` 已提供 list_templates、get_template 与 validate_spec；当前模板均为 planned / render_available=false，render_explanation 尚未实现。显式新协议在旧题面/facts/清洗补齐之前拒绝，不使用下文旧四块/固定幕数/质量阈值或自测绕过。旧 scene_map 继续原链路；此改动只在维护源，未部署或完成真实智能体验收。
+
 渲染是**确定性**的：同一份 `scene_map.json` + 同一份 `facts.json` 永远得到同一份 HTML。模型只负责场景内容，渲染由脚本完成——不要在提示词里手写 HTML 顶替这一步。
 
 2026-11-03 原型对齐调整：页面结构与视觉语言对齐 `template/原型`——全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块且必须有主视觉；每幕用 `takeaway` 渲染「赛题对应与结论小结」。`templates/teaching_motion.css` 的配色恢复原型青绿/金色令牌，`explain-story` 降级为可选补充。包装层将 `templates/teaching_motion.css` 和 `templates/teaching_motion.js` 内联进每份 HTML；`teaching_template.html` 保留上游结构，仅保留本地修复（`takeaway`/`lead` 分段/顶栏控件），无 CDN/联网依赖。过程舞台字段和差异化讲解要求见映射 Skill 的 `references/差异化讲解与过程舞台.md`；版面配方见映射 Skill 的 `references/原型对齐规范.md`。

@@ -1,0 +1,157 @@
+{
+  "protocol": "explanation-v1",
+  "registry_version": "1.0.0",
+  "templates": [
+    {
+      "id": "global-panorama",
+      "version": "1.0.0",
+      "scope": "global",
+      "status": "planned",
+      "render_available": false,
+      "purpose": "介绍目标、对象与关系",
+      "purposes": [
+        "objects-and-relations"
+      ],
+      "data_shapes": [
+        "object-graph"
+      ],
+      "applicable": [
+        "已审核对象关系的单幕机制说明"
+      ],
+      "not_applicable": [
+        "完整问题地图或路线",
+        "超过6对象或8关系",
+        "自由像素编排"
+      ],
+      "required_inputs": [
+        "context",
+        "source_map",
+        "steps",
+        "content.objects",
+        "content.relations"
+      ],
+      "display_models": [
+        "已审核对象关系 不进行重算"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "已审核关系/公式与来源"
+          ],
+          "limitations": [
+            "不产生新求解结果"
+          ]
+        }
+      },
+      "compute_ids": [],
+      "layouts": [
+        "panorama"
+      ],
+      "editable_fields": [
+        "title",
+        "context.objective",
+        "scenes[].content.objects[].label",
+        "scenes[].content.objects[].description",
+        "scenes[].content.relations",
+        "scenes[].steps"
+      ],
+      "content_schema": "schemas/panorama.schema.json",
+      "examples": [
+        "examples/allocation-global.json",
+        "examples/forecast-global.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "missing-source",
+        "unresolved-focus",
+        "capacity-rejection"
+      ]
+    },
+    {
+      "id": "question-parameter-effect",
+      "version": "1.0.0",
+      "scope": "question",
+      "status": "planned",
+      "render_available": false,
+      "purpose": "解释一个输入对有限模型输出的影响",
+      "purposes": [
+        "parameter-effect"
+      ],
+      "data_shapes": [
+        "scalar-function"
+      ],
+      "applicable": [
+        "已审核一元线性或二次机制"
+      ],
+      "not_applicable": [
+        "优化求解",
+        "自由公式",
+        "任意结果回放",
+        "未注册的所选模型"
+      ],
+      "required_inputs": [
+        "context.question_id",
+        "context.task",
+        "context.selected_model_id",
+        "context.model_reason",
+        "context.mechanism",
+        "source_map",
+        "steps",
+        "content.compute_id",
+        "content.variable",
+        "content.coefficients",
+        "content.output"
+      ],
+      "display_models": [
+        "一元线性机制",
+        "一元二次机制"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "已审核公式与参数口径"
+          ],
+          "limitations": [
+            "不宣称新求解结果"
+          ]
+        },
+        "compute": {
+          "conditions": [
+            "linear-v1或quadratic-v1",
+            "上下界、单位、精度明确"
+          ],
+          "limitations": [
+            "运行时与计算测试尚未实现",
+            "不可重算其他模型",
+            "不执行配置代码"
+          ]
+        }
+      },
+      "compute_ids": [
+        "linear-v1",
+        "quadratic-v1"
+      ],
+      "layouts": [
+        "formula-visual"
+      ],
+      "editable_fields": [
+        "title",
+        "scenes[].content.variable.initial",
+        "scenes[].content.coefficients",
+        "scenes[].steps"
+      ],
+      "content_schema": "schemas/parameter.schema.json",
+      "examples": [
+        "examples/allocation-question.json",
+        "examples/forecast-question.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "linear-and-quadratic",
+        "unregistered-compute",
+        "pending-without-result",
+        "exploration-resume-reset"
+      ]
+    }
+  ]
+}

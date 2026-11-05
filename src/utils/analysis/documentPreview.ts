@@ -6,6 +6,8 @@ interface PreviewEnvironment { images: Map<string, PreviewImage> }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 md.renderer.rules.word_math = (tokens, index) => renderMath(tokens[index].content, false)
+md.renderer.rules.table_open = () => '<div class="art-document-table" role="region" aria-label="文档表格 可横向滚动" tabindex="0"><table>\n'
+md.renderer.rules.table_close = () => '</table></div>\n'
 md.renderer.rules.word_math_block = (tokens, index) => `<div class="art-math">${renderMath(tokens[index].content, true)}</div>`
 md.renderer.rules.image = (tokens, index, _options, environment: PreviewEnvironment) => {
   const token = tokens[index], image = environment.images.get(token.attrGet('src')!)!
@@ -37,7 +39,7 @@ export async function renderDocumentPreview(content: string, resolveImage: (sour
     } catch (error) { images.set(source, { error: error instanceof Error ? error.message : String(error) }) }
   }
   return {
-    html: `<article class="art-document">${md.renderer.render(tokens, md.options, { images })}</article>`,
+    html: `<div class="art-document-view"><article class="art-document">${md.renderer.render(tokens, md.options, { images })}</article></div>`,
     dispose: () => urls.forEach(url => URL.revokeObjectURL(url)),
   }
 }
