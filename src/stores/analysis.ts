@@ -21,7 +21,7 @@ import { AGENT_ID } from '@/config'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { generatePreviewImage } from '@/api/previewImage'
 import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
-import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, sessionHasWork, listSessions } from '@/api/session'
+import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, sessionHasWork, listSessions, setSessionTitle } from '@/api/session'
 import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
 import { isSessionBusyError } from '@/api/sessionBusy'
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
@@ -74,6 +74,8 @@ import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from
 import { createUuid } from '@/utils/uuid'
 import { commandedPhase } from '@/utils/analysis/taskPhase'
 import { patchTask } from '@/stores/tasks'
+import { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening'
+import { problemFileTitle } from '@/utils/problemFileTitle'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 import { reactive, watch } from 'vue'
 import { taskScope, taskScopeSignal } from '@/stores/taskScope'
@@ -849,13 +851,9 @@ async function sessionUsable(threadId: string): Promise<boolean> {
   }
 }
 
-/** 预建会话的提示词：只让它回两个字，把这次调用压到最小 */
-const READY_PROMPT =
-  '（站点自动消息）我接下来要给你一道数学建模题和几个附件。请只回复「就绪」两个字，不要做任何分析。'
-
 const READY_TIMEOUT_MS = 60 * 1000
 
-async function ensureSession(threadId: string): Promise<boolean> {
+async function ensureSession(threadId: string, opening: string): Promise<boolean> {
   if (sessionReady.has(threadId)) return true
   const ctl = new AbortController()
   const timer = window.setTimeout(() => ctl.abort(), READY_TIMEOUT_MS)
@@ -866,7 +864,7 @@ async function ensureSession(threadId: string): Promise<boolean> {
         threadId,
         runId: `run-${createUuid()}`,
         // id 不能省：后端 RunAgentInput 反序列化缺 id 直接 400
-        messages: [userMessage(`u-ready-${createUuid()}`, READY_PROMPT)],
+        messages: [userMessage(`u-ready-${createUuid()}`, buildSessionReadyPrompt(opening))],
       },
       ctl.signal,
     )
@@ -974,6 +972,7 @@ async function carryUploaded(threadId: string): Promise<string[]> {
 async function prepareAttachments(
   caseId: string,
   threadId: string,
+  opening: string,
   rotated = false,
   handle: TaskHandle | null = null,
 ): Promise<{ threadId: string; failed: string[] }> {
@@ -982,6 +981,17 @@ async function prepareAttachments(
   const carryable = uploadedBlobs.home.size + uploadedBlobs.work.size
   /* 没待传的、也没有要搬的：老路径一次网络请求都不发 */
   if (!pending && !(rotated && carryable)) return { threadId, failed: [] }
+  const papers = [...heldFiles.home, ...heldFiles.work,
+    ...uploadedBlobs.home.values(), ...uploadedBlobs.work.values()].filter(entry => entry.kind === 'problem')
+  const paper = papers.find(({ file }) => opening === file.name || opening === file.name.replace(/\.[^.]+$/, ''))
+  if (paper) {
+    const title = await problemFileTitle(paper.file)
+    if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
+    if (title) {
+      opening = title
+      if (handle) patchTask(handle.taskId, { displayTitle: title })
+    }
+  }
   /* ① 先确认这座会话还能用（已删 / 别人的 → 换新会话，顺带把附件搬过去）。
         `rotated` 的那条是 `ownedThreadForRun` 刚换出来的，不必重问。 */
   let tid = threadId
@@ -995,7 +1005,7 @@ async function prepareAttachments(
   /* ② 把会话登记出来：登记发生在第一次 run 被处理时，而上传接口按 owner 校验，
         没登记的会话必然 404。登记不了（后端没起 / 超时）就到此为止 ——
         别把「后端没起来」误判成「会话不属于我」而白换一座会话。 */
-  if (!(await ensureSession(tid))) {
+  if (!(await ensureSession(tid, opening))) {
     return { threadId: tid, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
   }
   /* ③ 换过会话的那批文件先搬进新会话，再把本轮待传的传上去 */
@@ -1020,7 +1030,7 @@ async function prepareAttachments(
  * 传不上去的照样列进清单，但 `uploaded:false` —— 提示词那边会写「本次未随请求
  * 提供内容」。宁可如实说没给，也不能让智能体以为手上真有这份文件。
  */
-async function attachmentsForQuestion(threadId: string): Promise<CaseAttachment[]> {
+async function attachmentsForQuestion(threadId: string, opening: string): Promise<CaseAttachment[]> {
   const jobs: Array<{ file: File; kind: AttachKind }> = []
   for (const scope of ['home', 'work'] as AttachScope[]) {
     for (const a of heldUploaded[scope]) {
@@ -1036,7 +1046,7 @@ async function attachmentsForQuestion(threadId: string): Promise<CaseAttachment[
     uploaded: false,
     role: j.kind,
   })
-  if (!(await ensureSession(threadId))) return jobs.map(missing)
+  if (!(await ensureSession(threadId, opening))) return jobs.map(missing)
 
   const out: CaseAttachment[] = []
   for (const j of jobs) {
@@ -1871,7 +1881,7 @@ function buildRequest(ref: CaseRef): ProblemAnalysisRequest {
     schema_version: '1.0',
     case_id: ref.caseId,
     problem: {
-      title: ref.title,
+      title: taskForCase(ref.caseId)?.displayTitle || ref.title,
       text: ref.text,
       source: ref.source === 'builtin' ? '竞赛题面原文（站点内置）' : '用户在站点输入的题目',
     },
@@ -1884,6 +1894,35 @@ function buildRequest(ref: CaseRef): ProblemAnalysisRequest {
     })),
     user_constraints: constraints,
     output_preferences: { language: 'zh-CN' },
+  }
+}
+
+/** 题名来自与工作台相同的契约结果；修正自动开场名，保留用户另起的名称。 */
+async function syncProblemTitle(ref: CaseRef, handle: TaskHandle, threadId: string, title: string): Promise<void> {
+  const next = title.trim()
+  if (!next || !isTaskHandleCurrent(handle)) return
+  patchTask(handle.taskId, { displayTitle: next })
+  const isCurrent = () => isTaskHandleCurrent(handle)
+  try {
+    const sessions = await listSessions(AGENT_ID, true, { isCurrent })
+    if (!isCurrent()) return
+    const session = sessions.find((item) => item.sessionId === threadId)
+    if (!session || session.title === next) return
+    const opening = agentOpening(ref.title, ref.source === 'user' ? ref.text : '')
+    const originalTitles = [opening, taskForCase(ref.caseId, handle.taskId)?.title || ref.title, next]
+    const generated = originalTitles.flatMap((text) => [text, buildSessionReadyPrompt(text)]).map((text) => {
+      const normalized = text.replace(/\s+/g, ' ').trim()
+      return normalized.length > 40 ? normalized.slice(0, 40).trimEnd() + '…' : normalized
+    })
+    const current = session.title?.trim() || ''
+    if (current && !generated.includes(current) &&
+      !current.startsWith('（站点自动消息）') &&
+      !current.startsWith('这是一道数学建模赛题') &&
+      !current.startsWith('这是同一道数学建模赛题')) return
+    await setSessionTitle(AGENT_ID, threadId, next, { isCurrent })
+  } catch (cause) {
+    console.warn('[analysis] 题名已更新到工作台，平台会话名称同步失败，重新进入任务时重试',
+      cause instanceof Error ? cause.message : String(cause))
   }
 }
 
@@ -2211,9 +2250,6 @@ export interface AskResult {
  */
 function buildAskPrompt(ref: CaseRef, question: string): string {
   return [
-    '（站点对话区 · 用户在对话里说的一句）',
-    '',
-    '## 用户的话',
     question,
     '',
     '## 这一轮的边界',
@@ -2949,12 +2985,18 @@ export function start(c: CaseRef): Promise<void> {
      还是「未提供」，取决于这一步真的成了没有。传失败不中断流程：传上去几个
      算几个，原因如实带出去 */
   const p = ownedThreadForRun(c.caseId, taskHandle)
-    .then(({ threadId, rotated }) => prepareAttachments(c.caseId, threadId, rotated, taskHandle))
-    .then((prep) => {
+    .then(({ threadId, rotated }) => prepareAttachments(c.caseId, threadId,
+      task?.displayTitle || agentOpening(c.title, c.source === 'user' ? c.text : ''), rotated, taskHandle))
+    .then(async (prep) => {
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) throw new Error('任务身份已变化')
       /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
       onThreadLanded?.(c.caseId, prep.threadId, taskHandle)
+      const extractedTitle = taskForCase(c.caseId, taskHandle?.taskId)?.displayTitle
+      if (taskHandle && extractedTitle) {
+        await syncProblemTitle(c, taskHandle, prep.threadId, extractedTitle)
+        if (!isTaskHandleCurrent(taskHandle)) throw new Error('任务身份已变化')
+      }
       /* 会话一旦落地就盯上：流收尾之后，后端唤醒产生的闸门只能靠守望层扫回来 */
       watchSession(prep.threadId, c.caseId)
       if (prep.failed.length) state.attachFailure = prep.failed.join('；')
@@ -3049,9 +3091,13 @@ export function start(c: CaseRef): Promise<void> {
         }
       })
     })
-    .then((outcome) => {
+    .then(async (outcome) => {
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
       state.outcome = outcome
+      if (taskHandle && outcome.contract?.title) {
+        await syncProblemTitle(c, taskHandle, threadOf(c.caseId, taskHandle.taskId), outcome.contract.title)
+      }
+      if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
       /* PARTIAL 也算「有内容」：产物能读就直接用，页内另行标注状态 */
       settle(state, outcome)
       /* 用户主动跳过/取消的这一轮：状态机已经按「取消中」收尾，不覆盖成失败 */
@@ -3086,6 +3132,8 @@ export function start(c: CaseRef): Promise<void> {
  */
 export async function reuse(c: CaseRef): Promise<boolean> {
   const scopeSignal = taskScopeSignal()
+  const task = taskForCase(c.caseId)
+  const titleHandle = task ? captureTask(task.id) : null
   /* 进工作台就先盯上这个会话（幂等）。
      为什么放在最前面而不是「有产物才盯」：刷新后本地没有任何 run 在跑，而后台可能
      正挂着一张闸门 —— 这时候**恰恰没有产物**，若等产物才登记就永远扫不到它。
@@ -3151,6 +3199,10 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     /* 适配在报告之后：材料清单 / 假设 / 符号表要从报告表格里抽 */
     const contract = normalizeContract(jsonContract, report)
     if (scopeSignal.aborted) return false
+    if (titleHandle && isTaskHandleCurrent(titleHandle) && contract?.title) {
+      await syncProblemTitle(c, titleHandle, threadId, contract.title)
+      if (scopeSignal.aborted) return false
+    }
     if (!contract && !result) {
       agentRecoverMiss('analysis')
       return false

@@ -1,0 +1,159 @@
+<template>
+  <div ref="root" class="task-switcher" @keydown.esc.stop="close(true)">
+    <button ref="trigger" type="button" class="task-trigger" :class="{ open }"
+      :aria-expanded="open" aria-controls="work-task-panel" :title="currentTitle + ' · 切换历史任务'" @click="open = !open">
+      <span class="task-trigger-title">{{ currentTitle }}</span>
+      <!-- 旧原型仍会写入 w-title，保留目标节点；显示内容由任务数据驱动。 -->
+      <span hidden aria-hidden="true"><slot /></span>
+      <ArrowDown class="caret" :class="{ rotated: open }" aria-hidden="true" />
+    </button>
+    <Transition name="task-panel" @after-leave="resetActions">
+      <section v-if="open" id="work-task-panel" class="task-panel" aria-label="历史任务">
+        <header><strong>历史任务 <span>{{ tasks.length }}</span></strong>
+          <button type="button" class="icon-button" aria-label="关闭任务列表" @click="close(true)"><Close /></button>
+        </header>
+        <div class="task-list">
+          <p v-if="!tasks.length" class="empty">还没有任务 回首页开始一道题</p>
+          <TransitionGroup name="task-row">
+            <div v-for="task in tasks" :key="task.id" class="task-row" :class="{ selected: task.id === currentId }">
+              <div class="task-summary">
+                <button type="button" class="task-select" :aria-current="task.id === currentId ? 'true' : undefined" @click="select(task.id)">
+                  <i class="status-dot" :class="{ live: taskLive(task), paused: task.paused }" aria-hidden="true"></i>
+                  <span class="task-copy"><strong :title="titleOf(task)">{{ titleOf(task) }}</strong><small>{{ taskMeta(task) }}</small></span>
+                  <Check v-if="task.id === currentId" class="check" aria-label="当前任务" />
+                </button>
+                <button type="button" class="icon-button" :aria-label="titleOf(task) + ' 更多操作'" :aria-expanded="actionsId === task.id"
+                  @click="toggleActions(task.id)"><MoreFilled /></button>
+              </div>
+              <Transition name="task-actions">
+                <div v-if="actionsId === task.id" class="task-actions">
+                  <template v-if="dropAsk !== task.id">
+                    <button type="button" class="danger" :disabled="!!busyTask" @click="emit('delete', task.id)"><Delete />删除任务</button>
+                  </template>
+                  <template v-else>
+                    <p class="delete-warning">删除后将清理这条任务的关联会话和产物 无法恢复</p>
+                    <button type="button" :disabled="!!busyTask" @click="emit('cancel-delete')">取消</button>
+                    <button type="button" class="danger" :disabled="!!busyTask" @click="emit('delete', task.id)">确认删除</button>
+                  </template>
+                </div>
+              </Transition>
+            </div>
+          </TransitionGroup>
+        </div>
+      </section>
+    </Transition>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { ArrowDown, Check, Close, Delete, MoreFilled } from '@element-plus/icons-vue'
+import type { WorkTask } from '@/stores/tasks'
+import { workTaskTitle as titleOf } from '@/utils/workTaskTitle'
+
+const props = defineProps<{
+  tasks: WorkTask[]
+  currentId: string
+  busyTask: string
+  dropAsk: string
+  taskMeta: (task: WorkTask) => string
+  taskLive: (task: WorkTask) => boolean
+}>()
+const emit = defineEmits<{
+  select: [id: string]
+  delete: [id: string]
+  'cancel-delete': []
+}>()
+const route = useRoute()
+const root = ref<HTMLElement | null>(null)
+const trigger = ref<HTMLButtonElement | null>(null)
+const open = ref(false)
+const actionsId = ref('')
+const currentTitle = computed(() => {
+  const task = props.tasks.find(task => task.id === props.currentId)
+  return task ? titleOf(task) : '历史任务'
+})
+
+function close(focus = false): void {
+  open.value = false
+  if (focus) trigger.value?.focus()
+}
+
+function resetActions(): void {
+  actionsId.value = ''
+  emit('cancel-delete')
+}
+
+function select(id: string): void {
+  emit('select', id)
+  close(true)
+}
+
+function toggleActions(id: string): void {
+  actionsId.value = actionsId.value === id ? '' : id
+  emit('cancel-delete')
+}
+
+function onOutside(event: MouseEvent): void {
+  // 确认区替换按钮后，原点击目标可能已离开 DOM；事件路径仍保留点击时的归属。
+  if (open.value && root.value && !event.composedPath().includes(root.value)) close()
+}
+
+watch(() => route.fullPath, () => close())
+onMounted(() => document.addEventListener('click', onOutside))
+onBeforeUnmount(() => document.removeEventListener('click', onOutside))
+</script>
+
+<style scoped>
+.task-switcher { position: relative; min-width: 0; max-width: 440px; }
+button { font: inherit; cursor: pointer; transition: background .18s ease, color .18s ease, transform .18s ease; }
+button:active:not(:disabled) { transform: scale(.97); }
+button:focus-visible { outline: 2px solid #12a594; outline-offset: 2px; }
+button:disabled { opacity: .5; cursor: wait; }
+svg { width: 16px; height: 16px; flex-shrink: 0; }
+.task-trigger { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 7px 9px; border: 0; border-radius: 9px; background: transparent; color: #0b6e68; text-align: left; }
+.task-trigger:hover, .task-trigger.open { background: #effaf8; }
+.task-trigger-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 800; }
+.caret { transition: transform .2s ease; }
+.caret.rotated { transform: rotate(180deg); }
+.task-panel { position: absolute; top: calc(100% + 10px); left: 0; width: 380px; max-width: calc(100vw - 32px); padding: 10px; border: 1px solid #d8e8e8; border-radius: 16px; background: white; color: #0b2e36; box-shadow: 0 16px 48px #0b2e3624; transform-origin: top left; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 10px; font-size: 13px; }
+header strong span { margin-left: 5px; padding: 2px 7px; background: #effaf8; border-radius: 12px; color: #0b6e68; font-size: 11px; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; padding: 5px; border: 0; border-radius: 8px; background: transparent; color: #6e8b94; }
+.icon-button:hover { background: #dff4f1; color: #0b6e68; transform: scale(1.05); }
+.task-list { position: relative; max-height: min(460px, 65vh); overflow-y: auto; }
+.task-row { margin-bottom: 5px; border: 1px solid transparent; border-radius: 11px; transition: background .18s ease, border-color .18s ease; }
+.task-row:hover { background: #f5faf9; }
+.task-row.selected { background: #effaf8; border-color: #b3e7df; }
+.task-summary { display: flex; align-items: center; padding-right: 5px; }
+.task-select { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 11px 9px; border: 0; border-radius: 10px; background: transparent; text-align: left; color: inherit; }
+.task-copy { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
+.task-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.task-copy small { color: #7899a3; font-size: 11px; }
+.status-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: #adc4c9; }
+.status-dot.live { background: #12a594; }
+.status-dot.paused { background: #c4964a; }
+.check { width: 14px; color: #0e8f84; }
+.task-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 0 8px 9px; overflow: hidden; }
+.task-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border: 1px solid #d8e8e8; border-radius: 8px; background: white; color: #426773; font-size: 12px; }
+.task-actions button:hover { background: #dff4f1; }
+.task-actions button.danger { color: #bd3e45; }
+.task-actions button.danger:hover { background: #fff0f0; border-color: #ecc5c5; }
+.delete-warning { width: 100%; margin: 0 0 4px; padding: 8px; border-radius: 7px; background: #fff3f3; color: #a94349; font-size: 12px; line-height: 1.6; }
+.empty { padding: 18px 8px; font-size: 13px; color: #7899a3; }
+.task-panel-enter-active, .task-panel-leave-active { transition: opacity .18s ease, transform .18s ease; }
+.task-panel-enter-from, .task-panel-leave-to { opacity: 0; transform: translateY(-6px) scale(.97); }
+.task-actions-enter-active, .task-actions-leave-active { transition: opacity .18s ease, max-height .18s ease; max-height: 160px; }
+.task-actions-enter-from, .task-actions-leave-to { opacity: 0; max-height: 0; }
+.task-row-move, .task-row-enter-active, .task-row-leave-active { transition: opacity .18s ease, transform .18s ease; }
+.task-row-enter-from, .task-row-leave-to { opacity: 0; transform: translateX(-8px); }
+.task-row-leave-active { position: absolute; width: 100%; }
+@media (max-width: 640px) {
+  .task-panel { position: fixed; top: 122px; left: 16px; width: calc(100vw - 32px); box-sizing: border-box; }
+  .task-trigger { padding: 6px 2px; gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, .task-row { transition-duration: .01ms !important; }
+}
+</style>

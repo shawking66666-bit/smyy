@@ -28,8 +28,10 @@ function equation(source: string, displayMode = false): string {
 function wordMathml(mathml: string): string {
   const doc = new DOMParser().parseFromString(mathml, 'application/xml')
   for (const padded of Array.from(doc.getElementsByTagName('mpadded'))) {
-    // Temml wraps upright scripted names such as CPC_k in zero-offset padding; mathml2omml has no mpadded handler.
-    if (padded.attributes.length !== 1 || padded.getAttribute('lspace') !== '0') throw new Error('暂不支持带排版偏移的 mpadded')
+    // Temml's tml-*-pad classes correct italic superscript spacing; Word handles that itself.
+    const supported = Array.from(padded.attributes).every(attr =>
+      attr.name === 'lspace' || (attr.name === 'class' && /^tml-(sml|med|lrg)-pad$/.test(attr.value)))
+    if (!supported || padded.getAttribute('lspace') !== '0') throw new Error('暂不支持带排版偏移的 mpadded')
     const row = doc.createElementNS(padded.namespaceURI, 'mrow')
     while (padded.firstChild) row.appendChild(padded.firstChild)
     padded.parentNode!.replaceChild(row, padded)

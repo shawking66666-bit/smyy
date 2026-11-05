@@ -1,17 +1,19 @@
-import { ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { fetchSessionProgress, listSessions, setSessionTitle, type SessionInfo } from '@/api/session'
-import { fetchArtifactTree } from '@/api/artifact'
+import { fetchArtifactTree, fetchArtifactContent } from '@/api/artifact'
 import type { ArtifactNode } from '@/types/sandbox'
 import { taskScope } from '@/stores/taskScope'
-import { readWorkbenchBundle, writeAchievementShare } from '@/api/workbenchStore'
+import { readWorkbenchBundle, writeAchievementShare, writeWorkbench } from '@/api/workbenchStore'
 import { builtinProblem } from '@/data/problemStatement'
 import { fetchDeletedAchievements, deleteAchievement } from '@/api/achievements'
+import { flattenFiles, pickMainFiles, categoryOf, ARTIFACT_CATEGORIES, type ArtifactCategory, type MainFile } from '@/utils/analysis/artifact/render'
+import { loadTasks, tasks, patchTask, flushRemote } from '@/stores/tasks'
+import { workTaskTitle } from '@/utils/workTaskTitle'
+import { resolveQuestionAnalyses } from '@/utils/analysis/artifact/questionAnalysis'
 
-export type AchievementKind = 'analysis' | 'animation' | 'code' | 'paper' | 'other'
-export const achievementLabels: Record<AchievementKind, string> = {
-  analysis: '分析', animation: '动画', code: '代码', paper: '论文', other: '其他文件',
-}
-export interface AchievementFile extends ArtifactNode { kind: AchievementKind }
+export type AchievementKind = ArtifactCategory
+export const achievementLabels = ARTIFACT_CATEGORIES
+export interface AchievementFile extends Omit<MainFile, 'kind'> { kind: AchievementKind }
 export interface AchievementSession extends SessionInfo {
   files: AchievementFile[]
   error: string
@@ -40,25 +42,12 @@ export function extractAchievementTitle(problem: string, fallback: string | null
   return (candidate || fallback || '未命名赛题').replace(/^(?:题目|赛题|题目名称|赛题名称)\s*[:：]\s*/, '').trim() || '未命名赛题'
 }
 
-export function collectAchievementFiles(nodes: ArtifactNode[]): AchievementFile[] {
-  const files = new Map<string, AchievementFile>()
-  function visit(items: ArtifactNode[]) {
-    for (const node of items) {
-      if (node.type === 'dir') visit(node.children ?? [])
-      else files.set(node.path, { ...node, kind: classify(node.path) })
-    }
-  }
-  visit(nodes)
-  return [...files.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.path.localeCompare(b.path))
-}
-
-function classify(path: string): AchievementKind {
-  const name = path.toLowerCase()
-  if (/\.(html?|gif|mp4|webm|mov|svg)$/.test(name)) return 'animation'
-  if (/\.(py|ipynb|js|ts|tsx|jsx|java|r|m|cpp|c|h|sql|sh|css|vue)$/.test(name)) return 'code'
-  if (/\.(docx?|pdf|tex|bib)$/.test(name) || /(?:paper|论文)[^/]*\.(md|markdown|txt)$/.test(name)) return 'paper'
-  if (/\.(md|markdown|txt|json|csv|tsv|xlsx?|png|jpe?g|webp)$/.test(name)) return 'analysis'
-  return 'other'
+export async function collectAchievementFiles(
+  nodes: ArtifactNode[],
+  read: (path: string) => Promise<string | null | undefined> = async () => null,
+): Promise<AchievementFile[]> {
+  const files = await resolveQuestionAnalyses(flattenFiles(nodes), read)
+  return pickMainFiles(files).map(file => ({ ...file, kind: categoryOf(file)! }))
 }
 
 /**
@@ -73,7 +62,12 @@ function stageProgress(phase: string | undefined): { now: number; total: number 
 }
 
 export function createAchievementLibrary() {
-  const sessions = shallowRef<AchievementSession[]>([])
+  loadTasks()
+  const storedSessions = shallowRef<AchievementSession[]>([])
+  const sessions = computed(() => storedSessions.value.map(session => {
+    const task = tasks.value.find(task => task.threadId === session.sessionId)
+    return task ? { ...session, title: workTaskTitle(task) } : session
+  }))
   const loading = ref(false)
   const error = ref('')
   const deletingId = ref('')
@@ -83,7 +77,7 @@ export function createAchievementLibrary() {
 
   async function refresh() {
     controller?.abort()
-    sessions.value = []
+    storedSessions.value = []
     error.value = ''
     if (!taskScope.value) { loading.value = false; return }
     const request = controller = new AbortController()
@@ -111,15 +105,9 @@ export function createAchievementLibrary() {
             ])
             const snapshot = bundle.snapshot
             const problem = snapshot?.fromDetail && snapshot.protoId ? builtinProblem(snapshot.protoId) : null
-            /* 标题优先级：手工重命名（session.title 非空）> 题面提取 > 自动标题 ——
-               用户显式起的名字必须赢过任何自动推导，否则「重命名」看起来无效 */
-            const manualTitle = session.title?.trim() || ''
-            /* 非手工命名的标题追加「（我的解答）」——对齐原型卡片标题样式；
-               手工重命名是用户显式起的名字，保持原样 */
-            const autoTitle = problem?.title ||
-              extractAchievementTitle(snapshot?.title || '', session.title)
-            const title = manualTitle ||
-              (autoTitle.endsWith('（我的解答）') ? autoTitle : `${autoTitle}（我的解答）`)
+            const title = snapshot
+              ? workTaskTitle(snapshot) || problem?.title || session.title || '未命名赛题'
+              : session.title || '未命名赛题'
             /* 来源标签与原型卡片的 tag 对齐：真题带题号，平台案例/自建任务按快照来源区分 */
             const sourceTag = snapshot?.fromDetail && snapshot.protoId
               ? snapshot.protoId
@@ -128,7 +116,8 @@ export function createAchievementLibrary() {
             /* 口径对齐原型与泰迪快课「我的教材」：有产物就展示，进行中的也列出来
                （徽章区分已完成/进行中），不再要求「四件套+QA 通过」才收录——
                那个闸门曾让列表长期为空，看起来像功能没做 */
-            const files = collectAchievementFiles(tree)
+            const files = await collectAchievementFiles(tree, async path =>
+              (await fetchArtifactContent(agentId, session.sessionId, path, request.signal)).content)
             if (!files.length) return null
             const stage = stageProgress(progress?.phase)
             return {
@@ -144,7 +133,7 @@ export function createAchievementLibrary() {
           }
         }))
         if (request.signal.aborted) return
-        sessions.value = [...sessions.value, ...batch.filter((item): item is AchievementSession => item !== null && !deletedIds.has(item.sessionId))]
+        storedSessions.value = [...sessions.value, ...batch.filter((item): item is AchievementSession => item !== null && !deletedIds.has(item.sessionId))]
       }
     } catch (cause) {
       if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : '成果读取失败'
@@ -162,7 +151,7 @@ export function createAchievementLibrary() {
       await deleteAchievement(taskScope.value.agentId, sessionId, request.signal)
       if (request.signal.aborted) return false
       deletedIds.add(sessionId)
-      sessions.value = sessions.value.filter(session => session.sessionId !== sessionId)
+      storedSessions.value = sessions.value.filter(session => session.sessionId !== sessionId)
       return true
     } catch (cause) {
       if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : '删除失败，请重试'
@@ -178,10 +167,11 @@ export function createAchievementLibrary() {
    */
   async function setShare(sessionId: string, share: boolean): Promise<boolean> {
     if (!taskScope.value) return false
+    error.value = ''
     try {
       await writeAchievementShare(sessionId, share)
       if (controller?.signal.aborted) return false
-      sessions.value = sessions.value.map(session =>
+      storedSessions.value = sessions.value.map(session =>
         session.sessionId === sessionId ? { ...session, share } : session)
       return true
     } catch (cause) {
@@ -203,8 +193,16 @@ export function createAchievementLibrary() {
     if (!taskScope.value || !next) return false
     try {
       await setSessionTitle(taskScope.value.agentId, sessionId, next)
+      const task = tasks.value.find(task => task.threadId === sessionId)
+      if (task) {
+        patchTask(task.id, { displayTitle: next })
+        await flushRemote()
+      } else {
+        const bundle = await readWorkbenchBundle(sessionId)
+        if (bundle.snapshot) await writeWorkbench(sessionId, { ...bundle.snapshot, displayTitle: next, updatedAt: Date.now() })
+      }
       if (controller?.signal.aborted) return false
-      sessions.value = sessions.value.map(session =>
+      storedSessions.value = sessions.value.map(session =>
         session.sessionId === sessionId ? { ...session, title: next } : session)
       return true
     } catch (cause) {
@@ -217,7 +215,7 @@ export function createAchievementLibrary() {
 
   function reset() {
     controller?.abort(); deleteController?.abort(); deletedIds.clear()
-    sessions.value = []; error.value = ''; loading.value = false; deletingId.value = ''
+    storedSessions.value = []; error.value = ''; loading.value = false; deletingId.value = ''
   }
   const stop = watch(taskScope, reset, { flush: 'sync' })
   return { sessions, loading, error, deletingId, refresh, remove, setShare, rename, dispose() { reset(); stop() } }

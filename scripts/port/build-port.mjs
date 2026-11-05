@@ -37,6 +37,7 @@ import { updateShellStartup } from './shell-startup.mjs'
 import { updateMineLibrary } from './mine-library.mjs'
 import { generateArtifactWorkbench } from './artifact-workbench.mjs'
 import { generateWorkbenchStatus, updateWorkbenchStatus } from './workbench-status.mjs'
+import { generateTaskSwitcher, updateTaskSwitcher } from './task-switcher.mjs'
 
 const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
 /* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
@@ -47,6 +48,11 @@ const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   ? LEGACY_ROOT
   : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
+
+if (process.argv.includes('--task-switcher-only')) {
+  generateTaskSwitcher(ROOT)
+  process.exit(0)
+}
 
 /* 2026-11-02：顶栏整块换成公共组件 SiteNav。
    菜单项（首页 / 案例管理 / 团队管理，账号下拉里的后台管理）只在
@@ -115,7 +121,7 @@ function updateShellNavigation(source) {
   source = source.replace("import UserMenu from '@/components/UserMenu.vue'\n", '')
   // 兼容尚未应用详情路由修复的旧生成模板。
   source = source.replace('if (core.state.view === want) return', "if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return")
-  return updateWorkbenchStatus(applySiteNav(updateMineLibrary(updateShellStartup(source))))
+  return updateTaskSwitcher(updateWorkbenchStatus(applySiteNav(updateMineLibrary(updateShellStartup(source)))))
 }
 
 if (process.argv.includes('--navigation-only')) {

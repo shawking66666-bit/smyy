@@ -12,20 +12,20 @@
   <header class="site-nav">
     <div class="nav-inner">
       <RouterLink class="brand" :to="{ name: 'home' }" title="返回首页">
-        <span class="brand-mark">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round">
-            <path d="M4 19V6M4 19h16M8 19v-6M12 19V9M16 19v-8M20 19v-4" />
-          </svg>
-        </span>
-        <span class="brand-txt">
-          <span class="brand-name">数模演易</span>
-          <span class="brand-sub">MathModeling Studio</span>
-        </span>
+        <Transition name="brand-logo" appear>
+          <span class="brand-lockup">
+            <span class="brand-artwork" aria-hidden="true">
+              <img :src="brandMarkUrl" width="26" height="26" alt="" />
+            </span>
+            <span class="brand-txt">
+              <span class="brand-name"><span>数</span><span>模</span><span>演</span><span>易</span></span>
+              <span class="brand-sub"><span>M</span><span>M</span><span>S</span></span>
+            </span>
+          </span>
+        </Transition>
       </RouterLink>
 
-      <nav class="nav-links">
-        <!-- 工作台不设导航项（2026-11-04 定调）：入口在首页任务栏与成果页「在平台继续修改」，
-             顶栏常驻一项反而让没开过任务的用户点进去落空 -->
+      <TransitionGroup name="nav-item" tag="nav" class="nav-links" appear>
         <RouterLink
           v-for="item in links"
           :key="item.name"
@@ -35,7 +35,7 @@
         >
           {{ item.label }}
         </RouterLink>
-      </nav>
+      </TransitionGroup>
 
       <div class="nav-right">
         <!-- 充值入口与积分胶囊指向同一页面（积分中心里就有充值 tab），只保留积分这一个 -->
@@ -80,7 +80,8 @@ import { ADMIN_CONSOLE_ENTRY, SITE_NAV } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
-import { tasks } from '@/stores/tasks'
+
+const brandMarkUrl = `${import.meta.env.BASE_URL}brand/mms-symbol.png`
 
 const props = defineProps<{
   /** 当前页标识；不传就按路由名判断高亮 */
@@ -98,7 +99,7 @@ const { canAll } = usePermission()
  * 主入口：首页 / 我的成果 / 案例管理 / 团队管理。
  * 列表本身在 `config/permissions.ts` 的 SITE_NAV（全站唯一来源），
  * 这里只按「登录态 + 权限码」过滤，不再写死任何角色名。
- * 「工作台」没有独立菜单项（有任务时在任务栏里进）；后台管理收在账号下拉里。
+ * 已有任务统一从「我的成果」进入；后台管理收在账号下拉里。
  */
 const links = computed(() =>
   SITE_NAV.filter(
@@ -174,38 +175,92 @@ onUnmounted(() => {
 .brand {
   display: flex;
   align-items: center;
-  gap: 14px;
   flex-shrink: 0;
   text-decoration: none;
 }
-.brand-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: linear-gradient(120deg, #12a594 0%, #1e9fc4 100%);
+.brand-lockup {
   display: flex;
   align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 16px rgba(11, 110, 104, 0.28);
+  gap: 11px;
+  transition: transform 0.2s ease;
+}
+.brand-artwork {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #effaf8, #e2f4f0);
+  box-shadow: inset 0 0 0 1px rgba(18, 165, 148, 0.08);
+}
+.brand-artwork img {
+  display: block;
+  object-fit: contain;
 }
 .brand-txt {
   display: flex;
   flex-direction: column;
-  line-height: 1.15;
+  gap: 3px;
+  font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
 }
 .brand-name {
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
+  display: grid;
+  grid-template-columns: repeat(4, 1.05em);
+  text-align: center;
   color: #0b6e68;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
 }
 .brand-sub {
-  font-size: 11px;
-  letter-spacing: 0.6px;
-  color: #a9bec2;
-  margin-top: -1px;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  text-align: center;
+  color: #7c99a1;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.brand-sub > span {
+  grid-column: span 2;
+}
+.brand-sub > span:first-child {
+  grid-column: 2 / span 2;
+}
+.brand:hover .brand-lockup {
+  transform: translateY(-1px) scale(1.02);
+}
+.brand:active .brand-lockup {
+  transform: scale(0.96);
+}
+.brand-logo-enter-active,
+.brand-logo-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.brand-logo-enter-from,
+.brand-logo-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-lockup,
+  .brand-logo-enter-active,
+  .brand-logo-leave-active {
+    transition: none;
+  }
+  .brand:hover .brand-lockup,
+  .brand:active .brand-lockup,
+  .brand-logo-enter-from,
+  .brand-logo-leave-to {
+    transform: none;
+  }
 }
 .nav-links {
+  position: relative;
   display: flex;
   gap: 8px;
   margin-left: 28px;
@@ -224,6 +279,23 @@ onUnmounted(() => {
 .nav-link:hover {
   background: #effaf8;
   color: #12a594;
+  transform: translateY(-1px) scale(1.02);
+}
+.nav-link:active {
+  transform: scale(0.97);
+}
+.nav-item-move,
+.nav-item-enter-active,
+.nav-item-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.nav-item-enter-from,
+.nav-item-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+}
+.nav-item-leave-active {
+  position: absolute;
 }
 .nav-link.on {
   background: #dff4f1;

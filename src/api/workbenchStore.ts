@@ -43,6 +43,7 @@ export interface WorkbenchSnapshot {
   /** 秒级时间戳：合并时比它，后端更新才覆盖本地 */
   updatedAt: number
   title: string
+  displayTitle?: string
   protoId: string
   fromDetail: boolean
   createdAt: number
@@ -80,6 +81,7 @@ function coerce(raw: unknown): WorkbenchSnapshot | null {
     commandPhase: TASK_PHASES.includes(o.commandPhase as TaskPhase) ? o.commandPhase as TaskPhase : undefined,
     updatedAt,
     title: str(o.title),
+    displayTitle: str(o.displayTitle),
     protoId: str(o.protoId),
     fromDetail: o.fromDetail === true,
     createdAt: num(o.createdAt, updatedAt),

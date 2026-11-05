@@ -19,6 +19,7 @@ import { registerInterrupts } from '@/api/formInterrupt'
 import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { flattenArtifacts } from '@/api/analysisRun'
+import { agentOpening } from '@/utils/agentOpening'
 import type { AguiEvent } from '@/types/agui'
 import type { ArtifactNode } from '@/types/sandbox'
 
@@ -100,6 +101,8 @@ function titleFromFileName(name: string): string {
  */
 export function buildAnimationPrompt(req: AnimationStageRequest, upstream: string[]): string {
   return [
+    agentOpening(req.title),
+    '',
     '这是同一道数学建模赛题的下一阶段：**S2 分析动画**（沿用本会话与同一份 case 产物，case_id 见结构化请求）。',
     '',
     '## 上游（S1）产物 —— 已在本会话空间落盘，用文件工具读取',
