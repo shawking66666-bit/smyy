@@ -14,6 +14,7 @@
  */
 
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import { agentOpening } from '@/utils/agentOpening'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { registerInterrupts, removePendingInterrupt } from '@/api/formInterrupt'
 import {
@@ -397,6 +398,8 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest): string {
   ]
 
   return [
+    agentOpening(req.problem.title || '', req.problem.source === '竞赛题面原文（站点内置）' ? '' : req.problem.text),
+    '',
     stageLine,
     '',
     '## 你在整条流水线里的位置（顺序固定，不得越位）',

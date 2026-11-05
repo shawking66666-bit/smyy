@@ -19,6 +19,7 @@ import { registerInterrupts } from '@/api/formInterrupt'
 import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { flattenArtifacts } from '@/api/analysisRun'
+import { agentOpening } from '@/utils/agentOpening'
 import type { AguiEvent } from '@/types/agui'
 import type { ArtifactNode } from '@/types/sandbox'
 
@@ -100,6 +101,8 @@ function titleFromFileName(name: string): string {
  */
 export function buildAnimationPrompt(req: AnimationStageRequest, upstream: string[]): string {
   return [
+    agentOpening(req.title),
+    '',
     '这是同一道数学建模赛题的下一阶段：**S2 分析动画**（沿用本会话与同一份 case 产物，case_id 见结构化请求）。',
     '',
     '## 上游（S1）产物 —— 已在本会话空间落盘，用文件工具读取',
@@ -164,14 +167,15 @@ export function collectAnimationPaths(files: ArtifactNode[]): string[] {
 export async function collectAnimations(
   threadId: string,
   since = 0,
+  signal?: AbortSignal,
 ): Promise<{ anims: RealAnimation[]; sceneMap: unknown | null; qaReport: unknown | null; paths: string[] }> {
-  const tree = await fetchArtifactTree(AGENT_ID, threadId)
+  const tree = await fetchArtifactTree(AGENT_ID, threadId, signal)
   const files = flattenArtifacts(tree).filter((f) => !since || (f.updatedAt != null && f.updatedAt >= since))
   const paths = collectAnimationPaths(files)
 
   const read = async (path: string): Promise<string> => {
     try {
-      return (await fetchArtifactContent(AGENT_ID, threadId, path))?.content ?? ''
+      return (await fetchArtifactContent(AGENT_ID, threadId, path, signal))?.content ?? ''
     } catch {
       return ''
     }

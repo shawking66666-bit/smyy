@@ -135,7 +135,11 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
     </button>
     <span class="wtb" id="w-tag">新题目</span>
-    <div class="wt" id="w-title">—</div>
+    <WorkTaskSwitcher :tasks="workTasks" :current-id="workCurrentId" :busy-task="busyTask"
+      :drop-ask="dropAsk" :task-meta="taskMeta" :task-live="taskLive"
+      @select="openWorkTask" @delete="askDropTask" @cancel-delete="dropAsk = ''">
+      <span class="wt" id="w-title">—</span>
+    </WorkTaskSwitcher>
     <div style="flex:1"></div>
     <!-- 顶栏状态只留 AgentStateBadge：环境徽章（未创建环境）与阶段徽章（等待你的指令）已下掉（2026-10-27） -->
     <!-- 智能体工作状态：空闲 / 连接中 / 思考中 / 等待确认 / 后台运行 / 完成 / 失败 / 取消中 / 恢复中 -->
@@ -146,26 +150,6 @@
     </button>
   </div>
   <div class="wbody">
-    <!-- 任务列表：切任务 / 看阶段 / 暂停 / 删除都在这里（任务仓在 stores/tasks.ts） -->
-    <aside class="wside" :class="{ pin: workSidePinned }">
-      <div class="ws-head" title="展开 / 收起任务列表" @click="workSidePinned = !workSidePinned">
-        <i class="ws-fold"></i><span>任务</span><b>{{ workTasks.length }}</b>
-      </div>
-      <div class="ws-list">
-        <div v-if="!workTasks.length" class="ws-empty">还没有任务。回首页输入一道题，它就会出现在这里。</div>
-        <div v-for="t in workTasks" :key="t.id" class="ws-row" :class="{ on: t.id === workCurrentId }" @click="openWorkTask(t.id)">
-          <i class="ws-dot" :class="{ live: taskLive(t), paused: t.paused }"></i>
-          <div class="ws-main">
-            <div class="ws-name" :title="t.title">{{ shortTitle(t.title) }}</div>
-            <div class="ws-meta">{{ taskMeta(t) }}</div>
-          </div>
-          <div class="ws-acts">
-            <button class="ws-act" :disabled="busyTask === t.id" @click.stop="togglePauseTask(t.id)">{{ t.paused ? '继续' : '暂停' }}</button>
-            <button class="ws-act" :class="{ hot: dropAsk === t.id }" :disabled="busyTask === t.id" @click.stop="askDropTask(t.id)">{{ dropAsk === t.id ? '确认删除' : '删除' }}</button>
-          </div>
-        </div>
-      </div>
-    </aside>
     <div class="chat">
       <div class="stream" id="stream"><div class="stream-in" id="stream-in"></div></div>
       <WorkChatComposer />
@@ -275,6 +259,7 @@ import {
 import { builtinProblem } from '@/data/problemStatement'
 import { createAnimationHooks } from '@/legacy/bridge/animationHooks'
 import { createCodegenHooks } from '@/legacy/bridge/codegenHooks'
+import WorkTaskSwitcher from '@/components/workbench/WorkTaskSwitcher.vue'
 import AgentStateBadge from '@/components/workbench/AgentStateBadge.vue'
 import WorkChatComposer from '@/components/workbench/WorkChatComposer.vue'
 import { setAgentCancelHandler, agentClearAll } from '@/stores/workbenchAgent'
@@ -301,7 +286,6 @@ import {
   setPaused,
   setTaskCase,
   setTaskThread,
-  shortTitle,
   flushRemote,
   hydrateTasks,
   tasks as workTasks,
@@ -569,8 +553,6 @@ setThreadLandedSink((caseId, threadId, handle) => {
 
 /** 列表时间刷新与后端状态核实节拍。 */
 const nowTick = ref(Date.now())
-/** 左栏被钉住（点了标题）：不靠鼠标悬停也保持展开 —— 触屏与「边看边切」时要用 */
-const workSidePinned = ref(false)
 /** 正在等后端回应的那条任务（暂停/删除要走网络，期间禁用按钮，避免连点） */
 const busyTask = ref('')
 /** 「删除」的两步确认：第一次点只是把它变成「确认删除」 */

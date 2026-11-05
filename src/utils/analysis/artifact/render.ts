@@ -23,6 +23,8 @@ export interface ArtifactFile {
   path: string
   size: number
   updatedAt: number
+  /** 合并树中的目录位置，不含文件定位使用的会话路由前缀。 */
+  logicalPath?: string
   analysisVisibility?: 'complete' | 'initial' | 'unverified'
 }
 
@@ -35,13 +37,13 @@ export interface ArtifactFile {
  */
 export function flattenFiles(nodes: ArtifactNode[] | null | undefined): ArtifactFile[] {
   const out: ArtifactFile[] = []
-  const walk = (list: ArtifactNode[]): void => {
+  const walk = (list: ArtifactNode[], directory = ''): void => {
     for (const n of list) {
       if (n.type === 'dir') {
-        if (n.children?.length) walk(n.children)
+        if (n.children?.length) walk(n.children, directory + n.name + '/')
         continue
       }
-      out.push({ name: n.name, path: n.path, size: n.size ?? 0, updatedAt: n.updatedAt ?? 0 })
+      out.push({ name: n.name, path: n.path, logicalPath: directory ? directory + artifactFileName(n) : n.path, size: n.size ?? 0, updatedAt: n.updatedAt ?? 0 })
     }
   }
   if (Array.isArray(nodes)) walk(nodes)
@@ -124,7 +126,7 @@ const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '
 /** 路径里的问题号（0 基）；认不出来返回 -1 */
 function qIndexOf(path: string): number {
   const p = String(path).replace(/\\/g, '/').toLowerCase()
-  const m = /(?:^|\/)q(\d{1,2})(?:[._\-\/]|$)/.exec(p)
+  const m = /(?:^|\/)(?:run[_-])?q(\d{1,2})(?:[._\-\/]|$)/.exec(p)
   if (!m) return -1
   const n = Number(m[1])
   return Number.isFinite(n) && n > 0 ? n - 1 : -1
@@ -146,6 +148,7 @@ function isNoise(f: ArtifactFile): boolean {
   const p = String(f.path).replace(/\\/g, '/')
   if (NOISE_NAME.test(artifactFileName(f))) return true
   if (NOISE_DIR.test('/' + p.replace(/^\/+/, ''))) return true
+  if (/(?:^|\/)code\/data\//i.test(p)) return true
   return false
 }
 
@@ -238,8 +241,26 @@ function stemOf(name: string): string {
 /** 同一稿件可以直接落在问目录，也可以落在它的 analysis/ 子目录。 */
 export function artifactIdentity(f: ArtifactFile): string {
   const kind = kindOf(f)
-  const path = logicalArtifactPath(f.path)
-  return kind + '|' + (kind === 'analysis' ? path.replace(/\/analysis\//, '/') : path)
+  const path = logicalArtifactPath(f.logicalPath ?? f.path)
+  const scope = artifactScope(path)
+  if (kind === 'analysis') return `${kind}|${scope}|${qIndexOf(path)}|${extOf(artifactFileName(f))}`
+  if (kind === 'code') return `${kind}|${scope}|${qIndexOf(path)}`
+  // code/results 是运行目录中的结果副本，与案例根 results 使用同一身份。
+  return kind + '|' + path.replace(/(^|\/)code\/results?\//i, '$1results/').replace(/(^|\/)result\//i, '$1results/')
+}
+
+function artifactScope(path: string): string {
+  const match = /(?:^|\/)(?:analysis|questions|code|results?|animation|paper)(?:\/|$)/i.exec(path)
+  return match ? path.slice(0, match.index) : path.slice(0, path.lastIndexOf('/'))
+}
+
+function codePriority(f: ArtifactFile): number {
+  const name = stemOf(artifactFileName(f)).toLowerCase()
+  if (/(?:^|[_-])(?:write|export|plot|helper|utils?|units|common|config)(?:[_-]|$)/.test(name)) return -1
+  if (name === 'main') return 4
+  if (/^q\d+[_-]model$/.test(name)) return 3
+  if (/^run(?:[_-]q\d+)?$/.test(name)) return 2
+  return 1
 }
 
 function preferArtifact(next: ArtifactFile, prev: ArtifactFile): boolean {
@@ -269,18 +290,17 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
       keep.push(out)
       continue
     }
-    const scope = logicalArtifactPath(f.path).split(/\/(?:questions|code)(?:\/|$)/)[0]
-    const key = scope + '|' + String(qIndexOf(f.path))
+    const priority = codePriority(f)
+    if (priority < 0) continue
+    const key = artifactIdentity(f)
     const prev = codeByQ.get(key)
     if (!prev) {
       codeByQ.set(key, out)
       continue
     }
     /* 辅助模块的写入时间不能挤掉主入口。 */
-    const isMain = /(^|\/)main\.(py|m|js|r)$/i.test(logicalArtifactPath(f.path))
-    const prevMain = /(^|\/)main\.(py|m|js|r)$/i.test(logicalArtifactPath(prev.path))
-    if (isMain && !prevMain) codeByQ.set(key, out)
-    else if (isMain === prevMain && preferArtifact(f, prev)) codeByQ.set(key, out)
+    const prevPriority = codePriority(prev)
+    if (priority > prevPriority || (priority === prevPriority && preferArtifact(f, prev))) codeByQ.set(key, out)
   }
 
   for (const v of codeByQ.values()) keep.push(v)

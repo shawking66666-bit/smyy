@@ -3,10 +3,10 @@ import { fetchSessionProgress, listSessions, setSessionTitle, type SessionInfo }
 import { fetchArtifactTree } from '@/api/artifact'
 import type { ArtifactNode } from '@/types/sandbox'
 import { taskScope } from '@/stores/taskScope'
-import { readWorkbenchBundle, writeAchievementShare } from '@/api/workbenchStore'
+import { readWorkbenchBundle, writeAchievementShare, writeWorkbench } from '@/api/workbenchStore'
 import { builtinProblem } from '@/data/problemStatement'
 import { clearSession } from '@/api/taskSync'
-import { removeTask, tasks as workTasks } from '@/stores/tasks'
+import { flushRemote, patchTask, removeTask, tasks as workTasks } from '@/stores/tasks'
 import { forgetSessions } from '@/stores/analysis'
 
 export type AchievementKind = 'analysis' | 'animation' | 'code' | 'paper' | 'other'
@@ -276,6 +276,18 @@ export function createAchievementLibrary() {
     if (!taskScope.value || !next) return false
     try {
       await setSessionTitle(taskScope.value.agentId, sessionId, next)
+      /* 同步本地任务标题（工作台任务切换器读 displayTitle）：
+         有本地任务就 patch 并推送，没有就把快照里的 displayTitle 一起写回后端 */
+      const task = workTasks.value.find(item => item.threadId === sessionId)
+      if (task) {
+        patchTask(task.id, { displayTitle: next })
+        await flushRemote()
+      } else {
+        const bundle = await readWorkbenchBundle(sessionId)
+        if (bundle.snapshot) {
+          await writeWorkbench(sessionId, { ...bundle.snapshot, displayTitle: next, updatedAt: Date.now() })
+        }
+      }
       if (controller?.signal.aborted) return false
       sessions.value = sessions.value.map(session =>
         session.sessionId === sessionId ? { ...session, title: next } : session)

@@ -341,16 +341,16 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => window.setTimeou
 /** 后端统一错误体为 { code, message }，同时兼容 FastAPI 风格的 detail */
 async function extractErrorMessage(res: Response): Promise<string> {
   const text = await res.text()
-  /* 网关 HTML 错误页转人话 */
-  if (GATEWAY_RETRY_STATUS.has(res.status) || /^\s*<(?:!doctype|html|head|body)/i.test(text)) {
-    return `后端网关暂时不可用（HTTP ${res.status}），请稍后重试`
-  }
   try {
     const json = JSON.parse(text) as { message?: unknown; detail?: unknown }
     if (typeof json.message === 'string') return json.message
     if (typeof json.detail === 'string') return json.detail
   } catch {
     // 非 JSON，回落原文
+  }
+  // 业务接口也会返回 503，优先保留 JSON 中的真实原因。
+  if (GATEWAY_RETRY_STATUS.has(res.status) || /^\s*<(?:!doctype|html|head|body)/i.test(text)) {
+    return `后端网关暂时不可用（HTTP ${res.status}），请稍后重试`
   }
   return text || res.statusText || `请求失败（HTTP ${res.status}）`
 }

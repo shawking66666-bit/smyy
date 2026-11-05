@@ -91,6 +91,33 @@ test('SEM 正文中的直立指标名称可带原生下标导出', async () => {
   assert.doesNotMatch(xml, /\\mathrm|mpadded/)
 })
 
+test('论文目标函数的多字符直立上标保留原生上下标及求和', async () => {
+  const xml = await xmlOf(await M.markdownToDocx(String.raw`$$\min\ Z_3^{\mathrm{plan}}=\sum_{d,t} P(t)\,p(d,t)+\varepsilon\sum_{d,t}c(d,t)$$`, { kind: 'paper' }))
+  const { DOMParser } = require('@xmldom/xmldom')
+  const doc = new DOMParser().parseFromString(xml, 'application/xml')
+  const script = doc.getElementsByTagName('m:sSubSup')[0]
+  assert.ok(script)
+  assert.equal(script.getElementsByTagName('m:e')[0].textContent, 'Z')
+  assert.equal(script.getElementsByTagName('m:sub')[0].textContent, '3')
+  assert.equal(script.getElementsByTagName('m:sup')[0].textContent, 'plan')
+  assert.equal((xml.match(/∑/g) ?? []).length, 2)
+  const sums = Array.from(doc.getElementsByTagName('m:nary'))
+  assert.equal(sums.length, 2)
+  for (const sum of sums) assert.equal(sum.getElementsByTagName('m:sub')[0].textContent, 'd,t')
+  assert.doesNotMatch(xml, /mpadded|tml-med-pad|\\mathrm/)
+})
+
+test('行内与块级直立上标兼容 Temml 间距类，真实偏移仍报错', async () => {
+  for (const formula of [String.raw`x^{\mathrm{plan}}`, String.raw`Z_3^{\mathrm{plan}}`, String.raw`f^{\mathrm{plan}}`, String.raw`x^{\mathrm{a}}`]) {
+    for (const delimiter of ['$', '$$']) {
+      const xml = await xmlOf(await M.markdownToDocx(delimiter + formula + delimiter))
+      assert.match(xml, /<m:s(?:Sup|SubSup)>/)
+      assert.doesNotMatch(xml, /mpadded|tml-(sml|med|lrg)-pad/)
+    }
+  }
+  await assert.rejects(M.markdownToDocx(String.raw`$$\raisebox{1em}{x}$$`), /暂不支持带排版偏移的 mpadded/)
+})
+
 test('分段函数保留覆盖完整矩阵的单侧大括号', async () => {
   const xml = await xmlOf(await M.markdownToDocx(String.raw`$$\begin{cases}a,&x>0\\b,&x\leq0\end{cases}$$`))
   assert.match(xml, /<m:begChr m:val="\{"/)

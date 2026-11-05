@@ -58,8 +58,8 @@ export function listSessions(agentId: string, includeArchived = false, options?:
  * ⚠️ 后端是 `UPDATE agent_session_owners SET title=...`，**会话不存在时静默影响 0 行**。
  * 因此必须在会话真正落库之后调用（首条 AG-UI 消息发出之后）。
  */
-export function setSessionTitle(agentId: string, sessionId: string, title: string): Promise<void> {
-  return http.patch<void>(`${sessionPath(agentId, sessionId)}/title`, { title })
+export function setSessionTitle(agentId: string, sessionId: string, title: string, options?: RequestOptions): Promise<void> {
+  return http.patch<void>(`${sessionPath(agentId, sessionId)}/title`, { title }, options)
 }
 
 /** 归档 / 取消归档（幂等，产物与状态均保留） */

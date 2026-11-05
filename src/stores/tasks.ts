@@ -17,8 +17,10 @@ export interface WorkTask {
   id: string
   /** 平台、智能体和账号归属；远端 v1 快照不能改写。 */
   scope: TaskScope
-  /** 题面全文（恢复 state.workTitle 用；界面上一律用 shortTitle 显示） */
+  /** 原始题面（恢复 state.workTitle 与题目身份用），显示题名不覆盖它。 */
   title: string
+  /** 读题产物中的题名仅用于显示，不改变原始题面与会话键。 */
+  displayTitle?: string
   /** 内置题号（'p3' 之类）；用户自己输入的题目为空串 */
   protoId: string
   /** 是不是从题目详情页进来的（来自详情页的才算内置题） */
@@ -194,6 +196,7 @@ function coerce(v: unknown, scope: TaskScope): WorkTask | null {
     id,
     scope: { ...scope },
     title,
+    displayTitle: typeof o.displayTitle === 'string' ? o.displayTitle : '',
     protoId: typeof o.protoId === 'string' ? o.protoId : '',
     fromDetail: o.fromDetail === true,
     createdAt: typeof o.createdAt === 'number' ? o.createdAt : at,
@@ -288,6 +291,7 @@ function snapshotOf(t: WorkTask): WorkbenchSnapshot {
     v: WORKBENCH_VERSION,
     updatedAt: t.updatedAt,
     title: t.title,
+    displayTitle: t.displayTitle,
     protoId: t.protoId,
     fromDetail: t.fromDetail,
     createdAt: t.createdAt,
@@ -344,6 +348,7 @@ export async function flushRemote(): Promise<void> {
 function applyRemote(t: WorkTask, s: WorkbenchSnapshot): void {
   if (s.commandPhase) t.commandPhase = s.commandPhase
   t.title = s.title || t.title
+  if (s.displayTitle) t.displayTitle = s.displayTitle
   t.protoId = s.protoId
   t.fromDetail = s.fromDetail
   t.createdAt = s.createdAt || t.createdAt
