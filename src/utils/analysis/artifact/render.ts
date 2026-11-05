@@ -506,7 +506,7 @@ const ARTIFACT_CSS = `
 .art-document a:hover{color:#1e40af}
 .art-document :where(a,.art-document-table):focus-visible{outline:2px solid #2563eb;outline-offset:3px}
 .art-document-table{max-width:100%;overflow-x:auto;margin:18px 0 22px;overscroll-behavior-x:contain;border-block:1.5px solid #64748b;scrollbar-width:thin}
-.art-document table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.7;text-align:left}
+.art-document table{width:100%;min-width:360px;border-collapse:collapse;font-size:12.5px;line-height:1.7;text-align:left}
 .art-document :where(th,td){padding:9px 12px;vertical-align:top;border-bottom:1px solid #e2e8f0;min-width:4em}
 .art-document th{font-family:Arial,"Microsoft YaHei",sans-serif;font-weight:600;white-space:nowrap;background:#f8fafc;color:#334155;border-bottom:1px solid #94a3b8}
 .art-document td:first-child{white-space:nowrap}
