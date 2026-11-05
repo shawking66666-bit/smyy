@@ -75,4 +75,3 @@ public/python/*
 !public/python/LICENSE
 # pulp 兼容层是手写源码（不是下载产物），必须进库
 !public/python/pulp.py
-.env
