@@ -72,7 +72,7 @@
         {
           "id": "overview",
           "intent": "explain",
-          "caption": "先认识对象与关系",
+          "caption": "第 {{step}} 拍 认识对象与关系",
           "explanation": "教学合成数据 尚未运行正式模型",
           "source_refs": [
             "analysis"
@@ -80,7 +80,46 @@
           "focus_ids": [
             "object-0",
             "object-2"
-          ]
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-0"
+          },
+          "state_bindings": {
+            "step": "state.step_number"
+          }
+        },
+        {
+          "id": "conditions",
+          "intent": "explain",
+          "caption": "再看影响输出的另一项输入",
+          "explanation": "沿着关系连线 核对输入怎样进入同一个输出对象",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-1"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-1"
+          }
+        },
+        {
+          "id": "output",
+          "intent": "conclude",
+          "caption": "最后回到需要解释的输出",
+          "explanation": "这里只说明对象之间的机制联系 正式结果仍待运行",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-2"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-2"
+          }
         }
       ]
     }

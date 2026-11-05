@@ -23,6 +23,7 @@ def main(argv=None):
     detail.add_argument("--version", required=True)
     validation = operations.add_parser("validate_spec")
     validation.add_argument("--spec", required=True)
+    validation.add_argument("--inputs", help="Injected input manifest; reads and verifies the referenced files")
     args = parser.parse_args(argv)
     try:
         if args.operation == "list_templates":
@@ -30,11 +31,16 @@ def main(argv=None):
         elif args.operation == "get_template":
             payload = template_detail(args.template_id, args.version)
         else:
-            payload = validate_spec(load_json(args.spec))
+            spec = load_json(args.spec)
+            payload = validate_spec(spec)
+            if args.inputs:
+                from modules.explanation_inputs import resolve_inputs
+                resolved = resolve_inputs(spec, args.inputs)
+                payload.update(inputs_verified=True, documents=resolved["documents"], data_summary=resolved["data_summary"], notice="Structure, references and actual input bytes verified; analysis semantics and rendered delivery are not verified")
     except ContractError as exc:
         payload = {"status": "error", "errors": [exc.error]}
-    except (OSError, json.JSONDecodeError) as exc:
-        payload = {"status": "error", "errors": [{"code": "INPUT_ACCESS_ERROR" if isinstance(exc, OSError) else "INVALID_SPEC",
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        payload = {"status": "error", "errors": [{"code": "INVALID_SPEC" if isinstance(exc, json.JSONDecodeError) else "INPUT_ACCESS_ERROR",
                    "field_path": "$.spec", "message": str(exc)}]}
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 1 if payload["status"] == "error" else 0

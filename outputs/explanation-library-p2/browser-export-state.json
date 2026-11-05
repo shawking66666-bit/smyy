@@ -1,0 +1,16 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "scene_id": "parameter",
+  "step_id": "explore",
+  "time_index": 0,
+  "parameters": {
+    "x": 2
+  },
+  "focus_ids": [
+    "x",
+    "y",
+    "formula"
+  ],
+  "playing": false
+}

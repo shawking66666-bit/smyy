@@ -1,0 +1,127 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "title": "预测偏差",
+  "data_status": "synthetic",
+  "result_status": "pending",
+  "source_map": {
+    "analysis": {
+      "document_ref": "examples/forecast-analysis.md",
+      "version": "fixture-1",
+      "locator": "机制说明"
+    }
+  },
+  "scope": "global",
+  "context": {
+    "objective": "观察偏差对平方误差的影响"
+  },
+  "scenes": [
+    {
+      "id": "panorama",
+      "template_id": "global-panorama",
+      "template_version": "1.0.0",
+      "mode": "explain",
+      "content": {
+        "objects": [
+          {
+            "id": "object-0",
+            "label": "预测值",
+            "description": "预测值的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "object-1",
+            "label": "实际观测",
+            "description": "实际观测的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "object-2",
+            "label": "误差评估",
+            "description": "误差评估的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "from": "object-0",
+            "to": "object-2",
+            "label": "机制联系",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "from": "object-1",
+            "to": "object-2",
+            "label": "输入条件",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "overview",
+          "intent": "explain",
+          "caption": "第 {{step}} 拍 认识对象与关系",
+          "explanation": "教学合成数据 尚未运行正式模型",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-0",
+            "object-2"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-0"
+          },
+          "state_bindings": {
+            "step": "state.step_number"
+          }
+        },
+        {
+          "id": "conditions",
+          "intent": "explain",
+          "caption": "再看影响输出的另一项输入",
+          "explanation": "沿着关系连线 核对输入怎样进入同一个输出对象",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-1"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-1"
+          }
+        },
+        {
+          "id": "output",
+          "intent": "conclude",
+          "caption": "最后回到需要解释的输出",
+          "explanation": "这里只说明对象之间的机制联系 正式结果仍待运行",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-2"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-2"
+          }
+        }
+      ]
+    }
+  ]
+}

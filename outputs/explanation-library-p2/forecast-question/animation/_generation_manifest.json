@@ -1,0 +1,37 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "resolved_templates": [
+    {
+      "id": "question-parameter-effect",
+      "version": "1.0.0"
+    }
+  ],
+  "source_documents": {
+    "examples/forecast-analysis.md": {
+      "path": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\templates\\explanation-v1\\examples\\forecast-analysis.md",
+      "version": "fixture-1",
+      "sha256": "45bdb1c2756d85ab1f333e517f59443503928b1167c8c44464ae05d63277de8b"
+    }
+  },
+  "source_map": {
+    "analysis": {
+      "document_ref": "examples/forecast-analysis.md",
+      "version": "fixture-1",
+      "locator": "机制说明"
+    }
+  },
+  "spec_sha256": "d42dc51e1635dce6aecdbaa44a4866a4086c76ee2c0068629bc7fb3ea0853539",
+  "inputs_sha256": "bf65c9cbd51b875ac9941b92845a4c5b8366342e890c555ca731bf107219b757",
+  "renderer_assets_sha256": {
+    "runtime.js": "77a7e20ea4431af737760a6cbeafb27592ea231e476ced8bcac7dd3bc4527b8d",
+    "layouts.css": "92395b40582a2e48f87d7e649a9a37f316faed6b3a379acbf6a83bc4b5a24671",
+    "registry.json": "5a60209b66aa1ca7e49b2798a9923a81b44bcdc65f3552ce2e5c3b6d5359d95a"
+  },
+  "output_sha256": {
+    "02_小问示例.html": "f7faee6778ecd0a5244a6da65b5010c33b6a339eeacd3f50de1eac185a7d25e9",
+    "_explanation_spec.json": "130522687786587df0dacd23b6501cb0943d1121de8b32d214d4cf2cef1564b1",
+    "quality_report.json": "19e81fc0ec0219431ebe2b0a937f8952f791c68e5da60be12cc36476a8ef8f6b"
+  }
+}

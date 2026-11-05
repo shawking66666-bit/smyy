@@ -140,6 +140,7 @@ def main() -> int:
     parser.add_argument("--problem", required=True, help="题目目录或题目 PDF 路径")
     parser.add_argument("--out-dir", required=True, help="HTML 产物目录（如 animation/）")
     parser.add_argument("--facts", default=None, help="facts.json 路径；缺省时从题目附件现算")
+    parser.add_argument("--inputs", default=None, help="explanation-v1 的显式来源清单；旧协议不使用")
     parser.add_argument("--title", default=None, help="覆盖标题；缺省用 scene_map.title")
     parser.add_argument(
         "--deterministic",
@@ -153,9 +154,19 @@ def main() -> int:
 
     payload = _load_scene_map(Path(args.scene_map)) if args.scene_map else None
     if payload is not None and "protocol" in payload:
-        from modules.explanation_contract import PROTOCOL, reject_unimplemented_render
+        from modules.explanation_contract import PROTOCOL
         if payload["protocol"] == PROTOCOL:
-            failure = reject_unimplemented_render()
+            from modules.explanation_contract import ContractError
+            from modules.explanation_render import generate
+            try:
+                if args.deterministic:
+                    raise ContractError("UNSUPPORTED_CAPABILITY", "$.deterministic", "Legacy selftest cannot render explanation-v1")
+                print(json.dumps(generate(args.scene_map, args.inputs, args.out_dir), ensure_ascii=False))
+                return 0
+            except ContractError as exc:
+                failure = {"status": "error", "errors": [exc.error]}
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                failure = {"status": "error", "errors": [{"code": "INVALID_SPEC" if isinstance(exc, json.JSONDecodeError) else "INPUT_ACCESS_ERROR", "field_path": "$.inputs", "message": str(exc)}]}
         else:
             failure = {"status": "error", "errors": [{"code": "UNSUPPORTED_CAPABILITY", "field_path": "$.protocol", "message": "Unknown explicit protocol"}]}
         print(json.dumps(failure, ensure_ascii=False))

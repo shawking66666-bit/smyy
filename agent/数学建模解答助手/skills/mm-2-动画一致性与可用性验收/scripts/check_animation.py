@@ -149,6 +149,10 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
         except json.JSONDecodeError:
             quality = {}
     if "protocol" in quality:
+        if quality["protocol"] == "explanation-v1":
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mm-2-Web动画实现规范/scripts"))
+            from modules.explanation_qa import check_explanation
+            return check_explanation(animation_dir)
         return [_item("EX1-协议分流", "FAIL", "显式协议尚无对应验收实现；禁止套用旧阈值或确定性自测放行")]
     deterministic = str(quality.get("generation_mode") or "") == "deterministic-facts"
 

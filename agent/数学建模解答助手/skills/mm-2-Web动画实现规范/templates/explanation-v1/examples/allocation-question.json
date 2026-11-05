@@ -58,7 +58,7 @@
         {
           "id": "explore",
           "intent": "explore",
-          "caption": "改变输入 观察关系",
+          "caption": "输入 {{input}} 对应输出 {{output}}",
           "explanation": "曲线与读数必须使用同一模型状态 不代表正式求解结果",
           "source_refs": [
             "analysis"
@@ -66,6 +66,23 @@
           "focus_ids": [
             "x",
             "y",
+            "formula"
+          ],
+          "state_bindings": {
+            "input": "model.x",
+            "output": "model.y"
+          },
+          "feedback_rule_id": "parameter-sign"
+        },
+        {
+          "id": "explain",
+          "intent": "explain",
+          "caption": "为什么输入变化会影响输出",
+          "explanation": "已审核教学机制限定为一元线性关系",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
             "formula"
           ]
         }

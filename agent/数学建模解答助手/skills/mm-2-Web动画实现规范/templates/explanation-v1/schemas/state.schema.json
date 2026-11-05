@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "schema_version",
+    "scene_id",
+    "step_id",
+    "time_index",
+    "parameters",
+    "focus_ids",
+    "playing"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "explanation-v1"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "scene_id": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "step_id": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "time_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        }
+      }
+    },
+    "focus_ids": {
+      "$ref": "common.schema.json#/$defs/texts"
+    },
+    "playing": {
+      "type": "boolean"
+    }
+  }
+}

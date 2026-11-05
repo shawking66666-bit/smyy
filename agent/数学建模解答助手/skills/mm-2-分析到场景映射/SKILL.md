@@ -7,7 +7,7 @@ description: 将已审核分析和附件事实映射为逐问差异化 scene_map
 
 ## explanation-v1 开发分流（2026-11-05）
 
-父任务显式指定新协议时先读实现 Skill 的 `templates/explanation-v1/README.md`，通过 list_templates/get_template 查询精确版本，再按 global/question schema 映射已审核分析；单幕字段不重复要求整档内容。当前只读目录与预检可运行，模板仍为 planned，生成尚不可用，不能登记完整 S2 交付。下文固定幕数、四块、旧 scene_map 字段与自测只适用于旧协议；新协议不得清洗成旧结构。保持 selected_model_id，不支持则报能力缺口，缺分析则反馈上游。来源按当前实际指针，未提供结果仍为 pending；不手写 HTML 代替未实现模板。
+父任务显式指定 explanation-v1 时先读实现 Skill 的 `templates/explanation-v1/README.md`，通过 list/get 精确版本选型，按 global/question schema 填配置；步骤 action/state_bindings/feedback_rule_id 仅使用注册能力。两个 local-prototype 支持单幕 scene-demo；生成调用 render_explanation.py 并显式提供实际来源清单，非教学小问 selection_ref 必须指向当前 JSON 选模。资料/结果缺失列缺项，无结果保留 pending，不改模型套模板。下文固定幕数/四块/scene_map 规则只适用于旧协议。full 编排和真实智能体交接未通过，不把单幕作为完整 S2。
 
 **先读 [references/原型对齐规范.md](references/原型对齐规范.md)**：它是 `template/原型` 的可执行提炼，规定每幕的解剖、组件配方、推荐骨架与反模式。**再读 [references/数值口径与证据核对.md](references/数值口径与证据核对.md)**：时间维度、功率/电量、价格倍数、平均与具体、结果与推断、证据链六本账，写 scene_map 前逐条过一遍。本 Skill 只负责把分析映射进这套结构，不另起一套页面骨架。
 

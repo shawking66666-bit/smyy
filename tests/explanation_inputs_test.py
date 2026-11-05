@@ -1,0 +1,147 @@
+"""Test actual input reads, generated artifacts and independent QA."""
+import copy
+import hashlib
+import json
+import sys
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "agent/数学建模解答助手/skills/mm-2-Web动画实现规范/scripts"
+sys.path.insert(0, str(SCRIPTS))
+from modules.explanation_contract import ROOT, ContractError, load_json, validate_spec, _validate_schema
+from modules.explanation_inputs import resolve_inputs
+from modules.explanation_render import generate
+from modules.explanation_qa import check_explanation
+
+
+class ExplanationInputsTests(unittest.TestCase):
+    def test_each_domain_and_scope_generates_deterministic_offline_artifacts(self):
+        for domain in ("allocation", "forecast"):
+            for scope in ("global", "question"):
+                with self.subTest(domain=domain, scope=scope), tempfile.TemporaryDirectory() as folder:
+                    spec = ROOT / f"examples/{domain}-{scope}.json"
+                    inputs = ROOT / f"examples/{domain}-inputs.json"
+                    first = generate(spec, inputs, Path(folder) / "first/animation")
+                    second = generate(spec, inputs, Path(folder) / "second/animation")
+                    self.assertEqual(first["handoff_status"], "pending_qa")
+                    self.assertEqual(Path(first["html_files"][0]).read_bytes(), Path(second["html_files"][0]).read_bytes())
+                    items = check_explanation(Path(folder) / "first/animation")
+                    self.assertFalse([item for item in items if item["status"] == "FAIL"], items)
+                    self.assertEqual(sum(item["status"] == "NOT_TESTED" for item in items), 2)
+
+    def test_action_bindings_and_feedback_are_checked_at_entry(self):
+        spec = load_json(ROOT / "examples/allocation-question.json")
+        cases = [({"state_bindings": {"value": "state.step_number"}, "caption": "{{missing}}"}, ".caption"),
+                 ({"feedback_rule_id": "invented"}, ".feedback_rule_id"),
+                 ({"action": {"type": "set-parameter", "parameter_id": "x", "value": 200}}, ".action.value"),
+                 ({"action": {"type": "select-object", "object_id": "x"}}, ".action.type")]
+        for fields, suffix in cases:
+            edited = copy.deepcopy(spec); edited["scenes"][0]["steps"][0].update(fields)
+            with self.subTest(fields=fields), self.assertRaises(ContractError) as caught:
+                validate_spec(edited)
+            self.assertEqual(caught.exception.error["field_path"], "$.scenes[0].steps[0]" + suffix)
+
+    def test_external_arrays_and_selection_are_resolved_from_actual_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            spec = load_json(ROOT / "examples/allocation-question.json")
+            fact = folder / "facts.json"
+            fact.write_text(json.dumps({"a/b": {"~samples": [1, 2, 3]}, "selected_model_id": spec["context"]["selected_model_id"]}), encoding="utf-8")
+            spec["source_map"] = {"analysis": {"document_ref": "facts", "version": "v2", "format": "json-pointer", "locator": "/selected_model_id"}, "samples": {"document_ref": "facts", "version": "v2", "format": "json-pointer", "locator": "/a~1b/~0samples"}}
+            spec["data_refs"] = {"observations": {"source_ref": "samples", "unit": "人次", "dimension": "samples"}}
+            spec["data_status"] = "input_facts"; spec["context"]["selection_ref"] = "analysis"
+            manifest = {"protocol": "explanation-v1", "schema_version": "1.0.0", "documents": {"facts": {"path": "facts.json", "version": "v2", "sha256": hashlib.sha256(fact.read_bytes()).hexdigest()}}}
+            path = folder / "inputs.json"; path.write_text(json.dumps(manifest), encoding="utf-8")
+            validate_spec(spec)
+            result = resolve_inputs(spec, path)
+            self.assertEqual(result["arrays"]["observations"], [1, 2, 3])
+            self.assertEqual(result["data_summary"]["observations"]["count"], 3)
+            self.assertNotIn("arrays", result["documents"])
+            spec["context"]["selected_model_id"] = "changed-model"
+            with self.assertRaises(ContractError) as caught:
+                resolve_inputs(spec, path)
+            self.assertEqual(caught.exception.error["field_path"], "$.context.selected_model_id")
+
+    def test_hash_version_missing_file_and_pointer_errors_are_distinct(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            spec = load_json(ROOT / "examples/allocation-global.json")
+            ref = next(iter(spec["source_map"].values()))["document_ref"]
+            source = folder / "analysis.md"; source.write_text("# 机制说明\n正文", encoding="utf-8")
+            for item, code, suffix in [({"path": "analysis.md", "version": "wrong", "sha256": "0" * 64}, "INVALID_SPEC", ".version"),
+                                      ({"path": "analysis.md", "version": "fixture-1", "sha256": "0" * 64}, "INVALID_SPEC", ".sha256"),
+                                      ({"path": "missing.md", "version": "fixture-1", "sha256": "0" * 64}, "INPUT_ACCESS_ERROR", ".path")]:
+                manifest = {"protocol": "explanation-v1", "schema_version": "1.0.0", "documents": {ref: item}}
+                path = folder / "inputs.json"; path.write_text(json.dumps(manifest), encoding="utf-8")
+                with self.assertRaises(ContractError) as caught:
+                    resolve_inputs(spec, path)
+                self.assertEqual(caught.exception.error["code"], code)
+                self.assertTrue(caught.exception.error["field_path"].endswith(suffix))
+
+    def test_generation_failure_does_not_create_output_and_qa_detects_mutation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            spec = ROOT / "examples/allocation-question.json"
+            with self.assertRaises(ContractError):
+                generate(spec, None, folder / "missing")
+            self.assertFalse((folder / "missing").exists())
+            result = generate(spec, ROOT / "examples/allocation-inputs.json", folder / "animation")
+            page = Path(result["html_files"][0]); page.write_text(page.read_text(encoding="utf-8") + "changed", encoding="utf-8")
+            items = check_explanation(folder / "animation")
+            self.assertTrue(any(item["item_id"].startswith("EX3") and item["status"] == "FAIL" for item in items))
+
+    def test_state_export_schema_is_explicit(self):
+        state = {"protocol": "explanation-v1", "schema_version": "1.0.0", "scene_id": "parameter", "step_id": "explore", "time_index": 0, "parameters": {"x": 2.0}, "focus_ids": ["x"], "playing": False}
+        _validate_schema(state, load_json(ROOT / "schemas/state.schema.json"), "$")
+        state["playing"] = "false"
+        with self.assertRaises(ContractError):
+            _validate_schema(state, load_json(ROOT / "schemas/state.schema.json"), "$")
+
+    def test_legacy_entry_dispatches_success_without_reading_the_missing_problem(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cmd = [sys.executable, str(SCRIPTS / "render_animation.py"), "--scene-map", str(ROOT / "examples/forecast-question.json"), "--inputs", str(ROOT / "examples/forecast-inputs.json"), "--problem", str(Path(folder) / "missing.pdf"), "--out-dir", str(Path(folder) / "animation")]
+            result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["status"], "generated")
+            qa_script = SCRIPTS.parents[1] / "mm-2-动画一致性与可用性验收/scripts/check_explanation.py"
+            qa = subprocess.run([sys.executable, str(qa_script), "--animation", str(Path(folder) / "animation")], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(qa.returncode, 0, qa.stderr)
+            self.assertEqual(json.loads(qa.stdout)["summary"]["fail"], 0)
+
+    def test_full_deck_rejection_and_bad_numeric_arrays(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            spec = load_json(ROOT / "examples/allocation-question.json")
+            spec["delivery"] = "full"; spec["context"].update(deliverables=["输出"], verification=["核验"])
+            path = folder / "spec.json"; path.write_text(json.dumps(spec), encoding="utf-8")
+            with self.assertRaises(ContractError) as caught:
+                generate(path, ROOT / "examples/allocation-inputs.json", folder / "animation")
+            self.assertEqual(caught.exception.error["code"], "UNSUPPORTED_CAPABILITY")
+            self.assertFalse((folder / "animation").exists())
+            spec = load_json(ROOT / "examples/allocation-question.json")
+            spec["source_map"] = {"analysis": {"document_ref": "facts", "version": "v1", "format": "json-pointer", "locator": "/values"}}
+            spec["data_refs"] = {"curve": {"source_ref": "analysis", "unit": "单位", "dimension": "samples"}}
+            fact = folder / "facts.json"; fact.write_text('{"values":[1,"bad"]}', encoding="utf-8")
+            inputs = {"protocol": "explanation-v1", "schema_version": "1.0.0", "documents": {"facts": {"path": "facts.json", "version": "v1", "sha256": hashlib.sha256(fact.read_bytes()).hexdigest()}}}
+            manifest = folder / "inputs.json"; manifest.write_text(json.dumps(inputs), encoding="utf-8")
+            with self.assertRaises(ContractError) as caught:
+                resolve_inputs(spec, manifest)
+            self.assertEqual(caught.exception.error["field_path"], "$.data_refs.curve")
+
+    def test_missing_manifest_and_spec_report_the_correct_entry_field(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            spec_path = ROOT / "examples/allocation-global.json"
+            spec = load_json(spec_path)
+            with self.assertRaises(ContractError) as caught:
+                resolve_inputs(spec, folder / "missing-inputs.json")
+            self.assertEqual(caught.exception.error["field_path"], "$.inputs")
+            with self.assertRaises(ContractError) as caught:
+                generate(folder / "missing-spec.json", ROOT / "examples/allocation-inputs.json", folder / "animation")
+            self.assertEqual(caught.exception.error["field_path"], "$.spec")
+
+
+if __name__ == "__main__":
+    unittest.main()

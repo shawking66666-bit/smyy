@@ -39,7 +39,7 @@ class ExplanationContractTests(unittest.TestCase):
     def test_query_filters_and_no_compatible_candidate(self):
         result = list_templates("question", "parameter-effect", "scalar-function", "compute")
         self.assertEqual([x["id"] for x in result["candidates"]], ["question-parameter-effect"])
-        self.assertFalse(result["candidates"][0]["render_available"])
+        self.assertEqual(result["candidates"][0]["status"], "local-prototype")
         for filters in [("global", None, None, "compute"), (None, None, None, "replay"), (None, "unknown", None, None)]:
             self.assertEqual(list_templates(*filters)["candidates"], [])
             self.assertTrue(list_templates(*filters)["reason"])
@@ -142,7 +142,8 @@ class ExplanationContractTests(unittest.TestCase):
                         cmd.append("--deterministic")
                     result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
                     self.assertEqual(result.returncode, 1, result.stderr)
-                    self.assertEqual(json.loads(result.stdout)["errors"][0]["code"], "UNSUPPORTED_CAPABILITY")
+                    expected = "MISSING_INPUT" if protocol == "explanation-v1" and not selftest else "UNSUPPORTED_CAPABILITY"
+                    self.assertEqual(json.loads(result.stdout)["errors"][0]["code"], expected)
                     self.assertFalse((folder / "animation").exists())
 
     def test_new_quality_cannot_pass_legacy_qa(self):

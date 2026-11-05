@@ -6,8 +6,8 @@
       "id": "global-panorama",
       "version": "1.0.0",
       "scope": "global",
-      "status": "planned",
-      "render_available": false,
+      "status": "local-prototype",
+      "render_available": true,
       "purpose": "介绍目标、对象与关系",
       "purposes": [
         "objects-and-relations"
@@ -65,14 +65,26 @@
         "missing-source",
         "unresolved-focus",
         "capacity-rejection"
+      ],
+      "actions": [
+        "select-object"
+      ],
+      "state_bindings": [
+        "state.step_number"
+      ],
+      "feedback_rules": [],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo"
       ]
     },
     {
       "id": "question-parameter-effect",
       "version": "1.0.0",
       "scope": "question",
-      "status": "planned",
-      "render_available": false,
+      "status": "local-prototype",
+      "render_available": true,
       "purpose": "解释一个输入对有限模型输出的影响",
       "purposes": [
         "parameter-effect"
@@ -121,7 +133,7 @@
             "上下界、单位、精度明确"
           ],
           "limitations": [
-            "运行时与计算测试尚未实现",
+            "仅登记的一元公式 不调用求解器",
             "不可重算其他模型",
             "不执行配置代码"
           ]
@@ -151,6 +163,22 @@
         "unregistered-compute",
         "pending-without-result",
         "exploration-resume-reset"
+      ],
+      "actions": [
+        "set-parameter"
+      ],
+      "state_bindings": [
+        "model.x",
+        "model.y",
+        "state.step_number"
+      ],
+      "feedback_rules": [
+        "parameter-sign"
+      ],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo"
       ]
     }
   ]
