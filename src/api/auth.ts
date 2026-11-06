@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 认证接口 —— 对接 agent-platform 的 AuthController（/api/auth/*）
  *
  * 复用沙箱模块已有的 http 客户端（`@/api/http`）：
@@ -32,7 +32,7 @@ import {
 export interface TokenResponse {
   accessToken: string
   refreshToken: string
-  /** 统一认证的 OAuth2 access_token：数模演易后端查权限码要用它（X-OAuth-Token） */
+  /** 统一认证的 OAuth2 access_token：调查演易后端查权限码要用它（X-OAuth-Token） */
   oauthAccessToken?: string
   tokenType?: string
   userId: string

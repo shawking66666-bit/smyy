@@ -1,9 +1,9 @@
 {
-  "name": "smyy-sandbox",
+  "name": "tjdc-sandbox",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "数模演易 · 沙箱工作台（复用既有智能体会话运行底座）",
+  "description": "调查演易 · 沙箱工作台（复用既有智能体会话运行底座）",
   "scripts": {
     "dev": "node scripts/sandbox/prepare-python.mjs && vite",
     "dev:fast": "vite",

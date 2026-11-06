@@ -18,15 +18,15 @@ function arg(name, dflt = '') {
 }
 const flag = (name) => args.includes(`--${name}`)
 
-const BASE = arg('base', process.env.SMYY_BACKEND || 'http://192.168.1.245:8084').replace(/\/+$/, '')
+const BASE = arg('base', process.env.TJDC_BACKEND || 'http://192.168.1.245:8084').replace(/\/+$/, '')
 const AGENT_NAME = arg('agent', '数学建模解答助手')
 const AGENT_ID = arg('agent-id', '')
 const MATCH = arg('match', '')
-const USER = arg('user', process.env.SMYY_USER || '')
-const PASS = arg('pass', process.env.SMYY_PASS || '')
+const USER = arg('user', process.env.TJDC_USER || '')
+const PASS = arg('pass', process.env.TJDC_PASS || '')
 const YES = flag('yes')
 
-let token = arg('token', process.env.SMYY_TOKEN || '')
+let token = arg('token', process.env.TJDC_TOKEN || '')
 
 async function call(path, opts = {}) {
   const res = await fetch(BASE + path, {

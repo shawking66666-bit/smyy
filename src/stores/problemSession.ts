@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 赛题 → 会话 / run 的登记处 —— 「一道赛题 = 一个会话 = 一个环境」的落地件
  *
  * 这是全模块最容易被做错、也最不能省的一件：
@@ -19,8 +19,8 @@ import { computed, ref } from 'vue'
 
 import { threadIdOf } from '@/stores/analysis'
 
-const RUN_KEY = 'smyy.problem_run_map'
-const CUR_KEY = 'smyy.current_problem'
+const RUN_KEY = 'tjdc.problem_run_map'
+const CUR_KEY = 'tjdc.current_problem'
 
 /** 生成一个前端新建会话的 threadId（前缀必须是 main-） */
 export function newThreadId(): string {

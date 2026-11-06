@@ -8,7 +8,7 @@ export type ResultCategory = 'paper' | 'table' | 'code' | 'image' | 'data'
 /**
  * 成果文件条目。
  *
- * 三种形态（与后端 SmyyOutsourcedCaseService#applyResultFiles 对齐）：
+ * 三种形态（与后端 TjdcOutsourcedCaseService#applyResultFiles 对齐）：
  * - 文本：{ name, category, kind:'text', text } —— HTML / TXT / MD
  * - 二进制新上传：{ name, category, kind:'binary', token } —— PDF / Word / Excel / 图片
  * - 已存在（编辑回环）：{ name, category, kind, path, url, size }
@@ -38,7 +38,7 @@ export interface StagedCaseAsset {
 /**
  * 案例库行（后端 CaseView 的 1:1 映射）。
  *
- * 2026-10-22 对齐 agents-backend-smyy：
+ * 2026-10-22 对齐 agents-backend-tjdc：
  * - 元数据从「标签字符串」拆成结构化字段 year / category / problemType / problemCode；
  * - tag 仍保留（后端从 entries 子表 entry_key='tag' 读出），但现在由前端按元数据自动拼；
  * - pinned 决定它进不进首页轮播；summary 保留在库里但案例管理不再让手填。
@@ -125,11 +125,11 @@ export interface CaseDicts {
 
 export const outsourcedCaseApi = {
   list: async (admin = false) => {
-    const path = admin ? '/api/smyy/admin/cases' : '/api/smyy/cases'
+    const path = admin ? '/api/tjdc/admin/cases' : '/api/tjdc/cases'
     /* 案例库是首页首屏数据，不能等默认的 60 秒：15 秒拿不到就让调用方回落内置题库 */
     return (await http.get<{ items: OutsourcedCase[]; total: number }>(path, undefined, { timeoutMs: 15_000 })).items
   },
-  get: (protoId: string) => http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`),
+  get: (protoId: string) => http.get<OutsourcedCase>(`/api/tjdc/cases/${encodeURIComponent(protoId)}`),
   /**
    * 浏览次数 +1：打开案例详情时调用。
    *
@@ -138,12 +138,12 @@ export const outsourcedCaseApi = {
    */
   addView: (protoId: string) =>
     http.post<{ protoId: string; views: number }>(
-      `/api/smyy/cases/${encodeURIComponent(protoId)}/view`,
+      `/api/tjdc/cases/${encodeURIComponent(protoId)}/view`,
       undefined,
       { timeoutMs: 8_000 },
     ),
-  dicts: () => http.get<CaseDicts>('/api/smyy/case-dicts'),
-  upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data, { timeoutMs: 300_000 }),
+  dicts: () => http.get<CaseDicts>('/api/tjdc/case-dicts'),
+  upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/tjdc/admin/cases', data, { timeoutMs: 300_000 }),
   /**
    * 二进制文件暂存上传（PDF / Word / Excel / 图片 / 题目附件）。
    * 返回 token，提交案例时放进对应板块条目；后端 upsert 时搬到案例目录。
@@ -153,17 +153,17 @@ export const outsourcedCaseApi = {
     const fd = new FormData()
     fd.append('file', file, file.name)
     fd.append('category', category)
-    return http.upload<StagedCaseAsset>('/api/smyy/admin/case-assets', fd)
+    return http.upload<StagedCaseAsset>('/api/tjdc/admin/case-assets', fd)
   },
   replaceSection: (protoId: string, section: CaseSection, content: string | null) =>
-    http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/sections/${section}`, { content }, { timeoutMs: 300_000 }),
+    http.put<OutsourcedCase>(`/api/tjdc/admin/cases/${encodeURIComponent(protoId)}/sections/${section}`, { content }, { timeoutMs: 300_000 }),
   /** 置顶开关：只动 pinned，不涨版本号、不碰内容文件。
    *  显式 15s 超时：http 的业务请求默认没有超时，一旦请求挂住，
    *  页面里的 pinBusy 会一直非空，按钮点下去全部静默无反应。 */
   pin: (protoId: string, pinned: boolean) =>
-    http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/pin`, { pinned }, { timeoutMs: 15000 }),
+    http.put<OutsourcedCase>(`/api/tjdc/admin/cases/${encodeURIComponent(protoId)}/pin`, { pinned }, { timeoutMs: 15000 }),
   /** 删除：后端连带删 entries 子表与 public/cases/<protoId> 目录。 */
-  remove: (protoId: string) => http.delete<void>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}`),
+  remove: (protoId: string) => http.delete<void>(`/api/tjdc/admin/cases/${encodeURIComponent(protoId)}`),
 
   /* ── 封面（2026-10-26）──────────────────────────────────────────
      封面此前一直是「前端硬编码 + 静态图兜底」，后端 /covers 从来没有实现过。
@@ -173,20 +173,20 @@ export const outsourcedCaseApi = {
   uploadCover: (protoId: string, file: File) => {
     const fd = new FormData()
     fd.append('file', file, file.name)
-    return http.upload<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover`, fd)
+    return http.upload<OutsourcedCase>(`/api/tjdc/admin/cases/${encodeURIComponent(protoId)}/cover`, fd)
   },
 
   /** 调后端生图模型重新生成封面（同步慢请求，给 5 分钟）。 */
   generateCover: (protoId: string) =>
     http.post<OutsourcedCase>(
-      `/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover/generate`,
+      `/api/tjdc/admin/cases/${encodeURIComponent(protoId)}/cover/generate`,
       {},
       { timeoutMs: 300_000 },
     ),
 
   /** 生图能力是否已配置（未配置时按钮置灰并给出原因）。 */
   coverAvailable: () =>
-    http.get<{ available: boolean; hint: string }>('/api/smyy/admin/cover-available', undefined, {
+    http.get<{ available: boolean; hint: string }>('/api/tjdc/admin/cover-available', undefined, {
       timeoutMs: 10_000,
     }),
 }

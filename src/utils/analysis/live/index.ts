@@ -563,7 +563,7 @@ function pending(s: LiveStream): boolean {
 
 /* ── 样式（自己注入，不动生成物那套 CSS） ─────────────────────────────────── */
 
-const STYLE_ID = 'smyy-live-style'
+const STYLE_ID = 'tjdc-live-style'
 
 /**
  * 把对话流那张样式表挂进 head，幂等。

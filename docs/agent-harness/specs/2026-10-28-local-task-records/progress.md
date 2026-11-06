@@ -58,7 +58,7 @@
 ## 第二步范围调整：读取平台 sessions
 
 用户取消新增数据库方案，纠正文件夹为 sessions。当前以 session-history-spec.md 为准。
-本轮撤销了尚未交付的工作记录表 / 接口 / 前端保存模块；agents-backend-smyy 的 git status --short 为空，没有执行迁移或部署。
+本轮撤销了尚未交付的工作记录表 / 接口 / 前端保存模块；agents-backend-tjdc 的 git status --short 为空，没有执行迁移或部署。
 保留第一步，账号解析补充 JWT sub（与已检查平台 JwtService 一致）。其他并行工作产生的传输层改动原样保留。
 
 已实现：App 中独立只读历史窗口，不改生成的 PrototypeShell；含归档列表、检索、最近 50 条、ID 游标前翻、手动刷新、错误和空记录提示、文本转义、账号切换清理。无运行 / 停止 / 删除请求。

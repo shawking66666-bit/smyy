@@ -136,7 +136,7 @@ export function fetchSessionProgress(agentId: string, sessionId: string): Promis
  * 这条会话的后端 run 还在不在跑 —— 返回两个口径，别混用。
  *
  * 为什么非有这个探针：AG-UI 的 SSE 受超时约束挂不久，前端断流 ≠ 后端干完 ——
- * smyy 的智能体是**异步编排型**，流一关它就转后台（派子智能体 + wakeup 自驱续跑），
+ * tjdc 的智能体是**异步编排型**，流一关它就转后台（派子智能体 + wakeup 自驱续跑），
  * 实测一轮 20–40 分钟。而这段窗口里再发 run 必被并发守卫拒（409）。
  *
  * - `running`：**父会话**还有 run 在跑（`SessionActivityTracker` 权威）。

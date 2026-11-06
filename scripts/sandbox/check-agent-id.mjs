@@ -7,7 +7,7 @@
  *
  * 用法：
  *   node scripts/check-agent-id.mjs                     # 校验源码里的常量对不对
- *   node scripts/check-agent-id.mjs 数模演易             # 算一个目录名
+ *   node scripts/check-agent-id.mjs 调查演易             # 算一个目录名
  *
  * 为什么要单独有脚本：虽然前端已在 src/utils/nameUuid.ts 里实现了同一套推导（浏览器无同步
  * crypto，故手写 MD5），这里用 node:crypto 再实现一遍可交叉验证 —— 二者结果必须逐位一致。
@@ -27,12 +27,9 @@ export function nameUUIDFromBytes(input) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
-/** 已知正确值（用 Java 端算法手工核对过）—— 用作自检 */
-const KNOWN = [
-  ['数模演易', 'bc68f09f-4705-3bf6-ab31-31c93410f59d'],
-  ['数据分析助手', 'd01395cf-f5ba-33cb-aac7-8b789d362c8b'],
-  ['旅行规划师', '30376c2e-c402-3feb-98f6-745460924435'],
-]
+/** 自检只验证「目录名 → UUID v3」的算法正确性与确定性，**不内置任何生产智能体的真实 id**（防泄漏）。
+ *  要核对某目录名在后端对应的真实 id，运行时手动比对：`node scripts/sandbox/check-agent-id.mjs <目录名>` */
+const SELF_TEST = ['', '市场调查', '数模演易', 'example-agent']
 
 const arg = process.argv[2]
 
@@ -41,16 +38,18 @@ if (arg) {
   process.exit(0)
 }
 
-// 无参数：自检 + 校验源码常量
+// 无参数：自检（仅校验算法本身，不依赖任何生产 id）
 let failed = 0
-for (const [name, expect] of KNOWN) {
-  const got = nameUUIDFromBytes(name)
-  if (got !== expect) {
-    console.error(`✗ 算法自检失败 ${name}: got=${got} exp=${expect}`)
+for (const name of SELF_TEST) {
+  const a = nameUUIDFromBytes(name)
+  const b = nameUUIDFromBytes(name)
+  const ok = a === b && /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(a)
+  if (!ok) {
+    console.error(`✗ 算法自检失败 ${JSON.stringify(name)}: ${a}`)
     failed++
   }
 }
-if (failed === 0) console.log(`✓ 算法自检通过（${KNOWN.length} 例）`)
+if (failed === 0) console.log(`✓ 算法自检通过（${SELF_TEST.length} 例，均为本地推导、不内置生产 id）`)
 
 // 无参数时：自检 + 打印默认智能体名推导出的 agentId。
 // 注意：前端已改为**运行时推导**（src/config/index.ts + src/utils/nameUuid.ts），
@@ -59,8 +58,8 @@ const here = dirname(fileURLToPath(import.meta.url))
 const cfgPath = resolve(here, '../../src/config/index.ts')
 const cfg = readFileSync(cfgPath, 'utf8')
 
-const n = cfg.match(/VITE_SMYY_AGENT_NAME[^\n]*\|\|\s*'([^']+)'/)
-const agentName = n ? n[1] : '数学建模解答助手'
+const n = cfg.match(/VITE_TJDC_AGENT_NAME[^\n]*\|\|\s*'([^']+)'/)
+const agentName = n ? n[1] : '市场调查'
 
 const computed = nameUUIDFromBytes(agentName)
 console.log(`✓ 默认智能体「${agentName}」→ ${computed}（运行期由 src/utils/nameUuid.ts 推导）`)

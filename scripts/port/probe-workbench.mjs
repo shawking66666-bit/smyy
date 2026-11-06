@@ -37,7 +37,7 @@ const PORT = 18713 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://127.0.0.1:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
+const OUT_DIR = process.env.TJDC_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 const PROBLEM_A = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'
 const PROBLEM_B = '某城市要在地铁沿线布置共享单车投放点，已知各站点日均需求与调度成本，求总成本最小的投放方案。'
@@ -162,7 +162,7 @@ async function threadMapIds(cdp) {
     `(() => {
        try {
          const uid = localStorage.getItem('user_id') || ''
-         const raw = localStorage.getItem('smyy.analysis_thread_map' + (uid ? '.' + uid : '')) || '{}'
+         const raw = localStorage.getItem('tjdc.analysis_thread_map' + (uid ? '.' + uid : '')) || '{}'
          const m = JSON.parse(raw)
          return Object.values(m || {}).filter((v) => typeof v === 'string' && v)
        } catch (e) { return [] }
@@ -235,7 +235,7 @@ const SNAP = `(() => {
     foldSummary: th.length ? txt(th[0].querySelector('summary')) : '',
     foldBodyLen: th.length ? txt(th[0].querySelector('.lv-proc')).length : -1,
     toolRows: document.querySelectorAll('.lv-think .lv-tool').length,
-    taskCount: (() => { try { return (JSON.parse(localStorage.getItem('smyy.work.tasks') || '{}').items || []).length } catch (e) { return -1 } })(),
+    taskCount: (() => { try { return (JSON.parse(localStorage.getItem('tjdc.work.tasks') || '{}').items || []).length } catch (e) { return -1 } })(),
   }
 })()`
 

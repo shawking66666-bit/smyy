@@ -24,7 +24,7 @@
 - 测试站首页 HTTP 200、nginx/1.26.1；已部署入口 index-C8asFvXv.js。
 - 测试站入口脚本包含前几轮的“没有确认受理”“智能体还有一项确认未处理”“本轮回复已结束”字符串，不能将本次故障简单归因于漏部署这些修复。
 - 未登录的 /api/agents、/api/agui-events、/agent-auth/me、/api/notify/stream 均返回结构化 HTTP 401。这仅证明路由到达鉴权层，不证明模型正常或登录后的全部接口正常。
-- 本地两份历史配置对应 smyy、agent_platform 的 agui_events 最晚仅到 10 月 21 日。本次只读找到 agent_platform_server 中当天的事件。
+- 本地两份历史配置对应 tjdc、agent_platform 的 agui_events 最晚仅到 10 月 21 日。本次只读找到 agent_platform_server 中当天的事件。
 - 当天该后端在北京时间 14:31:05 记录 SERVER_RUN 错误：`HTTP transport error during streaming: SSE/NDJSON stream failed: java.io.IOException: RST_STREAM received`。
 - 相同后台会话在 14:32:35、14:37:13 记录 SERVER_RUN 错误：`Retries exhausted: 2/2`；14:41:37 记录自动恢复提示，提及等待 240 秒与本会话第 3/5 次自动恢复。
 - 这些错误事件属于 admin 会话。截图所示 Dyer1111 在当日同一查询窗口内有事件，但没有落库 RUN_ERROR。因此不能把 admin 会话的错误直接当成截图请求的异常堆栈，也不能从零 RUN_ERROR 推断用户请求正常。

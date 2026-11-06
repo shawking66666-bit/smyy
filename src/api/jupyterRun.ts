@@ -1,12 +1,12 @@
 import { http, httpStream } from '@/api/http'
 
 /**
- * Jupyter 沙箱执行客户端（对接 agents-backend-smyy 的 `/api/smyy/sandbox/**`）。
+ * Jupyter 沙箱执行客户端（对接 agents-backend-tjdc 的 `/api/tjdc/sandbox/**`）。
  *
- * 执行是 SSE 流式：`POST /api/smyy/sandbox/{protoId}/run`，每行 `data: {json}`，
+ * 执行是 SSE 流式：`POST /api/tjdc/sandbox/{protoId}/run`，每行 `data: {json}`，
  * 事件 `type` 为 status / stdout / stderr / result / display / error / done。
  *
- * `/api/smyy/**` 走业务 token（见 http.ts 的 channelOf），由主线登录态即可。
+ * `/api/tjdc/**` 走业务 token（见 http.ts 的 channelOf），由主线登录态即可。
  */
 
 /** 提交给内核的输入文件。encoding 为 base64 时 content 直接解码，否则按 UTF-8 落盘。 */
@@ -28,7 +28,7 @@ export interface JupyterEvent {
   executionCount?: number
 }
 
-const base = (protoId: string): string => `/api/smyy/sandbox/${encodeURIComponent(protoId)}`
+const base = (protoId: string): string => `/api/tjdc/sandbox/${encodeURIComponent(protoId)}`
 
 /** 发起一次执行，返回原始 Response 供读流。 */
 export function runJupyter(

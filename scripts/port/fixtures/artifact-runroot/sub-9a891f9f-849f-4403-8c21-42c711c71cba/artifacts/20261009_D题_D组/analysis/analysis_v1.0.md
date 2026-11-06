@@ -30,7 +30,7 @@
 
 **实测事实补充**：`probe_inputs.py` 报的 `rows=0, columns=0`（4 个 result 文件）**不是读取失败**——脚本把表头当 header 行，`body_rows = shape[0]-1 = 0`，即"仅有表头的空模板"。已用 openpyxl 独立复核确认（表头存在、数据行为 0）。
 
-**路径口径**：本文件与两个 JSON 中的相对路径均以**本会话目录** `sub-9a891f9f-849f-4403-8c21-42c711c71cba/` 为前缀（运行态根 `E:\数模演易\smyy\workspace\runtimes\14ef7e16-06c8-34ff-8845-c19866cb2689`）；表中 `…/附件/` 即 `sub-9a891f9f-849f-4403-8c21-42c711c71cba/artifacts/20261009_D题_D组/input/D题/附件/`。文件名与哈希以 `input/D题/input_manifest.json`（`prepare_input.py` 生成）为准。
+**路径口径**：本文件与两个 JSON 中的相对路径均以**本会话目录** `sub-9a891f9f-849f-4403-8c21-42c711c71cba/` 为前缀（运行态根 `E:\调查演易\tjdc\workspace\runtimes\14ef7e16-06c8-34ff-8845-c19866cb2689`）；表中 `…/附件/` 即 `sub-9a891f9f-849f-4403-8c21-42c711c71cba/artifacts/20261009_D题_D组/input/D题/附件/`。文件名与哈希以 `input/D题/input_manifest.json`（`prepare_input.py` 生成）为准。
 
 ---
 

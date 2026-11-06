@@ -24,7 +24,7 @@
  *     夹具放在仓内 ⇒ 不依赖任何本机运行态根，换设备/换工作区照样能跑。
  *
  * 运行：node scripts/port/probe-artifacts.mjs
- *   环境变量（都可选）：CHROME_PATH=Chrome 可执行文件 · SMYY_OUT_DIR=截图输出目录
+ *   环境变量（都可选）：CHROME_PATH=Chrome 可执行文件 · TJDC_OUT_DIR=截图输出目录
  */
 
 import { spawn } from 'node:child_process'
@@ -32,15 +32,15 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-/** 本脚本所在目录（…/smyy/scripts/port）—— 所有相对定位都从它出发，不写绝对路径 */
+/** 本脚本所在目录（…/tjdc/scripts/port）—— 所有相对定位都从它出发，不写绝对路径 */
 const HERE = import.meta.dirname
 
 /** Chrome 路径：默认按 Windows 常见安装位，换设备用 CHROME_PATH 覆盖 */
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18710 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
-/** 截图输出目录：默认 <数模演易>/outputs（仓外一级），用 SMYY_OUT_DIR 覆盖 */
-const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(HERE, '../../../outputs')
+/** 截图输出目录：默认 <调查演易>/outputs（仓外一级），用 TJDC_OUT_DIR 覆盖 */
+const OUT_DIR = process.env.TJDC_OUT_DIR || resolve(HERE, '../../../outputs')
 
 /** 探针用的题面（≥ 20 字即可开题） */
 const PROBLEM = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'

@@ -5,7 +5,7 @@
   这些 id 找 DOM 的（`$('view-home')` 之类）。改模板上的 id/class 会静默打断原型逻辑。
 -->
 <template>
-<div class="smyy-proto">
+<div class="tjdc-proto">
 <!-- 顶栏统一走公共 SiteNav：菜单项（首页 / 案例管理 / 团队管理、后台管理收在账号下拉）
      只在这里维护一份，页面不再各自复制导航 -->
 <SiteNav />
@@ -75,7 +75,7 @@
 
   <div class="foot">
     <div class="foot-in">
-      <span>数模演易 · MathModeling Studio</span>
+      <span>调查演易 · MathModeling Studio</span>
       <div class="grow"></div>
       <span>面向高职与本科生的数学建模竞赛实训平台</span>
     </div>
@@ -497,7 +497,7 @@ setPrototypeNavHooks({
 })
 
 /* ── 真实分析通道（本轮新增）────────────────────────────────────────────
-   注册给 core 用：进 C 题工作台时先让「数模演易」智能体读题并生成分析，
+   注册给 core 用：进 C 题工作台时先让「调查演易」智能体读题并生成分析，
    分析与候选模型优先用它；未登录、后端不可用、跑失败都自动回落到内置剧本。
    注册表为空时 core 会当作「没有这条通道」，所以单跑原型逻辑不受影响。 */
 setPrototypeAnalysisHooks(createAnalysisHooks())

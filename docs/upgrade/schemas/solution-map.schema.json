@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "smyy normalized solution map - Phase 0 draft",
+  "title": "tjdc normalized solution map - Phase 0 draft",
   "description": "Target questions[] contract; production routes[] still needs an explicit adapter. ID uniqueness, reference existence and acyclicity require graph checks.",
   "type": "object",
   "required": ["questions"],

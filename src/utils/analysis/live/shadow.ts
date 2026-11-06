@@ -5,20 +5,20 @@
  * 误过滤评估。显示层默认启用过滤，shadow 可用于回退评估。
  *
  * 开关优先级：
- *   localStorage['smyy.dialogueFilter']  >  VITE_DIALOGUE_FILTER  >  on
+ *   localStorage['tjdc.dialogueFilter']  >  VITE_DIALOGUE_FILTER  >  on
  * 取值：off / shadow / on
  *
  * 控制台：
- *   window.__smyyDialogueFilter.stats()
- *   window.__smyyDialogueFilter.analyze('一段智能体原文')
- *   window.__smyyDialogueFilter.reset()
+ *   window.__tjdcDialogueFilter.stats()
+ *   window.__tjdcDialogueFilter.analyze('一段智能体原文')
+ *   window.__tjdcDialogueFilter.reset()
  */
 
 import { filterDialogueText, type FilterCategory, type FilterResult } from './filter'
 
 export type DialogueFilterMode = 'off' | 'shadow' | 'on'
 
-const STORAGE_KEY = 'smyy.dialogueFilter'
+const STORAGE_KEY = 'tjdc.dialogueFilter'
 const SEEN_LIMIT = 800
 const SAMPLE_LIMIT = 12
 const MAX_SHADOW_CHARS = 200_000
@@ -182,7 +182,7 @@ export function shadowText(source: 'live' | 'transcript', text: string, id = '')
     if (isDev() && !hinted) {
       hinted = true
       console.info(
-        '[dialogue-filter] shadow mode: 只统计、不隐藏。用 window.__smyyDialogueFilter.stats() 查看命中。',
+        '[dialogue-filter] shadow mode: 只统计、不隐藏。用 window.__tjdcDialogueFilter.stats() 查看命中。',
       )
     }
   } catch {
@@ -233,7 +233,7 @@ function installDebugApi(): void {
         sanitizeInline: false,
       }),
   }
-  ;(window as unknown as { __smyyDialogueFilter?: DialogueFilterDebugApi }).__smyyDialogueFilter = api
+  ;(window as unknown as { __tjdcDialogueFilter?: DialogueFilterDebugApi }).__tjdcDialogueFilter = api
 }
 
 installDebugApi()

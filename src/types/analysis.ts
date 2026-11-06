@@ -1,5 +1,5 @@
 /**
- * 「题目分析」产物契约 —— 与 smyy 自带「数学建模解答助手」的产物对齐
+ * 「题目分析」产物契约 —— 与 tjdc 自带「数学建模解答助手」的产物对齐
  *
  * 为什么在这里再写一份类型：那边是文件型 Agent 的 JSON 产物，形状由它的
  * `mm-1-*` 系列 Skill 规定（`truth/problem_contract.json`、`truth/solution_map.json`、

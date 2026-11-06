@@ -231,7 +231,7 @@ const route = useRoute()
  * 选择记在 localStorage，下次进来还是上次那个视图。
  */
 type ViewMode = 'flow' | 'files'
-const VIEW_KEY = 'smyy.artifact.view'
+const VIEW_KEY = 'tjdc.artifact.view'
 function readView(): ViewMode {
   try {
     return localStorage.getItem(VIEW_KEY) === 'files' ? 'files' : 'flow'

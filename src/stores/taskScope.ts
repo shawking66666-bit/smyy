@@ -28,7 +28,7 @@ export function readTaskScope(): TaskScope | null {
   try {
     let userId = ''
     if (AUTH_MODE === 'mock') {
-      const user = JSON.parse(localStorage.getItem('smyy:user') || 'null') as { username?: string } | null
+      const user = JSON.parse(localStorage.getItem('tjdc:user') || 'null') as { username?: string } | null
       if (user?.username) userId = `mock:${user.username.toLowerCase()}`
     } else {
       const token = getAccessToken('agent')
@@ -58,7 +58,7 @@ export function refreshTaskScope(): void {
 }
 
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener('smyy:auth-identity-changed', refreshTaskScope)
+  window.addEventListener('tjdc:auth-identity-changed', refreshTaskScope)
   // token 和用户键属于同源共享存储；其他标签页退出/换账号时也撤下旧任务。
   window.addEventListener('storage', refreshTaskScope)
 }

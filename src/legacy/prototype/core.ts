@@ -68,7 +68,7 @@ export { VIEWS, go } from './shell'
    不要用 build-port.mjs --force 覆盖。
    ================================================================== */
 /* ==================================================================
-   原型逻辑层（原数模演易原型v2.html 内联脚本，逐字搬运后逐步外置）
+   原型逻辑层（原调查演易原型v2.html 内联脚本，逐字搬运后逐步外置）
 
    搬运时的六类改动（保留备查）：
      1. 剔除 1,015,738 字符截图 base64，改引用 public/cases/p3/anim-shots/*.png
@@ -724,7 +724,7 @@ export function installPrototypeGlobals() {
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 101 }
+  w.__tjdcPrototype = { installed: true, count: 101 }
 }
 
 export const PROTOTYPE_FN_COUNT = 101

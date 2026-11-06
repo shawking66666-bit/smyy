@@ -4,8 +4,8 @@
 
 ## 范围与授权
 
-用户取消本地数据库方案，明确业务后端是 agents-backend-smyy（此前误称 agent-platform-smyy）。
-只修改 E:/数模演易/agents-backend-smyy 与 E:/数模演易/smyy。
+用户取消本地数据库方案，明确业务后端是 agents-backend-tjdc（此前误称 agent-platform-tjdc）。
+只修改 E:/调查演易/agents-backend-tjdc 与 E:/调查演易/tjdc。
 复用开源 Spring Boot / Spring Data JPA 的现有工程，不引入新的服务或数据库产品。
 不创建 IndexedDB；不更改智能体平台后端；不执行线上迁移或部署。
 
@@ -30,7 +30,7 @@
 4. 文件大小和任务总量受控；校验失败不破坏已保存文件；下载强制附件返回。
 5. 前端保存/加载、草稿切换、消息分批保存、刷新发现记录、长对话与超过 12 个任务通过回归。
 6. 旧记录迁移需要确认，原缓存不删除，重复迁移不产生重复任务。
-7. 业务保存走独立 /api/smyy/work-records 代理与业务 token，不落到智能体会话扩展接口。
+7. 业务保存走独立 /api/tjdc/work-records 代理与业务 token，不落到智能体会话扩展接口。
 8. 前后端测试、类型检查与构建，并明确区分本机测试与线上迁移/部署。
 
 ## 实施顺序

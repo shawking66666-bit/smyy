@@ -21,13 +21,13 @@ export default defineConfig(({ mode }) => {
   const agentTarget =
     process.env.VITE_BACKEND_TARGET_AGENT || env.VITE_BACKEND_TARGET_AGENT || 'http://localhost:8080'
   /**
-   * smyy 业务侧独立后端（案例库 / 会员体系 / 沙箱 / 成果）。
+   * tjdc 业务侧独立后端（案例库 / 会员体系 / 沙箱 / 成果）。
    *
-   * 本地双后端联调时：agent-platform 负责登录鉴权（默认 8080），smyy 后端负责
-   * /api/smyy/** 业务接口（默认 8081）。留空则全部走 backendTarget，保持单后端行为。
-   * 前提：两侧 JWT 密钥必须一致，否则 smyy 后端验不过主后端签发的 token。
+   * 本地双后端联调时：agent-platform 负责登录鉴权（默认 8080），tjdc 后端负责
+   * /api/tjdc/** 业务接口（默认 8081）。留空则全部走 backendTarget，保持单后端行为。
+   * 前提：两侧 JWT 密钥必须一致，否则 tjdc 后端验不过主后端签发的 token。
    */
-  const smyyTarget = process.env.VITE_BACKEND_TARGET_SMYY || env.VITE_BACKEND_TARGET_SMYY || ''
+  const tjdcTarget = process.env.VITE_BACKEND_TARGET_TJDC || env.VITE_BACKEND_TARGET_TJDC || ''
 
   /**
    * 顺序敏感：vite 按 key 定义顺序做 startsWith 匹配、首个命中即止，
@@ -49,10 +49,10 @@ export default defineConfig(({ mode }) => {
     '/api/notify': { target: agentTarget, changeOrigin: true },
 
     /**
-     * smyy 业务侧：案例库 / 会员体系 / 沙箱 / 成果，由独立的 smyy 后端提供。
+     * tjdc 业务侧：案例库 / 会员体系 / 沙箱 / 成果，由独立的 tjdc 后端提供。
      * 必须排在 `/api` 之前，否则会被兜底规则吃掉（vite 首个命中即止）。
      */
-    ...(smyyTarget ? { '/api/smyy': { target: smyyTarget, changeOrigin: true } } : {}),
+    ...(tjdcTarget ? { '/api/tjdc': { target: tjdcTarget, changeOrigin: true } } : {}),
 
     '/api': { target: backendTarget, changeOrigin: true },
     /**

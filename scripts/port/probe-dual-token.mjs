@@ -8,11 +8,11 @@
  *  1. 登录后 localStorage 里有两份不同的 access_token（业务 / 智能体）
  *  2. 两份 token 的 sub 不同，且 user_id 用的是智能体那份（会话归属表在 8084 库里）
  *  3. /api/agents 带的是智能体 token → 200
- *  4. /api/smyy/* 带的是业务 token → 非 401
+ *  4. /api/tjdc/* 带的是业务 token → 非 401
  *  5. 抹掉 agent token 后 ensureAgentSession() 能用 agent refresh 续回来
  *
  * 运行：node scripts/port/probe-dual-token.mjs [baseUrl]
- * 凭证：默认读 %TEMP%/smyy-probe-cred.txt（两行：账号 / 密码），避免明文进命令行
+ * 凭证：默认读 %TEMP%/tjdc-probe-cred.txt（两行：账号 / 密码），避免明文进命令行
  */
 
 import { spawn } from 'node:child_process'
@@ -24,7 +24,7 @@ const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PORT = 18711
 const BASE = process.argv[2] || 'http://localhost:5181'
 
-const credFile = join(tmpdir(), 'smyy-probe-cred.txt')
+const credFile = join(tmpdir(), 'tjdc-probe-cred.txt')
 const [USERNAME, PASSWORD] = readFileSync(credFile, 'utf8')
   .split(/\r?\n/)
   .map((s) => s.trim())
@@ -210,7 +210,7 @@ try {
     `(async () => {
       const http = await import('/src/api/http.ts')
       try {
-        const r = await http.http.get('/api/smyy/cases')
+        const r = await http.http.get('/api/tjdc/cases')
         const arr = Array.isArray(r) ? r : (r && r.content) || []
         return { ok: true, count: arr.length }
       } catch (e) {
@@ -218,18 +218,18 @@ try {
       }
     })()`,
   )
-  check('GET /api/smyy/cases 通过（业务通道）', bizApi?.ok === true, bizApi?.error || `cases=${bizApi?.count}`)
+  check('GET /api/tjdc/cases 通过（业务通道）', bizApi?.ok === true, bizApi?.error || `cases=${bizApi?.count}`)
 
   // ── 5. 网络层：两条路径带的 Authorization 必须是不同的两份 ────────────────
   const agentHdr = lastAuthHeader(cdp, '/api/agents')
-  const bizHdr = lastAuthHeader(cdp, '/api/smyy/cases')
+  const bizHdr = lastAuthHeader(cdp, '/api/tjdc/cases')
   check(
     '/api/agents 带的是智能体 token',
     !!agentHdr && agentHdr.replace(/^Bearer\s+/i, '') === (await evaluate(cdp, `localStorage.getItem('agent_access_token')||''`)),
     agentHdr ? agentHdr.slice(0, 20) + '…' : '无 Authorization',
   )
   check(
-    '/api/smyy 带的是业务 token',
+    '/api/tjdc 带的是业务 token',
     !!bizHdr && bizHdr.replace(/^Bearer\s+/i, '') === (await evaluate(cdp, `localStorage.getItem('access_token')||''`)),
     bizHdr ? bizHdr.slice(0, 20) + '…' : '无 Authorization',
   )

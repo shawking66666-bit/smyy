@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 诊断：任务切换后对话区到底发生了什么（临时脚本，不进仓库）
  * 手法：不跑真模型 —— 用 window.pushMsg 往每条任务的对话区打标记，
  *       然后反复切换，量「标记出现在哪、出现几次」。
@@ -13,7 +13,7 @@ const PORT = 9357
 const BASE = 'http://localhost:5181'
 const USER = 'smyui0929test'
 const PASS = 'Test0929a'
-const OUT = 'E:/数模演易/outputs/diag-switch'
+const OUT = 'E:/调查演易/outputs/diag-switch'
 
 const PA = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'
 const PB = '某城市要在地铁沿线布置共享单车投放点，已知各站点日均需求与调度成本，求总成本最小的投放方案。'

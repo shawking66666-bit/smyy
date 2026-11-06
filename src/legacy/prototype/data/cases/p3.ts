@@ -1,4 +1,4 @@
-/* eslint-disable */
+﻿/* eslint-disable */
 // @ts-nocheck
 /* p3 案例正文与演示数据。 */
 
@@ -91,7 +91,7 @@ export let PY_CODE =
 '# -*- coding: utf-8 -*-\n'+
 '"""2026 国赛 C 题：微网与外部电网的电力调控策略\n'+
 '   问题一 —— 确定信息下的单日 MILP 最优购电计划\n'+
-'   数模演易 自动生成 · 可直接运行（需 pandas / pulp）\n'+
+'   调查演易 自动生成 · 可直接运行（需 pandas / pulp）\n'+
 '"""\n'+
 'import pandas as pd\n'+
 'import pulp\n'+

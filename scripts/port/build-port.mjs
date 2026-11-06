@@ -1,5 +1,5 @@
 /**
- * 原型 → smyy 移植生成器（机械步骤全部脚本化，不手抄）
+ * 原型 → tjdc 移植生成器（机械步骤全部脚本化，不手抄）
  *
  * 前置：先跑 `node scripts/port/split-prototype.mjs`，它会把原型切成片段并做
  *       「拼回逐字节一致」自检。本脚本消费它的产物。
@@ -40,11 +40,11 @@ import { generateWorkbenchStatus, updateWorkbenchStatus } from './workbench-stat
 import { generateTaskSwitcher, updateTaskSwitcher } from './task-switcher.mjs'
 import { generateAnimationIsolation } from './animation-isolation.mjs'
 
-const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
-/* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
+const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'tjdc-port')
+/* 2026-10-19：ROOT 原先写死作者机器上的 `E:/调查演易/tjdc`，换机后这个路径不存在 ——
    连下面的 typescript require 都会 MODULE_NOT_FOUND。这里改成「旧路径在就用旧的，
    不在就按脚本自身位置推仓库根」，两台机器都能跑。 */
-const LEGACY_ROOT = 'E:/数模演易/smyy'
+const LEGACY_ROOT = 'E:/调查演易/tjdc'
 const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   ? LEGACY_ROOT
   : path.resolve(import.meta.dirname, '../..')
@@ -244,7 +244,7 @@ const alias = `
    变量别名层（本次迁移新增）
 
    原型的组件样式用的是 --blue-700 / --blue-100 这套命名，颜色本身已经是青绿；
-   smyy 的设计令牌是 --c-primary 这套命名。两边必须接上，否则会出现
+   tjdc 的设计令牌是 --c-primary 这套命名。两边必须接上，否则会出现
    「青绿底色配靛紫按钮」这种半成品换皮 —— 别名层就是那道接缝。
    ================================================================== */
 :root {
@@ -567,7 +567,7 @@ rawCss = (() => {
 })()
 console.log('✅ P1：首页封面图与轮播手势样式已并入（3 处）')
 
-write('src/styles/prototype.scss', `/* 原型主样式 —— 由 scripts/port/build-port.mjs 从 数模演易原型v2.html 生成，勿手改 */\n${rawCss}\n${alias}\n${sandboxBridgeCss}\n${startBriefCss}\n${workRailCss}`)
+write('src/styles/prototype.scss', `/* 原型主样式 —— 由 scripts/port/build-port.mjs 从 调查演易原型v2.html 生成，勿手改 */\n${rawCss}\n${alias}\n${sandboxBridgeCss}\n${startBriefCss}\n${workRailCss}`)
 
 // ── 2. core.ts：逐字搬运（剔除 1.02M 截图，换成图片 URL 表） ────────────────
 /* ── P1-封面图数据：给首页 11 道题补上实拍封面（2026-10-12 补规则） ─────────
@@ -1756,7 +1756,7 @@ import { outsourcedCase, hasPublishedCase, outsourcedCaseError } from '@/stores/
 /* ==================================================================
    原型逻辑层 · Stage 1（由 scripts/port/build-port.mjs 自动生成，勿手改）
 
-   内容：数模演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
+   内容：调查演易原型v2.html 里那块 1,175,971 字符的应用脚本，**逐字搬运**。
    改动只有六类，都有据可查：
      1. 剔除 1,015,738 字符的截图 base64（占 86%），换成 public/cases/p3/anim-shots/*.png
         的 URL 表 —— 图片本该是文件，不该塞在 JS 里。
@@ -2192,13 +2192,13 @@ function sealRunBubble(el,liveBox,H){
 function stickEl(){
   var st=$('stream');
   if(!st) return null;
-  if(!st.__smyyStickBound){
-    st.__smyyStickBound=true;
+  if(!st.__tjdcStickBound){
+    st.__tjdcStickBound=true;
     st.addEventListener('scroll',function(){
       var top=st.scrollTop;
-      if(typeof st.__smyyTop==='number' && top<st.__smyyTop-4) st.__smyyStick=false;
-      else if(st.scrollHeight-top-st.clientHeight<120) st.__smyyStick=true;
-      st.__smyyTop=top;
+      if(typeof st.__tjdcTop==='number' && top<st.__tjdcTop-4) st.__tjdcStick=false;
+      else if(st.scrollHeight-top-st.clientHeight<120) st.__tjdcStick=true;
+      st.__tjdcTop=top;
     },{passive:true});
   }
   return st;
@@ -2206,10 +2206,10 @@ function stickEl(){
 function scrollBottomIfStick(){
   var st=stickEl();
   if(!st) return;
-  if(st.__smyyStick===false) return;   /* 用户正在看前面的内容，别动他的视口 */
+  if(st.__tjdcStick===false) return;   /* 用户正在看前面的内容，别动他的视口 */
   st.scrollTop=st.scrollHeight;
-  st.__smyyStick=true;
-  st.__smyyTop=st.scrollTop;
+  st.__tjdcStick=true;
+  st.__tjdcTop=st.scrollTop;
 }
 
 /* ==================================================================
@@ -3676,7 +3676,7 @@ ${liveFnNames.map((n) => `    ${JSON.stringify(n)}: ${n},`).join('\n')}
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: ${liveFnNames.length} }
+  w.__tjdcPrototype = { installed: true, count: ${liveFnNames.length} }
 }
 
 export const PROTOTYPE_FN_COUNT = ${liveFnNames.length}
@@ -4317,7 +4317,7 @@ const shellVue = `<!-- 由 scripts/port/build-port.mjs 从原型外壳生成，�
   这些 id 找 DOM 的（\`$('view-home')\` 之类）。改模板上的 id/class 会静默打断原型逻辑。
 -->
 <template>
-<div class="smyy-proto">
+<div class="tjdc-proto">
 ${shellBody}
 </div>
 </template>
@@ -4469,7 +4469,7 @@ setPrototypeNavHooks({
 })
 
 /* ── 真实分析通道（本轮新增）────────────────────────────────────────────
-   注册给 core 用：进 C 题工作台时先让「数模演易」智能体读题并生成分析，
+   注册给 core 用：进 C 题工作台时先让「调查演易」智能体读题并生成分析，
    分析与候选模型优先用它；未登录、后端不可用、跑失败都自动回落到内置剧本。
    注册表为空时 core 会当作「没有这条通道」，所以单跑原型逻辑不受影响。 */
 setPrototypeAnalysisHooks(createAnalysisHooks())

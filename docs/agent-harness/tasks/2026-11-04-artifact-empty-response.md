@@ -21,7 +21,7 @@
 
 用户提供会话 `main-4667f7ec-f53a-4201-9f09-9aa4e8fa1a7a` 的真实 `/artifacts` 响应：根节点 artifacts 下只有 `artifacts/artifacts` 和 `artifacts/user-4mbvi2` 两个目录，二者 children 均为空，没有任何 file 节点。前端 flatten 后文件数为 0，筛选器未收到文件，不能据此判定删除。
 
-当前智能体代理仍为远端 8084，本次会员/案例修复只为 `/api/smyy` 补充专用代理，不改智能体目标。此次清理脚本未对该远端会话执行。
+当前智能体代理仍为远端 8084，本次会员/案例修复只为 `/api/tjdc` 补充专用代理，不改智能体目标。此次清理脚本未对该远端会话执行。
 
 本地后端源码的 tree 接口依赖当前 workspace-root、会话 campaign 定位和 sessionLineageService；既有源码按父会话及子会话 artifacts 目录聚合。远端运行版本、实际目录、文件权限、子会话关联均未验证。未认证请求返回 401；远端 actuator 路径返回 SPA HTML，不能用它判断后端健康或根目录。用户目前没有服务器 SSH/目录信息。
 

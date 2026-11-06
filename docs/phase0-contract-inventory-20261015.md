@@ -1,7 +1,7 @@
 # Phase 0 契约与现状盘点
 
-> 项目：`E:\数模演易\smyy`  
-> 方案：`设计方案/smyy-LLM-MM-Agent-AG-UI-RD-Agent-升级方案.md` v1.2  
+> 项目：`E:\调查演易\tjdc`  
+> 方案：`设计方案/tjdc-LLM-MM-Agent-AG-UI-RD-Agent-升级方案.md` v1.2  
 > 盘点日期：2026-10-15  
 > 盘点范围：静态源码、Agent 定义、前端测试、Java 后端接口与数据库迁移
 
@@ -103,7 +103,7 @@ Phase 1 仍然不自动运行生成代码，不把前端状态或 LLM 文本作�
 
 `.env.local` 仅配置 `http://localhost:8080`，不能单凭这个 URL 判定当前监听进程来自哪份源码。`src/config/index.ts` 注释指向 `E:\象数演易\agent-platform-java`，本轮对外置源码只读比对，未编辑它。外置仓库基线 HEAD 为 `053cf6711412f012446fea98f8a351a25cb761c0`，存在大量已有未提交修改，不能直接用该 HEAD 代表运行构建。
 
-外置源码真实 Maven 根：`E:\象数演易\agent-platform-java\agent-platform-java\backend`。仓库内副本 Maven 根：`smyy/agent-platform-java/backend`。两份的 Agent 总控与题目解析定义 SHA256 一致；控制器不同。外置版本有 `/interrupts`，内置没有。两份 `PendingFormInterruptStore` SHA256 一致，都是进程内 `ConcurrentHashMap`；DTO 未包含 `runId`。后端重启恢复人工决策目前只能作为待验收能力，不能称为已实现的持久化。
+外置源码真实 Maven 根：`E:\象数演易\agent-platform-java\agent-platform-java\backend`。仓库内副本 Maven 根：`tjdc/agent-platform-java/backend`。两份的 Agent 总控与题目解析定义 SHA256 一致；控制器不同。外置版本有 `/interrupts`，内置没有。两份 `PendingFormInterruptStore` SHA256 一致，都是进程内 `ConcurrentHashMap`；DTO 未包含 `runId`。后端重启恢复人工决策目前只能作为待验收能力，不能称为已实现的持久化。
 
 `pom.xml` 声明 Java 21、Spring Boot 3.5.16、AgentScope `2.0.3-tipdm`（含 `agentscope-agui-spring-boot-starter`）。这是源码声明版本，实际运行 JAR、配置、模型、物化定义 hash 均为 `NOT_RUN`。前端未直接安装官方 AG-UI JS SDK，不能把上游仓库版本当作当前协议运行版本。
 
@@ -122,7 +122,7 @@ Phase 1 仍然不自动运行生成代码，不把前端状态或 LLM 文本作�
 | `RUN_FINISHED` 及现有 `outcome` 扩展 | 成功、错误、中断 | 这是本项目 starter 的既有载荷；成功仅表示该 run 收尾，不表示问题有效或数值验证通过 |
 | `RUN_ERROR`、既有 `RAW` 错误 | 运行失败/拒绝 | 保留原始错误，HTTP 200 不能掩盖流内失败 |
 | `/api/agui-events` | 当前用户事件分页与水位 | 复用事件序号；当前最大序号与最后 RUN_STARTED 为独立查询，尚无逐问快照原子读保证 |
-| 未来业务扩展载荷 | 决策、契约、状态变化 | 必须先核实 starter 扩展支持；建议命名空间 `smyy.question.*`，携带 schema/case/question/revision/run/command ID，服务端提交后发出；不得把 `QUESTION_COMPLETED` 命名成 AG-UI 标准事件 |
+| 未来业务扩展载荷 | 决策、契约、状态变化 | 必须先核实 starter 扩展支持；建议命名空间 `tjdc.question.*`，携带 schema/case/question/revision/run/command ID，服务端提交后发出；不得把 `QUESTION_COMPLETED` 命名成 AG-UI 标准事件 |
 
 ## 可执行的冻结工程输入
 

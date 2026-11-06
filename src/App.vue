@@ -9,7 +9,7 @@
     <header class="app-top">
       <div class="brand">
         <span class="dot" />
-        <strong>数模演易</strong>
+        <strong>调查演易</strong>
         <span class="sub">沙箱工作台</span>
       </div>
 
@@ -49,11 +49,11 @@ const router = useRouter()
 const sandbox = useSandboxStore()
 const sandboxReturn = computed(() => {
   void route.fullPath
-  return sessionStorage.getItem('smyy.sandbox.return') || '/'
+  return sessionStorage.getItem('tjdc.sandbox.return') || '/'
 })
 router.beforeEach((to, from) => {
   if (to.path.startsWith('/sandbox') && !from.path.startsWith('/sandbox')) {
-    sessionStorage.setItem('smyy.sandbox.return', from.path === '/work' ? '/work' : from.fullPath)
+    sessionStorage.setItem('tjdc.sandbox.return', from.path === '/work' ? '/work' : from.fullPath)
   }
 })
 

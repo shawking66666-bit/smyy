@@ -1,12 +1,12 @@
 /**
  * 打字机消费层 —— 逐字打印
  *
- * 来源：kuaike `src/utils/typewriter.ts`（跨项目验证过）。smyy 原本**没有**这一层：
+ * 来源：kuaike `src/utils/typewriter.ts`（跨项目验证过）。tjdc 原本**没有**这一层：
  * AG-UI 的 `TEXT_MESSAGE_CONTENT` delta 一到就直接拼进对话块，正文是「一段一段
  * 蹦出来」的，观感上不像模型在写。
  *
  * 本类刻意**不感知消息结构**：只负责把喂进来的 delta 按节奏吐出去，吐到哪由
- * 调用方在 `onDrain` 里决定（smyy 是写进 `live/blocks.ts` 的正文块）。
+ * 调用方在 `onDrain` 里决定（tjdc 是写进 `live/blocks.ts` 的正文块）。
  *
  * 三条保证：
  *   - 零丢失、零重复、零乱序：`finish()` 的 Promise 在缓冲排空后才 resolve，

@@ -13,8 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_BACKEND_TARGET_AGENT?: string
   /** 反向代理切换平台时可显式区分本地任务空间 */
   readonly VITE_WORKBENCH_PLATFORM_ID?: string
-  readonly VITE_SMYY_AGENT_NAME?: string
-  readonly VITE_SMYY_AGENT_ID?: string
+  readonly VITE_TJDC_AGENT_NAME?: string
+  readonly VITE_TJDC_AGENT_ID?: string
   readonly VITE_SANDBOX_MODE?: string
   readonly VITE_SANDBOX_ARTIFACTS_POLL?: string
   readonly VITE_SANDBOX_ATTACH_MAX_MB?: string

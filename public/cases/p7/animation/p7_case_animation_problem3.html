@@ -1,9 +1,9 @@
-ï»¿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>2026 MCM Problem B Â· å¤ªç©ºç”µæ¢¯ é—®é¢˜ä¸‰ Â· æ°´å¾ªçŽ¯ SIRS æ¨¡åž‹</title>
+<title>2026 MCM Problem B ¡¤ Ì«¿ÕµçÌÝ ÎÊÌâÈý ¡¤ Ë®Ñ­»· SIRS Ä£ÐÍ</title>
 <style>
 :root{
   --bg:#f3fafa; --card:#ffffff; --line:#d9e9e9; --line2:#eaf4f4;
@@ -24,7 +24,7 @@ body{
 b,strong{font-weight:600;color:var(--ink)}
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 
-/* ---------- é¡¶æ  ---------- */
+/* ---------- ¶¥À¸ ---------- */
 .topbar{
   position:fixed;left:0;right:0;top:0;height:56px;z-index:40;
   display:flex;align-items:center;gap:14px;padding:0 18px;
@@ -43,7 +43,7 @@ b,strong{font-weight:600;color:var(--ink)}
 .tbtn:hover{border-color:var(--teal);color:var(--teal-d)}
 .tbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
 
-/* ---------- èˆžå°ä¸Žå¹• ---------- */
+/* ---------- ÎèÌ¨ÓëÄ» ---------- */
 #stage{position:fixed;left:0;right:0;top:56px;bottom:76px;overflow:hidden}
 .scene{
   position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:22px 26px 28px;
@@ -57,11 +57,11 @@ b,strong{font-weight:600;color:var(--ink)}
 .wrap>*{margin-bottom:16px}
 .wrap>*:last-child{margin-bottom:0}
 
-/* é€æ‹éœ²å‡º */
+/* ÖðÅÄÂ¶³ö */
 .wrap>.stg{opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s cubic-bezier(.22,.8,.3,1)}
 .wrap>.stg.in{opacity:1;transform:none}
 
-/* ---------- æ–‡å­—å— ---------- */
+/* ---------- ÎÄ×Ö¿é ---------- */
 .kicker{font-size:12px;letter-spacing:.14em;color:var(--teal);font-weight:600;text-transform:uppercase}
 h1{font-size:26px;line-height:1.4;margin:6px 0 8px;font-weight:600;letter-spacing:-.01em}
 h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:6px;letter-spacing:0}
@@ -89,7 +89,7 @@ h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-
   .scene{padding:16px 14px 24px}
 }
 
-/* ---------- å¾½æ ‡ ---------- */
+/* ---------- »Õ±ê ---------- */
 .badge{display:inline-block;font-size:11px;line-height:1.6;padding:1px 7px;border-radius:5px;
   background:var(--line2);color:var(--blue);border:1px solid #d5e8ea;margin-right:6px;white-space:nowrap}
 .badge.p{background:#fdf4e8;color:var(--gold-d);border-color:#f0dcbb}
@@ -97,7 +97,7 @@ h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-
 .badge.w{background:var(--warn-bg);color:var(--warn);border-color:#f0d5cd}
 .badge.n{background:#f6f8f9;color:var(--muted);border-color:#e3eaec}
 
-/* ---------- æŒ‡æ ‡ ---------- */
+/* ---------- Ö¸±ê ---------- */
 .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px;position:relative;overflow:hidden}
 .kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
 .kpi .v{font-size:19px;font-weight:600;color:var(--teal-d);line-height:1.3}
@@ -108,7 +108,7 @@ h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-
 .kpi::after{content:"";position:absolute;right:-12px;top:-12px;width:44px;height:44px;border-radius:50%;
   background:radial-gradient(circle,rgba(18,165,148,.10),transparent 70%);pointer-events:none}
 
-/* ---------- è¡¨æ ¼ ---------- */
+/* ---------- ±í¸ñ ---------- */
 table.tb{width:100%;border-collapse:collapse;font-size:13px}
 table.tb th,table.tb td{border-bottom:1px solid var(--line2);padding:7px 9px;text-align:left}
 table.tb th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fafdfd;letter-spacing:.03em}
@@ -116,7 +116,7 @@ table.tb td.num{text-align:right;font-variant-numeric:tabular-nums}
 table.tb tr.on td{background:#eef8f6}
 table.tb tr:hover td{background:#f6fbfb}
 
-/* ---------- å›¾åŒº ---------- */
+/* ---------- Í¼Çø ---------- */
 .canvasbox{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px 8px;box-shadow:var(--sh)}
 .canvasbox canvas{display:block;width:100%}
 .cvtop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
@@ -125,7 +125,7 @@ table.tb tr:hover td{background:#f6fbfb}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .legend i.ln{height:3px;width:16px;border-radius:2px;vertical-align:3px}
 
-/* ---------- æç¤ºæ¡ ---------- */
+/* ---------- ÌáÊ¾Ìõ ---------- */
 .note{
   font-size:12.5px;color:var(--muted);background:#fafdfd;border:1px dashed var(--line);
   border-radius:9px;padding:9px 12px;line-height:1.75;
@@ -133,7 +133,7 @@ table.tb tr:hover td{background:#f6fbfb}
 .note.w{background:var(--warn-bg);border-color:#eed8d1;color:#8d4229}
 .hint{font-size:12px;color:var(--teal-d);background:#eef8f6;border-radius:8px;padding:7px 11px;display:inline-block}
 
-/* ---------- åº•æ  ---------- */
+/* ---------- µ×À¸ ---------- */
 .navbar{
   position:fixed;left:0;right:0;bottom:0;height:76px;z-index:40;
   display:flex;align-items:center;justify-content:center;gap:16px;
@@ -158,7 +158,7 @@ table.tb tr:hover td{background:#f6fbfb}
 .splitnav a:hover{color:var(--teal-d);border-color:var(--teal)}
 .splitnav a.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
 
-/* åŠ¨æ•ˆæ€»å¼€å…³ï¼ˆç±»åé©±åŠ¨ï¼‰ */
+/* ¶¯Ð§×Ü¿ª¹Ø£¨ÀàÃûÇý¶¯£© */
 body.reduce .pulse,body.reduce .flowdot,body.reduce .blink{animation:none !important}
 body.reduce .wrap>.stg{transition:none}
 body.reduce .wrap>.stg{opacity:1;transform:none}
@@ -172,80 +172,80 @@ body.reduce .scene{transition:none}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">æ•°æ¨¡æ¼”æ˜“ Â· <i>å¤ªç©ºç”µæ¢¯ Â· æ°´å¾ªçŽ¯ SIRS</i></div>
-  <div class="scene-title" id="scTitle">åŠ è½½ä¸­</div>
+  <div class="brand">µ÷²éÑÝÒ× ¡¤ <i>Ì«¿ÕµçÌÝ ¡¤ Ë®Ñ­»· SIRS</i></div>
+  <div class="scene-title" id="scTitle">¼ÓÔØÖÐ</div>
   <div class="tools">
-    <button class="tbtn on" id="btnFx">åŠ¨æ•ˆ å¼€</button>
-    <button class="tbtn" id="btnReplay">é‡æ’­æœ¬å¹•</button>
-  </div><div class="splitnav"><a href="./mod-p7-0.html">å…¨å±€</a><a href="./mod-p7-1.html">é—®é¢˜ä¸€</a><a href="./mod-p7-2.html">é—®é¢˜äºŒ</a><a href="./mod-p7-3.html" class="on">é—®é¢˜ä¸‰</a><a href="./mod-p7-4.html">é—®é¢˜å››</a></div>
+    <button class="tbtn on" id="btnFx">¶¯Ð§ ¿ª</button>
+    <button class="tbtn" id="btnReplay">ÖØ²¥±¾Ä»</button>
+  </div><div class="splitnav"><a href="./mod-p7-0.html">È«¾Ö</a><a href="./mod-p7-1.html">ÎÊÌâÒ»</a><a href="./mod-p7-2.html">ÎÊÌâ¶þ</a><a href="./mod-p7-3.html" class="on">ÎÊÌâÈý</a><a href="./mod-p7-4.html">ÎÊÌâËÄ</a></div>
 </header>
 <div class="progwrap"><div id="prog"></div></div>
 <main id="stage">
 
-<!-- ============== ç¬¬ä¸€å¹• é—®é¢˜ä¸‰æ¦‚è¿° ============== -->
-<section class="scene" id="s1" data-title="ä¸€ Â· é—®é¢˜ä¸‰æ¦‚è¿°ï¼šæœˆçƒæ°´å¾ªçŽ¯éœ€æ±‚">
+<!-- ============== µÚÒ»Ä» ÎÊÌâÈý¸ÅÊö ============== -->
+<section class="scene" id="s1" data-title="Ò» ¡¤ ÎÊÌâÈý¸ÅÊö£ºÔÂÇòË®Ñ­»·ÐèÇó">
   <div class="wrap">
     <div class="stg">
-      <div class="kicker">é—®é¢˜ 3 Â· ç¬¬ä¸€å¹•</div>
-      <h1>åä¸‡äººçš„æ°´ï¼šé—­çŽ¯é‡Œæ¼æŽ‰çš„é‚£ä¸€æˆª
-        <small>æœˆçƒåŸºåœ° 10 ä¸‡äººã€äººå‡æ—¥éœ€ 50 Lï¼Œæž„æˆä¸€ä¸ªè¿‘ä¼¼é—­çŽ¯çš„ä¾›æ°´ç³»ç»Ÿã€‚é—®é¢˜ä¸‰è¦æ±‚å»ºç«‹æ°´å¾ªçŽ¯æ¨¡åž‹ï¼Œåˆ†æžå‡€éœ€æ°´ä¸Žè¿è¾“æ–¹æ¡ˆã€‚</small>
+      <div class="kicker">ÎÊÌâ 3 ¡¤ µÚÒ»Ä»</div>
+      <h1>Ê®ÍòÈËµÄË®£º±Õ»·ÀïÂ©µôµÄÄÇÒ»½Ø
+        <small>ÔÂÇò»ùµØ 10 ÍòÈË¡¢ÈË¾ùÈÕÐè 50 L£¬¹¹³ÉÒ»¸ö½üËÆ±Õ»·µÄ¹©Ë®ÏµÍ³¡£ÎÊÌâÈýÒªÇó½¨Á¢Ë®Ñ­»·Ä£ÐÍ£¬·ÖÎö¾»ÐèË®ÓëÔËÊä·½°¸¡£</small>
       </h1>
-      <p class="lead">é¢˜é¢ç»™å®šçš„å…³é”®çº¦æŸï¼šæ®–æ°‘åœ°è®¾è®¡äººå£ 10 ä¸‡äººï¼Œäººå‡æ—¥éœ€æ°´ 50 Lï¼Œå…¨å¹´æ¯›ç”¨æ°´çº¦ 25 Mtã€‚é—­çŽ¯å›žæ”¶åŽä»æœ‰ä¸€éƒ¨åˆ†ä¸å¯å›žæ”¶çš„æŸè€—ï¼Œå¿…é¡»ç”±åœ°çƒé€šè¿‡å¤ªç©ºç”µæ¢¯ä¸Žç«ç®­è¿é€è¡¥ç»™ã€‚é—®é¢˜ä¸‰çš„æ ¸å¿ƒæ˜¯<b class="hl-t">å»ºç«‹ SIRS æ°´å¾ªçŽ¯æ¨¡åž‹</b>ï¼Œé‡åŒ–å¹´å‡€éœ€æ°´ï¼Œå¹¶ç»™å‡ºç”µæ¢¯ä¸Žç«ç®­çš„è¿æ°´æœ€ä¼˜åˆ†é…ã€‚</p>
+      <p class="lead">ÌâÃæ¸ø¶¨µÄ¹Ø¼üÔ¼Êø£ºÖ³ÃñµØÉè¼ÆÈË¿Ú 10 ÍòÈË£¬ÈË¾ùÈÕÐèË® 50 L£¬È«ÄêÃ«ÓÃË®Ô¼ 25 Mt¡£±Õ»·»ØÊÕºóÈÔÓÐÒ»²¿·Ö²»¿É»ØÊÕµÄËðºÄ£¬±ØÐëÓÉµØÇòÍ¨¹ýÌ«¿ÕµçÌÝÓë»ð¼ýÔËËÍ²¹¸ø¡£ÎÊÌâÈýµÄºËÐÄÊÇ<b class="hl-t">½¨Á¢ SIRS Ë®Ñ­»·Ä£ÐÍ</b>£¬Á¿»¯Äê¾»ÐèË®£¬²¢¸ø³öµçÌÝÓë»ð¼ýµÄÔËË®×îÓÅ·ÖÅä¡£</p>
     </div>
 
     <div class="grid4 stg" id="ovKpi"></div>
 
     <div class="canvasbox stg">
       <div class="cvtop">
-        <div class="ct">æœˆçƒæ°´å¾ªçŽ¯æ€»è§ˆ Â· ä»Žåœ°çƒè¡¥ç»™åˆ°é—­çŽ¯å›žæ”¶</div>
+        <div class="ct">ÔÂÇòË®Ñ­»·×ÜÀÀ ¡¤ ´ÓµØÇò²¹¸øµ½±Õ»·»ØÊÕ</div>
         <div class="legend">
-          <span><i style="background:#12a594"></i>å¯å†ç”Ÿæ°´æµ</span>
-          <span><i style="background:#1e9fc4"></i>å†ç”Ÿæ°´å›žæµ</span>
-          <span><i style="background:#b8543a"></i>åœ°çƒè¡¥ç»™</span>
-          <span><i style="background:#e0a04a"></i>ä¸å¯å›žæ”¶æŸè€—</span>
+          <span><i style="background:#12a594"></i>¿ÉÔÙÉúË®Á÷</span>
+          <span><i style="background:#1e9fc4"></i>ÔÙÉúË®»ØÁ÷</span>
+          <span><i style="background:#b8543a"></i>µØÇò²¹¸ø</span>
+          <span><i style="background:#e0a04a"></i>²»¿É»ØÊÕËðºÄ</span>
         </div>
       </div>
       <canvas id="cvOverview" height="280"></canvas>
-      <p class="note" style="margin-top:8px"><span class="badge">æ€»è§ˆ</span>æ°´ä»Žåœ°çƒï¼ˆInput_Earthï¼‰è¿›å…¥å¯ç”¨æ´æ°´åº“ï¼ˆStockï¼‰ï¼Œåˆ†é…ç»™ç”Ÿæ´»/å†œä¸š/å·¥ä¸šä¸‰è·¯ä½¿ç”¨ï¼ˆInputï¼‰ï¼ŒåºŸæ°´ç»å›žæ”¶è¿›å…¥å†ç”Ÿæ°´æ± ï¼ˆRecyclingï¼‰å›žæµåˆ° Stockï¼›ä¸å¯å›žæ”¶çš„æŸè€—åˆ™å¿…é¡»ç”±åœ°çƒæŒç»­è¡¥ç»™ã€‚å¹´å‡€éœ€æ°´ 7.51 Mt æ˜¯è¿™æ¡è¡¥ç»™çº¿çš„ç¨³æ€æµé‡ã€‚</p>
+      <p class="note" style="margin-top:8px"><span class="badge">×ÜÀÀ</span>Ë®´ÓµØÇò£¨Input_Earth£©½øÈë¿ÉÓÃ½àË®¿â£¨Stock£©£¬·ÖÅä¸øÉú»î/Å©Òµ/¹¤ÒµÈýÂ·Ê¹ÓÃ£¨Input£©£¬·ÏË®¾­»ØÊÕ½øÈëÔÙÉúË®³Ø£¨Recycling£©»ØÁ÷µ½ Stock£»²»¿É»ØÊÕµÄËðºÄÔò±ØÐëÓÉµØÇò³ÖÐø²¹¸ø¡£Äê¾»ÐèË® 7.51 Mt ÊÇÕâÌõ²¹¸øÏßµÄÎÈÌ¬Á÷Á¿¡£</p>
     </div>
 
     <div class="grid2 stg">
       <div class="card">
-        <h3>é—®é¢˜ä¸‰é¢˜é¢è¦æ±‚ <em>é€å­—æ‘˜å½•</em></h3>
-        <div class="quote">ã€Œå»ºç«‹æœˆçƒåŸºåœ°æ°´å¾ªçŽ¯æ¨¡åž‹ï¼Œåˆ†æžæ°´éœ€æ±‚ä¸Žè¿è¾“æ–¹æ¡ˆã€‚è€ƒè™‘æ®–æ°‘åœ°äººå£ã€äººå‡ç”¨æ°´ã€æ°´å›žæ”¶çŽ‡ï¼Œç»™å‡ºå¹´å‡€éœ€æ°´é‡ä¸Žç”µæ¢¯/ç«ç®­çš„è¿æ°´åˆ†é…ã€‚ã€</div>
-        <p class="small">æœ¬é¢˜ä¸‰ä¸ªè¾“å‡ºï¼šâ‘  SIRS æ°´å¾ªçŽ¯æ¨¡åž‹ï¼›â‘¡ å¹´å‡€éœ€æ°´æµ‹ç®—ï¼›â‘¢ ç”µæ¢¯ä¸Žç«ç®­çš„è¿æ°´æœ€ä¼˜åˆ†é…ä¸Žæˆæœ¬ã€‚</p>
+        <h3>ÎÊÌâÈýÌâÃæÒªÇó <em>Öð×ÖÕªÂ¼</em></h3>
+        <div class="quote">¡¸½¨Á¢ÔÂÇò»ùµØË®Ñ­»·Ä£ÐÍ£¬·ÖÎöË®ÐèÇóÓëÔËÊä·½°¸¡£¿¼ÂÇÖ³ÃñµØÈË¿Ú¡¢ÈË¾ùÓÃË®¡¢Ë®»ØÊÕÂÊ£¬¸ø³öÄê¾»ÐèË®Á¿ÓëµçÌÝ/»ð¼ýµÄÔËË®·ÖÅä¡£¡¹</div>
+        <p class="small">±¾ÌâÈý¸öÊä³ö£º¢Ù SIRS Ë®Ñ­»·Ä£ÐÍ£»¢Ú Äê¾»ÐèË®²âËã£»¢Û µçÌÝÓë»ð¼ýµÄÔËË®×îÓÅ·ÖÅäÓë³É±¾¡£</p>
       </div>
       <div class="card">
-        <h3>å»ºæ¨¡æ€è·¯ <em>ä¸‰æ­¥èµ°</em></h3>
-        <p><b class="hl-t">ç¬¬ä¸€æ­¥</b>ï¼šæŠŠæ°´é‡çœ‹ä½œå››åªç®±å­ S/I/R/Eï¼Œå†™å‡º dR/dt = Î·_hÂ·W_h + Î·_aÂ·W_a çš„å›žæ”¶æ–¹ç¨‹ã€‚</p>
-        <p><b class="hl-g">ç¬¬äºŒæ­¥</b>ï¼šæ‰£æŽ‰ä¸¤è·¯å›žæ”¶è´¡çŒ®åŽï¼Œå‰©ä¸‹ä¸å¯å›žæ”¶çš„æŸè€—ä¹‹å’Œå³å¹´å‡€éœ€æ°´ Input_Earthã€‚</p>
-        <p><b class="hl">ç¬¬ä¸‰æ­¥</b>ï¼šåœ¨ç”µæ¢¯å¹´è¿æ°´é…é¢ 2.06 Mt ä¸Žç«ç®­è¾¹é™…æˆæœ¬çš„çº¦æŸä¸‹ï¼Œæ±‚æœ€ä¼˜æ··åˆåˆ†é…ã€‚</p>
+        <h3>½¨Ä£Ë¼Â· <em>Èý²½×ß</em></h3>
+        <p><b class="hl-t">µÚÒ»²½</b>£º°ÑË®Á¿¿´×÷ËÄÖ»Ïä×Ó S/I/R/E£¬Ð´³ö dR/dt = ¦Ç_h¡¤W_h + ¦Ç_a¡¤W_a µÄ»ØÊÕ·½³Ì¡£</p>
+        <p><b class="hl-g">µÚ¶þ²½</b>£º¿ÛµôÁ½Â·»ØÊÕ¹±Ï×ºó£¬Ê£ÏÂ²»¿É»ØÊÕµÄËðºÄÖ®ºÍ¼´Äê¾»ÐèË® Input_Earth¡£</p>
+        <p><b class="hl">µÚÈý²½</b>£ºÔÚµçÌÝÄêÔËË®Åä¶î 2.06 Mt Óë»ð¼ý±ß¼Ê³É±¾µÄÔ¼ÊøÏÂ£¬Çó×îÓÅ»ìºÏ·ÖÅä¡£</p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ============== ç¬¬äºŒå¹• SIRS æ¨¡åž‹å»ºç«‹ ============== -->
-<section class="scene" id="s2" data-title="äºŒ Â· SIRS æ¨¡åž‹ï¼šStock-Input-Recycling-Supply å››ç®±">
+<!-- ============== µÚ¶þÄ» SIRS Ä£ÐÍ½¨Á¢ ============== -->
+<section class="scene" id="s2" data-title="¶þ ¡¤ SIRS Ä£ÐÍ£ºStock-Input-Recycling-Supply ËÄÏä">
   <div class="wrap">
     <div class="stg">
-      <div class="kicker">é—®é¢˜ 3 Â· ç¬¬äºŒå¹•</div>
-      <h1>SIRS å››ç®±æ¨¡åž‹ï¼šæ°´æµçš„é—­çŽ¯å›žè·¯
-        <small>Stockï¼ˆåº“å­˜ï¼‰â†’ Inputï¼ˆä½¿ç”¨ï¼‰â†’ Recyclingï¼ˆå†ç”Ÿï¼‰â†’ å›žåˆ° Stockï¼›ä¸å¯å›žæ”¶æŸè€—ç”± Earth è¡¥ç»™é¡¶ä¸Šã€‚Canvas åŠ¨ç”»å±•ç¤ºæ°´æµå¾ªçŽ¯ã€‚</small>
+      <div class="kicker">ÎÊÌâ 3 ¡¤ µÚ¶þÄ»</div>
+      <h1>SIRS ËÄÏäÄ£ÐÍ£ºË®Á÷µÄ±Õ»·»ØÂ·
+        <small>Stock£¨¿â´æ£©¡ú Input£¨Ê¹ÓÃ£©¡ú Recycling£¨ÔÙÉú£©¡ú »Øµ½ Stock£»²»¿É»ØÊÕËðºÄÓÉ Earth ²¹¸ø¶¥ÉÏ¡£Canvas ¶¯»­Õ¹Ê¾Ë®Á÷Ñ­»·¡£</small>
       </h1>
-      <p class="lead">æŠŠæœˆçƒåŸºåœ°æ°´é‡çœ‹æˆå››åªç®±å­ï¼š<b>S</b>ï¼ˆå¯ç”¨æ´æ°´åº“å­˜ï¼‰ã€<b>I</b>ï¼ˆç”Ÿæ´»/å†œä¸š/å·¥ä¸šç”¨æ°´è¾“å…¥ï¼‰ã€<b>R</b>ï¼ˆå†ç”Ÿæ°´æ± ï¼‰ã€<b>E</b>ï¼ˆåœ°çƒè¡¥ç»™ Supplyï¼‰ã€‚ä¸¤è·¯å›žæ”¶æ”¯è·¯åˆ†åˆ«æŒ‰ Î·_h=0.88 ä¸Ž Î·_a=0.72 å›žæµåˆ° Rï¼›ä¸å¯å›žæ”¶éƒ¨åˆ†è¿›å…¥æŸè€—ç®±ï¼Œå¿…é¡»ç”± E æŒç»­è¡¥ç»™æ‰èƒ½ç»´æŒé—­çŽ¯ç¨³æ€ã€‚</p>
+      <p class="lead">°ÑÔÂÇò»ùµØË®Á¿¿´³ÉËÄÖ»Ïä×Ó£º<b>S</b>£¨¿ÉÓÃ½àË®¿â´æ£©¡¢<b>I</b>£¨Éú»î/Å©Òµ/¹¤ÒµÓÃË®ÊäÈë£©¡¢<b>R</b>£¨ÔÙÉúË®³Ø£©¡¢<b>E</b>£¨µØÇò²¹¸ø Supply£©¡£Á½Â·»ØÊÕÖ§Â··Ö±ð°´ ¦Ç_h=0.88 Óë ¦Ç_a=0.72 »ØÁ÷µ½ R£»²»¿É»ØÊÕ²¿·Ö½øÈëËðºÄÏä£¬±ØÐëÓÉ E ³ÖÐø²¹¸ø²ÅÄÜÎ¬³Ö±Õ»·ÎÈÌ¬¡£</p>
     </div>
 
     <div class="canvasbox stg">
       <div class="cvtop">
-        <div class="ct">SIRS æ°´å¾ªçŽ¯åŠ¨æ€å›¾ Â· å¸¦æµåŠ¨ç²’å­çš„é—­çŽ¯</div>
+        <div class="ct">SIRS Ë®Ñ­»·¶¯Ì¬Í¼ ¡¤ ´øÁ÷¶¯Á£×ÓµÄ±Õ»·</div>
         <div class="legend">
-          <span><i style="background:#12a594"></i>Stock æ´æ°´æµ</span>
-          <span><i style="background:#0b6e68"></i>ç”Ÿæ´»ç”¨æ°´</span>
-          <span><i style="background:#e0a04a"></i>å†œä¸šç”¨æ°´</span>
-          <span><i style="background:#146c87"></i>å·¥ä¸šç”¨æ°´</span>
-          <span><i style="background:#1e9fc4"></i>å†ç”Ÿå›žæµ</span>
-          <span><i style="background:#b8543a"></i>åœ°çƒè¡¥ç»™</span>
+          <span><i style="background:#12a594"></i>Stock ½àË®Á÷</span>
+          <span><i style="background:#0b6e68"></i>Éú»îÓÃË®</span>
+          <span><i style="background:#e0a04a"></i>Å©ÒµÓÃË®</span>
+          <span><i style="background:#146c87"></i>¹¤ÒµÓÃË®</span>
+          <span><i style="background:#1e9fc4"></i>ÔÙÉú»ØÁ÷</span>
+          <span><i style="background:#b8543a"></i>µØÇò²¹¸ø</span>
         </div>
       </div>
       <canvas id="cvCycle" height="420"></canvas>
@@ -254,23 +254,23 @@ body.reduce .scene{transition:none}
 
     <div class="grid2 stg">
       <div class="card">
-        <h3>SIRS å››ç®±å®šä¹‰ <em>æ¯åªç®±å­çš„ç‰©ç†æ„ä¹‰</em></h3>
+        <h3>SIRS ËÄÏä¶¨Òå <em>Ã¿Ö»Ïä×ÓµÄÎïÀíÒâÒå</em></h3>
         <table class="tb">
-          <tr><th>ç®±å­</th><th>å«ä¹‰</th><th>å¹´æ°´é‡</th></tr>
-          <tr><td class="l"><b class="hl-t">S</b> Stock</td><td class="l">å¯ç”¨æ´æ°´åº“å­˜ï¼ˆè“„æ°´æ± ï¼‰</td><td class="num">25.0 Mt</td></tr>
-          <tr><td class="l"><b class="hl-t">I</b> Input</td><td class="l">ç”Ÿæ´»/å†œä¸š/å·¥ä¸šç”¨æ°´æµ</td><td class="num">25.0 Mt</td></tr>
-          <tr><td class="l"><b class="hl-t">R</b> Recycling</td><td class="l">å†ç”Ÿæ°´æ± ï¼ˆå›žæ”¶åŽï¼‰</td><td class="num">17.49 Mt</td></tr>
-          <tr><td class="l"><b class="hl">E</b> Supply</td><td class="l">åœ°çƒè¡¥ç»™ï¼ˆInput_Earthï¼‰</td><td class="num">7.51 Mt</td></tr>
+          <tr><th>Ïä×Ó</th><th>º¬Òå</th><th>ÄêË®Á¿</th></tr>
+          <tr><td class="l"><b class="hl-t">S</b> Stock</td><td class="l">¿ÉÓÃ½àË®¿â´æ£¨ÐîË®³Ø£©</td><td class="num">25.0 Mt</td></tr>
+          <tr><td class="l"><b class="hl-t">I</b> Input</td><td class="l">Éú»î/Å©Òµ/¹¤ÒµÓÃË®Á÷</td><td class="num">25.0 Mt</td></tr>
+          <tr><td class="l"><b class="hl-t">R</b> Recycling</td><td class="l">ÔÙÉúË®³Ø£¨»ØÊÕºó£©</td><td class="num">17.49 Mt</td></tr>
+          <tr><td class="l"><b class="hl">E</b> Supply</td><td class="l">µØÇò²¹¸ø£¨Input_Earth£©</td><td class="num">7.51 Mt</td></tr>
         </table>
-        <p class="small">ç¨³æ€æ¡ä»¶ï¼šdS/dt = 0ï¼Œå³ R + E = Iï¼ˆå›žæ”¶ + è¡¥ç»™ = ç”¨æ°´ï¼‰ã€‚</p>
+        <p class="small">ÎÈÌ¬Ìõ¼þ£ºdS/dt = 0£¬¼´ R + E = I£¨»ØÊÕ + ²¹¸ø = ÓÃË®£©¡£</p>
       </div>
       <div class="card">
-        <h3>å›žæ”¶æ–¹ç¨‹ <em>ä¸¤è·¯ Î· å†³å®šå›žæµæ¯”ä¾‹</em></h3>
-        <div class="quote"><span class="badge">æ ¸å¿ƒæ–¹ç¨‹</span>
-        dR/dt = Î·_h Â· W_h(t) + Î·_a Â· W_a(t)<br>
-        Input_Earth(t) = I(t) âˆ’ R(t) = (1âˆ’Î·_h)Â·W_h + (1âˆ’Î·_a)Â·W_a + W_ind</div>
-        <p>å›½é™…ç©ºé—´ç«™æ°´å›žæ”¶çŽ‡ 93â€“98%ã€‚æ®–æ°‘åœ° 10 ä¸‡äººè§„æ¨¡æ”¾å¤§åŽï¼š<b>ç”Ÿæ´»åºŸæ°´ Î·_h â‰ˆ 0.88</b>ï¼ˆæ·‹æµ´/æ´—æ¶¤/å‘¼å¸å‡ç»“ä¸ºä¸»ï¼‰ï¼›<b>å†œä¸šåºŸæ°´ Î·_a â‰ˆ 0.72</b>ï¼ˆè’¸è…¾ã€åœŸå£¤å¸é™„ä¸Žæ¸—æ¼éš¾ä»¥æ”¶å›žï¼‰ã€‚</p>
-        <p class="small">ä¸¤ä¸ª Î· çš„å·®è·å†³å®šå‡€éœ€æ°´ç»“æž„ï¼šå†œä¸šæŸè€—å å¤§å¤´ã€‚</p>
+        <h3>»ØÊÕ·½³Ì <em>Á½Â· ¦Ç ¾ö¶¨»ØÁ÷±ÈÀý</em></h3>
+        <div class="quote"><span class="badge">ºËÐÄ·½³Ì</span>
+        dR/dt = ¦Ç_h ¡¤ W_h(t) + ¦Ç_a ¡¤ W_a(t)<br>
+        Input_Earth(t) = I(t) ? R(t) = (1?¦Ç_h)¡¤W_h + (1?¦Ç_a)¡¤W_a + W_ind</div>
+        <p>¹ú¼Ê¿Õ¼äÕ¾Ë®»ØÊÕÂÊ 93¨C98%¡£Ö³ÃñµØ 10 ÍòÈË¹æÄ£·Å´óºó£º<b>Éú»î·ÏË® ¦Ç_h ¡Ö 0.88</b>£¨ÁÜÔ¡/Ï´µÓ/ºôÎüÄý½áÎªÖ÷£©£»<b>Å©Òµ·ÏË® ¦Ç_a ¡Ö 0.72</b>£¨ÕôÌÚ¡¢ÍÁÈÀÎü¸½ÓëÉøÂ©ÄÑÒÔÊÕ»Ø£©¡£</p>
+        <p class="small">Á½¸ö ¦Ç µÄ²î¾à¾ö¶¨¾»ÐèË®½á¹¹£ºÅ©ÒµËðºÄÕ¼´óÍ·¡£</p>
       </div>
     </div>
 
@@ -278,27 +278,27 @@ body.reduce .scene{transition:none}
   </div>
 </section>
 
-<!-- ============== ç¬¬ä¸‰å¹• æ°´éœ€æ±‚æ•°æ® ============== -->
-<section class="scene" id="s3" data-title="ä¸‰ Â· æ°´éœ€æ±‚æ•°æ®ï¼šå¹´å‡€éœ€æ°´ 7.51 Mt">
+<!-- ============== µÚÈýÄ» Ë®ÐèÇóÊý¾Ý ============== -->
+<section class="scene" id="s3" data-title="Èý ¡¤ Ë®ÐèÇóÊý¾Ý£ºÄê¾»ÐèË® 7.51 Mt">
   <div class="wrap">
     <div class="stg">
-      <div class="kicker">é—®é¢˜ 3 Â· ç¬¬ä¸‰å¹•</div>
-      <h1>å¹´å‡€éœ€æ°´ 7.51 Mtï¼šé—­çŽ¯é‡Œæ¼æŽ‰çš„é‚£ä¸€æˆª
-        <small>æ¯›ç”¨æ°´ 25 Mt å‡åŽ»ä¸¤è·¯å›žæ”¶ 17.49 Mtï¼Œå‰©ä½™ 7.51 Mt æ˜¯åœ°çƒå¿…é¡»è¿é€çš„ Input_Earthã€‚å®ƒè¶…è¿‡ä»»ä½•å•ä¸€è¿è¾“ç³»ç»Ÿçš„è¿åŠ›ã€‚</small>
+      <div class="kicker">ÎÊÌâ 3 ¡¤ µÚÈýÄ»</div>
+      <h1>Äê¾»ÐèË® 7.51 Mt£º±Õ»·ÀïÂ©µôµÄÄÇÒ»½Ø
+        <small>Ã«ÓÃË® 25 Mt ¼õÈ¥Á½Â·»ØÊÕ 17.49 Mt£¬Ê£Óà 7.51 Mt ÊÇµØÇò±ØÐëÔËËÍµÄ Input_Earth¡£Ëü³¬¹ýÈÎºÎµ¥Ò»ÔËÊäÏµÍ³µÄÔËÁ¦¡£</small>
       </h1>
-      <p class="lead">é—­çŽ¯æ¯ä¸€è½®éƒ½æœ‰æ°´æ¼å‡ºåŽ»ï¼šå†œä¸šè’¸è…¾ã€å‘¼å¸å‡ç»“å¤–é€¸ã€å·¥ä¸šæ¶ˆè€—ã€ç®¡ç½‘æ¸—æ¼ã€‚è¿™äº›ä¸å¯å›žæ”¶é¡¹åŠ æ€»åŽå†æ‰£ä¸¤è·¯å›žæ”¶è´¡çŒ®ï¼Œå‰©ä¸‹çš„å°±æ˜¯å¹´å‡€éœ€æ°´é‡ã€‚<b class="hl-t">7.51 Mt æ˜¯é—®é¢˜ä¸‰æ‰€æœ‰è¿é€æ–¹æ¡ˆçš„è¾“å…¥è¾¹ç•Œ</b>ã€‚</p>
+      <p class="lead">±Õ»·Ã¿Ò»ÂÖ¶¼ÓÐË®Â©³öÈ¥£ºÅ©ÒµÕôÌÚ¡¢ºôÎüÄý½áÍâÒÝ¡¢¹¤ÒµÏûºÄ¡¢¹ÜÍøÉøÂ©¡£ÕâÐ©²»¿É»ØÊÕÏî¼Ó×ÜºóÔÙ¿ÛÁ½Â·»ØÊÕ¹±Ï×£¬Ê£ÏÂµÄ¾ÍÊÇÄê¾»ÐèË®Á¿¡£<b class="hl-t">7.51 Mt ÊÇÎÊÌâÈýËùÓÐÔËËÍ·½°¸µÄÊäÈë±ß½ç</b>¡£</p>
     </div>
 
     <div class="grid4 stg" id="demandKpi"></div>
 
     <div class="canvasbox stg">
       <div class="cvtop">
-        <div class="ct">å¹´å‡€éœ€æ°´ 7.51 Mt åˆ†è§£ Â· å››ç±»ä¸å¯å›žæ”¶æŸè€—</div>
+        <div class="ct">Äê¾»ÐèË® 7.51 Mt ·Ö½â ¡¤ ËÄÀà²»¿É»ØÊÕËðºÄ</div>
         <div class="legend">
-          <span><i style="background:#0b6e68"></i>ç”Ÿæ´»æŸè€—</span>
-          <span><i style="background:#e0a04a"></i>å†œä¸šæŸè€—</span>
-          <span><i style="background:#146c87"></i>å·¥ä¸šæŸè€—</span>
-          <span><i style="background:#b8543a"></i>è’¸å‘ä¸Žå…¶ä»–</span>
+          <span><i style="background:#0b6e68"></i>Éú»îËðºÄ</span>
+          <span><i style="background:#e0a04a"></i>Å©ÒµËðºÄ</span>
+          <span><i style="background:#146c87"></i>¹¤ÒµËðºÄ</span>
+          <span><i style="background:#b8543a"></i>Õô·¢ÓëÆäËû</span>
         </div>
       </div>
       <canvas id="cvDemand" height="280"></canvas>
@@ -307,11 +307,11 @@ body.reduce .scene{transition:none}
 
     <div class="canvasbox stg">
       <div class="cvtop">
-        <div class="ct">é€å¹´å‡€éœ€æ°´ç´¯ç§¯ï¼šä»ŽåŸºå»ºæœŸåˆ°ç¨³æ€</div>
+        <div class="ct">ÖðÄê¾»ÐèË®ÀÛ»ý£º´Ó»ù½¨ÆÚµ½ÎÈÌ¬</div>
         <div class="legend">
-          <span><i class="ln" style="background:#12a594"></i>å¹´å‡€éœ€æ°´</span>
-          <span><i class="ln" style="background:#1e9fc4"></i>ç´¯è®¡å‡€éœ€æ°´</span>
-          <span><i class="ln" style="background:#b8543a"></i>ç¨³æ€ 7.51 Mt/å¹´</span>
+          <span><i class="ln" style="background:#12a594"></i>Äê¾»ÐèË®</span>
+          <span><i class="ln" style="background:#1e9fc4"></i>ÀÛ¼Æ¾»ÐèË®</span>
+          <span><i class="ln" style="background:#b8543a"></i>ÎÈÌ¬ 7.51 Mt/Äê</span>
         </div>
       </div>
       <canvas id="cvCum" height="240"></canvas>
@@ -319,35 +319,35 @@ body.reduce .scene{transition:none}
     </div>
 
     <div class="card stg">
-      <h3>ä¸ºä»€ä¹ˆè¶…è¿‡å•ç³»ç»Ÿå®¹é‡ <em>æŠŠå‡€éœ€æ°´å¯¹åˆ°è¿åŠ›ä¸Šé™</em></h3>
-      <p>å¤ªç©ºç”µæ¢¯å•çº¿å¹´è¿æ°´ä¸Šé™çº¦ 2.1 Mtï¼ˆå—é…é‡ã€climber èŠ‚æ•°ä¸ŽåŸºå»ºç‰©èµ„æŒ¤å å½±å“ï¼‰ï¼›ç«ç®­æ¯å‘çº¦ 15 t åˆ°æœˆè½¨ï¼Œå…¨å¹´æ»¡è´Ÿè·çº¦ 5.5 Mtã€‚<b class="hl-t">7.51 Mt åŒæ—¶è¶…å‡ºç”µæ¢¯ä¸Žç«ç®­ä»»ä½•ä¸€æ–¹çš„å•ç‹¬è¿åŠ›</b>ï¼Œæ‰€ä»¥è¿é€å¿…é¡»æ··åˆï¼Œè¿™æ˜¯ç¬¬å››å¹•è¦è§£å†³çš„é—®é¢˜ã€‚</p>
-      <div class="quote"><span class="badge q">å…³é”®çº¦æŸ</span>Input_Earth(t) = 7.51 Mt/å¹´ï¼Œæ˜¯æ®–æ°‘åœ°ç¨³æ€è¿è¡Œçš„æœ€ä½Žè¡¥æ°´ä¸‹é™ã€‚ä½ŽäºŽè¿™æ¡çº¿ï¼Œå†ç”Ÿæ°´æ± æ°´ä½å•è°ƒä¸‹é™ï¼Œé—­çŽ¯å¤±ç¨³ã€‚</div>
+      <h3>ÎªÊ²Ã´³¬¹ýµ¥ÏµÍ³ÈÝÁ¿ <em>°Ñ¾»ÐèË®¶Ôµ½ÔËÁ¦ÉÏÏÞ</em></h3>
+      <p>Ì«¿ÕµçÌÝµ¥ÏßÄêÔËË®ÉÏÏÞÔ¼ 2.1 Mt£¨ÊÜÅäÖØ¡¢climber ½ÚÊýÓë»ù½¨Îï×Ê¼·Õ¼Ó°Ïì£©£»»ð¼ýÃ¿·¢Ô¼ 15 t µ½ÔÂ¹ì£¬È«ÄêÂú¸ººÉÔ¼ 5.5 Mt¡£<b class="hl-t">7.51 Mt Í¬Ê±³¬³öµçÌÝÓë»ð¼ýÈÎºÎÒ»·½µÄµ¥¶ÀÔËÁ¦</b>£¬ËùÒÔÔËËÍ±ØÐë»ìºÏ£¬ÕâÊÇµÚËÄÄ»Òª½â¾öµÄÎÊÌâ¡£</p>
+      <div class="quote"><span class="badge q">¹Ø¼üÔ¼Êø</span>Input_Earth(t) = 7.51 Mt/Äê£¬ÊÇÖ³ÃñµØÎÈÌ¬ÔËÐÐµÄ×îµÍ²¹Ë®ÏÂÏÞ¡£µÍÓÚÕâÌõÏß£¬ÔÙÉúË®³ØË®Î»µ¥µ÷ÏÂ½µ£¬±Õ»·Ê§ÎÈ¡£</div>
     </div>
   </div>
 </section>
 
-<!-- ============== ç¬¬å››å¹• è¿è¾“æ–¹æ¡ˆå¯¹æ¯” ============== -->
-<section class="scene" id="s4" data-title="å›› Â· è¿è¾“æ–¹æ¡ˆï¼šç”µæ¢¯ 27.5% + ç«ç®­ 72.5%">
+<!-- ============== µÚËÄÄ» ÔËÊä·½°¸¶Ô±È ============== -->
+<section class="scene" id="s4" data-title="ËÄ ¡¤ ÔËÊä·½°¸£ºµçÌÝ 27.5% + »ð¼ý 72.5%">
   <div class="wrap">
     <div class="stg">
-      <div class="kicker">é—®é¢˜ 3 Â· ç¬¬å››å¹•</div>
-      <h1>æˆæœ¬æœ€ä¼˜ï¼šç”µæ¢¯ 2.06 Mt + ç«ç®­ 5.45 Mt
-        <small>ç”µæ¢¯è¿åŠ›ä¼˜å…ˆé…ç»™é«˜å¯†åº¦åŸºå»ºç‰©èµ„ï¼Œæ°´åªèƒ½å å…¶ 27.5%ï¼›å‰©ä½™ 72.5% ç”±ç«ç®­æ‰¿æ‹…ï¼Œå¯¹åº”æ¯å¤©çº¦ 10 æ¬¡å‘å°„ã€‚æ€»æˆæœ¬ 129.19 B USDã€‚</small>
+      <div class="kicker">ÎÊÌâ 3 ¡¤ µÚËÄÄ»</div>
+      <h1>³É±¾×îÓÅ£ºµçÌÝ 2.06 Mt + »ð¼ý 5.45 Mt
+        <small>µçÌÝÔËÁ¦ÓÅÏÈÅä¸ø¸ßÃÜ¶È»ù½¨Îï×Ê£¬Ë®Ö»ÄÜÕ¼Æä 27.5%£»Ê£Óà 72.5% ÓÉ»ð¼ý³Ðµ££¬¶ÔÓ¦Ã¿ÌìÔ¼ 10 ´Î·¢Éä¡£×Ü³É±¾ 129.19 B USD¡£</small>
       </h1>
-      <p class="lead">è¿æ°´ä¸¤æ¡è·¯æˆæœ¬ç»“æž„ç›¸åï¼šç”µæ¢¯è¾¹é™…æˆæœ¬ä½Žã€ä½†å¹´è¿æ°´é…é¢è¢«åŸºå»ºæŒ¤åˆ° 2.06 Mt ä¸Šé™ï¼›ç«ç®­è¾¹é™…æˆæœ¬é«˜ã€ä½†å‘æ¬¡å¯è°ƒã€‚æœ€ä¼˜è§£è®©ç”µæ¢¯åƒæ»¡é…é¢ï¼Œå‰©ä½™ç¼ºå£å…¨äº¤ç»™ç«ç®­ã€‚</p>
+      <p class="lead">ÔËË®Á½ÌõÂ·³É±¾½á¹¹Ïà·´£ºµçÌÝ±ß¼Ê³É±¾µÍ¡¢µ«ÄêÔËË®Åä¶î±»»ù½¨¼·µ½ 2.06 Mt ÉÏÏÞ£»»ð¼ý±ß¼Ê³É±¾¸ß¡¢µ«·¢´Î¿Éµ÷¡£×îÓÅ½âÈÃµçÌÝ³ÔÂúÅä¶î£¬Ê£ÓàÈ±¿ÚÈ«½»¸ø»ð¼ý¡£</p>
     </div>
 
     <div class="grid2 stg">
       <div class="canvasbox">
         <div class="cvtop">
-          <div class="ct">è¿æ°´æ¯”ä¾‹ï¼šç”µæ¢¯ 27.5% / ç«ç®­ 72.5%</div>
+          <div class="ct">ÔËË®±ÈÀý£ºµçÌÝ 27.5% / »ð¼ý 72.5%</div>
         </div>
         <canvas id="cvPie" height="280"></canvas>
         <p class="note" id="pieNote" style="margin-top:8px"></p>
       </div>
       <div class="canvasbox">
         <div class="cvtop">
-          <div class="ct">ä¸¤æ¡è¿æ°´è·¯çš„æˆæœ¬å¯¹æ¯” <em>USD/kg</em></div>
+          <div class="ct">Á½ÌõÔËË®Â·µÄ³É±¾¶Ô±È <em>USD/kg</em></div>
         </div>
         <canvas id="cvCost" height="280"></canvas>
         <p class="note" id="costNote" style="margin-top:8px"></p>
@@ -357,17 +357,17 @@ body.reduce .scene{transition:none}
     <div class="grid4 stg" id="allocKpi"></div>
 
     <div class="card stg">
-      <h3>ä¸ºä»€ä¹ˆç«ç®­å å¤§å¤´ <em>ä¸æ˜¯ç«ç®­ä¾¿å®œï¼Œæ˜¯ç”µæ¢¯è¿åŠ›è¢«åŸºå»ºæŒ¤å </em></h3>
-      <p>ç”µæ¢¯æ¯å…¬æ–¤è¿æ°´æˆæœ¬è¿œä½ŽäºŽç«ç®­ï¼Œä½† climber çš„æœ‰æ•ˆè½½è·è¦ä¼˜å…ˆè¿é€ï¼š<b>ç»“æž„ææ–™ã€ç”Ÿå‘½ä¿éšœè®¾å¤‡ã€èƒ½æºç³»ç»Ÿã€è¾å°„å±è”½</b>ã€‚è¿™äº›ç‰©èµ„å¯†åº¦é«˜ã€ä½“ç§¯å°ã€ä¸å¯åŽ‹ç¼©ï¼Œå èµ°äº†ç”µæ¢¯çº¦ 70% çš„å¹´è¿åŠ›é…é¢ã€‚æ°´å¯†åº¦å¤§ã€ä»·å€¼ä½Žï¼Œåœ¨ç”µæ¢¯æŽ’é˜Ÿé‡ŒæŽ’åœ¨åŸºå»ºä¹‹åŽï¼Œåªèƒ½æ‹¿åˆ°å‰©ä½™çš„ 27.5%ã€‚</p>
-      <div class="quote"><span class="badge w">è¿åŠ›çº¦æŸ</span>ç”µæ¢¯å¹´è¿æ°´ 2.06 Mt æ˜¯å…¶æ€»è½½è·é…é¢æ‰£åŽ»åŸºå»ºç‰©èµ„åŽçš„ä½™é‡ï¼Œ<b>ä¸æ˜¯ç‰©ç†ä¸Šé™ï¼Œæ˜¯æŽ’é˜Ÿä¼˜å…ˆçº§é€ æˆçš„å®žé™…ä¸Šé™</b>ã€‚ç«ç®­è¡¥ä¸Š 5.45 Mt æ˜¯æ¬¡ä¼˜ä½†å¿…éœ€çš„é€‰æ‹©ã€‚</div>
+      <h3>ÎªÊ²Ã´»ð¼ýÕ¼´óÍ· <em>²»ÊÇ»ð¼ý±ãÒË£¬ÊÇµçÌÝÔËÁ¦±»»ù½¨¼·Õ¼</em></h3>
+      <p>µçÌÝÃ¿¹«½ïÔËË®³É±¾Ô¶µÍÓÚ»ð¼ý£¬µ« climber µÄÓÐÐ§ÔØºÉÒªÓÅÏÈÔËËÍ£º<b>½á¹¹²ÄÁÏ¡¢ÉúÃü±£ÕÏÉè±¸¡¢ÄÜÔ´ÏµÍ³¡¢·øÉäÆÁ±Î</b>¡£ÕâÐ©Îï×ÊÃÜ¶È¸ß¡¢Ìå»ýÐ¡¡¢²»¿ÉÑ¹Ëõ£¬Õ¼×ßÁËµçÌÝÔ¼ 70% µÄÄêÔËÁ¦Åä¶î¡£Ë®ÃÜ¶È´ó¡¢¼ÛÖµµÍ£¬ÔÚµçÌÝÅÅ¶ÓÀïÅÅÔÚ»ù½¨Ö®ºó£¬Ö»ÄÜÄÃµ½Ê£ÓàµÄ 27.5%¡£</p>
+      <div class="quote"><span class="badge w">ÔËÁ¦Ô¼Êø</span>µçÌÝÄêÔËË® 2.06 Mt ÊÇÆä×ÜÔØºÉÅä¶î¿ÛÈ¥»ù½¨Îï×ÊºóµÄÓàÁ¿£¬<b>²»ÊÇÎïÀíÉÏÏÞ£¬ÊÇÅÅ¶ÓÓÅÏÈ¼¶Ôì³ÉµÄÊµ¼ÊÉÏÏÞ</b>¡£»ð¼ý²¹ÉÏ 5.45 Mt ÊÇ´ÎÓÅµ«±ØÐèµÄÑ¡Ôñ¡£</div>
     </div>
 
     <div class="canvasbox stg">
       <div class="cvtop">
-        <div class="ct">æ—¥å‘å°„èŠ‚å¥ Â· ä¸€å¹´ 3650 æ¬¡ç«ç®­çš„åˆ†æ—¶åˆ†å¸ƒ</div>
+        <div class="ct">ÈÕ·¢Éä½Ú×à ¡¤ Ò»Äê 3650 ´Î»ð¼ýµÄ·ÖÊ±·Ö²¼</div>
         <div class="legend">
-          <span><i class="ln" style="background:#b8543a"></i>æ¯æ—¥å‘å°„æ¬¡æ•°</span>
-          <span><i class="ln" style="background:#e0a04a"></i>å¹³å‡ 10 æ¬¡/æ—¥</span>
+          <span><i class="ln" style="background:#b8543a"></i>Ã¿ÈÕ·¢Éä´ÎÊý</span>
+          <span><i class="ln" style="background:#e0a04a"></i>Æ½¾ù 10 ´Î/ÈÕ</span>
         </div>
       </div>
       <canvas id="cvLaunch" height="200"></canvas>
@@ -376,49 +376,49 @@ body.reduce .scene{transition:none}
   </div>
 </section>
 
-<!-- ============== ç¬¬äº”å¹• ç»“è®º ============== -->
-<section class="scene" id="s5" data-title="äº” Â· ç»“è®ºï¼šå¹´å‡€éœ€æ°´ 7.51 Mt Â· æ€»æˆæœ¬ 129.19 B">
+<!-- ============== µÚÎåÄ» ½áÂÛ ============== -->
+<section class="scene" id="s5" data-title="Îå ¡¤ ½áÂÛ£ºÄê¾»ÐèË® 7.51 Mt ¡¤ ×Ü³É±¾ 129.19 B">
   <div class="wrap">
     <div class="stg">
-      <div class="kicker">é—®é¢˜ 3 Â· ç¬¬äº”å¹•</div>
-      <h1>ç»“è®ºæ±‡æ€»ï¼š7.51 Mt å‡€éœ€æ°´ Â· 129.19 B USD
-        <small>SIRS é—­çŽ¯æ¨¡åž‹ç»™å‡ºå¹´å‡€éœ€æ°´è¾¹ç•Œï¼Œç”µæ¢¯+ç«ç®­æ··åˆè¿é€ç»™å‡ºæœ€ä¼˜æˆæœ¬ã€‚ä¸¤ä¸ªæ•°å­—å®šä¹‰äº†é—®é¢˜ä¸‰çš„å…¨éƒ¨ç­”æ¡ˆã€‚</small>
+      <div class="kicker">ÎÊÌâ 3 ¡¤ µÚÎåÄ»</div>
+      <h1>½áÂÛ»ã×Ü£º7.51 Mt ¾»ÐèË® ¡¤ 129.19 B USD
+        <small>SIRS ±Õ»·Ä£ÐÍ¸ø³öÄê¾»ÐèË®±ß½ç£¬µçÌÝ+»ð¼ý»ìºÏÔËËÍ¸ø³ö×îÓÅ³É±¾¡£Á½¸öÊý×Ö¶¨ÒåÁËÎÊÌâÈýµÄÈ«²¿´ð°¸¡£</small>
       </h1>
-      <p class="lead">é—®é¢˜ä¸‰çš„è¾“å‡ºå¯ä»¥åŽ‹ç¼©æˆä¸¤æ¡ä¸»çº¿ï¼š<b class="hl-t">å¹´å‡€éœ€æ°´ 7.51 Mt</b> æ˜¯åœ°çƒå¿…é¡»è¿é€çš„æ°´é‡ä¸‹é™ï¼›<b class="hl">æ€»æˆæœ¬ 129.19 B USD</b> æ˜¯åœ¨ç”µæ¢¯è¿åŠ›è¢«åŸºå»ºæŒ¤å çš„çº¦æŸä¸‹ã€ç”±ç”µæ¢¯ 2.06 Mt + ç«ç®­ 5.45 Mt æ··åˆè¿é€çš„æœ€ä¼˜æˆæœ¬ã€‚</p>
+      <p class="lead">ÎÊÌâÈýµÄÊä³ö¿ÉÒÔÑ¹Ëõ³ÉÁ½ÌõÖ÷Ïß£º<b class="hl-t">Äê¾»ÐèË® 7.51 Mt</b> ÊÇµØÇò±ØÐëÔËËÍµÄË®Á¿ÏÂÏÞ£»<b class="hl">×Ü³É±¾ 129.19 B USD</b> ÊÇÔÚµçÌÝÔËÁ¦±»»ù½¨¼·Õ¼µÄÔ¼ÊøÏÂ¡¢ÓÉµçÌÝ 2.06 Mt + »ð¼ý 5.45 Mt »ìºÏÔËËÍµÄ×îÓÅ³É±¾¡£</p>
     </div>
 
     <div class="grid4 stg" id="sumKpi"></div>
 
     <div class="grid2 stg">
       <div class="card">
-        <h3>å…³é”®ç»“è®º <em>ä¸‰æ¡ä¸»çº¿</em></h3>
-        <p><b class="hl-t">â‘  é—­çŽ¯å›žæ”¶çŽ‡å†³å®šå‡€éœ€æ°´</b>ï¼šÎ·_h=0.88 ä¸Ž Î·_a=0.72 çš„å·®è·ä½¿å†œä¸šæŸè€—å å¤§å¤´ï¼ˆ2.74 Mtï¼‰ï¼Œæ˜¯åŽç»­è¿é€æ–¹æ¡ˆçš„ç»“æž„æ€§æ¥æºã€‚</p>
-        <p><b class="hl-g">â‘¡ è¿åŠ›çº¦æŸå†³å®šæ··åˆæ¯”ä¾‹</b>ï¼šç”µæ¢¯å¹´è¿æ°´é…é¢ 2.06 Mt æ˜¯æŽ’é˜Ÿä¼˜å…ˆçº§é€ æˆçš„å®žé™…ä¸Šé™ï¼Œä¸æ˜¯ç‰©ç†ä¸Šé™ã€‚å‰©ä½™ç¼ºå£å¿…é¡»ç”±ç«ç®­é¡¶ä¸Šã€‚</p>
-        <p><b class="hl">â‘¢ ç¨³æ€èŠ‚å¥</b>ï¼š5.45 Mt/å¹´ç”±çº¦ 3650 æ¬¡ç«ç®­å‘å°„æ‰¿æ‹…ï¼Œå¹³å‡æ¯æ—¥ 10 æ¬¡ï¼Œé›†ä¸­åœ¨æœˆçƒå½“åœ°ç™½å¤©çª—å£ã€‚</p>
+        <h3>¹Ø¼ü½áÂÛ <em>ÈýÌõÖ÷Ïß</em></h3>
+        <p><b class="hl-t">¢Ù ±Õ»·»ØÊÕÂÊ¾ö¶¨¾»ÐèË®</b>£º¦Ç_h=0.88 Óë ¦Ç_a=0.72 µÄ²î¾àÊ¹Å©ÒµËðºÄÕ¼´óÍ·£¨2.74 Mt£©£¬ÊÇºóÐøÔËËÍ·½°¸µÄ½á¹¹ÐÔÀ´Ô´¡£</p>
+        <p><b class="hl-g">¢Ú ÔËÁ¦Ô¼Êø¾ö¶¨»ìºÏ±ÈÀý</b>£ºµçÌÝÄêÔËË®Åä¶î 2.06 Mt ÊÇÅÅ¶ÓÓÅÏÈ¼¶Ôì³ÉµÄÊµ¼ÊÉÏÏÞ£¬²»ÊÇÎïÀíÉÏÏÞ¡£Ê£ÓàÈ±¿Ú±ØÐëÓÉ»ð¼ý¶¥ÉÏ¡£</p>
+        <p><b class="hl">¢Û ÎÈÌ¬½Ú×à</b>£º5.45 Mt/ÄêÓÉÔ¼ 3650 ´Î»ð¼ý·¢Éä³Ðµ££¬Æ½¾ùÃ¿ÈÕ 10 ´Î£¬¼¯ÖÐÔÚÔÂÇòµ±µØ°×Ìì´°¿Ú¡£</p>
       </div>
       <div class="card">
-        <h3>æœ€ä¼˜åˆ†é…æ–¹æ¡ˆ <em>ç”µæ¢¯ + ç«ç®­</em></h3>
+        <h3>×îÓÅ·ÖÅä·½°¸ <em>µçÌÝ + »ð¼ý</em></h3>
         <table class="tb">
-          <tr><th>é¡¹</th><th>ç”µæ¢¯</th><th>ç«ç®­</th><th>åˆè®¡</th></tr>
-          <tr class="on"><td class="l">è¿æ°´é‡</td><td class="num">2.06 Mt</td><td class="num">5.45 Mt</td><td class="num"><b>7.51 Mt</b></td></tr>
-          <tr><td class="l">å æ¯”</td><td class="num">27.5%</td><td class="num">72.5%</td><td class="num">100%</td></tr>
-          <tr><td class="l">å•ä½æˆæœ¬</td><td class="num">$0.018/kg</td><td class="num">$0.024/kg</td><td class="num">â€”</td></tr>
-          <tr><td class="l">å¹´æˆæœ¬</td><td class="num">37.1 B</td><td class="num">92.1 B</td><td class="num"><b>129.19 B</b></td></tr>
-          <tr><td class="l">å¹´å‘æ¬¡</td><td class="num">â€”</td><td class="num">3650</td><td class="num">3650</td></tr>
+          <tr><th>Ïî</th><th>µçÌÝ</th><th>»ð¼ý</th><th>ºÏ¼Æ</th></tr>
+          <tr class="on"><td class="l">ÔËË®Á¿</td><td class="num">2.06 Mt</td><td class="num">5.45 Mt</td><td class="num"><b>7.51 Mt</b></td></tr>
+          <tr><td class="l">Õ¼±È</td><td class="num">27.5%</td><td class="num">72.5%</td><td class="num">100%</td></tr>
+          <tr><td class="l">µ¥Î»³É±¾</td><td class="num">$0.018/kg</td><td class="num">$0.024/kg</td><td class="num">¡ª</td></tr>
+          <tr><td class="l">Äê³É±¾</td><td class="num">37.1 B</td><td class="num">92.1 B</td><td class="num"><b>129.19 B</b></td></tr>
+          <tr><td class="l">Äê·¢´Î</td><td class="num">¡ª</td><td class="num">3650</td><td class="num">3650</td></tr>
         </table>
-        <div class="quote"><span class="badge q">æœ€ä¼˜æ€§</span>ç”µæ¢¯åƒæ»¡ 2.06 Mt é…é¢ï¼Œå‰©ä½™ 5.45 Mt å…¨äº¤ç«ç®­ï¼›ä»»ä½•æŠŠæ›´å¤šä»½é¢ä»Žç”µæ¢¯æŒªç»™ç«ç®­çš„æ–¹æ¡ˆéƒ½ä¼šæé«˜æ€»æˆæœ¬ã€‚</div>
+        <div class="quote"><span class="badge q">×îÓÅÐÔ</span>µçÌÝ³ÔÂú 2.06 Mt Åä¶î£¬Ê£Óà 5.45 Mt È«½»»ð¼ý£»ÈÎºÎ°Ñ¸ü¶à·Ý¶î´ÓµçÌÝÅ²¸ø»ð¼ýµÄ·½°¸¶¼»áÌá¸ß×Ü³É±¾¡£</div>
       </div>
     </div>
 
     <div class="canvasbox stg">
       <div class="cvtop">
-        <div class="ct">é—®é¢˜ä¸‰å…¨æ™¯ï¼šä»Žæ¯›ç”¨æ°´åˆ°æœ€ä¼˜æˆæœ¬</div>
+        <div class="ct">ÎÊÌâÈýÈ«¾°£º´ÓÃ«ÓÃË®µ½×îÓÅ³É±¾</div>
         <div class="legend">
-          <span><i style="background:#12a594"></i>æ¯›ç”¨æ°´ 25 Mt</span>
-          <span><i style="background:#1e9fc4"></i>å›žæ”¶ 17.49 Mt</span>
-          <span><i style="background:#b8543a"></i>åœ°çƒè¡¥ç»™ 7.51 Mt</span>
-          <span><i style="background:#0b6e68"></i>ç”µæ¢¯ 2.06 Mt</span>
-          <span><i style="background:#e0a04a"></i>ç«ç®­ 5.45 Mt</span>
+          <span><i style="background:#12a594"></i>Ã«ÓÃË® 25 Mt</span>
+          <span><i style="background:#1e9fc4"></i>»ØÊÕ 17.49 Mt</span>
+          <span><i style="background:#b8543a"></i>µØÇò²¹¸ø 7.51 Mt</span>
+          <span><i style="background:#0b6e68"></i>µçÌÝ 2.06 Mt</span>
+          <span><i style="background:#e0a04a"></i>»ð¼ý 5.45 Mt</span>
         </div>
       </div>
       <canvas id="cvSummary" height="300"></canvas>
@@ -427,7 +427,7 @@ body.reduce .scene{transition:none}
   </div>
 </section>
 
-</main><div class="navbar"><button class="nb" id="btnPrev" title="ä¸Šä¸€å¹•">â€¹</button><div id="dots"></div><button class="nb" id="btnNext" title="ä¸‹ä¸€å¹•">â€º</button><div class="pageind"><b id="pgNow">1</b> / <span id="pgAll">1</span></div></div>
+</main><div class="navbar"><button class="nb" id="btnPrev" title="ÉÏÒ»Ä»">?</button><div id="dots"></div><button class="nb" id="btnNext" title="ÏÂÒ»Ä»">?</button><div class="pageind"><b id="pgNow">1</b> / <span id="pgAll">1</span></div></div>
 
 <script id="DATA" type="application/json">{
   "cycle":{
@@ -449,10 +449,10 @@ body.reduce .scene{transition:none}
   "demand":{
     "total":7.51,
     "parts":[
-      {"k":"ç”Ÿæ´»æŸè€—","v":1.62,"c":"#0b6e68","eta":0.88},
-      {"k":"å†œä¸šæŸè€—","v":2.74,"c":"#e0a04a","eta":0.72},
-      {"k":"å·¥ä¸šæŸè€—","v":1.70,"c":"#146c87","eta":0.00},
-      {"k":"è’¸å‘ä¸Žå…¶ä»–","v":1.45,"c":"#b8543a","eta":0.00}
+      {"k":"Éú»îËðºÄ","v":1.62,"c":"#0b6e68","eta":0.88},
+      {"k":"Å©ÒµËðºÄ","v":2.74,"c":"#e0a04a","eta":0.72},
+      {"k":"¹¤ÒµËðºÄ","v":1.70,"c":"#146c87","eta":0.00},
+      {"k":"Õô·¢ÓëÆäËû","v":1.45,"c":"#b8543a","eta":0.00}
     ]
   },
   "alloc":{
@@ -488,7 +488,7 @@ var D=JSON.parse($('#DATA').textContent);
 D.ui=D.ui||{};
 var CY=D.cycle, DM=D.demand, AL=D.alloc, TL=D.timeline;
 
-/* ---------------- ç”»å›¾åŸºç¡€å·¥å…· ---------------- */
+/* ---------------- »­Í¼»ù´¡¹¤¾ß ---------------- */
 function prepCanvas(cv,h){
   var dpr=Math.min(2,window.devicePixelRatio||1);
   var w=Math.max(240,cv.clientWidth||520);
@@ -504,42 +504,42 @@ function roundRect(g,x,y,w,h,r){
 }
 function kpi(v,k,cls){ return '<div class="kpi '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>'; }
 
-/* å…¨å±€åŠ¨ç”»æ—¶é—´ï¼Œç”¨äºŽæµåŠ¨ç²’å­ç­‰ */
+/* È«¾Ö¶¯»­Ê±¼ä£¬ÓÃÓÚÁ÷¶¯Á£×ÓµÈ */
 var T0=Date.now();
 function animTime(){ return (Date.now()-T0)/1000; }
 
-/* ---------------- ç¬¬ä¸€å¹• æ¦‚è§ˆå›¾ ---------------- */
+/* ---------------- µÚÒ»Ä» ¸ÅÀÀÍ¼ ---------------- */
 var R={};
 R.cvOverview=function(cv){
   var d=prepCanvas(cv,280), g=d.g, w=d.w, h=d.h;
   var cx=w/2, cy=h/2;
   var t=animTime();
 
-  /* ä¸‰ä¸ªåœ†çŽ¯èŠ‚ç‚¹ï¼šåœ°çƒâ†’åº“å­˜â†’ä½¿ç”¨â†’å›žæ”¶â†’åº“å­˜ */
+  /* Èý¸öÔ²»·½Úµã£ºµØÇò¡ú¿â´æ¡úÊ¹ÓÃ¡ú»ØÊÕ¡ú¿â´æ */
   var nodes=[
-    {t:'åœ°çƒè¡¥ç»™\nE=7.51 Mt',x:80, y:cy, c:'#b8543a', r:38},
-    {t:'å¯ç”¨æ´æ°´\nS=25 Mt',x:cx, y:60, c:'#12a594', r:42},
-    {t:'ç”¨æ°´è¾“å…¥\nI=25 Mt',x:cx, y:cy+30, c:'#0b6e68', r:38},
-    {t:'å†ç”Ÿæ°´æ± \nR=17.49 Mt',x:w-80, y:cy, c:'#1e9fc4', r:42}
+    {t:'µØÇò²¹¸ø\nE=7.51 Mt',x:80, y:cy, c:'#b8543a', r:38},
+    {t:'¿ÉÓÃ½àË®\nS=25 Mt',x:cx, y:60, c:'#12a594', r:42},
+    {t:'ÓÃË®ÊäÈë\nI=25 Mt',x:cx, y:cy+30, c:'#0b6e68', r:38},
+    {t:'ÔÙÉúË®³Ø\nR=17.49 Mt',x:w-80, y:cy, c:'#1e9fc4', r:42}
   ];
 
-  /* æµå‘è¾¹ */
+  /* Á÷Ïò±ß */
   var edges=[
     {a:nodes[0],b:nodes[1],c:'#b8543a',label:'Input_Earth',speed:1.0},
-    {a:nodes[1],b:nodes[2],c:'#0b6e68',label:'åˆ†é…',speed:1.2},
-    {a:nodes[2],b:nodes[3],c:'#e0a04a',label:'å›žæ”¶ Î·',speed:1.0,dash:[6,4]},
-    {a:nodes[3],b:nodes[1],c:'#1e9fc4',label:'å†ç”Ÿå›žæµ',speed:1.3},
-    {a:nodes[2],b:nodes[0],c:'#b8543a',label:'æŸè€—',speed:0.8,dash:[4,4]}
+    {a:nodes[1],b:nodes[2],c:'#0b6e68',label:'·ÖÅä',speed:1.2},
+    {a:nodes[2],b:nodes[3],c:'#e0a04a',label:'»ØÊÕ ¦Ç',speed:1.0,dash:[6,4]},
+    {a:nodes[3],b:nodes[1],c:'#1e9fc4',label:'ÔÙÉú»ØÁ÷',speed:1.3},
+    {a:nodes[2],b:nodes[0],c:'#b8543a',label:'ËðºÄ',speed:0.8,dash:[4,4]}
   ];
 
-  /* ç”»è¾¹ + æµåŠ¨ç²’å­ */
+  /* »­±ß + Á÷¶¯Á£×Ó */
   edges.forEach(function(e){
     g.save();
     g.strokeStyle=e.c; g.lineWidth=2;
     if(e.dash) g.setLineDash(e.dash); else g.setLineDash([]);
     g.beginPath(); g.moveTo(e.a.x,e.a.y); g.lineTo(e.b.x,e.b.y); g.stroke();
     g.setLineDash([]);
-    /* æµåŠ¨ç²’å­ï¼ˆå¤šä¸ªï¼‰ */
+    /* Á÷¶¯Á£×Ó£¨¶à¸ö£© */
     if(!document.body.classList.contains('reduce')){
       for(var k=0;k<3;k++){
         var p=((t*e.speed+k/3)%1);
@@ -550,14 +550,14 @@ R.cvOverview=function(cv){
         g.globalAlpha=1;
       }
     }
-    /* ç®­å¤´ */
+    /* ¼ýÍ· */
     var ang=Math.atan2(e.b.y-e.a.y,e.b.x-e.a.x);
     g.translate(e.b.x-Math.cos(ang)*(e.b.r+2),e.b.y-Math.sin(ang)*(e.b.r+2));
     g.rotate(ang);
     g.fillStyle=e.c; g.beginPath();
     g.moveTo(-7,-4); g.lineTo(0,0); g.lineTo(-7,4); g.closePath(); g.fill();
     g.restore();
-    /* è¾¹æ ‡ç­¾ */
+    /* ±ß±êÇ© */
     var mx=(e.a.x+e.b.x)/2, my=(e.a.y+e.b.y)/2;
     g.font='600 10.5px "PingFang SC",system-ui,sans-serif';
     var tw=g.measureText?g.measureText(e.label).width:e.label.length*10;
@@ -567,10 +567,10 @@ R.cvOverview=function(cv){
     g.fillText(e.label,mx,my);
   });
 
-  /* ç”»èŠ‚ç‚¹ */
+  /* »­½Úµã */
   nodes.forEach(function(n){
     g.save();
-    /* è„‰åŠ¨å…‰æ™• */
+    /* Âö¶¯¹âÔÎ */
     if(!document.body.classList.contains('reduce')){
       var pulse=0.5+0.5*Math.sin(t*2.5);
       g.fillStyle=n.c; g.globalAlpha=0.12+pulse*0.10;
@@ -581,7 +581,7 @@ R.cvOverview=function(cv){
     g.fillStyle='rgba(255,255,255,.97)'; g.strokeStyle=n.c; g.lineWidth=2;
     g.beginPath(); g.arc(n.x,n.y,n.r,0,6.2832); g.fill(); g.shadowBlur=0;
     g.stroke();
-    /* æ–‡å­— */
+    /* ÎÄ×Ö */
     var lines=n.t.split('\n');
     g.fillStyle=n.c; g.font='600 11.5px "PingFang SC",system-ui,sans-serif';
     g.textAlign='center'; g.textBaseline='middle';
@@ -591,61 +591,61 @@ R.cvOverview=function(cv){
     g.restore();
   });
 
-  /* é¡¶éƒ¨æ ‡é¢˜ */
+  /* ¶¥²¿±êÌâ */
   g.fillStyle='#57727c'; g.font='600 11px "PingFang SC",system-ui,sans-serif';
   g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillText('é—­çŽ¯ï¼šEâ†’Sâ†’Iâ†’Râ†’Sï¼ŒæŸè€—ç”± E é¡¶ä¸Šï¼›å¹´å‡€éœ€æ°´ 7.51 Mt',12,16);
+  g.fillText('±Õ»·£ºE¡úS¡úI¡úR¡úS£¬ËðºÄÓÉ E ¶¥ÉÏ£»Äê¾»ÐèË® 7.51 Mt',12,16);
 };
 
 function fillOvKpi(){
   $('#ovKpi').innerHTML=
-    kpi(CY.population/10000+' <u>ä¸‡</u>','æ®–æ°‘åœ°è®¾è®¡äººå£','')+
-    kpi(CY.per_capita_daily+' <u>L/æ—¥</u>','äººå‡æ—¥éœ€æ°´','b')+
-    kpi(CY.gross_annual+' <u>Mt</u>','å¹´æ¯›ç”¨æ°´','')+
-    kpi(CY.net_annual+' <u>Mt/å¹´</u>','å¹´å‡€éœ€æ°´ï¼ˆåœ°çƒè¡¥ç»™ï¼‰','w');
+    kpi(CY.population/10000+' <u>Íò</u>','Ö³ÃñµØÉè¼ÆÈË¿Ú','')+
+    kpi(CY.per_capita_daily+' <u>L/ÈÕ</u>','ÈË¾ùÈÕÐèË®','b')+
+    kpi(CY.gross_annual+' <u>Mt</u>','ÄêÃ«ÓÃË®','')+
+    kpi(CY.net_annual+' <u>Mt/Äê</u>','Äê¾»ÐèË®£¨µØÇò²¹¸ø£©','w');
 }
 
-/* ---------------- ç¬¬äºŒå¹• SIRS å¾ªçŽ¯å›¾ï¼ˆæ ¸å¿ƒåŠ¨ç”»ï¼‰ ---------------- */
+/* ---------------- µÚ¶þÄ» SIRS Ñ­»·Í¼£¨ºËÐÄ¶¯»­£© ---------------- */
 R.cvCycle=function(cv){
   var d=prepCanvas(cv,420), g=d.g, w=d.w, h=d.h;
   var cx=w/2, cy=h/2+10;
   var t=animTime();
 
-  /* èŠ‚ç‚¹åœ†å‘¨å¸ƒå±€ï¼š6 ä¸ªèŠ‚ç‚¹ */
+  /* ½ÚµãÔ²ÖÜ²¼¾Ö£º6 ¸ö½Úµã */
   var nodes=[
-    {k:'S', t:'å¯ç”¨æ´æ°´\nStock', v:'25.0 Mt', x:cx, y:cy-150, c:'#12a594', r:44},
-    {k:'I_h', t:'ç”Ÿæ´»ç”¨æ°´\nInput_h', v:CY.life_inflow+' Mt', x:cx-180, y:cy-40, c:'#0b6e68', r:40},
-    {k:'I_a', t:'å†œä¸šç”¨æ°´\nInput_a', v:CY.agri_inflow+' Mt', x:cx+180, y:cy-40, c:'#e0a04a', r:40},
-    {k:'I_i', t:'å·¥ä¸šç”¨æ°´\nInput_i', v:CY.ind_inflow+' Mt', x:cx, y:cy+40, c:'#146c87', r:40},
-    {k:'R', t:'å†ç”Ÿæ°´æ± \nRecycling', v:CY.recycled+' Mt', x:cx, y:cy+150, c:'#1e9fc4', r:44},
-    {k:'E', t:'åœ°çƒè¡¥ç»™\nSupply', v:'7.51 Mt', x:cx-230, y:cy+150, c:'#b8543a', r:40}
+    {k:'S', t:'¿ÉÓÃ½àË®\nStock', v:'25.0 Mt', x:cx, y:cy-150, c:'#12a594', r:44},
+    {k:'I_h', t:'Éú»îÓÃË®\nInput_h', v:CY.life_inflow+' Mt', x:cx-180, y:cy-40, c:'#0b6e68', r:40},
+    {k:'I_a', t:'Å©ÒµÓÃË®\nInput_a', v:CY.agri_inflow+' Mt', x:cx+180, y:cy-40, c:'#e0a04a', r:40},
+    {k:'I_i', t:'¹¤ÒµÓÃË®\nInput_i', v:CY.ind_inflow+' Mt', x:cx, y:cy+40, c:'#146c87', r:40},
+    {k:'R', t:'ÔÙÉúË®³Ø\nRecycling', v:CY.recycled+' Mt', x:cx, y:cy+150, c:'#1e9fc4', r:44},
+    {k:'E', t:'µØÇò²¹¸ø\nSupply', v:'7.51 Mt', x:cx-230, y:cy+150, c:'#b8543a', r:40}
   ];
-  /* çª„ç”»å¸ƒæ”¶ç´§ */
+  /* Õ­»­²¼ÊÕ½ô */
   if(w<720){ nodes.forEach(function(n){ n.x=cx+(n.x-cx)*0.80; }); }
   if(w<560){ nodes.forEach(function(n){ n.x=cx+(n.x-cx)*0.66; }); }
 
   function findNode(id){ for(var i=0;i<nodes.length;i++) if(nodes[i].k===id) return nodes[i]; return null; }
 
-  /* æµå‘è¾¹ */
+  /* Á÷Ïò±ß */
   var edges=[
-    {from:'S',to:'I_h',c:'#0b6e68',label:'åˆ†é…',speed:1.0,curve:0.0},
-    {from:'S',to:'I_a',c:'#e0a04a',label:'åˆ†é…',speed:1.0,curve:0.0},
-    {from:'S',to:'I_i',c:'#146c87',label:'åˆ†é…',speed:0.9,curve:0.0},
+    {from:'S',to:'I_h',c:'#0b6e68',label:'·ÖÅä',speed:1.0,curve:0.0},
+    {from:'S',to:'I_a',c:'#e0a04a',label:'·ÖÅä',speed:1.0,curve:0.0},
+    {from:'S',to:'I_i',c:'#146c87',label:'·ÖÅä',speed:0.9,curve:0.0},
     {from:'I_h',to:'R',c:'#12a594',label:'',speed:1.2,recycle:true},
     {from:'I_a',to:'R',c:'#12a594',label:'',speed:1.0,recycle:true},
-    {from:'I_i',to:'E',c:'#b8543a',label:'100% æŸè€—',speed:0.7,dash:[5,4]},
-    {from:'R',to:'S',c:'#1e9fc4',label:'å†ç”Ÿå›žæµ',speed:1.4,curve:0.0},
+    {from:'I_i',to:'E',c:'#b8543a',label:'100% ËðºÄ',speed:0.7,dash:[5,4]},
+    {from:'R',to:'S',c:'#1e9fc4',label:'ÔÙÉú»ØÁ÷',speed:1.4,curve:0.0},
     {from:'E',to:'S',c:'#b8543a',label:'',speed:0.9,curve:0.0},
     {from:'I_h',to:'E',c:'#e0a04a',label:'',speed:0.6,dash:[4,3],small:true},
     {from:'I_a',to:'E',c:'#e0a04a',label:'',speed:0.6,dash:[4,3],small:true}
   ];
 
-  /* ç”»è¾¹ï¼ˆå¸¦å¼¯æ›²ä¸ŽæµåŠ¨ç²’å­ï¼‰ */
+  /* »­±ß£¨´øÍäÇúÓëÁ÷¶¯Á£×Ó£© */
   edges.forEach(function(e){
     var a=findNode(e.from), b=findNode(e.to);
     if(!a||!b) return;
     g.save();
-    /* æ›²çº¿æŽ§åˆ¶ç‚¹ */
+    /* ÇúÏß¿ØÖÆµã */
     var mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
     var dx=b.x-a.x, dy=b.y-a.y, len=Math.sqrt(dx*dx+dy*dy)||1;
     var nx=-dy/len, ny=dx/len, off=e.recycle?16:10;
@@ -657,7 +657,7 @@ R.cvCycle=function(cv){
     g.quadraticCurveTo(cpx,cpy,b.x,b.y); g.stroke();
     g.setLineDash([]);
 
-    /* æµåŠ¨ç²’å­ï¼ˆå¤šä¸ªï¼Œæ²¿è´å¡žå°”æ›²çº¿ç§»åŠ¨ï¼‰ */
+    /* Á÷¶¯Á£×Ó£¨¶à¸ö£¬ÑØ±´Èû¶ûÇúÏßÒÆ¶¯£© */
     if(!document.body.classList.contains('reduce')){
       var np=e.small?2:3;
       for(var k=0;k<np;k++){
@@ -671,7 +671,7 @@ R.cvCycle=function(cv){
       }
     }
 
-    /* ç®­å¤´ */
+    /* ¼ýÍ· */
     var ang=Math.atan2(b.y-cpy,b.x-cpx);
     g.translate(b.x-Math.cos(ang)*(b.r+2),b.y-Math.sin(ang)*(b.r+2));
     g.rotate(ang);
@@ -679,7 +679,7 @@ R.cvCycle=function(cv){
     g.moveTo(-7,-4); g.lineTo(0,0); g.lineTo(-7,4); g.closePath(); g.fill();
     g.restore();
 
-    /* è¾¹æ ‡ç­¾ï¼šåç§»é‡æŒ‰è¾¹ä¸¤ç«¯èŠ‚ç‚¹åŠå¾„å–å¤§å€¼ + å¤–æ‰© */
+    /* ±ß±êÇ©£ºÆ«ÒÆÁ¿°´±ßÁ½¶Ë½Úµã°ë¾¶È¡´óÖµ + ÍâÀ© */
     var rPad=Math.max(a.r,b.r)+14;
     var lblOff=e.recycle?rPad+8:rPad+4;
     var lx=mx+nx*lblOff, ly=my+ny*lblOff;
@@ -691,25 +691,25 @@ R.cvCycle=function(cv){
     g.fillText(e.label,lx,ly);
   });
 
-  /* ç”»èŠ‚ç‚¹ï¼ˆå¸¦è„‰åŠ¨å…‰æ™•ï¼‰ */
+  /* »­½Úµã£¨´øÂö¶¯¹âÔÎ£© */
   nodes.forEach(function(n){
     g.save();
-    /* è„‰åŠ¨å…‰æ™• */
+    /* Âö¶¯¹âÔÎ */
     if(!document.body.classList.contains('reduce')){
       var pulse=0.5+0.5*Math.sin(t*2+n.x*0.01);
       g.fillStyle=n.c; g.globalAlpha=0.10+pulse*0.10;
       g.beginPath(); g.arc(n.x,n.y,n.r+10+pulse*5,0,6.2832); g.fill();
       g.globalAlpha=1;
     }
-    /* ä¸»ä½“ */
+    /* Ö÷Ìå */
     g.shadowColor='rgba(11,46,54,.10)'; g.shadowBlur=12; g.shadowOffsetY=3;
     g.fillStyle='rgba(255,255,255,.97)'; g.strokeStyle=n.c; g.lineWidth=2.2;
     g.beginPath(); g.arc(n.x,n.y,n.r,0,6.2832); g.fill(); g.shadowBlur=0;
     g.stroke();
-    /* å†…åœˆè£…é¥° */
+    /* ÄÚÈ¦×°ÊÎ */
     g.strokeStyle=n.c; g.globalAlpha=0.25; g.lineWidth=1;
     g.beginPath(); g.arc(n.x,n.y,n.r-5,0,6.2832); g.stroke(); g.globalAlpha=1;
-    /* æ–‡å­— */
+    /* ÎÄ×Ö */
     var lines=n.t.split('\n');
     g.fillStyle=n.c; g.font='600 12.5px "PingFang SC",system-ui,sans-serif';
     g.textAlign='center'; g.textBaseline='middle';
@@ -721,21 +721,21 @@ R.cvCycle=function(cv){
     g.restore();
   });
 
-  /* æ ‡é¢˜ */
+  /* ±êÌâ */
   g.fillStyle='#57727c'; g.font='600 11.5px "PingFang SC",system-ui,sans-serif';
   g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillText('SIRS é—­çŽ¯ï¼šSâ†’I(ç”Ÿæ´»/å†œä¸š/å·¥ä¸š)â†’Râ†’Sï¼ŒæŸè€—ç”± E=Input_Earth è¡¥ç»™ï¼›ç¨³æ€æ¡ä»¶ dS/dt=0',12,16);
+  g.fillText('SIRS ±Õ»·£ºS¡úI(Éú»î/Å©Òµ/¹¤Òµ)¡úR¡úS£¬ËðºÄÓÉ E=Input_Earth ²¹¸ø£»ÎÈÌ¬Ìõ¼þ dS/dt=0',12,16);
 };
 function fillCycleKpi(){
   $('#cycleKpi').innerHTML=
-    kpi('10 <u>ä¸‡äºº</u>','æ®–æ°‘åœ°è®¾è®¡äººå£','')+
-    kpi(CY.eta_h,'ç”Ÿæ´»åºŸæ°´å›žæ”¶çŽ‡ Î·_h','')+
-    kpi(CY.eta_a,'å†œä¸šåºŸæ°´å›žæ”¶çŽ‡ Î·_a','g')+
-    kpi(CY.net_annual+' <u>Mt/å¹´</u>','å¹´å‡€éœ€æ°´ï¼ˆåœ°çƒè¡¥ç»™ï¼‰','w');
-  $('#cycleNote').innerHTML='<span class="badge">SIRS</span>å››åªæ°´ç®±ï¼šSï¼ˆå¯ç”¨æ´æ°´ï¼‰â†’ Iï¼ˆç”Ÿæ´»/å†œä¸š/å·¥ä¸šç”¨æ°´ï¼‰â†’ Rï¼ˆå†ç”Ÿæ°´ï¼‰â†’ å›žåˆ° Sã€‚ç”Ÿæ´»åºŸæ°´èµ° Î·_h=0.88 æ”¯è·¯ã€å†œä¸šåºŸæ°´èµ° Î·_a=0.72 æ”¯è·¯å›žåˆ° Rï¼›ä¸å¯å›žæ”¶æŸè€—ï¼ˆè’¸å‘ã€æ¶ˆè€—ã€æ¸—æ¼ï¼‰å¿…é¡»ç”± E=Input_Earth é¡¶ä¸Šï¼Œå¹´å‡€éœ€æ°´ 7.51 Mtã€‚é—­çŽ¯ç¨³æ€æ¡ä»¶ï¼šdS/dt=0ã€‚';
+    kpi('10 <u>ÍòÈË</u>','Ö³ÃñµØÉè¼ÆÈË¿Ú','')+
+    kpi(CY.eta_h,'Éú»î·ÏË®»ØÊÕÂÊ ¦Ç_h','')+
+    kpi(CY.eta_a,'Å©Òµ·ÏË®»ØÊÕÂÊ ¦Ç_a','g')+
+    kpi(CY.net_annual+' <u>Mt/Äê</u>','Äê¾»ÐèË®£¨µØÇò²¹¸ø£©','w');
+  $('#cycleNote').innerHTML='<span class="badge">SIRS</span>ËÄÖ»Ë®Ïä£ºS£¨¿ÉÓÃ½àË®£©¡ú I£¨Éú»î/Å©Òµ/¹¤ÒµÓÃË®£©¡ú R£¨ÔÙÉúË®£©¡ú »Øµ½ S¡£Éú»î·ÏË®×ß ¦Ç_h=0.88 Ö§Â·¡¢Å©Òµ·ÏË®×ß ¦Ç_a=0.72 Ö§Â·»Øµ½ R£»²»¿É»ØÊÕËðºÄ£¨Õô·¢¡¢ÏûºÄ¡¢ÉøÂ©£©±ØÐëÓÉ E=Input_Earth ¶¥ÉÏ£¬Äê¾»ÐèË® 7.51 Mt¡£±Õ»·ÎÈÌ¬Ìõ¼þ£ºdS/dt=0¡£';
 }
 
-/* ---------------- ç¬¬ä¸‰å¹• æ°´éœ€æ±‚ ---------------- */
+/* ---------------- µÚÈýÄ» Ë®ÐèÇó ---------------- */
 R.cvDemand=function(cv){
   var d=prepCanvas(cv,280), g=d.g, w=d.w, h=d.h;
   var parts=DM.parts, vals=parts.map(function(p){return p.v;}), n=parts.length;
@@ -746,7 +746,7 @@ R.cvDemand=function(cv){
 
   function Y(v){ return T+PH*(1-v/ymax); }
 
-  /* ç½‘æ ¼ */
+  /* Íø¸ñ */
   g.font='11.5px "PingFang SC",system-ui,sans-serif';
   for(var k=0;k<=4;k++){
     var v=ymax*k/4, yy=Y(v);
@@ -757,51 +757,51 @@ R.cvDemand=function(cv){
   }
   g.strokeStyle='#d9e9e9'; g.beginPath(); g.moveTo(L,T+PH); g.lineTo(L+PW,T+PH); g.stroke();
 
-  /* æŸ±ï¼ˆå¸¦å¢žé•¿åŠ¨ç”»ï¼‰ */
+  /* Öù£¨´øÔö³¤¶¯»­£© */
   parts.forEach(function(p,k){
     var target=PH*(p.v/ymax);
-    /* å¢žé•¿è¿›åº¦ï¼ˆ0â†’1ï¼Œ2 ç§’å†…å®Œæˆï¼‰ */
+    /* Ôö³¤½ø¶È£¨0¡ú1£¬2 ÃëÄÚÍê³É£© */
     var prog=document.body.classList.contains('reduce')?1:Math.min(1,t/2);
     prog=Math.max(0,Math.min(1,prog-k*0.15));
     prog=Math.max(0,prog);
     var bh=target*prog;
     var x=L+step*(k+0.5)-bw/2, y=T+PH-bh;
-    /* æŸ±ä½“æ¸å˜ */
+    /* ÖùÌå½¥±ä */
     var grd=g.createLinearGradient(0,y,0,T+PH);
     grd.addColorStop(0,p.c); grd.addColorStop(1,p.c+'cc');
     g.fillStyle=grd; g.fillRect(x,y,bw,bh);
-    /* é¡¶éƒ¨é«˜å…‰ */
+    /* ¶¥²¿¸ß¹â */
     g.fillStyle='rgba(255,255,255,.25)'; g.fillRect(x,y,bw,3);
-    /* æ•°å€¼æ ‡ç­¾ */
+    /* ÊýÖµ±êÇ© */
     if(prog>0.6){
       g.fillStyle='#0b2e36'; g.font='600 13px "PingFang SC",system-ui,sans-serif';
       g.textAlign='center'; g.textBaseline='alphabetic';
       g.fillText(p.v.toFixed(2)+' Mt',x+bw/2,y-7);
     }
-    /* X è½´æ ‡ç­¾ */
+    /* X Öá±êÇ© */
     g.fillStyle='#57727c'; g.font='11.5px "PingFang SC",system-ui,sans-serif';
     g.fillText(p.k,x+bw/2,T+PH+18);
-    if(p.eta>0){ g.fillStyle='#8aa3aa'; g.fillText('Î·='+(p.eta*100).toFixed(0)+'%',x+bw/2,T+PH+33); }
-    else { g.fillStyle='#8aa3aa'; g.fillText('ä¸å¯å›žæ”¶',x+bw/2,T+PH+33); }
+    if(p.eta>0){ g.fillStyle='#8aa3aa'; g.fillText('¦Ç='+(p.eta*100).toFixed(0)+'%',x+bw/2,T+PH+33); }
+    else { g.fillStyle='#8aa3aa'; g.fillText('²»¿É»ØÊÕ',x+bw/2,T+PH+33); }
   });
 
-  /* åˆè®¡çº¿ */
+  /* ºÏ¼ÆÏß */
   var total=DM.total;
   var ty=Y(total);
   g.save(); g.setLineDash([5,4]); g.strokeStyle='#b8543a'; g.lineWidth=1.4;
   g.beginPath(); g.moveTo(L,ty); g.lineTo(L+PW,ty); g.stroke(); g.restore();
   g.fillStyle='#b8543a'; g.font='600 11.5px "PingFang SC",system-ui,sans-serif';
   g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillText('åˆè®¡ '+total.toFixed(2)+' Mt/å¹´',L+4,ty-5);
+  g.fillText('ºÏ¼Æ '+total.toFixed(2)+' Mt/Äê',L+4,ty-5);
 };
 function fillDemandKpi(){
   var parts=DM.parts;
   $('#demandKpi').innerHTML=
-    kpi(DM.total.toFixed(2)+' <u>Mt/å¹´</u>','å¹´å‡€éœ€æ°´åˆè®¡','w')+
-    kpi(parts[0].v.toFixed(2)+' <u>Mt</u>','ç”Ÿæ´»æŸè€—ï¼ˆÎ·_h=0.88ï¼‰','')+
-    kpi(parts[1].v.toFixed(2)+' <u>Mt</u>','å†œä¸šæŸè€—ï¼ˆÎ·_a=0.72ï¼‰','g')+
-    kpi((parts[2].v+parts[3].v).toFixed(2)+' <u>Mt</u>','å·¥ä¸š + è’¸å‘æŸè€—','b');
-  $('#demandNote').innerHTML='<span class="badge">åˆ†è§£</span>7.51 Mt æŒ‰å››ä¸ªä¸å¯å›žæ”¶é¡¹åˆ†è§£ï¼šå†œä¸šæŸè€— 2.74 Mt å æ¯”æœ€å¤§ï¼ˆÎ·_a=0.72 æœ€ä½Žï¼‰ï¼Œç”Ÿæ´»æŸè€— 1.62 Mtï¼ˆÎ·_h=0.88 è¾ƒé«˜ï¼‰ï¼Œå·¥ä¸šæ¶ˆè€— 1.70 Mt å…¨éƒ¨æŸå¤±ï¼Œè’¸å‘ä¸Žå…¶ä»– 1.45 Mtã€‚å››é¡¹ç›¸åŠ æ°å¥½ç­‰äºŽåœ°çƒå¿…é¡»è¡¥ç»™çš„ Input_Earthã€‚';
+    kpi(DM.total.toFixed(2)+' <u>Mt/Äê</u>','Äê¾»ÐèË®ºÏ¼Æ','w')+
+    kpi(parts[0].v.toFixed(2)+' <u>Mt</u>','Éú»îËðºÄ£¨¦Ç_h=0.88£©','')+
+    kpi(parts[1].v.toFixed(2)+' <u>Mt</u>','Å©ÒµËðºÄ£¨¦Ç_a=0.72£©','g')+
+    kpi((parts[2].v+parts[3].v).toFixed(2)+' <u>Mt</u>','¹¤Òµ + Õô·¢ËðºÄ','b');
+  $('#demandNote').innerHTML='<span class="badge">·Ö½â</span>7.51 Mt °´ËÄ¸ö²»¿É»ØÊÕÏî·Ö½â£ºÅ©ÒµËðºÄ 2.74 Mt Õ¼±È×î´ó£¨¦Ç_a=0.72 ×îµÍ£©£¬Éú»îËðºÄ 1.62 Mt£¨¦Ç_h=0.88 ½Ï¸ß£©£¬¹¤ÒµÏûºÄ 1.70 Mt È«²¿ËðÊ§£¬Õô·¢ÓëÆäËû 1.45 Mt¡£ËÄÏîÏà¼ÓÇ¡ºÃµÈÓÚµØÇò±ØÐë²¹¸øµÄ Input_Earth¡£';
 }
 R.cvCum=function(cv){
   var annual=TL.annual, cum=TL.cumulative, n=annual.length;
@@ -813,7 +813,7 @@ R.cvCum=function(cv){
   function X(i){ return L+PW*(n<=1?0:i/(n-1)); }
   function Y(v){ return T+PH*(1-v/ymax); }
 
-  /* ç½‘æ ¼ */
+  /* Íø¸ñ */
   g.font='11.5px "PingFang SC",system-ui,sans-serif';
   for(var k=0;k<=4;k++){
     var v=ymax*k/4, yy=Y(v);
@@ -822,7 +822,7 @@ R.cvCum=function(cv){
     g.fillStyle='#57727c'; g.textAlign='right'; g.textBaseline='middle';
     g.fillText(v.toFixed(2)+' Mt',L-7,yy);
   }
-  /* X è½´åˆ»åº¦ */
+  /* X Öá¿Ì¶È */
   TL.years.forEach(function(y,i){
     var xx=X(i);
     g.strokeStyle='#f2f9f9'; g.beginPath(); g.moveTo(xx,T); g.lineTo(xx,T+PH); g.stroke();
@@ -830,15 +830,15 @@ R.cvCum=function(cv){
     g.fillText('Y'+y,xx,T+PH+16);
   });
 
-  /* ç¨³æ€çº¿ */
+  /* ÎÈÌ¬Ïß */
   var sy=Y(7.51);
   g.save(); g.setLineDash([5,4]); g.strokeStyle='#b8543a'; g.lineWidth=1.4;
   g.beginPath(); g.moveTo(L,sy); g.lineTo(L+PW,sy); g.stroke(); g.restore();
   g.fillStyle='#b8543a'; g.font='600 11.5px "PingFang SC",system-ui,sans-serif';
   g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillText('ç¨³æ€ 7.51 Mt/å¹´',L+4,sy-5);
+  g.fillText('ÎÈÌ¬ 7.51 Mt/Äê',L+4,sy-5);
 
-  /* ç´¯è®¡æ›²çº¿ï¼ˆå¸¦åŠ¨ç”»ç»˜åˆ¶ï¼‰ */
+  /* ÀÛ¼ÆÇúÏß£¨´ø¶¯»­»æÖÆ£© */
   var prog=document.body.classList.contains('reduce')?1:Math.min(1,t*0.8);
   var drawN=Math.max(1,Math.floor(n*prog));
   g.strokeStyle='#1e9fc4'; g.lineWidth=2.4; g.lineJoin='round';
@@ -848,21 +848,21 @@ R.cvCum=function(cv){
     if(i===0) g.moveTo(px,py); else g.lineTo(px,py);
   }
   g.stroke();
-  /* å¡«å…… */
+  /* Ìî³ä */
   g.fillStyle='rgba(30,159,196,.14)';
   g.lineTo(X(drawN-1),T+PH); g.lineTo(X(0),T+PH); g.closePath(); g.fill();
 
-  /* æŸ±çŠ¶ */
+  /* Öù×´ */
   annual.forEach(function(v,i){
     var bx=X(i), by=Y(v), bw=18;
     g.fillStyle='#12a594'; g.fillRect(bx-bw/2,by,bw,T+PH-by);
     g.fillStyle='rgba(255,255,255,.2)'; g.fillRect(bx-bw/2,by,bw,2);
   });
 
-  $('#cumNote').innerHTML='<span class="badge">ç´¯ç§¯</span>è“è‰²ç´¯è®¡çº¿åœ¨å‰ä¸‰å¹´ç¼“æ…¢çˆ¬å‡ï¼ŒY5 è¿›å…¥ç¨³æ€åŽæ¯å¹´å¢žåŠ  7.51 Mtã€‚æŸ±çŠ¶ä¸ºå½“å¹´å‡€éœ€æ°´ï¼ŒåŸºå»ºæœŸä½Žã€ç¨³æ€æœŸæŒå¹³ 7.51 Mtã€‚';
+  $('#cumNote').innerHTML='<span class="badge">ÀÛ»ý</span>À¶É«ÀÛ¼ÆÏßÔÚÇ°ÈýÄê»ºÂýÅÀÉý£¬Y5 ½øÈëÎÈÌ¬ºóÃ¿ÄêÔö¼Ó 7.51 Mt¡£Öù×´Îªµ±Äê¾»ÐèË®£¬»ù½¨ÆÚµÍ¡¢ÎÈÌ¬ÆÚ³ÖÆ½ 7.51 Mt¡£';
 };
 
-/* ---------------- ç¬¬å››å¹• è¿æ°´åˆ†é… ---------------- */
+/* ---------------- µÚËÄÄ» ÔËË®·ÖÅä ---------------- */
 R.cvPie=function(cv){
   var d=prepCanvas(cv,280), g=d.g, w=d.w, h=d.h;
   var cx=w/2-30, cy=h/2, Rr=Math.min(w,h)/2-32;
@@ -871,11 +871,11 @@ R.cvPie=function(cv){
   var start=-Math.PI/2;
   var t=animTime();
 
-  /* å¢žé•¿è¿›åº¦ */
+  /* Ôö³¤½ø¶È */
   var prog=document.body.classList.contains('reduce')?1:Math.min(1,t*1.2);
   var curA1=a1*prog, curA2=a2*prog;
 
-  /* ç”µæ¢¯æ‰‡åŒºï¼ˆé€è‰²æ¸å˜ï¼ŒåŒé—®é¢˜å››é£Žæ ¼ï¼‰ */
+  /* µçÌÝÉÈÇø£¨Í¸É«½¥±ä£¬Í¬ÎÊÌâËÄ·ç¸ñ£© */
   var grd1=g.createRadialGradient(cx,cy,Rr*0.3,cx,cy,Rr);
   grd1.addColorStop(0,'#12a594'); grd1.addColorStop(1,'#fff');
   g.fillStyle=grd1;
@@ -883,7 +883,7 @@ R.cvPie=function(cv){
   g.arc(cx,cy,Rr,start,start+curA1); g.closePath(); g.fill();
   g.strokeStyle='#12a594'; g.lineWidth=2.2; g.stroke();
 
-  /* ç«ç®­æ‰‡åŒºï¼ˆé€è‰²æ¸å˜ï¼ŒåŒé—®é¢˜å››é£Žæ ¼ï¼‰ */
+  /* »ð¼ýÉÈÇø£¨Í¸É«½¥±ä£¬Í¬ÎÊÌâËÄ·ç¸ñ£© */
   var grd2=g.createRadialGradient(cx,cy,Rr*0.3,cx,cy,Rr);
   grd2.addColorStop(0,'#b8543a'); grd2.addColorStop(1,'#fff');
   g.fillStyle=grd2;
@@ -891,12 +891,12 @@ R.cvPie=function(cv){
   g.arc(cx,cy,Rr,start+curA1,start+curA1+curA2); g.closePath(); g.fill();
   g.strokeStyle='#b8543a'; g.lineWidth=2.2; g.stroke();
 
-  /* ä¸­å¿ƒé•‚ç©º */
+  /* ÖÐÐÄïÎ¿Õ */
   g.fillStyle='#fff';
   g.beginPath(); g.arc(cx,cy,Rr*0.45,0,Math.PI*2); g.fill();
   g.strokeStyle='#d9e9e9'; g.lineWidth=1; g.stroke();
 
-  /* æ ‡ç­¾ */
+  /* ±êÇ© */
   if(prog>0.5){
     function mid(s){ return start + s/2; }
     var m1=mid(a1), m2=start+a1+mid(a2);
@@ -908,37 +908,37 @@ R.cvPie=function(cv){
       g.fillStyle='#57727c'; g.font='11.5px "PingFang SC",system-ui,sans-serif';
       g.fillText(sub,lx,ly+9);
     }
-    putLabel(m1,AL.elevator_pct+'%','ç”µæ¢¯ '+elev.toFixed(2)+' Mt','#0b2e36');
-    putLabel(m2,AL.rocket_pct+'%','ç«ç®­ '+rock.toFixed(2)+' Mt','#0b2e36');
+    putLabel(m1,AL.elevator_pct+'%','µçÌÝ '+elev.toFixed(2)+' Mt','#0b2e36');
+    putLabel(m2,AL.rocket_pct+'%','»ð¼ý '+rock.toFixed(2)+' Mt','#0b2e36');
   }
 
-  /* ä¸­å¿ƒæ–‡å­— */
+  /* ÖÐÐÄÎÄ×Ö */
   g.fillStyle='#57727c'; g.font='11.5px "PingFang SC",system-ui,sans-serif';
   g.textAlign='center'; g.textBaseline='middle';
-  g.fillText('è¿æ°´åˆè®¡',cx,cy-9);
+  g.fillText('ÔËË®ºÏ¼Æ',cx,cy-9);
   g.fillStyle='#0b6e68'; g.font='700 14px "PingFang SC",system-ui,sans-serif';
   g.fillText(total.toFixed(2)+' Mt',cx,cy+8);
 
-  /* å³ä¾§æˆæœ¬å— */
+  /* ÓÒ²à³É±¾¿é */
   g.fillStyle='#0b2e36'; g.font='600 12px "PingFang SC",system-ui,sans-serif';
   g.textAlign='left'; g.textBaseline='middle';
-  g.fillText('æ€»æˆæœ¬',w-100,cy-30);
+  g.fillText('×Ü³É±¾',w-100,cy-30);
   g.fillStyle='#b8543a'; g.font='700 20px "PingFang SC",system-ui,sans-serif';
   g.fillText(AL.cost_b+' B',w-100,cy-4);
   g.fillStyle='#57727c'; g.font='11px "PingFang SC",system-ui,sans-serif';
   g.fillText('USD',w-100+72,cy-4);
   g.fillStyle='#0b2e36'; g.font='600 12px "PingFang SC",system-ui,sans-serif';
-  g.fillText('æ—¥å‘å°„',w-100,cy+24);
+  g.fillText('ÈÕ·¢Éä',w-100,cy+24);
   g.fillStyle='#b8543a'; g.font='700 17px "PingFang SC",system-ui,sans-serif';
-  g.fillText('â‰ˆ '+AL.launches_per_day+' æ¬¡',w-100,cy+44);
+  g.fillText('¡Ö '+AL.launches_per_day+' ´Î',w-100,cy+44);
 };
 function fillPieNote(){
-  $('#pieNote').innerHTML='<span class="badge">æœ€ä¼˜æ··åˆ</span>ç”µæ¢¯åƒæ»¡ 2.06 Mt è¿æ°´é…é¢ï¼ˆ27.5%ï¼‰ï¼Œç«ç®­æ‰¿æ‹…å‰©ä½™ 5.45 Mtï¼ˆ72.5%ï¼‰ã€‚ç”µæ¢¯è¿åŠ›ä¼˜å…ˆé…ç»™åŸºå»ºç‰©èµ„ï¼Œæ°´åªèƒ½æ‹¿åˆ°å‰©ä½™é…é¢ã€‚';
+  $('#pieNote').innerHTML='<span class="badge">×îÓÅ»ìºÏ</span>µçÌÝ³ÔÂú 2.06 Mt ÔËË®Åä¶î£¨27.5%£©£¬»ð¼ý³Ðµ£Ê£Óà 5.45 Mt£¨72.5%£©¡£µçÌÝÔËÁ¦ÓÅÏÈÅä¸ø»ù½¨Îï×Ê£¬Ë®Ö»ÄÜÄÃµ½Ê£ÓàÅä¶î¡£';
 }
 R.cvCost=function(cv){
   var items=[
-    {k:'ç”µæ¢¯',v:AL.elevator_cost_per_kg,c:'#0b6e68'},
-    {k:'ç«ç®­',v:AL.rocket_cost_per_kg,c:'#b8543a'}
+    {k:'µçÌÝ',v:AL.elevator_cost_per_kg,c:'#0b6e68'},
+    {k:'»ð¼ý',v:AL.rocket_cost_per_kg,c:'#b8543a'}
   ];
   var ymax=Math.max.apply(null,items.map(function(x){return x.v;}))*1.35;
   var d=prepCanvas(cv,280), g=d.g, w=d.w, h=d.h;
@@ -947,7 +947,7 @@ R.cvCost=function(cv){
   var t=animTime();
 
   function Y(v){ return T+PH*(1-v/ymax); }
-  /* ç½‘æ ¼ */
+  /* Íø¸ñ */
   g.font='11.5px "PingFang SC",system-ui,sans-serif';
   for(var k=0;k<=4;k++){
     var v=ymax*k/4, yy=Y(v);
@@ -974,20 +974,20 @@ R.cvCost=function(cv){
       g.fillText('$'+it.v.toFixed(3)+'/kg',x+bw/2,y-10);
     }
     g.fillStyle='#57727c'; g.font='11.5px "PingFang SC",system-ui,sans-serif';
-    g.fillText(it.k+' è¿æ°´',x+bw/2,T+PH+18);
+    g.fillText(it.k+' ÔËË®',x+bw/2,T+PH+18);
   });
 
   g.fillStyle='#8aa3aa'; g.font='11.5px "PingFang SC",system-ui,sans-serif';
   g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillText('ç”µæ¢¯å•ä½æˆæœ¬ä½Žï¼Œä½†å¹´è¿æ°´é…é¢ä»… '+AL.elevator.toFixed(2)+' Mt',L,T+PH+34);
+  g.fillText('µçÌÝµ¥Î»³É±¾µÍ£¬µ«ÄêÔËË®Åä¶î½ö '+AL.elevator.toFixed(2)+' Mt',L,T+PH+34);
 };
 function fillCostNote(){
-  $('#costNote').innerHTML='<span class="badge">æˆæœ¬å¯¹æ¯”</span>ç”µæ¢¯æ¯å…¬æ–¤è¿æ°´ $'+AL.elevator_cost_per_kg.toFixed(3)+'ï¼Œç«ç®­ $'+AL.rocket_cost_per_kg.toFixed(3)+'/kgã€‚ç”µæ¢¯ä¾¿å®œä½†ä¸èƒ½å¤šç”¨â€”â€”å…¶ '+AL.elevator_base.toFixed(2)+' Mt æ€»è½½è·é…é¢ä¸­ï¼ŒåŸºå»ºç‰©èµ„å èµ°çº¦ '+(AL.elevator_base-AL.elevator_quota).toFixed(2)+' Mtï¼Œæ°´åªæ‹¿åˆ° '+AL.elevator_quota.toFixed(2)+' Mt é…é¢ã€‚';
+  $('#costNote').innerHTML='<span class="badge">³É±¾¶Ô±È</span>µçÌÝÃ¿¹«½ïÔËË® $'+AL.elevator_cost_per_kg.toFixed(3)+'£¬»ð¼ý $'+AL.rocket_cost_per_kg.toFixed(3)+'/kg¡£µçÌÝ±ãÒËµ«²»ÄÜ¶àÓÃ¡ª¡ªÆä '+AL.elevator_base.toFixed(2)+' Mt ×ÜÔØºÉÅä¶îÖÐ£¬»ù½¨Îï×ÊÕ¼×ßÔ¼ '+(AL.elevator_base-AL.elevator_quota).toFixed(2)+' Mt£¬Ë®Ö»ÄÃµ½ '+AL.elevator_quota.toFixed(2)+' Mt Åä¶î¡£';
   $('#allocKpi').innerHTML=
-    kpi(AL.elevator.toFixed(2)+' <u>Mt</u>','ç”µæ¢¯è¿æ°´ï¼ˆ27.5%ï¼‰','')+
-    kpi(AL.rocket.toFixed(2)+' <u>Mt</u>','ç«ç®­è¿æ°´ï¼ˆ72.5%ï¼‰','w')+
-    kpi(AL.cost_b+' <u>B USD</u>','å¹´æ€»æˆæœ¬','g')+
-    kpi('â‰ˆ '+AL.launches_per_day+' <u>æ¬¡/æ—¥</u>','ç«ç®­å‘å°„èŠ‚å¥','b');
+    kpi(AL.elevator.toFixed(2)+' <u>Mt</u>','µçÌÝÔËË®£¨27.5%£©','')+
+    kpi(AL.rocket.toFixed(2)+' <u>Mt</u>','»ð¼ýÔËË®£¨72.5%£©','w')+
+    kpi(AL.cost_b+' <u>B USD</u>','Äê×Ü³É±¾','g')+
+    kpi('¡Ö '+AL.launches_per_day+' <u>´Î/ÈÕ</u>','»ð¼ý·¢Éä½Ú×à','b');
 }
 R.cvLaunch=function(cv){
   var dList=D.launch_daily, n=dList.length;
@@ -998,7 +998,7 @@ R.cvLaunch=function(cv){
 
   function X(i){ return L+PW*(n<=1?0:i/(n-1)); }
   function Y(v){ return T+PH*(1-v/ymax); }
-  /* ç½‘æ ¼ */
+  /* Íø¸ñ */
   g.font='11.5px "PingFang SC",system-ui,sans-serif';
   for(var k=0;k<=4;k++){
     var v=ymax*k/4, yy=Y(v);
@@ -1007,22 +1007,22 @@ R.cvLaunch=function(cv){
     g.fillStyle='#57727c'; g.textAlign='right'; g.textBaseline='middle';
     g.fillText(v.toFixed(0),L-7,yy);
   }
-  /* X åˆ»åº¦ */
+  /* X ¿Ì¶È */
   [{i:0,t:'0'},{i:6,t:'6'},{i:12,t:'12'},{i:18,t:'18'},{i:23,t:'24'}].forEach(function(tk){
     var xx=X(tk.i);
     g.fillStyle='#8aa3aa'; g.textAlign='center'; g.textBaseline='alphabetic';
     g.fillText(tk.t,xx,T+PH+16);
   });
 
-  /* å¹³å‡çº¿ */
+  /* Æ½¾ùÏß */
   var ay=Y(10);
   g.save(); g.setLineDash([5,4]); g.strokeStyle='#e0a04a'; g.lineWidth=1.6;
   g.beginPath(); g.moveTo(L,ay); g.lineTo(L+PW,ay); g.stroke(); g.restore();
   g.fillStyle='#e0a04a'; g.font='600 11.5px "PingFang SC",system-ui,sans-serif';
   g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillText('å¹³å‡ 10 æ¬¡/æ—¥',L+4,ay-5);
+  g.fillText('Æ½¾ù 10 ´Î/ÈÕ',L+4,ay-5);
 
-  /* æ›²çº¿ + å¡«å……ï¼ˆå¸¦åŠ¨ç”»ç»˜åˆ¶ï¼‰ */
+  /* ÇúÏß + Ìî³ä£¨´ø¶¯»­»æÖÆ£© */
   var prog=document.body.classList.contains('reduce')?1:Math.min(1,t*1.5);
   var drawN=Math.max(1,Math.floor(n*prog));
   g.strokeStyle='#b8543a'; g.lineWidth=2.2; g.lineJoin='round';
@@ -1035,36 +1035,36 @@ R.cvLaunch=function(cv){
   g.fillStyle='rgba(184,84,58,.15)';
   g.lineTo(X(drawN-1),T+PH); g.lineTo(X(0),T+PH); g.closePath(); g.fill();
 
-  /* æ•°æ®ç‚¹ */
+  /* Êý¾Ýµã */
   for(var i=0;i<drawN;i++){
     var px=X(i),py=Y(dList[i]);
     g.fillStyle='#b8543a'; g.beginPath(); g.arc(px,py,2.5,0,6.2832); g.fill();
   }
 
-  $('#launchNote').innerHTML='<span class="badge">å‘å°„èŠ‚å¥</span>ä¸€å¤© 24 å°æ—¶çš„å‘å°„æ¬¡æ•°åˆ†å¸ƒï¼Œé›†ä¸­åœ¨æœˆçƒå½“åœ°çš„ç™½å¤©çª—å£ï¼ˆçº¦ 6â€“18 æ—¶ï¼‰ã€‚å¹³å‡æ¯æ—¥çº¦ 10 æ¬¡å‘å°„ï¼Œå…¨å¹´çº¦ '+AL.launches_per_year+' æ¬¡ï¼Œå¯¹åº” 5.45 Mt/å¹´çš„è¿æ°´é‡ã€‚';
+  $('#launchNote').innerHTML='<span class="badge">·¢Éä½Ú×à</span>Ò»Ìì 24 Ð¡Ê±µÄ·¢Éä´ÎÊý·Ö²¼£¬¼¯ÖÐÔÚÔÂÇòµ±µØµÄ°×Ìì´°¿Ú£¨Ô¼ 6¨C18 Ê±£©¡£Æ½¾ùÃ¿ÈÕÔ¼ 10 ´Î·¢Éä£¬È«ÄêÔ¼ '+AL.launches_per_year+' ´Î£¬¶ÔÓ¦ 5.45 Mt/ÄêµÄÔËË®Á¿¡£';
 };
 
-/* ---------------- ç¬¬äº”å¹• ç»“è®ºæ±‡æ€»å›¾ ---------------- */
+/* ---------------- µÚÎåÄ» ½áÂÛ»ã×ÜÍ¼ ---------------- */
 R.cvSummary=function(cv){
   var d=prepCanvas(cv,300), g=d.g, w=d.w, h=d.h;
   var t=animTime();
   var L=60, Rr=20, T=30, B=40, PW=w-L-Rr, PH=h-T-B;
 
-  /* æ¡‘åŸºå¼æ°´æµå›¾ï¼šæ¯›ç”¨æ°´ â†’ åˆ†è§£ â†’ è¿è¾“ */
-  /* ç¬¬ä¸€å±‚ï¼šæ¯›ç”¨æ°´ 25 Mtï¼ˆç»¿ï¼‰ */
+  /* É£»ùÊ½Ë®Á÷Í¼£ºÃ«ÓÃË® ¡ú ·Ö½â ¡ú ÔËÊä */
+  /* µÚÒ»²ã£ºÃ«ÓÃË® 25 Mt£¨ÂÌ£© */
   var grossW=PW*0.85;
   var gx=L+(PW-grossW)/2;
-  /* åˆ†è§£ï¼šå›žæ”¶ 17.49 + æŸè€— 7.51 */
+  /* ·Ö½â£º»ØÊÕ 17.49 + ËðºÄ 7.51 */
   var recycledW=grossW*(CY.recycled/CY.gross_annual);
   var netW=grossW*(CY.net_annual/CY.gross_annual);
-  /* è¿è¾“åˆ†è§£ï¼šç”µæ¢¯ 2.06 + ç«ç®­ 5.45 */
+  /* ÔËÊä·Ö½â£ºµçÌÝ 2.06 + »ð¼ý 5.45 */
   var elevW=netW*(AL.elevator/CY.net_annual);
   var rockW=netW*(AL.rocket/CY.net_annual);
 
-  /* å¢žé•¿è¿›åº¦ */
+  /* Ôö³¤½ø¶È */
   var prog=document.body.classList.contains('reduce')?1:Math.min(1,t*0.9);
 
-  /* ç¬¬ä¸€å±‚ï¼šæ¯›ç”¨æ°´ */
+  /* µÚÒ»²ã£ºÃ«ÓÃË® */
   var y1=T, h1=50;
   var grd=g.createLinearGradient(0,y1,0,y1+h1);
   grd.addColorStop(0,'#12a594'); grd.addColorStop(1,'#0b6e68');
@@ -1073,12 +1073,12 @@ R.cvSummary=function(cv){
   g.fillStyle='rgba(255,255,255,.2)'; g.fillRect(gx,y1,grossW*prog,3);
   g.fillStyle='#fff'; g.font='600 13px "PingFang SC",system-ui,sans-serif';
   g.textAlign='center'; g.textBaseline='middle';
-  if(prog>0.5) g.fillText('æ¯›ç”¨æ°´ 25.0 Mt',gx+grossW*prog/2,y1+h1/2);
+  if(prog>0.5) g.fillText('Ã«ÓÃË® 25.0 Mt',gx+grossW*prog/2,y1+h1/2);
 
-  /* åˆ†æµè¿žæŽ¥ï¼ˆå›žæ”¶ + æŸè€—ï¼‰ */
+  /* ·ÖÁ÷Á¬½Ó£¨»ØÊÕ + ËðºÄ£© */
   var y2=T+h1+30, h2=40;
   var recycledX=gx, netX=gx+recycledW;
-  /* å›žæ”¶æµ */
+  /* »ØÊÕÁ÷ */
   g.fillStyle='#1e9fc4'; g.globalAlpha=0.6;
   g.beginPath();
   g.moveTo(recycledX,y1+h1);
@@ -1087,7 +1087,7 @@ R.cvSummary=function(cv){
   g.lineTo(recycledX+recycledW*prog,y2);
   g.lineTo(recycledX,y2);
   g.closePath(); g.fill(); g.globalAlpha=1;
-  /* æŸè€—æµ */
+  /* ËðºÄÁ÷ */
   g.fillStyle='#b8543a'; g.globalAlpha=0.6;
   g.beginPath();
   g.moveTo(netX,y1+h1);
@@ -1097,7 +1097,7 @@ R.cvSummary=function(cv){
   g.lineTo(netX,y2);
   g.closePath(); g.fill(); g.globalAlpha=1;
 
-  /* ç¬¬äºŒå±‚ï¼šå›žæ”¶ + æŸè€— */
+  /* µÚ¶þ²ã£º»ØÊÕ + ËðºÄ */
   var grd2=g.createLinearGradient(0,y2,0,y2+h2);
   grd2.addColorStop(0,'#1e9fc4'); grd2.addColorStop(1,'#0b6e68');
   g.fillStyle=grd2; g.fillRect(recycledX,y2,recycledW*prog,h2);
@@ -1105,7 +1105,7 @@ R.cvSummary=function(cv){
   if(prog>0.5){
     g.fillStyle='#fff'; g.font='600 12px "PingFang SC",system-ui,sans-serif';
     g.textAlign='center'; g.textBaseline='middle';
-    g.fillText('å›žæ”¶ '+CY.recycled+' Mt',recycledX+recycledW*prog/2,y2+h2/2);
+    g.fillText('»ØÊÕ '+CY.recycled+' Mt',recycledX+recycledW*prog/2,y2+h2/2);
   }
   var grd3=g.createLinearGradient(0,y2,0,y2+h2);
   grd3.addColorStop(0,'#d6684e'); grd3.addColorStop(1,'#b8543a');
@@ -1114,12 +1114,12 @@ R.cvSummary=function(cv){
   if(prog>0.5){
     g.fillStyle='#fff'; g.font='600 12px "PingFang SC",system-ui,sans-serif';
     g.textAlign='center'; g.textBaseline='middle';
-    g.fillText('åœ°çƒè¡¥ç»™ 7.51 Mt',netX+netW*prog/2,y2+h2/2);
+    g.fillText('µØÇò²¹¸ø 7.51 Mt',netX+netW*prog/2,y2+h2/2);
   }
 
-  /* ç¬¬ä¸‰å±‚ï¼šç”µæ¢¯ + ç«ç®­ */
+  /* µÚÈý²ã£ºµçÌÝ + »ð¼ý */
   var y3=y2+h2+30, h3=46;
-  /* è¿žæŽ¥æµ */
+  /* Á¬½ÓÁ÷ */
   g.fillStyle='#0b6e68'; g.globalAlpha=0.5;
   g.beginPath();
   g.moveTo(netX,y2+h2); g.lineTo(netX,y2+h2+15);
@@ -1139,7 +1139,7 @@ R.cvSummary=function(cv){
   if(prog>0.5){
     g.fillStyle='#fff'; g.font='600 12px "PingFang SC",system-ui,sans-serif';
     g.textAlign='center'; g.textBaseline='middle';
-    g.fillText('ç”µæ¢¯ '+AL.elevator+' Mt',netX+elevW*prog/2,y3+h3/2);
+    g.fillText('µçÌÝ '+AL.elevator+' Mt',netX+elevW*prog/2,y3+h3/2);
   }
   var grd5=g.createLinearGradient(0,y3,0,y3+h3);
   grd5.addColorStop(0,'#e0a04a'); grd5.addColorStop(1,'#b8543a');
@@ -1148,45 +1148,45 @@ R.cvSummary=function(cv){
   if(prog>0.5){
     g.fillStyle='#fff'; g.font='600 12px "PingFang SC",system-ui,sans-serif';
     g.textAlign='center'; g.textBaseline='middle';
-    g.fillText('ç«ç®­ '+AL.rocket+' Mt',netX+elevW+rockW*prog/2,y3+h3/2);
+    g.fillText('»ð¼ý '+AL.rocket+' Mt',netX+elevW+rockW*prog/2,y3+h3/2);
   }
 
-  /* æ ‡ç­¾ */
+  /* ±êÇ© */
   g.fillStyle='#57727c'; g.font='600 11px "PingFang SC",system-ui,sans-serif';
   g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillText('â‘  æ¯›ç”¨æ°´ 25 Mt',12,y1+12);
-  g.fillText('â‘¡ å›žæ”¶ 17.49 / æŸè€— 7.51',12,y2+12);
-  g.fillText('â‘¢ ç”µæ¢¯ 2.06 / ç«ç®­ 5.45',12,y3+12);
+  g.fillText('¢Ù Ã«ÓÃË® 25 Mt',12,y1+12);
+  g.fillText('¢Ú »ØÊÕ 17.49 / ËðºÄ 7.51',12,y2+12);
+  g.fillText('¢Û µçÌÝ 2.06 / »ð¼ý 5.45',12,y3+12);
 
-  /* æˆæœ¬æ ‡ç­¾ */
+  /* ³É±¾±êÇ© */
   g.fillStyle='#b8543a'; g.font='700 14px "PingFang SC",system-ui,sans-serif';
   g.textAlign='right'; g.textBaseline='alphabetic';
-  g.fillText('æ€»æˆæœ¬ 129.19 B USD',w-10,y3+h3+28);
+  g.fillText('×Ü³É±¾ 129.19 B USD',w-10,y3+h3+28);
 };
 function fillSumKpi(){
   $('#sumKpi').innerHTML=
-    kpi(CY.net_annual+' <u>Mt/å¹´</u>','å¹´å‡€éœ€æ°´','w')+
-    kpi(AL.elevator+' <u>Mt</u>','ç”µæ¢¯è¿æ°´ï¼ˆ27.5%ï¼‰','')+
-    kpi(AL.rocket+' <u>Mt</u>','ç«ç®­è¿æ°´ï¼ˆ72.5%ï¼‰','')+
-    kpi(AL.cost_b+' <u>B USD</u>','å¹´æ€»æˆæœ¬','g');
-  $('#sumNote').innerHTML='<span class="badge">å…¨æ™¯</span>ä¸‰å±‚æ°´æµï¼šâ‘  æ¯›ç”¨æ°´ 25 Mt â†’ â‘¡ å›žæ”¶ 17.49 Mt + åœ°çƒè¡¥ç»™ 7.51 Mt â†’ â‘¢ ç”µæ¢¯ 2.06 Mt + ç«ç®­ 5.45 Mtã€‚æ€»æˆæœ¬ 129.19 B USD æ˜¯è¯¥åˆ†é…æ–¹æ¡ˆçš„æœ€ä¼˜å€¼ã€‚';
+    kpi(CY.net_annual+' <u>Mt/Äê</u>','Äê¾»ÐèË®','w')+
+    kpi(AL.elevator+' <u>Mt</u>','µçÌÝÔËË®£¨27.5%£©','')+
+    kpi(AL.rocket+' <u>Mt</u>','»ð¼ýÔËË®£¨72.5%£©','')+
+    kpi(AL.cost_b+' <u>B USD</u>','Äê×Ü³É±¾','g');
+  $('#sumNote').innerHTML='<span class="badge">È«¾°</span>Èý²ãË®Á÷£º¢Ù Ã«ÓÃË® 25 Mt ¡ú ¢Ú »ØÊÕ 17.49 Mt + µØÇò²¹¸ø 7.51 Mt ¡ú ¢Û µçÌÝ 2.06 Mt + »ð¼ý 5.45 Mt¡£×Ü³É±¾ 129.19 B USD ÊÇ¸Ã·ÖÅä·½°¸µÄ×îÓÅÖµ¡£';
 }
 
-/* ---------------- å¹•åˆå§‹åŒ– ---------------- */
+/* ---------------- Ä»³õÊ¼»¯ ---------------- */
 function initS1(){ fillOvKpi(); }
 function initS2(){ fillCycleKpi(); }
 function initS3(){ fillDemandKpi(); }
 function initS4(){ fillPieNote(); fillCostNote(); }
 function initS5(){ fillSumKpi(); }
 
-/* ---------------- å¹•è°ƒåº¦ï¼ˆå¤ç”¨æ¡†æž¶ï¼‰ ---------------- */
+/* ---------------- Ä»µ÷¶È£¨¸´ÓÃ¿ò¼Ü£© ---------------- */
 var SCENES=$$('.scene'), N=SCENES.length, cur=-1, TOKEN=0;
 var st={last:0,armed:false,fired:0};
 var animCvs=['cvOverview','cvCycle','cvDemand','cvCum','cvPie','cvCost','cvLaunch','cvSummary'];
 function ensure(id){
   var cv=document.getElementById(id);
   if(!cv||!R[id]) return;
-  /* åŠ¨ç”»ç±»ç”»å¸ƒæ¯æ¬¡éƒ½é‡ç”» */
+  /* ¶¯»­Àà»­²¼Ã¿´Î¶¼ÖØ»­ */
   cv.dataset.done='1'; R[id](cv);
 }
 function revealCanvas(el){ $$('canvas',el).forEach(function(cv){ ensure(cv.id); }); }
@@ -1212,7 +1212,7 @@ function goTo(i){
 }
 function setReduce(v){
   document.body.classList.toggle('reduce',v);
-  var b=$('#btnFx'); b.classList.toggle('on',!v); b.textContent=v?'åŠ¨æ•ˆ å…³':'åŠ¨æ•ˆ å¼€';
+  var b=$('#btnFx'); b.classList.toggle('on',!v); b.textContent=v?'¶¯Ð§ ¹Ø':'¶¯Ð§ ¿ª';
   $$('.wrap > *').forEach(function(e){ if(v) e.classList.remove('stg'); });
 }
 function ensureScene(i){
@@ -1222,7 +1222,7 @@ function ensureScene(i){
 var H=[function(){ initS1(); ensureScene(0); },function(){ initS2(); ensureScene(1); },function(){ initS3(); ensureScene(2); },function(){ initS4(); ensureScene(3); },function(){ initS5(); ensureScene(4); }];
 function init(){
   var dots='';
-  for(var i=0;i<N;i++) dots+='<button class="dot" data-i="'+i+'" title="ç¬¬ '+(i+1)+' å¹•"></button>';
+  for(var i=0;i<N;i++) dots+='<button class="dot" data-i="'+i+'" title="µÚ '+(i+1)+' Ä»"></button>';
   $('#dots').innerHTML=dots;
   $('#pgAll').textContent=N;
   $('#dots').addEventListener('click',function(e){
@@ -1244,7 +1244,7 @@ function init(){
     else if(k==='r'||k==='R'){ $('#btnReplay').click(); }
     else if(k>='1'&&k<='9'&&+k<=N){ e.preventDefault(); goTo(+k-1); }
   });
-  /* æ»šè½®ç¿»å¹• */
+  /* ¹öÂÖ·­Ä» */
   window.addEventListener('wheel',function(e){
     var sc=SCENES[cur]; if(!sc) return;
     var max=sc.scrollHeight-sc.clientHeight;
@@ -1265,7 +1265,7 @@ function init(){
   setReduce(false); goTo(0);
 }
 
-/* åŠ¨ç”»å¾ªçŽ¯ï¼šå½“å‰å¹•çš„åŠ¨ç”»ç±»ç”»å¸ƒæŒç»­åˆ·æ–° */
+/* ¶¯»­Ñ­»·£ºµ±Ç°Ä»µÄ¶¯»­Àà»­²¼³ÖÐøË¢ÐÂ */
 var rafId=null;
 function tickAnim(){
   if(cur>=0 && !document.body.classList.contains('reduce')){

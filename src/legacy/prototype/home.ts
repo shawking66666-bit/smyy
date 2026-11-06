@@ -71,7 +71,7 @@ function resolveBaseProblem(c, builtin){
 
 /**
  * 用后端案例列表重写首页题库。
- * @param {Array} items 后端 /api/smyy/cases 的 items
+ * @param {Array} items 后端 /api/tjdc/cases 的 items
  * @returns {boolean} 是否接管成功（列表为空时保持内置题库，后端挂了仍能演示）
  */
 export function applyCaseLibrary(items){
@@ -190,17 +190,14 @@ export let carIdx =0, carPer=3, carMax=0, carStep=312, carTimer=null;
 var carOffset=0, carDotIdx=0;
 
 /**
- * 轮播只放**置顶**案例（2026-10-22 用户定版）：未置顶的不进轮播，只落在下方
- * 「全部赛题」网格里。
- *
- * 2026-11-03：一条都没置顶时不再整块收起。后端列表没接管时（接口失败/超时，
- * 页面回落到内置题库，而内置题库没有 pinned 字段）这一块会整个消失 ——
- * 用户看到的就是「精选案例时不时加载不出来」。现在退回前 5 条当精选，
- * 保住首屏的可用性；库里真有一条都取不到时才收起。
+ * 轮播只放**置顶**案例（2026-10-22 用户定版），与案例管理同源：
+ * 管理员在案例管理里「置顶到轮播」了哪些，首页就放哪些 —— 不再自作主张
+ * 拿前 5 条内置题库顶上（2026-11-06 用户定版「不要写死，与案例管理保持一致」）。
+ * 一条都没置顶（或后端列表还没接管，内置题库没有 pinned 字段）时整块收起：
+ * 案例管理里没有「精选」这个概念，首页也不该凭空编一个。
  */
 export function renderCarousel(){
-  var pinned=PROBLEMS.filter(function(p){return p.pinned});
-  var list=pinned.length?pinned:PROBLEMS.slice(0,5);
+  var list=PROBLEMS.filter(function(p){return p.pinned});
   var box=document.querySelector('.hero-reco');
   if(box) box.style.display=list.length?'':'none';
   CAR=list;
@@ -209,8 +206,7 @@ export function renderCarousel(){
   if(!tr) return;
   carOffset=CAR.length>carPer?carPer:0;
   carDotIdx=0;
-  var before=CAR.slice(-carOffset), after=CAR.slice(0,carPer);
-  tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+  tr.innerHTML=carTrackCards().map(pcardHTML).join('');
   /* 窄屏补一次测量：第一次 carMeasure 时轨道还是空的，量不到卡宽。
      手机断点卡宽是 88vw（≈343），沿用桌面步长 312 会让 translateX 与真实
      卡距错位 31px/张 —— 越翻越偏、卡片右侧被视口切掉。
@@ -222,11 +218,23 @@ export function renderCarousel(){
     var per2=(CAR.length>carPer)?carPer:0;
     if(per2!==per){
       carOffset=per2;
-      before=CAR.slice(-carOffset); after=CAR.slice(0,carPer);
-      tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+      tr.innerHTML=carTrackCards().map(pcardHTML).join('');
     }
   }
   carRender();
+}
+
+/**
+ * 轨道卡片序列：只有「条数 > 每屏张数」才做无缝循环的首尾克隆。
+ *
+ * 之前 `CAR.slice(-carOffset)` 在 carOffset=0（置顶条数不满一屏）时等价于
+ * `slice(0)`，会把整条列表再复制两遍 —— 置顶 1 条案例就被画成 3 张同样的卡
+ * （2026-11-06 用户报「重复显示了3条」）。不满一屏直接原样渲染，不克隆；
+ * 此时 carMax=0，箭头与自动播放本来就不会动，克隆毫无意义。
+ */
+function carTrackCards(){
+  if(CAR.length<=carPer) return CAR.slice();
+  return CAR.slice(-carOffset).concat(CAR, CAR.slice(0,carPer));
 }
 
 /** 与 mobile.scss 的主力断点一致：只有窄屏才需要按实测卡宽算步长 */

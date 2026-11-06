@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 「S3 解题代码」通道的状态机（与 `@/stores/analysis` 的单问深挖同构）
  *
  * 职责边界：
@@ -83,7 +83,7 @@ function run(qi: number): QRun {
 
 /* ── 模型名记忆（刷新后判定「这一问的包是不是这个模型生成的」） ────────── */
 
-const MODEL_KEY = 'smyy.codegen_model'
+const MODEL_KEY = 'tjdc.codegen_model'
 
 function modelMap(): Record<string, string> {
   try {

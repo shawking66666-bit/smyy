@@ -19,7 +19,7 @@ Bounded / READY_TO_SHIP
 - 网关 /api/kernelspecs 返回 python_kubernetes。
 - 当前业务后端配置接口未登录请求返回 401。
 - 用户选择先修改本地，再自行上传部署；线上未切换。
-- 后端 Checkstyle、SmyyJupyterControllerTest 两项测试通过；Maven package 成功。
-- 源码包：agents-backend-smyy/target/jupyter-setup-20261104-source.zip。
-- 运行包：agents-backend-smyy/target/agents-backend-demo-0.1.0-SNAPSHOT.jar。
-- 部署步骤：agents-backend-smyy/docs/deployments/2026-11-04-jupyter.md。
+- 后端 Checkstyle、TjdcJupyterControllerTest 两项测试通过；Maven package 成功。
+- 源码包：agents-backend-tjdc/target/jupyter-setup-20261104-source.zip。
+- 运行包：agents-backend-tjdc/target/agents-backend-demo-0.1.0-SNAPSHOT.jar。
+- 部署步骤：agents-backend-tjdc/docs/deployments/2026-11-04-jupyter.md。

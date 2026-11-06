@@ -7,7 +7,7 @@
  *  - mock / real 双模式：后端没起来也能演示
  *
  * 只改与企业无关的部分：
- *  - localStorage 前缀从 `textbook-platform:` 改成 `smyy:`
+ *  - localStorage 前缀从 `textbook-platform:` 改成 `tjdc:`
  *  - 公共体验账号的文案与管理员账号对齐 agent-platform 的播种账号
  */
 
@@ -16,6 +16,7 @@ import { ref, computed } from 'vue'
 
 import { authApi } from '@/api/auth'
 import { AUTH_MODE, ApiError, clearTokens, getAccessToken, notifyAuthIdentityChanged } from '@/api/http'
+import { syncAgentId } from '@/config'
 
 export interface UserInfo {
   username: string
@@ -37,8 +38,8 @@ interface Account extends UserInfo {
   secretA?: string
 }
 
-const USER_KEY = 'smyy:user'
-const ACC_KEY = 'smyy:accounts'
+const USER_KEY = 'tjdc:user'
+const ACC_KEY = 'tjdc:accounts'
 
 /** 公共体验账号：内置固定账号，任何设备无需注册即可登录，保证人人可用 */
 const PUBLIC_USERNAME = 'admin'
@@ -135,6 +136,8 @@ export const useUserStore = defineStore('user', () => {
         permissions: tokens.permissions ?? [],
       }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+      /* agent token 已由 authApi.login 并行签发；拿到就动态校准 agentId（后端真值优先） */
+      void syncAgentId()
       return null
     } catch (e) {
       if (e instanceof ApiError) return e.message
@@ -161,6 +164,9 @@ export const useUserStore = defineStore('user', () => {
       const info = await authApi.me()
       // 智能体 token 过期就静默续一次；续不上也不踢人，只是智能体功能会如实报错
       await authApi.ensureAgentSession()
+      /* agent 通道已就绪：动态解析 agentId（GET /api/agents 按目录名匹配，
+         后端真值覆盖本地推导的兜底值；刷新页面后走的就是这里） */
+      void syncAgentId()
       // `/api/auth/me` 是权限码最权威的来源（服务端按用户实时返回）；
       // 只有它没带时才退回 user_info 里的缓存。以前只读缓存，刷新页面后
       // 权限码会整批丢失，表现为「菜单和按钮全没了」。

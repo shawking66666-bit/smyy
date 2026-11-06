@@ -13,7 +13,7 @@ const PORT = 9359
 const BASE = 'http://localhost:5181'
 const USER = 'smyui0929test'
 const PASS = 'Test0929a'
-const OUT = 'E:/数模演易/outputs/diag-seed'
+const OUT = 'E:/调查演易/outputs/diag-seed'
 
 const profile = mkdtempSync(join(tmpdir(), 'cdp-sd-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -117,7 +117,7 @@ try {
     `localStorage.setItem('refresh_token','');` +
     `localStorage.setItem('user_id',${JSON.stringify(tk.userId || '')});` +
     `localStorage.setItem('user_info',${JSON.stringify(info)});` +
-    `if(!sessionStorage.getItem('__seeded')){localStorage.setItem('smyy.work.tasks',${JSON.stringify(seedTasks)});sessionStorage.setItem('__seeded','1');}` +
+    `if(!sessionStorage.getItem('__seeded')){localStorage.setItem('tjdc.work.tasks',${JSON.stringify(seedTasks)});sessionStorage.setItem('__seeded','1');}` +
     `}catch(e){}`
 
   const res = await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent('about:blank')}`, { method: 'PUT' })

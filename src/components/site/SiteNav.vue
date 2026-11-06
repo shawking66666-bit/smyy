@@ -18,8 +18,8 @@
               <img :src="brandMarkUrl" width="26" height="26" alt="" />
             </span>
             <span class="brand-txt">
-              <span class="brand-name"><span>数</span><span>模</span><span>演</span><span>易</span></span>
-              <span class="brand-sub"><span>M</span><span>M</span><span>S</span></span>
+              <span class="brand-name"><span>调</span><span>查</span><span>演</span><span>易</span></span>
+              <span class="brand-sub"><span>D</span><span>C</span><span>Y</span></span>
             </span>
           </span>
         </Transition>

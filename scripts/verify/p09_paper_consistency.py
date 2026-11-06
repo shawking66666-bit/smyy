@@ -1,4 +1,4 @@
-"""Read original inputs and run the existing q02 implementation without writing its result files."""
+﻿"""Read original inputs and run the existing q02 implementation without writing its result files."""
 from __future__ import annotations
 import ast
 from pathlib import Path
@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = Path('E:/数模演易/outputs/20261029_E题_跑结果')
+SOURCE = Path('E:/调查演易/outputs/20261029_E题_跑结果')
 OUT = ROOT / 'outputs/p09-paper-consistency'
 LABELS = ['黄金词', '重点词', '潜力词', '问题词', '无效词']
 
@@ -25,7 +25,7 @@ def main():
     q02 = load_source_functions(SOURCE / '问题二代码.py', ['classify', 'build_result2'],
                                 {'np': np, 'pd': pd, 'metrics': metrics, 'Q02_QUANTILE_SCOPE': 'valid', 'LABELS': LABELS,
                                  'RESULT2_COLUMNS': ['方案ID', '推广单元', '序号', *LABELS]})
-    attachment = Path('E:/数模演易/2026全国数模/E题/附件1.xlsx')
+    attachment = Path('E:/调查演易/2026全国数模/E题/附件1.xlsx')
     loaded = load_attach1(str(attachment))
     data = loaded['sheet3']
     classified = q02.classify(data, 0.60, 'valid')

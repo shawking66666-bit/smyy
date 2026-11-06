@@ -1,8 +1,8 @@
 /**
  * 工作台任务记录 ↔ 后端「会话扩展」的落盘（2026-10-12 新增，用户定调）
  *
- * 背景：任务与对话原先只活在 localStorage（`smyy.work.tasks`）里 —— 换浏览器、
- * 清一次站点数据、或换台机器，聊了半天的任务就没了。用户定调：**存到 smyy 库**。
+ * 背景：任务与对话原先只活在 localStorage（`tjdc.work.tasks`）里 —— 换浏览器、
+ * 清一次站点数据、或换台机器，聊了半天的任务就没了。用户定调：**存到 tjdc 库**。
  *
  * 为什么按「会话」存而不是按「用户」存：新后端的键值存储只有**会话级**
  * （`agent_session_extensions`，唯一键 `(agent_id, session_id)`，见 V33 迁移），
@@ -22,7 +22,7 @@ import { TASK_PHASES, type TaskPhase } from '@/utils/analysis/taskPhase'
 import { getExtension, upsertExtensionEntries } from '@/api/session'
 
 /** 后端扩展里的键：一条任务一份 JSON 快照 */
-export const WORKBENCH_KEY = 'smyy.workbench'
+export const WORKBENCH_KEY = 'tjdc.workbench'
 
 /**
  * 成果分享开关（「我的成果」页用）：与工作台快照同会话不同 key。

@@ -2,6 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 const root=path.resolve(import.meta.dirname,'../..'),out=path.join(root,'.artifacts/verify/paper-acceptance')
+// agent 目录名 → agentId（等价 Java UUID.nameUUIDFromBytes；不写死任何具体 UUID，防泄漏）
+const nameUUIDFromBytes=(input)=>{const b=Buffer.from(crypto.createHash('md5').update(Buffer.from(input,'utf8')).digest());b[6]=(b[6]&0x0f)|0x30;b[8]=(b[8]&0x3f)|0x80;const h=b.toString('hex');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
+const AGENT_NAME=(process.env.VITE_TJDC_AGENT_NAME||'市场调查').trim()||'市场调查'
 const metadataPath=path.join(out,'run.json'),mode=process.argv[2]||'status'
 const targets=await(await fetch('http://127.0.0.1:18734/json/list')).json()
 const target=targets.find(t=>t.type==='page'&&t.url.startsWith('http://127.0.0.1:5181/'))
@@ -77,14 +80,14 @@ try{
   if(mode==='continue'&&!meta)throw new Error('缺少原验收会话')
   const deployment=JSON.parse(fs.readFileSync(path.join(out,'deployment.json'),'utf8'))
   if(!deployment.complete)throw new Error('新版规则未校验通过')
-  meta=mode==='continue'?{...meta,runId:crypto.randomUUID(),continuedAt:new Date().toISOString()}:meta?.staged?{...meta,staged:false,startedAt:new Date().toISOString()}:{agentId:'14ef7e16-06c8-34ff-8845-c19866cb2689',sessionId:'main-'+crypto.randomUUID(),runId:crypto.randomUUID(),startedAt:new Date().toISOString(),sourceSession:'main-11c2beb0-7584-40de-8cb0-7e1868523b4a'}
+  meta=mode==='continue'?{...meta,runId:crypto.randomUUID(),continuedAt:new Date().toISOString()}:meta?.staged?{...meta,staged:false,startedAt:new Date().toISOString()}:{agentId:nameUUIDFromBytes(AGENT_NAME),sessionId:'main-'+crypto.randomUUID(),runId:crypto.randomUUID(),startedAt:new Date().toISOString(),sourceSession:'main-11c2beb0-7584-40de-8cb0-7e1868523b4a'}
   fs.writeFileSync(metadataPath,JSON.stringify(meta,null,2))
   let prompt=fs.readFileSync(mode==='continue'?path.resolve(root,process.argv[3]):path.join(root,'outputs/paper-acceptance-20261103/独立验收任务.md'),'utf8')
   if(mode==='start'&&meta.attachments){
    const archive=meta.attachments.find(a=>a.fileName.endsWith('.json')).ref.replace(/^@/,'')
    const extractor=meta.attachments.find(a=>a.fileName.endsWith('.py')).ref.replace(/^@/,'')
    const start=prompt.indexOf('读取跨会话输入时'),end=prompt.indexOf('\n\n## 已知结果缺口',start)
-   prompt=prompt.slice(0,start)+`原材料已通过正式附件接口复制到你当前会话，不要再读取原会话根目录。JSON 文件集合 ${archive}，只负责按原路径还原文本的标准库脚本 ${extractor}。先用文件工具核对这两个相对路径；该运行器实际使用 POSIX 会话目录，第一次隔离试运行已确认文件工具拒绝跨会话绝对路径。不要借 shell 越出允许根，不再探测系统目录或查找其他会话。仅在当前会话还原输入：sh "$SMYY_SKILLS_DIR/mm-2-Web动画实现规范/scripts/run.sh" "$SMYY_SESSION_DIR/${extractor}" "$SMYY_SESSION_DIR/${archive}" "$SMYY_SESSION_DIR/acceptance_input"。如包装脚本路径不可用，报告准确缺项，不用猜测盘符或 Windows 命令。还原后全部输入位于当前会话 acceptance_input/artifacts/20261030_E_7k2m9x/，source_lineage.json 记录原会话和每个文件 SHA256。所有上面的原会话路径均只作来源说明，读取时以还原后的会话内副本为准，内容未变。优先由论文作者在 shared 工作区读取，不要重复求解或盘点数据。`+prompt.slice(end)
+   prompt=prompt.slice(0,start)+`原材料已通过正式附件接口复制到你当前会话，不要再读取原会话根目录。JSON 文件集合 ${archive}，只负责按原路径还原文本的标准库脚本 ${extractor}。先用文件工具核对这两个相对路径；该运行器实际使用 POSIX 会话目录，第一次隔离试运行已确认文件工具拒绝跨会话绝对路径。不要借 shell 越出允许根，不再探测系统目录或查找其他会话。仅在当前会话还原输入：sh "$TJDC_SKILLS_DIR/mm-2-Web动画实现规范/scripts/run.sh" "$TJDC_SESSION_DIR/${extractor}" "$TJDC_SESSION_DIR/${archive}" "$TJDC_SESSION_DIR/acceptance_input"。如包装脚本路径不可用，报告准确缺项，不用猜测盘符或 Windows 命令。还原后全部输入位于当前会话 acceptance_input/artifacts/20261030_E_7k2m9x/，source_lineage.json 记录原会话和每个文件 SHA256。所有上面的原会话路径均只作来源说明，读取时以还原后的会话内副本为准，内容未变。优先由论文作者在 shared 工作区读取，不要重复求解或盘点数据。`+prompt.slice(end)
   }
   const result=await send(`(async()=>{
    const {runAgui,parseAguiStream,userMessage}=await import('/src/api/agui.ts');

@@ -463,7 +463,7 @@ const canManage = computed(() =>
   [PERM.CASE_CREATE, PERM.CASE_UPDATE, PERM.CASE_DELETE, PERM.CASE_PIN].some((code) => canOrAdmin(code)),
 )
 
-/** 后端字典没取到时的兜底：与 smyy_case_dict 的初始值一致，保证表单可用 */
+/** 后端字典没取到时的兜底：与 tjdc_case_dict 的初始值一致，保证表单可用 */
 const FALLBACK_DICTS: CaseDicts = {
   categories: ['国赛本科', '国赛专科', '美赛MCM', '美赛ICM'],
   problemTypes: ['机理建模', '优化决策', '数据分析', '组合优化', '搜索仿真', '评价预测'],
@@ -524,7 +524,7 @@ type UploadSection = 'guide' | 'replay'
 /**
  * 成果分类定义（2026-10-23）。
  *
- * 与后端 SmyyCaseAssetService 的 ALLOWED_EXTENSIONS / MAX_BYTES 严格对应；
+ * 与后端 TjdcCaseAssetService 的 ALLOWED_EXTENSIONS / MAX_BYTES 严格对应；
  * 论文常开，表格 / 代码 / 图片按需添加。单文件上限：表格 50MB，其余 30MB。
  */
 interface ResultCategoryDef {
@@ -844,7 +844,7 @@ function validateDict(kind: 'category' | 'problemType'): boolean {
     return false
   }
   if (!list.includes(value)) {
-    dictError[kind] = `${label}「${value}」不在字典表内，请从选项中选择，或先在 smyy_case_dict 增加 dict_type=${dictType} 的条目`
+    dictError[kind] = `${label}「${value}」不在字典表内，请从选项中选择，或先在 tjdc_case_dict 增加 dict_type=${dictType} 的条目`
     return false
   }
   dictError[kind] = ''
@@ -1806,7 +1806,7 @@ async function removeCase(item: OutsourcedCase) {
     await outsourcedCaseApi.remove(item.protoId)
     await reloadOutsourcedCases(true)
     if (state.cases.value.some((row) => row.protoId === item.protoId)) {
-      throw new Error('后端返回成功，但该案例仍在列表中；请检查 agents-backend-smyy 日志')
+      throw new Error('后端返回成功，但该案例仍在列表中；请检查 agents-backend-tjdc 日志')
     }
     flashFor(`案例「${item.title}」已删除（数据库与本地文件）`)
   } catch (e) {

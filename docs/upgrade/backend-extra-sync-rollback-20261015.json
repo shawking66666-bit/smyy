@@ -6,7 +6,7 @@
   "restored_tracked_files": 162,
   "removed_untracked_files": 40,
   "preserved_planned_files": 29,
-  "backup": "E:\\数模演易\\smyy\\docs\\upgrade\\backend-extra-sync-backup-20261015-134932.zip",
+  "backup": "E:\\调查演易\\tjdc\\docs\\upgrade\\backend-extra-sync-backup-20261015-134932.zip",
   "verification": "PASS: restored paths match HEAD, removed paths absent, planned hashes unchanged",
   "compile": "NOT_RUN after rollback; prior compile PASS applies only before rollback",
   "files": [

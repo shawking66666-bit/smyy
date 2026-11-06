@@ -9,7 +9,7 @@
 ### 类型检查
 
 ```text
-cd e:\数模演易\smyy
+cd e:\调查演易\tjdc
 npx vue-tsc -b
 → exit 0（无 TS 错误）
 ```

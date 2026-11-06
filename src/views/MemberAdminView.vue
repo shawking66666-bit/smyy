@@ -299,7 +299,7 @@
         </div>
         <div class="grant">
           <input v-model="teamForm.name" class="input" placeholder="团队名称" />
-          <input v-model="teamForm.adminUserId" class="input" placeholder="团队管理员用户 ID（UUID，不是用户名）" />
+          <input v-model="teamForm.adminUser" class="input" placeholder="团队管理员用户名（如 zhangsan）" />
           <input v-model="teamForm.term" class="input" placeholder="期次，如 2026 秋季" />
           <input v-model.number="teamForm.quotaTotal" type="number" class="input" placeholder="初始额度" />
           <button v-if="canOrAdmin(PERM.MEMBER_TEAM_CREATE)" class="solid" @click="createTeam">创建团队</button>
@@ -313,7 +313,7 @@
               <td class="num">{{ t.quotaTotal }}</td>
               <td class="num pool">{{ t.pool }}</td>
               <td class="num">{{ t.quotaUsed }}</td>
-              <td class="mono small">{{ t.adminUserId }}</td>
+              <td class="small">{{ t.adminName || t.adminUserId }}</td>
             </tr>
             <tr v-if="!teams.length"><td colspan="6" class="empty">还没有团队</td></tr>
           </tbody>
@@ -348,7 +348,7 @@ const router = useRouter()
 const { canOrAdmin } = usePermission()
 
 /**
- * 页签 = 二级菜单，逐个挂权限码（与 `docs/smyy-权限码清单.xlsx` 一致）。
+ * 页签 = 二级菜单，逐个挂权限码（与 `docs/tjdc-权限码清单.xlsx` 一致）。
  * 只渲染当前账号有 `*:view` 码的页签，一个都没有时页面给出「无权限」提示，
  * 不再靠角色名判断能不能进后台。
  */
@@ -433,10 +433,8 @@ const ruleDrafts = reactive<Record<string, number>>({})
 const ruleReasons = reactive<Record<string, string>>({})
 
 const grantForm = reactive({ userId: '', points: 0, reason: '' })
-const teamForm = reactive({ name: '', adminUserId: '', term: '', quotaTotal: 20000 })
-
-/** 用户 ID 一律是 UUID：团队管理员填用户名会建出无人可登录的 team_admin 记录 */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** adminUser：可填用户名或用户 ID，后端按用户名解析成用户 ID */
+const teamForm = reactive({ name: '', adminUser: '', term: '', quotaTotal: 20000 })
 
 /* 人工调账的幂等单号：同一次提交（双击 / 重试）复用，成功后换新 */
 let grantRequestId = crypto.randomUUID()
@@ -672,25 +670,20 @@ async function createTeam(): Promise<void> {
     notify('当前账号没有 member:team:create 权限，无法创建团队', true)
     return
   }
-  if (!teamForm.name.trim() || !teamForm.adminUserId.trim()) {
-    notify('团队名称与管理员 ID 必填', true)
-    return
-  }
-  /* 管理员必须填用户 UUID：填成用户名会建出一条永远对不上登录身份的 team_admin 记录 */
-  if (!UUID_RE.test(teamForm.adminUserId.trim())) {
-    notify('团队管理员要填用户 UUID（形如 8ec7797c-…），不能填用户名', true)
+  if (!teamForm.name.trim() || !teamForm.adminUser.trim()) {
+    notify('团队名称与团队管理员必填', true)
     return
   }
   try {
     const result = await memberAdminApi.createTeam({
       name: teamForm.name.trim(),
-      adminUserId: teamForm.adminUserId.trim(),
+      adminUser: teamForm.adminUser.trim(),
       term: teamForm.term,
       quotaTotal: teamForm.quotaTotal,
     })
     notify(`团队已创建，邀请码 ${result.inviteCode}`)
     teamForm.name = ''
-    teamForm.adminUserId = ''
+    teamForm.adminUser = ''
     await loadTeamTab()
   } catch (e) {
     notify(e instanceof Error ? e.message : '创建失败', true)

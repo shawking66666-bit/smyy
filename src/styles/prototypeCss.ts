@@ -4,7 +4,7 @@
  * 为什么不用「直接 import 一份全局 scss」：
  *   原型那 44K 样式是单页应用的全局样式，里面有 `.card` `.chat` `.panel`
  *   `.stream` `.chip` `.note` `.msg` `.hint` `.meta` 等通用类名 —— 实测与
- *   smyy 沙箱模块的类名有 17 个重叠。全局引入会静默改掉沙箱页面的观感，
+ *   tjdc 沙箱模块的类名有 17 个重叠。全局引入会静默改掉沙箱页面的观感，
  *   而且这种回归「看起来没报错」，最难查。
  *
  * 做法：用 Vite 的 `?inline` 拿到编译后的 CSS 字符串，自己在需要的时候
@@ -34,13 +34,13 @@ let mobileEl: HTMLStyleElement | null = null
 export function mountPrototypeCss(): void {
   if (!styleEl) {
     styleEl = document.createElement('style')
-    styleEl.setAttribute('data-smyy', 'prototype-css')
+    styleEl.setAttribute('data-tjdc', 'prototype-css')
     styleEl.textContent = prototypeCss
     document.head.appendChild(styleEl)
   }
   if (!mobileEl) {
     mobileEl = document.createElement('style')
-    mobileEl.setAttribute('data-smyy', 'mobile-css')
+    mobileEl.setAttribute('data-tjdc', 'mobile-css')
     mobileEl.textContent = mobileCss
     document.head.appendChild(mobileEl)
   }

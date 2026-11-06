@@ -64,7 +64,7 @@ function backend() {
     if (url.pathname.endsWith('/progress')) return Response.json({phase:'S3',nextAction:'CONTINUE'})
     if (url.pathname.endsWith('/extensions') && options.method === 'PUT') return Response.json({entries:JSON.parse(options.body).entries})
     if (url.pathname.endsWith('/title')) return new Response(null,{status:204})
-    if (url.pathname.endsWith('/extensions')) return Response.json({ entries: [{ key: 'smyy.workbench', value: JSON.stringify({v:1,updatedAt:100,title:'题目：城市交通规划\n正文',displayTitle:'城市交通规划'}) }] })
+    if (url.pathname.endsWith('/extensions')) return Response.json({ entries: [{ key: 'tjdc.workbench', value: JSON.stringify({v:1,updatedAt:100,title:'题目：城市交通规划\n正文',displayTitle:'城市交通规划'}) }] })
     throw Error('Unexpected request: '+url)
   }
 }

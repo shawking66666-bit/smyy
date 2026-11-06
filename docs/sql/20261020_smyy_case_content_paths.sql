@@ -1,10 +1,10 @@
 -- =====================================================================
--- 外包案例「正文外置」：smyy_outsourced_cases 只存相对路径
+-- 外包案例「正文外置」：tjdc_outsourced_cases 只存相对路径
 --
--- 取代 docs/sql/20261020_split_smyy_outsourced_cases.sql 的「主表 + entries 子表」路线：
+-- 取代 docs/sql/20261020_split_tjdc_outsourced_cases.sql 的「主表 + entries 子表」路线：
 --   正文不再落库，改为写入项目内容根 public/cases/<protoId>/<板块>/<文件>
 --   （板块 = guide / animation / code / result / replay），库里只留相对路径。
---   读回时由后端 SmyyCaseContentResolver 按路径读文件、拼回原字段形状。
+--   读回时由后端 TjdcCaseContentResolver 按路径读文件、拼回原字段形状。
 --
 -- 列语义变化：
 --   guide_files_json / code_files_json / result_files_json
@@ -26,7 +26,7 @@
 BEGIN;
 
 -- 1) 新增复现文件路径列（幂等，可重复执行）
-ALTER TABLE smyy_outsourced_cases
+ALTER TABLE tjdc_outsourced_cases
     ADD COLUMN IF NOT EXISTS replay_file_name VARCHAR(220);
 
 COMMIT;
@@ -38,7 +38,7 @@ COMMIT;
 --    落盘前后做过 UTF-8 字节级回环校验（读回 == 库里原值）才更新路径。
 --    下面以 p3 为样板记录等价 SQL（导出工具已执行同一批更新）：
 --
--- UPDATE smyy_outsourced_cases SET
+-- UPDATE tjdc_outsourced_cases SET
 --   guide_file_name         = 'p3/guide/p3_case_guide_01_v6.html',
 --   guide_files_json        = '[{"name":"p3_case_guide_01_v6.html","path":"p3/guide/p3_case_guide_01_v6.html"}]',
 --   animation_file_name     = 'p3/animation/p3_microgrid-power-dispatch_animation_v6.html',
@@ -55,7 +55,7 @@ COMMIT;
 -- =====================================================================
 -- 3)（最后一步，需协调）全量迁移完成后删除内联内容列
 --
--- ALTER TABLE smyy_outsourced_cases
+-- ALTER TABLE tjdc_outsourced_cases
 --     DROP COLUMN guide_html,
 --     DROP COLUMN animation_html,
 --     DROP COLUMN code_text,
@@ -63,5 +63,5 @@ COMMIT;
 --     DROP COLUMN replay_html;
 --
 -- 同时删掉拆分路子留下的空子表（若有）：
--- DROP TABLE IF EXISTS smyy_outsourced_cases_entries;
+-- DROP TABLE IF EXISTS tjdc_outsourced_cases_entries;
 -- =====================================================================
