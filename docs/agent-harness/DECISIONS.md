@@ -6,7 +6,7 @@ under `adr/`.
 
 ## 2026-10-28: 智能体对话过滤统一放在显示层并默认开启
 
-**Decision:** 按 TJDC 建模交接协议与实际平台注入规则扩展既有 `live/filter.ts`，由
+**Decision:** 按 SMYY 建模交接协议与实际平台注入规则扩展既有 `live/filter.ts`，由
 `live/display.ts` 同时适配实时块和沙箱消息（历史恢复与轮询也由同一组件展示）。
 默认模式改为 `on`，保留环境变量和 localStorage 的 `off` / `shadow` 回退。
 
@@ -37,11 +37,11 @@ gates documented here.
 
 ## 2026-10-20: 外包案例正文外置，DB 只存路径
 
-**Decision:** `tjdc_outsourced_cases` 不再保存案例正文。正文落盘到
+**Decision:** `smyy_outsourced_cases` 不再保存案例正文。正文落盘到
 `public/cases/<protoId>/<板块>/`，DB 的路径列（`*_file_name` /
 `*_files_json` / `animation_segments_json` / 新增 `replay_file_name`）只存**相对路径**。
 `/case-files/**` 由后端静态映射免鉴权暴露（同 `/covers` 口径）。
-`TjdcCaseContentResolver` 按路径读文件、拼回**原有内联字段形状**返回，
+`SmyyCaseContentResolver` 按路径读文件、拼回**原有内联字段形状**返回，
 前端 `core.ts` 渲染器与 DTO 契约零改动。
 
 **Reason:** 正文混在库里难版本化，且让 `public/cases/` 形同虚设；单案例正文
@@ -56,11 +56,11 @@ gates documented here.
 - 管理端上传走同一套落盘逻辑（`upsert` / `replaceSection`），新增案例自动
   写回 `public/cases/<protoId>/<板块>/` 并在 DB 写路径。
 - 生产发布必须把 `public/cases` 纳入产物，或改用后端独立内容根
-  （`TJDC_CASE_CONTENT_ROOT` / `tjdc.case-content-root`）。
+  （`SMYY_CASE_CONTENT_ROOT` / `smyy.case-content-root`）。
 
 ## 2026-10-20: 全量推广 —— 7 个案例迁完，内联列已全空
 
-**Decision:** p1/p2/p4/p5/p6/p7/p9 通过**真实管理端接口** `POST /api/tjdc/admin/cases`
+**Decision:** p1/p2/p4/p5/p6/p7/p9 通过**真实管理端接口** `POST /api/smyy/admin/cases`
 重放迁移（body 取改造前 API 快照 `.artifacts/cases-list-after.json`），不另写镜像写库脚本。
 迁移由生产代码路径完成，`upsert` 的落盘布局天然等于未来上传的布局。
 
@@ -85,37 +85,37 @@ gates documented here.
 
 
 
-## 2026-10-21: Reuse platform model and OAuth settings in the tjdc backend
+## 2026-10-21: Reuse platform model and OAuth settings in the smyy backend
 
-**Decision:** At the user's explicit request, reuse the model name, relay URL, model/read-image credential configuration and OAuth service/client settings from the local E:/agent-platform-java copy. Port only the default ModelCreationContext forwarding logic into the tjdc AgentAssemblyService.
+**Decision:** At the user's explicit request, reuse the model name, relay URL, model/read-image credential configuration and OAuth service/client settings from the local E:/agent-platform-java copy. Port only the default ModelCreationContext forwarding logic into the smyy AgentAssemblyService.
 
-**Consequences:** The tjdc backend continues using agent_platform, its existing JWT/encryption keys and case functionality. Deployment settings for the extra instance remain external in config/application.yml. Do not replace the entire YAML or the authentication implementation. Real model credentials and browser callback/login require deployment-time verification; secret values are not recorded here.
+**Consequences:** The smyy backend continues using agent_platform, its existing JWT/encryption keys and case functionality. Deployment settings for the extra instance remain external in config/application.yml. Do not replace the entire YAML or the authentication implementation. Real model credentials and browser callback/login require deployment-time verification; secret values are not recorded here.
 
 ## 2026-10-23: 案例成果分类 + 二进制成果通道 + 上限调整
 
 **Decision:** 案例提交的「成果」由单一文本板块拆成 4 个分类（paper / table / code / image）。
 论文默认开启且不可移除，表格 / 代码 / 图片按需添加。单文件上限：论文 30MB、代码 30MB、
 图片 30MB、表格 50MB；整单不设合计上限。二进制（PDF / docx / xlsx / 图片）不走 JSON，
-改由 `POST /api/tjdc/admin/case-assets` 流式暂存到 `<内容根>/.staging/<token>/`，
+改由 `POST /api/smyy/admin/case-assets` 流式暂存到 `<内容根>/.staging/<token>/`，
 upsert 时搬到 `<protoId>/result/<category>/`，DB 只存 `{name,category,kind,path,url,size,mime}`。
 案例页按扩展名分流渲染：PDF 内嵌、图片直显、HTML 内嵌、CSV 取文本渲染成表格、docx / xlsx 下载。
 
-**落点（2026-10-23 修正）：** 后端实现只落在 `agents-backend-tjdc`（包名 `com.tipdm.agent.demo`，
+**落点（2026-10-23 修正）：** 后端实现只落在 `agents-backend-smyy`（包名 `com.tipdm.agent.demo`，
 端口 8081），`agent-platform-java` 里同名类**不再承载**该功能——先前误改的那份已 `git checkout` 回滚，
 避免两个后端各有一份分叉实现。
 
 **Consequences:**
-- `TjdcOutsourcedCaseService.MAX_SECTION_CHARS` 2MB → 30MB，`MAX_FILES_CHARS` 8MB → 32MB；
+- `SmyyOutsourcedCaseService.MAX_SECTION_CHARS` 2MB → 30MB，`MAX_FILES_CHARS` 8MB → 32MB；
   `spring.servlet.multipart` 25MB → 60MB（表格 50MB 需容器层余量）。
 - 二进制文件落盘名 ASCII 化（中文名压成 `result.*`，同名补 `-2`），展示名仍存原名；
   因此下载链接必须带 `download="<原名>"`，否则浏览器用落盘名。
 - `/case-files/**` 是无鉴权静态映射，`.staging` 也在内容根下：暂存文件凭 UUID token 才能命中，
   24 小时后由下一次上传顺手清理；未做定时任务。
-- `TjdcCaseContentResolver#filesJson` 必须回传 `path`：前端编辑态原样带回，缺 path 会被 upsert
+- `SmyyCaseContentResolver#filesJson` 必须回传 `path`：前端编辑态原样带回，缺 path 会被 upsert
   当成无内容条目，二进制成果会丢引用（自检脚本 `target/e2e-case-assets.mjs` 覆盖此回环）。
 - 成果正文不再写单文件 `result`（`sections.result` 恒为 null），`resultHtml` 仅作旧数据兜底。
 - `CaseManagementView` 原来不做任何体积校验，现前端也拦；`protoId='auto'` 由
-  `agents-backend-tjdc` 的 `nextProtoId()` 分配（该断点在那边早已修好，无需搬运）。
+  `agents-backend-smyy` 的 `nextProtoId()` 分配（该断点在那边早已修好，无需搬运）。
 
 ## 2026-10-23: 沙箱本机路径兼容层 + 依赖加载收敛 + 补 sklearn/lightgbm
 
@@ -281,7 +281,7 @@ error 时不再立刻判失败：先跟随会话 5 分钟收产物/事件，接�
 
 **Decision:** 删除整条「把产物再写一份到用户本机文件夹」的链路
 （`engine/localFolder.ts`、`RunTargetDialog.vue`、`FileSystemDirectoryHandle` 相关分支、
-`PythonRunner.run` 的 `localDir`、worker 里的 `TJDC_LOCAL_DIR`）。产物只存平台。
+`PythonRunner.run` 的 `localDir`、worker 里的 `SMYY_LOCAL_DIR`）。产物只存平台。
 「本站产物」面板从「只能下载」改为「点开即预览」：文本、图片、PDF、xlsx、csv/tsv。
 
 **Reason:** 本机副本依赖 File System Access，只有 Chromium + https 可用，

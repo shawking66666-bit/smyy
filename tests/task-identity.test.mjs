@@ -132,20 +132,20 @@ test('查看 B 不改变运行任务 A；编辑快照与最近时间不代表运
 
 test('未登录不回落共享缓存，旧记录原样保留且不自动归给新账号', () => {
   const legacy = JSON.stringify({ currentId: 'legacy', items: [{ id: 'legacy', title: '旧资料' }] })
-  localStorage.setItem('tjdc.work.tasks', legacy)
+  localStorage.setItem('smyy.work.tasks', legacy)
   M.clearTokens()
   assert.equal(M.tasks.value.length, 0)
   assert.throws(() => create(), /登录/)
   account('legacy-owner-unknown')
   assert.equal(M.tasks.value.length, 0)
-  assert.equal(localStorage.getItem('tjdc.work.tasks'), legacy)
+  assert.equal(localStorage.getItem('smyy.work.tasks'), legacy)
 })
 
 test('磁盘中伪造其他归属的任务不会进入当前任务仓；绑定任务刷新后为未知', () => {
   account('disk-a')
   const a = create('磁盘 A')
   M.setTaskThread(a.id, 'main-disk')
-  const key = `tjdc.work.tasks.${M.taskScope.value.key}`
+  const key = `smyy.work.tasks.${M.taskScope.value.key}`
   const disk = JSON.parse(localStorage.getItem(key))
   disk.items.push({ ...disk.items[0], id: 'foreign', scope: { ...a.scope, userId: 'else' } })
   localStorage.setItem(key, JSON.stringify(disk))
@@ -225,7 +225,7 @@ test('旧账号 hydrate 晚到不覆盖新账号，也不会改写账号或会�
   const request = M.hydrateTasks()
   account('hydrate-b')
   const b = create('B 的题面')
-  wait.resolve(Response.json({ entries: [{ key: 'tjdc.workbench', value: JSON.stringify({
+  wait.resolve(Response.json({ entries: [{ key: 'smyy.workbench', value: JSON.stringify({
     updatedAt: Date.now() + 1000, title: '旧请求远端题面', threadId: 'main-injected', scope: a.scope,
   }) }] }))
   await request
@@ -311,7 +311,7 @@ test('远端正文可合并，任务身份与会话绑定不可被 v1 快照改�
   account('metadata')
   const a = create()
   M.setTaskThread(a.id, 'main-metadata')
-  respond = async () => Response.json({ entries: [{ key: 'tjdc.workbench', value: JSON.stringify({
+  respond = async () => Response.json({ entries: [{ key: 'smyy.workbench', value: JSON.stringify({
     updatedAt: Date.now() + 1000, title: '远端题面', caseId: a.caseId,
     scope: { userId: 'injected' }, threadId: 'main-injected',
   }) }] })

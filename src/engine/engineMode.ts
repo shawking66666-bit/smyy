@@ -13,8 +13,8 @@ import {
  *   <li><b>pyodide</b>：浏览器 Worker 里跑（零后端依赖，离线可用，受内存限制）。</li>
  * </ul>
  *
- * <p>选哪个由**后端参数**决定（{@code tjdc.jupyter.enabled} + {@code tjdc.jupyter.gateway-url}），
- * 前端只读 `/api/tjdc/sandbox/config` 的结果 —— 不再用 mock 标志或前端写死的开关判断，
+ * <p>选哪个由**后端参数**决定（{@code smyy.jupyter.enabled} + {@code smyy.jupyter.gateway-url}），
+ * 前端只读 `/api/smyy/sandbox/config` 的结果 —— 不再用 mock 标志或前端写死的开关判断，
  * 部署环境换一种执行方式不需要重新打前端包。</p>
  */
 

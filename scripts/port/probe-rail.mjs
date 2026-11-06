@@ -40,7 +40,7 @@ const PORT = 18717 // 避开本机动态端口区
 const BASE = process.argv[2] || 'http://127.0.0.1:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = process.env.TJDC_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 const profile = mkdtempSync(join(tmpdir(), 'cdp-rail-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -185,7 +185,7 @@ async function fakeApi(cdp) {
        一抛就把后面的 `snapTimer = setInterval(snapshotWork, 1500)` 整段跳过，
        右栏产物清单从此没人对账（E 段会假红，且与产物逻辑毫无关系）。
        2026-10-14 实测：补上这一行，probe-rail 从 14/17 回到 25/25。 */
-    if (path.indexOf('/api/tjdc/cases') === 0) {
+    if (path.indexOf('/api/smyy/cases') === 0) {
       return void reply({ items: [], total: 0 })
     }
     void reply({}) // 其余 /api 一律空对象，省掉一片 502 噪声
@@ -301,13 +301,13 @@ try {
   /* ⚠️ 种数据只在**首个文档**做（sessionStorage 打标记）：这段脚本挂在每一个新文档上，
      不加标记的话 G 那一步刷新会把任务仓清掉，刷新恢复必然假失败。 */
   SEED_SRC =
-    `try{if(!sessionStorage.getItem('tjdc.probe.seeded')){sessionStorage.setItem('tjdc.probe.seeded','1');` +
+    `try{if(!sessionStorage.getItem('smyy.probe.seeded')){sessionStorage.setItem('smyy.probe.seeded','1');` +
     `localStorage.clear();` +
     `localStorage.setItem('access_token','probe-token');` +
     `localStorage.setItem('refresh_token','probe-refresh');` +
     `localStorage.setItem('user_id','probe-user');` +
     `localStorage.setItem('user_info',${JSON.stringify(JSON.stringify(userInfo))});` +
-    `localStorage.setItem('tjdc.work.tasks',${JSON.stringify(
+    `localStorage.setItem('smyy.work.tasks',${JSON.stringify(
       JSON.stringify({ currentId: task.id, items: [task] }),
     )});}}catch(e){}`
 

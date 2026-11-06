@@ -1,7 +1,7 @@
 /**
- * 调查演易权限码（单一事实来源）。
+ * 数模演易权限码（单一事实来源）。
  *
- * <p>码值与 `agents-backend-tjdc/docs/tjdc-权限码清单.xlsx` 一一对应，格式
+ * <p>码值与 `agents-backend-smyy/docs/smyy-权限码清单.xlsx` 一一对应，格式
  * `域:动作[:子动作]`。**整个前端只有这一个文件允许出现权限码字面量**：
  * 路由 meta、菜单注册表、页面按钮全部用 `PERM.*` 引用，改码只改这里，
  * 与 agent-platform 的 `navigation.ts` / 后端 `@RequirePermission` 保持同一套口径。</p>

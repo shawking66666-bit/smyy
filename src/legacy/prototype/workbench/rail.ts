@@ -160,12 +160,12 @@ export function railResizeBind(){
   /* 恢复上次拖的宽度；注意 inline flex-basis 优先级高于 #wrail.anim-wide 的 flex 简写，
      拖过之后「演示」Tab 不再自动加宽 —— 手动优先，双击复位后恢复自动 */
   try{
-    var saved=localStorage.getItem('tjdc.rail.w');
+    var saved=localStorage.getItem('smyy.rail.w');
     if(saved){ var sv=parseInt(saved,10); if(sv>=320&&sv<=820) w.style.flexBasis=sv+'px'; }
   }catch(e){}
   bar.addEventListener('dblclick',function(){
     w.style.flexBasis='';
-    try{ localStorage.removeItem('tjdc.rail.w'); }catch(e){}
+    try{ localStorage.removeItem('smyy.rail.w'); }catch(e){}
   });
   bar.addEventListener('mousedown',function(ev){
     ev.preventDefault();
@@ -180,7 +180,7 @@ export function railResizeBind(){
       document.removeEventListener('mousemove',mv);
       document.removeEventListener('mouseup',up);
       document.body.classList.remove('rail-resizing');
-      try{ localStorage.setItem('tjdc.rail.w',String(Math.round(w.getBoundingClientRect().width))); }catch(e){}
+      try{ localStorage.setItem('smyy.rail.w',String(Math.round(w.getBoundingClientRect().width))); }catch(e){}
     }
     document.addEventListener('mousemove',mv);
     document.addEventListener('mouseup',up);
@@ -292,9 +292,9 @@ export var RAIL_EXTRA_CSS = [
 
 export function ensureRailExtraStyle(){
   if(typeof document==='undefined') return;
-  if(document.getElementById('tjdc-rail-extra')) return;
+  if(document.getElementById('smyy-rail-extra')) return;
   var el=document.createElement('style');
-  el.id='tjdc-rail-extra';
+  el.id='smyy-rail-extra';
   el.textContent=RAIL_EXTRA_CSS;
   document.head.appendChild(el);
 }
@@ -327,7 +327,7 @@ export var GATE_HIST_MAX=40;
 
 export function gateHistKey(){
   var k=workKey();
-  return k?('tjdc.gate_hist.'+k):'';
+  return k?('smyy.gate_hist.'+k):'';
 }
 
 export function gateHistLoad(){

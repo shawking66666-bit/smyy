@@ -1,4 +1,4 @@
-﻿/* eslint-disable */
+/* eslint-disable */
 // @ts-nocheck
 /* p5 案例正文与演示数据。 */
 
@@ -91,7 +91,7 @@ export let PY_CODE_E =
 '# -*- coding: utf-8 -*-\n'+
 '"""2026 国赛 E 题：SEM 广告投放策略优化\n'+
 '   问题一 —— 投放策略合理性诊断\n'+
-'   调查演易 自动生成 · 可直接运行（需 pandas / numpy / matplotlib）\n'+
+'   数模演易 自动生成 · 可直接运行（需 pandas / numpy / matplotlib）\n'+
 '"""\n'+
 'import pandas as pd\n'+
 'import numpy as np\n'+

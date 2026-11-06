@@ -110,7 +110,7 @@ function pageErrors(cdp) {
   return out
 }
 
-const WAIT_READY = `(async()=>{for(let i=0;i<80;i++){if(window.__tjdcPrototype?.installed)return true;await new Promise(r=>setTimeout(r,200));}return false;})()`
+const WAIT_READY = `(async()=>{for(let i=0;i<80;i++){if(window.__smyyPrototype?.installed)return true;await new Promise(r=>setTimeout(r,200));}return false;})()`
 const { mkdirSync, writeFileSync } = await import('node:fs')
 const assert = (condition, message) => { if (!condition) throw Error(message); console.log('PASS ' + message) }
 const chrome = launch()
@@ -119,7 +119,7 @@ try {
   await getBrowserWs()
   cdp = await newPage('about:blank')
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
-    localStorage.setItem('tjdc:user', JSON.stringify({username:'outbox-probe',name:'交互测试'}));
+    localStorage.setItem('smyy:user', JSON.stringify({username:'outbox-probe',name:'交互测试'}));
     const token='e30.'+btoa(JSON.stringify({sub:'probe',exp:4102444800}))+'.fixture';
     localStorage.setItem('access_token',token); localStorage.setItem('agent_access_token',token);
     window.__outboxProbe={busy:true,failStop:false,failUpload:false,requests:[]};
@@ -149,7 +149,7 @@ try {
       if(url.includes('/agui-events'))return json({items:[],nextAfterSequence:0,latest:true});
       if(url.includes('/artifacts'))return json([]);
       if(url.includes('/me'))return json({userId:'probe',username:'outbox-probe',role:'USER'});
-      if(url==='/api/tjdc/cases')return json({items:[],total:0});
+      if(url==='/api/smyy/cases')return json({items:[],total:0});
       return json([]);
     };
   ` })

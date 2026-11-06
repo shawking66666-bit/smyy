@@ -136,18 +136,18 @@ function check(name, ok, detail = '') {
 /** 等原型桥接层挂上（它把 openSandboxRun / openCaseCodeSandbox 挂在 window 上） */
 const WAIT_READY = `(async () => {
   for (let i = 0; i < 60; i++) {
-    if (window.__tjdcPrototype && window.__tjdcPrototype.installed) return true
+    if (window.__smyyPrototype && window.__smyyPrototype.installed) return true
     await new Promise(r => setTimeout(r, 200))
   }
   return false
 })()`
 
 const PROBE_FNS = `({
-  ready: !!(window.__tjdcPrototype && window.__tjdcPrototype.installed),
+  ready: !!(window.__smyyPrototype && window.__smyyPrototype.installed),
   hasRun: typeof window.openSandboxRun === 'function',
   hasCase: typeof window.openCaseCodeSandbox === 'function',
   btnHTML: (typeof window.sandboxRunBtn === 'function') ? window.sandboxRunBtn(0) : '',
-  detailId: (window.__tjdcPrototype && window.__tjdcPrototype.installed) ? document.querySelector('#d-title').textContent.slice(0, 20) : '',
+  detailId: (window.__smyyPrototype && window.__smyyPrototype.installed) ? document.querySelector('#d-title').textContent.slice(0, 20) : '',
 })`
 
 /** 复现入口：插一个和对话里一模一样的按钮，真点一下 */
@@ -161,7 +161,7 @@ const CLICK_REPLAY = `(async () => {
   const before = btn.textContent
   btn.click()
   await new Promise(r => setTimeout(r, 400))
-  const raw = sessionStorage.getItem('tjdc.sandbox_handoff_request')
+  const raw = sessionStorage.getItem('smyy.sandbox_handoff_request')
   return { clicked: true, before, after: btn.textContent, req: raw ? JSON.parse(raw) : null, hash: location.hash }
 })()`
 
@@ -172,7 +172,7 @@ const CLICK_CASE = `(async () => {
   document.body.appendChild(btn)
   window.openCaseCodeSandbox(btn)
   await new Promise(r => setTimeout(r, 400))
-  const raw = sessionStorage.getItem('tjdc.sandbox_handoff_request')
+  const raw = sessionStorage.getItem('smyy.sandbox_handoff_request')
   return { req: raw ? JSON.parse(raw) : null, hash: location.hash }
 })()`
 
@@ -184,12 +184,12 @@ try {
   const cdp = await newPage(BASE + '/#/p/p3')
   await sleep(2500)
   const ready = await evaluate(cdp, WAIT_READY)
-  check('原型桥接层已挂载（__tjdcPrototype.installed）', ready === true)
+  check('原型桥接层已挂载（__smyyPrototype.installed）', ready === true)
   if (!ready) {
     const diag = await evaluate(cdp, `({
       text: (document.body.innerText || '').slice(0, 240),
       html: document.body.innerHTML.length,
-      bridge: typeof window.__tjdcPrototype,
+      bridge: typeof window.__smyyPrototype,
       hash: location.hash,
     })`)
     console.log('  诊断：' + JSON.stringify(diag))

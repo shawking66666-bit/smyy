@@ -1,4 +1,4 @@
-﻿/* eslint-disable */
+/* eslint-disable */
 // @ts-nocheck
 /* p1 案例正文与演示数据。 */
 
@@ -86,7 +86,7 @@ export let P1_PY_CODE =
 '# -*- coding: utf-8 -*-\n'+
 '"""2026 国赛 A 题：中药材热风烘干过程的热湿耦合建模\n'+
 '   问题一 —— 预热平衡阶段（0-1800 s）温度 / 水分浓度演化\n'+
-'   调查演易 自动生成 · 可直接运行（需 numpy）\n'+
+'   数模演易 自动生成 · 可直接运行（需 numpy）\n'+
 '"""\n'+
 'import numpy as np\n'+
 '\n'+

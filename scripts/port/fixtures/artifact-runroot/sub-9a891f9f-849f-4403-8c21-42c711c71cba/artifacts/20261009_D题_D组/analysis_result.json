@@ -9,7 +9,7 @@
   "status": "PARTIAL",
   "status_reason": "输入盘点、题目契约、子问题依赖、符号假设、数据质量、逐问模型路线（每问 2 个候选）均已完成并落盘；但 6 项口径（C1/C2/C3/C5/C7/C9）需用户在闸门 1 拍板后才能进入 S3 实作，且本轮未做任何求解计算，故整体状态为 PARTIAL（分析完整、口径待拍板）。",
   "session_dir": "sub-9a891f9f-849f-4403-8c21-42c711c71cba",
-  "runtime_root": "E:\\调查演易\\tjdc\\workspace\\runtimes\\14ef7e16-06c8-34ff-8845-c19866cb2689",
+  "runtime_root": "E:\\数模演易\\smyy\\workspace\\runtimes\\14ef7e16-06c8-34ff-8845-c19866cb2689",
   "analysis_version": "v1.0",
   "primary_artifacts": [
     "sub-9a891f9f-849f-4403-8c21-42c711c71cba/artifacts/20261009_D题_D组/analysis/analysis_v1.0.md"

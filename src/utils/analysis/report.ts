@@ -239,7 +239,7 @@ function cardHTML(v: View): string {
 
 /* ── 样式 ── */
 
-const STYLE_ID = 'tjdc-report-style'
+const STYLE_ID = 'smyy-report-style'
 
 export function ensureReportStyle(): void {
   if (typeof document === 'undefined') return

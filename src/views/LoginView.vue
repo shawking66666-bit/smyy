@@ -1,10 +1,10 @@
-﻿<!--
+<!--
   登录页 —— 从 kuaike 的 `views/LoginView.vue` 同步过来
 
   框架沿用 kuaike 原版（登录 / 注册 / 找回三态、注册三种方式、验证码倒计时、
   回跳 redirect）；本地改了三处：
-    1. 主题：kuaike 的靛紫 #6366f1 换成调查演易的青绿 --c-primary #12a594
-    2. 文案：品牌与左栏叙事换成调查演易口径，阶段流用原型的六步
+    1. 主题：kuaike 的靛紫 #6366f1 换成数模演易的青绿 --c-primary #12a594
+    2. 文案：品牌与左栏叙事换成数模演易口径，阶段流用原型的六步
     3. 移除「体验账号」展示与一键填入（公网页面不暴露账号口令）
 -->
 <script setup lang="ts">
@@ -191,7 +191,7 @@ async function submit(): Promise<void> {
             <path d="M4 19V6M4 19h16M8 19v-6M12 19V9M16 19v-8M20 19v-4" />
           </svg>
         </span>
-        <span class="pitch-name">调查演易</span>
+        <span class="pitch-name">数模演易</span>
       </div>
 
       <div class="pitch-body">
@@ -313,13 +313,13 @@ async function submit(): Promise<void> {
         </div>
       </div>
 
-      <p class="panel-legal">调查演易 · AI 驱动的数学建模协作工作台</p>
+      <p class="panel-legal">数模演易 · AI 驱动的数学建模协作工作台</p>
     </main>
   </div>
 </template>
 
 <style scoped lang="scss">
-/* 主题：kuaike 的靛紫 #6366f1 → 调查演易青绿 --c-primary #12a594
+/* 主题：kuaike 的靛紫 #6366f1 → 数模演易青绿 --c-primary #12a594
    色值全部走 styles/tokens.scss 的令牌，不再写死靛紫，避免半成品换皮 */
 .auth {
   height: 100vh;

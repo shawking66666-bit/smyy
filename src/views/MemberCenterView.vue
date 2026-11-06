@@ -247,7 +247,7 @@
         <h3>填写邀请码</h3>
         <p class="hint">如果你是被邀请来的，在这里绑定邀请关系，双方各得积分。一个账号只能绑定一次。</p>
         <div class="bind-row">
-          <input v-model="bindCode" class="input" placeholder="TJDC-XXXXXX" />
+          <input v-model="bindCode" class="input" placeholder="SMYY-XXXXXX" />
           <button class="solid" :disabled="!bindCode" @click="doBind">绑定</button>
         </div>
         <p v-if="bindMsg" class="bind-msg">{{ bindMsg }}</p>

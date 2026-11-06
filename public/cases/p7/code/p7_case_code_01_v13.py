@@ -1,7 +1,7 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """2026 MCM Problem B：太空电梯系统建立月球殖民地
    问题一 —— 双目标（最小成本 / 最短工期）运输方案优化
-   调查演易 自动生成 · 可直接运行（需 numpy）
+   数模演易 自动生成 · 可直接运行（需 numpy）
 """
 import numpy as np
 

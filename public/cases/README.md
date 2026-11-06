@@ -1,10 +1,10 @@
 # public/cases/ —— 案例内容根（DB 只存路径）
 
-这里是**外包案例内容的唯一存储根**。数据库 `tjdc_outsourced_cases` 只保存**相对本目录的路径**，
+这里是**外包案例内容的唯一存储根**。数据库 `smyy_outsourced_cases` 只保存**相对本目录的路径**，
 正文（指导书 / 可视化演示 / 题目附件 / 代码 / 成果 / 复现）全部落在磁盘上，
 由后端读取后按原字段形状回填给前端。
 
-> ⚠ 部署时这个目录应该在**服务器**上（`TJDC_CASE_CONTENT_ROOT`），不要在本地和服务器各存一份：
+> ⚠ 部署时这个目录应该在**服务器**上（`SMYY_CASE_CONTENT_ROOT`），不要在本地和服务器各存一份：
 > DB 里只有相对路径，谁写谁那边有，两份就会「公网传的本地看不到、本地传的覆盖公网」。
 
 ## 目录约定（2026-10-26 更新）
@@ -66,7 +66,7 @@ DB 里存的相对路径示例：`p3/code/problem1/main.py`、`p3/attachments/�
 
 ## 后端与前端接线
 
-- 后端 `TjdcCaseContentResolver` 按路径读文件，拼回 `guideHtml` / `animationSegmentsJson` 等
+- 后端 `SmyyCaseContentResolver` 按路径读文件，拼回 `guideHtml` / `animationSegmentsJson` 等
   **内容字段**，前端契约与改造前完全一致。
 - 静态路由 `/case-files/**` → 本目录（`WebConfig.addResourceHandlers`，免 JWT）；
   Vite 侧同名代理转发。

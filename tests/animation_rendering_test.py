@@ -177,7 +177,7 @@ class AnimationRenderingTest(unittest.TestCase):
         pages = _render_htmls({"title": "分类讲解", "parts": parts})
         self.assertEqual(len(pages), 2)
         for item in pages:
-            self.assertIn("data-tjdc-motion", item["html"])
+            self.assertIn("data-smyy-motion", item["html"])
             self.assertIn("function buildStory", item["html"])
             self.assertNotIn('src="http', item["html"])
             self.assertNotIn("__STEPS_JSON__", item["html"])

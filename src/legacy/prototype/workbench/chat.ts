@@ -154,7 +154,7 @@ export function startWork(title,fromDetail){
 }
 
 export function sendInWork(){
-  $('work-input')?.dispatchEvent(new Event('tjdc:chat-submit'));
+  $('work-input')?.dispatchEvent(new Event('smyy:chat-submit'));
 }
 
 /* ~接入改动（2026-10-12）：对话区不再有写死的分支树。

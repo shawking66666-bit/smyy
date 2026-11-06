@@ -11,7 +11,7 @@
  * 不依赖登录态与后端，所以后端停着也能跑。
  *
  * 端口 18724：本机 TCP 动态端口区实测 1024–15000，写死 93xx 会被抢，
- * 探针一律用 187xx（见 topics/tjdc-工程纪律与构建.md）。
+ * 探针一律用 187xx（见 topics/smyy-工程纪律与构建.md）。
  */
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -33,9 +33,9 @@ const check = (name, ok, detail = '') => {
 
 /* ── 1. 拼最小文档：真实样式 + 真实右栏骨架 ─────────────────────────────── */
 const scssRaw = readFileSync(join(ROOT, 'src/styles/prototype.scss'), 'utf8')
-/* A/B 反证开关：`TJDC_RAIL_OLD=1` 把规则还原成修复前那条（flex-basis:0 + 裁掉按钮），
+/* A/B 反证开关：`SMYY_RAIL_OLD=1` 把规则还原成修复前那条（flex-basis:0 + 裁掉按钮），
    用来证明本探针的「收起后按钮仍可见」确实承重于这次改动，而不是随便都能过 */
-const scss = process.env.TJDC_RAIL_OLD
+const scss = process.env.SMYY_RAIL_OLD
   ? scssRaw
       .replace(/^\/\* 收起态[\s\S]*?\n(?=\.wrail\.min \{)/m, '')
       .replace(/\.wrail\.min \{ flex: 0 0 34px;/, '.wrail.min { flex-basis: 0;')
@@ -177,7 +177,7 @@ try {
   check('C 收起后按钮变成「展开」箭头', folded.btnText === '‹', `text=${folded.btnText}`)
   check('C 收起后 pane 全部让位', folded.panesVisible === 0, `panes=${folded.panesVisible}`)
 
-  /* 截图落在仓库根（上一级）的 outputs/ —— tjdc/ 下没有这个目录 */
+  /* 截图落在仓库根（上一级）的 outputs/ —— smyy/ 下没有这个目录 */
   shot = join(ROOT, '..', 'outputs', `probe-rail-fold-${Date.now()}.png`)
   const cap = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(shot, Buffer.from(cap.data, 'base64'))

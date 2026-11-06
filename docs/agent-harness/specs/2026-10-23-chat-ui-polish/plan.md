@@ -57,7 +57,7 @@
 - 保留「在平台复现一遍」按钮（已实装）
 
 ### T5 验证
-- `cd e:\调查演易\tjdc && pnpm --config.verify-deps-before-run=false build`
+- `cd e:\数模演易\smyy && pnpm --config.verify-deps-before-run=false build`
 - 手动浏览器打开 `http://localhost:5173/#/work`（或当前 dev 端口）：
   - 发一条消息看入场动画
   - 让智能体产出一张产物卡 → 点卡 → 看右栏是否切到「产物」+ 行高亮

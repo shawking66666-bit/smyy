@@ -135,7 +135,7 @@ try {
   await cdp.send('Page.navigate',{url:BASE+'/#/'});
   const wait=async expression=>{
     for(let i=0;i<80;i++) {if(await evaluate(cdp,expression)) return; await sleep(100)}
-    throw Error('Timed out: '+expression+' STATE '+JSON.stringify(await evaluate(cdp,`({hash:location.hash,auth:!!document.querySelector('.auth'),user:localStorage.getItem('tjdc:user'),body:document.body.innerText.slice(0,100)})`))); 
+    throw Error('Timed out: '+expression+' STATE '+JSON.stringify(await evaluate(cdp,`({hash:location.hash,auth:!!document.querySelector('.auth'),user:localStorage.getItem('smyy:user'),body:document.body.innerText.slice(0,100)})`))); 
   };
   const run=code=>evaluate(cdp,`(async()=>{${code}})()`);
   const at=path=>wait(`location.hash===${JSON.stringify('#'+path)}`);
@@ -181,7 +181,7 @@ try {
   check('顶栏显示当前用户名',await evaluate(cdp,"document.querySelector('.nav-user').textContent.includes('nav_user')"));
   check('个人中心入口已移除',await evaluate(cdp,"!document.querySelector('a[href=\"#/account\"]')"));
   await run("document.querySelector('.nav-right .btn-ghost').click()");await at('/');await wait("!!document.querySelector('.btn-login')");
-  check('退出清除登录并返回首页',await evaluate(cdp,"!localStorage.getItem('access_token') && !localStorage.getItem('tjdc:user')"));
+  check('退出清除登录并返回首页',await evaluate(cdp,"!localStorage.getItem('access_token') && !localStorage.getItem('smyy:user')"));
   const exceptions=cdp.events.filter(e=>e.method==='Runtime.exceptionThrown');
   check('浏览器无未捕获异常',exceptions.length===0,JSON.stringify(exceptions).slice(0,200));
 } catch(error) {check('浏览器流程',false,error.stack)}

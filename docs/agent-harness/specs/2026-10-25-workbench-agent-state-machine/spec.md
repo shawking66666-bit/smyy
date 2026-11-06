@@ -2,7 +2,7 @@
 
 - **任务类型**：Feature
 - **日期**：2026-10-25
-- **主验证命令**：`cd e:\调查演易\tjdc && npx vue-tsc -b && npx vite build && node --test tests/*.test.mjs`
+- **主验证命令**：`cd e:\数模演易\smyy && npx vue-tsc -b && npx vite build && node --test tests/*.test.mjs`
 - **手动验证**：浏览器打开 `#/work`，观察顶栏状态徽标随分析 / 动画 / 代码三条通道切换
 
 ## 背景

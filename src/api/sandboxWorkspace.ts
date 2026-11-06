@@ -30,7 +30,7 @@ export interface SandboxWorkspaceList {
 export const WORKSPACE_MAX_FILE_BYTES = 20 * 1024 * 1024
 
 function base(protoId: string): string {
-  return `/api/tjdc/sandbox/${encodeURIComponent(protoId)}/workspace`
+  return `/api/smyy/sandbox/${encodeURIComponent(protoId)}/workspace`
 }
 
 export const sandboxWorkspaceApi = {

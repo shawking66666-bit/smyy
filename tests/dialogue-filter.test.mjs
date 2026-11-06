@@ -474,7 +474,7 @@ test('dropProtocol=false 时 TASK_RESULT 标记完整保留', () => {
   assert.ok(has(result, 'artifact'))
 })
 
-test('TJDC 平台明确的框架通知整条隐藏，包含多行任务详情', () => {
+test('SMYY 平台明确的框架通知整条隐藏，包含多行任务详情', () => {
   for (const marker of ['[异步任务完成通知]', '[停滞自检]', '[HITL_RECOVERY]']) {
     const raw = `  ${marker}\n内部任务详情\n{"task":"internal"}`
     assert.equal(clean(raw).display, '')

@@ -76,7 +76,7 @@ export interface WorkTask {
   paperNames: string[]
 }
 
-const KEY = 'tjdc.work.tasks'
+const KEY = 'smyy.work.tasks'
 const MAX_TASKS = 12
 const MAX_STREAM = 180_000
 
@@ -273,7 +273,7 @@ function resort(): void {
   tasks.value = [...tasks.value].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-/* ── 后端落盘（2026-10-12：任务与对话存到 tjdc 库）────────────────────────────
+/* ── 后端落盘（2026-10-12：任务与对话存到 smyy 库）────────────────────────────
    口径见文件头。这里只做三件事：攒脏、推、拉。两者都不抛错给调用方 ——
    后端抖一下就退回本地那一份，页面不该因为一次 500 就崩。 */
 

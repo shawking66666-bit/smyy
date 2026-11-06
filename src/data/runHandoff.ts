@@ -21,8 +21,8 @@
 
 import { refreshTaskScope, taskScope } from '@/stores/taskScope'
 
-const REQ_KEY = 'tjdc.sandbox_handoff_request'
-const RCP_KEY = 'tjdc.sandbox_handoff_receipt'
+const REQ_KEY = 'smyy.sandbox_handoff_request'
+const RCP_KEY = 'smyy.sandbox_handoff_receipt'
 
 /** 随交接单带过去的代码正文 */
 export interface HandoffCodeFile {

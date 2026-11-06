@@ -1,10 +1,10 @@
 /**
- * 原型分片器 —— 把「调查演易原型v2.html」切成可搬运的片段
+ * 原型分片器 —— 把「数模演易原型v2.html」切成可搬运的片段
  *
  * 为什么需要它：原型是 1.82M 的单文件，脚本单块就 1.2M 字符。
  * 整份读进上下文既不现实也容易出错，必须按结构切块，逐块搬运。
  *
- * ⚠ 为什么不用现成的 JS 解析器：tjdc 依赖里那份 typescript 被 pnpm 裁掉了
+ * ⚠ 为什么不用现成的 JS 解析器：smyy 依赖里那份 typescript 被 pnpm 裁掉了
  *   package.json，require 不进去；而「自己写个朴素的花括号配平」会被
  *   `replace(/["'`]/g, ...)` 这种**正则字面量里的引号**骗到 —— 一旦把正则
  *   当成字符串的开始，后面的花括号配平会整体错位，切出来的片段静默错位。
@@ -30,8 +30,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 
-const SRC = path.resolve(import.meta.dirname, '../../../调查演易原型v2.html')
-const OUT = process.argv[2] || path.join(os.tmpdir(), 'tjdc-port')
+const SRC = path.resolve(import.meta.dirname, '../../../数模演易原型v2.html')
+const OUT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
 
 // ── 词法扫描：跳过非代码片段 ────────────────────────────────────────────────
 

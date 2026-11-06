@@ -22,7 +22,7 @@ for (const [name, response, expected] of [
 ]) {
   test(name, async () => {
     globalThis.fetch = async () => response()
-    await assert.rejects(http.post('/api/tjdc/test', {}, { skipAuth: true }), error => {
+    await assert.rejects(http.post('/api/smyy/test', {}, { skipAuth: true }), error => {
       assert.ok(error instanceof ApiError)
       assert.equal(error.status, response().status)
       assert.equal(error.message, expected)

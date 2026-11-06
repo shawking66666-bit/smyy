@@ -2,7 +2,7 @@
 
 - **任务类型**：Feature
 - **日期**：2026-10-23
-- **主验证命令**：`cd e:\调查演易\tjdc && pnpm --config.verify-deps-before-run=false build`
+- **主验证命令**：`cd e:\数模演易\smyy && pnpm --config.verify-deps-before-run=false build`
 - **手动验证**：浏览器打开 `#/work`，核对话气泡、产物联动、动画 Tab 三处
 
 ## 背景

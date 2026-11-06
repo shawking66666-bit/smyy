@@ -133,7 +133,7 @@ function check(name, ok, detail = '') {
 
 const WAIT_READY = `(async () => {
   for (let i = 0; i < 80; i++) {
-    if (window.__tjdcPrototype && window.__tjdcPrototype.installed) return true
+    if (window.__smyyPrototype && window.__smyyPrototype.installed) return true
     await new Promise(r => setTimeout(r, 200))
   }
   return false

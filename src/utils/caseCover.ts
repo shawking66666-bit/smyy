@@ -42,7 +42,7 @@ const STATIC_COVER_IDS = new Set([
  * 把 `public/` 下的相对资源拼成最终 URL。
  *
  * 不能直接写死 `/cases/...`：`vite.config.ts` 是 `base: './'`（为子目录部署准备），
- * 写死站内绝对路径在 `https://host/tjdc/` 这种部署下会指向 `https://host/cases/...` 而 404。
+ * 写死站内绝对路径在 `https://host/smyy/` 这种部署下会指向 `https://host/cases/...` 而 404。
  * 这里沿用 `pythonRunner.ts` 的同一套写法：`BASE_URL` + `document.baseURI` 解析。
  */
 function publicUrl(path: string): string {

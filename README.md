@@ -1,13 +1,13 @@
-# tjdc · 调查演易前端
+# smyy · 数模演易前端
 
-调查演易的前端工作台，基于 **Vue 3 + TypeScript + Vite + Element Plus + Pinia** 构建，使用 hash 路由，开发端口为 `5181`。
+数模演易的前端工作台，基于 **Vue 3 + TypeScript + Vite + Element Plus + Pinia** 构建，使用 hash 路由，开发端口为 `5181`。
 
 本 README 只说明本项目的前端启动方式。后端属于独立项目，请直接阅读 [`agent-platform-java/README.md`](agent-platform-java/README.md)。
 
 ## 项目结构
 
 ```text
-tjdc/
+smyy/
 ├── src/                    # 前端源码
 ├── public/                 # 静态资源
 ├── scripts/                # 构建与运行检查脚本
@@ -93,7 +93,7 @@ http://localhost:5181/
 VITE_BACKEND_TARGET_AGENT=http://192.168.1.245:8084
 ```
 
-重启前端并重新登录后，点击页面左下角「历史对话」。窗口按当前智能体账号读取会话列表（含归档），支持搜索和向前加载消息；查看不会触发任务运行或停止。`VITE_TJDC_AGENT_NAME` / `VITE_TJDC_AGENT_ID` 必须对应目标平台的智能体。
+重启前端并重新登录后，点击页面左下角「历史对话」。窗口按当前智能体账号读取会话列表（含归档），支持搜索和向前加载消息；查看不会触发任务运行或停止。`VITE_SMYY_AGENT_NAME` / `VITE_SMYY_AGENT_ID` 必须对应目标平台的智能体。
 
 `/agent-auth` 与 `/api/agents` 由 Vite 代理到智能体平台，生产部署需配置同样的反向代理。平台的 `sessions` 由后端接口读取，浏览器不直接访问磁盘；当前接口依赖平台会话状态，不能保证状态被清理后仍能从残留 JSONL 恢复。不同部署的登录态和旧任务绑定不会自动共用。
 

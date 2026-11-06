@@ -10,7 +10,7 @@ Bounded
 
 ## Goal
 
-从用户提供的 SEM Markdown 和 Word 建立可重复的修改前基线，在 tjdc/agent 内调整论文作者、独立质检与总控共用的写作要求。
+从用户提供的 SEM Markdown 和 Word 建立可重复的修改前基线，在 smyy/agent 内调整论文作者、独立质检与总控共用的写作要求。
 
 ## In Scope
 

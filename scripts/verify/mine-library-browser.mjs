@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'vite'
 const out = path.resolve(import.meta.dirname, '../../.artifacts/verify/mine-library')
 fs.mkdirSync(out,{recursive:true})
-fs.writeFileSync(path.join(out,'index.html'), String.raw`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>#result{white-space:pre-wrap;overflow-wrap:anywhere}</style><div id="app" class="tjdc-proto"></div><pre id="result"></pre><script type="module">
+fs.writeFileSync(path.join(out,'index.html'), String.raw`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>#result{white-space:pre-wrap;overflow-wrap:anywhere}</style><div id="app" class="smyy-proto"></div><pre id="result"></pre><script type="module">
 import {createApp,nextTick} from 'vue';
 import {createRouter,createMemoryHistory} from 'vue-router';
 import MineLibrary from '/src/components/MineLibrary.vue';
@@ -21,7 +21,7 @@ window.fetch=async(raw,options={})=>{const u=new URL(raw,location.origin);if(!u.
 if(u.pathname.endsWith('/achievements/deleted'))return Response.json([]);
 if(u.pathname.endsWith('/sessions'))return Response.json([{sessionId:'main-browser',title:'（站点自动消息）我接下来要给你一道数学建模题',updatedAt:'2026-11-05T09:52:06'}]);
 if(u.pathname.endsWith('/progress'))return Response.json({phase:'S3',nextAction:'CONTINUE'});
-if(u.pathname.endsWith('/extensions')){if(options.method==='PUT'){await wait(150);if(fail)return Response.json({message:'保存失败'},{status:503});share=JSON.parse(options.body).entries[0].value==='true';}return Response.json({entries:[{key:'tjdc.workbench',value:JSON.stringify({v:1,updatedAt:100,title:'原始题面',displayTitle:'城市交通流预测与信号优化研究',protoId:'',fromDetail:false})},{key:'isPublic',value:String(share)}]});}
+if(u.pathname.endsWith('/extensions')){if(options.method==='PUT'){await wait(150);if(fail)return Response.json({message:'保存失败'},{status:503});share=JSON.parse(options.body).entries[0].value==='true';}return Response.json({entries:[{key:'smyy.workbench',value:JSON.stringify({v:1,updatedAt:100,title:'原始题面',displayTitle:'城市交通流预测与信号优化研究',protoId:'',fromDetail:false})},{key:'isPublic',value:String(share)}]});}
 if(u.pathname.endsWith('/artifacts'))return Response.json(files.map(p=>file(p)));
 if(u.pathname.endsWith('/content'))return Response.json({content:'# 全局分析\n用于验证真实组件预览',path:u.searchParams.get('path')});
 if(u.pathname.endsWith('/download')){downloaded=u.searchParams.get('path');return new Response('test file');}

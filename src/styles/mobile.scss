@@ -381,9 +381,9 @@
      根元素的 overflow 会「传播到视口」（CSS Overflow 3 §3.3）：html 一旦不是
      visible，传播源就从 body 换成 html，视口的 overflow-y 随之被算错 ——
      实测表现就是「整页滑不动」（首页下滑失效即由此而来），sticky 顶栏也会跟着丢。
-     改裁 .tjdc-proto：它就是应用最外层，挡横向溢出的效果一样，
+     改裁 .smyy-proto：它就是应用最外层，挡横向溢出的效果一样，
      但它是普通块级容器，完全不碰根滚动容器。 */
-  .tjdc-proto {
+  .smyy-proto {
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
@@ -536,7 +536,7 @@
     box-sizing: border-box;
     /* hidden 兜底 + clip 优先：只写 hidden 会让它变成滚动容器，
        .tabs{position:sticky;top:66px} 会当场失效 —— ① 里的坑不踩第二次。
-       （100vw 比可用宽度多出的那几个像素由 .tjdc-proto 的 clip 吃掉。） */
+       （100vw 比可用宽度多出的那几个像素由 .smyy-proto 的 clip 吃掉。） */
     overflow-x: hidden;
     overflow-x: clip;
   }
@@ -664,7 +664,7 @@
 
   /* ---------- ⑨ 顶部全局导航（.nav / .nav-inner） ---------- */
   /* 症状：整页能左右拉、右边一大片灰。罪魁是 fixed 的 .nav —— 祖先的裁剪挡不住
-     固定定位元素（`.tjdc-proto{overflow-x:clip}` 对 fixed 子元素无效），只能从它自己治。
+     固定定位元素（`.smyy-proto{overflow-x:clip}` 对 fixed 子元素无效），只能从它自己治。
      390 宽下的账（Admin 登录态，按 13px 字号估算）：
        padding 14×2 + 品牌文字约 106 + 入口(首页46+我的成果72+案例管理72)194
        + 用户名最多 140 + 退出 48 + 各种 gap ≈ 520 ＞ 390
@@ -683,7 +683,7 @@
     padding: 0 10px;
     overflow: hidden;              /* nav 已经 hidden，inner 才是真正的 flex 容器，再兜一层 */
   }
-  /* ① 「调查演易 / MathModeling Studio」：手机上纯装饰，占 ~110px 且 flex-shrink:0
+  /* ① 「数模演易 / MathModeling Studio」：手机上纯装饰，占 ~110px 且 flex-shrink:0
        不参与压缩 —— 它就是撑破顶栏的主犯。留 Logo 图标即可，点它同样回首页。 */
   .brand { flex: 0 0 auto; min-width: 0; margin: 0; padding: 0; }
   .brand-txt { display: none; }

@@ -46,7 +46,7 @@ for (const name of ['1.xlsx', '2.xlsx', '3.xlsx']) {
 
 py.runPython('import localpaths')
 /* 模拟「用户已选本机目录」：worker 会在每次运行时写这个环境变量，提示语据此改写 */
-py.runPython("import os\nos.environ['TJDC_LOCAL_DIR'] = 'C题 微网与外部电网电力调控策略'")
+py.runPython("import os\nos.environ['SMYY_LOCAL_DIR'] = 'C题 微网与外部电网电力调控策略'")
 
 const entry = process.argv[2] ?? path.join(root, 'public/cases/p3/code/p3_case_code_01_v15.py')
 const code = (await readFile(entry, 'utf8')).replace(/E:\\\\Desktop\\\\竞赛题目\\\\C题\\\\附件\\\\/g, 'D:\\Desktop\\')

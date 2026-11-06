@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 站点集成探针（CDP，无第三方依赖）
  *
  * 为什么要这一步：Vue SFC 里的模板错误（多一个 `</script>`、id 写错、条件写反）
@@ -207,9 +207,9 @@ try {
   check('轮播卡片用上实拍封面图（coverImage → img）', home.coverImgs >= 11 && home.coverImgs > 0, `${home.coverImgs} 张`)
   check('封面图真实解码成功（不是坏链）', home.coverLoaded > 0, `${home.coverLoaded}/${home.coverImgs} 张已解码`)
   check('封面图样式生效（absolute/cover 铺满）', home.coverCss === 'absolute/cover', home.coverCss)
-  check('品牌名已渲染', home.brand === '调查演易', `“${home.brand}”`)
+  check('品牌名已渲染', home.brand === '数模演易', `“${home.brand}”`)
   check('未登录时顶栏出现登录入口', home.loginBtn.includes('登录'), home.loginBtn.join(' / '))
-  check('页面标题正确', home.title.includes('调查演易'), home.title)
+  check('页面标题正确', home.title.includes('数模演易'), home.title)
 
   /* 2. 点卡片 → 详情页（顺带验 go/openDetail 真的接上了） */
   const detailData = await evaluate(

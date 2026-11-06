@@ -61,7 +61,7 @@ function timeOf(session: AchievementSession): string {
  *
  * 本机任务索引里有这条会话就直接选中；没有（换设备 / 清过站点数据）就
  * 登记一条新任务并绑回原会话 id，快照由 hydrateTasks 从后端
- * `tjdc.workbench` 扩展拉回来 —— 后端是真相源，本地索引只是缓存。
+ * `smyy.workbench` 扩展拉回来 —— 后端是真相源，本地索引只是缓存。
  */
 async function openEditor(session: AchievementSession) {
   loadTasks()
@@ -96,7 +96,7 @@ async function confirmRename() {
   } finally { renaming.value = false }
 }
 
-/* ── 删除：确认弹窗，写 tjdc 后端的删除清单（工作台对话与原始文件保留） ── */
+/* ── 删除：确认弹窗，写 smyy 后端的删除清单（工作台对话与原始文件保留） ── */
 function askDelete(session: AchievementSession) {
   renameTarget.value = null
   deleteTarget.value = session

@@ -21,8 +21,8 @@
 import embedCss from './embedMobile.scss?inline'
 import deckCss from './deckMobile.scss?inline'
 
-const MARK = 'tjdc-embed-mobile'
-const DECK_MARK = 'tjdc-deck-mobile'
+const MARK = 'smyy-embed-mobile'
+const DECK_MARK = 'smyy-deck-mobile'
 
 /** 往某个文档的 <head> 里补一层样式（失败静默、按 id 幂等） */
 function injectIntoDoc(
@@ -92,8 +92,8 @@ export function injectShadowDeck(doc: Document | null | undefined): void {
  */
 function watchShadowDeck(doc: Document): void {
   const stage = doc.getElementById('afs-stage')
-  if (!stage || stage.dataset.tjdcDeckWatch === '1') return
-  stage.dataset.tjdcDeckWatch = '1'
+  if (!stage || stage.dataset.smyyDeckWatch === '1') return
+  stage.dataset.smyyDeckWatch = '1'
   try {
     const mo = new MutationObserver(() => injectShadowDeck(doc))
     mo.observe(stage, { childList: true, subtree: true })
@@ -141,7 +141,7 @@ export function injectDeckCss(frame: HTMLIFrameElement | null | undefined): void
  *     框内脚本能改掉自己的 sandbox 属性直接逃出沙箱，这是公认的坑。
  *
  * @param html 原始 HTML（案例托管的演示页全文）
- * @returns 追加了 <style id="tjdc-deck-mobile"> 的 HTML；幂等，重复调用只织一次
+ * @returns 追加了 <style id="smyy-deck-mobile"> 的 HTML；幂等，重复调用只织一次
  */
 export function withDeckCss(html: string): string {
   if (!html) return html
@@ -173,15 +173,15 @@ export function withEmbedCss(html: string): string {
  */
 export function watchEmbedFrame(frame: HTMLIFrameElement | null | undefined): void {
   if (!frame) return
-  if (frame.dataset.tjdcEmbedWatch === '1') return
-  frame.dataset.tjdcEmbedWatch = '1'
+  if (frame.dataset.smyyEmbedWatch === '1') return
+  frame.dataset.smyyEmbedWatch = '1'
   frame.addEventListener('load', () => injectEmbedMobileCss(frame))
 }
 
 /** 同上，但只补 deck 覆盖层（独立动画页 iframe 用） */
 export function watchDeckFrame(frame: HTMLIFrameElement | null | undefined): void {
   if (!frame) return
-  if (frame.dataset.tjdcDeckWatch === '1') return
-  frame.dataset.tjdcDeckWatch = '1'
+  if (frame.dataset.smyyDeckWatch === '1') return
+  frame.dataset.smyyDeckWatch = '1'
   frame.addEventListener('load', () => injectDeckCss(frame))
 }

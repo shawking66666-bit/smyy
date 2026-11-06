@@ -122,8 +122,8 @@ watch(() => [currentId.value, taskScope.value?.key, route.path], () => {
   files.value = []; error.value = ''; editing.value = ''
   if (input.value) input.value.value = ''
 }, { flush: 'sync' })
-onMounted(() => input.value?.addEventListener('tjdc:chat-submit', onLegacySubmit))
-onBeforeUnmount(() => { input.value?.removeEventListener('tjdc:chat-submit', onLegacySubmit); outbox.value.dispose() })
+onMounted(() => input.value?.addEventListener('smyy:chat-submit', onLegacySubmit))
+onBeforeUnmount(() => { input.value?.removeEventListener('smyy:chat-submit', onLegacySubmit); outbox.value.dispose() })
 </script>
 
 <style scoped>

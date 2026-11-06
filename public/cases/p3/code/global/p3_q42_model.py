@@ -18,7 +18,7 @@ from lightgbm import LGBMRegressor
 import os
 # 代码可能被放在工作区根目录，也可能被放进子目录里跑 —— 这里把工作目录锚到
 # 含 data/ 或 output/ 的那一级，于是下面所有 data/... 与 output/... 都指向同一个地方。
-def _tjdc_root(start):
+def _smyy_root(start):
     cur = os.path.abspath(start)
     for _ in range(8):
         if os.path.isdir(os.path.join(cur, "data")) or os.path.isdir(os.path.join(cur, "output")):
@@ -30,14 +30,14 @@ def _tjdc_root(start):
     return os.path.abspath(start)
 
 
-os.chdir(_tjdc_root(os.getcwd()))
+os.chdir(_smyy_root(os.getcwd()))
 
 # ── 输入回退（2026-10-28）────────────────────────────────────
 # result1/2/3/4-2/4-3.xlsx 这类文件既是上一步的产物，也作为附件上传过。
 # 上一步没跑时 output/ 里没有它，读到这里就会 FileNotFoundError。
 # 下面给读取函数挂一层回退：文件不存在就去 data/ 找同名文件，
 # 仍然只影响「读」，写路径原样透传。
-def _tjdc_install_input_fallback():
+def _smyy_install_input_fallback():
     import os as _os
 
     def _alt(path):
@@ -114,7 +114,7 @@ def _tjdc_install_input_fallback():
     builtins.open = _guarded_open
 
 
-_tjdc_install_input_fallback()
+_smyy_install_input_fallback()
 OUT_DIR = "output/4"
 os.makedirs(OUT_DIR, exist_ok=True)
 

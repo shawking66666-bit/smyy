@@ -377,7 +377,7 @@ export function bindGateCard(card,g,H){
     if(miss){ toast(miss.note||('有必填项还没填：'+(miss.label||miss.key)),IC_WARN); return; }
     var values=gateReadValues(card);
     /* ~手改产物（2026-10-16，生成器崩在 build-port.mjs 3057「live is not defined」，
-       改不进规则，见 topics/tjdc-原型与沙箱.md）：先报「提交中」，拿到回执再定格。
+       改不进规则，见 topics/smyy-原型与沙箱.md）：先报「提交中」，拿到回执再定格。
        早先是同步 gateFreeze('已提交…') —— 后端那边失败（哪怕一个请求都没发出去，
        例如重建闸门拿不到 runId 就提前 bail）卡片也照样写着「已提交」，用户零线索。 */
     gateBusy(card,'提交中…');

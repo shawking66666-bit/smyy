@@ -1,7 +1,7 @@
 {
   "date": "2026-10-15",
   "source": "E:\\象数演易\\agent-platform-java\\agent-platform-java",
-  "destination": "E:\\调查演易\\tjdc\\agent-platform-java",
+  "destination": "E:\\数模演易\\smyy\\agent-platform-java",
   "scope": "Existing tracked source files and working-tree changes under backend; retain target-only files except explicit source deletions; V54/V63 compatibility exception",
   "files": [
     {
@@ -287,7 +287,7 @@
       "verified": true
     }
   ],
-  "compatibility_exception": "Source V63__skill_scope.sql has identical SQL to target V54__skill_scope.sql. Retained target V54 to avoid collision with existing V63__tjdc_outsourced_cases.sql; source deletion of V54 and addition of V63 intentionally not mirrored.",
+  "compatibility_exception": "Source V63__skill_scope.sql has identical SQL to target V54__skill_scope.sql. Retained target V54 to avoid collision with existing V63__smyy_outsourced_cases.sql; source deletion of V54 and addition of V63 intentionally not mirrored.",
   "committed_backend_dependencies_synced": [
     {
       "relative": "backend/src/main/java/com/tipdm/agentplatform/config/AgentScopeWakeupConfig.java",
@@ -1314,7 +1314,7 @@
     "entries": 202,
     "restored": 162,
     "removed": 40,
-    "record": "E:\\调查演易\\tjdc\\docs\\upgrade\\backend-extra-sync-rollback-20261015.json",
-    "backup": "E:\\调查演易\\tjdc\\docs\\upgrade\\backend-extra-sync-backup-20261015-134932.zip"
+    "record": "E:\\数模演易\\smyy\\docs\\upgrade\\backend-extra-sync-rollback-20261015.json",
+    "backup": "E:\\数模演易\\smyy\\docs\\upgrade\\backend-extra-sync-backup-20261015-134932.zip"
   }
 }

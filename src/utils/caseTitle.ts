@@ -14,7 +14,7 @@ export function caseTitleOf(protoId: string | null | undefined): string {
   return outsourcedCase(id)?.title || builtinProblem(id)?.title || ''
 }
 
-/** 备注里会带案例编号的前缀（与后端 TjdcMemberService 写入口径一致） */
+/** 备注里会带案例编号的前缀（与后端 SmyyMemberService 写入口径一致） */
 const REMARK_PREFIXES = ['解锁真题：', '进入拆解：']
 
 /**

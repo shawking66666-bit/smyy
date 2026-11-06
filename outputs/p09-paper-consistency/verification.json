@@ -134,35 +134,35 @@
   "remote_revision_verified": false,
   "inputs": [
     {
-      "path": "E:\\调查演易\\2026全国数模\\E题\\附件1.xlsx",
+      "path": "E:\\数模演易\\2026全国数模\\E题\\附件1.xlsx",
       "sha256": "f6ac8e080a96719428f87109c43a1fffb211cbf6e299ef93e381eed30edd69ca"
     },
     {
-      "path": "E:\\调查演易\\outputs\\20261029_E题_跑结果\\问题二代码.py",
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\问题二代码.py",
       "sha256": "9e5e947a498374f6bf2d1703912419646ac70fa0b0f5375faccd7228737509cd"
     },
     {
-      "path": "E:\\调查演易\\outputs\\20261029_E题_跑结果\\src\\common\\io_data.py",
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\src\\common\\io_data.py",
       "sha256": "fc3cdd719169299e216b53b85241cf5eb20a5174fab210653c9ca0beb215c469"
     },
     {
-      "path": "E:\\调查演易\\outputs\\20261029_E题_跑结果\\src\\common\\metrics.py",
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\src\\common\\metrics.py",
       "sha256": "d8f803d937df624bc7fa5c23b0b8de6f9abaf1af0ec068b10aeb2e09dad1ce12"
     },
     {
-      "path": "E:\\调查演易\\outputs\\20261029_E题_跑结果\\out\\q02_keyword_labels.csv",
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_keyword_labels.csv",
       "sha256": "b73f3242a4ea101eb387a66411a052da961b5d76d80c8b2d74af91d68781bc97"
     },
     {
-      "path": "E:\\调查演易\\outputs\\20261029_E题_跑结果\\out\\q02_summary.json",
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_summary.json",
       "sha256": "ca6dd8378ee27c914b7eb5b8349923a9f774fe6bd72876d1188d3f4ac5113fb3"
     },
     {
-      "path": "E:\\调查演易\\outputs\\20261029_E题_跑结果\\out\\q02_threshold_sensitivity.csv",
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\q02_threshold_sensitivity.csv",
       "sha256": "9ad2b53ac2a59a6f57d53af76e6be05823fdcc3e4e916f8d4f6e299953dc91a3"
     },
     {
-      "path": "E:\\调查演易\\outputs\\20261029_E题_跑结果\\out\\result2.xlsx",
+      "path": "E:\\数模演易\\outputs\\20261029_E题_跑结果\\out\\result2.xlsx",
       "sha256": "5cd0727cd13e554d4eb2985d75807972d2de7bab4b84d5e39504fe2617335398"
     },
     {
@@ -174,7 +174,7 @@
       "sha256": "9e5e947a498374f6bf2d1703912419646ac70fa0b0f5375faccd7228737509cd"
     },
     {
-      "path": "E:\\调查演易\\tjdc\\.artifacts\\verify\\task-investigation-20261102\\backfill_list_v1.0.preview.md",
+      "path": "E:\\数模演易\\smyy\\.artifacts\\verify\\task-investigation-20261102\\backfill_list_v1.0.preview.md",
       "sha256": "8cc6b6a5fa4d022a8840b7912b0945130cf61fb35e341e37c9b1210dc710cdae"
     }
   ]

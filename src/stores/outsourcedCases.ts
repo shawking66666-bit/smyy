@@ -176,7 +176,7 @@ export async function reloadOutsourcedCases(admin = false): Promise<void> {
 }
 
 /* ================= 字典缓存 =================
-   赛别 / 题型 / 题号由后端 tjdc_case_dict 驱动（加新值只改表，不改前端）。
+   赛别 / 题型 / 题号由后端 smyy_case_dict 驱动（加新值只改表，不改前端）。
    案例管理页和后续筛选都可能用到，这里做一次会话级缓存；后端不可用时返回 null，
    由调用方回落到内置的同类清单。 */
 let dictsCache: CaseDicts | null = null

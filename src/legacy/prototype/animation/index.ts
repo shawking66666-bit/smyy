@@ -224,13 +224,13 @@ export let AFS_K =null;
      · 继续竖屏观看     → 关掉本次
      · 本次不再提示     → 记 sessionStorage，本标签页后续不再打扰
    只在「短边 ≤820（手机 / 小平板）且当前是竖着拿」时出现，桌面端完全不触发。 */
-var FS_TIP_KEY='tjdc.afsLandscapeTipOff';
+var FS_TIP_KEY='smyy.afsLandscapeTipOff';
 
 function fsTipRemove(){
-  if(window.__tjdcFsTipOff){
-    window.removeEventListener('resize', window.__tjdcFsTipOff);
-    window.removeEventListener('orientationchange', window.__tjdcFsTipOff);
-    window.__tjdcFsTipOff=null;
+  if(window.__smyyFsTipOff){
+    window.removeEventListener('resize', window.__smyyFsTipOff);
+    window.removeEventListener('orientationchange', window.__smyyFsTipOff);
+    window.__smyyFsTipOff=null;
   }
   var t=$('afs-land-tip'); if(t&&t.parentNode) t.parentNode.removeChild(t);
 }
@@ -266,12 +266,12 @@ export function askLandscape(){
     try{ sessionStorage.setItem(FS_TIP_KEY,'1'); }catch(e){}
     fsTipRemove();
   });
-  window.__tjdcFsTipOff=function(){
+  window.__smyyFsTipOff=function(){
     var w2=window.innerWidth||0, h2=window.innerHeight||0;
     if(w2>h2) fsTipRemove();                       /* 一转成横屏就自己撤掉 */
   };
-  window.addEventListener('resize', window.__tjdcFsTipOff);
-  window.addEventListener('orientationchange', window.__tjdcFsTipOff);
+  window.addEventListener('resize', window.__smyyFsTipOff);
+  window.addEventListener('orientationchange', window.__smyyFsTipOff);
 }
 
 export function openAnimFs(k){

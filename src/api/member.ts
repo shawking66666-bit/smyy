@@ -7,12 +7,12 @@ import { http } from '@/api/http'
  *   注册 +100 / 邀请双方各 +100 / 真题 −50（买断）/ 新题 −800（一次性）
  *   充值 1 元 = 10 积分 / 首充佣金 ¥20 + 200 积分 / 续充 6%
  *
- * 全部走业务 token（`/api/tjdc/**` 不在 AGENT_PATH_PREFIXES 里），
+ * 全部走业务 token（`/api/smyy/**` 不在 AGENT_PATH_PREFIXES 里），
  * 因此未登录时由路由守卫拦在页面外，这里不再重复判登录。
  */
 
-const BASE = '/api/tjdc/member'
-const ADMIN = '/api/tjdc/admin/member'
+const BASE = '/api/smyy/member'
+const ADMIN = '/api/smyy/admin/member'
 
 export interface MemberOverview {
   balance: number
@@ -178,8 +178,6 @@ export interface AdminTeamRow {
   pool: number
   quotaUsed: number
   adminUserId: string
-  /** 管理员用户名（后端按 adminUserId 反查；查不到时为空，前端回落到 ID） */
-  adminName?: string
 }
 
 export interface RuleItem {
@@ -289,7 +287,7 @@ export const memberApi = {
 export const memberAdminApi = {
   summary: () => http.get<AdminSummary>(`${ADMIN}/summary`),
 
-  /** 后台流水类型（与后端 TjdcMemberService 的 type 常量一一对应），供查询下拉使用 */
+  /** 后台流水类型（与后端 SmyyMemberService 的 type 常量一一对应），供查询下拉使用 */
   ledgerTypes: [
     '注册赠送',
     '邀请赠送',
@@ -334,8 +332,7 @@ export const memberAdminApi = {
 
   teams: () => http.get<AdminTeamRow[]>(`${ADMIN}/teams`),
 
-  /** adminUser 可填用户名或用户 ID，后端按用户名解析 */
-  createTeam: (payload: { name: string; adminUser: string; term?: string; quotaTotal: number }) =>
+  createTeam: (payload: { name: string; adminUserId: string; term?: string; quotaTotal: number }) =>
     http.post<{ id: string; inviteCode: string }>(`${ADMIN}/teams`, payload),
 
   /** 充值申请列表：status 为空表示全部，默认只看待审批 */

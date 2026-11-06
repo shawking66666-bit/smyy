@@ -70,7 +70,7 @@ export function renderDetailPanels(p){
   var loadErr=outsourcedCaseError();
   if(!managed){
     var empty=loadErr
-      ? missingCard('案例库暂时取不到数据','接口 /api/tjdc/cases 返回：'+loadErr+'。请确认后端已启动并已加载案例接口，或当前账号已登录。')
+      ? missingCard('案例库暂时取不到数据','接口 /api/smyy/cases 返回：'+loadErr+'。请确认后端已启动并已加载案例接口，或当前账号已登录。')
       : missingCard('该题案例内容尚未收录','请管理员进入「案例管理」提交实训指导书、可视化演示、代码和成果。');
     $('panel-guide').innerHTML=empty;
     $('panel-anim').innerHTML=empty;

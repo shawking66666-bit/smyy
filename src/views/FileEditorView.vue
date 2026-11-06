@@ -16,7 +16,7 @@
     <!-- 案例带来的赛题数据：不下载就不知道代码在找什么文件（2026-10-23） -->
     <CaseDataBar v-if="caseDataList.length" :files="caseDataList" />
     <div class="ide-body">
-      <IdeSplit direction="horizontal" :initial="23" :min="16" :max="48" storage-key="tjdc.ide.solution-width" label="调整文件区宽度">
+      <IdeSplit direction="horizontal" :initial="23" :min="16" :max="48" storage-key="smyy.ide.solution-width" label="调整文件区宽度">
         <template #first>
           <aside class="project-panel">
             <div class="panel-heading"><el-icon><Document /></el-icon><strong>问题代码</strong><span class="count" title="Python 代码文件数">{{ solutionFiles.length }}</span></div>
@@ -37,7 +37,7 @@
           </aside>
         </template>
         <template #second>
-          <IdeSplit direction="vertical" :initial="66" :min="28" :max="82" storage-key="tjdc.ide.editor-height" label="调整编辑区和终端高度">
+          <IdeSplit direction="vertical" :initial="66" :min="28" :max="82" storage-key="smyy.ide.editor-height" label="调整编辑区和终端高度">
             <template #first>
               <div class="editor-panel">
                 <div class="editor-tab"><el-icon><Document /></el-icon><span>{{ currentName || '编辑器' }}</span><span v-if="sandbox.dirty" class="dirty-dot" title="未保存" /><button v-if="sandbox.dirty" class="revert-button" :disabled="busy" @click="revert">还原</button><span class="language-tag">{{ language }}</span></div>
@@ -171,7 +171,7 @@ const caseDataList = computed<Array<{ name: string; url: string; size: number }>
   return list
 })
 /* ── 产物落地 ─────────────────────────────────────────────────────
-   产物只存平台（后端 /api/tjdc/sandbox/**），任何浏览器都能跨步骤传递。
+   产物只存平台（后端 /api/smyy/sandbox/**），任何浏览器都能跨步骤传递。
 
    原先还有一条「顺手再写一份到用户本机文件夹」的分支（File System Access），
    只有 Chromium + https 能用，手机 / Firefox / 企业微信里是死路，还得让用户
@@ -230,9 +230,9 @@ void ensureSandboxEngineConfig().then((config) => {
     : 'Python 3.11 未初始化 · 首次运行需要加载环境'
 })
 /**
- * 执行引擎二选一（2026-11-03）：后端 `tjdc.jupyter.enabled` 开着且配了网关地址，
+ * 执行引擎二选一（2026-11-03）：后端 `smyy.jupyter.enabled` 开着且配了网关地址，
  * 就用 Jupyter 内核（`JupyterRunner`）；否则回浏览器 Pyodide（`PythonRunner`）。
- * 判定来自 `/api/tjdc/sandbox/config`，前端不写死；两个 runner 的公开契约完全一致，
+ * 判定来自 `/api/smyy/sandbox/config`，前端不写死；两个 runner 的公开契约完全一致，
  * 下面的运行/控制台/停止逻辑都不用改。
  *
  * <p>IS_MOCK（纯前端演示模式，没有后端）强制 Pyodide。</p>

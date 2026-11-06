@@ -1,4 +1,4 @@
-﻿{
+{
   "inputs": [
     {
       "path": "C:\\Users\\ASUS\\Downloads\\论文初稿.md",
@@ -6,7 +6,7 @@
       "sha256": "b28674f6c9c05e8ff767194e5a366962f42971107b457943120bf1b4b4e5ea67"
     },
     {
-      "path": "E:\\调查演易\\更改\\SEM广告投放策略的诊断、分层与排期模型.docx",
+      "path": "E:\\数模演易\\更改\\SEM广告投放策略的诊断、分层与排期模型.docx",
       "bytes": 46734,
       "sha256": "6dfe3a92270541da33dc5e8c4b0fa6b44673e1ab3a809d8135b748daf5e8bd2d"
     }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "tjdc question state v1.2 - Phase 0 draft",
+  "title": "smyy question state v1.2 - Phase 0 draft",
   "description": "Metadata shape only. Authenticity, dispatch, mathematical correctness and immutable revision publication require server validation.",
   "type": "object",
   "required": ["schema_version", "case_id", "question_id", "revision", "workflow_status", "validity", "verification_status"],

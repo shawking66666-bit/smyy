@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-const ROOT = 'D:/Desktop/调查演易总文件/tjdc/tjdc/public/cases'
+const ROOT = 'D:/Desktop/数模演易总文件/smyy/smyy/public/cases'
 const BASE = process.env.CASE_SRC || 'http://192.168.1.245:8081'
 const REFS = process.argv.includes('--refs')
   ? process.argv[process.argv.indexOf('--refs') + 1]

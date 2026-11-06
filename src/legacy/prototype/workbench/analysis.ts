@@ -253,13 +253,13 @@ export function sealRunBubble(el,liveBox,H){
 export function stickEl(){
   var st=$('stream');
   if(!st) return null;
-  if(!st.__tjdcStickBound){
-    st.__tjdcStickBound=true;
+  if(!st.__smyyStickBound){
+    st.__smyyStickBound=true;
     st.addEventListener('scroll',function(){
       var top=st.scrollTop;
-      if(typeof st.__tjdcTop==='number' && top<st.__tjdcTop-4) st.__tjdcStick=false;
-      else if(st.scrollHeight-top-st.clientHeight<120) st.__tjdcStick=true;
-      st.__tjdcTop=top;
+      if(typeof st.__smyyTop==='number' && top<st.__smyyTop-4) st.__smyyStick=false;
+      else if(st.scrollHeight-top-st.clientHeight<120) st.__smyyStick=true;
+      st.__smyyTop=top;
     },{passive:true});
   }
   return st;
@@ -268,10 +268,10 @@ export function stickEl(){
 export function scrollBottomIfStick(){
   var st=stickEl();
   if(!st) return;
-  if(st.__tjdcStick===false) return;   /* 用户正在看前面的内容，别动他的视口 */
+  if(st.__smyyStick===false) return;   /* 用户正在看前面的内容，别动他的视口 */
   st.scrollTop=st.scrollHeight;
-  st.__tjdcStick=true;
-  st.__tjdcTop=st.scrollTop;
+  st.__smyyStick=true;
+  st.__smyyTop=st.scrollTop;
 }
 
 /**

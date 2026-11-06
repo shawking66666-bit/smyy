@@ -1,6 +1,6 @@
 {
   "source": "E:\\象数演易\\agent-platform-java\\agent-platform-java\\backend",
-  "destination": "E:\\调查演易\\tjdc\\agent-platform-java\\backend",
+  "destination": "E:\\数模演易\\smyy\\agent-platform-java\\backend",
   "scope": "Exclude target/, workspace/, logs/, .git/, .idea/, *.log, *.class, *.jar",
   "identical": [
     "config/checkstyle/ali-checkstyle.xml",
@@ -415,14 +415,14 @@
     "src/main/resources/db/migration/V63__skill_scope.sql"
   ],
   "destination_only": [
-    "src/main/java/com/tipdm/agentplatform/domain/TjdcOutsourcedCase.java",
-    "src/main/java/com/tipdm/agentplatform/repository/TjdcOutsourcedCaseRepository.java",
-    "src/main/java/com/tipdm/agentplatform/service/TjdcOutsourcedCaseService.java",
-    "src/main/java/com/tipdm/agentplatform/web/TjdcOutsourcedCaseController.java",
+    "src/main/java/com/tipdm/agentplatform/domain/SmyyOutsourcedCase.java",
+    "src/main/java/com/tipdm/agentplatform/repository/SmyyOutsourcedCaseRepository.java",
+    "src/main/java/com/tipdm/agentplatform/service/SmyyOutsourcedCaseService.java",
+    "src/main/java/com/tipdm/agentplatform/web/SmyyOutsourcedCaseController.java",
     "src/main/resources/db/migration/V54__skill_scope.sql",
-    "src/main/resources/db/migration/V63__tjdc_outsourced_cases.sql",
-    "src/main/resources/db/migration/V64__tjdc_case_animation_segments.sql",
-    "src/main/resources/db/migration/V65__tjdc_case_multi_files.sql",
+    "src/main/resources/db/migration/V63__smyy_outsourced_cases.sql",
+    "src/main/resources/db/migration/V64__smyy_case_animation_segments.sql",
+    "src/main/resources/db/migration/V65__smyy_case_multi_files.sql",
     "src/test/java/com/tipdm/agentplatform/service/AgentRuntimeServiceTest.java",
     "start_with_monitor.sh"
   ],

@@ -39,7 +39,7 @@ const PORT = 18719 // 避开本机动态端口区（1024–15001），也别撞 
 const BASE = process.argv[2] || 'http://localhost:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = process.env.TJDC_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
 
 const PROBLEM = '某物流公司要在三座城市之间安排运输路线，已知各城市间的距离和每辆车的载重上限，求总里程最小的调度方案。'
 

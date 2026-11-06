@@ -1,4 +1,4 @@
-# tjdc 配置清单
+# smyy 配置清单
 
 > 骨架期只列**内容清单**，不落代码文件。实现时照此创建即可。
 > 配置项以本项目实际运行环境为准。
@@ -15,7 +15,7 @@
 
 ### 0.1 数据库
 
-tjdc **自己有一整套 PostgreSQL**，参数如下（已由用户确认，`2026-09-28`）：
+smyy **自己有一整套 PostgreSQL**，参数如下（已由用户确认，`2026-09-28`）：
 
 | 项 | 值 |
 | --- | --- |
@@ -26,26 +26,26 @@ tjdc **自己有一整套 PostgreSQL**，参数如下（已由用户确认，`20
 | 用户名 | `agent_platform` |
 | 密码 | `agent_platform` |
 
-> **⚠️ 库名与 agent-platform 的库撞了，但这是 tjdc 自己的库。**
+> **⚠️ 库名与 agent-platform 的库撞了，但这是 smyy 自己的库。**
 > 「同名 ≠ 同库」。配置时**不要**因为看到库名一样就以为在连 agent-platform 的库。
 > 后端连接参数不进前端仓库。前端只知道「后端地址」，由 Vite 代理转发。
 
 ### 0.2 与 agent-platform 的关系（重要）
 
-调查演易的**智能体能力**由 `agent-platform-java` 提供，该后端自己也要连一个 PostgreSQL。**两边的连接参数可能长得一样，但是两条独立的线**：
+数模演易的**智能体能力**由 `agent-platform-java` 提供，该后端自己也要连一个 PostgreSQL。**两边的连接参数可能长得一样，但是两条独立的线**：
 
 | 线 | 谁在用 | 存什么 |
 | --- | --- | --- |
-| **tjdc 自己的 PG** | tjdc 业务后端 | 赛题库、会员订单、额度批次、邀请关系、用户建模任务成果 |
+| **smyy 自己的 PG** | smyy 业务后端 | 赛题库、会员订单、额度批次、邀请关系、用户建模任务成果 |
 | agent-platform 的 PG | 智能体运行后端 | 会话 transcript、产物、扩展字段、`users` 表 |
 
 **两条线之间唯一需要对齐的东西**：用户身份。
 
-tjdc 库里的用户主键，需要能与 agent-platform 产出的 JWT 里 `userId` 对得上。对不上就会出现「能登录、但产物接口 401、工作台产物面板恒空」这种最难受的中间态。
+smyy 库里的用户主键，需要能与 agent-platform 产出的 JWT 里 `userId` 对得上。对不上就会出现「能登录、但产物接口 401、工作台产物面板恒空」这种最难受的中间态。
 
 > 这一条是**当前最大的未决项**（见 §11 第 3 项）。在它落定之前，产物面板只能靠 mock 演示。
 
-**交接点**：智能体产出的 `problem_contract.json` 里的 `case_id` ↔ tjdc 赛题的 `problem_id`。
+**交接点**：智能体产出的 `problem_contract.json` 里的 `case_id` ↔ smyy 赛题的 `problem_id`。
 
 ### 0.3 后端地址
 
@@ -61,11 +61,11 @@ tjdc 库里的用户主键，需要能与 agent-platform 产出的 JWT 里 `user
 
 ```jsonc
 {
-  "name": "tjdc",
+  "name": "smyy",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "调查演易 · AI 驱动的数学建模协作工作台（Vue3 + TS + Element Plus）",
+  "description": "数模演易 · AI 驱动的数学建模协作工作台（Vue3 + TS + Element Plus）",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
@@ -97,7 +97,7 @@ tjdc 库里的用户主键，需要能与 agent-platform 产出的 JWT 里 `user
 
 | 项 | 值 | 说明 |
 | --- | --- | --- |
-| `name` | `tjdc` | 项目标识 |
+| `name` | `smyy` | 项目标识 |
 | `markdown-it` | 保留 | 论文正文、指导书渲染需要 |
 | `@agentscope-ai/agentscope` | 保留（devDep） | AG-UI 类型定义，仅 `import type`，运行时不含该库 |
 | 图表库 | **不引入** | 走 Canvas 2D + 原生 SVG；引图表库会与「零 CDN + 深度定制」冲突 |
@@ -145,7 +145,7 @@ export default defineConfig(({ mode }) => {
 
 | 项目 | 端口 |
 | --- | --- |
-| tjdc dev | **5181** |
+| smyy dev | **5181** |
 | agent-platform 后端 | 8080 |
 | agent-platform 前端 | 5174 |
 
@@ -185,7 +185,7 @@ export default defineConfig(({ mode }) => {
 }
 ```
 
-**`noUnusedLocals` / `noUnusedParameters` 显式关闭**：调查演易的动画幕代码会有大量暂存变量（节拍中间值、调试用中间量），开着会淹没真正的错误。
+**`noUnusedLocals` / `noUnusedParameters` 显式关闭**：数模演易的动画幕代码会有大量暂存变量（节拍中间值、调试用中间量），开着会淹没真正的错误。
 
 ## 4. `tsconfig.node.json`
 
@@ -227,7 +227,7 @@ VITE_BACKEND_TARGET=http://localhost:8080
 #   其 Agent ID = UUID.nameUUIDFromBytes(此名)，与后端
 #   workspace/agents/<此名>/ 目录一一对应。
 #   改名只改这里，无需手算 UUID、也不用改代码。
-VITE_TJDC_AGENT_NAME=调查演易
+VITE_SMYY_AGENT_NAME=数模演易
 
 # ── 沙箱（复用智能体会话运行底座） ─────────────────────────
 #   无独立沙箱接口：一次会话 = 一个沙箱。
@@ -316,8 +316,8 @@ Thumbs.db
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="调查演易 · AI 驱动的数学建模协作工作台，把历年真题变成你的练习场" />
-    <title>调查演易 · AI 驱动的数学建模协作工作台</title>
+    <meta name="description" content="数模演易 · AI 驱动的数学建模协作工作台，把历年真题变成你的练习场" />
+    <title>数模演易 · AI 驱动的数学建模协作工作台</title>
   </head>
   <body>
     <div id="app"></div>
@@ -366,9 +366,9 @@ app.mount('#app')
 
 | 配置项 | 值 | 说明 |
 | --- | --- | --- |
-| `name` | `tjdc` | 项目标识 |
+| `name` | `smyy` | 项目标识 |
 | dev / preview 端口 | **5181** | `strictPort: true`，避开 agent-platform 前端的 5174 |
-| `VITE_TJDC_AGENT_NAME` | **调查演易** | 对应后端 `workspace/agents/调查演易/`，UUID 由 `nameUuid.ts` 推导 |
+| `VITE_SMYY_AGENT_NAME` | **数模演易** | 对应后端 `workspace/agents/数模演易/`，UUID 由 `nameUuid.ts` 推导 |
 | 新增 env | `VITE_FEATURE_*`、`VITE_SANDBOX_*` | 功能按阶段开放，清单见 §5 |
 | 代理路径 | `/api` `/agui` `/public` | 后端一套，dev 与 preview 都必须配 |
 | `tsconfig.node.json` 的 `outDir` | `node_modules/.tmp` | 必需，否则 `vite.config.js` 抢占配置 |
@@ -396,7 +396,7 @@ app.mount('#app')
 **所以本项目的沙箱形态是**：
 
 ```
-tjdc 前端
+smyy 前端
    │  ① POST /agui/run/{agentId}   「请运行这段代码」→ 模型调 execute 工具
    │  ② GET  .../artifacts        看产物   ③ GET .../artifacts/content  看文件内容
    ▼
@@ -553,11 +553,11 @@ png jpg jpeg
 **规则**：agentId 写成**常量**，配套一个换算校验脚本：
 
 ```bash
-node scripts/check-agent-id.mjs            # 算法自检（不依赖任何生产 id）
-node scripts/check-agent-id.mjs 市场调查    # 换目录名时重新换算
+node scripts/check-agent-id.mjs            # 校验常量与目录名是否匹配
+node scripts/check-agent-id.mjs 数模演易    # 换目录名时重新换算
 ```
 
-当前 smart 配置：agent 目录名 = `市场调查`，其 id 由 `nameUUIDFromBytes` 推导，运行期以 `GET /api/agents` 后端真值为准（前端源码不写死 UUID）。
+当前值：`数模演易` → `bc68f09f-4705-3bf6-ab31-31c93410f59d`
 
 ### 10.6 代码落位
 
@@ -671,8 +671,8 @@ node scripts/check-agent-id.mjs 市场调查    # 换目录名时重新换算
 
 | # | 事项 | 影响 | 谁能给答案 |
 | --- | --- | --- | --- |
-| 1 | tjdc 自己那套 PG（`192.168.1.245:5432/agent_platform`）**表结构由谁定义**（后端 Flyway / 手写 DDL） | 决定 `src/api/*` 的响应结构 | 后端 |
-| 2 | tjdc 后端是**独立服务**还是与 agent-platform 同进程 | 决定 `VITE_BACKEND_TARGET` 是单地址还是双地址 | 后端 |
+| 1 | smyy 自己那套 PG（`192.168.1.245:5432/agent_platform`）**表结构由谁定义**（后端 Flyway / 手写 DDL） | 决定 `src/api/*` 的响应结构 | 后端 |
+| 2 | smyy 后端是**独立服务**还是与 agent-platform 同进程 | 决定 `VITE_BACKEND_TARGET` 是单地址还是双地址 | 后端 |
 | 3 | **用户身份如何与 agent-platform 产出的 JWT `userId` 对齐**（当前最大未决项） | 不对齐则能登录但产物接口 401 → 工作台产物面板恒空 | 后端（两端都要动） |
 | 4 | 支付渠道（微信 / 支付宝）与回调地址 | 决定 `api/member.ts` 的订单接口形态 | 业务 |
 | 5 | 是否需要单文件 HTML 交付形态 | 若要，需独立构建脚本，不进主构建链 | 用户 |
@@ -719,17 +719,19 @@ node scripts/check-agent-id.mjs 市场调查    # 换目录名时重新换算
 UUID id = UUID.nameUUIDFromBytes(dirName.getBytes(StandardCharsets.UTF_8));
 ```
 
-用后端真实返回的智能体验证，**全部命中**（`市场调查` 为 agent 目录名；其 id 由 `nameUUIDFromBytes(目录名)`
-推导，**源码里不写死任何具体 UUID**，运行期以 `GET /api/agents` 的后端真值为准）：
+用后端真实返回的 4 个智能体验证，**5/5 全部命中**（含自主推断的 `数模演易`）：
 
-| 目录名 | agentId 来源 |
+| 目录名 | agentId |
 |---|---|
-| `市场调查` | 由 `nameUUIDFromBytes('市场调查')` 推导，运行期以 `GET /api/agents` 后端真值覆盖 |
-| 其余智能体 | 同口径，目录名 → UUID 推导，不落前端代码 |
+| `数模演易` | `bc68f09f-4705-3bf6-ab31-31c93410f59d` |
+| `旅行规划师` | `30376c2e-c402-3feb-98f6-745460924435` |
+| `会议纪要助手` | `ee74ae13-e7d8-379a-94bc-ff9dbf5831f4` |
+| `数据分析助手` | `d01395cf-f5ba-33cb-aac7-8b789d362c8b` |
+| `教材开发小助手` | `631f97d0-c074-3069-8196-e850831bbee0` |
 
-校验命令：`node scripts/check-agent-id.mjs`（算法自检）/ `node scripts/check-agent-id.mjs 市场调查`（换算某目录名）。
+校验命令：`node scripts/check-agent-id.mjs`（自检）/ `node scripts/check-agent-id.mjs 数模演易`（换算）。
 
-另注意：`GET /api/agents` 返回的字段里有 `workspacePath: "agents/市场调查"`（**带 `agents/` 前缀**），
+另注意：`GET /api/agents` 返回的字段里有 `workspacePath: "agents/数模演易"`（**带 `agents/` 前缀**），
 而 `definition.path` 是 `"agents/数据分析助手"`。写路径拼接时别漏这段前缀。
 
 ### 12.4 AG-UI 流式协议（真实事件序列）
@@ -810,6 +812,6 @@ Exit code: 3          ← 尾部重复一次
 
 | 项 | 为什么还没拿到 | 怎么补 |
 |---|---|---|
-| 产物树 / 附件接口的真实路径与响应 | 这些接口前端没调过，且 `调查演易` 目录尚未创建，无真实会话可测 | 等 `workspace/agents/调查演易/` 落地后跑一次真实会话 |
+| 产物树 / 附件接口的真实路径与响应 | 这些接口前端没调过，且 `数模演易` 目录尚未创建，无真实会话可测 | 等 `workspace/agents/数模演易/` 落地后跑一次真实会话 |
 | `TOOL_CALL_RESULT` 里 stdout 与 stderr 如何区分 | 实测样本里成功/失败都只走 `content` 一个字段，没看到分开 | 跑一次「有 stderr 输出」的命令（如 `ls /nonexistent`）再看 |
 

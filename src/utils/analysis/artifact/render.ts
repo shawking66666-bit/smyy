@@ -423,7 +423,7 @@ export function wallHTML(s: WallState): string {
 
 /* ── 样式（自己注入，不动生成物那套 CSS） ─────────────────────────────────── */
 
-const STYLE_ID = 'tjdc-artifact-style'
+const STYLE_ID = 'smyy-artifact-style'
 
 export function ensureArtifactStyle(): void {
   if (typeof document === 'undefined') return
