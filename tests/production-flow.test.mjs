@@ -19,8 +19,13 @@ const mocks = {
     put: async (path, body) => { globalThis.__api.registered.push({path, body}) },
     get: async () => [], delete: async () => {}
   }`,
-  '@/api/artifact': `export async function fetchArtifactTree() { return globalThis.__api.tree }
-    export async function fetchArtifactContent(_a, _b, p) { return { content: globalThis.__api.content[p] ?? '' } }`,
+  '@/api/artifact': `export async function fetchArtifactTree(a, s) {
+      globalThis.__api.artifactReads.push({ agentId: a, sessionId: s }); return globalThis.__api.tree
+    }
+    export async function fetchArtifactContent(a, s, p) {
+      globalThis.__api.artifactReads.push({ agentId: a, sessionId: s, path: p })
+      return { content: globalThis.__api.content[p] ?? '' }
+    }`,
   '@/config': `export const AGENT_ID = 'test-agent'`,
   '@/api/analysisRun': `export function flattenArtifacts(nodes) {
     return nodes.flatMap(n => n.type === 'dir' ? flattenArtifacts(n.children ?? []) : [n])
@@ -46,7 +51,7 @@ const agui = await load('src/api/agui.ts')
 const wait = await load('src/api/waitForArtifact.ts')
 const node = (p, updatedAt) => ({ path: p, name: path.basename(p), type: 'file', updatedAt })
 const setup = (tree, content, events = [{ type: 'RUN_FINISHED', outcome: { type: 'success' } }]) => {
-  globalThis.__api = { tree, content, events, body: null, registered: [] }
+  globalThis.__api = { tree, content, events, body: null, registered: [], artifactReads: [] }
 }
 
 test('AG-UI v2 消息使用文本块，并识别流内终态失败', () => {
@@ -76,6 +81,24 @@ test('S2 RUN_ERROR 即失败，不能继续用历史动画', async () => {
     { threadId: 'thread', runId: 'r2', timeoutMs: 300 })
   assert.equal(result.status, 'BLOCKED')
   assert.equal(result.failureNote, '当前会话忙')
+})
+
+test('共享工作区从父会话真实产物树接回，不拼子会话路径或把单幕QA改为完整交付', async () => {
+  const globalPath = 'artifacts/clinic/animation/global/01_全景示例.html'
+  const questionPath = 'artifacts/clinic/animation/question/02_小问示例.html'
+  const qaPath = 'artifacts/clinic/qa/qa_animation.json'
+  const qa = { protocol: 'explanation-v1', delivery_scope: 'scene-demo', summary: { pass: 32, fail: 0, not_tested: 4 } }
+  setup([globalPath, questionPath, qaPath].map(p => node(p, Date.now())), {
+    [globalPath]: '<h1>全景</h1>', [questionPath]: '<h1>参数影响</h1>', [qaPath]: JSON.stringify(qa),
+  })
+  const result = await animation.collectAnimations('main-shared')
+  assert.deepEqual(result.anims.map(a => a.path), [globalPath, questionPath])
+  assert.deepEqual(result.anims.map(a => a.html), ['<h1>全景</h1>', '<h1>参数影响</h1>'])
+  assert.deepEqual(result.qaReport, qa)
+  assert.ok(globalThis.__api.artifactReads.every(r => r.sessionId === 'main-shared'))
+  assert.deepEqual(globalThis.__api.artifactReads.filter(r => r.path).map(r => r.path), [globalPath, questionPath, qaPath])
+  assert.equal(globalThis.__api.body, null)
+  assert.deepEqual(globalThis.__api.registered, [])
 })
 
 test('S3 按问读取本轮代码，不串其它问题', async () => {

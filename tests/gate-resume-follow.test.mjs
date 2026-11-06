@@ -29,7 +29,7 @@ globalThis.fetch = async (input, options) => {
     if (env.events) return new Response(env.events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
     return new Response('data: ' + JSON.stringify({ type: 'RUN_ERROR', message: 'Thread has unresolved interrupts; RunAgentInput.resume must address all of them' }) + '\n\n')
   }
-  if (url.pathname.endsWith('/interrupts')) return Response.json(env.interrupts ?? [])
+  if (url.pathname.endsWith('/live-interrupts')) return Response.json((env.interrupts ?? []).map(item => typeof item === 'string' ? item : item.interruptId))
   if (url.pathname.endsWith('/form-interrupts')) return Response.json(env.forms ?? [])
   /* 提交受理后按 toolCallId 精确删除登记（DELETE …/form-interrupts/{toolCallId}） */
   if (url.pathname.includes('/form-interrupts/')) return new Response(null, { status: 204 })

@@ -256,6 +256,7 @@ export function createAchievementLibrary() {
       if (controller?.signal.aborted) return false
       sessions.value = sessions.value.map(session =>
         session.sessionId === sessionId ? { ...session, share } : session)
+      error.value = ''
       return true
     } catch (cause) {
       if (!controller?.signal.aborted) {

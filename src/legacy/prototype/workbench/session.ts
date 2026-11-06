@@ -125,8 +125,6 @@ export function workSessionResume(t){
   runtime.analysisPaperNames=Array.isArray(t.paperNames)?t.paperNames:[];
   var wt=$('w-title');
   if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
-  var tag=$('w-tag');
-  if(tag) tag.textContent=t.fromDetail?'2026 真题复现':'新题目';
   var host=workHostShow(t.id);
   if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
   if(host) host.querySelectorAll('.msg.ai').forEach(function(message){

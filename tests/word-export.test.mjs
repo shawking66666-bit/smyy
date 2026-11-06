@@ -119,11 +119,21 @@ test('行内与块级直立上标兼容 Temml 间距类，真实偏移仍报错'
 })
 
 test('分段函数保留覆盖完整矩阵的单侧大括号', async () => {
-  const xml = await xmlOf(await M.markdownToDocx(String.raw`$$\begin{cases}a,&x>0\\b,&x\leq0\end{cases}$$`))
-  assert.match(xml, /<m:begChr m:val="\{"/)
-  assert.match(xml, /<m:endChr m:val=""/)
-  assert.match(xml, /<m:grow m:val="1"/)
-  assert.match(xml, /<m:m>/)
+  for (const suffix of ['', '+z']) {
+    const xml = await xmlOf(await M.markdownToDocx(String.raw`$$\begin{cases}a,&x>0\\b,&x\leq0\end{cases}` + suffix + '$$'))
+    assert.match(xml, /<m:begChr m:val="\{"/)
+    assert.match(xml, /<m:endChr m:val=""/)
+    assert.match(xml, /<m:grow m:val="1"/)
+    const { DOMParser } = require('@xmldom/xmldom')
+    const doc = new DOMParser().parseFromString(xml, 'application/xml')
+    const delimiter = doc.getElementsByTagName('m:d')[0]
+    assert.equal(delimiter.getElementsByTagName('m:m').length, 1)
+    assert.equal(delimiter.getElementsByTagName('m:mr').length, 2)
+    if (suffix) {
+      assert.doesNotMatch(delimiter.textContent, /z/)
+      assert.match(doc.documentElement.textContent, /z/)
+    }
+  }
 })
 
 test('图片按真字节内嵌并去重，重复绘图 ID 唯一，图片描述正确转义', async () => {

@@ -49,3 +49,61 @@
 ## 当前保留材料
 
 保留错误证据、配置、原始QA、教学输入、实际HTML及精简工具记录。重复下载HTML已核对与generated/内副本SHA-256一致，delivery-report.json指向保留副本；子报告为subagent-report.json，工具记录为tool-call-summary.json。截图、暂存整理记录和临时事件快照已按用户要求清理，不影响本节记载的验收结论。
+
+## 2026-11-06 接续：不修改智能体后端
+
+用户本轮明确限制“不能修改智能体后端”。本轮只修改对应 tests 和本任务记录，不修改后端、智能体定义、Skill 实现、前端或运行态，也未部署、暂存、提交或推送。
+
+只读核对进一步区分两个问题：
+
+- 当前 `subagents/分析动画智能体.md` 明确配置 `workspace.mode: shared`；`WorkspaceGenerator.java` 的说明将其定义为子智能体与父共享工作区。`SubagentReportService.reportsFor` 则将 `resolveSessionDir(agentId, sub.sessionId())` 传入逐文件核验。结合已有子报告15条 `exists=false` 和父会话文件可读的证据，共享输出目录与子会话核验基准不一致是具体定位线索。尚未在运行态修改配置验证，不能宣布根因已修复。
+- `PlatformAguiRuntimeContextResolver.resolve` 从请求路径/头读取 agentId，并把它和会话信息写入服务端 RuntimeContext；`SubmitResultTool` / `ReportProgressTool` 从该上下文读取标识。已有错误不能通过模板的 spec、字幕或浏览器正文补齐。本地源码证明的是这条读取链，不证明远端构建版本一致，也没有确定标识在哪一层丢失。
+
+本轮补上可在现有边界内完成的库级回归：
+
+| 检查 | 实际验证 | 结果 |
+|---|---|---|
+| 只改配置重新生成 | 资源分配样例初值2改3、首拍字幕修改，分别生成v1/v2并独立QA；对比来源、输入清单、模板版本和运行时资产哈希；原spec及v1 HTML不变 | 通过 |
+| 修改后真实计算与复位 | Node直接调用实际createPlayer；v2初始读数6，探索后读数8，复位回初值3/读数6；v1仍为2/4 | 通过；不复制业务公式进测试 |
+| 拒绝整数优化能力 | 实际render_explanation CLI收到未注册compute_id，非零退出，返回UNSUPPORTED_CAPABILITY及字段路径；未创建输出，原配置、选模与pending状态不变 | 通过 |
+
+执行命令与结果：
+
+- 系统 `python` 不在 PATH，首次测试命令未执行；随后使用现有 `C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe -m unittest discover -s tests -p '*_test.py'`：34/34通过。
+- `node --test tests/explanation-runtime.test.mjs`：5/5通过。
+- `npm test`：退出1，12项失败仍集中于achievement-library、gate-resume-follow、word-export，与前次记录的失败位置相同；未扩大范围修复。
+- 不涉及Vue或构建资源，未执行构建；本轮未执行浏览器/教学理解测试和新的真实智能体调用。
+
+M2依旧REPLAN_REQUIRED。库级测试证明现有配置修改与能力拒绝可用，不能代替动画子智能体的真实配置修改、能力反馈和成功交接。当前禁止修改后端的边界下，保留阻断证据，不通过伪造回执、把总控兜底当子交付或跳过P3来推进P4。
+
+## 后续前端回归修复
+
+用户随后授权继续测试修复并寻找前端适配。本轮已消除前述12项全量失败：修复Word分段函数伸缩大括号、保存成功后的旧错误残留，并按最新合入契约修正成果页和闸门测试；全量Node测试394/394、前端TypeScript/Vite构建通过。共享工作区产物经父会话真实路径接回的回归通过；服务端缺上下文和子报告归属核验仍未修复，M2状态不变。具体问题表、命令、构建临时目录及未测边界见[前端回归修复记录](../../tasks/20261106-frontend-regression-repair.md)。本轮未修改智能体后端或运行态。
+
+## 显示修复与新一轮远端诊断
+
+用户随后要求先修复实际五档HTML，再处理P3/M2并重跑远端。teaching_motion.css增加`.formula .math-display math{color:inherit}`，基础模板保持原样；由真实_render_htmls读取原件DATA重建整档，严格结构检查通过，没有手改生成页。原件未修改，修正版位于outputs/animation-visibility-fixed，regeneration.json记录原件与输出SHA-256，source-deck.json保存实际内嵌配置供复现。
+
+浏览器scripts/verify/animation-visibility-browser.mjs检查1440/768/390宽度，15次页面加载、33幕、60次公式颜色/几何检查通过，页签/滑杆、五档本地链接与页面横向溢出检查通过；无JS异常。已打开formula-desktop.png核对。Python unittest34/34、Node394/394通过。本修复解决公式不可见，不声称旧版已具备完整连续机制讲解。
+
+远端新检查：登录鉴权可用，file-definition200、初始无草稿；run.sh仍CRLF。先用未发布file-draft把动画子智能体workspace改isolated，在新会话main-e2ee1edf-3cfd-40b4-9c18-e89d0f6d410e运行真实小型交接探针。总控只派发一次；其report_progress本轮返回OK，说明不能再笼统将先前缺上下文错误视为当前全部工具的固定状态。
+
+isolated候选失败：子智能体无法加载注册Skill，文件工具与execute基准不一致，submit_result不在其工具面；文件虽写出，子报告仍exists=false。未修改维护源为isolated，已丢弃该候选草稿（204），保留实际探针转录和结果。不复制游离文件到父目录、不扫描或改写任何其他会话。
+
+第二候选保持原shared，只在未发布草稿的动画子工具清单补入submit_result/report_progress，再用新隔离会话做同一小型探针。未发布、未reload、未修改后端代码；该探针不算M2通过。证据位于.artifacts/verify/explanation-p3-retest/。
+
+第二候选实测已结束：主会话main-e2bce79c-1db5-4d3d-8503-720c534f0726，动画子会话sub-7a5d1fc0-09a5-4d0f-88f4-5fcab250e2b7。工具清单补入后，子智能体实际调用submit_result，已消除“子工具未暴露”这一配置问题；维护源subagents/分析动画智能体.md据此补入两个工具，保留shared，不改其余子智能体。
+
+结构化交接回执仍为FAIL，原因已由真实转录交叉核对：
+
+- write_file相对路径实际落在本轮主会话campaign下的子会话桶，51字节，SHA-256为d8fd7b168ea90b61dab4544a530c03015b30c72d7def3bd4c162a5a9019a3099。
+- execute的cwd仍是主会话桶；它与文件工具的当前子会话桶不一致。子智能体读取已知同组目录验证了原文件，没有补写到另一基准。
+- submit_result将同一相对路径解析为`campaigns/<subSessionId>/<subSessionId>/artifacts/p3_context_probe/probe.json`，与实际`campaigns/<mainSessionId>/<subSessionId>/artifacts/...`不同，返回文件不存在。
+- 父、子会话产物树接口均返回200+空数组，子报告exists=false。该状态下前端没有可合法接回的真实接口路径，不能通过猜宿主路径或复制文件来绕过。
+- load_skill_through_path未识别裸Skill名称，子任务改用read_file读取现有Skill全文；注册名问题另列，但不是本次提交路径FAIL的替代解释。
+
+本轮不是“未执行远端测试”：已执行两个隔离真实探针，验证并否定isolated候选，验证工具清单修复，然后定位到服务器文件、执行、交接三套路径基准不一致。尚未重新执行完整两模板生成、配置修改与能力不足验收，因交接前置仍失败，M2保持REPLAN_REQUIRED。
+
+两个测试会话保留作证据，两次未发布草稿均已丢弃，最终file-definition.hasDraft=false；没有file-publish、reload、服务重启或数据库操作。远端run.sh与CSS未同步，仍不宣称线上动画已修复。修正版zip已放outputs/animation-visibility-fixed/可视化演示-显示修正版.zip。
+
+后端后续范围建议：先核对远端构建版本，检查SessionOwnerService.resolveCampaignRoot的子父归属与agentId键、SessionWorkspaceManager.resolveSessionDir、SandboxHostPathResolver和execute运行上下文是否使用同一当前会话。不可通过放宽产物域校验来修复。最小验收为同一子会话write→execute读→submit_result实测PASS→父级产物接口同哈希可读，然后才重跑完整P3。用户当前禁止修改智能体后端，本轮未在这些源码上做任何编辑；需要用户解除该维护边界才能实施后端修复。

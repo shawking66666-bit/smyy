@@ -2,6 +2,7 @@
    2026-11-03: palette and type scale restored to the prototype (teal/gold),
    motion enhancements kept; explain-story restyled as an optional supplement. */
 :root{--bg:#f3fafa;--card:#ffffff;--line:#d9e9e9;--line2:#eaf4f4;--ink:#0b2e36;--ink2:#3d6570;--muted:#57727c;--teal:#12a594;--teal-d:#0b6e68;--blue:#146c87;--cyan:#1e9fc4;--gold:#e0a04a;--gold-d:#8a6313;--warn:#b8543a;--warn-bg:#fbf0ec;--r:12px}
+.formula .math-display math{color:inherit}
 .scene{transition:opacity .45s ease,transform .5s cubic-bezier(.22,.8,.3,1)}
 .scene .wrap{max-width:1180px}.scene h1{font-size:26px;letter-spacing:-.01em;line-height:1.4}
 .scene .kicker{letter-spacing:.14em}.scene .lead{max-width:960px}.topbar{height:56px;gap:14px;padding:0 18px}

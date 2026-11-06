@@ -34,6 +34,29 @@ test('exploration pauses narration and resume/back preserve explored parameters'
   assert.equal(player.snapshot().playing, false)
 })
 
+test('a configuration revision changes the initial readout and caption through the same runtime', () => {
+  const original = fixture()
+  const revised = structuredClone(original)
+  revised.scenes[0].content.variable.initial = 3
+  revised.scenes[0].steps[0].caption = '容量 {{input}} 对应教学服务量 {{output}}'
+  const first = createPlayer(original)
+  const second = createPlayer(revised)
+  assert.equal(first.view().model.x, 2)
+  assert.equal(first.view().model.y, 4)
+  assert.equal(second.view().model.x, 3)
+  assert.equal(second.view().model.y, 6)
+  assert.equal(second.view().caption, '容量 3.0 对应教学服务量 6.00')
+  second.explore(4)
+  assert.equal(second.view().model.y, 8)
+  second.reset()
+  assert.equal(second.view().model.x, 3)
+  assert.equal(second.view().model.y, 6)
+  assert.equal(first.view().model.x, 2)
+  assert.deepEqual(revised.source_map, original.source_map)
+  assert.equal(revised.context.selected_model_id, original.context.selected_model_id)
+  assert.equal(revised.result_status, 'pending')
+})
+
 test('explicit step action replays a declared baseline, while plain steps do not change time', () => {
   const spec = fixture()
   spec.scenes[0].steps[1].action = { type: 'set-parameter', parameter_id: 'x', value: 3 }

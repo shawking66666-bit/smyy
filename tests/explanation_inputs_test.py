@@ -105,6 +105,53 @@ class ExplanationInputsTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             _validate_schema(state, load_json(ROOT / "schemas/state.schema.json"), "$")
 
+    def test_configuration_revision_preserves_original_sources_and_renderer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            original = ROOT / "examples/allocation-question.json"
+            original_bytes = original.read_bytes()
+            revised = load_json(original)
+            revised["scenes"][0]["content"]["variable"]["initial"] = 3
+            revised["scenes"][0]["steps"][0]["caption"] = "容量 {{input}} 对应教学服务量 {{output}}"
+            revised_path = folder / "revision.json"
+            revised_path.write_text(json.dumps(revised, ensure_ascii=False), encoding="utf-8")
+            inputs = ROOT / "examples/allocation-inputs.json"
+            first = generate(original, inputs, folder / "v1/animation")
+            first_page = Path(first["html_files"][0]).read_bytes()
+            second = generate(revised_path, inputs, folder / "v2/animation")
+            before = load_json(first["manifest"])
+            after = load_json(second["manifest"])
+            for field in ("resolved_templates", "source_documents", "source_map", "inputs_sha256", "renderer_assets_sha256"):
+                self.assertEqual(before[field], after[field], field)
+            self.assertNotEqual(before["spec_sha256"], after["spec_sha256"])
+            self.assertEqual(original.read_bytes(), original_bytes)
+            self.assertEqual(Path(first["html_files"][0]).read_bytes(), first_page)
+            self.assertNotEqual(Path(second["html_files"][0]).read_bytes(), first_page)
+            embedded = load_json(folder / "v2/animation/_explanation_spec.json")
+            self.assertEqual(embedded, revised)
+            self.assertEqual(embedded["result_status"], "pending")
+            self.assertFalse([item for item in check_explanation(folder / "v2/animation") if item["status"] == "FAIL"])
+
+    def test_cli_rejects_integer_optimization_without_writing_or_changing_selection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            spec = load_json(ROOT / "examples/allocation-question.json")
+            selected_model = spec["context"]["selected_model_id"]
+            spec["scenes"][0]["content"]["compute_id"] = "integer-scheduling-optimization"
+            spec_path = folder / "unsupported.json"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            original_bytes = spec_path.read_bytes()
+            output = folder / "animation"
+            result = subprocess.run([sys.executable, str(SCRIPTS / "render_explanation.py"), "--spec", str(spec_path), "--inputs", str(ROOT / "examples/allocation-inputs.json"), "--out-dir", str(output)], capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(result.returncode, 0)
+            error = json.loads(result.stdout)["errors"][0]
+            self.assertEqual(error["code"], "UNSUPPORTED_CAPABILITY")
+            self.assertEqual(error["field_path"], "$.scenes[0].content.compute_id")
+            self.assertFalse(output.exists())
+            self.assertEqual(spec_path.read_bytes(), original_bytes)
+            self.assertEqual(load_json(spec_path)["context"]["selected_model_id"], selected_model)
+            self.assertEqual(load_json(spec_path)["result_status"], "pending")
+
     def test_legacy_entry_dispatches_success_without_reading_the_missing_problem(self):
         with tempfile.TemporaryDirectory() as folder:
             cmd = [sys.executable, str(SCRIPTS / "render_animation.py"), "--scene-map", str(ROOT / "examples/forecast-question.json"), "--inputs", str(ROOT / "examples/forecast-inputs.json"), "--problem", str(Path(folder) / "missing.pdf"), "--out-dir", str(Path(folder) / "animation")]

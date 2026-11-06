@@ -117,7 +117,6 @@ export function startWork(title,fromDetail){
   workSessionBegin(!!fromDetail);   /* ~接入改动：登记一条工作台任务（任务仓） */
   railGateReset();   /* ~接入改动（2026-10-12）：开新题时右栏不能留着上一条任务的闸门 */
   $('w-title').textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
-  $('w-tag').textContent=fromDetail?'2026 真题复现':'新题目';
   workHost().innerHTML='';
   closeDrawer(true);
   resetFlow();

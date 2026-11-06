@@ -134,7 +134,6 @@
     <button class="icon-btn" onclick="go('home')" title="返回首页">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
     </button>
-    <span class="wtb" id="w-tag">新题目</span>
     <WorkTaskSwitcher :tasks="workTasks" :current-id="workCurrentId" :busy-task="busyTask"
       :drop-ask="dropAsk" :task-meta="taskMeta" :task-live="taskLive"
       @select="openWorkTask" @delete="askDropTask" @cancel-delete="dropAsk = ''">

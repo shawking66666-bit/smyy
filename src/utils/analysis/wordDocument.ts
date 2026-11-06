@@ -83,7 +83,10 @@ function sizedDelimiters(omml: string): string {
     }
     for (const opening of stack) {
       const matrix = opening.node.nextSibling
-      if (opening.char === '{' && matrix?.nodeName === 'm:m' && !matrix.nextSibling) wrap(opening.node, null, '')
+      const closing = matrix?.nextSibling ?? null
+      // The converter emits an empty run for the invisible right delimiter of cases.
+      if (opening.char === '{' && matrix?.nodeName === 'm:m' &&
+          (!closing || (closing.nodeName === 'm:r' && closing.textContent === ''))) wrap(opening.node, closing, '')
     }
   }
   visit(doc.documentElement!)
