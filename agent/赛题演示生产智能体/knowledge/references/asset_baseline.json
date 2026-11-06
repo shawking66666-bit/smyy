@@ -1,0 +1,27 @@
+{
+  "generated_at": "2026-11-02",
+  "purpose": "四类模板 SHA-256 基线，供 §9.1『模板未被改写』判据比对。",
+  "algorithm": "sha256",
+  "assets": {
+    "animation-shell.html": {
+      "sha256": "f1d1ae206995c882a4ef1f0c8d844e8a945fcd813961654fc4a93280f44339fe",
+      "bytes": 25067
+    },
+    "code-skeleton.py": {
+      "sha256": "f2cf9d3965bd38217d3d764d032b4b96c8bb67cc3846a331e3b787a9e36cfba4",
+      "bytes": 5798
+    },
+    "guide-shell.html": {
+      "sha256": "c634b9531829de22bfd8642245af817af586cb14f3c023fbf4e711638f7b69a6",
+      "bytes": 4710
+    },
+    "result-shell.html": {
+      "sha256": "3b394a21538f81bad58525fea21e89a14bc8c85e5b545141016acc9040950cd9",
+      "bytes": 3089
+    },
+    "replay-shell.html": {
+      "sha256": "3ea8271a815b6f98002d1c00a24c44fe01e0279b2430867bd1b4dd04408b99e9",
+      "bytes": 16947
+    }
+  }
+}

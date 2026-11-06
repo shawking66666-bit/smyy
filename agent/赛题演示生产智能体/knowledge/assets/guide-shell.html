@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>实训指导书</title>
+<style>
+/* §3.2 CSS 变量与关键样式（照抄） */
+:root{
+  --ink:#0B2E36; --sub:#4A6572; --line:#E2EAEE; --bg:#F4F8FA;
+  --brand:#1E6FA8; --brand2:#12A594; --note:#FFF8E6; --note-b:#F0C36D;
+}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Sego UI","PingFang SC","Microsoft YaHei",sans-serif;
+  line-height:1.75;font-size:15px}
+.wrap{max-width:880px;margin:0 auto;padding:32px 22px 72px}
+header.top{background:linear-gradient(120deg,#0B2E36,#1E6FA8);color:#fff;
+  border-radius:16px;padding:30px 30px 26px;box-shadow:0 10px 30px rgba(11,46,54,.18)}
+header.top h1{margin:0 0 8px;font-size:26px;letter-spacing:.5px}
+header.top .sub{opacity:.9;font-size:13.5px}
+header.top .tags{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+header.top .tags span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);
+  padding:4px 11px;border-radius:999px;font-size:12px}
+nav.toc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin:20px 0 26px}
+nav.toc h2{margin:0 0 10px;font-size:14px;color:var(--sub);font-weight:600;letter-spacing:1px}
+nav.toc ol{margin:0;padding-left:20px}
+nav.toc a{color:var(--brand);text-decoration:none}
+section.ch{background:#fff;border:1px solid var(--line);border-radius:14px;
+  padding:24px 26px;margin-bottom:20px;box-shadow:0 2px 10px rgba(11,46,54,.04)}
+h3{font-size:19px;margin:0 0 12px;color:var(--ink);border-left:4px solid var(--brand2);padding-left:12px}
+.formula{background:#F0F7FA;border:1px dashed #9CC7D8;border-radius:10px;
+  padding:12px 16px;margin:12px 0;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:14px;color:#0B4A5C;text-align:center;overflow-x:auto}
+.note{background:var(--note);border-left:4px solid var(--note-b);border-radius:8px;
+  padding:12px 16px;margin:14px 0;font-size:13.5px;color:#6B5320}
+.mono{font-family:"SFMono-Regular",Consolas,monospace;background:#EEF4F7;
+  border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:13px;color:#0B5E70}
+footer{text-align:center;color:var(--sub);font-size:12.5px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- ===== 封面 ===== -->
+  <header class="top">
+    <h1>赛题名 · 实训指导书</h1>
+    <div class="sub">2026 全国大学生数学建模竞赛 · X 题 · 一句话定位</div>
+    <div class="tags"><span>要点1</span><span>要点2</span><span>要点3</span></div>
+  </header>
+
+  <!-- ===== 目录（锚点 #c1…#c6） ===== -->
+  <nav class="toc"><h2>目录</h2><ol>
+    <li><a href="#c1">题目重述与信息结构</a></li>
+    <li><a href="#c2">数据预处理与探索性分析</a></li>
+    <li><a href="#c3">核心指标与建模骨架</a></li>
+    <li><a href="#c4">从问题一到问题四的升级路径</a></li>
+    <li><a href="#c5">结果与灵敏度分析</a></li>
+    <li><a href="#c6">模型评价与论文写作要点</a></li>
+  </ol></nav>
+
+  <!-- ===== 6 章固定骨架（§3.4） ===== -->
+  <section class="ch" id="c1"><h3>一、题目重述与信息结构</h3>
+    <!-- 题面任务拆解 + 附件表 ↔ 各问对应矩阵 + 数据规模硬事实 -->
+    <p>……</p>
+    <div class="note">关键判断……</div>
+  </section>
+
+  <section class="ch" id="c2"><h3>二、数据预处理与探索性分析</h3>
+    <!-- 字段对齐 / 缺测与异常 / 规律分层；至少列出要产出的几张图 -->
+    <p>……</p>
+    <div class="note">红线提示：分类阈值只能用历史数据标定，数据穿越直接判无效。</div>
+  </section>
+
+  <section class="ch" id="c3"><h3>三、核心指标与建模骨架</h3>
+    <!-- 关键指标公式 + 为什么用这个口径 -->
+    <div class="formula">指标公式</div>
+    <p>……</p>
+  </section>
+
+  <section class="ch" id="c4"><h3>四、从问题一到问题四的升级路径</h3>
+    <!-- 逐问讲建模思路升级，每问一小节 -->
+    <h4>问题一</h4><p>……</p>
+    <h4>问题二</h4><p>……</p>
+    <h4>问题三</h4><p>……</p>
+    <h4>问题四</h4><p>……</p>
+  </section>
+
+  <section class="ch" id="c5"><h3>五、结果与灵敏度分析</h3>
+    <!-- 参数扰动、阈值稳健性结论，数字与 code/ 同源 -->
+    <p>……</p>
+    <div class="note">灵敏度结论……</div>
+  </section>
+
+  <section class="ch" id="c6"><h3>六、模型评价与论文写作要点</h3>
+    <!-- 优点 / 局限与改进 / 论文结构建议 -->
+    <p>……</p>
+  </section>
+
+  <footer>2026 CUMCM X 题 · 赛题名 · 实训指导书</footer>
+</div>
+</body>
+</html>

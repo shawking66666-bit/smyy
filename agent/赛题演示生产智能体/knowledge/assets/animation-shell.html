@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>赛题分析动画</title>
+<style>
+/* ======================================================================
+   §0.2 animation 色板（与 p5 参考实现 01_全局问题分析.html 完全一致）
+   本 <style> 即完整组件库：文字层 / 卡片 / 徽标 / 药丸 / KPI / 表格 / 图区 /
+   滑块 / 矩阵 / 提示条 / 公式块 / 控制条全部内联，生成页禁止另起炉灶换样式，
+   只允许追加以 ix- 前缀命名的页面私有构件。
+   ====================================================================== */
+:root{
+  --bg:#f3fafa; --card:#ffffff; --line:#d9e9e9; --line2:#eaf4f4;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --teal:#12a594; --teal-d:#0b6e68; --blue:#146c87; --cyan:#1e9fc4;
+  --gold:#e0a04a; --gold-d:#8a6313; --warn:#b8543a; --warn-bg:#fbf0ec;
+  --sh:0 1px 2px rgba(11,46,54,.05),0 8px 24px rgba(11,46,54,.06);
+  --r:12px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:15px/1.72 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+b,strong{font-weight:600;color:var(--ink)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:fixed;left:0;right:0;top:0;height:56px;z-index:40;
+  display:flex;align-items:center;gap:14px;padding:0 18px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.brand{font-size:12.5px;letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+.brand i{font-style:normal;color:var(--teal);font-weight:600}
+.scene-title{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--teal-d);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;gap:8px}
+.tbtn{
+  font:inherit;font-size:12.5px;padding:5px 11px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s;
+}
+.tbtn:hover{border-color:var(--teal);color:var(--teal-d)}
+.tbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
+
+/* ---------- 舞台与幕 ---------- */
+#stage{position:fixed;left:0;right:0;top:56px;bottom:76px;overflow:hidden}
+.scene{
+  position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:22px 26px 28px;
+  opacity:0;visibility:hidden;transform:translateY(22px) scale(.994);
+  transition:opacity .45s ease,transform .5s cubic-bezier(.22,.8,.3,1),visibility .45s;
+}
+.scene::-webkit-scrollbar{width:9px}
+.scene::-webkit-scrollbar-thumb{background:#cfe4e4;border-radius:9px}
+.scene.active{opacity:1;visibility:visible;transform:none}
+.wrap{max-width:1180px;margin:0 auto}
+.wrap>*{margin-bottom:16px}
+.wrap>*:last-child{margin-bottom:0}
+
+/* 逐拍露出：.stg 初始隐藏，goTo() 逐拍加 .in；body.reduce 时全部直接落位 */
+.stg{opacity:0;transform:translateY(14px);
+  transition:opacity .5s ease,transform .5s cubic-bezier(.22,.8,.3,1)}
+.scene.active .stg.in{opacity:1;transform:none}
+
+/* ---------- 文字层（每幕标配：kicker → h1+small → lead） ---------- */
+.kicker{font-size:12px;letter-spacing:.14em;color:var(--teal);font-weight:600;text-transform:uppercase}
+h1{font-size:26px;line-height:1.4;margin:6px 0 8px;font-weight:600;letter-spacing:-.01em}
+h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:6px;letter-spacing:0}
+h2{font-size:22px;line-height:1.4;margin:6px 0 8px;font-weight:600;color:var(--ink)}
+h2 small{font-size:14px;font-weight:400;color:var(--muted);margin-left:6px}
+.lead{font-size:15px;color:var(--ink2);line-height:1.85;max-width:960px}
+.quote{
+  font-size:14px;line-height:1.9;color:var(--ink);background:var(--line2);
+  border-left:3px solid var(--teal);border-radius:0 8px 8px 0;padding:12px 14px;margin:10px 0;
+}
+.small{font-size:12.5px;color:var(--muted);line-height:1.75}
+.hl{color:var(--warn);font-weight:600}
+.hl-t{color:var(--teal-d);font-weight:600}
+
+/* ---------- 卡片（card h3 带说明位 em） ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--sh)}
+.card h3{margin:0 0 10px;font-size:15px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:8px}
+.card h3 em{font-style:normal;font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:.04em}
+.card p{margin:0 0 8px;font-size:14px;color:var(--ink2);line-height:1.8}
+.card p:last-child{margin-bottom:0}
+/* 兼容别名：panel=card，grid=grid2（历史生成页沿用，新页优先用 card/grid2） */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px 20px}
+.grid{display:grid;gap:18px}
+
+/* ---------- 栅格 ---------- */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.flexrow{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.flexrow>.grow{flex:1;min-width:320px}
+@media(max-width:960px){
+  .grid2,.grid3,.grid4{grid-template-columns:1fr}
+  .scene{padding:16px 14px 24px}
+}
+
+/* ---------- 徽标 ---------- */
+.badge{display:inline-block;font-size:11px;line-height:1.6;padding:1px 7px;border-radius:5px;
+  background:var(--line2);color:var(--blue);border:1px solid #d5e8ea;margin-right:6px;white-space:nowrap}
+.badge.p{background:#fdf4e8;color:var(--gold-d);border-color:#f0dcbb}
+.badge.q{background:#eef7f6;color:var(--teal-d);border-color:#cfe7e5}
+.badge.w{background:var(--warn-bg);color:var(--warn);border-color:#f0d5cd}
+.badge.n{background:#f6f8f9;color:var(--muted);border-color:#e3eaec}
+
+/* ---------- 药丸（切换按钮组） ---------- */
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.pill{
+  font:inherit;font-size:12.5px;padding:5px 13px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.16s;
+}
+.pill:hover{border-color:var(--teal);color:var(--teal-d)}
+.pill.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
+.pill b{font-weight:600}
+.pill:disabled{cursor:default}
+
+/* ---------- KPI 指标卡 ---------- */
+.kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
+.kpi .v{font-size:19px;font-weight:600;color:var(--teal-d);line-height:1.3}
+.kpi .v u{text-decoration:none;font-size:12px;font-weight:500;color:var(--muted);margin-left:3px}
+.kpi.g .v{color:var(--gold-d)}
+.kpi.b .v{color:var(--blue)}
+.kpi.w .v{color:var(--warn)}
+
+/* ---------- 表格 ---------- */
+table.tb{width:100%;border-collapse:collapse;font-size:13px}
+table.tb th,table.tb td{border-bottom:1px solid var(--line2);padding:7px 9px;text-align:left}
+table.tb th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fafdfd;letter-spacing:.03em}
+table.tb td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.tb td:first-child{white-space:nowrap}
+table.tb tr.on td{background:#eef8f6}
+table.tb tr:hover td{background:#f6fbfb}
+table.tb tr.dim td{opacity:.36}
+table.tb tr.clk{cursor:pointer}
+
+/* ---------- 图区 ---------- */
+.canvasbox{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px 8px;box-shadow:var(--sh)}
+.canvasbox canvas{display:block;width:100%}
+.canvasbox svg{display:block;width:100%;height:auto}
+.cvtop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.cvtop .ct{font-size:13px;font-weight:600;color:var(--teal-d)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.legend i.ln{height:3px;width:16px;border-radius:2px;vertical-align:3px}
+.legend .lgi{cursor:pointer;user-select:none}
+.legend .lgi.off{opacity:.32;text-decoration:line-through}
+
+/* ---------- 滑块（engine 的 mkSlider 用 input.sl/.slab/.readout） ---------- */
+.slider{margin:10px 0}
+.sl{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:3px;
+  background:var(--line2);outline:none;margin:0;padding:0;display:block;cursor:pointer}
+.sl::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;
+  border-radius:50%;background:var(--teal);border:2px solid #fff;
+  box-shadow:0 1px 4px rgba(0,0,0,.20);cursor:pointer}
+.sl::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--teal);
+  border:2px solid #fff;cursor:pointer}
+.slab{font-size:13px;color:var(--ink2);margin-bottom:2px}
+.readout{font-size:22px;font-weight:700;color:var(--teal-d);margin-top:4px}
+.readout small{font-size:13px;color:var(--muted);font-weight:400}
+.slticks{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
+.slval{font-variant-numeric:tabular-nums}
+
+/* ---------- 控制条（滑块/药丸+标签+读数的组合容器） ---------- */
+.ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 2px;
+  background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:9px 13px}
+.ctl .lb{font-size:12.5px;color:var(--ink2);font-weight:600;flex:none}
+.ctl .pills{margin:0}
+.ctl input[type=range]{flex:1;min-width:140px;accent-color:var(--teal-d);cursor:pointer}
+.ctl .val{font-variant-numeric:tabular-nums;font-weight:700;color:var(--teal-d);
+  min-width:52px;text-align:right;font-size:13.5px}
+.ctl .hint{font-size:11.5px;color:var(--muted);flex:none}
+
+/* ---------- 矩阵（可点选单元网格） ---------- */
+.mx{display:grid;gap:6px}
+.mx .mh{font-size:11.5px;color:var(--muted);text-align:center;padding:2px 0}
+.mx .mr{font-size:12.5px;color:var(--ink2);display:flex;align-items:center;padding-right:6px;justify-content:flex-end}
+.mx .mc{
+  border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;transition:.16s;
+  padding:7px 6px;font-size:12px;text-align:center;color:var(--muted);line-height:1.45;
+}
+.mx .mc:hover{border-color:var(--teal)}
+.mx .mc.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff;font-weight:600}
+.mx .mc.dim{opacity:.55}
+
+/* ---------- 提示条 ---------- */
+.note{
+  font-size:12.5px;color:var(--muted);background:#fafdfd;border:1px dashed var(--line);
+  border-radius:9px;padding:9px 12px;line-height:1.75;
+}
+.note.w{background:var(--warn-bg);border-color:#eed8d1;color:#8d4229}
+.hint{font-size:12px;color:var(--teal-d);background:#eef8f6;border-radius:8px;padding:7px 11px;display:inline-block}
+
+/* ---------- 公式块 ---------- */
+.formula{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;background:#0b2e36;
+  color:#cdeee9;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.75;overflow:auto;white-space:pre}
+.formula .c{color:#7fd8c9}
+
+/* ---------- 底栏 ---------- */
+.navbar{
+  position:fixed;left:0;right:0;bottom:0;height:76px;z-index:40;
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);
+}
+.navbar button.nb{
+  font:inherit;font-size:19px;line-height:1;width:40px;height:40px;border-radius:50%;cursor:pointer;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.18s;
+}
+.navbar button.nb:hover{border-color:var(--teal);color:var(--teal-d);background:#f4fbfa}
+#dots{display:flex;gap:7px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:#cfe4e4;border:0;padding:0;cursor:pointer;transition:.2s}
+.dot:hover{background:var(--cyan)}
+.dot.on{background:var(--teal-d);width:24px;border-radius:5px}
+.pageind{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+.pageind b{color:var(--teal-d);font-size:14px}
+#prog{position:fixed;left:0;right:0;top:56px;height:2px;background:linear-gradient(90deg,var(--teal),var(--cyan));
+  width:0;z-index:41;transition:width .45s ease}
+.kbd{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;background:#fff}
+
+/* ---------- 悬浮提示 ---------- */
+#tip{position:fixed;z-index:80;pointer-events:none;background:rgba(9,38,45,.96);color:#eaf7f5;
+  border-radius:9px;padding:9px 12px;font-size:12px;line-height:1.6;
+  box-shadow:0 8px 26px rgba(0,0,0,.24);opacity:0;transition:opacity .12s;max-width:300px}
+#tip.on{opacity:1}
+#tip b{color:#7fd8c9}
+#tip .tt{display:block;font-weight:700;color:#fff;margin-bottom:3px;font-size:12.5px}
+#tip .row{display:flex;justify-content:space-between;gap:14px}
+.hit{cursor:pointer}
+svg text{font-family:inherit}
+
+/* 动效总开关（类名驱动，不用媒体查询） */
+body.reduce .stg{opacity:1 !important;transform:none !important;transition:none}
+body.reduce .scene{transition:none}
+body.reduce .pulse,body.reduce .flowdot,body.reduce .blink{animation:none !important}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.pulse{animation:pulse 2.2s ease-in-out infinite}
+@keyframes flow{0%{stroke-dashoffset:0}100%{stroke-dashoffset:-26}}
+.flowdot{animation:flow 1.5s linear infinite}
+
+/* ---------- SVG 入场动画 ---------- */
+.grow{transform-box:fill-box;transform-origin:50% 100%;
+  animation:growY .60s cubic-bezier(.2,.7,.3,1) both}
+@keyframes growY{from{transform:scaleY(.02)}to{transform:scaleY(1)}}
+.growx{transform-box:fill-box;transform-origin:0 50%;
+  animation:growX .60s cubic-bezier(.2,.7,.3,1) both}
+@keyframes growX{from{transform:scaleX(.02)}to{transform:scaleX(1)}}
+.draw{animation:drawIn .85s ease-out both}
+@keyframes drawIn{from{stroke-dashoffset:var(--len,1200)}to{stroke-dashoffset:0}}
+.fadein{animation:fadeIn .5s ease-out both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+body.reduce .grow,body.reduce .growx,body.reduce .draw,body.reduce .fadein{animation:none !important}
+body.reduce .draw{stroke-dashoffset:0 !important}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">数模演易 · <i>赛题分析动画</i></div>
+  <div class="scene-title" id="scTitle">加载中</div>
+  <div class="tools">
+    <button class="tbtn" id="btnFx">动效 开</button>
+    <button class="tbtn" id="btnReplay">重播</button>
+  </div>
+</header>
+<div id="prog"></div>
+<main id="stage">
+  <!-- ===== 插入点：SCENES ===== -->
+  <!--
+  每幕最小构成（丰富度硬要求，详见 spec.md §1.2.1）：
+  <section class="scene" id="s1" data-title="一 · ……">
+    <div class="wrap">
+      <div class="stg"><div class="kicker">眉题（模块英文或章节号）</div>
+        <h1>主标题<small>副题：一句话点出本幕张力</small></h1>
+        <p class="lead">导语：2–4 句，交代背景与本幕要回答的问题。</p></div>
+      <div class="grid4 stg">…kpi 指标卡…</div>
+      <div class="grid2 stg">
+        <div class="card"><h3>卡片标题<em>操作说明</em></h3>…pills / 表格 / 图…</div>
+        <div class="canvasbox"><div class="cvtop"><div class="ct">图题</div></div>…legend…</div>
+      </div>
+      <div class="quote stg">题面引文（quote 块）</div>
+      <div class="note stg">结论锚定：本幕的定量结论与下一幕的衔接。</div>
+    </div>
+  </section>
+  -->
+  <!-- ===== /插入点 SCENES ===== -->
+</main>
+<div class="navbar">
+  <button class="nb" id="btnPrev" title="上一幕">‹</button>
+  <div id="dots"></div>
+  <button class="nb" id="btnNext" title="下一幕">›</button>
+  <div class="pageind"><b id="pgNow">1</b> / <span id="pgAll">1</span></div>
+</div>
+<div id="tip"></div>
+
+<script>
+"use strict";
+/* ==== §1.4 核心引擎（照抄，禁止改写签名与行为） ==== */
+const NS="http://www.w3.org/2000/svg";
+function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+function txt(x,y,s,a){const t=el("text",Object.assign({x,y},a||{}));t.textContent=s;return t;}
+/* 渲染期查表：交互态数值一律经此取，禁止在场景文案或回调里写死。
+   DATA 由 data.json 注入（data.json 先于 animation 生成，见 verify §9.1 硬门禁），键即 data.json 的键；
+   上屏的每个数字都必须能在 DATA / data.json 找到来源键，否则 verify 判「游离数字」。 */
+function lookup(key, fallback){
+  if (typeof DATA!=='undefined' && DATA && Object.prototype.hasOwnProperty.call(DATA, key)) return DATA[key];
+  return (fallback===undefined?null:fallback);
+}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function fmtInt(v){return Number(v).toLocaleString("en-US");}
+function pct(v,d){return v==null?"—":(v*100).toFixed(d==null?1:d)+"%";}
+function clear(id){const e=document.getElementById(id);if(e)e.innerHTML="";}
+
+/* 悬浮提示：热点 hover 时定位显示 */
+const tipEl=document.getElementById('tip');
+function tipShow(html,x,y){
+  if(!tipEl) return;
+  tipEl.innerHTML=html; tipEl.classList.add('on');
+  const w=tipEl.offsetWidth||220, h=tipEl.offsetHeight||80;
+  let px=x+14, py=y+14;
+  if(px+w>window.innerWidth-8) px=x-w-14;
+  if(py+h>window.innerHeight-8) py=y-h-14;
+  tipEl.style.left=Math.max(8,px)+'px';
+  tipEl.style.top=Math.max(8,py)+'px';
+}
+function tipHide(){ if(tipEl) tipEl.classList.remove('on'); }
+function bindTip(node,build){
+  if(!node) return;
+  node.setAttribute('class',(node.getAttribute('class')||'')+' hit');
+  node.addEventListener('mouseenter',e=>tipShow(build(),e.clientX,e.clientY));
+  node.addEventListener('mousemove',e=>tipShow(build(),e.clientX,e.clientY));
+  node.addEventListener('mouseleave',()=>tipHide());
+}
+
+/* 数值滚动：从 0 缓动到目标。动效关闭或不支持 rAF 时直接落位 */
+function countUp(node,target,opt){
+  if(!node) return;
+  opt=opt||{}; const dur=opt.dur||760, dec=opt.dec==null?0:opt.dec;
+  const fmt=opt.fmt||function(v){return Number(v).toLocaleString("en-US",
+    {minimumFractionDigits:dec,maximumFractionDigits:dec});};
+  const reduce=document.body.classList.contains("reduce");
+  if(reduce||typeof requestAnimationFrame!=="function"){ node.textContent=fmt(target); return; }
+  let t0=null;
+  function step(ts){ if(t0===null)t0=ts; const p=Math.min(1,(ts-t0)/dur);
+    node.textContent=fmt(target*(1-Math.pow(1-p,3)));
+    if(p<1) requestAnimationFrame(step); else node.textContent=fmt(target); }
+  node.textContent=fmt(0); requestAnimationFrame(step);
+}
+
+/* 连续滑块：档位由 DATA 预先算定，onChange 只做查表与重绘 */
+function mkSlider(boxId,opt,onChange){
+  const box=document.getElementById(boxId); if(!box) return null;
+  const inp=document.createElement('input');
+  inp.setAttribute('type','range');                       // 坑3：必须用 setAttribute 写 type
+  inp.setAttribute('min',opt.min);
+  inp.setAttribute('max',opt.max);
+  inp.setAttribute('step',opt.step);
+  inp.setAttribute('value',opt.value);                    // 坑3：setAttribute 同步初值
+  inp.className='sl';
+  const lab=document.createElement('div'); lab.className='slab';
+  const read=document.createElement('div'); read.className='readout';
+  if(opt.label) lab.textContent = typeof opt.label==='function'?opt.label(opt.value):opt.label;
+  function refresh(v){
+    if(opt.readout) read.textContent=opt.readout(v);
+    if(typeof opt.label==='function') lab.textContent=opt.label(v);
+    onChange(v);                                         // 只查表重绘，不现算结论
+  }
+  inp.addEventListener('input',()=>{ refresh(parseFloat(inp.value)); });
+  box.appendChild(lab); box.appendChild(inp); box.appendChild(read);
+  refresh(opt.value);
+  return inp;
+}
+
+/* 药丸切换（分类/视角切换按钮组） */
+function mkPills(boxId,labels,onPick){
+  const box=document.getElementById(boxId); if(!box) return [];
+  const btns=[];
+  labels.forEach((lab,i)=>{
+    const b=document.createElement('button');
+    b.setAttribute('type','button');
+    b.className='pill'+(i===0?' on':'');
+    b.textContent=lab;
+    b.addEventListener('click',()=>{
+      btns.forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+      onPick(i,lab);
+    });
+    box.appendChild(b); btns.push(b);
+  });
+  if(btns.length) onPick(0,labels[0]);                   // 首屏立即渲染，避免空白
+  return btns;
+}
+
+/* 入场动画：给节点挂动画类；动效关闭时直接返回原节点 */
+function anim(node,kind){ if(!node) return node;
+  if(document.body.classList.contains("reduce")) return node;
+  node.setAttribute("class",(node.getAttribute("class")||"")+" "+kind); return node; }
+function animDraw(path,len){ if(document.body.classList.contains("reduce")) return path;
+  path.style.setProperty("--len",len||1200); path.setAttribute("stroke-dasharray",len||1200);
+  return anim(path,"draw"); }
+
+/* 切幕与动效总开关（照此命名） */
+var SCENES=[].slice.call(document.querySelectorAll('#stage .scene'));
+var N=SCENES.length, cur=0, auto=false;
+/* 逐拍露出：切幕后按 DOM 顺序给当前幕的 .stg 逐拍加 .in（reduce 时 CSS 直接落位） */
+function playBeats(i){
+  var act=SCENES[i]; if(!act) return;
+  var beats=act.querySelectorAll('.stg');
+  [].slice.call(beats).forEach(function(n,k){
+    n.classList.remove('in');
+    setTimeout(function(){ n.classList.add('in'); }, 90*k+60);
+  });
+}
+function goTo(i){
+  i=Math.max(0,Math.min(N-1,i));
+  SCENES.forEach((s,k)=>{ s.classList.toggle('active',k===i); });
+  const t=SCENES[i].getAttribute('data-title')||'';
+  var st=document.getElementById('scTitle'); if(st) st.textContent=t;
+  var dots=document.getElementById('dots');
+  if(dots){ [].slice.call(dots.children).forEach((d,k)=>d.classList.toggle('on',k===i)); }
+  var pg=document.getElementById('pgNow'); if(pg) pg.textContent=(i+1);
+  var prog=document.getElementById('prog'); if(prog) prog.style.width=((i+1)/N*100)+'%';
+  cur=i;
+  if(!document.body.classList.contains('reduce')) playBeats(i);
+  else { [].slice.call(SCENES[i].querySelectorAll('.stg')).forEach(function(n){ n.classList.add('in'); }); }
+}
+function setReduce(v){
+  document.body.classList.toggle('reduce',v);
+  var b=document.getElementById('btnFx'); if(b) b.textContent=v?'动效 关':'动效 开';
+}
+function boot(){
+  var dots=document.getElementById('dots');
+  if(dots){ for(var i=0;i<N;i++){ var d=document.createElement('button');
+    d.setAttribute('type','button'); d.className='dot'+(i===0?' on':'');
+    (function(idx){ d.addEventListener('click',()=>goTo(idx)); })(i); dots.appendChild(d); } }
+  var pgAll=document.getElementById('pgAll'); if(pgAll) pgAll.textContent=N;
+  var bPrev=document.getElementById('btnPrev'), bNext=document.getElementById('btnNext'),
+      bRe=document.getElementById('btnReplay'), bFx=document.getElementById('btnFx');
+  if(bPrev) bPrev.addEventListener('click',()=>goTo(cur-1));
+  if(bNext) bNext.addEventListener('click',()=>goTo(cur+1));
+  if(bRe) bRe.addEventListener('click',()=>goTo(cur));
+  if(bFx) bFx.addEventListener('click',()=>setReduce(!document.body.classList.contains('reduce')));
+  window.addEventListener('keydown',e=>{
+    var tag=(e.target&&e.target.tagName||'').toLowerCase();
+    if(tag==='input'||tag==='textarea') return;          // 键盘守卫：焦点在控件内只改值不翻幕
+    if(e.key==='ArrowRight'||e.key==='PageDown'){ goTo(cur+1); }
+    else if(e.key==='ArrowLeft'||e.key==='PageUp'){ goTo(cur-1); }
+    else if(e.key==='Home'){ goTo(0); }
+    else if(e.key==='End'){ goTo(N-1); }
+  });
+  var stage=document.getElementById('stage');
+  if(stage){ stage.addEventListener('wheel',e=>{
+    /* 滚轮边缘翻幕：以当前幕（自身可滚动）的滚动位置为准，防止内容未滚完就翻幕 */
+    var sc=SCENES[cur]; if(!sc) return;
+    var atBottom=sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2;
+    var atTop=sc.scrollTop<=2;
+    if(e.deltaY>0 && cur<N-1 && atBottom){ goTo(cur+1); }
+    else if(e.deltaY<0 && cur>0 && atTop){ goTo(cur-1); }
+  },{passive:true}); }
+  setReduce(false); goTo(0);
+}
+
+/* ===== 插入点：DATA ===== */
+/*
+const DATA = {
+  // 所有展示数字集中于此，页面逻辑只查表与绘制，不现算业务结论。
+  // DATA 必须来自 data.json（data.json 先于 animation 生成）；键即 data.json 的键，
+  // 交互态数值一律用 lookup(key) 取，禁止在场景文案 / 回调里写死字面量。
+  sweepDefault: 0.5,
+  sweep: [ /* 多档结果表，由 code/ 或离线预先算好 *\/ ],
+  // 口径对照项须显式给 same:true/false
+};
+*/
+/* ===== /插入点 DATA ===== */
+
+/* 每幕的交互初始化在此绑定；goTo 已按 .scene 显隐，交互组件随场景显隐 */
+/* 切幕重置：goTo 不重跑 init，故交互初始值应来自 DATA 默认档位，不串幕 */
+
+if(document.readyState!=='loading') boot(); else document.addEventListener('DOMContentLoaded',boot);
+</script>
+</body>
+</html>
