@@ -89,7 +89,7 @@ export async function syncAgentId(): Promise<void> {
  *
  * 曾经有个 `ANIM_AGENT_ID` 指向独立的「数模动画生成助手」，与解答助手并行跑动画。
  * 现役 java 后端里那个 agent **不存在**（10-10 按「合并进解答助手」口径移出），
- * 于是动画链路必然 404：`Agent not found: bfd1e86e-1cff-3219-b78b-be072dab8845`。
+ * 于是动画链路必然 404：`Agent not found: bfd1e86e-…`。
  *
  * 现在的口径：**S1（分析）/ S2（动画）/ S3（代码）都是同一个 `AGENT_ID`、
  * 同一条会话**（会话键→threadId 见 `stores/analysis` 的 `threadIdOf`），
