@@ -1,0 +1,50 @@
+{
+  "agentId": "14ef7e16-06c8-34ff-8845-c19866cb2689",
+  "sessionId": "main-5ffc9bbd-ead7-49a9-a484-3e8695d0fe85",
+  "runId": "1b1414b7-ef2e-4893-88ff-c29c1082781c",
+  "caseId": "20261106_clinic_p3_bb0a4d",
+  "startedAt": "2026-11-06T01:19:58.921Z",
+  "attachments": [
+    {
+      "name": "analysis_current.md",
+      "fileId": "b1df98ca-eaf2-4ada-b699-00c3f3577b09-analysis_current.md",
+      "ref": "@uploads/b1df98ca-eaf2-4ada-b699-00c3f3577b09-analysis_current.md",
+      "fileName": "analysis_current.md",
+      "size": 833,
+      "uploadedAt": "2026-11-06T01:20:01.348499719Z"
+    },
+    {
+      "name": "problem_contract.json",
+      "fileId": "ef694c9d-ff29-42d1-bb01-922d9dadd3b5-problem_contract.json",
+      "ref": "@uploads/ef694c9d-ff29-42d1-bb01-922d9dadd3b5-problem_contract.json",
+      "fileName": "problem_contract.json",
+      "size": 231,
+      "uploadedAt": "2026-11-06T01:20:01.372089033Z"
+    },
+    {
+      "name": "solution_map.json",
+      "fileId": "26e77358-5a91-452a-8740-9d0da35de061-solution_map.json",
+      "ref": "@uploads/26e77358-5a91-452a-8740-9d0da35de061-solution_map.json",
+      "fileName": "solution_map.json",
+      "size": 164,
+      "uploadedAt": "2026-11-06T01:20:01.445963285Z"
+    },
+    {
+      "name": "facts.json",
+      "fileId": "f9384e11-7d88-49dc-a1e9-344174ff38aa-facts.json",
+      "ref": "@uploads/f9384e11-7d88-49dc-a1e9-344174ff38aa-facts.json",
+      "fileName": "facts.json",
+      "size": 109,
+      "uploadedAt": "2026-11-06T01:20:01.471688759Z"
+    },
+    {
+      "name": "analysis_result.json",
+      "fileId": "a383169b-a08f-4272-a4a1-0c3678c8fbef-analysis_result.json",
+      "ref": "@uploads/a383169b-a08f-4272-a4a1-0c3678c8fbef-analysis_result.json",
+      "fileName": "analysis_result.json",
+      "size": 99,
+      "uploadedAt": "2026-11-06T01:20:01.577494280Z"
+    }
+  ],
+  "status": "started"
+}

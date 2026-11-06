@@ -1,0 +1,141 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "scope": "global",
+  "title": "门诊容量教学：对象与关系",
+  "data_status": "synthetic",
+  "result_status": "pending",
+  "source_map": {
+    "analysis": {
+      "document_ref": "analysis_current.md",
+      "version": "1.0",
+      "locator": "对象与关系",
+      "format": "markdown-heading"
+    }
+  },
+  "context": {
+    "objective": "解释医护能力与候诊需求怎样进入教学服务量评估",
+    "objects": [
+      "医护能力",
+      "候诊需求",
+      "教学服务量"
+    ],
+    "question_map": [
+      {
+        "question_id": "q01",
+        "task": "理解容量x对教学服务量y的影响",
+        "depends_on": []
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "panorama",
+      "template_id": "global-panorama",
+      "template_version": "1.0.0",
+      "mode": "explain",
+      "content": {
+        "objects": [
+          {
+            "id": "object-0",
+            "label": "医护能力",
+            "description": "教学分析中的机制对象，提供容量一侧的输入",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "object-1",
+            "label": "候诊需求",
+            "description": "教学分析中的输入条件对象，与容量并列进入评估",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "object-2",
+            "label": "教学服务量",
+            "description": "教学合成数据下的输出对象，仅用于机制说明",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "from": "object-0",
+            "to": "object-2",
+            "label": "机制联系",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "from": "object-1",
+            "to": "object-2",
+            "label": "输入条件",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "objects",
+          "intent": "explain",
+          "caption": "第 {{step}} 拍 先认识两个输入对象",
+          "explanation": "医护能力与候诊需求分别进入教学服务量评估 两条关系是机制联系与输入条件",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-0",
+            "object-1"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-0"
+          },
+          "state_bindings": {
+            "step": "state.step_number"
+          }
+        },
+        {
+          "id": "input-condition",
+          "intent": "explain",
+          "caption": "再看作为输入条件的候诊需求",
+          "explanation": "候诊需求与容量并列进入评估 不表示已经求解最优排班",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-1",
+            "object-2"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-1"
+          }
+        },
+        {
+          "id": "output",
+          "intent": "conclude",
+          "caption": "最后落到需要解释的输出对象",
+          "explanation": "教学合成机制 所有输入均为 synthetic 正式结果 pending",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-2"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-2"
+          }
+        }
+      ]
+    }
+  ]
+}

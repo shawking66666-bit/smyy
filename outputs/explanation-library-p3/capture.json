@@ -1,0 +1,270 @@
+{
+  "files": [
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_draft_notes.md",
+      "savedAs": "generated/b4d4d5b152-explanation_draft_notes.md",
+      "sha256": "46190e9127d54d7b88d07fb224fa48b67051ed525ba334bc22ec5069b6508de7"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_inputs.json",
+      "savedAs": "generated/c632b8d9af-explanation_global_inputs.json",
+      "sha256": "2331e6f92e9047aaf5b137d81a617e7babfa4078f1bdcfb9d33f21936d96289a"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_spec.json",
+      "savedAs": "generated/20a1643993-explanation_global_spec.json",
+      "sha256": "4d34c250e0e761f94ff2a4b252e1b866c67c402882775ec138b18194a05960ed"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_inputs.json",
+      "savedAs": "generated/d85f0bdf7b-explanation_question_inputs.json",
+      "sha256": "2331e6f92e9047aaf5b137d81a617e7babfa4078f1bdcfb9d33f21936d96289a"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_spec.json",
+      "savedAs": "generated/f088044510-explanation_question_spec.json",
+      "sha256": "f989541ccf41060f7c24cd7c25cf611ce504225eb3d3b14f9ba416d37a662a19"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/01_全景示例.html",
+      "savedAs": "generated/a0beec6636-01_全景示例.html",
+      "sha256": "721e77d9d479a11655e8516f007e1a8a3a3592c46d5f36dbab81f4ad90f5b46c"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/_explanation_spec.json",
+      "savedAs": "generated/601eec8efd-_explanation_spec.json",
+      "sha256": "1b38f5b64c3902e2ccc0bd35e1404952cde575c06938b504dda0170c290a8674"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/_generation_manifest.json",
+      "savedAs": "generated/de7c462f5d-_generation_manifest.json",
+      "sha256": "e2a061a68d4442520e302109c31638818c26a77783db80ac16acf7313f8a477d"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/quality_report.json",
+      "savedAs": "generated/03f4e8a648-quality_report.json",
+      "sha256": "bcce7babba9bd180353da4e48b27b020fbca7cd496a97ba946761a3cfddf7e68"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/02_小问示例.html",
+      "savedAs": "generated/e7bc25e4f5-02_小问示例.html",
+      "sha256": "9036e1e4a604b0c5624db2a5517d6e6b6a1328c8501361c4c55db13f1558d1d3"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/_explanation_spec.json",
+      "savedAs": "generated/ea73f88daf-_explanation_spec.json",
+      "sha256": "84d565c11a7b9525af3d92567df0e97686b685e436111716b034ff48e0c34efd"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/_generation_manifest.json",
+      "savedAs": "generated/079ee56ee2-_generation_manifest.json",
+      "sha256": "2cb0f617af243b488c36360bace5e62905b564d37ebc631ea1170645a0514945"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/quality_report.json",
+      "savedAs": "generated/a9eb4404d2-quality_report.json",
+      "sha256": "6cf787e693cd683112a56324169ea0773b204e9c3ba75c2a8b4bf70bbb4b7f29"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_animation.json",
+      "savedAs": "generated/058c86b2f1-qa_animation.json",
+      "sha256": "8a489f07ecd8c9a416a602b85489bd61ac0dc423d0657d91aae86f28b9d65f49"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_global.json",
+      "savedAs": "generated/9f84c29431-qa_global.json",
+      "sha256": "61c728e979cd7e1a9ff50338f00d966eff2abecd9bc0ebf0f817a6bf9cbfb77a"
+    },
+    {
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_question.json",
+      "savedAs": "generated/125bdb7c5c-qa_question.json",
+      "sha256": "5005db4c6e43ffb245b931d40fee04927a4d18e75389960b414a0455791faaa2"
+    }
+  ],
+  "collection": {
+    "anims": [
+      {
+        "title": "全景示例",
+        "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/01_全景示例.html",
+        "htmlBytes": 23218
+      },
+      {
+        "title": "小问示例",
+        "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/02_小问示例.html",
+        "htmlBytes": 23898
+      }
+    ],
+    "qaReport": {
+      "case_id": "20261106_clinic_p3_bb0a4d",
+      "stage": "S2",
+      "protocol": "explanation-v1",
+      "schema_version": "1.0.0",
+      "delivery_scope": "scene-demo",
+      "scope_note": "两个单幕样例（全景 + 参数影响），不是完整 S2 交付；未做 S1 题目分析、未发用户闸门、未产 PDF。",
+      "reviewed_at": "2026-11-06T01:29:00Z",
+      "components": {
+        "global": {
+          "out_dir": "artifacts/20261106_clinic_p3_bb0a4d/animation/global",
+          "template_id": "global-panorama",
+          "template_version": "1.0.0",
+          "render_available": true,
+          "mode": "explain",
+          "html": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/01_全景示例.html",
+            "sha256": "721e77d9d479a11655e8516f007e1a8a3a3592c46d5f36dbab81f4ad90f5b46c"
+          },
+          "spec_copy": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/_explanation_spec.json",
+            "sha256": "1b38f5b64c3902e2ccc0bd35e1404952cde575c06938b504dda0170c290a8674"
+          },
+          "quality_report": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/quality_report.json",
+            "sha256": "bcce7babba9bd180353da4e48b27b020fbca7cd496a97ba946761a3cfddf7e68"
+          },
+          "manifest": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/_generation_manifest.json",
+            "sha256": "e2a061a68d4442520e302109c31638818c26a77783db80ac16acf7313f8a477d"
+          },
+          "source_spec": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_spec.json",
+            "sha256": "4d34c250e0e761f94ff2a4b252e1b866c67c402882775ec138b18194a05960ed"
+          },
+          "inputs_manifest": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_inputs.json",
+            "sha256": "2331e6f92e9047aaf5b137d81a617e7babfa4078f1bdcfb9d33f21936d96289a"
+          },
+          "qa": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_global.json",
+            "sha256": "61c728e979cd7e1a9ff50338f00d966eff2abecd9bc0ebf0f817a6bf9cbfb77a"
+          },
+          "summary": {
+            "pass": 13,
+            "fail": 0,
+            "not_tested": 2
+          },
+          "scenes": 1,
+          "steps": 3,
+          "source_count": 1,
+          "result_status": "pending",
+          "data_status": "synthetic",
+          "warnings": [
+            "Single-scene library demonstration, not a complete S2 delivery",
+            "Visual interaction and real-agent handoff require separate acceptance"
+          ]
+        },
+        "question": {
+          "out_dir": "artifacts/20261106_clinic_p3_bb0a4d/animation/question",
+          "question_id": "q01",
+          "template_id": "question-parameter-effect",
+          "template_version": "1.0.0",
+          "render_available": true,
+          "mode": "compute",
+          "compute_id": "linear-v1",
+          "selected_model_id": "teaching-clinic-affine",
+          "selection_ref": "selection -> solution_map.json /routes/q01/selected_model_id",
+          "html": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/02_小问示例.html",
+            "sha256": "9036e1e4a604b0c5624db2a5517d6e6b6a1328c8501361c4c55db13f1558d1d3"
+          },
+          "spec_copy": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/_explanation_spec.json",
+            "sha256": "84d565c11a7b9525af3d92567df0e97686b685e436111716b034ff48e0c34efd"
+          },
+          "quality_report": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/quality_report.json",
+            "sha256": "6cf787e693cd683112a56324169ea0773b204e9c3ba75c2a8b4bf70bbb4b7f29"
+          },
+          "manifest": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/_generation_manifest.json",
+            "sha256": "2cb0f617af243b488c36360bace5e62905b564d37ebc631ea1170645a0514945"
+          },
+          "source_spec": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_spec.json",
+            "sha256": "f989541ccf41060f7c24cd7c25cf611ce504225eb3d3b14f9ba416d37a662a19"
+          },
+          "inputs_manifest": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_inputs.json",
+            "sha256": "2331e6f92e9047aaf5b137d81a617e7babfa4078f1bdcfb9d33f21936d96289a"
+          },
+          "qa": {
+            "path": "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_question.json",
+            "sha256": "5005db4c6e43ffb245b931d40fee04927a4d18e75389960b414a0455791faaa2"
+          },
+          "summary": {
+            "pass": 19,
+            "fail": 0,
+            "not_tested": 2
+          },
+          "scenes": 1,
+          "steps": 4,
+          "source_count": 5,
+          "result_status": "pending",
+          "data_status": "synthetic",
+          "warnings": [
+            "Single-scene library demonstration, not a complete S2 delivery",
+            "Visual interaction and real-agent handoff require separate acceptance"
+          ]
+        }
+      },
+      "totals": {
+        "components": 2,
+        "pass": 32,
+        "fail": 0,
+        "not_tested": 4
+      },
+      "not_tested": [
+        {
+          "item_id": "EX10-视觉交互",
+          "severity": "P1",
+          "applies_to": [
+            "global",
+            "question"
+          ],
+          "detail": "浏览器尺寸、键盘翻幕、低动效模式与拖动/点选交互均需实际浏览器验证；本轮未打开页面，保持 NOT_TESTED。"
+        },
+        {
+          "item_id": "EX11-智能体交接",
+          "severity": "P1",
+          "applies_to": [
+            "global",
+            "question"
+          ],
+          "detail": "真实智能体生成、前端收集、预览/下载与回执尚未验证；静态 QA 不覆盖此项，保持 NOT_TESTED。"
+        }
+      ],
+      "manual_review_checklist": [
+        "逐拍翻页与底部圆点、键盘方向键/空格、r 重播",
+        "全景：点选对象是否联动说明区，焦点是否只在本幕对象内",
+        "参数：拖动容量滑杆时读数与曲线是否同步，抬到 6 时动作拍是否正确重放",
+        "参数：恢复初值 2 与继续探索是否保留用户值",
+        "手机宽度约 375px 下是否无裁切、无横向滚动条",
+        "页面是否仍声明教学合成与结果 pending，没有被读成正式结论"
+      ],
+      "blocking": [],
+      "human_review_status": "PENDING",
+      "provenance": {
+        "analysis_pointer": "analysis_result.json primary_artifacts[0] = analysis_current.md (version 1.0, confirmed-teaching-fixture)",
+        "inputs_sha256": {
+          "analysis_current.md": "4deb60f65f9019f8600e893288c4e3f91a5373858e9540b896465d6ff5fec6ed",
+          "solution_map.json": "cfb9f0c86ddd4b017b4f0008e4edcae5773e36b0c87260251ceee797594f0a71",
+          "facts.json": "cddd633281050ef482bbdef7711937da66619f7c6036a8a6c3ff3a52a2f51073",
+          "problem_contract.json": "abd457b626e2a5ed7d0a0fa6544fb94bb1a0eee26581368bd5b7185d598b05e9",
+          "analysis_result.json": "76b260d2d1188e153e7379d4f28c881ad4ed1f39c9dbf23706bed6693e15c422"
+        },
+        "catalog_queries": [
+          "list_templates --scope global --purpose objects-and-relations --data-shape object-graph --mode explain -> global-panorama@1.0.0 render_available=true",
+          "list_templates --scope question --purpose parameter-effect --data-shape scalar-function --mode compute -> question-parameter-effect@1.0.0 render_available=true",
+          "get_template --template-id global-panorama --version 1.0.0 -> render_available=true, layouts=[panorama]",
+          "get_template --template-id question-parameter-effect --version 1.0.0 -> render_available=true, compute_ids=[linear-v1, quadratic-v1]"
+        ],
+        "selected_model_id_unchanged": true,
+        "executed_by": "父任务会话直接执行（两次派发子会话均无推进事件与产物，任务已取消）"
+      }
+    },
+    "paths": [
+      "artifacts/20261106_clinic_p3_bb0a4d/animation/global/01_全景示例.html",
+      "artifacts/20261106_clinic_p3_bb0a4d/animation/question/02_小问示例.html",
+      "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_animation.json"
+    ]
+  }
+}

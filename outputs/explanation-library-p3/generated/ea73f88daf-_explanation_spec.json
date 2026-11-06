@@ -1,0 +1,162 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "scope": "question",
+  "title": "容量对教学服务量的影响",
+  "data_status": "synthetic",
+  "result_status": "pending",
+  "source_map": {
+    "analysis": {
+      "document_ref": "analysis_current.md",
+      "version": "1.0",
+      "locator": "变量机制",
+      "format": "markdown-heading"
+    },
+    "mechanism": {
+      "document_ref": "analysis_current.md",
+      "version": "1.0",
+      "locator": "模型依据",
+      "format": "markdown-heading"
+    },
+    "selection": {
+      "document_ref": "solution_map.json",
+      "version": "1.0",
+      "locator": "/routes/q01/selected_model_id",
+      "format": "json-pointer"
+    },
+    "parameter_a": {
+      "document_ref": "facts.json",
+      "version": "1.0",
+      "locator": "/parameters/a",
+      "format": "json-pointer"
+    },
+    "parameter_b": {
+      "document_ref": "facts.json",
+      "version": "1.0",
+      "locator": "/parameters/b",
+      "format": "json-pointer"
+    }
+  },
+  "context": {
+    "question_id": "q01",
+    "task": "解释容量与教学服务量的关系",
+    "selected_model_id": "teaching-clinic-affine",
+    "model_reason": "本轮 solution_map 的当前选择 acceptance_fixture 只用仿射机制做有限教学计算 不求解排班优化",
+    "mechanism": "y = 3*x + 5",
+    "selection_ref": "selection"
+  },
+  "scenes": [
+    {
+      "id": "parameter",
+      "template_id": "question-parameter-effect",
+      "template_version": "1.0.0",
+      "mode": "compute",
+      "content": {
+        "compute_id": "linear-v1",
+        "variable": {
+          "id": "x",
+          "label": "容量",
+          "unit": "容量单位",
+          "min": 0,
+          "max": 8,
+          "initial": 2,
+          "step": 0.5,
+          "precision": 1,
+          "source_refs": [
+            "analysis"
+          ]
+        },
+        "coefficients": {
+          "a": 3,
+          "b": 5
+        },
+        "output": {
+          "label": "教学服务量",
+          "unit": "人次",
+          "precision": 2,
+          "source_refs": [
+            "analysis",
+            "mechanism",
+            "parameter_a",
+            "parameter_b"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "id": "scope",
+          "intent": "explain",
+          "caption": "第 {{step}} 拍 先确认公式与容量范围",
+          "explanation": "容量 x 在 0 到 8 之间取值 单位容量单位 精度 1 位 输出单位人次 精度 2 位",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "formula",
+            "x"
+          ],
+          "state_bindings": {
+            "step": "state.step_number"
+          }
+        },
+        {
+          "id": "explore",
+          "intent": "explore",
+          "caption": "拖动容量到 {{input}} 教学读数为 {{output}}",
+          "explanation": "曲线与读数共用同一模型状态 教学合成 不代表正式求解结果",
+          "source_refs": [
+            "analysis",
+            "mechanism"
+          ],
+          "focus_ids": [
+            "x",
+            "y",
+            "formula"
+          ],
+          "state_bindings": {
+            "input": "model.x",
+            "output": "model.y",
+            "step": "state.step_number"
+          },
+          "feedback_rule_id": "parameter-sign"
+        },
+        {
+          "id": "slope",
+          "intent": "explain",
+          "caption": "把容量抬到 6 看读数怎么变",
+          "explanation": "a 等于 3 是斜率 容量每多 1 个单位 服务量多 3 人次 b 等于 5 是截距",
+          "source_refs": [
+            "analysis",
+            "mechanism"
+          ],
+          "focus_ids": [
+            "formula",
+            "y"
+          ],
+          "action": {
+            "type": "set-parameter",
+            "parameter_id": "x",
+            "value": 6
+          },
+          "state_bindings": {
+            "step": "state.step_number"
+          }
+        },
+        {
+          "id": "limits",
+          "intent": "conclude",
+          "caption": "回到口径与局限",
+          "explanation": "仿射机制只做有限教学计算 不表示最优排班 正式结果仍 pending",
+          "source_refs": [
+            "mechanism"
+          ],
+          "focus_ids": [
+            "x",
+            "y"
+          ]
+        }
+      ]
+    }
+  ]
+}

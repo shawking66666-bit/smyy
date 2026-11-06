@@ -17,6 +17,12 @@ from modules.explanation_qa import check_explanation
 
 
 class ExplanationInputsTests(unittest.TestCase):
+    def test_posix_wrapper_is_ascii_and_has_lf_line_endings(self):
+        wrapper = (SCRIPTS / "run.sh").read_bytes()
+        self.assertTrue(wrapper.isascii())
+        self.assertNotIn(b"\r", wrapper)
+        self.assertIn(b"\n", wrapper)
+
     def test_each_domain_and_scope_generates_deterministic_offline_artifacts(self):
         for domain in ("allocation", "forecast"):
             for scope in ("global", "question"):
