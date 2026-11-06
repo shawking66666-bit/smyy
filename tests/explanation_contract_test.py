@@ -108,9 +108,7 @@ class ExplanationContractTests(unittest.TestCase):
         self.assert_invalid(spec, "$.result_refs", "MISSING_INPUT")
 
     def test_full_context_and_numeric_zero_constant(self):
-        spec = self.example("global")
-        spec["delivery"] = "full"
-        spec["context"].update(objects=["服务能力", "需求队列"], question_map=[{"question_id": "q01", "task": "分配服务", "depends_on": []}], direction="核验资源边界")
+        spec = load_json(ROOT / "examples/allocation-global-full.json")
         self.assertEqual(validate_spec(spec)["status"], "valid")
         spec = self.example()
         spec["delivery"] = "full"

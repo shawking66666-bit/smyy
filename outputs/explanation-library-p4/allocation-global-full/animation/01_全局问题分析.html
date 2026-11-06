@@ -1,0 +1,342 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>资源分配 全局分析</title><style>:root{color-scheme:light;--blue:#2166e8;--ink:#14213b;--line:#dce4f0;--muted:#61718a;font-family:system-ui,"Microsoft YaHei",sans-serif;background:#fff;color:var(--ink)}
+*{box-sizing:border-box;transition:color .2s,background-color .2s,border-color .2s,box-shadow .2s,opacity .2s,transform .25s}
+body{margin:0}#app{max-width:1200px;margin:auto;padding:40px 32px 24px}header{border-bottom:1px solid var(--line);padding-bottom:20px}h1{font-size:clamp(26px,4vw,42px);margin:10px 0;letter-spacing:-.03em}h2{font-size:clamp(19px,2.5vw,26px);margin:10px 0}p{line-height:1.7;overflow-wrap:anywhere}.eyebrow{color:var(--blue);font-size:12px;letter-spacing:.1em}.task{max-width:800px}.status{color:var(--muted);font-size:13px}
+button{font:inherit;color:var(--ink);background:white;border:1px solid var(--line);border-radius:12px;padding:10px 16px;cursor:pointer}button:hover{transform:scale(1.025);border-color:var(--blue);box-shadow:0 5px 18px #2166e814}button:active{transform:scale(.975)}button:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}:focus-visible{outline:3px solid #2166e870;outline-offset:3px}.active,button[aria-current=true]{border-color:var(--blue);background:#f0f6ff;color:var(--blue)}
+.scenes,.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:20px 0}.stage{position:relative;min-height:330px;padding:30px 0}.stage>*:not(.scene-layer){animation:enter .4s both}.scene-layer{position:absolute;inset:30px 0;pointer-events:none}.object-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}.object-grid button{min-height:110px;font-size:21px}.object-note{min-height:50px;font-size:17px}.relations{display:flex;list-style:none;gap:16px;flex-wrap:wrap;padding:0;color:var(--muted)}.relations li{border-left:3px solid #2166e840;padding:8px 14px;animation:enter .4s both}.parameter-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:32px;align-items:center}.formula{padding:24px;border-left:3px solid var(--line);border-radius:6px}.reading{display:block;font-size:23px;margin-top:26px;font-variant-numeric:tabular-nums}.graph{min-width:0}.graph svg{width:100%;overflow:visible}.axis{stroke:var(--line);stroke-width:2;fill:none}.curve{stroke:var(--blue);stroke-width:3;fill:none;stroke-dasharray:2000;animation:draw 1.4s both}.cursor{fill:var(--blue);stroke:white;stroke-width:3;transition:cx .12s,cy .12s}.axis-label{font-size:12px;fill:var(--muted)}.axis-caption{font-size:12px;color:var(--muted);text-align:center}.parameter-control{display:flex;gap:20px;align-items:center;padding:20px 24px;border:1px solid var(--line);border-radius:12px;margin-top:12px}.parameter-control input{flex:1;min-width:0;accent-color:var(--blue)}.parameter-control output{font-variant-numeric:tabular-nums;min-width:50px}.narration{padding:22px 0;min-height:170px;border-top:1px solid var(--line)}.feedback{color:var(--blue);font-size:14px;min-height:24px}.sources{font-size:13px;color:var(--muted);border-bottom:1px solid var(--line);padding:12px 0}.sources summary{cursor:pointer}.sources[open]>div{animation:enter .25s both}.progress{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}header,.scenes,.narration,.sources,.controls{animation:enter .45s both}
+.formula-term{border-radius:4px;padding:0 2px}.formula-term.active{background:#cfe1ff;box-shadow:0 0 0 2px #cfe1ff}.panorama{width:100%;max-height:390px}.relation-line{stroke:#9aafd0;stroke-width:2;stroke-dasharray:1000;animation:draw 1.2s both}.object-node{cursor:pointer}.object-node rect{fill:white;stroke:var(--line);stroke-width:2;transition:fill .25s,stroke .25s}.object-node text{fill:var(--ink);font-size:16px;pointer-events:none}.object-node:hover rect,.object-node.active rect{fill:#f0f6ff;stroke:var(--blue)}.object-node:hover rect{stroke-width:3}.object-node:active rect{fill:#e0edff}
+@keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}@keyframes draw{from{stroke-dashoffset:2000}to{stroke-dashoffset:0}}
+@media(max-width:768px){#app{padding:24px 20px}.parameter-layout{grid-template-columns:1fr;gap:10px}.stage{padding:20px 0;min-height:260px}.object-grid{gap:12px}.object-grid button{font-size:17px}.formula{padding:12px 20px}.reading{margin-top:16px}.parameter-control{flex-wrap:wrap;padding:14px}.parameter-control input{flex-basis:60%}}
+@media(max-width:420px){#app{padding:18px 16px}.object-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.object-grid button{min-height:85px}.controls button{font-size:13px;padding:10px}.narration{min-height:170px}.parameter-control{gap:10px}.scenes button{max-width:100%;overflow-wrap:anywhere}.axis-label{font-size:23px}}
+.question-map{display:block;height:auto;max-height:none;max-width:900px;margin:auto}.object-node:focus{outline:none}.object-node:focus-visible rect{stroke:var(--blue);stroke-width:4}.question-detail{padding:22px 26px;border-left:3px solid var(--blue);background:#f7faff;border-radius:8px;min-height:180px;animation:enter .4s both}.question-detail h3{margin:0}.question-detail ul{padding-left:20px;line-height:1.8}.question-entry{display:inline-block;background:var(--blue);color:white;text-decoration:none;border-radius:10px;padding:10px 16px;animation:enter .3s both}.question-entry:hover{transform:scale(1.025)}.question-entry:active{transform:scale(.975)}[hidden]{display:none!important}.relation-line.active{stroke:var(--blue);stroke-width:3;stroke-dasharray:6 5;animation:edge-flow 2s linear infinite}.route-layout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}.route-node{min-width:0;text-align:left;padding:24px 20px;font-size:20px;animation:enter .5s both}.route-node p{font-size:14px;color:var(--muted);min-height:78px}.route-item{display:flex;align-items:flex-start;gap:8px;margin-top:12px;font-size:14px;line-height:1.7}.evidence{flex-shrink:0;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:11px;background:white;color:var(--muted)}.evidence.selected,.evidence.verified{color:var(--blue);border-color:#2166e860}.route-track{position:relative;height:6px;margin:12px 0 30px;background:var(--line);border-radius:10px}.route-track::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--route-progress,16%);border-radius:inherit;background:var(--blue);transition:width .7s ease}.route-carrier{position:absolute;top:-6px;width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid white;box-shadow:0 0 0 1px var(--blue);transform:translateX(-50%);transition:left .7s cubic-bezier(.22,.8,.3,1)}@keyframes edge-flow{to{stroke-dashoffset:-22}}
+@media(max-width:768px){.route-layout{grid-template-columns:1fr}.route-node{padding:18px;font-size:18px}.route-node p{min-height:0}.question-detail{padding:18px}.question-map{max-height:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.curve{stroke-dasharray:none}}
+</style></head><body><main id="app"></main><script type="application/json" id="EXPLANATION_DATA">{"protocol": "explanation-v1", "schema_version": "1.0.0", "delivery": "full", "title": "资源分配 全局分析", "data_status": "synthetic", "result_status": "pending", "source_map": {"analysis": {"document_ref": "examples/allocation-overview-analysis.md", "version": "fixture-p4-1", "locator": "机制说明"}, "questions": {"document_ref": "examples/allocation-overview-analysis.md", "version": "fixture-p4-1", "locator": "问题地图"}, "route": {"document_ref": "examples/allocation-overview-analysis.md", "version": "fixture-p4-1", "locator": "分析路线"}}, "scope": "global", "context": {"objective": "观察容量对服务量的影响", "objects": ["object-0", "object-1", "object-2"], "question_map": [{"question_id": "q03", "task": "合并两条评估分支并列出验证边界", "depends_on": ["q01", "q02"], "conditions": "使用两条分支的教学分析", "deliverables": ["验证清单与局限"], "source_refs": ["questions"]}, {"question_id": "q01", "task": "解释容量如何影响教学服务量", "depends_on": [], "conditions": "容量作为独立输入", "deliverables": ["容量机制讲解"], "source_refs": ["questions"], "entry_file": "q01/02_小问示例.html"}, {"question_id": "q02", "task": "说明需求与资源的约束关系", "depends_on": [], "conditions": "需求分支独立评估", "deliverables": ["约束口径说明"], "source_refs": ["questions"]}], "direction": "先分别解释容量机制与需求条件 再核对共同验证边界"}, "scenes": [{"id": "panorama", "template_id": "global-panorama", "template_version": "1.0.0", "mode": "explain", "content": {"objects": [{"id": "object-0", "label": "服务能力", "description": "服务能力的教学示意对象", "source_refs": ["analysis"]}, {"id": "object-1", "label": "需求队列", "description": "需求队列的教学示意对象", "source_refs": ["analysis"]}, {"id": "object-2", "label": "完成服务", "description": "完成服务的教学示意对象", "source_refs": ["analysis"]}], "relations": [{"from": "object-0", "to": "object-2", "label": "机制联系", "source_refs": ["analysis"]}, {"from": "object-1", "to": "object-2", "label": "输入条件", "source_refs": ["analysis"]}]}, "steps": [{"id": "overview", "intent": "explain", "caption": "第 {{step}} 拍 认识对象与关系", "explanation": "教学合成数据 尚未运行正式模型", "source_refs": ["analysis"], "focus_ids": ["object-0", "object-2"], "action": {"type": "select-object", "object_id": "object-0"}, "state_bindings": {"step": "state.step_number"}}, {"id": "conditions", "intent": "explain", "caption": "再看影响输出的另一项输入", "explanation": "沿着关系连线 核对输入怎样进入同一个输出对象", "source_refs": ["analysis"], "focus_ids": ["object-1"], "action": {"type": "select-object", "object_id": "object-1"}}, {"id": "output", "intent": "conclude", "caption": "最后回到需要解释的输出", "explanation": "这里只说明对象之间的机制联系 正式结果仍待运行", "source_refs": ["analysis"], "focus_ids": ["object-2"], "action": {"type": "select-object", "object_id": "object-2"}}]}, {"id": "questions", "template_id": "global-question-map", "template_version": "1.0.0", "mode": "explain", "content": {"question_ids": ["q03", "q01", "q02"]}, "steps": [{"id": "q01", "intent": "explain", "caption": "解释容量如何影响教学服务量", "explanation": "容量作为独立输入", "source_refs": ["questions"], "focus_ids": ["q01"]}, {"id": "q02", "intent": "explain", "caption": "说明需求与资源的约束关系", "explanation": "需求分支独立评估", "source_refs": ["questions"], "focus_ids": ["q02"]}, {"id": "q03", "intent": "explain", "caption": "合并两条评估分支并列出验证边界", "explanation": "使用两条分支的教学分析", "source_refs": ["questions"], "focus_ids": ["q03"]}]}, {"id": "route", "template_id": "global-route", "template_version": "1.0.0", "mode": "explain", "content": {"stages": [{"id": "inputs", "kind": "inputs", "label": "输入材料", "description": "识别当前教学分析和输入口径", "items": [{"label": "教学分析与变量定义", "status": "input", "source_refs": ["analysis"]}], "source_refs": ["route"]}, {"id": "approach", "kind": "approach", "label": "分析方向", "description": "先分别解释容量机制与需求条件 再核对共同验证边界", "items": [{"label": "已审核机制说明", "status": "selected", "source_refs": ["route"]}, {"label": "其他方向待审核", "status": "candidate", "source_refs": ["route"]}], "source_refs": ["route"]}, {"id": "verification", "kind": "verification", "label": "验证与交付", "description": "核对来源和适用范围 正式结果仍待运行", "items": [{"label": "结果验证与正式交付", "status": "pending", "source_refs": ["route"]}], "source_refs": ["route"]}]}, "steps": [{"id": "inputs", "intent": "explain", "caption": "输入材料", "explanation": "识别当前教学分析和输入口径", "source_refs": ["route"], "focus_ids": ["inputs"]}, {"id": "approach", "intent": "explain", "caption": "分析方向", "explanation": "先分别解释容量机制与需求条件 再核对共同验证边界", "source_refs": ["route"], "focus_ids": ["approach"]}, {"id": "verification", "intent": "explain", "caption": "验证与交付", "explanation": "核对来源和适用范围 正式结果仍待运行", "source_refs": ["route"], "focus_ids": ["verification"]}]}]}</script><script type="module">export function computeModel(content, x) {
+  const { a, b, c = 0 } = content.coefficients;
+  return { x, y: content.compute_id === 'linear-v1' ? a * x + b : a * x * x + b * x + c };
+}
+
+export function questionLayers(questions, ids) {
+  const pending = new Set(ids), layers = [], placed = new Set();
+  while (pending.size) {
+    const layer = questions.filter(q => pending.has(q.question_id) && q.depends_on.every(id => placed.has(id))).map(q => q.question_id);
+    layers.push(layer);
+    layer.forEach(id => { pending.delete(id); placed.add(id); });
+  }
+  return layers;
+}
+
+export function createPlayer(spec, onChange = () => {}) {
+  let sceneIndex = 0;
+  let stepIndex = 0;
+  let playing = false;
+  let focus = [];
+  const parameters = spec.scenes.map(s => s.template_id === 'question-parameter-effect' ? { x: s.content.variable.initial } : {});
+
+  function applyStep() {
+    const step = spec.scenes[sceneIndex].steps[stepIndex];
+    focus = [...step.focus_ids];
+    if (step.action?.type === 'set-parameter') parameters[sceneIndex].x = step.action.value;
+    if (step.action?.type === 'select-object') focus = [step.action.object_id];
+  }
+  function snapshot() {
+    const scene = spec.scenes[sceneIndex];
+    return { protocol: spec.protocol, schema_version: spec.schema_version,
+      scene_id: scene.id, step_id: scene.steps[stepIndex].id, time_index: 0,
+      parameters: { ...parameters[sceneIndex] }, focus_ids: [...focus], playing };
+  }
+  function view() {
+    const scene = spec.scenes[sceneIndex];
+    const step = scene.steps[stepIndex];
+    const isParameter = scene.template_id === 'question-parameter-effect';
+    const model = isParameter ? computeModel(scene.content, parameters[sceneIndex].x) : {};
+    const values = { 'model.x': model.x, 'model.y': model.y, 'state.step_number': stepIndex + 1 };
+    const format = (binding) => {
+      if (binding === 'model.x') return values[binding].toFixed(scene.content.variable.precision);
+      if (binding === 'model.y') return values[binding].toFixed(scene.content.output.precision);
+      return String(values[binding]);
+    };
+    const interpolate = text => text.replace(/\{\{(.*?)\}\}/g, (_, alias) => format(step.state_bindings[alias]));
+    let feedback = '';
+    if (step.feedback_rule_id === 'parameter-sign') {
+      const sign = model.y > 0 ? '大于零' : model.y < 0 ? '小于零' : '等于零';
+      feedback = `当前${scene.content.output.label}${sign} ${format('model.y')} ${scene.content.output.unit} 此读数仅反映当前公式关系`;
+    }
+    return { sceneIndex, stepIndex, scene, step, model, state: snapshot(),
+      caption: interpolate(step.caption), explanation: interpolate(step.explanation), feedback };
+  }
+  const emit = () => onChange(view());
+  const player = {
+    view, snapshot,
+    play() { playing = true; emit(); },
+    pause() { playing = false; emit(); },
+    next() {
+      if (stepIndex < spec.scenes[sceneIndex].steps.length - 1) {
+        stepIndex++; applyStep();
+      } else if (sceneIndex < spec.scenes.length - 1) {
+        sceneIndex++; stepIndex = 0; applyStep();
+      } else playing = false;
+      emit();
+    },
+    previous() {
+      playing = false;
+      if (stepIndex > 0) stepIndex--;
+      else if (sceneIndex > 0) { sceneIndex--; stepIndex = spec.scenes[sceneIndex].steps.length - 1; }
+      applyStep(); emit();
+    },
+    jump(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= spec.scenes[sceneIndex].steps.length) return;
+      playing = false; stepIndex = index; applyStep(); emit();
+    },
+    scene(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= spec.scenes.length) return;
+      playing = false; sceneIndex = index; stepIndex = 0; applyStep(); emit();
+    },
+    explore(x) {
+      const scene = spec.scenes[sceneIndex];
+      if (scene.mode !== 'compute' || !Number.isFinite(x) || x < scene.content.variable.min || x > scene.content.variable.max) return;
+      playing = false; parameters[sceneIndex].x = x; emit();
+    },
+    select(id) {
+      const content = spec.scenes[sceneIndex].content;
+      const ids = content.objects?.map(obj => obj.id) || content.question_ids || content.stages?.map(s => s.id) || [];
+      if (!ids.includes(id)) return;
+      if (content.question_ids || content.stages) {
+        const index = spec.scenes[sceneIndex].steps.findIndex(step => step.focus_ids.includes(id));
+        if (index >= 0) stepIndex = index;
+      }
+      playing = false; focus = [id]; emit();
+    },
+    reset() {
+      playing = false;
+      parameters.forEach((p, i) => { if ('x' in p) p.x = spec.scenes[i].content.variable.initial; });
+      sceneIndex = 0; stepIndex = 0; applyStep(); emit();
+    },
+  };
+  applyStep();
+  return player;
+}
+
+function mountExplanation(spec) {
+  const root = document.querySelector('#app');
+  const make = (tag, text = '', cls = '') => {
+    const el = document.createElement(tag); el.textContent = text; el.className = cls; return el;
+  };
+  const button = (text, label, handler) => {
+    const el = make('button', text); el.type = 'button'; el.setAttribute('aria-label', label); el.onclick = handler; return el;
+  };
+  const header = make('header');
+  header.append(make('p', spec.delivery === 'full' ? '交互讲解 / 全局分析' : '交互讲解 / 单幕能力示例', 'eyebrow'), make('h1', spec.title));
+  header.append(make('p', spec.scope === 'global' ? spec.context.objective : spec.context.task, 'task'));
+  const status = spec.data_status === 'synthetic' ? '教学合成数据 · 正式结果待运行' : spec.result_status === 'verified' ? '引用已核验结果 · 交付仍需独立验收' : '输入事实 · 正式结果待运行';
+  header.append(make('p', status, 'status'));
+  const sceneNav = make('nav', '', 'scenes'); sceneNav.setAttribute('aria-label', '讲解幕');
+  const stage = make('section', '', 'stage'); stage.setAttribute('aria-label', '当前主视觉');
+  const narration = make('section', '', 'narration');
+  const caption = make('h2'); const explanation = make('p'); const feedback = make('p', '', 'feedback');
+  narration.setAttribute('aria-live', 'polite'); narration.append(caption, explanation, feedback);
+  const sources = make('details', '', 'sources'); sources.append(make('summary', '展开依据与来源'));
+  const sourceBody = make('div'); sources.append(sourceBody);
+  const controls = make('nav', '', 'controls'); controls.setAttribute('aria-label', '讲解播放');
+  let stageScene = null;
+  let updateStage = () => {};
+  let player;
+  let timer = 0;
+  const play = button('播放讲解', '播放或暂停讲解', () => player.snapshot().playing ? player.pause() : player.play());
+  const previous = button('上一拍', '回看上一拍', () => player.previous());
+  const next = button('下一拍', '跳到下一拍', () => { player.pause(); player.next(); });
+  const reset = button('复位', '回到讲解示例并重置参数', () => player.reset());
+  const exportButton = button('导出状态', '下载当前播放器状态', () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(player.snapshot(), null, 2)], { type: 'application/json' }));
+    const link = make('a'); link.href = url; link.download = 'explanation-state.json'; link.click(); URL.revokeObjectURL(url);
+  });
+  const progress = make('span', '', 'progress');
+  controls.append(previous, play, next, reset, exportButton, progress);
+  root.append(header, sceneNav, stage, narration, sources, controls);
+
+  function drawGraph(scene) {
+    const isMap = scene.template_id === 'global-question-map';
+    const questions = isMap ? spec.context.question_map.filter(q => scene.content.question_ids.includes(q.question_id)) : [];
+    const nodes = isMap ? questions.map(q => ({ id: q.question_id, label: q.question_id, description: q.task })) : scene.content.objects;
+    const relations = isMap ? questions.flatMap(q => q.depends_on.map(id => ({ from: id, to: q.question_id, label: '依赖' }))) : scene.content.relations;
+    const diagram = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    diagram.classList.add('panorama'); if (isMap) diagram.classList.add('question-map');
+    diagram.setAttribute('role', 'group'); diagram.setAttribute('aria-label', isMap ? '问题任务与依赖地图' : '对象关系全景');
+    const mobile = matchMedia('(max-width: 420px)');
+    let graphHeight = 390;
+    const positionsForViewport = () => {
+      if (isMap) {
+        const columns = mobile.matches ? 2 : 3, width = mobile.matches ? 380 : 760;
+        let top = 65; const result = {};
+        questionLayers(questions, scene.content.question_ids).forEach(layer => {
+          layer.forEach((id, i) => { result[id] = { x: width * ((i % columns) + .5) / Math.min(columns, layer.length), y: top + Math.floor(i / columns) * 90 }; });
+          top += Math.ceil(layer.length / columns) * 90 + 50;
+        });
+        graphHeight = Math.max(180, top - 75); return result;
+      }
+      return Object.fromEntries(nodes.map((obj, i, all) => {
+      const angle = -Math.PI / 2 + i * 2 * Math.PI / all.length;
+      return [obj.id, mobile.matches ? { x: 190 + 120 * Math.cos(angle), y: 240 + 160 * Math.sin(angle) } : { x: 380 + 250 * Math.cos(angle), y: 195 + 125 * Math.sin(angle) }];
+      }));
+    };
+    let positions = positionsForViewport();
+    const svg = (tag, attrs, parent = diagram) => {
+      const el = document.createElementNS(diagram.namespaceURI, tag);
+      Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value)); parent.append(el); return el;
+    };
+    const defs = svg('defs', {}); const marker = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+    svg('path', { d: 'M0 0L10 5L0 10Z', fill: '#9aafd0' }, marker);
+    const edges = relations.map(() => svg('line', { class: 'relation-line', 'marker-end': 'url(#arrow)' }));
+    const description = make('p', '', 'object-note');
+    const objects = nodes.map(obj => {
+      const position = positions[obj.id];
+      const card = svg('g', { transform: `translate(${position.x},${position.y})`, role: 'button', tabindex: 0, 'aria-label': `查看${obj.label}`, class: 'object-node' });
+      card.onclick = () => player.select(obj.id);
+      card.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); player.select(obj.id); } };
+      svg('rect', { x: -65, y: -29, width: 130, height: 58, rx: 14 }, card);
+      const label = svg('text', { 'text-anchor': 'middle' }, card);
+      const chunks = Array.from(obj.label).join('').match(/.{1,8}/gu) || [];
+      chunks.forEach((chunk, i) => { const span = svg('tspan', { x: 0, y: chunks.length > 1 ? -3 + i * 20 : 6 }, label); span.textContent = chunk; });
+      card.dataset.objectId = obj.id; return card;
+    });
+    function arrange() {
+      positions = positionsForViewport(); diagram.setAttribute('viewBox', isMap ? `0 0 ${mobile.matches ? 380 : 760} ${graphHeight}` : mobile.matches ? '0 0 380 480' : '0 0 760 390');
+      objects.forEach(card => { const p = positions[card.dataset.objectId]; card.removeAttribute('transform'); card.style.transform = `translate(${p.x}px,${p.y}px)`; });
+      edges.forEach((edge, i) => {
+        const rel = relations[i], from = positions[rel.from], to = positions[rel.to];
+        const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy) || 1;
+        Object.entries({ x1: from.x + dx / length * 52, y1: from.y + dy / length * 30, x2: to.x - dx / length * 66, y2: to.y - dy / length * 40 }).forEach(([key, value]) => edge.setAttribute(key, value));
+      });
+    }
+    arrange(); mobile.addEventListener('change', arrange);
+    addEventListener('pagehide', () => mobile.removeEventListener('change', arrange), { once: true });
+    const labels = Object.fromEntries(nodes.map(obj => [obj.id, obj.label]));
+    const relationList = make('ul', '', 'relations');
+    relations.forEach(rel => relationList.append(make('li', `${labels[rel.from]} → ${labels[rel.to]}  ${rel.label}`)));
+    stage.append(diagram, description, relationList);
+    const detail = make('section', '', 'question-detail'), task = make('h3'), conditions = make('p'), deliverables = make('ul');
+    const entry = make('a', '进入小问讲解', 'question-entry'), pending = make('p', '该问讲解尚未提供', 'status');
+    if (isMap) { detail.setAttribute('aria-live', 'polite'); detail.append(task, conditions, deliverables, entry, pending); stage.append(detail); }
+    updateStage = view => {
+      objects.forEach(card => { const active = view.state.focus_ids.includes(card.dataset.objectId); card.classList.toggle('active', active); card.setAttribute('aria-pressed', String(active)); });
+      edges.forEach((edge, i) => edge.classList.toggle('active', view.state.focus_ids.includes(relations[i].from) || view.state.focus_ids.includes(relations[i].to)));
+      description.textContent = nodes.filter(obj => view.state.focus_ids.includes(obj.id)).map(obj => obj.description).join('  ');
+      if (isMap) {
+        const question = questions.find(q => view.state.focus_ids.includes(q.question_id)) || questions[0];
+        task.textContent = `${question.question_id}  ${question.task}`;
+        conditions.textContent = `条件增量  ${question.conditions}`;
+        deliverables.replaceChildren(...question.deliverables.map(text => make('li', text)));
+        entry.hidden = !question.entry_file; pending.hidden = !!question.entry_file;
+        if (question.entry_file) entry.href = question.entry_file; else entry.removeAttribute('href');
+      }
+    };
+  }
+
+  function drawRoute(scene) {
+    const layout = make('div', '', 'route-layout');
+    const track = make('div', '', 'route-track'), carrier = make('span', '', 'route-carrier'); track.append(carrier);
+    track.setAttribute('aria-hidden', 'true');
+    const stages = scene.content.stages;
+    const statuses = { input: '输入', candidate: '候选', selected: '已选', pending: '待验证', verified: '已验证' };
+    const cards = stages.map((item, i) => {
+      const card = button(item.label, `查看${item.label}`, () => player.select(item.id)); card.classList.add('route-node');
+      const description = make('p', item.description); card.append(description);
+      item.items.forEach(part => { const row = make('span', '', 'route-item'); row.append(make('small', statuses[part.status], `evidence ${part.status}`), make('span', part.label)); card.append(row); });
+      card.dataset.stageId = item.id; layout.append(card); return card;
+    });
+    stage.append(track, layout);
+    updateStage = view => {
+      const index = Math.max(0, stages.findIndex(s => view.state.focus_ids.includes(s.id)));
+      cards.forEach((card, i) => { card.classList.toggle('active', i === index); card.setAttribute('aria-pressed', String(i === index)); });
+      carrier.style.left = `${(index + .5) * 100 / stages.length}%`;
+      track.style.setProperty('--route-progress', `${(index + .5) * 100 / stages.length}%`);
+    };
+  }
+
+  function drawParameter(scene) {
+    const content = scene.content;
+    const layout = make('div', '', 'parameter-layout');
+    const formula = make('div', '', 'formula'); formula.dataset.focusId = 'formula';
+    const equation = make('h2');
+    const term = text => { const span = make('span', text, 'formula-term'); span.dataset.focusId = 'x'; return span; };
+    if (content.compute_id === 'linear-v1') equation.append('y = a × ', term('x'), ' + b');
+    else equation.append('y = a × ', term('x²'), ' + b × ', term('x'), ' + c');
+    formula.append(make('p', '变量关系', 'eyebrow'), equation);
+    formula.append(make('p', Object.entries(content.coefficients).map(([key, value]) => `${key} = ${value}`).join('  ')));
+    const reading = make('output', '', 'reading'); reading.dataset.focusId = 'y'; formula.append(reading);
+    const graph = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); graph.setAttribute('viewBox', '0 0 600 320'); graph.setAttribute('role', 'img'); graph.setAttribute('aria-label', `${content.variable.label}与${content.output.label}的关系曲线`);
+    const svg = (tag, attrs) => {
+      const el = document.createElementNS(graph.namespaceURI, tag);
+      Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value)); graph.append(el); return el;
+    };
+    const variable = content.variable;
+    const samples = Array.from({ length: 61 }, (_, i) => computeModel(content, variable.min + (variable.max - variable.min) * i / 60));
+    const ys = samples.map(p => p.y); const low = Math.min(...ys); const high = Math.max(...ys);
+    const span = high - low || 1;
+    const xPixel = x => 50 + (x - variable.min) / (variable.max - variable.min) * 520;
+    const yPixel = y => 270 - (y - low) / span * 230;
+    svg('path', { d: 'M50 30V270H570', class: 'axis' });
+    svg('path', { d: samples.map((p, i) => `${i ? 'L' : 'M'}${xPixel(p.x)},${yPixel(p.y)}`).join(' '), class: 'curve' });
+    for (const [x, y, value] of [[50, 294, variable.min], [535, 294, variable.max], [5, 44, high], [5, 270, low]]) {
+      const text = svg('text', { x, y, class: 'axis-label' }); text.textContent = String(Number(value.toFixed(2)));
+    }
+    const dot = svg('circle', { r: 7, class: 'cursor' });
+    const graphBox = make('div', '', 'graph'); graphBox.append(graph, make('p', `横轴 ${variable.label} / ${variable.unit}   纵轴 ${content.output.label} / ${content.output.unit}`, 'axis-caption'));
+    layout.append(formula, graphBox); stage.append(layout);
+    const inputLabel = make('label', '', 'parameter-control'); inputLabel.textContent = `${variable.label} / ${variable.unit}`; inputLabel.dataset.focusId = 'x';
+    const input = make('input'); input.type = 'range'; input.min = variable.min; input.max = variable.max; input.step = variable.step; input.setAttribute('aria-label', variable.label);
+    input.oninput = () => player.explore(Number(input.value));
+    const inputValue = make('output');
+    input.disabled = scene.mode !== 'compute'; inputLabel.append(input, inputValue); stage.append(inputLabel);
+    updateStage = view => {
+      input.value = view.model.x; inputValue.textContent = view.model.x.toFixed(variable.precision);
+      reading.textContent = `${content.output.label} ${view.model.y.toFixed(content.output.precision)} ${content.output.unit}`;
+      dot.setAttribute('cx', xPixel(view.model.x)); dot.setAttribute('cy', yPixel(view.model.y));
+      [formula, reading, inputLabel, ...equation.querySelectorAll('[data-focus-id]')].forEach(el => el.classList.toggle('active', view.state.focus_ids.includes(el.dataset.focusId)));
+    };
+  }
+
+  function update(view) {
+    clearTimeout(timer);
+    if (view.state.playing) timer = setTimeout(() => player.next(), 3500);
+    if (stageScene !== view.scene.id) {
+      stageScene = view.scene.id;
+      const old = make('div', '', 'scene-layer');
+      while (stage.firstChild) old.append(stage.firstChild);
+      if (old.childNodes.length) {
+        stage.append(old);
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) old.remove();
+        else old.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-8px)' }], { duration: 180 }).finished.then(() => old.remove());
+      }
+      if (['global-panorama', 'global-question-map'].includes(view.scene.template_id)) drawGraph(view.scene);
+      else if (view.scene.template_id === 'global-route') drawRoute(view.scene);
+      else drawParameter(view.scene);
+    }
+    updateStage(view);
+    caption.textContent = view.caption; explanation.textContent = view.explanation; feedback.textContent = view.feedback;
+    progress.textContent = `${view.stepIndex + 1} / ${view.scene.steps.length}`;
+    play.textContent = view.state.playing ? '暂停讲解' : '继续讲解';
+    play.setAttribute('aria-pressed', String(view.state.playing));
+    previous.disabled = view.stepIndex === 0 && view.sceneIndex === 0;
+    next.disabled = view.stepIndex === view.scene.steps.length - 1 && view.sceneIndex === spec.scenes.length - 1;
+    [...sceneNav.children].forEach((el, i) => el.setAttribute('aria-current', String(i === view.sceneIndex)));
+    sourceBody.replaceChildren(...view.step.source_refs.map(ref => {
+      const source = spec.source_map[ref];
+      return make('p', `${source.document_ref} · ${source.version} · ${source.locator}`);
+    }));
+  }
+  player = createPlayer(spec, update);
+  const sceneNames = { 'global-panorama': '对象与关系', 'global-question-map': '问题地图', 'global-route': '分析路线', 'question-parameter-effect': '参数如何影响结果' };
+  spec.scenes.forEach((scene, i) => sceneNav.append(button(`${i + 1} ${sceneNames[scene.template_id]}`, `切换到第${i + 1}幕`, () => player.scene(i))));
+  update(player.view());
+  addEventListener('pagehide', () => clearTimeout(timer), { once: true });
+  addEventListener('keydown', event => {
+    if (['INPUT', 'BUTTON', 'A', 'SUMMARY', 'TEXTAREA'].includes(event.target.tagName)) return;
+    if (event.key === 'ArrowRight') { event.preventDefault(); player.pause(); player.next(); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); player.previous(); }
+    if (event.key === ' ') { event.preventDefault(); player.snapshot().playing ? player.pause() : player.play(); }
+    if (event.key.toLowerCase() === 'r') player.reset();
+  });
+}
+
+if (typeof document !== 'undefined') mountExplanation(JSON.parse(document.querySelector('#EXPLANATION_DATA').textContent));
+</script></body></html>

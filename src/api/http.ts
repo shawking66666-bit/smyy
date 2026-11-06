@@ -31,13 +31,13 @@ export const USER_INFO_KEY = 'user_info'
 /**
  * 统一认证下发的 OAuth2 access_token（登录/授权码回调时随 TokenResponse 一起返回）。
  *
- * <p>数模演易后端（agents-backend-smyy）的 `@RequirePermission` 按 scope 查权限码时，
+ * <p>数模演易业务后端（agents-backend-smyy）的 `@RequirePermission` 按 scope 查权限码时，
  * 必须用这个凭证向认证中心换权限码 —— 本地 JWT 里只有角色和 `admin_access` 位，
  * 没有 40 个业务权限码。丢了这个 token，带注解的接口就全部 503。</p>
  */
 export const OAUTH_TOKEN_KEY = 'oauth_access_token'
 
-/** 需要透传 OAuth2 凭证的后端前缀（数模演易后端） */
+/** 需要透传 OAuth2 凭证的后端前缀（数模演易业务后端） */
 const SMYY_PATH_PREFIX = '/api/smyy'
 
 export const getOAuthToken = (): string => localStorage.getItem(OAUTH_TOKEN_KEY) ?? ''
@@ -320,7 +320,7 @@ function buildHeaders(path: string, hasBody: boolean, skipAuth?: boolean): Recor
   if (!skipAuth) {
     const token = getAccessToken(channelOf(path))
     if (token) headers.Authorization = `Bearer ${token}`
-    // 数模演易后端按 scope 查权限码要用 OAuth2 凭证（@RequirePermission 的判据来源），
+    // 数模演易业务后端按 scope 查权限码要用 OAuth2 凭证（@RequirePermission 的判据来源），
     // 只发给该后端，不外泄给其他服务。
     if (path.startsWith(SMYY_PATH_PREFIX)) {
       const oauth = getOAuthToken()

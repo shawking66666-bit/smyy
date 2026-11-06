@@ -47,9 +47,6 @@
     <section v-if="tab === 'ledger'" class="panel">
       <div class="panel-head">
         <h2>积分明细</h2>
-        <span class="hint">
-          每一笔都记来路，可逐笔核对；走团队额度的消费不扣个人积分，变动列显示团队额度实际扣除的积分
-        </span>
       </div>
       <table class="table">
         <thead>
@@ -98,7 +95,6 @@
     <section v-else-if="tab === 'recharge'" class="panel">
       <div class="panel-head">
         <h2>充值积分</h2>
-        <span class="hint">金额自填，不做档位、不做首充特惠；促销只能加在赠送侧，不动换算率</span>
       </div>
       <p v-if="rechargeMsg" class="notice ok">{{ rechargeMsg }}</p>
 
@@ -295,7 +291,6 @@
     <section v-else class="panel">
       <div class="panel-head">
         <h2>规则公示</h2>
-        <span class="hint">数值随平台配置实时变化，不是写死的文案</span>
       </div>
       <div class="rules">
         <h3>积分</h3>

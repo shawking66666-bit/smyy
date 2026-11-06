@@ -1,6 +1,6 @@
 # explanation-v1 调用契约与本地原型
 
-当前可运行：目录查询、精确版本详情、结构/实际输入预检、两个模板的单幕离线渲染与独立静态 QA。注册状态为 local-prototype，render_available=true，仅支持单幕 scene-demo；full 编排、M2 真实智能体闭环和运行态接入未完成。
+当前可运行：目录查询、精确版本详情、结构/实际输入预检、三个全局模板及参数影响模板的离线渲染与独立静态 QA。注册状态为 local-prototype，render_available=true。全局支持三幕full与各模板scene-demo，小问仍只支持参数影响单幕。M2真实智能体闭环和运行态接入未完成。
 
 资源通过 Skill scripts 的 `__file__` 定位；不要复制到会话目录再靠 cwd 找资源。以下 `<RUN>` 沿用 mm-0 的包装器。
 
@@ -24,7 +24,19 @@ list/get 是计划中的两个逻辑操作，validate_spec 是本地预检辅助
 
 inputs 符合 schemas/inputs.schema.json，documents 按 document_ref 映射 path/version/sha256。相对 path 以 inputs 文件所在目录为基准。SHA-256 必须是实际 UTF-8 输入字节的十六进制摘要，版本与 source_map 一致；该版本标签由父任务权威指针提供，哈希/标签一致不等于库审核了分析正确性。生成前读取并核对实际文件、Markdown 标题或 JSON Pointer，不扫描目录、不回退现算。样例见 examples/*-inputs.json。输出仅写平台允许的本会话产物目录，沿用现有文件权限，不另造沙箱。
 
-单幕使用独立输出目录，含另一份 HTML 时不覆盖混合档组。HTML 内联 CSS/ES module，无 CDN；生成配置副本、质量报告及 _generation_manifest.json，登记来源版本/实际哈希、模板版本和资产哈希。前端按原 animation/*.html 与 qa/qa_animation.json 收集，但单幕样例不可当完整 S2 提交；前端真实预览/下载/交接仍待 P3。
+每档使用独立输出目录，含另一份根HTML时不覆盖混合档组。HTML内联CSS/ES module，无CDN；生成配置副本、质量报告及_generation_manifest.json，登记来源版本/实际哈希、模板版本和资产哈希。全局full仍仅表示全局分析档，不是完整S2档组。前端原有收集与展示方式保留，真实交接仍待P3。
+
+## P4 全局模板族与完整档
+
+- `global-panorama@1.0.0`：2–6对象、1–8关系。
+- `global-question-map@1.0.0`：1–8问、最多12条依赖边，`content.question_ids`引用`context.question_map`，按显式depends_on排版，无依赖时不画假连线；重复、未知、自身依赖和环在入口拒绝。每问需task、conditions、deliverables、source_refs，点击/键盘选择时任务详情、讲解拍和焦点同步。
+- `global-route@1.0.0`：`content.stages`按inputs/approach/verification三段排列，各段含id、label、description、items、source_refs；items明确input/candidate/selected/pending/verified。结果pending时不允许显示verified项。
+
+`delivery=full,scope=global`恰含上述三类幕各一次，context.objects登记全景对象ID，question_map覆盖所有小问，direction登记已审核方向。生成01_全局问题分析.html，共用一个播放器；自动播放跨幕，上一拍可回前幕，复位回首幕首拍。场景切换淡入淡出、关系连线随当前问高亮、路线进度点持续移动；不把这些全局编排当作小问机制模拟。
+
+查询新增purpose/data-shape分别为question-dependencies/question-dag、analysis-route/three-stage-route，模式均explain。示例examples/{allocation,forecast}-global-full.json及对应overview-inputs.json。示例与P4注册项由scripts/verify/build-explanation-global-examples.py维护生成；不要单独手改生成的示例。
+
+可选`context.question_map[].entry_file`是输出目录内的相对HTML路径，例如q01/02_小问示例.html。调用者须先提供真实小问页面，生成器只测量和保留，不补造；不存在返回MISSING_INPUT且不生成全局页，路径不得跳出输出目录。manifest.entry_files_sha256及独立QA核对该页面实际字节。未提供入口时显示“该问讲解尚未提供”，不出现坏链接。打包离线完整档时必须一并保留入口文件及其依赖。
 
 成功返回 `status=generated,protocol,schema_version,resolved_templates,html_files,quality_report,manifest,qa_path,handoff_status=pending_qa`。独立 QA 未通过不可称交付完成。失败统一 `status=error,errors=[{code,field_path,message}]`、非零退出。INVALID_SPEC 按字段修配置，MISSING_INPUT 列缺件，UNSUPPORTED_CAPABILITY 换兼容模板或报告缺口；文件访问错误保留 INPUT_ACCESS_ERROR，不能当配置错误无限重试。同类配置错误最多三轮，之后回父编排。
 
@@ -49,4 +61,4 @@ linear-v1 实现 y=a*x+b；quadratic-v1 实现 y=a*x*x+b*x+c。只执行登记�
 
 registry 的 actions/state_bindings/feedback_rules/compute_ids 是能力上限；未知操作、绑定、反馈或模型按字段报错，不回退自由 HTML。契约字段与模板版本分开记录，未实现的 replay 无候选。
 
-examples 中四个有效配置均为教学合成、待运行；invalid-focus.json 预期 INVALID_SPEC，路径为 `$.scenes[0].steps[0].focus_ids[0]`。示例不是给真实智能体验收的最终配置。
+examples 中的有效配置均为教学合成、待运行；invalid-focus.json 预期 INVALID_SPEC，路径为 `$.scenes[0].steps[0].focus_ids[0]`。示例不是给真实智能体验收的最终配置。

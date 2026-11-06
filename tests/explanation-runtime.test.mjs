@@ -1,10 +1,41 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createPlayer, computeModel } from '../agent/数学建模解答助手/skills/mm-2-Web动画实现规范/templates/explanation-v1/runtime.js'
+import { createPlayer, computeModel, questionLayers } from '../agent/数学建模解答助手/skills/mm-2-Web动画实现规范/templates/explanation-v1/runtime.js'
 
 const base = new URL('../agent/数学建模解答助手/skills/mm-2-Web动画实现规范/templates/explanation-v1/', import.meta.url)
 const fixture = (domain = 'allocation', scope = 'question') => JSON.parse(fs.readFileSync(new URL(`examples/${domain}-${scope}.json`, base), 'utf8'))
+
+test('global question layout follows explicit branches rather than question order', () => {
+  const spec = fixture('allocation', 'global-full')
+  assert.deepEqual(questionLayers(spec.context.question_map, spec.scenes[1].content.question_ids), [['q01', 'q02'], ['q03']])
+  spec.context.question_map.forEach(q => { q.depends_on = [] })
+  assert.deepEqual(questionLayers(spec.context.question_map, spec.scenes[1].content.question_ids), [['q03', 'q01', 'q02']])
+  const sequential = fixture('forecast', 'global-full')
+  assert.deepEqual(questionLayers(sequential.context.question_map, sequential.scenes[1].content.question_ids), [['q01'], ['q02']])
+})
+
+test('one player crosses global scenes, selects question/route focus, and resets coherently', () => {
+  const spec = fixture('allocation', 'global-full'), player = createPlayer(spec)
+  player.play()
+  for (let i = 0; i < spec.scenes[0].steps.length; i++) player.next()
+  assert.equal(player.view().scene.id, 'questions')
+  assert.equal(player.snapshot().playing, true)
+  player.select('q03')
+  assert.deepEqual(player.snapshot().focus_ids, ['q03'])
+  assert.equal(player.view().step.id, 'q03')
+  assert.equal(player.snapshot().playing, false)
+  player.jump(0)
+  player.previous()
+  assert.equal(player.view().sceneIndex, 0)
+  assert.equal(player.view().stepIndex, spec.scenes[0].steps.length - 1)
+  player.scene(2); player.select('verification')
+  assert.deepEqual(player.snapshot().focus_ids, ['verification'])
+  player.reset()
+  assert.equal(player.view().sceneIndex, 0)
+  assert.equal(player.view().stepIndex, 0)
+  assert.equal(player.snapshot().time_index, 0)
+})
 
 test('registered calculations use the actual runtime for linear and quadratic models', () => {
   const linear = fixture().scenes[0].content

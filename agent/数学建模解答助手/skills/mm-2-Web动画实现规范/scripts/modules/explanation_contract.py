@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2] / "templates" / "explanation-v1"
 PROTOCOL = "explanation-v1"
@@ -52,6 +52,8 @@ def validate_spec(spec):
         raise ContractError("INVALID_SPEC", "$.scope", "Expected global or question")
     _validate_schema(spec, load_json(ROOT / "schemas" / f"{scope}.schema.json"), "$")
     sources = set(spec["source_map"])
+    if scope == "global":
+        _validate_question_map(spec["context"], sources)
     for name, data in spec.get("data_refs", {}).items():
         _reference(data["source_ref"], sources, f"$.data_refs.{name}.source_ref")
         if spec["source_map"][data["source_ref"]].get("format") != "json-pointer":
@@ -83,13 +85,34 @@ def validate_spec(spec):
         if "compute_id" in content and content["compute_id"] not in entry["compute_ids"]:
             raise ContractError("UNSUPPORTED_CAPABILITY", path + ".content.compute_id", "Unregistered finite calculation")
         _validate_schema(content, load_json(ROOT / entry["content_schema"]), path + ".content")
-        if scope == "global":
+        if scene["template_id"] == "global-panorama":
             ids = [obj["id"] for obj in content["objects"]]
             _unique(ids, path + ".content.objects")
             focus = set(ids)
             for ri, rel in enumerate(content["relations"]):
                 for key in ("from", "to"):
                     _reference(rel[key], focus, f"{path}.content.relations[{ri}].{key}")
+        elif scene["template_id"] == "global-question-map":
+            questions = {q["question_id"]: q for q in spec["context"].get("question_map", [])}
+            focus = set(content["question_ids"])
+            for qi, question_id in enumerate(content["question_ids"]):
+                _reference(question_id, questions, f"{path}.content.question_ids[{qi}]")
+                question = questions[question_id]
+                for field in ("conditions", "deliverables", "source_refs"):
+                    if field not in question:
+                        raise ContractError("MISSING_INPUT", f"$.context.question_map[{list(questions).index(question_id)}].{field}", "Question map requires task details and provenance")
+                for dep in question["depends_on"]:
+                    _reference(dep, focus, path + ".content.question_ids")
+        elif scene["template_id"] == "global-route":
+            if "direction" not in spec["context"]:
+                raise ContractError("MISSING_INPUT", "$.context.direction", "Route requires the reviewed global analysis direction")
+            stages = content["stages"]
+            _unique([stage["id"] for stage in stages], path + ".content.stages")
+            if [stage["kind"] for stage in stages] != ["inputs", "approach", "verification"]:
+                raise ContractError("INVALID_SPEC", path + ".content.stages", "Route order is inputs, approach, verification")
+            focus = {stage["id"] for stage in stages}
+            if spec["result_status"] == "pending" and any(item["status"] == "verified" for stage in stages for item in stage["items"]):
+                raise ContractError("INVALID_SPEC", path + ".content.stages", "Pending results cannot be presented as verified")
         else:
             focus = {"x", "y", "formula"}
             var = content["variable"]
@@ -103,21 +126,46 @@ def validate_spec(spec):
             _validate_step(step, entry, content, focus, step_path)
             for fi, ref in enumerate(step["focus_ids"]):
                 _reference(ref, focus, f"{path}.steps[{si}].focus_ids[{fi}]")
-    if scope == "global" and "question_map" in spec["context"]:
-        questions = spec["context"]["question_map"]
-        ids = [q["question_id"] for q in questions]
-        _unique(ids, "$.context.question_map")
-        for qi, question in enumerate(questions):
-            for di, ref in enumerate(question["depends_on"]):
-                _reference(ref, set(ids) - {question["question_id"]}, f"$.context.question_map[{qi}].depends_on[{di}]")
+    if scope == "global" and spec["delivery"] == "full":
+        expected = {"global-panorama", "global-question-map", "global-route"}
+        if len(spec["scenes"]) != 3 or {s["template_id"] for s in spec["scenes"]} != expected:
+            raise ContractError("MISSING_INPUT", "$.scenes", "Full global delivery requires panorama, question map and route once each")
+        panorama = next(s for s in spec["scenes"] if s["template_id"] == "global-panorama")
+        mapping = next(s for s in spec["scenes"] if s["template_id"] == "global-question-map")
+        if set(spec["context"]["objects"]) != {obj["id"] for obj in panorama["content"]["objects"]}:
+            raise ContractError("INVALID_SPEC", "$.context.objects", "Full global object IDs must match the panorama")
+        if set(mapping["content"]["question_ids"]) != {q["question_id"] for q in spec["context"]["question_map"]}:
+            raise ContractError("INVALID_SPEC", "$.context.question_map", "Full global map must cover every question")
     return {"status": "valid", "protocol": PROTOCOL, "schema_version": spec["schema_version"],
-            "delivery": spec["delivery"], "render_available": spec["delivery"] == "scene-demo" and len(spec["scenes"]) == 1 and all(get_template(s["template_id"], s["template_version"])["render_available"] for s in spec["scenes"]),
+            "delivery": spec["delivery"], "render_available": (spec["delivery"] == "full" and scope == "global" or spec["delivery"] == "scene-demo" and len(spec["scenes"]) == 1) and all(get_template(s["template_id"], s["template_version"])["render_available"] for s in spec["scenes"]),
             "notice": "Contract validation only; source readability, semantic provenance and rendering are not verified"}
 
 
 def _reference(value, available, path):
     if value not in available:
         raise ContractError("INVALID_SPEC", path, f"Unresolved reference: {value}")
+
+
+def _validate_question_map(context, sources):
+    questions = context.get("question_map", [])
+    if sum(len(q["depends_on"]) for q in questions) > 12:
+        raise ContractError("UNSUPPORTED_CAPABILITY", "$.context.question_map", "Question map supports at most 12 dependency edges")
+    ids = [q["question_id"] for q in questions]
+    _unique(ids, "$.context.question_map")
+    _source_refs(context, sources, "$.context")
+    for qi, question in enumerate(questions):
+        for di, ref in enumerate(question["depends_on"]):
+            _reference(ref, set(ids) - {question["question_id"]}, f"$.context.question_map[{qi}].depends_on[{di}]")
+        entry = question.get("entry_file")
+        if entry and (PurePosixPath(entry).is_absolute() or ".." in entry.split("/") or any(c in entry for c in "\\:?#%") or not entry.lower().endswith((".html", ".htm"))):
+            raise ContractError("INVALID_SPEC", f"$.context.question_map[{qi}].entry_file", "Question entry must be a relative local HTML file within the output directory")
+    remaining = {q["question_id"]: set(q["depends_on"]) for q in questions}
+    while remaining:
+        ready = {key for key, deps in remaining.items() if not deps}
+        if not ready:
+            index = ids.index(next(iter(remaining)))
+            raise ContractError("INVALID_SPEC", f"$.context.question_map[{index}].depends_on", "Question dependencies contain a cycle")
+        remaining = {key: deps - ready for key, deps in remaining.items() if key not in ready}
 
 
 def _validate_step(step, entry, content, focus, path):

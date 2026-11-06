@@ -7,7 +7,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 ## explanation-v1 开发分流（2026-11-05）
 
-新协议资源与调用契约见 [templates/explanation-v1/README.md](templates/explanation-v1/README.md)。explanation_catalog.py 提供 list/get/validate，render_explanation.py 支持两个 local-prototype 模板的单幕 scene-demo；--inputs 必传实际来源清单（path/version/sha256），生成前核对实际文件与当前选模。独立 check_explanation.py 在验收 Skill。旧 render/check 入口显式按协议分派，不用旧四块/固定幕数/自测绕过。full 编排未实现；默认旧链路保留，仅维护源更新，真实智能体和运行态尚未验收。
+新协议资源与调用契约见 [templates/explanation-v1/README.md](templates/explanation-v1/README.md)。explanation_catalog.py 提供 list/get/validate，render_explanation.py 支持三个全局模板的 scene-demo/full 和参数影响小问单幕；--inputs 必传实际来源清单（path/version/sha256），生成前核对实际文件与当前选模。独立 check_explanation.py 在验收 Skill。旧 render/check 入口显式按协议分派，不用旧四块/固定幕数/自测绕过。全局 full 三幕已在本地实现，小问 full 尚未实现；默认旧链路保留，仅维护源更新，真实智能体和运行态尚未验收。
 
 渲染是**确定性**的：同一份 `scene_map.json` + 同一份 `facts.json` 永远得到同一份 HTML。模型只负责场景内容，渲染由脚本完成——不要在提示词里手写 HTML 顶替这一步。
 

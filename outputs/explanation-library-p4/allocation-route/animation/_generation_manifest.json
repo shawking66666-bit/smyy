@@ -1,0 +1,48 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "resolved_templates": [
+    {
+      "id": "global-route",
+      "version": "1.0.0"
+    }
+  ],
+  "source_documents": {
+    "examples/allocation-overview-analysis.md": {
+      "path": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\templates\\explanation-v1\\examples\\allocation-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "sha256": "5115fbb915496e578807454c2cc682774428f69490e41b918577b92376b4148b"
+    }
+  },
+  "source_map": {
+    "analysis": {
+      "document_ref": "examples/allocation-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "locator": "机制说明"
+    },
+    "questions": {
+      "document_ref": "examples/allocation-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "locator": "问题地图"
+    },
+    "route": {
+      "document_ref": "examples/allocation-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "locator": "分析路线"
+    }
+  },
+  "spec_sha256": "591ca0d4797a7afbc6b4bd2c1bd44b435c2172e62b20137d558fee4b0ad94bbd",
+  "inputs_sha256": "e4689c45473d339803e303d234543426dda00cc15db98aa4608b2400150dcda9",
+  "renderer_assets_sha256": {
+    "runtime.js": "b9e3548022f6724c66243e5a9c849f86f053d0f1dda82d55a541e85f6c72a815",
+    "layouts.css": "0c22c93dbf8ea9efaf2844107dfc6b7b89b6068a676e9f66d1cc610b9193eea6",
+    "registry.json": "86175b6ecb7b7e448be514b9b82d64d3fc7730da16fe299bfee581b18fc755f3"
+  },
+  "output_sha256": {
+    "01_分析路线示例.html": "c1fb7bc76f8acc4f5b506dd4bce750d82fdd6cca0019db84d42e2b4cc7ec12d7",
+    "_explanation_spec.json": "591ca0d4797a7afbc6b4bd2c1bd44b435c2172e62b20137d558fee4b0ad94bbd",
+    "quality_report.json": "700e601dfbb351b4f28cdd9cbf555f9120fc35945fde43ace0b1792f63a497b1"
+  },
+  "entry_files_sha256": {}
+}

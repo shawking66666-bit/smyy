@@ -3,6 +3,16 @@ export function computeModel(content, x) {
   return { x, y: content.compute_id === 'linear-v1' ? a * x + b : a * x * x + b * x + c };
 }
 
+export function questionLayers(questions, ids) {
+  const pending = new Set(ids), layers = [], placed = new Set();
+  while (pending.size) {
+    const layer = questions.filter(q => pending.has(q.question_id) && q.depends_on.every(id => placed.has(id))).map(q => q.question_id);
+    layers.push(layer);
+    layer.forEach(id => { pending.delete(id); placed.add(id); });
+  }
+  return layers;
+}
+
 export function createPlayer(spec, onChange = () => {}) {
   let sceneIndex = 0;
   let stepIndex = 0;
@@ -50,8 +60,16 @@ export function createPlayer(spec, onChange = () => {}) {
     next() {
       if (stepIndex < spec.scenes[sceneIndex].steps.length - 1) {
         stepIndex++; applyStep();
+      } else if (sceneIndex < spec.scenes.length - 1) {
+        sceneIndex++; stepIndex = 0; applyStep();
       } else playing = false;
       emit();
+    },
+    previous() {
+      playing = false;
+      if (stepIndex > 0) stepIndex--;
+      else if (sceneIndex > 0) { sceneIndex--; stepIndex = spec.scenes[sceneIndex].steps.length - 1; }
+      applyStep(); emit();
     },
     jump(index) {
       if (!Number.isInteger(index) || index < 0 || index >= spec.scenes[sceneIndex].steps.length) return;
@@ -67,7 +85,13 @@ export function createPlayer(spec, onChange = () => {}) {
       playing = false; parameters[sceneIndex].x = x; emit();
     },
     select(id) {
-      if (!spec.scenes[sceneIndex].content.objects?.some(obj => obj.id === id)) return;
+      const content = spec.scenes[sceneIndex].content;
+      const ids = content.objects?.map(obj => obj.id) || content.question_ids || content.stages?.map(s => s.id) || [];
+      if (!ids.includes(id)) return;
+      if (content.question_ids || content.stages) {
+        const index = spec.scenes[sceneIndex].steps.findIndex(step => step.focus_ids.includes(id));
+        if (index >= 0) stepIndex = index;
+      }
       playing = false; focus = [id]; emit();
     },
     reset() {
@@ -89,7 +113,7 @@ function mountExplanation(spec) {
     const el = make('button', text); el.type = 'button'; el.setAttribute('aria-label', label); el.onclick = handler; return el;
   };
   const header = make('header');
-  header.append(make('p', '交互讲解 / 单幕能力示例', 'eyebrow'), make('h1', spec.title));
+  header.append(make('p', spec.delivery === 'full' ? '交互讲解 / 全局分析' : '交互讲解 / 单幕能力示例', 'eyebrow'), make('h1', spec.title));
   header.append(make('p', spec.scope === 'global' ? spec.context.objective : spec.context.task, 'task'));
   const status = spec.data_status === 'synthetic' ? '教学合成数据 · 正式结果待运行' : spec.result_status === 'verified' ? '引用已核验结果 · 交付仍需独立验收' : '输入事实 · 正式结果待运行';
   header.append(make('p', status, 'status'));
@@ -106,7 +130,7 @@ function mountExplanation(spec) {
   let player;
   let timer = 0;
   const play = button('播放讲解', '播放或暂停讲解', () => player.snapshot().playing ? player.pause() : player.play());
-  const previous = button('上一拍', '回看上一拍', () => player.jump(player.view().stepIndex - 1));
+  const previous = button('上一拍', '回看上一拍', () => player.previous());
   const next = button('下一拍', '跳到下一拍', () => { player.pause(); player.next(); });
   const reset = button('复位', '回到讲解示例并重置参数', () => player.reset());
   const exportButton = button('导出状态', '下载当前播放器状态', () => {
@@ -117,15 +141,31 @@ function mountExplanation(spec) {
   controls.append(previous, play, next, reset, exportButton, progress);
   root.append(header, sceneNav, stage, narration, sources, controls);
 
-  function drawPanorama(scene) {
+  function drawGraph(scene) {
+    const isMap = scene.template_id === 'global-question-map';
+    const questions = isMap ? spec.context.question_map.filter(q => scene.content.question_ids.includes(q.question_id)) : [];
+    const nodes = isMap ? questions.map(q => ({ id: q.question_id, label: q.question_id, description: q.task })) : scene.content.objects;
+    const relations = isMap ? questions.flatMap(q => q.depends_on.map(id => ({ from: id, to: q.question_id, label: '依赖' }))) : scene.content.relations;
     const diagram = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    diagram.classList.add('panorama');
-    diagram.setAttribute('role', 'group'); diagram.setAttribute('aria-label', '对象关系全景');
+    diagram.classList.add('panorama'); if (isMap) diagram.classList.add('question-map');
+    diagram.setAttribute('role', 'group'); diagram.setAttribute('aria-label', isMap ? '问题任务与依赖地图' : '对象关系全景');
     const mobile = matchMedia('(max-width: 420px)');
-    const positionsForViewport = () => Object.fromEntries(scene.content.objects.map((obj, i, all) => {
+    let graphHeight = 390;
+    const positionsForViewport = () => {
+      if (isMap) {
+        const columns = mobile.matches ? 2 : 3, width = mobile.matches ? 380 : 760;
+        let top = 65; const result = {};
+        questionLayers(questions, scene.content.question_ids).forEach(layer => {
+          layer.forEach((id, i) => { result[id] = { x: width * ((i % columns) + .5) / Math.min(columns, layer.length), y: top + Math.floor(i / columns) * 90 }; });
+          top += Math.ceil(layer.length / columns) * 90 + 50;
+        });
+        graphHeight = Math.max(180, top - 75); return result;
+      }
+      return Object.fromEntries(nodes.map((obj, i, all) => {
       const angle = -Math.PI / 2 + i * 2 * Math.PI / all.length;
       return [obj.id, mobile.matches ? { x: 190 + 120 * Math.cos(angle), y: 240 + 160 * Math.sin(angle) } : { x: 380 + 250 * Math.cos(angle), y: 195 + 125 * Math.sin(angle) }];
-    }));
+      }));
+    };
     let positions = positionsForViewport();
     const svg = (tag, attrs, parent = diagram) => {
       const el = document.createElementNS(diagram.namespaceURI, tag);
@@ -133,9 +173,9 @@ function mountExplanation(spec) {
     };
     const defs = svg('defs', {}); const marker = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
     svg('path', { d: 'M0 0L10 5L0 10Z', fill: '#9aafd0' }, marker);
-    const edges = scene.content.relations.map(() => svg('line', { class: 'relation-line', 'marker-end': 'url(#arrow)' }));
+    const edges = relations.map(() => svg('line', { class: 'relation-line', 'marker-end': 'url(#arrow)' }));
     const description = make('p', '', 'object-note');
-    const objects = scene.content.objects.map(obj => {
+    const objects = nodes.map(obj => {
       const position = positions[obj.id];
       const card = svg('g', { transform: `translate(${position.x},${position.y})`, role: 'button', tabindex: 0, 'aria-label': `查看${obj.label}`, class: 'object-node' });
       card.onclick = () => player.select(obj.id);
@@ -147,23 +187,56 @@ function mountExplanation(spec) {
       card.dataset.objectId = obj.id; return card;
     });
     function arrange() {
-      positions = positionsForViewport(); diagram.setAttribute('viewBox', mobile.matches ? '0 0 380 480' : '0 0 760 390');
+      positions = positionsForViewport(); diagram.setAttribute('viewBox', isMap ? `0 0 ${mobile.matches ? 380 : 760} ${graphHeight}` : mobile.matches ? '0 0 380 480' : '0 0 760 390');
       objects.forEach(card => { const p = positions[card.dataset.objectId]; card.removeAttribute('transform'); card.style.transform = `translate(${p.x}px,${p.y}px)`; });
       edges.forEach((edge, i) => {
-        const rel = scene.content.relations[i], from = positions[rel.from], to = positions[rel.to];
+        const rel = relations[i], from = positions[rel.from], to = positions[rel.to];
         const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy) || 1;
         Object.entries({ x1: from.x + dx / length * 52, y1: from.y + dy / length * 30, x2: to.x - dx / length * 66, y2: to.y - dy / length * 40 }).forEach(([key, value]) => edge.setAttribute(key, value));
       });
     }
     arrange(); mobile.addEventListener('change', arrange);
     addEventListener('pagehide', () => mobile.removeEventListener('change', arrange), { once: true });
-    const relations = make('ul', '', 'relations');
-    const labels = Object.fromEntries(scene.content.objects.map(obj => [obj.id, obj.label]));
-    scene.content.relations.forEach(rel => relations.append(make('li', `${labels[rel.from]} → ${labels[rel.to]}  ${rel.label}`)));
-    stage.append(diagram, description, relations);
+    const labels = Object.fromEntries(nodes.map(obj => [obj.id, obj.label]));
+    const relationList = make('ul', '', 'relations');
+    relations.forEach(rel => relationList.append(make('li', `${labels[rel.from]} → ${labels[rel.to]}  ${rel.label}`)));
+    stage.append(diagram, description, relationList);
+    const detail = make('section', '', 'question-detail'), task = make('h3'), conditions = make('p'), deliverables = make('ul');
+    const entry = make('a', '进入小问讲解', 'question-entry'), pending = make('p', '该问讲解尚未提供', 'status');
+    if (isMap) { detail.setAttribute('aria-live', 'polite'); detail.append(task, conditions, deliverables, entry, pending); stage.append(detail); }
     updateStage = view => {
       objects.forEach(card => { const active = view.state.focus_ids.includes(card.dataset.objectId); card.classList.toggle('active', active); card.setAttribute('aria-pressed', String(active)); });
-      description.textContent = scene.content.objects.filter(obj => view.state.focus_ids.includes(obj.id)).map(obj => obj.description).join('  ');
+      edges.forEach((edge, i) => edge.classList.toggle('active', view.state.focus_ids.includes(relations[i].from) || view.state.focus_ids.includes(relations[i].to)));
+      description.textContent = nodes.filter(obj => view.state.focus_ids.includes(obj.id)).map(obj => obj.description).join('  ');
+      if (isMap) {
+        const question = questions.find(q => view.state.focus_ids.includes(q.question_id)) || questions[0];
+        task.textContent = `${question.question_id}  ${question.task}`;
+        conditions.textContent = `条件增量  ${question.conditions}`;
+        deliverables.replaceChildren(...question.deliverables.map(text => make('li', text)));
+        entry.hidden = !question.entry_file; pending.hidden = !!question.entry_file;
+        if (question.entry_file) entry.href = question.entry_file; else entry.removeAttribute('href');
+      }
+    };
+  }
+
+  function drawRoute(scene) {
+    const layout = make('div', '', 'route-layout');
+    const track = make('div', '', 'route-track'), carrier = make('span', '', 'route-carrier'); track.append(carrier);
+    track.setAttribute('aria-hidden', 'true');
+    const stages = scene.content.stages;
+    const statuses = { input: '输入', candidate: '候选', selected: '已选', pending: '待验证', verified: '已验证' };
+    const cards = stages.map((item, i) => {
+      const card = button(item.label, `查看${item.label}`, () => player.select(item.id)); card.classList.add('route-node');
+      const description = make('p', item.description); card.append(description);
+      item.items.forEach(part => { const row = make('span', '', 'route-item'); row.append(make('small', statuses[part.status], `evidence ${part.status}`), make('span', part.label)); card.append(row); });
+      card.dataset.stageId = item.id; layout.append(card); return card;
+    });
+    stage.append(track, layout);
+    updateStage = view => {
+      const index = Math.max(0, stages.findIndex(s => view.state.focus_ids.includes(s.id)));
+      cards.forEach((card, i) => { card.classList.toggle('active', i === index); card.setAttribute('aria-pressed', String(i === index)); });
+      carrier.style.left = `${(index + .5) * 100 / stages.length}%`;
+      track.style.setProperty('--route-progress', `${(index + .5) * 100 / stages.length}%`);
     };
   }
 
@@ -222,14 +295,17 @@ function mountExplanation(spec) {
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) old.remove();
         else old.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-8px)' }], { duration: 180 }).finished.then(() => old.remove());
       }
-      if (view.scene.template_id === 'global-panorama') drawPanorama(view.scene); else drawParameter(view.scene);
+      if (['global-panorama', 'global-question-map'].includes(view.scene.template_id)) drawGraph(view.scene);
+      else if (view.scene.template_id === 'global-route') drawRoute(view.scene);
+      else drawParameter(view.scene);
     }
     updateStage(view);
     caption.textContent = view.caption; explanation.textContent = view.explanation; feedback.textContent = view.feedback;
     progress.textContent = `${view.stepIndex + 1} / ${view.scene.steps.length}`;
     play.textContent = view.state.playing ? '暂停讲解' : '继续讲解';
     play.setAttribute('aria-pressed', String(view.state.playing));
-    previous.disabled = view.stepIndex === 0; next.disabled = view.stepIndex === view.scene.steps.length - 1;
+    previous.disabled = view.stepIndex === 0 && view.sceneIndex === 0;
+    next.disabled = view.stepIndex === view.scene.steps.length - 1 && view.sceneIndex === spec.scenes.length - 1;
     [...sceneNav.children].forEach((el, i) => el.setAttribute('aria-current', String(i === view.sceneIndex)));
     sourceBody.replaceChildren(...view.step.source_refs.map(ref => {
       const source = spec.source_map[ref];
@@ -237,13 +313,14 @@ function mountExplanation(spec) {
     }));
   }
   player = createPlayer(spec, update);
-  spec.scenes.forEach((scene, i) => sceneNav.append(button(`${i + 1} ${scene.template_id === 'global-panorama' ? '对象与关系' : '参数如何影响结果'}`, `切换到第${i + 1}幕`, () => player.scene(i))));
+  const sceneNames = { 'global-panorama': '对象与关系', 'global-question-map': '问题地图', 'global-route': '分析路线', 'question-parameter-effect': '参数如何影响结果' };
+  spec.scenes.forEach((scene, i) => sceneNav.append(button(`${i + 1} ${sceneNames[scene.template_id]}`, `切换到第${i + 1}幕`, () => player.scene(i))));
   update(player.view());
   addEventListener('pagehide', () => clearTimeout(timer), { once: true });
   addEventListener('keydown', event => {
-    if (['INPUT', 'BUTTON', 'SUMMARY', 'TEXTAREA'].includes(event.target.tagName)) return;
+    if (['INPUT', 'BUTTON', 'A', 'SUMMARY', 'TEXTAREA'].includes(event.target.tagName)) return;
     if (event.key === 'ArrowRight') { event.preventDefault(); player.pause(); player.next(); }
-    if (event.key === 'ArrowLeft') { event.preventDefault(); player.jump(player.view().stepIndex - 1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); player.previous(); }
     if (event.key === ' ') { event.preventDefault(); player.snapshot().playing ? player.pause() : player.play(); }
     if (event.key.toLowerCase() === 'r') player.reset();
   });

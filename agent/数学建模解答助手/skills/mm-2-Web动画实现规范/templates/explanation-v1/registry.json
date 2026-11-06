@@ -1,6 +1,6 @@
 {
   "protocol": "explanation-v1",
-  "registry_version": "1.0.0",
+  "registry_version": "1.1.0",
   "templates": [
     {
       "id": "global-panorama",
@@ -76,7 +76,8 @@
       "state_schema": "schemas/state.schema.json",
       "data_bindings": [],
       "delivery_scopes": [
-        "scene-demo"
+        "scene-demo",
+        "full"
       ]
     },
     {
@@ -179,6 +180,164 @@
       "data_bindings": [],
       "delivery_scopes": [
         "scene-demo"
+      ]
+    },
+    {
+      "id": "global-question-map",
+      "version": "1.0.0",
+      "scope": "global",
+      "status": "local-prototype",
+      "render_available": true,
+      "purpose": "问题任务与实际依赖",
+      "purposes": [
+        "question-dependencies"
+      ],
+      "data_shapes": [
+        "question-dag"
+      ],
+      "applicable": [
+        "已审核分析的全局介绍"
+      ],
+      "not_applicable": [
+        "求解或推导小问",
+        "隐式按题号构造依赖"
+      ],
+      "required_inputs": [
+        "context",
+        "source_map",
+        "steps",
+        "context.question_map",
+        "content.question_ids"
+      ],
+      "display_models": [
+        "已审核任务及方向 不进行重算"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "实际分析与来源已提供"
+          ],
+          "limitations": [
+            "不产生新求解结果"
+          ]
+        }
+      },
+      "compute_ids": [],
+      "layouts": [
+        "question-map"
+      ],
+      "editable_fields": [
+        "title",
+        "context",
+        "scenes[].content",
+        "scenes[].steps"
+      ],
+      "limits": {
+        "questions": 8,
+        "dependency_edges": 12
+      },
+      "content_schema": "schemas/question-map.schema.json",
+      "examples": [
+        "examples/allocation-question-map.json",
+        "examples/forecast-question-map.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "full-global",
+        "missing-source",
+        "keyboard-mobile"
+      ],
+      "actions": [
+        "select-object"
+      ],
+      "state_bindings": [
+        "state.step_number"
+      ],
+      "feedback_rules": [],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo",
+        "full"
+      ]
+    },
+    {
+      "id": "global-route",
+      "version": "1.0.0",
+      "scope": "global",
+      "status": "local-prototype",
+      "render_available": true,
+      "purpose": "输入到分析与验证的路线",
+      "purposes": [
+        "analysis-route"
+      ],
+      "data_shapes": [
+        "three-stage-route"
+      ],
+      "applicable": [
+        "已审核分析的全局介绍"
+      ],
+      "not_applicable": [
+        "求解或推导小问",
+        "隐式按题号构造依赖"
+      ],
+      "required_inputs": [
+        "context",
+        "source_map",
+        "steps",
+        "context.direction",
+        "content.stages"
+      ],
+      "display_models": [
+        "已审核任务及方向 不进行重算"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "实际分析与来源已提供"
+          ],
+          "limitations": [
+            "不产生新求解结果"
+          ]
+        }
+      },
+      "compute_ids": [],
+      "layouts": [
+        "route"
+      ],
+      "editable_fields": [
+        "title",
+        "context",
+        "scenes[].content",
+        "scenes[].steps"
+      ],
+      "limits": {
+        "stages": 3,
+        "items_per_stage": 4
+      },
+      "content_schema": "schemas/route.schema.json",
+      "examples": [
+        "examples/allocation-route.json",
+        "examples/forecast-route.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "full-global",
+        "missing-source",
+        "keyboard-mobile"
+      ],
+      "actions": [
+        "select-object"
+      ],
+      "state_bindings": [
+        "state.step_number"
+      ],
+      "feedback_rules": [],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo",
+        "full"
       ]
     }
   ]

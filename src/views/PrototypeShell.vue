@@ -21,7 +21,6 @@
       <div class="hero-reco">
         <div class="sec-head">
           <h2>精选案例</h2>
-          <span class="sub">已完成完整解答 · 点击查看全部产物</span>
           <div class="grow"></div>
           <div class="sec-acts">
             <button class="icon-btn" id="car-prev" onclick="carMove(-1)" title="上一组">
