@@ -1,0 +1,7 @@
+# 运行态工作区：隔离构建区与交付树都落在这里，绝不进版本库（交付树由平台 publish 到外部仓库）
+runtimes/*
+!runtimes/.gitkeep
+
+# Python 缓存
+__pycache__/
+*.pyc

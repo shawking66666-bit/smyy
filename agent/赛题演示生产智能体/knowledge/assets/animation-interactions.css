@@ -1,0 +1,31 @@
+/* =============================================================================
+ * animation-interactions.css —— 交互构件配套样式（v1，2026-11-03）
+ *
+ * 与 animation-interactions.js 成对使用：生成器需同时内联本文件（<style> 内）
+ * 与 JS。类名统一以 ix- 前缀，避免与 shell 的 .dot / .progwrap 等既有类冲突。
+ * 注意：.progwrap / #prog 是 shell 的翻幕进度条（fixed 定位），构件内不要用。
+ * ========================================================================== */
+
+.ixbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:4px 0 2px}
+.ixbtn{font-size:12.5px;line-height:1;padding:7px 13px;border-radius:8px;border:1px solid var(--line,#dfe9ea);
+  background:#fff;color:var(--ink,#0b2e36);cursor:pointer;font-family:inherit;transition:.15s}
+.ixbtn:hover{border-color:#12a594;color:#0d7f74}
+.ixbtn.on{background:#12a594;border-color:#12a594;color:#fff}
+.ixbtn:disabled{opacity:.4;cursor:default}
+.ixprog{flex:1;min-width:150px;height:6px;border-radius:4px;background:#eef3f4;overflow:hidden}
+.ixprog>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#12a594,#1e9fc4);transition:width .35s ease}
+.ixcap{font-size:13px;line-height:1.85;color:var(--ink2,#3d6570);margin-top:10px}
+.ixcap b{color:#0d7f74}
+.ixchk{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink,#0b2e36);
+  border:1px solid var(--line,#dfe9ea);border-radius:8px;padding:5px 11px;background:#fff;
+  cursor:pointer;margin:0 6px 6px 0;font-family:inherit}
+.ixchk.on{background:#eef8f6;border-color:#cfe7e5;color:#0d7f74}
+.ixchk>i{width:9px;height:9px;border-radius:50%;background:#cfdde0;display:inline-block}
+.ixchk.on>i{background:#12a594}
+.ixgrid{display:grid;gap:3px}
+.ixcell{height:24px;border-radius:3px;background:#eef3f4;cursor:pointer;transition:transform .15s}
+.ixcell:hover{outline:2px solid #12a594}
+.ixcell.on{outline:2px solid #0d7f74}
+.ixtip{font-size:12px;color:var(--muted,#7c949c);margin-top:8px;line-height:1.7}
+table.tb tr.clk{cursor:pointer}
+.clkrow{font-size:12.5px;color:var(--muted,#7c949c);margin-top:6px}
