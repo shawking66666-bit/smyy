@@ -80,6 +80,17 @@ public/cases/<pX>/
 4. **无 AI 交互暗示**：任何交付文件里都不要出现「可继续在平台上与 AI 交互修改 / 让 AI 改摘要 / 换模型再试」这类暗示平台交互的文案；五个文件夹都是**静态交付物**，交互只在 replay 内部发生（且 replay 本身也已禁 AI 交互，见《复现页制作规范》§0）。
 5. **数据通道**：动画与论文里出现的「实算值」必须同源——以脚本 `code/` 跑出的 `result*.xlsx` 为准，不得各写一套数字。
 
+### 0.3.1 数字纪律双模式（v2.10.0 分工改造）
+
+数字纪律按输入形态分两种模式，纪律强度相同、数字来源不同：
+
+| 模式 | 触发条件 | 数字来源 | data.json 写法 |
+|---|---|---|---|
+| **独立实算模式** | 本地演练，无 `RESULTS_SOURCE` | `_stage/code/` 实算脚本跑真实附件（现行纪律，§1.6 不变） | 每键标 `channel`（cite/data/derived）与来源 |
+| **RUN 导入模式** | 平台注入 `RESULTS_SOURCE`（论文智能体 RUN 目录，只读） | `tools/import_results.py` 校验导入的 `_stage/imported/` 证据池：`数据/` 文本数值 + `论文/paper_trace.yaml` claims 的 `value` | 每键 `value` 取自证据池，`source` 标 RUN 相对路径（如 `数据/结果.csv`），`channel` 沿用三通道；**数字零现算** |
+
+两种模式下动画上屏数字都必须能在 `data.json` 找到来源键（游离数字判错）、无示意词、无 inferred 上屏——这部分纪律（§1.6 / §9.1）不因模式而放松。导入模式额外由 `verify.py` 的 `check_import_provenance` 把关：`data.json` 全部数值 ⊆ RUN 证据池；`code/`、`result/` 与 RUN 产物哈希一致（搬运未改写）。输入契约见 `agent-io-spec.md` §2.5。
+
 ---
 
 ## 1. animation（赛题分析动画）

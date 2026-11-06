@@ -1,8 +1,8 @@
 # 智能体改造规范：I/O 契约（解题材料 / 产出材料 / 命名）
 
-- 版本：v1.0
+- 版本：v1.1（v1.1 新增 §2.5 RESULTS_SOURCE 与 RUN 导入模式：结果与代码由论文智能体 RUN 目录产出，本智能体不自主实算）
 - 适用 skill：`case-fivefolders`
-- 关联文档：`SKILL.md`（调度与隔离纪律）、`references/spec.md`（内容制作规范）、`references/selfcheck.json`（自检条目）、`scripts/scaffold.py`、`scripts/verify.py`
+- 关联文档：`SKILL.md`（调度与隔离纪律）、`references/spec.md`（内容制作规范）、`references/selfcheck.json`（自检条目）、`scripts/scaffold.py`、`scripts/verify.py`、`scripts/import_results.py`
 
 ## 0. 目的与范围
 
@@ -24,6 +24,8 @@
 | 实训指导书 | `guide/` | `<slug>_guide_v<N>.html` | 1 份实训指导书 |
 
 > 复现页（`replay/`）自 v2 起改为 shadow-DOM 全内联，内部五幕通过 `data-act-title` 与 `animation/` 五份文件**标题对齐**，不再依赖 `ANIM_FILES` 外链映射或 `../animation/` iframe（见 `spec.md` §6.1、§9.1）。
+
+> **RUN 导入模式（v1.1）**：注入 `RESULTS_SOURCE` 时交付面恢复四文件夹——`code/`（RUN 主程序复制改名）与 `result/`（RUN 论文 HTML 复制改名 + 支撑材料清单 MD）回到交付面，内容**从论文智能体 RUN 目录搬运**，本智能体不自主实算（见 §2.5、§3.3）。独立实算模式（本地无 RUN）维持裁剪后两文件夹交付面。
 
 ## 2. 解题材料路径（输入契约）
 
@@ -65,6 +67,26 @@ python scripts/scaffold.py init p6 --root public/cases --problem "problems/2026/
 | 题面可得 | 至少一个可解析 PDF | 中止，报「题面缺失」 |
 | 题号一致 | 注入/推断的 `<pX>` 与目录题号一致 | 告警并显式确认 |
 
+### 2.5 RESULTS_SOURCE：论文智能体 RUN 目录（RUN 导入模式输入）
+
+平台正式形态下，除题源外还注入 **RESULTS_SOURCE**：论文生产智能体（math-modeling-paper-agent）一次运行的 RUN 目录，**只读**。注入即切换为 RUN 导入模式——「结果与代码」由该 RUN 产出，本智能体对 RUN **零写入、零现算**。目录契约见该智能体 `references/artifact-contract.md`，关键事实：
+
+| 事实 | 内容 |
+|---|---|
+| 固定子目录 | `解析/` `代码/`（含 `.runlogs/`）`数据/`（含 `manifest.json`）`图表/` `论文/`（paper.md、paper.html、paper_trace.yaml、paper_manifest.json 等）`校验报告/`（validation.json 等）`.state/` |
+| 数据清单 | `数据/manifest.json` 覆盖 `数据/` 与 `图表/` 全部非隐藏文件的 path/bytes/sha256/modified_at |
+| 导入前置 | `校验报告/validation.json` 的 `status` 必须为 `pass` |
+| 数字溯源 | `论文/paper_trace.yaml` 的 `claims[]`（id/text/value/unit/channel/source/locator/paper_anchor）：`source` 须在 `数据/` 或 `图表/` 下（`quote` 另可用 `解析/`）；`value` 须能在 source 的数值集合中找到 |
+
+导入动作由 `tools/import_results.py` 完成（或平台物化副本 `skills/spec-2-构建验收与交接/scripts/import_results.py`）：四道校验（结构齐全 / validation=pass / manifest 逐文件 sha256 重算 / trace 勾稽）全部通过后，把证据复制到 `__build__/_stage/imported/` 并写 `import_report.json`（导入凭证，`scaffold.py finalize` 与 `verify.py` 据此切导入模式门禁）。任何一道失败即整体失败，不落半份 imported/。
+
+| 校验项 | 条件 | 失败处置 |
+|---|---|---|
+| RUN 结构齐全 | 六个固定子目录 + 关键产物存在 | 中止，报缺失项 |
+| 校验结论 | `validation.json` `status=pass` | 中止，报「上游未过校验，不导入」 |
+| 清单哈希 | manifest 逐文件 sha256 重算一致 | 中止，报被改/丢失文件 |
+| trace 勾稽 | claims 的 source 落点合法、value 命中 source 数值集 | 中止，报失败 claim |
+
 ## 3. 产出材料路径（输出契约）
 
 ### 3.1 双层根模型
@@ -78,28 +100,54 @@ python scripts/scaffold.py init p6 --root public/cases --problem "problems/2026/
 
 ### 3.2 隔离构建区（生成阶段唯一写入处）
 
+独立实算模式（默认，本地无 RUN）：
+
 ```
 R/<pX>/
 ├─ __build__/                      ← 隔离构建区（生成阶段唯一写入处）
 │  ├─ _stage/                      ← 中间物：build_data.py / data.json / 临时片段
+│  │  ├─ code/                     ← 中间物：实算脚本 <slug>_code_v<N>.py（不进交付面，仅作溯源凭证）
+│  │  └─ imported/                 ← （导入模式）RUN 证据副本 + 上级 import_report.json
 │  ├─ animation/  01_…html … 05_…html
-│  ├─ code/       <slug>_code_v<N>.py
-│  ├─ guide/      <slug>_guide_v<N>.html
-│  ├─ result/     <slug>_result_v<N>.html  +  <slug>_result_02_v<N>.md
 │  └─ replay/     <slug>_replay_v<N>.html
-└─ animation/  code/  guide/  result/  replay/   ← finalize 后存在（事务性落盘，可重入）
+└─ animation/  replay/  _stage/    ← finalize 后存在（事务性落盘，可重入）
+```
+
+RUN 导入模式（注入 RESULTS_SOURCE 时，交付面恢复四文件夹）：
+
+```
+R/<pX>/
+├─ __build__/
+│  ├─ _stage/
+│  │  ├─ import_report.json        ← 导入凭证（import_results.py 产出，status=pass 才可 finalize）
+│  │  ├─ imported/                 ← RUN 证据：数据/(含 manifest) 图表/ 代码/ 论文/(paper.html 等) 校验报告/
+│  │  └─ data.json                 ← 依据 imported/ 证据池撰写，每个数值标 source，数字零现算
+│  ├─ animation/  replay/
+│  ├─ code/       <slug>_code_v<N>.py      ← RUN 代码/ 主程序复制改名（哈希须与 imported/代码/ 一致）
+│  └─ result/     <slug>_result_v<N>.html  ← RUN 论文/paper.html 复制改名（哈希一致）
+│                 <slug>_result_02_v<N>.md ← 依据 paper_trace.yaml 生成的支撑材料清单
+└─ animation/  replay/  code/  result/  _stage/   ← finalize 后存在
 ```
 
 ### 3.3 落盘顺序与 finalize 门禁
 
-生成严格遵循：
+独立实算模式：
 
 ```
-code/（跑出真实数字） → build_data.py（产出 data.json） → animation/（用 data.json 数字）
-→ guide/ → result/ → replay/（最后）
+code/_stage（跑出真实数字） → build_data.py（产出 data.json） → animation/（用 data.json 数字）
+→ replay/（最后）
 ```
 
-`scaffold.py finalize` 在落盘前执行**硬门禁**：若 `animation/` 已写入 `.html` 但 `__build__/_stage/data.json` 缺失或 JSON 非法，直接 `sys.exit`，不落残缺、不污染交付树（详见 `spec.md` §8）。
+RUN 导入模式：
+
+```
+import_results.py（校验并导入 RUN → _stage/imported/ + import_report.json）
+→ 依据 imported/ 证据池撰写 data.json（数字零现算，键标 source）
+→ animation/（用 data.json 数字） → code/ 与 result/ 搬运改名（可与 animation 并行，finalize 前就位）
+→ replay/（最后）
+```
+
+`scaffold.py finalize` 在落盘前执行**硬门禁**：若 `animation/` 已写入 `.html` 但 `__build__/_stage/data.json` 缺失或 JSON 非法，直接 `sys.exit`，不落残缺、不污染交付树（详见 `spec.md` §8）；导入模式下另校验 `import_report.json` 的 `status=pass`。
 
 ### 3.4 finalize 与 publish
 
@@ -130,6 +178,8 @@ code/（跑出真实数字） → build_data.py（产出 data.json） → animat
 | `result/`（支撑） | `<slug>_result_02_v<N>.md` | `sem-ad-optimization_result_02_v16.md` |
 | `replay/` | `<slug>_replay_v<N>.html` | `sem-ad-optimization_replay_v16.html` |
 
+> 上表 `code/` 与 `result/` 两行在 RUN 导入模式下生效（内容从 RUN 搬运，见 §2.5/§3.2）；独立实算模式下 code 落 `_stage/code/`、result 不产出（见 §1 注）。
+
 ### 4.3 约束
 
 - `animation/` 五份必须 `01`–`05` 连续、无缺号、无 `_01_` 之外的冗余。
@@ -142,6 +192,8 @@ code/（跑出真实数字） → build_data.py（产出 data.json） → animat
 本规范的路径与命名约束，由 `spec.md` 与 `verify.py` 的既有机制兜底，本规范不再重复定义，仅做衔接：
 
 - **data.json 先行**：`animation/` 上屏数字全部来自 `data.json`（`spec.md` §1.6）；finalize 硬门禁（§8）与本规范 §3.3 同源。
+- **数字纪律双模式**（`spec.md` §0.3）：独立实算模式数字来自 `_stage/code/` 实算；RUN 导入模式数字必须 ⊆ `_stage/imported/` 证据池（imported/数据 文本数值 + trace claim 值），`verify.py` 的 `check_import_provenance` 实测。
+- **搬运未改写**（导入模式）：`code/` 与 `imported/代码/`、`result/` 论文 HTML 与 `imported/论文/paper.html` 分别做 SHA-256 哈希一致校验；`imported/数据+图表` 按 manifest 复验哈希。
 - **模板未被改写**：`assets/` 五类模板 SHA-256 比对 `references/asset_baseline.json`（`spec.md` §9.1）。
 - **replay 全内联**：无 `../animation/` iframe、无 `ANIM_FILES` 外链、五幕内联、零外链（§9.1）。
 - **动画数值纪律**：游离数字与示意词扫描（§9.1）。
@@ -160,3 +212,5 @@ python scripts/verify.py --selftest
 
 - 平台注入 `PROBLEM_SOURCE` 的元数据类型（是否分别给 `problem_pdf` / `attachment_dir`）尚待平台侧确认；本规范 §2.2 以目录内约定为主、元数据为优。
 - `<slug>` 在平台形态下是否允许从题面自动派生，待平台发号策略确定；本规范以「平台注入」为前提。
+- `RESULTS_SOURCE` 的注入方式（任务文本键值 or 环境变量）与 RUN 目录在平台侧的转存位置待确认；本规范以「平台注入只读路径」为前提，注入即切导入模式。
+- 导入模式下 `result/_02` 支撑材料清单的模板格式（claim id → 数据文件 → 论文锚点三列）暂由生成侧按 `paper_trace.yaml` 自行组织，未锁定模板。

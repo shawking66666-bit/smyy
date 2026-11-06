@@ -2,6 +2,27 @@
 
 > 版本与开发文档对齐：`manifest.json` 中 `version` 字段。方案脉络的维护者侧 CHANGELOG 不随包分发，仅维护者留存。
 
+## v2.10.0 · 2026-11-06 · 分工改造：结果与代码由论文智能体 RUN 目录产出（功能）
+
+- **起因**：与论文生产智能体（math-modeling-paper-agent，`LUNWENagent` 分发包）分工——本包不再自主产出「结果与代码」，改为消费该智能体一次运行的 RUN 目录（固定子目录 解析/代码/数据/图表/论文/校验报告，产物契约见其 `references/artifact-contract.md`）。本包专注 animation / replay 演示制作；数字一律来自 RUN 证据，零现算。
+- **新增**：
+  - `tools/import_results.py`（及 skills 副本）：RUN 导入校验器——四道校验（RUN 结构齐全 / `校验报告/validation.json` status=pass / `数据/manifest.json` 逐文件 sha256 重算 / `论文/paper_trace.yaml` claims 勾稽：source 落点合法 + value 命中 source 数值集）全部通过才把证据复制到 `__build__/_stage/imported/` 并写 `import_report.json`（导入凭证）；RUN 只读，任一失败不落半份。`--selftest` 6 项（合法导入 / 哈希篡改判败 / validation 判败 / trace 判败）。
+  - `run/run_agent.py --source-results <RUN>`：注入即走 RUN 导入模式（先导入校验，data.json 门禁改走导入语义）；缺省行为不变（独立实算），向后兼容本地演练。
+- **变更**：
+  - `tools/scaffold.py`（及 skills 副本）：交付面双模式——`FOLDERS_IMPORT=["animation","replay","code","result"]`，以 `_stage/import_report.json` 为形态标记（`tree_folders()`）；`init` 增建 `_stage/imported/`；`finalize` 增导入门禁（import_report status 须 pass）且空文件夹校验按形态集合；独立模式实算脚本软警告不适用于导入模式。
+  - `tools/verify.py`（及 skills 副本）：`in_import_mode()` 自动切形态——交付面四文件夹、code/result 与 replay 的 slug·N 交叉对齐、实算通道判据改「imported/代码 就位」；新增 `check_import_provenance`（build 与 delivery 两阶段）：imported 数据/图表按 manifest 复验哈希、`data.json` 全部数值 ⊆ RUN 证据池（imported/数据 文本数值 + trace claim 值，含 ±100% 容差）、`code/` 与 `imported/代码/`、`result/` 论文 HTML 与 `imported/论文/paper.html` SHA-256 一致（搬运未改写）。端到端冒烟：正例 8 项导入门禁全过，现算数字与代码篡改两个负例均被拦截。
+  - `knowledge/references/agent-io-spec.md`（v1.0→v1.1）：新增 §2.5 RESULTS_SOURCE 输入契约（RUN 目录事实表 + 导入校验表）、§3.2/§3.3 双模式构建区与落盘顺序（导入校验 → data.json → animation → code/result 搬运 → replay 最后）、§4.2 命名适用范围注记、§5 导入门禁衔接、§6 开放项。
+  - `knowledge/references/spec.md`：新增 §0.3.1「数字纪律双模式」——独立实算模式（现行纪律）与 RUN 导入模式（数字 ⊆ 证据池、键标 source）纪律同强度。
+  - `AGENTS.md`：交付范围声明、输入契约表（+RESULTS_SOURCE）、六步工作流第 3/4 步双模式、强约束与「不做」边界（对 RUN 零写入零现算；导入模式 code/result 只搬运不改写）、工具集登记 import_results.py。
+  - `skills/spec-0/1/2`：真相源表、数据通道双模式、三通道纪律、门禁时序与脚本清单同步。
+  - `manifest.json`（version 2.10.0）：io_contract 增 RESULTS_SOURCE、scope 增 delivery_folders_import_mode、tools 增 import_results、capabilities/sync 措辞更新。
+  - `docs/快速上手.md`：方式 A 补 RESULTS_SOURCE 注入说明、交付物形态补导入模式、工具表补 import_results。
+  - `docs/双智能体协作协议_v1.0.md`（新增）：与论文智能体的接口真相源——RUN 目录结构规范、validation/manifest/trace 文件级契约、四道导入校验判据、import_report.json 回执结构、失败处置矩阵（失败退回 A 侧、B 零代改）、职责红线与版本演进规则。
+  - `docs/双智能体交接文档_v1.0.md`（新增）：接入与联调指南——一页纸时序与职责矩阵、部署落位、从合成 RUN 到五件套的五步联调、故障定位口诀（四道导入校验内是 A 的问题，之后是 B 的问题）、待平台确认事项。
+- **双源同步**：`scaffold.py`/`verify.py`/`import_results.py` 已按 `SYNC.md` 纪律同步至 `skills/spec-2-构建验收与交接/scripts/`（`agent_dir()` 四级差异保留），两侧 `--selftest` 分别 7/7 与 6/6 通过。
+- **未动**：`knowledge/assets/` 模板与基线（模板哈希无变化）、`subagents/`、`LICENSE`、`tools/package.py`；skill 真相源 `~/.workbuddy/skills/case-fivefolders/` 本次未回写（分工改造为 Agent 包侧功能演进，SYNC.md 偏差表已登记，下次重挂载须重新应用）。
+- **验收**：`python tools/verify.py --selftest` 7 项 0 失败；`python tools/import_results.py --selftest` 6 项 0 失败；skills 侧副本同过；`manifest.json` JSON 解析通过。
+
 ## v2.9.0-pkg · 2026-11-06 · 分发整理：可发送包 + 脚手架接入文件规范（整理）
 
 - **起因**：包需要能直接发送给他人使用，且后期要接入平台脚手架，缺分发要件与成文的文件规范。
@@ -22,8 +43,12 @@
   - `subagents/二次校验智能体.md` 补平台派发 frontmatter（`description / mode: subagent / steps: 60 / workspace.mode / tools[]`），保留原 tags。
   - `AGENTS.md` 增补「平台运行时映射」章节（SMYY_* 环境变量 ↔ R 映射、pX/slug/N 任务文本注入约定、脚本双路径、Skill 加载顺序、产物回报），标注「接入时生效，本地演练忽略」。
   - `manifest.json` 的 `registration.files_consumed_by_platform` 补 `skills/` 与子智能体 frontmatter 说明；`README.md` 目录结构与文件规范表同步。
-- **打包前自检**：`tools/verify.py --selftest` 与 `skills/spec-2-构建验收与交接/scripts/verify.py --selftest` 各 7 项全过（双源副本在 skills 位置实测可用）；产物 `c:\tidiwork\dist\赛题演示生产智能体_v2.9.0.zip`（33 文件 / 156.1 KB）。
-- **未动**：`knowledge/` 规范正文、`tools/scaffold.py`、`tools/verify.py`、`run/run_agent.py`（`manifest.json` 仅改 `source_doc` / `provenance` 两处文案，`version` 保持 2.9.0，不因文档整理虚增版本）。
+- **可移植性修复与实测（2026-11-06 追加）**：
+  - `tools/verify.py`（及 skills 副本）：移除 Node / Python 的作者机器硬编码回退路径（`C:\Users\Lee\.workbuddy\...`），改为仅从 PATH 探测并补 `None` 守卫——缺 node 时跳过 JS 语法校验不判 fail，缺 python 时跳过 py_compile；修复后 `NODE=None` 不再触发 `os.path.isfile(None)` TypeError。按 SYNC.md 双源纪律同步副本。
+  - `docs/快速上手.md`：`--selfcheck` 示例修正为需 `--root/--pX` 的完整用法（原示例按代码会报参数错）。
+  - **新环境实测**：分发 zip 解压到全新临时路径（非 `C:\tidiwork`）后，`tools/` 与 `skills/spec-2-.../scripts/` 两侧 `--selftest` 各 7/7 通过——确认包内路径全部相对包根解析，无宿主机路径依赖。
+- **打包前自检**：`tools/verify.py --selftest` 与 `skills/spec-2-构建验收与交接/scripts/verify.py --selftest` 各 7 项全过（双源副本在 skills 位置实测可用）；产物 `c:\tidiwork\dist\赛题演示生产智能体_v2.9.0.zip`（33 文件 / 156.0 KB）。
+- **未动**：`knowledge/` 规范正文、`tools/scaffold.py`、`run/run_agent.py`（`verify.py` 仅移除硬编码回退与补守卫，验收口径不变；`manifest.json` 仅改 `source_doc` / `provenance` 两处文案，`version` 保持 2.9.0，不因文档整理虚增版本）。
 
 ## v2.9.0-doc · 2026-11-03 · 定义层对齐与运行态清理（整理）
 

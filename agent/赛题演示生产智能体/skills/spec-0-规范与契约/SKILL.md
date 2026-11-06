@@ -12,7 +12,7 @@ description: 赛题演示生产智能体的规范加载入口。定义内容制�
 | 顺序 | 文件 | 作用 | 加载要求 |
 | --- | --- | --- | --- |
 | 1 | `knowledge/references/spec.md` | 内容制作规范（唯一真相源）：交付面范围、数字纪律、各文件夹自检清单、§9 验收 | 任务开始**通读**一次；单文件夹生成前重读对应章节 |
-| 2 | `knowledge/references/agent-io-spec.md` | I/O 契约：输入（PROBLEM_SOURCE）、输出（R/<pX>/ 交付树）、命名（slug/N） | 建隔离区前读；路径与命名以此为准 |
+| 2 | `knowledge/references/agent-io-spec.md` | I/O 契约：输入（PROBLEM_SOURCE / RESULTS_SOURCE）、输出（R/<pX>/ 交付树）、命名（slug/N）、RUN 导入模式（§2.5） | 建隔离区前读；路径与命名以此为准 |
 | 3 | `knowledge/references/selfcheck.json` | 自检清单：`auto=true` 项由 verify.py 实测，`auto=false/semi` 项为审核门人工勾稽清单 | finalize 前逐项核对 |
 | 4 | `knowledge/references/asset_baseline.json` | 模板 SHA-256 基线 | 只读；与 verify.py 的模板哈希比对联动，不可手改 |
 

@@ -5,19 +5,20 @@
     "dir_name": "赛题演示生产智能体",
     "id_rule": "UUID.nameUUIDFromBytes(dir_name) — 与平台 FileSystemAgentLoader 一致，目录名即稳定唯一 id",
     "type": "file-based",
-    "version": "2.9.0",
+    "version": "2.10.0",
     "source_doc": "docs/开发文档_v2.8.md（随包收录）",
     "tags": [
       "赛题演示",
       "内容生产",
       "数模建模"
     ],
-    "summary": "把赛题做成可直接交付的 animation + replay 两套演示内容（code 降级为 _stage 中间物，guide/result 已下线）；路径与命名编译期锁定，与数模演易平台互补。",
+    "summary": "把赛题做成可直接交付的演示内容：animation + replay 两套，RUN 导入模式下另含从论文智能体 RUN 目录搬运的 code / result（数字零现算）；路径与命名编译期锁定，与数模演易平台互补。",
     "capabilities": [
-      "按《五文件夹内容制作规范》为 pX 批量产出风格一致的内容文件（当前交付范围：animation / replay）",
+      "按《五文件夹内容制作规范》为 pX 批量产出风格一致的内容文件（独立实算模式交付面：animation / replay）",
+      "RUN 导入模式（注入 RESULTS_SOURCE）：结果与代码由论文智能体 RUN 目录产出——import_results.py 四道校验（结构/validation=pass/manifest 哈希/trace 勾稽）后导入证据，data.json 依据证据池撰写、数字零现算，code/result 搬运改名（哈希一致门禁），交付面 animation/replay/code/result",
       "内容密度与交互深度硬门禁：每份动画 ≥6 幕 / ≥2000 字 / ≥5 处交互 / ≥3 类构件（verify 实测）",
       "隔离构建区 __build__ → 单一 finalize 事务性落盘，中途失败不污染交付树",
-      "数据通道先行：_stage/code 实算 → data.json → 动画与复现消费同一份，数字同源",
+      "数据通道先行：_stage/code 实算（或 RUN 导入证据）→ data.json → 动画与复现消费同一份，数字同源",
       "replay 为平台复现包（与 public/cases/p5 同架构）：五份动画以 DEMO_HTML 常量内联、iframe.srcdoc 挂独立文档，零外部相对路径外链，离线可还原",
       "三层分离（内容真相 / 表现规格 / 编排）：不让 LLM 重写整份 HTML"
     ],
@@ -26,14 +27,19 @@
         "animation",
         "replay"
       ],
+      "delivery_folders_import_mode": [
+        "animation",
+        "replay",
+        "code",
+        "result"
+      ],
       "stage_only": [
         "code"
       ],
       "retired": [
-        "guide",
-        "result"
+        "guide"
       ],
-      "note": "2026-11-03 范围裁剪：交付面只含动画与复现；code 仍是数字溯源的唯一实算来源，落在 _stage/code/，不进交付面。开发文档仍为 v2.8，本字段记录裁剪后的实际交付范围。"
+      "note": "2026-11-03 范围裁剪：独立实算模式交付面只含动画与复现，code 落 _stage/code/。2026-11-06（v2.10.0）分工改造：注入 RESULTS_SOURCE 切 RUN 导入模式，交付面恢复 animation/replay/code/result，内容从论文智能体 RUN 目录搬运（import_report.json 为形态标记），本包对 RUN 零写入零现算。"
     }
   },
   "io_contract": {
@@ -41,14 +47,16 @@
       "pX": "题号，决定交付路径根（任务创建时指定）",
       "slug": "全小写英文短横线名，五文件夹一致（平台集中发号注入，智能体不推断）",
       "N": "版本号，五文件夹同号（平台集中发号注入，智能体不推断）",
-      "PROBLEM_SOURCE": "题源目录：含题面 PDF + 附件 xlsx/csv + 可选参考实现（平台转存后注入）"
+      "PROBLEM_SOURCE": "题源目录：含题面 PDF + 附件 xlsx/csv + 可选参考实现（平台转存后注入）",
+      "RESULTS_SOURCE": "论文智能体 RUN 目录（只读；可选，注入即切 RUN 导入模式：结果与代码由该 RUN 产出，本智能体零现算；契约见 agent-io-spec.md §2.5）"
     },
     "outputs": {
-      "tree": "R/<pX>/{animation,replay}/（交付面）；R/<pX>/_stage/{data.json,code/}（中间物层）",
+      "tree": "R/<pX>/{animation,replay}/（交付面；RUN 导入模式另含 code/、result/）；R/<pX>/_stage/{data.json,code/,imported/,import_report.json}（中间物层）",
       "animation": "01_全局问题分析.html … 05_问题X分析.html",
       "replay": "平台复现包形态，命名 <pX>_<slug>_replay_v<N>.html（题号前缀对齐 public/cases/p5，2026-11-03 起；历史产物亦有不带前缀者）。verify.py 的 slug_re 用 (.+?) 宽松锚定，故前缀与 slug 一并计入，仍满足「同一次交付 slug/N 唯一」。",
-      "_stage": "data.json + build_data.py + code/<slug>_code_v<N>.py（数字溯源凭证，非交付内容）",
-      "retired": "guide/<slug>_guide_v<N>.html、result/<slug>_result_v<N>.html、result/<slug>_result_02_v<N>.md（2026-11-03 起不再产出）"
+      "code": "RUN 导入模式：<slug>_code_v<N>.py（RUN 代码/ 主程序复制改名，哈希须与 imported/代码/ 一致）",
+      "result": "RUN 导入模式：<slug>_result_v<N>.html（RUN 论文/paper.html 复制改名）+ <slug>_result_02_v<N>.md（按 paper_trace.yaml 生成的支撑材料清单）",
+      "_stage": "data.json + build_data.py + code/<slug>_code_v<N>.py（独立模式实算凭证）+ imported/（RUN 导入证据）+ import_report.json（导入凭证）"
     }
   },
   "isolation": {
@@ -90,7 +98,7 @@
         "publish",
         "baseline"
       ],
-      "scope": "职责限定在运行态根 R 内"
+      "scope": "职责限定在运行态根 R 内；finalize 校验交付面（RUN 导入模式为四文件夹 + import_report.json status=pass）"
     },
     "verify": {
       "path": "tools/verify.py",
@@ -99,7 +107,15 @@
         "--selfcheck（审核门勾稽）",
         "--selftest（故障注入+幂等）"
       ],
-      "covers": "§9 可执行验收：模板哈希 / 结构命名 / replay 全内联 / 动画数值纪律 / 内容深度 / 三通道归因 / 语法门禁"
+      "covers": "§9 可执行验收：模板哈希 / 结构命名 / replay 全内联 / 动画数值纪律 / 内容深度 / 三通道归因 / 语法门禁；_stage/import_report.json 存在时自动追加 RUN 导入门禁（imported 哈希复验、data.json 数字 ⊆ RUN 证据池、code/result 与 RUN 产物哈希一致）"
+    },
+    "import_results": {
+      "path": "tools/import_results.py",
+      "modes": [
+        "--run <RUN> --root <R> --pX <pX>",
+        "--selftest"
+      ],
+      "covers": "RUN 导入校验器（v2.10.0 分工改造）：结构齐全 / validation=pass / manifest 逐文件 sha256 / trace claims 勾稽，全过才把证据复制到 __build__/_stage/imported/ 并写 import_report.json；RUN 只读，失败不落半份"
     }
   },
   "review_gate": {

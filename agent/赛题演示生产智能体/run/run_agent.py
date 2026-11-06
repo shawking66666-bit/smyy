@@ -7,9 +7,12 @@
 本脚本不负责"生成内容"（那是 LLM agent 读 AGENTS.md 后做的事），只负责：
   1) 校验入参与题源（§2.4 题源契约）
   2) 在运行态根 R 建隔离构建区（scaffold init）
-  3) 强制 data.json 先行门禁（animation 生成前 __build__/_stage/data.json 须存在）
+  3) 数据门禁（二选一）：
+     · 独立实算模式：data.json 先行门禁——animation 生成前 __build__/_stage/data.json 须存在
+     · RUN 导入模式（--source-results）：先由 tools/import_results.py 校验并导入论文智能体
+       RUN 目录（validation=pass + manifest 哈希 + trace 勾稽），data.json 依据 imported/ 证据撰写
   4) 跑 verify --phase build --selfcheck，自动项须全过（否则不 finalize）
-  5) finalize 事务性落盘（scaffold finalize）
+  5) finalize 事务性落盘（scaffold finalize；导入模式下交付面为 animation/replay/code/result）
   6) 可选 publish 外推到外部交付根 D（scaffold publish）
 
 隔离模型：默认 R = Agent/runtimes/{agentId}/{sessionId}；可用 --root 覆盖（平台注入 R）。
@@ -17,7 +20,8 @@ R 之外的目录一律不写；交付树由 finalize 产生，发布由 publish
 
 用法：
   python run/run_agent.py --pX p6 --slug sem-ad-optimization --N 17 \
-      --source "problems/2026/E题" [--root R] [--publish --dest D] [--no-git] [-m "msg"]
+      --source "problems/2026/E题" [--source-results <论文智能体RUN目录>] \
+      [--root R] [--publish --dest D] [--no-git] [-m "msg"]
   python run/run_agent.py --pX p6 --source "problems/2026/E题" --skip-data-gate   # 纯结构调试
 """
 import argparse
@@ -60,6 +64,8 @@ def main():
     ap.add_argument("--slug", default="", help="交付面统一 slug（平台注入；仅作记录）")
     ap.add_argument("--N", default="", help="版本号 N（平台注入；仅作记录）")
     ap.add_argument("--source", required=True, help="PROBLEM_SOURCE 题源目录（含题面 PDF）")
+    ap.add_argument("--source-results", default=None, dest="source_results",
+                    help="RESULTS_SOURCE：论文智能体 RUN 目录（只读；注入即走 RUN 导入模式，结果与代码由该 RUN 产出）")
     ap.add_argument("--root", default=None, help="运行态根 R（平台注入；缺省 Agent/runtimes/{agentId}/{sessionId}）")
     ap.add_argument("--agent-id", default="agent-sem-demo", help="运行态 agentId（缺省 agent-sem-demo）")
     ap.add_argument("--session-id", default=None, help="运行态 sessionId（缺省按时间戳生成）")
@@ -93,11 +99,29 @@ def main():
     _step("建隔离构建区 (scaffold init)")
     _run(["scaffold.py", "init", args.pX, "--root", R])
 
+    # 2.5) RUN 导入模式（v2.10.0 分工改造）：RESULTS_SOURCE 注入时，结果与代码由论文智能体 RUN 产出
+    if args.source_results:
+        _step("RUN 导入校验 (import_results · 分工模式)")
+        run_dir = os.path.abspath(to_native(args.source_results))
+        if not os.path.isdir(run_dir):
+            sys.exit("✗ RESULTS_SOURCE（论文智能体 RUN 目录）不存在：%s" % run_dir)
+        _run(["import_results.py", "--run", run_dir, "--root", R, "--pX", args.pX], check=False)
+        rep = os.path.join(R, args.pX, "__build__", "_stage", "import_report.json")
+        if not os.path.isfile(rep):
+            sys.exit("✗ RUN 导入校验未通过（import_report.json 未生成），中止。"
+                     "\n  RUN 校验含：结构齐全 / validation=pass / manifest 哈希 / trace 勾稽。")
+        print("✓ RUN 导入通过，数据门禁改走导入模式：data.json 依据 _stage/imported/ 证据撰写，禁止现算。")
+
     # 3) data.json 先行门禁（§5 步骤 3）
     dj = os.path.join(R, args.pX, "__build__", "_stage", "data.json")
     if not args.skip_data_gate:
         _step("data.json 先行门禁 (§5 步骤 3)")
         if not os.path.isfile(dj):
+            if args.source_results:
+                sys.exit(
+                    "✗ 硬门禁：__build__/_stage/data.json 尚未生成。\n"
+                    "  RUN 导入模式：请依据 _stage/imported/（数据/ + paper_trace.yaml 证据池）撰写 data.json，\n"
+                    "  每个数值标 source 指向 RUN 相对路径；数字零现算，再让 animation 消费它。")
             sys.exit(
                 "✗ 硬门禁：__build__/_stage/data.json 尚未生成。\n"
                 "  请先写 _stage/code/ 下的实算脚本与 build_data.py，跑真实附件产出 data.json，\n"
@@ -131,6 +155,8 @@ def main():
 
     _step("完成")
     print("✓ 流水线执行完毕。运行态交付树：%s" % os.path.join(R, args.pX))
+    if args.source_results:
+        print("  模式：RUN 导入（结果与代码由论文智能体 RUN 产出，证据见交付树 _stage/imported/）")
     if args.slug and args.N:
         print("  记录 slug=%s N=%s（由平台注入，本编排器不推断）" % (args.slug, args.N))
     print("  后续：交付树由平台发布步骤 publish 到外部交付根 D；审核门（§7.7）须在 finalize 前 sign-off。")

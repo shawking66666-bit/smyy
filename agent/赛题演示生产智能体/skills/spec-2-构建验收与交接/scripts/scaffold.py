@@ -42,15 +42,20 @@ import sys
 # 交付面：finalize 落盘与 publish 外推的范围。
 # 2026-11-03 范围裁剪：只交付动画与复现。guide / result 不再产出；
 # code 降级为数据通道中间物（见 STAGE_ONLY），仍实算、仍提供溯源，但不占交付面。
+# v2.10.0 分工改造：RUN 导入模式（_stage/import_report.json 存在）下交付面恢复
+# animation / replay / code / result——内容从论文智能体 RUN 目录搬运（见
+# tools/import_results.py），本包不自主实算。
 FOLDERS = ["animation", "replay"]
+FOLDERS_IMPORT = ["animation", "replay", "code", "result"]
+IMPORT_REPORT = "import_report.json"   # 位于 _stage/ 下，RUN 导入模式的形态标记
 
 # 数据通道中间物：生成阶段照旧产出（跑附件、出 data.json），但落点从 __build__/<folder>/
 # 下沉到 __build__/_stage/<folder>/，不进交付面。数字来源仍是实算，不因此改为推断。
 STAGE_ONLY = ["code"]
 
-# 建区目录：交付面 + 中间物层（_stage 及其下的 STAGE_ONLY 子目录）
+# 建区目录：交付面 + 中间物层（_stage 及其下的 STAGE_ONLY 子目录）+ 导入证据区
 def build_dirs():
-    return FOLDERS + ["_stage"] + ["_stage/" + f for f in STAGE_ONLY]
+    return FOLDERS + ["_stage"] + ["_stage/" + f for f in STAGE_ONLY] + ["_stage/imported"]
 
 # 活跃模板（与 FOLDERS 对应）：baseline 只标记这几份在用，其余模板保留但不再强制比对。
 ACTIVE_TEMPLATES = {"animation": "animation-shell.html", "replay": "replay-shell.html"}
@@ -114,9 +119,19 @@ def folder_nonempty(d):
     return os.path.isdir(d) and any(os.scandir(d))
 
 
+def is_import_tree(tree):
+    """tree 为 __build__ 或交付树：其 _stage/ 下存在导入报告即 RUN 导入形态。"""
+    return os.path.isdir(tree) and os.path.isfile(os.path.join(tree, "_stage", IMPORT_REPORT))
+
+
+def tree_folders(tree):
+    """该树的交付面集合：导入形态返回四文件夹，否则默认两文件夹。"""
+    return FOLDERS_IMPORT if is_import_tree(tree) else FOLDERS
+
+
 def delivery_complete(root, pX):
     dd = dest_dir(root, pX)
-    return all(folder_nonempty(os.path.join(dd, f)) for f in FOLDERS)
+    return all(folder_nonempty(os.path.join(dd, f)) for f in tree_folders(dd))
 
 
 # --------------------------------------------------------------------------- #
@@ -183,30 +198,42 @@ def cmd_finalize(args):
         if not os.path.isfile(stage_dj):
             sys.exit(
                 "✗ 硬门禁：animation/ 已生成但 __build__/_stage/data.json 缺失。\n"
-                "  data.json 须先于 animation 生成（先跑 build_data.py 产出 data.json，再生成动画）。\n"
-                "  中止 finalize，不落残缺。")
+                "  data.json 须先于 animation 生成（独立模式先跑 build_data.py；导入模式依据\n"
+                "  _stage/imported/ 证据池撰写）。中止 finalize，不落残缺。")
         try:
             with open(stage_dj, encoding="utf-8") as _fj:
                 json.load(_fj)
         except Exception as e:
             sys.exit("✗ 硬门禁：__build__/_stage/data.json 不是合法 JSON（%s）。修正后再 finalize。" % e)
 
-    # 0.5) 软校验：数据通道中间物（_stage/code）。
+    # 0.2) RUN 导入模式门禁：导入报告必须存在且 status=pass（finalize 前最后确认）
+    if is_import_tree(bd):
+        try:
+            with open(os.path.join(bd, "_stage", IMPORT_REPORT), encoding="utf-8") as _f:
+                _rep = json.load(_f)
+            if _rep.get("status") != "pass":
+                sys.exit("✗ 导入门禁：import_report.json status=%s ≠ pass，禁止 finalize。" % _rep.get("status"))
+        except json.JSONDecodeError as e:
+            sys.exit("✗ 导入门禁：import_report.json 非法 JSON（%s）。重跑 tools/import_results.py。" % e)
+
+    # 0.5) 软校验：数据通道中间物（_stage/code）——仅独立实算模式。
     #     code 已不进交付面，但仍是数字溯源凭证；缺实算脚本意味着 animation 的数字没有出处。
+    #     RUN 导入模式下溯源凭证是 _stage/imported/代码/，本项不适用。
     #     只警告不阻断——题源本身无可计算附件的场景允许纯引文通道。
-    if anim_has:
+    if anim_has and not is_import_tree(bd):
         for f in STAGE_ONLY:
             sd = os.path.join(bd, "_stage", f)
             n_py = sum(1 for x in os.listdir(sd) if x.endswith(".py")) if os.path.isdir(sd) else 0
             if n_py == 0:
                 print("⚠ 警告：__build__/_stage/%s 下无 .py 实算脚本，animation 的数字将缺少附件实算通道。" % f)
 
-    # 1) 逐文件夹校验齐全（生成阶段只写 __build__）
-    missing = [f for f in FOLDERS if not os.path.isdir(os.path.join(bd, f))]
+    # 1) 逐文件夹校验齐全（生成阶段只写 __build__；导入形态交付面为四文件夹）
+    folders = tree_folders(bd)
+    missing = [f for f in folders if not os.path.isdir(os.path.join(bd, f))]
     if missing:
         sys.exit("✗ 以下交付面文件夹在 __build__ 缺失，中止 finalize（不落残缺）：%s" % ", ".join(missing))
 
-    empty_warn = [f for f in FOLDERS if not any(os.scandir(os.path.join(bd, f)))]
+    empty_warn = [f for f in folders if not any(os.scandir(os.path.join(bd, f)))]
     if empty_warn:
         print("⚠ 警告：%s 为空，finalize 后将落空文件夹（生成阶段未写入）。" % ", ".join(empty_warn))
 
@@ -220,7 +247,7 @@ def cmd_finalize(args):
         sys.exit("✗ 复制到 staging 失败：%s" % e)
 
     # 3) 二次校验 staging 齐全
-    stage_missing = [f for f in FOLDERS if not folder_nonempty(os.path.join(staging, f))]
+    stage_missing = [f for f in folders if not folder_nonempty(os.path.join(staging, f))]
     if stage_missing:
         shutil.rmtree(staging, ignore_errors=True)
         sys.exit("✗ staging 阶段发现空文件夹，中止：%s" % ", ".join(stage_missing))
@@ -239,7 +266,7 @@ def cmd_finalize(args):
     shutil.rmtree(bd, ignore_errors=True)
     print("✓ finalize 完成（事务性落盘），运行态交付树：%s" % dd)
     print("✓ 已删除隔离构建区 %s" % bd)
-    print("  交付面：%s（_stage/ 为中间物层，供数字溯源，不作为交付内容）" % " / ".join(FOLDERS))
+    print("  交付面：%s（_stage/ 为中间物层，供数字溯源，不作为交付内容）" % " / ".join(folders))
 
 
 def cmd_clean(args):
@@ -263,7 +290,7 @@ def cmd_status(args):
     print("运行态根 R：%s" % root)
     print("\n[隔离构建区 __build__]")
     if os.path.isdir(bd):
-        for f in FOLDERS:
+        for f in tree_folders(bd):
             print("  %-16s %d 项" % (f + "/", _count(os.path.join(bd, f))))
         print("  %-16s" % "— 中间物层 —")
         for f in STAGE_ONLY:
@@ -272,7 +299,7 @@ def cmd_status(args):
         print("  （不存在）")
     print("\n[运行态交付树]")
     if os.path.isdir(dd):
-        for f in FOLDERS:
+        for f in tree_folders(dd):
             d = os.path.join(dd, f)
             if os.path.isdir(d):
                 print("  %-16s %d 项" % (f + "/", _count(d)))

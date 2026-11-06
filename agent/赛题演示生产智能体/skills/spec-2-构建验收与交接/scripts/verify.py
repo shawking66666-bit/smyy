@@ -11,6 +11,9 @@
    交互调用 ≥5 处且构件种类 ≥3 类（滑块/药丸/步进/可点击表/网格/多选/直方图/折线）
   * 数字同源 / 三通道归因（§9.2）：若 __build__/_stage/data.json 存在则校验每个数值带来源键，禁止 inferred 上屏
   * 语法门禁：动画内联 <script> 过 node --check；_stage/code/ 过 py_compile
+  * RUN 导入模式（v2.10.0）：_stage/import_report.json 存在时，交付面为 animation/replay/
+    code/result（code/result 从论文智能体 RUN 搬运）；新增导入门禁——imported 哈希复验、
+    data.json 数字 ⊆ RUN 证据池、code/result 与 RUN 产物哈希一致
 
 范围裁剪（2026-11-03）：交付面只有 animation 与 replay；code 降级为 _stage/code/ 中间物，
 仍参与数字溯源与语法门禁，但不作为交付内容。
@@ -33,6 +36,10 @@ import tempfile
 
 # 交付面（2026-11-03 范围裁剪：只交付动画与复现）
 FOLDERS = ["animation", "replay"]
+# RUN 导入模式交付面（v2.10.0 分工改造）：_stage/import_report.json 存在时，
+# code / result 从论文智能体 RUN 目录搬运进交付面，本包不自主实算。
+FOLDERS_IMPORT = ["animation", "replay", "code", "result"]
+IMPORT_REPORT = "import_report.json"
 # 数据通道中间物：落 __build__/_stage/<name>/，参与溯源与语法门禁，但不进交付面
 STAGE_ONLY = ["code"]
 
@@ -233,12 +240,14 @@ def check_structure(root, pX, phase):
             return
         rec("交付树存在(%s)" % phase, False, "未找到 %s" % tree)
         return
-    # 路径固定：交付面两文件夹齐全
-    missing = [f for f in FOLDERS if not os.path.isdir(os.path.join(tree, f))]
+    # 交付面集合：RUN 导入形态为四文件夹（code/result 从 RUN 搬运）
+    imp = in_import_mode(root, pX, phase)
+    folders = FOLDERS_IMPORT if imp else FOLDERS
+    missing = [f for f in folders if not os.path.isdir(os.path.join(tree, f))]
     rec("路径固定: 交付面齐全(%s)" % phase, not missing,
-        ("缺 %s" % ",".join(missing)) if missing else "/".join(FOLDERS))
+        ("缺 %s" % ",".join(missing)) if missing else ("/".join(folders) + ("（RUN 导入）" if imp else "")))
 
-    files = {f: _list_files(os.path.join(tree, f)) for f in FOLDERS}
+    files = {f: _list_files(os.path.join(tree, f)) for f in folders}
     stage_files = {f: _list_files(os.path.join(tree, "_stage", f)) for f in STAGE_ONLY}
 
     # slug / N 一致性：replay 文件名形如 <slug>_replay_v<N>.html
@@ -283,23 +292,54 @@ def check_structure(root, pX, phase):
     rec("无冗余副本(_01_)", not redundant,
         ("发现 %s" % redundant) if redundant else "_stage/code 无 _01_")
 
-    # 数据通道：animation 的上屏数字须有附件实算通道（优先 _stage/code/，历史 code/ 亦认可其实质）
+    # 数据通道：animation 的上屏数字须有出处处凭证。
+    # 独立实算模式：_stage/code/（或历史 code/）实算脚本；RUN 导入模式：_stage/imported/代码/。
     if files.get("animation"):
-        n_stage = sum(1 for fns in stage_files.values() for fn in fns if fn.endswith(".py"))
-        legacy = os.path.join(tree, "code")
-        n_legacy = sum(1 for fn in os.listdir(legacy) if fn.endswith(".py")) if os.path.isdir(legacy) else 0
-        rec("实算脚本存在(数字有附件实算通道)", (n_stage + n_legacy) > 0,
-            ("_stage/code %d 份、历史 code/ %d 份" % (n_stage, n_legacy)) if (n_stage + n_legacy)
-            else "无 .py（数字缺少附件实算通道）")
-        # 结构项：code 已不占交付面，顶层出现 code/ 说明是裁剪前的旧结构，须迁移到 _stage/code/
-        rec("交付面不含 code(已下沉 _stage)", n_legacy == 0,
-            ("顶层仍有 code/（旧结构，须迁移到 _stage/code/）" if n_legacy else "code 仅在中间物层"))
+        if imp:
+            imp_code = os.path.join(tree, "_stage", "imported", "代码")
+            n_imp = sum(1 for fn in os.listdir(imp_code) if fn.endswith(".py")) if os.path.isdir(imp_code) else 0
+            rec("RUN 导入证据就位(imported/代码)", n_imp > 0,
+                "%d 份求解脚本" % n_imp if n_imp else "imported/代码/ 缺 .py，重跑 import_results.py")
+        else:
+            n_stage = sum(1 for fns in stage_files.values() for fn in fns if fn.endswith(".py"))
+            legacy = os.path.join(tree, "code")
+            n_legacy = sum(1 for fn in os.listdir(legacy) if fn.endswith(".py")) if os.path.isdir(legacy) else 0
+            rec("实算脚本存在(数字有附件实算通道)", (n_stage + n_legacy) > 0,
+                ("_stage/code %d 份、历史 code/ %d 份" % (n_stage, n_legacy)) if (n_stage + n_legacy)
+                else "无 .py（数字缺少附件实算通道）")
+            # 结构项：code 已不占交付面，顶层出现 code/ 说明是裁剪前的旧结构，须迁移到 _stage/code/
+            rec("交付面不含 code(已下沉 _stage)", n_legacy == 0,
+                ("顶层仍有 code/（旧结构，须迁移到 _stage/code/）" if n_legacy else "code 仅在中间物层"))
+
+    # RUN 导入模式：code/result 交付面命名与 replay 的 slug·N 交叉对齐
+    if imp:
+        code_fns = [fn for fn in files.get("code", []) if fn.endswith(".py")]
+        res_html = [fn for fn in files.get("result", []) if fn.endswith(".html")]
+        res_md = [fn for fn in files.get("result", []) if fn.endswith(".md")]
+        rec("导入模式: code/ 恰 1 份 <slug>_code_v<N>.py", len(code_fns) == 1, ", ".join(code_fns) or "无")
+        rec("导入模式: result/ 恰 1 份论文 HTML", len(res_html) == 1, ", ".join(res_html) or "无")
+        rec("导入模式: result/ 恰 1 份支撑材料 MD", len(res_md) == 1, ", ".join(res_md) or "无")
+        rs = next(iter(slugs), None)
+        rv = next(iter(vers), None)
+
+        def _base_slug(s):
+            return re.sub(r'^p\d+_', '', s or "")   # replay 带题号前缀 <pX>_<slug>
+
+        other = set()
+        for fn in code_fns + res_html + res_md:
+            m = re.match(r'^(.+?)_.*_v(\d+)\.(?:py|html|md)$', fn)
+            if m:
+                other.add((_base_slug(m.group(1)), int(m.group(2))))
+        aligned = bool(other) and rs is not None and rv is not None and \
+            all(s == _base_slug(rs) and v == rv for s, v in other)
+        rec("导入模式: code/result 与 replay slug·N 对齐", aligned,
+            ("replay=%s v%s" % (rs, rv)) if aligned else "slug/N 不一致")
 
     # 单文件零外链零构建（SVG 命名空间 http://www.w3.org/2000/svg 是 XML 标识，非网络请求，白名单排除）
     ext_links = 0
     ext_hits = []
     NS_WHITELIST = ("http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink")
-    for f in FOLDERS:
+    for f in folders:
         for fn in files[f]:
             if fn.lower().endswith((".html", ".md")):
                 t = _read_text(os.path.join(tree, f, fn))
@@ -332,6 +372,61 @@ def resolve_data_json(root, pX):
         if os.path.isfile(p):
             return p
     return cand[0]
+
+
+# --------------------------------------------------------------------------- #
+# RUN 导入模式（v2.10.0 分工改造）：结果与代码由论文智能体 RUN 目录产出
+# --------------------------------------------------------------------------- #
+def tree_base(root, pX, phase):
+    return os.path.join(root, pX) if phase == "delivery" else os.path.join(root, pX, "__build__")
+
+
+def import_report_path(root, pX, phase):
+    return os.path.join(tree_base(root, pX, phase), "_stage", IMPORT_REPORT)
+
+
+def in_import_mode(root, pX, phase):
+    return os.path.isfile(import_report_path(root, pX, phase))
+
+
+_IRM_MOD = None
+
+
+def _import_results_mod():
+    """加载同目录 import_results.py（trace 解析 / 数值集合提取单一实现，双源副本各取同目录）。"""
+    global _IRM_MOD
+    if _IRM_MOD is None:
+        import importlib.util
+        sp = importlib.util.spec_from_file_location(
+            "cf_import_results", os.path.join(script_dir(), "import_results.py"))
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        _IRM_MOD = m
+    return _IRM_MOD
+
+
+def _sha256(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for blk in iter(lambda: f.read(65536), b""):
+            h.update(blk)
+    return h.hexdigest()
+
+
+def _typed_numbers(obj):
+    nums = set()
+
+    def _c(o):
+        if isinstance(o, dict):
+            for v in o.values():
+                _c(v)
+        elif isinstance(o, list):
+            for x in o:
+                _c(x)
+        elif isinstance(o, (int, float)) and not isinstance(o, bool):
+            nums.add(float(o))
+    _c(obj)
+    return nums
 
 
 def check_data_channel(root, pX):
@@ -564,6 +659,100 @@ def check_syntax(root, pX, phase):
 
 
 # --------------------------------------------------------------------------- #
+def check_import_provenance(root, pX, phase):
+    """RUN 导入模式门禁（v2.10.0 分工改造）：
+
+      1) 导入报告存在且 status=pass（import_results.py 的结论）
+      2) imported/数据+图表 逐文件 sha256 复验（防导入后被手改）
+      3) data.json 全部数值 ⊆ RUN 证据池（imported/数据 文本数值 + trace claim 值）——数字零现算
+      4) code/ 与 imported/代码/ 哈希一致、result/ 论文 HTML 与 paper.html 哈希一致——搬运未改写
+    """
+    tree = tree_base(root, pX, phase)
+    stage = os.path.join(tree, "_stage")
+    rp = import_report_path(root, pX, phase)
+    if not os.path.isfile(rp):
+        rec("RUN 导入报告存在", False, "缺 %s" % os.path.relpath(rp, tree).replace("\\", "/"))
+        return
+    rec("RUN 导入报告存在", True)
+    try:
+        rep = json.load(open(rp, encoding="utf-8"))
+        rec("RUN 导入报告可解析", True)
+    except Exception as e:
+        rec("RUN 导入报告可解析", False, str(e))
+        return
+    rec("RUN 导入状态 pass", rep.get("status") == "pass", "status=%s" % rep.get("status"))
+
+    imp = os.path.join(stage, "imported")
+
+    # 2) manifest 哈希复验
+    mf = os.path.join(imp, "数据", "manifest.json")
+    if os.path.isfile(mf):
+        try:
+            manifest = json.load(open(mf, encoding="utf-8"))
+            bad = []
+            for e in manifest.get("files", []):
+                p = os.path.join(imp, e["path"].replace("/", os.sep))
+                if not os.path.isfile(p) or _sha256(p) != e.get("sha256"):
+                    bad.append(e["path"])
+            rec("imported 数据/图表哈希复验一致", not bad,
+                (str(bad[:5]) + (" 等 %d" % len(bad) if len(bad) > 5 else "")) if bad
+                else "%d 份全部一致" % len(manifest.get("files", [])))
+        except Exception as e:
+            rec("imported manifest 可解析", False, str(e))
+    else:
+        rec("imported manifest 存在", False, "缺 数据/manifest.json，重跑 import_results.py")
+
+    # 3) data.json 数字 ⊆ RUN 证据池
+    irm = _import_results_mod()
+    pool = set()
+    for sub in ("数据", "图表"):
+        d = os.path.join(imp, sub)
+        if not os.path.isdir(d):
+            continue
+        for r, _, fs in os.walk(d):
+            for fn in fs:
+                p = os.path.join(r, fn)
+                if p.lower().endswith(irm.TEXT_SUFFIX):
+                    pool |= irm.numbers_in_text(_read_text(p))
+    tp = os.path.join(imp, "论文", "paper_trace.yaml")
+    if os.path.isfile(tp):
+        for c in (irm.parse_trace(tp).get("claims") or []):
+            try:
+                pool.add(float(c.get("value")))
+            except (TypeError, ValueError):
+                pass
+    dj = resolve_data_json(root, pX)
+    if os.path.isfile(dj):
+        try:
+            data = json.load(open(dj, encoding="utf-8"))
+            nums = _typed_numbers(data)
+            bad = sorted(v for v in nums if not (v in pool or v / 100.0 in pool or v * 100.0 in pool))
+            rec("data.json 数字全部溯源到 RUN 证据池", not bad,
+                ("现算嫌疑: %s" % bad[:8]) if bad else "%d 个数值全部命中证据池" % len(nums))
+        except Exception as e:
+            rec("data.json 可解析(导入溯源)", False, str(e))
+    else:
+        rec("data.json 存在(导入溯源)", False, "缺 data.json，animation 数字无从溯源")
+
+    # 4) code / result 与 RUN 产物哈希一致
+    code_dir = os.path.join(tree, "code")
+    imp_code = os.path.join(imp, "代码")
+    if os.path.isdir(code_dir) and os.path.isdir(imp_code):
+        imp_hashes = {_sha256(os.path.join(imp_code, fn)) for fn in os.listdir(imp_code) if fn.endswith(".py")}
+        mism = [fn for fn in os.listdir(code_dir)
+                if fn.endswith(".py") and _sha256(os.path.join(code_dir, fn)) not in imp_hashes]
+        rec("code/ 与 RUN 代码哈希一致(搬运未改写)", not mism,
+            ("改写: %s" % mism) if mism else "全部一致")
+    paper = os.path.join(imp, "论文", "paper.html")
+    res_dir = os.path.join(tree, "result")
+    if os.path.isfile(paper) and os.path.isdir(res_dir):
+        ph = _sha256(paper)
+        hit = next((fn for fn in os.listdir(res_dir)
+                    if fn.endswith(".html") and _sha256(os.path.join(res_dir, fn)) == ph), None)
+        rec("result/ 论文与 RUN paper.html 哈希一致", hit is not None,
+            hit or "无哈希匹配（result 须为 paper.html 原样改名）")
+
+
 def run_verify(root, pX, phase):
     check_template_hash()
     if phase in ("build", "all"):
@@ -573,12 +762,16 @@ def run_verify(root, pX, phase):
         check_content_plates(root, pX, "build")
         check_animation_depth(root, pX, "build")
         check_syntax(root, pX, "build")
+        if in_import_mode(root, pX, "build"):
+            check_import_provenance(root, pX, "build")
     if phase in ("delivery", "all"):
         check_structure(root, pX, "delivery")
         check_animation_data_sourcing(root, pX, "delivery")
         check_content_plates(root, pX, "delivery")
         check_animation_depth(root, pX, "delivery")
         check_syntax(root, pX, "delivery")
+        if in_import_mode(root, pX, "delivery"):
+            check_import_provenance(root, pX, "delivery")
 
 
 def run_selftest():

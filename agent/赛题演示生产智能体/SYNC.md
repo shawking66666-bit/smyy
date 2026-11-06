@@ -41,21 +41,22 @@ Agent 包内相对路径已改写：tools/*.py 的 `agent_dir()/knowledge_assets
 | verify.py 的同步方式 | `tools/verify.py` ↔ `scripts/verify.py` | 五文件夹全集（`FOLDERS` 5 项、`STAGE_ONLY=[]`、code 为交付文件夹） | 裁剪版（`FOLDERS` 2 项、`STAGE_ONLY=["code"]`、新增 `_stage` 相关判据） | **禁止整文件覆盖**：两版 `FOLDERS`/`STAGE_ONLY` 不同，整文件复制会让 `verify --selftest` 因 scaffold 与 verify 形态不一致而失败（2026-11-03 已踩）。只同步与形态无关的改动（如 `check_animation_depth` 与常量段），并各自跑 `--selftest` 确认 |
 
 | replay 形态（平台复现包） | `replay/` 产物 + `_stage/replay_src/`（生成链路） | 五幕 shadow-DOM 内联（`replay-shell.html` 模板） | 平台复现包（母版同 `public/cases/p5`）：动画以 JS 常量 `DEMO_HTML` 内联、用 `iframe.srcdoc` 挂独立文档；`ANIM_FILES` 改名 `DEMO_HTML` 以避开验收硬查；外链 `LAB_URL` 置空改站内 toast | 重挂载会退回 shadow-DOM 五幕形态。要恢复平台复现包：重跑 `_stage/replay_src/gen_replay.py`（母版转换）+ `patch_replay.py`（题目内容替换）；换题只需替换 `d_nodes.js`（剧本）/ `d_book.js`（指导书）/ `d_line_repl2.py`（行替换表） |
+| RUN 导入模式（分工改造，v2.10.0） | `tools/scaffold.py`（`FOLDERS_IMPORT`/`tree_folders`/finalize 导入门禁）、`tools/verify.py`（`in_import_mode`/`check_import_provenance`）、`tools/import_results.py`（Agent 包侧原创，无 skill 侧对应物）、`agent-io-spec.md` §2.5、`spec.md` §0.3.1 | 无（skill 侧不感知论文智能体 RUN） | 注入 `RESULTS_SOURCE` 时交付面恢复 animation/replay/code/result，内容从论文智能体 RUN 目录搬运（import_report.json 为形态标记），数字零现算 | 重挂载后重新应用：scaffold/verify 按本表逐项恢复（见下）；`tools/import_results.py` 与 `skills/…/scripts/import_results.py` 原样保留；`agent-io-spec.md`/`spec.md` 的 v1.1/§0.3.1 增补重新并入 |
 | p5 版式资产 | `knowledge/assets/p5-components.css` | 未确认已同步（2026-11-03 新增于 Agent 侧） | 由生成器随场景内联注入，模板本身未改动，故模板哈希不受影响 | 重挂载前先确认 skill 侧 `assets/` 是否已含该文件；若无，连同 `animation-interactions.*` 一并复制回来，否则 p5 版式动画会退回基础样式 |
 | replay 命名前缀 | 交付面 `replay/` 文件名 | `<slug>_replay_v<N>.html` | `<pX>_<slug>_replay_v<N>.html`（题号前缀，对齐 `public/cases/p5`） | 不必改工具：`verify.py` 的 `slug_re` 为 `^(.+?)_replay_v(\d+)\.html$`，前缀与 slug 一并计入，仍满足「同一次交付 slug/N 唯一」 |
 
 > 说明：交互构件资产、内容/交互门禁与 §1.7.1 规范条目**已在 skill 侧与 Agent 侧双向同步**（2026-11-03），重挂载不会丢失。
 
-> 说明：本次为**交付范围裁剪**，不是规范修订，故 `knowledge/` 下的 `spec.md`、`agent-io-spec.md`、`selfcheck.json`、`asset_baseline.json` 一律未原地改动——它们仍描述五文件夹全集，其中 animation 与 replay 两部分继续生效。恢复五文件夹时无需回滚知识包。
+> 说明：v2.10.0 分工改造（2026-11-06）对 `knowledge/` 做了**原地增补**——`agent-io-spec.md`（v1.1，§2.5 RESULTS_SOURCE 与双模式落盘）与 `spec.md`（§0.3.1 数字纪律双模式）。这两处是 Agent 包侧功能演进而非 skill 侧修订，重挂载会退回旧版，须按偏差表「RUN 导入模式」行重新并入。
 
 ## skills/ 双源副本（2026-11-06 新增，接入脚手架准备）
 
-`skills/spec-2-构建验收与交接/scripts/` 下的 `scaffold.py`、`verify.py` 是 `tools/` 的**同源副本**——平台脚手架只保证 `skills/*/scripts/` 下的脚本可执行（经 `SMYY_SKILLS_DIR` 物化），故接入前预置。两处唯一差异是 `agent_dir()` 的层级：`tools/` 侧取两级父目录（`tools/..`），skills 侧取四级（`skills/<skill>/scripts/../../..`），其余字节保持一致。
+`skills/spec-2-构建验收与交接/scripts/` 下的 `scaffold.py`、`verify.py`、`import_results.py` 是 `tools/` 的**同源副本**——平台脚手架只保证 `skills/*/scripts/` 下的脚本可执行（经 `SMYY_SKILLS_DIR` 物化），故接入前预置。`scaffold.py`/`verify.py` 两处唯一差异是 `agent_dir()` 的层级：`tools/` 侧取两级父目录（`tools/..`），skills 侧取四级（`skills/<skill>/scripts/../../..`），其余字节保持一致；`import_results.py` 不依赖 `agent_dir()`（verify.py 经 `script_dir()` 加载同目录副本），两侧字节完全一致。
 
 同步纪律：
 
-- 改 `tools/scaffold.py` 或 `tools/verify.py` 后，**必须**同步复制到 `skills/spec-2-构建验收与交接/scripts/`，保留各自 `agent_dir()` 写法，其余内容一字不差。
-- 同步后两侧分别运行 `python verify.py --selftest`（一处从 `tools/`，一处从 `skills/spec-2-构建验收与交接/scripts/`）确认副本可用。
+- 改 `tools/scaffold.py`、`tools/verify.py` 或 `tools/import_results.py` 后，**必须**同步复制到 `skills/spec-2-构建验收与交接/scripts/`，保留各自 `agent_dir()` 写法（import_results.py 无此差异），其余内容一字不差。
+- 同步后两侧分别运行 `python verify.py --selftest` 与 `python import_results.py --selftest`（一处从 `tools/`，一处从 `skills/spec-2-构建验收与交接/scripts/`）确认副本可用。
 - 三个 `SKILL.md`（spec-0/1/2）为 Agent 包侧原创入口，不在上方 skill 真相源映射表内，随本包维护。
 
 ## 刷新流程（规范在 skill 侧更新后）
