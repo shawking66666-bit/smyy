@@ -1,0 +1,20 @@
+# 运行配置示例（复制到 <RUN>/config.json 时改为 JSON）
+# 环境变量优先级高于本文件；api_key 建议只走环境变量。
+mode: host
+language: zh-CN
+max_repair_rounds: 2
+step_timeout_seconds: 600
+
+model:
+  base_url: https://api.deepseek.com/v1
+  api_key: ""
+  model: deepseek-chat
+  temperature: 0.2
+  max_tokens: 8192
+  timeout: 180
+  max_retries: 3
+  json_mode: false
+
+number_audit:
+  relative_tolerance: 1.0e-6
+  max_issues: 50

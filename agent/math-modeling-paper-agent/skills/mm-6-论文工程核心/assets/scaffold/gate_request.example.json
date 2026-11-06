@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "gate": 2,
+  "step": "build",
+  "title": "写入代码前确认",
+  "mode": "approval",
+  "summary": "模型路线、输入口径与代码范围已整理，等待成员确认后再生成求解代码。",
+  "checklist": [
+    "每一小问的模型与输入口径已写明",
+    "附件字段、单位与缺失处理已确认",
+    "本轮代码范围只覆盖已确认的小问",
+    "运行目录与依赖说明已准备"
+  ],
+  "items": [
+    {
+      "key": "model_route",
+      "kind": "radio-group",
+      "label": "模型路线",
+      "options": ["按已选模型", "回到选模"],
+      "required": true
+    },
+    {
+      "key": "scope",
+      "kind": "textarea",
+      "label": "本轮代码范围",
+      "required": false
+    }
+  ],
+  "options": [
+    {"id": "approve", "label": "批准", "decision": "approve"},
+    {"id": "reject", "label": "驳回", "decision": "reject"}
+  ],
+  "requires_note_on_reject": true,
+  "state_ref": ".state/run_state.json#gates.2",
+  "owner": "team-agent"
+}

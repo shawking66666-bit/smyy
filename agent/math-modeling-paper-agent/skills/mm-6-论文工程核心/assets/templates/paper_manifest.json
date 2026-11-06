@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "DEMO",
+  "title": "示例赛题论文",
+  "sections": [
+    {"id": "S1", "title": "问题重述", "purpose": "界定问题边界", "sources": ["解析/problem_spec.json"]},
+    {"id": "S2", "title": "问题分析", "purpose": "说明机理与方法选择", "sources": ["解析/plan.json"]},
+    {"id": "S3", "title": "模型假设", "purpose": "列明简化及其影响", "sources": ["解析/problem_spec.json"]},
+    {"id": "S4", "title": "符号说明", "purpose": "统一符号与单位", "sources": ["解析/problem_spec.json"]},
+    {"id": "S5", "title": "数据预处理", "purpose": "交代清洗与样本口径", "sources": ["数据/cleaned.csv"]},
+    {"id": "S6", "title": "模型建立与求解", "purpose": "给出模型、算法与结果", "sources": ["代码/q1_solve.py", "数据/q1_result.csv"]},
+    {"id": "S7", "title": "结果分析", "purpose": "解释结果与灵敏度", "sources": ["图表/q1_trend.png"]},
+    {"id": "S8", "title": "模型评价", "purpose": "总结优点、局限与推广", "sources": ["校验报告/validation.json"]}
+  ],
+  "figures": [
+    {
+      "id": "F1",
+      "path": "图表/q1_trend.png",
+      "caption": "问题一库存与补货趋势",
+      "source": "数据/q1_result.csv"
+    }
+  ],
+  "tables": [
+    {
+      "id": "T1",
+      "path": "数据/q1_result.csv",
+      "caption": "问题一求解结果",
+      "source": "代码/q1_solve.py"
+    }
+  ],
+  "claims": [
+    {
+      "id": "C001",
+      "text": "第一问的最优日补货量为 120 件",
+      "value": 120,
+      "unit": "件",
+      "channel": "derived",
+      "source": "数据/q1_result.csv",
+      "locator": "row=1,col=quantity",
+      "paper_anchor": "6.2 求解结果"
+    },
+    {
+      "id": "C002",
+      "text": "题面给出的单位缺货成本为 50 元",
+      "value": 50,
+      "unit": "元",
+      "channel": "quote",
+      "source": "解析/problem_spec.json",
+      "locator": "constants[name=单位缺货成本].value",
+      "paper_anchor": "4 符号说明"
+    },
+    {
+      "id": "C003",
+      "text": "第一问的最小总成本为 12345.67 元",
+      "value": 12345.67,
+      "unit": "元",
+      "channel": "derived",
+      "source": "数据/q1_result.csv",
+      "locator": "row=1,col=total_cost",
+      "paper_anchor": "6.2 求解结果"
+    }
+  ],
+  "number_audit": {
+    "total_numbers": 0,
+    "traceable": 0,
+    "issues": 0
+  }
+}

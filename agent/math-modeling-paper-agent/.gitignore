@@ -1,0 +1,11 @@
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+
+# 运行态与临时产物
+.state/
+artifacts/
+runtimes/
+*.tmp
+*.log

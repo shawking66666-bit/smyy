@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.0",
+  "agent": {
+    "name": "math-modeling-paper-agent",
+    "title": "数模论文工程助手",
+    "dir_name": "math-modeling-paper-agent",
+    "type": "file-based",
+    "version": "0.1.0",
+    "audience": "internal-team",
+    "tags": [
+      "数模论文",
+      "代码求解",
+      "数据核验",
+      "内部团队"
+    ],
+    "summary": "读取赛题 PDF 与附件，按六步流程产出可运行代码、数据、图表、论文与一致性校验报告；五个节点由成员确认，所有论文数字可逐数追溯。",
+    "capabilities": [
+      "题面与附件解析：建立问题拆解、常数、约束、字段映射与假设符号",
+      "思路与可行性：写代码前确认每题建模框架、方法选型、风险与论文结构",
+      "建模求解：在运行目录内编写并实际运行 Python 脚本，导出数据与图表",
+      "数据核验：检查量纲、守恒、边界与完整性，异常项清零后进入论文",
+      "论文撰写：生成 Markdown、电子版 PDF、打印版 PDF、单文件 HTML、trace 与 manifest",
+      "一致性校验：逐数核对论文与导出物，输出校验清单与待修正项",
+      "能力预检：doctor 检查 PDF/DOCX 依赖、写权限与模型配置，缺失时明确降级或失败"
+    ],
+    "scope": {
+      "in_scope": [
+        "CUMCM、MathorCup、统计建模等团队承接赛题",
+        "需要代码、数据、图表、论文一并归档的交付",
+        "已有论文草稿的数字溯源检查"
+      ],
+      "out_of_scope": [
+        "面向参赛用户的自动提交",
+        "单纯润色论文",
+        "无需代码的文献综述",
+        "执行来源不明的脚本"
+      ]
+    }
+  },
+  "io_contract": {
+    "inputs": {
+      "PROBLEM_SOURCE": "题源目录，含题面 PDF 与附件；只读",
+      "RUN": "本轮运行目录，唯一可写域",
+      "MODE": "host 或 api；两种模式都需要人工过闸门"
+    },
+    "outputs": {
+      "run_tree": "<RUN>/{解析,代码,数据,图表,论文,校验报告,.state}",
+      "paper": "论文/paper.md、论文/paper.pdf（电子版）、论文/paper_print.pdf（打印版）、论文/paper.html、论文/paper_trace.yaml、论文/paper_manifest.json",
+      "validation": "校验报告/validation.json、data_verification.md、paper_depth.json、audit.json、校验清单.md、doctor.json、pdf_status.json"
+    }
+  },
+  "skills": [
+    {
+      "name": "mm-6-论文工程核心",
+      "path": "skills/mm-6-论文工程核心",
+      "entry": "skills/mm-6-论文工程核心/SKILL.md",
+      "cli": "skills/mm-6-论文工程核心/scripts/mm_agent.py"
+    }
+  ],
+  "tools": {
+    "doctor": "目标机依赖、PDF/DOCX 能力与写权限预检",
+    "init": "初始化运行目录并登记题面与附件",
+    "prompt": "获取当前步骤提示词",
+    "commit": "提交步骤产物并运行校验器",
+    "gate": "人工批准或驳回闸门",
+    "export": "导出 PDF、HTML、DOCX",
+    "audit": "生成一致性校验报告",
+    "mock": "无模型自测全流程"
+  },
+  "human_gates": {
+    "count": 5,
+    "auto_approve": false,
+    "channel": "cli",
+    "message": "闸门未批准时不得开始下一步；驳回后回到原步骤重做。"
+  },
+  "execution": {
+    "protocol": "python-subprocess",
+    "shell": false,
+    "allowed_extensions": [".py"],
+    "requires_approval": true,
+    "approval_flag": "--allow-exec",
+    "timeout_seconds": 600,
+    "containment": "审计钩子：写盘限定 RUN，默认禁止网络与新建进程，清除密钥类环境变量",
+    "caveat": "不是操作系统级沙箱，只适合可信成员编写的代码"
+  },
+  "runtime_dependencies": {
+    "python": ">=3.10",
+    "required": ["PyYAML", "openpyxl"],
+    "optional": ["PyMuPDF", "python-docx", "matplotlib"],
+    "browser": "Microsoft Edge 或 Chrome，用于 PDF 无头打印"
+  },
+  "handoff": {
+    "downstream": "赛题演示生产智能体",
+    "contract": "RESULTS_SOURCE 只读导入 RUN；validation.json status=pass，manifest SHA-256 可复算，trace claims 可勾稽",
+    "write_policy": "本 Agent 对下游目录零写入"
+  },
+  "registration": {
+    "platform_format": "file-based agent：目录置于 {workspace-root}/agents/<dir_name>/",
+    "files_consumed_by_platform": [
+      "AGENTS.md",
+      "manifest.json",
+      "requirements.txt",
+      "skills/**"
+    ],
+    "status": "host-mode-ready",
+    "platform_ports": "references/scaffold-handoff.md"
+  }
+}

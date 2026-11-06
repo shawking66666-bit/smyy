@@ -1,0 +1,256 @@
+api_version: mm-agent/1
+id: mm-six-step
+name: 数模论文代码六步工作流
+version: 0.1.0
+
+principles:
+  - 代码先行，论文引用。论文中的每个数字必须能追溯到题面、附件或代码导出物。
+  - 人工闸门不可自动越过。闸门未批准时，下一步不得开始。
+  - 求解代码由智能体依据已确认方案自主编写并实际运行，不复制既有完整求解代码。
+  - 未通过数据核验的数据不得进入论文。
+
+artifact_dirs:
+  parse: 解析
+  code: 代码
+  data: 数据
+  figures: 图表
+  paper: 论文
+  audit: 校验报告
+
+steps:
+  - id: parse
+    index: 1
+    name: 题目解析
+    goal: 建立事实底座：问题拆解、常数与约束、附件字段映射、假设与符号。
+    gate: 1
+    prompt: agent/prompts/step1_parse.md
+    inputs:
+      - inputs.problem_pdf
+      - inputs.attachments
+    tools:
+      - tools/pdf_extract.py
+      - tools/data_profile.py
+    outputs:
+      - path: 解析/problem_text.md
+        kind: file
+        min_chars: 200
+      - path: 解析/problem_spec.json
+        kind: file
+        schema: agent/schemas/problem_spec.schema.json
+      - path: 解析/attachments_profile.json
+        kind: file
+      - path: 解析/data_dictionary.csv
+        kind: file
+    validators:
+      - problem_text_readable
+      - problem_spec_valid
+      - attachments_profiled
+
+  - id: plan
+    index: 2
+    name: 思路与可行性
+    goal: 在写代码前确定每题建模框架、方法选型、可行性、风险与论文结构。
+    gate: 2
+    prompt: agent/prompts/step2_plan.md
+    inputs:
+      - 解析/problem_spec.json
+      - 解析/attachments_profile.json
+    outputs:
+      - path: 解析/plan.json
+        kind: file
+        schema: agent/schemas/plan.schema.json
+      - path: 解析/step2_思路与可行性.md
+        kind: file
+        min_chars: 300
+    validators:
+      - plan_valid
+      - plan_covers_all_questions
+
+  - id: build
+    index: 3
+    name: 建模求解
+    goal: 按已批准方案自主编写并实际运行求解脚本，导出论文所需数据与图表。
+    gate: null
+    prompt: agent/prompts/step3_build.md
+    inputs:
+      - 解析/plan.json
+      - 解析/problem_spec.json
+    tools:
+      - tools/run_python.py
+      - tools/check_artifacts.py
+    execution:
+      requires_approval: true
+      approval_flag: allow-exec
+      shell: false
+      timeout_seconds: 600
+    outputs:
+      - path: 代码/
+        kind: dir
+        min_files: 1
+        extensions: [".py"]
+      - path: 数据/
+        kind: dir
+        min_files: 1
+      - path: 图表/
+        kind: dir
+        min_files: 0
+    validators:
+      - code_present
+      - outputs_present
+      - artifact_manifest_valid
+      - runs_succeeded
+
+  - id: verify
+    index: 4
+    name: 数据核验
+    goal: 校验代码导出数据的量纲、守恒、边界与完整性，异常项清零后方可写论文。
+    gate: 3
+    prompt: agent/prompts/step4_verify.md
+    inputs:
+      - 数据/
+      - 图表/
+      - 代码/
+      - 解析/problem_spec.json
+    tools:
+      - tools/check_artifacts.py
+      - tools/validate_numbers.py
+    outputs:
+      - path: 校验报告/data_verification.md
+        kind: file
+        min_chars: 200
+      - path: 校验报告/validation.json
+        kind: file
+        schema: agent/schemas/validation.schema.json
+    validators:
+      - verification_report_present
+      - verification_passed
+
+  - id: paper
+    index: 5
+    name: 论文撰写
+    goal: 只引用已核验数据，按规范结构撰写论文与精简网页稿，并建立逐数 trace。
+    gate: 4
+    prompt: agent/prompts/step5_paper.md
+    inputs:
+      - 解析/problem_spec.json
+      - 解析/plan.json
+      - 校验报告/validation.json
+      - 数据/
+      - 图表/
+    tools:
+      - tools/validate_numbers.py
+      - tools/md_to_docx.py
+      - tools/md_to_pdf.py
+      - tools/build_web_paper.py
+    outputs:
+      - path: 论文/paper.md
+        kind: file
+        min_chars: 1000
+      - path: 论文/paper.pdf
+        kind: file
+        optional: true
+        note: 电子版，从摘要页起排、页码从 1 开始；宿主缺少浏览器或 PyMuPDF 时跳过，并在校验报告/pdf_status.json 记 not_tested
+      - path: 论文/paper_print.pdf
+        kind: file
+        optional: true
+        note: 打印版，前置承诺书与编号专用页，其后从摘要页起编页码；与 paper.pdf 同时生成或同时跳过
+      - path: 论文/paper_web.md
+        kind: file
+        min_chars: 800
+      - path: 论文/paper.html
+        kind: file
+      - path: 论文/paper_trace.yaml
+        kind: file
+      - path: 论文/paper_manifest.json
+        kind: file
+        schema: agent/schemas/paper_manifest.schema.json
+    validators:
+      - paper_present
+      - paper_pdf_present
+      - paper_html_present
+      - paper_web_traceable
+      - paper_manifest_valid
+      - paper_numbers_traceable
+      - paper_depth_rubric
+
+  - id: audit
+    index: 6
+    name: 一致性校验
+    goal: 逐数核对论文与导出物，输出校验清单；待修正项清零方可交付。
+    gate: 5
+    prompt: agent/prompts/step6_audit.md
+    inputs:
+      - 论文/
+      - 数据/
+      - 图表/
+      - 校验报告/validation.json
+    tools:
+      - tools/validate_numbers.py
+      - tools/check_artifacts.py
+    outputs:
+      - path: 校验报告/audit.json
+        kind: file
+      - path: 校验报告/校验清单.md
+        kind: file
+        min_chars: 100
+    validators:
+      - audit_report_present
+      - audit_clean
+
+gates:
+  - number: 1
+    after: parse
+    title: 事实底座确认
+    message: 确认问题拆解、常数出处、附件字段映射、假设与符号无误。
+    checklist:
+      - 每题的问题表述已逐条摘录并标注出处
+      - 题面常数已进入 problem_spec.constants 且带来源
+      - 附件字段映射覆盖全部 sheet / 列
+      - 假设可辩护，符号全文一致
+  - number: 2
+    after: plan
+    title: 思路方向与可行性确认
+    message: 确认每题建模框架、方法选型、可行性、风险与论文结构后，才允许写代码。
+    checklist:
+      - 每题均给出建模框架与方法选型理由
+      - 可行性论证含数据、时间、算力三个维度
+      - 已列出关键风险与应对路径
+      - 论文结构与题目要求一一对应
+  - number: 3
+    after: verify
+    title: 代码数据核验确认
+    message: 确认导出数据无异常、满足量纲与守恒检验，可被论文引用。
+    checklist:
+      - 导出结果与题面常数、量纲、常识一致
+      - 关键结果已独立复算或边界检验
+      - 论文所需表图均已导出且非空
+      - validation.json 中无 fail 项
+  - number: 4
+    after: paper
+    title: 论文初稿确认
+    message: 确认论文结构与表达后进入最终一致性校验。
+    checklist:
+      - 论文章节结构完整，深度评分达到 85%
+      - 假设成条并给出理由，模型章含公式
+      - 结果章有表图与数字，检验或敏感性分析到位
+      - 每个定量结论标注来源
+      - 表图与导出文件逐字一致
+      - 写作符合技术书面语要求
+  - number: 5
+    after: audit
+    title: 校验待修正项裁定
+    message: 校验清单存在待修正项时，由人工裁定补数据、改模型或改定性表述。
+    conditional: audit_issues_nonzero
+    checklist:
+      - 每条待修正项已给出处置决定
+      - 处置后复跑校验并清零
+      - 豁免项已记录理由与责任人
+
+transitions:
+  on_step_validated: 若该步骤配置 gate 则进入 awaiting_gate，否则进入下一步
+  on_gate_approved: 当前步骤 done，进入下一步
+  on_gate_rejected: 当前步骤回到 in_progress，记录驳回理由
+  on_validator_failed: 当前步骤保持 in_progress，进入修复轮次
+  on_repair_exhausted: 运行状态置为 blocked，等待人工介入
+  on_audit_clean: 运行状态置为 completed
+  on_audit_issues: 进入闸门 5，人工裁定后才可 completed

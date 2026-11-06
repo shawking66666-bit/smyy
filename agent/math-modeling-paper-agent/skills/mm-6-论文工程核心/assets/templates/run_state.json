@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "run_id": "DEMO-20260101-000000",
+  "problem_id": "DEMO",
+  "title": "示例赛题",
+  "run_dir": "artifacts/DEMO",
+  "mode": "host",
+  "status": "active",
+  "current_step": "parse",
+  "inputs": {
+    "problem_pdf": null,
+    "attachments": [],
+    "extras": []
+  },
+  "steps": {
+    "parse": {"status": "pending", "attempts": 0, "started_at": null, "finished_at": null, "last_errors": []},
+    "plan": {"status": "pending", "attempts": 0, "started_at": null, "finished_at": null, "last_errors": []},
+    "build": {"status": "pending", "attempts": 0, "started_at": null, "finished_at": null, "last_errors": []},
+    "verify": {"status": "pending", "attempts": 0, "started_at": null, "finished_at": null, "last_errors": []},
+    "paper": {"status": "pending", "attempts": 0, "started_at": null, "finished_at": null, "last_errors": []},
+    "audit": {"status": "pending", "attempts": 0, "started_at": null, "finished_at": null, "last_errors": []}
+  },
+  "gates": {
+    "1": {"status": "closed", "opened_at": null, "decided_at": null, "note": "", "decided_by": "", "waivers": []},
+    "2": {"status": "closed", "opened_at": null, "decided_at": null, "note": "", "decided_by": "", "waivers": []},
+    "3": {"status": "closed", "opened_at": null, "decided_at": null, "note": "", "decided_by": "", "waivers": []},
+    "4": {"status": "closed", "opened_at": null, "decided_at": null, "note": "", "decided_by": "", "waivers": []},
+    "5": {"status": "closed", "opened_at": null, "decided_at": null, "note": "", "decided_by": "", "waivers": []}
+  },
+  "repair": {"round": 0, "max_rounds": 2},
+  "config": {"mode": "host"},
+  "history": [
+    {"at": "2026-01-01T00:00:00+08:00", "event": "run_created", "step": null, "detail": "初始化示例"}
+  ],
+  "created_at": "2026-01-01T00:00:00+08:00",
+  "updated_at": "2026-01-01T00:00:00+08:00"
+}

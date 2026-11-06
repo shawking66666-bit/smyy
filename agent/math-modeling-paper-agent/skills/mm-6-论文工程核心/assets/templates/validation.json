@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "DEMO",
+  "generated_at": "2026-01-01T00:00:00+08:00",
+  "status": "pass",
+  "checks": [
+    {
+      "id": "V001",
+      "name": "量纲与单位",
+      "category": "dimension",
+      "status": "pass",
+      "detail": "结果表列名含单位，功率与电量换算正确。",
+      "evidence": ["数据/q1_result.csv"]
+    },
+    {
+      "id": "V002",
+      "name": "守恒关系",
+      "category": "conservation",
+      "status": "pass",
+      "detail": "逐期残差小于 1e-6。",
+      "evidence": ["数据/q1_result.csv"]
+    },
+    {
+      "id": "V003",
+      "name": "边界条件",
+      "category": "boundary",
+      "status": "pass",
+      "detail": "所有变量满足上下界与终端约束。",
+      "evidence": ["数据/q1_result.csv"]
+    },
+    {
+      "id": "V004",
+      "name": "结果完整性",
+      "category": "completeness",
+      "status": "pass",
+      "detail": "每个问题均有结果文件与图表。",
+      "evidence": ["数据/", "图表/"]
+    }
+  ],
+  "summary": {
+    "pass": 4,
+    "warn": 0,
+    "fail": 0,
+    "waived": 0
+  },
+  "artifacts_checked": ["数据/q1_result.csv", "图表/q1_trend.png"]
+}

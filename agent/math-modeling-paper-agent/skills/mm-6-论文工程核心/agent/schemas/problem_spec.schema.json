@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "problem_spec.schema.json",
+  "title": "ProblemSpec",
+  "description": "题目解析的事实底座。所有常数必须带来源，所有问题必须可回溯到题面。",
+  "type": "object",
+  "required": ["schema_version", "problem_id", "title", "questions", "constants", "assumptions", "symbols", "attachments"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "problem_id": {"type": "string", "minLength": 1},
+    "title": {"type": "string", "minLength": 1},
+    "background": {"type": "string"},
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "statement", "source"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^Q[0-9]+$"},
+          "title": {"type": "string", "minLength": 1},
+          "statement": {"type": "string", "minLength": 10},
+          "source": {"type": "string", "minLength": 1},
+          "objective": {"type": "string"},
+          "constraints": {"type": "array", "items": {"type": "string"}},
+          "required_outputs": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "constants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "value", "unit", "source"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "value": {"type": ["number", "string"]},
+          "unit": {"type": "string"},
+          "source": {"type": "string", "minLength": 1},
+          "note": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^A[0-9]+$"},
+          "text": {"type": "string", "minLength": 5},
+          "rationale": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "symbols": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symbol", "meaning", "unit"],
+        "properties": {
+          "symbol": {"type": "string", "minLength": 1},
+          "meaning": {"type": "string", "minLength": 1},
+          "unit": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "role"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "role": {"type": "string", "minLength": 1},
+          "sheets": {"type": "array", "items": {"type": "string"}},
+          "notes": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "deliverables": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

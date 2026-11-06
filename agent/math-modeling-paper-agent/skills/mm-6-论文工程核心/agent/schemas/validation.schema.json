@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "validation.schema.json",
+  "title": "DataValidationReport",
+  "description": "代码数据核验单。status 为 fail 时不得进入论文撰写。",
+  "type": "object",
+  "required": ["schema_version", "problem_id", "status", "checks", "summary"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "problem_id": {"type": "string", "minLength": 1},
+    "generated_at": {"type": "string"},
+    "status": {"type": "string", "enum": ["pass", "warn", "fail"]},
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "status", "detail"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "name": {"type": "string", "minLength": 1},
+          "category": {
+            "type": "string",
+            "enum": ["dimension", "conservation", "boundary", "completeness", "recompute", "other"]
+          },
+          "status": {"type": "string", "enum": ["pass", "warn", "fail", "waived"]},
+          "detail": {"type": "string"},
+          "evidence": {"type": "array", "items": {"type": "string"}},
+          "waiver_reason": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["pass", "warn", "fail", "waived"],
+      "properties": {
+        "pass": {"type": "integer", "minimum": 0},
+        "warn": {"type": "integer", "minimum": 0},
+        "fail": {"type": "integer", "minimum": 0},
+        "waived": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
+    },
+    "artifacts_checked": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}
