@@ -178,6 +178,8 @@ export interface AdminTeamRow {
   pool: number
   quotaUsed: number
   adminUserId: string
+  /** 管理员用户名（账户没建档时为空串，前端回落到 adminUserId） */
+  adminName?: string
 }
 
 export interface RuleItem {
@@ -332,7 +334,7 @@ export const memberAdminApi = {
 
   teams: () => http.get<AdminTeamRow[]>(`${ADMIN}/teams`),
 
-  createTeam: (payload: { name: string; adminUserId: string; term?: string; quotaTotal: number }) =>
+  createTeam: (payload: { name: string; adminUser: string; term?: string; quotaTotal: number }) =>
     http.post<{ id: string; inviteCode: string }>(`${ADMIN}/teams`, payload),
 
   /** 充值申请列表：status 为空表示全部，默认只看待审批 */

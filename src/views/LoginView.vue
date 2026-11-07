@@ -162,10 +162,18 @@ async function submit(): Promise<void> {
         isCaptchaReg ? { registerType: regType.value, captcha: code.value } : {},
       )
       if (e) {
-        // 账密注册：账号/密码格式错误分别落到对应输入框下方，其余走底部
-        if (!isCaptchaReg && (e.includes('用户名') || e.includes('5-20位'))) usernameErr.value = e
-        else if (!isCaptchaReg && (e.includes('密码') || e.includes('8-20位'))) passwordErr.value = e
-        else err.value = e
+        // 账密注册：账号/密码格式错误分别落到对应输入框下方，其余走底部。
+        // 字段级提示字号小、贴近输入框，容易被忽略（用户会误以为点击没反应），
+        // 所以同时在底部给一条汇总提示。
+        if (!isCaptchaReg && (e.includes('用户名') || e.includes('5-20位'))) {
+          usernameErr.value = e
+          err.value = '注册信息有误：' + e + '（提示见上方标红输入框）'
+        } else if (!isCaptchaReg && (e.includes('密码') || e.includes('8-20位'))) {
+          passwordErr.value = e
+          err.value = '注册信息有误：' + e + '（提示见上方标红输入框）'
+        } else {
+          err.value = e
+        }
         return
       }
     }
@@ -322,8 +330,9 @@ async function submit(): Promise<void> {
 /* 主题：kuaike 的靛紫 #6366f1 → 数模演易青绿 --c-primary #12a594
    色值全部走 styles/tokens.scss 的令牌，不再写死靛紫，避免半成品换皮 */
 .auth {
-  height: 100vh;
-  overflow: hidden;
+  /* min-height 而非 height + overflow:hidden：注册模式字段多（确认密码 + 报错），
+     视口矮时整页自然滚动，不再把多出的字段藏进「无滚动条的内部滚动区」 */
+  min-height: 100vh;
   display: flex;
   align-items: stretch;
   background: var(--c-bg);
@@ -333,10 +342,12 @@ async function submit(): Promise<void> {
 
 /* ── 左 · 品牌叙事面板 ── */
 .pitch {
-  position: relative;
+  /* 页面可滚动后左栏固定在视口内，滚动只发生在右侧表单 */
+  position: sticky;
+  top: 0;
   flex: 1 1 52%;
   max-width: 720px;
-  min-height: 100vh;
+  height: 100vh;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -418,7 +429,7 @@ async function submit(): Promise<void> {
 .card {
   width: 400px;
   max-width: 92vw;
-  max-height: calc(100vh - 88px);
+  /* 不再限高：注册模式字段 + 报错全部撑开，页面整体滚动兜底 */
   display: flex; flex-direction: column;
   background: var(--c-surface);
   border: 1px solid var(--c-line);
@@ -427,14 +438,6 @@ async function submit(): Promise<void> {
   box-shadow: 0 18px 44px -20px rgba(11, 46, 54, 0.28);
   animation: cardUp 0.55s cubic-bezier(0.22, 0.7, 0.25, 1);
 }
-.grid-form {
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-.grid-form::-webkit-scrollbar { display: none; }
 @keyframes cardUp {
   from { opacity: 0; transform: translateY(22px); }
   to { opacity: 1; transform: translateY(0); }
