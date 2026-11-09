@@ -1,0 +1,112 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import JSZip from 'jszip'
+import { readFile } from 'node:fs/promises'
+
+const require = createRequire(import.meta.url)
+const { build } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
+async function load(entry, plugins = []) {
+  const output = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node', plugins })
+  return import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString('base64')}`)
+}
+const { supportCategory } = await load('src/utils/sandbox/supportMaterials.ts')
+const { supportArchive } = await load('src/utils/sandbox/supportArchive.ts')
+
+test('infer source, image and ordinary file categories', () => {
+  for (const path of ['output/main.py', 'output/model.R', 'output/work.ipynb']) assert.equal(supportCategory(path), 'code')
+  for (const path of ['output/chart.PNG', 'output/figure.svg']) assert.equal(supportCategory(path), 'image')
+  for (const path of ['output/data.csv', 'output/statistics.json', 'output/说明.txt', 'output/archive.zip']) assert.equal(supportCategory(path), 'file')
+})
+
+test('ZIP keeps real image and source bytes and groups materials', async (t) => {
+  const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 255])
+  const source = new TextEncoder().encode('print("成果")\n')
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.credentials, 'same-origin')
+    return new Response(url.endsWith('.png') ? png : source)
+  })
+  const blob = await supportArchive([
+    { name: 'chart.png', category: 'image', url: '/case-files/chart.png' },
+    { name: 'main.py', category: 'code', url: '/case-files/main.py' },
+    { name: 'data.csv', category: 'file', text: 'x,y\n1,2' },
+    { name: 'statistics.json', category: 'file', text: '{"ok":true}' },
+    { name: '说明.txt', category: 'file', text: '成果说明' },
+  ])
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+  assert.deepEqual(await zip.file('03_图片/chart.png').async('uint8array'), png)
+  assert.deepEqual(await zip.file('01_源代码/main.py').async('uint8array'), source)
+  assert.equal(await zip.file('02_文件/说明.txt').async('string'), '成果说明')
+  assert.equal(await zip.file('02_文件/data.csv').async('string'), 'x,y\n1,2')
+  assert.equal(await zip.file('02_文件/statistics.json').async('string'), '{"ok":true}')
+})
+
+test('ZIP retains same-named files and sanitizes directory names', async () => {
+  const blob = await supportArchive([
+    { name: '../data.csv', category: 'file', text: 'first' },
+    { name: '../data.csv', category: 'file', text: 'second' },
+  ])
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+  assert.equal(await zip.file('02_文件/.._data.csv').async('string'), 'first')
+  assert.equal(await zip.file('02_文件/2_.._data.csv').async('string'), 'second')
+})
+
+test('failed material download aborts instead of making a placeholder ZIP', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('missing', { status: 404 }))
+  await assert.rejects(supportArchive([{ name: 'missing.png', category: 'image', url: '/missing' }]), /HTTP 404/)
+  await assert.rejects(supportArchive([{ name: 'missing.py', category: 'code' }]), /没有可下载/)
+})
+
+test('editing a case retains saved material category, path and repeat-save identity', async () => {
+  const view = await readFile('src/views/CaseManagementView.vue', 'utf8')
+  const definitions = view.slice(view.indexOf('const RESULT_CATEGORY_DEFS:'), view.indexOf('/** 直接读成文本'))
+  const functions = view.slice(view.indexOf('function restoreResultFiles('), view.indexOf('function formatBytes('))
+  const output = await build({ stdin: { contents: `
+    ${definitions}
+    const formFiles = {result: []}; const enabledResultKeys = {value: []}; const stored = {};
+    ${functions}
+    export function roundTrip(item) {restoreResultFiles(item); return resultFilesPayload();}
+  `, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' })
+  const { roundTrip } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString('base64')}`)
+  const files = [
+    { name: 'statistics.json', category: 'file', kind: 'binary', path: 'p1/result/sandbox-support/id.json', sandboxSourceKey: 'stable-key', size: 10 },
+    { name: 'chart.png', category: 'image', kind: 'binary', path: 'p1/result/sandbox-support/id.png', sandboxSourceKey: 'image-key', size: 20 },
+    { name: 'main.py', category: 'code', kind: 'binary', path: 'p1/result/sandbox-support/id.py', sandboxSourceKey: 'code-key', size: 30 },
+  ]
+  assert.deepEqual(JSON.parse(roundTrip({resultFilesJson: JSON.stringify(files)})), files)
+})
+
+test('result panel renders three real support groups and keeps paper separate', async (t) => {
+  const stubs = {
+    '../shared/state': 'export const state={detailId:"test-case"}; export const runtime={};',
+    '../data/problems': 'export const PROBLEMS=[];',
+    '../data/ui': 'export const ART={},ICON={},SUP_COLOR={},SUP_GROUPS=[],SUP_ICON={};',
+    '@/stores/outsourcedCases': 'export const outsourcedCase=()=>null;',
+    '@/data/caseInputs': 'export const caseInputFiles=()=>[];',
+    'file-saver': 'export const saveAs=()=>{};',
+    'html2pdf.js': 'export default ()=>{};',
+  }
+  const result = await load('src/legacy/prototype/detail/result.ts', [{
+    name: 'render-test-boundaries',
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, ({ path }) => path in stubs ? { path, namespace: 'stub' } : undefined)
+      build.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path }) => ({ contents: stubs[path], loader: 'js' }))
+    },
+  }])
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('render should not fetch') })
+  globalThis.document = { getElementById: () => null }
+  t.after(() => { delete globalThis.document })
+  const managed = { resultFilesJson: JSON.stringify([
+    { name: 'paper.md', category: 'paper', text: 'original paper' },
+    ...[['main.py', 'code'], ['chart.png', 'image'], ['data.csv', 'file'], ['statistics.json', 'file'], ['说明.txt', 'file']]
+      .map(([name, category]) => ({ name, category, kind: 'binary', url: `/case-files/${name}` })),
+  ]) }
+  const paper = result.renderUnifiedResultPanel({}, managed)
+  assert.match(paper, /original paper/)
+  assert.doesNotMatch(paper, /<img/)
+  result.setDlvTab('support')
+  const support = result.renderUnifiedResultPanel({}, managed)
+  for (const text of ['源代码 · 1 个文件', '图片 · 1 个文件', '文件 · 3 个文件', 'main.py', 'chart.png', 'data.csv', 'statistics.json', '说明.txt', '打包下载支撑材料']) assert.ok(support.includes(text), text)
+  assert.match(support, /src="\/case-files\/chart.png"/)
+  assert.doesNotMatch(support, /original paper/)
+})
