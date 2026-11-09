@@ -7,7 +7,7 @@ description: 对已渲染的分档动画 HTML 做静态验收（占位符、内�
 
 ## explanation-v1 开发分流（2026-11-05）
 
-新协议契约见实现 Skill 的 `templates/explanation-v1/README.md`。新生成器已实现三个全局模板的单幕/完整三幕及参数影响小问单幕；用本 Skill 的 check_explanation.py 独立验收，check_animation.py 遇新版报告分派同一检查器。检查输出哈希、内嵌配置、协议/模板版本、实际来源哈希与结果状态，不套下文旧幕数/四块/密度阈值，不用 deterministic 放行。生成返回 pending_qa；QA 无 FAIL 仍不代表真实智能体交接或全部视觉通过，脚本保留浏览器/智能体 NOT_TESTED，实际浏览器证据单列。维护源本地验证不等于运行态部署。
+新协议契约见实现Skill的`templates/explanation-v1/README.md`。新生成器支持三个全局、六类小问的单幕，以及全局三幕/小问2–3幕full；用本Skill的check_explanation.py独立验收，check_animation.py遇新版报告分派同一检查器。检查输出哈希、内嵌配置、协议/模板版本、实际来源哈希、证据状态、覆盖和小问入口，不套旧幕数/四块/密度阈值，不用deterministic放行。证据数值与实际JSON值的匹配在生成入口校验。浏览器另验违反量与差值、同一实体迁移、信息揭示/执行窗、字幕同步及复位。生成返回pending_qa；无FAIL不代表真实智能体交接或用户理解通过，脚本保留浏览器/智能体NOT_TESTED。维护源本地验证不等于运行态部署。
 
 验收分两半：**能自动判的**交给脚本，**判不了的**明确标 `NOT_TESTED` 并交人工。这条边界不能含糊——把没看过的页面说成"已验收"是本环节最严重的错误。
 

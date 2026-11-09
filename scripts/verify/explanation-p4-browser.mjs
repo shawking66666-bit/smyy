@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url'
 const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
 const { chromium } = require('playwright')
 const root = path.resolve(import.meta.dirname, '../..')
-const out = path.join(root, '.artifacts/verify/explanation-p4')
+const input = path.resolve(process.argv[2] || path.join(root, 'outputs/explanation-library-p4'))
+const out = path.resolve(process.argv[3] || path.join(root, '.artifacts/verify/explanation-p4'))
 fs.mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
 const results = []
@@ -16,7 +17,7 @@ try {
     const errors = [], external = []
     page.on('pageerror', e => errors.push(e.message))
     page.on('request', r => { if (/^https?:/.test(r.url())) external.push(r.url()) })
-    const html = path.join(root, `outputs/explanation-library-p4/${domain}-global-full/animation/01_全局问题分析.html`)
+    const html = path.join(input, `${domain}-global-full/animation/01_全局问题分析.html`)
     await page.goto(pathToFileURL(html).href)
     assert.equal(await page.locator('.scenes button').count(), 3)
     const scenes = []

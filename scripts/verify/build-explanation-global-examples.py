@@ -12,7 +12,8 @@ def write(name, value):
 
 
 registry = json.loads((ROOT / 'registry.json').read_text(encoding='utf-8'))
-registry['registry_version'] = '1.1.0'
+if registry['registry_version'] == '1.0.0':
+    registry['registry_version'] = '1.1.0'
 registry['templates'] = [entry for entry in registry['templates'] if entry['id'] not in ('global-question-map', 'global-route')]
 registry['templates'][0]['delivery_scopes'] = ['scene-demo', 'full']
 for template_id, purpose, shape, schema, title, required in [

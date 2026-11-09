@@ -1,0 +1,162 @@
+[
+  {
+    "domain": "allocation",
+    "kind": "parameter-effect",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-parameter-effect\\animation\\02_小问示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "constraint",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-constraint\\animation\\02_约束示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "compare",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-compare\\animation\\02_对照示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "process",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-process\\animation\\02_过程示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "timeline",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-timeline\\animation\\02_时间线示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "evidence",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-evidence\\animation\\02_证据示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "question-bounded-full",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-question-bounded-full\\animation\\02_小问完整讲解.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "question-comparison-full",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-question-comparison-full\\animation\\02_小问完整讲解.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "question-flow-time-full",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-question-flow-time-full\\animation\\02_小问完整讲解.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "kind": "question-parameter-full",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\allocation-question-parameter-full\\animation\\02_小问完整讲解.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "parameter-effect",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-parameter-effect\\animation\\02_小问示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "constraint",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-constraint\\animation\\02_约束示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "compare",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-compare\\animation\\02_对照示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "process",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-process\\animation\\02_过程示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "timeline",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-timeline\\animation\\02_时间线示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "evidence",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-evidence\\animation\\02_证据示例.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "question-bounded-full",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-question-bounded-full\\animation\\02_小问完整讲解.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "question-comparison-full",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-question-comparison-full\\animation\\02_小问完整讲解.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "question-flow-time-full",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-question-flow-time-full\\animation\\02_小问完整讲解.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "kind": "question-parameter-full",
+    "html": "E:\\数模演易\\smyy\\outputs\\explanation-library-p5\\forecast-question-parameter-full\\animation\\02_小问完整讲解.html",
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  }
+]

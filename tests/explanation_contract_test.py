@@ -110,9 +110,7 @@ class ExplanationContractTests(unittest.TestCase):
     def test_full_context_and_numeric_zero_constant(self):
         spec = load_json(ROOT / "examples/allocation-global-full.json")
         self.assertEqual(validate_spec(spec)["status"], "valid")
-        spec = self.example()
-        spec["delivery"] = "full"
-        spec["context"].update(deliverables=["教学关系"], verification=["核对口径"])
+        spec = load_json(ROOT / "examples/allocation-question-parameter-full.json")
         spec["scenes"][0]["content"]["coefficients"]["c"] = 0.0
         self.assertEqual(validate_spec(spec)["status"], "valid")
 

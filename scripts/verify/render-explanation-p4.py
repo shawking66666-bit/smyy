@@ -1,5 +1,6 @@
 """Render P4 fixtures with the real generator and independent static QA."""
 import copy
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -10,7 +11,9 @@ from modules.explanation_contract import ROOT, load_json
 from modules.explanation_render import generate
 from modules.explanation_qa import check_explanation
 
-output = repo / 'outputs/explanation-library-p4'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--output', type=Path, default=repo / 'outputs/explanation-library-p4')
+output = parser.parse_args().output
 reports = []
 for domain in ('allocation', 'forecast'):
     inputs = ROOT / f'examples/{domain}-overview-inputs.json'

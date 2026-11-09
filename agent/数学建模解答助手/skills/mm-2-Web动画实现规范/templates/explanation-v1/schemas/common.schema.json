@@ -83,7 +83,12 @@
             "enum": [
               "model.x",
               "model.y",
-              "state.step_number"
+              "state.step_number",
+              "state.time_index",
+              "model.frame_label",
+              "model.time_label",
+              "model.lower_violation",
+              "model.upper_violation"
             ]
           }
         },
@@ -317,7 +322,8 @@
         "type": {
           "enum": [
             "set-parameter",
-            "select-object"
+            "select-object",
+            "seek"
           ]
         },
         "parameter_id": {
@@ -326,6 +332,7 @@
         "value": {
           "type": "number"
         },
+        "time_index": {"type": "integer", "minimum": 0},
         "object_id": {
           "$ref": "common.schema.json#/$defs/text"
         }
@@ -359,6 +366,10 @@
               "object_id"
             ]
           }
+        },
+        {
+          "if": {"properties": {"type": {"const": "seek"}}},
+          "then": {"required": ["time_index"]}
         }
       ]
     },

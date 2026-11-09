@@ -1,0 +1,42 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "full",
+  "resolved_templates": [
+    {
+      "id": "question-compare",
+      "version": "1.0.0"
+    },
+    {
+      "id": "question-evidence",
+      "version": "1.0.0"
+    }
+  ],
+  "source_documents": {
+    "examples/forecast-question-family-analysis.md": {
+      "path": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\templates\\explanation-v1\\examples\\forecast-question-family-analysis.md",
+      "version": "fixture-p5-1",
+      "sha256": "ae842ef1f564b02fdf50c31b94507341966d36efbc66e559cbd66a5c6a9feddb"
+    }
+  },
+  "source_map": {
+    "analysis": {
+      "document_ref": "examples/forecast-question-family-analysis.md",
+      "version": "fixture-p5-1",
+      "locator": "机制说明"
+    }
+  },
+  "spec_sha256": "4c693c22bcb7d1d5fec15e0430b24f4420cfdede0ecf0f7b297c9817406f6bd7",
+  "inputs_sha256": "3ed6b3129edef59c18508f42047b1260647da93b2531caf6becc45a29a8c2b48",
+  "renderer_assets_sha256": {
+    "runtime.js": "c2d74639dd37f4a1c4217ed35bf49f82379456e66c6cd2e2e0adf5f7f5e2d25e",
+    "layouts.css": "72eec81ec91912da093ed52f27ddee72ff6d7d40b86e07b24f36a34ac6f5e609",
+    "registry.json": "0cd7afe80dd9b99f7a5f5c31ac14ee208b52b9c5a12d7b10cd97dc51d1584478"
+  },
+  "output_sha256": {
+    "02_小问完整讲解.html": "a669f2a7b1aeb1e14a51c1192b96b059310fac9cf5ef9f9636e2e4fb974a49c0",
+    "_explanation_spec.json": "fa9ece6e623620ba4330ba6f78260560a348c1b504ab4a7f9958a94718dab655",
+    "quality_report.json": "2346c312c99dbc1812bcfbccb6820040aab2687d8b5c5e6086aaeb61b9eb82f6"
+  },
+  "entry_files_sha256": {}
+}

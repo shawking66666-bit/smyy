@@ -7,7 +7,7 @@ description: 将已审核分析和附件事实映射为逐问差异化 scene_map
 
 ## explanation-v1 开发分流（2026-11-05）
 
-父任务显式指定 explanation-v1 时先读实现 Skill 的 `templates/explanation-v1/README.md`，通过 list/get 精确版本选型，按 global/question schema 填配置；步骤 action/state_bindings/feedback_rule_id 仅使用注册能力。三个全局 local-prototype 支持单幕 scene-demo/完整三幕 full，参数影响小问仍仅单幕；生成调用 render_explanation.py 并显式提供实际来源清单，非教学小问 selection_ref 必须指向当前 JSON 选模。资料/结果缺失列缺项，无结果保留 pending，不改模型套模板。下文固定幕数/四块/scene_map 规则只适用于旧协议。全局 full 三幕为本地原型，真实智能体交接未通过，不把单幕作为完整 S2。
+父任务显式指定explanation-v1时先读实现Skill的`templates/explanation-v1/README.md`，通过list/get精确版本选型，按global/question schema填配置；action/state_bindings/feedback_rule_id仅使用注册能力。三个全局与六类小问为local-prototype，支持单幕；full为全局三幕或小问2–3个不同模板且证据收尾，配方见recipes/question。过程和时间线只由显式seek推进数据索引，纯讲解拍不推进时间；未提供结果保持pending。生成用render_explanation.py并显式提供实际来源清单，非教学小问selection_ref必须指向当前JSON选模，不改模型套模板。下文固定幕数/四块/scene_map规则只适用于旧协议。全部为本地原型，真实智能体交接未通过，不把单幕或本地full冒充完整S2闭环。
 
 **先读 [references/原型对齐规范.md](references/原型对齐规范.md)**：它是 `template/原型` 的可执行提炼，规定每幕的解剖、组件配方、推荐骨架与反模式。**再读 [references/数值口径与证据核对.md](references/数值口径与证据核对.md)**：时间维度、功率/电量、价格倍数、平均与具体、结果与推断、证据链六本账，写 scene_map 前逐条过一遍。本 Skill 只负责把分析映射进这套结构，不另起一套页面骨架。
 

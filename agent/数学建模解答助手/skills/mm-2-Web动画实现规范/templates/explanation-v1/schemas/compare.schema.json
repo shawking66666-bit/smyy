@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false, "required": ["left_label", "right_label", "metrics"],
+  "properties": {
+    "left_label": {"$ref": "question-parts.schema.json#/$defs/label"}, "right_label": {"$ref": "question-parts.schema.json#/$defs/label"},
+    "metrics": {"type": "array", "minItems": 1, "maxItems": 6, "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "left", "right", "unit", "precision", "criterion", "source_refs"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/text"}, "label": {"$ref": "question-parts.schema.json#/$defs/label"},
+        "left": {"$ref": "question-parts.schema.json#/$defs/scalar"}, "right": {"$ref": "question-parts.schema.json#/$defs/scalar"},
+        "unit": {"$ref": "common.schema.json#/$defs/text"}, "precision": {"$ref": "question-parts.schema.json#/$defs/precision"},
+        "criterion": {"enum": ["higher", "lower", "neutral"]}, "source_refs": {"$ref": "common.schema.json#/$defs/texts"},
+        "components": {"type": "array", "minItems": 1, "maxItems": 6, "items": {
+          "type": "object", "additionalProperties": false, "required": ["label", "delta", "source_refs"],
+          "properties": {"label": {"$ref": "question-parts.schema.json#/$defs/label"}, "delta": {"$ref": "question-parts.schema.json#/$defs/scalar"}, "source_refs": {"$ref": "common.schema.json#/$defs/texts"}}
+        }}
+      }
+    }}
+  }
+}

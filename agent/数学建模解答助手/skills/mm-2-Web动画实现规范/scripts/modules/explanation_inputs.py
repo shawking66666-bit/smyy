@@ -62,6 +62,15 @@ def resolve_inputs(spec, inputs_path):
     selection = spec["context"].get("selection_ref")
     if selection and resolved[selection] != spec["context"]["selected_model_id"]:
         raise ContractError("INVALID_SPEC", "$.context.selected_model_id", "Model differs from the injected current selection; do not change it to fit a template")
+    for si, scene in enumerate(spec["scenes"]):
+        if scene["template_id"] != "question-evidence":
+            continue
+        for ci, claim in enumerate(scene["content"]["claims"]):
+            if "result" in claim:
+                result = claim["result"]
+                actual = resolved[result["source_ref"]]
+                if type(actual) not in (int, float) or actual != result["value"]:
+                    raise ContractError("INVALID_SPEC", f"$.scenes[{si}].content.claims[{ci}].result.value", "Evidence value differs from the actual injected result")
     metadata = {ref: {key: item[key] for key in ("path", "version", "sha256")} for ref, item in documents.items()}
     return {"documents": metadata, "arrays": arrays,
             "data_summary": {name: {"count": len(values), "unit": spec["data_refs"][name]["unit"], "dimension": spec["data_refs"][name]["dimension"]} for name, values in arrays.items()}}

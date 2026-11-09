@@ -21,16 +21,18 @@ def generate(spec_path, inputs_path, out_dir):
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ContractError("INVALID_SPEC" if isinstance(exc, json.JSONDecodeError) else "INPUT_ACCESS_ERROR", "$.spec", str(exc)) from exc
     validate_spec(spec)
-    if not (spec["delivery"] == "scene-demo" and len(spec["scenes"]) == 1 or spec["delivery"] == "full" and spec["scope"] == "global"):
-        raise ContractError("UNSUPPORTED_CAPABILITY", "$.delivery", "Supported deliveries are one scene-demo or a full global overview")
+    if not (spec["delivery"] == "scene-demo" and len(spec["scenes"]) == 1 or spec["delivery"] == "full"):
+        raise ContractError("UNSUPPORTED_CAPABILITY", "$.delivery", "Supported deliveries are one scene-demo or a validated full overview/question")
     if not inputs_path:
         raise ContractError("MISSING_INPUT", "$.inputs", "An explicit readable input manifest is required")
     resolved = resolve_inputs(spec, inputs_path)
     _check_numeric_output(spec)
     out = Path(out_dir)
-    name = "01_全局问题分析.html" if spec["delivery"] == "full" else {
+    name = ("01_全局问题分析.html" if spec["scope"] == "global" else "02_小问完整讲解.html") if spec["delivery"] == "full" else {
         "global-panorama": "01_全景示例.html", "global-question-map": "01_问题地图示例.html",
         "global-route": "01_分析路线示例.html", "question-parameter-effect": "02_小问示例.html",
+        "question-constraint": "02_约束示例.html", "question-compare": "02_对照示例.html", "question-process": "02_过程示例.html",
+        "question-timeline": "02_时间线示例.html", "question-evidence": "02_证据示例.html",
     }[spec["scenes"][0]["template_id"]]
     entries = {}
     for question in spec["context"].get("question_map", []):
@@ -55,7 +57,7 @@ def generate(spec_path, inputs_path, out_dir):
                "html_files": [name], "scenes": len(spec["scenes"]), "steps": sum(len(s["steps"]) for s in spec["scenes"]),
                "result_status": spec["result_status"], "data_status": spec["data_status"],
                "source_count": len(spec["source_map"]), "data_summary": resolved["data_summary"],
-               "warnings": (["Single-scene library demonstration, not a complete S2 delivery"] if spec["delivery"] == "scene-demo" else ["Full global overview only; question lectures and S2 handoff require separate acceptance"]) + ["Visual interaction and real-agent handoff require separate acceptance"],
+               "warnings": (["Single-scene library demonstration, not a complete S2 delivery"] if spec["delivery"] == "scene-demo" else ["Full " + spec["scope"] + " lecture only; complete S2 handoff requires separate acceptance"]) + ["Visual interaction and real-agent handoff require separate acceptance"],
                "qa_status": "pending"}
     out.mkdir(parents=True, exist_ok=True)
     (out / name).write_text(page, encoding="utf-8")

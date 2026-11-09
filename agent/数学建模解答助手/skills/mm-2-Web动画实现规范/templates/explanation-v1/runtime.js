@@ -3,6 +3,20 @@ export function computeModel(content, x) {
   return { x, y: content.compute_id === 'linear-v1' ? a * x + b : a * x * x + b * x + c };
 }
 
+export function constraintState(content, x) {
+  return { x, lower_violation: Math.max(0, content.lower - x), upper_violation: Math.max(0, x - content.upper), feasible: x >= content.lower && x <= content.upper };
+}
+
+export function compareState(metric) {
+  const delta = metric.right - metric.left;
+  return { ...metric, delta, preferred: delta === 0 || metric.criterion === 'neutral' ? 'neutral' : (delta > 0) === (metric.criterion === 'higher') ? 'right' : 'left' };
+}
+
+export function timelineState(content, index) {
+  return { time: content.times[index], events: content.events.map(event => ({ ...event, revealed: event.reveal_index <= index })),
+    decisions: content.decisions.map(decision => ({ ...decision, status: index > decision.end_index ? 'executed' : index < decision.start_index ? 'future' : 'adjustable' })) };
+}
+
 export function questionLayers(questions, ids) {
   const pending = new Set(ids), layers = [], placed = new Set();
   while (pending.size) {
@@ -18,29 +32,37 @@ export function createPlayer(spec, onChange = () => {}) {
   let stepIndex = 0;
   let playing = false;
   let focus = [];
-  const parameters = spec.scenes.map(s => s.template_id === 'question-parameter-effect' ? { x: s.content.variable.initial } : {});
+  const parameters = spec.scenes.map(s => s.content.variable ? { x: s.content.variable.initial } : {});
+  const timeIndices = spec.scenes.map(s => s.content.initial_index ?? 0);
 
   function applyStep() {
     const step = spec.scenes[sceneIndex].steps[stepIndex];
     focus = [...step.focus_ids];
     if (step.action?.type === 'set-parameter') parameters[sceneIndex].x = step.action.value;
     if (step.action?.type === 'select-object') focus = [step.action.object_id];
+    if (step.action?.type === 'seek') timeIndices[sceneIndex] = step.action.time_index;
   }
   function snapshot() {
     const scene = spec.scenes[sceneIndex];
     return { protocol: spec.protocol, schema_version: spec.schema_version,
-      scene_id: scene.id, step_id: scene.steps[stepIndex].id, time_index: 0,
+      scene_id: scene.id, step_id: scene.steps[stepIndex].id, time_index: timeIndices[sceneIndex],
       parameters: { ...parameters[sceneIndex] }, focus_ids: [...focus], playing };
   }
   function view() {
     const scene = spec.scenes[sceneIndex];
     const step = scene.steps[stepIndex];
     const isParameter = scene.template_id === 'question-parameter-effect';
-    const model = isParameter ? computeModel(scene.content, parameters[sceneIndex].x) : {};
-    const values = { 'model.x': model.x, 'model.y': model.y, 'state.step_number': stepIndex + 1 };
+    const kind = scene.template_id, content = scene.content, timeIndex = timeIndices[sceneIndex];
+    const model = isParameter ? computeModel(content, parameters[sceneIndex].x)
+      : kind === 'question-constraint' ? constraintState(content, parameters[sceneIndex].x)
+      : kind === 'question-compare' ? compareState(content.metrics.find(m => focus.includes(m.id)) || content.metrics[0])
+      : kind === 'question-process' ? content.frames[timeIndex]
+      : kind === 'question-timeline' ? timelineState(content, timeIndex) : {};
+    const values = { 'model.x': model.x, 'model.y': model.y, 'model.lower_violation': model.lower_violation, 'model.upper_violation': model.upper_violation, 'model.frame_label': model.label, 'model.time_label': model.time?.label, 'state.step_number': stepIndex + 1, 'state.time_index': timeIndex };
     const format = (binding) => {
       if (binding === 'model.x') return values[binding].toFixed(scene.content.variable.precision);
       if (binding === 'model.y') return values[binding].toFixed(scene.content.output.precision);
+      if (binding === 'model.lower_violation' || binding === 'model.upper_violation') return values[binding].toFixed(content.variable.precision);
       return String(values[binding]);
     };
     const interpolate = text => text.replace(/\{\{(.*?)\}\}/g, (_, alias) => format(step.state_bindings[alias]));
@@ -49,6 +71,8 @@ export function createPlayer(spec, onChange = () => {}) {
       const sign = model.y > 0 ? '大于零' : model.y < 0 ? '小于零' : '等于零';
       feedback = `当前${scene.content.output.label}${sign} ${format('model.y')} ${scene.content.output.unit} 此读数仅反映当前公式关系`;
     }
+    if (step.feedback_rule_id === 'interval-status') feedback = model.feasible ? '当前值满足所声明的闭区间 这不代表其他约束已满足' : `下界违反量 ${format('model.lower_violation')} 上界违反量 ${format('model.upper_violation')} ${content.variable.unit}`;
+    if (kind === 'question-compare') feedback = model.preferred === 'neutral' ? '当前指标不作优劣判断' : `仅按当前指标标准 ${model.preferred === 'right' ? content.right_label : content.left_label}占优 不代表方案整体更好`;
     return { sceneIndex, stepIndex, scene, step, model, state: snapshot(),
       caption: interpolate(step.caption), explanation: interpolate(step.explanation), feedback };
   }
@@ -84,11 +108,16 @@ export function createPlayer(spec, onChange = () => {}) {
       if (scene.mode !== 'compute' || !Number.isFinite(x) || x < scene.content.variable.min || x > scene.content.variable.max) return;
       playing = false; parameters[sceneIndex].x = x; emit();
     },
+    seek(index) {
+      const content = spec.scenes[sceneIndex].content, sequence = content.frames || content.times;
+      if (!sequence || !Number.isInteger(index) || index < 0 || index >= sequence.length) return;
+      playing = false; timeIndices[sceneIndex] = index; emit();
+    },
     select(id) {
       const content = spec.scenes[sceneIndex].content;
-      const ids = content.objects?.map(obj => obj.id) || content.question_ids || content.stages?.map(s => s.id) || [];
+      const ids = content.objects?.map(obj => obj.id) || content.question_ids || content.stages?.map(s => s.id) || content.metrics?.map(m => m.id) || content.claims?.map(c => c.id) || [];
       if (!ids.includes(id)) return;
-      if (content.question_ids || content.stages) {
+      if (content.question_ids || content.stages || content.metrics || content.claims) {
         const index = spec.scenes[sceneIndex].steps.findIndex(step => step.focus_ids.includes(id));
         if (index >= 0) stepIndex = index;
       }
@@ -97,6 +126,7 @@ export function createPlayer(spec, onChange = () => {}) {
     reset() {
       playing = false;
       parameters.forEach((p, i) => { if ('x' in p) p.x = spec.scenes[i].content.variable.initial; });
+      timeIndices.forEach((_, i) => { timeIndices[i] = spec.scenes[i].content.initial_index ?? 0; });
       sceneIndex = 0; stepIndex = 0; applyStep(); emit();
     },
   };
@@ -113,10 +143,16 @@ function mountExplanation(spec) {
     const el = make('button', text); el.type = 'button'; el.setAttribute('aria-label', label); el.onclick = handler; return el;
   };
   const header = make('header');
-  header.append(make('p', spec.delivery === 'full' ? '交互讲解 / 全局分析' : '交互讲解 / 单幕能力示例', 'eyebrow'), make('h1', spec.title));
+  header.append(make('p', spec.delivery === 'full' ? `交互讲解 / ${spec.scope === 'global' ? '全局分析' : '小问讲解'}` : '交互讲解 / 单幕能力示例', 'eyebrow'), make('h1', spec.title));
   header.append(make('p', spec.scope === 'global' ? spec.context.objective : spec.context.task, 'task'));
   const status = spec.data_status === 'synthetic' ? '教学合成数据 · 正式结果待运行' : spec.result_status === 'verified' ? '引用已核验结果 · 交付仍需独立验收' : '输入事实 · 正式结果待运行';
   header.append(make('p', status, 'status'));
+  if (spec.scope === 'question') {
+    const intro = make('details', '', 'question-context'); intro.open = true;
+    intro.append(make('summary', '为什么采用当前模型'), make('p', spec.context.model_reason), make('p', spec.context.mechanism), make('p', `当前模型 ${spec.context.selected_model_id}`, 'status'));
+    if (spec.delivery === 'full') intro.append(make('p', `交付 ${spec.context.deliverables.join(' / ')}`), make('p', `检验 ${spec.context.verification.join(' / ')}`));
+    header.append(intro);
+  }
   const sceneNav = make('nav', '', 'scenes'); sceneNav.setAttribute('aria-label', '讲解幕');
   const stage = make('section', '', 'stage'); stage.setAttribute('aria-label', '当前主视觉');
   const narration = make('section', '', 'narration');
@@ -283,6 +319,153 @@ function mountExplanation(spec) {
     };
   }
 
+  function svgPart(parent, tag, attrs = {}, text = '') {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value)); el.textContent = text; parent.append(el); return el;
+  }
+
+  function seekControl(scene, label) {
+    const control = make('label', label, 'parameter-control sequence-control'), input = make('input'), output = make('output');
+    input.type = 'range'; input.min = 0; input.max = (scene.content.frames || scene.content.times).length - 1; input.step = 1;
+    input.setAttribute('aria-label', label); input.oninput = () => player.seek(Number(input.value));
+    control.append(input, output); stage.append(control);
+    return (index, text) => { input.value = index; output.textContent = text; };
+  }
+
+  function drawConstraint(scene) {
+    const c = scene.content, v = c.variable;
+    const formula = make('div', '', 'constraint-formula'); formula.append(make('p', '只有声明的一维边界参与判断', 'eyebrow'), make('h2', `${c.lower} ≤ ${v.label} ≤ ${c.upper}`));
+    const graph = svgPart(stage, 'svg', { viewBox: '0 0 600 200', role: 'img', 'aria-label': `${v.label}闭区间与当前位置`, class: 'constraint-graph' });
+    const x = value => 45 + (value - v.min) * 510 / (v.max - v.min);
+    svgPart(graph, 'line', { x1: 45, x2: 555, y1: 95, y2: 95, class: 'interval-axis' });
+    svgPart(graph, 'rect', { x: x(c.lower), y: 66, width: Math.max(1, x(c.upper) - x(c.lower)), height: 58, rx: 12, class: 'feasible-band' });
+    const lower = svgPart(graph, 'line', { x1: x(c.lower), x2: x(c.lower), y1: 50, y2: 140, class: 'boundary' });
+    const upper = svgPart(graph, 'line', { x1: x(c.upper), x2: x(c.upper), y1: 50, y2: 140, class: 'boundary' });
+    for (const [value, offset, anchor] of [[c.lower, -18, 'end'], [c.upper, 18, 'start']]) svgPart(graph, 'text', { x: x(value) + offset, y: 164, 'text-anchor': anchor }, String(value));
+    const dot = svgPart(graph, 'circle', { cy: 95, r: 10, class: 'interval-dot' });
+    const reading = make('output', '', 'constraint-reading'), violation = make('p', '', 'constraint-violation');
+    stage.prepend(formula); stage.append(reading, violation);
+    const control = make('label', `${v.label} / ${v.unit}`, 'parameter-control'), input = make('input'), output = make('output');
+    input.type = 'range'; input.min = v.min; input.max = v.max; input.step = v.step; input.disabled = scene.mode !== 'compute';
+    input.setAttribute('aria-label', v.label); input.oninput = () => player.explore(Number(input.value)); control.append(input, output); stage.append(control);
+    updateStage = view => {
+      const m = view.model; input.value = m.x; output.textContent = m.x.toFixed(v.precision);
+      dot.setAttribute('cx', x(m.x)); dot.classList.toggle('violated', !m.feasible);
+      lower.classList.toggle('violated', m.lower_violation > 0); upper.classList.toggle('violated', m.upper_violation > 0);
+      reading.textContent = `${v.label} ${m.x.toFixed(v.precision)} ${v.unit} · ${m.feasible ? '满足当前边界' : '超出当前边界'}`;
+      violation.textContent = `下界违反量 ${m.lower_violation.toFixed(v.precision)}  上界违反量 ${m.upper_violation.toFixed(v.precision)} ${v.unit}`;
+    };
+  }
+
+  function drawCompare(scene) {
+    const c = scene.content, tabs = make('nav', '', 'metric-tabs'); tabs.setAttribute('aria-label', '对照指标');
+    const buttons = c.metrics.map(m => { const b = button(m.label, `对照${m.label}`, () => player.select(m.id)); tabs.append(b); return b; });
+    const graph = svgPart(stage, 'svg', { viewBox: '0 0 600 270', role: 'img', 'aria-label': '两个方案共用零点与尺度的数值对照', class: 'compare-graph' });
+    const axis = svgPart(graph, 'line', { y1: 35, y2: 225, class: 'boundary' });
+    const bars = [80, 170].map(y => svgPart(graph, 'rect', { y, height: 26, rx: 5, class: 'compare-bar' }));
+    const names = [c.left_label, c.right_label].map((text, i) => svgPart(graph, 'text', { x: 25, y: 65 + i * 90 }, text));
+    const values = [80, 170].map(y => svgPart(graph, 'text', { y: y + 48, class: 'compare-value' }));
+    const ticks = [25, 575].map(x => svgPart(graph, 'text', { x, y: 258, 'text-anchor': x === 25 ? 'start' : 'end' }));
+    const delta = make('output', '', 'compare-delta'), parts = make('div', '', 'difference-parts');
+    stage.prepend(tabs); stage.append(delta, parts);
+    updateStage = view => {
+      const m = view.model, low = Math.min(0, m.left, m.right), high = Math.max(0, m.left, m.right), span = high - low || 1;
+      const x = value => 25 + (value - low) * 550 / span, zero = x(0);
+      axis.setAttribute('x1', zero); axis.setAttribute('x2', zero);
+      [m.left, m.right].forEach((value, i) => {
+        bars[i].setAttribute('x', Math.min(zero, x(value))); bars[i].setAttribute('width', Math.abs(x(value) - zero));
+        values[i].setAttribute('x', x(value)); values[i].setAttribute('text-anchor', x(value) > 300 ? 'end' : 'start'); values[i].textContent = `${value.toFixed(m.precision)} ${m.unit}`;
+        names[i].textContent = `${i ? c.right_label : c.left_label} · ${m.label}`;
+      });
+      ticks[0].textContent = low.toFixed(m.precision); ticks[1].textContent = high.toFixed(m.precision);
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(c.metrics[i].id === m.id)));
+      delta.textContent = `右减左 ${m.delta > 0 ? '+' : ''}${m.delta.toFixed(m.precision)} ${m.unit}`;
+      if (parts.dataset.metricId !== m.id) {
+        parts.dataset.metricId = m.id;
+        parts.replaceChildren(...(m.components || []).map(part => {
+          const row = make('div', '', 'difference-part'), bar = make('span', '', 'difference-bar');
+          bar.style.setProperty('--part-size', `${Math.abs(part.delta) * 100 / Math.max(1, ...m.components.map(p => Math.abs(p.delta)))}%`);
+          bar.classList.toggle('negative', part.delta < 0); row.append(make('span', part.label), bar, make('span', `${part.delta > 0 ? '+' : ''}${part.delta.toFixed(m.precision)} ${m.unit}`)); return row;
+        }));
+      }
+    };
+  }
+
+  function drawProcess(scene) {
+    const c = scene.content, columns = 2, height = Math.ceil(c.nodes.length / columns) * 165 + 20;
+    const graph = svgPart(stage, 'svg', { viewBox: `0 0 400 ${height}`, role: 'img', 'aria-label': '同一批对象在处理节点之间迁移', class: 'process-graph' });
+    const positions = Object.fromEntries(c.nodes.map((node, i) => [node.id, { x: 12 + i % columns * 200, y: 12 + Math.floor(i / columns) * 165 }]));
+    for (const node of c.nodes) {
+      const p = positions[node.id];
+      svgPart(graph, 'rect', { x: p.x, y: p.y, width: 176, height: 135, rx: 14, class: 'process-node' });
+      const label = svgPart(graph, 'text', { 'text-anchor': 'middle' });
+      (node.label.match(/.{1,12}/gu) || []).forEach((text, i) => svgPart(label, 'tspan', { x: p.x + 88, y: p.y + 26 + i * 18 }, text));
+    }
+    const entities = c.entities.map((entity, i) => {
+      const g = svgPart(graph, 'g', { class: 'stable-entity', 'data-entity-id': entity.id });
+      svgPart(g, 'circle', { r: 12 }); svgPart(g, 'text', { y: 4, 'text-anchor': 'middle' }, String(i + 1)); return g;
+    });
+    const legend = make('p', c.entities.map((e, i) => `${i + 1} ${e.label}`).join(' / '), 'axis-caption'), output = make('p', '', 'process-state'); stage.append(legend, output);
+    const updateControl = seekControl(scene, '过程阶段');
+    updateStage = view => {
+      const frame = view.model;
+      entities.forEach((g, i) => {
+        const nodeId = frame.positions.find(p => p.entity_id === c.entities[i].id).node_id;
+        const siblings = c.entities.filter(e => frame.positions.find(p => p.entity_id === e.id).node_id === nodeId), slot = siblings.findIndex(e => e.id === c.entities[i].id), node = positions[nodeId];
+        g.style.transform = `translate(${node.x + 32 + slot % 4 * 37}px,${node.y + 68 + Math.floor(slot / 4) * 36}px)`;
+        g.setAttribute('aria-label', `${c.entities[i].label} 位于 ${c.nodes.find(n => n.id === nodeId).label}`);
+      });
+      output.textContent = frame.positions.map(p => `${c.entities.find(e => e.id === p.entity_id).label} → ${c.nodes.find(n => n.id === p.node_id).label}`).join(' / ');
+      updateControl(view.state.time_index, frame.label);
+    };
+  }
+
+  function drawTimeline(scene) {
+    const c = scene.content, window = make('div', '', 'time-window'), axis = make('nav', '', 'time-axis'); axis.setAttribute('aria-label', '数据时刻');
+    const timePosition = index => (c.times[index].value - c.times[0].value) * 100 / (c.times.at(-1).value - c.times[0].value);
+    const points = c.times.map((time, i) => { const b = button(time.label, `查看时刻${time.label}`, () => player.seek(i)); axis.append(b); return b; });
+    window.append(axis); stage.append(window);
+    const current = make('output', '', 'current-time'), events = make('div', '', 'information-board'), decisions = make('div', '', 'decision-board'); stage.append(current, events, decisions);
+    const eventRows = c.events.map(() => { const row = make('p', '', 'information-row'); events.append(row); return row; });
+    const decisionRows = c.decisions.map(d => {
+      const row = make('div', '', 'decision-row'), text = make('p'), track = make('div', '', 'decision-track'), bar = make('span', '', 'decision-bar'), cursor = make('span', '', 'decision-cursor');
+      bar.style.left = `${timePosition(d.start_index)}%`; bar.style.width = `${timePosition(d.end_index) - timePosition(d.start_index)}%`; bar.style.minWidth = '3px'; track.append(bar, cursor); row.append(text, track); decisions.append(row); return { row, text, cursor };
+    });
+    stage.append(make('p', `${c.times[0].label} → ${c.times.at(-1).label} · 决策窗共用实际时间尺度`, 'axis-caption'));
+    const updateControl = seekControl(scene, '数据时刻');
+    let lastIndex = -1;
+    updateStage = view => {
+      const index = view.state.time_index, m = view.model; current.textContent = `当前 ${m.time.label}`;
+      points.forEach((b, i) => b.setAttribute('aria-current', String(i === index)));
+      if (lastIndex !== index) { axis.scrollLeft = Math.max(0, points[index].offsetLeft - axis.offsetLeft - axis.clientWidth / 2 + points[index].offsetWidth / 2); lastIndex = index; }
+      m.events.forEach((e, i) => { eventRows[i].textContent = e.revealed ? `已知 ${e.label}` : '未揭示的信息'; eventRows[i].classList.toggle('revealed', e.revealed); });
+      m.decisions.forEach((d, i) => {
+        const labels = { future: '尚未开始', adjustable: '仍可调整', executed: '已经执行' };
+        decisionRows[i].row.dataset.status = d.status; decisionRows[i].text.textContent = `${d.label} · ${labels[d.status]} · ${c.times[d.start_index].label}—${c.times[d.end_index].label}`;
+        decisionRows[i].cursor.style.left = `${timePosition(index)}%`;
+      });
+      updateControl(index, m.time.label);
+    };
+  }
+
+  function drawEvidence(scene) {
+    const c = scene.content, layout = make('div', '', 'evidence-layout'), claims = make('div', '', 'evidence-claims'), review = make('aside', '', 'evidence-review');
+    const labels = { pending: '待验证', supported: '引用已核验结果', limited: '条件与局限', verified: '已核验', failed: '未通过' };
+    const cards = c.claims.map(claim => {
+      const card = button('', `查看结论${claim.id}`, () => player.select(claim.id)); card.className = 'claim-card';
+      card.append(make('small', labels[claim.status], `claim-status ${claim.status}`), make('h3', claim.label));
+      const result = claim.result;
+      card.append(make('output', result ? `${result.value.toFixed(result.precision)} ${result.unit}` : claim.status === 'pending' ? '结果待运行' : '仅说明适用条件', 'claim-value'));
+      card.append(make('p', `来源 ${claim.source_refs.map(ref => spec.source_map[ref].locator).join(' / ')}`, 'status')); claims.append(card); return card;
+    });
+    review.append(make('h3', '怎样核验'));
+    c.checks.forEach(check => review.append(make('p', `${labels[check.status]} · ${check.label}`, `check-row ${check.status}`)));
+    review.append(make('h3', '适用局限'));
+    c.limitations.forEach(text => review.append(make('p', text, 'limitation')));
+    layout.append(claims, review); stage.append(layout);
+    updateStage = view => cards.forEach((card, i) => { const active = view.state.focus_ids.includes(c.claims[i].id); card.classList.toggle('active', active); card.setAttribute('aria-pressed', String(active)); });
+  }
+
   function update(view) {
     clearTimeout(timer);
     if (view.state.playing) timer = setTimeout(() => player.next(), 3500);
@@ -297,7 +480,7 @@ function mountExplanation(spec) {
       }
       if (['global-panorama', 'global-question-map'].includes(view.scene.template_id)) drawGraph(view.scene);
       else if (view.scene.template_id === 'global-route') drawRoute(view.scene);
-      else drawParameter(view.scene);
+      else ({ 'question-parameter-effect': drawParameter, 'question-constraint': drawConstraint, 'question-compare': drawCompare, 'question-process': drawProcess, 'question-timeline': drawTimeline, 'question-evidence': drawEvidence })[view.scene.template_id](view.scene);
     }
     updateStage(view);
     caption.textContent = view.caption; explanation.textContent = view.explanation; feedback.textContent = view.feedback;
@@ -313,7 +496,7 @@ function mountExplanation(spec) {
     }));
   }
   player = createPlayer(spec, update);
-  const sceneNames = { 'global-panorama': '对象与关系', 'global-question-map': '问题地图', 'global-route': '分析路线', 'question-parameter-effect': '参数如何影响结果' };
+  const sceneNames = { 'global-panorama': '对象与关系', 'global-question-map': '问题地图', 'global-route': '分析路线', 'question-parameter-effect': '参数如何影响结果', 'question-constraint': '条件与边界', 'question-compare': '同尺度对照', 'question-process': '对象处理过程', 'question-timeline': '信息与决策窗口', 'question-evidence': '证据与检验' };
   spec.scenes.forEach((scene, i) => sceneNav.append(button(`${i + 1} ${sceneNames[scene.template_id]}`, `切换到第${i + 1}幕`, () => player.scene(i))));
   update(player.view());
   addEventListener('pagehide', () => clearTimeout(timer), { once: true });

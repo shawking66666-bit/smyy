@@ -1,0 +1,111 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "title": "预测偏差 · 证据与检验",
+  "data_status": "synthetic",
+  "result_status": "pending",
+  "source_map": {
+    "analysis": {
+      "document_ref": "examples/forecast-question-family-analysis.md",
+      "version": "fixture-p5-1",
+      "locator": "机制说明"
+    }
+  },
+  "scope": "question",
+  "context": {
+    "question_id": "q01",
+    "task": "明确哪些问题仍待验证以及怎样核对结果",
+    "selected_model_id": "teaching-forecast",
+    "model_reason": "沿用当前已审核教学模型 只解释此类任务的有限关系",
+    "mechanism": "待验证问题与来源和检验逐项关联",
+    "deliverables": [
+      "机制讲解与当前配置"
+    ],
+    "verification": [
+      "实际结果待运行后核对单位与边界"
+    ]
+  },
+  "scenes": [
+    {
+      "mode": "explain",
+      "content": {
+        "claims": [
+          {
+            "id": "result",
+            "label": "调整是否改善误差仍待验证",
+            "status": "pending",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "scope",
+            "label": "机制说明只覆盖已声明条件",
+            "status": "limited",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "label": "实际结果与同口径输入对账",
+            "status": "pending",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "label": "边界与单位一致性复核",
+            "status": "pending",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ],
+        "limitations": [
+          "当前为教学合成数据 不能替代正式结果",
+          "未执行求解或实际方案效果评价"
+        ]
+      },
+      "steps": [
+        {
+          "id": "result",
+          "intent": "explain",
+          "caption": "调整是否改善误差仍待验证",
+          "explanation": "观察当前教学状态 正式结果及适用范围仍需实际运行核验",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "result"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "result"
+          }
+        },
+        {
+          "id": "scope",
+          "intent": "explain",
+          "caption": "机制说明只覆盖已声明条件",
+          "explanation": "观察当前教学状态 正式结果及适用范围仍需实际运行核验",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "scope"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "scope"
+          }
+        }
+      ],
+      "id": "evidence",
+      "template_id": "question-evidence",
+      "template_version": "1.0.0"
+    }
+  ]
+}

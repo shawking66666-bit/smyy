@@ -1,0 +1,11 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "documents": {
+    "examples/allocation-question-family-analysis.md": {
+      "path": "allocation-question-family-analysis.md",
+      "version": "fixture-p5-1",
+      "sha256": "e748b65f47ef5ab7e0cb9dcc1e5160097f9fdabf297f4e44cded35fd58b34b12"
+    }
+  }
+}

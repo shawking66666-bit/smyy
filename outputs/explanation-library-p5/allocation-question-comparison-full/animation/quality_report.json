@@ -1,0 +1,19 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "full",
+  "html_files": [
+    "02_小问完整讲解.html"
+  ],
+  "scenes": 2,
+  "steps": 4,
+  "result_status": "pending",
+  "data_status": "synthetic",
+  "source_count": 1,
+  "data_summary": {},
+  "warnings": [
+    "Full question lecture only; complete S2 handoff requires separate acceptance",
+    "Visual interaction and real-agent handoff require separate acceptance"
+  ],
+  "qa_status": "pending"
+}

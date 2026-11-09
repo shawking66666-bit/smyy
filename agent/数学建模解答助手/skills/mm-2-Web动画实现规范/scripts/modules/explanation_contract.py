@@ -113,11 +113,13 @@ def validate_spec(spec):
             focus = {stage["id"] for stage in stages}
             if spec["result_status"] == "pending" and any(item["status"] == "verified" for stage in stages for item in stage["items"]):
                 raise ContractError("INVALID_SPEC", path + ".content.stages", "Pending results cannot be presented as verified")
-        else:
+        elif scene["template_id"] == "question-parameter-effect":
             focus = {"x", "y", "formula"}
             var = content["variable"]
             if not var["min"] <= var["initial"] <= var["max"] or var["min"] == var["max"]:
                 raise ContractError("INVALID_SPEC", path + ".content.variable", "Require min < max and initial within range")
+        else:
+            focus = _validate_question_content(scene, spec, path)
         _source_refs(content, sources, path + ".content")
         _unique([step["id"] for step in scene["steps"]], path + ".steps")
         for si, step in enumerate(scene["steps"]):
@@ -136,8 +138,12 @@ def validate_spec(spec):
             raise ContractError("INVALID_SPEC", "$.context.objects", "Full global object IDs must match the panorama")
         if set(mapping["content"]["question_ids"]) != {q["question_id"] for q in spec["context"]["question_map"]}:
             raise ContractError("INVALID_SPEC", "$.context.question_map", "Full global map must cover every question")
+    if scope == "question" and spec["delivery"] == "full":
+        ids = [s["template_id"] for s in spec["scenes"]]
+        if len(ids) not in (2, 3) or len(set(ids)) != len(ids) or ids[-1] != "question-evidence":
+            raise ContractError("MISSING_INPUT", "$.scenes", "Full question requires two or three distinct scenes ending with evidence")
     return {"status": "valid", "protocol": PROTOCOL, "schema_version": spec["schema_version"],
-            "delivery": spec["delivery"], "render_available": (spec["delivery"] == "full" and scope == "global" or spec["delivery"] == "scene-demo" and len(spec["scenes"]) == 1) and all(get_template(s["template_id"], s["template_version"])["render_available"] for s in spec["scenes"]),
+            "delivery": spec["delivery"], "render_available": (spec["delivery"] == "full" or len(spec["scenes"]) == 1) and all(get_template(s["template_id"], s["template_version"])["render_available"] for s in spec["scenes"]),
             "notice": "Contract validation only; source readability, semantic provenance and rendering are not verified"}
 
 
@@ -185,18 +191,94 @@ def _validate_step(step, entry, content, focus, path):
         return
     if action["type"] not in entry["actions"]:
         raise ContractError("UNSUPPORTED_CAPABILITY", path + ".action.type", "Action not supported by this template")
+    allowed = {"seek": {"type", "time_index"}, "select-object": {"type", "object_id"}, "set-parameter": {"type", "parameter_id", "value"}}[action["type"]]
+    if set(action) - allowed:
+        raise ContractError("INVALID_SPEC", path + ".action", "Action fields do not match the selected operation")
+    if action["type"] == "seek":
+        if action["time_index"] >= len(content.get("frames", content.get("times", []))):
+            raise ContractError("INVALID_SPEC", path + ".action.time_index", "Seek requires an index within the declared frames or times")
+        if step["intent"] == "explore":
+            raise ContractError("INVALID_SPEC", path + ".action", "Exploration must preserve the current data index")
+        return
     if action["type"] == "select-object":
         _reference(action["object_id"], focus, path + ".action.object_id")
-        if "value" in action or "parameter_id" in action:
-            raise ContractError("INVALID_SPEC", path + ".action", "Object selection cannot set a parameter")
     else:
-        if "object_id" in action:
-            raise ContractError("INVALID_SPEC", path + ".action.object_id", "Parameter action cannot select an object")
         variable = content["variable"]
         if not variable["min"] <= action["value"] <= variable["max"]:
             raise ContractError("INVALID_SPEC", path + ".action.value", "Action value outside variable range")
         if step["intent"] == "explore":
             raise ContractError("INVALID_SPEC", path + ".action", "Exploration must preserve the user's parameter; use an explicit explanation step for baseline actions")
+
+
+def _validate_question_content(scene, spec, path):
+    content, kind = scene["content"], scene["template_id"]
+    field = path + ".content"
+    if kind == "question-constraint":
+        var = content["variable"]
+        if not -1e12 <= var["min"] < var["max"] <= 1e12 or not var["min"] <= var["initial"] <= var["max"]:
+            raise ContractError("INVALID_SPEC", field + ".variable", "Require bounded min < max and initial inside range")
+        if not var["min"] <= content["lower"] <= content["upper"] <= var["max"]:
+            raise ContractError("INVALID_SPEC", field + ".lower", "Closed interval boundaries must lie inside the control range")
+        return {"x", "lower", "upper"}
+    if kind == "question-compare":
+        _unique([m["id"] for m in content["metrics"]], field + ".metrics")
+        for i, metric in enumerate(content["metrics"]):
+            parts = metric.get("components")
+            if parts and not math.isclose(sum(p["delta"] for p in parts), metric["right"] - metric["left"], rel_tol=0, abs_tol=10 ** (-metric["precision"]) / 2):
+                raise ContractError("INVALID_SPEC", f"{field}.metrics[{i}].components", "Components must sum to right minus left in the same unit")
+        return {m["id"] for m in content["metrics"]}
+    if kind == "question-process":
+        nodes = [n["id"] for n in content["nodes"]]
+        entities = [e["id"] for e in content["entities"]]
+        _unique(nodes, field + ".nodes")
+        _unique(entities, field + ".entities")
+        if set(nodes) & set(entities):
+            raise ContractError("INVALID_SPEC", field + ".entities", "Node and entity IDs must be distinct")
+        for i, frame in enumerate(content["frames"]):
+            entity_ids = [p["entity_id"] for p in frame["positions"]]
+            if len(entity_ids) != len(set(entity_ids)) or set(entity_ids) != set(entities):
+                raise ContractError("INVALID_SPEC", f"{field}.frames[{i}].positions", "Each stable entity must have exactly one position in every frame")
+            for j, pos in enumerate(frame["positions"]):
+                _reference(pos["node_id"], nodes, f"{field}.frames[{i}].positions[{j}].node_id")
+        count = len(content["frames"])
+        focus = set(nodes + entities)
+    elif kind == "question-timeline":
+        times = content["times"]
+        if any(a["value"] >= b["value"] for a, b in zip(times, times[1:])):
+            raise ContractError("INVALID_SPEC", field + ".times", "Time values must strictly increase")
+        count = len(times)
+        ids = [e["id"] for e in content["events"] + content["decisions"]]
+        _unique(ids, field + ".events")
+        for i, event in enumerate(content["events"]):
+            if event["reveal_index"] >= count:
+                raise ContractError("INVALID_SPEC", f"{field}.events[{i}].reveal_index", "Information reveal is outside the time axis")
+        for i, decision in enumerate(content["decisions"]):
+            if not decision["start_index"] <= decision["end_index"] < count:
+                raise ContractError("INVALID_SPEC", f"{field}.decisions[{i}].end_index", "Decision window must be ordered and inside the time axis")
+        focus = set(ids)
+    elif kind == "question-evidence":
+        _unique([c["id"] for c in content["claims"]], field + ".claims")
+        verified = spec["result_status"] == "verified"
+        for i, claim in enumerate(content["claims"]):
+            claim_path = f"{field}.claims[{i}]"
+            if claim["status"] == "supported" and (not verified or not set(claim["source_refs"]) & set(spec.get("result_refs", []))):
+                raise ContractError("MISSING_INPUT", claim_path + ".source_refs", "Supported claim requires a verified result reference")
+            if "result" in claim:
+                result = claim["result"]
+                if claim["status"] != "supported" or result["source_ref"] not in claim["source_refs"] or result["source_ref"] not in spec.get("result_refs", []) or spec["source_map"].get(result["source_ref"], {}).get("format") != "json-pointer":
+                    raise ContractError("MISSING_INPUT", claim_path + ".result.source_ref", "Numeric evidence requires a supported claim and an actual result JSON Pointer")
+        if not verified and any(c["status"] == "verified" for c in content["checks"]):
+            raise ContractError("INVALID_SPEC", field + ".checks", "Pending results cannot have verified result checks")
+        for i, check in enumerate(content["checks"]):
+            if check["status"] == "verified" and not set(check["source_refs"]) & set(spec.get("result_refs", [])):
+                raise ContractError("MISSING_INPUT", f"{field}.checks[{i}].source_refs", "Verified check requires a result reference")
+        return {c["id"] for c in content["claims"]}
+    if content["initial_index"] >= count:
+        raise ContractError("INVALID_SPEC", field + ".initial_index", "Initial data index is outside the sequence")
+    first_action = scene["steps"][0].get("action", {})
+    if first_action.get("type") == "seek" and first_action.get("time_index") != content["initial_index"]:
+        raise ContractError("INVALID_SPEC", path + ".steps[0].action.time_index", "First seek must agree with the declared initial data index")
+    return focus
 
 
 def _unique(values, path):

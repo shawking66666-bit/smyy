@@ -163,7 +163,7 @@ class ExplanationInputsTests(unittest.TestCase):
             self.assertEqual(qa.returncode, 0, qa.stderr)
             self.assertEqual(json.loads(qa.stdout)["summary"]["fail"], 0)
 
-    def test_full_deck_rejection_and_bad_numeric_arrays(self):
+    def test_incomplete_full_deck_rejection_and_bad_numeric_arrays(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             spec = load_json(ROOT / "examples/allocation-question.json")
@@ -171,7 +171,8 @@ class ExplanationInputsTests(unittest.TestCase):
             path = folder / "spec.json"; path.write_text(json.dumps(spec), encoding="utf-8")
             with self.assertRaises(ContractError) as caught:
                 generate(path, ROOT / "examples/allocation-inputs.json", folder / "animation")
-            self.assertEqual(caught.exception.error["code"], "UNSUPPORTED_CAPABILITY")
+            self.assertEqual(caught.exception.error["code"], "MISSING_INPUT")
+            self.assertEqual(caught.exception.error["field_path"], "$.scenes")
             self.assertFalse((folder / "animation").exists())
             spec = load_json(ROOT / "examples/allocation-question.json")
             spec["source_map"] = {"analysis": {"document_ref": "facts", "version": "v1", "format": "json-pointer", "locator": "/values"}}

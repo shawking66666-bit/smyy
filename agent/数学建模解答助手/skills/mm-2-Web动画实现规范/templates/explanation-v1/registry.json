@@ -1,6 +1,6 @@
 {
   "protocol": "explanation-v1",
-  "registry_version": "1.1.0",
+  "registry_version": "1.2.0",
   "templates": [
     {
       "id": "global-panorama",
@@ -179,7 +179,8 @@
       "state_schema": "schemas/state.schema.json",
       "data_bindings": [],
       "delivery_scopes": [
-        "scene-demo"
+        "scene-demo",
+        "full"
       ]
     },
     {
@@ -325,6 +326,447 @@
         "full-global",
         "missing-source",
         "keyboard-mobile"
+      ],
+      "actions": [
+        "select-object"
+      ],
+      "state_bindings": [
+        "state.step_number"
+      ],
+      "feedback_rules": [],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo",
+        "full"
+      ]
+    },
+    {
+      "id": "question-constraint",
+      "version": "1.0.0",
+      "scope": "question",
+      "status": "local-prototype",
+      "render_available": true,
+      "purpose": "条件怎样限制方案",
+      "purposes": [
+        "interval-constraint"
+      ],
+      "data_shapes": [
+        "scalar-interval"
+      ],
+      "applicable": [
+        "已审核分析的有限机制说明"
+      ],
+      "not_applicable": [
+        "多变量可行域",
+        "优化求解器"
+      ],
+      "required_inputs": [
+        "context.task",
+        "context.selected_model_id",
+        "context.model_reason",
+        "context.mechanism",
+        "source_map",
+        "content",
+        "steps"
+      ],
+      "display_models": [
+        "scalar-interval"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "实际来源已注入，标明教学/结果状态"
+          ],
+          "limitations": [
+            "多变量可行域",
+            "优化求解器"
+          ]
+        },
+        "compute": {
+          "conditions": [
+            "实际来源已注入，标明教学/结果状态"
+          ],
+          "limitations": [
+            "多变量可行域",
+            "优化求解器"
+          ]
+        }
+      },
+      "compute_ids": [
+        "interval-v1"
+      ],
+      "layouts": [
+        "constraint"
+      ],
+      "editable_fields": [
+        "title",
+        "context",
+        "scenes[].content",
+        "scenes[].steps"
+      ],
+      "limits": {
+        "dimensions": 1,
+        "scalar_absolute_max": 1000000000000
+      },
+      "content_schema": "schemas/constraint.schema.json",
+      "examples": [
+        "examples/allocation-constraint.json",
+        "examples/forecast-constraint.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "field-rejection",
+        "keyboard-mobile",
+        "pending-results",
+        "full-question"
+      ],
+      "actions": [
+        "set-parameter"
+      ],
+      "state_bindings": [
+        "model.x",
+        "model.lower_violation",
+        "model.upper_violation",
+        "state.step_number"
+      ],
+      "feedback_rules": [
+        "interval-status"
+      ],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo",
+        "full"
+      ]
+    },
+    {
+      "id": "question-compare",
+      "version": "1.0.0",
+      "scope": "question",
+      "status": "local-prototype",
+      "render_available": true,
+      "purpose": "两种方案的差异来自哪里",
+      "purposes": [
+        "paired-comparison"
+      ],
+      "data_shapes": [
+        "paired-scalars"
+      ],
+      "applicable": [
+        "已审核分析的有限机制说明"
+      ],
+      "not_applicable": [
+        "异单位直接相减",
+        "全局最优判定"
+      ],
+      "required_inputs": [
+        "context.task",
+        "context.selected_model_id",
+        "context.model_reason",
+        "context.mechanism",
+        "source_map",
+        "content",
+        "steps"
+      ],
+      "display_models": [
+        "paired-scalars"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "实际来源已注入，标明教学/结果状态"
+          ],
+          "limitations": [
+            "异单位直接相减",
+            "全局最优判定"
+          ]
+        }
+      },
+      "compute_ids": [],
+      "layouts": [
+        "compare"
+      ],
+      "editable_fields": [
+        "title",
+        "context",
+        "scenes[].content",
+        "scenes[].steps"
+      ],
+      "limits": {
+        "metrics": 6,
+        "components_per_metric": 6,
+        "scalar_absolute_max": 1000000000000
+      },
+      "content_schema": "schemas/compare.schema.json",
+      "examples": [
+        "examples/allocation-compare.json",
+        "examples/forecast-compare.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "field-rejection",
+        "keyboard-mobile",
+        "pending-results",
+        "full-question"
+      ],
+      "actions": [
+        "select-object"
+      ],
+      "state_bindings": [
+        "state.step_number"
+      ],
+      "feedback_rules": [],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo",
+        "full"
+      ]
+    },
+    {
+      "id": "question-process",
+      "version": "1.0.0",
+      "scope": "question",
+      "status": "local-prototype",
+      "render_available": true,
+      "purpose": "同一对象怎样经过处理形成输出",
+      "purposes": [
+        "state-transfer"
+      ],
+      "data_shapes": [
+        "entity-frames"
+      ],
+      "applicable": [
+        "已审核分析的有限机制说明"
+      ],
+      "not_applicable": [
+        "未提供状态的算法推演",
+        "真实轨迹replay"
+      ],
+      "required_inputs": [
+        "context.task",
+        "context.selected_model_id",
+        "context.model_reason",
+        "context.mechanism",
+        "source_map",
+        "content",
+        "steps"
+      ],
+      "display_models": [
+        "entity-frames"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "实际来源已注入，标明教学/结果状态"
+          ],
+          "limitations": [
+            "未提供状态的算法推演",
+            "真实轨迹replay"
+          ]
+        }
+      },
+      "compute_ids": [],
+      "layouts": [
+        "process"
+      ],
+      "editable_fields": [
+        "title",
+        "context",
+        "scenes[].content",
+        "scenes[].steps"
+      ],
+      "limits": {
+        "nodes": 6,
+        "entities": 8,
+        "frames": 8,
+        "scalar_absolute_max": 1000000000000
+      },
+      "content_schema": "schemas/process.schema.json",
+      "examples": [
+        "examples/allocation-process.json",
+        "examples/forecast-process.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "field-rejection",
+        "keyboard-mobile",
+        "pending-results",
+        "full-question"
+      ],
+      "actions": [
+        "seek"
+      ],
+      "state_bindings": [
+        "state.step_number",
+        "state.time_index",
+        "model.frame_label"
+      ],
+      "feedback_rules": [],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo",
+        "full"
+      ]
+    },
+    {
+      "id": "question-timeline",
+      "version": "1.0.0",
+      "scope": "question",
+      "status": "local-prototype",
+      "render_available": true,
+      "purpose": "何时获得信息与调整决策",
+      "purposes": [
+        "information-timing"
+      ],
+      "data_shapes": [
+        "decision-windows"
+      ],
+      "applicable": [
+        "已审核分析的有限机制说明"
+      ],
+      "not_applicable": [
+        "未来信息提前可见",
+        "未声明的时间推进"
+      ],
+      "required_inputs": [
+        "context.task",
+        "context.selected_model_id",
+        "context.model_reason",
+        "context.mechanism",
+        "source_map",
+        "content",
+        "steps"
+      ],
+      "display_models": [
+        "decision-windows"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "实际来源已注入，标明教学/结果状态"
+          ],
+          "limitations": [
+            "未来信息提前可见",
+            "未声明的时间推进"
+          ]
+        }
+      },
+      "compute_ids": [],
+      "layouts": [
+        "timeline"
+      ],
+      "editable_fields": [
+        "title",
+        "context",
+        "scenes[].content",
+        "scenes[].steps"
+      ],
+      "limits": {
+        "times": 12,
+        "events": 8,
+        "decisions": 8,
+        "scalar_absolute_max": 1000000000000
+      },
+      "content_schema": "schemas/timeline.schema.json",
+      "examples": [
+        "examples/allocation-timeline.json",
+        "examples/forecast-timeline.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "field-rejection",
+        "keyboard-mobile",
+        "pending-results",
+        "full-question"
+      ],
+      "actions": [
+        "seek"
+      ],
+      "state_bindings": [
+        "state.step_number",
+        "state.time_index",
+        "model.time_label"
+      ],
+      "feedback_rules": [],
+      "state_schema": "schemas/state.schema.json",
+      "data_bindings": [],
+      "delivery_scopes": [
+        "scene-demo",
+        "full"
+      ]
+    },
+    {
+      "id": "question-evidence",
+      "version": "1.0.0",
+      "scope": "question",
+      "status": "local-prototype",
+      "render_available": true,
+      "purpose": "结论与核验和局限",
+      "purposes": [
+        "evidence-review"
+      ],
+      "data_shapes": [
+        "claims-and-checks"
+      ],
+      "applicable": [
+        "已审核分析的有限机制说明"
+      ],
+      "not_applicable": [
+        "缺结果伪造数值",
+        "自动证明数学正确"
+      ],
+      "required_inputs": [
+        "context.task",
+        "context.selected_model_id",
+        "context.model_reason",
+        "context.mechanism",
+        "source_map",
+        "content",
+        "steps"
+      ],
+      "display_models": [
+        "claims-and-checks"
+      ],
+      "modes": {
+        "explain": {
+          "conditions": [
+            "实际来源已注入，标明教学/结果状态"
+          ],
+          "limitations": [
+            "缺结果伪造数值",
+            "自动证明数学正确"
+          ]
+        }
+      },
+      "compute_ids": [],
+      "layouts": [
+        "evidence"
+      ],
+      "editable_fields": [
+        "title",
+        "context",
+        "scenes[].content",
+        "scenes[].steps"
+      ],
+      "limits": {
+        "claims": 4,
+        "checks": 6,
+        "scalar_absolute_max": 1000000000000
+      },
+      "content_schema": "schemas/evidence.schema.json",
+      "examples": [
+        "examples/allocation-evidence.json",
+        "examples/forecast-evidence.json"
+      ],
+      "acceptance_cases": [
+        "two-domains",
+        "field-rejection",
+        "keyboard-mobile",
+        "pending-results",
+        "full-question"
       ],
       "actions": [
         "select-object"

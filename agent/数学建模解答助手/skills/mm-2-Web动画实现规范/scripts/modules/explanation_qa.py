@@ -35,7 +35,7 @@ def check_explanation(animation_dir):
             record("EX4-内嵌配置", embedded == spec, "Embedded spec must equal the audited spec artifact")
             record("EX5-离线", not re.search(r'<(?:script|link|img|iframe)\b[^>]*(?:src|href)\s*=\s*["\']', page, re.I) and 'import ' not in page, "Runtime and styles are inlined with no external resource imports")
         record("EX6-证据状态", quality["result_status"] == spec["result_status"] and quality["data_status"] == spec["data_status"] and manifest["source_map"] == spec["source_map"], "Evidence status and source references must agree")
-        supported_scope = spec["delivery"] == "scene-demo" and len(spec["scenes"]) == 1 or spec["delivery"] == "full" and spec["scope"] == "global" and len(spec["scenes"]) == 3
+        supported_scope = spec["delivery"] == "scene-demo" and len(spec["scenes"]) == 1 or spec["delivery"] == "full" and (spec["scope"] == "global" and len(spec["scenes"]) == 3 or spec["scope"] == "question" and len(spec["scenes"]) in (2, 3))
         record("EX7-范围", supported_scope and spec["delivery"] == manifest["delivery"] == quality["delivery"] and len(spec["scenes"]) == quality["scenes"], "Delivery, scope and scene coverage must match the supported contract")
         entries = {q["entry_file"] for q in spec["context"].get("question_map", []) if "entry_file" in q}
         recorded_entries = manifest.get("entry_files_sha256", {})

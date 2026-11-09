@@ -1,6 +1,6 @@
 # explanation-v1 调用契约与本地原型
 
-当前可运行：目录查询、精确版本详情、结构/实际输入预检、三个全局模板及参数影响模板的离线渲染与独立静态 QA。注册状态为 local-prototype，render_available=true。全局支持三幕full与各模板scene-demo，小问仍只支持参数影响单幕。M2真实智能体闭环和运行态接入未完成。
+当前可运行：目录查询、精确版本详情、结构/实际输入预检、三个全局与六类小问模板的离线渲染和独立静态QA。注册状态为local-prototype，render_available=true。全局支持三幕full、小问支持2–3幕full，各类均有scene-demo。M2真实智能体闭环和运行态接入未完成。
 
 资源通过 Skill scripts 的 `__file__` 定位；不要复制到会话目录再靠 cwd 找资源。以下 `<RUN>` 沿用 mm-0 的包装器。
 
@@ -42,6 +42,27 @@ inputs 符合 schemas/inputs.schema.json，documents 按 document_ref 映射 pat
 
 旧 render_animation.py 看到显式 explanation-v1 时在题面/facts/enrich 之前分派到同一新生成函数，必须传 --inputs；新任务优先直接用 render_explanation.py。--deterministic 仍拒绝新版。check_animation.py 看到新版质量报告分派独立新 QA，未知协议拒绝；不套旧幕数/四块/密度阈值。QA 检查文件/内嵌配置/报告/来源实际哈希，浏览器和真实智能体项保留 NOT_TESTED，不以退出码0声称所有验收完成。
 
+## P5 小问模板族与配方
+
+小问始终显示context.task、model_reason、mechanism和当前selected_model_id；不为适配模板改选模型。以下模板精确版本均1.0.0，除约束和参数可compute外均只支持explain；不提供replay、求解或自由表达式。
+
+| 模板 | 内容与范围 | 交互与反馈 |
+|---|---|---|
+| question-parameter-effect | 原linear-v1/quadratic-v1及variable、output | 公式、曲线、参数和读数同源 |
+| question-constraint | interval-v1，variable与闭区间lower/upper，边界须在控件范围内 | 拖动一维位置，给上下界违反量；满足当前边界不代表其他约束通过 |
+| question-compare | left_label/right_label、1–6个metrics，各有left/right/unit/precision/criterion与来源 | 两值共用零点与尺度，右减左；可声明1–6项components.delta并对账总和；higher/lower/neutral仅判断当前指标 |
+| question-process | 2–6个nodes、1–8个稳定entities、2–8个frames及initial_index | 每帧positions完整且唯一登记entity_id/node_id；同一SVG对象迁移，阶段控件只读已声明状态，不生成算法轨迹 |
+| question-timeline | 2–12个严格递增times（value/label）、1–8个events及decisions、initial_index | 信息只在reveal_index之后显示；决策按start_index/end_index分为未开始/可调整/已执行，结束时刻仍可调整 |
+| question-evidence | 1–4个claims、1–6个checks及limitations | pending/limited/supported结论与pending/verified/failed检验；缺结果明确待运行，数字不以占位结果图代替 |
+
+新增标量限制[-1e12,1e12]，具名节点/指标标签最多24字符；过程节点自动分行，长细节放讲解。证据claim.result（value/unit/precision/source_ref）只能出现在supported结论；其来源须同时列于claim.source_refs与result_refs并为实际JSON Pointer。--inputs入口实际读取后逐值对账，非教学配置还须提供当前选模引用；verified检验必须引用result_refs。模板不判断引用结论的数学正确性。
+
+`delivery=full,scope=question`要求2–3个不同小问模板、至少一幕机制并以question-evidence收尾，context须含deliverables和verification。输出02_小问完整讲解.html；同一播放器管理全部幕。recipes/question/{parameter,bounded,comparison,flow-time}.json记录四种可选编排，examples/{allocation,forecast}-question-*-full.json是完整配置；配方不自动从分析猜字段。单幕示例不会被当作完整小问档。
+
+过程/时间线新增action={type:seek,time_index}，首拍seek须与initial_index一致。普通讲解拍不会改变数据索引；手动阶段/时间操作暂停自动讲解，继续不重置索引，复位回首幕首拍和各幕初值。字幕可以绑定model.frame_label/model.time_label，因而手动探索后仍与主视觉一致。seek仅在这两类模板可用，不能混入set-parameter或select-object的字段。
+
+P5注册项、配方及示例由scripts/verify/build-explanation-question-examples.py生成，不手改生成文件。两题材来源清单为examples/*-question-family-inputs.json，全部标教学合成与待运行；真实来源及当前选模必须在实际调用时注入。
+
 ## 内容边界
 
 scope schema 管整档；每幕 content_schema 只管该幕。scene-demo 是局部能力样例，full 才要求整档的全部公共内容。即使 full 结构通过，也不表示内容覆盖与真实来源已审核。
@@ -56,8 +77,8 @@ linear-v1 实现 y=a*x+b；quadratic-v1 实现 y=a*x*x+b*x+c。只执行登记�
 
 - 全景支持 action={type:select-object,object_id}；焦点只能引用该幕对象。标签最多16字，更多内容放 description，构图支持2–6对象、1–8关系。
 - 参数模板支持 action={type:set-parameter,parameter_id:x,value}；只允许界内值，不可放在 explore 拍里偷偷重置探索。普通拍不改变参数，明确含动作的拍在跳入/回看时重放动作。
-- state_bindings 是简单别名 → model.x/model.y/state.step_number 的映射，caption/explanation 用 {{别名}} 插值，不执行表达式；全景仅导出 state.step_number。参数 feedback_rule_id=parameter-sign 按同一 y 状态显示正/零/负反馈，不推断哪个方案更优。
-- 状态导出符合 schemas/state.schema.json：scene_id、step_id、time_index、parameters、focus_ids、playing。time_index 与讲解拍分开，首批模板无时间维度，恒为0；不支持 seek。一个播放器控制播放和焦点，一个讲解定时器；手动拖动/选对象暂停，继续保留探索值，复位明确恢复初值。此版只导出，不提供未实现的快照导入。
+- state_bindings为简单别名映射，caption/explanation用{{别名}}插值，不执行表达式。各模板只导出注册表声明的绑定；除原model.x/model.y/state.step_number外，P5约束导出model.lower_violation/model.upper_violation，序列导出state.time_index及对应帧/时刻标签。parameter-sign反馈按当前y状态，interval-status反馈按当前违反量。
+- 状态导出符合schemas/state.schema.json：scene_id、step_id、time_index、parameters、focus_ids、playing。只有过程/时间线使用数据索引及seek，其他模板time_index恒为0。一个播放器控制全部状态与定时器；手动拖动/选择暂停，继续保留探索值，复位恢复初值。此版只导出，不提供未实现的快照导入。
 
 registry 的 actions/state_bindings/feedback_rules/compute_ids 是能力上限；未知操作、绑定、反馈或模型按字段报错，不回退自由 HTML。契约字段与模板版本分开记录，未实现的 replay 无候选。
 
