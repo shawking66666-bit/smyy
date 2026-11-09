@@ -49,6 +49,7 @@ import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vu
 import { useRoute } from 'vue-router'
 import { Close, Document, EditPen, Paperclip, Position, RefreshRight, VideoPause } from '@element-plus/icons-vue'
 import { createWorkChatOutbox } from '@/legacy/bridge/workChat'
+import { RETRY_GATE_PROMPT } from '@/utils/analysis/turnHandoff'
 import { precheckFiles } from '@/api/attachment'
 import { ALLOWED_EXTENSIONS } from '@/types/sandbox'
 import { currentId } from '@/stores/tasks'
@@ -117,13 +118,27 @@ function retry(id: string): void {
 async function stop(): Promise<void> { await outbox.value.stop() }
 function formatSize(size: number): string { return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB` }
 function onLegacySubmit(): void { submit() }
+function onGateRetry(event: MouseEvent): void {
+  const button = (event.target as Element).closest<HTMLButtonElement>('[data-retry-gate]')
+  if (!button || button.disabled) return
+  button.disabled = true
+  outbox.value.enqueue(RETRY_GATE_PROMPT, [], { next: true })
+  outbox.value.resume()
+}
 watch(() => [currentId.value, taskScope.value?.key, route.path], () => {
   outbox.value.dispose(); outbox.value = createWorkChatOutbox()
   files.value = []; error.value = ''; editing.value = ''
   if (input.value) input.value.value = ''
 }, { flush: 'sync' })
-onMounted(() => input.value?.addEventListener('smyy:chat-submit', onLegacySubmit))
-onBeforeUnmount(() => { input.value?.removeEventListener('smyy:chat-submit', onLegacySubmit); outbox.value.dispose() })
+onMounted(() => {
+  input.value?.addEventListener('smyy:chat-submit', onLegacySubmit)
+  document.getElementById('stream-in')?.addEventListener('click', onGateRetry)
+})
+onBeforeUnmount(() => {
+  input.value?.removeEventListener('smyy:chat-submit', onLegacySubmit)
+  document.getElementById('stream-in')?.removeEventListener('click', onGateRetry)
+  outbox.value.dispose()
+})
 </script>
 
 <style scoped>

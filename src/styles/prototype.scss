@@ -153,6 +153,10 @@ svg{display:block}
 .abtn.gh:hover{background:var(--blue-50)}
 .abtn.used{opacity:.55;pointer-events:none}
 .abtn svg{flex:0 0 auto}
+.gate-retry{animation:msgIn .24s ease-out backwards;transition:transform .16s ease,opacity .16s ease}
+.gate-retry:active:not(:disabled){transform:scale(.97)}
+.gate-retry:disabled{opacity:.5;cursor:default}
+@media (prefers-reduced-motion:reduce){.gate-retry{animation:none;transition:none}}
 .flow-tools{display:flex;align-items:center;gap:7px;flex-shrink:0}
 .flow-tool{
   display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line);

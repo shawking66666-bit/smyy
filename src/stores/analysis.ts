@@ -23,6 +23,7 @@ import { generatePreviewImage } from '@/api/previewImage'
 import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
 import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, sessionHasWork, listSessions, setSessionTitle } from '@/api/session'
 import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
+import { hasDsmlFormInvocation } from '@/utils/analysis/live/dsml'
 import { isSessionBusyError } from '@/api/sessionBusy'
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import type { AguiEvent, AguiInterrupt, AguiMessage } from '@/types/agui'
@@ -2258,6 +2259,7 @@ export interface AskResult {
   text: string
   /** 没成功的原因（ok=true 时为空串） */
   note: string
+  retryGate?: boolean
 }
 
 /**
@@ -2436,6 +2438,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
   }
 
   let out = ''
+  let replyStart = 0
   let streamError = ''
   let interrupted = false
   let pending: AguiInterrupt[] = []
@@ -2563,6 +2566,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         break
       }
       const receipt = planApprovalReceipt(spec)
+      replyStart = out.length
       const values = await new Promise<GateValues | null>((resolve) => {
         agentWaiting('chat', '等待你确认：' + (spec.title || '人工确认'))
         slotRef.current = { spec, resolve, receipt: receipt?.promise, owner: 'chat', threadId }
@@ -2674,26 +2678,29 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
       return { ok: false, text: '', note: '智能体没有回话，稍后再发一次' }
     }
 
-    if (options.follow === false) {
-      agentDone('chat', '这一轮回复完成')
-      return { ok: true, text: out, note: '' }
-    }
-
     /* 流关了 ≠ 活干完：它这一轮里可能刚派了子智能体（「继续」「重做问题二」都会），
        后台还要跑一阵。跟着它，直到收尾或挂出闸门 —— 事件照旧画进这条气泡。 */
-    state.harvesting = true
-    agentBackground('chat', '模型已交回，正在跟随后台推进')
-    try {
-      await followSession({
-        caseId: ref.caseId,
-        threadId,
-        since: Date.now() - 5000,
-        isStopped: () => state.skipped || ctl.signal.aborted,
-        liveBox,
-        onEvent: (ev) => handle(ev),
-      })
-    } finally {
-      state.harvesting = false
+    if (options.follow !== false) {
+      state.harvesting = true
+      agentBackground('chat', '模型已交回，正在跟随后台推进')
+      try {
+        await followSession({
+          caseId: ref.caseId,
+          threadId,
+          since: Date.now() - 5000,
+          isStopped: () => state.skipped || ctl.signal.aborted,
+          liveBox,
+          onEvent: handle,
+        })
+      } finally {
+        state.harvesting = false
+      }
+    }
+    if (finished && !interrupted && !streamError && !ctl.signal.aborted && !state.gate
+      && hasDsmlFormInvocation(out.slice(replyStart))) {
+      const note = '智能体未发出可提交的闸门。你可以重新请求表单。'
+      agentFailed('chat', note)
+      return { ok: false, text: out, note, retryGate: true }
     }
     agentDone('chat', '这一轮完成')
     return { ok: true, text: out, note: '' }

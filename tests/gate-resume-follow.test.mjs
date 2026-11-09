@@ -239,10 +239,65 @@ const login = () => {
   localStorage.setItem('agent_access_token', token)
   M.refreshTaskScope()
 }
-const ask = async () => {
+const ask = async (options) => {
   login()
-  return M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '下一题分析')
+  return M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '下一题分析', options)
 }
+
+const dsmlForm = '<｜DSML｜ calls><｜DSML｜ invoke name="ui_form_advanced">\n'
+  + '<｜DSML｜ parameter name="title" string="true">问题二模型选择</｜DSML｜ parameter>\n'
+  + '</｜DSML｜ invoke></｜DSML｜ calls>'
+
+test('追问只收到分片 DSML 表单正文时提示补发，原指令只发送一次', async () => {
+  setup({ events: [
+    { type: 'RUN_STARTED' },
+    { type: 'TEXT_MESSAGE_CONTENT', delta: dsmlForm.slice(0, 24) },
+    { type: 'TEXT_MESSAGE_CONTENT', delta: dsmlForm.slice(24) },
+    { type: 'RUN_FINISHED' },
+  ] })
+  const result = await ask({ follow: false })
+  assert.equal(result.ok, false)
+  assert.equal(result.retryGate, true)
+  assert.match(result.note, /未发出可提交的闸门/)
+  assert.equal(env.runs, 1)
+  assert.equal(M.gateOf(), null)
+  assert.match(env.runBody.messages[0].content[0].text, /聊天正文中不要输出工具协议标签/)
+})
+
+test('回复里的 DSML 代码示例仍正常完成', async () => {
+  setup({ events: [
+    { type: 'RUN_STARTED' },
+    { type: 'TEXT_MESSAGE_CONTENT', delta: '示例：\n```xml\n' + dsmlForm + '\n```' },
+    { type: 'RUN_FINISHED' },
+  ] })
+  const result = await ask({ follow: false })
+  assert.equal(result.ok, true)
+  assert.equal(result.retryGate, undefined)
+})
+
+test('同轮收到真实表单中断时正常提交，正文标记不触发补发', { timeout: 2000 }, async () => {
+  const interruptId = 'reply:q02'
+  setup({ runTransport() {
+    const events = env.runs === 1
+      ? [{ type: 'RUN_STARTED' }, { type: 'TEXT_MESSAGE_CONTENT', delta: dsmlForm },
+        { type: 'RUN_FINISHED', outcome: { type: 'interrupt', interrupts: [{
+          id: interruptId, toolCallId: 'q02', metadata: {
+            toolName: 'ui_form_advanced',
+            toolInput: { title: '问题二模型选择', pages: [{ items: [
+              { key: 'model', label: '模型', kind: 'radio-group', options: ['方案 A', '方案 B'] },
+            ] }] },
+          },
+        }] } }]
+      : [{ type: 'RUN_STARTED' }, { type: 'TEXT_MESSAGE_CONTENT', delta: '选模已收到' }, { type: 'RUN_FINISHED' }]
+    return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
+  } })
+  const work = ask({ follow: false })
+  for (let i = 0; i < 100 && !M.gateOf(); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.equal(M.gateOf()?.title, '问题二模型选择')
+  assert.equal((await M.gateSubmit({ model: '方案 A' })).ok, true)
+  assert.equal((await work).ok, true)
+  assert.equal(env.runBody.resume[0].interruptId, interruptId)
+})
 
 test('切换任务后回到原任务，追问仍发送到原会话且能接收新回复', async () => {
   setup({ events: [

@@ -4,6 +4,7 @@ const TOKENS = /(`+)|<\s*(\/?)\s*[|｜]\s*DSML\s*[|｜]\s*(calls|function_calls|
 export class DsmlFilter {
   private inParameter = false
   private ticks = 0
+  formInvocation = false
 
   get active(): boolean { return this.inParameter }
 
@@ -20,6 +21,10 @@ export class DsmlFilter {
           else if (this.ticks === ticks.length) this.ticks = 0
         }
       } else if (!this.ticks) {
+        if (!this.active && !closing && name.toLowerCase() === 'invoke' && mark.endsWith('>')
+          && /\sname\s*=\s*(["'])(?:ui_form_advanced|ui_gate)\1(?=\s|\/?>)/i.test(mark)) {
+          this.formInvocation = true
+        }
         if (!this.inParameter) start = at
         this.inParameter = !closing && name.toLowerCase() === 'parameter' && mark.endsWith('>')
         if (!this.inParameter) {
@@ -30,6 +35,12 @@ export class DsmlFilter {
     if (this.active) ranges.push([start, text.length])
     return ranges
   }
+}
+
+export function hasDsmlFormInvocation(text: string): boolean {
+  const filter = new DsmlFilter()
+  filter.ranges(text)
+  return filter.formInvocation
 }
 
 /** 已保存的气泡只有渲染后的 HTML，用 DOM 范围删除协议以保留相邻正文的格式。 */
