@@ -24,6 +24,8 @@ export interface MemberOverview {
   priceNew: number
   ownedPapers: string[]
   chargedWorks: string[]
+  /** 积分计费总开关：false=学校版免积分（查看/新增赛题均不扣费） */
+  pointsGating: boolean
 }
 
 export interface LedgerItem {
