@@ -577,6 +577,14 @@ const RESULT_CATEGORY_DEFS: ResultCategoryDef[] = [
     accept: '.csv,.xlsx,.xls,.json,.txt,.dat,.mat,.zip,.rar,.7z,.parquet',
     maxMB: 100,
   },
+  {
+    key: 'file',
+    label: '支撑文件',
+    hint: 'CSV / JSON / TXT / Excel / PDF / ZIP 等运行产物',
+    exts: ['csv', 'json', 'txt', 'xlsx', 'xls', 'pdf', 'zip', 'dat', 'mat', 'parquet', 'log'],
+    accept: '.csv,.json,.txt,.xlsx,.xls,.pdf,.zip,.dat,.mat,.parquet,.log',
+    maxMB: 20,
+  },
 ]
 
 /** 直接读成文本的扩展名；其余走二进制暂存上传。 */
@@ -597,6 +605,7 @@ interface ResultFile {
   path?: string
   url?: string
   mime?: string
+  sandboxSourceKey?: string
   uploading?: boolean
 }
 
@@ -1489,6 +1498,7 @@ function restoreResultFiles(item?: OutsourcedCase) {
           path: typeof file.path === 'string' ? file.path : undefined,
           url: typeof file.url === 'string' ? file.url : undefined,
           mime: typeof file.mime === 'string' ? file.mime : undefined,
+          sandboxSourceKey: typeof file.sandboxSourceKey === 'string' ? file.sandboxSourceKey : undefined,
         })
       })
     } catch {
@@ -1523,7 +1533,7 @@ function resultFilesPayload(): string {
       if (file.kind === 'text' && typeof file.text === 'string') {
         return { name: file.name, category: file.category, kind: 'text', text: file.text, size: file.size }
       }
-      return { name: file.name, category: file.category, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime }
+      return { name: file.name, category: file.category, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime, sandboxSourceKey: file.sandboxSourceKey }
     }),
   )
 }

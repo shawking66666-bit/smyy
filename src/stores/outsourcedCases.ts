@@ -17,6 +17,15 @@ export function outsourcedCases(): OutsourcedCase[] {
   return cases.value
 }
 
+/** Refresh saved case materials without discarding other cached cases. */
+export async function refreshCaseMaterials(protoId: string): Promise<void> {
+  const updated = await outsourcedCaseApi.get(protoId)
+  const index = cases.value.findIndex(item => item.protoId === protoId)
+  cases.value = index >= 0
+    ? cases.value.map((item, position) => position === index ? updated : item)
+    : [...cases.value, updated]
+}
+
 /** 置顶案例 —— 首页轮播只认这一批（2026-10-22）。 */
 export function pinnedOutsourcedCases(): OutsourcedCase[] {
   return cases.value.filter((item) => item.pinned)

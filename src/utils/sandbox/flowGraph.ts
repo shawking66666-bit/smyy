@@ -17,6 +17,8 @@
  * 这个模块不碰网络、不碰 store，纯函数，方便单测（tests/artifact-flow.test.mjs）。
  */
 
+import { pythonCalls, pythonPath } from './pythonPaths'
+
 /**
  * 文件在流程图里的三种身份。
  *
@@ -106,9 +108,7 @@ const WRITE_CALL = /(savefig|to_excel|to_csv|to_pickle|ExcelWriter|np\.save|save
  * 只认逗号/括号会漏掉整整一类写出。
  */
 const WRITE_KWARG = /(?:^|[,(])\s*(result_file|output_file|out_file|save_path|target_file|dst)\s*=\s*(?:r)?["']/
-const WRITE_OPEN = /open\s*\([^)]*['"][wax]/
 const READ_CALL = /(read_excel|read_csv|read_json|read_pickle|ExcelFile|loadtxt|pickle\.load|json\.load|np\.load)/
-const READ_OPEN = /open\s*\([^)]*['"]r/
 
 /**
  * 路径当函数实参传出去的写法：`save_result(res_free, "output/1/result1_自由初始电量.xlsx")`。
@@ -121,10 +121,8 @@ const READ_OPEN = /open\s*\([^)]*['"]r/
 const WRITE_FN = /(?:^|[^\w.])(save|write|export|dump|persist|emit|store)[\w]*\s*\(/i
 const READ_FN = /(?:^|[^\w.])(load|read|fetch|parse|import)[\w]*\s*\(/i
 
-/** `X = "some/path"` —— 变量表用 */
-const ASSIGN = /^\s*([A-Za-z_]\w*)\s*=\s*(?:r)?["']([^"']+)["']\s*$/
-/** `X = os.path.join(BASE, "some/path")` —— 赛题代码最常见的一种，也得进变量表 */
-const JOIN_ASSIGN = /^\s*([A-Za-z_]\w*)\s*=\s*os\.path\.join\([^,]+,\s*(?:r)?["']([^"']+)["']\s*\)\s*$/
+/** Resolve literal assignments and joined paths for later file operations. */
+const PATH_ASSIGN = /^\s*([A-Za-z_]\w*)\s*=\s*(.+?)\s*$/
 /** `def f(..., out_file=AUX_JSON_FILE)` —— 形参默认值把名字传下去，下面要追一层 */
 const ALIAS = /(?:^|[(,])\s*([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\s*(?=[,)])/gm
 /** `fname = f"output/4/result4-2_{mode}.xlsx"` —— 变量名像产物名，就按产物模式收 */
@@ -158,8 +156,8 @@ function looksLikeFile(literal: string): boolean {
 
 /** 一行里出现的东西算读还是算写；两者都不是就返回 null */
 function classifyLine(line: string): 'read' | 'write' | null {
-  if (WRITE_CALL.test(line) || WRITE_KWARG.test(line) || WRITE_OPEN.test(line) || WRITE_FN.test(line)) return 'write'
-  if (READ_CALL.test(line) || READ_OPEN.test(line) || READ_FN.test(line)) return 'read'
+  if (WRITE_CALL.test(line) || WRITE_KWARG.test(line) || WRITE_FN.test(line)) return 'write'
+  if (READ_CALL.test(line) || READ_FN.test(line)) return 'read'
   return null
 }
 
@@ -213,8 +211,11 @@ export function analyzeCode(text: string): FlowAnalysis {
   const lines = String(text ?? '').split(/\r?\n/)
   /* 先建变量表：`file1 = "output/1/附件1_预处理后.xlsx"` / `BASE = os.path.join(X, "y")` */
   for (const line of lines) {
-    const hit = ASSIGN.exec(line) ?? JOIN_ASSIGN.exec(line)
-    if (hit) vars.set(hit[1], hit[2])
+    const hit = PATH_ASSIGN.exec(line)
+    if (hit) {
+      const value = pythonPath(hit[2], vars)
+      if (value !== undefined) vars.set(hit[1], value)
+    }
   }
   /* 形参默认值转一手：`def f(..., out_file=AUX_JSON_FILE)` 之后 `open(out_file, "w")` 才认得出 */
   const aliases: Array<[string, string]> = []
@@ -232,6 +233,17 @@ export function analyzeCode(text: string): FlowAnalysis {
       grew = true
     }
     if (!grew) break
+  }
+
+  for (const args of pythonCalls(whole, 'open')) {
+    const fileArg = args.find(arg => /^file\s*=/.test(arg))?.replace(/^file\s*=\s*/, '') ?? args[0]
+    if (!fileArg) continue
+    const modeArg = args.find(arg => /^mode\s*=/.test(arg))?.replace(/^mode\s*=\s*/, '')
+      ?? (args[1] && !/^\w+\s*=/.test(args[1]) ? args[1] : undefined)
+    const mode = modeArg === undefined ? 'r' : pythonPath(modeArg, vars)
+    if (!mode || !/^[rwax][bt+]*$/.test(mode)) continue
+    const path = pythonPath(fileArg, vars)
+    if (path && looksLikeFile(path)) mark(basename(path), path, /[wax+]/.test(mode) ? 'write' : 'read')
   }
 
   for (const line of lines) {
@@ -270,6 +282,8 @@ export function analyzeCode(text: string): FlowAnalysis {
 
   /* 同一段代码既读又写同名文件（覆盖式更新）时，以「写」为准，避免自环 */
   for (const name of writes) {
+    // Generated sample data can still be the input of the same script.
+    if (readOrigins.get(name) === 'data') continue
     reads.delete(name)
     readOrigins.delete(name)
   }
@@ -507,9 +521,9 @@ export function buildFlow(
   const mentioned = (name: string): boolean =>
     steps.some((s) => s.inputs.some((f) => f.name === name) || s.outputs.some((f) => f.name === name))
   for (const file of known) {
-    const isData = /^data\//.test(file.rel)
+    const isData = /^data\//.test(file.rel) || readOrigins.get(file.name) === 'data'
     const isWritten = writtenBy.has(file.name)
-    if (isData && (!isWritten || file.state === 'attachment')) { datasetList.push(file); continue }
+    if (isData) { datasetList.push(file); continue }
     if (isWritten && !CODE_FILE.test(file.name) && !steps.some((s) => s.inputs.some((f) => f.name === file.name))) {
       finals.push(file)
       continue

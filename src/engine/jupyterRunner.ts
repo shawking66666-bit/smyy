@@ -30,7 +30,7 @@ export class JupyterRunner {
   ) {}
 
   run(code: string, path: string, files: PythonFile[]): Promise<PythonResult> {
-    return this.execute(code, files)
+    return this.execute(code, files, path)
   }
 
   repl(code: string): Promise<PythonResult> {
@@ -51,7 +51,7 @@ export class JupyterRunner {
     }
   }
 
-  private async execute(code: string, files: PythonFile[]): Promise<PythonResult> {
+  private async execute(code: string, files: PythonFile[], path?: string): Promise<PythonResult> {
     if (this.controller) throw new Error('Python 正在执行，请等待或停止')
     const protoId = this.protoId()
     if (!protoId) throw new Error('缺少案例编号，无法提交到后台沙箱')
@@ -66,7 +66,7 @@ export class JupyterRunner {
     let displaySeq = 0
 
     try {
-      const response = await runJupyter(protoId, { code, files: files.map(toSourceFile) }, controller.signal)
+      const response = await runJupyter(protoId, { code, path, files: files.map(toSourceFile) }, controller.signal)
       await parseJupyterStream(response, (event) => {
         switch (event.type) {
           case 'status':

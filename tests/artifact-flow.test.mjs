@@ -8,6 +8,68 @@ const { analyzeCode, buildFlow, stripRoot, naturalCompare } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
 )
 
+test('嵌套 open 按独立 mode 参数识别，不能把 result 文件名或 encoding 当作模式', () => {
+  const source = `
+OUT_DIR = os.path.join(HERE, "output")
+with open(os.path.join(OUT_DIR, "result.json"), "w", encoding="utf-8") as f:
+    json.dump(result, f)
+with open(os.path.join(OUT_DIR, "summary.txt"), mode="w", encoding="utf-8") as f:
+    f.write("done")
+with open("report.csv", encoding="utf-8") as f:
+    pass
+with open("actual-input.csv", mode="r", encoding="utf-8") as f:
+    pass
+`
+  const analysis = analyzeCode(source)
+  assert.deepEqual([...analysis.writes].sort(), ['result.json', 'summary.txt'])
+  assert.deepEqual([...analysis.reads].sort(), ['actual-input.csv', 'report.csv'])
+})
+
+test('多行 open 支持变量 mode，不分析注释和字符串中的伪调用', () => {
+  const analysis = analyzeCode(`
+MODE = "wb"
+with open(
+    os.path.join(BASE, "folder,with,comma", "result.bin"),
+    mode=MODE,
+) as f:
+    pass
+# open("fake.csv", "w")
+example = 'open("example.csv", "w")'
+`)
+  assert.deepEqual([...analysis.writes], ['result.bin'])
+  assert.deepEqual([...analysis.reads], [])
+})
+
+test('示例脚本的数据输入和两个结果正确归类，回收的 output/data 仍属于数据', () => {
+  const source = `
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.path.join(HERE, "output")
+os.makedirs(OUT_DIR, exist_ok=True)
+data_path = os.path.join(os.getcwd(), "data", "sample.csv")
+if not os.path.exists(data_path):
+    with open(data_path, "w", encoding="utf-8", newline="") as f:
+        pass
+with open(data_path, "r", encoding="utf-8") as f:
+    rows = list(csv.DictReader(f))
+with open(os.path.join(OUT_DIR, "result.json"), "w", encoding="utf-8") as f:
+    json.dump(result, f)
+with open(os.path.join(OUT_DIR, "summary.txt"), "w", encoding="utf-8") as f:
+    f.write("done")
+`
+  const graph = buildFlow([
+    { path: 'output/data/sample.csv', size: 40 },
+    { path: 'output/result.json', size: 245 },
+    { path: 'output/summary.txt', size: 38 },
+  ], [{ path: '新建文本文档.py', text: source }])
+  assert.equal(graph.steps.length, 1)
+  assert.deepEqual(graph.steps[0].inputs.map(f => f.name), ['sample.csv'])
+  assert.ok(graph.steps[0].outputs.some(f => f.name === 'result.json'))
+  assert.ok(graph.steps[0].outputs.some(f => f.name === 'summary.txt'))
+  assert.deepEqual(graph.datasets.map(f => f.name), ['sample.csv'])
+  assert.deepEqual(graph.finals.map(f => f.name).sort(), ['result.json', 'summary.txt'])
+  assert.equal(graph.steps[0].inputs[0].path, 'output/data/sample.csv')
+})
+
 test('后端产物前缀按配置剥离，不改动其余层级', () => {
   assert.equal(stripRoot('artifacts/output/2/result2.xlsx'), 'output/2/result2.xlsx')
   assert.equal(stripRoot('output/2/result2.xlsx'), 'output/2/result2.xlsx')

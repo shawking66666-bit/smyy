@@ -3,7 +3,7 @@ import { http } from '@/api/http'
 export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
 
 /** 成果分类：论文（默认）/ 表格 / 代码 / 图片 / 数据文件 / 题目附件（2026-10-26 增加 attachment）。 */
-export type ResultCategory = 'paper' | 'table' | 'code' | 'image' | 'data'
+export type ResultCategory = 'paper' | 'table' | 'code' | 'image' | 'data' | 'file'
 
 /**
  * 成果文件条目。
@@ -24,6 +24,7 @@ export interface CaseResultFile {
   size?: number
   mime?: string
   missing?: boolean
+  sandboxSourceKey?: string
 }
 
 /** 二进制成果暂存上传的返回（token 提交案例时带回）。 */

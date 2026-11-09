@@ -1,4 +1,5 @@
 import { ApiError, http, rawFetch } from '@/api/http'
+import type { SupportSelection } from '@/utils/sandbox/supportMaterials'
 
 /**
  * 沙箱产物工作区接口（2026-10-27）
@@ -34,6 +35,10 @@ function base(protoId: string): string {
 }
 
 export const sandboxWorkspaceApi = {
+  saveSupport(protoId: string, files: SupportSelection[]): Promise<{ saved: number }> {
+    return http.post(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/support-materials`,
+      { files }, { timeoutMs: 60000 })
+  },
   /** 列出当前用户在该案例下已有的产物。 */
   list(protoId: string, signal?: AbortSignal): Promise<SandboxWorkspaceList> {
     return http.get<SandboxWorkspaceList>(base(protoId), undefined, { signal, timeoutMs: 15000 })

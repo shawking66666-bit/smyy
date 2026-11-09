@@ -10,6 +10,7 @@ import { caseInputFiles } from '@/data/caseInputs'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
 import JSZip from 'jszip'
+import { supportArchive } from '@/utils/sandbox/supportArchive'
 
 export function resetDlvTab(){ dlvTab='paper'; }
 
@@ -196,6 +197,15 @@ function supportEntries(){
 }
 
 export async function downloadSupportZip(){
+  var saved=caseResultEntries(outsourcedCase(state.detailId)).filter(function(file){return file.category!=='paper';});
+  if(saved.length){
+    try {
+      downloadResultBlob(await supportArchive(saved),(state.detailId||'case')+'_支撑材料.zip');
+    } catch(error) {
+      toast(error instanceof Error?error.message:'支撑材料打包失败，请重试');
+    }
+    return;
+  }
   var entries=supportEntries();
   if(!entries.length){toast('暂无支撑材料可下载');return;}
   var zip=new JSZip();
@@ -471,9 +481,9 @@ export function renderUnifiedResultPanel(p,managed){
     : (builtIn ? paperDeliverHTML() : (resultText ? '<div class="result-source">'+resultText+'</div>' : '<div class="result-empty">暂无论文初稿</div>'));
 
   var support=supportFiles.length
-    ? (caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='table';}),'表格成果')+
-       caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='code';}),'代码成果')+
-       caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='image';}),'图片成果'))
+    ? (caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='code';}),'源代码')+
+       caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='image';}),'图片')+
+       caseResultGroupHTML(supportFiles.filter(function(f){return f.category!=='code'&&f.category!=='image';}),'文件'))
     : (builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>表格成果</div><div>代码成果</div><div>图片成果</div><div>可在「案例管理」添加对应入口</div></div></div>');
 
   /* 演示案例保留原来的「下载 PDF / 下载 Word」；真实案例的按钮由每个文件卡片自己给。 */
@@ -482,7 +492,7 @@ export function renderUnifiedResultPanel(p,managed){
         ? '<div class="result-actions"><span class="result-hint">论文文件 '+paperFiles.length+' 个</span></div>'
         : '<div class="result-actions"><button type="button" class="result-action" onclick="downloadPaperPdf()">'+downloadIcon()+'下载 PDF</button><button type="button" class="result-action" onclick="downloadPaperWord()">'+downloadIcon()+'下载 Word</button></div>')
     : (supportFiles.length
-        ? '<div class="result-actions"><span class="result-hint">支撑材料 '+supportFiles.length+' 个文件</span></div>'
+        ? '<div class="result-actions"><span class="result-hint">支撑材料 '+supportFiles.length+' 个文件</span><button type="button" class="result-action result-action-primary" onclick="downloadSupportZip()">'+downloadIcon()+'打包下载支撑材料</button></div>'
         : '<div class="result-actions"><button type="button" class="result-action result-action-primary" onclick="downloadSupportZip()">'+downloadIcon()+'打包下载支撑材料</button></div>');
   return '<div class="result-shell"><h2 class="result-title">成果 · 论文初稿与支撑材料</h2><div class="result-tabs" role="tablist">'+
     '<button type="button" class="result-tab'+(dlvTab==='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab==='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'paper\')">论文初稿</button>'+

@@ -33,7 +33,7 @@ const base = (protoId: string): string => `/api/smyy/sandbox/${encodeURIComponen
 /** 发起一次执行，返回原始 Response 供读流。 */
 export function runJupyter(
   protoId: string,
-  body: { code: string; files?: JupyterSourceFile[] },
+  body: { code: string; path?: string; files?: JupyterSourceFile[] },
   signal?: AbortSignal,
 ): Promise<Response> {
   return httpStream(`${base(protoId)}/run`, body, signal)

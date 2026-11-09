@@ -114,6 +114,7 @@
 
             <template v-else>
               <p v-if="actionError" class="wp-action-err" role="alert">{{ actionError }}</p>
+              <p v-if="saveMessage" class="wp-save-message" role="status">{{ saveMessage }}</p>
               <div class="wp-stat">
                 <span><strong>{{ count }}</strong> 个文件</span>
                 <span class="wp-dot" />
@@ -124,8 +125,15 @@
                 <span class="wp-quota">上限 {{ formatSize(QUOTA_BYTES) }}</span>
               </div>
 
+              <div class="wp-select-bar">
+                <label><input type="checkbox" :checked="allSelected" :disabled="busy" @change="toggleAll" /> 全选</label>
+                <span>已选 {{ selectedPaths.length }} 个 · 保存到当前案例的支撑材料</span>
+              </div>
+
               <ul class="wp-list">
                 <li v-for="file in files" :key="file.path">
+                  <input v-model="selectedPaths" type="checkbox" :value="file.path" :disabled="busy"
+                    :aria-label="`选择 ${file.path}`" />
                   <!-- 整行可点：产物存到本站之后，最常做的是「看看里面是什么」 -->
                   <button class="wp-open" type="button" :title="`预览 ${file.path}`" :disabled="busy" @click="openPreview(file)">
                     <el-icon class="wp-file-icon"><component :is="iconOf(file.path)" /></el-icon>
@@ -134,6 +142,9 @@
                       <span class="wp-file-meta">{{ formatSize(file.size) }} · {{ formatTime(file.updatedAt) }} · 点击预览</span>
                     </span>
                   </button>
+                  <select v-model="categories[file.path]" :disabled="busy" :aria-label="`${file.path} 的支撑材料分类`">
+                    <option v-for="category in SUPPORT_CATEGORIES" :key="category.value" :value="category.value">{{ category.label }}</option>
+                  </select>
                   <button
                     class="wp-icon"
                     type="button"
@@ -153,6 +164,10 @@
         <footer v-if="!previewing" class="wp-foot">
           <span class="wp-hint">{{ hint }}</span>
           <div class="wp-actions">
+            <button v-if="files.length" class="wp-btn primary" type="button"
+              :disabled="busy || !selectedPaths.length" @click="saveSupport">
+              {{ saving ? '保存中…' : '保存到支撑材料' }}
+            </button>
             <button
               v-if="files.length"
               class="wp-btn danger"
@@ -199,6 +214,8 @@ import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
 import { sandboxWorkspaceApi, type SandboxWorkspaceFile } from '@/api/sandboxWorkspace'
 import { ApiError } from '@/api/http'
+import { refreshCaseMaterials } from '@/stores/outsourcedCases'
+import { SUPPORT_CATEGORIES, supportCategory, type SupportCategory } from '@/utils/sandbox/supportMaterials'
 import {
   parseDelimited,
   readXlsxPreview,
@@ -237,16 +254,51 @@ const loading = ref(false)
 const error = ref('')
 /** 下载 / 清空这类操作的失败 —— 列表还在，只在顶部提示一行，不能把列表顶掉 */
 const actionError = ref('')
+const saveMessage = ref('')
+const saving = ref(false)
+const selectedPaths = ref<string[]>([])
+const categories = ref<Record<string, SupportCategory>>({})
+const allSelected = computed(() => files.value.length > 0 && selectedPaths.value.length === files.value.length)
 const downloading = ref(false)
 const clearing = ref(false)
 const confirmClear = ref(false)
-const busy = computed(() => downloading.value || clearing.value || loading.value)
+const busy = computed(() => downloading.value || clearing.value || loading.value || saving.value)
 const hint = computed(() => {
   if (!props.protoId) return '未关联案例 · 产物不保存'
   return confirmClear.value ? '再点一次确认，清空后这些文件就没了' : '产物按账号隔离，别人看不到你的文件'
 })
 
 let requestSeq = 0
+
+function toggleAll(): void {
+  selectedPaths.value = allSelected.value ? [] : files.value.map(file => file.path)
+}
+
+async function saveSupport(): Promise<void> {
+  const protoId = props.protoId
+  if (!protoId || busy.value || !selectedPaths.value.length) return
+  const seq = requestSeq
+  const selections = selectedPaths.value.map(path => ({ path, category: categories.value[path] || supportCategory(path) }))
+  saving.value = true
+  actionError.value = ''
+  saveMessage.value = ''
+  try {
+    const result = await sandboxWorkspaceApi.saveSupport(protoId, selections)
+    if (seq !== requestSeq || props.protoId !== protoId) return
+    saveMessage.value = `已保存 ${result.saved} 个文件到当前案例「成果 → 支撑材料」。`
+    selectedPaths.value = []
+    try {
+      await refreshCaseMaterials(protoId)
+    } catch {
+      if (seq === requestSeq) saveMessage.value += ' 案例信息刷新失败，请重新打开案例查看。'
+    }
+  } catch (e) {
+    if (seq === requestSeq) actionError.value = e instanceof ApiError && e.status === 403
+      ? '保存支撑材料需要现有的案例编辑权限（case:update），请使用有权限的账号。' : explain(e)
+  } finally {
+    saving.value = false
+  }
+}
 
 /**
  * 把接口异常翻成能照着做的一句话。
@@ -274,6 +326,8 @@ async function reload(): Promise<void> {
     const data = await sandboxWorkspaceApi.list(protoId)
     if (seq !== requestSeq) return
     files.value = [...data.files].sort((a, b) => a.path.localeCompare(b.path, 'zh-CN', { numeric: true }))
+    selectedPaths.value = []
+    categories.value = Object.fromEntries(files.value.map(file => [file.path, supportCategory(file.path)]))
     count.value = data.count ?? data.files.length
     totalBytes.value = data.totalBytes ?? data.files.reduce((sum, file) => sum + file.size, 0)
   } catch (e) {
@@ -286,10 +340,19 @@ async function reload(): Promise<void> {
 }
 
 watch(
-  () => props.open,
-  (open) => {
+  () => [props.open, props.protoId] as const,
+  ([open]) => {
+    ++requestSeq
+    files.value = []
+    selectedPaths.value = []
+    categories.value = {}
+    count.value = 0
+    totalBytes.value = 0
+    loading.value = false
+    error.value = ''
     confirmClear.value = false
     actionError.value = ''
+    saveMessage.value = ''
     closePreview()
     if (open) void reload().then(focusInitial)
   },
@@ -315,7 +378,7 @@ watch(
 )
 
 function close(): void {
-  if (downloading.value) return
+  if (downloading.value || saving.value) return
   confirmClear.value = false
   closePreview()
   emit('close')
@@ -713,6 +776,21 @@ async function askClear(): Promise<void> {
   color: var(--c-muted);
 }
 
+.wp-select-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 14px;
+  color: var(--c-muted);
+  font-size: 12px;
+}
+
+.wp-save-message {
+  padding: 8px 14px;
+  color: var(--c-primary);
+}
+
 .wp-list {
   flex: 1;
   margin: 0;
@@ -730,6 +808,14 @@ async function askClear(): Promise<void> {
     &:hover {
       background: var(--c-bg);
     }
+  }
+
+  select {
+    max-width: 90px;
+    padding: 4px;
+    border: 1px solid var(--c-border);
+    border-radius: 6px;
+    background: var(--c-card, white);
   }
 }
 
