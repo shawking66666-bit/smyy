@@ -132,6 +132,11 @@ class ReferenceFrameworkTest(unittest.TestCase):
         self.assertEqual('PASS', self.status(results, 'C1-'))
         self.assertEqual('PASS', self.status(results, 'C17-'))
 
+    def test_single_user_provided_reference_has_no_minimum_count_failure(self):
+        spec = dict(self.spec, references_mode='user_provided')
+        body = self.paper().replace('【待用户补充参考文献】', '[1] 实际使用的手册.')
+        self.assertEqual('PASS', self.status(self.paper_results(body, spec), 'C6-'))
+
     def test_docx_uses_measured_reference_typography(self):
         from docx import Document
         from docx.oxml.ns import qn

@@ -96,10 +96,42 @@ test('DSML 工具参数在逐字显示和历史正文中均被隐藏', () => {
   assert.equal(clean(dsml.slice(0, dsml.indexOf('</'))).display, '')
 })
 
+test('DSML calls 外壳不会出现在工作台气泡中', () => {
+  const wrapper = '< | DSML | calls>\n</ | DSML | calls>'
+  const view = filter.createDialogueView()
+  for (let end = 1; end <= wrapper.length; end++) {
+    assert.equal(view.sync(wrapper.slice(0, end)).display, '')
+  }
+  assert.equal(shadow.blockHTML({ kind: 'text', id: 'calls', raw: wrapper, text: wrapper, pending: '', done: true }), '')
+  assert.equal(clean(`前文\n${wrapper}\n后文`).display, '前文\n后文')
+})
+
+test('DSML 外层标签缺失闭合时，工具参数之后的正常回复仍然显示', () => {
+  const raw = '< | DSML | calls>\n< | DSML | invoke name="ui_form_advanced">\n' +
+    '< | DSML | parameter name="pages">\n{"title":"内部表单"}\n</ | DSML | parameter>\n' +
+    '请选择模型，我会按你的选择继续分析。'
+  const answer = '请选择模型，我会按你的选择继续分析。'
+  const view = filter.createDialogueView()
+  for (let end = 1; end <= raw.length; end++) {
+    assert.doesNotMatch(view.sync(raw.slice(0, end)).display, /DSML|内部表单/)
+  }
+  assert.equal(view.sync(raw).display, answer)
+  assert.equal(view.sync(raw, true).display, answer)
+  assert.equal(shadow.blockHTML({ kind: 'text', id: 'reply', raw, text: raw, pending: '', done: true }),
+    `<div class="lv-answer"><p>${answer}</p></div>`)
+})
+
+test('DSML 参数缺失闭合时，下一个外层标记或截断参数头不会吞掉正文', () => {
+  const raw = '<|DSML|calls><|DSML|invoke name="ui_form_advanced">\n' +
+    '<|DSML|parameter name="pages">内部参数\n</|DSML|invoke>建模建议已准备好。'
+  assert.equal(clean(raw).display, '建模建议已准备好。')
+  assert.equal(clean('<|DSML|parameter name="pages"\n建模建议已准备好。').display, '建模建议已准备好。')
+})
+
 test('DSML 外层工具块和孤立参数均过滤，代码示例保留', () => {
   const param = '<|DSML|parameter name="title">内部值</|DSML|parameter>'
   const invoke = `<｜DSML｜invoke name="ui_form_advanced">${param}</｜DSML｜invoke>`
-  for (const tag of ['tool_calls', 'function_calls']) {
+  for (const tag of ['calls', 'tool_calls', 'function_calls']) {
     const wrapped = `<｜DSML｜${tag}>${invoke}\n${invoke}</｜DSML｜${tag}>`
     assert.equal(clean(`前文${wrapped}后文`).display, '前文\n后文')
     assert.equal(clean(wrapped, { dropProtocol: false }).display, wrapped)

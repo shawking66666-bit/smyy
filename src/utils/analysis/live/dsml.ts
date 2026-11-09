@@ -1,11 +1,11 @@
-const TOKENS = /(`+)|<\s*(\/?)\s*[|｜]\s*DSML\s*[|｜]\s*(function_calls|tool_calls|invoke|parameter)\b[^>\n]*(?:>|$)/gi
+const TOKENS = /(`+)|<\s*(\/?)\s*[|｜]\s*DSML\s*[|｜]\s*(calls|function_calls|tool_calls|invoke|parameter)\b[^>\n]*(?:>|$)/gim
 
-/** 只识别 DSML 边界，工具参数可以跨行，最外层结束后恢复显示。 */
+/** 外层标签只隐藏标记本身，避免缺少闭合标签时吞掉后续正文。 */
 export class DsmlFilter {
-  private tag = ''
+  private inParameter = false
   private ticks = 0
 
-  get active(): boolean { return !!this.tag }
+  get active(): boolean { return this.inParameter }
 
   ranges(text: string, markdown = true): Array<[number, number]> {
     const ranges: Array<[number, number]> = []
@@ -19,16 +19,11 @@ export class DsmlFilter {
           if (!this.ticks) this.ticks = ticks.length
           else if (this.ticks === ticks.length) this.ticks = 0
         }
-      } else if (this.active) {
-        if (closing && name.toLowerCase() === this.tag) {
-          ranges.push([start, end])
-          this.tag = ''
-        }
       } else if (!this.ticks) {
-        if (closing) ranges.push([at, end])
-        else {
-          start = at
-          this.tag = name.toLowerCase()
+        if (!this.inParameter) start = at
+        this.inParameter = !closing && name.toLowerCase() === 'parameter' && mark.endsWith('>')
+        if (!this.inParameter) {
+          ranges.push([start, end])
         }
       }
     }
@@ -44,8 +39,12 @@ export function cleanDsmlSnapshot(host: HTMLElement): void {
     const nodes: Array<{ node: Text; start: number; end: number }> = []
     const walker = answer.ownerDocument.createTreeWalker(answer, NodeFilter.SHOW_TEXT)
     let source = ''
+    let previousBlock: Element | null = null
     for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
       if (!node.length) continue
+      const block = node.parentElement?.closest('p, li, tr, pre, h3, h4, h5, h6') ?? null
+      if (source && block !== previousBlock) source += '\n'
+      previousBlock = block
       const start = source.length
       source += node.parentElement?.closest('code, pre') ? ' '.repeat(node.length) : node.data
       nodes.push({ node, start, end: source.length })
