@@ -233,6 +233,7 @@ import {
   setPrototypeWorkHooks,
 } from '@/legacy/prototype/hooks'
 import * as core from '@/legacy/prototype/core'
+import { cleanAssistantSnapshot } from '@/utils/analysis/live/display'
 import { PHASE_LABEL } from '@/legacy/prototype/data/ui'
 import { mountPrototypeCss, unmountPrototypeCss } from '@/styles/prototypeCss'
 /* 分析通道自带的三张样式表（对话流 / 产物卡 / 报告卡）原本只在各自的渲染函数里
@@ -930,7 +931,10 @@ function restoreTalkStream(): void {
   const snap = takeStreamSnapshot(workCurrentId.value)
   if (!snap) return
   const box = core.workHostEl()
-  if (box) box.innerHTML = snap
+  if (box) {
+    box.innerHTML = snap
+    cleanAssistantSnapshot(box)
+  }
 }
 
 /**

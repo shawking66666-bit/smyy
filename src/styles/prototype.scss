@@ -639,6 +639,7 @@ pre.code .c-str{color:#9BE0B4}
 .stream{flex:1;overflow-y:auto;padding:26px 30px 8px;scroll-behavior:smooth;background:transparent}
 .stream-in{max-width:860px;margin:0 auto}
 .msg{display:flex;margin-bottom:24px;animation:msgIn .34s cubic-bezier(.22,.9,.3,1) backwards}
+.resume-run:not(:has(.lv-stream > *, .resume-note:not([hidden]), .resume-end)){display:none}
 .msg.me{flex-direction:row-reverse}
 /* AI 头像：纯 CSS ::before（零 DOM 改动）—— 青绿渐变底 + 白色四角星，消息左侧锚点 */
 .msg.ai::before{

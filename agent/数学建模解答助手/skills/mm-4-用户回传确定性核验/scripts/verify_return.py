@@ -8,6 +8,7 @@ import math
 import re
 import struct
 from pathlib import Path
+from p0_checks import verify_p0
 
 LIMIT = 20 * 1024 * 1024
 HASH = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -174,8 +175,11 @@ def main():
     parser = argparse.ArgumentParser()
     for arg in ("spec", "expected", "return-dir", "out"):
         parser.add_argument("--" + arg, required=True)
+    parser.add_argument("--problem-contract")
     args = parser.parse_args()
     root = Path(args.return_dir).resolve()
+    expected = {}
+    problem = None
     try:
         spec = read_json(Path(args.spec))
         expected = read_json(Path(args.expected))
@@ -185,8 +189,29 @@ def main():
         checks = verify(spec, expected, manifest, root)
     except (ValueError, OSError, json.JSONDecodeError, UnicodeError, TypeError) as error:
         checks = [{"item": "contract", "status": "FAIL", "detail": str(error)}]
-    status = "PASS" if checks and all(c["status"] == "PASS" for c in checks) else "FAIL"
-    report = {"status": status, "checks": checks, "note": "File/manifest checks only; does not prove scientific correctness or actual execution."}
+    structural_pass = bool(checks) and all(c["status"] == "PASS" for c in checks)
+    problem_sha256 = None
+    if args.problem_contract:
+        try:
+            problem_path = Path(args.problem_contract)
+            problem = read_json(problem_path)
+            problem_sha256 = sha(problem_path)
+        except (ValueError, OSError, UnicodeError, TypeError):
+            problem = None
+    if not isinstance(expected, dict):
+        expected = {}
+    p0 = verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, structural_pass)
+    p0_ready = p0["status"] == "PASS" or p0["status"] == "NEEDS_REVIEW"
+    status = "PASS" if structural_pass and ("p0_contract" not in expected or p0_ready) else "FAIL"
+    report = {
+        "status": status,
+        "checks": checks,
+        "p0": p0,
+        "case_id": expected.get("case_id"),
+        "code_revision": expected.get("code_revision"),
+        "problem_contract_sha256": problem_sha256,
+        "note": "P0 checks only declared relationships; neither hashes nor numeric checks prove actual execution or scientific correctness.",
+    }
     output = Path(args.out)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

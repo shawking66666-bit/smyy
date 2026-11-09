@@ -1645,7 +1645,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
   /* 2026-10-20：这一轮**新开一条气泡**，不再复用 liveBegin()。
      liveBegin() 会把上一条气泡的实时区清空（beginOn 里 el.innerHTML=''），
      用户看到的就是「点完提交，刚跑完那轮内容被洗掉、只剩我自己说过的上一句话」。 */
-  const liveBox = liveBeginResume(spec.planApproval ? '正在提交计划审批' : '闸门已提交 —— 智能体接着往下做，这条气泡会实时显示它的输出。', a.anchor)
+  const liveBox = liveBeginResume(a.anchor)
   const ctl = new AbortController()
   let pending: AguiInterrupt[] = []
 
@@ -1658,6 +1658,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
     const markAccepted = (): void => {
       if (accepted) return
       accepted = true
+      liveNoteResume(liveBox, '')
       tellAccepted()
       /* 提交已受理 = 这条中断已被框架消费。登记表是进程内记账、要等 run 收尾才清，
          现在就叫后端按 toolCallId 精确删掉 —— 否则 `/form-interrupts` 还会把它报成

@@ -323,7 +323,8 @@ export function analysisBoot(title,fromDetail,cb){
   /* 刷新后产物可能已经在会话里 —— 先试读；读到就不烧模型调用 */
   H.reuse(ref).then(function(ok){
     if(done) return;
-    if(ok) finish(); else H.start(ref);
+    if(!ok) H.start(ref);
+    else if(!H.gate?.()) finish();
   }).catch(function(){ if(!done) H.start(ref); });
 
   timer=setInterval(function(){
@@ -339,7 +340,7 @@ export function analysisBoot(title,fromDetail,cb){
     attachStripSync('work');
     /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
     scrollBottomIfStick();
-    if(st==='done'||st==='failed'){
+    if((st==='done'&&!H.gate?.())||st==='failed'){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上。
            2026-10-28：模型流中断不再写「智能体没有返回」—— 这时后台往往还在
@@ -352,14 +353,6 @@ export function analysisBoot(title,fromDetail,cb){
             : '这一步的内容由智能体实时生成，本次没拿到。你可以在下方输入框里追问，或重新发一次题。')+'</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }else{
-        /* 2026-10-20（用户报「子问题结束之后没有回应，我一直在等」）：全局分析跑完
-           必须**明确交棒**。早先这里什么都不说，气泡一收尾页面上就再没有任何动静，
-           用户不知道「已经做完了、下一步该我说一句」。 */
-        pushMsg({who:'ai',html:'<h4>全局分析已完成</h4>'+
-          '<p>整题分析与建模路线已生成，逐问选模和完整分析由你在对话中继续推进。文件在右侧「产物」里（<b>全局分析</b>）。</p>'+
-          '<p class="next">我停在这里等你发话 —— 前端不会自己往下跑：</p>'+
-          '<div class="quick-row">'+
-          '</div>'},mkey());
         setPhase('needNext');
       }
       finish();

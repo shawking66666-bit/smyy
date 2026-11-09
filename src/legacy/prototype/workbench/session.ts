@@ -6,6 +6,7 @@ import { getAnalysisHooks, getAnimationHooks, getWorkHooks } from '../hooks'
 import { $ } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { go } from '../shell'
+import { cleanAssistantSnapshot } from '@/utils/analysis/live/display'
 import { analysisRef, artifactCardBoot } from './analysis'
 import { animRailRender, animRailReset, animRailStart, animRealRegister } from './channels'
 import { railGateLoad, railSync, workChromeSkeleton } from './rail'
@@ -126,10 +127,18 @@ export function workSessionResume(t){
   var wt=$('w-title');
   if(wt) wt.textContent=state.workTitle.length>46?state.workTitle.slice(0,46)+'…':state.workTitle;
   var host=workHostShow(t.id);
-  if(host&&!host.childNodes.length&&t.stream) host.innerHTML=t.stream;
+  if(host&&!host.childNodes.length&&t.stream){
+    host.innerHTML=t.stream;
+    cleanAssistantSnapshot(host);
+  }
   if(host) host.querySelectorAll('.msg.ai').forEach(function(message){
     var heading=message.querySelector('h4');
     if(message.querySelector('.rep-card') || (heading && heading.textContent==='全局分析已完成' && message.textContent.includes('我停在这里等你发话'))) message.remove();
+    if(message.classList.contains('resume-run')&&heading?.textContent==='已收到你的选择，接着往下做'){
+      heading.remove();
+      var note=message.querySelector('.resume-note');
+      if(/^(?:闸门已提交 ——|正在提交计划审批$|智能体正在按你的选择继续，)/.test(note?.textContent||'')) note.remove();
+    }
   });
 
   /* ~接入改动（2026-10-12）：进度条与附件条是**视图级**的骨架，只有 startWork() 画过。

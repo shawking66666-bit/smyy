@@ -97,9 +97,11 @@ test('闸门续跑固定插在原消息后面，不跟随后来挂载的追问�
   live.liveMount(nextBox)
   globalThis.document = { createElement: () => ({ querySelector: () => null }) }
   try {
-    live.liveBeginResume('已提交', anchor)
+    live.liveBeginResume(anchor)
     assert.equal(children[0], original)
     assert.equal(children[1].className, 'msg ai resume-run')
+    assert.doesNotMatch(children[1].innerHTML, /已收到你的选择|闸门已提交/)
+    assert.match(children[1].innerHTML, /class="lv-stream"/)
     assert.equal(children[2], queued)
   } finally {
     delete globalThis.document

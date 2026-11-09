@@ -1,0 +1,13 @@
+{
+  "p0_contract": {
+    "problem_contract_sha256": "<当前已确认 problem_contract.json 的 SHA-256>",
+    "requirements": [
+      {"question_id": "q01", "deliverable_id": "D1", "output_paths": ["results/q01.csv"]},
+      {"question_id": "q01", "deliverable_id": "D2", "phase": "paper", "review": "核对论文对结算规则及适用条件的推导"}
+    ],
+    "checks": [
+      {"id": "q01_range", "question_id": "q01", "path": "results/q01.csv", "source": "题面第 2 页的非负约束", "type": "range", "column": "amount", "min": 0, "unit": "元"},
+      {"id": "q01_balance", "question_id": "q01", "path": "results/q01.csv", "source": "已确认分析中的结算式", "type": "linear", "terms": [{"column": "amount", "coefficient": 1}, {"column": "part_a", "coefficient": -1}, {"column": "part_b", "coefficient": -1}], "operator": "eq", "target": 0, "tolerance": 0.01, "unit": "元"}
+    ]
+  }
+}
