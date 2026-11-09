@@ -118,12 +118,13 @@ class ExplanationInputsTests(unittest.TestCase):
             inputs = ROOT / "examples/allocation-inputs.json"
             first = generate(original, inputs, folder / "v1/animation")
             first_page = Path(first["html_files"][0]).read_bytes()
-            second = generate(revised_path, inputs, folder / "v2/animation")
+            second = generate(revised_path, inputs, folder / "v2/animation", folder / "v1/animation")
             before = load_json(first["manifest"])
             after = load_json(second["manifest"])
             for field in ("resolved_templates", "source_documents", "source_map", "inputs_sha256", "renderer_assets_sha256"):
                 self.assertEqual(before[field], after[field], field)
             self.assertNotEqual(before["spec_sha256"], after["spec_sha256"])
+            self.assertEqual(after["revision"], {"number": 2, "previous_spec_sha256": before["output_sha256"]["_explanation_spec.json"]})
             self.assertEqual(original.read_bytes(), original_bytes)
             self.assertEqual(Path(first["html_files"][0]).read_bytes(), first_page)
             self.assertNotEqual(Path(second["html_files"][0]).read_bytes(), first_page)
@@ -131,6 +132,55 @@ class ExplanationInputsTests(unittest.TestCase):
             self.assertEqual(embedded, revised)
             self.assertEqual(embedded["result_status"], "pending")
             self.assertFalse([item for item in check_explanation(folder / "v2/animation") if item["status"] == "FAIL"])
+            with self.assertRaises(ContractError) as caught:
+                generate(revised_path, inputs, folder / "v1/animation", folder / "v1/animation")
+            self.assertEqual(caught.exception.error["field_path"], "$.out_dir")
+            for field in ("model", "formula"):
+                changed = copy.deepcopy(revised)
+                if field == "model":
+                    changed["context"]["selected_model_id"] = "another-model"
+                else:
+                    changed["scenes"][0]["content"]["coefficients"]["a"] = 7
+                revised_path.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
+                with self.subTest(field=field), self.assertRaises(ContractError) as caught:
+                    generate(revised_path, inputs, folder / "rejected", folder / "v1/animation")
+                self.assertEqual(caught.exception.error["field_path"], "$.spec")
+                self.assertFalse((folder / "rejected").exists())
+
+    def test_current_source_check_and_revision_use_actual_bytes_and_versions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            example = ROOT / "examples/allocation-question.json"
+            original = ROOT / "examples/allocation-inputs.json"
+            base = folder / "animation"
+            generate(example, original, base)
+            inputs = load_json(original)
+            ref, source = next(iter(inputs["documents"].items()))
+            original_bytes = (original.parent / source["path"]).read_bytes()
+            new_source = folder / "current.md"
+            source["path"] = new_source.name
+            current = folder / "current.json"
+            command = [sys.executable, str(SCRIPTS / "explanation_catalog.py"), "check_sources", "--animation", str(base), "--inputs", str(current)]
+            for status, version, raw in (("CURRENT", source["version"], original_bytes),
+                                         ("STALE", "new-version", original_bytes),
+                                         ("STALE", source["version"], original_bytes + b"\nChanged upstream\n")):
+                with self.subTest(status=status, version=version):
+                    new_source.write_bytes(raw)
+                    source.update(version=version, sha256=hashlib.sha256(raw).hexdigest())
+                    current.write_text(json.dumps(inputs), encoding="utf-8")
+                    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=True)
+                    payload = json.loads(result.stdout)
+                    self.assertEqual(payload["status"], status)
+                    if status == "STALE":
+                        self.assertEqual(payload["changed_sources"][0]["document_ref"], ref)
+                        self.assertEqual(payload["changed_sources"][0]["sha256_changed"], raw != original_bytes)
+                        with self.assertRaises(ContractError) as caught:
+                            generate(example, current, folder / "stale", base)
+                        self.assertEqual(caught.exception.error["code"], "STALE_SOURCE")
+                        self.assertFalse((folder / "stale").exists())
+                    else:
+                        self.assertEqual(payload["changed_sources"], [])
+                        self.assertEqual(generate(example, current, folder / "relocated", base)["status"], "generated")
 
     def test_cli_rejects_integer_optimization_without_writing_or_changing_selection(self):
         with tempfile.TemporaryDirectory() as folder:

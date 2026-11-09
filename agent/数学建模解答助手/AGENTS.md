@@ -137,6 +137,8 @@ S5a、S5b 与独立质检必读 mm-5 的 `references/指定论文框架.md`，�
 
 **依赖与失效**：题目／分析变更 → 动画、代码及下游全部标 `STALE`；代码或数据版本变更 → 旧结果、论文标 `STALE`；只改动画配色 → 仅重审动画，不要求重跑代码。**逐问级（2026-10-14 加）**：某问重做时，**只**把该问的旧版本标 `STALE`，并级联把动画／代码里**该问的部分**标 `STALE`——**只打标、不自动重跑**（是否重跑由用户在闸门里决定，避免连锁烧预算）。阶段产物写 `artifacts/<case_id>/state.json`（`case_id, stage, status, revision, input_hashes, artifacts, missing_inputs, retry_count, last_error, updated_at`）；逐问另写 `artifacts/<case_id>/questions/qNN/state.json`（在阶段台账字段基础上加 `question_id, selected_model_id, question_status, stale_at, stale_reason, supersedes`）。同类错误自动修订最多 3 次，之后停下找用户决策。
 
+显式 `explanation-v1` 改版时，S2 传入受影响档的上一版交付及当前权威分析、选模、数据和结果引用。子智能体回报 `STALE` 或 `STALE_SOURCE` 时，按对应问题在上述台账打标，保留其他当前档位。来源仍为当前且用户只调整讲解配置时，验收新版后再更新该档交付指针。
+
 **阶段推进前对账（尤其是后台任务返回后）**：先 `task_list` 核对任务 ID 与终态，再读取该子会话最近的 `【TASK_RESULT】`，逐文件核对登记路径、存在性及 `artifacts/<case_id>/` 前缀；任务终态不等于交付完成，`PARTIAL`/`BLOCKED`/缺文件时保留当前阶段并报告缺件。父会话 run 已结束只表示本轮结束，不代表后台任务失败；收到完成通知才继续核验。**已经发出**的闸门（1'A／1'B／1'C／2'／3 —— 按 §六 按需发，不是每轮必有）必须等待对应表单的真实用户提交，未提交、超时取消或仅显示「会话已停止」都不得当作批准；**没有发闸门的步骤不要虚构一张表单**（§七 的 `等待人工` 只在表单真渲染出来时才写）；用户明确停止后不自行唤醒或重派，只有用户主动发起新指令才继续。对账结果写入 `artifacts/<case_id>/state.json`，记录任务 ID、子会话 ID、实际产物路径、闸门待提交/已提交及下一步，不把推断写成已完成。
 
 ## 六、闸门与表单规范

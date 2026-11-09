@@ -274,6 +274,27 @@ test('切换任务后回到原任务，追问仍发送到原会话且能接收�
   M.removeTask(other.id)
 })
 
+test('追问收到 plan_exit 后等待用户批准，收到 RUN_STARTED 才回执', { timeout: 2000 }, async () => {
+  const interruptId = 'reply:plan-call'
+  setup({ runTransport() {
+    const events = env.runs === 1
+      ? [{ type: 'RUN_FINISHED', outcome: { type: 'interrupt', interrupts: [{
+        id: interruptId, toolCallId: 'plan-call',
+        metadata: { toolName: 'plan_exit', 'agentscope.interruptKind': 'permission_confirm', toolInput: { summary: '执行 S1a' } },
+      }] } }]
+      : [{ type: 'RUN_STARTED' }, { type: 'TEXT_MESSAGE_CONTENT', delta: '开始分析' }, { type: 'RUN_FINISHED' }]
+    return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
+  } })
+  login()
+  const work = ask()
+  for (let i = 0; i < 100 && !M.gateOf(); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.equal(M.gateOf()?.message, '执行 S1a')
+  assert.equal(env.runs, 1)
+  assert.deepEqual(await M.gateSubmit({ approved: true }), { ok: true, reason: '' })
+  assert.deepEqual(env.runBody.resume, [{ interruptId, status: 'resolved', payload: { approved: true } }])
+  assert.equal((await work).ok, true)
+})
+
 test('后端不返回 HTTP 响应时停止等待，说明受理未知而不自动重发', async () => {
   setup({ runTransport: signal => new Promise((_resolve, reject) => {
     signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })

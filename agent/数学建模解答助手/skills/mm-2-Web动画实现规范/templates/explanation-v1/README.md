@@ -57,11 +57,25 @@ inputs 符合 schemas/inputs.schema.json，documents 按 document_ref 映射 pat
 
 新增标量限制[-1e12,1e12]，具名节点/指标标签最多24字符；过程节点自动分行，长细节放讲解。证据claim.result（value/unit/precision/source_ref）只能出现在supported结论；其来源须同时列于claim.source_refs与result_refs并为实际JSON Pointer。--inputs入口实际读取后逐值对账，非教学配置还须提供当前选模引用；verified检验必须引用result_refs。模板不判断引用结论的数学正确性。
 
-`delivery=full,scope=question`要求2–3个不同小问模板、至少一幕机制并以question-evidence收尾，context须含deliverables和verification。输出02_小问完整讲解.html；同一播放器管理全部幕。recipes/question/{parameter,bounded,comparison,flow-time}.json记录四种可选编排，examples/{allocation,forecast}-question-*-full.json是完整配置；配方不自动从分析猜字段。单幕示例不会被当作完整小问档。
+`delivery=full,scope=question`要求2–3个不同小问模板、至少一幕机制并以question-evidence收尾，context须含deliverables和verification。同一播放器管理全部幕。完整小问按 `q01` 至 `q08` 依次输出 `02_小问完整讲解.html` 至 `09_小问完整讲解.html`，与全局 `01` 一起排序，避免前端按同名合并。recipes/question/{parameter,bounded,comparison,flow-time}.json记录四种可选编排，examples/{allocation,forecast}-question-*-full.json是完整配置；配方不自动从分析猜字段。单幕示例不会被当作完整小问档。
 
 过程/时间线新增action={type:seek,time_index}，首拍seek须与initial_index一致。普通讲解拍不会改变数据索引；手动阶段/时间操作暂停自动讲解，继续不重置索引，复位回首幕首拍和各幕初值。字幕可以绑定model.frame_label/model.time_label，因而手动探索后仍与主视觉一致。seek仅在这两类模板可用，不能混入set-parameter或select-object的字段。
 
 P5注册项、配方及示例由scripts/verify/build-explanation-question-examples.py生成，不手改生成文件。两题材来源清单为examples/*-question-family-inputs.json，全部标教学合成与待运行；真实来源及当前选模必须在实际调用时注入。
+
+## P6 配置改版与来源核验
+
+读取当前分析版本后检查旧档和当前来源。输入仍是父任务注入的权威清单。
+
+```
+<RUN> explanation_catalog.py check_sources --animation "artifacts/<case_id>/animation/q01/v1" --inputs "artifacts/<case_id>/analysis/q01-current-inputs.json"
+<RUN> render_explanation.py --spec "artifacts/<case_id>/analysis/q01-v2-spec.json" --inputs "artifacts/<case_id>/analysis/q01-current-inputs.json" --previous "artifacts/<case_id>/animation/q01/v1" --out-dir "artifacts/<case_id>/animation/q01/v2"
+<RUN> "<MM2_ACCEPT>/check_explanation.py" --animation "artifacts/<case_id>/animation/q01/v2" --out "artifacts/<case_id>/qa/q01-v2.json"
+```
+
+`check_sources` 读取旧档清单和当前引用文件，校验注入摘要后返回 `CURRENT` 或 `STALE`，并列出变化文档。版本标签和文件内容任一变化即过期，平台换了注入路径但版本和字节一致时仍为当前。注入缺件或摘要不符按错误报告。命令只检查本档引用文档，不直接改台账。
+
+`--previous` 允许改标题、各拍的字幕和说明，以及参数或区间控件的初值。新版引用、选模、公式、证据、模板及渲染资产保持原样。新版清单记录 `revision.number` 和上一份交付配置的 SHA-256。根目录已有文件、来源变化、关联小问页面变更或超出可编辑字段时，在写产物前拒绝。来源变化时由总控按问标记 `STALE`，按已确认的新分析重新映射受影响档。各档独立 QA 后再交接。全局离线导航引用现有相对路径，若关联小问页面换版，重新生成并验收全局页的链接清单。
 
 ## 内容边界
 

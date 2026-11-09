@@ -1,0 +1,35 @@
+.gate-card[data-plan-approval] {
+  background: #fff;
+  transition: background-color 160ms ease, border-color 160ms ease;
+  animation: plan-approval-enter 180ms ease-out both;
+
+  &.done {
+    background: var(--bg, #f3fafa);
+  }
+
+  .gate-m {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .gate-acts button {
+    transition: transform 140ms ease, background-color 140ms ease, opacity 140ms ease;
+
+    &:hover:not(:disabled) { transform: scale(1.035); }
+    &:active:not(:disabled) { transform: scale(.97); }
+    &:disabled { opacity: .65; }
+  }
+}
+
+@keyframes plan-approval-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-card[data-plan-approval], .gate-card[data-plan-approval] .gate-acts button {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}

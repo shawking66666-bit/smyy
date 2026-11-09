@@ -9,6 +9,8 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 新协议资源与调用契约见 [templates/explanation-v1/README.md](templates/explanation-v1/README.md)。explanation_catalog.py 提供 list/get/validate，render_explanation.py 支持三个全局与六类小问的scene-demo，以及全局三幕、小问2–3幕full；小问以证据幕收尾，配方见recipes/question。--inputs必传实际来源清单（path/version/sha256），生成前核对实际文件、当前选模及绑定的结果数值。独立check_explanation.py在验收Skill。旧render/check入口显式按协议分派，不用旧四块/固定幕数/自测绕过。仅维护源本地实现，默认旧链路保留；真实智能体和运行态尚未验收，P3/M2仍未通过。
 
+新版内容改版沿用调用契约中的 `check_sources` 和 `--previous`。提供实际上一版档目录及当前输入，输出独立新版并保留两版清单。
+
 渲染是**确定性**的：同一份 `scene_map.json` + 同一份 `facts.json` 永远得到同一份 HTML。模型只负责场景内容，渲染由脚本完成——不要在提示词里手写 HTML 顶替这一步。
 
 2026-11-03 原型对齐调整：页面结构与视觉语言对齐 `template/原型`——全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块且必须有主视觉；每幕用 `takeaway` 渲染「赛题对应与结论小结」。`templates/teaching_motion.css` 的配色恢复原型青绿/金色令牌，`explain-story` 降级为可选补充。包装层将 `templates/teaching_motion.css` 和 `templates/teaching_motion.js` 内联进每份 HTML；`teaching_template.html` 保留上游结构，仅保留本地修复（`takeaway`/`lead` 分段/顶栏控件），无 CDN/联网依赖。过程舞台字段和差异化讲解要求见映射 Skill 的 `references/差异化讲解与过程舞台.md`；版面配方见映射 Skill 的 `references/原型对齐规范.md`。

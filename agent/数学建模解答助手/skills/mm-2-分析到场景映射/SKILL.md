@@ -5,9 +5,31 @@ description: 将已审核分析和附件事实映射为逐问差异化 scene_map
 
 # mm-2-分析到场景映射
 
-## explanation-v1 开发分流（2026-11-05）
+## explanation-v1 开发分流
 
 父任务显式指定explanation-v1时先读实现Skill的`templates/explanation-v1/README.md`，通过list/get精确版本选型，按global/question schema填配置；action/state_bindings/feedback_rule_id仅使用注册能力。三个全局与六类小问为local-prototype，支持单幕；full为全局三幕或小问2–3个不同模板且证据收尾，配方见recipes/question。过程和时间线只由显式seek推进数据索引，纯讲解拍不推进时间；未提供结果保持pending。生成用render_explanation.py并显式提供实际来源清单，非教学小问selection_ref必须指向当前JSON选模，不改模型套模板。下文固定幕数/四块/scene_map规则只适用于旧协议。全部为本地原型，真实智能体交接未通过，不把单幕或本地full冒充完整S2闭环。
+
+### 读取与选型
+
+1. 读父任务注入的当前 `analysis_result.json`，按实际 `primary_artifacts` 读取对应的整题或逐问分析。用 `problem_contract` 和 `facts` 核对条件、数据和依赖，用 `solution_map` 或本问 `selection.json` 核对已选模型。结果只使用已验证的本问引用，缺失则保持 `pending`。
+2. 按下表用 `list_templates --scope --purpose --data-shape --mode` 查询。候选必须可渲染，再用 `get_template` 读取返回的精确版本和约束。某小问可选多个机制，但完整档限两至三幕，最后放证据幕。某问缺已选模型、关键分析或适用机制时，列出缺件或反馈 `UNSUPPORTED_CAPABILITY` 给总控。
+3. 从当前分析提取任务、选模理由、机制、可操作的观察、条件性结论和检验。逐项记录实际 `scene_id/step_id → source_ref → 文档版本及标题或 JSON Pointer`，用这张覆盖表核对关键点后再生成。输入清单只绑定本档引用到的文档，某问专属分析、选模和结果使用该问的版本。
+
+| scope | 讲解任务 | purpose / data-shape | 模式及输入条件 |
+| --- | --- | --- | --- |
+| global | 目标、对象与关系 | `objects-and-relations` / `object-graph` | explain，已确认的对象与关系 |
+| global | 问题地图 | `question-dependencies` / `question-dag` | explain，真实问题列表及显式依赖 |
+| global | 分析路线 | `analysis-route` / `three-stage-route` | explain，输入、方向、验证三段 |
+| question | 参数影响 | `parameter-effect` / `scalar-function` | explain 或 compute，一元登记公式及参数范围 |
+| question | 约束边界 | `interval-constraint` / `scalar-interval` | explain 或 compute，一维变量和闭区间 |
+| question | 同口径对照 | `paired-comparison` / `paired-scalars` | explain，同单位的两组标量及来源 |
+| question | 过程迁移 | `state-transfer` / `entity-frames` | explain，来源明确的实体和完整状态帧 |
+| question | 信息与决策时点 | `information-timing` / `decision-windows` | explain，已知信息时点及决策窗口 |
+| question | 结果证据 | `evidence-review` / `claims-and-checks` | explain，待检验项或实际核验结果 |
+
+### 修改与失效
+
+用户只调整标题、讲解文字或标量控件初值时，读取旧档配置和当前来源，用 `check_sources` 核对版本，再用 `render_explanation.py --previous` 生成到新的档目录并独立 QA。若返回 `STALE` 或 `STALE_SOURCE`，把受影响档交总控在现有问级台账打标，保留旧档并等待重做决定。已选模型、公式、结果或依赖关系变化时走原上游编排，按受影响问重新映射，使用其余问当前已验收的交付。
 
 **先读 [references/原型对齐规范.md](references/原型对齐规范.md)**：它是 `template/原型` 的可执行提炼，规定每幕的解剖、组件配方、推荐骨架与反模式。**再读 [references/数值口径与证据核对.md](references/数值口径与证据核对.md)**：时间维度、功率/电量、价格倍数、平均与具体、结果与推断、证据链六本账，写 scene_map 前逐条过一遍。本 Skill 只负责把分析映射进这套结构，不另起一套页面骨架。
 

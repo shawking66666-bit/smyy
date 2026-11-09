@@ -10,35 +10,71 @@ from pathlib import Path
 from .explanation_contract import ContractError, ROOT, _validate_schema, load_json
 
 
-def resolve_inputs(spec, inputs_path):
+def _load_input_manifest(inputs_path):
     try:
         manifest = load_json(inputs_path)
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ContractError("INVALID_SPEC" if isinstance(exc, json.JSONDecodeError) else "INPUT_ACCESS_ERROR", "$.inputs", str(exc)) from exc
     _validate_schema(manifest, load_json(ROOT / "schemas/inputs.schema.json"), "$.inputs")
+    return manifest["documents"]
+
+
+def _read_documents(refs, injected, inputs_path):
     documents = {}
+    for ref in refs:
+        path = f"$.inputs.documents.{ref}"
+        if ref not in injected:
+            raise ContractError("MISSING_INPUT", path, "Referenced document is not injected")
+        item = injected[ref]
+        file = Path(inputs_path).resolve().parent / item["path"]
+        try:
+            raw = file.read_bytes()
+            text = raw.decode("utf-8-sig")
+        except (OSError, UnicodeError) as exc:
+            raise ContractError("INPUT_ACCESS_ERROR", path + ".path", str(exc)) from exc
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != item["sha256"]:
+            raise ContractError("INVALID_SPEC", path + ".sha256", "Actual input hash differs from the injected digest")
+        documents[ref] = {"path": str(file.resolve()), "version": item["version"], "sha256": digest, "text": text}
+    return documents
+
+
+def _source_changes(previous, current):
+    return [{"document_ref": ref, "previous_version": old["version"], "current_version": current[ref]["version"],
+             "sha256_changed": old["sha256"] != current[ref]["sha256"]}
+            for ref, old in previous.items()
+            if old["version"] != current[ref]["version"] or old["sha256"] != current[ref]["sha256"]]
+
+
+def check_sources(animation_dir, inputs_path):
+    manifest = load_json(Path(animation_dir) / "_generation_manifest.json")
+    try:
+        previous = manifest["source_documents"]
+        current = _read_documents(previous, _load_input_manifest(inputs_path), inputs_path)
+        changes = _source_changes(previous, current)
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ContractError("INVALID_SPEC", "$.animation", "Delivery manifest is missing valid source metadata") from exc
+    return {"status": "STALE" if changes else "CURRENT", "changed_sources": changes}
+
+
+def resolve_inputs(spec, inputs_path, previous_documents=None):
+    injected = _load_input_manifest(inputs_path)
+    refs = dict.fromkeys(source["document_ref"] for source in spec["source_map"].values())
+    if previous_documents is None:
+        for source in spec["source_map"].values():
+            ref = source["document_ref"]
+            if ref in injected and injected[ref]["version"] != source["version"]:
+                raise ContractError("INVALID_SPEC", f"$.inputs.documents.{ref}.version", "Injected version differs from the source reference")
+    documents = _read_documents(refs, injected, inputs_path)
+    if previous_documents is not None:
+        changes = _source_changes(previous_documents, documents)
+        if changes:
+            changed_refs = ", ".join(change["document_ref"] for change in changes)
+            raise ContractError("STALE_SOURCE", "$.inputs.documents", f"Upstream sources changed: {changed_refs}; remap the affected delivery from current analysis")
     resolved = {}
     for source_id, source in spec["source_map"].items():
         ref = source["document_ref"]
         path = f"$.inputs.documents.{ref}"
-        if ref not in manifest["documents"]:
-            raise ContractError("MISSING_INPUT", path, "Referenced document is not injected")
-        item = manifest["documents"][ref]
-        if item["version"] != source["version"]:
-            raise ContractError("INVALID_SPEC", path + ".version", "Injected version differs from the source reference")
-        if ref not in documents:
-            file = Path(item["path"])
-            if not file.is_absolute():
-                file = Path(inputs_path).resolve().parent / file
-            try:
-                raw = file.read_bytes()
-                text = raw.decode("utf-8-sig")
-            except (OSError, UnicodeError) as exc:
-                raise ContractError("INPUT_ACCESS_ERROR", path + ".path", str(exc)) from exc
-            digest = hashlib.sha256(raw).hexdigest()
-            if digest != item["sha256"]:
-                raise ContractError("INVALID_SPEC", path + ".sha256", "Actual input hash differs from the injected digest")
-            documents[ref] = {"path": str(file.resolve()), "version": item["version"], "sha256": digest, "text": text}
         document = documents[ref]
         field_path = f"$.source_map.{source_id}.locator"
         if source.get("format", "markdown-heading") == "json-pointer":

@@ -27,6 +27,7 @@ const mocks = {
       return { messages: g.transcript }
     }`,
   '@/api/formInterrupt': `
+    export async function listLiveInterruptIds(){ return globalThis.__gr.live ?? [] }
     export async function listPendingInterrupts(){
       const g = globalThis.__gr
       if (g.formsError) throw new Error('registry unavailable')
@@ -104,6 +105,19 @@ test('未解决的表单工具调用 → 从转录重建出可渲染的闸门', 
 test('已提交过的闸门（有配对 tool_result）不再重建', async () => {
   env({ transcript: [msg([call('t1', JSON.stringify({ pages: PAGES })), result('t1')])] })
   assert.equal(await mod.rebuildPendingGate('agent', 's1'), null)
+})
+
+test('计划审批恢复使用后端的完整活中断 ID，旧转录不能单独恢复', async () => {
+  const context = env({
+    transcript: [msg([call('plan-call', { summary: '先整理输入台账' }, 'plan_exit')])],
+    live: ['authoritative:plan-call'],
+  })
+  const pending = await mod.rebuildPendingGate('agent', 's1', undefined, true)
+  assert.equal(pending?.interruptId, 'authoritative:plan-call')
+  assert.equal(pending.spec.message, '先整理输入台账')
+  assert.equal(pending.spec.planApproval, true)
+  context.live = ['authoritative:another-call']
+  assert.equal(await mod.rebuildPendingGate('agent', 's1', undefined, true), null)
 })
 
 test('state=error 的死闸门也算已解决 —— 不许当待填反复弹卡', async () => {

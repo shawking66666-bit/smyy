@@ -121,6 +121,28 @@ class ExplanationGlobalTests(unittest.TestCase):
             with self.subTest(target=target), self.assertRaises(ContractError):
                 validate_spec(spec)
 
+    def test_full_question_filenames_are_unique_and_linked_from_the_overview(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            out = folder / 'animation'
+            overview = self.example()
+            question = load_json(ROOT / 'examples/allocation-question-parameter-full.json')
+            question_spec = folder / 'question.json'
+            for question_id, order in (('q01', '02'), ('q02', '03')):
+                question['context']['question_id'] = question_id
+                question_spec.write_text(json.dumps(question), encoding='utf-8')
+                result = generate(question_spec, ROOT / 'examples/allocation-question-family-inputs.json', out / question_id)
+                page = Path(result['html_files'][0])
+                self.assertEqual(page.name, f'{order}_小问完整讲解.html')
+                target = next(q for q in overview['context']['question_map'] if q['question_id'] == question_id)
+                target['entry_file'] = page.relative_to(out).as_posix()
+            overview_spec = folder / 'overview.json'
+            overview_spec.write_text(json.dumps(overview), encoding='utf-8')
+            result = generate(overview_spec, ROOT / 'examples/allocation-overview-inputs.json', out)
+            manifest = load_json(result['manifest'])
+            self.assertEqual(set(manifest['entry_files_sha256']), {'q01/02_小问完整讲解.html', 'q02/03_小问完整讲解.html'})
+            self.assertFalse([item for item in check_explanation(out) if item['status'] == 'FAIL'])
+
 
 if __name__ == '__main__':
     unittest.main()

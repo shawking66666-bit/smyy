@@ -54,7 +54,7 @@ import {
   agentWaiting,
   type AgentChannel,
 } from '@/stores/workbenchAgent'
-import { rebuildPendingGate } from '@/utils/analysis/gateRebuild'
+import { rebuildPendingGate, type PendingGate } from '@/utils/analysis/gateRebuild'
 import { isTransportErrorText } from '@/utils/analysis/transportError'
 import {
   flattenArtifacts,
@@ -106,7 +106,7 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/types/analysis'
-import { gateFromInterrupts, gatePayload, gateToolCallId, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
+import { gateFromInterrupts, gatePayload, gateToolCallId, planApprovalReceipt, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
 import type { ArtifactNode } from '@/types/sandbox'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
@@ -134,7 +134,7 @@ const MAX_WAIT_MS = 40 * 60 * 1000
  * 实测（2026-09-29 真机）：全局一次跑四问约 5 分钟就交回；但**只做一问**时
  * 子智能体会把这一问写到 700+ 行，全程 **21 分钟**。这不是慢，是深。
  * 所以这里不按全局的 8 分钟卡，免得把正常在跑的深挖当成失败回落到剧本。
- * 用户随时可以点「跳过等待」——等待气泡里也写明了大概要多久。
+ * 用户随时可以放弃等待（`skip()` 通道仍在；工作台入口已于 2026-11-09 移出）。
  */
 const QUESTION_WAIT_MS = 40 * 60 * 1000
 
@@ -158,7 +158,7 @@ const QUESTION_WAIT_MS = 40 * 60 * 1000
  * 上限取 40 分钟（与单问深挖同一量级，比全局那 8 分钟宽得多）：实测这类题的 S1
  * 从派发到写完全部四份产物要 **26 分钟以上** —— 14:11 派发的那次 14:37 才写完
  * `analysis_result.json`；用户当前这次 14:37 派发、15:02 仍在写。按 8 分钟卡必然误判。
- * 用户不想等，等待气泡里有「跳过等待，先用内置演示」；跳过之后后台**不会停**，
+ * 用户不想等可以走 `skip()`（工作台入口已移出）；跳过之后后台**不会停**，
  * 回头刷新页面时 `reuse()` 会把已经落盘的产物接回来，不用重跑模型。
  */
 const HARVEST_WAIT_MS = 40 * 60 * 1000
@@ -1144,6 +1144,7 @@ let lastArtSig = ''
 interface GateSlot {
   spec: GateSpec
   resolve: (values: GateValues | null) => void
+  receipt?: Promise<GateSubmitResult>
   /**
    * 这张闸门归哪条工作台通道（顶栏状态机用）。
    *
@@ -1263,7 +1264,7 @@ function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
         reason: '',
       }))
     }
-    return resumeAdopted(slot.adopt, values).then((r) => {
+    return resumeAdopted(slot.adopt, values, slot.spec).then((r) => {
       /* 失败要把槽位还回去：卡片没定格，用户能当场重试 —— 重试时 gateSubmit 得找得到它 */
       if (!r.ok) {
         if (!state.gate) {
@@ -1278,8 +1279,13 @@ function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
       return r
     })
   }
-  /* 本地 promise 那条老路（run 在 `await onGate`）：resolve 一下它就顺着跑，没有失败可言 */
   slot.resolve(values)
+  if (values && slot.receipt) {
+    return slot.receipt.then((result) => {
+      if (!result.ok) unmarkGateConsumed(gateThread, slot.spec.interruptId)
+      return result
+    })
+  }
   return Promise.resolve({ ok: true, reason: '' })
 }
 
@@ -1516,7 +1522,16 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
  *
  * 自愈路径失败一律静默：下一轮信号 / 补拉会再来，不该为此打扰用户。
  */
-async function rebuildGateFor(threadId: string, beforeSend = false): Promise<void> {
+function streamedPlanApproval(interrupts: AguiInterrupt[], runId: string): PendingGate | null {
+  const spec = gateFromInterrupts(interrupts)
+  if (!spec?.planApproval) return null
+  return {
+    spec, runId, interruptId: spec.interruptId,
+    toolCallId: gateToolCallId(spec.interruptId), toolName: spec.toolName, input: {},
+  }
+}
+
+async function rebuildGateFor(threadId: string, beforeSend = false, streamed?: PendingGate | null): Promise<void> {
   const scopeSignal = taskScopeSignal()
   const target = watched.get(threadId)
   if (!target || rebuildBusy) return
@@ -1531,7 +1546,7 @@ async function rebuildGateFor(threadId: string, beforeSend = false): Promise<voi
   if (state.gate && !state.gate.adopt) return
   rebuildBusy = true
   try {
-    const pending = await rebuildPendingGate(AGENT_ID, threadId)
+    let pending = streamed ?? await rebuildPendingGate(AGENT_ID, threadId, undefined, true)
     if (scopeSignal.aborted || watched.get(threadId) !== target) return
     if (!pending) {
       if (beforeSend) return
@@ -1560,8 +1575,10 @@ async function rebuildGateFor(threadId: string, beforeSend = false): Promise<voi
         return
       }
       staleRounds.delete(threadId)
-      await releaseInterrupts(AGENT_ID, threadId, '', probe.ids)
-      return
+      await releaseInterrupts(AGENT_ID, threadId, '', probe.ids, (event) => {
+        pending ??= streamedPlanApproval(extractInterrupts(event), typeof event.runId === 'string' ? event.runId : '')
+      })
+      if (!pending || scopeSignal.aborted || watched.get(threadId) !== target) return
     }
     staleRounds.delete(threadId)
     if (shownGates.get(threadId) === pending.toolCallId) return
@@ -1611,7 +1628,7 @@ const RECEIPT_TIMEOUT_MS = 20_000
  * run 可能连跑几分钟，卡片就被「提交中…」钉在那儿（实测 11:46:50 已受理、11:49 还在转）。
  * 现在只等第一个非错误事件（RUN_STARTED），其余交给 tail 在后台收尾。
  */
-async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSubmitResult> {
+async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec): Promise<GateSubmitResult> {
   stopConversationRecovery()
   const target = state
   if (!target) return { ok: false, reason: '分析模块还没准备好，稍后再试' }
@@ -1628,7 +1645,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
   /* 2026-10-20：这一轮**新开一条气泡**，不再复用 liveBegin()。
      liveBegin() 会把上一条气泡的实时区清空（beginOn 里 el.innerHTML=''），
      用户看到的就是「点完提交，刚跑完那轮内容被洗掉、只剩我自己说过的上一句话」。 */
-  const liveBox = liveBeginResume('闸门已提交 —— 智能体接着往下做，这条气泡会实时显示它的输出。', a.anchor)
+  const liveBox = liveBeginResume(spec.planApproval ? '正在提交计划审批' : '闸门已提交 —— 智能体接着往下做，这条气泡会实时显示它的输出。', a.anchor)
   const ctl = new AbortController()
   let pending: AguiInterrupt[] = []
 
@@ -1661,7 +1678,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
       threadId: a.threadId,
       runId,
       answerId: a.interruptId,
-      payload: gatePayload(values),
+      payload: gatePayload(values, spec),
       signal: ctl.signal,
       onAccepted: markAccepted,
       /* 409 不再直接甩给用户：等会话空闲（上一轮续跑收尾）后自动补发 */
@@ -1703,7 +1720,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
         target.failure = shown + hint
         agentFailed('analysis', target.failure)
         /* 被「未决中断」拒掉 ⇒ 顺手把这条会话上的挂起中断清干净，用户重发一次就能过 */
-        if (isUnresolvedInterruptsError(r.error)) {
+        if (!spec.planApproval && isUnresolvedInterruptsError(r.error)) {
           void releasePendingInterrupts(AGENT_ID, a.threadId, runId)
         }
         return
@@ -1713,6 +1730,11 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
       if (pending.length) {
         liveFinishResume(liveBox, '智能体又要你拍一件事 —— 到右栏「闸门」里填一下。')
         agentWaiting('analysis', '智能体又挂出一张确认，等待你在右栏处理')
+        const approval = streamedPlanApproval(pending, runId)
+        if (approval) {
+          void rebuildGateFor(a.threadId, false, approval).finally(leaveAdopted)
+          return
+        }
         void registerInterrupts(AGENT_ID, a.threadId, pending, runId)
           .catch(() => {})
           .then(() => {
@@ -1722,7 +1744,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues): Promise<GateSu
         return
       }
       /* 没挂新闸门，线程上就不该还有未决中断，补一次核对（见 dropStaleInterrupt） */
-      void dropStaleInterrupt(a.threadId, runId, a.interruptId)
+      if (!spec.planApproval) void dropStaleInterrupt(a.threadId, runId, a.interruptId)
       void followAdopted(a, startedAt, liveBox).finally(leaveAdopted)
     })
 
@@ -2520,7 +2542,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     /* 不提交就离开闸门时，必须把中断消费掉 —— 详见 @/api/interruptRelease 的说明：
        留在后端框架的内存里，这条会话之后**每一次** run 都会被平台拒掉。 */
     const releasePending = async (): Promise<void> => {
-      if (!pending.length) return
+      if (!pending.length || gateFromInterrupts(pending)?.planApproval) return
       const ids = pending.map((it) => (it.id || it.interruptId || '').trim()).filter(Boolean)
       pending = []
       await releaseInterrupts(AGENT_ID, threadId, runId, ids)
@@ -2539,9 +2561,10 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         await releasePending()
         break
       }
+      const receipt = planApprovalReceipt(spec)
       const values = await new Promise<GateValues | null>((resolve) => {
         agentWaiting('chat', '等待你确认：' + (spec.title || '人工确认'))
-        slotRef.current = { spec, resolve, owner: 'chat', threadId }
+        slotRef.current = { spec, resolve, receipt: receipt?.promise, owner: 'chat', threadId }
         state.gate = slotRef.current
         /* 先把「这张卡已经画在界面上」记下来：守望层据此不会把同一张再扫一遍。
            SSE 路径同样要登记 —— 早先只有重建路径会记，提交后守望层一重扫，同一张
@@ -2549,31 +2572,30 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         shownGates.set(threadId, gateToolCallId(spec.interruptId))
       })
       if (!values) {
-        streamError = '你取消了这次确认'
+        streamError = spec.planApproval ? '执行计划仍在等待审批' : '你取消了这次确认'
         await releasePending()
         break
       }
-      /* 提交前按「线程上的**全量**未决中断」拼 resume：要答的这条 resolved、其余 cancelled。
-         框架要求集合精确相等，只答一条必被整体拒；查不到全量时还会从后端报错里的
-         `missing=[…]` 补一次再发 —— 详见 submitResumeCoveringAll。 */
-      const answerId = (pending[0]?.id || pending[0]?.interruptId || '').trim()
-      /* 这一次 resume 会把线程上这几条一起消费（answer resolved、其余 cancelled）——
-         受理后按 toolCallId 逐条清登记表，别让已答的闸门在 `/form-interrupts` 里滞留 */
-      const answeredTools = pending
+      const answerId = spec.interruptId
+      const submitted = pending
+      const answeredTools = spec.planApproval ? [] : pending
         .map((it) => (it.toolCallId || gateToolCallId(it.id || it.interruptId || '')).trim())
         .filter(Boolean)
       interrupted = false
       pending = []
       finished = false
+      let accepted = false
       const attempt = await submitResumeCoveringAll({
         agentId: AGENT_ID,
         threadId,
         runId,
         answerId,
-        payload: gatePayload(values),
+        payload: gatePayload(values, spec),
         signal: ctl.signal,
         onEvent: handle,
         onAccepted: () => {
+          accepted = true
+          receipt?.settle({ ok: true, reason: '' })
           for (const tc of answeredTools) void removePendingInterrupt(AGENT_ID, threadId, tc).catch(() => {})
         },
         /* 撞 409（上一轮续跑还在跑）时排队等空闲再补发，别把失败甩给用户 */
@@ -2589,6 +2611,15 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
       askWaitNote = ''
       degradedProbe = attempt.degraded
       if (attempt.error) {
+        if (receipt && !accepted) {
+          receipt.settle({ ok: false, reason: attempt.error })
+          if (!ctl.signal.aborted) {
+            pending = submitted
+            interrupted = finished = true
+            gates -= 1
+            continue
+          }
+        }
         streamError = attempt.error
         break
       }
@@ -2740,7 +2771,7 @@ export function failureText(): string {
 export function progressText(): string {
   const bits: string[] = [elapsedLine(state.startedAt)]
   if (state.harvesting) {
-    bits.push('模型已交回，正在跟随后台推进（实测这类题要 20–40 分钟；可先「跳过等待」，稍后刷新会自动接回已落盘的产物）')
+    bits.push('模型已交回，正在跟随后台推进（实测这类题要 20–40 分钟；稍后刷新会自动接回已落盘的产物）')
   }
   /* 平台台账是智能体自己那句「阶段=… 状态=…」的镜像 —— 比站点猜的要准 */
   if (ledger.phase) bits.push(`阶段 ${ledger.phase}${ledger.nextAction ? `（${NEXT_ACTION_CN[ledger.nextAction] ?? ledger.nextAction}）` : ''}`)
@@ -3035,11 +3066,11 @@ export function start(c: CaseRef): Promise<void> {
           agentStreamEvent('analysis', ev)
         },
         /* 智能体发闸门时把表单交给对话区渲染，等用户填完再按同一 runId 续跑 */
-        onGate: (spec) => new Promise((resolve) => {
+        onGate: (spec, receipt) => new Promise((resolve) => {
           if (taskHandle && !isTaskHandleCurrent(taskHandle)) { resolve(null); return }
           if (taskHandle) setTaskExecution(taskHandle, 'waiting', prep.threadId)
           agentWaiting('analysis', '等待你确认：' + (spec.title || '人工确认'))
-          state.gate = { spec, resolve, owner: 'analysis', threadId: prep.threadId }
+          state.gate = { spec, resolve, receipt, owner: 'analysis', threadId: prep.threadId }
           /* 这张卡已经画在界面上 —— 让守望层知道，别在提交后又把同一张扫回来 */
           shownGates.set(prep.threadId, gateToolCallId(spec.interruptId))
         }),

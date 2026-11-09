@@ -12,9 +12,10 @@ def main(argv=None):
     parser.add_argument("--spec", required=True)
     parser.add_argument("--inputs", required=True)
     parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--previous", help="Previous delivery directory for a presentation-only revision")
     args = parser.parse_args(argv)
     try:
-        payload = generate(args.spec, args.inputs, args.out_dir)
+        payload = generate(args.spec, args.inputs, args.out_dir, args.previous)
     except ContractError as exc:
         payload = {"status": "error", "errors": [exc.error]}
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:

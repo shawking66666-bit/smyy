@@ -29,7 +29,7 @@ import {
 import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
-import { gateFromInterrupts, gatePayload, gateToolCallId, type GateSpec, type GateValues } from '@/utils/analysis/gate'
+import { gateFromInterrupts, gatePayload, gateToolCallId, planApprovalReceipt, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
 import type { AguiEvent } from '@/types/agui'
 import type { ArtifactNode } from '@/types/sandbox'
@@ -321,7 +321,7 @@ export interface RunAnalysisOptions {
    *
    * 注意：等用户思考的这段时间**不计入超时** —— 否则他多想几分钟就被判「等待超时」。
    */
-  onGate?: (gate: GateSpec) => Promise<GateValues | null>
+  onGate?: (gate: GateSpec, receipt?: Promise<GateSubmitResult>) => Promise<GateValues | null>
   /**
    * 闸门提交撞「会话正忙（409）」时，等会话空闲后允许补发。
    *
@@ -546,7 +546,7 @@ async function attemptAnalysis(
    * 详见 `@/api/interruptRelease`。
    */
   const releaseNow = async (): Promise<boolean> => {
-    if (!pending.length) return false
+    if (!pending.length || gateFromInterrupts(pending)?.planApproval) return false
     const ids = pending.map((it) => (it.id || it.interruptId || '').trim()).filter(Boolean)
     pending = []
     return releaseInterrupts(AGENT_ID, opts.threadId, opts.runId, ids)
@@ -609,14 +609,11 @@ async function attemptAnalysis(
         break
       }
       gateCount += 1
-      /* 仍然登记一份到沙箱的待确认存储：刷新页面 / 从沙箱页面回来时能查回（沿用既有行为）。
-         登记失败不影响本次提交（这一步只是副本） */
-      try {
-        await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId)
-      } catch {
-        /* 忽略：真正的提交走下面的 resume */
-      }
       const gate = gateFromInterrupts(pending)
+      if (!gate?.planApproval) {
+        // 普通表单继续登记，供沙箱和刷新后的工作台恢复。
+        await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId).catch(() => {})
+      }
       if (!gate) {
         /* 认不出来的中断同样要消费掉：留在后端，这条会话之后连普通提问都会被拒 */
         streamError = '智能体要人工确认，但没给出可填写的表单'
@@ -624,38 +621,37 @@ async function attemptAnalysis(
         break
       }
       window.clearTimeout(timer)
-      const values = opts.onGate ? await opts.onGate(gate) : null
+      const receipt = planApprovalReceipt(gate)
+      const values = opts.onGate ? await opts.onGate(gate, receipt?.promise) : null
       if (!values) {
         await releaseNow()
         return {
           ...empty,
           replyText: text,
-          failureNote: '你取消了这次确认（这条确认已从会话上撤掉，可以直接重发）',
+          failureNote: gate.planApproval ? '执行计划仍在等待审批' : '你取消了这次确认（这条确认已从会话上撤掉，可以直接重发）',
         }
       }
       arm()
-      /* 提交前按「线程上的**全量**未决中断」拼 resume：要答的这条 resolved、其余 cancelled。
-         框架要求 resume 集合与未决集合精确相等，只答一条必被整体拒掉；查不到全量时
-         还会从后端报错里的 `missing=[…]` 补一次再发 —— 详见 submitResumeCoveringAll。 */
-      const answerId = (pending[0]?.id || pending[0]?.interruptId || '').trim()
-      /* 这次 resume 会把线程上这几条一并消费（answer resolved、其余 cancelled）——
-         受理后按 toolCallId 清掉登记表，已答的闸门就不会在 `/form-interrupts`
-         里滞留到 run 收尾（滞留期间前端会把它重建成「待答」再画一遍）。 */
-      const answeredTools = pending
+      const answerId = gate.interruptId
+      const submitted = pending
+      const answeredTools = gate.planApproval ? [] : pending
         .map((it) => (it.toolCallId || gateToolCallId(it.id || it.interruptId || '')).trim())
         .filter(Boolean)
       interrupted = false
       pending = []
       finished = false
+      let accepted = false
       const attempt = await submitResumeCoveringAll({
         agentId: AGENT_ID,
         threadId: opts.threadId,
         runId: opts.runId,
         answerId,
-        payload: gatePayload(values),
+        payload: gatePayload(values, gate),
         signal: ctl.signal,
         onEvent: handleEvent,
         onAccepted: () => {
+          accepted = true
+          receipt?.settle({ ok: true, reason: '' })
           for (const tc of answeredTools) {
             void removePendingInterrupt(AGENT_ID, opts.threadId, tc).catch(() => {})
           }
@@ -663,6 +659,15 @@ async function attemptAnalysis(
         waitForIdle: opts.waitIdle ? (deadline) => opts.waitIdle!(opts.threadId, deadline) : undefined,
       })
       if (attempt.error) {
+        if (receipt && !accepted) {
+          receipt.settle({ ok: false, reason: attempt.error })
+          if (!ctl.signal.aborted) {
+            pending = submitted
+            interrupted = finished = true
+            gateCount -= 1
+            continue
+          }
+        }
         streamError = attempt.error
         break
       }
