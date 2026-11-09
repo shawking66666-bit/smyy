@@ -1436,7 +1436,7 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
                 missing_process.append(part_name)
             if _has_story_stage(part):
                 story_parts += 1
-            if not _has_result_surface(part):
+            if not deck.get("analysis_only") and not _has_result_surface(part):
                 missing_result.append(part_name)
 
     # 三个以上问题档首幕的块类型顺序完全相同 → 重复布局。
@@ -1455,7 +1455,7 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
 
     if average_only:
         add_warning("以下问题档的图表全部使用平均序列，缺少具体日期/时段：" + "、".join(average_only))
-    if repeated:
+    if repeated and not deck.get("analysis_only"):
         add_warning("以下问题档首幕布局完全重复，需换主视觉或改变讲述结构：" + "；".join(repeated))
     if missing_process:
         add_warning("以下问题档缺少连续过程演示（flow 或 explain-story）：" + "、".join(missing_process))
@@ -1475,7 +1475,7 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
         add_warning("可能混淆功率与电量口径：" + "；".join(unit_mix[:6]))
     if text_heavy:
         add_warning("文字偏多、图形与交互不突出：" + "；".join(text_heavy[:6]))
-    if low_motion_scenes:
+    if low_motion_scenes and not deck.get("analysis_only"):
         add_warning("以下问题场景动画元素偏少（低于 8 个，容易像静态 PPT）：" + "；".join(low_motion_scenes[:6]))
     if card_heavy_scenes:
         add_warning("以下问题场景卡片过多且没有图表/flow/过程舞台：" + "；".join(card_heavy_scenes[:6]))

@@ -40,6 +40,8 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 
 ## 二、渲染
 
+默认 S2 使用分析模式。沿用下方命令并加 `--analysis-only --analysis-brief "<整题 analysis_result.json>" --analysis-brief "<问题一 analysis_result.json>"`，其余问题继续传 `--analysis-brief`。全局三幕、小问两至三幕，每幕至少两块。渲染前对照题目解析智能体的分镜版本、选模、标题和来源。每问必须有能显示真实状态切换的机制舞台。附件曲线按机制需要选用。未启用分析模式的调用继续沿用旧结构阈值。
+
 ```
 <RUN> render_animation.py --scene-map "artifacts/<case_id>/analysis/scene_map.json" --problem "<题目目录或题目 PDF 的绝对路径>" --facts "<probe_inputs.py 的 --out-dir 下的 facts.json 绝对路径>" --out-dir "artifacts/<case_id>/animation"
 ```

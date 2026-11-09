@@ -341,6 +341,9 @@ def _clean_block(b, idx: int) -> Optional[dict]:
     if not isinstance(b, dict):
         return None
     btype = str(b.get("type") or "html").strip().lower()
+    if btype == "story":
+        story = html_escape(json.dumps(b.get("story"), ensure_ascii=False), quote=True)
+        return {"type": "html", "html": f'<div class="explain-story" data-story="{story}"></div>'}
     if btype not in BLOCK_TYPES:
         btype = "html"
     out: Dict[str, Any] = {"type": btype}
@@ -575,12 +578,14 @@ def _clean_scene(sc, idx: int) -> Optional[dict]:
     return out
 
 
-def _has_main_visual(blocks: List[dict]) -> bool:
+def _has_main_visual(blocks: List[dict], analysis_only: bool = False) -> bool:
     for block in blocks:
         btype = str(block.get("type") or "")
         if btype in {"svgclick", "chart", "flow", "matrix"}:
             return True
         html = str(block.get("html") or "")
+        if analysis_only and 'class="explain-story" data-story=' in html:
+            return True
         if "<svg" in html.lower() or 'class="canvasbox"' in html or "class='canvasbox'" in html:
             return True
         if btype == "pills":
@@ -601,7 +606,7 @@ def _has_takeaway(scene: dict) -> bool:
     return False
 
 
-def _validate_reference_structure(parts: List[dict], strict_layout: bool = True) -> None:
+def _validate_reference_structure(parts: List[dict], strict_layout: bool = True, analysis_only: bool = False) -> None:
     """Final render gate: enforce reference-level density and interactions."""
     errors: List[str] = []
     if not parts:
@@ -614,6 +619,7 @@ def _validate_reference_structure(parts: List[dict], strict_layout: bool = True)
         errors.append("A global part and at least one question part are required")
 
     from deck_enricher import _has_process_stage, _layout_signature, chart_binding_errors
+    from analysis_motion import mechanism_errors
 
     errors.extend(chart_binding_errors({"parts": parts}))
     layout_bodies: Dict[str, List[str]] = {}
@@ -655,32 +661,32 @@ def _validate_reference_structure(parts: List[dict], strict_layout: bool = True)
                 errors.append(f"{label}: missing heading")
             if not str(scene.get("lead") or "").strip():
                 errors.append(f"{label}: missing lead")
-            min_blocks = 4 if strict_layout else 3
+            min_blocks = 2 if analysis_only else 4 if strict_layout else 3
             if len(blocks) < min_blocks:
                 errors.append(f"{label}: fewer than {min_blocks} content blocks")
             if not types.intersection(INTERACTIVE_BLOCK_TYPES) and not any('data-story=' in str(b.get('html') or '') for b in blocks):
                 errors.append(f"{label}: no interactive visualization")
             if strict_layout:
-                if not _has_main_visual(blocks):
+                if not _has_main_visual(blocks, analysis_only=analysis_only):
                     errors.append(f"{label}: no main visual (svgclick/chart/flow/matrix or inline SVG)")
                 if not _has_takeaway(scene):
                     errors.append(f"{label}: missing takeaway.syllabus/conclusion")
                 if not str(scene.get("source_anchor") or "").strip():
                     errors.append(f"{label}: missing source_anchor (题面页 / facts 键 / 已审核分析章节)")
-            if len(json.dumps(scene, ensure_ascii=False)) < 900:
+            if not analysis_only and len(json.dumps(scene, ensure_ascii=False)) < 900:
                 errors.append(f"{label}: content payload is too sparse")
 
-            if pi == 0 and si == 0 and "svgclick" not in types:
+            if not analysis_only and pi == 0 and si == 0 and "svgclick" not in types:
                 errors.append(f"{label}: missing clickable SVG")
-            if pi == 0 and si == 1 and not {"matrix", "pills"}.issubset(types):
+            if not analysis_only and pi == 0 and si == 1 and not {"matrix", "pills"}.issubset(types):
                 errors.append(f"{label}: attachment matrix and pills are required")
-            if pi == 0 and si == 2 and not {"chart", "slider"}.issubset(types):
+            if not analysis_only and pi == 0 and si == 2 and not {"chart", "slider"}.issubset(types):
                 errors.append(f"{label}: chart and slider are required")
 
             chart_ids = {str(b.get("id") or "") for b in blocks if b.get("type") == "chart"}
             sliders = {str(b.get("id") or ""): b for b in blocks if b.get("type") == "slider"}
             view_pills = [b for b in blocks if b.get("type") == "pills" and str(b.get("chartId") or "")]
-            needs_chart_loop = pi == 0 and si == 2
+            needs_chart_loop = not analysis_only and pi == 0 and si == 2
             linked_pairs = 0
             for chart_block in (b for b in blocks if b.get("type") == "chart"):
                 spec = chart_block.get("spec") or {}
@@ -741,7 +747,9 @@ def _validate_reference_structure(parts: List[dict], strict_layout: bool = True)
             if any(term in visible_text for term in _FORBIDDEN_INTRO_PHRASES):
                 errors.append(f"{label}: contains a forbidden cover/overview phrase")
 
-        if pi > 0 and strict_layout:
+        if analysis_only:
+            errors.extend(f"{name}: {error}" for error in mechanism_errors(part, required=pi > 0))
+        elif pi > 0 and strict_layout:
             if not _has_process_stage(part):
                 errors.append(f"{name}: missing process visualization (flow or explain-story)")
             first_scene = scenes[0] if scenes else {}
@@ -975,8 +983,8 @@ def render_tutorial_html(data: Dict[str, Any]) -> str:
     steps_json_for_script = (
         steps_json
         .replace("</", "<\\/")
-        .replace(" ", "\\u2028")
-        .replace(" ", "\\u2029")
+        .replace("", "\\u2028")
+        .replace("", "\\u2029")
     )
 
     html = template_html
@@ -1021,7 +1029,7 @@ def render_deck(deck: Dict[str, Any], strict_layout: bool = True, validate_struc
             parts.append({"name": str(p.get("name") or "解析"), "scenes": p["scenes"]})
 
     if validate_structure:
-        _validate_reference_structure(parts, strict_layout=strict_layout)
+        _validate_reference_structure(parts, strict_layout=strict_layout, analysis_only=deck.get("analysis_only", False))
 
     names = [p["name"] for p in parts]
     files = [f"{i + 1:02d}_{_safe_filename(n)}.html" for i, n in enumerate(names)]
@@ -1032,7 +1040,8 @@ def render_deck(deck: Dict[str, Any], strict_layout: bool = True, validate_struc
         per = {
             "title": title,
             "summary": summary,
-            "deck": {"name": part["name"], "idx": idx, "names": names, "files": files, "labels": labels},
+            "deck": {"name": part["name"], "idx": idx, "names": names, "files": files, "labels": labels,
+                     **({"analysis_only": True} if deck.get("analysis_only") else {})},
             "scenes": part["scenes"],
         }
         out.append({"file": files[idx], "html": render_tutorial_html(per)})

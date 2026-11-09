@@ -5,6 +5,8 @@ description: 将已审核分析和附件事实映射为逐问差异化 scene_map
 
 # mm-2-分析到场景映射
 
+默认 S2 执行 [内部提纲与分析模式契约](references/差异化讲解与过程舞台.md)。题目解析智能体确定分镜，S2 核对当前版本、选模与来源，将分镜映射到组件。使用 `--analysis-only` 时按全局 3 幕、小问 2–3 幕、每幕至少 2 块执行。每问须有实际改变状态的 `story`。下文旧版的块数、具体日期图、结果面板和动效数量要求仅适用于旧调用。
+
 ## explanation-v1 开发分流
 
 父任务显式指定explanation-v1时先读实现Skill的`templates/explanation-v1/README.md`，通过list/get精确版本选型，按global/question schema填配置；action/state_bindings/feedback_rule_id仅使用注册能力。三个全局与六类小问为local-prototype，支持单幕；full为全局三幕或小问2–3个不同模板且证据收尾，配方见recipes/question。过程和时间线只由显式seek推进数据索引，纯讲解拍不推进时间；未提供结果保持pending。生成用render_explanation.py并显式提供实际来源清单，非教学小问selection_ref必须指向当前JSON选模，不改模型套模板。下文固定幕数/四块/scene_map规则只适用于旧协议。全部为本地原型，真实智能体交接未通过，不把单幕或本地full冒充完整S2闭环。
