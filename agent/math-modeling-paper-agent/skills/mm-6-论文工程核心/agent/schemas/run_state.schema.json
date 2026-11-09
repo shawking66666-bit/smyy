@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "run_state.schema.json",
+  "title": "RunState",
+  "description": "可恢复的运行状态。步骤顺序、闸门裁决与修复轮次均以此为准。",
+  "type": "object",
+  "required": ["schema_version", "run_id", "problem_id", "mode", "status", "current_step", "steps", "gates", "inputs", "history"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "run_id": {"type": "string", "minLength": 1},
+    "problem_id": {"type": "string", "minLength": 1},
+    "title": {"type": "string"},
+    "run_dir": {"type": "string"},
+    "mode": {"type": "string", "enum": ["host", "api", "mock"]},
+    "status": {"type": "string", "enum": ["created", "active", "awaiting_gate", "blocked", "completed", "failed"]},
+    "current_step": {"type": ["string", "null"]},
+    "inputs": {
+      "type": "object",
+      "required": ["problem_pdf", "attachments"],
+      "properties": {
+        "problem_pdf": {"type": ["string", "null"]},
+        "attachments": {"type": "array", "items": {"type": "string"}},
+        "extras": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "steps": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status", "attempts"],
+        "properties": {
+          "status": {"type": "string", "enum": ["pending", "in_progress", "awaiting_gate", "done", "failed", "skipped"]},
+          "attempts": {"type": "integer", "minimum": 0},
+          "started_at": {"type": ["string", "null"]},
+          "finished_at": {"type": ["string", "null"]},
+          "notes": {"type": "string"},
+          "last_errors": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {"type": "string", "enum": ["closed", "open", "approved", "rejected"]},
+          "opened_at": {"type": ["string", "null"]},
+          "decided_at": {"type": ["string", "null"]},
+          "note": {"type": "string"},
+          "decided_by": {"type": "string"},
+          "waivers": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "repair": {
+      "type": "object",
+      "properties": {
+        "round": {"type": "integer", "minimum": 0},
+        "max_rounds": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
+    },
+    "config": {"type": "object"},
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at", "event"],
+        "properties": {
+          "at": {"type": "string"},
+          "event": {"type": "string"},
+          "step": {"type": ["string", "null"]},
+          "detail": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "created_at": {"type": "string"},
+    "updated_at": {"type": "string"}
+  },
+  "additionalProperties": true
+}

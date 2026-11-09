@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false, "required": ["compute_id", "variable", "coefficients", "output"],
+  "properties": {
+    "compute_id": {"enum": ["linear-v1", "quadratic-v1"]},
+    "variable": {"$ref": "common.schema.json#/$defs/variable"},
+    "coefficients": {"type": "object", "additionalProperties": false, "required": ["a", "b"], "properties": {"a": {"type": "number"}, "b": {"type": "number"}, "c": {"type": "number"}}},
+    "output": {"type": "object", "additionalProperties": false, "required": ["label", "unit", "precision", "source_refs"], "properties": {
+      "label": {"$ref": "common.schema.json#/$defs/text"}, "unit": {"$ref": "common.schema.json#/$defs/text"},
+      "precision": {"type": "integer", "minimum": 0, "maximum": 6}, "source_refs": {"$ref": "common.schema.json#/$defs/texts"}
+    }}
+  },
+  "allOf": [
+    {"if": {"properties": {"compute_id": {"const": "quadratic-v1"}}}, "then": {"properties": {"coefficients": {"required": ["c"]}}}},
+    {"if": {"properties": {"compute_id": {"const": "linear-v1"}}}, "then": {"properties": {"coefficients": {"properties": {"c": {"const": 0}}}}}}
+  ]
+}

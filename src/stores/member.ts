@@ -23,6 +23,8 @@ export const useMemberStore = defineStore('member', () => {
   const inviteCode = computed(() => overview.value?.inviteCode ?? '')
   const ownedPapers = computed(() => new Set(overview.value?.ownedPapers ?? []))
   const chargedWorks = computed(() => new Set(overview.value?.chargedWorks ?? []))
+  /** 积分计费总开关：false=学校版免积分（查看/新增赛题均不扣费）。来自后端 pointsGating。 */
+  const pointsGating = computed(() => overview.value?.pointsGating ?? true)
 
   let loadPromise: Promise<void> | null = null
 
@@ -93,6 +95,8 @@ export const useMemberStore = defineStore('member', () => {
   async function ensurePaperUnlocked(paperId: string): Promise<boolean> {
     if (ownedPapers.value.has(paperId)) return true
     await ensureLoaded()
+    // 学校版：积分门禁关闭，查看真题直接放行，不调计费接口
+    if (!pointsGating.value) return true
     if (ownedPapers.value.has(paperId)) return true
     try {
       const result = await memberApi.unlockPaper(paperId)
@@ -116,6 +120,8 @@ export const useMemberStore = defineStore('member', () => {
   async function ensureWorkCharged(workKey: string): Promise<boolean> {
     if (chargedWorks.value.has(workKey)) return true
     await ensureLoaded()
+    // 学校版：积分门禁关闭，新题演易直接放行，不调计费接口
+    if (!pointsGating.value) return true
     if (chargedWorks.value.has(workKey)) return true
     try {
       const result = await memberApi.chargeWork(workKey)
@@ -141,6 +147,7 @@ export const useMemberStore = defineStore('member', () => {
     inviteCode,
     ownedPapers,
     chargedWorks,
+    pointsGating,
     lastShortfall,
     refresh,
     ensureLoaded,

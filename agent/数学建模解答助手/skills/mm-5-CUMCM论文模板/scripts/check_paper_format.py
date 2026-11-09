@@ -12,7 +12,7 @@
     C3 图有编号、图题、文件存在，并在图前被正文引用；编号连续
     C4 表有编号、表题、管道表非空，并在表前被正文引用；编号连续
     C5 公式有编号且编号唯一
-    C6 参考文献条目 ≥3，编号连续，无占位文本；references_mode=user_fill 时保留待补框架记 WARN
+    C6 参考文献编号连续；user_provided 至少一条，旧版未指定口径时沿用三条
     C7 无 case_id/TODO/【待填】/占位/会话路径等过程元信息
     C8 每个章至少 2 个有效段落（不含标题/图表题注）
     C9 DOCX 存在且非空（若提供 --docx）
@@ -246,7 +246,7 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     ref_lines: List[str] = []
     in_refs = False
     for line in lines:
-        if re.match(r"^#\s+参考文献", line.strip()):
+        if re.fullmatch(r"#\s+(?:(?:[一二三四五六七八九十百]+、|[0-9]+[.、])\s*)?参考文献", line.strip()):
             in_refs = True
             continue
         if in_refs and re.match(r"^#\s+", line.strip()):
@@ -272,13 +272,14 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     if ref_mode == "user_fill" and not has_pending:
         results.append(_item("C6-参考文献", "WARN",
                              "references_mode=user_fill 但缺少【待用户补充参考文献】标记", severity="P1"))
-    if len(ref_lines) < 3:
+    minimum_refs = 1 if ref_mode == "user_provided" else 3
+    if len(ref_lines) < minimum_refs:
         if ref_mode == "user_fill" or has_pending:
             hint = "已给检索关键词" if ref_keywords else "未给检索关键词"
             results.append(_item("C6-参考文献", "WARN",
                                  f"references_mode=user_fill，参考文献待用户补充（{hint}）；不阻断交付", severity="P1"))
         else:
-            results.append(_item("C6-参考文献", "FAIL", f"参考文献条目 {len(ref_lines)} < 3"))
+            results.append(_item("C6-参考文献", "FAIL", f"参考文献条目 {len(ref_lines)} < {minimum_refs}"))
     else:
         nums = [int(REF_RE.match(x).group(1)) for x in ref_lines]
         if nums != list(range(1, len(nums) + 1)):

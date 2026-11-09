@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "status": "prepared-not-merged",
+  "directories": {
+    "解析": {"platform": ["analysis", "truth"], "register": true},
+    "代码": {"platform": ["code/src"], "register": true},
+    "数据": {"platform": ["data", "user_return/results"], "register": true},
+    "图表": {"platform": ["figures"], "register": true},
+    "论文": {"platform": ["paper"], "register": true},
+    "校验报告": {"platform": ["qa", "code/selftest"], "register": true},
+    ".state": {"platform": [".state"], "register": false}
+  },
+  "files": {
+    "论文/paper.md": "paper/paper_v1.0.md",
+    "论文/paper.html": "paper/paper_v1.0.html",
+    "论文/paper.pdf": "paper/paper_v1.0.pdf",
+    "论文/paper_print.pdf": "paper/paper_v1.0_print.pdf",
+    "论文/paper.docx": "paper/paper_v1.0.docx",
+    "论文/paper_manifest.json": "paper/supporting_files.json",
+    "论文/paper_trace.yaml": "paper/supporting_files.json#claim_refs",
+    "校验报告/validation.json": "qa/qa_numbers.json",
+    "校验报告/paper_depth.json": "qa/qa_paper_depth.json",
+    "校验报告/audit.json": "qa/qa_audit.json"
+  },
+  "private": [".state", "config.json"],
+  "notes": [
+    "数据目录在团队本地模式由实跑生成；平台静态模式只能接收用户回传结果。",
+    "PDF 分电子版与打印版，均需要浏览器与 PDF 库；宿主不具备时一并省略并在 missing_artifacts 说明。",
+    ".state 与 config.json 含运行痕迹，不登记为交付件。"
+  ]
+}

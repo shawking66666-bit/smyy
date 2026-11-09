@@ -82,6 +82,14 @@ export interface GateSpec {
   message: string
   submitLabel: string
   fields: GateField[]
+  planApproval?: true
+}
+
+export function planApprovalReceipt(spec: GateSpec) {
+  if (!spec.planApproval) return undefined
+  let settle!: (result: GateSubmitResult) => void
+  const promise = new Promise<GateSubmitResult>((resolve) => { settle = resolve })
+  return { promise, settle }
 }
 
 /**
@@ -219,13 +227,30 @@ function gateDefaults(): GateField[] {
  * 否则那条 run 会永远挂着，对话区一直转圈。
  */
 export function gateFromInterrupts(list: AguiInterrupt[]): GateSpec | null {
-  const first = Array.isArray(list) ? list.find((x) => x && typeof x === 'object') : null
+  const first = Array.isArray(list)
+    ? list.find((x) => x?.metadata?.toolName === 'plan_exit' && x.metadata['agentscope.interruptKind'] === 'permission_confirm')
+      ?? list.find((x) => x && typeof x === 'object')
+    : null
   if (!first) return null
   const interruptId = (first.id || first.interruptId || '').trim()
   if (!interruptId) return null
 
   const toolName = typeof first.metadata?.toolName === 'string' ? first.metadata.toolName : ''
   const input = asObject(first.metadata?.toolInput ?? first.metadata?.toolContent) ?? {}
+
+  if (toolName === 'plan_exit' && first.metadata?.['agentscope.interruptKind'] === 'permission_confirm') {
+    return {
+      interruptId,
+      toolName,
+      title: '执行计划需要你的确认',
+      message: typeof input.summary === 'string' && input.summary.trim()
+        ? input.summary
+        : '智能体请求结束规划并开始执行',
+      submitLabel: '批准并执行',
+      fields: [],
+      planApproval: true,
+    }
+  }
 
   const fields: GateField[] = []
   const pages = input.pages
@@ -262,7 +287,8 @@ export function gateFromInterrupts(list: AguiInterrupt[]): GateSpec | null {
   return { interruptId, toolName, title, message, submitLabel, fields }
 }
 
-/** 提交载荷：平台按 `{ output: JSON 字符串 }` 回传成工具结果 */
-export function gatePayload(values: GateValues): { output: string } {
-  return { output: JSON.stringify(values ?? {}) }
+export function gatePayload(values: GateValues, spec?: GateSpec): { output: string } | { approved: boolean } {
+  return spec?.planApproval
+    ? { approved: values.approved === true }
+    : { output: JSON.stringify(values ?? {}) }
 }

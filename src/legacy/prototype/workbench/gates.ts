@@ -90,6 +90,17 @@ export function gateFieldHTML(f,gateId){
 
 /** 整张卡片的 HTML */
 export function gateCardHTML(g){
+  if(g.planApproval){
+    return '<div class="gate-card" data-plan-approval data-gate="'+esc(g.interruptId)+'">'+
+      '<div class="gate-t"><i aria-hidden="true"></i>'+esc(g.title)+'</div>'+
+      '<p class="gate-m">'+esc(g.message)+'</p>'+
+      '<div class="gate-acts">'+
+        '<button type="button" class="abtn gh" data-act="reject">拒绝</button>'+
+        '<button type="button" class="abtn pri" data-act="approve">'+esc(g.submitLabel)+'</button>'+
+      '</div>'+
+      '<p class="gate-note" aria-live="polite">智能体正在等你确认</p>'+
+    '</div>';
+  }
   var fields='';
   for(var i=0;i<g.fields.length;i++) fields+=gateFieldHTML(g.fields[i],g.interruptId);
   return '<div class="gate-card" data-gate="'+esc(g.interruptId)+'">'+
@@ -202,6 +213,14 @@ export function gateSticky(card){
  */
 export function dropGateCard(card){
   var wrap=(card&&card.closest)?card.closest('.rail-gate-card'):null;
+  if(card.hasAttribute('data-plan-approval') && card.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    card.setAttribute('data-gate-leaving','');
+    card.inert=true;
+    var el=wrap||card;
+    var remove=function(){ el.remove(); railGateBadge(); };
+    el.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-4px)'}],{duration:140,easing:'ease-in',fill:'forwards'}).finished.then(remove,remove);
+    return;
+  }
   (wrap||card).remove();
 }
 
@@ -367,6 +386,13 @@ export function bindGateCard(card,g,H){
     if(t.tagName!=='BUTTON') return;
     var act=t.getAttribute('data-act');
     if(!act) return;
+    if(g.planApproval && (act==='approve'||act==='reject')){
+      if(card.getAttribute('data-busy')==='1' || card.getAttribute('data-locked')==='1') return;
+      var approved=act==='approve';
+      gateBusy(card,'正在提交审批');
+      gateSettle(card,H.gateSubmit({approved:approved}),approved?'已批准，智能体继续处理':'已拒绝，等待智能体回应');
+      return;
+    }
     if(act==='cancel'){
       gateBusy(card,'取消中…');
       gateSettle(card,H.gateCancel(),'已取消这次确认。可以重新发一次题，或在工作台里继续追问。');
@@ -408,7 +434,7 @@ export function syncGate(host,H){
   /* 全局 tick 用 host=null 调进来（右栏才是常驻宿主）。不在工作台视图时右栏为 null，
      早先直接 (rail||host).querySelector 会抛 TypeError，把整条重绘链打断。 */
   if(!rail&&!host) return;
-  var box=(rail||host).querySelector('.gate-card');
+  var box=(rail||host).querySelector('.gate-card:not([data-gate-leaving])');
   var g=H.gate?H.gate():null;
   /* 「是不是同一张卡」不能只看 data-gate：重建路径可能拿不到中断 id（空串），
      两张空 id 的卡会被判成同一张，新闸门就再也画不出来。id 为空一律算不同。

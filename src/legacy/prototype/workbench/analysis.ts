@@ -75,14 +75,16 @@ export function analysisAttachNote(ref){
  * ⚠️ **进度行里不带秒数**（2026-10-13 改）：analysisHeadHTML 现在只出**模具**，
  * .an-meter 是空的，秒数由 paintText 走 textContent 补。原因：头部每 700ms
  * 重写一次，而秒数每秒都在变 —— 秒数留在字符串里，等值守卫就永远不成立，
- * 头部连同里面的「跳过等待」按钮每秒被重建一次（按钮的监听器随即失效）。
+ * 头部连同里面的按钮每秒被重建一次（按钮的监听器随即失效）。
+ *
+ * 2026-11-09：「跳过等待」按钮已从工作台移出（用户要求）。读题气泡只留进度，
+ * 不再提供中途跳出入口；`skip()` 通道本身保留在 store / hooks 里，随时可接回。
  */
 export function analysisHeadHTML(ref){
   return '<h4>正在读题并生成分析</h4>'+
     '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。</p>'+
     analysisAttachNote(ref)+
-    '<p class="an-meter"></p>'+
-    '<div class="run-acts"><button class="abtn gh an-skip">跳过等待</button></div>';
+    '<p class="an-meter"></p>';
 }
 
 /** 头部进度行这一刻的文字（秒数在这里、不在模具里） */
@@ -315,18 +317,14 @@ export function analysisBoot(title,fromDetail,cb){
        会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
     artifactCardBoot(ref.caseId);
   }
-  /* 事件委托，**不绑在按钮节点上**（2026-10-13）：头部现在有了等值守卫、不再
-     每秒重建，但状态一变还是可能重写 —— 绑节点上的监听器会随之一并消失。
-     挂在外层容器上就与重写无关了。 */
-  el.addEventListener('click',function(ev){
-    var t=ev.target;
-    if(t&&t.closest&&t.closest('.an-skip')) H.skip();
-  });
+  /* 「跳过等待」按钮已移出工作台（2026-11-09），`.an-skip` 的点击委托随之取消。
+     H.skip 仍由 bridge 注入，后续要恢复入口只需在头部模具里补回按钮。 */
 
   /* 刷新后产物可能已经在会话里 —— 先试读；读到就不烧模型调用 */
   H.reuse(ref).then(function(ok){
     if(done) return;
-    if(ok) finish(); else H.start(ref);
+    if(!ok) H.start(ref);
+    else if(!H.gate?.()) finish();
   }).catch(function(){ if(!done) H.start(ref); });
 
   timer=setInterval(function(){
@@ -342,7 +340,7 @@ export function analysisBoot(title,fromDetail,cb){
     attachStripSync('work');
     /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
     scrollBottomIfStick();
-    if(st==='done'||st==='failed'){
+    if((st==='done'&&!H.gate?.())||st==='failed'){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上。
            2026-10-28：模型流中断不再写「智能体没有返回」—— 这时后台往往还在
@@ -355,14 +353,6 @@ export function analysisBoot(title,fromDetail,cb){
             : '这一步的内容由智能体实时生成，本次没拿到。你可以在下方输入框里追问，或重新发一次题。')+'</p>'+
           (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
       }else{
-        /* 2026-10-20（用户报「子问题结束之后没有回应，我一直在等」）：全局分析跑完
-           必须**明确交棒**。早先这里什么都不说，气泡一收尾页面上就再没有任何动静，
-           用户不知道「已经做完了、下一步该我说一句」。 */
-        pushMsg({who:'ai',html:'<h4>全局分析已完成</h4>'+
-          '<p>整题分析与建模路线已生成，逐问选模和完整分析由你在对话中继续推进。文件在右侧「产物」里（<b>全局分析</b>）。</p>'+
-          '<p class="next">我停在这里等你发话 —— 前端不会自己往下跑：</p>'+
-          '<div class="quick-row">'+
-          '</div>'},mkey());
         setPhase('needNext');
       }
       finish();

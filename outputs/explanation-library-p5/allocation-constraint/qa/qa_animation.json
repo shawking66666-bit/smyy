@@ -1,0 +1,106 @@
+{
+  "protocol": "explanation-v1",
+  "items": [
+    {
+      "item_id": "EX1-协议",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Manifest, quality and spec protocol/version must agree"
+    },
+    {
+      "item_id": "EX2-文件",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Exactly the declared delivery HTML must exist in the output root"
+    },
+    {
+      "item_id": "EX2-清单完整",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Manifest must cover every required artifact"
+    },
+    {
+      "item_id": "EX3-哈希-02_约束示例.html",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Actual artifact hash must match manifest"
+    },
+    {
+      "item_id": "EX3-哈希-_explanation_spec.json",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Actual artifact hash must match manifest"
+    },
+    {
+      "item_id": "EX3-哈希-quality_report.json",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Actual artifact hash must match manifest"
+    },
+    {
+      "item_id": "EX4-内嵌配置",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Embedded spec must equal the audited spec artifact"
+    },
+    {
+      "item_id": "EX5-离线",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Runtime and styles are inlined with no external resource imports"
+    },
+    {
+      "item_id": "EX6-证据状态",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Evidence status and source references must agree"
+    },
+    {
+      "item_id": "EX7-范围",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Delivery, scope and scene coverage must match the supported contract"
+    },
+    {
+      "item_id": "EX12-小问入口清单",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Every configured local question entry must be fingerprinted"
+    },
+    {
+      "item_id": "EX8-模板版本",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Resolved template versions must match spec"
+    },
+    {
+      "item_id": "EX9-来源元数据",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Version and actual input digest must be recorded; QA does not reinterpret analysis semantics"
+    },
+    {
+      "item_id": "EX9-实际来源-examples/allocation-question-family-analysis.md",
+      "status": "PASS",
+      "severity": "P0",
+      "detail": "Actual source file must still match the rendered version"
+    },
+    {
+      "item_id": "EX10-视觉交互",
+      "status": "NOT_TESTED",
+      "severity": "P1",
+      "detail": "Browser sizes, keyboard, reduced motion and interaction require actual browser testing"
+    },
+    {
+      "item_id": "EX11-智能体交接",
+      "status": "NOT_TESTED",
+      "severity": "P1",
+      "detail": "Real-agent generation, collection, preview/download and receipt have not been verified by static QA"
+    }
+  ],
+  "summary": {
+    "pass": 14,
+    "fail": 0,
+    "not_tested": 2
+  }
+}

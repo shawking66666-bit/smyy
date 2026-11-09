@@ -153,6 +153,10 @@ svg{display:block}
 .abtn.gh:hover{background:var(--blue-50)}
 .abtn.used{opacity:.55;pointer-events:none}
 .abtn svg{flex:0 0 auto}
+.gate-retry{animation:msgIn .24s ease-out backwards;transition:transform .16s ease,opacity .16s ease}
+.gate-retry:active:not(:disabled){transform:scale(.97)}
+.gate-retry:disabled{opacity:.5;cursor:default}
+@media (prefers-reduced-motion:reduce){.gate-retry{animation:none;transition:none}}
 .flow-tools{display:flex;align-items:center;gap:7px;flex-shrink:0}
 .flow-tool{
   display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line);
@@ -612,10 +616,6 @@ pre.code .c-str{color:#9BE0B4}
   position:sticky;top:66px;z-index:50;box-shadow:0 2px 12px rgba(11,46,54,.05)
 }
 .wtop .wt{font-size:16px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px;letter-spacing:.2px}
-.wtop .wtb{
-  padding:4px 11px;border-radius:999px;background:linear-gradient(135deg,var(--blue-100),#dff3ee);color:var(--blue-700);
-  font-size:11px;font-weight:700;letter-spacing:.4px;flex-shrink:0;border:1px solid rgba(11,110,104,.12)
-}
 .steps{display:flex;align-items:center;gap:5px;margin-left:6px;overflow-x:auto;flex-shrink:0}
 .steps::-webkit-scrollbar{display:none}
 .step{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-4);white-space:nowrap;padding:4px 8px;border-radius:9px;transition:background .16s,color .16s,box-shadow .16s}
@@ -643,6 +643,7 @@ pre.code .c-str{color:#9BE0B4}
 .stream{flex:1;overflow-y:auto;padding:26px 30px 8px;scroll-behavior:smooth;background:transparent}
 .stream-in{max-width:860px;margin:0 auto}
 .msg{display:flex;margin-bottom:24px;animation:msgIn .34s cubic-bezier(.22,.9,.3,1) backwards}
+.resume-run:not(:has(.lv-stream > *, .resume-note:not([hidden]), .resume-end)){display:none}
 .msg.me{flex-direction:row-reverse}
 /* AI 头像：纯 CSS ::before（零 DOM 改动）—— 青绿渐变底 + 白色四角星，消息左侧锚点 */
 .msg.ai::before{
@@ -1204,7 +1205,7 @@ body.rail-resizing iframe { pointer-events: none; }
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312a594' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3Cpath d='M9 12l2 2 4-4'/%3E%3C/svg%3E") center/26px no-repeat, #fff;
   border: 1px solid var(--line, #d8e8e8); box-shadow: 0 3px 10px rgba(11,46,54,.06);
 }
-.rail-gate-list:empty::after { content: "当前没有要你确认的事\A智能体走到需要你拿主意的地方\A卡片会出现在这里"; white-space: pre-line; text-align: center; padding: 0 30px; color: var(--ink-3, #57727c); font-size: 12.5px; line-height: 2; }
+.rail-gate-list:empty::after { content: "当前没有要你确认的事"; white-space: pre-line; text-align: center; padding: 0 30px; color: var(--ink-3, #57727c); font-size: 12.5px; line-height: 2; }
 /* 闸门记录：头部与列表行提层级（覆盖 core.ts 注入的 RAIL_EXTRA_CSS，靠 #rail-pane-gate 提权，不依赖注入顺序） */
 #rail-pane-gate #rail-gate-hist { border-top: 1px solid var(--line, #d8e8e8); padding-top: 10px; }
 #rail-pane-gate .gh-head { padding: 8px 2px 10px; font-size: 12.5px; letter-spacing: .2px; }

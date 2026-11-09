@@ -1,0 +1,11 @@
+# 数模论文工程助手 · Python 依赖
+# Python >= 3.10
+PyYAML>=6.0
+openpyxl>=3.1
+
+# 可选：PDF 页码与校验、DOCX 导出、公式渲染
+# PyMuPDF>=1.24
+# python-docx>=1.1
+# matplotlib>=3.8
+
+# PDF 无头打印另需 Microsoft Edge 或 Chrome

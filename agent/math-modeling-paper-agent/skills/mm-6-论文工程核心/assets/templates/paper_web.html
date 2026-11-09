@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@TITLE@@ —— 数模论文网页稿</title>
+<style>
+  :root{--ink:#16232b;--sub:#5a6f7b;--line:#d8e3e1;--accent:#0d7f74;--soft:#f5faf9;}
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef3f2;color:var(--ink);
+       font:15px/1.85 "Times New Roman","Songti SC",-apple-system,"Microsoft YaHei",serif}
+  .paper{max-width:860px;margin:24px auto 60px;background:#fff;padding:56px 64px;
+         box-shadow:0 8px 30px rgba(16,60,60,.08);border-radius:4px}
+  .runhead{display:flex;justify-content:space-between;color:var(--sub);font-size:12.5px;
+           border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:26px;font-family:system-ui,sans-serif}
+  h1{font-size:22px;line-height:1.4;margin:0 0 6px;letter-spacing:.3px}
+  .sub{color:var(--sub);font-size:14px;margin:0 0 26px}
+  h2{font-size:17px;margin:30px 0 10px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+  h3{font-size:15px;margin:18px 0 6px;color:#123c38}
+  p{margin:8px 0;text-align:justify}
+  table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:13px;
+        font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+  th,td{border:1px solid var(--line);padding:6px 8px;text-align:center}
+  th{background:var(--soft);font-weight:600}
+  td.l,th.l{text-align:left}
+  .cap{font-size:12.5px;color:var(--sub);margin:-8px 0 16px;text-align:center}
+  .eq{background:var(--soft);border-left:3px solid var(--accent);padding:10px 14px;margin:12px 0;
+      font-family:"Cambria Math",Consolas,serif;font-size:14.5px;overflow-x:auto}
+  .abstract{background:#fbfdfc;border:1px solid var(--line);border-radius:6px;padding:18px 22px;margin:10px 0 24px}
+  .abstract b{color:var(--accent)}
+  ul,ol{margin:8px 0 8px 22px} li{margin:4px 0}
+  .letter{background:#fdfcf7;border:1px solid #ecdfc4;border-radius:6px;padding:20px 24px;margin:14px 0}
+  .note{font-size:12.5px;color:var(--sub)}
+  hr{border:0;border-top:1px dashed var(--line);margin:26px 0}
+  @media print{body{background:#fff}.paper{box-shadow:none;margin:0;padding:0 12mm}}
+  /* 网页稿排版补充：图、公式编号、表格分页 */
+  figure{margin:18px 0 4px;text-align:center}
+  figure svg,figure img{width:100%;height:auto;display:block;margin:0 auto}
+  .table-wrap{overflow-x:auto}
+  .eq{position:relative;text-align:center}
+  .eq math{font-size:1.05em}
+  .eq .no{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--sub)}
+  .abstract p{margin:6px 0;text-align:justify}
+  .missing-image{color:#a44242;font-size:12.5px;text-align:center}
+  @media print{
+    table{break-inside:avoid}
+    tr{break-inside:avoid}
+    thead{display:table-header-group}
+    figure{break-inside:avoid}
+    h2,h3{break-after:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="paper">
+
+<div class="runhead">
+  <span>@@RUNHEAD_LEFT@@</span>
+  <span>@@RUNHEAD_RIGHT@@</span>
+</div>
+
+<h1>@@TITLE@@</h1>
+@@SUBTITLE@@
+
+@@CONTENT@@
+
+</div>
+</body>
+</html>

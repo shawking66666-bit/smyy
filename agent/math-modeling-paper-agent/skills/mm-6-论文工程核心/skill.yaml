@@ -1,0 +1,61 @@
+name: math-modeling-paper-agent
+version: 0.1.0
+title: 数模论文工程工作台（团队内部版）
+summary: 项目组内部使用的六步数模论文工作台：题面与附件、求解代码、数据、图表、论文与一致性校验在同一运行目录内可复现。
+description: >-
+  面向项目组成员，不面向参赛用户的数模论文工程工作台。读取赛题 PDF 与附件，
+  执行「题目解析 → 思路与可行性 → 建模求解 → 数据核验 → 论文撰写 → 一致性校验」
+  六步流程，在五个关键节点暂停等待成员确认。允许在运行目录内实跑求解代码，
+  所有论文数字必须来自题面引文、附件数据或代码实算导出，可通过 trace 逐数追溯。
+  提供 doctor 目标机预检：PDF 需要 Edge/Chrome + PyMuPDF，DOCX 需要 python-docx，
+  缺失时明确降级或失败，不静默伪造产物。求解脚本在审计钩子下执行，写盘限定运行目录，
+  默认禁止网络与新建进程；这不是操作系统级沙箱，只执行可信成员编写的代码。
+  核心逻辑位于 agent/，未来以独立内部 Agent 形态接入脚手架，不并入用户版助手。
+audience: internal-team
+scaffold_status: prepared-not-merged
+license: internal
+entrypoints:
+  host: SKILL.md
+  cli: scripts/mm_agent.py
+  core: agent/manifest.yaml
+modes:
+  - host
+  - api
+python: ">=3.10"
+dependencies:
+  required:
+    - name: pyyaml
+      purpose: 读取 workflow / manifest / 论文 trace
+    - name: openpyxl
+      purpose: 解析 xlsx 附件与数据核验
+  optional:
+    - name: pymupdf
+      purpose: 提取 PDF 题面、论文 PDF 页码与校验；缺失时可回退 pypdf / pdftotext，PDF 导出记 not_tested
+    - name: microsoft-edge
+      purpose: 论文 PDF 无头打印，缺失时回退 Chrome；可用 MM_PDF_BROWSER 指定浏览器路径
+    - name: python-docx
+      purpose: 论文 DOCX 导出；缺失时 export --format docx 明确失败，可改用 HTML
+    - name: matplotlib
+      purpose: 公式渲染为图片（缺失时公式以文本写入）
+    - name: numpy
+      purpose: 用户求解脚本常用依赖，非本智能体强制依赖
+artifact_dirs:
+  parse: 解析
+  code: 代码
+  data: 数据
+  figures: 图表
+  paper: 论文
+  audit: 校验报告
+tags:
+  - 数学建模
+  - 内部工具
+  - 论文生成
+  - 代码求解
+  - 数据溯源
+  - 人工闸门
+  - 环境预检
+  - 执行约束
+handoff:
+  team_profile: references/team-agent.md
+  scaffold_profile: references/scaffold-handoff.md
+  templates: assets/scaffold/

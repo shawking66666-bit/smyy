@@ -827,10 +827,10 @@ function convertResult(raw: Record<string, unknown>): AnalysisResult {
 
 export function normalizeContract(raw: unknown, report = ''): ProblemContract | null {
   if (!raw) return null
-  if (isSiteContract(raw)) return raw as ProblemContract
+  if (isSiteContract(raw)) return { ...raw as ProblemContract, title: pickStr(rec(raw), 'title', 'problem_title').trim() }
   const o = rec(raw)
   if (!pickStr(o, 'case_id') && !arr(pick(o, 'questions')).length) return null
-  return convertContract(o, report)
+  return { ...convertContract(o, report), title: pickStr(o, 'title', 'problem_title').trim() }
 }
 
 export function normalizeSolutionMap(raw: unknown): SolutionMap | null {

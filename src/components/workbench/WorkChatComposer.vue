@@ -3,7 +3,7 @@
   <div class="composer-bar work-chat-composer" @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="onDrop">
     <div class="cw">
       <TransitionGroup name="outbox" tag="div" class="outbox-list" aria-live="polite">
-        <article v-for="item in outbox.state.items" :key="item.id" class="outbox-item" :data-status="item.status">
+        <article v-for="item in pendingMessages" :key="item.id" class="outbox-item" :data-status="item.status">
           <div class="delivery-head"><span>{{ statusLabel[item.status] }}</span><small>{{ item.note }}</small></div>
           <textarea v-if="editing === item.id" v-model="editText" class="edit-input" aria-label="编辑待发送消息" />
           <p v-else class="queued-text">{{ item.text || '读取附件' }}</p>
@@ -15,7 +15,7 @@
               <button v-if="item.status === 'failed'" type="button" @click="retry(item.id)"><RefreshRight />重试</button>
               <button type="button" @click="outbox.remove(item.id)"><Close />取消发送</button>
             </template>
-            <button v-else-if="item.status === 'sent' || item.status === 'stopped'" type="button" @click="outbox.remove(item.id)">收起</button>
+            <button v-else-if="item.status === 'stopped'" type="button" @click="outbox.remove(item.id)">收起</button>
           </div>
         </article>
       </TransitionGroup>
@@ -27,7 +27,7 @@
             <button type="button" :aria-label="`移除 ${file.name}`" @click="files.splice(index, 1)"><Close /></button>
           </span>
         </TransitionGroup>
-        <textarea id="work-input" ref="input" rows="2" placeholder="说说你的想法 也可以拖入文件或粘贴图片" aria-label="对话消息" @paste="onPaste" />
+        <textarea id="work-input" ref="input" rows="2" placeholder="说说你的想法 也可以拖入文件或粘贴图片" aria-label="对话消息" @keydown="onKeydown" @paste="onPaste" />
         <div class="cbar">
           <input ref="picker" class="file-picker" type="file" multiple :accept="accept" @change="onPick" />
           <button class="btn-ghost" type="button" aria-label="添加文件" @click="picker?.click()"><Paperclip /><span class="file-label">添加文件</span></button>
@@ -45,10 +45,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Close, Document, EditPen, Paperclip, Position, RefreshRight, VideoPause } from '@element-plus/icons-vue'
 import { createWorkChatOutbox } from '@/legacy/bridge/workChat'
+import { RETRY_GATE_PROMPT } from '@/utils/analysis/turnHandoff'
 import { precheckFiles } from '@/api/attachment'
 import { ALLOWED_EXTENSIONS } from '@/types/sandbox'
 import { currentId } from '@/stores/tasks'
@@ -56,6 +57,7 @@ import { taskScope } from '@/stores/taskScope'
 import type { OutboxMessage, DeliveryStatus } from '@/utils/analysis/messageOutbox'
 
 const outbox = shallowRef(createWorkChatOutbox())
+const pendingMessages = computed(() => outbox.value.state.items.filter(item => item.status !== 'sent'))
 const route = useRoute()
 const files = ref<File[]>([])
 const input = ref<HTMLTextAreaElement | null>(null)
@@ -94,6 +96,11 @@ function onPaste(event: ClipboardEvent): void {
   const pasted = Array.from(event.clipboardData?.files || [])
   if (pasted.length) { event.preventDefault(); addFiles(pasted) }
 }
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  if (!outbox.value.state.stopping) submit()
+}
 function edit(item: OutboxMessage): void {
   // Freeze delivery while the user changes a queued instruction.
   outbox.value.state.paused = true
@@ -111,13 +118,27 @@ function retry(id: string): void {
 async function stop(): Promise<void> { await outbox.value.stop() }
 function formatSize(size: number): string { return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB` }
 function onLegacySubmit(): void { submit() }
+function onGateRetry(event: MouseEvent): void {
+  const button = (event.target as Element).closest<HTMLButtonElement>('[data-retry-gate]')
+  if (!button || button.disabled) return
+  button.disabled = true
+  outbox.value.enqueue(RETRY_GATE_PROMPT, [], { next: true })
+  outbox.value.resume()
+}
 watch(() => [currentId.value, taskScope.value?.key, route.path], () => {
   outbox.value.dispose(); outbox.value = createWorkChatOutbox()
   files.value = []; error.value = ''; editing.value = ''
   if (input.value) input.value.value = ''
 }, { flush: 'sync' })
-onMounted(() => input.value?.addEventListener('smyy:chat-submit', onLegacySubmit))
-onBeforeUnmount(() => { input.value?.removeEventListener('smyy:chat-submit', onLegacySubmit); outbox.value.dispose() })
+onMounted(() => {
+  input.value?.addEventListener('smyy:chat-submit', onLegacySubmit)
+  document.getElementById('stream-in')?.addEventListener('click', onGateRetry)
+})
+onBeforeUnmount(() => {
+  input.value?.removeEventListener('smyy:chat-submit', onLegacySubmit)
+  document.getElementById('stream-in')?.removeEventListener('click', onGateRetry)
+  outbox.value.dispose()
+})
 </script>
 
 <style scoped>

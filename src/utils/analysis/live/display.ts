@@ -1,6 +1,11 @@
 /** 共用显示适配：原文供协议/去重使用，展示结果供实时块与沙箱消息使用。 */
 import { createDialogueView, isSystemInjectedText } from './filter'
+import { cleanDsmlSnapshot } from './dsml'
 import { dialogueFilterMode, shadowText } from './shadow'
+
+export function cleanAssistantSnapshot(host: HTMLElement): void {
+  if (dialogueFilterMode() === 'on') cleanDsmlSnapshot(host)
+}
 
 export function createAssistantDisplayView() {
   const view = createDialogueView()

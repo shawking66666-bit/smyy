@@ -1,0 +1,54 @@
+{
+  "generated_at": "2026-11-02",
+  "purpose": "把《五文件夹内容制作规范》各文件夹『自检清单』抽取为结构化条目，供 `scripts/verify.py` 逐条跑出 pass/fail（支撑 §5 步骤 4、§9.1/§9.2）。auto=true 表示 verify.py 可自动判定的项；auto=false 需人工 / 二次校验 agent 在审核门（§7.7）处理。",
+  "folders": {
+    "animation": [
+      {"id": "anim-1", "check": "断网可开（无外链请求）；提取内联 <script> 过 node --check", "auto": true, "tool": "node --check"},
+      {"id": "anim-2", "check": "5 份文件齐全，命名 01_…05_；每文件 5–8 幕、data-title 唯一", "auto": true, "tool": "filename_regex+scan"},
+      {"id": "anim-11", "check": "动画上屏数字均可溯源（data.json/DATA 来源键；游离数字判错；兼容 13.8%↔0.138）", "auto": true, "tool": "number_sourcing_scan"},
+      {"id": "anim-12", "check": "动画静态文案无示意词（约/左右/大概/近似/示意/示例/估/约数/粗略…）", "auto": true, "tool": "illust_word_scan"},
+      {"id": "anim-3", "check": "顶栏 56px / 底栏 76px 固定；点圆点、方向键、滚轮边缘都能翻幕", "auto": false, "tool": "manual"},
+      {"id": "anim-4", "check": "body.reduce 开启后：所有 .grow/.draw/.fadein 动画禁用、数字直接落位、图形最终形态正确", "auto": false, "tool": "manual"},
+      {"id": "anim-5", "check": "全部图表为手写 SVG，无 D3/ECharts/CDN", "auto": true, "tool": "grep http/cdn/d3/echarts"},
+      {"id": "anim-6", "check": "DATA 中口径对照项的 same 标记与文案一致；数字与 code/ 产出同源", "auto": false, "tool": "manual+datacheck"},
+      {"id": "anim-7", "check": "含交互演示的幕：拖动滑块 readout 与图表同步更新；滑块初始档位来自 DATA（非硬编码）", "auto": false, "tool": "manual"},
+      {"id": "anim-8", "check": "焦点在滑块/输入框内时方向键只改数值、不翻幕", "auto": false, "tool": "manual"},
+      {"id": "anim-9", "check": "body.reduce 开启后滑块/数字即时落位，无动画延迟", "auto": false, "tool": "manual"},
+      {"id": "anim-10", "check": "切幕后交互控件回到 DATA 默认档位，不串幕", "auto": false, "tool": "manual"}
+    ],
+    "code": [
+      {"id": "code-1", "check": "python <slug>_code_v<N>.py 在任意目录（附件放同目录）可跑通，写出 4 个 result 表", "auto": true, "tool": "python run"},
+      {"id": "code-2", "check": "docstring 含四问说明、输入、输出、依赖、运行命令", "auto": true, "tool": "grep docstring"},
+      {"id": "code-3", "check": "分节用 # ==== ；四问各自 qN_* 函数；if __name__=='__main__': main() 收尾", "auto": true, "tool": "grep # ==== / qN_ / __main__"},
+      {"id": "code-4", "check": "输出字段与题面模板一致；引用的实算数字与 result*.xlsx 同源", "auto": false, "tool": "manual+datacheck"},
+      {"id": "code-5", "check": "无绝对路径硬编码", "auto": true, "tool": "grep C:// D:// /Users/ /home/"},
+      {"id": "code-6", "check": "无未声明的依赖（仅标准库 + openpyxl）", "auto": true, "tool": "grep import"}
+    ],
+    "guide": [
+      {"id": "guide-1", "check": "单文件、无外链", "auto": true, "tool": "grep http/cdn"},
+      {"id": "guide-2", "check": "6 章齐全，目录锚点 #c1…#c6 可跳转", "auto": true, "tool": "grep id=c1..c6"},
+      {"id": "guide-3", "check": "顶栏渐变+标签、章节左色条标题、.note/.formula/.mono 样式到位", "auto": false, "tool": "manual"},
+      {"id": "guide-4", "check": "无 AI 交互暗示文案；数字与 code/ 产出同源", "auto": true, "tool": "grep AI-暗示+datacheck"}
+    ],
+    "result": [
+      {"id": "result-1", "check": "两份文件齐全：result_v<N>.html + result_02_v<N>.md", "auto": true, "tool": "filename_regex"},
+      {"id": "result-2", "check": "论文初稿为静态文稿，无 AI 交互文案；页/图/表数如实或标「待定」", "auto": true, "tool": "grep AI-暗示+待定/数字"},
+      {"id": "result-3", "check": "支撑材料清单三段表与 code/、animation/、result/ 实际产出文件名一致", "auto": true, "tool": "filename_cross_check"},
+      {"id": "result-4", "check": "页/图/表数未成稿写「待定」，不编造", "auto": false, "tool": "manual"}
+    ],
+    "replay": [
+      {"id": "replay-1", "check": "replay 五幕全内联（data-act-title≥5），无 ../animation/ iframe、无 ANIM_FILES 外链映射", "auto": true, "tool": "inline_check"},
+      {"id": "replay-2", "check": "代码卡 AR('code', ...) 指向 code/ 文件，文件名与 §2 脚本名一致", "auto": true, "tool": "filename_cross_check"},
+      {"id": "replay-3", "check": "论文抽屉 .dl 指向 result/ 论文初稿 HTML", "auto": true, "tool": "filename_cross_check"},
+      {"id": "replay-4", "check": "replay 离线可还原：零外链、无 CDN/d3/echarts，shadow DOM 自包含", "auto": true, "tool": "grep http/cdn/d3/echarts"}
+    ],
+    "cross": [
+      {"id": "x-1", "check": "同一赛题 slug 一致：五文件夹文件名前缀同一 slug", "auto": true, "tool": "slug_consistency"},
+      {"id": "x-2", "check": "数字同源：animation/result/code/guide 实算值与 code/ 产出 result*.xlsx 同源", "auto": "semi", "tool": "data.json 对账"},
+      {"id": "x-3", "check": "版本号统一推进：五份文件同一 N", "auto": true, "tool": "version_consistency"},
+      {"id": "x-4", "check": "不生成冗余副本：动画只 01_…05_；code/guide/result 无 _01_", "auto": true, "tool": "redundancy_check"},
+      {"id": "x-5", "check": "全部单文件、零外链、零构建；内联 <script> 过 node --check", "auto": true, "tool": "grep http/cdn + node --check"},
+      {"id": "x-6", "check": "内容深度下限：animation+guide+result 覆盖 5 板块关键词（题面与背景/数据与附件/建模与指标/结论与判断/灵敏度与稳健）", "auto": true, "tool": "plate_keyword_scan"}
+    ]
+  }
+}

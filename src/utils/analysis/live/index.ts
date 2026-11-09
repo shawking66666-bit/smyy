@@ -261,10 +261,6 @@ export function liveReset(box?: HTMLElement | null): void {
 
 /* ── 「提交闸门 → 自己发 resume」那一轮：单独一条气泡（2026-10-20） ────────── */
 
-function escHTML(s: string): string {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
 /** 从已挂载的实时区往上找到任务级对话区（`.msg` 的父节点），找不到退回 #stream-in */
 function resumeHost(): HTMLElement | null {
   const anchor = mounted && mounted.closest ? mounted.closest('.msg') : null
@@ -286,17 +282,14 @@ export function liveMessageAnchor(): HTMLElement | null {
  *
  * 现在这一轮自己开一条，旧气泡留着不动，新的从下面长出来。
  */
-export function liveBeginResume(note = '', after?: HTMLElement | null): HTMLElement | null {
+export function liveBeginResume(after?: HTMLElement | null): HTMLElement | null {
   const host = after?.parentElement ?? resumeHost()
   if (!host || typeof document === 'undefined') return null
   const el = document.createElement('div')
   el.className = 'msg ai resume-run'
   el.innerHTML =
     '<div class="bubble"><div class="txt">' +
-    '<div class="an-head"><h4>已收到你的选择，接着往下做</h4>' +
-    '<p class="src-note resume-note">' +
-    escHTML(note || '智能体正在按你的选择继续，进度会实时显示在这里。') +
-    '</p></div>' +
+    '<p class="src-note resume-note" hidden></p>' +
     '<div class="lv-stream"></div>' +
     '</div></div>'
   if (after?.parentElement === host) host.insertBefore(el, after.nextSibling)
@@ -312,7 +305,10 @@ export function liveBeginResume(note = '', after?: HTMLElement | null): HTMLElem
 export function liveNoteResume(box: HTMLElement | null, text: string): void {
   const msg = box && box.closest ? box.closest('.msg') : null
   const note = msg ? msg.querySelector('.resume-note') : null
-  if (note && text) note.textContent = text
+  if (note) {
+    note.textContent = text
+    note.toggleAttribute('hidden', !text)
+  }
 }
 
 /** 续跑收尾：结清打字机，再补一句「这轮完了，等你发话」 */

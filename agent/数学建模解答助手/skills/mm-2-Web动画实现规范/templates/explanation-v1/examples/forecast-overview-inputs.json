@@ -1,0 +1,11 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "documents": {
+    "examples/forecast-overview-analysis.md": {
+      "path": "forecast-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "sha256": "8fe3ea12190bdf7e412f8b1fc5e353d9241dd034eef29ea78c364f4c0f2831f2"
+    }
+  }
+}

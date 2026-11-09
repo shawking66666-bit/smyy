@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false, "required": ["nodes", "entities", "frames", "initial_index"],
+  "properties": {
+    "nodes": {"type": "array", "minItems": 2, "maxItems": 6, "items": {"$ref": "question-parts.schema.json#/$defs/named"}},
+    "entities": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "question-parts.schema.json#/$defs/named"}},
+    "initial_index": {"type": "integer", "minimum": 0},
+    "frames": {"type": "array", "minItems": 2, "maxItems": 8, "items": {
+      "type": "object", "additionalProperties": false, "required": ["label", "positions", "source_refs"],
+      "properties": {
+        "label": {"$ref": "question-parts.schema.json#/$defs/label"}, "source_refs": {"$ref": "common.schema.json#/$defs/texts"},
+        "positions": {"type": "array", "minItems": 1, "maxItems": 8, "items": {
+          "type": "object", "additionalProperties": false, "required": ["entity_id", "node_id"],
+          "properties": {"entity_id": {"$ref": "common.schema.json#/$defs/text"}, "node_id": {"$ref": "common.schema.json#/$defs/text"}}
+        }}
+      }
+    }}
+  }
+}

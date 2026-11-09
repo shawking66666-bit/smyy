@@ -1,0 +1,4 @@
+# 赛题演示生产智能体 · Python 依赖
+# Python >= 3.12；另需 Node.js >= 18（verify.py 用 node --check 校验动画内联脚本）
+openpyxl>=3.1
+PyMuPDF>=1.24

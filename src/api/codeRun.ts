@@ -21,6 +21,7 @@ import { registerInterrupts } from '@/api/formInterrupt'
 import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { flattenArtifacts } from '@/api/analysisRun'
+import { agentOpening } from '@/utils/agentOpening'
 import type { AguiEvent } from '@/types/agui'
 import type { ArtifactNode } from '@/types/sandbox'
 
@@ -116,6 +117,8 @@ function relToCode(p: string): string {
 export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): string {
   const seg = `q${String(req.question_id).padStart(2, '0')}`
   return [
+    agentOpening(req.title),
+    '',
     `这是同一道数学建模赛题的下一阶段：**S3 解题代码**（本会话的问题 ${req.question_id} 只作起点提示，沿用同一份 case 产物）。`,
     '',
     '## 上游（S1 / S2）产物 —— 已在本会话空间落盘，用文件工具读取',

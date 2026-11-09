@@ -1,0 +1,62 @@
+[
+  {
+    "scope": "global",
+    "width": 1440,
+    "viewport": 1440,
+    "content": 1440
+  },
+  {
+    "scope": "global",
+    "width": 768,
+    "viewport": 768,
+    "content": 768
+  },
+  {
+    "scope": "global",
+    "width": 390,
+    "viewport": 390,
+    "content": 390
+  },
+  {
+    "scope": "global",
+    "errors": [],
+    "network": [],
+    "reducedMotion": true,
+    "interaction": "passed"
+  },
+  {
+    "scope": "question",
+    "width": 1440,
+    "viewport": 1440,
+    "content": 1440
+  },
+  {
+    "scope": "question",
+    "width": 768,
+    "viewport": 768,
+    "content": 768
+  },
+  {
+    "scope": "question",
+    "width": 390,
+    "viewport": 390,
+    "content": 390
+  },
+  {
+    "scope": "question",
+    "errors": [],
+    "network": [],
+    "reducedMotion": true,
+    "interaction": "passed"
+  },
+  {
+    "domain": "forecast",
+    "scope": "global",
+    "interaction": "passed"
+  },
+  {
+    "domain": "forecast",
+    "scope": "question",
+    "interaction": "passed"
+  }
+]

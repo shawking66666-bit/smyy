@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "plan.schema.json",
+  "title": "SolutionPlan",
+  "description": "写代码前的建模方案与可行性论证。每题必须给出框架、方法、数据需求、风险与应对。",
+  "type": "object",
+  "required": ["schema_version", "problem_id", "questions", "paper_outline"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "problem_id": {"type": "string", "minLength": 1},
+    "global_approach": {"type": "string"},
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "model_type", "method", "rationale", "feasibility", "risks", "outputs"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^Q[0-9]+$"},
+          "model_type": {
+            "type": "string",
+            "enum": ["optimization", "prediction", "evaluation", "simulation", "statistical", "hybrid", "other"]
+          },
+          "method": {"type": "string", "minLength": 5},
+          "rationale": {"type": "string", "minLength": 10},
+          "data_needs": {"type": "array", "items": {"type": "string"}},
+          "algorithm": {"type": "string"},
+          "feasibility": {
+            "type": "object",
+            "required": ["data", "compute", "time"],
+            "properties": {
+              "data": {"type": "string", "minLength": 5},
+              "compute": {"type": "string", "minLength": 5},
+              "time": {"type": "string", "minLength": 5}
+            },
+            "additionalProperties": true
+          },
+          "risks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["risk", "impact", "mitigation"],
+              "properties": {
+                "risk": {"type": "string", "minLength": 5},
+                "impact": {"type": "string"},
+                "mitigation": {"type": "string", "minLength": 5}
+              },
+              "additionalProperties": true
+            }
+          },
+          "approximations": {"type": "array", "items": {"type": "string"}},
+          "outputs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["path", "kind"],
+              "properties": {
+                "path": {"type": "string"},
+                "kind": {"type": "string", "enum": ["table", "figure", "metric", "other"]},
+                "description": {"type": "string"}
+              },
+              "additionalProperties": true
+            }
+          },
+          "paper_sections": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "paper_outline": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["section", "purpose"],
+        "properties": {
+          "section": {"type": "string", "minLength": 1},
+          "purpose": {"type": "string", "minLength": 2},
+          "evidence": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "decisions_pending": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,124 @@
+api_version: mm-agent/1
+name: math-modeling-paper-agent
+version: 0.1.0
+kind: agent
+audience: internal-team
+description: >-
+  可移植的六步数模论文代码智能体核心，面向项目组成员，不面向参赛用户。
+  Qoder 技能层是适配器，本目录是核心；进入脚手架时以独立内部 Agent 运行，
+  只需保留 agent/ 并提供 LLM、文件系统、执行器与闸门端口实现。
+
+entry:
+  manifest: agent/manifest.yaml
+  workflow: agent/workflow.yaml
+  orchestrator: agent/runtime/orchestrator.py
+  cli: agent/runtime/cli.py
+
+defaults:
+  mode: host
+  language: zh-CN
+  paper_formats: [pdf, html, docx]
+  max_repair_rounds: 2
+  step_timeout_seconds: 600
+  number_audit:
+    relative_tolerance: 1.0e-6
+    max_issues: 50
+
+profiles:
+  team-local:
+    audience: internal-team
+    execute: local
+    paper_formats: [pdf, html, docx]
+    gate_channel: cli
+    artifact_root: run_dir
+  platform-internal:
+    audience: internal-team
+    execute: policy
+    paper_formats: [html, docx]
+    gate_channel: ui_gate
+    artifact_root: "artifacts/<case_id>"
+
+paths:
+  prompt_dir: agent/prompts
+  schema_dir: agent/schemas
+  tool_dir: agent/tools
+  template_dir: assets/templates
+  artifact_dirs:
+    parse: 解析
+    code: 代码
+    data: 数据
+    figures: 图表
+    paper: 论文
+    audit: 校验报告
+  state_dir: .state
+  state_file: .state/run_state.json
+  event_log: .state/events.jsonl
+  llm_log_dir: .state/llm
+
+ports:
+  llm:
+    protocol: openai-chat-completions
+    base_url_env: MM_AGENT_BASE_URL
+    api_key_env: MM_AGENT_API_KEY
+    model_env: MM_AGENT_MODEL
+    default_base_url: https://api.deepseek.com/v1
+    default_model: deepseek-chat
+    request:
+      path: /chat/completions
+      method: POST
+      response_format_json: optional
+  filesystem:
+    scope: run_dir
+    write: append-only-except-managed
+  executor:
+    protocol: python-subprocess
+    shell: false
+    allowed_extensions: [".py"]
+    timeout_seconds: 600
+    containment:
+      mode: audit-hook
+      writes: run_dir
+      network: false
+      subprocess: false
+      env_scrub: ["*API_KEY*", "*TOKEN*", "*SECRET*", "*PASSWORD*", "*CREDENTIAL*"]
+      temp_root: .state/sandbox
+      limits:
+        posix: [RLIMIT_CPU, RLIMIT_FSIZE, RLIMIT_NOFILE]
+        memory_mb: null
+      violation_exit_code: 97
+      report_dir: 代码/.runlogs
+    caveat: 不是操作系统级沙箱；只适合可信成员编写的代码
+  human:
+    protocol: gate-approval
+    channels: [host-chat, cli]
+
+contracts:
+  problem_spec: agent/schemas/problem_spec.schema.json
+  plan: agent/schemas/plan.schema.json
+  validation: agent/schemas/validation.schema.json
+  paper_manifest: agent/schemas/paper_manifest.schema.json
+  run_state: agent/schemas/run_state.schema.json
+  artifact_manifest: 数据/manifest.json
+  paper_trace: 论文/paper_trace.yaml
+
+adapters:
+  qoder:
+    skill_file: SKILL.md
+    cli_shim: scripts/mm_agent.py
+    mode: host
+  scaffold:
+    status: prepared-not-merged
+    target: independent-internal-agent
+    keep: ["agent/", "assets/", "references/"]
+    replace:
+      - runtime.llm
+      - runtime.cli human channel
+      - runtime.state persistence
+      - tools.run_python executor
+    entrypoint: agent/runtime/orchestrator.py
+    ports: [llm, filesystem, executor, human, progress, artifact_sink]
+    contracts:
+      task_result: assets/scaffold/task_result.example.yaml
+      gate_request: assets/scaffold/gate_request.example.json
+      artifact_map: assets/scaffold/artifact_map.json
+    doc: references/scaffold-handoff.md

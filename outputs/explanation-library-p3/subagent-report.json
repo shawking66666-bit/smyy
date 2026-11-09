@@ -1,0 +1,160 @@
+[
+  {
+    "report": {
+      "sessionId": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc",
+      "agentId": "分析动画智能体",
+      "label": "s2-explanation-p3",
+      "status": "COMPLETED",
+      "stage": "ANIMATION_READY",
+      "summary": "两个单幕 scene-demo 已渲染并通过独立静态验收（全局 30 PASS / 小问 32 PASS，0 FAIL，4 项 NOT_TESTED 如实保留）；source_map 用实测 Markdown 标题与 JSON Pointer，selection_ref 对账 teaching-clinic-affine 通过；data_status=synthetic、result_status=pending，未宣称最优或正式结果；视觉与交互、真实智能体交接未测",
+      "nextAction": "人工在浏览器打开 animation/global/01_全景示例.html 与 animation/question/02_小问示例.html，按 mm-2-动画一致性与可用性验收 第二节清单确认逐拍/交互/移动端；确认后把结论追加进 qa/qa_animation.json 的 human_review 段（当前 human_review_status=PENDING）",
+      "resumable": true,
+      "completed": [
+        "读取5份注入输入并实测SHA-256",
+        "list_templates 全局/小问精确选型",
+        "get_template 精确版本确认",
+        "4份源配置落盘",
+        "全局+小问 validate_spec（含 --inputs）通过",
+        "render_explanation 生成 2 份单幕 HTML",
+        "check_explanation 独立验收 2 份（0 FAIL）",
+        "手写汇总 qa_animation.json"
+      ],
+      "inProgress": [],
+      "remaining": [
+        "人工打开 HTML 确认视觉与交互（NOT_TESTED）"
+      ],
+      "artifacts": [
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_spec.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_spec.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_inputs.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_inputs.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_spec.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_spec.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_inputs.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_inputs.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/global/01_全景示例.html",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/01_全景示例.html",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/global/_explanation_spec.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/_explanation_spec.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/global/quality_report.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/quality_report.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/global/_generation_manifest.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/_generation_manifest.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/question/02_小问示例.html",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/02_小问示例.html",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/question/_explanation_spec.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/_explanation_spec.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/question/quality_report.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/quality_report.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/question/_generation_manifest.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/_generation_manifest.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/qa/qa_global.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_global.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/qa/qa_question.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_question.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        },
+        {
+          "path": "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/qa/qa_animation.json",
+          "relativePath": "artifacts/20261106_clinic_p3_bb0a4d/qa/qa_animation.json",
+          "exists": false,
+          "size": null,
+          "updatedAt": null
+        }
+      ],
+      "missing": [
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_spec.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_global_inputs.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_spec.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/analysis/explanation_question_inputs.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/global/01_全景示例.html",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/global/_explanation_spec.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/global/quality_report.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/global/_generation_manifest.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/question/02_小问示例.html",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/question/_explanation_spec.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/question/quality_report.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/animation/question/_generation_manifest.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/qa/qa_global.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/qa/qa_question.json",
+        "sub-2a695e99-724e-449f-b3a2-b24d70c49dfc/artifacts/20261106_clinic_p3_bb0a4d/qa/qa_animation.json"
+      ],
+      "updatedAt": null,
+      "statusHistory": [
+        "PARTIAL",
+        "COMPLETED"
+      ]
+    },
+    "transcriptStatus": 200,
+    "transcriptTotal": 64,
+    "running": false
+  }
+]

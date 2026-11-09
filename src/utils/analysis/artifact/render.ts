@@ -23,6 +23,8 @@ export interface ArtifactFile {
   path: string
   size: number
   updatedAt: number
+  /** 合并树中的目录位置，不含文件定位使用的会话路由前缀。 */
+  logicalPath?: string
   analysisVisibility?: 'complete' | 'initial' | 'unverified'
 }
 
@@ -35,13 +37,13 @@ export interface ArtifactFile {
  */
 export function flattenFiles(nodes: ArtifactNode[] | null | undefined): ArtifactFile[] {
   const out: ArtifactFile[] = []
-  const walk = (list: ArtifactNode[]): void => {
+  const walk = (list: ArtifactNode[], directory = ''): void => {
     for (const n of list) {
       if (n.type === 'dir') {
-        if (n.children?.length) walk(n.children)
+        if (n.children?.length) walk(n.children, directory + n.name + '/')
         continue
       }
-      out.push({ name: n.name, path: n.path, size: n.size ?? 0, updatedAt: n.updatedAt ?? 0 })
+      out.push({ name: n.name, path: n.path, logicalPath: directory ? directory + artifactFileName(n) : n.path, size: n.size ?? 0, updatedAt: n.updatedAt ?? 0 })
     }
   }
   if (Array.isArray(nodes)) walk(nodes)
@@ -124,7 +126,7 @@ const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '
 /** 路径里的问题号（0 基）；认不出来返回 -1 */
 function qIndexOf(path: string): number {
   const p = String(path).replace(/\\/g, '/').toLowerCase()
-  const m = /(?:^|\/)q(\d{1,2})(?:[._\-\/]|$)/.exec(p)
+  const m = /(?:^|\/)(?:run[_-])?q(\d{1,2})(?:[._\-\/]|$)/.exec(p)
   if (!m) return -1
   const n = Number(m[1])
   return Number.isFinite(n) && n > 0 ? n - 1 : -1
@@ -146,6 +148,7 @@ function isNoise(f: ArtifactFile): boolean {
   const p = String(f.path).replace(/\\/g, '/')
   if (NOISE_NAME.test(artifactFileName(f))) return true
   if (NOISE_DIR.test('/' + p.replace(/^\/+/, ''))) return true
+  if (/(?:^|\/)code\/data\//i.test(p)) return true
   return false
 }
 
@@ -238,8 +241,26 @@ function stemOf(name: string): string {
 /** 同一稿件可以直接落在问目录，也可以落在它的 analysis/ 子目录。 */
 export function artifactIdentity(f: ArtifactFile): string {
   const kind = kindOf(f)
-  const path = logicalArtifactPath(f.path)
-  return kind + '|' + (kind === 'analysis' ? path.replace(/\/analysis\//, '/') : path)
+  const path = logicalArtifactPath(f.logicalPath ?? f.path)
+  const scope = artifactScope(path)
+  if (kind === 'analysis') return `${kind}|${scope}|${qIndexOf(path)}|${extOf(artifactFileName(f))}`
+  if (kind === 'code') return `${kind}|${scope}|${qIndexOf(path)}`
+  // code/results 是运行目录中的结果副本，与案例根 results 使用同一身份。
+  return kind + '|' + path.replace(/(^|\/)code\/results?\//i, '$1results/').replace(/(^|\/)result\//i, '$1results/')
+}
+
+function artifactScope(path: string): string {
+  const match = /(?:^|\/)(?:analysis|questions|code|results?|animation|paper)(?:\/|$)/i.exec(path)
+  return match ? path.slice(0, match.index) : path.slice(0, path.lastIndexOf('/'))
+}
+
+function codePriority(f: ArtifactFile): number {
+  const name = stemOf(artifactFileName(f)).toLowerCase()
+  if (/(?:^|[_-])(?:write|export|plot|helper|utils?|units|common|config)(?:[_-]|$)/.test(name)) return -1
+  if (name === 'main') return 4
+  if (/^q\d+[_-]model$/.test(name)) return 3
+  if (/^run(?:[_-]q\d+)?$/.test(name)) return 2
+  return 1
 }
 
 function preferArtifact(next: ArtifactFile, prev: ArtifactFile): boolean {
@@ -269,18 +290,17 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
       keep.push(out)
       continue
     }
-    const scope = logicalArtifactPath(f.path).split(/\/(?:questions|code)(?:\/|$)/)[0]
-    const key = scope + '|' + String(qIndexOf(f.path))
+    const priority = codePriority(f)
+    if (priority < 0) continue
+    const key = artifactIdentity(f)
     const prev = codeByQ.get(key)
     if (!prev) {
       codeByQ.set(key, out)
       continue
     }
     /* 辅助模块的写入时间不能挤掉主入口。 */
-    const isMain = /(^|\/)main\.(py|m|js|r)$/i.test(logicalArtifactPath(f.path))
-    const prevMain = /(^|\/)main\.(py|m|js|r)$/i.test(logicalArtifactPath(prev.path))
-    if (isMain && !prevMain) codeByQ.set(key, out)
-    else if (isMain === prevMain && preferArtifact(f, prev)) codeByQ.set(key, out)
+    const prevPriority = codePriority(prev)
+    if (priority > prevPriority || (priority === prevPriority && preferArtifact(f, prev))) codeByQ.set(key, out)
   }
 
   for (const v of codeByQ.values()) keep.push(v)
@@ -467,5 +487,42 @@ const ARTIFACT_CSS = `
 .art-pv{margin:0;padding:12px 14px;color:#123039;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
 .art-pv-note{margin:10px 12px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv-img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:9px}
+.art-document-view{container-type:inline-size;min-width:0;padding:12px;background:#f1f4f8;box-sizing:border-box;animation:art-entry-in .2s ease both}
+.art-document{box-sizing:border-box;min-width:0;max-width:794px;margin:0 auto;padding:36px 40px 48px;background:#fff;border:1px solid #e2e8f0;box-shadow:0 2px 8px #0f172a08;color:#202733;font:14px/1.85 "Times New Roman","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif;overflow-wrap:anywhere;text-align:left}
+.art-document :where(h1,h2,h3,h4,h5,h6){font-family:Arial,"Microsoft YaHei",sans-serif;font-weight:700;line-height:1.5;color:#111827;overflow-wrap:anywhere;break-after:avoid}
+.art-document h1{font-size:23px;margin:30px 0 18px}
+.art-document>h1:first-child{margin:0 0 22px;text-align:center;line-height:1.55}
+.art-document h2{font-size:19px;margin:28px 0 12px;padding-bottom:8px;border-bottom:1px solid #e2e8f0}
+.art-document h3{font-size:16px;margin:22px 0 10px}
+.art-document :where(h4,h5,h6){font-size:14px;margin:18px 0 8px}
+.art-document p{margin:0 0 14px}
+.art-document :where(ul,ol){margin:10px 0 16px;padding-left:1.8em}
+.art-document li{margin:5px 0}
+.art-document li>p{margin:0 0 6px}
+.art-document blockquote{margin:16px 0;padding:10px 16px;border-left:3px solid #94a3b8;background:#f8fafc;color:#475569}
+.art-document blockquote>:last-child{margin-bottom:0}
+.art-document hr{margin:24px 0;border:0;border-top:1px solid #e2e8f0}
+.art-document a{color:#2563eb;text-decoration:underline;text-underline-offset:3px;transition:color .16s ease}
+.art-document a:hover{color:#1e40af}
+.art-document :where(a,.art-document-table):focus-visible{outline:2px solid #2563eb;outline-offset:3px}
+.art-document-table{max-width:100%;overflow-x:auto;margin:18px 0 22px;overscroll-behavior-x:contain;border-block:1.5px solid #64748b;scrollbar-width:thin}
+.art-document table{width:100%;min-width:360px;border-collapse:collapse;font-size:12.5px;line-height:1.7;text-align:left}
+.art-document :where(th,td){padding:9px 12px;vertical-align:top;border-bottom:1px solid #e2e8f0;min-width:4em}
+.art-document th{font-family:Arial,"Microsoft YaHei",sans-serif;font-weight:600;white-space:nowrap;background:#f8fafc;color:#334155;border-bottom:1px solid #94a3b8}
+.art-document td:first-child{white-space:nowrap}
+.art-document tbody tr:last-child td{border-bottom:0}
+.art-document :where(pre,code){font-family:Consolas,"Courier New",monospace;font-size:.9em}
+.art-document code{padding:2px 4px;border-radius:3px;background:#f1f5f9;color:#334155}
+.art-document pre{max-width:100%;overflow:auto;margin:16px 0;padding:14px 16px;border:1px solid #e2e8f0;border-radius:5px;background:#f8fafc;line-height:1.65;white-space:pre;overflow-wrap:normal}
+.art-document pre code{padding:0;background:none;color:inherit}
+.art-document .art-pv-img{margin:20px auto;border-radius:0}
+.art-document .art-math{display:flex;align-items:center;gap:16px;max-width:100%;overflow-x:auto;margin:20px 0;padding:10px 0;color:#111827}
+.art-document .art-math math{margin:auto;flex-shrink:0}
+.art-document .art-equation-number{margin-left:auto;white-space:nowrap;font-size:12px}
+.art-document .art-math-error{white-space:pre-wrap}
+.art-document>:last-child{margin-bottom:0}
+@container(max-width:440px){.art-document{padding:24px 20px 32px;font-size:13px}.art-document h1{font-size:21px}.art-document h2{font-size:17px}.art-document h3{font-size:15px}.art-document :where(th,td){padding:8px 10px}}
+@container(max-width:300px){.art-document{padding:20px 14px 28px}.art-document h1{font-size:19px}}
+@media(prefers-reduced-motion:reduce){.art-document-view{animation:none}.art-document a{transition:none}}
 @media (max-width:560px){.art-grid{grid-template-columns:minmax(0,1fr)}}
 `

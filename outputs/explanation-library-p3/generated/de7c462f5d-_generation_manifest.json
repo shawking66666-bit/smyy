@@ -1,0 +1,38 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "resolved_templates": [
+    {
+      "id": "global-panorama",
+      "version": "1.0.0"
+    }
+  ],
+  "source_documents": {
+    "analysis_current.md": {
+      "path": "/opt/smyy/agent-platform-java/workspace/runtimes/14ef7e16-06c8-34ff-8845-c19866cb2689/campaigns/main-5ffc9bbd-ead7-49a9-a484-3e8695d0fe85/main-5ffc9bbd-ead7-49a9-a484-3e8695d0fe85/uploads/b1df98ca-eaf2-4ada-b699-00c3f3577b09-analysis_current.md",
+      "version": "1.0",
+      "sha256": "4deb60f65f9019f8600e893288c4e3f91a5373858e9540b896465d6ff5fec6ed"
+    }
+  },
+  "source_map": {
+    "analysis": {
+      "document_ref": "analysis_current.md",
+      "version": "1.0",
+      "locator": "对象与关系",
+      "format": "markdown-heading"
+    }
+  },
+  "spec_sha256": "4d34c250e0e761f94ff2a4b252e1b866c67c402882775ec138b18194a05960ed",
+  "inputs_sha256": "2331e6f92e9047aaf5b137d81a617e7babfa4078f1bdcfb9d33f21936d96289a",
+  "renderer_assets_sha256": {
+    "runtime.js": "f66df872f4f30eb8ca9fa5ed67e5e2aba31839e8662df22e052c44b8ff350ab9",
+    "layouts.css": "7e5d59e9032b1bf9cc73a4b80e7a10f834bcd76496038f8ddee3dcdfc64ccbf1",
+    "registry.json": "5a60209b66aa1ca7e49b2798a9923a81b44bcdc65f3552ce2e5c3b6d5359d95a"
+  },
+  "output_sha256": {
+    "01_全景示例.html": "721e77d9d479a11655e8516f007e1a8a3a3592c46d5f36dbab81f4ad90f5b46c",
+    "_explanation_spec.json": "1b38f5b64c3902e2ccc0bd35e1404952cde575c06938b504dda0170c290a8674",
+    "quality_report.json": "bcce7babba9bd180353da4e48b27b020fbca7cd496a97ba946761a3cfddf7e68"
+  }
+}

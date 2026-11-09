@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>论文初稿</title>
+<style>
+/* §4.1.2 CSS：与 §3.2 同源（--ink/--sub/--line/--bg/--brand/--brand2/--note/--note-b） */
+:root{
+  --ink:#0B2E36; --sub:#4A6572; --line:#E2EAEE; --bg:#F4F8FA;
+  --brand:#1E6FA8; --brand2:#12A594; --note:#FFF8E6; --note-b:#F0C36D;
+}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Sego UI","PingFang SC","Microsoft YaHei",sans-serif;
+  line-height:1.75;font-size:15px}
+.wrap{max-width:880px;margin:0 auto;padding:32px 22px 72px}
+header.top{background:linear-gradient(120deg,#0B2E36,#1E6FA8);color:#fff;
+  border-radius:16px;padding:30px 30px 26px;box-shadow:0 10px 30px rgba(11,46,54,.18)}
+header.top h1{margin:0 0 8px;font-size:26px;letter-spacing:.5px}
+.dc{opacity:.92;font-size:13.5px;margin-top:6px}
+.dc2{color:var(--sub);font-size:13px;text-align:center;margin:6px 0 18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;
+  padding:24px 26px;margin-top:20px;box-shadow:0 2px 10px rgba(11,46,54,.04)}
+h2{font-size:21px;margin:0 0 14px;color:var(--ink)}
+h3{font-size:17px;margin:18px 0 8px;color:var(--ink);border-left:4px solid var(--brand2);padding-left:12px}
+p{margin:8px 0;color:#22373d}
+ul{margin:8px 0;padding-left:20px}
+.formula{background:#F0F7FA;border:1px dashed #9CC7D8;border-radius:10px;
+  padding:12px 16px;margin:12px 0;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:14px;color:#0B4A5C;text-align:center;overflow-x:auto}
+.note{background:var(--note);border-left:4px solid var(--note-b);border-radius:8px;
+  padding:12px 16px;margin:14px 0;font-size:13.5px;color:#6B5320}
+footer{text-align:center;color:var(--sub);font-size:12.5px;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- ===== 封面 ===== -->
+  <header class="top">
+    <h1>论文初稿 · v1</h1>
+    <!-- 页数/图数/表数：未成稿写「待定 / 成稿后回填」，禁止编造 -->
+    <div class="dc">22 页 · 图 15 张 · 表 8 张 · 参考文献 12 篇</div>
+  </header>
+
+  <div class="card">
+    <h2>赛题研究</h2>
+    <div class="dc2">22 页 · 图 15 张 · 表 8 张 · 参考文献 12 篇</div>
+
+    <h3>摘要</h3>
+    <p>……（一段覆盖四问的统一框架 + 每问一句话结论 + 关键可核验数字，与 code/ 同源）</p>
+
+    <h3>目录</h3>
+    <ul>
+      <li>一、题目重述与信息结构</li>
+      <li>二、数据预处理与探索性分析</li>
+      <li>三、核心指标与建模骨架</li>
+      <li>四、从问题一到问题四的升级路径</li>
+      <li>五、结果与灵敏度分析</li>
+      <li>六、模型评价与结论</li>
+      <li>附录</li>
+    </ul>
+
+    <h3>第三章（节选）</h3>
+    <div class="formula">关键公式</div>
+    <p>……（至少展示 1–2 个章节节选，证明论文真正成稿）</p>
+    <div class="note">……</div>
+  </div>
+
+  <footer>2026 CUMCM X 题 · 赛题名 · 论文初稿</footer>
+</div>
+</body>
+</html>

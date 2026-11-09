@@ -164,14 +164,14 @@ export async function probePendingInterruptIds(agentId: string, threadId: string
 /**
  * 按 `status:'cancelled'` 把给定的中断全部回答掉，让线程回到「能正常发新 run」。
  *
- * 只求消费掉：**事件全部丢弃**（不渲染、不进对话区），失败也不抛 ——
- * 调用方拿返回值决定要不要提示用户。
+ * 清理本身不渲染对话。调用方可以接收续跑产生的新中断。
  */
 export async function releaseInterrupts(
   agentId: string,
   threadId: string,
   runId: string,
   interruptIds: string[],
+  onEvent: (event: AguiEvent) => void = () => {},
 ): Promise<boolean> {
   const ids = [...new Set((interruptIds || []).map((s) => (s || '').trim()).filter(Boolean))]
   if (!threadId || !ids.length) return false
@@ -193,7 +193,7 @@ export async function releaseInterrupts(
       },
       ctl.signal,
     )
-    await parseAguiStream(res, () => {}, ctl.signal)
+    await parseAguiStream(res, onEvent, ctl.signal)
     return true
   } catch {
     return false
@@ -232,7 +232,7 @@ export async function releasePendingInterrupts(
 export function resumeCoveringAll(
   answerId: string,
   live: string[],
-  payload: { output: string },
+  payload: NonNullable<AguiResumeItem['payload']>,
 ): AguiResumeItem[] {
   const ids = [...new Set([...(live || []), (answerId || '').trim()].filter(Boolean))]
   return ids.map((interruptId) => ({
@@ -340,7 +340,7 @@ export async function submitResumeCoveringAll(opts: {
   runId: string
   /** 用户真正答的那条中断 id（其余一律按 cancelled 交掉） */
   answerId: string
-  payload: { output: string }
+  payload: NonNullable<AguiResumeItem['payload']>
   signal?: AbortSignal
   onEvent: (event: AguiEvent) => void
   /**
@@ -363,15 +363,18 @@ export async function submitResumeCoveringAll(opts: {
   waitForIdle?: (deadline: number) => Promise<boolean>
 }): Promise<ResumeAttempt> {
   const { agentId, threadId, runId, answerId, payload, signal, onEvent, onAccepted, waitForIdle } = opts
+  const permission = typeof payload.approved === 'boolean'
   let extra: string[] = []
   /** 用户真正要答的那条。可能被「答错 id」的报错改写（见下方 ① 分支） */
   let answer = (answerId || '').trim()
   let degraded = false
   /** 只报一次「受理」：多轮补发时第一轮就该报出去 */
   let told = false
+  let receiptTimer: ReturnType<typeof setTimeout> | undefined
   const say = (): void => {
     if (told) return
     told = true
+    clearTimeout(receiptTimer)
     onAccepted?.()
   }
 
@@ -381,11 +384,11 @@ export async function submitResumeCoveringAll(opts: {
    * 失败轮的错误事件**暂扣**在返回值里，不直接交给调用方 —— 外层可能还要为
    * 「会话忙」再排一次队，扣着的事件等到最终结果再决定放不放。
    */
-  const submitRound = async (): Promise<ResumeAttempt & { held: AguiEvent[] }> => {
+  const submitRound = async (requestSignal?: AbortSignal): Promise<ResumeAttempt & { held: AguiEvent[] }> => {
     extra = []
     for (let round = 0; round < 3; round += 1) {
       let live: string[] = []
-      if (round === 0) {
+      if (!permission && round === 0) {
         const probe = await probePendingInterruptIds(agentId, threadId)
         live = probe.ids
         degraded = probe.degraded
@@ -398,7 +401,7 @@ export async function submitResumeCoveringAll(opts: {
           messages: [],
           resume: resumeCoveringAll(answer, [...live, ...extra], payload),
         },
-        signal,
+        requestSignal,
       )
       let error = ''
       const held: AguiEvent[] = []
@@ -412,13 +415,18 @@ export async function submitResumeCoveringAll(opts: {
         /* 第一个非错误事件 = 平台已经接了这个 resume（run 起来了）。契约拒绝发生在 run
            开始**之前**，只会给 RUN_ERROR、不会有任何先导事件 —— 2026-10-19 用
            agui_events 实证：被拒的 run 一条事件都没落库，受理的从 RUN_STARTED 开始。 */
-        say()
+        if (!permission || ev.type === 'RUN_STARTED') say()
         onEvent(ev)
-      }, signal)
+      }, requestSignal)
       if (!error) {
+        if (permission && !told) {
+          return { error: '没有收到审批受理回执，请核对当前会话后重试', repaired: false, degraded, held }
+        }
         say() /* 空流也算受理：后端没动静，但也没报错 */
         return { error: '', repaired: round > 0, degraded, held: [] }
       }
+      // 权限审批只回答用户看到的那项。缺项或 ID 已变时由后端拒绝。
+      if (permission) return { error, repaired: false, degraded, held }
       /* ① 「答了陈旧 id」：卡片上的 interruptId 与线程当前 tool_call 不是同一次挂起
          （平台重发换了 id，而会话级接口读不到新 id）。报错里直接带着在等的那条 ⇒
          换 id 后**用原来的答案**重发一次，用户的填写不丢。 */
@@ -443,19 +451,30 @@ export async function submitResumeCoveringAll(opts: {
   /* 会话忙的排队上限：与追问排队同量级；超过就如实报错，别让卡片无限转圈。 */
   const deadline = Date.now() + BUSY_WAIT_MAX_MS
   for (;;) {
-    const r = await submitRound()
+    const receiptController = permission ? new AbortController() : undefined
+    const requestSignal = receiptController && signal
+      ? AbortSignal.any([signal, receiptController.signal])
+      : receiptController?.signal ?? signal
+    if (receiptController) receiptTimer = setTimeout(() => receiptController.abort(), RELEASE_TIMEOUT_MS)
+    const r = await submitRound(requestSignal).catch((error: unknown) => {
+      if (!permission || told) throw error
+      const reason = receiptController?.signal.aborted
+        ? '没有收到审批受理回执，请核对当前会话后重试'
+        : error instanceof Error ? error.message : '审批请求失败'
+      return { error: reason, repaired: false, degraded, held: [] }
+    }).finally(() => clearTimeout(receiptTimer))
     if (!r.error) {
       r.held.forEach(onEvent)
       return { error: '', repaired: r.repaired, degraded }
     }
-    const busy = !!waitForIdle && isSessionBusyText(r.error)
+    const busy = !!waitForIdle && !(permission && told) && isSessionBusyText(r.error)
     if (!busy || signal?.aborted) {
-      r.held.forEach(onEvent)
+      if (!permission || told) r.held.forEach(onEvent)
       return { error: r.error, repaired: r.repaired, degraded }
     }
     const idle = await waitForIdle(deadline)
     if (!idle) {
-      r.held.forEach(onEvent)
+      if (!permission || told) r.held.forEach(onEvent)
       return { error: r.error, repaired: r.repaired, degraded }
     }
   }

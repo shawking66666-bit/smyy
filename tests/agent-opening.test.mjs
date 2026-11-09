@@ -1,0 +1,215 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const { build } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
+const root = path.resolve(import.meta.dirname, '..')
+const values = new Map()
+globalThis.localStorage = globalThis.sessionStorage = {
+  getItem: (key) => values.get(key) ?? null,
+  setItem: (key, value) => values.set(key, String(value)),
+  removeItem: (key) => values.delete(key),
+}
+globalThis.window = {
+  location: { origin: 'http://localhost:5181' }, setTimeout, clearTimeout,
+  addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+}
+const bundled = await build({
+  stdin: { contents: `
+    export { buildAnalysisPrompt } from '@/api/analysisRun';
+    export { buildAnimationPrompt } from '@/api/animRun';
+    export { buildCodePrompt } from '@/api/codeRun';
+    export { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening';
+    export { resolveCase, buildRequest, buildAskPrompt, prepareAttachments, holdFiles, resetHeld, syncProblemTitle } from '@/stores/analysis';
+    export { beginTask, captureTask, getTask, setTaskCase, setTaskThread } from '@/stores/tasks';
+    export { refreshTaskScope } from '@/stores/taskScope';
+    export { normalizeContract } from '@/utils/analysis/normalize';
+    export { problemTitleFromText, problemFileTitle } from '@/utils/problemFileTitle';
+  `, resolveDir: root, loader: 'ts' },
+  bundle: true, platform: 'browser', format: 'esm', write: false,
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
+  plugins: [{ name: 'test-alias', setup(api) {
+    api.onResolve({ filter: /^@\// }, ({ path: name }) => {
+      const base = path.join(root, 'src', name.slice(2))
+      return { path: [`${base}.ts`, path.join(base, 'index.ts')].find(fs.existsSync) }
+    })
+    api.onLoad({ filter: /[\\/]stores[\\/]analysis\.ts$/ }, ({ path: file }) => ({
+      contents: fs.readFileSync(file, 'utf8') + '\nexport { buildRequest, buildAskPrompt, prepareAttachments, syncProblemTitle };', loader: 'ts',
+    }))
+  } }],
+})
+const M = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'))
+const typed = '请分析某小区微网的光伏与储能调度，比较不同购电方案的成本，并解释模型假设和约束，同时讨论用电高峰对结果的影响。'
+
+test('题名识别使用明确题号或题名标签，保留英文间隔，缺题名时不猜测', () => {
+  assert.equal(M.problemTitleFromText('2026 年数学建模竞赛题目\n（请先阅读论文规范）\nC 题 微网与外部电网电力调控策略\n微网是为解决光伏发电'), '微网与外部电网电力调控策略')
+  assert.equal(M.problemTitleFromText('C题\n微网与外部电网电力调控策略\n正文'), '微网与外部电网电力调控策略')
+  assert.equal(M.problemTitleFromText('E题 SEM 广告投放策略\n正文'), 'SEM 广告投放策略')
+  assert.equal(M.problemTitleFromText('## 题目名称：城市交通规划\n正文'), '城市交通规划')
+  for (const text of ['', 'C题', 'C题\n问题1 求解', '日期,电价,负载', '这是一段没有题名的正文']) assert.equal(M.problemTitleFromText(text), '')
+})
+
+test('附件准备在预热前提取题名并更新显示，保留任务身份；不提取数据附件', async () => {
+  const { task, ref, handle } = titleTask()
+  const messages = []
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/agui/run/')) {
+      messages.push(JSON.parse(init.body).messages[0].content[0].text)
+      return new Response('data: {"type":"RUN_FINISHED"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+    }
+    return Response.json({ fileName: 'C题.txt', ref: '@uploads/C.txt', size: 30 })
+  }
+  M.resetHeld()
+  M.holdFiles('home', [new File(['C题 微网与外部电网电力调控策略'], 'C题.txt')], 'problem')
+  await M.prepareAttachments(ref.caseId, task.threadId, 'C题', true, handle)
+  assert.ok(messages[0].startsWith('微网与外部电网电力调控策略\n\n'))
+  const updated = M.getTask(task.id)
+  assert.equal(updated.displayTitle, '微网与外部电网电力调控策略')
+  for (const key of ['title', 'caseId', 'threadId']) assert.equal(updated[key], task[key])
+  M.resetHeld()
+  M.holdFiles('home', [new File(['C题 不该使用的附件标题'], 'C题.txt')], 'data')
+  await M.prepareAttachments(ref.caseId, 'data-only-title', 'C题', true)
+  assert.ok(messages[1].startsWith('C题\n\n'))
+  M.resetHeld()
+})
+
+test('内置赛题直接以题名开场，保留原题面及结构化请求', () => {
+  const ref = M.resolveCase('p3', '', true)
+  const request = M.buildRequest(ref)
+  const prompt = M.buildAnalysisPrompt(request)
+  assert.ok(prompt.startsWith(ref.title + '\n\n'))
+  assert.ok(prompt.includes(ref.text))
+  assert.ok(prompt.includes(JSON.stringify(request, null, 2)))
+  assert.match(prompt, /只做.*题意分析与建模路线/)
+})
+
+test('用户题面以完整原文开场，超过短标题长度仍保留', () => {
+  const ref = M.resolveCase('', typed, false)
+  assert.ok(typed.length > ref.title.length)
+  assert.ok(M.buildAnalysisPrompt(M.buildRequest(ref)).startsWith(typed + '\n\n'))
+})
+
+test('仅上传文件时以题目文件名开场', () => {
+  const ref = M.resolveCase('', '', false, false, ['干扰源定位.pdf'])
+  assert.ok(M.buildAnalysisPrompt(M.buildRequest(ref)).startsWith('干扰源定位.pdf\n\n'))
+})
+
+test('对话追问先发送用户原话，保留后续指令边界', () => {
+  const prompt = M.buildAskPrompt({ caseId: 'test-case' }, '请重新分析第二问')
+  assert.ok(prompt.startsWith('请重新分析第二问\n\n'))
+  assert.match(prompt, /artifacts\/test-case\//)
+  assert.match(prompt, /ui_gate/)
+})
+
+test('S2 S3 以题名开场，阶段说明和结构化请求仍保留', () => {
+  const req = { title: '干扰源定位', case_id: 'case', question_id: 1, model: { name: '优化模型' } }
+  for (const [buildPrompt, stage] of [[M.buildAnimationPrompt, 'S2'], [M.buildCodePrompt, 'S3']]) {
+    const prompt = buildPrompt(req, ['truth/problem_contract.json'])
+    assert.ok(prompt.startsWith(req.title + '\n\n'))
+    assert.ok(prompt.includes(stage))
+    assert.ok(prompt.includes(JSON.stringify(req, null, 2)))
+  }
+})
+
+test('真实附件准备请求先以题名或原文预热，再上传，预热不启动分析', async () => {
+  const requests = []
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init })
+    if (String(url).includes('/agui/run/')) {
+      return new Response('data: {"type":"RUN_FINISHED"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+    }
+    assert.ok(String(url).endsWith('/attachments'))
+    return Response.json({ fileName: 'data.csv', ref: '@uploads/data.csv', size: 4 })
+  }
+  for (const ref of [M.resolveCase('p3', '', true), M.resolveCase('', typed, false)]) {
+    M.resetHeld()
+    M.holdFiles('home', [new File(['a,b'], 'data.csv')], 'data')
+    const opening = M.agentOpening(ref.title, ref.source === 'user' ? ref.text : '')
+    const result = await M.prepareAttachments(ref.caseId, `opening-${requests.length}`, opening, true)
+    assert.deepEqual(result.failed, [])
+    const [ready, upload] = requests.slice(-2)
+    const message = JSON.parse(ready.init.body).messages[0].content[0].text
+    assert.ok(message.startsWith(opening + '\n\n'))
+    assert.match(message, /只回复「就绪」两个字，不要做任何分析/)
+    assert.ok(upload.init.body instanceof FormData)
+    assert.ok(M.buildAnalysisPrompt(M.buildRequest(ref)).startsWith(opening + '\n\n'))
+  }
+  M.resetHeld()
+})
+
+function titleTask() {
+  const jwt = `header.${Buffer.from(JSON.stringify({ userId: 'opening-user', exp: 4_000_000_000 })).toString('base64url')}.signature`
+  for (const key of ['access_token', 'agent_access_token']) localStorage.setItem(key, jwt)
+  for (const key of ['user_id', 'agent_user_id']) localStorage.setItem(key, 'opening-user')
+  M.refreshTaskScope()
+  const task = M.beginTask({ title: 'C题', protoId: '', fromDetail: false })
+  const ref = M.resolveCase('', '', false, false, ['C题.pdf'])
+  M.setTaskCase(task.id, ref.caseId)
+  M.setTaskThread(task.id, `session-${task.id}`)
+  return { task: M.getTask(task.id), ref, handle: M.captureTask(task.id) }
+}
+
+test('契约提取完整题名后，本地与平台同步；重复恢复无需重复改名', async () => {
+  const patches = []
+  let remoteTitle = 'C题'
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/title')) {
+      patches.push(JSON.parse(init.body))
+      remoteTitle = patches.at(-1).title
+      return new Response(null, { status: 204 })
+    }
+    if (String(url).includes('/sessions?')) return Response.json([{ sessionId: task.threadId, title: remoteTitle }])
+    return Response.json({})
+  }
+  const { task, ref, handle } = titleTask()
+  const contract = M.normalizeContract({ case_id: ref.caseId, problem_title: '微网与外部电网的电力调控策略' })
+  await M.syncProblemTitle(ref, handle, task.threadId, contract.title)
+  assert.equal(M.getTask(task.id).displayTitle, contract.title)
+  assert.deepEqual(patches, [{ title: contract.title }])
+  assert.equal(M.buildRequest(ref).problem.title, contract.title)
+  assert.ok(M.buildAnalysisPrompt(M.buildRequest(ref)).startsWith(contract.title + '\n\n'))
+  await M.syncProblemTitle(ref, handle, task.threadId, contract.title)
+  assert.equal(patches.length, 1)
+})
+
+test('旧的站点预热和阶段自动标题可修正，用户自定义名称保留', async () => {
+  let remoteTitle
+  const patches = []
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/title')) {
+      patches.push(JSON.parse(init.body))
+      return new Response(null, { status: 204 })
+    }
+    if (String(url).includes('/sessions?')) return Response.json([{ sessionId: task.threadId, title: remoteTitle }])
+    return Response.json({})
+  }
+  const { task, ref, handle } = titleTask()
+  for (const title of [M.buildSessionReadyPrompt('C题').replace(/\s+/g, ' ').slice(0, 40) + '…',
+    M.buildSessionReadyPrompt('完整题名').replace(/\s+/g, ' ').slice(0, 40) + '…',
+    '（站点自动消息）我接下来要给你一道数学建模题…', '这是同一道数学建模赛题的下一阶段：**S2 分析动画**…']) {
+    remoteTitle = title
+    await M.syncProblemTitle(ref, handle, task.threadId, '完整题名')
+  }
+  assert.equal(patches.length, 4)
+  remoteTitle = '我的电网调度实验'
+  await M.syncProblemTitle(ref, handle, task.threadId, '完整题名')
+  assert.equal(patches.length, 4)
+})
+
+test('题名同步失败保留本地提取结果；缺题名时不请求、不编造', async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/sessions?')) throw new Error('offline')
+    return Response.json({})
+  }
+  const { task, ref, handle } = titleTask()
+  await M.syncProblemTitle(ref, handle, task.threadId, '从文件提取的完整题名')
+  assert.equal(M.getTask(task.id).displayTitle, '从文件提取的完整题名')
+  let requests = 0
+  globalThis.fetch = async () => { requests++; return Response.json({}) }
+  await M.syncProblemTitle(ref, handle, task.threadId, '')
+  assert.equal(requests, 0)
+  assert.equal(M.getTask(task.id).displayTitle, '从文件提取的完整题名')
+})

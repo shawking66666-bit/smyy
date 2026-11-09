@@ -34,7 +34,7 @@ const out = await build({
     export { threadIdOf, rotateThread } from '@/stores/analysis';
     export { authApi } from '@/api/auth'; export { clearTokens, http, rawFetch } from '@/api/http';
     export { fetchSessionRunStatus, sessionHasWork } from '@/api/session';
-    export * from '@/data/runHandoff';`,
+    export * from '@/data/runHandoff'; export {normalizeContract} from '@/utils/analysis/normalize';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
@@ -83,6 +83,22 @@ test('任务与选择按智能体账号分区，切回保留原绑定；业务 I
   assert.equal(M.viewedTaskId.value, a.id)
   assert.equal(M.getTask(a.id).threadId, 'main-partition-a')
   assert.equal(M.getTask(b.id), null)
+})
+
+test('读题题名只用于显示，本地恢复不改变原始题面、会话键和绑定', () => {
+  account('title-reader')
+  const task = create('C题')
+  M.setTaskThread(task.id, 'main-title-reader')
+  const original = { title: task.title, caseId: task.caseId, threadId: task.threadId }
+  const contract = M.normalizeContract({ case_id: task.caseId, problem_title: ' 微网与外部电网的电力调控策略 ', questions: [] })
+  assert.equal(contract.title, '微网与外部电网的电力调控策略')
+  M.patchTask(task.id, { displayTitle: contract.title })
+  account('title-other')
+  account('title-reader')
+  const restored = M.getTask(task.id)
+  assert.equal(restored.displayTitle, contract.title)
+  assert.deepEqual({ title: restored.title, caseId: restored.caseId, threadId: restored.threadId }, original)
+  assert.equal(M.normalizeContract({ case_id: 'missing-title', questions: [] }).title, '')
 })
 
 test('同题的两条任务分配独立会话，切回取原会话，不能批量回写或重复绑定', () => {

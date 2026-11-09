@@ -27,10 +27,11 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
   let draining = false
   let disposed = false
 
-  function enqueue(text: string, files: File[]): string {
+  function enqueue(text: string, files: File[], { next = false } = {}): string {
     const item: OutboxMessage = { id: createUuid(), text: text.trim(),
       files: files.map(file => ({ file, error: '' })), status: 'queued', note: '等待发送' }
-    state.items.push(item)
+    if (next) state.items.unshift(item)
+    else state.items.push(item)
     void pump()
     return item.id
   }

@@ -3,12 +3,16 @@ import copy
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "agent/数学建模解答助手/skills/mm-2-Web动画实现规范/scripts"
 sys.path.insert(0, str(SCRIPTS))
-from render_animation import _render_htmls
+from render_animation import _normalize_parts, _render_htmls
+from analysis_motion import brief_errors
 from deck_enricher import enrich_parts, normalize_chart_specs
 from deck_render import TutorialGenerationError, _validate_reference_structure
+sys.path.insert(0, str(SCRIPTS.parents[1] / "mm-2-动画一致性与可用性验收/scripts"))
+from check_animation import check
 
 EXPLANATION = (
     "每个关键词按单元口径判断所属类别，先核对点击与注册的分母，再读取实际消耗和转化率，"
@@ -118,6 +122,63 @@ def authored_parts():
 
 
 class AnimationRenderingTest(unittest.TestCase):
+    def test_analysis_mode_requires_real_mechanism_and_checks_output(self):
+        parts, _ = authored_parts()
+        for part in parts:
+            for scene in part["scenes"]:
+                scene["blocks"] = [scene["blocks"][0] if part is parts[0] else {"type": "flow",
+                    "nodes": [{"key": "term", "label": "关键词"}, {"key": "rule", "label": "分类约束"}],
+                    "edges": [["term", "rule"]]}, {"type": "html", "html": "<p>检查分类口径。</p>"}]
+        parts[0]["scenes"][2]["blocks"][0] = {"type": "matrix", "cols": ["含义"], "rows": [{"label": "时段", "cells": ["日内"]}]}
+        story = {
+            "title": "词进入对应类别", "source": "本问分类规则",
+            "nodes": [{"id": "term", "label": "关键词", "note": "同一观测单位"},
+                      {"id": "group", "label": "分类区", "note": "按条件分流"}],
+            "beats": [
+                {"title": "筛选前", "caption": "词还在规则外。", "positions": {"term": [20, 50], "group": [75, 50]},
+                 "active": ["term"], "edges": []},
+                {"title": "筛选后", "caption": "符合条件，进入分类区。", "positions": {"term": [20, 50], "group": [75, 50]},
+                 "active": ["group"], "edges": []},
+            ],
+        }
+        parts[1]["scenes"][0]["blocks"][0] = {"type": "story", "story": story}
+        with self.assertRaisesRegex(TutorialGenerationError, "实际变化"):
+            _render_htmls({"parts": _normalize_parts({"parts": parts}), "analysis_only": True})
+
+        story["beats"][1]["scales"] = {"term": 0.6}
+        compiled = _normalize_parts({"parts": parts})
+        pages = _render_htmls({"parts": compiled, "analysis_only": True})
+        with TemporaryDirectory() as output:
+            out = Path(output)
+            for page in pages:
+                (out / page["file"]).write_text(page["html"], encoding="utf-8")
+            results = check(out, None, 1000, analysis_only=True)
+            self.assertFalse([item for item in results if item["status"] == "FAIL"], results)
+            self.assertEqual(sum(item["item_id"].startswith("F14") and item["status"] == "PASS" for item in results), 2)
+
+    def test_analysis_storyboard_must_match_current_version_and_scene(self):
+        parts, _ = authored_parts()
+        records = []
+        for question, part in zip(("global", "q01"), parts):
+            result = {"primary_artifacts": ["analysis_v1.1.md"], "selected_model_id": "M-TEST"}
+            result["animation_brief"] = {
+                "question_id": question, "analysis_ref": "analysis_v1.1.md", "selected_model_id": "M-TEST",
+                "scenes": [{
+                    "viewer_question": "怎样判断类别", "claim": scene["h1"], "visual_kind": "分组示意",
+                    "entities": ["关键词"], "states": ["读取", "归类"], "visual_change": "关键词进入类别",
+                    "interaction": "切换条件", "expected_feedback": "规则决定去向",
+                    "source_anchors": [scene["source_anchor"]],
+                } for scene in part["scenes"]],
+            }
+            records.append((question, result))
+        self.assertEqual(brief_errors(parts, records), [])
+        with self.subTest("stale"):
+            records[1][1]["primary_artifacts"] = ["analysis_v1.2.md"]
+            self.assertTrue(any("当前分析版本" in error for error in brief_errors(parts, records)))
+        with self.subTest("different scene"):
+            parts[1]["scenes"][0]["h1"] = "任意改写标题"
+            self.assertTrue(any("标题或来源" in error for error in brief_errors(parts, records)))
+
     def test_preserves_authored_chart_and_slider(self):
         parts, facts = authored_parts()
         chart = {"type": "chart", "id": "extra_cost", "title": "补充成本", "spec": {"n": 3, "yMin": 0, "yMax": 10, "series": [{"name": "成本", "c": "#146c87", "d": [1, 2, 3]}]}}

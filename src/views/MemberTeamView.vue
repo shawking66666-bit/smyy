@@ -183,7 +183,7 @@
             <tr><th>申请额度</th><th>用途</th><th>期望到账</th><th>状态</th><th>提交时间</th></tr>
           </thead>
           <tbody>
-            <tr v-for="a in applications" :key="a.id">
+            <tr v-for="a in pagedApplications" :key="a.id">
               <td class="num">{{ a.quota }}</td>
               <td>{{ a.purpose }}</td>
               <td class="muted">{{ a.expectDate || '—' }}</td>
@@ -195,6 +195,12 @@
             </tr>
           </tbody>
         </table>
+        <SimplePager
+          :page="appPage"
+          :page-count="appPageCount"
+          :total="applications.length"
+          @change="gotoAppPage"
+        />
       </section>
     </template>
   </div>
@@ -208,6 +214,7 @@ import { memberApi, type QuotaApplication, type TeamInfo } from '@/api/member'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 import SiteNav from '@/components/site/SiteNav.vue'
+import SimplePager from '@/components/common/SimplePager.vue'
 
 const router = useRouter()
 const memberStore = useMemberStore()
@@ -220,6 +227,21 @@ function goHome(): void {
 
 const team = ref<TeamInfo | null>(null)
 const applications = ref<QuotaApplication[]>([])
+
+/* 申请记录分页：后端 /team/applications 返回团队全量记录（单团队量小），
+   前端本地切片分页，每页 10 条，与后台管理页的 SimplePager 风格一致 */
+const APP_PAGE_SIZE = 10
+const appPage = ref(0)
+const appPageCount = computed(() => Math.max(1, Math.ceil(applications.value.length / APP_PAGE_SIZE)))
+const pagedApplications = computed(() =>
+  applications.value.slice(appPage.value * APP_PAGE_SIZE, (appPage.value + 1) * APP_PAGE_SIZE),
+)
+
+function gotoAppPage(next: number): void {
+  if (next < 0 || next >= appPageCount.value) return
+  appPage.value = next
+}
+
 const drafts = reactive<Record<string, number>>({})
 const joinCode = ref('')
 const joinName = ref('')
@@ -297,6 +319,8 @@ async function load(): Promise<void> {
     }
     if (data?.id && canManage.value) {
       applications.value = await memberApi.myApplications()
+      /* 记录刷新后回到第一页，避免停在已不存在的页码上看到空表 */
+      appPage.value = 0
     }
   } catch (e) {
     notify(e instanceof Error ? e.message : '团队信息加载失败', true)
@@ -858,14 +882,27 @@ onMounted(async () => {
   cursor: pointer;
   font-family: inherit;
 }
+/* 操作提示做成固定浮层：页面可滚动后，提示原本挂在页头下方，
+   滚到「成员与额度」区域时在视口外，会被当成「保存成功但没提示」 */
 .notice {
-  padding: 10px 14px;
+  position: fixed;
+  top: 78px; /* SiteNav 固定 66px 高，紧贴其下 */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70; /* 高于弹窗遮罩(60)，弹窗内错误另走 applyError */
+  max-width: min(92vw, 560px);
+  padding: 10px 18px;
   border-radius: 10px;
   font-size: 13px;
-  margin-bottom: 14px;
   background: #effaf8;
   border: 1px solid #b8e8e2;
   color: #0b6e68;
+  box-shadow: 0 10px 28px -12px rgba(11, 46, 54, 0.35);
+  animation: noticeIn 0.2s ease;
+}
+@keyframes noticeIn {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 .notice.error {
   background: #fdf1ee;

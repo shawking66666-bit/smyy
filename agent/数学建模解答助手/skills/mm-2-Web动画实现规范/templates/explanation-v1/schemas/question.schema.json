@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/base"
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "question"
+        },
+        "context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "question_id",
+            "task",
+            "selected_model_id",
+            "model_reason",
+            "mechanism"
+          ],
+          "properties": {
+            "question_id": {
+              "$ref": "common.schema.json#/$defs/text"
+            },
+            "task": {
+              "$ref": "common.schema.json#/$defs/text"
+            },
+            "selected_model_id": {
+              "$ref": "common.schema.json#/$defs/text"
+            },
+            "model_reason": {
+              "$ref": "common.schema.json#/$defs/text"
+            },
+            "mechanism": {
+              "$ref": "common.schema.json#/$defs/text"
+            },
+            "deliverables": {
+              "$ref": "common.schema.json#/$defs/texts"
+            },
+            "verification": {
+              "$ref": "common.schema.json#/$defs/texts"
+            },
+            "selection_ref": {
+              "$ref": "common.schema.json#/$defs/text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "delivery": {
+            "const": "full"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "context": {
+            "required": [
+              "deliverables",
+              "verification"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

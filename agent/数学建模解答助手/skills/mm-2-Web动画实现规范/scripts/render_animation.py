@@ -30,7 +30,8 @@ from typing import Any, Dict, List
 sys.path.insert(0, str(Path(__file__).resolve().parent / "modules"))
 
 from data_facts import compute_facts, resolve_chart_data  # noqa: E402
-from deck_enricher import deck_quality_report, enrich_parts, normalize_chart_specs  # noqa: E402
+from analysis_motion import brief_errors  # noqa: E402
+from deck_enricher import chinese_number, deck_quality_report, enrich_parts, infer_question_count, normalize_chart_specs  # noqa: E402
 from deck_render import (  # noqa: E402
     TutorialGenerationError,
     _clean_scene,
@@ -140,7 +141,11 @@ def main() -> int:
     parser.add_argument("--problem", required=True, help="题目目录或题目 PDF 路径")
     parser.add_argument("--out-dir", required=True, help="HTML 产物目录（如 animation/）")
     parser.add_argument("--facts", default=None, help="facts.json 路径；缺省时从题目附件现算")
+    parser.add_argument("--inputs", default=None, help="explanation-v1 的显式来源清单；旧协议不使用")
     parser.add_argument("--title", default=None, help="覆盖标题；缺省用 scene_map.title")
+    parser.add_argument("--analysis-only", action="store_true", help="S2 分析动画，逐问检查实际状态变化")
+    parser.add_argument("--analysis-brief", action="append", type=Path, default=[],
+                        help="含当前分镜的 analysis_result.json，每档传一次")
     parser.add_argument(
         "--deterministic",
         action="store_true",
@@ -150,6 +155,30 @@ def main() -> int:
 
     if not args.deterministic and not args.scene_map:
         raise SystemExit("缺少 --scene-map（或用 --deterministic 做链路自测）")
+    if args.analysis_only and (args.deterministic or not args.facts or not Path(args.facts).is_file() or not args.analysis_brief):
+        parser.error("--analysis-only 需要 scene_map、可读的 --facts 和各档 --analysis-brief")
+
+    payload = _load_scene_map(Path(args.scene_map)) if args.scene_map else None
+    if payload is not None and "protocol" in payload:
+        if args.analysis_only:
+            parser.error("--analysis-only 用于 scene_map；explanation-v1 走其显式协议")
+        from modules.explanation_contract import PROTOCOL
+        if payload["protocol"] == PROTOCOL:
+            from modules.explanation_contract import ContractError
+            from modules.explanation_render import generate
+            try:
+                if args.deterministic:
+                    raise ContractError("UNSUPPORTED_CAPABILITY", "$.deterministic", "Legacy selftest cannot render explanation-v1")
+                print(json.dumps(generate(args.scene_map, args.inputs, args.out_dir), ensure_ascii=False))
+                return 0
+            except ContractError as exc:
+                failure = {"status": "error", "errors": [exc.error]}
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                failure = {"status": "error", "errors": [{"code": "INVALID_SPEC" if isinstance(exc, json.JSONDecodeError) else "INPUT_ACCESS_ERROR", "field_path": "$.inputs", "message": str(exc)}]}
+        else:
+            failure = {"status": "error", "errors": [{"code": "UNSUPPORTED_CAPABILITY", "field_path": "$.protocol", "message": "Unknown explicit protocol"}]}
+        print(json.dumps(failure, ensure_ascii=False))
+        return 1
 
     question, problem = _resolve_problem_question(args.problem)
 
@@ -167,20 +196,33 @@ def main() -> int:
             "summary": "Audited deterministic deck built from the problem statement and parsed attachment facts.",
             "parts": [],
         }
-    else:
-        payload = _load_scene_map(Path(args.scene_map))
-
     title = str(args.title or payload.get("title") or problem.get("title") or "数模演易")
     summary = str(payload.get("summary") or "")
 
     parts = _normalize_parts(payload) if not args.deterministic else []
-    parts, question_count = enrich_parts(parts, question, facts)
+    if args.analysis_only:
+        question_count = infer_question_count(question, parts)
+        names = ["全局问题分析", *(f"问题{chinese_number(i)}分析" for i in range(1, question_count + 1))]
+        if [part["name"] for part in parts] != names:
+            raise SystemExit(f"分析分档必须完整且按题序编写：{'、'.join(names)}")
+        records = []
+        for path in args.analysis_brief:
+            try:
+                records.append((path, json.loads(path.read_text(encoding="utf-8"))))
+            except (OSError, ValueError) as exc:
+                raise SystemExit(f"读取分析分镜失败：{path}：{exc}") from exc
+        errors = brief_errors(parts, records)
+        if errors:
+            raise SystemExit("S1/S2 分镜对账失败：\n  - " + "\n  - ".join(errors))
+    else:
+        parts, question_count = enrich_parts(parts, question, facts)
 
     deck: Dict[str, Any] = {
         "title": title,
         "summary": summary,
         "parts": parts,
         "question_count": question_count,
+        "analysis_only": args.analysis_only,
     }
     resolve_chart_data(facts, deck)
     normalize_chart_specs(deck)
@@ -188,7 +230,7 @@ def main() -> int:
     do_validate = not args.deterministic
     if do_validate:
         try:
-            _validate_reference_structure(parts, strict_layout=True)
+            _validate_reference_structure(parts, strict_layout=True, analysis_only=args.analysis_only)
         except TutorialGenerationError as exc:
             errors = (exc.debug_info or {}).get("structure_errors") or [str(exc)]
             print("结构闸门未通过，按下列条目修 scene_map.json 后重跑：", file=sys.stderr)
@@ -223,6 +265,8 @@ def main() -> int:
         "source_pdf_sha256": _sha256(pdf_path) if pdf_path.is_file() else None,
         "scene_map": str(Path(args.scene_map).resolve()) if args.scene_map else None,
         "scene_map_sha256": _sha256(Path(args.scene_map)) if args.scene_map and Path(args.scene_map).is_file() else None,
+        **({"analysis_briefs": [{"path": str(path), "sha256": _sha256(path)} for path in args.analysis_brief]}
+           if args.analysis_only else {}),
         "attachments": [
             {"name": item.get("name"), "size": item.get("size"), "suffix": item.get("suffix")}
             for item in (facts.get("_catalog") or [])

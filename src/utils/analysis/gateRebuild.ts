@@ -25,10 +25,10 @@
  * 本模块只出数据、不发 run、不碰 DOM：调用方决定怎么呈现、要不要 resume。
  */
 
-import { listPendingInterrupts } from '@/api/formInterrupt'
+import { listLiveInterruptIds, listPendingInterrupts } from '@/api/formInterrupt'
 import { fetchSessionTranscript } from '@/api/session'
 import type { AguiInterrupt } from '@/types/agui'
-import { gateFromInterrupts, type GateSpec } from './gate'
+import { gateFromInterrupts, gateToolCallId, type GateSpec } from './gate'
 
 /** 表单类工具白名单 —— 与 `utils/analysis/gate.ts` 认的两套协议对齐 */
 export const FORM_TOOL_NAMES = ['ui_form_advanced', 'ui_gate', 'ui_form'] as const
@@ -122,6 +122,7 @@ export async function rebuildPendingGate(
   agentId: string,
   sessionId: string,
   preset?: TranscriptLike[],
+  includePlanApproval = false,
 ): Promise<PendingGate | null> {
   if (!sessionId) return null
 
@@ -137,6 +138,28 @@ export async function rebuildPendingGate(
   if (!messages.length) return null
 
   const resolved = collectResolvedToolCallIds(messages)
+
+  if (includePlanApproval) {
+    const plans = messages.flatMap(blocksOf).filter(
+      (b) => b.type === 'tool_call' && b.name === 'plan_exit' && typeof b.id === 'string' && !resolved.has(b.id),
+    )
+    if (plans.length) {
+      // 转录只提供计划内容，真正能续跑的中断 ID 必须来自平台快照。
+      const liveIds = await listLiveInterruptIds(agentId, sessionId)
+      for (const interruptId of liveIds) {
+        const toolCallId = gateToolCallId(interruptId)
+        const plan = plans.find((b) => b.id === toolCallId)
+        if (!plan) continue
+        const input = inputOf(plan.input)
+        const toolName = 'plan_exit'
+        const spec = gateFromInterrupts([{
+          id: interruptId,
+          metadata: { toolName, toolInput: input, 'agentscope.interruptKind': 'permission_confirm' },
+        }])
+        if (spec) return { spec, interruptId, runId: '', toolCallId, toolName, input }
+      }
+    }
+  }
 
   /* 登记表：① 拿复合 interruptId（resume 必须用它，裸 toolCallId 后端会报
      "does not match any open interrupt"）② 拿完整 toolInput（转录入参被截断时回退）③ 拿 runId */

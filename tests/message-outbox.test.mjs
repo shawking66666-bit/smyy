@@ -52,6 +52,16 @@ test('确认卡保持排队 不擅自提交或取消', async t => {
   assert.match(outbox.state.items[0].note, /确认卡/)
   assert.equal(calls.length, 0)
 })
+test('显式补发确认表单优先于暂停队列中的后续指令', async t => {
+  const { outbox, calls } = setup(t)
+  outbox.state.paused = true
+  outbox.enqueue('继续下一步', [])
+  outbox.enqueue('补发表单', [], { next: true })
+  assert.deepEqual(calls, [])
+  outbox.resume()
+  await tick()
+  assert.deepEqual(calls[0], ['send', '补发表单'])
+})
 test('附件部分失败不发正文 重试复用成功文件', async t => {
   let fail = true; const uploads = []; const sent = []
   const { outbox } = setup(t, {

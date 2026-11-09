@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "DEMO",
+  "title": "示例赛题标题",
+  "background": "用 2 至 4 句复述题面背景，只写题面已有事实。",
+  "questions": [
+    {
+      "id": "Q1",
+      "title": "第一问标题",
+      "statement": "完整复述第一问要求，保留关键条件与单位。",
+      "source": "题面第 1 页，问题一",
+      "objective": "要得到的目标量",
+      "constraints": ["约束一", "约束二"],
+      "required_outputs": ["结果表", "趋势图"]
+    },
+    {
+      "id": "Q2",
+      "title": "第二问标题",
+      "statement": "完整复述第二问要求，说明与第一问的关系。",
+      "source": "题面第 2 页，问题二",
+      "objective": "要得到的目标量",
+      "constraints": ["约束一"],
+      "required_outputs": ["结果表"]
+    }
+  ],
+  "constants": [
+    {
+      "name": "示例常数",
+      "value": 100,
+      "unit": "件",
+      "source": "题面第 1 页第 2 段",
+      "note": "仅作模板，替换为真实常数"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A1",
+      "text": "研究期内需求连续且可分割。",
+      "rationale": "题面给出的时间粒度为日，且未限制整数批量。"
+    }
+  ],
+  "symbols": [
+    {"symbol": "x", "meaning": "决策变量", "unit": "件"},
+    {"symbol": "c", "meaning": "单位成本", "unit": "元/件"}
+  ],
+  "attachments": [
+    {
+      "path": "题目/附件1.xlsx",
+      "role": "提供历史需求数据",
+      "sheets": ["Sheet1"],
+      "notes": "字段说明见数据字典"
+    }
+  ],
+  "deliverables": ["求解代码", "数据表", "图表", "论文"]
+}

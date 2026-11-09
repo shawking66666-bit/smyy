@@ -1,0 +1,44 @@
+[
+  {
+    "eventSequence": 19728,
+    "eventType": "TOOL_CALL_RESULT",
+    "runId": "srv-9f7a4c1590ec",
+    "recordedAt": "2026-11-06T01:30:04.542643Z",
+    "payload": {
+      "role": "tool",
+      "type": "TOOL_CALL_RESULT",
+      "runId": "srv-9f7a4c1590ec",
+      "content": "\"Error: 缺少智能体或会话标识，无法提交交付。\"",
+      "threadId": "main-5ffc9bbd-ead7-49a9-a484-3e8695d0fe85",
+      "toolCallId": "call-fb28cc9f-c9c0-4276-bf16-f2955b0071d0"
+    }
+  },
+  {
+    "eventSequence": 20048,
+    "eventType": "TOOL_CALL_RESULT",
+    "runId": "srv-9f7a4c1590ec",
+    "recordedAt": "2026-11-06T01:30:10.569704Z",
+    "payload": {
+      "role": "tool",
+      "type": "TOOL_CALL_RESULT",
+      "runId": "srv-9f7a4c1590ec",
+      "content": "\"Error: 缺少智能体或会话标识，无法提交交付。\"",
+      "threadId": "main-5ffc9bbd-ead7-49a9-a484-3e8695d0fe85",
+      "toolCallId": "call_00_Rq0443Rvv35qlRujhfIA7054"
+    }
+  },
+  {
+    "eventSequence": 22681,
+    "eventType": "TOOL_CALL_RESULT",
+    "runId": "srv-9f7a4c1590ec",
+    "recordedAt": "2026-11-06T01:30:24.893767Z",
+    "payload": {
+      "role": "tool",
+      "type": "TOOL_CALL_RESULT",
+      "runId": "srv-9f7a4c1590ec",
+      "content": "\"Error: 缺少智能体或会话标识，无法上报状态。\"",
+      "threadId": "main-5ffc9bbd-ead7-49a9-a484-3e8695d0fe85",
+      "toolCallId": "call_00_V9MwYMA5OIeq8tqDv6KA6730"
+    }
+  }
+]

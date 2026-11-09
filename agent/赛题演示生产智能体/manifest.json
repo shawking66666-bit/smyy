@@ -1,0 +1,150 @@
+{
+  "schema_version": "1.0",
+  "agent": {
+    "name": "赛题演示生产智能体",
+    "dir_name": "赛题演示生产智能体",
+    "id_rule": "UUID.nameUUIDFromBytes(dir_name) — 与平台 FileSystemAgentLoader 一致，目录名即稳定唯一 id",
+    "type": "file-based",
+    "version": "2.10.0",
+    "source_doc": "docs/开发文档_v2.8.md（随包收录）",
+    "tags": [
+      "赛题演示",
+      "内容生产",
+      "数模建模"
+    ],
+    "summary": "把赛题做成可直接交付的演示内容：animation + replay 两套，RUN 导入模式下另含从论文智能体 RUN 目录搬运的 code / result（数字零现算）；路径与命名编译期锁定，与数模演易平台互补。",
+    "capabilities": [
+      "按《五文件夹内容制作规范》为 pX 批量产出风格一致的内容文件（独立实算模式交付面：animation / replay）",
+      "RUN 导入模式（注入 RESULTS_SOURCE）：结果与代码由论文智能体 RUN 目录产出——import_results.py 四道校验（结构/validation=pass/manifest 哈希/trace 勾稽）后导入证据，data.json 依据证据池撰写、数字零现算，code/result 搬运改名（哈希一致门禁），交付面 animation/replay/code/result",
+      "内容密度与交互深度硬门禁：每份动画 ≥6 幕 / ≥2000 字 / ≥5 处交互 / ≥3 类构件（verify 实测）",
+      "隔离构建区 __build__ → 单一 finalize 事务性落盘，中途失败不污染交付树",
+      "数据通道先行：_stage/code 实算（或 RUN 导入证据）→ data.json → 动画与复现消费同一份，数字同源",
+      "replay 为平台复现包（与 public/cases/p5 同架构）：五份动画以 DEMO_HTML 常量内联、iframe.srcdoc 挂独立文档，零外部相对路径外链，离线可还原",
+      "三层分离（内容真相 / 表现规格 / 编排）：不让 LLM 重写整份 HTML"
+    ],
+    "scope": {
+      "delivery_folders": [
+        "animation",
+        "replay"
+      ],
+      "delivery_folders_import_mode": [
+        "animation",
+        "replay",
+        "code",
+        "result"
+      ],
+      "stage_only": [
+        "code"
+      ],
+      "retired": [
+        "guide"
+      ],
+      "note": "2026-11-03 范围裁剪：独立实算模式交付面只含动画与复现，code 落 _stage/code/。2026-11-06（v2.10.0）分工改造：注入 RESULTS_SOURCE 切 RUN 导入模式，交付面恢复 animation/replay/code/result，内容从论文智能体 RUN 目录搬运（import_report.json 为形态标记），本包对 RUN 零写入零现算。"
+    }
+  },
+  "io_contract": {
+    "inputs": {
+      "pX": "题号，决定交付路径根（任务创建时指定）",
+      "slug": "全小写英文短横线名，五文件夹一致（平台集中发号注入，智能体不推断）",
+      "N": "版本号，五文件夹同号（平台集中发号注入，智能体不推断）",
+      "PROBLEM_SOURCE": "题源目录：含题面 PDF + 附件 xlsx/csv + 可选参考实现（平台转存后注入）",
+      "RESULTS_SOURCE": "论文智能体 RUN 目录（只读；可选，注入即切 RUN 导入模式：结果与代码由该 RUN 产出，本智能体零现算；契约见 agent-io-spec.md §2.5）"
+    },
+    "outputs": {
+      "tree": "R/<pX>/{animation,replay}/（交付面；RUN 导入模式另含 code/、result/）；R/<pX>/_stage/{data.json,code/,imported/,import_report.json}（中间物层）",
+      "animation": "01_全局问题分析.html … 05_问题X分析.html",
+      "replay": "平台复现包形态，命名 <pX>_<slug>_replay_v<N>.html（题号前缀对齐 public/cases/p5，2026-11-03 起；历史产物亦有不带前缀者）。verify.py 的 slug_re 用 (.+?) 宽松锚定，故前缀与 slug 一并计入，仍满足「同一次交付 slug/N 唯一」。",
+      "code": "RUN 导入模式：<slug>_code_v<N>.py（RUN 代码/ 主程序复制改名，哈希须与 imported/代码/ 一致）",
+      "result": "RUN 导入模式：<slug>_result_v<N>.html（RUN 论文/paper.html 复制改名）+ <slug>_result_02_v<N>.md（按 paper_trace.yaml 生成的支撑材料清单）",
+      "_stage": "data.json + build_data.py + code/<slug>_code_v<N>.py（独立模式实算凭证）+ imported/（RUN 导入证据）+ import_report.json（导入凭证）"
+    }
+  },
+  "isolation": {
+    "runtime_root_R": "runtimes/{agentId}/{sessionId} — 智能体唯一可写域",
+    "delivery_root_D": "public/cases（外部 smyy 仓库，仅平台 publish 步骤写入）",
+    "build_area": "R/<pX>/__build__/ — 生成阶段唯一写入处",
+    "stage_area": "R/<pX>/__build__/_stage/ — 中间物层（data.json / build_data.py / code/）",
+    "local_debug_R": "Agent/runtimes/{agentId}/{sessionId}/（默认本地运行态根，gitignore）"
+  },
+  "knowledge_package": {
+    "mount": "knowledge/",
+    "references": [
+      "knowledge/references/spec.md（内容制作规范 · 唯一真相源）",
+      "knowledge/references/agent-io-spec.md（I/O 契约：题源 / 产出 / 命名）",
+      "knowledge/references/selfcheck.json（自检清单 · verify 审核门勾稽）",
+      "knowledge/references/asset_baseline.json（四类模板 SHA-256 基线）"
+    ],
+    "assets": [
+      "knowledge/assets/animation-shell.html（在用，模板哈希比对项）",
+      "knowledge/assets/replay-shell.html（在用，模板哈希比对项）",
+      "knowledge/assets/code-skeleton.py（中间物 _stage/code 骨架）",
+      "knowledge/assets/p5-components.css（v2.8.3 新增，p5 版式组件样式，生成器内联注入）",
+      "knowledge/assets/animation-interactions.js（v2.9.0 新增，六类交互构件实现）",
+      "knowledge/assets/animation-interactions.css（v2.9.0 新增，交互构件样式）",
+      "knowledge/assets/guide-shell.html（已下线，vendored 快照保留）",
+      "knowledge/assets/result-shell.html（已下线，vendored 快照保留）"
+    ],
+    "provenance": "vendored 自维护者侧 case-fivefolders skill 真相源（见 SYNC.md，仅维护者重挂载时使用，接收人无需关心），规范更新只在 skill 侧一处发生，本包按 SYNC.md 重新挂载刷新"
+  },
+  "tools": {
+    "scaffold": {
+      "path": "tools/scaffold.py",
+      "commands": [
+        "init",
+        "finalize",
+        "clean",
+        "status",
+        "archive",
+        "publish",
+        "baseline"
+      ],
+      "scope": "职责限定在运行态根 R 内；finalize 校验交付面（RUN 导入模式为四文件夹 + import_report.json status=pass）"
+    },
+    "verify": {
+      "path": "tools/verify.py",
+      "modes": [
+        "--phase build|delivery|all",
+        "--selfcheck（审核门勾稽）",
+        "--selftest（故障注入+幂等）"
+      ],
+      "covers": "§9 可执行验收：模板哈希 / 结构命名 / replay 全内联 / 动画数值纪律 / 内容深度 / 三通道归因 / 语法门禁；_stage/import_report.json 存在时自动追加 RUN 导入门禁（imported 哈希复验、data.json 数字 ⊆ RUN 证据池、code/result 与 RUN 产物哈希一致）"
+    },
+    "import_results": {
+      "path": "tools/import_results.py",
+      "modes": [
+        "--run <RUN> --root <R> --pX <pX>",
+        "--selftest"
+      ],
+      "covers": "RUN 导入校验器（v2.10.0 分工改造）：结构齐全 / validation=pass / manifest 逐文件 sha256 / trace claims 勾稽，全过才把证据复制到 __build__/_stage/imported/ 并写 import_report.json；RUN 只读，失败不落半份"
+    }
+  },
+  "review_gate": {
+    "ref": "开发文档 §7.7",
+    "trigger": "verify 自动校验全过、finalize 之前",
+    "reviewer": "默认人类专家；可配置二次校验 agent 初审 + 人类抽检",
+    "subagent": "subagents/二次校验智能体.md"
+  },
+  "publish": {
+    "ref": "开发文档 §7.4",
+    "executor": "平台发布步骤（非智能体）",
+    "flow": "归档 D/<pX> 旧版到 D/_archive/<pX>/v(prev)/ → 外推 R/<pX> → git add/commit/push",
+    "credentials": "平台 secret 管理，不进脚本、不进交付树"
+  },
+  "runtime_dependencies": {
+    "node": "node --check 校验动画内联脚本",
+    "python": "3.12（code 主程序 / scaffold / verify）",
+    "openpyxl": "读附件、写 result1…4.xlsx 与 data.json",
+    "PyMuPDF": "题面 PDF 文本抽取"
+  },
+  "registration": {
+    "platform_format": "file-based agent：目录置于 {workspace-root}/agents/<dir_name>/",
+    "files_consumed_by_platform": [
+      "AGENTS.md（frontmatter tags + 正文）",
+      "subagents/*.md（二次校验智能体已带平台派发 frontmatter：mode/steps/workspace/tools）",
+      "skills/（spec-0/1/2 三技能：规范入口、生成纪律、构建验收与交接；spec-2/scripts 为 tools/ 同源副本）",
+      "knowledge/",
+      "tools/"
+    ],
+    "loader": "com.tipdm.agentplatform.config.FileSystemAgentLoader"
+  }
+}

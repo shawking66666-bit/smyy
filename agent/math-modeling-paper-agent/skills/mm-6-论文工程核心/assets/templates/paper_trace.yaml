@@ -1,0 +1,26 @@
+schema_version: "1.0"
+problem_id: DEMO
+claims:
+  - id: C001
+    statement: 第一问的最优日补货量为 120 件
+    value: 120
+    unit: 件
+    channel: derived
+    source: 数据/q1_result.csv
+    locator: "row=1,col=quantity"
+    method: 线性规划，见 代码/q1_solve.py
+  - id: C002
+    statement: 第一问的最小总成本为 12345.67 元
+    value: 12345.67
+    unit: 元
+    channel: derived
+    source: 数据/q1_result.csv
+    locator: "row=1,col=total_cost"
+    method: 目标函数值
+  - id: C003
+    statement: 题面给出的单位缺货成本为 50 元
+    value: 50
+    unit: 元
+    channel: quote
+    source: 解析/problem_spec.json
+    locator: "constants[name=单位缺货成本].value"

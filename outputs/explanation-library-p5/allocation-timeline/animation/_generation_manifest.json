@@ -1,0 +1,38 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "resolved_templates": [
+    {
+      "id": "question-timeline",
+      "version": "1.0.0"
+    }
+  ],
+  "source_documents": {
+    "examples/allocation-question-family-analysis.md": {
+      "path": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\templates\\explanation-v1\\examples\\allocation-question-family-analysis.md",
+      "version": "fixture-p5-1",
+      "sha256": "e748b65f47ef5ab7e0cb9dcc1e5160097f9fdabf297f4e44cded35fd58b34b12"
+    }
+  },
+  "source_map": {
+    "analysis": {
+      "document_ref": "examples/allocation-question-family-analysis.md",
+      "version": "fixture-p5-1",
+      "locator": "机制说明"
+    }
+  },
+  "spec_sha256": "0532c11b0e611032a7a998324650e3b0e278a93dd7da00651b1d3d01278dac9c",
+  "inputs_sha256": "c0cafbb215b7b9207db791d9434895996a13162da3def01cca5f11d594aba877",
+  "renderer_assets_sha256": {
+    "runtime.js": "c2d74639dd37f4a1c4217ed35bf49f82379456e66c6cd2e2e0adf5f7f5e2d25e",
+    "layouts.css": "72eec81ec91912da093ed52f27ddee72ff6d7d40b86e07b24f36a34ac6f5e609",
+    "registry.json": "0cd7afe80dd9b99f7a5f5c31ac14ee208b52b9c5a12d7b10cd97dc51d1584478"
+  },
+  "output_sha256": {
+    "02_时间线示例.html": "f537494bda66b5d26210b35feee6b342343d09394973e8c19b603618e1d6e9c5",
+    "_explanation_spec.json": "48df37b439aa696dba10f612fc3a63b6cb566cb99d3c29b8d293b80784cce358",
+    "quality_report.json": "8b94a0e20efec8af3cb494720bc9ce0b72aee6a1bf38ffc59e46b0aa06c1a8ca"
+  },
+  "entry_files_sha256": {}
+}

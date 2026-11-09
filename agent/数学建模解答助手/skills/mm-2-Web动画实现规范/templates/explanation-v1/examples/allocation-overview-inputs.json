@@ -1,0 +1,11 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "documents": {
+    "examples/allocation-overview-analysis.md": {
+      "path": "allocation-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "sha256": "5115fbb915496e578807454c2cc682774428f69490e41b918577b92376b4148b"
+    }
+  }
+}

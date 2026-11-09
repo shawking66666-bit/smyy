@@ -1,0 +1,24 @@
+# 平台内部版交接模板。
+# 团队版命令行模式不依赖此文件；脚手架模式在每轮结束前按此口径输出。
+# artifacts 使用“自身会话目录 + 会话内相对路径”，不要写绝对路径。
+【TASK_RESULT】
+status: COMPLETED
+stage: PAPER_READY
+case_id: <case_id>
+completed:
+  - 题目解析
+  - 代码与数据
+  - 论文
+in_progress: []
+remaining:
+  - 独立复核
+artifacts:
+  - <自身会话目录>/artifacts/<case_id>/paper/paper_v1.0.md
+  - <自身会话目录>/artifacts/<case_id>/paper/paper_v1.0.html
+  - <自身会话目录>/artifacts/<case_id>/paper/supporting_files.json
+  - <自身会话目录>/artifacts/<case_id>/qa/qa_paper_depth.json
+missing_artifacts:
+  - paper/paper_v1.0.pdf：宿主缺少浏览器与 PDF 库，本轮未验证
+next_action: 独立复核读取 paper_depth 与 trace 后给出 blocking 结论
+summary: 已产出论文 Markdown、单文件 HTML 与深度评分；PDF 未验证
+resumable: true

@@ -1,0 +1,345 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "full",
+  "title": "资源分配 全局分析",
+  "data_status": "synthetic",
+  "result_status": "pending",
+  "source_map": {
+    "analysis": {
+      "document_ref": "examples/allocation-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "locator": "机制说明"
+    },
+    "questions": {
+      "document_ref": "examples/allocation-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "locator": "问题地图"
+    },
+    "route": {
+      "document_ref": "examples/allocation-overview-analysis.md",
+      "version": "fixture-p4-1",
+      "locator": "分析路线"
+    }
+  },
+  "scope": "global",
+  "context": {
+    "objective": "观察容量对服务量的影响",
+    "objects": [
+      "object-0",
+      "object-1",
+      "object-2"
+    ],
+    "question_map": [
+      {
+        "question_id": "q03",
+        "task": "合并两条评估分支并列出验证边界",
+        "depends_on": [
+          "q01",
+          "q02"
+        ],
+        "conditions": "使用两条分支的教学分析",
+        "deliverables": [
+          "验证清单与局限"
+        ],
+        "source_refs": [
+          "questions"
+        ]
+      },
+      {
+        "question_id": "q01",
+        "task": "解释容量如何影响教学服务量",
+        "depends_on": [],
+        "conditions": "容量作为独立输入",
+        "deliverables": [
+          "容量机制讲解"
+        ],
+        "source_refs": [
+          "questions"
+        ],
+        "entry_file": "q01/02_小问示例.html"
+      },
+      {
+        "question_id": "q02",
+        "task": "说明需求与资源的约束关系",
+        "depends_on": [],
+        "conditions": "需求分支独立评估",
+        "deliverables": [
+          "约束口径说明"
+        ],
+        "source_refs": [
+          "questions"
+        ]
+      }
+    ],
+    "direction": "先分别解释容量机制与需求条件 再核对共同验证边界"
+  },
+  "scenes": [
+    {
+      "id": "panorama",
+      "template_id": "global-panorama",
+      "template_version": "1.0.0",
+      "mode": "explain",
+      "content": {
+        "objects": [
+          {
+            "id": "object-0",
+            "label": "服务能力",
+            "description": "服务能力的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "object-1",
+            "label": "需求队列",
+            "description": "需求队列的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "id": "object-2",
+            "label": "完成服务",
+            "description": "完成服务的教学示意对象",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "from": "object-0",
+            "to": "object-2",
+            "label": "机制联系",
+            "source_refs": [
+              "analysis"
+            ]
+          },
+          {
+            "from": "object-1",
+            "to": "object-2",
+            "label": "输入条件",
+            "source_refs": [
+              "analysis"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "overview",
+          "intent": "explain",
+          "caption": "第 {{step}} 拍 认识对象与关系",
+          "explanation": "教学合成数据 尚未运行正式模型",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-0",
+            "object-2"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-0"
+          },
+          "state_bindings": {
+            "step": "state.step_number"
+          }
+        },
+        {
+          "id": "conditions",
+          "intent": "explain",
+          "caption": "再看影响输出的另一项输入",
+          "explanation": "沿着关系连线 核对输入怎样进入同一个输出对象",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-1"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-1"
+          }
+        },
+        {
+          "id": "output",
+          "intent": "conclude",
+          "caption": "最后回到需要解释的输出",
+          "explanation": "这里只说明对象之间的机制联系 正式结果仍待运行",
+          "source_refs": [
+            "analysis"
+          ],
+          "focus_ids": [
+            "object-2"
+          ],
+          "action": {
+            "type": "select-object",
+            "object_id": "object-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "questions",
+      "template_id": "global-question-map",
+      "template_version": "1.0.0",
+      "mode": "explain",
+      "content": {
+        "question_ids": [
+          "q03",
+          "q01",
+          "q02"
+        ]
+      },
+      "steps": [
+        {
+          "id": "q01",
+          "intent": "explain",
+          "caption": "解释容量如何影响教学服务量",
+          "explanation": "容量作为独立输入",
+          "source_refs": [
+            "questions"
+          ],
+          "focus_ids": [
+            "q01"
+          ]
+        },
+        {
+          "id": "q02",
+          "intent": "explain",
+          "caption": "说明需求与资源的约束关系",
+          "explanation": "需求分支独立评估",
+          "source_refs": [
+            "questions"
+          ],
+          "focus_ids": [
+            "q02"
+          ]
+        },
+        {
+          "id": "q03",
+          "intent": "explain",
+          "caption": "合并两条评估分支并列出验证边界",
+          "explanation": "使用两条分支的教学分析",
+          "source_refs": [
+            "questions"
+          ],
+          "focus_ids": [
+            "q03"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "route",
+      "template_id": "global-route",
+      "template_version": "1.0.0",
+      "mode": "explain",
+      "content": {
+        "stages": [
+          {
+            "id": "inputs",
+            "kind": "inputs",
+            "label": "输入材料",
+            "description": "识别当前教学分析和输入口径",
+            "items": [
+              {
+                "label": "教学分析与变量定义",
+                "status": "input",
+                "source_refs": [
+                  "analysis"
+                ]
+              }
+            ],
+            "source_refs": [
+              "route"
+            ]
+          },
+          {
+            "id": "approach",
+            "kind": "approach",
+            "label": "分析方向",
+            "description": "先分别解释容量机制与需求条件 再核对共同验证边界",
+            "items": [
+              {
+                "label": "已审核机制说明",
+                "status": "selected",
+                "source_refs": [
+                  "route"
+                ]
+              },
+              {
+                "label": "其他方向待审核",
+                "status": "candidate",
+                "source_refs": [
+                  "route"
+                ]
+              }
+            ],
+            "source_refs": [
+              "route"
+            ]
+          },
+          {
+            "id": "verification",
+            "kind": "verification",
+            "label": "验证与交付",
+            "description": "核对来源和适用范围 正式结果仍待运行",
+            "items": [
+              {
+                "label": "结果验证与正式交付",
+                "status": "pending",
+                "source_refs": [
+                  "route"
+                ]
+              }
+            ],
+            "source_refs": [
+              "route"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "inputs",
+          "intent": "explain",
+          "caption": "输入材料",
+          "explanation": "识别当前教学分析和输入口径",
+          "source_refs": [
+            "route"
+          ],
+          "focus_ids": [
+            "inputs"
+          ]
+        },
+        {
+          "id": "approach",
+          "intent": "explain",
+          "caption": "分析方向",
+          "explanation": "先分别解释容量机制与需求条件 再核对共同验证边界",
+          "source_refs": [
+            "route"
+          ],
+          "focus_ids": [
+            "approach"
+          ]
+        },
+        {
+          "id": "verification",
+          "intent": "explain",
+          "caption": "验证与交付",
+          "explanation": "核对来源和适用范围 正式结果仍待运行",
+          "source_refs": [
+            "route"
+          ],
+          "focus_ids": [
+            "verification"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -65,6 +65,8 @@
       for (const [id, point] of Object.entries(beat.positions)) {
         if (!ids.has(id) || !Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite) || point[0] < 13 || point[0] > 87 || point[1] < 15 || point[1] > 85) throw Error('坐标需引用真实对象且位于舞台内');
       }
+      if (beat.scales !== undefined && (!beat.scales || typeof beat.scales !== 'object' || Array.isArray(beat.scales)
+        || Object.entries(beat.scales).some(([id, scale]) => !beat.positions[id] || !Number.isFinite(scale) || scale < .5 || scale > 1))) throw Error('缩放需引用可见对象，范围 0.5–1');
       if (beat.active.some(id => !beat.positions[id]) || beat.edges.some(edge => !Array.isArray(edge) || edge.length !== 2 || edge.some(id => !beat.positions[id]))) throw Error('焦点和连线需引用本拍可见对象');
     });
     return data;
@@ -91,7 +93,7 @@
     }
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 1000 400'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true'); svg.classList.add('story-links'); board.appendChild(svg);
-    const nodes = {};
+    const nodes = Object.create(null);
     const note = element('div', 'story-object-note', '点选对象查看它在模型中的含义', root);
     data.nodes.forEach(n => {
       const el = element('button', 'story-object', undefined, board); el.type = 'button'; el.dataset.node = n.id;
@@ -107,8 +109,8 @@
     const dots = element('div', 'story-beats', undefined, controls);
     const next = element('button', '', '下一步', controls);
     element('span', 'story-mode', '按拍探索', controls);
-    let index = 0, timer = null, raf = null, current = {}, paths = [];
-    data.nodes.forEach(n => { current[n.id] = [50,50]; });
+    let index = 0, timer = null, raf = null, current = Object.create(null), paths = [];
+    data.nodes.forEach(n => { current[n.id] = [50,50,1]; });
 
     function pause() { clearTimeout(timer); timer = null; play.textContent = '播放'; play.setAttribute('aria-pressed', 'false'); syncAutoStatus(); }
     function show(i, instant = false) {
@@ -131,8 +133,10 @@
       function frame(now) {
         const t = duration ? Math.min(1,(now-start)/duration) : 1, eased = 1-Math.pow(1-t,3);
         for (const [id,to] of Object.entries(beat.positions)) {
-          current[id] = [from[id][0]+(to[0]-from[id][0])*eased,from[id][1]+(to[1]-from[id][1])*eased];
+          const target = [...to, beat.scales?.[id] ?? 1];
+          current[id] = from[id].map((value, axis) => value + (target[axis] - value) * eased);
           nodes[id].style.left = current[id][0]+'%'; nodes[id].style.top = current[id][1]+'%';
+          nodes[id].style.transform = `translate(-50%,-50%) scale(${current[id][2]})`;
         }
         beat.edges.forEach(([a,b],j) => {
           const [x1,y1] = current[a].map((v,k)=>v*(k?4:10)), [x2,y2] = current[b].map((v,k)=>v*(k?4:10)), mid = (x1+x2)/2;

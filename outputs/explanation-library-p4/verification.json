@@ -1,0 +1,62 @@
+[
+  {
+    "domain": "allocation",
+    "recipe": "global-full",
+    "html": [
+      "E:\\数模演易\\smyy\\outputs\\explanation-library-p4\\allocation-global-full\\animation\\01_全局问题分析.html"
+    ],
+    "pass": 17,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "recipe": "question-map",
+    "html": [
+      "E:\\数模演易\\smyy\\outputs\\explanation-library-p4\\allocation-question-map\\animation\\01_问题地图示例.html"
+    ],
+    "pass": 16,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "allocation",
+    "recipe": "route",
+    "html": [
+      "E:\\数模演易\\smyy\\outputs\\explanation-library-p4\\allocation-route\\animation\\01_分析路线示例.html"
+    ],
+    "pass": 16,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "recipe": "global-full",
+    "html": [
+      "E:\\数模演易\\smyy\\outputs\\explanation-library-p4\\forecast-global-full\\animation\\01_全局问题分析.html"
+    ],
+    "pass": 16,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "recipe": "question-map",
+    "html": [
+      "E:\\数模演易\\smyy\\outputs\\explanation-library-p4\\forecast-question-map\\animation\\01_问题地图示例.html"
+    ],
+    "pass": 16,
+    "fail": 0,
+    "not_tested": 2
+  },
+  {
+    "domain": "forecast",
+    "recipe": "route",
+    "html": [
+      "E:\\数模演易\\smyy\\outputs\\explanation-library-p4\\forecast-route\\animation\\01_分析路线示例.html"
+    ],
+    "pass": 16,
+    "fail": 0,
+    "not_tested": 2
+  }
+]

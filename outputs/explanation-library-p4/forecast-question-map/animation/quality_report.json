@@ -1,0 +1,19 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "html_files": [
+    "01_问题地图示例.html"
+  ],
+  "scenes": 1,
+  "steps": 2,
+  "result_status": "pending",
+  "data_status": "synthetic",
+  "source_count": 3,
+  "data_summary": {},
+  "warnings": [
+    "Single-scene library demonstration, not a complete S2 delivery",
+    "Visual interaction and real-agent handoff require separate acceptance"
+  ],
+  "qa_status": "pending"
+}

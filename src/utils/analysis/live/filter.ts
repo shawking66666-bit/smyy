@@ -15,6 +15,7 @@
  */
 
 import { taskResultText } from './taskResultText'
+import { DsmlFilter } from './dsml'
 
 export type FilterCategory =
   | 'thinking'
@@ -299,6 +300,7 @@ class StreamFilter implements DialogueFilter {
   /** 框架通知的后续行也属于通知；不能只删标题而留下任务 JSON。 */
   private notification = false
   private systemTag = false
+  private dsml = new DsmlFilter()
   private thinking = false
   private inlineTicks = 0
   private seenContent = false
@@ -328,7 +330,7 @@ class StreamFilter implements DialogueFilter {
     }
 
     /* 显示层：普通未完成行先吐字；协议行/代码围栏先扣住，避免闪现。 */
-    if (this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag && !this.thinking && !this.pending.includes('<') && this.pending) {
+    if (this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag && !this.thinking && !this.dsml.active && !this.pending.includes('<') && this.pending) {
       if (!couldBeProtocolLine(this.pending) && this.pending.length > this.partialEmitted) {
         out += this.pending.slice(this.partialEmitted)
         this.partialEmitted = this.pending.length
@@ -336,7 +338,7 @@ class StreamFilter implements DialogueFilter {
     }
 
     /* 超长单行兜底：分段喂也能出字；正常行仍等到换行，保证切分一致 */
-    if (!this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag && !this.thinking && !this.pending.includes('<') &&
+    if (!this.opts.eagerPartial && !this.fence && !this.task && !this.notification && !this.systemTag && !this.thinking && !this.dsml.active && !this.pending.includes('<') &&
       !couldBeProtocolLine(this.pending) && this.pending.length > this.opts.maxLineHold) {
       out += this.consumeLine(this.pending, false)
       this.pending = ''
@@ -415,22 +417,34 @@ class StreamFilter implements DialogueFilter {
       }
     }
 
-    if (!this.thinking && FENCE_RE.test(line)) {
+    if (!this.thinking && !this.dsml.active && FENCE_RE.test(line)) {
       this.fence = { opener: line, lines: [], startLine: this.lineNo }
       this.lineNo += 1
       return ''
     }
 
-    if (!this.thinking && TASK_RESULT_START_RE.test(line)) {
+    if (!this.thinking && !this.dsml.active && TASK_RESULT_START_RE.test(line)) {
       this.task = { opener: line, lines: [], startLine: this.lineNo, fence: '' }
       this.lineNo += 1
       if (TASK_RESULT_END_RE.test(line)) return this.closeTask()
       return ''
     }
 
-    if (!this.thinking && TASK_RESULT_END_RE.test(line)) {
+    if (!this.thinking && !this.dsml.active && TASK_RESULT_END_RE.test(line)) {
       this.lineNo += 1
       return this.opts.dropProtocol ? '' : `${line}\n`
+    }
+
+    const dsml = this.dsml.ranges(line)
+    if (dsml.length) {
+      const dropped = this.opts.dropProtocol
+      for (const [start, end] of dsml) {
+        this.queued.push({ category: 'system', text: line.slice(start, end), line: this.lineNo, dropped })
+      }
+      if (dropped) {
+        for (const [start, end] of dsml.reverse()) line = line.slice(0, start) + line.slice(end)
+      }
+      if (!line.trim()) { this.lineNo += 1; return '' }
     }
 
     line = this.separateThinking(line)

@@ -149,6 +149,7 @@ try {
       if(url.includes('/agui-events'))return json({items:[],nextAfterSequence:0,latest:true});
       if(url.includes('/artifacts'))return json([]);
       if(url.includes('/me'))return json({userId:'probe',username:'outbox-probe',role:'USER'});
+      if(url==='/api/smyy/cases')return json({items:[],total:0});
       return json([]);
     };
   ` })
@@ -164,6 +165,7 @@ try {
   })()`)
   await sleep(1200)
   assert(await evaluate(cdp, `!!document.querySelector('.work-chat-composer') && !document.getElementById('work-input').disabled`), '主工作台统一输入框可用')
+  await evaluate(cdp, `(async()=>{const component=(await import('/src/components/workbench/WorkChatComposer.vue')).default;window.__VUE_HMR_RUNTIME__.reload(component.__hmrId,{...component});await new Promise(r=>setTimeout(r,250));})()`)
   await evaluate(cdp, `(()=>{const ta=document.getElementById('work-input');ta.value='输入法选词';ta.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));ta.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true}));})()`)
   assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item').length===0 && document.getElementById('work-input').value==='输入法选词'`), '输入法选词与 Shift+Enter 不发送')
   await evaluate(cdp, `(()=>{const dt=new DataTransfer();dt.items.add(new File(['x'],'拖拽.csv'));document.querySelector('.work-chat-composer').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));const clip=new DataTransfer();clip.items.add(new File(['png'],'粘贴.png',{type:'image/png'}));document.getElementById('work-input').dispatchEvent(new ClipboardEvent('paste',{clipboardData:clip,bubbles:true,cancelable:true}));})()`)
@@ -183,7 +185,7 @@ try {
   await sleep(5500)
   const calls = await evaluate(cdp, `__outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')||r.method==='POST'&&r.url.endsWith('/attachments'))`)
   assert(calls.length===3 && calls[0].url.startsWith('/agui/') && calls[1].url.endsWith('/attachments') && calls[2].body.includes('@uploads/测试数据.csv'), '串行发送并先上传附件后提交引用')
-  assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item[data-status="sent"]').length===2`), '实际受理后才显示已发送')
+  assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item').length===0`), '实际受理后自动隐藏已发送提示')
   await evaluate(cdp, `(()=>{__outboxProbe.busy=true;__outboxProbe.failStop=true;document.getElementById('work-input').value='打断失败后不能发出';document.querySelector('.interrupt-button').click()})()`)
   await sleep(500)
   assert(await evaluate(cdp, `document.querySelector('.composer-note').textContent.includes('停止失败') && __outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')).length===2`), '停止失败保留队列且不抢发')

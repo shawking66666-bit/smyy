@@ -1,0 +1,19 @@
+{
+  "protocol": "explanation-v1",
+  "schema_version": "1.0.0",
+  "delivery": "scene-demo",
+  "html_files": [
+    "02_时间线示例.html"
+  ],
+  "scenes": 1,
+  "steps": 5,
+  "result_status": "pending",
+  "data_status": "synthetic",
+  "source_count": 1,
+  "data_summary": {},
+  "warnings": [
+    "Single-scene library demonstration, not a complete S2 delivery",
+    "Visual interaction and real-agent handoff require separate acceptance"
+  ],
+  "qa_status": "pending"
+}

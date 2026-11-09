@@ -7,6 +7,8 @@ description: 定义数学建模代码的结果、图表、指标和单位契约�
 
 ## 输出契约
 
+按 `mm-4-用户回传确定性核验/references/P0逐问核验.md` 在 `expected_outputs.json` 增加 `p0_contract`：逐问逐项映射 `problem_contract.tasks[].deliverables[]` 到同问输出，声明有题面或已确认模型依据的可执行范围/线性检查及单位、容差。其他类型的验证记录为未执行，不能用无依据的断言凑通过。缺少稳定交付项 ID 或无法关联输出时回到分析阶段处理，不虚构映射。
+
 `spec.json` 和 `expected_outputs.json` 必须逐项一致，登记：
 
 - 结果文件、图表文件和相对路径

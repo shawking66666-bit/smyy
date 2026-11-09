@@ -139,7 +139,7 @@ def _chart_blocks(scene: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> List[Dict[str, str]]:
+def check(animation_dir: Path, quality_path: Path | None, min_bytes: int, analysis_only: bool = False) -> List[Dict[str, str]]:
     results: List[Dict[str, str]] = []
 
     quality: Dict[str, Any] = {}
@@ -148,6 +148,14 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
             quality = json.loads(quality_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             quality = {}
+    if "protocol" in quality:
+        if analysis_only:
+            return [_item("F14-机制舞台", "FAIL", "分析模式参数需要 scene_map 分档产物")]
+        if quality["protocol"] == "explanation-v1":
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mm-2-Web动画实现规范/scripts"))
+            from modules.explanation_qa import check_explanation
+            return check_explanation(animation_dir)
+        return [_item("EX1-协议分流", "FAIL", "显式协议尚无对应验收实现；禁止套用旧阈值或确定性自测放行")]
     deterministic = str(quality.get("generation_mode") or "") == "deterministic-facts"
 
     html_files = sorted(p for p in animation_dir.glob("*.html"))
@@ -198,6 +206,11 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
             results.append(_item(f"F5-结构[{path.name}]", "FAIL", "该档没有幕"))
             continue
         problems: List[str] = []
+        deck_meta = data.get("deck") or {}
+        analysis_deck = deck_meta.get("analysis_only") is True
+        if analysis_only and not analysis_deck:
+            problems.append("缺分析模式标记，请用 render_animation.py --analysis-only 重新生成")
+        min_blocks = 2 if analysis_deck else 4
         for si, scene in enumerate(scenes):
             blocks = scene.get("blocks") or []
             if not blocks:
@@ -219,9 +232,17 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
                 problems.append(f"第{si + 1}幕缺 takeaway.syllabus/conclusion")
             if not str(scene.get("source_anchor") or "").strip() and not deterministic:
                 problems.append(f"第{si + 1}幕缺 source_anchor")
-            if len(blocks) < 4 and not deterministic:
-                problems.append(f"第{si + 1}幕块数 {len(blocks)} < 4")
+            if len(blocks) < min_blocks and not deterministic:
+                problems.append(f"第{si + 1}幕块数 {len(blocks)} < {min_blocks}")
         deck_name = str((data.get("deck") or {}).get("name") or path.name)
+        if analysis_deck:
+            scripts = Path(__file__).resolve().parents[2] / "mm-2-Web动画实现规范/scripts/modules"
+            if str(scripts) not in sys.path:
+                sys.path.insert(0, str(scripts))
+            from analysis_motion import mechanism_errors
+            mechanism = mechanism_errors(data, required=deck_name != "全局问题分析")
+            results.append(_item(f"F14-机制舞台[{path.name}]", "FAIL" if mechanism else "PASS",
+                                 "；".join(mechanism) if mechanism else "状态与反馈契约通过静态检查"))
         expected = "3" if "全局" in deck_name else "2~3"
         if not deterministic:
             if expected == "3" and len(scenes) != 3:
@@ -322,14 +343,18 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
                 )
             )
 
+    analysis_decks = any((data.get("deck") or {}).get("analysis_only") is True for data in decks.values())
+    if analysis_decks and any((data.get("deck") or {}).get("analysis_only") is not True for data in decks.values()):
+        results.append(_item("F14-机制舞台", "FAIL", "同一目录混有分析模式与旧模式的分档"))
+
     # F6 质量报告阈值
     if quality:
         checks = [
             ("parts", DEFAULT_MIN_PARTS),
             ("scenes", DEFAULT_MIN_SCENES),
-            ("blocks", DEFAULT_MIN_BLOCKS),
-            ("chart_points", 1),
         ]
+        if not analysis_decks:
+            checks.extend([("blocks", DEFAULT_MIN_BLOCKS), ("chart_points", 1)])
         shortfall = [
             f"{key}={quality.get(key)} < {floor}"
             for key, floor in checks
@@ -339,7 +364,7 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
             _item(
                 "F6-质量阈值",
                 "FAIL" if shortfall else "PASS",
-                "; ".join(shortfall) if shortfall else "分档/幕/块/图表点数均达标",
+                "; ".join(shortfall) if shortfall else "报告统计符合当前模式要求",
             )
         )
         for warning in quality.get("warnings") or []:
@@ -360,7 +385,7 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
         deck_name = str((data.get("deck") or {}).get("name") or fname)
         deck_idx = int((data.get("deck") or {}).get("idx") or 0)
         scenes = data.get("scenes") or []
-        if not deterministic and deck_idx > 0 and "问题" in deck_name and scenes:
+        if not deterministic and not analysis_decks and deck_idx > 0 and "问题" in deck_name and scenes:
             signature = "→".join(
                 str(b.get("type") or "") for b in scenes[0].get("blocks") or [] if isinstance(b, dict)
             )
@@ -409,7 +434,9 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
 
     repeated = [f"『{'、'.join(names)}』首幕块序列均为 {sig}" for sig, names in layout_bodies.items() if len(names) >= 3]
     layout_detail = "；".join(repeated) if repeated else "各问题档首幕布局有差异"
-    if deterministic:
+    if analysis_decks:
+        layout_status, layout_text = "NOT_TESTED", "逐问内容差异需对照分析稿复核，机制状态已单独检查"
+    elif deterministic:
         layout_status, layout_text = "PASS", "确定性自测：布局/过程语义检查不适用于无作者的场景"
     else:
         layout_status = "NOT_TESTED" if (repeated or no_process or avg_only) else "PASS"
@@ -439,7 +466,9 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int) -> Lis
 
     motion_scores = quality.get("motion_scores") or []
     low_motion = quality.get("low_motion_scenes") or []
-    if motion_scores:
+    if analysis_decks:
+        results.append(_item("F13-动画元素", "NOT_TESTED", "分析模式按机制状态验收，视觉节奏需预览", severity="P1"))
+    elif motion_scores:
         results.append(
             _item(
                 "F13-动画元素",
@@ -476,6 +505,7 @@ def main() -> int:
     parser.add_argument("--quality", default=None, help="quality_report.json 路径（默认取产物目录内同名文件）")
     parser.add_argument("--out", default=None, help="qa JSON 输出路径（默认写到产物目录上级 qa/）")
     parser.add_argument("--min-bytes", type=int, default=1000, help="单份 HTML 最小体积（默认 1000）")
+    parser.add_argument("--analysis-only", action="store_true", help="要求目录中的分档均为 S2 分析模式产物")
     args = parser.parse_args()
 
     animation_dir = Path(args.animation)
@@ -483,7 +513,7 @@ def main() -> int:
         raise SystemExit(f"产物目录不存在：{animation_dir}")
 
     quality_path = Path(args.quality) if args.quality else animation_dir / "quality_report.json"
-    results = check(animation_dir, quality_path if quality_path.is_file() else None, args.min_bytes)
+    results = check(animation_dir, quality_path if quality_path.is_file() else None, args.min_bytes, args.analysis_only)
 
     failures = [item for item in results if item["status"] == "FAIL"]
     not_tested = [item for item in results if item["status"] == "NOT_TESTED"]

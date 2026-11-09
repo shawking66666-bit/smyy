@@ -91,6 +91,7 @@ export interface ContractSymbol {
 }
 
 export interface ProblemContract {
+  title?: string
   schema_version: string
   case_id: string
   revision: string

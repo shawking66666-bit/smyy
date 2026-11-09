@@ -1,0 +1,33 @@
+{
+  "scope": "Actual collectAnimations + authenticated download API + isolated blob iframe; not full workbench task-store acceptance",
+  "results": [
+    {
+      "index": 0,
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/global/01_全景示例.html",
+      "title": "全景示例",
+      "overflow": {
+        "width": 390,
+        "scroll": 390
+      },
+      "preview": "passed",
+      "sha256": "721e77d9d479a11655e8516f007e1a8a3a3592c46d5f36dbab81f4ad90f5b46c",
+      "downloadedFilename": "download-01_全景示例.html",
+      "savedAs": "generated/a0beec6636-01_全景示例.html",
+      "downloadVerified": true
+    },
+    {
+      "index": 1,
+      "path": "artifacts/20261106_clinic_p3_bb0a4d/animation/question/02_小问示例.html",
+      "title": "小问示例",
+      "overflow": {
+        "width": 390,
+        "scroll": 390
+      },
+      "preview": "passed",
+      "sha256": "9036e1e4a604b0c5624db2a5517d6e6b6a1328c8501361c4c55db13f1558d1d3",
+      "downloadedFilename": "download-02_小问示例.html",
+      "savedAs": "generated/e7bc25e4f5-02_小问示例.html",
+      "downloadVerified": true
+    }
+  ]
+}

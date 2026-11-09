@@ -60,6 +60,24 @@ const gate = (...ids) => ({type:'RUN_FINISHED',outcome:{type:'interrupt',interru
   id:'reply:'+id,toolCallId:id,metadata:{toolName:'ui_form_advanced',toolInput:{title:id}}
 }))}})
 const deferred = () => {let resolve; const promise = new Promise(r=>resolve=r); return {promise,resolve}}
+const planApproval = {
+  type: 'RUN_FINISHED',
+  outcome: {
+    type: 'interrupt',
+    interrupts: [{
+      id: 'reply:plan-call',
+      reason: 'tool_call',
+      toolCallId: 'plan-call',
+      message: "Tool 'plan_exit' requires user confirmation before execution",
+      responseSchema: { properties: { approved: { type: 'boolean' } }, required: ['approved'], type: 'object' },
+      metadata: {
+        'agentscope.interruptKind': 'permission_confirm',
+        toolName: 'plan_exit',
+        toolInput: { summary: '请批准执行 S1a' },
+      },
+    }],
+  },
+}
 const remote = (id,role,text) => ({id,role,content:[{type:'text',text}]})
 function setup() {
   const env = globalThis.__ct = {requests:[],registered:[],deleted:[],posted:[],forms:[],transcript:[],progress:{},
@@ -281,4 +299,37 @@ for(const [name,run,request] of [
     assert.match(prompt, /工具调用失败或本轮闸门额度耗尽/)
     assert.doesNotMatch(prompt, /能用一句话问清的就别发表单/)
   }
+})
+
+test('S1 计划审批被拒收后仍可重试，批准或拒绝只回答这一条中断', async () => {
+  const { env } = setup()
+  const otherId = 'reply:other-confirmation'
+  env.stream = async () => {
+    if (env.requests.length === 1) return sse([planApproval])
+    if (env.requests.length === 2) return sse([
+      { type: 'RUN_ERROR', message: `RunAgentInput.resume must cover all open interrupts. missing=[${otherId}], unknown=[]` },
+    ])
+    return sse([{ type: 'RUN_STARTED' }, success])
+  }
+  const decisions = [true, false]
+  const receipts = []
+  const outcome = await mod.runProblemAnalysis(
+    { schema_version: '1.0', case_id: 'case', problem: { title: '题目', text: '题面' }, attachments: [] },
+    {
+      threadId: 'session', runId: 'original-run', timeoutMs: 1000,
+      onGate: async (spec, receipt) => {
+        assert.equal(spec.planApproval, true)
+        assert.equal(spec.message, '请批准执行 S1a')
+        receipts.push(receipt)
+        return { approved: decisions[receipts.length - 1] }
+      },
+    },
+  )
+  assert.doesNotMatch(outcome.failureNote ?? '', /没给出可填写的表单/)
+  assert.equal(receipts.length, 2)
+  assert.deepEqual((await Promise.all(receipts)).map(receipt => receipt.ok), [false, true])
+  assert.deepEqual(env.requests.slice(1), decisions.map(approved => ({
+    threadId: 'session', runId: 'original-run', messages: [],
+    resume: [{ interruptId: 'reply:plan-call', status: 'resolved', payload: { approved } }],
+  })))
 })

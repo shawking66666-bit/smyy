@@ -1,0 +1,352 @@
+{
+  "checkedAt": "2026-11-06T01:36:21.489Z",
+  "agentId": "14ef7e16-06c8-34ff-8845-c19866cb2689",
+  "version": 1,
+  "hasDraft": false,
+  "files": [
+    {
+      "file": "AGENTS.md",
+      "status": 200,
+      "localHash": "726c5671a6dc75099eff252c3a614edfc7e20e7e865224af8dc9ca97c3221d5f",
+      "remoteHash": "726c5671a6dc75099eff252c3a614edfc7e20e7e865224af8dc9ca97c3221d5f",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "subagents/分析动画智能体.md",
+      "status": 200,
+      "localHash": "5d8d598f474fce94a99b4208f4f7b2850d065d67de1695592410b3a764bbd8a4",
+      "remoteHash": "5d8d598f474fce94a99b4208f4f7b2850d065d67de1695592410b3a764bbd8a4",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/SKILL.md",
+      "status": 200,
+      "localHash": "4985ea78bd2e65a8e86ccab38e69eb3c9caabd6075f71a4538ccb779441f9587",
+      "remoteHash": "4985ea78bd2e65a8e86ccab38e69eb3c9caabd6075f71a4538ccb779441f9587",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-分析到场景映射/SKILL.md",
+      "status": 200,
+      "localHash": "d3d0c4b735bad8f92e648b6e1c3889263573ec7e15d5e78ba649f7e72426fd63",
+      "remoteHash": "d3d0c4b735bad8f92e648b6e1c3889263573ec7e15d5e78ba649f7e72426fd63",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-动画一致性与可用性验收/SKILL.md",
+      "status": 200,
+      "localHash": "646129d146787c155833de489c5af268ad63e90faa1114006df6bd381efd4293",
+      "remoteHash": "646129d146787c155833de489c5af268ad63e90faa1114006df6bd381efd4293",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/explanation_catalog.py",
+      "status": 200,
+      "localHash": "18b51e30e34162478e8f407f664c74b4a7adb950d54c68aa18281a6bf8f3c7b8",
+      "remoteHash": "18b51e30e34162478e8f407f664c74b4a7adb950d54c68aa18281a6bf8f3c7b8",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/install_deps.py",
+      "status": 200,
+      "localHash": "22ba4d2625c0a732b4b5bd3fc10666bbec703084cc5347ce148f9c0c133e6527",
+      "remoteHash": "22ba4d2625c0a732b4b5bd3fc10666bbec703084cc5347ce148f9c0c133e6527",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/prepare_input.py",
+      "status": 200,
+      "localHash": "88a6c8da8842eaba91a9d2174c457307754fb038af9f1b721b3266310e9c4a40",
+      "remoteHash": "88a6c8da8842eaba91a9d2174c457307754fb038af9f1b721b3266310e9c4a40",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/probe_inputs.py",
+      "status": 200,
+      "localHash": "3bb781df92a0ea6b93fde7145c0a6aee4081c4666f6a95bffd7b18e9b50a32c0",
+      "remoteHash": "3bb781df92a0ea6b93fde7145c0a6aee4081c4666f6a95bffd7b18e9b50a32c0",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/render_animation.py",
+      "status": 200,
+      "localHash": "7d61405dfd0a7c4bbcb15caf52fabab38b679a23e39fbb3894d2bcf4aef89334",
+      "remoteHash": "7d61405dfd0a7c4bbcb15caf52fabab38b679a23e39fbb3894d2bcf4aef89334",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/render_explanation.py",
+      "status": 200,
+      "localHash": "0860c847bb1641cc78aee6614b10e00433e90f79d3c346dcd06f3d7aad4a0c56",
+      "remoteHash": "0860c847bb1641cc78aee6614b10e00433e90f79d3c346dcd06f3d7aad4a0c56",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/run.cmd",
+      "status": 200,
+      "localHash": "f18aa3f84c4ae72b1db07875b3bc29b1445b16b3ed7eaf4b7972b961de7fa429",
+      "remoteHash": "f18aa3f84c4ae72b1db07875b3bc29b1445b16b3ed7eaf4b7972b961de7fa429",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/run.sh",
+      "status": 200,
+      "localHash": "a5f920857f3cdedf657f6148f19a5fc6ef84e30fb46e469541cccb8871437275",
+      "remoteHash": "a5f920857f3cdedf657f6148f19a5fc6ef84e30fb46e469541cccb8871437275",
+      "shellLfValid": false,
+      "matches": false
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/modules/data_facts.py",
+      "status": 200,
+      "localHash": "9c8016c6655133bbff52190bd37a7cc6e71e3085fbe647769361137d9cc53472",
+      "remoteHash": "9c8016c6655133bbff52190bd37a7cc6e71e3085fbe647769361137d9cc53472",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/modules/deck_enricher.py",
+      "status": 200,
+      "localHash": "70aca11e882f69c55f9b95af411b7412df71e5deeae9b2df5bba12835541718f",
+      "remoteHash": "70aca11e882f69c55f9b95af411b7412df71e5deeae9b2df5bba12835541718f",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/modules/deck_render.py",
+      "status": 200,
+      "localHash": "93c6759ddfa8b123fb72604cd6a66317e4217ed6137a9f71664e78396d52a5d4",
+      "remoteHash": "93c6759ddfa8b123fb72604cd6a66317e4217ed6137a9f71664e78396d52a5d4",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/modules/doc_parser.py",
+      "status": 200,
+      "localHash": "b4ee3a888ed92443c4e53636e84caf16659763f45db1809d21b464a2705ece10",
+      "remoteHash": "b4ee3a888ed92443c4e53636e84caf16659763f45db1809d21b464a2705ece10",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/modules/explanation_contract.py",
+      "status": 200,
+      "localHash": "760bd76b3472f118193b4fdb157a0d34b58fc045bdd777a17ed96ad0bea23067",
+      "remoteHash": "760bd76b3472f118193b4fdb157a0d34b58fc045bdd777a17ed96ad0bea23067",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/modules/explanation_inputs.py",
+      "status": 200,
+      "localHash": "e542c1bd63669e992974a1e09c75d2e3f55bb1677f878dfa021557202b9f5c3a",
+      "remoteHash": "e542c1bd63669e992974a1e09c75d2e3f55bb1677f878dfa021557202b9f5c3a",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/modules/explanation_qa.py",
+      "status": 200,
+      "localHash": "16b21d18524d9a86cea34e5d8485f75ded9cd4c7f77cce87adabf29d036ae734",
+      "remoteHash": "16b21d18524d9a86cea34e5d8485f75ded9cd4c7f77cce87adabf29d036ae734",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/scripts/modules/explanation_render.py",
+      "status": 200,
+      "localHash": "477cfb4520a21576ab030b3f9cc150378da1c738b8edbd74792d5ac0bb0e29aa",
+      "remoteHash": "477cfb4520a21576ab030b3f9cc150378da1c738b8edbd74792d5ac0bb0e29aa",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/layouts.css",
+      "status": 200,
+      "localHash": "92395b40582a2e48f87d7e649a9a37f316faed6b3a379acbf6a83bc4b5a24671",
+      "remoteHash": "92395b40582a2e48f87d7e649a9a37f316faed6b3a379acbf6a83bc4b5a24671",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/README.md",
+      "status": 200,
+      "localHash": "1dcb712dd990ab0e5918fbb7969f78c405f023fcd250dc2a3d9c4a83d137ac7f",
+      "remoteHash": "1dcb712dd990ab0e5918fbb7969f78c405f023fcd250dc2a3d9c4a83d137ac7f",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/registry.json",
+      "status": 200,
+      "localHash": "60b208829305537a2b85620dc22e273284d843f0a2666edd4e7bcd31d64cb4ba",
+      "remoteHash": "60b208829305537a2b85620dc22e273284d843f0a2666edd4e7bcd31d64cb4ba",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/runtime.js",
+      "status": 200,
+      "localHash": "77a7e20ea4431af737760a6cbeafb27592ea231e476ced8bcac7dd3bc4527b8d",
+      "remoteHash": "77a7e20ea4431af737760a6cbeafb27592ea231e476ced8bcac7dd3bc4527b8d",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/allocation-analysis.md",
+      "status": 200,
+      "localHash": "fa29215f35259f53a101e735cebd2100bd0b644d93a7ca3a7644956186082940",
+      "remoteHash": "fa29215f35259f53a101e735cebd2100bd0b644d93a7ca3a7644956186082940",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/allocation-global.json",
+      "status": 200,
+      "localHash": "6700ec037e34d3e3e4fc5e9c3f7ccebf909a59be4bb9c9ac3738c29fda9b7eb5",
+      "remoteHash": "6700ec037e34d3e3e4fc5e9c3f7ccebf909a59be4bb9c9ac3738c29fda9b7eb5",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/allocation-inputs.json",
+      "status": 200,
+      "localHash": "c8479cbcc116e776ce2eba535bb9e45e05cb47deb079c4e2196dd3a49836718e",
+      "remoteHash": "c8479cbcc116e776ce2eba535bb9e45e05cb47deb079c4e2196dd3a49836718e",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/allocation-question.json",
+      "status": 200,
+      "localHash": "c66d19cea56e0f3fe1ebf974d8d6ec3f05e009160cd9c260550ec2b6f29b5306",
+      "remoteHash": "c66d19cea56e0f3fe1ebf974d8d6ec3f05e009160cd9c260550ec2b6f29b5306",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/forecast-analysis.md",
+      "status": 200,
+      "localHash": "45bdb1c2756d85ab1f333e517f59443503928b1167c8c44464ae05d63277de8b",
+      "remoteHash": "45bdb1c2756d85ab1f333e517f59443503928b1167c8c44464ae05d63277de8b",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/forecast-global.json",
+      "status": 200,
+      "localHash": "52f98541bd3b2082102f88e501fb89270a21dc42376bb7160a842e757350d3e5",
+      "remoteHash": "52f98541bd3b2082102f88e501fb89270a21dc42376bb7160a842e757350d3e5",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/forecast-inputs.json",
+      "status": 200,
+      "localHash": "f5a8dd54ca446247368d26791c1c13e1d780e1cf542fc6f9c124dafeb7afd9a7",
+      "remoteHash": "f5a8dd54ca446247368d26791c1c13e1d780e1cf542fc6f9c124dafeb7afd9a7",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/forecast-question.json",
+      "status": 200,
+      "localHash": "616a6baf6137aa4cc816b5316138e021795c65a012ad5d8e6bb5e0d1c84786e9",
+      "remoteHash": "616a6baf6137aa4cc816b5316138e021795c65a012ad5d8e6bb5e0d1c84786e9",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/examples/invalid-focus.json",
+      "status": 200,
+      "localHash": "8e44fdcceae386642cbfc29574c442d51aca0d7bc425a33cb74ad490e44d2ab8",
+      "remoteHash": "8e44fdcceae386642cbfc29574c442d51aca0d7bc425a33cb74ad490e44d2ab8",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/schemas/common.schema.json",
+      "status": 200,
+      "localHash": "4d5558c552a0d8d6f343f676799b7f2eeb104bb03115be01b613d81cbfc59c03",
+      "remoteHash": "4d5558c552a0d8d6f343f676799b7f2eeb104bb03115be01b613d81cbfc59c03",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/schemas/global.schema.json",
+      "status": 200,
+      "localHash": "267e4eac48cb703da7773b9215c747fe3283624ed2f4506c7d4c87d2665b8063",
+      "remoteHash": "267e4eac48cb703da7773b9215c747fe3283624ed2f4506c7d4c87d2665b8063",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/schemas/inputs.schema.json",
+      "status": 200,
+      "localHash": "3078f3f0507fb20d7ed6179cdb5632f8c1388c88223104ad06db6a756346d791",
+      "remoteHash": "3078f3f0507fb20d7ed6179cdb5632f8c1388c88223104ad06db6a756346d791",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/schemas/panorama.schema.json",
+      "status": 200,
+      "localHash": "d732827901b7b41415bdd2c27f1384006297e5ab4365f7720088c66c863834cd",
+      "remoteHash": "d732827901b7b41415bdd2c27f1384006297e5ab4365f7720088c66c863834cd",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/schemas/parameter.schema.json",
+      "status": 200,
+      "localHash": "ce90d6f0ba0e630299add8a99948ca09bc31e8e35e36122df4d0fa272447aea6",
+      "remoteHash": "ce90d6f0ba0e630299add8a99948ca09bc31e8e35e36122df4d0fa272447aea6",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/schemas/question.schema.json",
+      "status": 200,
+      "localHash": "872c8e66a74173a36e96d8b05833b3fe9bec277412843d979d9207b8108ade2d",
+      "remoteHash": "872c8e66a74173a36e96d8b05833b3fe9bec277412843d979d9207b8108ade2d",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-Web动画实现规范/templates/explanation-v1/schemas/state.schema.json",
+      "status": 200,
+      "localHash": "197696d3de2995f2ce989c1e2a9719eeb0f906a24f0f17d0a32326bc74fbcba2",
+      "remoteHash": "197696d3de2995f2ce989c1e2a9719eeb0f906a24f0f17d0a32326bc74fbcba2",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-动画一致性与可用性验收/scripts/check_explanation.py",
+      "status": 200,
+      "localHash": "39abbce4133237eb89247508c15a85d28c7aa7bbf25189e148b30bf0e46c8a42",
+      "remoteHash": "39abbce4133237eb89247508c15a85d28c7aa7bbf25189e148b30bf0e46c8a42",
+      "shellLfValid": null,
+      "matches": true
+    },
+    {
+      "file": "skills/mm-2-动画一致性与可用性验收/scripts/check_animation.py",
+      "status": 200,
+      "localHash": "c87b8727b5e053bdd644e9a2ffbe3b3bb49b90763b554b473b11f3125cd23202",
+      "remoteHash": "c87b8727b5e053bdd644e9a2ffbe3b3bb49b90763b554b473b11f3125cd23202",
+      "shellLfValid": null,
+      "matches": true
+    }
+  ]
+}

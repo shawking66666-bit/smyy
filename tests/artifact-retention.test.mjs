@@ -7,6 +7,53 @@ const bundle = await build({ entryPoints: ['src/utils/analysis/artifact/render.t
 const M = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
 const file = (path, updatedAt = 100) => ({ path, name: path.split('/').at(-1), updatedAt, size: 20 })
 
+test('合并目录链确定逻辑位置，不猜测会话前缀；预览仍使用原路径', () => {
+  const own = file('custom/case/questions/q01/analysis_v1.0.md')
+  const child = { ...file('delegated-session/custom/case/questions/q01/analysis_v1.1.md'), name: 'analysis_v1.1.md · child' }
+  const tree = [{ name: 'custom', type: 'dir', children: [{ name: 'case', type: 'dir', children: [
+    { name: 'questions', type: 'dir', children: [{ name: 'q01', type: 'dir', children: [own, child].map(f => ({ ...f, type: 'file' })) }] },
+  ] }] }]
+  const flattened = M.flattenFiles(tree)
+  assert.equal(flattened[1].logicalPath, 'custom/case/questions/q01/analysis_v1.1.md')
+  assert.deepEqual(M.pickMainFiles(flattened).map(f => f.path), [child.path])
+  assert.match(M.wallHTML({ files: flattened, loaded: true, loading: false, error: '' }), /data-path="delegated-session\/custom\/case/)
+  assert.equal(M.artifactIdentity(flattened[0]), M.artifactIdentity(flattened[1]))
+})
+
+test('全局及逐问分析跨目录副本归并，不合并不同问题或格式', () => {
+  const paths = ['custom/case/analysis/analysis_v1.0.md', 'custom/case/analysis_v1.1.md',
+    'custom/case/questions/q01/analysis/analysis_v1.0.md', 'custom/case/questions/q01/analysis_v1.1.md',
+    'custom/case/questions/q02/analysis_v1.1.md', 'custom/case/questions/q01/analysis_v1.1.docx']
+  assert.deepEqual(new Set(M.pickMainFiles(paths.map(p => file(p))).map(f => f.path)), new Set([paths[1], paths[3], paths[4], paths[5]]))
+})
+
+test('同一问不同目录仅选主代码，写表模块和公共模块不上屏，run_q04 识别为第四问', () => {
+  const paths = ['custom/case/code/q01_model.py', 'custom/case/questions/q01/code/q01_model.py',
+    'custom/case/code/q02_model.py', 'custom/case/code/q02_write.py', 'custom/case/code/lib/units.py',
+    'custom/case/code/run_q04.py', 'custom/case/code/q04/main.py', 'custom/another/code/q01_model.py']
+  const input = paths.map((p, i) => file(p, i + 1))
+  for (const files of [input, [...input].reverse()]) {
+    const shown = M.pickMainFiles(files)
+    assert.deepEqual(new Set(shown.map(f => f.path)), new Set([paths[1], paths[2], paths[6], paths[7]]))
+    assert.equal(shown.find(f => f.path === paths[6]).label, '问题四代码')
+  }
+  assert.equal(M.labelOf(file(paths[5])), '问题四代码')
+  assert.deepEqual(M.pickMainFiles([file(paths[4])]), [])
+})
+
+test('运行目录结果副本归并，保留不同结果和格式，计数使用最终清单', () => {
+  const paths = ['custom/case/results/result1.xlsx', 'custom/case/code/results/result1.xlsx',
+    'sub-new/custom/case/results/result1_v2.xlsx', 'custom/case/results/result2.xlsx',
+    'custom/case/results/result1.csv', 'custom/case/results/fig1.png']
+  const files = paths.map((p, i) => file(p, i + 1))
+  const shown = M.pickMainFiles(files)
+  assert.deepEqual(new Set(shown.map(f => f.path)), new Set(paths.slice(2)))
+  assert.match(M.wallHTML({ files, loaded: true, loading: false, error: '', filter: 'result' }), /4 项/)
+  assert.deepEqual(M.pickMainFiles(['custom/case/code/data/result1.xlsx',
+    'custom/case/code/data/attachment1.xlsx'].map(p => file(p))), [])
+  assert.equal(M.pickMainFiles([file('code/results/result1.xlsx'), file('results/result1.xlsx')]).length, 1)
+})
+
 test('五类产物跨子会话替换旧版本，三段版本和状态后缀正确比较', () => {
   const paths = ['analysis/analysis', 'animation/q01_demo', 'code/q01/main', 'results/q01/curve', 'paper/paper']
   const formats = ['md', 'html', 'py', 'png', 'docx']

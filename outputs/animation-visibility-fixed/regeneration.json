@@ -1,0 +1,76 @@
+{
+  "sources": [
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\可视化演示-01_全局问题分析 (1).html",
+      "sha256": "02237bc8b7b1cbfedfa8291591a9594bd11e97d73326bc46be6c34824000ce68",
+      "keys": [
+        "title",
+        "summary",
+        "deck",
+        "scenes"
+      ]
+    },
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\可视化演示-02_问题一分析 (1).html",
+      "sha256": "61b1df176708230aa3e22826308e59fa814f23f31ab9e27b2f68528102fa6b2a",
+      "keys": [
+        "title",
+        "summary",
+        "deck",
+        "scenes"
+      ]
+    },
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\可视化演示-03_问题二分析 (1).html",
+      "sha256": "feb5cd114cd98bdea647a7fa8b139533faa03668e1cf44d684a2549968a66594",
+      "keys": [
+        "title",
+        "summary",
+        "deck",
+        "scenes"
+      ]
+    },
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\可视化演示-04_问题三分析 (1).html",
+      "sha256": "1bd4ae50604d208ebe0ecbc4337cdfade10a6a72d77882e6437fd7d4d24f8159",
+      "keys": [
+        "title",
+        "summary",
+        "deck",
+        "scenes"
+      ]
+    },
+    {
+      "path": "C:\\Users\\ASUS\\Downloads\\可视化演示-05_问题四分析 (1).html",
+      "sha256": "8167dd12685c197a53457791e98768d400fad88c457a068317c3898a57d902a8",
+      "keys": [
+        "title",
+        "summary",
+        "deck",
+        "scenes"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "path": "E:\\数模演易\\smyy\\outputs\\animation-visibility-fixed\\01_全局问题分析.html",
+      "sha256": "320c7ec857a854d8e1e285733f6dc5ceb5e79ef504e20a7794c779e42d758128"
+    },
+    {
+      "path": "E:\\数模演易\\smyy\\outputs\\animation-visibility-fixed\\02_问题一分析.html",
+      "sha256": "a658c48ddb037a91bf1344bc62994f581c325c06a7169a9dc384730a3156dbe4"
+    },
+    {
+      "path": "E:\\数模演易\\smyy\\outputs\\animation-visibility-fixed\\03_问题二分析.html",
+      "sha256": "5cabfb7b4ea3f7b05f990bff6f6e03f8f665aa3d284d74bc3cb1664ad797a5bd"
+    },
+    {
+      "path": "E:\\数模演易\\smyy\\outputs\\animation-visibility-fixed\\04_问题三分析.html",
+      "sha256": "38f95d26c357651660a4f7aa878d88cc9e52b09fe82a3a8f79d3bd674a3f3c4a"
+    },
+    {
+      "path": "E:\\数模演易\\smyy\\outputs\\animation-visibility-fixed\\05_问题四分析.html",
+      "sha256": "70d879ec9f0685fa36d09ea07155efe52bb835f23ff3204cae392e3d63e8b40d"
+    }
+  ]
+}

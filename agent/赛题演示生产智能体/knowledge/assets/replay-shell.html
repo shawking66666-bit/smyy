@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>赛题复现 · 五幕内联</title>
+<!-- 宿主页极简：视觉与逻辑全部封装在下方 shadow DOM 内，避免样式外泄/污染工作区；
+     本模板不引用任何外部 ../animation/ 文件，五幕（act）全部内联，离线可还原。 -->
+<style>
+  html,body{margin:0;height:100%;background:#0b2e36;color:#eaf6f5;
+    font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+  #replayHost{position:fixed;inset:0}
+</style>
+</head>
+<body>
+<div id="replayHost"></div>
+
+<!-- ===== shadow DOM 模板：封装样式 + 五幕（act）内联 ===== -->
+<template id="replayTpl">
+<style>
+  :host{all:initial;contain:layout style}
+  :root{
+    --bg:#f3fafa; --card:#ffffff; --line:#d9e9e9; --line2:#eaf4f4;
+    --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+    --teal:#12a594; --teal-d:#0b6e68; --blue:#146c87; --cyan:#1e9fc4;
+    --gold:#e0a04a; --gold-d:#8a6313; --warn:#b8543a; --warn-bg:#fbf0ec;
+    --sh:0 1px 2px rgba(11,46,54,.05),0 8px 24px rgba(11,46,54,.06);
+    --r:12px; color-scheme:light;
+  }
+  *{box-sizing:border-box}
+  .host{position:fixed;inset:0;background:var(--bg);color:var(--ink);
+    font:15px/1.72 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;overflow:hidden}
+  .topbar{position:absolute;left:0;right:0;top:0;height:56px;z-index:40;display:flex;
+    align-items:center;gap:14px;padding:0 18px;background:rgba(255,255,255,.97);
+    backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .topbar .brand{font-weight:700;color:var(--ink);white-space:nowrap}
+  .topbar .brand i{font-style:normal;color:var(--teal-d);font-weight:600}
+  .scene-title{flex:1;min-width:0;font-size:15px;font-weight:600;color:var(--ink2);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tools{display:flex;gap:8px}
+  .tbtn{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink2);
+    border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+  .tbtn:hover{border-color:var(--teal);color:var(--teal-d)}
+  /* 步骤药丸条（五幕导航，取代动画内 dots） */
+  .steps{position:absolute;left:0;right:0;top:56px;height:48px;z-index:39;display:flex;
+    align-items:center;gap:8px;padding:0 18px;background:rgba(255,255,255,.9);
+    border-bottom:1px solid var(--line2);overflow-x:auto}
+  .step{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink2);
+    border-radius:999px;padding:5px 14px;font-size:13px;white-space:nowrap;cursor:pointer}
+  .step.now{background:var(--teal-d);border-color:var(--teal-d);color:#fff}
+  #prog{position:absolute;left:0;top:104px;height:3px;background:linear-gradient(90deg,var(--teal),var(--cyan));
+    width:0;z-index:41;transition:width .4s ease}
+  #stage{position:absolute;left:0;right:0;top:104px;bottom:76px;overflow:hidden}
+  .act{position:absolute;inset:0;opacity:0;visibility:hidden;transform:translateY(22px) scale(.994);
+    transition:opacity .42s ease,transform .42s ease,visibility .42s;overflow:auto}
+  .act.active{opacity:1;visibility:visible;transform:none}
+  .wrap{max-width:1180px;margin:0 auto;padding:34px 26px 40px}
+  .act h2{font-size:22px;margin:0 0 6px;color:var(--ink)}
+  .act .lead{color:var(--ink2);margin:0 0 18px}
+  .grid{display:grid;gap:18px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    box-shadow:var(--sh);padding:18px 20px}
+  .note{background:#fff8e6;border-left:4px solid var(--gold);border-radius:8px;
+    padding:11px 15px;margin:14px 0;font-size:13.5px;color:#6b5320}
+  .stg{opacity:0;transform:translateY(12px);transition:opacity .5s ease,transform .5s ease}
+  .act.active .stg{opacity:1;transform:none}
+  .navbar{position:absolute;left:0;right:0;bottom:0;height:76px;z-index:40;
+    display:flex;align-items:center;justify-content:center;gap:16px;
+    background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+  .nb{appearance:none;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);
+    background:#fff;color:var(--ink2);font-size:20px;cursor:pointer;line-height:1}
+  .nb:hover{border-color:var(--teal);color:var(--teal-d)}
+  #dots{display:flex;gap:7px;align-items:center}
+  .dot{width:9px;height:9px;border-radius:50%;background:#cfe4e4;border:0;padding:0;cursor:pointer;transition:.2s}
+  .dot.on{background:var(--teal-d);width:24px;border-radius:5px}
+  .pageind{font-size:12.5px;color:var(--muted);min-width:52px;text-align:right}
+  .pageind b{color:var(--teal-d);font-size:14px}
+  /* 入场动画（动效总开关关闭时全禁，见 .reduce 类） */
+  .grow{transform-box:fill-box;transform-origin:50% 100%;animation:growY .6s cubic-bezier(.2,.7,.3,1) both}
+  .growx{transform-box:fill-box;transform-origin:0 50%;animation:growX .6s cubic-bezier(.2,.7,.3,1) both}
+  .draw{animation:drawIn .85s ease-out both}
+  .fadein{animation:fadeIn .5s ease-out both}
+  @keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  @keyframes growX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @keyframes drawIn{from{stroke-dashoffset:var(--len,1200)}to{stroke-dashoffset:0}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .host.reduce .grow,.host.reduce .growx,.host.reduce .draw,.host.reduce .fadein{animation:none !important}
+  .host.reduce .draw{stroke-dashoffset:0 !important}
+  .host.reduce .act{transition:none}
+  /* 交互控件 */
+  .slider{margin:10px 0}
+  .sl{width:100%;accent-color:var(--teal)}
+  .slab{font-size:13px;color:var(--ink2);margin-bottom:2px}
+  .readout{font-size:22px;font-weight:700;color:var(--teal-d);margin-top:4px}
+  .readout small{font-size:13px;color:var(--muted);font-weight:400}
+  .pills{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .pill{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink2);
+    border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer}
+  .pill.on{background:var(--teal-d);border-color:var(--teal-d);color:#fff}
+  .hit{cursor:pointer}
+  #tip{position:absolute;z-index:60;pointer-events:none;max-width:260px;
+    background:rgba(11,46,54,.96);color:#eaf6f5;font-size:12.5px;line-height:1.5;
+    padding:9px 12px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;transition:opacity .12s}
+  #tip.on{opacity:1}
+  svg text{font-family:inherit}
+</style>
+<div class="host">
+  <header class="topbar">
+    <div class="brand">数模演易 · <i>解题复现</i></div>
+    <div class="scene-title" id="actTitle">加载中</div>
+    <div class="tools">
+      <button class="tbtn" id="btnFx">动效 开</button>
+      <button class="tbtn" id="btnReplay">重播</button>
+    </div>
+  </header>
+  <nav class="steps" id="steps"></nav>
+  <div id="prog"></div>
+  <main id="stage">
+    <!-- ===== 插入点：ACT 1（内联 01_全局问题分析.html 的内容，去外层 shell） ===== -->
+    <section class="act" data-act-title="一 · 全局分析">
+      <div class="wrap" id="actBody0"></div>
+    </section>
+    <!-- ===== 插入点：ACT 2（内联 02_问题一分析.html） ===== -->
+    <section class="act" data-act-title="二 · 问题一">
+      <div class="wrap" id="actBody1"></div>
+    </section>
+    <!-- ===== 插入点：ACT 3（内联 03_问题二分析.html） ===== -->
+    <section class="act" data-act-title="三 · 问题二">
+      <div class="wrap" id="actBody2"></div>
+    </section>
+    <!-- ===== 插入点：ACT 4（内联 04_问题三分析.html） ===== -->
+    <section class="act" data-act-title="四 · 问题三">
+      <div class="wrap" id="actBody3"></div>
+    </section>
+    <!-- ===== 插入点：ACT 5（内联 05_问题四分析.html） ===== -->
+    <section class="act" data-act-title="五 · 问题四">
+      <div class="wrap" id="actBody4"></div>
+    </section>
+    <!-- ===== /插入点 ACT ===== -->
+  </main>
+  <div class="navbar">
+    <button class="nb" id="btnPrev" title="上一幕">‹</button>
+    <div id="dots"></div>
+    <button class="nb" id="btnNext" title="下一幕">›</button>
+    <div class="pageind"><b id="pgNow">1</b> / <span id="pgAll">5</span></div>
+  </div>
+  <div id="tip"></div>
+</div>
+</template>
+
+<script>
+"use strict";
+/* ==== replay-shell：shadow-DOM 全内联引擎（照抄自 animation-shell 引擎，作用域改到 shadow root） ==== */
+(function(){
+  var hostEl = document.getElementById('replayHost');
+  if(!hostEl) return;
+  var root = hostEl.attachShadow({mode:'open'});
+  var tpl = document.getElementById('replayTpl');
+  root.appendChild(tpl.content.cloneNode(true));
+
+  function $(id){ return root.getElementById(id); }
+  var NS="http://www.w3.org/2000/svg";
+  var reduce=false;                       // 动效总开关（shadow 内用变量，不用 body 类）
+
+  function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+  function txt(x,y,s,a){const t=el("text",Object.assign({x,y},a||{}));t.textContent=s;return t;}
+  /* 渲染期查表：交互态数值一律经此取，禁止在场景文案或回调里写死。
+     DATA 由 data.json 注入（data.json 先于 animation 生成），键即 data.json 的键。 */
+  function lookup(key, fallback){
+    if (typeof DATA!=='undefined' && DATA && Object.prototype.hasOwnProperty.call(DATA, key)) return DATA[key];
+    return (fallback===undefined?null:fallback);
+  }
+  function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+  function fmtInt(v){return Number(v).toLocaleString("en-US");}
+  function pct(v,d){return v==null?"—":(v*100).toFixed(d==null?1:d)+"%";}
+  function clear(id){const e=$(id);if(e)e.innerHTML="";}
+
+  /* 悬浮提示 */
+  var tipEl=$('tip');
+  function tipShow(html,x,y){
+    if(!tipEl) return;
+    tipEl.innerHTML=html; tipEl.classList.add('on');
+    const w=tipEl.offsetWidth||220, h=tipEl.offsetHeight||80;
+    let px=x+14, py=y+14;
+    if(px+w>window.innerWidth-8) px=x-w-14;
+    if(py+h>window.innerHeight-8) py=y-h-14;
+    tipEl.style.left=Math.max(8,px)+'px';
+    tipEl.style.top=Math.max(8,py)+'px';
+  }
+  function tipHide(){ if(tipEl) tipEl.classList.remove('on'); }
+  function bindTip(node,build){
+    if(!node) return;
+    node.setAttribute('class',(node.getAttribute('class')||'')+' hit');
+    node.addEventListener('mouseenter',e=>tipShow(build(),e.clientX,e.clientY));
+    node.addEventListener('mousemove',e=>tipShow(build(),e.clientX,e.clientY));
+    node.addEventListener('mouseleave',()=>tipHide());
+  }
+
+  /* 数值滚动：动效关闭时直接落位 */
+  function countUp(node,target,opt){
+    if(!node) return;
+    opt=opt||{}; const dur=opt.dur||760, dec=opt.dec==null?0:opt.dec;
+    const fmt=opt.fmt||function(v){return Number(v).toLocaleString("en-US",
+      {minimumFractionDigits:dec,maximumFractionDigits:dec});};
+    if(reduce||typeof requestAnimationFrame!=="function"){ node.textContent=fmt(target); return; }
+    let t0=null;
+    function step(ts){ if(t0===null)t0=ts; const p=Math.min(1,(ts-t0)/dur);
+      node.textContent=fmt(target*(1-Math.pow(1-p,3)));
+      if(p<1) requestAnimationFrame(step); else node.textContent=fmt(target); }
+    node.textContent=fmt(0); requestAnimationFrame(step);
+  }
+
+  /* 连续滑块：档位由 DATA 预先算定，onChange 只做查表与重绘（绝不现算业务结论） */
+  function mkSlider(boxId,opt,onChange){
+    const box=$(boxId); if(!box) return null;
+    const inp=document.createElement('input');
+    inp.setAttribute('type','range');
+    inp.setAttribute('min',opt.min);
+    inp.setAttribute('max',opt.max);
+    inp.setAttribute('step',opt.step);
+    inp.setAttribute('value',opt.value);
+    inp.className='sl';
+    const lab=document.createElement('div'); lab.className='slab';
+    const read=document.createElement('div'); read.className='readout';
+    if(opt.label) lab.textContent = typeof opt.label==='function'?opt.label(opt.value):opt.label;
+    function refresh(v){
+      if(opt.readout) read.textContent=opt.readout(v);
+      if(typeof opt.label==='function') lab.textContent=opt.label(v);
+      onChange(v);
+    }
+    inp.addEventListener('input',()=>{ refresh(parseFloat(inp.value)); });
+    box.appendChild(lab); box.appendChild(inp); box.appendChild(read);
+    refresh(opt.value);
+    return inp;
+  }
+
+  /* 药丸切换 */
+  function mkPills(boxId,labels,onPick){
+    const box=$(boxId); if(!box) return [];
+    const btns=[];
+    labels.forEach((lab,i)=>{
+      const b=document.createElement('button');
+      b.setAttribute('type','button');
+      b.className='pill'+(i===0?' on':'');
+      b.textContent=lab;
+      b.addEventListener('click',()=>{
+        btns.forEach(x=>x.classList.remove('on'));
+        b.classList.add('on');
+        onPick(i,lab);
+      });
+      box.appendChild(b); btns.push(b);
+    });
+    if(btns.length) onPick(0,labels[0]);
+    return btns;
+  }
+
+  /* 入场动画 */
+  function anim(node,kind){ if(!node) return node;
+    if(reduce) return node;
+    node.setAttribute("class",(node.getAttribute("class")||"")+" "+kind); return node; }
+  function animDraw(path,len){ if(reduce) return path;
+    path.style.setProperty("--len",len||1200); path.setAttribute("stroke-dasharray",len||1200);
+    return anim(path,"draw"); }
+
+  /* 五幕导航（act 级，非 scene 级） */
+  var ACTS=[].slice.call(root.querySelectorAll('#stage .act'));
+  var N=ACTS.length, cur=0;
+  var ACT_INIT=[];                     // 生成器在此注册每幕的构建逻辑：ACT_INIT[k]=function(){...}
+  function goTo(i){
+    i=Math.max(0,Math.min(N-1,i));
+    ACTS.forEach((s,k)=>{ s.classList.toggle('active',k===i); });
+    var t=ACTS[i].getAttribute('data-act-title')||'';
+    var st=$('actTitle'); if(st) st.textContent=t;
+    var dots=$('dots');
+    if(dots){ [].slice.call(dots.children).forEach((d,k)=>d.classList.toggle('on',k===i)); }
+    var pg=$('pgNow'); if(pg) pg.textContent=(i+1);
+    var prog=$('prog'); if(prog) prog.style.width=((i+1)/N*100)+'%';
+    // 步骤条高亮
+    var steps=$('steps');
+    if(steps){ [].slice.call(steps.children).forEach((s,k)=>s.classList.toggle('now',k===i)); }
+    // 首次进入该幕时构建内容（避免重复构建）
+    if(typeof ACT_INIT[i]==='function' && !ACTS[i].getAttribute('data-built')){
+      ACT_INIT[i](); ACTS[i].setAttribute('data-built','1');
+    }
+    cur=i;
+  }
+  function setReduce(v){
+    reduce=v;
+    var h=root.querySelector('.host'); if(h) h.classList.toggle('reduce',v);
+    var b=$('btnFx'); if(b) b.textContent=v?'动效 关':'动效 开';
+  }
+  function boot(){
+    // 步骤药丸条
+    var steps=$('steps');
+    if(steps){ for(var i=0;i<N;i++){ var s=document.createElement('button');
+      s.setAttribute('type','button'); s.className='step'+(i===0?' now':'');
+      s.textContent=ACTS[i].getAttribute('data-act-title')||('第'+(i+1)+'幕');
+      (function(idx){ s.addEventListener('click',()=>goTo(idx)); })(i); steps.appendChild(s); } }
+    // 圆点
+    var dots=$('dots');
+    if(dots){ for(var j=0;j<N;j++){ var d=document.createElement('button');
+      d.setAttribute('type','button'); d.className='dot'+(j===0?' on':'');
+      (function(idx){ d.addEventListener('click',()=>goTo(idx)); })(j); dots.appendChild(d); } }
+    var pgAll=$('pgAll'); if(pgAll) pgAll.textContent=N;
+    var bPrev=$('btnPrev'), bNext=$('btnNext'), bRe=$('btnReplay'), bFx=$('btnFx');
+    if(bPrev) bPrev.addEventListener('click',()=>goTo(cur-1));
+    if(bNext) bNext.addEventListener('click',()=>goTo(cur+1));
+    if(bRe) bRe.addEventListener('click',()=>goTo(cur));
+    if(bFx) bFx.addEventListener('click',()=>setReduce(!reduce));
+    window.addEventListener('keydown',e=>{
+      var tag=(e.target&&e.target.tagName||'').toLowerCase();
+      if(tag==='input'||tag==='textarea') return;
+      if(e.key==='ArrowRight'||e.key==='PageDown'){ goTo(cur+1); }
+      else if(e.key==='ArrowLeft'||e.key==='PageUp'){ goTo(cur-1); }
+      else if(e.key==='Home'){ goTo(0); }
+      else if(e.key==='End'){ goTo(N-1); }
+    });
+    setReduce(false); goTo(0);
+  }
+
+  /* ===== 插入点：ACT INIT（生成器为每幕注册构建逻辑，交互态数值一律经 lookup 从 DATA 取） ===== */
+  /*
+  ACT_INIT[0]=function(){
+    var box=$('actBody0');
+    // 用 el()/txt()/countUp()/mkSlider()/mkPills()/bindTip() 在此构建全局分析内容
+    // 数值一律来自 DATA（由 data.json 注入），禁止写死：var v = lookup('someKey');
+  };
+  ACT_INIT[1]=function(){ var box=$('actBody1'); /* ... */ };
+  ACT_INIT[2]=function(){ var box=$('actBody2'); /* ... */ };
+  ACT_INIT[3]=function(){ var box=$('actBody3'); /* ... */ };
+  ACT_INIT[4]=function(){ var box=$('actBody4'); /* ... */ };
+  */
+  /* ===== /插入点 ACT INIT ===== */
+
+  if(document.readyState!=='loading') boot(); else document.addEventListener('DOMContentLoaded',boot);
+})();
+</script>
+</body>
+</html>
