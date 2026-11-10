@@ -5,9 +5,8 @@
  * runAgui(SSE) + 会话产物树。三条关键差异：
  *   1. **同一会话**：S3 的输入是 S1/S2 的产物，threadId 必须与它们相同
  *      （经 `analysis/flow.threadIdOf` 取），智能体才能在本会话空间里读到上游。
- *   2. **按问取包**：一个会话里四问的代码都在 `code/` 下，靠 `qXX` 段区分
- *      （智能体的命名规范是 `qXX_mYY_aZZ`）。取不到本问段时退回全部 —— 兼容
- *      只生成一问的包。
+ *   2. **按案例和小问取包**：只读当前案例的 `code/`，靠相对路径中的 `qXX` 区分小问，
+ *      兼容整个代码包均未标问题号的旧交付。
  *   3. **不运行**：智能体只产源码与运行说明（`executed_problem_code: false`）。
  *      真跑走站点那套沙箱交接，本模块只负责把源码读回来。
  *
@@ -100,11 +99,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 const normPath = (p: string): string => p.replace(/\\/g, '/')
 const fileNameOf = (p: string): string => normPath(p).slice(normPath(p).lastIndexOf('/') + 1)
 
-/** 问题段名：问题一 → `q01` */
-export function questionSeg(qi: number): string {
-  return `q${String(qi + 1).padStart(2, '0')}`
-}
-
 /** 相对 `code/` 的展示路径 */
 function relToCode(p: string): string {
   const t = normPath(p)
@@ -118,7 +112,6 @@ function relToCode(p: string): string {
  * 总控派发「解题代码智能体」，沿用选定路线和逐问入口命名。
  */
 export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): string {
-  const example = questionSeg(req.question_id - 1)
   return [
     agentOpening(req.title),
     '',
@@ -139,13 +132,14 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
     '- 这是用户自己选的方案，请按它实现；若它与已审核路线冲突，写清冲突点并在产物里说明。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/code/` 下）',
-    `- 每问唯一入口 \`src/run_qNN.py\`，如 \`src/run_${example}.py\`。根 \`main.py\` 保留 \`--only qNN\` 分派到同一入口。`,
-    '- 核心模型放 `src/problems/qNN_mYY_aZZ.py`，确需单独写出模块时命名为 `src/qNN_write_results.py`。说明里只推荐逐问入口。',
+    '- 每问默认只生成一个 `src/run_qNN_具体任务.py`。用本案例该问的题面与已确认分析填写任务名。读取、求解、校验和写出放在同一脚本，禁止全局入口和调度脚本。',
+    '- 正式结果写到 `output/results/qNN/`。题面指定文件名原样保留，运行说明列出文件里有哪些结果。题面未指定时，按本问结果的实际内容及格式命名。图表按本问指标命名，放 `output/figures/qNN/`。诊断写 `output/logs/qNN/运行校验报告.json`。',
     '- `README_RUN.md`（环境安装、输入放置、执行命令）',
     '- `expected_outputs.json`（输出契约）',
     '- `requirements.txt`（直接依赖）',
     '',
     '## 边界',
+    '- 题面、附件、分析、参数和输出要求均须归属当前 `case_id`。若上游路径或文件归属冲突，报告缺口，勿用其他案例或模板示例补齐。',
     '- 本题附件内容未随请求提供：读取不到真实附件时按你的规范如实记为缺件，**不要编造数据**；',
     '- 本阶段**没有**用户回传的运行结果，任何数值只能标为待运行；',
     '- 本次由站点自动发起，**不需要发闸门表单**（沿用你上一阶段的确认即可）；确有需要用户拍板的事，写进产物里说明。',
@@ -157,13 +151,14 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
   ].join('\n')
 }
 
-/** 从产物树里挑出 `code/` 下、属于本问的文件和公共文件（main.py/README/契约）；取不到本问段就退回全部 code 文件 */
-export function collectCodePaths(files: ArtifactNode[], qi: number): ArtifactNode[] {
-  const inCode = files.filter((f) => normPath(f.path).includes(CODE_SEG))
+/** 只收当前案例的本问和公共文件，兼容未标问题号的旧包。 */
+export function collectCodePaths(files: ArtifactNode[], caseId: string, qi: number): ArtifactNode[] {
+  const codeRoot = `/${caseId}${CODE_SEG}`
+  const inCode = files.filter((f) => `/${normPath(f.path)}`.includes(codeRoot))
   const mine: ArtifactNode[] = []
   const shared: ArtifactNode[] = []
   for (const file of inCode) {
-    const question = codeQuestionNumber(normPath(file.path))
+    const question = codeQuestionNumber(relToCode(file.path))
     if (question === qi + 1) mine.push(file)
     else if (question == null) shared.push(file)
   }
@@ -183,13 +178,14 @@ function pickMain(nodes: ArtifactNode[]): ArtifactNode | null {
  */
 export async function collectCodePackage(
   threadId: string,
+  caseId: string,
   qi: number,
   model: string,
   since = 0,
 ): Promise<{ pkg: CodePackage | null; paths: string[] }> {
   const tree = await fetchArtifactTree(AGENT_ID, threadId)
   const files = flattenArtifacts(tree).filter((f) => !since || (f.updatedAt != null && f.updatedAt >= since))
-  const nodes = collectCodePaths(files, qi)
+  const nodes = collectCodePaths(files, caseId, qi)
   if (!nodes.length) return { pkg: null, paths: [] }
 
   const main = pickMain(nodes)
@@ -340,7 +336,7 @@ export async function runCodeStage(req: CodeStageRequest, opts: RunCodeOptions):
 
   opts.onProgress?.({ textLength: text.length, toolCalls, lastTool: '等待后台代码产物' })
   const got = await waitForArtifact(async () => {
-    const result = await collectCodePackage(opts.threadId, req.question_id - 1, req.model.name, startedAt - 2000)
+    const result = await collectCodePackage(opts.threadId, req.case_id, req.question_id - 1, req.model.name, startedAt - 2000)
     return result.pkg?.mainText ? result : null
   }, startedAt + timeoutMs, opts.signal)
   if (!got) return { ...blocked, replyText: text, failureNote: opts.signal?.aborted

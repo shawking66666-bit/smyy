@@ -651,11 +651,9 @@ def summarize(facts: Dict[str, Any], max_series_points: int = 12) -> str:
                 break
 
     lines.append("\n### 派生序列写法（按模型公式从真实数据计算，无需运行求解器）")
-    lines.append("- 净负荷：`{\"op\":\"sub\",\"a\":{\"from\":\"facts:附件1/小区负载:series\"},"
-                 "\"b\":{\"from\":\"facts:附件1/光伏发电预测功率:series\"},\"clampMin\":0}`")
-    lines.append("- 电量：`{\"op\":\"mul\",\"a\":{\"from\":\"facts:附件1/小区负载:series\"},\"b\":0.1667}`（kW × 1/6 h = kWh）")
-    lines.append("- 也支持 `add` / `div` / `scale` / `offset` / `cumsum` / `diff` / `abs`，"
-                 "派生结果必须在标题或图注注明公式与「按模型公式派生，非最优解」。")
+    lines.append("- 只引用上文已登记的本题序列。算式、系数和单位换算依据本题模型和数据口径填写。")
+    lines.append("- 支持 `add` / `sub` / `mul` / `div` / `scale` / `offset` / `cumsum` / `diff` / `abs`。"
+                 "派生结果须在图注注明公式及证据范围。")
 
     lines.append("\n### 关键统计（可直接写进说明）")
     for key, stat in sorted(stats.items()):

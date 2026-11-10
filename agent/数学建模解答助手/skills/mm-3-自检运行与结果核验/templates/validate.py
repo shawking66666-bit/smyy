@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""通用校验模块模板（复制到源码包 src/common/validate.py）。
+"""通用校验模块模板（按需在逐问脚本复用）。
 
 数学建模代码最常见的事故不是“跑不起来”，而是“跑起来了但数字不可用”：
 表头错位、负值/NaN、窗口缺天、价格被求和、预算量级失控、约束形同虚设。
@@ -8,7 +8,7 @@
 纪律：
 1. 校验失败一律抛 ValidationError，由 main 以非零码退出；禁止 except 后继续写出；
 2. 每条校验都要能一句话说出依据（题面/物理/守恒/模板），不写“这次跑出来是多少”；
-3. 运行结束调用 `write_report` 把检查结果写到 results/validation.json。
+3. 运行结束调用 `write_report` 把检查结果写到 output/logs/qNN/运行校验报告.json。
 """
 from __future__ import annotations
 

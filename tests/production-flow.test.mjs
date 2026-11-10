@@ -116,23 +116,26 @@ test('S3 完整收集超过十二个文件的代码包', async () => {
   const paths = Array.from({ length: 15 }, (_, i) => `artifacts/case/code/q01_m01_a01/src/module${i}.py`)
   const all = [main, ...paths]
   setup(all.map(p => node(p, Date.now())), Object.fromEntries(all.map(p => [p, p])))
-  const result = await code.collectCodePackage('thread', 0, '模型A')
+  const result = await code.collectCodePackage('thread', 'case', 0, '模型A')
   assert.equal(result.pkg.files.length, 15)
   assert.equal(result.paths.length, 16)
 })
 
-test('S3 优先选择本问运行入口并保留入口的包内目录', async () => {
+test('S3 只读取当前案例的逐问入口和公共文件', async () => {
   const root = 'artifacts/case/code'
-  const entry = `${root}/src/run_q02.py`
+  const entry = `${root}/src/run_q02_样例计算.py`
   const other = `${root}/src/run_q01.py`
   const files = [entry, other, `${root}/main.py`, `${root}/src/problems/q02_m01_a01.py`,
     `${root}/src/q02_write_results.py`, `${root}/src/common/validate.py`]
-  setup(files.map((p, i) => node(p, Date.now() + i)), Object.fromEntries(files.map(p => [p, p])))
-  const result = await code.collectCodePackage('thread', 1, '模型A')
+  const mixed = [...files, 'sub-test/artifacts/other-case/code/src/run_q02_其他案例.py',
+    'sub-test/artifacts/other-case/code/README_RUN.md']
+  setup(mixed.map((p, i) => node(p, Date.now() + i)), Object.fromEntries(mixed.map(p => [p, p])))
+  const result = await code.collectCodePackage('thread', 'case', 1, '模型A')
   assert.equal(result.pkg?.mainText, entry)
-  assert.equal(result.pkg?.mainName, 'run_q02.py')
-  assert.equal(result.pkg?.mainPath, 'src/run_q02.py')
+  assert.equal(result.pkg?.mainName, 'run_q02_样例计算.py')
+  assert.equal(result.pkg?.mainPath, 'src/run_q02_样例计算.py')
   assert.deepEqual(new Set(result.paths), new Set(files.filter(p => p !== other)))
+  assert.deepEqual(await code.collectCodePackage('thread', 'missing-case', 1, '模型A'), { pkg: null, paths: [] })
 })
 
 test('S3 未收到终态时直接报告断流，不等待旧产物', async () => {

@@ -53,19 +53,6 @@ def infer_question_count(question: str, parts: Optional[List[dict]] = None) -> i
     return max(1, min(12, max(0, len(parts or []) - 1) or 1))
 
 
-def _question_segments(question: str, count: int) -> List[str]:
-    text = question or ""
-    matches = list(re.finditer(r"问题\s*([一二三四五六七八九十百0-9]+)", text))
-    by_index: Dict[int, str] = {}
-    for pos, match in enumerate(matches):
-        idx = _parse_number(match.group(1))
-        if not idx or idx in by_index:
-            continue
-        end = matches[pos + 1].start() if pos + 1 < len(matches) else len(text)
-        by_index[idx] = text[match.start():end]
-    return [by_index.get(i, "") for i in range(1, count + 1)]
-
-
 def _blank_global_scene(index: int) -> dict:
     defaults = [
         ("一  对象与关系", "全局底图", "先把系统中的角色、能量流与决策流连起来", "点击节点查看每个对象的职责与约束。"),
@@ -194,14 +181,6 @@ def _series(facts: Dict[str, Any], key: str) -> List[float]:
     return _numbers((facts.get("_series") or {}).get(key))
 
 
-def _fmt(value: Any, digits: int = 2) -> str:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return ""
-    return f"{number:,.0f}" if abs(number) >= 1000 else f"{number:.{digits}f}"
-
-
 def _axis(values: Iterable[float], include_zero: bool = True) -> Tuple[float, float]:
     nums = [float(v) for v in values if isinstance(v, (int, float)) and math.isfinite(float(v))]
     if not nums:
@@ -214,20 +193,6 @@ def _axis(values: Iterable[float], include_zero: bool = True) -> Tuple[float, fl
     return (max(0.0, lo - pad) if include_zero else lo - pad, hi + pad)
 
 
-def _time_ticks(n: int, step_minutes: int = 10) -> List[dict]:
-    if n <= 1:
-        return [{"i": 0, "t": "起点"}]
-    positions = sorted(set([0, (n - 1) // 4, (n - 1) // 2, 3 * (n - 1) // 4, n - 1]))
-    ticks = []
-    for index in positions:
-        minute = index * step_minutes
-        hour, mins = divmod(minute, 60)
-        if index == n - 1 and n * step_minutes % (24 * 60) == 0:
-            hour, mins = 24, 0
-        ticks.append({"i": index, "t": f"{hour:02d}:{mins:02d}"})
-    return ticks
-
-
 def _chart_block(chart_id: str, title: str, spec: dict, legend: str = "", em: str = "") -> dict:
     return {"type": "chart", "id": chart_id, "title": title, "em": em, "legend": legend, "spec": spec}
 
@@ -236,37 +201,6 @@ def _slider_block(slider_id: str, chart_id: str, n: int, label: str, unit: str =
     return {"type": "slider", "id": slider_id, "label": label, "min": 1, "max": max(1, n),
             "step": 1, "value": 1, "unit": unit, "valueFmt": "%v", "chartIds": [chart_id],
             "cursorOffset": -1, "labelW": 190}
-
-
-def _is_c_microgrid(question: str, facts: Dict[str, Any]) -> bool:
-    keys = set((facts.get("_series") or {}).keys())
-    required = {
-        "附件1/电价:series",
-        "附件1/小区负载:series",
-        "附件1/光伏发电预测功率:series",
-    }
-    text = question or ""
-    return required.issubset(keys) or ("储能" in text and "微网" in text and "紧急购电" in text)
-
-
-def _trim(*values: List[float]) -> List[List[float]]:
-    valid = [v for v in values if v]
-    if not valid:
-        return [[] for _ in values]
-    n = min(len(v) for v in valid)
-    return [list(v[:n]) if v else [] for v in values]
-
-
-def _mean_chunks(values: List[float], chunks: int) -> List[float]:
-    if not values or chunks <= 0:
-        return []
-    out: List[float] = []
-    for i in range(chunks):
-        start = round(i * len(values) / chunks)
-        end = round((i + 1) * len(values) / chunks)
-        bucket = values[start:max(start + 1, end)]
-        out.append(sum(bucket) / len(bucket))
-    return out
 
 
 _INDEX_COLUMN_RE = re.compile(
@@ -458,37 +392,6 @@ def _chart_view_pills(chart: dict) -> dict:
         "note": "<span class='badge q'>\u56fe\u8868\u5207\u6362</span>\u70b9\u51fb\u4e0d\u540c\u6309\u94ae\u53ef\u5728\u540c\u4e00 canvas \u4e2d\u5207\u6362\u53ef\u89c6\u5316\u89c6\u56fe\u3002",
     }
 
-def _system_svg() -> str:
-    return """<svg viewBox="0 0 760 310" xmlns="http://www.w3.org/2000/svg" aria-label="微网能量流关系图">
-<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#12a594"/></marker></defs>
-<path id="pvFlow" class="flowdot" d="M155 72 C255 72 258 128 330 142" fill="none" stroke="#12a594" stroke-width="4" stroke-dasharray="9 5" marker-end="url(#arr)"/>
-<path id="loadFlow" d="M430 146 C510 130 520 88 607 82" fill="none" stroke="#146c87" stroke-width="4" marker-end="url(#arr)"/>
-<path id="battFlow" d="M382 180 L382 239" fill="none" stroke="#e0a04a" stroke-width="4" marker-end="url(#arr)"/>
-<path id="gridFlow" d="M435 161 C520 180 525 232 607 236" fill="none" stroke="#b8543a" stroke-width="4" marker-end="url(#arr)"/>
-<g class="nd" data-k="pv"><rect x="34" y="35" width="122" height="75" rx="14" fill="#eef8f6" stroke="#12a594" stroke-width="2"/><text x="95" y="68" text-anchor="middle" fill="#0b2e36" font-size="16" font-weight="700">光伏</text><text x="95" y="91" text-anchor="middle" fill="#57727c" font-size="12">预测 / 实际功率</text></g>
-<g class="nd" data-k="model"><rect x="302" y="111" width="160" height="78" rx="16" fill="#f3fafa" stroke="#0b6e68" stroke-width="2.5"/><text x="382" y="145" text-anchor="middle" fill="#0b2e36" font-size="16" font-weight="700">调控模型</text><text x="382" y="168" text-anchor="middle" fill="#57727c" font-size="12">购电  充放电  SOC</text></g>
-<g class="nd" data-k="load"><rect x="605" y="43" width="122" height="75" rx="14" fill="#eef4f8" stroke="#146c87" stroke-width="2"/><text x="666" y="76" text-anchor="middle" fill="#0b2e36" font-size="16" font-weight="700">小区负载</text><text x="666" y="99" text-anchor="middle" fill="#57727c" font-size="12">必须满足的需求</text></g>
-<g class="nd" data-k="battery"><rect x="321" y="235" width="122" height="60" rx="14" fill="#fdf4e8" stroke="#e0a04a" stroke-width="2"/><text x="382" y="261" text-anchor="middle" fill="#0b2e36" font-size="16" font-weight="700">储能</text><text x="382" y="282" text-anchor="middle" fill="#57727c" font-size="12">1200&ndash;10800 kWh</text></g>
-<g class="nd" data-k="grid"><rect x="605" y="203" width="122" height="75" rx="14" fill="#fbf0ec" stroke="#b8543a" stroke-width="2"/><text x="666" y="236" text-anchor="middle" fill="#0b2e36" font-size="16" font-weight="700">外部电网</text><text x="666" y="259" text-anchor="middle" fill="#57727c" font-size="12">计划 / 调整 / 紧急购电</text></g>
-</svg>"""
-
-
-def _system_block() -> dict:
-    return {
-        "type": "svgclick",
-        "sideTitle": "点击节点，查看它在优化中的角色",
-        "sideP": "高亮的连线表示该对象直接影响的能量流或决策流。",
-        "svg": _system_svg(),
-        "nodes": [
-            {"key": "pv", "title": "光伏：不确定的本地供给", "p": "问题一使用日前预测；问题二改用全年实际值；问题三再加入 0/6/12/18 时滚动预报。", "q": "先明确预测值与实际值不能混作同一口径。", "src": "C题正文、附件13", "links": ["pvFlow"]},
-            {"key": "model", "title": "调控模型：每 10 分钟做能量平衡", "p": "共同决策包括外购电、充电、放电和储能量，目标是满足负载并最小化购电与偏差成本。", "q": "144 个时段把功率、能量和价格统一到同一网格。", "src": "C题储能参数", "links": ["pvFlow", "loadFlow", "battFlow", "gridFlow"]},
-            {"key": "load", "title": "负载：每个时段必须被覆盖", "p": "光伏、放电与外购电共同供给负载；多余能量可进入储能，但不得越过容量和功率边界。", "q": "供需平衡是每一问都不能破坏的硬约束。", "src": "附件1、附件2", "links": ["loadFlow"]},
-            {"key": "battery", "title": "储能：跨时段搬移能量", "p": "容量 12000 kWh，安全区间 1200&ndash;10800 kWh，最大充放电功率 5000 kW，效率 90%。", "q": "问题一还要求日初与日末储能量相同。", "src": "C题第1页", "links": ["battFlow"]},
-            {"key": "grid", "title": "外部电网：成本与风险的来源", "p": "正常计划购电按电价计费；短缺紧急购电按 5 倍计价；滚动调整又分别承担 1.5 倍和 0.5 倍偏差成本。", "q": "不同购电通道必须拆成不同变量。", "src": "问题二、问题三", "links": ["gridFlow"]},
-        ],
-    }
-
-
 def _catalog_pills(facts: Dict[str, Any]) -> dict:
     options = []
     for item in facts.get("_catalog") or []:
@@ -513,217 +416,19 @@ def _catalog_pills(facts: Dict[str, Any]) -> dict:
     return {"type": "pills", "defaultIndex": 0, "options": options,
             "note": f"<span class='badge q'>已读取</span>共核验 {len(facts.get('_catalog') or [])} 个本地附件文件；点击标签查看真实工作表结构。"}
 
-def _attachment_matrix(facts: Dict[str, Any], question_count: int, is_c: bool) -> dict:
+def _attachment_matrix(facts: Dict[str, Any], question_count: int) -> dict:
     cols = [f"问题{chinese_number(i)}" for i in range(1, question_count + 1)]
-    rows = []
-    for item in facts.get("_catalog") or []:
-        label = str(item.get("label") or item.get("name") or "附件")
-        if is_c and question_count >= 4:
-            if label == "附件1":
-                cells = ["固定日电价、负载与光伏预测", "基准电价", "基准电价", "固定价格对照"]
-            elif label == "附件2":
-                cells = ["不用", "全年实际负载与光伏", "实际值用于偏差核验", "年度实际功率"]
-            elif label == "附件3":
-                cells = ["不用", "不用", "滚动光伏预报", "沿用滚动预报"]
-            elif label == "附件4":
-                cells = ["不用", "不用", "不用", "实时波动电价"]
-            elif label == "result1":
-                cells = ["输出模板", "不用", "不用", "不用"]
-            elif label == "result2":
-                cells = ["不用", "输出模板", "不用", "不用"]
-            elif label == "result3":
-                cells = ["不用", "不用", "输出模板", "不用"]
-            elif label == "result4-2":
-                cells = ["不用", "不用", "不用", "问题二重算模板"]
-            elif label == "result4-3":
-                cells = ["不用", "不用", "不用", "问题三重算模板"]
-            else:
-                cells = ["核对字段"] * question_count
-        else:
-            is_result = label.lower().startswith("result")
-            cells = [("结果模板" if is_result else "输入数据") for _ in cols]
-        if len(cells) < question_count:
-            cells += ["不用"] * (question_count - len(cells))
-        rows.append({"label": label, "cells": cells[:question_count]})
-    if not rows:
-        rows = [{"label": "题面输入", "cells": ["建立数据口径"] * question_count}]
-    notes = []
-    for i in range(1, question_count + 1):
-        if is_c and i == 1:
-            notes.append("问题一只用固定日数据，先建立可复用的能量平衡和储能状态递推。")
-        elif is_c and i == 2:
-            notes.append("问题二把输入扩展到全年实际数据，并单独记录 5 倍价的紧急购电。")
-        elif is_c and i == 3:
-            notes.append("问题三引入滚动预报与调整购电，偏差方向对应不同计价倍数。")
-        elif is_c and i == 4:
-            notes.append("问题四只替换价格机制，分别重算问题二与问题三并写入两个模板。")
-        else:
-            notes.append(f"点亮问题{chinese_number(i)}这一列，核对它真正需要的输入和交付物。")
-    return {"type": "matrix", "title": "附件  子问题数据血缘", "em": "点任意有效格子，高亮同一问题列",
+    rows = [
+        {"label": str(item.get("label") or item.get("name") or "附件"),
+         "cells": ["待按题面核对"] * question_count}
+        for item in facts.get("_catalog") or []
+    ] or [{"label": "题面输入", "cells": ["建立数据口径"] * question_count}]
+    return {"type": "matrix", "title": "附件  子问题数据血缘", "em": "点选问题列，核对附件用途",
             "cols": cols, "rows": rows,
             "style": f"grid-template-columns:142px repeat({max(1, question_count)},1fr)",
-            "noteFor": notes,
-            "cellNote": "灰色格表示该附件不直接参与此问；结果模板必须与问题编号一一对应。"}
-
-
-def _global_stack_chart(facts: Dict[str, Any], chart_id: str, slider_id: str) -> Tuple[dict, dict]:
-    price = _series(facts, "附件1/电价:series")
-    load = _series(facts, "附件1/小区负载:series")
-    pv = _series(facts, "附件1/光伏发电预测功率:series")
-    price, load, pv = _trim(price, load, pv)
-    n = len(price or load or pv)
-    if not n:
-        key, fallback = _first_real_series(facts)
-        fallback = fallback or [0, 1, 2, 3, 2, 4, 3, 5]
-        lo, hi = _axis(fallback)
-        x_ticks, x_name = _x_axis_for(facts, key, len(fallback))
-        spec = {"type": "line", "n": len(fallback), "h": 260, "yMin": lo, "yMax": hi, "yFmt": "x",
-                "xTicks": x_ticks, "xName": x_name, "cursor": {"i": 0},
-                "drag": slider_id, "series": [{"name": key or "可用序列", "c": "#146c87", "w": 2.2,
-                                                  "fill": "rgba(20,108,135,.10)", "d": fallback}]}
-        return _slider_block(slider_id, chart_id, len(fallback), "当前观测：第 %v 点"), _chart_block(
-            chart_id, "附件真实序列交互预览", spec, _legend([(key or "可用序列", "#146c87")]), "悬停读值  拖动游标")
-    p_lo, p_hi = _axis(price)
-    power_lo, power_hi = _axis(load + pv)
-    spec = {
-        "type": "stack", "n": n, "h": 360, "L": 58, "R": 58, "T": 8, "B": 26, "gap": 18,
-        "xTicks": _time_ticks(n), "xName": "第 %i 格（10 分钟）", "cursor": {"i": 0}, "drag": slider_id,
-        "panels": [
-            {"cap": "分时电价  元/kWh", "capc": "#b8543a", "h": 92, "yMin": p_lo, "yMax": p_hi, "fmt": "x", "grid": 3,
-             "series": [{"name": "电价", "c": "#b8543a", "w": 2.2, "step": True, "fill": "rgba(184,84,58,.08)", "d": price}]},
-            {"cap": "负载与光伏  kW", "capc": "#0b6e68", "h": 166, "yMin": power_lo, "yMax": power_hi, "fmt": "k", "grid": 4,
-             "series": [{"name": "小区负载", "c": "#146c87", "w": 2.1, "d": load},
-                        {"name": "光伏预测", "c": "#12a594", "w": 2.2, "fill": "rgba(18,165,148,.10)", "d": pv}]},
-        ],
-    }
-    slider = _slider_block(slider_id, chart_id, n, "当前时段：第 %v / 144 格")
-    chart = _chart_block(chart_id, "附件1：固定日价格、负载与光伏预测", spec,
-                         _legend([("电价", "#b8543a"), ("小区负载", "#146c87"), ("光伏预测", "#12a594")]),
-                         "鼠标悬停读数  可在图上左右拖动")
-    return slider, chart
-
-
-def _q2_chart(facts: Dict[str, Any]) -> Tuple[dict, dict]:
-    load = _series(facts, "附件2/小区负载:daily_mean")
-    pv = _series(facts, "附件2/光伏发电实际功率:daily_mean")
-    load, pv = _trim(load, pv)
-    n = len(load or pv)
-    if not n:
-        return _global_stack_chart(facts, "q2Chart", "q2Day")
-    net = [max(a - b, 0.0) for a, b in zip(load, pv)]
-    lo, hi = _axis(load + pv + net)
-    ticks = [{"i": 0, "t": "第1天"}, {"i": min(n - 1, 90), "t": "约第91天"},
-             {"i": min(n - 1, 181), "t": "约第182天"}, {"i": min(n - 1, 273), "t": "约第274天"},
-             {"i": n - 1, "t": f"第{n}天"}]
-    spec = {"type": "line", "n": n, "h": 285, "L": 58, "R": 22, "yMin": lo, "yMax": hi, "yFmt": "k",
-            "xTicks": ticks, "xName": "第 %i 天", "cursor": {"i": 0}, "drag": "q2Day",
-            "series": [{"name": "日均负载", "c": "#146c87", "w": 2.0, "d": load},
-                       {"name": "日均实际光伏", "c": "#12a594", "w": 2.0, "fill": "rgba(18,165,148,.08)", "d": pv},
-                       {"name": "日均正净负荷", "c": "#b8543a", "w": 1.8, "dash": [6, 4], "d": net}]}
-    return _slider_block("q2Day", "q2Chart", n, "查看全年：第 %v 天"), _chart_block(
-        "q2Chart", "附件2：全年实际负载、光伏与正净负荷", spec,
-        _legend([("日均负载", "#146c87"), ("日均实际光伏", "#12a594"), ("正净负荷", "#b8543a")]),
-        "365 天真实附件数据")
-
-
-def _q3_chart(facts: Dict[str, Any]) -> Tuple[dict, dict]:
-    forecast = _series(facts, "附件3:slot_mean")
-    if not forecast:
-        return _global_stack_chart(facts, "q3Chart", "q3Lead")
-    n = len(forecast)
-    lo, hi = _axis(forecast, include_zero=False)
-    mean_value = sum(forecast) / len(forecast)
-    ticks = []
-    for pos in [0, 5, 11, 17, n - 1]:
-        if 0 <= pos < n and pos not in [x[0] for x in [(t["i"], t["t"]) for t in ticks]]:
-            ticks.append({"i": pos, "t": f"+{pos + 1}h"})
-    spec = {"type": "line", "n": n, "h": 275, "L": 60, "R": 22, "yMin": lo, "yMax": hi, "yFmt": "k",
-            "xTicks": ticks, "xName": "预报提前量 +%i 小时", "cursor": {"i": 0}, "drag": "q3Lead",
-            "hlines": [{"v": mean_value, "c": "#8aa3aa", "label": f"24 h 均值 {_fmt(mean_value, 0)} kW"}],
-            "vlines": [{"i": i, "c": "#d9e9e9"} for i in (5, 11, 17) if i < n],
-            "series": [{"name": "滚动光伏预报均值", "c": "#12a594", "w": 2.4,
-                        "fill": "rgba(18,165,148,.12)", "d": forecast}]}
-    return _slider_block("q3Lead", "q3Chart", n, "预报提前量：第 %v 小时"), _chart_block(
-        "q3Chart", "附件3：滚动预报随提前量的平均功率", spec,
-        _legend([("滚动光伏预报", "#12a594")]), "0/6/12/18 时滚动更新")
-
-
-def _q4_chart(facts: Dict[str, Any]) -> Tuple[dict, dict]:
-    realtime = _series(facts, "附件4/日均电价:series") or _series(facts, "附件4:daily_mean")
-    fixed = _series(facts, "附件1/电价:series")
-    if not realtime:
-        return _global_stack_chart(facts, "q4Chart", "q4Day")
-    baseline = sum(fixed) / len(fixed) if fixed else sum(realtime) / len(realtime)
-    compare = [baseline] * len(realtime)
-    lo, hi = _axis(realtime + compare, include_zero=False)
-    n = len(realtime)
-    ticks = [{"i": 0, "t": "第1天"}, {"i": min(n - 1, 90), "t": "约第91天"},
-             {"i": min(n - 1, 181), "t": "约第182天"}, {"i": min(n - 1, 273), "t": "约第274天"},
-             {"i": n - 1, "t": f"第{n}天"}]
-    spec = {"type": "line", "n": n, "h": 275, "L": 58, "R": 22, "yMin": lo, "yMax": hi, "yFmt": "x",
-            "xTicks": ticks, "xName": "第 %i 天", "cursor": {"i": 0}, "drag": "q4Day",
-            "series": [{"name": "实时电价日均值", "c": "#b8543a", "w": 2.2, "fill": "rgba(184,84,58,.08)", "d": realtime},
-                       {"name": "固定日电价均值", "c": "#146c87", "w": 1.8, "dash": [7, 4], "d": compare}]}
-    return _slider_block("q4Day", "q4Chart", n, "查看实时价格：第 %v 天"), _chart_block(
-        "q4Chart", "附件4：全年实时电价日均波动与固定价基准", spec,
-        _legend([("实时电价日均值", "#b8543a"), ("固定价格均值", "#146c87")]),
-        "真实附件价格  悬停查看")
-
-def _c_overview_html() -> str:
-    return """<div class="grid4">
-<div class="kpi"><div class="k">时间离散</div><div class="v">144 <u>格/日</u></div></div>
-<div class="kpi g"><div class="k">储能容量</div><div class="v">12000 <u>kWh</u></div></div>
-<div class="kpi b"><div class="k">安全能量区间</div><div class="v">10%&ndash;90%</div></div>
-<div class="kpi w"><div class="k">紧急购电价格</div><div class="v">5 <u>正常电价</u></div></div>
-</div><div class="card"><h3>一条主线贯穿四问 <em>供需平衡  储能搬移  电网兜底  成本计价</em></h3>
-<p>光伏与小区负载先形成净负荷；储能在 5000 kW 功率上限和 1200&ndash;10800 kWh 安全区间内跨时段搬移能量；仍不足的部分由外部电网补齐。四问真正变化的是<strong>信息到达方式</strong>与<strong>购电计价方式</strong>，而不是重新发明一套能量平衡。</p></div>"""
-
-
-def _c_foundation_html() -> str:
-    return """<div class="grid2"><div class="card"><h3>每 10 分钟的能量平衡</h3>
-<div class="quote num">P<sub>grid,t</sub> + P<sub>pv,t</sub> + P<sub>dis,t</sub> = P<sub>load,t</sub> + P<sub>ch,t</sub></div>
-<p>把计划购电、调整购电、紧急购电拆成独立变量后，仍应回到同一条时段平衡式，避免重复计费或漏计短缺。</p></div>
-<div class="card"><h3>储能状态递推</h3><div class="quote num">E<sub>t+1</sub> = E<sub>t</sub> + 0.9 P<sub>ch,t</sub>&Delta;t &minus; P<sub>dis,t</sub>Δt / 0.9</div>
-<p><span class="badge">Δt = 1/6 h</span> <span class="badge g">1200 &le; E &le; 10800</span> <span class="badge b">0 &le; P<sub>ch</sub>,P<sub>dis</sub> &le; 5000</span></p></div></div>
-<div class="note"><strong>统一核验：</strong>每一问都要检查时段供需平衡、SOC 边界、充放电功率边界、期初/期末条件以及输出模板字段；曲线只用于解释，约束核验才决定结果是否可交付。</div>"""
-
-
-def _c_question_pills(index: int) -> dict:
-    content = {
-        1: [
-            ("新增条件", "<div class='card'><h3>固定日场景</h3><p>电价、负载和光伏预测都来自附件1；日初储能量为 6000 kWh，并要求日末回到同一水平。该问是后续所有年度与滚动策略的基准。</p></div>"),
-            ("模型与变量", "<div class='card'><h3>日内线性调度</h3><p>按 144 个时段设置计划购电、充电、放电和储能量；目标是最小化全天购电费用，同时满足能量平衡、效率和安全边界。</p></div>"),
-            ("输出核验", "<div class='card'><h3>result1.xlsx</h3><p>逐格写入计划购电量与充放电量；重点核对单位换算、144 格完整性、日末 E 与 6000 kWh 的闭合误差。</p></div>"),
-        ],
-        2: [
-            ("新增条件", "<div class='card'><h3>从一天扩展到全年</h3><p>附件2提供 365 天实际负载和实际光伏；若计划不足，需要启用按正常电价 5 倍计费的紧急购电。</p></div>"),
-            ("模型与变量", "<div class='card'><h3>计划购电与紧急购电分开记账</h3><p>紧急购电是高惩罚兜底变量，不应混入普通购电。全年求解还要保持储能状态在日期边界处连续。</p></div>"),
-            ("输出核验", "<div class='card'><h3>result2.xlsx</h3><p>输出计划购电、充放电和紧急购电；除总成本外，还应报告紧急购电出现的天数、时段数与峰值。</p></div>"),
-        ],
-        3: [
-            ("新增条件", "<div class='card'><h3>滚动信息到达</h3><p>每天 0、6、12、18 时获得新的光伏预报。每次更新只修正尚未发生的时段，已执行决策必须冻结。</p></div>"),
-            ("模型与变量", "<div class='card'><h3>方向不对称的偏差成本</h3><p>少买后的追加购电按 1.5 倍偏差计价，多买后的回退按 0.5 倍偏差计价；需要显式记录原计划与每次调整量。</p></div>"),
-            ("输出核验", "<div class='card'><h3>result3.xlsx</h3><p>写入计划购电、调整购电、充放电和紧急购电；按四个滚动时点回放，确认没有使用未来信息。</p></div>"),
-        ],
-        4: [
-            ("新增条件", "<div class='card'><h3>价格机制替换</h3><p>附件4给出实时波动电价。负载、光伏与储能物理约束保持不变，只替换目标函数中各时段的价格输入。</p></div>"),
-            ("模型与变量", "<div class='card'><h3>做两组可比重算</h3><p>分别沿用问题二的年度策略与问题三的滚动策略，统一使用附件4价格，才能把价格变化与预报更新的影响分离。</p></div>"),
-            ("输出核验", "<div class='card'><h3>result4-2.xlsx / result4-3.xlsx</h3><p>两个模板分别对应问题二、问题三的实时电价版本；除总成本外，还要比较购电峰值、紧急购电和储能循环变化。</p></div>"),
-        ],
-    }
-    options = [{"label": label, "html": body} for label, body in content.get(index, content[1])]
-    return {"type": "pills", "defaultIndex": 0, "options": options,
-            "note": "<span class='badge q'>交互</span>依次切换新增条件  模型与变量  输出核验，避免把本问写成题面复述。"}
-
-
-def _c_question_summary(index: int) -> str:
-    summaries = {
-        1: "<div class='note'><strong>本问结论：</strong>先用附件1建立可复用的日内基准模型；最关键的验收点是日末储能量回到 6000 kWh，而不是只看费用最小。</div>",
-        2: "<div class='note'><strong>本问结论：</strong>年度变化把偶发短缺放大成风险问题；紧急购电必须作为 5 倍价的独立兜底变量，并在结果中单独统计。</div>",
-        3: "<div class='note'><strong>本问结论：</strong>这是滚动优化而非一次性重算；每次更新冻结历史决策，只调整未来区间，并按少买 1.5 倍、多买 0.5 倍分别计价。</div>",
-        4: "<div class='note'><strong>本问结论：</strong>保持物理模型不变、仅替换价格序列并分别重算问题二和问题三，才能得到可解释、可比较的实时电价影响。</div>",
-    }
-    return summaries.get(index, "<div class='note'><strong>本问结论：</strong>数据、变量、约束和输出模板必须形成闭环。</div>")
+            "noteFor": [f"按题面核对问题{chinese_number(i)}所需的输入和交付物。"
+                        for i in range(1, question_count + 1)],
+            "cellNote": "附件与各问的对应关系以当前题面和分析为准。"}
 
 
 def _generic_system_block() -> dict:
@@ -736,40 +441,6 @@ def _generic_system_block() -> dict:
             "nodes": [{"key": "input", "title": "输入", "p": "只登记题面与已读取附件中的事实。", "q": "未知量与假设分开标注。", "src": "题面/附件", "links": ["g1"]},
                       {"key": "model", "title": "模型", "p": "变量、约束、目标与算法必须对应任务。", "q": "先做最小可行路线。", "src": "逐问分析", "links": ["g1", "g2"]},
                       {"key": "output", "title": "输出", "p": "结果格式、图表和误差核验构成交付闭环。", "q": "没有验证就不宣称完成。", "src": "交付要求", "links": ["g2"]}]}
-
-
-def _generic_chart(facts: Dict[str, Any], index: int, hint: str = "") -> Tuple[dict, dict]:
-    key, values = _first_real_series(facts, hint=hint)
-    values = values or [1, 2, 1.5, 3, 2.8, 4, 3.6, 4.5]
-    lo, hi = _axis(values)
-    x_ticks, x_name = _x_axis_for(facts, key, len(values))
-    chart_id, slider_id = f"q{index}Chart", f"q{index}Cursor"
-    spec = {"type": "line", "n": len(values), "h": 260, "yMin": lo, "yMax": hi, "yFmt": "x",
-            "xTicks": x_ticks, "xName": x_name, "cursor": {"i": 0}, "drag": slider_id,
-            "series": [{"name": key or "数据序列", "c": "#146c87", "w": 2.2,
-                        "fill": "rgba(20,108,135,.10)", "d": values}]}
-    return _slider_block(slider_id, chart_id, len(values), "当前观测：第 %v 点"), _chart_block(
-        chart_id, f"问题{chinese_number(index)}：附件数据交互图", spec,
-        _legend([(key or "数据序列", "#146c87")]), "悬停读值  图上拖动")
-
-
-def _generic_question_pills(index: int, segment: str) -> dict:
-    excerpt = re.sub(r"\s+", " ", segment or "").strip()[:220]
-    excerpt_html = html.escape(excerpt) if excerpt else "先从题面识别本问新增的输入、限制和输出。"
-    return {"type": "pills", "defaultIndex": 0, "options": [
-        {"label": "新增条件", "html": f"<div class='card'><h3>本问边界</h3><p>{excerpt_html}</p></div>"},
-        {"label": "模型与变量", "html": "<div class='card'><h3>建模闭环</h3><p>把输入映射为决策变量、状态变量、约束与目标函数；所有单位和时间粒度保持一致。</p></div>"},
-        {"label": "输出核验", "html": "<div class='card'><h3>交付检查</h3><p>结果字段与题目要求逐项对应，并通过边界、守恒、量纲和敏感性检查。</p></div>"}],
-            "note": "<span class='badge q'>交互</span>切换查看本问的条件、模型与交付。"}
-
-def _c_question_intro(index: int) -> str:
-    blocks = {
-        1: """<div class='grid4'><div class='kpi'><div class='k'>输入跨度</div><div class='v'>1 <u>天</u></div></div><div class='kpi b'><div class='k'>时段数</div><div class='v'>144</div></div><div class='kpi g'><div class='k'>初始/终止储能</div><div class='v'>6000 <u>kWh</u></div></div><div class='kpi'><div class='k'>结果文件</div><div class='v'>result1</div></div></div>""",
-        2: """<div class='grid4'><div class='kpi'><div class='k'>输入跨度</div><div class='v'>365 <u>天</u></div></div><div class='kpi b'><div class='k'>实际功率网格</div><div class='v'>365&times;144</div></div><div class='kpi w'><div class='k'>紧急购电</div><div class='v'>5</div></div><div class='kpi'><div class='k'>结果文件</div><div class='v'>result2</div></div></div>""",
-        3: """<div class='grid4'><div class='kpi'><div class='k'>滚动时点</div><div class='v'>0/6/12/18 <u>时</u></div></div><div class='kpi b'><div class='k'>预报提前量</div><div class='v'>24 <u>小时</u></div></div><div class='kpi w'><div class='k'>少买/多买</div><div class='v'>1.5 / 0.5</div></div><div class='kpi'><div class='k'>结果文件</div><div class='v'>result3</div></div></div>""",
-        4: """<div class='grid4'><div class='kpi'><div class='k'>新增输入</div><div class='v'>实时电价</div></div><div class='kpi b'><div class='k'>重算对象</div><div class='v'>问题二 + 三</div></div><div class='kpi g'><div class='k'>输出模板</div><div class='v'>2 <u>个</u></div></div><div class='kpi'><div class='k'>核心比较</div><div class='v'>成本与风险</div></div></div>""",
-    }
-    return blocks.get(index, "<div class='note'>围绕新增条件、模型变化、数据图与交付结果建立闭环。</div>")
 
 
 def _append_if_missing(scene: dict, block: dict, btype: str) -> None:
@@ -1006,64 +677,6 @@ def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any
     """Normalize the model output and deterministically backfill a rich interactive deck."""
     facts = facts or {}
     normalized, count = normalize_parts(parts, question)
-    segments = _question_segments(question, count)
-    is_c = _is_c_microgrid(question, facts)
-
-    if is_c and not parts:
-        global_meta = [
-            ("一  对象与关系", "全局底图", "一张图看懂微网里的能量流与决策流", "先点选光伏、负载、储能和外部电网，明确四问共用的物理关系。"),
-            ("二  附件与任务", "数据血缘", "附件确实读到了什么，又分别送进哪一问", "矩阵负责问题映射，标签负责展示程序实际打开的工作表与尺寸。"),
-            ("三  共同底座", "统一口径", "用同一套状态递推和交互曲线托住四个问题", "拖动滑杆或直接在图上拖动游标；鼠标悬停可读取附件1每个 10 分钟时段的真实值。"),
-        ]
-        for scene, meta in zip(normalized[0]["scenes"], global_meta):
-            scene["title"], scene["kicker"], scene["h1"], scene["lead"] = meta
-        normalized[0]["scenes"][0]["small"] = "点击 SVG 节点，右栏说明与高亮通路同步变化"
-        normalized[0]["scenes"][0]["blocks"] = [
-            {"type": "html", "html": _c_overview_html()},
-            _system_block(),
-            {"type": "html", "html": "<div class='note'><strong>结构判断：</strong>四问共享微网物理模型；从问题一到问题四，依次增加全年实际值、滚动预报和实时价格。因此实现上应复用约束，只替换数据与计价模块。</div>"},
-        ]
-        normalized[0]["scenes"][1]["small"] = "本页即附件读取证据：文件数、工作表名和行列规模均来自本地解析"
-        normalized[0]["scenes"][1]["blocks"] = [
-            _attachment_matrix(facts, count, True),
-            _catalog_pills(facts),
-            {"type": "html", "html": "<div class='note'><strong>附件闭环：</strong>附件1&ndash;4提供输入数据，附件5中的 result1、result2、result3、result4-2、result4-3 是空白交付模板；数据附件与结果模板都已进入清单。</div>"},
-        ]
-        g_slider, g_chart = _global_stack_chart(facts, "globalBaseChart", "globalTime")
-        normalized[0]["scenes"][2]["small"] = "滑杆与图中竖向游标双向联动，悬停显示同一时段三条真实序列"
-        normalized[0]["scenes"][2]["blocks"] = [
-            {"type": "html", "html": _c_foundation_html()}, g_slider, _chart_view_pills(g_chart), g_chart,
-        ]
-
-        q_meta = {
-            1: ("问题一  固定日最优调度", "BASELINE", "把附件1变成 144 格可执行购电与储能计划", "固定数据先建立基准；核心是费用最小、约束可行且日初日末储能闭合。"),
-            2: ("问题二  全年实际运行", "YEARLY ACTUAL", "把年度波动与 5 倍紧急购电风险纳入同一模型", "从一天扩展到 365 天，重点观察净负荷季节性与紧急购电触发风险。"),
-            3: ("问题三  滚动预报修正", "ROLLING FORECAST", "每 6 小时用新信息修正未来，而不是重写过去", "附件3提供滚动光伏预报；方向不对称的偏差价格决定调整策略。"),
-            4: ("问题四  实时电价重算", "REAL-TIME PRICE", "保持物理约束不变，只替换价格并做两组可比重算", "分别复用问题二与问题三策略，比较实时价格如何改变成本、峰值与储能动作。"),
-        }
-        for index in range(1, count + 1):
-            scene = normalized[index]["scenes"][0]
-            title, kicker, h1, lead = q_meta.get(index, (f"问题{chinese_number(index)}  递进建模", f"QUESTION {index}", f"问题{chinese_number(index)}的新增条件与交付闭环", "只讨论相对前一问新增的数据、约束、计价和输出。"))
-            scene.update({"title": title, "kicker": kicker, "h1": h1, "lead": lead,
-                          "small": "切换标签看模型结构；拖动图表游标看真实附件数据"})
-            if index == 1:
-                slider, chart = _global_stack_chart(facts, "q1Chart", "q1Time")
-            elif index == 2:
-                slider, chart = _q2_chart(facts)
-            elif index == 3:
-                slider, chart = _q3_chart(facts)
-            elif index == 4:
-                slider, chart = _q4_chart(facts)
-            else:
-                slider, chart = _generic_chart(facts, index)
-            scene["blocks"] = [
-                {"type": "html", "html": _c_question_intro(index)},
-                _c_question_pills(index) if index <= 4 else _generic_question_pills(index, segments[index - 1] if index - 1 < len(segments) else ""),
-                slider, _chart_view_pills(chart), chart,
-                {"type": "html", "html": _c_question_summary(index)},
-            ]
-            _collapse_thin_second_scene(normalized[index])
-        return normalized, count
 
     # Preserve authored question visuals: choosing a fact series is a modeling decision.
     for part in normalized:
@@ -1075,14 +688,25 @@ def enrich_parts(parts: List[dict], question: str, facts: Optional[Dict[str, Any
         g0["blocks"].insert(0, {"type": "html", "html": "<div class='grid3'><div class='card'><h3>输入</h3><p>题面参数与已读取附件。</p></div><div class='card'><h3>模型</h3><p>变量、约束与目标。</p></div><div class='card'><h3>输出</h3><p>结果、图表与验证。</p></div></div>"})
     if len(g0.get("blocks") or []) < 3:
         g0["blocks"].append({"type": "html", "html": "<div class='note'><strong>结构判断：</strong>每项输出都要沿模型约束回溯到已经核验的输入。</div>"})
-    _append_if_missing(g1, _attachment_matrix(facts, count, False), "matrix")
+    _append_if_missing(g1, _attachment_matrix(facts, count), "matrix")
     _append_if_missing(g1, _catalog_pills(facts), "pills")
     if not any(b.get("type") == "html" for b in g1.get("blocks") or [] if isinstance(b, dict)):
         g1["blocks"].append({"type": "html", "html": "<div class='note'><strong>数据血缘：</strong>每个附件字段都要映射到明确的问题列和可核验输出。</div>"})
     g1["blocks"].append({"type": "html", "html": "<div class='card'><h3>附件核验清单</h3><p>逐项确认本地路径、工作表名、行列规模、单位、缺失值、时间粒度，以及该表是输入数据还是空白结果模板；再由矩阵把每个已核验字段映射到实际使用它的问题和交付物。</p></div>"})
     if not any(block.get("type") == "chart" for block in g2.get("blocks") or []):
-        slider, chart = _global_stack_chart(facts, "globalBaseChart", "globalCursor")
-        g2["blocks"].extend([slider, _chart_view_pills(chart), chart])
+        key, values = _first_real_series(facts, min_points=2, hint=question)
+        if values:
+            chart_id, slider_id = "globalBaseChart", "globalCursor"
+            lo, hi = _axis(values)
+            ticks, x_name = _x_axis_for(facts, key, len(values))
+            spec = {"type": "line", "n": len(values), "h": 260, "yMin": lo, "yMax": hi,
+                    "xTicks": ticks, "xName": x_name, "cursor": {"i": 0}, "drag": slider_id,
+                    "series": [{"name": key, "c": "#146c87", "d": values}]}
+            chart = _chart_block(chart_id, "本题附件序列预览", spec, _legend([(key, "#146c87")]))
+            g2["blocks"].extend([_slider_block(slider_id, chart_id, len(values), "当前观测：第 %v 点"),
+                                 _chart_view_pills(chart), chart])
+        else:
+            g2["blocks"].append({"type": "html", "html": "<div class='note'>本题暂无可绘制的附件数值序列。</div>"})
     if not any(b.get("type") == "html" for b in g2.get("blocks") or [] if isinstance(b, dict)):
         g2["blocks"].insert(0, {"type": "html", "html": "<div class='card'><h3>共同底座</h3><p>统一时间粒度、变量单位、状态递推、边界条件和评价指标，再逐问替换新增模块。</p></div>"})
     for index in range(1, count + 1):

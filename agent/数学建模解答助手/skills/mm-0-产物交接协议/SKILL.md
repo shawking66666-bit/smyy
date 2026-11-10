@@ -123,7 +123,7 @@ artifacts:
   "case_id": "本题实际case_id",
   "stage": "S3",
   "revision": 2,
-  "artifacts": ["code/q01_m01_a01/main.py", "code/q02_m01_a01/main.py"],
+  "artifacts": ["code/src/run_qNN_<本问任务名>.py"],
   "dependencies": ["code/lib", "code/requirements.txt", "code/expected_outputs.json"],
   "remove": ["code/process/draft_notes.txt", "code/process/probe.py"]
 }

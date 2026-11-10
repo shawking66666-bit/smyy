@@ -111,6 +111,10 @@ test('S2 S3 以题名开场，阶段说明和结构化请求仍保留', () => {
     assert.ok(prompt.startsWith(req.title + '\n\n'))
     assert.ok(prompt.includes(stage))
     assert.ok(prompt.includes(JSON.stringify(req, null, 2)))
+    if (stage === 'S3') {
+      assert.match(prompt, /src\/run_qNN_具体任务\.py/)
+      assert.doesNotMatch(prompt, /计划购电|储能充放电/)
+    }
   }
 })
 

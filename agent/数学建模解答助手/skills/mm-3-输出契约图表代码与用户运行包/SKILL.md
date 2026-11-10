@@ -26,35 +26,33 @@ description: 定义数学建模代码的结果、图表、指标和单位契约�
 
 **比率判据必须可满足**：写 `hits >= ceil(threshold * n)`，并在 `checks[].basis.n_items` 声明 n；L0 会枚举 `k/n` 验证区间是否可达。`0.85 ≤ coverage ≤ 0.95` 配 2 个回测项是恒不可满足的反例。
 
-路径禁止绝对路径和 `..`。不同问题、模型和算法使用独立命名空间，结果 JSON/CSV 与 PNG/SVG 不得覆盖。
+路径禁止绝对路径和 `..`。在代码中把运行产物写到工作区 `output/`，在契约和回传清单中登记相对 `output/` 的路径。回传时把 `output/` 作为回传根。跨问读取沿用已登记路径。
 
-推荐结果目录：
+当前题面指定的文件名、扩展名和模板结构原样保留。题面未指定时，从本问交付要求确定输出内容和格式，再以实际数据、指标或决策命名。模型、算法和版本信息登记在契约中。同名文件由问题目录区分。在 `README_RUN.md` 按小问列出实际路径、内容和用途，并标明题面要求提交的文件。仅供后续问题使用的中间数据写入 `output/intermediate/qNN/`，同样按内容命名。
 
 ```text
-results/
-├── q01_m01_a01_summary.json
-├── q01_m01_a01_table.csv
-└── validation.json
-figures/
-└── q01_m01_a01_<figure-name>.png
+output/
+├── results/qNN/<本问实际结果文件名>
+├── figures/qNN/<本问所需图表文件名>
+└── logs/qNN/运行校验报告.json
 ```
 
-图表代码必须从运行生成的数据读取，明确标题、坐标轴、单位、图例、时间/样本索引和数据来源；不得把示例数字或静态截图当作正式图表。
+目录示意中的题号和文件名按当前小问填写。只生成该问要求的结果和实际需要的辅助文件。
+
+图表代码必须从运行生成的数据读取，明确标题、坐标轴、单位、图例、时间/样本索引和数据来源。保存后关闭图形，避免沙箱再次导出。正式图表必须来自真实输入和计算结果。
 
 ## 用户运行包
 
 必须提供：
 
-- `README.md`：兼容入口
 - `README_RUN.md`：隔离环境、依赖安装、输入放置、运行命令、输出位置、验收检查和回传方式
 - `requirements.txt`：仅列直接依赖和兼容版本/范围，不执行安装
 - `spec.json`
 - `quality_contract.json`：质量台账（字段见 `mm-3-自检运行与结果核验/templates/quality_contract.example.json`）
 - `expected_outputs.json`
 - `run_metadata.json`
-- `config/params.json`：窗口、预算、阈值、种子、样本门槛
-- `src/common/validate.py`：从模板复制，所有问题模块调用
-- `data/`、`results/`、`figures/`、`logs/`
+- `src/run_qNN_具体任务.py`：每问一个完整脚本，包含该问所需的校验
+- `config/params.json`：仅在需要独立配置时提供
 
 运行命令由用户在自己的隔离环境执行。代码 Agent **不运行任何解题代码**（2026-11-04 起）：`code/` 下不得出现 `results/`、`figures/` 或 `selftest/run/`；交付时明确写「本轮未执行代码」，任何数值都标待运行。
 
@@ -70,8 +68,8 @@ figures/
 `quality_contract.deliverables[]` 必须把分析里的每条验收要求映射到输出：
 
 ```json
-{"id":"D1","requirement_anchor":"问题一分析 §4 单元级得分","output_path":"results/q01_unit_scores.csv","status":"DELIVERED"}
-{"id":"D2","requirement_anchor":"问题一分析 §6.5 稳健性四连","output_path":null,"status":"DEFERRED","reason":"...","approved_by_user":true}
+{"id":"<交付项ID>","requirement_anchor":"<当前题目中的要求出处>","output_path":"results/qNN/<实际结果文件名>","status":"DELIVERED"}
+{"id":"<交付项ID>","requirement_anchor":"<当前题目中的要求出处>","output_path":null,"status":"DEFERRED","reason":"<用户确认的原因>","approved_by_user":true}
 ```
 
 `status=MISSING` 直接 FAIL；`DEFERRED` 必须写原因且经用户确认。不得用“时间不够”静默少交。

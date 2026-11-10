@@ -58,7 +58,9 @@ L0 的规则与依据见 `references/反模式审计清单.md`（16 条，逐条
 
 代码包根目录必须有 `quality_contract.json`，否则 L0 直接 FAIL。字段示例见 `templates/quality_contract.example.json`，台账字段的含义见 `references/反模式审计清单.md` 第一节。**没有台账就没有口径，没有口径就不许交付。**
 
-同时把 `templates/validate.py` 复制为 `src/common/validate.py`，在每个问题模块的读取、求解、写出节点调用。
+`window`、`budget` 和 `data_rules` 用当前题面及模型判断适用性。确实不涉及的区块填仅含 `not_applicable_reason` 的对象并写明理由，报告记 `NA`。如仅部分历史规则不适用，可在 `candidate_filter`、`zero_history_policy` 或 `extrapolation_guard` 分别这样声明。适用项沿用原有检查，预算约束已登记时预算不得标为不适用。
+
+复用 `templates/validate.py` 中需要的校验函数，在每个逐问脚本的读取、求解、写出节点调用。
 
 ## 产出与读数
 

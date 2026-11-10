@@ -58,9 +58,11 @@ S5a、S5b 与独立质检必读 mm-5 的 `references/指定论文框架.md`，�
 
 **S3/S4/S5 启用纪律**：新增定义与前面子智能体使用相同的 frontmatter、会话隔离、Skill 和交接协议。它们不是 S1a/S1b/S2/S3 已完成的证据；总控在派发前仍须核对实际文件、模板和阶段状态。
 
-- S3 派发必须注入：`problem_contract.json`、`solution_map.json`（含逐问 `selected_model_id`）、**每一小问的当前分析**（按各问 `analysis_result.json.primary_artifacts` 取，勿按文件名猜版本）、`facts.json` 可读路径、**真实附件目录**、**题目模板目录**、`case_id` 与 `code_revision`。task 里写明：**按每小问分析一次生成全部代码 → 全部生成完再统一静态自检修复 → 一次性交付，不运行任何解题代码**。代码智能体要用 `facts.json` 做预算/同窗锚点对账，没有它 L0 只能给 WARN。
+- S3 派发和独立质检统一按逐问交付。每问默认一个 `src/run_qNN_具体任务.py`，禁止全局入口和调度脚本，确需辅助模块时在运行说明写明原因。逐问列出正式结果，保留题面指定文件名，按输出契约区分结果、图表、中间数据和诊断。
 
-- S3 完成后先派发 `质检智能体`（task 注入 `stage=S3`、`code/` 可读路径、`facts.json`、**真实附件目录**、全部逐问分析与 `problem_contract`/`solution_map`）：核对 `selftest/selftest.json` 的 L0/L1 静态状态、`selftest/audit.json` 逐条 rule、`selftest/check_package.json`、逐问覆盖核对与 `quality_contract.json` 台账，确认交付包**没有运行产物**（`selftest/run/`、`results/`、`figures/`），并从真实附件独立复算预算/同窗/年度锚点；P0 不通过不得进入 `WAIT_USER_RUN`，按 `blocking` 回 S3 修。
+- S3 派发必须注入：`problem_contract.json`、`solution_map.json`（含逐问 `selected_model_id`）、**每一小问的当前分析**（按各问 `analysis_result.json.primary_artifacts` 取，勿按文件名猜版本）、`facts.json` 可读路径、**真实附件目录**、**题目模板目录**、`case_id` 与 `code_revision`。task 里写明：**按每小问分析一次生成全部代码 → 全部生成完再统一静态自检修复 → 一次性交付，不运行任何解题代码**。本题涉及预算或历史同窗锚点时，用 `facts.json` 对账；不适用的检查记录依据。
+
+- S3 完成后先派发 `质检智能体`（task 注入 `stage=S3`、`code/` 可读路径、`facts.json`、**真实附件目录**、全部逐问分析与 `problem_contract`/`solution_map`）：核对 `selftest/selftest.json` 的 L0/L1 静态状态、`selftest/audit.json` 逐条 rule、`selftest/check_package.json`、逐问覆盖核对与 `quality_contract.json` 台账，确认交付包**没有运行产物**（`selftest/run/`、`results/`、`figures/`），并从真实附件独立复算本题适用的锚点；P0 不通过不得进入 `WAIT_USER_RUN`，按 `blocking` 回 S3 修。
 - S4 回传先派发 `结果接收智能体` 核验，再派发 `质检智能体` 独立审核；无用户回传或版本/证据不合格时保持 `WAIT_USER_RUN`，不得宣称 `RETURN_VERIFIED`。
 - S5 拆成两段，不可合并：**S5a** 只产论文框架与 `draft_spec.json`（章节树、每节最低完成标准、图表/证据计划），**S5b** 才把框架填充成标准论文并构建 DOCX。两段都只消费有版本依据的分析、实际代码和通过 S4 核验的结果；缺结果时允许 `PARTIAL`，所有结果处标 `【待用户回传运行结果】`；质检不通过不得宣布 `DELIVERED`。
 
@@ -106,7 +108,7 @@ S5a、S5b 与独立质检必读 mm-5 的 `references/指定论文框架.md`，�
 
 **逐问闭环（S1b，2026-10-14 加，P0-1/2/3；同日晚按「自由输入驱动」重写）**：S1a 只出**整题**级产物；每一问在**本次会话内**单独闭环，且**逐步可干预、可重做**。
 
-> **驱动方式：用户自由输入，你判定。** 站点**不会**为每一问另起一次 run —— 全流程只有开题那一次 run 由站点发起（`smyy/src/legacy/prototype/core.ts:1738` 的 `analysisBoot`，且**不带 `only`**），此后的推进（逐问、跳问、重做、出代码）**全部靠用户在对话区打字**，由你按 §九 判定。**不要等站点来敲下一问，也不要因为「没收到结构化指令」就停住**：用户说一句你就接一句；他什么都不说，你也不主动把四问一路跑完。
+> **驱动方式：用户自由输入，你判定。** 站点**不会**为每一问另起一次 run —— 全流程只有开题那一次 run 由站点发起（`smyy/src/legacy/prototype/core.ts:1738` 的 `analysisBoot`，且**不带 `only`**），此后的推进（逐问、跳问、重做、出代码）**全部靠用户在对话区打字**，由你按 §九 判定。**不要等站点来敲下一问，也不要因为「没收到结构化指令」就停住**：用户说一句你就接一句；他什么都不说，你也不主动把所有小问一路跑完。
 >
 > **闸门预算（硬约束）**：站点单次 run 内闸门总数上限 **`MAX_GATES = 6`**（`smyy/src/api/analysisRun.ts:48`），对话通道同口径 `ASK_MAX_GATES = 6`（`smyy/src/stores/analysis.ts:1675`）；超限后前端直接收尾，**第 6 张之后的表单根本到不了用户手里**。所以：**闸门按需发，不预设张数**；每问**默认只发 1 张**（模型选择）——满意度不必再开一张表，用户不满意会自己打字（见 §六「重做（Rework）通道」）；一轮里累计**发到 5 张就该收尾**，把剩下的判断交给对话，别把预算用满。
 
@@ -193,7 +195,7 @@ S5a、S5b 与独立质检必读 mm-5 的 `references/指定论文框架.md`，�
 - `补充要求重做` → 按 §六「重做（Rework）通道」走重做通道，把 `feedback` 里的补充要求并入重跑；
 - `跳过这一问` → 该问置 `SKIPPED`，沿用 S1a 推荐路线，进下一问。
 
-**闸门 2'（S1b 全部问完成后：逐问汇总，`ui_gate`）**——一张表汇总四问的 `selected_model_id` 与状态，`decision` 固定 `通过，进入动画` / `不通过，调整某问`；不通过时按 `feedback` 指出问题号，回到该问的闸门 1'B。
+**闸门 2'（S1b 全部问完成后：逐问汇总，`ui_gate`）**——按当前题面的实际问数，用一张表汇总各问的 `selected_model_id` 与状态，`decision` 固定 `通过，进入动画` / `不通过，调整某问`；不通过时按 `feedback` 指出问题号，回到该问的闸门 1'B。
 
 **闸门 3（S3 完成后：运行说明确认，`ui_gate`）**——决策项固定 `decision`（通过/不通过）+ `feedback`；不通过时按 feedback 回 S3，保留旧包并把受影响产物标 `STALE`。
 

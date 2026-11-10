@@ -297,7 +297,7 @@ export async function reuseQuestion(
     qi,
   })
   try {
-    const { pkg } = await collectCodePackage(threadIdOf(ref.caseId), qi, model.name)
+    const { pkg } = await collectCodePackage(threadIdOf(ref.caseId), ref.caseId, qi, model.name)
     if (!pkg || !pkg.mainText) {
       agentRecoverMiss(agentId)
       return false

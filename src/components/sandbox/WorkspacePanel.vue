@@ -138,8 +138,8 @@
                   <button class="wp-open" type="button" :title="`预览 ${file.path}`" :disabled="busy" @click="openPreview(file)">
                     <el-icon class="wp-file-icon"><component :is="iconOf(file.path)" /></el-icon>
                     <span class="wp-file-main">
-                      <span class="wp-file-path">{{ displayPath(file.path) }}</span>
-                      <span class="wp-file-meta">{{ formatSize(file.size) }} · {{ formatTime(file.updatedAt) }} · 点击预览</span>
+                      <span class="wp-file-path">{{ fileName(file.path) }}</span>
+                      <span class="wp-file-meta">{{ resultQuestion(file.path) != null ? `第 ${resultQuestion(file.path)} 问结果 · ` : '' }}{{ formatSize(file.size) }} · {{ formatTime(file.updatedAt) }} · 点击预览</span>
                     </span>
                   </button>
                   <select v-model="categories[file.path]" :disabled="busy" :aria-label="`${file.path} 的支撑材料分类`">
@@ -216,6 +216,7 @@ import { sandboxWorkspaceApi, type SandboxWorkspaceFile } from '@/api/sandboxWor
 import { ApiError } from '@/api/http'
 import { refreshCaseMaterials } from '@/stores/outsourcedCases'
 import { SUPPORT_CATEGORIES, supportCategory, type SupportCategory } from '@/utils/sandbox/supportMaterials'
+import { compareResultFiles, resultQuestion } from '@/utils/sandbox/resultFiles'
 import {
   parseDelimited,
   readXlsxPreview,
@@ -325,7 +326,7 @@ async function reload(): Promise<void> {
   try {
     const data = await sandboxWorkspaceApi.list(protoId)
     if (seq !== requestSeq) return
-    files.value = [...data.files].sort((a, b) => a.path.localeCompare(b.path, 'zh-CN', { numeric: true }))
+    files.value = [...data.files].sort(compareResultFiles)
     selectedPaths.value = []
     categories.value = Object.fromEntries(files.value.map(file => [file.path, supportCategory(file.path)]))
     count.value = data.count ?? data.files.length

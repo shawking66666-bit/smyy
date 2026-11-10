@@ -27,54 +27,35 @@ description: 为数学建模代码阶段建立可审计的 Python 源码包骨�
 
 ```text
 code/
-├── main.py              # 兼容入口，按 --only qNN 分派
 ├── spec.json             # case/revision/hash/问题规格
 ├── quality_contract.json # 质量台账：窗口/预算/参数/约束/指标/检验/算法/数据规则/交付矩阵
 ├── requirements.txt      # 直接依赖，不执行安装
-├── README.md             # 兼容入口
 ├── README_RUN.md         # 用户安装、运行和回传说明
 ├── expected_outputs.json # 结果/图表/指标/单位/聚合语义契约
 ├── config/
-│   └── params.json       # 窗口、预算、阈值、种子、样本门槛（问题模块不得写死）
+│   └── params.json       # 仅在需要独立配置时提供
 ├── src/
-│   ├── run_q01.py       # 第 1 问的运行入口
-│   ├── run_q02.py       # 第 2 问的运行入口
-│   ├── common/
-│   │   ├── validate.py   # 从 mm-3-自检运行与结果核验/templates/validate.py 复制
-│   │   └── ...
-│   └── problems/
-│       └── qNN_mYY_aZZ.py # 对应该问的模型实现
-├── data/                 # 用户放入或复制的输入数据，不放秘密
-├── results/              # 用户运行生成，初始为空
-├── figures/              # 用户运行生成，初始为空
-├── logs/                 # 用户运行日志
-├── selftest/             # 自检报告与隔离运行副本（不污染 results/）
+│   ├── run_q01_<第1问任务名>.py
+│   └── run_q02_<第2问任务名>.py
+├── selftest/             # 静态自检报告
 └── run_metadata.json     # 版本、hash、状态和未验证边界
 ```
 
-可增加 `tests/`、`configs/`，但根目录必须保留清晰入口和运行说明。
+交付中禁止生成全局入口、调度脚本和空的运行目录。
 
 ## 配置与常量纪律（2026-10-29 加，P0）
 
-1. **问题模块零字面量**：`src/problems/*.py` 里不得出现日期（`2025-02-01`）、预算（`1425949.79`）、阈值（`0.85`）、样本门槛（`30`）、随机种子等业务常量。它们一律放 `config/params.json`，由入口读取后传入。
+1. **业务常量从契约读取**：逐问脚本从 `quality_contract.json` 或 `config/params.json` 读取日期、预算、阈值、样本门槛、随机种子等业务常量，避免写死或复制同一数据。
 2. **每个常量必须登记**：`quality_contract.json` 的 `parameters[]` 逐项记录 `name/value/unit/level/source_anchor/estimator/dispersion`。模块级大写数值常量只要没登记，L0 审计判 FAIL。
 3. **窗口唯一来源**：`quality_contract.window.start/end/days` 是唯一窗口定义；代码通过配置读取，禁止在问题模块里写第二份日期。
 4. **预算唯一来源**：`quality_contract.budget.amount/time_basis/derivation` 是唯一预算定义；年度上限放 `annual_cap`，窗口额度放 `amount`，不得混用。
 5. **配置读取失败要报错**：缺字段时抛 `ValidationError` 并以非零码退出，不许用默认值兜底——默认值会把口径错误藏起来。
 
-配置示例：
-
-```json
-{
-  "window": {"start": "2026-09-11", "end": "2026-09-17"},
-  "budget": {"amount": 31151.73, "time_basis": "window", "annual_cap": 1425949.79},
-  "params": {"min_clicks": 10, "min_words": 3, "seed": 20260911, "n_sim": 10000}
-}
-```
+参数和值由当前案例已确认的题面、附件和分析确定。示例契约只用于核对字段结构。
 
 ## 校验模块（必需）
 
-复制 `mm-3-自检运行与结果核验/templates/validate.py` 为 `src/common/validate.py`。每个问题模块至少调用 2 个校验函数（表头、值域、有限性、守恒、日历覆盖、聚合语义、外推护栏中选）。用户运行结束时写 `results/validation.json`（代码里实现该写出逻辑，本智能体不运行）。
+复用 `mm-3-自检运行与结果核验/templates/validate.py` 中本问需要的校验函数，放在本问脚本中。每问至少调用两个适用的校验函数（表头、值域、有限性、守恒、日历覆盖、聚合语义、外推护栏中选）。用户运行时写 `output/logs/qNN/运行校验报告.json`。
 
 ## 规格文件要求
 
@@ -103,16 +84,15 @@ code/
 - `deliverables[]`（requirement_anchor/output_path/status）
 - `validation_plan[]`（check/implementation）
 
-不确定信息写入 `assumptions` 或待确认清单，不静默猜测；**不得删字段来表示不适用**，要写 `null` 或 `not_applicable_reason`。
+不确定信息写入 `assumptions` 或待确认清单。按当前题面与选定模型判断适用性。没有日期窗口、预算或历史外推规则时，对应的 `window`、`budget`、`data_rules` 可填 `{"not_applicable_reason": "本题为何不涉及该项"}`，L0 会记录 `NA`。适用的条目须提供实际字段和值。无法确认是否适用时先核对题面和已确认分析。
 
 ## 命名规则
 
-- 每问只提供一个面向用户的运行入口 `src/run_qNN.py`，问题号统一补足两位。从 `code/` 运行第 1 问的命令是 `python src/run_q01.py`。根 `main.py` 保留原有用法，`python main.py --only q01` 调用同一份入口逻辑。
-- 入口编排读入、求解、校验和写出。模型实现放在 `src/problems/qNN_mYY_aZZ.py`，保留问题、模型和算法编号。只有写出逻辑确需独立时才新增 `src/qNN_write_results.py`，由入口调用。
-- 入口和辅助模块均从文件位置定位项目目录。每问在 `README_RUN.md` 只推荐一个逐问运行命令，附核心求解和辅助文件的用途。
-- 结果 JSON/CSV 与图 PNG/SVG 均应带问题、模型和算法标识，避免覆盖。
+- 每问默认只生成一个 `src/run_qNN_具体任务.py`，问题号至少两位。用当前案例该问的题面和已确认分析填写任务名。目录示意中的尖括号内容是占位符，生成时换成实际任务名。在同一文件内组织读入、求解、校验和写出。`README_RUN.md` 给出带实际文件名的运行命令。
+- 仅在有实际复用或独立依赖时拆辅助模块，文件名写明具体职责，并在 `README_RUN.md` 说明用途和原因。此时入口在导入本包模块前设置 `sys.dont_write_bytecode = True`，避免在用户工作区写入导入缓存。模型和算法编号登记在契约内。
+- 通过 `Path(__file__).resolve().parents[1]` 定位代码包和契约。用环境变量 `SMYY_WORKSPACE` 定位沙箱根目录，本地缺少该变量时使用代码包根目录。附件读自根目录 `data/`，产物写到根目录 `output/`。依赖前问时读取它在 `output/` 中登记的实际文件。
+- 正式文件的路径和命名以「输出契约、图表代码与用户运行包」为准。
 - 每次重生成使用新目录或新 revision，不覆盖已经交给用户或用于回传的旧包。
-- 共用逻辑集中到 `src/common/` 或等价模块；问题专属逻辑隔离。
 
 ## 版本与失效
 

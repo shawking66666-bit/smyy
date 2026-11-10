@@ -59,3 +59,17 @@ test('Explicit child-session entry uses the helper from the same package', async
   const snapshot = await pythonSnapshot([file(entry), file(helper), file(helper.replace('sub-owner/', ''))], entry, 'entry', async node => node.path)
   assert.deepEqual(snapshot, [{ path: entry, content: 'entry' }, { path: helper, content: helper }])
 })
+
+test('Legacy and descriptive question scripts load their own package configuration', async () => {
+  for (const [root, script] of [
+    ['sub-owner/artifacts/case/code/', 'run_q01.py'],
+    ['', 'run_q01_样例计算.py'],
+  ]) {
+    const entry = `${root}src/${script}`
+    const config = [`${root}quality_contract.json`, `${root}config/params.json`]
+    const tree = [entry, ...config, `${root}expected_outputs.json`,
+      'artifacts/other/code/quality_contract.json', 'artifacts/other/code/config/params.json'].map(path => file(path))
+    const snapshot = await pythonSnapshot(tree, entry, 'entry', async node => node.path)
+    assert.deepEqual(snapshot.map(item => item.path), [entry, ...config])
+  }
+})

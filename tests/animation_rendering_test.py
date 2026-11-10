@@ -278,6 +278,20 @@ class AnimationRenderingTest(unittest.TestCase):
         enriched, _ = enrich_parts(parts, "微网 光伏 储能 问题一", facts)
         self.assertEqual(enriched[1]["scenes"][0], expected)
 
+    def test_empty_deck_uses_current_facts_without_copying_case_defaults(self):
+        question = "另一道微网题：储能容量 80 kWh，考虑紧急购电。问题1：计算电量。"
+        facts = {"_series": {"本题附件/实测电量:series": [2, 4, 6]}}
+        enriched, count = enrich_parts([], question, facts)
+        self.assertEqual(count, 1)
+        text = json.dumps(enriched, ensure_ascii=False)
+        for previous_case_value in ("12000", "6000", "result1.xlsx"):
+            self.assertNotIn(previous_case_value, text)
+        charts = [block for scene in enriched[0]["scenes"] for block in scene["blocks"]
+                  if block["type"] == "chart"]
+        self.assertEqual(charts[0]["spec"]["series"][0]["d"], [2, 4, 6])
+        without_facts, _ = enrich_parts([], question)
+        self.assertNotIn('"type": "chart"', json.dumps(without_facts))
+
     def test_missing_axis_is_filled_deterministically(self):
         parts, facts = authored_parts()
         parts[1]["scenes"][1]["blocks"][0]["spec"].pop("yMin", None)

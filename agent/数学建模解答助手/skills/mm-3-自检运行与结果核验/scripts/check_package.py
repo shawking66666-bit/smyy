@@ -23,7 +23,7 @@ from pathlib import Path
 
 # ---------------------------------------------------------------- 常量
 
-REQUIRED_FILES = ["main.py", "spec.json", "quality_contract.json", "expected_outputs.json",
+REQUIRED_FILES = ["spec.json", "quality_contract.json", "expected_outputs.json",
                   "requirements.txt", "README_RUN.md", "run_metadata.json"]
 REQUIRED_DIRS = ["data", "results", "figures", "logs"]
 TEXT_SUFFIXES = {".py", ".json", ".csv", ".txt", ".md", ".cfg", ".toml", ".ini", ".yaml", ".yml"}
@@ -129,10 +129,16 @@ def check_structure(pkg: Path, rep: Report) -> None:
         p = pkg / name
         rep.add("structure:file:" + name, PASS if p.is_file() else FAIL,
                 "" if p.is_file() else "缺少必需文件")
-    for name in REQUIRED_DIRS:
-        p = pkg / name
-        rep.add("structure:dir:" + name, PASS if p.is_dir() else FAIL,
-                "" if p.is_dir() else "缺少必需目录")
+    if (pkg / "main.py").is_file():
+        for name in REQUIRED_DIRS:
+            p = pkg / name
+            rep.add("structure:dir:" + name, PASS if p.is_dir() else FAIL,
+                    "" if p.is_dir() else "缺少必需目录")
+    else:
+        entries = [p.name for p in sorted((pkg / "src").glob("run_q*.py"))
+                   if p.is_file() and re.fullmatch(r"run_q\d{2,}(?:_[^/.]+)?\.py", p.name)]
+        rep.add("structure:question_entries", PASS if entries else FAIL,
+                "、".join(entries) if entries else "缺少逐问入口 src/run_qNN_具体任务.py")
 
 
 def check_encoding(pkg: Path, rep: Report) -> None:

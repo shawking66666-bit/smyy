@@ -6,7 +6,7 @@ export function codeQuestionNumber(path: string): number | undefined {
 
 export function solutionCodeRole(path: string) {
   const name = path.split('/').at(-1) ?? ''
-  if (/^run[_-]q\d+\.py$/i.test(name)) return 'questionEntry'
+  if (/^run[_-]q\d+(?:_[^/.]+)?\.py$/i.test(name)) return 'questionEntry'
   if (/^(?:main|run|run_all)\.py$/i.test(name)) return 'entry'
   if (/(?:^|[_-])(?:write|export)(?=[_.-]|$)/i.test(name)) return 'writer'
   if (/(?:^|\/)(?:common|lib)\//i.test(path) ||

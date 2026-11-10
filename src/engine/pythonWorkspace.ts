@@ -1,4 +1,5 @@
 import type { ArtifactNode } from '@/types/sandbox'
+import { solutionCodeRole } from '@/utils/solutionCode'
 import type { PythonFile } from './pythonRunner'
 import { isRunnable } from './runnable'
 
@@ -13,6 +14,11 @@ export function isSolutionSource(path: string): boolean {
 
 function codeRoot(path: string): string | undefined {
   return /^(?:.*?\/)?code\//i.exec(path)?.[0]
+}
+
+export function isSolutionConfig(path: string): boolean {
+  const root = codeRoot(path) ?? ''
+  return ['quality_contract.json', 'config/params.json'].includes(path.slice(root.length))
 }
 
 /** Keep the real download path. The child-session prefix only differs in storage. */
@@ -43,7 +49,11 @@ export function flattenArtifacts(nodes: ArtifactNode[]): ArtifactNode[] {
 }
 export async function pythonSnapshot(nodes: ArtifactNode[], path: string, code: string, read: (node: ArtifactNode) => Promise<string | Uint8Array>): Promise<PythonFile[]> {
   workspacePath(path)
+  const root = codeRoot(path)
   const files = solutionArtifacts(nodes, path, 'package').filter(node => node.path !== path && /\.py$/i.test(node.path))
+  if (/(?:^|\/)src\/[^/]+$/i.test(path) && solutionCodeRole(path) === 'questionEntry') {
+    files.push(...flattenArtifacts(nodes).filter(node => codeRoot(node.path) === root && isSolutionConfig(node.path)))
+  }
   if (files.length > 256) throw new Error('解题代码文件超过 256 个，请精简后运行')
   let size = new TextEncoder().encode(code).byteLength
   const result: PythonFile[] = [{ path, content: code }]

@@ -94,6 +94,14 @@ def norm(name: str) -> str:
     return re.sub(r"[^a-z0-9_一-鿿]", "", str(name).lower().replace("-", "_"))
 
 
+def not_applicable_reason(section) -> str:
+    if isinstance(section, dict) and section.keys() == {"not_applicable_reason"}:
+        reason = section["not_applicable_reason"]
+        if isinstance(reason, str):
+            return reason.strip()
+    return ""
+
+
 class Audit:
     def __init__(self) -> None:
         self.items: list[dict] = []
@@ -194,7 +202,10 @@ def parse_quality_contract(pkg: Path, audit: Audit) -> dict:
     else:
         audit.add("Q00_quality_contract", PASS, "质量台账字段齐全")
     win = data.get("window") if isinstance(data.get("window"), dict) else {}
-    if win:
+    reason = not_applicable_reason(win)
+    if reason:
+        audit.add("Q00_window", NA, reason)
+    elif win:
         days = window_days(win)
         if days is None:
             audit.add("Q00_window", FAIL,
@@ -260,7 +271,8 @@ def audit_source(pkg: Path, qc: dict, audit: Audit) -> dict:
         constants[rel] = consts
 
         doc_ids = docstring_ids(tree)
-        is_problem = rel.startswith("problems/") or rel.startswith("src/problems/")
+        is_problem = rel.startswith(("problems/", "src/problems/")) or bool(
+            re.fullmatch(r"src/run_q\d{2,}(?:_[^/.]+)?\.py", rel))
 
         # ---- 硬编码日期（问题模块）与占位符（全包）
         for node in ast.walk(tree):
@@ -406,6 +418,16 @@ def _assigned_ratio_vars(tree: ast.Module) -> set[str]:
 
 def audit_budget(qc: dict, audit: Audit) -> None:
     budget = qc.get("budget")
+    reason = not_applicable_reason(budget)
+    if reason:
+        constraints = qc.get("constraints")
+        if isinstance(constraints, list) and any(
+                isinstance(c, dict) and c.get("type") == "budget" for c in constraints):
+            audit.add("P01_budget", FAIL, "已登记预算约束，budget 不可标记为不适用")
+        else:
+            for rule in ("P01_budget", "P01_budget_scale", "P16_tautological_budget"):
+                audit.add(rule, NA, reason)
+        return
     win = qc.get("window") if isinstance(qc.get("window"), dict) else {}
     days = window_days(win) if win else None
     if not isinstance(budget, dict) or not budget:
@@ -657,25 +679,40 @@ def audit_data_rules(qc: dict, audit: Audit) -> None:
     if not isinstance(rules, dict) or not rules:
         audit.add("P04_sample_rule", FAIL, "quality_contract.data_rules 为空")
         return
+    reason = not_applicable_reason(rules)
+    if reason:
+        for rule in ("P04_sample_rule", "P05_zero_history", "P04_extrapolation_guard"):
+            audit.add(rule, NA, reason)
+        return
+
     cf = rules.get("candidate_filter") if isinstance(rules.get("candidate_filter"), dict) else {}
-    has_threshold = any(isinstance(cf.get(k), (int, float)) and cf.get(k) > 0
-                        for k in ("min_clicks", "min_impressions", "min_sample", "min_obs"))
-    if not has_threshold:
-        audit.add("P04_sample_rule", FAIL,
-                  "candidate_filter 没有最小样本门槛（min_clicks/min_impressions/min_sample）；"
-                  "用 1 次点击的 CPC 外推千元预算会系统性放大 4 倍以上")
-    if rules.get("shrinkage") in (None, {}, ""):
-        audit.add("P04_sample_rule", WARN,
-                  "未声明小样本收缩（shrinkage）；词级 CPC/CTR 必须向单元均值收缩")
-    policy = str(rules.get("zero_history_policy") or "").strip()
-    if policy not in ZERO_POLICY_ALLOWED:
+    reason = not_applicable_reason(cf)
+    if reason:
+        audit.add("P04_sample_rule", NA, reason)
+    else:
+        has_threshold = any(isinstance(cf.get(k), (int, float)) and cf.get(k) > 0
+                            for k in ("min_clicks", "min_impressions", "min_sample", "min_obs"))
+        if not has_threshold:
+            audit.add("P04_sample_rule", FAIL, "candidate_filter 没有最小样本门槛")
+        if rules.get("shrinkage") in (None, {}, ""):
+            audit.add("P04_sample_rule", WARN, "未声明小样本处理方法（shrinkage）")
+
+    zero_history = rules.get("zero_history_policy")
+    reason = not_applicable_reason(zero_history)
+    policy = str(zero_history or "").strip()
+    if reason:
+        audit.add("P05_zero_history", NA, reason)
+    elif policy not in ZERO_POLICY_ALLOWED:
         audit.add("P05_zero_history", FAIL,
                   f"zero_history_policy={policy!r} 非法；历史为 0 的日期必须有平滑/保底策略")
     elif policy == "explicit_skip" and rules.get("explicit_skip_approved_by_user") is not True:
         audit.add("P05_zero_history", FAIL,
                   "zero_history_policy=explicit_skip 但未经用户确认：这些日期会被静默丢掉")
     guard = rules.get("extrapolation_guard")
-    if not isinstance(guard, dict) or not isinstance(guard.get("max_plan_to_history_ratio"), (int, float)):
+    reason = not_applicable_reason(guard)
+    if reason:
+        audit.add("P04_extrapolation_guard", NA, reason)
+    elif not isinstance(guard, dict) or not isinstance(guard.get("max_plan_to_history_ratio"), (int, float)):
         audit.add("P04_extrapolation_guard", FAIL,
                   "缺少 extrapolation_guard.max_plan_to_history_ratio；"
                   "计划投入/历史同口径投入超过护栏必须降级并报告")
@@ -868,20 +905,27 @@ def audit_validation(qc: dict, pkg: Path, audit: Audit) -> None:
         if (pkg / cand).is_file():
             validate = pkg / cand
             break
-    if validate is None:
-        audit.add("V01_validation_module", FAIL,
-                  "缺少 src/common/validate.py：没有可复用的校验模块，"
-                  "表头/值域/有限性/守恒/日历完整性只能靠口头声明")
-    else:
+    entries = [p for p in sorted((pkg / "src").glob("run_q*.py"))
+               if p.is_file() and re.fullmatch(r"run_q\d{2,}(?:_[^/.]+)?\.py", p.name)]
+    if validate is not None:
         audit.add("V01_validation_module", PASS, f"校验模块存在：{validate.relative_to(pkg).as_posix()}")
-    for p in iter_py(pkg, "src/problems"):
+    elif not entries or (pkg / "main.py").is_file():
+        audit.add("V01_validation_module", FAIL, "缺少 src/common/validate.py 或含校验逻辑的逐问脚本")
+
+    problem_modules = list(iter_py(pkg, "src/problems"))
+    for p in (problem_modules if (pkg / "main.py").is_file() and problem_modules else entries):
         if p.name == "__init__.py":
             continue
         rel = p.relative_to(pkg).as_posix()
-        src = read_text(p)
-        if not src.strip():
+        try:
+            tree = ast.parse(read_text(p), filename=str(p))
+        except SyntaxError:
             continue
-        calls = len(re.findall(r"\b(?:check|require|validate|assert)_\w+\s*\(", src))
+        calls = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+                calls += bool(re.fullmatch(r"(?:check|require|validate|assert)_\w+", name))
         if calls == 0:
             audit.add("V01_validation_calls", FAIL,
                       f"{rel} 没有任何校验函数调用；每个问题模块至少要对表头、值域、"

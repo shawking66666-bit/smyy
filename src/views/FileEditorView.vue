@@ -76,7 +76,9 @@
                   <pre v-for="(item, index) in terminalTab === 'output' ? output : consoleOutput" :key="index" :class="item.stream">{{ item.text }}</pre>
                 </div>
                 <form v-if="terminalTab === 'console'" class="console-input" @submit.prevent="runConsole"><label for="python-command">&gt;&gt;&gt;</label><input id="python-command" v-model="command" autocomplete="off" spellcheck="false" placeholder="输入 Python 指令 按 Enter 执行" :disabled="busy" /><button class="icon-button" :disabled="busy || !command.trim()" aria-label="执行 Python 指令"><el-icon><Right /></el-icon></button></form>
-                <div v-if="generated.length" class="generated-files"><span>本次生成 · 点一下下载到本机</span><a v-for="file in generated" :key="file.path" :href="file.url" :download="file.path.split('/').pop()"><el-icon><Download /></el-icon>{{ file.path }}</a></div>
+                <Transition name="pane">
+                  <div v-if="generated.length" class="generated-files"><span>本次生成 · 点一下下载到本机</span><a v-for="file in generated" :key="file.path" :href="file.url" :title="file.path" :download="file.path.split('/').pop()"><el-icon><Download /></el-icon>{{ resultQuestion(file.path) != null ? `第 ${resultQuestion(file.path)} 问结果 · ` : '' }}{{ file.path.split('/').pop() }}</a></div>
+                </Transition>
               </section>
             </template>
           </IdeSplit>
@@ -109,7 +111,7 @@ import { isRunnable, whyNotRunnable } from '@/engine/runnable'
 import { PythonRunner, type PythonFile, type PythonOutputFile } from '@/engine/pythonRunner'
 import { JupyterRunner } from '@/engine/jupyterRunner'
 import { ensureSandboxEngineConfig } from '@/engine/engineMode'
-import { flattenArtifacts, isSolutionSource, pythonSnapshot, solutionArtifacts } from '@/engine/pythonWorkspace'
+import { flattenArtifacts, isSolutionConfig, isSolutionSource, pythonSnapshot, solutionArtifacts } from '@/engine/pythonWorkspace'
 import { fetchArtifactBytes } from '@/api/artifact'
 import { AGENT_ID, IS_MOCK } from '@/config'
 import { mockArtifactContent } from '@/data/mockSandbox'
@@ -121,6 +123,7 @@ import { sandboxWorkspaceApi, WORKSPACE_MAX_FILE_BYTES } from '@/api/sandboxWork
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 import { codeQuestionNumber, solutionCodeRank, solutionCodeRole } from '@/utils/solutionCode'
+import { compareResultFiles, resultQuestion } from '@/utils/sandbox/resultFiles'
 import type { ArtifactNode } from '@/types/sandbox'
 const props = defineProps<{ problemId: string }>()
 const sandbox = useSandboxStore()
@@ -326,6 +329,7 @@ function receiveFiles(files: PythonOutputFile[]) {
     const bytes = new Uint8Array(file.bytes)
     generated.value.push({ path: file.path, url: URL.createObjectURL(new Blob([bytes])) })
   }
+  generated.value.sort(compareResultFiles)
 }
 async function bind() {
   const generation = ++lifecycle
@@ -339,7 +343,7 @@ async function bind() {
      产物里（后端也不能新建文件），只能挂成页内草稿。必须在 attach 之后做：attach 会清
      掉上一次交接的草稿。 */
   if (handoff.value?.files?.length) {
-    sandbox.adoptDrafts(handoff.value.files.filter(file => isSolutionSource(file.path)))
+    sandbox.adoptDrafts(handoff.value.files.filter(file => isSolutionSource(file.path) || isSolutionConfig(file.path)))
   }
   // 从产物栏带完整路径进入时，新点的文件优先于沙箱上次保留的选择。
   if (handoff.value?.artifactPath || !solutionFiles.value.some(file => file.path === sandbox.selectedPath)) {

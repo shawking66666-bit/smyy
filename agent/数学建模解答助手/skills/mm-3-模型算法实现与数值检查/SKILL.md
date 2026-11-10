@@ -38,7 +38,7 @@ description: 将已选数学模型和算法实现为可审计代码，并覆盖�
 
 ### 约束必须能“起作用”
 
-- 每条预算/容量/最少数量约束都要有**活动度诊断**：求解后计算 `lhs/bound`，写入 `results/validation.json`；`ratio < 0.5` 标 `inactive`，`ratio > 5` 标 `vacuous`（约束形同虚设）。
+- 每条预算/容量/最少数量约束都要有**活动度诊断**：求解后计算 `lhs/bound`，写入 `output/logs/qNN/运行校验报告.json`；`ratio < 0.5` 标 `inactive`，`ratio > 5` 标 `vacuous`（约束形同虚设）。
 - **Big-M 必须有可证明的紧上界**：优先 `min(历史最大日消费 × 3, 当日预算 × 30%)`；禁止用 `max(x, 1.0)` 这类无依据下限。90.8% 的 M 被钳到 1、导致“单词日上限 = 当日预算×3”的案例属 FAIL。
 - `MIN_WORDS/MIN_COUNT` 不得为 1（除非题面明确要求）；结构参数为 1 会让 MILP 退化成每个单元只投一个词。
 - 不可行时导出 IIS 或逐组禁用约束定位；不许擅自放松题面约束。
@@ -97,7 +97,7 @@ description: 将已选数学模型和算法实现为可审计代码，并覆盖�
 
 ## 数值检查清单
 
-用户运行时应在 `results/validation.json` 记录：
+用户运行时应在 `output/logs/qNN/运行校验报告.json` 记录：
 
 - 求解/训练/仿真状态是否完成
 - 约束残差、资源守恒和状态递推误差；**每条约束的活动度 `lhs/bound` 与 binding/vacuous 标记**

@@ -270,7 +270,7 @@ function safePath(path) {
 }
 function listFiles(directory = '/workspace', files = []) {
   for (const name of runtime.FS.readdir(directory)) {
-    if (name === '.' || name === '..' || name === '__pycache__') continue
+    if (name === '.' || name === '..' || name === '__pycache__' || /\.py[co]$/i.test(name)) continue
     const full = directory + '/' + name
     const info = runtime.FS.stat(full)
     if (runtime.FS.isDir(info.mode)) listFiles(full, files)
@@ -337,7 +337,7 @@ self.onmessage = async ({ data }) => {
       const parent = entry.slice(0, entry.lastIndexOf('/'))
       runtime.FS.chdir(parent)
       /* 只设置后端与 sys.path；产物一律留在沙箱内，跑完由页面存到本站（本机副本已撤掉） */
-      runtime.runPython(`import sys, os\nsys.path[:] = [p for p in sys.path if not p.startswith('/workspace')]\nsys.path[:0] = [${JSON.stringify(parent)}, '/workspace']\nos.environ['MPLBACKEND'] = 'Agg'\nfor name, module in list(sys.modules.items()):\n    if str(getattr(module, '__file__', '')).startswith('/workspace/'):\n        del sys.modules[name]`)
+      runtime.runPython(`import sys, os\nsys.dont_write_bytecode = True\nsys.path[:] = [p for p in sys.path if not p.startswith('/workspace')]\nsys.path[:0] = [${JSON.stringify(parent)}, '/workspace']\nos.environ['SMYY_WORKSPACE'] = '/workspace'\nos.environ['MPLBACKEND'] = 'Agg'\nfor name, module in list(sys.modules.items()):\n    if str(getattr(module, '__file__', '')).startswith('/workspace/'):\n        del sys.modules[name]`)
     }
     for (const path of listFiles()) before.set(path, runtime.FS.readFile(path))
     postMessage({ type: 'status', text: '正在准备代码依赖' })
