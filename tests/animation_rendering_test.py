@@ -1,5 +1,7 @@
 """Regression checks against the actual Python scene normalizer and renderer."""
 import copy
+import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -172,10 +174,32 @@ class AnimationRenderingTest(unittest.TestCase):
             }
             records.append((question, result))
         self.assertEqual(brief_errors(parts, records), [])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            facts = root / "facts.json"
+            facts.write_text("{}", encoding="utf-8")
+            command = [sys.executable, "-B", str(SCRIPTS / "render_animation.py"), "--preflight", "1", "--facts", str(facts)]
+            for question, result in records:
+                folder = root / question
+                folder.mkdir()
+                (folder / "analysis_v1.1.md").write_text("当前分析", encoding="utf-8")
+                record = folder / "analysis_result.json"
+                record.write_text(json.dumps(result), encoding="utf-8")
+                command.extend(["--analysis-brief", str(record)])
+            complete = subprocess.run(command, capture_output=True, encoding="utf-8")
+            self.assertEqual(complete.returncode, 0, complete.stderr)
+            missing = subprocess.run(command[:-2], capture_output=True, encoding="utf-8")
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("q01：缺题目解析智能体编写的分镜", missing.stderr)
+            (root / "q01" / "analysis_v1.1.md").unlink()
+            unreadable = subprocess.run(command, capture_output=True, encoding="utf-8")
+            self.assertNotEqual(unreadable.returncode, 0)
+            self.assertIn("q01：无法读取当前分析", unreadable.stderr)
         with self.subTest("stale"):
             records[1][1]["primary_artifacts"] = ["analysis_v1.2.md"]
             self.assertTrue(any("当前分析版本" in error for error in brief_errors(parts, records)))
         with self.subTest("different scene"):
+            records[1][1]["primary_artifacts"] = ["analysis_v1.1.md"]
             parts[1]["scenes"][0]["h1"] = "任意改写标题"
             self.assertTrue(any("标题或来源" in error for error in brief_errors(parts, records)))
 

@@ -66,7 +66,11 @@
   table.tb{display:block;max-width:100%;overflow-x:auto}
   .math-display,.math-fallback,pre{max-width:100%;overflow-x:auto}
   .flexrow{flex-direction:column}
-  .scene .flexrow>.grow{flex-basis:auto;min-width:0}
+  .scene .flexrow>.grow{flex-basis:auto;width:100%;min-width:0}
+  .scene .flexrow>.canvasbox>svg{display:block;width:100%;height:auto}
+  .takeaway-card .source-line{overflow-wrap:anywhere}
+  .pills.svg-node-controls{display:flex;margin:10px 0 4px}
+  .svg-node-controls .pill{min-height:40px;max-width:100%;text-align:left;overflow-wrap:anywhere}
   .slider{gap:7px;flex-wrap:wrap}
   .slider .sl-label{min-width:0!important;flex:1 1 100%}
   .slider input[type=range]{flex:1 1 100%;min-width:0;order:3}

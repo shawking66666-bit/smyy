@@ -30,7 +30,7 @@ from typing import Any, Dict, List
 sys.path.insert(0, str(Path(__file__).resolve().parent / "modules"))
 
 from data_facts import compute_facts, resolve_chart_data  # noqa: E402
-from analysis_motion import brief_errors  # noqa: E402
+from analysis_motion import brief_errors, validate_storyboards  # noqa: E402
 from deck_enricher import chinese_number, deck_quality_report, enrich_parts, infer_question_count, normalize_chart_specs  # noqa: E402
 from deck_render import (  # noqa: E402
     TutorialGenerationError,
@@ -134,18 +134,30 @@ def _render_htmls(deck: Dict[str, Any], strict_layout: bool = True, validate_str
     return htmls
 
 
+def _read_briefs(paths):
+    records = []
+    for path in paths:
+        try:
+            records.append((path, json.loads(path.read_text(encoding="utf-8"))))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"读取分析分镜失败：{path}：{exc}") from exc
+    return records
+
+
 def main() -> int:
     _fix_stdout_encoding()
     parser = argparse.ArgumentParser(description="Render split animation HTML from a scene map (no LLM)")
     parser.add_argument("--scene-map", default=None, help="scene_map.json 路径（模型产出）")
-    parser.add_argument("--problem", required=True, help="题目目录或题目 PDF 路径")
-    parser.add_argument("--out-dir", required=True, help="HTML 产物目录（如 animation/）")
+    parser.add_argument("--problem", help="题目目录或题目 PDF 路径")
+    parser.add_argument("--out-dir", help="HTML 产物目录（如 animation/）")
     parser.add_argument("--facts", default=None, help="facts.json 路径；缺省时从题目附件现算")
     parser.add_argument("--inputs", default=None, help="explanation-v1 的显式来源清单；旧协议不使用")
     parser.add_argument("--title", default=None, help="覆盖标题；缺省用 scene_map.title")
     parser.add_argument("--analysis-only", action="store_true", help="S2 分析动画，逐问检查实际状态变化")
     parser.add_argument("--analysis-brief", action="append", type=Path, default=[],
                         help="含当前分镜的 analysis_result.json，每档传一次")
+    parser.add_argument("--preflight", type=int, metavar="QUESTION_COUNT",
+                        help="派发 S2 前仅校验 facts、分析和分镜，传入题目契约的实际问数")
     parser.add_argument(
         "--deterministic",
         action="store_true",
@@ -153,6 +165,23 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    if args.preflight is not None:
+        if args.preflight < 1 or not args.facts:
+            parser.error("--preflight 需要实际问数和 --facts")
+        try:
+            facts = json.loads(Path(args.facts).read_text(encoding="utf-8"))
+            if not isinstance(facts, dict):
+                raise ValueError("facts 顶层必须是 JSON 对象")
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"读取 facts 失败：{args.facts}：{exc}") from exc
+        _, errors = validate_storyboards(args.preflight, _read_briefs(args.analysis_brief), check_files=True)
+        if errors:
+            raise SystemExit("S2 分镜预检失败：\n  - " + "\n  - ".join(errors))
+        print(f"S2 分镜预检通过：全局与 {args.preflight} 个小问")
+        return 0
+
+    if not args.problem or not args.out_dir:
+        parser.error("渲染需要 --problem 和 --out-dir")
     if not args.deterministic and not args.scene_map:
         raise SystemExit("缺少 --scene-map（或用 --deterministic 做链路自测）")
     if args.analysis_only and (args.deterministic or not args.facts or not Path(args.facts).is_file() or not args.analysis_brief):
@@ -205,13 +234,7 @@ def main() -> int:
         names = ["全局问题分析", *(f"问题{chinese_number(i)}分析" for i in range(1, question_count + 1))]
         if [part["name"] for part in parts] != names:
             raise SystemExit(f"分析分档必须完整且按题序编写：{'、'.join(names)}")
-        records = []
-        for path in args.analysis_brief:
-            try:
-                records.append((path, json.loads(path.read_text(encoding="utf-8"))))
-            except (OSError, ValueError) as exc:
-                raise SystemExit(f"读取分析分镜失败：{path}：{exc}") from exc
-        errors = brief_errors(parts, records)
+        errors = brief_errors(parts, _read_briefs(args.analysis_brief))
         if errors:
             raise SystemExit("S1/S2 分镜对账失败：\n  - " + "\n  - ".join(errors))
     else:

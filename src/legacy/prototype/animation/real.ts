@@ -10,16 +10,10 @@ import { withSliderAriaLabels } from '@/utils/analysis/animationSliderLabels'
 /** 真实动画是否已接管 */
 export function animRealActive(){ return runtime.animRealOn; }
 
-/** 已就绪的真实档位；未就绪返回空数组。
- *  ~后台改动：running 期间也返回**已收到**的档位 —— 右栏「出到哪档看到哪档」，
- *  不用等整条流水线收工（完成判据在通道里，是验收产物落盘）。 */
+/** 已收到的档位可以预览，验收状态由工作台单独显示。 */
 export function animRealItems(){
   var A=getAnimationHooks();
-  if(!A) return [];
-  var st=A.status();
-  if(st==='done') return A.takeAnims()||[];
-  if(st==='running'&&A.knownAnims) return A.knownAnims()||[];
-  return [];
+  return A?.knownAnims()||[];
 }
 
 /** 按站点键找一档 */
@@ -31,12 +25,21 @@ export function animRealItem(k){
 
 export function animRealTitle(k){ var it=animRealItem(k); return it?it.title:''; }
 
+const sourceByKey = new Map<string, string>()
+
 /** 这一档的 blob URL（懒创建；没有这一档返回空串） */
 export function animRealURL(k){
   var it=animRealItem(k);
   if(!it||!it.html) return '';
+  if(runtime.animRealUrls[k] && sourceByKey.get(k)!==it.html){
+    URL.revokeObjectURL(runtime.animRealUrls[k]);
+    delete runtime.animRealUrls[k];
+  }
   if(!runtime.animRealUrls[k]){
-    try{ runtime.animRealUrls[k]=URL.createObjectURL(new Blob([withMobileCss(withSliderAriaLabels(it.html),'deck')],{type:'text/html'})); }
+    try{
+      runtime.animRealUrls[k]=URL.createObjectURL(new Blob([withMobileCss(withSliderAriaLabels(it.html),'deck')],{type:'text/html'}));
+      sourceByKey.set(k,it.html);
+    }
     catch(e){ return ''; }
   }
   return runtime.animRealUrls[k];
@@ -49,6 +52,7 @@ export function animRealRevoke(){
     try{ URL.revokeObjectURL(runtime.animRealUrls[k]); }catch(e){}
   }
   runtime.animRealUrls={};
+  sourceByKey.clear();
 }
 
 /** 舞台里的真实动画：iframe 挂 blob URL（与全屏层同一隔离口径） */

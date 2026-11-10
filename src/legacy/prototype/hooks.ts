@@ -350,14 +350,14 @@ export interface PrototypeAnimItem {
 
 export interface PrototypeAnimationHooks {
   /** 发起动画生成（幂等，仅手动重试用）；开题不再自动调用，S2 由智能体在 S1b 通过后派发。 */
-  start: (ref: CaseRef) => void
+  start: (ref: CaseRef, retry?: boolean) => void
   /** 被动跟随动画产物（不发 run）；isPaused 用于离开工作台时暂停。 */
   watch: (ref: CaseRef, opts?: { isPaused?: () => boolean }) => void
   /** 用会话里已有的动画产物接回（刷新后免重跑）；成功返回 true */
   reuse: (ref: CaseRef) => Promise<boolean>
   /** 通道当前持有的是哪道题的会话；空闲返回 null（多任务切换时对账用） */
   currentCase: () => CaseRef | null
-  /** idle | running | done | failed */
+  /** idle | running | preview | review | done | failed */
   status: () => string
   /** 进度文案（已用时 / 工具调用次数） */
   progressText: () => string

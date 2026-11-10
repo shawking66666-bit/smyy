@@ -514,6 +514,8 @@ def main() -> int:
 
     quality_path = Path(args.quality) if args.quality else animation_dir / "quality_report.json"
     results = check(animation_dir, quality_path if quality_path.is_file() else None, args.min_bytes, args.analysis_only)
+    if args.analysis_only:
+        results.append(_item("F15-独立语义质检", "NOT_TESTED", "由质检智能体对照题面、当前分析与选模逐幕核验"))
 
     failures = [item for item in results if item["status"] == "FAIL"]
     not_tested = [item for item in results if item["status"] == "NOT_TESTED"]
@@ -527,8 +529,9 @@ def main() -> int:
     )
 
     payload = {
-        "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "checked_at": datetime.now().astimezone().isoformat(timespec="milliseconds"),
         "animation_dir": str(animation_dir),
+        "animation_files": sorted(path.name for path in animation_dir.glob("*.html")),
         "items": results,
         "summary": {
             "pass": len(results) - len(failures) - len(not_tested),

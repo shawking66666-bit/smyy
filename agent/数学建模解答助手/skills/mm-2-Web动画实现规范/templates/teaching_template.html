@@ -93,6 +93,7 @@ h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-
 .badge.n{background:#f6f8f9;color:var(--muted);border-color:#e3eaec}
 
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.pills.svg-node-controls{display:none}
 .pill{font:inherit;font-size:12.5px;padding:5px 13px;border-radius:999px;cursor:pointer;
   border:1px solid var(--line);background:#fff;color:var(--ink2);transition:.16s;}
 .pill:hover{border-color:var(--teal);color:var(--teal-d)}
@@ -669,6 +670,7 @@ function blockMatrix(b,wrap){
 }
 function blockSvgClick(b,wrap){
   var d=document.createElement('div'); d.className='stg';
+  var nodes=b.nodes||[];
   var h='<div class="flexrow"><div class="canvasbox grow">'+raw(b.svg)+'</div>';
   if(b.side!==false){ h+='<div class="card grow" style="min-width:300px">'
     +'<h3 class="svp-t">'+esc(b.sideTitle||'')+'</h3>'
@@ -676,9 +678,15 @@ function blockSvgClick(b,wrap){
     +'<div class="quote svp-q"></div>'
     +'<p class="small svp-s"></p></div>'; }
   h+='</div>'; d.innerHTML=h; wrap.appendChild(d);
+  var diagram=$('.canvasbox',d), svgNodes=$$('.nd',diagram);
+  var svgKeys=new Set(svgNodes.map(function(node){ return node.dataset.k; }));
+  var controls=nodes.filter(function(node){ return node.title && svgKeys.has(node.key); }).map(function(node){
+    return '<button type="button" class="pill" data-nodekey="'+escAttr(node.key)+'" aria-pressed="false">'+esc(node.title)+'</button>';
+  }).join('');
+  if(controls) diagram.insertAdjacentHTML('beforeend','<div class="pills svg-node-controls" role="group" aria-label="查看图中节点">'+controls+'</div>');
   var byKey={};
-  (b.nodes||[]).forEach(function(o){ byKey[o.key]=o; });
-  var nodeKeys=(b.nodes||[]).map(function(o){return o.key;}), svgIdx=0, svgTimer=null;
+  nodes.forEach(function(o){ byKey[o.key]=o; });
+  var nodeKeys=nodes.map(function(o){return o.key;}), svgIdx=0, svgTimer=null;
   function show(key){ var o=byKey[key]; if(!o) return;
     var t=$('.svp-t',d); if(t) t.textContent=o.title||'';
     var p=$('.svp-p',d); if(p) p.textContent=o.p||'';
@@ -687,6 +695,11 @@ function blockSvgClick(b,wrap){
     $$('.nd',d).forEach(function(nd){ var on=nd.dataset.k===key, r=nd.querySelector('rect');
       nd.classList.toggle('active-node',on);
       if(r){ r.setAttribute('stroke-width',on?3:1.6); r.setAttribute('filter',on?'drop-shadow(0 3px 8px rgba(11,46,74,.18))':''); } });
+    $$('.svg-node-controls button',d).forEach(function(button){
+      var on=button.dataset.nodekey===key;
+      button.classList.toggle('on',on);
+      button.setAttribute('aria-pressed',String(on));
+    });
     $$('path[id]',d).forEach(function(pth){
       var on=(o.links||[]).indexOf(pth.id)>=0;
       if(pth.getAttribute('data-base')==null) pth.setAttribute('data-base',pth.getAttribute('stroke-width')||'2');
@@ -694,7 +707,7 @@ function blockSvgClick(b,wrap){
       pth.setAttribute('opacity', on?1:((o.links&&o.links.length)?0.18:1));
     });
   }
-  $$('.nd',d).forEach(function(nd){ nd.style.cursor='pointer';
+  svgNodes.forEach(function(nd){ nd.style.cursor='pointer';
     nd.addEventListener('click',function(){ if(svgTimer){ clearInterval(svgTimer); svgTimer=null; } show(nd.dataset.k); }); });
   $$('[data-nodekey]',d).forEach(function(el){ el.style.cursor='pointer';
     el.addEventListener('click',function(){ if(svgTimer){ clearInterval(svgTimer); svgTimer=null; } show(el.dataset.nodekey); }); });

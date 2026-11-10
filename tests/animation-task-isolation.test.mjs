@@ -130,11 +130,88 @@ test('被动探针固定发起会话；旧探针晚返回不读取新任务正�
   assert.equal(A.knownAnims()[0].html, '<h1>B</h1>')
 })
 
-test('当前任务被动跟随能正常收齐动画，不发生成请求', async () => {
+test('当前任务被动跟随能收回动画，空 QA 保持待复核', async () => {
   setup(); A.watch(ref); await flush(); await flush()
-  assert.equal(A.status(), 'done')
+  assert.equal(A.status(), 'review')
   assert.equal(A.knownAnims()[0].html, '<h1>A</h1>')
   assert.ok(requests.every(url => !url.includes('/agui/run/')))
+})
+
+test('已落场景映射但还没有 HTML 时，显示正在生成', async () => {
+  setup()
+  const sceneMap = 'artifacts/same-case/analysis/scene_map.json'
+  respond = async url => url.pathname.endsWith('/artifacts')
+    ? Response.json([{ ...files[0], path: sceneMap }])
+    : Response.json({ path: sceneMap, content: '{"parts":[]}' })
+  A.watch(ref); await flush(); await flush()
+  assert.equal(A.status(), 'running')
+  assert.deepEqual(A.knownAnims(), [])
+})
+
+test('同批动画按检查项展示预览、待复核、失败和通过；旧报告不能为新版放行', async () => {
+  setup()
+  const time = Date.now()
+  let htmlUpdatedAt = time, qaUpdatedAt = time
+  let report = null
+  respond = async url => {
+    if (url.pathname.endsWith('/artifacts')) return Response.json([
+      { ...files[0], updatedAt: htmlUpdatedAt },
+      ...(report ? [{ ...files[1], updatedAt: qaUpdatedAt }] : []),
+    ])
+    const content = url.searchParams.get('path') === qaPath ? JSON.stringify(report) : '<h1>当前动画</h1>'
+    return Response.json({ path: url.searchParams.get('path'), content })
+  }
+  const tick = async () => {
+    const next = [...timers.values()].at(-1)
+    timers.clear()
+    next()
+    await flush(); await flush()
+  }
+  A.watch(ref); await flush(); await flush()
+  assert.equal(A.status(), 'preview')
+  assert.equal(A.takeAnims(), null)
+  report = {
+    checked_at: new Date(time).toISOString(),
+    animation_files: ['01.html'],
+    items: [
+      { item_id: 'F1-分档文件', status: 'PASS' },
+      { item_id: 'F7-视觉与交互', status: 'PASS' },
+      { item_id: 'F15-独立语义质检', status: 'NOT_TESTED' },
+    ],
+  }
+  await tick()
+  assert.equal(A.status(), 'review')
+  report.items[2] = { ...report.items[2], status: 'FAIL', detail: '约束对象偏差' }
+  qaUpdatedAt++
+  await tick()
+  assert.equal(A.status(), 'failed')
+  assert.equal(A.failureText(), '约束对象偏差')
+  assert.equal(A.knownAnims().length, 1)
+  report.items[2].status = 'PASS'
+  htmlUpdatedAt++
+  qaUpdatedAt++
+  await tick()
+  assert.equal(A.status(), 'review')
+  report.checked_at = new Date(htmlUpdatedAt).toISOString()
+  qaUpdatedAt++
+  await tick()
+  assert.equal(A.status(), 'done')
+  assert.equal(A.takeAnims().length, 1)
+})
+
+test('分镜预检失败时没有 HTML 也显示失败原因', async () => {
+  setup()
+  respond = async url => url.pathname.endsWith('/artifacts')
+    ? Response.json([files[1]])
+    : Response.json({ path: qaPath, content: JSON.stringify({
+      checked_at: new Date().toISOString(),
+      animation_files: [],
+      items: [{ item_id: 'F0-分镜预检', status: 'FAIL', detail: 'q01 缺分镜' }],
+    }) })
+  assert.equal(await A.reuse(ref), true)
+  assert.equal(A.status(), 'failed')
+  assert.equal(A.failureText(), 'q01 缺分镜')
+  assert.deepEqual(A.knownAnims(), [])
 })
 
 test('任务会话轮换后不复用旧会话缓存', async () => {

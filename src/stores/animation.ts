@@ -19,7 +19,7 @@
  *      ——这里绝不自动应答。所以发 S2 前先查 `pendingInterruptIds`：有未决中断
  *      就只显示「等你确认」，等它被消费掉再发。
  *   3. **流关闭 ≠ 活干完**：总控把 S2 派给子智能体后本轮流就关了，渲染要再跑十几
- *      分钟。完成判据是产物（`animation/*.html` 逐档落盘 + `qa/qa_animation.json`）。
+ *      分钟。以本批动画档位和验收检查结果判断是否完成。
  *
  * 失败语义：不抛错。失败一律落 'failed' + 原因，由右栏/浮窗如实显示，
  * 绝不回落内置演示冒充真实结果。
@@ -30,7 +30,7 @@ import { threadIdOf } from '@/stores/analysis'
 import { currentId, taskForCase } from '@/stores/tasks'
 import { taskScope } from '@/stores/taskScope'
 import { collectAnimationFiles, collectAnimations, runAnimationStage } from '@/api/animRun'
-import type { RealAnimation } from '@/api/animRun'
+import type { AnimationReview, RealAnimation } from '@/api/animRun'
 import { pendingInterruptIds } from '@/api/interruptRelease'
 import { AGENT_ID } from '@/config'
 import { createUuid } from '@/utils/uuid'
@@ -55,7 +55,7 @@ import {
   liveRender as liveRenderOn,
 } from '@/utils/analysis/live'
 
-export type AnimationStatus = 'idle' | 'running' | 'done' | 'failed'
+export type AnimationStatus = 'idle' | 'running' | AnimationReview
 export type { RealAnimation } from '@/api/animRun'
 
 /** 进度摘要（浮窗「已用时 / 工具调用」那行读它） */
@@ -208,6 +208,17 @@ function notify(): void {
   }
 }
 
+function acceptBatch(owner: AnimationOwner, batch: Awaited<ReturnType<typeof collectAnimations>>): void {
+  state.anims = batch.anims
+  state.status = batch.review
+  state.failure = batch.reason
+  cachePut(owner, batch.anims)
+  if (batch.review === 'done') agentDone('animation', `动画已通过验收 · ${batch.anims.length} 档`)
+  else if (batch.review === 'failed') agentFailed('animation', batch.reason)
+  else agentBackground('animation', batch.reason)
+  notify()
+}
+
 /** 动画全部就绪时返回档位列表；未就绪返回 null（兼容旧调用方） */
 export function takeAnims(): RealAnimation[] | null {
   return status() === 'done' && state.anims.length ? state.anims : null
@@ -291,15 +302,16 @@ export function cancel(reason = '你取消了这次动画生成'): void {
  * 进不进入「发 run」这一步由轮询决定：先接回会话里已存在的动画产物，
  * 再等闸门 1 被消费掉，最后才发 S2 请求。详见文件头的三条硬约束。
  */
-export function start(ref: CaseRef): Promise<void> {
+export function start(ref: CaseRef, retry = false): Promise<void> {
   const owner = selectOwner(ref)
-  if (state.status === 'running' && state.inflight) return state.inflight
+  if (state.inflight) return state.inflight
   if (state.status === 'done' && state.current?.caseId === ref.caseId) return Promise.resolve()
 
   /* 手动发起接管这条链，停掉被动跟随 */
   stopWatch()
 
   state.current = ref
+  if (retry) state.anims = []
   state.status = 'running'
   state.failure = ''
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
@@ -317,7 +329,7 @@ export function start(ref: CaseRef): Promise<void> {
     detail: '正在检查本会话已有的动画产物…',
     runId,
   })
-  const since = Date.now() - 2000
+  const since = Date.now() - (retry ? 0 : 2000)
   const generation = ++state.generation
   const controller = new AbortController()
   state.controller = controller
@@ -329,68 +341,38 @@ export function start(ref: CaseRef): Promise<void> {
   const isAlive = (): boolean => alive(owner, generation) && !controller.signal.aborted
 
   const poller = (async () => {
-    let idleRounds = 0
     /** S2 是否已经发出去 —— 只发一次；发过之后不再查中断（那条 run 自己也管闸门） */
     let fired = false
     for (;;) {
       await new Promise((r) => window.setTimeout(r, POLL_MS))
       if (!isAlive()) return
 
-      let qaReady = false
-      try {
-        const got = await collectAnimations(threadId, fired ? since : 0, controller.signal)
-        if (!isAlive()) return
-        qaReady = got.qaReport != null
-        if (merge(got.anims)) {
-          idleRounds = 0
-          state.failure = ''
-          notify()
-        } else {
-          idleRounds += 1
+      if (!retry || fired) {
+        try {
+          const got = await collectAnimations(threadId, fired ? since : 0, controller.signal)
+          if (!isAlive()) return
+          if (got.anims.length || got.review === 'failed') {
+            acceptBatch(owner, got)
+            watch(ref)
+            return
+          }
+          if (!fired && got.paths.some(path => /\.html?$/i.test(path))) {
+            state.failure = '已找到动画文件，但暂时无法读取，请检查产物后重试'
+            state.status = 'failed'
+            agentFailed('animation', state.failure)
+            notify()
+            return
+          }
+        } catch {
+          if (!isAlive()) return
+          if (!fired) {
+            state.failure = '无法检查已有动画，请检查连接后重试'
+            state.status = 'failed'
+            agentFailed('animation', state.failure)
+            notify()
+            return
+          }
         }
-        if (!fired && !got.anims.length && got.paths.some(path => /\.html?$/i.test(path))) {
-          state.failure = '已找到动画文件，但暂时无法读取，请检查产物后重试'
-          state.status = 'failed'
-          agentFailed('animation', state.failure)
-          notify()
-          return
-        }
-      } catch {
-        if (!isAlive()) return
-        idleRounds += 1
-        if (!fired) {
-          state.failure = '无法检查已有动画，请检查连接后重试'
-          state.status = 'failed'
-          agentFailed('animation', state.failure)
-          notify()
-          return
-        }
-      }
-
-      /* 完成判据是**验收报告落盘**（它整条流水线的收尾产物），不是流关没关 ——
-         总控派发子智能体后本轮流就关了，渲染要再跑十几分钟 */
-      if (qaReady) {
-        if (state.anims.length) {
-          state.status = 'done'
-          state.failure = ''
-          cachePut(owner, state.anims)
-          agentDone('animation', `动画已生成 ${state.anims.length} 档`)
-        } else if (state.firedAt && Date.now() - state.firedAt > 3 * 60 * 1000) {
-          state.status = 'failed'
-          state.failure = state.failure || '动画流水线走到了验收，但没有产出任何动画档位'
-          agentFailed('animation', state.failure)
-        }
-        notify()
-        return
-      }
-
-      /* 会话里已经有动画产物（重进工作台 / 上一轮跑过）→ 直接接回，不再发 run */
-      if (!fired && state.anims.length) {
-        state.status = 'done'
-        cachePut(owner, state.anims)
-        agentDone('animation', '已接回本会话已有的动画产物')
-        notify()
-        return
       }
 
       if (!fired) {
@@ -443,7 +425,7 @@ export function start(ref: CaseRef): Promise<void> {
           },
         )
           .then((outcome) => {
-            if (!isAlive()) return
+            if (!isAlive() || state.status !== 'running') return
             if (outcome.status === 'COMPLETED') {
               state.streamDone = true
               if (merge(outcome.anims)) notify()
@@ -465,7 +447,7 @@ export function start(ref: CaseRef): Promise<void> {
             notify()
           })
           .catch((e: unknown) => {
-            if (!isAlive()) return
+            if (!isAlive() || state.status !== 'running') return
             state.streamDone = true
             if (!state.anims.length) {
               state.status = 'failed'
@@ -513,7 +495,7 @@ export function start(ref: CaseRef): Promise<void> {
 
 /* ── 被动跟随 ─────────────────────────────────────────────────────────
    S2 由智能体在 S1b 通过后自己派发，站点只盯本会话的 animation/*.html；
-   qa/qa_animation.json 落盘即完成。轻量探针避免反复下载整档 HTML。 */
+   产物或 QA 修订后再读正文。 */
 
 /** 产物树探针间隔（动画一档要几分钟，15 秒足够跟手） */
 const WATCH_POLL_MS = 15 * 1000
@@ -536,7 +518,7 @@ export function isWatching(): boolean {
   return state.watching
 }
 
-/** 跟随本 case 的动画产物；idle → running → done，缺席不算失败。 */
+/** 跟随本 case 的动画与验收产物。 */
 export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): void {
   const owner = selectOwner(ref)
   if (state.current?.caseId === ref.caseId && state.watching) return
@@ -557,6 +539,7 @@ export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): vo
 
   const generation = watchState.generation
   const ownerGeneration = state.generation
+  let lastRevision = ''
   const isAlive = (): boolean => generation === watchState.generation && alive(owner, ownerGeneration)
 
   const schedule = (): void => {
@@ -578,24 +561,18 @@ export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): vo
       return
     }
     try {
-      const light = await collectAnimationFiles(owner.threadId)
+      const revision = await collectAnimationFiles(owner.threadId)
       if (!isAlive()) return
-      const fresh = light.paths.filter((p) => !state.anims.some((a) => a.path === p))
-      if (fresh.length || (light.qaReady && state.anims.length)) {
+      if (revision && revision !== lastRevision) {
         const got = await collectAnimations(owner.threadId)
         if (!isAlive()) return
-        if (merge(got.anims)) {
-          if (state.status === 'idle') state.status = 'running'
-          state.failure = ''
+        if (got.anims.length || got.review === 'failed') {
+          acceptBatch(owner, got)
+          lastRevision = revision
+        } else if (got.sceneMap && state.status === 'idle') {
+          state.status = 'running'
+          lastRevision = revision
           notify()
-        }
-        if (got.qaReport != null && state.anims.length) {
-          state.status = 'done'
-          state.failure = ''
-          state.watching = false
-          cachePut(owner, state.anims)
-          notify()
-          return
         }
       }
     } catch {
@@ -620,12 +597,11 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
   /* 缓存命中：先把档位贴回来，再在后台对一次产物树。
      切走再切回不该重新下载几 MB 的动画文档（每一档都是一个完整 HTML）。 */
   const hit = animCache.get(owner.key)?.anims
-  if (hit && hit.length) {
+  if (hit?.length) {
     state.current = ref
     state.anims = hit
-    state.status = 'done'
-    state.failure = ''
-    agentDone('animation', '已从缓存接回动画产物')
+    state.status = 'preview'
+    state.failure = '已从缓存接回动画，正在核对当前验收报告'
     notify()
     refreshInBackground(owner, generation)
     return true
@@ -635,21 +611,14 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
     detail: '正在接回本会话已有的动画产物…',
   })
   try {
-    const { anims, qaReport } = await collectAnimations(owner.threadId)
+    const batch = await collectAnimations(owner.threadId)
     if (!alive(owner, generation)) return false
-    if (!anims.length) {
+    if (!batch.anims.length && batch.review !== 'failed') {
       agentRecoverMiss('animation')
       return false
     }
     state.current = ref
-    state.anims = anims
-    /* 无验收报告 = 流水线仍在跑 */
-    state.status = qaReport != null ? 'done' : 'running'
-    state.failure = ''
-    if (qaReport != null) cachePut(owner, anims)
-    if (qaReport != null) agentDone('animation', '已接回本会话已有的动画产物')
-    else agentBackground('animation', '已接回已出档位，动画流水线仍在后台渲染')
-    notify()
+    acceptBatch(owner, batch)
     return true
   } catch {
     if (!alive(owner, generation)) return false
@@ -671,8 +640,8 @@ const animCache = new Map<string, { owner: AnimationOwner; anims: RealAnimation[
 const ANIM_CACHE_MAX = 3
 
 function cachePut(owner: AnimationOwner, list: RealAnimation[]): void {
-  if (!list.length) return
   animCache.delete(owner.key)
+  if (!list.length) return
   animCache.set(owner.key, { owner, anims: list })
   while (animCache.size > ANIM_CACHE_MAX) {
     const first = animCache.keys().next().value
@@ -685,9 +654,9 @@ function cachePut(owner: AnimationOwner, list: RealAnimation[]): void {
 function refreshInBackground(owner: AnimationOwner, generation: number): void {
   void (async () => {
     try {
-      const { anims, qaReport } = await collectAnimations(owner.threadId)
+      const batch = await collectAnimations(owner.threadId)
       if (!alive(owner, generation)) return
-      if (!anims.length) {
+      if (!batch.anims.length && batch.review !== 'failed') {
         /* 会话里已经没有动画产物了（任务被删 / 重新生成过）：卡片被清掉之后
            不能还拿着缓存硬撑，那样用户会看到「删掉的任务动画又回来了」 */
         if (state.anims.length) {
@@ -698,10 +667,7 @@ function refreshInBackground(owner: AnimationOwner, generation: number): void {
         animCache.delete(owner.key)
         return
       }
-      state.anims = anims
-      state.status = qaReport != null ? 'done' : 'running'
-      if (qaReport != null) cachePut(owner, anims)
-      notify()
+      acceptBatch(owner, batch)
     } catch {
       /* 后台对账失败不影响已经贴回来的那一份 */
     }

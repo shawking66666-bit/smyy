@@ -98,16 +98,17 @@
        ② 排不开的大卡改成上下列，从根本上少一半溢出。
      ⚠ .topbar / .navbar 是 fixed，祖先的 overflow 管不住它们，保持 ②④ 的收缩即可。 */
   .scene {
-    overflow-x: auto;                    /* ← 关键：hidden → auto */
+    overflow-x: auto;  
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;      /* 横滑到头别把外层页面也带着一起滑 */
+    overscroll-behavior-x: contain;
   }
-  /* 内联样式优先级最高，min-width 必须 !important 才压得住。
-     只收 .flexrow 的孩子与 .grow —— 那些 104px 的标签、数值不动它们。
-     .flexrow 原稿自带 flex-wrap:wrap，再给大卡一个整行 basis，就自然堆叠了。 */
+
   .flexrow > *,
   .grow { min-width: 0 !important; }
   .flexrow > .grow { flex: 1 1 100%; }   /* 390 宽下两列并排放不下任何一张 420px 卡 */
+  .scene .flexrow > .canvasbox.grow { width: 100%; }
+  .scene .flexrow > .canvasbox > svg { display: block; width: 100%; height: auto; }
+  .scene .takeaway-card .source-line { overflow-wrap: anywhere; }
   /* 矩阵 / 表格 / 画布容器：内部自己横滑，不拽着整屏跑 */
   .mx,
   .tb,

@@ -1,6 +1,7 @@
 """Validate authored mechanism states in the same story markup the browser reads."""
 import json
 from html.parser import HTMLParser
+from pathlib import Path
 
 
 class StoryMarkup(HTMLParser):
@@ -22,9 +23,8 @@ def _number(value, minimum, maximum):
     return type(value) in (int, float) and minimum <= value <= maximum
 
 
-def brief_errors(parts, records):
-    """Match each authored scene to the corresponding current S1 storyboard."""
-    expected_ids = ["global", *(f"q{i:02d}" for i in range(1, len(parts)))]
+def validate_storyboards(question_count, records, *, check_files=False):
+    expected_ids = ["global", *(f"q{i:02d}" for i in range(1, question_count + 1))]
     by_question = {}
     errors = []
     for path, result in records:
@@ -35,22 +35,32 @@ def brief_errors(parts, records):
             continue
         by_question[question] = brief
         primary = result.get("primary_artifacts")
-        if not isinstance(primary, list) or not primary or not primary[0] or brief.get("analysis_ref") != primary[0]:
+        if not isinstance(primary, list) or not primary or not _text(primary[0]) or brief.get("analysis_ref") != primary[0]:
             errors.append(f"{question}：分镜不是当前分析版本，请由题目解析智能体补齐")
+        elif check_files:
+            analysis = Path(primary[0])
+            if analysis.name == primary[0]:
+                analysis = path.parent / analysis
+            try:
+                with analysis.open(encoding="utf-8") as handle:
+                    if not handle.read().strip():
+                        raise ValueError("分析文件为空")
+            except (OSError, ValueError) as exc:
+                errors.append(f"{question}：无法读取当前分析 {analysis}：{exc}")
         if question != "global" and (not _text(result.get("selected_model_id"))
                 or result["selected_model_id"] != brief.get("selected_model_id")):
             errors.append(f"{question}：分镜与当前模型不一致")
 
-    for question, part in zip(expected_ids, parts):
+    for question in expected_ids:
         if question not in by_question:
             errors.append(f"{question}：缺题目解析智能体编写的分镜")
             continue
-        scenes = part["scenes"]
         brief_scenes = by_question[question].get("scenes")
-        if not isinstance(brief_scenes, list) or len(brief_scenes) != len(scenes):
-            errors.append(f"{question}：渲染幕数与分镜不一致")
+        allowed = (3,) if question == "global" else (2, 3)
+        if not isinstance(brief_scenes, list) or len(brief_scenes) not in allowed:
+            errors.append(f"{question}：分镜需要 {'3' if question == 'global' else '2–3'} 幕")
             continue
-        for index, (scene, brief) in enumerate(zip(scenes, brief_scenes), 1):
+        for index, brief in enumerate(brief_scenes, 1):
             label = f"{question} 第 {index} 幕"
             text_fields = ("viewer_question", "claim", "visual_kind", "visual_change", "interaction", "expected_feedback")
             list_fields = {"entities": 1, "states": 2, "source_anchors": 1}
@@ -59,7 +69,23 @@ def brief_errors(parts, records):
                 for k, minimum in list_fields.items()
             ):
                 errors.append(f"{label}：分镜缺主要对象、状态、操作、反馈或来源")
-                continue
+    return by_question, errors
+
+
+def brief_errors(parts, records):
+    """Match each authored scene to the corresponding current S1 storyboard."""
+    storyboards, errors = validate_storyboards(len(parts) - 1, records)
+    if errors:
+        return errors
+    for index, part in enumerate(parts):
+        question = "global" if index == 0 else f"q{index:02d}"
+        scenes = part["scenes"]
+        brief_scenes = storyboards[question]["scenes"]
+        if len(brief_scenes) != len(scenes):
+            errors.append(f"{question}：渲染幕数与分镜不一致")
+            continue
+        for index, (scene, brief) in enumerate(zip(scenes, brief_scenes), 1):
+            label = f"{question} 第 {index} 幕"
             if scene["h1"] != brief["claim"].strip() or not all(
                 anchor in scene.get("source_anchor", "") for anchor in brief["source_anchors"]
             ):

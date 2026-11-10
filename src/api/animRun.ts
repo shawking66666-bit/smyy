@@ -30,6 +30,7 @@ export interface RealAnimation {
   sub: string
   html: string
   path: string
+  updatedAt?: number
 }
 
 /** 进度回调：让浮窗能显示「智能体在第几步」 */
@@ -73,6 +74,8 @@ export interface AnimationOutcome {
   failureNote?: string
 }
 
+export type AnimationReview = 'preview' | 'review' | 'done' | 'failed'
+
 const ANIM_DIR_SEG = '/animation/'
 const SCENE_MAP_TAIL = 'analysis/scene_map.json'
 const QA_TAIL = 'qa/qa_animation.json'
@@ -86,6 +89,36 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 const normPath = (p: string): string => p.replace(/\\/g, '/')
 const fileNameOf = (p: string): string => normPath(p).slice(normPath(p).lastIndexOf('/') + 1)
+
+function reviewAnimation(
+  report: unknown, qa: ArtifactNode | undefined, files: ArtifactNode[], anims: RealAnimation[],
+): { review: AnimationReview; reason: string } {
+  const result = (review: AnimationReview, reason = '') => ({ review, reason })
+  if (!qa) return result('preview', '已收到动画，等待本批验收报告')
+  if (!isRecord(report) || !Array.isArray(report.items) || !report.items.length) {
+    return result('review', '验收报告缺少可读的检查结果')
+  }
+  const root = normPath(qa.path).slice(0, -QA_TAIL.length)
+  const checkedAt = typeof report.checked_at === 'string' ? Date.parse(report.checked_at) : NaN
+  const names = report.animation_files
+  const currentBatch = Number.isFinite(checkedAt) && Array.isArray(names) && names.length === files.length &&
+    files.every(file => normPath(file.path) === root + 'animation/' + fileNameOf(file.path) &&
+      names.includes(fileNameOf(file.path)) &&
+      file.updatedAt != null && file.updatedAt <= checkedAt)
+  if (!currentBatch) return result('review', '验收报告与当前动画档位无法对账')
+  const items: unknown[] = report.items
+  const failure = items.find(item => isRecord(item) && item.status === 'FAIL')
+  if (isRecord(failure)) {
+    return result('failed', typeof failure.detail === 'string' ? failure.detail : '本批动画验收未通过')
+  }
+  if (!anims.length || anims.length !== files.length ||
+      !items.every(item => isRecord(item) && item.status === 'PASS') ||
+      !['F1-分档文件', 'F7-视觉与交互', 'F15-独立语义质检'].every(id =>
+        items.some(item => isRecord(item) && item.item_id === id))) {
+    return result('review', '本批动画仍有检查待确认')
+  }
+  return result('done')
+}
 
 /** `02_问题一分析.html` → 「问题一分析」（去掉序号前缀与扩展名） */
 function titleFromFileName(name: string): string {
@@ -112,7 +145,7 @@ export function buildAnimationPrompt(req: AnimationStageRequest, upstream: strin
     ...(upstream.length ? ['S1 登记的产物相对路径（原样转发）：', ...upstream.map((p) => `- ${p}`)] : []),
     '',
     '## 本阶段任务',
-    '按你的总控流程把 S2 派发给「分析动画智能体」：把**已审核**的分析映射成 scene_map，用确定性脚本渲染分档动画 HTML，并完成静态验收。不要重新分析题目、不要改动模型路线。',
+    '按总控流程先预检当前分析和各档分镜，再派发「分析动画智能体」生成并静态检查。回收本批 HTML 和报告后，派发「质检智能体」做 S2 独立验收。不要重新分析题目、不要改动模型路线。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/` 下）',
     '- `analysis/scene_map.json`',
@@ -168,7 +201,8 @@ export async function collectAnimations(
   threadId: string,
   since = 0,
   signal?: AbortSignal,
-): Promise<{ anims: RealAnimation[]; sceneMap: unknown | null; qaReport: unknown | null; paths: string[] }> {
+): Promise<{ anims: RealAnimation[]; sceneMap: unknown | null; qaReport: unknown | null; paths: string[];
+  review: AnimationReview; reason: string }> {
   const tree = await fetchArtifactTree(AGENT_ID, threadId, signal)
   const files = flattenArtifacts(tree).filter((f) => !since || (f.updatedAt != null && f.updatedAt >= since))
   const paths = collectAnimationPaths(files)
@@ -180,8 +214,7 @@ export async function collectAnimations(
       return ''
     }
   }
-  const readJsonByTail = async (tail: string): Promise<unknown | null> => {
-    const node = files.find((f) => normPath(f.path).endsWith(`/${tail}`))
+  const readJson = async (node: ArtifactNode | undefined): Promise<unknown | null> => {
     if (!node) return null
     const raw = await read(node.path)
     if (!raw) return null
@@ -205,32 +238,36 @@ export async function collectAnimations(
       sub: '智能体按题面生成',
       html,
       path,
+      updatedAt: files.find(file => normPath(file.path) === path)?.updatedAt,
     })
   }
 
-  const sceneMap = await readJsonByTail(SCENE_MAP_TAIL)
-  const qaReport = await readJsonByTail(QA_TAIL)
+  const sceneMap = await readJson(files.find(f => normPath(f.path).endsWith(`/${SCENE_MAP_TAIL}`)))
+  const qa = files.filter(f => normPath(f.path).endsWith(`/${QA_TAIL}`))
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
+  const qaReport = await readJson(qa)
   const extra: string[] = []
   for (const f of files) {
     const p = normPath(f.path)
     if (p.endsWith(`/${SCENE_MAP_TAIL}`) || p.endsWith(`/${QA_TAIL}`)) extra.push(p)
   }
-  return { anims, sceneMap, qaReport, paths: [...paths, ...extra] }
+  const htmlFiles = files.filter(f => paths.includes(normPath(f.path)))
+  return { anims, sceneMap, qaReport, paths: [...paths, ...extra], ...reviewAnimation(qaReport, qa, htmlFiles, anims) }
 }
 
-/** 轻量产物探针：只列动画档与验收报告，不读 HTML 正文（跟随轮询用）。 */
+/** 轻量产物探针：只读场景、动画与 QA 的文件版本。 */
 export async function collectAnimationFiles(
   threadId: string,
   since = 0,
-): Promise<{ paths: string[]; qaReady: boolean; sceneMapReady: boolean }> {
+): Promise<string> {
   const tree = await fetchArtifactTree(AGENT_ID, threadId)
   const files = flattenArtifacts(tree).filter((f) => !since || (f.updatedAt != null && f.updatedAt >= since))
-  const has = (tail: string): boolean => files.some((f) => normPath(f.path).endsWith(`/${tail}`))
-  return {
-    paths: collectAnimationPaths(files),
-    qaReady: has(QA_TAIL),
-    sceneMapReady: has(SCENE_MAP_TAIL),
-  }
+  const paths = collectAnimationPaths(files)
+  return files.filter(f => {
+    const path = normPath(f.path)
+    return paths.includes(path) || path.endsWith(`/${QA_TAIL}`) || path.endsWith(`/${SCENE_MAP_TAIL}`)
+  })
+    .map(f => `${f.path}:${f.updatedAt ?? ''}`).sort().join('|')
 }
 
 /** 从 SSE 事件里取工具名（字段名有版本差异，挨个试） */

@@ -74,17 +74,23 @@ export function wireAnimTabs(){
  * 试过就一律由这里作答：生成中 / 没生成出来 / 已就绪三种口径分明，
  * 绝不拿内置演示冒充真实结果。
  */
+function animationStatusLabel(status, count){
+  var labels={ running:'生成中', preview:'可预览', review:'待复核', done:'验收通过', failed:'失败' };
+  return (labels[status]||'待启动')+(count?' · '+count+' 档':'');
+}
+
 export function animRealDrawerHTML(){
   if(!runtime.animRealTried) return '';
   var A=getAnimationHooks();
   var head='<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>';
   var list=animRealItems();
+  var st=A?A.status():'idle';
+  var badge='<span class="tag-c" style="font-size:11px">'+animationStatusLabel(st,list.length)+'</span>';
   if(!list.length){
-    var st=A?A.status():'idle';
     var running=st==='running';
     var tip=running?'正在生成分析动画…':'这一档还没有真实动画';
     var why=(!running&&A&&A.failureText)?(A.failureText()||''):'';
-    return '<div class="card">'+head+'<span class="tag-c" style="font-size:11px">'+(running?'生成中':'未生成')+'</span></div>'+
+    return '<div class="card">'+head+badge+'</div>'+
       '<div class="card-b">'+
         '<div class="stage dim"><div class="stage-empty">'+esc(tip)+'<span>四问分析完成并确认后，智能体开始生成动画；完成一档就出现在这里</span></div></div>'+
         '<p class="src-note">这里的动画由分析动画智能体按本题题面生成，不是平台内置演示。'+(why?('这次没拿到：'+esc(why)+'。'):'')+'</p>'+
@@ -100,10 +106,10 @@ export function animRealDrawerHTML(){
       '<span class="ai" style="background:linear-gradient(120deg,#12A594,#1E9FC4)">'+esc(k)+'</span>'+
       '<span class="at"><b>'+esc(it.title)+'</b><span>'+esc(it.sub)+'</span></span></button>';
   }).join('');
-  return '<div class="card">'+head+'<span class="tag-c" style="font-size:11px">智能体生成 · '+list.length+' 档</span></div>'+
+  return '<div class="card">'+head+badge+'</div>'+
     '<div class="card-b">'+
       '<div class="stage" id="d-stage">'+fsBtnHTML(cur)+animRealFrameHTML(cur)+'</div>'+
-      '<p class="src-note">这些动画由分析动画智能体按本题题面生成（与上面那份分析同源），不是平台内置演示。</p>'+
+      '<p class="src-note">'+animRailNoteHTML(st,true,A)+'</p>'+
       '<div style="margin-top:14px">'+cards+'</div>'+
     '</div></div>';
 }
@@ -115,13 +121,13 @@ export function animStatusWatch(){
   if(runtime.animPollTimer) clearInterval(runtime.animPollTimer);
   runtime.animPollTimer=setInterval(function(){
     var st=A.status();
-    if(st==='done'){
+    if(st==='done'||st==='preview'||st==='review'){
       clearInterval(runtime.animPollTimer); runtime.animPollTimer=null;
       runtime.animRealOn=true;
       animRealRegister();
     }else if(st==='failed'){
       clearInterval(runtime.animPollTimer); runtime.animPollTimer=null;
-      runtime.animRealOn=false;
+      runtime.animRealOn=true;
       refreshAnimDrawer();
     }
   },900);
@@ -174,16 +180,19 @@ export function animRailPick(list){
  *  stage 里的 iframe 每 1.2 秒重建一次（动画反复重播）。进度只更新说明行。 */
 export function animRailSig(){
   var A=getAnimationHooks();
-  var bits=[A?A.status():'idle', animRealItems().map(function(x){return x.k;}).join(','),
+  var bits=[A?A.status():'idle', animRealItems().map(function(x){return x.path+':'+x.updatedAt;}).join(','),
     ANIM_RAIL_CUR===null?'':String(ANIM_RAIL_CUR), String(runtime.curStep||0)];
-  if(A&&A.status()==='failed'&&A.failureText) bits.push(A.failureText());
+  if(A&&A.failureText) bits.push(A.failureText());
   return bits.join('|');
 }
 
 /** 说明行文案（running 的进度文案由调用方带 noteSig 增量刷新） */
 export function animRailNoteHTML(st,hasIt,A){
   if(st==='failed'){
-    return '这次没拿到：'+esc((A&&A.failureText)?(A.failureText()||'动画通道没有返回结果'):'')+'。不影响解答继续走。';
+    return esc(A?.failureText()||'动画通道没有返回结果');
+  }
+  if(st==='preview'||st==='review'){
+    return esc(A?.failureText()||'等待本批动画验收');
   }
   if(st==='running'){
     return '智能体正在按本题题面生成分析动画'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
@@ -262,7 +271,7 @@ export function animRailRender(){
   var keepKey=keepFrame?String(keepFrame.getAttribute('data-anim')||''):'';
   host.innerHTML='<div class="card">'+
     '<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>'+
-      '<span class="tag-c" style="font-size:11px">'+(st==='running'?'生成中':(st==='failed'?'未生成':(it?('已就绪 · '+list.length+' 档'):'待启动')))+'</span>'+
+      '<span class="tag-c" style="font-size:11px">'+animationStatusLabel(st,list.length)+'</span>'+
     '</div>'+
     '<div class="card-b">'+stage+
       '<p class="src-note" id="rail-anim-note" data-note="'+esc(noteSig)+'">'+animRailNoteHTML(st,!!it,A)+'</p>'+
@@ -276,7 +285,7 @@ export function animRailRender(){
   if(keepFrame&&it&&keepKey===String(it.k)){
     var ns=host.querySelector('#rail-anim-stage');
     var nf=ns?ns.querySelector('iframe.anim-frame'):null;
-    if(nf&&nf!==keepFrame&&nf.parentNode) nf.parentNode.replaceChild(keepFrame,nf);
+    if(nf&&nf.src===keepFrame.src&&nf.parentNode) nf.parentNode.replaceChild(keepFrame,nf);
   }
 
   /* 档位 chips 与重试按钮：渲染后才有，用监听补（原型 inline onclick 只认 window 上的名字） */
@@ -290,7 +299,7 @@ export function animRailRender(){
     })(chips[i]);
   }
   var r=host.querySelector('#rail-anim-retry');
-  if(r) r.addEventListener('click',function(){ ANIM_RAIL_CUR=null; animationBoot(); });
+  if(r) r.addEventListener('click',function(){ ANIM_RAIL_CUR=null; animationBoot(true); });
   var s=host.querySelector('#rail-anim-start');
   if(s) s.addEventListener('click',function(){ ANIM_RAIL_CUR=null; animationBoot(); });
 }
@@ -344,7 +353,7 @@ export function animationWatch(){
 }
 
 /** 手动发起 S2 动画（右栏「重试生成演示」）；reuse 先行，有产物不重跑。 */
-export function animationBoot(){
+export function animationBoot(retry=false){
   var A=getAnimationHooks();
   if(!A) return;
   var ref=analysisRef(state.workTitle,runtime.analysisFromDetail);
@@ -353,6 +362,7 @@ export function animationBoot(){
   runtime.animRealOn=true;          /* 接管期间内置演示不登记 */
   animRealRevoke();           /* 上一题留下的 blob URL 全部撤掉 */
   animRailStart();
+  if(retry){ A.start(ref,true); animStatusWatch(); return; }
   var animTaskId=runtime.workHostId;
   A.reuse(ref).then(function(ok){
     if(runtime.workHostId!==animTaskId) return;
