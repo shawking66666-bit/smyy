@@ -145,7 +145,7 @@ export function buildAnimationPrompt(req: AnimationStageRequest, upstream: strin
     ...(upstream.length ? ['S1 登记的产物相对路径（原样转发）：', ...upstream.map((p) => `- ${p}`)] : []),
     '',
     '## 本阶段任务',
-    '按总控流程先预检当前分析和各档分镜，再派发「分析动画智能体」生成并静态检查。回收本批 HTML 和报告后，派发「质检智能体」做 S2 独立验收。不要重新分析题目、不要改动模型路线。',
+    '按总控流程预检并逐档封存场景，续跑只补缺失或失效档。全部档位对账后统一渲染并静态检查。回收本批 HTML 和报告后，派发「质检智能体」做 S2 独立验收。不要重新分析题目、不要改动模型路线。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/` 下）',
     '- `analysis/scene_map.json`',

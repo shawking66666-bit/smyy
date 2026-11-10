@@ -147,6 +147,14 @@ class AnimationRenderingTest(unittest.TestCase):
         with self.assertRaisesRegex(TutorialGenerationError, "实际变化"):
             _render_htmls({"parts": _normalize_parts({"parts": parts}), "analysis_only": True})
 
+        story["comparison"] = {"amount_label": "固定投入", "limit_label": "上限", "unit": "元", "scale_max": 120}
+        story["beats"][0]["values"] = {"amount": 100, "limit": 105}
+        story["beats"][1]["values"] = {"amount": 100, "limit": 121}
+        with self.assertRaisesRegex(TutorialGenerationError, "共用标尺"):
+            _render_htmls({"parts": _normalize_parts({"parts": parts}), "analysis_only": True})
+        story["beats"][1]["values"]["limit"] = 95
+        _render_htmls({"parts": _normalize_parts({"parts": parts}), "analysis_only": True})
+        del story["comparison"]
         story["beats"][1]["scales"] = {"term": 0.6}
         compiled = _normalize_parts({"parts": parts})
         pages = _render_htmls({"parts": compiled, "analysis_only": True})

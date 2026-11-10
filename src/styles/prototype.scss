@@ -793,13 +793,38 @@ pre.code .c-str{color:#9BE0B4}
 .microgrid-replay-top button:hover{border-color:#12a594;color:#0b6e68}
 #microgrid-replay-frame{display:block;flex:1;width:100%;height:calc(100vh - 48px);border:0;background:#f3fafa}
 
+/* 输入区（2026-11-10 用户定版）：**云**——白雾卡片浮在对话区上，
+   底栏不再有独立背景/分隔线，消息滚到它下面被渐隐吃掉，两块背景连成一片。 */
 .composer-bar{
-  border-top:0;background:transparent;padding:16px 26px 20px
+  position:relative;z-index:2;border-top:0;background:transparent;padding:0 26px 18px
 }
-.composer-bar .cw{max-width:860px;margin:0 auto}
-/* 输入框悬浮感：静态就有柔和投影，聚焦时升级为青绿光晕（.composer:focus-within 见输入区段） */
-.composer-bar .composer{box-shadow:0 4px 20px rgba(11,110,104,.09);border-radius:20px}
-.composer-bar .cbar{background:transparent;border-top:1px solid #eef5f4;padding:10px 12px 12px}
+/* 上移压住对话区一段，成为真正「浮在上面」的一层；stream 的 padding-bottom 负责让位 */
+@media (min-width:821px){ .composer-bar{margin-top:-30px} }
+/* 云的边缘：向上渐隐到对话区底色，避免出现一条硬邦邦的接缝 */
+.composer-bar::before{
+  content:"";position:absolute;left:0;right:0;top:-34px;height:34px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(243,250,250,0),rgba(243,250,250,.9) 60%,var(--bg,#f3fafa))
+}
+/* 收窄：860 → 720，阅读宽度更舒服，也留出两侧「浮起」的空气 */
+.composer-bar .cw{position:relative;max-width:720px;margin:0 auto}
+.composer-bar .composer{
+  background:rgba(255,255,255,.94);border:1px solid rgba(199,230,226,.8);border-radius:24px;
+  box-shadow:0 18px 44px -16px rgba(11,46,54,.24),0 2px 6px rgba(11,46,54,.05);
+  backdrop-filter:blur(10px) saturate(1.05);
+  transition:box-shadow .24s ease,border-color .2s ease,transform .24s ease
+}
+.composer-bar .composer:focus-within{
+  transform:translateY(-1px);border-color:rgba(18,165,148,.5);
+  box-shadow:0 24px 52px -18px rgba(11,46,54,.3),0 0 0 3px rgba(18,165,148,.10)
+}
+/* 默认一行、最多三行（24px 行高 ×3 + 上下留白 = 90），再多就框内滚动 */
+.composer-bar .composer textarea{
+  min-height:42px;max-height:90px;padding:12px 20px 2px;line-height:24px;font-size:14.5px;overflow-y:auto
+}
+.composer-bar .composer textarea::-webkit-scrollbar{width:6px}
+.composer-bar .cbar{border-top:0;background:transparent;padding:6px 12px 10px}
+/* 给浮起的云让位：最后一条消息能滚到云上方，不被压住 */
+.chat .stream{padding-bottom:36px}
 
 /* 抽屉 */
 .drawer{
@@ -1170,8 +1195,11 @@ body.rail-resizing .wrail { transition: none; }
 body.rail-resizing iframe { pointer-events: none; }
 /* 收起态：**留一条 34px 的窄条** —— 那个「展开」按钮得有个地方待着。
    早先是 flex-basis:0 + overflow:hidden，按钮跟着右栏一起被裁掉，
-   用户点过一次「收起」就再也展不开（2026-10-13 报障）。 */
-.wrail.min { flex: 0 0 34px; overflow: hidden; border-left-color: transparent; }
+   用户点过一次「收起」就再也展不开（2026-10-13 报障）。
+   ⚠ 2026-11-10：必须 !important —— 拖过右栏宽度后 `railResizeBind` 会在元素上写
+   inline `flex-basis`（localStorage 记住），inline 优先级高于这条 class，
+   于是收起只把内容藏了、420px 的宽度还占着，对话区不跟着变宽（用户报障）。 */
+.wrail.min { flex: 0 0 34px !important; overflow: hidden; border-left-color: transparent; }
 /* 切到「演示」Tab 时右栏加宽（core.ts railTabSet 挂的类）—— 舞台才有地方展开；
    flex-basis 过渡沿用 .wrail 上已有的 .22s。窄屏回落，别把对话区挤没了 */
 #wrail.anim-wide { flex: 0 0 720px; }
@@ -1206,12 +1234,14 @@ body.rail-resizing iframe { pointer-events: none; }
   border: 1px solid var(--line, #d8e8e8); box-shadow: 0 3px 10px rgba(11,46,54,.06);
 }
 .rail-gate-list:empty::after { content: "当前没有要你确认的事"; white-space: pre-line; text-align: center; padding: 0 30px; color: var(--ink-3, #57727c); font-size: 12.5px; line-height: 2; }
-/* 闸门记录：头部与列表行提层级（覆盖 core.ts 注入的 RAIL_EXTRA_CSS，靠 #rail-pane-gate 提权，不依赖注入顺序） */
-#rail-pane-gate #rail-gate-hist { border-top: 1px solid var(--line, #d8e8e8); padding-top: 10px; }
-#rail-pane-gate .gh-head { padding: 8px 2px 10px; font-size: 12.5px; letter-spacing: .2px; }
-#rail-pane-gate .gh-item { border-radius: 11px; margin-bottom: 8px; transition: border-color .16s, box-shadow .16s; }
+/* 闸门记录：头部与列表行提层级（覆盖 core.ts 注入的 RAIL_EXTRA_CSS，靠 #rail-pane-gate 提权，不依赖注入顺序）。
+   2026-11-10：头部改为折叠开关（默认收起，只留一行），行距收紧 —— 记录多时不再吃掉半个右栏 */
+#rail-pane-gate #rail-gate-hist { border-top: 1px solid var(--line, #d8e8e8); padding-top: 6px; }
+#rail-pane-gate .gh-head { padding: 5px 2px 8px; font-size: 12.5px; letter-spacing: .2px; }
+#rail-pane-gate .gh-head:hover { color: var(--c-primary, #0b6e68); }
+#rail-pane-gate .gh-item { border-radius: 10px; margin-bottom: 6px; transition: border-color .16s, box-shadow .16s; }
 #rail-pane-gate .gh-item:hover { border-color: var(--blue-200, #bfe6df); box-shadow: 0 2px 8px rgba(11,46,54,.06); }
-#rail-pane-gate .gh-item > summary { padding: 10px 12px; }
+#rail-pane-gate .gh-item > summary { padding: 8px 11px; }
 #rail-pane-gate .gh-dot { width: 7px; height: 7px; box-shadow: 0 0 0 3px rgba(18,165,148,.14); }
 #rail-pane-gate .gh-dot.off { box-shadow: none; }
 .rail-gate-card { margin-bottom: 12px; }
@@ -1278,10 +1308,14 @@ body.rail-resizing iframe { pointer-events: none; }
 .rail-anim-body .run-acts { margin-top: 10px; }
 .rail-anim-body .abtn { font-size: 12.5px; }
 
-/* 窄屏：右栏改成盖在对话上的浮层，不挤走对话区 */
+/*    窄屏：右栏改成盖在对话上的浮层，不挤走对话区 */
 @media(max-width:1180px){
   .wbody { position: relative; }
-  .wrail { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 88vw); z-index: 30; box-shadow: -14px 0 34px rgba(11, 46, 54, .16); }
-  /* 窄屏那套是浮层：收起时也得留出 34px，否则展开按钮同样够不着 */
-  .wrail.min { transform: translateX(calc(100% - 34px)); }
+  .wrail { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 88vw); z-index: 30; box-shadow: -14px 0 34px rgba(11, 46, 54, .16); transition: width .22s ease; }
+  /* 收起态（2026-11-10 修）：这里以前是 `transform: translateX(100% - 34px)` ——
+     绝对定位下 flex-basis 无效，盒子仍是 420px 宽，整条平移到屏幕右侧外面：
+       ① 溢出 386px，页面被撑出横向滚动，滚过去就是「大片空白 + 一个按钮」；
+       ② 按钮居中在 420px 那只盒子里，落点在屏幕外，收起来就再也展不开。
+     改成直接收窄盒子：可见的 34px 里正好放着那个「展开」按钮。 */
+  .wrail.min { width: 34px; transform: none; }
 }

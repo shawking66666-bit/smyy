@@ -11,6 +11,28 @@
     catch (error) { root.classList.add('story-error'); root.textContent = '过程舞台未生成：' + error.message; root.dataset.storyError = 'true'; }
   });
 
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-viz-filter]');
+    if (!button) return;
+    const panel = button.closest('.evidence-board');
+    const key = button.dataset.vizFilter;
+    $$('[data-viz-filter]', panel).forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    $$('[data-viz-group]', panel).forEach(mark => mark.classList.toggle('evidence-muted', key !== 'all' && mark.dataset.vizGroup !== key));
+    $$('[data-viz-panel]', panel).forEach(visual => { visual.hidden = visual.dataset.vizPanel !== key; });
+    $('[data-viz-readout]', panel).textContent = button.dataset.vizSummary;
+  });
+  for (const eventName of ['pointerover', 'focusin', 'click']) {
+    document.addEventListener(eventName, event => {
+      const mark = event.target.closest('[data-viz-detail]');
+      if (!mark) return;
+      const panel = mark.closest('.evidence-board');
+      if (eventName === 'click' && mark.dataset.vizGroup) {
+        $$('[data-viz-filter]', panel).find(button => button.dataset.vizFilter === mark.dataset.vizGroup)?.click();
+      }
+      $('[data-viz-readout]', panel).textContent = mark.dataset.vizDetail;
+    });
+  }
+
   const stage = $('#stage');
   let active = null;
   function syncScene() {
@@ -42,8 +64,8 @@
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stories.forEach(s => s.pause()); });
   // The imported player treats every horizontal swipe as navigation, including slider drags.
-  stage.addEventListener('touchstart', event => { if (event.target.closest('.explain-story,input,button,.canvasbox')) event.stopImmediatePropagation(); }, true);
-  stage.addEventListener('touchend', event => { if (event.target.closest('.explain-story,input,button,.canvasbox')) event.stopImmediatePropagation(); }, true);
+  stage.addEventListener('touchstart', event => { if (event.target.closest('.explain-story,.evidence-board,input,button,.canvasbox')) event.stopImmediatePropagation(); }, true);
+  stage.addEventListener('touchend', event => { if (event.target.closest('.explain-story,.evidence-board,input,button,.canvasbox')) event.stopImmediatePropagation(); }, true);
 
   function syncAutoStatus() {
     const targets = stories.filter(s => s.root.closest('.scene.active'));
@@ -79,14 +101,91 @@
     return node;
   }
 
+  function buildComparison(root, config) {
+    const panel = element('div', 'story-comparison', undefined, root);
+    const readings = element('div', 'comparison-readings', undefined, panel);
+    const amount = element('span', 'comparison-amount-value', '', readings);
+    const limit = element('span', 'comparison-limit-value', '', readings);
+    const track = element('div', 'comparison-track', undefined, panel);
+    track.setAttribute('aria-hidden', 'true');
+    const bar = element('div', 'comparison-amount', undefined, track);
+    const excess = element('div', 'comparison-excess', undefined, track);
+    const marker = element('div', 'comparison-limit', undefined, track);
+    const scale = element('div', 'comparison-scale', undefined, panel);
+    element('span', '', '0', scale);
+    element('span', '', `${config.scale_max} ${config.unit}`, scale);
+    const status = element('p', 'comparison-status', '', panel);
+    status.setAttribute('aria-live', 'polite');
+    const percent = value => `${100 * value / config.scale_max}%`;
+    const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 6 });
+    return ({ amount: current, limit: upper }) => {
+      const over = current > upper;
+      amount.textContent = `${config.amount_label} ${number.format(current)} ${config.unit}`;
+      limit.textContent = `${config.limit_label} ${number.format(upper)} ${config.unit}`;
+      bar.style.width = percent(current);
+      marker.style.left = excess.style.left = percent(upper);
+      excess.style.width = percent(Math.max(0, current - upper));
+      status.dataset.result = over ? 'exceeded' : 'within';
+      status.textContent = over ? `超出上限 ${number.format(current - upper)} ${config.unit}` :
+        current === upper ? '通过 · 恰好达到上限' : `通过 · 余量 ${number.format(upper - current)} ${config.unit}`;
+    };
+  }
+
+  function buildCoverage(root, data, onInput) {
+    const { scale_max, threshold, unit } = data.comparison;
+    const initial = data.beats[0].values.amount;
+    const pane = element('div', 'coverage-pane', undefined, root);
+    const field = element('label', 'coverage-field', undefined, pane);
+    const amountLabel = element('span', '', '', field);
+    const input = element('input', '', undefined, field);
+    input.type = 'range'; input.min = '0'; input.max = scale_max; input.step = 'any'; input.value = initial;
+    input.setAttribute('aria-label', '试算投入');
+    const verdict = element('p', 'coverage-verdict', '', pane);
+    verdict.setAttribute('aria-live', 'polite');
+    const rows = data.beats.map(beat => {
+      const row = element('div', 'coverage-row', undefined, pane);
+      element('span', '', beat.title, row);
+      const track = element('div', 'coverage-track', undefined, row);
+      const limit = beat.values.limit;
+      element('div', 'coverage-bar', undefined, track).style.width = `${100 * limit / scale_max}%`;
+      const cursor = element('div', 'coverage-cursor', undefined, track);
+      const label = element('span', 'coverage-reading', '', row);
+      return { row, cursor, label, limit };
+    });
+    input.addEventListener('input', onInput);
+    return {
+      amount: () => Number(input.value),
+      reset: () => { input.value = initial; },
+      paint(amount, active) {
+        const passed = rows.filter(row => amount <= row.limit).length;
+        const ratio = 100 * passed / rows.length;
+        amountLabel.textContent = `试算投入 ${Number(amount.toFixed(2))} ${unit}`;
+        verdict.dataset.result = ratio >= threshold ? 'within' : 'exceeded';
+        verdict.textContent = `整组 ${passed}/${rows.length} 通过 · ${ratio.toFixed(1)}% · ${ratio >= threshold ? '达到' : '低于'} ${threshold}% 门槛`;
+        rows.forEach(({ row, cursor, label, limit }, index) => {
+          row.dataset.result = amount <= limit ? 'within' : 'exceeded';
+          row.classList.toggle('selected', index === active);
+          cursor.style.left = `${100 * amount / scale_max}%`;
+          label.textContent = `${limit} ${unit} · ${amount <= limit ? '通过' : '超额'}`;
+        });
+      },
+    };
+  }
+
   function buildStory(root, data) {
     root.removeAttribute('data-story');
+    if (data.compact) root.classList.add('story-compact');
     const header = element('div', 'story-header', undefined, root);
     const headings = element('div', '', undefined, header);
     element('div', 'story-eyebrow', '机制演示 · 可交互', headings);
     element('h2', '', data.title, headings);
     const count = element('span', 'story-count', '', header);
+    const dots = element('div', 'story-beats', undefined, data.comparison ? root : null);
+    const coverage = data.comparison?.threshold !== undefined ? buildCoverage(root, data, () => { pause(); show(index, true); }) : null;
+    const compare = data.comparison ? buildComparison(root, data.comparison) : null;
+    if (compare) root.classList.add('has-comparison');
     const board = element('div', 'story-board', undefined, root);
+    if (coverage) board.hidden = true;
     if (data.lanes) {
       const lanes = element('div', 'story-lanes', undefined, board);
       data.lanes.forEach(label => element('span', '', label, lanes));
@@ -95,6 +194,7 @@
     svg.setAttribute('viewBox', '0 0 1000 400'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true'); svg.classList.add('story-links'); board.appendChild(svg);
     const nodes = Object.create(null);
     const note = element('div', 'story-object-note', '点选对象查看它在模型中的含义', root);
+    if (coverage) note.hidden = true;
     data.nodes.forEach(n => {
       const el = element('button', 'story-object', undefined, board); el.type = 'button'; el.dataset.node = n.id;
       element('b', '', n.label, el); if (n.sub) element('small', '', n.sub, el);
@@ -106,7 +206,7 @@
     element('div', 'story-source', data.source, caption);
     const controls = element('div', 'story-controls', undefined, root);
     const prev = element('button', '', '上一步', controls), play = element('button', 'story-play', '播放', controls);
-    const dots = element('div', 'story-beats', undefined, controls);
+    if (!compare) controls.appendChild(dots);
     const next = element('button', '', '下一步', controls);
     element('span', 'story-mode', '按拍探索', controls);
     let index = 0, timer = null, raf = null, current = Object.create(null), paths = [];
@@ -117,6 +217,11 @@
       cancelAnimationFrame(raf);
       index = i; root.dataset.beat = String(index);
       const beat = data.beats[index], from = Object.fromEntries(Object.entries(current).map(([id,p]) => [id,p.slice()]));
+      if (compare) {
+        const values = coverage ? { amount: coverage.amount(), limit: beat.values.limit } : beat.values;
+        compare(values);
+        if (coverage) coverage.paint(values.amount, index);
+      }
       Object.entries(nodes).forEach(([id,el]) => {
         const visible = Boolean(beat.positions[id]);
         el.style.opacity = visible ? '1' : '0'; el.disabled = !visible; el.style.pointerEvents = visible ? '' : 'none'; el.setAttribute('aria-hidden', String(!visible));
@@ -129,7 +234,7 @@
       count.textContent = `${index+1} / ${data.beats.length}`;
       prev.disabled = index === 0; next.disabled = index === data.beats.length - 1;
       $$('.story-beats button',root).forEach((b,j) => b.setAttribute('aria-current',j===index?'step':'false'));
-      const start = performance.now(), duration = instant || reduced() ? 0 : 720;
+      const start = performance.now(), duration = instant || reduced() || coverage ? 0 : 720;
       function frame(now) {
         const t = duration ? Math.min(1,(now-start)/duration) : 1, eased = 1-Math.pow(1-t,3);
         for (const [id,to] of Object.entries(beat.positions)) {
@@ -152,7 +257,7 @@
     function startPlay() { pause(); if (reduced()) return; if (index === data.beats.length-1) show(0); play.textContent = '暂停'; play.setAttribute('aria-pressed','true'); syncAutoStatus(); schedule(); }
     play.addEventListener('click', () => timer ? pause() : startPlay());
     prev.addEventListener('click', () => {pause();show(index-1);}); next.addEventListener('click', () => {pause();show(index+1);});
-    data.beats.forEach((beat,i) => {const dot = element('button','','',dots);dot.setAttribute('aria-label',beat.title);dot.addEventListener('click',()=>{pause();show(i);});});
+    data.beats.forEach((beat,i) => {const dot = element('button','',compare ? beat.title : '',dots);dot.setAttribute('aria-label',beat.title);dot.addEventListener('click',()=>{pause();show(i);});});
     root.addEventListener('keydown',event=>{
       if (!['ArrowLeft','ArrowRight',' '].includes(event.key)) return;
       event.stopPropagation();
@@ -162,7 +267,7 @@
       else {pause();show(Math.max(0,Math.min(data.beats.length-1,index+(event.key==='ArrowRight'?1:-1))));}
     });
     show(0,true);
-    return {root,pause,play:startPlay,reset:()=>{pause();show(0);}};
+    return {root,pause,play:startPlay,reset:()=>{pause();coverage?.reset();show(0);}};
   }
 
   /* =======================================================================

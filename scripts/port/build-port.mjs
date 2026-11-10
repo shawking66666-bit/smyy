@@ -476,7 +476,7 @@ const workRailCss = `
 /* 收起态：**留一条 34px 的窄条** —— 那个「展开」按钮得有个地方待着。
    早先是 flex-basis:0 + overflow:hidden，按钮跟着右栏一起被裁掉，
    用户点过一次「收起」就再也展不开（2026-10-13 报障）。 */
-.wrail.min { flex: 0 0 34px; overflow: hidden; border-left-color: transparent; }
+.wrail.min { flex: 0 0 34px !important; overflow: hidden; border-left-color: transparent; }
 .wrail.min .rail-tabs { padding: 10px 0; justify-content: center; border-bottom: 0; }
 .wrail.min .rail-tabs > .grow, .wrail.min .rail-tab, .wrail.min .rail-pane { display: none; }
 .wrail.min .rail-min { border-color: var(--c-primary, #12a594); color: var(--c-primary, #0b6e68); }
@@ -526,9 +526,9 @@ const workRailCss = `
 /* 窄屏：右栏改成盖在对话上的浮层，不挤走对话区 */
 @media(max-width:1180px){
   .wbody { position: relative; }
-  .wrail { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 88vw); z-index: 30; box-shadow: -14px 0 34px rgba(11, 46, 54, .16); }
-  /* 窄屏那套是浮层：收起时也得留出 34px，否则展开按钮同样够不着 */
-  .wrail.min { transform: translateX(calc(100% - 34px)); }
+  .wrail { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 88vw); z-index: 30; box-shadow: -14px 0 34px rgba(11, 46, 54, .16); transition: width .22s ease; }
+  /* 收起态（2026-11-10 修）：浮层下只做 translateX 会留下 386px 横向溢出、按钮落到屏幕外 */
+  .wrail.min { width: 34px; transform: none; }
 }
 `
 /* ── P1-封面图样式 / 轮播手势样式（2026-10-12 补规则） ─────────────────────

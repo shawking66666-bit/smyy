@@ -144,7 +144,7 @@ def _read_briefs(paths):
     return records
 
 
-def main() -> int:
+def main(argv=None) -> int:
     _fix_stdout_encoding()
     parser = argparse.ArgumentParser(description="Render split animation HTML from a scene map (no LLM)")
     parser.add_argument("--scene-map", default=None, help="scene_map.json 路径（模型产出）")
@@ -163,7 +163,7 @@ def main() -> int:
         action="store_true",
         help="不用 scene_map，直接由题面与事实生成可审计版本（链路自测用）",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.preflight is not None:
         if args.preflight < 1 or not args.facts:
@@ -247,7 +247,10 @@ def main() -> int:
         "question_count": question_count,
         "analysis_only": args.analysis_only,
     }
-    resolve_chart_data(facts, deck)
+    try:
+        resolve_chart_data(facts, deck)
+    except ValueError as exc:
+        raise SystemExit(f"场景数据绑定失败：{exc}") from exc
     normalize_chart_specs(deck)
 
     do_validate = not args.deterministic

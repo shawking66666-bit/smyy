@@ -52,7 +52,7 @@ test('真实 Vue 胶囊默认题目分析且后端计时未同步', async () => 
   assert.doesNotMatch(html, /100%|全部完成/)
 })
 
-test('用户阶段优先于后台台账，等待确认停止旋转', async () => {
+test('运行中跟随实时通道标签且后台台账不抢阶段，等待确认停止旋转', async () => {
   const task = M.beginTask({title: '胶囊测试', protoId: '', fromDetail: false})
   Object.assign(M.workbenchProgress, {taskId: task.id, phase: 'S5a'})
   M.agentConnect('analysis')
@@ -60,9 +60,12 @@ test('用户阶段优先于后台台账，等待确认停止旋转', async () =>
   let html = await M.render()
   assert.match(html, /题目分析/)
   assert.doesNotMatch(html, /论文初稿框架/)
+  /* 2026-11-10 改口径：运行中步骤名跟随实时通道 run 的标签 —— 冻结的 commandPhase
+     不再顶住显示（智能体自主推进后徽章停在上一个阶段，用户报「没有完全同步步骤」）。
+     后台台账（workbenchProgress S5a）依旧不许 leak 成阶段名。 */
   M.patchTask(task.id, {commandPhase:'动画生成'})
   html = await M.render()
-  assert.match(html, /动画生成/)
+  assert.match(html, /题目分析/)
   assert.match(html, /正在处理/)
   assert.match(html, /spinning/)
   M.agentWaiting('analysis', '请选择建模路线')
@@ -70,6 +73,8 @@ test('用户阶段优先于后台台账，等待确认停止旋转', async () =>
   assert.match(html, /等待确认/)
   assert.doesNotMatch(html, /spinning/)
   M.agentClearAll(); M.agentClearHistory()
+  html = await M.render()
+  assert.match(html, /动画生成/)
 })
 
 test('其他任务的台账不作为当前阶段，运行失败不会显示完成', async () => {

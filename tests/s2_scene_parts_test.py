@@ -1,0 +1,163 @@
+"""Exercise the S2 checkpoint CLI across fresh processes and workspaces."""
+import copy
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from animation_rendering_test import SCRIPTS, authored_parts
+
+
+REPO = Path(__file__).resolve().parents[1]
+CHECK = SCRIPTS.parents[1] / "mm-2-动画一致性与可用性验收/scripts/check_animation.py"
+ORDER = ["global", "q01", "q02", "q03", "q04"]
+
+
+class ScenePartsTest(unittest.TestCase):
+    def test_resume_after_partial_authoring_then_render_all_five_parts(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources, drafts, facts = self.make_inputs(root)
+            common = ["--contract", root / "problem_contract.json", "--facts", facts,
+                      "--solution-map", root / "solution_map.json"]
+            all_sources = [arg for question in ORDER for arg in ("--source", *sources[question])]
+            ledger = root / "first-coordinator" / "s2_parts"
+
+            def plan(folder, *checkpoints):
+                accepted = [arg for path in checkpoints for arg in ("--accept", path)]
+                result = self.cli("plan", *common, *all_sources, "--parts-dir", folder, *accepted)
+                return json.loads(result.stdout)
+
+            def seal(question, plan_path, draft=None, *, success=True):
+                output = root / f"worker-{question}" / f"{question}.json"
+                self.cli("seal", *common, "--source", *sources[question], "--plan", plan_path,
+                         "--only", question, "--draft", draft or drafts[question], "--out", output,
+                         success=success)
+                return output
+
+            def merge(folder, dest, *checkpoints, success=True):
+                problem = next((REPO / "scripts/port/fixtures").rglob("D题.pdf"))
+                accepted = [arg for path in checkpoints for arg in ("--accept", path)]
+                return self.cli("merge", *common, *all_sources, "--parts-dir", folder, *accepted,
+                                "--title", "S2 五档续跑验收", "--problem", problem,
+                                "--scene-map", dest / "analysis/scene_map.json",
+                                "--out-dir", dest / "animation", success=success)
+
+            first = plan(ledger)
+            self.assertEqual(list(first["pending"]), ORDER)
+            checkpoints = [seal(q, first["plan"]) for q in ORDER[:2]]
+            original = {p: p.read_bytes() for p in checkpoints}
+
+            truncated = root / "q02-interrupted.json"
+            truncated.write_text('{"name":"问题二分析","scenes":[', encoding="utf-8")
+            self.assertFalse(seal("q02", first["plan"], truncated, success=False).exists())
+
+            # Recovery starts in a new consumer workspace with only the measured receipts.
+            resumed = root / "second-coordinator" / "s2_parts"
+            status = plan(resumed, *checkpoints)
+            self.assertEqual(list(status["ready"]), ORDER[:2])
+            self.assertEqual(list(status["pending"]), ORDER[2:])
+            output = root / "delivery"
+            incomplete = merge(resumed, output, success=False)
+            self.assertIn("q02 缺检查点", incomplete.stderr)
+            self.assertFalse(output.exists())
+
+            bad = root / "damaged-q01.json"
+            corrupted = json.loads(original[checkpoints[1]])
+            corrupted["part"]["name"] = "损坏内容"
+            bad.write_text(json.dumps(corrupted), encoding="utf-8")
+            self.assertIn("校验和", plan(resumed, bad)["rejected"][str(bad)])
+
+            checkpoints.extend(seal(q, status["plan"]) for q in status["pending"])
+            self.assertEqual(list(plan(resumed, *checkpoints)["ready"]), ORDER)
+            for path, data in original.items():
+                self.assertEqual(path.read_bytes(), data)
+            dispatched_plan = root / "dispatched-plan.json"
+            dispatched_plan.write_bytes(Path(status["plan"]).read_bytes())
+
+            # A same-name analysis edit only invalidates that question.
+            sources["q02"][1].write_text("同文件名下更新的分析内容", encoding="utf-8")
+            changed = plan(resumed, *checkpoints)
+            self.assertEqual(list(changed["pending"]), ["q02"])
+            self.assertIn("来源已失效", changed["rejected"][str(checkpoints[2])])
+            seal("q02", dispatched_plan, success=False)
+            self.assertFalse(output.exists())
+            checkpoints[2] = seal("q02", changed["plan"])
+
+            # Merge can receive all hydrated checkpoints in yet another workspace.
+            merge(root / "render-worker" / "s2_parts", output, *checkpoints)
+            scene_map = json.loads((output / "analysis/scene_map.json").read_text(encoding="utf-8"))
+            self.assertEqual(list(scene_map["s2_checkpoints"]["parts"]), ORDER)
+            self.assertEqual(len(list((output / "animation").glob("*.html"))), 5)
+            report = subprocess.run([sys.executable, "-B", str(CHECK), "--analysis-only", "--animation",
+                                     str(output / "animation")], capture_output=True, encoding="utf-8")
+            self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
+            qa = json.loads((output / "qa/qa_animation.json").read_text(encoding="utf-8"))
+            self.assertEqual(qa["summary"]["fail"], 0)
+            self.assertEqual(len(qa["animation_files"]), 5)
+
+            route = root / "solution_map.json"
+            solution = json.loads(route.read_text(encoding="utf-8"))
+            solution["routes"]["q03"]["selected_model_id"] = "DIFFERENT-MODEL"
+            route.write_text(json.dumps(solution), encoding="utf-8")
+            conflict = self.cli("plan", *common, *all_sources, "--parts-dir", resumed, success=False)
+            self.assertIn("q03：当前分析、分镜或生效路线的选模不一致", conflict.stderr)
+
+    def cli(self, *args, success=True):
+        result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "scene_parts.py"), *map(str, args)],
+                                capture_output=True, encoding="utf-8")
+        if success:
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        else:
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+        return result
+
+    def make_inputs(self, root):
+        def write(path, payload):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            return path
+
+        parts, facts = authored_parts()
+        story = {
+            "title": "对象移动", "source": "本问分析",
+            "nodes": [{"id": key, "label": key, "note": "示意对象"} for key in ("a", "b")],
+            "beats": [
+                {"title": "初始", "caption": "示例对象保持分离", "positions": {"a": [20, 50], "b": [80, 50]},
+                 "active": ["a"], "edges": []},
+                {"title": "连接", "caption": "示例对象靠近并连接", "positions": {"a": [35, 50], "b": [65, 50]},
+                 "active": ["b"], "edges": [["a", "b"]]},
+            ],
+        }
+        parts[1]["scenes"][0]["blocks"].append({"type": "story", "story": story})
+        sources, drafts, routes = {}, {}, {}
+        for index, question in enumerate(ORDER):
+            part = copy.deepcopy(parts[bool(index)])
+            model = f"TEST-{question}" if index else None
+            if index:
+                part["name"] = f"问题{'一二三四'[index - 1]}分析"
+                routes[question] = {"selected_model_id": model}
+            analysis = root / "analyses" / question / "analysis_v1.0.md"
+            analysis.parent.mkdir(parents=True)
+            analysis.write_text("用于恢复流程的示例分析", encoding="utf-8")
+            brief = {
+                "question_id": question, "analysis_ref": analysis.name, "selected_model_id": model,
+                "scenes": [{
+                    "claim": scene["h1"], "source_anchors": [scene["source_anchor"]],
+                    "viewer_question": "如何比较", "visual_kind": "流程", "entities": ["对象"],
+                    "states": ["开始", "结束"], "visual_change": "位置变化", "interaction": "点选",
+                    "expected_feedback": "显示当前状态",
+                } for scene in part["scenes"]],
+            }
+            result = write(root / "results" / question / "analysis_result.json", {
+                "primary_artifacts": [analysis.name], "selected_model_id": model, "animation_brief": brief,
+            })
+            sources[question] = (result, analysis)
+            drafts[question] = write(root / "drafts" / f"{question}.json", part)
+        write(root / "problem_contract.json", {
+            "case_id": "resume-fixture", "tasks": [{"question_id": q} for q in ORDER[1:]],
+        })
+        write(root / "solution_map.json", {"case_id": "resume-fixture", "routes": routes})
+        return sources, drafts, write(root / "facts.json", facts)

@@ -811,6 +811,9 @@ def resolve_chart_data(facts: Dict[str, Any], deck: Dict[str, Any]) -> None:
 
     def walk(value: Any, key_name: str = "") -> Any:
         if isinstance(value, dict):
+            if value.get("type") == "evidence":
+                from evidence_chart import resolve_evidence_chart
+                return resolve_evidence_chart(value, facts)
             if key_name == "d" and (isinstance(value.get("from"), str) or value.get("op")):
                 resolved = _eval_series_expr(facts, value, notes)
                 if resolved is None:

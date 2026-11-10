@@ -341,6 +341,8 @@ def _clean_block(b, idx: int) -> Optional[dict]:
     if not isinstance(b, dict):
         return None
     btype = str(b.get("type") or "html").strip().lower()
+    if btype == "evidence":
+        return {**b, "type": btype}
     if btype == "story":
         story = html_escape(json.dumps(b.get("story"), ensure_ascii=False), quote=True)
         return {"type": "html", "html": f'<div class="explain-story" data-story="{story}"></div>'}
@@ -586,7 +588,8 @@ def _has_main_visual(blocks: List[dict], analysis_only: bool = False) -> bool:
         html = str(block.get("html") or "")
         if analysis_only and 'class="explain-story" data-story=' in html:
             return True
-        if "<svg" in html.lower() or 'class="canvasbox"' in html or "class='canvasbox'" in html:
+        if ("<svg" in html.lower() or 'class="canvasbox"' in html or "class='canvasbox'" in html
+                or (analysis_only and 'class="evidence-calendar"' in html)):
             return True
         if btype == "pills":
             for option in block.get("options") or []:
@@ -606,16 +609,17 @@ def _has_takeaway(scene: dict) -> bool:
     return False
 
 
-def _validate_reference_structure(parts: List[dict], strict_layout: bool = True, analysis_only: bool = False) -> None:
+def _validate_reference_structure(parts: List[dict], strict_layout: bool = True, analysis_only: bool = False,
+                                  *, part_index: Optional[int] = None) -> None:
     """Final render gate: enforce reference-level density and interactions."""
     errors: List[str] = []
     if not parts:
         raise TutorialGenerationError("No renderable content was generated")
 
     first_name = str(parts[0].get("name") or "").strip()
-    if first_name != "\u5168\u5c40\u95ee\u9898\u5206\u6790":
+    if (part_index is None or part_index == 0) and first_name != "全局问题分析":
         errors.append("The first part must be the global analysis")
-    if len(parts) < 2:
+    if part_index is None and len(parts) < 2:
         errors.append("A global part and at least one question part are required")
 
     from deck_enricher import _has_process_stage, _layout_signature, chart_binding_errors
@@ -639,7 +643,7 @@ def _validate_reference_structure(parts: List[dict], strict_layout: bool = True,
                     total += len(series["d"])
         return total
 
-    for pi, part in enumerate(parts):
+    for pi, part in enumerate(parts, part_index or 0):
         name = str(part.get("name") or f"part-{pi + 1}")
         if pi > 0 and not re.fullmatch(r"\u95ee\u9898[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u53410-9]+\u5206\u6790", name):
             errors.append(f"{name}: invalid question-part name")
@@ -664,7 +668,9 @@ def _validate_reference_structure(parts: List[dict], strict_layout: bool = True,
             min_blocks = 2 if analysis_only else 4 if strict_layout else 3
             if len(blocks) < min_blocks:
                 errors.append(f"{label}: fewer than {min_blocks} content blocks")
-            if not types.intersection(INTERACTIVE_BLOCK_TYPES) and not any('data-story=' in str(b.get('html') or '') for b in blocks):
+            markup = " ".join(str(b.get("html") or "") for b in blocks)
+            evidence_controls = analysis_only and 'class="evidence-board"' in markup and 'data-viz-filter=' in markup
+            if not types.intersection(INTERACTIVE_BLOCK_TYPES) and 'data-story=' not in markup and not evidence_controls:
                 errors.append(f"{label}: no interactive visualization")
             if strict_layout:
                 if not _has_main_visual(blocks, analysis_only=analysis_only):

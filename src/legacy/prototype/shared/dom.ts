@@ -25,5 +25,8 @@ export function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
 
 export function autoGrow(el){
   el.style.height='auto';
-  el.style.height=Math.min(el.scrollHeight,200)+'px';
+  /* 上限交给 CSS 的 max-height 说了算（工作区输入框 = 3 行，首页大框 = 200px） */
+  var cap=parseInt(getComputedStyle(el).maxHeight,10);
+  if(!(cap>0)) cap=200;
+  el.style.height=Math.min(el.scrollHeight,cap)+'px';
 }

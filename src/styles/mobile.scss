@@ -199,7 +199,8 @@
   /* 输入区贴底，iOS 底部横条要避开 */
   .composer-bar { padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
   .composer-bar .cw { max-width: 100%; }
-  .composer-bar .composer textarea { padding: 12px 12px 4px; min-height: 52px; font-size: 16px; }
+  /* 手机上一行≈44、三行≈96（16px 字号 ×1.7 ≈ 27 行高 + 上下留白），再多框内滚 */
+  .composer-bar .composer textarea { padding: 10px 12px 2px; min-height: 44px; max-height: 96px; font-size: 16px; }
   .composer-bar .cbar { padding: 8px 8px 8px; }
   .composer-bar .cbar .hint { display: none; }
 
@@ -217,7 +218,10 @@
     transform: none;
     z-index: 35;
   }
-  .wrail.min { height: 46px; overflow: hidden; }
+  /* 收起态：height 46 只是「想」的高度 —— 原型那条 `.wrail.min{flex:0 0 34px}`
+     特异性更高，会把纵向布局里的 flex-basis 当高度压到 34；1180 那条 translateX
+     也会命中这里，把底条整条推到屏幕右侧外。三样都得显式压掉。 */
+  .wrail.min { width: 100%; height: 46px; flex: 0 0 auto !important; transform: none; overflow: hidden; }
   .rail-tabs { padding: 6px 10px 0; min-height: 46px; align-items: stretch; overflow-x: auto; scrollbar-width: none; }
   .rail-tabs::-webkit-scrollbar { display: none; }
   .rail-tab { flex: 0 0 auto; min-height: 40px; padding: 8px 12px; font-size: 13px; }
@@ -469,7 +473,7 @@
   #view-work .composer-bar .cbar { flex-wrap: wrap; min-height: 40px; padding: 6px 8px; }
   /* 顺手把输入区压扁：textarea 48~88px + 按钮行 40px ≈ 104px。
      它现在是 fixed，高度直接吃掉正文，越矮越好；同时让下面的让位数值算得准。 */
-  #view-work .composer textarea { min-height: 48px; max-height: 88px; padding: 10px 12px 2px; }
+  #view-work .composer textarea { min-height: 44px; max-height: 96px; padding: 10px 12px 2px; }
 
   /* 底部让位：composer 脱离文档流后，.wbody 要让出它那段高度，
      否则固定输入区会盖住抽屉（闸门/产物/演示）的底部。 */

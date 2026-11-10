@@ -271,12 +271,19 @@ export function railArtSync(){
 }
 
 export var RAIL_EXTRA_CSS = [
-  '#rail-gate-hist{flex:0 0 auto;max-height:46%;overflow-y:auto;padding:0 12px 12px;background:var(--bg,#f3fafa)}',
+  /* 2026-11-10：记录区改为「默认折叠」——头部一行即开关，展开后限高内部滚动。
+     早先整块 max-height:46%，记录一多就吃掉小半个右栏，新闸门卡片被挤得没法看。 */
+  '#rail-gate-hist{flex:0 0 auto;padding:0 12px 8px;background:var(--bg,#f3fafa)}',
   '#rail-gate-hist[data-empty="1"]{display:none}',
-  '.gh-head{display:flex;align-items:center;gap:6px;padding:6px 2px 8px;color:#57727c;font-size:12px;font-weight:600}',
+  '.gh-head{display:flex;align-items:center;gap:6px;width:100%;padding:7px 2px;border:0;background:transparent;text-align:left;font-family:inherit;color:#57727c;font-size:12px;font-weight:600;cursor:pointer}',
+  '.gh-head:hover{color:#0b6e68}',
   '.gh-head b{padding:0 6px;border-radius:999px;background:#eef6f5;color:#0b6e68;font-size:11px;font-weight:600;line-height:16px}',
-  '.gh-item{border:1px solid #e2eeee;border-radius:9px;background:#fff;margin-bottom:6px;overflow:hidden}',
-  '.gh-item>summary{display:flex;align-items:center;gap:7px;padding:7px 9px;cursor:pointer;list-style:none;font-size:12.5px;color:#123039}',
+  '.gh-chev{flex:0 0 auto;margin-left:auto;width:7px;height:7px;border-right:2px solid #9ab4b8;border-bottom:2px solid #9ab4b8;transform:rotate(45deg);transition:transform .18s}',
+  '#rail-gate-hist:not([data-fold="1"]) .gh-chev{transform:rotate(225deg)}',
+  '.gh-list{max-height:34vh;overflow-y:auto;padding-right:2px}',
+  '#rail-gate-hist[data-fold="1"] .gh-list{display:none}',
+  '.gh-item{border:1px solid #e2eeee;border-radius:9px;background:#fff;margin-bottom:5px;overflow:hidden}',
+  '.gh-item>summary{display:flex;align-items:center;gap:7px;padding:6px 9px;cursor:pointer;list-style:none;font-size:12.5px;color:#123039}',
   '.gh-item>summary::-webkit-details-marker{display:none}',
   '.gh-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:#12a594}',
   '.gh-dot.off{background:#c9d6d8}',
@@ -360,6 +367,8 @@ export function gateHistHost(create){
   el=document.createElement('div');
   el.id='rail-gate-hist';
   el.setAttribute('data-empty','1');
+  /* 默认收起：只露「本轮闸门记录 N」一行，新闸门卡片不被记录挤（2026-11-10） */
+  el.setAttribute('data-fold','1');
   pane.appendChild(el);
   return el;
 }
@@ -418,6 +427,8 @@ export function gateHistRender(){
     return;
   }
   host.removeAttribute('data-empty');
+  /* 折叠状态记在容器上（不进 localStorage）：重画不丢，换会话自然回到默认收起 */
+  var fold=host.getAttribute('data-fold')!=='0';
   /* 重建前记住哪些记录是展开的：railSync 每次都会重画这里，不恢复的话用户点开就被冲掉 */
   var openKeys={};
   var oldOpen=host.querySelectorAll('details.gh-item[open]');
@@ -425,7 +436,9 @@ export function gateHistRender(){
     var ot=oldOpen[k].querySelector('.gh-t'), oa=oldOpen[k].querySelector('.gh-at');
     openKeys[(ot?ot.textContent:'')+'|'+(oa?oa.textContent:'')]=1;
   }
-  var h='<div class="gh-head">本轮闸门记录<b>'+list.length+'</b></div>';
+  /* 头部即折叠开关（不写内联 onclick，引号会在生成期被解义）：收起时只占这一行 */
+  var h='<button type="button" class="gh-head" aria-expanded="'+(fold?'false':'true')+'" title="'+(fold?'展开闸门记录':'收起闸门记录')+'">'+
+    '本轮闸门记录<b>'+list.length+'</b><i class="gh-chev" aria-hidden="true"></i></button><div class="gh-list">';
   for(var i=0;i<list.length;i++){
     var r=list[i]||{};
     h+='<details class="gh-item"><summary>'+
@@ -441,7 +454,15 @@ export function gateHistRender(){
     if(r.note) h+='<p class="gh-note">'+esc(r.note)+'</p>';
     h+='</div></details>';
   }
+  h+='</div>';
   host.innerHTML=h;
+  var head=host.querySelector('.gh-head');
+  if(head){
+    head.addEventListener('click',function(){
+      host.setAttribute('data-fold',host.getAttribute('data-fold')==='0'?'1':'0');
+      gateHistRender();
+    });
+  }
   /* 恢复展开状态 */
   var items2=host.querySelectorAll('details.gh-item');
   for(var k2=0;k2<items2.length;k2++){

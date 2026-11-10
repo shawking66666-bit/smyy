@@ -27,6 +27,7 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 | `prepare_input.py` | 把平台上传的平铺文件整理成「题目目录 + `附件/`」结构（只复制归类，不改内容） | 否 |
 | `probe_inputs.py` | 盘点题目与附件、算事实、渲染页码图（见 `mm-2-分析到场景映射`） | 否 |
 | `render_animation.py` | 清洗 → 结构闸门 → 注入真实数组 → 模板填充 → 写分档 HTML | 否 |
+| `scene_parts.py` | S2 分档预检、封存、回收和对账，齐备后调用原渲染入口 | 否 |
 | `modules/` | 上游模块（`deck_render` / `deck_enricher` / `data_facts` / `doc_parser`） | 否 |
 | `templates/teaching_template.html` | 分档动画模板（`__TITLE__` / `__STEPS_JSON__` 两个占位符；`scene.takeaway` 自动渲染为「赛题对应与结论小结」卡片） | — |
 
@@ -39,6 +40,22 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 - **视觉令牌**：底 `#f3fafa`、主青 `#12a594`、深青 `#0b6e68`、蓝 `#146c87`、金 `#e0a04a`、墨 `#0b2e36`、描边 `#d9e9e9`；正文 14–15px、图注 12–12.5px。`teaching_motion.css` 已按这套令牌覆盖，不要另起蓝紫配色。
 
 ## 二、渲染
+
+### S2 分档与续跑
+
+每档草稿为单独的 `{"name":"…","scenes":[…]}`。档名与正常渲染一致。分镜与分析都用实际注入的路径，`--source` 每次依次传该档的 `analysis_result.json` 和它指向的当前分析文件。即使两个输入分别水合，仍保留原分析指针，用实际分析文件名和内容对账。
+
+```text
+<RUN> scene_parts.py plan --contract "<当前契约>" --facts "<当前 facts>" --solution-map "<当前选模>" --source "<全局结果>" "<全局分析>" --source "<问题一结果>" "<问题一分析>" --parts-dir "artifacts/<case_id>/analysis/s2_parts"
+<RUN> scene_parts.py seal --contract "<当前契约>" --facts "<当前 facts>" --solution-map "<当前选模>" --source "<指定档结果>" "<指定档分析>" --plan "<派发计划>" --only q01 --draft "<自身单档草稿>" --out "artifacts/<case_id>/analysis/s2_parts/q01.json"
+<RUN> scene_parts.py merge --contract "<当前契约>" --facts "<当前 facts>" --solution-map "<当前选模>" --source "<全局结果>" "<全局分析>" --source "<问题一结果>" "<问题一分析>" --parts-dir "artifacts/<case_id>/analysis/s2_parts" --title "<赛题标题>" --scene-map "artifacts/<case_id>/analysis/scene_map.json" --problem "<题目文件或目录>" --out-dir "artifacts/<case_id>/animation"
+```
+
+- `plan` 和 `merge` 都要给全局与所有小问的 `--source`。用多个 `--accept "<已水合的检查点>"` 接收已有档；接收前核对内容摘要、输入来源和结构。缺件、损坏或输入改变时列出相应档，其余已对账档可复用。 `seal` 只传当前档的 `--source`，全局用 `--only global`。
+- 检查点绑定案例、契约、facts、分析文件哈希、分镜哈希和有效路线。全局另绑定整题路线；小问绑定本问路线。历史路线表未合入选模时，必须先由总控对账独立的选模记录与注入的分析结果。合并清单随 `scene_map.json` 登记，渲染器仍执行原有分镜与结构验收。
+- 只用总控实际注入的路径或平台水合产物。封存片段经成功交接后才算可恢复档。 `plan` 的 `pending` 与 `rejected` 用于下一轮调度，`merge` 缺任何档都会退出。完整渲染后沿用静态和独立质检。
+
+### 历史完整场景入口
 
 默认 S2 使用分析模式。沿用下方命令并加 `--analysis-only --analysis-brief "<整题 analysis_result.json>" --analysis-brief "<问题一 analysis_result.json>"`，其余问题继续传 `--analysis-brief`。全局三幕、小问两至三幕，每幕至少两块。渲染前对照题目解析智能体的分镜版本、选模、标题和来源。每问必须有能显示真实状态切换的机制舞台。附件曲线按机制需要选用。未启用分析模式的调用继续沿用旧结构阈值。
 

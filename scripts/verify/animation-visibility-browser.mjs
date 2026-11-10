@@ -27,7 +27,7 @@ try {
           const rect = m.getBoundingClientRect()
           return { text: m.textContent, foreground: getComputedStyle(m).color, background: getComputedStyle(m.closest('.formula')).backgroundColor, width: rect.width, height: rect.height }
         })
-        const visuals = [...scene.querySelectorAll('.canvasbox > svg, .canvasbox canvas, .story-board')].map(el => {
+        const visuals = [...scene.querySelectorAll('.canvasbox > svg, .canvasbox canvas, .story-board:not([hidden]), .evidence-plot > svg, [data-viz-panel]:not([hidden]) > svg')].map(el => {
           const { width, height } = el.getBoundingClientRect()
           return { width, height }
         })
@@ -77,6 +77,14 @@ try {
     assert.deepEqual(errors, [])
     report.push({ file, width, scenes, errors })
     await page.close()
+  }
+  if (process.argv.includes('--e-phase2')) {
+    const { verifyEPhase2 } = await import('./e-animation-phase2-browser.mjs')
+    await verifyEPhase2(browser, input, out)
+  }
+  if (process.argv.includes('--e-evidence')) {
+    const { verifyEEvidence } = await import('./e-evidence-browser.mjs')
+    await verifyEEvidence(browser, input, out)
   }
 } finally { await browser.close() }
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2))

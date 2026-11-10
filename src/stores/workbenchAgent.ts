@@ -499,6 +499,16 @@ export function agentDetail(id: string, detail: string): void {
   syncMonitor()
 }
 
+/** 运行中改标签（不动状态）：用户指令认出了阶段名，run 标签跟着换，
+ *  顶栏徽章的步骤名才跟得上实际推进（2026-11-10） */
+export function agentLabel(id: string, label: string): void {
+  const run = records.get(id)
+  if (!run || !label || run.label === label) return
+  run.label = label
+  run.updatedAt = now()
+  syncMonitor()
+}
+
 /** 流里来了第一个事件：连接中 → 思考中 */
 export function agentTouch(id: string, detail = '智能体已连接，正在思考…'): void {
   const run = records.get(id)

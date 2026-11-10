@@ -25,7 +25,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowDown, CircleCheck, Clock, Close, Document, Loading, Right, Warning } from '@element-plus/icons-vue'
 import {
-  agentMonitor, agentRuns, type AgentState,
+  agentMonitor, agentRuns, isActiveAgentState, type AgentState,
 } from '@/stores/workbenchAgent'
 import { currentId, currentTask, taskExecutions } from '@/stores/tasks'
 import { AGENT_ID } from '@/config'
@@ -53,7 +53,14 @@ const label = computed(() => {
   if (!mainRun.value && execution.value?.status === 'stopped') return '已停止'
   return displayState(state.value)
 })
-const subject = computed(() => currentTask()?.commandPhase || '题目分析')
+/* 步骤名：运行中跟随聚合主 run 的实时标签（动画 / 代码 / 对话 / 分析各自的通道记录，
+   指令阶段会在 RUN_STARTED 时把标签换成阶段名）；空闲才显示任务上记录的指令阶段。
+   早先一律读 commandPhase —— 它只在用户发阶段指令时写入一次，智能体自主推进后
+   徽章就停在上一个阶段不动了（2026-11-10 用户报「没有完全同步步骤」） */
+const subject = computed(() => {
+  if (mainRun.value && isActiveAgentState(agentMonitor.state)) return mainRun.value.label || currentTask()?.commandPhase || '题目分析'
+  return currentTask()?.commandPhase || '题目分析'
+})
 const elapsed = ref<number | null>(null)
 /* 本地滴答：运行中秒级推进显示，不必为了刷新秒数反复打后端 */
 const clockNow = ref(Date.now())

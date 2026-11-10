@@ -79,17 +79,20 @@ def brief_errors(parts, records):
         return errors
     for index, part in enumerate(parts):
         question = "global" if index == 0 else f"q{index:02d}"
-        scenes = part["scenes"]
-        brief_scenes = storyboards[question]["scenes"]
-        if len(brief_scenes) != len(scenes):
-            errors.append(f"{question}：渲染幕数与分镜不一致")
-            continue
-        for index, (scene, brief) in enumerate(zip(scenes, brief_scenes), 1):
-            label = f"{question} 第 {index} 幕"
-            if scene["h1"] != brief["claim"].strip() or not all(
-                anchor in scene.get("source_anchor", "") for anchor in brief["source_anchors"]
-            ):
-                errors.append(f"{label}：画面标题或来源与分镜不一致")
+        errors.extend(scene_brief_errors(question, part, storyboards[question]))
+    return errors
+
+
+def scene_brief_errors(question, part, storyboard):
+    scenes, brief_scenes = part["scenes"], storyboard["scenes"]
+    if len(brief_scenes) != len(scenes):
+        return [f"{question}：渲染幕数与分镜不一致"]
+    errors = []
+    for index, (scene, brief) in enumerate(zip(scenes, brief_scenes), 1):
+        if scene["h1"] != brief["claim"].strip() or not all(
+            anchor in scene.get("source_anchor", "") for anchor in brief["source_anchors"]
+        ):
+            errors.append(f"{question} 第 {index} 幕：画面标题或来源与分镜不一致")
     return errors
 
 
@@ -109,6 +112,15 @@ def _states(story):
     lanes = story.get("lanes")
     if lanes is not None and (not isinstance(lanes, list) or not 2 <= len(lanes) <= 4 or not all(_text(lane) for lane in lanes)):
         raise ValueError("舞台分区需要 2–4 个文字标签")
+    comparison = story.get("comparison")
+    if comparison is not None and (
+        not isinstance(comparison, dict)
+        or not all(_text(comparison.get(key)) for key in ("amount_label", "limit_label", "unit"))
+        or not _number(comparison.get("scale_max"), 0.000001, 1e12)
+    ):
+        raise ValueError("对比量需要金额标签、上限标签、单位与正数标尺")
+    if comparison is not None and "threshold" in comparison and not _number(comparison["threshold"], 0, 100):
+        raise ValueError("整组门槛须为 0–100 的百分比")
 
     for index, beat in enumerate(beats, 1):
         if not isinstance(beat, dict) or not all(_text(beat.get(key)) for key in ("title", "caption")):
@@ -128,8 +140,16 @@ def _states(story):
         if not isinstance(edges, list) or any(not isinstance(edge, list) or len(edge) != 2
                 or any(not isinstance(k, str) or k not in positions for k in edge) for edge in edges):
             raise ValueError(f"第 {index} 拍连线必须引用可见对象")
+        values = None
+        if comparison is not None:
+            values = beat.get("values")
+            if not isinstance(values, dict) or not all(
+                _number(values.get(key), 0, comparison["scale_max"]) for key in ("amount", "limit")
+            ):
+                raise ValueError(f"第 {index} 拍的投入和上限必须在共用标尺内")
+            values = (values["amount"], values["limit"])
         yield ({key: (*point, scales.get(key, 1)) for key, point in positions.items()},
-               {tuple(edge) for edge in edges}, beat["caption"].strip())
+               {tuple(edge) for edge in edges}, beat["caption"].strip(), values)
 
 
 def mechanism_errors(part, *, required=True):
@@ -139,6 +159,8 @@ def mechanism_errors(part, *, required=True):
     for index, scene in enumerate(part.get("scenes") or [], 1):
         markup = StoryMarkup()
         for block in scene.get("blocks") or []:
+            if block.get("evidence_chart") and 'data-viz-filter=' in block.get("html", ""):
+                has_mechanism = True
             if block.get("type") == "html":
                 markup.feed(block.get("html") or "")
         markup.close()
@@ -148,9 +170,10 @@ def mechanism_errors(part, *, required=True):
             except ValueError as exc:
                 errors.append(f"第 {index} 幕：{exc}")
                 continue
-            for (before, links, caption), (after, next_links, next_caption) in zip(states, states[1:]):
-                if before.keys() & after.keys() and (before != after or links != next_links) and caption != next_caption:
+            for (before, links, caption, values), (after, next_links, next_caption, next_values) in zip(states, states[1:]):
+                changed = before != after or links != next_links or values != next_values
+                if before.keys() & after.keys() and changed and caption != next_caption:
                     has_mechanism = True
     if required and not has_mechanism:
-        errors.append("缺少有实际变化的机制舞台。保留同一对象，改变位置、缩放、可见对象或连接，并同步说明观察到的变化")
+        errors.append("缺少有实际变化的机制舞台或数据对照图。交互须改变对象、连接或对比量，并同步说明变化")
     return errors

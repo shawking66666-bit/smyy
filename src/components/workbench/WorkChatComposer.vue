@@ -27,7 +27,7 @@
             <button type="button" :aria-label="`移除 ${file.name}`" @click="files.splice(index, 1)"><Close /></button>
           </span>
         </TransitionGroup>
-        <textarea id="work-input" ref="input" rows="2" placeholder="说说你的想法 也可以拖入文件或粘贴图片" aria-label="对话消息" @keydown="onKeydown" @paste="onPaste" />
+        <textarea id="work-input" ref="input" rows="1" placeholder="说说你的想法 也可以拖入文件或粘贴图片" aria-label="对话消息" @keydown="onKeydown" @paste="onPaste" />
         <div class="cbar">
           <input ref="picker" class="file-picker" type="file" multiple :accept="accept" @change="onPick" />
           <button class="btn-ghost" type="button" aria-label="添加文件" @click="picker?.click()"><Paperclip /><span class="file-label">添加文件</span></button>
@@ -38,7 +38,8 @@
           <button class="btn-send" type="button" :disabled="outbox.state.stopping" @click="submit(false)">发送<Position /></button>
         </div>
       </div>
-      <div class="composer-caption"><span>运行中发送的消息会排队 切换任务或离开页面会清空待发送内容</span><button v-if="outbox.state.paused" type="button" @click="outbox.resume()">继续发送队列</button></div>
+      <!-- 2026-11-10：常驻小字提示已删（用户定版）；这行只在队列暂停、可点「继续发送队列」时出现 -->
+      <div v-if="outbox.state.paused" class="composer-caption"><button type="button" @click="outbox.resume()">继续发送队列</button></div>
     </div>
   </div>
   </Transition>
@@ -151,7 +152,8 @@ onBeforeUnmount(() => {
 .work-chat-composer button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 .work-chat-composer button:disabled { opacity: .45; cursor: wait; }
 .work-chat-composer .composer { transition: border-color .2s, box-shadow .2s; }
-.work-chat-composer .composer:focus-within, .work-chat-composer .composer.dragging { border-color: #3b82f6; box-shadow: 0 0 0 3px #2563eb12; }
+/* 聚焦只补一圈青绿描边，大阴影交给原型那条「云」规则，别叠成两层 */
+.work-chat-composer .composer:focus-within, .work-chat-composer .composer.dragging { border-color: #12a594; box-shadow: 0 0 0 3px #12a5941f; }
 .file-picker { display: none; }
 .outbox-list { max-height: 230px; overflow: auto; display: grid; gap: 8px; margin-bottom: 8px; }
 .outbox-list:empty { display: none; }

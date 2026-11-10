@@ -47,6 +47,7 @@ import {
   agentDetail,
   agentDone,
   agentFailed,
+  agentLabel,
   agentRecover,
   agentRecoverMiss,
   agentResumed,
@@ -74,7 +75,7 @@ import {
 import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
 import { commandedPhase } from '@/utils/analysis/taskPhase'
-import { patchTask } from '@/stores/tasks'
+import { getTask, patchTask } from '@/stores/tasks'
 import { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening'
 import { problemFileTitle } from '@/utils/problemFileTitle'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
@@ -1790,6 +1791,12 @@ async function followAdopted(
      守望层让路判据里的「这段不算忙」（见 `rebuildGateFor`），也让进度文案说得准。 */
   target.harvesting = true
   agentBackground('analysis', '确认已提交，正在跟随后台推进')
+  /* 2026-11-10：续跑 run 的标签跟上任务当前的指令阶段 —— 顶栏徽章运行中显示的是
+     run 标签，不同步的话闸门确认后它会从「论文初稿」倒退回默认的「题目分析」 */
+  {
+    const t = state.taskId ? getTask(state.taskId) : null
+    if (t?.commandPhase) agentLabel('analysis', t.commandPhase)
+  }
   try {
     const follow = await followSession({
       caseId: a.caseId,
@@ -1994,7 +2001,15 @@ function stepFromLedger(): number | null {
 /** 只前进：倒退会让用户以为前面干的活白干了（与设计口径一致） */
 function raiseStep(n: number): void {
   const want = Math.max(0, Math.min(LAST_STEP, Math.round(n) || 0))
-  if (want > state.step) state.step = want
+  if (want > state.step) {
+    state.step = want
+    /* 2026-11-10：步骤走到论文就把任务的指令阶段带上 —— 顶栏徽章空闲时显示
+       commandPhase，不同步的话动画跑完它还停在「动画生成」（用户报的不同步） */
+    if (want >= LAST_STEP && state.taskId) {
+      const t = getTask(state.taskId)
+      if (t && t.commandPhase !== '论文初稿') patchTask(state.taskId, { commandPhase: '论文初稿' })
+    }
+  }
 }
 
 /** 产物清单变了就抬一次签名 —— 对话区据此重拉产物卡 */
@@ -2447,6 +2462,9 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     if (ev.type === 'RUN_STARTED') {
       const phase = commandedPhase(question)
       if (phase && taskHandle) patchTask(taskHandle.taskId, { commandPhase: phase })
+      /* 2026-11-10：识别出指令阶段就把这条 run 的标签也换上 —— 顶栏徽章运行中跟的是
+         run 标签，不改的话指令「写论文初稿」徽章反而显示「对话追问」，倒退 */
+      if (phase) agentLabel('chat', phase)
       options.onAccepted?.()
     }
     askWaitNote = ev.type === 'RUN_STARTED' ? '请求已受理，正在等待智能体输出' : ''
