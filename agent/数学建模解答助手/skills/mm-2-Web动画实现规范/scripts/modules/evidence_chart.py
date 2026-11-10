@@ -96,6 +96,47 @@ def scatter(data):
     return svg, options
 
 
+def intervals(data):
+    layers = rows(data.get("layers"), 4)
+    names = [text(layer.get("label")) for layer in layers]
+    colors = (COLORS[0], COLORS[1], COLORS[3], COLORS[2])
+    prepared = []
+    for group in rows(data.get("groups"), 8):
+        rectangles = []
+        for row in rows(group.get("rows"), 40):
+            x0, x1, y0, y1 = (number(row.get(key)) for key in ("x0", "x1", "y0", "y1"))
+            layer = row.get("layer")
+            if x0 >= x1 or y0 >= y1 or type(layer) is not int or not 0 <= layer < len(names):
+                raise ValueError("区间图须有非空区间与有效图层")
+            rectangles.append((x0, x1, y0, y1, layer, text(row.get("detail"))))
+        prepared.append((text(group.get("label")), text(group.get("summary")), rectangles))
+    all_rectangles = [rect for _, _, rectangles in prepared for rect in rectangles]
+    if len({frozenset(rect[:4] for rect in rectangles) for _, _, rectangles in prepared}) < 2:
+        raise ValueError("区间图至少需要两组实际改变占用范围的状态")
+    x_min, x_max = min(r[0] for r in all_rectangles), max(r[1] for r in all_rectangles)
+    y_min, y_max = min(r[2] for r in all_rectangles), max(r[3] for r in all_rectangles)
+    x = lambda v: 64 + 505 * (v - x_min) / (x_max - x_min)
+    y = lambda v: 238 - 199 * (v - y_min) / (y_max - y_min)
+    panels = []
+    for index, (_, _, rectangles) in enumerate(prepared):
+        marks = "".join(
+            f'<rect x="{x(a):.2f}" y="{y(d):.2f}" width="{x(b)-x(a):.2f}" height="{y(c)-y(d):.2f}" '
+            f'fill="{colors[layer]}" fill-opacity=".53" stroke="{colors[layer]}" data-viz-detail="{detail}">'
+            f'<title>{detail}</title></rect>' for a, b, c, d, layer, detail in rectangles
+        )
+        legend = "".join(f'<tspan fill="{colors[i]}">{name}　</tspan>' for i, name in enumerate(names))
+        panels.append(f'<div data-viz-panel="{index}"{" hidden" if index else ""}>'
+                      '<svg viewBox="0 0 605 292" role="img" aria-label="二维区间占用对照">'
+                      f'<g font-size="14" fill="#344b70"><text x="64" y="16">{text(data.get("y_label"))}</text>'
+                      f'<path d="M64 39 V238 H569" stroke="#8195b3" fill="none"/>{marks}'
+                      f'<text x="56" y="44" text-anchor="end">{reading(y_max)}</text>'
+                      f'<text x="56" y="239" text-anchor="end">{reading(y_min)}</text>'
+                      f'<text x="64" y="256">{reading(x_min)}</text><text x="569" y="256" text-anchor="end">{reading(x_max)}</text>'
+                      f'<text x="569" y="281" text-anchor="end">{text(data.get("x_label"))}</text>'
+                      f'<text x="64" y="281">{legend}</text></g></svg></div>')
+    return "".join(panels), [(str(i), label, summary) for i, (label, summary, _) in enumerate(prepared)]
+
+
 def resolve_evidence_chart(block, facts):
     ref = block.get("dataset")
     if not isinstance(ref, str) or not isinstance(facts.get("_evidence", {}).get(ref), dict):
@@ -106,8 +147,10 @@ def resolve_evidence_chart(block, facts):
         visual, options = bars(data)
     elif kind == "scatter":
         visual, options = scatter(data)
+    elif kind == "intervals":
+        visual, options = intervals(data)
     else:
-        raise ValueError("证据图类型须为 bars 或 scatter")
+        raise ValueError("证据图类型须为 bars、scatter 或 intervals")
     notes = "".join(f'<h3>{text(note.get("heading"))}</h3><p>{text(note.get("text"))}</p>'
                     for note in rows(block.get("notes"), 5))
     controls = "".join(f'<button type="button" data-viz-filter="{key}" data-viz-summary="{summary}" '

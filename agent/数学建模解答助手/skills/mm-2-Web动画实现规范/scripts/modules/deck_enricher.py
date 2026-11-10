@@ -1319,6 +1319,7 @@ def _formula_warnings(part_name: str, part: dict) -> List[str]:
 def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     facts = facts or {}
     parts = deck.get("parts") or []
+    analysis_only = deck.get("analysis_only")
     type_counts: Dict[str, int] = {}
     scenes = 0
     blocks = 0
@@ -1383,7 +1384,11 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
             if card_blocks >= 4 and not dynamic_visual:
                 card_heavy_scenes.append(f"{part_name} · {scene.get('title') or scene.get('h1') or '一幕'}（{card_blocks} 张卡片）")
             text = _scene_text(scene)
-            if len(str(scene.get("lead") or "")) > 420 or len(text) > 1800:
+            prose = text
+            if analysis_only:
+                prose = re.sub(r"<svg\b[^>]*>.*?</svg\s*>", " ", prose, flags=re.S | re.I)
+                prose = re.sub(r"<[^>]+>", "", prose)
+            if len(str(scene.get("lead") or "")) > 420 or len(prose) > 1800:
                 text_heavy.append(f"{part_name} · {scene.get('title') or scene.get('h1') or '一幕'}")
             hits = sorted({m.group(0) for m in _STRONG_CLAIM_RE.finditer(text)})
             if hits and not _HEDGE_RE.search(text):
@@ -1457,9 +1462,9 @@ def deck_quality_report(deck: Dict[str, Any], facts: Optional[Dict[str, Any]] = 
         add_warning("以下问题档的图表全部使用平均序列，缺少具体日期/时段：" + "、".join(average_only))
     if repeated and not deck.get("analysis_only"):
         add_warning("以下问题档首幕布局完全重复，需换主视觉或改变讲述结构：" + "；".join(repeated))
-    if missing_process:
+    if missing_process and not analysis_only:
         add_warning("以下问题档缺少连续过程演示（flow 或 explain-story）：" + "、".join(missing_process))
-    if len(layout_signatures) and story_parts == 0:
+    if len(layout_signatures) and story_parts == 0 and not analysis_only:
         add_warning("整份动画没有 explain-story 连续形变演示；至少选一个机制较复杂的问题做逐拍演示")
     if missing_result:
         add_warning("以下问题档没有结果/交付可视化（图表、矩阵或结果表）：" + "、".join(missing_result))

@@ -21,11 +21,17 @@
           <aside class="project-panel">
             <div class="panel-heading"><el-icon><Document /></el-icon><strong>问题代码</strong><span class="count" title="代码文件数">{{ solutionFiles.length }}</span></div>
             <p v-if="hasDraft" class="solution-caption">交接代码 · 本页草稿</p>
-            <p v-else class="solution-caption">
-              选中对应问题的「运行入口」，点击右上角「运行文件」。沙箱执行当前脚本，由脚本调用所需模块。<br>
-              看算法时打开「核心求解」，查导出格式时看「结果写出」，排查数据读取、参数或校验时看「辅助模块」。<br>
-              日志和报错在「运行输出」。如果生成了文件，可在「本次生成」下载。缺数据或依赖时，按该题的运行说明检查。
-            </p>
+            <div v-else class="solution-hint" :class="{ 'is-open': hintOpen }">
+              <p ref="hintEl" class="solution-caption">
+                选中对应问题的「运行入口」，点击右上角「运行文件」。沙箱执行当前脚本，由脚本调用所需模块。<br>
+                看算法时打开「核心求解」，查导出格式时看「结果写出」，排查数据读取、参数或校验时看「辅助模块」。<br>
+                日志和报错在「运行输出」。如果生成了文件，可在「本次生成」下载。缺数据或依赖时，按该题的运行说明检查。
+              </p>
+              <button v-if="hintClipped" class="hint-toggle" :aria-expanded="hintOpen" @click="toggleHint">
+                <span>{{ hintOpen ? '收起' : '展开说明' }}</span>
+                <el-icon><ArrowDown /></el-icon>
+              </button>
+            </div>
             <div v-if="sandbox.treeError && !solutionFiles.length" class="panel-empty error" role="alert">{{ sandbox.treeError }}<button class="tool-button" @click="sandbox.refreshTree()">重试</button></div>
             <div v-else-if="!solutionFiles.length" class="panel-empty">{{ sandbox.treeLoading ? '正在同步代码' : '等待生成解题代码' }}<small>智能体生成的 Python 代码会显示在这里</small></div>
             <div v-else class="solution-list" aria-label="问题解题代码">
@@ -95,7 +101,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElIcon } from 'element-plus'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { Connection, Cpu, Delete, Document, DocumentChecked, Download, FolderOpened, Monitor, Refresh, Right, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { ArrowDown, Connection, Cpu, Delete, Document, DocumentChecked, Download, FolderOpened, Monitor, Refresh, Right, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import CaseDataBar from '@/components/sandbox/CaseDataBar.vue'
 import CodeEditor from '@/components/sandbox/CodeEditor.vue'
 import IdeSplit from '@/components/sandbox/IdeSplit.vue'
@@ -144,6 +150,34 @@ type OutputLine = { stream: 'stdout' | 'stderr' | 'system'; text: string }
 const output = ref<OutputLine[]>([])
 const consoleOutput = ref<OutputLine[]>([])
 const generated = ref<Array<{ path: string; url: string }>>([])
+/**
+ * 左侧说明默认只露两行，点了才展开。
+ *
+ * 只在折叠态量高度：展开后 scrollHeight 等于 clientHeight，量了会把展开按钮弄没。
+ * 面板可拖宽，所以用 ResizeObserver 跟着宽度重算，宽到不折行时按钮自己消失。
+ */
+const hintEl = ref<HTMLElement>()
+const hintOpen = ref(false)
+const hintClipped = ref(false)
+let hintObserver: ResizeObserver | null = null
+function measureHint() {
+  const el = hintEl.value
+  if (!el || hintOpen.value) return
+  const clipped = el.scrollHeight - el.clientHeight > 4
+  if (clipped !== hintClipped.value) hintClipped.value = clipped
+}
+function toggleHint() {
+  hintOpen.value = !hintOpen.value
+  if (!hintOpen.value) void nextTick(measureHint)
+}
+watch(hintEl, el => {
+  hintObserver?.disconnect()
+  hintObserver = null
+  if (!el) return
+  hintObserver = new ResizeObserver(measureHint)
+  hintObserver.observe(el)
+  void nextTick(measureHint)
+}, { flush: 'post' })
 const handoff = computed(() => requestFor(props.problemId))
 
 /**
@@ -599,7 +633,7 @@ function beforeUnload(event: BeforeUnloadEvent) { if (sandbox.dirty || sandbox.s
 window.addEventListener('beforeunload', beforeUnload)
 watch(() => props.problemId, () => void bind(), { immediate: true })
 watch(() => solutionFiles.value.map(file => file.path).join('\n'), () => void autoOpen())
-onBeforeUnmount(() => { lifecycle++; stopRun(); clearGenerated(); window.removeEventListener('beforeunload', beforeUnload); sandbox.detach() })
+onBeforeUnmount(() => { lifecycle++; stopRun(); clearGenerated(); hintObserver?.disconnect(); window.removeEventListener('beforeunload', beforeUnload); sandbox.detach() })
 </script>
 
 <style scoped lang="scss">
@@ -626,7 +660,12 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .project-panel, .editor-panel, .terminal-panel { height: 100%; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .project-panel { background: var(--c-bg); }
 .panel-heading { min-height: 42px; padding: 0 14px; border-bottom: 1px solid var(--c-line); .count { margin-left: auto; } }
-.solution-caption { margin: 0; padding: 16px 16px 10px; color: var(--c-muted); font-size: 11px; }
+.solution-hint { padding-bottom: 6px; }
+/* 两行 = 2×行高 1.75em + 上内边距。不用 line-clamp：它遇到 <br> 会算错高度，第三行残影会漏出来 */
+.solution-caption { margin: 0; padding: 16px 16px 6px; color: var(--c-muted); font-size: 11px; line-height: 1.75; overflow: hidden; max-height: calc(3.5em + 16px); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 4px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 4px), transparent); transition: max-height .34s cubic-bezier(.32,.72,.28,1); }
+.solution-hint.is-open .solution-caption { max-height: 40em; -webkit-mask-image: none; mask-image: none; }
+.hint-toggle { display: flex; align-items: center; gap: 3px; margin: 0 14px 0 auto; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--c-muted); font-family: inherit; font-size: 11px; cursor: pointer; transition: color .18s, background .18s; &:hover { color: var(--c-primary-ink); background: var(--c-primary-soft); } .el-icon { font-size: 11px; transition: transform .28s cubic-bezier(.32,.72,.28,1); } }
+.solution-hint.is-open .hint-toggle .el-icon { transform: rotate(180deg); }
 .solution-list { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 16px; }
 .question-group { margin-top: 12px; }
 .question-label { display: flex; align-items: center; gap: 8px; padding: 0 6px 8px; color: var(--c-ink-2); font-size: 12px; font-weight: 600; }

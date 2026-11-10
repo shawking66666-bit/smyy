@@ -11,8 +11,9 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "agent/数学建模解答助手/
 sys.path.insert(0, str(SCRIPTS))
 from render_animation import _normalize_parts, _render_htmls
 from analysis_motion import brief_errors
-from deck_enricher import enrich_parts, normalize_chart_specs
+from deck_enricher import deck_quality_report, enrich_parts, normalize_chart_specs
 from deck_render import TutorialGenerationError, _validate_reference_structure
+from modules.evidence_chart import resolve_evidence_chart
 sys.path.insert(0, str(SCRIPTS.parents[1] / "mm-2-动画一致性与可用性验收/scripts"))
 from check_animation import check
 
@@ -124,6 +125,40 @@ def authored_parts():
 
 
 class AnimationRenderingTest(unittest.TestCase):
+    def test_interval_evidence_requires_distinct_nonempty_geometry(self):
+        first = {"x0": 1, "x1": 2, "y0": 3, "y1": 4, "layer": 0, "detail": "设备一"}
+        second = {**first, "x0": 3, "x1": 4, "detail": "设备二"}
+        data = {
+            "kind": "intervals", "x_label": "时间", "y_label": "频段", "source": "附件",
+            "layers": [{"label": "当前"}],
+            "groups": [
+                {"label": "原始", "summary": "原始占用", "rows": [first, second]},
+                {"label": "对照", "summary": "调整后占用", "rows": [second, first]},
+            ],
+        }
+        block = {"dataset": "regions", "title": "时频占用", "notes": [{"heading": "读图", "text": "对照同一尺度"}]}
+        facts = {"_evidence": {"regions": data}}
+        with self.assertRaisesRegex(ValueError, "实际改变占用范围"):
+            resolve_evidence_chart(block, facts)
+        data["groups"][1]["rows"] = [second, {**first, "x1": 1}]
+        with self.assertRaisesRegex(ValueError, "非空区间"):
+            resolve_evidence_chart(block, facts)
+        data["groups"][1]["rows"] = [second, {**first, "x1": 3}]
+        self.assertIn('data-viz-panel="1"', resolve_evidence_chart(block, facts)["html"])
+
+    def test_analysis_report_distinguishes_plot_marks_from_prose(self):
+        chart = {"dataset": "counts", "title": "轮次对照", "notes": [{"heading": "读数", "text": "先看首轮"}]}
+        data = {"kind": "bars", "source": "附件", "unit": "个", "groups": [
+            {"label": name, "summary": name, "rows": [{"label": str(i), "value": i + offset} for i in range(12)]}
+            for offset, name in enumerate(("首轮", "全部"))
+        ]}
+        block = resolve_evidence_chart(chart, {"_evidence": {"counts": data}})
+        question = {"title": "范围对照", "source_anchor": "附件", "blocks": [block]}
+        deck = {"analysis_only": True, "parts": [{"name": "全局"}, {"name": "问题一", "scenes": [question]}]}
+        self.assertFalse(deck_quality_report(deck)["warnings"])
+        question["blocks"].append({"type": "html", "html": "<p>" + "解" * 1801 + "</p>"})
+        self.assertTrue(any("文字偏多" in warning for warning in deck_quality_report(deck)["warnings"]))
+
     def test_analysis_mode_requires_real_mechanism_and_checks_output(self):
         parts, _ = authored_parts()
         for part in parts:

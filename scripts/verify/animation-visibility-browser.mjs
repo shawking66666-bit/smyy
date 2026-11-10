@@ -86,6 +86,10 @@ try {
     const { verifyEEvidence } = await import('./e-evidence-browser.mjs')
     await verifyEEvidence(browser, input, out)
   }
+  if (process.argv.includes('--d-transfer')) {
+    const { verifyDTransfer } = await import('./d-transfer-browser.mjs')
+    await verifyDTransfer(browser, input, out)
+  }
 } finally { await browser.close() }
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2))
 console.log(JSON.stringify({ pages: report.length, scenes: report.reduce((n, p) => n + p.scenes.length, 0), formulaChecks: report.reduce((n, p) => n + p.scenes.reduce((sum, s) => sum + s.formulae.length, 0), 0), passed: true }))
