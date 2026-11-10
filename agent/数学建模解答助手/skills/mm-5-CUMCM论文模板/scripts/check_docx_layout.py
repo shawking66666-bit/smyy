@@ -137,7 +137,8 @@ def convert_to_pdf(docx: Path, tmpdir: Path) -> Tuple[Optional[Path], str]:
     return None, ""
 
 
-def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path], toc: bool = False) -> dict:
+def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path], toc: bool = False,
+          final: bool = False) -> dict:
     checks: List[dict] = []
     tmpdir_obj = None
     converter = "provided-pdf" if pdf is not None else ""
@@ -174,11 +175,15 @@ def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path], toc: bool =
             "pdf": str(pdf),
         }
 
+    page_count = len(pages)
+    if final:
+        front = [_norm(page) for page in pages[:2]]
+        cover_ok = len(front) == 2 and "承诺书" in front[0] and "赛区评阅编号" in front[1]
+        checks.append(_item("L8-前置页", "PASS" if cover_ok else "FAIL", "第 1 页承诺书，第 2 页编号专用页"))
+        pages = pages[2:]
     checks.append(_item("L1-页数", "PASS" if len(pages) >= (3 if toc else 2) else "FAIL",
-                        f"{len(pages)} 页"))
-    p1 = _norm(pages[0]) if pages else ""
-    p2 = _norm(pages[1]) if len(pages) > 1 else ""
-    p3 = _norm(pages[2]) if len(pages) > 2 else ""
+                        f"{page_count} 页"))
+    p1, p2, p3 = ([_norm(page) for page in pages[:3]] + ["", "", ""])[:3]
     p1_abstract = "摘要" in p1
     p1_keywords = "关键词" in p1
     p1_restate = "一、问题重述" in p1
@@ -203,11 +208,18 @@ def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path], toc: bool =
                             "第 2 页以“一、问题重述”开头" if p2_restate else f"第 2 页开头不是问题重述：{p2[:40]}"))
     checks.append(_item("L7-关键词不跨页", "PASS" if not p2_keywords else "FAIL",
                         "关键词未出现在第 2 页" if not p2_keywords else "关键词出现在第 2 页，摘要未压到一页"))
+    if final:
+        appendix_page = any(re.match(r"^\d*附录附录A", _norm(page)) for page in pages[2:])
+        checks.append(_item("L9-附录分页", "PASS" if appendix_page else "FAIL", "附录须另起一页"))
+        for item in checks[2:]:
+            item["detail"] = item["detail"].replace("第 2 页", "第 4 页").replace("第 1 页", "第 3 页")
 
     failed = [c for c in checks if c["status"] == "FAIL"]
     status = "FAIL" if failed else "PASS"
     if failed:
         detail = "；".join(c["detail"] for c in failed)
+    elif final:
+        detail = "承诺书与编号专用页在前，第 3 页为摘要，第 4 页从问题重述开始，附录另起一页"
     elif toc:
         detail = "摘要与关键词位于第 1 页，第 2 页为目录，第 3 页从问题重述开始"
     else:
@@ -217,7 +229,8 @@ def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path], toc: bool =
         "status": status,
         "detail": detail,
         "checks": checks,
-        "pages": len(pages),
+        "pages": page_count,
+        "front_pages": 2 if final else 0,
         "page1_has_abstract": p1_abstract,
         "page1_has_keywords": p1_keywords,
         "page1_has_problem_restatement": p1_restate,
@@ -238,6 +251,7 @@ def main() -> int:
     parser.add_argument("--out", default=None)
     parser.add_argument("--keep-pdf", default=None, help="copy generated PDF here")
     parser.add_argument("--toc", action="store_true", help="expect a TOC page between abstract and body")
+    parser.add_argument("--final", action="store_true", help="检查固定国赛模板的承诺书、编号页和附录分页")
     args = parser.parse_args()
 
     docx = Path(args.docx)
@@ -246,7 +260,7 @@ def main() -> int:
     pdf = Path(args.pdf) if args.pdf else None
     if pdf is not None and not pdf.is_file():
         raise SystemExit(f"PDF 不存在：{pdf}")
-    result = check(docx, pdf, Path(args.keep_pdf) if args.keep_pdf else None, toc=args.toc)
+    result = check(docx, pdf, Path(args.keep_pdf) if args.keep_pdf else None, toc=args.toc, final=args.final)
     result.update({
         "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "docx": str(docx),

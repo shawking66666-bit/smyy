@@ -101,14 +101,46 @@ def _headings(lines: List[str]) -> List[Dict[str, Any]]:
 
 def check(markdown: Path, base_dir: Path, docx: Optional[Path],
           supporting: Optional[Path] = None, layout: Optional[Path] = None,
-          spec: Optional[Path] = None) -> List[Dict[str, str]]:
+          spec: Optional[Path] = None, final: bool = False) -> List[Dict[str, str]]:
     text = markdown.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
+    source_lines = lines
+    if final:
+        # Appendix source comments and literals are not paper headings or prose.
+        in_code = False
+        lines = []
+        for line in source_lines:
+            if line.lstrip().startswith("```"):
+                in_code = not in_code
+                lines.append("")
+            else:
+                lines.append("" if in_code else line)
+        text = "\n".join(lines)
     results: List[Dict[str, str]] = []
     heads = _headings(lines)
     title_line = next((h["line"] for h in heads if h["level"] == 1), None)
     chapters = [h for h in heads if h["level"] == 1 and h["line"] != title_line]
     chapter_texts = [h["text"] for h in chapters]
+    if final:
+        tail_issues = []
+        appendix = [h for h in chapters if h["text"] == "附录"]
+        if not appendix or chapter_texts[-1] != "附录":
+            tail_issues.append("文末须在参考文献后另设一级标题「附录」")
+        else:
+            appendix_sections = [h for h in heads if h["line"] > appendix[0]["line"] and h["level"] == 2]
+            for index, label in enumerate(("附录 A", "附录 B")):
+                if index >= len(appendix_sections) or not appendix_sections[index]["text"].startswith(label):
+                    tail_issues.append(f"附录缺少「{label}」")
+                    continue
+                start = appendix_sections[index]["line"] + 1
+                end = appendix_sections[index + 1]["line"] if index + 1 < len(appendix_sections) else len(lines)
+                content = [line.strip() for line in source_lines[start:end] if line.strip()]
+                if not any(not line.startswith("```") for line in content):
+                    tail_issues.append(f"「{label}」缺少内容")
+        if any(re.match(r"^承\s*诺\s*书$|^编号专用页$", h["text"]) for h in heads):
+            tail_issues.append("承诺书和编号页由 Word 模板提供，Markdown 不重复写入")
+        results.append(_item("C19-正式论文组成", "FAIL" if tail_issues else "PASS",
+                             "；".join(tail_issues) or "附录 A/B 齐全，前置页由模板提供"))
     problem_ch = [h for h in chapters if re.fullmatch(
         r"[一二三四五六七八九十百]+、\s*问题\s*[一二三四五六七八九十0-9]+", h["text"])]
 
@@ -300,7 +332,9 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     # empty chapters
     empty = []
     for ci, h in enumerate(chapters):
-        if h["text"].strip() == "摘要":
+        if h["text"].strip() == "摘要" or (
+            final and re.search(r"参考文献$|^附录$", h["text"])
+        ):
             continue
         start = h["line"] + 1
         end = chapters[ci + 1]["line"] if ci + 1 < len(chapters) else len(lines)
@@ -610,6 +644,7 @@ def main() -> int:
     parser.add_argument("--layout", default=None, help="check_docx_layout.py 输出 JSON")
     parser.add_argument("--spec", default=None, help="S5a draft_spec.json（核对结构变体与计划小节）")
     parser.add_argument("--out", default=None)
+    parser.add_argument("--final", action="store_true", help="检查国赛正式论文的文末组成")
     args = parser.parse_args()
 
     markdown = Path(args.markdown)
@@ -620,7 +655,7 @@ def main() -> int:
     supporting = Path(args.supporting) if args.supporting else None
     layout = Path(args.layout) if args.layout else None
     spec = Path(args.spec) if args.spec else None
-    results = check(markdown, base_dir, docx, supporting=supporting, layout=layout, spec=spec)
+    results = check(markdown, base_dir, docx, supporting=supporting, layout=layout, spec=spec, final=args.final)
 
     failures = [r for r in results if r["status"] == "FAIL"]
     warns = [r for r in results if r["status"] == "WARN"]

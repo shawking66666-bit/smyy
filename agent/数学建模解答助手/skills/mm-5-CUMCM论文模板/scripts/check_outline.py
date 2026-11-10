@@ -56,7 +56,7 @@ def _item(cid: str, status: str, detail: str, severity: str = "P0") -> Dict[str,
     return {"id": cid, "status": status, "severity": severity, "detail": detail}
 
 
-def check(spec_path: Path, outline_path: Path) -> List[Dict[str, str]]:
+def check(spec_path: Path, outline_path: Path, draft: bool = False) -> List[Dict[str, str]]:
     results: List[Dict[str, str]] = []
     try:
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
@@ -82,6 +82,8 @@ def check(spec_path: Path, outline_path: Path) -> List[Dict[str, str]]:
         results.append(_item("O1-draft_spec", "WARN",
                              "references_mode=user_fill 但未给检索关键词", severity="P1"))
 
+    required_sections = REQUIRED[:-1] if draft else REQUIRED
+    final_section = re.compile(r"^(?:[一二三四五六七八九十百]+、\s*)?(?:承\s*诺\s*书|编号专用页|参考文献|附录)")
     sections = spec.get("sections") or []
     if not isinstance(sections, list) or not sections:
         results.append(_item("O2-sections", "FAIL", "sections 为空"))
@@ -91,10 +93,12 @@ def check(spec_path: Path, outline_path: Path) -> List[Dict[str, str]]:
             titles += [str(sub) for q in spec.get("question_map", [])
                        for sub in q.get("subsections", [])]
         missing_sec = []
-        for label, pattern in REQUIRED:
+        for label, pattern in required_sections:
             if not any(re.search(pattern, t) for t in titles):
                 missing_sec.append(label)
         issues = []
+        if draft and any(final_section.match(title.strip()) for title in titles):
+            issues.append("初稿不包含承诺书、编号专用页、参考文献或附录章节")
         for s in sections:
             if not isinstance(s, dict):
                 continue
@@ -166,11 +170,14 @@ def check(spec_path: Path, outline_path: Path) -> List[Dict[str, str]]:
         results.append(_item("O5-outline", "FAIL", f"outline 不存在：{outline_path}"))
     else:
         text = outline_path.read_text(encoding="utf-8", errors="replace")
-        hits = [label for label, pattern in REQUIRED if not re.search(pattern, text)]
+        hits = [label for label, pattern in required_sections if not re.search(pattern, text)]
+        draft_headings = re.findall(r"^\s*#{1,6}\s+(.+)$", text, re.M) if draft else []
         if len(text.strip()) < 1000:
             results.append(_item("O5-outline", "FAIL", f"outline 过短（{len(text)} 字符）"))
         elif hits:
             results.append(_item("O5-outline", "FAIL", "outline 未出现章节：" + "、".join(hits)))
+        elif any(final_section.match(title) for title in draft_headings):
+            results.append(_item("O5-outline", "FAIL", "outline 出现仅正式论文使用的章节"))
         else:
             results.append(_item("O5-outline", "PASS", f"outline {len(text)} 字符，章节齐全"))
 
@@ -394,11 +401,12 @@ def main() -> int:
     parser.add_argument("--spec", required=True)
     parser.add_argument("--outline", required=True)
     parser.add_argument("--out", default=None)
+    parser.add_argument("--draft", action="store_true", help="校验国赛论文初稿，排除正式论文专有章节")
     args = parser.parse_args()
     spec_path = Path(args.spec)
     if not spec_path.is_file():
         raise SystemExit(f"draft_spec.json 不存在：{spec_path}")
-    results = check(spec_path, Path(args.outline))
+    results = check(spec_path, Path(args.outline), draft=args.draft)
     failures = [r for r in results if r["status"] == "FAIL"]
     warns = [r for r in results if r["status"] == "WARN"]
     for r in results:

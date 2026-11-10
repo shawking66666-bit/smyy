@@ -250,6 +250,7 @@ test('子会话展示名不影响选稿，报告卡支持已有 Word 主稿，PD
   const child = { ...paper, name: paper.name + ' · abcdef01', path: 'sub-abcdef01/' + paper.path }
   assert.equal(M.pickReportSource([child, file('paper_v9.0.docx'), file('paper_v9.0.pdf')], 'paper')?.path, file('paper_v9.0.docx').path)
   assert.equal(M.pickReportSource([file('paper_v9.0.docx')], 'paper')?.path, file('paper_v9.0.docx').path)
+  assert.equal(M.pickReportSource([file('paper_v9.0.md', 'paper', 200), file('paper_v9.0.docx')], 'paper')?.path, file('paper_v9.0.docx').path)
   assert.equal(M.pickReportSource([file('paper_v9.0.pdf')], 'paper'), null)
   const childAnalysis = { ...analysis, name: analysis.name + ' · abcdef01', path: 'sub-abcdef01/' + analysis.path }
   assert.equal(M.pickReportSource([childAnalysis])?.path, childAnalysis.path)

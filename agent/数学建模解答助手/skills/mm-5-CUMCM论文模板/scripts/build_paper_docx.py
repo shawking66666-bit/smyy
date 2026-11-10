@@ -25,6 +25,7 @@ import argparse
 import os
 import re
 import sys
+from copy import deepcopy
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -45,6 +46,7 @@ except Exception:  # noqa: BLE001
 TEXT_WIDTH_CM = 21.0 - 3.175 * 2
 MAX_IMAGE_WIDTH_CM = 14.5
 MAX_IMAGE_HEIGHT_CM = 9.0
+FINAL_TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "数学建模国赛论文模板.docx"
 
 
 def _fix_stdout() -> None:
@@ -201,7 +203,7 @@ def _add_keywords(doc, line: str) -> None:
         _set_run_font(r, "宋体", 12)
 
 
-def _add_heading(doc, text: str, level: int) -> None:
+def _add_heading(doc, text: str, level: int, sample=None):
     p = doc.add_paragraph()
     if level == 0:
         _para_format(p, first_line=False, line_spacing=Pt(31.1), before=0, after=0,
@@ -237,6 +239,13 @@ def _add_heading(doc, text: str, level: int) -> None:
                      align=WD_ALIGN_PARAGRAPH.CENTER)
         r = p.add_run(text)
         _set_run_font(r, "黑体", 14)
+    if sample is not None:
+        _apply_template_paragraph(p, sample)
+        if 1 <= level <= 3:
+            _set_outline_level(p, level - 1)
+        p.paragraph_format.keep_with_next = True
+        r._r.replace(r._r.rPr, deepcopy(sample.runs[0]._r.rPr))
+    return p
 
 
 def _add_toc_styles(doc) -> None:
@@ -331,8 +340,12 @@ def _add_equation(doc, tex: str, number: str) -> None:
     tex = re.sub(r"\\tag\{[^}]*\}", "", tex).strip()
     p = doc.add_paragraph()
     _para_format(p, first_line=False, line_spacing=1.2, before=6, after=6,
-                 align=WD_ALIGN_PARAGRAPH.CENTER)
-    p.paragraph_format.tab_stops.add_tab_stop(Cm(TEXT_WIDTH_CM), WD_TAB_ALIGNMENT.RIGHT)
+                 align=WD_ALIGN_PARAGRAPH.LEFT)
+    section = doc.sections[-1]
+    width = section.page_width - section.left_margin - section.right_margin
+    p.paragraph_format.tab_stops.add_tab_stop(width // 2, WD_TAB_ALIGNMENT.CENTER)
+    p.paragraph_format.tab_stops.add_tab_stop(width, WD_TAB_ALIGNMENT.RIGHT)
+    p.add_run("\t")
     omml = None
     try:
         from latex2mathml.converter import convert
@@ -472,9 +485,38 @@ def _read_math_block(lines: List[str], start: int) -> Tuple[str, int]:
     return "\n".join(buf).strip(), i
 
 
-def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[str],
-          toc: bool = False, header: Optional[str] = None) -> dict:
-    lines = markdown.read_text(encoding="utf-8").splitlines()
+def _apply_template_paragraph(paragraph, sample):
+    paragraph._p.replace(paragraph._p.pPr, deepcopy(sample._p.pPr))
+
+
+def _load_final_template():
+    doc = Document(str(FINAL_TEMPLATE))
+    paragraphs = doc.paragraphs
+    patterns = {
+        0: r"^（论文题目",
+        1: r"^一、问题重述$",
+        2: r"^1\.1 问题背景$",
+        3: r"^5\.1\.1 模型的建立$",
+        4: r"^摘\s*要$",
+        "body": r"^本文针对",
+        "keywords": r"^关键词：",
+        "references": r"^\[1\] 作者",
+    }
+    samples = {
+        key: next(p for p in paragraphs if re.search(pattern, p.text))
+        for key, pattern in patterns.items()
+    }
+    # Keep the cover, numbering page, and their section breaks. Replace the sample paper.
+    body = doc._element.body
+    for element in list(body)[list(body).index(samples[0]._p):-1]:
+        body.remove(element)
+    for paragraph in paragraphs:
+        if paragraph.text.startswith("【写作提示】") and paragraph._p.getparent() is body:
+            body.remove(paragraph._p)
+    return doc, samples
+
+
+def _load_legacy_document(header):
     doc = Document()
     section = doc.sections[0]
     section.page_width = Cm(21.0)
@@ -498,10 +540,22 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
     normal_rfonts.set(qn("w:ascii"), "Times New Roman")
     normal_rfonts.set(qn("w:hAnsi"), "Times New Roman")
     normal.paragraph_format.line_spacing = Pt(19.5)
+    return doc
+
+
+def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[str],
+          toc: bool = False, header: Optional[str] = None, final: bool = False) -> dict:
+    lines = markdown.read_text(encoding="utf-8").splitlines()
+    if final:
+        if toc or header or any(re.fullmatch(r"\s*<!--\s*toc\s*-->\s*", line, re.I) for line in lines):
+            raise ValueError("国赛论文模板不含目录或自定义页眉")
+        doc, samples = _load_final_template()
+    else:
+        doc, samples = _load_legacy_document(header), {}
 
     stats = {"title": "", "headings": 0, "paragraphs": 0, "figures": 0,
              "tables": 0, "equations": 0, "pictures_missing": 0, "omml_fallback": 0,
-             "toc": 0, "format_profile": "microgrid-reference-20261104"}
+             "toc": 0, "format_profile": FINAL_TEMPLATE.stem if final else "microgrid-reference-20261104"}
 
     first_heading_seen = False
     first_chapter_seen = False
@@ -517,10 +571,11 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
         text = "".join(para_buf).strip()
         if text:
             if in_references:
-                _add_paragraph(doc, text, first_line=False, size=12,
-                               before=0, after=0)
+                p = _add_paragraph(doc, text, first_line=False, size=10.5 if final else 12)
             else:
-                _add_paragraph(doc, text)
+                p = _add_paragraph(doc, text)
+            if final:
+                _apply_template_paragraph(p, samples["references" if in_references else "body"])
             stats["paragraphs"] += 1
         para_buf = []
 
@@ -629,50 +684,57 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
             text = line[2:].strip()
             if not first_heading_seen:
                 stats["title"] = title_override or text
-                _add_heading(doc, stats["title"], 0)
+                _add_heading(doc, stats["title"], 0, samples.get(0))
                 first_heading_seen = True
             else:
                 if text == "摘要":
-                    _add_heading(doc, "摘要", 4)
+                    _add_heading(doc, "摘　要" if final else "摘要", 4, samples.get(4))
                 else:
+                    starts_page = not first_chapter_seen or text == "附录"
                     if toc and not toc_inserted and not first_chapter_seen:
                         doc.add_page_break()
                         insert_toc()
-                    elif (not first_chapter_seen) or re.search(r"^(?:[一二三四五六七八九十百]+、)?(?:参考文献|附录)", text):
+                    elif not final and (
+                        starts_page or re.search(r"^(?:[一二三四五六七八九十百]+、)?(?:参考文献|附录)", text)
+                    ):
                         doc.add_page_break()
                     first_chapter_seen = True
                     pending_page_break = False
                     in_references = bool(re.search(r"^(?:[一二三四五六七八九十百]+、)?参考文献", text))
-                    _add_heading(doc, text, 1)
+                    heading = _add_heading(doc, text, 1, samples.get(1))
+                    if final and starts_page:
+                        heading.paragraph_format.page_break_before = True
                 stats["headings"] += 1
             i += 1
             continue
 
         if title_override and not first_heading_seen:
             stats["title"] = title_override
-            _add_heading(doc, title_override, 0)
+            _add_heading(doc, title_override, 0, samples.get(0))
             first_heading_seen = True
 
         if line.startswith("## "):
             flush_paragraph()
             text = line[3:].strip()
             if text == "摘要":
-                _add_heading(doc, "摘要", 4)
+                _add_heading(doc, "摘　要" if final else "摘要", 4, samples.get(4))
                 stats["headings"] += 1
             else:
-                _add_heading(doc, text, 2)
+                _add_heading(doc, text, 2, samples.get(2))
                 stats["headings"] += 1
             i += 1
             continue
 
         if line.startswith("### "):
             flush_paragraph()
-            _add_heading(doc, line[4:].strip(), 3)
+            _add_heading(doc, line[4:].strip(), 3, samples.get(3))
             stats["headings"] += 1
             i += 1
             continue
 
         if _AUTHOR_RE.match(line):
+            if final:
+                raise ValueError("国赛论文模板的作者信息仅在承诺书中填写")
             flush_paragraph()
             _add_front_matter(doc, line, "author")
             stats["paragraphs"] += 1
@@ -680,6 +742,8 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
             continue
 
         if _AFFILIATION_RE.match(line):
+            if final:
+                raise ValueError("国赛论文模板的单位信息仅在承诺书中填写")
             flush_paragraph()
             _add_front_matter(doc, line, "affiliation")
             stats["paragraphs"] += 1
@@ -689,6 +753,8 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
         if _KEYWORDS_RE.match(line):
             flush_paragraph()
             _add_keywords(doc, line)
+            if final:
+                _apply_template_paragraph(doc.paragraphs[-1], samples["keywords"])
             stats["paragraphs"] += 1
             keywords_seen = True
             pending_page_break = True
@@ -748,6 +814,8 @@ def build(markdown: Path, out: Path, base_dir: Path, title_override: Optional[st
             i += 1
             continue
 
+        if final and in_references and re.match(r"^\[\d+\]", line):
+            flush_paragraph()
         para_buf.append(line)
         i += 1
 
@@ -771,6 +839,7 @@ def main() -> int:
     parser.add_argument("--title", default=None, help="override paper title")
     parser.add_argument("--toc", action="store_true", help="insert a TOC page after the abstract (marker <!-- toc --> also works)")
     parser.add_argument("--header", default=None, help="optional header text (宋体小五，居中)")
+    parser.add_argument("--final", action="store_true", help="套用固定国赛模板并保留承诺书与编号页")
     args = parser.parse_args()
 
     markdown = Path(args.markdown)
@@ -778,7 +847,10 @@ def main() -> int:
         raise SystemExit(f"Markdown 不存在：{markdown}")
     base_dir = Path(args.base_dir) if args.base_dir else markdown.parent
     out = Path(args.out)
-    stats = build(markdown, out, base_dir, args.title, toc=args.toc, header=args.header)
+    try:
+        stats = build(markdown, out, base_dir, args.title, toc=args.toc, header=args.header, final=args.final)
+    except ValueError as exc:
+        parser.error(str(exc))
     print("DOCX 已生成")
     for key in ("title", "headings", "paragraphs", "figures", "tables", "equations",
                 "pictures_missing", "toc", "docx"):

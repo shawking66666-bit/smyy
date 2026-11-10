@@ -90,6 +90,10 @@ export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'anal
     if (d > 0) return f
     // 同分取更新的一份：重跑过的产物比旧的更可信
     if (d !== 0) return best
+    if (kind === 'paper' && f.path.replace(/\.[^.]+$/, '') === best.path.replace(/\.[^.]+$/, '')) {
+      if (/\.docx$/i.test(f.path)) return f
+      if (/\.docx$/i.test(best.path)) return best
+    }
     if (f.updatedAt !== best.updatedAt) return f.updatedAt > best.updatedAt ? f : best
     return /\.docx?$/i.test(f.path) && !/\.docx?$/i.test(best.path) ? f : best
   })

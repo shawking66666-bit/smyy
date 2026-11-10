@@ -23,6 +23,7 @@ import { saveBlob } from '@/api/exportDoc'
 
 import { ARTIFACT_CATEGORIES, ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactCategory, type WallState } from './render'
 import { resolveQuestionAnalyses } from './questionAnalysis'
+import { documentRoleOf } from './document'
 import { updateArtifactWall } from './wallDom'
 
 /** 每张卡一份状态（容器是 key，节点回收则状态跟着走） */
@@ -264,7 +265,10 @@ export async function artifactDownload(
   let url = ''
   try {
     if (/\.(md|txt|rst)$/i.test(path) && !/(?:^|\/)(input|uploads|truth|logs)\//i.test(path.replace(/\\/g, '/'))) {
-      const doc = await exportDocLocal(AGENT_ID, threadId, path)
+      const wordPath = docNameOf(path)
+      const sibling = path.slice(0, path.lastIndexOf('/') + 1) + wordPath
+      const source = v?.files.some(file => file.path === sibling && documentRoleOf(file) === 'paper') ? sibling : path
+      const doc = await exportDocLocal(AGENT_ID, threadId, source)
       saveBlob(doc.blob, docNameOf(saveAs))
       return ''
     }

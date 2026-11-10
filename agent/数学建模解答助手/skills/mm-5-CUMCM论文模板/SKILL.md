@@ -1,13 +1,13 @@
 ---
 name: mm-5-CUMCM论文模板
-description: 数学建模论文 S5 两阶段规则：S5a 只搭论文框架并给每节最低完成标准；S5b 把初稿填充为标准论文，按用户指定论文的结构与 指定 PDF 实测字体/字号/行距/图文对应要求交付。论文作者和 S5 独立质检共同加载。
+description: 数学建模论文 S5 两阶段规则：S5a 只搭论文框架并给每节最低完成标准；S5b 把初稿填充为标准论文，按固定国赛 DOCX 模板交付。论文作者和 S5 独立质检共同加载。
 ---
 
 # mm-5-CUMCM论文模板
 
-## 当前默认结构（2026-11-04 指定论文）
+## 固定国赛论文模板
 
-S5a、S5b 与独立质检必读 mm-5 的 `references/指定论文框架.md`，总控派发时一并注入。默认 `structure_variant=problem_chapters`、`structure_version=microgrid-reference-20261104`：逐问独立章、检验放问内，不因问数少自动切回 unified。字体排版按 `标准化论文格式规范.md` 的指定 PDF 实测参数，覆盖历史默认值。只参考框架和排版，本题内容仍来自实际分析、代码与 S4 用户结果。
+S5a、S5b 与独立质检使用 mm-5 的《数学建模国赛论文模板》及其可读规范。模板允许的默认正文结构为逐问独立章（`structure_variant=problem_chapters`），检验就近放在各问内。S5a 初稿只到模型评价，S5b 最终 Word 保留承诺书、编号专用页，并在正文后加入参考文献与附录。
 
 
 本技能是用户模板、近三年优秀论文与修改意见的写作摘要，不是竞赛官方规则。来源及样例局限见 [references/来源与适用边界.md](references/来源与适用边界.md)。实际题面、用户本次明确要求和已核实的当年竞赛规则优先，样例不替代本案例事实。
@@ -17,7 +17,7 @@ S5a、S5b 与独立质检必读 mm-5 的 `references/指定论文框架.md`，�
 | 阶段 | 只做什么 | 必读 | 交付 |
 |---|---|---|---|
 | **S5a 初稿框架** | 搭章节骨架、逐节写「最低完成标准」、规划图表与证据；不写完整正文 | [references/初稿框架与最低完成标准.md](references/初稿框架与最低完成标准.md) | `paper/paper_outline_v1.0.md`、`paper/draft_spec.json` |
-| **S5b 标准化论文** | 把 S5a 的框架填充/修改成标准论文；按优秀论文格式排版，做到图文相互对应 | [references/标准化论文格式规范.md](references/标准化论文格式规范.md)、[references/图文对应与图表规范.md](references/图文对应与图表规范.md)、[references/逐问写作与审核.md](references/逐问写作与审核.md) | `paper/paper_v1.0.md`、`paper/paper_v1.0.docx`、`paper/figures/*`、`paper/supporting_files.json`、`paper/layout_review.json`、`qa/qa_paper_layout.json`、`qa/qa_paper_format.json`、`qa/qa_paper_draft.json` |
+| **S5b 标准化论文** | 填充 S5a 框架，按固定国赛 DOCX 模板排版，做到图文相互对应 | [references/标准化论文格式规范.md](references/标准化论文格式规范.md)、[references/图文对应与图表规范.md](references/图文对应与图表规范.md)、[references/逐问写作与审核.md](references/逐问写作与审核.md) | `paper/paper_v1.0.md`、`paper/paper_v1.0.docx`、`paper/figures/*`、`paper/supporting_files.json`、`paper/layout_review.json`、`qa/qa_paper_layout.json`、`qa/qa_paper_format.json`、`qa/qa_paper_draft.json` |
 
 S5b 的输入必须包含 S5a 实际交付的框架与 `draft_spec.json`；没有框架时不得直接跳到标准化。S5a 未确认前，S5b 只可做结构预检，不写正式正文。
 
@@ -25,8 +25,8 @@ S5b 的输入必须包含 S5a 实际交付的框架与 `draft_spec.json`；没�
 
 ## 交付范围
 
-- 默认输出中文题目、摘要、关键词与正文；保留「参考文献」章，条目按 `references_mode` 处理（默认 `user_fill`，待用户补充）。不默认加英文标题/摘要、建议信或“复现稿”等过程标签。题面要求的信件、方案、表格仍须完成。
-- 附录 A 支撑材料文件列表、附录 B 实际使用的全部 Python 源码，本轮允许暂不生成；用户要求完整稿或题面/适用规则明确要求时才纳入。暂缓情况写交接，不在正文留空附录。
+- S5a 初稿只有正文框架，承诺书、编号专用页、参考文献和附录都留到最终论文。参考文献口径及检索关键词只写 `draft_spec`。
+- S5b 固定使用 `delivery_scope=full`。Word 前置承诺书与编号专用页，Markdown 正文后必须有参考文献和附录。附录 A 列支撑材料，附录 B 收录真实源程序及运行方式；缺必需材料记 PARTIAL。
 - AI 使用声明按适用模板/赛事要求单列，沿用模板时置于参考文献前；只据真实工具使用记录填写。缺记录列为待人工补齐，不能编造工具版本、提示过程或人工确认。
 - `paper/supporting_files.json` 是内部覆盖和证据台账，即使不生成附录也必须交付，不代表已打包全部支撑文件。
 - P1 按 [逐问审查与交付核对](references/P1逐问审查与交付核对.md) 对照 S4 证据、论文各处引用及题面要求的实际交付。S5b 和独立质检分别生成 `qa_paper_evidence.json`。
@@ -42,7 +42,7 @@ S5a 在 `draft_spec.references_mode` 与 `reference_keywords` 记录；S5b 沿�
 
 ## 章节与逐问逻辑
 
-无更具体模板要求时按 [references/指定论文框架.md](references/指定论文框架.md) 使用 `problem_chapters`：前四公共章 → 每问独立章（建立/求解/结果分析与检验）→ 模型的评价、改进与推广 → 参考文献。旧 `unified` / `per_question` 仅显式要求时使用。S5a 记录结构，S5b 严格沿用。
+无更具体模板要求时按 [references/指定论文框架.md](references/指定论文框架.md) 使用 `problem_chapters`：前四公共章 → 每问独立章（建立/求解/结果分析与检验）→ 模型的评价、改进与推广。S5b 另加参考文献、附录及 Word 前置页。旧 `unified` / `per_question` 仅显式要求时使用。S5a 记录结构，S5b 严格沿用。
 
 问题重述默认仅设“1.1 问题背景”和“1.2 问题提出/问题要求/需要解决的问题”三选一；各问要求放在问题提出中，不另设重复的“需要解决的问题”。论文不设附件盘点章/节/表，必要数据来源和限制写入相关模型的数据处理段；facts 与内部台账继续保留。
 
@@ -76,8 +76,8 @@ S5a 在 `draft_spec.references_mode` 与 `reference_keywords` 记录；S5b 沿�
 - 输入必须包含 S5a 的 `paper_outline_v1.0.md` 与 `draft_spec.json`；逐节按最低完成标准填充，不能删掉必需节或交付物来“完成”论文。
 - **结构一致**：默认 problem_chapters 每问一个问题章，建立/求解/结果分析在章内，检验就近安排，不设空总章。严格按 `draft_spec.structure_variant` 写；unified 只保留一个「模型的建立与求解」总章，per_question 每问一个模型章且不留空总章；每问小节按 `question_template` 展开。`check_paper_format.py --spec` 的 C17 会对照实际标题。
 - 先写 `paper/paper_v1.0.md`（内容源），再跑 `build_paper_docx.py` 生成 `paper/paper_v1.0.docx`；两者内容必须一致，DOCX 不得另行改数。随后运行 `check_docx_layout.py` 与 `check_paper_format.py --supporting ... --layout ...`，有 FAIL 回改 Markdown。
-- **版式**按 [references/标准化论文格式规范.md](references/标准化论文格式规范.md)：A4、上下 2.54cm、左右约 3.175cm；首页题目/摘要/关键词一页；题目 16 pt 黑体居中（固定 31.1 pt 行距）、“摘要”四号黑体、一级标题四号黑体、二级标题小四黑体、三级标题小四黑体顶格、正文小四宋体固定 19.5 pt 行距首行缩进、图题约 10 pt 宋体、表内 12 pt 宋体、参考文献正文小四宋体固定 19.5 pt 行距、页脚居中页码（小五）；关键词 3–5 个、词间用中文分号「；」；图下表上、公式右侧编号、无封面/目录/页眉（模板要求时按规范生成作者、目录、页眉）。
-- **摘要** 650–800 个中文字符（硬上限 820），关键词 3–5 个、词间用中文分号「；」且与摘要同页；摘要最后写，不介绍编程依赖或流程。必须用 `check_docx_layout.py` 导出 PDF 验证第 1 页摘要/关键词、第 2 页从“一、问题重述”开始（模板要求目录时加 `--toc`，验证第 2 页目录、第 3 页从问题重述开始）；无转换工具记 NOT_TESTED，不能凭字数声称一页。
+- **版式**按 [固定国赛 DOCX 模板](assets/数学建模国赛论文模板.docx)。S5b 构建与检查用 `--final`，S5a 检查框架用 `--draft`。固定模板的详细布局见 [标准化论文格式规范](references/标准化论文格式规范.md)。
+- **摘要** 650–800 个中文字符（硬上限 820），关键词 3–5 个、词间用中文分号「；」且与摘要同页；摘要最后写，不介绍编程依赖或流程。必须用 `check_docx_layout.py` 导出 PDF 验证第 3 页摘要/关键词、第 4 页从“一、问题重述”开始，另核前置页和附录分页；无转换工具记 NOT_TESTED，不能凭字数声称一页。
 - **分点**：正文并列事项用（1）（2）（3）；假设/步骤用 1. 2. 3.；不得使用 Markdown 的 `-`/`*` 项目符号，不得同一节混用两套编号。`check_paper_format.py` 的 C10 会拦截 bullet，C18 会拦截关键词未用中文分号分隔。
 - **图文**按 [references/图文对应与图表规范.md](references/图文对应与图表规范.md)：每图/表先引用后展示、有编号标题和 ≥40 字解释段；示意图标“示意”，结果图/表追溯到 S4 claim 或题面/facts；表格保留题面规定字段、日期、时段、单位。图数目标为“问题数 + 1”（总体图 + 每问一张），不足时在 `supporting_files.json` 写 `figure_exception_reason`。
 - 数学式用独立 `$$ ... $$` LaTeX 块，重要公式用 `\tag{1}` 连续编号；符号表与公式后“其中”释义完整说明决策量、已知量、索引、单位和范围。
@@ -92,4 +92,4 @@ S5a 在 `draft_spec.references_mode` 与 `reference_keywords` 记录；S5b 沿�
 
 S5a 修订递增 `paper_outline_v1.x.md` 与 `draft_spec.json` 版本；S5b 写 `paper/paper_v1.x.md`、`paper/paper_v1.x.docx`、`paper/supporting_files.json`、`paper/layout_review.json`、`qa/qa_paper_draft.json`；同会话修订递增版本并注明替代对象，不覆盖已交付旧版。作者自检不能代替独立 `qa_paper.json`，只有总控在证据齐全且独立审核通过后可判定 `DELIVERED`。
 
-DOCX 由确定性脚本生成，不保证公式 OMML、字体、分页和图片在每台机器上完全一致；导出后必须按实际模板检查摘要页、分节页码、公式、图表、字体与身份信息。未能真实打开 DOCX 逐页目视核验时，`layout_review` 相应项记 `NOT_TESTED`，不得声称版式保真。纸质模板的承诺书、编号专用页不混入电子正文。
+DOCX 由确定性脚本生成，不保证公式 OMML、字体、分页和图片在每台机器上完全一致；导出后必须按实际模板检查摘要页、分节页码、公式、图表、字体与身份信息。未能真实打开 DOCX 逐页目视核验时，`layout_review` 相应项记 `NOT_TESTED`，不得声称版式保真。承诺书与编号专用页由 Word 模板提供，Markdown 从题目开始。

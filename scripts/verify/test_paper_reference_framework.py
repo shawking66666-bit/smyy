@@ -52,24 +52,24 @@ class ReferenceFrameworkTest(unittest.TestCase):
                 id=f'图{i+1}', title=f'问题{i}思路', type='schematic',
                 source='已确认分析', text_anchor=title)]
 
-    def outline_results(self, spec=None):
+    def outline_results(self, spec=None, draft=False):
         spec = spec or self.spec
         path = self.base / 'draft_spec.json'
         path.write_text(json.dumps(spec, ensure_ascii=False), encoding='utf-8')
         text = '\n\n'.join('## ' + s['title'] + '\n' +
-                           '本节规划输入依据与输出位置，列出最低标准并保留缺项。' * 3
+                           '本节规划输入依据与输出位置，列出最低标准并保留缺项。' * 4
                            for s in spec['sections'])
         text += '\n模型建立、模型求解、结果分析与模型检验。'
         outline = self.base / 'outline.md'
         outline.write_text(text, encoding='utf-8')
-        return OUTLINE.check(path, outline)
+        return OUTLINE.check(path, outline, draft=draft)
 
-    def paper_results(self, body, spec=None):
+    def paper_results(self, body, spec=None, final=False):
         path = self.base / 'paper.md'
         path.write_text(body, encoding='utf-8')
         sp = self.base / 'draft_spec.json'
         sp.write_text(json.dumps(spec or self.spec, ensure_ascii=False), encoding='utf-8')
-        return PAPER.check(path, self.base, None, spec=sp)
+        return PAPER.check(path, self.base, None, spec=sp, final=final)
 
     def paper(self):
         return '''# 结构验证
@@ -118,6 +118,42 @@ class ReferenceFrameworkTest(unittest.TestCase):
     def test_reference_outline_passes_all_checks(self):
         results = self.outline_results()
         self.assertEqual([], [r for r in results if r['status'] == 'FAIL'])
+
+    def test_fixed_template_draft_excludes_final_sections(self):
+        reference = self.spec['sections'].pop()
+        results = self.outline_results(draft=True)
+        self.assertEqual([], [r for r in results if r['status'] == 'FAIL'])
+        for title in ['承 诺 书', '八、参考文献', '附录']:
+            with self.subTest(title=title):
+                spec = dict(self.spec, sections=self.spec['sections'] + [dict(reference, title=title)])
+                results = self.outline_results(spec, draft=True)
+                self.assertEqual('FAIL', self.status(results, 'O2-'))
+                self.assertEqual('FAIL', self.status(results, 'O5-'))
+
+    def test_fixed_template_final_keeps_cover_and_requires_appendix(self):
+        from docx import Document
+        from docx.oxml.ns import qn
+
+        appendix = '\n# 附录\n## 附录 A 支撑材料文件列表\n本论文没有支撑材料。\n'
+        appendix += '## 附录 B 源程序\n```python\n# TODO: source comment\nprint(1)\n```\n'
+        self.assertEqual('FAIL', self.status(self.paper_results(self.paper(), final=True), 'C19-'))
+        results = self.paper_results(self.paper() + appendix, final=True)
+        for prefix in ['C1-', 'C7-', 'C19-']:
+            self.assertEqual('PASS', self.status(results, prefix))
+
+        out = self.base / 'final.docx'
+        BUILDER.build(self.base / 'paper.md', out, self.base, None, final=True)
+        doc = Document(out)
+        template = Document(BUILDER.FINAL_TEMPLATE)
+        self.assertEqual(3, len(doc.sections))
+        for section, original in zip(doc.sections, template.sections):
+            self.assertEqual(section._sectPr.xml, original._sectPr.xml)
+            self.assertEqual(section.footer._element.xml, original.footer._element.xml)
+        self.assertEqual('1', doc.sections[-1]._sectPr.find(qn('w:pgNumType')).get(qn('w:start')))
+        titles = [p.text for p in doc.paragraphs]
+        self.assertLess(titles.index('承 诺 书'), titles.index('结构验证'))
+        self.assertLess(titles.index('八、参考文献'), titles.index('附录'))
+        self.assertFalse(any('【写作提示】' in title or '（论文题目' in title for title in titles))
 
     def test_outline_missing_question_chapter_fails(self):
         self.spec['sections'] = [s for s in self.spec['sections'] if s['title'] != '六、问题二']
