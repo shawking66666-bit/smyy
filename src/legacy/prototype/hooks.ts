@@ -420,6 +420,7 @@ export interface PrototypeCodeFile {
 export interface PrototypeCodePackage {
   /** 主入口文件名（如 main.py） */
   mainName: string
+  mainPath?: string
   mainText: string
   files: PrototypeCodeFile[]
   readme: string

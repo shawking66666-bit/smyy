@@ -121,6 +121,20 @@ test('S3 完整收集超过十二个文件的代码包', async () => {
   assert.equal(result.paths.length, 16)
 })
 
+test('S3 优先选择本问运行入口并保留入口的包内目录', async () => {
+  const root = 'artifacts/case/code'
+  const entry = `${root}/src/run_q02.py`
+  const other = `${root}/src/run_q01.py`
+  const files = [entry, other, `${root}/main.py`, `${root}/src/problems/q02_m01_a01.py`,
+    `${root}/src/q02_write_results.py`, `${root}/src/common/validate.py`]
+  setup(files.map((p, i) => node(p, Date.now() + i)), Object.fromEntries(files.map(p => [p, p])))
+  const result = await code.collectCodePackage('thread', 1, '模型A')
+  assert.equal(result.pkg?.mainText, entry)
+  assert.equal(result.pkg?.mainName, 'run_q02.py')
+  assert.equal(result.pkg?.mainPath, 'src/run_q02.py')
+  assert.deepEqual(new Set(result.paths), new Set(files.filter(p => p !== other)))
+})
+
 test('S3 未收到终态时直接报告断流，不等待旧产物', async () => {
   setup([node('artifacts/case/code/q01_m01_a01/main.py', Date.now())], {},
     [{ type: 'TEXT_MESSAGE_CONTENT', delta: '开始' }])

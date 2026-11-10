@@ -25,11 +25,20 @@ globalThis.fetch = async (input, options) => {
   if (url.pathname.startsWith('/agui/run/')) {
     env.runs++
     env.runBody = JSON.parse(options.body)
+    env.runBodies?.push(env.runBody)
+    if (env.consumeOnResume && env.runBody.resume?.length) {
+      env.interrupts = []
+      env.forms = []
+    }
     if (env.runTransport) return env.runTransport(options.signal)
     if (env.events) return new Response(env.events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
     return new Response('data: ' + JSON.stringify({ type: 'RUN_ERROR', message: 'Thread has unresolved interrupts; RunAgentInput.resume must address all of them' }) + '\n\n')
   }
   if (url.pathname.endsWith('/live-interrupts')) return Response.json((env.interrupts ?? []).map(item => typeof item === 'string' ? item : item.interruptId))
+  if (url.pathname.endsWith('/form-interrupts') && options?.method === 'PUT') {
+    env.forms = [JSON.parse(options.body)]
+    return new Response(null, { status: 204 })
+  }
   if (url.pathname.endsWith('/form-interrupts')) return Response.json(env.forms ?? [])
   /* 提交受理后按 toolCallId 精确删除登记（DELETE …/form-interrupts/{toolCallId}） */
   if (url.pathname.includes('/form-interrupts/')) return new Response(null, { status: 204 })
@@ -56,7 +65,7 @@ globalThis.fetch = async (input, options) => {
   throw new Error(`Unexpected request: ${url}`)
 }
 const out = await build({
-  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession, reconnectConversation } from '@/stores/analysis';
+  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession, reconnectConversation, resetRuns } from '@/stores/analysis';
     export { liveBlocks, liveBeginOn, liveFeed, liveClose, liveMount } from '@/utils/analysis/live';
     export { refreshTaskScope } from '@/stores/taskScope';
     export { beginTask, setTaskCase, setTaskThread, removeTask, selectTask, currentTask } from '@/stores/tasks';
@@ -457,7 +466,7 @@ const PENDING_GATE_TRANSCRIPT = [{
 
 test('提交成功的闸门在转录落库滞后期不会被守望层再弹一次', async () => {
   login()
-  setup({ transcript: PENDING_GATE_TRANSCRIPT })
+  setup({ transcript: PENDING_GATE_TRANSCRIPT, interrupts: ['reply:call_gate_1'] })
   /* 对话通道：S1 已收尾，守望层的让路判据允许扫描 */
   M.state.status = 'done'
   M.watchSession('session', 'case')
@@ -465,7 +474,7 @@ test('提交成功的闸门在转录落库滞后期不会被守望层再弹一�
   await M.rebuildGateFor('session')
   const first = M.gateOf()
   assert.ok(first, '先要把待答闸门画出来')
-  assert.equal(first.interruptId, 'call_gate_1')
+  assert.equal(first.interruptId, 'reply:call_gate_1')
 
   /* 提交：后端受理并收尾。转录仍是同一份 —— tool_result 要等续跑那轮才落库 */
   env.events = [
@@ -489,6 +498,56 @@ test('提交成功的闸门在转录落库滞后期不会被守望层再弹一�
   M.state.harvesting = false
   await M.rebuildGateFor('session')
   assert.equal(M.state.gate, null, '已提交的闸门不能再次出现（用户报的「又弹一次」）')
+})
+
+for (const leave of ['route', 'task']) {
+  test(`等待选模时离开（${leave}）不取消后端闸门，回来后能恢复并提交`, { timeout: 2000 }, async () => {
+    const toolCallId = 'call_' + leave
+    const id = 'reply:' + toolCallId
+    setup({ consumeOnResume: true, runBodies: [], events: [
+      { type: 'RUN_STARTED' },
+      { type: 'RUN_FINISHED', outcome: { type: 'interrupt', interrupts: [{
+        id, toolCallId,
+        metadata: { toolName: 'ui_form_advanced', toolInput: PENDING_GATE_TRANSCRIPT[0].content[0].input },
+      }] } },
+    ] })
+    const controller = new AbortController()
+    const work = ask({ signal: controller.signal, follow: false })
+    for (let i = 0; i < 100 && !M.gateOf(); i++) await new Promise(resolve => setTimeout(resolve, 2))
+    assert.equal(M.gateOf()?.interruptId, id)
+    assert.equal(env.forms[0].interruptId, id)
+    const threadId = env.runBody.threadId
+    env.interrupts = [id]
+    if (leave === 'route') controller.abort()
+    else M.resetRuns()
+    assert.match((await work).note, /原会话/)
+    assert.deepEqual(env.runBodies.map(body => body.resume ?? []), [[]])
+    assert.equal(M.gateOf(), null)
+
+    M.resetRuns()
+    M.watchSession(threadId, 'case')
+    await M.rebuildGateFor(threadId)
+    assert.equal(M.gateOf()?.interruptId, id)
+    env.events = [{ type: 'RUN_STARTED' }, { type: 'RUN_FINISHED' }]
+    assert.equal((await M.gateSubmit({ k: '方案 A' })).ok, true)
+    assert.equal(env.runs, 2)
+    assert.equal(env.runBody.threadId, threadId)
+    assert.deepEqual(env.runBody.resume, [{ interruptId: id, status: 'resolved', payload: { output: '{"k":"方案 A"}' } }])
+  })
+}
+
+test('恢复时字段还未同步，不自动取消平台仍挂起的闸门', async () => {
+  login()
+  setup({ interrupts: ['reply:call_gate_1'] })
+  M.state.status = 'idle'
+  M.watchSession('session', 'case')
+  await M.rebuildGateFor('session')
+  await M.rebuildGateFor('session')
+  assert.equal(env.runs, 0)
+  assert.equal(M.gateOf(), null)
+  env.transcript = PENDING_GATE_TRANSCRIPT
+  await M.rebuildGateFor('session')
+  assert.equal(M.gateOf()?.interruptId, 'reply:call_gate_1')
 })
 
 test('停止不转成成功；失联仍报告真实错误', async () => {

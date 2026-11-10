@@ -15,6 +15,7 @@
 import type { ArtifactNode } from '@/types/sandbox'
 import { documentRoleOf, documentVersion, documentState } from './document'
 import { artifactFileName, logicalArtifactPath, compareArtifactVersions } from './file'
+import { solutionCodeRole } from '../../solutionCode'
 
 /** 一个要上屏的产物文件 */
 export interface ArtifactFile {
@@ -257,9 +258,10 @@ function artifactScope(path: string): string {
 function codePriority(f: ArtifactFile): number {
   const name = stemOf(artifactFileName(f)).toLowerCase()
   if (/(?:^|[_-])(?:write|export|plot|helper|utils?|units|common|config)(?:[_-]|$)/.test(name)) return -1
+  if (solutionCodeRole(logicalArtifactPath(f.path)) === 'questionEntry') return 5
   if (name === 'main') return 4
   if (/^q\d+[_-]model$/.test(name)) return 3
-  if (/^run(?:[_-]q\d+)?$/.test(name)) return 2
+  if (name === 'run') return 2
   return 1
 }
 

@@ -27,7 +27,7 @@ description: 为数学建模代码阶段建立可审计的 Python 源码包骨�
 
 ```text
 code/
-├── main.py              # 兼容入口；多问项目可转发到 src/run_all.py
+├── main.py              # 兼容入口，按 --only qNN 分派
 ├── spec.json             # case/revision/hash/问题规格
 ├── quality_contract.json # 质量台账：窗口/预算/参数/约束/指标/检验/算法/数据规则/交付矩阵
 ├── requirements.txt      # 直接依赖，不执行安装
@@ -37,11 +37,13 @@ code/
 ├── config/
 │   └── params.json       # 窗口、预算、阈值、种子、样本门槛（问题模块不得写死）
 ├── src/
+│   ├── run_q01.py       # 第 1 问的运行入口
+│   ├── run_q02.py       # 第 2 问的运行入口
 │   ├── common/
 │   │   ├── validate.py   # 从 mm-3-自检运行与结果核验/templates/validate.py 复制
 │   │   └── ...
 │   └── problems/
-│       └── qXX_mYY_aZZ.py
+│       └── qNN_mYY_aZZ.py # 对应该问的模型实现
 ├── data/                 # 用户放入或复制的输入数据，不放秘密
 ├── results/              # 用户运行生成，初始为空
 ├── figures/              # 用户运行生成，初始为空
@@ -105,8 +107,9 @@ code/
 
 ## 命名规则
 
-- 单问单模型：建议 `q01-v001/`、`q01-v002/`。
-- 多问/多模型/多算法：使用 `qXX_mYY_aZZ` 命名源文件、结果文件和图表文件。
+- 每问只提供一个面向用户的运行入口 `src/run_qNN.py`，问题号统一补足两位。从 `code/` 运行第 1 问的命令是 `python src/run_q01.py`。根 `main.py` 保留原有用法，`python main.py --only q01` 调用同一份入口逻辑。
+- 入口编排读入、求解、校验和写出。模型实现放在 `src/problems/qNN_mYY_aZZ.py`，保留问题、模型和算法编号。只有写出逻辑确需独立时才新增 `src/qNN_write_results.py`，由入口调用。
+- 入口和辅助模块均从文件位置定位项目目录。每问在 `README_RUN.md` 只推荐一个逐问运行命令，附核心求解和辅助文件的用途。
 - 结果 JSON/CSV 与图 PNG/SVG 均应带问题、模型和算法标识，避免覆盖。
 - 每次重生成使用新目录或新 revision，不覆盖已经交给用户或用于回传的旧包。
 - 共用逻辑集中到 `src/common/` 或等价模块；问题专属逻辑隔离。

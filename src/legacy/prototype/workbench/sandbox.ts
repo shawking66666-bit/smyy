@@ -16,8 +16,9 @@ import { mkey } from './state'
  *  真的没有环境时由 openSandboxRun 的原路给一句提示，比按钮时有时无好解释。 */
 export function sandboxRunBtn(qn, label) {
   var q = QUIZ[qn] || {}
+  var codeName = codeRealOf(qn)?.mainName || q.codeName || 'main.py'
   return '<button class="abtn pri" data-qn="' + qn + '" onclick="openSandboxRun(this)">' +
-    esc(label || '去实训平台运行') + (label ? '' : '（' + esc(q.codeName || 'main.py') + '）') + '</button>'
+    esc(label || '去实训平台运行') + (label ? '' : '（' + esc(codeName) + '）') + '</button>'
 }
 
 /** inline onclick 的两个入口 —— 原型那套 HTML 只在 window 上找名字 */
@@ -42,7 +43,7 @@ export function openSandboxRun(el) {
 export function codeFilesOf(qn) {
   var pkg = codeRealOf(qn)
   if (!pkg || !pkg.mainText) return []
-  var main = pkg.mainName || 'main.py'
+  var main = pkg.mainPath || pkg.mainName || 'main.py'
   var out = [{ path: main, content: pkg.mainText }]
   var files = pkg.files || []
   for (var i = 0; i < files.length; i++) {

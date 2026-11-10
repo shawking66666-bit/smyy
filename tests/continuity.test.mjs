@@ -43,6 +43,7 @@ const bundled = await build({
     export * from '@/api/session';
     export * from '@/api/agui';
     export {runProblemAnalysis} from '@/api/analysisRun';
+    export {GATE_DETACHED} from '@/utils/analysis/gate';
     export {runAnimationStage} from '@/api/animRun';
     export {runCodeStage} from '@/api/codeRun';`, resolveDir: root, loader:'ts'},
   bundle:true, platform:'browser', format:'esm', write:false,
@@ -332,4 +333,23 @@ test('S1 计划审批被拒收后仍可重试，批准或拒绝只回答这一�
     threadId: 'session', runId: 'original-run', messages: [],
     resume: [{ interruptId: 'reply:plan-call', status: 'resolved', payload: { approved } }],
   })))
+})
+
+test('离开 S1 闸门只停止本地等待，登记仍可供重新进入恢复', async () => {
+  const { env } = setup()
+  env.stream = async () => sse([{
+    type: 'RUN_FINISHED', outcome: { type: 'interrupt', interrupts: [{
+      id: 'reply:gate-s1', toolCallId: 'gate-s1',
+      metadata: { toolName: 'ui_gate', toolInput: { title: '确认整题' } },
+    }] },
+  }])
+  await mod.runProblemAnalysis(
+    { schema_version: '1.0', case_id: 'case', problem: { title: '题目', text: '题面' }, attachments: [] },
+    {
+      threadId: 'session', runId: 'original-run', timeoutMs: 1000,
+      onGate: async () => mod.GATE_DETACHED,
+    },
+  )
+  assert.equal(env.registered[0].interruptId, 'reply:gate-s1')
+  assert.equal(env.requests.length, 1)
 })

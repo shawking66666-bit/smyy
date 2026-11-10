@@ -27,6 +27,8 @@ import { isNotifyStreamConnected, subscribeSessionActivity } from '@/stores/noti
 import { rebuildPendingGate, type PendingGate } from '@/utils/analysis/gateRebuild'
 import { mockArtifactContent, mockArtifactTree, mockAttachments, mockAguiEvents } from '@/data/mockSandbox'
 import { runLocalCode, type SandboxFile } from '@/engine/localRunner'
+import { solutionArtifacts } from '@/engine/pythonWorkspace'
+import { isRunnable } from '@/engine/runnable'
 import { ExecCollector, type ExecResult } from '@/utils/parseToolExec'
 import type { AguiEvent, AguiInterrupt, AguiRunRequest } from '@/types/agui'
 import type { ArtifactContent, ArtifactNode, AttachmentItem } from '@/types/sandbox'
@@ -477,8 +479,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
    *
    * 与 `runLocal()` 的区别只有一点：**给代码一个文件视图**。
    * 打开的文件本身（可能已被用户改过、尚未保存）作为执行入口，
-   * 会话里其它产物文件作为可读数据 —— 这样 `readFile('data/附件1.csv')`
-   * 能拿到内容，用户改数据文件也不需要来回粘贴。
+   * 同来源的其他 JavaScript / TypeScript 源码可以通过 `readFile` 读取。
    *
    * 注意：**跑的是编辑器里的当前内容，不是磁盘上那份**。
    * 也就是「改了还没保存也能先跑一遍看结果」，这正是这个功能的意义。
@@ -497,13 +498,6 @@ export const useSandboxStore = defineStore('sandbox', () => {
     runError.value = ''
     lastChannel.value = 'local'
 
-    // 组装文件视图。
-    //
-    // 关键：`readFile` 在**已执行的代码里是同步的**，没法等网络 ——
-    // 所以必须在跑之前把要用的文件都取好。做法是把产物树里的文本文件
-    // 全部预取一份（它们都不大），而不是等代码问了再去拉。
-    // 拉不到的（二进制/超大/接口挂了）直接不进视图，代码读到时
-    // 会看到明确的 ENOENT 与可读清单，不会静默给出半个结果。
     const files = await collectSandboxFiles(path, code)
 
     try {
@@ -764,34 +758,16 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   /* ── 运行时的文件视图组装 ─────────────────────────────────── */
 
-  /** 能被当文本读进沙箱的扩展名 —— 二进制/图片不进视图 */
-  const TEXTY = new Set([
-    'txt', 'md', 'markdown', 'json', 'csv', 'tsv',
-    'js', 'mjs', 'cjs', 'ts', 'py', 'java', 'sql', 'sh',
-    'html', 'css', 'xml', 'yaml', 'yml',
-  ])
-
-  /**
-   * 收集本次执行要给代码看的文件。
-   *
-   * 取「产物树里的全部文本文件」，当前文件用编辑器里的内容覆盖
-   * （可能未保存 —— 这正是「改了先跑一遍」的意义）。
-   * 单个文件拉取失败不中断整体：少一个文件只是代码读它时报 ENOENT，
-   * 比整次运行失败好排查。
-   */
+  /** `readFile` 在本地执行器内是同步的，源码需在执行前取好。 */
   async function collectSandboxFiles(entryPath: string, entryCode: string): Promise<SandboxFile[]> {
     const out: SandboxFile[] = [{ path: entryPath, content: entryCode }]
-
-    for (const node of tree.value ?? []) {
-      if (node.type !== 'file') continue
-      if (node.path === entryPath) continue
-      const ext = node.path.split('.').pop()?.toLowerCase() ?? ''
-      if (!TEXTY.has(ext)) continue
-
-      // 已经加载在编辑器里的，直接用内存里的（可能也改过）；不可预览的跳过
-      if (node.path === selectedPath.value && content.value) {
-        const text = content.value.content
-        if (text != null) out.push({ path: node.path, content: text })
+    const fromDraft = draftContent(entryPath) != null
+    const sources = (tree.value ?? []).filter(node => (draftContent(node.path) != null) === fromDraft)
+    for (const node of solutionArtifacts(sources, entryPath, 'package')) {
+      if (node.path === entryPath || !isRunnable(node.path)) continue
+      const draft = draftContent(node.path)
+      if (draft != null) {
+        out.push({ path: node.path, content: draft })
         continue
       }
       try {

@@ -19,16 +19,26 @@
       <IdeSplit direction="horizontal" :initial="23" :min="16" :max="48" storage-key="smyy.ide.solution-width" label="调整文件区宽度">
         <template #first>
           <aside class="project-panel">
-            <div class="panel-heading"><el-icon><Document /></el-icon><strong>问题代码</strong><span class="count" title="Python 代码文件数">{{ solutionFiles.length }}</span></div>
-            <p class="solution-caption">{{ hasDraft ? '案例代码 · 本页草稿，点开即可运行' : '每个问题的 Python 解题代码' }}</p>
+            <div class="panel-heading"><el-icon><Document /></el-icon><strong>问题代码</strong><span class="count" title="代码文件数">{{ solutionFiles.length }}</span></div>
+            <p v-if="hasDraft" class="solution-caption">交接代码 · 本页草稿</p>
+            <p v-else class="solution-caption">
+              选中对应问题的「运行入口」，点击右上角「运行文件」。沙箱执行当前脚本，由脚本调用所需模块。<br>
+              看算法时打开「核心求解」，查导出格式时看「结果写出」，排查数据读取、参数或校验时看「辅助模块」。<br>
+              日志和报错在「运行输出」。如果生成了文件，可在「本次生成」下载。缺数据或依赖时，按该题的运行说明检查。
+            </p>
             <div v-if="sandbox.treeError && !solutionFiles.length" class="panel-empty error" role="alert">{{ sandbox.treeError }}<button class="tool-button" @click="sandbox.refreshTree()">重试</button></div>
             <div v-else-if="!solutionFiles.length" class="panel-empty">{{ sandbox.treeLoading ? '正在同步代码' : '等待生成解题代码' }}<small>智能体生成的 Python 代码会显示在这里</small></div>
             <div v-else class="solution-list" aria-label="问题解题代码">
               <TransitionGroup name="file">
                 <section v-for="group in solutionGroups" :key="group.key" class="question-group">
-                  <div class="question-label"><span>{{ group.label }}</span><span v-if="group.files.length > 1" class="question-count">{{ group.files.length }} 份代码</span></div>
-                  <button v-for="file in group.files" :key="file.path" class="solution-choice" :class="{ selected: file.path === sandbox.selectedPath }" :title="file.path" :aria-label="file.name" :aria-current="file.path === sandbox.selectedPath ? 'true' : undefined" :disabled="busy || sandbox.saving" @click="pick(file)">
-                    <span class="python-mark"><el-icon><Document /></el-icon></span><span class="solution-name">{{ file.name }}</span><span v-if="file.path === sandbox.selectedPath && sandbox.dirty" class="dirty-dot" /><el-icon v-else-if="file.path === sandbox.selectedPath" class="selected-mark"><Right /></el-icon>
+                  <div class="question-label"><span>{{ group.label }}</span><span v-if="group.files.length > 1" class="question-count">{{ group.files.length }} 个文件</span></div>
+                  <button v-for="file in group.files" :key="file.path" class="solution-choice" :class="{ selected: file.path === sandbox.selectedPath }" :title="file.path" :aria-current="file.path === sandbox.selectedPath ? 'true' : undefined" :disabled="busy || sandbox.saving" @click="pick(file)">
+                    <span class="python-mark"><el-icon><component :is="file.entry ? VideoPlay : Document" /></el-icon></span>
+                    <span class="solution-info">
+                      <span class="solution-name" :class="{ 'entry-name': file.entry }">{{ file.displayName }}</span>
+                      <span class="solution-role">{{ file.role }}</span>
+                    </span>
+                    <span v-if="file.path === sandbox.selectedPath && sandbox.dirty" class="dirty-dot" /><el-icon v-else-if="file.path === sandbox.selectedPath" class="selected-mark"><Right /></el-icon>
                   </button>
                 </section>
               </TransitionGroup>
@@ -93,7 +103,7 @@ import { isRunnable, whyNotRunnable } from '@/engine/runnable'
 import { PythonRunner, type PythonFile, type PythonOutputFile } from '@/engine/pythonRunner'
 import { JupyterRunner } from '@/engine/jupyterRunner'
 import { ensureSandboxEngineConfig } from '@/engine/engineMode'
-import { flattenArtifacts, pythonSnapshot } from '@/engine/pythonWorkspace'
+import { flattenArtifacts, isSolutionSource, pythonSnapshot, solutionArtifacts } from '@/engine/pythonWorkspace'
 import { fetchArtifactBytes } from '@/api/artifact'
 import { AGENT_ID, IS_MOCK } from '@/config'
 import { mockArtifactContent } from '@/data/mockSandbox'
@@ -104,6 +114,7 @@ import WorkspacePanel from '@/components/sandbox/WorkspacePanel.vue'
 import { sandboxWorkspaceApi, WORKSPACE_MAX_FILE_BYTES } from '@/api/sandboxWorkspace'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
+import { codeQuestionNumber, solutionCodeRank, solutionCodeRole } from '@/utils/solutionCode'
 import type { ArtifactNode } from '@/types/sandbox'
 const props = defineProps<{ problemId: string }>()
 const sandbox = useSandboxStore()
@@ -192,22 +203,31 @@ const editable = computed(() => !!sandbox.content && sandbox.content.content != 
 const editingDraft = computed(() => !!sandbox.selectedPath && sandbox.draftContent(sandbox.selectedPath) != null)
 /** 这一趟进来是否带了交接代码（决定左侧说明与空态文案） */
 const hasDraft = computed(() => Object.keys(sandbox.drafts).length > 0)
-// Preserve real filenames and paths; never invent question assignments for unknown names.
-// 草稿（交接过来的案例代码）不按扩展名筛：案例里传什么就让它出现在列表里，
-// 否则点「在沙箱上运行」进来会是一片空列表，像是没生效。
-const solutionFiles = computed(() => files.value.filter(file => file.path === handoff.value?.artifactPath || sandbox.draftContent(file.path) != null || (/\.py$/i.test(file.path) && !/(?:^|\/)(?:__[^/]*|conftest|test_[^/]*|[^/]*_test)\.py$/i.test(file.path))))
-function questionNumber(file: ArtifactNode): number | undefined {
-  const match = file.path.match(/(?:^|[\/_\-])(?:q|question|problem)[_\-]?(\d+)(?=$|[\/_.\-])/i) ?? file.path.match(/(?:问题|第)[_\-]?(\d+)(?:问|题)?/)
-  return match ? Number(match[1]) : undefined
+const solutionFiles = computed(() => {
+  const requested = handoff.value?.artifactPath
+  return solutionArtifacts(files.value, requested).filter(file =>
+    file.path === requested || sandbox.draftContent(file.path) != null ||
+    (isPython(file.path) && !/(?:^|\/)__[^/]*\.py$/i.test(file.path)),
+  )
+})
+const codeRoleLabels = {
+  questionEntry: '运行入口', entry: '运行入口', model: '核心求解', writer: '结果写出', helper: '辅助模块', source: '源码',
 }
+type SolutionListFile = ArtifactNode & { displayName: string; role: string; entry: boolean }
 const solutionGroups = computed(() => {
-  const groups = new Map<string, { key: string; label: string; number: number; files: ArtifactNode[] }>()
+  const groups = new Map<string, { key: string; label: string; number: number; files: SolutionListFile[] }>()
   for (const file of solutionFiles.value) {
-    const number = questionNumber(file), key = number == null ? 'other' : String(number)
+    const number = codeQuestionNumber(file.path), key = number == null ? 'other' : String(number)
     if (!groups.has(key)) groups.set(key, { key, label: number == null ? '解题代码' : '问题 ' + number, number: number ?? Infinity, files: [] })
-    groups.get(key)!.files.push(file)
+    const role = solutionCodeRole(file.path)
+    groups.get(key)!.files.push({ ...file, displayName: file.path.split('/').at(-1) || file.name,
+      role: codeRoleLabels[role], entry: role === 'questionEntry' || role === 'entry' })
   }
-  return [...groups.values()].sort((a, b) => a.number - b.number).map(group => ({ ...group, files: group.files.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true })) }))
+  for (const group of groups.values()) {
+    group.files.sort((a, b) => solutionCodeRank(b.path) - solutionCodeRank(a.path) ||
+      a.displayName.localeCompare(b.displayName, 'zh-CN', { numeric: true }))
+  }
+  return [...groups.values()].sort((a, b) => a.number - b.number)
 })
 function append(stream: OutputLine['stream'], text: string) {
   const list = outputTarget === 'output' ? output.value : consoleOutput.value
@@ -284,11 +304,15 @@ async function bind() {
   /* 交接单带来的代码 —— 案例详情页「代码」里点「在沙箱上运行」时，那批文件不在会话
      产物里（后端也不能新建文件），只能挂成页内草稿。必须在 attach 之后做：attach 会清
      掉上一次交接的草稿。 */
-  if (handoff.value?.files?.length) sandbox.adoptDrafts(handoff.value.files)
+  if (handoff.value?.files?.length) {
+    sandbox.adoptDrafts(handoff.value.files.filter(file => isSolutionSource(file.path)))
+  }
   // 从产物栏带完整路径进入时，新点的文件优先于沙箱上次保留的选择。
-  if (handoff.value?.artifactPath) sandbox.closeFile()
+  if (handoff.value?.artifactPath || !solutionFiles.value.some(file => file.path === sandbox.selectedPath)) {
+    sandbox.closeFile()
+  }
   if (sandbox.selectedPath) {
-    const node = files.value.find(file => file.path === sandbox.selectedPath)
+    const node = solutionFiles.value.find(file => file.path === sandbox.selectedPath)
     if (node && !sandbox.content) await sandbox.openFile(node)
   } else await autoOpen()
 }
@@ -296,12 +320,18 @@ async function autoOpen() {
   if (sandbox.selectedPath || sandbox.dirty) return
   const requested = handoff.value?.artifactPath || handoff.value?.codeName
   const codes = solutionFiles.value
-  const exact = files.value.find(file => file.path === requested)
+  const exact = codes.find(file => file.path === requested)
   if (handoff.value?.artifactPath && !exact) {
     msg.value = '未找到指定代码文件 请刷新产物后重试'
     return
   }
-  const node = exact ?? codes.find(file => file.name === requested || file.path.endsWith('/' + requested)) ?? [...codes].sort((a, b) => Number(isPython(b.path)) - Number(isPython(a.path)) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
+  const request = handoff.value
+  const questionEntry = request?.source === 'replay' && request.qn >= 0
+    ? codes.find(file => codeQuestionNumber(file.path) === request.qn + 1 && solutionCodeRole(file.path) === 'questionEntry')
+    : undefined
+  const node = exact ?? questionEntry ?? codes.find(file => file.name === requested || file.path.endsWith('/' + requested)) ??
+    [...codes].sort((a, b) => solutionCodeRank(b.path) - solutionCodeRank(a.path) ||
+      Number(isPython(b.path)) - Number(isPython(a.path)) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
   if (node) await sandbox.openFile(node)
 }
 function pick(node: ArtifactNode) {
@@ -353,14 +383,15 @@ async function executeRun(code: string, path: string, session: string, generatio
   snapshotController = new AbortController()
   const signal = snapshotController.signal
   try {
-    const snapshot = await pythonSnapshot(files.value, path, code, async node => {
+    const sources = files.value.filter(file => (sandbox.draftContent(file.path) != null) === editingDraft.value)
+    const snapshot = await pythonSnapshot(sources, path, code, async node => {
       if (signal.aborted) throw new Error('已取消运行')
       /* 交接过来的草稿文件在后端不存在，先查本地那一份，别去发一个注定 404 的请求 */
       const draft = sandbox.draftContent(node.path)
       if (draft != null) return draft
       if (sandbox.isMock) return mockArtifactContent(node.path).content
       const bytes = await fetchArtifactBytes(AGENT_ID, session, node.path, signal)
-      return /\.(py|csv|tsv|txt|json|ya?ml|md|js|ts)$/i.test(node.path) ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : bytes
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     })
     if (signal.aborted || generation !== lifecycle) return
     await loadCaseData(snapshot, signal)
@@ -567,7 +598,7 @@ onBeforeRouteUpdate(allowLeave)
 function beforeUnload(event: BeforeUnloadEvent) { if (sandbox.dirty || sandbox.saving) { event.preventDefault(); event.returnValue = '' } }
 window.addEventListener('beforeunload', beforeUnload)
 watch(() => props.problemId, () => void bind(), { immediate: true })
-watch(() => files.value.map(file => file.path).join('\n'), () => void autoOpen())
+watch(() => solutionFiles.value.map(file => file.path).join('\n'), () => void autoOpen())
 onBeforeUnmount(() => { lifecycle++; stopRun(); clearGenerated(); window.removeEventListener('beforeunload', beforeUnload); sandbox.detach() })
 </script>
 
@@ -602,7 +633,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .question-count { margin-left: auto; font-size: 10px; font-weight: 400; color: var(--c-muted); }
 .solution-choice { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 46px; margin-bottom: 5px; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--c-ink-2); text-align: left; &:hover { background: var(--c-surface); border-color: var(--c-line); } &.selected { background: var(--c-primary-soft); border-color: var(--c-line-strong); color: var(--c-primary-ink); box-shadow: var(--shadow-sm); } }
 .python-mark { display: flex; align-items: center; justify-content: center; width: 26px; height: 28px; flex-shrink: 0; color: var(--c-primary); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 6px; }
-.solution-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.solution-info { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.solution-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.entry-name { font-weight: 600; }
+.solution-role { color: var(--c-muted); font-size: 10px; }
 .selected-mark { flex-shrink: 0; font-size: 12px; }
 .dirty-dot { width: 6px; height: 6px; background: var(--c-primary); border-radius: 50%; flex-shrink: 0; }
 .project-footer { border-top: 1px solid var(--c-line); color: var(--c-muted); padding: 10px 12px; font-size: 11px; }

@@ -6,10 +6,8 @@
  * 前端那条 `POST /agui/run` 的 SSE 里 —— 前端收不到任何事件，页面上就永远看不到闸门。
  * kuaike 的做法是轮询 transcript 把它「扫」回来，本模块把那套判据搬过来。
  *
- * 判据（三条，缺一不可）：
- *   1. 是表单类工具（`ui_form_advanced` / `ui_gate` / 旧 `ui_form`）的 `tool_call` 块；
- *   2. 入参里有可用的 `pages`（`ui_gate` 没有 pages 时由 gate.ts 补默认字段）；
- *   3. transcript 里**不存在任何**配对 `tool_result` —— 有就说明主编已提交过。
+ * 工作台以平台待处理中断为准，表单字段从登记表或转录补齐。
+ * 转录里出现配对的 `tool_result` 时跳过，避免恢复已经处理的表单。
  *
  * ⚠️ 第 3 条不要用 `state === 'success'` 过滤（kuaike 2026-09-20 实测的坑）：
  *   HITL_RECOVERY 反复重发失败时 transcript 会留下一批 `state=error` 的 tool_result，
@@ -46,9 +44,9 @@ interface RawBlock {
 export interface PendingGate {
   /** 可直接画卡片的归一化描述 */
   spec: GateSpec
-  /** resume 要用的中断 id（登记表里有复合 id 就用它，否则退化为裸 toolCallId） */
+  /** resume 要用的中断 ID */
   interruptId: string
-  /** 待续跑的那条 run；登记表里没有就为空串（调用方据此判断「没法替用户提交」） */
+  /** 待续跑的那条 run；登记表里没有时由提交方生成新 runId */
   runId: string
   /** 裸 toolCallId —— 去重键，用来避免每轮轮询重复渲染同一张卡 */
   toolCallId: string
@@ -122,58 +120,59 @@ export async function rebuildPendingGate(
   agentId: string,
   sessionId: string,
   preset?: TranscriptLike[],
-  includePlanApproval = false,
+  workbench = false,
 ): Promise<PendingGate | null> {
   if (!sessionId) return null
 
   let messages: TranscriptLike[] = preset ?? []
-  if (!messages.length) {
+  if (!preset) {
     try {
       const transcript = await fetchSessionTranscript(agentId, sessionId)
       messages = (transcript?.messages ?? []) as TranscriptLike[]
     } catch {
-      return null
+      // 转录未落盘或暂时不可读时，完整的表单登记仍能恢复。
     }
   }
-  if (!messages.length) return null
-
   const resolved = collectResolvedToolCallIds(messages)
 
-  if (includePlanApproval) {
-    const plans = messages.flatMap(blocksOf).filter(
-      (b) => b.type === 'tool_call' && b.name === 'plan_exit' && typeof b.id === 'string' && !resolved.has(b.id),
-    )
-    if (plans.length) {
-      // 转录只提供计划内容，真正能续跑的中断 ID 必须来自平台快照。
-      const liveIds = await listLiveInterruptIds(agentId, sessionId)
-      for (const interruptId of liveIds) {
-        const toolCallId = gateToolCallId(interruptId)
-        const plan = plans.find((b) => b.id === toolCallId)
-        if (!plan) continue
-        const input = inputOf(plan.input)
-        const toolName = 'plan_exit'
-        const spec = gateFromInterrupts([{
-          id: interruptId,
-          metadata: { toolName, toolInput: input, 'agentscope.interruptKind': 'permission_confirm' },
-        }])
-        if (spec) return { spec, interruptId, runId: '', toolCallId, toolName, input }
-      }
-    }
-  }
+  const calls = messages.flatMap(blocksOf).filter(block => block.type === 'tool_call')
+  // 老平台没有活中断接口时，仍可使用登记表返回的中断 ID。
+  const [forms, liveIds] = await Promise.all([
+    listPendingInterrupts(agentId, sessionId).catch(() => []),
+    workbench ? listLiveInterruptIds(agentId, sessionId).catch(() => undefined) : undefined,
+  ])
+  const liveByToolCall = liveIds && new Map(liveIds.map(id => [gateToolCallId(id), id]))
 
   /* 登记表：① 拿复合 interruptId（resume 必须用它，裸 toolCallId 后端会报
      "does not match any open interrupt"）② 拿完整 toolInput（转录入参被截断时回退）③ 拿 runId */
   const byToolCall = new Map<string, AguiInterrupt>()
-  try {
-    for (const item of await listPendingInterrupts(agentId, sessionId)) {
-      const tcid = item.toolCallId
-      if (typeof tcid === 'string' && tcid) byToolCall.set(tcid, item)
+  const knownCalls = new Set(calls.map(block => block.id))
+  const registeredOnly: Array<RawBlock & { type: string }> = []
+  for (const item of forms) {
+    const id = item.toolCallId
+    if (!id) continue
+    byToolCall.set(id, item)
+    if (!knownCalls.has(id)) {
+      registeredOnly.push({ type: 'tool_call', id, name: item.metadata?.toolName, input: item.metadata?.toolInput })
     }
-  } catch {
-    /* 登记表不可达（后端重启后内存清空）：退化为裸 toolCallId 渲染 */
   }
 
-  for (const m of messages) {
+  if (liveByToolCall) {
+    for (const plan of calls) {
+      if (plan.name !== 'plan_exit' || typeof plan.id !== 'string' || resolved.has(plan.id)) continue
+      const interruptId = liveByToolCall.get(plan.id)
+      if (!interruptId) continue
+      const input = inputOf(plan.input)
+      const toolName = 'plan_exit'
+      const spec = gateFromInterrupts([{
+        id: interruptId,
+        metadata: { toolName, toolInput: input, 'agentscope.interruptKind': 'permission_confirm' },
+      }])
+      if (spec) return { spec, interruptId, runId: '', toolCallId: plan.id, toolName, input }
+    }
+  }
+
+  for (const m of [...messages, { content: registeredOnly }]) {
     for (const b of blocksOf(m)) {
       if (b.type !== 'tool_call') continue
       const name = b.name
@@ -184,6 +183,9 @@ export async function rebuildPendingGate(
       if (resolved.has(id)) continue
 
       const hit = byToolCall.get(id)
+      const registeredId = (hit?.id || hit?.interruptId || '').trim()
+      const interruptId = liveByToolCall ? liveByToolCall.get(id) : registeredId || (workbench ? '' : id)
+      if (!interruptId) continue
 
       let obj = inputOf(b.input)
       let pages = pagesOf(obj)
@@ -204,7 +206,7 @@ export async function rebuildPendingGate(
       /* 复用 gate.ts 的归一化：把「转录里的一对 (name, input)」包成它认的中断形状，
          两条路径（SSE 中断 / 转录重建）走同一套解析，字段规则不会分叉。 */
       const synthetic: AguiInterrupt = {
-        id: (hit?.id || hit?.interruptId || id).trim(),
+        id: interruptId,
         toolCallId: id,
         metadata: { toolName: name, toolInput: obj },
       }

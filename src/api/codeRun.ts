@@ -24,6 +24,8 @@ import { flattenArtifacts } from '@/api/analysisRun'
 import { agentOpening } from '@/utils/agentOpening'
 import type { AguiEvent } from '@/types/agui'
 import type { ArtifactNode } from '@/types/sandbox'
+import { isSolutionSource } from '@/engine/pythonWorkspace'
+import { codeQuestionNumber, solutionCodeRank } from '@/utils/solutionCode'
 
 /** 一个代码文件（相对 `code/` 的路径 + 全文） */
 export interface CodeFile {
@@ -36,6 +38,8 @@ export interface CodeFile {
 export interface CodePackage {
   /** 主入口文件名（如 main.py） */
   mainName: string
+  /** 入口在 code/ 下的相对路径，用于保留运行包结构。 */
+  mainPath?: string
   mainText: string
   /** 除主入口外的其余文件（含 README 与 expected_outputs.json） */
   files: CodeFile[]
@@ -111,11 +115,10 @@ function relToCode(p: string): string {
 /**
  * S3 阶段请求 → 给总控的用户消息。
  *
- * 对接的仍是总控型智能体：它自己会派发「解题代码智能体」并按 `qXX_mYY_aZZ`
- * 落盘。消息只给四样：上游在哪、本问起点、用户点了哪个模型、附件没提供。
+ * 总控派发「解题代码智能体」，沿用选定路线和逐问入口命名。
  */
 export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): string {
-  const seg = `q${String(req.question_id).padStart(2, '0')}`
+  const example = questionSeg(req.question_id - 1)
   return [
     agentOpening(req.title),
     '',
@@ -127,7 +130,7 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
     ...(upstream.length ? ['上游登记的产物相对路径（原样转发）：', ...upstream.map((p) => `- ${p}`)] : []),
     '',
     '## 本阶段任务',
-    `把**已审核**的分析与模型路线实现为可审计的 Python 源码包：**覆盖全部已有逐问分析的小问**（每问目录按 \`qXX_mYY_aZZ\` 隔离），问题 ${req.question_id} 只是起点提示、不限制范围。`,
+    `把**已审核**的分析与模型路线实现为可审计的 Python 源码包：**覆盖全部已有逐问分析的小问**，问题 ${req.question_id} 只是起点提示、不限制范围。`,
     '全部小问生成完成后再统一做静态检查（AST / JSON / 路径 / 输出契约），**不要运行题目程序**、不要制造正式数值结果；运行验证交给用户本地完成。',
     '',
     '## 用户在本轮拍板的模型',
@@ -136,7 +139,8 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
     '- 这是用户自己选的方案，请按它实现；若它与已审核路线冲突，写清冲突点并在产物里说明。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/code/` 下）',
-    `- \`qXX_mYY_aZZ/*.py\`（**每一小问一套源码**，主入口以 \`main.py\` 为佳；至少包含 \`${seg}_m01_a01/*.py\`）`,
+    `- 每问唯一入口 \`src/run_qNN.py\`，如 \`src/run_${example}.py\`。根 \`main.py\` 保留 \`--only qNN\` 分派到同一入口。`,
+    '- 核心模型放 `src/problems/qNN_mYY_aZZ.py`，确需单独写出模块时命名为 `src/qNN_write_results.py`。说明里只推荐逐问入口。',
     '- `README_RUN.md`（环境安装、输入放置、执行命令）',
     '- `expected_outputs.json`（输出契约）',
     '- `requirements.txt`（直接依赖）',
@@ -156,25 +160,20 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
 /** 从产物树里挑出 `code/` 下、属于本问的文件和公共文件（main.py/README/契约）；取不到本问段就退回全部 code 文件 */
 export function collectCodePaths(files: ArtifactNode[], qi: number): ArtifactNode[] {
   const inCode = files.filter((f) => normPath(f.path).includes(CODE_SEG))
-  if (!inCode.length) return []
-  const seg = questionSeg(qi)
-  const re = new RegExp(`/${seg}[_/]`)
-  const isQuestionScoped = (p: string): boolean => /\/q\d{2}[_\/]/i.test(normPath(p))
-  // 批量生成时公共入口与运行包在 code/ 根下，不属于任何一问；每个问题的视图都要带上它们。
-  const shared = inCode.filter((f) => !isQuestionScoped(f.path))
-  const mine = inCode.filter((f) => re.test(normPath(f.path)))
-  // 一旦出现 qXX 分区，就不能拿其它问题的代码冒充本问。
-  return mine.length ? [...mine, ...shared] : inCode.some((f) => isQuestionScoped(f.path)) ? [] : inCode
+  const mine: ArtifactNode[] = []
+  const shared: ArtifactNode[] = []
+  for (const file of inCode) {
+    const question = codeQuestionNumber(normPath(file.path))
+    if (question === qi + 1) mine.push(file)
+    else if (question == null) shared.push(file)
+  }
+  return mine.length ? [...mine, ...shared] : shared.length === inCode.length ? shared : []
 }
 
-/** 主入口：优先 main.py；没有就取路径最短的那个 .py（多半就是入口） */
 function pickMain(nodes: ArtifactNode[]): ArtifactNode | null {
-  const pys = nodes.filter((f) => /\.py$/i.test(f.path))
-  if (!pys.length) return null
-  const named = pys.slice().sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    .find((f) => /(^|\/)main\.py$/i.test(normPath(f.path)))
-  if (named) return named
-  return pys.slice().sort((a, b) => normPath(a.path).length - normPath(b.path).length)[0]
+  return nodes.filter(f => /\.py$/i.test(f.path) && isSolutionSource(normPath(f.path)))
+    .sort((a, b) => solutionCodeRank(normPath(b.path)) - solutionCodeRank(normPath(a.path)) ||
+      (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.path.length - b.path.length)[0] ?? null
 }
 
 /**
@@ -232,6 +231,7 @@ export async function collectCodePackage(
   return {
     pkg: {
       mainName: fileNameOf(main.path),
+      mainPath: relToCode(main.path),
       mainText,
       files: out,
       readme,

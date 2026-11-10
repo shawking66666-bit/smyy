@@ -4,12 +4,13 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const { build } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
 const bundle = await build({ entryPoints: ['src/engine/pythonWorkspace.ts'], bundle: true, write: false, format: 'esm', platform: 'node' })
-const { flattenArtifacts, workspacePath, pythonSnapshot } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
+const { flattenArtifacts, workspacePath, pythonSnapshot, solutionArtifacts } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
+const file = (path, updatedAt = 0) => ({ name: path.split('/').at(-1), path, type: 'file', updatedAt })
 test('Python workspace preserves backend paths and rejects traversal', () => {
   assert.equal(workspacePath('generated/q01/solve.py'), 'generated/q01/solve.py')
   for (const path of ['../x.py', '/x.py', 'a/../x.py', 'C:\\x.py', 'a//x.py', 'a/./x.py']) assert.throws(() => workspacePath(path))
 })
-test('Nested artifacts are included with editor contents replacing the entry', async () => {
+test('Nested Python modules are included with editor contents replacing the entry', async () => {
   const tree = [{ name: 'src', path: 'custom/src', type: 'dir', children: [
     { name: 'main.py', path: 'custom/src/main.py', type: 'file' },
     { name: 'helper.py', path: 'custom/src/helper.py', type: 'file' },
@@ -18,10 +19,43 @@ test('Nested artifacts are included with editor contents replacing the entry', a
   const reads = []
   const result = await pythonSnapshot(tree, 'custom/src/main.py', 'print("edited")', async node => { reads.push(node.path); return node.path.endsWith('.py') ? 'import numpy' : 'a,b\n1,2' })
   assert.equal(result[0].content, 'print("edited")')
-  assert.deepEqual(reads, ['custom/src/helper.py', 'custom/data.csv'])
+  assert.deepEqual(reads, ['custom/src/helper.py'])
 })
-test('Data read failures and size limits stop execution rather than silently dropping data', async () => {
-  const node = { name: 'data.csv', path: 'data.csv', type: 'file' }
+test('Source read failures and size limits stop execution rather than silently dropping dependencies', async () => {
+  const node = file('helper.py')
   await assert.rejects(pythonSnapshot([node], 'main.py', 'print(1)', async () => { throw new Error('HTTP 401') }), /401/)
   await assert.rejects(pythonSnapshot([{ ...node, size: 21 * 1024 * 1024 }], 'main.py', 'print(1)', async () => ''), /20 MB/)
+})
+test('Session artifacts and code copies do not consume the Python import budget', async () => {
+  const root = 'custom-artifacts/user-case/code'
+  const entry = `${root}/src/q01_model.py`
+  const modules = [`${root}/src/common/__init__.py`, `${root}/src/common/validate.py`, `${root}/main.py`]
+  const tree = [
+    file(entry), ...modules.map(path => file(path)),
+    file(`sub-other/${entry}`, 100),
+    file(`custom-artifacts/user-case/source/code/src/q01_model.py`),
+    file(`${root}/selftest/run_q01_selftest.py`),
+    file(`${root}/src/test_model.py`),
+    file(`custom-artifacts/user-case/animation/render.py`),
+    file(`custom-artifacts/another-case/code/src/solve.py`),
+    ...Array.from({ length: 260 }, (_, i) => file(`custom-artifacts/user-case/results/item-${i}.json`)),
+  ]
+  const reads = []
+  const snapshot = await pythonSnapshot(tree, entry, 'editor contents', async node => {
+    reads.push(node.path)
+    return 'source'
+  })
+  assert.deepEqual(reads, modules)
+  assert.deepEqual(snapshot, [{ path: entry, content: 'editor contents' }, ...modules.map(path => ({ path, content: 'source' }))])
+  const list = solutionArtifacts(tree).map(node => node.path)
+  assert.deepEqual(list, [entry, ...modules, 'custom-artifacts/another-case/code/src/solve.py'])
+  assert.equal(solutionArtifacts(tree, `sub-other/${entry}`)[0].path, `sub-other/${entry}`)
+})
+
+test('Explicit child-session entry uses the helper from the same package', async () => {
+  const root = 'sub-owner/artifacts/case/code/q01_m01_a01'
+  const entry = `${root}/main.py`
+  const helper = `${root}/src/helper.py`
+  const snapshot = await pythonSnapshot([file(entry), file(helper), file(helper.replace('sub-owner/', ''))], entry, 'entry', async node => node.path)
+  assert.deepEqual(snapshot, [{ path: entry, content: 'entry' }, { path: helper, content: helper }])
 })

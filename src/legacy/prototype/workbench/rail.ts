@@ -93,6 +93,10 @@ export function railGateLoad(taskId,html){
   if(RAIL_GATE_TASK===id) return;
   RAIL_GATE_TASK=id;
   list.innerHTML=html||'';
+  // HTML 快照没有平台卡片的提交监听，活卡由 syncGate 根据当前中断重建。
+  list.querySelectorAll('.gate-card[data-gate]').forEach(function(card){
+    (card.closest('.rail-gate-card')||card).remove();
+  });
   railGateBadge();
   /* 卡片是从快照贴回来的，闸门记录得按当前任务重读一次 */
   gateHistRender();

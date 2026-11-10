@@ -983,8 +983,8 @@ def render_tutorial_html(data: Dict[str, Any]) -> str:
     steps_json_for_script = (
         steps_json
         .replace("</", "<\\/")
-        .replace("", "\\u2028")
-        .replace("", "\\u2029")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
     )
 
     html = template_html

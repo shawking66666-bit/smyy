@@ -18,6 +18,8 @@ import type { AguiInterrupt } from '@/types/agui'
 
 /** 用户提交的字段值（key → 值；多选是数组） */
 export type GateValues = Record<string, unknown>
+export const GATE_DETACHED = Symbol('gate-detached')
+export type GateResponse = GateValues | null | typeof GATE_DETACHED
 
 /**
  * 一次闸门提交（或取消）的回执。

@@ -444,14 +444,15 @@ setPrototypeNavHooks({
       return
     }
     const q = core.QUIZ[qn] ?? {}
+    const codeName = files?.[0]?.path || q.codeName || 'main.py'
     putRequest({
       protoId: String(core.state.detailId ?? ''),
       sandboxId: sid,
       qn,
       qLabel: q.cn ? `问题${q.cn}` : `第 ${qn + 1} 问`,
       caseTitle: builtinProblem(core.state.detailId)?.title,
-      codeName: q.codeName || 'main.py',
-      instruction: `运行 ${q.codeName || 'main.py'}，把结果写进产物目录`,
+      codeName,
+      instruction: `运行 ${codeName}，把结果写进产物目录`,
       files: files?.length ? files : undefined,
       source: 'replay',
       at: Date.now(),

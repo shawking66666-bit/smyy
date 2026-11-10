@@ -107,7 +107,7 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/types/analysis'
-import { gateFromInterrupts, gatePayload, gateToolCallId, planApprovalReceipt, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
+import { GATE_DETACHED, gateFromInterrupts, gatePayload, gateToolCallId, planApprovalReceipt, type GateResponse, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
 import type { ArtifactNode } from '@/types/sandbox'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
@@ -1144,7 +1144,7 @@ let lastArtSig = ''
 
 interface GateSlot {
   spec: GateSpec
-  resolve: (values: GateValues | null) => void
+  resolve: (values: GateResponse) => void
   receipt?: Promise<GateSubmitResult>
   /**
    * 这张闸门归哪条工作台通道（顶栏状态机用）。
@@ -1176,7 +1176,7 @@ interface GateSlot {
 interface AdoptedGate {
   anchor?: HTMLElement | null
   threadId: string
-  /** 待续跑的那条 run；登记表里没有就是空串（此时没法替用户提交，要如实报错） */
+  /** 登记表未返回 runId 时，由恢复提交生成 */
   runId: string
   /** resume 用的中断 id（复合 id 优先，见 gateRebuild） */
   interruptId: string
@@ -1290,11 +1290,10 @@ function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
   return Promise.resolve({ ok: true, reason: '' })
 }
 
-/** 把所有挂起的闸门都放掉（暂停任务 / 重新开题时用），否则 promise 永远挂着 */
-function cancelGates(): void {
+function clearGate(response: GateResponse = null): void {
   const slot = state.gate
   state.gate = null
-  if (slot) slot.resolve(null)
+  slot?.resolve(response)
 }
 
 /* ── 会话守望：把「后端自己唤醒出来的闸门」扫回对话区 ──────────────────────
@@ -1367,14 +1366,6 @@ function gateConsumed(threadId: string, ...ids: string[]): boolean {
     return !!bare && set.has(bare)
   })
 }
-/**
- * 「死条目」计数：threadId → 连续几轮「登记表上有未决中断，但转录里找不出可呈现的挂起表单」。
- *
- * 这种中断是后端框架内存里的孤魂：这条会话之后**每一次** run 都会被平台拒
- * （`Thread has unresolved interrupts…`），而前端根本拿不出卡片让用户答。
- * 连数两轮才动手，是防「转录刚落盘、登记已写入」的时序抖动误伤真卡片。
- */
-const staleRounds = new Map<string, number>()
 /** 重建去重：上一次还在飞时跳过本轮，别把 transcript / 登记表打爆 */
 let rebuildBusy = false
 /**
@@ -1547,41 +1538,21 @@ async function rebuildGateFor(threadId: string, beforeSend = false, streamed?: P
   if (state.gate && !state.gate.adopt) return
   rebuildBusy = true
   try {
-    let pending = streamed ?? await rebuildPendingGate(AGENT_ID, threadId, undefined, true)
+    const pending = streamed ?? await rebuildPendingGate(AGENT_ID, threadId, undefined, true)
     if (scopeSignal.aborted || watched.get(threadId) !== target) return
     if (!pending) {
       if (beforeSend) return
       shownGates.delete(threadId)
-      /* 转录里没有可呈现的挂起表单，而登记表上还压着未决中断 ⇒ 后端框架内存里的
-         **死条目**：前端画不出卡片（用户没得答），它却让这条会话之后每一次 run 都被
-         平台拒掉 —— 用户看到的就是「右栏什么都没有，一追问就报 unresolved」。
-         连数两轮再动手（见 staleRounds 的说明），确认不是转录时序抖动。 */
+      if (state.gate?.adopt?.threadId !== threadId) return
+      // 缺少表单字段可能只是转录还没同步，活中断继续留给用户处理。
       const probe = await probePendingInterruptIds(AGENT_ID, threadId)
-      if (scopeSignal.aborted) return
-      if (!probe.ids.length) {
-        staleRounds.delete(threadId)
-        /* 两个来源都答上来了、而且都说没有未决中断 ⇒ 槽里那张**重建**出来的卡
-           （背后没有本地 waiter）已经失效：收掉它，别让右栏一直挂着一张点不动的
-           旧闸门（徽标数也会一直虚高）。degraded 时不收 —— 那只是「查不到」，
-           不能当成「没有」。 */
-        if (!probe.degraded && state.gate?.adopt && state.gate.adopt.threadId === threadId) {
-          state.gate = null
-          agentDone('analysis', '这张确认已在后台处理，不再等待')
-        }
-        return
+      if (scopeSignal.aborted || watched.get(threadId) !== target) return
+      if (!probe.ids.length && !probe.degraded && state.gate?.adopt?.threadId === threadId) {
+        state.gate = null
+        agentDone('analysis', '这张确认已在后台处理，不再等待')
       }
-      const rounds = (staleRounds.get(threadId) ?? 0) + 1
-      if (rounds < 2) {
-        staleRounds.set(threadId, rounds)
-        return
-      }
-      staleRounds.delete(threadId)
-      await releaseInterrupts(AGENT_ID, threadId, '', probe.ids, (event) => {
-        pending ??= streamedPlanApproval(extractInterrupts(event), typeof event.runId === 'string' ? event.runId : '')
-      })
-      if (!pending || scopeSignal.aborted || watched.get(threadId) !== target) return
+      return
     }
-    staleRounds.delete(threadId)
     if (shownGates.get(threadId) === pending.toolCallId) return
     /* 已经提交/取消过的那张：后端把中断摘掉是异步的（转录补 tool_result、框架映射
        等 run 收尾），这段窗口里重建会把同一张卡当成「待答」——直接跳过。 */
@@ -2449,7 +2420,14 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
      用盒子装一层：TS 的控制流分析看不见闭包里的赋值，直接用变量会让收尾那段被窄化成 never */
   const slotRef: { current: GateSlot | null } = { current: null }
   const ctl = new AbortController()
-  const stopOnScopeChange = (): void => ctl.abort()
+  const stopOnScopeChange = (): void => {
+    ctl.abort()
+    const slot = slotRef.current
+    if (slot && state.gate === slot) {
+      clearGate(GATE_DETACHED)
+      shownGates.delete(threadId)
+    }
+  }
   scopeSignal.addEventListener('abort', stopOnScopeChange, { once: true })
   options.signal?.addEventListener('abort', stopOnScopeChange, { once: true })
   if (scopeSignal.aborted || options.signal?.aborted) ctl.abort()
@@ -2543,7 +2521,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
        与读题那条链路共用 state.gate 槽位（桥接层按 gateOf() 画卡），
        用户填完 → gateSubmit → resolve → 本函数按同一 (threadId, runId) 续跑。 */
     let gates = 0
-    /* 不提交就离开闸门时，必须把中断消费掉 —— 详见 @/api/interruptRelease 的说明：
+    /* 主动取消闸门时，必须把中断消费掉 —— 详见 @/api/interruptRelease 的说明：
        留在后端框架的内存里，这条会话之后**每一次** run 都会被平台拒掉。 */
     const releasePending = async (): Promise<void> => {
       if (!pending.length || gateFromInterrupts(pending)?.planApproval) return
@@ -2565,9 +2543,13 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         await releasePending()
         break
       }
+      if (!spec.planApproval) {
+        await registerInterrupts(AGENT_ID, threadId, pending, runId).catch(() => {})
+      }
+      if (ctl.signal.aborted) return { ok: false, text: out, note: '本页已停止接收' }
       const receipt = planApprovalReceipt(spec)
       replyStart = out.length
-      const values = await new Promise<GateValues | null>((resolve) => {
+      const values = await new Promise<GateResponse>((resolve) => {
         agentWaiting('chat', '等待你确认：' + (spec.title || '人工确认'))
         slotRef.current = { spec, resolve, receipt: receipt?.promise, owner: 'chat', threadId }
         state.gate = slotRef.current
@@ -2576,6 +2558,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
            闸门就被当成新卡画回来了。 */
         shownGates.set(threadId, gateToolCallId(spec.interruptId))
       })
+      if (values === GATE_DETACHED) return { ok: false, text: out, note: '确认仍可在原会话处理' }
       if (!values) {
         streamError = spec.planApproval ? '执行计划仍在等待审批' : '你取消了这次确认'
         await releasePending()
@@ -2837,7 +2820,7 @@ export function suspend(): void {
     state.status = 'failed'
   }
   /* 卡在闸门上等填表的 run 也要放掉，否则那条 promise 一直挂着、对话区永远在转圈 */
-  cancelGates()
+  clearGate()
   agentSkip('analysis', '任务已暂停')
   agentSkip('chat', '任务已暂停')
 }
@@ -2855,7 +2838,7 @@ export function cancelRun(reason = '你取消了这次运行'): void {
     state.failure = reason
     state.status = 'failed'
   }
-  cancelGates()
+  clearGate()
   agentSkip('analysis', reason)
   agentSkip('chat', reason)
 }
@@ -3023,6 +3006,7 @@ export function start(c: CaseRef): Promise<void> {
   /* 首页选的附件：先登记会话再上传，然后才拼请求 —— 提示词里写「已提供」
      还是「未提供」，取决于这一步真的成了没有。传失败不中断流程：传上去几个
      算几个，原因如实带出去 */
+  let gateDetached = false
   const p = ownedThreadForRun(c.caseId, taskHandle)
     .then(({ threadId, rotated }) => prepareAttachments(c.caseId, threadId,
       task?.displayTitle || agentOpening(c.title, c.source === 'user' ? c.text : ''), rotated, taskHandle))
@@ -3075,15 +3059,22 @@ export function start(c: CaseRef): Promise<void> {
         },
         /* 智能体发闸门时把表单交给对话区渲染，等用户填完再按同一 runId 续跑 */
         onGate: (spec, receipt) => new Promise((resolve) => {
-          if (taskHandle && !isTaskHandleCurrent(taskHandle)) { resolve(null); return }
+          if (!watched.has(prep.threadId) || (taskHandle && !isTaskHandleCurrent(taskHandle))) {
+            gateDetached = true
+            resolve(GATE_DETACHED)
+            return
+          }
           if (taskHandle) setTaskExecution(taskHandle, 'waiting', prep.threadId)
           agentWaiting('analysis', '等待你确认：' + (spec.title || '人工确认'))
-          state.gate = { spec, resolve, receipt, owner: 'analysis', threadId: prep.threadId }
+          state.gate = { spec, receipt, owner: 'analysis', threadId: prep.threadId, resolve: (response) => {
+            gateDetached = response === GATE_DETACHED
+            resolve(response)
+          } }
           /* 这张卡已经画在界面上 —— 让守望层知道，别在提交后又把同一张扫回来 */
           shownGates.set(prep.threadId, gateToolCallId(spec.interruptId))
         }),
       }).then(async (outcome) => {
-        if (taskHandle && !isTaskHandleCurrent(taskHandle)) return outcome
+        if (gateDetached || (taskHandle && !isTaskHandleCurrent(taskHandle))) return outcome
         /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
            注意：**这不代表活干完了**，异步编排型智能体才刚把 S1 派出去（见下） */
         liveClose(liveBox)
@@ -3131,7 +3122,7 @@ export function start(c: CaseRef): Promise<void> {
       })
     })
     .then(async (outcome) => {
-      if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
+      if (gateDetached || (taskHandle && !isTaskHandleCurrent(taskHandle))) return
       state.outcome = outcome
       if (taskHandle && outcome.contract?.title) {
         await syncProblemTitle(c, taskHandle, threadOf(c.caseId, taskHandle.taskId), outcome.contract.title)
@@ -3151,6 +3142,10 @@ export function start(c: CaseRef): Promise<void> {
       if (!state.skipped) agentFailed('analysis', state.failure)
     })
     .finally(() => {
+      if (gateDetached) {
+        if (state.inflight === p) state.inflight = null
+        return
+      }
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
       if (taskHandle) void refreshTaskExecution(taskHandle.taskId)
       state.inflight = null
@@ -3295,8 +3290,8 @@ export function reset(): void {
  */
 export function resetRuns(): void {
   reset()
-  /* 上一条任务挂着的闸门必须放掉，否则切走之后那张卡片还留在别条任务的对话里 */
-  cancelGates()
+  if (state.gate?.owner === 'analysis' && !state.gate.adopt) state.inflight = null
+  clearGate(GATE_DETACHED)
   state.current = null
   state.taskId = ''
   state.startedAt = 0

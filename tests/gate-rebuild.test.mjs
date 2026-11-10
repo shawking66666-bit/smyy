@@ -27,7 +27,10 @@ const mocks = {
       return { messages: g.transcript }
     }`,
   '@/api/formInterrupt': `
-    export async function listLiveInterruptIds(){ return globalThis.__gr.live ?? [] }
+    export async function listLiveInterruptIds(){
+      if (globalThis.__gr.liveError) throw new Error('live endpoint unavailable')
+      return globalThis.__gr.live ?? []
+    }
     export async function listPendingInterrupts(){
       const g = globalThis.__gr
       if (g.formsError) throw new Error('registry unavailable')
@@ -118,6 +121,28 @@ test('计划审批恢复使用后端的完整活中断 ID，旧转录不能单�
   assert.equal(pending.spec.planApproval, true)
   context.live = ['authoritative:another-call']
   assert.equal(await mod.rebuildPendingGate('agent', 's1', undefined, true), null)
+})
+
+test('工作台从有效登记恢复未写入转录的闸门，已消费的登记不复活', async () => {
+  const form = registered('q02', JSON.stringify({ title: '问题二选模', pages: PAGES }))
+  const context = env({ transcriptError: true, forms: [form], live: [form.id] })
+  assert.equal((await mod.rebuildPendingGate('agent', 's1', undefined, true))?.interruptId, form.id)
+  context.live = []
+  assert.equal(await mod.rebuildPendingGate('agent', 's1', undefined, true), null)
+})
+
+test('工作台用活中断 ID 和转录恢复未登记闸门，旧平台仍可用登记表', async () => {
+  const form = registered('q02', JSON.stringify({ title: '问题二选模', pages: PAGES }))
+  const context = env({
+    transcript: [msg([call('q02', { title: '问题二选模', pages: PAGES })])],
+    live: [form.id],
+  })
+  const recover = () => mod.rebuildPendingGate('agent', 's1', undefined, true)
+  assert.equal((await recover())?.interruptId, form.id)
+  context.liveError = true
+  assert.equal(await recover(), null)
+  context.forms = [form]
+  assert.equal((await recover())?.interruptId, form.id)
 })
 
 test('state=error 的死闸门也算已解决 —— 不许当待填反复弹卡', async () => {

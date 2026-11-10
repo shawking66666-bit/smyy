@@ -34,8 +34,8 @@ test('同一问不同目录仅选主代码，写表模块和公共模块不上�
   const input = paths.map((p, i) => file(p, i + 1))
   for (const files of [input, [...input].reverse()]) {
     const shown = M.pickMainFiles(files)
-    assert.deepEqual(new Set(shown.map(f => f.path)), new Set([paths[1], paths[2], paths[6], paths[7]]))
-    assert.equal(shown.find(f => f.path === paths[6]).label, '问题四代码')
+    assert.deepEqual(new Set(shown.map(f => f.path)), new Set([paths[1], paths[2], paths[5], paths[7]]))
+    assert.equal(shown.find(f => f.path === paths[5]).label, '问题四代码')
   }
   assert.equal(M.labelOf(file(paths[5])), '问题四代码')
   assert.deepEqual(M.pickMainFiles([file(paths[4])]), [])

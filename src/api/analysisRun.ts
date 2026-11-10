@@ -29,7 +29,7 @@ import {
 import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
-import { gateFromInterrupts, gatePayload, gateToolCallId, planApprovalReceipt, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
+import { GATE_DETACHED, gateFromInterrupts, gatePayload, gateToolCallId, planApprovalReceipt, type GateResponse, type GateSpec, type GateSubmitResult } from '@/utils/analysis/gate'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
 import type { AguiEvent } from '@/types/agui'
 import type { ArtifactNode } from '@/types/sandbox'
@@ -321,7 +321,7 @@ export interface RunAnalysisOptions {
    *
    * 注意：等用户思考的这段时间**不计入超时** —— 否则他多想几分钟就被判「等待超时」。
    */
-  onGate?: (gate: GateSpec, receipt?: Promise<GateSubmitResult>) => Promise<GateValues | null>
+  onGate?: (gate: GateSpec, receipt?: Promise<GateSubmitResult>) => Promise<GateResponse>
   /**
    * 闸门提交撞「会话正忙（409）」时，等会话空闲后允许补发。
    *
@@ -538,7 +538,7 @@ async function attemptAnalysis(
   let finished = false
 
   /**
-   * 不提交就离开闸门 = 必须把中断消费掉。
+   * 主动取消闸门时用 cancelled 消费中断。
    *
    * 平台框架的契约：线程上只要还挂着未决 HITL 中断，之后**任何不带 resume 的 run
    * 都会被拒**（`Thread has unresolved interrupts…`）—— 而中断是进程内存里的登记，
@@ -623,6 +623,10 @@ async function attemptAnalysis(
       window.clearTimeout(timer)
       const receipt = planApprovalReceipt(gate)
       const values = opts.onGate ? await opts.onGate(gate, receipt?.promise) : null
+      if (values === GATE_DETACHED || opts.signal?.aborted) {
+        pending = []
+        return { ...empty, replyText: text }
+      }
       if (!values) {
         await releaseNow()
         return {
@@ -681,9 +685,8 @@ async function attemptAnalysis(
   } finally {
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
-    /* 兜底：超时 / 异常 / 被暂停打断在半路时，后端登记的中断不能留在那儿 ——
-       留着就会让这条会话之后所有 run 被平台拒掉。这里不 await，清理是后台动作。 */
-    if (pending.length) void releaseNow()
+    // 本轮失败时清理已接收的中断。外部信号停止本地接收时由原会话恢复。
+    if (pending.length && !opts.signal?.aborted) void releaseNow()
   }
 
   if (streamError || interrupted || !finished || ctl.signal.aborted) {
