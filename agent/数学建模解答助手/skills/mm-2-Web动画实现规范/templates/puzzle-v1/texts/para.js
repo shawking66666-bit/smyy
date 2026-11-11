@@ -2,7 +2,7 @@
 // 正文，可局部高亮关键词
 // 文案里的 {{var}} 由 ctx.vars 插值；字段契约见本文件 meta。
 
-import { h, fill, markEm } from './_kit.js';
+import { h, fill, richText } from './_kit.js';
 
 export const meta = {
     id: "text.para",
@@ -21,4 +21,4 @@ export const meta = {
     }
   };
 
-export default (s, ctx) => h('p', { class: 'pz-para' }, markEm(fill(s.text, ctx.vars), s.em));
+export default (s, ctx) => h('p', { class: 'pz-para' }, richText(fill(s.text, ctx.vars), s.em));

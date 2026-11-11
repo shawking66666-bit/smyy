@@ -17,6 +17,5 @@ export const meta = {
     example: { type: "text.quote", text: "引用一段已审核的结论原文", cite: "来源说明" }
   };
 
-export default (s, ctx) => h('blockquote', { class: 'pz-quote' },
-    `“${fill(s.text, ctx.vars)}”`,
+export default (s, ctx) => h('blockquote', { class: 'pz-quote', text: `“${fill(s.text, ctx.vars)}”` },
     s.cite ? h('cite', { text: fill(s.cite, ctx.vars) }) : null);

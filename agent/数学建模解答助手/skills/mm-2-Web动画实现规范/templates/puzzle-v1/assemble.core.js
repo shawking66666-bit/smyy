@@ -14,7 +14,7 @@
 // 这样卡片里既能放文本，也能放图表——图表需要真实 svg 容器，做成文本子组件反而装不进去。
 
 import { checkWidget } from './charts/_check.js';
-import { fill } from './texts/_kit.js';
+import { fill, richText } from './texts/_kit.js';
 
 // ── 画布网格解析 ───────────────────────────────────────
 // grid_css 形如 `"head" .7fr "figure" 6fr "foot" .8fr / 1fr`
@@ -278,8 +278,8 @@ export function createAssembler(deps) {
     const sub = box.querySelector('.pz-card__sub');
     const title = fill(card.title || '', vars);
     const subText = fill(card.sub || '', vars);
-    t.textContent = title;
-    sub.textContent = subText;
+    t.replaceChildren(richText(title));
+    sub.replaceChildren(richText(subText));
     box.querySelector('.pz-card__head').hidden = !title && !subText;
     if (card.tag) {
       let tag = box.querySelector('.pz-card__tag');
@@ -288,7 +288,7 @@ export function createAssembler(deps) {
         tag.className = 'pz-card__tag';
         t.after(tag);
       }
-      tag.textContent = fill(card.tag, vars);
+      tag.replaceChildren(richText(fill(card.tag, vars)));
     } else box.querySelector('.pz-card__tag')?.remove();
     return box.querySelector('.pz-card__body');
   }

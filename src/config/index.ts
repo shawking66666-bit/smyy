@@ -47,7 +47,7 @@ export const AGENT_ID: string =
   agentIdFromName(AGENT_NAME)
 
 /**
- * ⚠ **没有第二个 agentId**（2026-10-13）。
+ * 建模流程内只有一个 agentId。
  *
  * 曾经有个 `ANIM_AGENT_ID` 指向独立的「数模动画生成助手」，与解答助手并行跑动画。
  * 现役 java 后端里那个 agent **不存在**（10-10 按「合并进解答助手」口径移出），
@@ -59,6 +59,10 @@ export const AGENT_ID: string =
  * `.env.local` 里的 `VITE_SMYY_ANIM_AGENT_NAME` / `VITE_SMYY_ANIM_AGENT_ID`
  * 也已作废 —— 别再按名字推导第二个 agent 了。
  */
+
+/** 沙箱右栏使用独立的代码助手，对应平台 workspace/agents/代码助手。 */
+export const CODE_ASSISTANT_AGENT_ID =
+  (import.meta.env.VITE_SMYY_CODE_ASSISTANT_AGENT_ID as string | undefined)?.trim() || agentIdFromName('代码助手')
 
 /** 产物树轮询间隔（ms）。0 = 不轮询，仅 run 结束或手动刷新时拉一次 */
 export const ARTIFACTS_POLL_MS = Number(import.meta.env.VITE_SANDBOX_ARTIFACTS_POLL || 0)

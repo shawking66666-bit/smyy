@@ -5,7 +5,7 @@
 // 随条件定位：active_from 取当前条件值，active_map 把它翻成行键或行下标，
 // 命中的行加 aria-current —— 表格自己不做判断，映射规则由本次动画配置给。
 
-import { h, fill } from './_kit.js';
+import { h, fill, richText } from './_kit.js';
 
 export const meta = {
   id: 'text.table',
@@ -64,6 +64,7 @@ export default (s, ctx) => {
   const wrap = h('div', { class: 'pz-tablewrap' }, table);
   const noteEl = h('p', { class: 'pz-table__note' });
   const root = h('div', { class: 'pz-tablebox' }, wrap, noteEl);
+  const cellText = new WeakMap();
 
   const activeKey = (spec, vars) => {
     if (spec.active != null) return String(spec.active);
@@ -90,7 +91,10 @@ export default (s, ctx) => {
         }
         node.classList.toggle('is-base', Number(spec.highlight_col) === i);
         const text = fill(cell == null ? '' : String(cell), vars);
-        if (node.textContent !== text) node.textContent = text;
+        if (cellText.get(node) !== text) {
+          node.replaceChildren(richText(text));
+          cellText.set(node, text);
+        }
       });
     };
     updateCells(header, spec.head || [], 'th');
@@ -111,7 +115,7 @@ export default (s, ctx) => {
 
     const cap = spec.caption || spec.note;
     noteEl.hidden = !cap;
-    if (cap) noteEl.textContent = fill(cap, vars);
+    if (cap) noteEl.replaceChildren(richText(fill(cap, vars)));
   };
 
   paint(s, ctx.vars || {});

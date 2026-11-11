@@ -411,6 +411,22 @@
 
 .pz-formula small { font-size: 11.5px; color: var(--muted); }
 
+.pz-math {
+  max-width: 100%;
+  vertical-align: middle;
+  overflow-wrap: normal;
+}
+
+.pz-math--inline { display: inline-block; }
+
+.pz-math--block {
+  display: block;
+  margin-block: .35em;
+  overflow-x: auto;
+}
+
+.pz-math math { font-size: 1em; }
+
 .pz-formula .term {
   border-radius: 4px;
   padding: 0 2px;

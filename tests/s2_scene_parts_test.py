@@ -1,6 +1,7 @@
 """Exercise the S2 checkpoint CLI across fresh processes and workspaces."""
 import copy
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -36,7 +37,16 @@ class ScenePartsTest(unittest.TestCase):
             self.assertEqual(len(quality["html_files"]), 5)
             self.assertTrue(quality["warnings"])
             html = out / quality["html_files"][1]
-            self.assertIn('"values": [4, 7]', html.read_text(encoding="utf-8"))
+            rendered = html.read_text(encoding="utf-8")
+            self.assertIn('"values": [4, 7]', rendered)
+            payload = json.loads(re.search(r'id="puzzle-data">(.*?)</script>', rendered).group(1))
+            formulas = payload["formulas"]
+            self.assertIn("<mfrac>", formulas[r"$\frac{a}{b}$"][1])
+            self.assertIn("<msub>", formulas[r"\(x_i\)"][1])
+            self.assertIn("<msup>", formulas[r"\[x^2\]"][1])
+            self.assertIn('display="block"', formulas[r"$$\sqrt{x}$$"][1])
+            self.assertNotIn("href=", formulas[r"$\href{https://example.invalid}{x}$"][1])
+            self.assertEqual(len(formulas), 5)
             def qa():
                 return subprocess.run([sys.executable, "-B", str(CHECK), "--analysis-only",
                                        "--animation", str(out)], capture_output=True, encoding="utf-8")
@@ -222,6 +232,15 @@ class ScenePartsTest(unittest.TestCase):
                         "figure": {"type": "chart.bar", "categories": ["甲", "乙"],
                                    "series": [{"values": {"from": "facts:sample"}}]},
                         "op": [{"type": "text.slider", "items": ["甲", "乙"]}],
+                        "evA": [
+                            {"type": "text.para", "text": r"比例 $\frac{a}{b}$，预算 $100 至 $200", "em": "比例"},
+                            {"type": "text.table", "head": ["条件"], "rows": [[r"\(x_i\)"]]},
+                        ],
+                        "evB": [
+                            {"type": "text.note", "text": r"条件 {{cond.value}} \[x^2\] $\href{https://example.invalid}{x}$"},
+                            {"type": "text.formula", "expr": r"$$\sqrt{x}$$"},
+                            {"type": "text.formula", "expr": "x² + y", "terms": ["y"]},
+                        ],
                     },
                 },
                 "script": [{"focus": "figure", "value": value, "caption": "比较" + value} for value in ("甲", "乙")],

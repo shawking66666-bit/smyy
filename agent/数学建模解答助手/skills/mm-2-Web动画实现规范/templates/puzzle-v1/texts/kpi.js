@@ -5,7 +5,7 @@
 // 条件切换时就地更新：数字从上一帧的值滑到新值，卡片位置不动。
 // 这条「不重排」很重要——四张卡并排时，任何一张换行都会让整行跳一下。
 
-import { h, fill, countFrom, toneOf } from './_kit.js';
+import { h, fill, richText, countFrom, toneOf } from './_kit.js';
 
 export const meta = {
   id: 'text.kpi',
@@ -85,7 +85,7 @@ export default (s, ctx) => {
     if (spec.tone) box.dataset.tone = spec.tone;
     else delete box.dataset.tone;
 
-    labelEl.textContent = fill(spec.label || '', vars);
+    labelEl.replaceChildren(richText(fill(spec.label || '', vars)));
     labelEl.hidden = !spec.label;
 
     rangeEl.replaceChildren();
@@ -105,7 +105,7 @@ export default (s, ctx) => {
       const raw = fill(spec.value, vars);
       const { num, decimals, prefix, suffix } = parseNum(raw, spec.decimals);
       unitEl.hidden = !spec.unit;
-      unitEl.textContent = spec.unit ? fill(spec.unit, vars) : '';
+      unitEl.replaceChildren(richText(fill(spec.unit, vars)));
       if (raw !== lastRaw || decimals !== lastDecimals) {
         cancelCount?.();
         lastRaw = raw;
@@ -141,11 +141,11 @@ export default (s, ctx) => {
     statusEl.hidden = !hasStatus;
     if (hasStatus) {
       statusEl.dataset.tone = status.tone || 'info';
-      statusEl.textContent = fill(status.text, vars);
+      statusEl.replaceChildren(richText(fill(status.text, vars)));
     }
 
     footEl.hidden = !spec.foot;
-    if (spec.foot) footEl.textContent = fill(spec.foot, vars);
+    if (spec.foot) footEl.replaceChildren(richText(fill(spec.foot, vars)));
   };
 
   render(s, ctx.vars || {}, true);

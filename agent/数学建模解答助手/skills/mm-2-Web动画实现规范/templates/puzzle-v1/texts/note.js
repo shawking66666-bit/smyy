@@ -2,7 +2,7 @@
 // 补充说明或注意事项，也是「当前判断」的落地样式
 // 文案里的 {{var}} 由 ctx.vars 插值；字段契约见本文件 meta。
 
-import { h, fill, markEm } from './_kit.js';
+import { h, fill, richText } from './_kit.js';
 
 export const meta = {
   id: 'text.note',
@@ -51,16 +51,15 @@ export default (s, ctx) => {
 
     const label = spec.label ? fill(spec.label, vars) : '';
     chip.hidden = !label;
-    if (label) chip.textContent = label;
+    if (label) chip.replaceChildren(richText(label));
 
     const t = spec.title ? fill(spec.title, vars) : '';
     title.hidden = !t;
-    if (t) title.textContent = t;
+    if (t) title.replaceChildren(richText(t));
 
     const text = fill(spec.text || '', vars);
     if (text !== previousText || spec.em !== previousEm) {
-      if (spec.em) copy.replaceChildren(markEm(text, spec.em));
-      else copy.textContent = text;
+      copy.replaceChildren(richText(text, spec.em));
       previousText = text;
       previousEm = spec.em;
     }

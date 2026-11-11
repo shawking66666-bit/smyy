@@ -1,10 +1,11 @@
 """Render audited S2 parts as independent, offline puzzle-v1 HTML files."""
 from base64 import b64encode
 from hashlib import sha256
-from html import escape
+from html import escape, unescape
 import json
 from pathlib import Path
 import re
+from xml.etree.ElementTree import tostring
 
 from analysis_motion import brief_errors, scene_brief_errors
 from data_facts import resolve_fact_ref
@@ -13,6 +14,10 @@ from deck_enricher import chinese_number
 PROTOCOL = "puzzle-v1"
 LIBRARY = Path(__file__).resolve().parents[2] / "templates" / PROTOCOL
 IMPORT = re.compile(r"""(\bfrom\s*['"])(\./[^'"]+)(['"])""")
+MATH = re.compile(
+    r"(?<!\\)(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|"
+    r"\\\(([^\r\n]+?)\\\)|(?<!\$)\$(?![\s$])((?:\\[^\r\n]|[^\\$\r\n])+?)\$(?![$0-9]))"
+)
 PURPOSES = {
     "trend": {"chart.line", "chart.area", "chart.areaStack", "chart.gantt"},
     "comparison": {"chart.bar", "chart.barH", "chart.barStack", "chart.scatter", "chart.radar", "chart.parallel", "chart.line", "chart.boxplot"},
@@ -34,6 +39,37 @@ def json_text(value):
 
 def script_json(value):
     return json_text(value).replace("<", "\\u003c")
+
+
+def collect_math(value, formulas, warnings, part):
+    if isinstance(value, dict):
+        value = value.values()
+    elif isinstance(value, str):
+        for match in MATH.finditer(value):
+            source = match[0]
+            if source in formulas:
+                continue
+            from latex2mathml.converter import convert_to_element
+
+            tex = match[match.lastindex].strip()
+            display = "block" if match.lastindex <= 2 else "inline"
+            try:
+                # Serialize the tree ourselves to keep LaTeX text escaped in the HTML.
+                tree = convert_to_element(tex, display=display)
+                for node in tree.iter():
+                    for attribute in ("href", "style", "id", "class"):
+                        node.attrib.pop(attribute, None)
+                    if node.text:
+                        node.text = unescape(node.text)
+                formulas[source] = [display, tostring(tree, encoding="unicode")]
+            except Exception as exc:
+                formulas[source] = None
+                warnings.append(f"{part} 公式转换失败，请核对 LaTeX：{source[:100]} ({type(exc).__name__})")
+        return
+    elif not isinstance(value, list):
+        return
+    for item in value:
+        collect_math(item, formulas, warnings, part)
 
 
 def digest(path):
@@ -242,7 +278,9 @@ def generate(payload, scene_map, facts_path, records, out_dir, *, title=None, pr
     for i, (name, (acts, _)) in enumerate(zip(names, built)):
         navigation = [{"href": f, "label": "全局" if j == 0 else f"问题{chinese_number(j)}", "current": j == i}
                       for j, f in enumerate(names)]
-        data = script_json({"acts": acts, "parts": navigation})
+        formulas = {}
+        collect_math(acts, formulas, quality["warnings"], ids[i])
+        data = script_json({"acts": acts, "parts": navigation, "formulas": formulas})
         html = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -252,7 +290,9 @@ def generate(payload, scene_map, facts_path, records, out_dir, *, title=None, pr
 <script type="module">
 import {{ mountBoard }} from 'pz/assemble.js';
 import {{ createPlayer }} from 'pz/player.js';
-const {{acts, parts}} = JSON.parse(document.getElementById('puzzle-data').textContent);
+import {{ setMath }} from 'pz/texts/_kit.js';
+const {{acts, parts, formulas}} = JSON.parse(document.getElementById('puzzle-data').textContent);
+setMath({script_json(MATH.pattern)}, formulas);
 createPlayer({{mountBoard, acts, parts: ['blob:', 'data:'].includes(location.protocol) ? [] : parts}});
 </script></body></html>
 """

@@ -7,7 +7,7 @@ export const h = (tag, attrs, ...kids) => {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
-    else if (k === 'text') el.textContent = v;
+    else if (k === 'text') el.append(richText(v));
     else if (k === 'style') el.setAttribute('style', v);
     else el.setAttribute(k, v === true ? '' : v);
   }
@@ -46,6 +46,39 @@ export const markEm = (text, em) => {
     frag.append(keys.includes(part) ? h('em', { text: part }) : document.createTextNode(part));
   });
   return frag;
+};
+
+let mathPattern;
+let formulas;
+
+export const setMath = (pattern, entries) => {
+  mathPattern = new RegExp(pattern, 'g');
+  formulas = new Map(Object.entries(entries));
+};
+
+export const mathNode = source => {
+  const formula = formulas?.get(source);
+  if (!formula) return null;
+  const [display, markup] = formula;
+  const node = h('span', { class: 'pz-math pz-math--' + display });
+  // Only build-time MathML enters this branch. Prose always uses text nodes.
+  node.innerHTML = markup;
+  return node;
+};
+
+export const richText = (value, em) => {
+  const text = String(value);
+  if (!formulas?.size || !text.includes('$') && !text.includes('\\')) return markEm(text, em);
+  const fragment = document.createDocumentFragment();
+  let start = 0;
+  for (const match of text.matchAll(mathPattern)) {
+    const node = mathNode(match[0]);
+    if (!node) continue;
+    fragment.append(markEm(text.slice(start, match.index), em), node);
+    start = match.index + match[0].length;
+  }
+  fragment.append(markEm(text.slice(start), em));
+  return fragment;
 };
 
 // 数字滚动：从 0 滚到目标值，尊重小数位与千分位

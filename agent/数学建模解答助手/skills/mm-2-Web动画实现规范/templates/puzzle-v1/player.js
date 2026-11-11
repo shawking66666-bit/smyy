@@ -6,6 +6,8 @@
 // 自动讲解不是定时器乱点：脚本由本次动画配置给出「停在哪几个状态」，
 // 播放器按时长依次 select，保证游标、读数、解释、表格行同步到位。
 
+import { richText } from './texts/_kit.js';
+
 const ICON = {
   prev: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M10 2 4 8l6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   next: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="m6 2 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -156,7 +158,7 @@ export function createPlayer(opts) {
 
   function showStep(s) {
     narration.hidden = !s.caption;
-    narration.textContent = s.caption || '';
+    narration.replaceChildren(richText(s.caption || ''));
     focusAnimation?.cancel();
     const target = [...sections[cur].querySelectorAll('.pz-slot')].find(slot => slot.dataset.slot === s.focus);
     if (!target) return;
@@ -177,7 +179,7 @@ export function createPlayer(opts) {
   }
 
   function syncChrome() {
-    $title.textContent = act(cur).title || title || '';
+    $title.replaceChildren(richText(act(cur).title || title || ''));
     $page.innerHTML = `<b>${cur + 1}</b> / ${acts.length}`;
     [...$dots.children].forEach((d, i) => {
       d.classList.toggle('is-on', i === cur);

@@ -3,6 +3,12 @@
     <header class="ide-toolbar">
       <div class="ide-title"><el-icon><Monitor /></el-icon><strong>解题工作空间</strong><span class="session-tag">{{ sandbox.isMock ? '演示文件' : '当前会话' }}</span></div>
       <div class="toolbar-actions">
+        <button ref="assistantToggle" type="button" class="tool-button assistant-toggle" :class="{ active: assistantOpen }"
+          :aria-expanded="assistantOpen && !!assistantThreadId" :aria-controls="assistantThreadId ? 'sandbox-code-assistant' : undefined"
+          aria-label="代码助手" :title="assistantOpen ? '收起代码助手' : '展开代码助手'"
+          :disabled="!assistantThreadId" @click="assistantOpen = !assistantOpen">
+          <el-icon><ChatDotRound /></el-icon><span>代码助手</span>
+        </button>
         <span class="interpreter" :class="{ ready: pythonVersion }" :title="runtimeStatus"><span class="status-dot" />{{ interpreterLabel }}</span>
         <!-- 本站产物：产物改存平台后，这里要能看见存了什么、点开看内容（2026-10-27） -->
         <button class="tool-button" :disabled="busy" :title="workspaceHint" @click="openWorkspace"><el-icon><FolderOpened /></el-icon><span>本站产物</span></button>
@@ -15,7 +21,7 @@
     <div v-if="handoff" class="handoff"><el-icon><Connection /></el-icon>{{ handoff.qLabel }}<span>{{ handoff.codeName }}</span><span class="dim">{{ handoff.source === 'case' ? '案例代码已打开 · 本页草稿' : '打开代码后即可运行' }}</span><RouterLink :to="handoff.source === 'case' ? (handoff.protoId ? '/p/' + handoff.protoId : '/') : '/work'">{{ handoff.source === 'case' ? '返回案例' : '返回对话' }}</RouterLink></div>
     <!-- 案例带来的赛题数据：不下载就不知道代码在找什么文件（2026-10-23） -->
     <CaseDataBar v-if="caseDataList.length" :files="caseDataList" />
-    <div class="ide-body">
+    <div class="ide-body" :class="{ 'assistant-open': assistantOpen && assistantThreadId }">
       <IdeSplit direction="horizontal" :initial="23" :min="16" :max="48" storage-key="smyy.ide.solution-width" label="调整文件区宽度">
         <template #first>
           <aside class="project-panel">
@@ -84,6 +90,12 @@
           </IdeSplit>
         </template>
       </IdeSplit>
+      <div v-if="assistantThreadId" id="sandbox-code-assistant" class="assistant-column">
+        <Transition name="assistant-side">
+          <CodeAssistantPanel v-show="assistantOpen" :key="assistantThreadId" :open="assistantOpen"
+            :thread-id="assistantThreadId" @close="closeAssistant" />
+        </Transition>
+      </div>
     </div>
     <footer class="ide-statusbar"><span><span class="status-dot" :class="{ running: busy }" />{{ busy ? '执行中' : '就绪' }}</span><Transition name="pane" mode="out-in"><span :key="msg" class="status-message" role="status">{{ msg || (isPython(sandbox.selectedPath) ? targetHint : '选择文件后编辑运行') }}</span></Transition><span>{{ language }}</span><span>UTF-8</span><span>行 列 {{ cursor }}</span></footer>
     <Transition name="dialog">
@@ -103,9 +115,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElIcon } from 'element-plus'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { ArrowDown, Connection, Cpu, Delete, Document, DocumentChecked, Download, FolderOpened, Monitor, Refresh, Right, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { ArrowDown, ChatDotRound, Connection, Cpu, Delete, Document, DocumentChecked, Download, FolderOpened, Monitor, Refresh, Right, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import CaseDataBar from '@/components/sandbox/CaseDataBar.vue'
 import CodeEditor from '@/components/sandbox/CodeEditor.vue'
+import CodeAssistantPanel from '@/components/sandbox/CodeAssistantPanel.vue'
+import { taskScope } from '@/stores/taskScope'
+import { agentIdFromName } from '@/utils/nameUuid'
 import IdeSplit from '@/components/sandbox/IdeSplit.vue'
 import { isRunnable, whyNotRunnable } from '@/engine/runnable'
 import { PythonRunner, type PythonFile, type PythonOutputFile } from '@/engine/pythonRunner'
@@ -128,6 +143,16 @@ import type { ArtifactNode } from '@/types/sandbox'
 const props = defineProps<{ problemId: string }>()
 const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
+const assistantOpen = ref(false)
+const assistantToggle = ref<HTMLButtonElement>()
+const assistantThreadId = computed(() => {
+  if (sandbox.problemId !== props.problemId || !sandbox.sessionId) return ''
+  return `main-${agentIdFromName(JSON.stringify(['sandbox-code-assistant', taskScope.value?.key ?? '', sandbox.sessionId]))}`
+})
+function closeAssistant() {
+  assistantOpen.value = false
+  assistantToggle.value?.focus()
+}
 const msg = ref('')
 const confirming = ref(false)
 const cancelButton = ref<HTMLButtonElement>()
@@ -660,7 +685,22 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c-muted); .ready &, &.running { background: var(--c-primary); } &.running { animation: pulse 1s ease infinite; } }
 .handoff { padding: 8px 18px; border-bottom: 1px solid var(--c-primary-soft); background: var(--c-primary-soft); color: var(--c-primary-ink); a { margin-left: auto; color: inherit; } }
 .dim { color: var(--c-muted); }
-.ide-body { flex: 1; min-height: 0; overflow: hidden; }
+.ide-body { --assistant-width: clamp(300px, 28vw, 440px); position: relative; flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns .22s ease; }
+.ide-body.assistant-open { grid-template-columns: minmax(0, 1fr) var(--assistant-width); }
+.assistant-column { min-width: 0; min-height: 0; overflow: hidden; }
+.assistant-column > * { width: var(--assistant-width); box-sizing: border-box; }
+.assistant-toggle.active { color: var(--c-primary); background: var(--c-bg); }
+.assistant-toggle:active { transform: scale(.96); }
+.assistant-side-enter-active, .assistant-side-leave-active { transition: opacity .22s ease, transform .22s ease; }
+.assistant-side-enter-from, .assistant-side-leave-to { opacity: 0; transform: translateX(14px); }
+@media (max-width: 900px) {
+  .ide-body.assistant-open { grid-template-columns: minmax(0, 1fr) 0px; }
+  .assistant-column { position: absolute; inset: 0 0 0 auto; z-index: 3; width: min(100%, 370px); pointer-events: none; }
+  .assistant-column > * { width: 100%; pointer-events: auto; box-shadow: -12px 0 28px #0f172a1a; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ide-body, .assistant-side-enter-active, .assistant-side-leave-active { transition: none; }
+}
 .project-panel, .editor-panel, .terminal-panel { height: 100%; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .project-panel { background: var(--c-bg); }
 .panel-heading { min-height: 42px; padding: 0 14px; border-bottom: 1px solid var(--c-line); .count { margin-left: auto; } }
