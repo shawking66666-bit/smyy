@@ -1,2 +1,0 @@
-# Fixture manifests hash the actual source bytes across Windows/Linux checkouts.
-examples/*-analysis.md text eol=lf

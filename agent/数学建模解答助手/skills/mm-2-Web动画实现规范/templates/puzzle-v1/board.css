@@ -1,0 +1,1926 @@
+/* puzzle-v1 · board.css
+   画布网格 + 组件样式 + 动效。视觉令牌对齐 teaching_motion.css（原型青绿），
+   不引入任何题面元素：本文件只含结构与中性排版规则。 */
+
+:root {
+  color-scheme: light;
+  --bg: #f3fafa;
+  --card: #fff;
+  --line: #d9e9e9;
+  --line2: #eaf4f4;
+  --ink: #0b2e36;
+  --ink2: #3d6570;
+  --muted: #57727c;
+  --teal: #12a594;
+  --teal-d: #0b6e68;
+  --blue: #146c87;
+  --cyan: #1e9fc4;
+  --gold: #e0a04a;
+  --gold-d: #8a6313;
+  --warn: #b8543a;
+  --warn-bg: #fbf0ec;
+  --ok: #2f8f5b;
+  --r: 14px;
+  --shadow-1: 0 1px 2px rgb(11 46 54 / 5%), 0 8px 24px rgb(11 46 54 / 6%);
+  --shadow-2: 0 2px 4px rgb(11 46 54 / 5%), 0 16px 40px rgb(11 46 54 / 11%);
+  --ease: cubic-bezier(.22, .8, .3, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+
+/* ── 画布底座 ─────────────────────────────────────────── */
+
+.pz-canvas {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  padding: 26px;
+  /* 画布必须有确定高度：fr 行高依赖它，组件也据此测量可用区域 */
+  height: var(--pz-h, 560px);
+  min-height: 320px;
+  background:
+    radial-gradient(120% 80% at 0% 0%, #f0fbfa 0%, transparent 55%),
+    radial-gradient(90% 70% at 100% 100%, #f6f1e8 0%, transparent 60%),
+    var(--card);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--r) + 4px);
+  box-shadow: var(--shadow-1);
+  isolation: isolate;
+  /* 底纹用极淡点阵提示槽位边界，运行时若 fill 则隐藏 */
+  --pz-dot: rgb(18 165 148 / 9%);
+}
+
+.pz-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: radial-gradient(var(--pz-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+  opacity: 0;
+  transition: opacity .3s;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.pz-canvas[data-empty="true"]::before { opacity: 1; }
+
+/* 槽位：空态显示虚线框与角色提示 */
+.pz-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  animation: pz-rise .62s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+.pz-slot[data-empty="true"] {
+  border: 1px dashed var(--line);
+  border-radius: var(--r);
+  background: rgb(255 255 255 / 55%);
+  color: var(--muted);
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  letter-spacing: .06em;
+  padding: 18px;
+}
+
+.pz-slot[data-empty="true"]::after {
+  content: attr(data-hint);
+  text-align: center;
+}
+
+.pz-slot[data-role="figure"] { justify-content: stretch; }
+
+/* 文字槽位在拉伸行里垂直居中，避免单侧大片空白 */
+.pz-slot[data-role="text"] { justify-content: center; }
+
+/* 尺寸档：只调字号与留白，不改结构 */
+.pz-slot[data-size="xs"] { font-size: 12px; gap: 6px; }
+.pz-slot[data-size="sm"] { font-size: 13px; gap: 8px; }
+.pz-slot[data-size="md"] { font-size: 15px; }
+.pz-slot[data-size="lg"] { font-size: 16px; gap: 12px; }
+.pz-slot[data-size="xl"] { font-size: 17px; gap: 14px; }
+
+/* ── 通用入场动效 ─────────────────────────────────────── */
+
+@keyframes pz-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes pz-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pz-pop {
+  0% { opacity: 0; transform: scale(.94); }
+  60% { opacity: 1; transform: scale(1.012); }
+  100% { transform: scale(1); }
+}
+
+@keyframes pz-draw {
+  from { stroke-dashoffset: var(--dash, 1400); }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes pz-sweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* 组件根：进入即播，退出走 JS 加 .is-out */
+.pz-w {
+  animation: pz-rise .6s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+  transition: opacity .28s var(--ease), transform .28s var(--ease), filter .28s;
+}
+
+.pz-w.is-out {
+  opacity: 0;
+  transform: translateY(-8px) scale(.985);
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+/* 数据更新时的柔和高亮，避免整块重绘造成闪 */
+.pz-w.is-updating { animation: pz-pop .42s var(--ease) both; }
+
+/* 图槽位：组件撑满槽位，尺寸由画布声明而非组件决定 */
+.pz-slot > .pz-w { min-width: 0; }
+
+.pz-slot[data-role="figure"] > .pz-w,
+.pz-slot[data-role="any"] > .pz-w[data-type^="chart."] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pz-slot[data-role="text"] > .pz-w { flex: 0 0 auto; }
+
+/* 混合槽位里的文本组件按内容高度居中，不强行撑满 */
+.pz-slot[data-role="any"] { justify-content: center; }
+.pz-slot[data-role="any"] > .pz-w[data-type^="text."] { flex: 0 0 auto; }
+
+/* ── 画布框架件 ───────────────────────────────────────── */
+
+.pz-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: 0 1px 2px rgb(11 46 54 / 4%);
+  transition: transform .3s var(--ease), box-shadow .3s var(--ease), border-color .3s;
+}
+
+.pz-frame:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-1);
+  border-color: #c8e0e0;
+}
+
+.pz-frame--bare {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.pz-frame--bare:hover { transform: none; box-shadow: none; }
+
+/* ── 图组件容器 ───────────────────────────────────────── */
+
+.pz-chart {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* SVG 绝对定位：不参与布局，避免"测量高度→撑高容器→再测量"的正反馈
+   底部留 20px 给图注，图注始终贴底 */
+.pz-chart__svg {
+  position: absolute;
+  inset: 0 0 20px 0;
+  display: block;
+  width: 100%;
+  height: calc(100% - 20px);
+  overflow: visible;
+}
+
+/* 图注占位在底部，给 SVG 留出空间 */
+.pz-chart__cap {
+  position: relative;
+  z-index: 2;
+  margin-top: auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: .02em;
+}
+
+.pz-chart__cap b {
+  font-weight: 620;
+  color: var(--ink2);
+  letter-spacing: 0;
+}
+
+/* 读数组 */
+.pz-readout {
+  position: absolute;
+  z-index: 8;
+  padding: 8px 11px;
+  font-size: 12px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: rgb(255 255 255 / 96%);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow-1);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity .16s, transform .16s;
+  white-space: nowrap;
+}
+
+.pz-readout[data-show="true"] { opacity: 1; transform: none; }
+
+.pz-readout i {
+  font-style: normal;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--teal);
+  vertical-align: 1px;
+}
+
+/* 图例 */
+/* 图例固定在组件右上，让出左上给 y 轴标题 */
+.pz-chart[data-legend="true"] .pz-chart__svg {
+  top: 26px;
+  height: calc(100% - 46px);
+}
+
+.pz-legend {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.pz-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background .2s, border-color .2s, transform .18s var(--ease), opacity .2s;
+}
+
+.pz-legend button:hover { background: var(--line2); transform: scale(1.03); }
+.pz-legend button:active { transform: scale(.97); }
+.pz-legend button[aria-pressed="false"] { opacity: .38; }
+.pz-legend svg { flex: none; }
+
+/* SVG 内基础件 */
+.pz-axis { stroke: var(--line); stroke-width: 1; }
+.pz-grid { stroke: var(--line2); stroke-width: 1; }
+.pz-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.pz-tick--strong { fill: var(--ink2); font-weight: 600; }
+.pz-axtitle { fill: var(--ink2); font-size: 11.5px; letter-spacing: .04em; }
+.pz-series-line { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pz-band { opacity: .16; stroke: none; }
+.pz-mark { transition: transform .3s var(--ease), opacity .2s; }
+.pz-mark:hover { opacity: .82; }
+/* 柱体：只声明变形原点，生长动画交给 WAAPI，动画未跑时柱子保持完整可见 */
+.pz-bar { transform-box: fill-box; transform-origin: bottom; }
+.pz-bar--h { transform-box: fill-box; transform-origin: left; }
+.pz-dot { transition: r .18s var(--ease), opacity .2s; }
+.pz-cursor-line { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0; transition: opacity .16s; }
+.pz-cursor-dot { opacity: 0; transition: opacity .16s, cx .1s, cy .1s; }
+.pz-hot .pz-cursor-line,
+.pz-hot .pz-cursor-dot { opacity: .9; }
+.pz-link { fill: none; stroke-linecap: butt; transition: opacity .2s; }
+.pz-node { cursor: pointer; }
+.pz-node:hover > * { filter: brightness(1.06); }
+
+/* ── 文本组件 ─────────────────────────────────────────── */
+
+.pz-head { display: flex; flex-direction: column; gap: 4px; }
+
+.pz-kicker {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--teal-d);
+}
+
+.pz-title {
+  margin: 0;
+  font-size: 1.42em;
+  font-weight: 660;
+  line-height: 1.36;
+  letter-spacing: -.01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.pz-sub { font-size: .86em; color: var(--muted); line-height: 1.65; }
+
+.pz-lead {
+  margin: 0;
+  font-size: 1.06em;
+  line-height: 1.72;
+  color: var(--ink2);
+  border-left: 3px solid var(--teal);
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+}
+
+.pz-para {
+  margin: 0;
+  color: var(--ink2);
+  line-height: 1.78;
+  overflow-wrap: anywhere;
+}
+
+.pz-para em {
+  font-style: normal;
+  font-weight: 620;
+  color: var(--ink);
+  background: linear-gradient(transparent 62%, rgb(224 160 74 / 34%) 0);
+}
+
+.pz-formula {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, #fbfefe, #f4fafa);
+  border: 1px solid var(--line2);
+  border-left: 3px solid var(--cyan);
+  border-radius: 10px;
+}
+
+.pz-formula code {
+  font-family: "Latin Modern Math", "Cambria Math", "Times New Roman", serif;
+  font-size: 1.18em;
+  letter-spacing: .01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.pz-formula small { font-size: 11.5px; color: var(--muted); }
+
+.pz-formula .term {
+  border-radius: 4px;
+  padding: 0 2px;
+  transition: background .25s, box-shadow .25s;
+}
+
+.pz-formula .term.is-hot {
+  background: rgb(18 165 148 / 16%);
+  box-shadow: 0 0 0 2px rgb(18 165 148 / 12%);
+}
+
+/* 指标 */
+.pz-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  transition: transform .3s var(--ease), box-shadow .3s var(--ease);
+}
+
+.pz-kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-1); }
+
+.pz-kpi__label {
+  font-size: 11.5px;
+  letter-spacing: .06em;
+  color: var(--muted);
+}
+
+.pz-kpi__value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 1.85em;
+  font-weight: 660;
+  line-height: 1.15;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.pz-kpi__value u {
+  text-decoration: none;
+  font-size: .46em;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: .02em;
+}
+
+.pz-kpi__delta {
+  font-size: 11.5px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.pz-kpi__delta[data-tone="up"] { color: var(--teal-d); }
+.pz-kpi__delta[data-tone="down"] { color: var(--warn); }
+.pz-kpi__delta[data-tone="flat"] { color: var(--muted); }
+
+.pz-kpirow {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.pz-kpirow .pz-kpi { padding: 12px 13px; }
+.pz-kpirow .pz-kpi__value { font-size: 1.5em; }
+
+/* 表格 */
+.pz-tablewrap {
+  overflow: auto;
+  max-height: var(--tmax, 260px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  scrollbar-width: thin;
+}
+
+.pz-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .88em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pz-table th,
+.pz-table td {
+  padding: 8px 12px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line2);
+}
+
+.pz-table th:first-child,
+.pz-table td:first-child { text-align: left; }
+
+.pz-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  font-size: 11.5px;
+  font-weight: 620;
+  letter-spacing: .05em;
+  color: var(--muted);
+  background: #f7fbfb;
+  border-bottom: 1px solid var(--line);
+}
+
+.pz-table tbody tr { animation: pz-fade-in .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.pz-table tbody tr:hover { background: #f4fafa; }
+.pz-table caption { caption-side: bottom; padding-top: 8px; font-size: 11.5px; color: var(--muted); text-align: left; }
+
+/* 列表 */
+.pz-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pz-list li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  line-height: 1.7;
+  color: var(--ink2);
+  animation: pz-rise .5s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+
+.pz-list li::before {
+  content: attr(data-mark);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--teal-d);
+  background: rgb(18 165 148 / 11%);
+  border-radius: 6px;
+}
+
+/* 步骤条 */
+.pz-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pz-steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px 10px 14px;
+  background: #fbfdfd;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  transition: background .3s, border-color .3s, transform .3s var(--ease);
+}
+
+.pz-steps li::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  border-radius: 9px 0 0 9px;
+  background: var(--line);
+  transition: background .3s;
+}
+
+.pz-steps li.is-on { background: #f2fbfa; border-color: #c9e8e4; transform: translateY(-1px); }
+.pz-steps li.is-on::before { background: var(--teal); }
+
+.pz-steps b { font-size: .84em; font-weight: 620; color: var(--ink); }
+.pz-steps small { font-size: 11px; color: var(--muted); line-height: 1.55; }
+
+/* 标签 */
+.pz-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.pz-pills span {
+  padding: 3px 9px;
+  font-size: .78em;
+  color: var(--teal-d);
+  background: rgb(18 165 148 / 8%);
+  border: 1px solid rgb(18 165 148 / 18%);
+  border-radius: 999px;
+  transition: transform .2s var(--ease), background .2s;
+}
+
+.pz-pills span:hover { transform: translateY(-1px) scale(1.03); background: rgb(18 165 148 / 14%); }
+
+/* 引用 / 提示 / 徽标 */
+.pz-quote {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: .92em;
+  line-height: 1.75;
+  color: var(--ink2);
+  background: #fafcfc;
+  border-left: 3px solid var(--gold);
+  border-radius: 0 9px 9px 0;
+  overflow-wrap: anywhere;
+}
+
+.pz-quote cite { display: block; margin-top: 6px; font-size: 11px; font-style: normal; color: var(--muted); }
+
+.pz-note {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 11px 14px;
+  font-size: .9em;
+  line-height: 1.72;
+  color: var(--ink2);
+  background: #f6fbfb;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.pz-note::before {
+  content: "";
+  flex: none;
+  width: 3px;
+  align-self: stretch;
+  border-radius: 3px;
+  background: var(--cyan);
+}
+
+.pz-note[data-tone="success"] { background: #f2faf5; border-color: #d7ecdf; }
+.pz-note[data-tone="success"]::before { background: var(--ok); }
+.pz-note[data-tone="warn"] { background: var(--warn-bg); border-color: #f0ded7; }
+.pz-note[data-tone="warn"]::before { background: var(--warn); }
+.pz-note[data-tone="plain"] { background: #fafcfc; }
+.pz-note[data-tone="plain"]::before { background: var(--line); }
+
+.pz-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 2px 9px 2px 7px;
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: .04em;
+  color: var(--teal-d);
+  background: rgb(18 165 148 / 9%);
+  border-radius: 999px;
+}
+
+.pz-badge::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.pz-badge[data-tone="warn"] { color: var(--warn); background: var(--warn-bg); }
+.pz-badge[data-tone="mute"] { color: var(--muted); background: #f1f6f6; }
+.pz-badge[data-tone="gold"] { color: var(--gold-d); background: rgb(224 160 74 / 13%); }
+
+/* 定义卡 */
+.pz-def {
+  padding: 12px 15px;
+  background: #fbfdfd;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+}
+
+.pz-def dt {
+  font-size: .84em;
+  font-weight: 650;
+  color: var(--ink);
+  letter-spacing: .01em;
+}
+
+.pz-def dd { margin: 3px 0 0; font-size: .86em; line-height: 1.7; color: var(--ink2); }
+
+/* 左右对照 */
+.pz-cmp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  font-size: .88em;
+}
+
+.pz-cmp > div {
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #fbfdfd;
+  border: 1px solid var(--line2);
+}
+
+.pz-cmp .is-hl { background: #f2fbfa; border-color: #c9e8e4; font-weight: 620; color: var(--ink); }
+.pz-cmp i { font-style: normal; font-size: 11px; color: var(--muted); }
+
+/* 事件轴 */
+.pz-events { position: relative; display: flex; flex-direction: column; gap: 2px; padding-left: 4px; }
+
+.pz-events::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 9px;
+  width: 1px;
+  background: linear-gradient(var(--line), transparent);
+}
+
+.pz-events > div {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 0 6px 26px;
+  font-size: .86em;
+  color: var(--ink2);
+  animation: pz-rise .5s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+.pz-events > div::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 13px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--line);
+  transition: border-color .3s, background .3s;
+}
+
+.pz-events > div[data-status="now"] { color: var(--ink); font-weight: 600; }
+.pz-events > div[data-status="now"]::before { border-color: var(--teal); background: var(--teal); box-shadow: 0 0 0 4px rgb(18 165 148 / 13%); }
+.pz-events > div[data-status="past"]::before { border-color: var(--teal); }
+.pz-events time {
+  flex: none;
+  width: 44px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  letter-spacing: .02em;
+}
+
+/* 关系符 */
+.pz-divider {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  color: var(--muted);
+}
+
+.pz-divider b {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--teal-d);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  animation: pz-pop .5s var(--ease) both;
+  animation-delay: .18s;
+}
+
+.pz-divider small { font-size: 10.5px; letter-spacing: .1em; }
+
+.pz-source { font-size: 11px; color: var(--muted); letter-spacing: .02em; }
+
+/* ── 画布切换过渡（一致性元素的形变） ─────────────────── */
+
+.pz-transition {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--card);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .3s var(--ease);
+}
+
+.pz-canvas.is-morphing > .pz-slot { animation: pz-rise .48s var(--ease) both; }
+
+/* ── 画布级微调：只改对齐，不改结构 ─────────────────────
+   少数画布的版式依赖对齐方式（居中/顶对齐），用 data-canvas 作用域限定，
+   不影响其他画布的同名槽位。 */
+
+/* 中轴对称：标题、页脚沿中轴居中 */
+.pz-canvas[data-canvas="axis-symmetric"] .pz-slot[data-slot="head"],
+.pz-canvas[data-canvas="axis-symmetric"] .pz-slot[data-slot="foot"] {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* 侧栏图证：侧栏按侧边栏习惯顶对齐，不随高度居中 */
+.pz-canvas[data-canvas="rail-figure"] .pz-slot[data-slot="rail"] {
+  justify-content: flex-start;
+}
+
+/* 图文夹注：左右两列与主图共顶边，标题不浮在中间 */
+.pz-canvas[data-canvas="sandwich-notes"] .pz-slot[data-slot="lead"],
+.pz-canvas[data-canvas="sandwich-notes"] .pz-slot[data-slot="side"] {
+  justify-content: flex-start;
+}
+
+/* 图下三注：三段注释共顶边，否则字数不同会各自居中、底边参差 */
+.pz-canvas[data-canvas="figure-over-trio"] .pz-slot[data-slot="n1"],
+.pz-canvas[data-canvas="figure-over-trio"] .pz-slot[data-slot="n2"],
+.pz-canvas[data-canvas="figure-over-trio"] .pz-slot[data-slot="n3"] {
+  justify-content: flex-start;
+}
+
+/* ── 场景组件：等距背景板 ───────────────────────────────
+   一套令牌换掉等距内核的灰阶，保留其体块规则：实心、四档明暗、按深度遮挡。
+   颜色只承担语义：水=青、强调=青绿、警示=赭，其余全部走墨色明暗。 */
+
+.pz-w[data-type^="scene."] .pz-chart { overflow: hidden; }
+
+.pz-iso {
+  --anatomy-paper: #fff;
+  --anatomy-face: #fff;
+  --anatomy-top: #fff;
+  --anatomy-shade-0: #b9d1d7;
+  --anatomy-shade-1: #cfe2e6;
+  --anatomy-shade-2: #e2eff1;
+  --anatomy-shade-3: #f0f8f9;
+  --anatomy-lit-top: #d6f0eb;
+  --anatomy-lit-shade: #c2e7e0;
+  --anatomy-hi: #0b2e36;
+  --anatomy-mid: #5f7c85;
+  --anatomy-lo: #9cb6bb;
+  --anatomy-faint: #c3d7da;
+  --anatomy-lit: #0b6e68;
+  --anatomy-halo: #0b2e36;
+  --anatomy-halo-opacity: .16;
+  --anatomy-red: #b8543a;
+  --anatomy-green: #2f8f5b;
+  --anatomy-blue: #146c87;
+  --anatomy-weight: 1px;
+  --anatomy-dot: #4d727c;
+}
+
+.pz-iso path,
+.pz-iso circle { vector-effect: non-scaling-stroke; }
+.pz-iso .iso-fill { fill: var(--anatomy-paper); stroke: none; }
+.pz-iso .iso-solid[data-lit] > .iso-fill { fill: var(--anatomy-face); }
+.pz-iso .iso-shade, .pz-iso .iso-top { stroke: none; }
+.pz-iso .iso-shade[data-shade="0"] { fill: var(--anatomy-shade-0); }
+.pz-iso .iso-shade[data-shade="1"] { fill: var(--anatomy-shade-1); }
+.pz-iso .iso-shade[data-shade="2"] { fill: var(--anatomy-shade-2); }
+.pz-iso .iso-shade[data-shade="3"] { fill: var(--anatomy-shade-3); }
+.pz-iso .iso-top { fill: var(--anatomy-top); }
+.pz-iso .iso-solid[data-lit] > .iso-top { fill: var(--anatomy-lit-top); }
+.pz-iso .iso-solid[data-lit] > .iso-shade { fill: var(--anatomy-lit-shade); }
+.pz-iso .iso-solid[data-lit] > .iso-edge { stroke: var(--anatomy-lit); }
+.pz-iso .iso-hub { fill: var(--anatomy-hi); stroke: none; }
+.pz-iso .iso-halo { fill: var(--anatomy-halo); stroke: none; filter: blur(7px); opacity: var(--anatomy-halo-opacity); }
+.pz-iso .iso-line {
+  fill: none;
+  stroke: var(--anatomy-lo);
+  stroke-width: var(--anatomy-weight);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pz-iso .iso-line[data-tone="hi"] { stroke: var(--anatomy-hi); }
+.pz-iso .iso-line[data-tone="mid"] { stroke: var(--anatomy-mid); }
+.pz-iso .iso-line[data-tone="lo"] { stroke: var(--anatomy-lo); }
+.pz-iso .iso-line[data-tone="faint"] { stroke: var(--anatomy-faint); }
+.pz-iso .iso-line[data-tone="lit"] { stroke: var(--anatomy-lit); }
+.pz-iso .iso-line[data-tone="red"] { stroke: var(--anatomy-red); }
+.pz-iso .iso-line[data-tone="green"] { stroke: var(--anatomy-green); }
+.pz-iso .iso-line[data-tone="blue"] { stroke: var(--anatomy-blue); }
+.pz-iso .iso-dots circle { fill: var(--anatomy-dot); stroke: none; opacity: .3; }
+.pz-iso .iso-dots[data-tone="hi"] circle { opacity: .8; }
+.pz-iso .iso-dots[data-tone="mid"] circle { opacity: .42; }
+.pz-iso .iso-dots[data-tone="lo"] circle { opacity: .22; }
+.pz-iso .iso-dots[data-tone="faint"] circle { opacity: .12; }
+
+/* 材料：水与金属只换填充，不换结构 */
+.pz-iso .iso-solid.pz-mat-water > .iso-fill { fill: #e2f2f7; }
+.pz-iso .iso-solid.pz-mat-water > .iso-top { fill: #eaf7fa; }
+.pz-iso .iso-solid.pz-mat-water > .iso-shade { fill: #d3e9ef; }
+.pz-iso .iso-solid.pz-mat-gold > .iso-fill { fill: #fdf5e8; }
+.pz-iso .iso-solid.pz-mat-gold > .iso-top { fill: #fdf8ee; }
+.pz-iso .iso-solid.pz-mat-gold > .iso-shade { fill: #f6ebd6; }
+
+/* 装配式出场：按绘制顺序轻微上浮，末尾压住延时上限，避免大场景等太久 */
+.pz-iso__i {
+  animation: pz-iso-rise .54s var(--ease-out) both;
+  animation-delay: min(calc(var(--i, 0) * 24ms), 640ms);
+}
+
+@keyframes pz-iso-rise {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 运行态：只有一处会动，其余保持静止，避免背景板抢主图注意力 */
+.pz-iso [data-flow] { animation: pz-iso-flow 2s linear infinite; }
+
+@keyframes pz-iso-flow { to { stroke-dashoffset: -32; } }
+
+.pz-iso__pulse { animation: pz-iso-pulse 3s ease-in-out infinite; }
+
+@keyframes pz-iso-pulse {
+  0%, 100% { opacity: .28; }
+  46% { opacity: 1; }
+}
+
+.pz-iso__slide {
+  animation: pz-iso-slide var(--t, 9s) cubic-bezier(.45, 0, .55, 1) infinite alternate;
+}
+
+@keyframes pz-iso-slide {
+  from { transform: translate(0, 0); }
+  to { transform: translate(var(--dx, 0px), var(--dy, 0px)); }
+}
+
+.pz-iso__spin {
+  animation: pz-iso-spin var(--t, 6s) linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes pz-iso-spin { to { transform: rotate(360deg); } }
+
+.pz-iso__bob { animation: pz-iso-bob var(--t, 5s) ease-in-out infinite alternate; }
+
+@keyframes pz-iso-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--by, -4px)); }
+}
+
+/* 背景资料条：图下两行，环节链 + 实体图例，字都在图外 */
+.pz-scene-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  display: grid;
+  gap: 6px;
+  padding: 8px 2px 0;
+  background: linear-gradient(to top, var(--card) 78%, transparent);
+}
+
+.pz-scene-rail__chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink2);
+}
+
+.pz-scene-rail__tag {
+  padding-right: 6px;
+  font-size: 10.5px;
+  letter-spacing: .05em;
+  color: var(--muted);
+}
+
+.pz-scene-rail__step {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--line2);
+  color: var(--ink2);
+  white-space: nowrap;
+  animation: pz-rail-in .44s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 55ms + 140ms);
+}
+
+.pz-scene-rail__arrow {
+  position: relative;
+  width: 13px;
+  height: 1px;
+  background: var(--line);
+}
+
+.pz-scene-rail__arrow::after {
+  content: "";
+  position: absolute;
+  top: -2.4px;
+  right: 0;
+  width: 4.4px;
+  height: 4.4px;
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  transform: rotate(45deg);
+}
+
+.pz-scene-rail__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 15px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.pz-scene-rail__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pz-scene-rail__key em {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--line2);
+  border: 1px solid #b9d3d6;
+}
+
+.pz-scene-rail__key em[data-mark="lit"] {
+  background: #d6f0eb;
+  border-color: var(--teal);
+}
+
+.pz-scene-rail__key em[data-mark="water"] {
+  background: #e2f2f7;
+  border-color: #a8cedb;
+}
+
+.pz-scene-rail__key em[data-mark="line"] {
+  height: 2px;
+  border: 0;
+  border-radius: 2px;
+  background: #9cb6bb;
+}
+
+@keyframes pz-rail-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 手机端：所有多栏退化为单列，顺序保持阅读序 */
+@media (max-width: 860px) {
+  .pz-canvas {
+    grid-template-columns: 1fr !important;
+    grid-template-areas: none !important;
+    padding: 16px;
+    gap: 14px;
+  }
+  .pz-slot { grid-area: auto !important; }
+  .pz-steps { grid-auto-flow: row; grid-auto-columns: auto; }
+  .pz-cmp { grid-template-columns: 1fr; }
+  .pz-cmp > i { justify-self: center; }
+  .pz-kpirow { grid-auto-flow: row; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* ── 条件联动 ─────────────────────────────────────────── */
+/* 运行期选条件：胶囊滑块压在画布右上角，不改栅格、不占槽位 */
+.pz-cond {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 28px);
+  padding: 3px 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 84%);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgb(11 46 54 / 5%), 0 10px 24px rgb(11 46 54 / 7%);
+  backdrop-filter: blur(10px) saturate(1.15);
+  isolation: isolate;
+}
+
+.pz-cond__label {
+  padding: 0 8px;
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* 滑块：宽度与位移跟着选中的按钮走，切换时是形变而不是闪烁 */
+.pz-cond__ind {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  border-radius: 999px;
+  background: var(--teal-d);
+  opacity: 0;
+  transition: transform .44s var(--ease), width .44s var(--ease), opacity .2s;
+}
+
+.pz-cond__ind[data-ready="true"] { opacity: 1; }
+
+.pz-cond__btn {
+  position: relative;
+  z-index: 1;
+  padding: 4px 11px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--ink2);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color .3s var(--ease), transform .18s var(--ease);
+}
+
+.pz-cond__btn:hover { color: var(--ink); transform: scale(1.04); }
+.pz-cond__btn:active { transform: scale(.96); }
+.pz-cond__btn.is-on { color: #fff; }
+.pz-cond__btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+/* 运行期提示：更新被拒、变量没解析，都落在画布底部，不遮挡主体 */
+.pz-canvas__note {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  z-index: 7;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink2);
+  background: var(--warn-bg);
+  border: 1px solid #f0ded7;
+  box-shadow: var(--shadow-1);
+  animation: pz-fade-in .26s var(--ease) both;
+}
+
+.pz-canvas__note[data-kind="vars"] {
+  background: #fdf8ee;
+  border-color: #f0e3c9;
+  color: var(--gold-d);
+}
+
+/* ── 画布切换的形变衔接 ── */
+/* 旧内容克隆成浮层，朝新位置收拢并淡出；新内容从旧几何起飞。槽位自身的入场动画此时让位 */
+.pz-canvas[data-morph] .pz-slot { animation: none; }
+
+.pz-morph-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.pz-morph-ghost {
+  animation: none !important;
+  will-change: transform, opacity;
+}
+
+.pz-morph-ghost * { animation: none !important; }
+
+/* 条件选择器与图表图例都靠右上，有选择器时图例下移一层，避免叠在一起 */
+.pz-canvas[data-link="true"] .pz-legend { top: 34px; }
+
+/* ═══════════════════════════════════════════════════════
+   单幕讲解：流式画布 / 讲解卡片 / 滑杆 / 图表选中层
+   这一段的类名前缀仍用 pz-，与既有组件共用令牌，不另起一套色板。
+   ═══════════════════════════════════════════════════════ */
+
+/* ── 流式画布：高度跟随内容 ───────────────────────────── */
+/* grid 画布靠 --pz-h 定高，flow 画布必须把定高彻底关掉，
+   否则内容一多就被裁在 560px 里，滚动条永远不出现 */
+.pz-canvas--flow {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  padding: 26px;
+  overflow: visible;
+}
+
+.pz-canvas--flow::before { display: none; }
+
+.pz-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 主图行：给一个确定高度，图表才量得到可画的区域 */
+.pz-row[style*="--row-h"] { min-height: var(--row-h, 320px); }
+
+.pz-row[data-align="start"] { align-items: start; }
+
+/* 窄屏：并排行一律塌成一列。塌了以后主图仍在最前，不会被文字挤走 */
+@media (max-width: 860px) {
+  .pz-row { grid-template-columns: minmax(0, 1fr) !important; }
+  .pz-canvas--flow { padding: 18px 16px 22px; }
+}
+
+@media (max-width: 520px) {
+  .pz-canvas--flow .pz-kpirow { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .pz-slider__tick:nth-child(even):not(:last-child):not([data-on="true"]) { display: none; }
+}
+
+.pz-row[data-row="evidence-more"]:not(:has(> .pz-slot:not([data-empty="true"]))) {
+  display: none;
+}
+.pz-row[data-row="evidence-more"] > .pz-slot[data-empty="true"] { display: none; }
+.pz-row[data-row="evidence-more"]:has(> .pz-slot[data-empty="true"]) > .pz-slot:not([data-empty="true"]) { grid-column: 1 / -1; }
+
+/* 侧栏画布里靠边的那一列：滚动时留在视野里读结论 */
+.pz-slot[data-sticky="true"] {
+  position: sticky;
+  top: 14px;
+  align-self: start;
+}
+
+@media (max-width: 860px) {
+  .pz-slot[data-sticky="true"] { position: static; top: auto; }
+}
+
+/* ── 讲解卡片：槽位级外壳，不占组件位 ─────────────────── */
+.pz-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 15px 18px 17px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: 0 1px 2px rgb(11 46 54 / 4%);
+  transition: box-shadow .3s var(--ease), border-color .3s var(--ease), transform .3s var(--ease);
+}
+
+.pz-card:hover { box-shadow: var(--shadow-1); }
+
+.pz-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.pz-card__title {
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: .01em;
+  color: var(--teal-d);
+  line-height: 1.5;
+}
+
+.pz-card__sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+
+.pz-card__tag {
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: .04em;
+  color: var(--blue);
+  background: var(--line2);
+  border: 1px solid #d5e8ea;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.pz-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 卡片里放图表时，图要撑满卡片剩下的高度 */
+.pz-card__body > .pz-w[data-type^="chart."] { flex: 1 1 auto; min-height: 0; }
+
+/* 变体只改底色、边线与标题色，不改结构 */
+.pz-card[data-variant="figure"] {
+  padding: 14px 16px 14px;
+  background:
+    radial-gradient(120% 90% at 0% 0%, #f7fdfc 0%, transparent 58%),
+    var(--card);
+}
+
+.pz-card[data-variant="figure"] .pz-card__title { font-size: 14px; }
+
+.pz-card[data-variant="op"] {
+  background: linear-gradient(180deg, #fbfefe, #f5fbfb);
+  border-color: #d8ebea;
+}
+
+.pz-card[data-variant="evidence"] {
+  background: #fdfefe;
+  box-shadow: none;
+}
+
+.pz-card[data-variant="formula"] {
+  background: #f8fcfc;
+  border-left: 3px solid var(--teal);
+  box-shadow: none;
+}
+
+.pz-card[data-variant="constraint"] {
+  background: #fdfbf5;
+  border-color: #f0e3c9;
+  border-left: 3px solid var(--gold);
+  box-shadow: none;
+}
+
+.pz-card[data-variant="constraint"] .pz-card__title { color: var(--gold-d); }
+
+.pz-card[data-variant="conclusion"] {
+  background: #eef8f6;
+  border-color: #cfe7e5;
+}
+
+.pz-card[data-variant="hint"] {
+  background: #fafcfc;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.pz-card[data-tone="warn"] { background: var(--warn-bg); border-color: #f0ded7; }
+.pz-card[data-tone="warn"] .pz-card__title { color: var(--warn); }
+.pz-card[data-tone="gold"] .pz-card__title { color: var(--gold-d); }
+.pz-card[data-tone="blue"] .pz-card__title { color: var(--blue); }
+
+/* ── 图表选中层 ──────────────────────────────────────── */
+/* 数据层与选中层分开：滑杆动的时候只有这一层的 transform 在变 */
+.pz-mark-layer { pointer-events: none; }
+
+.pz-mark-cursor,
+.pz-mark-dot { transition: transform .34s var(--ease); will-change: transform; }
+
+.pz-mark-cursor line {
+  stroke: var(--teal-d);
+  stroke-width: 1.3;
+  stroke-dasharray: 4 4;
+  opacity: .5;
+}
+
+.pz-mark-cursor[data-style="solid"] line { stroke-dasharray: none; stroke-width: 1.1; opacity: .32; }
+
+.pz-mark-dot circle {
+  fill: var(--teal);
+  stroke: #fff;
+  stroke-width: 2.2;
+}
+
+.pz-mark-band {
+  fill: rgb(18 165 148 / 9%);
+  transition: x .34s var(--ease), width .34s var(--ease);
+}
+
+.pz-mark-base {
+  stroke: var(--gold);
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
+  opacity: .8;
+}
+
+.pz-mark-base-label {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--gold-d);
+}
+
+.pz-mark-label {
+  font-size: 11px;
+  font-weight: 620;
+  fill: var(--teal-d);
+}
+
+.pz-mark-col {
+  fill: rgb(18 165 148 / 8%);
+  stroke: rgb(18 165 148 / 22%);
+  stroke-width: 1;
+  transition: x .34s var(--ease);
+}
+
+.pz-mark-col-foot { stroke: var(--teal-d); stroke-width: 2; stroke-linecap: round; }
+.pz-mark-col-group { transition: transform .34s var(--ease); }
+
+/* 减少动效时选中层不做位移动画，但位置照样更新 */
+@media (prefers-reduced-motion: reduce) {
+  .pz-mark-cursor, .pz-mark-dot, .pz-mark-band, .pz-mark-col-group { transition: none; }
+}
+
+/* ── 滑杆 ────────────────────────────────────────────── */
+.pz-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pz-slider__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pz-slider__label {
+  font-size: 12px;
+  letter-spacing: .05em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pz-slider__value {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 660;
+  color: var(--teal-d);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.pz-slider__value u {
+  text-decoration: none;
+  font-size: .68em;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pz-slider__rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+}
+
+.pz-slider input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  z-index: 2;
+}
+
+/* 轨道用渐变把已选段画出来，比额外塞一条 fill 更省一层次 */
+.pz-slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--teal) var(--fill, 0%), #dbeaea var(--fill, 0%));
+}
+
+.pz-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: var(--teal);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgb(11 46 54 / 28%);
+  transition: transform .16s var(--ease), box-shadow .16s var(--ease);
+}
+
+.pz-slider input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.08); }
+.pz-slider input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.22); }
+.pz-slider input[type="range"]:focus { outline: none; }
+.pz-slider input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 5px rgb(18 165 148 / 20%);
+}
+
+.pz-slider input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: #dbeaea;
+}
+
+.pz-slider input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--teal);
+}
+
+.pz-slider input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--teal);
+  border: 2px solid #fff;
+}
+
+.pz-slider[data-static="true"] input { cursor: default; opacity: .55; }
+
+/* 刻度：贴在轨道下方，按百分比定位，与 input 的可拖范围对齐 */
+.pz-slider__ticks {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: 22px;
+  height: 14px;
+  pointer-events: none;
+}
+.pz-slider__rail[data-ticks="true"] { margin-bottom: 20px; }
+.pz-slider__tick:first-child { transform: translateX(0); }
+.pz-slider__tick:last-child { transform: translateX(-100%); }
+
+.pz-slider__tick {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pz-slider__tick[data-on="true"] { color: var(--teal-d); font-weight: 640; }
+.pz-canvas:has(.pz-slider[data-drag="true"]) :is(.pz-mark-cursor,.pz-mark-dot,.pz-mark-col-group) { transition: none; }
+
+/* 基准标记：在轨道上钉一根小金线，表示「全年日均」这类参照 */
+.pz-slider__base {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--gold);
+  transform: translateX(-50%);
+  z-index: 1;
+}
+
+.pz-slider__base::after {
+  content: attr(data-label);
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: .02em;
+  color: var(--gold-d);
+  white-space: nowrap;
+}
+
+.pz-slider__ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+/* 当前值浮签：跟手，只在拖动与悬停时出现，静止时让位给右上角的大字 */
+.pz-slider__bubble {
+  position: absolute;
+  top: -22px;
+  left: var(--at, 0%);
+  transform: translateX(-50%) scale(.9);
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 620;
+  color: #fff;
+  background: var(--teal-d);
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity .18s, transform .18s;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+.pz-slider:hover .pz-slider__bubble,
+.pz-slider[data-drag="true"] .pz-slider__bubble { opacity: 1; transform: translateX(-50%) scale(1); }
+
+/* ── 指标卡的用途变体 ─────────────────────────────────── */
+.pz-kpi { position: relative; }
+
+.pz-kpi__value { transition: color .3s var(--ease); }
+
+/* 主指标：一块大的数字，读数的视觉落点 */
+.pz-kpi[data-variant="hero"] { padding: 16px 18px 18px; }
+.pz-kpi[data-variant="hero"] .pz-kpi__value { font-size: 2.5em; letter-spacing: -.03em; }
+.pz-kpi[data-variant="hero"] .pz-kpi__label { font-size: 12px; }
+
+/* 紧凑读数：四联卡默认走这个，行高收紧以便四张并排不换行 */
+.pz-kpi[data-variant="compact"] { padding: 9px 11px; gap: 1px; border-radius: 10px; }
+.pz-kpi[data-variant="compact"] .pz-kpi__label { font-size: 11px; letter-spacing: .02em; }
+.pz-kpi[data-variant="compact"] .pz-kpi__value { font-size: 1.36em; }
+
+/* 对照读数：主值 + 一根对照基准，差值放在同一行 */
+.pz-kpi[data-variant="compare"] .pz-kpi__base {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.pz-kpi[data-tone="gold"] .pz-kpi__value { color: var(--gold-d); }
+.pz-kpi[data-tone="blue"] .pz-kpi__value { color: var(--blue); }
+.pz-kpi[data-tone="warn"] .pz-kpi__value { color: var(--warn); }
+
+.pz-kpi__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 1px 7px;
+  align-self: flex-start;
+  font-size: 10.5px;
+  font-weight: 620;
+  letter-spacing: .03em;
+  border-radius: 5px;
+  background: var(--line2);
+  color: var(--blue);
+}
+
+.pz-kpi__status[data-tone="ok"] { background: #edf8f2; color: var(--ok); }
+.pz-kpi__status[data-tone="warn"] { background: var(--warn-bg); color: var(--warn); }
+.pz-kpi__status[data-tone="gold"] { background: #fdf4e8; color: var(--gold-d); }
+
+.pz-kpi__status::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.pz-kpi__foot {
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* 区间读数：两端各一个数，中间一条短线 */
+.pz-kpi__range {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pz-kpi__range i {
+  flex: 1;
+  height: 2px;
+  min-width: 12px;
+  align-self: center;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--teal), rgb(18 165 148 / 18%));
+}
+
+/* ── 表格：密度、对齐、当前行 ─────────────────────────── */
+.pz-table--compact th,
+.pz-table--compact td { padding: 5px 9px; }
+
+.pz-table--compact { font-size: .82em; }
+
+.pz-table tbody tr td { transition: background .3s var(--ease), box-shadow .3s var(--ease); }
+
+/* 当前行：左侧一道竖线 + 淡青底，不换字色，避免整行发绿 */
+.pz-table tbody tr[aria-current="true"] td { background: #eef8f6; }
+.pz-table tbody tr[aria-current="true"] td:first-child { box-shadow: inset 3px 0 0 var(--teal-d); }
+.pz-table tbody tr[aria-current="true"] td:first-child { color: var(--teal-d); font-weight: 620; }
+
+/* 基准列：例如「日均」这一列，选中时给淡金底，与当前行区分开 */
+.pz-table td.is-base { background: #fdf8ee; }
+.pz-table thead th.is-base { color: var(--gold-d); }
+
+.pz-table__note {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+/* ── 说明条：来源 / 口径 / 判断 / 适用 / 待验证 ────────── */
+.pz-note[data-kind="judgment"] {
+  background: #f4fbf9;
+  border-color: #d3eae4;
+  color: var(--ink2);
+}
+
+.pz-note[data-kind="judgment"]::before { background: var(--teal-d); }
+.pz-note[data-kind="source"] { background: #fafdfd; border-color: var(--line2); }
+.pz-note[data-kind="source"]::before { background: var(--line); }
+.pz-note[data-kind="scope"] { background: #fbfcfe; border-color: #e2e9f2; }
+.pz-note[data-kind="scope"]::before { background: var(--blue); }
+.pz-note[data-kind="pending"] {
+  background: #fdfbf4;
+  border-color: #f0e3c9;
+  color: var(--gold-d);
+  border-style: dashed;
+}
+.pz-note[data-kind="pending"]::before { background: var(--gold); }
+
+.pz-note__chip {
+  flex: none;
+  align-self: flex-start;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  border-radius: 5px;
+  background: var(--line2);
+  color: var(--blue);
+}
+
+.pz-note[data-kind="judgment"] .pz-note__chip { background: #dff1ec; color: var(--teal-d); }
+.pz-note[data-tone="warn"] .pz-note__chip { background: #f6e2db; color: var(--warn); }
+.pz-note[data-tone="success"] .pz-note__chip { background: #dff0e6; color: var(--ok); }
+
+.pz-note__body { min-width: 0; }
+
+.pz-note__title {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 640;
+  letter-spacing: .03em;
+  color: var(--ink);
+}
+
+.pz-note em {
+  font-style: normal;
+  font-weight: 640;
+  color: var(--teal-d);
+}
+
+.pz-note[data-tone="warn"] em { color: var(--warn); }
+
+/* ── 动效总开关（播放器写入 body.pz-reduce） ───────────── */
+body.pz-reduce *,
+body.pz-reduce *::before,
+body.pz-reduce *::after {
+  animation-duration: .01ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: .01ms !important;
+}
+
+/* ── 指标卡 / 表格 / 说明的子件补齐 ───────────────────── */
+/* 组件用 hidden 控制条件件显隐，但这些子件自带 display，需要显式让位 */
+.pz-kpi [hidden],
+.pz-tablebox [hidden],
+.pz-note [hidden] { display: none !important; }
+
+.pz-kpi__delta { display: flex; align-items: baseline; gap: 4px; }
+.pz-kpi__delta-label { font-size: 10.5px; font-weight: 500; color: var(--muted); letter-spacing: .02em; }
+.pz-kpi__delta b { font-weight: 660; }
+
+.pz-kpi__base {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pz-kpi__base b { font-weight: 640; color: var(--ink2); }
+.pz-kpi__base u { text-decoration: none; font-size: .92em; }
+
+.pz-kpi__range b { font-weight: 660; font-size: .82em; color: var(--teal-d); }
+.pz-kpi__range u { text-decoration: none; font-size: .6em; font-weight: 600; color: var(--muted); }
+
+.pz-tablebox { min-width: 0; }
+.pz-table tbody tr[data-tone="muted"] td { color: var(--muted); }
+
+/* 说明条的尺寸档：卡片里默认用 sm，避免一条说明比正文还抢眼 */
+.pz-note[data-size="sm"] { padding: 8px 11px; font-size: .84em; }
+.pz-note[data-size="xs"] { padding: 6px 9px; font-size: .78em; }
+.pz-note[data-size="lg"] { padding: 13px 16px; font-size: .96em; }
+
+/* ── 卡片里的图表：卡片已是外层容器，图必须撑满卡片正文 ── */
+/* 槽位选择器（.pz-slot[data-role="figure"] > .pz-w）在套了卡片之后够不到组件，
+   卡片正文这一层要自己把图表立起来，否则图会塌成 0 高 */
+.pz-card__body { flex: 1 1 auto; min-height: 0; }
+
+.pz-card__body > .pz-w[data-type^="chart."],
+.pz-card__body > .pz-w[data-type^="scene."] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* 行内高度由 --row-h 给定，槽位要能把卡片撑满这一行 */
+.pz-row > .pz-slot { min-height: 0; }
+.pz-row[data-h="true"] > .pz-slot { min-height: var(--row-h); }
+
+/* ═══════════════════════════════════════════════════════
+   版面家族（canvas.frame）
+   同一套组件，四种版面处理。几何仍由各画布的 grid_css 决定，
+   这里只调「有没有卡、留白多少、底纹强弱」，让 20 块画布不长得一样。
+   bare  无卡：图与文字直接压在画布上，最干净
+   card  满卡：每个槽位一张卡，仪表盘感
+   split 半卡：主图裸放，文字与证据带卡，主次最分明
+   paper 纸面：白底 + 槽位左侧细线，像批注稿
+   ═══════════════════════════════════════════════════════ */
+
+.pz-canvas[data-frame="card"] {
+  padding: 20px;
+  gap: 14px;
+  background: #fbfefe;
+}
+
+.pz-canvas[data-frame="card"] .pz-card {
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgb(11 46 54 / 4%), 0 6px 18px rgb(11 46 54 / 5%);
+}
+
+.pz-canvas[data-frame="split"] { gap: 22px; }
+
+/* 半卡：卡片比画布略淡，主图那一侧仍是画布本身，视线自然先落到图上 */
+.pz-canvas[data-frame="split"] .pz-card {
+  background: rgb(255 255 255 / 72%);
+  box-shadow: none;
+}
+
+.pz-canvas[data-frame="paper"] {
+  gap: 22px 26px;
+  background: #fff;
+}
+
+.pz-canvas[data-frame="paper"] .pz-slot {
+  padding-left: 16px;
+  border-left: 2px solid var(--line2);
+}
+
+.pz-canvas[data-frame="paper"] .pz-slot[data-empty="true"] {
+  border-left: 2px dashed var(--line);
+  border-radius: 0 var(--r) var(--r) 0;
+}
+
+/* 纸面画布的图表槽位不额外缩进：图贴轴线会显得歪 */
+.pz-canvas[data-frame="paper"] .pz-slot[data-role="figure"] { padding-left: 0; border-left-color: var(--line); }
+
+@media (max-width: 860px) {
+  .pz-canvas[data-frame="card"] { padding: 14px; gap: 12px; }
+  .pz-canvas[data-frame="paper"] { gap: 16px; }
+  .pz-canvas[data-frame="paper"] .pz-slot { padding-left: 12px; }
+}
+
+/* 流式画布里的条件胶囊不能浮在内容上：改成流内一行，靠右 */
+.pz-canvas--flow .pz-cond {
+  position: static;
+  order: -1;
+  align-self: flex-end;
+  margin-bottom: -6px;
+  box-shadow: none;
+}
+
+/* 卡片必须撑满有高度的槽位：槽位是 flex 列，卡片默认只按内容高，
+   里面套图时图会被压成 0 高（只剩一行标题 + 一片空白） */
+.pz-slot > .pz-card { flex: 1 1 auto; min-height: 0; }
+
+/* 打印/导出 PDF 时把动效全关：入场动画的 opacity 首帧会让图在纸上变成一片白 */
+@media print {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -331,3 +331,9 @@ resume 受理后调用后端 `DELETE …/form-interrupts/{toolCallId}`；提交�
 - 消费集合不跨刷新持久化：刷新后的去重依赖后端 DELETE 与 `/form-interrupts` 的存活过滤。
 - 回归：`tests/interrupt-release.test.mjs`（忙排队三例）、`tests/gate-resume-follow.test.mjs`
   （提交后落库滞后期不重弹）。任务记录见 `tasks/2026-10-30-gate-submit-sync.md`。
+
+## 2026-11-11 S2 新动画使用 puzzle-v1
+
+S2 仅用 `puzzle-v1` 走 plan/seal/merge。全局与每问各交付一份离线 HTML，保留来源、选模、事实和输入版本对账。旧模板和生成入口已退役，旧检查点按当前来源重新封存。工作台保持按档加载，Blob 预览使用工作台自己的档位切换。
+
+主视觉从讲解目的选择，重复图型在质量报告中列出供独立复核。模板只存可复用的画布、组件和动效，题目内容在本题配置内。详见 [接入验收记录](tasks/2026-11-11-s2-puzzle-template.md)。

@@ -1,0 +1,216 @@
+/* puzzle-v1 · player.css — 幕播放器的页面级样式
+   只给「带播放器」的产物用。纯画布嵌入只需要 board.css。
+   色板与 board.css 共用令牌，不另起一套。 */
+
+body.pz-player {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--pz-font, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-size: 15px;
+  line-height: 1.72;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── 顶栏 ────────────────────────────────────────────── */
+.pz-top {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 56px;
+  padding: 0 18px;
+  background: rgb(255 255 255 / 97%);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+}
+
+.pz-brand {
+  font-size: 12.5px;
+  letter-spacing: .08em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pz-brand i { font-style: normal; font-weight: 600; color: var(--teal); }
+
+.pz-scene-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 620;
+  color: var(--teal-d);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pz-tools { display: flex; gap: 8px; }
+
+.pz-tbtn {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink2);
+  cursor: pointer;
+  transition: border-color .18s, color .18s, background .18s, transform .16s var(--ease);
+}
+
+.pz-tbtn:hover { border-color: var(--teal); color: var(--teal-d); transform: translateY(-1px); }
+.pz-tbtn:active { transform: scale(.97); }
+.pz-tbtn.is-on { background: var(--teal); border-color: var(--teal); color: #fff; }
+.pz-tbtn.is-on:hover { background: var(--teal-d); border-color: var(--teal-d); }
+.pz-tbtn:disabled { opacity: .45; cursor: default; transform: none; }
+.pz-tbtn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+/* ── 进度 ────────────────────────────────────────────── */
+.pz-prog {
+  position: fixed;
+  inset: 56px 0 auto 0;
+  z-index: 41;
+  height: 2px;
+  pointer-events: none;
+}
+
+.pz-prog i {
+  display: block;
+  width: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--teal), var(--cyan));
+  transition: width .45s ease;
+}
+
+/* ── 舞台与幕 ────────────────────────────────────────── */
+.pz-stage {
+  position: fixed;
+  inset: 56px 0 76px 0;
+  overflow: hidden;
+}
+
+.pz-act {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 26px 26px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(16px) scale(.996);
+  transition: opacity .42s ease, transform .46s var(--ease), visibility .42s;
+}
+
+.pz-act.is-active { opacity: 1; visibility: visible; transform: none; }
+
+.pz-act::-webkit-scrollbar { width: 9px; }
+.pz-act::-webkit-scrollbar-thumb { background: #cfe4e4; border-radius: 9px; }
+
+.pz-act__inner {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+/* 幕内的画布不要自己的外边距，间距由画布的 gap 统一给 */
+.pz-act__inner > .pz-canvas { margin: 0; }
+
+/* 流式画布已经自带内边距，幕里再套一层会太厚 */
+.pz-act__inner > .pz-canvas--flow {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ── 底栏 ────────────────────────────────────────────── */
+.pz-foot {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  height: 76px;
+  background: rgb(255 255 255 / 97%);
+  border-top: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+}
+
+.pz-nb {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  color: var(--ink2);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: border-color .18s, color .18s, background .18s, transform .16s var(--ease);
+}
+
+.pz-nb:hover { border-color: var(--teal); color: var(--teal-d); background: #f4fbfa; transform: scale(1.05); }
+.pz-nb:active { transform: scale(.94); }
+
+.pz-dots { display: flex; align-items: center; gap: 7px; }
+
+.pz-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  background: #cfe4e4;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: width .26s var(--ease), background .26s, border-radius .26s;
+}
+
+.pz-dot:hover { background: var(--cyan); }
+.pz-dot.is-on { width: 24px; background: var(--teal-d); border-radius: 5px; }
+
+.pz-pageind {
+  min-width: 52px;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pz-pageind b { font-size: 14px; color: var(--teal-d); }
+
+/* ── 窄屏 ────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .pz-top { gap: 6px; padding: 0 10px; height: 52px; }
+  .pz-brand { display: none; }
+  .pz-tools { gap: 4px; }
+  .pz-tbtn { padding: 4px 8px; font-size: 11px; }
+  .pz-prog { top: 52px; }
+  .pz-stage { top: 52px; bottom: 66px; }
+  .pz-act { padding: 14px 12px 20px; }
+  .pz-foot { height: 66px; }
+}
+
+/* 动效关闭时幕切换也不做位移动画 */
+body.pz-reduce .pz-act { transition: none; }
+
+.pz-partnav { display:flex;gap:6px;white-space:nowrap }
+.pz-partnav a { color:var(--ink2);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:4px 7px;font-size:12px }
+.pz-partnav a:hover,.pz-partnav a[aria-current="page"] { color:var(--teal-d);border-color:var(--teal);background:#f0faf9 }
+.pz-narration {
+  position:absolute;z-index:4;inset:auto 12px 12px;margin:0 auto;max-width:640px;
+  padding:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;
+  box-shadow:var(--shadow-1);font-size:13px;color:var(--ink);pointer-events:none;
+}
+@media (max-width: 900px) {
+  .pz-top--parts { display:grid;grid-template-columns:minmax(0,1fr) auto;height:88px;row-gap:0 }
+  .pz-top--parts .pz-brand { display:none }
+  .pz-top--parts .pz-partnav { grid-column:1 / -1;justify-content:center;align-self:start }
+  .pz-top--parts ~ .pz-stage { top:88px }
+  .pz-top--parts ~ .pz-prog { top:88px }
+}

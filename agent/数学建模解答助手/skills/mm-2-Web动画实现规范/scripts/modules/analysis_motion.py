@@ -23,7 +23,7 @@ def _number(value, minimum, maximum):
     return type(value) in (int, float) and minimum <= value <= maximum
 
 
-def validate_storyboards(question_count, records, *, check_files=False):
+def validate_storyboards(question_count, records, *, check_files=False, protocol=None):
     expected_ids = ["global", *(f"q{i:02d}" for i in range(1, question_count + 1))]
     by_question = {}
     errors = []
@@ -56,9 +56,9 @@ def validate_storyboards(question_count, records, *, check_files=False):
             errors.append(f"{question}：缺题目解析智能体编写的分镜")
             continue
         brief_scenes = by_question[question].get("scenes")
-        allowed = (3,) if question == "global" else (2, 3)
+        allowed = (1, 2, 3) if protocol == "puzzle-v1" else (3,) if question == "global" else (2, 3)
         if not isinstance(brief_scenes, list) or len(brief_scenes) not in allowed:
-            errors.append(f"{question}：分镜需要 {'3' if question == 'global' else '2–3'} 幕")
+            errors.append(f"{question}：分镜需要 {' / '.join(map(str, allowed))} 幕")
             continue
         for index, brief in enumerate(brief_scenes, 1):
             label = f"{question} 第 {index} 幕"
@@ -72,9 +72,9 @@ def validate_storyboards(question_count, records, *, check_files=False):
     return by_question, errors
 
 
-def brief_errors(parts, records):
+def brief_errors(parts, records, *, protocol=None):
     """Match each authored scene to the corresponding current S1 storyboard."""
-    storyboards, errors = validate_storyboards(len(parts) - 1, records)
+    storyboards, errors = validate_storyboards(len(parts) - 1, records, protocol=protocol)
     if errors:
         return errors
     for index, part in enumerate(parts):

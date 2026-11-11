@@ -133,7 +133,6 @@ S5a、S5b 与独立质检使用 mm-5 的《数学建模国赛论文模板》及�
 - 站点前端已按 `selected_model_id` 渲染「已选」；S2／S3 一律读这个字段，**不得另起一套命名**。
 - 用户明确说「跳过这一问／跳过逐问分析」时，该问标 `SKIPPED` 并记原因，**不阻塞**后续；该问沿用 S1a 的 `recommended_route`。
 
-**新协议开发状态（2026-11-06）**：`explanation-v1`维护源已实现目录、输入预检、三个全局与六类小问模板，注册为local-prototype/render_available=true；支持全局三幕、小问2–3幕full及单幕示例。调用、有限能力与错误契约见`skills/mm-2-Web动画实现规范/templates/explanation-v1/README.md`。试验任务用list/get→配置→render_explanation.py（显式--inputs）→独立check_explanation.py；来源含当前版本、可读路径与SHA-256，非教学小问按selection_ref对账selected_model_id。新协议不套旧补幕/四块/固定幕数/自测；默认S2仍走原scene_map，scene-demo不登记为完整档组。本地模板齐备不代表真实智能体闭环、运行态或前端交接通过，P3/M2仍未通过；真实验收只注入当前分析/契约/选模/facts/结果及调用说明，不提供最终配置、不擅改选模。
 
 **派发 S2 的注入清单（版本指针是硬要求，实测踩过）**：S1a 可能修订过多轮，`analysis_v1.0.md` **不一定是当前版**——曾出现 v1.0 写着「附件无法读取、`series=0`」（首轮失败产物）而 v1.1 才是正确内容。所以派发 `分析动画智能体` 前，你必须：
 
@@ -141,11 +140,13 @@ S5a、S5b 与独立质检使用 mm-5 的《数学建模国赛论文模板》及�
 2. 注入**当前**分析文件、`problem_contract.json`、`solution_map.json`、`facts.json`、页码图目录的**可读路径**——优先转发产物引用，不将旧版 YAML 标识直接当消费方路径（`facts.json` 的目录由 `probe_inputs.py --out-dir` 决定，**不在固定的 `truth/` 下**）；
 3. 若 `analysis_result.json` 缺失或没有 `primary_artifacts`，**不要自己挑一个版本**——回 S1a 让 `题目解析智能体` 补，或输出 `[HITL_REQUIRED]` 让用户确认。
 4. 注入对应整题与逐问的当前 `analysis_result.json`，供 S2 读取内部 `animation_brief`。正文仍只展示 `primary_artifacts`。分镜缺失、过期或冲突时派发题目解析智能体，以 `animation_brief_only=true` 按当前已审核稿补齐后再派 S2。已明确跳过逐问分析的问，以当前 S1a 分析和生效路线为依据补齐其分镜。这个补齐步骤属于已授权的动画准备，不重启选模。
-5. 逐问把当前结果 JSON 的 `selected_model_id` 与生效路线对账。默认按下方分档流程运行 `scene_parts.py plan`，预检分析可读性、分镜题号、版本、模型及各幕讲解依据。仍走历史完整场景入口时，可用 `render_animation.py --preflight <实际问数> --facts <facts.json>` 加各档 `--analysis-brief <结果 JSON>` 预检。按报错修复对应档，复验通过再派发。
+5. 逐问把当前结果 JSON 的 `selected_model_id` 与生效路线对账。默认按下方分档流程运行 `scene_parts.py plan`，预检分析可读性、分镜题号、版本、模型及各幕讲解依据。按报错修复对应档，复验通过再派发。
 
 补齐后仍无法通过预检时，回报 `BLOCKED` 并列出受影响档与缺件。当前批次尚无 HTML 时可登记预检失败报告 `qa/qa_animation.json`，用实际 ISO 检查时间 `checked_at`、空列表 `animation_files` 和检查项 `F0-分镜预检 / FAIL`，`detail` 写明对应档和原因。已有不同批次的报告保留原证据。
 
-**S2 分档派发与恢复（默认 scene_map）**
+**S2 分档派发与恢复（新任务默认 puzzle-v1）**
+
+新任务将 `protocol=puzzle-v1` 传给各档动画子任务，plan、seal、merge 一律加 `--protocol puzzle-v1`。按新版检查点继续续跑，不混入旧协议检查点。旧检查点按当前来源重新封存。全局与各问各自交付 HTML，文件顺序、阶段入口和独立验收继续沿用。
 
 若分镜需要实际散点或数值对照，先让题目解析智能体从附件或已核实的结果复算所需数据，在本批 `facts._evidence` 登记数据集、口径与来源。随后把同一份 facts 注入 plan、seal 和 merge。分镜缺数据时报告缺口，勿为满足结构补空节点画布。
 
@@ -158,7 +159,6 @@ S5a、S5b 与独立质检使用 mm-5 的《数学建模国赛论文模板》及�
 
 **依赖与失效**：题目／分析变更 → 动画、代码及下游全部标 `STALE`；代码或数据版本变更 → 旧结果、论文标 `STALE`；只改动画配色 → 仅重审动画，不要求重跑代码。**逐问级（2026-10-14 加）**：某问重做时，**只**把该问的旧版本标 `STALE`，并级联把动画／代码里**该问的部分**标 `STALE`——**只打标、不自动重跑**（是否重跑由用户在闸门里决定，避免连锁烧预算）。阶段产物写 `artifacts/<case_id>/state.json`（`case_id, stage, status, revision, input_hashes, artifacts, missing_inputs, retry_count, last_error, updated_at`）；逐问另写 `artifacts/<case_id>/questions/qNN/state.json`（在阶段台账字段基础上加 `question_id, selected_model_id, question_status, stale_at, stale_reason, supersedes`）。同类错误自动修订最多 3 次，之后停下找用户决策。
 
-显式 `explanation-v1` 改版时，S2 传入受影响档的上一版交付及当前权威分析、选模、数据和结果引用。子智能体回报 `STALE` 或 `STALE_SOURCE` 时，按对应问题在上述台账打标，保留其他当前档位。来源仍为当前且用户只调整讲解配置时，验收新版后再更新该档交付指针。
 
 **阶段推进前对账（尤其是后台任务返回后）**：先 `task_list` 核对任务 ID 与终态，再读取该子会话最近的 `【TASK_RESULT】`，逐文件核对登记路径、存在性及 `artifacts/<case_id>/` 前缀；任务终态不等于交付完成，`PARTIAL`/`BLOCKED`/缺文件时保留当前阶段并报告缺件。父会话 run 已结束只表示本轮结束，不代表后台任务失败；收到完成通知才继续核验。**已经发出**的闸门（1'A／1'B／1'C／2'／3 —— 按 §六 按需发，不是每轮必有）必须等待对应表单的真实用户提交，未提交、超时取消或仅显示「会话已停止」都不得当作批准；**没有发闸门的步骤不要虚构一张表单**（§七 的 `等待人工` 只在表单真渲染出来时才写）；用户明确停止后不自行唤醒或重派，只有用户主动发起新指令才继续。对账结果写入 `artifacts/<case_id>/state.json`，记录任务 ID、子会话 ID、实际产物路径、闸门待提交/已提交及下一步，不把推断写成已完成。
 

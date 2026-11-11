@@ -16,6 +16,46 @@ ORDER = ["global", "q01", "q02", "q03", "q04"]
 
 
 class ScenePartsTest(unittest.TestCase):
+    def test_puzzle_v1_seals_and_renders_single_act_per_part(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources, drafts, facts = self.make_inputs(root)
+            common = ["--protocol", "puzzle-v1", "--contract", root / "problem_contract.json",
+                      "--facts", facts, "--solution-map", root / "solution_map.json"]
+            all_sources = [arg for q in ORDER for arg in ("--source", *sources[q])]
+            ledger = root / "parts"
+            plan = json.loads(self.cli("plan", *common, *all_sources, "--parts-dir", ledger).stdout)
+            for q in ORDER:
+                self.cli("seal", *common, "--source", *sources[q], "--plan", plan["plan"],
+                         "--only", q, "--draft", drafts[q], "--out", ledger / f"{q}.json")
+            problem = next((REPO / "scripts/port/fixtures").rglob("D题.pdf"))
+            out = root / "animation"
+            self.cli("merge", *common, *all_sources, "--parts-dir", ledger, "--title", "示例",
+                     "--problem", problem, "--scene-map", root / "scene_map.json", "--out-dir", out)
+            quality = json.loads((out / "quality_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(quality["html_files"]), 5)
+            self.assertTrue(quality["warnings"])
+            html = out / quality["html_files"][1]
+            self.assertIn('"values": [4, 7]', html.read_text(encoding="utf-8"))
+            def qa():
+                return subprocess.run([sys.executable, "-B", str(CHECK), "--analysis-only",
+                                       "--animation", str(out)], capture_output=True, encoding="utf-8")
+            verified = qa()
+            self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+            legacy = root / "legacy.json"
+            legacy.write_text('{"parts":[]}', encoding="utf-8")
+            retired = subprocess.run(
+                [sys.executable, "-B", str(SCRIPTS / "render_animation.py"), "--analysis-only",
+                 "--scene-map", str(legacy), "--problem", str(problem), "--facts", str(facts),
+                 "--analysis-brief", str(sources["global"][0]), "--out-dir", str(root / "legacy")],
+                capture_output=True, encoding="utf-8",
+            )
+            self.assertNotEqual(retired.returncode, 0)
+            self.assertIn("旧动画模板已退役", retired.stderr)
+            self.assertFalse((root / "legacy").exists())
+            html.write_text("tampered", encoding="utf-8")
+            self.assertNotEqual(qa().returncode, 0)
+
     def test_resume_after_partial_authoring_then_render_all_five_parts(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -160,4 +200,31 @@ class ScenePartsTest(unittest.TestCase):
             "case_id": "resume-fixture", "tasks": [{"question_id": q} for q in ORDER[1:]],
         })
         write(root / "solution_map.json", {"case_id": "resume-fixture", "routes": routes})
-        return sources, drafts, write(root / "facts.json", facts)
+        facts = write(root / "facts.json", facts)
+        facts.write_text(json.dumps({"_series": {"sample": [4, 7]}}), encoding="utf-8")
+        for q in ORDER:
+            result_path, _ = sources[q]
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+            brief = result["animation_brief"]["scenes"][0]
+            result["animation_brief"]["scenes"] = [brief]
+            result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+            part = json.loads(drafts[q].read_text(encoding="utf-8"))
+            part.update(protocol="puzzle-v1", scenes=[{
+                "h1": brief["claim"],
+                "source_anchor": brief["source_anchors"][0],
+                "takeaway": "第二档读数较高",
+                "visual_choice": {"slot": "figure", "purpose": "comparison", "reason": "两档同标尺比较"},
+                "board": {
+                    "canvas": "single-act",
+                    "link": {"ui": False, "options": [{"value": n} for n in ("甲", "乙")]},
+                    "slots": {
+                        "open": [{"type": "text.heading", "title": brief["claim"]}],
+                        "figure": {"type": "chart.bar", "categories": ["甲", "乙"],
+                                   "series": [{"values": {"from": "facts:sample"}}]},
+                        "op": [{"type": "text.slider", "items": ["甲", "乙"]}],
+                    },
+                },
+                "script": [{"focus": "figure", "value": value, "caption": "比较" + value} for value in ("甲", "乙")],
+            }])
+            drafts[q].write_text(json.dumps(part, ensure_ascii=False), encoding="utf-8")
+        return sources, drafts, facts

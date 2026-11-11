@@ -149,12 +149,21 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int, analys
         except json.JSONDecodeError:
             quality = {}
     if "protocol" in quality:
+        if quality["protocol"] == "puzzle-v1":
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mm-2-Web动画实现规范/scripts"))
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mm-2-Web动画实现规范/scripts/modules"))
+            from puzzle_render import verify_outputs
+            try:
+                count = verify_outputs(animation_dir, quality)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                return [_item("PZ1-分档与完整性", "FAIL", str(exc))]
+            return [
+                _item("PZ1-分档与完整性", "PASS", f"{count} 个独立 HTML，分档导航与输出哈希一致"),
+                *[_item("PZ2-图型重复复核", "NOT_TESTED", warning) for warning in quality.get("warnings", [])],
+                _item("PZ3-视觉与操作", "NOT_TESTED", "须在浏览器验证图元、滑杆、遮挡、讲解和窄屏"),
+            ]
         if analysis_only:
             return [_item("F14-机制舞台", "FAIL", "分析模式参数需要 scene_map 分档产物")]
-        if quality["protocol"] == "explanation-v1":
-            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mm-2-Web动画实现规范/scripts"))
-            from modules.explanation_qa import check_explanation
-            return check_explanation(animation_dir)
         return [_item("EX1-协议分流", "FAIL", "显式协议尚无对应验收实现；禁止套用旧阈值或确定性自测放行")]
     deterministic = str(quality.get("generation_mode") or "") == "deterministic-facts"
 

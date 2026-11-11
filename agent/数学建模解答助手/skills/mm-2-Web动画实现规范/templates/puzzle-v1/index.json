@@ -1,0 +1,754 @@
+{
+  "protocol": "puzzle-v1",
+  "note": "这是导航清单。每个条目的完整数据契约（字段、限制、示例）在它自己的单文件里。",
+  "link": "条件联动（选择条件 → 换数据 → 换结论 → 图文同步）由拼装器提供，写在 spec.link；图元点选靠图表 interact 里的 pick-*。",
+  "counts": {
+    "canvases": 23,
+    "charts": 25,
+    "texts": 19
+  },
+  "canvases": [
+    {
+      "id": "full-figure",
+      "label": "主视觉独奏",
+      "intent": "一整块数据图说话，只有标题与图注陪衬",
+      "grid": "head / figure / foot",
+      "slots": "head:text·sm·1-2 figure:figure·xl·1-1 foot:text·xs·0-2",
+      "file": "canvases/full-figure.js",
+      "has_example": true
+    },
+    {
+      "id": "hero-split",
+      "label": "左文右图",
+      "intent": "左侧解释机制，右侧同步呈现变化",
+      "grid": "body",
+      "slots": "text:text·md·1-3 figure:figure·lg·1-1",
+      "file": "canvases/hero-split.js",
+      "has_example": true
+    },
+    {
+      "id": "split-reverse",
+      "label": "左图右文",
+      "intent": "先给视觉结论，再用文字解释成立条件",
+      "grid": "body",
+      "slots": "figure:figure·lg·1-1 text:text·md·1-3",
+      "file": "canvases/split-reverse.js",
+      "has_example": true
+    },
+    {
+      "id": "compare-duo",
+      "label": "双图对照",
+      "intent": "两个同构视觉并置，比较差异本身",
+      "grid": "head / dual / foot",
+      "slots": "head:text·sm·1-1 left:figure·md·1-1 mid:text·xs·0-1 right:figure·md·1-1 foot:text·xs·1-2",
+      "file": "canvases/compare-duo.js",
+      "has_example": true
+    },
+    {
+      "id": "tri-panel",
+      "label": "三栏并列",
+      "intent": "视觉、解释、指标三线并行，一眼看全",
+      "grid": "body",
+      "slots": "a:figure·md·1-1 b:text·sm·1-3 c:text·sm·1-4",
+      "file": "canvases/tri-panel.js",
+      "has_example": true
+    },
+    {
+      "id": "dashboard-quad",
+      "label": "四宫格指标盘",
+      "intent": "四个独立读数或小图拼成一块面板",
+      "grid": "quad",
+      "slots": "tl:any·sm·1-1 tr:any·sm·1-1 bl:any·sm·1-1 br:any·sm·1-1",
+      "file": "canvases/dashboard-quad.js",
+      "has_example": true
+    },
+    {
+      "id": "stage-narrative",
+      "label": "舞台叙述",
+      "intent": "上方演出主视觉，下方一条讲解带同步推进",
+      "grid": "head / stage / narrator",
+      "slots": "head:text·sm·1-2 stage:figure·xl·1-1 narrator:text·sm·1-2",
+      "file": "canvases/stage-narrative.js",
+      "has_example": true
+    },
+    {
+      "id": "stack-flow",
+      "label": "上文下图带流程",
+      "intent": "先文字立论，再用图与流程落地到步骤",
+      "grid": "text / figure / flow",
+      "slots": "text:text·sm·1-2 figure:figure·lg·1-1 flow:text·xs·1-1",
+      "file": "canvases/stack-flow.js",
+      "has_example": true
+    },
+    {
+      "id": "timeline-band",
+      "label": "时间带",
+      "intent": "横向时间轴承载事件与决策，图作为背景证据",
+      "grid": "head / figure / events",
+      "slots": "head:text·sm·1-2 figure:figure·lg·1-1 events:text·sm·1-2",
+      "file": "canvases/timeline-band.js",
+      "has_example": true
+    },
+    {
+      "id": "pyramid-arg",
+      "label": "金字塔论证",
+      "intent": "结论在最上，依据居中，数据兜底",
+      "grid": "thesis / ground / base",
+      "slots": "thesis:text·md·1-1 ground:figure·lg·1-1 base:text·xs·1-2",
+      "file": "canvases/pyramid-arg.js",
+      "has_example": true
+    },
+    {
+      "id": "rail-figure",
+      "label": "侧栏图证",
+      "intent": "窄侧栏竖排读数，右侧大图承担全部视觉重量",
+      "grid": "rail / figure",
+      "slots": "rail:text·sm·1-4 figure:figure·xl·1-1",
+      "file": "canvases/rail-figure.js",
+      "has_example": true
+    },
+    {
+      "id": "sandwich-notes",
+      "label": "图文夹注",
+      "intent": "主图居中占主势，左右窄注贴边说明",
+      "grid": "lead / figure / side",
+      "slots": "lead:text·sm·1-2 figure:figure·xl·1-1 side:text·xs·1-3",
+      "file": "canvases/sandwich-notes.js",
+      "has_example": true
+    },
+    {
+      "id": "figure-over-trio",
+      "label": "图下三注",
+      "intent": "通栏主图在上，三段并列注释在下接住结论",
+      "grid": "figure / n1 / n2 / n3",
+      "slots": "figure:figure·xl·1-1 n1:text·xs·1-2 n2:text·xs·1-2 n3:text·xs·1-2",
+      "file": "canvases/figure-over-trio.js",
+      "has_example": true
+    },
+    {
+      "id": "duo-over-caption",
+      "label": "双图上注下",
+      "intent": "两图并排承担对照，通栏说明在下方收口",
+      "grid": "head / l / r / foot",
+      "slots": "head:text·sm·1-2 l:figure·md·1-1 r:figure·md·1-1 foot:text·xs·1-2",
+      "file": "canvases/duo-over-caption.js",
+      "has_example": true
+    },
+    {
+      "id": "bento-cross",
+      "label": "交贯便当",
+      "intent": "主图跨行占左半，右栏上下咬合副图与脚注",
+      "grid": "head / fig / side / foot",
+      "slots": "head:text·sm·1-2 fig:figure·xl·1-1 side:any·md·1-1 foot:text·xs·1-2",
+      "file": "canvases/bento-cross.js",
+      "has_example": true
+    },
+    {
+      "id": "axis-symmetric",
+      "label": "中轴对称",
+      "intent": "标题与指标带居中压轴，正文左右对开",
+      "grid": "head / band / left / right / foot",
+      "slots": "head:text·md·1-1 band:text·sm·1-1 left:figure·md·1-1 right:text·md·1-3 foot:text·xs·1-1",
+      "file": "canvases/axis-symmetric.js",
+      "has_example": true
+    },
+    {
+      "id": "column-pair",
+      "label": "双栏通图",
+      "intent": "两栏并列陈述在先，通栏数据图在后兜底",
+      "grid": "head / c1 / c2 / fig",
+      "slots": "head:text·sm·1-1 c1:text·sm·1-2 c2:text·sm·1-2 fig:figure·lg·1-1",
+      "file": "canvases/column-pair.js",
+      "has_example": true
+    },
+    {
+      "id": "split-tall",
+      "label": "双列双证",
+      "intent": "左右各成一套标题加图，两块证据平行并列",
+      "grid": "la / lb / fa / fb",
+      "slots": "la:text·sm·1-2 lb:text·sm·1-2 fa:figure·md·1-1 fb:figure·md·1-1",
+      "file": "canvases/split-tall.js",
+      "has_example": true
+    },
+    {
+      "id": "deck-trio",
+      "label": "三格甲板",
+      "intent": "三块等宽格位横排读数，结论压在最下",
+      "grid": "head / g1 / g2 / g3 / foot",
+      "slots": "head:text·sm·1-2 g1:any·md·1-1 g2:any·md·1-1 g3:any·md·1-1 foot:text·xs·1-1",
+      "file": "canvases/deck-trio.js",
+      "has_example": true
+    },
+    {
+      "id": "quote-anchor",
+      "label": "论断锚定",
+      "intent": "论断占顶部整行，证据与理由在下方并排承接",
+      "grid": "quote / fig / why",
+      "slots": "quote:text·md·1-1 fig:figure·lg·1-1 why:text·md·1-3",
+      "file": "canvases/quote-anchor.js",
+      "has_example": true
+    },
+    {
+      "id": "single-act",
+      "label": "单幕讲解",
+      "intent": "一屏读不完的一问：主图在上，操作与读数居中，证据与方法在下",
+      "grid": "open / figure / op / evidence / foot",
+      "slots": "open:text·lg·1-2 figure:figure·xl·1-1 op:any·md·1-6 evA:any·sm·0-3 evB:any·sm·0-3 evC:any·sm·0-3 evD:any·sm·0-3 foot:text·xs·0-2",
+      "file": "canvases/single-act.js",
+      "has_example": true
+    },
+    {
+      "id": "single-act-rail",
+      "label": "单幕·侧栏",
+      "intent": "主图占主区，结论贴在侧栏一路跟着，证据与口径放在下面",
+      "grid": "open / main / evidence / foot",
+      "slots": "open:text·lg·1-2 figure:figure·xl·1-1 rail:text·sm·1-4 evA:any·sm·0-3 evB:any·sm·0-3 foot:text·xs·0-2",
+      "file": "canvases/single-act-rail.js",
+      "has_example": true
+    },
+    {
+      "id": "single-act-duo",
+      "label": "单幕·对照",
+      "intent": "两张图同尺同游标，下面直接给判断与逐项差异",
+      "grid": "open / pair / op / judge / foot",
+      "slots": "open:text·lg·1-2 figA:figure·lg·1-1 figB:figure·lg·1-1 op:any·md·1-5 verdict:any·md·1-2 table:any·sm·1-1 foot:text·xs·0-2",
+      "file": "canvases/single-act-duo.js",
+      "has_example": true
+    }
+  ],
+  "charts": [
+    {
+      "id": "chart.line",
+      "label": "折线",
+      "family": "series",
+      "summary": "连续序次上的变化、交叉与拐点",
+      "req": [
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "legend-toggle",
+        "area-band",
+        "pick-point"
+      ],
+      "file": "charts/line.js"
+    },
+    {
+      "id": "chart.area",
+      "label": "面积",
+      "family": "series",
+      "summary": "强调单条序列的量级与累积感",
+      "req": [
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "legend-toggle",
+        "pick-point"
+      ],
+      "file": "charts/area.js"
+    },
+    {
+      "id": "chart.areaStack",
+      "label": "堆叠面积",
+      "family": "series",
+      "summary": "整体规模与各分项构成同时要看",
+      "req": [
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "legend-toggle",
+        "pick-point"
+      ],
+      "file": "charts/areaStack.js"
+    },
+    {
+      "id": "chart.bar",
+      "label": "分组柱",
+      "family": "category",
+      "summary": "离散类别的横向对比",
+      "req": [
+        "categories",
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "legend-toggle",
+        "pick-category"
+      ],
+      "file": "charts/bar.js"
+    },
+    {
+      "id": "chart.barStack",
+      "label": "堆叠柱",
+      "family": "category",
+      "summary": "各类别的总量与内部构成",
+      "req": [
+        "categories",
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "legend-toggle",
+        "pick-category"
+      ],
+      "file": "charts/barStack.js"
+    },
+    {
+      "id": "chart.barH",
+      "label": "条形排行",
+      "family": "category",
+      "summary": "名称较长的排行，横向读更省空间",
+      "req": [
+        "categories",
+        "series"
+      ],
+      "interact": [
+        "hover-readout"
+      ],
+      "file": "charts/barH.js"
+    },
+    {
+      "id": "chart.scatter",
+      "label": "散点",
+      "family": "series",
+      "summary": "两变量关系、聚集与离群",
+      "req": [
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "pick-point"
+      ],
+      "file": "charts/scatter.js"
+    },
+    {
+      "id": "chart.scatterFit",
+      "label": "散点+拟合+残差",
+      "family": "series",
+      "summary": "展示拟合质量，残差分布是否随机",
+      "req": [
+        "series",
+        "fit",
+        "residuals"
+      ],
+      "interact": [
+        "hover-readout",
+        "pick-point"
+      ],
+      "file": "charts/scatterFit.js"
+    },
+    {
+      "id": "chart.bubble",
+      "label": "气泡",
+      "family": "series",
+      "summary": "三个变量同时表达：位置两维、大小一维",
+      "req": [
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "pick-point"
+      ],
+      "file": "charts/bubble.js"
+    },
+    {
+      "id": "chart.radar",
+      "label": "雷达",
+      "family": "series",
+      "summary": "多维度能力的形状对比",
+      "req": [
+        "axes",
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "legend-toggle"
+      ],
+      "file": "charts/radar.js"
+    },
+    {
+      "id": "chart.pie",
+      "label": "饼",
+      "family": "share",
+      "summary": "构成占比，强调部分与整体的直觉",
+      "req": [
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "pick-slice"
+      ],
+      "file": "charts/pie.js"
+    },
+    {
+      "id": "chart.donut",
+      "label": "环",
+      "family": "share",
+      "summary": "占比 + 中心放一个总量或结论数字",
+      "req": [
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "pick-slice"
+      ],
+      "file": "charts/donut.js"
+    },
+    {
+      "id": "chart.heatmap",
+      "label": "热力矩阵",
+      "family": "matrix",
+      "summary": "两个分类维度的强度分布，找出热点格",
+      "req": [
+        "x_labels",
+        "y_labels",
+        "values"
+      ],
+      "interact": [
+        "hover-readout"
+      ],
+      "file": "charts/heatmap.js"
+    },
+    {
+      "id": "chart.contour",
+      "label": "等值线场",
+      "family": "grid",
+      "summary": "二维标量场的峰谷与走向",
+      "req": [
+        "nx",
+        "ny",
+        "values"
+      ],
+      "interact": [
+        "hover-readout"
+      ],
+      "file": "charts/contour.js"
+    },
+    {
+      "id": "chart.surface",
+      "label": "等距曲面",
+      "family": "grid",
+      "summary": "标量场的立体起伏，强调高度直觉",
+      "req": [
+        "nx",
+        "ny",
+        "values"
+      ],
+      "interact": [],
+      "file": "charts/surface.js"
+    },
+    {
+      "id": "chart.boxplot",
+      "label": "箱线",
+      "family": "distribution",
+      "summary": "分组分布的中心、离散与离群点",
+      "req": [
+        "series"
+      ],
+      "interact": [
+        "hover-readout",
+        "pick-category"
+      ],
+      "file": "charts/boxplot.js"
+    },
+    {
+      "id": "chart.waterfall",
+      "label": "瀑布",
+      "family": "bridge",
+      "summary": "从起点到终点的增减拆解",
+      "req": [
+        "items"
+      ],
+      "interact": [
+        "hover-readout"
+      ],
+      "file": "charts/waterfall.js"
+    },
+    {
+      "id": "chart.pareto",
+      "label": "帕累托",
+      "family": "category",
+      "summary": "少数关键项贡献大部分总量",
+      "req": [
+        "categories",
+        "series"
+      ],
+      "interact": [
+        "hover-readout"
+      ],
+      "file": "charts/pareto.js"
+    },
+    {
+      "id": "chart.sankey",
+      "label": "桑基",
+      "family": "flow",
+      "summary": "流量在层级间的分流与汇聚",
+      "req": [
+        "nodes",
+        "links"
+      ],
+      "interact": [
+        "hover-path",
+        "hover-readout",
+        "pick-node"
+      ],
+      "file": "charts/sankey.js"
+    },
+    {
+      "id": "chart.network",
+      "label": "网络关系",
+      "family": "graph",
+      "summary": "谁和谁相连、谁是枢纽",
+      "req": [
+        "nodes",
+        "links"
+      ],
+      "interact": [
+        "hover-readout",
+        "hover-path",
+        "pick-node"
+      ],
+      "file": "charts/network.js"
+    },
+    {
+      "id": "chart.gantt",
+      "label": "甘特轨道",
+      "family": "interval",
+      "summary": "任务在时间轴上的占用与并行关系",
+      "req": [
+        "lanes",
+        "bars"
+      ],
+      "interact": [
+        "hover-readout",
+        "pick-category"
+      ],
+      "file": "charts/gantt.js"
+    },
+    {
+      "id": "chart.parallel",
+      "label": "平行坐标",
+      "family": "series",
+      "summary": "多维样本的形态差异与异常线",
+      "req": [
+        "axes",
+        "series"
+      ],
+      "interact": [
+        "legend-toggle"
+      ],
+      "file": "charts/parallel.js"
+    },
+    {
+      "id": "chart.treemap",
+      "label": "矩形树",
+      "family": "hierarchy",
+      "summary": "构成占比，面积即份额",
+      "req": [
+        "children"
+      ],
+      "interact": [
+        "hover-readout"
+      ],
+      "file": "charts/treemap.js"
+    },
+    {
+      "id": "chart.funnel",
+      "label": "漏斗",
+      "family": "stage",
+      "summary": "逐级收窄的转化与流失",
+      "req": [
+        "steps"
+      ],
+      "interact": [
+        "hover-readout"
+      ],
+      "file": "charts/funnel.js"
+    },
+    {
+      "id": "chart.gauge",
+      "label": "仪表",
+      "family": "scalar",
+      "summary": "单一指标相对目标区间的完成度",
+      "req": [
+        "value"
+      ],
+      "interact": [],
+      "file": "charts/gauge.js"
+    }
+  ],
+  "texts": [
+    {
+      "id": "text.heading",
+      "label": "标题组",
+      "summary": "一屏的主标题，可带眉标与副标题",
+      "req": [
+        "title"
+      ],
+      "file": "texts/heading.js"
+    },
+    {
+      "id": "text.lead",
+      "label": "导语",
+      "summary": "紧跟标题后的一句话立论",
+      "req": [
+        "text"
+      ],
+      "file": "texts/lead.js"
+    },
+    {
+      "id": "text.para",
+      "label": "段落",
+      "summary": "正文，可局部高亮关键词",
+      "req": [
+        "text"
+      ],
+      "file": "texts/para.js"
+    },
+    {
+      "id": "text.formula",
+      "label": "公式块",
+      "summary": "独立展示一个表达式，术语可绑定高亮",
+      "req": [
+        "expr"
+      ],
+      "file": "texts/formula.js"
+    },
+    {
+      "id": "text.kpi",
+      "label": "单指标",
+      "summary": "一个数字 + 说明，数字带滚动入场，条件变化时从旧值过渡",
+      "req": [
+        "value"
+      ],
+      "file": "texts/kpi.js"
+    },
+    {
+      "id": "text.kpiRow",
+      "label": "指标行",
+      "summary": "2–5 个指标并排，条件切换时各自从旧值过渡",
+      "req": [
+        "items"
+      ],
+      "file": "texts/kpiRow.js"
+    },
+    {
+      "id": "text.table",
+      "label": "表格",
+      "summary": "行列对照，可随当前条件高亮对应行",
+      "req": [
+        "head",
+        "rows"
+      ],
+      "file": "texts/table.js"
+    },
+    {
+      "id": "text.list",
+      "label": "列表",
+      "summary": "并列要点，可编号或自定义符号",
+      "req": [
+        "items"
+      ],
+      "file": "texts/list.js"
+    },
+    {
+      "id": "text.steps",
+      "label": "步骤条",
+      "summary": "有序流程，可高亮当前步",
+      "req": [
+        "steps"
+      ],
+      "file": "texts/steps.js"
+    },
+    {
+      "id": "text.pills",
+      "label": "标签",
+      "summary": "一行短标签，做分类型元信息",
+      "req": [
+        "items"
+      ],
+      "file": "texts/pills.js"
+    },
+    {
+      "id": "text.quote",
+      "label": "引用",
+      "summary": "需要强调立场或来源的一句话",
+      "req": [
+        "text"
+      ],
+      "file": "texts/quote.js"
+    },
+    {
+      "id": "text.note",
+      "label": "提示条",
+      "summary": "补充说明、计算口径或当前判断，跟着条件更新",
+      "req": [
+        "text"
+      ],
+      "file": "texts/note.js"
+    },
+    {
+      "id": "text.badge",
+      "label": "徽标",
+      "summary": "极短的状态或类别标记",
+      "req": [
+        "text"
+      ],
+      "file": "texts/badge.js"
+    },
+    {
+      "id": "text.slider",
+      "label": "滑杆",
+      "summary": "拖动选一个条件值，图上游标与各处读数跟着走",
+      "req": [],
+      "file": "texts/slider.js"
+    },
+    {
+      "id": "text.definition",
+      "label": "定义卡",
+      "summary": "术语与释义成对出现",
+      "req": [
+        "term",
+        "body"
+      ],
+      "file": "texts/definition.js"
+    },
+    {
+      "id": "text.compare",
+      "label": "左右对照",
+      "summary": "两种方案或两个口径的并置",
+      "req": [
+        "left",
+        "right"
+      ],
+      "file": "texts/compare.js"
+    },
+    {
+      "id": "text.timelineText",
+      "label": "事件轴",
+      "summary": "按时间排列的关键节点",
+      "req": [
+        "events"
+      ],
+      "file": "texts/timelineText.js"
+    },
+    {
+      "id": "text.divider",
+      "label": "关系符",
+      "summary": "分隔两块内容，承载一个关系标记",
+      "req": [],
+      "file": "texts/divider.js"
+    },
+    {
+      "id": "text.source",
+      "label": "来源",
+      "summary": "数据来源与口径声明",
+      "req": [
+        "text"
+      ],
+      "file": "texts/source.js"
+    }
+  ]
+}

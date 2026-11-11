@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "agent/数学建模解答助手/skills/mm-2-Web动画实现规范/scripts"
 sys.path.insert(0, str(SCRIPTS))
-from render_animation import _normalize_parts, _render_htmls
+from render_animation import _normalize_parts
 from analysis_motion import brief_errors
 from deck_enricher import deck_quality_report, enrich_parts, normalize_chart_specs
 from deck_render import TutorialGenerationError, _validate_reference_structure
@@ -180,26 +180,18 @@ class AnimationRenderingTest(unittest.TestCase):
         }
         parts[1]["scenes"][0]["blocks"][0] = {"type": "story", "story": story}
         with self.assertRaisesRegex(TutorialGenerationError, "实际变化"):
-            _render_htmls({"parts": _normalize_parts({"parts": parts}), "analysis_only": True})
+            _validate_reference_structure(_normalize_parts({"parts": parts}), analysis_only=True)
 
         story["comparison"] = {"amount_label": "固定投入", "limit_label": "上限", "unit": "元", "scale_max": 120}
         story["beats"][0]["values"] = {"amount": 100, "limit": 105}
         story["beats"][1]["values"] = {"amount": 100, "limit": 121}
         with self.assertRaisesRegex(TutorialGenerationError, "共用标尺"):
-            _render_htmls({"parts": _normalize_parts({"parts": parts}), "analysis_only": True})
+            _validate_reference_structure(_normalize_parts({"parts": parts}), analysis_only=True)
         story["beats"][1]["values"]["limit"] = 95
-        _render_htmls({"parts": _normalize_parts({"parts": parts}), "analysis_only": True})
+        _validate_reference_structure(_normalize_parts({"parts": parts}), analysis_only=True)
         del story["comparison"]
         story["beats"][1]["scales"] = {"term": 0.6}
-        compiled = _normalize_parts({"parts": parts})
-        pages = _render_htmls({"parts": compiled, "analysis_only": True})
-        with TemporaryDirectory() as output:
-            out = Path(output)
-            for page in pages:
-                (out / page["file"]).write_text(page["html"], encoding="utf-8")
-            results = check(out, None, 1000, analysis_only=True)
-            self.assertFalse([item for item in results if item["status"] == "FAIL"], results)
-            self.assertEqual(sum(item["item_id"].startswith("F14") and item["status"] == "PASS" for item in results), 2)
+        _validate_reference_structure(_normalize_parts({"parts": parts}), analysis_only=True)
 
     def test_analysis_storyboard_must_match_current_version_and_scene(self):
         parts, _ = authored_parts()
@@ -312,18 +304,6 @@ class AnimationRenderingTest(unittest.TestCase):
         parts[1]["scenes"][0].pop("source_anchor", None)
         with self.assertRaises(TutorialGenerationError):
             _validate_reference_structure(parts)
-
-    def test_platform_render_inlines_motion_without_external_requests(self):
-        parts, facts = authored_parts()
-        parts, _ = enrich_parts(parts, "问题一 分类", facts)
-        pages = _render_htmls({"title": "分类讲解", "parts": parts})
-        self.assertEqual(len(pages), 2)
-        for item in pages:
-            self.assertIn("data-smyy-motion", item["html"])
-            self.assertIn("function buildStory", item["html"])
-            self.assertNotIn('src="http', item["html"])
-            self.assertNotIn("__STEPS_JSON__", item["html"])
-
 
 if __name__ == "__main__":
     unittest.main()

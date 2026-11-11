@@ -1,0 +1,302 @@
+"""Render audited S2 parts as independent, offline puzzle-v1 HTML files."""
+from base64 import b64encode
+from hashlib import sha256
+from html import escape
+import json
+from pathlib import Path
+import re
+
+from analysis_motion import brief_errors, scene_brief_errors
+from data_facts import resolve_fact_ref
+from deck_enricher import chinese_number
+
+PROTOCOL = "puzzle-v1"
+LIBRARY = Path(__file__).resolve().parents[2] / "templates" / PROTOCOL
+IMPORT = re.compile(r"""(\bfrom\s*['"])(\./[^'"]+)(['"])""")
+PURPOSES = {
+    "trend": {"chart.line", "chart.area", "chart.areaStack", "chart.gantt"},
+    "comparison": {"chart.bar", "chart.barH", "chart.barStack", "chart.scatter", "chart.radar", "chart.parallel", "chart.line", "chart.boxplot"},
+    "classification": {"chart.heatmap", "chart.scatter", "chart.bubble", "chart.treemap"},
+    "relationship": {"chart.network", "chart.sankey", "chart.heatmap", "scene.grid"},
+    "process": {"chart.network", "chart.gantt", "chart.sankey", "chart.waterfall", "chart.funnel"},
+    "distribution": {"chart.boxplot", "chart.scatter", "chart.bubble", "chart.heatmap", "chart.pareto", "chart.contour", "chart.surface"},
+    "threshold": {"chart.line", "chart.area", "chart.bar", "chart.gauge", "chart.heatmap", "chart.scatter"},
+}
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def json_text(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+
+def script_json(value):
+    return json_text(value).replace("<", "\\u003c")
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def part_name(question):
+    return "全局问题分析" if question == "global" else f"问题{chinese_number(int(question[1:]))}分析"
+
+
+def resolve_facts(value, facts, refs):
+    if isinstance(value, list):
+        return [resolve_facts(item, facts, refs) for item in value]
+    if not isinstance(value, dict):
+        if isinstance(value, str) and re.search(r"<\s*[/!?a-zA-Z]", value):
+            raise ValueError("组件内容须为纯文本，不能嵌入 HTML")
+        return value
+    if "from" in value and set(value) <= {"from", "as", "x_from"}:
+        key = value["from"]
+        series = resolve_fact_ref(facts, key)
+        if not isinstance(series, list) or not series:
+            raise ValueError(f"附件序列缺失或为空：{key}")
+        refs.add(key)
+        if value.get("as") == "points":
+            x_ref = value.get("x_from")
+            xs = resolve_fact_ref(facts, x_ref) if x_ref else list(range(1, len(series) + 1))
+            if not isinstance(xs, list) or len(xs) != len(series):
+                raise ValueError(f"横轴与序列长度不一致：{x_ref} / {key}")
+            if x_ref:
+                refs.add(x_ref)
+            return [{"x": x, "y": y} for x, y in zip(xs, series)]
+        if "as" in value or "x_from" in value:
+            raise ValueError(f"不支持的事实绑定方式：{key}")
+        return series
+    return {key: resolve_facts(item, facts, refs) for key, item in value.items()}
+
+
+def slot_items(value):
+    if isinstance(value, dict):
+        return value.get("items", [value])
+    return value if isinstance(value, list) else []
+
+
+def prepare_part(question, part, storyboard, facts, catalog=None):
+    catalog = catalog or read_json(LIBRARY / "index.json")
+    if part.get("protocol") != PROTOCOL or part.get("name") != part_name(question):
+        raise ValueError(f"{question}：档名须为「{part_name(question)}」且 protocol 为 {PROTOCOL}")
+    scenes = part.get("scenes")
+    if not isinstance(scenes, list) or not scenes or any(
+        not isinstance(scene, dict) or not all(
+            isinstance(scene.get(key), str) and scene[key].strip()
+            for key in ("h1", "source_anchor", "takeaway")
+        ) for scene in scenes
+    ):
+        raise ValueError(f"{question}：每幕须有 h1、source_anchor 和 takeaway")
+    errors = scene_brief_errors(question, part, storyboard)
+    if errors:
+        raise ValueError("\n".join(errors))
+    canvases = {item["id"]: item for item in catalog["canvases"]}
+    widgets = {item["id"]: item for item in catalog["charts"] + catalog["texts"]}
+    widgets["scene.grid"] = {"id": "scene.grid"}
+    acts, audit = [], []
+    for i, scene in enumerate(scenes, 1):
+        context = f"{question} 第 {i} 幕"
+        refs = set()
+        spec = resolve_facts(scene.get("board"), facts, refs)
+        if not isinstance(spec, dict) or spec.get("canvas") not in canvases:
+            raise ValueError(f"{context}：缺少已登记的 board.canvas")
+        slots = spec.get("slots")
+        if not isinstance(slots, dict):
+            raise ValueError(f"{context}：board.slots 须为对象")
+        canvas = canvases[spec["canvas"]]
+        if spec["canvas"].startswith("single-act"):
+            heading = next((item for item in slot_items(slots.get("open"))
+                            if isinstance(item, dict) and item.get("type") == "text.heading"), None)
+            if not heading or heading.get("title") != scene["h1"]:
+                raise ValueError(f"{context}：开场标题须沿用已审核分镜的 h1")
+            slots.setdefault("foot", [
+                {"type": "text.note", "kind": "judgment", "label": "本幕判断", "text": scene["takeaway"]},
+                {"type": "text.source", "text": scene["source_anchor"]},
+            ])
+        slot_limits = {}
+        for item in canvas["slots"].split():
+            slot, descriptor = item.split(":", 1)
+            slot_limits[slot] = tuple(map(int, descriptor.rsplit("·", 1)[1].split("-")))
+        link = spec.get("link", {})
+        if not isinstance(link, dict):
+            raise ValueError(f"{context}：link 须为对象")
+        options = link.get("options", [])
+        if not isinstance(options, list) or (link and not options):
+            raise ValueError(f"{context}：link 须登记非空 options")
+        values, variants = [], [slots]
+        for option in options:
+            if not isinstance(option, dict) or type(option.get("value")) not in (str, int, float):
+                raise ValueError(f"{context}：option.value 须为字符串或数值")
+            value = str(option["value"])
+            if value in values:
+                raise ValueError(f"{context}：重复条件 {value}")
+            values.append(value)
+            patch = option.get("patch", {})
+            if not isinstance(patch, dict) or not isinstance(patch.get("slots", {}), dict) or "canvas" in patch:
+                raise ValueError(f"{context}：条件只在当前画布内更新")
+            variants.append(patch.get("slots", {}))
+        if "value" in link and str(link["value"]) not in values:
+            raise ValueError(f"{context}：初始条件不在 options 中")
+        for variant in variants:
+            for slot, slot_spec in variant.items():
+                if slot not in slot_limits:
+                    raise ValueError(f"{context}：未知槽位 {slot}")
+                items = slot_items(slot_spec)
+                if not isinstance(items, list):
+                    raise ValueError(f"{context}：{slot}.items 须为数组")
+                for widget in items:
+                    kind = widget.get("type") if isinstance(widget, dict) else None
+                    if kind not in widgets:
+                        raise ValueError(f"{context}：未知组件 {kind}")
+                    for field in widgets[kind].get("req", []):
+                        if widget.get(field) in (None, "", []):
+                            raise ValueError(f"{context}：{slot}/{kind} 缺字段 {field}")
+        composed = [{**slots, **patch} for patch in variants[1:]] if options else [slots]
+        for state in composed:
+            for slot, (minimum, maximum) in slot_limits.items():
+                count = len(slot_items(state.get(slot)))
+                if not minimum <= count <= maximum:
+                    raise ValueError(f"{context}：{slot} 的组件数须为 {minimum}–{maximum}")
+        choice = scene.get("visual_choice")
+        if (not isinstance(choice, dict) or choice.get("purpose") not in PURPOSES
+                or not isinstance(choice.get("reason"), str) or not choice["reason"].strip()):
+            raise ValueError(f"{context}：须给出主视觉用途 visual_choice.purpose 和选型理由 reason")
+        main_slot = choice.get("slot")
+        main_chart = next((w["type"] for w in slot_items(slots.get(main_slot))
+                           if w["type"].startswith(("chart.", "scene."))), None)
+        if not main_chart:
+            raise ValueError(f"{context}：主视觉须指向一个已配置的图槽位")
+        steps = scene.get("script")
+        if not isinstance(steps, list) or not steps:
+            raise ValueError(f"{context}：须提供讲解步骤")
+        for step in steps:
+            if (not isinstance(step, dict) or step.get("focus") not in slot_limits
+                    or not isinstance(step.get("caption"), str) or not step["caption"].strip()
+                    or ("value" in step and str(step["value"]) not in values)):
+                raise ValueError(f"{context}：讲解步骤须有真实槽位、讲解文案及有效条件")
+        if question != "global" and (len(values) < 2 or len({str(step["value"]) for step in steps if "value" in step}) < 2):
+            raise ValueError(f"{context}：分题须演示至少两个可比较条件")
+        acts.append({"id": f"{question}-{i}", "title": scene.get("title") or scene["h1"], "spec": spec, "script": steps})
+        audit.append({"chart": main_chart, "purpose": choice["purpose"], "reason": choice["reason"],
+                      "source_anchor": scene["source_anchor"], "takeaway": scene["takeaway"], "facts_refs": sorted(refs)})
+    return acts, audit
+
+
+def bundle():
+    imports, assets = {}, {}
+
+    def include(path):
+        relative = path.relative_to(LIBRARY).as_posix()
+        key = "pz/" + relative
+        if key not in imports:
+            source = path.read_text(encoding="utf-8-sig")
+            source = IMPORT.sub(lambda m: m[1] + include(path.parent / m[2][2:]) + m[3], source)
+            imports[key] = "data:text/javascript;base64," + b64encode(source.encode()).decode()
+            assets[relative] = digest(path)
+        return key
+
+    for name in ("assemble.js", "player.js"):
+        include(LIBRARY / name)
+    css = []
+    for name in ("board.css", "player.css"):
+        path = LIBRARY / name
+        css.append(path.read_text(encoding="utf-8-sig"))
+        assets[name] = digest(path)
+    assets["index.json"] = digest(LIBRARY / "index.json")
+    return script_json({"imports": imports}), "\n".join(css), assets
+
+
+def generate(payload, scene_map, facts_path, records, out_dir, *, title=None, problem=None):
+    parts = payload.get("parts")
+    if not isinstance(parts, list) or len(parts) < 2 or any(not isinstance(part, dict) for part in parts):
+        raise ValueError("puzzle-v1 须包含全局和逐问分档")
+    errors = brief_errors(parts, records, protocol=PROTOCOL)
+    if errors:
+        raise ValueError("\n".join(errors))
+    brief = {result["animation_brief"]["question_id"]: result["animation_brief"] for _, result in records}
+    facts = read_json(facts_path)
+    if not isinstance(facts, dict):
+        raise ValueError("facts 顶层须为 JSON 对象")
+    catalog = read_json(LIBRARY / "index.json")
+    ids = ["global", *(f"q{i:02d}" for i in range(1, len(parts)))]
+    built = [prepare_part(q, part, brief[q], facts, catalog) for q, part in zip(ids, parts)]
+    names = [f"{i:02d}_{part['name']}.html" for i, part in enumerate(parts, 1)]
+    imports, css, assets = bundle()
+    quality = {"protocol": PROTOCOL, "generation_mode": PROTOCOL, "html_files": names,
+               "parts": {q: report for q, (_, report) in zip(ids, built)}, "warnings": []}
+    by_chart = {}
+    for q, (_, report) in zip(ids, built):
+        for i, scene in enumerate(report, 1):
+            by_chart.setdefault(scene["chart"], set()).add(q)
+            if scene["chart"] not in PURPOSES[scene["purpose"]]:
+                quality["warnings"].append(
+                    f"{q} 第 {i} 幕用 {scene['chart']} 讲 {scene['purpose']}，请复核选型理由：{scene['reason']}"
+                )
+    for kind, used in by_chart.items():
+        if len(used) > 1:
+            quality["warnings"].append(f"{kind} 重复用作 {', '.join(sorted(used))} 主图；按各幕的用途和选型理由复核")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    title = str(title or payload.get("title") or "赛题分析")
+    for i, (name, (acts, _)) in enumerate(zip(names, built)):
+        navigation = [{"href": f, "label": "全局" if j == 0 else f"问题{chinese_number(j)}", "current": j == i}
+                      for j, f in enumerate(names)]
+        data = script_json({"acts": acts, "parts": navigation})
+        html = f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(title)} · {escape(parts[i]['name'])}</title>
+<style>{css}</style><script type="importmap">{imports}</script></head>
+<body class="pz-player"><script type="application/json" id="puzzle-data">{data}</script>
+<script type="module">
+import {{ mountBoard }} from 'pz/assemble.js';
+import {{ createPlayer }} from 'pz/player.js';
+const {{acts, parts}} = JSON.parse(document.getElementById('puzzle-data').textContent);
+createPlayer({{mountBoard, acts, parts: ['blob:', 'data:'].includes(location.protocol) ? [] : parts}});
+</script></body></html>
+"""
+        (out_dir / name).write_text(html, encoding="utf-8")
+    quality_path = out_dir / "quality_report.json"
+    quality_path.write_text(json_text(quality), encoding="utf-8")
+    manifest = {
+        "protocol": PROTOCOL, "title": title, "question_count": len(parts) - 1,
+        "source_problem": str(problem) if problem else None,
+        "source_pdf_sha256": digest(Path(problem)) if problem and Path(problem).is_file() else None,
+        "scene_map": str(scene_map), "scene_map_sha256": digest(scene_map),
+        "facts_path": str(facts_path), "facts_sha256": digest(facts_path),
+        "analysis_briefs": [{"path": str(path), "sha256": digest(path)} for path, _ in records],
+        "renderer_assets_sha256": assets, "output": {"html_files": names, "quality": quality},
+        "output_sha256": {name: digest(out_dir / name) for name in [*names, quality_path.name]},
+    }
+    (out_dir / "_generation_manifest.json").write_text(json_text(manifest), encoding="utf-8")
+    return names
+
+
+def verify_outputs(out_dir, quality):
+    """Verify the split file set, embedded payloads and exact rendered bytes."""
+    manifest = read_json(out_dir / "_generation_manifest.json")
+    names = quality["html_files"]
+    if not names or names[0] != "01_全局问题分析.html":
+        raise ValueError("缺全局档或全局档顺序错误")
+    if manifest.get("protocol") != PROTOCOL or manifest["output"]["quality"] != quality:
+        raise ValueError("分档清单与质量报告不一致")
+    if sorted(names) != sorted(p.name for p in out_dir.glob("*.html")):
+        raise ValueError("目录的 HTML 与分档清单不一致")
+    if set(manifest["output_sha256"]) != {*names, "quality_report.json"}:
+        raise ValueError("分档哈希清单不完整")
+    for name, sha in manifest["output_sha256"].items():
+        if Path(name).name != name or digest(out_dir / name) != sha:
+            raise ValueError(f"文件内容与渲染清单不一致：{name}")
+    for index, name in enumerate(names):
+        html = (out_dir / name).read_text(encoding="utf-8")
+        match = re.search(r'<script type="application/json" id="puzzle-data">(.*?)</script>', html, re.S)
+        if not match or 'type="importmap"' not in html:
+            raise ValueError(f"缺少离线模板或分档配置：{name}")
+        data = json.loads(match[1])
+        q = "global" if index == 0 else f"q{index:02d}"
+        if ([p["href"] for p in data["parts"]] != names
+                or [p["href"] for p in data["parts"] if p["current"]] != [name]
+                or [a["id"] for a in data["acts"]] != [f"{q}-{i}" for i in range(1, len(quality["parts"][q]) + 1)]):
+            raise ValueError(f"分档链接或幕归属不一致：{name}")
+    return len(names)

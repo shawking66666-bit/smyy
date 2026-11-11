@@ -11,9 +11,7 @@ from tempfile import NamedTemporaryFile
 
 import render_animation as renderer
 from analysis_motion import scene_brief_errors, validate_storyboards
-from data_facts import resolve_chart_data
-from deck_enricher import chinese_number, normalize_chart_specs
-from deck_render import TutorialGenerationError, _validate_reference_structure
+from puzzle_render import PROTOCOL, prepare_part
 
 
 SCHEMA = 1
@@ -66,6 +64,7 @@ def read_inputs(args):
         "contract_sha256": renderer._sha256(args.contract),
         "facts_sha256": renderer._sha256(args.facts),
     }
+    shared["presentation_protocol"] = PROTOCOL
     records, sources = [], {}
     for result_path, analysis_path in args.source:
         record = read_object(result_path)
@@ -106,26 +105,6 @@ def read_inputs(args):
     return ["global", *ids], shared, sources, records, facts
 
 
-def check_part(question, draft, storyboard, facts):
-    index = 0 if question == "global" else int(question[1:])
-    expected = "全局问题分析" if not index else f"问题{chinese_number(index)}分析"
-    parts = renderer._normalize_parts({"parts": [draft]})
-    if not parts or parts[0]["name"] != expected:
-        raise ValueError(f"{question}：场景档名须为 {expected}，且包含有效幕")
-    part = parts[0]
-    errors = scene_brief_errors(question, part, storyboard)
-    if errors:
-        raise ValueError("\n".join(errors))
-    deck = {"parts": parts}
-    resolve_chart_data(facts, deck)
-    normalize_chart_specs(deck)
-    try:
-        _validate_reference_structure(parts, analysis_only=True, part_index=index)
-    except TutorialGenerationError as exc:
-        errors = (exc.debug_info or {}).get("structure_errors") or [str(exc)]
-        raise ValueError("\n".join(errors)) from exc
-
-
 def check_checkpoint(record, question, shared, source):
     if (record.get("schema"), record.get("question_id"), record.get("shared"), record.get("source")) != (
         SCHEMA, question, shared, source,
@@ -161,7 +140,7 @@ def run(args):
                 or not isinstance(planned, dict) or planned.get(question) != sources[question]):
             raise ValueError(f"{question}：注入的来源与派发计划不一致，重新核对当前输入")
         draft = renderer._load_scene_map(args.draft)
-        check_part(question, draft, records[0][1]["animation_brief"], facts)
+        prepare_part(question, draft, records[0][1]["animation_brief"], facts)
         write_json(args.out, {
             "schema": SCHEMA, "question_id": question, "shared": shared, "source": sources[question],
             "part_sha256": digest(draft), "part": draft,
@@ -169,7 +148,7 @@ def run(args):
         print(json.dumps({"sealed": question, "path": str(args.out)}, ensure_ascii=False))
         return 0
 
-    storyboards, errors = validate_storyboards(len(order) - 1, records)
+    storyboards, errors = validate_storyboards(len(order) - 1, records, protocol=PROTOCOL)
     if errors:
         raise ValueError("\n".join(errors))
     rejected = {}
@@ -180,7 +159,7 @@ def run(args):
             if not isinstance(question, str) or question not in sources:
                 raise ValueError("无法接收未知档位")
             check_checkpoint(record, question, shared, sources[question])
-            check_part(question, record["part"], storyboards[question], facts)
+            prepare_part(question, record["part"], storyboards[question], facts)
         except ValueError as exc:
             rejected[str(path)] = str(exc)
         else:
@@ -201,6 +180,7 @@ def run(args):
     if pending:
         raise ValueError("尚不能合并：" + "；".join(f"{q} {reason}" for q, reason in pending.items()))
     write_json(args.scene_map, {
+        "protocol": PROTOCOL,
         "title": args.title,
         "parts": [ready[q]["part"] for q in order],
         "s2_checkpoints": {
@@ -224,6 +204,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("plan", "seal", "merge"):
         child = commands.add_parser(command)
+        child.add_argument("--protocol", choices=[PROTOCOL], default=PROTOCOL)
         child.add_argument("--contract", type=Path, required=True)
         child.add_argument("--facts", type=Path, required=True)
         child.add_argument("--solution-map", type=Path, required=True)
