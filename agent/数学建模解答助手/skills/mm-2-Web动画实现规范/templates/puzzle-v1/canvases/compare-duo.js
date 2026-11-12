@@ -16,7 +16,7 @@ export const canvas = {
   intent: "两个同构视觉并置，比较差异本身",
   best_for: ["方案对比", "前后对照", "两组指标"],
   grid: "head / dual / foot",
-  grid_css: "\"head head head\" auto \"left mid right\" 1fr \"foot foot foot\" auto / 1fr auto 1fr",
+  grid_css: "\"head head head\" auto \"left mid right\" 1fr \"foot foot foot\" auto / minmax(0, 1fr) minmax(0, 22%) minmax(0, 1fr)",
   slots: [
     {
       id: "head",

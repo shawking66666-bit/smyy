@@ -285,6 +285,26 @@ function touch(t: WorkTask | null | undefined): void {
   if (t && t.threadId) dirty.add(t.id)
 }
 
+function fitStream(html: string, limit: number): string {
+  if (html.length <= limit) return html
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const nodes = Array.from(template.content.children).map(node => ({
+    html: node.outerHTML,
+    user: node.matches('.msg.me'),
+    keep: false,
+  }))
+  let remaining = limit
+  // 保住用户气泡和最近的完整回复。缺少的正文由平台转录补齐。
+  const newestFirst = [...nodes].reverse()
+  for (const node of [...newestFirst.filter(node => node.user), ...newestFirst.filter(node => !node.user)]) {
+    if (node.html.length > remaining) continue
+    node.keep = true
+    remaining -= node.html.length
+  }
+  return nodes.filter(node => node.keep).map(node => node.html).join('')
+}
+
 function snapshotOf(t: WorkTask): WorkbenchSnapshot {
   const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max)}<!--truncated-->` : s)
   return {
@@ -296,7 +316,7 @@ function snapshotOf(t: WorkTask): WorkbenchSnapshot {
     fromDetail: t.fromDetail,
     createdAt: t.createdAt,
     step: t.step,
-    stream: cut(t.stream, MAX_REMOTE_STREAM),
+    stream: fitStream(t.stream, MAX_REMOTE_STREAM),
     rail: cut(t.rail, MAX_REMOTE_RAIL),
     caseId: t.caseId,
     paused: t.paused,
@@ -488,7 +508,7 @@ export function patchTask(id: string, patch: Partial<Omit<WorkTask, 'id' | 'scop
 export function saveStream(id: string, html: string): void {
   const t = getTask(id)
   if (!t) return
-  const next = html.length > MAX_STREAM ? `${html.slice(0, MAX_STREAM)}<!--truncated-->` : html
+  const next = fitStream(html, MAX_STREAM)
   /* 空内容永不覆盖已有快照：换台/恢复的那几十毫秒里可能读到空容器，
      覆盖掉就等于把这条任务的对话删了（之后 paste 也无从贴回）。 */
   if (!next.trim() && t.stream) return

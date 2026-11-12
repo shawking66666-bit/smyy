@@ -6,6 +6,8 @@ import { ART, IC_FILE } from '../data/ui'
 import { getAnalysisHooks } from '../hooks'
 import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
+import { createUuid } from '@/utils/uuid'
+import { saveStream } from '@/stores/tasks'
 import { go } from '../shell'
 import { analysisBoot, analysisRef, liveBoxHTML, refreshArtCard, scrollBottomIfStick } from './analysis'
 import { attachBeginProblem } from './attachments'
@@ -56,7 +58,10 @@ export function pushMsg(m,key){
   regAnims(m);                 /* 走到这一步，才把这一步的演示登记进演示列表 */
   var div=document.createElement('div');
   div.innerHTML=msgHTML(m,key);
-  workHost().appendChild(div.firstChild);
+  var host=workHost(), message=div.firstChild;
+  if(m.transcriptId) message.dataset.transcriptId=m.transcriptId;
+  host.appendChild(message);
+  if(m.who==='me'&&runtime.workHostId) saveStream(runtime.workHostId,host.innerHTML);
   scrollBottom();
   return key;
 }
@@ -196,7 +201,8 @@ export function intentAsk(v, options = {}){
       '<p class="src-note">当前题面「'+esc(t)+'」太短，也拿不到题目文件 —— 这道题的题面原本由题目文件承担，文件在页面刷新后就丢了。回首页把题干写全，或把那份题目文件重新传一次（推荐，能接回原会话）；内置真题请走题库详情页进入。这一句没有发出去。</p>'},mkey());
     return;
   }
-  pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>')},mkey());
+  var runId='ask-'+createUuid();
+  pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>'),transcriptId:'u-'+runId},mkey());
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+
@@ -235,7 +241,7 @@ export function intentAsk(v, options = {}){
   function stop(){ done=true; if(timer){ clearInterval(timer); timer=null; } }
   function say(html){ stop(); pushMsg({who:'ai',html:html},mkey()); }
 
-  return H.ask(ref,v,options).then(function(res){
+  return H.ask(ref,v,{...options,runId}).then(function(res){
     if(done || options.signal?.aborted) { stop(); return res; }
     stop();
     if(H.liveRender) H.liveRender(liveBox);

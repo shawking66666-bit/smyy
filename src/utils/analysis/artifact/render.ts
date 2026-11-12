@@ -14,7 +14,7 @@
 
 import type { ArtifactNode } from '@/types/sandbox'
 import { documentRoleOf, documentVersion, documentState } from './document'
-import { artifactFileName, logicalArtifactPath, compareArtifactVersions, isMarkdownArtifact } from './file'
+import { artifactFileName, logicalArtifactPath, compareArtifactVersions, artifactVersion, isMarkdownArtifact } from './file'
 import { solutionCodeRole } from '../../solutionCode'
 
 /** 一个要上屏的产物文件 */
@@ -26,7 +26,7 @@ export interface ArtifactFile {
   updatedAt: number
   /** 合并树中的目录位置，不含文件定位使用的会话路由前缀。 */
   logicalPath?: string
-  analysisVisibility?: 'complete' | 'initial' | 'unverified'
+  analysisVisibility?: 'complete' | 'initial' | 'unverified' | 'historical'
 }
 
 /**
@@ -149,6 +149,7 @@ function isNoise(f: ArtifactFile): boolean {
   if (f.analysisVisibility === 'initial') return true
   const p = String(f.path).replace(/\\/g, '/')
   if (NOISE_NAME.test(artifactFileName(f))) return true
+  if (/\/(?:paper\/draft_v[^/]+|polish\/polished)\.md$/i.test('/' + p)) return true
   if (NOISE_DIR.test('/' + p.replace(/^\/+/, ''))) return true
   if (/(?:^|\/)code\/data\//i.test(p)) return true
   return false
@@ -161,11 +162,12 @@ export type ArtifactCategory = 'analysis' | 'anim' | 'code' | 'result' | 'paper'
 export const ARTIFACT_CATEGORIES: Record<ArtifactCategory, string> = {
   analysis: '分析', anim: '动画', code: '代码', result: '结果', paper: '论文',
 }
-export const ARTIFACT_FILTERS = { all: '全部', ...ARTIFACT_CATEGORIES, markdown: 'Markdown 原稿' }
+export const ARTIFACT_FILTERS = { all: '全部', ...ARTIFACT_CATEGORIES, markdown: 'Markdown 文件', history: '历史版本' }
 export type ArtifactFilter = keyof typeof ARTIFACT_FILTERS
 
 function matchesArtifactFilter(file: ArtifactFile, filter: ArtifactFilter): boolean {
   if (filter === 'all') return true
+  if (filter === 'history') return false
   if (filter === 'markdown') return isMarkdownArtifact(artifactFileName(file))
   return categoryOf(file) === filter
 }
@@ -184,6 +186,7 @@ export interface MainFile extends ArtifactFile {
   /** 副行补充（短名撞车时才给原文件名，让两张同名卡在屏上也能分辨） */
   hint: string
   kind: MainKind
+  revisionLabel?: string
 }
 
 function kindOf(f: ArtifactFile): MainKind {
@@ -249,9 +252,20 @@ function stemOf(name: string): string {
 }
 
 /** 同一稿件可以直接落在问目录，也可以落在它的 analysis/ 子目录。 */
+function isPolished(f: ArtifactFile): boolean {
+  const role = documentRoleOf(f)
+  return (role === 'analysis' || role === 'paper') && /(?:^|[_. -])(?:polished|润色版|润色稿)(?=[_. -]|$)/i.test(artifactFileName(f))
+}
+
 export function artifactIdentity(f: ArtifactFile): string {
+  const identity = baseArtifactIdentity(f)
+  return isPolished(f) ? identity + '|polished' : identity
+}
+
+function baseArtifactIdentity(f: ArtifactFile): string {
   const kind = kindOf(f)
   const path = logicalArtifactPath(f.logicalPath ?? f.path).replace(/\.(md|markdown)$/i, '.md')
+    .replace(/[_ .-](?:polished|润色版|润色稿)(?=\.[^.]+$)/i, '')
   const scope = artifactScope(path)
   if (kind === 'analysis') return `${kind}|${scope}|${qIndexOf(path)}|${extOf(path)}`
   if (kind === 'code') return `${kind}|${scope}|${qIndexOf(path)}`
@@ -260,7 +274,7 @@ export function artifactIdentity(f: ArtifactFile): string {
 }
 
 function artifactScope(path: string): string {
-  const match = /(?:^|\/)(?:analysis|questions|code|results?|animation|paper)(?:\/|$)/i.exec(path)
+  const match = /(?:^|\/)(?:analysis|questions|code|results?|animation|paper|polish)(?:\/|$)/i.exec(path)
   return match ? path.slice(0, match.index) : path.slice(0, path.lastIndexOf('/'))
 }
 
@@ -287,43 +301,46 @@ function preferArtifact(next: ArtifactFile, prev: ArtifactFile): boolean {
  *
  * Markdown 原稿保留实际文件名。其他格式仍需匹配主要产物类别。
  */
-export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
-  const keep: MainFile[] = []
-  const codeByQ = new Map<string, MainFile>()
-
+export function pickMainFiles(files: ArtifactFile[], history = false): MainFile[] {
+  const latest = new Map<string, MainFile>()
+  const versions = new Map<string, MainFile>()
   for (const f of files) {
-    if (!f || !f.name) continue
-    if (isNoise(f)) continue
+    if (!f || !f.name || isNoise(f)) continue
     const kind = kindOf(f)
     if (!categoryOf(f) && !isMarkdownArtifact(artifactFileName(f))) continue
+    if (kind === 'code' && codePriority(f) < 0) continue
+    const key = artifactIdentity(f)
+    const version = artifactVersion(f.path)
     const out: MainFile = { ...f, kind, label: labelOf(f), dlName: '', hint: '' }
-    if (kind !== 'code') {
-      keep.push(out)
-      continue
-    }
-    const priority = codePriority(f)
-    if (priority < 0) continue
-    const key = artifactIdentity(f)
-    const prev = codeByQ.get(key)
-    if (!prev) {
-      codeByQ.set(key, out)
-      continue
-    }
-    /* 辅助模块的写入时间不能挤掉主入口。 */
-    const prevPriority = codePriority(prev)
-    if (priority > prevPriority || (priority === prevPriority && preferArtifact(f, prev))) codeByQ.set(key, out)
+    const versionKey = key + '|' + version
+    const newer = (prev: MainFile | undefined) => !prev || (
+      (kind === 'code' ? codePriority(f) - codePriority(prev) : 0) || (preferArtifact(f, prev) ? 1 : -1)
+    ) > 0
+    if (f.analysisVisibility !== 'historical' && newer(latest.get(key))) latest.set(key, out)
+    if (newer(versions.get(versionKey))) versions.set(versionKey, out)
   }
-
-  for (const v of codeByQ.values()) keep.push(v)
-
-  /* 用真实路径的逻辑身份归并，不能按中文短名吞掉不同结果或不同格式。 */
-  const latest = new Map<string, MainFile>()
-  for (const f of keep) {
-    const key = artifactIdentity(f)
-    const prev = latest.get(key)
-    if (!prev || preferArtifact(f, prev)) latest.set(key, f)
+  const previous = [...versions.values()].filter(file => {
+    const current = latest.get(artifactIdentity(file))
+    return file.analysisVisibility === 'historical' || (current && compareArtifactVersions(file.path, current.path) < 0)
+  })
+  const polished = new Map<string, Set<string>>()
+  for (const file of versions.values()) {
+    if (!isPolished(file)) continue
+    const key = baseArtifactIdentity(file)
+    const matching = polished.get(key) ?? new Set<string>()
+    matching.add(artifactVersion(file.path))
+    polished.set(key, matching)
   }
-  const kept: MainFile[] = [...latest.values()]
+  const identitiesWithHistory = new Set(previous.map(artifactIdentity))
+  const kept = history ? previous : [...latest.values()]
+  for (const f of kept) {
+    const version = artifactVersion(f.path)
+    const matching = polished.get(baseArtifactIdentity(f))
+    const edition = isPolished(f) ? '润色版' : matching?.has(version) ? '原稿' : matching ? '未标注润色' : ''
+    const state = history ? '历史版本' : identitiesWithHistory.has(artifactIdentity(f)) ? '当前版' : ''
+    const versionLabel = version && documentVersion(f.label) !== version ? 'v' + version : ''
+    f.revisionLabel = [edition, state, versionLabel].filter(Boolean).join(' · ')
+  }
 
   /* 同一类里按问题号排，类别按用户的五类顺序排列。 */
   kept.sort((a, b) => {
@@ -345,30 +362,32 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
     const ext = extOf(name) ? '.' + extOf(name) : ''
     const stem = name.replace(/\.[^.]+$/, '')
     const same = (dup.get(f.label) ?? 0) > 1
-    f.dlName = same ? `${f.label}-${stem}${ext}` : `${f.label}${ext}`
+    const downloadLabel = f.revisionLabel ? f.label + ' - ' + f.revisionLabel.replace(/ · /g, ' - ') : f.label
+    f.dlName = same ? `${downloadLabel}-${stem}${ext}` : `${downloadLabel}${ext}`
     f.hint = same ? stem : ''
   }
   return kept
 }
 
 /** 一张文件卡（`data-path` / `data-label` / `data-dl` 是给桥接层做事件委托用的，路径原样） */
-export function cardHTML(f: ArtifactFile, label?: string, dlName?: string, hint?: string): string {
+export function cardHTML(f: ArtifactFile, label?: string, dlName?: string, hint?: string, revisionLabel?: string, key = artifactIdentity(f)): string {
   const name = artifactFileName(f)
   const ic = iconOf(name)
   const sub = fmtSize(f.size) + (hint ? ' · ' + hint : '')
   const status = documentState(f)
   const preview = (
-    '<button type="button" class="art-item" data-art-key="' + esc(artifactIdentity(f)) + '" data-path="' + esc(f.path) + '" title="' + esc(f.path) + '"' +
+    '<button type="button" class="art-item" data-art-key="' + esc(key) + '" data-path="' + esc(f.path) + '" title="' + esc(f.path) + '"' +
     ' data-label="' + esc(label || f.name) + '" data-dl="' + esc(dlName || name) + '">' +
     '<span class="art-ico ' + ic.tone + '">' + esc(ic.text) + '</span>' +
     '<span class="art-meta"><b>' + esc(label || f.name) + '</b><em>' + esc(sub) + '</em>' +
+    (revisionLabel ? '<span class="art-status">' + esc(revisionLabel) + '</span>' : '') +
     (status ? '<span class="art-status">' + esc(status) + '</span>' : '') + '</span>' +
     '<span class="art-go">›</span>' +
     '</button>'
   )
   if (kindOf(f) !== 'code') return preview
   // Element Plus VideoPlay SVG，沿用已安装的开源图标。
-  return '<div class="art-entry" data-art-key="' + esc(artifactIdentity(f)) + '">' + preview +
+  return '<div class="art-entry" data-art-key="' + esc(key) + '">' + preview +
     '<button type="button" class="art-sandbox" data-art-sandbox="1" data-path="' + esc(f.path) +
     '" data-label="' + esc(label || f.name) + '" aria-label="' + esc('在沙箱中打开 ' + (label || f.name)) + '">' +
     '<svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="currentColor" d="M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896m0 832a384 384 0 0 0 0-768 384 384 0 0 0 0 768m-48-247.616L668.608 512 464 375.616zm10.624-342.656 249.472 166.336a48 48 0 0 1 0 79.872L474.624 718.272A48 48 0 0 1 400 678.336V345.6a48 48 0 0 1 74.624-39.936z"/></svg>' +
@@ -391,7 +410,8 @@ export interface WallState {
 export function wallHTML(s: WallState): string {
   /* 2026-10-20：上屏只列**主要产物**（过滤 + 中文短名都在 pickMainFiles 里） */
   const main = pickMainFiles(s.files)
-  const visible = main.filter(file => matchesArtifactFilter(file, s.filter ?? 'all'))
+  const history = pickMainFiles(s.files, true)
+  const visible = s.filter === 'history' ? history : main.filter(file => matchesArtifactFilter(file, s.filter ?? 'all'))
   const filtered = s.files.length > main.length
   const count = s.loaded ? '<em class="art-count">' + main.length + ' 项</em>' : ''
   const head =
@@ -412,20 +432,20 @@ export function wallHTML(s: WallState): string {
       s.directoriesOnly ? '后端只返回了空目录，未返回任何文件。请检查服务器的产物存放位置与子会话关联；这不代表文件已被删除。' :
       '当前会话的产物接口未返回文件') + '</div>'
   } else {
-    body = '<div class="art-grid">' + visible.map((f) => cardHTML(f, f.label, f.dlName, f.hint)).join('') + '</div>'
+    body = '<div class="art-grid">' + visible.map((f) => cardHTML(f, f.label, f.dlName, f.hint, f.revisionLabel, s.filter === 'history' ? f.path : undefined)).join('') + '</div>'
   }
 
   const note = main.length
-    ? '<div class="art-note">只展示主要产物的当前版本'
-      + (filtered ? '，已隐藏 ' + (s.files.length - main.length) + ' 个过程文件或旧版本' : '')
+    ? '<div class="art-note">默认展示主要产物的当前版本'
+      + (filtered ? '，已折叠 ' + (s.files.length - main.length) + ' 个过程文件或旧版本' : '')
       + '。点一下就能看全文。</div>'
     : ''
 
   const pending = s.files.some(file => file.analysisVisibility === 'unverified')
     ? '<div class="art-note">部分逐问分析台账待同步，已保留最新稿供查看，阶段状态尚未核实</div>' : ''
   const filters = '<div class="art-filters" role="group" aria-label="按产物类型筛选">' +
-    (Object.keys(ARTIFACT_FILTERS) as ArtifactFilter[]).map(key => {
-      const total = main.filter(file => matchesArtifactFilter(file, key)).length
+    (Object.keys(ARTIFACT_FILTERS) as ArtifactFilter[]).filter(key => key !== 'history' || history.length || s.filter === key).map(key => {
+      const total = key === 'history' ? history.length : main.filter(file => matchesArtifactFilter(file, key)).length
       return '<button type="button" class="art-filter" data-art-filter="' + key + '" aria-pressed="' +
         ((s.filter || 'all') === key) + '">' + ARTIFACT_FILTERS[key] + '<span>' + total + '</span></button>'
     }).join('') + '</div>'

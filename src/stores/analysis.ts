@@ -90,7 +90,8 @@ import { captureTask, isTaskHandleCurrent, taskForCase, setTaskThread, refreshTa
  * 智能体「思考了多久、跑了哪些工具、逐段说了什么」—— 而这些在平台那边都看得见。
  * 现在每个 AG-UI 事件都喂给 live 模块，由它渲染成对话块。
  */
-import { liveBegin, liveBeginOn, liveBeginResume, liveMessageAnchor, liveClose, liveFeed, liveFinishResume, liveNoteResume, liveReset, liveMount, liveRender, liveBlocks, liveSyncText } from '@/utils/analysis/live'
+import { liveBegin, liveBeginResume, liveMessageAnchor, liveClose, liveFeed, liveFinishResume, liveNoteResume, liveReset, liveMount, liveRender, liveBlocks, liveSyncText } from '@/utils/analysis/live'
+import { ASK_PROMPT_BOUNDARY, restoreWorkbenchTranscript, workbenchTranscriptText } from '@/utils/analysis/live/workbenchTranscript'
 export {
   liveActive,
   liveBlocks,
@@ -1443,11 +1444,13 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
   stopConversationRecovery()
   const scopeSignal = taskScopeSignal()
   const threadId = threadOf(c.caseId)
+  const host = box.closest?.('.msg')?.parentElement
   let stopped = false
   let begun = false
   stopConversationRecovery = () => { stopped = true }
   const isStopped = (): boolean => stopped || scopeSignal.aborted
   state.current = c
+  liveMount(box)
   watchSession(threadId, c.caseId)
   agentRecover('chat', { label: '智能体对话', detail: '正在自动接回会话输出' })
   void recoverAguiEvents(threadId, {
@@ -1455,8 +1458,11 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
     onEvents(events) {
       if (!events.length) return
       if (!begun) {
+        const run = events.find(event => event.type === 'RUN_STARTED')
+        if (run && box.dataset.runId && box.dataset.runId !== run.runId) {
+          box = liveBeginResume(box.closest<HTMLElement>('.msg')) ?? box
+        }
         liveMount(box)
-        if (!liveBlocks(box).length) liveBeginOn(box)
         begun = true
       }
       for (const event of events) liveFeed(event, box)
@@ -1470,16 +1476,14 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
       ])
       if (isStopped()) return
       if (transcriptResult.status === 'fulfilled' && !transcriptResult.value.stale) {
-        const messages = transcriptResult.value.messages.filter(message => message.role === 'assistant')
-        const ids = new Set(liveBlocks(box).filter(block => block.kind === 'text').map(block => block.id))
-        const first = messages.findIndex(message => ids.has(message.id))
-        const recent = first >= 0 ? messages.slice(first) : messages.slice(-1)
-        for (const message of recent) {
-          const text = message.content.filter(block => block.type === 'text').map(block => block.text || '').join('')
-          if (!text) continue
-          if (!begun) { liveMount(box); if (!liveBlocks(box).length) liveBeginOn(box); begun = true }
-          liveSyncText(box, message.id, text)
+        const { messages } = transcriptResult.value
+        const liveIds = new Set(liveBlocks(box).filter(block => block.kind === 'text').map(block => block.id))
+        for (const item of messages) {
+          if (item.role !== 'assistant' || (host && !liveIds.has(item.id))) continue
+          const text = workbenchTranscriptText(item)
+          if (text) liveSyncText(box, item.id, text)
         }
+        if (host) restoreWorkbenchTranscript(host, messages, box)
       }
       await rebuildGateFor(threadId)
       if (isStopped()) return
@@ -2260,10 +2264,7 @@ export interface AskResult {
  *   · 闸门是允许的 —— 前端会把表单画在右栏并等他填，填完他自己续跑。
  */
 function buildAskPrompt(ref: CaseRef, question: string): string {
-  return [
-    question,
-    '',
-    '## 这一轮的边界',
+  return question + ASK_PROMPT_BOUNDARY + [
     '- 按你自己的判断处理这一句：他在问就回答；他让你继续就继续做（派子智能体、写产物、出论文都行）；',
     '  需要他拍板的事，就按平台规范发闸门（`ui_form_advanced` / `ui_gate`），站点会把表单画在右栏并等他提交。',
     '  **关键选择优先发闸门**：未选定的模型、路线、影响结论的关键约束由你主动发选择表单；普通阅读反馈可用对话。单次 run 累计别超过 6 张（站点硬限），建议 ≤ 5；失败或额度耗尽时说明原因再用文字兜底。',
@@ -2372,6 +2373,7 @@ async function waitForIdle(
  * 不让一次网络抖动把整页弄崩。
  */
 export interface AskOptions {
+  runId?: string
   signal?: AbortSignal
   onAccepted?: () => void
   follow?: boolean
@@ -2387,7 +2389,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
   const scopeSignal = taskScopeSignal()
   const threadId = threadOf(ref.caseId, taskHandle?.taskId)
   if (taskHandle) setTaskExecution(taskHandle, 'running', threadId)
-  const runId = `ask-${createUuid()}`
+  const runId = options.runId ?? `ask-${createUuid()}`
   /* 自由问答落在全局那一摊上，守望按同一摊登记 ——
      它扫回来的闸门才会画到对应的卡片槽里。 */
   watchSession(threadId, ref.caseId)

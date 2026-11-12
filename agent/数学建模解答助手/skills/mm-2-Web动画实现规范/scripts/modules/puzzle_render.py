@@ -145,6 +145,7 @@ def validate_line_limits(widget, line_limits, slot_field, context):
             f"{field} chart.line requires {low}–{high} series, got {len(series_list)}"
         )
     low, high = line_limits["points"]
+    first_x = None
     for series_index, series in enumerate(series_list):
         points = series.get("points") if isinstance(series, dict) else None
         field = f"{slot_field}.series[{series_index}].points"
@@ -155,6 +156,10 @@ def validate_line_limits(widget, line_limits, slot_field, context):
                 f"{context} LIMIT_EXCEEDED: "
                 f"{field} chart.line requires {low}–{high} points, got {len(points)}"
             )
+        x_values = [point.get("x") if isinstance(point, dict) else None for point in points]
+        if first_x is not None and x_values != first_x:
+            raise ValueError(f"{context} SERIES_X_MISMATCH: {field} 各序列须使用相同横坐标；独立时间段请分图")
+        first_x = x_values
 
 
 def prepare_part(question, part, storyboard, facts, catalog=None):
@@ -176,6 +181,7 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
     widgets = {item["id"]: item for item in catalog["charts"] + catalog["texts"]}
     widgets["scene.grid"] = {"id": "scene.grid"}
     line_limits = read_json(LIBRARY / "charts/line-limits.json")
+    operation_widgets = read_json(LIBRARY / "canvases/single-act-op.json")
     acts, audit = [], []
     for i, scene in enumerate(scenes, 1):
         context = f"{question} 第 {i} 幕"
@@ -197,9 +203,12 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                 {"type": "text.source", "text": scene["source_anchor"]},
             ])
         slot_limits = {}
+        figure_slots = set()
         for item in canvas["slots"].split():
             slot, descriptor = item.split(":", 1)
             slot_limits[slot] = tuple(map(int, descriptor.rsplit("·", 1)[1].split("-")))
+            if descriptor.startswith("figure·"):
+                figure_slots.add(slot)
         link = spec.get("link", {})
         if not isinstance(link, dict):
             raise ValueError(f"{context}：link 须为对象")
@@ -221,6 +230,13 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
         if "value" in link and str(link["value"]) not in values:
             raise ValueError(f"{context}：初始条件不在 options 中")
         validate_pick_mappings(options, values, context)
+        varying_figures = figure_slots.intersection(slot for patch in variants[1:] for slot in patch)
+        for value, option, patch in zip(values, options, variants[1:]):
+            shared = option.get("sharedSlots", [])
+            if not isinstance(shared, list) or any(not isinstance(slot, str) for slot in shared):
+                raise ValueError(f"{context} condition={value!r}：sharedSlots 须为槽位 ID 数组")
+            for slot in sorted(varying_figures.difference(patch, shared)):
+                raise ValueError(f"{context} condition={value!r} COND_SLOT_DATA_MISSING: {slot} 须提供条件图数据或声明 sharedSlots")
         for variant in variants:
             for slot, slot_spec in variant.items():
                 if slot not in slot_limits:
@@ -232,6 +248,8 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                     kind = widget.get("type") if isinstance(widget, dict) else None
                     if kind not in widgets:
                         raise ValueError(f"{context}：未知组件 {kind}")
+                    if spec["canvas"] == "single-act" and slot == "op" and kind not in operation_widgets:
+                        raise ValueError(f"{context} SLOT_TYPE_MISMATCH: {slot} 不接受 {kind}")
                     for field in widgets[kind].get("req", []):
                         if widget.get(field) in (None, "", []):
                             raise ValueError(f"{context}：{slot}/{kind} 缺字段 {field}")
@@ -274,6 +292,9 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                     or not isinstance(step.get("caption"), str) or not step["caption"].strip()
                     or ("value" in step and str(step["value"]) not in values)):
                 raise ValueError(f"{context}：讲解步骤须有真实槽位、讲解文案及有效条件")
+            if "hold" in step and (type(step["hold"]) not in (int, float)
+                                   or not isfinite(step["hold"]) or step["hold"] < 600):
+                raise ValueError(f"{context} HOLD_INVALID：hold 按毫秒填写，至少 600 ms，4 秒写 4000")
         if question != "global" and (len(values) < 2 or len({str(step["value"]) for step in steps if "value" in step}) < 2):
             raise ValueError(f"{context}：分题须演示至少两个可比较条件")
         acts.append({"id": f"{question}-{i}", "title": scene.get("title") or scene["h1"], "spec": spec, "script": steps})

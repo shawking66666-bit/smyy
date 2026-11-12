@@ -17,11 +17,13 @@
 | `source_anchor` / `takeaway` | 分镜来源锚点与一句本幕判断；同时把依据和判断写入画布里的可见说明 |
 | `board` | 画布组件 spec，优先选择 `single-act`、`single-act-rail` 或 `single-act-duo` |
 | `visual_choice` | `{slot,purpose,reason}`，指向 base slots 里本幕的主图 |
-| `script` | `[{value,focus,caption,hold}]`；focus 是槽位 ID。只聚焦证据时省略 value。逐问须演示至少两个已登记条件 |
+| `script` | `[{value,focus,caption,hold}]`；focus 是槽位 ID。只聚焦证据时省略 value。hold 是毫秒，可省略，填写时至少 600，例如 4 秒写 4000。逐问须演示至少两个已登记条件 |
 
 真实序列可在数组字段写 `{"from":"facts:<键>"}`。折线点写 `{"from":"facts:<纵轴键>","as":"points","x_from":"facts:<横轴键>"}`。只有横轴确为样本序次时才省略 x_from，此时生成 1 起的序次。派生或示意数据须在图旁标出算法或假设，来源不明确时回报缺口。组件接收纯文本，禁止嵌入自编 HTML、SVG、JS。
 
 封存和渲染在 facts 展开后逐条件检查折线点数和显式 `match` 目标。失败时按档位、幕和字段修正当前草稿，重跑封存后再交付。折线每序列 2–80 点；长序列按观众问题选择时窗或聚合，在图旁写明口径。仅供读数的图可写 `pick: false`。
+
+同一折线图的序列使用相同横坐标。实测段和后续示意段若采样时间不同，分图展示并标明各自来源。某条件替换图槽时，其他条件须给出该槽数据或用 `sharedSlots` 声明复用。标题、操作提示与结论须对应可见图元、变量和单位。展示模型输入时标明它的用途，待求解的输出继续标为待验证。
 
 ## 选图和动效
 

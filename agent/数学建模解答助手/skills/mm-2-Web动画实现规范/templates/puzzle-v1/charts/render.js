@@ -8,7 +8,7 @@
 // - 只有 mark（游标/高亮点/区间带/基准线）变了 → 只挪选中层，数据层一动不动。
 //   判定用的是「忽略 mark 之后的稳定序列化」，键序不同不算变化。
 
-import { el, NS, measure } from './_kit.js';
+import { el, NS } from './_kit.js';
 
 const stableKey = v => {
   if (Array.isArray(v)) return `[${v.map(stableKey).join(',')}]`;
@@ -70,18 +70,19 @@ export function createRenderChart(charts) {
     let lastW = 0, lastH = 0;
 
     const paint = (nextSpec = spec, why = 'init') => {
-      const { w, rawH } = measure(host);
-      // 尚未进入布局：等一帧再画，避免用回落尺寸画出被拉伸的图
-      if (!host.clientWidth) {
-        requestAnimationFrame(() => paint(nextSpec, why));
-        return;
-      }
-      lastW = w;
-      lastH = rawH;
       const shown = withVisible(nextSpec);
       const hasLegend = (shown.series || []).length > 1;
       host.dataset.legend = hasLegend ? 'true' : 'false';
-      const h = Math.max(100, rawH - 20 - (hasLegend ? 26 : 0));
+      let cap = host.querySelector('.pz-chart__cap');
+      if (shown.caption) {
+        if (!cap) { cap = document.createElement('div'); cap.className = 'pz-chart__cap'; host.append(cap); }
+        cap.innerHTML = `<b>${shown.caption}</b>${shown.sub ? `<span>${shown.sub}</span>` : ''}`;
+      } else cap?.remove();
+      const w = svg.clientWidth;
+      const h = svg.clientHeight;
+      if (!w || !h) return;
+      lastW = w;
+      lastH = h;
       svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
       svg.setAttribute('width', w);
       svg.setAttribute('height', h);
@@ -99,11 +100,6 @@ export function createRenderChart(charts) {
         provideMark: fn => { markFn = fn; },
       });
       markFn?.(shown.mark || null);
-      let cap = host.querySelector('.pz-chart__cap');
-      if (shown.caption) {
-        if (!cap) { cap = document.createElement('div'); cap.className = 'pz-chart__cap'; host.append(cap); }
-        cap.innerHTML = `<b>${shown.caption}</b>${shown.sub ? `<span>${shown.sub}</span>` : ''}`;
-      } else cap?.remove();
     };
 
     let current = spec;
@@ -122,7 +118,7 @@ export function createRenderChart(charts) {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => paint(current, 'resize'));
     });
-    ro.observe(host);
+    ro.observe(svg);
 
     return {
       update(next) {

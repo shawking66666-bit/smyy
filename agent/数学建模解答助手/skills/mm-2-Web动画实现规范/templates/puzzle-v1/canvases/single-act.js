@@ -13,6 +13,8 @@
 // 卡片（槽位级）：给槽位值写成 { card: {variant,title,sub}, items: [...] } 即可。
 // 变体：figure / op / evidence / formula / constraint / conclusion / hint。
 
+import operationWidgets from './single-act-op.json' with { type: 'json' };
+
 export const canvas = {
   id: 'single-act',
   label: '单幕讲解',
@@ -34,7 +36,7 @@ export const canvas = {
   slots: [
     { id: 'open', role: 'text', accepts: ['text.heading', 'text.lead', 'text.pills', 'text.badge'], size: 'lg', min: 1, max: 2 },
     { id: 'figure', role: 'figure', accepts: ['chart.*', 'scene.*'], size: 'xl', min: 1, max: 1 },
-    { id: 'op', role: 'any', accepts: ['text.slider', 'text.kpiRow', 'text.kpi', 'text.note', 'text.para', 'text.pills'], size: 'md', min: 1, max: 6 },
+    { id: 'op', role: 'any', accepts: operationWidgets, size: 'md', min: 1, max: 6 },
     { id: 'evA', role: 'any', accepts: ['text.table', 'text.note', 'text.para', 'text.list', 'text.steps', 'text.definition', 'text.formula'], size: 'sm', min: 0, max: 3 },
     { id: 'evB', role: 'any', accepts: ['text.table', 'text.note', 'text.para', 'text.list', 'text.steps', 'text.definition', 'text.formula'], size: 'sm', min: 0, max: 3 },
     { id: 'evC', role: 'any', accepts: ['text.table', 'text.note', 'text.para', 'text.list', 'text.steps', 'text.definition', 'text.formula'], size: 'sm', min: 0, max: 3 },

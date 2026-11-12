@@ -13,7 +13,7 @@ export const meta = {
     opt: {
       "nodes[].id / label": "唯一键与显示名",
       "nodes[].x / y": "可选坐标，缺省按序自动排布",
-      "nodes[].group": "决定颜色",
+      "nodes[].group": "数字色板索引或文字分组",
       directed: "设为 true 时按 from → to 显示箭头",
       "links[].weight": "连线粗细，默认 1"
     },
@@ -112,8 +112,10 @@ function drawNetwork(g, o) {
     g.append(hit);
   });
 
+  const groups = new Map();
   nodes.forEach((n, i) => {
-    const c = color(n.group ?? i);
+    if (typeof n.group === 'string' && !groups.has(n.group)) groups.set(n.group, i);
+    const c = color(groups.get(n.group) ?? (Number.isInteger(n.group) ? n.group : i));
     const r = radius(n.id);
     const grp = el('g', { class: 'pz-node', style: `animation:pz-pop .5s var(--ease) both ${160 + i * 34}ms` });
     grp.append(el('circle', { cx: X(n.x), cy: Y(n.y), r, fill: alpha(c, .85), stroke: '#fff', 'stroke-width': 2 }));

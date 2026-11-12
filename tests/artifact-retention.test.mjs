@@ -100,7 +100,7 @@ test('质量、盘点、日志和未知文件不通过空列表兜底；筛选�
   assert.match(html, /过程文件或旧版本/)
 })
 
-test('Markdown 筛选展示最新版原稿及其真实路径，其他格式仍在全部产物', () => {
+test('Markdown 筛选展示最新版文件及其真实路径，其他格式仍在全部产物', () => {
   const latest = file('sub-current/custom/case/notes/模型说明_v1.10.markdown', 10)
   const files = [
     file('sub-old/custom/case/notes/模型说明_v1.9.md', 999),
@@ -114,8 +114,39 @@ test('Markdown 筛选展示最新版原稿及其真实路径，其他格式仍�
   ]
   assert.deepEqual(new Set(M.pickMainFiles(files).map(f => f.path)), new Set(files.slice(1, 5).map(f => f.path)))
   const html = M.wallHTML({ files, loaded: true, loading: false, error: '', filter: 'markdown' })
-  assert.match(html, /data-art-filter="markdown" aria-pressed="true">Markdown 原稿<span>2<\/span>/)
+  assert.match(html, /data-art-filter="markdown" aria-pressed="true">Markdown 文件<span>2<\/span>/)
   assert.ok(html.includes(`data-path="${latest.path}"`))
   assert.match(html, /data-path="custom\/case\/paper\/paper_v2.md"/)
   assert.doesNotMatch(html, /v1\.9|\.docx|\.pdf|README|原题|结论/)
 })
+
+test('成稿润色版与同版原稿分别展示，内部候选稿不上屏，下载保留润色标记', () => {
+  const raw = file('artifacts/case/analysis/analysis_v1.0.md');
+  const polished = file('sub-polish/artifacts/case/analysis/analysis_v1.0_polished.md');
+  const rawPaper = file('artifacts/case/paper/paper_v2.docx');
+  const polishedPaper = file('artifacts/case/paper/paper_v2_polished.docx');
+  const files = [raw, polished, rawPaper, polishedPaper, file('artifacts/case/polish/polished.md'), file('artifacts/case/paper/draft_v2.md')];
+  const shown = M.pickMainFiles(files);
+  const byPath = f => shown.find(item => item.path === f.path);
+  assert.equal(shown.length, 4);
+  assert.equal(byPath(raw).revisionLabel, '原稿 · v1.0');
+  assert.equal(byPath(polished).revisionLabel, '润色版 · v1.0');
+  assert.equal(byPath(rawPaper).revisionLabel, '原稿');
+  assert.match(byPath(polishedPaper).dlName, /v2.*润色版.*\.docx$/);
+  const html = M.wallHTML({ files, loaded: true, loading: false, error: '' });
+  assert.ok(html.includes(polished.path));
+  assert.match(html, /润色版 · v1\.0/);
+});
+
+test('当前与历史版本保留各自的预览路径，题面指定名可由目录提供版本', () => {
+  const old = file('artifacts/case/results/v1/result1.xlsx', 200);
+  const current = file('sub-new/artifacts/case/results/v2/result1.xlsx', 100);
+  const files = [old, current, file('artifacts/case/results/v2/result2.xlsx')];
+  assert.equal(M.pickMainFiles(files).find(item => item.path === current.path).revisionLabel, '当前版 · v2');
+  const history = M.pickMainFiles(files, true);
+  assert.deepEqual(history.map(item => item.path), [old.path]);
+  assert.equal(history[0].revisionLabel, '历史版本 · v1');
+  const html = M.wallHTML({ files, loaded: true, loading: false, error: '', filter: 'history' });
+  assert.ok(html.includes(old.path));
+  assert.ok(!html.includes(current.path));
+});

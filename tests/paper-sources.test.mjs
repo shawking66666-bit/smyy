@@ -265,7 +265,7 @@ test('论文只保留最新版本，回填清单和支撑表格不再占据主�
   assert.equal(byPath(backfill), undefined)
   assert.equal(byPath(tables), undefined)
   assert.equal(byPath(analysis).label, '全局分析')
-  assert.equal(byPath(paper).dlName, '论文稿 v1.0 自检版.md')
+  assert.equal(byPath(paper).dlName, '论文稿 v1.0 自检版 - 当前版.md')
   const html = M.wallHTML({ files: [paper, backfill], loading: false, loaded: true, error: '' })
   assert.match(html, /data-label="论文稿 v1.0 自检版"/)
   assert.match(html, /data-path="artifacts\/case\/paper\/paper_v1.0_SELFTEST.md"/)
@@ -480,4 +480,20 @@ test('Markdown 预览排版、数学、图片来源和释放；原文 HTML 与�
     assert.deepEqual(new Uint8Array(await (await fetchBlob(url)).arrayBuffer()), new Uint8Array([1, 2, 3]))
     preview.dispose(); await assert.rejects(fetchBlob(url))
   } finally { M.removeTask(task.id); binaries.clear() }
+})
+
+test('逐问分析只在历史入口显示台账明确替代的稿件', async () => {
+  const directory = 'artifacts/case/questions/q01'
+  const current = file('analysis_v1.2_polished.md', directory)
+  const previous = file('analysis_v1.1.md', directory)
+  const initial = file('analysis_v1.0.md', directory)
+  const state = file('state.json', directory)
+  const manifest = file('analysis_result.json', directory)
+  const records = new Map([
+    [state.path, { status: 'ANALYSIS_DONE', primary_artifacts: ['analysis_v1.2_polished.md'] }],
+    [manifest.path, { supersedes: 'analysis_v1.1.md' }],
+  ])
+  const files = await M.resolveQuestionAnalyses([current, previous, initial, state, manifest], async path => JSON.stringify(records.get(path)))
+  assert.deepEqual(M.pickMainFiles(files).map(item => item.path), [current.path])
+  assert.deepEqual(M.pickMainFiles(files, true).map(item => item.path), [previous.path])
 })

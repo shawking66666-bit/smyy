@@ -227,6 +227,7 @@ export function liveSyncText(box: HTMLElement, id: string, text: string): void {
 function feedOn(el: HTMLElement | null, ev: AguiEvent): void {
   const s = streamOf(el)
   if (!s) return
+  if (el && ev.type === 'RUN_STARTED' && typeof ev.runId === 'string') el.dataset.runId = ev.runId
   if (!s.startedAt) s.startedAt = Date.now()
   reduce(s, ev)
   /* 有容器就交给打字机逐字吐；没有（桥接层还没挂上）就直接并进 text。
@@ -405,7 +406,6 @@ export function liveMount(el: HTMLElement | null): void {
   mounted = el
   if (mounted) {
     streamOf(mounted)
-    mounted.innerHTML = ''
   }
 }
 
@@ -436,6 +436,7 @@ export function liveRender(target?: HTMLElement | null): void {
 interface Piece {
   key: string
   html: string
+  transcriptId?: string
 }
 
 /**
@@ -468,7 +469,7 @@ function streamPieces(s: LiveStream): Piece[] {
     flush()
     if (b.kind === 'text' || b.kind === 'error') {
       const html = blockHTML(b)
-      if (html) out.push({ key: `b${i}`, html })
+      if (html) out.push({ key: `b${i}`, html, transcriptId: b.kind === 'text' ? b.id : undefined })
     }
   })
 
@@ -523,6 +524,7 @@ function patchChildren(el: HTMLElement, pieces: Piece[]): void {
     /* 新建的和顺序不对的都要落到第 at 位。新建那支别漏插 —— 漏过一次：节点建出来
        没进 DOM，整块实时区空白，只有探针抓得住 */
     if (el.children[at] !== node) el.insertBefore(node, el.children[at] ?? null)
+    if (p.transcriptId) node.dataset.transcriptId = p.transcriptId
     if (molds.get(node) !== p.html) {
       node.innerHTML = p.html
       molds.set(node, p.html)
@@ -599,6 +601,8 @@ const LIVE_CSS = `
 .lv-answer .lv-h{margin:12px 0 6px;color:#0b2e36;font-weight:600}
 .lv-answer .lv-ul,.lv-answer .lv-ol{margin:6px 0;padding-left:20px}
 .lv-answer li{margin:3px 0}
+.bubble .txt .lv-answer .lv-ol li{padding-left:0}
+.bubble .txt .lv-answer .lv-ol li::before{content:none}
 .lv-answer code{padding:1px 5px;border-radius:4px;background:#eef6f5;color:#0b6e68;font-size:12.5px}
 .lv-answer strong{color:#0b2e36}
 .lv-code{margin:6px 0;padding:9px 11px;border-radius:7px;background:#0f2a30;color:#d6ecea;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.65;overflow-x:auto;white-space:pre-wrap;word-break:break-word}

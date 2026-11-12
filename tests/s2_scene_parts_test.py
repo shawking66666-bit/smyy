@@ -99,6 +99,25 @@ class ScenePartsTest(unittest.TestCase):
             self.assertIn("got 365", result.stderr)
             self.assertFalse(output.exists())
 
+            line["series"].append({"points": [{"x": 1, "y": 4}, {"x": 3, "y": 7}]})
+            self.assertIn("SERIES_X_MISMATCH", seal([4, 7], success=False).stderr)
+            line["series"].pop()
+
+            options[0].pop("sharedSlots")
+            self.assertIn("COND_SLOT_DATA_MISSING", seal([4, 7], success=False).stderr)
+            options[0]["sharedSlots"] = ["figure"]
+
+            scene = part["scenes"][0]
+            slots = scene["board"]["slots"]
+            operation = slots["op"]
+            slots["op"] = {"type": "text.compare", "before": "甲", "after": "乙"}
+            self.assertIn("SLOT_TYPE_MISMATCH", seal([4, 7], success=False).stderr)
+            slots["op"] = operation
+
+            scene["script"][0]["hold"] = 4
+            self.assertIn("HOLD_INVALID", seal([4, 7], success=False).stderr)
+            scene["script"][0]["hold"] = 4000
+
             options[1]["match"] = {"186": "absent"}
             result = seal(list(range(80)), success=False)
             self.assertIn("link.options[1].match PICK_UNMAPPED", result.stderr)

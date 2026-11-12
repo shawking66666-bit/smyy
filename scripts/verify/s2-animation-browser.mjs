@@ -34,20 +34,32 @@ try {
     for (const [index, name] of names.entries()) {
       if (index > 0) await page.locator('.pz-partnav a').nth(index).click()
       await page.waitForURL(fileUrl(name))
-      const active = page.locator('.pz-act.is-active')
-      await active.locator('.pz-title').first().waitFor()
-      assert.equal(await active.locator('.pz-slot[data-empty="true"]:visible').count(), 0)
-      const overflow = await active.evaluate(act => {
-        const title = act.querySelector('.pz-title')
-        return document.documentElement.scrollWidth > innerWidth || act.scrollWidth > act.clientWidth
-          || title.scrollWidth > title.clientWidth
-      })
-      assert.equal(overflow, false, `${name} overflows at ${width}px`)
-      const condition = active.locator('.pz-cond__btn:not(.is-on)').first()
-      if (await condition.count()) {
-        const label = await condition.textContent()
-        await condition.click()
-        assert.equal(await active.locator('.pz-cond__btn.is-on').textContent(), label)
+      const acts = page.getByRole('tab')
+      for (let actIndex = 0; actIndex < await acts.count(); actIndex++) {
+        if (actIndex) await acts.nth(actIndex).click()
+        const active = page.locator('.pz-act.is-active')
+        const location = `${name}, act ${actIndex + 1}, ${width}px`
+        assert.equal(await active.getByText('画布契约校验未通过').count(), 0, location)
+        await active.locator('.pz-title').first().waitFor()
+        assert.equal(await active.locator('.pz-slot[data-empty="true"]:visible').count(), 0, location)
+        const overflow = await active.evaluate(act => {
+          const title = act.querySelector('.pz-title')
+          return document.documentElement.scrollWidth > innerWidth || act.scrollWidth > act.clientWidth
+            || title.scrollWidth > title.clientWidth
+        })
+        assert.equal(overflow, false, location)
+        const conditions = active.locator('.pz-cond__btn')
+        for (const condition of await conditions.all()) {
+          await condition.click()
+          assert.equal(await condition.evaluate(button => button.classList.contains('is-on')), true, location)
+        }
+        const captionsOverlap = await active.locator('.pz-chart__cap').evaluateAll(captions =>
+          captions.some(caption => {
+            const svg = caption.parentElement.querySelector('.pz-chart__svg')
+            return svg && svg.getBoundingClientRect().bottom > caption.getBoundingClientRect().top + 1
+          })
+        )
+        assert.equal(captionsOverlap, false, location)
       }
     }
     await page.locator('.pz-partnav a').first().click()

@@ -20,12 +20,16 @@ export function logicalArtifactPath(path: string): string {
 
 /** 完整数字段比较，避免 1.10 与 1.9、三段版本或带状态后缀的稿件误排序。 */
 export function compareArtifactVersions(a: string, b: string): number {
-  const parts = (path: string) => [...path.matchAll(/(?:^|[/_.-])(?:v|revision[_-]?)(\d+(?:[._]\d+)*)/gi)]
-    .at(-1)?.[1].split(/[._]/).map(Number) ?? []
+  const parts = (path: string) => artifactVersion(path).split('.').filter(Boolean).map(Number)
   const av = parts(a), bv = parts(b)
   for (let i = 0; i < Math.max(av.length, bv.length); i++) {
     const delta = (av[i] ?? 0) - (bv[i] ?? 0)
     if (delta) return delta
   }
   return 0
+}
+
+export function artifactVersion(path: string): string {
+  return [...path.replace(/\\/g, '/').matchAll(/(?:^|[/_.-])(?:v|revision[_-]?)(\d+(?:[._]\d+)*)(?=[/_.-]|$)/gi)]
+    .at(-1)?.[1].replace(/_/g, '.') ?? ''
 }

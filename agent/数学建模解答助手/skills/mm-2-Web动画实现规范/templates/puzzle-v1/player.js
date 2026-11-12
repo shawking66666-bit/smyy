@@ -163,7 +163,7 @@ export function createPlayer(opts) {
     focusAnimation?.cancel();
     const target = [...sections[cur].querySelectorAll('.pz-slot')].find(slot => slot.dataset.slot === s.focus);
     if (!target) return;
-    target.scrollIntoView({ block: 'center', behavior: fxOn ? 'smooth' : 'auto' });
+    target.scrollIntoView({ block: 'nearest', behavior: fxOn ? 'smooth' : 'auto' });
     if (fxOn) {
       focusAnimation = target.animate(
         [{ boxShadow: '0 0 0 3px rgb(18 165 148 / 30%)' }, { boxShadow: '0 0 0 0 transparent' }],
