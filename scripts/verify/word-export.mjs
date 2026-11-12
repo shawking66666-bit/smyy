@@ -30,6 +30,10 @@ $$
 A=\begin{pmatrix}1&2\\3&4\end{pmatrix}
 $$
 
+$$
+g(x)=\begin{cases}x^2,&x>0\\-x,&x\leq0\end{cases}
+$$
+
 1. 第一项
    - 说明一
    - 说明二

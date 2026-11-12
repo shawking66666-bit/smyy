@@ -113,6 +113,47 @@ def slot_items(value):
     return value if isinstance(value, list) else []
 
 
+def validate_pick_mappings(options, values, context):
+    mappings = {}
+    for i, option in enumerate(options):
+        if "match" not in option:
+            continue
+        match = option["match"]
+        field = f"link.options[{i}].match"
+        if not isinstance(match, dict):
+            raise ValueError(f"{context} {field} PICK_INVALID_MATCH: expected an object")
+        for key, target in match.items():
+            if type(target) not in (str, int, float) or str(target) not in values:
+                raise ValueError(f"{context} {field} PICK_UNMAPPED: {key!r} -> {target!r}")
+            if key in mappings and mappings[key] != str(target):
+                raise ValueError(f"{context} {field} PICK_AMBIGUOUS: {key!r}")
+            mappings[key] = str(target)
+
+
+def validate_line_limits(widget, line_limits, slot_field, context):
+    field = f"{slot_field}.series"
+    series_list = widget["series"]
+    low, high = line_limits["series"]
+    if not isinstance(series_list, list):
+        raise ValueError(f"{context} SERIES_NOT_ARRAY: {field}")
+    if not low <= len(series_list) <= high:
+        raise ValueError(
+            f"{context} LIMIT_EXCEEDED: "
+            f"{field} chart.line requires {low}–{high} series, got {len(series_list)}"
+        )
+    low, high = line_limits["points"]
+    for series_index, series in enumerate(series_list):
+        points = series.get("points") if isinstance(series, dict) else None
+        field = f"{slot_field}.series[{series_index}].points"
+        if not isinstance(points, list):
+            raise ValueError(f"{context} POINTS_NOT_ARRAY: {field}")
+        if not low <= len(points) <= high:
+            raise ValueError(
+                f"{context} LIMIT_EXCEEDED: "
+                f"{field} chart.line requires {low}–{high} points, got {len(points)}"
+            )
+
+
 def prepare_part(question, part, storyboard, facts, catalog=None):
     catalog = catalog or read_json(LIBRARY / "index.json")
     if part.get("protocol") != PROTOCOL or part.get("name") != part_name(question):
@@ -131,6 +172,7 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
     canvases = {item["id"]: item for item in catalog["canvases"]}
     widgets = {item["id"]: item for item in catalog["charts"] + catalog["texts"]}
     widgets["scene.grid"] = {"id": "scene.grid"}
+    line_limits = read_json(LIBRARY / "charts/line-limits.json")
     acts, audit = [], []
     for i, scene in enumerate(scenes, 1):
         context = f"{question} 第 {i} 幕"
@@ -175,6 +217,7 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
             variants.append(patch.get("slots", {}))
         if "value" in link and str(link["value"]) not in values:
             raise ValueError(f"{context}：初始条件不在 options 中")
+        validate_pick_mappings(options, values, context)
         for variant in variants:
             for slot, slot_spec in variant.items():
                 if slot not in slot_limits:
@@ -190,11 +233,16 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                         if widget.get(field) in (None, "", []):
                             raise ValueError(f"{context}：{slot}/{kind} 缺字段 {field}")
         composed = [{**slots, **patch} for patch in variants[1:]] if options else [slots]
-        for state in composed:
+        for condition, state in zip(values or [None], composed):
             for slot, (minimum, maximum) in slot_limits.items():
-                count = len(slot_items(state.get(slot)))
-                if not minimum <= count <= maximum:
+                items = slot_items(state.get(slot))
+                if not minimum <= len(items) <= maximum:
                     raise ValueError(f"{context}：{slot} 的组件数须为 {minimum}–{maximum}")
+                for widget_index, widget in enumerate(items):
+                    if widget["type"] != "chart.line":
+                        continue
+                    validate_line_limits(widget, line_limits, f"{slot}[{widget_index}]",
+                                         f"{context} condition={condition!r}")
         choice = scene.get("visual_choice")
         if (not isinstance(choice, dict) or choice.get("purpose") not in PURPOSES
                 or not isinstance(choice.get("reason"), str) or not choice["reason"].strip()):
@@ -229,7 +277,8 @@ def bundle():
         if key not in imports:
             source = path.read_text(encoding="utf-8-sig")
             source = IMPORT.sub(lambda m: m[1] + include(path.parent / m[2][2:]) + m[3], source)
-            imports[key] = "data:text/javascript;base64," + b64encode(source.encode()).decode()
+            mime = "application/json" if path.suffix == ".json" else "text/javascript"
+            imports[key] = f"data:{mime};base64," + b64encode(source.encode()).decode()
             assets[relative] = digest(path)
         return key
 

@@ -4,7 +4,7 @@
 //
 // 两个贯穿约定：
 // - 序列一律用「原始下标 si」算配色与动画延迟，过滤掉隐藏序列后颜色不会跳位。
-// - 图元只有拼装器绑定了条件（o.onPick）才装点击监听；图例开关走 o.onToggleSeries。
+// - 图元只有拼装器绑定了条件（o.bindPick）才装点击监听；图例开关走 o.onToggleSeries。
 
 import { el, color, alpha, fmt, extent, frame, readout, reduceMotion, growBar, hoverRow, legend, pickable } from './_kit.js';
 
@@ -87,8 +87,11 @@ export function bindCursor(o, { xsVals, cxOf, plot, iw, ih, series, spec }) {
     return { idx, rect };
   };
 
+  const selectAt = xsVals.map((value, index) =>
+    o.bindPick?.({ kind: 'point', index, value, label: fmt(value) }));
   hit.addEventListener('pointermove', ev => {
     const { idx, rect } = nearest(ev);
+    hit.style.cursor = selectAt[idx] ? 'pointer' : '';
     line.setAttribute('x1', cxOf(xsVals[idx], idx));
     line.setAttribute('x2', cxOf(xsVals[idx], idx));
     o.svg.classList.add('pz-hot');
@@ -97,12 +100,8 @@ export function bindCursor(o, { xsVals, cxOf, plot, iw, ih, series, spec }) {
       ev.clientX - rect.left, ev.clientY - rect.top);
   });
   hit.addEventListener('pointerleave', () => { o.svg.classList.remove('pz-hot'); ro.hide(); });
-  if (o.onPick) {
-    hit.style.cursor = 'pointer';
-    hit.addEventListener('click', ev => {
-      const { idx } = nearest(ev);
-      o.onPick({ kind: 'point', index: idx, value: xsVals[idx], label: fmt(xsVals[idx]) });
-    });
+  if (selectAt.some(Boolean)) {
+    hit.addEventListener('click', ev => selectAt[nearest(ev).idx]?.());
   }
 }
 

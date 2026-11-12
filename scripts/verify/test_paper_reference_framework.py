@@ -130,13 +130,15 @@ class ReferenceFrameworkTest(unittest.TestCase):
                 self.assertEqual('FAIL', self.status(results, 'O2-'))
                 self.assertEqual('FAIL', self.status(results, 'O5-'))
 
-    def test_fixed_template_final_keeps_cover_and_requires_appendix(self):
+    def test_fixed_template_final_keeps_cover_and_appendix_placeholder(self):
         from docx import Document
         from docx.oxml.ns import qn
 
-        appendix = '\n# 附录\n## 附录 A 支撑材料文件列表\n本论文没有支撑材料。\n'
-        appendix += '## 附录 B 源程序\n```python\n# TODO: source comment\nprint(1)\n```\n'
-        self.assertEqual('FAIL', self.status(self.paper_results(self.paper(), final=True), 'C19-'))
+        appendix = '\n# 附录\n\n【待用户补充附录】\n'
+        for invalid in ('', '\n# 附录\n', appendix + '```python\nprint(1)\n```\n'):
+            with self.subTest(appendix=invalid):
+                results = self.paper_results(self.paper() + invalid, final=True)
+                self.assertEqual('FAIL', self.status(results, 'C19-'))
         results = self.paper_results(self.paper() + appendix, final=True)
         for prefix in ['C1-', 'C7-', 'C19-']:
             self.assertEqual('PASS', self.status(results, prefix))
@@ -153,6 +155,9 @@ class ReferenceFrameworkTest(unittest.TestCase):
         titles = [p.text for p in doc.paragraphs]
         self.assertLess(titles.index('承 诺 书'), titles.index('结构验证'))
         self.assertLess(titles.index('八、参考文献'), titles.index('附录'))
+        appendix_index = titles.index('附录')
+        self.assertEqual(['【待用户补充附录】'], titles[appendix_index + 1:])
+        self.assertTrue(doc.paragraphs[appendix_index].paragraph_format.page_break_before)
         self.assertFalse(any('【写作提示】' in title or '（论文题目' in title for title in titles))
 
     def test_outline_missing_question_chapter_fails(self):

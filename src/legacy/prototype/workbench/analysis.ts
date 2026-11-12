@@ -1,9 +1,9 @@
 /* eslint-disable */
 // @ts-nocheck
 /* 真实分析通道：事件流、产物卡、报告卡与开题入口。 */
-import { QUIZ } from '../data/ui'
+import { IC_WARN, QUIZ } from '../data/ui'
 import { getAnalysisHooks } from '../hooks'
-import { $, esc } from '../shared/dom'
+import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { isTransportErrorText } from '@/utils/analysis/transportError'
 import { openArtifactSandbox } from '@/legacy/bridge/artifactSandbox'
@@ -160,7 +160,7 @@ export function bindArtifactCard(box,H,caseId){
     var previewCaseId=activeCaseId;
     t.disabled=true;
     H.artifactPreview(p,box,previewCaseId).then(function(r){
-      if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb,r.caseId||previewCaseId,r.dispose);
+      if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb,r.caseId||previewCaseId,r.dispose,r.pdfPath);
     }).catch(function(error){ toast('预览失败：'+(error.message||String(error))); })
       .finally(function(){ t.disabled=false; });
   });
@@ -201,9 +201,23 @@ export function bindReportCard(box,H,caseId){
     var act=t.getAttribute('data-report');
     if(act==='analysis'||act==='paper'||act==='paper-outline'){ H.reportRefresh(box,caseId,act); return; }
     if(act==='download'){ H.reportDownload(box,caseId); return; }
+    if(act==='pdf'){
+      if(t.disabled) return;
+      t.disabled=true;
+      t.setAttribute('aria-busy','true');
+      t.textContent='下载中…';
+      H.reportDownload(box,caseId,'pdf').catch(function(error){
+        toast('PDF 下载失败：'+(error.message||String(error)),IC_WARN);
+      }).finally(function(){
+        t.disabled=false;
+        t.removeAttribute('aria-busy');
+        t.textContent='下载 PDF';
+      });
+      return;
+    }
     if(act==='preview'){
       H.reportPreview(box,caseId).then(function(r){
-        if(r) openArtifactView(r.title,r.sub,r.html,r.path,r.title,r.caseId||caseId,r.dispose);
+        if(r) openArtifactView(r.title,r.sub,r.html,r.path,r.title,r.caseId||caseId,r.dispose,r.pdfPath);
       }).catch(function(){});
       return;
     }

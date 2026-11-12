@@ -281,7 +281,7 @@ export interface PrototypeAnalysisHooks {
     path: string,
     el?: HTMLElement | null,
     caseId?: string,
-  ) => Promise<{ title: string; sub: string; html: string; path?: string; caseId?: string; dispose?: () => void } | null>
+  ) => Promise<{ title: string; sub: string; html: string; path?: string; pdfPath?: string; caseId?: string; dispose?: () => void } | null>
   /**
    * 下载一个产物到本地（走 /download 真字节，二进制与文本一视同仁）。
    * `fileName` 是落盘名（产物短名 + 原扩展名）；不传才用原文件名。
@@ -292,6 +292,7 @@ export interface PrototypeAnalysisHooks {
     el?: HTMLElement | null,
     caseId?: string,
     fileName?: string,
+    format?: 'pdf',
   ) => Promise<string>
 
   /* ── 分析报告卡（2026-10-09，P2）─────────────────────────────────────────
@@ -307,12 +308,12 @@ export interface PrototypeAnalysisHooks {
   /** 找主稿并重新导出一次（幂等，覆盖同一份导出物） */
   reportRefresh: (el?: HTMLElement | null, caseId?: string, kind?: 'analysis' | 'paper' | 'paper-outline') => void
   /** 下载已生成的 Word；没有就先导一次 */
-  reportDownload: (el?: HTMLElement | null, caseId?: string) => void
+  reportDownload: (el?: HTMLElement | null, caseId?: string, format?: 'pdf') => Promise<void>
   /** 预览导出的**源 Markdown**（Word 本身是下载后本地打开的事） */
   reportPreview: (
     el?: HTMLElement | null,
     caseId?: string,
-  ) => Promise<{ title: string; sub: string; html: string; path?: string; caseId?: string; dispose?: () => void } | null>
+  ) => Promise<{ title: string; sub: string; html: string; path?: string; pdfPath?: string; caseId?: string; dispose?: () => void } | null>
 }
 
 let analysisHooks: PrototypeAnalysisHooks | null = null

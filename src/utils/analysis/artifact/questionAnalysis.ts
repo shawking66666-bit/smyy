@@ -8,7 +8,7 @@ export async function resolveQuestionAnalyses(
   const result = files.map(file => ({ ...file }))
   const groups = new Map<string, Array<ArtifactFile & { directory: string }>>()
   for (const file of result) {
-    const match = /^(.*\/([^/]+\/questions\/q\d+))\/(?:analysis\/)?[^/]+\.(?:md|rst|txt)$/i.exec(file.path.replace(/\\/g, '/'))
+    const match = /^(.*\/([^/]+\/questions\/q\d+))\/(?:analysis\/)?[^/]+\.(?:md|markdown|rst|txt)$/i.exec(file.path.replace(/\\/g, '/'))
     if (!match) continue
     file.analysisVisibility = 'unverified'
     const group = groups.get(match[2]) ?? []

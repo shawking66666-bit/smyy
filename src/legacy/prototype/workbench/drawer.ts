@@ -2,6 +2,7 @@
 // @ts-nocheck
 /* 工作台产物抽屉与预览。 */
 import { animDone, animList, animRealFrameHTML, animRealURL, animSVG, animShotHTML, fsBtnHTML, hookAnimFrame, pendAnim } from '../animation'
+import { canExportWord } from '@/utils/analysis/docExport'
 import { ART, IC_WARN } from '../data/ui'
 import { getAnalysisHooks } from '../hooks'
 import { $, esc, hl, toast } from '../shared/dom'
@@ -21,16 +22,21 @@ export var ART_VIEW_PATH='';
 export var ART_VIEW_NAME='';
 export var ART_VIEW_CASE='';
 var ART_VIEW_DISPOSE=null;
-function artifactDownloadLabel(){ return /\.(md|txt|rst|docx?)$/i.test(ART_VIEW_PATH)?'下载 Word':'下载文件'; }
+var ART_VIEW_PDF_PATH='';
+function artifactDownloadLabel(){
+  if(/\.pdf$/i.test(ART_VIEW_PATH)) return '下载 PDF';
+  return /\.docx?$/i.test(ART_VIEW_PATH)||canExportWord(ART_VIEW_PATH)?'下载 Word':'下载文件';
+}
 
-export function artDlBtn(create){
+export function artDlBtn(create, format){
   var dh:any=document.querySelector('#drawer .dh'); if(!dh) return null;
-  var b:any=dh.querySelector('.art-dl');
+  var cls=format==='pdf'?'art-dl-pdf':'art-dl';
+  var b:any=dh.querySelector('.'+cls);
   if(b) return b;
   if(!create) return null;
   b=document.createElement('button');
   b.type='button';
-  b.className='btn-ghost art-dl';
+  b.className='btn-ghost '+cls;
   b.textContent='下载';
   b.title='下载这个文件到本地';
   b.style.display='none';
@@ -38,34 +44,35 @@ export function artDlBtn(create){
   b.style.fontSize='12.5px';
   b.style.padding='4px 10px';
   b.style.borderRadius='8px';
-  b.addEventListener('click',function(){ downloadArtifactView(); });
+  b.addEventListener('click',function(){ downloadArtifactView(format); });
   var close=dh.lastElementChild;
   if(close) dh.insertBefore(b,close); else dh.appendChild(b);
   return b;
 }
 
 /** 下载当前预览文件，保留所属题目；文本按统一流程导出 Word */
-export async function downloadArtifactView(){
-  var p=ART_VIEW_PATH, caseId=ART_VIEW_CASE, name=ART_VIEW_NAME;
+export async function downloadArtifactView(format){
+  var openedPath=ART_VIEW_PATH, caseId=ART_VIEW_CASE, name=ART_VIEW_NAME;
+  var p=format==='pdf'?ART_VIEW_PDF_PATH:openedPath;
   if(!p){ toast('这个预览没有对应的文件，不能下载',IC_WARN); return; }
   var H=getAnalysisHooks();
   if(!H||!H.artifactDownload){ toast('当前没有可下载的产物通道',IC_WARN); return; }
-  var b=artDlBtn(false);
+  var b=artDlBtn(false,format);
   if(b&&b.disabled) return;
   if(b){ b.disabled=true; b.textContent='准备下载…'; b.setAttribute('aria-busy','true'); }
   try {
-    var error=await H.artifactDownload(p,null,caseId,name);
+    var error=await H.artifactDownload(p,null,caseId,name,format);
     if(error) toast('下载失败：'+error,IC_WARN);
     else toast('已开始下载');
   } catch(error){ toast('下载失败：'+(error.message||String(error)),IC_WARN); }
   finally {
-    if(b&&ART_VIEW_PATH===p&&ART_VIEW_CASE===caseId){
-      b.disabled=false; b.textContent=artifactDownloadLabel(); b.removeAttribute('aria-busy');
+    if(b&&ART_VIEW_PATH===openedPath&&ART_VIEW_CASE===caseId){
+      b.disabled=false; b.textContent=format==='pdf'?'下载 PDF':artifactDownloadLabel(); b.removeAttribute('aria-busy');
     }
   }
 }
 
-export function openArtifactView(title,sub,html,path,name,caseId,dispose){
+export function openArtifactView(title,sub,html,path,name,caseId,dispose,pdfPath){
   if(ART_VIEW_DISPOSE) ART_VIEW_DISPOSE();
   ART_VIEW_DISPOSE=dispose||null;
   state.drawerOpen=true; state.drawerType='artifact';
@@ -79,9 +86,11 @@ export function openArtifactView(title,sub,html,path,name,caseId,dispose){
   var b=$('drawer-body'); if(b) b.innerHTML=html||'';
   var c=$('btn-drawer-close'); if(c) c.style.display='';
   /* 只有带真实文件路径的预览才提供下载 */
-  ART_VIEW_PATH=path||''; ART_VIEW_NAME=name||''; ART_VIEW_CASE=caseId||'';
+  ART_VIEW_PATH=path||''; ART_VIEW_NAME=name||''; ART_VIEW_CASE=caseId||''; ART_VIEW_PDF_PATH=pdfPath||'';
   var dl:any=artDlBtn(true);
   if(dl){ dl.disabled=false; dl.textContent=artifactDownloadLabel(); dl.removeAttribute('aria-busy'); dl.style.display=ART_VIEW_PATH?'':'none'; }
+  var pdf=artDlBtn(true,'pdf');
+  if(pdf){ pdf.disabled=false; pdf.textContent='下载 PDF'; pdf.title='下载同版本 PDF'; pdf.removeAttribute('aria-busy'); pdf.style.display=ART_VIEW_PDF_PATH?'':'none'; }
 }
 
 export function openArt(type,key){
@@ -111,9 +120,10 @@ export function openDrawer(type,title,sub){
   railArtView(true);   /* ~接入改动（2026-10-12）：右栏切到产物预览态 */
   state.drawerOpen=true; state.drawerType=type;
   /* 内置档位抽屉（代码 / 论文 / 演示）没有单一文件可下载 —— 别让上一份产物的按钮留着 */
-  ART_VIEW_PATH=''; ART_VIEW_NAME=''; ART_VIEW_CASE='';
+  ART_VIEW_PATH=''; ART_VIEW_NAME=''; ART_VIEW_CASE=''; ART_VIEW_PDF_PATH='';
   if(ART_VIEW_DISPOSE) ART_VIEW_DISPOSE(); ART_VIEW_DISPOSE=null;
   var dl0:any=artDlBtn(false); if(dl0) dl0.style.display='none';
+  var pdf=artDlBtn(false,'pdf'); if(pdf) pdf.style.display='none';
   var d=$('drawer');
   d.classList.add('on');
   if(type==='code'||type==='paper') d.classList.add('wide'); else d.classList.remove('wide');
@@ -130,9 +140,10 @@ export function closeDrawer(silent){
   railArtView(false);   /* ~接入改动：右栏回到产物清单 */
   $('btn-drawer-close').style.display='none';
   /* 关掉抽屉就把下载目标摘掉 —— 下次 openDrawer('code') 之类不该带着上一份文件的下载 */
-  ART_VIEW_PATH=''; ART_VIEW_NAME=''; ART_VIEW_CASE='';
+  ART_VIEW_PATH=''; ART_VIEW_NAME=''; ART_VIEW_CASE=''; ART_VIEW_PDF_PATH='';
   if(ART_VIEW_DISPOSE) ART_VIEW_DISPOSE(); ART_VIEW_DISPOSE=null;
   var dl:any=artDlBtn(false); if(dl) dl.style.display='none';
+  var pdf=artDlBtn(false,'pdf'); if(pdf) pdf.style.display='none';
   var cards=document.querySelectorAll('.acard');
   for(var i=0;i<cards.length;i++) cards[i].classList.remove('open');
 }

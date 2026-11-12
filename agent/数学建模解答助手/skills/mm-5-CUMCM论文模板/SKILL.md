@@ -25,8 +25,10 @@ S5b 的输入必须包含 S5a 实际交付的框架与 `draft_spec.json`；没�
 
 ## 交付范围
 
+用户要求 PDF 时，使用 `<RUN> "<MM5_SCRIPTS>/check_docx_layout.py" --docx "<当前稿件.docx>" --convert-only "<当前会话产物目录>/<同版本稿件.pdf>"`。优先使用当前版本的 DOCX。若仅有论文 Markdown，先按本技能的 DOCX 构建流程生成同版本 Word。转换命令退出成功后，核对 PDF 已在本会话产物目录并通过实际产物路径交付。Linux 运行环境需提供 LibreOffice Writer，Windows 可使用既有 WPS/Word。转换失败时说明原因。独立版式质检仍使用原有检查命令。
+
 - S5a 初稿只有正文框架，承诺书、编号专用页、参考文献和附录都留到最终论文。参考文献口径及检索关键词只写 `draft_spec`。
-- S5b 固定使用 `delivery_scope=full`。Word 前置承诺书与编号专用页，Markdown 正文后必须有参考文献和附录。附录 A 列支撑材料，附录 B 收录真实源程序及运行方式；缺必需材料记 PARTIAL。
+- S5b 固定使用 `delivery_scope=full`。Word 前置承诺书与编号专用页，Markdown 正文后必须有参考文献和附录。附录单独起页，章内只写 `【待用户补充附录】`。模板附录由用户填写，待填不阻断论文交付；缺必需正文证据或独立提交文件仍记 PARTIAL。
 - AI 使用声明按适用模板/赛事要求单列，沿用模板时置于参考文献前；只据真实工具使用记录填写。缺记录列为待人工补齐，不能编造工具版本、提示过程或人工确认。
 - `paper/supporting_files.json` 是内部覆盖和证据台账，即使不生成附录也必须交付，不代表已打包全部支撑文件。
 - P1 按 [逐问审查与交付核对](references/P1逐问审查与交付核对.md) 对照 S4 证据、论文各处引用及题面要求的实际交付。S5b 和独立质检分别生成 `qa_paper_evidence.json`。

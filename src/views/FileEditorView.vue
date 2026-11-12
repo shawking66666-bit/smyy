@@ -93,7 +93,8 @@
       <div v-if="assistantThreadId" id="sandbox-code-assistant" class="assistant-column">
         <Transition name="assistant-side">
           <CodeAssistantPanel v-show="assistantOpen" :key="assistantThreadId" :open="assistantOpen"
-            :thread-id="assistantThreadId" @close="closeAssistant" />
+            :thread-id="assistantThreadId" :current-file="sandbox.selectedPath"
+            :workspace-paths="assistantWorkspacePaths" @close="closeAssistant" />
         </Transition>
       </div>
     </div>
@@ -272,6 +273,11 @@ const solutionFiles = computed(() => {
     (isPython(file.path) && !/(?:^|\/)__[^/]*\.py$/i.test(file.path)),
   )
 })
+const assistantWorkspacePaths = computed(() => [...new Set([
+  ...solutionFiles.value.map(file => file.path),
+  ...files.value.filter(file => isSolutionSource(file.path) || isSolutionConfig(file.path)).map(file => file.path),
+  ...Object.keys(sandbox.drafts),
+])])
 const codeRoleLabels = {
   questionEntry: '运行入口', entry: '运行入口', model: '核心求解', writer: '结果写出', helper: '辅助模块', source: '源码',
 }

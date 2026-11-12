@@ -2,6 +2,7 @@
 // 连续序次上的变化、交叉与拐点
 // 渲染实现由 _family.js 的 lineLike 产出；本文件只声明契约。
 
+import limits from './line-limits.json' with { type: 'json' };
 import { lineLike } from './_family.js';
 
 export const meta = {
@@ -21,10 +22,7 @@ export const meta = {
       tick_count: "纵轴刻度目标数",
       "caption / sub": "图注与右侧补充"
     },
-    limits: {
-      series: [1, 6],
-      points: [2, 80]
-    },
+    limits,
     sizes: { sm: "刻度减为 3 档，点标记省略，图例压缩", md: "完整刻度与点标记，图例在上", lg: "点全显，刻度加密", xl: "同 lg，字号与线宽上调" },
     interact: ["hover-readout", "legend-toggle", "area-band", "pick-point"],
     pitfalls: ["x 必须单调递增，回折会被连成乱线", "各序列点数保持一致，光标按第一条序列的 x 吸附"],

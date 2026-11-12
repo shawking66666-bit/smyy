@@ -16,10 +16,13 @@ import { documentRoleOf } from './artifact/document'
 
 export { latexToUnicode } from '@/utils/analysis/docxWriter'
 
-/** `…/analysis_v1.0.md` → `analysis_v1.0.docx` */
 export function docNameOf(path: string): string {
   const base = path.slice(path.lastIndexOf('/') + 1) || 'report.md'
   return base.replace(/\.[^.]+$/, '') + '.docx'
+}
+
+export function canExportWord(path: string): boolean {
+  return /\.(md|markdown|txt|rst)$/i.test(path) && !/(?:^|\/)(input|uploads|truth|logs)\//i.test(path.replace(/\\/g, '/'))
 }
 
 /** Relative images belong to the producing session, including merged child-session paths. */

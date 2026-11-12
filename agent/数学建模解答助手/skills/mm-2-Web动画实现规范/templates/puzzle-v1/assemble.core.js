@@ -363,7 +363,7 @@ export function createAssembler(deps) {
     // 已进入布局，此时测量才有真实宽高
     created.forEach((w, i) => {
       if (!w.__box) return;
-      w.__chart = renderChart(w.__box, next[i], { size: ctx.size, onPick: ctx.onPick });
+      w.__chart = renderChart(w.__box, next[i], { size: ctx.size, bindPick: ctx.bindPick });
     });
   }
 
@@ -489,12 +489,11 @@ export function createAssembler(deps) {
     // 只有显式映射或图元值、标签与条件值吻合时才切换。
     const resolveByPick = payload => {
       if (!link || !payload) return null;
-      for (const o of link.options) {
-        const hit = o.match?.[payload.label] ?? o.match?.[payload.index] ?? o.match?.[payload.value];
-        if (hit !== undefined) {
-          const target = link.options.find(x => same(x.value, hit));
-          if (target) return target;
-        }
+      const keys = [payload.label, payload.index, payload.value].filter(key => key != null);
+      const explicit = new Set(link.options.flatMap(({ match }) =>
+        match ? keys.filter(key => Object.hasOwn(match, key)).map(key => String(match[key])) : []));
+      if (explicit.size) {
+        return explicit.size === 1 ? link.options.find(o => explicit.has(String(o.value))) : null;
       }
       const matches = link.options.filter(o =>
         (payload.value != null && same(o.value, payload.value))
@@ -502,19 +501,14 @@ export function createAssembler(deps) {
       return matches.length === 1 ? matches[0] : null;
     };
 
-    const pick = payload => {
-      if (!link) return;
+    const bindPick = link ? payload => {
       const target = resolveByPick(payload);
-      if (!target) {
-        reportErrors([{ code: 'PICK_UNMAPPED', field: String(payload.label ?? payload.index), message: '这个图元没有对应的条件值，检查 link.options 或给选项加 match' }]);
-        return;
-      }
-      select(target.value);
-    };
+      return target ? () => select(target.value) : null;
+    } : undefined;
 
     async function paint(s, cv) {
       const vars = { ...(s.vars || {}), __miss: new Set() };
-      const ctxOf = slot => ({ vars, size: slot.size, frame: cv.frame, role: slot.role, onPick: link ? pick : undefined, select: link ? select : undefined });
+      const ctxOf = slot => ({ vars, size: slot.size, frame: cv.frame, role: slot.role, bindPick, select: link ? select : undefined });
       for (const slot of cv.slots) {
         await syncSlot(slotEls.get(slot.id), s.slots?.[slot.id], ctxOf(slot));
       }
@@ -646,7 +640,7 @@ export function createAssembler(deps) {
         }
         delete elx.dataset.empty;
         items.forEach((sp, i) => {
-          const w = shellWidget(sp, { vars, size: slot.size, frame: cv.frame, role: slot.role, onPick: link ? pick : undefined, select: link ? select : undefined });
+          const w = shellWidget(sp, { vars, size: slot.size, frame: cv.frame, role: slot.role, bindPick, select: link ? select : undefined });
           w.style.setProperty('--i', i);
           body.append(w);
           out.push({ w, sp, size: slot.size });
@@ -654,7 +648,7 @@ export function createAssembler(deps) {
       }
       out.forEach(({ w, sp, size }) => {
         if (!w.__box) return;
-        w.__chart = renderChart(w.__box, sp, { size, onPick: link ? pick : undefined });
+        w.__chart = renderChart(w.__box, sp, { size, bindPick });
       });
       return out;
     }

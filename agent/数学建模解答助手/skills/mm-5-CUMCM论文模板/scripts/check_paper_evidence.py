@@ -43,7 +43,8 @@ def indexed(rows, *keys):
 def quote_at(lines, row):
     line, quote = row["line"], row["quote"]
     if (type(line) is not int or not 1 <= line <= len(lines) or not isinstance(quote, str)
-            or not quote.strip() or quote not in lines[line - 1] or lines[line - 1].lstrip().startswith("#")):
+            or not quote.strip() or quote not in lines[line - 1] or lines[line - 1].lstrip().startswith("#")
+            or lines[line - 1].strip() == "【待用户补充附录】"):
         raise ValueError(f"line {line}: quote not found in paper body or table")
     return quote
 

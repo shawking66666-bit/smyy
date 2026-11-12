@@ -18,12 +18,13 @@ import { fetchArtifactContent, fetchArtifactObjectUrl, fetchArtifactTree } from 
 import { AGENT_ID } from '@/config'
 import { threadIdsForCase } from '@/stores/analysis'
 import { subscribeSessionActivity } from '@/stores/notifyStream'
-import { exportDocLocal, docNameOf, imageArtifactPath } from '../docExport'
+import { canExportWord, exportDocLocal, docNameOf, imageArtifactPath } from '../docExport'
 import { saveBlob } from '@/api/exportDoc'
 
-import { ARTIFACT_CATEGORIES, ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactCategory, type WallState } from './render'
+import { ARTIFACT_FILTERS, ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactFilter, type WallState } from './render'
+import { isMarkdownArtifact } from './file'
 import { resolveQuestionAnalyses } from './questionAnalysis'
-import { documentRoleOf } from './document'
+import { documentRoleOf, findCompanionPdf } from './document'
 import { updateArtifactWall } from './wallDom'
 
 /** 每张卡一份状态（容器是 key，节点回收则状态跟着走） */
@@ -86,8 +87,8 @@ export function artifactMount(el: HTMLElement | null, caseId = ''): void {
   const onFilter = (event: MouseEvent) => {
     const button = (event.target as Element).closest<HTMLElement>('[data-art-filter]')
     const key = button?.dataset.artFilter
-    if (!key || !el.contains(button) || (key !== 'all' && !(key in ARTIFACT_CATEGORIES))) return
-    v.filter = key as ArtifactCategory | 'all'
+    if (!key || !el.contains(button) || !Object.prototype.hasOwnProperty.call(ARTIFACT_FILTERS, key)) return
+    v.filter = key as ArtifactFilter
     paint(el, v)
   }
   el.addEventListener('click', onFilter)
@@ -171,6 +172,7 @@ export interface ArtifactPreview {
   html: string
   /** 文件在原会话里的路径 —— 抽屉的「下载」按它取字节，没路径（如报告卡）就不给下载 */
   path: string
+  pdfPath?: string
   caseId?: string
   dispose?: () => void
 }
@@ -207,6 +209,18 @@ export async function artifactPreview(
   if (!AGENT_ID || !threadId) return null
 
   const name = path.slice(path.lastIndexOf('/') + 1) || path
+  const isWord = /\.docx?$/i.test(path)
+  let pdfPath: string | undefined
+  if (isWord || canExportWord(path)) {
+    const files = v?.loaded ? v.files : await fetchArtifactTree(AGENT_ID, threadId).then(flattenFiles).catch(() => [])
+    pdfPath = findCompanionPdf(path, files)?.path
+  }
+  const preview = { title: name, sub: path, path, caseId: v?.caseId ?? caseId, pdfPath }
+
+  if (isWord) {
+    const note = pdfPath ? 'Word 文件可下载后查看' : '当前没有同版本 PDF，可请智能体将这份 Word 转为 PDF'
+    return { ...preview, html: noteHTML(note) }
+  }
 
   // 图片走 /download 取字节再转 objectURL —— /content 对二进制只回 reason，拿不到图。
   // ⚠️ objectURL 生命周期交给浏览器缓存（同一次预览里复用同一张），不再逐个 revoke：
@@ -223,16 +237,16 @@ export async function artifactPreview(
   try {
     const got = (await fetchArtifactContent(AGENT_ID, threadId, path)) as unknown as ContentEnvelope
     if (typeof got?.content !== 'string') {
-      return { title: name, sub: path, path, html: noteHTML(got?.reason || '这个文件没有可预览的文本内容') }
+      return { ...preview, html: noteHTML(got?.reason || '这个文件没有可预览的文本内容') }
     }
-    if (/\.md$/i.test(path)) {
+    if (isMarkdownArtifact(path)) {
       const { renderDocumentPreview } = await import('../documentPreview')
-      const preview = await renderDocumentPreview(got.content, source => fetchArtifactObjectUrl(AGENT_ID, threadId, imageArtifactPath(path, source)))
-      return { title: name, sub: path, path, caseId: v?.caseId ?? caseId, ...preview }
+      const rendered = await renderDocumentPreview(got.content, source => fetchArtifactObjectUrl(AGENT_ID, threadId, imageArtifactPath(path, source)))
+      return { ...preview, ...rendered }
     }
-    return { title: name, sub: path, path, caseId: v?.caseId ?? caseId, html: '<pre class="art-pv">' + esc(got.content) + '</pre>' }
+    return { ...preview, html: '<pre class="art-pv">' + esc(got.content) + '</pre>' }
   } catch (e: unknown) {
-    return { title: name, sub: path, path, html: noteHTML(e instanceof Error ? e.message : String(e)) }
+    return { ...preview, html: noteHTML(e instanceof Error ? e.message : String(e)) }
   }
 }
 
@@ -252,6 +266,7 @@ export async function artifactDownload(
   el?: HTMLElement | null,
   caseId = '',
   fileName = '',
+  format?: 'pdf',
 ): Promise<string> {
   const box = el ?? mounted
   const v = box ? views.get(box) : null
@@ -264,7 +279,8 @@ export async function artifactDownload(
 
   let url = ''
   try {
-    if (/\.(md|txt|rst)$/i.test(path) && !/(?:^|\/)(input|uploads|truth|logs)\//i.test(path.replace(/\\/g, '/'))) {
+    if (format === 'pdf' && !/\.pdf$/i.test(path)) return '当前没有可下载的 PDF 文件'
+    if (canExportWord(path)) {
       const wordPath = docNameOf(path)
       const sibling = path.slice(0, path.lastIndexOf('/') + 1) + wordPath
       const source = v?.files.some(file => file.path === sibling && documentRoleOf(file) === 'paper') ? sibling : path
@@ -275,7 +291,7 @@ export async function artifactDownload(
     url = await fetchArtifactObjectUrl(AGENT_ID, threadId, path)
     const a = document.createElement('a')
     a.href = url
-    a.download = saveAs
+    a.download = format === 'pdf' ? saveAs.replace(/\.[^.]+$/, '') + '.pdf' : saveAs
     a.rel = 'noopener'
     document.body.appendChild(a)
     a.click()

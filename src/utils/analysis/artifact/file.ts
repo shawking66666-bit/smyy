@@ -5,6 +5,10 @@ export function artifactFileName(f: Pick<ArtifactFile, 'path' | 'name'>): string
   return f.path.replace(/\\/g, '/').split('/').pop() || f.name
 }
 
+export function isMarkdownArtifact(path: string): boolean {
+  return /\.(md|markdown)$/i.test(path)
+}
+
 /** 合并树的子会话前缀不是文件身份；保留可配置的产物根目录与案例目录。 */
 export function logicalArtifactPath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^(?:sub-|main-)[^/]+\//, '')

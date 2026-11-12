@@ -1,11 +1,64 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+function addDrawerPdfDownload(source) {
+  if (source.includes('ART_VIEW_PDF_PATH')) return source
+  return source
+    .replace("import { ART, IC_WARN }", "import { canExportWord } from '@/utils/analysis/docExport'\nimport { ART, IC_WARN }")
+    .replace('var ART_VIEW_DISPOSE=null;', "var ART_VIEW_DISPOSE=null;\nvar ART_VIEW_PDF_PATH='';")
+    .replace(/function artifactDownloadLabel\(\)\{[^\n]+/, `function artifactDownloadLabel(){
+  if(/\\.pdf$/i.test(ART_VIEW_PATH)) return '下载 PDF';
+  return /\\.docx?$/i.test(ART_VIEW_PATH)||canExportWord(ART_VIEW_PATH)?'下载 Word':'下载文件';
+}`)
+    .replace('artDlBtn(create){', 'artDlBtn(create, format){')
+    .replace("var b:any=dh.querySelector('.art-dl');", "var cls=format==='pdf'?'art-dl-pdf':'art-dl';\n  var b:any=dh.querySelector('.'+cls);")
+    .replace("b.className='btn-ghost art-dl';", "b.className='btn-ghost '+cls;")
+    .replace('function(){ downloadArtifactView(); }', 'function(){ downloadArtifactView(format); }')
+    .replace('async function downloadArtifactView(){', 'async function downloadArtifactView(format){')
+    .replace('var b=artDlBtn(false);', 'var b=artDlBtn(false,format);')
+    .replace('artifactDownload(p,null,caseId,name)', 'artifactDownload(p,null,caseId,name,format)')
+    .replace('b.textContent=artifactDownloadLabel();', "b.textContent=format==='pdf'?'下载 PDF':artifactDownloadLabel();")
+    .replace("dl.style.display=ART_VIEW_PATH?'':'none'; }", `dl.style.display=ART_VIEW_PATH?'':'none'; }
+  var pdf=artDlBtn(true,'pdf');
+  if(pdf){ pdf.disabled=false; pdf.textContent='下载 PDF'; pdf.title='下载同版本 PDF'; pdf.removeAttribute('aria-busy'); pdf.style.display=ART_VIEW_PDF_PATH?'':'none'; }`)
+    .replace(/(var (dl0?)\:any=artDlBtn\(false\); if\(\2\) \2\.style\.display='none';)/g,
+      "$1\n  var pdf=artDlBtn(false,'pdf'); if(pdf) pdf.style.display='none';")
+    .replace('var p=ART_VIEW_PATH, caseId=ART_VIEW_CASE, name=ART_VIEW_NAME;',
+      "var openedPath=ART_VIEW_PATH, caseId=ART_VIEW_CASE, name=ART_VIEW_NAME;\n  var p=format==='pdf'?ART_VIEW_PDF_PATH:openedPath;")
+    .replace('ART_VIEW_PATH===p&&ART_VIEW_CASE===caseId', 'ART_VIEW_PATH===openedPath&&ART_VIEW_CASE===caseId')
+    .replace('openArtifactView(title,sub,html,path,name,caseId,dispose)', 'openArtifactView(title,sub,html,path,name,caseId,dispose,pdfPath)')
+    .replace("ART_VIEW_CASE=caseId||'';", "ART_VIEW_CASE=caseId||''; ART_VIEW_PDF_PATH=pdfPath||'';")
+    .replaceAll("ART_VIEW_NAME=''; ART_VIEW_CASE='';", "ART_VIEW_NAME=''; ART_VIEW_CASE=''; ART_VIEW_PDF_PATH='';")
+}
+
+function addReportPdfDownload(source) {
+  source = source.replace(/(openArtifactView\([^\n]+,r\.dispose)\)/g, '$1,r.pdfPath)')
+  if (source.includes("if(act==='pdf')")) return source
+  return source
+    .replace('import { QUIZ }', 'import { IC_WARN, QUIZ }')
+    .replace('import { $, esc }', 'import { $, esc, toast }')
+    .replace("    if(act==='preview'){", `    if(act==='pdf'){
+      if(t.disabled) return;
+      t.disabled=true;
+      t.setAttribute('aria-busy','true');
+      t.textContent='下载中…';
+      H.reportDownload(box,caseId,'pdf').catch(function(error){
+        toast('PDF 下载失败：'+(error.message||String(error)),IC_WARN);
+      }).finally(function(){
+        t.disabled=false;
+        t.removeAttribute('aria-busy');
+        t.textContent='下载 PDF';
+      });
+      return;
+    }
+    if(act==='preview'){`)
+}
+
 export function updateArtifactDrawer(source) {
   source = source.replace('报告卡那种没有文件路径的预览不显示。', '报告卡与产物列表均使用真实文件路径。')
   source = source.replace('抽屉里正在预览的那个文件 → 走 /download 取字节下载（文本 / xlsx / 图片同一套）', '下载当前预览文件，保留所属题目；文本按统一流程导出 Word')
   source = source.replace('只有带真实文件路径的预览才给下载（报告卡预览的是拼出来的 Markdown，不给）', '只有带真实文件路径的预览才提供下载')
-  if (source.includes('ART_VIEW_CASE')) return source
+  if (source.includes('ART_VIEW_CASE')) return addDrawerPdfDownload(source)
   source = source.replace("export var ART_VIEW_NAME='';", `export var ART_VIEW_NAME='';
 export var ART_VIEW_CASE='';
 var ART_VIEW_DISPOSE=null;
@@ -43,7 +96,7 @@ function artifactDownloadLabel(){ return /\\.(md|txt|rst|docx?)$/i.test(ART_VIEW
     var mode=/\\.(md|txt|rst)$/i.test(path||'')?'原稿预览 · 可下载 Word':/\\.docx?$/i.test(path||'')?'Word 文件 · 下载后查看':'文件预览';
     t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(mode)+'</span>'; t.title=sub||'';
   }`)
-  return source
+  return addDrawerPdfDownload(source)
 }
 
 export function updateArtifactBindings(source) {
@@ -51,7 +104,7 @@ export function updateArtifactBindings(source) {
     .replace('做题意分析与建模路线设计，一次跑完四个问题；跑完我会把真实分析接到下面的流程里。', '先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。')
     .replace('四问的思路、假设与模型路线都写好了，文件在右侧', '整题分析与建模路线已生成，逐问选模和完整分析由你在对话中继续推进。文件在右侧')
     .replace("if(act==='analysis'||act==='paper'){", "if(act==='analysis'||act==='paper'||act==='paper-outline'){")
-  if (source.includes('r.dispose')) return source
+  if (source.includes('r.dispose')) return addReportPdfDownload(source)
   const before = `    H.artifactPreview(p,box,activeCaseId).then(function(r){
       if(r) openArtifactView(lb||r.title,r.sub,r.html,r.path||p,dn||lb);
     }).catch(function(){});`
@@ -62,8 +115,8 @@ export function updateArtifactBindings(source) {
     }).catch(function(error){ toast('预览失败：'+(error.message||String(error))); })
       .finally(function(){ t.disabled=false; });`
   if (!source.includes(before)) throw new Error('产物预览生成锚点缺失')
-  return source.replace(before, after)
-    .replace('if(r) openArtifactView(r.title,r.sub,r.html);', 'if(r) openArtifactView(r.title,r.sub,r.html,r.path,r.title,r.caseId||caseId,r.dispose);')
+  return addReportPdfDownload(source.replace(before, after)
+    .replace('if(r) openArtifactView(r.title,r.sub,r.html);', 'if(r) openArtifactView(r.title,r.sub,r.html,r.path,r.title,r.caseId||caseId,r.dispose);'))
 }
 
 export function generateArtifactWorkbench(root) {

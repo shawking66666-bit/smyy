@@ -836,6 +836,13 @@ pre.code .c-str{color:#9BE0B4}
 .dh{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-shrink:0}
 .dh h3{font-size:15px;font-weight:800;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dh .sub{font-size:11.5px;color:var(--ink-3);display:block;font-weight:500;margin-top:1px}
+.dh .art-dl-pdf{white-space:nowrap;transition:opacity .18s,transform .18s,color .18s,background .18s,border-color .18s,display .18s allow-discrete}
+.dh .art-dl-pdf:hover:not(:disabled){transform:scale(1.03)}
+.dh .art-dl-pdf:active:not(:disabled){transform:scale(.97)}
+.dh .art-dl-pdf:disabled{opacity:.6;cursor:wait}
+.dh .art-dl-pdf[style*="display: none"]{opacity:0;transform:translateY(3px)}
+@starting-style{.dh .art-dl-pdf{opacity:0;transform:translateY(3px)}}
+@media (prefers-reduced-motion:reduce){.dh .art-dl-pdf{transition:none}}
 .db{flex:1;overflow-y:auto;padding:18px;background:var(--bg)}
 .db .card{margin-bottom:16px}
 .db .card:last-child{margin-bottom:0}

@@ -38,6 +38,7 @@ export function createRenderChart(charts) {
       return { update() {}, destroy() {} };
     }
     const size = opts.size || 'md';
+    const bindPick = opts.bindPick || (opts.onPick && (payload => () => opts.onPick(payload)));
     const svg = el('svg', { class: 'pz-chart__svg', xmlns: NS });
     host.prepend(svg);
     const g = el('g');
@@ -94,7 +95,7 @@ export function createRenderChart(charts) {
         spec: shown, w, h, size, host, svg, opts,
         onToggleSeries: toggleSeries,
         // 图上点选 → 条件联动，未绑定时为 undefined，图元不装监听
-        onPick: opts.onPick,
+        bindPick: shown.pick === false ? undefined : bindPick,
         provideMark: fn => { markFn = fn; },
       });
       markFn?.(shown.mark || null);

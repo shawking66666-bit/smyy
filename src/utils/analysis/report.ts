@@ -14,11 +14,11 @@
 
 import { fetchArtifactTree } from '@/api/artifact'
 import { AGENT_ID } from '@/config'
-import { artifactPreview, sessionThreadFor } from '@/utils/analysis/artifact'
+import { artifactDownload, artifactPreview, sessionThreadFor } from '@/utils/analysis/artifact'
 import { flattenFiles, type ArtifactFile } from '@/utils/analysis/artifact/render'
 import { saveBlob, type ExportedDoc } from '@/api/exportDoc'
-import { exportDocLocal } from '@/utils/analysis/docExport'
-import { documentRoleOf } from './artifact/document'
+import { canExportWord, exportDocLocal } from '@/utils/analysis/docExport'
+import { documentRoleOf, findCompanionPdf } from './artifact/document'
 import { artifactFileName, compareArtifactVersions } from './artifact/file'
 
 export type ReportKind = 'analysis' | 'paper' | 'paper-outline'
@@ -33,6 +33,7 @@ interface View {
   stage: Stage
   /** 这次导出用的源文件 */
   source: ArtifactFile | null
+  pdfSource: ArtifactFile | null
   doc: ExportedDoc | null
   /** 找不到可导出文件时的说明（与「出错」分开：这是「还没写出来」） */
   missing: string
@@ -45,7 +46,7 @@ let mounted: HTMLElement | null = null
 function viewOf(box: HTMLElement, caseId: string): View {
   let v = views.get(box)
   if (!v) {
-    v = { caseId, kind: 'analysis', stage: 'idle', source: null, doc: null, missing: '', error: '' }
+    v = { caseId, kind: 'analysis', stage: 'idle', source: null, pdfSource: null, doc: null, missing: '', error: '' }
     views.set(box, v)
   } else if (caseId) {
     v.caseId = caseId
@@ -82,7 +83,7 @@ function scoreOf(f: ArtifactFile): number {
 
 /** 按当前类别挑主稿，缺少该类稿件就返回 null。 */
 export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'analysis'): ArtifactFile | null {
-  const md = files.filter((f) => /\.(md|txt|rst|docx?)$/i.test(artifactFileName(f)) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
+  const md = files.filter((f) => /\.(md|markdown|txt|rst|docx?)$/i.test(artifactFileName(f)) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
     && documentRoleOf(f) === kind && !/(?:^|\/)q\d{1,2}(?:[._\-/]|$)/i.test(f.path.replace(/\\/g, '/')))
   if (!md.length) return null
   return md.reduce((best, f) => {
@@ -112,6 +113,7 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
   const v = viewOf(box, caseId)
   if (kind) v.kind = kind
   v.source = null
+  v.pdfSource = null
   v.doc = null
 
   const threadId = sessionThreadFor(v.caseId)
@@ -129,7 +131,8 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
 
   return fetchArtifactTree(AGENT_ID, threadId)
     .then((nodes) => {
-      const src = pickReportSource(flattenFiles(nodes), v.kind)
+      const files = flattenFiles(nodes)
+      const src = pickReportSource(files, v.kind)
       if (!src) {
         v.stage = 'error'
         v.source = null
@@ -140,6 +143,7 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
         return
       }
       v.source = src
+      v.pdfSource = findCompanionPdf(src.path, files) ?? null
       v.stage = 'exporting'
       paint(box, v)
       /* 不叫服务端导出：脚手架没有该路由（私有扩展在云端不存在），
@@ -159,10 +163,17 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
 }
 
 /** 下载 Word；还没生成过就先导一次再下载 */
-export function reportDownload(el?: HTMLElement | null, caseId = ''): Promise<void> {
+export async function reportDownload(el?: HTMLElement | null, caseId = '', format?: 'pdf'): Promise<void> {
   const box = el ?? mounted
   if (!box) return Promise.resolve()
   const v = viewOf(box, caseId)
+  if (format === 'pdf') {
+    const source = v.pdfSource
+    if (!source) throw new Error('当前没有可下载的 PDF 文件')
+    const error = await artifactDownload(source.path, box, v.caseId, artifactFileName(source), 'pdf')
+    if (error) throw new Error(error)
+    return
+  }
   if (v.doc) {
     saveBlob(v.doc.blob, v.doc.fileName)
     return Promise.resolve()
@@ -209,7 +220,8 @@ function cardHTML(v: View): string {
     '<div class="rep-acts" role="group" aria-label="导出来源">' +
     (['analysis', 'paper'] as const).map((kind) => '<button type="button" class="rep-btn' + (v.kind === kind ? ' main' : '') +
       '" data-report="' + kind + '" aria-pressed="' + (v.kind === kind) + '"' + (busy ? ' disabled' : '') + '>' +
-      (kind === 'paper' ? '论文稿' : '全局分析') + '</button>').join('') + '</div>'
+      (kind === 'paper' ? '论文稿' : '全局分析') + '</button>').join('') +
+    (v.pdfSource && !busy ? '<button type="button" class="rep-btn" data-report="pdf">下载 PDF</button>' : '') + '</div>'
 
   let body: string
   if (v.stage === 'idle') {
@@ -226,7 +238,7 @@ function cardHTML(v: View): string {
       '</span></div>' +
       '<div class="rep-acts">' +
       '<button type="button" class="rep-btn main" data-report="download">下载 Word</button>' +
-      '<button type="button" class="rep-btn" data-report="preview">预览原稿</button>' +
+      (v.source && canExportWord(v.source.path) ? '<button type="button" class="rep-btn" data-report="preview">预览原稿</button>' : '') +
       '</div>' +
       '<div class="rep-note small">' +
       (v.doc.local === false ? '下载会话中已有的 Word 文件，保留原始格式。' :
@@ -269,6 +281,10 @@ const REPORT_CSS = `
 .rep-btn:not(:disabled):hover{transform:scale(1.03)}
 .rep-btn:not(:disabled):active{transform:scale(.97)}
 .rep-btn:disabled{opacity:.6;cursor:wait}
+@media (prefers-reduced-motion:no-preference){
+  .rep-btn[data-report="pdf"]{animation:rep-pdf-in .18s ease-out}
+  @keyframes rep-pdf-in{from{opacity:0;transform:translateY(3px)}}
+}
 .rep-btn:hover{background:#12a594;border-color:#12a594;color:#fff}
 .rep-btn.main{background:#12a594;border-color:#12a594;color:#fff}
 .rep-btn.main:hover{background:#0b6e68;border-color:#0b6e68}

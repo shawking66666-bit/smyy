@@ -222,6 +222,15 @@ function checkLimits(spec, meta, err) {
   for (const [k, range] of Object.entries(limits)) {
     if (k === 'value' || !Array.isArray(range)) continue;
     const [lo, hi] = range;
+    if (spec.type === 'chart.line' && k === 'points' && isArr(spec.series)) {
+      spec.series.forEach((series, i) => {
+        const n = series?.points?.length;
+        if (isArr(series?.points) && (n < lo || n > hi)) {
+          err('LIMIT_EXCEEDED', `series[${i}].points`, `points 数量应在 ${lo}–${hi}，实际 ${n}`);
+        }
+      });
+      continue;
+    }
     const n = lengthOf(k);
     if (n == null) continue;
     if (n < lo || n > hi) err('LIMIT_EXCEEDED', k, `${k} 数量应在 ${lo}–${hi}，实际 ${n}`);

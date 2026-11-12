@@ -3,10 +3,15 @@ import { artifactFileName } from './file'
 
 export type DocumentRole = 'analysis' | 'paper' | 'paper-outline' | 'backfill' | 'paper-tables'
 
+export function findCompanionPdf(path: string, files: ArtifactFile[]): ArtifactFile | undefined {
+  const stem = path.replace(/\.[^.]+$/, '')
+  return files.find(file => /\.pdf$/i.test(file.path) && file.path.replace(/\.[^.]+$/, '') === stem)
+}
+
 /** 只认稿件约定；目录里的说明、清单不能作为主稿导出。 */
 export function documentRoleOf(f: ArtifactFile): DocumentRole | null {
   const fileName = artifactFileName(f)
-  if (!/\.(md|txt|rst|docx?|pdf)$/i.test(fileName)) return null
+  if (!/\.(md|markdown|txt|rst|docx?|pdf)$/i.test(fileName)) return null
   const path = f.path.replace(/\\/g, '/').toLowerCase()
   const name = fileName.replace(/\.[^.]+$/, '').toLowerCase()
   if (/^(paper_outline|论文框架|论文初稿框架)(?:[_\- .]|$|v\d)/.test(name)) return 'paper-outline'

@@ -367,9 +367,10 @@ test('P06：实际预览与二进制下载保留完整子会话路径和字节',
       bodies[f.path] = null
       const preview = await M.artifactPreview(f.path, null, 'binary-case')
       assert.equal(preview.path, f.path)
-      assert.match(preview.html, /没有可预览的文本内容/)
+      assert.match(preview.html, ext === 'docx' ? /当前没有同版本 PDF/ : /没有可预览的文本内容/)
       const shown = M.pickMainFiles([analysis, f]).find(s => s.path === f.path)
-      assert.equal(await M.artifactDownload(shown.path, null, 'binary-case', shown.dlName), '')
+      const requestedName = ext === 'pdf' ? shown.dlName.replace(/\.pdf$/, '.docx') : shown.dlName
+      assert.equal(await M.artifactDownload(shown.path, null, 'binary-case', requestedName, ext === 'pdf' ? 'pdf' : undefined), '')
       const click = clicks.at(-1)
       assert.equal(path.extname(click.name), '.' + ext)
       assert.deepEqual(new Uint8Array(await (await fetchBlob(click.href)).arrayBuffer()), bytes)
@@ -435,8 +436,29 @@ test('报告卡直接下载已有 Word 原字节，不调用文本转换；无�
     assert.deepEqual(new Uint8Array(await view.doc.blob.arrayBuffer()), bytes)
     assert.ok(!reads.some(url => url.pathname.endsWith('/content')))
     assert.match(box.innerHTML, /已有的 Word/)
+    assert.equal(view.pdfSource, null)
+    assert.doesNotMatch(box.innerHTML, /下载 PDF|预览原稿/)
+    const otherSession = { ...file('paper_v2.0.pdf'), path: 'sub-other/' + file('paper_v2.0.pdf').path }
+    tree = [native, otherSession]
+    assert.equal((await M.artifactPreview(native.path, box, 'native-word')).pdfPath, undefined)
+    const markdown = file('paper_v2.0.md')
+    tree = [file('paper_v1.0.md'), native, markdown]
+    await M.reportRefresh(box, 'native-word', 'paper')
+    assert.equal(view.source.path, native.path)
+    assert.equal(view.pdfSource, null)
+    assert.doesNotMatch(box.innerHTML, /下载 PDF|导出 PDF/)
+    assert.ok(!reads.some(url => url.pathname.endsWith('/content')))
+    assert.equal((await M.artifactPreview(native.path, box, 'native-word')).pdfPath, undefined)
+    assert.match(await M.artifactDownload(markdown.path, box, 'native-word', markdown.name, 'pdf'), /没有可下载的 PDF/)
+    const pdf = file('paper_v2.0.pdf')
+    tree.push(pdf)
+    assert.equal((await M.artifactPreview(native.path, box, 'native-word')).pdfPath, pdf.path)
+    await M.reportRefresh(box, 'native-word', 'paper')
+    assert.equal(view.pdfSource.path, pdf.path)
+    assert.match(box.innerHTML, /下载 PDF/)
     await M.reportRefresh(box, 'native-word', 'analysis')
     assert.equal(M.reportViews.get(box).source, null)
+    assert.equal(M.reportViews.get(box).pdfSource, null)
   } finally { M.reportMount(null); M.removeTask(task.id); binaries.clear() }
 })
 

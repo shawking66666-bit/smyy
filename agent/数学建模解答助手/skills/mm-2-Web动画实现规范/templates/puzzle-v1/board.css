@@ -339,7 +339,6 @@
 .pz-hot .pz-cursor-line,
 .pz-hot .pz-cursor-dot { opacity: .9; }
 .pz-link { fill: none; stroke-linecap: butt; transition: opacity .2s; }
-.pz-node { cursor: pointer; }
 .pz-node:hover > * { filter: brightness(1.06); }
 
 /* ── 文本组件 ─────────────────────────────────────────── */

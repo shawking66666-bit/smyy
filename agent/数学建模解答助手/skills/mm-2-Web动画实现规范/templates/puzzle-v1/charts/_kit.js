@@ -170,11 +170,12 @@ export function legend(host, series, onToggle) {
   });
 }
 
-// 图元可被选中：只有拼装器绑定了条件（o.onPick）时才装监听，否则零开销。
+// 图元可被选中：只有拼装器绑定了条件（o.bindPick）时才装监听，否则零开销。
 export const pickable = (node, o, payload) => {
-  if (!o.onPick) return node;
+  const select = o.bindPick?.(payload);
+  if (!select) return node;
   node.style.cursor = 'pointer';
-  node.addEventListener('click', ev => { ev.stopPropagation(); o.onPick(payload); });
+  node.addEventListener('click', ev => { ev.stopPropagation(); select(); });
   return node;
 };
 

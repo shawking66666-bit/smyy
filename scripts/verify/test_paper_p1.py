@@ -139,6 +139,11 @@ class PaperEvidenceTest(unittest.TestCase):
         self.supporting["coverage"][0].update(line=3, quote="问题一")
         self.assertIn("quote not found", self.run_check("FAIL")["coverage:q01/D1"])
 
+    def test_appendix_placeholder_does_not_cover_required_material(self):
+        self.lines[11:] = ["【待用户补充附录】"]
+        self.supporting["coverage"][0].update(line=len(self.lines), quote="【待用户补充附录】")
+        self.assertIn("quote not found", self.run_check("FAIL")["coverage:q01/D1"])
+
     def test_unknown_reference_fails_and_user_fill_is_allowed(self):
         self.lines[7] = self.lines[7].replace("[1]", "[2]")
         self.assertIn("differ", self.run_check("FAIL")["references"])

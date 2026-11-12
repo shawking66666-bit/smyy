@@ -394,7 +394,7 @@ const board = mountBoard(stage, {
 1. 图表 `meta.interact` 里有 `pick-*`（`pick-point` / `pick-category` / `pick-slice` / `pick-node`）。
 2. 条件选项能对得上点中的东西。
 
-优先使用 `option.match` 的显式映射。否则图元值或标签须唯一匹配某个 `option.value`。匹配缺失或不唯一时保留当前条件，并提示 `PICK_UNMAPPED`。图元下标仅在显式配置 `match` 时使用。
+优先使用 `option.match` 的显式映射。否则图元值或标签须唯一匹配某个 `option.value`。只有唯一匹配的图元可点选，其余图元保留读数。整张图仅用于读数时，在组件上设置 `pick: false`。图元下标仅在显式配置 `match` 时使用。
 
 例：柱状图点「情景乙」那根柱，选中标签就是 `情景乙`，`option.value` 写成 `'情景乙'` 即可对上。
 
@@ -485,7 +485,7 @@ mountBoard(document.getElementById('stage'), spec);
 | `LINK_FROM_UNKNOWN` / `LINK_TO_UNKNOWN` | 连线的端点不是已声明节点 | 先声明 nodes |
 | `BAR_LANE_UNKNOWN` | 甘特条挂在不存在的轨道上 | 对齐 `lane` 与 `lanes[].id` |
 | `LIMIT_EXCEEDED` | 数量超出 `meta.limits` | 看组件契约 |
-| `PICK_UNMAPPED` | 点中的图元没有对应条件值 | 给 option 补 `match` 或改 `value` |
+| `PICK_UNMAPPED` | 显式 `match` 的目标未登记为条件 | 使用已登记的 `option.value` |
 | `COND_SLOT_DATA_MISSING` | 当前条件缺少会随条件变化的图槽位 | 补 `patch.slots`，或在确实共用数据时声明 `sharedSlots` |
 | `COND_UNKNOWN` | `select(v)` 的 v 不在 options 里 | 先查 `board.link.options` |
 | `NO_LINK` | 这块画布没声明 `link` | 先加 `link` |

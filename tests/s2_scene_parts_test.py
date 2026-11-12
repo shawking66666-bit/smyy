@@ -66,6 +66,43 @@ class ScenePartsTest(unittest.TestCase):
             html.write_text("tampered", encoding="utf-8")
             self.assertNotEqual(qa().returncode, 0)
 
+    def test_seal_reports_resolved_line_limits_and_invalid_pick_targets(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources, drafts, facts = self.make_inputs(root)
+            common = ["--protocol", "puzzle-v1", "--contract", root / "problem_contract.json",
+                      "--facts", facts, "--solution-map", root / "solution_map.json"]
+            all_sources = [arg for q in ORDER for arg in ("--source", *sources[q])]
+            q = "q01"
+            draft = drafts[q]
+            part = json.loads(draft.read_text(encoding="utf-8"))
+            options = part["scenes"][0]["board"]["link"]["options"]
+            line = {"type": "chart.line", "series": [{"points": {"from": "facts:sample", "as": "points"}}]}
+            options[1]["patch"] = {"slots": {"figure": line}}
+            options[0]["sharedSlots"] = ["figure"]
+            output = root / "parts" / f"{q}.json"
+
+            def seal(values, *, success):
+                facts.write_text(json.dumps({"_series": {"sample": values}}), encoding="utf-8")
+                draft.write_text(json.dumps(part), encoding="utf-8")
+                plan = json.loads(self.cli("plan", *common, *all_sources, "--parts-dir", output.parent).stdout)
+                return self.cli("seal", *common, "--source", *sources[q], "--plan", plan["plan"],
+                                "--only", q, "--draft", draft, "--out", output, success=success)
+
+            result = seal(list(range(365)), success=False)
+            self.assertIn("LIMIT_EXCEEDED: figure[0].series[0].points", result.stderr)
+            self.assertIn("got 365", result.stderr)
+            self.assertFalse(output.exists())
+
+            options[1]["match"] = {"186": "absent"}
+            result = seal(list(range(80)), success=False)
+            self.assertIn("link.options[1].match PICK_UNMAPPED", result.stderr)
+            self.assertFalse(output.exists())
+
+            options[1]["match"] = {"42": options[1]["value"]}
+            seal(list(range(80)), success=True)
+            self.assertTrue(output.is_file())
+
     def test_resume_after_partial_authoring_then_render_all_five_parts(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

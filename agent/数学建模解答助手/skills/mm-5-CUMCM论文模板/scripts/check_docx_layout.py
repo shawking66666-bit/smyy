@@ -115,7 +115,8 @@ def _convert_with_powershell(docx: Path, tmpdir: Path, progid: str) -> Optional[
 def _convert_with_soffice(docx: Path, tmpdir: Path) -> Optional[Path]:
     try:
         done = subprocess.run(
-            ["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(tmpdir), str(docx)],
+            ["soffice", "-env:UserInstallation=" + (tmpdir / "profile").as_uri(),
+             "--headless", "--convert-to", "pdf:writer_pdf_Export", "--outdir", str(tmpdir), str(docx.resolve())],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180,
         )
     except Exception:  # noqa: BLE001
@@ -209,7 +210,7 @@ def check(docx: Path, pdf: Optional[Path], keep_pdf: Optional[Path], toc: bool =
     checks.append(_item("L7-关键词不跨页", "PASS" if not p2_keywords else "FAIL",
                         "关键词未出现在第 2 页" if not p2_keywords else "关键词出现在第 2 页，摘要未压到一页"))
     if final:
-        appendix_page = any(re.match(r"^\d*附录附录A", _norm(page)) for page in pages[2:])
+        appendix_page = any(re.match(r"^\d*附录【待用户补充附录】", _norm(page)) for page in pages[2:])
         checks.append(_item("L9-附录分页", "PASS" if appendix_page else "FAIL", "附录须另起一页"))
         for item in checks[2:]:
             item["detail"] = item["detail"].replace("第 2 页", "第 4 页").replace("第 1 页", "第 3 页")
@@ -249,7 +250,9 @@ def main() -> int:
     parser.add_argument("--docx", required=True)
     parser.add_argument("--pdf", default=None, help="existing PDF (skip conversion)")
     parser.add_argument("--out", default=None)
-    parser.add_argument("--keep-pdf", default=None, help="copy generated PDF here")
+    pdf_output = parser.add_mutually_exclusive_group()
+    pdf_output.add_argument("--keep-pdf", help="copy generated PDF here after layout check")
+    pdf_output.add_argument("--convert-only", metavar="OUTPUT.pdf", help="export DOCX to PDF without layout checks")
     parser.add_argument("--toc", action="store_true", help="expect a TOC page between abstract and body")
     parser.add_argument("--final", action="store_true", help="检查固定国赛模板的承诺书、编号页和附录分页")
     args = parser.parse_args()
@@ -257,6 +260,21 @@ def main() -> int:
     docx = Path(args.docx)
     if not docx.is_file():
         raise SystemExit(f"DOCX 不存在：{docx}")
+    if args.convert_only:
+        target = Path(args.convert_only)
+        if args.pdf or docx.suffix.lower() != ".docx" or target.suffix.lower() != ".pdf":
+            parser.error("--convert-only 需要 DOCX 输入及 PDF 输出路径")
+        with tempfile.TemporaryDirectory(prefix="smyy_pdf_") as temp:
+            pdf, converter = convert_to_pdf(docx, Path(temp))
+            if pdf is None:
+                raise SystemExit("PDF 转换失败：请检查运行环境的 LibreOffice Writer 或 WPS/Word")
+            with pdf.open("rb") as generated:
+                if generated.read(5) != b"%PDF-":
+                    raise SystemExit("转换器未生成有效的 PDF")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(pdf, target)
+        print(f"PDF：{target.resolve()} ({converter})")
+        return 0
     pdf = Path(args.pdf) if args.pdf else None
     if pdf is not None and not pdf.is_file():
         raise SystemExit(f"PDF 不存在：{pdf}")

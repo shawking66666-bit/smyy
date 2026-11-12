@@ -14,7 +14,7 @@
 
 import type { ArtifactNode } from '@/types/sandbox'
 import { documentRoleOf, documentVersion, documentState } from './document'
-import { artifactFileName, logicalArtifactPath, compareArtifactVersions } from './file'
+import { artifactFileName, logicalArtifactPath, compareArtifactVersions, isMarkdownArtifact } from './file'
 import { solutionCodeRole } from '../../solutionCode'
 
 /** 一个要上屏的产物文件 */
@@ -73,6 +73,7 @@ export function fmtSize(bytes: number): string {
  */
 const EXT_ICON: Record<string, { text: string; tone: string }> = {
   md: { text: 'M', tone: 'doc' },
+  markdown: { text: 'M', tone: 'doc' },
   txt: { text: 'TXT', tone: 'doc' },
   rst: { text: 'TXT', tone: 'doc' },
   docx: { text: 'W', tone: 'doc' },
@@ -138,7 +139,7 @@ function qCn(qi: number): string {
 }
 
 /** 过程件 / 辅助件：不进「主要产物」 */
-const NOISE_NAME = /^(requirements\.txt|expected_outputs\.json|analysis_result\.json|state\.json|selection\.json|candidate_models\.json|readme(\S*)?\.md|readme_run\.md|\.ds_store|(?:inventory|input_digest|digest|facts|delivery|backfill_list|paper_tables)(?:[_\-.].*)?)$/i
+const NOISE_NAME = /^(requirements\.txt|expected_outputs\.json|analysis_result\.json|state\.json|selection\.json|candidate_models\.json|readme(\S*)?\.(?:md|markdown)|(?:agents|skill)\.(?:md|markdown)|\.ds_store|(?:inventory|input_digest|digest|facts|delivery|backfill_list|paper_tables)(?:[_\-.].*)?)$/i
 /* `logs/` 是校验、探针、审计的日志（q01_validate.txt 之类）：扩展名是 .txt，
    但它是过程记录不是分析稿 —— 不收进来，否则「分析」一栏里混进一堆日志，
    名字还都塌成「全局分析 / 问题一分析」，跟真的分析稿分不出来。 */
@@ -159,6 +160,14 @@ type MainKind = 'analysis' | 'paper' | 'paper-outline' | 'backfill' | 'paper-tab
 export type ArtifactCategory = 'analysis' | 'anim' | 'code' | 'result' | 'paper'
 export const ARTIFACT_CATEGORIES: Record<ArtifactCategory, string> = {
   analysis: '分析', anim: '动画', code: '代码', result: '结果', paper: '论文',
+}
+export const ARTIFACT_FILTERS = { all: '全部', ...ARTIFACT_CATEGORIES, markdown: 'Markdown 原稿' }
+export type ArtifactFilter = keyof typeof ARTIFACT_FILTERS
+
+function matchesArtifactFilter(file: ArtifactFile, filter: ArtifactFilter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'markdown') return isMarkdownArtifact(artifactFileName(file))
+  return categoryOf(file) === filter
 }
 
 export function categoryOf(f: ArtifactFile): ArtifactCategory | null {
@@ -182,7 +191,7 @@ function kindOf(f: ArtifactFile): MainKind {
   const ext = extOf(artifactFileName(f))
   const role = documentRoleOf(f)
   if (role) return role
-  if (/\/results?\//.test(p) && /^(md|txt|rst|docx?|pdf|json|tsv)$/.test(ext)) return 'result'
+  if (/\/results?\//.test(p) && /^(md|markdown|txt|rst|docx?|pdf|json|tsv)$/.test(ext)) return 'result'
   if (ext === 'py' || ext === 'ipynb' || ext === 'js' || ext === 'm' || ext === 'r') return 'code'
   if (ext === 'html' || ext === 'htm') return 'anim'
   if (ext === 'csv' || ext === 'xlsx' || ext === 'xls' || ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'svg') {
@@ -229,7 +238,7 @@ export function labelOf(f: ArtifactFile): string {
   if (kind === 'code') return cn ? `问题${cn}代码` : '解题代码'
   if (kind === 'anim') return cn ? `问题${cn}动画` : '可视化演示'
   if (kind === 'result') return cn ? `问题${cn}结果` : '结果文件'
-  return f.name
+  return isMarkdownArtifact(name) ? name.replace(/\.[^.]+$/, '') : f.name
 }
 
 const KIND_RANK: Record<MainKind, number> = { analysis: 0, anim: 1, code: 2, result: 3, 'paper-outline': 4, paper: 5, backfill: 6, 'paper-tables': 7, other: 8 }
@@ -242,9 +251,9 @@ function stemOf(name: string): string {
 /** 同一稿件可以直接落在问目录，也可以落在它的 analysis/ 子目录。 */
 export function artifactIdentity(f: ArtifactFile): string {
   const kind = kindOf(f)
-  const path = logicalArtifactPath(f.logicalPath ?? f.path)
+  const path = logicalArtifactPath(f.logicalPath ?? f.path).replace(/\.(md|markdown)$/i, '.md')
   const scope = artifactScope(path)
-  if (kind === 'analysis') return `${kind}|${scope}|${qIndexOf(path)}|${extOf(artifactFileName(f))}`
+  if (kind === 'analysis') return `${kind}|${scope}|${qIndexOf(path)}|${extOf(path)}`
   if (kind === 'code') return `${kind}|${scope}|${qIndexOf(path)}`
   // code/results 是运行目录中的结果副本，与案例根 results 使用同一身份。
   return kind + '|' + path.replace(/(^|\/)code\/results?\//i, '$1results/').replace(/(^|\/)result\//i, '$1results/')
@@ -276,7 +285,7 @@ function preferArtifact(next: ArtifactFile, prev: ArtifactFile): boolean {
  *
  * 代码每问只保留主入口；同一入口按版本和更新时间更新。
  *
- * 未识别为主要产物的文件不兜底放出。
+ * Markdown 原稿保留实际文件名。其他格式仍需匹配主要产物类别。
  */
 export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
   const keep: MainFile[] = []
@@ -286,7 +295,7 @@ export function pickMainFiles(files: ArtifactFile[]): MainFile[] {
     if (!f || !f.name) continue
     if (isNoise(f)) continue
     const kind = kindOf(f)
-    if (!categoryOf(f)) continue
+    if (!categoryOf(f) && !isMarkdownArtifact(artifactFileName(f))) continue
     const out: MainFile = { ...f, kind, label: labelOf(f), dlName: '', hint: '' }
     if (kind !== 'code') {
       keep.push(out)
@@ -374,7 +383,7 @@ export interface WallState {
   loaded: boolean
   /** 失败原因（读不到清单时如实显示，不装作「没有产物」） */
   error: string
-  filter?: ArtifactCategory | 'all'
+  filter?: ArtifactFilter
   directoriesOnly?: boolean
 }
 
@@ -382,7 +391,7 @@ export interface WallState {
 export function wallHTML(s: WallState): string {
   /* 2026-10-20：上屏只列**主要产物**（过滤 + 中文短名都在 pickMainFiles 里） */
   const main = pickMainFiles(s.files)
-  const visible = main.filter(file => !s.filter || s.filter === 'all' || categoryOf(file) === s.filter)
+  const visible = main.filter(file => matchesArtifactFilter(file, s.filter ?? 'all'))
   const filtered = s.files.length > main.length
   const count = s.loaded ? '<em class="art-count">' + main.length + ' 项</em>' : ''
   const head =
@@ -415,10 +424,10 @@ export function wallHTML(s: WallState): string {
   const pending = s.files.some(file => file.analysisVisibility === 'unverified')
     ? '<div class="art-note">部分逐问分析台账待同步，已保留最新稿供查看，阶段状态尚未核实</div>' : ''
   const filters = '<div class="art-filters" role="group" aria-label="按产物类型筛选">' +
-    [['all', '全部'], ...Object.entries(ARTIFACT_CATEGORIES)].map(([key, label]) => {
-      const total = key === 'all' ? main.length : main.filter(file => categoryOf(file) === key).length
+    (Object.keys(ARTIFACT_FILTERS) as ArtifactFilter[]).map(key => {
+      const total = main.filter(file => matchesArtifactFilter(file, key)).length
       return '<button type="button" class="art-filter" data-art-filter="' + key + '" aria-pressed="' +
-        ((s.filter || 'all') === key) + '">' + label + '<span>' + total + '</span></button>'
+        ((s.filter || 'all') === key) + '">' + ARTIFACT_FILTERS[key] + '<span>' + total + '</span></button>'
     }).join('') + '</div>'
   return head + filters + note + pending + body
 }

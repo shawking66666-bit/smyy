@@ -106,7 +106,7 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     lines = text.splitlines()
     source_lines = lines
     if final:
-        # Appendix source comments and literals are not paper headings or prose.
+        # Fenced code is not paper headings or prose.
         in_code = False
         lines = []
         for line in source_lines:
@@ -124,23 +124,17 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
     if final:
         tail_issues = []
         appendix = [h for h in chapters if h["text"] == "附录"]
-        if not appendix or chapter_texts[-1] != "附录":
+        if (len(appendix) != 1 or chapter_texts[-1] != "附录"
+                or len(chapters) < 2 or not chapter_texts[-2].endswith("参考文献")):
             tail_issues.append("文末须在参考文献后另设一级标题「附录」")
         else:
-            appendix_sections = [h for h in heads if h["line"] > appendix[0]["line"] and h["level"] == 2]
-            for index, label in enumerate(("附录 A", "附录 B")):
-                if index >= len(appendix_sections) or not appendix_sections[index]["text"].startswith(label):
-                    tail_issues.append(f"附录缺少「{label}」")
-                    continue
-                start = appendix_sections[index]["line"] + 1
-                end = appendix_sections[index + 1]["line"] if index + 1 < len(appendix_sections) else len(lines)
-                content = [line.strip() for line in source_lines[start:end] if line.strip()]
-                if not any(not line.startswith("```") for line in content):
-                    tail_issues.append(f"「{label}」缺少内容")
+            content = [line.strip() for line in source_lines[appendix[0]["line"] + 1:] if line.strip()]
+            if content != ["【待用户补充附录】"]:
+                tail_issues.append("附录章内只保留「【待用户补充附录】」")
         if any(re.match(r"^承\s*诺\s*书$|^编号专用页$", h["text"]) for h in heads):
             tail_issues.append("承诺书和编号页由 Word 模板提供，Markdown 不重复写入")
         results.append(_item("C19-正式论文组成", "FAIL" if tail_issues else "PASS",
-                             "；".join(tail_issues) or "附录 A/B 齐全，前置页由模板提供"))
+                             "；".join(tail_issues) or "附录待用户填写，前置页由模板提供"))
     problem_ch = [h for h in chapters if re.fullmatch(
         r"[一二三四五六七八九十百]+、\s*问题\s*[一二三四五六七八九十0-9]+", h["text"])]
 

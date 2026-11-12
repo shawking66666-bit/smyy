@@ -99,3 +99,23 @@ test('质量、盘点、日志和未知文件不通过空列表兜底；筛选�
   assert.doesNotMatch(html, /data-path="custom\/case\/analysis/)
   assert.match(html, /过程文件或旧版本/)
 })
+
+test('Markdown 筛选展示最新版原稿及其真实路径，其他格式仍在全部产物', () => {
+  const latest = file('sub-current/custom/case/notes/模型说明_v1.10.markdown', 10)
+  const files = [
+    file('sub-old/custom/case/notes/模型说明_v1.9.md', 999),
+    latest,
+    file('custom/case/paper/paper_v2.md'),
+    file('custom/case/paper/paper_v2.docx'),
+    file('custom/case/paper/paper_v2.pdf'),
+    file('custom/case/notes/README.markdown'),
+    file('custom/case/qa/结论.md'),
+    file('custom/case/uploads/原题.md'),
+  ]
+  assert.deepEqual(new Set(M.pickMainFiles(files).map(f => f.path)), new Set(files.slice(1, 5).map(f => f.path)))
+  const html = M.wallHTML({ files, loaded: true, loading: false, error: '', filter: 'markdown' })
+  assert.match(html, /data-art-filter="markdown" aria-pressed="true">Markdown 原稿<span>2<\/span>/)
+  assert.ok(html.includes(`data-path="${latest.path}"`))
+  assert.match(html, /data-path="custom\/case\/paper\/paper_v2.md"/)
+  assert.doesNotMatch(html, /v1\.9|\.docx|\.pdf|README|原题|结论/)
+})
