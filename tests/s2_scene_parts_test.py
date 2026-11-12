@@ -7,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
 from animation_rendering_test import SCRIPTS, authored_parts
 
@@ -35,6 +36,10 @@ class ScenePartsTest(unittest.TestCase):
                      "--problem", problem, "--scene-map", root / "scene_map.json", "--out-dir", out)
             quality = json.loads((out / "quality_report.json").read_text(encoding="utf-8"))
             self.assertEqual(len(quality["html_files"]), 5)
+            with ZipFile(out / quality["offline_archive"]) as archive:
+                self.assertEqual(archive.namelist(), quality["html_files"])
+                for name in archive.namelist():
+                    self.assertEqual(archive.read(name), (out / name).read_bytes())
             self.assertTrue(quality["warnings"])
             html = out / quality["html_files"][1]
             rendered = html.read_text(encoding="utf-8")
@@ -102,6 +107,15 @@ class ScenePartsTest(unittest.TestCase):
             options[1]["match"] = {"42": options[1]["value"]}
             seal(list(range(80)), success=True)
             self.assertTrue(output.is_file())
+
+            options[1].pop("match")
+            options[1]["patch"]["slots"]["figure"] = {
+                "type": "chart.funnel",
+                "steps": {"from": "facts:sample"},
+            }
+            rejected = seal([{"value": 100}, {"value": 20}, {"value": 50}], success=False)
+            self.assertIn("figure[0].steps FUNNEL_ORDER", rejected.stderr)
+            seal([{"value": 100}, {"value": 50}, {"value": 20}], success=True)
 
     def test_resume_after_partial_authoring_then_render_all_five_parts(self):
         with TemporaryDirectory() as directory:

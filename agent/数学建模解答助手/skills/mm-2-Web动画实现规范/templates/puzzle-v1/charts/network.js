@@ -14,6 +14,7 @@ export const meta = {
       "nodes[].id / label": "唯一键与显示名",
       "nodes[].x / y": "可选坐标，缺省按序自动排布",
       "nodes[].group": "决定颜色",
+      directed: "设为 true 时按 from → to 显示箭头",
       "links[].weight": "连线粗细，默认 1"
     },
     limits: {
@@ -47,6 +48,8 @@ export const meta = {
     }
   };
 
+let markerSequence = 0;
+
 function drawNetwork(g, o) {
   const s = o.spec;
   const nodes = (s.nodes || []).map((n, i) => ({
@@ -66,16 +69,33 @@ function drawNetwork(g, o) {
     deg.set(l.to, (deg.get(l.to) || 0) + 1);
   });
 
+  const maxDeg = Math.max(1, ...deg.values());
+  const radius = id => 8 + Math.min(11, ((deg.get(id) || 0) / maxDeg) * 11);
+  let markerId;
+  if (s.directed) {
+    markerId = `pz-network-arrow-${++markerSequence}`;
+    const defs = el('defs');
+    const marker = el('marker', { id: markerId, viewBox: '0 0 8 8', markerWidth: 8,
+      markerHeight: 8, markerUnits: 'userSpaceOnUse', refX: 8, refY: 4, orient: 'auto' });
+    marker.append(el('path', { d: 'M0 0 L8 4 L0 8 Z', fill: 'context-stroke' }));
+    defs.append(marker);
+    g.append(defs);
+  }
+
   const ro = readout(o.host);
   links.forEach((l, i) => {
     const a = byId.get(l.from), b = byId.get(l.to);
     if (!a || !b) return;
     const w = 1 + Math.min(3, (l.weight || 1) * .55);
+    const x1 = X(a.x), y1 = Y(a.y), x2 = X(b.x), y2 = Y(b.y);
+    const distance = Math.hypot(x2 - x1, y2 - y1);
+    const endOffset = markerId && distance ? Math.min(.5, (radius(b.id) + 2) / distance) : 0;
     const line = el('line', {
-      class: 'pz-link', x1: X(a.x), y1: Y(a.y), x2: X(b.x), y2: Y(b.y),
+      class: 'pz-link', x1, y1, x2: x2 - (x2 - x1) * endOffset, y2: y2 - (y2 - y1) * endOffset,
       stroke: alpha(PALETTE[1], .42), 'stroke-width': w,
       style: `animation:pz-fade-in .5s both ${i * 26}ms`,
     });
+    if (markerId) line.setAttribute('marker-end', `url(#${markerId})`);
     g.append(line);
     // 细线不好命中，叠一条透明粗线接指针（它在最上层，所以监听都挂这里）
     const hit = el('line', {
@@ -92,10 +112,9 @@ function drawNetwork(g, o) {
     g.append(hit);
   });
 
-  const maxDeg = Math.max(1, ...deg.values());
   nodes.forEach((n, i) => {
     const c = color(n.group ?? i);
-    const r = 8 + Math.min(11, ((deg.get(n.id) || 0) / maxDeg) * 11);
+    const r = radius(n.id);
     const grp = el('g', { class: 'pz-node', style: `animation:pz-pop .5s var(--ease) both ${160 + i * 34}ms` });
     grp.append(el('circle', { cx: X(n.x), cy: Y(n.y), r, fill: alpha(c, .85), stroke: '#fff', 'stroke-width': 2 }));
     if (o.size !== 'xs' && (nodes.length <= 12 || (deg.get(n.id) || 0) > 1)) {

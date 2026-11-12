@@ -10,7 +10,6 @@
         <p>管理用于对外展示的完整案例，与智能体运行结果库隔离。</p>
       </div>
       <div class="head-actions">
-        <button class="btn secondary" @click="goHome">返回主站</button>
         <button v-if="canOrAdmin(PERM.CASE_CREATE)" class="btn primary" @click="openNew">提交案例</button>
       </div>
     </div>
@@ -1560,10 +1559,6 @@ function openEdit(item: OutsourcedCase) {
 
 function closeDialog() {
   if (!saving.value) dialogOpen.value = false
-}
-
-function goHome() {
-  void router.push('/')
 }
 
 function metaLine(item: OutsourcedCase) {

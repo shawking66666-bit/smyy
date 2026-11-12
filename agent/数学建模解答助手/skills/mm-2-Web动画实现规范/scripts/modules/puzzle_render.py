@@ -3,15 +3,18 @@ from base64 import b64encode
 from hashlib import sha256
 from html import escape, unescape
 import json
+from math import isfinite
 from pathlib import Path
 import re
 from xml.etree.ElementTree import tostring
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from analysis_motion import brief_errors, scene_brief_errors
 from data_facts import resolve_fact_ref
 from deck_enricher import chinese_number
 
 PROTOCOL = "puzzle-v1"
+OFFLINE_ARCHIVE = "animation-offline.zip"
 LIBRARY = Path(__file__).resolve().parents[2] / "templates" / PROTOCOL
 IMPORT = re.compile(r"""(\bfrom\s*['"])(\./[^'"]+)(['"])""")
 MATH = re.compile(
@@ -239,10 +242,21 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                 if not minimum <= len(items) <= maximum:
                     raise ValueError(f"{context}：{slot} 的组件数须为 {minimum}–{maximum}")
                 for widget_index, widget in enumerate(items):
-                    if widget["type"] != "chart.line":
-                        continue
-                    validate_line_limits(widget, line_limits, f"{slot}[{widget_index}]",
-                                         f"{context} condition={condition!r}")
+                    field = f"{slot}[{widget_index}]"
+                    if widget["type"] == "chart.line":
+                        validate_line_limits(widget, line_limits, field, f"{context} condition={condition!r}")
+                    elif widget["type"] == "chart.funnel":
+                        steps = widget["steps"]
+                        values_in_funnel = [step.get("value") if isinstance(step, dict) else None
+                                            for step in steps] if isinstance(steps, list) else []
+                        if (not 2 <= len(values_in_funnel) <= 8
+                                or any(type(v) not in (int, float) or not isfinite(v) or v < 0
+                                       for v in values_in_funnel)
+                                or any(a < b for a, b in zip(values_in_funnel, values_in_funnel[1:]))):
+                            raise ValueError(
+                                f"{context} condition={condition!r}：{field}.steps FUNNEL_ORDER "
+                                "须为 2–8 个同一批对象的非负、非递增阶段值；独立统计量改用条形或读数卡"
+                            )
         choice = scene.get("visual_choice")
         if (not isinstance(choice, dict) or choice.get("purpose") not in PURPOSES
                 or not isinstance(choice.get("reason"), str) or not choice["reason"].strip()):
@@ -310,6 +324,7 @@ def generate(payload, scene_map, facts_path, records, out_dir, *, title=None, pr
     names = [f"{i:02d}_{part['name']}.html" for i, part in enumerate(parts, 1)]
     imports, css, assets = bundle()
     quality = {"protocol": PROTOCOL, "generation_mode": PROTOCOL, "html_files": names,
+               "offline_archive": OFFLINE_ARCHIVE,
                "parts": {q: report for q, (_, report) in zip(ids, built)}, "warnings": []}
     by_chart = {}
     for q, (_, report) in zip(ids, built):
@@ -346,6 +361,9 @@ createPlayer({{mountBoard, acts, parts: ['blob:', 'data:'].includes(location.pro
 </script></body></html>
 """
         (out_dir / name).write_text(html, encoding="utf-8")
+    with ZipFile(out_dir / OFFLINE_ARCHIVE, "w") as archive:
+        for name in names:
+            archive.writestr(ZipInfo(name), (out_dir / name).read_bytes(), compress_type=ZIP_DEFLATED)
     quality_path = out_dir / "quality_report.json"
     quality_path.write_text(json_text(quality), encoding="utf-8")
     manifest = {
@@ -356,7 +374,7 @@ createPlayer({{mountBoard, acts, parts: ['blob:', 'data:'].includes(location.pro
         "facts_path": str(facts_path), "facts_sha256": digest(facts_path),
         "analysis_briefs": [{"path": str(path), "sha256": digest(path)} for path, _ in records],
         "renderer_assets_sha256": assets, "output": {"html_files": names, "quality": quality},
-        "output_sha256": {name: digest(out_dir / name) for name in [*names, quality_path.name]},
+        "output_sha256": {name: digest(out_dir / name) for name in [*names, OFFLINE_ARCHIVE, quality_path.name]},
     }
     (out_dir / "_generation_manifest.json").write_text(json_text(manifest), encoding="utf-8")
     return names
@@ -372,11 +390,23 @@ def verify_outputs(out_dir, quality):
         raise ValueError("分档清单与质量报告不一致")
     if sorted(names) != sorted(p.name for p in out_dir.glob("*.html")):
         raise ValueError("目录的 HTML 与分档清单不一致")
-    if set(manifest["output_sha256"]) != {*names, "quality_report.json"}:
+    archive_name = quality.get("offline_archive")
+    if archive_name is not None and archive_name != OFFLINE_ARCHIVE:
+        raise ValueError("离线包文件名与协议不一致")
+    expected = {*names, "quality_report.json"}
+    if archive_name:
+        expected.add(archive_name)
+    if set(manifest["output_sha256"]) != expected:
         raise ValueError("分档哈希清单不完整")
     for name, sha in manifest["output_sha256"].items():
         if Path(name).name != name or digest(out_dir / name) != sha:
             raise ValueError(f"文件内容与渲染清单不一致：{name}")
+    if archive_name:
+        with ZipFile(out_dir / archive_name) as archive:
+            if archive.namelist() != names or any(
+                sha256(archive.read(name)).hexdigest() != manifest["output_sha256"][name] for name in names
+            ):
+                raise ValueError("离线包成员或内容与分档文件不一致")
     for index, name in enumerate(names):
         html = (out_dir / name).read_text(encoding="utf-8")
         match = re.search(r'<script type="application/json" id="puzzle-data">(.*?)</script>', html, re.S)

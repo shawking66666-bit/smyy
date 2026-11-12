@@ -37,6 +37,7 @@ export function createPlayer(opts) {
   top.innerHTML = `
     <div class="pz-brand">${brand} · <i>${brandNote}</i></div>
     <div class="pz-scene-title"></div>
+    <button type="button" class="pz-tbtn pz-more" data-act="more" aria-expanded="false">更多</button>
     <div class="pz-tools">
       <button type="button" class="pz-tbtn" data-act="fx"></button>
       <button type="button" class="pz-tbtn" data-act="auto"></button>
@@ -291,7 +292,9 @@ export function createPlayer(opts) {
     const t = ev.target.closest('[data-act]');
     if (!t) return;
     const k = t.dataset.act;
-    if (k === 'fx') {
+    if (k === 'more') {
+      t.setAttribute('aria-expanded', String(t.getAttribute('aria-expanded') !== 'true'));
+    } else if (k === 'fx') {
       fxOn = !fxOn;
       syncFx();
       if (!fxOn) {
@@ -317,10 +320,19 @@ export function createPlayer(opts) {
 
   const onKey = ev => {
     const tag = ev.target?.tagName;
+    const more = btn('more');
+    if (ev.key === 'Escape' && more.getAttribute('aria-expanded') === 'true') {
+      more.setAttribute('aria-expanded', 'false');
+      more.focus();
+      return;
+    }
     if (tag === 'INPUT' || tag === 'TEXTAREA' || ev.target?.isContentEditable) return;
     if (ev.key === 'ArrowRight') { go(cur + 1, { user: true }); ev.preventDefault(); }
     else if (ev.key === 'ArrowLeft') { go(cur - 1, { user: true }); ev.preventDefault(); }
-    else if (ev.key === ' ') { playing && !paused ? pause() : play(); ev.preventDefault(); }
+    else if (ev.key === ' ' && tag !== 'BUTTON' && tag !== 'A') {
+      playing && !paused ? pause() : play();
+      ev.preventDefault();
+    }
     else if (ev.key === 'r' || ev.key === 'R') replay();
   };
   document.addEventListener('keydown', onKey);

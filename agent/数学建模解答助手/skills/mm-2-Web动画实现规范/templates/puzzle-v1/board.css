@@ -1928,6 +1928,21 @@ body.pz-reduce *::after {
   box-shadow: none;
 }
 
+@media (max-width: 420px) {
+  .pz-title { font-size: clamp(18px, 5vw, 24px); }
+  .pz-sub { overflow-wrap: anywhere; }
+  .pz-canvas--flow .pz-cond {
+    position: relative;
+    box-sizing: border-box;
+    max-width: 100%;
+    flex-wrap: wrap;
+    border-radius: 14px;
+  }
+  .pz-canvas--flow .pz-cond__ind { display: none; }
+  .pz-canvas--flow .pz-cond__btn { white-space: normal; overflow-wrap: anywhere; }
+  .pz-canvas--flow .pz-cond__btn.is-on { background: var(--teal-d); }
+}
+
 /* 卡片必须撑满有高度的槽位：槽位是 flex 列，卡片默认只按内容高，
    里面套图时图会被压成 0 高（只剩一行标题 + 一片空白） */
 .pz-slot > .pz-card { flex: 1 1 auto; min-height: 0; }

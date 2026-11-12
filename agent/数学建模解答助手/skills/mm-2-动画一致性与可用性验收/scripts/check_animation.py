@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from zipfile import BadZipFile
 import math
 import re
 import sys
@@ -155,10 +156,11 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int, analys
             from puzzle_render import verify_outputs
             try:
                 count = verify_outputs(animation_dir, quality)
-            except (OSError, ValueError, KeyError, TypeError) as exc:
+            except (OSError, ValueError, KeyError, TypeError, BadZipFile) as exc:
                 return [_item("PZ1-分档与完整性", "FAIL", str(exc))]
+            delivery = "、离线包" if quality.get("offline_archive") else ""
             return [
-                _item("PZ1-分档与完整性", "PASS", f"{count} 个独立 HTML，分档导航与输出哈希一致"),
+                _item("PZ1-分档与完整性", "PASS", f"{count} 个独立 HTML，分档导航{delivery}与输出哈希一致"),
                 *[_item("PZ2-图型重复复核", "NOT_TESTED", warning) for warning in quality.get("warnings", [])],
                 _item("PZ3-视觉与操作", "NOT_TESTED", "须在浏览器验证图元、滑杆、遮挡、讲解和窄屏"),
             ]
