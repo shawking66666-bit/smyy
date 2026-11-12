@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed, stdlib-only manifest and artifact checks. Never imports user code."""
+"""Fail-closed manifest and artifact checks. Never imports user code."""
 import argparse
 import csv
 import hashlib
@@ -7,6 +7,7 @@ import json
 import math
 import re
 import struct
+import sys
 from pathlib import Path
 from p0_checks import verify_p0
 
@@ -97,6 +98,16 @@ def check_body(path, item):
             raise ValueError("invalid min_rows contract")
         if len(rows) < minimum:
             raise ValueError("too few rows")
+    elif kind == "xlsx":
+        scripts = Path(__file__).resolve().parents[2] / "mm-3-自检运行与结果核验" / "scripts"
+        sys.path.insert(0, str(scripts))
+        try:
+            from check_outputs import verify_output
+        finally:
+            sys.path.pop(0)
+        result = verify_output({**item, "path": path.name}, path.parent, None)
+        if result["status"] != "PASS":
+            raise ValueError(result["detail"])
     elif kind == "png":
         with path.open("rb") as stream:
             header = stream.read(24)
@@ -149,15 +160,18 @@ def verify(spec, expected, manifest, root):
         try:
             if not item.get("question_id") or item.get("question_id") != data.get("question_id") or item.get("kind") != data.get("kind"):
                 raise ValueError("question/kind mismatch")
-            if item.get("kind") in ("json", "csv"):
+            if item.get("kind") in ("json", "csv", "xlsx"):
                 fields = item.get("fields")
                 units = data.get("units")
                 if (not isinstance(fields, list) or not isinstance(units, dict)
+                        or (item["kind"] == "xlsx" and not fields)
                         or set(units) != {f.get("name") for f in fields if isinstance(f, dict)}
                         or any(not isinstance(f, dict) or not isinstance(f.get("name"), str)
                                or not isinstance(f.get("unit"), str) or not f["unit"].strip()
                                or units.get(f["name"]) != f["unit"] for f in fields)):
                     raise ValueError("missing/mismatched field units")
+                if item["kind"] == "xlsx" and len(units) != len(fields):
+                    raise ValueError("duplicate expected fields")
             if not HASH.fullmatch(str(data.get("sha256", ""))):
                 raise ValueError("invalid declared sha256")
             actual = safe_file(root, name)
@@ -180,13 +194,20 @@ def main():
     root = Path(args.return_dir).resolve()
     expected = {}
     problem = None
+    evidence_hashes = {}
     try:
         spec = read_json(Path(args.spec))
-        expected = read_json(Path(args.expected))
-        manifest = read_json(safe_file(root, "return_manifest.json"))
+        expected_path = Path(args.expected)
+        expected = read_json(expected_path)
+        manifest_path = safe_file(root, "return_manifest.json")
+        manifest = read_json(manifest_path)
         if not all(isinstance(v, dict) for v in (spec, expected, manifest)):
             raise ValueError("contracts must be JSON objects")
         checks = verify(spec, expected, manifest, root)
+        evidence_hashes = {
+            "expected_outputs_sha256": sha(expected_path),
+            "return_manifest_sha256": sha(manifest_path),
+        }
     except (ValueError, OSError, json.JSONDecodeError, UnicodeError, TypeError) as error:
         checks = [{"item": "contract", "status": "FAIL", "detail": str(error)}]
     structural_pass = bool(checks) and all(c["status"] == "PASS" for c in checks)
@@ -210,6 +231,7 @@ def main():
         "case_id": expected.get("case_id"),
         "code_revision": expected.get("code_revision"),
         "problem_contract_sha256": problem_sha256,
+        **evidence_hashes,
         "note": "P0 checks only declared relationships; neither hashes nor numeric checks prove actual execution or scientific correctness.",
     }
     output = Path(args.out)

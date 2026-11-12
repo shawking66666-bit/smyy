@@ -490,8 +490,19 @@ def verify_output(item: dict, root: Path, template_dir: Path | None) -> dict:
                 note("fields", not missing,
                      "契约字段齐全" if not missing else f"输出缺少契约字段：{missing}")
 
-            min_rows = item.get("min_rows")
-            if isinstance(min_rows, int):
+            min_rows = item.get("min_rows", 1 if kind == "xlsx" else None)
+            if kind == "xlsx":
+                if type(min_rows) is not int or min_rows < 1:
+                    raise ValueError("min_rows 必须为正整数")
+                columns = [table.col_index(field["name"]) for field in fields] if fields else range(len(table.columns))
+                columns = [index for index in columns if index is not None]
+                data_rows = sum(any(index < len(row) and row[index] is not None
+                                    and str(row[index]).strip() for index in columns)
+                                for row in table.rows)
+                headers = [column for column in table.columns if column]
+                note("unique_headers", len(headers) == len(set(headers)), "核验非空表头是否唯一")
+                note("min_rows", data_rows >= min_rows, f"有效数据行数 {data_rows} ≥ {min_rows}")
+            elif isinstance(min_rows, int):
                 note("min_rows", len(table.rows) >= min_rows,
                      f"行数 {len(table.rows)} ≥ {min_rows}")
 

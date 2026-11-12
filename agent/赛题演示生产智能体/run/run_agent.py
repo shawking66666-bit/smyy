@@ -20,9 +20,9 @@ R 之外的目录一律不写；交付树由 finalize 产生，发布由 publish
 
 用法：
   python run/run_agent.py --pX p6 --slug sem-ad-optimization --N 17 \
-      --source "problems/2026/E题" [--source-results <论文智能体RUN目录>] \
+      --source "<本次题源目录>" [--source-results <论文智能体RUN目录>] \
       [--root R] [--publish --dest D] [--no-git] [-m "msg"]
-  python run/run_agent.py --pX p6 --source "problems/2026/E题" --skip-data-gate   # 纯结构调试
+  python run/run_agent.py --pX p6 --source "<本次题源目录>" --skip-data-gate   # 纯结构调试
 """
 import argparse
 import glob

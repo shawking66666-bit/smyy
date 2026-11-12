@@ -457,7 +457,7 @@ def audit_budget(qc: dict, audit: Audit) -> None:
             audit.add("P01_budget_scale", FAIL,
                       f"窗口仅 {days} 天，但 budget.amount={amount:.2f} 已达全年消费 "
                       f"{annual_spend:.2f} 的 {amount / annual_spend:.1%}；"
-                      "高度疑似把年度总量直接当窗口预算（E 题实测 52.1 倍事故）")
+                      "请核对预算时段与题面给定额度")
         if tb == "annual":
             audit.add("P01_budget_scale", FAIL,
                       f"budget.time_basis=annual 但直接被当作 {days} 天窗口预算；"

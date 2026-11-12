@@ -191,9 +191,9 @@ def check(args):
             continue
         review = reviews.get(item, {})
         status = review.get("status")
-        if (status not in ("PASS", "FAIL", "NOT_TESTED", "NOT_APPLICABLE")
+        if (status not in ("PASS", "NOT_APPLICABLE")
                 or not str(review.get("evidence") or "").strip()):
-            results.append(dict(item="review:" + item, status="FAIL", detail="missing S4 review decision or evidence"))
+            results.append(dict(item="review:" + item, status="FAIL", detail="S4 review not cleared or missing evidence"))
         else:
             statuses[item] = status
     for occurrence in supporting["check_refs"]:
