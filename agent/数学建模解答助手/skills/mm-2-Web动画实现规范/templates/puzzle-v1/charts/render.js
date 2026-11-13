@@ -132,6 +132,7 @@ export function createRenderChart(charts) {
           markFn(next.mark || null);
           return false;
         }
+        if (sameData) return false;
         host.classList.add('is-updating');
         paint(next, 'data');
         setTimeout(() => host.classList.remove('is-updating'), 440);

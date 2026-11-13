@@ -1,20 +1,97 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
 const { chromium } = require('playwright')
-const [report, unpacked] = process.argv.slice(2)
-if (!report || !unpacked) throw new Error('Usage: node s2-animation-browser.mjs <quality_report.json> <unpacked directory>')
-const names = JSON.parse(readFileSync(report, 'utf8')).html_files
+const [report, unpacked, evidenceFile] = process.argv.slice(2)
+if (!report || !unpacked) throw new Error('Usage: node s2-animation-browser.mjs <quality_report.json> <unpacked directory> [browser-evidence.json]')
+const reportBytes = readFileSync(report)
+const { html_files: names, parts } = JSON.parse(reportBytes)
 const fileUrl = name => pathToFileURL(path.resolve(unpacked, name)).href
 const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+const sha256 = value => createHash('sha256').update(value).digest('hex')
+const evidence = { quality_report_sha256: sha256(reportBytes), html_sha256: {}, scenes: [] }
+
+async function geometry(active, slot) {
+  return active.locator('.pz-slot').evaluateAll((slots, slot) => {
+    const svg = slots.find(node => node.dataset.slot === slot)?.querySelector('svg')
+    if (!svg?.clientWidth || !svg.clientHeight) return []
+    const shapes = svg.querySelectorAll('circle,ellipse,line,path,polygon,polyline,rect,use')
+    return [...shapes].filter(shape => {
+      if (shape.closest('defs')) return false
+      for (let node = shape; node && node !== svg; node = node.parentElement) {
+        if (node.style.display === 'none' || node.style.visibility === 'hidden') return false
+      }
+      return shape.getAttribute('stroke') !== 'transparent'
+        || ![null, 'none', 'transparent'].includes(shape.getAttribute('fill'))
+    }).map(shape => {
+      const attrs = ['x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height',
+        'd', 'points', 'transform', 'fill', 'stroke', 'stroke-width', 'opacity', 'href']
+      const groups = []
+      for (let node = shape; node !== svg; node = node.parentElement) {
+        groups.push([node.style.transform, node.getAttribute('transform')])
+      }
+      return [shape.tagName, ...attrs.map(key => shape.getAttribute(key)), shape.style.fill,
+        shape.style.stroke, shape.style.opacity, groups]
+    })
+  }, slot)
+}
+
+async function checkMechanism(active, act, quality, sceneEvidence) {
+  const figures = quality?.condition_figures
+  if (!figures || figures.compared_conditions.length < 2) return
+  const { main_slot: slot, changed_slots: changed, compared_conditions: conditions } = figures
+  const sliders = active.locator('input[type=range]')
+  const buttons = active.locator('.pz-cond__btn')
+  const buttonValues = await buttons.evaluateAll(nodes => nodes.map(node => node.dataset.value))
+  const sliderSpecs = Object.values(act.spec.slots).flatMap(slot => Array.isArray(slot) ? slot : slot.items ?? [slot])
+    .filter(item => item.type === 'text.slider' && (!item.from || item.from === (act.spec.link.id || 'cond')))
+  const slide = sliderSpecs.length === 1 && await sliders.count() === 1 ? sliderSpecs[0] : undefined
+  const result = { slot, expected_feedback: quality.expected_feedback, configured_change: changed.includes(slot),
+    states: [], status: 'NOT_TESTED' }
+  sceneEvidence.mechanism = result
+  if (!slide && !conditions.every(condition => buttonValues.includes(condition))) {
+    result.reason = '未找到可逐档驱动的滑杆或条件按钮'
+    return
+  }
+  for (const condition of conditions) {
+    if (slide) {
+      const index = slide.items?.findIndex(item => String(typeof item === 'object' ? item.value : item) === condition)
+      const value = slide.items ? index : Number(condition)
+      if (!Number.isFinite(value) || index === -1) {
+        result.reason = '滑杆无法表达讲解条件'
+        break
+      }
+      await sliders.fill(String(value))
+    } else {
+      await buttons.nth(buttonValues.indexOf(condition)).click()
+    }
+    await active.page().waitForFunction(({ actId, condition }) =>
+      [...document.querySelectorAll('.pz-act.is-active')].some(node =>
+        node.dataset.id === actId && node.querySelector('.pz-act__inner > div')?.dataset.condition === condition),
+    { actId: act.id, condition }, { timeout: 4000 })
+    const shapes = await geometry(active, slot)
+    result.states.push({ value: condition, shape_count: shapes.length, geometry_sha256: sha256(JSON.stringify(shapes)) })
+  }
+  if (result.states.length !== conditions.length) return
+  if (result.states.some(state => state.shape_count === 0)) {
+    result.reason = '主图没有可观测的 SVG 图形'
+    if (result.configured_change) result.status = 'FAIL'
+    return
+  }
+  const different = new Set(result.states.map(state => state.geometry_sha256)).size > 1
+  result.status = different ? 'PASS' : result.configured_change ? 'FAIL' : 'NOT_TESTED'
+  if (!different) result.reason = '条件切换后，主图几何和图形样式一致'
+}
 
 try {
   for (const width of [390, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: width === 390 ? 'reduce' : 'no-preference' })
+    const page = await browser.newPage({ viewport: { width, height: 900 }, offline: true,
+      reducedMotion: width === 390 ? 'reduce' : 'no-preference' })
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(fileUrl(names[0]))
@@ -28,12 +105,27 @@ try {
       assert.equal(await more.getAttribute('aria-expanded'), 'true')
       await page.getByRole('button', { name: '自动讲解' }).click()
       await page.locator('.pz-narration').waitFor({ state: 'visible' })
+      assert.ok(await page.locator('.pz-narration').evaluate(caption =>
+        caption.getBoundingClientRect().top >= document.querySelector('.pz-viewport').getBoundingClientRect().bottom
+      ), 'Narration needs space outside the slide viewport')
+      await page.getByRole('button', { name: '重播本幕' }).click()
+      const firstCaption = await page.locator('#puzzle-data').evaluate(node =>
+        JSON.parse(node.textContent).acts[0].script[0].caption
+      )
+      if (!firstCaption.includes('$') && !firstCaption.includes('\\')) {
+        await page.locator('.pz-narration').filter({ hasText: firstCaption }).waitFor({ state: 'visible' })
+      }
+      assert.equal(await page.locator('[data-act="auto"]').getAttribute('aria-pressed'), 'true')
+      await page.locator('[data-act="auto"]').click()
       await page.keyboard.press('Escape')
       assert.equal(await more.getAttribute('aria-expanded'), 'false')
     }
     for (const [index, name] of names.entries()) {
       if (index > 0) await page.locator('.pz-partnav a').nth(index).click()
       await page.waitForURL(fileUrl(name))
+      evidence.html_sha256[name] ??= sha256(readFileSync(path.resolve(unpacked, name)))
+      const payload = await page.locator('#puzzle-data').evaluate(node => JSON.parse(node.textContent))
+      const part = index === 0 ? 'global' : `q${String(index).padStart(2, '0')}`
       const acts = page.getByRole('tab')
       for (let actIndex = 0; actIndex < await acts.count(); actIndex++) {
         if (actIndex) await acts.nth(actIndex).click()
@@ -60,14 +152,28 @@ try {
           })
         )
         assert.equal(captionsOverlap, false, location)
+        const sceneEvidence = { width, file: name, act: payload.acts[actIndex].id }
+        evidence.scenes.push(sceneEvidence)
+        try {
+          await checkMechanism(active, payload.acts[actIndex], parts?.[part]?.[actIndex], sceneEvidence)
+        } catch (error) {
+          sceneEvidence.mechanism = { ...sceneEvidence.mechanism, status: 'FAIL', reason: error.message }
+        }
+        if (sceneEvidence.mechanism?.status === 'FAIL') {
+          console.error(`${location}: ${sceneEvidence.mechanism.reason}`)
+        }
       }
     }
     await page.locator('.pz-partnav a').first().click()
     await page.waitForURL(fileUrl(names[0]))
     assert.deepEqual(errors, [])
-    console.log(`${width} px: ${names.length} local pages, layout, navigation and available controls passed`)
+    const checked = evidence.scenes.filter(scene => scene.width === width && scene.mechanism)
+    const count = status => checked.filter(scene => scene.mechanism.status === status).length
+    console.log(`${width} px: ${names.length} local pages passed layout/navigation, mechanism PASS=${count('PASS')} FAIL=${count('FAIL')} NOT_TESTED=${count('NOT_TESTED')}`)
     await page.close()
   }
+  if (evidence.scenes.some(scene => scene.mechanism?.status === 'FAIL')) process.exitCode = 1
 } finally {
   await browser.close()
+  if (evidenceFile) writeFileSync(evidenceFile, JSON.stringify(evidence, null, 2) + '\n')
 }

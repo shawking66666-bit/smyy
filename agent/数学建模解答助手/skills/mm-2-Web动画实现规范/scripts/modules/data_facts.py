@@ -139,18 +139,38 @@ def _rows_to_table(name: str, rows: List[Any]) -> Optional[Dict[str, Any]]:
 
     # 每列数值（窄表和宽表都保留，供统计与单列图表使用）
     columns: Dict[str, List[float]] = {}
+    column_facts = {}
+    counts: List[int] = []
     for col_index, label in enumerate(header):
         vals = []
         for row in data_rows:
             vals.append(row[col_index] if col_index < len(row) else None)
-        nums = _numbers(vals)
+        parsed = [_to_float(value) for value in vals]
+        nums = [value for value in parsed if value is not None]
+        counts.append(len(nums))
         if nums:
             columns[label] = nums
+            if ncol <= 32:
+                points = [(row, value) for row, value in enumerate(parsed, 2) if value is not None]
+                diffs = [b - a for a, b in zip(parsed, parsed[1:]) if a is not None and b is not None]
+                column_facts[label] = {
+                    "count": len(nums),
+                    "first": nums[0],
+                    "last": nums[-1],
+                    "min": min(nums),
+                    "max": max(nums),
+                    "min_row": min(points, key=lambda p: p[1])[0],
+                    "max_row": max(points, key=lambda p: p[1])[0],
+                    "examples": [value for _, value in points[:3]],
+                    "increases": sum(diff > 0 for diff in diffs),
+                    "decreases": sum(diff < 0 for diff in diffs),
+                    "ties": sum(diff == 0 for diff in diffs),
+                    "step": diffs[0] if diffs and len(diffs) == len(parsed) - 1
+                    and all(math.isclose(diff, diffs[0], rel_tol=1e-9, abs_tol=1e-12) for diff in diffs)
+                    else None,
+                }
 
     # 找出「连续数值矩阵」：宽表的第一列通常是日期，前若干列可能是时间/发布时刻。
-    counts: List[int] = []
-    for col_index in range(ncol):
-        counts.append(sum(1 for row in data_rows if col_index < len(row) and _to_float(row[col_index]) is not None))
     threshold = max(3, int(len(data_rows) * 0.60))
     matrix_indices = [i for i, count in enumerate(counts) if count >= threshold]
     matrix: List[List[Optional[float]]] = []
@@ -172,18 +192,6 @@ def _rows_to_table(name: str, rows: List[Any]) -> Optional[Dict[str, Any]]:
                         break
                 row_labels.append(label)
 
-    # 没有数值列的结果模板也需要被目录记录，因此返回一个空数值表，而不是 None。
-    if not columns and not matrix:
-        return {
-            "name": name,
-            "header": header,
-            "nrow": len(data_rows),
-            "columns": {},
-            "matrix": [],
-            "matrix_headers": [],
-            "row_labels": [],
-        }
-
     return {
         "name": name,
         "header": header,
@@ -192,6 +200,13 @@ def _rows_to_table(name: str, rows: List[Any]) -> Optional[Dict[str, Any]]:
         "matrix": matrix,
         "matrix_headers": matrix_headers,
         "row_labels": row_labels,
+        "observations": {
+            "filled_after_first_column": sum(
+                value is not None and str(value).strip() != ""
+                for row in data_rows for value in row[1:]
+            ),
+            "numeric_columns": column_facts,
+        },
     }
 
 
@@ -505,8 +520,9 @@ def compute_facts(problem: Dict[str, Any]) -> Dict[str, Any]:
             catalog_entry["sheets"].append({
                 "name": table.get("name", ""),
                 "rows": int(table.get("nrow") or 0),
-                "columns": len(table.get("matrix_headers") or table.get("columns") or {}),
+                "columns": len(table["header"]),
                 "numeric": bool(table.get("columns") or table.get("matrix")),
+                "observations": table["observations"],
             })
         facts["_catalog"].append(catalog_entry)
 
@@ -580,6 +596,19 @@ def summarize(facts: Dict[str, Any], max_series_points: int = 12) -> str:
                 for s in sheets
             ) or "无可解析数值表"
             lines.append(f"- `{item.get('label')}` ← `{item.get('name')}`：{shape}")
+            for sheet in sheets:
+                observed = sheet.get("observations", {})
+                if not observed:
+                    continue
+                lines.append(f"  - `{sheet['name']}` 首列之外有效值格数 {observed['filled_after_first_column']}")
+                for column, summary in observed["numeric_columns"].items():
+                    lines.append(
+                        f"    - `{column}` {summary['count']} 点，首末 {summary['first']} / {summary['last']}，"
+                        f"最小 {summary['min']}（第 {summary['min_row']} 行），"
+                        f"最大 {summary['max']}（第 {summary['max_row']} 行），"
+                        f"升/降/平 {summary['increases']}/{summary['decreases']}/{summary['ties']}，"
+                        f"等间隔差 {summary['step']}，前几值 {summary['examples']}"
+                    )
     if not series and not stats:
         lines.append("\n（无可用数值附件；图表只能使用题面中的短序列。）")
         return "\n".join(lines)

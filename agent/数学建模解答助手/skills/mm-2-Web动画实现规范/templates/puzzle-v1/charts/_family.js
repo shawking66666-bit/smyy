@@ -341,10 +341,12 @@ export function scatterLike(bubble) {
     });
     const rMax = bubble ? Math.max(...pts.map(p => p.r || 1), 1) : 1;
     const ro = readout(o.host);
+    const movable = new Map();
 
     pairs.forEach(([se, si]) => {
       const c = color(se.color_index ?? si);
       se.points.forEach((p, pi) => {
+        let position = p;
         const r = bubble ? 5 + 15 * Math.sqrt((p.r || 1) / rMax) : (o.size === 'sm' ? 3 : 4);
         const dot = el('circle', {
           class: 'pz-dot pz-mark', cx: xs(p.x), cy: ys(p.y), r,
@@ -354,14 +356,23 @@ export function scatterLike(bubble) {
         dot.addEventListener('pointerenter', ev => {
           const rc = o.svg.getBoundingClientRect();
           ro.show(hoverRow(p.label || null, [
-            [c, `${s.x_label || 'x'} ${fmt(p.x)}`],
-            [c, `${s.y_label || 'y'} ${fmt(p.y)}`],
+            [c, `${s.x_label || 'x'} ${fmt(position.x)}`],
+            [c, `${s.y_label || 'y'} ${fmt(position.y)}`],
             bubble ? [c, `r ${fmt(p.r)}`] : null,
           ]), ev.clientX - rc.left, ev.clientY - rc.top);
           dot.setAttribute('r', r + 2.5);
         });
         dot.addEventListener('pointerleave', () => { ro.hide(); dot.setAttribute('r', r); });
         plot.append(pickable(dot, o, { kind: 'point', index: pi, label: p.label, value: p.x, x: p.x, y: p.y }));
+        if (!bubble && p.id != null) {
+          dot.classList.add('pz-point-motion');
+          dot.dataset.point = p.id;
+          movable.set(String(p.id), next => {
+            position = next || p;
+            dot.setAttribute('cx', xs(position.x));
+            dot.setAttribute('cy', ys(position.y));
+          });
+        }
       });
     });
     if (s.fit) {
@@ -372,6 +383,10 @@ export function scatterLike(bubble) {
         style: 'animation:pz-fade-in .6s both .45s',
       }));
     }
+    if (movable.size) o.provideMark?.(mark => {
+      const positions = new Map((mark?.positions || []).map(point => [String(point.id), point]));
+      for (const [id, move] of movable) move(positions.get(id));
+    });
     if (!o.opts?.noLegend) legend(o.host, all, o.onToggleSeries);
   };
 }

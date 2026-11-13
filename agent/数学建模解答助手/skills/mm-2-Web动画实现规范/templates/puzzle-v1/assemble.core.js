@@ -536,6 +536,11 @@ export function createAssembler(deps) {
     };
     const mountCond = () => {
       if (!link || !link.ui) return;
+      if (link.options.every(option => {
+        const { spec } = compose(option.value);
+        return Object.values(spec.slots || {}).some(slot => slotValue(slot).items.some(item => item?.type === 'text.slider'
+          && (!item.from || item.from === link.id)));
+      })) return;
       condBar = document.createElement('div');
       condBar.className = 'pz-cond';
       condBar.setAttribute('role', 'group');

@@ -51,6 +51,8 @@ export function createPlayer(opts) {
 
   const stage = document.createElement('main');
   stage.className = 'pz-stage';
+  const viewport = document.createElement('div');
+  viewport.className = 'pz-viewport';
   const narration = document.createElement('p');
   narration.className = 'pz-narration';
   narration.setAttribute('role', 'status');
@@ -65,7 +67,7 @@ export function createPlayer(opts) {
     <button type="button" class="pz-nb" data-act="next" aria-label="下一幕">${ICON.next}</button>`;
 
   host.append(top, progWrap, stage, foot);
-  stage.append(narration);
+  stage.append(viewport, narration);
   if (parts.length) {
     top.classList.add('pz-top--parts');
     const nav = document.createElement('nav');
@@ -103,7 +105,8 @@ export function createPlayer(opts) {
     inner.className = 'pz-act__inner';
     sec.append(inner);
     sec.__inner = inner;
-    stage.append(sec);
+    sec.inert = true;
+    viewport.append(sec);
 
     const dot = document.createElement('button');
     dot.type = 'button';
@@ -122,6 +125,7 @@ export function createPlayer(opts) {
   let playing = false;
   let paused = false;
   let timer = 0;
+  let playback = 0;
 
   // ── 顶栏按钮状态 ──
   const syncFx = () => {
@@ -149,7 +153,10 @@ export function createPlayer(opts) {
     if (boards.has(key)) return boards.get(key);
     const boardHost = document.createElement('div');
     sections[i].__inner.append(boardHost);
-    const b = mountBoard(boardHost, acts[i].spec);
+    const b = mountBoard(boardHost, acts[i].spec, {
+      onState: ({ value }) => { boardHost.dataset.condition = String(value); },
+    });
+    if (b.state !== undefined) boardHost.dataset.condition = String(b.state);
     boards.set(key, b);
     return b;
   }
@@ -175,7 +182,7 @@ export function createPlayer(opts) {
   function paintProgress() {
     const n = acts.length;
     const steps = scriptOf(cur).length;
-    const within = steps ? Math.min(1, (step + 1) / (steps + 1)) : 1;
+    const within = steps ? Math.min(1, step / steps) : 1;
     $prog.style.width = `${((cur + within) / n) * 100}%`;
   }
 
@@ -198,7 +205,7 @@ export function createPlayer(opts) {
     sections.forEach((s, k) => {
       const on = k === cur;
       s.classList.toggle('is-active', on);
-      s.hidden = !on;
+      s.inert = !on;
       s.setAttribute('aria-hidden', String(!on));
     });
     ensureBoard(cur);
@@ -209,6 +216,7 @@ export function createPlayer(opts) {
   }
 
   function stop() {
+    playback += 1;
     playing = false;
     paused = false;
     clearTimeout(timer);
@@ -221,35 +229,42 @@ export function createPlayer(opts) {
   // 一步一停：select 完成后才计时，画面没跟上就不往下跳
   async function runStep() {
     if (!playing || paused) return;
+    const run = playback;
     const steps = scriptOf(cur);
     const b = boardOf(cur);
     if (!steps.length) { stop(); return; }
     const s = steps[Math.min(step, steps.length - 1)];
-    if (s.value !== undefined && b?.select) {
+    const initial = act(cur).spec.link;
+    const value = s.value ?? (step === 0 ? initial?.value ?? initial?.options?.[0]?.value : undefined);
+    if (value !== undefined && b?.select) {
       try {
-        if ((await b.select(s.value))?.ok === false) { stop(); return; }
+        const result = await b.select(value);
+        if (run !== playback) return;
+        if (result?.ok === false) { stop(); return; }
       } catch {
-        stop();
+        if (run === playback) stop();
         return;
       }
     }
-    if (!playing || paused) return;
+    if (run !== playback || !playing || paused) return;
     showStep(s);
     paintProgress();
     syncAuto();
     timer = setTimeout(async () => {
       if (!playing || paused) return;
-      if (step + 1 >= steps.length) { stop(); return; }
       step += 1;
+      if (step >= steps.length) { paintProgress(); stop(); return; }
       runStep();
     }, Math.max(600, s.hold ?? 2200));
   }
 
   function play() {
     if (!scriptOf(cur).length) return;
+    stop();
     playing = true;
     paused = false;
     step = 0;
+    paintProgress();
     syncAuto();
     runStep();
   }
@@ -258,6 +273,7 @@ export function createPlayer(opts) {
     if (!playing) return;
     paused = !paused;
     if (paused) {
+      playback += 1;
       clearTimeout(timer);
       timer = 0;
     } else {
@@ -268,22 +284,8 @@ export function createPlayer(opts) {
   }
 
   function replay() {
-    stop();
-    step = 0;
-    paintProgress();
-    const steps = scriptOf(cur);
-    const b = boardOf(cur);
-    const first = steps.find(s => s.value !== undefined);
-    if (first && b?.select) b.select(first.value);
-    sections[cur].scrollTo({ top: 0, behavior: fxOn ? 'smooth' : 'auto' });
-    if (!fxOn) return;
-    // 重播要给一次「回到起点」的可见反馈：整幕元素错峰落位
-    sections[cur].querySelectorAll('.pz-card, .pz-slot > .pz-w').forEach((node, i) => {
-      node.animate(
-        [{ opacity: .35, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
-        { duration: 420, delay: Math.min(i * 60, 600), easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'backwards' },
-      );
-    });
+    sections[cur].scrollTop = 0;
+    play();
   }
 
   stage.addEventListener('pointerdown', () => { if (playing) stop(); });
@@ -330,7 +332,7 @@ export function createPlayer(opts) {
     if (ev.key === 'ArrowRight') { go(cur + 1, { user: true }); ev.preventDefault(); }
     else if (ev.key === 'ArrowLeft') { go(cur - 1, { user: true }); ev.preventDefault(); }
     else if (ev.key === ' ' && tag !== 'BUTTON' && tag !== 'A') {
-      playing && !paused ? pause() : play();
+      playing ? pause() : play();
       ev.preventDefault();
     }
     else if (ev.key === 'r' || ev.key === 'R') replay();

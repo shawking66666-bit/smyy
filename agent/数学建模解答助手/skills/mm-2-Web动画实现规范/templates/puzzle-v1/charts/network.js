@@ -15,7 +15,8 @@ export const meta = {
       "nodes[].x / y": "可选坐标，缺省按序自动排布",
       "nodes[].group": "数字色板索引或文字分组",
       directed: "设为 true 时按 from → to 显示箭头",
-      "links[].weight": "连线粗细，默认 1"
+      "links[].weight": "连线粗细，默认 1",
+      "mark.nodes / mark.links": "高亮节点 ID 数组与 {from,to} 有向连线数组"
     },
     limits: {
       nodes: [2, 40],
@@ -83,6 +84,8 @@ function drawNetwork(g, o) {
   }
 
   const ro = readout(o.host);
+  const edgeElements = [];
+  const nodeElements = [];
   links.forEach((l, i) => {
     const a = byId.get(l.from), b = byId.get(l.to);
     if (!a || !b) return;
@@ -97,6 +100,7 @@ function drawNetwork(g, o) {
     });
     if (markerId) line.setAttribute('marker-end', `url(#${markerId})`);
     g.append(line);
+    edgeElements.push({ link: l, line });
     // 细线不好命中，叠一条透明粗线接指针（它在最上层，所以监听都挂这里）
     const hit = el('line', {
       x1: X(a.x), y1: Y(a.y), x2: X(b.x), y2: Y(b.y),
@@ -108,7 +112,10 @@ function drawNetwork(g, o) {
       ro.show(hoverRow(null, [[PALETTE[1], `${a.label ?? a.id} → ${b.label ?? b.id}　权重 ${l.weight ?? 1}`]]),
         ev.clientX - rc.left, ev.clientY - rc.top);
     });
-    hit.addEventListener('pointerleave', () => { ro.hide(); line.setAttribute('stroke', alpha(PALETTE[1], .42)); });
+    hit.addEventListener('pointerleave', () => {
+      ro.hide();
+      line.setAttribute('stroke', alpha(PALETTE[1], line.dataset.active === 'true' ? .95 : .42));
+    });
     g.append(hit);
   });
 
@@ -128,6 +135,20 @@ function drawNetwork(g, o) {
     });
     grp.addEventListener('pointerleave', () => ro.hide());
     g.append(pickable(grp, o, { kind: 'node', index: i, label: n.label ?? n.id, value: n.id }));
+    nodeElements.push({ id: n.id, circle: grp.firstElementChild });
+  });
+  o.provideMark?.(mark => {
+    const selected = new Set(mark?.nodes || []);
+    const edges = mark?.links || [];
+    for (const { id, circle } of nodeElements) {
+      circle.dataset.active = String(selected.has(id));
+      circle.setAttribute('stroke', selected.has(id) ? color(1) : '#fff');
+    }
+    for (const { link, line } of edgeElements) {
+      const active = edges.some(edge => edge.from === link.from && edge.to === link.to);
+      line.dataset.active = String(active);
+      line.setAttribute('stroke', alpha(PALETTE[1], active ? .95 : .42));
+    }
   });
 }
 

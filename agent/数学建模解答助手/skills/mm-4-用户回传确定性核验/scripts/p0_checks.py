@@ -1,6 +1,7 @@
 """Bounded declarative checks over verified return data; never execute submitted code."""
 import csv
 from decimal import Decimal, DecimalException, InvalidOperation
+from simulation_checks import TYPES, check_simulation
 
 
 def number(value):
@@ -15,7 +16,7 @@ def number(value):
     return result
 
 
-def verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, structural):
+def verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, structural, load_xlsx):
     contract = expected.get("p0_contract")
     if "p0_contract" not in expected:
         return {"status": "NOT_TESTED", "checks": [], "detail": "legacy contract has no p0_contract"}
@@ -72,6 +73,9 @@ def verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, str
             record("coverage:" + qid + "/" + did, "FAIL", "deliverable not mapped", question_id=qid, deliverable_id=did)
         seen = set()
         checked_questions = set()
+        required_checks = {(task["question_id"], item["id"]): item for task in tasks
+                           for item in task.get("runtime_checks", [])}
+        matched_checks = set()
         for rule in rules:
             rid = rule.get("id")
             if not isinstance(rid, str) or not rid or rid in seen:
@@ -81,6 +85,12 @@ def verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, str
             if qid not in questions or not isinstance(rule.get("source"), str) or not rule["source"].strip():
                 raise ValueError(f"invalid check question or missing source: {rid}")
             checked_questions.add(qid)
+            key = (qid, rid)
+            if key in required_checks:
+                frozen = required_checks[key]
+                if any(rule.get(field) != value for field, value in frozen.items()):
+                    raise ValueError(f"runtime check differs from approved criteria for {qid}/{rid}")
+                matched_checks.add(key)
             metadata = {"question_id": qid, "source": rule["source"]}
             if rule.get("type") == "review":
                 if not isinstance(rule.get("review"), str) or not rule["review"].strip():
@@ -89,6 +99,36 @@ def verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, str
                 continue
             path = rule.get("path")
             item = outputs.get(path)
+            if rule.get("type") in TYPES:
+                def table(name, units, sheet=None, *, terminal=False):
+                    output = outputs[name]
+                    if output["question_id"] != qid:
+                        end = output.get("end") or {}
+                        if not terminal or not rule.get("event_ref") or end.get("event_ref") != rule["event_ref"]:
+                            raise ValueError(f"cross-question evidence requires the same approved end event: {name}")
+                    if output["kind"] not in ("csv", "json", "xlsx"):
+                        raise ValueError(f"invalid evidence path {name}")
+                    fields = {field["name"]: field["unit"] for field in output["fields"]}
+                    if any(not unit or fields.get(col) != unit for col, unit in units.items()):
+                        raise ValueError(f"evidence units or fields do not match {name}: {units}")
+                    evidence.add(name)
+                    file = safe_file(root, name, kind=output["kind"])
+                    if output["kind"] == "xlsx":
+                        data = load_xlsx(file, sheet or output.get("sheet"))
+                        positions = [data.col_index(col) for col in units]
+                        if any(i is None for i in positions):
+                            raise ValueError(f"missing XLSX evidence columns {name}")
+                        return ([row[i] for i in positions] for row in data.rows)
+                    return ([row[col] for col in units] for row in read_rows(output, file, read_json))
+
+                evidence = set()
+                try:
+                    status, detail = check_simulation(rule, table, number)
+                except (ValueError, TypeError, KeyError, OSError, RuntimeError, DecimalException, csv.Error) as error:
+                    status, detail = "FAIL", str(error)
+                record("numeric:" + rid, status, detail, path=path, evidence_paths=sorted(evidence),
+                       unit=rule.get("unit"), **metadata)
+                continue
             if not item or item.get("question_id") != qid or item.get("kind") not in ("csv", "json"):
                 raise ValueError(f"invalid check question/output: {rid}")
             try:
@@ -96,6 +136,8 @@ def verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, str
             except (ValueError, TypeError, KeyError, OSError, DecimalException, csv.Error) as error:
                 status, detail = "FAIL", str(error)
             record("numeric:" + rid, status, detail, path=path, unit=rule.get("unit"), **metadata)
+        for qid, rid in sorted(required_checks.keys() - matched_checks):
+            record("numeric:" + rid, "NOT_TESTED", "required runtime check missing", question_id=qid)
         for qid in sorted(questions - checked_questions):
             record("checks:" + qid, "NOT_TESTED", "no checks declared", question_id=qid)
     except (ValueError, TypeError, KeyError, AttributeError) as error:
@@ -103,6 +145,15 @@ def verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, str
     statuses = {check["status"] for check in results}
     status = next((state for state in ("FAIL", "NOT_TESTED", "NEEDS_REVIEW") if state in statuses), "PASS")
     return {"status": status, "checks": results, "detail": "Coverage is declared mapping, not proof of problem interpretation or mathematical correctness."}
+
+
+def read_rows(item, path, read_json):
+    if item["kind"] == "csv":
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            yield from csv.DictReader(stream)
+    else:
+        value = read_json(path)
+        yield from value if isinstance(value, list) else [value]
 
 
 def evaluate(rule, item, path, read_json):
@@ -135,12 +186,7 @@ def evaluate(rule, item, path, read_json):
         raise ValueError("unsupported numeric check")
     if not isinstance(unit, str) or not unit or any(column not in fields or fields[column] != unit for column in columns):
         raise ValueError("check columns/unit do not match expected output")
-    if item["kind"] == "csv":
-        with path.open(encoding="utf-8-sig", newline="") as stream:
-            rows = list(csv.DictReader(stream))
-    else:
-        value = read_json(path)
-        rows = value if isinstance(value, list) else [value]
+    rows = list(read_rows(item, path, read_json))
     if not rows or (kind == "step" and len(rows) < 2):
         raise ValueError("no rows to check")
     previous = None

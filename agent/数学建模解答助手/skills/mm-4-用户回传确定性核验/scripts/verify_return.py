@@ -12,6 +12,7 @@ from pathlib import Path
 from p0_checks import verify_p0
 
 LIMIT = 20 * 1024 * 1024
+XLSX_LIMIT = 64 * 1024 * 1024
 HASH = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
@@ -39,7 +40,7 @@ def read_json(path):
         return json.load(stream, object_pairs_hook=pairs, parse_constant=reject)
 
 
-def safe_file(root, name):
+def safe_file(root, name, *, kind=None):
     if not isinstance(name, str) or not name or "\\" in name or ":" in name:
         raise ValueError("unsafe file path")
     bits = name.split("/")
@@ -50,7 +51,8 @@ def safe_file(root, name):
         path = path / bit
         if path.is_symlink():
             raise ValueError("symlink forbidden")
-    if not path.is_file() or path.stat().st_size > LIMIT:
+    limit = XLSX_LIMIT if kind == "xlsx" and path.suffix.lower() == ".xlsx" else LIMIT
+    if not path.is_file() or path.stat().st_size > limit:
         raise ValueError("file missing/oversized")
     if not path.resolve().is_relative_to(root.resolve()):
         raise ValueError("outside return directory")
@@ -67,6 +69,16 @@ def finite(value):
     if isinstance(value, str) and value.strip().lower() in {"nan", "inf", "-inf", "infinity", "-infinity"}:
         return False
     return True
+
+
+def xlsx_checks():
+    scripts = Path(__file__).resolve().parents[2] / "mm-3-自检运行与结果核验" / "scripts"
+    sys.path.insert(0, str(scripts))
+    try:
+        import check_outputs
+        return check_outputs
+    finally:
+        sys.path.pop(0)
 
 
 def check_body(path, item):
@@ -99,13 +111,7 @@ def check_body(path, item):
         if len(rows) < minimum:
             raise ValueError("too few rows")
     elif kind == "xlsx":
-        scripts = Path(__file__).resolve().parents[2] / "mm-3-自检运行与结果核验" / "scripts"
-        sys.path.insert(0, str(scripts))
-        try:
-            from check_outputs import verify_output
-        finally:
-            sys.path.pop(0)
-        result = verify_output({**item, "path": path.name}, path.parent, None)
+        result = xlsx_checks().verify_output({**item, "path": path.name}, path.parent, None)
         if result["status"] != "PASS":
             raise ValueError(result["detail"])
     elif kind == "png":
@@ -174,7 +180,7 @@ def verify(spec, expected, manifest, root):
                     raise ValueError("duplicate expected fields")
             if not HASH.fullmatch(str(data.get("sha256", ""))):
                 raise ValueError("invalid declared sha256")
-            actual = safe_file(root, name)
+            actual = safe_file(root, name, kind=item["kind"])
             if sha(actual).lower() != data["sha256"].lower():
                 raise ValueError("sha256 mismatch")
             check_body(actual, item)
@@ -221,9 +227,15 @@ def main():
             problem = None
     if not isinstance(expected, dict):
         expected = {}
-    p0 = verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, structural_pass)
+    def load_xlsx(path, sheet):
+        return xlsx_checks().load_xlsx_table(path, sheet)
+
+    p0 = verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, structural_pass, load_xlsx)
     p0_ready = p0["status"] == "PASS" or p0["status"] == "NEEDS_REVIEW"
-    status = "PASS" if structural_pass and ("p0_contract" not in expected or p0_ready) else "FAIL"
+    tasks = problem.get("tasks") if isinstance(problem, dict) else None
+    runtime_required = isinstance(tasks, list) and any(
+        isinstance(task, dict) and task.get("runtime_checks") for task in tasks)
+    status = "PASS" if structural_pass and (p0_ready or ("p0_contract" not in expected and not runtime_required)) else "FAIL"
     report = {
         "status": status,
         "checks": checks,

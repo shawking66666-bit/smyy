@@ -116,6 +116,48 @@ def slot_items(value):
     return value if isinstance(value, list) else []
 
 
+def condition_figure_slots(states, figure_slots):
+    """Find figure slots with differences beyond captions and interaction metadata."""
+    changed = []
+    for slot in sorted(figure_slots):
+        specs = {
+            json.dumps([{k: v for k, v in item.items() if k not in ("caption", "sub", "pick")}
+                        for item in slot_items(state.get(slot))], sort_keys=True, ensure_ascii=False)
+            for state in states
+        }
+        if len(specs) > 1:
+            changed.append(slot)
+    return changed
+
+
+def validate_scatter_motion(widget, context):
+    positions = (widget.get("mark") or {}).get("positions")
+    if positions is None:
+        return
+    series = widget["series"]
+    if not isinstance(series, list) or any(not isinstance(item, dict)
+            or not isinstance(item.get("points"), list)
+            or any(not isinstance(point, dict) for point in item["points"]) for item in series):
+        raise ValueError(f"{context} SCATTER_MOTION：散点序列须提供点对象数组")
+    ids = [point["id"] for item in series for point in item["points"] if "id" in point]
+    domains = [widget.get(f"{axis}_domain") for axis in ("x", "y")]
+    if (not ids or any(not isinstance(item, str) or not item for item in ids)
+            or len(set(ids)) != len(ids) or not isinstance(positions, list)
+            or any(not isinstance(domain, list) or len(domain) != 2
+                   or any(type(v) not in (int, float) or not isfinite(v) for v in domain)
+                   or domain[0] >= domain[1] for domain in domains)):
+        raise ValueError(f"{context} SCATTER_MOTION：移动点须有唯一字符串 ID、位置数组和固定轴域")
+    seen = set()
+    for point in positions:
+        if (not isinstance(point, dict) or not isinstance(point.get("id"), str)
+                or point["id"] not in ids or point["id"] in seen
+                or any(type(point.get(axis)) not in (int, float)
+                       or not domain[0] <= point[axis] <= domain[1]
+                       for axis, domain in zip(("x", "y"), domains))):
+            raise ValueError(f"{context} SCATTER_MOTION：移动位置须引用已登记点，且坐标位于固定轴域内")
+        seen.add(point["id"])
+
+
 def validate_pick_mappings(options, values, context):
     mappings = {}
     for i, option in enumerate(options):
@@ -183,7 +225,7 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
     line_limits = read_json(LIBRARY / "charts/line-limits.json")
     operation_widgets = read_json(LIBRARY / "canvases/single-act-op.json")
     acts, audit = [], []
-    for i, scene in enumerate(scenes, 1):
+    for i, (scene, brief_scene) in enumerate(zip(scenes, storyboard["scenes"]), 1):
         context = f"{question} 第 {i} 幕"
         refs = set()
         spec = resolve_facts(scene.get("board"), facts, refs)
@@ -263,6 +305,8 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                     field = f"{slot}[{widget_index}]"
                     if widget["type"] == "chart.line":
                         validate_line_limits(widget, line_limits, field, f"{context} condition={condition!r}")
+                    elif widget["type"] == "chart.scatter" and isinstance(widget.get("mark"), dict):
+                        validate_scatter_motion(widget, f"{context} condition={condition!r} {field}")
                     elif widget["type"] == "chart.funnel":
                         steps = widget["steps"]
                         values_in_funnel = [step.get("value") if isinstance(step, dict) else None
@@ -297,9 +341,15 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                 raise ValueError(f"{context} HOLD_INVALID：hold 按毫秒填写，至少 600 ms，4 秒写 4000")
         if question != "global" and (len(values) < 2 or len({str(step["value"]) for step in steps if "value" in step}) < 2):
             raise ValueError(f"{context}：分题须演示至少两个可比较条件")
+        played_values = {str(step["value"]) for step in steps if "value" in step}
+        played_states = [state for value, state in zip(values, composed) if value in played_values]
+        changed_slots = condition_figure_slots(played_states, figure_slots)
         acts.append({"id": f"{question}-{i}", "title": scene.get("title") or scene["h1"], "spec": spec, "script": steps})
         audit.append({"chart": main_chart, "purpose": choice["purpose"], "reason": choice["reason"],
-                      "source_anchor": scene["source_anchor"], "takeaway": scene["takeaway"], "facts_refs": sorted(refs)})
+                      "source_anchor": scene["source_anchor"], "takeaway": scene["takeaway"], "facts_refs": sorted(refs),
+                      "expected_feedback": brief_scene["expected_feedback"],
+                      "condition_figures": {"main_slot": main_slot, "changed_slots": changed_slots,
+                                            "compared_conditions": [v for v in values if v in played_values]}})
     return acts, audit
 
 
@@ -354,6 +404,13 @@ def generate(payload, scene_map, facts_path, records, out_dir, *, title=None, pr
             if scene["chart"] not in PURPOSES[scene["purpose"]]:
                 quality["warnings"].append(
                     f"{q} 第 {i} 幕用 {scene['chart']} 讲 {scene['purpose']}，请复核选型理由：{scene['reason']}"
+                )
+            figures = scene["condition_figures"]
+            if (len(figures["compared_conditions"]) >= 2
+                    and figures["main_slot"] not in figures["changed_slots"]):
+                quality["warnings"].append(
+                    f"{q} 第 {i} 幕 MAIN_FIGURE_STATIC：讲解切换条件时，主图 {figures['main_slot']} "
+                    "的数据和图形标记配置相同；请实测反馈，确认该幕是否只用于背景说明"
                 )
     for kind, used in by_chart.items():
         if len(used) > 1:

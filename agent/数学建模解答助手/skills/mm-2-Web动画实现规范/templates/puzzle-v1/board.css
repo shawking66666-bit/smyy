@@ -328,6 +328,7 @@
 .pz-band { opacity: .16; stroke: none; }
 .pz-mark { transition: transform .3s var(--ease), opacity .2s; }
 .pz-mark:hover { opacity: .82; }
+.pz-point-motion { transition: cx .34s var(--ease), cy .34s var(--ease), opacity .2s; }
 /* 柱体：只声明变形原点，生长动画交给 WAAPI，动画未跑时柱子保持完整可见 */
 .pz-bar { transform-box: fill-box; transform-origin: bottom; }
 .pz-bar--h { transform-box: fill-box; transform-origin: left; }
@@ -336,7 +337,8 @@
 .pz-cursor-dot { opacity: 0; transition: opacity .16s, cx .1s, cy .1s; }
 .pz-hot .pz-cursor-line,
 .pz-hot .pz-cursor-dot { opacity: .9; }
-.pz-link { fill: none; stroke-linecap: butt; transition: opacity .2s; }
+.pz-link { fill: none; stroke-linecap: butt; transition: opacity .2s, stroke .2s; }
+.pz-node > circle { transition: stroke .2s; }
 .pz-node:hover > * { filter: brightness(1.06); }
 
 /* ── 文本组件 ─────────────────────────────────────────── */
@@ -1588,7 +1590,7 @@
 }
 
 .pz-slider__tick[data-on="true"] { color: var(--teal-d); font-weight: 640; }
-.pz-canvas:has(.pz-slider[data-drag="true"]) :is(.pz-mark-cursor,.pz-mark-dot,.pz-mark-col-group) { transition: none; }
+.pz-canvas:has(.pz-slider[data-drag="true"]) :is(.pz-mark-cursor,.pz-mark-dot,.pz-mark-col-group,.pz-point-motion) { transition: none; }
 
 /* 基准标记：在轨道上钉一根小金线，表示「全年日均」这类参照 */
 .pz-slider__base {
@@ -1628,7 +1630,9 @@
   position: absolute;
   top: -22px;
   left: var(--at, 0%);
-  transform: translateX(-50%) scale(.9);
+  translate: var(--bubble-shift, 0%);
+  transform: scale(.9);
+  transform-origin: var(--at, 0%) center;
   padding: 1px 7px;
   font-size: 11px;
   font-weight: 620;
@@ -1638,12 +1642,13 @@
   opacity: 0;
   transition: opacity .18s, transform .18s;
   pointer-events: none;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   z-index: 3;
 }
 
 .pz-slider:hover .pz-slider__bubble,
-.pz-slider[data-drag="true"] .pz-slider__bubble { opacity: 1; transform: translateX(-50%) scale(1); }
+.pz-slider[data-drag="true"] .pz-slider__bubble { opacity: 1; transform: scale(1); }
 
 /* ── 指标卡的用途变体 ─────────────────────────────────── */
 .pz-kpi { position: relative; }

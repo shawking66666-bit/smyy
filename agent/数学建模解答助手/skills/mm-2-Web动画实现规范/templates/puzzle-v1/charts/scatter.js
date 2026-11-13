@@ -11,7 +11,8 @@ export const meta = {
     summary: "两变量关系、聚集与离群",
     req: ["series"],
     opt: {
-      "series[].points": "[{x, y, label?}]",
+      "series[].points": "[{x, y, label?, id?}]，要移动的点使用全图唯一 ID",
+      "mark.positions": "[{id,x,y}]，使用固定轴域原位移动指定点，未列出的点保持基准坐标",
       "x_label / y_label": "轴名",
       fit: "{k, b} 画一条虚线趋势线",
       "x_domain / y_domain": "强制范围"

@@ -41,6 +41,8 @@ class ScenePartsTest(unittest.TestCase):
                 for name in archive.namelist():
                     self.assertEqual(archive.read(name), (out / name).read_bytes())
             self.assertTrue(quality["warnings"])
+            self.assertTrue(any("q01 第 1 幕 MAIN_FIGURE_STATIC" in warning for warning in quality["warnings"]))
+            self.assertEqual(quality["parts"]["q01"][0]["condition_figures"]["changed_slots"], [])
             html = out / quality["html_files"][1]
             rendered = html.read_text(encoding="utf-8")
             self.assertIn('"values": [4, 7]', rendered)
@@ -135,6 +137,17 @@ class ScenePartsTest(unittest.TestCase):
             rejected = seal([{"value": 100}, {"value": 20}, {"value": 50}], success=False)
             self.assertIn("figure[0].steps FUNNEL_ORDER", rejected.stderr)
             seal([{"value": 100}, {"value": 50}, {"value": 20}], success=True)
+
+            scatter = {
+                "type": "chart.scatter", "x_domain": [0, 2], "y_domain": [-1, 1],
+                "series": [{"points": [{"id": "probe", "x": 2, "y": 0},
+                                       {"x": 1, "y": 0}, {"x": 0, "y": 0}]}],
+                "mark": {"positions": [{"id": "typo", "x": 1, "y": 0}]},
+            }
+            options[1]["patch"]["slots"]["figure"] = scatter
+            self.assertIn("SCATTER_MOTION", seal([4, 7], success=False).stderr)
+            scatter["mark"]["positions"][0]["id"] = "probe"
+            seal([4, 7], success=True)
 
     def test_resume_after_partial_authoring_then_render_all_five_parts(self):
         with TemporaryDirectory() as directory:

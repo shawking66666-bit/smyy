@@ -20,6 +20,10 @@ description: 将竞赛题拆分为稳定 ID 的逐问契约，明确每问的动
 
 每问及每条交付项使用稳定、非空且在该问内唯一的 ID；`deliverables[]` 保留题面原文定位（页码、表号或附件位置）和必要的时间、单位、输出粒度。无法判断时标记待确认，不以机器映射通过代替对题面原文的核对。供下游 S3/S4 按 `mm-4-用户回传确定性核验/references/P0逐问核验.md` 映射和检查。
 
+每项交付写 `source_anchor`；指定文件名时写 `filename`。定量采样写 `sampling`，例如 `{"time":{"step":60,"unit":"s"},"space":{"step":0.1,"unit":"cm"}}`；指定离散点用 `values` 替代 `step`。论文表与结果文件分别登记。题面指定终点或要求覆盖完整过程时写 `end`，分别使用 `{"kind":"fixed","value":1800,"unit":"s"}` 或 `{"kind":"event","event_ref":"drying_complete"}`。必要时在 `end` 记录终点是否需要单独成行。题面典型时长、附件覆盖、求解保护上限和输出终点分别记录，保护上限写入路线的 `solver_limit`，不得填进事件的终点字段。适用字段必须明确，无此要求时省略。
+
+需要跨问复用或容易出现全局/逐问方程冲突时，用 `solution_map.shared_definitions[definition_id]` 记录 `revision`（从 1 递增）、`kind`（如 `model` 或 `event`）、`definition`（坐标含义、方程及适用假设，或完整终点判据）、`source_anchor`。使用它的问在 `routes[qNN].shared_refs` 写 `{definition_id: revision}`。事件型交付必须引用本问路线登记的 `event` 定义；共享轨迹的问引用同一个结束事件。分析索引记录正文实际使用的 `shared_refs`，全局稿对应整份共享定义，逐问稿对应本问路线。改变定义时由原产出方递增版本并交接，引用者重新核验，不能靠只更新引用版本跳过正文修订。
+
 题面或本次适用的提交要求指定独立文件时，在交付项标 `delivery_kind: "file"` 并保留要求位置，供 P1 核对实际提交文件。需写入论文的公式、分析、表格和附录仍以正文定位验收。
 
 ## 逐问模型选择契约（2026-10-14 加）

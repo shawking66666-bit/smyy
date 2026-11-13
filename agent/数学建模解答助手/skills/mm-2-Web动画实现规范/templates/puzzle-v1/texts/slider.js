@@ -123,6 +123,7 @@ export default (s, ctx) => {
     const p = pctOf(pos, min, max);
     input.style.setProperty('--fill', `${p}%`);
     root.style.setProperty('--at', `${p}%`);
+    root.style.setProperty('--bubble-shift', `-${p}%`);
     const text = textAt(pos);
     num.textContent = text;
     unit.remove();
