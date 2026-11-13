@@ -188,3 +188,31 @@ test('成果外壳生成保持幂等', async () => {
   const source = fs.readFileSync(path.join(root,'src/views/PrototypeShell.vue'),'utf8')
   assert.equal(updateMineLibrary(source).replaceAll('\r\n','\n'),source.replaceAll('\r\n','\n'))
 })
+
+test('进度按里程碑计：未交付最高 86%，每格对应具体产物', () => {
+  const f = p => ({ path: `artifacts/case-a/${p}` })
+  const at = (files, extra = {}) => M.achievementPercent({ done:false, phase:'', progressLine:'', files, ...extra })
+  assert.equal(at([]), 0)
+  assert.equal(at([f('input/problem.pdf'), f('input_manifest.json')]), 0, '开题原件不算成果')
+  assert.equal(at([f('analysis/analysis_v1.0.md')]), 14)
+  assert.equal(at([f('analysis/analysis_v1.0.md'), f('questions/q01/state.json')]), 18)
+  assert.equal(at([f('analysis/analysis_v1.0.md'), ...['01','02','03','04'].map(q=>f(`questions/q${q}/state.json`))]), 29)
+  assert.equal(at([f('animation/demo.html')]), 43)
+  assert.equal(at([f('code/src/main.py')]), 57)
+  assert.equal(at([f('paper/paper_outline_v1.0.md')]), 71)
+  assert.equal(at([f('paper/paper_v1.0.docx')]), 86)
+  assert.equal(at([f('paper/paper_v1.0.docx')], { done:true }), 100)
+  for (const files of [[f('paper/paper_v1.0.docx')], [f('code/src/main.py')], [f('paper/paper_v1.0.docx'), f('paper/paper_outline_v1.0.md')]]) {
+    assert.ok(at(files) < 99, '未交付不得出现 99%')
+  }
+})
+
+test('台账阶段只折算到该阶段之前：S5 进行中不等于交付完成', () => {
+  const at = (extra) => M.achievementPercent({ done:false, files:[], phase:'', progressLine:'', ...extra })
+  assert.equal(at({ phase:'S0' }), 0)
+  assert.equal(at({ phase:'S1b' }), 29)
+  assert.equal(at({ phase:'S2' }), 43)
+  assert.equal(at({ progressLine:'[进度] 阶段=S3 完成=[动画] 剩余=[论文] 状态=执行中' }), 57)
+  assert.equal(at({ phase:'S5' }), 57, 'S5 只是进行中，论文两格还没落产物')
+  assert.equal(at({ phase:'S5', files:[{ path:'artifacts/case-a/paper/paper_v1.0.docx' }] }), 86)
+})

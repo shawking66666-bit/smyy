@@ -8,6 +8,7 @@ import { builtinProblem } from '@/data/problemStatement'
 import { clearSession } from '@/api/taskSync'
 import { flushRemote, patchTask, removeTask, tasks as workTasks } from '@/stores/tasks'
 import { forgetSessions } from '@/stores/analysis'
+import { achievementPercent, MILESTONE_TOTAL } from '@/utils/analysis/achievementProgress'
 
 export type AchievementKind = 'analysis' | 'animation' | 'code' | 'paper' | 'other'
 export const achievementLabels: Record<AchievementKind, string> = {
@@ -76,67 +77,15 @@ function stageProgress(phase: string | undefined): { now: number; total: number 
   return index < 0 ? null : { now: index + 1, total: STAGE_ORDER.length }
 }
 
-/** 命令阶段 → 百分比（工作台 commandPhase 兜底，5 个阶段均分） */
-const COMMAND_PHASE_PERCENT: Record<string, number> = {
-  题目分析: 20, 动画生成: 40, 代码生成: 60, 论文初稿: 80, 最终论文: 100,
-}
-
-/** 产物类型 → 该阶段产出后至少能估算到的百分比 */
-const KIND_PERCENT: Partial<Record<AchievementKind, number>> = {
-  analysis: 25, animation: 50, code: 70, paper: 90,
-}
-
-/** 从任意文本里识别 S0/S1a/S1b/S2/S3/S5 阶段标记（用于 progressLine 兜底） */
-function percentFromStageText(text: string): number | null {
-  const matched = /(?:^|[^a-z0-9])S\s*([0-5])\s*([ab])?(?![a-z0-9])/i.exec(text || '')
-  if (!matched) return null
-  const raw = `S${matched[1]}${(matched[2] ?? '').toUpperCase()}`
-  const key = raw === 'S1' ? 'S1A' : raw
-  const index = STAGE_ORDER.indexOf(key)
-  if (index < 0) return null
-  return Math.round(((index + 1) / STAGE_ORDER.length) * 100)
-}
-
 /**
- * 成果进度百分比 —— 多信号取最大，保证「有进展就有百分比」。
+ * 成果进度百分比 —— 见 `utils/analysis/achievementProgress.ts`。
  *
- * 现实中进度台账的 `phase` 经常是空的（老会话、智能体没打进度行），
- * 只认它会让所有卡片永远 0%。按可靠性从高到低取：
- *   进度台账 phase → progressLine 里的阶段标记 → 快照 commandPhase →
- *   快照 step（0~6 步）→ 已有产物类型（分析 25 / 动画 50 / 代码 70 / 论文 90）。
- * 未交付的统一封顶 99%，避免和「已完成 100%」混淆。
+ * 2026-11-13 换口径：旧实现「阶段序号 / 6」让 `phase=S5` 直接顶到 99%，
+ * 产物侧又按后缀拍档（.md=25 / .py=70 / .docx=90），刚建的任务靠 commandPhase
+ * 拿 20% —— 三条信号都在猜且都比事实乐观。现在按「里程碑达成数 / 7」，
+ * 未交付最高 86%，每格都能指认到具体产物。
  */
-function achievementPercent(input: {
-  done: boolean
-  stageNow: number | null
-  stageTotal: number | null
-  phase: string
-  progressLine: string
-  commandPhase?: string
-  step: number
-  files: AchievementFile[]
-}): number {
-  if (input.done) return 100
-  const signals: number[] = []
-  if (input.stageNow && input.stageTotal) {
-    signals.push(Math.round((input.stageNow / input.stageTotal) * 100))
-  }
-  const fromPhase = percentFromStageText(input.phase)
-  if (fromPhase !== null) signals.push(fromPhase)
-  const fromLine = percentFromStageText(input.progressLine)
-  if (fromLine !== null) signals.push(fromLine)
-  const fromCommand = input.commandPhase ? COMMAND_PHASE_PERCENT[input.commandPhase] : undefined
-  if (fromCommand !== undefined) signals.push(fromCommand)
-  if (input.step > 0) signals.push(Math.round((Math.min(6, input.step) / 6) * 100))
-  for (const file of input.files) {
-    /* 开题自带的输入件（input/、input_manifest.json）不代表任何阶段成果，别拿来充进度 */
-    if (/(?:^|\/)input(?:\/|_manifest\.json$)/i.test(file.path)) continue
-    const pct = KIND_PERCENT[file.kind]
-    if (pct !== undefined) signals.push(pct)
-  }
-  if (!signals.length) return 0
-  return Math.max(1, Math.min(99, Math.max(...signals)))
-}
+export { achievementPercent, MILESTONE_TOTAL }
 
 export function createAchievementLibrary() {
   const sessions = shallowRef<AchievementSession[]>([])
@@ -193,11 +142,7 @@ export function createAchievementLibrary() {
             const done = progress?.nextAction === 'DONE'
             const progressLine = progress?.progressLine ?? ''
             const phase = progress?.phase ?? ''
-            const percent = achievementPercent({
-              done, stageNow: stage?.now ?? null, stageTotal: stage?.total ?? null,
-              phase, progressLine, commandPhase: snapshot?.commandPhase,
-              step: snapshot?.step ?? 0, files,
-            })
+            const percent = achievementPercent({ done, phase, progressLine, files })
             return {
               ...session, title, files, error: '', share: bundle.share, sourceTag,
               progressLine, phase, done, percent,
