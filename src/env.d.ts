@@ -18,7 +18,6 @@ interface ImportMetaEnv {
   readonly VITE_SMYY_CODE_ASSISTANT_AGENT_ID?: string
   readonly VITE_SANDBOX_MODE?: string
   readonly VITE_SANDBOX_ARTIFACTS_POLL?: string
-  readonly VITE_SANDBOX_ATTACH_MAX_MB?: string
   readonly VITE_SANDBOX_EXEC_STRUCTURED?: string
   readonly VITE_SANDBOX_RETENTION_DAYS?: string
   readonly VITE_AUTH_MODE?: string

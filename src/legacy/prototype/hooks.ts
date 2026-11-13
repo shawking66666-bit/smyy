@@ -196,6 +196,7 @@ export interface PrototypeAnalysisHooks {
     scope: AttachScope,
     files: File[],
     kind?: 'problem' | 'data',
+    maxBytes?: number,
   ) => { accepted: number; rejected: string[] }
   /** 这个入口有没有题目文件 —— 决定「开始演易」放不放行 */
   hasProblemFile: (scope: AttachScope) => boolean

@@ -44,6 +44,7 @@ export default defineConfig(({ mode }) => {
     },
     '/agui': { target: agentTarget, changeOrigin: true },
     '/api/agents': { target: agentTarget, changeOrigin: true },
+    '^/api/config/upload-policy(?:\\?|$)': { target: agentTarget, changeOrigin: true },
     '/api/agui-events': { target: agentTarget, changeOrigin: true },
     /** 用户级常驻 SSE，跟会话/中断同源，否则跨后端会串号 */
     '/api/notify': { target: agentTarget, changeOrigin: true },

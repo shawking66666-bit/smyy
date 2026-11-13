@@ -25,6 +25,7 @@ const mocks = {
     export async function fetchArtifactContent(agent,session,path){return globalThis.__ct.readContent?.(path) ?? {path,content:''}}
     export async function saveArtifactContent(agent,session,path,content){return globalThis.__ct.saveContent?.(path,content)}`,
   '@/api/attachment': `export async function listAttachments(){return []}
+    export async function fetchAttachmentMaxBytes(){}
     export async function deleteAttachment(){}; export function precheckFiles(){return []}
     export async function uploadAttachment(){}`,
   '@/stores/problemSession': `export function useProblemSessionStore(){return {}}`,

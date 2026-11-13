@@ -54,7 +54,7 @@ output/
 - `src/run_qNN_具体任务.py`：每问一个完整脚本，包含该问所需的校验
 - `config/params.json`：仅在需要独立配置时提供
 
-运行命令由用户在自己的隔离环境执行。代码 Agent **不运行任何解题代码**（2026-11-04 起）：`code/` 下不得出现 `results/`、`figures/` 或 `selftest/run/`；交付时明确写「本轮未执行代码」，任何数值都标待运行。
+默认交付运行命令供用户执行，未运行的结果标为待运行。总控传入本轮 `authorized_run` 时，代码智能体按授权范围运行并单独交接实际输出。源码交付包 `code/` 下不得出现 `results/`、`figures/` 或 `selftest/run/`。
 
 ## 结果文件硬约束
 

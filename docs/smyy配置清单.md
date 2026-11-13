@@ -236,8 +236,6 @@ VITE_SANDBOX_MODE=real
 #   real = 走既有 /agui + artifacts + attachments 接口；mock = 本地假会话
 VITE_SANDBOX_ARTIFACTS_POLL=0
 #   产物树轮询间隔（ms）。0 = 不轮询，仅在 run 结束 / 手动刷新时拉一次（推荐）
-VITE_SANDBOX_ATTACH_MAX_MB=20
-#   附件单文件上限（与后端 MAX_ATTACH_BYTES 一致；改这里必须同步后端）
 VITE_SANDBOX_EXEC_STRUCTURED=true
 #   是否把 execute 的工具结果解析为 {stdout, stderr, exitCode, elapsed}。
 #   false = 只展示原始文本。解析失败会自动降级为原始文本，不会空白。
@@ -483,7 +481,7 @@ B 组报告设计的 `SandboxController` + 9 个接口 + 一题一环境表结�
 | 看产物树 | `GET /api/agents/{agentId}/sessions/{sessionId}/artifacts` | 返回合并后的产物树（含子会话） |
 | 看文件内容 | `GET /api/agents/{agentId}/sessions/{sessionId}/artifacts/content?path=…` | 单文件 ≤ 5MB 文本预览；二进制只回占位说明 |
 | 改文件 | `PUT .../artifacts/content?path=…` | 覆盖写，**只能改已存在的文件**（不新建不删除），≤ 2MB |
-| 传附件 | `POST /api/agents/{agentId}/sessions/{sessionId}/attachments` | ≤ 20MB，扩展名白名单，落 `uploads/` |
+| 传附件 | `POST /api/agents/{agentId}/sessions/{sessionId}/attachments` | 大小由智能体上传策略判定，扩展名白名单，落 `uploads/` |
 | 列附件 | `GET .../attachments` | 返回 `fileId` / `ref` / `fileName` / `size` |
 | 删附件 | `DELETE .../attachments/{fileId}` | — |
 
@@ -525,7 +523,7 @@ png jpg jpeg
 | 坑 | 现象 | 前端要做的事 |
 | --- | --- | --- |
 | 中文文件名被 ASCII 化 | 后端把 `K8s灾备演练.pdf` 存成 `K8s.pdf`，纯中文名存成 `file.pdf`，靠 `uploads/.names.json` 记原名 | **展示用 `fileName` 字段**（原始名），`ref` 只用于发消息引用，不要把 `ref` 当展示名 |
-| 单文件 20MB 上限 | multipart 全局 25MB，附件单独限 20MB | 选文件时先看 `size`，超限直接提示，不发请求 |
+| 会话附件大小 | 由 `GET /api/config/upload-policy` 的 `attachmentMaxBytes` 提供 | 选文件时读取策略并比较字节数，策略不可用时由上传接口判定 |
 
 ### 10.5 一题一环境的前端约束（本方案必须钉死的设计）
 

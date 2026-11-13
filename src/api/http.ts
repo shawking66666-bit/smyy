@@ -59,7 +59,7 @@ export const AGENT_USER_ID_KEY = 'agent_user_id'
  * 走智能体后端的路径前缀 —— 必须与 vite.config.ts 的 proxyOptions 逐条对齐，
  * 漏一条就会带着业务 token 打过去、恒 401。
  */
-const AGENT_PATH_PREFIXES = ['/agui', '/api/agents', '/api/agui-events', '/api/notify'] as const
+const AGENT_PATH_PREFIXES = ['/agui', '/api/agents', '/api/agui-events', '/api/notify', '/api/config/upload-policy'] as const
 
 /**
  * 智能体侧认证端点前缀。
@@ -538,7 +538,7 @@ export const http = {
     request<T>(path, { ...options, method: 'PATCH', body }),
   delete: <T = void>(path: string, options?: Omit<RequestOptions, 'method' | 'body' | 'formData'>) =>
     request<T>(path, { ...options, method: 'DELETE' }),
-  /** multipart 上传：大文件（附件上限 20MB、案例成果 50MB）给足 5 分钟 */
+  /** multipart 上传默认允许 5 分钟 */
   upload: <T>(path: string, formData: FormData, options?: Omit<RequestOptions, 'method' | 'body' | 'formData'>) =>
     request<T>(path, { ...options, method: 'POST', formData, timeoutMs: options?.timeoutMs ?? 300_000 }),
   /** 期望纯文本响应 */

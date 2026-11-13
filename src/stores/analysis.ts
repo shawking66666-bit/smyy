@@ -575,8 +575,9 @@ export function holdFiles(
   scope: AttachScope,
   files: File[],
   kind: AttachKind = 'data',
+  maxBytes?: number,
 ): { accepted: number; rejected: string[] } {
-  const { accepted, rejected } = precheckFiles(files)
+  const { accepted, rejected } = precheckFiles(files, maxBytes)
   if (accepted.length) heldFiles[scope] = [...heldFiles[scope], ...accepted.map((file) => ({ file, kind }))]
   if (rejected.length) {
     const stamp = Date.now()

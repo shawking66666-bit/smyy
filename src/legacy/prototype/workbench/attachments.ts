@@ -8,6 +8,9 @@ import { runtime, state } from '../shared/state'
 import { analysisBoot } from './analysis'
 import { pushMsg } from './chat'
 import { mkey, scrollBottom } from './state'
+import { fetchAttachmentMaxBytes } from '@/api/attachment'
+import { currentId } from '@/stores/tasks'
+import { taskScope } from '@/stores/taskScope'
 
 export function pickFile(scope,kind){
   var fi=$('file-input');
@@ -243,11 +246,17 @@ export function pickData(scope){ pickFile(scope,'data'); }
 /** 选完文件：校验 + 暂存；工作台里再当场传到本题会话。
  *  kind 决定这份文件算题面（'problem'）还是补充材料（'data'）—— 两边的
  *  提示文案与附件条样式都据此分开，用户点哪个按钮就该得到哪套反馈。 */
-export function attachPick(scope,files,names,kind){
+export async function attachPick(scope,files,names,kind){
   var H=getAnalysisHooks();
   if(!H||!H.holdFiles){ toast('当前环境没有接入附件通道，文件不会被上传'); return; }
+  const selectedFiles = Array.from(files);
+  const view = state.view;
+  const taskId = currentId.value;
+  const account = taskScope.value?.key;
+  const maxBytes = await fetchAttachmentMaxBytes();
+  if (state.view !== view || currentId.value !== taskId || taskScope.value?.key !== account) return;
   kind=kind||'data';
-  var r=H.holdFiles(scope,files,kind)||{accepted:0,rejected:[]};
+  var r=H.holdFiles(scope,selectedFiles,kind,maxBytes)||{accepted:0,rejected:[]};
   var bad=r.rejected||[];
   var what=kind==='problem'?'题目文件':'附件';
   var msg='已选中 '+files.length+' 个'+what+'：'+names.join('、');

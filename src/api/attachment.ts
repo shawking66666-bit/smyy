@@ -2,7 +2,7 @@
  * 附件接口（赛题数据预载入口）
  *
  * 对接后端 AttachmentController（既有，零改动）：
- *   POST   /api/agents/{agentId}/sessions/{sessionId}/attachments        上传（≤20MB）
+ *   POST   /api/agents/{agentId}/sessions/{sessionId}/attachments        上传
  *   GET    /api/agents/{agentId}/sessions/{sessionId}/attachments        列表
  *   DELETE /api/agents/{agentId}/sessions/{sessionId}/attachments/{fileId}
  *
@@ -13,7 +13,7 @@
  */
 
 import { http } from '@/api/http'
-import { ALLOWED_EXTENSIONS, ATTACH_MAX_MB, type AttachmentItem } from '@/types/sandbox'
+import { ALLOWED_EXTENSIONS, type AttachmentItem } from '@/types/sandbox'
 
 const base = (agentId: string, sessionId: string) =>
   `/api/agents/${encodeURIComponent(agentId)}/sessions/${encodeURIComponent(sessionId)}/attachments`
@@ -89,6 +89,19 @@ export interface PrecheckResult {
   message?: string
 }
 
+/** 策略不可用时交给上传接口判定，避免旧的前端上限拦住合法文件。 */
+export async function fetchAttachmentMaxBytes(): Promise<number | undefined> {
+  try {
+    const policy = await http.get<{ attachmentMaxBytes: number }>(
+      '/api/config/upload-policy', undefined, { timeoutMs: 3000 },
+    )
+    const maxBytes = policy?.attachmentMaxBytes
+    if (Number.isSafeInteger(maxBytes) && maxBytes > 0) return maxBytes
+  } catch {
+    return undefined
+  }
+}
+
 /** 取扩展名（小写，不含点） */
 export function extOf(name: string): string {
   const i = name.lastIndexOf('.')
@@ -96,7 +109,7 @@ export function extOf(name: string): string {
 }
 
 /** 单文件校验：白名单 + 体积上限 */
-export function precheckFile(file: File, maxMB = ATTACH_MAX_MB): PrecheckResult {
+export function precheckFile(file: File, maxBytes?: number): PrecheckResult {
   const ext = extOf(file.name)
   if (!ext) {
     return { ok: false, message: `「${file.name}」没有扩展名，无法判断格式` }
@@ -104,23 +117,22 @@ export function precheckFile(file: File, maxMB = ATTACH_MAX_MB): PrecheckResult 
   if (!(ALLOWED_EXTENSIONS as readonly string[]).includes(ext)) {
     return { ok: false, message: `不支持 .${ext} 格式（${file.name}）` }
   }
-  const limit = maxMB * 1024 * 1024
-  if (file.size > limit) {
-    const mb = (file.size / 1024 / 1024).toFixed(1)
-    return { ok: false, message: `「${file.name}」${mb}MB，超过 ${maxMB}MB 上限` }
+  if (maxBytes !== undefined && file.size > maxBytes) {
+    const maxMB = maxBytes / (1024 * 1024)
+    return { ok: false, message: `「${file.name}」超过 ${maxMB} MB 上限` }
   }
   return { ok: true }
 }
 
 /** 批量校验，返回通过列表与被拒原因 */
-export function precheckFiles(files: File[], maxMB = ATTACH_MAX_MB): {
+export function precheckFiles(files: File[], maxBytes?: number): {
   accepted: File[]
   rejected: { file: File; message: string }[]
 } {
   const accepted: File[] = []
   const rejected: { file: File; message: string }[] = []
   for (const f of files) {
-    const r = precheckFile(f, maxMB)
+    const r = precheckFile(f, maxBytes)
     if (r.ok) accepted.push(f)
     else rejected.push({ file: f, message: r.message ?? '校验未通过' })
   }

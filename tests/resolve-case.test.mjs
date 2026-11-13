@@ -23,7 +23,9 @@ const root = path.resolve(import.meta.dirname, '..')
 
 const bundled = await build({
   stdin: {
-    contents: `export { resolveCase, resolveCaseIdFor, holdFiles, hasProblemFile, resetHeld } from '@/stores/analysis';`,
+    contents: `export { resolveCase, resolveCaseIdFor, holdFiles, hasProblemFile, resetHeld } from '@/stores/analysis';
+      export { fetchAttachmentMaxBytes, precheckFiles } from '@/api/attachment';
+      export { saveTokens } from '@/api/http';`,
     resolveDir: root,
     loader: 'ts',
   },
@@ -48,10 +50,51 @@ const bundled = await build({
     },
   ],
 })
-const { resolveCase, resolveCaseIdFor, holdFiles, hasProblemFile, resetHeld } =
+const { resolveCase, resolveCaseIdFor, holdFiles, hasProblemFile, resetHeld, fetchAttachmentMaxBytes, precheckFiles, saveTokens } =
   await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'))
 
 const TYPED = '某小区建有微网，含光伏与储能，每日需制定 144 个时段的购电计划，请建立优化模型求解。'
+
+test('附件预检通过智能体通道读取最新上限，策略不可用时交给上传接口', async t => {
+  const originalWindow = globalThis.window
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const storage = new Map()
+  globalThis.window = { location: { origin: 'http://localhost:5181' }, setTimeout, clearTimeout }
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+  })
+  t.after(() => {
+    globalThis.window = originalWindow
+    if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage)
+    else delete globalThis.localStorage
+  })
+  saveTokens('business-token', '', 'biz')
+  saveTokens('agent-token', '', 'agent')
+
+  const mib = 1024 * 1024
+  let maxBytes = 20 * mib
+  const fetch = t.mock.method(globalThis, 'fetch', async () => maxBytes
+    ? Response.json({ attachmentMaxBytes: maxBytes })
+    : new Response(null, { status: 404 }))
+  const file = new File([new Uint8Array(30 * mib)], 'data.csv')
+  assert.match(precheckFiles([file], await fetchAttachmentMaxBytes()).rejected[0].message, /20 MB/)
+
+  maxBytes = 45 * mib
+  const updatedLimit = await fetchAttachmentMaxBytes()
+  assert.equal(updatedLimit, maxBytes)
+  assert.deepEqual(precheckFiles([file], updatedLimit).accepted, [file])
+  assert.equal(new URL(fetch.mock.calls[0].arguments[0]).pathname, '/api/config/upload-policy')
+  assert.equal(fetch.mock.calls[0].arguments[1].headers.Authorization, 'Bearer agent-token')
+
+  maxBytes = undefined
+  const missingLimit = await fetchAttachmentMaxBytes()
+  assert.equal(missingLimit, undefined)
+  const unsupported = new File(['x'], 'unsupported.bin')
+  const result = precheckFiles([file, unsupported], missingLimit)
+  assert.deepEqual(result.accepted, [file])
+  assert.match(result.rejected[0].message, /不支持/)
+})
 
 test('内置真题：从详情页进 → 用内置题面（2026-C）', () => {
   const c = resolveCase('p3', '随便什么标题', true)

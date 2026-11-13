@@ -34,8 +34,8 @@
           <span class="hint">Enter 发送 · Shift+Enter 换行</span>
           <div class="spacer" />
           <button class="btn-ghost stop-button" type="button" aria-label="停止当前任务" title="停止当前任务" :disabled="outbox.state.stopping" @click="stop"><VideoPause /><span class="stop-label">{{ outbox.state.stopping ? '正在停止' : '停止' }}</span></button>
-          <button class="btn-ghost interrupt-button" type="button" :disabled="outbox.state.stopping" @click="submit(true)">打断并发送</button>
-          <button class="btn-send" type="button" :disabled="outbox.state.stopping" @click="submit(false)">发送<Position /></button>
+          <button class="btn-ghost interrupt-button" type="button" :disabled="outbox.state.stopping || checkingFiles > 0" @click="submit(true)">打断并发送</button>
+          <button class="btn-send" type="button" :disabled="outbox.state.stopping || checkingFiles > 0" @click="submit(false)">{{ checkingFiles ? '检查附件中' : '发送' }}<Position /></button>
         </div>
       </div>
       <!-- 2026-11-10：常驻小字提示已删（用户定版）；这行只在队列暂停、可点「继续发送队列」时出现 -->
@@ -51,7 +51,7 @@ import { useRoute } from 'vue-router'
 import { Close, Document, EditPen, Paperclip, Position, RefreshRight, VideoPause } from '@element-plus/icons-vue'
 import { createWorkChatOutbox } from '@/legacy/bridge/workChat'
 import { RETRY_GATE_PROMPT } from '@/utils/analysis/turnHandoff'
-import { precheckFiles } from '@/api/attachment'
+import { fetchAttachmentMaxBytes, precheckFiles } from '@/api/attachment'
 import { ALLOWED_EXTENSIONS } from '@/types/sandbox'
 import { currentId } from '@/stores/tasks'
 import { taskScope } from '@/stores/taskScope'
@@ -65,12 +65,14 @@ const input = ref<HTMLTextAreaElement | null>(null)
 const picker = ref<HTMLInputElement | null>(null)
 const dragging = ref(false)
 const error = ref('')
+const checkingFiles = ref(0)
 const editing = ref('')
 const editText = ref('')
 const accept = ALLOWED_EXTENSIONS.map(ext => `.${ext}`).join(',')
 const statusLabel: Record<DeliveryStatus, string> = { queued: '待发送', uploading: '上传中', sending: '发送中', sent: '已发送', failed: '未完成', stopped: '已停止' }
 
 function submit(interrupt = false): void {
+  if (checkingFiles.value) return
   const text = input.value?.value.trim() || ''
   if (!text && !files.value.length) { error.value = '写一句话或添加文件后再发送'; return }
   error.value = ''
@@ -80,8 +82,14 @@ function submit(interrupt = false): void {
   if (input.value) { input.value.value = ''; input.value.style.height = 'auto' }
   if (interrupt) void outbox.value.interruptAndSend(id)
 }
-function addFiles(incoming: File[]): void {
-  const result = precheckFiles(incoming)
+async function addFiles(incoming: File[]): Promise<void> {
+  if (!incoming.length) return
+  const composer = outbox.value
+  checkingFiles.value++
+  const maxBytes = await fetchAttachmentMaxBytes()
+  if (outbox.value !== composer || !input.value) return
+  checkingFiles.value--
+  const result = precheckFiles(incoming, maxBytes)
   error.value = result.rejected.map(item => item.message).join('；')
   for (const file of result.accepted) {
     if (!files.value.some(item => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) files.value.push(file)
@@ -89,13 +97,13 @@ function addFiles(incoming: File[]): void {
 }
 function onPick(event: Event): void {
   const target = event.target as HTMLInputElement
-  addFiles(Array.from(target.files || []))
+  void addFiles(Array.from(target.files || []))
   target.value = ''
 }
-function onDrop(event: DragEvent): void { dragging.value = false; addFiles(Array.from(event.dataTransfer?.files || [])) }
+function onDrop(event: DragEvent): void { dragging.value = false; void addFiles(Array.from(event.dataTransfer?.files || [])) }
 function onPaste(event: ClipboardEvent): void {
   const pasted = Array.from(event.clipboardData?.files || [])
-  if (pasted.length) { event.preventDefault(); addFiles(pasted) }
+  if (pasted.length) { event.preventDefault(); void addFiles(pasted) }
 }
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
@@ -128,7 +136,7 @@ function onGateRetry(event: MouseEvent): void {
 }
 watch(() => [currentId.value, taskScope.value?.key, route.path], () => {
   outbox.value.dispose(); outbox.value = createWorkChatOutbox()
-  files.value = []; error.value = ''; editing.value = ''
+  files.value = []; error.value = ''; editing.value = ''; checkingFiles.value = 0
   if (input.value) input.value.value = ''
 }, { flush: 'sync' })
 onMounted(() => {

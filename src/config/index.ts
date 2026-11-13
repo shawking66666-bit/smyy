@@ -72,6 +72,3 @@ export const EXEC_STRUCTURED = (import.meta.env.VITE_SANDBOX_EXEC_STRUCTURED || 
 
 /** 会话产物保留天数，仅用于前端文案提示；0 = 不提示 */
 export const RETENTION_DAYS = Number(import.meta.env.VITE_SANDBOX_RETENTION_DAYS || 0)
-
-/** 附件单文件上限（MB），与后端 MAX_ATTACH_BYTES 保持一致 */
-export const ATTACH_MAX_MB = Number(import.meta.env.VITE_SANDBOX_ATTACH_MAX_MB || 20)

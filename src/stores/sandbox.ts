@@ -21,7 +21,7 @@ import { interruptSession } from '@/api/taskSync'
 import { fetchSessionTranscript, fetchSessionProgress, mergeTranscript, type SyncedChatMessage, type SessionTextMessage } from '@/api/session'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { fetchArtifactContent, fetchArtifactTree, saveArtifactContent } from '@/api/artifact'
-import { deleteAttachment, listAttachments, precheckFiles, uploadAttachment } from '@/api/attachment'
+import { deleteAttachment, fetchAttachmentMaxBytes, listAttachments, precheckFiles, uploadAttachment } from '@/api/attachment'
 import { AGENT_ID, ARTIFACTS_POLL_MS, IS_MOCK, RETENTION_DAYS } from '@/config'
 import { isNotifyStreamConnected, subscribeSessionActivity } from '@/stores/notifyStream'
 import { rebuildPendingGate, type PendingGate } from '@/utils/analysis/gateRebuild'
@@ -720,8 +720,11 @@ export const useSandboxStore = defineStore('sandbox', () => {
 
   /** 上传（含前置校验）；返回被拒原因供 UI 提示 */
   async function uploadFiles(files: File[]): Promise<{ message: string }[]> {
-    if (!sessionId.value) return []
-    const { accepted, rejected } = precheckFiles(files)
+    const sid = sessionId.value
+    if (!sid || !files.length) return []
+    const maxBytes = isMock ? undefined : await fetchAttachmentMaxBytes()
+    if (sid !== sessionId.value) return []
+    const { accepted, rejected } = precheckFiles(files, maxBytes)
     const msgs = rejected.map((r) => ({ message: r.message }))
     for (const f of accepted) {
       try {
@@ -733,7 +736,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
             size: f.size,
           })
         } else {
-          const item = await uploadAttachment(AGENT_ID, sessionId.value, f)
+          const item = await uploadAttachment(AGENT_ID, sid, f)
           attachments.value.push(item)
         }
       } catch (e) {

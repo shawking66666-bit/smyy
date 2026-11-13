@@ -47,6 +47,3 @@ export const ALLOWED_EXTENSIONS = [
   'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
   'png', 'jpg', 'jpeg',
 ] as const
-
-/** 单文件上限（MB）—— 与后端 MAX_ATTACH_BYTES（20MB）一致 */
-export const ATTACH_MAX_MB = 20
