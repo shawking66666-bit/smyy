@@ -265,7 +265,7 @@ test('论文只保留最新版本，回填清单和支撑表格不再占据主�
   assert.equal(byPath(backfill), undefined)
   assert.equal(byPath(tables), undefined)
   assert.equal(byPath(analysis).label, '全局分析')
-  assert.equal(byPath(paper).dlName, '论文稿 v1.0 自检版 - 当前版.md')
+  assert.equal(byPath(paper).dlName, '论文稿 v1.0 自检版.md')
   const html = M.wallHTML({ files: [paper, backfill], loading: false, loaded: true, error: '' })
   assert.match(html, /data-label="论文稿 v1.0 自检版"/)
   assert.match(html, /data-path="artifacts\/case\/paper\/paper_v1.0_SELFTEST.md"/)

@@ -120,7 +120,7 @@ test('Markdown 筛选展示最新版文件及其真实路径，其他格式仍�
   assert.doesNotMatch(html, /v1\.9|\.docx|\.pdf|README|原题|结论/)
 })
 
-test('成稿润色版与同版原稿分别展示，内部候选稿不上屏，下载保留润色标记', () => {
+test('成稿润色版与同版原稿分别展示实际版本号，内部候选稿不上屏', () => {
   const raw = file('artifacts/case/analysis/analysis_v1.0.md');
   const polished = file('sub-polish/artifacts/case/analysis/analysis_v1.0_polished.md');
   const rawPaper = file('artifacts/case/paper/paper_v2.docx');
@@ -129,24 +129,27 @@ test('成稿润色版与同版原稿分别展示，内部候选稿不上屏，�
   const shown = M.pickMainFiles(files);
   const byPath = f => shown.find(item => item.path === f.path);
   assert.equal(shown.length, 4);
-  assert.equal(byPath(raw).revisionLabel, '原稿 · v1.0');
-  assert.equal(byPath(polished).revisionLabel, '润色版 · v1.0');
-  assert.equal(byPath(rawPaper).revisionLabel, '原稿');
-  assert.match(byPath(polishedPaper).dlName, /v2.*润色版.*\.docx$/);
+  assert.equal(byPath(raw).revisionLabel, 'v1.0');
+  assert.equal(byPath(polished).revisionLabel, 'v1.0');
+  assert.equal(byPath(rawPaper).revisionLabel, '');
+  assert.match(byPath(polishedPaper).dlName, /v2.*_polished\.docx$/);
   const html = M.wallHTML({ files, loaded: true, loading: false, error: '' });
   assert.ok(html.includes(polished.path));
-  assert.match(html, /润色版 · v1\.0/);
+  assert.match(html, /class="art-status">v1\.0<\/span>/);
+  assert.doesNotMatch(html, /class="art-status">[^<]*(未标注润色|润色版|原稿|当前版)/);
 });
 
 test('当前与历史版本保留各自的预览路径，题面指定名可由目录提供版本', () => {
   const old = file('artifacts/case/results/v1/result1.xlsx', 200);
   const current = file('sub-new/artifacts/case/results/v2/result1.xlsx', 100);
   const files = [old, current, file('artifacts/case/results/v2/result2.xlsx')];
-  assert.equal(M.pickMainFiles(files).find(item => item.path === current.path).revisionLabel, '当前版 · v2');
+  assert.equal(M.pickMainFiles(files).find(item => item.path === current.path).revisionLabel, 'v2');
   const history = M.pickMainFiles(files, true);
   assert.deepEqual(history.map(item => item.path), [old.path]);
-  assert.equal(history[0].revisionLabel, '历史版本 · v1');
+  assert.equal(history[0].revisionLabel, 'v1');
   const html = M.wallHTML({ files, loaded: true, loading: false, error: '', filter: 'history' });
   assert.ok(html.includes(old.path));
   assert.ok(!html.includes(current.path));
+  assert.match(html, /class="art-status">v1<\/span>/);
+  assert.doesNotMatch(html, /class="art-status">历史版本/);
 });

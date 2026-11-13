@@ -323,23 +323,10 @@ export function pickMainFiles(files: ArtifactFile[], history = false): MainFile[
     const current = latest.get(artifactIdentity(file))
     return file.analysisVisibility === 'historical' || (current && compareArtifactVersions(file.path, current.path) < 0)
   })
-  const polished = new Map<string, Set<string>>()
-  for (const file of versions.values()) {
-    if (!isPolished(file)) continue
-    const key = baseArtifactIdentity(file)
-    const matching = polished.get(key) ?? new Set<string>()
-    matching.add(artifactVersion(file.path))
-    polished.set(key, matching)
-  }
-  const identitiesWithHistory = new Set(previous.map(artifactIdentity))
   const kept = history ? previous : [...latest.values()]
   for (const f of kept) {
     const version = artifactVersion(f.path)
-    const matching = polished.get(baseArtifactIdentity(f))
-    const edition = isPolished(f) ? '润色版' : matching?.has(version) ? '原稿' : matching ? '未标注润色' : ''
-    const state = history ? '历史版本' : identitiesWithHistory.has(artifactIdentity(f)) ? '当前版' : ''
-    const versionLabel = version && documentVersion(f.label) !== version ? 'v' + version : ''
-    f.revisionLabel = [edition, state, versionLabel].filter(Boolean).join(' · ')
+    f.revisionLabel = version && documentVersion(f.label) !== version ? 'v' + version : ''
   }
 
   /* 同一类里按问题号排，类别按用户的五类顺序排列。 */
@@ -362,7 +349,7 @@ export function pickMainFiles(files: ArtifactFile[], history = false): MainFile[
     const ext = extOf(name) ? '.' + extOf(name) : ''
     const stem = name.replace(/\.[^.]+$/, '')
     const same = (dup.get(f.label) ?? 0) > 1
-    const downloadLabel = f.revisionLabel ? f.label + ' - ' + f.revisionLabel.replace(/ · /g, ' - ') : f.label
+    const downloadLabel = f.revisionLabel ? f.label + ' - ' + f.revisionLabel : f.label
     f.dlName = same ? `${downloadLabel}-${stem}${ext}` : `${downloadLabel}${ext}`
     f.hint = same ? stem : ''
   }

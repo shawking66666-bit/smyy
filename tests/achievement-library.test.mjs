@@ -21,7 +21,7 @@ globalThis.fetch = (url, options) => {
   return respond(url, options)
 }
 const bundle = await build({
-  stdin: { contents: `export * from '@/stores/achievementLibrary'; export * from '@/utils/achievementCompletion'; export * from '@/stores/taskScope';
+  stdin: { contents: `export * from '@/stores/achievementLibrary'; export * from '@/stores/taskScope';
     export * from '@/stores/tasks'; export { workTaskTitle } from '@/utils/workTaskTitle'; export { pickMainFiles, flattenFiles, categoryOf } from '@/utils/analysis/artifact/render'; export { fetchSessionTranscript } from '@/api/session';`, resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },

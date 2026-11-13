@@ -22,6 +22,8 @@ dist-*/
 # 临时工作区：数据库备份、一次性脚本、验证构建输出（grep/构建都会用到）
 .tmp_case/
 .tmp_*/
+/.tmp_cases.json
+/.tmp_p12.json
 agent-platform/backend/target/
 agent-platform/frontend/dist/
 agent-platform/frontend/node_modules/
@@ -29,6 +31,7 @@ agent-platform/frontend/.vite/
 *.class
 
 # ---- 运行期产物：会话数据、上传文件、生成物 ------------------------------------
+/agent/数学建模解答助手/f2e33502-7cc6-46f4-8502-15f8b99be164/
 logs/
 workspace/runtimes/
 workspace/knowledge_bases/
