@@ -12,11 +12,11 @@
  * 这条链只做「发请求、收产物」，不渲染、不碰 DOM。
  */
 
-import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
+import { parseAguiStream, runAgui, userMessage } from '@/api/agui'
+import { collectRunEvents } from '@/api/aguiRunEvents'
 import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
 import { waitForArtifact } from '@/api/waitForArtifact'
 import { registerInterrupts } from '@/api/formInterrupt'
-import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { flattenArtifacts } from '@/api/analysisRun'
 import { agentOpening } from '@/utils/agentOpening'
@@ -270,18 +270,6 @@ export async function collectAnimationFiles(
     .map(f => `${f.path}:${f.updatedAt ?? ''}`).sort().join('|')
 }
 
-/** 从 SSE 事件里取工具名（字段名有版本差异，挨个试） */
-function toolNameOf(ev: AguiEvent): string {
-  const candidates = ['toolCallName', 'toolName', 'name']
-  for (const k of candidates) {
-    const v = ev[k]
-    if (typeof v === 'string' && v) return v
-  }
-  const meta = ev['metadata']
-  if (isRecord(meta) && typeof meta['toolName'] === 'string') return meta['toolName'] as string
-  return ''
-}
-
 /**
  * 跑一次 S2：发请求 → 读流 → 收动画产物。
  *
@@ -309,13 +297,7 @@ export async function runAnimationStage(
   if (opts.signal?.aborted) ctl.abort()
   const timer = window.setTimeout(() => ctl.abort(), timeoutMs)
 
-  let text = ''
-  let toolCalls = 0
-  let lastTool = ''
-  let interrupted = false
-  let pending: AguiInterrupt[] = []
-  let streamError = ''
-  let finished = false
+  const { summary, onEvent } = collectRunEvents(opts)
 
   try {
     const res = await runAgui(
@@ -328,63 +310,37 @@ export async function runAnimationStage(
       },
       ctl.signal,
     )
-    await parseAguiStream(
-      res,
-      (ev) => {
-        /* 先原样透给浮窗的实时区（归约/渲染在那边），再做本模块的摘要统计 */
-        opts.onEvent?.(ev)
-        const type = String(ev['type'] ?? '')
-        if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
-          const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
-          if (delta) text += delta
-        }
-        if (/TOOL_CALL_START|TOOL_CALL_ARGS/i.test(type)) {
-          if (/TOOL_CALL_START/i.test(type)) toolCalls += 1
-          const n = toolNameOf(ev)
-          if (n) lastTool = n
-        }
-        if (type === 'RUN_FINISHED') {
-          finished = true
-          const outcome = ev['outcome']
-          if (isRecord(outcome) && outcome['type'] === 'interrupt') interrupted = true
-        }
-        const forms = extractInterrupts(ev)
-        if (forms.length) { pending = forms; interrupted = true }
-        streamError ||= runEventError(ev)
-        opts.onProgress?.({ textLength: text.length, toolCalls, lastTool })
-      },
-      ctl.signal,
-    )
+    await parseAguiStream(res, onEvent, ctl.signal)
   } catch (e) {
-    return { ...blocked, replyText: text, failureNote: streamError ||
+    return { ...blocked, replyText: summary.text, failureNote: summary.streamError ||
       (ctl.signal.aborted ? '动画流等待超时或已取消' : e instanceof Error ? e.message : '动画通道调用失败') }
   } finally {
     window.clearTimeout(timer)
     opts.signal?.removeEventListener('abort', onOuterAbort)
   }
 
-  if (interrupted && !streamError && !ctl.signal.aborted) {
+  if (summary.interrupted && !summary.streamError && !ctl.signal.aborted) {
     try {
-      if (!pending.length) throw new Error('未返回可用的确认表单')
-      await registerInterrupts(AGENT_ID, opts.threadId, pending, opts.runId)
+      if (!summary.pending.length) throw new Error('未返回可用的确认表单')
+      await registerInterrupts(AGENT_ID, opts.threadId, summary.pending, opts.runId)
     } catch (e) {
-      streamError = '待确认表单登记失败：' + (e instanceof Error ? e.message : String(e))
+      summary.streamError = '待确认表单登记失败：' + (e instanceof Error ? e.message : String(e))
     }
   }
-  if (streamError || interrupted || !finished || ctl.signal.aborted) {
-    return { ...blocked, replyText: text, failureNote: streamError ||
-      (interrupted ? '智能体需要人工确认，请到沙箱对话处理' :
-        !finished ? '动画流意外断开，未收到 RUN_FINISHED' : '动画请求已取消') }
+  if (summary.streamError || summary.interrupted || !summary.finished || ctl.signal.aborted) {
+    return { ...blocked, replyText: summary.text, failureNote: summary.streamError ||
+      (summary.interrupted ? '智能体需要人工确认，请到沙箱对话处理' :
+        !summary.finished ? '动画流意外断开，未收到 RUN_FINISHED' : '动画请求已取消') }
   }
 
   // 后台子智能体的产物不会继续进入当前 SSE；只读轮询到截止时间。
-  opts.onProgress?.({ textLength: text.length, toolCalls, lastTool: '等待后台动画产物' })
+  opts.onProgress?.({ textLength: summary.text.length, toolCalls: summary.toolCalls, lastTool: '等待后台动画产物' })
   const got = await waitForArtifact(async () => {
     const result = await collectAnimations(opts.threadId, startedAt - 2000)
     return result.anims.length ? result : null
   }, startedAt + timeoutMs, opts.signal)
-  if (!got) return { ...blocked, replyText: text, failureNote: opts.signal?.aborted
+  if (!got) return { ...blocked, replyText: summary.text, failureNote: opts.signal?.aborted
     ? '动画产物等待已取消' : '等待动画产物超时，后台可能仍在运行' }
   return { status: 'COMPLETED', anims: got.anims, sceneMap: got.sceneMap,
-    qaReport: got.qaReport, replyText: text, artifacts: got.paths }
+    qaReport: got.qaReport, replyText: summary.text, artifacts: got.paths }
 }

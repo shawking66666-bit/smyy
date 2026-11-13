@@ -83,6 +83,40 @@ test('S2 RUN_ERROR 即失败，不能继续用历史动画', async () => {
   assert.equal(result.failureNote, '当前会话忙')
 })
 
+for (const [stage, run, request] of [
+  ['S2', animation.runAnimationStage, { case_id: 'case', title: '题' }],
+  ['S3', code.runCodeStage, { case_id: 'case', title: '题', question_id: 1, model: { name: '模型A' } }],
+]) {
+  test(stage + ' 先透传原始事件，再更新进度，并保留首个流内错误', async () => {
+    const events = [
+      { type: 'TEXT_MESSAGE_CONTENT', delta: '开始' },
+      { type: 'TOOL_CALL_START', toolCallName: 'read' },
+      { type: 'TOOL_CALL_ARGS', metadata: { toolName: 'read_file' } },
+      { type: 'RAW', event: { error: '当前会话忙' } },
+      { type: 'RUN_ERROR', message: '后续错误' },
+      { type: 'RUN_FINISHED', outcome: { type: 'success' } },
+    ]
+    setup([], {}, events)
+    const callbacks = []
+    const result = await run(request, {
+      threadId: 'thread', runId: 'progress', timeoutMs: 300,
+      onEvent: event => callbacks.push(event),
+      onProgress: progress => callbacks.push(progress),
+    })
+
+    assert.deepEqual(callbacks.filter((_, index) => index % 2 === 0), events)
+    assert.deepEqual(callbacks.filter((_, index) => index % 2 === 1), [
+      { textLength: 2, toolCalls: 0, lastTool: '' },
+      { textLength: 2, toolCalls: 1, lastTool: 'read' },
+      ...Array.from({ length: 4 }, () => ({ textLength: 2, toolCalls: 1, lastTool: 'read_file' })),
+    ])
+    assert.equal(result.status, 'BLOCKED')
+    assert.equal(result.replyText, '开始')
+    assert.equal(result.failureNote, '当前会话忙')
+    assert.deepEqual(globalThis.__api.artifactReads, [])
+  })
+}
+
 test('共享工作区从父会话真实产物树接回，不拼子会话路径或把单幕QA改为完整交付', async () => {
   const globalPath = 'artifacts/clinic/animation/global/01_全景示例.html'
   const questionPath = 'artifacts/clinic/animation/question/02_小问示例.html'
