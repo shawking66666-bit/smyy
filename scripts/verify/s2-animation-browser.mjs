@@ -24,7 +24,8 @@ async function geometry(active, slot) {
     return [...shapes].filter(shape => {
       if (shape.closest('defs')) return false
       for (let node = shape; node && node !== svg; node = node.parentElement) {
-        if (node.style.display === 'none' || node.style.visibility === 'hidden') return false
+        if (node.style.display === 'none' || node.style.visibility === 'hidden'
+            || node.getAttribute('display') === 'none' || node.getAttribute('visibility') === 'hidden') return false
       }
       return shape.getAttribute('stroke') !== 'transparent'
         || ![null, 'none', 'transparent'].includes(shape.getAttribute('fill'))
@@ -33,7 +34,8 @@ async function geometry(active, slot) {
         'd', 'points', 'transform', 'fill', 'stroke', 'stroke-width', 'opacity', 'href']
       const groups = []
       for (let node = shape; node !== svg; node = node.parentElement) {
-        groups.push([node.style.transform, node.getAttribute('transform')])
+        groups.push([node.style.transform, node.getAttribute('transform'), node.getAttribute('class'),
+          node.style.opacity, node.getAttribute('opacity'), node.getAttribute('data-active')])
       }
       return [shape.tagName, ...attrs.map(key => shape.getAttribute(key)), shape.style.fill,
         shape.style.stroke, shape.style.opacity, groups]

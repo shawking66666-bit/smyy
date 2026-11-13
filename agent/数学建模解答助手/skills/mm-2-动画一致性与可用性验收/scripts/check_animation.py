@@ -21,6 +21,7 @@ NOT_TESTED，交给人工预览（平台没有浏览器工具时，视觉验收�
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 import json
 from zipfile import BadZipFile
 import math
@@ -140,7 +141,47 @@ def _chart_blocks(scene: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-def check(animation_dir: Path, quality_path: Path | None, min_bytes: int, analysis_only: bool = False) -> List[Dict[str, str]]:
+def browser_mechanism_results(evidence_path: Path, animation_dir: Path, quality_path: Path, quality: dict):
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    digest = lambda file: sha256(file.read_bytes()).hexdigest()
+    names = quality["html_files"]
+    if (evidence["quality_report_sha256"] != digest(quality_path)
+            or evidence["html_sha256"] != {name: digest(animation_dir / name) for name in names}):
+        raise ValueError("浏览器证据与当前质量报告或分档 HTML 不匹配")
+    expected = {}
+    for index, name in enumerate(names):
+        part = "global" if index == 0 else f"q{index:02d}"
+        for act_index, act in enumerate(quality["parts"][part], 1):
+            figures = act.get("condition_figures", {})
+            if len(figures.get("compared_conditions", [])) >= 2:
+                for width in (390, 1440):
+                    expected[(name, f"{part}-{act_index}", width)] = figures
+    results = []
+    for scene in evidence["scenes"]:
+        key = (scene["file"], scene["act"], scene["width"])
+        check = scene.get("mechanism")
+        if check is None:
+            continue
+        if key not in expected or check["status"] not in ("PASS", "FAIL", "NOT_TESTED"):
+            raise ValueError("浏览器证据中存在未知或重复的幕，或状态不合法")
+        figures = expected.pop(key)
+        if check["slot"] != figures["main_slot"]:
+            raise ValueError("浏览器证据中的主图槽与质量报告不一致")
+        if check["status"] == "PASS":
+            states = check["states"]
+            if ([state["value"] for state in states] != figures["compared_conditions"]
+                    or any(state["shape_count"] <= 0 for state in states)
+                    or len({state["geometry_sha256"] for state in states}) < 2):
+                raise ValueError("浏览器证据缺少完整的条件对照或图形差异")
+        results.append(_item("PZ4-主图条件联动", check["status"],
+                             f"{key[1]} / {key[2]} px：{check.get('reason') or '观察到主图图形差异'}"))
+    for _, act, width in expected:
+        results.append(_item("PZ4-主图条件联动", "NOT_TESTED", f"{act} / {width} px：缺少本幕浏览器证据"))
+    return results
+
+
+def check(animation_dir: Path, quality_path: Path | None, min_bytes: int, analysis_only: bool = False,
+          browser_evidence: Path | None = None) -> List[Dict[str, str]]:
     results: List[Dict[str, str]] = []
 
     quality: Dict[str, Any] = {}
@@ -159,10 +200,16 @@ def check(animation_dir: Path, quality_path: Path | None, min_bytes: int, analys
             except (OSError, ValueError, KeyError, TypeError, BadZipFile) as exc:
                 return [_item("PZ1-分档与完整性", "FAIL", str(exc))]
             delivery = "、离线包" if quality.get("offline_archive") else ""
+            if browser_evidence:
+                try:
+                    results = browser_mechanism_results(browser_evidence, animation_dir, quality_path, quality)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    results = [_item("PZ4-主图条件联动", "FAIL", str(exc))]
             return [
                 _item("PZ1-分档与完整性", "PASS", f"{count} 个独立 HTML，分档导航{delivery}与输出哈希一致"),
                 *[_item("PZ2-场景质量复核", "NOT_TESTED", warning) for warning in quality.get("warnings", [])],
                 _item("PZ3-视觉与操作", "NOT_TESTED", "须在浏览器验证图元、滑杆、遮挡、讲解和窄屏"),
+                *results,
             ]
         if analysis_only:
             return [_item("F14-机制舞台", "FAIL", "分析模式参数需要 scene_map 分档产物")]
@@ -517,6 +564,7 @@ def main() -> int:
     parser.add_argument("--out", default=None, help="qa JSON 输出路径（默认写到产物目录上级 qa/）")
     parser.add_argument("--min-bytes", type=int, default=1000, help="单份 HTML 最小体积（默认 1000）")
     parser.add_argument("--analysis-only", action="store_true", help="要求目录中的分档均为 S2 分析模式产物")
+    parser.add_argument("--browser-evidence", type=Path, help="可选的 puzzle-v1 浏览器主图条件联动报告")
     args = parser.parse_args()
 
     animation_dir = Path(args.animation)
@@ -524,7 +572,8 @@ def main() -> int:
         raise SystemExit(f"产物目录不存在：{animation_dir}")
 
     quality_path = Path(args.quality) if args.quality else animation_dir / "quality_report.json"
-    results = check(animation_dir, quality_path if quality_path.is_file() else None, args.min_bytes, args.analysis_only)
+    results = check(animation_dir, quality_path if quality_path.is_file() else None, args.min_bytes,
+                    args.analysis_only, args.browser_evidence)
     if args.analysis_only:
         results.append(_item("F15-独立语义质检", "NOT_TESTED", "由质检智能体对照题面、当前分析与选模逐幕核验"))
 
