@@ -103,6 +103,15 @@ if (process.argv.includes('--artifact-workbench-only')) {
   process.exit(0)
 }
 
+if (process.argv.includes('--mine-library-only')) {
+  const file = path.join(SRC, 'views/PrototypeShell.vue')
+  const source = fs.readFileSync(file, 'utf8')
+  const updated = updateMineLibrary(source)
+  if (source !== updated) fs.writeFileSync(file, updated)
+  console.log('PrototypeShell mine library generated')
+  process.exit(0)
+}
+
 // 旧全量生成器与现有外壳存在历史差异，导航修改只重生成下列代码片段。
 function updateShellNavigation(source) {
   /* 第三位 true = 可选：旧写法与目标写法都不在文件里说明这一步早已迁移过（顶栏换成

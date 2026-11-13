@@ -1,6 +1,25 @@
+const staticImport = "import MineLibrary from '@/components/MineLibrary.vue'"
+const asyncComponent = `const MineLibrary = defineAsyncComponent({
+  loader: () => import('@/components/MineLibrary.vue'),
+  loadingComponent: () => h('p', { class: 'mine mine-sub', role: 'status' }, '正在加载我的成果'),
+  errorComponent: () => h('div', { class: 'mine', role: 'alert' }, [
+    h('p', { class: 'mine-sub' }, '我的成果加载失败'),
+    h('button', { class: 'btn-ghost', type: 'button', onClick: () => window.location.reload() }, '重新加载页面'),
+  ]),
+})`
+
 export function updateMineLibrary(source) {
-  if (!source.includes("import MineLibrary from '@/components/MineLibrary.vue'")) {
-    source = source.replace("import UserMenu from '@/components/UserMenu.vue'", "import MineLibrary from '@/components/MineLibrary.vue'\nimport UserMenu from '@/components/UserMenu.vue'")
+  if (!source.includes('const MineLibrary = defineAsyncComponent(')) {
+    const vueImport = "import { onMounted, onUnmounted, computed, ref, watch } from 'vue'"
+    const routeAnchor = 'const route = useRoute()'
+    if (!source.includes(vueImport) || !source.includes(routeAnchor)) {
+      throw new Error('找不到我的成果异步加载的生成锚点')
+    }
+    source = source
+      .replace(vueImport, "import { onMounted, onUnmounted, computed, defineAsyncComponent, h, ref, watch } from 'vue'")
+      .replace(`${staticImport}\r\n`, '')
+      .replace(`${staticImport}\n`, '')
+      .replace(routeAnchor, `${asyncComponent}\n\n${routeAnchor}`)
   }
   const start = source.indexOf('<section id="view-mine"')
   const end = source.indexOf('</section>', start)
