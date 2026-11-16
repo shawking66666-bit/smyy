@@ -181,12 +181,16 @@ export function categoryOf(f: ArtifactFile): ArtifactCategory | null {
 export interface MainFile extends ArtifactFile {
   /** 上屏用的中文短名（原文件名进 title） */
   label: string
-  /** 下载落盘名（短名 + 原扩展名；短名撞车时带原文件名区分） */
+  /** 动画保留原名。其他产物按短名和原扩展名生成下载名。 */
   dlName: string
   /** 副行补充（短名撞车时才给原文件名，让两张同名卡在屏上也能分辨） */
   hint: string
   kind: MainKind
   revisionLabel?: string
+}
+
+export function isAnimationArchive(path: string): boolean {
+  return /(?:^|[\\/])animation(?:[\\/][^\\/]+)*[\\/]animation-offline\.zip$/i.test(path)
 }
 
 function kindOf(f: ArtifactFile): MainKind {
@@ -196,7 +200,7 @@ function kindOf(f: ArtifactFile): MainKind {
   if (role) return role
   if (/\/results?\//.test(p) && /^(md|markdown|txt|rst|docx?|pdf|json|tsv)$/.test(ext)) return 'result'
   if (ext === 'py' || ext === 'ipynb' || ext === 'js' || ext === 'm' || ext === 'r') return 'code'
-  if (ext === 'html' || ext === 'htm') return 'anim'
+  if (ext === 'html' || ext === 'htm' || isAnimationArchive(f.path)) return 'anim'
   if (ext === 'csv' || ext === 'xlsx' || ext === 'xls' || ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'svg') {
     return /\/results?\//.test(p) || ext === 'csv' || ext === 'xlsx' || ext === 'xls' ? 'result' : 'result'
   }
@@ -239,7 +243,10 @@ export function labelOf(f: ArtifactFile): string {
     return cn ? `问题${cn}分析` : '全局分析'
   }
   if (kind === 'code') return cn ? `问题${cn}代码` : '解题代码'
-  if (kind === 'anim') return cn ? `问题${cn}动画` : '可视化演示'
+  if (kind === 'anim') {
+    if (isAnimationArchive(f.path)) return '整套离线动画'
+    return cn ? `问题${cn}动画` : '可视化演示'
+  }
   if (kind === 'result') return cn ? `问题${cn}结果` : '结果文件'
   return isMarkdownArtifact(name) ? name.replace(/\.[^.]+$/, '') : f.name
 }
@@ -350,7 +357,8 @@ export function pickMainFiles(files: ArtifactFile[], history = false): MainFile[
     const stem = name.replace(/\.[^.]+$/, '')
     const same = (dup.get(f.label) ?? 0) > 1
     const downloadLabel = f.revisionLabel ? f.label + ' - ' + f.revisionLabel : f.label
-    f.dlName = same ? `${downloadLabel}-${stem}${ext}` : `${downloadLabel}${ext}`
+    // HTML 的相对链接按生成时的文件名解析。
+    f.dlName = f.kind === 'anim' ? name : same ? `${downloadLabel}-${stem}${ext}` : `${downloadLabel}${ext}`
     f.hint = same ? stem : ''
   }
   return kept

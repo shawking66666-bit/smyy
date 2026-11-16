@@ -47,6 +47,14 @@ export function niceTicks(min, max, count = 5) {
   return out;
 }
 
+function axisTicks(domain, count) {
+  const ticks = niceTicks(domain[0], domain[1], count)
+    .filter(v => v >= domain[0] - 1e-9 && v <= domain[1] + 1e-9);
+  const labels = ticks.map(v => fmt(v));
+  const unique = new Set(labels).size === ticks.length;
+  return ticks.map((value, index) => ({ value, label: unique ? labels[index] : String(value) }));
+}
+
 export const extent = (vals, pad = 0.08) => {
   const clean = vals.filter(v => Number.isFinite(v));
   if (!clean.length) return [0, 1];
@@ -73,12 +81,10 @@ export function frame(g, { w, h, size, xDomain, yDomain, xLabel, yLabel, tickCou
   const plot = el('g', { transform: `translate(${pad.l},${pad.t})` });
   g.append(plot);
 
-  const ticks = niceTicks(yDomain[0], yDomain[1], tickCount || (size === 'sm' ? 3 : 5));
-  ticks.forEach(v => {
-    if (v < yDomain[0] - 1e-9 || v > yDomain[1] + 1e-9) return;
-    const y = ys(v);
+  axisTicks(yDomain, tickCount || (size === 'sm' ? 3 : 5)).forEach(({ value, label }) => {
+    const y = ys(value);
     plot.append(el('line', { class: 'pz-grid', x1: 0, x2: iw, y1: y, y2: y }));
-    plot.append(el('text', { class: 'pz-tick', x: -9, y: y + 3.5, 'text-anchor': 'end', text: fmt(v) }));
+    plot.append(el('text', { class: 'pz-tick', x: -9, y: y + 3.5, 'text-anchor': 'end', text: label }));
   });
 
   if (labels && labels.length) {
@@ -89,12 +95,11 @@ export function frame(g, { w, h, size, xDomain, yDomain, xLabel, yLabel, tickCou
       plot.append(el('text', { class: 'pz-tick', x, y: ih + 17, 'text-anchor': 'middle', text: lb }));
     });
   } else {
-    niceTicks(xDomain[0], xDomain[1], xTickCount).forEach(v => {
-      if (v < xDomain[0] - 1e-9 || v > xDomain[1] + 1e-9) return;
-      const px = xs(v);
+    axisTicks(xDomain, xTickCount).forEach(({ value, label }) => {
+      const px = xs(value);
       // 首尾刻度改锚点，避免文字被绘图区边界裁掉
       const anchor = px < 12 ? 'start' : px > iw - 12 ? 'end' : 'middle';
-      plot.append(el('text', { class: 'pz-tick', x: px, y: ih + 17, 'text-anchor': anchor, text: fmt(v) }));
+      plot.append(el('text', { class: 'pz-tick', x: px, y: ih + 17, 'text-anchor': anchor, text: label }));
     });
   }
 

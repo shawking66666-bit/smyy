@@ -26,13 +26,18 @@ def deliveries(contract):
     return items
 
 
-def check_contract(contract, solution, facts, review, question_ids):
+def check_contract(contract, solution, facts, review, question_ids, *, partial=False):
     if not isinstance(review["blocking"], list):
         raise ValueError("复核记录的 blocking 必须为数组")
     issues = review["blocking"].copy()
-    expected = {(item["question_id"], item["deliverable_id"]): item for item in review["deliverables"]}
-    actual = deliveries(contract)
-    if not expected or expected.keys() != actual.keys() or len(expected) != len(review["deliverables"]):
+    question_ids = set(question_ids)
+    reviewed_deliveries = [item for item in review["deliverables"] if not partial or item["question_id"] in question_ids]
+    expected = {(item["question_id"], item["deliverable_id"]): item for item in reviewed_deliveries}
+    actual = {key: item for key, item in deliveries(contract).items() if not partial or key[0] in question_ids}
+    missing_questions = question_ids - {qid for qid, _ in expected}
+    if missing_questions:
+        issues.append(f"缺少题面交付复核的问 {sorted(missing_questions)}")
+    if not expected or expected.keys() != actual.keys() or len(expected) != len(reviewed_deliveries):
         issues.append(f"题面交付项不一致，缺少 {sorted(expected.keys() - actual.keys())}，多出 {sorted(actual.keys() - expected.keys())}")
 
     definitions = solution.get("shared_definitions", {})
@@ -129,6 +134,7 @@ def main():
     issues = []
     case_id = None
     question_ids = set(args.global_route)
+    scoped_questions = question_ids
     numeric_checks = []
     try:
         inputs = {"facts": args.facts, "contract": args.contract, "solution_map": args.solution_map,
@@ -151,9 +157,10 @@ def main():
             question_ids.add(qid)
             route = solution["routes"][qid]
             issues.extend(check_index(index, markdown, route.get("shared_refs", {}), route))
-        active_questions = question_ids or solution["routes"].keys()
-        issues.extend(check_contract(contract, solution, read_json(args.facts), review, active_questions))
-        numeric_checks = check_claims(contract, review, active_questions)
+        scoped_questions = question_ids or set(solution["routes"])
+        issues.extend(check_contract(contract, solution, read_json(args.facts), review, scoped_questions,
+                                     partial=bool(question_ids)))
+        numeric_checks = check_claims(contract, review, scoped_questions)
         issues.extend(f"{check['question_id']}/{check['id']}: {check['detail']}"
                       for check in numeric_checks if check["status"] != "PASS")
         hashes = {}
@@ -175,7 +182,7 @@ def main():
                              "sha256": hashlib.sha256(args.expected_outputs.read_bytes()).hexdigest()})
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         issues.append(f"无法完成检查：{error}")
-    report = {"case_id": case_id, "question_ids": sorted(question_ids), "status": "FAIL" if issues else "PASS",
+    report = {"case_id": case_id, "question_ids": sorted(scoped_questions), "status": "FAIL" if issues else "PASS",
               "blocking": issues, "numeric_checks": numeric_checks, "reviewed_artifacts": reviewed}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

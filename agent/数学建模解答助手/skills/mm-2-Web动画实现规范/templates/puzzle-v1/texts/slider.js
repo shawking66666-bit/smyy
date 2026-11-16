@@ -53,12 +53,11 @@ export default (s, ctx) => {
   const max = items ? items.length - 1 : Number(s.max ?? 10);
   const step = items ? 1 : Number(s.step ?? 1);
   const track = s.track || 'ticks';
-  const linkId = s.from || ctx.vars?.cond?.id;
 
   // 归一化：连续取值用数值，离散档位用下标，内部只认 pos
   const posOf = () => {
-    const raw = linkId ? ctx.vars?.[linkId] : ctx.vars?.cond?.value;
-    const src = raw != null ? raw : ctx.vars?.cond?.value;
+    const current = ctx.vars?.cond?.value;
+    const src = s.from && s.from !== 'cond' ? ctx.vars?.[s.from] ?? current : current;
     if (items) {
       const k = items.findIndex(o => String(o.value) === String(src));
       return k < 0 ? 0 : k;

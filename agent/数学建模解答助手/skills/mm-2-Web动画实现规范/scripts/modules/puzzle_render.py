@@ -116,29 +116,38 @@ def slot_items(value):
     return value if isinstance(value, list) else []
 
 
+def figure_signature(state, slot):
+    return json.dumps([{k: v for k, v in item.items() if k not in ("caption", "sub", "pick")}
+                       for item in slot_items(state.get(slot))], sort_keys=True, ensure_ascii=False)
+
+
 def condition_figure_slots(states, figure_slots):
     """Find figure slots with differences beyond captions and interaction metadata."""
     changed = []
     for slot in sorted(figure_slots):
-        specs = {
-            json.dumps([{k: v for k, v in item.items() if k not in ("caption", "sub", "pick")}
-                        for item in slot_items(state.get(slot))], sort_keys=True, ensure_ascii=False)
-            for state in states
-        }
+        specs = {figure_signature(state, slot) for state in states}
         if len(specs) > 1:
             changed.append(slot)
     return changed
 
 
-def validate_scatter_motion(widget, context):
-    positions = (widget.get("mark") or {}).get("positions")
-    if positions is None:
-        return
+def validate_scatter(widget, limits, context):
     series = widget["series"]
     if not isinstance(series, list) or any(not isinstance(item, dict)
-            or not isinstance(item.get("points"), list)
-            or any(not isinstance(point, dict) for point in item["points"]) for item in series):
-        raise ValueError(f"{context} SCATTER_MOTION：散点序列须提供点对象数组")
+            or not isinstance(item.get("points"), list) or not item["points"] for item in series):
+        raise ValueError(f"{context} POINTS_NOT_ARRAY：散点序列须提供非空点数组")
+    for field, count in (("series", len(series)), ("points", max((len(item["points"]) for item in series), default=0))):
+        low, high = limits[field]
+        if not low <= count <= high:
+            raise ValueError(f"{context} LIMIT_EXCEEDED：{field} 数量应在 {low}–{high}，实际 {count}")
+    if any(not isinstance(point, dict) or any(
+            type(point.get(axis)) not in (int, float) or not isfinite(point[axis]) for axis in ("x", "y")
+    ) for item in series for point in item["points"]):
+        raise ValueError(f"{context} POINT_NOT_FINITE：散点须提供有限数值的 x 和 y")
+    mark = widget.get("mark")
+    positions = mark.get("positions") if isinstance(mark, dict) else None
+    if positions is None:
+        return
     ids = [point["id"] for item in series for point in item["points"] if "id" in point]
     domains = [widget.get(f"{axis}_domain") for axis in ("x", "y")]
     if (not ids or any(not isinstance(item, str) or not item for item in ids)
@@ -223,6 +232,7 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
     widgets = {item["id"]: item for item in catalog["charts"] + catalog["texts"]}
     widgets["scene.grid"] = {"id": "scene.grid"}
     line_limits = read_json(LIBRARY / "charts/line-limits.json")
+    scatter_limits = read_json(LIBRARY / "charts/scatter-limits.json")
     operation_widgets = read_json(LIBRARY / "canvases/single-act-op.json")
     acts, audit = [], []
     for i, (scene, brief_scene) in enumerate(zip(scenes, storyboard["scenes"]), 1):
@@ -305,8 +315,8 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                     field = f"{slot}[{widget_index}]"
                     if widget["type"] == "chart.line":
                         validate_line_limits(widget, line_limits, field, f"{context} condition={condition!r}")
-                    elif widget["type"] == "chart.scatter" and isinstance(widget.get("mark"), dict):
-                        validate_scatter_motion(widget, f"{context} condition={condition!r} {field}")
+                    elif widget["type"] == "chart.scatter":
+                        validate_scatter(widget, scatter_limits, f"{context} condition={condition!r} {field}")
                     elif widget["type"] == "chart.funnel":
                         steps = widget["steps"]
                         values_in_funnel = [step.get("value") if isinstance(step, dict) else None
@@ -344,11 +354,15 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
         played_values = {str(step["value"]) for step in steps if "value" in step}
         played_states = [state for value, state in zip(values, composed) if value in played_values]
         changed_slots = condition_figure_slots(played_states, figure_slots)
+        main_groups = {}
+        main_state_groups = [main_groups.setdefault(signature, len(main_groups))
+                             for signature in (figure_signature(state, main_slot) for state in played_states)]
         acts.append({"id": f"{question}-{i}", "title": scene.get("title") or scene["h1"], "spec": spec, "script": steps})
         audit.append({"chart": main_chart, "purpose": choice["purpose"], "reason": choice["reason"],
                       "source_anchor": scene["source_anchor"], "takeaway": scene["takeaway"], "facts_refs": sorted(refs),
                       "expected_feedback": brief_scene["expected_feedback"],
                       "condition_figures": {"main_slot": main_slot, "changed_slots": changed_slots,
+                                            "main_state_groups": main_state_groups,
                                             "compared_conditions": [v for v in values if v in played_values]}})
     return acts, audit
 

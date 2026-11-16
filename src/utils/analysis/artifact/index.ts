@@ -21,7 +21,7 @@ import { subscribeSessionActivity } from '@/stores/notifyStream'
 import { canExportWord, exportDocLocal, docNameOf, imageArtifactPath } from '../docExport'
 import { saveBlob } from '@/api/exportDoc'
 
-import { ARTIFACT_FILTERS, ensureArtifactStyle, esc, flattenFiles, wallHTML, type ArtifactFilter, type WallState } from './render'
+import { ARTIFACT_FILTERS, ensureArtifactStyle, esc, flattenFiles, isAnimationArchive, wallHTML, type ArtifactFilter, type WallState } from './render'
 import { isMarkdownArtifact } from './file'
 import { resolveQuestionAnalyses } from './questionAnalysis'
 import { documentRoleOf, findCompanionPdf } from './document'
@@ -216,6 +216,10 @@ export async function artifactPreview(
     pdfPath = findCompanionPdf(path, files)?.path
   }
   const preview = { title: name, sub: path, path, caseId: v?.caseId ?? caseId, pdfPath }
+
+  if (isAnimationArchive(path)) {
+    return { ...preview, html: noteHTML('下载并解压整套动画，再打开全局档切换各章。') }
+  }
 
   if (isWord) {
     const note = pdfPath ? 'Word 文件可下载后查看' : '当前没有同版本 PDF，可请智能体将这份 Word 转为 PDF'

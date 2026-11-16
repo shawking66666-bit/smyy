@@ -7,6 +7,17 @@ const bundle = await build({ entryPoints: ['src/utils/analysis/artifact/render.t
 const M = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
 const file = (path, updatedAt = 100) => ({ path, name: path.split('/').at(-1), updatedAt, size: 20 })
 
+test('动画文件以原名落盘，整套离线包出现在动画分类', () => {
+  const names = ['01_全局问题分析.html', '02_问题一分析.html', 'animation-offline.zip']
+  const files = names.map(name => file(`custom/case/animation/${name}`))
+  const shown = M.pickMainFiles(files)
+  assert.deepEqual(new Set(shown.map(f => f.dlName)), new Set(names))
+  assert.equal(shown.find(f => f.dlName.endsWith('.zip')).label, '整套离线动画')
+  assert.ok(shown.every(f => M.categoryOf(f) === 'anim'))
+  assert.match(M.wallHTML({ files, loaded: true, loading: false, error: '', filter: 'anim' }),
+    /data-dl="01_全局问题分析\.html"/)
+})
+
 test('合并目录链确定逻辑位置，不猜测会话前缀；预览仍使用原路径', () => {
   const own = file('custom/case/questions/q01/analysis_v1.0.md')
   const child = { ...file('delegated-session/custom/case/questions/q01/analysis_v1.1.md'), name: 'analysis_v1.1.md · child' }

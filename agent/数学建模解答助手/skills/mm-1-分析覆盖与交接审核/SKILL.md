@@ -16,20 +16,20 @@ description: 对题目分析 Markdown、problem_contract、solution_map 和索�
 
 ## 发布前的证据校验
 
-总控按题面原文与原附件独立复核，或使用现有 `质检智能体` 的 `stage=S1` 复核。先从原题逐问列出交付，再匹配 `deliverable_id`；不能从作者契约复制一份当作题面证据。复核当前全局/逐问正文与共享定义的坐标、方程、初边值、假设及终点，检查输出采样与内部求解步长是否混用。模型分支明确属于不同假设时各自登记。资料不足或正文与事实冲突写入 `blocking`，交回原阶段修订。
+总控按题面原文与原附件独立复核，或使用现有 `质检智能体` 的 `stage=S1` 复核。先从题面和模板独立抄录题号、交付内容、单位、取样与覆盖范围，再打开作者契约和正文匹配 `deliverable_id`。原题要求、用户选择和建模假设分别记录。作者稿件之间一致只能证明内部口径一致。复核正文与共享定义的方程、变量、适用条件、初边值或约束及判定时间，区分输入采样、内部计算步长与交付频率。发现冲突时将原出处、正文位置和受影响产物写入 `blocking`，交回原阶段修订。
 
 复核记录为当前 QA 输入 `analysis_review.json`，至少包含：
 
 - `case_id`、`blocking` 数组。
 - `deliverables` 数组，每项含 `question_id`、`deliverable_id`、`source_anchor`，及题面适用的 `filename`、`sampling`、`end`，单位归一后再比对。
 - `attachment_checks` 数组。将影响模型选择、采样或边界条件的附件数字和趋势写为 `{attachment, sheet, column, field, expected}`，`attachment` 用 `facts._catalog[].name`，`sheet` 用实际表名。`column` 对应 `observations.numeric_columns`，可用 `count/first/last/min/max/min_row/max_row/examples/increases/decreases/ties/step`。检查首列之外有效值格数时省略 `column`，`field` 用 `filled_after_first_column`。关键附件断言不能从抽样图推断；先看附件实际单元格和统计口径，再登记正文采用的值。无适用附件断言时可为空。
-- `shared_definitions` 对象，内容为经复核确认的共享定义和版本；无共享定义时写 `{}`。移动边界需核对坐标是否随材料运动、材料速度假设和链式法则。若采用均匀径向收缩的材料坐标，核对零扩散零表面通量时材料点含水率保持，不能将固定空间坐标的变换项再叠加进去。数值算例在获得解题执行授权后核验。
+- `shared_definitions` 对象，内容为经复核确认的共享定义和版本，无共享定义时写 `{}`。按所选模型核对坐标变换、守恒、信息可用时点或约束等适用性质。理论结论登记成立条件，估算注明假设与用途，依赖求解的数值算例留到对应运行阶段核验。
 - `reviewed_sha256` 对象。以 `facts`、`contract`、`solution_map`、`global_index`、`global_analysis` 和实际逐问的 `qNN_index`、`qNN_analysis` 为键，使用本次读取文件的真实 SHA-256。被替换的正文或契约重新复核。
 - 适用时写 `numeric_checks`。关键数值从原式和附件复算，按 `mm-4-用户回传确定性核验/references/仿真数值证据.md` 登记公式因子与量纲；计划中的收敛性、守恒和对照试验登记为运行待验。
 
 用 `<RUN> "<实际脚本路径>/check_analysis.py" --facts <facts> --contract <problem_contract> --solution-map <solution_map> --global-index <index> --global-analysis <markdown> --review <analysis_review> --out <QA报告>`，逐问每次追加 `--question <index> <markdown>`。仅走全局稿的问在下游预检传 `--global-route qNN`。S3 静态验收追加 `--expected-outputs <expected_outputs>`，范围与实际派发的问一致。只有退出码 0 且报告 `PASS` 才能对本次范围确认发布或交接；记录报告实际路径和哈希，沿用现有 QA 台账。脚本校验复核记录、附件事实、版本和映射，题面与公式的语义复核仍由总控或独立质检完成。
 
-旧会话缺新字段时可继续阅读现有稿件。进入新一轮发布或下游交接时，按原产出方流程补齐本次涉及的字段，必要时从原附件重跑只读探针。已确认的选模沿用现有记录。局部交付只推进已核验的问及其必需依赖；缺项或过期的问留在原阶段。
+旧会话缺新字段时可继续阅读现有稿件。进入新一轮发布或下游交接时，按原产出方流程补齐本次涉及的字段，必要时从原附件重跑只读探针。已确认的选模沿用现有记录。局部交付用 `--question` 或 `--global-route` 指定范围，并复核其共享依赖，其他问题留在原阶段。无指定时核对全局题目交付。
 
 ## 处理失败项
 严重缺题面、关键附件不可读或契约不可解析时将状态设为 BLOCKED；局部覆盖不足、非关键来源缺失时为 PARTIAL。列出每一失败项、影响和可执行的补全动作，不得以“自检通过”掩盖未执行检查。

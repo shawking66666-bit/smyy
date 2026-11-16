@@ -106,13 +106,13 @@ class AnalysisGateTest(unittest.TestCase):
         q04_md.write_text("问题四采用材料坐标，取样由题面规定", encoding="utf-8")
 
         def run(contract=contract, solution=solution, review=review, index=index, expected=expected, *,
-                stale_review=False, global_route=False):
+                stale_review=False, global_route=False, whole_case=False):
             paths = {"facts": self.root / "facts.json", "contract": write("contract.json", contract),
                      "solution_map": write("solution.json", solution), "global_analysis": global_md,
                      "global_index": write("global.json", {"case_id": case, "status": "COMPLETED",
                          "primary_artifacts": ["global.md"], "shared_refs": {
                              key: item["revision"] for key, item in solution["shared_definitions"].items()}})}
-            if not global_route:
+            if not global_route and not whole_case:
                 paths.update(q04_index=write("q04.json", index), q04_analysis=q04_md)
             hashes = {role: hashlib.sha256(path.read_bytes()).hexdigest() for role, path in paths.items()}
             if stale_review:
@@ -125,21 +125,31 @@ class AnalysisGateTest(unittest.TestCase):
             for role, path in paths.items():
                 if not role.startswith("q04_"):
                     command += ["--" + role.replace("_", "-"), str(path)]
-            command += ["--global-route", "q04"] if global_route else ["--question", str(paths["q04_index"]), str(q04_md)]
-            command += ["--review", str(review_file), "--expected-outputs", str(expected_file), "--out", str(report)]
+            if not whole_case:
+                command += ["--global-route", "q04"] if global_route else ["--question", str(paths["q04_index"]), str(q04_md)]
+                command += ["--expected-outputs", str(expected_file)]
+            command += ["--review", str(review_file), "--out", str(report)]
             result = subprocess.run(command, capture_output=True)
             return result.returncode, json.loads(report.read_text(encoding="utf-8"))["blocking"]
 
         self.assertEqual((0, []), run())
         self.assertEqual((0, []), run(global_route=True))
+        scoped_review = {**review, "deliverables": reviewed[3:]}
+        self.assertEqual((0, []), run(review=scoped_review))
+        self.assertTrue(any("缺少题面交付复核的问" in issue
+                            for issue in run(review=scoped_review, whole_case=True)[1]))
         wrong = copy.deepcopy(contract)
         wrong["tasks"][3]["deliverables"][0]["sampling"]["time"]["step"] = 1
         wrong["tasks"][3]["deliverables"][1]["sampling"]["time"]["step"] = 2
         wrong["tasks"][1]["deliverables"][0]["end"] = {"kind": "fixed", "value": 72, "unit": "h"}
-        code, issues = run(contract=wrong)
+        q04_md.write_text("结果每秒输出，表格每两小时取样", encoding="utf-8")
+        code, issues = run(contract=wrong, review=scoped_review)
         self.assertEqual(1, code)
-        for message in ("result4') sampling", "表6') sampling", "result2') end"):
+        for message in ("result4') sampling", "表6') sampling"):
             self.assertTrue(any(message in issue for issue in issues), issues)
+        self.assertFalse(any("result2') end" in issue for issue in issues), issues)
+        self.assertTrue(any("result2') end" in issue for issue in run(contract=wrong, whole_case=True)[1]))
+        q04_md.write_text("问题四采用材料坐标，取样由题面规定", encoding="utf-8")
         wrong["tasks"][3]["deliverables"].pop()
         self.assertTrue(any("缺少" in issue for issue in run(contract=wrong)[1]))
 

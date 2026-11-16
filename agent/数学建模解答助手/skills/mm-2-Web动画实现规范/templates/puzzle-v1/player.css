@@ -3,6 +3,15 @@
    色板与 board.css 共用令牌，不另起一套。 */
 
 body.pz-player {
+  --bg: #fff;
+  --ink: #0f172a;
+  --ink2: #334155;
+  --muted: #52627a;
+  --line: #dbe5f2;
+  --line2: #edf2f8;
+  --teal: #2563eb;
+  --teal-d: #1e40af;
+  --cyan: #0284c7;
   margin: 0;
   background: var(--bg);
   color: var(--ink);
@@ -91,6 +100,7 @@ body.pz-player {
   position: fixed;
   inset: 56px 0 76px 0;
   overflow: hidden;
+  background: var(--bg);
   display: flex;
   flex-direction: column;
 }
@@ -237,9 +247,8 @@ body.pz-reduce .pz-act { transition: none; }
   .pz-more { display: block; }
   .pz-tools {
     position: absolute;
-    top: 48px;
+    top: 100%;
     right: 10px;
-    display: none;
     flex-wrap: wrap;
     max-width: calc(100% - 36px);
     padding: 8px;
@@ -247,7 +256,18 @@ body.pz-reduce .pz-act { transition: none; }
     border: 1px solid var(--line);
     border-radius: 12px;
     box-shadow: var(--shadow-1);
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-4px);
+    transition: opacity .18s, transform .18s var(--ease), visibility .18s;
   }
-  .pz-more[aria-expanded="true"] + .pz-tools { display: flex; }
+  .pz-more[aria-expanded="true"] + .pz-tools {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+  body.pz-reduce .pz-tools { transition: none; }
   .pz-partnav a { flex: none; }
 }

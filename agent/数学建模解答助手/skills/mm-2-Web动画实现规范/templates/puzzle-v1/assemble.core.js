@@ -501,14 +501,18 @@ export function createAssembler(deps) {
       return matches.length === 1 ? matches[0] : null;
     };
 
+    const selectByUser = value => {
+      opts.onInteraction?.();
+      return select(value);
+    };
     const bindPick = link ? payload => {
       const target = resolveByPick(payload);
-      return target ? () => select(target.value) : null;
+      return target ? () => selectByUser(target.value) : null;
     } : undefined;
 
     async function paint(s, cv) {
       const vars = { ...(s.vars || {}), __miss: new Set() };
-      const ctxOf = slot => ({ vars, size: slot.size, frame: cv.frame, role: slot.role, bindPick, select: link ? select : undefined });
+      const ctxOf = slot => ({ vars, size: slot.size, frame: cv.frame, role: slot.role, bindPick, select: link ? selectByUser : undefined });
       for (const slot of cv.slots) {
         await syncSlot(slotEls.get(slot.id), s.slots?.[slot.id], ctxOf(slot));
       }
@@ -563,7 +567,7 @@ export function createAssembler(deps) {
         b.dataset.value = String(o.value);
         b.textContent = o.label ?? String(o.value);
         if (o.result == null) b.dataset.noResult = 'true';
-        b.addEventListener('click', () => { select(o.value); });
+        b.addEventListener('click', () => { selectByUser(o.value); });
         condBar.append(b);
       });
       host.append(condBar);
@@ -645,7 +649,7 @@ export function createAssembler(deps) {
         }
         delete elx.dataset.empty;
         items.forEach((sp, i) => {
-          const w = shellWidget(sp, { vars, size: slot.size, frame: cv.frame, role: slot.role, bindPick, select: link ? select : undefined });
+          const w = shellWidget(sp, { vars, size: slot.size, frame: cv.frame, role: slot.role, bindPick, select: link ? selectByUser : undefined });
           w.style.setProperty('--i', i);
           body.append(w);
           out.push({ w, sp, size: slot.size });

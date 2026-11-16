@@ -169,10 +169,18 @@ def browser_mechanism_results(evidence_path: Path, animation_dir: Path, quality_
             raise ValueError("浏览器证据中的主图槽与质量报告不一致")
         if check["status"] == "PASS":
             states = check["states"]
+            groups = figures.get("main_state_groups")
             if ([state["value"] for state in states] != figures["compared_conditions"]
                     or any(state["shape_count"] <= 0 for state in states)
                     or len({state["geometry_sha256"] for state in states}) < 2):
                 raise ValueError("浏览器证据缺少完整的条件对照或图形差异")
+            if groups is not None:
+                if len(set(groups)) < 2:
+                    raise ValueError("主图配置没有声明条件差异")
+                observed = {}
+                for group, state in zip(groups, states, strict=True):
+                    if observed.setdefault(state["geometry_sha256"], group) != group:
+                        raise ValueError("浏览器证据遗漏了应发生的主图状态变化")
         results.append(_item("PZ4-主图条件联动", check["status"],
                              f"{key[1]} / {key[2]} px：{check.get('reason') or '观察到主图图形差异'}"))
     for _, act, width in expected:

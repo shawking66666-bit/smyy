@@ -4,24 +4,24 @@
   "algorithm": "sha256",
   "assets": {
     "animation-shell.html": {
-      "sha256": "f1d1ae206995c882a4ef1f0c8d844e8a945fcd813961654fc4a93280f44339fe",
-      "bytes": 25067
+      "sha256": "caa404814207603644ded3dfc784816a4857de91b4493b51647a3c34d15209d7",
+      "bytes": 25557
     },
     "code-skeleton.py": {
-      "sha256": "f2cf9d3965bd38217d3d764d032b4b96c8bb67cc3846a331e3b787a9e36cfba4",
-      "bytes": 5798
+      "sha256": "b9cc275dde0235bfbb0dc06de32f20a77d4c5a56f5708720149a6293beb3f7b7",
+      "bytes": 5924
     },
     "guide-shell.html": {
-      "sha256": "c634b9531829de22bfd8642245af817af586cb14f3c023fbf4e711638f7b69a6",
-      "bytes": 4710
+      "sha256": "f7217c99d10c452d3087b859d32bb3baa8da76a383b6a7a1e96ac03895d93245",
+      "bytes": 4811
     },
     "result-shell.html": {
-      "sha256": "3b394a21538f81bad58525fea21e89a14bc8c85e5b545141016acc9040950cd9",
-      "bytes": 3089
+      "sha256": "cc566467f484d8eb02f80b5128ad6aa1d7db58d246e8d8564d99264b6c013e7f",
+      "bytes": 3161
     },
     "replay-shell.html": {
-      "sha256": "3ea8271a815b6f98002d1c00a24c44fe01e0279b2430867bd1b4dd04408b99e9",
-      "bytes": 16947
+      "sha256": "d847b0adc5a58ed1bc70d74f79dc299064c08cb2dd44017f284b029b89ddf7e4",
+      "bytes": 17287
     }
   }
 }

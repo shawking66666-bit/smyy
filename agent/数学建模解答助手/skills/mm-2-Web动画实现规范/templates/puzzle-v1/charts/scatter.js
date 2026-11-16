@@ -3,6 +3,7 @@
 // 渲染实现由 _family.js 的 scatterLike 产出；本文件只声明契约。
 
 import { scatterLike } from './_family.js';
+import limits from './scatter-limits.json' with { type: 'json' };
 
 export const meta = {
     id: "chart.scatter",
@@ -17,10 +18,7 @@ export const meta = {
       fit: "{k, b} 画一条虚线趋势线",
       "x_domain / y_domain": "强制范围"
     },
-    limits: {
-      series: [1, 4],
-      points: [3, 200]
-    },
+    limits,
     sizes: { sm: "刻度减为 3 档，点标记省略，图例压缩", md: "完整刻度与点标记，图例在上", lg: "点全显，刻度加密", xl: "同 lg，字号与线宽上调" },
     interact: ["hover-readout", "pick-point"],
     pitfalls: ["点重叠严重时改为气泡或热力矩阵", "fit 只画线不拟合，斜率截距须自己算好"],

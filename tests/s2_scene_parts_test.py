@@ -1,5 +1,6 @@
 """Exercise the S2 checkpoint CLI across fresh processes and workspaces."""
 import copy
+from hashlib import sha256
 import json
 import re
 from pathlib import Path
@@ -22,6 +23,21 @@ class ScenePartsTest(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             sources, drafts, facts = self.make_inputs(root)
+            comparison_path = drafts["q02"]
+            comparison = json.loads(comparison_path.read_text(encoding="utf-8"))
+            scene = comparison["scenes"][0]
+            board = scene["board"]
+            board["slots"]["op"][0]["items"].append("丙")
+            scene["script"].append({"focus": "figure", "value": "丙", "caption": "比较丙"})
+            for value, values in (("乙", [5, 7]), ("丙", [6, 7])):
+                figure = {**board["slots"]["figure"], "series": [{"values": values}]}
+                option = {"value": value, "patch": {"slots": {"figure": figure}}}
+                if value == "乙":
+                    board["link"]["options"][1] = option
+                else:
+                    board["link"]["options"].append(option)
+            board["link"]["options"][0]["sharedSlots"] = ["figure"]
+            comparison_path.write_text(json.dumps(comparison, ensure_ascii=False), encoding="utf-8")
             common = ["--protocol", "puzzle-v1", "--contract", root / "problem_contract.json",
                       "--facts", facts, "--solution-map", root / "solution_map.json"]
             all_sources = [arg for q in ORDER for arg in ("--source", *sources[q])]
@@ -54,11 +70,29 @@ class ScenePartsTest(unittest.TestCase):
             self.assertIn('display="block"', formulas[r"$$\sqrt{x}$$"][1])
             self.assertNotIn("href=", formulas[r"$\href{https://example.invalid}{x}$"][1])
             self.assertEqual(len(formulas), 5)
-            def qa():
+            def qa(*args):
                 return subprocess.run([sys.executable, "-B", str(CHECK), "--analysis-only",
-                                       "--animation", str(out)], capture_output=True, encoding="utf-8")
+                                       "--animation", str(out), *args], capture_output=True, encoding="utf-8")
             verified = qa()
             self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+            conditions = quality["parts"]["q02"][0]["condition_figures"]
+            self.assertEqual([0, 1, 2], conditions["main_state_groups"])
+            evidence_path = root / "browser.json"
+            def check_geometry(geometry):
+                evidence_path.write_text(json.dumps({
+                    "quality_report_sha256": sha256((out / "quality_report.json").read_bytes()).hexdigest(),
+                    "html_sha256": {name: sha256((out / name).read_bytes()).hexdigest() for name in quality["html_files"]},
+                    "scenes": [{"file": quality["html_files"][2], "act": "q02-1", "width": 390,
+                                "mechanism": {"slot": conditions["main_slot"], "status": "PASS",
+                                              "states": [{"value": value, "shape_count": 2, "geometry_sha256": signature}
+                                                         for value, signature in zip(conditions["compared_conditions"], geometry)]}}],
+                }, ensure_ascii=False), encoding="utf-8")
+                return qa("--browser-evidence", str(evidence_path))
+            incomplete = check_geometry(["first", "second", "second"])
+            self.assertNotEqual(incomplete.returncode, 0)
+            self.assertIn("遗漏了应发生的主图状态变化", incomplete.stdout + incomplete.stderr)
+            complete = check_geometry(["first", "second", "third"])
+            self.assertEqual(complete.returncode, 0, complete.stdout + complete.stderr)
             legacy = root / "legacy.json"
             legacy.write_text('{"parts":[]}', encoding="utf-8")
             retired = subprocess.run(
@@ -145,6 +179,10 @@ class ScenePartsTest(unittest.TestCase):
                 "mark": {"positions": [{"id": "typo", "x": 1, "y": 0}]},
             }
             options[1]["patch"]["slots"]["figure"] = scatter
+            points = scatter["series"][0]["points"]
+            last = points.pop()
+            self.assertIn("points 数量应在 3–200，实际 2", seal([4, 7], success=False).stderr)
+            points.append(last)
             self.assertIn("SCATTER_MOTION", seal([4, 7], success=False).stderr)
             scatter["mark"]["positions"][0]["id"] = "probe"
             seal([4, 7], success=True)

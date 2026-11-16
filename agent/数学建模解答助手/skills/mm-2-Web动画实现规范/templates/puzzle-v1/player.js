@@ -154,6 +154,7 @@ export function createPlayer(opts) {
     const boardHost = document.createElement('div');
     sections[i].__inner.append(boardHost);
     const b = mountBoard(boardHost, acts[i].spec, {
+      onInteraction: () => { if (i === cur && playing) stop(); },
       onState: ({ value }) => { boardHost.dataset.condition = String(value); },
     });
     if (b.state !== undefined) boardHost.dataset.condition = String(b.state);
@@ -173,7 +174,7 @@ export function createPlayer(opts) {
     target.scrollIntoView({ block: 'nearest', behavior: fxOn ? 'smooth' : 'auto' });
     if (fxOn) {
       focusAnimation = target.animate(
-        [{ boxShadow: '0 0 0 3px rgb(18 165 148 / 30%)' }, { boxShadow: '0 0 0 0 transparent' }],
+        [{ boxShadow: '0 0 0 3px color-mix(in srgb, var(--teal) 30%, transparent)' }, { boxShadow: '0 0 0 0 transparent' }],
         { duration: 900, easing: 'ease-out' },
       );
     }
@@ -193,6 +194,10 @@ export function createPlayer(opts) {
       d.classList.toggle('is-on', i === cur);
       d.setAttribute('aria-selected', String(i === cur));
     });
+    const prev = foot.querySelector('[data-act="prev"]');
+    const next = foot.querySelector('[data-act="next"]');
+    if (prev) prev.disabled = cur === 0;
+    if (next) next.disabled = cur === acts.length - 1;
     paintProgress();
   }
 
@@ -253,7 +258,13 @@ export function createPlayer(opts) {
     timer = setTimeout(async () => {
       if (!playing || paused) return;
       step += 1;
-      if (step >= steps.length) { paintProgress(); stop(); return; }
+      if (step >= steps.length) {
+        paintProgress();
+        stop();
+        narration.textContent = '本幕讲解完毕';
+        narration.hidden = false;
+        return;
+      }
       runStep();
     }, Math.max(600, s.hold ?? 2200));
   }
@@ -287,8 +298,6 @@ export function createPlayer(opts) {
     sections[cur].scrollTop = 0;
     play();
   }
-
-  stage.addEventListener('pointerdown', () => { if (playing) stop(); });
 
   top.addEventListener('click', ev => {
     const t = ev.target.closest('[data-act]');
