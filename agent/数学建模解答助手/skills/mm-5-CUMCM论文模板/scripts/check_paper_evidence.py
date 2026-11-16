@@ -4,8 +4,14 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from decimal import Decimal, DecimalException, ROUND_HALF_UP
 from pathlib import Path
+
+_RETURN_SCRIPTS = Path(__file__).resolve().parents[2] / "mm-4-用户回传确定性核验" / "scripts"
+sys.path.insert(0, str(_RETURN_SCRIPTS))
+from return_evidence import load_verified_return, resolved_s4_review
+sys.path.pop(0)
 
 
 NUMBER = re.compile(r"[+\-−]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?%?")
@@ -135,20 +141,11 @@ def check_references(lines, supporting):
 
 def check(args):
     lines = args.markdown.read_text(encoding="utf-8-sig").splitlines()
-    supporting, problem, returned, qa, claims = map(
-        read_json, (args.supporting, args.problem_contract, args.return_check, args.return_qa, args.claims))
-    case = problem["case_id"]
-    if not case or any(doc["case_id"] != case for doc in (supporting, returned, qa, claims)):
+    supporting = read_json(args.supporting)
+    problem, returned, qa, claims, _ = load_verified_return(
+        args.problem_contract, args.return_check, args.return_qa, args.claims)
+    if supporting["case_id"] != problem["case_id"]:
         raise ValueError("case_id mismatch")
-    if (returned["status"] != "PASS" or qa["status"] != "PASS" or qa.get("blocking")
-            or returned["p0"]["status"] not in ("PASS", "NEEDS_REVIEW")):
-        raise ValueError("S4 machine and independent checks must clear the return")
-    if (returned["problem_contract_sha256"] != digest(args.problem_contract)
-            or claims["code_revision"] != returned["code_revision"]
-            or claims["return_check_sha256"] != digest(args.return_check)
-            or qa["return_check_sha256"] != claims["return_check_sha256"]
-            or qa["claims_sha256"] != digest(args.claims)):
-        raise ValueError("S4 evidence is stale or belongs to a different revision")
 
     results = []
 
@@ -189,10 +186,8 @@ def check(args):
     for item, entry in checks.items():
         if entry["status"] != "NEEDS_REVIEW" or entry.get("phase") != "S4":
             continue
-        review = reviews.get(item, {})
-        status = review.get("status")
-        if (status not in ("PASS", "NOT_APPLICABLE")
-                or not str(review.get("evidence") or "").strip()):
+        status = resolved_s4_review(reviews.get(item, {}))
+        if status is None:
             results.append(dict(item="review:" + item, status="FAIL", detail="S4 review not cleared or missing evidence"))
         else:
             statuses[item] = status

@@ -139,7 +139,7 @@ function qCn(qi: number): string {
 }
 
 /** 过程件 / 辅助件：不进「主要产物」 */
-const NOISE_NAME = /^(requirements\.txt|expected_outputs\.json|analysis_result\.json|state\.json|selection\.json|candidate_models\.json|readme(\S*)?\.(?:md|markdown)|(?:agents|skill)\.(?:md|markdown)|\.ds_store|(?:inventory|input_digest|digest|facts|delivery|backfill_list|paper_tables)(?:[_\-.].*)?)$/i
+const NOISE_NAME = /^(requirements\.txt|expected_outputs\.json|analysis_result\.json|_result_animation_manifest\.json|state\.json|selection\.json|candidate_models\.json|readme(\S*)?\.(?:md|markdown)|(?:agents|skill)\.(?:md|markdown)|\.ds_store|(?:inventory|input_digest|digest|facts|delivery|backfill_list|paper_tables)(?:[_\-.].*)?)$/i
 /* `logs/` 是校验、探针、审计的日志（q01_validate.txt 之类）：扩展名是 .txt，
    但它是过程记录不是分析稿 —— 不收进来，否则「分析」一栏里混进一堆日志，
    名字还都塌成「全局分析 / 问题一分析」，跟真的分析稿分不出来。 */
@@ -245,6 +245,7 @@ export function labelOf(f: ArtifactFile): string {
   if (kind === 'code') return cn ? `问题${cn}代码` : '解题代码'
   if (kind === 'anim') {
     if (isAnimationArchive(f.path)) return '整套离线动画'
+    if (name === '核验结果动画.html') return '核验结果动画'
     return cn ? `问题${cn}动画` : '可视化演示'
   }
   if (kind === 'result') return cn ? `问题${cn}结果` : '结果文件'

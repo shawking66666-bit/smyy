@@ -16,6 +16,10 @@
 import { checkWidget } from './charts/_check.js';
 import { fill, richText } from './texts/_kit.js';
 
+export function geometryTransform(from, to) {
+  return `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / (from.width || 1)}, ${to.height / (from.height || 1)})`;
+}
+
 // ── 画布网格解析 ───────────────────────────────────────
 // grid_css 形如 `"head" .7fr "figure" 6fr "foot" .8fr / 1fr`
 export function parseGrid(css) {
@@ -603,7 +607,7 @@ export function createAssembler(deps) {
         if (!ghost) return;
         const to = target
           ? {
-            transform: `translate(${target.left - g.rect.left}px, ${target.top - g.rect.top}px) scale(${target.width / (g.rect.width || 1)}, ${target.height / (g.rect.height || 1)})`,
+            transform: geometryTransform(g.rect, target),
             transformOrigin: 'top left',
             opacity: 0,
           }
@@ -620,10 +624,8 @@ export function createAssembler(deps) {
             { duration: 420, delay: i * 40, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'both' });
           return;
         }
-        const dx = g.rect.left - r.left, dy = g.rect.top - r.top;
-        const sx = g.rect.width / r.width, sy = g.rect.height / r.height;
         c.w.animate([
-          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, transformOrigin: 'top left', opacity: .75 },
+          { transform: geometryTransform(r, g.rect), transformOrigin: 'top left', opacity: .75 },
           { transform: 'none', transformOrigin: 'top left', opacity: 1 },
         ], { duration: 560, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'both' });
       });

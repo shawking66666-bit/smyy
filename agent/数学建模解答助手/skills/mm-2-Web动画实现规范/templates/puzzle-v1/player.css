@@ -122,6 +122,11 @@ body.pz-player {
 .pz-act.is-active { opacity: 1; visibility: visible; transform: none; z-index: 1; }
 .pz-act[inert] { pointer-events: none; }
 
+.pz-act.pz-act--morph {
+  transform: none;
+  transition: opacity .42s ease, visibility .42s;
+}
+
 .pz-act::-webkit-scrollbar { width: 9px; }
 .pz-act::-webkit-scrollbar-thumb { background: #cfe4e4; border-radius: 9px; }
 

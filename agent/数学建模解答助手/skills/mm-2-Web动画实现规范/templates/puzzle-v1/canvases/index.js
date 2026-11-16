@@ -1,4 +1,4 @@
-// puzzle-v1 · canvases/index.js — 23 块画布底座的聚合入口
+// puzzle-v1 · canvases/index.js — 画布底座的聚合入口
 // 每块画布在 canvases/<id>.js 里自带槽位声明与一份填充示例。
 // 新增画布：在 canvases/ 放一个单文件，然后在本文件补一行 import 与 MODS 一项。
 
@@ -29,6 +29,7 @@ import * as c_quote_anchor from './quote-anchor.js';
 import * as c_single_act from './single-act.js';
 import * as c_single_act_rail from './single-act-rail.js';
 import * as c_single_act_duo from './single-act-duo.js';
+import * as c_result_ledger from './result-ledger.js';
 
 const MODS = [
   c_full_figure,
@@ -54,6 +55,7 @@ const MODS = [
   c_single_act,
   c_single_act_rail,
   c_single_act_duo,
+  c_result_ledger,
 ];
 
 export const CANVASES = MODS.map(m => m.canvas);

@@ -3,7 +3,7 @@
   "note": "这是导航清单。每个条目的完整数据契约（字段、限制、示例）在它自己的单文件里。",
   "link": "条件联动（选择条件 → 换数据 → 换结论 → 图文同步）由拼装器提供，写在 spec.link；图元点选靠图表 interact 里的 pick-*。",
   "counts": {
-    "canvases": 23,
+    "canvases": 24,
     "charts": 25,
     "texts": 19
   },
@@ -214,6 +214,15 @@
       "slots": "open:text·lg·1-2 figA:figure·lg·1-1 figB:figure·lg·1-1 op:any·md·1-5 verdict:any·md·1-2 table:any·sm·1-1 foot:text·xs·0-2",
       "file": "canvases/single-act-duo.js",
       "has_example": true
+    },
+    {
+      "id": "result-ledger",
+      "label": "核验结果",
+      "intent": "按问题阅读核验后的指标数值、单位和统计范围",
+      "grid": "head / records / source",
+      "slots": "head:text·lg·1-1 records:any·lg·1-1 source:text·xs·1-1",
+      "file": "canvases/result-ledger.js",
+      "has_example": false
     }
   ],
   "charts": [

@@ -6,6 +6,7 @@
 // 自动讲解不是定时器乱点：脚本由本次动画配置给出「停在哪几个状态」，
 // 播放器按时长依次 select，保证游标、读数、解释、表格行同步到位。
 
+import { geometryTransform } from './assemble.core.js';
 import { richText } from './texts/_kit.js';
 
 const ICON = {
@@ -126,10 +127,12 @@ export function createPlayer(opts) {
   let paused = false;
   let timer = 0;
   let playback = 0;
+  let cancelMorph;
 
   // ── 顶栏按钮状态 ──
   const syncFx = () => {
     document.body.classList.toggle('pz-reduce', !fxOn);
+    if (!fxOn) cancelMorph?.();
     const b = btn('fx');
     b.textContent = `动效 ${fxOn ? '开' : '关'}`;
     b.classList.toggle('is-on', fxOn);
@@ -201,11 +204,57 @@ export function createPlayer(opts) {
     paintProgress();
   }
 
+  function morphFigures(from, to) {
+    const slot = i => [...sections[i].querySelectorAll('.pz-slot')]
+      .find(node => node.dataset.slot === act(i).morph.slot && node.dataset.empty !== 'true');
+    const outgoing = slot(from);
+    const incoming = slot(to);
+    if (!outgoing?.animate || !incoming) return;
+
+    const pair = [sections[from], sections[to]];
+    pair.forEach(section => section.classList.add('pz-act--morph'));
+    const first = outgoing.getBoundingClientRect();
+    const last = incoming.getBoundingClientRect();
+    const frame = viewport.getBoundingClientRect();
+    const visible = rect => rect.width > 0 && rect.height > 0 && rect.bottom > frame.top && rect.top < frame.bottom;
+    if (!visible(first) || !visible(last)) {
+      pair.forEach(section => section.classList.remove('pz-act--morph'));
+      return;
+    }
+
+    const options = { duration: 460, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'both' };
+    const origin = 'top left';
+    const leave = outgoing.animate([
+      { transform: 'none', transformOrigin: origin },
+      { transform: geometryTransform(first, last), transformOrigin: origin },
+    ], options);
+    const enter = incoming.animate([
+      { transform: geometryTransform(last, first), transformOrigin: origin },
+      { transform: 'none', transformOrigin: origin },
+    ], options);
+    const cleanup = () => {
+      if (cancelMorph !== cleanup) return;
+      cancelMorph = undefined;
+      leave.cancel();
+      enter.cancel();
+      pair.forEach(section => section.classList.remove('pz-act--morph'));
+    };
+    cancelMorph = cleanup;
+    enter.onfinish = cleanup;
+  }
+
   function go(i, { user = false } = {}) {
     const n = acts.length;
     const next = Math.max(0, Math.min(n - 1, i));
     if (next === cur) return;
     if (user) stop();
+    cancelMorph?.();
+    const shared = act(cur)?.morph?.id;
+    if (fxOn && !reduced() && Math.abs(next - cur) === 1 && shared && shared === act(next).morph?.id) {
+      ensureBoard(next);
+      sections[next].scrollTop = 0;
+      morphFigures(cur, next);
+    }
     cur = next;
     sections.forEach((s, k) => {
       const on = k === cur;
@@ -364,6 +413,7 @@ export function createPlayer(opts) {
     replay,
     setFx(v) { fxOn = Boolean(v); syncFx(); },
     destroy() {
+      cancelMorph?.();
       stop();
       document.removeEventListener('keydown', onKey);
       boards.forEach(b => b.destroy?.());

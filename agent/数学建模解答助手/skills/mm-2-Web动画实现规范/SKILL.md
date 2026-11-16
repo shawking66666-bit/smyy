@@ -23,3 +23,13 @@ description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现
 - 只用总控实际注入的路径或平台水合产物。封存片段经成功交接后才算可恢复档。 `plan` 的 `pending` 与 `rejected` 用于下一轮调度，`merge` 缺任何档都会退出。完整渲染后沿用静态和独立质检。
 
 整批直接渲染时，用接入契约中的 `render_animation.py` 命令。写出分档 HTML、质量报告和生成清单后，用动画验收 Skill 检查。失败时按错误回到对应档修配置，缺来源时由父任务补交当前输入。
+
+### S4 核验结果动画
+
+使用本轮已经通过机器核验与独立质检的结果台账，并注入两份报告、当前题目契约和预期输出。结果页按问展示已核验标量。讲解依次高亮原记录，保留单位和统计范围，离线 HTML 可独立打开。
+
+```text
+<RUN> render_verified_results.py --problem-contract "<当前题目契约>" --expected-outputs "<当前 expected_outputs.json>" --return-check "<回传核验报告>" --return-qa "<独立质检报告>" --claims "<已冻结 claims.json>" --out-dir "artifacts/<case_id>/results"
+```
+
+退出码 0 后登记 `核验结果动画.html` 和同目录 `_result_animation_manifest.json`。清单包含证据文件摘要、代码版本、每问采用的指标 ID 和 HTML 摘要。S4 证据更新后用同批新报告重渲染。退出非零时向总控回报错误和受影响输出。

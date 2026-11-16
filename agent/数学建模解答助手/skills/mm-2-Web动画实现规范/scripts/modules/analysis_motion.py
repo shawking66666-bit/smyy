@@ -75,6 +75,8 @@ def validate_storyboards(question_count, records, *, check_files=False, protocol
                 errors.append(f"{label}：分镜缺主要对象、状态、操作、反馈或来源")
             elif static and len(brief["states"]) != 1:
                 errors.append(f"{label}：固定证据幕须登记一个状态")
+            elif protocol == "puzzle-v1" and "morph_id" in brief and not _text(brief["morph_id"]):
+                errors.append(f"{label}：morph_id 须为非空的共享对象标识")
     return by_question, errors
 
 

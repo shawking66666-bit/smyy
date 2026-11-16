@@ -92,6 +92,7 @@ S5a、S5b 与独立质检使用 mm-5 的《数学建模国赛论文模板》及�
 
 - S3 完成后先派发 `质检智能体`（task 注入 `stage=S3`、`code/` 可读路径、`facts.json`、**真实附件目录**、全部逐问分析与 `problem_contract`/`solution_map`）：核对 `selftest/selftest.json` 的 L0/L1 静态状态、`selftest/audit.json` 逐条 rule、`selftest/check_package.json`、逐问覆盖核对与 `quality_contract.json` 台账，确认交付包**没有运行产物**（`selftest/run/`、`results/`、`figures/`），并从真实附件独立复算本题适用的锚点；P0 不通过不得进入 `WAIT_USER_RUN`，按 `blocking` 回 S3 修。
 - S4 回传先派发 `结果接收智能体` 核验，再派发 `质检智能体` 独立审核；无用户回传或版本/证据不合格时，回传状态保持 `WAIT_USER_RUN`。这不影响响应当前对话中用户明确提出的 S3 执行指令。只有通过 S4 才登记 `RETURN_VERIFIED`。
+- 在 `RETURN_VERIFIED` 后，若冻结台账含通过的标量，随结果交付派 `分析动画智能体` 生成独立的核验结果动画。传 `animation_action=verified_results`、本轮实际可读的 `problem_contract.json`、S3 的 `expected_outputs.json`、S4 的 `return_check.json`、独立 `qa_return.json` 和 `claims.json`。对账结果 HTML 和溯源清单的回执后提供动画。用户单独要结果动画时也走这一入口。无可展示标量时保留原始结果交付，动画状态独立记录，论文按现有规则推进。
 - S5 拆成两段，不可合并：**S5a** 只产论文框架与 `draft_spec.json`（章节树、每节最低完成标准、图表/证据计划），**S5b** 才把框架填充成标准论文并构建 DOCX。两段都只消费有版本依据的分析、实际代码和通过 S4 核验的结果；缺结果时允许 `PARTIAL`，所有结果处标 `【待用户回传运行结果】`；质检不通过不得宣布 `DELIVERED`。
 
 派发时必须在 task 里注入：子智能体的**输入产物可读路径**、`case_id`、当前阶段、以及用户在本轮闸门里确认的选择。

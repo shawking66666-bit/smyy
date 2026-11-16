@@ -362,7 +362,10 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
         main_groups = {}
         main_state_groups = [main_groups.setdefault(signature, len(main_groups))
                              for signature in (figure_signature(state, main_slot) for state in played_states)]
-        acts.append({"id": f"{question}-{i}", "title": scene.get("title") or scene["h1"], "spec": spec, "script": steps})
+        act = {"id": f"{question}-{i}", "title": scene.get("title") or scene["h1"], "spec": spec, "script": steps}
+        if "morph_id" in brief_scene:
+            act["morph"] = {"id": brief_scene["morph_id"].strip(), "slot": main_slot}
+        acts.append(act)
         audit.append({"chart": main_chart, "purpose": choice["purpose"], "reason": choice["reason"],
                       "source_anchor": scene["source_anchor"], "takeaway": scene["takeaway"], "facts_refs": sorted(refs),
                       "expected_feedback": brief_scene["expected_feedback"],
@@ -395,6 +398,25 @@ def bundle():
         assets[name] = digest(path)
     assets["index.json"] = digest(LIBRARY / "index.json")
     return script_json({"imports": imports}), "\n".join(css), assets
+
+
+def render_page(title, acts, imports, css, *, navigation=(), formulas=None, brand_note="赛题分析动画"):
+    data = script_json({"acts": acts, "parts": navigation, "formulas": formulas or {}, "brandNote": brand_note})
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(title)}</title>
+<style>{css}</style><script type="importmap">{imports}</script></head>
+<body class="pz-player"><script type="application/json" id="puzzle-data">{data}</script>
+<script type="module">
+import {{ mountBoard }} from 'pz/assemble.js';
+import {{ createPlayer }} from 'pz/player.js';
+import {{ setMath }} from 'pz/texts/_kit.js';
+const {{acts, parts, formulas, brandNote}} = JSON.parse(document.getElementById('puzzle-data').textContent);
+setMath({script_json(MATH.pattern)}, formulas);
+createPlayer({{mountBoard, acts, brandNote, parts: ['blob:', 'data:'].includes(location.protocol) ? [] : parts}});
+</script></body></html>
+"""
 
 
 def generate(payload, scene_map, facts_path, records, out_dir, *, title=None, problem=None):
@@ -441,22 +463,8 @@ def generate(payload, scene_map, facts_path, records, out_dir, *, title=None, pr
                       for j, f in enumerate(names)]
         formulas = {}
         collect_math(acts, formulas, quality["warnings"], ids[i])
-        data = script_json({"acts": acts, "parts": navigation, "formulas": formulas})
-        html = f"""<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{escape(title)} · {escape(parts[i]['name'])}</title>
-<style>{css}</style><script type="importmap">{imports}</script></head>
-<body class="pz-player"><script type="application/json" id="puzzle-data">{data}</script>
-<script type="module">
-import {{ mountBoard }} from 'pz/assemble.js';
-import {{ createPlayer }} from 'pz/player.js';
-import {{ setMath }} from 'pz/texts/_kit.js';
-const {{acts, parts, formulas}} = JSON.parse(document.getElementById('puzzle-data').textContent);
-setMath({script_json(MATH.pattern)}, formulas);
-createPlayer({{mountBoard, acts, parts: ['blob:', 'data:'].includes(location.protocol) ? [] : parts}});
-</script></body></html>
-"""
+        html = render_page(f"{title} · {parts[i]['name']}", acts, imports, css,
+                           navigation=navigation, formulas=formulas)
         (out_dir / name).write_text(html, encoding="utf-8")
     with ZipFile(out_dir / OFFLINE_ARCHIVE, "w") as archive:
         for name in names:
