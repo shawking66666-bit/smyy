@@ -71,6 +71,8 @@ class AnalysisGateTest(unittest.TestCase):
         contract = {"case_id": case, "tasks": [{"question_id": qid, "deliverables": [
             item for item in copy.deepcopy(reviewed) if item["question_id"] == qid]}
             for qid in ("q01", "q02", "q03", "q04")]}
+        for item in reviewed:
+            item["analysis_quote"] = f"从计算网格提取 {item['deliverable_id']} 对应的输出记录。"
         definitions = {
             "drying_complete": {"revision": 1, "kind": "event", "definition": "first max_r C < 0.15 kg/kg",
                                 "source_anchor": "A题 问题三"},
@@ -101,9 +103,10 @@ class AnalysisGateTest(unittest.TestCase):
             return path
 
         global_md = self.root / "global.md"
-        global_md.write_text("A题分析验收夹具", encoding="utf-8")
+        global_md.write_text("\n".join(item["analysis_quote"] for item in reviewed), encoding="utf-8")
         q04_md = self.root / "q04.md"
-        q04_md.write_text("问题四采用材料坐标，取样由题面规定", encoding="utf-8")
+        q04_text = "\n".join(item["analysis_quote"] for item in reviewed if item["question_id"] == "q04")
+        q04_md.write_text(q04_text, encoding="utf-8")
 
         def run(contract=contract, solution=solution, review=review, index=index, expected=expected, *,
                 stale_review=False, global_route=False, whole_case=False):
@@ -136,6 +139,13 @@ class AnalysisGateTest(unittest.TestCase):
         self.assertEqual((0, []), run(global_route=True))
         scoped_review = {**review, "deliverables": reviewed[3:]}
         self.assertEqual((0, []), run(review=scoped_review))
+        missing_quote = copy.deepcopy(scoped_review)
+        del missing_quote["deliverables"][0]["analysis_quote"]
+        self.assertTrue(any("缺少正文覆盖摘录" in issue for issue in run(review=missing_quote)[1]))
+        wrong_draft = copy.deepcopy(scoped_review)
+        wrong_draft["deliverables"][0]["analysis_quote"] = reviewed[0]["analysis_quote"]
+        self.assertTrue(any("正文覆盖摘录未出现在当前 q04.md" in issue
+                            for issue in run(review=wrong_draft)[1]))
         self.assertTrue(any("缺少题面交付复核的问" in issue
                             for issue in run(review=scoped_review, whole_case=True)[1]))
         wrong = copy.deepcopy(contract)
@@ -149,7 +159,7 @@ class AnalysisGateTest(unittest.TestCase):
             self.assertTrue(any(message in issue for issue in issues), issues)
         self.assertFalse(any("result2') end" in issue for issue in issues), issues)
         self.assertTrue(any("result2') end" in issue for issue in run(contract=wrong, whole_case=True)[1]))
-        q04_md.write_text("问题四采用材料坐标，取样由题面规定", encoding="utf-8")
+        q04_md.write_text(q04_text, encoding="utf-8")
         wrong["tasks"][3]["deliverables"].pop()
         self.assertTrue(any("缺少" in issue for issue in run(contract=wrong)[1]))
 

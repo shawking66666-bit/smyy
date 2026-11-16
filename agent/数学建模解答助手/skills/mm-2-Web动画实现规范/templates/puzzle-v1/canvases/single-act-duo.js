@@ -3,10 +3,10 @@
 //
 // 行结构
 //   ① open   通栏       1–2  text.heading / text.lead
-//   ② pair   1fr : 1fr，行高 320
+//   ② op     通栏       1–5  text.slider / text.kpiRow / text.note
+//   ③ pair   1fr : 1fr，行高 320
 //        figA  1 chart.*   ← 左图（方案甲 / 改前）
 //        figB  1 chart.*   ← 右图（方案乙 / 改后），y_domain 必须与左图一致
-//   ③ op     通栏       1–5  text.slider / text.kpiRow / text.note
 //   ④ judge  1.05fr : 1fr
 //        verdict 1–2  text.note / text.para   ← 判断
 //        table   1    text.table            ← 逐项对照
@@ -22,12 +22,12 @@ export const canvas = {
   best_for: ['方案对照', '改前改后', '两种口径同屏'],
   layout: 'flow',
   frame: 'bare',
-  grid: 'open / pair / op / judge / foot',
+  grid: 'open / op / pair / judge / foot',
   flow: {
     rows: [
       { id: 'open', slots: ['open'] },
-      { id: 'pair', slots: ['figA', 'figB'], h: 320, cols: 'minmax(0,1fr) minmax(0,1fr)' },
       { id: 'op', slots: ['op'] },
+      { id: 'pair', slots: ['figA', 'figB'], h: 320, cols: 'minmax(0,1fr) minmax(0,1fr)' },
       { id: 'judge', slots: ['verdict', 'table'], cols: 'minmax(0,1.05fr) minmax(0,1fr)' },
       { id: 'foot', slots: ['foot'] },
     ],
@@ -41,7 +41,7 @@ export const canvas = {
     { id: 'table', role: 'any', accepts: ['text.table'], size: 'sm', min: 1, max: 1 },
     { id: 'foot', role: 'text', accepts: ['text.source', 'text.note'], size: 'xs', min: 0, max: 2 },
   ],
-  motion: '两图同时落位（同尺才有可比性），滑杆与判断卡延后 90ms；切换时两张图的游标一起走',
+  motion: '操作区在对照图上方，两图使用相同标尺；切换时两张图的游标一起走',
   avoid: '两张图不写同一个 y_domain 就别并排；图注超过两行改用上下叠放',
   height: 0,
 };

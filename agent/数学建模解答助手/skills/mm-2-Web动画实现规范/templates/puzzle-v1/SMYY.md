@@ -17,7 +17,9 @@
 | `source_anchor` / `takeaway` | 分镜来源锚点与一句本幕判断；同时把依据和判断写入画布里的可见说明 |
 | `board` | 画布组件 spec，优先选择 `single-act`、`single-act-rail` 或 `single-act-duo` |
 | `visual_choice` | `{slot,purpose,reason}`，指向 base slots 里本幕的主图 |
-| `script` | `[{value,focus,caption,hold}]`；focus 是槽位 ID。只聚焦证据时省略 value。hold 是毫秒，可省略，填写时至少 600，例如 4 秒写 4000。逐问须演示至少两个已登记条件 |
+| `script` | `[{value,focus,caption,hold}]`，focus 是槽位 ID。只聚焦证据时省略 value。hold 是毫秒，可省略，填写时至少 600，例如 4 秒写 4000 |
+
+逐问机制幕的讲解须演示至少两个已登记条件。上游分镜标记 `interaction: "none"` 时，幕内仅登记一个证据状态，省略 `board.link`、`text.slider` 和 `script[].value`。讲解仍须聚焦可见图或读数，并用文案说明它如何支持判断。画布要求填写操作槽时，可放可核对的读数或证据说明。
 
 真实序列可在数组字段写 `{"from":"facts:<键>"}`。折线点写 `{"from":"facts:<纵轴键>","as":"points","x_from":"facts:<横轴键>"}`。只有横轴确为样本序次时才省略 x_from，此时生成 1 起的序次。派生或示意数据须在图旁标出算法或假设，来源不明确时回报缺口。组件接收纯文本，禁止嵌入自编 HTML、SVG、JS。
 

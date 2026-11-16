@@ -210,7 +210,7 @@
       "id": "single-act-duo",
       "label": "单幕·对照",
       "intent": "两张图同尺同游标，下面直接给判断与逐项差异",
-      "grid": "open / pair / op / judge / foot",
+      "grid": "open / op / pair / judge / foot",
       "slots": "open:text·lg·1-2 figA:figure·lg·1-1 figB:figure·lg·1-1 op:any·md·1-5 verdict:any·md·1-2 table:any·sm·1-1 foot:text·xs·0-2",
       "file": "canvases/single-act-duo.js",
       "has_example": true

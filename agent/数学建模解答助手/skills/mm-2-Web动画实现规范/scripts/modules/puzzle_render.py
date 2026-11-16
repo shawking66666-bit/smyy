@@ -9,7 +9,7 @@ import re
 from xml.etree.ElementTree import tostring
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from analysis_motion import brief_errors, scene_brief_errors
+from analysis_motion import STATIC_INTERACTION, brief_errors, scene_brief_errors
 from data_facts import resolve_fact_ref
 from deck_enricher import chinese_number
 
@@ -237,6 +237,7 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
     acts, audit = [], []
     for i, (scene, brief_scene) in enumerate(zip(scenes, storyboard["scenes"]), 1):
         context = f"{question} 第 {i} 幕"
+        static = brief_scene["interaction"] == STATIC_INTERACTION
         refs = set()
         spec = resolve_facts(scene.get("board"), facts, refs)
         if not isinstance(spec, dict) or spec.get("canvas") not in canvases:
@@ -264,6 +265,8 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
         link = spec.get("link", {})
         if not isinstance(link, dict):
             raise ValueError(f"{context}：link 须为对象")
+        if static and link:
+            raise ValueError(f"{context}：固定证据幕不配置 board.link")
         options = link.get("options", [])
         if not isinstance(options, list) or (link and not options):
             raise ValueError(f"{context}：link 须登记非空 options")
@@ -300,6 +303,8 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                     kind = widget.get("type") if isinstance(widget, dict) else None
                     if kind not in widgets:
                         raise ValueError(f"{context}：未知组件 {kind}")
+                    if static and kind == "text.slider":
+                        raise ValueError(f"{context}：固定证据幕不配置滑杆")
                     if spec["canvas"] == "single-act" and slot == "op" and kind not in operation_widgets:
                         raise ValueError(f"{context} SLOT_TYPE_MISMATCH: {slot} 不接受 {kind}")
                     for field in widgets[kind].get("req", []):
@@ -349,9 +354,9 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
             if "hold" in step and (type(step["hold"]) not in (int, float)
                                    or not isfinite(step["hold"]) or step["hold"] < 600):
                 raise ValueError(f"{context} HOLD_INVALID：hold 按毫秒填写，至少 600 ms，4 秒写 4000")
-        if question != "global" and (len(values) < 2 or len({str(step["value"]) for step in steps if "value" in step}) < 2):
-            raise ValueError(f"{context}：分题须演示至少两个可比较条件")
         played_values = {str(step["value"]) for step in steps if "value" in step}
+        if question != "global" and not static and len(played_values) < 2:
+            raise ValueError(f"{context}：分题机制幕须演示至少两个可比较条件")
         played_states = [state for value, state in zip(values, composed) if value in played_values]
         changed_slots = condition_figure_slots(played_states, figure_slots)
         main_groups = {}

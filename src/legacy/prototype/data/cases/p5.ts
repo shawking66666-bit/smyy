@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 /* p5 案例正文与演示数据。 */
+import { caseEquation } from '../../detail/documentMath'
 
 /* E 题（p5 · SEM 广告投放）实训指导书 —— 与 BOOK 同构，按题切换 */
 export let BOOK_E =[
@@ -25,7 +26,7 @@ export let BOOK_E =[
   '<li><b>星期规律</b>：效益（转化 / 消费）按星期分层，周一至周四一类、周五一类、周末一类，三类差异显著；</li>'+
   '<li><b>时间规律</b>：效益在一天内呈「双峰」（上午 9–11、晚间 20–22），投放节奏应随峰调整。</li>'+
   '</ul>'+
-  '<div class="formula">效益率 = 转化量 / 消费量　；　点击率 = 点击量 / 展现量</div>'+
+  caseEquation(String.raw`\text{效益率}=\frac{\text{转化量}}{\text{消费量}},\qquad\text{点击率}=\frac{\text{点击量}}{\text{展现量}}`)+
   '<p>探索阶段至少产出三张图：全年日效益热力图、星期 × 时段效益矩阵、四象限分类散点（横轴消费、纵轴转化）。</p>'+
   '<div class="note">红线：分类阈值只能用历史数据标定，任何「用当天转化给当天分类」的做法都属于数据穿越，会被直接判为无效。</div>'},
  {t:'效益指标与饱和响应函数',html:
@@ -37,7 +38,7 @@ export let BOOK_E =[
   '<li><span class="mono">转化 / 消费</span>：效益率（ROI 的倒数口径）。</li>'+
   '</ul>'+
   '<p>关键词出价 B 与获得流量呈<b>饱和型</b>关系：低出价段近似线性上升，超过拐点后边际递减，最终趋于上限。</p>'+
-  '<div class="formula">f(B) = A · B / (B + τ)　；　f′(B) = A · τ / (B + τ)²</div>'+
+  caseEquation(String.raw`f(B)=\frac{AB}{B+\tau},\qquad f'(B)=\frac{A\tau}{(B+\tau)^2}`)+
   '<p>τ 为半饱和出价（f = A/2 处的 B 值），A 为流量上限。参数由历史同单元同档位数据拟合；拟合时以残差平方和为目标，对 τ 施加非负约束。</p>'+
   '<div class="note">饱和型而非线性型的关键意义：高回报关键词优先填到拐点，超过拐点后再投不如把预算转给其他单元 —— 这是问题三预算再分配的依据。</div>'},
  {t:'从问题一到问题四的升级',html:
@@ -55,7 +56,7 @@ export let BOOK_E =[
   '<p>阈值用历史数据分位数标定，并做 ±10% 扰动检验稳健性。</p>'+
   '<h3 style="font-size:14.5px">问题三：单元级投放模型</h3>'+
   '<p>在预算上限（= 2025 实测）约束下，求各推广单元的出价与预算分配最大化总期望转化：</p>'+
-  '<div class="formula">max　Σ_u A_u · B_u / (B_u + τ_u)　s.t.　Σ_u B_u ≤ B_total,　B_u ≥ 0</div>'+
+  caseEquation(String.raw`\max\sum_u\frac{A_u B_u}{B_u+\tau_u}\qquad\text{s.t.}\quad\sum_u B_u\le B_{\mathrm{total}},\quad B_u\ge0`)+
   '<p>由 KKT 条件，最优解满足「各单元边际效益相等」：<span class="mono">A_u · τ_u / (B_u + τ_u)² = λ</span>（公共 λ）。预算转移规则：问题词释放 → 重点词承接 + 潜力词择机承接，总量守恒。</p>'+
   '<h3 style="font-size:14.5px">问题四：不确定性下的决策</h3>'+
   '<p>把 A_u、τ_u 视为随机变量，用 CVaR 约束给出六项指标（总展现 / 总点击 / 总消费 / 总转化 / 效益率 / 紧急购流量级）在置信水平下的期望范围，并以区间形式交付。</p>'},

@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 /* p3 案例正文与演示数据。 */
+import { caseEquation } from '../../detail/documentMath'
 
 export let BOOK =[
  {t:'题目重述与信息结构',html:
@@ -24,7 +25,7 @@ export let BOOK =[
   '<li><b>星期分层</b>：<span class="kv">负载天然分成两类</span> —— 周五/周六一类，周日至周四一类，两类均值差异显著，分开建模可明显降低预测误差；</li>'+
   '<li><b>季节性</b>：光伏出力随月份呈明显起伏，冬夏差可达数倍。</li>'+
   '</ul>'+
-  '<div class="formula">MAPE = (1/n)·Σ |y − ŷ| / y × 100%</div>'+
+  caseEquation(String.raw`\mathrm{MAPE}=\frac{1}{n}\sum\frac{|y-\hat y|}{y}\times100\%`)+
   '<p>探索阶段至少产出三张图：典型日（春分 / 夏至 / 秋分 / 冬至）负载与光伏曲线、全年日总电量热力图、分时电价阶梯图。</p>'+
   '<div class="note">红线：预测时只能用当天 0:00 之前的信息，任何"用了当天真值"的做法都属于数据穿越，会被直接判为无效。</div>'},
  {t:'模型骨架：单日 MILP',html:
@@ -36,22 +37,27 @@ export let BOOK =[
   '<li><span class="mono">S_t</span> —— 时段末储电量（kWh）；</li>'+
   '<li><span class="mono">u_t ∈ {0,1}</span> —— 第 t 时段储能是否处于充电状态。</li>'+
   '</ul>'+
-  '<div class="formula">min　Σ_t p_t · g_t\n'+
-  's.t.　g_t + d_t + PV_t = L_t + c_t　　　　   (功率平衡)\n'+
-  '　　　S_t = S_{t−1} + c_t − d_t / η　　　　   (储能递推, η = 0.9)\n'+
-  '　　　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000\n'+
-  '　　　c_t ≤ 833.33·u_t,　d_t ≤ 833.33·(1 − u_t)   (充放互斥)</div>'+
+  caseEquation(String.raw`\begin{aligned}
+    \min\quad&\sum_t p_tg_t\\
+    \text{s.t.}\quad&g_t+d_t+PV_t=L_t+c_t &&\text{（功率平衡）}\\
+    &S_t=S_{t-1}+c_t-\frac{d_t}{\eta} &&\text{（储能递推，}\eta=0.9\text{）}\\
+    &1200\le S_t\le10800,\quad S_0=S_{144}=6000\\
+    &c_t\le833.33u_t,\quad d_t\le833.33(1-u_t) &&\text{（充放互斥）}
+  \end{aligned}`)+
   '<p>最后一行是本题最容易被忽略的约束。若不加 0-1 变量（或等价的 Big-M / 互补约束），求解器会得到"同一时段既充又放"的假最优解，因为充放效率差会让能量在纸面上凭空增值。</p>'+
   '<div class="note">灵敏度好素材：改变 S_min（1200 → 1500 kWh）后总费用只上升约 0.35%，说明运行区间下界不是敏感参数；而效率的写法（单侧折算 vs 双侧开方）对结果的影响明显更大。</div>'},
  {t:'从问题一到问题四的升级',html:
   '<h3>四、从问题一到问题四的模型升级路径</h3>'+
   '<h3 style="font-size:14.5px">问题二：预测 + 安全裕量</h3>'+
   '<p>负载用随机森林（输入为 Lag-1…Lag-7 同 时段值、时段序号、星期类别），光伏用近 3 日同 时段滑动平均。训练按月滚动，只用历史数据。<span class="kv">关键是引入安全裕量系数 α</span>：把预测负载上抬 α 后再做计划，用"多买一点"的确定性成本去对冲"缺口按 5 倍结算"的风险。</p>'+
-  '<div class="formula">L̂_t = (1 + α) · L_pred,t</div>'+
+  caseEquation(String.raw`\hat L_t=(1+\alpha)L_{\mathrm{pred},t}`)+
   '<p>α 需要在网格上搜索：太小则紧急购电频繁，太大则日常浪费，全年总费用对 α 呈明显的 U 型曲线。本题最优取 α = 0.02。</p>'+
   '<h3 style="font-size:14.5px">问题三：多阶段滚动 + 双向违约</h3>'+
   '<p>每次预报到手后重新优化剩余时段。若新方案带来的期望节省小于设定阈值 θ，则维持原计划不变，避免"为了修正而修正"。实际与计划的偏差按规则双向结算：</p>'+
-  '<div class="formula">费用 = Σ p_t·g_t^计划 + 0.5·Σ p_t·(g_t^计划 − g_t^实际)⁺ + 1.5·Σ p_t·(g_t^实际 − g_t^计划)⁺ + 5·Σ p_t·e_t</div>'+
+  caseEquation(String.raw`\begin{aligned}
+    \text{费用}={}&\sum p_tg_t^{\text{计划}}+0.5\sum p_t(g_t^{\text{计划}}-g_t^{\text{实际}})^+\\
+    &+1.5\sum p_t(g_t^{\text{实际}}-g_t^{\text{计划}})^++5\sum p_te_t
+  \end{aligned}`)+
   '<h3 style="font-size:14.5px">问题四：电价不确定</h3>'+
   '<p>电价不再是固定的分时表，而是随时间波动的随机变量，且与系统供电缺口正相关。应对办法是先按峰谷平与缺口水平分层做电价预测，再把不确定电价作为输入重算问题二、三。</p>'},
  {t:'结果、灵敏度与稳健性',html:

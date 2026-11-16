@@ -26,7 +26,7 @@ def deliveries(contract):
     return items
 
 
-def check_contract(contract, solution, facts, review, question_ids, *, partial=False):
+def check_contract(contract, solution, facts, review, question_ids, analysis_sources, *, partial=False):
     if not isinstance(review["blocking"], list):
         raise ValueError("复核记录的 blocking 必须为数组")
     issues = review["blocking"].copy()
@@ -47,6 +47,12 @@ def check_contract(contract, solution, facts, review, question_ids, *, partial=F
         item = actual.get(key, {})
         if not target["source_anchor"].strip():
             issues.append(f"{key} 缺少题面定位")
+        path, analysis = analysis_sources.get(key[0], analysis_sources["global"])
+        quote = target.get("analysis_quote")
+        if not isinstance(quote, str) or not quote.strip():
+            issues.append(f"{key} 缺少正文覆盖摘录，请核对 {path.name}")
+        elif quote.replace("\r\n", "\n").strip() not in analysis:
+            issues.append(f"{key} 正文覆盖摘录未出现在当前 {path.name}")
         for field in DELIVERY_FIELDS:
             if item.get(field) != target.get(field):
                 issues.append(f"{key} {field} 应为 {target.get(field)!r}，实际 {item.get(field)!r}")
@@ -139,6 +145,7 @@ def main():
     try:
         inputs = {"facts": args.facts, "contract": args.contract, "solution_map": args.solution_map,
                   "global_index": args.global_index, "global_analysis": args.global_analysis}
+        analysis_roles = {"global_analysis": "global"}
         contract, solution, review = map(read_json, (args.contract, args.solution_map, args.review))
         case_id = contract["case_id"]
         if case_id != solution["case_id"] or case_id != review["case_id"]:
@@ -154,23 +161,28 @@ def main():
             if qid in question_ids or index.get("case_id", case_id) != case_id:
                 raise ValueError(f"重复或跨案例逐问分析 {qid}")
             inputs[f"{qid}_index"], inputs[f"{qid}_analysis"] = index_path, markdown
+            analysis_roles[f"{qid}_analysis"] = qid
             question_ids.add(qid)
             route = solution["routes"][qid]
             issues.extend(check_index(index, markdown, route.get("shared_refs", {}), route))
         scoped_questions = question_ids or set(solution["routes"])
-        issues.extend(check_contract(contract, solution, read_json(args.facts), review, scoped_questions,
-                                     partial=bool(question_ids)))
-        numeric_checks = check_claims(contract, review, scoped_questions)
-        issues.extend(f"{check['question_id']}/{check['id']}: {check['detail']}"
-                      for check in numeric_checks if check["status"] != "PASS")
         hashes = {}
+        analysis_sources = {}
         for role, path in inputs.items():
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            data = path.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
             hashes[role] = digest
+            if role in analysis_roles:
+                analysis_sources[analysis_roles[role]] = path, data.decode("utf-8-sig").replace("\r\n", "\n")
             reviewed.append({"path": str(path.resolve()), "sha256": digest})
             if review["reviewed_sha256"].get(role) != digest:
                 issues.append(f"{role} 与独立复核记录的版本不同")
         reviewed.append({"path": str(args.review.resolve()), "sha256": hashlib.sha256(args.review.read_bytes()).hexdigest()})
+        issues.extend(check_contract(contract, solution, read_json(args.facts), review, scoped_questions,
+                                     analysis_sources, partial=bool(question_ids)))
+        numeric_checks = check_claims(contract, review, scoped_questions)
+        issues.extend(f"{check['question_id']}/{check['id']}: {check['detail']}"
+                      for check in numeric_checks if check["status"] != "PASS")
         if args.expected_outputs:
             expected = read_json(args.expected_outputs)
             if expected["case_id"] != case_id:

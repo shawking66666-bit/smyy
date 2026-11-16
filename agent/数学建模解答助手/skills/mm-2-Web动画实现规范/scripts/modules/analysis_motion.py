@@ -4,6 +4,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 
+STATIC_INTERACTION = "none"
+
+
 class StoryMarkup(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -63,12 +66,15 @@ def validate_storyboards(question_count, records, *, check_files=False, protocol
         for index, brief in enumerate(brief_scenes, 1):
             label = f"{question} 第 {index} 幕"
             text_fields = ("viewer_question", "claim", "visual_kind", "visual_change", "interaction", "expected_feedback")
-            list_fields = {"entities": 1, "states": 2, "source_anchors": 1}
+            static = protocol == "puzzle-v1" and isinstance(brief, dict) and brief.get("interaction") == STATIC_INTERACTION
+            list_fields = {"entities": 1, "states": 1 if static else 2, "source_anchors": 1}
             if not isinstance(brief, dict) or not all(_text(brief.get(k)) for k in text_fields) or any(
                 not isinstance(brief.get(k), list) or len(brief[k]) < minimum or not all(_text(v) for v in brief[k])
                 for k, minimum in list_fields.items()
             ):
                 errors.append(f"{label}：分镜缺主要对象、状态、操作、反馈或来源")
+            elif static and len(brief["states"]) != 1:
+                errors.append(f"{label}：固定证据幕须登记一个状态")
     return by_question, errors
 
 

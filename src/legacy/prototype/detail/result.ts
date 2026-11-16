@@ -11,6 +11,8 @@ import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
 import JSZip from 'jszip'
 import { supportArchive } from '@/utils/sandbox/supportArchive'
+import { caseEquation, caseDocumentBody, hasCaseMath, renderCaseHtmlMath } from './documentMath'
+import mathCss from '@/styles/caseDocumentMath'
 
 export function resetDlvTab(){ dlvTab='paper'; }
 
@@ -48,7 +50,7 @@ export function paperDeliverHTML(){
     '<h3>目录</h3>'+
     '<ul><li>一、问题重述与信息结构分析</li><li>二、数据预处理与探索性分析</li><li>三、问题一：投放策略合理性诊断</li><li>四、问题二：关键词四象限分类</li><li>五、问题三：单元级投放与预算再分配</li><li>六、问题四：不确定性下的 CVaR 决策</li><li>七、灵敏度分析与稳健性检验</li><li>八、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
     '<h3>第三章（节选）</h3>'+
-    '<div class="formula">f(B) = A · B / (B + τ)　　f′(B) = A · τ / (B + τ)²　　KKT: A_u · τ_u / (B_u + τ_u)² = λ</div>'+
+  caseEquation(String.raw`\begin{gathered}f(B)=\frac{AB}{B+\tau},\qquad f'(B)=\frac{A\tau}{(B+\tau)^2}\\\text{KKT:}\quad \frac{A_u\tau_u}{(B_u+\tau_u)^2}=\lambda\end{gathered}`)+
     '<p>考虑到线性响应会高估高出价段流量，本文采用饱和型函数刻画"边际递减"，并配合半饱和出价 τ_u 拟合各单元曲线；在预算上限约束下，由 KKT 条件可解析地给出各单元边际效益相等的再分配方案，避免启发式……</p>'+
     '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
     '</div></div></div>'+
@@ -67,7 +69,7 @@ export function paperDeliverHTML(){
     '<h3>目录</h3>'+
     '<ul><li>一、问题重述与信息结构分析</li><li>二、数据预处理与探索性分析</li><li>三、问题一：确定信息下的单日 MILP 模型</li><li>四、问题二：预测驱动的两阶段滚动线性规划</li><li>五、问题三：四次预报下的多阶段滚动修正模型</li><li>六、问题四：电价不确定情形下的模型改造</li><li>七、灵敏度分析与稳健性检验</li><li>八、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
     '<h3>第三章（节选）</h3>'+
-    '<div class="formula">min　Σ_{t=1}^{144} p_t · g_t　　s.t.　g_t + PV_t + d_t = L_t + c_t,\nS_{t+1} = S_t + c_t − d_t / η,　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000</div>'+
+  caseEquation(String.raw`\begin{aligned}\min\quad&\sum_{t=1}^{144}p_tg_t\\\text{s.t.}\quad&g_t+PV_t+d_t=L_t+c_t,\\&S_{t+1}=S_t+c_t-\frac{d_t}{\eta},\quad1200\le S_t\le10800,\quad S_0=S_{144}=6000\end{aligned}`)+
     '<p>考虑到若不加充放电互斥约束，求解器会得到同一时段既充又放的假最优解（能量在 η ≠ 1 时被凭空放大），本文引入 0-1 变量 u_t，并配合单时段上限 833.33 kWh 建立紧的上界，保证所得解为全局最优……</p>'+
     '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
     '</div></div></div>'+
@@ -90,7 +92,12 @@ export function P1_paperDeliverHTML(){
     '<h3>目录</h3>'+
     '<ul><li>一、问题重述与信息结构</li><li>二、机理分析与控制方程</li><li>三、数值方法：有限体积离散</li><li>四、问题一：预热平衡阶段模拟</li><li>五、问题二：全过程热湿耦合模拟</li><li>六、问题三：烘干时长判定</li><li>七、问题四：动边界收缩模型</li><li>八、灵敏度分析与稳健性检验</li><li>九、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
     '<h3>第二章（节选）</h3>'+
-    '<div class="formula">∂C/∂t = (1/r)·∂/∂r( r·D(C,T)·∂C/∂r )　　r ∈ [0, R]\nρ(C)·cp(C)·∂T/∂t = (1/r)·∂/∂r( r·k(C)·∂T/∂r )\n边界：-D·∂C/∂r|R = km·(C|R−Ca(t))，　-k·∂T/∂r|R = h·(T|R−Ta(t))，　∂/∂r|0 = 0</div>'+
+  caseEquation(String.raw`\begin{aligned}
+    \frac{\partial C}{\partial t}&=\frac1r\frac{\partial}{\partial r}\left(rD(C,T)\frac{\partial C}{\partial r}\right),\quad r\in[0,R]\\
+    \rho(C)c_p(C)\frac{\partial T}{\partial t}&=\frac1r\frac{\partial}{\partial r}\left(rk(C)\frac{\partial T}{\partial r}\right)\\
+    \text{边界：}\quad -D\left.\frac{\partial C}{\partial r}\right|_R&=k_m(C|_R-C_a(t)),\\
+    -k\left.\frac{\partial T}{\partial r}\right|_R&=h(T|_R-T_a(t)),\quad \left.\frac{\partial}{\partial r}\right|_0=0
+  \end{aligned}`)+
     '<p>考虑到长径比 12.5 ≫ 1，轴向温度梯度相比径向可忽略（端面贡献约 4%），本文将三维问题简化为径向一维柱坐标模型。离散时中心胞元取四分之一圆（体积 dr²/8），表面半胞元的净通量为内部扩散补给减去表面对流传质，两类胞元的守恒形式保证全程质量/能量闭合……</p>'+
     '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
     '</div></div></div>'+
@@ -400,6 +407,19 @@ function caseResultFileHTML(file){
   }
   if(ext==='docx'||ext==='xlsx'||ext==='xls'){
     return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
+  }
+  if(text&&file.category==='paper'&&(ext==='md'||ext==='markdown'||hasCaseMath(text))){
+    if(ext==='md'||ext==='markdown') return caseResultCard(file,'<div class="doc">'+caseDocumentBody(text,file.name)+'</div>','Markdown · 直接预览');
+    var doc=new DOMParser().parseFromString(caseDocumentBody(text,file.name),'text/html');
+    if(renderCaseHtmlMath(doc.body)){
+      if(doc.body.firstElementChild?.classList.contains('case-doc-text')){
+        return caseResultCard(file,'<div class="doc">'+doc.body.innerHTML+'</div>','文本 · 直接预览');
+      }
+      var style=doc.createElement('style');
+      style.textContent=mathCss;
+      doc.head.append(style);
+      text='<!doctype html>'+doc.documentElement.outerHTML;
+    }
   }
   if(text){
     if(/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(text)){

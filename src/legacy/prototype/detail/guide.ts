@@ -3,6 +3,8 @@
 /* 详情页「实训指导书」。 */
 import { $, esc, toast } from '../shared/dom'
 import { BOOK } from '../data/cases/p3'
+import { caseDocumentBody, renderCaseHtmlMath } from './documentMath'
+import mathCss from '@/styles/caseDocumentMath'
 
 export function jumpBook(i){
   var el=$('sec-'+i); if(!el) return;
@@ -52,17 +54,19 @@ export function renderGuideBook(p,managed,sectionCard){
   if(!sectionCard) sectionCard=function(){return '';};
   var files=parseManagedFiles(managed.guideFilesJson,managed.guideFileName,managed.guideHtml);
   if(!files.length) return sectionCard('实训指导书','', 'html');
-  var parts=files.map(function(f,idx){
-    var text=f.text||'';
-    if(files.length>1 && f.name) text='<h2 class="guide-file-h">'+esc(f.name)+'</h2>'+text;
-    return text;
+  var doc=new DOMParser().parseFromString('', 'text/html');
+  files.forEach(function(f){
+    var part=new DOMParser().parseFromString(caseDocumentBody(f.text||'',f.name||''), 'text/html');
+    part.querySelectorAll('script,style').forEach(function(node){ node.remove(); });
+    if(files.length>1 && f.name){
+      var heading=doc.createElement('h2');
+      heading.className='guide-file-h';
+      heading.textContent=f.name;
+      doc.body.append(heading);
+    }
+    if(!/\.(?:md|markdown)$/i.test(f.name||'')) renderCaseHtmlMath(part.body);
+    doc.body.append(...part.body.childNodes);
   });
-  var raw=parts.join('\n');
-  var bodyMatch=raw.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-  var body=bodyMatch?bodyMatch[1]:raw;
-  var doc=new DOMParser().parseFromString(body,'text/html');
-  /* 去掉脚本与内联样式：避免脚本执行风险与样式污染，章节正文交给页面 .doc 样式排版 */
-  [].slice.call(doc.querySelectorAll('script,style')).forEach(function(n){n.remove();});
   /* 去掉正文里自带的「目录」块：左侧大纲已由本渲染器统一生成，避免页面出现两份目录 */
   stripInlineToc(doc);
   var heads=[].slice.call(doc.querySelectorAll('h1,h2,h3,h4'));
@@ -134,7 +138,7 @@ function downloadGuide(title,html){
     'h1,h2{color:#0b6e68}h3{color:#22384a;margin-top:26px}.note{background:#fff8e8;border:1px solid #fbe3b8;padding:10px 14px;border-radius:8px;margin:12px 0}'+
     '.formula{background:#eef7f6;border:1px solid #cfe9e6;padding:10px 14px;border-radius:8px;margin:12px 0}'+
     'ul{padding-left:22px}li{margin:6px 0}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #ddd;padding:8px 12px}'+
-    'img{max-width:100%}@media print{body{margin:0}}</style></head><body>'+html+'</body></html>';
+    'img{max-width:100%}@media print{body{margin:0}}'+mathCss+'</style></head><body>'+html+'</body></html>';
   try{
     var blob=new Blob([page],{type:'text/html;charset=utf-8'});
     var url=URL.createObjectURL(blob);

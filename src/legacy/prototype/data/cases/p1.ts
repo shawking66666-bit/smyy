@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 /* p1 案例正文与演示数据。 */
+import { caseEquation } from '../../detail/documentMath'
 
 /* p1（2026 国赛 A 题 · 中药材热风烘干）实训指导书 —— 与 BOOK 同构，按题切换 */
 export let P1_BOOK =[
@@ -18,8 +19,7 @@ export let P1_BOOK =[
  {t:'物理机理与控制方程',html:
   '<h3>二、物理机理与控制方程</h3>'+
   '<p>药材内部同时发生<b>导热</b>与<b>水分扩散</b>，两者在表面通过对流与烘房环境耦合：</p>'+
-  '<div class="formula">质量：∂C/∂t = (1/r)·∂/∂r( r·D(C,T)·∂C/∂r )\n'+
-  '能量：ρ(C)·cp(C)·∂T/∂t = (1/r)·∂/∂r( r·k(C)·∂T/∂r )</div>'+
+  caseEquation(String.raw`\begin{aligned}\text{质量：}\quad\frac{\partial C}{\partial t}&=\frac1r\frac{\partial}{\partial r}\left(rD(C,T)\frac{\partial C}{\partial r}\right)\\\text{能量：}\quad\rho(C)c_p(C)\frac{\partial T}{\partial t}&=\frac1r\frac{\partial}{\partial r}\left(rk(C)\frac{\partial T}{\partial r}\right)\end{aligned}`)+
   '<p><b>边界条件（Robin 第三类）</b>：</p>'+
   '<ul>'+
   '<li>表面 r=R：&nbsp;-k·∂T/∂r = h·(T|R − Ta(t))，&nbsp;&nbsp;-D·∂C/∂r = km·(C|R − Ca(t))；</li>'+
@@ -36,7 +36,7 @@ export let P1_BOOK =[
   '<li><b>表面半胞元</b>：内部扩散补给（−flux[-1]）减去表面对流传质（km·R·(C|R−Ca)）→ 这是<b>符号最容易写反</b>的地方；</li>'+
   '<li><b>时间推进</b>：显式 Euler，dt = 0.5 s（由 D·dt/dr² &lt; 1/4 限制，全程稳定）。</li>'+
   '</ul>'+
-  '<div class="formula">dC[-1] = ( −flux[-1] − km·R·(C[-1]−Ca) ) / ( R·dr )</div>'+
+  caseEquation(String.raw`dC[-1]=\frac{-\mathrm{flux}[-1]-k_m R(C[-1]-C_a)}{R\,dr}`)+
   '<p>问题四引入 <b>Landau（ξ = r/R(t)）坐标</b>把变域问题映射到固定域 [0,1]：扩散项除以 R(t)²，另产生一个指向中心的对流项 (ξ·Ṙ/R)·∂C/∂ξ——收缩"泵送效应"由此显式进入方程。</p>'+
   '<div class="note">自检三件套：① 干燥中后期 Cmax 单调下降且无振荡；② 预热段内部节点水分几乎不动（D 小 4 个量级）；③ 时间步减半结果不变（收敛性）。三条都过，数值解才算站得住。</div>'},
  {t:'从问题一到问题四的模型升级',html:
