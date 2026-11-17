@@ -12,7 +12,7 @@ function renderFormula(source: string, display: boolean, fallback: string): stri
     const math = temml.renderToString(source, { displayMode: display, trust: false, throwOnError: true, xml: true })
     return display ? '<span class="case-math-block">' + math + '</span>' : math
   } catch {
-    return escape(fallback)
+    return '<span class="case-math-error">' + escape(fallback) + '</span>'
   }
 }
 
@@ -53,11 +53,7 @@ export function renderCaseMarkdown(source: string): string {
   return md.render(source)
 }
 
-export function hasCaseMath(source: string): boolean {
-  return delimitedMath.test(source)
-}
-
-export function renderCaseHtmlMath(root: HTMLElement): boolean {
+export function renderCaseHtmlMath(root: HTMLElement, legacyFormulaBlocks = false): boolean {
   const doc = root.ownerDocument
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: node => node.parentElement?.closest('math, pre, code, script, style, textarea, noscript, mjx-container, .katex')
@@ -74,6 +70,21 @@ export function renderCaseHtmlMath(root: HTMLElement): boolean {
     for (let match = matches.exec(text); match; match = matches.exec(text)) {
       html += escape(text.slice(offset, match.index)) + renderMatch(match)
       offset = matches.lastIndex
+    }
+    if (!offset && legacyFormulaBlocks && node.parentElement?.closest('.case-legacy-fx')) {
+      // Older guides mark a block as a formula but mix prose and plain-text symbols inside it.
+      const symbols = /(?<![\w])(?:Σ_(?:\{[^{}\n]+\}|[a-z\d]+)|Σ车次|[a-zα-ω]_[a-z\d]+(?:\s*\/\s*(?:\d+(?:\.\d+)?|[a-z]\([a-z]_[a-z\d]+\)))?)(?!\w)/gi
+      for (const match of text.matchAll(symbols)) {
+        const raw = match[0]
+        const [numerator, denominator] = raw.split(/\s*\/\s*/)
+        const tex = numerator.replace('Σ车次', '\\sum_{\\text{车次}}').replace(/^Σ_/, '\\sum_')
+          .replace(/_([a-z\d]+)/gi, '_{$1}')
+        const source = denominator
+          ? '\\frac{' + tex + '}{' + denominator.replace(/_([a-z\d]+)/gi, '_{$1}') + '}'
+          : tex.replace(/∈/g, '\\in ').replace(/′/g, "'")
+        html += escape(text.slice(offset, match.index)) + renderFormula(source, false, raw)
+        offset = match.index + raw.length
+      }
     }
     if (!offset) continue
     const template = doc.createElement('template')

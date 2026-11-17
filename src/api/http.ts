@@ -301,6 +301,7 @@ export interface RequestOptions {
   timeoutMs?: number
   /** 跳过 Authorization 头（登录/刷新等公开端点） */
   skipAuth?: boolean
+  headers?: Record<string, string>
   signal?: AbortSignal
   /** multipart 上传：传 FormData 时不要设 Content-Type，浏览器自己带 boundary */
   formData?: FormData
@@ -382,11 +383,10 @@ async function rawFetch(path: string, options: RequestOptions = {}): Promise<Res
     return await fetch(url.toString(), {
       method,
       // multipart 时不设 Content-Type，由浏览器生成 boundary
-      headers: formData
-        ? skipAuth
-          ? {}
-          : buildHeaders(path, false, skipAuth)
-        : buildHeaders(path, body !== undefined, skipAuth),
+      headers: {
+        ...options.headers,
+        ...buildHeaders(path, !formData && body !== undefined, skipAuth),
+      },
       body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
       signal: controller.signal,
     })

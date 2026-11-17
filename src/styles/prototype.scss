@@ -394,6 +394,25 @@ svg{display:block}
 
 /* 指导书 */
 .book{display:grid;grid-template-columns:236px 1fr;gap:20px;align-items:start}
+.guide-book{grid-template-columns:236px minmax(0,1fr)}
+.guide-book > *{min-width:0}
+.guide-book .card-h h3,.guide-book .toc-item{overflow-wrap:anywhere}
+.guide-book .card-h .btn-ghost{flex-shrink:0}
+.guide-book .card-h{flex-wrap:wrap}
+.case-animation-viewer{width:100%;max-width:1480px;margin-inline:auto}
+.case-animation-tabs{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:12px}
+.case-anim-tab{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer;transition:background .16s,color .16s,transform .16s}
+.case-anim-tab[aria-pressed=true]{background:var(--blue-800);color:#fff}
+.case-anim-tab:active{transform:scale(.97)}
+.case-animation-frame{display:block;width:100%;height:clamp(480px,calc(100dvh - 210px),1040px);border:1px solid var(--line);border-radius:10px;background:#fff}
+.case-animation-stage{position:static;width:100%;max-width:none;margin:0;padding:0;border:0}
+.case-animation-exit{display:none}
+.case-animation-stage:modal{position:fixed;inset:0;display:flex;flex-direction:column;width:100%;height:100%;height:100dvh;max-height:none;background:#fff}
+.case-animation-stage:modal .case-animation-exit{display:block;align-self:flex-end;margin:8px 12px}
+.case-animation-stage:modal .case-animation-frame{flex:1;min-height:0;width:100%;max-height:none;border:0;border-radius:0}
+.guide-book > .toc{max-height:calc(100dvh - 150px);overflow-y:auto}
+.case-code-group + .case-code-group{margin-top:20px}
+.case-code-group > h4{margin:0 0 10px;font-size:16px}
 .toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;position:sticky;top:134px}
 .toc .tt{font-size:12px;color:var(--ink-3);font-weight:700;padding:0 8px 10px;letter-spacing:.5px}
 .toc button{
@@ -941,7 +960,8 @@ pre.code .c-str{color:#9BE0B4}
 
 @media(max-width:1100px){
   :root{--px:28px}
-  .book{grid-template-columns:1fr}
+  .book{grid-template-columns:minmax(0,1fr)}
+  .guide-book > .toc{max-height:min(28dvh,240px)}
   .toc{position:static}
   .anim-wrap{grid-template-columns:1fr}
   .drawer.on,.drawer.on.wide{width:440px}

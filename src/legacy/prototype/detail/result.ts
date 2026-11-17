@@ -11,8 +11,8 @@ import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
 import JSZip from 'jszip'
 import { supportArchive } from '@/utils/sandbox/supportArchive'
-import { caseEquation, caseDocumentBody, hasCaseMath, renderCaseHtmlMath } from './documentMath'
-import mathCss from '@/styles/caseDocumentMath'
+import { caseEquation } from './documentMath'
+import { interactiveCaseDocumentUrl, isInteractiveCaseHtml, renderCaseDocument } from './caseDocument'
 
 export function resetDlvTab(){ dlvTab='paper'; }
 
@@ -397,35 +397,28 @@ function caseResultFileHTML(file){
       '<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:clamp(640px, calc(100vh - 260px), 900px);border:1px solid #d9e8e7;border-radius:10px;background:#fff" src="'+esc(url)+'"></iframe>'+
       '<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>','PDF · 内嵌预览');
   }
+  if(ext==='svg'&&/\.bin(?:\?|$)/i.test(url)){
+    return caseResultCard(file,caseResultDownloadCard(file),'SVG · 下载原件');
+  }
   if(CASE_RESULT_IMAGE_EXT.indexOf(ext)>=0&&url){
     return caseResultCard(file,
       '<div style="text-align:center"><img src="'+esc(url)+'" alt="'+esc(file.name)+'" loading="lazy" style="max-width:100%;height:auto;border-radius:10px;border:1px solid #e2eeed" /></div>'+
       '<div style="margin-top:10px;text-align:center">'+caseResultOpenLink(file)+'</div>','图片 · 直接预览');
   }
   if(ext==='csv'&&url){
-    return caseResultCard(file,'<div class="case-csv" data-case-csv="'+esc(url)+'">正在载入表格…</div>','表格 · 在线预览');
+    return caseResultCard(file,'<div class="case-csv" data-case-csv="'+esc(url)+'">正在载入表格…</div>'+
+      caseResultDownloadCard(file),'表格 · 在线预览');
   }
   if(ext==='docx'||ext==='xlsx'||ext==='xls'){
     return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
   }
-  if(text&&file.category==='paper'&&(ext==='md'||ext==='markdown'||hasCaseMath(text))){
-    if(ext==='md'||ext==='markdown') return caseResultCard(file,'<div class="doc">'+caseDocumentBody(text,file.name)+'</div>','Markdown · 直接预览');
-    var doc=new DOMParser().parseFromString(caseDocumentBody(text,file.name),'text/html');
-    if(renderCaseHtmlMath(doc.body)){
-      if(doc.body.firstElementChild?.classList.contains('case-doc-text')){
-        return caseResultCard(file,'<div class="doc">'+doc.body.innerHTML+'</div>','文本 · 直接预览');
-      }
-      var style=doc.createElement('style');
-      style.textContent=mathCss;
-      doc.head.append(style);
-      text='<!doctype html>'+doc.documentElement.outerHTML;
-    }
-  }
   if(text){
-    if(/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(text)){
-      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(text)+'"></iframe>','HTML · 直接预览');
+    if(isInteractiveCaseHtml(text,file.name)){
+      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(interactiveCaseDocumentUrl(text))+'"></iframe>','HTML · 直接预览');
     }
-    return caseResultCard(file,'<pre class="doc-plain">'+esc(text)+'</pre>','文本 · 直接预览');
+    var body=renderCaseDocument(text,file.name);
+    return caseResultCard(file,'<div class="doc case-document">'+body.innerHTML+'</div>'+
+      (url?'<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>':''),'文档 · 直接预览');
   }
   if(url&&(ext==='html'||ext==='htm')){
     return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(url)+'"></iframe>','HTML · 直接预览');
@@ -479,7 +472,10 @@ export function wireResultFiles(){
     var url=node.getAttribute('data-case-csv')||'';
     fetch(url).then(function(res){
       if(!res.ok) throw new Error('HTTP '+res.status);
-      return res.text();
+      return res.arrayBuffer().then(function(bytes){
+        try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
+        catch { return new TextDecoder('gb18030').decode(bytes); }
+      });
     }).then(function(text){
       node.innerHTML=csvToTableHTML(text);
     }).catch(function(e){
@@ -492,13 +488,16 @@ export function renderUnifiedResultPanel(p,managed){
   var entries=caseResultEntries(managed);
   var paperFiles=entries.filter(function(file){return file.category==='paper';});
   var supportFiles=entries.filter(function(file){return file.category!=='paper';});
-  var resultText=entries.length?(entries[0].text||''):'';
-  resultText=resultText||(managed&&managed.resultHtml)||'';
+  var legacyPaper=managed?.resultHtml ? {
+    name: managed.resultFileName || '成果.html',
+    text: managed.resultHtml,
+    ext: caseResultExt(managed.resultFileName || '成果.html'),
+  } : null;
   var builtIn=state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5';
 
   var paper=paperFiles.length
     ? paperFiles.map(caseResultFileHTML).join('')
-    : (builtIn ? paperDeliverHTML() : (resultText ? '<div class="result-source">'+resultText+'</div>' : '<div class="result-empty">暂无论文初稿</div>'));
+    : (builtIn ? paperDeliverHTML() : (legacyPaper ? caseResultFileHTML(legacyPaper) : '<div class="result-empty">暂无论文初稿</div>'));
 
   var support=supportFiles.length
     ? (caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='code';}),'源代码')+

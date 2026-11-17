@@ -21,6 +21,7 @@
     "@element-plus/icons-vue": "^2.3.1",
     "@xmldom/xmldom": "0.9.12",
     "codemirror": "^6.0.2",
+    "dompurify": "3.4.18",
     "element-plus": "^2.8.0",
     "file-saver": "^2.0.5",
     "html-docx-js": "^0.3.1",

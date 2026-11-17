@@ -191,25 +191,30 @@
 
           <div class="cover-section">
             <div class="cover-preview">
-              <img
-                v-if="coverPreview && !coverBroken"
-                :src="coverPreview"
-                alt="案例封面预览"
-                @error="coverBroken = true"
-              />
-              <div v-else class="cover-empty">暂无封面</div>
-              <span v-if="coverPreview && !form.coverImage" class="cover-badge">内置封面</span>
+              <Transition name="cover-fade">
+                <img
+                  v-if="coverPreview && !coverBroken"
+                  :key="coverPreview"
+                  :src="coverPreview"
+                  alt="案例封面预览"
+                  @error="coverBroken = true"
+                />
+                <div v-else class="cover-empty">暂无封面</div>
+              </Transition>
+              <Transition name="cover-fade">
+                <span v-if="coverPreview && !form.coverImage" class="cover-badge">内置封面</span>
+              </Transition>
             </div>
             <div class="cover-info">
               <strong>首页封面</strong>
-              <small>这张图就是首页卡片上的封面。可以上传本地图片，也可以让后端调生图模型按题目重新画一张。</small>
+              <small>上传本地图片，或由预览图生成助手按题目重绘首页卡片封面</small>
               <p v-if="coverPreview && !form.coverImage" class="hint ok-hint">
                 当前显示的是随前端发布的内置封面（<code>/cases/{{ normalizeCaseId(form.protoId, editing?.slug) }}/cover/cover.jpg</code>）。上传或生成后会换成新图。
               </p>
               <div class="cover-actions">
-                <label v-if="canOrAdmin(PERM.CASE_COVER_UPLOAD)" class="btn secondary" :class="{ disabled: coverBusy }">
+                <label v-if="canOrAdmin(PERM.CASE_COVER_UPLOAD)" class="btn secondary" :class="{ disabled: coverBusy || coverGenBusy }">
                   {{ coverBusy ? '上传中…' : '上传图片' }}
-                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden @change="pickCover" />
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" :disabled="coverBusy || coverGenBusy" hidden @change="pickCover" />
                 </label>
                 <button
                   v-if="canOrAdmin(PERM.CASE_COVER_GENERATE)"
@@ -218,29 +223,38 @@
                   :disabled="coverGenBusy || coverBusy"
                   @click="regenerateCover"
                 >
-                  {{ coverGenBusy ? '生成中，请稍候…' : '重新调用生图模型生成' }}
+                  {{ coverGenBusy ? '预览图生成中…' : '重新生成封面' }}
                 </button>
               </div>
               <p v-if="coverError" class="err">{{ coverError }}</p>
               <p v-else-if="!editing" class="hint">新案例要先保存一次才能上传或生成封面（封面落在 <code>&lt;编号&gt;/cover/</code>）。</p>
-              <p v-else-if="coverModel.checked && !coverModel.available" class="hint">{{ coverModel.hint }}</p>
+              <p v-else-if="!coverGenBusy && coverModel.checked && !coverModel.available && canOrAdmin(PERM.CASE_COVER_GENERATE)" class="hint">{{ coverModel.hint }}</p>
             </div>
           </div>
 
           <div class="upload-section">
             <div class="upload-section-head">
-              <div><strong>实训指导书</strong><small>HTML / Markdown / TXT，上传后会在案例中按文档预览</small></div>
+              <div><strong>实训指导书</strong><small>支持 HTML / Markdown / TXT，推荐为公式添加 LaTeX 标记</small></div>
               <span class="upload-state" :class="{ ready: sectionReady('guide') }">{{ sectionState('guide') }}</span>
             </div>
             <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'guide')">
-              <input type="file" multiple accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'guide')" />
+              <input type="file" multiple accept=".html,.htm,.md,.markdown,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'guide')" />
               <span class="upload-icon">↑</span><span class="upload-main">点击选择或拖入指导书文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
             </label>
             <div v-if="formFiles.guide.length" class="selected-file-list">
-              <div v-for="(file, index) in formFiles.guide" :key="`${file.name}-${index}`" class="selected-file">
-                <span>文件</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
-                <button type="button" @click="removeSectionFile('guide', index)">移除</button>
-              </div>
+              <template v-for="(file, index) in formFiles.guide" :key="`${file.name}-${index}`">
+                <div class="selected-file">
+                  <span>文件</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                  <button type="button" class="file-preview-button" :aria-expanded="previewFile === file"
+                    @click="previewFile = previewFile === file ? null : file">
+                    {{ previewFile === file ? '收起预览' : '预览' }}
+                  </button>
+                  <button type="button" @click="removeSectionFile('guide', index)">移除</button>
+                </div>
+                <Transition name="file-preview">
+                  <CaseDocumentPreview v-if="previewFile === file" :name="file.name" :text="file.text" section="guide" />
+                </Transition>
+              </template>
             </div>
           </div>
 
@@ -253,12 +267,20 @@
               <div class="segment-head">
                 <div class="segment-index">{{ String(index + 1).padStart(2, '0') }}</div>
                 <input v-model="segment.label" :aria-label="`第 ${index + 1} 段标题`" placeholder="全局分析 / 问题一" />
+                <button v-if="segment.html" type="button" class="link-btn" :aria-expanded="animationPreviewId === segment.id"
+                  @click="animationPreviewId = animationPreviewId === segment.id ? null : segment.id">
+                  {{ animationPreviewId === segment.id ? '收起预览' : '预览' }}
+                </button>
                 <button v-if="animationSegments.length > 1" type="button" class="text-danger" @click="removeAnimationSegment(segment.id)">移除</button>
               </div>
               <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropAnimationFile($event, segment.id)">
                 <input type="file" accept=".html,.htm,text/html" @change="readAnimationFile($event, segment.id)" />
                 <span class="upload-icon">◇</span><span class="upload-main">{{ segment.fileName || '选择本段 HTML 文件' }}</span><span class="upload-sub">支持独立 HTML、内嵌 CSS / JavaScript</span>
               </label>
+              <Transition name="file-preview">
+                <CaseDocumentPreview v-if="animationPreviewId === segment.id && segment.html"
+                  :name="segment.fileName || segment.label" :text="segment.html" section="animation" />
+              </Transition>
             </div>
           </div>
 
@@ -271,7 +293,7 @@
               <span class="upload-state" :class="{ ready: sectionReady('attachments') }">{{ sectionState('attachments') }}</span>
             </div>
             <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropAttachmentFiles($event)">
-              <input type="file" multiple :accept="ATTACHMENT_ACCEPT" @change="pickAttachmentFiles" />
+              <input type="file" multiple @change="pickAttachmentFiles" />
               <span class="upload-icon">▣</span>
               <span class="upload-main">点击选择或拖入题目附件</span>
               <span class="upload-sub">任意格式，可多选；单文件不超过 {{ ATTACHMENT_MAX_MB }}MB</span>
@@ -280,6 +302,7 @@
               <div v-for="file in formFiles.attachments" :key="file.key" class="selected-file">
                 <span>附件</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
                 <i v-if="file.uploading" class="uploading">上传中…</i>
+                <span v-else-if="file.error" class="file-error" role="status">{{ file.error }}</span>
                 <button type="button" :disabled="file.uploading" @click="removeAttachmentFile(file.key)">移除</button>
               </div>
             </div>
@@ -321,6 +344,7 @@
                 <span class="upload-main">给「{{ group.label }}」添加代码文件</span>
                 <span class="upload-sub">可以一次选多个；同名文件再次上传会覆盖</span>
               </label>
+              <p v-if="sectionCount('code') && !group.files.length" class="hint" role="status">这一组没有代码文件，保存后不会在详情页显示</p>
 
               <div v-if="group.files.length" class="code-order-list">
                 <div v-for="(file, index) in group.files" :key="`${file.name}-${index}`" class="code-order-item">
@@ -332,6 +356,14 @@
                     </div>
                     <input v-model="file.title" type="text" maxlength="40" placeholder="步骤标题（选填），如：数据预处理" />
                     <input v-model="file.note" type="text" maxlength="120" placeholder="一句话说明（选填），如：读附件1，产出 clean.xlsx" />
+                    <select v-if="codeGroups.length > 1" class="code-group-target"
+                      :aria-label="`移动 ${file.name} 到其他分组`" value=""
+                      @change="moveCodeFileToGroup(group, index, $event)">
+                      <option value="" disabled>移动到其他分组</option>
+                      <option v-for="target in codeGroups.filter(item => item.id !== group.id)" :key="target.id" :value="target.id">
+                        {{ target.label.trim() || caseCodeGroupLabel(target.step) }}
+                      </option>
+                    </select>
                   </div>
                   <div class="code-order-actions">
                     <button type="button" :disabled="index === 0" title="上移" @click="moveCodeFile(group.id, index, -1)">↑</button>
@@ -345,7 +377,7 @@
 
           <div class="upload-section">
             <div class="upload-section-head">
-              <div><strong>成果与数据</strong><small>默认提交论文；表格 / 代码 / 图片 / 数据文件按需添加入口</small></div>
+              <div><strong>成果与数据</strong><small>运行生成的 CSV 和其他产物可上传到「支撑文件」</small></div>
               <span class="upload-state" :class="{ ready: sectionReady('result') }">{{ sectionState('result') }}</span>
             </div>
 
@@ -355,7 +387,7 @@
                 <small>{{ cat.hint }} · 单文件不超过 {{ cat.maxMB }}MB</small>
                 <span class="grow"></span>
                 <button
-                  v-if="cat.key !== 'paper'"
+                  v-if="cat.key !== 'paper' && cat.key !== 'file'"
                   type="button"
                   class="link-btn"
                   @click="removeResultCategory(cat.key)"
@@ -368,11 +400,22 @@
                 <span class="upload-sub">{{ cat.hint }}，可多选；选完即上传到暂存区，提交时归入本案例</span>
               </label>
               <div v-if="resultFilesOf(cat.key).length" class="selected-file-list">
-                <div v-for="file in resultFilesOf(cat.key)" :key="file.key" class="selected-file">
-                  <span>{{ cat.label }}</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
-                  <i v-if="file.uploading" class="uploading">上传中…</i>
-                  <button type="button" :disabled="file.uploading" @click="removeResultFile(file.key)">移除</button>
-                </div>
+                <template v-for="file in resultFilesOf(cat.key)" :key="file.key">
+                  <div class="selected-file">
+                    <span>{{ cat.label }}</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                    <i v-if="file.uploading" class="uploading">上传中…</i>
+                    <span v-else-if="file.error" class="file-error" role="status">{{ file.error }}</span>
+                    <button v-if="file.text !== undefined" type="button" class="file-preview-button" :aria-expanded="previewFile === file"
+                      @click="previewFile = previewFile === file ? null : file">
+                      {{ previewFile === file ? '收起预览' : '预览' }}
+                    </button>
+                    <button type="button" :disabled="file.uploading" @click="removeResultFile(file.key)">移除</button>
+                  </div>
+                  <Transition name="file-preview">
+                    <CaseDocumentPreview v-if="previewFile === file && file.text !== undefined"
+                      :name="file.name" :text="file.text" section="result" />
+                  </Transition>
+                </template>
               </div>
             </div>
 
@@ -428,7 +471,9 @@ import { useRouter } from 'vue-router'
 
 import SiteSelect from '@/components/common/SiteSelect.vue'
 import SiteNav from '@/components/site/SiteNav.vue'
+import CaseDocumentPreview from '@/components/site/CaseDocumentPreview.vue'
 import { caseCoverOf, normalizeCaseId, staticCaseCover } from '@/utils/caseCover'
+import { caseCodeGroupLabel, groupCaseCodeFiles } from '@/utils/caseCodeGroups'
 import {
   outsourcedCaseApi,
   type CaseDicts,
@@ -495,7 +540,7 @@ const manual = reactive({ category: false, problemType: false })
  *
  * order / title / note 是 2026-10-23 新增的运行顺序元数据（代码板块用）：
  * 小白打开案例页要能看出「先跑哪个、这一步干什么」，所以除了文件名还要标题与说明。
- * 后端 storeFiles 会把它们原样存进 filesJson（见 copyExtraFields）。
+ * 后端 storeFiles 把代码元数据与文件路径一起存进 filesJson。
  */
 type UploadFile = {
   name: string
@@ -505,6 +550,7 @@ type UploadFile = {
   order?: number
   /** 代码分组（global / problem1..4）：决定落盘子目录，也决定页面上归到哪一题 */
   step?: string
+  groupLabel?: string
   /** 给人看的步骤标题，如「数据预处理」；空则显示文件名 */
   title?: string
   /** 一句话说明，如「读附件1，产出 clean.xlsx」 */
@@ -571,7 +617,7 @@ const RESULT_CATEGORY_DEFS: ResultCategoryDef[] = [
   {
     key: 'data',
     label: '数据文件',
-    hint: 'CSV / Excel / JSON / DAT / MAT / ZIP，赛题附件放这里',
+    hint: 'CSV / Excel / JSON / DAT / MAT / ZIP',
     exts: ['csv', 'xlsx', 'xls', 'json', 'txt', 'dat', 'mat', 'zip', 'rar', '7z', 'parquet'],
     accept: '.csv,.xlsx,.xls,.json,.txt,.dat,.mat,.zip,.rar,.7z,.parquet',
     maxMB: 100,
@@ -606,6 +652,7 @@ interface ResultFile {
   mime?: string
   sandboxSourceKey?: string
   uploading?: boolean
+  error?: string
 }
 
 /**
@@ -626,6 +673,7 @@ interface AttachmentFile {
   url?: string
   mime?: string
   uploading?: boolean
+  error?: string
 }
 
 const form = reactive({
@@ -642,6 +690,8 @@ const form = reactive({
   pinned: false,
   sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
 })
+const previewFile = ref<UploadFile | ResultFile | null>(null)
+const animationPreviewId = ref<number | null>(null)
 const formFiles = reactive<{ guide: UploadFile[]; result: ResultFile[]; replay: UploadFile[]; attachments: AttachmentFile[] }>({
   guide: [],
   result: [],
@@ -677,12 +727,12 @@ function createCodeGroup(index: number): CodeGroup {
   return {
     id: nextCodeGroupId++,
     step: codeStepOf(index),
-    label: index === 0 ? '全局 / 预处理' : `问题${toChineseNumber(index)}`,
+    label: caseCodeGroupLabel(codeStepOf(index)),
     files: [],
   }
 }
 /** 已开启的成果入口，论文常开。 */
-const enabledResultKeys = ref<ResultCategory[]>(['paper'])
+const enabledResultKeys = ref<ResultCategory[]>(['paper', 'file'])
 const enabledResultCategories = computed(() =>
   RESULT_CATEGORY_DEFS.filter((cat) => enabledResultKeys.value.includes(cat.key)),
 )
@@ -750,6 +800,8 @@ onMounted(async () => {
 })
 
 function resetForm(item?: OutsourcedCase) {
+  previewFile.value = null
+  animationPreviewId.value = null
   animationSegments.value = [{ id: 1, key: 'global', label: '全局分析', fileName: '', html: '' }]
   nextSegmentId = 2
   codeGroups.value = [createCodeGroup(0)]
@@ -927,7 +979,7 @@ function restoreFiles(
  * 编辑态还原代码分组。
  *
  * 老数据没有 step 字段（全部平铺在 code/ 下），统一归到「全局 / 预处理」；
- * 新数据按 step 建组并按 order 排序。组内顺序保留 order，组间按 global → problemN。
+ * 新数据按 step 建组，按 order 恢复分组和组内顺序。
  */
 function restoreCodeGroups(item?: OutsourcedCase) {
   codeGroups.value = []
@@ -954,32 +1006,19 @@ function restoreCodeGroups(item?: OutsourcedCase) {
     codeGroups.value = [createCodeGroup(0)]
     return
   }
-  const buckets = new Map<string, UploadFile[]>()
-  for (const file of parsed) {
-    const step = file.step && /^(global|problem[1-9])$/.test(file.step) ? file.step : 'global'
-    if (!buckets.has(step)) buckets.set(step, [])
-    buckets.get(step)!.push(file)
-  }
-  const order = (step: string) => (step === 'global' ? 0 : Number(step.replace('problem', '')) || 99)
-  for (const step of [...buckets.keys()].sort((a, b) => order(a) - order(b))) {
-    const index = order(step)
-    const group = createCodeGroup(index)
-    group.step = step
-    group.label = step === 'global' ? '全局 / 预处理' : `问题${toChineseNumber(index)}`
-    group.files = buckets
-      .get(step)!
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map((file) => ({ ...file, step }))
-    codeGroups.value.push(group)
+  for (const { step, label, files } of groupCaseCodeFiles(parsed)) {
+    codeGroups.value.push({ id: nextCodeGroupId++, step, label, files })
   }
 }
 
 function addCodeGroup() {
-  if (codeGroups.value.length >= 10) {
-    formError.value = '代码最多分 10 组（全局 + 问题一至九）'
-    return
+  for (let index = 1; index <= 9; index++) {
+    if (!codeGroups.value.some(group => group.step === codeStepOf(index))) {
+      codeGroups.value.push(createCodeGroup(index))
+      return
+    }
   }
-  codeGroups.value.push(createCodeGroup(codeGroups.value.length))
+  formError.value = '最多可以添加九个问题章节'
 }
 
 function removeCodeGroup(id: number) {
@@ -993,10 +1032,6 @@ function moveCodeGroup(id: number, delta: number) {
   if (index < 0 || target < 0 || target >= codeGroups.value.length) return
   const [moved] = codeGroups.value.splice(index, 1)
   codeGroups.value.splice(target, 0, moved)
-  // 分组顺序变了，step 跟着重排，落盘目录才与页面顺序一致
-  codeGroups.value.forEach((group, i) => {
-    if (i > 0 || group.step === 'global') group.step = codeStepOf(i)
-  })
 }
 
 /** 读文件成文本（代码/指导书/复现都走这条）；单文件 30MB 上限。 */
@@ -1035,6 +1070,20 @@ function removeCodeFile(groupId: number, index: number) {
   group?.files.splice(index, 1)
 }
 
+function moveCodeFileToGroup(source: CodeGroup, index: number, event: Event) {
+  const select = event.target as HTMLSelectElement
+  const target = codeGroups.value.find(group => group.id === Number(select.value))
+  select.value = ''
+  if (!target) return
+  const file = source.files[index]
+  if (target.files.some(item => item.name === file.name)) {
+    formError.value = '目标分组已包含同名文件'
+    return
+  }
+  source.files.splice(index, 1)
+  target.files.push(file)
+}
+
 function moveCodeFile(groupId: number, index: number, delta: number) {
   const group = codeGroups.value.find((item) => item.id === groupId)
   if (!group) return
@@ -1049,7 +1098,7 @@ function flattenCodeFiles(): UploadFile[] {
   const out: UploadFile[] = []
   codeGroups.value.forEach((group) => {
     group.files.forEach((file) => {
-      out.push({ ...file, step: group.step, order: out.length + 1 })
+      out.push({ ...file, step: group.step, groupLabel: group.label.trim(), order: out.length + 1 })
     })
   })
   return out
@@ -1063,10 +1112,6 @@ function newAttachmentKey(): string {
 
 /** 附件支持全格式（赛题附件很杂），单文件 100MB。 */
 const ATTACHMENT_MAX_MB = 100
-const ATTACHMENT_ACCEPT =
-  '.pdf,.doc,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.dat,.mat,.zip,.rar,.7z,.tar,.gz,.png,.jpg,.jpeg,.webp,.gif,.bmp,.py,.m,.r,.sav,.dta,.parquet,.html,.htm'
-const ATTACHMENT_TEXTS = ['txt', 'md', 'csv', 'json', 'html', 'htm']
-
 async function ingestAttachmentFiles(files: File[]) {
   const errors: string[] = []
   for (const file of files) {
@@ -1074,34 +1119,18 @@ async function ingestAttachmentFiles(files: File[]) {
       errors.push(`「${file.name}」超过 ${ATTACHMENT_MAX_MB}MB 上限`)
       continue
     }
-    const ext = (file.name.split('.').pop() || '').toLowerCase()
-    const isText = ATTACHMENT_TEXTS.includes(ext)
-    const entry: AttachmentFile = {
+    formFiles.attachments.push({
       key: newAttachmentKey(),
       name: file.name,
       size: file.size,
-      kind: isText ? 'text' : 'binary',
-    }
-    formFiles.attachments.push(entry)
-    if (isText) {
-      try {
-        entry.text = await file.text()
-      } catch {
-        formFiles.attachments = formFiles.attachments.filter((item) => item.key !== entry.key)
-        errors.push(`「${file.name}」读取失败`)
-      }
-      continue
-    }
-    entry.uploading = true
+      kind: 'binary',
+      uploading: true,
+    })
+    const entry = formFiles.attachments[formFiles.attachments.length - 1]
     try {
-      // 附件与成果共用同一套暂存通道，只是分类固定为 attachment
-      const staged = await outsourcedCaseApi.uploadResultAsset(file, 'attachment')
-      entry.token = staged.token
-      entry.mime = staged.mime
-      entry.size = staged.size || entry.size
+      await stageCaseFile(entry, file, 'attachment')
     } catch (e) {
-      formFiles.attachments = formFiles.attachments.filter((item) => item.key !== entry.key)
-      errors.push(e instanceof Error ? e.message : `「${file.name}」上传失败`)
+      entry.error = e instanceof Error ? e.message : '上传失败'
     } finally {
       entry.uploading = false
     }
@@ -1157,14 +1186,13 @@ function restoreAttachmentFiles(item?: OutsourcedCase) {
  * 附件提交体：库里已有的带 path 原样带回，新上传的带 token，纯文本带 text。
  * 三种形态与成果同构，后端 applyAttachmentFiles 按形态分流。
  */
-function attachmentFilesPayload(): string | null {
-  if (!formFiles.attachments.length) return null
+function attachmentFilesPayload(): string {
   return JSON.stringify(
     formFiles.attachments.map((file) => {
       if (file.token) {
         return { name: file.name, kind: file.kind, token: file.token, size: file.size, mime: file.mime }
       }
-      if (file.kind === 'text' && typeof file.text === 'string') {
+      if (!file.path && file.kind === 'text' && typeof file.text === 'string') {
         return { name: file.name, kind: 'text', text: file.text, size: file.size }
       }
       return { name: file.name, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime }
@@ -1216,7 +1244,7 @@ function coverFailure(e: unknown, fallback: string): string {
 }
 
 async function loadCoverAvailability() {
-  if (coverModel.checked) return
+  if (coverModel.checked || !canOrAdmin(PERM.CASE_COVER_GENERATE)) return
   coverModel.checked = true
   try {
     const info = await outsourcedCaseApi.coverAvailable()
@@ -1254,7 +1282,7 @@ async function pickCover(event: Event) {
   }
 }
 
-/** 调生图模型重新生成封面。 */
+/** 调预览图生成助手重新生成封面。 */
 async function regenerateCover() {
   const protoId = editing.value?.protoId
   if (!protoId) {
@@ -1264,14 +1292,12 @@ async function regenerateCover() {
   coverGenBusy.value = true
   coverError.value = ''
   try {
-    await loadCoverAvailability()
-    if (!coverModel.available) {
-      coverError.value = coverModel.hint || '后端未配置生图模型'
-      return
-    }
     const updated = await outsourcedCaseApi.generateCover(protoId)
-    form.coverImage = updated.coverImage || ''
-    coverBroken.value = false
+    coverModel.available = true
+    if (editing.value?.protoId === protoId) {
+      form.coverImage = updated.coverImage || ''
+      coverBroken.value = false
+    }
     applyCasePatch(protoId, updated)
     flashFor('封面已重新生成')
   } catch (e) {
@@ -1446,31 +1472,27 @@ async function ingestResultFiles(files: File[], category: ResultCategory) {
       size: file.size,
       category,
       kind: isText ? 'text' : 'binary',
+      uploading: true,
     })
     const entry = formFiles.result[formFiles.result.length - 1]
-    if (isText) {
-      try {
-        entry.text = await file.text()
-      } catch (e) {
-        formFiles.result = formFiles.result.filter((item) => item.key !== entry.key)
-        errors.push(`「${file.name}」读取失败`)
-      }
-      continue
-    }
-    entry.uploading = true
     try {
-      const staged = await outsourcedCaseApi.uploadResultAsset(file, category)
-      entry.token = staged.token
-      entry.mime = staged.mime
-      entry.size = staged.size || entry.size
+      if (isText) entry.text = await file.text()
+      else await stageCaseFile(entry, file, category)
     } catch (e) {
-      formFiles.result = formFiles.result.filter((item) => item.key !== entry.key)
-      errors.push(e instanceof Error ? e.message : `「${file.name}」上传失败`)
+      entry.error = e instanceof Error ? e.message : '读取或上传失败'
     } finally {
       entry.uploading = false
     }
   }
   formError.value = errors.join('；')
+}
+
+async function stageCaseFile(entry: ResultFile | AttachmentFile, file: File, category: ResultCategory | 'attachment') {
+  const staged = await outsourcedCaseApi.uploadResultAsset(file, category)
+  if (!staged?.token) throw new Error('服务器没有返回上传凭证，请重新选择文件')
+  entry.token = staged.token
+  entry.mime = staged.mime
+  entry.size = staged.size || entry.size
 }
 
 async function pickResultFiles(event: Event, category: ResultCategory) {
@@ -1528,7 +1550,8 @@ function restoreResultFiles(item?: OutsourcedCase) {
   const existing = new Set(formFiles.result.map((file) => file.category))
   enabledResultKeys.value = [
     'paper',
-    ...RESULT_CATEGORY_DEFS.map((def) => def.key).filter((key) => key !== 'paper' && existing.has(key)),
+    'file',
+    ...RESULT_CATEGORY_DEFS.map((def) => def.key).filter((key) => key !== 'paper' && key !== 'file' && existing.has(key)),
   ]
   stored.result = formFiles.result.length > 0
 }
@@ -1540,7 +1563,7 @@ function resultFilesPayload(): string {
       if (file.token) {
         return { name: file.name, category: file.category, kind: file.kind, token: file.token, size: file.size, mime: file.mime }
       }
-      if (file.kind === 'text' && typeof file.text === 'string') {
+      if (!file.path && file.kind === 'text' && typeof file.text === 'string') {
         return { name: file.name, category: file.category, kind: 'text', text: file.text, size: file.size }
       }
       return { name: file.name, category: file.category, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime, sandboxSourceKey: file.sandboxSourceKey }
@@ -1626,11 +1649,19 @@ function sectionCount(section: SectionKey): number {
 
 /** 板块上传状态：本次新选文件→已准备；数据库已有内容→已上传；都没有→待上传 */
 function sectionState(section: SectionKey): string {
+  if (section === 'attachments' || section === 'result') {
+    const files = formFiles[section]
+    if (files.some(file => file.uploading)) return '上传中'
+    if (files.some(file => file.error)) return '有文件失败'
+    if (files.length && files.every(file => file.path)) return '已上传'
+  }
   if (sectionCount(section)) return '已准备'
   return stored[section] ? '已上传' : '待上传'
 }
 
 function sectionReady(section: SectionKey): boolean {
+  if ((section === 'attachments' || section === 'result') &&
+    formFiles[section].some(file => file.uploading || file.error)) return false
   return sectionCount(section) > 0 || stored[section]
 }
 
@@ -1720,13 +1751,13 @@ async function submit() {
   if (formFiles.result.some((file) => file.uploading)) {
     problems.push('成果文件还在上传中，请等上传完成后再保存')
   }
-  if (formFiles.result.some((file) => !file.token && !file.path && file.kind === 'binary')) {
+  if (formFiles.result.some((file) => file.error || (!file.token && !file.path && file.kind === 'binary' && !file.uploading))) {
     problems.push('有成果文件没有上传成功，请移除后重新选择')
   }
   if (formFiles.attachments.some((file) => file.uploading)) {
     problems.push('题目附件还在上传中，请等上传完成后再保存')
   }
-  if (formFiles.attachments.some((file) => !file.token && !file.path && file.kind === 'binary')) {
+  if (formFiles.attachments.some((file) => file.error || (!file.token && !file.path && file.kind === 'binary' && !file.uploading))) {
     problems.push('有附件没有上传成功，请移除后重新选择')
   }
   if (problems.length) {
@@ -1766,6 +1797,7 @@ async function submit() {
         text: file.text,
         size: file.size,
         step: file.step,
+        groupLabel: file.groupLabel,
         order: file.order,
         title: file.title,
         note: file.note,
@@ -2304,6 +2336,7 @@ async function removeCase(item: OutsourcedCase) {
 .selected-file {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin: 10px 0;
   padding: 9px 11px;
@@ -2339,11 +2372,29 @@ async function removeCase(item: OutsourcedCase) {
   color: #b9c6c9;
   cursor: progress;
 }
+.selected-file .file-preview-button {
+  color: #146c87;
+  white-space: nowrap;
+  transition: transform .18s;
+}
+.selected-file .file-preview-button:active { transform: scale(.96); }
+.selected-file .file-preview-button + button { margin-left: 0; }
+.file-preview-enter-active, .file-preview-leave-active {
+  transition: opacity .16s ease, transform .16s ease;
+}
+.file-preview-enter-from, .file-preview-leave-to { opacity: 0; transform: translateY(-4px); }
+@media (prefers-reduced-motion: reduce) {
+  .file-preview-enter-active, .file-preview-leave-active { transition: none; }
+}
 .selected-file .uploading {
   color: #0f8f83;
   font-style: normal;
   font-weight: 700;
   white-space: nowrap;
+}
+.selected-file .file-error {
+  color: #b23c32;
+  overflow-wrap: anywhere;
 }
 /* 代码运行顺序：序号 + 标题 + 说明 + 上下移 */
 .code-order-list {
@@ -2415,6 +2466,20 @@ async function removeCase(item: OutsourcedCase) {
   outline: none;
   border-color: #0f8f83;
 }
+.code-group-target {
+  justify-self: start;
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid #d9e8e7;
+  border-radius: 7px;
+  background: #fff;
+  color: #22484f;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .18s, transform .18s;
+}
+.code-group-target:hover { border-color: #0f8f83; }
+.code-group-target:active { transform: scale(.98); }
 .code-order-actions {
   display: flex;
   align-items: center;
@@ -2560,12 +2625,14 @@ async function removeCase(item: OutsourcedCase) {
   position: relative;
 }
 .cover-preview img {
+  grid-area: 1 / 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 .cover-empty {
+  grid-area: 1 / 1;
   color: #8ba0a5;
   font-size: 12px;
   font-weight: 700;
@@ -2615,6 +2682,33 @@ async function removeCase(item: OutsourcedCase) {
 .cover-actions .btn.disabled {
   opacity: .6;
   cursor: progress;
+}
+.cover-actions .btn {
+  transition: opacity .18s ease, transform .18s ease, border-color .18s ease;
+}
+.cover-actions .btn:not(:disabled, .disabled):hover {
+  transform: scale(1.02);
+}
+.cover-actions .btn:not(:disabled, .disabled):active {
+  transform: scale(.98);
+}
+.cover-fade-enter-active,
+.cover-fade-leave-active {
+  transition: opacity .22s ease;
+}
+.cover-fade-enter-from,
+.cover-fade-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover-actions .btn,
+  .cover-fade-enter-active,
+  .cover-fade-leave-active {
+    transition: none;
+  }
+  .cover-actions .btn:not(:disabled, .disabled):is(:hover, :active) {
+    transform: none;
+  }
 }
 .cover-info code,
 .upload-section-head code {

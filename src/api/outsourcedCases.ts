@@ -1,4 +1,5 @@
-import { http } from '@/api/http'
+import { authApi } from '@/api/auth'
+import { getAccessToken, http } from '@/api/http'
 
 export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
 
@@ -154,7 +155,7 @@ export const outsourcedCaseApi = {
     const fd = new FormData()
     fd.append('file', file, file.name)
     fd.append('category', category)
-    return http.upload<StagedCaseAsset>('/api/smyy/admin/case-assets', fd)
+    return http.upload<StagedCaseAsset>('/api/smyy/admin/case-assets', fd, { timeoutMs: 300_000 })
   },
   replaceSection: (protoId: string, section: CaseSection, content: string | null) =>
     http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/sections/${section}`, { content }, { timeoutMs: 300_000 }),
@@ -177,17 +178,22 @@ export const outsourcedCaseApi = {
     return http.upload<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover`, fd)
   },
 
-  /** 调后端生图模型重新生成封面（同步慢请求，给 5 分钟）。 */
-  generateCover: (protoId: string) =>
-    http.post<OutsourcedCase>(
+  /** 调预览图生成助手重新生成封面。 */
+  generateCover: async (protoId: string) => {
+    await authApi.ensureAgentSession()
+    return http.post<OutsourcedCase>(
       `/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover/generate`,
       {},
-      { timeoutMs: 300_000 },
-    ),
+      { timeoutMs: 300_000, headers: { 'X-Agent-Token': getAccessToken('agent') } },
+    )
+  },
 
-  /** 生图能力是否已配置（未配置时按钮置灰并给出原因）。 */
-  coverAvailable: () =>
-    http.get<{ available: boolean; hint: string }>('/api/smyy/admin/cover-available', undefined, {
+  /** 查询登录用户是否能找到已发布的预览图生成助手。 */
+  coverAvailable: async () => {
+    await authApi.ensureAgentSession()
+    return http.get<{ available: boolean; hint: string }>('/api/smyy/admin/cover-available', undefined, {
       timeoutMs: 10_000,
-    }),
+      headers: { 'X-Agent-Token': getAccessToken('agent') },
+    })
+  },
 }
