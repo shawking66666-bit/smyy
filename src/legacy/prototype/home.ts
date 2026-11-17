@@ -9,6 +9,7 @@ import { hasPublishedCase } from '@/stores/outsourcedCases'
 /* 案例编号漂移的别名表与案例管理页共用一份（权威定义在 utils/caseCover.ts）：
    两处各写一份时，一边加了别名另一边不知道，就会出现「首页有图、管理页无图」。 */
 import { CASE_COVER_ALIAS, staticCaseCover } from '@/utils/caseCover'
+import { carouselSlides } from './carouselSlides.mjs'
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 
@@ -209,8 +210,7 @@ export function renderCarousel(){
   if(!tr) return;
   carOffset=CAR.length>carPer?carPer:0;
   carDotIdx=0;
-  var before=CAR.slice(-carOffset), after=CAR.slice(0,carPer);
-  tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+  tr.innerHTML=carouselSlides(CAR,carPer).map(pcardHTML).join('');
   /* 窄屏补一次测量：第一次 carMeasure 时轨道还是空的，量不到卡宽。
      手机断点卡宽是 88vw（≈343），沿用桌面步长 312 会让 translateX 与真实
      卡距错位 31px/张 —— 越翻越偏、卡片右侧被视口切掉。
@@ -222,8 +222,7 @@ export function renderCarousel(){
     var per2=(CAR.length>carPer)?carPer:0;
     if(per2!==per){
       carOffset=per2;
-      before=CAR.slice(-carOffset); after=CAR.slice(0,carPer);
-      tr.innerHTML=before.concat(CAR,after).map(pcardHTML).join('');
+      tr.innerHTML=carouselSlides(CAR,carPer).map(pcardHTML).join('');
     }
   }
   carRender();
