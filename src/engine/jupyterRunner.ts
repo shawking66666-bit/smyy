@@ -19,6 +19,7 @@ const COLLECT_SINCE_SKEW_MS = 3000
 
 export class JupyterRunner {
   private controller?: AbortController
+  private stopping?: Promise<void>
   /** 发起本次运行时的案例编号：切题目后 stop() 仍应中断旧会话。 */
   private activeProtoId = ''
   private booted = false
@@ -37,22 +38,28 @@ export class JupyterRunner {
     return this.execute(code, [])
   }
 
+  get needsStop(): boolean { return !!this.controller }
+
   /** 停止：只在确实有运行中任务时才中断后端内核，避免误杀别的会话。 */
-  stop(): void {
-    if (!this.controller) return
+  stop(): Promise<void> {
+    if (this.stopping) return this.stopping
+    const controller = this.controller
+    if (!controller) return Promise.resolve()
     const protoId = this.activeProtoId || this.protoId()
-    this.controller.abort()
-    this.controller = undefined
-    this.activeProtoId = ''
-    if (protoId) {
-      void interruptJupyter(protoId).catch(() => {
-        /* 中断失败不打扰用户，前端已停止接收 */
-      })
-    }
+    const pending = interruptJupyter(protoId).then(() => {
+      if (this.controller === controller) {
+        this.controller = undefined
+        this.activeProtoId = ''
+      }
+    }).finally(() => { if (this.stopping === pending) this.stopping = undefined })
+    this.stopping = pending
+    controller.abort()
+    return pending
   }
 
   private async execute(code: string, files: PythonFile[], path?: string): Promise<PythonResult> {
-    if (this.controller) throw new Error('Python 正在执行，请等待或停止')
+    if (this.stopping) throw new Error('正在停止后台任务，请等待停止确认')
+    if (this.controller) throw new Error('Python 正在执行，请等待或重试停止')
     const protoId = this.protoId()
     if (!protoId) throw new Error('缺少案例编号，无法提交到后台沙箱')
 
@@ -62,6 +69,7 @@ export class JupyterRunner {
     const started = Date.now()
     const began = performance.now()
     let hadError = false
+    let finished = false
     const displayFiles: PythonOutputFile[] = []
     let displaySeq = 0
 
@@ -102,6 +110,7 @@ export class JupyterRunner {
             break
           }
           case 'done':
+            finished = true
             if (event.status === 'error') hadError = true
             break
           default:
@@ -109,6 +118,8 @@ export class JupyterRunner {
         }
       }, controller.signal)
 
+      if (controller.signal.aborted) throw new DOMException('运行已停止', 'AbortError')
+      if (!finished) throw new Error('执行连接已结束，但未收到完成确认；请停止后台任务后重试')
       const collected = await this.collectOutputs(protoId, started)
       return {
         exitCode: hadError ? 1 : 0,
@@ -116,8 +127,10 @@ export class JupyterRunner {
         files: mergeFiles(displayFiles, collected),
       }
     } finally {
-      this.controller = undefined
-      this.activeProtoId = ''
+      if (this.controller === controller && !controller.signal.aborted && finished) {
+        this.controller = undefined
+        this.activeProtoId = ''
+      }
     }
   }
 

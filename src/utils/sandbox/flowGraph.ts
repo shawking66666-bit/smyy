@@ -18,6 +18,7 @@
  */
 
 import { pythonCalls, pythonPath } from './pythonPaths'
+import { analyzePythonProject } from './pythonFileEffects'
 
 /**
  * 文件在流程图里的三种身份。
@@ -84,6 +85,7 @@ export interface FlowStep {
   codes: FlowCode[]
   inputs: FlowFile[]
   outputs: FlowFile[]
+  analysisNote?: string
 }
 
 export interface FlowGraph {
@@ -183,6 +185,10 @@ export interface FlowAnalysis {
   writePatterns: Array<[string, string]>
   /** 每个读到的文件名来自 `data/` 还是 `output/` */
   readOrigins: Map<string, FlowOrigin>
+  readPaths: Map<string, string>
+  writePaths: Map<string, string>
+  unresolvedPaths: number
+  analysisLimited: boolean
 }
 
 /**
@@ -191,19 +197,23 @@ export interface FlowAnalysis {
  * 只按 basename 比较 —— 同一个工作区里同名文件几乎不存在，
  * 而写全路径匹配会被 `os.path.join(BASE, "x.xlsx")` 这类写法打散。
  */
-export function analyzeCode(text: string): FlowAnalysis {
+export function analyzeCode(text: string, syntaxEffects = analyzePythonProject([{ path: '__flow__.py', text }]).get('__flow__.py')): FlowAnalysis {
   const writes = new Set<string>()
   const reads = new Set<string>()
   const writePatterns: Array<[string, string]> = []
   const readOrigins = new Map<string, FlowOrigin>()
+  const readPaths = new Map<string, string>()
+  const writePaths = new Map<string, string>()
   const vars = new Map<string, string>()
 
   /* 记一笔，顺便记住「读的这条路是什么来路」—— 后面区分附件与未生成全靠它 */
   const mark = (name: string, literal: string, role: 'read' | 'write'): void => {
     if (role === 'write') {
+      writePaths.set(name, literal)
       writes.add(name)
       return
     }
+    readPaths.set(name, literal)
     reads.add(name)
     if (!readOrigins.has(name)) readOrigins.set(name, originOf(literal))
   }
@@ -280,6 +290,10 @@ export function analyzeCode(text: string): FlowAnalysis {
     }
   }
 
+  // Syntax analysis resolves local and imported function calls; the existing scan retains legacy patterns.
+  for (const path of syntaxEffects?.reads ?? []) mark(basename(path), path, 'read')
+  for (const path of syntaxEffects?.writes ?? []) mark(basename(path), path, 'write')
+
   /* 同一段代码既读又写同名文件（覆盖式更新）时，以「写」为准，避免自环 */
   for (const name of writes) {
     // Generated sample data can still be the input of the same script.
@@ -287,7 +301,7 @@ export function analyzeCode(text: string): FlowAnalysis {
     reads.delete(name)
     readOrigins.delete(name)
   }
-  return { writes, reads, writePatterns, readOrigins }
+  return { writes, reads, writePatterns, readOrigins, readPaths, writePaths, unresolvedPaths: syntaxEffects?.unresolved.size ?? 0, analysisLimited: syntaxEffects?.limited ?? false }
 }
 
 /** 自然序：`output/2` 排在 `output/10` 前面，`4` 排在 `4.3` 前面 */
@@ -371,8 +385,9 @@ export function buildFlow(
     return { path: c.path, rel, name: c.name || basename(rel), text: c.text, title: c.title, note: c.note }
   })
 
+  const syntaxEffects = analyzePythonProject(prepared)
   const analyses = new Map<string, FlowAnalysis>()
-  for (const code of prepared) analyses.set(code.path, analyzeCode(code.text))
+  for (const code of prepared) analyses.set(code.path, analyzeCode(code.text, syntaxEffects.get(code.path)))
 
   /**
    * 没有实体时的占位。
@@ -383,7 +398,7 @@ export function buildFlow(
    *   · 读：只有路径来自 `data/`（或没有目录信息）时才认附件。
    *     读 `output/2/result2.xlsx` 是在等上一步的产物，跟附件同名也不能算附件。
    */
-  const stubOf = (name: string, role: 'read' | 'write', origin?: FlowOrigin): FlowFile => {
+  const stubOf = (name: string, role: 'read' | 'write', origin?: FlowOrigin, inferredPath = name): FlowFile => {
     const hit = byName.get(name)
     if (hit) {
       const attachment = hit.state === 'attachment'
@@ -393,7 +408,7 @@ export function buildFlow(
       }
       return hit
     }
-    return { path: name, rel: name, name, state: 'pending', exists: false }
+    return { path: inferredPath, rel: stripRoot(inferredPath, root), name, state: 'pending', exists: false }
   }
 
   /** 把一段代码的读/写解析成真实文件（writes 里的 f-string 模式在这里落地） */
@@ -403,7 +418,7 @@ export function buildFlow(
     const outputs = new Map<string, FlowFile>()
     const inputs = new Map<string, FlowFile>()
     for (const name of a.writes) {
-      const file = stubOf(name, 'write')
+      const file = stubOf(name, 'write', undefined, a.writePaths.get(name))
       outputs.set(file.path, file)
     }
     /* `图2_{d}_储能充放电.png` 这类逐日产物：按前缀 + 后缀回捞工作区里真实存在的文件。
@@ -417,7 +432,7 @@ export function buildFlow(
       }
     }
     for (const name of a.reads) {
-      const file = stubOf(name, 'read', a.readOrigins.get(name))
+      const file = stubOf(name, 'read', a.readOrigins.get(name), a.readPaths.get(name))
       inputs.set(file.path, file)
     }
     resolved.set(code.path, { outputs: [...outputs.values()], inputs: [...inputs.values()] })
@@ -507,6 +522,8 @@ export function buildFlow(
       index: i + 1,
       title,
       note: (code.note || '').trim(),
+      analysisNote: analyses.get(code.path)!.analysisLimited ? '静态分析达到复杂度上限，部分路径未展开'
+        : analyses.get(code.path)!.unresolvedPaths ? '部分路径由运行时数据决定，以下仅列出可推断的路径' : undefined,
       outDir: outDirOf(outputs),
       codes: [code],
       inputs: [...inputs].sort((x, y) => naturalCompare(x.name, y.name)),

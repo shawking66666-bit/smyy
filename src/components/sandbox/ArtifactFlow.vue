@@ -12,7 +12,7 @@
     <div v-else class="flow-canvas">
       <p class="flow-lead">
         <template v-if="graph.byDir">按产物目录归并的流程（这段会话里没有可分析的代码）</template>
-        <template v-else>共 {{ graph.steps.length }} 步 · 输入输出取自代码里的读写路径</template>
+        <template v-else>共 {{ graph.steps.length }} 段代码 · 输入输出为静态推断，实际读写以运行为准</template>
         <button class="flow-refresh" type="button" :disabled="refreshing" @click="refreshAll">
           <el-icon :class="{ spin: refreshing }"><Refresh /></el-icon>
           {{ refreshing ? '读取中' : '重新读取' }}
@@ -68,6 +68,7 @@
             </button>
           </header>
 
+          <p v-if="step.analysisNote" class="analysis-note">{{ step.analysisNote }}</p>
           <div class="io">
             <div class="io-row">
               <span class="io-tag in">输入</span>
@@ -86,7 +87,7 @@
                   <span v-if="chipTag(f)" class="chip-miss">{{ chipTag(f) }}</span>
                 </button>
               </div>
-              <span v-else class="io-none">{{ graph.byDir ? '—' : '代码里没有可识别的读取路径' }}</span>
+              <span v-else class="io-none">{{ graph.byDir ? '—' : '尚未推断出具体输入路径（可能无文件输入，或需运行时确定）' }}</span>
             </div>
 
             <div class="io-row">
@@ -106,7 +107,7 @@
                   <span v-if="chipTag(f)" class="chip-miss">{{ chipTag(f) }}</span>
                 </button>
               </div>
-              <span v-else class="io-none">{{ graph.byDir ? '—' : '代码里没有可识别的写出路径' }}</span>
+              <span v-else class="io-none">{{ graph.byDir ? '—' : '尚未推断出具体输出路径（可能无文件输出，或需运行时确定）' }}</span>
             </div>
           </div>
         </section>
@@ -264,7 +265,7 @@ let wsInflight: Promise<void> | null = null
 async function ensureWorkspaceFiles(force = false): Promise<void> {
   const pid = sandbox.problemId
   if (!pid || sandbox.isMock) {
-    workspaceFiles.value = []
+    if (workspaceFiles.value.length) workspaceFiles.value = []
     wsLoadedFor = ''
     return
   }
@@ -284,7 +285,7 @@ async function ensureWorkspaceFiles(force = false): Promise<void> {
     } catch {
       /* 未登录 / 老后端没有这组接口：退回只认会话产物树，不打断流程图。
          不记 wsLoadedFor —— 下次重建会再试一次，不至于一次失败永久变暗。 */
-      workspaceFiles.value = []
+      if (workspaceFiles.value.length) workspaceFiles.value = []
     } finally {
       wsInflight = null
     }
@@ -388,6 +389,8 @@ async function refreshAll(): Promise<void> {
   refreshing.value = true
   try {
     await Promise.all([sandbox.refreshTree(), ensureWorkspaceFiles(true)])
+    tried.value = new Set()
+    codeTexts.value = {}
     await rebuild()
   } finally {
     refreshing.value = false
@@ -731,6 +734,8 @@ function fmtSize(bytes?: number): string {
     border: 1px solid var(--c-primary);
   }
 }
+
+.analysis-note { margin: 8px 12px 0; color: var(--c-muted); font-size: 12px; line-height: 1.6; }
 
 .io-none {
   color: var(--c-muted);

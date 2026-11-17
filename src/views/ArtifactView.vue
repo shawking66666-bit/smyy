@@ -1,7 +1,11 @@
 <template>
   <div class="art-view">
     <div class="head">
-      <h1>产物浏览</h1>
+      <div class="heading-row">
+        <h1>产物浏览</h1>
+        <button class="btn tiny" type="button" :aria-expanded="showInfo" aria-controls="artifact-info"
+          @click="showInfo = !showInfo">{{ showInfo ? '收起环境信息' : '显示环境信息' }}</button>
+      </div>
       <p class="lead">
         查看当前会话的文件与运行结果
       </p>
@@ -12,11 +16,11 @@
       </div>
     </div>
 
-    <div class="split">
+    <div class="split" :class="{ focused: !showInfo }">
       <div class="col tree-col">
         <ArtifactPanel />
       </div>
-      <div class="col meta-col">
+      <div v-show="showInfo" id="artifact-info" class="col meta-col">
         <div class="meta-card">
           <div class="t">环境信息</div>
           <dl>
@@ -51,12 +55,13 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import ArtifactPanel from '@/components/sandbox/ArtifactPanel.vue'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 
 const props = defineProps<{ problemId: string }>()
+const showInfo = ref(true)
 const sandbox = useSandboxStore()
 const ps = useProblemSessionStore()
 
@@ -74,13 +79,17 @@ onBeforeUnmount(() => sandbox.detach())
 <style scoped lang="scss">
 .art-view {
   height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   overflow: auto;
   padding: 24px 28px 32px;
 }
 
 .head {
-  max-width: 780px;
-  margin-bottom: 18px;
+  flex: none;
+  margin-bottom: 14px;
 
   h1 {
     margin: 0 0 6px;
@@ -94,6 +103,8 @@ onBeforeUnmount(() => sandbox.detach())
     line-height: 1.8;
   }
 }
+
+.heading-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 .sess {
   display: flex;
@@ -117,9 +128,13 @@ onBeforeUnmount(() => sandbox.detach())
 
 .split {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  flex: 1;
+  min-height: 360px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
+
+  &.focused { grid-template-columns: minmax(0, 1fr); }
 }
 
 .col {
@@ -127,7 +142,7 @@ onBeforeUnmount(() => sandbox.detach())
 }
 
 .tree-col {
-  height: 560px;
+  min-height: 0;
   border: 1px solid var(--c-line);
   border-radius: var(--radius);
   overflow: hidden;
@@ -138,6 +153,7 @@ onBeforeUnmount(() => sandbox.detach())
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow: auto;
 }
 
 .meta-card {
@@ -184,9 +200,9 @@ onBeforeUnmount(() => sandbox.detach())
 }
 
 @media (max-width: 980px) {
-  .split {
-    grid-template-columns: 1fr;
-  }
+  .split { display: flex; flex-direction: column; flex: none; }
+  .tree-col { height: max(420px, 68dvh); flex: none; }
+  .meta-col { overflow: visible; }
 }
 
 @media (max-width: 600px) {
@@ -194,6 +210,6 @@ onBeforeUnmount(() => sandbox.detach())
   .head { margin-bottom: 12px; }
   .sess { flex-wrap: wrap; }
   .sess code { min-width: 0; overflow-wrap: anywhere; }
-  .tree-col { height: clamp(320px, 62vh, 560px); }
+  .heading-row { align-items: flex-start; }
 }
 </style>
