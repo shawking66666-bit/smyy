@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>问题三 · 三参数气候适配</title>
+<style>
+:root{--teal:#0f9d8f;--cyan:#16b8c4;--ink:#1f2a33;--muted:#6b7a86;--line:#e3e9ee;--bg:#f5f8f9;
+ --ok:#1f9d55;--warn:#e08600;--bad:#d23b3b;--sun:#e8a33d;--shade:#7f93a0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 16px 48px}
+header h1{font-size:21px;margin:0 0 2px;background:linear-gradient(90deg,var(--teal),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:13px;margin:0 0 4px}
+.badge{display:inline-block;background:#eefaf8;color:var(--teal);border:1px solid #cdeae6;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;margin-left:6px}
+.prob{background:#fff;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13px;color:#33424c;margin:10px 0 14px}
+.body{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.plot-card{flex:1 1 560px;min-width:340px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.plot-card canvas{width:100%;height:auto;display:block;border-radius:8px;background:#fbfdfd}
+.side{flex:1 1 300px;min-width:280px;display:flex;flex-direction:column;gap:12px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.panel h3{margin:0 0 8px;font-size:14px;color:var(--teal);display:flex;align-items:center;gap:6px}
+.panel h3 .n{background:var(--teal);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex:0 0 auto}
+.ctl{margin:10px 0}
+.ctl label{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;margin-bottom:4px}
+.ctl label .v{color:var(--teal);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--teal);height:20px;cursor:pointer}
+select{width:100%;padding:6px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fff}
+.hint{font-size:11px;color:var(--muted);margin-top:2px}
+button.act{width:100%;padding:8px;border:1px solid var(--teal);background:#eefaf8;color:var(--teal);font-weight:600;border-radius:8px;cursor:pointer;font-size:12.5px;margin-top:6px}
+button.act:hover{background:#dcf3ef}
+.readout{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ro{background:#f4f8f8;border-radius:8px;padding:7px 9px}
+.ro .k{font-size:11px;color:var(--muted)}
+.ro .val{font-size:15px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.ro .val small{font-size:10px;color:var(--muted);font-weight:500}
+.status{margin-top:8px;border-radius:8px;padding:7px 10px;font-size:12.5px;font-weight:600}
+.status.ok{background:#eaf7ee;color:#166b39;border:1px solid #bfe6cc}
+.status.bad{background:#fdecec;color:#8a2626;border:1px solid #f2c9c9}
+.status.warn{background:#fdf3e2;color:#7a5410;border:1px solid #f0ddb4}
+.note{font-size:12.5px;color:#33424c}
+.note b{color:var(--teal)}
+ol.steps{margin:4px 0 0;padding-left:18px;font-size:12.5px}
+ol.steps li{margin:5px 0}
+.legend{display:flex;flex-wrap:wrap;gap:11px;font-size:11.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.foot{color:var(--muted);font-size:11.5px;margin-top:16px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>问题三：窗墙比 · 挑檐 · 热惰性<span class="badge">可视化演示 · 问题三</span></h1><p class="sub">拖 WWR / D/H / 热惰性，看年能耗曲线如何变化；找到各气候的最优组合。</p></header>
+<div class="prob"><b>问题三：</b>按气候定制三参数：<b>WWR</b>（南向窗墙比）、<b>D/H</b>（挑檐）、<b>d</b>（热惰性厚度）。制冷主导宜「小窗深檐」（少进热、多挡夏），供暖主导宜「大窗浅檐+厚热惰性」（多蓄热）。Sungrove→WWR0.30+200mm，Borealis→WWR0.45+300mm。</div>
+<div class="body">
+  <div class="plot-card">
+    <canvas id="cv" width="700" height="440"></canvas>
+    <div class="legend"><span><i style="background:#0f9d8f"></i>E-WWR 曲线</span><span><i style="background:#ff6b35"></i>当前点</span><span><i style="background:#1e9fc4"></i>最优 WWR</span><span><i style="background:#d23b3b"></i>基准</span></div>
+  </div>
+  <div class="side">
+    <div class="panel"><h3><span class="n">⚙</span>交互控制</h3><label>校园（气候）</label><select id="selCampus" data-model="campus"><option value="Sungrove">Sungrove 森格罗夫 · 制冷主导</option><option value="Borealis">Borealis 北光 · 供暖主导</option></select><div class="hint">切换后 D/H、WWR、热惰性自动回填该校推荐值。</div><div class="ctl"><label>窗墙比 WWR<span class="v" id="lv_WWR">0.30</span></label><input id="in_WWR" type="range" data-model="WWR" data-dec="2" min="0.15" max="0.6" step="0.01" value="0.30"><div class="hint">主图画 E-WWR 曲线。</div></div><div class="ctl"><label>挑檐 D/H<span class="v" id="lv_DH">1.00</span></label><input id="in_DH" type="range" data-model="DH" data-dec="2" min="0" max="3" step="0.01" value="1.0"></div><div class="ctl"><label>热惰性厚度 mm<span class="v" id="lv_mass">200</span></label><input id="in_mass" type="range" data-model="mass" data-dec="0" min="100" max="400" step="10" value="200"></div><button class="act" id="btnOpt">↺ 拉到本校推荐配置</button></div>
+    <div class="panel"><h3><span class="n">📊</span>读数</h3><div class="readout"><div class="ro"><div class="k">年能耗</div><div class="val" id="roEnergy">–</div></div><div class="ro"><div class="k">较基准节省</div><div class="val" id="roSave">–</div></div><div class="ro"><div class="k">当前配置</div><div class="val" id="roConfig" style="font-size:11.5px">–</div></div><div class="ro"><div class="k">校园</div><div class="val" id="roCampus" style="font-size:12px">–</div></div></div><div id="roStatus"></div></div>
+    <div class="panel"><h3><span class="n">?</span>怎么看</h3><ol class="steps"><li><b>拖 WWR</b>：橙点沿曲线移动，在最优 WWR 处能耗最低。</li><li><b>联动 D/H</b>：挑檐偏离会整体抬高/压低曲线。</li><li><b>联动热惰性</b>：越接近推荐厚度能耗越低。</li><li><b>互换检验</b>：把 Sungrove 配置套到 Borealis 反之，能耗显著上升——证明适配性。</li></ol></div>
+  </div>
+</div>
+<div class="panel" style="margin-top:14px"><h3><span class="n">📚</span>知识点</h3><p class="note"><b>策略镜像：</b>制冷主导（Sungrove）要「挡」——小窗深檐；供暖主导（Borealis）要「收」——大窗浅檐+厚热惰性蓄热。三参数在气候权重下扫描寻优，两校解完全镜像，互为交叉验证。</p></div>
+<p class="foot">被动式太阳能遮阳 · 交互动画 · 示意模型（参数化，非逐时能耗模拟）</p>
+</div>
+<script>
+var MODE = "q3";
+var CAMPUS = {
+  Sungrove:{phi:30.5, name:"Sungrove", zh:"森格罗夫(亚热带·制冷主导)", Eopt:75.2, Ebase:136.5,
+            dhOpt:1.00, wwrOpt:0.30, massOpt:200, cool:0.72, heat:0.28, kdh:0.60},
+  Borealis:{phi:55.0, name:"Borealis", zh:"北光(寒温带·供暖主导)", Eopt:107.7, Ebase:183.5,
+            dhOpt:0.35, wwrOpt:0.45, massOpt:300, cool:0.34, heat:0.66, kdh:1.20}
+};
+var state = {campus:"Sungrove", n:172, DH:1.00, WWR:0.30, mass:200, price:0.14, disc:0.05, area:2000, tech:0.0};
+
+function rad(d){ return d*Math.PI/180; }
+function decl(n){ return 23.45*Math.sin(2*Math.PI*(284+n)/365); }
+function alt(phi,n){ return 90 - Math.abs(phi - decl(n)); }
+function beta(DH){ return Math.atan(DH)*180/Math.PI; }
+function cfg(){ return CAMPUS[state.campus]; }
+function solstice(c,which){ return which==="summer"? alt(c.phi,172) : alt(c.phi,355); }
+
+function energy(){
+  var c=cfg();
+  var u = 1 + c.kdh*Math.pow(state.DH - c.dhOpt, 2);
+  var w = 1 + 0.9*Math.abs(state.WWR - c.wwrOpt)/c.wwrOpt;
+  var m = 1 + 0.16*Math.abs(state.mass - c.massOpt)/100;
+  var t = 1 - 0.18*state.tech;
+  return c.Eopt * u * w * m * t;
+}
+function savings(){ var c=cfg(); return (c.Ebase - energy())/c.Ebase*100; }
+function carbon(){ return energy()*state.area*0.58/1000; }        // 吨/年
+function capex(){
+  var c=cfg();
+  return state.area*(150 + 60*state.WWR/0.4 + state.mass*0.6 + (state.DH>0.15? state.DH*state.area*0.0 :0));
+}
+function annuity(){ var r=state.disc, N=20; return (1-Math.pow(1+r,-N))/r; }
+function lcc(){ return capex() + energy()*state.area*state.price*annuity(); }
+function lccBase(){ var c=cfg(); return state.area*150 + c.Ebase*state.area*state.price*annuity(); }
+function lccSave(){ return lccBase()-lcc(); }
+function payback(){
+  var annBase=cfg().Ebase*state.area*state.price, ann=energy()*state.area*state.price;
+  var d=capex()-state.area*150; var s=annBase-ann;
+  return s>1? d/s : Infinity;
+}
+function fmt(x,d){ return (x===undefined||!isFinite(x))?"—":(+x).toFixed(d===undefined?1:d); }
+
+function $(id){ return document.getElementById(id); }
+function setTxt(id,v){ var e=$(id); if(e) e.innerHTML=v; }
+
+function bind(){
+  var ins=document.querySelectorAll("input[data-model]");
+  for(var i=0;i<ins.length;i++){
+    (function(inp){
+      var k=inp.getAttribute("data-model"), lab=inp.getAttribute("data-label");
+      var scale=parseFloat(inp.getAttribute("data-scale")||"1");
+      if(state[k]!==undefined) inp.value = scale? (state[k]/scale) : state[k];
+      var show=function(){ var lv=$(("lv_"+k)); if(lv) lv.textContent = fmt(state[k], inp.getAttribute("data-dec")||2); };
+      show();
+      inp.addEventListener("input", function(){
+        var val=parseFloat(inp.value)* (scale||1);
+        state[k]=val; show(); render();
+      });
+    })(ins[i]);
+  }
+  var sel=document.querySelectorAll("select[data-model]");
+  for(var j=0;j<sel.length;j++){
+    (function(s){
+      var k=s.getAttribute("data-model");
+      s.value=state[k];
+      s.addEventListener("change", function(){ state[k]=s.value; onCampus(); render(); });
+    })(sel[j]);
+  }
+}
+
+function onCampus(){
+  // 切换校园时把 DH/WWR/mass 拉到该校推荐值，保证物理自洽
+  var c=cfg();
+  state.DH=c.dhOpt; state.WWR=c.wwrOpt; state.mass=c.massOpt;
+  var setInp=function(k,v,dec){ var e=$("in_"+k); if(e){ e.value=v; var lv=$("lv_"+k); if(lv) lv.textContent=fmt(v,dec);} };
+  setInp("DH",state.DH,2); setInp("WWR",state.WWR,2); setInp("mass",state.mass,0);
+  var b=$("btnOpt"); if(b) b.textContent="当前已是推荐配置";
+}
+
+function monthDay(n){ var d=new Date(2026,0,1); d.setDate(n); return (d.getMonth()+1)+"月"+d.getDate()+"日"; }
+
+function base(ctx,W,H){
+  ctx.clearRect(0,0,W,H);
+  ctx.font="11px sans-serif";
+}
+
+function drawSunScene(ctx,W,H){
+  var c=cfg(), a=alt(c.phi,state.n), be=beta(state.DH), blocked=a>be;
+  var groundY=H-46, wallX=W-180;
+  // 天空/地面
+  ctx.fillStyle="#eef6fb"; ctx.fillRect(0,0,W,groundY);
+  ctx.fillStyle="#e7efe6"; ctx.fillRect(0,groundY,W,H-groundY);
+  ctx.strokeStyle="#9aa7ad"; ctx.beginPath(); ctx.moveTo(0,groundY); ctx.lineTo(W,groundY); ctx.stroke();
+  // 太阳
+  var sa=rad(a), sr=42, sunX=90, sunY=groundY-140-Math.tan(sa)*120;
+  ctx.fillStyle="var(--sun)"; ctx.fillStyle="#e8a33d";
+  ctx.beginPath(); ctx.arc(sunX,Math.max(30,sunY),16,0,7); ctx.fill();
+  ctx.strokeStyle="#e8a33d"; for(var g=0;g<8;g++){var ga=g*Math.PI/4;ctx.beginPath();ctx.moveTo(sunX+Math.cos(ga)*20,sunY+Math.sin(ga)*20);ctx.lineTo(sunX+Math.cos(ga)*26,sunY+Math.sin(ga)*26);ctx.stroke();}
+  // 墙体 + 窗
+  var wTop=groundY-190, wBot=groundY-40, wt=14;
+  ctx.fillStyle="#cdd8dd"; ctx.fillRect(wallX,wTop-40,wt,wBot-wTop+40);
+  var lit = blocked? "#c9d4d9" : "#ffe9a8";
+  ctx.fillStyle=lit; ctx.fillRect(wallX+2,wTop,wt-4,wBot-wTop);
+  ctx.strokeStyle="#8fa0a8"; ctx.strokeRect(wallX+2,wTop,wt-4,wBot-wTop);
+  // 挑檐（自窗顶向左下倾斜 β）
+  var L=150, ox=wallX, oy=wTop;
+  var ex=ox - L*Math.cos(rad(be)), ey=oy + L*Math.sin(rad(be));
+  ctx.strokeStyle="#5b6b73"; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(ex,ey); ctx.stroke();
+  ctx.lineWidth=1;
+  // 太阳光线（从左上到右下，角度 α）
+  ctx.strokeStyle= blocked? "rgba(210,90,70,.75)":"rgba(230,170,60,.85)";
+  ctx.lineWidth=2;
+  for(var r=0;r<4;r++){
+    var sx=20+r*38, sy=60+r*30;
+    var len=460;
+    var px=sx+Math.cos(sa)*len, py=sy+Math.sin(sa)*len;
+    ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(px,py); ctx.stroke();
+  }
+  // 角度标注
+  ctx.fillStyle="#33424c"; ctx.textAlign="left";
+  ctx.fillText("正午高度角 α = "+a.toFixed(1)+"°", 14, 22);
+  ctx.fillText("挑檐遮挡角 β = atan(D/H) = "+be.toFixed(1)+"°", 14, 38);
+  // β 参考弧
+  ctx.strokeStyle="#0f9d8f"; ctx.setLineDash([4,3]);
+  ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(ox-90*Math.cos(rad(be)),oy+90*Math.sin(rad(be))); ctx.stroke();
+  ctx.setLineDash([]);
+  // 状态
+  ctx.textAlign="center"; ctx.font="bold 13px sans-serif";
+  ctx.fillStyle= blocked? "#8a2626":"#166b39";
+  ctx.fillText(blocked? "α > β：高太阳被挑檐遮挡（夏挡）":"α < β：低太阳射入窗内（冬入）", W/2, H-16);
+  ctx.font="11px sans-serif"; ctx.fillStyle="#33424c";
+  ctx.fillText(c.zh+" · "+monthDay(state.n)+" · D/H="+state.DH.toFixed(2), W/2, H-2);
+  setTxt("roAlpha", fmt(a,1)+'<small> °</small>');
+  setTxt("roBeta", fmt(be,1)+'<small> °</small>');
+  var st=$("roStatus");
+  if(st){ st.className="status "+(blocked?"bad":"ok"); st.innerHTML= blocked? "遮挡：夏季得热被挡" : "入射：冬季得热入室"; }
+  return {a:a,be:be,blocked:blocked};
+}
+
+function drawYear(ctx,W,H){
+  var c=cfg();
+  var m={l:46,r:14,t:16,b:30}, pw=W-m.l-m.r, ph=H-m.t-m.b;
+  ctx.strokeStyle="#eef3f4";
+  for(var i=0;i<=4;i++){var gy=m.t+ph*i/4;ctx.beginPath();ctx.moveTo(m.l,gy);ctx.lineTo(m.l+pw,gy);ctx.stroke();ctx.fillStyle="#9aa7ad";ctx.textAlign="right";ctx.fillText((90-i*22.5).toFixed(0),m.l-6,gy+4);}
+  function X(n){return m.l+(n-1)/364*pw;} function Y(a){return m.t+ph-(a/90)*ph;}
+  var others=state.campus==="Sungrove"?"Borealis":"Sungrove";
+  ctx.strokeStyle="#c3ced4"; ctx.lineWidth=1.5; ctx.beginPath();
+  for(var n=1;n<=365;n++){var a2=alt(CAMPUS[others].phi,n); n===1?ctx.moveTo(X(n),Y(a2)):ctx.lineTo(X(n),Y(a2));} ctx.stroke();
+  ctx.fillStyle="#6b7a86"; ctx.textAlign="left"; ctx.fillText(others, m.l+6, m.t+14);
+  ctx.strokeStyle="#0f9d8f"; ctx.lineWidth=2.5; ctx.beginPath();
+  for(var n2=1;n2<=365;n2++){var a1=alt(c.phi,n2); n2===1?ctx.moveTo(X(n2),Y(a1)):ctx.lineTo(X(n2),Y(a1));} ctx.stroke();
+  // 至点参考
+  ctx.setLineDash([4,3]); ctx.strokeStyle="#e08600";
+  [172,355].forEach(function(d){ctx.beginPath();ctx.moveTo(X(d),m.t);ctx.lineTo(X(d),m.t+ph);ctx.stroke();});
+  ctx.setLineDash([]);
+  // 当前日期标记
+  var an=alt(c.phi,state.n);
+  ctx.strokeStyle="#ff6b35"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(X(state.n),m.t); ctx.lineTo(X(state.n),m.t+ph); ctx.stroke();
+  ctx.fillStyle="#ff6b35"; ctx.beginPath(); ctx.arc(X(state.n),Y(an),5,0,7); ctx.fill();
+  ctx.textAlign="center"; ctx.fillStyle="#33424c";
+  ctx.fillText("年内正午高度角 α（青=本校，灰=另一校，虚线=夏/冬至）", m.l+pw/2, H-10);
+  setTxt("roAlpha", fmt(an,1)+'<small> °</small>');
+  setTxt("roSummer", fmt(solstice(c,"summer"),1)+'<small> °</small>');
+  setTxt("roWinter", fmt(solstice(c,"winter"),1)+'<small> °</small>');
+  setTxt("roDate", monthDay(state.n));
+}
+
+function drawWWRCruve(ctx,W,H){
+  var c=cfg();
+  var m={l:52,r:14,t:16,b:34}, pw=W-m.l-m.r, ph=H-m.t-m.b;
+  var lo=0.15, hi=0.62;
+  function E(wwr){ var s=JSON.parse(JSON.stringify(state)); s.WWR=wwr; var bak=state.WWR; state.WWR=wwr; var e=energy(); state.WWR=bak; return e; }
+  var emax=Math.max(c.Ebase, E(lo), E(hi))*1.05;
+  function X(w){return m.l+(w-lo)/(hi-lo)*pw;} function Y(e){return m.t+ph-(e/emax)*ph;}
+  ctx.strokeStyle="#eef3f4";
+  for(var i=0;i<=4;i++){var gy=m.t+ph*i/4;ctx.beginPath();ctx.moveTo(m.l,gy);ctx.lineTo(m.l+pw,gy);ctx.stroke();ctx.fillStyle="#9aa7ad";ctx.textAlign="right";ctx.fillText((emax*(1-i/4)).toFixed(0),m.l-6,gy+4);}
+  // 基准线
+  ctx.strokeStyle="#d23b3b"; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.moveTo(m.l,Y(c.Ebase)); ctx.lineTo(m.l+pw,Y(c.Ebase)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle="#d23b3b"; ctx.textAlign="left"; ctx.fillText("基准建筑 "+c.Ebase, m.l+4, Y(c.Ebase)-4);
+  // 最优 WWR 线
+  ctx.strokeStyle="#1e9fc4"; ctx.setLineDash([3,3]); ctx.beginPath(); ctx.moveTo(X(c.wwrOpt),m.t); ctx.lineTo(X(c.wwrOpt),m.t+ph); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle="#1e9fc4"; ctx.textAlign="center"; ctx.fillText("最优 WWR "+c.wwrOpt.toFixed(2), X(c.wwrOpt), m.t+12);
+  // 曲线
+  ctx.strokeStyle="#0f9d8f"; ctx.lineWidth=3; ctx.beginPath();
+  for(var k=0;k<=60;k++){var w=lo+(hi-lo)*k/60; k===0?ctx.moveTo(X(w),Y(E(w))):ctx.lineTo(X(w),Y(E(w)));} ctx.stroke();
+  // 当前点
+  var ec=energy();
+  ctx.fillStyle="#ff6b35"; ctx.beginPath(); ctx.arc(X(state.WWR),Y(ec),6,0,7); ctx.fill();
+  ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle="#ff6b35"; ctx.textAlign="left"; ctx.fillText("当前 "+ec.toFixed(1), X(state.WWR)+8, Y(ec)-6);
+  ctx.fillStyle="#33424c"; ctx.textAlign="center";
+  ctx.fillText("南向窗墙比 WWR →（年能耗 kWh/m²）", m.l+pw/2, H-10);
+  setTxt("roEnergy", fmt(ec,1)+'<small> kWh/m²</small>');
+  setTxt("roSave", fmt(savings(),1)+'<small> %</small>');
+}
+
+function drawLCC(ctx,W,H){
+  var c=cfg();
+  var L=lcc(), LB=lccBase(), En=energy(), Cb=carbon(), CB=c.Ebase*state.area*0.58/1000;
+  var groups=[
+    {n:"20年LCC($)", a:L/1000, b:LB/1000, u:"k$"},
+    {n:"年能耗(MWh)", a:En*state.area/1000, b:c.Ebase*state.area/1000, u:"MWh"},
+    {n:"年碳排(t)", a:Cb, b:CB, u:"t"}
+  ];
+  var m={l:56,r:12,t:26,b:44}, pw=W-m.l-m.r, ph=H-m.t-m.b;
+  var gmax=0; groups.forEach(function(g){gmax=Math.max(gmax,g.a,g.b);}); gmax*=1.15;
+  var gw=pw/groups.length;
+  for(var gi=0;gi<groups.length;gi++){
+    var g=groups[gi], cx=m.l+gw*gi+gw/2;
+    var bw=34;
+    var ha=(g.b/gmax)*ph, hb=(g.a/gmax)*ph;
+    ctx.fillStyle="#c3ced4"; ctx.fillRect(cx-bw-4, m.t+ph-ha, bw, ha);
+    ctx.fillStyle="#0f9d8f"; ctx.fillRect(cx+4, m.t+ph-hb, bw, hb);
+    ctx.fillStyle="#33424c"; ctx.textAlign="center"; ctx.font="11px sans-serif";
+    ctx.fillText(g.n, cx, H-28);
+    ctx.fillStyle="#6b7a86"; ctx.font="10px sans-serif";
+    ctx.fillText("基准 "+g.b.toFixed(1), cx-bw/2-4, m.t+ph-ha-4);
+    ctx.fillStyle="#0f9d8f"; ctx.fillText("设计 "+g.a.toFixed(1), cx+bw/2+4, m.t+ph-hb-4);
+    var drop=g.b>0? (g.b-g.a)/g.b*100:0;
+    ctx.fillStyle= drop>0?"#166b39":"#8a2626"; ctx.font="bold 11px sans-serif";
+    ctx.fillText((drop>=0?"−":"+")+Math.abs(drop).toFixed(0)+"%", cx, m.t-8);
+  }
+  ctx.fillStyle="#6b7a86"; ctx.textAlign="left"; ctx.font="11px sans-serif";
+  ctx.fillText("灰=基准建筑   青=本设计", m.l, 14);
+  ctx.textAlign="center"; ctx.fillStyle="#33424c";
+  ctx.fillText("20年LCC / 年能耗 / 年碳排 对比", m.l+pw/2, H-10);
+  setTxt("roLCC", fmt(L/1000,0)+'<small> k$</small>');
+  setTxt("roLccSave", fmt(lccSave()/1000,0)+'<small> k$</small>');
+  setTxt("roPay", isFinite(payback())? fmt(payback(),1)+'<small> 年</small>' : "—");
+  setTxt("roCarbon", fmt(Cb,1)+'<small> t/年</small>');
+  setTxt("roSave", fmt(savings(),1)+'<small> %</small>');
+}
+
+function render(){
+  var cv=$("cv"); if(!cv) return;
+  var ctx=cv.getContext("2d"), W=cv.width, H=cv.height;
+  base(ctx,W,H);
+  setTxt("roCampus", cfg().zh);
+  if(MODE==="global"){ drawSunScene(ctx,W,H);
+    setTxt("roEnergy", fmt(energy(),1)+'<small> kWh/m²</small>');
+    setTxt("roSave", fmt(savings(),1)+'<small> %</small>');
+  } else if(MODE==="q1"){ drawYear(ctx,W,H);
+    var c=cfg();
+    var st=$("roStatus");
+    if(st){ st.className="status warn"; st.innerHTML="制冷负荷占 "+(c.cool*100).toFixed(0)+"% / 供暖占 "+(c.heat*100).toFixed(0)+"% —— "+(state.campus==="Sungrove"?"制冷主导，策略=深檐挡夏":"供暖主导，策略=浅檐保冬"); }
+  } else if(MODE==="q2"){ var r=drawSunScene(ctx,W,H);
+    var c=cfg(), tmin=Math.tan(rad(solstice(c,"winter"))), tmax=Math.tan(rad(solstice(c,"summer")));
+    var pass= state.DH>tmin && state.DH<tmax;
+    var st=$("roStatus");
+    if(st){ st.className="status "+(pass?"ok":"bad"); st.innerHTML= pass? "几何判据 PASS："+tmin.toFixed(2)+" < D/H="+state.DH.toFixed(2)+" < "+tmax.toFixed(2)+"（冬入夏挡）":"几何判据 FAIL：D/H 需落在 ("+tmin.toFixed(2)+", "+tmax.toFixed(2)+")"; }
+    setTxt("roBand","("+tmin.toFixed(2)+" , "+tmax.toFixed(2)+")");
+  } else if(MODE==="q3"){ drawWWRCruve(ctx,W,H);
+    setTxt("roConfig","D/H="+state.DH.toFixed(2)+" · WWR="+state.WWR.toFixed(2)+" · 热惰性="+state.mass+"mm");
+  } else if(MODE==="q4"){ drawLCC(ctx,W,H);
+    setTxt("roConfig","电价 $"+state.price.toFixed(2)+"/kWh · 贴现 "+(state.disc*100).toFixed(0)+"% · 面积 "+state.area+" m²");
+  }
+}
+
+// 初始化
+(function(){
+  var sel=$("selCampus"); if(sel){ sel.value=state.campus; }
+  bind(); render();
+  var b=$("btnOpt");
+  if(b) b.addEventListener("click", function(){ onCampus(); render(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>马赛克瓷砖选色 · 结论</title>
+<style>
+:root{--teal:#0f9d8f;--cyan:#16b8c4;--ink:#1f2a33;--muted:#6b7a86;--line:#e3e9ee;--bg:#f5f8f9;
+ --ok:#1f9d55;--warn:#e08600;--bad:#d23b3b;--amber:#e8a33d}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 16px 48px}
+header h1{font-size:21px;margin:0 0 2px;background:linear-gradient(90deg,var(--teal),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:13px;margin:0 0 4px}
+.badge{display:inline-block;background:#eefaf8;color:var(--teal);border:1px solid #cdeae6;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;margin-left:6px}
+.prob{background:#fff;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13px;color:#33424c;margin:10px 0 14px}
+.body{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.plot-card{flex:1 1 560px;min-width:340px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.plot-card canvas{width:100%;height:auto;display:block;border-radius:8px;background:#fbfdfd}
+.side{flex:1 1 300px;min-width:280px;display:flex;flex-direction:column;gap:12px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.panel h3{margin:0 0 8px;font-size:14px;color:var(--teal);display:flex;align-items:center;gap:6px}
+.panel h3 .n{background:var(--teal);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex:0 0 auto}
+.readout{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ro{background:#f4f8f8;border-radius:8px;padding:7px 9px}
+.ro .k{font-size:11px;color:var(--muted)}
+.ro .val{font-size:16px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.ro .val small{font-size:10px;color:var(--muted);font-weight:500}
+.note{font-size:12.5px;color:#33424c;margin:0}
+.note b{color:var(--teal)}
+.foot{color:var(--muted);font-size:11.5px;margin-top:16px;text-align:center}
+.pick{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 0;border-bottom:1px dashed #eef3f5}
+.pick:last-child{border-bottom:0}
+.pick b{font-family:Consolas,monospace;font-weight:600}
+.pick span{margin-left:auto;color:var(--muted);font-size:11.5px}
+.sw{display:inline-block;width:13px;height:13px;border:1px solid #b9c6c3;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.lim{font-size:12px;color:#5a6a74;background:#f7fbfa;border:1px solid #e2efed;border-radius:8px;padding:8px 10px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>结论 · 补 4 种，拿到 84% 的降幅<span class="badge">可视化演示 · 结论</span></h1>
+<p class="sub">用 40% 的颜色数量（4 / 10）拿到 84.2% 的最大色差降幅，覆盖缺口从蓝紫向外收。</p></header>
+
+<div class="prob"><b>建议：</b>优先新增 <b>(0,20,254)</b>、<b>(240,0,249)</b>、<b>(172,20,39)</b>、<b>(0,106,254)</b> 四种。最大色差从 76.26 降到 39.18，平均从 24.77 降到 20.61；预算允许再追加第 7、10 种。</div>
+
+<div class="body">
+  <div class="plot-card">
+    <canvas id="cv" width="700" height="420"></canvas>
+  </div>
+  <div class="side">
+    <div class="panel"><h3><span class="n">📈</span>前后对比</h3>
+      <div class="readout">
+        <div class="ro"><div class="k">最大 ΔE · 补前</div><div class="val">76.26</div></div>
+        <div class="ro"><div class="k">最大 ΔE · 补后</div><div class="val">39.18</div></div>
+        <div class="ro"><div class="k">平均 ΔE · 补前</div><div class="val">24.77</div></div>
+        <div class="ro"><div class="k">平均 ΔE · 补后</div><div class="val">20.61</div></div>
+      </div>
+      <p class="note" style="margin-top:8px">最大色差降 <b>48.6%</b>，平均色差降 <b>16.8%</b>，颜色数量只增加 4 种。</p>
+    </div>
+    <div class="panel"><h3><span class="n">🎨</span>四种新增颜色</h3>
+      <div class="pick"><span class="sw" style="background:rgb(0,20,254)"></span><b>(0,20,254)</b><span>高饱和蓝 · 降 22.84</span></div>
+      <div class="pick"><span class="sw" style="background:rgb(240,0,249)"></span><b>(240,0,249)</b><span>品红紫 · 降 8.53</span></div>
+      <div class="pick"><span class="sw" style="background:rgb(172,20,39)"></span><b>(172,20,39)</b><span>深红 · 降 3.65</span></div>
+      <div class="pick"><span class="sw" style="background:rgb(0,106,254)"></span><b>(0,106,254)</b><span>中亮蓝 · 降 2.06</span></div>
+      <div class="lim">边界：CIE76 口径；换 CIEDE2000 后部分边界颜色编号会变，本案例未做定量对照。贪心为 k-center 近似解，非全局最优。方案只针对两幅图的 416 种颜色，不代表对全部 1677 万色最优。</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:14px"><h3><span class="n">📚</span>知识点</h3>
+<p class="note"><b>① 缺口决定顺序：</b>4 种里 3 种是蓝紫方向，因为 22 色在这里几乎空白，11 号被迫承担最多颜色。<b>② 成本相同看拐点：</b>没有金额时，用「每多一种还能降多少」定档，比硬套投入产出比更站得住。<b>③ 双通道校验：</b>脚本输出与页面实时计算共用同一套 sRGB→Lab 转换，可逐行对照编号序列。</p></div>
+<p class="foot">马赛克瓷砖选色 · 交互动画 · 结论数据来自贪心前 4 轮结果</p>
+</div>
+
+<script>
+var TILES=[[0,0,0],[255,255,255],[255,0,0],[246,232,9],[72,176,64],[27,115,186],[53,118,84],[244,181,208],[255,145,0],[177,125,85],[92,59,144],[11,222,222],[228,0,130],[255,218,32],[118,238,0],[17,168,226],[255,110,0],[201,202,202],[255,249,177],[179,226,242],[249,225,214],[186,149,195]];
+var ADD=[[0,20,254],[240,0,249],[172,20,39],[0,106,254]];
+var GAP=[[0,20,254],[113,2,253]];
+function lin(c){c=c/255;return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
+function toLab(rgb){
+  var r=lin(rgb[0]),g=lin(rgb[1]),b=lin(rgb[2]);
+  var x=(0.4124564*r+0.3575761*g+0.1804375*b)/0.95047;
+  var y=(0.2126729*r+0.7151522*g+0.0721750*b);
+  var z=(0.0193339*r+0.1191920*g+0.9503041*b)/1.08883;
+  var d=6/29;
+  function f(t){return t>Math.pow(d,3)?Math.cbrt(t):t/(3*d*d)+4/29;}
+  var fx=f(x),fy=f(y),fz=f(z);
+  return [116*fy-16,500*(fx-fy),200*(fy-fz)];
+}
+var LAB=TILES.map(toLab),ADDL=ADD.map(toLab),GAPL=GAP.map(toLab);
+function css(r){return 'rgb('+r.join(',')+')';}
+
+function draw(){
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+  var W=cv.width,H=cv.height,pad=34;
+  function pix(a,b){return [pad+(a+110)/220*(W-2*pad),H-pad-(b+110)/220*(H-2*pad)];}
+  ctx.clearRect(0,0,W,H);
+  ctx.font='11px Consolas,monospace';
+  ctx.strokeStyle='#eef4f3';ctx.lineWidth=1;
+  for(var v=-100;v<=100;v+=50){
+    var p1=pix(v,0),p2=pix(0,v);
+    ctx.beginPath();ctx.moveTo(p1[0],pad);ctx.lineTo(p1[0],H-pad);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(pad,p2[1]);ctx.lineTo(W-pad,p2[1]);ctx.stroke();
+    ctx.fillStyle='#9aacb3';ctx.fillText(String(v),p1[0]-8,H-pad+14);ctx.fillText(String(v),pad-26,p2[1]+4);
+  }
+  var o=pix(0,0);ctx.strokeStyle='#9fb8b3';
+  ctx.beginPath();ctx.moveTo(o[0],pad);ctx.lineTo(o[0],H-pad);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(pad,o[1]);ctx.lineTo(W-pad,o[1]);ctx.stroke();
+  ctx.fillStyle='#8aa5a2';ctx.fillText('a* →',W-50,H-12);ctx.fillText('b* ↑',8,16);
+
+  for(var i=0;i<LAB.length;i++){
+    var q=pix(LAB[i][1],LAB[i][2]);
+    ctx.beginPath();ctx.arc(q[0],q[1],5,0,Math.PI*2);ctx.fillStyle='#8b9d99';ctx.fill();
+    ctx.fillStyle='#5d706d';ctx.fillText(String(i+1),q[0]+6,q[1]-5);
+  }
+  for(var k=0;k<GAPL.length;k++){
+    var gp=pix(GAPL[k][1],GAPL[k][2]);
+    ctx.beginPath();ctx.arc(gp[0],gp[1],5,0,Math.PI*2);ctx.fillStyle='#d23b3b';ctx.fill();
+  }
+  for(var m=0;m<ADDL.length;m++){
+    var ap=pix(ADDL[m][1],ADDL[m][2]);
+    ctx.beginPath();ctx.arc(ap[0],ap[1],11,0,Math.PI*2);ctx.strokeStyle=css(ADD[m]);ctx.lineWidth=3;ctx.stroke();
+    ctx.beginPath();ctx.arc(ap[0],ap[1],5,0,Math.PI*2);ctx.fillStyle=css(ADD[m]);ctx.fill();
+    ctx.fillStyle='#0b6e68';ctx.font='bold 11px Consolas,monospace';
+    ctx.fillText('新增'+(m+1),ap[0]+13,ap[1]-9);
+  }
+  ctx.strokeStyle='rgba(210,59,59,.4)';ctx.setLineDash([4,4]);ctx.lineWidth=1.4;
+  for(var t=0;t<GAPL.length;t++){
+    var g1=pix(GAPL[t][1],GAPL[t][2]);
+    var best=0,bd=Infinity;
+    for(var s=0;s<ADDL.length;s++){
+      var dd=Math.sqrt(Math.pow(GAPL[t][1]-ADDL[s][1],2)+Math.pow(GAPL[t][2]-ADDL[s][2],2));
+      if(dd<bd){bd=dd;best=s;}
+    }
+    var g2=pix(ADDL[best][1],ADDL[best][2]);
+    ctx.beginPath();ctx.moveTo(g1[0],g1[1]);ctx.lineTo(g2[0],g2[1]);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+draw();
+window.addEventListener('resize',draw);
+</script>
+</body>
+</html>

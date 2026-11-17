@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>马赛克瓷砖选色问题 · 成果</title>
+<style>
+:root{--teal:#12a594;--teal-d:#0b6e68;--cyan:#1e9fc4;--ink:#0b3d3a;--ink2:#57727c;--muted:#8aa5a2;--line:#d9e9e9;--bg:#f4fbfa;--card:#fff;--amber:#e0a04a;--rust:#b8543a}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+.page{max-width:920px;margin:0 auto;padding:40px 28px 60px}
+.topbar{background:linear-gradient(120deg,#0b6e68,#1e9fc4);color:#fff;padding:26px 32px;border-radius:16px;margin-bottom:24px}
+.topbar .kick{font-size:12px;letter-spacing:.14em;opacity:.85;font-weight:600}
+.topbar h1{font-size:24px;margin-top:6px;line-height:1.4}
+.topbar .sub{font-size:13px;opacity:.9;margin-top:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 26px;margin-bottom:18px;box-shadow:0 4px 18px rgba(11,110,104,.07)}
+.card h2{font-size:17px;color:var(--teal-d);margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.card p{font-size:13.5px;color:var(--ink2);margin-bottom:8px}
+.card ul,.card ol{padding-left:22px;font-size:13.5px;color:var(--ink2)}
+.card li{margin-bottom:5px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-align:center}
+.kpi .k{font-size:11.5px;color:var(--muted);font-weight:600}
+.kpi .v{font-size:24px;font-weight:800;color:var(--teal-d);font-variant-numeric:tabular-nums;margin:3px 0}
+.kpi .d{font-size:11px;color:var(--ink2)}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.tbl th{background:#f0faf8;color:var(--teal-d);padding:8px 10px;text-align:left;border:1px solid var(--line)}
+.tbl td{padding:8px 10px;border:1px solid var(--line);color:var(--ink2)}
+.tbl tr.hl td{background:#eef8f6;color:var(--teal-d);font-weight:700}
+.tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;background:#eef8f6;color:var(--teal-d);font-weight:700;border:1px solid var(--line);margin-right:6px}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+.quote{background:#eef8f6;border-left:3px solid var(--teal);border-radius:0 12px 12px 0;padding:12px 18px;font-size:13px;color:var(--ink);margin:10px 0}
+.sw{display:inline-block;width:13px;height:13px;border:1px solid #b9c6c3;border-radius:3px;vertical-align:-2px;margin-right:5px}
+code{background:#eef8f6;border-radius:4px;padding:1px 5px;font-family:Consolas,monospace;font-size:12.5px}
+pre{background:#0f2422;color:#dff3ef;border-radius:10px;padding:14px 16px;overflow:auto;font:12.5px/1.7 Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><div class="kick">CASE RESULT / 成果</div><h1>马赛克瓷砖选色问题 · 成果</h1><div class="sub">22 色最近匹配 · 贪心新增 10 轮 · 边际收益定档 · 数字均由 color_match.py 在原始附件上算出</div></div>
+
+<div class="kpis">
+<div class="kpi"><div class="k">匹配颜色</div><div class="v">416</div><div class="d">图像1 216 + 图像2 200</div></div>
+<div class="kpi"><div class="k">平均 ΔE</div><div class="v">25.73</div><div class="d">图像2 为 23.73</div></div>
+<div class="kpi"><div class="k">最大 ΔE</div><div class="v">76.26</div><div class="d">新增 10 种后 32.25</div></div>
+<div class="kpi"><div class="k">建议新增</div><div class="v">4 种</div><div class="d">占总降幅 84%</div></div>
+</div>
+
+<div class="card"><h2>一、摘要</h2>
+<p>把两幅图像的 <b>416</b> 种真实颜色映射到 22 种瓷砖，采用 sRGB→CIELAB 转换与 CIE76 色差取最近邻，输出符合赛题格式的编号序列。初始覆盖下平均色差 25.73（图像 1）/ 23.73（图像 2），最大色差 76.26，集中在高饱和蓝紫区域。</p>
+<p>在不考虑研发难度的前提下，以 416 种需求色为分布、用最远点贪心逐轮新增，10 轮后最大色差降到 32.25、平均降到 17.16。按「每种新颜色成本相同」的假设，前 4 种贡献了总降幅的 84%，故建议优先新增 4 种：<span class="sw" style="background:rgb(0,20,254)"></span>(0,20,254)、<span class="sw" style="background:rgb(240,0,249)"></span>(240,0,249)、<span class="sw" style="background:rgb(172,20,39)"></span>(172,20,39)、<span class="sw" style="background:rgb(0,106,254)"></span>(0,106,254)。</p></div>
+
+<div class="card"><h2>二、结果对照</h2>
+<h3>2.1 问题一：最近色匹配</h3>
+<table class="tbl"><thead><tr><th>图像</th><th>颜色数</th><th>平均 ΔE</th><th>最大 ΔE</th><th>最大色差对应 RGB</th><th>最常选中</th></tr></thead><tbody>
+<tr><td>图像 1（附件 2）</td><td>216</td><td>25.73</td><td>76.26</td><td>(0, 20, 254)</td><td>11 号（51 次）</td></tr>
+<tr><td>图像 2（附件 3）</td><td>200</td><td>23.73</td><td>71.99</td><td>(113, 2, 253)</td><td>11 号（38 次）</td></tr>
+</tbody></table>
+<p>前五名命中次数：图像 1 为 11 号（51）、5 号（28）、10 号（15）、7 号（14）、12 号（14）；图像 2 为 11 号（38）、5 号（25）、10 号（18）、7 号（16）、6 号（15）。11 号（92,59,144）承担最多，说明现有 22 色在深蓝紫区严重不足。</p>
+<h3>2.2 问题二：新增 1–10 种的逐轮结果</h3>
+<table class="tbl"><thead><tr><th>轮次</th><th>新增 RGB</th><th>色块</th><th>最大 ΔE</th><th>平均 ΔE</th><th>本轮最大 ΔE 下降</th></tr></thead><tbody>
+<tr><td>1</td><td>(0, 20, 254)</td><td><span class="sw" style="background:rgb(0,20,254)"></span></td><td>53.42</td><td>22.69</td><td>22.84</td></tr>
+<tr><td>2</td><td>(240, 0, 249)</td><td><span class="sw" style="background:rgb(240,0,249)"></span></td><td>44.89</td><td>21.97</td><td>8.53</td></tr>
+<tr><td>3</td><td>(172, 20, 39)</td><td><span class="sw" style="background:rgb(172,20,39)"></span></td><td>41.25</td><td>21.37</td><td>3.65</td></tr>
+<tr><td>4</td><td>(0, 106, 254)</td><td><span class="sw" style="background:rgb(0,106,254)"></span></td><td>39.18</td><td>20.61</td><td>2.06</td></tr>
+<tr><td>5</td><td>(218, 122, 238)</td><td><span class="sw" style="background:rgb(218,122,238)"></span></td><td>38.32</td><td>20.00</td><td>0.86</td></tr>
+<tr><td>6</td><td>(137, 138, 25)</td><td><span class="sw" style="background:rgb(137,138,25)"></span></td><td>37.86</td><td>19.54</td><td>0.46</td></tr>
+<tr><td>7</td><td>(129, 63, 82)</td><td><span class="sw" style="background:rgb(129,63,82)"></span></td><td>35.95</td><td>19.13</td><td>1.91</td></tr>
+<tr><td>8</td><td>(67, 13, 165)</td><td><span class="sw" style="background:rgb(67,13,165)"></span></td><td>35.28</td><td>18.31</td><td>0.67</td></tr>
+<tr><td>9</td><td>(0, 235, 168)</td><td><span class="sw" style="background:rgb(0,235,168)"></span></td><td>35.12</td><td>17.65</td><td>0.16</td></tr>
+<tr class="hl"><td>10</td><td>(42, 79, 94)</td><td><span class="sw" style="background:rgb(42,79,94)"></span></td><td>32.25</td><td>17.16</td><td>2.87</td></tr>
+</tbody></table>
+<p class="note">下降序列不单调：新增一种颜色后所有目标色的最近色会重新分配，当前最远点会跳到别处，这是贪心策略的固有现象。</p>
+<h3>2.3 问题三：成本相同时的档位建议</h3>
+<table class="tbl"><thead><tr><th>新增数量</th><th>最大 ΔE</th><th>累计降幅</th><th>占总降幅</th></tr></thead><tbody>
+<tr><td>0（仅 22 色）</td><td>76.26</td><td>—</td><td>—</td></tr>
+<tr class="hl"><td>4</td><td>39.18</td><td>37.08</td><td>84.2%</td></tr>
+<tr><td>10</td><td>32.25</td><td>44.01</td><td>100%</td></tr>
+</tbody></table>
+<p>第 5–6 种单轮下降不足 1，第 7、10 种虽有 1.91、2.87 的二次改善，但整体已进入低收益区。因此建议<b>先新增 4 种</b>，把预算集中在覆盖缺口的四个方向：高饱和蓝、品红紫、深红、中亮蓝。</p></div>
+
+<div class="card"><h2>三、灵敏度与边界</h2>
+<ul>
+<li><b>对新增数量敏感</b>：第 1 种单独贡献 22.84（占总降幅 51.9%），前 4 种累计 37.08（84.2%），第 5 种起单步普遍低于 1，拐点明确。</li>
+<li><b>对最大色差口径敏感</b>：目标函数取 max ΔE 而非平均 ΔE。若改用平均色差最小化，新增色会偏向大面积中间色，最大色差改善会明显变差；两种口径给出的方案不同，论文需说明选择理由。</li>
+<li><b>对色差公式敏感</b>：CIE76 不是感知最均匀的度量，换 CIEDE2000 后部分边界颜色的编号会变；本案例未做 CIEDE2000 的定量对照，结论只在 CIE76 口径下成立。</li>
+<li><b>贪心非全局最优</b>：最远点贪心是 k-center 的 2-近似，若做全局最优需组合优化或迭代交换，10 轮内可能找到略优解。</li>
+<li><b>样本范围</b>：新增色只针对两幅图的 416 种颜色优化，不代表对全部 1677 万种颜色最优。</li>
+</ul></div>
+
+<div class="card"><h2>四、主要结论</h2>
+<ol>
+<li>现有 22 色可以把 416 种颜色全部映射到编号，平均色差 25.73 / 23.73，最大 76.26 / 71.99，均可直接输出赛题要求的结果文件。</li>
+<li>覆盖缺口集中在高饱和蓝紫：11 号深蓝紫被选中最多，最大色差也出现在该区域，问题二第一轮补 (0,20,254) 后最大色差立刻降 22.84。</li>
+<li>成本相同时建议新增 4 种，最大色差从 76.26 降到 39.18，用 40% 的颜色数量拿到 84% 的降幅。</li>
+<li>若预算允许继续扩展，第 7、10 种仍有二次改善，可按逐轮表顺序追加。</li>
+</ol></div>
+
+<div class="card"><h2>五、创新点</h2>
+<ul>
+<li><b>候选色可追溯</b>：新增颜色只从图像真实出现过的 RGB 中选，不构造虚构色，每个方案都能回到原始数据核验。</li>
+<li><b>以最坏情况为目标</b>：用最大色差而不是平均色差做优化目标，符合「不能有明显跳色」的视觉验收要求。</li>
+<li><b>拐点定档</b>：在题目只给「成本相同」、不给金额的条件下，用边际收益拐点代替货币化成本收益比，避免臆造价格参数。</li>
+<li><b>双通道校验</b>：脚本输出与页面实时计算使用同一套 Lab 转换，可逐行对照编号序列。</li>
+</ul></div>
+
+<div class="card"><h2>六、附件清单</h2>
+<ul>
+<li><span class="tag">guide</span><code>guide.html</code> —— 实训指导书（五章）</li>
+<li><span class="tag">animation</span><code>animation/global.html</code> —— 可视化演示（全局分析单页）</li>
+<li><span class="tag">code</span><code>code/color_match.py</code> —— 纯标准库实现，含 sRGB→Lab 与贪心新增</li>
+<li><span class="tag">result</span><code>result/result.html</code> —— 本成果页</li>
+<li><span class="tag">replay</span><code>replay/p12_case-p12_replay_v2.html</code> —— 解题复盘</li>
+</ul>
+<p class="note">原始赛题附件（22 色表、图像 1/2 颜色表）未随材料提交，复现时需自备附件目录，用 <code>--data-dir</code> 指向。</p>
+<p>复现命令：</p>
+<pre>python color_match.py --data-dir &lt;赛题附件目录&gt;
+python color_match.py --data-dir &lt;赛题附件目录&gt; --write-results --out-dir &lt;输出目录&gt;</pre></div>
+</div>
+</body>
+</html>

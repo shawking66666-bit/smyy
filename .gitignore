@@ -78,3 +78,7 @@ public/python/*
 !public/python/LICENSE
 # pulp 兼容层是手写源码（不是下载产物），必须进库
 !public/python/pulp.py
+
+# ---- 案例工作区（2026-11-17）：运行产物与联调日志不进库 ------------------------
+public/cases/p12/code/output/
+docs/test-logs/
