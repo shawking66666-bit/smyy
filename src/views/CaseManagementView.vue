@@ -129,7 +129,7 @@
                   maxlength="80"
                   placeholder="例如：国赛本科"
                   :class="{ invalid: !!dictError.category }"
-                  @blur="validateDict('category')"
+                  @blur="validateCategory"
                 />
                 <button type="button" class="link-btn" @click="backToDict('category')">从选项选</button>
               </div>
@@ -143,7 +143,7 @@
                 @custom="manual.category = true"
               />
               <small v-if="dictError.category" class="err">{{ dictError.category }}</small>
-              <small v-else class="hint">字典表 CATEGORY；手动输入的赛别也必须已在表中</small>
+              <small v-else class="hint">可从选项选择，也可手动输入其他赛别</small>
             </div>
             <div class="field">
               <span class="field-label">题型</span>
@@ -153,7 +153,7 @@
                   maxlength="80"
                   placeholder="例如：优化决策"
                   :class="{ invalid: !!dictError.problemType }"
-                  @blur="validateDict('problemType')"
+                  @blur="validateProblemType"
                 />
                 <button type="button" class="link-btn" @click="backToDict('problemType')">从选项选</button>
               </div>
@@ -819,6 +819,9 @@ function resetForm(item?: OutsourcedCase) {
 }
 
 function backToDict(kind: 'category' | 'problemType') {
+  if (kind === 'category' && !dicts.categories.includes(form.category)) {
+    form.category = ''
+  }
   manual[kind] = false
   dictError[kind] = ''
 }
@@ -842,20 +845,28 @@ function validateYear(): boolean {
   return true
 }
 
-function validateDict(kind: 'category' | 'problemType'): boolean {
-  const label = kind === 'category' ? '赛别' : '题型'
-  const value = (kind === 'category' ? form.category : form.problemType).trim()
-  const list = kind === 'category' ? dicts.categories : dicts.problemTypes
-  const dictType = kind === 'category' ? 'CATEGORY' : 'PROBLEM_TYPE'
+function validateCategory(): boolean {
+  const value = form.category.trim()
+  dictError.category = ''
   if (!value) {
-    dictError[kind] = `${label}必填，请从选项中选择或手动输入`
+    dictError.category = '赛别必填，请从选项中选择或手动输入'
+  } else if (value.length > 80) {
+    dictError.category = '赛别不能超过 80 个字符'
+  }
+  return !dictError.category
+}
+
+function validateProblemType(): boolean {
+  const value = form.problemType.trim()
+  if (!value) {
+    dictError.problemType = '题型必填，请从选项中选择或手动输入'
     return false
   }
-  if (!list.includes(value)) {
-    dictError[kind] = `${label}「${value}」不在字典表内，请从选项中选择，或先在 smyy_case_dict 增加 dict_type=${dictType} 的条目`
+  if (!dicts.problemTypes.includes(value)) {
+    dictError.problemType = `题型「${value}」不在字典表内，请从选项中选择，或先在 smyy_case_dict 增加 dict_type=PROBLEM_TYPE 的条目`
     return false
   }
-  dictError[kind] = ''
+  dictError.problemType = ''
   return true
 }
 
@@ -1651,7 +1662,7 @@ function composeTag(): string | null {
   const prefix = category.startsWith('美赛') ? '美赛' : category.startsWith('国赛') ? '国赛' : category
   const code = form.problemCode ? `${form.problemCode}题` : ''
   const tag = `${year}${prefix}${code}`.trim()
-  return tag || null
+  return (tag.length > 80 ? category : tag) || null
 }
 
 function sortCases(list: OutsourcedCase[]) {
@@ -1700,8 +1711,8 @@ async function submit() {
   if (!form.summary.trim()) problems.push('简介不能为空（首页每张案例卡片都会显示这句简介）')
   else if (form.summary.trim().length > 500) problems.push('简介不能超过 500 字')
   if (!validateYear()) problems.push(yearError.value)
-  if (!validateDict('category')) problems.push(dictError.category)
-  if (!validateDict('problemType')) problems.push(dictError.problemType)
+  if (!validateCategory()) problems.push(dictError.category)
+  if (!validateProblemType()) problems.push(dictError.problemType)
   if (!editing.value) {
     const missing = missingSections()
     if (missing.length) problems.push(`${missing.join('、')}还没有上传文件（五个板块都提交后才能创建案例）`)
