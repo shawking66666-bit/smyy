@@ -1,4 +1,5 @@
-import { http } from '@/api/http'
+import { http, rawFetchWithAuth } from '@/api/http'
+import { saveBlob } from '@/api/exportDoc'
 
 /**
  * 会员体系接口（积分制）。
@@ -339,13 +340,23 @@ export const memberAdminApi = {
   createTeam: (payload: { name: string; adminUser: string; term?: string; quotaTotal: number }) =>
     http.post<{ id: string; inviteCode: string }>(`${ADMIN}/teams`, payload),
 
-  /** 充值申请列表：status 为空表示全部，默认只看待审批 */
-  rechargeOrders: (status = 'PENDING', page = 0, size = 50) =>
+  /** 充值申请列表：status 为空表示全部（后台默认全部，便于对账） */
+  rechargeOrders: (status = '', page = 0, size = 50) =>
     http.get<{ items: RechargeOrder[]; total: number }>(`${ADMIN}/recharge-orders`, {
       status,
       page: String(page),
       size: String(size),
     }),
+
+  /** 导出充值订单 CSV：跟随当前状态筛选，取全部行（不受分页限制） */
+  exportRechargeOrders: async (status = ''): Promise<void> => {
+    const query = new URLSearchParams({ status }).toString()
+    const res = await rawFetchWithAuth(`${ADMIN}/recharge-orders/export?${query}`, { method: 'GET', timeoutMs: 60000 })
+    if (!res.ok) {
+      throw new Error(`导出充值订单失败（${res.status}）`)
+    }
+    saveBlob(await res.blob(), '充值订单.csv')
+  },
 
   /** 审批充值申请：通过即入账，驳回只改状态 */
   reviewRecharge: (id: string, approve: boolean) =>

@@ -204,14 +204,18 @@
     <section v-else-if="tab === 'recharge'">
       <div class="panel">
         <div class="panel-head">
-          <h2>充值审批</h2>
-          <span class="hint">只有通过才会入账；驳回不产生任何流水</span>
+          <h2>充值记录</h2>
+          <span class="hint">默认展示全部订单便于对账；只有待审批单能手动通过/驳回</span>
           <select v-model="rechargeStatus" class="input status-filter" @change="loadRechargeOrders(0)">
+            <option value="">全部</option>
             <option value="PENDING">待审批</option>
             <option value="PAID">已通过</option>
             <option value="REJECTED">已驳回</option>
-            <option value="">全部</option>
+            <option value="REFUNDED">已退款</option>
           </select>
+          <button class="ghost mini-btn" :disabled="exporting" @click="exportRecharge">
+            {{ exporting ? '导出中…' : '导出 CSV' }}
+          </button>
         </div>
         <table class="table rch-table">
           <thead>
@@ -341,6 +345,7 @@ import {
 } from '@/api/member'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { ledgerRemarkText } from '@/utils/caseTitle'
+import { formatLocalMinute } from '@/utils/datetime'
 
 type TabKey = 'ledger' | 'rules' | 'invite' | 'commission' | 'recharge' | 'team'
 
@@ -395,8 +400,10 @@ const commissions = ref<Record<string, string>[]>([])
 const applications = ref<QuotaApplication[]>([])
 const teams = ref<AdminTeamRow[]>([])
 const rechargeOrders = ref<RechargeOrder[]>([])
-/** 充值审批列表的筛选：默认只看待审批，处理完的留在「已通过 / 已驳回」里可查 */
-const rechargeStatus = ref('PENDING')
+/** 充值列表筛选：默认全部，便于对账；需要审批时可切到「待审批」 */
+const rechargeStatus = ref('')
+/** 导出中标记：防止连点重复下载 */
+const exporting = ref(false)
 
 /*
  * 列表分页：invites / commissions / recharge-orders 的后端接口本来就带 page/size，
@@ -451,7 +458,7 @@ function notify(text: string, error = false): void {
 
 function short(value: string | null | undefined): string {
   if (!value) return '—'
-  return value.replace('T', ' ').slice(0, 16)
+  return formatLocalMinute(value)
 }
 
 function inviteStatus(status: string): string {
@@ -559,6 +566,20 @@ async function loadRechargeOrders(page = rechargeOrdersPage.value): Promise<void
 function gotoRechargeOrdersPage(next: number): void {
   if (next < 0 || next >= rechargeOrdersPageCount.value) return
   void loadRechargeOrders(next)
+}
+
+/** 导出充值订单：按当前筛选条件取全部行，与渠道账单逐笔核对 */
+async function exportRecharge(): Promise<void> {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    await memberAdminApi.exportRechargeOrders(rechargeStatus.value)
+    notify('充值订单已导出')
+  } catch (e) {
+    notify(e instanceof Error ? e.message : '导出失败', true)
+  } finally {
+    exporting.value = false
+  }
 }
 
 /** 审批充值：通过即入账（后端同一套入账逻辑），驳回不动余额 */

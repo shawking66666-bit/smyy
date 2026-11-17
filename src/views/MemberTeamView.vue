@@ -188,7 +188,7 @@
               <td>{{ a.purpose }}</td>
               <td class="muted">{{ a.expectDate || '—' }}</td>
               <td><span :class="['chip', statusClass(a.status)]">{{ statusText(a.status) }}</span></td>
-              <td class="muted">{{ a.createdAt?.slice(0, 16).replace('T', ' ') }}</td>
+              <td class="muted">{{ formatLocalMinute(a.createdAt) }}</td>
             </tr>
             <tr v-if="!applications.length">
               <td colspan="5" class="empty">还没有申请记录</td>
@@ -211,6 +211,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { memberApi, type QuotaApplication, type TeamInfo } from '@/api/member'
+import { formatLocalMinute } from '@/utils/datetime'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 import SiteNav from '@/components/site/SiteNav.vue'
