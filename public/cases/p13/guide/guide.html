@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>技术问答社区重复问题识别 · 实训指导书</title>
+<style>
+:root{--teal:#12a594;--teal-d:#0b6e68;--cyan:#1e9fc4;--ink:#0b3d3a;--ink2:#57727c;--muted:#8aa5a2;--line:#d9e9e9;--bg:#f4fbfa;--card:#fff;--amber:#e0a04a;--rust:#b8543a}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+.page{max-width:920px;margin:0 auto;padding:40px 28px 60px}
+.topbar{background:linear-gradient(120deg,#0b6e68,#1e9fc4);color:#fff;padding:26px 32px;border-radius:16px;margin-bottom:24px}
+.topbar .kick{font-size:12px;letter-spacing:.14em;opacity:.85;font-weight:600}
+.topbar h1{font-size:24px;margin-top:6px;line-height:1.4}
+.topbar .sub{font-size:13px;opacity:.9;margin-top:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 26px;margin-bottom:18px;box-shadow:0 4px 18px rgba(11,110,104,.07)}
+.card h2{font-size:17px;color:var(--teal-d);margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.card h3{font-size:14.5px;color:var(--teal-d);margin:14px 0 6px}
+.card p{font-size:13.5px;color:var(--ink2);margin-bottom:8px}
+.card ul,.card ol{padding-left:22px;font-size:13.5px;color:var(--ink2)}
+.card li{margin-bottom:5px}
+.formula{font-family:"Cambria Math",Georgia,serif;background:#f7fcfb;border:1px dashed var(--line);border-radius:10px;padding:12px 18px;font-size:14px;line-height:2.1;margin:10px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-align:center}
+.kpi .k{font-size:11.5px;color:var(--muted);font-weight:600}
+.kpi .v{font-size:24px;font-weight:800;color:var(--teal-d);font-variant-numeric:tabular-nums;margin:3px 0}
+.kpi .d{font-size:11px;color:var(--ink2)}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.tbl th{background:#f0faf8;color:var(--teal-d);padding:8px 10px;text-align:left;border:1px solid var(--line)}
+.tbl td{padding:8px 10px;border:1px solid var(--line);color:var(--ink2)}
+.tbl tr.hl td{background:#eef8f6;color:var(--teal-d);font-weight:700}
+.tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;background:#eef8f6;color:var(--teal-d);font-weight:700;border:1px solid var(--line);margin-right:6px}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><div class="kick">CASE GUIDE / 实训指导书</div><h1>技术问答社区重复问题识别 · 实训指导书</h1><div class="sub">TF-IDF 三特征 → 逻辑回归重复概率 → 粗排 200 概率重排 Top-10</div></div>
+
+<div class="card"><h2>一、题目重述与信息结构</h2>
+<p>技术问答平台上，新用户提出的问题可能早已被解答过，但关键词搜索难以把它们关联起来，于是平台需要一个<b>自动标重系统</b>：判断新问题与库存问题是否重复，并找出最像的那几条。本案例基于附件的真实问答数据完成两问：</p>
+<ul>
+<li><b>问题一</b>：对样本问题组输出「重复问题的概率」，并按宏平均 F1 评价分类效果——先给每类的查准率 P<sub>i</sub>、查全率 R<sub>i</sub>，再对两类的 F1 取平均；</li>
+<li><b>问题二</b>：对目标问题，从附件问题列表中给出重复概率最大的前 10 个问题编号，按 R = N<sub>detected</sub> / N<sub>total</sub> 评价（K=10，无重复不计分）。</li>
+</ul>
+<p><b>两问是一条链</b>：问题一给出「重复概率」的度量口径，问题二把同一口径从「判断给定配对」推广到「全库排序」。如果排序用另一套相似度（比如只用余弦），两问的口径就不一致了。</p>
+<p class="note">题眼在数据口径：题面把附件 2 描述成「两两配对」，而实际 CSV 是 <code>questionID, duplicates, label</code> 的一对多列表，且 label=0 行不自带配对编号——负样本必须自己构造，这是本案例最重要的建模假设。</p></div>
+
+<div class="card"><h2>二、参数假设与数据基础</h2>
+<h3>2.1 附件数据</h3>
+<table class="tbl"><thead><tr><th>附件</th><th>字段</th><th>规模</th><th>说明</th></tr></thead><tbody>
+<tr><td>附件 1</td><td>id / text / translated</td><td>7294 条问题记录</td><td>英文原文 + 中文译文；CSV 是多行文本字段，物理行数 10.5 万，以解析后的记录数为准</td></tr>
+<tr><td>附件 2</td><td>questionID / duplicates / label</td><td>7211 条配对</td><td>label=1 共 988 条（自带真实重复编号），label=0 共 6223 条（无配对编号）</td></tr>
+</tbody></table>
+<p>正负例约 <b>1 : 6.3</b>，明显不平衡——这直接解释了问题一里「类 1 召回偏低」的现象。</p>
+<h3>2.2 关键假设与超参数</h3>
+<ul>
+<li><b>负样本构造</b>：label=0 行用固定种子（2021+1）从全库随机配一个其它问题，可复现；</li>
+<li><b>分词</b>：小写化后取 <code>[a-z0-9]+</code>；词过滤 df ∈ [2, 0.5N]，得词表 <b>11128</b>；</li>
+<li><b>训练 / 测试</b>：固定种子 shuffle 后 8:2 切分，训练 5768 组、测试 1443 组；</li>
+<li><b>逻辑回归</b>：三特征标准化，300 轮梯度下降，学习率 0.4，L2=1e-4，判定阈值 0.5。</li>
+</ul>
+<div class="formula">TF-IDF：w(t,d) = (1 + ln tf) · ln((N+1)/(df+1))，向量按 2-范数归一<br>三特征：x = [ cosine(v₁,v₂), Jaccard(S₁,S₂), |S₁∩S₂| / min(|S₁|,|S₂|) ]<br>宏平均 F1 = ½·F1(类0) + ½·F1(类1)</div>
+<p class="note">纯标准库实现（re / csv / math），不依赖 numpy / sklearn——好处是每个公式都对应一段可读代码，方便逐行核对。</p></div>
+
+<div class="card"><h2>三、模型骨架：三特征分类 → 两阶段排序</h2>
+<p>问题一是<b>配对分类</b>：对每个问题组算三个文本相似特征，喂给逻辑回归输出重复概率。问题二是<b>全库检索</b>：直接对 7294 个候选逐一算特征代价太高，所以用倒排索引先取「有共同词」的候选，余弦粗排前 200，再对这 200 个候选算三特征、用问题一的模型输出概率重排，取前 10。</p>
+<div class="formula">问题一：p(重复 | x) = σ(w·x + b)<br>问题二：Top-10 = Top10( 重排( 粗排200( 余弦降序 ) ) )<br>召回 R = N_detected / N_total（K=10，样本无重复不计分）</div>
+<p>两阶段的设计动机：题目第二问要的是「重复概率最大的前 10」，直接按余弦排序与分类口径不一致；而把全库 7294 个候选都过一遍特征工程的代价又不可控——倒排索引 + 粗排 200 把平均候选规模压到 <b>6901</b>，重排开销只剩 200 次。</p>
+<p class="note">粗排窗口 200 是超参数：太小会漏掉真重复，太大重排变慢。它对召回的影响写进了成果页的灵敏度分析。</p></div>
+
+<div class="card"><h2>四、两问结果速览</h2>
+<div class="kpis">
+<div class="kpi"><div class="k">问题记录</div><div class="v">7294</div><div class="d">配对 7211 组</div></div>
+<div class="kpi"><div class="k">词表</div><div class="v">11128</div><div class="d">df ∈ [2, 0.5N]</div></div>
+<div class="kpi"><div class="k">宏平均 F1</div><div class="v">0.8628</div><div class="d">阈值 0.5</div></div>
+<div class="kpi"><div class="k">Top-10 召回 R</div><div class="v">0.5667</div><div class="d">30 目标命中 17</div></div>
+</div>
+<table class="tbl"><thead><tr><th>问题</th><th>建模要点</th><th>核心方法</th><th>结果</th></tr></thead><tbody>
+<tr><td><b>问题一</b></td><td>配对重复分类</td><td>三特征 + 逻辑回归</td><td>宏平均 F1 0.8628；类 0 F1=0.9669 / 类 1 F1=0.7586</td></tr>
+<tr class="hl"><td><b>问题二</b></td><td>全库 Top-10 检索</td><td>粗排 200 + 概率重排</td><td>R = 0.5667（命中 17 / 30），平均候选 6901</td></tr>
+</tbody></table>
+<p>问题一的瓶颈在<b>正例召回 0.6633</b>：1:6.3 的不平衡让模型偏向负类，抬高阈值能换召回但伤查准，成果页的灵敏度表给了具体数字。问题二的 30 个目标里 17 个在 Top-10 命中，未命中的多为「文本弱相关但同标签」的重复对——它们靠语义而非词面相似，这正是 TF-IDF 方法的天花板，也是论文里讨论改进方向（词向量 / 语义模型）的依据。</p></div>
+
+<div class="card"><h2>五、复现入口</h2>
+<p>打开 <span class="tag">p13_case-p13_replay_v2.html</span> 走完整解题复盘；或打开 <span class="tag">animation/global.html</span> 看数据规模与两问结果的演示。</p>
+<p>结果文件用脚本生成，默认不写盘：</p>
+<div class="formula">python 01_数据核对与问题一_重复概率.py --data-dir &lt;赛题附件目录&gt; --write-results --out-dir output<br>python 02_问题二_Top10召回.py --data-dir &lt;赛题附件目录&gt; --model output/model.pkl --write-results --out-dir output<br>python duplicate_detection.py --data-dir &lt;赛题附件目录&gt;（单文件一键版，两问一起跑）</div>
+<p class="note">01 产出 predictions.csv 与 model.pkl，02 复用同一模型保证两问口径一致；页面上的 F1 / R 与脚本输出完全一致，可互相校验。</p></div>
+</div>
+</body>
+</html>

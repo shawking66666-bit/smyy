@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>技术问答社区重复问题识别 · 全局分析</title>
+<style>
+:root{--teal:#0f9d8f;--cyan:#16b8c4;--ink:#1f2a33;--muted:#6b7a86;--line:#e3e9ee;--bg:#f5f8f9;
+ --ok:#1f9d55;--warn:#e08600;--bad:#d23b3b;--amber:#e8a33d}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 16px 48px}
+header h1{font-size:21px;margin:0 0 2px;background:linear-gradient(90deg,var(--teal),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:13px;margin:0 0 4px}
+.badge{display:inline-block;background:#eefaf8;color:var(--teal);border:1px solid #cdeae6;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;margin-left:6px}
+.prob{background:#fff;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13px;color:#33424c;margin:10px 0 14px}
+.body{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.plot-card{flex:1 1 560px;min-width:340px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.plot-card canvas{width:100%;height:auto;display:block;border-radius:8px;background:#fbfdfd}
+.side{flex:1 1 300px;min-width:280px;display:flex;flex-direction:column;gap:12px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.panel h3{margin:0 0 8px;font-size:14px;color:var(--teal);display:flex;align-items:center;gap:6px}
+.panel h3 .n{background:var(--teal);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex:0 0 auto}
+.readout{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ro{background:#f4f8f8;border-radius:8px;padding:7px 9px}
+.ro .k{font-size:11px;color:var(--muted)}
+.ro .val{font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.ro .val small{font-size:10px;color:var(--muted);font-weight:500}
+.legend{display:flex;flex-wrap:wrap;gap:11px;font-size:11.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.note{font-size:12.5px;color:#33424c;margin:0}
+.note b{color:var(--teal)}
+ol.steps{margin:4px 0 0;padding-left:18px;font-size:12.5px}
+ol.steps li{margin:5px 0}
+.foot{color:var(--muted);font-size:11.5px;margin-top:16px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>技术问答社区重复问题识别 · 全局分析沙盘<span class="badge">可视化演示 · 全局分析</span></h1>
+<p class="sub">7294 条真实问答、7211 组标注配对，先看清数据口径与类不平衡，再决定两问怎么做。</p></header>
+
+<div class="prob"><b>总览：</b>附件 1 给出 <b>7294</b> 条问题（英文原文 + 中文译文），附件 2 给出 <b>7211</b> 组标注——其中 label=1（重复）仅 <b>988</b> 条且自带重复编号，label=0（不重复）有 <b>6223</b> 条但<b>不自带配对编号</b>。正负例 1:6.3 的不平衡和「负样本要自己构造」，是贯穿两问的两个口径前提。</div>
+
+<div class="body">
+  <div class="plot-card">
+    <canvas id="cv" width="700" height="420"></canvas>
+    <div class="legend"><span><i style="background:#12a594"></i>label=1 重复配对</span><span><i style="background:#c2d6d2"></i>label=0 不重复</span><span><i style="background:#e0a04a"></i>负样本随机构造</span><span><i style="background:#d23b3b"></i>正文弱相关样例</span></div>
+  </div>
+  <div class="side">
+    <div class="panel"><h3><span class="n">📊</span>读数</h3>
+      <div class="readout">
+        <div class="ro"><div class="k">问题记录</div><div class="val">7294 <small>条</small></div></div>
+        <div class="ro"><div class="k">标注配对</div><div class="val">7211 <small>组</small></div></div>
+        <div class="ro"><div class="k">正例 / 负例</div><div class="val">988 / 6223</div></div>
+        <div class="ro"><div class="k">过滤后词表</div><div class="val">11128</div></div>
+      </div>
+      <p class="note" style="margin-top:8px">附件 1 的 CSV 是多行文本字段，物理行数 10.5 万，以解析后的记录数为准；词表按 df ∈ [2, 0.5N] 过滤。</p>
+    </div>
+    <div class="panel"><h3><span class="n">?</span>怎么看</h3>
+      <ol class="steps">
+        <li><b>绿色短条</b>是 988 组重复配对，占 13.7%——模型会天然偏向灰色的负类。</li>
+        <li><b>橙色虚框</b>：label=0 的 6223 组没有配对编号，负样本按固定种子随机配对构造，可复现但属建模假设。</li>
+        <li><b>红点</b>：部分重复对词面弱相关（同标签不同表述），是问题二召回的天花板来源。</li>
+        <li><b>两问一条链</b>：问题一定「重复概率」口径，问题二把同一口径推广到全库排序。</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:14px"><h3><span class="n">📚</span>知识点</h3>
+<p class="note"><b>① 口径差异：</b>题面把附件 2 描述成「两两配对」，实际 CSV 是 <code>questionID, duplicates, label</code> 的一对多列表，以实际数据为准。<b>② 负样本假设：</b>随机配对构造的负例可能偶然语义相近，但这恰好符合「多数问题互不重复」的真实分布。<b>③ 不平衡后果：</b>1:6.3 之下模型偏向负类，问题一里正例召回 0.6633 明显低于查准 0.8859，灵敏度段会给出阈值应对。</p></div>
+<p class="foot">技术问答社区重复问题识别 · 交互动画 · 数据来自赛题附件（7294 条问题 + 7211 组标注）</p>
+</div>
+
+<script>
+function draw(){
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+  var W=cv.width,H=cv.height,pad=40;
+  ctx.clearRect(0,0,W,H);
+  ctx.font='11px Consolas,monospace';
+  ctx.fillStyle='#8aa5a2';
+  ctx.fillText('附件 2 · 7211 组标注构成',pad,20);
+
+  var total=7211,pos=988,neg=6223;
+  var bw=W-pad*2,y0=44;
+  ctx.fillStyle='#c2d6d2';ctx.fillRect(pad,y0,bw,34);
+  ctx.fillStyle='#12a594';ctx.fillRect(pad,y0,bw*pos/total,34);
+  ctx.fillStyle='#0b6e68';ctx.font='bold 11px Consolas,monospace';
+  ctx.fillText('label=1  '+pos+'（13.7%）',pad+bw*pos/total+8,y0+22);
+  ctx.fillStyle='#57727c';ctx.fillText('label=0  '+neg+'（86.3%）',pad+8,y0+56);
+
+  var y1=y0+92;
+  ctx.setLineDash([6,5]);ctx.strokeStyle='#e0a04a';ctx.lineWidth=1.8;
+  ctx.strokeRect(pad,y1,bw,52);ctx.setLineDash([]);
+  ctx.fillStyle='#a8761f';ctx.font='11px Consolas,monospace';
+  ctx.fillText('负样本构造：label=0 不自带配对编号 → 固定种子随机配对（SEED=2022）',pad+8,y1+20);
+  ctx.fillText('构造后训练配对 7211 组，全部可复现',pad+8,y1+40);
+
+  var y2=y1+78;
+  ctx.fillStyle='#12a594';ctx.font='bold 12px Consolas,monospace';
+  ctx.fillText('两问链路',pad,y2);
+  var steps=['附件文本 → 分词/TF-IDF','三特征 + 逻辑回归 → 重复概率','粗排200 → 概率重排 → Top-10'];
+  var sw=(W-pad*2)/3;
+  for(var i=0;i<3;i++){
+    var x=pad+i*sw;
+    ctx.fillStyle='#eef8f6';ctx.strokeStyle='#12a594';
+    ctx.beginPath();ctx.rect(x,y2+10,sw-14,46);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#0b6e68';
+    var words=steps[i].split(' ');
+    for(var j=0,l='';j<words.length;j++){
+      if(ctx.measureText(l+' '+words[j]).width>sw-30){ctx.fillText(l,x+7,y2+30);l=words[j];y2off=14;}
+      else l=(l?l+' ':'')+words[j];
+    }
+    ctx.fillText(l,x+7,y2+30);
+    if(i<2){ctx.fillStyle='#8aa5a2';ctx.fillText('→',x+sw-12,y2+36);}
+  }
+  var y3=y2+78;
+  ctx.fillStyle='#d23b3b';
+  ctx.fillText('⚠ 词面弱相关的重复对（同标签不同表述）→ 问题二召回天花板',pad,y3);
+  ctx.fillStyle='#57727c';
+  ctx.fillText('宏平均 F1 口径：两类 F1 取平均；Top-10 口径：R = 命中 / 真实重复数（无重复不计分）',pad,y3+20);
+}
+draw();
+window.addEventListener('resize',draw);
+</script>
+</body>
+</html>

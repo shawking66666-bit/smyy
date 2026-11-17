@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>技术问答社区重复问题识别 · 问题一</title>
+<style>
+:root{--teal:#0f9d8f;--cyan:#16b8c4;--ink:#1f2a33;--muted:#6b7a86;--line:#e3e9ee;--bg:#f5f8f9;
+ --ok:#1f9d55;--warn:#e08600;--bad:#d23b3b}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 16px 48px}
+header h1{font-size:21px;margin:0 0 2px;background:linear-gradient(90deg,var(--teal),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:13px;margin:0 0 4px}
+.badge{display:inline-block;background:#eefaf8;color:var(--teal);border:1px solid #cdeae6;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;margin-left:6px}
+.prob{background:#fff;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13px;color:#33424c;margin:10px 0 14px}
+.body{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.plot-card{flex:1 1 560px;min-width:340px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.plot-card canvas{width:100%;height:auto;display:block;border-radius:8px;background:#fbfdfd}
+.side{flex:1 1 300px;min-width:280px;display:flex;flex-direction:column;gap:12px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.panel h3{margin:0 0 8px;font-size:14px;color:var(--teal);display:flex;align-items:center;gap:6px}
+.panel h3 .n{background:var(--teal);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex:0 0 auto}
+.ctl label{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px}
+select{width:100%;padding:6px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fff}
+.readout{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ro{background:#f4f8f8;border-radius:8px;padding:7px 9px}
+.ro .k{font-size:11px;color:var(--muted)}
+.ro .val{font-size:16px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.okbox{background:#eaf7ee;border:1px solid #bfe6cc;color:#166b39;border-radius:8px;padding:7px 10px;font-size:12.5px;font-weight:600;margin-top:8px}
+.note{font-size:12.5px;color:#33424c;margin:0}
+.note b{color:var(--teal)}
+ol.steps{margin:4px 0 0;padding-left:18px;font-size:12.5px}
+ol.steps li{margin:5px 0}
+.foot{color:var(--muted);font-size:11.5px;margin-top:16px;text-align:center}
+.legend{display:flex;flex-wrap:wrap;gap:11px;font-size:11.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>问题一 · 三特征逻辑回归输出重复概率<span class="badge">可视化演示 · 问题一</span></h1>
+<p class="sub">TF-IDF 余弦、词集合 Jaccard、共词比例喂给逻辑回归，阈值 0.5 判类；宏平均 F1 = 0.8628。</p></header>
+
+<div class="prob"><b>做法：</b>每组配对算三个文本相似特征，标准化后用 300 轮梯度下降的逻辑回归（L2=1e-4）训练，测试集 1443 组。宏平均 F1 按题目口径对两类的 F1 取平均。</div>
+
+<div class="body">
+  <div class="plot-card">
+    <canvas id="cv" width="700" height="440"></canvas>
+    <div class="legend"><span><i style="background:#12a594"></i>label=1 正例</span><span><i style="background:#c2d6d2"></i>label=0 负例</span><span><i style="background:#d23b3b"></i>模型概率</span></div>
+  </div>
+  <div class="side">
+    <div class="panel"><h3><span class="n">🎯</span>选一条测试样例</h3>
+      <div class="ctl"><label>样例（编号 / 配对 / 真实标签）</label>
+        <select id="sel" onchange="pick()"></select>
+      </div>
+      <div class="readout">
+        <div class="ro"><div class="k">重复概率</div><div class="val" id="roP">—</div></div>
+        <div class="ro"><div class="k">预测 / 真实</div><div class="val" id="roL">—</div></div>
+      </div>
+      <div class="okbox" id="roMsg">—</div>
+    </div>
+    <div class="panel"><h3><span class="n">📊</span>类指标</h3>
+      <div class="readout">
+        <div class="ro"><div class="k">类 0 F1</div><div class="val">0.9669</div></div>
+        <div class="ro"><div class="k">类 1 F1</div><div class="val">0.7586</div></div>
+        <div class="ro"><div class="k">宏平均 F1</div><div class="val">0.8628</div></div>
+        <div class="ro"><div class="k">正例召回</div><div class="val">0.6633</div></div>
+      </div>
+      <p class="note" style="margin-top:8px">类 0：P=0.9482 / R=0.9863；类 1：P=0.8859 / R=0.6633。不平衡让模型偏向负类。</p>
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:14px"><h3><span class="n">📚</span>知识点</h3>
+<p class="note"><b>① 三特征分工：</b>余弦捕捉词频分布的整体相似，Jaccard 看词集合重叠的绝对比例，共词比例消除长短文本的长度差——三者互补，单用任何一个宏平均 F1 都会更低。<b>② 为什么逻辑回归：</b>输出天然是 0–1 概率，正好回答题目「输出重复问题的概率」；权重可解释，三特征的重要性可以直接读出来。<b>③ 阈值 0.5 的代价：</b>不平衡下 0.5 偏保守，正例召回只有 0.6633——灵敏度段会展示把阈值降到 0.3 时宏平均 F1 反而升到 0.8767。</p></div>
+<p class="foot">技术问答社区重复问题识别 · 交互动画 · 指标与样例为脚本在真实附件上的输出（种子 2021）</p>
+</div>
+
+<script>
+var METRICS=[['类 0','0.9482','0.9863','0.9669'],['类 1','0.8859','0.6633','0.7586']];
+var SAMPLES=[
+ ['44837 / 24402 / 0',0,0.0157],['9943 / 16844 / 0',0,0.0708],['85272 / 12285 / 0',0,0.0624],
+ ['82935 / 91054 / 0',0,0.0205],['14390 / 59865 / 0',0,0.0493],['29280 / 17617 / 0',0,0.0156],
+ ['10409 / 79900 / 0',0,0.0372],['90425 / 61082 / 0',0,0.0206],['63111 / 22047 / 0',0,0.0921],
+ ['48151 / 45512 / 1',1,1.0000],['65366 / 4568 / 1',1,0.7036],['89898 / 78172 / 1',1,0.9999]
+];
+function draw(){
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+  var W=cv.width,H=cv.height,pad=40;
+  ctx.clearRect(0,0,W,H);
+  ctx.font='11px Consolas,monospace';
+  ctx.fillStyle='#8aa5a2';ctx.fillText('两类指标（P / R / F1）',pad,16);
+
+  var bw=(W-pad*2)/2*0.5, x0=pad+20, y0=30, mh=90;
+  for(var i=0;i<2;i++){
+    var cx=x0+i*((W-pad*2)/2)+60;
+    ctx.fillStyle='#57727c';ctx.font='bold 12px Consolas,monospace';ctx.fillText(METRICS[i][0],cx-14,y0-4);
+    var vals=[METRICS[i][1],METRICS[i][2],METRICS[i][3]],names=['P','R','F1'];
+    for(var j=0;j<3;j++){
+      var v=parseFloat(vals[j]),h=v*mh;
+      ctx.fillStyle=i===0?'#12a594':'#e0a04a';
+      ctx.fillRect(cx+j*(bw+10),y0+mh-h,bw,h);
+      ctx.fillStyle=i===0?'#0b6e68':'#a8761f';
+      ctx.font='10.5px Consolas,monospace';
+      ctx.fillText(vals[j],cx+j*(bw+10),y0+mh-h-4);
+      ctx.fillStyle='#8aa5a2';ctx.fillText(names[j],cx+j*(bw+10)+bw/2-4,y0+mh+14);
+    }
+  }
+
+  var y1=y0+mh+34;
+  ctx.fillStyle='#57727c';ctx.font='bold 12px Consolas,monospace';
+  ctx.fillText('测试集前 12 条 · 模型重复概率',pad,y1);
+  var bw2=W-pad*2-150, yb=y1+10;
+  for(var k=0;k<SAMPLES.length;k++){
+    var s=SAMPLES[k],yy=yb+k*22;
+    ctx.fillStyle=s[1]?'#12a594':'#c2d6d2';
+    ctx.fillRect(pad+6,yy,bw2*s[2],13);
+    ctx.fillStyle='#33424c';ctx.font='10.5px Consolas,monospace';
+    ctx.fillText(s[0],pad+bw2+14,yy+11);
+    ctx.fillStyle=s[1]?'#0b6e68':'#57727c';
+    ctx.fillText(s[2].toFixed(4),W-pad-52,yy+11);
+  }
+  ctx.strokeStyle='#e3e9ee';
+  ctx.beginPath();ctx.moveTo(pad+bw2+6,yb-4);ctx.lineTo(pad+bw2+6,yb+SAMPLES.length*22);ctx.stroke();
+}
+draw();
+window.addEventListener('resize',draw);
+function pick(){
+  var i=document.getElementById('sel').value*1,s=SAMPLES[i];
+  document.getElementById('roP').textContent=s[2].toFixed(4);
+  document.getElementById('roL').textContent=(s[2]>=0.5?1:0)+' / '+s[1];
+  var m=document.getElementById('roMsg');
+  if(s[1]===1&&s[2]>=0.5){m.textContent='正例且概率 ≥ 0.5，命中。';m.style.background='#eaf7ee';m.style.color='#166b39';}
+  else if(s[1]===1){m.textContent='正例但概率 < 0.5，漏报——类 1 召回 0.6633 的来源。';m.style.background='#fdecec';m.style.color='#8a2626';}
+  else{m.textContent='负例且概率 < 0.5，正确判为不重复。';m.style.background='#eaf7ee';m.style.color='#166b39';}
+}
+(function init(){
+  var sel=document.getElementById('sel'),h='';
+  for(var i=0;i<SAMPLES.length;i++) h+='<option value="'+i+'">'+SAMPLES[i][0]+'</option>';
+  sel.innerHTML=h;pick();
+})();
+</script>
+</body>
+</html>
