@@ -27,6 +27,13 @@ export interface SandboxWorkspaceList {
   totalBytes: number
 }
 
+export interface SandboxCaseAttachment {
+  name: string
+  path: string
+  size: number
+  url: string
+}
+
 /** 装回沙箱时的单文件上限，与后端 `MAX_FILE_BYTES` 保持一致。 */
 export const WORKSPACE_MAX_FILE_BYTES = 20 * 1024 * 1024
 
@@ -35,6 +42,9 @@ function base(protoId: string): string {
 }
 
 export const sandboxWorkspaceApi = {
+  syncAttachments(protoId: string, signal?: AbortSignal): Promise<{ files: SandboxCaseAttachment[] }> {
+    return http.post(base(protoId) + '/attachments', undefined, { signal, timeoutMs: 60_000 })
+  },
   saveSupport(protoId: string, files: SupportSelection[]): Promise<{ saved: number }> {
     return http.post(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/support-materials`,
       { files }, { timeoutMs: 60000 })

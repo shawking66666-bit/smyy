@@ -136,7 +136,8 @@ export const outsourcedCaseApi = {
     if (!Array.isArray(response?.items)) throw new Error('案例库返回的列表格式不正确')
     return response.items
   },
-  get: (protoId: string) => http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`),
+  get: (protoId: string, signal?: AbortSignal) =>
+    http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`, undefined, { signal }),
   /**
    * 浏览次数 +1：打开案例详情时调用。
    *

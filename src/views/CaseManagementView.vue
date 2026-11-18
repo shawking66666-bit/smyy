@@ -209,7 +209,7 @@
               <strong>首页封面</strong>
               <small>上传本地图片，或按题目重新生成首页卡片封面</small>
               <p v-if="coverPreview && !form.coverImage" class="hint ok-hint">
-                当前显示的是随前端发布的内置封面（<code>/cases/{{ normalizeCaseId(form.protoId, editing?.slug) }}/cover/cover.jpg</code>）。上传或生成后会换成新图。
+                当前显示的是内置封面，上传或生成后会换成新图。
               </p>
               <div class="cover-actions">
                 <label v-if="canOrAdmin(PERM.CASE_COVER_UPLOAD)" class="btn secondary" :class="{ disabled: coverBusy || coverGenBusy }">
@@ -473,7 +473,7 @@ import { useRouter } from 'vue-router'
 import SiteSelect from '@/components/common/SiteSelect.vue'
 import SiteNav from '@/components/site/SiteNav.vue'
 import CaseDocumentPreview from '@/components/site/CaseDocumentPreview.vue'
-import { caseCoverOf, normalizeCaseId, staticCaseCover } from '@/utils/caseCover'
+import { caseCoverOf } from '@/utils/caseCover'
 import { caseCodeGroupLabel, groupCaseCodeFiles } from '@/utils/caseCodeGroups'
 import {
   outsourcedCaseApi,
@@ -1213,16 +1213,7 @@ const coverBroken = ref(false)
 /** 列表里逐个案例记录封面加载失败，避免一张 404 让整列表反复重试。 */
 const brokenCovers = ref<Set<string>>(new Set())
 
-/**
- * 编辑表单的封面预览。
- * 库里没传过封面时（当前 11 个案例几乎都是），回落到内置静态封面 ——
- * 否则这里会一直显示「暂无封面」，而首页其实有图，看着像功能坏了。
- * 新建案例（protoId='auto'）识别不出编号，`staticCaseCover` 会返回空串，符合预期。
- */
-const coverPreview = computed(() => {
-  if (form.coverImage) return form.coverImage
-  return staticCaseCover(form.protoId, editing.value?.slug)
-})
+const coverPreview = computed(() => caseCoverOf(form))
 
 function markCoverBroken(protoId: string) {
   const next = new Set(brokenCovers.value)

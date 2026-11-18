@@ -130,9 +130,11 @@ import { JupyterRunner } from '@/engine/jupyterRunner'
 import { ensureSandboxEngineConfig } from '@/engine/engineMode'
 import { flattenArtifacts, isSolutionConfig, isSolutionSource, pythonSnapshot, solutionArtifacts } from '@/engine/pythonWorkspace'
 import { fetchArtifactBytes } from '@/api/artifact'
+import { ApiError } from '@/api/http'
+import { outsourcedCaseApi } from '@/api/outsourcedCases'
 import { AGENT_ID, IS_MOCK } from '@/config'
 import { mockArtifactContent } from '@/data/mockSandbox'
-import { requestFor } from '@/data/runHandoff'
+import { requestFor, type HandoffDataFile } from '@/data/runHandoff'
 import { caseInputFiles } from '@/data/caseInputs'
 import { outsourcedCase } from '@/stores/outsourcedCases'
 import WorkspacePanel from '@/components/sandbox/WorkspacePanel.vue'
@@ -224,6 +226,26 @@ const handoff = computed(() => requestFor(props.problemId))
  * 路由参数 problemId 就是案例编号，与 sandbox.attach 用的是同一个值，所以可以兜底。
  */
 const protoId = computed(() => handoff.value?.protoId || props.problemId || '')
+let attachmentSyncController: AbortController | undefined
+let attachmentSync: Promise<Set<string>> | undefined
+
+function syncCaseAttachments(): void {
+  attachmentSyncController?.abort()
+  attachmentSync = undefined
+  if (handoff.value?.source !== 'case') return
+
+  const controller = new AbortController()
+  attachmentSyncController = controller
+  attachmentSync = sandboxWorkspaceApi.syncAttachments(protoId.value, controller.signal)
+    .then(({ files }) => new Set(files.map(file => file.url)))
+    .catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        const detail = error instanceof Error ? error.message : String(error)
+        append('system', `题目附件提前同步失败，运行时将尝试重新加载。原因：${detail}\n`)
+      }
+      return new Set<string>()
+    })
+}
 
 /**
  * 这次运行要装进 `data/` 的输入清单。
@@ -374,6 +396,7 @@ async function bind() {
   const generation = ++lifecycle
   stopRun()
   output.value = []; consoleOutput.value = []; clearGenerated()
+  syncCaseAttachments()
   const tid = ps.enterProblem(props.problemId)
   if (sandbox.sessionId !== tid) await sandbox.attach(props.problemId, tid)
   else await sandbox.refreshTree()
@@ -474,11 +497,15 @@ async function executeRun(code: string, path: string, session: string, generatio
       return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     })
     if (!current()) return
-    await loadCaseData(snapshot, signal)
-    if (!current()) return
-    await loadPrevOutput(snapshot, signal)
+    const caseInputs = await currentCaseInputs(signal)
     if (!current()) return
     const engine = await ensureRunner()
+    if (!current()) return
+    const staged = engine instanceof JupyterRunner ? await attachmentSync : undefined
+    if (!current()) return
+    await loadCaseData(snapshot, caseInputs.filter(file => !staged?.has(file.url)), signal)
+    if (!current()) return
+    await loadPrevOutput(snapshot, signal)
     if (!current()) return
     const result = await engine.run(code, path, snapshot)
     if (!current()) return
@@ -609,25 +636,29 @@ async function loadPrevOutput(snapshot: PythonFile[], signal: AbortSignal): Prom
   }
 }
 
-/**
- * 把赛题数据装进本次运行的虚拟工作区（2026-10-23，2026-10-28 去掉本机目录）
- *
- * 案例代码按 `data/附件1.xlsx` 这类相对路径读数据，而这些文件既不在会话产物里、
- * 也传不进后端（后端不能新建文件），唯一能落地的地方就是运行前的文件快照。
- *
- * 来源只有一处：案例提交时上传的输入清单（赛题数据 + 题目附件，见 caseDataList）。
- * 以前还允许「本机 `<题目>/data/` 优先」，随本机副本一起去掉了 —— 同一份代码
- * 在不同机器上读到不同数据，比读不到更难查。
- */
-async function loadCaseData(snapshot: PythonFile[], signal: AbortSignal): Promise<void> {
+async function currentCaseInputs(signal: AbortSignal): Promise<HandoffDataFile[]> {
+  const caseId = protoId.value
+  const managed = outsourcedCase(caseId)
+  if (!managed && handoff.value?.source !== 'case') return caseDataList.value
+
+  try {
+    return caseInputFiles(await outsourcedCaseApi.get(caseId, signal))
+  } catch (error) {
+    // 内置案例也走案例详情的代码入口，但在案例库里没有独立记录。
+    if (!managed && error instanceof ApiError && error.status === 404) return caseDataList.value
+    if (signal.aborted) throw error
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(`读取案例附件清单失败：${detail}`)
+  }
+}
+
+async function loadCaseData(snapshot: PythonFile[], list: HandoffDataFile[], signal: AbortSignal): Promise<void> {
   const existing = new Set(snapshot.map((f) => f.path))
   let total = snapshot.reduce(
     (sum, f) => sum + (typeof f.content === 'string' ? new TextEncoder().encode(f.content).byteLength : f.content.byteLength),
     0,
   )
 
-  const list = caseDataList.value
-  if (!list.length) return
   const skipped: string[] = []
   for (const df of list) {
     const path = `data/${df.name}`
@@ -723,7 +754,7 @@ function beforeUnload(event: BeforeUnloadEvent) { if (sandbox.dirty || sandbox.s
 window.addEventListener('beforeunload', beforeUnload)
 watch(() => props.problemId, () => void bind(), { immediate: true })
 watch(() => solutionFiles.value.map(file => file.path).join('\n'), () => void autoOpen())
-onBeforeUnmount(() => { lifecycle++; stopRun(); clearGenerated(); hintObserver?.disconnect(); window.removeEventListener('beforeunload', beforeUnload); sandbox.detach() })
+onBeforeUnmount(() => { lifecycle++; attachmentSyncController?.abort(); stopRun(); clearGenerated(); hintObserver?.disconnect(); window.removeEventListener('beforeunload', beforeUnload); sandbox.detach() })
 </script>
 
 <style scoped lang="scss">
