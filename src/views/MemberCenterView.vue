@@ -227,7 +227,7 @@
         <div class="code-box">
           <div class="lab">我的专属邀请码</div>
           <div class="code">{{ invite.code }}</div>
-          <button class="solid" @click="copyInvite">复制邀请内容</button>
+          <button class="solid" @click="copyInvite">复制邀请链接</button>
         </div>
         <div class="prog">
           <div class="prog-top">
@@ -236,17 +236,37 @@
           </div>
           <div class="bar"><i :style="{ width: pct + '%' }" /></div>
         </div>
-        <div class="share">{{ invite.shareText }}</div>
-      </div>
-
-      <div class="bind">
-        <h3>填写邀请码</h3>
-        <p class="hint">如果你是被邀请来的，在这里绑定邀请关系，双方各得积分。一个账号只能绑定一次。</p>
-        <div class="bind-row">
-          <input v-model="bindCode" class="input" placeholder="SMYY-XXXXXX" />
-          <button class="solid" :disabled="!bindCode" @click="doBind">绑定</button>
+        <div class="share">
+          {{ invite.shareText }}<br />
+          邀请链接：<span class="share-link">{{ invite.registerUrl }}</span>
         </div>
-        <p v-if="bindMsg" class="bind-msg">{{ bindMsg }}</p>
+        <p v-if="copyMsg" class="bind-msg">{{ copyMsg }}</p>
+        <p class="hint">邀请码请在注册时填写；已注册用户不能再被邀请。</p>
+
+        <div class="invite-list">
+          <h3 class="sub-title">邀请清单</h3>
+          <table class="table">
+            <thead>
+              <tr><th>被邀请人</th><th>状态</th><th>邀请时间</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in inviteRecords" :key="row.inviteeId">
+                <td>{{ row.displayName || row.inviteeId }}</td>
+                <td><span class="chip">{{ inviteStatusText(row.status) }}</span></td>
+                <td class="muted">{{ formatLocalMinute(row.createdAt) }}</td>
+              </tr>
+              <tr v-if="!inviteRecords.length">
+                <td colspan="3" class="empty">还没有邀请记录，把邀请链接发给同学吧</td>
+              </tr>
+            </tbody>
+          </table>
+          <SimplePager
+            :page="invitePage"
+            :page-count="invitePageCount"
+            :total="inviteTotal"
+            @change="gotoInvitePage"
+          />
+        </div>
       </div>
     </section>
 
@@ -254,11 +274,11 @@
     <section v-else-if="tab === 'commission'" class="panel">
       <div class="panel-head">
         <h2>佣金与提现</h2>
-        <span class="hint">被邀请人首充得 ¥{{ 20 }} 佣金，续充按 6%；T+7 解冻后可提</span>
+        <span class="hint">被邀请人首充佣金按充值金额的 {{ firstChargeCommissionRate }}% 计，续充按 {{ repeatCommissionRate }}%；T+{{ commissionUnfreezeDays }} 解冻后可提</span>
       </div>
       <div class="stats" v-if="commission">
         <div class="stat"><div class="k">可提现</div><div class="v able">¥{{ commission.able.toFixed(2) }}</div><div class="s">门槛 ¥{{ commission.withdrawMin }}</div></div>
-        <div class="stat"><div class="k">待解冻</div><div class="v">¥{{ commission.frozen.toFixed(2) }}</div><div class="s">T+7 后可提</div></div>
+        <div class="stat"><div class="k">待解冻</div><div class="v">¥{{ commission.frozen.toFixed(2) }}</div><div class="s">T+{{ commissionUnfreezeDays }} 后可提</div></div>
         <div class="stat"><div class="k">已提现</div><div class="v">¥{{ commission.paid.toFixed(2) }}</div><div class="s">本月已提 {{ commission.withdrawTimesThisMonth }} / {{ commission.withdrawMonthLimit }} 次</div></div>
       </div>
       <button class="solid" @click="doWithdraw">申请提现</button>
@@ -300,7 +320,7 @@
           <li>注册成功：+{{ rules.register_bonus ?? 100 }} 积分（一次性）</li>
           <li>邀请同学注册：双方各 +{{ rules.invite_bonus_inviter ?? 100 }} 积分</li>
           <li>充值：1 元 = {{ pointsPerCny }} 积分</li>
-          <li>被邀请人首充：邀请人额外 +{{ rules.first_charge_bonus ?? 200 }} 积分与 ¥{{ rules.first_charge_commission ?? 20 }} 佣金</li>
+          <li>被邀请人首充：邀请人额外 +{{ rules.first_charge_bonus ?? 200 }} 积分与首充金额 {{ rules.first_charge_commission ?? 20 }}% 佣金</li>
         </ul>
         <h3>消耗</h3>
         <ul>
@@ -326,6 +346,7 @@ import {
   memberApi,
   type CommissionInfo,
   type InviteInfo,
+  type InviteRecord,
   type LedgerItem,
   type PayChannelOption,
   type PayParams,
@@ -427,9 +448,23 @@ function orderStatusText(order: RechargeOrder): string {
   return order.status
 }
 
+/** 邀请关系状态：ACTIVE 正常 / PENDING 超月上限待复核 / BLOCKED 已冻结 */
+function inviteStatusText(status: string): string {
+  if (status === 'ACTIVE') return '已邀请'
+  if (status === 'PENDING') return '待复核'
+  if (status === 'BLOCKED') return '已冻结'
+  return status
+}
+
 const invite = ref<InviteInfo | null>(null)
-const bindCode = ref('')
-const bindMsg = ref('')
+const copyMsg = ref('')
+
+/* 邀请清单：后端服务端分页，避免邀请多了铺满整页 */
+const INVITE_PAGE_SIZE = 10
+const inviteRecords = ref<InviteRecord[]>([])
+const invitePage = ref(0)
+const inviteTotal = ref(0)
+const invitePageCount = computed(() => Math.max(1, Math.ceil(inviteTotal.value / INVITE_PAGE_SIZE)))
 
 const commission = ref<CommissionInfo | null>(null)
 /* 佣金记录本地分页：接口全量返回、单用户条数有限，不值得为它加后端分页参数 */
@@ -453,12 +488,17 @@ function gotoCommissionPage(next: number): void {
 const rules = ref<Record<string, number>>({})
 
 /*
- * 金额相关全部来自后端规则快照（GET /member/rules），前端不再写死 10 / 1 这类数字：
- * - points_per_cny：只读换算率（后端刻意不放可配表，历史流水以它为锚点）；
- * - recharge_min：可配的整元门槛；值 <=1 时与后端一致按 0.01 元执行。
+ * 金额与比例全部来自后端规则快照（GET /member/rules），前端不再写死 10 / 1 / 6 / 7 这类数字：
+ * - points_per_cny：充值换算率；
+ * - recharge_min：可配的整元门槛，值 <=1 时与后端一致按 0.01 元执行；
+ * - first_charge_commission / repeat_commission_rate：佣金比例（百分比整数）；
+ * - commission_unfreeze_days：佣金解冻天数（T+N）。
  * 这里的缺省值只是接口还没回来时的占位，与后端默认值保持一致。
  */
 const pointsPerCny = computed(() => rules.value.points_per_cny ?? 10)
+const firstChargeCommissionRate = computed(() => rules.value.first_charge_commission ?? 20)
+const repeatCommissionRate = computed(() => rules.value.repeat_commission_rate ?? 6)
+const commissionUnfreezeDays = computed(() => rules.value.commission_unfreeze_days ?? 7)
 const rechargeMin = computed(() => {
   const configured = rules.value.recharge_min ?? 1
   return configured > 1 ? configured : 0.01
@@ -511,6 +551,18 @@ async function loadInvite(): Promise<void> {
   invite.value = await memberApi.invite()
 }
 
+async function loadInviteList(page = 0): Promise<void> {
+  const result = await memberApi.inviteList(page, INVITE_PAGE_SIZE)
+  inviteRecords.value = result.items
+  inviteTotal.value = result.total
+  invitePage.value = page
+}
+
+function gotoInvitePage(next: number): void {
+  if (next < 0 || next >= invitePageCount.value) return
+  void loadInviteList(next)
+}
+
 async function loadCommission(): Promise<void> {
   commission.value = await memberApi.commission()
 }
@@ -524,7 +576,10 @@ async function switchTab(next: TabKey): Promise<void> {
   /* 进入列表 tab 一律回第 1 页：积分明细/充值订单是持续产生新数据的，停留旧页会误以为没到账 */
   if (next === 'ledger') await loadLedger(0)
   if (next === 'recharge') await Promise.all([loadOrders(0), loadChannels()])
-  if (next === 'invite') await loadInvite()
+  if (next === 'invite') {
+    await loadInvite()
+    await loadInviteList(0)
+  }
   if (next === 'commission') await loadCommission()
   if (next === 'rules') await loadRules()
 }
@@ -697,26 +752,15 @@ function gotoOrdersPage(next: number): void {
 
 function copyInvite(): void {
   if (!invite.value) return
+  // 只复制纯邀请链接（已带 invite 参数）；邀请码和说明文案仅作页面展示
   navigator.clipboard
-    ?.writeText(invite.value.shareText)
+    ?.writeText(invite.value.registerUrl)
     .then(() => {
-      bindMsg.value = '邀请内容已复制，发给同学即可'
+      copyMsg.value = '邀请链接已复制，发给同学即可'
     })
     .catch(() => {
-      bindMsg.value = '复制失败，请手动选择上方文本'
+      copyMsg.value = '复制失败，请手动选择上方链接'
     })
-}
-
-async function doBind(): Promise<void> {
-  if (!bindCode.value) return
-  try {
-    const result = await memberApi.bindInvite(bindCode.value.trim())
-    bindMsg.value = result.message
-    await store.refresh()
-    await loadInvite()
-  } catch (e) {
-    bindMsg.value = e instanceof Error ? e.message : '绑定失败'
-  }
 }
 
 async function doWithdraw(): Promise<void> {
@@ -1128,6 +1172,19 @@ onUnmounted(stopPolling)
   letter-spacing: 3px;
   color: #0b6e68;
   margin: 8px 0 12px;
+}
+.share-link {
+  color: #0b6e68;
+  word-break: break-all;
+  user-select: all;
+}
+.invite-list {
+  margin-top: 24px;
+}
+.invite-list .sub-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 10px;
 }
 .prog {
   margin-top: 16px;

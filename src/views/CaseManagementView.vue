@@ -45,8 +45,8 @@
           {{ item.summary || '未填写简介 —— 编辑案例补上，首页卡片会显示这句' }}
         </p>
         <div class="section-chips">
-          <span v-for="section in sectionList" :key="section.key" :class="{ empty: !sectionValue(item, section.key) }">
-            {{ section.label }} {{ sectionValue(item, section.key) ? '已录入' : '空白' }}
+          <span v-for="section in sectionList" :key="section.key" :class="caseSectionState(item, section.key)">
+            {{ section.label }} {{ caseSectionStateText(item, section.key) }}
           </span>
         </div>
         <div class="card-actions">
@@ -475,6 +475,7 @@ import SiteNav from '@/components/site/SiteNav.vue'
 import CaseDocumentPreview from '@/components/site/CaseDocumentPreview.vue'
 import { caseCoverOf } from '@/utils/caseCover'
 import { caseCodeGroupLabel, groupCaseCodeFiles } from '@/utils/caseCodeGroups'
+import { hasBuiltinSection } from '@/utils/caseBuiltinContent'
 import {
   outsourcedCaseApi,
   type CaseDicts,
@@ -1627,6 +1628,22 @@ function sectionValue(item: OutsourcedCase, section: CaseSection) {
   }
 }
 
+type CaseSectionState = 'filled' | 'builtin' | 'empty'
+
+/**
+ * 管理页板块状态：先看案例管理上传的内容，再看首页详情页实际兜底的内置内容。
+ * 过去只认前者，p1/p3 这类「库里没内容、首页用内置题库展示」的案例会被误标成空白。
+ */
+function caseSectionState(item: OutsourcedCase, section: CaseSection): CaseSectionState {
+  if (sectionValue(item, section)) return 'filled'
+  return hasBuiltinSection(item.protoId, section) ? 'builtin' : 'empty'
+}
+
+function caseSectionStateText(item: OutsourcedCase, section: CaseSection): string {
+  const state = caseSectionState(item, section)
+  return state === 'filled' ? '已录入' : state === 'builtin' ? '内置' : '空白'
+}
+
 function statusText(status: string) {
   return status === 'PUBLISHED' ? '已发布' : status === 'BLANK' ? '空白' : '草稿'
 }
@@ -2006,6 +2023,10 @@ async function removeCase(item: OutsourcedCase) {
   background: #e1f7f2;
   color: #08796f;
   font-weight: 700;
+}
+.section-chips span.builtin {
+  background: #eef4ff;
+  color: #4165a8;
 }
 .section-chips span.empty {
   background: #eef2f3;

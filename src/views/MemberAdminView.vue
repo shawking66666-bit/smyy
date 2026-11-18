@@ -111,7 +111,7 @@
         <div class="panel-head">
           <h2>积分配置</h2>
           <span class="hint">
-            改价只影响之后的行为，已解锁真题 / 已扣费新题不追溯；<b>1 元 = 10 积分不可改</b>
+            改价只影响之后的行为，已解锁真题 / 已扣费新题不追溯；充值换算率调整也只影响之后的新订单
           </span>
         </div>
         <table class="table">
@@ -136,6 +136,41 @@
           </tbody>
         </table>
       </div>
+
+      <!-- 配置修改历史：只列真正发生变化的项，便于倒查谁在何时改了什么 -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2>修改历史</h2>
+          <span class="hint">仅记录实际发生变化的配置项</span>
+        </div>
+        <table class="table">
+          <thead>
+            <tr><th>配置项</th><th class="num">改前</th><th class="num">改后</th><th>操作人</th><th>原因</th><th>时间</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="log in ruleLogs" :key="`${log.key}-${log.createdAt}-${log.after}`">
+              <td>
+                <div class="who">{{ log.label }}</div>
+                <div class="mono small">{{ log.key }}</div>
+              </td>
+              <td class="num muted">{{ log.before ?? '—' }}</td>
+              <td class="num">{{ log.after ?? '—' }}</td>
+              <td class="who">{{ log.operatorName || log.operator || '—' }}</td>
+              <td class="muted">{{ log.reason || '—' }}</td>
+              <td class="muted">{{ formatLocalMinute(log.createdAt) }}</td>
+            </tr>
+            <tr v-if="!ruleLogs.length">
+              <td colspan="6" class="empty">还没有配置修改记录</td>
+            </tr>
+          </tbody>
+        </table>
+        <SimplePager
+          :page="ruleLogPage"
+          :page-count="ruleLogPageCount"
+          :total="ruleLogTotal"
+          @change="gotoRuleLogPage"
+        />
+      </div>
     </section>
 
     <!-- 邀请风控 -->
@@ -153,8 +188,8 @@
           <tbody>
             <tr v-for="row in invites" :key="row.id">
               <td class="muted">{{ short(row.createdAt) }}</td>
-              <td class="mono">{{ row.inviterId }}</td>
-              <td class="mono">{{ row.inviteeId }}</td>
+              <td class="who">{{ row.inviterName || row.inviterId }}</td>
+              <td class="who">{{ row.inviteeName || row.inviteeId }}</td>
               <td class="mono">{{ row.code }}</td>
               <td><span :class="['chip', row.status === 'BLOCKED' ? 'bad' : row.status === 'PENDING' ? 'warn' : 'ok']">{{ inviteStatus(row.status) }}</span></td>
             </tr>
@@ -175,15 +210,15 @@
       <div class="panel">
         <div class="panel-head">
           <h2>佣金结算</h2>
-          <span class="hint">共 {{ summary?.commissionCount ?? 0 }} 条；T+7 解冻后进入可提现</span>
+          <span class="hint">共 {{ summary?.commissionCount ?? 0 }} 条；T+{{ commissionUnfreezeDays }} 解冻后进入可提现</span>
         </div>
         <table class="table">
           <thead><tr><th>邀请人</th><th>被邀请人</th><th>类型</th><th class="num">金额</th><th>状态</th><th>解冻时间</th></tr></thead>
           <tbody>
             <tr v-for="row in commissions" :key="row.id">
-              <td class="mono">{{ row.inviterId }}</td>
-              <td class="mono">{{ row.inviteeId }}</td>
-              <td>{{ row.type === 'FIRST' ? '首充' : '续充 6%' }}</td>
+              <td class="who">{{ row.inviterName || row.inviterId }}</td>
+              <td class="who">{{ row.inviteeName || row.inviteeId }}</td>
+              <td>{{ row.type === 'FIRST' ? '首充' : `续充 ${repeatCommissionRate}%` }}</td>
               <td class="num">¥{{ row.amount }}</td>
               <td><span class="chip">{{ row.status }}</span></td>
               <td class="muted">{{ short(row.unfreezeAt) }}</td>
@@ -336,12 +371,14 @@ import SimplePager from '@/components/common/SimplePager.vue'
 import { PERM, type PermissionCode } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import {
+  memberApi,
   memberAdminApi,
   type AdminSummary,
   type AdminTeamRow,
   type QuotaApplication,
   type RechargeOrder,
   type RuleItem,
+  type RuleLogItem,
 } from '@/api/member'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { ledgerRemarkText } from '@/utils/caseTitle'
@@ -395,6 +432,16 @@ const ledgerPageCount = computed(() => Math.max(1, Math.ceil(ledgerTotal.value /
 const ledgerQuery = reactive({ userId: '', type: '' })
 const ledgerApplied = reactive({ userId: '', type: '' })
 const rules = ref<RuleItem[]>([])
+/* 只读规则快照：后台佣金页也要按配置显示比例与解冻天数，不能依赖是否打开过规则页 */
+const publicRules = ref<Record<string, number>>({})
+const repeatCommissionRate = computed(() => publicRules.value.repeat_commission_rate ?? 6)
+const commissionUnfreezeDays = computed(() => publicRules.value.commission_unfreeze_days ?? 7)
+/* 配置修改历史：服务端分页 */
+const RULE_LOG_PAGE_SIZE = 10
+const ruleLogs = ref<RuleLogItem[]>([])
+const ruleLogPage = ref(0)
+const ruleLogTotal = ref(0)
+const ruleLogPageCount = computed(() => Math.max(1, Math.ceil(ruleLogTotal.value / RULE_LOG_PAGE_SIZE)))
 const invites = ref<Record<string, string>[]>([])
 const commissions = ref<Record<string, string>[]>([])
 const applications = ref<QuotaApplication[]>([])
@@ -513,6 +560,24 @@ function resetLedgerFilter(): void {
 async function loadRules(): Promise<void> {
   rules.value = await memberAdminApi.rules()
   for (const rule of rules.value) ruleDrafts[rule.key] = rule.value
+  await loadRuleLogs(0)
+}
+
+/** 用户端规则快照：后台佣金页显示的比例/解冻天数必须跟实际结算同源。 */
+async function loadPublicRules(): Promise<void> {
+  publicRules.value = await memberApi.rules()
+}
+
+async function loadRuleLogs(page = 0): Promise<void> {
+  const result = await memberAdminApi.ruleLogs(page, RULE_LOG_PAGE_SIZE)
+  ruleLogs.value = result.items
+  ruleLogTotal.value = result.total
+  ruleLogPage.value = page
+}
+
+function gotoRuleLogPage(next: number): void {
+  if (next < 0 || next >= ruleLogPageCount.value) return
+  void loadRuleLogs(next)
 }
 
 async function loadInvites(page = invitesPage.value): Promise<void> {
@@ -717,6 +782,7 @@ onMounted(async () => {
     // 只拉有权限的页签数据：没有 member:ledger:view 还去请求台账，后端会 403，
     // 页面一进来就报错，反而盖住了「没有权限」这个真实原因。
     const jobs: Promise<void>[] = []
+    jobs.push(loadPublicRules())
     if (canOrAdmin(PERM.MEMBER_LEDGER_VIEW)) {
       jobs.push(loadSummary(), loadLedger())
     }
