@@ -25,6 +25,8 @@ const mode = ref<'login' | 'register' | 'forgot'>(
 const username = ref('')
 const password = ref('')
 const confirm = ref('')
+/** 邀请码（选填）：邀请链接 query 带 invite 时自动预填 */
+const inviteCode = ref(typeof route.query.invite === 'string' ? route.query.invite : '')
 const err = ref('')
 const usernameErr = ref('')
 const passwordErr = ref('')
@@ -159,7 +161,10 @@ async function submit(): Promise<void> {
       const e = await userStore.register(
         principal,
         password.value,
-        isCaptchaReg ? { registerType: regType.value, captcha: code.value } : {},
+        {
+          ...(isCaptchaReg ? { registerType: regType.value, captcha: code.value } : {}),
+          inviteCode: inviteCode.value.trim(),
+        },
       )
       if (e) {
         // 账密注册：账号/密码格式错误分别落到对应输入框下方，其余走底部。
@@ -299,6 +304,12 @@ async function submit(): Promise<void> {
           <label v-if="mode !== 'login'" class="field">
             <span class="fl">{{ mode === 'register' ? '确认密码' : '确认新密码' }}</span>
             <input v-model="confirm" class="input" type="password" placeholder="再次输入" @keydown.enter="onSubmitKey" />
+          </label>
+
+          <label v-if="mode === 'register'" class="field">
+            <span class="fl">邀请码（选填）</span>
+            <input v-model="inviteCode" class="input" type="text" placeholder="SMYY-XXXXXX" @keydown.enter="onSubmitKey" />
+            <span class="msg hint-text">有邀请码可获双方积分奖励</span>
           </label>
 
           <p v-if="err" class="msg err">{{ err }}</p>
@@ -544,6 +555,7 @@ async function submit(): Promise<void> {
 .msg { font-size: 12.5px; line-height: 1.5; margin: -4px 0 12px; animation: fadeIn 0.25s ease; }
 .msg.err { color: var(--c-error); }
 .msg.ok { color: #2ba471; }
+.msg.hint-text { color: var(--c-muted, #8a9ba0); }
 
 .btn-submit {
   width: 100%;

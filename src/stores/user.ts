@@ -15,6 +15,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
 import { authApi } from '@/api/auth'
+import { memberApi } from '@/api/member'
 import { AUTH_MODE, ApiError, clearTokens, getAccessToken, notifyAuthIdentityChanged } from '@/api/http'
 
 export interface UserInfo {
@@ -213,7 +214,7 @@ export const useUserStore = defineStore('user', () => {
   async function register(
     username: string,
     password: string,
-    opts: { phone?: string; secretQ?: string; secretA?: string; registerType?: string; captcha?: string } = {},
+    opts: { phone?: string; secretQ?: string; secretA?: string; registerType?: string; captcha?: string; inviteCode?: string } = {},
   ): Promise<string | null> {
     const isPhone = opts.registerType === 'phone'
     const isEmail = opts.registerType === 'email'
@@ -267,7 +268,19 @@ export const useUserStore = defineStore('user', () => {
     try {
       const registerType = isPhone ? 'phone' : isEmail ? 'email' : 'username'
       await authApi.register(principal, password, { registerType, captcha: opts.captcha?.trim() })
-      return await login(principal, password)
+      const loginError = await login(principal, password)
+      if (loginError) return loginError
+      // 注册成功拿到 token 后绑定邀请码。绑定失败不回滚注册，也不阻断登录：
+      // 邀请奖励是附加权益，不该因为邀请码无效让用户以为账号没注册成功。
+      const inviteCode = opts.inviteCode?.trim()
+      if (inviteCode) {
+        try {
+          await memberApi.bindOnRegister(inviteCode)
+        } catch {
+          // 邀请码无效/已被邀请等，静默跳过，账号已正常注册
+        }
+      }
+      return null
     } catch (e) {
       if (e instanceof ApiError) return e.message
       if (e instanceof Error && e.message) return e.message

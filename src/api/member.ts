@@ -6,7 +6,7 @@ import { saveBlob } from '@/api/exportDoc'
  *
  * 口径见 docs/20261031-会员体系需求说明.md：
  *   注册 +100 / 邀请双方各 +100 / 真题 −50（买断）/ 新题 −800（一次性）
- *   充值 1 元 = 10 积分 / 首充佣金 ¥20 + 200 积分 / 续充 6%
+ *   充值 1 元 = 10 积分 / 首充佣金 20% + 200 积分 / 续充 6%
  *
  * 全部走业务 token（`/api/smyy/**` 不在 AGENT_PATH_PREFIXES 里），
  * 因此未登录时由路由守卫拦在页面外，这里不再重复判登录。
@@ -105,7 +105,18 @@ export interface InviteInfo {
   monthCap: number
   monthRemaining: number
   bonusPerPerson: number
+  /** 纯邀请注册链接（带邀请码），供「复制邀请链接」用 */
+  registerUrl: string
+  /** 页面展示用的邀请说明，不参与复制 */
   shareText: string
+}
+
+/** 邀请清单单行：被邀请人 id / 显示名（可能为空）/ 关系状态 / 邀请时间 */
+export interface InviteRecord {
+  inviteeId: string
+  displayName: string | null
+  status: string
+  createdAt: string
 }
 
 export interface CommissionItem {
@@ -196,6 +207,19 @@ export interface RuleItem {
   updatedAt: string | null
 }
 
+/** 配置修改历史单行：一次实际改动（改前≠改后才会产生） */
+export interface RuleLogItem {
+  key: string
+  label: string
+  before: number | null
+  after: number | null
+  operator: string | null
+  /** 操作人用户名；账户没记名字时为空串，前端回落到 operator */
+  operatorName: string | null
+  reason: string | null
+  createdAt: string | null
+}
+
 export interface AdminSummary {
   totalGranted: number
   totalSpent: number
@@ -254,8 +278,16 @@ export const memberApi = {
 
   invite: () => http.get<InviteInfo>(`${BASE}/invite`),
 
-  bindInvite: (code: string) =>
-    http.post<{ rewarded: boolean; inviterCode: string; message: string }>(`${BASE}/invite/bind`, { code }),
+  /** 我的邀请清单（分页，按时间倒序） */
+  inviteList: (page = 0, size = 20) =>
+    http.get<PageResult<InviteRecord>>(`${BASE}/invite/list`, {
+      page: String(page),
+      size: String(size),
+    }),
+
+  /** 注册成功后的邀请码绑定（仅新用户一次；老用户会被后端拒绝） */
+  bindOnRegister: (code: string) =>
+    http.post<{ rewarded: boolean; inviterCode: string; message: string }>(`${BASE}/invite/bind-on-register`, { code }),
 
   commission: () => http.get<CommissionInfo>(`${BASE}/commission`),
 
@@ -316,6 +348,13 @@ export const memberAdminApi = {
 
   updateRule: (key: string, value: number, reason: string) =>
     http.put<RuleItem>(`${ADMIN}/rules/${encodeURIComponent(key)}`, { value, reason }),
+
+  /** 配置修改历史（分页，时间倒序） */
+  ruleLogs: (page = 0, size = 20) =>
+    http.get<{ items: RuleLogItem[]; total: number }>(`${ADMIN}/rules/logs`, {
+      page: String(page),
+      size: String(size),
+    }),
 
   invites: (page = 0, size = 50) =>
     http.get<{ items: Record<string, string>[]; total: number }>(`${ADMIN}/invites`, {
