@@ -1,5 +1,4 @@
-import { authApi } from '@/api/auth'
-import { getAccessToken, http } from '@/api/http'
+import { http } from '@/api/http'
 
 export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
 
@@ -129,7 +128,13 @@ export const outsourcedCaseApi = {
   list: async (admin = false) => {
     const path = admin ? '/api/smyy/admin/cases' : '/api/smyy/cases'
     /* 案例库是首页首屏数据，不能等默认的 60 秒：15 秒拿不到就让调用方回落内置题库 */
-    return (await http.get<{ items: OutsourcedCase[]; total: number }>(path, undefined, { timeoutMs: 15_000 })).items
+    const response = await http.get<{ items: OutsourcedCase[] }>(
+      path,
+      undefined,
+      { timeoutMs: 15_000 },
+    )
+    if (!Array.isArray(response?.items)) throw new Error('案例库返回的列表格式不正确')
+    return response.items
   },
   get: (protoId: string) => http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`),
   /**
@@ -178,22 +183,4 @@ export const outsourcedCaseApi = {
     return http.upload<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover`, fd)
   },
 
-  /** 调预览图生成助手重新生成封面。 */
-  generateCover: async (protoId: string) => {
-    await authApi.ensureAgentSession()
-    return http.post<OutsourcedCase>(
-      `/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover/generate`,
-      {},
-      { timeoutMs: 300_000, headers: { 'X-Agent-Token': getAccessToken('agent') } },
-    )
-  },
-
-  /** 查询登录用户是否能找到已发布的预览图生成助手。 */
-  coverAvailable: async () => {
-    await authApi.ensureAgentSession()
-    return http.get<{ available: boolean; hint: string }>('/api/smyy/admin/cover-available', undefined, {
-      timeoutMs: 10_000,
-      headers: { 'X-Agent-Token': getAccessToken('agent') },
-    })
-  },
 }

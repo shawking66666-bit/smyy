@@ -126,9 +126,14 @@ export function invalidateCaseReplay(protoId?: string): void {
 /** 同一时刻只跑一个列表请求；相同 admin 口径的调用复用同一个 Promise（别让并发调用者拿到「立刻返回」的假结果） */
 let loadPromise: Promise<void> | null = null
 let loadPromiseAdmin = false
-let loadedAdmin: boolean | null = null
+const loadedAdmin = ref<boolean | null>(null)
 /** 首屏那次失败是否已经自动补过（只补一次，避免后端真挂时反复打） */
 let autoRetried = false
+
+/** null 表示尚无公共列表；空数组表示服务端确认没有案例。 */
+export function publicOutsourcedCases(): OutsourcedCase[] | null {
+  return loadedAdmin.value === false ? cases.value : null
+}
 
 export function loadOutsourcedCases(admin = false): Promise<void> {
   if (loadPromise) {
@@ -136,9 +141,10 @@ export function loadOutsourcedCases(admin = false): Promise<void> {
     /* 口径不同：排队，等当前这次结束后再按新口径拉一次 */
     return loadPromise.then(() => loadOutsourcedCases(admin))
   }
-  if (loaded.value && loadedAdmin === admin) return Promise.resolve()
+  if (loaded.value && loadedAdmin.value === admin) return Promise.resolve()
   // 切换公共/管理列表时，不把上一种口径的数据展示在等待新请求的页面上。
-  if (loadedAdmin !== null && loadedAdmin !== admin) {
+  if (loadedAdmin.value !== null && loadedAdmin.value !== admin) {
+    loadedAdmin.value = null
     cases.value = []
     loaded.value = false
   }
@@ -149,7 +155,7 @@ export function loadOutsourcedCases(admin = false): Promise<void> {
     try {
       cases.value = await outsourcedCaseApi.list(admin)
       loaded.value = true
-      loadedAdmin = admin
+      loadedAdmin.value = admin
       autoRetried = false
     } catch (e) {
       error.value = e instanceof Error ? e.message : '案例库加载失败'

@@ -207,7 +207,7 @@
             </div>
             <div class="cover-info">
               <strong>首页封面</strong>
-              <small>上传本地图片，或由预览图生成助手按题目重绘首页卡片封面</small>
+              <small>上传本地图片，或按题目重新生成首页卡片封面</small>
               <p v-if="coverPreview && !form.coverImage" class="hint ok-hint">
                 当前显示的是随前端发布的内置封面（<code>/cases/{{ normalizeCaseId(form.protoId, editing?.slug) }}/cover/cover.jpg</code>）。上传或生成后会换成新图。
               </p>
@@ -220,7 +220,7 @@
                   v-if="canOrAdmin(PERM.CASE_COVER_GENERATE)"
                   type="button"
                   class="btn secondary"
-                  :disabled="coverGenBusy || coverBusy"
+                  :disabled="coverGenBusy || coverBusy || !editing || !coverModel.checked || !coverModel.available"
                   @click="regenerateCover"
                 >
                   {{ coverGenBusy ? '预览图生成中…' : '重新生成封面' }}
@@ -466,6 +466,7 @@
 </template>
 
 <script setup lang="ts">
+import { generatePreviewImage, fetchPreviewImageAvailability } from '@/api/previewImage'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -1247,7 +1248,7 @@ async function loadCoverAvailability() {
   if (coverModel.checked || !canOrAdmin(PERM.CASE_COVER_GENERATE)) return
   coverModel.checked = true
   try {
-    const info = await outsourcedCaseApi.coverAvailable()
+    const info = await fetchPreviewImageAvailability()
     coverModel.available = !!info.available
     coverModel.hint = info.hint || ''
   } catch (e) {
@@ -1282,7 +1283,7 @@ async function pickCover(event: Event) {
   }
 }
 
-/** 调预览图生成助手重新生成封面。 */
+/** 通过后端生图服务重新生成封面。 */
 async function regenerateCover() {
   const protoId = editing.value?.protoId
   if (!protoId) {
@@ -1292,8 +1293,9 @@ async function regenerateCover() {
   coverGenBusy.value = true
   coverError.value = ''
   try {
-    const updated = await outsourcedCaseApi.generateCover(protoId)
+    const updated = await generatePreviewImage(protoId)
     coverModel.available = true
+    coverModel.hint = ''
     if (editing.value?.protoId === protoId) {
       form.coverImage = updated.coverImage || ''
       coverBroken.value = false

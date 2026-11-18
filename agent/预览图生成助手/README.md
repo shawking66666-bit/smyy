@@ -1,55 +1,25 @@
-# 预览图生成 Agent
+# 预览图生成助手
 
-面向数模演易案例的通用预览图生成智能体。它将案例主题和建模关系提炼成可复制的图像提示词，生成适合首页轮播卡片的横向封面，并输出尺寸/构图验收结果与前端 `coverImage` 接入信息。
+助手沿用象数演易的封面调度模式。总控接收案例信息，子任务调用部署环境配置的生图能力，验收后登记会话产物。
 
-## 目录
+| 输入 | 来源 |
+| --- | --- |
+| `case_id` | 案例管理传入的案例编号 |
+| `title` | 案例标题 |
+| `summary` | 案例摘要 |
+| 完整题面、题图 | 父任务可选提供 |
 
-```text
-预览图生成agent/
-├── AGENTS.md
-├── README.md
-├── subagents/
-│   └── 案例预览图智能体.md
-└── skills/
-    ├── preview-0-产物交接协议/
-    │   └── SKILL.md
-    ├── preview-1-案例视觉提炼/
-    │   └── SKILL.md
-    ├── preview-2-提示词与生成规范/
-    │   └── SKILL.md
-    └── preview-3-图像验收与前端接入/
-        └── SKILL.md
-```
+产物落在会话产物目录下的 `candidates/<case_id>/`。
 
-## 典型输入
+| 文件 | 用途 |
+| --- | --- |
+| `Preview.webp` | 与象数演易一致的候选封面交付 |
+| `case-cover.png` | 同图导出，供现有案例管理后端下载，最多 5 MiB |
 
-```yaml
-case_id: herb-drying
-标题: 中药材热风烘干
-案例摘要: 热风作用下药材内部传热、传质和表面蒸发过程
-asset_root: public/hero-assets
-project_root: D:/Desktop/smyy/smyy
-```
+部署时按平台的工作区智能体目录规范放入整个 `预览图生成助手` 目录，使用同名智能体发布。如果子智能体按工具白名单运行，将部署环境中的实际生图工具名加入其 `tools` 列表。运行环境还需要可执行 `export_cover.py` 的 Python 3 和带 WebP 支持的 Pillow。工具生成的原图用于调度步骤，正式保存由数模演易案例管理后端完成。
 
-## 典型输出
+## 案例管理生图配置
 
-- `visual_brief.json`：案例视觉提炼和生成参数；
-- `preview_prompt.txt`：可复制给图像模型的完整提示词；
-- `preview_image.png`：保存到项目资产目录的预览图；
-- `image_qa.json`：尺寸、格式、构图和禁用元素检查；
-- `integration.json`：`coverImage` URL、对应案例 ID 和前端接入说明；
-- 唯一的 `【TASK_RESULT】` 交接块。
+案例管理的重新生图由业务后端直接调用生图 API。实际配置位置为 `agents-backend-smyy/config/preview-image.properties`，Key、API 地址和模型名称当前均留空。配置说明见业务后端 README 的封面生成部分。
 
-## 使用边界
-
-图像是案例封面视觉资产，不代表数学模型的正式计算结果。该 Agent 不求解题目、不生成代码、不生成动画，也不修改业务逻辑。生成图片后仍需人工打开首页检查裁切效果。
-
-## 部署
-
-将本目录放在：
-
-```text
-<AGENT_PLATFORM_WORKSPACE_ROOT>/agents/预览图生成agent/
-```
-
-后端重新扫描或重启后，平台才会发现新 Agent。当前项目的实际根目录配置为 `D:/Desktop/smyy/smyy/workspace`。
+案例管理使用上述业务后端配置。
