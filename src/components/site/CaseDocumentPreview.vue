@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { interactiveCaseDocumentUrl, isInteractiveCaseHtml, renderCaseDocument } from '@/legacy/prototype/detail/caseDocument'
+import { caseDocumentFrameUrl, caseResultFrameSandbox, renderCaseDocument } from '@/legacy/prototype/detail/caseDocument'
 import { caseAnimationFrameUrl, caseAnimationSandbox } from '@/legacy/prototype/detail/animationViewer'
 import '@/styles/caseDocument.css'
 
 const props = defineProps<{ name: string; text: string; section: 'guide' | 'result' | 'animation' }>()
 const width = ref<'desktop' | 'mobile'>('desktop')
 const failedImages = ref<string[]>([])
-const interactive = computed(() => props.section === 'animation' ||
-  (props.section === 'result' && isInteractiveCaseHtml(props.text, props.name)))
+const frameSandbox = computed(() => {
+  if (props.section === 'animation') return caseAnimationSandbox
+  return props.section === 'result' ? caseResultFrameSandbox(props.text, props.name) : null
+})
 const preview = computed(() => {
-  if (interactive.value) return null
+  if (frameSandbox.value !== null) return null
   const body = renderCaseDocument(props.text, props.name, props.section === 'guide')
   return {
     html: body.innerHTML,
@@ -18,8 +20,8 @@ const preview = computed(() => {
     missingImageSources: body.querySelectorAll('img:not([src]), img[src=""]').length,
   }
 })
-const interactiveUrl = computed(() => props.section === 'animation'
-  ? caseAnimationFrameUrl(props.text) : interactiveCaseDocumentUrl(props.text))
+const frameUrl = computed(() => props.section === 'animation'
+  ? caseAnimationFrameUrl(props.text) : caseDocumentFrameUrl(props.text))
 
 function recordImageError(event: Event) {
   if (!(event.target instanceof HTMLImageElement)) return
@@ -48,8 +50,8 @@ function recordImageError(event: Event) {
     <div class="document-preview-surface" :class="{ 'is-mobile': width === 'mobile' }">
       <div v-if="preview" class="case-document" :class="{ 'guide-doc': section === 'guide' }"
         @error.capture="recordImageError" v-html="preview.html"></div>
-      <iframe v-else :title="`${name} 交互预览`" :src="interactiveUrl"
-        :sandbox="section === 'animation' ? caseAnimationSandbox : 'allow-scripts'" referrerpolicy="no-referrer"></iframe>
+      <iframe v-else :title="`${name} HTML 预览`" :src="frameUrl"
+        :sandbox="frameSandbox ?? ''" referrerpolicy="no-referrer"></iframe>
     </div>
   </section>
 </template>

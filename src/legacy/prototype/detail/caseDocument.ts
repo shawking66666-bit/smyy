@@ -8,21 +8,32 @@ const legacyDocumentClasses = new Set([
   'cn', 'tt', 'fn', 'c', 's', 'dim', 'out',
 ])
 
-export function isInteractiveCaseHtml(source: string, name: string) {
-  if (/\.(?:md|markdown|txt)$/i.test(name)) return false
+export function caseResultFrameSandbox(source: string, name: string) {
+  if (/\.(?:md|markdown|txt)$/i.test(name)) return null
   const document = new DOMParser().parseFromString(source, 'text/html')
-  return !!document.querySelector(
+  if (document.querySelector(
     'script:not([type]), script[src], script[type=""], script[type="module"], script[type*="javascript" i], ' +
     'script[type*="ecmascript" i], iframe, canvas, [onclick], [onload]',
-  )
+  )) return 'allow-scripts'
+  if (/\.html?$/i.test(name) && document.querySelector('style, link[rel~="stylesheet" i], [style]')) return ''
+  return null
 }
 
-export function interactiveCaseDocumentUrl(source: string) {
+export function caseDocumentFrameUrl(source: string) {
   const document = new DOMParser().parseFromString(source, 'text/html')
-  if (renderCaseHtmlMath(document.body)) {
+  const legacyNav = document.body.querySelector(':scope > .tb > .nvs')
+  const links = legacyNav ? Array.from(legacyNav.children) : []
+  const removeLegacyNav = links.length === 3 && ['实训指导书', '复现页', '动画总览'].every(
+    label => links.some(link => link.matches('a[href]') && link.textContent?.trim() === label),
+  )
+  if (removeLegacyNav) legacyNav?.remove()
+  const renderedMath = renderCaseHtmlMath(document.body)
+  if (renderedMath) {
     const style = document.createElement('style')
     style.textContent = mathCss
     document.head.append(style)
+  }
+  if (removeLegacyNav || renderedMath) {
     source = '<!doctype html>' + document.documentElement.outerHTML
   }
   return 'data:text/html;charset=utf-8,' + encodeURIComponent(source)

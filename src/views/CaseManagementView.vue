@@ -377,7 +377,7 @@
 
           <div class="upload-section">
             <div class="upload-section-head">
-              <div><strong>成果与数据</strong><small>运行生成的 CSV 和其他产物可上传到「支撑文件」</small></div>
+              <div><strong>成果与数据</strong><small>随论文交付的文件请上传到「支撑材料」，保存后在案例详情的「成果 → 支撑材料」查看和下载</small></div>
               <span class="upload-state" :class="{ ready: sectionReady('result') }">{{ sectionState('result') }}</span>
             </div>
 
@@ -396,7 +396,7 @@
               <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropResultFiles($event, cat.key)">
                 <input type="file" multiple :accept="cat.accept" @change="pickResultFiles($event, cat.key)" />
                 <span class="upload-icon">▤</span>
-                <span class="upload-main">点击选择或拖入{{ cat.label }}文件</span>
+                <span class="upload-main">{{ cat.key === 'file' ? '上传支撑材料' : '点击选择或拖入' + cat.label + '文件' }}</span>
                 <span class="upload-sub">{{ cat.hint }}，可多选；选完即上传到暂存区，提交时归入本案例</span>
               </label>
               <div v-if="resultFilesOf(cat.key).length" class="selected-file-list">
@@ -626,8 +626,8 @@ const RESULT_CATEGORY_DEFS: ResultCategoryDef[] = [
   },
   {
     key: 'file',
-    label: '支撑文件',
-    hint: 'CSV / JSON / TXT / Excel / PDF / ZIP 等运行产物',
+    label: '支撑材料',
+    hint: 'CSV / JSON / TXT / Excel / PDF / ZIP 等案例交付文件',
     exts: ['csv', 'json', 'txt', 'xlsx', 'xls', 'pdf', 'zip', 'dat', 'mat', 'parquet', 'log'],
     accept: '.csv,.json,.txt,.xlsx,.xls,.pdf,.zip,.dat,.mat,.parquet,.log',
     maxMB: 20,

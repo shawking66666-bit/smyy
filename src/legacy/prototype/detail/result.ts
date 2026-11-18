@@ -12,7 +12,7 @@ import html2pdf from 'html2pdf.js'
 import JSZip from 'jszip'
 import { supportArchive } from '@/utils/sandbox/supportArchive'
 import { caseEquation } from './documentMath'
-import { interactiveCaseDocumentUrl, isInteractiveCaseHtml, renderCaseDocument } from './caseDocument'
+import { caseDocumentFrameUrl, caseResultFrameSandbox, renderCaseDocument } from './caseDocument'
 
 export function resetDlvTab(){ dlvTab='paper'; }
 
@@ -413,8 +413,10 @@ function caseResultFileHTML(file){
     return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
   }
   if(text){
-    if(isInteractiveCaseHtml(text,file.name)){
-      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(interactiveCaseDocumentUrl(text))+'"></iframe>','HTML · 直接预览');
+    var sandbox=caseResultFrameSandbox(text,file.name);
+    if(sandbox!==null){
+      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="'+sandbox+'" referrerpolicy="no-referrer" src="'+esc(caseDocumentFrameUrl(text))+'"></iframe>'+
+        (url&&!sandbox?'<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>':''),'HTML · 直接预览');
     }
     var body=renderCaseDocument(text,file.name);
     return caseResultCard(file,'<div class="doc case-document">'+body.innerHTML+'</div>'+
