@@ -67,7 +67,7 @@ export default defineConfig(({ mode }) => {
      * （<仓库>/public/cases）暴露在 /case-files/**。同样在 /api 之外、免鉴权，
      * 不代理的话 dev 下会去 public/ 找 → 404。
      */
-    '/case-files': { target: backendTarget, changeOrigin: true },
+    '/case-files': { target: smyyTarget || backendTarget, changeOrigin: true },
   }
 
   return {

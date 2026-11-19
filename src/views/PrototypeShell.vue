@@ -245,7 +245,7 @@ import { useMemberStore } from '@/stores/member'
 import { PERM } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import { taskScope } from '@/stores/taskScope'
-import { loadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases'
+import { loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
@@ -353,16 +353,10 @@ watch(
   { immediate: true },
 )
 
-/**
- * 案例库是异步到达的：首屏最多只等 1.5 秒，晚到的结果必须重新接管首页题库。
- *
- * 之前只在 onMounted 里应用一次 —— 后端稍慢时拿到空数组，等真正的响应回来
- * 也没有人再调用 applyCaseLibrary，首页就一直停在内置题库上。
- */
-const caseLibrary = computed(() => outsourcedCases())
+const caseLibrary = computed(publicOutsourcedCases)
 let casesBooted = false
 watch(caseLibrary, (items) => {
-  if (casesBooted && items.length) core.applyCaseLibrary(items)
+  if (casesBooted && items !== null) core.applyCaseLibrary(items)
 })
 
 /** 视图 → URL 路径（detail 要看当前题目 id） */
@@ -994,7 +988,7 @@ onMounted(async () => {
   // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
   void loadOutsourcedCases()
   const hydration = hydrateTasks()
-  core.applyCaseLibrary(outsourcedCases())
+  core.applyCaseLibrary(caseLibrary.value)
   bootPrototype()
   // DOM 已可交互，等待工作台正文期间也允许立即切回首页。
   casesBooted = true
@@ -1041,7 +1035,6 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  shellMounted = false
   shellMounted = false
   if (snapTimer) window.clearInterval(snapTimer)
   if (tickTimer) window.clearInterval(tickTimer)

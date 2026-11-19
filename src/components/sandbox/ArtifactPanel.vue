@@ -22,6 +22,12 @@
         >文件</button>
       </div>
       <div class="head-right">
+        <button v-if="sandbox.selectedPath" class="btn tiny layout-toggle" type="button"
+          :aria-pressed="paneMode === 'list'" @click="paneMode = paneMode === 'list' ? 'split' : 'list'"
+        >{{ paneMode === 'list' ? '恢复分栏' : '展开列表' }}</button>
+        <button v-if="sandbox.selectedPath" class="btn tiny layout-toggle" type="button"
+          :aria-pressed="paneMode === 'preview'" @click="paneMode = paneMode === 'preview' ? 'split' : 'preview'"
+        >{{ paneMode === 'preview' ? '恢复分栏' : '放大预览' }}</button>
         <span v-if="sandbox.tree?.length" class="count">{{ sandbox.tree.length }} 项</span>
         <!-- 产物是跑出来的，跑完不一定马上进树：给一个立刻拉一次的手动入口，
              比等 10s 轮询更符合「我刚跑完，产物呢」的使用节奏（2026-10-28） -->
@@ -50,6 +56,9 @@
       </div>
     </div>
 
+    <IdeSplit class="artifact-split" direction="vertical" :initial="55" :min="20" :max="80"
+      :collapsed="collapsedPane" storage-key="smyy.artifact.list-height" label="调整产物列表和预览高度">
+    <template #first>
     <div class="p-body" :class="{ flow: view === 'flow' }">
       <!-- 只有「一次都还没读到」时才占位：轮询每 5~20s 会把 treeLoading 翻一次，
            照原来的写法流程图会被整块卸载重挂 —— 每次都重新取代码正文、滚动位置也丢 -->
@@ -118,6 +127,8 @@
       </template>
     </div>
 
+    </template>
+    <template #second>
     <!-- 内容预览 -->
     <div v-if="sandbox.selectedPath" class="preview">
       <div class="pv-head">
@@ -192,6 +203,9 @@
       <pre v-else class="pv-body">{{ sandbox.content?.content }}</pre>
     </div>
 
+    </template>
+    </IdeSplit>
+
     <!-- 本站产物：流程图里点「只存在本站」的文件，直接开到那个文件的预览。
          它同时是这些文件在沙箱页唯一的入口 —— 产物存在平台，不该只在一处能看到。 -->
     <WorkspacePanel
@@ -217,9 +231,14 @@ import { useSandboxStore } from '@/stores/sandbox'
 import type { ArtifactNode } from '@/types/sandbox'
 import { parseDelimited, readXlsxPreview, type SheetTable } from '@/utils/sandbox/sheetPreview'
 import ArtifactFlow from './ArtifactFlow.vue'
+import IdeSplit from './IdeSplit.vue'
 import WorkspacePanel from './WorkspacePanel.vue'
 
 const sandbox = useSandboxStore()
+const paneMode = ref<'split' | 'list' | 'preview'>('split')
+const collapsedPane = computed(() => !sandbox.selectedPath || paneMode.value === 'list'
+  ? 'second' : paneMode.value === 'preview' ? 'first' : undefined)
+watch(() => sandbox.selectedPath, () => { paneMode.value = 'split' })
 const router = useRouter()
 const route = useRoute()
 
@@ -612,8 +631,7 @@ function fmtSize(bytes: number): string {
 .panel {
   display: flex;
   flex-direction: column;
-  /* 必须占满父容器：父级是固定高度 + overflow:hidden，
-     面板本身高度由内容决定的话会被裁掉，内部滚动条永远不出现（2026-10-28 修） */
+  /* 跟随父容器高度，让列表和预览分别在各自区域内滚动。 */
   height: 100%;
   max-height: 100%;
   min-height: 0;
@@ -667,6 +685,8 @@ function fmtSize(bytes: number): string {
 
 .p-head {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
@@ -723,8 +743,18 @@ function fmtSize(bytes: number): string {
   }
 }
 
-.p-body {
+.artifact-split {
   flex: 1;
+  min-height: 0;
+  height: auto;
+  --divider-size: 10px;
+
+  :deep(.divider span) { width: 40px; height: 3px; }
+}
+
+.p-body {
+  height: 100%;
+  box-sizing: border-box;
   min-height: 0;
   overflow-y: auto;
   padding: 8px;
@@ -898,8 +928,8 @@ function fmtSize(bytes: number): string {
 
 .preview {
   border-top: 1px solid var(--c-line);
-  /* 预览是「看产物」的主区域：表格十几列、图片 dpi 300，46% 太挤 */
-  max-height: 64%;
+  height: 100%;
+  box-sizing: border-box;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -925,6 +955,9 @@ function fmtSize(bytes: number): string {
     font-size: 12px;
     color: var(--c-ink-2);
   }
+
+  flex-shrink: 0;
+  flex-wrap: wrap;
 
   .btn.tiny {
     padding: 1px 9px;
@@ -1093,5 +1126,11 @@ function fmtSize(bytes: number): string {
     font-size: 11.5px;
     min-width: 40px;
   }
+}
+@media (max-width: 600px) {
+  .head-right { flex-wrap: wrap; justify-content: flex-end; }
+  .p-head { padding: 8px; }
+  .pv-head { gap: 6px; }
+  .pv-path { flex-basis: 100%; }
 }
 </style>

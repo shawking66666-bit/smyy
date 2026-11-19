@@ -14,11 +14,12 @@
         <button class="tool-button" :disabled="busy" :title="workspaceHint" @click="openWorkspace"><el-icon><FolderOpened /></el-icon><span>本站产物</span></button>
         <button class="tool-button" :disabled="busy || sandbox.treeLoading" title="刷新智能体生成的文件" @click="sandbox.refreshTree()"><el-icon><Refresh /></el-icon><span>刷新</span></button>
         <button class="tool-button" :disabled="!editable || !sandbox.dirty || sandbox.saving || busy" title="保存 Ctrl+S" @click="askSave"><el-icon><DocumentChecked /></el-icon><span>保存</span></button>
-        <button v-if="busy" class="tool-button stop" @click="stopRun"><el-icon><VideoPause /></el-icon>停止</button>
-        <button v-else class="tool-button primary" :disabled="!editable || !canRun" title="运行 Ctrl+Enter" @click="run"><el-icon><VideoPlay /></el-icon>运行文件</button>
+        <button v-if="busy || stopError" class="tool-button stop" :disabled="stopping" @click="stopRun"><el-icon><VideoPause /></el-icon>{{ stopping ? '正在停止…' : stopError ? '停止后台任务' : '停止' }}</button>
+        <button v-else class="tool-button primary" :disabled="!editable || !canRun" :title="isSupportModule ? '执行模块自身代码，不会自动运行各问求解' : '运行 Ctrl+Enter'" @click="run"><el-icon><VideoPlay /></el-icon>{{ isSupportModule ? '运行模块' : '运行文件' }}</button>
       </div>
     </header>
     <div v-if="handoff" class="handoff"><el-icon><Connection /></el-icon>{{ handoff.qLabel }}<span>{{ handoff.codeName }}</span><span class="dim">{{ handoff.source === 'case' ? '案例代码已打开 · 本页草稿' : '打开代码后即可运行' }}</span><RouterLink :to="handoff.source === 'case' ? (handoff.protoId ? '/p/' + handoff.protoId : '/') : '/work'">{{ handoff.source === 'case' ? '返回案例' : '返回对话' }}</RouterLink></div>
+    <div v-if="isSupportModule" class="handoff">当前为辅助模块，供运行入口导入使用；运行模块本身通常不会完成求解或生成结果。请在左侧选择对应的运行入口。</div>
     <!-- 案例带来的赛题数据：不下载就不知道代码在找什么文件（2026-10-23） -->
     <CaseDataBar v-if="caseDataList.length" :files="caseDataList" />
     <div class="ide-body" :class="{ 'assistant-open': assistantOpen && assistantThreadId }">
@@ -129,9 +130,11 @@ import { JupyterRunner } from '@/engine/jupyterRunner'
 import { ensureSandboxEngineConfig } from '@/engine/engineMode'
 import { flattenArtifacts, isSolutionConfig, isSolutionSource, pythonSnapshot, solutionArtifacts } from '@/engine/pythonWorkspace'
 import { fetchArtifactBytes } from '@/api/artifact'
+import { ApiError } from '@/api/http'
+import { outsourcedCaseApi } from '@/api/outsourcedCases'
 import { AGENT_ID, IS_MOCK } from '@/config'
 import { mockArtifactContent } from '@/data/mockSandbox'
-import { requestFor } from '@/data/runHandoff'
+import { requestFor, type HandoffDataFile } from '@/data/runHandoff'
 import { caseInputFiles } from '@/data/caseInputs'
 import { outsourcedCase } from '@/stores/outsourcedCases'
 import WorkspacePanel from '@/components/sandbox/WorkspacePanel.vue'
@@ -139,6 +142,7 @@ import { sandboxWorkspaceApi, WORKSPACE_MAX_FILE_BYTES } from '@/api/sandboxWork
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 import { codeQuestionNumber, solutionCodeRank, solutionCodeRole } from '@/utils/solutionCode'
+import { solutionCodeLabel, solutionCodeDisplayName } from '@/utils/solutionCodePresentation'
 import { compareResultFiles, resultQuestion } from '@/utils/sandbox/resultFiles'
 import type { ArtifactNode } from '@/types/sandbox'
 const props = defineProps<{ problemId: string }>()
@@ -160,7 +164,9 @@ const cancelButton = ref<HTMLButtonElement>()
 let dialogTrigger: HTMLElement | null = null
 const cursor = ref('1:1')
 const pythonBusy = ref(false)
-const busy = computed(() => pythonBusy.value || sandbox.isRunning)
+const stopping = ref(false)
+const stopError = ref(false)
+const busy = computed(() => pythonBusy.value || sandbox.isRunning || stopping.value)
 const pythonVersion = ref('')
 /**
  * 当前执行引擎（空 = 配置还没取回来）。
@@ -220,6 +226,26 @@ const handoff = computed(() => requestFor(props.problemId))
  * 路由参数 problemId 就是案例编号，与 sandbox.attach 用的是同一个值，所以可以兜底。
  */
 const protoId = computed(() => handoff.value?.protoId || props.problemId || '')
+let attachmentSyncController: AbortController | undefined
+let attachmentSync: Promise<Set<string>> | undefined
+
+function syncCaseAttachments(): void {
+  attachmentSyncController?.abort()
+  attachmentSync = undefined
+  if (handoff.value?.source !== 'case') return
+
+  const controller = new AbortController()
+  attachmentSyncController = controller
+  attachmentSync = sandboxWorkspaceApi.syncAttachments(protoId.value, controller.signal)
+    .then(({ files }) => new Set(files.map(file => file.url)))
+    .catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        const detail = error instanceof Error ? error.message : String(error)
+        append('system', `题目附件提前同步失败，运行时将尝试重新加载。原因：${detail}\n`)
+      }
+      return new Set<string>()
+    })
+}
 
 /**
  * 这次运行要装进 `data/` 的输入清单。
@@ -257,8 +283,10 @@ const workspaceHint = '查看 / 预览 / 下载 / 清空本站产物'
 const targetHint = '产物存在本站，下一次运行会自动读回；要拿到本机就点「本次生成」下载'
 const files = computed(() => flattenArtifacts(sandbox.tree ?? []))
 const isPython = (path: string) => /\.py$/i.test(path)
-const canRun = computed(() => isPython(sandbox.selectedPath) || isRunnable(sandbox.selectedPath))
-const currentName = computed(() => sandbox.selectedPath.split('/').pop())
+const canRun = computed(() => !stopError.value && (isPython(sandbox.selectedPath) || isRunnable(sandbox.selectedPath)))
+const isSupportModule = computed(() => isPython(sandbox.selectedPath) && solutionCodeRole(sandbox.selectedPath) === 'helper')
+const currentName = computed(() => solutionGroups.value.flatMap(group => group.files)
+  .find(file => file.path === sandbox.selectedPath)?.displayName || sandbox.selectedPath.split('/').pop())
 const language = computed(() => isPython(sandbox.selectedPath) ? 'Python' : /\.[cm]?js$/i.test(sandbox.selectedPath) ? 'JavaScript' : /\.ts$/i.test(sandbox.selectedPath) ? 'TypeScript' : /\.json$/i.test(sandbox.selectedPath) ? 'JSON' : '文本')
 const unreadable = computed(() => sandbox.content != null && sandbox.content.content == null)
 const editable = computed(() => !!sandbox.content && sandbox.content.content != null && !sandbox.contentLoading && !sandbox.contentError)
@@ -286,9 +314,10 @@ const solutionGroups = computed(() => {
   const groups = new Map<string, { key: string; label: string; number: number; files: SolutionListFile[] }>()
   for (const file of solutionFiles.value) {
     const number = codeQuestionNumber(file.path), key = number == null ? 'other' : String(number)
-    if (!groups.has(key)) groups.set(key, { key, label: number == null ? '解题代码' : '问题 ' + number, number: number ?? Infinity, files: [] })
+    if (!groups.has(key)) groups.set(key, { key, label: number == null ? '解题代码' : solutionCodeLabel(file), number: number ?? Infinity, files: [] })
     const role = solutionCodeRole(file.path)
-    groups.get(key)!.files.push({ ...file, displayName: file.path.split('/').at(-1) || file.name,
+    const displayName = solutionCodeDisplayName(file, handoff.value?.artifactPath, handoff.value?.qLabel)
+    groups.get(key)!.files.push({ ...file, displayName,
       role: codeRoleLabels[role], entry: role === 'questionEntry' || role === 'entry' })
   }
   for (const group of groups.values()) {
@@ -351,6 +380,7 @@ async function ensureRunner(): Promise<PythonRunner | JupyterRunner> {
   return runner
 }
 let lifecycle = 0
+let execution = 0
 let snapshotController: AbortController | undefined
 function clearGenerated() { for (const file of generated.value) URL.revokeObjectURL(file.url); generated.value = [] }
 function receiveFiles(files: PythonOutputFile[]) {
@@ -366,6 +396,7 @@ async function bind() {
   const generation = ++lifecycle
   stopRun()
   output.value = []; consoleOutput.value = []; clearGenerated()
+  syncCaseAttachments()
   const tid = ps.enterProblem(props.problemId)
   if (sandbox.sessionId !== tid) await sandbox.attach(props.problemId, tid)
   else await sandbox.refreshTree()
@@ -448,9 +479,12 @@ async function run() {
  * 跨步骤传递全靠平台那一份，所以这里不存在「你这台机器行不行」的分支。
  */
 async function executeRun(code: string, path: string, session: string, generation: number): Promise<void> {
+  const runId = ++execution
   pythonBusy.value = true
+  runtimeStatus.value = '正在装载代码与数据'
   snapshotController = new AbortController()
   const signal = snapshotController.signal
+  const current = () => !signal.aborted && runId === execution && generation === lifecycle
   try {
     const sources = files.value.filter(file => (sandbox.draftContent(file.path) != null) === editingDraft.value)
     const snapshot = await pythonSnapshot(sources, path, code, async node => {
@@ -462,12 +496,19 @@ async function executeRun(code: string, path: string, session: string, generatio
       const bytes = await fetchArtifactBytes(AGENT_ID, session, node.path, signal)
       return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     })
-    if (signal.aborted || generation !== lifecycle) return
-    await loadCaseData(snapshot, signal)
-    if (signal.aborted || generation !== lifecycle) return
+    if (!current()) return
+    const caseInputs = await currentCaseInputs(signal)
+    if (!current()) return
+    const engine = await ensureRunner()
+    if (!current()) return
+    const staged = engine instanceof JupyterRunner ? await attachmentSync : undefined
+    if (!current()) return
+    await loadCaseData(snapshot, caseInputs.filter(file => !staged?.has(file.url)), signal)
+    if (!current()) return
     await loadPrevOutput(snapshot, signal)
-    const result = await (await ensureRunner()).run(code, path, snapshot)
-    if (generation !== lifecycle) return
+    if (!current()) return
+    const result = await engine.run(code, path, snapshot)
+    if (!current()) return
     receiveFiles(result.files)
     append('system', `\n进程结束 退出码 ${result.exitCode} · ${result.elapsedMs} ms\n`)
     if (result.exitCode !== 0) {
@@ -475,8 +516,16 @@ async function executeRun(code: string, path: string, session: string, generatio
       if (hint) append('system', hint)
     }
     append('system', await landOutputs(result.files))
-  } catch (error) { if (generation === lifecycle) append('stderr', `${error instanceof Error ? error.message : error}\n`) }
-  finally { if (generation === lifecycle) { pythonBusy.value = false; snapshotController = undefined; runtimeStatus.value = '就绪' } }
+  } catch (error) {
+    if (current()) {
+      append('stderr', `${error instanceof Error ? error.message : error}\n`)
+      if (runner instanceof JupyterRunner && runner.needsStop) {
+        stopError.value = true
+        append('system', '后台状态尚未确认，请点击“停止后台任务”后重试。\n')
+      }
+    }
+  }
+  finally { if (runId === execution && generation === lifecycle) { pythonBusy.value = false; snapshotController = undefined; runtimeStatus.value = '就绪' } }
 }
 
 /**
@@ -587,25 +636,29 @@ async function loadPrevOutput(snapshot: PythonFile[], signal: AbortSignal): Prom
   }
 }
 
-/**
- * 把赛题数据装进本次运行的虚拟工作区（2026-10-23，2026-10-28 去掉本机目录）
- *
- * 案例代码按 `data/附件1.xlsx` 这类相对路径读数据，而这些文件既不在会话产物里、
- * 也传不进后端（后端不能新建文件），唯一能落地的地方就是运行前的文件快照。
- *
- * 来源只有一处：案例提交时上传的输入清单（赛题数据 + 题目附件，见 caseDataList）。
- * 以前还允许「本机 `<题目>/data/` 优先」，随本机副本一起去掉了 —— 同一份代码
- * 在不同机器上读到不同数据，比读不到更难查。
- */
-async function loadCaseData(snapshot: PythonFile[], signal: AbortSignal): Promise<void> {
+async function currentCaseInputs(signal: AbortSignal): Promise<HandoffDataFile[]> {
+  const caseId = protoId.value
+  const managed = outsourcedCase(caseId)
+  if (!managed && handoff.value?.source !== 'case') return caseDataList.value
+
+  try {
+    return caseInputFiles(await outsourcedCaseApi.get(caseId, signal))
+  } catch (error) {
+    // 内置案例也走案例详情的代码入口，但在案例库里没有独立记录。
+    if (!managed && error instanceof ApiError && error.status === 404) return caseDataList.value
+    if (signal.aborted) throw error
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(`读取案例附件清单失败：${detail}`)
+  }
+}
+
+async function loadCaseData(snapshot: PythonFile[], list: HandoffDataFile[], signal: AbortSignal): Promise<void> {
   const existing = new Set(snapshot.map((f) => f.path))
   let total = snapshot.reduce(
     (sum, f) => sum + (typeof f.content === 'string' ? new TextEncoder().encode(f.content).byteLength : f.content.byteLength),
     0,
   )
 
-  const list = caseDataList.value
-  if (!list.length) return
   const skipped: string[] = []
   for (const df of list) {
     const path = `data/${df.name}`
@@ -634,15 +687,48 @@ async function loadCaseData(snapshot: PythonFile[], signal: AbortSignal): Promis
 
 async function runConsole() {
   const source = command.value.trim()
-  if (!source || busy.value) return
+  if (!source || busy.value || stopError.value) return
   command.value = ''; terminalTab.value = 'console'; outputTarget = 'console'; append('system', `>>> ${source}\n`)
-  const generation = lifecycle
+  const generation = lifecycle, runId = ++execution
+  const current = () => generation === lifecycle && runId === execution
   pythonBusy.value = true
-  try { const result = await (await ensureRunner()).repl(source); if (generation === lifecycle) receiveFiles(result.files) }
-  catch (error) { if (generation === lifecycle) append('stderr', `${error instanceof Error ? error.message : error}\n`) }
-  finally { if (generation === lifecycle) { pythonBusy.value = false; runtimeStatus.value = '就绪' } }
+  try {
+    const engine = await ensureRunner()
+    if (!current()) return
+    const result = await engine.repl(source)
+    if (current()) receiveFiles(result.files)
+  } catch (error) {
+    if (current()) {
+      append('stderr', `${error instanceof Error ? error.message : error}\n`)
+      if (runner instanceof JupyterRunner && runner.needsStop) stopError.value = true
+    }
+  }
+  finally { if (current()) { pythonBusy.value = false; runtimeStatus.value = '就绪' } }
 }
-function stopRun() { snapshotController?.abort(); runner?.stop(); pythonVersion.value = ''; pythonBusy.value = false; if (sandbox.isRunning) sandbox.stop() }
+async function stopRun() {
+  if (stopping.value) return
+  const hadRun = pythonBusy.value || sandbox.isRunning || stopError.value
+  ++execution
+  snapshotController?.abort()
+  snapshotController = undefined
+  pythonBusy.value = false
+  if (sandbox.isRunning) sandbox.stop()
+  if (!hadRun) return
+  const generation = lifecycle
+  stopping.value = true
+  runtimeStatus.value = '正在停止后台任务'
+  try {
+    await runner?.stop()
+    stopError.value = false
+    pythonVersion.value = ''
+    runtimeStatus.value = '已停止'
+    if (generation === lifecycle) append('system', '已停止本次运行。\n')
+  } catch (error) {
+    stopError.value = true
+    runtimeStatus.value = '停止尚未确认，请重试停止'
+    if (generation === lifecycle) append('stderr', `停止尚未确认：${error instanceof Error ? error.message : error}。请点击“停止后台任务”重试。\n`)
+  } finally { stopping.value = false }
+}
 function clearOutput() { if (terminalTab.value === 'output') output.value = []; else consoleOutput.value = [] }
 function askSave() {
   if (!editable.value || !sandbox.dirty || sandbox.saving || busy.value) return
@@ -668,7 +754,7 @@ function beforeUnload(event: BeforeUnloadEvent) { if (sandbox.dirty || sandbox.s
 window.addEventListener('beforeunload', beforeUnload)
 watch(() => props.problemId, () => void bind(), { immediate: true })
 watch(() => solutionFiles.value.map(file => file.path).join('\n'), () => void autoOpen())
-onBeforeUnmount(() => { lifecycle++; stopRun(); clearGenerated(); hintObserver?.disconnect(); window.removeEventListener('beforeunload', beforeUnload); sandbox.detach() })
+onBeforeUnmount(() => { lifecycle++; attachmentSyncController?.abort(); stopRun(); clearGenerated(); hintObserver?.disconnect(); window.removeEventListener('beforeunload', beforeUnload); sandbox.detach() })
 </script>
 
 <style scoped lang="scss">

@@ -3,8 +3,9 @@
 /* 详情页「实训指导书」。 */
 import { $, esc, toast } from '../shared/dom'
 import { BOOK } from '../data/cases/p3'
-import { caseDocumentBody, renderCaseHtmlMath } from './documentMath'
-import mathCss from '@/styles/caseDocumentMath'
+import { renderCaseDocument } from './caseDocument'
+import documentCss from '@/styles/caseDocument.css?inline'
+import { saveAs } from 'file-saver'
 
 export function jumpBook(i){
   var el=$('sec-'+i); if(!el) return;
@@ -23,31 +24,7 @@ var _guideSpy=null;
 function parseManagedFiles(json,fallbackName,fallbackText){
   try{var parsed=JSON.parse(json||'[]');if(Array.isArray(parsed)&&parsed.length)return parsed;}
   catch(e){}
-  return fallbackText?[{name:fallbackName||'case-file',text:fallbackText}]:[];
-}
-
-/* 剥离正文里自带的「目录」块（如上传指导书里手写的目录），左侧大纲由 renderGuideBook 生成，
-   不在正文里重复出现。命中规则：标题为「目录 / 目 录 / Contents」的章节，删掉该标题及其后
-   同级或更高级标题之前的兄弟节点（目录列表）；以及正文内直接内嵌的 .toc/.contents 容器。 */
-function stripInlineToc(doc){
-  var heads=[].slice.call(doc.querySelectorAll('h1,h2,h3,h4'));
-  for(var i=0;i<heads.length;i++){
-    var h=heads[i];
-    var t=(h.textContent||'').replace(/\s+/g,' ').trim();
-    if(/^目\s*录/.test(t) || /^contents$/i.test(t) || /^table\s+of\s+contents$/i.test(t)){
-      /* 删除「目录」标题，并删除其后紧邻的连续兄弟节点，直到遇到下一个标题（正文章节开始） */
-      var n=h.nextElementSibling;
-      while(n){
-        var nx=n.nextElementSibling;
-        if(/^H[1-4]$/.test(n.tagName)) break; /* 遇到下一个章节标题即停 */
-        n.remove(); n=nx;
-      }
-      h.remove();
-      break;
-    }
-  }
-  /* 兼容：正文内直接内嵌的目录容器（本渲染器的左侧大纲不在 doc 内，不受影响） */
-  [].slice.call(doc.querySelectorAll('.toc,.contents,.catalog,.mulu')).forEach(function(el){ el.remove(); });
+  return fallbackText?[{name:fallbackName||'guide.html',text:fallbackText}]:[];
 }
 
 export function renderGuideBook(p,managed,sectionCard){
@@ -56,20 +33,17 @@ export function renderGuideBook(p,managed,sectionCard){
   if(!files.length) return sectionCard('实训指导书','', 'html');
   var doc=new DOMParser().parseFromString('', 'text/html');
   files.forEach(function(f){
-    var part=new DOMParser().parseFromString(caseDocumentBody(f.text||'',f.name||''), 'text/html');
-    part.querySelectorAll('script,style').forEach(function(node){ node.remove(); });
+    var body=renderCaseDocument(f.text||'',f.name||'',true);
     if(files.length>1 && f.name){
       var heading=doc.createElement('h2');
       heading.className='guide-file-h';
       heading.textContent=f.name;
       doc.body.append(heading);
     }
-    if(!/\.(?:md|markdown)$/i.test(f.name||'')) renderCaseHtmlMath(part.body);
-    doc.body.append(...part.body.childNodes);
+    doc.body.append(...body.childNodes);
   });
-  /* 去掉正文里自带的「目录」块：左侧大纲已由本渲染器统一生成，避免页面出现两份目录 */
-  stripInlineToc(doc);
-  var heads=[].slice.call(doc.querySelectorAll('h1,h2,h3,h4'));
+  var heads=[].slice.call(doc.querySelectorAll('h2,h3,h4,h5,h6'));
+  if(!heads.length) heads=[].slice.call(doc.querySelectorAll('h1'));
   var toc='';var order=0;
   heads.forEach(function(h){
     var text=(h.textContent||'').replace(/\s+/g,' ').trim();
@@ -86,20 +60,40 @@ export function renderGuideBook(p,managed,sectionCard){
     '<div class="card"><div class="card-h">'+
       '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12A594" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'+
       '<h3>《'+esc(p.title)+'》实训指导书</h3><div class="grow"></div>'+
-      '<button type="button" class="btn-ghost" id="guide-download" data-title="'+esc(p.title)+'">下载</button>'+
+      '<button type="button" class="btn-ghost" id="guide-download" data-title="'+esc(p.title)+'">下载排版版</button>'+
+      '<button type="button" class="btn-ghost" id="guide-download-original">下载原件</button>'+
     '</div>'+
-    '<div class="card-b" style="padding:0"><div class="doc" id="guide-doc">'+inner+'</div></div>'+
+    '<div class="card-b" style="padding:0"><div class="doc guide-doc case-document" id="guide-doc">'+inner+'</div></div>'+
   '</div>';
 }
 
 /* 渲染完成后补绑：下载按钮 + 大纲点击定位 + 滚动高亮 */
-export function wireGuideBook(){
+export function wireGuideBook(managed){
   var panel=$('panel-guide');if(!panel) return;
   var dl=panel.querySelector('#guide-download');
   if(dl) dl.addEventListener('click',function(){
     var title=dl.getAttribute('data-title')||'实训指导书';
     var docEl=panel.querySelector('#guide-doc');
     downloadGuide(title,docEl?docEl.innerHTML:'');
+  });
+  var original=panel.querySelector('#guide-download-original');
+  if(original) original.addEventListener('click',async function(){
+    original.disabled=true;
+    try{
+      var files=parseManagedFiles(managed.guideFilesJson,managed.guideFileName,managed.guideHtml);
+      if(files.length===1){
+        saveAs(new Blob([files[0].text],{type:'application/octet-stream'}),files[0].name);
+      } else {
+        const { default: JSZip } = await import('jszip');
+        const zip=new JSZip();
+        files.forEach(function(file,index){
+          const name=file.name.split(/[\\/]/).pop()||'guide.txt';
+          zip.file(String(index+1)+'/'+name,file.text);
+        });
+        saveAs(await zip.generateAsync({type:'blob'}),'指导书原件.zip');
+      }
+    }catch(e){ toast('原件下载失败'); }
+    finally{ original.disabled=false; }
   });
   var items=[].slice.call(panel.querySelectorAll('.toc-item'));
   if(!items.length) return;
@@ -133,12 +127,12 @@ export function jumpGuide(id){
 /* 把指导书正文导出为自带样式的 .html 文件下载（真实可用，区别于演示占位） */
 function downloadGuide(title,html){
   if(!html){ toast('指导书内容为空，无法下载'); return; }
-  var page='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>'+esc(title)+' · 实训指导书</title>'+
-    '<style>body{font:15px/1.85 system-ui,"Microsoft YaHei",sans-serif;max-width:840px;margin:36px auto;padding:0 28px;color:#1f2d3d}'+
+  var page='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' · 实训指导书</title>'+
+    '<style>body.case-document{font:15px/1.85 system-ui,"Microsoft YaHei",sans-serif;box-sizing:border-box;max-width:840px;margin:36px auto;padding:0 28px;color:#1f2d3d}'+
     'h1,h2{color:#0b6e68}h3{color:#22384a;margin-top:26px}.note{background:#fff8e8;border:1px solid #fbe3b8;padding:10px 14px;border-radius:8px;margin:12px 0}'+
     '.formula{background:#eef7f6;border:1px solid #cfe9e6;padding:10px 14px;border-radius:8px;margin:12px 0}'+
     'ul{padding-left:22px}li{margin:6px 0}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #ddd;padding:8px 12px}'+
-    'img{max-width:100%}@media print{body{margin:0}}'+mathCss+'</style></head><body>'+html+'</body></html>';
+    '@media print{body{margin:0}}'+documentCss+'</style></head><body class="guide-doc case-document">'+html+'</body></html>';
   try{
     var blob=new Blob([page],{type:'text/html;charset=utf-8'});
     var url=URL.createObjectURL(blob);

@@ -1,5 +1,7 @@
 /** 局部生成启动逻辑，避免旧全量生成器覆盖外壳中其他已演进的代码。 */
 export function updateShellStartup(source) {
+  source = source.replace(/\r\n/g, '\n')
+  source = source.replace(/onUnmounted\(\(\) => \{(?:\n  shellMounted = false)*/, 'onUnmounted(() => {\n  shellMounted = false')
   const changes = [
     ['<section id="view-home" class="view on">', '<section id="view-home" class="view" :class="{ on: route.name === \'home\' }">'],
     ['<section id="view-detail" class="view">', '<section id="view-detail" class="view" :class="{ on: route.name === \'problem\' }">'],
@@ -21,6 +23,13 @@ export function updateShellStartup(source) {
     if (source.split(before).length !== 2) throw new Error('外壳启动片段不匹配：' + before)
     source = source.replace(before, after)
   }
+  source = source.replace("import { loadOutsourcedCases, outsourcedCases }", "import { loadOutsourcedCases, publicOutsourcedCases }")
+  source = source.replace(/\/\*\*\n \* 案例库是异步到达的：[\s\S]*?\n\}\)\n/, `const caseLibrary = computed(publicOutsourcedCases)
+let casesBooted = false
+watch(caseLibrary, (items) => {
+  if (casesBooted && items !== null) core.applyCaseLibrary(items)
+})
+`)
   const start = source.includes('let shellMounted = true')
     ? source.indexOf('let shellMounted = true') : source.indexOf('onMounted(async () => {')
   const end = source.indexOf('  // 顺序要紧：先把对话贴回来', start)
@@ -36,7 +45,7 @@ onMounted(async () => {
   // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
   void loadOutsourcedCases()
   const hydration = hydrateTasks()
-  core.applyCaseLibrary(outsourcedCases())
+  core.applyCaseLibrary(caseLibrary.value)
   bootPrototype()
   // DOM 已可交互，等待工作台正文期间也允许立即切回首页。
   casesBooted = true

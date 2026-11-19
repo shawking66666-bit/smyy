@@ -113,8 +113,8 @@
           打开收银台继续支付
         </a>
         <div v-if="payParams.qrCode" class="pay-code">
-          <code>{{ payParams.qrCode }}</code>
-          <button class="ghost" @click="copyPayCode">复制支付链接</button>
+          <img v-if="qrImage" class="pay-qr" :src="qrImage" alt="微信支付二维码" />
+          <p v-else class="muted small">二维码生成失败，请刷新页面重试</p>
         </div>
         <p class="muted small">
           支付完成后本页会自动刷新到账结果（{{ polling ? '正在等待渠道确认…' : '已停止轮询' }}）；也可以稍后回来看「我的充值订单」。
@@ -126,9 +126,9 @@
         <div class="rcard">
           <div class="rate">1 元 = {{ pointsPerCny }} 积分</div>
           <div class="rmoney">¥{{ amount }}</div>
-          <div class="req">到账 {{ amount * pointsPerCny }} 积分</div>
+          <div class="req">到账 {{ estimatedPoints }} 积分</div>
           <label class="fl">充值金额（元）</label>
-          <input v-model.number="amount" type="number" :min="rechargeMin" step="1" class="input" />
+          <input v-model.number="amount" type="number" :min="rechargeMin" step="0.01" class="input" />
           <div class="quick">
             <button v-for="v in quickAmounts" :key="v" class="ghost" @click="amount = v">
               ¥{{ v }}
@@ -162,7 +162,7 @@
         <div class="rcard side">
           <h3>充值说明</h3>
           <dl>
-            <dt>金额</dt><dd>任意整数元，最低 {{ rechargeMin }} 元</dd>
+            <dt>金额</dt><dd>支持两位小数，最低 {{ rechargeMin }} 元；积分四舍五入取整</dd>
             <dt>{{ payChannels.length ? '到账' : '审批' }}</dt>
             <dd>{{ payChannels.length ? '支付成功后积分立即到账' : '提交后由平台管理员审批，通过即到账' }}</dd>
             <dt>换算</dt><dd>1 元 = {{ pointsPerCny }} 积分</dd>
@@ -194,7 +194,7 @@
                 {{ orderStatusText(o) }}
               </span>
             </td>
-            <td class="muted">{{ o.createdAt?.slice(0, 16).replace('T', ' ') }}</td>
+            <td class="muted">{{ formatLocalMinute(o.createdAt) }}</td>
             <td>
               <button
                 v-if="o.status === 'PENDING' && o.payChannel && payChannels.length"
@@ -227,7 +227,7 @@
         <div class="code-box">
           <div class="lab">我的专属邀请码</div>
           <div class="code">{{ invite.code }}</div>
-          <button class="solid" @click="copyInvite">复制邀请内容</button>
+          <button class="solid" @click="copyInvite">复制邀请链接</button>
         </div>
         <div class="prog">
           <div class="prog-top">
@@ -236,17 +236,37 @@
           </div>
           <div class="bar"><i :style="{ width: pct + '%' }" /></div>
         </div>
-        <div class="share">{{ invite.shareText }}</div>
-      </div>
-
-      <div class="bind">
-        <h3>填写邀请码</h3>
-        <p class="hint">如果你是被邀请来的，在这里绑定邀请关系，双方各得积分。一个账号只能绑定一次。</p>
-        <div class="bind-row">
-          <input v-model="bindCode" class="input" placeholder="SMYY-XXXXXX" />
-          <button class="solid" :disabled="!bindCode" @click="doBind">绑定</button>
+        <div class="share">
+          {{ invite.shareText }}<br />
+          邀请链接：<span class="share-link">{{ invite.registerUrl }}</span>
         </div>
-        <p v-if="bindMsg" class="bind-msg">{{ bindMsg }}</p>
+        <p v-if="copyMsg" class="bind-msg">{{ copyMsg }}</p>
+        <p class="hint">邀请码请在注册时填写；已注册用户不能再被邀请。</p>
+
+        <div class="invite-list">
+          <h3 class="sub-title">邀请清单</h3>
+          <table class="table">
+            <thead>
+              <tr><th>被邀请人</th><th>状态</th><th>邀请时间</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in inviteRecords" :key="row.inviteeId">
+                <td>{{ row.displayName || row.inviteeId }}</td>
+                <td><span class="chip">{{ inviteStatusText(row.status) }}</span></td>
+                <td class="muted">{{ formatLocalMinute(row.createdAt) }}</td>
+              </tr>
+              <tr v-if="!inviteRecords.length">
+                <td colspan="3" class="empty">还没有邀请记录，把邀请链接发给同学吧</td>
+              </tr>
+            </tbody>
+          </table>
+          <SimplePager
+            :page="invitePage"
+            :page-count="invitePageCount"
+            :total="inviteTotal"
+            @change="gotoInvitePage"
+          />
+        </div>
       </div>
     </section>
 
@@ -254,11 +274,11 @@
     <section v-else-if="tab === 'commission'" class="panel">
       <div class="panel-head">
         <h2>佣金与提现</h2>
-        <span class="hint">被邀请人首充得 ¥{{ 20 }} 佣金，续充按 6%；T+7 解冻后可提</span>
+        <span class="hint">被邀请人首充佣金按充值金额的 {{ firstChargeCommissionRate }}% 计，续充按 {{ repeatCommissionRate }}%；T+{{ commissionUnfreezeDays }} 解冻后可提</span>
       </div>
       <div class="stats" v-if="commission">
         <div class="stat"><div class="k">可提现</div><div class="v able">¥{{ commission.able.toFixed(2) }}</div><div class="s">门槛 ¥{{ commission.withdrawMin }}</div></div>
-        <div class="stat"><div class="k">待解冻</div><div class="v">¥{{ commission.frozen.toFixed(2) }}</div><div class="s">T+7 后可提</div></div>
+        <div class="stat"><div class="k">待解冻</div><div class="v">¥{{ commission.frozen.toFixed(2) }}</div><div class="s">T+{{ commissionUnfreezeDays }} 后可提</div></div>
         <div class="stat"><div class="k">已提现</div><div class="v">¥{{ commission.paid.toFixed(2) }}</div><div class="s">本月已提 {{ commission.withdrawTimesThisMonth }} / {{ commission.withdrawMonthLimit }} 次</div></div>
       </div>
       <button class="solid" @click="doWithdraw">申请提现</button>
@@ -300,7 +320,7 @@
           <li>注册成功：+{{ rules.register_bonus ?? 100 }} 积分（一次性）</li>
           <li>邀请同学注册：双方各 +{{ rules.invite_bonus_inviter ?? 100 }} 积分</li>
           <li>充值：1 元 = {{ pointsPerCny }} 积分</li>
-          <li>被邀请人首充：邀请人额外 +{{ rules.first_charge_bonus ?? 200 }} 积分与 ¥{{ rules.first_charge_commission ?? 20 }} 佣金</li>
+          <li>被邀请人首充：邀请人额外 +{{ rules.first_charge_bonus ?? 200 }} 积分与首充金额 {{ rules.first_charge_commission ?? 20 }}% 佣金</li>
         </ul>
         <h3>消耗</h3>
         <ul>
@@ -326,6 +346,7 @@ import {
   memberApi,
   type CommissionInfo,
   type InviteInfo,
+  type InviteRecord,
   type LedgerItem,
   type PayChannelOption,
   type PayParams,
@@ -334,6 +355,7 @@ import {
 import { useMemberStore } from '@/stores/member'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { ledgerRemarkText } from '@/utils/caseTitle'
+import { formatLocalMinute } from '@/utils/datetime'
 
 type TabKey = 'ledger' | 'recharge' | 'invite' | 'commission' | 'rules'
 
@@ -360,7 +382,11 @@ const ledgerPageCount = computed(() =>
 )
 
 const amount = ref(100)
-const canRecharge = computed(() => Number.isInteger(amount.value) && amount.value >= rechargeMin.value)
+const canRecharge = computed(() => {
+  if (!Number.isFinite(amount.value)) return false
+  // 按「分」比较，避开 0.1+0.2 这类浮点误差把 0.30 判成小于 0.3
+  return Math.round(amount.value * 100) >= Math.round(rechargeMin.value * 100)
+})
 const submitting = ref(false)
 /** 提交后的提示：区分「已到账」「等待支付」「等待审批」三种口径 */
 const rechargeMsg = ref('')
@@ -379,6 +405,8 @@ const payChannel = ref('')
 /** 支付中面板：拿到支付参数后展示收银台/二维码，并开始轮询 */
 const paying = ref(false)
 const payParams = ref<PayParams | null>(null)
+/** 微信 Native 支付链接的本地二维码 DataURL（不把链接发给外部二维码服务） */
+const qrImage = ref('')
 const polling = ref(false)
 /** 轮询定时器与已轮询次数（约 5 分钟后放弃，避免用户离开页面还在后台打接口） */
 let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -386,10 +414,16 @@ let pollTicks = 0
 const POLL_INTERVAL_MS = 3000
 const POLL_MAX_TICKS = 100
 
+/**
+ * 预估到账积分：与后端 BigDecimal.setScale(0, HALF_UP) 同口径。
+ * 积分账户是整数，0.01 元按 1 元=10 积分算得 0.1，取整后为 0。
+ */
+const estimatedPoints = computed(() => Math.round(amount.value * pointsPerCny.value))
+
 const submitLabel = computed(() => {
   if (submitting.value) return '处理中…'
   if (amount.value <= 0) return '请先填写充值金额'
-  const points = amount.value * pointsPerCny.value
+  const points = estimatedPoints.value
   return payChannels.value.length
     ? `去支付 ¥${amount.value}（${points} 积分）`
     : `提交充值申请 ¥${amount.value}（${points} 积分）`
@@ -414,9 +448,23 @@ function orderStatusText(order: RechargeOrder): string {
   return order.status
 }
 
+/** 邀请关系状态：ACTIVE 正常 / PENDING 超月上限待复核 / BLOCKED 已冻结 */
+function inviteStatusText(status: string): string {
+  if (status === 'ACTIVE') return '已邀请'
+  if (status === 'PENDING') return '待复核'
+  if (status === 'BLOCKED') return '已冻结'
+  return status
+}
+
 const invite = ref<InviteInfo | null>(null)
-const bindCode = ref('')
-const bindMsg = ref('')
+const copyMsg = ref('')
+
+/* 邀请清单：后端服务端分页，避免邀请多了铺满整页 */
+const INVITE_PAGE_SIZE = 10
+const inviteRecords = ref<InviteRecord[]>([])
+const invitePage = ref(0)
+const inviteTotal = ref(0)
+const invitePageCount = computed(() => Math.max(1, Math.ceil(inviteTotal.value / INVITE_PAGE_SIZE)))
 
 const commission = ref<CommissionInfo | null>(null)
 /* 佣金记录本地分页：接口全量返回、单用户条数有限，不值得为它加后端分页参数 */
@@ -440,16 +488,24 @@ function gotoCommissionPage(next: number): void {
 const rules = ref<Record<string, number>>({})
 
 /*
- * 金额相关全部来自后端规则快照（GET /member/rules），前端不再写死 10 / 1 这类数字：
- * - points_per_cny：只读换算率（后端刻意不放可配表，历史流水以它为锚点）；
- * - recharge_min：可配的单次充值门槛，后台「积分配置」改了这里立刻跟着变。
+ * 金额与比例全部来自后端规则快照（GET /member/rules），前端不再写死 10 / 1 / 6 / 7 这类数字：
+ * - points_per_cny：充值换算率；
+ * - recharge_min：可配的整元门槛，值 <=1 时与后端一致按 0.01 元执行；
+ * - first_charge_commission / repeat_commission_rate：佣金比例（百分比整数）；
+ * - commission_unfreeze_days：佣金解冻天数（T+N）。
  * 这里的缺省值只是接口还没回来时的占位，与后端默认值保持一致。
  */
 const pointsPerCny = computed(() => rules.value.points_per_cny ?? 10)
-const rechargeMin = computed(() => Math.max(1, rules.value.recharge_min ?? 1))
+const firstChargeCommissionRate = computed(() => rules.value.first_charge_commission ?? 20)
+const repeatCommissionRate = computed(() => rules.value.repeat_commission_rate ?? 6)
+const commissionUnfreezeDays = computed(() => rules.value.commission_unfreeze_days ?? 7)
+const rechargeMin = computed(() => {
+  const configured = rules.value.recharge_min ?? 1
+  return configured > 1 ? configured : 0.01
+})
 /** 快捷充值档位：低于门槛的档位直接不显示，免得点一个必然被拒的按钮 */
 const quickAmounts = computed(() => {
-  const list = [10, 50, 100, 300, 800].filter((v) => v >= rechargeMin.value)
+  const list = [0.01, 10, 50, 100, 300, 800].filter((v) => v >= rechargeMin.value)
   return list.length ? list : [rechargeMin.value]
 })
 
@@ -495,6 +551,18 @@ async function loadInvite(): Promise<void> {
   invite.value = await memberApi.invite()
 }
 
+async function loadInviteList(page = 0): Promise<void> {
+  const result = await memberApi.inviteList(page, INVITE_PAGE_SIZE)
+  inviteRecords.value = result.items
+  inviteTotal.value = result.total
+  invitePage.value = page
+}
+
+function gotoInvitePage(next: number): void {
+  if (next < 0 || next >= invitePageCount.value) return
+  void loadInviteList(next)
+}
+
 async function loadCommission(): Promise<void> {
   commission.value = await memberApi.commission()
 }
@@ -508,7 +576,10 @@ async function switchTab(next: TabKey): Promise<void> {
   /* 进入列表 tab 一律回第 1 页：积分明细/充值订单是持续产生新数据的，停留旧页会误以为没到账 */
   if (next === 'ledger') await loadLedger(0)
   if (next === 'recharge') await Promise.all([loadOrders(0), loadChannels()])
-  if (next === 'invite') await loadInvite()
+  if (next === 'invite') {
+    await loadInvite()
+    await loadInviteList(0)
+  }
   if (next === 'commission') await loadCommission()
   if (next === 'rules') await loadRules()
 }
@@ -527,7 +598,7 @@ async function doRecharge(): Promise<void> {
     if (payChannels.value.length && payChannel.value) {
       await startPay(order.id, payChannel.value)
     } else {
-      rechargeMsg.value = `已提交 ¥${amount.value}（${amount.value * pointsPerCny.value} 积分）的充值申请，等待平台管理员审批`
+      rechargeMsg.value = `已提交 ¥${amount.value}（${estimatedPoints.value} 积分）的充值申请，等待平台管理员审批`
       await loadOrders(0)
     }
   } catch (e) {
@@ -537,10 +608,33 @@ async function doRecharge(): Promise<void> {
   }
 }
 
+/** 把微信 code_url 画成本地二维码；qrcode.min.js 由 index.html 引入，支付链接不出浏览器。 */
+function renderPayQr(code: string | null): void {
+  if (!code) {
+    qrImage.value = ''
+    return
+  }
+  try {
+    const factory = (window as any).qrcode
+    if (typeof factory !== 'function') {
+      qrImage.value = ''
+      return
+    }
+    const qr = factory(0, 'M')
+    qr.addData(code)
+    qr.make()
+    qrImage.value = qr.createDataURL(5, 2)
+  } catch {
+    // 渲染失败时清空图片，模板会给出「刷新重试」提示，不再有复制链接兜底
+    qrImage.value = ''
+  }
+}
+
 /** 发起支付：拿到参数后展示收银台，并开始轮询到账 */
 async function startPay(orderId: string, channel: string): Promise<void> {
   const params = await memberApi.prepay(orderId, channel)
   payParams.value = params
+  renderPayQr(params.qrCode)
   paying.value = true
   rechargeMsg.value = ''
   // 支付宝给的是可直接打开的收银台链接；微信给的是二维码内容，留在页面上
@@ -570,6 +664,7 @@ async function pollOnce(orderId: string): Promise<void> {
       stopPolling()
       paying.value = false
       payParams.value = null
+      qrImage.value = ''
       rechargeMsg.value = `支付成功，积分已到账（当前余额 ${status.balance}）`
       /* 到账必产生流水，积分明细同步回第 1 页，与充值订单的刷新行为保持一致 */
       await Promise.all([store.refresh(), loadOrders(0), loadLedger(0)])
@@ -579,6 +674,7 @@ async function pollOnce(orderId: string): Promise<void> {
       stopPolling()
       paying.value = false
       payParams.value = null
+      qrImage.value = ''
       rechargeMsg.value = '订单已关闭或已处理，请查看充值订单列表'
       await loadOrders(0)
     }
@@ -600,15 +696,8 @@ function cancelPay(): void {
   stopPolling()
   paying.value = false
   payParams.value = null
+  qrImage.value = ''
   void loadOrders(0)
-}
-
-/** 复制微信二维码内容：本服务不生成二维码图片，交给用户在手机微信里打开 */
-async function copyPayCode(): Promise<void> {
-  const code = payParams.value?.qrCode
-  if (!code) return
-  await navigator.clipboard?.writeText(code)
-  rechargeMsg.value = '支付链接已复制，可在手机微信中打开完成支付'
 }
 
 /** 列表里继续支付：渠道沿用下单时选的那个 */
@@ -663,26 +752,15 @@ function gotoOrdersPage(next: number): void {
 
 function copyInvite(): void {
   if (!invite.value) return
+  // 只复制纯邀请链接（已带 invite 参数）；邀请码和说明文案仅作页面展示
   navigator.clipboard
-    ?.writeText(invite.value.shareText)
+    ?.writeText(invite.value.registerUrl)
     .then(() => {
-      bindMsg.value = '邀请内容已复制，发给同学即可'
+      copyMsg.value = '邀请链接已复制，发给同学即可'
     })
     .catch(() => {
-      bindMsg.value = '复制失败，请手动选择上方文本'
+      copyMsg.value = '复制失败，请手动选择上方链接'
     })
-}
-
-async function doBind(): Promise<void> {
-  if (!bindCode.value) return
-  try {
-    const result = await memberApi.bindInvite(bindCode.value.trim())
-    bindMsg.value = result.message
-    await store.refresh()
-    await loadInvite()
-  } catch (e) {
-    bindMsg.value = e instanceof Error ? e.message : '绑定失败'
-  }
 }
 
 async function doWithdraw(): Promise<void> {
@@ -1062,7 +1140,8 @@ onUnmounted(stopPolling)
 }
 .pay-code {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 10px;
   align-items: center;
   margin: 12px 0;
   padding: 10px 12px;
@@ -1070,11 +1149,10 @@ onUnmounted(stopPolling)
   border-radius: 10px;
   background: #f7fbfb;
 }
-.pay-code code {
-  flex: 1;
-  font-size: 12px;
-  word-break: break-all;
-  color: #0b6e68;
+.pay-qr {
+  width: 200px;
+  height: 200px;
+  image-rendering: pixelated;
 }
 .invite .code-box {
   border: 1px dashed #b8e8e2;
@@ -1094,6 +1172,19 @@ onUnmounted(stopPolling)
   letter-spacing: 3px;
   color: #0b6e68;
   margin: 8px 0 12px;
+}
+.share-link {
+  color: #0b6e68;
+  word-break: break-all;
+  user-select: all;
+}
+.invite-list {
+  margin-top: 24px;
+}
+.invite-list .sub-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 10px;
 }
 .prog {
   margin-top: 16px;

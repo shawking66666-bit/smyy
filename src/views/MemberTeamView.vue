@@ -92,6 +92,7 @@
               <th class="num">已用</th>
               <th class="num">剩余</th>
               <th v-if="canAllocate">调整</th>
+              <th v-if="canManage" class="num">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -113,9 +114,19 @@
                 <input v-model.number="drafts[m.id]" type="number" min="0" class="mini" />
                 <button class="ghost mini-btn" @click="doAllocate(m)">保存</button>
               </td>
+              <td v-if="canManage" class="num">
+                <button
+                  v-if="m.role !== 'team_admin'"
+                  class="ghost mini-btn danger"
+                  :disabled="removingId === m.id"
+                  @click="doRemoveMember(m)"
+                >
+                  {{ removingId === m.id ? '移除中…' : '移除' }}
+                </button>
+              </td>
             </tr>
             <tr v-if="!team.members.length">
-              <td :colspan="canAllocate ? 6 : 5" class="empty">还没有成员，把团队邀请码发给同学</td>
+              <td :colspan="canManage ? (canAllocate ? 7 : 6) : 5" class="empty">还没有成员，把团队邀请码发给同学</td>
             </tr>
           </tbody>
         </table>
@@ -188,7 +199,7 @@
               <td>{{ a.purpose }}</td>
               <td class="muted">{{ a.expectDate || '—' }}</td>
               <td><span :class="['chip', statusClass(a.status)]">{{ statusText(a.status) }}</span></td>
-              <td class="muted">{{ a.createdAt?.slice(0, 16).replace('T', ' ') }}</td>
+              <td class="muted">{{ formatLocalMinute(a.createdAt) }}</td>
             </tr>
             <tr v-if="!applications.length">
               <td colspan="5" class="empty">还没有申请记录</td>
@@ -211,6 +222,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { memberApi, type QuotaApplication, type TeamInfo } from '@/api/member'
+import { formatLocalMinute } from '@/utils/datetime'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 import SiteNav from '@/components/site/SiteNav.vue'
@@ -243,6 +255,8 @@ function gotoAppPage(next: number): void {
 }
 
 const drafts = reactive<Record<string, number>>({})
+/** 正在移除的成员 id：防连点，同时在该行显示进行中状态 */
+const removingId = ref('')
 const joinCode = ref('')
 const joinName = ref('')
 const msg = ref('')
@@ -359,6 +373,24 @@ async function doAverage(): Promise<void> {
     notify('已平均分配')
   } catch (e) {
     notify(e instanceof Error ? e.message : '分配失败', true)
+  }
+}
+
+/** 移除成员：后端会校验操作者身份并退回未用额度；团队管理员本身不可移除 */
+async function doRemoveMember(member: { id: string; name?: string | null; role: string }): Promise<void> {
+  if (removingId.value || member.role === 'team_admin') return
+  const name = member.name || '该成员'
+  if (!window.confirm(`确定移除「${name}」吗？其未使用的额度将退回团队池。`)) return
+  removingId.value = member.id
+  try {
+    await memberApi.removeMember(member.id)
+    delete drafts[member.id]
+    await load()
+    notify(`已移除「${name}」`)
+  } catch (e) {
+    notify(e instanceof Error ? e.message : '移除失败', true)
+  } finally {
+    removingId.value = ''
   }
 }
 
@@ -812,6 +844,14 @@ onMounted(async () => {
 .mini-btn {
   padding: 6px 10px;
   font-size: 12px;
+}
+.mini-btn.danger {
+  color: #c0392b;
+  border-color: #f0c2bc;
+}
+.mini-btn.danger:hover:not(:disabled) {
+  background: #fdf1ef;
+  border-color: #c0392b;
 }
 .empty {
   text-align: center;

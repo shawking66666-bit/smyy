@@ -1,15 +1,15 @@
 <template>
-  <div ref="root" class="ide-split" :class="[direction, { dragging }]" :style="sizes">
-    <div class="first"><slot name="first" /></div>
-    <div class="divider" role="separator" tabindex="0" :aria-label="label"
+  <div ref="root" class="ide-split" :class="[direction, { dragging, collapsed: !!collapsed }]" :style="sizes">
+    <div v-show="collapsed !== 'first'" class="first"><slot name="first" /></div>
+    <div v-show="!collapsed" class="divider" role="separator" tabindex="0" :aria-label="label" :title="label + ' · 拖动调整，双击恢复默认比例'"
       :aria-orientation="direction === 'horizontal' ? 'vertical' : 'horizontal'" :aria-valuenow="Math.round(percent)" :aria-valuemin="min" :aria-valuemax="max"
       @pointerdown="start" @pointermove="move" @pointerup="end" @pointercancel="end" @lostpointercapture="end" @keydown="key" @dblclick="reset"><span /></div>
-    <div class="second"><slot name="second" /></div>
+    <div v-show="collapsed !== 'second'" class="second"><slot name="second" /></div>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-const props = withDefaults(defineProps<{ direction: 'horizontal' | 'vertical'; initial: number; min?: number; max?: number; storageKey: string; label: string }>(), { min: 15, max: 70 })
+const props = withDefaults(defineProps<{ direction: 'horizontal' | 'vertical'; collapsed?: 'first' | 'second'; initial: number; min?: number; max?: number; storageKey: string; label: string }>(), { min: 15, max: 70 })
 function stored() {
   try { const value = Number(localStorage.getItem(props.storageKey)); if (value >= props.min && value <= props.max) return value } catch {}
   return props.initial
@@ -39,8 +39,10 @@ function key(event: KeyboardEvent) {
 </script>
 <style scoped>
 .ide-split { display: grid; height: 100%; min-height: 0; min-width: 0; overflow: hidden; }
-.horizontal { grid-template-columns: minmax(0, var(--pane-size)) 6px minmax(0, 1fr); }
-.vertical { grid-template-rows: minmax(0, var(--pane-size)) 6px minmax(0, 1fr); }
+.horizontal { grid-template-columns: minmax(0, var(--pane-size)) var(--divider-size, 6px) minmax(0, 1fr); }
+.vertical { grid-template-rows: minmax(0, var(--pane-size)) var(--divider-size, 6px) minmax(0, 1fr); }
+.vertical.collapsed { grid-template-rows: minmax(0, 1fr); }
+.horizontal.collapsed { grid-template-columns: minmax(0, 1fr); }
 .first, .second { min-height: 0; min-width: 0; overflow: hidden; }
 .divider { display: flex; align-items: center; justify-content: center; background: var(--c-bg); touch-action: none; transition: background .18s; z-index: 2; }
 .horizontal > .divider { cursor: col-resize; }
@@ -49,5 +51,5 @@ function key(event: KeyboardEvent) {
 .divider span { background: var(--c-muted); border-radius: 4px; width: 2px; height: 24px; transition: background .18s; }
 .vertical > .divider span { width: 24px; height: 2px; }
 .dragging { user-select: none; }
-@media(max-width: 650px) { .horizontal { grid-template-columns: minmax(100px, var(--pane-size)) 6px minmax(0, 1fr); } }
+@media(max-width: 650px) { .horizontal { grid-template-columns: minmax(100px, var(--pane-size)) var(--divider-size, 6px) minmax(0, 1fr); } }
 </style>

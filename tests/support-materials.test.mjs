@@ -97,16 +97,16 @@ test('result panel renders three real support groups and keeps paper separate', 
   globalThis.document = { getElementById: () => null }
   t.after(() => { delete globalThis.document })
   const managed = { resultFilesJson: JSON.stringify([
-    { name: 'paper.md', category: 'paper', text: 'original paper' },
+    { name: 'original-paper.pdf', category: 'paper', kind: 'binary', url: '/case-files/original-paper.pdf' },
     ...[['main.py', 'code'], ['chart.png', 'image'], ['data.csv', 'file'], ['statistics.json', 'file'], ['说明.txt', 'file']]
       .map(([name, category]) => ({ name, category, kind: 'binary', url: `/case-files/${name}` })),
   ]) }
   const paper = result.renderUnifiedResultPanel({}, managed)
-  assert.match(paper, /original paper/)
+  assert.match(paper, /src="\/case-files\/original-paper\.pdf"/)
   assert.doesNotMatch(paper, /<img/)
   result.setDlvTab('support')
   const support = result.renderUnifiedResultPanel({}, managed)
   for (const text of ['源代码 · 1 个文件', '图片 · 1 个文件', '文件 · 3 个文件', 'main.py', 'chart.png', 'data.csv', 'statistics.json', '说明.txt', '打包下载支撑材料']) assert.ok(support.includes(text), text)
   assert.match(support, /src="\/case-files\/chart.png"/)
-  assert.doesNotMatch(support, /original paper/)
+  assert.doesNotMatch(support, /original-paper\.pdf/)
 })

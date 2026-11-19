@@ -30,7 +30,12 @@ const mocks = {
 
 const bundled = await build({
   stdin: {
-    contents: `export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases';`,
+    contents: `
+      export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases';
+      export { applyCaseLibrary } from '@/legacy/prototype/home';
+      export { PROBLEMS, BASE_PROBLEMS } from '@/legacy/prototype/data/problems';
+      export { caseCoverOf } from '@/utils/caseCover';
+    `,
     resolveDir: root,
     loader: 'ts',
   },
@@ -38,7 +43,7 @@ const bundled = await build({
   platform: 'browser',
   format: 'esm',
   write: false,
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.BASE_URL': '"/smyy/"' },
   plugins: [
     {
       name: 'test-alias',
@@ -129,4 +134,49 @@ test('管理列表切回公共页面，等待期间不能把管理列表当公�
   pending.resolve([{ protoId: 'published-public' }])
   await publicLoad
   assert.deepEqual(mod.outsourcedCases(), [{ protoId: 'published-public' }])
+})
+
+test('首页与案例管理只为身份吻合的案例回填内置资料', (t) => {
+  const previousDocument = globalThis.document
+  const nodes = { filters: {}, grid: {} }
+  globalThis.document = { getElementById: id => nodes[id] ?? null, baseURI: 'https://example.test/smyy/' }
+  t.after(() => {
+    mod.applyCaseLibrary(null)
+    globalThis.document = previousDocument
+  })
+
+  const builtin = mod.BASE_PROBLEMS.find(problem => problem.id === 'p3')
+  const original = {
+    protoId: builtin.id, title: builtin.title, year: builtin.year,
+    category: builtin.cat, problemCode: 'C', coverImage: null,
+  }
+  const migrated = {
+    protoId: 'p12', title: '与星共舞（DWTS）', year: '2026',
+    category: '美赛MCM', problemCode: 'C', coverImage: null,
+  }
+  const reused = { ...original, title: '独立赛题', summary: '新题简介', coverImage: '/case-files/own.png' }
+  const sameTitle = { ...original, protoId: 'p30' }
+  const anotherYear = { ...original, year: '2025' }
+  const unrelatedMigrationId = { ...migrated, title: '独立赛题' }
+  mod.applyCaseLibrary([reused])
+  assert.equal(mod.PROBLEMS[0].desc, reused.summary)
+  for (const item of [reused, sameTitle, anotherYear, unrelatedMigrationId]) {
+    mod.applyCaseLibrary([item])
+    assert.equal(mod.PROBLEMS[0].coverFallback, '')
+    assert.equal(mod.PROBLEMS[0].demo, undefined)
+    assert.deepEqual(mod.PROBLEMS[0].tags, [item.category])
+    assert.equal(mod.caseCoverOf(item), item.coverImage || '')
+  }
+  mod.applyCaseLibrary([migrated])
+  assert.equal(mod.PROBLEMS[0].id, 'p12')
+  assert.equal(mod.PROBLEMS[0].coverFallback, 'https://example.test/smyy/cases/p8/cover/cover.jpg')
+  assert.equal(mod.caseCoverOf(migrated), mod.PROBLEMS[0].coverFallback)
+
+  mod.applyCaseLibrary([original])
+  assert.equal(mod.PROBLEMS[0].desc, builtin.desc)
+  assert.equal(mod.PROBLEMS[0].coverFallback, mod.caseCoverOf(original))
+  assert.equal(mod.PROBLEMS[0].demo, true)
+
+  mod.applyCaseLibrary([])
+  assert.deepEqual(mod.PROBLEMS, [])
 })

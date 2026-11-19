@@ -111,7 +111,7 @@
         <div class="panel-head">
           <h2>积分配置</h2>
           <span class="hint">
-            改价只影响之后的行为，已解锁真题 / 已扣费新题不追溯；<b>1 元 = 10 积分不可改</b>
+            改价只影响之后的行为，已解锁真题 / 已扣费新题不追溯；充值换算率调整也只影响之后的新订单
           </span>
         </div>
         <table class="table">
@@ -136,6 +136,41 @@
           </tbody>
         </table>
       </div>
+
+      <!-- 配置修改历史：只列真正发生变化的项，便于倒查谁在何时改了什么 -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2>修改历史</h2>
+          <span class="hint">仅记录实际发生变化的配置项</span>
+        </div>
+        <table class="table">
+          <thead>
+            <tr><th>配置项</th><th class="num">改前</th><th class="num">改后</th><th>操作人</th><th>原因</th><th>时间</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="log in ruleLogs" :key="`${log.key}-${log.createdAt}-${log.after}`">
+              <td>
+                <div class="who">{{ log.label }}</div>
+                <div class="mono small">{{ log.key }}</div>
+              </td>
+              <td class="num muted">{{ log.before ?? '—' }}</td>
+              <td class="num">{{ log.after ?? '—' }}</td>
+              <td class="who">{{ log.operatorName || log.operator || '—' }}</td>
+              <td class="muted">{{ log.reason || '—' }}</td>
+              <td class="muted">{{ formatLocalMinute(log.createdAt) }}</td>
+            </tr>
+            <tr v-if="!ruleLogs.length">
+              <td colspan="6" class="empty">还没有配置修改记录</td>
+            </tr>
+          </tbody>
+        </table>
+        <SimplePager
+          :page="ruleLogPage"
+          :page-count="ruleLogPageCount"
+          :total="ruleLogTotal"
+          @change="gotoRuleLogPage"
+        />
+      </div>
     </section>
 
     <!-- 邀请风控 -->
@@ -153,8 +188,8 @@
           <tbody>
             <tr v-for="row in invites" :key="row.id">
               <td class="muted">{{ short(row.createdAt) }}</td>
-              <td class="mono">{{ row.inviterId }}</td>
-              <td class="mono">{{ row.inviteeId }}</td>
+              <td class="who">{{ row.inviterName || row.inviterId }}</td>
+              <td class="who">{{ row.inviteeName || row.inviteeId }}</td>
               <td class="mono">{{ row.code }}</td>
               <td><span :class="['chip', row.status === 'BLOCKED' ? 'bad' : row.status === 'PENDING' ? 'warn' : 'ok']">{{ inviteStatus(row.status) }}</span></td>
             </tr>
@@ -175,15 +210,15 @@
       <div class="panel">
         <div class="panel-head">
           <h2>佣金结算</h2>
-          <span class="hint">共 {{ summary?.commissionCount ?? 0 }} 条；T+7 解冻后进入可提现</span>
+          <span class="hint">共 {{ summary?.commissionCount ?? 0 }} 条；T+{{ commissionUnfreezeDays }} 解冻后进入可提现</span>
         </div>
         <table class="table">
           <thead><tr><th>邀请人</th><th>被邀请人</th><th>类型</th><th class="num">金额</th><th>状态</th><th>解冻时间</th></tr></thead>
           <tbody>
             <tr v-for="row in commissions" :key="row.id">
-              <td class="mono">{{ row.inviterId }}</td>
-              <td class="mono">{{ row.inviteeId }}</td>
-              <td>{{ row.type === 'FIRST' ? '首充' : '续充 6%' }}</td>
+              <td class="who">{{ row.inviterName || row.inviterId }}</td>
+              <td class="who">{{ row.inviteeName || row.inviteeId }}</td>
+              <td>{{ row.type === 'FIRST' ? '首充' : `续充 ${repeatCommissionRate}%` }}</td>
               <td class="num">¥{{ row.amount }}</td>
               <td><span class="chip">{{ row.status }}</span></td>
               <td class="muted">{{ short(row.unfreezeAt) }}</td>
@@ -204,14 +239,18 @@
     <section v-else-if="tab === 'recharge'">
       <div class="panel">
         <div class="panel-head">
-          <h2>充值审批</h2>
-          <span class="hint">只有通过才会入账；驳回不产生任何流水</span>
+          <h2>充值记录</h2>
+          <span class="hint">默认展示全部订单便于对账；只有待审批单能手动通过/驳回</span>
           <select v-model="rechargeStatus" class="input status-filter" @change="loadRechargeOrders(0)">
+            <option value="">全部</option>
             <option value="PENDING">待审批</option>
             <option value="PAID">已通过</option>
             <option value="REJECTED">已驳回</option>
-            <option value="">全部</option>
+            <option value="REFUNDED">已退款</option>
           </select>
+          <button class="ghost mini-btn" :disabled="exporting" @click="exportRecharge">
+            {{ exporting ? '导出中…' : '导出 CSV' }}
+          </button>
         </div>
         <table class="table rch-table">
           <thead>
@@ -332,15 +371,18 @@ import SimplePager from '@/components/common/SimplePager.vue'
 import { PERM, type PermissionCode } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import {
+  memberApi,
   memberAdminApi,
   type AdminSummary,
   type AdminTeamRow,
   type QuotaApplication,
   type RechargeOrder,
   type RuleItem,
+  type RuleLogItem,
 } from '@/api/member'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { ledgerRemarkText } from '@/utils/caseTitle'
+import { formatLocalMinute } from '@/utils/datetime'
 
 type TabKey = 'ledger' | 'rules' | 'invite' | 'commission' | 'recharge' | 'team'
 
@@ -390,13 +432,25 @@ const ledgerPageCount = computed(() => Math.max(1, Math.ceil(ledgerTotal.value /
 const ledgerQuery = reactive({ userId: '', type: '' })
 const ledgerApplied = reactive({ userId: '', type: '' })
 const rules = ref<RuleItem[]>([])
+/* 只读规则快照：后台佣金页也要按配置显示比例与解冻天数，不能依赖是否打开过规则页 */
+const publicRules = ref<Record<string, number>>({})
+const repeatCommissionRate = computed(() => publicRules.value.repeat_commission_rate ?? 6)
+const commissionUnfreezeDays = computed(() => publicRules.value.commission_unfreeze_days ?? 7)
+/* 配置修改历史：服务端分页 */
+const RULE_LOG_PAGE_SIZE = 10
+const ruleLogs = ref<RuleLogItem[]>([])
+const ruleLogPage = ref(0)
+const ruleLogTotal = ref(0)
+const ruleLogPageCount = computed(() => Math.max(1, Math.ceil(ruleLogTotal.value / RULE_LOG_PAGE_SIZE)))
 const invites = ref<Record<string, string>[]>([])
 const commissions = ref<Record<string, string>[]>([])
 const applications = ref<QuotaApplication[]>([])
 const teams = ref<AdminTeamRow[]>([])
 const rechargeOrders = ref<RechargeOrder[]>([])
-/** 充值审批列表的筛选：默认只看待审批，处理完的留在「已通过 / 已驳回」里可查 */
-const rechargeStatus = ref('PENDING')
+/** 充值列表筛选：默认全部，便于对账；需要审批时可切到「待审批」 */
+const rechargeStatus = ref('')
+/** 导出中标记：防止连点重复下载 */
+const exporting = ref(false)
 
 /*
  * 列表分页：invites / commissions / recharge-orders 的后端接口本来就带 page/size，
@@ -451,7 +505,7 @@ function notify(text: string, error = false): void {
 
 function short(value: string | null | undefined): string {
   if (!value) return '—'
-  return value.replace('T', ' ').slice(0, 16)
+  return formatLocalMinute(value)
 }
 
 function inviteStatus(status: string): string {
@@ -506,6 +560,24 @@ function resetLedgerFilter(): void {
 async function loadRules(): Promise<void> {
   rules.value = await memberAdminApi.rules()
   for (const rule of rules.value) ruleDrafts[rule.key] = rule.value
+  await loadRuleLogs(0)
+}
+
+/** 用户端规则快照：后台佣金页显示的比例/解冻天数必须跟实际结算同源。 */
+async function loadPublicRules(): Promise<void> {
+  publicRules.value = await memberApi.rules()
+}
+
+async function loadRuleLogs(page = 0): Promise<void> {
+  const result = await memberAdminApi.ruleLogs(page, RULE_LOG_PAGE_SIZE)
+  ruleLogs.value = result.items
+  ruleLogTotal.value = result.total
+  ruleLogPage.value = page
+}
+
+function gotoRuleLogPage(next: number): void {
+  if (next < 0 || next >= ruleLogPageCount.value) return
+  void loadRuleLogs(next)
 }
 
 async function loadInvites(page = invitesPage.value): Promise<void> {
@@ -559,6 +631,20 @@ async function loadRechargeOrders(page = rechargeOrdersPage.value): Promise<void
 function gotoRechargeOrdersPage(next: number): void {
   if (next < 0 || next >= rechargeOrdersPageCount.value) return
   void loadRechargeOrders(next)
+}
+
+/** 导出充值订单：按当前筛选条件取全部行，与渠道账单逐笔核对 */
+async function exportRecharge(): Promise<void> {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    await memberAdminApi.exportRechargeOrders(rechargeStatus.value)
+    notify('充值订单已导出')
+  } catch (e) {
+    notify(e instanceof Error ? e.message : '导出失败', true)
+  } finally {
+    exporting.value = false
+  }
 }
 
 /** 审批充值：通过即入账（后端同一套入账逻辑），驳回不动余额 */
@@ -696,6 +782,7 @@ onMounted(async () => {
     // 只拉有权限的页签数据：没有 member:ledger:view 还去请求台账，后端会 403，
     // 页面一进来就报错，反而盖住了「没有权限」这个真实原因。
     const jobs: Promise<void>[] = []
+    jobs.push(loadPublicRules())
     if (canOrAdmin(PERM.MEMBER_LEDGER_VIEW)) {
       jobs.push(loadSummary(), loadLedger())
     }

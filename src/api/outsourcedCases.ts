@@ -128,9 +128,16 @@ export const outsourcedCaseApi = {
   list: async (admin = false) => {
     const path = admin ? '/api/smyy/admin/cases' : '/api/smyy/cases'
     /* 案例库是首页首屏数据，不能等默认的 60 秒：15 秒拿不到就让调用方回落内置题库 */
-    return (await http.get<{ items: OutsourcedCase[]; total: number }>(path, undefined, { timeoutMs: 15_000 })).items
+    const response = await http.get<{ items: OutsourcedCase[] }>(
+      path,
+      undefined,
+      { timeoutMs: 15_000 },
+    )
+    if (!Array.isArray(response?.items)) throw new Error('案例库返回的列表格式不正确')
+    return response.items
   },
-  get: (protoId: string) => http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`),
+  get: (protoId: string, signal?: AbortSignal) =>
+    http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`, undefined, { signal }),
   /**
    * 浏览次数 +1：打开案例详情时调用。
    *
@@ -154,7 +161,7 @@ export const outsourcedCaseApi = {
     const fd = new FormData()
     fd.append('file', file, file.name)
     fd.append('category', category)
-    return http.upload<StagedCaseAsset>('/api/smyy/admin/case-assets', fd)
+    return http.upload<StagedCaseAsset>('/api/smyy/admin/case-assets', fd, { timeoutMs: 300_000 })
   },
   replaceSection: (protoId: string, section: CaseSection, content: string | null) =>
     http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/sections/${section}`, { content }, { timeoutMs: 300_000 }),
@@ -177,17 +184,4 @@ export const outsourcedCaseApi = {
     return http.upload<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover`, fd)
   },
 
-  /** 调后端生图模型重新生成封面（同步慢请求，给 5 分钟）。 */
-  generateCover: (protoId: string) =>
-    http.post<OutsourcedCase>(
-      `/api/smyy/admin/cases/${encodeURIComponent(protoId)}/cover/generate`,
-      {},
-      { timeoutMs: 300_000 },
-    ),
-
-  /** 生图能力是否已配置（未配置时按钮置灰并给出原因）。 */
-  coverAvailable: () =>
-    http.get<{ available: boolean; hint: string }>('/api/smyy/admin/cover-available', undefined, {
-      timeoutMs: 10_000,
-    }),
 }

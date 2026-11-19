@@ -6,8 +6,10 @@ import { runtime, state } from '../shared/state'
 import { PROBLEMS } from '../data/problems'
 import { ICON } from '../data/ui'
 import { outsourcedCase, outsourcedCaseError } from '@/stores/outsourcedCases'
-import { injectEmbedMobileCss, watchEmbedFrame, withDeckCss, withMobileCss } from '@/styles/embedCss'
+import { groupCaseCodeFiles } from '@/utils/caseCodeGroups'
+import { injectEmbedMobileCss, watchEmbedFrame, withMobileCss } from '@/styles/embedCss'
 import { hookAnimFrame, renderAnimPanel } from '../animation'
+import { readCaseAnimationSegments, renderCaseAnimationViewer, wireCaseAnimationViewer } from './animationViewer'
 import { renderCodePanel } from './code'
 import { renderGuideBook, wireGuideBook } from './guide'
 import { renderCaseDataCard, renderResultPanel, renderUnifiedResultPanel, wireResultFiles, resetDlvTab } from './result'
@@ -36,12 +38,6 @@ export function setDetailTab(t){
    为什么留一份：文件正文里全是引号和换行，塞不进 inline onclick ——
    按钮只带下标，取正文走这张表（见 openCaseCodeSandbox）。 */
 export let CASE_CODE_FILES = [];
-
-/** 代码步骤标题：「第 3 步 · 数据预处理」；没填标题就只显示步号（2026-10-23） */
-function codeStepTitle(file,index){
-  var title=file&&typeof file.title==='string'?file.title.trim():'';
-  return '第 '+(index+1)+' 步'+(title?' · '+title:'');
-}
 
 /** 代码卡片副行：真实文件名 + 一句话说明 + 沙箱适配性 */
 function codeStepMeta(file){
@@ -100,85 +96,39 @@ export function renderDetailPanels(p){
         (meta?'<div class="code-meta">'+meta+'</div>':'')+
         '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
       var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(html)+'"></iframe>';};
-      if(kind==='animation' && /^\s*<div class="case-animation-viewer"/.test(content)) return '<div class="card case-animation-card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3><div class="grow"></div><span class="file-state">分段演示</span></div><div class="card-b" style="padding:16px;background:#f6fbfb">'+content+'</div></div>';
-      if(kind==='animation') return '<div class="card"><div class="card-h">'+ICON.anim+'<h3>'+title+'</h3></div><div class="card-b">'+previewFrame(content)+'</div></div>';
       var isHtml=/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(content);
       var body=isHtml ? previewFrame(content) : '<pre class="doc-plain">'+esc(content)+'</pre>';
       var stateText=title.indexOf('成果')>=0?'已上传 · 成果预览':'已上传 · 文档预览';
       return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+stateText+'</span></div><div class="card-b">'+body+'</div></div>';
     };
-    var animationContent=managed.animationHtml;
-    var animationSegments=[];
-    if(managed.animationSegmentsJson){
-      try{
-        var parsedSegments=JSON.parse(managed.animationSegmentsJson)||[];
-        if(Array.isArray(parsedSegments)&&parsedSegments.length){
-          animationSegments=parsedSegments;
-          animationContent='<div class="case-animation-viewer" style="width:100%;max-width:1480px;margin:0 auto"><div class="case-animation-tabs" role="tablist" aria-label="可视化章节" style="display:flex;flex-wrap:wrap;gap:10px;padding:8px 2px 18px">'+animationSegments.map(function(seg,i){return '<button type="button" role="tab" aria-selected="'+(i===0?'true':'false')+'" class="case-anim-tab'+(i===0?' is-active':'')+'" data-case-anim="'+i+'" style="appearance:none;border:1px solid '+(i===0?'#087e75':'#d1e0e0')+';background:'+(i===0?'#087e75':'#fff')+';color:'+(i===0?'#fff':'#35545a')+';min-height:44px;padding:0 22px;border-radius:10px;font-size:14px;font-weight:700;box-shadow:'+(i===0?'0 5px 14px rgba(8,126,117,.2)':'0 2px 6px rgba(20,50,55,.05)')+';cursor:pointer;transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease">'+esc(seg.label||('问题'+(i||'')))+'</button>';}).join('')+'</div><iframe class="case-animation-frame" title="可视化演示" sandbox="allow-scripts allow-forms allow-downloads" referrerpolicy="no-referrer" style="display:block;width:100%;height:clamp(760px, calc(100vh - 210px), 1040px);min-height:760px;border:1px solid #d8e5e5;border-radius:12px;background:#fff;box-shadow:0 8px 26px rgba(20,50,55,.08)"></iframe></div>';
-        }
-      }catch(e){ animationSegments=[]; }
-    }
+    var animationSegments=readCaseAnimationSegments(managed.animationSegmentsJson);
     var parseFiles=function(json,fallbackName, fallbackText){
       try{var parsed=JSON.parse(json||'[]');if(Array.isArray(parsed)&&parsed.length)return parsed;}
       catch(e){}
       return fallbackText?[{name:fallbackName||'case-file',text:fallbackText}]:[];
     };
-    var multiCard=function(title,json,fallbackName,fallbackText,kind){
-      var files=parseFiles(json,fallbackName,fallbackText);
-      /* 代码按 order 排序：管理员在「案例管理」里排的顺序就是这里的展示顺序。
-         老数据没有 order（全为 0），稳定排序会保留原数组次序，不会打乱。 */
-      if(kind==='code') files=files.slice().sort(function(a,b){
-        return (Number(a&&a.order)||0)-(Number(b&&b.order)||0);
-      });
-      if(!files.length)return sectionCard(title,'',kind);
-      /* 代码面板这一批文件留一份给「在沙箱上运行」按钮按序号取正文 */
-      if(kind==='code') CASE_CODE_FILES=files;
-      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+
-        files.map(function(file,i){
-          if(kind!=='code') return sectionCard(file.name||title,file.text||'',kind,i);
-          /* 代码：标题写成「第 N 步 · 说明」，副行标出真实文件名与一句话说明 ——
-             读者不用猜先跑哪个（2026-10-23）。 */
-          return sectionCard(codeStepTitle(file,i),file.text||'',kind,i,codeStepMeta(file));
+    var codeCards=function(){
+      var files=parseFiles(managed.codeFilesJson,managed.codeFileName,managed.codeText);
+      CASE_CODE_FILES=[];
+      if(!files.length)return sectionCard('代码','','code');
+      return '<div class="card"><div class="card-h"><h3>代码</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+
+        groupCaseCodeFiles(files).map(function(group){
+          return '<section class="case-code-group"><h4>'+esc(group.label)+'</h4>'+group.files.map(function(file){
+            var index=CASE_CODE_FILES.push(file)-1;
+            return sectionCard(file.title?.trim()||file.name,file.text||'','code',index,codeStepMeta(file));
+          }).join('')+'</section>';
         }).join('')+'</div></div>';
     };
     $('panel-guide').innerHTML=renderGuideBook(p,managed,sectionCard);
-    wireGuideBook();
-    $('panel-anim').innerHTML=sectionCard('可视化演示',animationContent,'animation');
+    wireGuideBook(managed);
+    var animationPanel=$('panel-anim');
+    animationPanel.innerHTML=renderCaseAnimationViewer(animationSegments,managed.animationHtml)||
+      missingCard('可视化演示尚未录入','请在「案例管理」中上传演示。');
+    wireCaseAnimationViewer(animationPanel,animationSegments);
     /* 数据卡片在最上面：读者先拿到赛题数据，再往下看代码（2026-10-23） */
-    $('panel-code').innerHTML=renderCaseDataCard(managed)+multiCard('代码',managed.codeFilesJson,managed.codeFileName,managed.codeText,'code');
+    $('panel-code').innerHTML=renderCaseDataCard(managed)+codeCards();
     $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
     wireResultFiles();
-    if(animationSegments.length){
-      var animationPanel=$('panel-anim');
-      var animationFrame=animationPanel.querySelector('.case-animation-frame');
-      var showAnimation=function(index){
-        var segment=animationSegments[index];
-        if(!segment) return;
-        if(animationFrame){
-          /* ⚠ 必须经 withDeckCss 包一层：
-             这个 iframe 是 sandbox（无 allow-same-origin）+ data: URL → 不透明源，
-             watchDeckFrame/injectDeckCss 拿不到 contentDocument，什么都不做；
-             不包这层的话，手机上的演示页就是「照桌面 1180px 画布排的版」——
-             顶栏挤爆、正文横向溢出且划不动（原稿 .scene 是 overflow-x:hidden）。 */
-          animationFrame.src='data:text/html;charset=utf-8,'+encodeURIComponent(withDeckCss(segment.html||''));
-        }
-        animationPanel.querySelectorAll('.case-anim-tab').forEach(function(button,n){
-          var active=n===index;
-          button.classList.toggle('is-active',active);
-          button.setAttribute('aria-selected',active?'true':'false');
-          button.style.background=active?'#087e75':'#fff';
-          button.style.color=active?'#fff':'#35545a';
-          button.style.borderColor=active?'#087e75':'#d1e0e0';
-          button.style.boxShadow=active?'0 5px 14px rgba(8,126,117,.2)':'0 2px 6px rgba(20,50,55,.05)';
-          button.style.transform=active?'translateY(-1px)':'none';
-        });
-      };
-      animationPanel.onclick=function(event){
-        var button=event.target&&event.target.closest?event.target.closest('.case-anim-tab'):null;
-        if(button&&animationPanel.contains(button)) showAnimation(Number(button.getAttribute('data-case-anim')||0));
-      };
-      showAnimation(0);
-    }
     window._bookReady=true;
     return;
   }
