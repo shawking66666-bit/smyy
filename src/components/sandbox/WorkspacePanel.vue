@@ -127,7 +127,7 @@
 
               <div class="wp-select-bar">
                 <label><input type="checkbox" :checked="allSelected" :disabled="busy" @change="toggleAll" /> 全选</label>
-                <span>已选 {{ selectedPaths.length }} 个 · 保存到当前案例的支撑材料</span>
+                <span>已选 {{ selectedPaths.length }} 个</span>
               </div>
 
               <ul class="wp-list">
@@ -172,9 +172,16 @@
               v-if="files.length"
               class="wp-btn danger"
               type="button"
+              :disabled="busy || !selectedPaths.length"
+              @click="askDeleteSelected"
+            >{{ deletingSelected ? '删除中…' : confirmDelete ? `确认删除所选 ${selectedPaths.length} 个？` : '删除所选' }}</button>
+            <button
+              v-if="files.length"
+              class="wp-btn danger"
+              type="button"
               :disabled="busy"
               @click="askClear"
-            >{{ confirmClear ? '确认清空？' : '清空' }}</button>
+            >{{ clearing ? '清空中…' : confirmClear ? `确认清空全部 ${files.length} 个？` : '清空全部' }}</button>
             <button
               v-if="files.length"
               class="wp-btn primary"
@@ -240,8 +247,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  /** 产物被清空，父组件可以顺手清掉沙箱里的同名残留 */
+  /** 产物已清空，父组件同步清除本次生成列表 */
   cleared: [count: number]
+  deleted: [paths: string[]]
 }>()
 
 /** 与后端单案例容量上限对齐（64 MB） */
@@ -263,11 +271,21 @@ const allSelected = computed(() => files.value.length > 0 && selectedPaths.value
 const downloading = ref(false)
 const clearing = ref(false)
 const confirmClear = ref(false)
-const busy = computed(() => downloading.value || clearing.value || loading.value || saving.value)
+const deletingSelected = ref(false)
+const confirmDelete = ref(false)
+const busy = computed(() => downloading.value || clearing.value || deletingSelected.value || loading.value || saving.value)
 const hint = computed(() => {
   if (!props.protoId) return '未关联案例 · 产物不保存'
-  return confirmClear.value ? '再点一次确认，清空后这些文件就没了' : '产物按账号隔离，别人看不到你的文件'
+  if (confirmClear.value) return '再点一次确认：删除全部产物，包括未勾选的文件'
+  if (confirmDelete.value) return '再点一次确认：只删除已勾选的产物和沙箱副本'
+  return '产物按账号隔离，别人看不到你的文件'
 })
+
+function resetDeleteConfirmation(): void {
+  confirmClear.value = false
+  confirmDelete.value = false
+}
+watch(selectedPaths, resetDeleteConfirmation, { flush: 'sync' })
 
 let requestSeq = 0
 
@@ -351,7 +369,7 @@ watch(
     totalBytes.value = 0
     loading.value = false
     error.value = ''
-    confirmClear.value = false
+    resetDeleteConfirmation()
     actionError.value = ''
     saveMessage.value = ''
     closePreview()
@@ -379,8 +397,8 @@ watch(
 )
 
 function close(): void {
-  if (downloading.value || saving.value) return
-  confirmClear.value = false
+  if (downloading.value || saving.value || clearing.value || deletingSelected.value) return
+  resetDeleteConfirmation()
   closePreview()
   emit('close')
 }
@@ -629,25 +647,61 @@ async function downloadAll(): Promise<void> {
   }
 }
 
+/** Only the explicit selection goes to this endpoint; there is no bulk fallback. */
+async function askDeleteSelected(): Promise<void> {
+  const protoId = props.protoId
+  const paths = [...selectedPaths.value]
+  if (!protoId || busy.value || !paths.length) return
+  confirmClear.value = false
+  if (!confirmDelete.value) {
+    confirmDelete.value = true
+    return
+  }
+  confirmDelete.value = false
+  const seq = requestSeq
+  deletingSelected.value = true
+  actionError.value = ''
+  saveMessage.value = ''
+  try {
+    const removed = await sandboxWorkspaceApi.deleteSelected(protoId, paths)
+    if (seq !== requestSeq || props.protoId !== protoId) return
+    const removedSet = new Set(removed)
+    files.value = files.value.filter(file => !removedSet.has(file.path))
+    count.value = files.value.length
+    totalBytes.value = files.value.reduce((sum, file) => sum + file.size, 0)
+    selectedPaths.value = selectedPaths.value.filter(path => !removedSet.has(path))
+    emit('deleted', removed)
+  } catch (e) {
+    if (seq === requestSeq) actionError.value = explain(e)
+  } finally {
+    deletingSelected.value = false
+  }
+}
+
 /** 清空是不可逆操作，第一次点击只切到「确认」，第二次才真删。 */
 async function askClear(): Promise<void> {
   const protoId = props.protoId
   if (!protoId || busy.value) return
+  confirmDelete.value = false
   if (!confirmClear.value) {
     confirmClear.value = true
     return
   }
+  confirmClear.value = false
+  const seq = requestSeq
   clearing.value = true
   actionError.value = ''
   try {
     const removed = await sandboxWorkspaceApi.clear(protoId)
+    if (seq !== requestSeq || props.protoId !== protoId) return
     files.value = []
+    selectedPaths.value = []
+    categories.value = {}
     count.value = 0
     totalBytes.value = 0
-    confirmClear.value = false
     emit('cleared', removed)
   } catch (e) {
-    actionError.value = explain(e)
+    if (seq === requestSeq) actionError.value = explain(e)
   } finally {
     clearing.value = false
   }
@@ -906,6 +960,7 @@ async function askClear(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
   padding: 12px 22px;
   border-top: 1px solid var(--c-line);
   background: var(--c-bg);
@@ -920,8 +975,9 @@ async function askClear(): Promise<void> {
 
 .wp-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  flex: none;
+  max-width: 100%;
 }
 
 .wp-btn {

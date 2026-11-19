@@ -1,5 +1,5 @@
 export interface PythonFile { path: string; content: string | Uint8Array }
-export interface PythonOutputFile { path: string; bytes: Uint8Array }
+export interface PythonOutputFile { path: string; bytes: Uint8Array; persisted?: boolean }
 export interface PythonResult { exitCode: number; elapsedMs: number; files: PythonOutputFile[] }
 export interface PythonHooks {
   output: (stream: 'stdout' | 'stderr' | 'system', text: string) => void
@@ -48,6 +48,11 @@ export class PythonRunner {
     return this.execute({ type: 'run', code, path, files })
   }
   repl(code: string) { return this.execute({ type: 'repl', code }) }
+  async deleteOutputs(paths: string[]): Promise<void> {
+    if (!this.worker || !paths.length) return
+    const result = await this.execute({ type: 'deleteOutputs', paths })
+    if (result.exitCode !== 0) throw new Error('未能删除浏览器沙箱中的所选产物')
+  }
   stop(message = '已停止 Python 运行，解释器将在下次执行时重新初始化') {
     clearTimeout(this.timer)
     this.worker?.terminate()

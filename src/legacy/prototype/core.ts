@@ -175,7 +175,13 @@ export function openDetail(id){
   recordCaseView(pid).then(function(views){
     if(views>0) setProblemViews(pid, views);
   });
-  guardDetail(pid).then(function(ok){
+  return guardDetail(pid).then(async function(ok){
+    if(!ok) return;
+    await refreshCaseMaterials(pid);
+    renderDetail(pid);
+  }).catch(function(error){
+    toast('案例内容读取失败：'+(error instanceof Error ? error.message : '请稍后重试'));
+  }).finally(function(){
     if(detailGateId===pid) detailGateId='';
     if(!ok) return;
     /* 列表瘦身后正文不在卡片里：进详情时按需拉一次详情再渲染四个面板。

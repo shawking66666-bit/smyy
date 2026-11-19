@@ -321,6 +321,23 @@ self.onmessage = async ({ data }) => {
   try {
     await boot(data.indexURL)
     if (data.type === 'init') { postMessage({ type: 'done', exitCode: 0, elapsedMs: 0, files: [] }); return }
+    if (data.type === 'deleteOutputs') {
+      const fs = runtime.FS
+      for (const path of data.paths) {
+        const full = safePath(path)
+        const segments = path.split('/')
+        if (segments[0].toLowerCase() === 'data' || segments.some(segment => !segment)) continue
+        let current = '/workspace'
+        const present = segments.every(segment => {
+          current += '/' + segment
+          const entry = fs.analyzePath(current, true)
+          return entry.exists && !fs.isLink(entry.object.mode)
+        })
+        if (present && fs.isFile(fs.lstat(full).mode)) fs.unlink(full)
+      }
+      postMessage({ type: 'done', exitCode: 0, elapsedMs: 0, files: [] })
+      return
+    }
     const before = new Map()
     if (data.type === 'run') {
       runtime.FS.chdir('/')
