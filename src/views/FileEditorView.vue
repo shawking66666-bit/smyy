@@ -109,6 +109,7 @@
       :case-name="handoff?.caseTitle || ''"
       @close="workspaceOpen = false"
       @cleared="onWorkspaceCleared"
+      @deleted="onWorkspaceDeleted"
     />
   </section>
 </template>
@@ -454,6 +455,24 @@ function onWorkspaceCleared(count: number): void {
     runner = null
   }
   msg.value = count > 0 ? `已清空 ${count} 个产物` : '本站没有可清空的产物'
+}
+
+function onWorkspaceDeleted(paths: string[]): void {
+  const removed = new Set(paths)
+  const localFiles = new Set(paths)
+  generated.value = generated.value.filter(file => {
+    const canonical = file.path.startsWith('output/') ? file.path : `output/${file.path}`
+    if (!removed.has(canonical)) return true
+    if (!file.path.toLowerCase().startsWith('data/')) localFiles.add(file.path)
+    URL.revokeObjectURL(file.url)
+    return false
+  })
+  if (runner instanceof PythonRunner) {
+    void runner.deleteOutputs([...localFiles]).catch(() => {
+      msg.value = '本站所选产物已删除，浏览器沙箱副本未确认删除；请重新打开沙箱。'
+    })
+  }
+  msg.value = paths.length ? `已删除 ${paths.length} 个所选产物` : '没有删除文件，请刷新产物列表'
 }
 
 async function run() {
