@@ -7,6 +7,7 @@ import { PROBLEMS } from '../data/problems'
 import { ICON } from '../data/ui'
 import { outsourcedCase, outsourcedCaseError } from '@/stores/outsourcedCases'
 import { groupCaseCodeFiles } from '@/utils/caseCodeGroups'
+import { matchingBuiltinCase } from '@/utils/caseCover'
 import { injectEmbedMobileCss, watchEmbedFrame, withMobileCss } from '@/styles/embedCss'
 import { hookAnimFrame, renderAnimPanel } from '../animation'
 import { readCaseAnimationSegments, renderCaseAnimationViewer, wireCaseAnimationViewer } from './animationViewer'
@@ -87,7 +88,7 @@ export function renderDetailPanels(p){
     window._bookReady=true;
     return;
   }
-  if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson){
+  if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson || !matchingBuiltinCase(managed)){
     var sectionCard=function(title,content,kind,codeIdx,meta){
       if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
       if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+

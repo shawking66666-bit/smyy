@@ -1579,10 +1579,17 @@ function openNew() {
   dialogOpen.value = true
 }
 
-function openEdit(item: OutsourcedCase) {
+async function openEdit(item: OutsourcedCase) {
   if (!canOrAdmin(PERM.CASE_UPDATE)) return
-  resetForm(item)
-  dialogOpen.value = true
+  state.error.value = ''
+  try {
+    // 列表只有卡片摘要，编辑必须读取包含正文和文件引用的详情。
+    const detail = await outsourcedCaseApi.get(item.protoId)
+    resetForm(detail)
+    dialogOpen.value = true
+  } catch (e) {
+    state.error.value = `案例内容读取失败：${e instanceof Error ? e.message : '请稍后重试'}`
+  }
 }
 
 function closeDialog() {
@@ -1612,6 +1619,14 @@ function hasFilesJson(json: string | null | undefined): boolean {
 
 /** 板块是否有内容：内联正文优先，其次看文件引用（含成果的文件集合） */
 function sectionValue(item: OutsourcedCase, section: CaseSection) {
+  const flags = {
+    guide: item.hasGuide,
+    animation: item.hasAnimation,
+    code: item.hasCode,
+    result: item.hasResult,
+    replay: item.hasReplay,
+  }
+  if (flags[section]) return 'files'
   const inlineOrFiles = (inline?: string | null, filesJson?: string | null) =>
     inline || (hasFilesJson(filesJson) ? 'files' : null)
   switch (section) {

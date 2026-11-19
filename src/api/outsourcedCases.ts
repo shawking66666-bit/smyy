@@ -62,6 +62,12 @@ export interface OutsourcedCase {
   viewCount: number
   source: string
   status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
+  /** 列表摘要通过标记返回板块状态，不携带正文和文件清单。 */
+  hasGuide?: boolean
+  hasAnimation?: boolean
+  hasCode?: boolean
+  hasResult?: boolean
+  hasReplay?: boolean
   guideHtml: string | null
   animationHtml: string | null
   animationSegmentsJson: string | null

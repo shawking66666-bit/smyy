@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { getAnalysisHooks, guardDetail, guardWork } from './hooks'
 /* 外包案例库：详情页 / 沙箱入口都要读。 */
-import { ensureCaseReplay, outsourcedCase, recordCaseView } from '@/stores/outsourcedCases'
+import { ensureCaseReplay, outsourcedCase, recordCaseView, refreshCaseMaterials } from '@/stores/outsourcedCases'
 
 /* 静态数据在 ./data/*。 */
 import { PROBLEMS } from './data/problems'
@@ -175,9 +175,14 @@ export function openDetail(id){
   recordCaseView(pid).then(function(views){
     if(views>0) setProblemViews(pid, views);
   });
-  guardDetail(pid).then(function(ok){
+  return guardDetail(pid).then(async function(ok){
+    if(!ok) return;
+    await refreshCaseMaterials(pid);
+    renderDetail(pid);
+  }).catch(function(error){
+    toast('案例内容读取失败：'+(error instanceof Error ? error.message : '请稍后重试'));
+  }).finally(function(){
     if(detailGateId===pid) detailGateId='';
-    if(ok) renderDetail(pid);
   });
 }
 
