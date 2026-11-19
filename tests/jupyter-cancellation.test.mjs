@@ -8,7 +8,7 @@ const bundled=await build({entryPoints:['src/engine/jupyterRunner.ts'],bundle:tr
   api.onResolve({filter:/^@\/api\/(http|sandboxWorkspace)$/},a=>({path:a.path,namespace:'test-network'}))
   api.onLoad({filter:/.*/,namespace:'test-network'},a=>({contents:a.path.endsWith('/http')
    ? 'export const httpStream=(...a)=>globalThis.sandboxTest.run(...a); export const http={post:(...a)=>globalThis.sandboxTest.post(...a)};'
-   : 'export const sandboxWorkspaceApi={list:async()=>({files:[]}),download:async()=>new Uint8Array()};',loader:'js'}))
+   : 'export const sandboxWorkspaceApi={download:(...a)=>globalThis.sandboxTest.download(...a)};',loader:'js'}))
  }
 }]})
 const {JupyterRunner}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
@@ -51,4 +51,20 @@ test('a broken stream is not reported as successful completion and can be stoppe
 test('a normal Python error with a completion event releases the owner',async()=>{
  globalThis.sandboxTest={run:async()=>new Response('data: {"type":"error","ename":"ImportError","evalue":"bad"}\ndata: {"type":"done","status":"error"}\n'),post:async()=>({})}
  const r=runner();assert.equal((await r.run('bad','entry.py',[])).exitCode,1);assert.equal(r.needsStop,false)
+})
+
+test('only this run’s acknowledged paths are fetched, and persisted files win over display aliases', async () => {
+ const downloaded = []
+ globalThis.sandboxTest = {
+  run: async () => new Response([
+   {type:'display', data:{'image/png':'AQ=='}},
+   {type:'done', status:'ok', outputs:['output/display_0.png', 'output/new.csv', 'output/new.csv']},
+  ].map(event => `data: ${JSON.stringify(event)}\n`).join('')),
+  download: async (_case, path) => { downloaded.push(path); return Uint8Array.of(2) },
+ }
+ const result = await runner().run('print(1)', 'entry.py', [])
+ assert.deepEqual(downloaded, ['output/display_0.png', 'output/new.csv'])
+ assert.deepEqual(result.files.map(file => [file.path, file.bytes[0], file.persisted]), [
+  ['output/display_0.png', 2, true], ['output/new.csv', 2, true],
+ ])
 })

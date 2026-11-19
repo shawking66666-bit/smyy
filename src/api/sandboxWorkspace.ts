@@ -104,7 +104,7 @@ export const sandboxWorkspaceApi = {
 
   /** 清空当前用户在该案例下的全部产物，返回删除的文件数。 */
   async clear(protoId: string): Promise<number> {
-    const res = await http.delete<{ removed: number }>(base(protoId), { timeoutMs: 15000 })
+    const res = await http.delete<{ removed: number }>(base(protoId), { timeoutMs: 60_000 })
     return res?.removed ?? 0
   },
 }

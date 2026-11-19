@@ -1,5 +1,5 @@
 export interface PythonFile { path: string; content: string | Uint8Array }
-export interface PythonOutputFile { path: string; bytes: Uint8Array }
+export interface PythonOutputFile { path: string; bytes: Uint8Array; persisted?: boolean }
 export interface PythonResult { exitCode: number; elapsedMs: number; files: PythonOutputFile[] }
 export interface PythonHooks {
   output: (stream: 'stdout' | 'stderr' | 'system', text: string) => void

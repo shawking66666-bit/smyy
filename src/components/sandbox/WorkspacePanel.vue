@@ -240,7 +240,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  /** 产物被清空，父组件可以顺手清掉沙箱里的同名残留 */
+  /** 产物已清空，父组件同步清除本次生成列表 */
   cleared: [count: number]
 }>()
 
@@ -266,7 +266,7 @@ const confirmClear = ref(false)
 const busy = computed(() => downloading.value || clearing.value || loading.value || saving.value)
 const hint = computed(() => {
   if (!props.protoId) return '未关联案例 · 产物不保存'
-  return confirmClear.value ? '再点一次确认，清空后这些文件就没了' : '产物按账号隔离，别人看不到你的文件'
+  return confirmClear.value ? '再点一次确认：同时清空沙箱内对应产物，案例原始附件不受影响' : '产物按账号隔离，别人看不到你的文件'
 })
 
 let requestSeq = 0

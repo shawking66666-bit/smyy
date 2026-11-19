@@ -446,12 +446,14 @@ function openWorkspace(): void {
   workspaceOpen.value = true
 }
 
-/**
- * 产物被清空。沙箱内存里的东西不跟着删 —— 那是本次运行的产物，
- * 用户可能只是想清掉平台上的历史，不该顺手把他眼前的结果也弄没。
- */
 function onWorkspaceCleared(count: number): void {
-  msg.value = count > 0 ? `已清空本站的 ${count} 个产物` : '本站没有可清空的产物'
+  clearGenerated()
+  // Pyodide also retains a browser-side filesystem between console commands.
+  if (runner instanceof PythonRunner) {
+    runner.stop()
+    runner = null
+  }
+  msg.value = count > 0 ? `已清空 ${count} 个产物` : '本站没有可清空的产物'
 }
 
 async function run() {
@@ -565,7 +567,7 @@ async function landOutputs(files: PythonOutputFile[]): Promise<string> {
     let firstError = ''
     for (const file of files) {
       try {
-        await sandboxWorkspaceApi.upload(caseKey, file.path, new Uint8Array(file.bytes))
+        if (!file.persisted) await sandboxWorkspaceApi.upload(caseKey, file.path, new Uint8Array(file.bytes))
         uploaded += 1
       } catch (error) {
         failed.push(file.path)

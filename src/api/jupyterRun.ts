@@ -26,6 +26,7 @@ export interface JupyterEvent {
   evalue?: string
   traceback?: string[]
   executionCount?: number
+  outputs?: string[]
 }
 
 const base = (protoId: string): string => `/api/smyy/sandbox/${encodeURIComponent(protoId)}`
