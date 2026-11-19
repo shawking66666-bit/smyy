@@ -336,8 +336,12 @@ function buildHeaders(path: string, hasBody: boolean, skipAuth?: boolean): Recor
 const GATEWAY_RETRY_STATUS = new Set([502, 503, 504])
 const GATEWAY_RETRY_MAX = 2
 const GATEWAY_RETRY_DELAY_MS = 400
+/** 固定退避会让 500 个客户端在故障恢复瞬间同步重试，必须加抖动。 */
+const GATEWAY_RETRY_JITTER_MS = 600
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms))
+const gatewayRetryDelay = (attempt: number): number =>
+  GATEWAY_RETRY_DELAY_MS * (attempt + 1) + Math.floor(Math.random() * GATEWAY_RETRY_JITTER_MS)
 
 /** 后端统一错误体为 { code, message }，同时兼容 FastAPI 风格的 detail */
 async function extractErrorMessage(res: Response): Promise<string> {
@@ -436,7 +440,7 @@ async function fetchWithAuth(path: string, options: RequestOptions): Promise<Res
       try {
         const res = await rawFetch(path, options)
         if (idempotent && GATEWAY_RETRY_STATUS.has(res.status) && attempt < GATEWAY_RETRY_MAX) {
-          await sleep(GATEWAY_RETRY_DELAY_MS * (attempt + 1))
+          await sleep(gatewayRetryDelay(attempt))
           continue
         }
         return res
@@ -444,7 +448,7 @@ async function fetchWithAuth(path: string, options: RequestOptions): Promise<Res
         const retryable =
           e instanceof ApiError && (e.status === 0 || e.status === 408)
         if (!idempotent || !retryable || attempt >= GATEWAY_RETRY_MAX) throw e
-        await sleep(GATEWAY_RETRY_DELAY_MS * (attempt + 1))
+        await sleep(gatewayRetryDelay(attempt))
       }
     }
   }

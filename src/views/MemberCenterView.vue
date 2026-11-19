@@ -409,10 +409,13 @@ const payParams = ref<PayParams | null>(null)
 const qrImage = ref('')
 const polling = ref(false)
 /** 轮询定时器与已轮询次数（约 5 分钟后放弃，避免用户离开页面还在后台打接口） */
-let pollTimer: ReturnType<typeof setInterval> | null = null
+let pollTimer: ReturnType<typeof setTimeout> | null = null
 let pollTicks = 0
-const POLL_INTERVAL_MS = 3000
-const POLL_MAX_TICKS = 100
+let pollInFlight = false
+/* 5 秒基线 + ±1 秒抖动：500 人同时支付时避免轮询在同一毫秒汇聚成峰值 */
+const POLL_INTERVAL_MS = 5000
+const POLL_JITTER_MS = 1000
+const POLL_MAX_TICKS = 60
 
 /**
  * 预估到账积分：与后端 BigDecimal.setScale(0, HALF_UP) 同口径。
@@ -642,23 +645,31 @@ async function startPay(orderId: string, channel: string): Promise<void> {
   startPolling(orderId)
 }
 
+function scheduleNextPoll(orderId: string): void {
+  if (!polling.value) return
+  const jitter = Math.floor(Math.random() * (POLL_JITTER_MS * 2)) - POLL_JITTER_MS
+  pollTimer = setTimeout(() => {
+    void pollOnce(orderId)
+  }, Math.max(1000, POLL_INTERVAL_MS + jitter))
+}
+
 function startPolling(orderId: string): void {
   stopPolling()
   pollTicks = 0
   polling.value = true
-  pollTimer = setInterval(() => {
-    void pollOnce(orderId)
-  }, POLL_INTERVAL_MS)
+  void pollOnce(orderId)
 }
 
 /** 轮询一次：到账即刷新余额，非 PENDING 即收摊 */
 async function pollOnce(orderId: string): Promise<void> {
-  pollTicks += 1
-  if (pollTicks > POLL_MAX_TICKS) {
-    stopPolling()
-    return
-  }
+  if (!polling.value || pollInFlight) return
+  pollInFlight = true
   try {
+    pollTicks += 1
+    if (pollTicks > POLL_MAX_TICKS) {
+      stopPolling()
+      return
+    }
     const status = await memberApi.payStatus(orderId)
     if (status.status === 'PAID') {
       stopPolling()
@@ -680,12 +691,15 @@ async function pollOnce(orderId: string): Promise<void> {
     }
   } catch {
     /* 轮询失败按下一轮再试：网络抖动不该打断用户支付 */
+  } finally {
+    pollInFlight = false
+    scheduleNextPoll(orderId)
   }
 }
 
 function stopPolling(): void {
   if (pollTimer) {
-    clearInterval(pollTimer)
+    clearTimeout(pollTimer)
     pollTimer = null
   }
   polling.value = false

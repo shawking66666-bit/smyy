@@ -113,7 +113,9 @@ async function runLoop(): Promise<void> {
       abortController = null
     }
     if (stopped) break
-    await new Promise((r) => setTimeout(r, backoffMs))
+    /* 重连抖动：避免 500 个 SSE 客户端在故障恢复后同一毫秒齐刷刷重连。 */
+    const jitterMs = Math.floor(Math.random() * Math.min(1000, Math.max(1, backoffMs)))
+    await new Promise((r) => setTimeout(r, backoffMs + jitterMs))
     backoffMs = Math.min(RECONNECT_MAX_MS, backoffMs * 2)
   }
 }

@@ -161,7 +161,7 @@ import { sandboxWorkspaceApi } from '@/api/sandboxWorkspace'
 import { AGENT_ID } from '@/config'
 import { caseInputFiles } from '@/data/caseInputs'
 import { requestFor } from '@/data/runHandoff'
-import { outsourcedCase } from '@/stores/outsourcedCases'
+import { caseDetail } from '@/stores/outsourcedCases'
 import { useSandboxStore } from '@/stores/sandbox'
 import type { ArtifactNode } from '@/types/sandbox'
 import { buildFlow, stripRoot, type FlowCode, type FlowDataset, type FlowFile, type FlowGraph } from '@/utils/sandbox/flowGraph'
@@ -189,7 +189,7 @@ const caseDatasets = computed<FlowDataset[]>(() => {
     seen.add(key)
     out.push({ name: key, size, url })
   }
-  for (const file of caseInputFiles(outsourcedCase(sandbox.problemId))) add(file.name, file.size, file.url)
+  for (const file of caseInputFiles(caseDetail(sandbox.problemId))) add(file.name, file.size, file.url)
   for (const file of requestFor(sandbox.problemId)?.dataFiles ?? []) add(file.name, file.size, file.url)
   return out
 })
@@ -204,7 +204,7 @@ interface CodeMeta {
 
 const metaByName = computed<Map<string, CodeMeta>>(() => {
   const map = new Map<string, CodeMeta>()
-  const managed = outsourcedCase(sandbox.problemId)
+  const managed = caseDetail(sandbox.problemId)
   if (!managed?.codeFilesJson) return map
   try {
     const list = JSON.parse(managed.codeFilesJson) as CodeMeta[]

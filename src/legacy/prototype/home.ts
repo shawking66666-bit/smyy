@@ -51,7 +51,10 @@ function normalIntro(value){
 
 /** null 使用内置题库，空数组表示公共案例库为空。 */
 export function applyCaseLibrary(items){
-  var list=items===null ? BASE_PROBLEMS.map(p => ({...p})) : items.map(function(c){
+  /* 内置题库里的 views 是旧静态值（几千次），只用于没接口时的演示数据。
+     公共案例接口尚未返回时不能拿它冒充真实浏览量，先清零让卡片显示「新收录案例」；
+     接口回来后下面的 views:Number(c.viewCount||0) 会覆盖成数据库真实值。 */
+  var list=items===null ? BASE_PROBLEMS.map(p => ({...p, views: 0})) : items.map(function(c){
     var builtin=matchingBuiltinCase(c);
     var base=builtin||{};
     return {

@@ -131,12 +131,11 @@ import { ensureSandboxEngineConfig } from '@/engine/engineMode'
 import { flattenArtifacts, isSolutionConfig, isSolutionSource, pythonSnapshot, solutionArtifacts } from '@/engine/pythonWorkspace'
 import { fetchArtifactBytes } from '@/api/artifact'
 import { ApiError } from '@/api/http'
-import { outsourcedCaseApi } from '@/api/outsourcedCases'
 import { AGENT_ID, IS_MOCK } from '@/config'
 import { mockArtifactContent } from '@/data/mockSandbox'
 import { requestFor, type HandoffDataFile } from '@/data/runHandoff'
 import { caseInputFiles } from '@/data/caseInputs'
-import { outsourcedCase } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseDetail, outsourcedCase } from '@/stores/outsourcedCases'
 import WorkspacePanel from '@/components/sandbox/WorkspacePanel.vue'
 import { sandboxWorkspaceApi, WORKSPACE_MAX_FILE_BYTES } from '@/api/sandboxWorkspace'
 import { useProblemSessionStore } from '@/stores/problemSession'
@@ -265,7 +264,7 @@ const caseDataList = computed<Array<{ name: string; url: string; size: number }>
   }
   for (const file of handoff.value?.dataFiles ?? []) add(file.name, file.url, file.size)
   /* 没走交接单（直接打开编辑器）时 problemId 就是 protoId，照样能取到案例输入 */
-  for (const file of caseInputFiles(outsourcedCase(protoId.value))) {
+  for (const file of caseInputFiles(caseDetail(protoId.value))) {
     add(file.name, file.url, file.size)
   }
   return list
@@ -642,7 +641,7 @@ async function currentCaseInputs(signal: AbortSignal): Promise<HandoffDataFile[]
   if (!managed && handoff.value?.source !== 'case') return caseDataList.value
 
   try {
-    return caseInputFiles(await outsourcedCaseApi.get(caseId, signal))
+    return caseInputFiles(await ensureCaseDetail(caseId, signal))
   } catch (error) {
     // 内置案例也走案例详情的代码入口，但在案例库里没有独立记录。
     if (!managed && error instanceof ApiError && error.status === 404) return caseDataList.value

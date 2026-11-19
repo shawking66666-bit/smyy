@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { getAnalysisHooks, guardDetail, guardWork } from './hooks'
 /* 外包案例库：详情页 / 沙箱入口都要读。 */
-import { ensureCaseReplay, outsourcedCase, recordCaseView } from '@/stores/outsourcedCases'
+import { ensureCaseDetail, ensureCaseReplay, outsourcedCase, recordCaseView } from '@/stores/outsourcedCases'
 
 /* 静态数据在 ./data/*。 */
 import { PROBLEMS } from './data/problems'
@@ -177,7 +177,12 @@ export function openDetail(id){
   });
   guardDetail(pid).then(function(ok){
     if(detailGateId===pid) detailGateId='';
-    if(ok) renderDetail(pid);
+    if(!ok) return;
+    /* 列表瘦身后正文不在卡片里：进详情时按需拉一次详情再渲染四个面板。
+       拉不到也照常渲染壳 + 空态面板（见 renderDetailPanels），不让整页白屏。 */
+    ensureCaseDetail(pid)
+      .catch(function(){ return null; })
+      .then(function(){ renderDetail(pid); });
   });
 }
 
@@ -209,13 +214,13 @@ export function openWorkFromDetail(){
   var pid=String(state.detailId||'');
   if(!pid) return;   /* 没有当前题就别走计费：否则会拿空 title 当新题去扣费 */
   var p=PROBLEMS.filter(function(x){return x.id===pid})[0];
-  var m=outsourcedCase(pid);
+  var card=outsourcedCase(pid);
   /* 2026-11-03：这里也过闸门。正常路径是「进详情时就已买断」，已购命中本地缓存
      直接放行、不会再扣一次；但旧链接/脚本直接调这个入口时同样要拦住。 */
   afterWorkGate({ protoId: pid, caseId: '', title: (p&&p.title)||'' }, function(){
-    /* 有复现就放演示：`replayHtml` 列表里是空的，得看 `replayFileName` 才知道这套案例
-       是否上传过复现；正文由 openCaseReplay 按需拉详情补上。 */
-    if(m&&(m.replayHtml||m.replayFileName)){
+    /* 有复现就放演示：列表瘦身后 `replayHtml` 已从卡片移除，用后端算好的
+       `hasReplay` 标记判断是否上传过复现；正文由 openCaseReplay 按需拉详情补上。 */
+    if(card&&card.hasReplay){
       openCaseReplay(pid);
       return;
     }
