@@ -32,7 +32,7 @@ const bundled = await build({
   stdin: {
     contents: `
       export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases';
-      export { applyCaseLibrary } from '@/legacy/prototype/home';
+      export { applyCaseLibrary, pcardHTML } from '@/legacy/prototype/home';
       export { PROBLEMS, BASE_PROBLEMS } from '@/legacy/prototype/data/problems';
       export { caseCoverOf } from '@/utils/caseCover';
     `,
@@ -179,4 +179,40 @@ test('首页与案例管理只为身份吻合的案例回填内置资料', (t) =
 
   mod.applyCaseLibrary([])
   assert.deepEqual(mod.PROBLEMS, [])
+})
+
+test('首页列表与轮播过滤封面报错，使用正常简介', (t) => {
+  const previousDocument = globalThis.document
+  const nodes = { filters: {}, grid: {} }
+  globalThis.document = { getElementById: id => nodes[id] ?? null }
+  t.after(() => {
+    mod.applyCaseLibrary(null)
+    globalThis.document = previousDocument
+  })
+
+  const builtin = mod.BASE_PROBLEMS.find(problem => problem.id === 'p3')
+  mod.applyCaseLibrary([
+    { protoId: builtin.id, title: builtin.title, summary: '生图服务响应超时，请稍后重试' },
+    {
+      protoId: 'p30', title: '独立赛题', summary: '封面生图服务调用失败，请检查服务配置或稍后重试',
+      guideHtml: '<html><body><p class="lead">本实训按七个步骤推进。</p></body></html>',
+    },
+    { protoId: 'p31', title: '另一道赛题', summary: '生图服务返回 HTTP 503，请检查上游服务状态' },
+    {
+      protoId: 'p32', title: '自定义赛题', summary: '  分析配送失败对路线和成本的影响。  ',
+      guideHtml: '<html><body><p class="lead">本实训按七个步骤推进。</p></body></html>',
+    },
+  ])
+
+  assert.match(nodes.grid.innerHTML, /独立赛题<\/h4><div class="mtags">/)
+  assert.match(nodes.grid.innerHTML, /另一道赛题<\/h4><div class="mtags">/)
+  assert.match(nodes.grid.innerHTML, /自定义赛题<\/h4><p>分析配送失败对路线和成本的影响。<\/p>/)
+  assert.doesNotMatch(nodes.grid.innerHTML, /生图服务/)
+  assert.doesNotMatch(nodes.grid.innerHTML, /本实训/)
+  const [builtinCard, independentCard, anotherCard, customCard] = mod.PROBLEMS
+  assert.equal(builtinCard.desc, builtin.desc)
+  assert.ok(mod.pcardHTML(builtinCard).includes(`<p>${builtin.desc}</p>`))
+  assert.doesNotMatch(mod.pcardHTML(independentCard), /<p>/)
+  assert.doesNotMatch(mod.pcardHTML(anotherCard), /<p>/)
+  assert.match(mod.pcardHTML(customCard), /<p>分析配送失败对路线和成本的影响。<\/p>/)
 })

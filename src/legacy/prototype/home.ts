@@ -42,6 +42,13 @@ function rebuildTaxonomy(){
   if(state.year!=='全部' && years.indexOf(state.year)<0) state.year='全部';
 }
 
+const COVER_NOTICE = /^(?:封面(?:生图服务调用|生成|上传)失败|生图服务(?:拒绝请求参数|鉴权失败|限制请求|响应超时|未返回(?: Base64)?图片|返回 HTTP \d{3}|返回的图片无法解析)|生图 API 地址配置无效|请在后端配置预览图生图|生成的封面超过 5 MB)(?:$|[，。:：（(\s])/;
+
+function normalIntro(value){
+  var text=typeof value==='string' ? value.trim() : '';
+  return COVER_NOTICE.test(text) ? '' : text;
+}
+
 /** null 使用内置题库，空数组表示公共案例库为空。 */
 export function applyCaseLibrary(items){
   var list=items===null ? BASE_PROBLEMS.map(p => ({...p})) : items.map(function(c){
@@ -55,7 +62,7 @@ export function applyCaseLibrary(items){
       year:c.year||base.year||'',
       type:c.problemType||base.type||'',
       level:base.level||caseLevelOf(c.category),
-      desc:c.summary||base.desc||'',
+      desc:normalIntro(c.summary)||base.desc||'',
       tags:base.tags||[c.category,c.problemType].filter(Boolean),
       views:Number(c.viewCount||0),
       diff:base.diff||'',
@@ -121,7 +128,7 @@ export function pcardHTML(p){
       esc(p.tag)+'</span>'+
     (hasPublishedCase(p.id)?'<span class="ptag" style="margin-left:6px;background:#FFF6DC;color:#B25E00">可进入演示</span>':'')+
     '<h3>'+esc(p.title)+'</h3>'+
-    '<p>'+esc(p.desc)+'</p>'+
+    (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
     '<div class="pfoot">'+
       '<span>'+(p.views?fmt(p.views)+' 次浏览':'新收录案例')+'</span>'+
       '<span class="go">查看<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>'+
