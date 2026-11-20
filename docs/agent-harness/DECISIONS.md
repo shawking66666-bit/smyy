@@ -4,6 +4,22 @@ This file records durable decisions that affect how coding agents work on this
 repository. For architecture decisions with trade-offs, create a separate ADR
 under `adr/`.
 
+## 2026-11-20: S3公共数据入口与逐问独立解题
+
+**Decision:** 数学建模解答助手新代码包声明 `shared-data-per-question-v1`，采用
+`src/code1_data_prep.py` 集中整理数据，各问沿用 `src/run_qNN_具体任务.py`。
+代码包根负责契约，运行工作区负责输入和输出；路径权威只在 `mm-0-路径与会话隔离`
+第六节维护。模板根据当前环境解析，不拼接案例UUID或任务名，不保证平台注入工作区变量。
+
+**Reason:** 各问重复定位、清洗和评价会产生口径分歧；案例与工作台目录不同，
+代码文件也可能嵌在产物目录中，代码包根不能直接当作沙箱数据根。
+
+**Consequences:** 公共接口固定为 `get_paths`、`resolve_attachment`、`load_problem_data`，
+附件使用当前题目映射与可用哈希，缺失或歧义失败。保留分问入口及现有输出契约，
+默认全部生成后统一静态自检；显式用户授权执行规则继续保留。L1增加新架构检查，
+未声明新协议且无公共模块的旧包沿用原校验。合成回归和源码快照检查不能替代真实
+Jupyter沙箱及平台生成验证；维护源升级不自动同步历史会话或部署。
+
 ## 2026-10-28: 智能体对话过滤统一放在显示层并默认开启
 
 **Decision:** 按 SMYY 建模交接协议与实际平台注入规则扩展既有 `live/filter.ts`，由

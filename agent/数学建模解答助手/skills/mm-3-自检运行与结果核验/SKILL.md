@@ -55,6 +55,19 @@ L0 的规则与依据见 `references/反模式审计清单.md`（16 条，逐条
 
 复用 `templates/validate.py` 中需要的校验函数，在每个逐问脚本的读取、求解、写出节点调用。
 
+## L1公共数据架构检查
+
+新生成包在 `spec.json` 声明 `code_architecture: shared-data-per-question-v1`，交付 `src/code1_data_prep.py` 及每问独立入口。L1在不导入、不运行被审代码的前提下增加 `data_architecture:*`：
+
+- 协议标记与公共模块存在性、必需接口 `get_paths` / `resolve_attachment` / `load_problem_data`；
+- 声明外部输入时，公共附件映射不能是空字典；
+- 每问唯一 `run_qNN_*.py`，有主入口保护且调用公共加载接口，不复制环境变量路径逻辑；
+- 公共模块和分问顶层未发现明显的读入、求解、写出或建目录调用，覆盖直接导入的加载函数别名。
+
+没有新协议且没有公共模块的旧包仍走原检查；新增/迁移包必须同步协议、接口、契约和全部分问。不得删除协议标记来绕过检查。
+
+这些规则只识别明确的AST结构及常见调用，不证明所有间接调用、装饰器或动态行为。逐问人工核对仍须检查本题附件映射、清洗与单位转换、共享口径、数据隔离、路径优先级和输出位置；路径权威来源是 `mm-0-路径与会话隔离` 第六节。只读诊断不能替代案例/工作台的实际运行验证。
+
 ## 产出与读数
 
 `run_selftest.py --skip-run` 写一个 `selftest.json`，另有 L0/L1 两份分层报告：
@@ -124,7 +137,8 @@ code/selftest/
 | L0 `P06_price_sum` FAIL | 价格字段被求和 | 拆累计量/价格组，价格用加权均值 |
 | L0 `P08_parameter_level` FAIL | 全局常数抹平异质性 | 改单元级或写 `pooling_reason` |
 | L0 `P10_placeholder` FAIL | 结果含【待…】 | 真实读取上游结果；确实缺数据用 null + DEFERRED |
-| L0 `V01_validation_calls` FAIL | 零校验 | 复制 `templates/validate.py`，每个模块至少 2 处调用 |
+| L0 `V01_validation_calls` FAIL | 零校验 | 复用 `templates/validate.py`，每个分问模块至少 2 处适用调用 |
+| L1 `data_architecture:*` FAIL | 公共模块/协议/接口/调用不全或明显导入副作用 | 补齐统一数据入口与分问调用，将读取、求解、写出移到受主入口保护的函数内，不通过删除协议绕过 |
 | L1 `encoding:requirements.txt` FAIL | 中文注释 + 无 coding 声明 | 注释改英文或首行加 `# -*- coding: utf-8 -*-` |
 | L1 `deps:undeclared` FAIL | import 了没声明的包 | 补进 `requirements.txt`（带版本范围） |
 | L1 `contract:outputs` FAIL | 没有顶层 `outputs` 数组 | 按 S4 契约重写，见 `mm-4-用户回传确定性核验` |

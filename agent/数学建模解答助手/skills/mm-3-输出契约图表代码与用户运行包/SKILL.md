@@ -67,14 +67,17 @@ matplotlib.rcParams.update({
 
 必须提供：
 
-- `README_RUN.md`：隔离环境、依赖安装、输入放置、运行命令、输出位置、验收检查和回传方式
+- `README_RUN.md`：隔离环境、依赖安装、公共数据模块、输入映射与路径配置、只读诊断、各问运行命令、输出位置、验收检查和回传方式
 - `requirements.txt`：仅列直接依赖和兼容版本/范围，不执行安装
 - `spec.json`
 - `quality_contract.json`：质量台账（字段见 `mm-3-自检运行与结果核验/templates/quality_contract.example.json`）
 - `expected_outputs.json`
 - `run_metadata.json`
-- `src/run_qNN_具体任务.py`：每问一个完整脚本，包含该问所需的校验
+- `src/code1_data_prep.py`：全题公共数据整理、附件映射与路径适配，包含只读 `--diagnose` 入口
+- `src/run_qNN_具体任务.py`：每问一个完整解题脚本，调用公共加载接口并包含本问校验
 - `config/params.json`：仅在需要独立配置时提供
+
+运行说明按 `mm-0-路径与会话隔离` 第六节介绍自动定位与顶部显式覆盖，列出本题已登记的附件名/别名、需填写的实际目录、只读诊断的用法及适用范围。普通解包运行不要求用户先手工执行数据模块；各问调用公共接口完成自身需要的读取和整理。若使用持久化的公共中间数据，明确生成方式、依赖顺序、版本/hash及失效条件，不能依赖上次会话内存。修改源码时公共模块也进入源码快照和哈希清单。
 
 默认交付运行命令供用户执行，未运行的结果标为待运行。总控传入本轮 `authorized_run` 时，代码智能体按授权范围运行并单独交接实际输出。源码交付包 `code/` 下不得出现 `results/`、`figures/` 或 `selftest/run/`。
 
