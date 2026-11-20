@@ -13,6 +13,28 @@ async function load(entry, plugins = []) {
 const { supportCategory } = await load('src/utils/sandbox/supportMaterials.ts')
 const { supportArchive } = await load('src/utils/sandbox/supportArchive.ts')
 
+test('creating a case with a paper does not require any support group', async () => {
+  const view = await readFile('src/views/CaseManagementView.vue', 'utf8')
+  const fn = view.slice(view.indexOf('function missingSections()'), view.indexOf('function slugPreview()'))
+  const output = await build({stdin: {contents: `
+    const formFiles={guide:[{}],replay:[{}],result:[{category:'paper'}]};
+    const stored={}; const animationSegments={value:[{html:'<p>模型</p>'}]};
+    const sectionCount=()=>1;
+    ${fn}
+    export const missing=missingSections();
+  `, loader:'ts'}, bundle:true, write:false, format:'esm', platform:'node'})
+  const {missing} = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString('base64')}`)
+  assert.deepEqual(missing, [])
+})
+
+test('explicit purpose groups override file format in all five archive folders', async () => {
+  const groups = ['source', 'data', 'proof', 'ai', 'environment']
+  const folders = ['01_源程序', '02_数据与参考资料', '03_补充结果与证明', '04_AI使用记录', '05_运行环境与复现说明']
+  const blob = await supportArchive(groups.map(supportGroup => ({name: 'record.md', category: 'file', supportGroup, text: supportGroup})))
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+  for (let i = 0; i < groups.length; i++) assert.equal(await zip.file(`${folders[i]}/record.md`).async('string'), groups[i])
+})
+
 test('infer source, image and ordinary file categories', () => {
   for (const path of ['output/main.py', 'output/model.R', 'output/work.ipynb']) assert.equal(supportCategory(path), 'code')
   for (const path of ['output/chart.PNG', 'output/figure.svg']) assert.equal(supportCategory(path), 'image')
@@ -34,11 +56,11 @@ test('ZIP keeps real image and source bytes and groups materials', async (t) => 
     { name: '说明.txt', category: 'file', text: '成果说明' },
   ])
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
-  assert.deepEqual(await zip.file('03_图片/chart.png').async('uint8array'), png)
-  assert.deepEqual(await zip.file('01_源代码/main.py').async('uint8array'), source)
-  assert.equal(await zip.file('02_文件/说明.txt').async('string'), '成果说明')
-  assert.equal(await zip.file('02_文件/data.csv').async('string'), 'x,y\n1,2')
-  assert.equal(await zip.file('02_文件/statistics.json').async('string'), '{"ok":true}')
+  assert.deepEqual(await zip.file('03_补充结果与证明/chart.png').async('uint8array'), png)
+  assert.deepEqual(await zip.file('01_源程序/main.py').async('uint8array'), source)
+  assert.equal(await zip.file('06_历史材料待分类/说明.txt').async('string'), '成果说明')
+  assert.equal(await zip.file('06_历史材料待分类/data.csv').async('string'), 'x,y\n1,2')
+  assert.equal(await zip.file('06_历史材料待分类/statistics.json').async('string'), '{"ok":true}')
 })
 
 test('ZIP retains same-named files and sanitizes directory names', async () => {
@@ -47,8 +69,8 @@ test('ZIP retains same-named files and sanitizes directory names', async () => {
     { name: '../data.csv', category: 'file', text: 'second' },
   ])
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
-  assert.equal(await zip.file('02_文件/.._data.csv').async('string'), 'first')
-  assert.equal(await zip.file('02_文件/2_.._data.csv').async('string'), 'second')
+  assert.equal(await zip.file('06_历史材料待分类/.._data.csv').async('string'), 'first')
+  assert.equal(await zip.file('06_历史材料待分类/2_.._data.csv').async('string'), 'second')
 })
 
 test('failed material download aborts instead of making a placeholder ZIP', async (t) => {
@@ -62,14 +84,14 @@ test('editing a case retains saved material category, path and repeat-save ident
   const definitions = view.slice(view.indexOf('const RESULT_CATEGORY_DEFS:'), view.indexOf('/** 直接读成文本'))
   const functions = view.slice(view.indexOf('function restoreResultFiles('), view.indexOf('function formatBytes('))
   const output = await build({ stdin: { contents: `
-    ${definitions}
+    import { CASE_SUPPORT_GROUPS } from './src/utils/caseSupportGroups'; ${definitions}
     const formFiles = {result: []}; const enabledResultKeys = {value: []}; const stored = {};
     ${functions}
     export function roundTrip(item) {restoreResultFiles(item); return resultFilesPayload();}
-  `, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' })
+  `, loader: 'ts', resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', platform: 'node' })
   const { roundTrip } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString('base64')}`)
   const files = [
-    { name: 'statistics.json', category: 'file', kind: 'binary', path: 'p1/result/sandbox-support/id.json', sandboxSourceKey: 'stable-key', size: 10 },
+    { name: 'statistics.json', category: 'file', supportGroup: 'ai', kind: 'binary', path: 'p1/result/sandbox-support/id.json', sandboxSourceKey: 'stable-key', size: 10 },
     { name: 'chart.png', category: 'image', kind: 'binary', path: 'p1/result/sandbox-support/id.png', sandboxSourceKey: 'image-key', size: 20 },
     { name: 'main.py', category: 'code', kind: 'binary', path: 'p1/result/sandbox-support/id.py', sandboxSourceKey: 'code-key', size: 30 },
   ]
@@ -106,7 +128,7 @@ test('result panel renders three real support groups and keeps paper separate', 
   assert.doesNotMatch(paper, /<img/)
   result.setDlvTab('support')
   const support = result.renderUnifiedResultPanel({}, managed)
-  for (const text of ['源代码 · 1 个文件', '图片 · 1 个文件', '文件 · 3 个文件', 'main.py', 'chart.png', 'data.csv', 'statistics.json', '说明.txt', '打包下载支撑材料']) assert.ok(support.includes(text), text)
+  for (const text of ['源程序 · 1 个文件', '补充结果与证明 · 1 个文件', '历史材料 · 待分类 · 3 个文件', 'main.py', 'chart.png', 'data.csv', 'statistics.json', '说明.txt', '打包下载支撑材料']) assert.ok(support.includes(text), text)
   assert.match(support, /src="\/case-files\/chart.png"/)
   assert.doesNotMatch(support, /original-paper\.pdf/)
 })

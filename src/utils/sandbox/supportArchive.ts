@@ -1,8 +1,10 @@
+import { CASE_SUPPORT_GROUPS, supportGroupOf } from '../caseSupportGroups'
 import JSZip from 'jszip'
 
 export interface SupportArchiveFile {
   name: string
   category: string
+  supportGroup?: string
   url?: string
   text?: string
 }
@@ -12,7 +14,7 @@ export async function supportArchive(files: SupportArchiveFile[]): Promise<Blob>
   const zip = new JSZip()
   const used = new Set<string>()
   for (const file of files) {
-    const folder = file.category === 'code' ? '01_源代码' : file.category === 'image' ? '03_图片' : '02_文件'
+    const folder = CASE_SUPPORT_GROUPS.find(group => group.key === supportGroupOf(file))?.folder ?? '06_历史材料待分类'
     const name = file.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') || 'material'
     let path = `${folder}/${name}`
     let suffix = 2

@@ -389,7 +389,7 @@
               <span class="upload-state" :class="{ ready: sectionReady('result') }">{{ sectionState('result') }}</span>
             </div>
 
-            <div v-for="cat in enabledResultCategories" :key="cat.key" class="result-category">
+            <div v-for="cat in enabledResultCategories.filter(item => item.key === 'paper')" :key="cat.key" class="result-category">
               <div class="result-category-head">
                 <b>{{ cat.label }}</b>
                 <small>{{ cat.hint }} · 单文件不超过 {{ cat.maxMB }}MB</small>
@@ -427,17 +427,37 @@
               </div>
             </div>
 
-            <div class="result-add-row">
-              <button
-                v-for="cat in addableResultCategories"
-                :key="cat.key"
-                type="button"
-                class="btn secondary"
-                @click="addResultCategory(cat.key)"
-              >＋ 添加{{ cat.label }}入口</button>
-              <span class="result-total">
-                已选 {{ formFiles.result.length }} 个文件<template v-if="resultTotalSize">，合计 {{ formatBytes(resultTotalSize) }}</template>
-              </span>
+            <p class="hint">支撑材料按以下五类选交 无需每类都上传</p>
+            <TransitionGroup name="support-group" tag="div" class="support-groups">
+              <section v-for="group in CASE_SUPPORT_GROUPS" :key="group.key" class="result-category">
+                <div class="result-category-head"><b>{{ group.label }}</b><small>选交 · {{ group.hint }}</small></div>
+                <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropSupportFiles($event, group.key)">
+                  <input type="file" multiple :accept="supportAccept" @change="pickSupportFiles($event, group.key)" />
+                  <Upload class="support-upload-icon" aria-hidden="true" />
+                  <span class="upload-main">选择或拖入{{ group.label }}</span>
+                  <span class="upload-sub">支持常用文档、代码、图片、数据与压缩包 大小按文件类型校验</span>
+                </label>
+                <TransitionGroup name="support-group" tag="div" class="selected-file-list">
+                  <div v-for="file in formFiles.result.filter(item => (item.category !== 'paper' || item.supportGroup) && supportGroupOf(item) === group.key)" :key="file.key" class="selected-file">
+                    <b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                    <i v-if="file.uploading">上传中…</i><span v-else-if="file.error" class="file-error">{{ file.error }}</span>
+                    <select :value="file.supportGroup || supportGroupOf(file)" @change="file.supportGroup = ($event.target as HTMLSelectElement).value as SupportGroup" :aria-label="file.name + ' 的材料分类'" :disabled="file.uploading">
+                      <option v-for="option in CASE_SUPPORT_GROUPS" :key="option.key" :value="option.key">{{ option.label }}</option>
+                    </select>
+                    <button type="button" :disabled="file.uploading" @click="removeResultFile(file.key)">移除</button>
+                  </div>
+                </TransitionGroup>
+              </section>
+            </TransitionGroup>
+            <div v-if="formFiles.result.some(file => (file.category !== 'paper' || file.supportGroup) && supportGroupOf(file) === 'legacy')" class="result-category">
+              <b>历史材料 · 待分类</b><p class="hint">原文件继续保留 可选择用途分类</p>
+              <div v-for="file in formFiles.result.filter(item => (item.category !== 'paper' || item.supportGroup) && supportGroupOf(item) === 'legacy')" :key="file.key" class="selected-file">
+                <b>{{ file.name }}</b>
+                <select v-model="file.supportGroup" :aria-label="file.name + ' 的材料分类'">
+                  <option :value="undefined">待分类</option><option v-for="group in CASE_SUPPORT_GROUPS" :key="group.key" :value="group.key">{{ group.label }}</option>
+                </select>
+                <button type="button" @click="removeResultFile(file.key)">移除</button>
+              </div>
             </div>
           </div>
 
@@ -478,6 +498,8 @@ import { generatePreviewImage, fetchPreviewImageAvailability } from '@/api/previ
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { CASE_SUPPORT_GROUPS, supportGroupOf, type SupportGroup } from '@/utils/caseSupportGroups'
+import { Upload } from '@element-plus/icons-vue'
 import SiteSelect from '@/components/common/SiteSelect.vue'
 import SiteNav from '@/components/site/SiteNav.vue'
 import CaseDocumentPreview from '@/components/site/CaseDocumentPreview.vue'
@@ -657,8 +679,8 @@ const RESULT_CATEGORY_DEFS: ResultCategoryDef[] = [
     key: 'file',
     label: '支撑材料',
     hint: 'CSV / JSON / TXT / Excel / PDF / ZIP 等案例交付文件',
-    exts: ['csv', 'json', 'txt', 'xlsx', 'xls', 'pdf', 'zip', 'dat', 'mat', 'parquet', 'log'],
-    accept: '.csv,.json,.txt,.xlsx,.xls,.pdf,.zip,.dat,.mat,.parquet,.log',
+    exts: ['csv', 'json', 'txt', 'xlsx', 'xls', 'pdf', 'zip', 'dat', 'mat', 'parquet', 'log', 'md', 'markdown', 'html', 'htm', 'docx'],
+    accept: '.csv,.json,.txt,.xlsx,.xls,.pdf,.zip,.dat,.mat,.parquet,.log,.md,.markdown,.html,.htm,.docx',
     maxMB: 20,
   },
 ]
@@ -681,6 +703,7 @@ interface ResultFile {
   path?: string
   url?: string
   mime?: string
+  supportGroup?: SupportGroup
   sandboxSourceKey?: string
   uploading?: boolean
   error?: string
@@ -1449,7 +1472,7 @@ function resultDef(key: ResultCategory): ResultCategoryDef {
 }
 
 function resultFilesOf(key: ResultCategory): ResultFile[] {
-  return formFiles.result.filter((file) => file.category === key)
+  return formFiles.result.filter((file) => file.category === key && !file.supportGroup)
 }
 
 function newResultKey(): string {
@@ -1475,7 +1498,7 @@ function removeResultFile(key: string) {
  * - HTML / TXT / MD 直接读成文本（沿用原来的 JSON 通道）；
  * - PDF / Word / Excel / 图片走二进制暂存上传，拿到 token 等提交时归位。
  */
-async function ingestResultFiles(files: File[], category: ResultCategory) {
+async function ingestResultFiles(files: File[], category: ResultCategory, supportGroup?: SupportGroup) {
   const def = resultDef(category)
   const limit = def.maxMB * 1024 * 1024
   const errors: string[] = []
@@ -1495,6 +1518,7 @@ async function ingestResultFiles(files: File[], category: ResultCategory) {
       name: file.name,
       size: file.size,
       category,
+      supportGroup,
       kind: isText ? 'text' : 'binary',
       uploading: true,
     })
@@ -1509,6 +1533,31 @@ async function ingestResultFiles(files: File[], category: ResultCategory) {
     }
   }
   formError.value = errors.join('；')
+}
+
+const supportAccept = [...new Set(RESULT_CATEGORY_DEFS.flatMap(def => def.exts))].map(ext => '.' + ext).join(',')
+
+async function ingestSupportFiles(files: File[], group: SupportGroup) {
+  const errors: string[] = []
+  for (const file of files) {
+    const ext = file.name.split('.').pop()?.toLowerCase() || ''
+    const category = RESULT_CATEGORY_DEFS.find(def => def.key !== 'paper' && def.exts.includes(ext))?.key
+      ?? 'file'
+
+    await ingestResultFiles([file], category, group)
+    if (formError.value) errors.push(formError.value)
+  }
+  formError.value = errors.join('；')
+}
+
+async function pickSupportFiles(event: Event, group: SupportGroup) {
+  const input = event.target as HTMLInputElement
+  await ingestSupportFiles(Array.from(input.files || []), group)
+  input.value = ''
+}
+
+async function dropSupportFiles(event: DragEvent, group: SupportGroup) {
+  await ingestSupportFiles(Array.from(event.dataTransfer?.files || []), group)
 }
 
 async function stageCaseFile(entry: ResultFile | AttachmentFile, file: File, category: ResultCategory | 'attachment') {
@@ -1554,6 +1603,7 @@ function restoreResultFiles(item?: OutsourcedCase) {
           path: typeof file.path === 'string' ? file.path : undefined,
           url: typeof file.url === 'string' ? file.url : undefined,
           mime: typeof file.mime === 'string' ? file.mime : undefined,
+          supportGroup: CASE_SUPPORT_GROUPS.some(group => group.key === file.supportGroup) ? file.supportGroup as SupportGroup : undefined,
           sandboxSourceKey: typeof file.sandboxSourceKey === 'string' ? file.sandboxSourceKey : undefined,
         })
       })
@@ -1585,12 +1635,12 @@ function resultFilesPayload(): string {
   return JSON.stringify(
     formFiles.result.map((file) => {
       if (file.token) {
-        return { name: file.name, category: file.category, kind: file.kind, token: file.token, size: file.size, mime: file.mime }
+        return { name: file.name, category: file.category, supportGroup: file.supportGroup, kind: file.kind, token: file.token, size: file.size, mime: file.mime }
       }
       if (!file.path && file.kind === 'text' && typeof file.text === 'string') {
-        return { name: file.name, category: file.category, kind: 'text', text: file.text, size: file.size }
+        return { name: file.name, category: file.category, supportGroup: file.supportGroup, kind: 'text', text: file.text, size: file.size }
       }
-      return { name: file.name, category: file.category, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime, sandboxSourceKey: file.sandboxSourceKey }
+      return { name: file.name, category: file.category, supportGroup: file.supportGroup, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime, sandboxSourceKey: file.sandboxSourceKey }
     }),
   )
 }
@@ -2854,4 +2904,11 @@ async function removeCase(item: OutsourcedCaseCard) {
     display: none;
   }
 }
+.support-upload-icon { width: 24px; height: 24px; color: #2563eb; }
+.support-group-enter-active, .support-group-leave-active, .support-group-move { transition: opacity .2s ease, transform .2s ease; }
+.support-group-enter-from, .support-group-leave-to { opacity: 0; transform: translateY(6px); }
+.support-groups button, .support-groups select { transition: transform .16s ease, background-color .16s ease; }
+.support-groups button:hover { transform: scale(1.03); }
+.support-groups button:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { .support-groups * { transition: none !important; transform: none !important; } }
 </style>
