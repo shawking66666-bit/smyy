@@ -102,9 +102,15 @@ export const sandboxWorkspaceApi = {
     return merged
   },
 
+  /** 删除当前账号、当前案例中明确勾选的产物。 */
+  async deleteSelected(protoId: string, paths: string[]): Promise<string[]> {
+    const res = await http.post<{ paths: string[] }>(base(protoId) + '/delete', { paths }, { timeoutMs: 60_000 })
+    return res.paths
+  },
+
   /** 清空当前用户在该案例下的全部产物，返回删除的文件数。 */
   async clear(protoId: string): Promise<number> {
-    const res = await http.delete<{ removed: number }>(base(protoId), { timeoutMs: 15000 })
+    const res = await http.delete<{ removed: number }>(base(protoId), { timeoutMs: 60_000 })
     return res?.removed ?? 0
   },
 }

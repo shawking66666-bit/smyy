@@ -81,7 +81,7 @@ import {
   type HandoffRequest,
 } from '@/data/runHandoff'
 import { caseInputFiles } from '@/data/caseInputs'
-import { outsourcedCase } from '@/stores/outsourcedCases'
+import { caseDetail } from '@/stores/outsourcedCases'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 
@@ -125,7 +125,7 @@ const caseDataList = computed<Array<{ name: string; url: string; size: number }>
     list.push({ name: key, url, size: Number(size) || 0 })
   }
   for (const file of req.value?.dataFiles ?? []) add(file.name, file.url, file.size)
-  for (const file of caseInputFiles(outsourcedCase(props.problemId))) add(file.name, file.url, file.size)
+  for (const file of caseInputFiles(caseDetail(props.problemId))) add(file.name, file.url, file.size)
   return list
 })
 /** 顶栏标题：优先显式传入；否则用交接单的「问题一 · main.py」，别把 caseId 直接摆给用户 */

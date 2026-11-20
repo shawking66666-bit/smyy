@@ -5,7 +5,7 @@ import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { PROBLEMS } from '../data/problems'
 import { ART, ICON, SUP_COLOR, SUP_GROUPS, SUP_ICON } from '../data/ui'
-import { outsourcedCase } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseDetail } from '@/stores/outsourcedCases'
 import { caseInputFiles } from '@/data/caseInputs'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
@@ -204,7 +204,9 @@ function supportEntries(){
 }
 
 export async function downloadSupportZip(){
-  var saved=caseResultEntries(outsourcedCase(state.detailId)).filter(function(file){return file.category!=='paper';});
+  /* 列表瘦身后成果清单只在详情里；缓存没有就按需拉一次（用户可能直接进入下载）。 */
+  var detail=caseDetail(state.detailId)||await ensureCaseDetail(state.detailId).catch(function(){ return null; });
+  var saved=caseResultEntries(detail).filter(function(file){return file.category!=='paper';});
   if(saved.length){
     try {
       downloadResultBlob(await supportArchive(saved),(state.detailId||'case')+'_支撑材料.zip');
@@ -525,7 +527,7 @@ export function setUnifiedResultTab(tab){
   dlvTab=tab;
   var panel=$('panel-result');
   var p=PROBLEMS.filter(function(x){return x.id===state.detailId})[0]||{id:state.detailId,title:'',tag:'',cat:''};
-  panel.innerHTML=renderUnifiedResultPanel(p,outsourcedCase(state.detailId));
+  panel.innerHTML=renderUnifiedResultPanel(p,caseDetail(state.detailId));
   wireResultFiles();
 }
 

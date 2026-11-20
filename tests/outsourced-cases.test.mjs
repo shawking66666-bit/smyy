@@ -24,6 +24,7 @@ const mocks = {
         globalThis.__oc.calls.push(admin)
         return globalThis.__oc.next(admin)
       },
+      get: async (protoId, signal) => globalThis.__oc.detail(protoId, signal),
       dicts: async () => ({ categories: [], problemTypes: [], problemCodes: [], yearMin: 1985, yearMax: 2026 })
     }`,
 }
@@ -32,7 +33,7 @@ const bundled = await build({
   stdin: {
     contents: `
       export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases';
-      export { applyCaseLibrary } from '@/legacy/prototype/home';
+      export { applyCaseLibrary, pcardHTML } from '@/legacy/prototype/home';
       export { PROBLEMS, BASE_PROBLEMS } from '@/legacy/prototype/data/problems';
       export { caseCoverOf } from '@/utils/caseCover';
     `,

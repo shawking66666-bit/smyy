@@ -62,6 +62,12 @@ export interface OutsourcedCase {
   viewCount: number
   source: string
   status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
+  /** 列表摘要通过标记返回板块状态，不携带正文和文件清单。 */
+  hasGuide?: boolean
+  hasAnimation?: boolean
+  hasCode?: boolean
+  hasResult?: boolean
+  hasReplay?: boolean
   guideHtml: string | null
   animationHtml: string | null
   animationSegmentsJson: string | null
@@ -78,6 +84,39 @@ export interface OutsourcedCase {
   replayFileName: string | null
   /** 题目附件清单 [{"name","path","url","size","kind"}]，落盘在 <protoId>/attachments/ */
   attachmentFilesJson: string | null
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * 案例列表卡片（后端 CaseCard 的 1:1 映射，2026-11-19 列表瘦身）。
+ *
+ * 列表接口只返回卡片字段与板块存在性标记，不再携带任何正文；
+ * 正文改由 `GET /cases/{protoId}`（见 OutsourcedCase）按需加载。
+ */
+export interface OutsourcedCaseCard {
+  id: string
+  protoId: string
+  slug: string
+  title: string
+  tag: string | null
+  category: string | null
+  year: string | null
+  problemType: string | null
+  problemCode: string | null
+  summary: string | null
+  coverImage: string | null
+  pinned: boolean
+  viewCount: number
+  source: string
+  status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
+  /** 板块是否已有内容：由后端按文件路径 / 文件清单 / 内联正文判定。 */
+  hasGuide: boolean
+  hasAnimation: boolean
+  hasCode: boolean
+  hasResult: boolean
+  hasReplay: boolean
   version: number
   createdAt: string
   updatedAt: string
@@ -128,7 +167,7 @@ export const outsourcedCaseApi = {
   list: async (admin = false) => {
     const path = admin ? '/api/smyy/admin/cases' : '/api/smyy/cases'
     /* 案例库是首页首屏数据，不能等默认的 60 秒：15 秒拿不到就让调用方回落内置题库 */
-    const response = await http.get<{ items: OutsourcedCase[] }>(
+    const response = await http.get<{ items: OutsourcedCaseCard[] }>(
       path,
       undefined,
       { timeoutMs: 15_000 },

@@ -9,13 +9,12 @@ import { sandboxWorkspaceApi } from '@/api/sandboxWorkspace'
  * `run(code, path, files)` / `repl(code)` / `stop()`，hooks 也是 `PythonHooks`，
  * 所以 FileEditorView 的终端、产物、跨步骤逻辑都不用改。
  *
- * 产物：后端执行结束后会把内核 `output/` 回传到工作区，这里再按「本次运行时间」
+ * 产物：后端执行结束后会把内核 `output/` 回传到工作区，这里按完成事件返回的文件路径
  * 把新增产物下载回来，交给上层做下载链接与落库展示。
  */
 
 const READY_LABEL = '3.11'
 /** 判定「本次新增产物」的时间回退量，容忍服务端/浏览器时钟差。 */
-const COLLECT_SINCE_SKEW_MS = 3000
 
 export class JupyterRunner {
   private controller?: AbortController
@@ -66,12 +65,12 @@ export class JupyterRunner {
     const controller = new AbortController()
     this.controller = controller
     this.activeProtoId = protoId
-    const started = Date.now()
     const began = performance.now()
     let hadError = false
     let finished = false
     const displayFiles: PythonOutputFile[] = []
     let displaySeq = 0
+    let outputPaths: string[] = []
 
     try {
       const response = await runJupyter(protoId, { code, path, files: files.map(toSourceFile) }, controller.signal)
@@ -111,6 +110,9 @@ export class JupyterRunner {
           }
           case 'done':
             finished = true
+            if (Array.isArray(event.outputs)) {
+              outputPaths = event.outputs.filter(path => typeof path === 'string')
+            }
             if (event.status === 'error') hadError = true
             break
           default:
@@ -120,11 +122,11 @@ export class JupyterRunner {
 
       if (controller.signal.aborted) throw new DOMException('运行已停止', 'AbortError')
       if (!finished) throw new Error('执行连接已结束，但未收到完成确认；请停止后台任务后重试')
-      const collected = await this.collectOutputs(protoId, started)
+      const collected = await this.collectOutputs(protoId, outputPaths, controller.signal)
       return {
         exitCode: hadError ? 1 : 0,
         elapsedMs: Math.round(performance.now() - began),
-        files: mergeFiles(displayFiles, collected),
+        files: mergeFiles(collected, displayFiles.filter(file => !outputPaths.includes(file.path))),
       }
     } finally {
       if (this.controller === controller && !controller.signal.aborted && finished) {
@@ -140,26 +142,21 @@ export class JupyterRunner {
     this.hooks.ready(READY_LABEL)
   }
 
-  /** 把本次运行新增的工作区产物下载回来（后端已落盘）。 */
-  private async collectOutputs(protoId: string, started: number): Promise<PythonOutputFile[]> {
-    try {
-      const list = await sandboxWorkspaceApi.list(protoId)
-      const out: PythonOutputFile[] = []
-      for (const file of list.files) {
-        const updated = Date.parse(file.updatedAt)
-        if (!Number.isNaN(updated) && updated < started - COLLECT_SINCE_SKEW_MS) continue
-        try {
-          const bytes = await sandboxWorkspaceApi.download(protoId, file.path)
-          out.push({ path: file.path, bytes })
-        } catch {
-          /* 单个产物下载失败跳过，不打断整体 */
-        }
+  /** Only the paths acknowledged by this run; server copies are already saved. */
+  private async collectOutputs(protoId: string, paths: string[], signal: AbortSignal): Promise<PythonOutputFile[]> {
+    const out: PythonOutputFile[] = []
+    for (const path of new Set(paths)) {
+      try {
+        const bytes = await sandboxWorkspaceApi.download(protoId, path, signal)
+        out.push({ path, bytes, persisted: true })
+      } catch {
+        if (signal.aborted) throw new DOMException('运行已停止', 'AbortError')
+        this.hooks.output('system', `已存到本站，但未能读取本次产物 ${path}，请从本站产物下载。\n`)
       }
-      return out
-    } catch {
-      return []
     }
+    return out
   }
+
 }
 
 function toSourceFile(file: PythonFile): JupyterSourceFile {

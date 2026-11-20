@@ -5,8 +5,9 @@ import { $, esc, hl } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { PROBLEMS } from '../data/problems'
 import { ICON } from '../data/ui'
-import { outsourcedCase, outsourcedCaseError } from '@/stores/outsourcedCases'
+import { caseDetail, outsourcedCaseError } from '@/stores/outsourcedCases'
 import { groupCaseCodeFiles } from '@/utils/caseCodeGroups'
+import { matchingBuiltinCase } from '@/utils/caseCover'
 import { injectEmbedMobileCss, watchEmbedFrame, withMobileCss } from '@/styles/embedCss'
 import { hookAnimFrame, renderAnimPanel } from '../animation'
 import { readCaseAnimationSegments, renderCaseAnimationViewer, wireCaseAnimationViewer } from './animationViewer'
@@ -24,7 +25,7 @@ export function setDetailTab(t){
     resetDlvTab();
     var resultPanel=$('panel-result');
     var resultProblem=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
-    if(resultPanel&&resultProblem) resultPanel.innerHTML=renderUnifiedResultPanel(resultProblem,outsourcedCase(state.detailId));
+    if(resultPanel&&resultProblem) resultPanel.innerHTML=renderUnifiedResultPanel(resultProblem,caseDetail(state.detailId));
   }
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
@@ -53,7 +54,8 @@ function codeStepMeta(file){
 }
 
 export function renderDetailPanels(p){
-  var managed=outsourcedCase(p.id);
+  /* 列表瘦身后正文只在详情缓存里（进详情时 core.ts 已 ensureCaseDetail 加载）。 */
+  var managed=caseDetail(p.id);
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
      样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
      且整块脱离文档流，卡片塌成一条 40px 白条：用户看到的就是「案例内容一片空白」。
@@ -61,12 +63,13 @@ export function renderDetailPanels(p){
   var missingCard=function(title,hint){
     return '<div class="card"><div class="card-b"><div class="case-empty"><b>'+esc(title)+'</b><span>'+esc(hint)+'</span></div></div></div>';
   };
-  /* 案例库没取到东西时，把真实原因写进空态 —— 否则 401 / 404 / 超时在前端
-     长得一模一样，全是「什么都没有」（stores/outsourcedCases.ts 的 error 此前无人读）。 */
+  /* 详情正文没取到时把真实原因写进空态 —— 否则 401 / 404 / 超时在前端
+     长得一模一样，全是「什么都没有」。正文走 /cases/{protoId}，列表错误
+     （outsourcedCaseError）只是参考：卡片在、详情空，通常是详情接口失败。 */
   var loadErr=outsourcedCaseError();
   if(!managed){
     var empty=loadErr
-      ? missingCard('案例库暂时取不到数据','接口 /api/smyy/cases 返回：'+loadErr+'。请确认后端已启动并已加载案例接口，或当前账号已登录。')
+      ? missingCard('案例正文暂时取不到','案例库接口返回：'+loadErr+'。若为详情接口失败，请确认后端已启动、案例已录入且当前账号已登录。')
       : missingCard('该题案例内容尚未收录','请管理员进入「案例管理」提交实训指导书、可视化演示、代码和成果。');
     $('panel-guide').innerHTML=empty;
     $('panel-anim').innerHTML=empty;
@@ -87,7 +90,7 @@ export function renderDetailPanels(p){
     window._bookReady=true;
     return;
   }
-  if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson){
+  if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson || !matchingBuiltinCase(managed)){
     var sectionCard=function(title,content,kind,codeIdx,meta){
       if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
       if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+

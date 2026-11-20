@@ -12,7 +12,7 @@ const entrySync = view.slice(view.indexOf('let attachmentSyncController:'), view
 const bundle = await build({
   stdin: {
     contents: `${inputs}
-      export function createLoader({ ApiError, outsourcedCaseApi, outsourcedCase, caseDataList, handoff, protoId, fetch, append }) {
+      export function createLoader({ ApiError, ensureCaseDetail, outsourcedCase, caseDataList, handoff, protoId, fetch, append }) {
         ${runtime}
         return { currentCaseInputs, loadCaseData }
       }
@@ -64,12 +64,10 @@ test('case execution loads replacement attachment bytes at its original filename
     handoff: { value: { source: 'case' } },
     caseDataList: { value: [oldFile, { name: '已删除.csv', url: '/deleted', size: 1 }] },
     outsourcedCase: () => ({ attachmentFilesJson: JSON.stringify([oldFile]) }),
-    outsourcedCaseApi: {
-      get: async (caseId, requestSignal) => {
-        assert.equal(caseId, 'p3')
-        assert.equal(requestSignal, signal)
-        return { attachmentFilesJson: JSON.stringify([{ name, url: freshUrl, size: bytes.length }]) }
-      },
+    ensureCaseDetail: async (caseId, requestSignal) => {
+      assert.equal(caseId, 'p3')
+      assert.equal(requestSignal, signal)
+      return { attachmentFilesJson: JSON.stringify([{ name, url: freshUrl, size: bytes.length }]) }
     },
     fetch: async (url, options) => {
       assert.equal(url, freshUrl)
@@ -94,7 +92,7 @@ test('built-in case uses its handoff if the case library returns 404', async () 
     handoff: { value: { source: 'case' } },
     caseDataList: { value: files },
     outsourcedCase: () => null,
-    outsourcedCaseApi: { get: async () => { throw new ApiError() } },
+    ensureCaseDetail: async () => { throw new ApiError() },
   })
   assert.deepEqual(await currentCaseInputs(new AbortController().signal), files)
 })

@@ -21,7 +21,7 @@
     </div>
 
     <div class="case-grid">
-      <article v-for="item in cases" :key="item.protoId" class="case-card" :class="{ 'is-pinned': item.pinned }">
+      <article v-for="item in pageItems" :key="item.protoId" class="case-card" :class="{ 'is-pinned': item.pinned }">
         <div class="case-card-cover">
           <img
             v-if="caseCoverOf(item) && !brokenCovers.has(item.protoId)"
@@ -64,6 +64,14 @@
       </article>
       <div v-if="!cases.length && !loading" class="empty">暂无外包案例。</div>
     </div>
+
+    <nav v-if="totalPages > 1" class="case-pager">
+      <button class="btn secondary" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
+      <span class="pager-info">
+        第 {{ page }} / {{ totalPages }} 页 · 共 {{ sortedCases.length }} 条（每页 {{ PAGE_SIZE }} 条）
+      </span>
+      <button class="btn secondary" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
+    </nav>
 
     <div v-if="dialogOpen" class="modal-backdrop" @click.self="closeDialog">
       <form class="case-form" @submit.prevent="submit">
@@ -467,7 +475,7 @@
 
 <script setup lang="ts">
 import { generatePreviewImage, fetchPreviewImageAvailability } from '@/api/previewImage'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteSelect from '@/components/common/SiteSelect.vue'
@@ -481,9 +489,12 @@ import {
   type CaseDicts,
   type CaseSection,
   type OutsourcedCase,
+  type OutsourcedCaseCard,
   type ResultCategory,
 } from '@/api/outsourcedCases'
 import {
+  ensureCaseDetail,
+  invalidateCaseDetail,
   loadCaseDicts,
   loadOutsourcedCases,
   outsourcedCaseState,
@@ -497,6 +508,23 @@ import { type AnimationSegmentSeed } from '@/data/outsourcedCaseSeeds'
 const router = useRouter()
 const state = outsourcedCaseState()
 const cases = computed(() => state.cases.value)
+/** 案例管理列表分页：每页 8 条（2026-11-19）。 */
+const PAGE_SIZE = 8
+const page = ref(1)
+/** 置顶优先 + 题号序的完整排序结果（分页切片的基准）。 */
+const sortedCases = computed(() => sortCases(cases.value))
+const totalPages = computed(() => Math.max(1, Math.ceil(sortedCases.value.length / PAGE_SIZE)))
+/** 当前页切片。 */
+const pageItems = computed(() =>
+  sortedCases.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
+)
+/* 列表增删（删除、新建、重载）后若当前页越界，自动回退到最后一页。 */
+watch(totalPages, (max) => {
+  if (page.value > max) page.value = max
+})
+function goPage(target: number) {
+  page.value = Math.min(Math.max(1, target), totalPages.value)
+}
 const loading = computed(() => state.loading.value)
 const error = computed(() => state.error.value)
 /**
@@ -1579,17 +1607,24 @@ function openNew() {
   dialogOpen.value = true
 }
 
-function openEdit(item: OutsourcedCase) {
+async function openEdit(item: OutsourcedCaseCard) {
   if (!canOrAdmin(PERM.CASE_UPDATE)) return
-  resetForm(item)
-  dialogOpen.value = true
+  /* 列表瘦身后卡片不带正文；编辑表单要回填 guideHtml/codeFilesJson 等，必须先拉详情。
+     加载失败时不弹一个全空的编辑框 —— 那会让人误以为内容被删了。 */
+  try {
+    const detail = await ensureCaseDetail(item.protoId)
+    resetForm(detail)
+    dialogOpen.value = true
+  } catch (e) {
+    state.error.value = `加载案例详情失败：${e instanceof Error ? e.message : '未知错误'}`
+  }
 }
 
 function closeDialog() {
   if (!saving.value) dialogOpen.value = false
 }
 
-function metaLine(item: OutsourcedCase) {
+function metaLine(item: OutsourcedCaseCard) {
   const bits = [
     item.year,
     item.category,
@@ -1599,7 +1634,7 @@ function metaLine(item: OutsourcedCase) {
   return `${bits.length ? bits.join(' · ') : '元数据未填写'} · v${item.version}`
 }
 
-/** 文件引用集合是否非空：正文外置后 content 列可能是 NULL，真正内容在 *FilesJson 里 */
+/** 编辑回填用：文件清单 JSON 是否真有条目（列表卡片改用后端 hasXxx 标记，不再调它）。 */
 function hasFilesJson(json: string | null | undefined): boolean {
   if (!json) return false
   try {
@@ -1610,36 +1645,27 @@ function hasFilesJson(json: string | null | undefined): boolean {
   }
 }
 
-/** 板块是否有内容：内联正文优先，其次看文件引用（含成果的文件集合） */
-function sectionValue(item: OutsourcedCase, section: CaseSection) {
-  const inlineOrFiles = (inline?: string | null, filesJson?: string | null) =>
-    inline || (hasFilesJson(filesJson) ? 'files' : null)
-  switch (section) {
-    case 'guide':
-      return inlineOrFiles(item.guideHtml, item.guideFilesJson)
-    case 'animation':
-      return inlineOrFiles(item.animationHtml, item.animationSegmentsJson)
-    case 'code':
-      return inlineOrFiles(item.codeText, item.codeFilesJson)
-    case 'result':
-      return inlineOrFiles(item.resultHtml, item.resultFilesJson)
-    case 'replay':
-      return item.replayHtml || item.replayFileName || null
-  }
-}
-
 type CaseSectionState = 'filled' | 'builtin' | 'empty'
 
+/** 列表卡片上的板块存在性标记（后端已按文件路径 / 文件清单 / 内联正文判定）。 */
+const cardSectionFlag: Record<CaseSection, keyof OutsourcedCaseCard> = {
+  guide: 'hasGuide',
+  animation: 'hasAnimation',
+  code: 'hasCode',
+  result: 'hasResult',
+  replay: 'hasReplay',
+}
+
 /**
- * 管理页板块状态：先看案例管理上传的内容，再看首页详情页实际兜底的内置内容。
- * 过去只认前者，p1/p3 这类「库里没内容、首页用内置题库展示」的案例会被误标成空白。
+ * 管理页板块状态：先看列表卡片带回来的存在性标记，再看首页详情页实际兜底的内置内容。
+ * p1/p3 这类「库里没内容、首页用内置题库展示」的案例不能误标成空白。
  */
-function caseSectionState(item: OutsourcedCase, section: CaseSection): CaseSectionState {
-  if (sectionValue(item, section)) return 'filled'
+function caseSectionState(item: OutsourcedCaseCard, section: CaseSection): CaseSectionState {
+  if (item[cardSectionFlag[section]]) return 'filled'
   return hasBuiltinSection(item.protoId, section) ? 'builtin' : 'empty'
 }
 
-function caseSectionStateText(item: OutsourcedCase, section: CaseSection): string {
+function caseSectionStateText(item: OutsourcedCaseCard, section: CaseSection): string {
   const state = caseSectionState(item, section)
   return state === 'filled' ? '已录入' : state === 'builtin' ? '内置' : '空白'
 }
@@ -1706,7 +1732,7 @@ function composeTag(): string | null {
   return (tag.length > 80 ? category : tag) || null
 }
 
-function sortCases(list: OutsourcedCase[]) {
+function sortCases(list: OutsourcedCaseCard[]) {
   const seq = (protoId: string) => {
     const matched = /^p(\d+)$/.exec(protoId)
     return matched ? Number(matched[1]) : Number.MAX_SAFE_INTEGER
@@ -1714,7 +1740,7 @@ function sortCases(list: OutsourcedCase[]) {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || seq(a.protoId) - seq(b.protoId))
 }
 
-async function togglePin(item: OutsourcedCase) {
+async function togglePin(item: OutsourcedCaseCard) {
   if (pinBusy.value) return
   // 原来这里静默 return，点了完全没反应也无提示；权限不足要说清楚
   if (!canOrAdmin(PERM.CASE_PIN)) {
@@ -1844,6 +1870,8 @@ async function submit() {
       },
     })
     const created = !editing.value
+    const savedProtoId = form.protoId
+    invalidateCaseDetail(savedProtoId)
     await reloadOutsourcedCases(true)
     dialogOpen.value = false
     flashFor(created ? '案例已创建，已同步到首页案例库' : '案例已更新')
@@ -1854,7 +1882,7 @@ async function submit() {
   }
 }
 
-async function removeCase(item: OutsourcedCase) {
+async function removeCase(item: OutsourcedCaseCard) {
   if (!canOrAdmin(PERM.CASE_DELETE)) return
   const ok = window.confirm(
     `确认删除「${item.title}」？\n会同时删除数据库记录（含 entries 子表）与 public/cases/${item.protoId} 下的全部文件，不可恢复。`,
@@ -1949,6 +1977,19 @@ async function removeCase(item: OutsourcedCase) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
+}
+.case-pager {
+  max-width: 1600px;
+  margin: 18px auto 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.pager-info {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5c7176;
 }
 .case-card {
   background: rgba(255, 255, 255, .92);

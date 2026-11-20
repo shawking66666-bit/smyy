@@ -1,37 +1,103 @@
 import { computed, ref } from 'vue'
 
-import { outsourcedCaseApi, type CaseDicts, type OutsourcedCase } from '@/api/outsourcedCases'
+import {
+  outsourcedCaseApi,
+  type CaseDicts,
+  type OutsourcedCase,
+  type OutsourcedCaseCard,
+} from '@/api/outsourcedCases'
 
-const cases = ref<OutsourcedCase[]>([])
+const cases = ref<OutsourcedCaseCard[]>([])
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
 
-export const caseByProtoId = computed<Record<string, OutsourcedCase>>(() => {
-  const map: Record<string, OutsourcedCase> = {}
+export const caseByProtoId = computed<Record<string, OutsourcedCaseCard>>(() => {
+  const map: Record<string, OutsourcedCaseCard> = {}
   for (const item of cases.value) map[item.protoId] = item
   return map
 })
 
-export function outsourcedCases(): OutsourcedCase[] {
+export function outsourcedCases(): OutsourcedCaseCard[] {
   return cases.value
 }
 
-/** Refresh saved case materials without discarding other cached cases. */
+/**
+ * 详情按需加载（2026-11-19 列表瘦身后必需）：列表不再带正文，
+ * 管理页编辑、详情页渲染、沙盒附件清单都从这里拿全量 CaseView。
+ *
+ * <p>单飞：同一 protoId 的并发调用共用同一个请求；成功后写入缓存，
+ * 之后同步读取走 caseDetail()，避免每次渲染都打详情接口。</p>
+ */
+/* 用响应式对象而非普通 Map：沙盒/工作台的 computed 读 caseDetail()，
+   详情异步加载完成后这些计算属性要能自动重算。 */
+const detailCache = ref<Record<string, OutsourcedCase>>({})
+const detailPending = new Map<string, Promise<OutsourcedCase>>()
+
+export function caseDetail(protoId: string | null | undefined): OutsourcedCase | null {
+  if (!protoId) return null
+  return detailCache.value[String(protoId)] ?? null
+}
+
+export function ensureCaseDetail(
+  protoId: string | null | undefined,
+  signal?: AbortSignal,
+): Promise<OutsourcedCase> {
+  const id = String(protoId ?? '').trim()
+  if (!id) return Promise.reject(new Error('缺少案例编号'))
+  const cached = detailCache.value[id]
+  if (cached) return Promise.resolve(cached)
+  const inflight = detailPending.get(id)
+  if (inflight) return inflight
+  const job = outsourcedCaseApi
+    .get(id, signal)
+    .then((detail) => {
+      detailCache.value[id] = detail
+      return detail
+    })
+    .finally(() => {
+      detailPending.delete(id)
+    })
+  detailPending.set(id, job)
+  return job
+}
+
+/** 后台改过正文 / 置顶后清掉详情缓存，避免编辑弹窗与详情页继续显示旧正文。 */
+export function invalidateCaseDetail(protoId?: string): void {
+  if (protoId) {
+    delete detailCache.value[String(protoId)]
+    invalidateCaseReplay(protoId)
+    return
+  }
+  detailCache.value = {}
+  invalidateCaseReplay()
+}
+
+/** 保存正文后刷新：详情缓存换新的，列表卡片只更新卡片字段（正文不再进列表）。 */
 export async function refreshCaseMaterials(protoId: string): Promise<void> {
   const updated = await outsourcedCaseApi.get(protoId)
+  detailCache.value[protoId] = updated
   const index = cases.value.findIndex(item => item.protoId === protoId)
-  cases.value = index >= 0
-    ? cases.value.map((item, position) => position === index ? updated : item)
-    : [...cases.value, updated]
+  if (index >= 0) {
+    const card = cases.value[index]
+    cases.value = cases.value.map((item, position) => position === index
+      ? { ...card, title: updated.title, summary: updated.summary, coverImage: updated.coverImage,
+          pinned: updated.pinned, status: updated.status, version: updated.version,
+          hasGuide: !!updated.guideHtml || !!updated.guideFilesJson,
+          hasAnimation: !!updated.animationHtml || !!updated.animationSegmentsJson,
+          hasCode: !!updated.codeText || !!updated.codeFilesJson,
+          hasResult: !!updated.resultHtml || !!updated.resultFilesJson,
+          hasReplay: !!updated.replayHtml || !!updated.replayFileName }
+      : item)
+  }
 }
 
 /** 置顶案例 —— 首页轮播只认这一批（2026-10-22）。 */
-export function pinnedOutsourcedCases(): OutsourcedCase[] {
+export function pinnedOutsourcedCases(): OutsourcedCaseCard[] {
   return cases.value.filter((item) => item.pinned)
 }
 
-export function outsourcedCase(protoId: string | null | undefined): OutsourcedCase | null {
+export function outsourcedCase(protoId: string | null | undefined): OutsourcedCaseCard | null {
   if (!protoId) return null
   return caseByProtoId.value[protoId] ?? null
 }
@@ -99,8 +165,7 @@ export function ensureCaseReplay(protoId: string | null | undefined): Promise<st
   if (cached !== undefined) return Promise.resolve(cached)
   const inflight = replayPending.get(id)
   if (inflight) return inflight
-  const job = outsourcedCaseApi
-    .get(id)
+  const job = ensureCaseDetail(id)
     .then((detail) => {
       const html = String(detail?.replayHtml ?? '')
       replayHtmlCache.set(id, html)
@@ -131,7 +196,7 @@ const loadedAdmin = ref<boolean | null>(null)
 let autoRetried = false
 
 /** null 表示尚无公共列表；空数组表示服务端确认没有案例。 */
-export function publicOutsourcedCases(): OutsourcedCase[] | null {
+export function publicOutsourcedCases(): OutsourcedCaseCard[] | null {
   return loadedAdmin.value === false ? cases.value : null
 }
 
