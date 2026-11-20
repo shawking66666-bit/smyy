@@ -495,6 +495,7 @@ import {
 import {
   ensureCaseDetail,
   invalidateCaseDetail,
+  invalidateCaseDicts,
   loadCaseDicts,
   loadOutsourcedCases,
   outsourcedCaseState,
@@ -806,6 +807,7 @@ function flashFor(message: string) {
 }
 
 async function loadDicts() {
+  invalidateCaseDicts()
   const remote = await loadCaseDicts()
   if (!remote) return
   dicts.categories = remote.categories?.length ? remote.categories : dicts.categories
@@ -1872,7 +1874,7 @@ async function submit() {
     const created = !editing.value
     const savedProtoId = form.protoId
     invalidateCaseDetail(savedProtoId)
-    await reloadOutsourcedCases(true)
+    await Promise.all([reloadOutsourcedCases(true), loadDicts()])
     dialogOpen.value = false
     flashFor(created ? '案例已创建，已同步到首页案例库' : '案例已更新')
   } catch (e) {
@@ -1890,7 +1892,7 @@ async function removeCase(item: OutsourcedCaseCard) {
   if (!ok) return
   try {
     await outsourcedCaseApi.remove(item.protoId)
-    await reloadOutsourcedCases(true)
+    await Promise.all([reloadOutsourcedCases(true), loadDicts()])
     if (state.cases.value.some((row) => row.protoId === item.protoId)) {
       throw new Error('后端返回成功，但该案例仍在列表中；请检查 agents-backend-smyy 日志')
     }
