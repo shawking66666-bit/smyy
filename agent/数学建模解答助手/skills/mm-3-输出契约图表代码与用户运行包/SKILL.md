@@ -41,6 +41,28 @@ output/
 
 图表代码必须从运行生成的数据读取，明确标题、坐标轴、单位、图例、时间/样本索引和数据来源。保存后关闭图形，避免沙箱再次导出。正式图表必须来自真实输入和计算结果。
 
+## Matplotlib 中文字体初始化
+
+生成的每个绘图入口必须在创建图形前执行以下初始化。直接使用 smyy 沙箱预装字体，每个 Python 进程都要调用 `addfont()` 注册；后续样式配置不得覆盖此字体设置。
+
+```python
+from pathlib import Path
+
+import matplotlib
+from matplotlib import font_manager
+
+font_path = Path("/var/lib/smyy-jupyter/.fonts/NotoSansSC-Regular.otf")
+font_manager.fontManager.addfont(str(font_path))
+font_name = font_manager.FontProperties(fname=str(font_path)).get_name()
+matplotlib.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": [font_name],
+    "axes.unicode_minus": False,
+})
+```
+
+字体使用 Google Fonts Noto CJK 开源项目，由沙箱预装。固定路径仅用于该绘图资源，不改变附件与产物路径规则。不生成字体下载、临时文件或字体目录写入逻辑；字体缺失或注册失败直接报告，不静默回退。生成和静态检查阶段不运行这段初始化。`README_RUN.md` 必须说明使用沙箱预装字体。交付前静态核对各绘图入口均在绘图前完成初始化。
+
 ## 用户运行包
 
 必须提供：
