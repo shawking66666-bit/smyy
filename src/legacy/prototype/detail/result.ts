@@ -398,8 +398,7 @@ function caseResultFileHTML(file){
   if(!url&&!text) return '';
   if(ext==='pdf'&&url){
     return caseResultCard(file,
-      '<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:clamp(640px, calc(100vh - 260px), 900px);border:1px solid #d9e8e7;border-radius:10px;background:#fff" src="'+esc(url)+'"></iframe>'+
-      '<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>','PDF · 内嵌预览');
+      '<case-pdf-reader src="'+esc(url)+'" file-name="'+esc(file.name)+'"></case-pdf-reader>','PDF · 在线阅读');
   }
   if(ext==='svg'&&/\.bin(?:\?|$)/i.test(url)){
     return caseResultCard(file,caseResultDownloadCard(file),'SVG · 下载原件');
@@ -481,6 +480,9 @@ function csvToTableHTML(text){
 }
 
 export function wireResultFiles(root=document){
+  if(root.querySelector('case-pdf-reader')){
+    void import('./casePdfReader').then(function(reader){reader.registerCasePdfReader();});
+  }
   root.querySelectorAll('[data-case-support]').forEach(function(details){
     if(details.dataset.wired) return;
     details.dataset.wired='1';
