@@ -2,7 +2,7 @@
 
 数模演易的前端工作台，基于 **Vue 3 + TypeScript + Vite + Element Plus + Pinia** 构建，使用 hash 路由，开发端口为 `5181`。
 
-本 README 只说明本项目的前端启动方式。后端属于独立项目，请直接阅读 [`agent-platform-java/README.md`](agent-platform-java/README.md)。
+本 README 只说明本项目的前端启动方式。后端是独立仓库：业务后端见 [`agents-backend-smyy/README.md`](../agents-backend-smyy/README.md)，智能体平台见 [`agent-platform-java/README.md`](../../象数演易/agent-platform-java/agent-platform-java/README.md)。这些链接使用本机工作区布局，单独克隆前端时需要另行取得对应后端。
 
 ## 项目结构
 
@@ -12,12 +12,17 @@ smyy/
 ├── public/                 # 静态资源
 ├── scripts/                # 构建与运行检查脚本
 ├── tests/                  # 前端测试
-├── agent-platform-java/    # 后端项目，请看其中的 README
+├── agent/                  # 智能体定义与技能，保留原有五个目录
+├── docs/                   # 设计、接口约束与任务验证记录
+├── outputs/                # 历史验收证据与验证输出
+├── .artifacts/             # 本地临时验证与构建工作区（忽略）
 ├── dist/                   # 前端构建产物
 ├── .env.example            # 环境变量模板
 ├── package.json            # 前端脚本与依赖
 └── vite.config.ts          # Vite 配置与后端代理
 ```
+
+完整目录职责和本次清理记录见 [项目结构说明](docs/project-structure.md)，手工脚本入口见 [scripts/README.md](scripts/README.md)。
 
 ## 前置环境
 
@@ -37,9 +42,9 @@ npm install --global pnpm
 
 后端启动、数据库、Redis、环境变量和模型配置均在独立项目中维护：
 
-[`agent-platform-java/README.md`](agent-platform-java/README.md)
+业务后端：[`agents-backend-smyy/README.md`](../agents-backend-smyy/README.md)；智能体平台：[`agent-platform-java/README.md`](../../象数演易/agent-platform-java/agent-platform-java/README.md)。
 
-请先按照后端 README 启动服务，并确认后端监听 `8080` 端口。
+请先按照对应后端 README 启动服务，并使下方代理地址与实际监听地址一致。未配置时默认使用 `8080`。
 
 ### 2. 启动前端
 
@@ -101,6 +106,7 @@ VITE_BACKEND_TARGET_AGENT=http://192.168.1.245:8084
 
 ```bash
 pnpm dev             # 启动开发服务器
+pnpm dev:fast        # 跳过 Python 运行包准备，直接启动 Vite
 pnpm build           # 类型检查并构建生产文件
 pnpm preview         # 预览构建产物
 pnpm test            # 运行前端测试
@@ -133,7 +139,7 @@ pnpm install --frozen-lockfile
 
 不要在本 README 中补充后端启动命令。请直接查看并维护：
 
-[`agent-platform-java/README.md`](agent-platform-java/README.md)
+业务后端见 [`agents-backend-smyy/README.md`](../agents-backend-smyy/README.md)，智能体平台见 [`agent-platform-java/README.md`](../../象数演易/agent-platform-java/agent-platform-java/README.md)。
 
 ## 开发约定
 
