@@ -98,7 +98,7 @@ test('editing a case retains saved material category, path and repeat-save ident
   assert.deepEqual(JSON.parse(roundTrip({resultFilesJson: JSON.stringify(files)})), files)
 })
 
-test('result panel renders three real support groups and keeps paper separate', async (t) => {
+test('result panel groups collapsed support files without preview resources and keeps paper separate', async (t) => {
   const stubs = {
     '../shared/state': 'export const state={detailId:"test-case"}; export const runtime={};',
     '../data/problems': 'export const PROBLEMS=[];',
@@ -129,6 +129,8 @@ test('result panel renders three real support groups and keeps paper separate', 
   result.setDlvTab('support')
   const support = result.renderUnifiedResultPanel({}, managed)
   for (const text of ['源程序 · 1 个文件', '补充结果与证明 · 1 个文件', '历史材料 · 待分类 · 3 个文件', 'main.py', 'chart.png', 'data.csv', 'statistics.json', '说明.txt', '打包下载支撑材料']) assert.ok(support.includes(text), text)
-  assert.match(support, /src="\/case-files\/chart.png"/)
+  assert.equal((support.match(/<details class="case-support-file"/g) || []).length, 5)
+  assert.doesNotMatch(support, /<details[^>]*\sopen(?:\s|=|>)/)
+  assert.doesNotMatch(support, /<img|<iframe|data-case-csv=/)
   assert.doesNotMatch(support, /original-paper\.pdf/)
 })

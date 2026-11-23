@@ -435,9 +435,19 @@ function caseResultFileHTML(file){
   return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
 }
 
+var CASE_SUPPORT_FILES=[];
+
 function caseResultGroupHTML(files,label){
   if(!files.length) return '';
-  return '<h3 style="font-size:15px;margin:6px 0 12px">'+esc(label)+' · '+files.length+' 个文件</h3>'+files.map(caseResultFileHTML).join('');
+  return '<h3 class="case-support-heading">'+esc(label)+' · '+files.length+' 个文件</h3>'+files.map(function(file){
+    var index=CASE_SUPPORT_FILES.push(file)-1;
+    return '<details class="case-support-file" data-case-support="'+index+'"><summary>'+
+      '<span class="case-support-name">'+esc(file.name)+'</span>'+
+      '<span class="case-support-meta">'+esc([file.ext.toUpperCase(),caseResultSize(file.size)].filter(Boolean).join(' · '))+'</span>'+
+      '<span class="case-support-toggle"><span class="when-closed">展开查看</span><span class="when-open">收起</span></span>'+
+      '<svg class="case-support-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>'+
+      '</summary><div class="case-support-preview"></div></details>';
+  }).join('');
 }
 
 /* CSV 在线预览：静态资源是同源的，直接取文本换成表格（xlsx 需要解析库，一律下载）。 */
@@ -470,8 +480,21 @@ function csvToTableHTML(text){
     '</tbody></table></div>'+(rows.length>501?'<p class="side-note" style="margin:10px 4px">仅展示前 500 行，完整数据请下载原文件。</p>':'');
 }
 
-export function wireResultFiles(){
-  var nodes=document.querySelectorAll('[data-case-csv]');
+export function wireResultFiles(root=document){
+  root.querySelectorAll('[data-case-support]').forEach(function(details){
+    if(details.dataset.wired) return;
+    details.dataset.wired='1';
+    var file=CASE_SUPPORT_FILES[Number(details.dataset.caseSupport)];
+    details.addEventListener('toggle',function(){
+      if(!details.open||details.dataset.previewLoaded) return;
+      // 不能预先把 iframe/img 放进折叠区，隐藏元素仍可能请求资源。
+      var preview=details.querySelector('.case-support-preview');
+      preview.innerHTML=caseResultFileHTML(file);
+      details.dataset.previewLoaded='1';
+      wireResultFiles(preview);
+    });
+  });
+  var nodes=root.querySelectorAll('[data-case-csv]');
   Array.prototype.forEach.call(nodes,function(node:HTMLElement){
     if(node.dataset.loaded) return;
     node.dataset.loaded='1';
@@ -491,6 +514,7 @@ export function wireResultFiles(){
 }
 
 export function renderUnifiedResultPanel(p,managed){
+  CASE_SUPPORT_FILES=[];
   var entries=caseResultEntries(managed);
   var paperFiles=entries.filter(function(file){return (file.category==='paper'&&!file.supportGroup);});
   var supportFiles=entries.filter(function(file){return (file.category!=='paper'||file.supportGroup);});
@@ -501,11 +525,11 @@ export function renderUnifiedResultPanel(p,managed){
   } : null;
   var builtIn=state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5';
 
-  var paper=paperFiles.length
+  var paper=dlvTab!=='paper'?'':paperFiles.length
     ? paperFiles.map(caseResultFileHTML).join('')
     : (builtIn ? paperDeliverHTML() : (legacyPaper ? caseResultFileHTML(legacyPaper) : '<div class="result-empty">暂无论文初稿</div>'));
 
-  var support=supportFiles.length
+  var support=dlvTab==='paper'?'':supportFiles.length
     ? CASE_SUPPORT_GROUPS.map(function(group){return caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)===group.key;}),group.label);}).join('') +
       caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)==='legacy';}),'历史材料 · 待分类')
     : (builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>表格成果</div><div>代码成果</div><div>图片成果</div><div>可在「案例管理」添加对应入口</div></div></div>');

@@ -27,7 +27,7 @@
       </div>
       <div class="wallet-acts">
         <button class="solid" @click="tab = 'recharge'">去充值</button>
-        <button class="ghost-light" @click="tab = 'invite'">邀请同学</button>
+        <button class="ghost-light" @click="tab = 'invite'">邀请用户</button>
       </div>
     </section>
 
@@ -220,7 +220,7 @@
     <!-- 邀请 -->
     <section v-else-if="tab === 'invite'" class="panel">
       <div class="panel-head">
-        <h2>邀请同学</h2>
+        <h2>邀请用户</h2>
         <span class="hint">严格一级，无入门费；被邀请人完成注册，双方各得 {{ invite?.bonusPerPerson ?? 100 }} 积分</span>
       </div>
       <div class="invite" v-if="invite">
@@ -238,7 +238,7 @@
         </div>
         <div class="share">
           {{ invite.shareText }}<br />
-          邀请链接：<span class="share-link">{{ invite.registerUrl }}</span>
+          邀请链接：<span class="share-link">{{ inviteRegisterUrl }}</span>
         </div>
         <p v-if="copyMsg" class="bind-msg">{{ copyMsg }}</p>
         <p class="hint">邀请码请在注册时填写；已注册用户不能再被邀请。</p>
@@ -294,7 +294,7 @@
             <td class="muted">{{ row.unfreezeAt ? formatTime(row.unfreezeAt) : '—' }}</td>
           </tr>
           <tr v-if="!commissionRecords.length">
-            <td colspan="4" class="empty">还没有佣金记录，邀请同学并等他完成首充</td>
+            <td colspan="4" class="empty">还没有佣金记录，邀请用户并等他完成首充</td>
           </tr>
         </tbody>
       </table>
@@ -318,7 +318,7 @@
         <h3>获得</h3>
         <ul>
           <li>注册成功：+{{ rules.register_bonus ?? 100 }} 积分（一次性）</li>
-          <li>邀请同学注册：双方各 +{{ rules.invite_bonus_inviter ?? 100 }} 积分</li>
+          <li>邀请用户注册：双方各 +{{ rules.invite_bonus_inviter ?? 100 }} 积分</li>
           <li>充值：1 元 = {{ pointsPerCny }} 积分</li>
           <li>被邀请人首充：邀请人额外 +{{ rules.first_charge_bonus ?? 200 }} 积分与首充金额 {{ rules.first_charge_commission ?? 20 }}% 佣金</li>
         </ul>
@@ -338,7 +338,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
 import SimplePager from '@/components/common/SimplePager.vue'
@@ -356,10 +356,12 @@ import { useMemberStore } from '@/stores/member'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { ledgerRemarkText } from '@/utils/caseTitle'
 import { formatLocalMinute } from '@/utils/datetime'
+import { createInviteRegisterUrl } from '@/utils/memberInvite'
 
 type TabKey = 'ledger' | 'recharge' | 'invite' | 'commission' | 'rules'
 
 const router = useRouter()
+const route = useRoute()
 const store = useMemberStore()
 
 const tab = ref<TabKey>('ledger')
@@ -460,6 +462,10 @@ function inviteStatusText(status: string): string {
 }
 
 const invite = ref<InviteInfo | null>(null)
+const inviteRegisterUrl = computed(() => {
+  if (!invite.value) return ''
+  return createInviteRegisterUrl(router, invite.value.code)
+})
 const copyMsg = ref('')
 
 /* 邀请清单：后端服务端分页，避免邀请多了铺满整页 */
@@ -768,7 +774,7 @@ function copyInvite(): void {
   if (!invite.value) return
   // 只复制纯邀请链接（已带 invite 参数）；邀请码和说明文案仅作页面展示
   navigator.clipboard
-    ?.writeText(invite.value.registerUrl)
+    ?.writeText(inviteRegisterUrl.value)
     .then(() => {
       copyMsg.value = '邀请链接已复制，发给同学即可'
     })
@@ -804,7 +810,8 @@ onMounted(async () => {
   /* 台账备注要把案例编号换成真题名称，案例库得先在手上（已加载则直接用缓存） */
   void loadOutsourcedCases()
   await store.ensureLoaded()
-  await Promise.all([loadLedger(), loadRules(), loadChannels()])
+  const initialTab = tabs.find(item => item.key === route.query.tab)?.key ?? 'ledger'
+  await Promise.all([switchTab(initialTab), loadRules(), loadChannels()])
 })
 
 /* 离开页面必须停掉轮询：否则用户走了还在按 3 秒一次打支付状态接口 */

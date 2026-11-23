@@ -8,7 +8,7 @@
 <div class="smyy-proto">
 <!-- 顶栏统一走公共 SiteNav：菜单项（首页 / 案例管理 / 团队管理、后台管理收在账号下拉）
      只在这里维护一份，页面不再各自复制导航 -->
-<SiteNav />
+<SiteNav @invite="homeInvitePrompt?.open()" />
 
 <!-- ==================== 首页 ==================== -->
 <section id="view-home" class="view" :class="{ on: route.name === 'home' }">
@@ -60,6 +60,7 @@
         <button class="chip" onclick="useSample(1)">2026 国赛 B 题 · 干扰源定位</button>
         <button class="chip" onclick="useSample(2)">2026 MCM-A · 手机电池建模</button>
       </div>
+      <HomeInvitePrompt v-if="route.name === 'home' && userStore.isLogged" :key="userStore.user?.userId || userStore.user?.username" ref="homeInvitePrompt" />
     </div>
   </div>
 
@@ -223,6 +224,7 @@ import { onMounted, onUnmounted, computed, defineAsyncComponent, h, ref, watch }
 import { useRoute, useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
+import HomeInvitePrompt from '@/components/site/HomeInvitePrompt.vue'
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
 import {
   setPrototypeAnalysisHooks,
@@ -325,6 +327,7 @@ const MineLibrary = defineAsyncComponent({
   ]),
 })
 
+const homeInvitePrompt = ref<InstanceType<typeof HomeInvitePrompt> | null>(null)
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()

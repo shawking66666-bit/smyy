@@ -39,6 +39,7 @@ import { generateArtifactWorkbench } from './artifact-workbench.mjs'
 import { generateWorkbenchStatus, updateWorkbenchStatus } from './workbench-status.mjs'
 import { generateTaskSwitcher, updateTaskSwitcher } from './task-switcher.mjs'
 import { generateAnimationIsolation } from './animation-isolation.mjs'
+import { generateHomeInvite, updateHomeInvite } from './home-invite.mjs'
 
 const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
 /* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
@@ -49,6 +50,11 @@ const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   ? LEGACY_ROOT
   : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
+
+if (process.argv.includes('--home-invite-only')) {
+  generateHomeInvite(ROOT)
+  process.exit(0)
+}
 
 if (process.argv.includes('--animation-isolation-only')) {
   generateAnimationIsolation(ROOT)
@@ -69,7 +75,7 @@ const SITE_NAV_MARK = '<SiteNav />'
 const SITE_NAV_IMPORT = "import SiteNav from '@/components/site/SiteNav.vue'\n"
 
 function applySiteNav(source) {
-  if (!source.includes(SITE_NAV_MARK)) {
+  if (!source.includes(SITE_NAV_MARK) && !source.includes('<SiteNav @invite=')) {
     const headerRe = /<header class="nav">[\s\S]*?<\/header>/
     if (!headerRe.test(source)) throw new Error('外壳顶栏结构已变化，无法替换为 SiteNav')
     source = source.replace(
@@ -136,7 +142,7 @@ function updateShellNavigation(source) {
   source = source.replace("import UserMenu from '@/components/UserMenu.vue'\n", '')
   // 兼容尚未应用详情路由修复的旧生成模板。
   source = source.replace('if (core.state.view === want) return', "if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return")
-  return updateTaskSwitcher(updateWorkbenchStatus(applySiteNav(updateMineLibrary(updateShellStartup(source)))))
+  return updateHomeInvite(updateTaskSwitcher(updateWorkbenchStatus(applySiteNav(updateMineLibrary(updateShellStartup(source))))))
 }
 
 if (process.argv.includes('--navigation-only')) {

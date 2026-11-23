@@ -38,6 +38,9 @@
       </TransitionGroup>
 
       <div class="nav-right">
+        <Transition name="nav-item" appear>
+          <button v-if="userStore.isLogged && activeName === 'home'" class="nav-invite" type="button" aria-label="邀请用户" @click="emit('invite')"><Share aria-hidden="true" /><span>邀请用户</span></button>
+        </Transition>
         <!-- 充值入口与积分胶囊指向同一页面（积分中心里就有充值 tab），只保留积分这一个 -->
         <button class="nav-pts" title="打开积分中心" @click="goMember">{{ memberStore.balance }} 积分</button>
 
@@ -75,6 +78,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { Share } from '@element-plus/icons-vue'
 
 import { ADMIN_CONSOLE_ENTRY, SITE_NAV } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
@@ -89,6 +93,7 @@ const props = defineProps<{
 }>()
 
 const route = useRoute()
+const emit = defineEmits<{ invite: [] }>()
 const router = useRouter()
 const memberStore = useMemberStore()
 const userStore = useUserStore()
@@ -322,6 +327,13 @@ onUnmounted(() => {
   cursor: pointer;
   transition: background 0.16s ease;
 }
+.nav-invite{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 10px;border:0;border-radius:9px;background:#effaf8;color:#0b6e68;font:600 12px/1.4 var(--font-sans);white-space:nowrap;cursor:pointer;transition:background .18s,transform .18s}
+.nav-invite svg{width:15px;height:15px}
+.nav-invite:hover{background:#d9f3ef;transform:translateY(-1px)}
+.nav-invite:active{transform:scale(.97)}
+.nav-invite:focus-visible{outline:2px solid #0b6e68;outline-offset:3px}
+@media(max-width:820px){.nav-invite{padding:6px;min-height:36px}.nav-invite span{display:none}}
+@media(prefers-reduced-motion:reduce){.nav-invite{transition:none}}
 .nav-pts:hover {
   background: #d9f3ef;
 }
