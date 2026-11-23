@@ -14,6 +14,7 @@ export type ResultCategory = 'paper' | 'table' | 'code' | 'image' | 'data' | 'fi
  * - 已存在（编辑回环）：{ name, category, kind, path, url, size }
  */
 export interface CaseResultFile {
+  supportGroup?: import('@/utils/caseSupportGroups').SupportGroup
   name: string
   category?: ResultCategory
   kind?: 'text' | 'binary'

@@ -17,7 +17,7 @@ function detailEntry(overrides = {}) {
     recordCaseView: async () => 0,
     setProblemViews() {},
     guardDetail: async () => true,
-    refreshCaseMaterials: async id => events.push(['load', id]),
+    ensureCaseDetail: async id => events.push(['load', id]),
     renderDetail: id => events.push(['render', id]),
     toast: message => events.push(['error', message]),
     ...overrides,
@@ -33,7 +33,7 @@ test('详情入口在获取完整案例后才渲染，适用于任意案例编�
 
 test('案例读取失败时提示原因且不渲染默认题，允许再次打开', async () => {
   let attempts = 0
-  const { open, events } = detailEntry({ refreshCaseMaterials: async () => { attempts++; throw new Error('HTTP 404') } })
+  const { open, events } = detailEntry({ ensureCaseDetail: async () => { attempts++; throw new Error('HTTP 404') } })
   await open('p12')
   await open('p12')
   assert.equal(attempts, 2)
@@ -51,7 +51,7 @@ test('无关题目的空板块不回退到微网；已上传文件进入案例�
     const nodes = Object.fromEntries(['guide', 'anim', 'code', 'result'].map(key => ['panel-' + key, { innerHTML: '' }]))
     const managed = { protoId: 'p12', status: 'PUBLISHED', ...(uploaded ? { codeFilesJson: '[{"name":"logistics.py","text":"logistics_model"}]' } : {}) }
     const render = implementation('../src/legacy/prototype/detail/index.ts', 'export function renderDetailPanels(', 'export function openMicrogridReplay(', {
-      outsourcedCase: () => managed, outsourcedCaseError: () => '',
+      caseDetail: () => managed, outsourcedCaseError: () => '',
       matchingBuiltinCase: () => undefined,
       $: id => nodes[id], esc: String, hl: String, ICON: { code: '' },
       window: {}, CASE_CODE_FILES: [], codeStepMeta: () => '',

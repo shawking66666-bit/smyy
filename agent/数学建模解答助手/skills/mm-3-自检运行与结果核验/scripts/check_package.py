@@ -296,6 +296,160 @@ def load_json(path: Path):
     return json.loads(_read_text(path)) if path.is_file() else None
 
 
+def _main_guard(node) -> bool:
+    if not isinstance(node, ast.If) or not isinstance(node.test, ast.Compare):
+        return False
+    test = node.test
+    if len(test.ops) != 1 or not isinstance(test.ops[0], ast.Eq):
+        return False
+    sides = [test.left, *test.comparators]
+    return any(isinstance(x, ast.Name) and x.id == "__name__" for x in sides) and any(
+        isinstance(x, ast.Constant) and x.value == "__main__" for x in sides)
+
+
+def _import_side_effects(tree) -> list[int]:
+    blocked = {"load_problem_data", "resolve_attachment", "main", "solve", "open",
+               "read_csv", "read_excel", "read_text", "read_bytes", "write_text",
+               "write_bytes", "mkdir", "makedirs", "savefig", "to_csv", "to_excel"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "code1_data_prep":
+            blocked.update(alias.asname or alias.name for alias in node.names
+                           if alias.name in {"load_problem_data", "resolve_attachment"})
+    lines = []
+
+    def visit(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            return
+        if _main_guard(node):
+            # __main__ 分支导入时不执行，但else分支会执行。
+            for child in node.orelse:
+                visit(child)
+            return
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+            if name in blocked:
+                lines.append(node.lineno)
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    visit(tree)
+    return sorted(set(lines))
+
+
+def _empty_attachment_mapping(tree) -> bool:
+    """有真实输入却仍是空映射。允许带注解的赋值和逐键填充，避免误伤合法写法。"""
+    empty = filled = False
+    for node in tree.body:
+        if isinstance(node, ast.AnnAssign):
+            targets, value = [node.target], node.value
+        elif isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        else:
+            targets, value = [], None
+        if any(isinstance(t, ast.Name) and t.id == "ATTACHMENTS" for t in targets):
+            if isinstance(value, ast.Dict) and not value.keys:
+                empty = True
+            else:
+                filled = True
+        if any(isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name)
+               and t.value.id == "ATTACHMENTS" for t in targets):
+            filled = True
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+            func = node.value.func
+            if (isinstance(func, ast.Attribute) and func.attr in {"update", "setdefault"}
+                    and isinstance(func.value, ast.Name) and func.value.id == "ATTACHMENTS"):
+                filled = True
+    return empty and not filled
+
+
+def _reads_workspace_env(tree) -> bool:
+    """分问自己读平台环境变量才算重复解析；文档字符串或错误文案里的同名文字不算。"""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = getattr(func, "attr", None) or getattr(func, "id", None)
+            if name in {"get", "getenv", "setdefault", "pop"} and node.args:
+                first = node.args[0]
+                if isinstance(first, ast.Constant) and first.value == "SMYY_WORKSPACE":
+                    return True
+        elif isinstance(node, ast.Subscript):
+            key = node.slice
+            if isinstance(key, ast.Constant) and key.value == "SMYY_WORKSPACE":
+                return True
+        elif isinstance(node, ast.Compare):
+            sides = [node.left, *node.comparators]
+            if any(isinstance(x, ast.Constant) and x.value == "SMYY_WORKSPACE" for x in sides):
+                return True
+    return False
+
+
+def check_data_architecture(pkg: Path, rep: Report) -> None:
+    """只解析AST；新协议必查公共数据入口，历史包继续原有检查。"""
+    shared = pkg / "src" / "code1_data_prep.py"
+    try:
+        spec = load_json(pkg / "spec.json")
+    except (ValueError, OSError) as exc:
+        rep.add("data_architecture:spec", FAIL, str(exc))
+        return
+    declared = spec.get("code_architecture") if isinstance(spec, dict) else None
+    if not declared and not shared.is_file():
+        rep.add("data_architecture:legacy", PASS, "未声明新架构，保留历史包检查")
+        return
+    if declared != "shared-data-per-question-v1":
+        rep.add("data_architecture:protocol", FAIL, "公共数据架构必须声明shared-data-per-question-v1")
+        return
+    rep.add("data_architecture:shared_module", PASS if shared.is_file() else FAIL,
+            "src/code1_data_prep.py" if shared.is_file() else "缺少公共数据整理模块")
+    if not shared.is_file():
+        return
+    entries = [p for p in sorted((pkg / "src").glob("run_q*.py"))
+               if re.fullmatch(r"run_q\d{2,}(?:_[^/.]+)?\.py", p.name)]
+    ids = [re.match(r"run_(q\d{2,})", p.stem).group(1) for p in entries]
+    rep.add("data_architecture:question_entries", PASS if ids and len(ids) == len(set(ids)) else FAIL,
+            "每问一个独立入口" if ids and len(ids) == len(set(ids)) else "缺入口或同一问题存在多个入口")
+    for path in [shared, *entries]:
+        rel = path.relative_to(pkg).as_posix()
+        try:
+            tree = ast.parse(_read_text(path), filename=rel)
+        except (SyntaxError, OSError) as exc:
+            rep.add("data_architecture:ast:" + rel, FAIL, str(exc))
+            continue
+        effects = _import_side_effects(tree)
+        rep.add("data_architecture:import_safe:" + rel, FAIL if effects else PASS,
+                "导入期存在读取、求解或写盘调用，行号：" + str(effects) if effects else "未发现明显导入副作用")
+        if path == shared:
+            functions = {node.name for node in tree.body
+                         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            missing = {"get_paths", "resolve_attachment", "load_problem_data"} - functions
+            rep.add("data_architecture:interfaces", FAIL if missing else PASS,
+                    "缺接口：" + ", ".join(sorted(missing)) if missing else "公共接口齐全")
+            if isinstance(spec.get("data"), dict) and spec["data"].get("input_files"):
+                rep.add("data_architecture:attachments",
+                        FAIL if _empty_attachment_mapping(tree) else PASS,
+                        "有真实输入但ATTACHMENTS映射为空" if _empty_attachment_mapping(tree)
+                        else "已声明附件映射")
+            continue
+        has_guard = any(_main_guard(node) for node in tree.body)
+        rep.add("data_architecture:main_guard:" + rel, PASS if has_guard else FAIL,
+                "主入口已保护" if has_guard else "缺少if __name__ == '__main__'入口保护")
+        aliases, direct = set(), set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                aliases.update(a.asname or a.name for a in node.names if a.name == "code1_data_prep")
+            elif isinstance(node, ast.ImportFrom) and node.module == "code1_data_prep":
+                direct.update(a.asname or a.name for a in node.names if a.name == "load_problem_data")
+        called = any(isinstance(node, ast.Call) and (
+            isinstance(node.func, ast.Name) and node.func.id in direct or
+            isinstance(node.func, ast.Attribute) and node.func.attr == "load_problem_data" and
+            isinstance(node.func.value, ast.Name) and node.func.value.id in aliases)
+            for node in ast.walk(tree))
+        rep.add("data_architecture:loader:" + rel, PASS if called else FAIL,
+                "调用统一数据接口" if called else "未调用公共模块的load_problem_data")
+        duplicated = _reads_workspace_env(tree)
+        rep.add("data_architecture:paths:" + rel, FAIL if duplicated else PASS,
+                "分问重复解析SMYY_WORKSPACE，应使用公共路径接口" if duplicated else "环境路径由公共模块维护")
+
+
 def check_contracts(pkg: Path, rep: Report) -> dict:
     spec = load_json(pkg / "spec.json")
     expected = load_json(pkg / "expected_outputs.json")
@@ -435,6 +589,7 @@ def main(argv=None) -> int:
         check_structure(pkg, rep)
         check_encoding(pkg, rep)
         info = check_ast(pkg, rep)
+        check_data_architecture(pkg, rep)
         check_dependencies(pkg, info["imports"], rep, info.get("optional_imports"))
         contract = check_contracts(pkg, rep)
         if contract["outputs"]:

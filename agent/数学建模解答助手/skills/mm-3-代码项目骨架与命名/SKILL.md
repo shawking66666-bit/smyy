@@ -35,6 +35,7 @@ code/
 ├── config/
 │   └── params.json       # 仅在需要独立配置时提供
 ├── src/
+│   ├── code1_data_prep.py # 全题公共数据整理与路径适配，不是求解调度器
 │   ├── run_q01_<第1问任务名>.py
 │   └── run_q02_<第2问任务名>.py
 ├── selftest/             # 静态自检报告
@@ -52,7 +53,7 @@ code/
 
 ## 配置与常量纪律（2026-10-29 加，P0）
 
-1. **业务常量从契约读取**：逐问脚本从 `quality_contract.json` 或 `config/params.json` 读取日期、预算、阈值、样本门槛、随机种子等业务常量，避免写死或复制同一数据。
+1. **业务常量从契约读取**：公共模块从 `quality_contract.json` 或 `config/params.json` 统一读取日期、预算、阈值、样本门槛、随机种子等，分问通过公共接口使用；避免写死、重复读取或复制同一数据。
 2. **每个常量必须登记**：`quality_contract.json` 的 `parameters[]` 逐项记录 `name/value/unit/level/source_anchor/estimator/dispersion`。模块级大写数值常量只要没登记，L0 审计判 FAIL。
 3. **窗口唯一来源**：`quality_contract.window.start/end/days` 是唯一窗口定义；代码通过配置读取，禁止在问题模块里写第二份日期。
 4. **预算唯一来源**：`quality_contract.budget.amount/time_basis/derivation` 是唯一预算定义；年度上限放 `annual_cap`，窗口额度放 `amount`，不得混用。
@@ -70,6 +71,7 @@ code/
 
 - `case_id`、`problem_id`、`title`、`code_revision`
 - `language: python`
+- `code_architecture: shared-data-per-question-v1`、公共数据模块路径、附件角色映射与返回结构
 - `model.family`、`model.name`、`model.selection`
 - `data.input_files`、字段、时间范围/步长、单位、缺失值策略
 - 决策变量、目标、约束、求解器或算法库
@@ -95,9 +97,9 @@ code/
 
 ## 命名规则
 
-- 每问默认只生成一个 `src/run_qNN_具体任务.py`，问题号至少两位。用当前案例该问的题面和已确认分析填写任务名。目录示意中的尖括号内容是占位符，生成时换成实际任务名。在同一文件内组织读入、求解、校验和写出。`README_RUN.md` 给出带实际文件名的运行命令。
-- 仅在有实际复用或独立依赖时拆辅助模块，文件名写明具体职责，并在 `README_RUN.md` 说明用途和原因。此时入口在导入本包模块前设置 `sys.dont_write_bytecode = True`，避免在用户工作区写入导入缓存。模型和算法编号登记在契约内。
-- 通过 `Path(__file__).resolve().parents[1]` 定位代码包和契约。用环境变量 `SMYY_WORKSPACE` 定位沙箱根目录，本地缺少该变量时使用代码包根目录。附件读自根目录 `data/`，产物写到根目录 `output/`。依赖前问时读取它在 `output/` 中登记的实际文件。
+- 标准组成是一个 `src/code1_data_prep.py` 加每问唯一的 `src/run_qNN_具体任务.py`，问题号至少两位。公共模块按数据Skill集中实现全题数据整理；分问在主函数调用公共加载接口，组织本问求解、校验和写出。任务名来自当前题面和已确认分析，示意中的尖括号须替换为实际名称。`README_RUN.md` 给出真实入口和命令。
+- 公共模块不受可选辅助模块限制；其他模块仅在确有复用或独立依赖时拆出，写明用途与原因。入口在导入本包模块前设置 `sys.dont_write_bytecode = True`，避免写入导入缓存；所有模块导入不读附件、不求解、不写盘，实际工作放在函数内并用主入口保护。模型和算法编号登记在契约内。
+- 路径解析仅由公共模块按 `mm-0-路径与会话隔离` 第六节处理，代码包契约与运行工作区分开定位；各问使用统一返回的路径，不复制环境探测。依赖前问时读取公共输出根下已登记的真实文件，不能在导入阶段触发读取。
 - 正式文件的路径和命名以「输出契约、图表代码与用户运行包」为准。
 - 每次重生成使用新目录或新 revision，不覆盖已经交给用户或用于回传的旧包。
 

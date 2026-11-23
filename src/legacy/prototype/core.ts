@@ -177,18 +177,12 @@ export function openDetail(id){
   });
   return guardDetail(pid).then(async function(ok){
     if(!ok) return;
-    await refreshCaseMaterials(pid);
+    await ensureCaseDetail(pid);
     renderDetail(pid);
   }).catch(function(error){
     toast('案例内容读取失败：'+(error instanceof Error ? error.message : '请稍后重试'));
   }).finally(function(){
     if(detailGateId===pid) detailGateId='';
-    if(!ok) return;
-    /* 列表瘦身后正文不在卡片里：进详情时按需拉一次详情再渲染四个面板。
-       拉不到也照常渲染壳 + 空态面板（见 renderDetailPanels），不让整页白屏。 */
-    ensureCaseDetail(pid)
-      .catch(function(){ return null; })
-      .then(function(){ renderDetail(pid); });
   });
 }
 

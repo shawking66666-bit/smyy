@@ -1,5 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
+import { CASE_SUPPORT_GROUPS, supportGroupOf } from '@/utils/caseSupportGroups'
 /* 详情页「成果」面板与下载。 */
 import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
@@ -206,7 +207,7 @@ function supportEntries(){
 export async function downloadSupportZip(){
   /* 列表瘦身后成果清单只在详情里；缓存没有就按需拉一次（用户可能直接进入下载）。 */
   var detail=caseDetail(state.detailId)||await ensureCaseDetail(state.detailId).catch(function(){ return null; });
-  var saved=caseResultEntries(detail).filter(function(file){return file.category!=='paper';});
+  var saved=caseResultEntries(detail).filter(function(file){return (file.category!=='paper'||file.supportGroup);});
   if(saved.length){
     try {
       downloadResultBlob(await supportArchive(saved),(state.detailId||'case')+'_支撑材料.zip');
@@ -252,6 +253,7 @@ function caseResultEntries(managed){
       return {
         name:String(file.name),
         category:String(file.category||'paper'),
+        supportGroup:file.supportGroup,
         kind:String(file.kind||(CASE_RESULT_BINARY_EXT.indexOf(ext)>=0?'binary':'text')),
         url:String(file.url||(file.path?'/case-files/'+file.path:'')),
         text:typeof file.text==='string'?file.text:'',
@@ -490,8 +492,8 @@ export function wireResultFiles(){
 
 export function renderUnifiedResultPanel(p,managed){
   var entries=caseResultEntries(managed);
-  var paperFiles=entries.filter(function(file){return file.category==='paper';});
-  var supportFiles=entries.filter(function(file){return file.category!=='paper';});
+  var paperFiles=entries.filter(function(file){return (file.category==='paper'&&!file.supportGroup);});
+  var supportFiles=entries.filter(function(file){return (file.category!=='paper'||file.supportGroup);});
   var legacyPaper=managed?.resultHtml ? {
     name: managed.resultFileName || '成果.html',
     text: managed.resultHtml,
@@ -504,9 +506,8 @@ export function renderUnifiedResultPanel(p,managed){
     : (builtIn ? paperDeliverHTML() : (legacyPaper ? caseResultFileHTML(legacyPaper) : '<div class="result-empty">暂无论文初稿</div>'));
 
   var support=supportFiles.length
-    ? (caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='code';}),'源代码')+
-       caseResultGroupHTML(supportFiles.filter(function(f){return f.category==='image';}),'图片')+
-       caseResultGroupHTML(supportFiles.filter(function(f){return f.category!=='code'&&f.category!=='image';}),'文件'))
+    ? CASE_SUPPORT_GROUPS.map(function(group){return caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)===group.key;}),group.label);}).join('') +
+      caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)==='legacy';}),'历史材料 · 待分类')
     : (builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>表格成果</div><div>代码成果</div><div>图片成果</div><div>可在「案例管理」添加对应入口</div></div></div>');
 
   /* 演示案例保留原来的「下载 PDF / 下载 Word」；真实案例的按钮由每个文件卡片自己给。 */

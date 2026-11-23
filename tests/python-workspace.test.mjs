@@ -21,6 +21,21 @@ test('Nested Python modules are included with editor contents replacing the entr
   assert.equal(result[0].content, 'print("edited")')
   assert.deepEqual(reads, ['custom/src/helper.py'])
 })
+test('Shared data module and contracts travel with their question entry from the same package', async () => {
+  const root = 'sub-owner/artifacts/current-case/code/'
+  const entry = `${root}src/run_q01_水量计算.py`
+  const shared = `${root}src/code1_data_prep.py`
+  const quality = `${root}quality_contract.json`
+  const tree = [entry, shared, quality,
+    'artifacts/other-case/code/src/code1_data_prep.py',
+    'artifacts/other-case/code/quality_contract.json'].map(path => file(path))
+  const snapshot = await pythonSnapshot(tree, entry, 'from code1_data_prep import load_problem_data', async node => node.path)
+  assert.deepEqual(snapshot, [
+    { path: entry, content: 'from code1_data_prep import load_problem_data' },
+    { path: shared, content: shared },
+    { path: quality, content: quality },
+  ])
+})
 test('Source read failures and size limits stop execution rather than silently dropping dependencies', async () => {
   const node = file('helper.py')
   await assert.rejects(pythonSnapshot([node], 'main.py', 'print(1)', async () => { throw new Error('HTTP 401') }), /401/)
