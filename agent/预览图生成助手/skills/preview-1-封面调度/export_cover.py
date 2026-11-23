@@ -8,11 +8,14 @@ from PIL import Image, ImageOps
 
 
 MAX_PNG_BYTES = 5 * 1024 * 1024
+COVER_BACKGROUND = "#EDF1F0"
 
 
 def export_cover(source: Path, destination: Path) -> None:
     with Image.open(source) as original:
-        cover = ImageOps.exif_transpose(original).convert("RGB")
+        foreground = ImageOps.exif_transpose(original).convert("RGBA")
+        cover = Image.new("RGBA", foreground.size, COVER_BACKGROUND)
+        cover = Image.alpha_composite(cover, foreground).convert("RGB")
     if cover.width <= cover.height:
         raise ValueError("Expected a landscape cover")
 

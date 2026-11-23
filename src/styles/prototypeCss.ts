@@ -22,6 +22,7 @@ import approvalCss from './workbenchApproval.scss?inline'
 import mobileCss from './mobile.scss?inline'
 import caseMathCss from './caseDocumentMath'
 import caseDocumentCss from './caseDocument.css?inline'
+import caseSupportCss from './caseSupportPreview.scss?inline'
 
 let styleEl: HTMLStyleElement | null = null
 let mobileEl: HTMLStyleElement | null = null
@@ -38,7 +39,7 @@ export function mountPrototypeCss(): void {
   if (!styleEl) {
     styleEl = document.createElement('style')
     styleEl.setAttribute('data-smyy', 'prototype-css')
-    styleEl.textContent = prototypeCss + approvalCss + caseMathCss + caseDocumentCss
+    styleEl.textContent = prototypeCss + approvalCss + caseMathCss + caseDocumentCss + caseSupportCss
     document.head.appendChild(styleEl)
   }
   if (!mobileEl) {

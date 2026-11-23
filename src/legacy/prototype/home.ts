@@ -8,6 +8,7 @@ import { COVER_ICON } from './data/ui'
 import { hasPublishedCase } from '@/stores/outsourcedCases'
 import { matchingBuiltinCase, staticCaseCover } from '@/utils/caseCover'
 import { carouselSlides } from './carouselSlides.mjs'
+import { casePaymentLabel } from '@/utils/memberPayment'
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 
@@ -124,7 +125,7 @@ export function pcardHTML(p){
   } else {
     cover = COVER_ICON[p.cover]||COVER_ICON.chart;
   }
-  return '<button class="pcard" onclick="openDetail(\''+p.id+'\')">'+
+  return '<button class="pcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
     '<div class="cover">'+cover+'</div>'+
     '<span class="ptag">'+
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
@@ -134,7 +135,7 @@ export function pcardHTML(p){
     (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
     '<div class="pfoot">'+
       '<span>'+(p.views?fmt(p.views)+' 次浏览':'新收录案例')+'</span>'+
-      '<span class="go">查看<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>'+
+      '<span class="go"><span data-payment-label="'+esc(p.id)+'">'+esc(casePaymentLabel(p.id))+'</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>'+
     '</div>'+
   '</button>';
 }
@@ -238,7 +239,7 @@ export function carMove(d){
 export function startCarousel(){
   stopCarousel();
   var view=$('car-view');
-  if(!view||!carMax||state.view!=='home'||view.matches(':hover')) return;
+  if(!view||!carMax||state.view!=='home'||view.matches(':hover')||document.querySelector('.member-payment-confirm')) return;
   carTimer=setInterval(function(){ carMove(1); },3800);
 }
 
@@ -338,7 +339,7 @@ export function renderGrid(){
   if(!list.length){ $('grid').innerHTML='<div style="grid-column:1/-1;padding:40px;text-align:center;color:#8A9AAD">该筛选条件下暂无赛题</div>'; return; }
   var cls={'国赛本科':'','国赛专科':'g','美赛MCM':'m','美赛ICM':'o'};
   $('grid').innerHTML=list.map(function(p){
-    return '<button class="gcard" onclick="openDetail(\''+p.id+'\')">'+
+    return '<button class="gcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
       '<div class="top">'+
         '<span class="tag-c '+(cls[p.cat]||'')+'">'+esc(p.tag||'')+'</span>'+
         (p.level?'<span class="mtag">'+esc(p.level)+'</span>':'')+
@@ -346,6 +347,7 @@ export function renderGrid(){
       '<h4>'+esc(p.title)+'</h4>'+
       (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
       '<div class="mtags">'+(p.tags||[]).map(function(t){return '<span class="mtag">'+esc(t)+'</span>'}).join('')+'</div>'+
+      '<div class="case-payment-label" data-payment-label="'+esc(p.id)+'">'+esc(casePaymentLabel(p.id))+'</div>'+
     '</button>';
   }).join('');
 }

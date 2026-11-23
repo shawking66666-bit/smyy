@@ -309,7 +309,7 @@ async function submit(): Promise<void> {
           <label v-if="mode === 'register'" class="field">
             <span class="fl">邀请码（选填）</span>
             <input v-model="inviteCode" class="input" type="text" placeholder="SMYY-XXXXXX" @keydown.enter="onSubmitKey" />
-            <span class="msg hint-text">有邀请码可获双方积分奖励</span>
+            <span class="msg hint-text">填写邀请码并完成注册，双方各得 100 积分</span>
           </label>
 
           <p v-if="err" class="msg err">{{ err }}</p>

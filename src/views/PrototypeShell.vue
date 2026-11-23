@@ -8,7 +8,8 @@
 <div class="smyy-proto">
 <!-- 顶栏统一走公共 SiteNav：菜单项（首页 / 案例管理 / 团队管理、后台管理收在账号下拉）
      只在这里维护一份，页面不再各自复制导航 -->
-<SiteNav />
+<SiteNav @invite="homeInvitePrompt?.open()" />
+<MemberPaymentConfirm ref="memberPaymentConfirm" @active-change="paymentPromptActive = $event" />
 
 <!-- ==================== 首页 ==================== -->
 <section id="view-home" class="view" :class="{ on: route.name === 'home' }">
@@ -54,12 +55,14 @@
           </button>
         </div>
       </div>
+      <p v-if="memberStore.overview" class="home-payment-price">{{ memberStore.pointsGating ? '新题演易 ' + memberStore.priceNew + ' 积分 / 道 · 同题已付费不重复扣分' : '学校版免积分' }}</p>
       <div class="chips">
         <button class="chip" onclick="demoProblem()">2026 国赛 C 题 · 微网电力调控（进入演示）</button>
         <button class="chip" onclick="useSample(0)">2026 国赛 A 题 · 药材烘干</button>
         <button class="chip" onclick="useSample(1)">2026 国赛 B 题 · 干扰源定位</button>
         <button class="chip" onclick="useSample(2)">2026 MCM-A · 手机电池建模</button>
       </div>
+      <HomeInvitePrompt v-if="route.name === 'home' && userStore.isLogged" :key="userStore.user?.userId || userStore.user?.username" :suspended="paymentPromptActive" ref="homeInvitePrompt" />
     </div>
   </div>
 
@@ -223,6 +226,9 @@ import { onMounted, onUnmounted, computed, defineAsyncComponent, h, ref, watch }
 import { useRoute, useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
+import MemberPaymentConfirm from '@/components/site/MemberPaymentConfirm.vue'
+import { useMemberPayment } from '@/hooks/useMemberPayment'
+import HomeInvitePrompt from '@/components/site/HomeInvitePrompt.vue'
 import { bootPrototype, shutdownPrototype } from '@/legacy/prototype/boot'
 import {
   setPrototypeAnalysisHooks,
@@ -325,6 +331,9 @@ const MineLibrary = defineAsyncComponent({
   ]),
 })
 
+const homeInvitePrompt = ref<InstanceType<typeof HomeInvitePrompt> | null>(null)
+const memberPaymentConfirm = ref<InstanceType<typeof MemberPaymentConfirm> | null>(null)
+const paymentPromptActive = ref(false)
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
@@ -368,6 +377,15 @@ function pathOf(view: string): string {
 // 路由 ←→ 视图 双向同步。syncing 用来掐断「同步过去、又被监听到再同步回来」的循环。
 let syncing = false
 
+const memberPaymentGuards = useMemberPayment(
+  request => memberPaymentConfirm.value?.ask(request) ?? Promise.resolve(false),
+  message => toastTip(message),
+)
+watch(paymentPromptActive, active => {
+  if (active) core.stopCarousel()
+  else if (route.name === 'home') core.startCarousel()
+})
+
 setPrototypeNavHooks({
   isLogged: () => userStore.isLogged,
   requireLogin: (view) => {
@@ -382,53 +400,7 @@ setPrototypeNavHooks({
     })
   },
 
-  /* 详情页是付费内容（2026-11-03）：未登录先去登录；已登录走「真题解锁」闸门。
-     解锁是买断制 —— 已购直接放行不重复扣费，未购调计费接口，余额不足走积分墙提示。
-     ⚠ 不给 admin 开口子：管理员前台同样按会员口径扣费（余额不足就提示、别放进去），
-        要免付费查看走后台的案例管理，不在前台走这条兜底。 */
-  guardDetail: async (protoId) => {
-    if (!userStore.isLogged) {
-      void router.push({ name: 'login', query: { redirect: `/p/${protoId}` } })
-      return false
-    }
-    if (await memberStore.ensurePaperUnlocked(protoId)) return true
-    const shortfall = memberStore.lastShortfall
-    toastTip(
-      shortfall
-        ? `${shortfall.message}：查看这道真题需要 ${shortfall.need} 积分，当前余额 ${shortfall.balance}，可到「会员中心」充值后再看`
-        : memberStore.error || '这道真题还没解锁，暂时看不了',
-    )
-    /* 直接敲 /p/xxx 进来的：闸门拦下后把地址退回首页，
-       否则停在一个不会渲染的详情 URL 上，刷新还是白的。 */
-    if (route.path.startsWith('/p/')) void router.replace('/')
-    return false
-  },
-
-  /* 开工闸门（2026-11-03）：首页「开始演易」、示例/演示芯片、详情页「复现一遍」共用。
-     真题按 protoId 买断（与详情共享，已扣过不再扣）；自己写的新题按 caseId 扣费，
-     而 caseId 是按题面算出来的稳定值 —— 同一段题面反复点「开始演易」也只扣一次。 */
-  guardWork: async ({ protoId, caseId, title, free }) => {
-    if (!userStore.isLogged) {
-      void router.push({ name: 'login', query: { redirect: route.fullPath || '/' } })
-      return false
-    }
-    /* 演示案例（首页「进入演示」芯片）：登录即可看，不扣积分、不看买断状态 */
-    if (free) return true
-    /* ⚠ 不给 admin 开口子（2026-11-03 实测反馈）：管理员账号在前台开工也要真的扣分，
-       余额不足就提示并拦住，而不是「余额 0 照样进工作台」。 */
-    const ok = protoId
-      ? await memberStore.ensurePaperUnlocked(protoId)
-      : await memberStore.ensureWorkCharged(caseId || `title:${title}`)
-    if (ok) return true
-    const shortfall = memberStore.lastShortfall
-    const what = protoId ? '这道真题' : '开始一道新题'
-    toastTip(
-      shortfall
-        ? `${shortfall.message}：${what}需要 ${shortfall.need} 积分，当前余额 ${shortfall.balance}，可到「会员中心」充值后再试`
-        : memberStore.error || '积分校验失败，请稍后重试',
-    )
-    return false
-  },
+  ...memberPaymentGuards,
 
   /* ── 沙箱衔接（本轮新增）──────────────────────────────────────────────
      对话里代码生成好之后给一条通往真沙箱的路，跑完的产物再回到这条对话。
