@@ -1,6 +1,6 @@
 <template>
   <Transition name="home-invite" appear>
-    <aside v-if="visible && member.inviteCode" class="home-invite-prompt" aria-labelledby="home-invite-title">
+    <aside v-if="visible && member.inviteCode && !suspended" class="home-invite-prompt" aria-labelledby="home-invite-title">
       <button class="invite-close" type="button" aria-label="关闭邀请提示" @click="dismiss"><Close aria-hidden="true" /></button>
       <div class="invite-heading">
         <span class="invite-symbol"><Share aria-hidden="true" /></span>
@@ -39,6 +39,7 @@ import { useUserStore } from '@/stores/user'
 import { createInviteRegisterUrl } from '@/utils/memberInvite'
 
 const member = useMemberStore()
+defineProps<{ suspended?: boolean }>()
 const user = useUserStore()
 const router = useRouter()
 const visible = ref(false)

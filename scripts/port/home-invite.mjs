@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 export function updateHomeInvite(source) {
+  if (source.includes('<HomeInvitePrompt') && source.includes("import HomeInvitePrompt from '") && source.includes('const homeInvitePrompt = ref<') && source.includes('<SiteNav @invite=')) return source
   const changes = [
     ['<SiteNav />', '<SiteNav @invite="homeInvitePrompt?.open()" />'],
     ["import SiteNav from '@/components/site/SiteNav.vue'", "import SiteNav from '@/components/site/SiteNav.vue'\nimport HomeInvitePrompt from '@/components/site/HomeInvitePrompt.vue'"],
@@ -13,7 +14,7 @@ export function updateHomeInvite(source) {
   ]
   let updated = source.replace(/\r\n/g, '\n')
   for (const [before, after] of changes) {
-    if (updated.includes(after)) continue
+    if (updated.includes(after) || (after.includes('<HomeInvitePrompt') && updated.includes('<HomeInvitePrompt'))) continue
     if (updated.split(before).length !== 2) throw new Error('首页邀请接入锚点发生变化：' + before)
     updated = updated.replace(before, after)
   }
