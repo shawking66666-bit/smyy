@@ -3,8 +3,11 @@ import path from 'node:path'
 
 export function updateMemberPayment(source) {
   let updated = source.replace(/\r\n/g, '\n')
-  if (!updated.includes('class="home-payment-price"')) {
-    updated = updated.replace('      <div class="chips">', `      <p v-if="memberStore.overview" class="home-payment-price">{{ memberStore.pointsGating ? '新题演易 ' + memberStore.priceNew + ' 积分 / 道 · 同题已付费不重复扣分' : '学校版免积分' }}</p>\n      <div class="chips">`)
+  updated = updated.replace(/^      <p v-if="memberStore.overview" class="home-payment-price">.*<\/p>\n/gm, '')
+  if (!updated.includes('class="hint home-payment-price"')) {
+    const oldHint = '<span class="hint">题目支持 PDF / Word / 图片；附件支持 Excel / CSV 等数据文件</span>'
+    if (!updated.includes(oldHint)) throw new Error('找不到首页输入区提示文字')
+    updated = updated.replace(oldHint, `<span v-if="memberStore.overview" class="hint home-payment-price">{{ memberStore.pointsGating ? '新题演易 ' + memberStore.priceNew + ' 积分 / 道 · 同题已付费不重复扣分' : '学校版免积分' }}</span>`)
   }
   if (updated.includes('const memberPaymentGuards = useMemberPayment(')) return updated.replace(/\n/g, source.includes('\r\n') ? '\r\n' : '\n')
   const siteImport = "import SiteNav from '@/components/site/SiteNav.vue'"

@@ -41,6 +41,7 @@ import { generateTaskSwitcher, updateTaskSwitcher } from './task-switcher.mjs'
 import { generateAnimationIsolation } from './animation-isolation.mjs'
 import { generateHomeInvite, updateHomeInvite } from './home-invite.mjs'
 import { generateMemberPayment, updateMemberPayment } from './member-payment.mjs'
+import { generateHomeCaseSample, updateHomeCaseSample } from './home-case-sample.mjs'
 
 const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
 /* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
@@ -51,6 +52,11 @@ const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   ? LEGACY_ROOT
   : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
+
+if (process.argv.includes('--home-case-sample-only')) {
+  generateHomeCaseSample(ROOT)
+  process.exit(0)
+}
 
 if (process.argv.includes('--member-payment-only')) {
   generateMemberPayment(ROOT)
@@ -148,7 +154,7 @@ function updateShellNavigation(source) {
   source = source.replace("import UserMenu from '@/components/UserMenu.vue'\n", '')
   // 兼容尚未应用详情路由修复的旧生成模板。
   source = source.replace('if (core.state.view === want) return', "if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return")
-  return updateMemberPayment(updateHomeInvite(updateTaskSwitcher(updateWorkbenchStatus(applySiteNav(updateMineLibrary(updateShellStartup(source)))))))
+  return updateHomeCaseSample(updateMemberPayment(updateHomeInvite(updateTaskSwitcher(updateWorkbenchStatus(applySiteNav(updateMineLibrary(updateShellStartup(source))))))))
 }
 
 if (process.argv.includes('--navigation-only')) {

@@ -1,0 +1,56 @@
+{
+  "text": "problem.txt",
+  "files": [
+    {
+      "kind": "problem",
+      "path": "C题.pdf",
+      "name": "C题.pdf"
+    },
+    {
+      "kind": "data",
+      "path": "附件1.xlsx",
+      "name": "附件1.xlsx"
+    },
+    {
+      "kind": "data",
+      "path": "附件2.xlsx",
+      "name": "附件2.xlsx"
+    },
+    {
+      "kind": "data",
+      "path": "附件3.xlsx",
+      "name": "附件3.xlsx"
+    },
+    {
+      "kind": "data",
+      "path": "附件4.xlsx",
+      "name": "附件4.xlsx"
+    },
+    {
+      "kind": "data",
+      "path": "result1.xlsx",
+      "name": "result1.xlsx"
+    },
+    {
+      "kind": "data",
+      "path": "result2.xlsx",
+      "name": "result2.xlsx"
+    },
+    {
+      "kind": "data",
+      "path": "result3.xlsx",
+      "name": "result3.xlsx"
+    },
+    {
+      "kind": "data",
+      "path": "result4-2.xlsx",
+      "name": "result4-2.xlsx"
+    },
+    {
+      "kind": "data",
+      "path": "result4-3.xlsx",
+      "name": "result4-3.xlsx"
+    }
+  ],
+  "title": "2026 国赛 C 题 · 微网与外部电网电力调控策略"
+}

@@ -47,7 +47,7 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
             上传附件
           </button>
-          <span class="hint">题目支持 PDF / Word / 图片；附件支持 Excel / CSV 等数据文件</span>
+          <span v-if="memberStore.overview" class="hint home-payment-price">{{ memberStore.pointsGating ? '新题演易 ' + memberStore.priceNew + ' 积分 / 道 · 同题已付费不重复扣分' : '学校版免积分' }}</span>
           <div class="spacer"></div>
           <button class="btn-send" id="home-send" onclick="sendFromHome()">
             开始演易
@@ -55,12 +55,8 @@
           </button>
         </div>
       </div>
-      <p v-if="memberStore.overview" class="home-payment-price">{{ memberStore.pointsGating ? '新题演易 ' + memberStore.priceNew + ' 积分 / 道 · 同题已付费不重复扣分' : '学校版免积分' }}</p>
       <div class="chips">
-        <button class="chip" onclick="demoProblem()">2026 国赛 C 题 · 微网电力调控（进入演示）</button>
-        <button class="chip" onclick="useSample(0)">2026 国赛 A 题 · 药材烘干</button>
-        <button class="chip" onclick="useSample(1)">2026 国赛 B 题 · 干扰源定位</button>
-        <button class="chip" onclick="useSample(2)">2026 MCM-A · 手机电池建模</button>
+        <HomeCaseSample />
       </div>
       <HomeInvitePrompt v-if="route.name === 'home' && userStore.isLogged" :key="userStore.user?.userId || userStore.user?.username" :suspended="paymentPromptActive" ref="homeInvitePrompt" />
     </div>
@@ -226,6 +222,7 @@ import { onMounted, onUnmounted, computed, defineAsyncComponent, h, ref, watch }
 import { useRoute, useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
+import HomeCaseSample from '@/components/site/HomeCaseSample.vue'
 import MemberPaymentConfirm from '@/components/site/MemberPaymentConfirm.vue'
 import { useMemberPayment } from '@/hooks/useMemberPayment'
 import HomeInvitePrompt from '@/components/site/HomeInvitePrompt.vue'
