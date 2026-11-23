@@ -327,11 +327,11 @@ onUnmounted(() => {
   cursor: pointer;
   transition: background 0.16s ease;
 }
-.nav-invite{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 10px;border:0;border-radius:9px;background:#effaf8;color:#0b6e68;font:600 12px/1.4 var(--font-sans);white-space:nowrap;cursor:pointer;transition:background .18s,transform .18s}
+.nav-invite{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 10px;border:0;border-radius:9px;background:#fff1ef;color:#b64b44;font:600 12px/1.4 var(--font-sans);white-space:nowrap;cursor:pointer;transition:background .18s,color .18s,transform .18s}
 .nav-invite svg{width:15px;height:15px}
-.nav-invite:hover{background:#d9f3ef;transform:translateY(-1px)}
+.nav-invite:hover{background:#ffe6e2;color:#9f3934;transform:translateY(-1px)}
 .nav-invite:active{transform:scale(.97)}
-.nav-invite:focus-visible{outline:2px solid #0b6e68;outline-offset:3px}
+.nav-invite:focus-visible{outline:2px solid #b64b44;outline-offset:3px}
 @media(max-width:820px){.nav-invite{padding:6px;min-height:36px}.nav-invite span{display:none}}
 @media(prefers-reduced-motion:reduce){.nav-invite{transition:none}}
 .nav-pts:hover {

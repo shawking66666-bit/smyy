@@ -8,9 +8,9 @@
         <div class="eyebrow">MEMBER CENTER</div>
         <h1>积分中心</h1>
         <p class="sub">
-          站内只有一套价：<b>1 元 = {{ pointsPerCny }} 积分</b>。真题
-          {{ rules.price_paper ?? store.pricePaper }} 积分买断，新题
-          {{ rules.price_new ?? store.priceNew }} 积分一次。
+          站内只有一套价：<b>1 元 = {{ pointsPerCny }} 积分</b>。历年真题消耗
+          {{ rules.price_paper ?? store.pricePaper }} 积分，新题演易消耗
+          {{ rules.price_new ?? store.priceNew }} 积分。
         </p>
       </div>
       <button class="ghost" @click="goHome">返回首页</button>
