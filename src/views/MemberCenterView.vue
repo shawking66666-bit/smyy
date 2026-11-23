@@ -776,7 +776,7 @@ function copyInvite(): void {
   navigator.clipboard
     ?.writeText(inviteRegisterUrl.value)
     .then(() => {
-      copyMsg.value = '邀请链接已复制，发给同学即可'
+      copyMsg.value = '邀请链接已复制，发给用户即可'
     })
     .catch(() => {
       copyMsg.value = '复制失败，请手动选择上方链接'

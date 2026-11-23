@@ -6,7 +6,7 @@
         <span class="invite-symbol"><Share aria-hidden="true" /></span>
         <div>
           <h2 id="home-invite-title">把好用的工具分享给用户</h2>
-          <p>邀请用户注册 双方可获邀请积分</p>
+          <p><InviteRewardHint /></p>
         </div>
       </div>
       <div class="invite-code-label">你的邀请码</div>
@@ -37,6 +37,7 @@ import { ArrowRight, Check, Close, CopyDocument, Share } from '@element-plus/ico
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 import { createInviteRegisterUrl } from '@/utils/memberInvite'
+import InviteRewardHint from '@/components/site/InviteRewardHint.vue'
 
 const member = useMemberStore()
 defineProps<{ suspended?: boolean }>()

@@ -1,11 +1,12 @@
 <!--
   登录页 —— 从 kuaike 的 `views/LoginView.vue` 同步过来
 
-  框架沿用 kuaike 原版（登录 / 注册 / 找回三态、注册三种方式、验证码倒计时、
-  回跳 redirect）；本地改了三处：
+  框架沿用 kuaike 原版（登录 / 注册 / 找回三态、验证码倒计时、
+  回跳 redirect）；本地改动：
     1. 主题：kuaike 的靛紫 #6366f1 换成数模演易的青绿 --c-primary #12a594
     2. 文案：品牌与左栏叙事换成数模演易口径，阶段流用原型的六步
     3. 移除「体验账号」展示与一键填入（公网页面不暴露账号口令）
+    4. 注册仅保留手机号验证码方式
 -->
 <script setup lang="ts">
 import { ref } from 'vue'
@@ -14,6 +15,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { authApi } from '@/api/auth'
 import { AUTH_MODE } from '@/api/http'
+import InviteRewardHint from '@/components/site/InviteRewardHint.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -28,8 +30,6 @@ const confirm = ref('')
 /** 邀请码（选填）：邀请链接 query 带 invite 时自动预填 */
 const inviteCode = ref(typeof route.query.invite === 'string' ? route.query.invite : '')
 const err = ref('')
-const usernameErr = ref('')
-const passwordErr = ref('')
 const ok = ref('')
 const showPwd = ref(false)
 const submitting = ref(false)
@@ -49,10 +49,7 @@ const stageFlow = [
   { num: '陆', name: '陆 | 论文撰写', desc: '梳理图表与逻辑，产出结构完整、符合规范的学术论文。' },
 ]
 
-// 注册方式（账密 / 手机号 / 邮箱）
-const regType = ref<'account' | 'phone' | 'email'>('account')
 const phone = ref('')
-const email = ref('')
 const code = ref('')
 const codeBtnText = ref('获取验证码')
 const codeSending = ref(false)
@@ -78,26 +75,22 @@ function startCountdown(): void {
   }, 1000)
 }
 
-/** 发送验证码：忘记密码走统一账号框，注册按当前 tab 取 principal */
+/** 忘记密码支持手机号或邮箱，注册仅支持手机号。 */
 async function sendCode(): Promise<void> {
   if (codeSending.value) return
-  const isEmailTab = regType.value === 'email'
-  const principal = mode.value === 'forgot' ? username.value.trim() : isEmailTab ? email.value.trim() : phone.value.trim()
+  const principal = mode.value === 'forgot' ? username.value.trim() : phone.value.trim()
   const valid =
     mode.value === 'forgot'
       ? /^(1\d{10}|[^\s@]+@[^\s@]+\.[^\s@]+)$/.test(principal)
-      : isEmailTab
-        ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(principal)
-        : /^1\d{10}$/.test(principal)
+      : /^1\d{10}$/.test(principal)
   if (!valid) {
-    err.value = isEmailTab ? '请输入正确的邮箱地址' : '请输入正确的手机号或邮箱'
+    err.value = mode.value === 'forgot' ? '请输入正确的手机号或邮箱' : '请输入正确的手机号'
     return
   }
   err.value = ''
   codeSending.value = true
   try {
     if (mode.value === 'forgot') await authApi.sendForgetCode(principal)
-    else if (isEmailTab) await authApi.sendEmailCode(principal)
     else await authApi.sendPhoneCode(principal)
     startCountdown()
   } catch (e) {
@@ -118,8 +111,6 @@ async function submit(): Promise<void> {
   if (submitting.value) return
   err.value = ''
   ok.value = ''
-  usernameErr.value = ''
-  passwordErr.value = ''
   submitting.value = true
   try {
     if (mode.value === 'forgot') {
@@ -155,30 +146,17 @@ async function submit(): Promise<void> {
         err.value = '两次输入的密码不一致'
         return
       }
-      const isCaptchaReg = regType.value === 'phone' || regType.value === 'email'
-      const principal =
-        regType.value === 'email' ? email.value : regType.value === 'phone' ? phone.value : username.value
       const e = await userStore.register(
-        principal,
+        phone.value,
         password.value,
         {
-          ...(isCaptchaReg ? { registerType: regType.value, captcha: code.value } : {}),
+          registerType: 'phone',
+          captcha: code.value,
           inviteCode: inviteCode.value.trim(),
         },
       )
       if (e) {
-        // 账密注册：账号/密码格式错误分别落到对应输入框下方，其余走底部。
-        // 字段级提示字号小、贴近输入框，容易被忽略（用户会误以为点击没反应），
-        // 所以同时在底部给一条汇总提示。
-        if (!isCaptchaReg && (e.includes('用户名') || e.includes('5-20位'))) {
-          usernameErr.value = e
-          err.value = '注册信息有误：' + e + '（提示见上方标红输入框）'
-        } else if (!isCaptchaReg && (e.includes('密码') || e.includes('8-20位'))) {
-          passwordErr.value = e
-          err.value = '注册信息有误：' + e + '（提示见上方标红输入框）'
-        } else {
-          err.value = e
-        }
+        err.value = e
         return
       }
     }
@@ -250,30 +228,18 @@ async function submit(): Promise<void> {
           <button class="slider-btn" :class="{ on: mode === 'register' }" @click="switchMode('register')">注册</button>
         </div>
 
-        <div v-if="mode === 'register'" class="reg-tabs">
-          <button type="button" class="reg-tab" :class="{ on: regType === 'account' }" @click="regType = 'account'">账密注册</button>
-          <button type="button" class="reg-tab" :class="{ on: regType === 'phone' }" @click="regType = 'phone'">手机号注册</button>
-          <button type="button" class="reg-tab" :class="{ on: regType === 'email' }" @click="regType = 'email'">邮箱注册</button>
-        </div>
-
         <div class="grid-form">
-          <label v-if="mode !== 'register' || regType === 'account'" class="field">
+          <label v-if="mode !== 'register'" class="field">
             <span class="fl">账号</span>
             <input v-model="username" class="input" type="text" placeholder="请输入账号" @keydown.enter="onSubmitKey" />
-            <span v-if="usernameErr" class="msg err">{{ usernameErr }}</span>
           </label>
 
-          <label v-if="mode === 'register' && regType === 'phone'" class="field">
+          <label v-if="mode === 'register'" class="field">
             <span class="fl">手机号</span>
             <input v-model="phone" class="input" type="tel" placeholder="11 位手机号" @keydown.enter="onSubmitKey" />
           </label>
 
-          <label v-if="mode === 'register' && regType === 'email'" class="field">
-            <span class="fl">邮箱</span>
-            <input v-model="email" class="input" type="email" placeholder="you@example.com" @keydown.enter="onSubmitKey" />
-          </label>
-
-          <label v-if="(mode === 'register' && (regType === 'phone' || regType === 'email')) || mode === 'forgot'" class="field">
+          <label v-if="mode !== 'login'" class="field">
             <span class="fl">验证码</span>
             <div class="pwd-wrap">
               <input v-model="code" class="input" placeholder="6 位验证码" @keydown.enter="onSubmitKey" />
@@ -298,7 +264,6 @@ async function submit(): Promise<void> {
                 <svg v-else viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-6.5 11-6.5S23 12 23 12s-4 6.5-11 6.5S1 12 1 12Z"/><circle cx="12" cy="12" r="2.8"/><line x1="3" y1="3" x2="21" y2="21"/></svg>
               </span>
             </div>
-            <span v-if="passwordErr" class="msg err">{{ passwordErr }}</span>
           </label>
 
           <label v-if="mode !== 'login'" class="field">
@@ -309,7 +274,7 @@ async function submit(): Promise<void> {
           <label v-if="mode === 'register'" class="field">
             <span class="fl">邀请码（选填）</span>
             <input v-model="inviteCode" class="input" type="text" placeholder="SMYY-XXXXXX" @keydown.enter="onSubmitKey" />
-            <span class="msg hint-text">填写邀请码并完成注册，双方各得 100 积分</span>
+            <span class="msg hint-text"><InviteRewardHint /></span>
           </label>
 
           <p v-if="err" class="msg err">{{ err }}</p>
@@ -489,27 +454,6 @@ async function submit(): Promise<void> {
 }
 .slider-btn.on { color: var(--c-primary-ink); }
 
-.reg-tabs {
-  display: flex; align-items: center; gap: 4px;
-  margin: -2px 0 16px; padding: 4px;
-  background: var(--c-primary-soft);
-  border: 1px solid #b8e8e2;
-  border-radius: 12px;
-}
-.reg-tab {
-  flex: 1; height: 34px;
-  border: none; border-radius: 9px;
-  background: transparent;
-  color: var(--c-ink-2);
-  font-size: 13px; font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.reg-tab.on {
-  background: linear-gradient(135deg, var(--c-primary), var(--c-primary-ink));
-  color: #fff;
-  box-shadow: 0 6px 14px -8px rgba(18, 165, 148, 0.6);
-}
 .code-btn {
   position: absolute; right: 10px; top: 50%;
   transform: translateY(-50%);

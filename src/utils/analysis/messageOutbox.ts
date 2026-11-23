@@ -143,10 +143,25 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
     state.items.unshift(...state.items.splice(index, 1))
     resume()
   }
+  async function submit(text: string, files: File[]): Promise<void> {
+    state.paused = true
+    const id = enqueue(text, files)
+    try {
+      const ready = await ports.ready(new AbortController().signal)
+      if (disposed) return
+      if (ready === 'busy') await interruptAndSend(id)
+      else resume()
+    } catch (error) {
+      if (disposed) return
+      const item = state.items.find(item => item.id === id)!
+      item.status = 'failed'
+      item.note = error instanceof Error ? error.message : '发送失败 请核对会话后重试'
+    }
+  }
   function dispose(): void {
     disposed = true
     clearTimeout(timer)
     active?.abort()
   }
-  return { state, enqueue, update, remove, resume, pump, stop, interruptAndSend, dispose }
+  return { state, enqueue, submit, update, remove, resume, pump, stop, interruptAndSend, dispose }
 }

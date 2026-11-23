@@ -1,13 +1,28 @@
+/** 自动题名仅去除明确的赛事与题号前缀，手动名称不经过这里。 */
+export function cleanProblemTitle(title: string): string {
+  return title.trim()
+    .replace(/^(?:赛题|题目)(?:名称|标题)?\s*[:：]\s*/, '')
+    .replace(/^(?:20\d{2}\s*年?\s*)?(?:国赛|(?:高教社杯\s*)?全国(?:大学生)?数学建模竞赛|中国研究生数学建模竞赛|美赛|美国大学生数学建模竞赛)\s*[·•:：\-—]?\s*/i, '')
+    .replace(/^(?:20\d{2}\s*年?\s*)?[A-FＡ-Ｆ]\s*题\s*[·•:：、.．\-—]?\s*/i, '')
+    .trim()
+}
+
 /** 只取题面中明确的标题行，不用题号或正文概括题意。 */
 export function problemTitleFromText(text: string): string {
   const lines = text.split(/\r?\n/).map(line => line.replace(/^\s*#{1,6}\s*/, '').trim()).filter(Boolean).slice(0, 30)
   for (const [index, line] of lines.entries()) {
     const match = line.match(/^(?:[A-FＡ-Ｆ]\s*题|(?:赛题|题目)(?:名称|标题)|题名)\s*[:：、.．]?\s*(.*)$/i)
-    if (!match) continue
-    const title = (match[1] || lines[index + 1] || '').trim()
+    const named = cleanProblemTitle(line)
+    if (!match && (!named || named === line)) continue
+    const title = cleanProblemTitle(match ? match[1] || lines[index + 1] || '' : named)
     if (title.length >= 4 && title.length <= 100 && !/^(?:问题|附件|摘要|目录|请|要求|第\s*\d+\s*页)/.test(title)) return title
   }
   return ''
+}
+
+export function problemTitleFromInput(input: string): string {
+  const heading = input.trim().replace(/^请(?:开始)?(?:解答|分析|求解)\s*/, '').split(/[，,。；;\n]/, 1)[0] || ''
+  return problemTitleFromText(heading)
 }
 
 export async function problemFileTitle(file: File): Promise<string> {

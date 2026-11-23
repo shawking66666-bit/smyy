@@ -122,7 +122,7 @@ try {
     localStorage.setItem('smyy:user', JSON.stringify({username:'outbox-probe',name:'交互测试'}));
     const token='e30.'+btoa(JSON.stringify({sub:'probe',exp:4102444800}))+'.fixture';
     localStorage.setItem('access_token',token); localStorage.setItem('agent_access_token',token);
-    window.__outboxProbe={busy:true,failStop:false,failUpload:false,requests:[]};
+    window.__outboxProbe={busy:false,gate:true,failStop:false,failUpload:false,requests:[]};
     const originalFetch=window.fetch.bind(window);
     window.fetch=async (input,init={})=>{
       const parsed=new URL(String(input),location.href),url=parsed.pathname+parsed.search, p=window.__outboxProbe;
@@ -142,6 +142,7 @@ try {
         if(p.slow){p.busy=true;return new Response(new ReadableStream({start(controller){for(const event of events.slice(0,3))controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify(event)+'\\n\\n'));},cancel(){p.slow=false;}}),{headers:{'Content-Type':'text/event-stream'}});}
         return new Response(events.map(e=>'data: '+JSON.stringify(e)+'\\n\\n').join(''),{headers:{'Content-Type':'text/event-stream'}});
       }
+      if(url.endsWith('/live-interrupts'))return json(p.gate?['reply:probe-gate']:[]);
       if(/\\/(interrupts|form-interrupts)$/.test(url))return json([]);
       if(url.includes('/transcript'))return json({messages:[]});
       if(url.endsWith('/progress'))return json({nextAction:'DONE'});
@@ -165,6 +166,7 @@ try {
   })()`)
   await sleep(1200)
   assert(await evaluate(cdp, `!!document.querySelector('.work-chat-composer') && !document.getElementById('work-input').disabled`), '主工作台统一输入框可用')
+  assert(await evaluate(cdp, `document.querySelectorAll('.work-chat-composer .btn-send').length===1 && !document.querySelector('.interrupt-button') && document.querySelector('.work-chat-composer .btn-send').textContent.trim()==='发送'`), '只保留蓝色发送按钮')
   await evaluate(cdp, `(async()=>{const component=(await import('/src/components/workbench/WorkChatComposer.vue')).default;window.__VUE_HMR_RUNTIME__.reload(component.__hmrId,{...component});await new Promise(r=>setTimeout(r,250));})()`)
   await evaluate(cdp, `(()=>{const ta=document.getElementById('work-input');ta.value='输入法选词';ta.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));ta.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true}));})()`)
   assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item').length===0 && document.getElementById('work-input').value==='输入法选词'`), '输入法选词与 Shift+Enter 不发送')
@@ -174,22 +176,22 @@ try {
   await sleep(50)
   await evaluate(cdp, `(()=>{const ta=document.getElementById('work-input');ta.value='第一条检查数据';ta.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));ta.value='第二条稍后处理';ta.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`)
   await sleep(350)
-  assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item[data-status="queued"]').length===2 && !__outboxProbe.requests.some(r=>r.url.startsWith('/agui/'))`), '运行中两条消息排队且没有提前发出')
+  assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item[data-status="queued"]').length===2 && !__outboxProbe.requests.some(r=>r.url.startsWith('/agui/'))`), '确认卡等待期间消息排队且没有提前发出')
   await evaluate(cdp, `(()=>{const items=document.querySelectorAll('.outbox-item');[...items[0].querySelectorAll('button')].find(b=>b.textContent.includes('编辑')).click();})()`)
   await evaluate(cdp, `(()=>{const ta=document.querySelector('.edit-input');ta.value='第一条更新后的要求';ta.dispatchEvent(new Event('input',{bubbles:true}));[...document.querySelectorAll('.queue-actions button')].find(b=>b.textContent==='保存').click();const items=document.querySelectorAll('.outbox-item');[...items[1].querySelectorAll('button')].find(b=>b.textContent.includes('取消')).click()})()`)
   await sleep(250)
   assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item').length===1 && document.querySelector('.queued-text').textContent.includes('更新后')`), '队列编辑保存和取消生效')
   await evaluate(cdp, `(()=>{const dt=new DataTransfer();dt.items.add(new File(['a,b\\n1,2'],'测试数据.csv',{type:'text/csv'}));const input=document.querySelector('.file-picker');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('work-input').value='请读取这份数据';document.querySelector('.work-chat-composer .btn-send').click()})()`)
   assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item').length===2 && document.querySelector('.queue-files').textContent.includes('测试数据.csv')`), '文件和文字进入同一队列项')
-  await evaluate(cdp, `__outboxProbe.busy=false`)
+  await evaluate(cdp, `__outboxProbe.gate=false;__outboxProbe.busy=false`)
   await sleep(5500)
   const calls = await evaluate(cdp, `__outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')||r.method==='POST'&&r.url.endsWith('/attachments'))`)
   assert(calls.length===3 && calls[0].url.startsWith('/agui/') && calls[1].url.endsWith('/attachments') && calls[2].body.includes('@uploads/测试数据.csv'), '串行发送并先上传附件后提交引用')
   assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item').length===0`), '实际受理后自动隐藏已发送提示')
-  await evaluate(cdp, `(()=>{__outboxProbe.busy=true;__outboxProbe.failStop=true;document.getElementById('work-input').value='打断失败后不能发出';document.querySelector('.interrupt-button').click()})()`)
+  await evaluate(cdp, `(()=>{__outboxProbe.busy=true;__outboxProbe.failStop=true;document.getElementById('work-input').value='打断失败后不能发出';document.querySelector('.work-chat-composer .btn-send').click()})()`)
   await sleep(500)
   assert(await evaluate(cdp, `document.querySelector('.composer-note').textContent.includes('停止失败') && __outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')).length===2`), '停止失败保留队列且不抢发')
-  await evaluate(cdp, `(()=>{__outboxProbe.failStop=false;document.getElementById('work-input').value='优先处理新要求';document.querySelector('.interrupt-button').click()})()`)
+  await evaluate(cdp, `(()=>{__outboxProbe.failStop=false;document.getElementById('work-input').value='优先处理新要求';document.querySelector('.work-chat-composer .btn-send').click()})()`)
   await sleep(5000)
   const afterStop=await evaluate(cdp, `__outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')).map(r=>JSON.parse(r.body).messages[0].content[0].text)`)
   assert(afterStop[2]?.includes('优先处理新要求'), '打断成功后优先发送新要求')
@@ -203,12 +205,12 @@ try {
   const beforeActiveStop=await evaluate(cdp, `__outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')).length`)
   await evaluate(cdp, `(()=>{__outboxProbe.slow=true;document.getElementById('work-input').value='长任务停止验证';document.querySelector('.work-chat-composer .btn-send').click()})()`)
   await sleep(800)
-  await evaluate(cdp, `(()=>{document.getElementById('work-input').value='停止期间排队';document.querySelector('.work-chat-composer .btn-send').click();document.querySelector('.stop-button').click()})()`)
+  await evaluate(cdp, `(()=>{document.getElementById('work-input').value='流式执行时改方向';document.getElementById('work-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()`)
+  await sleep(3500)
+  assert(await evaluate(cdp, `__outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')).length===`+(beforeActiveStop+2)), 'Enter 在流式执行中打断并发送新要求')
+  await evaluate(cdp, `document.querySelector('.stop-button').click()`)
   await sleep(600)
-  assert(await evaluate(cdp, `document.querySelector('.composer-note').textContent.includes('排队消息已暂停') && __outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')).length===`+(beforeActiveStop+1)), '正在流式输出时停止接收并暂停队列')
-  await evaluate(cdp, `document.querySelector('.composer-caption button').click()`)
-  await sleep(2000)
-  assert(await evaluate(cdp, `__outboxProbe.requests.filter(r=>r.url.startsWith('/agui/')).length===`+(beforeActiveStop+2)), '停止后手动继续队列可以发出下一条消息')
+  assert(await evaluate(cdp, `document.querySelector('.composer-note').textContent.includes('排队消息已暂停')`), '独立停止按钮仍然可用')
   await evaluate(cdp, `(()=>{__outboxProbe.busy=true;document.getElementById('work-input').value='切台不能串过去';document.querySelector('.work-chat-composer .btn-send').click();__probeTasks.beginTask({title:'另一道测试题目需要独立会话和上下文',protoId:'',fromDetail:false})})()`)
   await sleep(250)
   assert(await evaluate(cdp, `document.querySelectorAll('.outbox-item').length===0`), '切换任务清理旧队列')

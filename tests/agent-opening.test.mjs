@@ -24,10 +24,11 @@ const bundled = await build({
     export { buildCodePrompt } from '@/api/codeRun';
     export { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening';
     export { resolveCase, buildRequest, buildAskPrompt, prepareAttachments, holdFiles, resetHeld, syncProblemTitle } from '@/stores/analysis';
-    export { beginTask, captureTask, getTask, setTaskCase, setTaskThread } from '@/stores/tasks';
+    export { beginTask, captureTask, getTask, patchTask, setTaskCase, setTaskThread } from '@/stores/tasks';
+    export { workTaskTitle } from '@/utils/workTaskTitle';
     export { refreshTaskScope } from '@/stores/taskScope';
     export { normalizeContract } from '@/utils/analysis/normalize';
-    export { problemTitleFromText, problemFileTitle } from '@/utils/problemFileTitle';
+    export { cleanProblemTitle, problemTitleFromText, problemTitleFromInput, problemFileTitle } from '@/utils/problemFileTitle';
   `, resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
@@ -43,6 +44,33 @@ const bundled = await build({
 })
 const M = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'))
 const typed = '请分析某小区微网的光伏与储能调度，比较不同购电方案的成本，并解释模型假设和约束，同时讨论用电高峰对结果的影响。'
+
+test('自动题名去掉年份赛事与题号，保留题名内容和英文间隔', () => {
+  for (const title of ['2026 国赛 C 题 · 微网与外部电网电力调控策略',
+    '2026年全国大学生数学建模竞赛 C题 微网与外部电网电力调控策略',
+    '2026 年高教社杯全国大学生数学建模竞赛 C 题 · 微网与外部电网电力调控策略',
+    '题目名称：C题：微网与外部电网电力调控策略']) {
+    assert.equal(M.cleanProblemTitle(title), '微网与外部电网电力调控策略')
+    assert.equal(M.problemTitleFromText(title + '\n正文'), '微网与外部电网电力调控策略')
+  }
+  assert.equal(M.cleanProblemTitle('E题 · SEM 广告投放策略'), 'SEM 广告投放策略')
+  assert.equal(M.cleanProblemTitle('2026 年市场预测'), '2026 年市场预测')
+})
+
+test('题名未识别前显示题目文件名，不把解题指令当标题；手动名称不清洗', () => {
+  assert.equal(M.workTaskTitle({ title: typed, protoId: '', paperNames: ['C题.pdf'] }), 'C题')
+  assert.equal(M.workTaskTitle({ title: typed, protoId: '', displayTitle: '2026 国赛 C 题 · 微网调控策略' }), '微网调控策略')
+  assert.equal(M.workTaskTitle({ title: typed, protoId: '', displayTitle: '2026 国赛 C 题 · 我的实验', displayTitleSource: 'manual' }), '2026 国赛 C 题 · 我的实验')
+})
+
+test('截图中的解题指令可直接识别纯题名，旧任务的 C题 兜底不会遮住题名', () => {
+  const input = '请开始解答 2026 国赛 C 题 · 微网与外部电网电力调控策略，题目与数据见附件。'
+  assert.equal(M.problemTitleFromInput(input), '微网与外部电网电力调控策略')
+  for (const displayTitle of [undefined, 'C题']) {
+    assert.equal(M.workTaskTitle({title:input,displayTitle,protoId:'',paperNames:['C题.pdf']}), '微网与外部电网电力调控策略')
+  }
+  assert.equal(M.problemTitleFromInput(typed), '')
+})
 
 test('题名识别使用明确题号或题名标签，保留英文间隔，缺题名时不猜测', () => {
   assert.equal(M.problemTitleFromText('2026 年数学建模竞赛题目\n（请先阅读论文规范）\nC 题 微网与外部电网电力调控策略\n微网是为解决光伏发电'), '微网与外部电网电力调控策略')
@@ -73,6 +101,49 @@ test('附件准备在预热前提取题名并更新显示，保留任务身份�
   M.holdFiles('home', [new File(['C题 不该使用的附件标题'], 'C题.txt')], 'data')
   await M.prepareAttachments(ref.caseId, 'data-only-title', 'C题', true)
   assert.ok(messages[1].startsWith('C题\n\n'))
+  M.resetHeld()
+})
+
+test('带完整解题指令上传题目仍预读纯题名，数据文件不参与，原文和任务身份不变', async () => {
+  const input = '请开始解答 2026 国赛 C 题 · 微网与外部电网电力调控策略，题目与数据见附件。'
+  const { task, ref, handle } = titleTask(input)
+  const messages = []
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/agui/run/')) {
+      messages.push(JSON.parse(init.body).messages[0].content[0].text)
+      return new Response('data: {"type":"RUN_FINISHED"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+    }
+    return Response.json({ fileName: 'C题.txt', ref: '@uploads/C.txt', size: 30 })
+  }
+  M.resetHeld()
+  M.holdFiles('home', [new File(['题目名称：数据附件不应该作为题名'], '附件1.txt')], 'data')
+  M.holdFiles('home', [new File(['C题 微网与外部电网电力调控策略'], 'C题.txt')], 'problem')
+  await M.prepareAttachments(ref.caseId, task.threadId, input, true, handle)
+  assert.ok(messages[0].startsWith('微网与外部电网电力调控策略\n\n'))
+  const updated = M.getTask(task.id)
+  assert.equal(M.workTaskTitle(updated), '微网与外部电网电力调控策略')
+  assert.equal(updated.displayTitleSource, 'auto')
+  assert.equal(M.buildRequest(ref).problem.text, input)
+  assert.ok(M.buildAnalysisPrompt(M.buildRequest(ref)).startsWith(input + '\n\n'))
+  for (const key of ['id', 'title', 'caseId', 'threadId']) assert.equal(updated[key], task[key])
+  M.resetHeld()
+})
+
+test('题目内容没有明确题名时使用文件名，不使用解题指令', async () => {
+  const { task, ref, handle } = titleTask(typed)
+  const messages = []
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/agui/run/')) {
+      messages.push(JSON.parse(init.body).messages[0].content[0].text)
+      return new Response('data: {"type":"RUN_FINISHED"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+    }
+    return Response.json({ fileName: 'C题.txt', ref: '@uploads/C.txt', size: 4 })
+  }
+  M.resetHeld()
+  M.holdFiles('home', [new File(['没有明确的题名'], 'C题.txt')], 'problem')
+  await M.prepareAttachments(ref.caseId, task.threadId, typed, true, handle)
+  assert.equal(M.workTaskTitle(M.getTask(task.id)), 'C题')
+  assert.ok(messages[0].startsWith('C题\n\n'))
   M.resetHeld()
 })
 
@@ -151,13 +222,13 @@ test('真实附件准备请求先以题名或原文预热，再上传，预热�
   M.resetHeld()
 })
 
-function titleTask() {
+function titleTask(title = 'C题') {
   const jwt = `header.${Buffer.from(JSON.stringify({ userId: 'opening-user', exp: 4_000_000_000 })).toString('base64url')}.signature`
   for (const key of ['access_token', 'agent_access_token']) localStorage.setItem(key, jwt)
   for (const key of ['user_id', 'agent_user_id']) localStorage.setItem(key, 'opening-user')
   M.refreshTaskScope()
-  const task = M.beginTask({ title: 'C题', protoId: '', fromDetail: false })
-  const ref = M.resolveCase('', '', false, false, ['C题.pdf'])
+  const task = M.beginTask({ title, protoId: '', fromDetail: false, paperNames: ['C题.pdf'] })
+  const ref = M.resolveCase('', title === 'C题' ? '' : title, false, false, ['C题.pdf'])
   M.setTaskCase(task.id, ref.caseId)
   M.setTaskThread(task.id, `session-${task.id}`)
   return { task: M.getTask(task.id), ref, handle: M.captureTask(task.id) }
@@ -200,14 +271,72 @@ test('旧的站点预热和阶段自动标题可修正，用户自定义名称�
   const { task, ref, handle } = titleTask()
   for (const title of [M.buildSessionReadyPrompt('C题').replace(/\s+/g, ' ').slice(0, 40) + '…',
     M.buildSessionReadyPrompt('完整题名').replace(/\s+/g, ' ').slice(0, 40) + '…',
-    '（站点自动消息）我接下来要给你一道数学建模题…', '这是同一道数学建模赛题的下一阶段：**S2 分析动画**…']) {
+    '（站点自动消息）我接下来要给你一道数学建模题…', '这是同一道数学建模赛题的下一阶段：**S2 分析动画**…',
+    '这是站点「数模演易」的会话预热说明…', '这是站点【数模演易】的会话预热说明…']) {
     remoteTitle = title
     await M.syncProblemTitle(ref, handle, task.threadId, '完整题名')
   }
-  assert.equal(patches.length, 4)
+  assert.equal(patches.length, 6)
   remoteTitle = '我的电网调度实验'
   await M.syncProblemTitle(ref, handle, task.threadId, '完整题名')
-  assert.equal(patches.length, 4)
+  assert.equal(patches.length, 6)
+  assert.equal(M.getTask(task.id).displayTitle, remoteTitle)
+  assert.equal(M.getTask(task.id).displayTitleSource, 'manual')
+})
+
+test('原始指令截断名及前次自动题名可更新成纯题名', async () => {
+  const input = '请开始解答 2026 国赛 C 题 · 微网与外部电网电力调控策略，题目与数据见附件。'
+  const { task, ref, handle } = titleTask(input)
+  let remoteTitle = input.replace(/\s+/g, ' ').slice(0, 40) + '…'
+  const patches = []
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/title')) {
+      remoteTitle = JSON.parse(init.body).title
+      patches.push(remoteTitle)
+      return new Response(null, { status: 204 })
+    }
+    if (String(url).includes('/sessions?')) return Response.json([{ sessionId: task.threadId, title: remoteTitle }])
+    return Response.json({})
+  }
+  await M.syncProblemTitle(ref, handle, task.threadId, '2026 国赛 C 题 · 微网与外部电网电力调控策略')
+  assert.equal(remoteTitle, '微网与外部电网电力调控策略')
+  await M.syncProblemTitle(ref, handle, task.threadId, '微网与外部电网的电力调控策略')
+  assert.equal(remoteTitle, '微网与外部电网的电力调控策略')
+  assert.equal(M.workTaskTitle(M.getTask(task.id)), remoteTitle)
+  assert.equal(patches.length, 2)
+})
+
+test('已有 C题 文件名兜底可从原始指令修正两处名称', async () => {
+  const input = '请开始解答 2026 国赛 C 题 · 微网与外部电网电力调控策略，题目与数据见附件。'
+  const {task,ref,handle}=titleTask(input)
+  M.patchTask(task.id,{displayTitle:'C题',displayTitleSource:'auto'})
+  let remoteTitle='C题'
+  globalThis.fetch=async (url,init)=>{
+    if(String(url).includes('/sessions?'))return Response.json([{sessionId:task.threadId,title:remoteTitle}])
+    if(String(url).endsWith('/title'))remoteTitle=JSON.parse(init.body).title
+    return Response.json({})
+  }
+  await M.syncProblemTitle(ref,handle,task.threadId,'C题')
+  assert.equal(remoteTitle,'微网与外部电网电力调控策略')
+  assert.equal(M.getTask(task.id).displayTitle,remoteTitle)
+})
+
+test('手动命名任务不会被文件预读或读题契约覆盖', async () => {
+  const { task, ref, handle } = titleTask()
+  M.patchTask(task.id, { displayTitle: '我的电网实验', displayTitleSource: 'manual' })
+  let titleRequests = 0
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/sessions?') || String(url).endsWith('/title')) titleRequests++
+    if (String(url).includes('/agui/run/')) return new Response('data: {"type":"RUN_FINISHED"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+    return Response.json({ fileName: 'C题.txt', ref: '@uploads/C.txt', size: 4 })
+  }
+  M.resetHeld()
+  M.holdFiles('home', [new File(['C题 微网调控策略'], 'C题.txt')], 'problem')
+  await M.prepareAttachments(ref.caseId, task.threadId, '我的电网实验', true, handle)
+  await M.syncProblemTitle(ref, handle, task.threadId, '2026 国赛 C 题 · 微网调控策略')
+  assert.equal(M.workTaskTitle(M.getTask(task.id)), '我的电网实验')
+  assert.equal(titleRequests, 0)
+  M.resetHeld()
 })
 
 test('题名同步失败保留本地提取结果；缺题名时不请求、不编造', async () => {

@@ -44,6 +44,7 @@ export interface WorkbenchSnapshot {
   updatedAt: number
   title: string
   displayTitle?: string
+  displayTitleSource?: 'auto' | 'manual'
   protoId: string
   fromDetail: boolean
   createdAt: number
@@ -82,6 +83,7 @@ function coerce(raw: unknown): WorkbenchSnapshot | null {
     updatedAt,
     title: str(o.title),
     displayTitle: str(o.displayTitle),
+    displayTitleSource: o.displayTitleSource === 'manual' ? 'manual' : 'auto',
     protoId: str(o.protoId),
     fromDetail: o.fromDetail === true,
     createdAt: num(o.createdAt, updatedAt),

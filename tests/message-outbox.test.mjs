@@ -22,6 +22,69 @@ function setup(t, overrides = {}) {
   return { outbox, calls }
 }
 
+test('统一发送 空闲时不打断并正常上传附件', async t => {
+  const { outbox, calls } = setup(t)
+  await outbox.submit('检查数据', [new File(['a'], '数据.csv')]); await tick()
+  assert.deepEqual(calls.map(call => call[0]), ['upload', 'send'])
+  assert.match(calls[1][1], /@uploads\/数据.csv/)
+})
+
+test('统一发送 忙时先打断再发送新要求', async t => {
+  let busy = true
+  const { outbox, calls } = setup(t, {
+    ready: async () => busy ? 'busy' : 'ready',
+    interrupt: async () => { calls.push(['interrupt']); busy = false },
+  })
+  outbox.enqueue('旧队列', []); await tick()
+  await outbox.submit('新要求', []); await tick()
+  assert.deepEqual(calls.slice(0, 2), [['interrupt'], ['send', '新要求']])
+})
+
+test('统一发送 停止失败保留新消息且不发送', async t => {
+  const { outbox, calls } = setup(t, {
+    ready: async () => 'busy', interrupt: async () => { throw Error('停止不可用') },
+  })
+  await outbox.submit('新要求', []); await tick()
+  assert.deepEqual(calls, [])
+  assert.equal(outbox.state.items[0].status, 'queued')
+  assert.equal(outbox.state.paused, true)
+  assert.match(outbox.state.note, /停止失败/)
+})
+
+test('统一发送 确认卡等待处理 不自动打断', async t => {
+  const { outbox, calls } = setup(t, { ready: async () => 'gate' })
+  await outbox.submit('新要求', []); await tick()
+  assert.deepEqual(calls, [])
+  assert.match(outbox.state.items[0].note, /确认卡/)
+})
+
+test('统一发送 状态查询失败保留消息供重试', async t => {
+  const { outbox, calls } = setup(t, { ready: async () => { throw Error('查询失败') } })
+  await outbox.submit('新要求', [])
+  assert.deepEqual(calls, [])
+  assert.equal(outbox.state.items[0].status, 'failed')
+  assert.equal(outbox.state.items[0].note, '查询失败')
+})
+
+test('统一发送 可打断当前仍在流式接收的消息', async t => {
+  let busy = false
+  const { outbox, calls } = setup(t, {
+    ready: async () => busy ? 'busy' : 'ready',
+    send: async (text, signal, accepted) => {
+      calls.push(['send', text]); accepted()
+      if (text === '长任务') {
+        busy = true
+        await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }))
+      }
+      return { ok: true, note: '' }
+    },
+    interrupt: async () => { calls.push(['interrupt']); busy = false },
+  })
+  await outbox.submit('长任务', []); await tick()
+  await outbox.submit('改方向', []); await tick(); await outbox.pump()
+  assert.deepEqual(calls, [['send', '长任务'], ['interrupt'], ['send', '改方向']])
+})
+
 test('文字和文件先上传再同发 引用来自真实上传结果', async t => {
   const { outbox, calls } = setup(t)
   outbox.enqueue('检查数据', [new File(['a'], '数据.csv')])

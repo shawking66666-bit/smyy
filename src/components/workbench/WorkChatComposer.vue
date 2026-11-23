@@ -34,8 +34,7 @@
           <span class="hint">Enter 发送 · Shift+Enter 换行</span>
           <div class="spacer" />
           <button class="btn-ghost stop-button" type="button" aria-label="停止当前任务" title="停止当前任务" :disabled="outbox.state.stopping" @click="stop"><VideoPause /><span class="stop-label">{{ outbox.state.stopping ? '正在停止' : '停止' }}</span></button>
-          <button class="btn-ghost interrupt-button" type="button" :disabled="outbox.state.stopping" @click="submit(true)">打断并发送</button>
-          <button class="btn-send" type="button" :disabled="outbox.state.stopping" @click="submit(false)">发送<Position /></button>
+          <button class="btn-send" type="button" :disabled="outbox.state.stopping" @click="submit()">发送<Position /></button>
         </div>
       </div>
       <div v-if="outbox.state.paused" class="composer-caption"><button type="button" @click="outbox.resume()">继续发送队列</button></div>
@@ -69,15 +68,13 @@ const editText = ref('')
 const accept = ALLOWED_EXTENSIONS.map(ext => `.${ext}`).join(',')
 const statusLabel: Record<DeliveryStatus, string> = { queued: '待发送', uploading: '上传中', sending: '发送中', sent: '已发送', failed: '未完成', stopped: '已停止' }
 
-function submit(interrupt = false): void {
+function submit(): void {
   const text = input.value?.value.trim() || ''
   if (!text && !files.value.length) { error.value = '写一句话或添加文件后再发送'; return }
   error.value = ''
-  if (interrupt) outbox.value.state.paused = true
-  const id = outbox.value.enqueue(text, [...files.value])
+  void outbox.value.submit(text, [...files.value])
   files.value = []
   if (input.value) { input.value.value = ''; input.value.style.height = 'auto' }
-  if (interrupt) void outbox.value.interruptAndSend(id)
 }
 function addFiles(incoming: File[]): void {
   const result = precheckFiles(incoming)
@@ -174,13 +171,12 @@ onBeforeUnmount(() => {
 .composer-note { color: #475569; font-size: 12px; margin: 7px 0; }
 .composer-note.error { color: #b42318; }
 .composer-caption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; color: #7b8797; font-size: 11px; }
-.work-chat-composer .interrupt-button { color: #2563eb; }
 .work-chat-composer .btn-send { background: #2563eb; color: #fff; }
 .work-chat-composer .btn-send:hover:not(:disabled) { background: #1d4ed8; }
 .outbox-enter-active, .outbox-leave-active, .outbox-move { transition: opacity .18s ease, transform .18s ease; }
 .outbox-enter-from, .outbox-leave-to { opacity: 0; transform: translateY(8px) scale(.98); }
 @media (max-width: 700px) {
-  #view-work .work-chat-composer .cbar { display: grid; grid-template-columns: 32px 32px minmax(0, 1fr) auto; gap: 4px; padding-left: 112px; }
+  #view-work .work-chat-composer .cbar { display: grid; grid-template-columns: 32px 32px minmax(0, 1fr); gap: 4px; padding-left: 112px; }
   .work-chat-composer .hint, .file-label, .stop-label, .work-chat-composer .spacer { display: none; }
   .work-chat-composer .btn-ghost { padding: 7px 4px; font-size: 12px; white-space: nowrap; }
   .work-chat-composer .btn-send { padding: 7px 8px; font-size: 12px; }

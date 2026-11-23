@@ -76,7 +76,7 @@ import { createUuid } from '@/utils/uuid'
 import { commandedPhase } from '@/utils/analysis/taskPhase'
 import { getTask, patchTask } from '@/stores/tasks'
 import { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening'
-import { problemFileTitle } from '@/utils/problemFileTitle'
+import { cleanProblemTitle, problemFileTitle, problemTitleFromInput } from '@/utils/problemFileTitle'
 import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 import { reactive, watch } from 'vue'
 import { taskScope, taskScopeSignal } from '@/stores/taskScope'
@@ -986,13 +986,14 @@ async function prepareAttachments(
   if (!pending && !(rotated && carryable)) return { threadId, failed: [] }
   const papers = [...heldFiles.home, ...heldFiles.work,
     ...uploadedBlobs.home.values(), ...uploadedBlobs.work.values()].filter(entry => entry.kind === 'problem')
-  const paper = papers.find(({ file }) => opening === file.name || opening === file.name.replace(/\.[^.]+$/, ''))
-  if (paper) {
-    const title = await problemFileTitle(paper.file)
+  const paper = papers[0]
+  if (paper && (!handle || getTask(handle.taskId)?.displayTitleSource !== 'manual')) {
+    const fileName = paper.file.name.replace(/\.[^.]+$/, '')
+    const title = await problemFileTitle(paper.file) || problemTitleFromInput(opening) || cleanProblemTitle(fileName) || fileName
     if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
     if (title) {
       opening = title
-      if (handle) patchTask(handle.taskId, { displayTitle: title })
+      if (handle) patchTask(handle.taskId, { displayTitle: title, displayTitleSource: 'auto' })
     }
   }
   /* ① 先确认这座会话还能用（已删 / 别人的 → 换新会话，顺带把附件搬过去）。
@@ -1905,9 +1906,12 @@ function buildRequest(ref: CaseRef): ProblemAnalysisRequest {
 
 /** 题名来自与工作台相同的契约结果；修正自动开场名，保留用户另起的名称。 */
 async function syncProblemTitle(ref: CaseRef, handle: TaskHandle, threadId: string, title: string): Promise<void> {
-  const next = title.trim()
+  const next = cleanProblemTitle(title) || problemTitleFromInput(getTask(handle.taskId)?.title || '')
   if (!next || !isTaskHandleCurrent(handle)) return
-  patchTask(handle.taskId, { displayTitle: next })
+  const task = getTask(handle.taskId)!
+  if (task.displayTitleSource === 'manual') return
+  const previous = task.displayTitle || ''
+  patchTask(handle.taskId, { displayTitle: next, displayTitleSource: 'auto' })
   const isCurrent = () => isTaskHandleCurrent(handle)
   try {
     const sessions = await listSessions(AGENT_ID, true, { isCurrent })
@@ -1915,7 +1919,8 @@ async function syncProblemTitle(ref: CaseRef, handle: TaskHandle, threadId: stri
     const session = sessions.find((item) => item.sessionId === threadId)
     if (!session || session.title === next) return
     const opening = agentOpening(ref.title, ref.source === 'user' ? ref.text : '')
-    const originalTitles = [opening, taskForCase(ref.caseId, handle.taskId)?.title || ref.title, next]
+    const originalTitles = [opening, task.title, previous, title, next,
+      ...task.paperNames.flatMap(name => [name, name.replace(/\.[^.]+$/, '')])]
     const generated = originalTitles.flatMap((text) => [text, buildSessionReadyPrompt(text)]).map((text) => {
       const normalized = text.replace(/\s+/g, ' ').trim()
       return normalized.length > 40 ? normalized.slice(0, 40).trimEnd() + '…' : normalized
@@ -1923,8 +1928,12 @@ async function syncProblemTitle(ref: CaseRef, handle: TaskHandle, threadId: stri
     const current = session.title?.trim() || ''
     if (current && !generated.includes(current) &&
       !current.startsWith('（站点自动消息）') &&
+      !/^这是站点[「【“"]?数模演易/.test(current) &&
       !current.startsWith('这是一道数学建模赛题') &&
-      !current.startsWith('这是同一道数学建模赛题')) return
+      !current.startsWith('这是同一道数学建模赛题')) {
+      patchTask(handle.taskId, { displayTitle: current, displayTitleSource: 'manual' })
+      return
+    }
     await setSessionTitle(AGENT_ID, threadId, next, { isCurrent })
   } catch (cause) {
     console.warn('[analysis] 题名已更新到工作台，平台会话名称同步失败，重新进入任务时重试',
@@ -3156,6 +3165,12 @@ export async function reuse(c: CaseRef): Promise<boolean> {
   const reuseThread = threadOf(c.caseId)
   watchSession(reuseThread, c.caseId)
   void rebuildGateFor(reuseThread)
+
+  const knownTitle = task?.displayTitle || problemTitleFromInput(task?.title || '')
+  if (titleHandle && knownTitle) {
+    await syncProblemTitle(c, titleHandle, reuseThread, knownTitle)
+    if (scopeSignal.aborted) return false
+  }
 
   if (state.status === 'running') return false
   /* 用户点了重跑：会话里的旧产物是上一轮留下的，接回来就等于没重跑 */
