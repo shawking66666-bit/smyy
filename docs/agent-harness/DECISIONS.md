@@ -4,6 +4,10 @@ This file records durable decisions that affect how coding agents work on this
 repository. For architecture decisions with trade-offs, create a separate ADR
 under `adr/`.
 
+## 2026-11-23: 对话按可见正文分隔过程
+
+live 展示层只在实际可见正文或错误出现时分隔过程区。reasoning、工具调用、空文本和过滤后无正文的消息共享同一个过程区；单个 reasoning/tool 结束不代表整轮结束。保留折叠摘要与转圈节点，更新详情不重启动画。原始事件、正文和机器协议保持原样，讲解质量从总控定义的面向用户输出约定约束。见 `specs/dialogue-output-20261123/task.md`。
+
 ## 2026-11-23: S5 改用 LaTeX/PDF
 
 用户版数学建模解答助手停用论文 Word 生成。保留 S5a 框架、Markdown 内容审查与 S4 证据链；S5b 在润色后编写同版 LaTeX，用 XeLaTeX/latexmk 编译，交付 PDF 与可独立编译的源码 ZIP。按用户随后澄清，模板类和样式与 E:/数模演易/模板/国赛LaTeX模板_CUMCMThesis 原件逐字节一致，停用替换字体的派生类；默认电子版无前置页。平台需预装原模板字体、完整 TeX/Poppler，缺环境明确失败，不回退 Word 或其他字体。

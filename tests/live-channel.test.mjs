@@ -137,6 +137,68 @@ const think = (id, s) => [
   { type: 'REASONING_MESSAGE_END', messageId: id },
 ]
 
+async function waitForText(el) {
+  const until = Date.now() + 3000
+  while (live.liveBlocks(el).some(b => b.kind === 'text' && b.text !== b.raw)) {
+    assert.ok(Date.now() < until, '真实打字机应排空文本')
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+}
+
+test('没有可见正文的连续事件共用思考区，工具或单段思考结束后仍持续运行', async () => {
+  const el = new El('continuous-process')
+  live.liveMount(el)
+  live.liveFeedOn(el, { type: 'RUN_STARTED' })
+  const events = [
+    ...think('r1', '核对输入'),
+    ...say('hidden', '<analysis>内部分析</analysis>'),
+    ...say('empty', '   '),
+    ...say('progress', '[进度] 阶段=S1a 状态=执行中'),
+    { type: 'TOOL_CALL_START', toolCallId: 'read', toolCallName: 'read_file' },
+    { type: 'TOOL_CALL_END', toolCallId: 'read' },
+    ...think('r2', '核对模型'),
+  ]
+  for (const ev of events) {
+    live.liveFeedOn(el, ev)
+    await waitForText(el)
+    live.liveRender(el)
+    assert.equal((el.innerHTML.match(/<details /g) || []).length, 1)
+    assert.equal((el.innerHTML.match(/class="lv-spin"/g) || []).length, 1)
+    assert.match(el.innerHTML, /data-lvk="f0"/)
+  }
+  live.liveFeedOn(el, { type: 'RUN_FINISHED' })
+  settle(el)
+  live.liveRender(el)
+  assert.equal((el.innerHTML.match(/<details /g) || []).length, 1)
+  assert.doesNotMatch(el.innerHTML, /lv-spin/)
+  assert.match(el.innerHTML, /内部分析/)
+})
+
+test('只有可见正文分隔思考，完成的前段不转圈，运行的后段只有一个转圈', async () => {
+  const el = new El('answer-separates-process')
+  live.liveMount(el)
+  for (const ev of [...think('before', '检查条件'), ...say('answer', '建议采用线性规划'),
+    ...think('after', '核对约束')]) live.liveFeedOn(el, ev)
+  await waitForText(el)
+  live.liveRender(el)
+  assert.equal((el.innerHTML.match(/<details /g) || []).length, 2)
+  assert.equal((el.innerHTML.match(/class="lv-spin"/g) || []).length, 1)
+  assert.match(el.innerHTML, /<\/details>[\s\S]*lv-answer[\s\S]*<details/)
+  settle(el)
+  live.liveRender(el)
+  assert.doesNotMatch(el.innerHTML, /lv-spin/)
+})
+
+test('错误结束连续思考并显示错误原因', () => {
+  const el = new El('failed-process')
+  live.liveMount(el)
+  for (const ev of [...think('r', '核对输入'), { type: 'RUN_ERROR', message: '附件读取失败' }]) live.liveFeedOn(el, ev)
+  live.liveRender(el)
+  assert.doesNotMatch(el.innerHTML, /lv-spin/)
+  assert.match(el.innerHTML, /lv-error[\s\S]*附件读取失败/)
+  settle(el)
+})
+
 test('实时事件流隐藏协议正文，保留答案、原始块、思考过程与错误', () => {
   const el = new El('filtered-live')
   live.liveMount(el)
