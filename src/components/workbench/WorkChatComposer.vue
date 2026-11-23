@@ -27,18 +27,17 @@
             <button type="button" :aria-label="`移除 ${file.name}`" @click="files.splice(index, 1)"><Close /></button>
           </span>
         </TransitionGroup>
-        <textarea id="work-input" ref="input" rows="1" placeholder="说说你的想法 也可以拖入文件或粘贴图片" aria-label="对话消息" @keydown="onKeydown" @paste="onPaste" />
+        <textarea id="work-input" ref="input" rows="2" placeholder="说说你的想法 也可以拖入文件或粘贴图片" aria-label="对话消息" @keydown="onKeydown" @paste="onPaste" />
         <div class="cbar">
           <input ref="picker" class="file-picker" type="file" multiple :accept="accept" @change="onPick" />
           <button class="btn-ghost" type="button" aria-label="添加文件" @click="picker?.click()"><Paperclip /><span class="file-label">添加文件</span></button>
           <span class="hint">Enter 发送 · Shift+Enter 换行</span>
           <div class="spacer" />
           <button class="btn-ghost stop-button" type="button" aria-label="停止当前任务" title="停止当前任务" :disabled="outbox.state.stopping" @click="stop"><VideoPause /><span class="stop-label">{{ outbox.state.stopping ? '正在停止' : '停止' }}</span></button>
-          <button class="btn-ghost interrupt-button" type="button" :disabled="outbox.state.stopping || checkingFiles > 0" @click="submit(true)">打断并发送</button>
-          <button class="btn-send" type="button" :disabled="outbox.state.stopping || checkingFiles > 0" @click="submit(false)">{{ checkingFiles ? '检查附件中' : '发送' }}<Position /></button>
+          <button class="btn-ghost interrupt-button" type="button" :disabled="outbox.state.stopping" @click="submit(true)">打断并发送</button>
+          <button class="btn-send" type="button" :disabled="outbox.state.stopping" @click="submit(false)">发送<Position /></button>
         </div>
       </div>
-      <!-- 2026-11-10：常驻小字提示已删（用户定版）；这行只在队列暂停、可点「继续发送队列」时出现 -->
       <div v-if="outbox.state.paused" class="composer-caption"><button type="button" @click="outbox.resume()">继续发送队列</button></div>
     </div>
   </div>
@@ -51,7 +50,7 @@ import { useRoute } from 'vue-router'
 import { Close, Document, EditPen, Paperclip, Position, RefreshRight, VideoPause } from '@element-plus/icons-vue'
 import { createWorkChatOutbox } from '@/legacy/bridge/workChat'
 import { RETRY_GATE_PROMPT } from '@/utils/analysis/turnHandoff'
-import { fetchAttachmentMaxBytes, precheckFiles } from '@/api/attachment'
+import { precheckFiles } from '@/api/attachment'
 import { ALLOWED_EXTENSIONS } from '@/types/sandbox'
 import { currentId } from '@/stores/tasks'
 import { taskScope } from '@/stores/taskScope'
@@ -65,14 +64,12 @@ const input = ref<HTMLTextAreaElement | null>(null)
 const picker = ref<HTMLInputElement | null>(null)
 const dragging = ref(false)
 const error = ref('')
-const checkingFiles = ref(0)
 const editing = ref('')
 const editText = ref('')
 const accept = ALLOWED_EXTENSIONS.map(ext => `.${ext}`).join(',')
 const statusLabel: Record<DeliveryStatus, string> = { queued: '待发送', uploading: '上传中', sending: '发送中', sent: '已发送', failed: '未完成', stopped: '已停止' }
 
 function submit(interrupt = false): void {
-  if (checkingFiles.value) return
   const text = input.value?.value.trim() || ''
   if (!text && !files.value.length) { error.value = '写一句话或添加文件后再发送'; return }
   error.value = ''
@@ -82,14 +79,8 @@ function submit(interrupt = false): void {
   if (input.value) { input.value.value = ''; input.value.style.height = 'auto' }
   if (interrupt) void outbox.value.interruptAndSend(id)
 }
-async function addFiles(incoming: File[]): Promise<void> {
-  if (!incoming.length) return
-  const composer = outbox.value
-  checkingFiles.value++
-  const maxBytes = await fetchAttachmentMaxBytes()
-  if (outbox.value !== composer || !input.value) return
-  checkingFiles.value--
-  const result = precheckFiles(incoming, maxBytes)
+function addFiles(incoming: File[]): void {
+  const result = precheckFiles(incoming)
   error.value = result.rejected.map(item => item.message).join('；')
   for (const file of result.accepted) {
     if (!files.value.some(item => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) files.value.push(file)
@@ -97,13 +88,13 @@ async function addFiles(incoming: File[]): Promise<void> {
 }
 function onPick(event: Event): void {
   const target = event.target as HTMLInputElement
-  void addFiles(Array.from(target.files || []))
+  addFiles(Array.from(target.files || []))
   target.value = ''
 }
-function onDrop(event: DragEvent): void { dragging.value = false; void addFiles(Array.from(event.dataTransfer?.files || [])) }
+function onDrop(event: DragEvent): void { dragging.value = false; addFiles(Array.from(event.dataTransfer?.files || [])) }
 function onPaste(event: ClipboardEvent): void {
   const pasted = Array.from(event.clipboardData?.files || [])
-  if (pasted.length) { event.preventDefault(); void addFiles(pasted) }
+  if (pasted.length) { event.preventDefault(); addFiles(pasted) }
 }
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
@@ -136,7 +127,7 @@ function onGateRetry(event: MouseEvent): void {
 }
 watch(() => [currentId.value, taskScope.value?.key, route.path], () => {
   outbox.value.dispose(); outbox.value = createWorkChatOutbox()
-  files.value = []; error.value = ''; editing.value = ''; checkingFiles.value = 0
+  files.value = []; error.value = ''; editing.value = ''
   if (input.value) input.value.value = ''
 }, { flush: 'sync' })
 onMounted(() => {
@@ -160,8 +151,7 @@ onBeforeUnmount(() => {
 .work-chat-composer button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 .work-chat-composer button:disabled { opacity: .45; cursor: wait; }
 .work-chat-composer .composer { transition: border-color .2s, box-shadow .2s; }
-/* 聚焦只补一圈青绿描边，大阴影交给原型那条「云」规则，别叠成两层 */
-.work-chat-composer .composer:focus-within, .work-chat-composer .composer.dragging { border-color: #12a594; box-shadow: 0 0 0 3px #12a5941f; }
+.work-chat-composer .composer:focus-within, .work-chat-composer .composer.dragging { border-color: #3b82f6; box-shadow: 0 0 0 3px #2563eb12; }
 .file-picker { display: none; }
 .outbox-list { max-height: 230px; overflow: auto; display: grid; gap: 8px; margin-bottom: 8px; }
 .outbox-list:empty { display: none; }

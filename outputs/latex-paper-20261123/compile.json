@@ -1,0 +1,62 @@
+{
+  "commands": [
+    {
+      "argv": [
+        "latexmk",
+        "-norc",
+        "-xelatex",
+        "-g",
+        "-interaction=nonstopmode",
+        "-halt-on-error",
+        "-file-line-error",
+        "-no-shell-escape",
+        "-recorder",
+        "-outdir=.latex-build/paper_v1.0",
+        "paper_v1.0.tex"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "console": "E:\\数模演易\\smyy\\outputs\\latex-paper-20261123\\sample\\.latex-build\\paper_v1.0\\compile.txt",
+  "log": "E:\\数模演易\\smyy\\outputs\\latex-paper-20261123\\sample\\.latex-build\\paper_v1.0\\paper_v1.0.log",
+  "source_sha256": "8dfd7bbb211ee4998ee88b046c79389bdf7c84fda8f9299d5c648c54f1ff8c6e",
+  "warnings": [],
+  "status": "PASS",
+  "pdf_sha256": "86842a87169064bd66f6fee10ccbcd7540aed2e0173462d0c1b557fe5a04abb4",
+  "source_archive": "E:\\数模演易\\smyy\\outputs\\latex-paper-20261123\\sample\\paper_v1.0_source.zip",
+  "inputs": [
+    {
+      "path": "cumcm2026.sty",
+      "sha256": "5e69cc102eacd75543887ba23424d9a2a4744b223ca0ae2013d752b1ee41c951"
+    },
+    {
+      "path": "figures/sample.png",
+      "sha256": "94efca25ffa9514dde9b2397006456b60b83119b25138829486b03851c7900e6"
+    },
+    {
+      "path": "paper_v1.0.tex",
+      "sha256": "8dfd7bbb211ee4998ee88b046c79389bdf7c84fda8f9299d5c648c54f1ff8c6e"
+    },
+    {
+      "path": "sections/problem.tex",
+      "sha256": "28eda490cbcdead6e528a5330f6684ac8f92c1f2c99542a795ee629256df373c"
+    },
+    {
+      "path": "smyycumcm.cls",
+      "sha256": "6d591093ec747b61364fa9f7b0d6ac4515b45c656e314c9ffb99290a7ca62e10"
+    },
+    {
+      "path": "xeCJK-listings.sty",
+      "sha256": "1f5a7af47fb1137dabe3a2f700e0664fce3f49eb604c5132f45f52e8138ecac9"
+    },
+    {
+      "path": "xeCJK.sty",
+      "sha256": "c61660692befbcec0b52dfb3e2e69b360cbd3e187e07565d722a296df8e893ef"
+    },
+    {
+      "path": "xeCJKfntef.sty",
+      "sha256": "3388a7a7d4c88c533d22cc6dbcb0e7b18b6bd1411376bfa5be6c3e5d6df9a35d"
+    }
+  ],
+  "visual_review": "NOT_TESTED"
+}

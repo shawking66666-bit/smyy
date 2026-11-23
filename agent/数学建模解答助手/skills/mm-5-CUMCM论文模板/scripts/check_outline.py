@@ -72,12 +72,14 @@ def check(spec_path: Path, outline_path: Path, draft: bool = False) -> List[Dict
     results.append(_item("O1-draft_spec", "PASS", "必需顶层字段齐全"))
 
     ref_mode = str(spec.get("references_mode") or "").strip().lower()
-    if ref_mode not in ("user_fill", "user_provided"):
+    if ref_mode not in ('empty', "user_fill", "user_provided"):
         results.append(_item("O1-draft_spec", "FAIL",
-                             "references_mode 必须是 user_fill 或 user_provided"))
+                             "references_mode 必须是 empty、user_fill 或 user_provided"))
     kws = spec.get("reference_keywords")
     if not isinstance(kws, list):
         results.append(_item("O1-draft_spec", "FAIL", "reference_keywords 必须是数组"))
+    elif ref_mode == 'empty' and kws:
+        results.append(_item('O1-draft_spec', 'FAIL', '文献留空时 reference_keywords 必须为空数组'))
     elif ref_mode == "user_fill" and not [k for k in kws if str(k).strip()]:
         results.append(_item("O1-draft_spec", "WARN",
                              "references_mode=user_fill 但未给检索关键词", severity="P1"))
@@ -213,7 +215,9 @@ def check(spec_path: Path, outline_path: Path, draft: bool = False) -> List[Dict
     top_exc = str(spec.get("figure_exception_reason") or "").strip()
     section_exc = any(str(s.get("figure_exception_reason") or "").strip()
                       for s in sections if isinstance(s, dict))
-    if per_question_missing:
+    if spec.get('writing_profile') == 'evidence_depth_v1':
+        results.append(_item('O7-图数计划', 'PASS', '图按解释和交付需要规划，不设统一数量；逐问深度另行核验'))
+    elif per_question_missing:
         results.append(_item("O7-图数计划", "FAIL",
                              "以下问题没有解释图计划且未写 figure_exception_reason：" + "、".join(per_question_missing)))
     elif total_figs < min_figs and not (top_exc or section_exc):

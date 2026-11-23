@@ -1,0 +1,24 @@
+{
+  "checks": [
+    {
+      "id": "abstract",
+      "status": "PASS"
+    },
+    {
+      "id": "body_start",
+      "status": "PASS"
+    },
+    {
+      "id": "appendix",
+      "status": "PASS"
+    },
+    {
+      "id": "no_blank_pages",
+      "status": "PASS"
+    }
+  ],
+  "page_count": 3,
+  "pdf_sha256": "86842a87169064bd66f6fee10ccbcd7540aed2e0173462d0c1b557fe5a04abb4",
+  "detail": "电子版摘要/关键词首页、正文次页、附录另页；公式图表仍需逐页目视检查",
+  "status": "PASS"
+}

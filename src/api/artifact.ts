@@ -79,7 +79,8 @@ export async function fetchArtifactObjectUrl(
   if (!res.ok) {
     throw new ApiError(res.status, `读取产物字节失败（HTTP ${res.status}）`)
   }
-  return URL.createObjectURL(await res.blob())
+  const blob = await res.blob()
+  return URL.createObjectURL(/\.pdf$/i.test(path) ? new Blob([blob], { type: 'application/pdf' }) : blob)
 }
 
 /** Read bytes for the browser Python workspace using the existing authenticated artifact route. */

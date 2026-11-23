@@ -1,0 +1,5 @@
+sample/.latex-build/
+unpacked/
+sync.py
+finish_sync.py
+tidy.py

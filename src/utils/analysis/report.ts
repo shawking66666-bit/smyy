@@ -83,7 +83,7 @@ function scoreOf(f: ArtifactFile): number {
 
 /** 按当前类别挑主稿，缺少该类稿件就返回 null。 */
 export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'analysis'): ArtifactFile | null {
-  const md = files.filter((f) => /\.(md|markdown|txt|rst|docx?)$/i.test(artifactFileName(f)) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
+  const md = files.filter((f) => (kind === 'paper' ? /\.(md|markdown|txt|rst|pdf)$/i : /\.(md|markdown|txt|rst|docx?)$/i).test(artifactFileName(f)) && !INPUT_DIR.test(f.path.replace(/\\/g, '/'))
     && documentRoleOf(f) === kind && !/(?:^|\/)q\d{1,2}(?:[._\-/]|$)/i.test(f.path.replace(/\\/g, '/')))
   if (!md.length) return null
   return md.reduce((best, f) => {
@@ -92,8 +92,8 @@ export function pickReportSource(files: ArtifactFile[], kind: ReportKind = 'anal
     // 同分取更新的一份：重跑过的产物比旧的更可信
     if (d !== 0) return best
     if (kind === 'paper' && f.path.replace(/\.[^.]+$/, '') === best.path.replace(/\.[^.]+$/, '')) {
-      if (/\.docx$/i.test(f.path)) return f
-      if (/\.docx$/i.test(best.path)) return best
+      if (/\.pdf$/i.test(f.path)) return f
+      if (/\.pdf$/i.test(best.path)) return best
     }
     if (f.updatedAt !== best.updatedAt) return f.updatedAt > best.updatedAt ? f : best
     return /\.docx?$/i.test(f.path) && !/\.docx?$/i.test(best.path) ? f : best
@@ -144,6 +144,11 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
       }
       v.source = src
       v.pdfSource = findCompanionPdf(src.path, files) ?? null
+      if (v.kind === 'paper') {
+        v.stage = 'ready'
+        paint(box, v)
+        return
+      }
       v.stage = 'exporting'
       paint(box, v)
       /* 不叫服务端导出：脚手架没有该路由（私有扩展在云端不存在），
@@ -167,7 +172,7 @@ export async function reportDownload(el?: HTMLElement | null, caseId = '', forma
   const box = el ?? mounted
   if (!box) return Promise.resolve()
   const v = viewOf(box, caseId)
-  if (format === 'pdf') {
+  if (format === 'pdf' || v.kind === 'paper') {
     const source = v.pdfSource
     if (!source) throw new Error('当前没有可下载的 PDF 文件')
     const error = await artifactDownload(source.path, box, v.caseId, artifactFileName(source), 'pdf')
@@ -213,7 +218,7 @@ function cardHTML(v: View): string {
   const busy = v.stage === 'finding' || v.stage === 'exporting'
   const head =
     '<div class="rep-head"><span class="rep-title">' + REPORT_LABEL[v.kind] + '</span>' +
-    '<em class="rep-badge">Word</em>' +
+    '<em class="rep-badge">' + (v.kind === 'paper' ? 'PDF' : 'Word') + '</em>' +
     '<button type="button" class="rep-btn ghost" data-report="refresh">' +
     (v.stage === 'exporting' || v.stage === 'finding' ? '处理中…' : '重新生成') +
     '</button></div>' +
@@ -230,6 +235,12 @@ function cardHTML(v: View): string {
     body = '<div class="rep-note">正在读这个会话的产物，找' + (v.kind === 'paper' ? '论文主稿' : '全局分析稿') + '…</div>'
   } else if (v.stage === 'exporting') {
     body = '<div class="rep-note">正在把《' + esc(v.source?.name ?? '') + '》整理成 Word…</div>'
+  } else if (v.stage === 'ready' && v.kind === 'paper' && v.source) {
+    body = '<div class="rep-file"><span class="rep-ico">' + (v.pdfSource ? 'PDF' : 'MD') + '</span>' +
+      '<span class="rep-meta"><b>' + esc(v.source.name) + '</b><em>' + esc(fmtSize(v.source.size)) + '</em></span></div>' +
+      '<div class="rep-acts"><button type="button" class="rep-btn main" data-report="preview">' +
+      (v.pdfSource ? '预览论文' : '预览草稿') + '</button></div>' +
+      '<div class="rep-note small">' + (v.pdfSource ? 'LaTeX 编译的论文 PDF，源码包可在产物区下载' : '论文草稿已生成，等待 LaTeX 编译 PDF') + '</div>'
   } else if (v.stage === 'ready' && v.doc) {
     body =
       '<div class="rep-file"><span class="rep-ico">DOCX</span>' +
