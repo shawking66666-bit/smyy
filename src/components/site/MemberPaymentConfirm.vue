@@ -157,5 +157,6 @@ defineExpose({ ask })
 
 <style>
 .gcard>.case-payment-label{margin-top:12px;padding-top:11px;border-top:1px solid #dcedee;color:#0b6e68;font-size:12px;font-weight:600}
-.home-payment-price{margin:10px 0 0;color:#72858e;font-size:12px;text-align:left}
+.cbar .hint.home-payment-price{display:block;flex:0 1 auto;min-width:0;margin:0;color:var(--c-muted,#57727c);font-family:var(--font-sans,'Microsoft YaHei',sans-serif);font-size:13px;font-weight:400;line-height:1.6;text-align:left}
+@media(max-width:820px){.cbar .hint.home-payment-price{flex-basis:100%;order:1;margin-top:4px}}
 </style>
