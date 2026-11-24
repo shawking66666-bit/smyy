@@ -422,19 +422,27 @@ export function gateInterruptKey(id){
   return i>0?s.slice(i+1):s;
 }
 
+export function clearChatGateCards(host){
+  if(!host) return;
+  host.querySelectorAll('.gate-card').forEach(function(card){
+    var message=card.closest('.msg.ai');
+    card.remove();
+    if(message&&!message.textContent.trim()&&!message.querySelector('img,video,audio,button,input,textarea,select,.lv-stream')) message.remove();
+  });
+}
+
 /**
  * 对账式挂闸门：每 700ms 看一眼「这条气泡所属的那次 run 有没有挂起的闸门」。
  * 有就画卡（已画过同一张就跳过），没有就把还没提交过的卡片收掉。
  *
  * 2026-10-12 改道：卡片落到**右栏闸门区**（railGateHost()），对话流里不再出现。
- * 右栏不在（单跑原型 / 脚本，没有 Vue 外壳）时回退老路径 —— 挂进等待气泡。
+ * 右栏尚未挂载时等待下一次同步，不向对话气泡回退。
  */
 export function syncGate(host,H){
+  clearChatGateCards(host);
   var rail=railGateHost();
-  /* 全局 tick 用 host=null 调进来（右栏才是常驻宿主）。不在工作台视图时右栏为 null，
-     早先直接 (rail||host).querySelector 会抛 TypeError，把整条重绘链打断。 */
-  if(!rail&&!host) return;
-  var box=(rail||host).querySelector('.gate-card:not([data-gate-leaving])');
+  if(!rail) return;
+  var box=rail.querySelector('.gate-card:not([data-gate-leaving])');
   var g=H.gate?H.gate():null;
   /* 「是不是同一张卡」不能只看 data-gate：重建路径可能拿不到中断 id（空串），
      两张空 id 的卡会被判成同一张，新闸门就再也画不出来。id 为空一律算不同。
@@ -457,19 +465,11 @@ export function syncGate(host,H){
   var wrap=document.createElement('div');
   wrap.innerHTML=gateCardHTML(g);
   var card=wrap.firstChild;
-  if(rail){
-    wrap.className='rail-gate-card';
-    rail.appendChild(wrap);
-    rail.scrollTop=rail.scrollHeight;
-  }else if(host){
-    /* 回退老路径：挂进气泡的**内容流**（.txt），不能挂在 .msg 上 —— 那个是
-       flex 行（头像 + 气泡），挂上去卡片会跑到气泡**右边**去。
-       两处都没有（比如还没切到工作台）就什么都不挂 —— 早先直接 appendChild 会抛
-       TypeError，把 700ms 的轮询整条打断。 */
-    (host.querySelector('.txt')||host).appendChild(card);
-  }
+  wrap.className='rail-gate-card';
+  rail.appendChild(wrap);
+  rail.scrollTop=rail.scrollHeight;
   bindGateCard(card,g,H);
-  if(rail){ railGateBadge(); railExpand(); railTabSoft('gate'); }
+  railGateBadge(); railExpand(); railTabSoft('gate');
   scrollBottomIfStick();
 }
 

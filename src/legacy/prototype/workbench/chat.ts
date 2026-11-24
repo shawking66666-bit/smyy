@@ -179,7 +179,7 @@ export function userTurn(v){
  * 把用户的一句话交给智能体 —— 工作台对话区**唯一**的发送口（2026-10-12 重写）。
  *
  * 与读题气泡同构：留一个 .lv-stream 装事件流、700ms 重画一次；平台真闸门
- * （ui_form_advanced / ui_gate）由 syncGate 挂进这条气泡。
+ * （ui_form_advanced / ui_gate）由 syncGate 统一展示在右栏。
  *
  * 它**不推进任何前端流程** —— 前端已经没有流程可推了。用户说「继续」，智能体
  * 自己知道该继续什么；用户只是问一句，它就只答一句。

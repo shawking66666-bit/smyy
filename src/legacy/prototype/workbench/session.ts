@@ -11,6 +11,7 @@ import { analysisRef, artifactCardBoot } from './analysis'
 import { animRailRender, animRailReset, animRailStart, animRealRegister } from './channels'
 import { railGateLoad, railSync, workChromeSkeleton } from './rail'
 import { scrollBottom } from './state'
+import { clearChatGateCards } from './gates'
 
 export function workKey(){
   var W=getWorkHooks();
@@ -131,6 +132,8 @@ export function workSessionResume(t){
     host.innerHTML=t.stream;
     cleanAssistantSnapshot(host);
   }
+  // 旧快照可能包含右栏未挂载时回退进来的卡片；活闸门由右栏重新对账。
+  clearChatGateCards(host);
   if(host) host.querySelectorAll('.msg.ai').forEach(function(message){
     var heading=message.querySelector('h4');
     if(message.querySelector('.rep-card') || (heading && heading.textContent==='全局分析已完成' && message.textContent.includes('我停在这里等你发话'))) message.remove();

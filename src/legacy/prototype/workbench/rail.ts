@@ -6,7 +6,7 @@ import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { attachStripRender } from './attachments'
 import { animRailBadge } from './channels'
-import { pushMsg, sendInWork } from './chat'
+import { sendInWork } from './chat'
 import { gateReadValues } from './gates'
 import { workHostEl, workKey } from './session'
 import { renderSteps } from './state'
@@ -18,8 +18,7 @@ import { renderSteps } from './state'
    用户消息，所以对话的叙事没有断。
 
    四个必须守住的点：
-     · 右栏不在（单跑原型 / 脚本 / 不在工作台视图）时一律回退老路径 ——
-       不能因为新增一块 UI 就让原型逻辑跑不动；
+     · 右栏不在时等待右栏挂载，闸门不回退到对话区；
      · 闸门区**按任务**：DOM 是真相，只在换任务时用任务仓里的快照铺回来
        （RAIL_GATE_TASK 记住当前贴的是哪条，避免同一条任务被旧快照覆盖）；
      · 产物清单靠**对账**重画（签名变了才动 innerHTML）—— 每 1.5 秒重写
@@ -31,7 +30,7 @@ export var RAIL_ART_SIG='';
 
 export var RAIL_PIN=0;
 
-/** 当前任务的右栏闸门容器；不在工作台视图 / 右栏不在时返回 null（调用方回退老路径） */
+/** 当前任务的右栏闸门容器；不在工作台视图 / 右栏不在时返回 null */
 export function railGateHost(){
   if(typeof state==='undefined'||!state||state.view!=='work') return null;
   return $('rail-gate-list')||null;
@@ -50,10 +49,10 @@ export function railGateBadge(){
   if(t) t.classList.toggle('hot',n>0);
 }
 
-/** 把一个闸门节点画进右栏；右栏不在时回退原型那条「塞进对话区」的老路 */
+/** 把一个闸门节点画进右栏；右栏不在时不写入对话 */
 export function railGateOpen(node,gate){
   var list=railGateHost();
-  if(!list) return pushMsg(node,gate.key);
+  if(!list) return;
   var el=document.createElement('div');
   el.className='rail-gate-card';
   /* 复用对话气泡那套 .bubble .txt 的观感 —— 内容本来就是同一份 HTML */
