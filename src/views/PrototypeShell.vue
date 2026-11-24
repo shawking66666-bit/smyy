@@ -445,6 +445,7 @@ setPrototypeNavHooks({
       toastTip('这道题的沙箱环境还没有开放，暂时不能运行它的代码', '')
       return
     }
+    core.closeMicrogridReplay()
     putRequest({
       protoId: String(core.state.detailId ?? ''),
       sandboxId: sid,
@@ -452,6 +453,7 @@ setPrototypeNavHooks({
       qLabel: label || '案例代码',
       caseTitle: builtinProblem(core.state.detailId)?.title,
       codeName,
+      artifactPath: codeName,
       instruction: `打开 ${codeName}`,
       files,
       /* 赛题数据随交接单一起过去：沙箱顶部据此给出「下载 / 加载到工作区」 */
@@ -1004,6 +1006,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  core.closeMicrogridReplay()
   shellMounted = false
   if (snapTimer) window.clearInterval(snapTimer)
   if (tickTimer) window.clearInterval(tickTimer)

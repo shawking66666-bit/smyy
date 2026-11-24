@@ -7,6 +7,9 @@ import { PROBLEMS } from '../data/problems'
 import { ICON } from '../data/ui'
 import { caseDetail, outsourcedCaseError } from '@/stores/outsourcedCases'
 import { groupCaseCodeFiles } from '@/utils/caseCodeGroups'
+import { caseInputFiles } from '@/data/caseInputs'
+import { bindReplaySandbox } from '@/utils/replaySandbox'
+import { gotoSandboxCode } from '../hooks'
 import { matchingBuiltinCase } from '@/utils/caseCover'
 import { injectEmbedMobileCss, watchEmbedFrame, withMobileCss } from '@/styles/embedCss'
 import { hookAnimFrame, renderAnimPanel } from '../animation'
@@ -165,10 +168,21 @@ export function renderDetailPanels(p){
   window._bookReady=true;
 }
 
+let unbindReplaySandbox: (() => void) | undefined;
+
 export function openMicrogridReplay(replayHtml){
   var box=$('microgrid-replay');
   var frame=$('microgrid-replay-frame') as HTMLIFrameElement | null;
   if(!box||!frame) return;
+  unbindReplaySandbox?.();
+  unbindReplaySandbox=bindReplaySandbox(frame,function(request){
+    gotoSandboxCode({
+      files:request.files,
+      codeName:request.codeName,
+      label:'案例复现代码',
+      dataFiles:caseInputFiles(caseDetail(state.detailId))
+    });
+  });
   if(replayHtml && replayHtml.trim()){
     /* 复现页来自后端案例库（可被管理员上传），按不可信内容处理：
        加 sandbox 隔离同源访问，手机端覆盖样式在拼 srcdoc 时写进去。 */
@@ -203,6 +217,8 @@ export function openMicrogridReplay(replayHtml){
 }
 
 export function closeMicrogridReplay(){
+  unbindReplaySandbox?.();
+  unbindReplaySandbox=undefined;
   var box=$('microgrid-replay');
   if(!box) return;
   box.classList.remove('on');
