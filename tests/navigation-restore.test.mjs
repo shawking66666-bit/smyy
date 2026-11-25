@@ -1,0 +1,53 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import ts from 'typescript'
+import { updateShellStartup } from '../scripts/port/shell-startup.mjs'
+import { updateMineLibrary } from '../scripts/port/mine-library.mjs'
+import { updateDetailNavigation } from '../scripts/port/detail-navigation.mjs'
+
+const source = fs.readFileSync(new URL('../src/views/PrototypeShell.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+function routeEntry({ title = '保留的题目', view = 'work', task = { id: 'task-1', title: '保留的题目' }, resumed = true } = {}) {
+  const events = []
+  const code = source.slice(source.indexOf('function applyRoute('), source.indexOf('\nwatch(', source.indexOf('function applyRoute(')))
+  const core = {
+    state: { view, workTitle: title },
+    workSessionResume: value => { events.push(['resume', value.id]); return resumed },
+    go: value => events.push(['go', value]),
+    openDetail: value => events.push(['detail', value]),
+  }
+  const apply = new Function('core', 'route', 'currentTask', 'selectTask', 'muteSnapshot', 'router', ts.transpile(code, { target: ts.ScriptTarget.ES2022 }) + '; return applyRoute')(
+    core, { params: { id: 'p1' } }, () => task,
+    id => events.push(['select', id]), fn => fn(), { replace: path => events.push(['replace', path]) },
+  )
+  return { apply, events }
+}
+
+test('离开独立页面再挂载工作台：即使题名和视图状态仍在，也恢复真实任务容器', () => {
+  const { apply, events } = routeEntry()
+  apply('/work', true)
+  assert.deepEqual(events, [['select', 'task-1'], ['resume', 'task-1']])
+})
+
+test('同一外壳内重复进入当前工作台不会覆盖已挂载的对话', () => {
+  const { apply, events } = routeEntry()
+  apply('/work')
+  assert.deepEqual(events, [])
+})
+
+test('刷新工作台且存在任务时，沿用任务恢复；无任务时回到首页', () => {
+  const existing = routeEntry({ title: '', view: 'home' })
+  existing.apply('/work', true)
+  assert.deepEqual(existing.events, [['select', 'task-1'], ['resume', 'task-1']])
+  const empty = routeEntry({ title: '', view: 'home', task: null })
+  empty.apply('/work', true)
+  assert.deepEqual(empty.events, [['replace', '/']])
+})
+
+test('外壳局部生成幂等，保留恢复修复且成果页立即显示加载反馈', () => {
+  assert.equal(updateShellStartup(source), source)
+  assert.equal(updateMineLibrary(source), source)
+  assert.match(source, /loader: \(\) => import\('@\/components\/MineLibrary.vue'\),\n  delay: 0,/)
+  const core = fs.readFileSync(new URL('../src/legacy/prototype/core.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(updateDetailNavigation(core), core)
+})

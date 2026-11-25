@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 
 import { PERM, hasAllPermissions } from '@/config/permissions'
 import { useUserStore } from '@/stores/user'
+import { installPageMotion } from './pageMotion'
 
 /**
  * 站点路由
@@ -131,5 +132,7 @@ router.beforeEach(async (to) => {
   }
   return true
 })
+
+installPageMotion(router)
 
 export default router
