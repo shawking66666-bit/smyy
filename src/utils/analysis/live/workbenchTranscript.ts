@@ -1,5 +1,6 @@
 import type { SessionTextMessage } from '@/api/session'
 import { blockHTML } from './render'
+import { liveBlocks, liveSyncText } from './index'
 
 export const ASK_PROMPT_BOUNDARY = '\n\n## 这一轮的边界\n'
 
@@ -16,7 +17,34 @@ export function workbenchTranscriptText(message: SessionTextMessage): string {
 
 const recoveredReplies = new WeakMap<HTMLElement, string>()
 
-export function restoreWorkbenchTranscript(host: HTMLElement, messages: SessionTextMessage[], liveBox: HTMLElement): void {
+type TranscriptReconciliation =
+  | { mode: 'follow' }
+  | { mode: 'reconnect'; host: HTMLElement | null | undefined }
+
+export function reconcileWorkbenchTranscript(
+  liveBox: HTMLElement,
+  messages: SessionTextMessage[],
+  recovery: TranscriptReconciliation,
+): void {
+  const ids = new Set(liveBlocks(liveBox).filter(block => block.kind === 'text').map(block => block.id))
+  let replies = messages.filter(message => message.role === 'assistant')
+  if (recovery.mode === 'follow') {
+    const first = replies.findIndex(message => ids.has(message.id))
+    replies = first >= 0 ? replies.slice(first) : replies.slice(-1)
+  } else if (recovery.host) {
+    // 历史消息各有气泡，不并入当前轮的实时容器。
+    replies = replies.filter(message => ids.has(message.id))
+  }
+  for (const message of replies) {
+    const text = workbenchTranscriptText(message)
+    if (text) liveSyncText(liveBox, message.id, text)
+  }
+  if (recovery.mode === 'reconnect' && recovery.host) {
+    restoreWorkbenchTranscript(recovery.host, messages, liveBox)
+  }
+}
+
+function restoreWorkbenchTranscript(host: HTMLElement, messages: SessionTextMessage[], liveBox: HTMLElement): void {
   const byId = new Map<string, HTMLElement>()
   const legacy = new Map<string, HTMLElement[]>()
   const keyOf = (role: string, content: string): string => role + '\n' + content.replace(/\s+/g, ' ').trim()

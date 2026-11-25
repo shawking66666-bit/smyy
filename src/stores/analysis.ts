@@ -18,7 +18,7 @@
 
 import { ApiError, USER_ID_KEY, getAccessToken } from '@/api/http'
 import { AGENT_ID } from '@/config'
-import { fetchArtifactContent, fetchArtifactTree } from '@/api/artifact'
+import { fetchArtifactTree } from '@/api/artifact'
 import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
 import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, sessionHasWork, listSessions, setSessionTitle } from '@/api/session'
 import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
@@ -59,13 +59,10 @@ import { rebuildPendingGate, type PendingGate } from '@/utils/analysis/gateRebui
 import { isTransportErrorText } from '@/utils/analysis/transportError'
 import {
   flattenArtifacts,
-  findArtifactByTail,
   harvestAnalysis,
-  parseJsonLoose,
-  pickReport,
+  readAnalysisSnapshot,
   runProblemAnalysis,
 } from '@/api/analysisRun'
-import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
 import {
   followStopReason,
   isSettledAction,
@@ -89,8 +86,8 @@ import { captureTask, isTaskHandleCurrent, taskForCase, setTaskThread, refreshTa
  * 智能体「思考了多久、跑了哪些工具、逐段说了什么」—— 而这些在平台那边都看得见。
  * 现在每个 AG-UI 事件都喂给 live 模块，由它渲染成对话块。
  */
-import { liveBegin, liveBeginResume, liveMessageAnchor, liveClose, liveFeed, liveFinishResume, liveNoteResume, liveReset, liveMount, liveRender, liveBlocks, liveSyncText } from '@/utils/analysis/live'
-import { ASK_PROMPT_BOUNDARY, restoreWorkbenchTranscript, workbenchTranscriptText } from '@/utils/analysis/live/workbenchTranscript'
+import { liveBegin, liveBeginResume, liveMessageAnchor, liveClose, liveFeed, liveFinishResume, liveNoteResume, liveReset, liveMount, liveRender } from '@/utils/analysis/live'
+import { ASK_PROMPT_BOUNDARY, reconcileWorkbenchTranscript } from '@/utils/analysis/live/workbenchTranscript'
 export {
   liveActive,
   liveBlocks,
@@ -1072,6 +1069,19 @@ async function attachmentsForQuestion(threadId: string, opening: string): Promis
 
 /* ── 运行态 ─────────────────────────────────────────────────────────────── */
 
+let localRunController = new AbortController()
+
+function localRunSignal(): AbortSignal {
+  return AbortSignal.any([taskScopeSignal(), localRunController.signal])
+}
+
+function stopLocalRuns(): void {
+  const previous = localRunController
+  localRunController = new AbortController()
+  previous.abort()
+  state.inflight = null
+}
+
 const state = {
   taskId: '',
   current: null as CaseRef | null,
@@ -1477,14 +1487,7 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
       ])
       if (isStopped()) return
       if (transcriptResult.status === 'fulfilled' && !transcriptResult.value.stale) {
-        const { messages } = transcriptResult.value
-        const liveIds = new Set(liveBlocks(box).filter(block => block.kind === 'text').map(block => block.id))
-        for (const item of messages) {
-          if (item.role !== 'assistant' || (host && !liveIds.has(item.id))) continue
-          const text = workbenchTranscriptText(item)
-          if (text) liveSyncText(box, item.id, text)
-        }
-        if (host) restoreWorkbenchTranscript(host, messages, box)
+        reconcileWorkbenchTranscript(box, transcriptResult.value.messages, { mode: 'reconnect', host })
       }
       await rebuildGateFor(threadId)
       if (isStopped()) return
@@ -1530,7 +1533,7 @@ function streamedPlanApproval(interrupts: AguiInterrupt[], runId: string): Pendi
 }
 
 async function rebuildGateFor(threadId: string, beforeSend = false, streamed?: PendingGate | null): Promise<void> {
-  const scopeSignal = taskScopeSignal()
+  const scopeSignal = localRunSignal()
   const target = watched.get(threadId)
   if (!target || rebuildBusy) return
   /* 本地正开着一条流（还没进入等产物阶段）→ 它自己会把闸门走 SSE 画出来，让路。
@@ -1608,6 +1611,7 @@ const RECEIPT_TIMEOUT_MS = 20_000
  */
 async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec): Promise<GateSubmitResult> {
   stopConversationRecovery()
+  const scopeSignal = localRunSignal()
   const target = state
   if (!target) return { ok: false, reason: '分析模块还没准备好，稍后再试' }
 
@@ -1624,7 +1628,6 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
      liveBegin() 会把上一条气泡的实时区清空（beginOn 里 el.innerHTML=''），
      用户看到的就是「点完提交，刚跑完那轮内容被洗掉、只剩我自己说过的上一句话」。 */
   const liveBox = liveBeginResume(a.anchor)
-  const ctl = new AbortController()
   let pending: AguiInterrupt[] = []
 
   try {
@@ -1634,6 +1637,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
       tellAccepted = res
     })
     const markAccepted = (): void => {
+      if (scopeSignal.aborted) return
       if (accepted) return
       accepted = true
       liveNoteResume(liveBox, '')
@@ -1658,12 +1662,12 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
       runId,
       answerId: a.interruptId,
       payload: gatePayload(values, spec),
-      signal: ctl.signal,
+      signal: scopeSignal,
       onAccepted: markAccepted,
       /* 409 不再直接甩给用户：等会话空闲（上一轮续跑收尾）后自动补发 */
       waitForIdle: (deadline) => {
         queued = true
-        return waitForIdle(a.threadId, () => !ctl.signal.aborted && Date.now() < deadline, {
+        return waitForIdle(a.threadId, () => !scopeSignal.aborted && Date.now() < deadline, {
           note: false,
           onWait: (secs) => {
             liveNoteResume(liveBox, secs > 0
@@ -1673,6 +1677,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
         })
       },
       onEvent: (ev) => {
+        if (scopeSignal.aborted) return
         liveFeed(ev, liveBox)
         agentStreamEvent('analysis', ev)
         const forms = extractInterrupts(ev)
@@ -1688,6 +1693,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
        这些都不该压住回执。平台把「拒绝」写在流里（HTTP 依旧 200），只有走到这里
        才拿得到原文。 */
     void work.then((r) => {
+      if (scopeSignal.aborted) { liveClose(liveBox); leaveAdopted(); return }
       if (r.error) {
         /* 原文只用于判据，露给用户的必须是中文说法（humanizeFailure 覆盖四种报错形状） */
         const shown = humanizeFailure(r.error)
@@ -1724,7 +1730,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
       }
       /* 没挂新闸门，线程上就不该还有未决中断，补一次核对（见 dropStaleInterrupt） */
       if (!spec.planApproval) void dropStaleInterrupt(a.threadId, runId, a.interruptId)
-      void followAdopted(a, startedAt, liveBox).finally(leaveAdopted)
+      void followAdopted(a, startedAt, liveBox, scopeSignal).finally(leaveAdopted)
     })
 
     /* 回执：受理信号 / 流整体落定 / 超时，谁先到算谁。
@@ -1741,6 +1747,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
         sleep(RECEIPT_TIMEOUT_MS).then(() => 'timeout' as const),
       ])
     }
+    if (scopeSignal.aborted) return { ok: false, reason: '本页已停止接收，确认可回原会话核对' }
     if (which === 'failed') {
       const r = await work
       return { ok: false, reason: humanizeFailure(r.error) + degradedHintFor(r.error, r.degraded) }
@@ -1754,6 +1761,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
     }
     return { ok: true, reason: '' }
   } catch (e) {
+    if (scopeSignal.aborted) return { ok: false, reason: '本页已停止接收，确认可回原会话核对' }
     const reason = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
     liveNoteResume(liveBox, '续跑没成功：' + reason)
     liveClose(liveBox)
@@ -1788,8 +1796,8 @@ async function followAdopted(
   a: AdoptedGate,
   startedAt: number,
   liveBox: ReturnType<typeof liveBegin>,
+  scopeSignal = localRunSignal(),
 ): Promise<void> {
-  const scopeSignal = taskScopeSignal()
   const target = state
   if (!target) return
   /* 与 `askAgent` 那条路对齐：流已关、正在跟后台推进 ⇒ harvesting。它同时是
@@ -1807,13 +1815,15 @@ async function followAdopted(
       caseId: a.caseId,
       threadId: a.threadId,
       since: startedAt - 5000,
-      isStopped: () => target.skipped,
+      isStopped: () => target.skipped || scopeSignal.aborted,
       liveBox,
       onEvent: (ev) => {
+        if (scopeSignal.aborted) return
         liveFeed(ev, liveBox)
         agentStreamEvent('analysis', ev)
       },
     })
+    if (scopeSignal.aborted) return
     if (follow.reason === 'stopped') {
       liveFinishResume(liveBox, '已停止跟随这次续跑')
       return
@@ -1847,12 +1857,13 @@ async function followAdopted(
     agentFailed('analysis', target.failure)
     liveFinishResume(liveBox, '这一轮没等到结果：' + followNote(follow))
   } catch (e) {
+    if (scopeSignal.aborted) return
     target.status = 'failed'
     target.failure = humanizeFailure(e instanceof Error ? e.message : '闸门续跑失败')
     agentFailed('analysis', target.failure)
     liveFinishResume(liveBox, '这一轮没跑完：' + target.failure)
   } finally {
-    target.harvesting = false
+    if (!scopeSignal.aborted) target.harvesting = false
     /* 兜底：上面任何一条提前 return 的路径都不该把气泡留在「进行中」的样子 */
     liveFinishResume(liveBox)
     if (!scopeSignal.aborted && !target.skipped && liveBox && state.current?.caseId === a.caseId) {
@@ -2044,7 +2055,7 @@ function syncStep(files: ArtifactNode[] | null): void {
 
 /** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默：跟随是自愈路径，不因它打断 */
 async function refreshLedger(threadId: string): Promise<boolean> {
-  const scopeSignal = taskScopeSignal()
+  const scopeSignal = localRunSignal()
   const taskId = state.taskId
   try {
     const p = await fetchSessionProgress(AGENT_ID, threadId)
@@ -2137,13 +2148,7 @@ async function followSession(opts: {
       if (!opts.liveBox) return
       const transcript = await fetchSessionTranscript(AGENT_ID, opts.threadId)
       if (followerStopped || opts.isStopped() || transcript.stale) return
-      const messages = transcript.messages.filter(message => message.role === 'assistant')
-      const ids = new Set(liveBlocks(opts.liveBox).filter(block => block.kind === 'text').map(block => block.id))
-      const first = messages.findIndex(message => ids.has(message.id))
-      for (const message of first >= 0 ? messages.slice(first) : messages.slice(-1)) {
-        const text = message.content.filter(block => block.type === 'text').map(block => block.text || '').join('')
-        if (text) liveSyncText(opts.liveBox, message.id, text)
-      }
+      reconcileWorkbenchTranscript(opts.liveBox, transcript.messages, { mode: 'follow' })
     },
   })
 
@@ -2395,7 +2400,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
 
   const task = taskForCase(ref.caseId)
   const taskHandle = task ? captureTask(task.id) : null
-  const scopeSignal = taskScopeSignal()
+  const scopeSignal = localRunSignal()
   const threadId = threadOf(ref.caseId, taskHandle?.taskId)
   if (taskHandle) setTaskExecution(taskHandle, 'running', threadId)
   const runId = options.runId ?? `ask-${createUuid()}`
@@ -2413,6 +2418,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
 
   /* ── 排队：同一会话只允许一个活跃 run，忙就等（不是失败）─────────────── */
   const ready = await waitForIdle(threadId, () => !scopeSignal.aborted && !options.signal?.aborted)
+  if (scopeSignal.aborted) return { ok: false, text: '', note: '本页已停止接收或账号已切换' }
   if (options.signal?.aborted) return { ok: false, text: '', note: '本地发送已取消' }
   if (taskHandle && !isTaskHandleCurrent(taskHandle)) return { ok: false, text: '', note: '账号已切换，这条消息未继续发送' }
   if (!ready) {
@@ -2542,7 +2548,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     }
 
     await sendOnce()
-    if (scopeSignal.aborted) return { ok: false, text: '', note: '账号已切换' }
+    if (scopeSignal.aborted) return { ok: false, text: '', note: '本页已停止接收或账号已切换' }
 
     if (streamError && isUnresolvedInterruptsError(streamError)) await rebuildGateFor(threadId, true)
 
@@ -2662,8 +2668,9 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         } catch {
           /* 只关心是否收到正文 */
         } finally {
-          state.harvesting = false
+          if (!scopeSignal.aborted) state.harvesting = false
         }
+        if (scopeSignal.aborted) return { ok: false, text: out, note: '本页已停止接收' }
         liveClose(liveBox)
         if (out.trim()) {
           agentDone('chat', '模型流中断后，后台继续输出已完成')
@@ -2706,9 +2713,10 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
           onEvent: handle,
         })
       } finally {
-        state.harvesting = false
+        if (!scopeSignal.aborted) state.harvesting = false
       }
     }
+    if (scopeSignal.aborted) return { ok: false, text: out, note: '本页已停止接收' }
     if (finished && !interrupted && !streamError && !ctl.signal.aborted && !state.gate
       && hasDsmlFormInvocation(out.slice(replyStart))) {
       const note = '智能体未发出可提交的闸门。你可以重新请求表单。'
@@ -2718,7 +2726,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     agentDone('chat', '这一轮完成')
     return { ok: true, text: out, note: '' }
   } catch (e) {
-    if (scopeSignal.aborted) return { ok: false, text: '', note: '账号已切换' }
+    if (scopeSignal.aborted) return { ok: false, text: '', note: '本页已停止接收或账号已切换' }
     if (options.signal?.aborted) {
       liveClose(liveBox)
       return { ok: false, text: out, note: '本次接收已停止 已完成的动作仍保留' }
@@ -2744,8 +2752,9 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
       } catch {
         /* 跟随失败不掩盖原始错误 */
       } finally {
-        state.harvesting = false
+        if (!scopeSignal.aborted) state.harvesting = false
       }
+      if (scopeSignal.aborted) return { ok: false, text: out, note: '本页已停止接收' }
       if (out.trim()) {
         agentDone('chat', '连接中断后，后台继续输出已完成')
         return { ok: true, text: out, note: '' }
@@ -2756,7 +2765,8 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     return { ok: false, text: out, note }
   } finally {
     clearReceiptTimer()
-    askWaitNote = ''
+    if (scopeSignal.aborted) liveClose(liveBox)
+    if (!scopeSignal.aborted) askWaitNote = ''
     if (taskHandle && isTaskHandleCurrent(taskHandle)) void refreshTaskExecution(taskHandle.taskId)
     scopeSignal.removeEventListener('abort', stopOnScopeChange)
     options.signal?.removeEventListener('abort', stopOnScopeChange)
@@ -2844,6 +2854,8 @@ export function skip(): void {
  * 在原会话上再发一条消息就是新一轮 run，上一轮已落盘的产物照旧读得到。
  */
 export function suspend(): void {
+  stopConversationRecovery()
+  stopLocalRuns()
   state.skipped = true
   if (state.status === 'running') {
     state.failure = '你暂停了这个任务'
@@ -2863,6 +2875,8 @@ export function suspend(): void {
  * followSession 的等待循环退出，再放掉挂起的闸门。
  */
 export function cancelRun(reason = '你取消了这次运行'): void {
+  stopConversationRecovery()
+  stopLocalRuns()
   state.skipped = true
   if (state.status === 'running') {
     state.failure = reason
@@ -2962,7 +2976,7 @@ export function start(c: CaseRef): Promise<void> {
   stopConversationRecovery()
   const task = taskForCase(c.caseId)
   const taskHandle = task ? captureTask(task.id) : null
-  const scopeSignal = taskScopeSignal()
+  const scopeSignal = localRunSignal()
   if (state.status === 'done' && state.current?.caseId === c.caseId && state.taskId === (task?.id || '')) return Promise.resolve()
   if (state.inflight) return state.inflight
   state.taskId = task?.id || ''
@@ -3001,9 +3015,13 @@ export function start(c: CaseRef): Promise<void> {
      算几个，原因如实带出去 */
   let gateDetached = false
   const p = ownedThreadForRun(c.caseId, taskHandle)
-    .then(({ threadId, rotated }) => prepareAttachments(c.caseId, threadId,
-      task?.displayTitle || agentOpening(c.title, c.source === 'user' ? c.text : ''), rotated, taskHandle))
+    .then(({ threadId, rotated }) => {
+      scopeSignal.throwIfAborted()
+      return prepareAttachments(c.caseId, threadId,
+        task?.displayTitle || agentOpening(c.title, c.source === 'user' ? c.text : ''), rotated, taskHandle)
+    })
     .then(async (prep) => {
+      scopeSignal.throwIfAborted()
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) throw new Error('任务身份已变化')
       /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
@@ -3011,6 +3029,7 @@ export function start(c: CaseRef): Promise<void> {
       const extractedTitle = taskForCase(c.caseId, taskHandle?.taskId)?.displayTitle
       if (taskHandle && extractedTitle) {
         await syncProblemTitle(c, taskHandle, prep.threadId, extractedTitle)
+        scopeSignal.throwIfAborted()
         if (!isTaskHandleCurrent(taskHandle)) throw new Error('任务身份已变化')
       }
       /* 会话一旦落地就盯上：流收尾之后，后端唤醒产生的闸门只能靠守望层扫回来 */
@@ -3037,19 +3056,21 @@ export function start(c: CaseRef): Promise<void> {
         waitIdle: (threadId, deadline) =>
           waitForIdle(threadId, () => !scopeSignal.aborted && Date.now() < deadline, { note: false }),
         onProgress: (prog) => {
+          if (scopeSignal.aborted) return
           if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
           state.progress = prog
           agentActivity('analysis', prog)
         },
         /* 事件流原样交给 live 模块 —— 对话区靠它实时画思考/工具/正文 */
         onEvent: (ev) => {
+          if (scopeSignal.aborted) return
           if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
           liveFeed(ev, liveBox)
           agentStreamEvent('analysis', ev)
         },
         /* 智能体发闸门时把表单交给对话区渲染，等用户填完再按同一 runId 续跑 */
         onGate: (spec, receipt) => new Promise((resolve) => {
-          if (!watched.has(prep.threadId) || (taskHandle && !isTaskHandleCurrent(taskHandle))) {
+          if (scopeSignal.aborted || !watched.has(prep.threadId) || (taskHandle && !isTaskHandleCurrent(taskHandle))) {
             gateDetached = true
             resolve(GATE_DETACHED)
             return
@@ -3064,6 +3085,7 @@ export function start(c: CaseRef): Promise<void> {
           shownGates.set(prep.threadId, gateToolCallId(spec.interruptId))
         }),
       }).then(async (outcome) => {
+        if (scopeSignal.aborted) return outcome
         if (gateDetached || (taskHandle && !isTaskHandleCurrent(taskHandle))) return outcome
         /* 流已经读完 —— 把还开着的块收掉，别让它们一直转圈。
            注意：**这不代表活干完了**，异步编排型智能体才刚把 S1 派出去（见下） */
@@ -3107,16 +3129,18 @@ export function start(c: CaseRef): Promise<void> {
             failureNote: outcome.failureNote || followNote(follow, transport ? TRANSPORT_FOLLOW_MS : undefined),
           }
         } finally {
-          state.harvesting = false
+          if (!scopeSignal.aborted) state.harvesting = false
         }
       })
     })
     .then(async (outcome) => {
+      if (scopeSignal.aborted) return
       if (gateDetached || (taskHandle && !isTaskHandleCurrent(taskHandle))) return
       state.outcome = outcome
       if (taskHandle && outcome.contract?.title) {
         await syncProblemTitle(c, taskHandle, threadOf(c.caseId, taskHandle.taskId), outcome.contract.title)
       }
+      if (scopeSignal.aborted) return
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
       /* PARTIAL 也算「有内容」：产物能读就直接用，页内另行标注状态 */
       settle(state, outcome)
@@ -3126,12 +3150,14 @@ export function start(c: CaseRef): Promise<void> {
       else agentFailed('analysis', state.failure || outcome.failureNote || '分析没有返回可用结果')
     })
     .catch((e: unknown) => {
+      if (scopeSignal.aborted) return
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
       state.status = 'failed'
       state.failure = e instanceof Error ? e.message : '智能体调用失败'
       if (!state.skipped) agentFailed('analysis', state.failure)
     })
     .finally(() => {
+      if (scopeSignal.aborted) { liveClose(liveBox); return }
       if (gateDetached) {
         if (state.inflight === p) state.inflight = null
         return
@@ -3155,7 +3181,7 @@ export function start(c: CaseRef): Promise<void> {
  * 由调用方决定是否重跑。
  */
 export async function reuse(c: CaseRef): Promise<boolean> {
-  const scopeSignal = taskScopeSignal()
+  const scopeSignal = localRunSignal()
   const task = taskForCase(c.caseId)
   const titleHandle = task ? captureTask(task.id) : null
   /* 进工作台就先盯上这个会话（幂等）。
@@ -3193,60 +3219,20 @@ export async function reuse(c: CaseRef): Promise<boolean> {
        顶上的进度条还停在「全局分析」，产物卡也要等用户手点刷新 */
     syncStep(files)
     void refreshLedger(threadId)
-    const hasResult = !!findArtifactByTail(files, c.caseId, 'analysis_result.json')
-    const hasContract = !!findArtifactByTail(files, c.caseId, 'truth/problem_contract.json')
-    if (!hasResult && !hasContract) {
+    const outcome = await readAnalysisSnapshot(c.caseId, threadId, files, { signal: scopeSignal })
+    if (scopeSignal.aborted) return false
+    if (!outcome || (!outcome.contract && !outcome.result)) {
       agentRecoverMiss('analysis')
       return false
     }
-
-    const readJson = async (tail: string): Promise<unknown> => {
-      if (scopeSignal.aborted) return null
-      const node = findArtifactByTail(files, c.caseId, tail)
-      if (!node) return null
-      try {
-        const got = await fetchArtifactContent(AGENT_ID, threadId, node.path)
-        return parseJsonLoose<unknown>(got?.content ?? '')
-      } catch {
-        return null
-      }
-    }
-    const jsonContract = await readJson('truth/problem_contract.json')
-    const jsonSolution = await readJson('truth/solution_map.json')
-    const jsonResult = await readJson('analysis_result.json')
-    if (scopeSignal.aborted) return false
-    const result = normalizeResult(jsonResult)
-    /* 报告名带版本号，由 analysis_result.json 的 primary_artifacts 指路 */
-    const reportNode = pickReport(files, c.caseId, result)
-    let report = ''
-    if (reportNode) {
-      try {
-        report = (await fetchArtifactContent(AGENT_ID, threadId, reportNode.path))?.content ?? ''
-      } catch {
-        report = ''
-      }
-    }
-    /* 适配在报告之后：材料清单 / 假设 / 符号表要从报告表格里抽 */
-    const contract = normalizeContract(jsonContract, report)
-    if (scopeSignal.aborted) return false
-    if (titleHandle && isTaskHandleCurrent(titleHandle) && contract?.title) {
-      await syncProblemTitle(c, titleHandle, threadId, contract.title)
+    if (titleHandle && isTaskHandleCurrent(titleHandle) && outcome.contract?.title) {
+      await syncProblemTitle(c, titleHandle, threadId, outcome.contract.title)
       if (scopeSignal.aborted) return false
-    }
-    if (!contract && !result) {
-      agentRecoverMiss('analysis')
-      return false
     }
 
     state.current = c
     state.outcome = {
-      status: result?.status ?? 'PARTIAL',
-      caseId: c.caseId,
-      contract,
-      solutionMap: normalizeSolutionMap(jsonSolution),
-      result,
-      report,
-      replyText: '',
+      ...outcome,
       artifacts: files.map((f) => f.path),
     }
     state.status = 'done'
@@ -3262,6 +3248,8 @@ export async function reuse(c: CaseRef): Promise<boolean> {
 
 /** 清掉结果，强制重新生成 */
 export function reset(): void {
+  stopConversationRecovery()
+  stopLocalRuns()
   state.status = 'idle'
   state.outcome = null
   state.failure = ''

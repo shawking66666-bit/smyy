@@ -42,7 +42,8 @@ globalThis.fetch = async (input, options) => {
   if (url.pathname.endsWith('/form-interrupts')) return Response.json(env.forms ?? [])
   /* 提交受理后按 toolCallId 精确删除登记（DELETE …/form-interrupts/{toolCallId}） */
   if (url.pathname.includes('/form-interrupts/')) return new Response(null, { status: 204 })
-  if (url.pathname.endsWith('/transcript')) return Response.json({ messages: env.transcript ?? [] })
+  if (url.pathname.endsWith('/transcript')) return env.transcriptFetch
+    ? env.transcriptFetch() : Response.json({ messages: env.transcript ?? [], stale: env.transcriptStale })
   if (url.pathname.endsWith('/notify/stream')) return new Response(new ReadableStream())
   if (url.pathname.endsWith('/progress')) {
     if (env.progressLost) throw new Error('progress unavailable')
@@ -53,7 +54,13 @@ globalThis.fetch = async (input, options) => {
     if (env.lost) throw new Error('offline')
     return Response.json(env.runStatus ?? { running: false, pendingWork: false })
   }
-  if (url.pathname.endsWith('/artifacts/content')) return Response.json({ content: env.report })
+  if (url.pathname.endsWith('/artifacts/content')) {
+    env.contentReads?.push(url.searchParams.get('path'))
+    if (env.readContent) return env.readContent(url, options)
+    const path = url.searchParams.get('path')
+    if (env.failPaths?.includes(path)) throw new Error('content unavailable')
+    return Response.json({ content: env.content ? env.content[path] ?? '' : env.report })
+  }
   if (url.pathname.endsWith('/artifacts')) {
     env.treeReads++
     return Response.json(typeof env.tree === 'function' ? env.tree(env.treeReads) : env.tree)
@@ -65,8 +72,10 @@ globalThis.fetch = async (input, options) => {
   throw new Error(`Unexpected request: ${url}`)
 }
 const out = await build({
-  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession, reconnectConversation, resetRuns } from '@/stores/analysis';
+  stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession, reconnectConversation, resetRuns, reuse, suspend, cancelRun, start } from '@/stores/analysis';
+    export { harvestAnalysis, readAnalysisSnapshot } from '@/api/analysisRun';
     export { liveBlocks, liveBeginOn, liveFeed, liveClose, liveMount } from '@/utils/analysis/live';
+    export { reconcileWorkbenchTranscript, workbenchTranscriptText, ASK_PROMPT_BOUNDARY } from '@/utils/analysis/live/workbenchTranscript';
     export { refreshTaskScope } from '@/stores/taskScope';
     export { beginTask, setTaskCase, setTaskThread, removeTask, selectTask, currentTask } from '@/stores/tasks';
     export { agentClearAll, peekAgentRuns } from '@/stores/workbenchAgent';
@@ -157,6 +166,122 @@ test('已结束气泡重新接回时保留原正文，并补齐多条后台回�
   assert.equal(M.liveBlocks(box).filter(block => block.kind === 'text').length, 3)
   assert.equal(env.runs, 0)
 })
+
+const transcriptBox = () => ({ innerHTML: '', querySelectorAll: () => [], querySelector: () => null })
+const assistantMessage = (id, ...parts) => ({ id, role: 'assistant', content: parts.map(text => ({ type: 'text', text })) })
+const textBlocks = box => M.liveBlocks(box).filter(block => block.kind === 'text')
+
+test('跟随与重连使用相同的多段正文，原始快照和显示过滤保持分离', () => {
+  const messages = [assistantMessage('reply', '<analysis>内部过程</analysis>第一段', '第二段')]
+  messages[0].content.splice(1, 0, { type: 'tool_use', name: 'read_file', input: {} })
+  const original = structuredClone(messages)
+  const boxes = []
+  for (const recovery of [{ mode: 'follow' }, { mode: 'reconnect', host: null }]) {
+    const box = transcriptBox()
+    M.liveBeginOn(box)
+    M.reconcileWorkbenchTranscript(box, messages, recovery)
+    M.reconcileWorkbenchTranscript(box, messages, recovery)
+    assert.equal(textBlocks(box).length, 1)
+    assert.equal(textBlocks(box)[0].raw, '<analysis>内部过程</analysis>第一段\n\n第二段')
+    assert.match(box.innerHTML, /<div class="lv-answer"><p>第一段<\/p><p>第二段<\/p>/)
+    assert.doesNotMatch(box.innerHTML, /read_file/)
+    boxes.push(textBlocks(box))
+  }
+  assert.deepEqual(boxes[0], boxes[1])
+  assert.deepEqual(messages, original)
+})
+
+test('跟随只接回首个已知助手 ID 及后续回复，同 ID 正文更新且不重复', () => {
+  const box = transcriptBox()
+  M.liveBeginOn(box)
+  M.liveFeed({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'current', delta: '尚未补全' }, box)
+  const messages = [assistantMessage('history', '历史回复'), assistantMessage('current', '本轮第一段', '第二段'),
+    { id: 'user', role: 'user', content: [{ type: 'text', text: '追问' }] }, assistantMessage('next', '后台新回复')]
+  M.reconcileWorkbenchTranscript(box, messages, { mode: 'follow' })
+  messages[3].content[0].text += '已补全'
+  M.reconcileWorkbenchTranscript(box, messages, { mode: 'follow' })
+  assert.deepEqual(textBlocks(box).map(({ id, raw }) => ({ id, raw })), [
+    { id: 'current', raw: '本轮第一段\n\n第二段' }, { id: 'next', raw: '后台新回复已补全' },
+  ])
+})
+
+test('跟随没有匹配 ID 时只补最后一条助手回复，空正文和空快照不清空现有块', () => {
+  const box = transcriptBox()
+  M.liveBeginOn(box)
+  M.reconcileWorkbenchTranscript(box, [assistantMessage('old', '旧轮'), assistantMessage('latest', '最新回复'),
+    { id: 'user', role: 'user', content: [{ type: 'text', text: '追问' }] }], { mode: 'follow' })
+  M.reconcileWorkbenchTranscript(box, [], { mode: 'follow' })
+  M.reconcileWorkbenchTranscript(box, [assistantMessage('empty')], { mode: 'follow' })
+  assert.deepEqual(textBlocks(box).map(block => block.id), ['latest'])
+})
+
+test('自由输入边界与 synthetic 规则继续在共享模块处理', () => {
+  const user = { id: 'user', role: 'user', content: [{ type: 'text', text: '用户问题' + M.ASK_PROMPT_BOUNDARY + '本轮约束' }] }
+  assert.equal(M.workbenchTranscriptText(user), '用户问题')
+  assert.equal(M.workbenchTranscriptText({ ...user, metadata: { synthetic: true } }), '')
+  assert.equal(M.workbenchTranscriptText({ ...user, content: [{ type: 'text', text: '系统开场' }] }), '')
+})
+
+for (const mode of ['follow', 'reconnect']) {
+  test(`${mode} 真实入口保留多内容块之间的空行`, async () => {
+    setup({ action: 'CONTINUE', transcript: [assistantMessage('multipart', '正文第一段', '正文第二段')] })
+    login()
+    const box = transcriptBox()
+    M.liveBeginOn(box)
+    if (mode === 'follow') {
+      await M.followSession({ ...gate, since: Date.now(), maxWaitMs: 1000, liveBox: box,
+        isStopped: () => textBlocks(box).length > 0, onEvent() {} })
+    } else {
+      M.reconnectConversation({ caseId: 'case' }, box)
+      for (let i = 0; i < 100 && !textBlocks(box).length; i++) await new Promise(resolve => setTimeout(resolve, 2))
+    }
+    assert.equal(textBlocks(box)[0]?.raw, '正文第一段\n\n正文第二段')
+    assert.equal(env.runs, 0)
+  })
+
+  test(`${mode} 真实入口忽略 stale 转录`, async () => {
+    let reads = 0
+    setup({ action: 'CONTINUE', transcriptFetch: () => {
+      reads++
+      return Response.json({ stale: true, messages: [assistantMessage('stale', '过期回复')] })
+    } })
+    login()
+    const box = transcriptBox()
+    M.liveBeginOn(box)
+    if (mode === 'follow') {
+      await M.followSession({ ...gate, since: Date.now(), maxWaitMs: 40, liveBox: box,
+        isStopped: () => false, onEvent() {} })
+    } else {
+      M.reconnectConversation({ caseId: 'case' }, box)
+      for (let i = 0; i < 100 && !reads; i++) await new Promise(resolve => setTimeout(resolve, 2))
+      await new Promise(resolve => setTimeout(resolve, 5))
+    }
+    assert.ok(reads > 0)
+    assert.equal(textBlocks(box).length, 0)
+    assert.equal(env.runs, 0)
+  })
+
+  test(`${mode} 停止后忽略已在途的快照`, async () => {
+    let resolveSnapshot
+    setup({ action: 'CONTINUE', transcriptFetch: () => new Promise(resolve => { resolveSnapshot = resolve }) })
+    login()
+    const box = transcriptBox()
+    M.liveBeginOn(box)
+    let stopped = false
+    const following = mode === 'follow'
+      ? M.followSession({ ...gate, since: Date.now(), maxWaitMs: 1000, liveBox: box, isStopped: () => stopped, onEvent() {} })
+      : M.reconnectConversation({ caseId: 'case' }, box)
+    for (let i = 0; i < 100 && !resolveSnapshot; i++) await new Promise(resolve => setTimeout(resolve, 2))
+    assert.equal(typeof resolveSnapshot, 'function')
+    stopped = true
+    if (mode === 'reconnect') M.unwatchSession()
+    resolveSnapshot(Response.json({ messages: [assistantMessage('late', '旧任务迟到的回复')] }))
+    await following
+    await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal(textBlocks(box).length, 0)
+    assert.equal(env.runs, 0)
+  })
+}
 
 test('刷新只读回放最近一轮并分页接回后续事件，重试不重复投递', async () => {
   setup()
@@ -252,6 +377,76 @@ const ask = async (options) => {
   login()
   return M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '下一题分析', options)
 }
+
+for (const action of ['resetRuns', 'suspend', 'cancelRun']) {
+  test(`${action} 中止正在接收的真实问答，旧收尾不覆盖新状态`, async () => {
+    let requestSignal
+    setup({ runTransport: signal => {
+      requestSignal = signal
+      return new Promise((resolve, reject) => signal.addEventListener('abort',
+        () => reject(new DOMException('aborted', 'AbortError')), { once: true }))
+    } })
+    const work = ask({ follow: false })
+    for (let i = 0; i < 100 && !requestSignal; i++) await new Promise(resolve => setTimeout(resolve, 1))
+    assert.ok(requestSignal)
+    M[action]()
+    assert.equal(requestSignal.aborted, true)
+    Object.assign(M.state, { status: 'running', failure: '新一轮状态', harvesting: true, skipped: false })
+    const result = await work
+    assert.equal(result.ok, false)
+    assert.equal(M.state.status, 'running')
+    assert.equal(M.state.failure, '新一轮状态')
+    assert.equal(M.state.harvesting, true)
+    assert.equal(env.runs, 1)
+    M.state.harvesting = false
+  })
+}
+
+test('闸门后台跟随被切任务撤销后，不覆盖新一轮状态或重新接回旧会话', async () => {
+  let switched = false
+  setup({ action: 'CONTINUE', onStatus() {
+    if (switched) return
+    switched = true
+    M.resetRuns()
+    Object.assign(M.state, { status: 'running', failure: '新任务', harvesting: true, skipped: false })
+  } })
+  login()
+  await M.followAdopted(gate, Date.now(), null)
+  assert.equal(switched, true)
+  assert.equal(M.state.status, 'running')
+  assert.equal(M.state.failure, '新任务')
+  assert.equal(M.state.harvesting, true)
+  assert.equal(env.runs, 0)
+  M.state.harvesting = false
+})
+
+test('旧开题迟到收尾不清除新开题 inflight，相同运行仍复用 promise', async () => {
+  const requests = []
+  setup({ runTransport: signal => new Promise(resolve => requests.push({ signal, resolve })) })
+  login()
+  M.resetRuns()
+  const makeCase = caseId => ({ caseId, title: '题目', text: '题面', source: 'user', attachments: [] })
+  const before = M.start(makeCase('lifetime-old'))
+  for (let i = 0; i < 100 && requests.length < 1; i++) await new Promise(resolve => setTimeout(resolve, 1))
+  assert.equal(requests.length, 1)
+  M.resetRuns()
+  assert.equal(requests[0].signal.aborted, true)
+  const after = M.start(makeCase('lifetime-new'))
+  assert.notEqual(after, before)
+  assert.equal(M.start(makeCase('lifetime-new')), after)
+  for (let i = 0; i < 100 && requests.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 1))
+  assert.equal(requests.length, 2)
+  M.state.failure = '新开题状态'
+  requests[0].resolve(new Response('data: {"type":"RUN_ERROR","message":"旧运行失败"}\n\n'))
+  await before
+  assert.equal(M.state.inflight, after)
+  assert.equal(M.state.current.caseId, 'lifetime-new')
+  assert.equal(M.state.failure, '新开题状态')
+  M.resetRuns()
+  requests[1].resolve(new Response('data: {"type":"RUN_FINISHED"}\n\n'))
+  await after
+  assert.equal(M.state.inflight, null)
+})
 
 const dsmlForm = '<｜DSML｜ calls><｜DSML｜ invoke name="ui_form_advanced">\n'
   + '<｜DSML｜ parameter name="title" string="true">问题二模型选择</｜DSML｜ parameter>\n'
@@ -671,4 +866,144 @@ test('P01：后台完成通知在无对话定时器时刷新卡片，切回页�
     delete globalThis.document
     M.removeTask(task.id)
   }
+})
+
+function snapshotEnvironment(status = 'COMPLETED', overrides = {}) {
+  login()
+  M.resetRuns()
+  const root = 'sub-worker/custom-output/snapshot-case/'
+  const content = {
+    [root + 'truth/problem_contract.json']: JSON.stringify({ case_id: 'snapshot-case', problem_title: '快照一致性验证', questions: [] }),
+    [root + 'truth/solution_map.json']: JSON.stringify({ case_id: 'snapshot-case', questions: [] }),
+    [root + 'analysis_result.json']: JSON.stringify({ case_id: 'snapshot-case', status, primary_artifacts: [{ path: 'analysis/analysis_v1.1.md' }] }),
+    [root + 'analysis/analysis_v1.1.md']: '# 权威指针选择的报告',
+    [root + 'analysis/analysis_v9.0.md']: '# 非当前稿',
+    [root + 'questions/q01/answer.txt']: '逐问文件不应变成全局报告',
+  }
+  const files = Object.keys(content).map(path => ({ path, name: path.split('/').at(-1), type: 'file', updatedAt: 1000 }))
+  setup({ tree: [{ path: 'sub-worker', type: 'dir', children: files }], content, contentReads: [], ...overrides })
+  M.state.status = 'idle'
+  return { root, files, content, ref: { caseId: 'snapshot-case', title: '快照一致性验证', text: '题面', attachments: [] } }
+}
+
+test('分析产物收集和恢复对同一旧格式快照采用相同适配、权威报告与状态映射', async () => {
+  for (const status of ['COMPLETED', 'PARTIAL', 'BLOCKED', 'FAILED']) {
+    const { ref, files } = snapshotEnvironment(status)
+    let observed
+    const collected = await M.harvestAnalysis(ref.caseId, 'snapshot-session', 0, tree => { observed = tree })
+    assert.equal(collected.status, status === 'FAILED' ? 'BLOCKED' : status)
+    assert.equal(collected.contract.title, '快照一致性验证')
+    assert.equal(collected.report, '# 权威指针选择的报告')
+    assert.deepEqual(observed, files)
+    assert.equal(await M.reuse(ref), true)
+    assert.equal(env.treeReads, 2, '每个入口只获取一次树，共享读取复用调用方快照')
+    const { artifacts: readFiles, ...expected } = collected
+    const { artifacts: restoredIndex, ...restored } = M.state.outcome
+    assert.deepEqual(restored, expected)
+    assert.equal(readFiles.length, 4)
+    assert.deepEqual(restoredIndex, files.map(file => file.path), '恢复保留完整索引，不丢逐问与其他文件')
+    assert.equal(env.runs, 0, '两种读取均不发起模型运行')
+  }
+})
+
+test('运行中占位结果不会被收集或历史恢复接纳', async () => {
+  for (const status of ['EXECUTING', 'RUNNING', 'IN_PROGRESS', 'PENDING']) {
+    const { ref } = snapshotEnvironment(status)
+    assert.equal(await M.harvestAnalysis(ref.caseId, 'snapshot-session'), null)
+    assert.equal(await M.reuse(ref), false)
+    assert.equal(M.state.outcome, null)
+    assert.equal(env.runs, 0)
+  }
+})
+
+test('本轮时间下限排除旧产物，历史恢复仍可接回旧文件', async () => {
+  const { ref } = snapshotEnvironment()
+  assert.equal(await M.harvestAnalysis(ref.caseId, 'snapshot-session', 2000), null)
+  assert.deepEqual(env.contentReads, [])
+  assert.equal(await M.reuse(ref), true)
+  assert.equal(M.state.outcome.report, '# 权威指针选择的报告')
+})
+
+test('缺少修改时间的后端产物保留原先兼容规则', async () => {
+  const { ref, files } = snapshotEnvironment()
+  files.forEach(file => { delete file.updatedAt })
+  assert.equal((await M.harvestAnalysis(ref.caseId, 'snapshot-session', 2000)).status, 'COMPLETED')
+})
+
+test('单文件读取失败与围栏 JSON 不阻断其他可用分析内容', async () => {
+  const { ref, root, content } = snapshotEnvironment()
+  env.failPaths = [root + 'truth/solution_map.json']
+  content[root + 'analysis_result.json'] = '```json\n' + content[root + 'analysis_result.json'] + '\n```'
+  const collected = await M.harvestAnalysis(ref.caseId, 'snapshot-session')
+  assert.equal(collected.solutionMap, null)
+  assert.ok(!collected.artifacts.includes(env.failPaths[0]))
+  assert.equal(await M.reuse(ref), true)
+  assert.equal(M.state.outcome.solutionMap, null)
+  assert.equal(M.state.outcome.report, collected.report)
+})
+
+test('空报告不进入已读取产物清单，保留既有收集行为', async () => {
+  const { ref, root, content } = snapshotEnvironment()
+  const report = root + 'analysis/analysis_v1.1.md'
+  content[report] = ''
+  const outcome = await M.harvestAnalysis(ref.caseId, 'snapshot-session')
+  assert.equal(outcome.report, '')
+  assert.ok(!outcome.artifacts.includes(report))
+  assert.equal(await M.reuse(ref), true)
+  assert.equal(M.state.outcome.report, '')
+})
+
+test('损坏 JSON 与只有报告时保持降级，不能冒充已恢复分析', async () => {
+  const { ref, root, content, files } = snapshotEnvironment()
+  for (const name of ['truth/problem_contract.json', 'truth/solution_map.json', 'analysis_result.json']) content[root + name] = '{broken'
+  const partial = await M.harvestAnalysis(ref.caseId, 'snapshot-session')
+  assert.equal(partial.status, 'PARTIAL')
+  assert.equal(partial.contract, null)
+  assert.equal(partial.result, null)
+  assert.equal(await M.reuse(ref), false)
+  env.tree = files.filter(file => file.path.endsWith('.md'))
+  assert.equal((await M.harvestAnalysis(ref.caseId, 'snapshot-session')).status, 'PARTIAL')
+  assert.equal(await M.reuse(ref), false)
+})
+
+test('只有 solutionMap 不构成恢复成功，空树与读取失败也不启动模型', async () => {
+  const { ref, files, root } = snapshotEnvironment()
+  env.tree = files.filter(file => file.path === root + 'truth/solution_map.json')
+  assert.equal((await M.harvestAnalysis(ref.caseId, 'snapshot-session')).status, 'PARTIAL')
+  assert.equal(await M.reuse(ref), false)
+  env.tree = []
+  assert.equal(await M.harvestAnalysis(ref.caseId, 'snapshot-session'), null)
+  assert.equal(await M.reuse(ref), false)
+  env.tree = files
+  env.failPaths = files.map(file => file.path)
+  assert.equal(await M.harvestAnalysis(ref.caseId, 'snapshot-session'), null)
+  assert.equal(await M.reuse(ref), false)
+  assert.equal(env.runs, 0)
+})
+
+test('共享读取响应期间被取消，不读取后续文件也不返回旧结果', async () => {
+  const { ref, files, content } = snapshotEnvironment()
+  const ctl = new AbortController()
+  env.readContent = url => {
+    ctl.abort()
+    return Response.json({ content: content[url.searchParams.get('path')] })
+  }
+  assert.equal(await M.readAnalysisSnapshot(ref.caseId, 'snapshot-session', files, { signal: ctl.signal }), null)
+  assert.equal(env.contentReads.length, 1)
+  assert.equal(await M.readAnalysisSnapshot(ref.caseId, 'snapshot-session', files, { signal: ctl.signal }), null)
+  assert.equal(env.contentReads.length, 1, '已经取消时不发请求')
+})
+
+test('历史恢复读取期间切账号，旧内容不能写入新账号状态', async () => {
+  const { ref, content } = snapshotEnvironment()
+  env.readContent = url => {
+    const token = `header.${Buffer.from(JSON.stringify({ userId: 'snapshot-other-account', exp: 4000000000 })).toString('base64url')}.signature`
+    localStorage.setItem('agent_access_token', token)
+    M.refreshTaskScope()
+    return Response.json({ content: content[url.searchParams.get('path')] })
+  }
+  assert.equal(await M.reuse(ref), false)
+  assert.equal(env.contentReads.length, 1)
+  assert.equal(M.state.outcome, null)
+  assert.equal(M.state.current, null)
 })

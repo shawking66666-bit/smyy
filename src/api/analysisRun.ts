@@ -192,18 +192,29 @@ export async function harvestAnalysis(
     return null
   }
   onArtifacts?.(files)
-  if (!files.length) return null
+  return readAnalysisSnapshot(caseId, threadId, files, { since })
+}
+
+/** 对同一文件快照执行共同的读取与接纳规则；恢复历史时不传 since。 */
+export async function readAnalysisSnapshot(
+  caseId: string,
+  threadId: string,
+  files: ArtifactNode[],
+  options: { since?: number; signal?: AbortSignal } = {},
+): Promise<AnalysisOutcome | null> {
+  const { since = 0, signal } = options
+  if (signal?.aborted || !files.length) return null
 
   const fresh = (node: ArtifactNode): boolean =>
     !since || node.updatedAt == null || node.updatedAt >= since
 
   const artifacts: string[] = []
-  const read = async (tail: string): Promise<string> => {
-    const node = findArtifactByTail(files, caseId, tail)
-    if (!node || !fresh(node)) return ''
+  const read = async (node: ArtifactNode | null, recordEmpty = true): Promise<string> => {
+    if (signal?.aborted || !node || !fresh(node)) return ''
     try {
-      const got = await fetchArtifactContent(AGENT_ID, threadId, node.path)
-      artifacts.push(node.path)
+      const got = await fetchArtifactContent(AGENT_ID, threadId, node.path, signal)
+      if (signal?.aborted) return ''
+      if (recordEmpty || got?.content) artifacts.push(node.path)
       return got?.content ?? ''
     } catch {
       // 单个文件读不到不算整次失败 —— 其余产物照用
@@ -211,9 +222,10 @@ export async function harvestAnalysis(
     }
   }
 
-  const rawContract = await read(FILE_CONTRACT)
-  const rawSolution = await read(FILE_SOLUTION)
-  const rawResult = await read(FILE_RESULT)
+  const rawContract = await read(findArtifactByTail(files, caseId, FILE_CONTRACT))
+  const rawSolution = await read(findArtifactByTail(files, caseId, FILE_SOLUTION))
+  const rawResult = await read(findArtifactByTail(files, caseId, FILE_RESULT))
+  if (signal?.aborted) return null
 
   const jsonContract = parseJsonLoose<unknown>(rawContract)
   const jsonSolution = parseJsonLoose<unknown>(rawSolution)
@@ -221,15 +233,8 @@ export async function harvestAnalysis(
 
   /* 报告文件名带版本号，得先拿到 analysis_result.json 才知道取哪一份 */
   const reportNode = pickReport(files, caseId, jsonResult as AnalysisResult | null)
-  let report = ''
-  if (reportNode && fresh(reportNode)) {
-    try {
-      report = (await fetchArtifactContent(AGENT_ID, threadId, reportNode.path))?.content ?? ''
-      if (report) artifacts.push(reportNode.path)
-    } catch {
-      report = ''
-    }
-  }
+  const report = await read(reportNode, false)
+  if (signal?.aborted) return null
 
   /* 智能体自报「还在跑」时不能算收到 —— 它可能先落一份占位 result 再补内容 */
   const rawStatus = isRecord(jsonResult) ? jsonResult['status'] : undefined
