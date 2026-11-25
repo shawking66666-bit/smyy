@@ -9,6 +9,7 @@ const view = await readFile('src/views/FileEditorView.vue', 'utf8')
 const inputs = await readFile('src/data/caseInputs.ts', 'utf8')
 const runtime = view.slice(view.indexOf('async function currentCaseInputs('), view.indexOf('async function runConsole('))
 const entrySync = view.slice(view.indexOf('let attachmentSyncController:'), view.lastIndexOf('/**', view.indexOf('const caseDataList =')))
+const executeRun = view.slice(view.indexOf('async function executeRun('), view.lastIndexOf('/**', view.indexOf('function diagnoseFailure(')))
 const bundle = await build({
   stdin: {
     contents: `${inputs}
@@ -20,13 +21,81 @@ const bundle = await build({
         ${entrySync}
         return { syncCaseAttachments, pending: () => attachmentSync }
       }
+      export function runFile({ JupyterRunner, runner, loadPrevOutput, pythonSnapshot,
+          clock = globalThis, onOutput = () => {} }) {
+        let execution = 0, lifecycle = 0, snapshotController, lastTerminalOutputAt = 0
+        const { setInterval, clearInterval, performance } = clock
+        const pythonBusy = {}, runtimeStatus = {}, files = { value: [] }, editingDraft = {}, sandbox = {}
+        const currentCaseInputs = async () => []
+        const ensureRunner = async () => runner
+        const attachmentSync = undefined
+        const noop = () => {}
+        const loadCaseData = noop, receiveFiles = noop, landOutputs = noop, diagnoseFailure = noop
+        const append = (stream, text) => { lastTerminalOutputAt = performance.now(); onOutput(text) }
+        const showRunStage = (text) => { runtimeStatus.value = text; append('system', text + '\\n') }
+        const stopError = {}
+        ${executeRun}
+        return executeRun('print(1)', 'main.py', 'session', 0)
+      }
     `,
     loader: 'ts',
   },
   write: false,
   format: 'esm',
 })
-const { createLoader, createEntrySync } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
+const { createLoader, createEntrySync, runFile } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
+
+test('run reports how long input preparation is waiting and stops the timer on completion', async () => {
+  class JupyterRunner {}
+  let now = 0, tick, release, cleared
+  const output = []
+  const originalRun = runFile({
+    JupyterRunner,
+    runner: { run: async () => ({ exitCode: 0, elapsedMs: 1, files: [] }) },
+    loadPrevOutput: async () => {},
+    pythonSnapshot: () => new Promise(resolve => { release = resolve }),
+    clock: {
+      performance: { now: () => now },
+      setInterval: (check, interval) => { assert.equal(interval, 1000); tick = check; return 7 },
+      clearInterval: timer => { cleared = timer },
+    },
+    onOutput: text => output.push(text),
+  })
+  assert.match(output[0], /正在准备代码与附件/)
+  now = 9000; tick()
+  assert.equal(output.length, 1)
+  now = 10000; tick()
+  assert.match(output[1], /已等待 10 秒 · 正在准备代码与附件/)
+  now = 11000; tick()
+  assert.equal(output.length, 2)
+  release([])
+  await originalRun
+  assert.equal(cleared, 7)
+  assert.ok(output.some(line => line?.includes('正在提交运行请求')))
+})
+test('run sends historical files from the browser only for an engine without server restore', async () => {
+  class JupyterRunner {}
+  const savedFile = { path: 'output/4/prior.xlsx', content: new Uint8Array([42]) }
+  for (const mode of ['jupyter', 'old-jupyter', 'pyodide']) {
+    const runner = mode === 'pyodide' ? {} : new JupyterRunner()
+    runner.restoresSavedOutputs = mode !== 'old-jupyter'
+    let uploads
+    let restored = 0
+    runner.run = async (code, path, files) => {
+      uploads = files.slice()
+      return { exitCode: 0, elapsedMs: 1, files: [] }
+    }
+    await runFile({
+      JupyterRunner,
+      runner,
+      pythonSnapshot: async (_, path, content) => [{ path, content }],
+      loadPrevOutput: async (snapshot) => { restored++; snapshot.push(savedFile) },
+    })
+    const entry = { path: 'main.py', content: 'print(1)' }
+    assert.deepEqual(uploads, mode === 'jupyter' ? [entry] : [entry, savedFile])
+    assert.equal(restored, mode === 'jupyter' ? 0 : 1)
+  }
+})
 
 test('entering the sandbox syncs only a case handoff into its case workspace', async () => {
   const handoff = { value: { source: 'case' } }

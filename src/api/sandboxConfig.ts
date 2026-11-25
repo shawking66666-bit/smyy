@@ -13,6 +13,8 @@ export interface SandboxEngineConfig {
   gatewayUrl: string
   /** 后端启动探活结果：null 表示还没探完 */
   jupyterReachable: boolean | null
+  /** 运行文件前由扩展服务恢复本站产物。旧后端不返回此字段。 */
+  restoresSavedOutputs?: boolean
   /** pyodide 模式下的原因说明，用于界面如实告知 */
   reason: string
 }
