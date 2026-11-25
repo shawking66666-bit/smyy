@@ -1,0 +1,11 @@
+{
+  "initialCoverElements": 5,
+  "initialThumbnailRequests": 5,
+  "cases": 30,
+  "jump": "pass",
+  "wrap": "pass",
+  "resize": "pass",
+  "originalFallback": "pass",
+  "retina": "960px pass",
+  "pageErrors": []
+}

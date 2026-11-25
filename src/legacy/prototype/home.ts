@@ -9,6 +9,7 @@ import { hasPublishedCase } from '@/stores/outsourcedCases'
 import { matchingBuiltinCase, staticCaseCover } from '@/utils/caseCover'
 import { carouselSlides } from './carouselSlides.mjs'
 import { casePaymentLabel } from '@/utils/memberPayment'
+import { coverThumbnail } from '../../utils/coverThumbnail'
 
 export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
 
@@ -112,16 +113,21 @@ export function setProblemViews(id, views){
  * ⚠ 历史的 `/covers/<slug>-cover.png` 从未实现（`ProblemCoverController` 不存在，实测全 404），
  * 已从内置题库里彻底移除，不再作为候选项。
  */
-export function pcardHTML(p){
+export function pcardHTML(p, deferred=false){
   var cover;
   var src = p.coverImage || p.coverFallback;
   if(src){
     var spare = p.coverFallback !== src ? p.coverFallback : '';
-    var onerr = spare
-      ? ' onerror="this.onerror=null;this.src=\''+esc(spare)+'\'"'
-      : ' onerror="this.style.display=\'none\'"';
-    cover = '<img class="cover-image" draggable="false" src="'+esc(src)+'" alt="'+esc(p.title)
-      +' 预览图" loading="lazy"'+onerr+'>';
+    var thumbnail = coverThumbnail(src);
+    var prefix = deferred ? 'data-' : '';
+    var sources = prefix+'src="'+esc(thumbnail.src)+'"'
+      +(thumbnail.srcset ? ' '+prefix+'srcset="'+esc(thumbnail.srcset)+'"' : '');
+    var onerr = ' onerror="if(this.hasAttribute(\'srcset\')){this.removeAttribute(\'srcset\');this.src=this.dataset.original}'
+      +'else if(this.dataset.fallback){this.src=this.dataset.fallback;delete this.dataset.fallback}'
+      +'else{this.onerror=null;this.style.display=\'none\'}"';
+    cover = '<img class="cover-image" draggable="false" '+sources+' data-original="'+esc(src)+'"'
+      +' data-fallback="'+esc(spare||'')+'" alt="'+esc(p.title)+' 预览图" decoding="async"'
+      +' onload="this.classList.add(\'is-loaded\')"'+onerr+'>';
   } else {
     cover = COVER_ICON[p.cover]||COVER_ICON.chart;
   }
@@ -156,7 +162,7 @@ export function renderCarousel(){
   var box=document.querySelector('.hero-reco');
   if(box) box.style.display=CAR.length?'':'none';
   carIdx=Math.max(0,CAR.findIndex(p => p.id===current));
-  tr.innerHTML=CAR.map(pcardHTML).join('');
+  tr.innerHTML=CAR.map(p => pcardHTML(p,true)).join('');
   carMeasure();
   renderCarouselTrack(tr);
 }
@@ -179,7 +185,7 @@ function renderCarouselTrack(tr){
   // 一并补齐视口边缘可能露出的半张卡片。
   carOffset=carMax ? Math.min(CAR.length,carPer+1) : 0;
   if(tr.children.length!==CAR.length+2*carOffset){
-    tr.innerHTML=carouselSlides(CAR,carPer,carOffset).map(pcardHTML).join('');
+    tr.innerHTML=carouselSlides(CAR,carPer,carOffset).map(p => pcardHTML(p,true)).join('');
   }
   if(!carMax) carIdx=0;
   carRender(false);
@@ -195,9 +201,26 @@ export function refreshCarouselSize(){
 
 function carRenderPosition(position,animate){
   var tr=$('car-track'); if(!tr) return;
+  loadCarouselCovers(tr,position);
   if(animate===false) tr.style.transition='none';
   tr.style.transform='translateX('+(-position*carStep)+'px)';
   if(animate===false){ tr.offsetHeight; tr.style.removeProperty('transition'); }
+}
+
+export function loadCarouselCovers(track,position){
+  var first=Math.floor(position), end=Math.ceil(position)+carPer;
+  for(var i=Math.max(0,first-1);i<Math.min(track.children.length,end+1);i++){
+    var image=track.children[i].querySelector('img[data-src]');
+    if(!image) continue;
+    var visible=i>=first&&i<end;
+    image.loading='eager';
+    if(i===first) image.setAttribute('fetchpriority','high');
+    else if(!visible) image.setAttribute('fetchpriority','low');
+    if(image.dataset.srcset) image.setAttribute('srcset',image.dataset.srcset);
+    image.src=image.dataset.src;
+    image.removeAttribute('data-src');
+    image.removeAttribute('data-srcset');
+  }
 }
 
 function carRenderDots(){
