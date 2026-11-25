@@ -60,6 +60,13 @@ Thumbs.db
 .tmp-build
 .tmpaudit
 
+# 根目录部署打包文件；源码和运行包分别保留在 src/、public/python/
+/frontend*.tar.gz
+/frontend*.tar.gz.sha256
+/-C
+# 本地验证包，不屏蔽 outputs/ 中已有的验收证据
+/outputs/*-build-tmp/
+
 # ---- AI 协作说明：不进仓库（内含本机环境细节与内部路径）------------------------
 CLAUDE.md
 

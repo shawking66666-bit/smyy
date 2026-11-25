@@ -60,10 +60,6 @@ export const AGENT_ID: string =
  * 也已作废 —— 别再按名字推导第二个 agent 了。
  */
 
-/** 沙箱右栏使用独立的代码助手，对应平台 workspace/agents/代码助手。 */
-export const CODE_ASSISTANT_AGENT_ID =
-  (import.meta.env.VITE_SMYY_CODE_ASSISTANT_AGENT_ID as string | undefined)?.trim() || agentIdFromName('代码助手')
-
 /** 产物树轮询间隔（ms）。0 = 不轮询，仅 run 结束或手动刷新时拉一次 */
 export const ARTIFACTS_POLL_MS = Number(import.meta.env.VITE_SANDBOX_ARTIFACTS_POLL || 0)
 

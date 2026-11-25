@@ -6,11 +6,10 @@
  *
  * 2026-10-08 定的铺法：正文（`text`）和真出错（`error`）直接铺；思考与工具调用折成
  * 一条默认收起的「思考过程」，想看再点开，不把对话变成日志查看器；还没有过程可展开、
- * 或最后一块正在流正文时，补一个 `busyHTML` 转圈。
+ * 没有正文时保持同一个过程区，运行中的段落只显示一个转圈。
  *
  * 两处容易写错的：
- *   块要按到达顺序分段，连续的过程块合成一条折叠条，正文穿插其间，这样「说一句、
- *   干点活、再说一句」的节奏才对；
+ *   只有可见正文才分段，过滤为空的文本与过程块合成同一条折叠条；
  *   折叠条的展开态是用户的。整块 innerHTML 重写之前先记下哪些开着，重画后补回去，
  *   不然用户刚点开，700ms 一次的轮询就给他收回去了。
  *
@@ -32,7 +31,7 @@ import {
   type LiveThinkingBlock,
   type LiveToolBlock,
 } from './blocks'
-import { blockHTML, busyHTML, isLive, paintElapsed, procFoldHTML } from './render'
+import { blockHTML, textPresentation, paintElapsed, procFoldHTML } from './render'
 import { filterDialogueText, waitingProgressText } from './filter'
 
 export type { LiveBlock, LiveStream } from './blocks'
@@ -454,9 +453,10 @@ function streamPieces(s: LiveStream): Piece[] {
   let buf: Array<LiveThinkingBlock | LiveToolBlock> = []
   let foldIdx = 0
 
-  const flush = (): void => {
-    if (!buf.length) return
-    out.push({ key: `f${foldIdx}`, html: procFoldHTML(buf, foldIdx) })
+  const flush = (running = false): void => {
+    if (!buf.length && !running) return
+    const startedAt = foldIdx === 0 ? s.startedAt : buf[0]?.startedAt || s.startedAt
+    out.push({ key: `f${foldIdx}`, html: procFoldHTML(buf, foldIdx, { running, startedAt }) })
     foldIdx += 1
     buf = []
   }
@@ -466,19 +466,23 @@ function streamPieces(s: LiveStream): Piece[] {
       buf.push(b)
       return
     }
-    flush()
-    if (b.kind === 'text' || b.kind === 'error') {
-      const html = blockHTML(b)
-      if (html) out.push({ key: `b${i}`, html, transcriptId: b.kind === 'text' ? b.id : undefined })
+    if (b.kind === 'text') {
+      const view = textPresentation(b)
+      if (view.process.trim() || !view.answer) buf.push({ kind: 'thinking', id: b.id, text: view.process,
+        startedAt: 0, endedAt: 0 })
+      // 原始文本块不代表用户看到了正文；只有可见答案才能分隔过程。
+      if (!view.answer) return
+      flush()
+      out.push({ key: `b${i}`, html: view.answer, transcriptId: b.id })
+    } else if (b.kind === 'error') {
+      flush()
+      out.push({ key: `b${i}`, html: blockHTML(b) })
     }
   })
 
   const tail = s.blocks[s.blocks.length - 1]
-  const tailIsProc = !!tail && (tail.kind === 'thinking' || tail.kind === 'tool') && isLive(tail)
-  flush()
-
-  /* 还在干活、且转圈没画在折叠条里 → 补一个独立的 */
-  if (!s.closed && !tailIsProc && pending(s)) out.push({ key: 'busy', html: busyHTML(s.startedAt) })
+  const writing = tail?.kind === 'text' && !tail.done && !!textPresentation(tail).answer && !buf.length
+  flush(!s.closed && tail?.kind !== 'error' && !writing)
   return out
 }
 
@@ -526,7 +530,21 @@ function patchChildren(el: HTMLElement, pieces: Piece[]): void {
     if (el.children[at] !== node) el.insertBefore(node, el.children[at] ?? null)
     if (p.transcriptId) node.dataset.transcriptId = p.transcriptId
     if (molds.get(node) !== p.html) {
-      node.innerHTML = p.html
+      const fold = node.firstElementChild
+      if (fold instanceof HTMLDetailsElement && p.key.startsWith('f')) {
+        const template = document.createElement('template')
+        template.innerHTML = p.html
+        const next = template.content.firstElementChild!
+        const summary = fold.querySelector('summary')!
+        const nextSummary = next.querySelector('summary')!
+        const spin = summary.querySelector('.lv-spin')
+        const nextSpin = nextSummary.querySelector('.lv-spin')
+        // 保住 summary 和转圈节点，过程增量不重启动画，也不打断用户展开。
+        if (!nextSpin) spin?.remove()
+        else if (!spin) summary.prepend(nextSpin)
+        summary.querySelector('span')!.innerHTML = nextSummary.querySelector('span')!.innerHTML
+        fold.querySelector('.lv-proc')!.innerHTML = next.querySelector('.lv-proc')!.innerHTML
+      } else node.innerHTML = p.html
       molds.set(node, p.html)
     }
     at += 1
@@ -551,12 +569,6 @@ function restoreOpen(el: HTMLElement, m: Map<string, boolean>): void {
     if (want) d.setAttribute('open', '')
     else d.removeAttribute('open')
   })
-}
-
-/** 还有活没干完吗：没有块（刚开始），或最后一块还在变 */
-function pending(s: LiveStream): boolean {
-  if (!s.blocks.length) return !!s.startedAt
-  return isLive(s.blocks[s.blocks.length - 1])
 }
 
 /* ── 样式（自己注入，不动生成物那套 CSS） ─────────────────────────────────── */

@@ -92,11 +92,12 @@ test('读题题名只用于显示，本地恢复不改变原始题面、会话�
   const original = { title: task.title, caseId: task.caseId, threadId: task.threadId }
   const contract = M.normalizeContract({ case_id: task.caseId, problem_title: ' 微网与外部电网的电力调控策略 ', questions: [] })
   assert.equal(contract.title, '微网与外部电网的电力调控策略')
-  M.patchTask(task.id, { displayTitle: contract.title })
+  M.patchTask(task.id, { displayTitle: contract.title, displayTitleSource: 'manual' })
   account('title-other')
   account('title-reader')
   const restored = M.getTask(task.id)
   assert.equal(restored.displayTitle, contract.title)
+  assert.equal(restored.displayTitleSource, 'manual')
   assert.deepEqual({ title: restored.title, caseId: restored.caseId, threadId: restored.threadId }, original)
   assert.equal(M.normalizeContract({ case_id: 'missing-title', questions: [] }).title, '')
 })
@@ -313,10 +314,13 @@ test('远端正文可合并，任务身份与会话绑定不可被 v1 快照改�
   M.setTaskThread(a.id, 'main-metadata')
   respond = async () => Response.json({ entries: [{ key: 'smyy.workbench', value: JSON.stringify({
     updatedAt: Date.now() + 1000, title: '远端题面', caseId: a.caseId,
+    displayTitle: '用户手动题名', displayTitleSource: 'manual',
     scope: { userId: 'injected' }, threadId: 'main-injected',
   }) }] })
   await M.hydrateTasks()
   assert.equal(M.getTask(a.id).title, '远端题面')
+  assert.equal(M.getTask(a.id).displayTitle, '用户手动题名')
+  assert.equal(M.getTask(a.id).displayTitleSource, 'manual')
   assert.equal(M.getTask(a.id).threadId, 'main-metadata')
   assert.equal(M.getTask(a.id).scope.userId, 'metadata')
 })

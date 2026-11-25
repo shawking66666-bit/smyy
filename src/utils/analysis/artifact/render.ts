@@ -196,6 +196,7 @@ export function isAnimationArchive(path: string): boolean {
 function kindOf(f: ArtifactFile): MainKind {
   const p = String(f.path).replace(/\\/g, '/').toLowerCase()
   const ext = extOf(artifactFileName(f))
+  if (/\/paper\/paper[^/]*_source\.zip$/.test(p)) return 'paper'
   const role = documentRoleOf(f)
   if (role) return role
   if (/\/results?\//.test(p) && /^(md|markdown|txt|rst|docx?|pdf|json|tsv)$/.test(ext)) return 'result'
@@ -224,6 +225,7 @@ const ANALYSIS_ALIAS: Record<string, string> = {
 export function labelOf(f: ArtifactFile): string {
   const kind = kindOf(f)
   const name = artifactFileName(f)
+  if (/_source\.zip$/i.test(name) && kind === 'paper') return '论文 LaTeX 源码包'
   const qi = qIndexOf(f.path) >= 0 ? qIndexOf(f.path) : qIndexOf(name)
   const cn = qCn(qi)
   if (kind === 'paper-outline') {
@@ -514,6 +516,8 @@ const ARTIFACT_CSS = `
 .art-pv{margin:0;padding:12px 14px;color:#123039;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
 .art-pv-note{margin:10px 12px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv-img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:9px}
+.art-pv-pdf{display:block;width:100%;height:75vh;border:0;background:#fff;animation:art-entry-in .2s ease both;transition:opacity .18s ease,transform .18s ease}
+@media(prefers-reduced-motion:reduce){.art-pv-pdf{animation:none;transition:none}}
 .art-document-view{container-type:inline-size;min-width:0;padding:12px;background:#f1f4f8;box-sizing:border-box;animation:art-entry-in .2s ease both}
 .art-document{box-sizing:border-box;min-width:0;max-width:794px;margin:0 auto;padding:36px 40px 48px;background:#fff;border:1px solid #e2e8f0;box-shadow:0 2px 8px #0f172a08;color:#202733;font:14px/1.85 "Times New Roman","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif;overflow-wrap:anywhere;text-align:left}
 .art-document :where(h1,h2,h3,h4,h5,h6){font-family:Arial,"Microsoft YaHei",sans-serif;font-weight:700;line-height:1.5;color:#111827;overflow-wrap:anywhere;break-after:avoid}

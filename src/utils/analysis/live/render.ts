@@ -28,7 +28,7 @@
 
 import { esc } from '@/utils/analysis/render'
 import { transportRetryHintHTML } from '@/utils/analysis/transportError'
-import type { LiveBlock, LiveThinkingBlock, LiveToolBlock } from './blocks'
+import type { LiveBlock, LiveTextBlock, LiveThinkingBlock, LiveToolBlock } from './blocks'
 import { createAssistantDisplayView } from './display'
 
 /* ── 轻量 markdown ───────────────────────────────────────────────────────── */
@@ -155,17 +155,24 @@ function clip(s: string, max: number): string {
 
 const textViews = new WeakMap<LiveBlock, ReturnType<typeof createAssistantDisplayView>>()
 
+export function textPresentation(b: LiveTextBlock) {
+  let view = textViews.get(b)
+  if (!view) { view = createAssistantDisplayView(); textViews.set(b, view) }
+  const result = view(b.text, b.done && !b.pending && b.text === b.raw)
+  return {
+    answer: result.display.trim() ? `<div class="lv-answer">${mdToHtml(result.display)}</div>` : '',
+    process: result.items.filter(item => item.category === 'thinking' || item.category === 'artifact' && item.dropped).map(item => item.text).join('\n'),
+  }
+}
+
 export function blockHTML(b: LiveBlock): string {
   switch (b.kind) {
     case 'text': {
-      let view = textViews.get(b)
-      if (!view) { view = createAssistantDisplayView(); textViews.set(b, view) }
-      // TEXT_MESSAGE_END 可能先于打字机排空到达，排空后才按完整文本定稿。
-      const result = view(b.text, b.done && !b.pending && b.text === b.raw)
-      const thought = result.items.filter(item => item.category === 'thinking' || item.category === 'artifact' && item.dropped).map(item => item.text).join('\n')
+      const result = textPresentation(b)
+      const thought = result.process
       const fold = thought.trim() ? procFoldHTML([{ kind: 'thinking', id: b.id, text: thought,
         startedAt: 0, endedAt: b.done ? 1 : 0 }], `text-${b.id}`) : ''
-      return fold + (result.display.trim() ? `<div class="lv-answer">${mdToHtml(result.display)}</div>` : '')
+      return fold + result.answer
     }
     case 'error':
       return `<div class="lv-error"><b>智能体这条流报了错</b><div>${esc(clip(b.text, CLIP_CHARS))}</div>${transportRetryHintHTML(b.text)}</div>`
@@ -268,13 +275,13 @@ function procBody(bs: ProcBlock[]): string {
  *
  * @param idx 第几条折叠条（决定 data-lv，重画时据此保住用户点开的那些）
  */
-export function procFoldHTML(bs: ProcBlock[], idx: number | string): string {
-  if (!bs.length) return ''
-  const live = bs.some((b) => isLive(b))
+export function procFoldHTML(bs: ProcBlock[], idx: number | string, activity?: { running: boolean; startedAt: number }): string {
+  if (!bs.length && !activity?.running) return ''
+  const live = activity?.running ?? bs.some((b) => isLive(b))
   const thoughts = bs.filter((b): b is LiveThinkingBlock => b.kind === 'thinking')
   const tools = bs.filter((b): b is LiveToolBlock => b.kind === 'tool')
 
-  const from = Math.min(...bs.map((b) => b.startedAt || 0).filter((n) => n > 0), Number.MAX_SAFE_INTEGER)
+  const from = Math.min(...bs.map((b) => b.startedAt || 0).filter((n) => n > 0), activity?.startedAt || Number.MAX_SAFE_INTEGER)
   const ends = bs.map((b) => b.endedAt || 0).filter((n) => n > 0)
   /* 已结束的段落才有「终值用时」—— 它是**时间无关**的，可以写进模具。
      还在跑的段落用 elapsedSpan 留空壳，交由 paintElapsed 每秒补（见文件顶部注释）。 */
@@ -283,11 +290,12 @@ export function procFoldHTML(bs: ProcBlock[], idx: number | string): string {
 
   /* 第一段是「在不在思考 / 已思考多久」。⚠️ live 时的「已用时」是个**标记节点**，
      必须拼在 esc 之外 —— 跟着 esc 走会被转义成字面量文本（实测踩过）。 */
-  const head = thoughts.length
+  const head = thoughts.length || activity
     ? (live ? '正在思考…' : `已思考 ${dur || '片刻'}`)
     : (live ? '正在处理…' : `过程用时 ${dur || '片刻'}`)
   const bits: string[] = [esc(head) + (live ? tick : '')]
-  if (tools.length) bits.push(esc(`${live ? '已完成' : '完成'} ${tools.length} 项操作`))
+  const completed = tools.filter(b => b.status === 'done').length
+  if (tools.length) bits.push(esc(`${live ? '已完成' : '完成'} ${completed} 项操作`))
 
   return `<details class="lv-think" data-lv="p${esc(String(idx))}">` +
     `<summary>${live ? '<i class="lv-spin"></i>' : ''}<span>${bits.join(' · ')}</span></summary>` +

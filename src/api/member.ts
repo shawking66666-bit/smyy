@@ -111,6 +111,11 @@ export interface InviteInfo {
   shareText: string
 }
 
+export interface InviteRewards {
+  inviter: number
+  invitee: number
+}
+
 /** 邀请清单单行：被邀请人 id / 显示名（可能为空）/ 关系状态 / 邀请时间 */
 export interface InviteRecord {
   inviteeId: string
@@ -237,6 +242,14 @@ export interface AdminSummary {
 export const INSUFFICIENT_STATUS = 402
 
 export const memberApi = {
+  inviteRewards: async (): Promise<InviteRewards> => {
+    const rewards = await http.get<InviteRewards>('/api/smyy/member/invite-rewards', undefined, { skipAuth: true })
+    if (!rewards || ![rewards.inviter, rewards.invitee].every(value => Number.isSafeInteger(value) && value >= 0)) {
+      throw new Error('邀请奖励配置无效')
+    }
+    return rewards
+  },
+
   overview: () => http.get<MemberOverview>(`${BASE}/overview`),
 
   ledger: (page = 0, size = 20) =>

@@ -226,12 +226,12 @@ export function createAchievementLibrary() {
          有本地任务就 patch 并推送，没有就把快照里的 displayTitle 一起写回后端 */
       const task = workTasks.value.find(item => item.threadId === sessionId)
       if (task) {
-        patchTask(task.id, { displayTitle: next })
+        patchTask(task.id, { displayTitle: next, displayTitleSource: 'manual' })
         await flushRemote()
       } else {
         const bundle = await readWorkbenchBundle(sessionId)
         if (bundle.snapshot) {
-          await writeWorkbench(sessionId, { ...bundle.snapshot, displayTitle: next, updatedAt: Date.now() })
+          await writeWorkbench(sessionId, { ...bundle.snapshot, displayTitle: next, displayTitleSource: 'manual', updatedAt: Date.now() })
         }
       }
       if (controller?.signal.aborted) return false

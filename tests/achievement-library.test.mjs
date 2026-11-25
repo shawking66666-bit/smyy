@@ -128,8 +128,12 @@ test('成果重命名同步回工作台和远端快照', async t => {
   await reader.refresh();assert.equal(reader.sessions.value[0].title,'main-a')
   assert.equal(await reader.rename('main-a','手工重命名'),true)
   assert.equal(M.workTaskTitle(task),'手工重命名');assert.match(task.title,/站点自动消息/)
+  assert.equal(task.displayTitleSource,'manual')
   const puts=requests.filter(r=>r.options.method==='PUT'&&r.url.pathname.endsWith('/extensions'))
-  assert.ok(puts.some(r=>JSON.parse(JSON.parse(r.options.body).entries[0].value).displayTitle==='手工重命名'))
+  assert.ok(puts.some(r=>{
+    const saved=JSON.parse(JSON.parse(r.options.body).entries[0].value)
+    return saved.displayTitle==='手工重命名' && saved.displayTitleSource==='manual'
+  }))
   M.removeTask(task.id)
 })
 

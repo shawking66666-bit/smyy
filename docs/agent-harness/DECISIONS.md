@@ -4,6 +4,22 @@ This file records durable decisions that affect how coding agents work on this
 repository. For architecture decisions with trade-offs, create a separate ADR
 under `adr/`.
 
+## 2026-11-24: 闸门只在右栏展示
+
+用户要求避免对话区与右栏的闸门入口冲突。平台闸门和旧流程闸门不再向对话回退；右栏未挂载时保留待处理中断，由现有同步在挂载后展示。恢复历史对话快照时清理闸门卡片，保留正文与运行容器。协议、审批提交和消息排队行为保持原样。见 `specs/gate-rail-only-20261124/task.md`。
+
+## 2026-11-23: 对话按可见正文分隔过程
+
+live 展示层只在实际可见正文或错误出现时分隔过程区。reasoning、工具调用、空文本和过滤后无正文的消息共享同一个过程区；单个 reasoning/tool 结束不代表整轮结束。保留折叠摘要与转圈节点，更新详情不重启动画。原始事件、正文和机器协议保持原样，讲解质量从总控定义的面向用户输出约定约束。见 `specs/dialogue-output-20261123/task.md`。
+
+## 2026-11-23: S5 改用 LaTeX/PDF
+
+用户版数学建模解答助手停用论文 Word 生成。保留 S5a 框架、Markdown 内容审查与 S4 证据链；S5b 在润色后编写同版 LaTeX，用 XeLaTeX/latexmk 编译，交付 PDF 与可独立编译的源码 ZIP。按用户随后澄清，模板类和样式与 E:/数模演易/模板/国赛LaTeX模板_CUMCMThesis 原件逐字节一致，停用替换字体的派生类；默认电子版无前置页。平台需预装原模板字体、完整 TeX/Poppler，缺环境明确失败，不回退 Word 或其他字体。
+
+前端论文卡直接选择和预览 PDF，复用鉴权产物下载接口；成功 submit_result 后登记真实路径与版本，不把本地文件存在等同已交付。分析报告的 Word 导出和历史文件不受影响。编译、自动版式、视觉审核、数学证据与赛事合规分别报告。见 tasks/2026-11-23-latex-paper/。
+
+同步 mm-case-factory 最新论文规范：默认 references_mode=empty，只保留空的参考文献标题，来源仍保存在支撑台账，用户明确要求时才补文献。新稿 writing_profile=evidence_depth_v1，逐问核对论证、解释、取舍、检验和局限，不以统一页数、字数或图数验深度；历史 user_fill 检查只供旧稿兼容。见该任务的 template-sync.md。
+
 ## 2026-11-20: S3公共数据入口与逐问独立解题
 
 **Decision:** 数学建模解答助手新代码包声明 `shared-data-per-question-v1`，采用
@@ -367,3 +383,7 @@ S2 核心机制幕按分镜的预期反馈验证可见图元变化。静态报�
 ## 2026-11-17 案例文档共用展示规则
 
 案例管理预览和详情页共用静态文档渲染器。指导书和普通文档由平台排版；自带样式的静态成果 HTML 在禁止脚本的 iframe 中保留原排版。交互演示沿用原有的 iframe 沙箱配置，上传时可先检查手机宽度的效果。详见 [成果 HTML 排版修复](tasks/2026-11-18-case-result-html-style.md)。
+
+## 2026-11-23 注册与首页邀请奖励采用后台配置
+
+注册页和首页邀请提示共用 InviteRewardHint，在显示时请求匿名只读接口 `/api/smyy/member/invite-rewards`。接口只公开邀请人和被邀请人的奖励数字，复用实际发放使用的规则服务，禁用浏览器响应缓存；完整规则和账户接口继续要求登录。读取失败时不显示固定金额，不阻断注册。沿用后端现有规则缓存，不增加轮询。详见 [任务与验证记录](tasks/2026-11-23-dynamic-invite-rewards.md)。

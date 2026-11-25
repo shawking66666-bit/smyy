@@ -100,6 +100,7 @@ def check_references(lines, supporting):
     cited = set()
     in_refs = False
     pending = False
+    reference_text = []
     fenced = None
     for line in lines:
         fence = re.match(r"^\s*(`{3,}|~{3,})", line)
@@ -113,6 +114,9 @@ def check_references(lines, supporting):
             continue
         if re.match(r"^#{1,6}\s+", line):
             in_refs = line.rstrip().endswith("参考文献")
+            continue
+        if in_refs and line.strip():
+            reference_text.append(line)
         if in_refs and "【待用户补充参考文献】" in line:
             pending = True
         match = REF.match(line.strip())
@@ -126,6 +130,12 @@ def check_references(lines, supporting):
             cited.update(int(n) for group in CITE.findall(prose) for n in re.findall(r"[0-9]+", group))
     records = indexed(supporting["references"], "citation_number")
     mode = supporting["references_mode"]
+    if mode == 'empty':
+        if reference_text or records or cited or supporting.get('reference_keywords') or any('[待引]' in line or re.search(r'\\(?:cite\w*|nocite|bibliography|printbibliography)\b', line) for line in lines):
+            raise ValueError('empty references requires a blank section and no citations or placeholders')
+        if not any(re.match(r'^#{1,6}\s+.*参考文献\s*$', line) for line in lines):
+            raise ValueError('missing references heading')
+        return '参考文献按用户要求留空，来源证据另存支撑台账'
     if mode == "user_fill":
         if bibliography or records or cited or not pending:
             raise ValueError("user_fill needs a placeholder and no numbered references")

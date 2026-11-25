@@ -21,6 +21,7 @@ export interface WorkTask {
   title: string
   /** 读题产物中的题名仅用于显示，不改变原始题面与会话键。 */
   displayTitle?: string
+  displayTitleSource?: 'auto' | 'manual'
   /** 内置题号（'p3' 之类）；用户自己输入的题目为空串 */
   protoId: string
   /** 是不是从题目详情页进来的（来自详情页的才算内置题） */
@@ -197,6 +198,7 @@ function coerce(v: unknown, scope: TaskScope): WorkTask | null {
     scope: { ...scope },
     title,
     displayTitle: typeof o.displayTitle === 'string' ? o.displayTitle : '',
+    displayTitleSource: o.displayTitleSource === 'manual' ? 'manual' : 'auto',
     protoId: typeof o.protoId === 'string' ? o.protoId : '',
     fromDetail: o.fromDetail === true,
     createdAt: typeof o.createdAt === 'number' ? o.createdAt : at,
@@ -312,6 +314,7 @@ function snapshotOf(t: WorkTask): WorkbenchSnapshot {
     updatedAt: t.updatedAt,
     title: t.title,
     displayTitle: t.displayTitle,
+    displayTitleSource: t.displayTitleSource,
     protoId: t.protoId,
     fromDetail: t.fromDetail,
     createdAt: t.createdAt,
@@ -368,7 +371,10 @@ export async function flushRemote(): Promise<void> {
 function applyRemote(t: WorkTask, s: WorkbenchSnapshot): void {
   if (s.commandPhase) t.commandPhase = s.commandPhase
   t.title = s.title || t.title
-  if (s.displayTitle) t.displayTitle = s.displayTitle
+  if (s.displayTitle) {
+    t.displayTitle = s.displayTitle
+    t.displayTitleSource = s.displayTitleSource
+  }
   t.protoId = s.protoId
   t.fromDetail = s.fromDetail
   t.createdAt = s.createdAt || t.createdAt

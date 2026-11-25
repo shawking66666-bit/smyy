@@ -246,14 +246,17 @@ test('同一分析跨子会话归并，多格式共存，辅助文件仍过滤�
   assert.equal(actual.path, conflicting.path)
 })
 
-test('子会话展示名不影响选稿，报告卡支持已有 Word 主稿，PDF 不作为 Word 主稿', () => {
-  const child = { ...paper, name: paper.name + ' · abcdef01', path: 'sub-abcdef01/' + paper.path }
-  assert.equal(M.pickReportSource([child, file('paper_v9.0.docx'), file('paper_v9.0.pdf')], 'paper')?.path, file('paper_v9.0.docx').path)
-  assert.equal(M.pickReportSource([file('paper_v9.0.docx')], 'paper')?.path, file('paper_v9.0.docx').path)
-  assert.equal(M.pickReportSource([file('paper_v9.0.md', 'paper', 200), file('paper_v9.0.docx')], 'paper')?.path, file('paper_v9.0.docx').path)
-  assert.equal(M.pickReportSource([file('paper_v9.0.pdf')], 'paper'), null)
-  const childAnalysis = { ...analysis, name: analysis.name + ' · abcdef01', path: 'sub-abcdef01/' + analysis.path }
-  assert.equal(M.pickReportSource([childAnalysis])?.path, childAnalysis.path)
+test('论文报告卡选择最新同版 PDF，只有 PDF 可用，不从历史 Word 生成论文', () => {
+  const pdf = file('paper_v9.0.pdf')
+  const md = file('paper_v9.0.md', 'paper', 200)
+  assert.equal(M.pickReportSource([md, file('paper_v9.0.docx'), pdf], 'paper')?.path, pdf.path)
+  assert.equal(M.pickReportSource([pdf], 'paper')?.path, pdf.path)
+  assert.equal(M.pickReportSource([file('paper_v9.0.docx')], 'paper'), null)
+  assert.equal(M.pickReportSource([pdf, file('paper_v10.0.md')], 'paper')?.path, file('paper_v10.0.md').path)
+  const child = { ...pdf, name: pdf.name + ' · abcdef01', path: 'sub-abcdef01/' + pdf.path }
+  assert.equal(M.pickReportSource([child], 'paper')?.path, child.path)
+  const source = file('paper_v9.0_source.zip')
+  assert.equal(M.pickMainFiles([pdf, source]).find(f => f.path === source.path)?.kind, 'paper')
 })
 
 test('论文只保留最新版本，回填清单和支撑表格不再占据主要产物栏', () => {
@@ -313,11 +316,16 @@ test('P02：切换报告类别后预览与真实 DOCX 字节使用同一主稿�
       const view = M.reportViews.get(box)
       assert.equal(view.stage, 'ready')
       assert.equal(view.source.path, source.path)
+      if (kind === 'paper') {
+        assert.equal(view.doc, null)
+        assert.doesNotMatch(box.innerHTML, /下载 Word/)
+      } else {
       assert.equal(view.doc.fileName, source.name.replace('.md', '.docx'))
       const zip = await JSZip.loadAsync(await view.doc.blob.arrayBuffer())
       const xml = await zip.file('word/document.xml').async('string')
       assert.ok(xml.includes(marker))
       assert.ok(!xml.includes(excluded))
+      }
       const preview = await M.reportPreview(box, 'case')
       assert.equal(preview.path, source.path)
       assert.ok(preview.html.includes(marker))
@@ -328,7 +336,7 @@ test('P02：切换报告类别后预览与真实 DOCX 字节使用同一主稿�
     bodies[child.path] = '# CHILD_PAPER_SOURCE'
     await M.reportRefresh(box, 'case', 'paper')
     assert.equal(M.reportViews.get(box).source.path, child.path)
-    assert.equal(M.reportViews.get(box).doc.fileName, 'paper_v1.0_SELFTEST.docx')
+    assert.equal(M.reportViews.get(box).doc, null)
     assert.equal((await M.reportPreview(box, 'case')).path, child.path)
     tree = [paper, backfill, tables]
     await M.reportRefresh(box, 'case', 'analysis')
@@ -367,7 +375,13 @@ test('P06：实际预览与二进制下载保留完整子会话路径和字节',
       bodies[f.path] = null
       const preview = await M.artifactPreview(f.path, null, 'binary-case')
       assert.equal(preview.path, f.path)
-      assert.match(preview.html, ext === 'docx' ? /当前没有同版本 PDF/ : /没有可预览的文本内容/)
+      assert.match(preview.html, ext === 'docx' ? /当前没有同版本 PDF/ : /<iframe/)
+      if (ext === 'pdf') {
+        const previewUrl = /src="([^"]+)"/.exec(preview.html)[1]
+        assert.equal((await fetchBlob(previewUrl)).headers.get('content-type'), 'application/pdf')
+        preview.dispose()
+        await assert.rejects(fetchBlob(previewUrl))
+      }
       const shown = M.pickMainFiles([analysis, f]).find(s => s.path === f.path)
       const requestedName = ext === 'pdf' ? shown.dlName.replace(/\.pdf$/, '.docx') : shown.dlName
       assert.equal(await M.artifactDownload(shown.path, null, 'binary-case', requestedName, ext === 'pdf' ? 'pdf' : undefined), '')
@@ -397,8 +411,8 @@ test('阅读稿下载复用 Word 导出和来源图片；缺图失败不触发�
   const clicks = []
   globalThis.document = { getElementById() { return null }, head: { appendChild() {} }, body: { appendChild() {} }, createElement: () => ({ style: {}, click() { clicks.push({ href: this.href, name: this.download }) }, remove() {} }) }
   try {
-    const source = 'sub-child/artifacts/case/paper/paper_v1.0.md'
-    const image = 'sub-child/artifacts/case/paper/figures/a.png'
+    const source = 'sub-child/artifacts/case/analysis/analysis_v1.0.md'
+    const image = 'sub-child/artifacts/case/analysis/figures/a.png'
     const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ1sAAAAASUVORK5CYII=', 'base64'))
     bodies[source] = '# 论文\n\n$$\\frac{a}{b}$$\n\n![实际图片](figures/a.png)'
     binaries.set(image, png)
@@ -420,46 +434,55 @@ test('阅读稿下载复用 Word 导出和来源图片；缺图失败不触发�
   }
 })
 
-test('报告卡直接下载已有 Word 原字节，不调用文本转换；无稿件时不跨类别', async () => {
-  const token = `header.${Buffer.from(JSON.stringify({ userId: 'native-word-test', exp: 4000000000 })).toString('base64url')}.signature`
+test('PDF 论文卡读取真实子会话文件，不生成 Word；跨会话稿件和旧版本不误配', async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'pdf-test', exp: 4000000000 })).toString('base64url')}.signature`
   localStorage.setItem('access_token', token); localStorage.setItem('agent_access_token', token); M.refreshTaskScope()
-  const task = M.beginTask({ title: '已有 Word', protoId: '', fromDetail: false })
-  M.setTaskCase(task.id, 'native-word'); M.setTaskThread(task.id, 'native-session')
-  const box = { innerHTML: '' }, native = file('paper_v2.0.docx')
-  const bytes = new Uint8Array(await (await M.markdownToDocx('# 原生 Word 来源')).arrayBuffer())
-  tree = [native]; binaries.set(native.path, bytes); reads = []
+  const task = M.beginTask({ title: 'PDF 论文', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'pdf-case'); M.setTaskThread(task.id, 'pdf-session')
+  const box = { innerHTML: '' }, pdf = { ...file('paper_v2.0.pdf'), path: 'sub-author/' + file('paper_v2.0.pdf').path }
+  const bytes = new TextEncoder().encode('%PDF-1.4\nfixture\n%%EOF')
+  tree = [file('paper_v1.0.md'), pdf]; binaries.set(pdf.path, bytes); reads = []
   try {
-    M.reportMount(box, 'native-word')
-    await M.reportRefresh(box, 'native-word', 'paper')
+    M.reportMount(box, 'pdf-case')
+    await M.reportRefresh(box, 'pdf-case', 'paper')
     const view = M.reportViews.get(box)
-    assert.equal(view.stage, 'ready'); assert.equal(view.doc.local, false)
-    assert.deepEqual(new Uint8Array(await view.doc.blob.arrayBuffer()), bytes)
-    assert.ok(!reads.some(url => url.pathname.endsWith('/content')))
-    assert.match(box.innerHTML, /已有的 Word/)
-    assert.equal(view.pdfSource, null)
-    assert.doesNotMatch(box.innerHTML, /下载 PDF|预览原稿/)
-    const otherSession = { ...file('paper_v2.0.pdf'), path: 'sub-other/' + file('paper_v2.0.pdf').path }
-    tree = [native, otherSession]
-    assert.equal((await M.artifactPreview(native.path, box, 'native-word')).pdfPath, undefined)
-    const markdown = file('paper_v2.0.md')
-    tree = [file('paper_v1.0.md'), native, markdown]
-    await M.reportRefresh(box, 'native-word', 'paper')
-    assert.equal(view.source.path, native.path)
-    assert.equal(view.pdfSource, null)
-    assert.doesNotMatch(box.innerHTML, /下载 PDF|导出 PDF/)
-    assert.ok(!reads.some(url => url.pathname.endsWith('/content')))
-    assert.equal((await M.artifactPreview(native.path, box, 'native-word')).pdfPath, undefined)
-    assert.match(await M.artifactDownload(markdown.path, box, 'native-word', markdown.name, 'pdf'), /没有可下载的 PDF/)
-    const pdf = file('paper_v2.0.pdf')
-    tree.push(pdf)
-    assert.equal((await M.artifactPreview(native.path, box, 'native-word')).pdfPath, pdf.path)
-    await M.reportRefresh(box, 'native-word', 'paper')
-    assert.equal(view.pdfSource.path, pdf.path)
-    assert.match(box.innerHTML, /下载 PDF/)
-    await M.reportRefresh(box, 'native-word', 'analysis')
-    assert.equal(M.reportViews.get(box).source, null)
-    assert.equal(M.reportViews.get(box).pdfSource, null)
+    assert.equal(view.stage, 'ready'); assert.equal(view.doc, null)
+    assert.equal(view.source.path, pdf.path); assert.equal(view.pdfSource.path, pdf.path)
+    assert.match(box.innerHTML, /下载 PDF|预览论文/); assert.doesNotMatch(box.innerHTML, /下载 Word/)
+    const preview = await M.reportPreview(box, 'pdf-case')
+    assert.equal(preview.path, pdf.path); assert.match(preview.html, /<iframe/)
+    const url = /src="([^"]+)"/.exec(preview.html)[1]
+    assert.deepEqual(new Uint8Array(await (await fetchBlob(url)).arrayBuffer()), bytes)
+    preview.dispose()
+    assert.ok(!reads.some(url => url.pathname.endsWith('/content') || url.pathname.includes('/export')))
+    const markdown = file('paper_v3.0.md')
+    tree = [pdf, markdown]
+    await M.reportRefresh(box, 'pdf-case', 'paper')
+    assert.equal(view.source.path, markdown.path); assert.equal(view.pdfSource, null)
+    assert.match(box.innerHTML, /等待 LaTeX 编译/)
+    assert.doesNotMatch(box.innerHTML, /下载 Word|下载 PDF/)
+    await M.reportRefresh(box, 'pdf-case', 'analysis')
+    assert.equal(view.source, null); assert.equal(view.pdfSource, null)
   } finally { M.reportMount(null); M.removeTask(task.id); binaries.clear() }
+})
+
+test('论文 Markdown 下载保持原字节，不调用 Word 转换', async () => {
+  const token = `header.${Buffer.from(JSON.stringify({ userId: 'paper-md-test', exp: 4000000000 })).toString('base64url')}.signature`
+  localStorage.setItem('access_token', token); localStorage.setItem('agent_access_token', token); M.refreshTaskScope()
+  const task = M.beginTask({ title: '论文源码', protoId: '', fromDetail: false })
+  M.setTaskCase(task.id, 'raw-case'); M.setTaskThread(task.id, 'raw-session')
+  const source = file('paper_v1.0.md'), bytes = new TextEncoder().encode('# 论文审查稿\n')
+  binaries.set(source.path, bytes); reads = []
+  const original = globalThis.document, timeout = globalThis.setTimeout, clicks = []
+  globalThis.document = { body: { appendChild() {} }, createElement: () => ({ click() { clicks.push({ href: this.href, name: this.download }) }, remove() {} }) }
+  globalThis.setTimeout = (callback, ms, ...args) => { const timer = timeout(callback, ms, ...args); if (ms === 60_000) timer.unref(); return timer }
+  try {
+    assert.equal(await M.artifactDownload(source.path, null, 'raw-case', source.name), '')
+    assert.equal(clicks[0].name, source.name)
+    assert.deepEqual(new Uint8Array(await (await fetchBlob(clicks[0].href)).arrayBuffer()), bytes)
+    assert.ok(!reads.some(url => url.pathname.endsWith('/content')))
+    URL.revokeObjectURL(clicks[0].href)
+  } finally { globalThis.document = original; globalThis.setTimeout = timeout; M.removeTask(task.id); binaries.clear() }
 })
 
 test('Markdown 预览排版、数学、图片来源和释放；原文 HTML 与代码不执行', async () => {

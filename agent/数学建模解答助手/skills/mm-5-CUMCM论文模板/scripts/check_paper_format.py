@@ -31,6 +31,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -101,7 +102,7 @@ def _headings(lines: List[str]) -> List[Dict[str, Any]]:
 
 def check(markdown: Path, base_dir: Path, docx: Optional[Path],
           supporting: Optional[Path] = None, layout: Optional[Path] = None,
-          spec: Optional[Path] = None, final: bool = False) -> List[Dict[str, str]]:
+          spec: Optional[Path] = None, final: bool = False, pdf: Optional[Path] = None) -> List[Dict[str, str]]:
     text = markdown.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     source_lines = lines
@@ -117,6 +118,11 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
                 lines.append("" if in_code else line)
         text = "\n".join(lines)
     results: List[Dict[str, str]] = []
+    profile = {}
+    for path in (spec, supporting):
+        if path and path.is_file():
+            profile.update(json.loads(path.read_text(encoding='utf-8')))
+    depth_profile = profile.get('writing_profile') == 'evidence_depth_v1'
     heads = _headings(lines)
     title_line = next((h["line"] for h in heads if h["level"] == 1), None)
     chapters = [h for h in heads if h["level"] == 1 and h["line"] != title_line]
@@ -132,7 +138,7 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
             if content != ["【待用户补充附录】"]:
                 tail_issues.append("附录章内只保留「【待用户补充附录】」")
         if any(re.match(r"^承\s*诺\s*书$|^编号专用页$", h["text"]) for h in heads):
-            tail_issues.append("承诺书和编号页由 Word 模板提供，Markdown 不重复写入")
+            tail_issues.append("电子版不含承诺书和编号页，Markdown 不重复写入")
         results.append(_item("C19-正式论文组成", "FAIL" if tail_issues else "PASS",
                              "；".join(tail_issues) or "附录待用户填写，前置页由模板提供"))
     problem_ch = [h for h in chapters if re.fullmatch(
@@ -183,6 +189,8 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
         results.append(_item("C2-摘要", "FAIL", "未找到摘要正文"))
     elif not has_keywords:
         results.append(_item("C2-摘要", "FAIL", "摘要后缺少关键词行"))
+    elif depth_profile:
+        results.append(_item('C2-摘要', 'PASS', '摘要与关键词存在；篇幅按原模板实际 PDF 首页检查，不设字数门槛'))
     elif cn < 500:
         results.append(_item("C2-摘要", "FAIL", f"摘要 {cn} 个中文字符，过短（目标 650–800）"))
     elif cn < 650:
@@ -270,6 +278,7 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
 
     # references
     ref_lines: List[str] = []
+    reference_body = []
     in_refs = False
     for line in lines:
         if re.fullmatch(r"#\s+(?:(?:[一二三四五六七八九十百]+、|[0-9]+[.、])\s*)?参考文献", line.strip()):
@@ -279,6 +288,8 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
             break
         if in_refs and REF_RE.match(line):
             ref_lines.append(line.strip())
+        if in_refs and line.strip():
+            reference_body.append(line.strip())
     # 参考文献口径：user_fill = 平台不自动检索知网，保留章与关键词，等用户自填。
     ref_mode = ""
     ref_keywords: List[str] = []
@@ -299,7 +310,13 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
         results.append(_item("C6-参考文献", "WARN",
                              "references_mode=user_fill 但缺少【待用户补充参考文献】标记", severity="P1"))
     minimum_refs = 1 if ref_mode == "user_provided" else 3
-    if len(ref_lines) < minimum_refs:
+    if ref_mode == 'empty':
+        body = '\n'.join(line for line in lines if not REF_RE.match(line))
+        forbidden_citation = re.search(r'(?<!!)\[\d+(?:\s*[,，、]\s*\d+)*\](?!\()', body) or '[待引]' in text or re.search(r'\\(?:cite\w*|nocite|bibliography|printbibliography)\b', text)
+        invalid = bool(reference_body or profile.get('references') or profile.get('reference_keywords') or forbidden_citation)
+        results.append(_item('C6-参考文献', 'FAIL' if invalid else 'PASS',
+                             '文献留空模式不能有条目、占位、检索关键词或引用' if invalid else '参考文献按用户要求只留标题，来源证据另存台账'))
+    elif len(ref_lines) < minimum_refs:
         if ref_mode == "user_fill" or has_pending:
             hint = "已给检索关键词" if ref_keywords else "未给检索关键词"
             results.append(_item("C6-参考文献", "WARN",
@@ -343,7 +360,7 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
             body.append(s)
         if has_table:
             continue
-        if sum(len(x) for x in body) < 80:
+        if sum(len(x) for x in body) < (1 if depth_profile else 80):
             empty.append(h["text"])
     if empty:
         results.append(_item("C8-空章", "FAIL", "以下章正文过短： " + "、".join(empty)))
@@ -377,7 +394,10 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
         results.append(_item("C18-关键词分隔", "NOT_TESTED", "未找到关键词行", severity="P1"))
 
     # C9 DOCX
-    if docx is not None:
+    if pdf is not None:
+        valid = pdf.is_file() and pdf.read_bytes().startswith(b'%PDF-')
+        results.append(_item('C9-PDF', 'PASS' if valid else 'FAIL', f'编译 PDF：{pdf}'))
+    elif docx is not None:
         if docx.is_file() and docx.stat().st_size > 10000:
             results.append(_item("C9-DOCX", "PASS", f"DOCX 存在，{docx.stat().st_size} 字节"))
         else:
@@ -473,12 +493,12 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
             continue
         if not re.search(r"图\s*" + re.escape(num) + r"(?!\d)", text_after):
             fig_explain_issues.append(f"图 {num} 后解释段未引用该图")
-        elif _cn_chars(text_after) < 40:
+        elif not depth_profile and _cn_chars(text_after) < 40:
             fig_explain_issues.append(f"图 {num} 后解释段少于 40 个中文字符")
     if fig_explain_issues:
         results.append(_item("C13-图后解释", "FAIL", "；".join(fig_explain_issues)))
     else:
-        results.append(_item("C13-图后解释", "PASS" if fig_nums else "NOT_TESTED",
+        results.append(_item("C13-图后解释", "PASS" if fig_nums else ('NOT_APPLICABLE' if depth_profile else "NOT_TESTED"),
                              "图后均有引用与解释段" if fig_nums else "未发现图片，无法检查图后解释", severity="P1"))
 
     tab_explain_issues = []
@@ -502,12 +522,12 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
             continue
         if not re.search(r"表\s*" + re.escape(num) + r"(?!\d)", text_after):
             tab_explain_issues.append(f"表 {num} 后解释段未引用该表")
-        elif _cn_chars(text_after) < 40:
+        elif not depth_profile and _cn_chars(text_after) < 40:
             tab_explain_issues.append(f"表 {num} 后解释段少于 40 个中文字符")
     if tab_explain_issues:
         results.append(_item("C14-表后解释", "FAIL", "；".join(tab_explain_issues)))
     else:
-        results.append(_item("C14-表后解释", "PASS" if tab_nums else "NOT_TESTED",
+        results.append(_item("C14-表后解释", "PASS" if tab_nums else ('NOT_APPLICABLE' if depth_profile else "NOT_TESTED"),
                              "表后均有引用与解释段" if tab_nums else "未发现表格，无法检查表后解释", severity="P1"))
 
     # C15 图数下限：问题数 + 1（总体图 + 每问至少一张）
@@ -528,7 +548,9 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
                 exception_reason = "figure_exceptions"
         except Exception:  # noqa: BLE001
             exception_reason = ""
-    if fig_count >= min_figs:
+    if depth_profile:
+        results.append(_item('C15-图数', 'PASS', '图按实际解释需要，不设数量门槛；图表来源与逐问深度仍须审核'))
+    elif fig_count >= min_figs:
         results.append(_item("C15-图数", "PASS", f"{fig_count} 张图 ≥ 问题数 {qcount} + 1"))
     elif exception_reason:
         results.append(_item("C15-图数", "WARN",
@@ -538,7 +560,16 @@ def check(markdown: Path, base_dir: Path, docx: Optional[Path],
                              f"{fig_count} 张图 < 问题数 {qcount} + 1；请补总体思路图/每问解释图，或在 supporting_files.json 写 figure_exception_reason"))
 
     # C16 DOCX 版式检查（由 check_docx_layout.py 生成）
-    if layout is not None and layout.is_file():
+    if pdf is not None:
+        try:
+            lay = json.loads(layout.read_text(encoding='utf-8')) if layout else {}
+            current = hashlib.sha256(pdf.read_bytes()).hexdigest()
+            verified = lay.get('status') == 'PASS' and lay.get('pdf_sha256') == current
+            results.append(_item('C16-PDF版式', 'PASS' if verified else 'FAIL',
+                                 '摘要首页、正文次页、附录另页；视觉检查单独记录' if verified else '缺少当前 PDF 的有效版式报告或哈希不匹配'))
+        except (OSError, ValueError) as exc:
+            results.append(_item('C16-PDF版式', 'FAIL', str(exc)))
+    elif layout is not None and layout.is_file():
         try:
             lay = json.loads(layout.read_text(encoding="utf-8"))
             st = str(lay.get("status") or "").upper()
@@ -634,6 +665,7 @@ def main() -> int:
     parser.add_argument("--markdown", required=True)
     parser.add_argument("--base-dir", default=None)
     parser.add_argument("--docx", default=None)
+    parser.add_argument('--pdf', default=None, help='LaTeX 编译的 PDF；使用当前 PDF 的版式报告')
     parser.add_argument("--supporting", default=None, help="supporting_files.json（读取 figure_exception_reason）")
     parser.add_argument("--layout", default=None, help="check_docx_layout.py 输出 JSON")
     parser.add_argument("--spec", default=None, help="S5a draft_spec.json（核对结构变体与计划小节）")
@@ -649,7 +681,8 @@ def main() -> int:
     supporting = Path(args.supporting) if args.supporting else None
     layout = Path(args.layout) if args.layout else None
     spec = Path(args.spec) if args.spec else None
-    results = check(markdown, base_dir, docx, supporting=supporting, layout=layout, spec=spec, final=args.final)
+    pdf = Path(args.pdf) if args.pdf else None
+    results = check(markdown, base_dir, docx, supporting=supporting, layout=layout, spec=spec, final=args.final, pdf=pdf)
 
     failures = [r for r in results if r["status"] == "FAIL"]
     warns = [r for r in results if r["status"] == "WARN"]
@@ -661,6 +694,7 @@ def main() -> int:
         "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "markdown": str(markdown),
         "docx": str(docx) if docx else None,
+        'pdf': str(pdf) if pdf else None,
         "supporting": str(supporting) if supporting else None,
         "layout": str(layout) if layout else None,
         "spec": str(spec) if spec else None,

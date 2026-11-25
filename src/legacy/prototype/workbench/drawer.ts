@@ -3,6 +3,7 @@
 /* 工作台产物抽屉与预览。 */
 import { animDone, animList, animRealFrameHTML, animRealURL, animSVG, animShotHTML, fsBtnHTML, hookAnimFrame, pendAnim } from '../animation'
 import { canExportWord } from '@/utils/analysis/docExport'
+import { documentRoleOf } from '@/utils/analysis/artifact/document'
 import { ART, IC_WARN } from '../data/ui'
 import { getAnalysisHooks } from '../hooks'
 import { $, esc, hl, toast } from '../shared/dom'
@@ -25,6 +26,7 @@ var ART_VIEW_DISPOSE=null;
 var ART_VIEW_PDF_PATH='';
 function artifactDownloadLabel(){
   if(/\.pdf$/i.test(ART_VIEW_PATH)) return '下载 PDF';
+  if(documentRoleOf({path:ART_VIEW_PATH,name:ART_VIEW_PATH.split('/').pop(),size:0,updatedAt:0})==='paper') return '下载文件';
   return /\.docx?$/i.test(ART_VIEW_PATH)||canExportWord(ART_VIEW_PATH)?'下载 Word':'下载文件';
 }
 
@@ -80,7 +82,8 @@ export function openArtifactView(title,sub,html,path,name,caseId,dispose,pdfPath
   var d=$('drawer'); if(!d) return;
   d.classList.add('on'); d.classList.remove('wide');
   var t=$('d-title2'); if(t){
-    var mode=/\.(md|txt|rst)$/i.test(path||'')?'原稿预览 · 可下载 Word':/\.docx?$/i.test(path||'')?'Word 文件 · 下载后查看':'文件预览';
+    var isPaper=documentRoleOf({path:path||'',name:(path||'').split('/').pop(),size:0,updatedAt:0})==='paper';
+    var mode=/\.pdf$/i.test(path||'')?'PDF 论文预览':isPaper?'论文原稿预览':/\.(md|txt|rst)$/i.test(path||'')?'原稿预览 · 可下载 Word':/\.docx?$/i.test(path||'')?'Word 文件 · 下载后查看':'文件预览';
     t.innerHTML=esc(title||'产物')+'<span class="sub">'+esc(mode)+'</span>'; t.title=sub||'';
   }
   var b=$('drawer-body'); if(b) b.innerHTML=html||'';

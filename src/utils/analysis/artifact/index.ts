@@ -226,6 +226,15 @@ export async function artifactPreview(
     return { ...preview, html: noteHTML(note) }
   }
 
+  if (/\.pdf$/i.test(path)) {
+    try {
+      const url = await fetchArtifactObjectUrl(AGENT_ID, threadId, path)
+      return { ...preview, html: '<iframe class="art-pv-pdf" title="PDF 预览" src="' + esc(url) + '"></iframe>', dispose: () => URL.revokeObjectURL(url) }
+    } catch (e: unknown) {
+      return { ...preview, html: noteHTML(e instanceof Error ? e.message : String(e)) }
+    }
+  }
+
   // 图片走 /download 取字节再转 objectURL —— /content 对二进制只回 reason，拿不到图。
   // ⚠️ objectURL 生命周期交给浏览器缓存（同一次预览里复用同一张），不再逐个 revoke：
   //    预览抽屉会反复打开同一个文件，每次 revoke 反而会让还在显示的图变空。
@@ -284,7 +293,7 @@ export async function artifactDownload(
   let url = ''
   try {
     if (format === 'pdf' && !/\.pdf$/i.test(path)) return '当前没有可下载的 PDF 文件'
-    if (canExportWord(path)) {
+    if (canExportWord(path) && documentRoleOf({ path, name: saveAs, size: 0, updatedAt: 0 }) !== 'paper') {
       const wordPath = docNameOf(path)
       const sibling = path.slice(0, path.lastIndexOf('/') + 1) + wordPath
       const source = v?.files.some(file => file.path === sibling && documentRoleOf(file) === 'paper') ? sibling : path
