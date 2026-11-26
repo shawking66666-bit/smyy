@@ -3,9 +3,15 @@ name: mm-1-分析覆盖与交接审核
 description: 对题目分析 Markdown、problem_contract、solution_map 和索引结果执行覆盖性、一致性、证据状态及下游可执行性检查。
 ---
 
-**S2 整题交接（whole-problem-v1）**：保留当前分析指针、逐问选模和证据口径；animation_brief 为机制设计建议，默认下游将它们整合到同一整题场景，不要求每问一页或固定组件。S1 正文与验收条件不变。
+**S2 整题交接（whole-problem-v1）**：保留当前分析指针、逐问选模和证据口径。S1 不要求 animation_brief，不检查分镜完整性，不因缺分镜退回或标为 PARTIAL；用户请求可视化后由 S2 设计场景。数学与证据审核仍按当前范围执行。
 
 # 分析覆盖与交接审核
+
+## 审核范围
+
+S1a 全局审核只确认题意、事实、题面约束、输入输出、依赖及候选路线。`analysis_quote` 摘录全局正文对交付要求的解释、输入来源、边界和候选处理方向，不要求未选模型的完整方程；单纯复制题目或罗列文件名仍不通过。题面直接给出的公式、采样和终点不能省略。此处 PASS 仅批准全局范围。
+
+S1b 完整稿及下游交接仍审核数学五件套、可实施台账、共享定义及选模依据；摘录必须说明如何计算、判定或形成交付，不能用全局概览替代。用户跳过逐问交互时，先沿推荐路线补齐完整模型并审核，才可用 `--global-route` 交接。脚本不自动判断数学是否完整，语义审核不得省略。
 
 ## 检查清单
 - 每个题面子问均有稳定 question_id、目标、输入、输出、约束和完成判据；无漏问/擅自扩题。
@@ -19,12 +25,12 @@ description: 对题目分析 Markdown、problem_contract、solution_map 和索�
 
 ## 发布前的证据校验
 
-总控按题面原文与原附件独立复核，或使用现有 `质检智能体` 的 `stage=S1` 复核。先从题面和模板独立抄录题号、交付内容、单位、取样与覆盖范围，再打开作者契约和正文匹配 `deliverable_id`。原题要求、用户选择和建模假设分别记录。作者稿件之间一致只能证明内部口径一致。复核正文与共享定义的方程、变量、适用条件、初边值或约束及判定时间，区分输入采样、内部计算步长与交付频率。发现冲突时将原出处、正文位置和受影响产物写入 `blocking`，交回原阶段修订。
+总控按题面原文与原附件独立复核，或使用现有 `质检智能体` 的 `stage=S1` 复核。按上述范围先从题面和模板独立抄录题号、交付内容、单位、取样与覆盖范围，再打开作者契约和正文匹配 `deliverable_id`。原题要求、用户选择和建模假设分别记录。作者稿件之间一致只能证明内部口径一致。全局审核核题面与候选范围；完整逐问及下游审核再核方程、变量、适用条件、初边值及模型派生约束，区分输入采样、内部计算步长与交付频率。发现冲突时将原出处、正文位置和受影响产物写入 `blocking`，交回原阶段修订。
 
 复核记录为当前 QA 输入 `analysis_review.json`，至少包含：
 
 - `case_id`、`blocking` 数组。
-- `deliverables` 数组，每项含 `question_id`、`deliverable_id`、`source_anchor`、`analysis_quote`，及题面适用的 `filename`、`sampling`、`end`，单位归一后再比对。逐字摘录当前分析正文中一段能说明该项如何取数、计算、判定或形成交付的文字，保留原标点和 Markdown。审核逐问稿时从当前逐问稿摘录，全局审核或经用户确认使用全局路线时从当前全局稿摘录。仅有题目复述、文件名、标题或对照表索引时，在 `blocking` 登记缺失的分析及其题面出处。发现替换指标、遗漏约束或改变输出范围时，即使能摘到正文也应登记。
+- `deliverables` 数组，每项含 `question_id`、`deliverable_id`、`source_anchor`、`analysis_quote`，及题面适用的 `filename`、`sampling`、`end`，单位归一后再比对。逐字摘录当前分析正文：S1a 说明交付要求、输入来源、边界和候选处理方向；完整逐问及下游审核说明如何取数、计算、判定或形成交付，保留原标点和 Markdown。审核逐问稿时从当前逐问稿摘录，全局审核或经用户确认使用全局路线时从当前全局稿摘录。仅有题目复述、文件名、标题或对照表索引时，在 `blocking` 登记缺失的分析及其题面出处。发现替换指标、遗漏约束或改变输出范围时，即使能摘到正文也应登记。
 - `attachment_checks` 数组。将影响模型选择、采样或边界条件的附件数字和趋势写为 `{attachment, sheet, column, field, expected}`，`attachment` 用 `facts._catalog[].name`，`sheet` 用实际表名。`column` 对应 `observations.numeric_columns`，可用 `count/first/last/min/max/min_row/max_row/examples/increases/decreases/ties/step`。检查首列之外有效值格数时省略 `column`，`field` 用 `filled_after_first_column`。关键附件断言不能从抽样图推断；先看附件实际单元格和统计口径，再登记正文采用的值。无适用附件断言时可为空。
 - `shared_definitions` 对象，内容为经复核确认的共享定义和版本，无共享定义时写 `{}`。按所选模型核对坐标变换、守恒、信息可用时点或约束等适用性质。理论结论登记成立条件，估算注明假设与用途，依赖求解的数值算例留到对应运行阶段核验。
 - `reviewed_sha256` 对象。以 `facts`、`contract`、`solution_map`、`global_index`、`global_analysis` 和实际逐问的 `qNN_index`、`qNN_analysis` 为键，使用本次读取文件的真实 SHA-256。被替换的正文或契约重新复核。

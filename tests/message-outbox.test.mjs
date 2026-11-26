@@ -29,22 +29,34 @@ test('统一发送 空闲时不打断并正常上传附件', async t => {
   assert.match(calls[1][1], /@uploads\/数据.csv/)
 })
 
-test('统一发送 忙时先打断再发送新要求', async t => {
+test('普通发送 忙时排队且不打断 空闲后按顺序发送', async t => {
+  let busy = true
+  const { outbox, calls } = setup(t, { ready: async () => busy ? 'busy' : 'ready' })
+  await outbox.submit('旧要求', []); await tick()
+  await outbox.submit('新要求', []); await tick()
+  assert.deepEqual(calls, [])
+  assert.equal(outbox.state.items[1].status, 'queued')
+  busy = false
+  await outbox.pump(); await outbox.pump()
+  assert.deepEqual(calls, [['send', '旧要求'], ['send', '新要求']])
+})
+
+test('显式打断发送 忙时先打断再发送新要求', async t => {
   let busy = true
   const { outbox, calls } = setup(t, {
     ready: async () => busy ? 'busy' : 'ready',
     interrupt: async () => { calls.push(['interrupt']); busy = false },
   })
   outbox.enqueue('旧队列', []); await tick()
-  await outbox.submit('新要求', []); await tick()
+  await outbox.submit('新要求', [], { interrupt: true }); await tick()
   assert.deepEqual(calls.slice(0, 2), [['interrupt'], ['send', '新要求']])
 })
 
-test('统一发送 停止失败保留新消息且不发送', async t => {
+test('显式打断发送 停止失败保留新消息且不发送', async t => {
   const { outbox, calls } = setup(t, {
     ready: async () => 'busy', interrupt: async () => { throw Error('停止不可用') },
   })
-  await outbox.submit('新要求', []); await tick()
+  await outbox.submit('新要求', [], { interrupt: true }); await tick()
   assert.deepEqual(calls, [])
   assert.equal(outbox.state.items[0].status, 'queued')
   assert.equal(outbox.state.paused, true)
@@ -66,7 +78,7 @@ test('统一发送 状态查询失败保留消息供重试', async t => {
   assert.equal(outbox.state.items[0].note, '查询失败')
 })
 
-test('统一发送 可打断当前仍在流式接收的消息', async t => {
+test('显式打断发送 可打断当前仍在流式接收的消息', async t => {
   let busy = false
   const { outbox, calls } = setup(t, {
     ready: async () => busy ? 'busy' : 'ready',
@@ -81,7 +93,7 @@ test('统一发送 可打断当前仍在流式接收的消息', async t => {
     interrupt: async () => { calls.push(['interrupt']); busy = false },
   })
   await outbox.submit('长任务', []); await tick()
-  await outbox.submit('改方向', []); await tick(); await outbox.pump()
+  await outbox.submit('改方向', [], { interrupt: true }); await tick(); await outbox.pump()
   assert.deepEqual(calls, [['send', '长任务'], ['interrupt'], ['send', '改方向']])
 })
 

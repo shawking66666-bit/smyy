@@ -33,7 +33,7 @@
           <button class="btn-ghost" type="button" aria-label="添加文件" @click="picker?.click()"><Paperclip /><span class="file-label">添加文件</span></button>
           <span class="hint">Enter 发送 · Shift+Enter 换行</span>
           <div class="spacer" />
-          <button class="btn-ghost stop-button" type="button" aria-label="停止当前任务" title="停止当前任务" :disabled="outbox.state.stopping" @click="stop"><VideoPause /><span class="stop-label">{{ outbox.state.stopping ? '正在停止' : '停止' }}</span></button>
+          <button class="btn-ghost stop-button" type="button" aria-label="打断并发送" title="打断当前任务并优先发送输入内容" :disabled="outbox.state.stopping" @click="submit(true)"><VideoPause aria-hidden="true" /><span class="stop-label">{{ outbox.state.stopping ? '正在打断' : '打断并发送' }}</span></button>
           <button class="btn-send" type="button" :disabled="outbox.state.stopping" @click="submit()">发送<Position /></button>
         </div>
       </div>
@@ -69,11 +69,11 @@ const editText = ref('')
 const accept = ALLOWED_EXTENSIONS.map(ext => `.${ext}`).join(',')
 const statusLabel: Record<DeliveryStatus, string> = { queued: '待发送', uploading: '上传中', sending: '发送中', sent: '已发送', failed: '未完成', stopped: '已停止' }
 
-function submit(): void {
+function submit(interrupt = false): void {
   const text = input.value?.value.trim() || ''
   if (!text && !files.value.length) { error.value = '写一句话或添加文件后再发送'; return }
   error.value = ''
-  void outbox.value.submit(text, [...files.value])
+  void outbox.value.submit(text, [...files.value], { interrupt })
   files.value = []
   if (input.value) { input.value.value = ''; input.value.style.height = 'auto' }
 }
@@ -111,7 +111,6 @@ function retry(id: string): void {
   const item = outbox.value.state.items.find(item => item.id === id)
   if (item) { outbox.value.update(id, item.text); outbox.value.resume() }
 }
-async function stop(): Promise<void> { await outbox.value.stop() }
 function formatSize(size: number): string { return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB` }
 function onLegacySubmit(): void { submit() }
 function onGateRetry(event: MouseEvent): void {
