@@ -51,6 +51,7 @@ function injectIntoDoc(
  * 就不依赖同源访问。
  */
 export function withMobileCss(html: string, kind: 'embed' | 'deck'): string {
+  if (kind === 'deck' && html.includes('whole-problem-v1')) return html
   const css = kind === 'deck' ? deckCss : embedCss
   const id = kind === 'deck' ? DECK_MARK : MARK
   const tag = `<style id="${id}">${css}</style>`
@@ -120,6 +121,7 @@ export function injectEmbedMobileCss(frame: HTMLIFrameElement | null | undefined
 export function injectDeckCss(frame: HTMLIFrameElement | null | undefined): void {
   if (!frame) return
   try {
+    if (frame.contentDocument?.getElementById('s2-metadata')?.textContent?.includes('whole-problem-v1')) return
     injectIntoDoc(frame.contentDocument, deckCss, DECK_MARK)
   } catch {
     /* 跨域：跳过 */
@@ -145,6 +147,7 @@ export function injectDeckCss(frame: HTMLIFrameElement | null | undefined): void
  */
 export function withDeckCss(html: string): string {
   if (!html) return html
+  if (html.includes('whole-problem-v1')) return html
   /* 已经织过 / 页面本来就带了同一份：不重复塞 */
   if (html.indexOf(DECK_MARK) >= 0) return html
   const style = '<style id="' + DECK_MARK + '">' + deckCss + '</style>'

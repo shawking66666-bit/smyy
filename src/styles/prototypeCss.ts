@@ -24,6 +24,7 @@ import caseMathCss from './caseDocumentMath'
 import caseDocumentCss from './caseDocument.css?inline'
 import caseSupportCss from './caseSupportPreview.scss?inline'
 import sitePolishCss from './sitePolish.scss?inline'
+import wholeAnimationCss from './wholeAnimation.scss?inline'
 
 let styleEl: HTMLStyleElement | null = null
 let mobileEl: HTMLStyleElement | null = null
@@ -40,7 +41,7 @@ export function mountPrototypeCss(): void {
   if (!styleEl) {
     styleEl = document.createElement('style')
     styleEl.setAttribute('data-smyy', 'prototype-css')
-    styleEl.textContent = prototypeCss + approvalCss + caseMathCss + caseDocumentCss + caseSupportCss + sitePolishCss
+    styleEl.textContent = prototypeCss + approvalCss + caseMathCss + caseDocumentCss + caseSupportCss + sitePolishCss + wholeAnimationCss
     document.head.appendChild(styleEl)
   }
   if (!mobileEl) {

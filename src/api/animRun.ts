@@ -180,6 +180,8 @@ export function collectAnimationPaths(files: ArtifactNode[]): string[] {
     if (!prev || (f.updatedAt ?? 0) > (prev.updatedAt ?? 0) ||
       ((f.updatedAt ?? 0) === (prev.updatedAt ?? 0) && normPath(prev.path).localeCompare(p) < 0)) byName.set(name, f)
   }
+  const whole = byName.get('整题可视化分析.html')
+  if (whole) return [normPath(whole.path)]
   return [...byName.values()]
     .map((f) => normPath(f.path))
     .sort((a, b) => {
@@ -245,7 +247,9 @@ export async function collectAnimations(
 
   const sceneMap = await readJson(files.find(f => normPath(f.path).endsWith(`/${WHOLE_SOURCE_TAIL}`)) ??
     files.find(f => normPath(f.path).endsWith(`/${SCENE_MAP_TAIL}`)))
-  const qa = files.filter(f => normPath(f.path).endsWith(`/${QA_TAIL}`))
+  const animationRoot = paths[0]?.slice(0, paths[0].lastIndexOf(ANIM_DIR_SEG) + 1)
+  const qa = files.filter(f => normPath(f.path).endsWith(`/${QA_TAIL}`) &&
+    (!animationRoot || normPath(f.path) === animationRoot + QA_TAIL))
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
   const qaReport = await readJson(qa)
   const extra: string[] = []

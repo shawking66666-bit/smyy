@@ -197,12 +197,13 @@ export function animRailNoteHTML(st,hasIt,A){
   if(st==='running'){
     return '智能体正在按本题题面生成分析动画'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
   }
-  if(hasIt) return '由本会话的分析动画智能体按本题题面生成（全局 + 每问一档），不是平台内置演示。';
-  return '按流程，四问分析全部完成并确认后，智能体才会开始生成演示；每落一档这里就多一张。';
+  if(hasIt) return '在同一场景中查看整题推演 可播放讲解并操作参数 建议展开舞台查看';
+  return '分析确认后生成一份整题互动演示 各问在同一场景中连续讲解';
 }
 
 /** 档位 chips：STEPS 顺序；已出的可点切换，没出的置灰「待出」（与全屏 tab 同口径） */
 export function animRailChipsHTML(list){
+  if(list.length === 1) return '';
   var picked=animRailPick(list);
   var cur=picked?String(picked.k):null;
   var have={};
@@ -252,11 +253,11 @@ export function animRailRender(){
   var it=animRailPick(list);
   var stage;
   if(it){
-    stage='<div class="stage" id="rail-anim-stage">'+fsBtnHTML(String(it.k))+animRealFrameHTML(String(it.k))+'</div>';
+    stage='<div class="stage whole-animation-stage" id="rail-anim-stage">'+animRealFrameHTML(String(it.k))+'</div>';
   }else{
-    var tip=st==='running'?'分析动画正在生成…':(st==='failed'?'这一题没有拿到可视化演示':'四问分析完成后，演示会在这里逐档出现');
+    var tip=st==='running'?'正在构建整题可视化':(st==='failed'?'这一题没有拿到可视化演示':'等待整题可视化');
     stage='<div class="stage dim"><div class="stage-empty">'+esc(tip)+
-      '<span>按设计顺序：全部分析 → 确认 → 生成动画 → 生成代码；动画每落一档，右边就多一张</span></div></div>';
+      '<span>分析确认后 在同一场景中串联条件 机制与各问结论</span></div></div>';
   }
   var retry=st==='failed'
     ?'<div class="run-acts"><button class="abtn gh" id="rail-anim-retry">重试生成演示</button></div>'
@@ -269,9 +270,10 @@ export function animRailRender(){
      动画从 0 重播 —— 用户看到的就是「切回来 / 换个 tab 动画又从头开始」（2026-10-23） */
   var keepFrame=host.querySelector('#rail-anim-stage iframe.anim-frame');
   var keepKey=keepFrame?String(keepFrame.getAttribute('data-anim')||''):'';
-  host.innerHTML='<div class="card">'+
-    '<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>可视化演示</h3>'+
+  host.innerHTML='<div class="card whole-animation-card">'+
+    '<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>整题可视化</h3>'+
       '<span class="tag-c" style="font-size:11px">'+animationStatusLabel(st,list.length)+'</span>'+
+      (it?'<button type="button" class="btn-ghost" id="rail-anim-expand">展开舞台</button>':'')+
     '</div>'+
     '<div class="card-b">'+stage+
       '<p class="src-note" id="rail-anim-note" data-note="'+esc(noteSig)+'">'+animRailNoteHTML(st,!!it,A)+'</p>'+
@@ -279,6 +281,9 @@ export function animRailRender(){
     '</div></div>';
   /* 抽屉舞台里的演示 iframe 是同源静态页，但 mountAnim() 只管全屏层 —— 这里补一次 */
   hookAnimFrame(host);
+  host.querySelector('#rail-anim-expand')?.addEventListener('click',function(){
+    host.querySelector('#rail-anim-stage')?.requestFullscreen().catch(function(){ toast('请使用浏览器全屏查看演示'); });
+  });
 
   /* 把旧 iframe 原样搬回新结构（同档同 URL 才有意义）—— 搬节点不重载文档，
      动画接着刚才的进度播，而不是从 0 开始 */

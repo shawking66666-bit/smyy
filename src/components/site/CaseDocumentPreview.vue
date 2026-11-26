@@ -34,7 +34,7 @@ function recordImageError(event: Event) {
   <section class="document-preview" :aria-label="`${name} 上传预览`">
     <div class="document-preview-bar">
       <strong>{{ name }}</strong>
-      <div class="document-preview-switch" role="group" aria-label="预览宽度">
+      <div v-if="section !== 'animation'" class="document-preview-switch" role="group" aria-label="预览宽度">
         <button type="button" :aria-pressed="width === 'desktop'" @click="width = 'desktop'">桌面</button>
         <button type="button" :aria-pressed="width === 'mobile'" @click="width = 'mobile'">手机</button>
       </div>
