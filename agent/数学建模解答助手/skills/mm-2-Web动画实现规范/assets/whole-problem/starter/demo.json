@@ -19,5 +19,7 @@
     "mechanisms": []
   },
   "evidence": [],
-  "checks": []
+  "quantities": [],
+  "checks": [],
+  "motion_checks": []
 }

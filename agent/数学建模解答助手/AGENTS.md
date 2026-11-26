@@ -119,7 +119,7 @@ S5a 保留逐问论文框架与最低完成标准；S5b 和独立质检使用 mm
 
 - S3 完成后先派发 `质检智能体`（task 注入 `stage=S3`、`code/` 可读路径、`facts.json`、**真实附件目录**、全部逐问分析与 `problem_contract`/`solution_map`）：核对 `selftest/selftest.json` 的 L0/L1 静态状态、`selftest/audit.json` 逐条 rule、`selftest/check_package.json`（新包含 `data_architecture:*`，核公共模块、分问接口与路径集中维护）、逐问覆盖核对与 `quality_contract.json` 台账，确认交付包**没有运行产物**（`selftest/run/`、`results/`、`figures/`），并从真实附件独立复算本题适用的锚点；P0 不通过不得进入 `WAIT_USER_RUN`，按 `blocking` 回 S3 修。
 - S4 回传先派发 `结果接收智能体` 核验，再派发 `质检智能体` 独立审核；无用户回传或版本/证据不合格时，回传状态保持 `WAIT_USER_RUN`。这不影响响应当前对话中用户明确提出的 S3 执行指令。只有通过 S4 才登记 `RETURN_VERIFIED`。
-- 在 `RETURN_VERIFIED` 后，若冻结台账含通过的标量，随结果交付派 `分析动画智能体` 生成独立的核验结果动画。传 `animation_action=verified_results`、本轮实际可读的 `problem_contract.json`、S3 的 `expected_outputs.json`、S4 的 `return_check.json`、独立 `qa_return.json` 和 `claims.json`。对账结果 HTML 和溯源清单的回执后提供动画。用户单独要结果动画时也走这一入口。无可展示标量时保留原始结果交付，动画状态独立记录，论文按现有规则推进。
+- 在 `RETURN_VERIFIED` 后，按现有流程交付核验数据与图表，不再派发独立的旧式结果动画。可视化仅使用当前整题工程；未核验结果不能作为正式结论写入演示。
 - S5 拆成两段，不可合并：**S5a** 只产论文框架与 `draft_spec.json`（章节树、每节最低完成标准、图表/证据计划），**S5b** 才把框架填充成标准论文并编译 LaTeX/PDF。两段都只消费有版本依据的分析、实际代码和通过 S4 核验的结果；缺结果时允许 `PARTIAL`，所有结果处标 `【待用户回传运行结果】`；质检不通过不得宣布 `DELIVERED`。
 
 派发时必须在 task 里注入：子智能体的**输入产物可读路径**、`case_id`、当前阶段、以及用户在本轮闸门里确认的选择。
@@ -144,7 +144,7 @@ S5a 保留逐问论文框架与最低完成标准；S5b 和独立质检使用 mm
 | **S1a 整题解析** | S0 完成 | **分两段派发** `题目解析智能体`（先「快速盘点」再「完整分析」，见下）做**整题**级解析；完整稿提交后加载 `mm-1-分析覆盖与交接审核` 自检并**过闸门 1'A（整题确认）** | `artifacts/<case_id>/analysis/*`、`artifacts/<case_id>/truth/*` | `ANALYSIS_APPROVED` |
 | **S1b 逐问分析** | 闸门 1'A 通过，且**用户表示要往下走**（说了「分析问题N」/「继续」/在 1'A 里选了逐问） | **在本次会话内逐问推进**：对当前这一问派发 `题目解析智能体`（task 注入 `only=qNN`）做初析；**只在确实需要用户拍板时才发闸门**（模型选择）；按选定模型做完整分析并**写回 `solution_map.routes[qNN].selected_model_id`**（见下「逐问闭环」），再交用户确认。**用户没开口就别自己往下推下一问** —— 他要跳问、换序、还是直接出代码，由他自由输入决定 | `artifacts/<case_id>/questions/qNN/analysis_v*.md`、`artifacts/<case_id>/questions/qNN/state.json` | `QUESTIONS_APPROVED`（可部分） |
 | **闸门 2' 逐问汇总** | 用户表示逐问都定了（说了「都行」/「继续」/明确要求看汇总），或你判断已可收口 | 汇总逐问的选定模型与完成状态；**仅当用户要看这张汇总表时才发起**（见 §六「闸门按需发」） | `artifacts/<case_id>/state.json` | `ANALYSIS_APPROVED` |
-| **S2 动画** | S1b 通过（用户说可以出动画，或闸门 2' 通过） | 让 `分析动画智能体` 按 `whole-problem-v1` 开发单份整题演示，构建并真实浏览器检查，再派发不同产出方的 `质检智能体`（`stage=S2`）独立验收 | `artifacts/<case_id>/analysis/scene_map.json`、`artifacts/<case_id>/animation/*.html`、`artifacts/<case_id>/qa/qa_animation.json` | 仅同批静态、语义和视觉交互检查全部通过时记 `ANIMATION_APPROVED` |
+| **S2 动画** | S1b 通过（用户说可以出动画，或闸门 2' 通过） | 让 `分析动画智能体` 按 `whole-problem-v1` 开发单份整题演示，构建并真实浏览器检查，再派发不同产出方的 `质检智能体`（`stage=S2`）独立验收 | `artifacts/<case_id>/animation_source/demo.json`、`artifacts/<case_id>/animation/整题可视化分析.html`、`artifacts/<case_id>/qa/qa_animation.json` | 仅同批静态、语义和视觉交互检查全部通过时记 `ANIMATION_APPROVED` |
 | **S3 代码** | S1b 完成（逐问分析与选定模型齐备）；用户明确要求先出代码时不等 S2 | 派发 `解题代码智能体`，**逐问沿用 S1b 选定的模型（`selected_model_id`），不再重复选模型**；先生成公共数据整理模块，再按**每一小问的分析**生成全部独立入口，**全部生成完后**统一静态自检（L0/L1 + 逐问覆盖核对）并修复；**默认不运行解题代码，不产生结果数字**；完成后派发 `质检智能体`（`stage=S3`）做独立审计；**按需过闸门 3**（运行说明确认）；按 S3 派发规则处理，默认给出运行说明并停在 `WAIT_USER_RUN` | `artifacts/<case_id>/code/src/code1_data_prep.py`、`artifacts/<case_id>/code/src/run_qNN_具体任务.py`、`artifacts/<case_id>/code/spec.json`、`artifacts/<case_id>/code/quality_contract.json`、`artifacts/<case_id>/code/README_RUN.md`、`artifacts/<case_id>/code/expected_outputs.json`、`artifacts/<case_id>/code/selftest/selftest.json`、`artifacts/<case_id>/code/selftest/audit.json`、`artifacts/<case_id>/code/selftest/check_package.json` | `CODE_STATIC_CHECKED`（QC 无 P0）→ `WAIT_USER_RUN` |
 | **S4 回传** | 用户回传结果与 S3 代码/输出契约可读 | 派发 `结果接收智能体` 对照版本/单位/hash/逐问覆盖，派发 `质检智能体` 审核；不代运行 | `user_return/results_manifest.json`、`truth/claims.json`、`qa/return_check.json`、结果接收会话内 `qa/qa_return_draft.json`、独立质检会话内 `qa/qa_return.json` | 必需结果已核验且质检无 P0 才 `RETURN_VERIFIED`；否则仍 `WAIT_USER_RUN` |
 | **S5a 论文框架** | S4 通过；或用户明确要求提前出结构初稿 | 派发 `论文初稿智能体`，注入题面、当前分析、真实代码、回传证据、模板/骨架要求；要求逐节最低完成标准与图表/证据计划；派发 `质检智能体` 按 S5A-01～S5A-13 审核 | `paper/paper_outline_v1.0.md`、`paper/draft_spec.json`、独立质检会话内 `qa/qa_paper_outline.json` | 框架完整、声明 `references_mode`、覆盖题面交付且独立 QA PASS 才进 S5b；缺结果仍可 `FRAMEWORK_APPROVED`，但结果处标待回填 |
@@ -202,20 +202,9 @@ S5a 保留逐问论文框架与最低完成标准；S5b 和独立质检使用 mm
 4. 注入整题与逐问当前 analysis_result.json 及已审分析、选模。animation_brief 作为整题设计建议，不因旧分镜幕数缺失阻塞新协议，不重新选模。
 5. 新任务显式传 protocol=whole-problem-v1。动画作者在自身 animation_source 开发整题因果链和专属场景，按 mm-2《整题可视化开发与验收》调用 whole_demo.py、whole_demo_browser.py。当前契约、facts、选模与分析全部注入并记录版本哈希。
 
-**S2 整题交付与恢复**：默认只交付 animation/整题可视化分析.html 和 animation-offline.zip，另登记源工程、生成清单、quality_report.json、真实 browser-evidence.json。构建绑定输入及源文件哈希；任何输入或 HTML 变更后重建重审。续跑先查实际子任务与已有源工程，只修失败项。浏览器缺失或独立语义、视觉尚未通过时交付预览，保留 NOT_TESTED，不记 ANIMATION_APPROVED。独立质检返回绑定最终 HTML 与质量报告哈希的 F7/F15 review，由原作者调用 whole_demo.py check 合并最终 qa_animation.json。S4 verified_results 保持原分支。
+S2按《首次交付质量》先确定控件教学价值与quantities口径，再实现并内部局部修复。仅做桌面适配，正常/低动效分别检查；独立F7核连续运动与教学价值，F15核数值口径和断言依据。缺环境时如实交预览；可自行修复的实现细节不另开用户闸门，不将截图变化作为数学正确或运动平滑的证明。
 
-**S2 旧协议分档派发与恢复（仅显式 puzzle-v1 或旧检查点）**
-
-仅旧协议任务将 `protocol=puzzle-v1` 传给各档动画子任务，plan、seal、merge 一律加 `--protocol puzzle-v1`。按新版检查点继续续跑，不混入旧协议检查点。旧检查点按当前来源重新封存。全局与各问各自交付 HTML，文件顺序、阶段入口和独立验收继续沿用。
-
-合并后登记同批 `animation/animation-offline.zip`，将其可读引用连同分档 HTML 和静态报告注入 S2 独立验收。面向用户交付整套动画时提供该 ZIP 的实际产物引用，并说明解压后打开全局档。
-
-若分镜需要实际散点或数值对照，先让题目解析智能体从附件或已核实的结果复算所需数据，在本批 `facts._evidence` 登记数据集、口径与来源。随后把同一份 facts 注入 plan、seal 和 merge。分镜缺数据时报告缺口，勿为满足结构补空节点画布。
-
-1. 以当前题目契约、选模、facts、各档分析结果 JSON 和实际分析稿调用 `scene_parts.py plan`。能在本会话读取全部输入时直接执行。若输入只能通过产物引用交接，派发 `分析动画智能体` 的 `s2_mode=plan`，让平台水合引用后执行。回收实测的 `plan.json` 和 `ready/pending`，不从旧对话推断档位状态。
-2. 按 `global → q01 → q02 → …` 的顺序，从 `pending` 取一个档派发 `s2_mode=seal, only=<档位>`。注入计划、共享资料和该档实际分析/结果；已有 `ready` 跳过。依本章工具契约记录档位、任务 ID 和子会话 ID，异步任务结束前不发下一档。封存回执只代表对应档的片段完成。
-3. 每收到一档可核实的交付，将档位和实际产物引用记入 `state.json` 的 `s2_parts`，接着处理下一待补档。续跑先查 `task_list`、`task_output` 和已登记回执，再以当前输入重跑 plan 并用 `--accept` 传已有片段。平台提供 `artifact://` 时原样转发给执行 plan 的子智能体，让平台水合。读取不到、摘要不符或来源失效的档按 `pending` 补。子会话无法续用时只重派该档，保留其他已核实的档，遵守同类错误最多三轮及用户停止规则。
-4. 全部齐备后执行 `scene_parts.py merge`。产物引用需水合时派发 `分析动画智能体` 的 `s2_mode=merge`，传各档实际引用和当前全部输入。合并时重新核对来源与内容哈希，生成 `scene_map.json` 后走原渲染器，在同一会话写出完整 HTML 和静态 QA。若合并报告缺件或过期，按报告补对应档，禁止先登记完整动画。最终交付仍须执行下面的独立验收。
+**S2 整题交付与恢复**：默认只交付 animation/整题可视化分析.html 和 animation-offline.zip，另登记源工程、生成清单、quality_report.json、真实 browser-evidence.json。构建绑定输入及源文件哈希；任何输入或 HTML 变更后重建重审。续跑先查实际子任务与已有源工程，只修失败项。浏览器缺失或独立语义、视觉尚未通过时交付预览，保留 NOT_TESTED，不记 ANIMATION_APPROVED。独立质检返回绑定最终 HTML 与质量报告哈希的 F7/F15 review，由原作者调用 whole_demo.py check 合并最终 qa_animation.json。可视化只保留本整题流程。
 
 **S2 独立验收**：收齐本批 HTML 和静态报告后，派发不同于产出方的质检智能体 `stage=S2`，传题面、当前各档分析、选模、最终 HTML 和静态报告。质检回报检查项 ID、结论及档位、幕、上游锚点或浏览器实测证据。总控核对报告的 `animation_files` 与 `checked_at` 仍对应被复核的 HTML，再由原渲染会话将独立结论合入本批原 `qa/qa_animation.json`，保留静态项、文件列表与原检查时间，重算 `summary`。若任一 HTML 在检查后被修改，重新跑静态检查并复核。已发现偏差记 FAIL 并退回相应环节，未实测项保留 NOT_TESTED 并说明原因。允许预览和按已有流程解题，S2 不记验收通过。
 

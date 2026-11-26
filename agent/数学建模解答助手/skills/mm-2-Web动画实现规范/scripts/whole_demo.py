@@ -18,6 +18,7 @@ ARCHIVE_NAME = "animation-offline.zip"
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "whole-problem"
 TOKENS = ("STYLES", "DATA", "VENDORS", "SCRIPTS")
 KINDS = {"given", "observed", "derived", "assumption", "verified_result"}
+DESKTOP_VIEWPORTS = [{"width": 1366, "height": 768}, {"width": 1440, "height": 900}, {"width": 1920, "height": 1080}]
 
 
 def read_json(path):
@@ -149,11 +150,38 @@ def prepare(project, contract_path, facts_path, sources, reference):
     for case in config.get("checks", []):
         if not case.get("id") or not case.get("control") or not case.get("figure") or not case.get("expected_feedback"):
             raise ValueError("每个浏览器机制用例须包含 id/control/figure/expected_feedback")
+        for assertion in case.get("assertions", []):
+            if not assertion.get("selector") or "equals" not in assertion or not assertion.get("basis"):
+                raise ValueError("数值/文本断言须包含 selector、equals 和独立预期依据 basis")
+            expected = assertion["equals"]
+            if not isinstance(expected, (str, int, float)) or isinstance(expected, bool):
+                raise ValueError("断言 equals 须为文本或数值")
+            tolerance = assertion.get("tolerance", 0)
+            if not isinstance(tolerance, (int, float)) or tolerance < 0:
+                raise ValueError("断言 tolerance 须为非负数")
     tested = {case["id"] for case in config.get("checks", [])}
     required = {mechanism["id"] for mechanism in design["mechanisms"] if mechanism.get("interactive", True)}
     if not required.issubset(tested):
         raise ValueError("每个交互机制须有对应浏览器用例，固定证据说明可标 interactive=false")
     return config, data, entries, inputs
+
+
+def design_warnings(config):
+    warnings = []
+    for mechanism in config["design"]["mechanisms"]:
+        if mechanism.get("interactive", True):
+            missing = [key for key in ("question", "state_change", "visual_response", "learning_value") if not mechanism.get(key)]
+            if missing:
+                warnings.append(f"交互 {mechanism['id']} 缺教学设计：{', '.join(missing)}；独立复核须判断保留、合并或删除")
+    if not config.get("quantities"):
+        warnings.append("未登记 quantities；须核对展示量的单位、时间口径、转换与来源")
+    for quantity in config.get("quantities", []):
+        missing = [key for key in ("id", "unit", "time_basis", "source", "display_unit", "conversion") if not quantity.get(key)]
+        if missing:
+            warnings.append(f"展示量 {quantity.get('id', '?')} 缺口径：{', '.join(missing)}")
+    if not any(case.get("assertions") for case in config["checks"]):
+        warnings.append("仅检查可见变化，尚无独立预期值断言；不能证明数值或解释正确")
+    return warnings
 
 
 def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=False):
@@ -181,6 +209,8 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         if re.search(r"\bimport\s*(?:\(|['\"{*])|\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(", code):
             raise ValueError(f"脚本 {name} 依赖外部加载；离线演示应把数据和代码放进工程")
         scripts.append(code)
+    story_runtime = ASSETS / "runtime" / "story-player.js"
+    scripts.insert(0, story_runtime.read_text(encoding="utf-8"))
     theme = ASSETS / "smyy-theme.css"
     styles.append(theme.read_text(encoding="utf-8"))
     vendor_hashes = {}
@@ -216,13 +246,16 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         archive.writestr(HTML_NAME, target.read_bytes())
     project_hashes = {str(p.relative_to(project).as_posix()): digest(p) for p in used}
     manifest = {"protocol": PROTOCOL, "reference": reference, "inputs": inputs, "project_files": project_hashes,
+                "runtime": {"story-player.js": digest(story_runtime)},
                 "vendors": vendor_hashes, "theme_sha256": digest(theme), "html_files": {HTML_NAME: digest(target)}, "offline_archive": ARCHIVE_NAME,
                 "archive_sha256": digest(out_dir / ARCHIVE_NAME)}
     write_json(out_dir / "_animation_manifest.json", manifest)
     quality = {"protocol": PROTOCOL, "reference": reference, "title": config["title"], "html_files": [HTML_NAME],
                "offline_archive": ARCHIVE_NAME, "question_ids": config.get("question_ids", []),
-               "design": config["design"], "checks": config.get("checks", []), "inputs": inputs,
-               "warnings": ["参考工程，不代表当前题目的正式交付"] if reference else [],
+               "design": config["design"], "quantities": config.get("quantities", []),
+               "checks": config.get("checks", []), "motion_checks": config.get("motion_checks", []), "inputs": inputs,
+               "browser_profile": "desktop-v1", "viewports": DESKTOP_VIEWPORTS,
+               "warnings": (["参考工程，不代表当前题目的正式交付"] if reference else []) + design_warnings(config),
                "independent_review_required": ["F7-视觉与交互", "F15-独立语义质检"]}
     write_json(out_dir / "quality_report.json", quality)
     return {"html": str(target), "manifest": str(out_dir / "_animation_manifest.json"), "quality": str(out_dir / "quality_report.json"), "offline_archive": str(out_dir / ARCHIVE_NAME)}
@@ -257,11 +290,18 @@ def qa_items(animation_dir, browser_path=None, review_path=None):
     if browser and (browser.get("html_sha256") != html_hash or browser.get("quality_sha256") != digest(Path(animation_dir) / "quality_report.json")):
         raise ValueError("浏览器证据不属于当前 HTML/质量报告")
     expected = {case["id"] for case in quality["checks"]}
-    if browser and not expected.issubset({c["id"] for c in browser.get("mechanisms", [])}):
+    if browser and browser.get("status") == "PASS" and not expected.issubset({c["id"] for c in browser.get("mechanisms", [])}):
         raise ValueError("浏览器证据遗漏了已声明的机制")
     browser_status = browser.get("status", "NOT_TESTED") if browser else "NOT_TESTED"
     if browser_status == "PASS" and (not browser.get("layouts") or any(c.get("status") != "PASS" for c in browser.get("layouts", []) + browser.get("mechanisms", []))):
         raise ValueError("浏览器 PASS 与逐项实际检查状态不一致")
+    if browser_status == "PASS" and quality.get("browser_profile") == "desktop-v1":
+        required_layouts = {(v["width"], v["height"], mode) for v in DESKTOP_VIEWPORTS for mode in ("no-preference", "reduce")}
+        actual_layouts = {(v["width"], v.get("height"), v.get("motion_mode")) for v in browser["layouts"]}
+        required_checks = {(item, mode) for item in expected for mode in ("no-preference", "reduce")}
+        actual_checks = {(c["id"], c.get("motion_mode")) for c in browser["mechanisms"]}
+        if browser.get("profile") != "desktop-v1" or not required_layouts.issubset(actual_layouts) or not required_checks.issubset(actual_checks):
+            raise ValueError("浏览器证据缺桌面宽高组合或正常/低动效双模式检查")
     items.append({"item_id": "WP1-浏览器机制", "status": browser_status, "detail": "真实浏览器的布局、异常、操作与可见图形/读数检查" if browser else "尚无浏览器证据"})
     review = read_json(review_path) if review_path else None
     if review and (review.get("html_sha256") != html_hash or review.get("quality_sha256") != digest(Path(animation_dir) / "quality_report.json")):

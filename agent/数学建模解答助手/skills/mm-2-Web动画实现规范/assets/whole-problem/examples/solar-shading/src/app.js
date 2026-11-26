@@ -1,6 +1,6 @@
 (()=>{
   const data=JSON.parse(document.getElementById('model-data').textContent),$=id=>document.getElementById(id),state={...data.defaultState,cutaway:false};
-  let scene,playing=false,storyIndex=0,timer=0,lastDailyKey='',daily;const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let scene,lastDailyKey='',daily;
   const time=hour=>`${Math.floor(hour).toString().padStart(2,'0')}:${Math.round(hour%1*60).toString().padStart(2,'0')}`;
   const season=day=>({80:'春分',172:'夏至',355:'冬至'})[day];
   try{scene=new ShadingScene($('scene'),$('labels'),data);}catch(error){$('scene').replaceChildren();$('labels').replaceChildren();$('fallback').hidden=false;document.body.dataset.renderer='svg';window.__rendererFailure=error.stack;}
@@ -42,7 +42,7 @@
     window.solarDemo.snapshot={state:{...state},result,daily,temperature};
   }
   function set(patch){Object.assign(state,patch);render();}
-  function pause(){playing=false;clearTimeout(timer);$('play').querySelector('span').textContent=storyIndex?'继续分析':'播放整题分析';$('play').querySelector('path').setAttribute('d','m9 5 11 7-11 7Z');}
+  function pause(){playback.pause();}
   const story=[
     {chain:0,label:'从原题对象开始',text:'原题给定一栋 60 × 24 米、两层的教学楼。南侧窗墙比 45%，其余立面 30%。其余参数必须明确作为模型假设。',state:{latitude:25,day:80,hour:10.5,depth:0,fins:0,mass:'heavy',cutaway:false}},
     {chain:0,label:'让太阳走起来',text:'只看正午会漏掉早晚斜射。改变真太阳时，观察太阳方向以及不同朝向的窗面入射。',state:{hour:8}},
@@ -53,11 +53,17 @@
     {chain:3,label:'观察延后的释放',text:'增加有效热容并观察傍晚：较大的热容改变升温峰值和释放时刻。它不是凭空增加能量。',state:{mass:'heavy',hour:17}},
     {chain:4,label:'把链条迁移到新场地与新建筑',text:'整题最终要共同评价日照、采光、冷热需求与长期气候。新建原型可沿用这条链，但需另定体形、窗分布和真实气象输入。',state:{latitude:25,day:80,hour:10.5,depth:1,fins:0,mass:'heavy',cutaway:false}}
   ];
-  function playStep(){const step=story[storyIndex];set(step.state);document.querySelectorAll('[data-chain]').forEach(el=>el.classList.toggle('active',Number(el.dataset.chain)===step.chain));$('story-label').textContent=`${storyIndex+1} / ${story.length} · ${step.label}`;$('story-text').textContent=step.text;$('story-progress').style.width=`${(storyIndex+1)/story.length*100}%`;$('play').querySelector('span').textContent='暂停分析';$('play').querySelector('path').setAttribute('d','M8 5v14 M16 5v14');timer=setTimeout(()=>{storyIndex++;if(storyIndex===story.length){storyIndex=0;pause();$('play').querySelector('span').textContent='重播整题分析';}else if(playing)playStep();},6500);}
-  window.solarDemo={data,set,get scene(){return scene;},snapshot:null};
+  const playback=S2Story.create({steps:story,duration:6500,onStep(step,index){
+    set(step.state);document.querySelectorAll('[data-chain]').forEach(el=>el.classList.toggle('active',Number(el.dataset.chain)===step.chain));
+    $('story-label').textContent=`${index+1} / ${story.length} · ${step.label}`;$('story-text').textContent=step.text;$('story-progress').style.width=`${(index+1)/story.length*100}%`;
+  },onStatus(status){
+    $('play').querySelector('span').textContent=status==='playing'?'暂停分析':status==='finished'?'重播整题分析':'继续分析';
+    $('play').querySelector('path').setAttribute('d',status==='playing'?'M8 5v14 M16 5v14':'m9 5 11 7-11 7Z');
+  }});
+  window.solarDemo={data,set,get scene(){return scene;},snapshot:null,playback};
   document.querySelectorAll('[data-lat]').forEach(b=>b.addEventListener('click',()=>{pause();set({latitude:Number(b.dataset.lat)});}));document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{pause();set({day:Number(b.dataset.day)});}));document.querySelectorAll('[data-mass]').forEach(b=>b.addEventListener('click',()=>{pause();set({mass:b.dataset.mass,cutaway:true});}));
   $('hour').addEventListener('input',e=>{pause();set({hour:Number(e.target.value)});});$('depth').addEventListener('input',e=>{pause();set({depth:Number(e.target.value)});});$('fins').addEventListener('click',()=>{pause();set({fins:state.fins?0:.6});});$('cutaway').addEventListener('click',()=>set({cutaway:!state.cutaway}));$('reset-camera').addEventListener('click',()=>scene?.reset());$('reset-state').addEventListener('click',()=>{pause();set({...data.defaultState,cutaway:false});});
-  $('source-open').addEventListener('click',()=>$('sources').showModal());$('source-close').addEventListener('click',()=>$('sources').close());$('play').addEventListener('click',()=>{if(playing)pause();else{playing=true;playStep();}});$('replay').addEventListener('click',()=>{pause();storyIndex=0;playing=true;playStep();});
+  $('source-open').addEventListener('click',()=>$('sources').showModal());$('source-close').addEventListener('click',()=>$('sources').close());$('play').addEventListener('click',()=>{if(playback.status==='playing')pause();else playback.play();});$('replay').addEventListener('click',()=>playback.replay());
   new ResizeObserver(()=>{if(daily)thermalChart(daily);}).observe($('thermal-chart'));
   render();
 })();

@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'agent/数学建模解答助手/skills/mm-2-Web动画实现规范/scripts'
 sys.path.insert(0, str(SCRIPTS))
-from whole_demo import build, write_qa, digest, read_json, write_json, HTML_NAME, verify_output
+from whole_demo import build, write_qa, digest, read_json, write_json, HTML_NAME, verify_output, DESKTOP_VIEWPORTS
 
 
 class WholeDemoTest(unittest.TestCase):
@@ -38,6 +38,9 @@ class WholeDemoTest(unittest.TestCase):
         self.build()
         html = (self.out / HTML_NAME).read_text(encoding='utf-8')
         self.assertIn('"load": 7',html)
+        self.assertIn('globalThis.S2Story', html)
+        self.assertEqual(read_json(self.out/'_animation_manifest.json')['runtime']['story-player.js'],
+                         digest(SCRIPTS.parent/'assets/whole-problem/runtime/story-player.js'))
         with ZipFile(self.out/'animation-offline.zip') as archive:
             self.assertEqual(archive.read(HTML_NAME),(self.out/HTML_NAME).read_bytes())
         self.assertEqual(write_qa(self.out,self.root/'qa.json')['status'],'NOT_TESTED')
@@ -68,6 +71,38 @@ class WholeDemoTest(unittest.TestCase):
         qa=write_qa(self.out,self.root/'qa.json')
         self.assertEqual(qa['status'],'NOT_TESTED')
         self.assertIn('WP0-正式来源',[i['item_id'] for i in qa['items']])
+
+    def test_legacy_design_warns_and_uses_desktop_sizes(self):
+        self.build()
+        quality = read_json(self.out/'quality_report.json')
+        self.assertTrue(any('教学设计' in w for w in quality['warnings']))
+        self.assertTrue(any('quantities' in w for w in quality['warnings']))
+        self.assertEqual(quality['viewports'], DESKTOP_VIEWPORTS)
+        self.assertNotIn(390, [v['width'] for v in quality['viewports']])
+
+    def test_assertion_requires_independent_basis(self):
+        self.config['checks'][0]['assertions'] = [{'selector':'#value','equals':30}]
+        with self.assertRaisesRegex(ValueError,'basis'): self.build()
+
+    def test_missing_browser_is_not_a_coverage_exception(self):
+        self.build()
+        write_json(self.root/'browser.json', {
+            'html_sha256':digest(self.out/HTML_NAME),
+            'quality_sha256':digest(self.out/'quality_report.json'),
+            'status':'NOT_TESTED','mechanisms':[],'layouts':[]})
+        qa = write_qa(self.out,self.root/'qa.json',self.root/'browser.json')
+        self.assertEqual(qa['status'],'NOT_TESTED')
+
+    def test_single_mode_cannot_claim_desktop_pass(self):
+        self.build()
+        write_json(self.root/'browser.json', {
+            'html_sha256':digest(self.out/HTML_NAME),
+            'quality_sha256':digest(self.out/'quality_report.json'),
+            'status':'PASS','profile':'desktop-v1',
+            'mechanisms':[{'id':'capacity','motion_mode':'reduce','status':'PASS'}],
+            'layouts':[{'width':1440,'height':900,'motion_mode':'reduce','status':'PASS'}]})
+        with self.assertRaisesRegex(ValueError,'双模式'):
+            write_qa(self.out,self.root/'qa.json',self.root/'browser.json')
 
 
 if __name__ == '__main__':

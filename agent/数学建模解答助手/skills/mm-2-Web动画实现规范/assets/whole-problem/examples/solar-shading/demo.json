@@ -30,13 +30,25 @@
     ],
     "mechanisms": [
       {
-        "id": "depth"
+        "id": "depth",
+        "question": "挑檐深度如何影响遮挡",
+        "state_change": "挑檐深度",
+        "visual_response": "几何遮挡、入射功率与深度读数共同变化",
+        "learning_value": "理解几何设计与太阳入射的关系"
       },
       {
-        "id": "season"
+        "id": "season",
+        "question": "夏季遮阳与冬季得热如何取舍",
+        "state_change": "日期",
+        "visual_response": "太阳方向、窗面曝光与蓄热曲线变化",
+        "learning_value": "同一设计在不同季节的评价不同"
       },
       {
-        "id": "hour"
+        "id": "hour",
+        "question": "正午有效是否代表全天有效",
+        "state_change": "时刻",
+        "visual_response": "太阳位置、窗面曝光、功率与时间读数共同更新",
+        "learning_value": "比较早晚与正午，避免用单个时刻代替全天评价"
       }
     ]
   },
@@ -62,7 +74,14 @@
         "figure_change": true,
         "readout_change": true
       },
-      "expected_feedback": "挑檐几何与深度读数同步变化"
+      "expected_feedback": "挑檐几何与深度读数同步变化",
+      "assertions": [
+        {
+          "selector": "#depth-value",
+          "equals": "2.00 m",
+          "basis": "几何输入2米，按两位小数显示；物理模型另由verify-model.mjs独立核验"
+        }
+      ]
     },
     {
       "id": "season",
@@ -85,7 +104,56 @@
         "figure_change": true,
         "readout_change": true
       },
-      "expected_feedback": "太阳与窗面曝光随时刻变化"
+      "expected_feedback": "太阳与窗面曝光随时刻变化",
+      "assertions": [
+        {
+          "selector": "#hour-value",
+          "equals": "16:00",
+          "basis": "输入16小时对应16:00，不是下一时段的终点"
+        }
+      ]
+    }
+  ],
+  "quantities": [
+    {
+      "id": "depth",
+      "unit": "m",
+      "time_basis": "几何参数；非时间序列",
+      "source": "model-data.json defaultState.depth",
+      "display_unit": "m",
+      "conversion": "同单位"
+    },
+    {
+      "id": "power",
+      "unit": "kW",
+      "time_basis": "当前太阳时刻模型功率",
+      "source": "src/model.js SolarModel.evaluate",
+      "display_unit": "kW",
+      "conversion": "同单位"
+    },
+    {
+      "id": "energy",
+      "unit": "kWh",
+      "time_basis": "日累计；积分步长见src/model.js",
+      "source": "src/model.js SolarModel.dayAnalysis",
+      "display_unit": "kWh",
+      "conversion": "功率按模型时间步积分"
+    },
+    {
+      "id": "temperature_rise",
+      "unit": "K",
+      "time_basis": "各时刻相对基准温升",
+      "source": "src/model.js热容与热损失模型",
+      "display_unit": "K",
+      "conversion": "同单位，不是绝对温度"
+    }
+  ],
+  "motion_checks": [
+    {
+      "id": "season-morph",
+      "control": {
+        "selector": "[data-day=\"355\"]"
+      }
     }
   ]
 }

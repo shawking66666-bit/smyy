@@ -4,16 +4,17 @@ from __future__ import annotations
 import argparse
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import os
 import sys
 
-from whole_demo import HTML_NAME, digest, read_json, verify_output, write_json
+from whole_demo import DESKTOP_VIEWPORTS, HTML_NAME, digest, verify_output, write_json
 
 
 def inspect(page, case):
     figure = page.locator(case["figure"])
-    image = figure.screenshot(animations="disabled")
+    image = figure.screenshot(animations="allow")
     readout = page.locator(case["readout"]).inner_text() if case.get("readout") else None
     return {"figure_sha256": sha256(image).hexdigest(), "readout": readout}
 
@@ -22,22 +23,113 @@ def apply_control(page, control):
     target = page.locator(control["selector"])
     action = control.get("action", "click")
     if action == "click":
-        target.click()
+        target.click(position=control.get("position"))
     elif action == "fill":
         target.fill(str(control["value"]))
     elif action == "range":
         target.evaluate("(el, value) => { el.value = String(value); el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); }", control["value"])
     elif action == "select":
         target.select_option(str(control["value"]))
+    elif action == "press":
+        target.press(control["value"])
+    elif action == "drag":
+        target.scroll_into_view_if_needed()
+        box = target.bounding_box()
+        start, end = control["from"], control["to"]
+        page.mouse.move(box["x"] + box["width"] * start[0], box["y"] + box["height"] * start[1])
+        page.mouse.down()
+        page.mouse.move(box["x"] + box["width"] * end[0], box["y"] + box["height"] * end[1], steps=12)
+        page.mouse.up()
     else:
         raise ValueError(f"未知操作：{action}")
+
+
+def check_assertions(page, assertions):
+    results = []
+    for assertion in assertions:
+        target = page.locator(assertion["selector"])
+        actual = target.get_attribute(assertion["attribute"]) if assertion.get("attribute") else target.inner_text()
+        expected = assertion["equals"]
+        if isinstance(expected, (int, float)):
+            try:
+                value = float(actual)
+                passed = math.isfinite(value) and abs(value - expected) <= assertion.get("tolerance", 0)
+            except (TypeError, ValueError):
+                passed = False
+        else:
+            passed = actual is not None and actual.strip() == expected
+        results.append({**assertion, "actual": actual, "status": "PASS" if passed else "FAIL"})
+    return results
+
+
+def prepare_case(page, url, case):
+    page.goto(url, wait_until="load")
+    page.wait_for_timeout(600)
+    for control in case.get("setup", []):
+        apply_control(page, control)
+    page.wait_for_timeout(case.get("setup_settle_ms", 300))
+
+
+def save_shot(page, path, out, report):
+    page.screenshot(path=str(path), full_page=True, animations="allow")
+    report["screenshots"].append({"path": str(path.relative_to(out.parent).as_posix()), "sha256": digest(path)})
+
+
+def check_mode(browser, animation, out, quality, report, motion_mode, requests):
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion=motion_mode)
+    try:
+        page = context.new_page()
+        page.set_default_timeout(10000)
+        page.on("pageerror", lambda error: report["errors"].append(str(error)))
+        page.on("request", lambda req: requests.append(req.url) if req.url.startswith(("http:", "https:")) else None)
+        url = (animation / HTML_NAME).resolve().as_uri()
+        shots = out.parent / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        for viewport in DESKTOP_VIEWPORTS:
+            page.set_viewport_size(viewport)
+            page.goto(url, wait_until="load")
+            page.wait_for_timeout(600)
+            dimensions = page.evaluate("({overflow:document.documentElement.scrollWidth-innerWidth, bodyHeight:document.body.scrollHeight, surfaces:[...document.querySelectorAll('canvas,svg')].map(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height}))})")
+            ok = dimensions["overflow"] <= 1 and any(s["w"] > 0 and s["h"] > 0 for s in dimensions["surfaces"])
+            report["layouts"].append({**viewport, "motion_mode": motion_mode, "status": "PASS" if ok else "FAIL", **dimensions})
+            save_shot(page, shots / f"whole-{viewport['width']}-{viewport['height']}-{motion_mode}.png", out, report)
+        page.set_viewport_size({"width": 1440, "height": 900})
+        for case in quality["checks"]:
+            prepare_case(page, url, case)
+            before = inspect(page, case)
+            apply_control(page, case["control"])
+            page.wait_for_timeout(case.get("settle_ms", 600))
+            after = inspect(page, case)
+            assertions = check_assertions(page, case.get("assertions", []))
+            figure_changed = before["figure_sha256"] != after["figure_sha256"]
+            readout_changed = before["readout"] != after["readout"]
+            expected = case.get("expect") or {"figure_change": True}
+            passed = ((not expected.get("figure_change", False) or figure_changed)
+                      and (not expected.get("readout_change", False) or readout_changed)
+                      and all(item["status"] == "PASS" for item in assertions))
+            report["mechanisms"].append({"id": case["id"], "motion_mode": motion_mode,
+                "status": "PASS" if passed else "FAIL", "expected_feedback": case["expected_feedback"],
+                "before": before, "after": after, "figure_changed": figure_changed,
+                "readout_changed": readout_changed, "assertions": assertions})
+        for index, case in enumerate(quality.get("motion_checks", [])):
+            prepare_case(page, url, case)
+            save_shot(page, shots / f"motion-{index}-{motion_mode}-before.png", out, report)
+            apply_control(page, case["control"])
+            for sample, delay in enumerate((0, 120, 360)):
+                page.wait_for_timeout(delay)
+                save_shot(page, shots / f"motion-{index}-{motion_mode}-{sample}.png", out, report)
+            report["motion"].append({"id": case["id"], "motion_mode": motion_mode, "status": "CAPTURED",
+                "detail": "操作后采样间等待0/120/360ms，含截图开销；平滑程度仍须独立复核"})
+    finally:
+        context.close()
 
 
 def run(animation, out, executable=None):
     manifest, quality = verify_output(animation)
     report = {"protocol": quality["protocol"], "html_sha256": manifest["html_files"][HTML_NAME],
+              "profile": "desktop-v1",
               "quality_sha256": digest(animation / "quality_report.json"), "status": "NOT_TESTED",
-              "mechanisms": [], "layouts": [], "screenshots": [], "errors": [],
+              "mechanisms": [], "layouts": [], "screenshots": [], "motion": [], "errors": [],
               "scope": "Browser execution and visible changes only; independent semantic and visual review still required."}
     try:
         from playwright.sync_api import sync_playwright
@@ -45,7 +137,14 @@ def run(animation, out, executable=None):
         report["reason"] = "当前解释器未安装 Playwright；由平台镜像提供浏览器依赖后重跑，不可声称通过"
         write_json(out, report)
         return report
-    with sync_playwright() as playwright:
+    manager = sync_playwright()
+    try:
+        playwright = manager.start()
+    except Exception as error:
+        report["reason"] = f"Playwright 驱动不可用：{error}"
+        write_json(out, report)
+        return report
+    try:
         try:
             options = {"headless": True, "args": ["--enable-unsafe-swiftshader"]}
             if executable:
@@ -56,51 +155,20 @@ def run(animation, out, executable=None):
             write_json(out, report)
             return report
         try:
-            context = browser.new_context(viewport={"width": 1440, "height": 1100}, reduced_motion="reduce")
-            page = context.new_page()
-            page.on("pageerror", lambda error: report["errors"].append(str(error)))
             requests = []
-            page.on("request", lambda req: requests.append(req.url) if req.url.startswith(("http:", "https:")) else None)
-            url = (animation / HTML_NAME).resolve().as_uri()
-            shots = out.parent / "screenshots"
-            shots.mkdir(parents=True, exist_ok=True)
-            for width in quality.get("viewports", [1440, 390]):
-                page.set_viewport_size({"width": width, "height": 1100 if width > 500 else 844})
-                page.goto(url, wait_until="load")
-                page.wait_for_timeout(500)
-                dimensions = page.evaluate("({overflow:document.documentElement.scrollWidth-innerWidth, bodyHeight:document.body.scrollHeight, surfaces:[...document.querySelectorAll('canvas,svg')].map(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height}))})")
-                ok = dimensions["overflow"] <= 1 and any(s["w"] > 0 and s["h"] > 0 for s in dimensions["surfaces"])
-                report["layouts"].append({"width": width, "status": "PASS" if ok else "FAIL", **dimensions})
-                shot = shots / f"whole-{width}.png"
-                page.screenshot(path=str(shot), full_page=True, animations="disabled")
-                report["screenshots"].append({"path": str(shot.relative_to(out.parent).as_posix()), "sha256": digest(shot)})
-            page.set_viewport_size({"width": 1440, "height": 1100})
-            for case in quality["checks"]:
-                page.goto(url, wait_until="load")
-                page.wait_for_timeout(500)
-                if case.get("setup"):
-                    for control in case["setup"]:
-                        apply_control(page, control)
-                    page.wait_for_timeout(300)
-                before = inspect(page, case)
-                apply_control(page, case["control"])
-                page.wait_for_timeout(case.get("settle_ms", 500))
-                after = inspect(page, case)
-                figure_changed = before["figure_sha256"] != after["figure_sha256"]
-                readout_changed = before["readout"] != after["readout"]
-                expected = case.get("expect", {"figure_change": True})
-                passed = (not expected.get("figure_change", False) or figure_changed) and (not expected.get("readout_change", False) or readout_changed)
-                report["mechanisms"].append({"id": case["id"], "status": "PASS" if passed else "FAIL", "expected_feedback": case["expected_feedback"], "before": before, "after": after,
-                                              "figure_changed": figure_changed, "readout_changed": readout_changed})
+            for motion_mode in ("no-preference", "reduce"):
+                check_mode(browser, animation, out, quality, report, motion_mode, requests)
             report["external_requests"] = requests
             failed = report["errors"] or requests or any(i["status"] == "FAIL" for i in report["layouts"] + report["mechanisms"])
             report["status"] = "FAIL" if failed else "PASS"
-            report["environment"] = {"browser": browser.version, "reduced_motion": True, "gpu_performance_verified": False}
+            report["environment"] = {"browser": browser.version, "motion_modes": ["no-preference", "reduce"], "gpu_performance_verified": False}
         except Exception as error:
             report["status"] = "FAIL"
             report["errors"].append(str(error))
         finally:
             browser.close()
+    finally:
+        playwright.stop()
     write_json(out, report)
     return report
 

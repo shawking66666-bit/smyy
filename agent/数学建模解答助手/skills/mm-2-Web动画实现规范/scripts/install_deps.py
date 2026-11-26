@@ -21,7 +21,6 @@ IMPORT_NAMES = {
     "pypdf": "pypdf",
     "openpyxl": "openpyxl",
     "pymupdf": "pymupdf",
-    "latex2mathml": "latex2mathml",
 }
 
 # 条件依赖：{包: 替代包} —— 替代包在时装了，这个包就不必装
@@ -80,7 +79,7 @@ def _fix_stdout_encoding() -> None:
     本脚本整篇 print 中文，而平台 shell 的 locale 不可控（Windows 上是 GBK/OEM 码页，
     Linux 上可能是 C/POSIX）。不重设的话中文会变乱码、甚至抛 UnicodeEncodeError 让脚本
     在报告依赖状态之前就崩掉——那会让「缺依赖」这个信息完全传不出来。
-    与 render_animation.py / prepare_input.py / probe_inputs.py 里的同名函数保持一致。
+    与 prepare_input.py / probe_inputs.py 里的同名函数保持一致。
     """
     for stream in (sys.stdout, sys.stderr):
         if stream and hasattr(stream, "reconfigure"):

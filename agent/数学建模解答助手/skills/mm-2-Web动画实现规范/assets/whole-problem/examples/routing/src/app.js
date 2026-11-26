@@ -3,7 +3,7 @@
   const planner=DeliveryModel.createPlanner(data),$=id=>document.getElementById(id);
   const state={capacity:data.capacityDefault,method:'optimal',phase:1,selected:null,top:false};
   const colors=['#42e8d4','#12a5a0','#a08bd2','#cb9b51'];
-  const cache=new Map();let scene,playing=false,timer=0,storyIndex=0;
+  const cache=new Map();let scene;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmt=n=>n.toLocaleString('zh-CN',{minimumFractionDigits:1,maximumFractionDigits:1});
   function results(){if(!cache.has(state.capacity))cache.set(state.capacity,{optimal:planner.solve(state.capacity),greedy:planner.greedy(state.capacity)});return cache.get(state.capacity);}
@@ -45,7 +45,7 @@
     window.demo.snapshot={...state,optimal:pair.optimal,greedy:pair.greedy,displayed:plan};
   }
   function set(patch){Object.assign(state,patch);render();}
-  function pause(){playing=false;clearTimeout(timer);$('play').querySelector('span').textContent=storyIndex?'继续讲解':'播放整题讲解';$('play').querySelector('path').setAttribute('d','m9 5 11 7-11 7Z');}
+  function pause(){playback.pause();}
   const story=[
     {label:'认识问题',text:'中心要为六个配送点送货。建筑旁的数字是需求，总量为 27 件。',state:{phase:0,capacity:16,method:'optimal'},point:'O'},
     {label:'写清约束',text:'每个点恰好访问一次；一趟最多装 16 件；送完必须回到中心。',state:{phase:0},point:'D'},
@@ -55,20 +55,21 @@
     {label:'看见容量的门槛',text:'把容量提高到 27 件，全部需求可由一趟承担。比较节约的发车费用和行程变化。',state:{phase:2,capacity:27}},
     {label:'回到整题判断',text:'需求、容量、距离和发车费用共同决定方案。你现在可以自行调节容量，检查不同条件。',state:{phase:2,capacity:16}}
   ];
-  function playStep(){
-    const step=story[storyIndex];set(step.state);if('point'in step){state.selected=null;select(step.point);}
-    $('narration-label').textContent=`${storyIndex+1} / ${story.length} · ${step.label}`;$('narration').textContent=step.text;$('progress').style.width=`${(storyIndex+1)/story.length*100}%`;
-    $('play').querySelector('span').textContent='暂停讲解';$('play').querySelector('path').setAttribute('d','M8 5v14 M16 5v14');
-    timer=setTimeout(()=>{storyIndex++;if(storyIndex>=story.length){storyIndex=0;pause();$('play').querySelector('span').textContent='重播整题讲解';}else if(playing)playStep();},5800);
-  }
-  window.demo={set,snapshot:null,get scene(){return scene;},planner,data};
+  const playback=S2Story.create({steps:story,duration:5800,onStep(step,index){
+    set(step.state);if('point'in step){state.selected=null;select(step.point);}
+    $('narration-label').textContent=`${index+1} / ${story.length} · ${step.label}`;$('narration').textContent=step.text;$('progress').style.width=`${(index+1)/story.length*100}%`;
+  },onStatus(status){
+    $('play').querySelector('span').textContent=status==='playing'?'暂停讲解':status==='finished'?'重播整题讲解':'继续讲解';
+    $('play').querySelector('path').setAttribute('d',status==='playing'?'M8 5v14 M16 5v14':'m9 5 11 7-11 7Z');
+  }});
+  window.demo={set,snapshot:null,get scene(){return scene;},planner,data,playback};
   document.querySelectorAll('[data-method]').forEach(b=>b.addEventListener('click',()=>{pause();set({method:b.dataset.method,phase:state.phase===0?1:state.phase});}));
   document.querySelectorAll('[data-phase]').forEach(b=>b.addEventListener('click',()=>{pause();set({phase:Number(b.dataset.phase)});}));
   $('capacity').addEventListener('input',e=>{pause();set({capacity:Number(e.target.value),phase:2});});
   $('top-view').addEventListener('click',()=>{state.top=!state.top;scene?.setView(state.top);$('top-view').setAttribute('aria-pressed',state.top);});
   $('reset-view').addEventListener('click',()=>{state.top=false;scene?.reset();});
-  $('play').addEventListener('click',()=>{if(playing)pause();else{playing=true;playStep();}});
-  $('restart').addEventListener('click',()=>{pause();storyIndex=0;playing=true;playStep();});
+  $('play').addEventListener('click',()=>{if(playback.status==='playing')pause();else playback.play();});
+  $('restart').addEventListener('click',()=>playback.replay());
   $('evidence-button').addEventListener('click',()=>$('evidence').showModal());$('close-evidence').addEventListener('click',()=>$('evidence').close());
   $('source-data').innerHTML=[data.depot,...data.stops].map(p=>`<tr><td>${p.id} ${p.name}</td><td>(${p.x}, ${p.y})</td><td>${p.demand}</td></tr>`).join('');
   render();
