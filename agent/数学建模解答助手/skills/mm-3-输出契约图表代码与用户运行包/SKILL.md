@@ -20,7 +20,7 @@ description: 定义数学建模代码的结果、图表、指标和单位契约�
 - `acceptance_checks`
 - `external_run_verified: false`
 
-**聚合语义是硬契约**：价格/比率字段（竞价、CPC、CPM、单价、率、占比、CTR、CVR）只能是 `weighted_mean` 或 `ratio`，声明 `sum` 直接判 FAIL。累计量（点击/浏览/注册/展现/消费）才可以 `sum`。
+**聚合语义是硬契约**：按本题定义与量纲声明可加量、均值及比率，明确权重、分母和统计对象；名称扫描只能提示复核，不能代替语义判定。复用 require_aggregation 时，对已确定不可直接求和的均值/比率传入 quantity_kind=intensive/ratio。
 
 **日度输出必须有 `date_coverage` 断言**：窗口内每一天都要在结果里出现；不投的日期用 0 行或“停投”备注。
 

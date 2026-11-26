@@ -1430,6 +1430,12 @@ export function watchSession(threadId: string, caseId: string): void {
   ensureWatchPlumbing()
 }
 
+/** 代码通道已登记中断时，复用右栏闸门的重建与续跑流程。 */
+export async function refreshSessionGate(threadId: string, caseId: string): Promise<void> {
+  watchSession(threadId, caseId)
+  await rebuildGateFor(threadId, true)
+}
+
 /** 停止盯（缺省=全部停止）。任务被清掉时必须调，否则会一直拉着一条 SSE 连接 */
 export function unwatchSession(threadId?: string): void {
   stopConversationRecovery()

@@ -54,6 +54,30 @@ const setup = (tree, content, events = [{ type: 'RUN_FINISHED', outcome: { type:
   globalThis.__api = { tree, content, events, body: null, registered: [], artifactReads: [] }
 }
 
+test('S3 运行包排除检查、结果和备份，保留公共数据模块', () => {
+  const paths = ['src/code1_data_prep.py', 'src/run_q01_solve.py', 'README_RUN.md',
+    'selftest/audit.json', 'output/results/q01/result.csv', 'backups/src/run_q01_old.py', 'logs/run.json']
+  assert.deepEqual(code.collectCodePaths(paths.map(p => node('artifacts/case/code/' + p)), 'case', 0)
+    .map(n => n.path).sort(), paths.slice(0, 3).map(p => 'artifacts/case/code/' + p).sort())
+})
+
+test('S3 运行选择中断保留代码并交给现有闸门，不发第二次生成请求', async () => {
+  const main = 'artifacts/case/code/src/run_q01_solve.py'
+  setup([node(main, Date.now())], { [main]: 'print(1)' }, [
+    { type: 'RUN_FINISHED', outcome: { type: 'interrupt', interrupts: [{
+      id: 'reply:run-choice', value: { tool_call_id: 'run-choice', tool_name: 'ui_gate',
+        tool_input: { title: '选择运行方式' } },
+    }] } },
+  ])
+  let shown = 0
+  const result = await code.runCodeStage({ case_id: 'case', title: '题', question_id: 1, model: { name: '模型' } },
+    { threadId: 'thread', runId: 'choice', onInterrupt: async () => { shown++ } })
+  assert.equal(shown, 1)
+  assert.equal(globalThis.__api.registered.length, 1)
+  assert.equal(result.status, 'PARTIAL')
+  assert.equal(result.pkg.mainText, 'print(1)')
+})
+
 test('AG-UI v2 消息使用文本块，并识别流内终态失败', () => {
   assert.deepEqual(agui.userMessage('u1', '题目'),
     { id: 'u1', role: 'user', content: [{ type: 'text', text: '题目' }] })

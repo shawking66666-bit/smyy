@@ -22,7 +22,7 @@
 
 import { createUuid } from '@/utils/uuid'
 import type { CaseRef } from '@/stores/analysis'
-import { artifactPaths, threadIdOf } from '@/stores/analysis'
+import { artifactPaths, refreshSessionGate, threadIdOf } from '@/stores/analysis'
 import { collectCodePackage, runCodeStage } from '@/api/codeRun'
 import type { CodePackage, CodeProgress } from '@/api/codeRun'
 import {
@@ -224,6 +224,7 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
       // S1/S2 的产物路径原样转发：总控按它定位上游
       upstreamPaths: artifactPaths(),
       signal: controller.signal,
+      onInterrupt: () => refreshSessionGate(threadId, ref.caseId),
       onProgress: (prog) => {
         if (r.skipped) return
         r.progress = prog

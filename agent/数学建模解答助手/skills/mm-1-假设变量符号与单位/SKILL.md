@@ -12,7 +12,7 @@ S1a 只登记题面已有量、共享口径及候选假设，不为未选模型�
 3. 变量角色限定为 `state`、`input`、`decision`、`parameter`、`metric`；不确定角色标 `unknown` 并解释。
 4. 每个符号记录唯一 `symbol_id`、符号、名称、定义、角色、单位、所属问题、来源及状态。**数值型符号还要记录口径四件套**：`time_basis`（年度/窗口/日/单次）、`population`（定义域）、`aggregation`（sum/mean/weighted_mean/ratio/level）、`estimator`（deterministic/mc_mean/observed/...）。预算类参数额外记录 `is_exogenous`（是否外生给定）与 `derivation`。
 5. 检查同符异义、异符同义、百分数/比例混淆、时间/空间尺度冲突和量纲不一致风险；仅能静态推断的风险注明待核实。
-6. **参数层级**：对 RHO/CTR/转化率/占比等效率参数，记录估计层级（global/unit/keyword/day）与单元间离散度（min/max/极差）；极差 > 3 倍时必须标注“需单元级或收缩”，不得默认全局。
+6. **参数层级**：记录本题实际关键参数的层级、来源与离散度，全局估计说明合并依据，分层与收缩由本题决定，不套固定阈值。
 
 ## 输出与自检
 输出 assumptions 与 symbols。未知单位保持 null/待确认，不自行补充；推荐路线引用的变量和参数必须在契约中有定义。

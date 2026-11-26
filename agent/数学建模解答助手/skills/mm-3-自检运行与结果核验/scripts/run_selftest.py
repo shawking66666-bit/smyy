@@ -2,9 +2,10 @@
 # -*- coding: utf-8 -*-
 """一键自检：L0 反模式审计 → L1 静态可移植性 →（可选）L2 隔离真跑 → L3 输出契约核验。
 
-⚠ 2026-11-04 起，解题智能体**只允许** `--skip-run`（L0+L1 静态自检）：
-解题代码由用户在本地运行，智能体不代跑。默认模式（含 L2/L3）仅保留作离线调试，
-不要在平台会话里使用。
+⚠ 2026-11-04 起，静态步骤使用 `--skip-run`（L0+L1）。
+静态及独立质检后由总控闸门选择代跑或自行运行，已有明确授权不重复确认。
+代跑单独执行：先核验输入符合题目，后验算输出并交 S4 独立核验。
+L2/L3 保留作离线调试，不代替授权与题意核验。
 
 用法：
     python run_selftest.py --package <code目录> --skip-run [--facts <facts.json>] \
@@ -48,7 +49,7 @@ def main(argv=None) -> int:
     ap.add_argument("--facts", default=None, help="S1 facts.json，用于预算年度锚点对账")
     ap.add_argument("--out", required=True)
     ap.add_argument("--skip-run", action="store_true",
-                    help="只做 L0+L1。解题智能体必填；不加会执行 L2/L3 解题代码，属越界。此时整体 status 记为 SKIP_L2_L3")
+                    help="只做 L0+L1。解题智能体必填；不加会执行 L2/L3；静态步骤必须跳过，授权代跑走独立执行流程。此时整体 status 记为 SKIP_L2_L3")
     args = ap.parse_args(argv)
 
     pkg = Path(args.package).resolve()

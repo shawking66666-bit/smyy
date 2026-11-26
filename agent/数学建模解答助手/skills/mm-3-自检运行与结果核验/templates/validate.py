@@ -22,8 +22,6 @@ ALLOWED_AGGREGATIONS = {
     "sum", "mean", "weighted_mean", "ratio", "quantile", "count", "level",
     "min", "max", "delta", "median", "share",
 }
-PRICE_FIELD_TOKENS = ("竞价", "cpc", "cpm", "单价", "价格", "均价", "rate", "率",
-                      "占比", "ctr", "cvr", "转化率", "期望单价")
 
 
 class ValidationError(RuntimeError):
@@ -164,7 +162,7 @@ def require_positive_weights(weights: Sequence[float], days: Sequence[str],
     bad = [days[i] for i, w in enumerate(weights) if float(w) <= 0]
     if bad:
         fail(f"日预算权重为 0 的日期 {bad[:6]}；policy={policy!r}。"
-             "请用 0.5*历史份额+0.5*均匀，或给零历史日保底预算，并显式输出停投行")
+             "请按题目依据处理零历史数据，并覆盖约定索引")
     total = float(sum(weights))
     if abs(total - 1.0) > 1e-6:
         fail(f"日预算权重和={total}，应为 1")
@@ -172,37 +170,35 @@ def require_positive_weights(weights: Sequence[float], days: Sequence[str],
 
 # ---------------------------------------------------------------- 模型与量纲
 
-def require_aggregation(field_name: str, aggregation: str) -> None:
-    """价格/比率字段不得用求和聚合。"""
+def require_aggregation(field_name: str, aggregation: str, *, quantity_kind: str = "") -> None:
+    """显式声明为均值/比率的字段不得直接求和，不按名称推断业务语义。"""
     agg = str(aggregation or "").strip()
     if agg not in ALLOWED_AGGREGATIONS:
         fail(f"字段 {field_name!r} 的 aggregation={agg!r} 非法；"
              f"允许值={sorted(ALLOWED_AGGREGATIONS)}")
-    low = field_name.lower()
-    if agg == "sum" and any(tok in low for tok in PRICE_FIELD_TOKENS):
+    if agg == "sum" and quantity_kind in {"intensive", "ratio"}:
         fail(f"字段 {field_name!r} 是价格/比率，却用 aggregation='sum'；"
-             "必须 weighted_mean（按点击/预算加权）或 ratio")
+             "请按本题定义核对权重和分母")
 
 
 def check_binding(lhs: float, bound: float, name: str, min_ratio: float = 0.99,
-                  max_vacuous_ratio: float = 5.0) -> dict:
-    """约束有效性诊断：约束左端/右端比。
+                  max_vacuous_ratio: float = 5.0, *, tolerance: float = 1e-9) -> dict:
+    """上界约束诊断；保留旧调用参数，固定比例不再用于推断约束无效。
 
-    返回 {ratio, binding, vacuous}；
-    - binding=True 表示约束确实在起作用（ratio ≥ min_ratio）；
-    - vacuous=True 表示上界远大于左端（ratio > max_vacuous_ratio），约束等于没写。
+    tolerance 是本题同量纲的可行性容差；非上界约束需按实际方向另行核验。
     """
-    b = float(bound)
-    if b <= 0:
-        return {"name": name, "ratio": None, "binding": False, "vacuous": True,
-                "detail": "上界 ≤ 0"}
-    ratio = float(lhs) / b
-    rec = {"name": name, "lhs": float(lhs), "bound": b, "ratio": ratio,
-           "binding": ratio >= min_ratio, "vacuous": ratio > max_vacuous_ratio}
-    if rec["vacuous"]:
-        rec["detail"] = (f"上界是左端的 {ratio:.2f} 倍，约束形同虚设；"
-                         "请检查 Big-M 下界、单词日上限与预算比例")
-    return rec
+    left, right = float(lhs), float(bound)
+    if not all(math.isfinite(value) for value in (left, right, tolerance)):
+        fail(f"{name} 的约束值或容差不是有限数")
+    if tolerance < 0:
+        fail("约束容差不能为负")
+    slack = right - left
+    violated = slack < -tolerance
+    return {"name": name, "lhs": left, "bound": right,
+            "ratio": left / right if right != 0 else None,
+            "slack": slack, "binding": abs(slack) <= tolerance,
+            "violated": violated, "inactive": slack > tolerance,
+            "vacuous": None, "detail": "是否冗余或 Big-M 过宽须从本题变量界证明"}
 
 
 def check_extrapolation(planned: float, historical: float, max_ratio: float,
@@ -215,7 +211,7 @@ def check_extrapolation(planned: float, historical: float, max_ratio: float,
            "max_ratio": float(max_ratio), "exceeded": ratio > float(max_ratio)}
     if rec["exceeded"]:
         msg = (f"{name} 计划量 {p} 是历史 {h} 的 {ratio:.2f} 倍，超过护栏 {max_ratio}；"
-               "多半是候选样本太小（如 1 次点击的 CPC）")
+               "请核对本题样本、外推范围和护栏依据")
         if action == "block":
             fail(msg)
         rec["detail"] = msg
@@ -232,18 +228,18 @@ def require_min_sample(frame, filters: Mapping[str, float], name: str = "candida
         kept = kept[kept[col] >= threshold]
     if len(kept) < min_rows:
         fail(f"{name} 在门槛 {dict(filters)} 下只剩 {len(kept)} 行（要求 ≥ {min_rows}）；"
-             "门槛过严或数据不足，应降低门槛并做收缩，而不是用极小样本外推")
+             "请核对本题门槛依据与样本充分性，不为通过检查自行降低门槛")
 
 
-def require_parameter_level(params: Sequence[Mapping], max_global_ratio: float = 3.0) -> None:
-    """参数层级检查：全局参数若单元间极差 > max_global_ratio，必须降级或说明。"""
+def require_parameter_level(params: Sequence[Mapping], max_global_ratio: float | None = None) -> None:
+    """仅在调用方显式给出本题极差阈值时检查；不提供通用倍数默认值。"""
     bad = []
     for p in params:
         if str(p.get("level")) != "global":
             continue
         disp = p.get("dispersion") or {}
         ratio = disp.get("ratio")
-        if isinstance(ratio, (int, float)) and ratio > max_global_ratio \
+        if max_global_ratio is not None and isinstance(ratio, (int, float)) and ratio > max_global_ratio \
                 and not str(p.get("pooling_reason") or "").strip():
             bad.append((p.get("name"), ratio))
     if bad:
@@ -252,8 +248,8 @@ def require_parameter_level(params: Sequence[Mapping], max_global_ratio: float =
 
 
 def require_single_estimator(estimators: Sequence[Mapping], metric_id: str,
-                             max_rel_diff: float = 0.05) -> str:
-    """同一指标若同时有确定性与 MC 估计，必须对账并选一个口径。"""
+                             max_rel_diff: float | None = None) -> str:
+    """同一指标的多套估计必须对账并选口径；保留旧阈值参数以兼容既有调用。"""
     items = [e for e in estimators if str(e.get("metric_id")) == metric_id]
     kinds = {str(e.get("estimator")) for e in items}
     if len(kinds) <= 1:
@@ -263,8 +259,7 @@ def require_single_estimator(estimators: Sequence[Mapping], metric_id: str,
     if not rec:
         fail(f"指标 {metric_id} 同时存在多套估计口径 {sorted(kinds)}，没有 reconciliation")
     rd = rec.get("rel_diff")
-    if isinstance(rd, (int, float)) and abs(rd) > max_rel_diff \
-            and not (rec.get("chosen") and rec.get("explanation")):
-        fail(f"指标 {metric_id} 确定性期望与 MC 期望相差 {rd:.1%}，"
+    if not (rec.get("chosen") and rec.get("explanation")):
+        fail(f"指标 {metric_id} 确定性期望与 MC 期望差异 {rd!r}，"
              "必须选定一个口径并写明原因")
     return str(rec.get("chosen") or next(iter(kinds), "unknown"))

@@ -7,8 +7,8 @@
  *      （经 `analysis/flow.threadIdOf` 取），智能体才能在本会话空间里读到上游。
  *   2. **按案例和小问取包**：只读当前案例的 `code/`，靠相对路径中的 `qXX` 区分小问，
  *      兼容整个代码包均未标问题号的旧交付。
- *   3. **不运行**：智能体只产源码与运行说明（`executed_problem_code: false`）。
- *      真跑走站点那套沙箱交接，本模块只负责把源码读回来。
+ *   3. **生成与执行分步**：生成步骤只产源码与运行说明（`executed_problem_code: false`）。
+ *      静态通过后由现有闸门选择代跑或自行运行，本模块读回源码并交接闸门。
  *
  * 这条链只做「发请求、收产物」，不渲染、不碰 DOM。
  */
@@ -68,6 +68,8 @@ export interface RunCodeOptions {
    * 与 `onProgress` 的分工同 `animRun`：那个给摘要数字，这个给事件流本身。
    */
   onEvent?: (ev: AguiEvent) => void
+  /** 使用工作台现有闸门槽位展示已登记的中断。 */
+  onInterrupt?: () => Promise<void>
 }
 
 /** S3 阶段请求 */
@@ -120,7 +122,7 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
     '',
     '## 本阶段任务',
     `把**已审核**的分析与模型路线实现为可审计的 Python 源码包：**覆盖全部已有逐问分析的小问**，问题 ${req.question_id} 只是起点提示、不限制范围。`,
-    '全部小问生成完成后再统一做静态检查（AST / JSON / 路径 / 输出契约），**不要运行题目程序**、不要制造正式数值结果；运行验证交给用户本地完成。',
+    '全部小问生成完成后再统一做静态检查（AST / JSON / 路径 / 输出契约）及独立质检。静态步骤不运行题目程序、不制造结果；通过后由总控通过闸门 3 让用户选择「智能体代跑并核验」「我自行运行」「返回修改代码」。已有本轮明确执行授权不重复确认。',
     '',
     '## 用户在本轮拍板的模型',
     `- 名称：${req.model.name}`,
@@ -128,7 +130,9 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
     '- 这是用户自己选的方案，请按它实现；若它与已审核路线冲突，写清冲突点并在产物里说明。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/code/` 下）',
-    '- 每问默认只生成一个 `src/run_qNN_具体任务.py`。用本案例该问的题面与已确认分析填写任务名。读取、求解、校验和写出放在同一脚本，禁止全局入口和调度脚本。',
+    '- 先生成唯一公共模块 `src/code1_data_prep.py`，集中路径适配、附件读取、清洗、单位与共用评价口径，提供 get_paths / resolve_attachment / load_problem_data。spec.json 声明 shared-data-per-question-v1。',
+    '- 每问默认只生成一个 `src/run_qNN_具体任务.py`，任务名来自本问分析。分问调用公共加载接口，实现本问模型、求解、校验及写出，不重复实现原始附件读取，禁止全局入口和调度脚本。',
+    '- 代码质检、结果质检或运行报错均在当前代码包原文件上局部修改，包根及逐问入口路径保持不变；源码变更更新 code_revision 和哈希，旧结果与 QA 失效。修复时传入原包路径及失败证据并指定 repair_in_place=true；不能写原包时交原产出会话处理，不新建副本。静态报告写回固定路径，不生成 final/fix/v2 等平行入口；同一失败连续修三次仍未解决即 REPLAN_REQUIRED，报告证据并停止。正式运行结果单独登记在源码包之外，不将历史结果混入当前运行包。',
     '- 正式结果写到 `output/results/qNN/`。题面指定文件名原样保留，运行说明列出文件里有哪些结果。题面未指定时，按本问结果的实际内容及格式命名。图表按本问指标命名，放 `output/figures/qNN/`。诊断写 `output/logs/qNN/运行校验报告.json`。',
     '- `README_RUN.md`（环境安装、输入放置、执行命令）',
     '- `expected_outputs.json`（输出契约）',
@@ -138,7 +142,7 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
     '- 题面、附件、分析、参数和输出要求均须归属当前 `case_id`。若上游路径或文件归属冲突，报告缺口，勿用其他案例或模板示例补齐。',
     '- 本题附件内容未随请求提供：读取不到真实附件时按你的规范如实记为缺件，**不要编造数据**；',
     '- 本阶段**没有**用户回传的运行结果，任何数值只能标为待运行；',
-    '- 本次由站点自动发起，**不需要发闸门表单**（沿用你上一阶段的确认即可）；确有需要用户拍板的事，写进产物里说明。',
+    '- 本请求仅授权生成与检查代码，不授权求解。运行方式必须走总控 ui_gate；代跑前对照题目契约核对真实附件的来源、哈希、字段、单位、范围和完整性，输入不符先报告并停止。运行后检查题目硬约束、输出覆盖及关键指标独立复算，交 S4 独立核验，不能仅凭退出码放行。',
     '',
     '## 结构化请求',
     '```json',
@@ -150,7 +154,8 @@ export function buildCodePrompt(req: CodeStageRequest, upstream: string[]): stri
 /** 只收当前案例的本问和公共文件，兼容未标问题号的旧包。 */
 export function collectCodePaths(files: ArtifactNode[], caseId: string, qi: number): ArtifactNode[] {
   const codeRoot = `/${caseId}${CODE_SEG}`
-  const inCode = files.filter((f) => `/${normPath(f.path)}`.includes(codeRoot))
+  const inCode = files.filter((f) => `/${normPath(f.path)}`.includes(codeRoot) &&
+    !/(?:^|\/)(?:selftest|tests?|__pycache__|results?|outputs?|figures|logs|tmp|cache|backups?|_备份|qa)\//i.test(relToCode(f.path)))
   const mine: ArtifactNode[] = []
   const shared: ArtifactNode[] = []
   for (const file of inCode) {
@@ -276,9 +281,15 @@ export async function runCodeStage(req: CodeStageRequest, opts: RunCodeOptions):
     try {
       if (!summary.pending.length) throw new Error('未返回可用的确认表单')
       await registerInterrupts(AGENT_ID, opts.threadId, summary.pending, opts.runId)
+      await opts.onInterrupt?.()
     } catch (e) {
       summary.streamError = '待确认表单登记失败：' + (e instanceof Error ? e.message : String(e))
     }
+  }
+  if (summary.interrupted && !summary.streamError && !ctl.signal.aborted) {
+    const got = await collectCodePackage(opts.threadId, req.case_id, req.question_id - 1, req.model.name, startedAt - 2000)
+    return { status: 'PARTIAL', pkg: got.pkg, artifacts: got.paths, replyText: summary.text,
+      failureNote: '代码阶段正在等待运行方式选择，请处理右栏闸门，勿重新生成代码' }
   }
   if (summary.streamError || summary.interrupted || !summary.finished || ctl.signal.aborted) {
     return { ...blocked, replyText: summary.text, failureNote: summary.streamError ||
