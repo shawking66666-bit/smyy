@@ -14,6 +14,8 @@ verified, reviewed, and handed over.
 
 ## Core Files
 
+SMYY 开发先读 [项目长期上下文](CONTEXT.md)：当前模块地图、主站与沙箱流程、稳定约束和验证入口。根 README 继续维护启动说明。
+
 | File | Use |
 |---|---|
 | [../AGENTS.md](../../AGENTS.md) | Coding agent constitution and entry rules |

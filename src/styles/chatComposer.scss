@@ -1,0 +1,51 @@
+@mixin surface {
+  border: 1px solid var(--c-line-strong);
+  border-radius: 16px;
+  background: var(--c-surface);
+  overflow: hidden;
+  transition: border-color .18s ease, box-shadow .18s ease;
+  &:focus-within {
+    border-color: var(--c-primary);
+    box-shadow: 0 0 0 3px rgb(18 165 148 / 12%);
+  }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
+@mixin field {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  max-height: 220px;
+  padding: 14px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--c-ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+  &::placeholder { color: var(--c-muted); }
+  // 聚焦由整个输入区呈现，内部轮廓会被容器裁成一条横线。
+  &:focus, &:focus-visible { outline: none; box-shadow: none; }
+}
+
+@mixin action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: var(--radius);
+  touch-action: manipulation;
+  transition: color .16s, background-color .16s, border-color .16s, transform .16s;
+  svg { width: 16px; height: 16px; flex-shrink: 0; }
+  &:hover:not(:disabled) { transform: translateY(-1px); }
+  &:active:not(:disabled) { transform: scale(.97); }
+  &:focus-visible { outline: 2px solid var(--c-primary-ink); outline-offset: 3px; }
+  &:disabled { cursor: not-allowed; opacity: .5; }
+  @media (pointer: coarse) { min-height: 44px; }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &:hover:not(:disabled), &:active:not(:disabled) { transform: none; }
+  }
+}

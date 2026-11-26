@@ -4,6 +4,22 @@ This file records durable decisions that affect how coding agents work on this
 repository. For architecture decisions with trade-offs, create a separate ADR
 under `adr/`.
 
+## 2026-11-25: 分析读取、对话对账与本地运行归属统一维护
+
+分析产物读取集中在 `src/api/analysisRun.ts` 的 `readAnalysisSnapshot`；运行收集与历史恢复复用它，保留本轮 since 与历史恢复资格的差异。文本提取和 ID 对账集中在 `src/utils/analysis/live/workbenchTranscript.ts`；跟随只接当前及后续回复，重连可补历史气泡，原始转录与事件不改写。
+
+`src/stores/analysis.ts` 合并本地和账号取消信号。重置、暂停、取消撤销旧运行的写入资格；旧 finally 不清除新 inflight，不重新接回旧会话。TaskHandle 检查账号/任务身份，不代替当前本地运行有效期。本地取消不声明后端已停止，后端 interrupt 仍由原调用方处理。
+
+行为由 `tests/gate-resume-follow.test.mjs` 和 `scripts/verify/transcript-reconcile-browser.mjs` 覆盖；fixture 不等于认证后端端到端验证。
+
+## 2026-11-25: 主站与沙箱共用输入反馈，保留专用布局
+
+保持 tokens.scss 的青绿主色，共用 `src/styles/chatComposer.scss` 的输入区外框、文本框、按钮反馈。焦点由完整输入区呈现，不能重加 textarea 内部轮廓；动作有图标、文字、键盘焦点、按压与禁用反馈，减少动态效果时关闭运动。
+
+`src/utils/chatEnter.ts` 统一普通 Enter 发送、Shift+Enter 换行和中文输入法/229 保护。主站队列、附件、沙箱审批和执行保留各自逻辑，不为外观统一强行合并业务组件。SiteNav 和沙箱 App 外壳仍是不同导航实现。
+
+范围与证据见 [工作台体验与长期上下文任务](tasks/2026-11-25-workspace-context.md)。
+
 ## 2026-11-24: 闸门只在右栏展示
 
 用户要求避免对话区与右栏的闸门入口冲突。平台闸门和旧流程闸门不再向对话回退；右栏未挂载时保留待处理中断，由现有同步在挂载后展示。恢复历史对话快照时清理闸门卡片，保留正文与运行容器。协议、审批提交和消息排队行为保持原样。见 `specs/gate-rail-only-20261124/task.md`。
@@ -382,11 +398,11 @@ S2 核心机制幕按分镜的预期反馈验证可见图元变化。静态报�
 
 ## 2026-11-17 案例文档共用展示规则
 
-案例管理预览和详情页共用静态文档渲染器。指导书和普通文档由平台排版；自带样式的静态成果 HTML 在禁止脚本的 iframe 中保留原排版。交互演示沿用原有的 iframe 沙箱配置，上传时可先检查手机宽度的效果。详见 [成果 HTML 排版修复](tasks/2026-11-18-case-result-html-style.md)。
+案例管理预览和详情页共用静态文档渲染器。指导书和普通文档由平台排版；自带样式的静态成果 HTML 在禁止脚本的 iframe 中保留原排版。交互演示沿用原有的 iframe 沙箱配置，上传时可先检查手机宽度的效果。当前实现见 [CaseDocumentPreview](../../src/components/site/CaseDocumentPreview.vue)；原任务记录已不在当前仓库。
 
 ## 2026-11-23 注册与首页邀请奖励采用后台配置
 
-注册页和首页邀请提示共用 InviteRewardHint，在显示时请求匿名只读接口 `/api/smyy/member/invite-rewards`。接口只公开邀请人和被邀请人的奖励数字，复用实际发放使用的规则服务，禁用浏览器响应缓存；完整规则和账户接口继续要求登录。读取失败时不显示固定金额，不阻断注册。沿用后端现有规则缓存，不增加轮询。详见 [任务与验证记录](tasks/2026-11-23-dynamic-invite-rewards.md)。
+注册页和首页邀请提示共用 InviteRewardHint，在显示时请求匿名只读接口 `/api/smyy/member/invite-rewards`。接口只公开邀请人和被邀请人的奖励数字，复用实际发放使用的规则服务，禁用浏览器响应缓存；完整规则和账户接口继续要求登录。读取失败时不显示固定金额，不阻断注册。沿用后端现有规则缓存，不增加轮询。当前前端入口见 [InviteRewardHint](../../src/components/site/InviteRewardHint.vue)；原任务记录已不在当前仓库。
 
 ## 2026-11-25 封面卡片使用缓存缩略图
 

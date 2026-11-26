@@ -53,6 +53,7 @@ import { precheckFiles } from '@/api/attachment'
 import { ALLOWED_EXTENSIONS } from '@/types/sandbox'
 import { currentId } from '@/stores/tasks'
 import { taskScope } from '@/stores/taskScope'
+import { handleChatEnter } from '@/utils/chatEnter'
 import type { OutboxMessage, DeliveryStatus } from '@/utils/analysis/messageOutbox'
 
 const outbox = shallowRef(createWorkChatOutbox())
@@ -94,9 +95,7 @@ function onPaste(event: ClipboardEvent): void {
   if (pasted.length) { event.preventDefault(); addFiles(pasted) }
 }
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
-  event.preventDefault()
-  if (!outbox.value.state.stopping) submit()
+  handleChatEnter(event, () => { if (!outbox.value.state.stopping) submit() })
 }
 function edit(item: OutboxMessage): void {
   // Freeze delivery while the user changes a queued instruction.
@@ -138,41 +137,43 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@/styles/chatComposer.scss' as chat;
 .work-chat-composer { flex-shrink: 0; }
 .work-chat-composer .cw { width: 100%; }
 .work-chat-composer svg { width: 15px; height: 15px; flex-shrink: 0; }
-.work-chat-composer button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; transition: transform .16s ease, background .16s ease, opacity .16s ease; }
+.work-chat-composer button { @include chat.action; cursor: pointer; }
 .work-chat-composer button:hover:not(:disabled) { transform: translateY(-1px); }
 .work-chat-composer button:active:not(:disabled) { transform: scale(.97); }
-.work-chat-composer button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.work-chat-composer button:focus-visible { outline-color: var(--c-primary-ink); }
 .work-chat-composer button:disabled { opacity: .45; cursor: wait; }
-.work-chat-composer .composer { transition: border-color .2s, box-shadow .2s; }
-.work-chat-composer .composer:focus-within, .work-chat-composer .composer.dragging { border-color: #3b82f6; box-shadow: 0 0 0 3px #2563eb12; }
+.work-chat-composer .composer { @include chat.surface; }
+.work-chat-composer .composer textarea { @include chat.field; }
+.work-chat-composer .composer.dragging { border-color: var(--c-primary); box-shadow: 0 0 0 3px rgb(18 165 148 / 12%); }
 .file-picker { display: none; }
 .outbox-list { max-height: 230px; overflow: auto; display: grid; gap: 8px; margin-bottom: 8px; }
 .outbox-list:empty { display: none; }
-.outbox-item { padding: 10px 12px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; }
-.outbox-item[data-status='failed'] { border-color: #f3b3b3; }
-.delivery-head { display: flex; align-items: baseline; gap: 10px; color: #2563eb; font-size: 12px; }
-.delivery-head small { color: #64748b; overflow-wrap: anywhere; }
-.queued-text { margin: 5px 0; font-size: 13px; color: #172033; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 72px; overflow: auto; }
+.outbox-item { padding: 10px 12px; border: 1px solid var(--c-line); border-radius: 12px; background: var(--c-surface); }
+.outbox-item[data-status='failed'] { border-color: var(--c-error); }
+.delivery-head { display: flex; align-items: baseline; gap: 10px; color: var(--c-primary-ink); font-size: 12px; }
+.delivery-head small { color: var(--c-muted); overflow-wrap: anywhere; }
+.queued-text { margin: 5px 0; font-size: 13px; color: var(--c-ink); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 72px; overflow: auto; }
 .queue-actions { display: flex; justify-content: flex-end; gap: 10px; }
-.queue-actions button, .composer-caption button { border: 0; background: transparent; color: #2563eb; padding: 3px; font-size: 12px; }
+.queue-actions button, .composer-caption button { border: 0; background: transparent; color: var(--c-primary-ink); padding: 3px; font-size: 12px; }
 .draft-files, .queue-files { display: flex; flex-wrap: wrap; gap: 6px; }
 .draft-files:not(:empty) { padding: 10px 12px 0; }
-.draft-file, .queue-files > span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; background: #f0f5ff; color: #23457b; border: 1px solid #dbe7fc; border-radius: 8px; padding: 5px 7px; font-size: 12px; }
+.draft-file, .queue-files > span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; background: var(--c-primary-soft); color: var(--c-primary-ink); border: 1px solid var(--c-line); border-radius: 8px; padding: 5px 7px; font-size: 12px; }
 .draft-file > span { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.draft-file small { color: #64748b; }
+.draft-file small { color: var(--c-muted); }
 .draft-file button { border: 0; background: transparent; color: inherit; padding: 1px; }
 .queue-files > span { overflow-wrap: anywhere; }
-.queue-files small { color: #b42318; }
-.edit-input { width: 100%; min-height: 55px; margin-top: 8px; padding: 8px; font: inherit; border: 1px solid #93b4ed; border-radius: 8px; }
-.composer-note { color: #475569; font-size: 12px; margin: 7px 0; }
-.composer-note.error { color: #b42318; }
-.composer-caption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; color: #7b8797; font-size: 11px; }
-.work-chat-composer .btn-send { background: #2563eb; color: #fff; }
-.work-chat-composer .btn-send:hover:not(:disabled) { background: #1d4ed8; }
+.queue-files small { color: var(--c-error); }
+.edit-input { width: 100%; min-height: 55px; margin-top: 8px; padding: 8px; font: inherit; border: 1px solid var(--c-line-strong); border-radius: 8px; }
+.composer-note { color: var(--c-ink-2); font-size: 12px; margin: 7px 0; }
+.composer-note.error { color: var(--c-error); }
+.composer-caption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; color: var(--c-muted); font-size: 11px; }
+.work-chat-composer .btn-send { background: var(--c-primary); color: #fff; }
+.work-chat-composer .btn-send:hover:not(:disabled) { background: var(--c-primary-ink); }
 .outbox-enter-active, .outbox-leave-active, .outbox-move { transition: opacity .18s ease, transform .18s ease; }
 .outbox-enter-from, .outbox-leave-to { opacity: 0; transform: translateY(8px) scale(.98); }
 @media (max-width: 700px) {
