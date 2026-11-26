@@ -53,6 +53,18 @@ test('a normal Python error with a completion event releases the owner',async()=
  const r=runner();assert.equal((await r.run('bad','entry.py',[])).exitCode,1);assert.equal(r.needsStop,false)
 })
 
+test('server preparation progress is shown in both the status and the terminal', async () => {
+ const stage = '正在核对 2 个已保存的产物…'
+ globalThis.sandboxTest = {
+  run: async () => new Response(`data: ${JSON.stringify({type:'status', text:stage})}\ndata: {"type":"done","status":"ok"}\n`),
+ }
+ const statuses = [], output = []
+ const r = new JupyterRunner({status(text){ statuses.push(text) }, output(...line){ output.push(line) }, ready(){}}, () => 'case')
+ await r.run('print(1)', 'entry.py', [])
+ assert.deepEqual(statuses, [stage])
+ assert.deepEqual(output, [['system', `${stage}\n`]])
+})
+
 test('only this run’s acknowledged paths are fetched, and persisted files win over display aliases', async () => {
  const downloaded = []
  globalThis.sandboxTest = {
