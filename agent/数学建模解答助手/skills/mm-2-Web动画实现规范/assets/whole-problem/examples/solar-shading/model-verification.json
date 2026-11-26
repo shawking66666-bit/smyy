@@ -1,0 +1,328 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "Window area preserves original south WWR",
+      "pass": true,
+      "detail": 0.45
+    },
+    {
+      "name": "Window area preserves original east WWR",
+      "pass": true,
+      "detail": 0.3
+    },
+    {
+      "name": "Window area preserves original west WWR",
+      "pass": true,
+      "detail": 0.3
+    },
+    {
+      "name": "Window area preserves original north WWR",
+      "pass": true,
+      "detail": 0.3
+    },
+    {
+      "name": "Solar vector norm, east/west sign and independent solar-noon identity",
+      "pass": true,
+      "detail": 36
+    },
+    {
+      "name": "Geometric blocker compared with actual Three.js triangle ray intersections",
+      "pass": true,
+      "detail": 1620
+    },
+    {
+      "name": "32-grid shading compared with 160-grid calculation",
+      "pass": true,
+      "detail": {
+        "maxAbsoluteFractionError": 0.011328125000000022
+      }
+    },
+    {
+      "name": "Finite top shade agrees with independent frontal cross-section formula",
+      "pass": true,
+      "detail": {
+        "analytical": 1,
+        "sampled": 1
+      }
+    },
+    {
+      "name": "Daily nonnegative energy, shading monotonicity and analytic nighttime thermal decay",
+      "pass": true,
+      "detail": 30
+    }
+  ],
+  "scenarioResults": [
+    {
+      "latitude": 25,
+      "day": 80,
+      "depth": 0,
+      "beamEnergyKWh": 492.5344752124705,
+      "unshadedBeamEnergyKWh": 492.5344752124705,
+      "lightPeakK": 6.548665211233799,
+      "heavyPeakK": 2.477891368658232
+    },
+    {
+      "latitude": 25,
+      "day": 80,
+      "depth": 0.5,
+      "beamEnergyKWh": 369.2848603706073,
+      "unshadedBeamEnergyKWh": 492.5344752124705,
+      "lightPeakK": 4.170409664321812,
+      "heavyPeakK": 1.6330883544545627
+    },
+    {
+      "latitude": 25,
+      "day": 80,
+      "depth": 1,
+      "beamEnergyKWh": 259.10946961936537,
+      "unshadedBeamEnergyKWh": 492.5344752124705,
+      "lightPeakK": 2.213806328069603,
+      "heavyPeakK": 0.9181354512346314
+    },
+    {
+      "latitude": 25,
+      "day": 80,
+      "depth": 1.5,
+      "beamEnergyKWh": 214.44196356502098,
+      "unshadedBeamEnergyKWh": 492.5344752124705,
+      "lightPeakK": 1.7388328756305638,
+      "heavyPeakK": 0.7008524891006577
+    },
+    {
+      "latitude": 25,
+      "day": 80,
+      "depth": 2,
+      "beamEnergyKWh": 200.2178393066187,
+      "unshadedBeamEnergyKWh": 492.5344752124705,
+      "lightPeakK": 1.7388328756305638,
+      "heavyPeakK": 0.7008524891006577
+    },
+    {
+      "latitude": 25,
+      "day": 172,
+      "depth": 0,
+      "beamEnergyKWh": 338.6310924809492,
+      "unshadedBeamEnergyKWh": 338.6310924809492,
+      "lightPeakK": 0.1881121152484166,
+      "heavyPeakK": 0.04685403185438476
+    },
+    {
+      "latitude": 25,
+      "day": 172,
+      "depth": 0.5,
+      "beamEnergyKWh": 284.2010441383993,
+      "unshadedBeamEnergyKWh": 338.6310924809492,
+      "lightPeakK": 0.0031889064075789095,
+      "heavyPeakK": 0.0008161997851654233
+    },
+    {
+      "latitude": 25,
+      "day": 172,
+      "depth": 1,
+      "beamEnergyKWh": 251.94416745146233,
+      "unshadedBeamEnergyKWh": 338.6310924809492,
+      "lightPeakK": 0.0031889064075789095,
+      "heavyPeakK": 0.0008161997851654233
+    },
+    {
+      "latitude": 25,
+      "day": 172,
+      "depth": 1.5,
+      "beamEnergyKWh": 227.99509207862772,
+      "unshadedBeamEnergyKWh": 338.6310924809492,
+      "lightPeakK": 0.0031889064075789095,
+      "heavyPeakK": 0.0008161997851654233
+    },
+    {
+      "latitude": 25,
+      "day": 172,
+      "depth": 2,
+      "beamEnergyKWh": 209.40614773004214,
+      "unshadedBeamEnergyKWh": 338.6310924809492,
+      "lightPeakK": 0.0031889064075789095,
+      "heavyPeakK": 0.0008161997851654233
+    },
+    {
+      "latitude": 25,
+      "day": 355,
+      "depth": 0,
+      "beamEnergyKWh": 764.4850726148353,
+      "unshadedBeamEnergyKWh": 764.4850726148353,
+      "lightPeakK": 12.618391747351671,
+      "heavyPeakK": 5.1744354362222875
+    },
+    {
+      "latitude": 25,
+      "day": 355,
+      "depth": 0.5,
+      "beamEnergyKWh": 705.5994102950914,
+      "unshadedBeamEnergyKWh": 764.4850726148353,
+      "lightPeakK": 11.489132950225617,
+      "heavyPeakK": 4.77769583430673
+    },
+    {
+      "latitude": 25,
+      "day": 355,
+      "depth": 1,
+      "beamEnergyKWh": 617.639918514793,
+      "unshadedBeamEnergyKWh": 764.4850726148353,
+      "lightPeakK": 9.903902579959658,
+      "heavyPeakK": 4.137890858819119
+    },
+    {
+      "latitude": 25,
+      "day": 355,
+      "depth": 1.5,
+      "beamEnergyKWh": 537.842140741102,
+      "unshadedBeamEnergyKWh": 764.4850726148353,
+      "lightPeakK": 8.606652298642425,
+      "heavyPeakK": 3.5374466802646647
+    },
+    {
+      "latitude": 25,
+      "day": 355,
+      "depth": 2,
+      "beamEnergyKWh": 474.03740490007687,
+      "unshadedBeamEnergyKWh": 764.4850726148353,
+      "lightPeakK": 7.564028951946653,
+      "heavyPeakK": 3.0435988751669707
+    },
+    {
+      "latitude": 60,
+      "day": 80,
+      "depth": 0,
+      "beamEnergyKWh": 808.1002515443381,
+      "unshadedBeamEnergyKWh": 808.1002515443381,
+      "lightPeakK": 13.389629849234181,
+      "heavyPeakK": 5.064344055513462
+    },
+    {
+      "latitude": 60,
+      "day": 80,
+      "depth": 0.5,
+      "beamEnergyKWh": 769.1501658337454,
+      "unshadedBeamEnergyKWh": 808.1002515443381,
+      "lightPeakK": 12.667271324412313,
+      "heavyPeakK": 4.801327906484765
+    },
+    {
+      "latitude": 60,
+      "day": 80,
+      "depth": 1,
+      "beamEnergyKWh": 702.8751651406184,
+      "unshadedBeamEnergyKWh": 808.1002515443381,
+      "lightPeakK": 11.307640372258232,
+      "heavyPeakK": 4.325510854229047
+    },
+    {
+      "latitude": 60,
+      "day": 80,
+      "depth": 1.5,
+      "beamEnergyKWh": 646.5041967649407,
+      "unshadedBeamEnergyKWh": 808.1002515443381,
+      "lightPeakK": 10.068042516918204,
+      "heavyPeakK": 3.9150744374611453
+    },
+    {
+      "latitude": 60,
+      "day": 80,
+      "depth": 2,
+      "beamEnergyKWh": 582.0460679539209,
+      "unshadedBeamEnergyKWh": 808.1002515443381,
+      "lightPeakK": 8.526498753922542,
+      "heavyPeakK": 3.4241213151761993
+    },
+    {
+      "latitude": 60,
+      "day": 172,
+      "depth": 0,
+      "beamEnergyKWh": 887.8683445089151,
+      "unshadedBeamEnergyKWh": 887.8683445089151,
+      "lightPeakK": 8.631018547048237,
+      "heavyPeakK": 3.0651838295701475
+    },
+    {
+      "latitude": 60,
+      "day": 172,
+      "depth": 0.5,
+      "beamEnergyKWh": 765.2606985178462,
+      "unshadedBeamEnergyKWh": 887.8683445089151,
+      "lightPeakK": 6.561589666341828,
+      "heavyPeakK": 2.2812997748703348
+    },
+    {
+      "latitude": 60,
+      "day": 172,
+      "depth": 1,
+      "beamEnergyKWh": 640.345457569099,
+      "unshadedBeamEnergyKWh": 887.8683445089151,
+      "lightPeakK": 4.248115246456181,
+      "heavyPeakK": 1.4967696695687096
+    },
+    {
+      "latitude": 60,
+      "day": 172,
+      "depth": 1.5,
+      "beamEnergyKWh": 540.9999573181009,
+      "unshadedBeamEnergyKWh": 887.8683445089151,
+      "lightPeakK": 2.295343611141516,
+      "heavyPeakK": 0.8823500483799992
+    },
+    {
+      "latitude": 60,
+      "day": 172,
+      "depth": 2,
+      "beamEnergyKWh": 482.7069319938836,
+      "unshadedBeamEnergyKWh": 887.8683445089151,
+      "lightPeakK": 1.531819577999967,
+      "heavyPeakK": 0.5765670856019065
+    },
+    {
+      "latitude": 60,
+      "day": 355,
+      "depth": 0,
+      "beamEnergyKWh": 518.8002484731093,
+      "unshadedBeamEnergyKWh": 518.8002484731093,
+      "lightPeakK": 14.157266022516154,
+      "heavyPeakK": 4.387237570240936
+    },
+    {
+      "latitude": 60,
+      "day": 355,
+      "depth": 0.5,
+      "beamEnergyKWh": 518.6910457440531,
+      "unshadedBeamEnergyKWh": 518.8002484731093,
+      "lightPeakK": 14.157266022516154,
+      "heavyPeakK": 4.387237570240936
+    },
+    {
+      "latitude": 60,
+      "day": 355,
+      "depth": 1,
+      "beamEnergyKWh": 518.6024379055613,
+      "unshadedBeamEnergyKWh": 518.8002484731093,
+      "lightPeakK": 14.157266022516154,
+      "heavyPeakK": 4.387237570240936
+    },
+    {
+      "latitude": 60,
+      "day": 355,
+      "depth": 1.5,
+      "beamEnergyKWh": 518.5883646424606,
+      "unshadedBeamEnergyKWh": 518.8002484731093,
+      "lightPeakK": 14.157266022516154,
+      "heavyPeakK": 4.387237570240936
+    },
+    {
+      "latitude": 60,
+      "day": 355,
+      "depth": 2,
+      "beamEnergyKWh": 510.9973001882172,
+      "unshadedBeamEnergyKWh": 518.8002484731093,
+      "lightPeakK": 13.943323414487386,
+      "heavyPeakK": 4.3173551079242
+    }
+  ],
+  "scope": "Physical model consistency and independent ray intersection verification. No measured building energy performance validation."
+}

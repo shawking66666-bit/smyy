@@ -1,0 +1,73 @@
+{
+  "protocol": "whole-problem-v1",
+  "title": "容量约束配送教学参考",
+  "question_ids": [
+    "q01"
+  ],
+  "entry": "src/shell.html",
+  "data": "data.json",
+  "styles": [
+    "src/style.css"
+  ],
+  "scripts": [
+    "src/model.js",
+    "src/scene.js",
+    "src/app.js"
+  ],
+  "vendors": [
+    "three"
+  ],
+  "design": {
+    "viewer_question": "整题的关键条件怎样共同改变决策",
+    "subject": "容量约束配送教学参考",
+    "rationale": "用同一组状态连接对象、图形和读数，避免逐问切页割裂机制",
+    "causal_chain": [
+      "需求",
+      "容量",
+      "分组",
+      "路线",
+      "费用"
+    ],
+    "mechanisms": [
+      {
+        "id": "capacity"
+      },
+      {
+        "id": "method"
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "reference-boundary",
+      "kind": "assumption",
+      "reason": "参考工程只用于学习实现方式；数值和结论不能复制到当前赛题",
+      "value": "参考示例"
+    }
+  ],
+  "checks": [
+    {
+      "id": "capacity",
+      "control": {
+        "selector": "#capacity",
+        "action": "range",
+        "value": 10
+      },
+      "figure": "#scene",
+      "readout": "#cost",
+      "expect": {
+        "figure_change": true,
+        "readout_change": true
+      },
+      "expected_feedback": "容量改变分组、路径与成本"
+    },
+    {
+      "id": "method",
+      "control": {
+        "selector": "[data-method=\"greedy\"]"
+      },
+      "figure": "#scene",
+      "expected_feedback": "方案切换改变实际配送路径"
+    }
+  ]
+}

@@ -3,6 +3,13 @@ name: mm-2-Web动画实现规范
 description: 把 scene_map.json 渲染成分档分析动画 HTML 的唯一实现规范。说明 render_animation.py 的调用方式、结构闸门与退出码语义、真实附件数组的注入路径、依赖安装，以及本目录脚本与上游项目的同步规则。脚本不调用任何 LLM。
 ---
 
+# 默认整题可视化 whole-problem-v1
+
+先读取 [整题可视化开发与验收](references/整题可视化开发与验收.md)。新任务只交付一份整题页面，允许专属场景代码。下文分档、固定幕数与组件限制仅用于显式旧协议 puzzle-v1，不能套用到默认整题任务。
+
+## 旧协议兼容说明
+
+
 # mm-2-Web动画实现规范
 
 使用 [puzzle-v1 接入契约](templates/puzzle-v1/SMYY.md)。全局与每问各写一份可离线打开的 HTML，主题内容只写进 scene_map，模板文件保持通用。

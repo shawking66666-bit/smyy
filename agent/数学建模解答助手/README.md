@@ -80,3 +80,8 @@ cp -r 数学建模解答助手 "<workspace-root>/agents/"
 - 2026-11-03 原型对齐与论文拆分：动画全局 3 幕、每问 3 幕（至少 2 幕）、每幕 ≥4 块且有主视觉和 `takeaway` 收尾；恢复原型青绿/金色视觉令牌，移除顶栏右上角按钮（**2026-11-04 已恢复动效/自动讲解/重播与分档导航**），新增「赛题对应与结论小结」组件与 `references/原型对齐规范.md`；S5 拆为 `论文初稿智能体`（S5a）与 `论文标准化智能体`（S5b），新增初稿最低完成标准、标准化论文格式、图文对应三份规范与 DOCX 构建/格式检查脚本。
 - 2026-11-03 P0 论文版式与硬检查：左右页边距改为 2.7cm，摘要收紧到 650–800 字（硬上限 820）；新增 `check_docx_layout.py` 用 WPS/Word/LibreOffice 导出 PDF 验证摘要一页、第 2 页从问题重述开始；`check_paper_format.py` 增加分点、问题重述三选一、附件盘点、图后/表后解释、图数下限和 DOCX 版式检查；`check_outline.py` 增加框架长度、图数计划和问题重述/附件检查。
 - 2026-11-03 P1 论文框架变体：新增 `structure_variant`（unified/per_question）与逐问 `question_template`（optimization/prediction/evaluation/simulation/geometry）+ `subsections`；统一式一个模型总章，分章式每问一个模型章；`check_outline.py` 增加 O9d/O11，`check_paper_format.py` 增加 C17 结构一致性检查，S5a/S5b/质检/AGENTS 同步。
+
+
+## 2026-11-26 整题演示升级
+
+S2 默认 whole-problem-v1，详见 skills/mm-2-Web动画实现规范/references/整题可视化开发与验收.md。云端上传前读取 云端迁移说明.md。旧 puzzle-v1 与 S4 verified_results 入口保留。离线构建不依赖 Node 或 pip，真实浏览器检查需要镜像提供 Python Playwright 与 Chromium。源定义升级和本地参考验证不等于远程模型自动生成成功。

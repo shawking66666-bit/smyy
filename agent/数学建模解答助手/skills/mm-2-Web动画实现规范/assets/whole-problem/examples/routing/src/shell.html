@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>园区配送路径分析</title>
+<!--S2:STYLES-->
+</head><body>
+<header class="topbar"><a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8Z M3 8l9 5 9-5 M12 13v8"/></svg></span>数模演易<span class="brand-separator"></span><span class="brand-sub">整题可视化分析</span></a><div class="top-actions"><span class="sample-tag">教学样本</span><button class="quiet" id="evidence-button"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z M14 2v6h6 M8 13h8 M8 17h6"/></svg>模型与来源</button></div></header>
+<main id="main">
+<div class="intro"><div><div class="eyebrow"><span></span>园区配送路径优化</div><h1>同一组需求<br>怎样少跑一段路</h1><p>看清配送对象、车辆容量与总成本之间的关系</p></div><div class="intro-note"><span>一个中心 · 六个配送点</span><p>从直觉选路，到约束下的完整分配<br>所有方案使用同一组需求与距离</p></div></div>
+<div class="workspace">
+<section class="visual-column" aria-label="配送空间与路线">
+<div class="scene-toolbar"><div class="phase-tabs" role="group" aria-label="讲解阶段"><button data-phase="0">认识问题</button><button data-phase="1" class="active" aria-pressed="true">比较方案</button><button data-phase="2">调整容量</button></div><div class="view-tools"><button id="top-view" class="icon-button" aria-label="切换俯视与空间视角" title="切换俯视"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z M3 12l9 5 9-5 M3 16l9 5 9-5"/></svg></button><button id="reset-view" class="icon-button" aria-label="恢复初始视角" title="恢复视角"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 6.1 M3 4v7h7"/></svg></button></div></div>
+<div class="scene-wrap" id="scene-wrap"><div id="scene" aria-label="可拖拽旋转的配送三维示意"></div><div class="scene-labels" id="scene-labels"></div><div id="fallback" hidden><svg id="fallback-map" viewBox="-9 -8 18 16" aria-label="二维配送路径图"></svg><p>当前环境使用二维视图</p></div><div class="scene-corner"><span class="live-dot"></span><span id="scene-state">最优分配方案</span></div><div class="scene-hint">拖动旋转视角 · 点选配送点</div><div class="selection-detail" id="selection-detail" hidden></div></div>
+<div class="route-ledger"><div class="ledger-heading"><h2>每一趟都有去有回</h2><span id="route-count"></span></div><div id="route-list"></div></div>
+</section>
+<aside class="analysis-panel">
+<div class="panel-section"><div class="section-label">当前方案</div><div class="method-switch" role="group" aria-label="路线方案"><button data-method="greedy">就近配送</button><button data-method="optimal" class="active" aria-pressed="true">整体优化</button></div><p class="method-description" id="method-description"></p></div>
+<div class="cost-section"><div class="section-label">总配送成本 <span>元</span></div><div class="hero-number" id="cost">—</div><div class="cost-difference" id="difference"></div><div class="secondary-metrics"><div><span>总行程</span><strong id="distance">—</strong></div><div><span>配送趟数</span><strong id="vehicles">—</strong></div></div><div class="cost-compare"><div><span>就近配送</span><b id="greedy-cost"></b></div><div class="comparison-track"><i id="greedy-bar"></i></div><div><span>整体优化</span><b id="optimal-cost"></b></div><div class="comparison-track optimized"><i id="optimal-bar"></i></div></div></div>
+<div class="capacity-section"><div class="capacity-heading"><label for="capacity">每趟最多能装</label><output id="capacity-output" for="capacity">16 件</output></div><input type="range" id="capacity" min="10" max="28" value="16" step="1"><div class="range-labels"><span>10 件</span><span>28 件</span></div><p>需求总量固定为 <strong>27 件</strong><br>改变容量，观察分组、路线与成本如何一起变化</p></div>
+<div class="explanation" aria-live="polite"><span class="explanation-mark"></span><div><h2 id="explanation-title"></h2><p id="explanation-body"></p></div></div>
+</aside>
+</div>
+<section class="walkthrough" aria-label="自动讲解"><button id="play" class="play-button"><svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z"/></svg><span>播放整题讲解</span></button><div class="narration"><span class="narration-label" id="narration-label">先理解，再比较</span><p id="narration">点击播放，从需求与容量出发，观察整题的决策过程</p><div class="progress-track"><i id="progress"></i></div></div><button id="restart" class="icon-button" aria-label="重播讲解"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 6.1 M3 4v7h7"/></svg></button></section>
+<footer><span>示意园区 · 人工构造数据 · 直线距离模型</span><span>每点恰好访问一次 · 每趟不超载 · 出发后回到中心</span></footer>
+</main>
+<dialog id="evidence"><div class="dialog-head"><h2>模型与数据来源</h2><button id="close-evidence" class="icon-button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12 M6 18 18 6"/></svg></button></div><p>这是一个完整的容量约束车辆路径问题教学实例，使用人工构造的平面坐标与需求。画面中的建筑只用于识别配送对象，不代表真实地理环境。</p><h3>优化目标</h3><p>总成本 = 总行程 × 6 元/km + 配送趟数 × 40 元<br>距离取配送点之间的欧氏直线距离，不考虑道路、拥堵和时间窗。</p><h3>方案计算</h3><p>就近配送：从中心出发，每次选择尚能装下的最近配送点，无法继续装载时返回中心。<br>整体优化：枚举每个点集的最短闭合路线，再用子集动态规划求容量约束下总成本最小的分组。六个配送点的小规模实例进行精确计算，不声称适合大规模直接穷举。</p><h3>原始数据</h3><div class="data-table"><table><thead><tr><th>点位</th><th>坐标 / km</th><th>需求 / 件</th></tr></thead><tbody id="source-data"></tbody></table></div><p class="source-note">开源基础：Three.js r128（MIT）、Lucide 图标（ISC）<br>全部资源内嵌，文件可离线打开。当前结果由本实例实际计算。</p></dialog>
+<script id="model-data" type="application/json"><!--S2:DATA--></script>
+<!--S2:VENDORS-->
+<!--S2:SCRIPTS-->
+
+
+
+</body></html>

@@ -137,9 +137,9 @@ test('当前任务被动跟随能收回动画，空 QA 保持待复核', async (
   assert.ok(requests.every(url => !url.includes('/agui/run/')))
 })
 
-test('已落场景映射但还没有 HTML 时，显示正在生成', async () => {
+for (const sourcePath of ['analysis/scene_map.json', 'animation_source/demo.json']) test(`${sourcePath} 已落盘但还没有 HTML 时，显示正在生成`, async () => {
   setup()
-  const sceneMap = 'artifacts/same-case/analysis/scene_map.json'
+  const sceneMap = `artifacts/same-case/${sourcePath}`
   respond = async url => url.pathname.endsWith('/artifacts')
     ? Response.json([{ ...files[0], path: sceneMap }])
     : Response.json({ path: sceneMap, content: '{"parts":[]}' })

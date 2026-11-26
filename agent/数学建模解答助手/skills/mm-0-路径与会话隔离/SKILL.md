@@ -113,7 +113,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 ## 五、产物与登记
 
-- 建议的会话内目录（相对路径）：`artifacts/<case_id>/input_manifest.json`、`artifacts/<case_id>/input/`（整备后的题目目录）、`artifacts/<case_id>/analysis/`（盘点摘要、`facts.json`、页码图与 scene_map）、`artifacts/<case_id>/truth/`（问题契约与模型路线）、`artifacts/<case_id>/animation/`（分档 HTML 与质量报告）、`artifacts/<case_id>/qa/`、`artifacts/<case_id>/logs/`。
+- 建议的会话内目录（相对路径）：`artifacts/<case_id>/input_manifest.json`、`artifacts/<case_id>/input/`（整备后的题目目录）、`artifacts/<case_id>/analysis/`（盘点摘要、`facts.json`、页码图与 scene_map）、`artifacts/<case_id>/truth/`（问题契约与模型路线）、`artifacts/<case_id>/animation/`（默认整题 HTML、离线包与质量报告；兼容旧分档）、`artifacts/<case_id>/qa/`、`artifacts/<case_id>/logs/`。
 - **`facts.json` 的位置由 `probe_inputs.py --out-dir` 决定，没有固定值**：新任务指定 `artifacts/<case_id>/analysis/`；历史任务可能落在会话根的 `analysis/`。`facts.json`／`input_digest.md`／`pages/` 与 `--out-dir` 同目录，消费方一律用父任务注入或产出方 `artifacts` 登记的实际路径，**不要按文件名假定目录**。
 - 交付给用户看的动画放 `artifacts/<case_id>/animation/`；`qa/`、`logs/` 是审计用。
 - 每个真实产出的文件都要逐条登记到 `【TASK_RESULT】artifacts`，写法见 `mm-0-产物交接协议`。

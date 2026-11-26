@@ -1,0 +1,17 @@
+{
+  "title": "园区配送路径优化",
+  "provenance": "人工构造的教学数据，不对应真实城市或业务",
+  "distanceModel": "平面坐标的欧氏直线距离，坐标单位 km，不含道路与交通限制",
+  "unitCost": 6,
+  "dispatchCost": 40,
+  "capacityDefault": 16,
+  "depot": {"id":"O","name":"配送中心","x":0,"y":0,"demand":0},
+  "stops": [
+    {"id":"A","name":"北岸书店","x":-5,"y":-4,"demand":4},
+    {"id":"B","name":"林间商店","x":-6,"y":2,"demand":5},
+    {"id":"C","name":"西街食集","x":-2,"y":5,"demand":3},
+    {"id":"D","name":"河畔工坊","x":3,"y":5,"demand":6},
+    {"id":"E","name":"东区便利","x":6,"y":1,"demand":4},
+    {"id":"F","name":"南门驿站","x":4,"y":-4,"demand":5}
+  ]
+}

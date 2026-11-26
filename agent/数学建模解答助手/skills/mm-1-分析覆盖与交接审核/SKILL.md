@@ -2,6 +2,9 @@
 name: mm-1-分析覆盖与交接审核
 description: 对题目分析 Markdown、problem_contract、solution_map 和索引结果执行覆盖性、一致性、证据状态及下游可执行性检查。
 ---
+
+**S2 整题交接（whole-problem-v1）**：保留当前分析指针、逐问选模和证据口径；animation_brief 为机制设计建议，默认下游将它们整合到同一整题场景，不要求每问一页或固定组件。S1 正文与验收条件不变。
+
 # 分析覆盖与交接审核
 
 ## 检查清单

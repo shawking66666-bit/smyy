@@ -193,7 +193,7 @@ def validate_line_limits(widget, line_limits, slot_field, context):
     if not low <= len(series_list) <= high:
         raise ValueError(
             f"{context} LIMIT_EXCEEDED: "
-            f"{field} chart.line requires {low}–{high} series, got {len(series_list)}"
+            f"{field} {widget['type']} requires {low}–{high} series, got {len(series_list)}"
         )
     low, high = line_limits["points"]
     first_x = None
@@ -205,7 +205,7 @@ def validate_line_limits(widget, line_limits, slot_field, context):
         if not low <= len(points) <= high:
             raise ValueError(
                 f"{context} LIMIT_EXCEEDED: "
-                f"{field} chart.line requires {low}–{high} points, got {len(points)}"
+                f"{field} {widget['type']} requires {low}–{high} points, got {len(points)}"
             )
         x_values = [point.get("x") if isinstance(point, dict) else None for point in points]
         if first_x is not None and x_values != first_x:
@@ -318,8 +318,9 @@ def prepare_part(question, part, storyboard, facts, catalog=None):
                     raise ValueError(f"{context}：{slot} 的组件数须为 {minimum}–{maximum}")
                 for widget_index, widget in enumerate(items):
                     field = f"{slot}[{widget_index}]"
-                    if widget["type"] == "chart.line":
-                        validate_line_limits(widget, line_limits, field, f"{context} condition={condition!r}")
+                    if widget["type"] in {"chart.line", "chart.area", "chart.areaStack"}:
+                        limits = line_limits if widget["type"] == "chart.line" else {"series": [1, 3] if widget["type"] == "chart.area" else [2, 5], "points": [2, 80]}
+                        validate_line_limits(widget, limits, field, f"{context} condition={condition!r}")
                     elif widget["type"] == "chart.scatter":
                         validate_scatter(widget, scatter_limits, f"{context} condition={condition!r} {field}")
                     elif widget["type"] == "chart.funnel":

@@ -1,0 +1,23 @@
+{
+  "protocol": "whole-problem-v1",
+  "title": "",
+  "question_ids": [],
+  "entry": "page.html",
+  "data": "data.json",
+  "styles": [
+    "style.css"
+  ],
+  "scripts": [
+    "app.js"
+  ],
+  "vendors": [],
+  "design": {
+    "viewer_question": "",
+    "subject": "",
+    "rationale": "",
+    "causal_chain": [],
+    "mechanisms": []
+  },
+  "evidence": [],
+  "checks": []
+}

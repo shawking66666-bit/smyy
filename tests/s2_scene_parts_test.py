@@ -135,6 +135,10 @@ class ScenePartsTest(unittest.TestCase):
             self.assertIn("got 365", result.stderr)
             self.assertFalse(output.exists())
 
+            line["type"] = "chart.area"
+            self.assertIn("got 365", seal(list(range(365)), success=False).stderr)
+            line["type"] = "chart.line"
+
             line["series"].append({"points": [{"x": 1, "y": 4}, {"x": 3, "y": 7}]})
             self.assertIn("SERIES_X_MISMATCH", seal([4, 7], success=False).stderr)
             line["series"].pop()

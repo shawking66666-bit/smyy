@@ -1,0 +1,91 @@
+{
+  "protocol": "whole-problem-v1",
+  "title": "被动遮阳整题分析参考",
+  "question_ids": [
+    "q01"
+  ],
+  "entry": "src/page.html",
+  "data": "model-data.json",
+  "styles": [
+    "src/style.css"
+  ],
+  "scripts": [
+    "src/model.js",
+    "src/scene.js",
+    "src/app.js"
+  ],
+  "vendors": [
+    "three"
+  ],
+  "design": {
+    "viewer_question": "整题的关键条件怎样共同改变决策",
+    "subject": "被动遮阳整题分析参考",
+    "rationale": "用同一组状态连接对象、图形和读数，避免逐问切页割裂机制",
+    "causal_chain": [
+      "太阳",
+      "窗面",
+      "遮阳",
+      "蓄热",
+      "方案权衡"
+    ],
+    "mechanisms": [
+      {
+        "id": "depth"
+      },
+      {
+        "id": "season"
+      },
+      {
+        "id": "hour"
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "reference-boundary",
+      "kind": "assumption",
+      "reason": "参考工程只用于学习实现方式；数值和结论不能复制到当前赛题",
+      "value": "参考示例"
+    }
+  ],
+  "checks": [
+    {
+      "id": "depth",
+      "control": {
+        "selector": "#depth",
+        "action": "range",
+        "value": 2
+      },
+      "figure": "#scene",
+      "readout": "#depth-value",
+      "expect": {
+        "figure_change": true,
+        "readout_change": true
+      },
+      "expected_feedback": "挑檐几何与深度读数同步变化"
+    },
+    {
+      "id": "season",
+      "control": {
+        "selector": "[data-day=\"355\"]"
+      },
+      "figure": "#thermal-chart",
+      "expected_feedback": "冬至使太阳入射与蓄热曲线变化"
+    },
+    {
+      "id": "hour",
+      "control": {
+        "selector": "#hour",
+        "action": "range",
+        "value": 16
+      },
+      "figure": "#scene",
+      "readout": "#hour-value",
+      "expect": {
+        "figure_change": true,
+        "readout_change": true
+      },
+      "expected_feedback": "太阳与窗面曝光随时刻变化"
+    }
+  ]
+}
