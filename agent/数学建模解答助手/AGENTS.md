@@ -204,6 +204,8 @@ S5a 保留逐问论文框架与最低完成标准；S5b 和独立质检使用 mm
 
 S2按《首次交付质量》先确定控件教学价值与quantities口径，再实现并内部局部修复。仅做桌面适配，正常/低动效分别检查；独立F7核连续运动与教学价值，F15核数值口径和断言依据。缺环境时如实交预览；可自行修复的实现细节不另开用户闸门，不将截图变化作为数学正确或运动平滑的证明。
 
+S2交接时将构建生成的semantic_review_input.json与quality_report、当前分析/选模凭证和截图一并传给独立质检。作者semantic_context不是审批或S4核验凭证，claims清单也不是独立审查结果；F15按当前实际证据确认讲解的适用范围与强度。没有本轮凭证时保留演示或待审状态。
+
 **S2 整题交付与恢复**：默认只交付 animation/整题可视化分析.html 和 animation-offline.zip，另登记源工程、生成清单、quality_report.json、真实 browser-evidence.json。构建绑定输入及源文件哈希；任何输入或 HTML 变更后重建重审。续跑先查实际子任务与已有源工程，只修失败项。浏览器缺失或独立语义、视觉尚未通过时交付预览，保留 NOT_TESTED，不记 ANIMATION_APPROVED。独立质检返回绑定最终 HTML 与质量报告哈希的 F7/F15 review，由原作者调用 whole_demo.py check 合并最终 qa_animation.json。可视化只保留本整题流程。
 
 **S2 独立验收**：收齐本批 HTML 和静态报告后，派发不同于产出方的质检智能体 `stage=S2`，传题面、当前各档分析、选模、最终 HTML 和静态报告。质检回报检查项 ID、结论及档位、幕、上游锚点或浏览器实测证据。总控核对报告的 `animation_files` 与 `checked_at` 仍对应被复核的 HTML，再由原渲染会话将独立结论合入本批原 `qa/qa_animation.json`，保留静态项、文件列表与原检查时间，重算 `summary`。若任一 HTML 在检查后被修改，重新跑静态检查并复核。已发现偏差记 FAIL 并退回相应环节，未实测项保留 NOT_TESTED 并说明原因。允许预览和按已有流程解题，S2 不记验收通过。

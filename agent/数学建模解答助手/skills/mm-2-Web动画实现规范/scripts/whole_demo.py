@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from html.parser import HTMLParser
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -151,11 +152,13 @@ def prepare(project, contract_path, facts_path, sources, reference):
         if not case.get("id") or not case.get("control") or not case.get("figure") or not case.get("expected_feedback"):
             raise ValueError("每个浏览器机制用例须包含 id/control/figure/expected_feedback")
         for assertion in case.get("assertions", []):
-            if not assertion.get("selector") or "equals" not in assertion or not assertion.get("basis"):
-                raise ValueError("数值/文本断言须包含 selector、equals 和独立预期依据 basis")
-            expected = assertion["equals"]
-            if not isinstance(expected, (str, int, float)) or isinstance(expected, bool):
+            if not assertion.get("selector") or not assertion.get("basis") or sum(key in assertion for key in ("equals", "quantity")) != 1:
+                raise ValueError("断言须包含 selector、basis，并从 equals/quantity 中选择一种预期来源")
+            expected = assertion.get("equals")
+            if "equals" in assertion and (not isinstance(expected, (str, int, float)) or isinstance(expected, bool)):
                 raise ValueError("断言 equals 须为文本或数值")
+            if assertion.get("unit_selector") and "quantity" not in assertion and not assertion.get("expected_unit"):
+                raise ValueError("直接equals断言检查单位时须提供expected_unit")
             tolerance = assertion.get("tolerance", 0)
             if not isinstance(tolerance, (int, float)) or tolerance < 0:
                 raise ValueError("断言 tolerance 须为非负数")
@@ -164,6 +167,63 @@ def prepare(project, contract_path, facts_path, sources, reference):
     if not required.issubset(tested):
         raise ValueError("每个交互机制须有对应浏览器用例，固定证据说明可标 interactive=false")
     return config, data, entries, inputs
+
+
+def resolve_quantities(quantities, data):
+    resolved = {}
+    for item in quantities:
+        if "data_pointer" not in item:
+            continue
+        name = item.get("id")
+        if not name or name in resolved or not item.get("display_unit"):
+            raise ValueError("绑定quantity须有唯一id和display_unit")
+        factor = item.get("factor", 1)
+        divisor = pointer_value(data, item["divisor_pointer"]) if "divisor_pointer" in item else 1
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (factor, divisor)) or divisor == 0:
+            raise ValueError(f"quantity {name} 的factor/divisor须为有限数且除数非零")
+
+        def convert(value):
+            if isinstance(value, list):
+                return [convert(v) for v in value]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"quantity {name} 的数据须为有限数或数值数组")
+            projected = value * factor / divisor
+            if not math.isfinite(projected):
+                raise ValueError(f"quantity {name} 的转换结果不是有限数")
+            return projected
+
+        source_value = pointer_value(data, item["data_pointer"])
+        if "prepend_pointer" in item:
+            if not isinstance(source_value, list):
+                raise ValueError("prepend_pointer只适用于已有初值来源的状态数组")
+            source_value = [pointer_value(data, item["prepend_pointer"])] + source_value
+        resolved[name] = {**item, "value": convert(source_value)}
+    return resolved
+
+
+def resolve_assertions(checks, quantities):
+    resolved = []
+    for case in checks:
+        assertions = []
+        for original in case.get("assertions", []):
+            item = dict(original)
+            if "quantity" in item:
+                quantity = quantities.get(item["quantity"])
+                if quantity is None:
+                    raise ValueError(f"断言引用未绑定的quantity：{item['quantity']}")
+                value = quantity["value"]
+                if "index" in item:
+                    index = item["index"]
+                    if isinstance(index, bool) or not isinstance(index, int) or not isinstance(value, list) or not 0 <= index < len(value):
+                        raise ValueError("quantity断言index须指向实际数组元素")
+                    value = value[index]
+                if isinstance(value, list):
+                    raise ValueError("数组quantity断言须指定标量index")
+                item["equals"] = value
+                item["expected_unit"] = quantity["display_unit"]
+            assertions.append(item)
+        resolved.append({**case, "assertions": assertions})
+    return resolved
 
 
 def design_warnings(config):
@@ -181,12 +241,35 @@ def design_warnings(config):
             warnings.append(f"展示量 {quantity.get('id', '?')} 缺口径：{', '.join(missing)}")
     if not any(case.get("assertions") for case in config["checks"]):
         warnings.append("仅检查可见变化，尚无独立预期值断言；不能证明数值或解释正确")
+    if not config.get("claims"):
+        warnings.append("尚未登记讲解claims；F15须逐段核对叙述与证据，不能按截图变化判通过")
+    context = config.get("semantic_context", {})
+    if context.get("analysis_status") == "pending" or context.get("result_status") == "illustrative":
+        warnings.append("作者声明当前为待确认分析或演示试算；此声明不是审批/结果核验凭证，不得写成正式最优解")
     return warnings
+
+
+def prepare_claims(config, evidence):
+    sources = {entry["id"]: entry for entry in evidence}
+    claims, ids = [], set()
+    for claim in config.get("claims", []):
+        if not claim.get("id") or claim["id"] in ids or not claim.get("text") or not claim.get("scope"):
+            raise ValueError("讲解claim须有唯一id、text与scope")
+        references = claim.get("evidence_ids", [])
+        if not references or any(ref not in sources for ref in references):
+            raise ValueError(f"讲解claim {claim['id']} 引用了缺失或未登记证据")
+        ids.add(claim["id"])
+        anchors = [{key: sources[ref][key] for key in ("id", "kind", "source", "anchor", "formula", "reason") if key in sources[ref]} for ref in references]
+        claims.append({**claim, "evidence": anchors, "review_status": "NOT_TESTED"})
+    return claims
 
 
 def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=False):
     project, out_dir = Path(project).resolve(), Path(out_dir).resolve()
     config, data, evidence, inputs = prepare(project, contract, facts, sources, reference)
+    quantities = resolve_quantities(config.get("quantities", []), data)
+    checks = resolve_assertions(config["checks"], quantities)
+    claims = prepare_claims(config, evidence)
     entry = local_file(project, config["entry"])
     html = entry.read_text(encoding="utf-8-sig")
     for token in TOKENS:
@@ -211,9 +294,13 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         scripts.append(code)
     story_runtime = ASSETS / "runtime" / "story-player.js"
     scripts.insert(0, story_runtime.read_text(encoding="utf-8"))
+    svg_runtime = ASSETS / "runtime" / "svg-morph.js"
+    scripts.insert(1, svg_runtime.read_text(encoding="utf-8"))
+    morphdom = ASSETS / "vendor" / "morphdom-2.7.4.min.js"
+    vendors.append(morphdom.read_text(encoding="utf-8"))
     theme = ASSETS / "smyy-theme.css"
     styles.append(theme.read_text(encoding="utf-8"))
-    vendor_hashes = {}
+    vendor_hashes = {"morphdom-2.7.4": digest(morphdom)}
     for name in config.get("vendors", []):
         if name != "three":
             raise ValueError(f"未打包的 vendor：{name}；新增库先完成本地许可与离线验证")
@@ -222,7 +309,7 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         vendor_hashes[name] = digest(vendor)
     def inline(code):
         return "<script>" + re.sub(r"</script", r"<\\/script", code, flags=re.I) + "</script>"
-    metadata = {"protocol": PROTOCOL, "title": config["title"], "reference": reference, "question_ids": config.get("question_ids", []), "evidence": evidence}
+    metadata = {"protocol": PROTOCOL, "title": config["title"], "reference": reference, "question_ids": config.get("question_ids", []), "evidence": evidence, "quantities": quantities}
     safe_data = json.dumps(data, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
     safe_meta = json.dumps(metadata, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
     replacements = {"STYLES": "<style>" + "\n".join(styles).replace("</style", "<\\/style") + "</style>",
@@ -238,6 +325,7 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         raise ValueError("工程仍有待填的场景占位符")
     licenses = (ASSETS / "vendor" / "THREE-LICENSE.txt").read_text(encoding="utf-8")
     licenses += "\n" + (ASSETS / "vendor" / "LUCIDE-LICENSE.txt").read_text(encoding="utf-8")
+    licenses += "\n" + (ASSETS / "vendor" / "MORPHDOM-LICENSE.txt").read_text(encoding="utf-8")
     html = html.replace("</body>", '<script type="text/plain" id="s2-licenses">' + licenses + "</script></body>")
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / HTML_NAME
@@ -246,19 +334,27 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         archive.writestr(HTML_NAME, target.read_bytes())
     project_hashes = {str(p.relative_to(project).as_posix()): digest(p) for p in used}
     manifest = {"protocol": PROTOCOL, "reference": reference, "inputs": inputs, "project_files": project_hashes,
-                "runtime": {"story-player.js": digest(story_runtime)},
+                "runtime": {"story-player.js": digest(story_runtime), "svg-morph.js": digest(svg_runtime)},
                 "vendors": vendor_hashes, "theme_sha256": digest(theme), "html_files": {HTML_NAME: digest(target)}, "offline_archive": ARCHIVE_NAME,
                 "archive_sha256": digest(out_dir / ARCHIVE_NAME)}
     write_json(out_dir / "_animation_manifest.json", manifest)
     quality = {"protocol": PROTOCOL, "reference": reference, "title": config["title"], "html_files": [HTML_NAME],
                "offline_archive": ARCHIVE_NAME, "question_ids": config.get("question_ids", []),
                "design": config["design"], "quantities": config.get("quantities", []),
-               "checks": config.get("checks", []), "motion_checks": config.get("motion_checks", []), "inputs": inputs,
+               "semantic_context": config.get("semantic_context", {}), "claims": claims,
+               "checks": checks, "resolved_quantities": quantities, "motion_checks": config.get("motion_checks", []), "inputs": inputs,
                "browser_profile": "desktop-v1", "viewports": DESKTOP_VIEWPORTS,
                "warnings": (["参考工程，不代表当前题目的正式交付"] if reference else []) + design_warnings(config),
                "independent_review_required": ["F7-视觉与交互", "F15-独立语义质检"]}
     write_json(out_dir / "quality_report.json", quality)
-    return {"html": str(target), "manifest": str(out_dir / "_animation_manifest.json"), "quality": str(out_dir / "quality_report.json"), "offline_archive": str(out_dir / ARCHIVE_NAME)}
+    review_input = {"html_sha256": digest(target), "quality_sha256": digest(out_dir / "quality_report.json"),
+        "inputs": inputs, "semantic_context": config.get("semantic_context", {}), "claims": claims,
+        "status": "NOT_TESTED", "scope": "作者讲解与证据交接，非独立审查结果或审批凭证",
+        "review_questions": ["本轮分析/选模是否已有实际确认凭证？", "数字是题给、观测、机制试算还是已核验结果？",
+            "极值、比较和因果是否有足够证据，适用日期/模型/策略是否写明？", "讲解指向的图形、时段与参数是否一致？",
+            "是否将示意或网格近似写成正式最优解？", "换参数后解释是否仍成立，有没有沿用旧结论？"]}
+    write_json(out_dir / "semantic_review_input.json", review_input)
+    return {"html": str(target), "manifest": str(out_dir / "_animation_manifest.json"), "quality": str(out_dir / "quality_report.json"), "offline_archive": str(out_dir / ARCHIVE_NAME), "semantic_review_input": str(out_dir / "semantic_review_input.json")}
 
 
 def verify_output(animation_dir):

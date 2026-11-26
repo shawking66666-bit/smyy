@@ -39,6 +39,8 @@ class WholeDemoTest(unittest.TestCase):
         html = (self.out / HTML_NAME).read_text(encoding='utf-8')
         self.assertIn('"load": 7',html)
         self.assertIn('globalThis.S2Story', html)
+        self.assertIn('globalThis.S2Svg', html)
+        self.assertIn('morphdom-2.7.4', read_json(self.out/'_animation_manifest.json')['vendors'])
         self.assertEqual(read_json(self.out/'_animation_manifest.json')['runtime']['story-player.js'],
                          digest(SCRIPTS.parent/'assets/whole-problem/runtime/story-player.js'))
         with ZipFile(self.out/'animation-offline.zip') as archive:
@@ -72,6 +74,19 @@ class WholeDemoTest(unittest.TestCase):
         self.assertEqual(qa['status'],'NOT_TESTED')
         self.assertIn('WP0-正式来源',[i['item_id'] for i in qa['items']])
 
+    def test_claim_handoff_is_version_bound_and_remains_unreviewed(self):
+        self.config['semantic_context']={'analysis_status':'pending','result_status':'illustrative'}
+        self.config['claims']=[{'id':'load-observation','text':'当前输入给定负载7','scope':'仅本次输入','evidence_ids':['load']}]
+        self.build()
+        review=read_json(self.out/'semantic_review_input.json')
+        self.assertEqual(review['html_sha256'],digest(self.out/HTML_NAME))
+        self.assertEqual(review['quality_sha256'],digest(self.out/'quality_report.json'))
+        self.assertEqual(review['claims'][0]['evidence'][0]['source'],'facts')
+        self.assertEqual(review['claims'][0]['review_status'],'NOT_TESTED')
+        self.assertEqual(write_qa(self.out,self.root/'qa.json')['status'],'NOT_TESTED')
+        self.config['claims'][0]['evidence_ids']=['unknown']
+        with self.assertRaisesRegex(ValueError,'未登记'): self.build()
+
     def test_legacy_design_warns_and_uses_desktop_sizes(self):
         self.build()
         quality = read_json(self.out/'quality_report.json')
@@ -83,6 +98,30 @@ class WholeDemoTest(unittest.TestCase):
     def test_assertion_requires_independent_basis(self):
         self.config['checks'][0]['assertions'] = [{'selector':'#value','equals':30}]
         with self.assertRaisesRegex(ValueError,'basis'): self.build()
+
+    def test_quantity_projection_binds_source_and_scalar_assertion(self):
+        self.config['quantities']=[{'id':'power','data_pointer':'/load','unit':'kWh',
+            'display_unit':'kW','factor':6}]
+        self.config['checks'][0]['assertions']=[{'selector':'#power','quantity':'power','basis':'时段电量按10分钟换算'}]
+        self.build()
+        quality=read_json(self.out/'quality_report.json')
+        self.assertEqual(quality['resolved_quantities']['power']['value'],42)
+        self.assertEqual(quality['checks'][0]['assertions'][0]['equals'],42)
+        self.assertEqual(quality['checks'][0]['assertions'][0]['expected_unit'],'kW')
+        write_json(self.root/'facts.json',{'load':5})
+        self.build()
+        self.assertEqual(read_json(self.out/'quality_report.json')['checks'][0]['assertions'][0]['equals'],30)
+        self.config['checks'][0]['assertions'][0]['quantity']='missing'
+        with self.assertRaisesRegex(ValueError,'未绑定'): self.build()
+        self.config['checks'][0]['assertions'][0]['quantity']='power'
+        self.config['quantities'][0]['factor']='six'
+        with self.assertRaisesRegex(ValueError,'有限数'): self.build()
+        self.config['quantities'][0].update(factor=6,prepend_pointer='/initial')
+        write_json(self.project/'data.json',{'load':{'$evidence':'load'},'initial':1})
+        write_json(self.root/'facts.json',{'load':[2,3]})
+        self.config['checks'][0]['assertions'][0]['index']=1
+        self.build()
+        self.assertEqual(read_json(self.out/'quality_report.json')['resolved_quantities']['power']['value'],[6,12,18])
 
     def test_missing_browser_is_not_a_coverage_exception(self):
         self.build()

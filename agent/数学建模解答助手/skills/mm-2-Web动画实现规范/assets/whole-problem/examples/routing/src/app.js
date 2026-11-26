@@ -16,7 +16,7 @@
   try{scene=new DeliveryScene($('scene'),$('scene-labels'),data,select);}catch(error){$('scene').replaceChildren();$('scene-labels').replaceChildren();$('fallback').hidden=false;document.body.dataset.renderer='svg';window.__rendererFailure=error.stack;console.info('WebGL unavailable; using SVG scene.',error.message);}
   function renderFallback(plan){
     const svg=$('fallback-map');if(svg.parentElement.hidden)return;
-    svg.innerHTML=`<rect x="-8" y="-7" width="16" height="14" rx=".6" fill="#f9fefe"/>`+plan.routes.map((r,i)=>`<polyline points="${r.sequence.map(p=>`${p.x},${p.y}`).join(' ')}" fill="none" stroke="${colors[i%colors.length]}" stroke-width=".08" opacity="${state.phase===0?0:.9}"/>`).join('')+[data.depot,...data.stops].map(p=>`<g><circle cx="${p.x}" cy="${p.y}" r=".23" fill="${p.id==='O'?'#183733':'#3ddecb'}"/><text x="${p.x}" y="${p.y-.55}" text-anchor="middle">${p.id} ${p.demand||'中心'}</text></g>`).join('');
+    S2Svg.update(svg,`<rect id="delivery-ground" x="-8" y="-7" width="16" height="14" rx=".6" fill="#f9fefe"/>`+plan.routes.map((r,i)=>`<polyline data-s2-key="route-${[...r.ids].sort().join('-')}" points="${r.sequence.map(p=>`${p.x},${p.y}`).join(' ')}" fill="none" stroke="${colors[i%colors.length]}" stroke-width=".08" opacity="${state.phase===0?0:.9}"/>`).join('')+[data.depot,...data.stops].map(p=>`<g data-s2-key="point-${p.id}"><circle cx="${p.x}" cy="${p.y}" r=".23" fill="${p.id==='O'?'#183733':'#3ddecb'}"/><text x="${p.x}" y="${p.y-.55}" text-anchor="middle">${p.id} ${p.demand||'中心'}</text></g>`).join(''));
   }
   function animateCost(value){
     const node=$('cost'),start=Number(node.dataset.value||value);node.dataset.value=value;

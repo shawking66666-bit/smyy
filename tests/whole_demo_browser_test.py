@@ -20,7 +20,7 @@ class WholeDemoBrowserTest(unittest.TestCase):
             project.mkdir()
             (project/'page.html').write_text('''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <!--S2:STYLES--><body><label>电量<input id="energy" type="range" min="1" max="10" value="1"></label>
-<output id="power" data-value="6">6</output><svg id="scene" width="400" height="100"><circle id="dot" cx="20" cy="50" r="10"/></svg>
+<output id="power" data-value="6">6</output><span id="power-unit">kW</span><svg id="scene" width="400" height="100"><circle id="dot" cx="20" cy="50" r="10"/></svg>
 <script id="data" type="application/json"><!--S2:DATA--></script><!--S2:VENDORS--><!--S2:SCRIPTS--></body></html>''',encoding='utf-8')
             (project/'app.js').write_text('''const control=document.querySelector('#energy'), power=document.querySelector('#power'), dot=document.querySelector('#dot');
 control.addEventListener('input',()=>{const watts=Number(control.value)/(1/6);power.textContent=String(watts);power.dataset.value=String(watts);dot.setAttribute('cx',String(20+Number(control.value)*30));});''',encoding='utf-8')
@@ -32,7 +32,7 @@ control.addEventListener('input',()=>{const watts=Number(control.value)/(1/6);po
                 'evidence':[{'id':'fixture','kind':'assumption','reason':'验收器测试输入，不是赛题结果'}],
                 'checks':[{'id':'energy','control':{'selector':'#energy','action':'range','value':5},
                     'figure':'#scene','readout':'#power','expected_feedback':'显示30并移动圆点',
-                    'assertions':[{'selector':'#power','attribute':'data-value','equals':30,'basis':'独立手算5/(1/6)=30'}]},
+                    'assertions':[{'selector':'#power','attribute':'data-value','equals':30,'basis':'独立手算5/(1/6)=30','unit_selector':'#power-unit','expected_unit':'kW'}]},
                     {'id':'keyboard','control':{'selector':'#energy','action':'press','value':'ArrowRight'},
                      'figure':'#scene','expected_feedback':'键盘改变原生滑块',
                      'assertions':[{'selector':'#power','equals':12,'basis':'初值1经右方向键变为2，2/(1/6)=12'}]},
@@ -47,13 +47,14 @@ control.addEventListener('input',()=>{const watts=Number(control.value)/(1/6);po
             self.assertEqual(len(report['layouts']),6)
             self.assertEqual({c['motion_mode'] for c in report['mechanisms']},{'no-preference','reduce'})
             self.assertEqual(len(report['motion']),2)
-            config['checks'][0]['assertions'][0]['equals']=31
+            (project/'page.html').write_text((project/'page.html').read_text(encoding='utf-8').replace('id="power-unit">kW','id="power-unit">kWh'),encoding='utf-8')
             write_json(project/'demo.json',config)
             build(project,out,reference=True)
             wrong=run(out,root/'wrong/browser.json',os.environ.get('S2_BROWSER_EXECUTABLE'))
             self.assertEqual(wrong['status'],'FAIL')
             failures=[c for c in wrong['mechanisms'] if c['id']=='energy']
             self.assertTrue(all(c['figure_changed'] and c['status']=='FAIL' for c in failures))
+            self.assertTrue(all(c['assertions'][0]['actual']=='30' and c['assertions'][0]['actual_unit']=='kWh' for c in failures))
 
 
 if __name__ == '__main__':

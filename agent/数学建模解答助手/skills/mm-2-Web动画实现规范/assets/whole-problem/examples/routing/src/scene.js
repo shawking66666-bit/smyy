@@ -60,11 +60,25 @@ globalThis.DeliveryScene=class {
   select(id){this.selected=id;this.labelEls.forEach((label,key)=>label.classList.toggle('selected',key===id));this.pointMeshes.forEach((v,key)=>{v.ring.material.opacity=key===id ? .75 : 0;});}
   setView(top){this.targetPitch=top?1.46:.8;this.targetYaw=top?0:-.48;}
   reset(){this.targetPitch=.8;this.targetYaw=-.48;}
+  updateTube(record){
+    const geometry=record.mesh.geometry,curve=geometry.parameters.path;
+    curve.points=record.points;curve.updateArcLengths();
+    const frames=curve.computeFrenetFrames(96,false),positions=geometry.attributes.position,normals=geometry.attributes.normal;
+    for(let i=0;i<=96;i++){
+      const point=curve.getPointAt(i/96),normal=frames.normals[i],binormal=frames.binormals[i];
+      for(let j=0;j<=7;j++){
+        const angle=j/7*Math.PI*2,c=-Math.cos(angle),s=Math.sin(angle),index=i*8+j;
+        const nx=c*normal.x+s*binormal.x,ny=c*normal.y+s*binormal.y,nz=c*normal.z+s*binormal.z;
+        positions.setXYZ(index,point.x+.038*nx,point.y+.038*ny,point.z+.038*nz);normals.setXYZ(index,nx,ny,nz);
+      }
+    }
+    positions.needsUpdate=true;normals.needsUpdate=true;geometry.computeBoundingSphere();
+  }
   frame(now){
     if(!this.alive)return;const T=THREE;const dt=Math.min(.05,(now-(this.last||now))/1000);this.last=now;this.morph=Math.min(1,this.morph+(this.reduced?1:dt*1.7));const ease=1-Math.pow(1-this.morph,3);this.yaw+=(this.targetYaw-this.yaw)*(this.reduced?1:.09);this.pitch+=(this.targetPitch-this.pitch)*(this.reduced?1:.09);
     const radius=this.host.clientWidth<500?25:24;this.camera.position.set(Math.sin(this.yaw)*radius*Math.cos(this.pitch),Math.sin(this.pitch)*radius,Math.cos(this.yaw)*radius*Math.cos(this.pitch));this.camera.lookAt(0,0,0);
     this.lines.forEach((r,i)=>{
-      if(r.target&&this.morph<1){r.points=r.target.map((p,j)=>r.from[j].clone().lerp(p,ease));const geometry=new T.TubeGeometry(new T.CatmullRomCurve3(r.points),96,.038,7,false);r.mesh.geometry.dispose();r.mesh.geometry=geometry;}else if(r.target){r.points=r.target;r.target=null;const geometry=new T.TubeGeometry(new T.CatmullRomCurve3(r.points),96,.038,7,false);r.mesh.geometry.dispose();r.mesh.geometry=geometry;}
+      if(r.target&&this.morph<1){r.points=r.target.map((p,j)=>r.from[j].clone().lerp(p,ease));this.updateTube(r);}else if(r.target){r.points=r.target;r.target=null;this.updateTube(r);}
       r.opacity+=(r.desiredOpacity-r.opacity)*(this.reduced?1:.12);r.mesh.material.opacity=r.opacity;r.mesh.visible=r.opacity>.01;r.vehicle.visible=r.active&&this.phase!==0&&r.opacity>.6;
       const t=this.reduced ? .22 : (now*.000035+i*.31)%1,idx=Math.min(95,Math.floor(t*96)),f=t*96-idx;const pos=r.points[idx].clone().lerp(r.points[idx+1],f);r.vehicle.position.copy(pos);r.vehicle.lookAt(r.points[Math.min(96,idx+2)].x,pos.y,r.points[Math.min(96,idx+2)].z);
     });

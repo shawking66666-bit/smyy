@@ -58,7 +58,11 @@ def check_assertions(page, assertions):
                 passed = False
         else:
             passed = actual is not None and actual.strip() == expected
-        results.append({**assertion, "actual": actual, "status": "PASS" if passed else "FAIL"})
+        actual_unit = None
+        if assertion.get("unit_selector"):
+            actual_unit = page.locator(assertion["unit_selector"]).inner_text().strip()
+            passed = passed and actual_unit == assertion["expected_unit"]
+        results.append({**assertion, "actual": actual, "actual_unit": actual_unit, "status": "PASS" if passed else "FAIL"})
     return results
 
 
