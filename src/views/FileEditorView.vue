@@ -295,14 +295,29 @@ const solutionGroups = computed(() => {
   }
   return [...groups.values()].sort((a, b) => a.number - b.number)
 })
+let lastTerminalOutputAt = 0
 function append(stream: OutputLine['stream'], text: string) {
+  lastTerminalOutputAt = performance.now()
   const list = outputTarget === 'output' ? output.value : consoleOutput.value
   const last = list.at(-1)
   if (last?.stream === stream) last.text += text
   else list.push({ stream, text })
   void nextTick(() => { const el = terminalEl.value; if (el) el.scrollTop = el.scrollHeight })
 }
-const runnerHooks = { output: append, status: (text: string) => runtimeStatus.value = text, ready: (version: string) => { pythonVersion.value = version; runtimeStatus.value = `Python ${version} 已就绪` } }
+function showRunStage(text: string) {
+  runtimeStatus.value = text
+  append('system', `${text}\n`)
+}
+const runnerHooks = {
+  output: append,
+  status: (text: string) => runtimeStatus.value = text,
+  ready: (version: string) => {
+    pythonVersion.value = version
+    runtimeStatus.value = engineName.value === 'jupyter' && pythonBusy.value
+      ? '正在运行 Python 代码…'
+      : `Python ${version} 已就绪`
+  },
+}
 /** 徽标文案：Jupyter 模式不谎报版本号（内核版本要等首次执行后才知道） */
 const interpreterLabel = computed(() => engineName.value === 'jupyter'
   ? 'Jupyter 内核'
@@ -310,7 +325,7 @@ const interpreterLabel = computed(() => engineName.value === 'jupyter'
 /* 进页面就取引擎配置：徽标与 tooltip 要如实说清「现在是什么环境、还没连上 / 没初始化」 */
 void ensureSandboxEngineConfig().then((config) => {
   if (!engineName.value) engineName.value = config.engine
-  if (pythonVersion.value) return
+  if (pythonVersion.value || pythonBusy.value) return
   runtimeStatus.value = config.engine === 'jupyter'
     ? `Jupyter 内核未连接（${config.kernelSpec || 'python3'}）· 首次运行自动创建`
     : 'Python 3.11 未初始化 · 首次运行需要加载环境'
@@ -331,7 +346,7 @@ async function ensureRunner(): Promise<PythonRunner | JupyterRunner> {
   const engine = IS_MOCK ? 'pyodide' : (config?.engine ?? 'pyodide')
   engineName.value = engine
   runner = engine === 'jupyter'
-    ? new JupyterRunner(runnerHooks, () => protoId.value)
+    ? new JupyterRunner(runnerHooks, () => protoId.value, config?.restoresSavedOutputs === true)
     : new PythonRunner(runnerHooks)
   /* 两种引擎行为不同（能装包/内存上限/是否离线），首次执行时在终端里说明用的是哪个 */
   if (!engineLogged) {
@@ -462,18 +477,23 @@ async function run() {
 }
 
 /**
- * 运行执行体。
- *
- * 只有一条路：把赛题数据 + 平台上已有的产物装进工作区 → 跑 → 产物回存平台。
- * 跨步骤传递全靠平台那一份，所以这里不存在「你这台机器行不行」的分支。
+ * 装载本次输入，执行代码，再保存这次生成的产物。
  */
 async function executeRun(code: string, path: string, session: string, generation: number): Promise<void> {
   const runId = ++execution
   pythonBusy.value = true
-  runtimeStatus.value = '正在装载代码与数据'
+  showRunStage('正在准备代码与附件…')
   snapshotController = new AbortController()
   const signal = snapshotController.signal
   const current = () => !signal.aborted && runId === execution && generation === lifecycle
+  const started = performance.now()
+  const waitTimer = setInterval(() => {
+    const now = performance.now()
+    if (current() && now - lastTerminalOutputAt >= 10_000) {
+      append('system', `已等待 ${Math.floor((now - started) / 1000)} 秒 · ${runtimeStatus.value}\n`)
+    }
+  }, 1000)
+  signal.addEventListener('abort', () => clearInterval(waitTimer), { once: true })
   try {
     const sources = files.value.filter(file => (sandbox.draftContent(file.path) != null) === editingDraft.value)
     const snapshot = await pythonSnapshot(sources, path, code, async node => {
@@ -494,8 +514,12 @@ async function executeRun(code: string, path: string, session: string, generatio
     if (!current()) return
     await loadCaseData(snapshot, caseInputs.filter(file => !staged?.has(file.url)), signal)
     if (!current()) return
-    await loadPrevOutput(snapshot, signal)
+    if (!(engine instanceof JupyterRunner && engine.restoresSavedOutputs)) {
+      showRunStage('正在回装历史产物…')
+      await loadPrevOutput(snapshot, signal)
+    }
     if (!current()) return
+    showRunStage('正在提交运行请求…')
     const result = await engine.run(code, path, snapshot)
     if (!current()) return
     receiveFiles(result.files)
@@ -514,7 +538,14 @@ async function executeRun(code: string, path: string, session: string, generatio
       }
     }
   }
-  finally { if (runId === execution && generation === lifecycle) { pythonBusy.value = false; snapshotController = undefined; runtimeStatus.value = '就绪' } }
+  finally {
+    clearInterval(waitTimer)
+    if (runId === execution && generation === lifecycle) {
+      pythonBusy.value = false
+      snapshotController = undefined
+      runtimeStatus.value = '就绪'
+    }
+  }
 }
 
 /**
@@ -577,13 +608,7 @@ async function landOutputs(files: PythonOutputFile[]): Promise<string> {
   return lines.join('\n') + '\n'
 }
 /**
- * 把上一轮产物装回工作区（跨步骤传递的关键）。
- *
- * 16 步案例里，第 2 步读的是第 1 步写出的中间文件。沙箱每次运行都会清空工作区，
- * 产物过去只活在内存里，于是第 2 步必然 FileNotFound。
- *
- * 唯一来源就是本站工作区：上一次运行结束时 `landOutputs` 把产物存到了服务端。
- * （2026-10-28 之前还有「本机 output/ 优先」这一路，已随本机副本一起撤掉。）
+ * 浏览器内核和旧版 Jupyter 后端通过运行快照恢复本站产物。
  */
 async function loadPrevOutput(snapshot: PythonFile[], signal: AbortSignal): Promise<void> {
   const existing = new Set(snapshot.map(file => file.path))

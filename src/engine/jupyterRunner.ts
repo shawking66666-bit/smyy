@@ -27,6 +27,7 @@ export class JupyterRunner {
     private hooks: PythonHooks,
     /** 取当前案例编号：必须每次现取，切换题目时 protoId 会变。 */
     private protoId: () => string,
+    readonly restoresSavedOutputs = false,
   ) {}
 
   run(code: string, path: string, files: PythonFile[]): Promise<PythonResult> {
@@ -77,7 +78,7 @@ export class JupyterRunner {
       await parseJupyterStream(response, (event) => {
         switch (event.type) {
           case 'status':
-            this.hooks.status(String(event.text ?? ''))
+            this.reportStatus(String(event.text ?? ''))
             break
           case 'stdout':
             this.markReady()
@@ -122,6 +123,7 @@ export class JupyterRunner {
 
       if (controller.signal.aborted) throw new DOMException('运行已停止', 'AbortError')
       if (!finished) throw new Error('执行连接已结束，但未收到完成确认；请停止后台任务后重试')
+      if (outputPaths.length) this.reportStatus(`正在加载本次生成的 ${outputPaths.length} 个产物…`)
       const collected = await this.collectOutputs(protoId, outputPaths, controller.signal)
       return {
         exitCode: hadError ? 1 : 0,
@@ -134,6 +136,12 @@ export class JupyterRunner {
         this.activeProtoId = ''
       }
     }
+  }
+
+  private reportStatus(text: string): void {
+    if (!text) return
+    this.hooks.status(text)
+    this.hooks.output('system', `${text}\n`)
   }
 
   private markReady(): void {

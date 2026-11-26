@@ -32,6 +32,7 @@
           :to="{ name: item.name }"
           class="nav-link"
           :class="{ on: activeName === item.name }"
+          :aria-current="activeName === item.name ? 'page' : undefined"
         >
           {{ item.label }}
         </RouterLink>
@@ -51,12 +52,16 @@
             class="nav-user"
             :class="{ on: menuOpen }"
             :title="userStore.displayName"
+            :aria-expanded="menuOpen"
+            aria-controls="site-account-menu"
+            @keydown.esc="menuOpen = false"
             @click="menuOpen = !menuOpen"
           >
             <span class="nav-user-name">{{ userStore.displayName }}</span>
             <i class="caret" :class="{ up: menuOpen }"></i>
           </button>
-          <div v-if="menuOpen" class="nav-menu">
+          <Transition name="account-menu">
+          <div v-if="menuOpen" id="site-account-menu" class="nav-menu" @keydown.esc="menuOpen = false">
             <RouterLink
               v-if="canAdminConsole"
               class="nav-menu-item"
@@ -68,6 +73,7 @@
             </RouterLink>
             <button class="nav-menu-item" @click="onLogout">退出登录</button>
           </div>
+          </Transition>
         </div>
         <button v-else class="nav-quit" @click="goLogin">登录</button>
       </div>
@@ -426,6 +432,21 @@ onUnmounted(() => {
 .nav-quit:hover {
   background: #f3fafa;
   color: #0b6e68;
+}
+
+.nav-link.on { color: #0b6e68; box-shadow: inset 0 -2px 0 #0e8f84; }
+.nav-link, .nav-pts, .nav-user, .nav-quit, .nav-menu-item { min-height: 40px; }
+.nav-pts:active, .nav-user:active, .nav-quit:active { transform: scale(.97); }
+.account-menu-enter-active, .account-menu-leave-active {
+  transition: opacity 160ms ease, transform 160ms ease;
+  transform-origin: top right;
+}
+.account-menu-enter-from, .account-menu-leave-to { opacity: 0; transform: translateY(-4px) scale(.98); }
+
+@media (prefers-reduced-motion: reduce) {
+  .account-menu-enter-active, .account-menu-leave-active { transition: opacity 120ms; }
+  .account-menu-enter-from, .account-menu-leave-to { transform: none; }
+  .nav-pts:active, .nav-user:active, .nav-quit:active { transform: none; }
 }
 
 @media (max-width: 820px) {

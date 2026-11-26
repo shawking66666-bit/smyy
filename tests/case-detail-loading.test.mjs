@@ -14,6 +14,10 @@ function detailEntry(overrides = {}) {
   const events = []
   const open = implementation('../src/legacy/prototype/core.ts', 'export function openDetail(', 'function renderDetail(', {
     detailGateId: '',
+    detailGateHost: null,
+    detailGateNavigation: '',
+    currentNavigationKey: () => '/p/p12',
+    $: () => null,
     recordCaseView: async () => 0,
     setProblemViews() {},
     guardDetail: async () => true,
@@ -44,6 +48,53 @@ test('访问闸门拒绝时不加载正文也不渲染', async () => {
   const { open, events } = detailEntry({ guardDetail: async () => false })
   await open('p14')
   assert.deepEqual(events, [])
+})
+
+test('详情读取中切换页面，迟到的成功和失败都不再改写页面', async () => {
+  for (const failed of [false, true]) {
+    let key = '/p/p12', finish
+    const response = new Promise((resolve, reject) => { finish = () => failed ? reject(Error('HTTP 503')) : resolve() })
+    const { open, events } = detailEntry({ currentNavigationKey: () => key, ensureCaseDetail: () => response })
+    const pending = open('p12')
+    await Promise.resolve()
+    key = '/member'
+    finish()
+    await pending
+    assert.deepEqual(events, [])
+  }
+})
+
+test('离开后回到相同路径，新 DOM 不接收旧详情请求', async () => {
+  let host = {}, finish
+  const response = new Promise(resolve => { finish = resolve })
+  const { open, events } = detailEntry({ $: () => host, ensureCaseDetail: () => response })
+  const pending = open('p12')
+  await Promise.resolve()
+  host = {}
+  finish()
+  await pending
+  assert.deepEqual(events, [])
+})
+
+test('同题旧请求尚未完成，重新挂载后的请求仍可正常呈现', async () => {
+  let host = {}
+  const responses = []
+  const { open, events } = detailEntry({
+    $: () => host,
+    ensureCaseDetail: () => new Promise(resolve => responses.push(resolve)),
+  })
+  const previous = open('p12')
+  await Promise.resolve()
+  host = {}
+  const current = open('p12')
+  await Promise.resolve()
+  assert.equal(responses.length, 2)
+  responses[0]()
+  await previous
+  assert.deepEqual(events, [])
+  responses[1]()
+  await current
+  assert.deepEqual(events, [['render', 'p12']])
 })
 
 test('无关题目的空板块不回退到微网；已上传文件进入案例渲染分支', () => {

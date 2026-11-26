@@ -1,0 +1,56 @@
+/* 独立覆盖原型生成样式，随主站挂载与卸载。 */
+.smyy-proto {
+  .hero::before { opacity: .16; }
+  .hero h1 { letter-spacing: -1px; text-wrap: balance; }
+  .hero p.sub { color: var(--ink-2); text-wrap: pretty; }
+  .hero-badge { box-shadow: none; color: var(--teal-700); }
+  .hero-reco { margin-top: 36px; }
+  .composer { border-color: var(--c-line-strong); box-shadow: 0 6px 24px rgb(11 110 104 / 7%); }
+  .composer:focus-within { border-color: var(--teal-600); box-shadow: 0 0 0 3px rgb(18 165 148 / 12%); }
+  .composer textarea::placeholder { color: var(--c-muted); }
+  .btn-send { box-shadow: 0 3px 8px rgb(11 110 104 / 16%); }
+  .btn-ghost, .icon-btn { color: var(--ink-2); }
+  .pcard, .gcard { border-radius: 12px; box-shadow: none; }
+  .pcard:hover, .gcard:hover { border-color: var(--c-line-strong); box-shadow: var(--sh-2); }
+  .pcard h3, .gcard h4 { color: var(--ink); }
+  .pcard .foot, .gcard p { color: var(--ink-2); }
+  .section { border-top: 1px solid var(--line); }
+  .sec-head h2 { color: var(--ink); }
+  .dtop::before { opacity: .25; }
+  .wtop { background: #fff; border-bottom-color: var(--line); }
+  .work-layout, .wmain, .stream { background: var(--bg); }
+  .wrail { border-left-color: var(--line); }
+  .rail-tab { color: var(--ink-2); }
+  .rail-tab.on { color: var(--blue-800); background: var(--blue-50); }
+
+  :where(button, a, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--teal-700);
+    outline-offset: 3px;
+    scroll-margin-block: 90px;
+  }
+
+  /* 输入区外框已有 focus-within，textarea 轮廓会被裁成工具栏上方的横线。 */
+  .composer textarea:focus-visible { outline: none; }
+
+  :where(button, a) {
+    transition: color 160ms, background-color 160ms, border-color 160ms, box-shadow 160ms;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :where(button, a) { transition: color 160ms, background-color 160ms, border-color 160ms, box-shadow 160ms, transform 180ms; }
+    :where(button, a):active:not(:disabled) { transform: scale(.98); }
+    .panel {
+      transition: opacity 180ms, display 180ms;
+      transition-behavior: allow-discrete;
+    }
+    .panel:not(.on) { opacity: 0; }
+    @starting-style {
+      .panel.on { opacity: 0; }
+    }
+  }
+}
+
+@media (max-width: 820px) {
+  .smyy-proto .hero h1 { letter-spacing: -.5px; }
+  .smyy-proto .hero-reco { margin-top: 24px; }
+}

@@ -1,6 +1,7 @@
 const staticImport = "import MineLibrary from '@/components/MineLibrary.vue'"
 const asyncComponent = `const MineLibrary = defineAsyncComponent({
   loader: () => import('@/components/MineLibrary.vue'),
+  delay: 0,
   loadingComponent: () => h('p', { class: 'mine mine-sub', role: 'status' }, '正在加载我的成果'),
   errorComponent: () => h('div', { class: 'mine', role: 'alert' }, [
     h('p', { class: 'mine-sub' }, '我的成果加载失败'),
@@ -9,6 +10,7 @@ const asyncComponent = `const MineLibrary = defineAsyncComponent({
 })`
 
 export function updateMineLibrary(source) {
+  source = source.replace(/(loader: \(\) => import\('@\/components\/MineLibrary.vue'\),)\n(?!  delay:)/, '$1\n  delay: 0,\n')
   if (!source.includes('const MineLibrary = defineAsyncComponent(')) {
     const vueImport = "import { onMounted, onUnmounted, computed, ref, watch } from 'vue'"
     const routeAnchor = 'const route = useRoute()'

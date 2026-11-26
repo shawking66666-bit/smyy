@@ -25,9 +25,14 @@
         <div class="case-card-cover">
           <img
             v-if="caseCoverOf(item) && !brokenCovers.has(item.protoId)"
-            :src="caseCoverOf(item)"
+            :key="caseCoverOf(item)"
+            :src="coverThumbnail(caseCoverOf(item)).src"
+            :srcset="coverThumbnail(caseCoverOf(item)).srcset"
             :alt="`${item.title} 封面`"
-            @error="markCoverBroken(item.protoId)"
+            loading="lazy"
+            decoding="async"
+            @load="($event.target as HTMLImageElement).classList.add('is-loaded')"
+            @error="onCardCoverError($event, item)"
           />
           <div v-else class="cover-empty">无封面</div>
           <span v-if="!item.coverImage && caseCoverOf(item)" class="cover-badge">内置封面</span>
@@ -504,6 +509,7 @@ import SiteSelect from '@/components/common/SiteSelect.vue'
 import SiteNav from '@/components/site/SiteNav.vue'
 import CaseDocumentPreview from '@/components/site/CaseDocumentPreview.vue'
 import { caseCoverOf } from '@/utils/caseCover'
+import { coverThumbnail, restoreOriginalCover } from '@/utils/coverThumbnail'
 import { caseCodeGroupLabel, groupCaseCodeFiles } from '@/utils/caseCodeGroups'
 import { hasBuiltinSection } from '@/utils/caseBuiltinContent'
 import {
@@ -1273,6 +1279,12 @@ function markCoverBroken(protoId: string) {
   const next = new Set(brokenCovers.value)
   next.add(protoId)
   brokenCovers.value = next
+}
+
+function onCardCoverError(event: Event, item: OutsourcedCaseCard) {
+  if (!restoreOriginalCover(event.target as HTMLImageElement, caseCoverOf(item))) {
+    markCoverBroken(item.protoId)
+  }
 }
 
 /**
@@ -2839,6 +2851,12 @@ async function removeCase(item: OutsourcedCaseCard) {
   height: 100%;
   object-fit: cover;
   display: block;
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+.case-card-cover img.is-loaded { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .case-card-cover img { transition: none; }
 }
 .summary {
   margin: 6px 0 0;

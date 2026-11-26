@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { getAnalysisHooks, guardDetail, guardWork } from './hooks'
+import { currentNavigationKey, getAnalysisHooks, guardDetail, guardWork } from './hooks'
 /* 外包案例库：详情页 / 沙箱入口都要读。 */
 import { ensureCaseDetail, ensureCaseReplay, outsourcedCase, recordCaseView } from '@/stores/outsourcedCases'
 
@@ -165,24 +165,30 @@ export function sendFromHome(){
    闸门是异步的（可能要调计费接口），所以入口与渲染拆成两个函数；
    同一张卡片连点只跑一次闸门，避免重复发扣费请求。 */
 var detailGateId='';
+var detailGateHost=null, detailGateNavigation='';
 
 export function openDetail(id){
   var pid=String(id||'');
-  if(!pid||detailGateId===pid) return;
+  var navigation=currentNavigationKey(), host=$('view-detail');
+  if(!pid || (detailGateId===pid && detailGateHost===host && detailGateNavigation===navigation)) return;
   detailGateId=pid;
-  /* 2026-11-03：浏览计数放在闸门**之前** —— 用户点了这道题就算一次访问。
-     放在渲染之后的话，余额不足被计费闸门拦下的账号点多少次都是 0。 */
+  detailGateHost=host;
+  detailGateNavigation=navigation;
+  // 请求完成时用户可能已经离开详情，不能再写旧页面或跳回旧题。
+  var isCurrent=function(){
+    return detailGateId===pid && currentNavigationKey()===navigation && $('view-detail')===host;
+  };
   recordCaseView(pid).then(function(views){
     if(views>0) setProblemViews(pid, views);
   });
   return guardDetail(pid).then(async function(ok){
-    if(!ok) return;
+    if(!ok || !isCurrent()) return;
     await ensureCaseDetail(pid);
-    renderDetail(pid);
+    if(isCurrent()) renderDetail(pid);
   }).catch(function(error){
-    toast('案例内容读取失败：'+(error instanceof Error ? error.message : '请稍后重试'));
+    if(isCurrent()) toast('案例内容读取失败：'+(error instanceof Error ? error.message : '请稍后重试'));
   }).finally(function(){
-    if(detailGateId===pid) detailGateId='';
+    if(isCurrent()) detailGateId='';
   });
 }
 

@@ -1,8 +1,10 @@
 /** 局部生成启动逻辑，避免旧全量生成器覆盖外壳中其他已演进的代码。 */
 export function updateShellStartup(source) {
   source = source.replace(/\r\n/g, '\n')
-  source = source.replace(/onUnmounted\(\(\) => \{(?:\n  shellMounted = false)*/, 'onUnmounted(() => {\n  shellMounted = false')
+  source = source.replace(/onUnmounted\(\(\) => \{([\s\S]*?)\n\}\)/, (_, body) =>
+    'onUnmounted(() => {\n  shellMounted = false' + body.replace(/\n  shellMounted = false/g, '') + '\n})')
   const changes = [
+    ["  isLogged: () => userStore.isLogged,", "  isLogged: () => userStore.isLogged,\n  navigationKey: () => route.fullPath,"],
     ['<section id="view-home" class="view on">', '<section id="view-home" class="view" :class="{ on: route.name === \'home\' }">'],
     ['<section id="view-detail" class="view">', '<section id="view-detail" class="view" :class="{ on: route.name === \'problem\' }">'],
     ['<section id="view-work" class="view">', '<section id="view-work" class="view" :class="{ on: route.name === \'work\' }">'],
@@ -10,6 +12,7 @@ export function updateShellStartup(source) {
     ['id="nv-home" class="on"', 'id="nv-home" :class="{ on: route.name === \'home\' }"'],
     ['id="nv-mine" onclick=', 'id="nv-mine" :class="{ on: route.name === \'mine\' }" onclick='],
     ['function applyRoute(path: string): void {', 'function applyRoute(path: string, force = false): void {'],
+    ["if (want === 'work' && !core.state.workTitle) {", "// 保留题名不代表新挂载的对话容器已经恢复。\n  if (want === 'work' && (force || !core.state.workTitle)) {"],
     ["if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return", "if (!force && core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return"],
     ['if (syncing) return', 'if (syncing || !casesBooted) return'],
     ['onUnmounted(() => {', 'onUnmounted(() => {\n  shellMounted = false'],

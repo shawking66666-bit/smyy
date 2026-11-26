@@ -321,6 +321,7 @@ function sandboxIdOf(protoId?: string | null): string {
 
 const MineLibrary = defineAsyncComponent({
   loader: () => import('@/components/MineLibrary.vue'),
+  delay: 0,
   loadingComponent: () => h('p', { class: 'mine mine-sub', role: 'status' }, '正在加载我的成果'),
   errorComponent: () => h('div', { class: 'mine', role: 'alert' }, [
     h('p', { class: 'mine-sub' }, '我的成果加载失败'),
@@ -385,6 +386,7 @@ watch(paymentPromptActive, active => {
 
 setPrototypeNavHooks({
   isLogged: () => userStore.isLogged,
+  navigationKey: () => route.fullPath,
   requireLogin: (view) => {
     void router.push({ name: 'login', query: { redirect: pathOf(view) } })
   },
@@ -814,7 +816,8 @@ function snapshotWork(rail = false): void {
 function applyRoute(path: string, force = false): void {
   const want = path.startsWith('/p/') ? 'detail' : path === '/mine' ? 'mine' : path === '/work' ? 'work' : 'home'
   if (!force && core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return
-  if (want === 'work' && !core.state.workTitle) {
+  // 保留题名不代表新挂载的对话容器已经恢复。
+  if (want === 'work' && (force || !core.state.workTitle)) {
     const t = currentTask()
     if (t) {
       selectTask(t.id)
@@ -1006,8 +1009,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  core.closeMicrogridReplay()
   shellMounted = false
+  core.closeMicrogridReplay()
   if (snapTimer) window.clearInterval(snapTimer)
   if (tickTimer) window.clearInterval(tickTimer)
   if (pushTimer) window.clearInterval(pushTimer)

@@ -16,6 +16,7 @@
 export interface PrototypeNavHooks {
   /** 当前是否已登录 */
   isLogged: () => boolean
+  navigationKey?: () => string
   /** 要求登录：由接入方决定跳哪里，并记下登录后要回到哪个视图 */
   requireLogin: (redirectView: string) => void
   /**
@@ -474,6 +475,10 @@ let navHooks: PrototypeNavHooks | null = null
 
 export function setPrototypeNavHooks(hooks: PrototypeNavHooks | null): void {
   navHooks = hooks
+}
+
+export function currentNavigationKey(): string {
+  return navHooks?.navigationKey?.() || ''
 }
 
 /**

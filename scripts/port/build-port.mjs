@@ -34,6 +34,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { updateShellStartup } from './shell-startup.mjs'
+import { updateDetailNavigation } from './detail-navigation.mjs'
 import { updateMineLibrary } from './mine-library.mjs'
 import { generateArtifactWorkbench } from './artifact-workbench.mjs'
 import { generateWorkbenchStatus, updateWorkbenchStatus } from './workbench-status.mjs'
@@ -162,6 +163,10 @@ if (process.argv.includes('--navigation-only')) {
   const source = fs.readFileSync(file, 'utf8')
   const updated = updateShellNavigation(source)
   if (source !== updated) fs.writeFileSync(file, updated)
+  const coreFile = path.join(SRC, 'legacy/prototype/core.ts')
+  const coreSource = fs.readFileSync(coreFile, 'utf8')
+  const coreUpdated = updateDetailNavigation(coreSource)
+  if (coreSource.replace(/\r\n/g, '\n') !== coreUpdated) fs.writeFileSync(coreFile, coreUpdated)
   console.log('PrototypeShell navigation generated')
   process.exit(0)
 }

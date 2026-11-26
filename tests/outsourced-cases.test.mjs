@@ -33,7 +33,9 @@ const bundled = await build({
   stdin: {
     contents: `
       export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases';
-      export { applyCaseLibrary, pcardHTML } from '@/legacy/prototype/home';
+      export { applyCaseLibrary, pcardHTML, loadCarouselCovers } from '@/legacy/prototype/home';
+      export { coverThumbnail, restoreOriginalCover } from '@/utils/coverThumbnail';
+      export { createPinia, setActivePinia } from 'pinia';
       export { PROBLEMS, BASE_PROBLEMS } from '@/legacy/prototype/data/problems';
       export { caseCoverOf } from '@/utils/caseCover';
     `,
@@ -44,7 +46,10 @@ const bundled = await build({
   platform: 'browser',
   format: 'esm',
   write: false,
-  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.BASE_URL': '"/smyy/"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    'import.meta.env': JSON.stringify({ BASE_URL: '/smyy/', VITE_AUTH_MODE: 'local' }),
+  },
   plugins: [
     {
       name: 'test-alias',
@@ -58,6 +63,54 @@ const bundled = await build({
   ],
 })
 const mod = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'))
+const storage = new Map()
+globalThis.localStorage = {
+  getItem: key => storage.get(key) ?? null,
+  setItem: (key, value) => storage.set(key, String(value)),
+  removeItem: key => storage.delete(key),
+}
+mod.setActivePinia(mod.createPinia())
+
+test('卡片使用两档缩略图，外部和内置资源保留原地址', () => {
+  const src = '/case-files/p13/cover/cover-123.png'
+  const thumbnail = mod.coverThumbnail(src)
+  assert.equal(thumbnail.src, src + '/thumbnail.jpg?width=480')
+  assert.match(thumbnail.srcset, /width=480 1x, .*width=960 2x$/)
+  for (const other of ['/cases/p1/cover/cover.jpg', 'https://cdn.test/image.png', '/case-files/p1/cover/a.webp']) {
+    assert.deepEqual(mod.coverThumbnail(other), { src: other })
+  }
+  const card = mod.pcardHTML({ id: 'p13', title: '封面测试', coverImage: src }, true)
+  assert.match(card, /data-src="\/case-files\/p13\/cover\/cover-123.png\/thumbnail.jpg/)
+  assert.doesNotMatch(card, /\ssrc="/)
+})
+
+test('缩略图失败后只回退一次原图并移除响应式候选', () => {
+  const attributes = new Map([['srcset', 'thumbnail 1x']])
+  const image = { hasAttribute: key => attributes.has(key), removeAttribute: key => attributes.delete(key) }
+  assert.equal(mod.restoreOriginalCover(image, '/original.png'), true)
+  assert.equal(image.src, '/original.png')
+  assert.equal(mod.restoreOriginalCover(image, '/original.png'), false)
+})
+
+test('轮播首屏仅请求可见项和相邻项，跳转及循环后继续补齐', () => {
+  const images = Array.from({ length: 30 }, (_, i) => ({
+    dataset: { src: `/cover-${i}.jpg`, srcset: `/cover-${i}.jpg 1x` },
+    attributes: {},
+    setAttribute(key, value) { this.attributes[key] = value },
+    removeAttribute(key) { if (key === 'data-src') delete this.dataset.src },
+  }))
+  const track = { children: images.map(image => ({ querySelector: () => image.dataset.src ? image : null })) }
+  mod.loadCarouselCovers(track, 4)
+  assert.deepEqual(images.flatMap((image, i) => image.src ? [i] : []), [3, 4, 5, 6, 7])
+  assert.equal(images[4].attributes.fetchpriority, 'high')
+  assert.equal(images[3].attributes.fetchpriority, 'low')
+  assert.equal(images[4].loading, 'eager')
+  mod.loadCarouselCovers(track, 20)
+  assert.deepEqual(images.slice(19, 24).map(image => !!image.src), [true, true, true, true, true])
+  mod.loadCarouselCovers(track, 0)
+  assert.ok(images[0].src)
+  assert.equal(images[15].src, undefined)
+})
 
 const deferred = () => {
   let resolve
