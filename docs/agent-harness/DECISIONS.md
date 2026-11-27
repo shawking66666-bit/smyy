@@ -1,5 +1,13 @@
 # Stable Development Decisions
 
+## 2026-11-27 建模验收区分必需检查与可选人工复核
+
+P0 review 的 required 缺省为 true，只有显式 false 的可选人工检查可有依据地保留 NOT_TESTED；数值检查不允许可选，S1 冻结的必需性不能被 S3 降级。新任务从已审核逐问完整分析和用户选模生成代码，历史 global-route 仅保留兼容。库外方法使用 method_id=null 和稳定 model_id，不伪造方法卡片。总控汇总选择，由原产出方更新全局台账；验收通过后父会话采纳真实产物引用。继续按实际依赖影响失效/复跑，不扩大删除范围。本地修改及回归见 [修复记录](tasks/2026-11-27-modeling-conflict-repair.md)。
+
+## 2026-11-27 数学建模助手按用途减少新增文件
+
+总控与全部子智能体在生成前统一读取公共交接协议的“最小必要输出”。未发布且未被审核/下游绑定的工作件固定路径复用，正式版本及依赖沿用已有追溯协议。临时件不登记，必要 QA 仍交接；不通过减少验收覆盖控制数量。先约束新增输出，不改后端、不删历史文件、不新增清理清单体系。具体范围与静态验证见 [任务记录](tasks/2026-11-27-modeling-output-discipline.md)。本地定义不代表线上已生效。
+
 This file records durable decisions that affect how coding agents work on this
 repository. For architecture decisions with trade-offs, create a separate ADR
 under `adr/`.

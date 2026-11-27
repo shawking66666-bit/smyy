@@ -9,7 +9,7 @@ description: 对用户回传清单与 S3 输出契约做离线确定性文件、
 
 逐问 P0 契约、状态和返工规则以 `references/P0逐问核验.md` 为准。检查 `return_check.json` 的总体状态及 `p0.status`。`NEEDS_REVIEW` 须在对应阶段逐项出具证据，`NOT_TESTED` 不能视为 P0 通过。独立质检仍需审查题面及检查依据。
 
-只接受本次 `case_id` 的 S3 `spec.json`、`expected_outputs.json`，以及用户上传 `return_manifest.json` 所在目录。先加载 `mm-0-路径与会话隔离`。禁止执行用户代码。经 `run.cmd verify_return.py --spec <本轮可读路径> --expected <本轮可读路径> --problem-contract <当前题目契约> --return-dir <本轮可读路径> --out artifacts/<case_id>/qa/return_check.json` 执行。总体 `status=PASS` 是进入独立质检的前置条件，正式证据还需通过对应的 P0 与独立质检。
+只接受本次 `case_id` 的 S3 `spec.json`、`expected_outputs.json`，以及用户上传 `return_manifest.json` 所在目录。先加载 `mm-0-路径与会话隔离`。禁止执行用户代码。经 `<RUN> "<实际MM4脚本目录>/verify_return.py" --spec <本轮可读路径> --expected <本轮可读路径> --problem-contract <当前题目契约> --return-dir <本轮可读路径> --out artifacts/<case_id>/qa/return_check.json` 执行，运行器按路径技能选择当前宿主。总体 `status=PASS` 是进入独立质检的前置条件，正式证据还需通过对应的 P0 与独立质检。
 
 从 S3 起约定机器可核对的最小结构：`spec.json` 包含非空 `case_id`、`code_revision`、`source_code_sha256`、`input_data_sha256`；`expected_outputs.json` 包含同一 `case_id`、`code_revision` 和非空 `outputs` 数组，每项至少有 `path`（仅相对路径）、`question_id`、`kind` (`json|csv|xlsx|png|jpeg`)，数值类必须声明 `fields`（字段名及 `unit`，若无量纲使用 `1`），可选 `min_rows`；`return_manifest.json` 含同版号与两份 hash、`exit_code: 0`、`run_timestamp`、`files`（每项 `path`、`sha256`、`question_id`、`kind`；数值类还须 `units`（字段名到单位的映射，逐项与 S3 契约一致）），并附 `run_log.txt`。少字段直接 FAIL，不猜测或补写用户文件。文件逐项登记为可信证据时还需要问题对应、CSV/JSON/XLSX 字段与单位、非有限数和 SHA-256 均通过。输入文件和源码的原始 hash 应由 S3 另行保存并与实际文件对账；本脚本只验证回传声明是否与 S3 已冻结声明一致，不能自行证明 S3 声明真实。
 

@@ -122,7 +122,9 @@ def check_outputs(contract, expected, question_ids, contract_hash):
             issues.append(f"{key} 结果文件、采样或结束规则未继承 S1 契约")
     checks = {(item["question_id"], item["id"]): item for item in p0.get("checks", [])}
     for key, requirement in runtime.items():
-        if any(checks.get(key, {}).get(field) != value for field, value in requirement.items()):
+        check = checks.get(key, {})
+        if (check.get("required", True) != requirement.get("required", True)
+                or any(check.get(field) != value for field, value in requirement.items() if field != "required")):
             issues.append(f"{key} 运行检查缺失或未继承 S1 判据")
     return issues
 

@@ -7,7 +7,8 @@
     ],
     "checks": [
       {"id": "q01_range", "question_id": "q01", "path": "results/q01.csv", "source": "题面第 2 页的非负约束", "type": "range", "column": "amount", "min": 0, "unit": "元"},
-      {"id": "q01_balance", "question_id": "q01", "path": "results/q01.csv", "source": "已确认分析中的结算式", "type": "linear", "terms": [{"column": "amount", "coefficient": 1}, {"column": "part_a", "coefficient": -1}, {"column": "part_b", "coefficient": -1}], "operator": "eq", "target": 0, "tolerance": 0.01, "unit": "元"}
+      {"id": "q01_balance", "question_id": "q01", "path": "results/q01.csv", "source": "已确认分析中的结算式", "type": "linear", "terms": [{"column": "amount", "coefficient": 1}, {"column": "part_a", "coefficient": -1}, {"column": "part_b", "coefficient": -1}], "operator": "eq", "target": 0, "tolerance": 0.01, "unit": "元"},
+      {"id": "q01_optional_comparison", "question_id": "q01", "source": "示例：题面与已审模型均不要求的额外对照，实际是否可选须按本题确认", "type": "review", "required": false, "review": "记录是否执行额外对照及其证据；未执行时如实说明原因，不算作通过"}
     ]
   }
 }

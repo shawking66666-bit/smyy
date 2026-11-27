@@ -13,7 +13,7 @@ S1b 完整分析及交接时，按 [求解前模型验收](../mm-3-模型算法�
 
 S1a 全局审核只确认题意、事实、题面约束、输入输出、依赖及候选路线。`analysis_quote` 摘录全局正文对交付要求的解释、输入来源、边界和候选处理方向，不要求未选模型的完整方程；单纯复制题目或罗列文件名仍不通过。题面直接给出的公式、采样和终点不能省略。此处 PASS 仅批准全局范围。
 
-S1b 完整稿及下游交接仍审核数学五件套、可实施台账、共享定义及选模依据；摘录必须说明如何计算、判定或形成交付，不能用全局概览替代。用户跳过逐问交互时，先沿推荐路线补齐完整模型并审核，才可用 `--global-route` 交接。脚本不自动判断数学是否完整，语义审核不得省略。
+S1b 完整稿及下游交接审核数学五件套、可实施台账、共享定义及用户选模依据；摘录必须说明如何计算、判定或形成交付，不能用全局概览替代。新任务必须形成已审逐问完整分析；用户要求直接出代码时复用已有合格分析，缺问返回 S1b 补齐，不默认采用推荐模型。`--global-route` 仅兼容历史已确认选模且具有完整模型和有效审核证据的全局稿，不作为新任务跳过逐问分析的入口。脚本不自动判断数学是否完整，语义审核不得省略。
 
 ## 检查清单
 - 每个题面子问均有稳定 question_id、目标、输入、输出、约束和完成判据；无漏问/擅自扩题。
@@ -38,7 +38,7 @@ S1b 完整稿及下游交接仍审核数学五件套、可实施台账、共享�
 - `reviewed_sha256` 对象。以 `facts`、`contract`、`solution_map`、`global_index`、`global_analysis` 和实际逐问的 `qNN_index`、`qNN_analysis` 为键，使用本次读取文件的真实 SHA-256。被替换的正文或契约重新复核。
 - 适用时写 `numeric_checks`。关键数值从原式和附件复算，按 `mm-4-用户回传确定性核验/references/仿真数值证据.md` 登记公式因子与量纲；计划中的收敛性、守恒和对照试验登记为运行待验。
 
-用 `<RUN> "<实际脚本路径>/check_analysis.py" --facts <facts> --contract <problem_contract> --solution-map <solution_map> --global-index <index> --global-analysis <markdown> --review <analysis_review> --out <QA报告>`，逐问每次追加 `--question <index> <markdown>`。仅走全局稿的问在下游预检传 `--global-route qNN`。S3 静态验收追加 `--expected-outputs <expected_outputs>`，范围与实际派发的问一致。只有退出码 0 且报告 `PASS` 才能对本次范围确认发布或交接；记录报告实际路径和哈希，沿用现有 QA 台账。脚本校验复核记录、附件事实、版本和映射，题面与公式的语义复核仍由总控或独立质检完成。
+用 `<RUN> "<实际脚本路径>/check_analysis.py" --facts <facts> --contract <problem_contract> --solution-map <solution_map> --global-index <index> --global-analysis <markdown> --review <analysis_review> --out <QA报告>`，新任务逐问追加 `--question <index> <markdown>`。历史全局稿兼容分支满足上述条件后才传 `--global-route qNN`。S3 静态验收追加 `--expected-outputs <expected_outputs>`，范围与实际派发的问一致。只有退出码 0 且报告 `PASS` 才能对本次范围确认发布或交接；记录报告实际路径和哈希，沿用现有 QA 台账。脚本校验复核记录、附件事实、版本和映射，题面与公式的语义复核仍由总控或独立质检完成。
 
 旧会话缺新字段时可继续阅读现有稿件。进入新一轮发布或下游交接时，按原产出方流程补齐本次涉及的字段，必要时从原附件重跑只读探针。已确认的选模沿用现有记录。局部交付用 `--question` 或 `--global-route` 指定范围，并复核其共享依赖，其他问题留在原阶段。无指定时核对全局题目交付。
 
