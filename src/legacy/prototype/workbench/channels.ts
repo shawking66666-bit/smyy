@@ -253,7 +253,7 @@ export function animRailRender(){
   var it=animRailPick(list);
   var stage;
   if(it){
-    stage='<div class="stage whole-animation-stage" id="rail-anim-stage">'+animRealFrameHTML(String(it.k))+'</div>';
+    stage='<div class="stage whole-animation-stage" id="rail-anim-stage"><button type="button" class="whole-animation-exit" aria-label="退出可视化全屏">退出全屏</button>'+animRealFrameHTML(String(it.k))+'</div>';
   }else{
     var tip=st==='running'?'正在构建整题可视化':(st==='failed'?'这一题没有拿到可视化演示':'等待整题可视化');
     stage='<div class="stage dim"><div class="stage-empty">'+esc(tip)+
@@ -283,6 +283,11 @@ export function animRailRender(){
   hookAnimFrame(host);
   host.querySelector('#rail-anim-expand')?.addEventListener('click',function(){
     host.querySelector('#rail-anim-stage')?.requestFullscreen().catch(function(){ toast('请使用浏览器全屏查看演示'); });
+  });
+  host.querySelector('.whole-animation-exit')?.addEventListener('click',function(){
+    if(document.fullscreenElement===host.querySelector('#rail-anim-stage')){
+      document.exitFullscreen().then(function(){ host.querySelector('#rail-anim-expand')?.focus({preventScroll:true}); });
+    }
   });
 
   /* 把旧 iframe 原样搬回新结构（同档同 URL 才有意义）—— 搬节点不重载文档，

@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Document, ArrowRight, FolderChecked, Refresh, Delete, ChatLineRound } from '@element-plus/icons-vue'
-import SavedAchievementPreview from '@/components/SavedAchievementPreview.vue'
 import { latestAchievementGroups, readSavedAchievement, savedCategoryLabels, type SavedAchievement } from '@/api/savedAchievements'
 import { uploadAttachment } from '@/api/attachment'
 import { listSessions } from '@/api/session'
@@ -13,6 +12,7 @@ import { beginTask, hydrateTasks, loadTasks, patchTask, selectTask, setTaskThrea
 import { useUserStore } from '@/stores/user'
 
 const library = createAchievementLibrary()
+const SavedAchievementPreview = defineAsyncComponent(() => import('@/components/SavedAchievementPreview.vue'))
 const { sessions, loading, error, deletingId, savingId, trash } = library
 const preview = ref<SavedAchievement | null>(null)
 const openingId = ref('')
@@ -206,7 +206,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
             <p class="ach-time">更新于 {{ timeOf(session) }}</p>
             <p v-if="session.sourceAvailable === false && !trash" class="achievement-note">原对话已清理 成果仍可查看和下载</p>
             <div class="ach-files">
-              <button v-for="file in session.savedFiles" :key="file.id" class="ach-btn" type="button" @click="preview = preview?.id === file.id ? null : file"><Document aria-hidden="true" />{{ savedCategoryLabels[file.category] }}</button>
+              <button v-for="file in session.savedFiles" :key="file.id" class="ach-btn" type="button" :aria-expanded="preview?.id === file.id" @click="preview = preview?.id === file.id ? null : file"><Document aria-hidden="true" />{{ savedCategoryLabels[file.category] }}</button>
             </div>
           </div>
         </div>
