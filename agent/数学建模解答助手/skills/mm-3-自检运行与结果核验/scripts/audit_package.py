@@ -896,16 +896,18 @@ def audit_validation(qc: dict, pkg: Path, audit: Audit) -> None:
             continue
         calls = 0
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
+            if isinstance(node, ast.Assert):
+                calls += 1
+            elif isinstance(node, ast.Call):
                 name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
                 calls += bool(re.fullmatch(r"(?:check|require|validate|assert)_\w+", name))
         if calls == 0:
             audit.add("V01_validation_calls", FAIL,
                       f"{rel} 没有任何校验函数调用；每个问题模块至少要对表头、值域、"
                       "有限性、守恒、日历覆盖做检查")
-        elif calls < 2:
-            audit.add("V01_validation_calls", WARN,
-                      f"{rel} 只有 {calls} 处校验调用，覆盖不足")
+        else:
+            audit.add("V01_validation_calls", PASS,
+                      f"{rel} 发现 {calls} 处校验或断言；实际覆盖须对照 validation_plan 独立核对")
 
 
 def audit_template(pkg: Path, expected: dict, audit: Audit) -> None:

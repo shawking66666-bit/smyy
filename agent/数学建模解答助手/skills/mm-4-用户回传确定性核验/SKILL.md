@@ -5,6 +5,8 @@ description: 对用户回传清单与 S3 输出契约做离线确定性文件、
 
 # S4 用户回传确定性核验
 
+复用历史结果时，按 [结果复用与按依赖重跑](../mm-3-输出契约图表代码与用户运行包/references/结果复用与按依赖重跑.md) 保留原运行版本及冻结契约，使用原 spec、expected_outputs 和回传清单严格核验，再由总控与独立质检核对当前适用性。下文“本次”对这类核验指该原始运行；不得改写哈希、放宽版号核对或把不同版本拼成一次新执行。未经当前适用性复核的历史结果不能直接成为正式结论。
+
 逐问 P0 契约、状态和返工规则以 `references/P0逐问核验.md` 为准。检查 `return_check.json` 的总体状态及 `p0.status`。`NEEDS_REVIEW` 须在对应阶段逐项出具证据，`NOT_TESTED` 不能视为 P0 通过。独立质检仍需审查题面及检查依据。
 
 只接受本次 `case_id` 的 S3 `spec.json`、`expected_outputs.json`，以及用户上传 `return_manifest.json` 所在目录。先加载 `mm-0-路径与会话隔离`。禁止执行用户代码。经 `run.cmd verify_return.py --spec <本轮可读路径> --expected <本轮可读路径> --problem-contract <当前题目契约> --return-dir <本轮可读路径> --out artifacts/<case_id>/qa/return_check.json` 执行。总体 `status=PASS` 是进入独立质检的前置条件，正式证据还需通过对应的 P0 与独立质检。

@@ -8,7 +8,7 @@ SCRIPTS = Path(__file__).resolve().parents[2] / (
     "agent/数学建模解答助手/skills/mm-3-自检运行与结果核验/scripts"
 )
 sys.path.insert(0, str(SCRIPTS))
-from audit_package import Audit, audit_budget, audit_data_rules, audit_parameters, audit_source, parse_quality_contract
+from audit_package import Audit, audit_budget, audit_data_rules, audit_parameters, audit_source, audit_validation, parse_quality_contract
 import importlib.util
 validator_spec = importlib.util.spec_from_file_location("generated_validate", SCRIPTS.parent / "templates/validate.py")
 validator = importlib.util.module_from_spec(validator_spec)
@@ -16,6 +16,21 @@ validator_spec.loader.exec_module(validator)
 
 
 class CodeAuditApplicabilityTest(unittest.TestCase):
+    def test_validation_coverage_is_not_inferred_from_call_count(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            package = Path(workdir)
+            (package / "src").mkdir()
+            entry = package / "src/run_q01_solve.py"
+            quality = {"validation_plan": [{"check": "题面非负要求", "implementation": "src/run_q01_solve.py"}]}
+            for source, expected in [("require_problem_conditions(data)\n", "PASS"),
+                                     ("assert result >= 0\n", "PASS"),
+                                     ("result = 0\n", "FAIL")]:
+                entry.write_text(source, encoding="utf-8")
+                audit = Audit()
+                audit_validation(quality, package, audit)
+                self.assertEqual(audit.worst("V01_validation_calls"), expected)
+
+
     def test_question_entry_is_audited_and_minimum_one_is_allowed(self):
         with tempfile.TemporaryDirectory() as workdir:
             package = Path(workdir)

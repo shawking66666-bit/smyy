@@ -139,7 +139,7 @@ code/selftest/
 | L0 `P06_price_sum` FAIL | 价格字段被求和 | 拆累计量/价格组，价格用加权均值 |
 | L0 `P08_parameter_level` FAIL | 全局常数抹平异质性 | 改单元级或写 `pooling_reason` |
 | L0 `P10_placeholder` FAIL | 结果含【待…】 | 真实读取上游结果；确实缺数据用 null + DEFERRED |
-| L0 `V01_validation_calls` FAIL | 零校验 | 复用 `templates/validate.py`，每个分问模块至少 2 处适用调用 |
+| L0 `V01_validation_calls` FAIL | 零校验 | 复用 `templates/validate.py`，按本问 validation_plan 核对关键条件与实际实现，不按调用次数凑数 |
 | L1 `data_architecture:*` FAIL | 公共模块/协议/接口/调用不全或明显导入副作用 | 补齐统一数据入口与分问调用，将读取、求解、写出移到受主入口保护的函数内，不通过删除协议绕过 |
 | L1 `encoding:requirements.txt` FAIL | 中文注释 + 无 coding 声明 | 注释改英文或首行加 `# -*- coding: utf-8 -*-` |
 | L1 `deps:undeclared` FAIL | import 了没声明的包 | 补进 `requirements.txt`（带版本范围） |
