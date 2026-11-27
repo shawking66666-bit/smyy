@@ -177,6 +177,21 @@ export interface TeamInfo {
   members: TeamMember[]
 }
 
+/** 批量导入成员的单行结果（status: ADDED / SKIP / ERROR） */
+export interface BatchImportRow {
+  username: string
+  name: string | null
+  status: 'ADDED' | 'SKIP' | 'ERROR'
+  reason?: string | null
+}
+
+/** 批量导入成员汇总 */
+export interface BatchImportResult {
+  added: number
+  skipped: number
+  details: BatchImportRow[]
+}
+
 export interface QuotaApplication {
   id: string
   teamId?: string
@@ -322,6 +337,25 @@ export const memberApi = {
 
   removeMember: (memberId: string) =>
     http.delete<void>(`${BASE}/team/members/${encodeURIComponent(memberId)}`),
+
+  /**
+   * 批量导入团队成员（全流程）：后端按用户名到认证平台查存在、不存在则开户，再入队。
+   * 前端只提交名单，不再直连认证平台（跨站 Cookie 受 SameSite 限制）。
+   */
+  batchImportMembers: (payload: {
+    teamId?: string
+    /** 认证平台子系统 id；不传则后端用配置的默认值 */
+    clientId?: string
+    defaultPassword?: string
+    members: Array<{
+      username: string
+      name?: string
+      phone?: string
+      email?: string
+      password?: string
+      studentNo?: string
+    }>
+  }) => http.post<BatchImportResult>(`${BASE}/team/members/batch`, payload),
 
   myApplications: () => http.get<QuotaApplication[]>(`${BASE}/team/applications`),
 
