@@ -187,6 +187,23 @@
         </div>
       </div>
 
+      <!-- 移除成员确认：与站内弹窗同风格，不用浏览器原生 confirm -->
+      <div v-if="confirmRemove" class="modal-mask" @click.self="confirmRemove = null">
+        <div class="modal modal-confirm" role="dialog" aria-modal="true" aria-label="移除成员确认">
+          <h2>移除成员</h2>
+          <p class="modal-sub">
+            确定移除「{{ confirmRemove.name }}」吗？其未使用的额度将退回团队池。
+          </p>
+          <div class="modal-acts">
+            <span class="req-hint">已消费的额度不会退回</span>
+            <div class="acts-right">
+              <button class="ghost" @click="confirmRemove = null">取消</button>
+              <button class="solid danger" @click="confirmRemove && doRemoveConfirmed()">确定移除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 批量导入成员：Excel/CSV → 认证平台校验/开户 → smyy 入队 -->
       <div v-if="canManage && showImport" class="modal-mask" @click.self="closeImport">
         <div class="modal" role="dialog" aria-modal="true" aria-label="批量导入成员" style="max-width: 620px">
@@ -218,10 +235,15 @@
           </div>
 
           <div v-if="importSummary" class="import-summary">
-            <p><b>导入完成</b>：成功 {{ importSummary.added }}，跳过 {{ importSummary.skipped }}。</p>
+            <p>
+              <b>导入完成</b>：新增 {{ importSummary.added }}
+              <template v-if="importSummary.skipped">，未新增 {{ importSummary.skipped }}</template>
+              <template v-if="importSummary.failed">，失败 {{ importSummary.failed }}</template>。
+            </p>
             <ul class="import-detail">
-              <li v-for="(r, i) in importSummary.rows" :key="i" :class="r.ok ? 'ok' : 'bad'">
-                {{ r.username }} — {{ r.text }}
+              <li v-for="(r, i) in importSummary.rows" :key="i" :class="r.level">
+                <span class="who">{{ r.label }}</span>
+                <span class="what">{{ r.text }}</span>
               </li>
             </ul>
           </div>
@@ -330,8 +352,12 @@ const importTotal = ref(0)
 const importError = ref('')
 const importSummary = ref<{
   added: number
+  /** 未新增（已在团队中 / 名单内重复 / 达上限） */
   skipped: number
-  rows: Array<{ username: string; ok: boolean; text: string }>
+  /** 真正的失败（如已加入其他团队、开户失败） */
+  failed: number
+  /** level: ok=新增成功 / skip=已在团队中跳过 / bad=失败 */
+  rows: Array<{ label: string; level: 'ok' | 'skip' | 'bad'; text: string }>
 } | null>(null)
 const importProgress = computed(() =>
   importTotal.value > 0 ? Math.round((importDone.value / importTotal.value) * 100) : 0,
@@ -479,15 +505,25 @@ async function doAverage(): Promise<void> {
   }
 }
 
-/** 移除成员：后端会校验操作者身份并退回未用额度；团队管理员本身不可移除 */
-async function doRemoveMember(member: { id: string; name?: string | null; role: string }): Promise<void> {
+/** 待确认移除的成员（非空时显示站内确认弹窗） */
+const confirmRemove = ref<{ id: string; name: string } | null>(null)
+
+/** 点击「移除」：先弹站内确认框，不直接调接口 */
+function doRemoveMember(member: { id: string; name?: string | null; role: string }): void {
   if (removingId.value || member.role === 'team_admin') return
-  const name = member.name || '该成员'
-  if (!window.confirm(`确定移除「${name}」吗？其未使用的额度将退回团队池。`)) return
-  removingId.value = member.id
+  confirmRemove.value = { id: member.id, name: member.name || '该成员' }
+}
+
+/** 确认后真正移除：后端会校验操作者身份并退回未用额度 */
+async function doRemoveConfirmed(): Promise<void> {
+  const target = confirmRemove.value
+  if (!target || removingId.value) return
+  confirmRemove.value = null
+  const name = target.name
+  removingId.value = target.id
   try {
-    await memberApi.removeMember(member.id)
-    delete drafts[member.id]
+    await memberApi.removeMember(target.id)
+    delete drafts[target.id]
     await load()
     notify(`已移除「${name}」`)
   } catch (e) {
@@ -592,12 +628,26 @@ async function handleImportFile(file: File): Promise<void> {
     })
 
     importDone.value = users.length
-    const rows = result.details.map((d) => ({
-      username: d.username || d.name || '',
-      ok: d.status === 'ADDED',
-      text: d.status === 'ADDED' ? '已加入团队' : (d.reason || '已跳过'),
-    }))
-    importSummary.value = { added: result.added, skipped: result.skipped, rows }
+    const rows = result.details.map((d) => {
+      const level: 'ok' | 'skip' | 'bad' = d.status === 'ADDED'
+        ? 'ok'
+        : (d.status === 'SKIP' ? 'skip' : 'bad')
+      // 身份标签：用户名（手机号 / 邮箱），名单只填一项时也能对上号
+      const extras = [d.phone, d.email].filter((v): v is string => !!v && v.trim() !== '')
+      const label = [d.username || d.name || '(未识别)', ...(extras.length ? [`（${extras.join(' / ')}）`] : [])]
+        .join('')
+      return {
+        label,
+        level,
+        text: d.status === 'ADDED' ? '已加入团队' : (d.reason || '已跳过'),
+      }
+    })
+    importSummary.value = {
+      added: result.added,
+      skipped: result.skipped,
+      failed: rows.filter((r) => r.level === 'bad').length,
+      rows,
+    }
     await load()
   } catch (e) {
     importError.value = e instanceof Error ? e.message : '导入失败'
@@ -1124,6 +1174,17 @@ onMounted(async () => {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* 危险操作主按钮（移除成员等不可逆动作） */
+.solid.danger {
+  background: linear-gradient(120deg, #e5484d, #d93a3f);
+}
+/* 确认类弹窗：内容少，收窄并压缩留白，避免大卡片里只有两行字 */
+.modal-confirm {
+  max-width: 400px;
+}
+.modal-confirm .modal-acts {
+  margin-top: 18px;
+}
 .ghost {
   padding: 8px 14px;
   border: 1px solid #dcede0;
@@ -1276,10 +1337,29 @@ onMounted(async () => {
   max-height: 180px;
   overflow-y: auto;
 }
-.import-detail li.ok {
+.import-detail li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+/* 身份部分（用户名 + 手机号/邮箱）：深色、等宽对齐，便于逐行核对 */
+.import-detail .who {
+  flex: 0 0 auto;
+  color: #24403c;
+  font-weight: 600;
+}
+.import-detail .what::before {
+  content: '— ';
+  color: #9db3ae;
+}
+.import-detail li.ok .what {
   color: #27805f;
 }
-.import-detail li.bad {
+/* 跳过（如已在团队中）：中性灰，不当作失败 */
+.import-detail li.skip .what {
+  color: #7c9490;
+}
+.import-detail li.bad .what {
   color: #c0392b;
 }
 </style>
