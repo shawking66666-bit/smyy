@@ -273,13 +273,13 @@
 
           <div class="upload-section animation-upload">
             <div class="upload-section-head">
-              <div><strong>可视化演示</strong><small>每段上传一个独立 HTML，案例页会直接运行预览，不显示源码</small></div>
-              <button type="button" class="btn secondary" @click="addAnimationSegment">＋ 添加问题章节</button>
+              <div><strong>可视化演示</strong><small>上传整题可视化 HTML 案例页直接运行交互演示</small></div>
+              <button type="button" class="btn secondary" @click="addAnimationSegment">添加其他演示</button>
             </div>
             <div v-for="(segment, index) in animationSegments" :key="segment.id" class="animation-segment">
               <div class="segment-head">
                 <div class="segment-index">{{ String(index + 1).padStart(2, '0') }}</div>
-                <input v-model="segment.label" :aria-label="`第 ${index + 1} 段标题`" placeholder="全局分析 / 问题一" />
+                <input v-model="segment.label" :aria-label="`第 ${index + 1} 段标题`" placeholder="整题可视化分析" />
                 <button v-if="segment.html" type="button" class="link-btn" :aria-expanded="animationPreviewId === segment.id"
                   @click="animationPreviewId = animationPreviewId === segment.id ? null : segment.id">
                   {{ animationPreviewId === segment.id ? '收起预览' : '预览' }}
@@ -288,7 +288,7 @@
               </div>
               <label class="upload-zone compact" @dragover.prevent @drop.prevent="dropAnimationFile($event, segment.id)">
                 <input type="file" accept=".html,.htm,text/html" @change="readAnimationFile($event, segment.id)" />
-                <span class="upload-icon">◇</span><span class="upload-main">{{ segment.fileName || '选择本段 HTML 文件' }}</span><span class="upload-sub">支持独立 HTML、内嵌 CSS / JavaScript</span>
+                <span class="upload-icon">◇</span><span class="upload-main">{{ segment.fileName || '选择整题 HTML' }}</span><span class="upload-sub">支持自包含 HTML 和内嵌 CSS / JavaScript</span>
               </label>
               <Transition name="file-preview">
                 <CaseDocumentPreview v-if="animationPreviewId === segment.id && segment.html"
@@ -814,7 +814,7 @@ const stored = reactive<Record<SectionKey, boolean>>({
   attachments: false,
 })
 const animationSegments = ref<(AnimationSegmentSeed & { id: number })[]>([
-  { id: 1, key: 'global', label: '全局分析', fileName: '', html: '' },
+  { id: 1, key: 'global', label: '整题可视化分析', fileName: '', html: '' },
 ])
 let nextSegmentId = 2
 
@@ -863,7 +863,7 @@ onMounted(async () => {
 function resetForm(item?: OutsourcedCase) {
   previewFile.value = null
   animationPreviewId.value = null
-  animationSegments.value = [{ id: 1, key: 'global', label: '全局分析', fileName: '', html: '' }]
+  animationSegments.value = [{ id: 1, key: 'global', label: '整题可视化分析', fileName: '', html: '' }]
   nextSegmentId = 2
   codeGroups.value = [createCodeGroup(0)]
   coverError.value = ''
@@ -1426,6 +1426,11 @@ async function dropSectionFiles(event: DragEvent, section: UploadSection) {
   }
 }
 
+async function readAnimationUpload(file: File): Promise<{ name: string; text: string }> {
+  if (!/\.html?$/i.test(file.name)) throw new Error('请选择 HTML 文件')
+  return { name: file.name, text: await file.text() }
+}
+
 async function applyAnimationFile(file: { name: string; text: string }, id: number) {
   const segment = animationSegments.value.find((item) => item.id === id)
   if (!segment) return
@@ -1441,7 +1446,7 @@ async function readAnimationFile(event: Event, id: number) {
     input.value = ''
     if (!selected) return
     if (!acceptWithinSectionLimit([selected]).length) return
-    await applyAnimationFile({ name: selected.name, text: await selected.text() }, id)
+    await applyAnimationFile(await readAnimationUpload(selected), id)
   } catch (e) {
     formError.value = e instanceof Error ? e.message : 'HTML 文件读取失败'
   }
@@ -1452,7 +1457,7 @@ async function dropAnimationFile(event: DragEvent, id: number) {
   if (!file) return
   if (!acceptWithinSectionLimit([file]).length) return
   try {
-    await applyAnimationFile({ name: file.name, text: await file.text() }, id)
+    await applyAnimationFile(await readAnimationUpload(file), id)
   } catch (e) {
     formError.value = e instanceof Error ? e.message : 'HTML 文件读取失败'
   }

@@ -123,26 +123,32 @@
     </Transition>
 
     <div class="p-foot">
+      <Transition name="composer-control" appear>
+      <div class="sandbox-composer">
       <textarea
         v-model="draft"
         class="input"
         rows="3"
+        aria-label="沙箱对话消息"
         placeholder="例如：把附件 1 读进来，按 144 段做数据清洗"
         :disabled="sandbox.interrupts.length > 0"
-        @keydown.enter.exact="onEnter"
+        @keydown="onEnter"
       />
       <div class="actions">
         <span class="tip">Enter 发送 · Shift+Enter 换行<span v-if="sandbox.interrupts.length"> · 请先处理上方确认</span></span>
-        <button v-if="sandbox.state === 'running'" class="btn" @click="sandbox.stop()">停止</button>
-        <button class="btn primary" :disabled="!canSend" @click="submit">发送</button>
+        <Transition name="composer-control"><button v-if="sandbox.state === 'running'" type="button" class="btn" @click="sandbox.stop()"><VideoPause aria-hidden="true" />停止</button></Transition>
+        <button type="button" class="btn primary" :disabled="!canSend" @click="submit">发送<Position aria-hidden="true" /></button>
       </div>
+      </div>
+      </Transition>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, Position, VideoPause } from '@element-plus/icons-vue'
+import { handleChatEnter } from '@/utils/chatEnter'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 import { OTHER_PICK } from '@/utils/analysis/gate'
@@ -336,9 +342,7 @@ function submit(): void {
 
 /** Enter 发送：中文输入法选词时的 Enter 属于输入法，不是发送指令 */
 function onEnter(event: KeyboardEvent): void {
-  if (event.isComposing || event.keyCode === 229) return
-  event.preventDefault()
-  submit()
+  handleChatEnter(event, submit)
 }
 
 function nearBottom(el: HTMLElement): boolean {
@@ -366,6 +370,7 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
 })
 </script>
 <style scoped lang="scss">
+@use '@/styles/chatComposer.scss' as chat;
 .panel {
   display: flex;
   flex-direction: column;
@@ -499,27 +504,23 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
 }
 
 .input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--c-line-strong);
-  border-radius: var(--radius-sm);
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--c-ink);
-  resize: vertical;
-
-  &:focus {
-    outline: none;
-    border-color: var(--c-primary);
-  }
+  @include chat.field;
+}
+.sandbox-composer { @include chat.surface; }
+.sandbox-composer .btn { @include chat.action; }
+.composer-control-enter-active, .composer-control-leave-active { transition: opacity .18s, transform .18s; }
+.composer-control-enter-from, .composer-control-leave-to { opacity: 0; transform: translateY(6px); }
+@media (prefers-reduced-motion: reduce) {
+  .composer-control-enter-active, .composer-control-leave-active { transition: none; }
+  .composer-control-enter-from, .composer-control-leave-to { transform: none; }
 }
 
 .actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  padding: 0 12px 12px;
+  flex-wrap: wrap;
 
   .tip {
     color: var(--c-muted);

@@ -434,7 +434,7 @@ onUnmounted(() => {
   color: #0b6e68;
 }
 
-.nav-link.on { color: #0b6e68; box-shadow: inset 0 -2px 0 #0e8f84; }
+.nav-link.on { color: #0b6e68; }
 .nav-link, .nav-pts, .nav-user, .nav-quit, .nav-menu-item { min-height: 40px; }
 .nav-pts:active, .nav-user:active, .nav-quit:active { transform: scale(.97); }
 .account-menu-enter-active, .account-menu-leave-active {

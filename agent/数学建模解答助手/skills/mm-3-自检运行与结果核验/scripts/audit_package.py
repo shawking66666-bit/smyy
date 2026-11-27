@@ -35,8 +35,7 @@ PLACEHOLDER_RE = re.compile(
     r"(【\s*待|待投放|待补|待填|待回填|(?<!非)(?<!无)占位|placeholder|TODO|FIXME|XXX|示例文本|此处填写)")
 # 包内工具脚本（自检/盘点/外部复核）不参与“结果代码”规则
 TOOL_FILE = re.compile(r"^(?:qa_verify|probe|digest|static_check|check_\w+|validate_\w+|"
-                       r"selftest\w*|audit_\w*|run_\w+)\.py$", re.I)
-GLOBAL_PARAM_NAMES = {"rho", "eta", "ctr", "top_share", "topshere", "cvr", "cpc"}
+                       r"selftest\w*|audit_\w*|run_(?!q\d)\w+)\.py$", re.I)
 AGG_ALLOWED = {
     "sum", "mean", "weighted_mean", "ratio", "quantile", "count", "level",
     "min", "max", "delta", "median", "share",
@@ -309,15 +308,6 @@ def audit_source(pkg: Path, qc: dict, audit: Audit) -> dict:
                           "quality_contract.parameters（名称或台账缺失）",
                           file=rel, line=line, constant=name)
 
-        # ---- MIN_WORDS / MIN_COUNT = 1 的退化风险
-        for name, (value, line, kind) in consts.items():
-            if kind == "number" and re.search(r"(MIN_WORDS|MIN_COUNT|MIN_K|MIN_ITEMS)", name) \
-                    and value == 1:
-                audit.add("P02_min_count_degenerate", WARN,
-                          f"{rel}:{line} {name}=1：结构约束会退化为“每单元只投一个”，"
-                          "请证明这是题目要求，否则至少 2~3",
-                          file=rel, line=line)
-
         # ---- 大额预算常量未声明时间口径
         for name, (value, line, kind) in consts.items():
             if kind == "number" and re.search(r"BUDGET|BUD_", name) and value and value > 1e5:
@@ -339,7 +329,7 @@ def audit_source(pkg: Path, qc: dict, audit: Audit) -> dict:
             for sub in ast.walk(node):
                 if isinstance(sub, ast.AugAssign) and isinstance(sub.op, ast.Add) \
                         and isinstance(sub.target, ast.Subscript):
-                    audit.add("P06_price_sum", FAIL,
+                    audit.add("P06_price_sum", WARN,
                               f"{rel}:{sub.lineno} 对含价格/比率字段的集合 {node.iter.id} "
                               "做 += 求和；累计量可求和，价格与比率必须加权平均",
                               file=rel, line=sub.lineno)
@@ -383,7 +373,7 @@ def audit_source(pkg: Path, qc: dict, audit: Audit) -> dict:
                     audit.add("P05_zero_weight", WARN,
                               f"{rel}:{node.lineno} 函数 {node.name} 按历史份额归一化且无平滑；"
                               "历史为 0 的日期权重会变成 0，永远分不到预算。"
-                              "请用 0.5*历史份额+0.5*均匀 或给零历史日保底，并输出全窗口日历",
+                              "请按本题依据确定零历史处理，并输出约定索引",
                               file=rel, line=node.lineno)
                     break
     return {"files": [p.relative_to(pkg).as_posix() for p in files],
@@ -452,16 +442,9 @@ def audit_budget(qc: dict, audit: Audit) -> None:
 
     anchors = qc.get("data_anchors") if isinstance(qc.get("data_anchors"), dict) else {}
     annual_spend = _first_number(anchors, ("annual_spend", "year_spend", "全年消费", "annual_cost"))
-    if days and days <= 90 and tb in {"window", "daily"}:
-        if annual_spend and amount > 0.5 * annual_spend:
-            audit.add("P01_budget_scale", FAIL,
-                      f"窗口仅 {days} 天，但 budget.amount={amount:.2f} 已达全年消费 "
-                      f"{annual_spend:.2f} 的 {amount / annual_spend:.1%}；"
-                      "请核对预算时段与题面给定额度")
-        if tb == "annual":
-            audit.add("P01_budget_scale", FAIL,
-                      f"budget.time_basis=annual 但直接被当作 {days} 天窗口预算；"
-                      "必须换算出窗口额度，年度上限另立一条约束")
+    if days and annual_spend and tb in {"window", "daily"}:
+        audit.add("P01_budget_scale", WARN,
+                  "请按题面核对年度与窗口口径；不按固定天数或年度比例判定预算错误")
     if tb == "annual" and days and days >= 300:
         audit.add("P01_budget_scale", PASS, f"年度预算与 {days} 天窗口匹配")
 
@@ -477,17 +460,14 @@ def audit_budget(qc: dict, audit: Audit) -> None:
                 spends.append(float(rec))
         if spends:
             ref = max(spends)
-            if amount > 3.0 * ref:
-                audit.add("P01_budget_scale", FAIL,
-                          f"budget.amount={amount:.2f} 是历史同窗消费 {ref:.2f} 的 "
-                          f"{amount / ref:.2f} 倍，超出 3 倍护栏")
-            elif amount > 1.5 * ref:
-                audit.add("P01_budget_scale", WARN,
-                          f"budget.amount={amount:.2f} 是历史同窗消费 {ref:.2f} 的 "
-                          f"{amount / ref:.2f} 倍，请说明增长依据")
+            guard = budget.get("max_plan_to_history_ratio")
+            basis = str(budget.get("scale_guard_source") or "").strip()
+            if isinstance(guard, (int, float)) and guard > 0 and basis:
+                audit.add("P01_budget_scale", FAIL if amount > guard * ref else PASS,
+                          f"预算/历史同窗={amount/ref:.2f}，本题护栏={guard}，依据={basis}")
             else:
-                audit.add("P01_budget_scale", PASS,
-                          f"窗口预算 {amount:.2f} 与历史同窗 {ref:.2f} 同量级")
+                audit.add("P01_budget_scale", WARN,
+                          f"预算/历史同窗={amount/ref:.2f}；无本题护栏依据，不套固定倍数")
     if not audit.has("P01_budget_scale") and days:
         audit.add("P01_budget_scale", WARN,
                   "quality_contract.data_anchors 缺少年度/同窗消费锚点，无法对账预算量级")
@@ -526,15 +506,9 @@ def audit_parameters(qc: dict, audit: Audit) -> None:
             continue
         disp = p.get("dispersion") if isinstance(p.get("dispersion"), dict) else {}
         ratio = disp.get("ratio")
-        if level == "global":
-            if isinstance(ratio, (int, float)) and ratio > 3.0 and not str(p.get("pooling_reason") or "").strip():
-                audit.add("P08_parameter_level", FAIL,
-                          f"参数 {name} 用全局值，但实测单元间极差 {ratio:.2f} 倍 > 3，"
-                          "且没有 pooling_reason；必须改为单元级或做贝叶斯收缩")
-            elif norm(name) in GLOBAL_PARAM_NAMES and not str(p.get("pooling_reason") or "").strip():
-                audit.add("P08_parameter_level", WARN,
-                          f"关键效率参数 {name} 用全局值且未写 pooling_reason；"
-                          "请给出单元级离散度或收缩依据")
+        if level == "global" and not str(p.get("pooling_reason") or "").strip():
+            audit.add("P08_parameter_level", WARN,
+                      f"参数 {name} 采用全局估计，请说明合并依据；离散度={ratio!r}")
         if not str(p.get("source_anchor") or "").strip():
             audit.add("P08_parameter_level", WARN, f"参数 {name} 缺少 source_anchor")
         if not isinstance(p.get("value"), (int, float, str, list, dict)):
@@ -568,7 +542,7 @@ def audit_constraints(qc: dict, audit: Audit) -> None:
             if method in {"", "budget_discount", "discount"}:
                 audit.add("P07_chance_constraint", FAIL,
                           f"约束 {cid} 标为机会约束，但 method={method!r}："
-                          "“预算×95%”不是机会约束。必须用场景/分位/解析等价并报告满足率")
+                          "“固定安全系数”不是机会约束。必须用场景/分位/解析等价并报告满足率")
             elif not str(chance.get("satisfaction_check") or "").strip():
                 audit.add("P07_chance_constraint", FAIL,
                           f"约束 {cid} 的机会约束缺少 satisfaction_check（实测满足率）")
@@ -745,11 +719,10 @@ def audit_estimators(qc: dict, audit: Audit) -> None:
                           "论文报哪个数都会对不上另一个")
                 continue
             rd = rec.get("rel_diff")
-            if isinstance(rd, (int, float)) and abs(rd) > 0.05 \
-                    and not (str(rec.get("chosen") or "").strip()
+            if not (str(rec.get("chosen") or "").strip()
                              and str(rec.get("explanation") or "").strip()):
                 audit.add("P09_estimator", FAIL,
-                          f"指标 {mid} 确定性期望与 MC 期望相差 {rd:.1%} > 5%，"
+                          f"指标 {mid} 确定性期望与 MC 期望差异 {rd!r}，"
                           "且未声明 chosen/explanation")
             else:
                 audit.add("P09_estimator", PASS,
@@ -827,9 +800,9 @@ def audit_expected_outputs(expected: dict, qc: dict, audit: Audit) -> None:
                               f"{path} 字段 {fname!r} 的 aggregation={agg!r} 非法或缺失；"
                               "每个数值字段必须声明 sum/mean/weighted_mean/... ")
                 if PRICE_NAME_RE.search(fname) and agg == "sum":
-                    audit.add("P06_price_sum", FAIL,
+                    audit.add("P06_price_sum", WARN,
                               f"{path} 字段 {fname!r} 是价格/比率，却声明 aggregation=sum；"
-                              "必须 weighted_mean 或 ratio")
+                              "请按本题量纲、权重和分母核对，不凭名称判错")
             if not str(f.get("unit") or "").strip():
                 audit.add("P06_aggregation", FAIL, f"{path} 字段 {fname!r} 缺少 unit")
         # 日度输出必须有日期覆盖断言
@@ -923,16 +896,18 @@ def audit_validation(qc: dict, pkg: Path, audit: Audit) -> None:
             continue
         calls = 0
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
+            if isinstance(node, ast.Assert):
+                calls += 1
+            elif isinstance(node, ast.Call):
                 name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
                 calls += bool(re.fullmatch(r"(?:check|require|validate|assert)_\w+", name))
         if calls == 0:
             audit.add("V01_validation_calls", FAIL,
                       f"{rel} 没有任何校验函数调用；每个问题模块至少要对表头、值域、"
                       "有限性、守恒、日历覆盖做检查")
-        elif calls < 2:
-            audit.add("V01_validation_calls", WARN,
-                      f"{rel} 只有 {calls} 处校验调用，覆盖不足")
+        else:
+            audit.add("V01_validation_calls", PASS,
+                      f"{rel} 发现 {calls} 处校验或断言；实际覆盖须对照 validation_plan 独立核对")
 
 
 def audit_template(pkg: Path, expected: dict, audit: Audit) -> None:

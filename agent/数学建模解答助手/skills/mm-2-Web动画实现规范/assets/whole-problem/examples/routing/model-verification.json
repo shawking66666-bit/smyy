@@ -1,0 +1,141 @@
+{
+  "status": "PASS",
+  "method": "Independent enumeration of all 720 full permutations and 32 cut patterns, compared with subset-tour partition DP",
+  "candidateCount": 23040,
+  "capacitiesTested": 19,
+  "results": [
+    {
+      "capacity": 10,
+      "optimalCost": 432.9080422618364,
+      "greedyCost": 468.66103455280086,
+      "trips": 3,
+      "independentExhaustiveCost": 432.9080422618364
+    },
+    {
+      "capacity": 11,
+      "optimalCost": 432.9080422618364,
+      "greedyCost": 468.66103455280086,
+      "trips": 3,
+      "independentExhaustiveCost": 432.9080422618364
+    },
+    {
+      "capacity": 12,
+      "optimalCost": 426.59084699396305,
+      "greedyCost": 429.9464217088876,
+      "trips": 3,
+      "independentExhaustiveCost": 426.59084699396305
+    },
+    {
+      "capacity": 13,
+      "optimalCost": 426.59084699396305,
+      "greedyCost": 429.9464217088876,
+      "trips": 3,
+      "independentExhaustiveCost": 426.59084699396305
+    },
+    {
+      "capacity": 14,
+      "optimalCost": 371.19259662536047,
+      "greedyCost": 429.9464217088876,
+      "trips": 2,
+      "independentExhaustiveCost": 371.19259662536047
+    },
+    {
+      "capacity": 15,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 348.4641351580266,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 16,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 411.06156274280363,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 17,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 368.23097607241175,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 18,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 368.23097607241175,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 19,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 368.23097607241175,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 20,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 368.23097607241175,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 21,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 371.58655078733625,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 22,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 371.58655078733625,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 23,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 371.58655078733625,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 24,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 371.58655078733625,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 25,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 371.58655078733625,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 26,
+      "optimalCost": 348.4641351580266,
+      "greedyCost": 371.58655078733625,
+      "trips": 2,
+      "independentExhaustiveCost": 348.4641351580265
+    },
+    {
+      "capacity": 27,
+      "optimalCost": 271.16743494614775,
+      "greedyCost": 290.10426423647516,
+      "trips": 1,
+      "independentExhaustiveCost": 271.1674349461477
+    },
+    {
+      "capacity": 28,
+      "optimalCost": 271.16743494614775,
+      "greedyCost": 290.10426423647516,
+      "trips": 1,
+      "independentExhaustiveCost": 271.1674349461477
+    }
+  ]
+}

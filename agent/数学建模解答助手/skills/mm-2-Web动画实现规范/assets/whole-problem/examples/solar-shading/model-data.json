@@ -1,0 +1,11 @@
+{
+  "contest": "2026 ICM Problem E",
+  "title": "Passive Solar Shading / 被动式太阳能遮阳",
+  "officialSource": "https://www.contest.comap.org/undergraduate/contests/mcm/contests/2026/problems/2026_ICM_Problem_E.pdf",
+  "solarMethodSource": "https://gml.noaa.gov/grad/solcalc/solareqns.PDF",
+  "given": {"length":60,"width":24,"floors":2,"southWWR":0.45,"otherWWR":0.30},
+  "assumptions": {"floorHeight":3.6,"windowHeight":2.4,"southNorthColumns":12,"eastWestColumns":4,"overhangGap":0.15,"overhangSideExtension":0.18,"beamIrradiance":800,"glassSolarGain":0.6,"sungroveLatitude":25,"borealisLatitude":60,"lightCapacity":0.8,"heavyCapacity":4,"heatLoss":0.18},
+  "units": {"length":"m","beamIrradiance":"W/m², fixed clear-sky scenario","capacity":"kWh/K for one south-window response element","heatLoss":"kW/K for the same response element","time":"true solar time"},
+  "defaultState": {"latitude":25,"day":80,"hour":10.5,"depth":1,"fins":0,"mass":"heavy"},
+  "boundaries": ["The original universities are fictional contest settings.","The original problem supplies no hourly weather attachment or exact latitude.","Latitude, story height, window layout, irradiance, glazing and thermal parameters are declared modeling assumptions.","The daylight calculation includes direct beam only; no diffuse light, weather, neighboring obstruction or glare assessment.","Thermal plot is a one-element illustrative response to one south window, not an HVAC or whole-building temperature prediction.","No annual energy-saving rate or optimal final retrofit is claimed."]
+}

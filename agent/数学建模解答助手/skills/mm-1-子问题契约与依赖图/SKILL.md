@@ -4,6 +4,12 @@ description: 将竞赛题拆分为稳定 ID 的逐问契约，明确每问的动
 ---
 # 子问题契约与依赖图
 
+## 阶段范围
+
+S1a 登记题面事实、任务边界、交付判据和依赖。约束表达式只转录题面明确的公式或条件；依赖选模的变量、模型派生约束及算法参数留到 S1b 完整分析，不编造占位数学式。题面给定的单位、采样、终点和来源锚点仍须保留。
+
+S1b 完整分析补充选定模型的约束及共享定义，经审核后由全局契约原产出方更新。候选不视为用户选择。供下游使用的每问必须具备完整模型与当前已审契约。
+
 ## 步骤
 1. 依据题面原问编号建立 `q01`、`q02`…；不合并题面要求不同的任务。
 2. 每问记录 `task_verb`、`objective`、`inputs`、`outputs`、`constraints`、`evaluation_criteria`、`deliverables`、`source_refs`。其中 `constraints` / `deliverables` 必须是**结构化数组**，不能只写一段话：
@@ -35,6 +41,6 @@ description: 将竞赛题拆分为稳定 ID 的逐问契约，明确每问的动
 | `solution_map.routes[qNN].candidate_models[]` | 候选模型数组，每项 `{ name, method_id, reason, risk }`；`method_id` 必须真实存在于方法库 `索引.md`；2~3 项 |
 | `solution_map.routes[qNN].selected_model_id` | **用户最终选定的 `method_id`**。**S2／S3 只认这个字段**；站点前端也按它渲染「已选」 |
 | `solution_map.routes[qNN].selected_model_name` / `selected_at` / `selection_source` | 名称、时间、来源（`gate`＝闸门里选的，`dialogue`＝对话里说的） |
-| `solution_map.routes[qNN].recommended_route` | S1a 的**推荐**路线，保留不动；用户跳过该问时下游回落到它 |
+| `solution_map.routes[qNN].recommended_route` | S1a 的**推荐**路线，保留不动；用户明确跳过逐问交互时沿用它补齐完整分析，审核后再交下游 |
 
 自检：`selected_model_id` 一旦存在，必须能在 `candidate_models` 里找到同 `method_id` 的项，否则须标 `user_specified` 并记用户原话。

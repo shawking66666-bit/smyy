@@ -78,6 +78,7 @@ export type AnimationReview = 'preview' | 'review' | 'done' | 'failed'
 
 const ANIM_DIR_SEG = '/animation/'
 const SCENE_MAP_TAIL = 'analysis/scene_map.json'
+const WHOLE_SOURCE_TAIL = 'animation_source/demo.json'
 const QA_TAIL = 'qa/qa_animation.json'
 /** 单会话最多收多少档（全局 + 四问 = 5，留余量防多余档位） */
 const MAX_ANIMS = 8
@@ -145,12 +146,12 @@ export function buildAnimationPrompt(req: AnimationStageRequest, upstream: strin
     ...(upstream.length ? ['S1 登记的产物相对路径（原样转发）：', ...upstream.map((p) => `- ${p}`)] : []),
     '',
     '## 本阶段任务',
-    '按总控流程预检并逐档封存场景，续跑只补缺失或失效档。全部档位对账后统一渲染并静态检查。回收本批 HTML 和报告后，派发「质检智能体」做 S2 独立验收。不要重新分析题目、不要改动模型路线。',
+    '默认 protocol=whole-problem-v1。围绕同一整题场景开发互动演示，按当前分析与选模设计因果链；用 whole_demo.py 离线构建、whole_demo_browser.py 真实操作，再派发「质检智能体」独立核验语义和视觉。续跑读取已有源工程并修复失败项。不要重新选模或强制逐问拆页；无浏览器证据时保留待验证。',
     '',
     '## 期望产物（放在你会话空间的 `artifacts/<case_id>/` 下）',
-    '- `analysis/scene_map.json`',
-    '- `animation/*.html`（第一档固定「全局问题分析」，之后每问一档）',
-    '- `qa/qa_animation.json`',
+    '- `animation_source/demo.json` 与本题场景源代码',
+    '- `animation/整题可视化分析.html`（一份整题页面）与 `animation/animation-offline.zip`',
+    '- `animation/_animation_manifest.json`、`animation/quality_report.json`、`qa/browser-evidence.json` 与 `qa/qa_animation.json`',
     '',
     '## 边界',
     '- 本题附件内容未随请求提供：`facts.json` 可能不存在，图表数组引用不到真实数据时按你的规范标注示意或省略该图表，**不要编造数据**。',
@@ -179,6 +180,8 @@ export function collectAnimationPaths(files: ArtifactNode[]): string[] {
     if (!prev || (f.updatedAt ?? 0) > (prev.updatedAt ?? 0) ||
       ((f.updatedAt ?? 0) === (prev.updatedAt ?? 0) && normPath(prev.path).localeCompare(p) < 0)) byName.set(name, f)
   }
+  const whole = byName.get('整题可视化分析.html')
+  if (whole) return [normPath(whole.path)]
   return [...byName.values()]
     .map((f) => normPath(f.path))
     .sort((a, b) => {
@@ -242,14 +245,17 @@ export async function collectAnimations(
     })
   }
 
-  const sceneMap = await readJson(files.find(f => normPath(f.path).endsWith(`/${SCENE_MAP_TAIL}`)))
-  const qa = files.filter(f => normPath(f.path).endsWith(`/${QA_TAIL}`))
+  const sceneMap = await readJson(files.find(f => normPath(f.path).endsWith(`/${WHOLE_SOURCE_TAIL}`)) ??
+    files.find(f => normPath(f.path).endsWith(`/${SCENE_MAP_TAIL}`)))
+  const animationRoot = paths[0]?.slice(0, paths[0].lastIndexOf(ANIM_DIR_SEG) + 1)
+  const qa = files.filter(f => normPath(f.path).endsWith(`/${QA_TAIL}`) &&
+    (!animationRoot || normPath(f.path) === animationRoot + QA_TAIL))
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
   const qaReport = await readJson(qa)
   const extra: string[] = []
   for (const f of files) {
     const p = normPath(f.path)
-    if (p.endsWith(`/${SCENE_MAP_TAIL}`) || p.endsWith(`/${QA_TAIL}`)) extra.push(p)
+    if (p.endsWith(`/${WHOLE_SOURCE_TAIL}`) || p.endsWith(`/${SCENE_MAP_TAIL}`) || p.endsWith(`/${QA_TAIL}`)) extra.push(p)
   }
   const htmlFiles = files.filter(f => paths.includes(normPath(f.path)))
   return { anims, sceneMap, qaReport, paths: [...paths, ...extra], ...reviewAnimation(qaReport, qa, htmlFiles, anims) }
@@ -265,7 +271,7 @@ export async function collectAnimationFiles(
   const paths = collectAnimationPaths(files)
   return files.filter(f => {
     const path = normPath(f.path)
-    return paths.includes(path) || path.endsWith(`/${QA_TAIL}`) || path.endsWith(`/${SCENE_MAP_TAIL}`)
+    return paths.includes(path) || path.endsWith(`/${QA_TAIL}`) || path.endsWith(`/${SCENE_MAP_TAIL}`) || path.endsWith(`/${WHOLE_SOURCE_TAIL}`)
   })
     .map(f => `${f.path}:${f.updatedAt ?? ''}`).sort().join('|')
 }

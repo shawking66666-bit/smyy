@@ -199,16 +199,11 @@ function renderDetail(id){
   var p=PROBLEMS.filter(function(x){return x.id===id})[0];
   if(!p) return;
   $('d-title').textContent=p.title;
-  /* 元数据按「有才显示」拼：新收录的案例没有难度 / 建议队伍 / 浏览量，
-     照旧全量拼会渲染出「难度：undefined」这种脏数据。 */
   var dmeta=[
     '<span>'+ICON.guide.replace('width="16" height="16"','width="14" height="14"')+esc(p.tag||'案例')+'</span>'
   ];
   if(p.cat) dmeta.push('<span>赛别：'+esc(p.cat)+'</span>');
   if(p.year) dmeta.push('<span>年份：'+esc(p.year)+'</span>');
-  if(p.level) dmeta.push('<span>层次：'+esc(p.level)+'</span>');
-  if(p.diff) dmeta.push('<span>难度：'+esc(p.diff)+'</span>');
-  if(p.team) dmeta.push('<span>建议队伍：'+esc(p.team)+'</span>');
   if(p.views) dmeta.push('<span>'+fmt(p.views)+' 次浏览</span>');
   $('d-meta').innerHTML=dmeta.join('');
   renderDetailPanels(p);

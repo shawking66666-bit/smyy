@@ -31,7 +31,7 @@ export function renderCaseAnimationViewer(segments: AnimationSegment[], fallback
   return '<div class="card case-animation-card"><div class="card-h"><h3>可视化演示</h3><div class="grow"></div>' +
     '<button type="button" class="btn-ghost" data-case-anim-fullscreen>全屏</button></div>' +
     '<div class="card-b case-animation-viewer">' +
-    (tabs ? '<div class="case-animation-tabs" role="group" aria-label="可视化章节">' + tabs + '</div>' : '') +
+    (segments.length > 1 ? '<div class="case-animation-tabs" role="group" aria-label="可视化章节">' + tabs + '</div>' : '') +
     '<dialog open class="case-animation-stage" aria-label="可视化演示">' +
     '<button type="button" class="btn-ghost case-animation-exit">退出全屏</button>' +
     '<iframe class="case-animation-frame" title="可视化演示" referrerpolicy="no-referrer" sandbox="' +

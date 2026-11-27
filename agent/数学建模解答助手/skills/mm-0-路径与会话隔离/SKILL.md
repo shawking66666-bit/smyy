@@ -51,16 +51,16 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 查脚本路径先用**文件工具**，不要扫宿主磁盘：
 
-- 首选 `glob_files(pattern="**/render_animation.py")`，命中即得脚本目录；
+- 首选 `glob_files(pattern="**/whole_demo.py")`，命中即得脚本目录；
 - 或 `list_files("skills")`（定义区的脚本目录，文件工具按相对路径即可取到）。
 
 优先使用本轮工作区可见的 `skills/.../scripts/`，或本轮平台注入、工具实际返回的脚本路径。沙箱中 skills 通常只读挂载在工作区下，本地模式可为会话定义副本；**不固定 `.harness/skills/` 的物理位置**。只有本轮确实提供 `SMYY_SKILLS_DIR` 时才引用它，不以未定义变量拼路径。
 
 - `glob_files` 若命中多份脚本，选择本轮执行环境可见的那份；文件工具路径与 execute 可见路径不一致时，先核对平台注入或工作区内的 `skills/`，不要抄另一环境的宿主路径，也不要改写原脚本。
-- 命中后记为 **`MM2_SCRIPTS`**（该目录含 `run.cmd`、`run.sh`、`render_animation.py`、`probe_inputs.py`、`prepare_input.py`、`install_deps.py`、`modules/`）；`MM2_ACCEPT` 同理用 `glob_files(pattern="**/check_animation.py")` 找。
+- 命中后记为 **`MM2_SCRIPTS`**（该目录含 `run.cmd`、`run.sh`、`whole_demo.py`、`probe_inputs.py`、`prepare_input.py`、`install_deps.py`、`modules/`）；整题验收复用同目录 `whole_demo.py check`，不另寻旧检查器。
 - 论文阶段另记 **`MM5_SCRIPTS`**：用 `glob_files(pattern="**/build_paper_docx.py")` 命中 `mm-5-CUMCM论文模板/scripts`（含 `build_paper_docx.py`、`check_paper_format.py`、`check_outline.py`、`install_deps.py`、`run.cmd`、`run.sh`）。`<RUN>` 仍用 `MM2_SCRIPTS` 下的包装脚本，但**第一个参数必须是 `MM5_SCRIPTS` 下脚本的绝对路径**（见 4.2 的绝对路径规则）。
-- **产物路径模板一律用 `/`**，例如 `"artifacts/<case_id>/analysis/scene_map.json"`。`run.cmd` 这个可执行文件自身的调用路径使用 `<MM2_SCRIPTS>\run.cmd`。
-- **`MM2_SCRIPTS` 是多个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `render_animation.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查；论文标准化智能体用同一包装脚本跑 `MM5_SCRIPTS` 下的论文脚本（传绝对路径）。谁都不需要各自复制一份包装脚本。
+- **产物路径模板一律用 `/`**，例如 `"artifacts/<case_id>/animation_source/demo.json"`。`run.cmd` 这个可执行文件自身的调用路径使用 `<MM2_SCRIPTS>\run.cmd`。
+- **`MM2_SCRIPTS` 是多个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `whole_demo.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查；论文标准化智能体用同一包装脚本跑 `MM5_SCRIPTS` 下的论文脚本（传绝对路径）。谁都不需要各自复制一份包装脚本。
 - 两个值**本轮内复用**，不要每一步重新探测。
 - 一个都找不到 → `[HITL_REQUIRED]` 并把 `glob_files` 原始结果贴出来，**不要**改去重写脚本或猜路径。
 
@@ -113,7 +113,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 ## 五、产物与登记
 
-- 建议的会话内目录（相对路径）：`artifacts/<case_id>/input_manifest.json`、`artifacts/<case_id>/input/`（整备后的题目目录）、`artifacts/<case_id>/analysis/`（盘点摘要、`facts.json`、页码图与 scene_map）、`artifacts/<case_id>/truth/`（问题契约与模型路线）、`artifacts/<case_id>/animation/`（分档 HTML 与质量报告）、`artifacts/<case_id>/qa/`、`artifacts/<case_id>/logs/`。
+- 建议的会话内目录（相对路径）：`artifacts/<case_id>/input_manifest.json`、`artifacts/<case_id>/input/`（整备后的题目目录）、`artifacts/<case_id>/analysis/`（盘点摘要、`facts.json`、页码图与源工程）、`artifacts/<case_id>/truth/`（问题契约与模型路线）、`artifacts/<case_id>/animation/`（整题 HTML、离线包与质量报告）、`artifacts/<case_id>/qa/`、`artifacts/<case_id>/logs/`。
 - **`facts.json` 的位置由 `probe_inputs.py --out-dir` 决定，没有固定值**：新任务指定 `artifacts/<case_id>/analysis/`；历史任务可能落在会话根的 `analysis/`。`facts.json`／`input_digest.md`／`pages/` 与 `--out-dir` 同目录，消费方一律用父任务注入或产出方 `artifacts` 登记的实际路径，**不要按文件名假定目录**。
 - 交付给用户看的动画放 `artifacts/<case_id>/animation/`；`qa/`、`logs/` 是审计用。
 - 每个真实产出的文件都要逐条登记到 `【TASK_RESULT】artifacts`，写法见 `mm-0-产物交接协议`。

@@ -1,0 +1,124 @@
+{
+  "protocol": "whole-problem-v1",
+  "title": "容量约束配送教学参考",
+  "question_ids": [
+    "q01"
+  ],
+  "entry": "src/shell.html",
+  "data": "data.json",
+  "styles": [
+    "src/style.css"
+  ],
+  "scripts": [
+    "src/model.js",
+    "src/scene.js",
+    "src/app.js"
+  ],
+  "vendors": [
+    "three"
+  ],
+  "design": {
+    "viewer_question": "整题的关键条件怎样共同改变决策",
+    "subject": "容量约束配送教学参考",
+    "rationale": "用同一组状态连接对象、图形和读数，避免逐问切页割裂机制",
+    "causal_chain": [
+      "需求",
+      "容量",
+      "分组",
+      "路线",
+      "费用"
+    ],
+    "mechanisms": [
+      {
+        "id": "capacity",
+        "question": "容量为何改变配送方案",
+        "state_change": "每趟最大装载量",
+        "visual_response": "路线分组、趟数、成本与容量读数共同更新",
+        "learning_value": "理解容量约束改变可行方案，而非只改变滑块标签"
+      },
+      {
+        "id": "method",
+        "question": "就近配送是否一定更便宜",
+        "state_change": "当前方案选择",
+        "visual_response": "同一组点位显示不同路线并对比成本",
+        "learning_value": "比较局部选择与整体规划的取舍"
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "reference-boundary",
+      "kind": "assumption",
+      "reason": "参考工程只用于学习实现方式；数值和结论不能复制到当前赛题",
+      "value": "参考示例"
+    }
+  ],
+  "checks": [
+    {
+      "id": "capacity",
+      "control": {
+        "selector": "#capacity",
+        "action": "range",
+        "value": 10
+      },
+      "figure": "#scene",
+      "readout": "#cost",
+      "expect": {
+        "figure_change": true,
+        "readout_change": true
+      },
+      "expected_feedback": "容量改变分组、路径与成本",
+      "assertions": [
+        {
+          "selector": "#capacity-output",
+          "equals": "10 件",
+          "basis": "输入容量10件，显示值须保持同一口径；路线数学正确性另由verify-model.mjs独立枚举核验"
+        }
+      ]
+    },
+    {
+      "id": "method",
+      "control": {
+        "selector": "[data-method=\"greedy\"]"
+      },
+      "figure": "#scene",
+      "expected_feedback": "方案切换改变实际配送路径"
+    }
+  ],
+  "quantities": [
+    {
+      "id": "capacity",
+      "unit": "件",
+      "time_basis": "每趟容量；非时间序列",
+      "source": "data.json capacityDefault与capacity控件",
+      "display_unit": "件",
+      "conversion": "同单位"
+    },
+    {
+      "id": "distance",
+      "unit": "km",
+      "time_basis": "一次配送计划累计",
+      "source": "data.json distanceModel及src/model.js的欧氏路径长度",
+      "display_unit": "km",
+      "conversion": "同单位"
+    },
+    {
+      "id": "cost",
+      "unit": "元",
+      "time_basis": "一次配送计划累计",
+      "source": "data.json unitCost/dispatchCost及src/model.js",
+      "display_unit": "元",
+      "conversion": "同单位，按计划累计"
+    }
+  ],
+  "motion_checks": [
+    {
+      "id": "capacity-morph",
+      "control": {
+        "selector": "#capacity",
+        "action": "range",
+        "value": 27
+      }
+    }
+  ]
+}
