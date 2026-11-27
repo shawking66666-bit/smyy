@@ -9,7 +9,7 @@ import { runtime, state } from '../shared/state'
 import { createUuid } from '@/utils/uuid'
 import { saveStream } from '@/stores/tasks'
 import { go } from '../shell'
-import { analysisBoot, analysisRef, liveBoxHTML, refreshArtCard, scrollBottomIfStick } from './analysis'
+import { analysisBoot, analysisRef, liveBoxHTML, refreshArtCard, sealRunBubble, scrollBottomIfStick } from './analysis'
 import { attachBeginProblem } from './attachments'
 import { animationWatch, realChannelsReset, regAnims } from './channels'
 import { closeDrawer, openArt } from './drawer'
@@ -221,8 +221,7 @@ export function intentAsk(v, options = {}){
   if(H.liveMount) H.liveMount(liveBox);
   options.signal?.addEventListener('abort',function(){
     if(H.liveRender) H.liveRender(liveBox);
-    var heading=el.querySelector('.an-head h4');
-    if(heading) heading.textContent='本页已停止接收';
+    sealRunBubble(el,liveBox,H,'本页已停止接收');
     stop();
   },{once:true});
   var done=false, waitEl=el.querySelector('.ask-wait'), timer=setInterval(function(){
@@ -239,7 +238,7 @@ export function intentAsk(v, options = {}){
     scrollBottomIfStick();
   },700);
   function stop(){ done=true; if(timer){ clearInterval(timer); timer=null; } }
-  function say(html){ stop(); pushMsg({who:'ai',html:html},mkey()); }
+  function say(note){ stop(); sealRunBubble(el,liveBox,H,note); }
 
   return H.ask(ref,v,{...options,runId}).then(function(res){
     if(done || options.signal?.aborted) { stop(); return res; }
@@ -254,17 +253,14 @@ export function intentAsk(v, options = {}){
       return res;
     }
     /* 有正文就已经画在气泡里了；只有真的一个字都没有才把整条气泡收掉 */
-    if(res&&res.ok) return res;
+    if(res&&res.ok){ sealRunBubble(el,liveBox,H); return res; }
     var note=(res&&res.note)||'原因未明';
-    if(res&&res.text){ say('<p class="src-note">上面那半段没能收完 —— '+esc(note)+'</p>'); return res; }
-    el.remove();
-    say('<h4>本次对话未完成</h4><p class="src-note">'+esc(note)+'</p>');
+    say(note);
     return res;
   }).catch(function(e){
     if(done) return;
     stop();
-    el.remove();
-    say('<h4>这句话没能发出去</h4><p class="src-note">'+esc((e&&e.message)||'调用失败')+'</p>');
+    say((e&&e.message)||'这句话没能发出去');
   }).then(function(res){
     /* ~接入改动（2026-10-14）：这一轮结束后把产物卡重拉一次。
        智能体在这一轮里可能刚写了新版本（逐问分析、重做、继续往下做），

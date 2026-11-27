@@ -246,20 +246,20 @@ export function reportCardBoot(caseId){
  * 运行结束后把气泡**定格**成一条运行记录。
  * @returns true = 已定格；false = 已删除
  */
-export function sealRunBubble(el,liveBox,H){
+export function sealRunBubble(el,liveBox,H,note=''){
   /* 认这个气泡自己的实时容器 —— 任务仓把对话分区之后，「当前容器」可能已经是
      别条任务的了，问全局状态会答错 */
   var keep=H.liveActive?H.liveActive(liveBox):false;
   /* 气泡里挂着闸门卡就不能删：智能体只发了思考/工具、还没写正文时 liveActive 为假，
      这时把气泡删掉等于把用户唯一能填表的入口删掉 —— 那条 run 会永远挂着 */
-  if(!keep && el.querySelector('.gate-card')) keep=true;
+  if(note || (!keep && el.querySelector('.gate-card'))) keep=true;
   if(!keep){ el.remove(); return false; }
   if(H.liveRender) H.liveRender(liveBox);
   var head=el.querySelector('.an-head');
   /* ~接入改动（2026-10-08）：分析过程不再上屏（思考 / 工具调用只留一个转圈），
      所以定格后这条气泡里只剩智能体说的话 —— 头部那几行读题进度收尾后没有意义，
      直接清掉，免得一条「正文」气泡还顶着「正在读题并生成分析」的标题 */
-  if(head) head.innerHTML='';
+  if(head) head.innerHTML=note?'<p class="src-note" role="status">'+esc(note)+'</p>':'';
   return true;
 }
 
@@ -317,18 +317,11 @@ export function analysisBoot(title,fromDetail,cb){
   if(H.liveMount) H.liveMount(liveBox);
 
   var done=false, timer=null;
-  function finish(){
+  function finish(note=''){
     if(done) return; done=true;
     if(timer) clearInterval(timer);
-    sealRunBubble(el,liveBox,H);
+    sealRunBubble(el,liveBox,H,note);
     cb();
-    /* ~接入改动（2026-10-09，P2；2026-10-10 调序）：先追「分析报告」卡（成品，能直接
-       下载 Word）再追「智能体产物」卡（清单）。理由与站点一贯的口径一致：成品先行、
-       明细在后 —— 产物清单可能很长，成品压在它下面要滚半天才看得见。 */
-    reportCardBoot(ref.caseId);
-    /* ~接入改动（2026-10-09）：分析跑完（或接回已有产物）后追一张产物清单卡。
-       放在 cb() 之后 —— cb 里还会往对话区推分析/候选模型那几条，这些卡排在它们后面。
-       会话坐标在挂载那一刻冻结（ref.caseId），切到别的任务后点刷新也不会读错会话。 */
     artifactCardBoot(ref.caseId);
   }
   /* 「跳过等待」按钮已移出工作台（2026-11-09），`.an-skip` 的点击委托随之取消。
@@ -361,11 +354,8 @@ export function analysisBoot(title,fromDetail,cb){
            run-failure-retry，写「没返回」会误导用户以为任务已经死了。 */
         var why=H.failureText()||'';
         var transport=isTransportErrorText(why);
-        pushMsg({who:'ai',html:'<h4>'+(transport?'模型流中断，暂时没接到结果':'智能体这次没有返回分析结果')+'</h4>'+
-          '<p class="src-note">'+(transport
-            ? '后台可能仍在自动重试；已落盘的产物会在刷新后自动接回。'
-            : '这一步的内容由智能体实时生成，本次没拿到。你可以在下方输入框里追问，或重新发一次题。')+'</p>'+
-          (why?'<p class="src-note">原因：'+esc(why)+'</p>':'')},mkey());
+        finish(transport?'连接中断 后台可能仍在重试，可稍后查看产物':(why||'本轮未完成，可在输入框中继续'));
+        return;
       }else{
         setPhase('needNext');
       }

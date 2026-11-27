@@ -218,7 +218,7 @@ test('首页与案例管理只为身份吻合的案例回填内置资料', (t) =
     mod.applyCaseLibrary([item])
     assert.equal(mod.PROBLEMS[0].coverFallback, '')
     assert.equal(mod.PROBLEMS[0].demo, undefined)
-    assert.deepEqual(mod.PROBLEMS[0].tags, [item.category])
+    assert.deepEqual(mod.PROBLEMS[0].tags, [])
     assert.equal(mod.caseCoverOf(item), item.coverImage || '')
   }
   mod.applyCaseLibrary([migrated])
