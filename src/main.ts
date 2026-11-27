@@ -7,6 +7,10 @@ import './styles/global.scss'
 import { useUserStore } from '@/stores/user'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
+import { observeArtifactTrees } from '@/api/artifact'
+import { autoSaveAchievements } from '@/api/savedAchievements'
+
+observeArtifactTrees(autoSaveAchievements)
 
 /**
  * 分析通道的三张样式表（对话流 / 产物卡 / 报告卡）在这里就挂上。

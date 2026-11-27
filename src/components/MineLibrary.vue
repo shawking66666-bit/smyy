@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { Document, ArrowRight } from '@element-plus/icons-vue'
+import { Document, ArrowRight, FolderChecked, Refresh, Delete, ChatLineRound } from '@element-plus/icons-vue'
+import SavedAchievementPreview from '@/components/SavedAchievementPreview.vue'
+import { latestAchievementGroups, readSavedAchievement, savedCategoryLabels, type SavedAchievement } from '@/api/savedAchievements'
+import { uploadAttachment } from '@/api/attachment'
+import { listSessions } from '@/api/session'
 import SimplePager from '@/components/common/SimplePager.vue'
 import { createAchievementLibrary, type AchievementSession } from '@/stores/achievementLibrary'
 import { taskScope } from '@/stores/taskScope'
-import { beginTask, hydrateTasks, loadTasks, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
+import { beginTask, hydrateTasks, loadTasks, patchTask, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
 import { useUserStore } from '@/stores/user'
 
 const library = createAchievementLibrary()
-const { sessions, loading, error, deletingId } = library
+const { sessions, loading, error, deletingId, savingId, trash } = library
+const preview = ref<SavedAchievement | null>(null)
+const openingId = ref('')
+function switchTrash(value: boolean) { trash.value = value; page.value = 0; preview.value = null; void library.refresh() }
 const router = useRouter()
 const userStore = useUserStore()
 const actionError = ref('')
@@ -47,6 +54,7 @@ const STAGE_LABELS: Record<string, string> = {
   S5: '阶段六·论文交付',
 }
 function stageLabel(session: AchievementSession): string {
+  if (!session.sourceAvailable && session.savedFiles.length) return '成果已归档'
   if (session.done) return '已完成'
   const phase = (session.phase || '').trim().toUpperCase()
   return STAGE_LABELS[phase] || session.progressLine || '进行中'
@@ -54,6 +62,17 @@ function stageLabel(session: AchievementSession): string {
 
 function timeOf(session: AchievementSession): string {
   return session.updatedAt ? new Date(session.updatedAt).toLocaleString('zh-CN', { hour12: false }) : '待同步'
+}
+
+function saveLabel(session: AchievementSession): string {
+  if (savingId.value === session.sessionId) return '保存中'
+  if (!session.savedFiles.length) return '尚未独立保存'
+  const groups = latestAchievementGroups(session.files)
+  const changed = [...groups].some(([category, files]) => {
+    const saved = session.savedFiles.find(item => item.category === category)
+    return !saved || files.some(file => file.updatedAt > Date.parse(saved.sourceUpdatedAt))
+  })
+  return changed ? '有更新待保存' : `已保存 ${session.savedFiles.length} 类成果`
 }
 
 /**
@@ -64,6 +83,16 @@ function timeOf(session: AchievementSession): string {
  * `smyy.workbench` 扩展拉回来 —— 后端是真相源，本地索引只是缓存。
  */
 async function openEditor(session: AchievementSession) {
+  if (!taskScope.value || openingId.value) return
+  openingId.value = session.sessionId
+  actionError.value = ''
+  try {
+  const list = await listSessions(taskScope.value.agentId, true)
+  if (!list.some(item => item.sessionId === session.sessionId)) {
+    actionError.value = '原对话已清理，已保存成果仍可查看和下载。可以点击「带入新对话」继续创作'
+    session.sourceAvailable = false
+    return
+  }
   loadTasks()
   const task = workTasks.value.find(item => item.threadId === session.sessionId)
   if (task) {
@@ -73,7 +102,32 @@ async function openEditor(session: AchievementSession) {
     setTaskThread(created.id, session.sessionId)
     try { await hydrateTasks() } catch { /* 拉不到快照也不拦跳转，工作台还有会话转录兜底 */ }
   }
-  router.push('/work')
+  await router.push('/work')
+  } catch (cause) { actionError.value = cause instanceof Error ? cause.message : '原对话读取失败，请重试' }
+  finally { openingId.value = '' }
+}
+
+async function newConversation(session: AchievementSession) {
+  if (!taskScope.value || openingId.value) return
+  const scope = taskScope.value
+  openingId.value = session.sessionId; actionError.value = ''
+  try {
+    const JSZip = (await import('jszip')).default
+    const zip = new JSZip()
+    for (const item of session.savedFiles) {
+      zip.file(`${item.category}.zip`, await (await readSavedAchievement(item, true)).arrayBuffer())
+    }
+    const blob = await zip.generateAsync({ type: 'blob' })
+    if (taskScope.value?.key !== scope.key) return
+    const thread = 'main-' + crypto.randomUUID()
+    const attached = await uploadAttachment(scope.agentId, thread, new File([blob], 'saved-achievements.zip', { type: 'application/zip' }))
+    if (taskScope.value?.key !== scope.key) return
+    const created = beginTask({ title: `继续处理《${session.title || '已保存成果'}》\n成果包 ${attached.ref}\n请先查看附件，再根据我的后续要求继续`, protoId: '', fromDetail: false, paperNames: [attached.fileName] })
+    setTaskThread(created.id, thread)
+    patchTask(created.id, { displayTitle: session.title || '已保存成果', displayTitleSource: 'manual' })
+    await router.push('/work')
+  } catch (cause) { actionError.value = cause instanceof Error ? cause.message : '成果带入新对话失败，请重试' }
+  finally { openingId.value = '' }
 }
 
 /* ── 重命名：弹窗改名，写会话标题（setSessionTitle），成功后本地即时更新 ── */
@@ -123,7 +177,15 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
     <div class="mine-head">
       <h1>我的成果</h1>
     </div>
-    <p class="mine-sub">点击「继续编辑」回到演易工作台，历史对话与产物原样保留</p>
+    <p class="mine-sub">只保留最新分析 代码 动画和论文 已保存成果不随原对话清理</p>
+    <div class="ach-toolbar">
+      <div class="ach-tabs" aria-label="成果视图">
+        <button class="ach-btn" :class="{ primary: !trash }" type="button" :aria-pressed="!trash" @click="switchTrash(false)"><FolderChecked aria-hidden="true" />我的成果</button>
+        <button class="ach-btn" :class="{ primary: trash }" type="button" :aria-pressed="trash" @click="switchTrash(true)"><Delete aria-hidden="true" />回收站</button>
+      </div>
+      <button class="ach-btn" type="button" :disabled="loading" @click="library.refresh"><Refresh aria-hidden="true" />刷新</button>
+    </div>
+    <p class="achievement-note">网页在线且收到稳定产物时自动保存 历史任务可手动补存 未保存成果仍依赖原会话</p>
     <p v-if="error || actionError" role="alert" class="achievement-error">{{ error || actionError }} <button class="btn-ghost" type="button" @click="library.refresh">重试</button></p>
     <p v-if="loading" role="status" class="achievement-note">正在同步成果</p>
     <TransitionGroup name="achievement" tag="div" class="achievement-list">
@@ -135,23 +197,34 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
             <div class="ach-meta">
               <span class="ach-stage" :class="{ done: session.done }">{{ stageLabel(session) }}</span>
               <span v-if="userStore.displayName" class="ach-user">{{ userStore.displayName }}</span>
-              <span class="ach-percent">{{ session.percent }}%</span>
+              <span v-if="session.sourceAvailable" class="ach-percent">{{ session.percent }}%</span>
+              <span class="ach-save-state" role="status" :class="{ saved: session.savedFiles.length }">{{ saveLabel(session) }}</span>
             </div>
-            <div class="ach-bar" role="progressbar" :aria-valuenow="session.percent" aria-valuemin="0" aria-valuemax="100" :aria-label="`进度 ${session.percent}%`">
+            <div v-if="session.sourceAvailable" class="ach-bar" role="progressbar" :aria-valuenow="session.percent" aria-valuemin="0" aria-valuemax="100" :aria-label="`进度 ${session.percent}%`">
               <i :style="{ width: `${session.percent}%` }"></i>
             </div>
             <p class="ach-time">更新于 {{ timeOf(session) }}</p>
+            <p v-if="session.sourceAvailable === false && !trash" class="achievement-note">原对话已清理 成果仍可查看和下载</p>
+            <div class="ach-files">
+              <button v-for="file in session.savedFiles" :key="file.id" class="ach-btn" type="button" @click="preview = preview?.id === file.id ? null : file"><Document aria-hidden="true" />{{ savedCategoryLabels[file.category] }}</button>
+            </div>
           </div>
         </div>
         <div class="ach-actions">
-          <button class="ach-btn" type="button" :aria-label="`重命名 ${session.title || '未命名赛题'}`" @click="askRename(session)">重命名</button>
-          <button class="ach-btn" type="button" :disabled="!!deletingId" :aria-label="`删除 ${session.title || '未命名赛题'}`" @click="askDelete(session)">删除</button>
-          <button class="ach-btn primary" type="button" :aria-label="`继续编辑 ${session.title || '未命名赛题'}`" @click="openEditor(session)">继续编辑 <ArrowRight aria-hidden="true" /></button>
+          <template v-if="!trash">
+            <button v-if="session.sourceAvailable" class="ach-btn" type="button" :disabled="!!savingId" @click="library.save(session)">{{ savingId === session.sessionId ? '保存中' : session.savedFiles.length ? '更新成果' : '保存成果' }}</button>
+            <button class="ach-btn" type="button" :aria-label="`重命名 ${session.title || '未命名赛题'}`" @click="askRename(session)">重命名</button>
+            <button v-if="session.savedFiles.length" class="ach-btn" type="button" :disabled="!!deletingId" @click="askDelete(session)">移入回收站</button>
+            <button v-if="session.sourceAvailable !== false" class="ach-btn primary" type="button" :disabled="!!openingId" @click="openEditor(session)"><ChatLineRound aria-hidden="true" />返回原对话 <ArrowRight aria-hidden="true" /></button>
+            <button v-else class="ach-btn primary" type="button" :disabled="!!openingId" @click="newConversation(session)">{{ openingId === session.sessionId ? '正在带入成果' : '带入新对话' }} <ArrowRight aria-hidden="true" /></button>
+          </template>
+          <button v-else class="ach-btn primary" type="button" :disabled="!!deletingId" @click="library.remove(session.sessionId)">恢复成果</button>
         </div>
+        <Transition name="achievement-content"><SavedAchievementPreview v-if="preview && session.savedFiles.some(file => file.id === preview?.id)" :item="preview" @close="preview = null" /></Transition>
       </article>
     </TransitionGroup>
     <SimplePager :page="page" :page-count="pageCount" :total="sessions.length" @change="gotoPage" />
-    <div v-if="!loading && !error && !sessions.length" class="card"><div class="empty"><Document aria-hidden="true" /><h3>还没有生成任何成果</h3><p>去首页输入一道题目，10 分钟后你就会拥有第一篇论文初稿</p><RouterLink class="btn-ghost" to="/">新建建模任务</RouterLink></div></div>
+    <div v-if="!loading && !error && !sessions.length" class="card"><div class="empty"><Document aria-hidden="true" /><h3>{{ trash ? '回收站为空' : '还没有保存成果' }}</h3><p v-if="!trash">创建建模任务后 可在这里保存和查看最新成果</p><RouterLink v-if="!trash" class="btn-ghost" to="/">新建建模任务</RouterLink></div></div>
 
     <!-- 重命名 / 删除弹窗（对齐参考图） -->
     <Teleport to="body">
@@ -182,11 +255,11 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
         <div v-if="deleteTarget" class="ach-mask" @click.self="closeDelete">
           <div class="ach-modal" role="dialog" aria-modal="true" aria-labelledby="ach-delete-title">
             <button class="ach-modal-close" type="button" aria-label="关闭" @click="closeDelete">×</button>
-            <h3 id="ach-delete-title" class="ach-modal-title">删除成果</h3>
-            <p class="ach-modal-text">将《{{ deleteTarget.title || '未命名赛题' }}》彻底删除？<span class="ach-modal-hint">会话对话、全部产物文件与运行记录会被永久删除，不可恢复。</span></p>
+            <h3 id="ach-delete-title" class="ach-modal-title">移入回收站</h3>
+            <p class="ach-modal-text">将《{{ deleteTarget.title || '未命名赛题' }}》移入回收站？<span class="ach-modal-hint">可以从回收站恢复 原对话和运行记录继续保留</span></p>
             <div class="ach-modal-actions">
               <button class="ach-btn" type="button" :disabled="!!deletingId" @click="closeDelete">取消</button>
-              <button class="ach-btn primary" type="button" :disabled="!!deletingId" @click="confirmDelete">{{ deletingId ? '删除中' : '删除' }}</button>
+              <button class="ach-btn primary" type="button" :disabled="!!deletingId" @click="confirmDelete">{{ deletingId ? '处理中' : '移入回收站' }}</button>
             </div>
           </div>
         </div>
@@ -204,7 +277,13 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .achievement-library :is(button,a):focus-visible { outline: 2px solid #12A594; outline-offset: 3px; }
 
 /* ── 卡片（对齐泰迪快课「我的教材」列表） ── */
-.ach-card { display: flex; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 14px; }
+.ach-card { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 14px; }
+.ach-toolbar,.ach-tabs,.ach-files { display: flex; gap: 8px; flex-wrap: wrap; }
+.ach-toolbar { justify-content: space-between; margin: 20px 0 12px; }
+.ach-files { margin-top: 12px; }
+.ach-files .ach-btn { font-size: 12px; padding: 7px 12px; }
+.ach-save-state { font-size: 12px; color: #64748b; }
+.ach-save-state.saved { color: #1d4ed8; }
 .ach-card:hover { border-color: #C9E9E3; box-shadow: 0 6px 18px rgba(18, 165, 148, .1); }
 .ach-main { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; cursor: default; }
 .ach-avatar {
@@ -229,8 +308,9 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 9px 18px; border-radius: 999px; border: 1px solid #E2EAF0;
   background: #fff; color: var(--ink-2, #3E5866); font-size: 13px; font-weight: 600;
-  cursor: pointer; transition: background .18s, border-color .18s, transform .18s, box-shadow .18s; white-space: nowrap;
+  cursor: pointer; transition: opacity .18s, background .18s, border-color .18s, transform .18s, box-shadow .18s; white-space: nowrap;
 }
+@starting-style { .ach-files .ach-btn { opacity: 0; transform: translateY(3px); } }
 .ach-btn:hover { border-color: #9FD9CF; color: #0E8C7F; background: #F5FBFA; transform: translateY(-1px); }
 .ach-btn:active { transform: scale(.97); }
 .ach-btn.danger:hover { border-color: #F3B6B6; color: #D64545; background: #FDF6F6; }

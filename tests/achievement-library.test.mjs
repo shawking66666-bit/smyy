@@ -22,7 +22,7 @@ globalThis.fetch = (url, options) => {
 }
 const bundle = await build({
   stdin: { contents: `export * from '@/stores/achievementLibrary'; export * from '@/stores/taskScope';
-    export * from '@/stores/tasks'; export { workTaskTitle } from '@/utils/workTaskTitle'; export { pickMainFiles, flattenFiles, categoryOf } from '@/utils/analysis/artifact/render'; export { fetchSessionTranscript } from '@/api/session';`, resolveDir: root, loader: 'ts' },
+    export * from '@/stores/tasks'; export * from '@/api/savedAchievements'; export { observeArtifactTrees, fetchArtifactTree } from '@/api/artifact'; export { workTaskTitle } from '@/utils/workTaskTitle'; export { pickMainFiles, flattenFiles, categoryOf } from '@/utils/analysis/artifact/render'; export { fetchSessionTranscript } from '@/api/session';`, resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
   plugins: [{ name: 'alias', setup(api) {
@@ -45,15 +45,21 @@ function completeFiles(caseId = 'case-a') {
   return [file('state.json', '', caseId), file('analysis_v1.0.md', 'analysis/', caseId), file('demo.html', 'animation/', caseId),
     file('main.py', 'code/src/', caseId), file('paper_v1.0.md', 'paper/', caseId), file('qa_paper.json', 'qa/', caseId)]
 }
-let deleted, listing, trees, state, qa, overrides
+let deleted, listing, trees, state, qa, overrides, savedRows
 function backend() {
-  deleted = new Set(); listing = [session('main-a')]; trees = {}; overrides = {}
+  deleted = new Set(); listing = [session('main-a')]; trees = {}; overrides = {}; savedRows = []
   state = { case_id: 'case-a', status: 'DELIVERED', stage: 'S5' }
   qa = { case_id: 'case-a', status: 'PASS', blocking: [] }
   requests = []
   respond = async (raw, options) => {
     const url = new URL(raw, 'http://localhost:5181')
     if (overrides[url.pathname]) return overrides[url.pathname](url, options)
+    if (url.pathname === '/api/smyy/achievements/saved') return Response.json(savedRows.filter(item => Boolean(item.deletedAt) === (url.searchParams.get('trash') === 'true')))
+    if (url.pathname.endsWith('/saved/trash')) {
+      const body=JSON.parse(options.body)
+      for (const item of savedRows) if(item.sessionId===body.sessionId) item.deletedAt=body.deleted?'2026-11-27':null
+      return new Response(null,{status:204})
+    }
     if (url.pathname.endsWith('/clear') && options.method === 'POST') {
       deleted.add(decodeURIComponent(url.pathname.split('/').at(-2)))
       return new Response(null, {status:204})
@@ -151,23 +157,24 @@ test('分享保存失败保留状态，成功可切回私有并清除错误', as
   assert.ok(writes.some(entries=>entries.some(e=>e.key==='isPublic'&&e.value==='false')))
 })
 
-test('删除走已有会话clear，成功才移除；刷新和新页面均不复活', async t => {
-  const reader = readerFor(t); await reader.refresh()
+test('移入回收站不清理原会话，刷新不复活且可以恢复', async t => {
+  const reader = readerFor(t)
+  savedRows=[{id:'saved-a',agentId:M.taskScope.value.agentId,sessionId:'main-a',title:'已保存赛题',category:'code',savedAt:'2026-11-27',deletedAt:null}]
+  await reader.refresh()
   assert.equal(await reader.remove('main-a'), true)
   assert.equal(reader.sessions.value.length, 0)
   await reader.refresh(); assert.equal(reader.sessions.value.length, 0)
   const reopened = M.createAchievementLibrary(); t.after(reopened.dispose)
   await reopened.refresh(); assert.equal(reopened.sessions.value.length, 0)
-  const deletion = requests.find(r=>r.url.pathname.endsWith('/clear'))
-  assert.equal(deletion.options.method,'POST')
-  assert.equal(deletion.url.pathname,'/api/agents/'+M.taskScope.value.agentId+'/sessions/main-a/clear')
-  assert.equal(deletion.options.headers.Authorization,'Bearer '+jwt('library-a'))
-  assert.equal(requests.filter(r=>r.url.pathname.endsWith('/clear')).length,1)
-  assert.ok(!requests.some(r=>r.url.pathname.includes('/api/smyy/achievements')))
+  assert.equal(requests.filter(r=>r.url.pathname.endsWith('/clear')).length,0)
+  assert.equal(listing.length,1)
+  reader.trash.value=true;await reader.refresh();assert.equal(reader.sessions.value.length,1)
+  await reader.remove('main-a');reader.trash.value=false;await reader.refresh()
+  assert.equal(reader.sessions.value.length,1)
 })
 test('删除失败保留卡片并允许重试', async t => {
   const reader = readerFor(t); await reader.refresh()
-  const clearPath='/api/agents/'+M.taskScope.value.agentId+'/sessions/main-a/clear'
+  const clearPath='/api/smyy/achievements/saved/trash'
   overrides[clearPath] = () => Response.json({message:'save failed'}, {status:503})
   assert.equal(await reader.remove('main-a'), false)
   assert.equal(reader.sessions.value.length, 1); assert.ok(reader.error.value)
@@ -179,12 +186,84 @@ test('会话列表不可读时显示读取错误，不冒充空列表加载成�
   overrides['/api/agents/'+M.taskScope.value.agentId+'/sessions'] = () => Response.json({message:'unavailable'}, {status:503})
   await reader.refresh(); assert.equal(reader.sessions.value.length, 0); assert.ok(reader.error.value)
 })
+
+test('原会话消失或读取失败时独立成果继续显示', async t => {
+  const reader=readerFor(t)
+  savedRows=[{id:'saved-a',agentId:M.taskScope.value.agentId,sessionId:'main-gone',title:'保留成果',category:'paper',savedAt:'2026-11-27',deletedAt:null}]
+  listing=[]
+  await reader.refresh()
+  assert.equal(reader.sessions.value[0].title,'保留成果')
+  assert.equal(reader.sessions.value[0].sourceAvailable,false)
+  assert.equal(reader.sessions.value[0].savedFiles[0].id,'saved-a')
+  overrides['/api/agents/'+M.taskScope.value.agentId+'/sessions']=()=>Response.json({message:'unavailable'},{status:503})
+  await reader.refresh()
+  assert.equal(reader.sessions.value[0].savedFiles.length,1)
+  assert.equal(reader.sessions.value[0].sourceAvailable,null)
+  assert.ok(reader.error.value)
+})
+
+test('成果包只含四类最新主文件和引用资源，不累积旧版本或日志', async () => {
+  account('archive-writer');backend()
+  const files=[file('analysis_v1.0.md','analysis/'),file('analysis_v2.0.md','analysis/'),
+    file('main.py','code/src/'),file('demo.html','animation/'),file('plot.png','animation/assets/'),
+    file('paper_v1.0.pdf','paper/'),file('paper_v2.0.pdf','paper/'),file('qa_report.json','qa/')]
+  const payloads=new Map(files.map(f=>[f.path,'content:'+f.name]))
+  payloads.set('artifacts/case-a/animation/demo.html','<img src="assets/plot.png">')
+  const uploaded=[]
+  const JSZip=(await import('jszip')).default
+  respond=async(raw,options)=>{
+    const url=new URL(raw)
+    if(url.pathname.endsWith('/download')) return new Response(payloads.get(url.searchParams.get('path')))
+    if(url.pathname.endsWith('/saved')&&options.method==='POST') {
+      const metadata=JSON.parse(await options.body.get('metadata').text())
+      const zip=await JSZip.loadAsync(await options.body.get('file').arrayBuffer())
+      uploaded.push({metadata,names:Object.keys(zip.files).filter(name=>!zip.files[name].dir)})
+      return Response.json({...metadata,id:metadata.category,savedAt:'2026-11-27',deletedAt:null})
+    }
+    throw Error('Unexpected request '+url)
+  }
+  const result=await M.saveLatestAchievements(M.taskScope.value.agentId,'main-archive','赛题',files)
+  assert.equal(result.length,4)
+  const all=uploaded.flatMap(item=>item.names)
+  assert.ok(all.includes('artifacts/case-a/analysis/analysis_v2.0.md'))
+  assert.ok(all.includes('artifacts/case-a/animation/assets/plot.png'))
+  assert.ok(!all.some(name=>name.includes('v1.0')||name.includes('/qa/')))
+  assert.deepEqual(new Set(uploaded.map(item=>item.metadata.category)),new Set(['analysis','code','animation','paper']))
+})
+
+test('读取产物后空闲任务自动保存，忙碌任务不保存且成功快照不重复上传', async t => {
+  account('auto-archive');backend()
+  const agent=M.taskScope.value.agentId,session='main-auto-archive',prefix='/api/agents/'+agent+'/sessions/'+session
+  const uploaded=[]
+  let busy=true
+  overrides[prefix+'/run-status']=()=>Response.json({running:busy,pendingWork:busy})
+  overrides[prefix+'/artifacts/download']=()=>new Response('saved content')
+  overrides['/api/smyy/achievements/saved']=async(url,options)=>{
+    if(options.method!=='POST')return Response.json([])
+    const metadata=JSON.parse(await options.body.get('metadata').text())
+    uploaded.push(metadata)
+    return Response.json({...metadata,id:metadata.category,savedAt:'2026-11-27',deletedAt:null})
+  }
+  M.observeArtifactTrees(M.autoSaveAchievements)
+  t.after(()=>M.observeArtifactTrees(()=>{}))
+  await M.fetchArtifactTree(agent,session)
+  await new Promise(resolve=>setTimeout(resolve,25))
+  assert.equal(uploaded.length,0)
+  busy=false
+  await M.fetchArtifactTree(agent,session)
+  for(let i=0;i<100&&uploaded.length<4;i++)await new Promise(resolve=>setTimeout(resolve,20))
+  assert.equal(uploaded.length,4)
+  await new Promise(resolve=>setTimeout(resolve,25))
+  await M.fetchArtifactTree(agent,session)
+  await new Promise(resolve=>setTimeout(resolve,25))
+  assert.equal(uploaded.length,4)
+})
 test('换账号取消旧查询并清空删除状态', async t => {
   const reader = readerFor(t)
-  let resolve
-  respond = () => new Promise(done => { resolve = done })
+  const resolvers=[]
+  respond = () => new Promise(done => { resolvers.push(done) })
   const pending = reader.refresh()
-  account('library-b'); resolve(Response.json([])); await pending
+  account('library-b'); resolvers.forEach(resolve=>resolve(Response.json([]))); await pending
   assert.deepEqual(reader.sessions.value, [])
 })
 test('成果外壳生成保持幂等', async () => {

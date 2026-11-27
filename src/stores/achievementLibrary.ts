@@ -5,9 +5,8 @@ import type { ArtifactNode } from '@/types/sandbox'
 import { taskScope } from '@/stores/taskScope'
 import { readWorkbenchBundle, writeAchievementShare, writeWorkbench } from '@/api/workbenchStore'
 import { builtinProblem } from '@/data/problemStatement'
-import { clearSession } from '@/api/taskSync'
-import { flushRemote, patchTask, removeTask, tasks as workTasks } from '@/stores/tasks'
-import { forgetSessions } from '@/stores/analysis'
+import { flushRemote, patchTask, tasks as workTasks } from '@/stores/tasks'
+import { listSavedAchievements, renameSavedAchievements, trashSavedAchievements, saveLatestAchievements, type SavedAchievement } from '@/api/savedAchievements'
 import { achievementPercent, MILESTONE_TOTAL } from '@/utils/analysis/achievementProgress'
 
 export type AchievementKind = 'analysis' | 'animation' | 'code' | 'paper' | 'other'
@@ -16,6 +15,8 @@ export const achievementLabels: Record<AchievementKind, string> = {
 }
 export interface AchievementFile extends ArtifactNode { kind: AchievementKind }
 export interface AchievementSession extends SessionInfo {
+  savedFiles: SavedAchievement[]
+  sourceAvailable: boolean | null
   files: AchievementFile[]
   error: string
   /** 分享开关：存会话扩展 KV（isPublic，与泰迪快课同款），切设备不丢 */
@@ -92,6 +93,8 @@ export function createAchievementLibrary() {
   const loading = ref(false)
   const error = ref('')
   const deletingId = ref('')
+  const savingId = ref('')
+  const trash = ref(false)
   let controller: AbortController | null = null
 
   async function refresh() {
@@ -103,11 +106,33 @@ export function createAchievementLibrary() {
     const agentId = taskScope.value.agentId
     loading.value = true
     try {
-      const allSessions = await listSessions(agentId, true, { signal: request.signal })
+      const [saved, removed] = await Promise.all([
+        listSavedAchievements(agentId, trash.value, request.signal),
+        listSavedAchievements(agentId, !trash.value, request.signal),
+      ])
       if (request.signal.aborted) return
+      const groups = new Map<string, SavedAchievement[]>()
+      for (const item of saved) groups.set(item.sessionId, [...(groups.get(item.sessionId) ?? []), item])
+      sessions.value = [...groups].map(([sessionId, savedFiles]) => ({
+        sessionId, savedFiles, sourceAvailable: null, title: savedFiles[0].title,
+        updatedAt: savedFiles[0].savedAt, summary: '', archivedAt: null,
+        files: [], error: '', share: false, sourceTag: '', progressLine: '', phase: '', done: false,
+        percent: 0, stageNow: null, stageTotal: null, keywords: [],
+      }))
+      if (trash.value) return
+      let allSessions: SessionInfo[]
+      try { allSessions = await listSessions(agentId, true, { signal: request.signal }) }
+      catch {
+        if (!request.signal.aborted) error.value = '原对话暂时不可用，已保存成果仍可查看和下载'
+        return
+      }
+      if (request.signal.aborted) return
+      const liveIds = new Set(allSessions.map(item => item.sessionId))
+      sessions.value = sessions.value.map(item => ({ ...item, sourceAvailable: liveIds.has(item.sessionId) }))
+      const hidden = new Set(removed.map(item => item.sessionId))
       /* 只列主会话：sub-* 是智能体派发的子会话，没有扩展端点（拉快照必 404），
          且它的产物已合并进父会话的产物树——单独成卡只会重复并制造 404 噪音 */
-      const list = allSessions.filter(session => !session.sessionId.startsWith('sub-'))
+      const list = allSessions.filter(session => !session.sessionId.startsWith('sub-') && !hidden.has(session.sessionId))
       // 每批四条，避免历史会话多时一次发出所有文件请求。
       for (let i = 0; i < list.length && !request.signal.aborted; i += 4) {
         const batch = await Promise.all(list.slice(i, i + 4).map(async (session): Promise<AchievementSession | null> => {
@@ -144,7 +169,9 @@ export function createAchievementLibrary() {
             const phase = progress?.phase ?? ''
             const percent = achievementPercent({ done, phase, progressLine, files })
             return {
-              ...session, title, files, error: '', share: bundle.share, sourceTag,
+              ...session, title: groups.get(session.sessionId)?.[0].title || title,
+              savedFiles: groups.get(session.sessionId) ?? [], sourceAvailable: true,
+              files, error: '', share: bundle.share, sourceTag,
               progressLine, phase, done, percent,
               stageNow: stage?.now ?? null, stageTotal: stage?.total ?? null,
               keywords: problem?.keywords ?? [],
@@ -155,7 +182,9 @@ export function createAchievementLibrary() {
           }
         }))
         if (request.signal.aborted) return
-        sessions.value = [...sessions.value, ...batch.filter((item): item is AchievementSession => item !== null)]
+        const merged = new Map(sessions.value.map(item => [item.sessionId, item]))
+        for (const item of batch) if (item) merged.set(item.sessionId, item)
+        sessions.value = [...merged.values()]
       }
     } catch (cause) {
       if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : '成果读取失败'
@@ -165,21 +194,14 @@ export function createAchievementLibrary() {
   }
 
   /**
-   * 删除成果 = 删除会话（与重命名同一个后台，不另开后端）。
-   *
-   * 调用 agent-platform 现成的 `POST …/sessions/{sid}/clear`（工作台「删除任务」同款）：
-   * 墓碑 + 停 run + 清产物目录/状态行/扩展/事件，**不可逆**。
-   * 成功后同步清本地任务索引与 caseId→threadId 映射，避免工作台留下指向墓碑的空任务。
+   * 成果移入回收站与清理原会话分开。
    */
   async function remove(sessionId: string): Promise<boolean> {
     if (!taskScope.value || deletingId.value) return false
     deletingId.value = sessionId
     error.value = ''
     try {
-      await clearSession(sessionId)
-      const task = workTasks.value.find(item => item.threadId === sessionId)
-      if (task) removeTask(task.id)
-      forgetSessions([sessionId])
+      await trashSavedAchievements(taskScope.value.agentId, sessionId, !trash.value)
       sessions.value = sessions.value.filter(session => session.sessionId !== sessionId)
       return true
     } catch (cause) {
@@ -221,6 +243,13 @@ export function createAchievementLibrary() {
     const next = title.trim()
     if (!taskScope.value || !next) return false
     try {
+      if (sessions.value.find(item => item.sessionId === sessionId)?.savedFiles.length) {
+        await renameSavedAchievements(taskScope.value.agentId, sessionId, next)
+        if (controller?.signal.aborted) return false
+        sessions.value = sessions.value.map(item => item.sessionId === sessionId ? { ...item, title: next,
+          savedFiles: item.savedFiles.map(file => ({ ...file, title: next })) } : item)
+        return true
+      }
       await setSessionTitle(taskScope.value.agentId, sessionId, next)
       /* 同步本地任务标题（工作台任务切换器读 displayTitle）：
          有本地任务就 patch 并推送，没有就把快照里的 displayTitle 一起写回后端 */
@@ -251,5 +280,22 @@ export function createAchievementLibrary() {
     sessions.value = []; error.value = ''; loading.value = false; deletingId.value = ''
   }
   const stop = watch(taskScope, reset, { flush: 'sync' })
-  return { sessions, loading, error, deletingId, refresh, remove, setShare, rename, dispose() { reset(); stop() } }
+  async function save(session: AchievementSession): Promise<boolean> {
+    if (!taskScope.value || savingId.value) return false
+    const agentId = taskScope.value.agentId
+    savingId.value = session.sessionId
+    error.value = ''
+    try {
+      const tree = await fetchArtifactTree(agentId, session.sessionId, controller?.signal)
+      const savedFiles = await saveLatestAchievements(agentId, session.sessionId, session.title || '未命名赛题', tree, [], controller?.signal)
+      if (!savedFiles.length) throw new Error('还没有可保存的分析、代码、动画或论文')
+      if (controller?.signal.aborted) return false
+      sessions.value = sessions.value.map(item => item.sessionId === session.sessionId ? { ...item, savedFiles } : item)
+      return true
+    } catch (cause) {
+      if (!controller?.signal.aborted) error.value = cause instanceof Error ? cause.message : '保存失败，请重试'
+      return false
+    } finally { savingId.value = '' }
+  }
+  return { sessions, loading, error, deletingId, savingId, trash, refresh, remove, save, setShare, rename, dispose() { reset(); stop() } }
 }
