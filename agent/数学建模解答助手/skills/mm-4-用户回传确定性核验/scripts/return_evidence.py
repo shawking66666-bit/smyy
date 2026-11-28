@@ -32,8 +32,11 @@ def load_verified_return(problem_contract, return_check, return_qa, claims_path)
     return problem, returned, qa, claims, hashes
 
 
-def resolved_s4_review(review):
+def resolved_s4_review(review, *, required=True):
     status = review.get("status")
-    if status in ("PASS", "NOT_APPLICABLE") and str(review.get("evidence") or "").strip():
+    allowed = {"PASS", "NOT_APPLICABLE"}
+    if not required:
+        allowed.add("NOT_TESTED")
+    if status in allowed and str(review.get("evidence") or "").strip():
         return status
     return None

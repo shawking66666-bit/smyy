@@ -47,7 +47,7 @@ output/
 
 ## Matplotlib 中文字体初始化
 
-生成的每个绘图入口必须在创建图形前执行以下初始化。直接使用 smyy 沙箱预装字体，每个 Python 进程都要调用 `addfont()` 注册；后续样式配置不得覆盖此字体设置。
+生成的每个绘图入口在创建图形前执行以下初始化。默认使用 smyy 沙箱预装的 NotoSansSC-Regular.otf；本地运行可在 FONT_PATH_OVERRIDE 显式填写同一开源字体文件的真实路径，不猜系统字体或自动下载。每个 Python 进程调用 addfont 注册；后续样式不覆盖该设置。
 
 ```python
 from pathlib import Path
@@ -55,7 +55,8 @@ from pathlib import Path
 import matplotlib
 from matplotlib import font_manager
 
-font_path = Path("/var/lib/smyy-jupyter/.fonts/NotoSansSC-Regular.otf")
+FONT_PATH_OVERRIDE = ""
+font_path = Path(FONT_PATH_OVERRIDE or "/var/lib/smyy-jupyter/.fonts/NotoSansSC-Regular.otf")
 font_manager.fontManager.addfont(str(font_path))
 font_name = font_manager.FontProperties(fname=str(font_path)).get_name()
 matplotlib.rcParams.update({
@@ -65,7 +66,7 @@ matplotlib.rcParams.update({
 })
 ```
 
-字体使用 Google Fonts Noto CJK 开源项目，由沙箱预装。固定路径仅用于该绘图资源，不改变附件与产物路径规则。不生成字体下载、临时文件或字体目录写入逻辑；字体缺失或注册失败直接报告，不静默回退。生成和静态检查阶段不运行这段初始化。`README_RUN.md` 必须说明使用沙箱预装字体。交付前静态核对各绘图入口均在绘图前完成初始化。
+字体使用 Google Fonts Noto CJK 开源项目，由沙箱预装；本地使用同一字体并显式配置路径。默认服务器路径仅用于该绘图资源，不改变附件与产物路径规则。不生成字体下载、临时文件或字体目录写入逻辑；字体缺失或注册失败直接报告，不静默回退。生成和静态检查阶段不运行初始化。README_RUN.md 说明沙箱默认路径、本地覆盖位置及所需字体；交付前静态核对各绘图入口的初始化顺序。
 
 ## 用户运行包
 
@@ -117,7 +118,7 @@ matplotlib.rcParams.update({
 
 入口与断言写法见 `mm-3-自检运行与结果核验`（`run_selftest.py --skip-run`）。静态检查通过也不证明依赖可用、代码能跑或结果可信。
 
-交接必须明确：已写文件、revision/hash、静态自检状态、未测试项、缺失产物、`executed_problem_code: false`、`execution_scope: none`、`selftest_numbers_are_official: false`、`user_executed_verified: false` 和下一步用户动作。
+静态源码交接明确已写文件、revision/hash、自检状态、未测试项、缺项，以及 `executed_problem_code:false`、`execution_scope:none`、`selftest_numbers_are_official:false`、`user_executed_verified:false`。用户授权执行另行交接实际执行范围、来源与结果，不把静态报告改成运行报告，也不把实际代跑写成未执行；正式结果仍走 S4。
 
 ## 回传清单
 
@@ -138,7 +139,9 @@ source_snapshot/       # 运行前修改过源码时必须提供
 - `run_timestamp`
 - Python/依赖/求解器环境
 - 执行命令、退出码、seed
-- 每个文件的相对路径、hash、`question_id`、`kind`
+- `files[]` 中每个文件的相对 `output/` 路径、`sha256`、`question_id`、`kind`；CSV/JSON/XLSX 另写 `units` 对象，键为全部契约字段名、值逐项与 expected_outputs.outputs[].fields[].unit 一致，无量纲写 `1`。其他格式不伪造数值字段单位。
+
+生成回传清单的逻辑随运行包提供，直接使用本次冻结输出契约的字段单位，不让用户手工补单位。示例结构（实际字段与单位来自本题）：`{"path":"results/q01/指标.csv","sha256":"<实测哈希>","question_id":"q01","kind":"csv","units":{"<契约字段名>":"<契约单位>"}}`。
 
 只有版本、hash、结构、单位和范围均核验通过，才能登记 `user_executed_verified`；用户口述数字或截图只能标记 `user_reported_unverified`。用户明确确认前不得进入论文阶段。
 

@@ -9,11 +9,12 @@ import { hasPublishedCase } from '@/stores/outsourcedCases'
 import { matchingBuiltinCase, staticCaseCover } from '@/utils/caseCover'
 import { carouselSlides } from './carouselSlides.mjs'
 import { casePaymentLabel } from '@/utils/memberPayment'
+import { mainContestName } from '@/utils/mainContestName'
 import { coverThumbnail } from '../../utils/coverThumbnail'
 
-export let CATS = ['全部','国赛本科','国赛专科','美赛MCM','美赛ICM'];
+export let CATS = ['全部','国赛','美赛MCM','美赛ICM'];
 
-export let TYPES = ['全部','机理建模','优化决策','数据分析','组合优化','搜索仿真','评价预测'];
+export let TYPES = ['全部','机理建模','统计分析','预测预报','综合评价','优化决策','分类识别','反演辨识','仿真推演','数据分析','组合优化','搜索仿真','评价预测'];
 
 export let YEARS = ['全部','2026'];
 
@@ -33,12 +34,14 @@ function caseTagOf(c){
 function rebuildTaxonomy(){
   var cats=['全部'], types=['全部'], years=['全部'];
   PROBLEMS.forEach(function(p){
-    if(p.cat && cats.indexOf(p.cat)<0) cats.push(p.cat);
+    const category = mainContestName(p.cat);
+    if(category && cats.indexOf(category)<0) cats.push(category);
     if(p.type && types.indexOf(p.type)<0) types.push(p.type);
     if(p.year && years.indexOf(p.year)<0) years.push(p.year);
   });
   years=['全部'].concat(years.slice(1).sort(function(a,b){ return String(b).localeCompare(String(a)); }));
   CATS=cats; TYPES=types; YEARS=years;
+  state.cat=mainContestName(state.cat);
   if(state.cat!=='全部' && cats.indexOf(state.cat)<0) state.cat='全部';
   if(state.type!=='全部' && types.indexOf(state.type)<0) state.type='全部';
   if(state.year!=='全部' && years.indexOf(state.year)<0) state.year='全部';
@@ -68,7 +71,7 @@ export function applyCaseLibrary(items){
       type:c.problemType||base.type||'',
       level:base.level||caseLevelOf(c.category),
       desc:normalIntro(c.summary)||base.desc||'',
-      tags:base.tags||[c.category,c.problemType].filter(Boolean),
+      tags:[c.problemType||base.type].filter(Boolean),
       views:Number(c.viewCount||0),
       diff:base.diff||'',
       team:base.team||'3 人',
@@ -343,7 +346,7 @@ export function renderFilters(){
     frowHTML('年份',YEARS,state.year,'setYear');
 }
 
-export function setCat(c){ state.cat=c; renderFilters(); renderGrid(); }
+export function setCat(c){ state.cat=mainContestName(c); renderFilters(); renderGrid(); }
 
 export function setYear(y){ state.year=y; renderFilters(); renderGrid(); }
 
@@ -351,25 +354,47 @@ export function setType(t){ state.type=t; renderFilters(); renderGrid(); }
 
 export function filtered(){
   return PROBLEMS.filter(function(p){
-    return (state.cat==='全部'||p.cat===state.cat)
+    return (state.cat==='全部'||mainContestName(p.cat)===state.cat)
         && (state.year==='全部'||p.year===state.year)
         && (state.type==='全部'||p.type===state.type);
   });
 }
 
+const CASE_TAG_COLORS = [
+  ['#EAF2FF', '#2456A6'],
+  ['#E6F6F7', '#0B7285'],
+  ['#FFF3E0', '#945000'],
+  ['#E9F7EF', '#1E7049'],
+  ['#F0ECFF', '#6545A0'],
+  ['#FCEEF5', '#9C3565'],
+  ['#EDF0FF', '#484AA0'],
+  ['#E5F5F0', '#126C59'],
+  ['#FFF0E8', '#A04720'],
+  ['#F4F5E5', '#626B22'],
+  ['#F7ECFA', '#823B91'],
+  ['#EAF3F8', '#3C617C'],
+];
+
+function caseTagStyle(problem){
+  const key = mainContestName(problem.cat).replace(/^美赛.*$/, '美赛');
+  let hash = 0;
+  for (const char of key) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
+  const index = ({'国赛':0, '美赛':1, '华中杯':2})[key] ?? 3 + hash % (CASE_TAG_COLORS.length - 3);
+  const [background, color] = CASE_TAG_COLORS[index];
+  return 'background-color:'+background+';color:'+color;
+}
+
 export function renderGrid(){
   var list=filtered();
   if(!list.length){ $('grid').innerHTML='<div style="grid-column:1/-1;padding:40px;text-align:center;color:#8A9AAD">该筛选条件下暂无赛题</div>'; return; }
-  var cls={'国赛本科':'','国赛专科':'g','美赛MCM':'m','美赛ICM':'o'};
   $('grid').innerHTML=list.map(function(p){
     return '<button class="gcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
       '<div class="top">'+
-        '<span class="tag-c '+(cls[p.cat]||'')+'">'+esc(p.tag||'')+'</span>'+
-        (p.level?'<span class="mtag">'+esc(p.level)+'</span>':'')+
+        '<span class="tag-c" style="'+caseTagStyle(p)+'">'+esc(p.tag||'')+'</span>'+
       '</div>'+
       '<h4>'+esc(p.title)+'</h4>'+
       (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
-      '<div class="mtags">'+(p.tags||[]).map(function(t){return '<span class="mtag">'+esc(t)+'</span>'}).join('')+'</div>'+
+      '<div class="mtags">'+(p.type?'<span class="mtag">'+esc(p.type)+'</span>':'')+'</div>'+
       '<div class="case-payment-label" data-payment-label="'+esc(p.id)+'">'+esc(casePaymentLabel(p.id))+'</div>'+
     '</button>';
   }).join('');

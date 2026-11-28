@@ -79,6 +79,7 @@
         <div class="panel-head">
           <h2>成员与额度</h2>
           <div v-if="canManage" class="acts">
+            <button class="ghost" @click="openImport">批量导入成员</button>
             <button class="ghost" :disabled="!team.pool" @click="doAverage">池内平均分配</button>
           </div>
         </div>
@@ -186,6 +187,78 @@
         </div>
       </div>
 
+      <!-- 移除成员确认：与站内弹窗同风格，不用浏览器原生 confirm -->
+      <div v-if="confirmRemove" class="modal-mask" @click.self="confirmRemove = null">
+        <div class="modal modal-confirm" role="dialog" aria-modal="true" aria-label="移除成员确认">
+          <h2>移除成员</h2>
+          <p class="modal-sub">
+            确定移除「{{ confirmRemove.name }}」吗？其未使用的额度将退回团队池。
+          </p>
+          <div class="modal-acts">
+            <span class="req-hint">已消费的额度不会退回</span>
+            <div class="acts-right">
+              <button class="ghost" @click="confirmRemove = null">取消</button>
+              <button class="solid danger" @click="confirmRemove && doRemoveConfirmed()">确定移除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 批量导入成员：Excel/CSV → 认证平台校验/开户 → smyy 入队 -->
+      <div v-if="canManage && showImport" class="modal-mask" @click.self="closeImport">
+        <div class="modal" role="dialog" aria-modal="true" aria-label="批量导入成员" style="max-width: 620px">
+          <h2>批量导入成员</h2>
+          <p class="modal-sub">
+            上传 Excel/CSV（列：用户名、手机号、邮箱、密码、别名）。已存在的用户直接加入团队；
+            不存在的用户将先在统一认证平台开户再加入团队。
+            <button type="button" class="link-btn" @click="downloadTemplate">下载模板</button>
+          </p>
+
+          <label class="upload-zone"
+                 :class="{ 'uploading': importBusy }"
+                 @dragover.prevent
+                 @drop.prevent="onImportDrop">
+            <input type="file" accept=".xlsx,.xls,.csv" :disabled="importBusy" @change="onImportFile" hidden />
+            <span class="upload-icon">＋</span>
+            <span>{{ importFileName || '点击选择或拖拽 Excel / CSV 文件（.xlsx / .csv）' }}</span>
+          </label>
+
+          <label class="fl" for="import-default-pwd" style="margin-top: 10px">
+            新用户统一密码（表中密码列留空时使用）
+          </label>
+          <input id="import-default-pwd" v-model="defaultPassword" type="text" class="input apply-input"
+                 placeholder="例如 Abcd1234!" />
+
+          <div v-if="importBusy" class="import-progress">
+            <div class="bar"><span :style="{ width: importProgress + '%' }"></span></div>
+            <p>{{ importStep }}（{{ importDone }}/{{ importTotal }}）</p>
+          </div>
+
+          <div v-if="importSummary" class="import-summary">
+            <p>
+              <b>导入完成</b>：新增 {{ importSummary.added }}
+              <template v-if="importSummary.skipped">，未新增 {{ importSummary.skipped }}</template>
+              <template v-if="importSummary.failed">，失败 {{ importSummary.failed }}</template>。
+            </p>
+            <ul class="import-detail">
+              <li v-for="(r, i) in importSummary.rows" :key="i" :class="r.level">
+                <span class="who">{{ r.label }}</span>
+                <span class="what">{{ r.text }}</span>
+              </li>
+            </ul>
+          </div>
+          <p v-if="importError" class="modal-err">{{ importError }}</p>
+
+          <div class="modal-acts">
+            <span class="req-hint">导入前请确认名单准确，重复用户会自动跳过</span>
+            <div class="acts-right">
+              <button class="ghost" @click="downloadTemplate">下载模板</button>
+              <button class="ghost" :disabled="importBusy" @click="closeImport">关闭</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 申请记录 -->
       <section class="panel">
         <div class="panel-head"><h2>额度申请记录</h2></div>
@@ -221,7 +294,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { memberApi, type QuotaApplication, type TeamInfo } from '@/api/member'
+import { memberApi, type BatchImportResult, type QuotaApplication, type TeamInfo } from '@/api/member'
+import { readXlsxPreview, parseDelimited } from '@/utils/sandbox/sheetPreview'
+import { downloadMemberImportTemplate } from '@/utils/memberImportTemplate'
 import { formatLocalMinute } from '@/utils/datetime'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
@@ -265,6 +340,60 @@ const showApply = ref(false)
 /** 弹窗内的校验/提交错误：必须显示在弹窗里，页面级 notice 会被遮罩挡住 */
 const applyError = ref('')
 const minQuota = ref(1000)
+
+/* ── 批量导入成员 ── */
+const showImport = ref(false)
+const importBusy = ref(false)
+const importFileName = ref('')
+const defaultPassword = ref('')
+const importStep = ref('')
+const importDone = ref(0)
+const importTotal = ref(0)
+const importError = ref('')
+const importSummary = ref<{
+  added: number
+  /** 未新增（已在团队中 / 名单内重复 / 达上限） */
+  skipped: number
+  /** 真正的失败（如已加入其他团队、开户失败） */
+  failed: number
+  /** level: ok=新增成功 / skip=已在团队中跳过 / bad=失败 */
+  rows: Array<{ label: string; level: 'ok' | 'skip' | 'bad'; text: string }>
+} | null>(null)
+const importProgress = computed(() =>
+  importTotal.value > 0 ? Math.round((importDone.value / importTotal.value) * 100) : 0,
+)
+
+
+function openImport(): void {
+  importError.value = ''
+  importSummary.value = null
+  importFileName.value = ''
+  showImport.value = true
+}
+
+function closeImport(): void {
+  if (importBusy.value) return
+  showImport.value = false
+}
+
+/** 下载导入模板（.xlsx，含表头与两行示例）。 */
+async function downloadTemplate(): Promise<void> {
+  try {
+    await downloadMemberImportTemplate()
+  } catch (e) {
+    notify(e instanceof Error ? e.message : '模板生成失败', true)
+  }
+}
+
+function onImportDrop(e: DragEvent): void {
+  const file = e.dataTransfer?.files?.[0]
+  if (file) void handleImportFile(file)
+}
+
+function onImportFile(e: Event): void {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (file) void handleImportFile(file)
+}
 
 const applyForm = reactive({
   quota: 1000,
@@ -376,21 +505,155 @@ async function doAverage(): Promise<void> {
   }
 }
 
-/** 移除成员：后端会校验操作者身份并退回未用额度；团队管理员本身不可移除 */
-async function doRemoveMember(member: { id: string; name?: string | null; role: string }): Promise<void> {
+/** 待确认移除的成员（非空时显示站内确认弹窗） */
+const confirmRemove = ref<{ id: string; name: string } | null>(null)
+
+/** 点击「移除」：先弹站内确认框，不直接调接口 */
+function doRemoveMember(member: { id: string; name?: string | null; role: string }): void {
   if (removingId.value || member.role === 'team_admin') return
-  const name = member.name || '该成员'
-  if (!window.confirm(`确定移除「${name}」吗？其未使用的额度将退回团队池。`)) return
-  removingId.value = member.id
+  confirmRemove.value = { id: member.id, name: member.name || '该成员' }
+}
+
+/** 确认后真正移除：后端会校验操作者身份并退回未用额度 */
+async function doRemoveConfirmed(): Promise<void> {
+  const target = confirmRemove.value
+  if (!target || removingId.value) return
+  confirmRemove.value = null
+  const name = target.name
+  removingId.value = target.id
   try {
-    await memberApi.removeMember(member.id)
-    delete drafts[member.id]
+    await memberApi.removeMember(target.id)
+    delete drafts[target.id]
     await load()
     notify(`已移除「${name}」`)
   } catch (e) {
     notify(e instanceof Error ? e.message : '移除失败', true)
   } finally {
     removingId.value = ''
+  }
+}
+
+/**
+ * 解析导入文件为行数据。表头兼容中英文：用户名/username、手机号/phone、
+ * 邮箱/email、密码/password、别名/userAlias。首行识别为表头则跳过。
+ */
+async function parseImportRows(file: File): Promise<Array<{
+  rowNo: number
+  username: string
+  phone: string
+  email: string
+  password: string
+  userAlias: string
+}>> {
+  let rows: string[][] = []
+  const lower = file.name.toLowerCase()
+  if (lower.endsWith('.csv')) {
+    const text = await file.text()
+    rows = parseDelimited(text.replace(/^\uFEFF/, ''), ',', 5000).rows
+  } else {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const preview = await readXlsxPreview(bytes, { maxRows: 5000, maxCols: 8, maxSheets: 1 })
+    rows = preview.sheets[0]?.rows ?? []
+  }
+  if (!rows.length) return []
+
+  const cells = rows[0].map((c) => c.trim().toLowerCase())
+  const idxOf = (...keys: string[]): number =>
+    cells.findIndex((c) => keys.some((k) => c === k || c.includes(k)))
+  const iUser = idxOf('用户名', 'username', '账号')
+  const iPhone = idxOf('手机号', '手机', 'phone')
+  const iEmail = idxOf('邮箱', 'email')
+  const iPwd = idxOf('密码', 'password')
+  const iAlias = idxOf('别名', '姓名', 'useralias', 'alias')
+
+  // 有表头（能识别到用户名字段）则从第 1 行开始，否则整张表都是数据
+  const hasHeader = iUser >= 0
+  const dataRows = hasHeader ? rows.slice(1) : rows
+  const col = (v: number) => (v >= 0 ? v : -1)
+
+  return dataRows
+    .map((r, index) => {
+      const pick = (i: number) => (i >= 0 ? (r[i] ?? '').trim() : '')
+      return {
+        // 表行号：有表头时数据从第 2 行开始，用于错误提示定位
+        rowNo: hasHeader ? index + 2 : index + 1,
+        username: pick(col(iUser) >= 0 ? iUser : 0),
+        phone: pick(iPhone),
+        email: pick(iEmail),
+        password: pick(iPwd),
+        userAlias: pick(iAlias),
+      }
+    })
+    // 用户名 / 手机号 / 邮箱 三者有其一即可作为认证平台 principal
+    .filter((u) => u.username || u.phone || u.email)
+}
+
+/**
+ * 批量导入主流程：解析文件 → 交给后端一次完成「查存在 / 开户 / 入队」。
+ *
+ * 认证平台的管理接口只认服务端会话（浏览器跨站 Cookie 受 SameSite=lax 限制带不过去），
+ * 所以开户与查编号由 agents-backend-smyy 代理，前端不直连认证平台。
+ */
+async function handleImportFile(file: File): Promise<void> {
+  importError.value = ''
+  importSummary.value = null
+  if (!team.value?.id) {
+    importError.value = '当前没有团队，无法导入成员'
+    return
+  }
+
+  importBusy.value = true
+  importFileName.value = file.name
+  try {
+    const users = await parseImportRows(file)
+    if (!users.length) {
+      importError.value = '未解析到有效用户，请检查文件格式与列名'
+      return
+    }
+    importTotal.value = users.length
+    importDone.value = 0
+    importStep.value = '正在导入（校验 / 开户 / 入队）'
+
+    const result: BatchImportResult = await memberApi.batchImportMembers({
+      teamId: team.value.id,
+      defaultPassword: defaultPassword.value.trim() || undefined,
+      members: users.map((u) => ({
+        // principal：用户名 → 手机号 → 邮箱，三者有其一即可（认证平台三种都能识别）
+        username: u.username || u.phone || u.email,
+        name: u.userAlias || u.username || u.phone || u.email,
+        phone: u.phone,
+        email: u.email,
+        password: u.password,
+      })),
+    })
+
+    importDone.value = users.length
+    const rows = result.details.map((d) => {
+      const level: 'ok' | 'skip' | 'bad' = d.status === 'ADDED'
+        ? 'ok'
+        : (d.status === 'SKIP' ? 'skip' : 'bad')
+      // 身份标签：用户名（手机号 / 邮箱），名单只填一项时也能对上号
+      const extras = [d.phone, d.email].filter((v): v is string => !!v && v.trim() !== '')
+      const label = [d.username || d.name || '(未识别)', ...(extras.length ? [`（${extras.join(' / ')}）`] : [])]
+        .join('')
+      return {
+        label,
+        level,
+        text: d.status === 'ADDED' ? '已加入团队' : (d.reason || '已跳过'),
+      }
+    })
+    importSummary.value = {
+      added: result.added,
+      skipped: result.skipped,
+      failed: rows.filter((r) => r.level === 'bad').length,
+      rows,
+    }
+    await load()
+  } catch (e) {
+    importError.value = e instanceof Error ? e.message : '导入失败'
+  } finally {
+    importBusy.value = false
+    importStep.value = ''
   }
 }
 
@@ -911,6 +1174,17 @@ onMounted(async () => {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* 危险操作主按钮（移除成员等不可逆动作） */
+.solid.danger {
+  background: linear-gradient(120deg, #e5484d, #d93a3f);
+}
+/* 确认类弹窗：内容少，收窄并压缩留白，避免大卡片里只有两行字 */
+.modal-confirm {
+  max-width: 400px;
+}
+.modal-confirm .modal-acts {
+  margin-top: 18px;
+}
 .ghost {
   padding: 8px 14px;
   border: 1px solid #dcede0;
@@ -970,5 +1244,122 @@ onMounted(async () => {
     margin-left: 0;
     text-align: left;
   }
+}
+
+/* ── 批量导入成员 ── */
+.link-btn {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1f8a70;
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link-btn:hover {
+  color: #166b57;
+}
+.import-warn {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fff6e6;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #9a6b12;
+}
+.import-warn a {
+  color: #1f8a70;
+  text-decoration: underline;
+}
+.upload-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 92px;
+  border: 1.5px dashed #b9d4cc;
+  border-radius: 10px;
+  background: #f6fbf9;
+  color: #4f6b64;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.upload-zone:hover {
+  border-color: #1f8a70;
+  background: #eef8f4;
+}
+.upload-zone.uploading {
+  cursor: not-allowed;
+  opacity: .7;
+}
+.upload-icon {
+  font-size: 22px;
+  color: #1f8a70;
+  line-height: 1;
+}
+.import-progress {
+  margin-top: 14px;
+}
+.import-progress .bar {
+  height: 7px;
+  border-radius: 4px;
+  background: #e6efec;
+  overflow: hidden;
+}
+.import-progress .bar span {
+  display: block;
+  height: 100%;
+  background: #1f8a70;
+  transition: width .2s;
+}
+.import-progress p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #6c857e;
+}
+.import-summary {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f2f8f6;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.import-summary p {
+  margin: 0 0 6px;
+}
+.import-detail {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.import-detail li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+/* 身份部分（用户名 + 手机号/邮箱）：深色、等宽对齐，便于逐行核对 */
+.import-detail .who {
+  flex: 0 0 auto;
+  color: #24403c;
+  font-weight: 600;
+}
+.import-detail .what::before {
+  content: '— ';
+  color: #9db3ae;
+}
+.import-detail li.ok .what {
+  color: #27805f;
+}
+/* 跳过（如已在团队中）：中性灰，不当作失败 */
+.import-detail li.skip .what {
+  color: #7c9490;
+}
+.import-detail li.bad .what {
+  color: #c0392b;
 }
 </style>

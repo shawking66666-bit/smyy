@@ -86,16 +86,21 @@ def verify_p0(expected, problem, problem_sha256, root, read_json, safe_file, str
                 raise ValueError(f"invalid check question or missing source: {rid}")
             checked_questions.add(qid)
             key = (qid, rid)
+            required_check = rule.get("required", True)
+            if not isinstance(required_check, bool) or (not required_check and rule.get("type") != "review"):
+                raise ValueError(f"only review checks may declare required=false: {rid}")
             if key in required_checks:
                 frozen = required_checks[key]
-                if any(rule.get(field) != value for field, value in frozen.items()):
+                if (required_check != frozen.get("required", True)
+                        or any(rule.get(field) != value for field, value in frozen.items() if field != "required")):
                     raise ValueError(f"runtime check differs from approved criteria for {qid}/{rid}")
                 matched_checks.add(key)
             metadata = {"question_id": qid, "source": rule["source"]}
             if rule.get("type") == "review":
                 if not isinstance(rule.get("review"), str) or not rule["review"].strip():
                     raise ValueError(f"review check needs an evidence requirement: {rid}")
-                record("review:" + rid, "NEEDS_REVIEW", rule["review"], phase="S4", **metadata)
+                record("review:" + rid, "NEEDS_REVIEW", rule["review"], phase="S4",
+                       required=required_check, **metadata)
                 continue
             path = rule.get("path")
             item = outputs.get(path)

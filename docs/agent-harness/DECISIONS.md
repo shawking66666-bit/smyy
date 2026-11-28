@@ -1,5 +1,13 @@
 # Stable Development Decisions
 
+## 2026-11-27 建模验收区分必需检查与可选人工复核
+
+P0 review 的 required 缺省为 true，只有显式 false 的可选人工检查可有依据地保留 NOT_TESTED；数值检查不允许可选，S1 冻结的必需性不能被 S3 降级。新任务从已审核逐问完整分析和用户选模生成代码，历史 global-route 仅保留兼容。库外方法使用 method_id=null 和稳定 model_id，不伪造方法卡片。总控汇总选择，由原产出方更新全局台账；验收通过后父会话采纳真实产物引用。继续按实际依赖影响失效/复跑，不扩大删除范围。本地修改及回归见 [修复记录](tasks/2026-11-27-modeling-conflict-repair.md)。
+
+## 2026-11-27 数学建模助手按用途减少新增文件
+
+总控与全部子智能体在生成前统一读取公共交接协议的“最小必要输出”。未发布且未被审核/下游绑定的工作件固定路径复用，正式版本及依赖沿用已有追溯协议。临时件不登记，必要 QA 仍交接；不通过减少验收覆盖控制数量。先约束新增输出，不改后端、不删历史文件、不新增清理清单体系。具体范围与静态验证见 [任务记录](tasks/2026-11-27-modeling-output-discipline.md)。本地定义不代表线上已生效。
+
 This file records durable decisions that affect how coding agents work on this
 repository. For architecture decisions with trade-offs, create a separate ADR
 under `adr/`.
@@ -407,3 +415,19 @@ S2 核心机制幕按分镜的预期反馈验证可见图元变化。静态报�
 ## 2026-11-25 封面卡片使用缓存缩略图
 
 案例原图和数据库封面字段保留。`/case-files/<id>/cover/<file>/thumbnail.jpg?width=480|960` 复用 Java ImageIO 按需生成 JPEG，存量封面同样生效；缩略图按源文件版本落盘缓存，仅带时间戳的封面 URL 使用长期 immutable 缓存。卡片以 srcset 选择普通/高分屏档位，失败退原图；编辑预览仍看原图。轮播按当前窗口加左右各一项分配 src，首屏可见图片立即加载。暂不为 WebP 引入图片编码依赖。详见 [任务与验证记录](tasks/cover-performance-20261125.md)。
+
+## 2026-11-27 成果与会话分开保存
+
+只修改前端和业务后端。成果索引与文件由业务后端独立持久化，每任务四类各保留最新一包，包内保留各问最新主文件与静态引用。网页在线且后台空闲时自动复制，关闭网页前未复制的产物不承诺保存。保留返回原对话；原会话缺失时可带入新对话，准备附件但不自动发送。移入回收站与清理会话分开。部署需业务库 V100 和独立持久卷。详见 [任务与验证记录](tasks/2026-11-27-retained-achievements.md)。
+
+## 2026-11-27 成果预览按需加载
+
+成果类别选择只展示摘要；正文默认折叠，展开后才下载成果包和生成预览。收起时取消请求并释放预览，切换类别恢复折叠。预览组件动态导入，原生 details/summary 提供键盘操作。保存和返回对话流程保持原样。详见 [验证记录](tasks/2026-11-27-achievement-lazy-preview.md)。
+
+## 2026-11-27 归档成果使用现有阅读器
+
+归档 HTML 在隔离 iframe 中运行，配套资源和动态 fetch 从 ZIP 解析，避免使用主站相对路由。论文 PDF 复用 PDF.js 阅读器，Markdown 复用公式/表格渲染，Word 无 PDF 时提供正文预览。继续默认折叠和按需加载，不增加智能体后端依赖。详见 [验证记录](tasks/2026-11-27-achievement-viewers.md)。
+
+## 2026-11-27 成果与工作台的全屏退出
+
+成果预览复用原生 dialog 提供论文、动画、分析的全屏阅读与退出，原生 Esc 恢复行内状态；保持同一预览节点及按需加载。工作台展开舞台继续使用 Fullscreen API，退出按钮放在全屏元素内部并固定右上角，避免全屏后被屏幕外的工具栏遮蔽。详见 [验证记录](tasks/2026-11-27-achievement-fullscreen.md)。

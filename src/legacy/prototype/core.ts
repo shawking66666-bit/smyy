@@ -6,6 +6,7 @@ import { ensureCaseDetail, ensureCaseReplay, outsourcedCase, recordCaseView } fr
 
 /* 静态数据在 ./data/*。 */
 import { PROBLEMS } from './data/problems'
+import { mainContestName } from '@/utils/mainContestName'
 import { ICON } from './data/ui'
 export { PROBLEMS, BASE_PROBLEMS, WORKS, SAMPLES } from './data/problems'
 export {
@@ -202,7 +203,7 @@ function renderDetail(id){
   var dmeta=[
     '<span>'+ICON.guide.replace('width="16" height="16"','width="14" height="14"')+esc(p.tag||'案例')+'</span>'
   ];
-  if(p.cat) dmeta.push('<span>赛别：'+esc(p.cat)+'</span>');
+  if(p.cat) dmeta.push('<span>赛别：'+esc(mainContestName(p.cat))+'</span>');
   if(p.year) dmeta.push('<span>年份：'+esc(p.year)+'</span>');
   if(p.views) dmeta.push('<span>'+fmt(p.views)+' 次浏览</span>');
   $('d-meta').innerHTML=dmeta.join('');

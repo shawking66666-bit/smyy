@@ -38,7 +38,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 - 脚本的产物输出参数使用 `artifacts/<case_id>/...`；例如 `savefig('artifacts/<case_id>/results/figs/a.png')`，不要写到会话根的 `figs/`、临时目录或 skills 目录；
 - 输入参数使用平台注入的真实可读路径，包括 `inputs/...`；沙箱内不要把宿主绝对路径直接传给脚本；
-- 脚本写出的文件等同于你写的产物，**必须**按第五节登记进 `artifacts`；
+- 脚本输出同样遵循第五节和交接协议：只登记真实交付及下游必需证据，自身临时件不登记；不能因脚本自动写出就把全部页图、缓存和日志当成交付。
 - 不改变到其它目录后继续用原来的相对输出参数；需要切换时必须恢复自身工作区再写产物。已写出的正式文件在交接前按原路径读取核对，工具报错或读不到时不宣称交付成功。
 
 ## 四、Skill 脚本路径与解释器（首次使用必做）
@@ -58,7 +58,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 
 - `glob_files` 若命中多份脚本，选择本轮执行环境可见的那份；文件工具路径与 execute 可见路径不一致时，先核对平台注入或工作区内的 `skills/`，不要抄另一环境的宿主路径，也不要改写原脚本。
 - 命中后记为 **`MM2_SCRIPTS`**（该目录含 `run.cmd`、`run.sh`、`whole_demo.py`、`probe_inputs.py`、`prepare_input.py`、`install_deps.py`、`modules/`）；整题验收复用同目录 `whole_demo.py check`，不另寻旧检查器。
-- 论文阶段另记 **`MM5_SCRIPTS`**：用 `glob_files(pattern="**/build_paper_docx.py")` 命中 `mm-5-CUMCM论文模板/scripts`（含 `build_paper_docx.py`、`check_paper_format.py`、`check_outline.py`、`install_deps.py`、`run.cmd`、`run.sh`）。`<RUN>` 仍用 `MM2_SCRIPTS` 下的包装脚本，但**第一个参数必须是 `MM5_SCRIPTS` 下脚本的绝对路径**（见 4.2 的绝对路径规则）。
+- 论文阶段另记 **`MM5_SCRIPTS`**：用 `glob_files(pattern="**/build_paper_latex.py")` 命中 `mm-5-CUMCM论文模板/scripts`（含 `build_paper_latex.py`、`check_pdf_layout.py`、`check_paper_format.py`、`check_paper_evidence.py`、`check_outline.py`）。`<RUN>` 仍用 MM2 包装脚本，第一个参数传 MM5 中脚本的实际绝对路径。历史 Word 脚本不是当前构建入口。
 - **产物路径模板一律用 `/`**，例如 `"artifacts/<case_id>/animation_source/demo.json"`。`run.cmd` 这个可执行文件自身的调用路径使用 `<MM2_SCRIPTS>\run.cmd`。
 - **`MM2_SCRIPTS` 是多个子智能体共用的工具目录**：题目解析智能体用它跑 `prepare_input.py` / `probe_inputs.py`（输入整备与盘点），分析动画智能体用它跑 `whole_demo.py`（渲染），解题代码智能体用它借解释器跑自己的静态检查；论文标准化智能体用同一包装脚本跑 `MM5_SCRIPTS` 下的论文脚本（传绝对路径）。谁都不需要各自复制一份包装脚本。
 - 两个值**本轮内复用**，不要每一步重新探测。
@@ -75,11 +75,11 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 | Windows | `<MM2_SCRIPTS>\run.cmd` | `<MM2_SCRIPTS>\run.cmd probe_inputs.py --problem "D:/A题" --out-dir "…"` |
 | Linux / macOS | `sh <MM2_SCRIPTS>/run.sh` | `sh <MM2_SCRIPTS>/run.sh probe_inputs.py --problem "/data/A题" --out-dir "…"` |
 
-**脚本不在 `MM2_SCRIPTS` 时**：把脚本的**绝对路径**作为第一个参数传给同一个 `<RUN>`——两个包装脚本都支持绝对脚本路径（`run.cmd` 用盘符判断，`run.sh` 用路径是否为绝对路径判断）。论文阶段的命令统一写成 `<RUN> "<MM5_SCRIPTS>/build_paper_docx.py" --markdown …` 这种形式。
+**脚本不在 `MM2_SCRIPTS` 时**：把脚本的实际绝对路径作为第一个参数传给同一个 `<RUN>`。论文例如 `<RUN> "<MM5_SCRIPTS>/build_paper_latex.py" --tex <本轮tex路径> --out <本轮PDF路径> --report <本轮编译报告路径>`；S4 同样传实际 `verify_return.py` 路径，不直接假定宿主支持 run.cmd。
 
 **判执行环境（一次即可）**：优先使用平台注入的 shell/操作系统信息；未提供时，结合本轮 `pwd` 或无参数 `cd` 的结果确认实际 shell。命令不存在只说明该命令不可用，不能单凭 `ls` 失败断言是 Windows；沙箱按容器环境选择 `run.sh` 或 `run.cmd`。
 
-- 首次运行若提示缺依赖 → 跑 `<RUN> install_deps.py` 补齐；只想看缺什么就加 `--check-only`。
+- 首次提示缺依赖时只记录当前解释器、缺项和原始错误；工具链可用现有 `install_deps.py --check-only` 做只读核查，不因此执行安装。解题依赖按 mm-3 的受控工具规则核查/补齐，TeX、浏览器、字体等工具链缺口交部署维护者；没有本轮明确安装权限不调用 pip 或 install_deps 安装，也不改变共享环境。预检不扩大阶段权限，独立可做的工作继续。
 - **`python_path.txt`**（放在 `scripts/` 下，一行，优先级最高；不生效或路径无效时自动回退候选探测）在两平台语义不同：
   - **Windows**：必须是**已存在文件的绝对路径**（如 `D:\Python311\python.exe`）——`run.cmd` 用 `if exist` 校验，写命令名无效。
   - **Linux/macOS**：绝对路径与命令名都可以（`run.sh` 用 `-x` / `command -v` 校验）。
@@ -116,7 +116,7 @@ description: 数学建模解答助手路径与脚本调用的唯一权威来源�
 - 建议的会话内目录（相对路径）：`artifacts/<case_id>/input_manifest.json`、`artifacts/<case_id>/input/`（整备后的题目目录）、`artifacts/<case_id>/analysis/`（盘点摘要、`facts.json`、页码图与源工程）、`artifacts/<case_id>/truth/`（问题契约与模型路线）、`artifacts/<case_id>/animation/`（整题 HTML、离线包与质量报告）、`artifacts/<case_id>/qa/`、`artifacts/<case_id>/logs/`。
 - **`facts.json` 的位置由 `probe_inputs.py --out-dir` 决定，没有固定值**：新任务指定 `artifacts/<case_id>/analysis/`；历史任务可能落在会话根的 `analysis/`。`facts.json`／`input_digest.md`／`pages/` 与 `--out-dir` 同目录，消费方一律用父任务注入或产出方 `artifacts` 登记的实际路径，**不要按文件名假定目录**。
 - 交付给用户看的动画放 `artifacts/<case_id>/animation/`；`qa/`、`logs/` 是审计用。
-- 每个真实产出的文件都要逐条登记到 `【TASK_RESULT】artifacts`，写法见 `mm-0-产物交接协议`。
+- 只将本轮真实交付及下游必需的交接证据逐条登记到 `【TASK_RESULT】artifacts` 或 `submit_result`；只供自身排查的临时件不登记。生成前先读 `mm-0-产物交接协议` 的“最小必要输出”，工作件使用固定路径，既有契约的目录和文件名保持不变。
 
 ## 六、用户运行代码包的路径（S3公共数据入口）
 

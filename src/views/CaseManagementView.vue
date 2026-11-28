@@ -138,9 +138,9 @@
               <span class="field-label">赛别</span>
               <div v-if="manual.category" class="manual-row">
                 <input
-                  v-model.trim="form.category"
+                  v-model.trim="categorySelection"
                   maxlength="80"
-                  placeholder="例如：国赛本科"
+                  placeholder="例如：国赛"
                   :class="{ invalid: !!dictError.category }"
                   @blur="validateCategory"
                 />
@@ -148,8 +148,8 @@
               </div>
               <SiteSelect
                 v-else
-                v-model="form.category"
-                :options="dicts.categories"
+                v-model="categorySelection"
+                :options="categoryOptions"
                 placeholder="选择赛别"
                 allow-custom
                 custom-label="手动输入赛别"
@@ -159,7 +159,7 @@
               <small v-else class="hint">可从选项选择，也可手动输入其他赛别</small>
             </div>
             <div class="field">
-              <span class="field-label">题型</span>
+              <span class="field-label">主题型</span>
               <div v-if="manual.problemType" class="manual-row">
                 <input
                   v-model.trim="form.problemType"
@@ -174,13 +174,13 @@
                 v-else
                 v-model="form.problemType"
                 :options="dicts.problemTypes"
-                placeholder="选择题型"
+                placeholder="选择一个主题型"
                 allow-custom
                 custom-label="手动输入题型"
                 @custom="manual.problemType = true"
               />
               <small v-if="dictError.problemType" class="err">{{ dictError.problemType }}</small>
-              <small v-else class="hint">字典表 PROBLEM_TYPE；手动输入的题型也必须已在表中</small>
+              <small v-else class="hint">按整道题的核心目标选择一个主题型 首页仅显示此项 旧题型保留供存量案例使用</small>
             </div>
           </div>
 
@@ -509,6 +509,7 @@ import SiteSelect from '@/components/common/SiteSelect.vue'
 import SiteNav from '@/components/site/SiteNav.vue'
 import CaseDocumentPreview from '@/components/site/CaseDocumentPreview.vue'
 import { caseCoverOf } from '@/utils/caseCover'
+import { mainContestName } from '@/utils/mainContestName'
 import { coverThumbnail, restoreOriginalCover } from '@/utils/coverThumbnail'
 import { caseCodeGroupLabel, groupCaseCodeFiles } from '@/utils/caseCodeGroups'
 import { hasBuiltinSection } from '@/utils/caseBuiltinContent'
@@ -568,8 +569,8 @@ const canManage = computed(() =>
 
 /** 后端字典没取到时的兜底：与 smyy_case_dict 的初始值一致，保证表单可用 */
 const FALLBACK_DICTS: CaseDicts = {
-  categories: ['国赛本科', '国赛专科', '美赛MCM', '美赛ICM'],
-  problemTypes: ['机理建模', '优化决策', '数据分析', '组合优化', '搜索仿真', '评价预测'],
+  categories: ['国赛', '美赛MCM', '美赛ICM'],
+  problemTypes: ['机理建模', '统计分析', '预测预报', '综合评价', '优化决策', '分类识别', '反演辨识', '仿真推演', '数据分析', '组合优化', '搜索仿真', '评价预测'],
   problemCodes: ['A', 'B', 'C', 'D', 'E', 'F'],
   yearMin: 1985,
   yearMax: new Date().getFullYear(),
@@ -750,6 +751,15 @@ const form = reactive({
   pinned: false,
   sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
 })
+const categoryOptions = computed(() => [...new Set(dicts.categories.map(mainContestName))])
+const categorySelection = computed({
+  get: () => mainContestName(form.category),
+  set: (value: string) => {
+    if (mainContestName(form.category) === value) return
+    // 展示合并后的赛别，保存仍沿用字典原值，避免改写存量案例的身份信息。
+    form.category = dicts.categories.find(category => mainContestName(category) === value) || value
+  },
+})
 const previewFile = ref<UploadFile | ResultFile | null>(null)
 const animationPreviewId = ref<number | null>(null)
 const formFiles = reactive<{ guide: UploadFile[]; result: ResultFile[]; replay: UploadFile[]; attachments: AttachmentFile[] }>({
@@ -846,7 +856,7 @@ async function loadDicts() {
   dicts.yearMax = remote.yearMax || dicts.yearMax
   // 编辑态下重新判定「是否只能手动输入」：后端字典到位后，标准值应落回下拉
   if (editing.value) {
-    manual.category = !!form.category && !dicts.categories.includes(form.category)
+    manual.category = !!form.category && !categoryOptions.value.includes(mainContestName(form.category))
     manual.problemType = !!form.problemType && !dicts.problemTypes.includes(form.problemType)
   }
 }
@@ -880,7 +890,7 @@ function resetForm(item?: OutsourcedCase) {
   form.problemType = item?.problemType || ''
   form.problemCode = item?.problemCode || ''
   form.pinned = item ? !!item.pinned : false
-  manual.category = !!item?.category && !dicts.categories.includes(item.category)
+  manual.category = !!item?.category && !categoryOptions.value.includes(mainContestName(item.category))
   manual.problemType = !!item?.problemType && !dicts.problemTypes.includes(item.problemType)
   yearError.value = ''
   dictError.category = ''
@@ -932,7 +942,7 @@ function resetForm(item?: OutsourcedCase) {
 }
 
 function backToDict(kind: 'category' | 'problemType') {
-  if (kind === 'category' && !dicts.categories.includes(form.category)) {
+  if (kind === 'category' && !categoryOptions.value.includes(mainContestName(form.category))) {
     form.category = ''
   }
   manual[kind] = false
@@ -1696,7 +1706,7 @@ function closeDialog() {
 function metaLine(item: OutsourcedCaseCard) {
   const bits = [
     item.year,
-    item.category,
+    mainContestName(item.category),
     item.problemType,
     item.problemCode ? `题号 ${item.problemCode}` : '',
   ].filter(Boolean)

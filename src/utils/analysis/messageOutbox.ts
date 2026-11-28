@@ -143,13 +143,13 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
     state.items.unshift(...state.items.splice(index, 1))
     resume()
   }
-  async function submit(text: string, files: File[], { interrupt = false } = {}): Promise<void> {
+  async function submit(text: string, files: File[]): Promise<void> {
     state.paused = true
     const id = enqueue(text, files)
     try {
       const ready = await ports.ready(new AbortController().signal)
       if (disposed) return
-      if (ready === 'busy' && interrupt) await interruptAndSend(id)
+      if (ready === 'busy') await interruptAndSend(id)
       else resume()
     } catch (error) {
       if (disposed) return

@@ -196,7 +196,10 @@ def check(args):
     for item, entry in checks.items():
         if entry["status"] != "NEEDS_REVIEW" or entry.get("phase") != "S4":
             continue
-        status = resolved_s4_review(reviews.get(item, {}))
+        if item not in reviews:
+            results.append(dict(item="review:" + item, status="FAIL", detail="missing S4 review"))
+            continue
+        status = resolved_s4_review(reviews[item], required=entry.get("required") is not False)
         if status is None:
             results.append(dict(item="review:" + item, status="FAIL", detail="S4 review not cleared or missing evidence"))
         else:
