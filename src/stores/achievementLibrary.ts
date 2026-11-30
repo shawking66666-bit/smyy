@@ -73,6 +73,18 @@ function classify(path: string): AchievementKind {
  */
 const STAGE_ORDER = ['S0', 'S1A', 'S1B', 'S2', 'S3', 'S5']
 
+/**
+ * 成果库按更新时间倒序展示（最新的在最上面）。
+ *
+ * 列表是「已保存成果分组 + 会话列表」两段拼出来的：已保存成果先入表，
+ * 进行中会话按批次追加，天然顺序是「归档的先出现」。这里只按卡片上
+ * 展示的同一个 updatedAt 排序，保证列表顺序和用户看到的「更新于」一致；
+ * 时间相同或无时间时按 sessionId 稳定排序，避免刷新时卡片乱跳。
+ */
+function byUpdatedAtDesc(a: AchievementSession, b: AchievementSession): number {
+  return (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || a.sessionId.localeCompare(b.sessionId)
+}
+
 function stageProgress(phase: string | undefined): { now: number; total: number } | null {
   const index = STAGE_ORDER.indexOf((phase ?? '').trim().toUpperCase())
   return index < 0 ? null : { now: index + 1, total: STAGE_ORDER.length }
@@ -118,7 +130,7 @@ export function createAchievementLibrary() {
         updatedAt: savedFiles[0].savedAt, summary: '', archivedAt: null,
         files: [], error: '', share: false, sourceTag: '', progressLine: '', phase: '', done: false,
         percent: 0, stageNow: null, stageTotal: null, keywords: [],
-      }))
+      })).sort(byUpdatedAtDesc)
       if (trash.value) return
       let allSessions: SessionInfo[]
       try { allSessions = await listSessions(agentId, true, { signal: request.signal }) }
@@ -184,7 +196,7 @@ export function createAchievementLibrary() {
         if (request.signal.aborted) return
         const merged = new Map(sessions.value.map(item => [item.sessionId, item]))
         for (const item of batch) if (item) merged.set(item.sessionId, item)
-        sessions.value = [...merged.values()]
+        sessions.value = [...merged.values()].sort(byUpdatedAtDesc)
       }
     } catch (cause) {
       if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : '成果读取失败'

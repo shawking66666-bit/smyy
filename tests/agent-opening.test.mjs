@@ -157,6 +157,8 @@ test('内置赛题直接以题名开场，保留原题面及结构化请求', ()
   assert.match(prompt, /只做.*题意分析与建模路线/)
   assert.match(prompt, /S1a 整题解析\*\* → 闸门/)
   assert.match(prompt, /按选定模型完整分析 → ④ 满意度/)
+  assert.match(prompt, /可见交接统一推荐进入整题动画/)
+  assert.match(prompt, /不要主动提出代码/)
   assert.doesNotMatch(prompt, /成稿润色/)
 })
 
@@ -176,6 +178,8 @@ test('对话追问先发送用户原话，保留后续指令边界', () => {
   assert.ok(prompt.startsWith('请重新分析第二问\n\n'))
   assert.match(prompt, /artifacts\/test-case\//)
   assert.match(prompt, /ui_gate/)
+  assert.match(prompt, /默认下一步是整题动画/)
+  assert.match(prompt, /不要主动提出代码/)
   const polishRequest = '只润色论文摘要，保留原来的数据'
   const polishPrompt = M.buildAskPrompt({ caseId: 'test-case' }, polishRequest)
   assert.ok(polishPrompt.startsWith(polishRequest + '\n\n'))
