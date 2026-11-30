@@ -46,7 +46,7 @@ class PaperEvidenceTest(unittest.TestCase):
             "case_id": "P1-test", "code_revision": "v2", "status": "PASS",
             "problem_contract_sha256": sha(self.problem),
             "p0": {"status": "NEEDS_REVIEW", "checks": [
-                {"item": "review:scenario", "status": "NEEDS_REVIEW", "phase": "S4"},
+                {"item": "review:scenario", "status": "NEEDS_REVIEW", "phase": "S4", "required": False},
             ]},
         })
         self.claims = self.root / "claims.json"
@@ -128,6 +128,30 @@ class PaperEvidenceTest(unittest.TestCase):
         write_json(self.return_qa, qa)
         self.supporting["check_refs"] = []
         self.assertIn("missing S4 review", self.run_check("FAIL")["review:review:scenario"])
+
+    def test_required_review_rejects_not_tested_including_legacy_reports(self):
+        for explicit in (True, False):
+            with self.subTest(explicit=explicit):
+                returned = json.loads(self.return_check.read_text(encoding="utf-8"))
+                check = returned["p0"]["checks"][0]
+                if explicit:
+                    check["required"] = True
+                else:
+                    check.pop("required", None)
+                write_json(self.return_check, returned)
+                claims = json.loads(self.claims.read_text(encoding="utf-8"))
+                claims["return_check_sha256"] = sha(self.return_check)
+                write_json(self.claims, claims)
+                qa = json.loads(self.return_qa.read_text(encoding="utf-8"))
+                qa.update(return_check_sha256=sha(self.return_check), claims_sha256=sha(self.claims))
+                write_json(self.return_qa, qa)
+                self.assertIn("not cleared", self.run_check("FAIL")["review:review:scenario"])
+
+    def test_optional_review_requires_evidence_for_nonexecution(self):
+        qa = json.loads(self.return_qa.read_text(encoding="utf-8"))
+        qa["p0_reviews"][0]["evidence"] = ""
+        write_json(self.return_qa, qa)
+        self.assertIn("missing evidence", self.run_check("FAIL")["review:review:scenario"])
 
     def test_required_program_missing_or_changed(self):
         self.program.write_text("print('changed')\n", encoding="utf-8")

@@ -30,11 +30,13 @@
  *   A4 每个外置模块都含 id="DATA"、主脚本已可执行、且 `:host` 已全部替换
  */
 
+import { generateCaseVideo, updateCaseVideoShell, updateCaseVideoCore } from './case-video.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { updateShellStartup } from './shell-startup.mjs'
 import { updateDetailNavigation } from './detail-navigation.mjs'
+import { generateSiteMotion } from './site-motion.mjs'
 import { updateMineLibrary } from './mine-library.mjs'
 import { generateArtifactWorkbench } from './artifact-workbench.mjs'
 import { generateWorkbenchStatus, updateWorkbenchStatus } from './workbench-status.mjs'
@@ -53,6 +55,17 @@ const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   ? LEGACY_ROOT
   : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
+
+if (process.argv.includes('--site-motion-only')) {
+  generateSiteMotion(ROOT)
+  console.log('Site motion generated')
+  process.exit(0)
+}
+
+if (process.argv.includes('--case-video-only')) {
+  generateCaseVideo(ROOT)
+  process.exit(0)
+}
 
 if (process.argv.includes('--home-case-sample-only')) {
   generateHomeCaseSample(ROOT)
@@ -520,7 +533,7 @@ const workRailCss = `
 .rail-tab .rb { margin-left: 5px; padding: 0 6px; border-radius: 999px; background: var(--blue-100, #effaf8); color: var(--c-primary, #0b6e68); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rail-min { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line, #d8e8e8); border-radius: 6px; background: #fff; color: var(--ink-3, #57727c); font-size: 12px; line-height: 22px; cursor: pointer; }
 .rail-min:hover { border-color: var(--c-primary, #12a594); color: var(--c-primary, #0b6e68); }
-.rail-pane { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+.rail-pane { display: none; flex: 1 1 auto; min-width: 0; min-height: 0; flex-direction: column; }
 .rail-pane.on { display: flex; }
 
 /* 闸门区：卡片沿用对话气泡那套 .bubble .txt 的观感（内容本来就是同一份 HTML） */
@@ -4085,7 +4098,7 @@ export { workSessionResume, workHostEl, workMountedId, workSessionDrop, workChro
   console.log(`✅ A5：core.ts 通过语法自检（${full.length} 字符，0 处语法错）`)
 }
 
-write('src/legacy/prototype/core.ts', header + core + bridge)
+write('src/legacy/prototype/core.ts', updateCaseVideoCore(header + core + bridge))
 
 // ── 4. 外置演示模块 → 可独立打开的页面 ────────────────────────────────────
 for (let i = 0; i < index.anim.length; i += 1) {
@@ -5029,7 +5042,7 @@ onUnmounted(() => {
 }
 </style>
 `
-write('src/views/PrototypeShell.vue', updateShellNavigation(shellVue))
+write('src/views/PrototypeShell.vue', updateCaseVideoShell(updateShellNavigation(shellVue)))
 
 /* ── 落盘 + 产物一致性自检（2026-10-12） ────────────────────────────────────
    全部产物先在内存里算完（见 write()：只入队、不写盘），到这里才统一落盘。

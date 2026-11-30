@@ -62,9 +62,12 @@
     <div class="p-body" :class="{ flow: view === 'flow' }">
       <!-- 只有「一次都还没读到」时才占位：轮询每 5~20s 会把 treeLoading 翻一次，
            照原来的写法流程图会被整块卸载重挂 —— 每次都重新取代码正文、滚动位置也丢 -->
-      <div v-if="sandbox.treeLoading && !sandbox.tree" class="empty-hint">加载中…</div>
+      <div v-if="sandbox.treeLoading && !sandbox.tree" class="artifact-state" aria-busy="true">
+        <progress aria-label="正在读取产物清单" />
+        <strong>正在读取产物</strong><p>文件和运行结果将在这里显示</p>
+      </div>
 
-      <div v-else-if="sandbox.treeError" class="notice warn">{{ sandbox.treeError }}</div>
+      <div v-else-if="sandbox.treeError" class="artifact-state" role="alert"><el-icon><Document /></el-icon><strong>暂时无法读取产物</strong><p>{{ sandbox.treeError }}</p><button class="btn tiny" :disabled="sandbox.treeLoading" @click="refreshAll">重试</button></div>
 
       <!-- 流程视图自己会去读「本站产物」：会话产物为空时也可能有东西可看，
            所以空状态只挡文件视图（2026-10-28） -->
@@ -75,15 +78,16 @@
       />
 
       <!-- 空状态必须区分原因：没产物 vs 被清理 -->
-      <div v-else-if="!sandbox.tree?.length" class="empty-hint">
+      <div v-else-if="!sandbox.tree?.length" class="artifact-state">
+        <el-icon><Folder /></el-icon>
         <template v-if="sandbox.emptyReason === 'cleaned'">
-          <strong>产物已按策略清理</strong><br />
-          这个会话曾经产出过文件，但保留期已过。
+          <strong>产物已按策略清理</strong>
+          <p>这个会话曾经产出过文件，但保留期已过</p>
           <span v-if="sandbox.retentionDays > 0">当前保留策略：{{ sandbox.retentionDays }} 天。</span>
         </template>
         <template v-else>
-          <strong>这个会话还没有产物</strong><br />
-          让智能体跑一段代码，生成的文件会出现在这里。
+          <strong>这个会话还没有产物</strong>
+          <p>运行解题代码后，可在这里预览和下载生成的文件</p>
         </template>
       </div>
 
@@ -151,7 +155,7 @@
         >{{ pendingPath === sandbox.selectedPath ? '下载中…' : '下载' }}</button>
         <button class="btn tiny" @click="sandbox.closeFile()">关闭</button>
       </div>
-      <div v-if="sandbox.contentLoading || bytesLoading" class="empty-hint">读取中…</div>
+      <div v-if="sandbox.contentLoading || bytesLoading" class="artifact-state" aria-busy="true"><progress aria-label="正在读取文件预览" /><strong>正在读取预览</strong><p>文件内容将在这里显示</p></div>
       <div v-else-if="sandbox.contentError" class="pv-note" role="alert">
         {{ sandbox.contentError }}
         <button class="btn tiny" type="button" @click="retryFile">重试</button>
@@ -642,6 +646,8 @@ function fmtSize(bytes: number): string {
 /* 右侧「刷新 / N 项 / 全部下载」一组，避免 space-between 把按钮甩到中间 */
 .head-right {
   display: flex;
+  margin-left: auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 
@@ -654,8 +660,8 @@ function fmtSize(bytes: number): string {
     font-size: 12px;
     white-space: nowrap;
     border-color: var(--c-primary);
-    color: var(--c-primary-ink);
-    background: var(--c-primary-soft);
+    color: var(--c-surface);
+    background: var(--c-primary-ink);
 
     &:disabled {
       opacity: 0.6;
@@ -688,13 +694,16 @@ function fmtSize(bytes: number): string {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   padding: 8px 14px;
   border-bottom: 1px solid var(--c-line);
   font-size: 14px;
   font-weight: 600;
   color: var(--c-ink-2);
   flex-shrink: 0;
+
+  .btn.tiny { min-height: 30px; padding: 4px 9px; font-size: 12px; line-height: 1.4; }
+  .btn.dl:hover:not(:disabled) { background: var(--c-primary); color: var(--c-surface); }
 
   .count {
     padding: 0 6px;
@@ -708,12 +717,18 @@ function fmtSize(bytes: number): string {
 
 /* 流程 / 文件 切换：分段控件，跟站点其它两段式入口同一套观感 */
 .view-switch {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   margin-left: 10px;
   padding: 1px;
   border: 1px solid var(--c-line);
   border-radius: 999px;
   background: var(--c-bg);
+
+  &::before { content: ''; position: absolute; z-index: -1; inset: 1px auto 1px 1px; width: calc((100% - 2px) / 2); border-radius: inherit; background: var(--c-primary); }
+  &:has(button:nth-child(2).on)::before { transform: translateX(100%); }
+  @media (prefers-reduced-motion: no-preference) { &::before { transition: transform .18s ease; } }
 
   button {
     padding: 0 11px;
@@ -732,7 +747,7 @@ function fmtSize(bytes: number): string {
     }
 
     &.on {
-      background: var(--c-primary);
+      background: transparent;
       color: #fff;
     }
 
@@ -776,6 +791,15 @@ function fmtSize(bytes: number): string {
     color: var(--c-warn-ink);
   }
 }
+
+.artifact-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 180px; padding: 28px 20px; text-align: center; color: var(--c-muted); font-size: 12px; }
+.artifact-state > .el-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius); background: var(--c-primary-soft); color: var(--c-primary-ink); font-size: 23px; }
+.artifact-state strong { color: var(--c-ink); font-size: 14px; font-weight: 600; }
+.artifact-state p { margin: 0; max-width: 400px; line-height: 1.7; overflow-wrap: anywhere; }
+.artifact-state progress { width: 112px; height: 6px; accent-color: var(--c-primary); }
+.artifact-state .btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { .artifact-state { animation: state-in .18s ease both; } }
+@keyframes state-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 .tree {
   margin: 0;

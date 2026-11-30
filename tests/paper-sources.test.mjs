@@ -49,6 +49,23 @@ const bundled = await build({
 const M = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'))
 const file = (name, dir = 'paper', updatedAt = 100) => ({ name, type: 'file', path: `artifacts/case/${dir}/${name}`, size: 100, updatedAt })
 
+test('中文分析文件名支持全局选择和逐问当前版本指针', async () => {
+  const global = file('全局分析_v1.0.md', 'analysis')
+  const old = file('analysis_v1.0.md', 'questions/q01')
+  const current = file('问题一分析_v1.1.md', 'questions/q01')
+  const second = file('问题二分析_v1.0.md', 'questions/q02')
+  const state = file('state.json', 'questions/q01')
+  assert.equal(M.pickReportSource([second, current, global], 'analysis')?.path, global.path)
+  const resolved = await M.resolveQuestionAnalyses([old, current, state], async () => JSON.stringify({
+    status: 'ANALYSIS_DONE', primary_artifacts: ['问题一分析_v1.1.md'], supersedes: 'analysis_v1.0.md',
+  }))
+  assert.equal(resolved.find(f => f.path === current.path).analysisVisibility, 'complete')
+  assert.equal(resolved.find(f => f.path === old.path).analysisVisibility, 'historical')
+  const shown = M.pickMainFiles([...resolved, second, global])
+  assert.ok(shown.some(f => f.path === current.path && f.kind === 'analysis'))
+  assert.ok(shown.some(f => f.path === second.path && f.kind === 'analysis'))
+})
+
 test('问题四跨子会话只展示台账指向的完整分析，初析和更高版本旧稿不展示', async () => {
   const initial = { ...file('analysis_v1.0.md', 'questions/q04'), path: 'sub-initial/artifacts/case/questions/q04/analysis_v1.0.md' }
   const final = { ...file('analysis_v1.1.md', 'questions/q04'), path: 'sub-final/artifacts/case/questions/q04/analysis_v1.1.md' }

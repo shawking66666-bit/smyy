@@ -38,12 +38,12 @@
             <div v-else class="solution-list" aria-label="问题解题代码">
               <TransitionGroup name="file">
                 <section v-for="group in solutionGroups" :key="group.key" class="question-group">
-                  <div class="question-label"><span>{{ group.label }}</span><span v-if="group.files.length > 1" class="question-count">{{ group.files.length }} 个文件</span></div>
+                  <div v-if="group.label !== '解题代码' || group.files.length > 1" class="question-label"><span>{{ group.label }}</span><span v-if="group.files.length > 1" class="question-count">{{ group.files.length }} 个文件</span></div>
                   <button v-for="file in group.files" :key="file.path" class="solution-choice" :class="{ selected: file.path === sandbox.selectedPath }" :title="file.path" :aria-current="file.path === sandbox.selectedPath ? 'true' : undefined" :disabled="busy || sandbox.saving" @click="pick(file)">
                     <span class="python-mark"><el-icon><component :is="file.entry ? VideoPlay : Document" /></el-icon></span>
                     <span class="solution-info">
                       <span class="solution-name" :class="{ 'entry-name': file.entry }">{{ file.displayName }}</span>
-                      <span class="solution-role">{{ file.role }}</span>
+                      <span v-if="file.role !== '源码'" class="solution-role">{{ file.role }}</span>
                     </span>
                     <span v-if="file.path === sandbox.selectedPath && sandbox.dirty" class="dirty-dot" /><el-icon v-else-if="file.path === sandbox.selectedPath" class="selected-mark"><Right /></el-icon>
                   </button>
@@ -54,15 +54,15 @@
           </aside>
         </template>
         <template #second>
-          <IdeSplit direction="vertical" :initial="66" :min="28" :max="82" storage-key="smyy.ide.editor-height" label="调整编辑区和终端高度">
+          <IdeSplit direction="vertical" :initial="74" :min="28" :max="82" :collapsed="terminalOpen ? undefined : 'second'" storage-key="smyy.ide.editor-height" label="调整编辑区和终端高度">
             <template #first>
               <div class="editor-panel">
-                <div class="editor-tab"><el-icon><Document /></el-icon><span>{{ currentName || '编辑器' }}</span><span v-if="sandbox.dirty" class="dirty-dot" title="未保存" /><button v-if="sandbox.dirty" class="revert-button" :disabled="busy" @click="revert">还原</button><span class="language-tag">{{ language }}</span></div>
+                <div class="editor-tab"><el-icon><Document /></el-icon><span>{{ currentName || '编辑器' }}</span><span v-if="sandbox.dirty || sandbox.saving" class="edit-state" role="status"><span class="dirty-dot" aria-hidden="true" />{{ sandbox.saving ? '保存中' : '未保存' }}</span><button v-if="sandbox.dirty" class="revert-button" :disabled="busy" @click="revert">还原</button><button class="output-toggle" :aria-expanded="terminalOpen" aria-controls="editor-output" @click="terminalOpen = !terminalOpen"><el-icon :class="{ folded: !terminalOpen }"><ArrowDown /></el-icon>{{ terminalOpen ? '收起输出' : '显示输出' }}</button><span class="language-tag">{{ language }}</span></div>
                 <div v-if="sandbox.selectedPath && !canRun" class="file-note">{{ whyNotRunnable(sandbox.selectedPath) }}</div>
-                <div class="breadcrumb" :title="sandbox.selectedPath">{{ sandbox.selectedPath || '选择问题解题代码' }}</div>
+                <div v-if="sandbox.selectedPath.includes('/')" class="breadcrumb" :title="sandbox.selectedPath">{{ sandbox.selectedPath.slice(0, sandbox.selectedPath.lastIndexOf('/')) }}</div>
                 <Transition name="pane" mode="out-in">
                   <div v-if="!sandbox.selectedPath" key="welcome" class="editor-welcome"><el-icon><Monitor /></el-icon><h2>打开代码 开始求解</h2><p>左侧是智能体生成的逐问解题代码</p><p>选择 Python 文件 运行并查看结果</p><div><kbd>Ctrl</kbd> + <kbd>Enter</kbd><span>运行</span><kbd>Ctrl</kbd> + <kbd>S</kbd><span>保存</span></div></div>
-                  <div v-else-if="sandbox.contentLoading" key="loading" class="panel-empty">正在打开文件</div>
+                  <div v-else-if="sandbox.contentLoading" key="loading" class="panel-empty file-loading" aria-busy="true"><progress aria-label="正在打开文件" /><strong>正在打开文件</strong><small>{{ currentName }}</small></div>
                   <div v-else-if="sandbox.contentError" key="error" class="panel-empty error" role="alert">{{ sandbox.contentError }}<button class="tool-button" @click="retryOpen">重试</button></div>
                   <div v-else-if="unreadable" key="binary" class="panel-empty">{{ sandbox.content?.reason || '此文件不支持文本编辑' }}</div>
                   <CodeEditor v-else :key="sandbox.selectedPath" :model-value="sandbox.content?.content ?? ''" :path="sandbox.selectedPath" :readonly="busy || sandbox.saving" @update:model-value="sandbox.editContent" @run="run" @save="askSave" @cursor="(line, column) => cursor = `${line}:${column}`" />
@@ -70,7 +70,7 @@
               </div>
             </template>
             <template #second>
-              <section class="terminal-panel">
+              <section id="editor-output" class="terminal-panel">
                 <div class="terminal-header"><div class="terminal-tabs" role="tablist" aria-label="终端类型"><button id="output-tab" role="tab" :aria-selected="terminalTab === 'output'" aria-controls="terminal-content" :class="{ active: terminalTab === 'output' }" @click="terminalTab = 'output'"><el-icon><VideoPlay /></el-icon>运行输出</button><button id="console-tab" role="tab" :aria-selected="terminalTab === 'console'" aria-controls="terminal-content" :class="{ active: terminalTab === 'console' }" @click="terminalTab = 'console'"><el-icon><Cpu /></el-icon>Python 控制台</button></div><span v-if="busy" class="terminal-status">{{ runtimeStatus }}</span><button class="icon-button" title="清空终端输出" aria-label="清空终端输出" :disabled="busy" @click="clearOutput"><el-icon><Delete /></el-icon></button></div>
                 <div id="terminal-content" ref="terminalEl" class="terminal-content" role="tabpanel" :aria-labelledby="terminalTab === 'output' ? 'output-tab' : 'console-tab'" tabindex="0">
                   <div v-if="!(terminalTab === 'output' ? output : consoleOutput).length" class="terminal-placeholder">{{ terminalTab === 'output' ? '运行结果会显示在这里' : '输入 Python 指令 支持访问当前运行后的变量' }}<span>{{ terminalTab === 'output' ? 'Python 3.11 · Ctrl+Enter 运行当前文件' : '示例 print(1 + 1) · 此处执行 Python 语句' }}</span></div>
@@ -152,6 +152,8 @@ const pythonVersion = ref('')
 const engineName = ref<'' | 'jupyter' | 'pyodide'>('')
 const runtimeStatus = ref('执行环境待连接')
 const terminalTab = ref<'output' | 'console'>('output')
+const terminalOpen = ref(true)
+watch(busy, running => { if (running) terminalOpen.value = true })
 const terminalEl = ref<HTMLElement>()
 const command = ref('')
 let outputTarget: 'output' | 'console' = 'output'
@@ -802,7 +804,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .hint-toggle { display: flex; align-items: center; gap: 3px; margin: 0 14px 0 auto; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--c-muted); font-family: inherit; font-size: 11px; cursor: pointer; transition: color .18s, background .18s; &:hover { color: var(--c-primary-ink); background: var(--c-primary-soft); } .el-icon { font-size: 11px; transition: transform .28s cubic-bezier(.32,.72,.28,1); } }
 .solution-hint.is-open .hint-toggle .el-icon { transform: rotate(180deg); }
 .solution-list { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 16px; }
-.question-group { margin-top: 12px; }
+.question-group { margin-top: 8px; }
+.editor-view { font-family: var(--font-sans); }
+.tool-button, .interpreter { min-height: 34px; }
 .question-label { display: flex; align-items: center; gap: 8px; padding: 0 6px 8px; color: var(--c-ink-2); font-size: 12px; font-weight: 600; }
 .question-count { margin-left: auto; font-size: 10px; font-weight: 400; color: var(--c-muted); }
 .solution-choice { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 46px; margin-bottom: 5px; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--c-ink-2); text-align: left; &:hover { background: var(--c-surface); border-color: var(--c-line); } &.selected { background: var(--c-primary-soft); border-color: var(--c-line-strong); color: var(--c-primary-ink); box-shadow: var(--shadow-sm); } }
@@ -813,9 +817,18 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .solution-role { color: var(--c-muted); font-size: 10px; }
 .selected-mark { flex-shrink: 0; font-size: 12px; }
 .dirty-dot { width: 6px; height: 6px; background: var(--c-primary); border-radius: 50%; flex-shrink: 0; }
+.edit-state { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 2px 5px; border-radius: var(--radius-sm); background: var(--c-primary-soft); color: var(--c-primary-ink); font-size: 10px; white-space: nowrap; }
+.file-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: 8px; }
+.file-loading strong { font-size: 13px; font-weight: 500; color: var(--c-ink); }
+.file-loading small { max-width: 100%; overflow-wrap: anywhere; }
+.file-loading progress { width: 112px; height: 6px; accent-color: var(--c-primary); }
 .project-footer { border-top: 1px solid var(--c-line); color: var(--c-muted); padding: 10px 12px; font-size: 11px; }
 .editor-tab { min-height: 41px; padding: 0 16px; background: var(--c-bg); border-bottom: 1px solid var(--c-line); > .el-icon { color: var(--c-primary); } > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .language-tag { margin-left: auto; color: var(--c-muted); font-size: 11px; }
+.output-toggle { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; margin-left: auto; padding: 4px 7px; border: 1px solid var(--c-line); border-radius: var(--radius-sm); color: var(--c-ink-2); background: var(--c-surface); white-space: nowrap; font-size: 11px; }
+.output-toggle + .language-tag { margin-left: 4px; }
+.output-toggle .folded { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) { .output-toggle .el-icon { transition: transform .18s ease; } }
 .revert-button { border: 0; background: transparent; color: var(--c-muted); padding: 4px 6px; }
 .breadcrumb { min-height: 29px; padding: 6px 16px; color: var(--c-muted); border-bottom: 1px solid var(--c-bg); font-size: 11px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .editor-welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--c-muted); padding: 20px; > .el-icon { color: var(--c-line-strong); font-size: 48px; margin-bottom: 18px; } h2 { font-size: 18px; font-weight: 500; color: var(--c-ink-2); margin: 0 0 16px; } p { margin: 4px 0; } > div { display: flex; align-items: center; gap: 5px; margin-top: 24px; font-size: 11px; } kbd { border: 1px solid var(--c-line); border-radius: 3px; padding: 2px 5px; } div span { margin: 0 10px 0 3px; } }

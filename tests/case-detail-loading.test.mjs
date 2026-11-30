@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import ts from 'typescript'
 
+const motionSource = fs.readFileSync(new URL('../src/utils/siteMotion.ts', import.meta.url), 'utf8')
+const motionCode = ts.transpileModule(motionSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+const { transitionCaseDetail } = new Function('exports', 'document', motionCode + '; return exports')({}, {
+  querySelectorAll: () => [], getElementById: () => null, activeElement: null,
+})
+
 function implementation(file, start, end, dependencies) {
   const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8')
   const code = source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
@@ -23,6 +29,7 @@ function detailEntry(overrides = {}) {
     guardDetail: async () => true,
     ensureCaseDetail: async id => events.push(['load', id]),
     renderDetail: id => events.push(['render', id]),
+    transitionCaseDetail,
     toast: message => events.push(['error', message]),
     ...overrides,
   })
@@ -106,6 +113,7 @@ test('无关题目的空板块不回退到微网；已上传文件进入案例�
       matchingBuiltinCase: () => undefined,
       $: id => nodes[id], esc: String, hl: String, ICON: { code: '' },
       window: {}, CASE_CODE_FILES: [], codeStepMeta: () => '',
+      document: { querySelector: () => null }, state: {},
       readCaseAnimationSegments: () => [],
       groupCaseCodeFiles: files => [{ label: '代码', files }],
       renderGuideBook: () => '指导书未录入', wireGuideBook() {},

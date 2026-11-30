@@ -83,6 +83,7 @@ export async function refreshCaseMaterials(protoId: string): Promise<void> {
     cases.value = cases.value.map((item, position) => position === index
       ? { ...card, title: updated.title, summary: updated.summary, coverImage: updated.coverImage,
           pinned: updated.pinned, status: updated.status, version: updated.version,
+          hasVideo: !!updated.videoFile,
           hasGuide: !!updated.guideHtml || !!updated.guideFilesJson,
           hasAnimation: !!updated.animationHtml || !!updated.animationSegmentsJson,
           hasCode: !!updated.codeText || !!updated.codeFilesJson,

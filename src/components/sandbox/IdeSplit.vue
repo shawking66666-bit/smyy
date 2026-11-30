@@ -50,6 +50,7 @@ function key(event: KeyboardEvent) {
 .divider:hover, .divider:focus-visible, .dragging > .divider { background: var(--c-line-strong); outline: none; }
 .divider span { background: var(--c-muted); border-radius: 4px; width: 2px; height: 24px; transition: background .18s; }
 .vertical > .divider span { width: 24px; height: 2px; }
+.divider:hover span, .divider:focus-visible span, .dragging > .divider span { background: var(--c-primary-ink); }
 .dragging { user-select: none; }
 @media(max-width: 650px) { .horizontal { grid-template-columns: minmax(100px, var(--pane-size)) var(--divider-size, 6px) minmax(0, 1fr); } }
 </style>

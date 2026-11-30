@@ -84,6 +84,7 @@
           </div>
         </div>
 
+        <div class="team-table-scroll" role="region" aria-label="成员与额度" tabindex="0">
         <table class="table">
           <thead>
             <tr>
@@ -131,12 +132,14 @@
             </tr>
           </tbody>
         </table>
+        </div>
         <p v-if="canAllocate" class="hint" style="margin: 10px 0 0">
           约束：额度和不得低于该成员已用的 {{ ' ' }}积分；调高从池内扣，调低退回池内；池内为 0 时先把其他成员额度调低。
         </p>
       </section>
 
       <!-- 申请追加：按原型做成弹窗 -->
+      <Transition name="module-modal">
       <div v-if="canManage && showApply" class="modal-mask" @click.self="showApply = false">
         <div class="modal" role="dialog" aria-modal="true" aria-label="申请追加团队额度">
           <h2>申请追加团队额度</h2>
@@ -186,8 +189,10 @@
           </div>
         </div>
       </div>
+      </Transition>
 
       <!-- 批量导入成员：Excel/CSV → 认证平台校验/开户 → smyy 入队 -->
+      <Transition name="module-modal">
       <div v-if="canManage && showImport" class="modal-mask" @click.self="closeImport">
         <div class="modal" role="dialog" aria-modal="true" aria-label="批量导入成员" style="max-width: 620px">
           <h2>批量导入成员</h2>
@@ -237,6 +242,7 @@
         </div>
       </div>
 
+      </Transition>
       <!-- 申请记录 -->
       <section class="panel">
         <div class="panel-head"><h2>额度申请记录</h2></div>

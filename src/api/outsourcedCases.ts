@@ -1,5 +1,14 @@
 import { http } from '@/api/http'
 
+export interface CaseVideoFile {
+  name: string
+  path: string
+  size: number
+  mime?: string
+}
+
+export type CaseVideoInput = CaseVideoFile | { token: string; name: string; size: number; mime?: string }
+
 export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
 
 /** 成果分类：论文（默认）/ 表格 / 代码 / 图片 / 数据文件 / 题目附件（2026-10-26 增加 attachment）。 */
@@ -64,6 +73,8 @@ export interface OutsourcedCase {
   source: string
   status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
   /** 列表摘要通过标记返回板块状态，不携带正文和文件清单。 */
+  videoFile?: CaseVideoFile | null
+  hasVideo?: boolean
   hasGuide?: boolean
   hasAnimation?: boolean
   hasCode?: boolean
@@ -113,6 +124,7 @@ export interface OutsourcedCaseCard {
   source: string
   status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
   /** 板块是否已有内容：由后端按文件路径 / 文件清单 / 内联正文判定。 */
+  hasVideo?: boolean
   hasGuide: boolean
   hasAnimation: boolean
   hasCode: boolean
@@ -124,6 +136,7 @@ export interface OutsourcedCaseCard {
 }
 
 export interface CaseSectionInput {
+  videoFile?: CaseVideoFile | { token: string } | null
   guide?: string | null
   animation?: string | null
   code?: string | null
@@ -197,7 +210,7 @@ export const outsourcedCaseApi = {
    * 返回 token，提交案例时放进对应板块条目；后端 upsert 时搬到案例目录。
    * `attachment` 是题目附件专用分类，落盘到 <protoId>/attachments/（不套分类子目录）。
    */
-  uploadResultAsset: (file: File, category: ResultCategory | 'attachment') => {
+  uploadResultAsset: (file: File, category: ResultCategory | 'attachment' | 'video') => {
     const fd = new FormData()
     fd.append('file', file, file.name)
     fd.append('category', category)

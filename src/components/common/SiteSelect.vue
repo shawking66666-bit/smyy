@@ -16,19 +16,21 @@
       class="ss-trigger"
       :disabled="disabled"
       :aria-expanded="open"
+      :aria-controls="open ? panelId : undefined"
       aria-haspopup="listbox"
       @click="toggle"
-      @keydown.esc.stop="close"
+      @keydown="onTriggerKey"
     >
       <span class="ss-value" :class="{ placeholder: !modelValue }">{{ display }}</span>
-      <svg class="ss-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <svg aria-hidden="true" class="ss-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M6 9l6 6 6-6" />
       </svg>
     </button>
 
     <Teleport to="body">
-      <div v-if="open" ref="panel" class="ss-panel" :style="panelStyle" role="listbox">
-        <button v-if="allowEmpty" type="button" class="ss-opt" :class="{ active: !modelValue }" @click="pick('')">
+      <Transition name="select-picker">
+      <div v-if="open" :id="panelId" ref="panel" class="ss-panel" :style="panelStyle" role="listbox" :aria-label="placeholder" tabindex="-1" @keydown="onPanelKey">
+        <button v-if="allowEmpty" type="button" role="option" :aria-selected="!modelValue" tabindex="-1" class="ss-opt" :class="{ active: !modelValue }" @click="pick('')">
           <span>{{ emptyLabel }}</span>
           <svg v-if="!modelValue" class="ss-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 6L9 17l-5-5" /></svg>
         </button>
@@ -36,6 +38,9 @@
           v-for="opt in options"
           :key="opt"
           type="button"
+          role="option"
+          :aria-selected="opt === modelValue"
+          tabindex="-1"
           class="ss-opt"
           :class="{ active: opt === modelValue }"
           @click="pick(opt)"
@@ -45,17 +50,18 @@
         </button>
         <div v-if="!options.length && !allowEmpty" class="ss-empty">暂无可选项</div>
         <div v-if="allowCustom" class="ss-sep"></div>
-        <button v-if="allowCustom" type="button" class="ss-opt ss-custom" @click="chooseCustom">
+        <button v-if="allowCustom" type="button" role="option" :aria-selected="false" tabindex="-1" class="ss-opt ss-custom" @click="chooseCustom">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
           <span>{{ customLabel }}</span>
         </button>
       </div>
+      </Transition>
     </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -84,6 +90,7 @@ const emit = defineEmits<{
 }>()
 
 const root = ref<HTMLElement | null>(null)
+const panelId = `site-select-${getCurrentInstance()!.uid}`
 const panel = ref<HTMLElement | null>(null)
 const open = ref(false)
 const rect = ref<{ left: number; top: number; width: number; maxHeight: number }>({ left: 0, top: 0, width: 0, maxHeight: 260 })
@@ -147,19 +154,46 @@ function toggle(): void {
   bind()
 }
 
-function close(): void {
+function close(restoreFocus = false): void {
   if (!open.value) return
   open.value = false
   unbind()
+  if (restoreFocus) root.value?.querySelector<HTMLButtonElement>('.ss-trigger')?.focus({ preventScroll: true })
+}
+
+async function onTriggerKey(event: KeyboardEvent): Promise<void> {
+  if (event.key === 'Escape') { event.stopPropagation(); close(true); return }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  event.preventDefault()
+  if (props.disabled) return
+  if (!open.value) toggle()
+  await nextTick()
+  const options = panel.value!.querySelectorAll<HTMLButtonElement>('.ss-opt')
+  const selected = panel.value!.querySelector<HTMLButtonElement>('.ss-opt.active')
+  const initial = selected || options[event.key === 'ArrowUp' ? options.length - 1 : 0] || panel.value
+  initial?.focus()
+}
+
+function onPanelKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return }
+  if (event.key === 'Tab') { close(true); return }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const options = Array.from(panel.value!.querySelectorAll<HTMLButtonElement>('.ss-opt'))
+  const current = options.indexOf(document.activeElement as HTMLButtonElement)
+  const index = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+    : Math.max(0, Math.min(options.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1)))
+  options[index]?.focus({ preventScroll: true })
+  options[index]?.scrollIntoView({ block: 'nearest' })
 }
 
 function pick(value: string): void {
   emit('update:modelValue', value)
-  close()
+  close(true)
 }
 
 function chooseCustom(): void {
-  close()
+  close(true)
   emit('custom')
 }
 
@@ -233,10 +267,10 @@ onBeforeUnmount(unbind)
   overflow: auto;
   padding: 6px;
   background: #ffffff;
-  border: 1px solid #d9e8e7;
+  border: 1px solid var(--c-line, #d9e8e7);
   border-radius: 12px;
-  box-shadow: 0 18px 44px rgba(17, 50, 56, 0.18);
-  font-family: Inter, "Microsoft YaHei", sans-serif;
+  box-shadow: 0 14px 36px -10px rgb(24 50 56 / 20%);
+  font-family: var(--font-sans, 'Microsoft YaHei', sans-serif);
 }
 .ss-panel .ss-opt {
   width: 100%;
@@ -260,13 +294,13 @@ onBeforeUnmount(unbind)
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ss-panel .ss-opt:hover {
+.ss-panel .ss-opt:hover, .ss-panel .ss-opt:focus-visible {
   background: #f1f8f7;
 }
 .ss-panel .ss-opt.active {
-  background: #ddf8f1;
+  background: #eaf5f2;
   color: #08796f;
-  font-weight: 800;
+  font-weight: 600;
 }
 .ss-panel .ss-check {
   flex: none;
@@ -284,5 +318,14 @@ onBeforeUnmount(unbind)
 }
 .ss-panel .ss-custom {
   color: #0b887b;
+}
+.ss-panel .ss-opt { transition: background-color 140ms, color 140ms; }
+.ss-panel .ss-opt:focus-visible { outline: 2px solid var(--c-primary-ink, #0b6e68); outline-offset: -2px; }
+.select-picker-enter-active { transition: opacity 160ms, transform 180ms var(--ease-ui, ease-out); }
+.select-picker-leave-active { transition: opacity 100ms, transform 120ms ease-in; pointer-events: none; }
+.select-picker-enter-from,.select-picker-leave-to { opacity: 0; transform: translateY(-4px) scale(.98); }
+@media (prefers-reduced-motion: reduce) {
+  .select-picker-enter-active,.select-picker-leave-active { transition: opacity 100ms; }
+  .select-picker-enter-from,.select-picker-leave-to { transform: none; }
 }
 </style>

@@ -68,7 +68,7 @@
             </button>
           </header>
 
-          <p v-if="step.analysisNote" class="analysis-note">{{ step.analysisNote }}</p>
+          <details v-if="step.analysisNote" class="analysis-note"><summary>路径推断说明</summary><p>{{ step.analysisNote }}</p></details>
           <div class="io">
             <div class="io-row">
               <span class="io-tag in">输入</span>
@@ -612,6 +612,7 @@ function fmtSize(bytes?: number): string {
 
 .fnode-h {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 9px 12px;
@@ -657,10 +658,12 @@ function fmtSize(bytes?: number): string {
 }
 
 .step-title {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 42%;
+  max-width: 100%;
 }
 
 .step-note {
@@ -677,7 +680,7 @@ function fmtSize(bytes?: number): string {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 40%;
+  max-width: min(45%, 360px);
   padding: 2px 9px;
   border: 1px solid var(--c-line-strong);
   border-radius: 999px;
@@ -735,7 +738,7 @@ function fmtSize(bytes?: number): string {
   }
 }
 
-.analysis-note { margin: 8px 12px 0; color: var(--c-muted); font-size: 12px; line-height: 1.6; }
+.analysis-note { margin: 8px 12px 0; color: var(--c-muted); font-size: 12px; line-height: 1.6; summary { cursor: pointer; } p { margin: 4px 0; } }
 
 .io-none {
   color: var(--c-muted);
@@ -748,6 +751,7 @@ function fmtSize(bytes?: number): string {
   flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
+  padding: 2px;
 }
 
 .chip {
@@ -791,8 +795,7 @@ function fmtSize(bytes?: number): string {
   }
 
   &.missing {
-    border-style: dashed;
-    border-color: var(--c-line-strong);
+    border-color: var(--c-line);
     color: var(--c-muted);
     background: transparent;
     cursor: default;
@@ -836,7 +839,17 @@ function fmtSize(bytes?: number): string {
     color: var(--c-muted);
     font-size: 11.5px;
   }
+  .chip-miss { padding-left: 6px; border-left: 1px solid var(--c-line); }
 }
+
+.code-btn, .flow-refresh { transition: background .16s, color .16s, border-color .16s; }
+.code-btn:focus-visible, .flow-refresh:focus-visible, .analysis-note summary:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .flow-canvas { animation: flow-in .18s ease both; }
+  .chip, .code-btn { transition: background .16s, color .16s, border-color .16s, transform .16s; }
+  .chip:not(.missing):active, .code-btn:active { transform: scale(.98); }
+}
+@keyframes flow-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 /* 竖向流程箭头：一条细线 + 一个尖，比纯字符稳 */
 .farrow {
@@ -864,7 +877,9 @@ function fmtSize(bytes?: number): string {
 }
 
 @media (max-width: 620px) {
-  .step-title { max-width: 100%; }
+  .step-title { flex-basis: calc(100% - 40px); }
+  .code-btn { max-width: 100%; margin-left: 0; }
+  .fnode-h .grow { display: none; }
   .step-note { display: none; }
   .chip .chip-name { max-width: 120px; }
 }

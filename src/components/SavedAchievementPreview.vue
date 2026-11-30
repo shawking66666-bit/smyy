@@ -140,8 +140,8 @@ onBeforeUnmount(releasePreview)
       <label>文件 <select v-model="entry" @change="selectEntry().catch(cause => error = cause.message)"><option v-for="name in entries" :key="name" :value="name">{{ name.split('/').pop() }}</option></select></label>
       <iframe v-if="mode === 'html'" :key="url" :src="url" sandbox="allow-scripts allow-forms allow-downloads" referrerpolicy="no-referrer" title="HTML 成果预览" />
       <div v-else-if="mode === 'pdf'" class="paper-reader"><component :is="'case-pdf-reader'" :key="url" :src="url" :file-name="entry.split('/').pop()" /></div>
-      <div v-else-if="mode === 'document'" class="paper-document" v-html="html"></div>
-      <pre v-else-if="mode === 'text'">{{ text }}</pre>
+      <div v-else-if="mode === 'document'" class="paper-document" tabindex="0" role="region" aria-label="成果正文" v-html="html"></div>
+      <pre v-else-if="mode === 'text'" tabindex="0" role="region" aria-label="成果源文件">{{ text }}</pre>
       <p v-else>此格式请下载成果包后打开</p>
       <p v-if="/\.docx$/i.test(entry)" class="preview-note">Word 正文预览 完整版式请查看 PDF 或下载原文</p>
       <p v-if="/\.tex$/i.test(entry)" class="preview-note">当前为 LaTeX 源码 包内没有同名 PDF 时无法显示论文排版</p>
@@ -153,27 +153,27 @@ onBeforeUnmount(releasePreview)
 </template>
 
 <style scoped>
-.saved-preview { position: relative; margin: 0; width: 100%; max-width: none; max-height: none; border: 1px solid #dce5ef; border-radius: 12px; background: #f8fafc; padding: 16px; box-sizing: border-box; color: inherit; }
+.saved-preview { position: relative; margin: 0; width: 100%; max-width: none; max-height: none; border: 1px solid var(--c-line); border-radius: 12px; background: #f7faf9; padding: 16px; box-sizing: border-box; color: var(--c-ink); }
 .saved-preview[open] { display: block; }
 .saved-preview:modal { position: fixed; inset: 0; width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; padding: clamp(12px, 2vw, 28px); overflow: auto; overscroll-behavior: contain; animation: preview-entry .18s ease both; }
-.saved-preview::backdrop { background: #f8fafc; overflow: hidden; overscroll-behavior: contain; }
-.saved-preview:modal > header { position: sticky; top: 0; z-index: 1; background: #f8fafc; padding-block: 8px; }
+.saved-preview::backdrop { background: #f7faf9; overflow: hidden; overscroll-behavior: contain; }
+.saved-preview:modal > header { position: sticky; top: 0; z-index: 1; background: #f7faf9; padding-block: 8px; }
 .saved-preview:modal iframe { height: calc(100dvh - 210px); min-height: 300px; }
 .saved-preview:modal :is(.paper-reader,.paper-document,pre) { max-height: calc(100dvh - 210px); }
 header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 header div { flex: 1; min-width: 180px; display: grid; gap: 4px; }
-header span,.preview-note { color: #64748b; font-size: 12px; line-height: 1.7; }
-button,select { border: 1px solid #dce5ef; background: white; color: #1e3a5f; border-radius: 8px; padding: 8px 10px; font: inherit; }
+header span,.preview-note { color: var(--c-muted); font-size: .75rem; line-height: 1.7; }
+button,select { border: 1px solid var(--c-line); background: white; color: var(--c-primary-ink); border-radius: 8px; padding: 8px 10px; font: inherit; }
 button { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; transition: transform .18s, background .18s; }
-button:hover { background: #eff6ff; transform: translateY(-1px); }
+button:hover { background: var(--c-primary-soft); transform: translateY(-1px); }
 button:active { transform: scale(.97); }
-button:focus-visible,select:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+button:focus-visible,select:focus-visible { outline: 2px solid var(--c-primary-ink); outline-offset: 2px; }
 svg { width: 16px; height: 16px; }
-summary { display: flex; align-items: center; gap: 6px; list-style: none; width: fit-content; padding: 8px 0; color: #1e3a5f; cursor: pointer; font-size: 13px; }
+summary { display: flex; align-items: center; gap: 6px; list-style: none; width: fit-content; padding: 8px 0; color: var(--c-primary-ink); cursor: pointer; font-size: .8125rem; }
 summary::-webkit-details-marker { display: none; }
 summary svg { transition: transform .18s; }
 details[open] > summary svg { transform: rotate(90deg); }
-summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; border-radius: 4px; }
+summary:focus-visible { outline: 2px solid var(--c-primary-ink); outline-offset: 3px; border-radius: 4px; }
 .preview-body { padding-top: 10px; animation: preview-entry .18s ease both; }
 details::details-content { interpolate-size: allow-keywords; overflow: clip; contain: layout; transition: block-size .2s ease, content-visibility .2s; transition-behavior: allow-discrete; }
 details:not([open])::details-content { block-size: 0; }
@@ -182,11 +182,12 @@ label { display: flex; gap: 12px; align-items: center; font-size: 13px; margin-b
 select { max-width: 90%; }
 iframe { width: 100%; height: 480px; background: white; border: 0; border-radius: 8px; }
 .paper-reader { max-height: 680px; overflow: auto; }
-.paper-document { max-height: 600px; overflow: auto; padding: 24px; background: white; border-radius: 8px; line-height: 1.8; }
+.paper-document { max-height: 600px; overflow: auto; padding: clamp(16px, 3vw, 32px); background: white; border: 1px solid var(--c-line); border-radius: 10px; }
 .paper-document :deep(img) { max-width: 100%; height: auto; }
 .paper-document :deep(table) { border-collapse: collapse; }
 .paper-document :deep(th),.paper-document :deep(td) { border: 1px solid #dce5ef; padding: 8px 12px; }
-pre { margin: 0; max-height: 480px; padding: 18px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: white; border-radius: 8px; font-size: 13px; line-height: 1.8; }
+pre { margin: 0; max-height: 480px; max-width: 100%; box-sizing: border-box; padding: 18px; overflow: auto; white-space: pre; overflow-wrap: normal; tab-size: 4; background: #f4f8f6; border: 1px solid var(--c-line); border-radius: 10px; color: #244249; font: .8125rem/1.8 var(--font-mono); }
+.paper-document:focus-visible,pre:focus-visible { outline: 2px solid var(--c-primary-ink); outline-offset: -2px; }
 @media(max-width:640px) { iframe { height: 340px; } }
 @media(prefers-reduced-motion:reduce) { *,details::details-content { transition: none !important; animation: none !important; } }
 </style>

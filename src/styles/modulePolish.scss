@@ -1,0 +1,102 @@
+/* 独立页面只共享表面语言，不引入主站原型通用类。 */
+:root :is(.member-page, .team-page, .admin-page, .case-admin) {
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+
+  :is(.panel, .stat, .team-card) {
+    border-color: var(--c-line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+  }
+
+  :is(.page-head h1, .case-admin-head h1) { font-weight: 650; }
+  .panel-head h2 { color: var(--c-ink); }
+  .wallet {
+    background: linear-gradient(120deg, #12a594, #1e9fc4);
+    box-shadow: 0 10px 28px -14px rgb(11 110 104 / 28%);
+    border-radius: var(--radius);
+  }
+
+  :is(.input, input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    border-color: var(--c-line-strong);
+    border-radius: var(--radius-sm);
+    transition: border-color var(--duration-ui), box-shadow var(--duration-ui);
+  }
+
+  :is(.input, input, select, textarea):focus-visible {
+    outline: 2px solid var(--c-primary-ink);
+    outline-offset: 2px;
+  }
+
+  :is(button, a) {
+    transition: color var(--duration-ui), background-color var(--duration-ui),
+      border-color var(--duration-ui), box-shadow var(--duration-ui);
+  }
+
+  th { background: #f4f8f7; color: var(--c-ink-2); font-weight: 600; }
+  tbody tr:hover { background: #f8fbfa; }
+
+  :is(.ghost, .solid, .btn) { font-weight: 600; }
+  :is(.ghost, .btn:not(.primary)):hover:not(:disabled) {
+    background-color: #f1f7f5;
+    border-color: var(--c-line-strong);
+  }
+  :is(.input, input:not([type='checkbox']):not([type='radio']), select, textarea):hover:not(:disabled) {
+    border-color: #9abeb7;
+  }
+  :is(input, textarea)::placeholder { color: var(--c-muted); opacity: 1; }
+  :is(input, textarea, select):disabled { background-color: #f4f7f6; color: var(--c-muted); cursor: not-allowed; }
+  :is(.notice, .empty, .hint, .muted) { line-height: 1.7; }
+  .empty { color: var(--c-muted); background: #fafcfc; }
+  .empty-panel { border-style: dashed; background: #fcfefd; }
+  .notice { border-color: #c7e2da; background: #f0f8f5; color: var(--c-primary-ink); box-shadow: var(--shadow-sm); }
+  .notice.error, .modal-err { border-color: #ebc9c3; background: #fff4f1; color: #9b392d; }
+  .notice.warn { border-color: var(--c-warn-line); background: var(--c-warn-soft); color: var(--c-warn-ink); }
+  .modal-err { border: 1px solid #ebc9c3; border-radius: var(--radius-sm); padding: 8px 12px; }
+  .modal-mask { background: rgb(18 40 44 / 34%); }
+  .modal { border: 1px solid var(--c-line); box-shadow: 0 24px 64px -20px rgb(18 40 44 / 30%); }
+  .modal h2 { color: var(--c-ink); font-weight: 650; }
+  .team-table-scroll { overflow-x: auto; overscroll-behavior-inline: contain; }
+  .team-table-scroll:focus-visible { outline: 2px solid var(--c-primary-ink); outline-offset: 3px; }
+}
+
+.module-modal-enter-active { transition: opacity 180ms; }
+.module-modal-leave-active { transition: opacity 120ms; pointer-events: none; }
+.module-modal-enter-active .modal { transition: transform 220ms var(--ease-ui); }
+.module-modal-leave-active .modal { transition: transform 120ms ease-in; }
+.module-modal-enter-from,.module-modal-leave-to { opacity: 0; }
+.module-modal-enter-from .modal,.module-modal-leave-to .modal { transform: translateY(8px) scale(.985); }
+@media (prefers-reduced-motion: reduce) {
+  .module-modal-enter-active .modal,.module-modal-leave-active .modal { transition: none; }
+  .module-modal-enter-from .modal,.module-modal-leave-to .modal { transform: none; }
+}
+
+:root .app-shell {
+  .app-top { border-color: var(--c-line); box-shadow: var(--shadow-sm); }
+  .nav a { border-radius: var(--radius-sm); }
+  .btn { transition: color 160ms, background-color 160ms, border-color 160ms, box-shadow 160ms; }
+}
+
+:root .auth {
+  .panel { background: radial-gradient(ellipse at 50% 10%, #edf7f4, transparent 65%), #fafcfc; }
+  .card { border-color: var(--c-line); box-shadow: 0 20px 60px -28px rgb(24 50 56 / 24%); }
+  .card-title { font-weight: 650; }
+  .input { border-radius: var(--radius-sm); }
+  .btn-submit { background: linear-gradient(120deg, #12a594, #1e9fc4); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root :is(.member-page, .team-page, .admin-page, .case-admin) {
+    > :is(.page-head, .case-admin-head, .wallet, .panel, .stats) {
+      animation: module-enter 260ms var(--ease-ui) both;
+    }
+    :is(button, a):active:not(:disabled) { scale: .98; }
+    :is(button, a) { transition: color 160ms, background-color 160ms, border-color 160ms, scale 160ms; }
+  }
+  :root .app-shell .btn:active:not(:disabled) { scale: .98; }
+}
+
+@keyframes module-enter {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}

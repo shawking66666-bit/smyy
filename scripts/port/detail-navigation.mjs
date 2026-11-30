@@ -1,6 +1,9 @@
 /** 局部生成详情入口，保留旧全量生成器无法重建的其余功能。 */
 export function updateDetailNavigation(source) {
   source = source.replace(/\r\n/g, '\n')
+  const motionImport = "import { transitionCaseDetail } from '@/utils/siteMotion'"
+  source = source.replace(motionImport + '\n', '')
+  source = source.replace('// @ts-nocheck\n', '// @ts-nocheck\n' + motionImport + '\n')
   source = source.replace(
     "import { getAnalysisHooks, guardDetail, guardWork } from './hooks'",
     "import { currentNavigationKey, getAnalysisHooks, guardDetail, guardWork } from './hooks'",
@@ -26,7 +29,7 @@ export function updateDetailNavigation(source) {
   return guardDetail(pid).then(async function(ok){
     if(!ok || !isCurrent()) return;
     await ensureCaseDetail(pid);
-    if(isCurrent()) renderDetail(pid);
+    if(isCurrent()) await transitionCaseDetail(pid, function(){ if(isCurrent()) renderDetail(pid); });
   }).catch(function(error){
     if(isCurrent()) toast('案例内容读取失败：'+(error instanceof Error ? error.message : '请稍后重试'));
   }).finally(function(){

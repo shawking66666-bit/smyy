@@ -57,7 +57,7 @@ const MAX_GATES = 6
  * 这里只给目录与名字前缀，具体取哪一份见 pickReport()。
  */
 const REPORT_DIR = 'analysis/'
-const REPORT_PREFIX = 'analysis_v'
+const REPORT_NAME = /^(?:analysis|全局分析)_v[\d.]+\.md$/i
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v)
@@ -158,7 +158,7 @@ export function pickReport(
     .filter((f) => {
       const t = normPath(f.path)
       const seg = t.slice(t.lastIndexOf('/') + 1)
-      return t.includes(`/${REPORT_DIR}`) && seg.startsWith(REPORT_PREFIX) && seg.endsWith('.md')
+      return t.includes(`/${REPORT_DIR}`) && REPORT_NAME.test(seg)
     })
     .sort((a, b) => normPath(a.path).localeCompare(normPath(b.path)))
   return candidates.length ? candidates[candidates.length - 1] : null
@@ -396,7 +396,7 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest): string {
    * （口径见 AGENTS.md §五「逐问闭环」）；本条消息只交代整题这几份。
    */
   const productLines = [
-    '- `analysis/analysis_v1.0.md`（版本号按你的修订节奏）',
+    '- `analysis/全局分析_v1.0.md`（逐问使用 `questions/qNN/问题一分析_v1.0.md` 等名称，中文序号与 qNN 对应；修订递增版本，primary_artifacts 登记真实路径；禁止新建 analysis_v1.0.md 或 analysis_notes.md 这类通用名称）',
     '- `truth/problem_contract.json`',
     '- `truth/solution_map.json`',
     '- `analysis_result.json`（含 `primary_artifacts` 权威版本指针）',

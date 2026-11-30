@@ -133,6 +133,41 @@ class PaperP0Test(unittest.TestCase):
         self.p0["checks"].append(dict(rule, type="python"))
         self.run_verifier("FAIL", "FAIL")
 
+    def test_optional_review_flag_is_preserved_and_does_not_optionalize_numeric_checks(self):
+        self.p0["checks"].append(dict(id="extra_comparison", question_id="q02", source="可选扩展",
+                                      type="review", review="记录额外对照是否执行及依据", required=False))
+        report = self.run_verifier("PASS", "NEEDS_REVIEW")
+        self.assertIs(report["p0"]["checks"][-1]["required"], False)
+        for invalid in (False, "false"):
+            with self.subTest(required=invalid):
+                self.p0["checks"][0]["required"] = invalid
+                self.run_verifier("FAIL", "FAIL")
+
+    def test_frozen_required_review_cannot_be_downgraded(self):
+        import importlib.util
+
+        module_spec = importlib.util.spec_from_file_location("analysis_check", ROOT /
+            "agent/数学建模解答助手/skills/mm-1-分析覆盖与交接审核/scripts/check_analysis.py")
+        analysis_check = importlib.util.module_from_spec(module_spec)
+        sys.path.insert(0, str(Path(module_spec.origin).parent))
+        try:
+            module_spec.loader.exec_module(analysis_check)
+        finally:
+            sys.path.pop(0)
+        rule = dict(id="assumption", question_id="q02", source="已确认模型假设",
+                    type="review", review="核对假设是否成立")
+        problem = json.loads(self.problem.read_text(encoding="utf-8"))
+        problem["tasks"][1]["runtime_checks"] = [rule]
+        write_json(self.problem, problem)
+        self.p0["problem_contract_sha256"] = digest(self.problem)
+        self.p0["checks"].append(dict(rule, required=False))
+        self.assertTrue(analysis_check.check_outputs(problem, self.expected, {"q02"}, digest(self.problem)))
+        self.run_verifier("FAIL", "FAIL")
+        self.p0["checks"][-1]["required"] = True
+        self.assertFalse(analysis_check.check_outputs(problem, self.expected, {"q02"}, digest(self.problem)))
+        report = self.run_verifier("PASS", "NEEDS_REVIEW")
+        self.assertIs(report["p0"]["checks"][-1]["required"], True)
+
     def test_rule_unit_mismatch(self):
         self.p0["checks"][0]["unit"] = "元"
         self.run_verifier("FAIL", "FAIL")
@@ -140,6 +175,7 @@ class PaperP0Test(unittest.TestCase):
     def test_wrong_return_unit_or_revision_prevents_numeric_checks(self):
         mutations = [
             lambda manifest: manifest["files"][0]["units"].update(quantity="元"),
+            lambda manifest: manifest["files"][0].pop("units"),
             lambda manifest: manifest.update(code_revision="v1"),
             lambda manifest: manifest["files"][0].update(sha256="c" * 64),
         ]

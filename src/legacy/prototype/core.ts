@@ -1,5 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
+import { transitionCaseDetail } from '@/utils/siteMotion'
 import { currentNavigationKey, getAnalysisHooks, guardDetail, guardWork } from './hooks'
 /* 外包案例库：详情页 / 沙箱入口都要读。 */
 import { ensureCaseDetail, ensureCaseReplay, outsourcedCase, recordCaseView } from '@/stores/outsourcedCases'
@@ -185,7 +186,7 @@ export function openDetail(id){
   return guardDetail(pid).then(async function(ok){
     if(!ok || !isCurrent()) return;
     await ensureCaseDetail(pid);
-    if(isCurrent()) renderDetail(pid);
+    if(isCurrent()) await transitionCaseDetail(pid, function(){ if(isCurrent()) renderDetail(pid); });
   }).catch(function(error){
     if(isCurrent()) toast('案例内容读取失败：'+(error instanceof Error ? error.message : '请稍后重试'));
   }).finally(function(){
@@ -208,7 +209,7 @@ function renderDetail(id){
   if(p.views) dmeta.push('<span>'+fmt(p.views)+' 次浏览</span>');
   $('d-meta').innerHTML=dmeta.join('');
   renderDetailPanels(p);
-  setDetailTab('guide');
+  setDetailTab(state.detailTab);
   go('detail');
 }
 

@@ -2007,7 +2007,7 @@ function stepFromArtifacts(files: ArtifactNode[]): number {
     if (/\/truth\/problem_contract\.json$/.test(p)) contract = true
     else if (/\/truth\/solution_map\.json$/.test(p)) solution = true
     else if (/\/analysis_result\.json$/.test(p)) result = true
-    else if (/\/analysis\/analysis_v[\d.]+\.md$/i.test(p)) report = true
+    else if (/\/analysis\/(?:analysis|全局分析)_v[\d.]+\.md$/i.test(p)) report = true
     if (/\/paper\//i.test(p) || /\/(论文|paper|thesis)/i.test(p)) paper = true
     /* 逐问产物：artifacts/<case_id>/questions/q01/…（早先 -qN 独立会话的形态已下线） */
     const m = p.match(/\/questions\/q0?([1-4])(?:\/|$)/)
