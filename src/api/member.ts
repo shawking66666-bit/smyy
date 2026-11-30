@@ -180,6 +180,10 @@ export interface TeamInfo {
 /** 批量导入成员的单行结果（status: ADDED / SKIP / ERROR） */
 export interface BatchImportRow {
   username: string
+  /** 手机号（优先取认证平台值，便于核对） */
+  phone?: string | null
+  /** 邮箱（优先取认证平台值，便于核对） */
+  email?: string | null
   name: string | null
   status: 'ADDED' | 'SKIP' | 'ERROR'
   reason?: string | null
