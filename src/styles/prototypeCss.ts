@@ -18,6 +18,7 @@
  */
 
 import caseVideoCss from './caseVideo.scss?inline'
+import caseOriginalCss from './caseOriginal.scss?inline'
 import prototypeCss from './prototype.scss?inline'
 import approvalCss from './workbenchApproval.scss?inline'
 import mobileCss from './mobile.scss?inline'
@@ -42,7 +43,7 @@ export function mountPrototypeCss(): void {
   if (!styleEl) {
     styleEl = document.createElement('style')
     styleEl.setAttribute('data-smyy', 'prototype-css')
-    styleEl.textContent = prototypeCss + approvalCss + caseMathCss + caseDocumentCss + caseSupportCss + sitePolishCss + wholeAnimationCss + caseVideoCss
+    styleEl.textContent = prototypeCss + approvalCss + caseMathCss + caseDocumentCss + caseSupportCss + sitePolishCss + wholeAnimationCss + caseVideoCss + caseOriginalCss
     document.head.appendChild(styleEl)
   }
   if (!mobileEl) {

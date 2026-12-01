@@ -18,9 +18,11 @@ import { hookAnimFrame, renderAnimPanel } from '../animation'
 import { readCaseAnimationSegments, renderCaseAnimationViewer, wireCaseAnimationViewer } from './animationViewer'
 import { renderCodePanel } from './code'
 import { renderGuideBook, wireGuideBook } from './guide'
+import { renderOriginalPanel, wireOriginalPanel } from './original'
 import { renderCaseDataCard, renderResultPanel, renderUnifiedResultPanel, wireResultFiles, resetDlvTab } from './result'
 
 export * from './guide'
+export * from './original'
 export * from './code'
 export * from './result'
 
@@ -40,7 +42,7 @@ function applyDetailTab(t){
   }
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
-  ['video','guide','anim','code','result'].forEach(function(k){
+  ['video','original','guide','anim','code','result'].forEach(function(k){
     $('panel-'+k).classList.toggle('on',k===t);
   });
   window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
@@ -67,6 +69,14 @@ function codeStepMeta(file){
 export function renderDetailPanels(p){
   /* 列表瘦身后正文只在详情缓存里（进详情时 core.ts 已 ensureCaseDetail 加载）。 */
   var managed=caseDetail(p.id);
+  var originalView=renderOriginalPanel(p,managed);
+  var originalPanel=$('panel-original');
+  if(originalPanel){
+    originalPanel.innerHTML=originalView.html;
+    wireOriginalPanel(originalPanel);
+  }
+  var originalTab=$('d-tabs')?.querySelector('[data-tab="original"]');
+  if(originalTab) originalTab.hidden=!originalView.hasFiles;
   var videoFile=managed?.videoFile;
   var videoTab=$('d-tabs')?.querySelector('[data-tab="video"]');
   if(videoTab) videoTab.hidden=!videoFile;

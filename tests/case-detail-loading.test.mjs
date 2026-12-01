@@ -106,7 +106,7 @@ test('同题旧请求尚未完成，重新挂载后的请求仍可正常呈现',
 
 test('无关题目的空板块不回退到微网；已上传文件进入案例渲染分支', () => {
   for (const uploaded of [false, true]) {
-    const nodes = Object.fromEntries(['guide', 'anim', 'code', 'result'].map(key => ['panel-' + key, { innerHTML: '' }]))
+    const nodes = Object.fromEntries(['original', 'guide', 'anim', 'code', 'result'].map(key => ['panel-' + key, { innerHTML: '' }]))
     const managed = { protoId: 'p12', status: 'PUBLISHED', ...(uploaded ? { codeFilesJson: '[{"name":"logistics.py","text":"logistics_model"}]' } : {}) }
     const render = implementation('../src/legacy/prototype/detail/index.ts', 'export function renderDetailPanels(', 'export function openMicrogridReplay(', {
       caseDetail: () => managed, outsourcedCaseError: () => '',
@@ -116,6 +116,8 @@ test('无关题目的空板块不回退到微网；已上传文件进入案例�
       document: { querySelector: () => null }, state: {},
       readCaseAnimationSegments: () => [],
       groupCaseCodeFiles: files => [{ label: '代码', files }],
+      renderOriginalPanel: () => ({ html: '', hasFiles: false }),
+      wireOriginalPanel() {},
       renderGuideBook: () => '指导书未录入', wireGuideBook() {},
       renderCaseAnimationViewer: () => '', wireCaseAnimationViewer() {},
       renderCaseDataCard: () => '', renderUnifiedResultPanel: () => '成果未录入', wireResultFiles() {},

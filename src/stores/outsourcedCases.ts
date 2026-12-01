@@ -88,7 +88,8 @@ export async function refreshCaseMaterials(protoId: string): Promise<void> {
           hasAnimation: !!updated.animationHtml || !!updated.animationSegmentsJson,
           hasCode: !!updated.codeText || !!updated.codeFilesJson,
           hasResult: !!updated.resultHtml || !!updated.resultFilesJson,
-          hasReplay: !!updated.replayHtml || !!updated.replayFileName }
+          hasReplay: !!updated.replayHtml || !!updated.replayFileName,
+          hasOriginal: !!updated.originalFilesJson }
       : item)
   }
 }
