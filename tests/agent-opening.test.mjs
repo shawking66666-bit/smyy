@@ -23,7 +23,7 @@ const bundled = await build({
     export { buildAnimationPrompt } from '@/api/animRun';
     export { buildCodePrompt } from '@/api/codeRun';
     export { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening';
-    export { resolveCase, buildRequest, buildAskPrompt, prepareAttachments, holdFiles, resetHeld, syncProblemTitle } from '@/stores/analysis';
+    export { resolveCase, buildRequest, buildAskPrompt, prepareAttachments, holdFiles, resetHeld, syncProblemTitle, start, resetRuns, failureText, heldList } from '@/stores/analysis';
     export { beginTask, captureTask, getTask, patchTask, setTaskCase, setTaskThread } from '@/stores/tasks';
     export { workTaskTitle } from '@/utils/workTaskTitle';
     export { refreshTaskScope } from '@/stores/taskScope';
@@ -229,6 +229,100 @@ test('真实附件准备请求先以题名或原文预热，再上传，预热�
     assert.ok(M.buildAnalysisPrompt(M.buildRequest(ref)).startsWith(opening + '\n\n'))
   }
   M.resetHeld()
+})
+
+test('开题初始化流超时后等原会话空闲，再上传并只发一次正式解题', async (t) => {
+  const { task, ref } = titleTask(typed)
+  const requests = []
+  let probes = 0
+  const realSetTimeout = window.setTimeout
+  t.mock.method(window, 'setTimeout', (callback, ms) =>
+    realSetTimeout(callback, ms === 60_000 ? 10 : ms === 4_000 ? 0 : ms))
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const pathname = new URL(url).pathname
+    if (pathname.includes('/agui/run/')) {
+      const input = JSON.parse(init.body)
+      const isReady = input.messages[0].id.startsWith('u-ready-')
+      requests.push([isReady ? 'ready' : 'analysis', input.threadId])
+      if (isReady) {
+        return new Response(new ReadableStream(), { headers: { 'Content-Type': 'text/event-stream' } })
+      }
+      assert.match(input.messages[0].content[0].text, /@uploads\/data\.csv/)
+      return new Response('data: {"type":"RUN_ERROR","message":"模拟分析收尾"}\n\n')
+    }
+    if (pathname.endsWith('/run-status')) {
+      if (requests.some(([kind]) => kind === 'analysis')) return Response.json({ running: false })
+      const running = probes++ === 0
+      requests.push([running ? 'busy' : 'idle', pathname.split('/').at(-2)])
+      return Response.json({ running })
+    }
+    if (pathname.endsWith('/sessions')) return Response.json([{ sessionId: task.threadId, title: task.displayTitle }])
+    if (pathname.endsWith('/attachments')) {
+      requests.push(['upload', pathname.split('/').at(-2)])
+      return Response.json({ fileName: 'data.csv', ref: '@uploads/data.csv', size: 4 })
+    }
+    return Response.json({})
+  })
+  M.resetHeld()
+  M.holdFiles('home', [new File(['a,b'], 'data.csv')], 'data')
+  try {
+    await M.start(ref)
+    assert.deepEqual(requests, ['ready', 'busy', 'idle', 'upload', 'analysis'].map(kind => [kind, task.threadId]))
+    assert.equal(M.failureText(), '模拟分析收尾')
+  } finally {
+    M.resetRuns()
+    M.resetHeld()
+  }
+})
+
+for (const { reason, state, sealed, missingSession } of [
+  { reason: '已暂停', state: 'STOPPED' },
+  { reason: '等待人工确认', state: 'WAITING_HITL' },
+  { reason: '审批已超时并封存', state: 'NEEDS_ATTENTION', sealed: true },
+  { reason: '虽报空闲但不在本人列表中', state: 'COMPLETED', missingSession: true },
+]) test(`初始化流断开且会话${reason}时保留待传文件，不提交正式解题`, async (t) => {
+  const { task, ref } = titleTask(typed + '第二组数据')
+  const requests = []
+  let sessionReads = 0
+  const recovery = new AbortController()
+  const realTimeout = AbortSignal.timeout
+  if (missingSession) {
+    t.mock.method(AbortSignal, 'timeout', (ms) => ms === 600_000 ? recovery.signal : realTimeout(ms))
+    const realSetTimeout = window.setTimeout
+    t.mock.method(window, 'setTimeout', (callback, ms) => realSetTimeout(callback, ms === 4000 ? 0 : ms))
+  }
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const pathname = new URL(url).pathname
+    if (pathname.includes('/agui/run/')) {
+      requests.push(JSON.parse(init.body).messages[0].id.startsWith('u-ready-') ? 'ready' : 'analysis')
+      return new Response('data: {"type":"RUN_STARTED"}\n\n')
+    }
+    if (pathname.endsWith('/run-status')) {
+      if (missingSession && sessionReads > 0) recovery.abort()
+      return Response.json({ running: false, sealed, externalState: { state } })
+    }
+    if (pathname.endsWith('/sessions')) {
+      if (missingSession && requests.length > 0) {
+        sessionReads += 1
+        return Response.json([])
+      }
+      return Response.json([{ sessionId: task.threadId }])
+    }
+    if (pathname.endsWith('/attachments')) requests.push('upload')
+    return Response.json({})
+  })
+  M.resetHeld()
+  M.holdFiles('home', [new File(['a,b'], 'data.csv')], 'data')
+  try {
+    await M.start(ref)
+    assert.deepEqual(requests, ['ready'])
+    if (missingSession) assert.equal(sessionReads, 1)
+    assert.match(M.failureText(), /附件仍待上传，正式解题尚未发送/)
+    assert.equal(M.heldList('home').length, 1)
+  } finally {
+    M.resetRuns()
+    M.resetHeld()
+  }
 })
 
 function titleTask(title = 'C题') {

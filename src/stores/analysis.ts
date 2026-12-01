@@ -852,11 +852,44 @@ async function sessionUsable(threadId: string): Promise<boolean> {
 }
 
 const READY_TIMEOUT_MS = 60 * 1000
+const READY_RECOVERY_MS = 10 * 60 * 1000
 
-async function ensureSession(threadId: string, opening: string): Promise<boolean> {
-  if (sessionReady.has(threadId)) return true
-  const ctl = new AbortController()
-  const timer = window.setTimeout(() => ctl.abort(), READY_TIMEOUT_MS)
+async function waitForSessionInitialization(threadId: string, signal: AbortSignal): Promise<void> {
+  agentDetail('analysis', '会话还在准备，空闲后会自动上传附件并开始解题…')
+  const waitSignal = AbortSignal.any([signal, AbortSignal.timeout(READY_RECOVERY_MS)])
+  const isCurrent = (): boolean => !waitSignal.aborted
+  const options = { signal: waitSignal, timeoutMs: 5000, isCurrent }
+  while (isCurrent()) {
+    try {
+      const status = await fetchSessionRunStatus(AGENT_ID, threadId, isCurrent, options)
+      if (status.sealed || status.externalState?.state === 'STOPPED' || status.externalState?.state === 'WAITING_HITL') {
+        break
+      }
+      if (status.running === false) {
+        // 管理员探针和墓碑会话也可能返回空闲，附件上传前仍要确认这是本人有效会话。
+        const sessions = await listSessions(AGENT_ID, true, options)
+        if (sessions.some((session) => session.sessionId === threadId)) {
+          if (isCurrent()) return
+          break
+        }
+      }
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error
+    }
+    if (isCurrent()) await sleep(ASK_POLL_MS)
+  }
+  signal.throwIfAborted()
+  throw new Error('还无法确认会话可以继续，附件仍待上传，正式解题尚未发送。请稍后重试。')
+}
+
+async function ensureSession(threadId: string, opening: string, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
+  if (sessionReady.has(threadId)) return
+  const timeout = new AbortController()
+  const streamSignal = AbortSignal.any([signal, timeout.signal])
+  const timer = window.setTimeout(() => timeout.abort(), READY_TIMEOUT_MS)
+  let terminal = false
+  let failure = ''
   try {
     const res = await runAgui(
       AGENT_ID,
@@ -866,27 +899,30 @@ async function ensureSession(threadId: string, opening: string): Promise<boolean
         // id 不能省：后端 RunAgentInput 反序列化缺 id 直接 400
         messages: [userMessage(`u-ready-${createUuid()}`, buildSessionReadyPrompt(opening))],
       },
-      ctl.signal,
+      streamSignal,
     )
-    let terminal = false
-    let failure = ''
     await parseAguiStream(res, (event) => {
       failure ||= runEventError(event)
       if (event.type === 'RUN_FINISHED') {
         terminal = true
         if ((event.outcome as { type?: string } | undefined)?.type === 'interrupt') failure = '会话初始化等待人工确认'
       }
-    }, ctl.signal)
-    if (ctl.signal.aborted || failure || !terminal) return false
-    sessionReady.add(threadId)
-    // 跑通过一次 = 后端已登记，从此探活以会话列表为准（见 sessionProbe.settleThread）
-    settleThread(threadId)
-    return true
-  } catch {
-    return false
+    }, streamSignal)
+  } catch (error) {
+    signal.throwIfAborted()
+    if (!timeout.signal.aborted && !isSessionBusyError(error)
+      && !(error instanceof TypeError)
+      && !(error instanceof ApiError && [0, 408, 502, 503, 504].includes(error.status))) throw error
   } finally {
     window.clearTimeout(timer)
   }
+  signal.throwIfAborted()
+  if (failure && !isSessionBusyError(new Error(failure))) throw new Error(failure)
+  // 浏览器停止读流后初始化仍可继续。等同一会话空闲，才允许上传和正式请求。
+  if (!terminal || failure || timeout.signal.aborted) await waitForSessionInitialization(threadId, signal)
+  signal.throwIfAborted()
+  sessionReady.add(threadId)
+  settleThread(threadId)
 }
 
 /**
@@ -975,6 +1011,7 @@ async function prepareAttachments(
   opening: string,
   rotated = false,
   handle: TaskHandle | null = null,
+  signal: AbortSignal = taskScopeSignal(),
 ): Promise<{ threadId: string; failed: string[] }> {
   if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
   const pending = heldFiles.home.length + heldFiles.work.length
@@ -1006,9 +1043,9 @@ async function prepareAttachments(
   /* ② 把会话登记出来：登记发生在第一次 run 被处理时，而上传接口按 owner 校验，
         没登记的会话必然 404。登记不了（后端没起 / 超时）就到此为止 ——
         别把「后端没起来」误判成「会话不属于我」而白换一座会话。 */
-  if (!(await ensureSession(tid, opening))) {
-    return { threadId: tid, failed: ['会话没能在后端建立，附件这一轮没有上传'] }
-  }
+  await ensureSession(tid, opening, signal)
+  signal.throwIfAborted()
+  if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
   /* ③ 换过会话的那批文件先搬进新会话，再把本轮待传的传上去 */
   const moved = fresh ? await carryUploaded(tid) : []
   return {
@@ -1047,7 +1084,7 @@ async function attachmentsForQuestion(threadId: string, opening: string): Promis
     uploaded: false,
     role: j.kind,
   })
-  if (!(await ensureSession(threadId, opening))) return jobs.map(missing)
+  await ensureSession(threadId, opening, taskScopeSignal())
 
   const out: CaseAttachment[] = []
   for (const j of jobs) {
@@ -3018,14 +3055,14 @@ export function start(c: CaseRef): Promise<void> {
   const startedAt = state.startedAt
 
   /* 首页选的附件：先登记会话再上传，然后才拼请求 —— 提示词里写「已提供」
-     还是「未提供」，取决于这一步真的成了没有。传失败不中断流程：传上去几个
-     算几个，原因如实带出去 */
+     还是「未提供」，取决于这一步真的成了没有。单个文件传失败时仍保留已传的文件。 */
   let gateDetached = false
+  let analysisSubmitted = false
   const p = ownedThreadForRun(c.caseId, taskHandle)
     .then(({ threadId, rotated }) => {
       scopeSignal.throwIfAborted()
       return prepareAttachments(c.caseId, threadId,
-        task?.displayTitle || agentOpening(c.title, c.source === 'user' ? c.text : ''), rotated, taskHandle)
+        task?.displayTitle || agentOpening(c.title, c.source === 'user' ? c.text : ''), rotated, taskHandle, scopeSignal)
     })
     .then(async (prep) => {
       scopeSignal.throwIfAborted()
@@ -3051,6 +3088,7 @@ export function start(c: CaseRef): Promise<void> {
       state.sentIds = withAtt.attachments.filter((a) => a.uploaded).map((a) => a.attachment_id)
       state.lateIds = []
       agentDetail('analysis', '会话已就绪，正在把题面交给智能体…')
+      analysisSubmitted = true
       return runProblemAnalysis(buildRequest(withAtt), {
         signal: scopeSignal,
         /* 会话可能刚被换过（旧 threadId 属于别的账号）——用真正落地的那个，
@@ -3164,17 +3202,15 @@ export function start(c: CaseRef): Promise<void> {
       if (!state.skipped) agentFailed('analysis', state.failure)
     })
     .finally(() => {
+      if (state.inflight === p) state.inflight = null
       if (scopeSignal.aborted) { liveClose(liveBox); return }
-      if (gateDetached) {
-        if (state.inflight === p) state.inflight = null
-        return
-      }
+      if (gateDetached) return
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
       if (taskHandle) void refreshTaskExecution(taskHandle.taskId)
-      state.inflight = null
       state.harvesting = false
       if (state.skipped) state.status = 'failed'
-      if (!state.skipped && !scopeSignal.aborted && liveBox) reconnectConversation(c, liveBox)
+      if (!analysisSubmitted) liveClose(liveBox)
+      else if (!state.skipped && liveBox) reconnectConversation(c, liveBox)
     })
 
   state.inflight = p
