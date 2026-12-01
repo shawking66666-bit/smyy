@@ -1,8 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
 /* 共享状态。runtime 用对象属性承载多处分头赋值的变量（导入的 let 不能重新赋值）。 */
-import { BOOK, PY_CODE, RUN_OUT, SUPPORT, ALL_ANIMS, ANIM_SHOT } from '../data/cases/p3'
-
 export const state = {view:'home',cat:'全部',type:'全部',year:'全部',detailId:null,detailTab:'guide',
              workTitle:'',workId:'',drawerOpen:false,drawerType:'',openWork:null,envReady:false};
 
@@ -11,18 +9,17 @@ export const runtime = {
   animBank: [] as any[],
   animCur: '0',
   animFull: true,
-  animCurSet: ALL_ANIMS as any[],
-  animShotCur: ANIM_SHOT as Record<string, string>,
+  animCurSet: [] as any[],
+  animShotCur: {} as Record<string, string>,
   animPrefixCur: 'mod-',
   animDirCur: 'p3',
   animHost: null as any,
   animCleanup: [] as Array<() => void>,
 
-  /* 详情页当前题的指导书 / 代码 / 运行输出 / 支撑材料 */
-  bookCur: BOOK as any[],
-  pyCodeCur: PY_CODE as string,
-  runOutCur: RUN_OUT as string,
-  supportCur: SUPPORT as any,
+  /* 详情页当前题的指导书 / 代码 / 运行输出 */
+  bookCur: [] as any[],
+  pyCodeCur: '' as string,
+  runOutCur: '' as string,
 
   /* 工作台流程 */
   curStep: 0,

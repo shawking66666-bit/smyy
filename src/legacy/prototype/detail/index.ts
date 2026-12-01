@@ -121,7 +121,8 @@ export function renderDetailPanels(p){
     window._bookReady=true;
     return;
   }
-  if(managed.guideHtml || managed.animationHtml || managed.animationSegmentsJson || managed.guideFilesJson || managed.codeText || managed.codeFilesJson || managed.resultHtml || managed.resultFilesJson || !matchingBuiltinCase(managed)){
+  /* 内置演示内容已下线：拿到案例就按后端数据渲染，缺板块由 missingCard 顶替。 */
+  if(managed){
     var sectionCard=function(title,content,kind,codeIdx,meta){
       if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
       if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
