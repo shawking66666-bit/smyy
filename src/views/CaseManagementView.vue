@@ -249,6 +249,40 @@
 
           <div class="upload-section">
             <div class="upload-section-head">
+              <div>
+                <strong>原题</strong>
+                <small>上传原始赛题，支持 PDF 与 HTML</small>
+              </div>
+              <span class="upload-state" :class="{ ready: sectionReady('original') }">{{ sectionState('original') }}</span>
+            </div>
+            <label class="upload-zone" @dragover.prevent @drop.prevent="dropOriginalFiles($event)">
+              <input type="file" multiple accept=".pdf,.html,.htm,application/pdf,text/html" @change="pickOriginalFiles" />
+              <span class="upload-icon">◎</span>
+              <span class="upload-main">点击选择或拖入原题文件</span>
+            </label>
+            <div v-if="formFiles.original.length" class="selected-file-list">
+              <template v-for="file in formFiles.original" :key="file.key">
+                <div class="selected-file">
+                  <span>原题</span><b>{{ file.name }}</b><em>{{ formatBytes(file.size) }}</em>
+                  <i v-if="file.uploading" class="uploading">上传中…</i>
+                  <span v-else-if="file.error" class="file-error" role="status">{{ file.error }}</span>
+                  <button v-if="file.text !== undefined" type="button" class="file-preview-button" :aria-expanded="previewFile === file"
+                    @click="previewFile = previewFile === file ? null : file">
+                    {{ previewFile === file ? '收起预览' : '预览' }}
+                  </button>
+                  <button type="button" :disabled="file.uploading" @click="removeOriginalFile(file.key)">移除</button>
+                </div>
+                <Transition name="file-preview">
+                  <CaseDocumentPreview v-if="previewFile === file && file.text !== undefined"
+                    :name="file.name" :text="file.text" section="original" />
+                </Transition>
+              </template>
+            </div>
+            <p v-else-if="stored.original" class="hint">库里已有原题，本次不选则保持原样。</p>
+          </div>
+
+          <div class="upload-section">
+            <div class="upload-section-head">
               <div><strong>实训指导书</strong><small>支持 HTML / Markdown / TXT，推荐为公式添加 LaTeX 标记</small></div>
               <span class="upload-state" :class="{ ready: sectionReady('guide') }">{{ sectionState('guide') }}</span>
             </div>
@@ -490,7 +524,7 @@
 
         <!-- 冻结在弹窗底部：滚到哪都能点保存 -->
         <div class="form-actions">
-          <span class="form-tip">{{ editing ? '编辑时未重新上传的板块会保留库里原文件' : '五个板块都至少上传 1 个文件后才能创建案例' }}</span>
+          <span class="form-tip">{{ editing ? '编辑时未重新上传的板块会保留库里原文件' : '五个正文板块都至少上传 1 个文件后才能创建案例（原题选填）' }}</span>
           <div class="grow"></div>
           <button type="button" class="btn secondary" @click="closeDialog">取消</button>
           <button class="btn primary" :disabled="saving || videoBusy">{{ saving ? '保存中…' : '保存案例' }}</button>
@@ -582,6 +616,7 @@ const FALLBACK_DICTS: CaseDicts = {
 const dicts = reactive<CaseDicts>({ ...FALLBACK_DICTS })
 
 const sectionList: { key: CaseSection; label: string }[] = [
+  { key: 'original', label: '原题' },
   { key: 'guide', label: '实训指导书' },
   { key: 'animation', label: '可视化演示' },
   { key: 'code', label: '代码' },
@@ -756,7 +791,7 @@ const form = reactive({
   problemType: '',
   problemCode: '',
   pinned: false,
-  sections: { guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
+  sections: { original: '', guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
 })
 const categoryOptions = computed(() => [...new Set(dicts.categories.map(mainContestName))])
 const categorySelection = computed({
@@ -767,9 +802,16 @@ const categorySelection = computed({
     form.category = dicts.categories.find(category => mainContestName(category) === value) || value
   },
 })
-const previewFile = ref<UploadFile | ResultFile | null>(null)
+const previewFile = ref<UploadFile | ResultFile | AttachmentFile | null>(null)
 const animationPreviewId = ref<number | null>(null)
-const formFiles = reactive<{ guide: UploadFile[]; result: ResultFile[]; replay: UploadFile[]; attachments: AttachmentFile[] }>({
+const formFiles = reactive<{
+  original: AttachmentFile[]
+  guide: UploadFile[]
+  result: ResultFile[]
+  replay: UploadFile[]
+  attachments: AttachmentFile[]
+}>({
+  original: [],
   guide: [],
   result: [],
   replay: [],
@@ -819,10 +861,11 @@ const addableResultCategories = computed(() =>
 const resultTotalSize = computed(() => formFiles.result.reduce((sum, file) => sum + (file.size || 0), 0))
 /** 各板块数据库原值（打开编辑时记录），移除本次选择后回落到此，避免误清空已存内容 */
 const originalSections = reactive<Record<UploadSection | 'result', string>>({ guide: '', result: '', replay: '' })
-/** 板块状态键：五个正文板块 + 题目附件 */
-type SectionKey = 'guide' | 'animation' | 'code' | 'result' | 'replay' | 'attachments'
+/** 板块状态键：五个正文板块 + 原题 + 题目附件 */
+type SectionKey = 'original' | 'guide' | 'animation' | 'code' | 'result' | 'replay' | 'attachments'
 /** 各板块数据库是否已有内容，用于状态标签区分「已上传」与「已准备」 */
 const stored = reactive<Record<SectionKey, boolean>>({
+  original: false,
   guide: false,
   animation: false,
   code: false,
@@ -916,14 +959,17 @@ function resetForm(item?: OutsourcedCase) {
   originalSections.replay = form.sections.replay
   // 正文外置后 content 列多为 NULL，判断「已上传」必须同时看文件引用，否则编辑态会误显示「待上传」
   stored.guide = !!form.sections.guide || hasFilesJson(item?.guideFilesJson)
+  stored.original = hasFilesJson(item?.originalFilesJson)
   stored.code = !!form.sections.code || hasFilesJson(item?.codeFilesJson)
   stored.result = !!form.sections.result || hasFilesJson(item?.resultFilesJson)
   stored.replay = !!form.sections.replay || !!item?.replayFileName
   stored.attachments = hasFilesJson(item?.attachmentFilesJson)
   formFiles.guide = []
+  formFiles.original = []
   formFiles.replay = []
   formFiles.attachments = []
   restoreFiles(formFiles.guide, item?.guideFilesJson, item?.guideFileName, item?.guideHtml)
+  restoreOriginalFiles(item)
   restoreCodeGroups(item)
   restoreAttachmentFiles(item)
   // 复现板块库里只存单个 HTML 文本（replayHtml），无独立列表字段，重建一个文件对象用于显示已上传文件名
@@ -1189,6 +1235,103 @@ function flattenCodeFiles(): UploadFile[] {
 
 function newAttachmentKey(): string {
   return `at-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+/* ── 原题 ──────────────────────────────────────────────────────── */
+
+const ORIGINAL_MAX_MB = 30
+
+function newOriginalKey(): string {
+  return `ori-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+async function ingestOriginalFiles(files: File[]) {
+  const errors: string[] = []
+  for (const file of files) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase()
+    if (!['pdf', 'html', 'htm'].includes(ext)) {
+      errors.push(`「${file.name}」不是原题支持的格式（PDF / HTML）`)
+      continue
+    }
+    if (file.size > ORIGINAL_MAX_MB * 1024 * 1024) {
+      errors.push(`「${file.name}」${formatBytes(file.size)}，超过原题 ${ORIGINAL_MAX_MB}MB 上限`)
+      continue
+    }
+    const isHtml = ext === 'html' || ext === 'htm'
+    const entry: AttachmentFile = {
+      key: newOriginalKey(),
+      name: file.name,
+      size: file.size,
+      kind: isHtml ? 'text' : 'binary',
+      uploading: !isHtml,
+    }
+    formFiles.original.push(entry)
+    try {
+      if (isHtml) entry.text = await file.text()
+      else await stageCaseFile(entry, file, 'original')
+    } catch (e) {
+      entry.error = e instanceof Error ? e.message : '读取或上传失败'
+    } finally {
+      entry.uploading = false
+    }
+  }
+  formError.value = errors.join('；')
+}
+
+async function pickOriginalFiles(event: Event) {
+  const input = event.target as HTMLInputElement
+  const selected = Array.from(input.files || [])
+  input.value = ''
+  await ingestOriginalFiles(selected)
+}
+
+async function dropOriginalFiles(event: DragEvent) {
+  await ingestOriginalFiles(Array.from(event.dataTransfer?.files || []))
+}
+
+function removeOriginalFile(key: string) {
+  formFiles.original = formFiles.original.filter((file) => file.key !== key)
+}
+
+function restoreOriginalFiles(item?: OutsourcedCase) {
+  formFiles.original = []
+  const raw = item?.originalFilesJson
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Array<Record<string, unknown>>
+      parsed.forEach((file, index) => {
+        const name = typeof file?.name === 'string' ? file.name : ''
+        if (!name) return
+        formFiles.original.push({
+          key: `stored-original-${index}`,
+          name,
+          size: Number(file.size ?? 0),
+          kind: file.kind === 'binary' ? 'binary' : 'text',
+          text: typeof file.text === 'string' ? file.text : undefined,
+          path: typeof file.path === 'string' ? file.path : undefined,
+          url: typeof file.url === 'string' ? file.url : undefined,
+          mime: typeof file.mime === 'string' ? file.mime : undefined,
+        })
+      })
+    } catch {
+      // 旧数据忽略
+    }
+  }
+  stored.original = formFiles.original.length > 0
+}
+
+function originalFilesPayload(): string {
+  return JSON.stringify(
+    formFiles.original.map((file) => {
+      if (file.token) {
+        return { name: file.name, kind: file.kind, token: file.token, size: file.size, mime: file.mime }
+      }
+      if (!file.path && file.kind === 'text' && typeof file.text === 'string') {
+        return { name: file.name, kind: 'text', text: file.text, size: file.size }
+      }
+      return { name: file.name, kind: file.kind, path: file.path, url: file.url, size: file.size, mime: file.mime }
+    }),
+  )
 }
 
 /** 附件支持全格式（赛题附件很杂），单文件 100MB。 */
@@ -1597,7 +1740,7 @@ async function dropSupportFiles(event: DragEvent, group: SupportGroup) {
   await ingestSupportFiles(Array.from(event.dataTransfer?.files || []), group)
 }
 
-async function stageCaseFile(entry: ResultFile | AttachmentFile, file: File, category: ResultCategory | 'attachment') {
+async function stageCaseFile(entry: ResultFile | AttachmentFile, file: File, category: ResultCategory | 'attachment' | 'original') {
   const staged = await outsourcedCaseApi.uploadResultAsset(file, category)
   if (!staged?.token) throw new Error('服务器没有返回上传凭证，请重新选择文件')
   entry.token = staged.token
@@ -1738,6 +1881,7 @@ type CaseSectionState = 'filled' | 'builtin' | 'empty'
 
 /** 列表卡片上的板块存在性标记（后端已按文件路径 / 文件清单 / 内联正文判定）。 */
 const cardSectionFlag: Record<CaseSection, keyof OutsourcedCaseCard> = {
+  original: 'hasOriginal',
   guide: 'hasGuide',
   animation: 'hasAnimation',
   code: 'hasCode',
@@ -1765,6 +1909,7 @@ function statusText(status: string) {
 
 /** 各板块当前「本次已选」的文件数（代码按分组汇总，附件单独算）。 */
 function sectionCount(section: SectionKey): number {
+  if (section === 'original') return formFiles.original.length
   if (section === 'code') return codeGroups.value.reduce((sum, group) => sum + group.files.length, 0)
   if (section === 'attachments') return formFiles.attachments.length
   if (section === 'result') return formFiles.result.length
@@ -1774,7 +1919,7 @@ function sectionCount(section: SectionKey): number {
 
 /** 板块上传状态：本次新选文件→已准备；数据库已有内容→已上传；都没有→待上传 */
 function sectionState(section: SectionKey): string {
-  if (section === 'attachments' || section === 'result') {
+  if (section === 'attachments' || section === 'result' || section === 'original') {
     const files = formFiles[section]
     if (files.some(file => file.uploading)) return '上传中'
     if (files.some(file => file.error)) return '有文件失败'
@@ -1785,12 +1930,12 @@ function sectionState(section: SectionKey): string {
 }
 
 function sectionReady(section: SectionKey): boolean {
-  if ((section === 'attachments' || section === 'result') &&
+  if ((section === 'attachments' || section === 'result' || section === 'original') &&
     formFiles[section].some(file => file.uploading || file.error)) return false
   return sectionCount(section) > 0 || stored[section]
 }
 
-/** 新建案例的完整性闸门：五个板块都要有内容（对应后端 requireAllSections）；附件不是必填 */
+/** 新建案例的完整性闸门：五个必填板块都要有内容（对应后端 requireAllSections）；原题与附件不是必填 */
 function missingSections(): string[] {
   const missing: string[] = []
   if (!formFiles.guide.length && !stored.guide) missing.push('实训指导书')
@@ -1873,7 +2018,7 @@ async function submit() {
   if (!validateProblemType()) problems.push(dictError.problemType)
   if (!editing.value) {
     const missing = missingSections()
-    if (missing.length) problems.push(`${missing.join('、')}还没有上传文件（五个板块都提交后才能创建案例）`)
+    if (missing.length) problems.push(`${missing.join('、')}还没有上传文件（五个必填板块都提交后才能创建案例）`)
   }
   if (formFiles.result.some((file) => file.uploading)) {
     problems.push('成果文件还在上传中，请等上传完成后再保存')
@@ -1886,6 +2031,12 @@ async function submit() {
   }
   if (formFiles.attachments.some((file) => file.error || (!file.token && !file.path && file.kind === 'binary' && !file.uploading))) {
     problems.push('有附件没有上传成功，请移除后重新选择')
+  }
+  if (formFiles.original.some((file) => file.uploading)) {
+    problems.push('原题文件还在上传中，请等上传完成后再保存')
+  }
+  if (formFiles.original.some((file) => file.error || (!file.token && !file.path && file.kind === 'binary' && !file.uploading))) {
+    problems.push('有原题文件没有上传成功，请移除后重新选择')
   }
   if (problems.length) {
     formError.value = problems.join('；')
@@ -1951,6 +2102,7 @@ async function submit() {
         codeFiles: codePayload,
         resultFiles: resultFilesPayload(),
         attachmentFiles: attachmentFilesPayload(),
+        originalFiles: originalFilesPayload(),
         guide: form.sections.guide || null,
         // 代码正文由 codeFiles 承载（分组 + 原名）；不再写重复的单个主文件
         code: null,

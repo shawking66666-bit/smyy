@@ -6,6 +6,7 @@ import { renderMine } from './mine'
 import { guardView, syncViewRoute } from './hooks'
 import { $, toast } from './shared/dom'
 import { state } from './shared/state'
+import { releaseCaseVideo } from './detail/video'
 
 export let VIEWS = ['home','detail','work','mine'];
 
@@ -19,7 +20,7 @@ export function go(v){
   var fsOn=($('afs')&&$('afs').classList.contains('on'))
         || ($('microgrid-replay')&&$('microgrid-replay').classList.contains('on'));
   if(!fsOn && document.body.style.overflow) document.body.style.overflow='';
-  if(v!=='detail') document.querySelector('#panel-video video')?.pause();
+  if(v!=='detail') releaseCaseVideo($('panel-video'));
   state.view=v;
   VIEWS.forEach(function(x){
     var el=$('view-'+x);

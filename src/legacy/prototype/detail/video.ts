@@ -36,3 +36,21 @@ export function wireCaseVideo(panel: HTMLElement, file: CaseVideoFile): void {
     video.load()
   }
 }
+
+/**
+ * 离开详情时释放视频缓冲。
+ *
+ * 只 pause 会保留已解码的媒体数据；用户看过大视频再回首页，内存还挂在那。
+ * 下次进详情会重新渲染播放按钮，这里同步恢复按钮状态即可。
+ */
+export function releaseCaseVideo(panel: HTMLElement | null | undefined): void {
+  const video = panel?.querySelector('video')
+  if (!panel || !video || !video.getAttribute('src')) return
+  video.pause()
+  video.removeAttribute('src')
+  video.load()
+  const start = panel.querySelector<HTMLButtonElement>('.case-video-start')
+  if (start) start.hidden = false
+  const error = panel.querySelector<HTMLElement>('.case-video-error')
+  if (error) error.hidden = true
+}

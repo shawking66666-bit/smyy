@@ -4,15 +4,16 @@ import { caseDocumentFrameUrl, caseResultFrameSandbox, renderCaseDocument } from
 import { caseAnimationFrameUrl, caseAnimationSandbox } from '@/legacy/prototype/detail/animationViewer'
 import '@/styles/caseDocument.css'
 
-const props = defineProps<{ name: string; text: string; section: 'guide' | 'result' | 'animation' }>()
+const props = defineProps<{ name: string; text: string; section: 'guide' | 'result' | 'animation' | 'original' }>()
 const width = ref<'desktop' | 'mobile'>('desktop')
 const failedImages = ref<string[]>([])
 const frameSandbox = computed(() => {
   if (props.section === 'animation') return caseAnimationSandbox
+  if (props.section === 'original') return 'allow-scripts allow-forms allow-downloads'
   return props.section === 'result' ? caseResultFrameSandbox(props.text, props.name) : null
 })
 const preview = computed(() => {
-  if (frameSandbox.value !== null) return null
+  if (props.section === 'original' || frameSandbox.value !== null) return null
   const body = renderCaseDocument(props.text, props.name, props.section === 'guide')
   return {
     html: body.innerHTML,

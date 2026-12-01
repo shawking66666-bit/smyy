@@ -31,6 +31,7 @@
  */
 
 import { generateCaseVideo, updateCaseVideoShell, updateCaseVideoCore } from './case-video.mjs'
+import { generateCaseOriginal, updateCaseOriginalShell } from './case-original.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -64,6 +65,11 @@ if (process.argv.includes('--site-motion-only')) {
 
 if (process.argv.includes('--case-video-only')) {
   generateCaseVideo(ROOT)
+  process.exit(0)
+}
+
+if (process.argv.includes('--case-original-only')) {
+  generateCaseOriginal(ROOT)
   process.exit(0)
 }
 
@@ -5042,7 +5048,7 @@ onUnmounted(() => {
 }
 </style>
 `
-write('src/views/PrototypeShell.vue', updateCaseVideoShell(updateShellNavigation(shellVue)))
+write('src/views/PrototypeShell.vue', updateCaseOriginalShell(updateCaseVideoShell(updateShellNavigation(shellVue))))
 
 /* ── 落盘 + 产物一致性自检（2026-10-12） ────────────────────────────────────
    全部产物先在内存里算完（见 write()：只入队、不写盘），到这里才统一落盘。

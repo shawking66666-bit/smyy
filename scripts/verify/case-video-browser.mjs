@@ -29,6 +29,7 @@ import '/src/styles/tokens.scss'
 import { mountPrototypeCss } from '/src/styles/prototypeCss.ts'
 import { ensureCaseDetail, invalidateCaseDetail } from '/src/stores/outsourcedCases.ts'
 import { renderDetailPanels, setDetailTab } from '/src/legacy/prototype/detail/index.ts'
+import { releaseCaseVideo } from '/src/legacy/prototype/detail/video.ts'
 import { state } from '/src/legacy/prototype/shared/state.ts'
 import { pcardHTML } from '/src/legacy/prototype/home.ts'
 mountPrototypeCss()
@@ -41,6 +42,7 @@ window.renderCase = async function(id) {
   await setDetailTab(state.detailTab)
 }
 window.card = pcardHTML
+window.releaseVideo = () => releaseCaseVideo(document.getElementById('panel-video'))
 createApp({setup(){const file=ref(null),busy=ref(false),error=ref('');window.uploadState={file,busy,error};return()=>h(CaseVideoUpload,{modelValue:file.value,busy:busy.value,error:error.value,'onUpdate:modelValue':v=>file.value=v,'onUpdate:busy':v=>busy.value=v,'onUpdate:error':v=>error.value=v})}}).mount('#upload')
 await window.renderCase('p900')
 window.ready=true
@@ -87,6 +89,11 @@ try {
     await page.waitForFunction(() => document.querySelector('#panel-video video').readyState >= 2, undefined, { timeout: 10000 }).catch(async error => { console.log(await page.locator('#panel-video video').evaluate(v=>({src:v.getAttribute('src'),error:v.error?.message,ready:v.readyState})), mediaRequests, errors); throw error })
     assert.ok(mediaRequests > 0)
     assert.equal(await page.locator('#panel-video video').evaluate(v => v.error), null)
+    await page.evaluate(() => window.releaseVideo())
+    assert.equal(await page.locator('#panel-video video').getAttribute('src'), null)
+    assert.equal(await page.locator('.case-video-start').getAttribute('hidden'), null)
+    await page.locator('.case-video-start').click()
+    await page.waitForFunction(() => document.querySelector('#panel-video video').readyState >= 2, undefined, { timeout: 10000 })
     await page.locator('[data-tab="guide"]').click()
     await page.waitForFunction(() => document.querySelector('#panel-video video').paused)
     assert.equal(await page.locator('#d-tabs .tab.on').getAttribute('data-tab'), 'guide')

@@ -53,6 +53,7 @@ const FALLBACK = BUILTIN.p3
 
 export function hasBuiltinSection(protoId: string | null | undefined, section: CaseSection): boolean {
   const id = String(protoId ?? '').trim()
+  if (section === 'original') return false
   if (section === 'replay') return id === 'p3'
   return (BUILTIN[id] ?? FALLBACK)[section]
 }

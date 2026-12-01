@@ -56,10 +56,13 @@ export function registerCasePdfReader() {
     private zoom = 1
     private revision = 0
     private width = 0
+    private get label() {
+      return this.getAttribute('label') || '论文'
+    }
 
     connectedCallback() {
       this.root.innerHTML = `<style>${styles}</style><section class="reader" aria-label="PDF 阅读器">
-        <div class="toolbar" role="toolbar" aria-label="论文阅读工具">
+        <div class="toolbar" role="toolbar" aria-label="PDF 阅读工具">
           <span class="total">连续阅读</span>
           <span class="divider"></span>
           <div class="group zoom-controls">
@@ -71,8 +74,9 @@ export function registerCasePdfReader() {
             <a target="_blank" rel="noopener noreferrer">新窗口打开</a>
             <button type="button" class="download" data-action="download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg><span>下载 PDF</span></button>
           </div>
-        </div><div class="viewport"><div class="status" role="status">正在加载论文</div><div class="pages"></div></div>
+        </div><div class="viewport"><div class="status" role="status"></div><div class="pages"></div></div>
       </section>`
+      this.status('正在加载' + this.label)
       this.root.querySelector('a')!.href = this.getAttribute('src')!
       this.addEventListener('fullscreenchange', this.onFullscreenChange)
       this.root.querySelector('.toolbar')!.addEventListener('click', event => {
@@ -142,7 +146,7 @@ export function registerCasePdfReader() {
           paper.className = 'paper'
           paper.dataset.page = String(number)
           paper.setAttribute('role', 'group')
-          paper.setAttribute('aria-label', `论文第 ${number} 页`)
+          paper.setAttribute('aria-label', `${this.label}第 ${number} 页`)
           paper.style.width = `${viewport.width}px`
           paper.style.height = `${viewport.height}px`
           paper.innerHTML = `<div class="page-placeholder">第 ${number} 页</div>`
@@ -171,7 +175,7 @@ export function registerCasePdfReader() {
       let textLayer: TextLayer | undefined
       try {
         const canvas = document.createElement('canvas')
-        canvas.setAttribute('aria-label', `论文第 ${page.pageNumber} 页`)
+        canvas.setAttribute('aria-label', `${this.label}第 ${page.pageNumber} 页`)
         const ratio = Math.min(window.devicePixelRatio || 1, 2)
         canvas.width = Math.ceil(viewport.width * ratio)
         canvas.height = Math.ceil(viewport.height * ratio)
@@ -230,7 +234,7 @@ export function registerCasePdfReader() {
         if (document.fullscreenElement) await document.exitFullscreen()
         else await this.requestFullscreen()
       } catch {
-        this.status('浏览器暂不支持全屏 可在新窗口打开论文')
+        this.status(`浏览器暂不支持全屏 可在新窗口打开${this.label}`)
       }
     }
 
@@ -251,7 +255,7 @@ export function registerCasePdfReader() {
           if (!response.ok) throw new Error(`HTTP ${response.status}`)
           blob = await response.blob()
         }
-        saveAs(blob, this.getAttribute('file-name') || '论文.pdf')
+        saveAs(blob, this.getAttribute('file-name') || `${this.label}.pdf`)
       } catch {
         this.status('下载失败 请重试或在新窗口打开 PDF')
       } finally {

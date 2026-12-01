@@ -9,7 +9,7 @@ export interface CaseVideoFile {
 
 export type CaseVideoInput = CaseVideoFile | { token: string; name: string; size: number; mime?: string }
 
-export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay'
+export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay' | 'original'
 
 /** 成果分类：论文（默认）/ 表格 / 代码 / 图片 / 数据文件 / 题目附件（2026-10-26 增加 attachment）。 */
 export type ResultCategory = 'paper' | 'table' | 'code' | 'image' | 'data' | 'file'
@@ -96,6 +96,8 @@ export interface OutsourcedCase {
   replayFileName: string | null
   /** 题目附件清单 [{"name","path","url","size","kind"}]，落盘在 <protoId>/attachments/ */
   attachmentFilesJson: string | null
+  /** 原题文件清单：PDF 走二进制条目，HTML 走文本条目，落盘在 <protoId>/original/ */
+  originalFilesJson: string | null
   version: number
   createdAt: string
   updatedAt: string
@@ -130,6 +132,7 @@ export interface OutsourcedCaseCard {
   hasCode: boolean
   hasResult: boolean
   hasReplay: boolean
+  hasOriginal: boolean
   version: number
   createdAt: string
   updatedAt: string
@@ -150,6 +153,8 @@ export interface CaseSectionInput {
   resultFiles?: string | null
   /** 题目附件集合（2026-10-26）：与成果同一套三种条目形态（token / text / path）。 */
   attachmentFiles?: string | null
+  /** 原题文件集合（2026-12-01）：PDF 走二进制 token，HTML 走 text，落盘 <protoId>/original/。 */
+  originalFiles?: string | null
 }
 
 /** 提交 / 编辑案例的请求体。新建时 protoId 传 'auto'，编号由后端按顺序分配。 */
@@ -210,7 +215,7 @@ export const outsourcedCaseApi = {
    * 返回 token，提交案例时放进对应板块条目；后端 upsert 时搬到案例目录。
    * `attachment` 是题目附件专用分类，落盘到 <protoId>/attachments/（不套分类子目录）。
    */
-  uploadResultAsset: (file: File, category: ResultCategory | 'attachment' | 'video') => {
+  uploadResultAsset: (file: File, category: ResultCategory | 'attachment' | 'video' | 'original') => {
     const fd = new FormData()
     fd.append('file', file, file.name)
     fd.append('category', category)

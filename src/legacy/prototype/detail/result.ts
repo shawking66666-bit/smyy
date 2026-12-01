@@ -405,7 +405,7 @@ function caseResultFileHTML(file){
   }
   if(CASE_RESULT_IMAGE_EXT.indexOf(ext)>=0&&url){
     return caseResultCard(file,
-      '<div style="text-align:center"><img src="'+esc(url)+'" alt="'+esc(file.name)+'" loading="lazy" style="max-width:100%;height:auto;border-radius:10px;border:1px solid #e2eeed" /></div>'+
+      '<div style="text-align:center"><img src="'+esc(url)+'" alt="'+esc(file.name)+'" loading="lazy" decoding="async" style="max-width:100%;height:auto;border-radius:10px;border:1px solid #e2eeed" /></div>'+
       '<div style="margin-top:10px;text-align:center">'+caseResultOpenLink(file)+'</div>','图片 · 直接预览');
   }
   if(ext==='csv'&&url){
