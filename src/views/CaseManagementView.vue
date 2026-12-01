@@ -31,7 +31,6 @@
             :alt="`${item.title} 封面`"
             loading="lazy"
             decoding="async"
-            fetchpriority="low"
             @load="($event.target as HTMLImageElement).classList.add('is-loaded')"
             @error="onCardCoverError($event, item)"
           />
@@ -208,11 +207,10 @@
               <Transition name="cover-fade">
                 <img
                   v-if="coverPreview && !coverBroken"
-                  :key="coverPreviewOriginal ? coverPreview : coverPreviewThumb.src"
-                  :src="coverPreviewOriginal ? coverPreview : coverPreviewThumb.src"
-                  :srcset="coverPreviewOriginal ? undefined : coverPreviewThumb.srcset"
+                  :key="coverPreview"
+                  :src="coverPreview"
                   alt="案例封面预览"
-                  @error="coverPreviewOriginal ? coverBroken = true : coverPreviewOriginal = true"
+                  @error="coverBroken = true"
                 />
                 <div v-else class="cover-empty">暂无封面</div>
               </Transition>
@@ -253,17 +251,14 @@
             <div class="upload-section-head">
               <div>
                 <strong>原题</strong>
-                <small>上传原始赛题，支持 PDF 与 HTML；详情页会把两种格式并排对照展示</small>
+                <small>上传原始赛题，支持 PDF 与 HTML</small>
               </div>
               <span class="upload-state" :class="{ ready: sectionReady('original') }">{{ sectionState('original') }}</span>
             </div>
             <label class="upload-zone" @dragover.prevent @drop.prevent="dropOriginalFiles($event)">
               <input type="file" multiple accept=".pdf,.html,.htm,application/pdf,text/html" @change="pickOriginalFiles" />
-              <span class="upload-icon">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
-              </span>
+              <span class="upload-icon">◎</span>
               <span class="upload-main">点击选择或拖入原题文件</span>
-              <span class="upload-sub">PDF 存原件，HTML 存排版版；可同时上传两种格式，HTML 建议 8MB 以内</span>
             </label>
             <div v-if="formFiles.original.length" class="selected-file-list">
               <template v-for="file in formFiles.original" :key="file.key">
@@ -1296,8 +1291,6 @@ async function dropOriginalFiles(event: DragEvent) {
 
 function removeOriginalFile(key: string) {
   formFiles.original = formFiles.original.filter((file) => file.key !== key)
-  /* 原题整组提交：列表里没有的文件保存后就不在库里，状态不能再显示「已上传」。 */
-  stored.original = formFiles.original.some((file) => file.key.startsWith('stored-original-'))
 }
 
 function restoreOriginalFiles(item?: OutsourcedCase) {
@@ -1444,10 +1437,6 @@ const coverBroken = ref(false)
 const brokenCovers = ref<Set<string>>(new Set())
 
 const coverPreview = computed(() => caseCoverOf(form))
-/** 编辑弹窗只预览卡片尺寸，不把生成的整张原图解码进内存；缩略图失败再退原图。 */
-const coverPreviewThumb = computed(() => coverPreview.value ? coverThumbnail(coverPreview.value) : { src: '', srcset: undefined })
-const coverPreviewOriginal = ref(false)
-watch(coverPreview, () => { coverPreviewOriginal.value = false })
 
 function markCoverBroken(protoId: string) {
   const next = new Set(brokenCovers.value)
@@ -2019,7 +2008,6 @@ async function submit() {
   }
   formError.value = ''
   const problems: string[] = []
-  const originalFiles = originalFilesPayload()
   if (videoBusy.value) problems.push('讲解视频还在上传中 请等上传完成后保存')
   if (videoError.value) problems.push('讲解视频上传未成功 请重新选择或移除视频')
   if (!form.title.trim()) problems.push('案例名称不能为空')
@@ -2049,9 +2037,6 @@ async function submit() {
   }
   if (formFiles.original.some((file) => file.error || (!file.token && !file.path && file.kind === 'binary' && !file.uploading))) {
     problems.push('有原题文件没有上传成功，请移除后重新选择')
-  }
-  if (originalFiles.length > 8 * 1024 * 1024) {
-    problems.push('原题内容超过 8MB 上限 请压缩 HTML 或改传 PDF')
   }
   if (problems.length) {
     formError.value = problems.join('；')
@@ -2117,7 +2102,7 @@ async function submit() {
         codeFiles: codePayload,
         resultFiles: resultFilesPayload(),
         attachmentFiles: attachmentFilesPayload(),
-        originalFiles,
+        originalFiles: originalFilesPayload(),
         guide: form.sections.guide || null,
         // 代码正文由 codeFiles 承载（分组 + 原名）；不再写重复的单个主文件
         code: null,
