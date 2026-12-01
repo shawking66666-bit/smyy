@@ -82,6 +82,8 @@ test('卡片使用两档缩略图，外部和内置资源保留原地址', () =>
   const card = mod.pcardHTML({ id: 'p13', title: '封面测试', coverImage: src }, true)
   assert.match(card, /data-src="\/case-files\/p13\/cover\/cover-123.png\/thumbnail.jpg/)
   assert.doesNotMatch(card, /\ssrc="/)
+  assert.match(card, /<div class="cover has-image">/)
+  assert.match(card, /\.decode\(\)/)
 })
 
 test('缩略图失败后只回退一次原图并移除响应式候选', () => {
@@ -233,4 +235,24 @@ test('首页与案例管理只为身份吻合的案例回填内置资料', (t) =
 
   mod.applyCaseLibrary([])
   assert.deepEqual(mod.PROBLEMS, [])
+})
+
+test('案例库内容一致时重复应用不重建卡片', (t) => {
+  const previousDocument = globalThis.document
+  const grid = { dataset: {}, childElementCount: 1, innerHTML: '' }
+  globalThis.document = {
+    getElementById: id => id === 'grid' ? grid : id === 'filters' ? { innerHTML: '' } : null,
+    querySelectorAll: () => [],
+    baseURI: 'https://example.test/smyy/',
+  }
+  t.after(() => { globalThis.document = previousDocument })
+
+  const item = {
+    protoId: 'p99-dedupe', title: '去重测试', year: '2026', category: '国赛本科',
+    problemCode: 'A', coverImage: '/case-files/p99/cover/cover.png',
+  }
+  mod.applyCaseLibrary([item])
+  mod.PROBLEMS[0].desc = '保持未重建'
+  mod.applyCaseLibrary([item])
+  assert.equal(mod.PROBLEMS[0].desc, '保持未重建')
 })

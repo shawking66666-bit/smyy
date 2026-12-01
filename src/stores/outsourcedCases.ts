@@ -12,6 +12,51 @@ const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
 
+/**
+ * 首页案例列表快照。
+ *
+ * 列表接口是首屏封面的事实来源；不在本地留一份的话，每次刷新都会先按内置题库
+ * 画一遍预设封面，接口回来再整块换掉 —— 用户看到的就是「封面闪一下」。
+ * 快照只存卡片字段，读失败或过期就当作没有，不影响正常请求。
+ */
+const PUBLIC_CASE_CACHE_KEY = 'smyy.cases.public.v1'
+const PUBLIC_CASE_CACHE_TTL = 7 * 24 * 60 * 60 * 1000
+
+function isCachedPublicCase(item: unknown): item is OutsourcedCaseCard {
+  if (!item || typeof item !== 'object') return false
+  const row = item as Record<string, unknown>
+  return typeof row.protoId === 'string'
+    && typeof row.title === 'string'
+    && (row.coverImage == null || typeof row.coverImage === 'string')
+    && (row.category == null || typeof row.category === 'string')
+    && (row.problemType == null || typeof row.problemType === 'string')
+}
+
+function readPublicCaseCache(): OutsourcedCaseCard[] | null {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(PUBLIC_CASE_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { savedAt?: unknown; items?: unknown }
+    if (typeof parsed.savedAt !== 'number' || Date.now() - parsed.savedAt > PUBLIC_CASE_CACHE_TTL) return null
+    if (!Array.isArray(parsed.items)) return null
+    const items = parsed.items.filter(isCachedPublicCase)
+    /* 空数组是服务端确认过的结果；全部字段都不合法则当作没有快照。 */
+    return items.length || parsed.items.length === 0 ? items : null
+  } catch {
+    return null
+  }
+}
+
+function writePublicCaseCache(items: OutsourcedCaseCard[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    localStorage.setItem(PUBLIC_CASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items }))
+  } catch {
+    // 隐私模式或配额不足：首屏退回请求结果即可，不影响功能
+  }
+}
+
 export const caseByProtoId = computed<Record<string, OutsourcedCaseCard>>(() => {
   const map: Record<string, OutsourcedCaseCard> = {}
   for (const item of cases.value) map[item.protoId] = item
@@ -194,6 +239,11 @@ export function invalidateCaseReplay(protoId?: string): void {
 let loadPromise: Promise<void> | null = null
 let loadPromiseAdmin = false
 const loadedAdmin = ref<boolean | null>(null)
+const cachedPublicCases = readPublicCaseCache()
+if (cachedPublicCases) {
+  cases.value = cachedPublicCases
+  loadedAdmin.value = false
+}
 /** 首屏那次失败是否已经自动补过（只补一次，避免后端真挂时反复打） */
 let autoRetried = false
 
@@ -221,6 +271,7 @@ export function loadOutsourcedCases(admin = false): Promise<void> {
   loadPromise = (async () => {
     try {
       cases.value = await outsourcedCaseApi.list(admin)
+      if (!admin) writePublicCaseCache(cases.value)
       loaded.value = true
       loadedAdmin.value = admin
       autoRetried = false

@@ -7,7 +7,7 @@ import { $, esc, fmt } from './shared/dom'
 import { PROBLEMS, BASE_PROBLEMS, SAMPLES } from './data/problems'
 import { COVER_ICON } from './data/ui'
 import { matchingBuiltinCase, staticCaseCover } from '@/utils/caseCover'
-import { carouselSlides } from './carouselSlides.mjs'
+import { carouselItems, carouselSlides } from './carouselSlides.mjs'
 import { casePaymentLabel } from '@/utils/memberPayment'
 import { mainContestName } from '@/utils/mainContestName'
 import { coverThumbnail } from '../../utils/coverThumbnail'
@@ -54,6 +54,25 @@ function normalIntro(value){
   return COVER_NOTICE.test(text) ? '' : text;
 }
 
+/**
+ * 列表内容没变、只有浏览次数更新时，只改文字不重建卡片。
+ * 卡片一旦重建，封面 <img> 就会重新走「加载 → 淡入」，看起来像闪了一下。
+ */
+function syncCaseViews(list){
+  var byId={};
+  for(var i=0;i<list.length;i++) byId[list[i].id]=list[i];
+  for(var j=0;j<PROBLEMS.length;j++){
+    var next=byId[PROBLEMS[j].id];
+    if(next) PROBLEMS[j].views=next.views;
+  }
+  var cards=document.querySelectorAll('#car-track .pcard[data-pay-case]');
+  for(var k=0;k<cards.length;k++){
+    var p=byId[cards[k].dataset.payCase];
+    var slot=cards[k].querySelector('.pfoot > span');
+    if(p&&slot) slot.textContent=p.views?fmt(p.views)+' 次浏览':'新收录案例';
+  }
+}
+
 /** null 使用内置题库，空数组表示公共案例库为空。 */
 export function applyCaseLibrary(items){
   /* 内置题库里的 views 是旧静态值（几千次），只用于没接口时的演示数据。
@@ -83,6 +102,17 @@ export function applyCaseLibrary(items){
       demo:base.demo
     };
   });
+  /* 案例列表可能被重复应用（首屏预取回来、浏览数更新）。内容没变就不重画，
+     否则封面 <img> 会整块重建，预置封面/空白帧又会闪一次。 */
+  var signature=JSON.stringify(list.map(function(p){
+    return [p.id,p.title,p.tag,p.cat,p.year,p.type,p.desc,p.cover,p.coverImage,p.coverFallback,p.hasVideo,p.pinned];
+  }));
+  var grid=typeof document!=='undefined' ? document.getElementById('grid') : null;
+  if(grid && grid.dataset && signature===grid.dataset.caseSignature && grid.childElementCount){
+    syncCaseViews(list);
+    return;
+  }
+  if(grid && grid.dataset) grid.dataset.caseSignature=signature;
   PROBLEMS.length=0;
   for(var i=0;i<list.length;i++) PROBLEMS.push(list[i]);
   rebuildTaxonomy();
@@ -119,6 +149,7 @@ export function setProblemViews(id, views){
  */
 export function pcardHTML(p, deferred=false){
   var cover;
+  var coverClass='cover';
   var src = p.coverImage || p.coverFallback;
   if(src){
     var spare = p.coverFallback !== src ? p.coverFallback : '';
@@ -128,15 +159,21 @@ export function pcardHTML(p, deferred=false){
       +(thumbnail.srcset ? ' '+prefix+'srcset="'+esc(thumbnail.srcset)+'"' : '');
     var onerr = ' onerror="if(this.hasAttribute(\'srcset\')){this.removeAttribute(\'srcset\');this.src=this.dataset.original}'
       +'else if(this.dataset.fallback){this.src=this.dataset.fallback;delete this.dataset.fallback}'
-      +'else{this.onerror=null;this.style.display=\'none\'}"';
+      +'else{this.onerror=null;this.style.display=\'none\';'
+      +'if(this.parentNode)this.parentNode.classList.remove(\'has-image\',\'is-ready\')}"';
     cover = '<img class="cover-image" draggable="false" '+sources+' data-original="'+esc(src)+'"'
       +' data-fallback="'+esc(spare||'')+'" alt="'+esc(p.title)+' 预览图" decoding="async"'
-      +' onload="this.classList.add(\'is-loaded\')"'+onerr+'>';
+      +' onload="var m=this;var r=function(){m.classList.add(\'is-loaded\');'
+      +'if(m.parentNode)m.parentNode.classList.add(\'is-ready\')};'
+      +'if(m.decode){m.decode().then(r,r)}else{r()}"'+onerr+'>';
+    /* 有实拍封面时封面底色改成中性骨架：品牌渐变是「没有封面」的视觉，
+       不能拿它当加载占位，否则图片一到就会像换了张封面。 */
+    coverClass+=' has-image';
   } else {
     cover = COVER_ICON[p.cover]||COVER_ICON.chart;
   }
   return '<button class="pcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
-    '<div class="cover">'+cover+'</div>'+
+    '<div class="'+coverClass+'">'+cover+'</div>'+
     '<div class="case-badges">'+
       (p.hasVideo?'<span class="case-video-badge">讲解视频</span>':'')+
       '<span class="tag-c" style="'+caseTagStyle(p)+'">'+esc(p.tag||'')+'</span></div>'+
@@ -160,8 +197,7 @@ export function renderCarousel(){
   var tr=$('car-track');
   if(!tr) return;
   var current=CAR[carIdx]?.id;
-  var pinned=PROBLEMS.filter(p => p.pinned);
-  CAR=pinned.length?pinned:PROBLEMS.slice(0,5);
+  CAR=carouselItems(PROBLEMS);
   var box=document.querySelector('.hero-reco');
   if(box) box.style.display=CAR.length?'':'none';
   carIdx=Math.max(0,CAR.findIndex(p => p.id===current));

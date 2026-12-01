@@ -31,6 +31,7 @@
             :alt="`${item.title} 封面`"
             loading="lazy"
             decoding="async"
+            fetchpriority="low"
             @load="($event.target as HTMLImageElement).classList.add('is-loaded')"
             @error="onCardCoverError($event, item)"
           />
@@ -207,10 +208,11 @@
               <Transition name="cover-fade">
                 <img
                   v-if="coverPreview && !coverBroken"
-                  :key="coverPreview"
-                  :src="coverPreview"
+                  :key="coverPreviewOriginal ? coverPreview : coverPreviewThumb.src"
+                  :src="coverPreviewOriginal ? coverPreview : coverPreviewThumb.src"
+                  :srcset="coverPreviewOriginal ? undefined : coverPreviewThumb.srcset"
                   alt="案例封面预览"
-                  @error="coverBroken = true"
+                  @error="coverPreviewOriginal ? coverBroken = true : coverPreviewOriginal = true"
                 />
                 <div v-else class="cover-empty">暂无封面</div>
               </Transition>
@@ -1442,6 +1444,10 @@ const coverBroken = ref(false)
 const brokenCovers = ref<Set<string>>(new Set())
 
 const coverPreview = computed(() => caseCoverOf(form))
+/** 编辑弹窗只预览卡片尺寸，不把生成的整张原图解码进内存；缩略图失败再退原图。 */
+const coverPreviewThumb = computed(() => coverPreview.value ? coverThumbnail(coverPreview.value) : { src: '', srcset: undefined })
+const coverPreviewOriginal = ref(false)
+watch(coverPreview, () => { coverPreviewOriginal.value = false })
 
 function markCoverBroken(protoId: string) {
   const next = new Set(brokenCovers.value)

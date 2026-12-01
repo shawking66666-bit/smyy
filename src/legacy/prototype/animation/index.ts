@@ -202,7 +202,7 @@ export function animShotHTML(k){
     if(!_src) _src='./cases/'+runtime.animDirCur+'/anims/'+runtime.animPrefixCur+k+'.html';
     return '<iframe class="anim-frame" src="'+_src+'" title="'+esc(a)+' 可视化演示" loading="lazy"></iframe>';
   }
-  return '<img class="anim-shot" src="'+(runtime.animShotCur[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy">';
+  return '<img class="anim-shot" src="'+(runtime.animShotCur[k]||'')+'" alt="'+esc(a)+' 可视化演示截图" loading="lazy" decoding="async">';
 }
 
 export function animMeta(k){
