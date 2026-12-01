@@ -100,6 +100,10 @@
   </div>
   <div class="tabs">
     <div class="tabs-in" id="d-tabs">
+      <button class="tab" data-tab="video" hidden>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>
+        讲解视频
+      </button>
       <button class="tab on" data-tab="guide">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         实训指导书
@@ -119,6 +123,7 @@
     </div>
   </div>
   <div class="dbody">
+    <div class="panel" id="panel-video"></div>
     <div class="panel on" id="panel-guide"></div>
     <div class="panel" id="panel-anim"></div>
     <div class="panel" id="panel-code"></div>
@@ -134,9 +139,7 @@
     </button>
     <WorkTaskSwitcher :tasks="workTasks" :current-id="workCurrentId" :busy-task="busyTask"
       :drop-ask="dropAsk" :task-meta="taskMeta" :task-live="taskLive"
-      @select="openWorkTask" @delete="askDropTask" @cancel-delete="dropAsk = ''">
-      <span class="wt" id="w-title">—</span>
-    </WorkTaskSwitcher>
+      @select="openWorkTask" @delete="askDropTask" @cancel-delete="dropAsk = ''" />
     <div style="flex:1"></div>
     <!-- 顶栏状态只留 AgentStateBadge：环境徽章（未创建环境）与阶段徽章（等待你的指令）已下掉（2026-10-27） -->
     <!-- 智能体工作状态：空闲 / 连接中 / 思考中 / 等待确认 / 后台运行 / 完成 / 失败 / 取消中 / 恢复中 -->

@@ -33,6 +33,14 @@ async function checkFullscreen(label){
  check(!surface.matches(':modal')&&document.activeElement===trigger,label+' 退出恢复焦点');
  check(downloads===downloadsBefore&&(!frame||surface.querySelector('iframe')===frame),label+' 全屏往返不重复加载或重建 iframe');
 }
+async function waitPreview(category){
+ for(let i=0;i<750;i++){
+  const surface=document.querySelector('.saved-preview');
+  if(surface?.querySelector('header strong')?.textContent===category&&surface.querySelector('summary')&&!document.querySelector('.achievement-content-leave-active'))return;
+  await new Promise(resolve=>setTimeout(resolve,40));
+ }
+ throw Error('等待成果预览 '+category+' 超时 '+previewErrors.join(' | '));
+}
 window.prepareWorkbenchStage=async()=>{
  const [{animRailRender},{setPrototypeAnimationHooks},{state,runtime}]=await Promise.all([import('/src/legacy/prototype/workbench/channels.ts'),import('/src/legacy/prototype/hooks.ts'),import('/src/legacy/prototype/shared/state.ts')]);
  const host=document.createElement('section');host.id='wrail';host.style.cssText='position:relative;inset:auto;width:100%;display:block';host.innerHTML='<div id="rail-pane-anim" class="on"><div class="rail-anim-body"></div></div>';document.body.append(host);
@@ -89,8 +97,8 @@ try{
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{render:()=>null}},{path:'/work',component:{render:()=>null}}]});
  await router.push('/');await router.isReady();
  createApp({render:()=>h(MineLibrary)}).use(createPinia()).use(router).mount('#fixture');
- for(let i=0;i<100&&!document.querySelector('.ach-files button');i++)await new Promise(r=>setTimeout(r,40));
- for(let i=0;i<100&&document.querySelector('.achievement-library')?.textContent.includes('正在同步成果');i++)await new Promise(r=>setTimeout(r,40));
+ for(let i=0;i<750&&!document.querySelector('.ach-files button');i++)await new Promise(r=>setTimeout(r,40));
+ for(let i=0;i<750&&document.querySelector('.achievement-library')?.textContent.includes('正在同步成果');i++)await new Promise(r=>setTimeout(r,40));
  check(document.querySelectorAll('.ach-card').length===2,'保存记录独立于原会话列表');
  check([...document.querySelectorAll('button')].some(el=>el.textContent.includes('返回原对话')),'原对话入口保留');
  check([...document.querySelectorAll('button')].some(el=>el.textContent.includes('带入新对话')),'原对话丢失时提供成果带入入口');
@@ -98,12 +106,12 @@ try{
  check(first.querySelectorAll('.ach-files button').length===4,'四类成果均可打开');
  check(downloads===0,'列表默认折叠且不请求成果包');
  [...first.querySelectorAll('.ach-files button')].find(el=>el.textContent.trim()==='代码').click();
- for(let i=0;i<200&&!document.querySelector('.saved-preview summary');i++)await new Promise(r=>setTimeout(r,40));
+ await waitPreview('代码');
  check(document.querySelector('.saved-preview details'),'预览组件加载 '+previewErrors.join(' | '));
  check(!document.querySelector('.saved-preview details').open&&!document.querySelector('.saved-preview pre'),'选择类别后内容仍默认折叠');
  check(downloads===0,'选择类别不提前读取成果包');
  document.querySelector('.saved-preview summary').click();
- for(let i=0;i<100&&!document.querySelector('.saved-preview pre');i++)await new Promise(r=>setTimeout(r,40));
+ for(let i=0;i<750&&!document.querySelector('.saved-preview pre');i++)await new Promise(r=>setTimeout(r,40));
  check(document.querySelector('.saved-preview pre')?.textContent.includes('def solve'),'通过保存包读取真实代码预览');
  check([...document.querySelectorAll('.saved-preview button')].some(button=>button.textContent.includes('下载成果包')),'成果包下载入口存在');
  check(downloads===1,'展开内容才读取对应成果包');
@@ -111,33 +119,33 @@ try{
  await new Promise(r=>setTimeout(r,80));
  check(!document.querySelector('.saved-preview pre')&&!document.querySelector('.saved-preview iframe'),'收起后卸载正文和预览');
  [...first.querySelectorAll('.ach-files button')].find(el=>el.textContent.trim()==='动画').click();
- await new Promise(r=>setTimeout(r,100));
+ await waitPreview('动画');
  check(!document.querySelector('.saved-preview details').open&&downloads===1,'切换成果恢复折叠且不下载');
  document.querySelector('.saved-preview summary').click();
- for(let i=0;i<150&&!animationProbe;i++)await new Promise(r=>setTimeout(r,40));
+ for(let i=0;i<750&&!animationProbe;i++)await new Promise(r=>setTimeout(r,40));
  check(animationProbe?.value==='已求解 42','HTML 模块脚本及动态 fetch 数据实际执行');
  check(animationProbe?.color==='rgb(1, 2, 3)','HTML 外部样式与嵌套引用可读取');
  check(!document.querySelector('.saved-preview iframe').sandbox.contains('allow-same-origin'),'HTML 保持隔离');
  await checkFullscreen('动画');
  [...first.querySelectorAll('.ach-files button')].find(el=>el.textContent.trim()==='论文').click();
- await new Promise(r=>setTimeout(r,100));document.querySelector('.saved-preview summary').click();
- for(let i=0;i<150&&!document.querySelector('.paper-document table');i++)await new Promise(r=>setTimeout(r,40));
+ await waitPreview('论文');document.querySelector('.saved-preview summary').click();
+ for(let i=0;i<750&&!document.querySelector('.paper-document table');i++)await new Promise(r=>setTimeout(r,40));
  check(document.querySelector('.paper-document h1')?.textContent==='论文阅读验证','Markdown 论文按正文排版');
  check(document.querySelector('.paper-document math')&&document.querySelector('.paper-document table'),'论文公式及表格可查看');
  const paperImage=document.querySelector('.paper-document img');
- for(let i=0;i<100&&!paperImage?.complete;i++)await new Promise(r=>setTimeout(r,30));
+ for(let i=0;i<750&&!paperImage?.complete;i++)await new Promise(r=>setTimeout(r,30));
  check(paperImage?.naturalWidth>0,'论文归档图片实际加载');
  const fileSelect=document.querySelector('.saved-preview select');
  fileSelect.value='paper/paper_v2.0.docx';fileSelect.dispatchEvent(new Event('change'));
- for(let i=0;i<100&&!document.querySelector('.paper-document')?.textContent.includes('Word正文验证');i++)await new Promise(r=>setTimeout(r,30));
+ for(let i=0;i<750&&!document.querySelector('.paper-document')?.textContent.includes('Word正文验证');i++)await new Promise(r=>setTimeout(r,30));
  check(document.querySelector('.paper-document')?.textContent.includes('Word正文验证'),'Word 论文可查看正文');
  fileSelect.value='paper/paper_v2.0.pdf';fileSelect.dispatchEvent(new Event('change'));
- for(let i=0;i<200&&!document.querySelector('case-pdf-reader')?.shadowRoot?.querySelector('canvas');i++)await new Promise(r=>setTimeout(r,40));
+ for(let i=0;i<750&&!document.querySelector('case-pdf-reader')?.shadowRoot?.querySelector('canvas');i++)await new Promise(r=>setTimeout(r,40));
  check(document.querySelector('case-pdf-reader')?.shadowRoot?.querySelector('canvas')?.width>0,'PDF 论文实际绘制页面');
  await checkFullscreen('论文');
  [...first.querySelectorAll('.ach-files button')].find(el=>el.textContent.trim()==='分析').click();
- await new Promise(r=>setTimeout(r,100));document.querySelector('.saved-preview summary').click();
- for(let i=0;i<100&&!document.querySelector('.paper-document h1');i++)await new Promise(r=>setTimeout(r,30));
+ await waitPreview('分析');document.querySelector('.saved-preview summary').click();
+ for(let i=0;i<750&&!document.querySelector('.paper-document h1');i++)await new Promise(r=>setTimeout(r,30));
  await checkFullscreen('分析');
  await new Promise(r=>setTimeout(r,250));
  check(document.documentElement.scrollWidth<=innerWidth,'当前视口无横向溢出');
@@ -189,7 +197,7 @@ try {
     await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] })
     await call('Page.navigate', { url: 'http://127.0.0.1:5193/.artifacts/verify/retained-achievements-20261127/index.html?case=' + name })
     let verified
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 900; i++) {
       verified = await evaluate('document.documentElement.dataset.verified')
       if (verified) break
       await new Promise(resolve => setTimeout(resolve, 100))

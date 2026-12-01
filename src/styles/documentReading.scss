@@ -1,0 +1,77 @@
+/* 只覆盖文档阅读区域，不触及 iframe、PDF 页面和编辑器内部。 */
+:root :is(.case-document, .saved-preview .paper-document) {
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+  font-size: .9375rem;
+  line-height: 1.85;
+  text-align: start;
+  overflow-wrap: anywhere;
+
+  :is(h1, h2, h3, h4) {
+    color: var(--c-ink);
+    line-height: 1.45;
+    font-weight: 650;
+    text-wrap: balance;
+    scroll-margin-block-start: 150px;
+  }
+  h1 { font-size: clamp(1.375rem, 1.15rem + 1vw, 2rem); margin-block: 0 .8em; }
+  h2 { font-size: 1.25rem; margin-block: 1.8em .7em; }
+  h3 { font-size: 1.0625rem; margin-block: 1.5em .6em; }
+  h4 { font-size: 1rem; margin-block: 1.25em .5em; }
+  :is(p, ul, ol, blockquote) { max-inline-size: 78ch; }
+  p { margin-block: 0 1em; text-wrap: pretty; }
+  :is(ul, ol) { padding-inline-start: 1.5em; margin-block: .6em 1.2em; }
+  li + li { margin-block-start: .35em; }
+  a { color: var(--c-primary-ink); text-decoration: underline; text-underline-offset: .2em; }
+  blockquote {
+    margin: 1.25em 0;
+    padding: .8em 1.1em;
+    border-inline-start: 3px solid #74b7ac;
+    background: #f3f8f6;
+    border-radius: 0 8px 8px 0;
+    color: var(--c-ink-2);
+  }
+  blockquote > :last-child { margin-block-end: 0; }
+  :not(pre) > code {
+    padding: .15em .4em;
+    border-radius: 4px;
+    color: #25665d;
+    background: #eef5f2;
+    font-family: var(--font-mono);
+    font-size: .88em;
+  }
+  pre {
+    font: .8125rem/1.75 var(--font-mono);
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+    tab-size: 4;
+    overflow: auto;
+    max-inline-size: 100%;
+    background: #f5f8f7;
+    color: #244249;
+    border-color: var(--c-line);
+    border-radius: 10px;
+  }
+  pre code { font: inherit; color: inherit; }
+  :is(th, td) { font-size: .875rem; line-height: 1.7; border-color: var(--c-line); }
+  th { background: #f1f6f4; color: var(--c-ink-2); font-weight: 600; }
+  tbody tr:nth-child(even) { background: #fafcfb; }
+  :is(img, svg) { max-inline-size: 100%; }
+  figure { margin: 1.4em 0; max-inline-size: 100%; }
+  figcaption { margin-block-start: .6em; font-size: .8125rem; color: var(--c-muted); line-height: 1.65; }
+  hr { margin-block: 1.8em; border: 0; border-block-start: 1px solid var(--c-line); }
+  :is(.case-math-block, .art-math) { display: block; max-inline-size: 100%; margin-block: 1em; padding-block: .6em; overflow-x: auto; }
+  :is(.case-math-block, .art-math) > math { width: max-content; margin-inline: auto; }
+  .art-document-table { max-inline-size: 100%; overflow-x: auto; margin-block: 1.2em; }
+  .art-document-table > table { width: 100%; border-collapse: collapse; }
+
+  :is(pre, .case-document-table, .art-document-table, .case-math-block, .art-math):focus-visible {
+    outline: 2px solid var(--c-primary-ink);
+    outline-offset: -2px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root :is(.case-document, .saved-preview .paper-document) { font-size: 1rem; line-height: 1.85; }
+}

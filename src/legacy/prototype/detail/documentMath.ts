@@ -10,7 +10,7 @@ const escape = md.utils.escapeHtml
 function renderFormula(source: string, display: boolean, fallback: string): string {
   try {
     const math = temml.renderToString(source, { displayMode: display, trust: false, throwOnError: true, xml: true })
-    return display ? '<span class="case-math-block">' + math + '</span>' : math
+    return display ? '<span class="case-math-block" tabindex="0" role="region" aria-label="数学公式">' + math + '</span>' : math
   } catch {
     return '<span class="case-math-error">' + escape(fallback) + '</span>'
   }

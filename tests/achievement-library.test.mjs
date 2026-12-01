@@ -202,6 +202,14 @@ test('原会话消失或读取失败时独立成果继续显示', async t => {
   assert.ok(reader.error.value)
 })
 
+test('成果库按更新时间倒序：更早的已保存成果排在较新会话之后', async t => {
+  const reader=readerFor(t)
+  savedRows=[{id:'saved-old',agentId:M.taskScope.value.agentId,sessionId:'main-old',title:'旧成果',category:'code',savedAt:'2026-11-27T08:22:15Z',deletedAt:null}]
+  listing=[{...session('main-new'),updatedAt:'2026-11-30T06:21:49Z'},{...session('main-mid'),updatedAt:'2026-11-30T06:14:38Z'}]
+  await reader.refresh()
+  assert.deepEqual(reader.sessions.value.map(item=>item.sessionId),['main-new','main-mid','main-old'])
+})
+
 test('成果包只含四类最新主文件和引用资源，不累积旧版本或日志', async () => {
   account('archive-writer');backend()
   const files=[file('analysis_v1.0.md','analysis/'),file('analysis_v2.0.md','analysis/'),

@@ -220,7 +220,11 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
           </template>
           <button v-else class="ach-btn primary" type="button" :disabled="!!deletingId" @click="library.remove(session.sessionId)">恢复成果</button>
         </div>
-        <Transition name="achievement-content"><SavedAchievementPreview v-if="preview && session.savedFiles.some(file => file.id === preview?.id)" :item="preview" @close="preview = null" /></Transition>
+        <Transition name="achievement-content" mode="out-in">
+          <div v-if="preview && session.savedFiles.some(file => file.id === preview?.id)" :key="preview.id" class="achievement-expansion">
+            <div class="achievement-expansion-inner"><SavedAchievementPreview :item="preview" @close="preview = null" /></div>
+          </div>
+        </Transition>
       </article>
     </TransitionGroup>
     <SimplePager :page="page" :page-count="pageCount" :total="sessions.length" @change="gotoPage" />
@@ -361,8 +365,15 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .empty > svg { width: 46px; height: 46px; margin: 0 auto 14px; }
 .empty .btn-ghost { margin-top: 14px; }
 
-.achievement-enter-active,.achievement-leave-active,.achievement-move,.achievement-content-enter-active,.achievement-content-leave-active { transition: opacity .16s, transform .16s; }
-.achievement-enter-from,.achievement-leave-to,.achievement-content-enter-from,.achievement-content-leave-to { opacity: 0; transform: translateY(5px); }
+.achievement-list { position: relative; }
+.achievement-enter-active,.achievement-leave-active,.achievement-move { transition: opacity .18s, transform .22s var(--ease-ui); }
+.achievement-leave-active { position: absolute; width: 100%; }
+.achievement-enter-from,.achievement-leave-to { opacity: 0; transform: translateY(5px); }
+.achievement-expansion { display: grid; grid-template-rows: 1fr; flex: 0 0 100%; min-width: 0; }
+.achievement-expansion-inner { min-height: 0; overflow: hidden; }
+.achievement-content-enter-active { transition: grid-template-rows .24s var(--ease-ui), opacity .2s; }
+.achievement-content-leave-active { transition: grid-template-rows .16s ease-in, opacity .12s; }
+.achievement-content-enter-from,.achievement-content-leave-to { grid-template-rows: 0fr; opacity: 0; }
 @keyframes achievement-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
 @media(max-width:860px) {

@@ -171,7 +171,8 @@ onUnmounted(() => {
   z-index: 60;
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: saturate(180%) blur(12px);
-  border-bottom: 1px solid #dcedee;
+  border-bottom: 1px solid var(--c-line);
+  box-shadow: 0 2px 12px -6px rgb(24 50 56 / 10%);
 }
 .nav-inner {
   width: 100%;
@@ -444,6 +445,8 @@ onUnmounted(() => {
 .account-menu-enter-from, .account-menu-leave-to { opacity: 0; transform: translateY(-4px) scale(.98); }
 
 @media (prefers-reduced-motion: reduce) {
+  .nav-link:hover, .nav-link:active { transform: none; }
+  .nav-item-enter-from, .nav-item-leave-to { transform: none; }
   .account-menu-enter-active, .account-menu-leave-active { transition: opacity 120ms; }
   .account-menu-enter-from, .account-menu-leave-to { transform: none; }
   .nav-pts:active, .nav-user:active, .nav-quit:active { transform: none; }

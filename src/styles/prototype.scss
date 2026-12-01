@@ -1247,7 +1247,7 @@ body.rail-resizing iframe { pointer-events: none; }
 .rail-tab .rb { margin-left: 5px; padding: 0 6px; border-radius: 999px; background: var(--blue-100, #effaf8); color: var(--c-primary, #0b6e68); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rail-min { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line, #d8e8e8); border-radius: 6px; background: #fff; color: var(--ink-3, #57727c); font-size: 12px; line-height: 22px; cursor: pointer; }
 .rail-min:hover { border-color: var(--c-primary, #12a594); color: var(--c-primary, #0b6e68); }
-.rail-pane { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+.rail-pane { display: none; flex: 1 1 auto; min-width: 0; min-height: 0; flex-direction: column; }
 .rail-pane.on { display: flex; animation: paneIn .28s cubic-bezier(.22,.9,.3,1) backwards; }
 /* Tab 切换：内容从右侧滑入淡起，配合右栏宽度过渡有「换装」感 */
 @keyframes paneIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }

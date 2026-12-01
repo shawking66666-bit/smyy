@@ -1,10 +1,9 @@
 <template>
   <div ref="root" class="task-switcher" @keydown.esc.stop="close(true)">
+    <h1 id="w-title" class="task-title-a11y">{{ currentTitle }}</h1>
     <button ref="trigger" type="button" class="task-trigger" :class="{ open }"
       :aria-expanded="open" aria-controls="work-task-panel" :title="currentTitle + ' · 切换历史任务'" @click="open = !open">
       <span class="task-trigger-title">{{ currentTitle }}</span>
-      <!-- 旧原型仍会写入 w-title，保留目标节点；显示内容由任务数据驱动。 -->
-      <span hidden aria-hidden="true"><slot /></span>
       <ArrowDown class="caret" :class="{ rotated: open }" aria-hidden="true" />
     </button>
     <Transition name="task-panel" @after-leave="resetActions">
@@ -107,6 +106,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutside))
 
 <style scoped>
 .task-switcher { position: relative; min-width: 0; max-width: 440px; }
+.task-title-a11y { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); border: 0; white-space: nowrap; }
 button { font: inherit; cursor: pointer; transition: background .18s ease, color .18s ease, transform .18s ease; }
 button:active:not(:disabled) { transform: scale(.97); }
 button:focus-visible { outline: 2px solid #12a594; outline-offset: 2px; }

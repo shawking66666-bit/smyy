@@ -75,6 +75,8 @@ try {
   })
   await send('Runtime.enable')
   await send('Page.enable')
+  await send('Page.bringToFront')
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
   // Only transport responses are substituted; router, views, stores and rendering are real.
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
     ${noViewTransitions ? "Object.defineProperty(document,'startViewTransition',{value:undefined});" : ''}
@@ -111,6 +113,32 @@ try {
   ` })
   await send('Page.navigate', { url: base + '/#/' })
   await wait(`!!document.querySelector('#grid .gcard')`)
+  await evaluate(`window.__siteMotionResults=[];
+    if(document.startViewTransition){
+      const start=document.startViewTransition.bind(document);
+      document.startViewTransition=update=>{
+        const record={kind:document.documentElement.dataset.siteMotion||'route',ready:false};
+        window.__siteMotionResults.push(record);
+        const transition=start(update);
+        transition.ready.then(()=>{record.ready=true},error=>{record.error=String(error)});
+        return transition;
+      };
+    }`)
+  await evaluate(`(()=>{const button=[...document.querySelectorAll('#filters button')].find(b=>b.getAttribute('onclick')===\"setYear('2026')\");button.focus();button.click()})()`)
+  await wait(`!document.documentElement.dataset.siteMotion && document.activeElement?.getAttribute('onclick')===\"setYear('2026')\"`)
+  await check('筛选后保留键盘焦点与正确结果', `document.querySelectorAll('#grid .gcard').length===3`)
+  await evaluate(`window.setYear('2026');window.setYear('全部')`)
+  await wait(`!document.documentElement.dataset.siteMotion && [...document.querySelectorAll('#filters .frow')].at(-1).querySelector('.on').textContent==='全部'`)
+  await check('快速筛选以最后一次选择为准', `document.querySelectorAll('#grid .gcard').length===3`)
+  await evaluate(`(()=>{const card=document.querySelector('#grid .gcard');card.focus();card.click()})()`)
+  await wait(`location.hash==='#/p/p1' && document.querySelector('#d-title')?.textContent.includes('城市交通') && !document.documentElement.dataset.siteMotion`)
+  await check('标题过渡完成后清理名称并聚焦详情', `!document.querySelector('[style*="view-transition-name"]') && document.activeElement?.id==='d-title'`)
+  if(!noViewTransitions) await check('标题形变实际创建成功', `window.__siteMotionResults.some(r=>r.kind==='case-title'&&r.ready)`)
+  await evaluate(`document.querySelector('#d-tabs [data-tab="code"]').click()`)
+  await wait(`document.querySelector('#panel-code.on') && !document.documentElement.dataset.siteMotion`)
+  await check('详情标签切换仅保留一个可见面板', `document.querySelectorAll('#view-detail .panel.on').length===1 && getComputedStyle(document.querySelector('#panel-guide')).display==='none'`)
+  if(!noViewTransitions) await check('筛选与标签内容过渡实际创建成功', `window.__siteMotionResults.filter(r=>r.kind==='site-content'&&r.ready).length>=2`)
+  await navigate('/')
   await screenshot('home')
   await check('首次首页可见', `!!document.querySelector('#view-home.on')?.getClientRects().length`)
   for (const path of ['/member', '/member/team', '/sandbox/artifacts/navigation-probe', '/sandbox/editor/navigation-probe']) {
@@ -149,6 +177,7 @@ try {
   await navigate('/member')
   await evaluate('history.back()')
   await wait(`location.hash === '#/mine'`)
+  await wait(`!!document.querySelector('#view-mine.on .mine-head h1')?.getClientRects().length`)
   await check('后退恢复成果页', `!!document.querySelector('#view-mine.on')?.getClientRects().length && document.querySelector('#view-mine').innerText.length > 10`)
   await evaluate('history.forward()')
   await wait(`location.hash === '#/member'`)

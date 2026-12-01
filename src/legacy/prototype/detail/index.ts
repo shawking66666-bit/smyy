@@ -1,6 +1,8 @@
 /* eslint-disable */
 // @ts-nocheck
+import { transitionSiteContent } from '@/utils/siteMotion'
 /* 详情页：四个面板的调度、Tab 切换、案例复现。 */
+import { renderCaseVideo, wireCaseVideo } from './video'
 import { $, esc, hl } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { PROBLEMS } from '../data/problems'
@@ -23,7 +25,13 @@ export * from './code'
 export * from './result'
 
 export function setDetailTab(t){
+  if(state.detailTab===t && $('panel-'+t).classList.contains('on')) return;
+  return transitionSiteContent(document.querySelector('#view-detail.on .dbody'), function(){ applyDetailTab(t); });
+}
+
+function applyDetailTab(t){
   state.detailTab=t;
+  if(t!=='video') document.querySelector('#panel-video video')?.pause();
   if(t==='result'){
     resetDlvTab();
     var resultPanel=$('panel-result');
@@ -32,10 +40,10 @@ export function setDetailTab(t){
   }
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
-  ['guide','anim','code','result'].forEach(function(k){
+  ['video','guide','anim','code','result'].forEach(function(k){
     $('panel-'+k).classList.toggle('on',k===t);
   });
-  window.scrollTo({top:0,behavior:'smooth'});
+  window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
 }
 
 /* 详情页「代码」面板这一次渲染出来的文件（{name,text}）。
@@ -59,6 +67,16 @@ function codeStepMeta(file){
 export function renderDetailPanels(p){
   /* 列表瘦身后正文只在详情缓存里（进详情时 core.ts 已 ensureCaseDetail 加载）。 */
   var managed=caseDetail(p.id);
+  var videoFile=managed?.videoFile;
+  var videoTab=$('d-tabs')?.querySelector('[data-tab="video"]');
+  if(videoTab) videoTab.hidden=!videoFile;
+  var videoPanel=$('panel-video');
+  if(videoPanel){
+    videoPanel.querySelector('video')?.pause();
+    videoPanel.innerHTML=renderCaseVideo(videoFile);
+    if(videoFile) wireCaseVideo(videoPanel,videoFile);
+  }
+  state.detailTab=videoFile?'video':'guide';
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
      样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
      且整块脱离文档流，卡片塌成一条 40px 白条：用户看到的就是「案例内容一片空白」。

@@ -1,11 +1,11 @@
 /* eslint-disable */
 // @ts-nocheck
+import { transitionSiteContent } from '@/utils/siteMotion'
 /* 首页：轮播 / 筛选 / 全部赛题 / 题库接管。 */
 import { state } from './shared/state'
 import { $, esc, fmt } from './shared/dom'
 import { PROBLEMS, BASE_PROBLEMS, SAMPLES } from './data/problems'
 import { COVER_ICON } from './data/ui'
-import { hasPublishedCase } from '@/stores/outsourcedCases'
 import { matchingBuiltinCase, staticCaseCover } from '@/utils/caseCover'
 import { carouselSlides } from './carouselSlides.mjs'
 import { casePaymentLabel } from '@/utils/memberPayment'
@@ -64,10 +64,11 @@ export function applyCaseLibrary(items){
     var base=builtin||{};
     return {
       id:c.protoId,
+      hasVideo:!!c.hasVideo,
       title:c.title||c.protoId,
       tag:caseTagOf(c),
       cat:c.category||base.cat||'',
-      year:c.year||base.year||'',
+      year:String(c.year||base.year||''),
       type:c.problemType||base.type||'',
       level:base.level||caseLevelOf(c.category),
       desc:normalIntro(c.summary)||base.desc||'',
@@ -136,10 +137,9 @@ export function pcardHTML(p, deferred=false){
   }
   return '<button class="pcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
     '<div class="cover">'+cover+'</div>'+
-    '<span class="ptag">'+
-      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>'+
-      esc(p.tag)+'</span>'+
-    (hasPublishedCase(p.id)?'<span class="ptag" style="margin-left:6px;background:#FFF6DC;color:#B25E00">可进入演示</span>':'')+
+    '<div class="case-badges">'+
+      (p.hasVideo?'<span class="case-video-badge">讲解视频</span>':'')+
+      '<span class="tag-c" style="'+caseTagStyle(p)+'">'+esc(p.tag||'')+'</span></div>'+
     '<h3>'+esc(p.title)+'</h3>'+
     (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
     '<div class="pfoot">'+
@@ -346,11 +346,11 @@ export function renderFilters(){
     frowHTML('年份',YEARS,state.year,'setYear');
 }
 
-export function setCat(c){ state.cat=mainContestName(c); renderFilters(); renderGrid(); }
+export function setCat(c){ return transitionSiteContent($('grid').closest('.section'), function(){ state.cat=mainContestName(c); renderFilters(); renderGrid(); }); }
 
-export function setYear(y){ state.year=y; renderFilters(); renderGrid(); }
+export function setYear(y){ return transitionSiteContent($('grid').closest('.section'), function(){ state.year=y; renderFilters(); renderGrid(); }); }
 
-export function setType(t){ state.type=t; renderFilters(); renderGrid(); }
+export function setType(t){ return transitionSiteContent($('grid').closest('.section'), function(){ state.type=t; renderFilters(); renderGrid(); }); }
 
 export function filtered(){
   return PROBLEMS.filter(function(p){
@@ -390,6 +390,7 @@ export function renderGrid(){
   $('grid').innerHTML=list.map(function(p){
     return '<button class="gcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
       '<div class="top">'+
+        (p.hasVideo?'<span class="case-video-badge">讲解视频</span>':'')+
         '<span class="tag-c" style="'+caseTagStyle(p)+'">'+esc(p.tag||'')+'</span>'+
       '</div>'+
       '<h4>'+esc(p.title)+'</h4>'+

@@ -17,6 +17,7 @@
  *   单独全局引入同样会碰到沙箱，而且会脱离「进站点才生效」这条边界。
  */
 
+import caseVideoCss from './caseVideo.scss?inline'
 import prototypeCss from './prototype.scss?inline'
 import approvalCss from './workbenchApproval.scss?inline'
 import mobileCss from './mobile.scss?inline'
@@ -41,7 +42,7 @@ export function mountPrototypeCss(): void {
   if (!styleEl) {
     styleEl = document.createElement('style')
     styleEl.setAttribute('data-smyy', 'prototype-css')
-    styleEl.textContent = prototypeCss + approvalCss + caseMathCss + caseDocumentCss + caseSupportCss + sitePolishCss + wholeAnimationCss
+    styleEl.textContent = prototypeCss + approvalCss + caseMathCss + caseDocumentCss + caseSupportCss + sitePolishCss + wholeAnimationCss + caseVideoCss
     document.head.appendChild(styleEl)
   }
   if (!mobileEl) {

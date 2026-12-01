@@ -3,7 +3,7 @@
        也能让人一眼确认分页功能在工作（否则不满一页时像没实现分页） -->
   <div v-if="total > 0" class="pager">
     <button class="pg-btn" :disabled="page === 0" @click="emit('change', page - 1)">上一页</button>
-    <span class="pg-info">
+    <span class="pg-info" aria-live="polite" aria-atomic="true">
       第 {{ page + 1 }} / {{ pageCount }} 页 · 共 {{ total }} 条
     </span>
     <button class="pg-btn" :disabled="page + 1 >= pageCount" @click="emit('change', page + 1)">
@@ -41,21 +41,30 @@ const emit = defineEmits<{ (e: 'change', page: number): void }>()
 }
 .pg-btn {
   padding: 6px 14px;
-  border: 1px solid #dcede0;
-  border-radius: 10px;
+  border: 1px solid var(--c-line, #dcede0);
+  border-radius: var(--radius-sm, 8px);
   background: #fff;
   color: #0b6e68;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color 160ms, border-color 160ms, color 160ms;
 }
+.pg-btn:hover:not(:disabled) { border-color: var(--c-line-strong, #b8d4cf); background: var(--c-primary-soft, #e6f6f3); }
+.pg-btn:focus-visible { outline: 2px solid var(--c-primary-ink, #0b6e68); outline-offset: 3px; }
 .pg-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 .pg-info {
   font-size: 12.5px;
-  color: #7c99a1;
+  color: var(--c-muted, #60767c);
+  font-variant-numeric: tabular-nums;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .pg-btn { transition: background-color 160ms, border-color 160ms, color 160ms, scale 160ms; }
+  .pg-btn:active:not(:disabled) { scale: .97; }
+}
+@media (max-width: 600px) { .pg-btn { min-height: 40px; } .pager { gap: 8px; } }
 </style>

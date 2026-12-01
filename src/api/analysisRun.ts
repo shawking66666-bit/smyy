@@ -57,7 +57,7 @@ const MAX_GATES = 6
  * 这里只给目录与名字前缀，具体取哪一份见 pickReport()。
  */
 const REPORT_DIR = 'analysis/'
-const REPORT_PREFIX = 'analysis_v'
+const REPORT_NAME = /^(?:analysis|全局分析)_v[\d.]+\.md$/i
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v)
@@ -158,7 +158,7 @@ export function pickReport(
     .filter((f) => {
       const t = normPath(f.path)
       const seg = t.slice(t.lastIndexOf('/') + 1)
-      return t.includes(`/${REPORT_DIR}`) && seg.startsWith(REPORT_PREFIX) && seg.endsWith('.md')
+      return t.includes(`/${REPORT_DIR}`) && REPORT_NAME.test(seg)
     })
     .sort((a, b) => normPath(a.path).localeCompare(normPath(b.path)))
   return candidates.length ? candidates[candidates.length - 1] : null
@@ -396,7 +396,7 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest): string {
    * （口径见 AGENTS.md §五「逐问闭环」）；本条消息只交代整题这几份。
    */
   const productLines = [
-    '- `analysis/analysis_v1.0.md`（版本号按你的修订节奏）',
+    '- `analysis/全局分析_v1.0.md`（逐问使用 `questions/qNN/问题一分析_v1.0.md` 等名称，中文序号与 qNN 对应；修订递增版本，primary_artifacts 登记真实路径；禁止新建 analysis_v1.0.md 或 analysis_notes.md 这类通用名称）',
     '- `truth/problem_contract.json`',
     '- `truth/solution_map.json`',
     '- `analysis_result.json`（含 `primary_artifacts` 权威版本指针）',
@@ -425,7 +425,8 @@ export function buildAnalysisPrompt(req: ProblemAnalysisRequest): string {
     '- 本轮只做**题意分析与建模路线**，**不求解、不写代码、不生成动画**。',
     '- **没有第二个智能体、也没有站点另起的并行通道**：S2 分析动画与 S3 解题代码都归你（总控）承担，在**同一条会话**里派发子智能体完成 —— S2 → `分析动画智能体`（能力在你的 `skills/mm-2-*`），S3 → `解题代码智能体`。',
     '- 但**本轮的边界只到 S1**：本轮**不要**派发「分析动画智能体」或「解题代码智能体」，也**不要**把任何阶段记为「由站点承担」而跳过。',
-    '- ⚠ **站点只为开题起这一次 run**：此后的逐问、跳问、重做、出代码**都由用户在对话区打字驱动**，你按他的原话判定（判定口径见 AGENTS.md §九）。**不要等站点再发一次 run，也不要因为「没收到结构化指令」就停住**；反过来说，**用户没开口也不要自己把所有小问一路跑完**。',
+    '- ⚠ **站点只为开题起这一次 run**：此后的逐问、跳问、重做、进入动画**都由用户在对话区打字驱动**，你按他的原话判定（判定口径见 AGENTS.md §九）。**不要等站点再发一次 run，也不要因为「没收到结构化指令」就停住**；反过来说，**用户没开口也不要自己把所有小问一路跑完**。',
+    '- **分析完成后的可见交接统一推荐进入整题动画**：只给「确认全部问题，开始整题动画」或「开始动画」，不要主动提出代码，也不要把「出代码」与「动画」并列成选项。只有用户明确说「出代码／生成代码／写代码」时，才按 S3 处理。',
     anyUploaded && !anyMissing
       ? '- 附件已上传到本会话工作区：先读文件再用里面的数据，**不要**用示意数据顶替；读不到的按缺件如实登记。'
       : anyUploaded

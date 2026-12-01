@@ -245,6 +245,8 @@
             </div>
           </div>
 
+          <CaseVideoUpload v-model="videoFile" v-model:busy="videoBusy" v-model:error="videoError" :disabled="saving" />
+
           <div class="upload-section">
             <div class="upload-section-head">
               <div><strong>实训指导书</strong><small>支持 HTML / Markdown / TXT，推荐为公式添加 LaTeX 标记</small></div>
@@ -491,7 +493,7 @@
           <span class="form-tip">{{ editing ? '编辑时未重新上传的板块会保留库里原文件' : '五个板块都至少上传 1 个文件后才能创建案例' }}</span>
           <div class="grow"></div>
           <button type="button" class="btn secondary" @click="closeDialog">取消</button>
-          <button class="btn primary" :disabled="saving">{{ saving ? '保存中…' : '保存案例' }}</button>
+          <button class="btn primary" :disabled="saving || videoBusy">{{ saving ? '保存中…' : '保存案例' }}</button>
         </div>
       </form>
     </div>
@@ -507,6 +509,8 @@ import { CASE_SUPPORT_GROUPS, supportGroupOf, type SupportGroup } from '@/utils/
 import { Upload } from '@element-plus/icons-vue'
 import SiteSelect from '@/components/common/SiteSelect.vue'
 import SiteNav from '@/components/site/SiteNav.vue'
+import CaseVideoUpload from '@/components/site/CaseVideoUpload.vue'
+import type { CaseVideoInput } from '@/api/outsourcedCases'
 import CaseDocumentPreview from '@/components/site/CaseDocumentPreview.vue'
 import { caseCoverOf } from '@/utils/caseCover'
 import { mainContestName } from '@/utils/mainContestName'
@@ -588,6 +592,9 @@ const sectionList: { key: CaseSection; label: string }[] = [
 const dialogOpen = ref(false)
 const editing = ref<OutsourcedCase | null>(null)
 const saving = ref(false)
+const videoFile = ref<CaseVideoInput | null>(null)
+const videoBusy = ref(false)
+const videoError = ref('')
 const formError = ref('')
 const flash = ref('')
 const pinBusy = ref('')
@@ -871,6 +878,9 @@ onMounted(async () => {
 })
 
 function resetForm(item?: OutsourcedCase) {
+  videoFile.value = item?.videoFile || null
+  videoBusy.value = false
+  videoError.value = ''
   previewFile.value = null
   animationPreviewId.value = null
   animationSegments.value = [{ id: 1, key: 'global', label: '整题可视化分析', fileName: '', html: '' }]
@@ -1700,7 +1710,7 @@ async function openEdit(item: OutsourcedCaseCard) {
 }
 
 function closeDialog() {
-  if (!saving.value) dialogOpen.value = false
+  if (!saving.value && !videoBusy.value) dialogOpen.value = false
 }
 
 function metaLine(item: OutsourcedCaseCard) {
@@ -1853,6 +1863,8 @@ async function submit() {
   }
   formError.value = ''
   const problems: string[] = []
+  if (videoBusy.value) problems.push('讲解视频还在上传中 请等上传完成后保存')
+  if (videoError.value) problems.push('讲解视频上传未成功 请重新选择或移除视频')
   if (!form.title.trim()) problems.push('案例名称不能为空')
   if (!form.summary.trim()) problems.push('简介不能为空（首页每张案例卡片都会显示这句简介）')
   else if (form.summary.trim().length > 500) problems.push('简介不能超过 500 字')
@@ -1932,6 +1944,7 @@ async function submit() {
       coverImage: form.coverImage || null,
       pinned: form.pinned,
       sections: {
+        videoFile: videoFile.value,
         animation: form.sections.animation || null,
         animationSegments: animationSegmentsJson,
         guideFiles: filesPayload('guide'),

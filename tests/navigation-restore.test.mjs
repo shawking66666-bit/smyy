@@ -5,6 +5,7 @@ import ts from 'typescript'
 import { updateShellStartup } from '../scripts/port/shell-startup.mjs'
 import { updateMineLibrary } from '../scripts/port/mine-library.mjs'
 import { updateDetailNavigation } from '../scripts/port/detail-navigation.mjs'
+import { updateHomeMotion, updateDetailTabMotion } from '../scripts/port/site-motion.mjs'
 
 const source = fs.readFileSync(new URL('../src/views/PrototypeShell.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 function routeEntry({ title = '保留的题目', view = 'work', task = { id: 'task-1', title: '保留的题目' }, resumed = true } = {}) {
@@ -50,4 +51,8 @@ test('外壳局部生成幂等，保留恢复修复且成果页立即显示加�
   assert.match(source, /loader: \(\) => import\('@\/components\/MineLibrary.vue'\),\n  delay: 0,/)
   const core = fs.readFileSync(new URL('../src/legacy/prototype/core.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.equal(updateDetailNavigation(core), core)
+  for (const [file, transform] of [['home.ts', updateHomeMotion], ['detail/index.ts', updateDetailTabMotion]]) {
+    const current = fs.readFileSync(new URL('../src/legacy/prototype/' + file, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+    assert.equal(transform(current), current)
+  }
 })

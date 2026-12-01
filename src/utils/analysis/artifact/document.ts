@@ -19,7 +19,7 @@ export function documentRoleOf(f: ArtifactFile): DocumentRole | null {
   if (/^(paper_tables|论文表格)(?:[_\- .]|$)/.test(name)) return 'paper-tables'
   if (/^(paper|thesis|manuscript|论文|论文稿|论文初稿)(?:[_\- .]|$|v\d)/.test(name)) return 'paper'
   if (/^(readme|inventory|input_digest|digest|facts|delivery)(?:[_\- .]|$)/.test(name)) return null
-  if (/^(analysis|分析|全局分析)(?:[_\- .]|$|v\d)/.test(name) || /\/analysis\//.test(path)) return 'analysis'
+  if (/^(analysis|分析|全局分析|问题[一二三四五六七八九十百零〇两\d]+分析)(?:[_\- .]|$|v\d)/.test(name) || /\/analysis\//.test(path)) return 'analysis'
   return null
 }
 

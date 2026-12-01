@@ -19,6 +19,7 @@ export function go(v){
   var fsOn=($('afs')&&$('afs').classList.contains('on'))
         || ($('microgrid-replay')&&$('microgrid-replay').classList.contains('on'));
   if(!fsOn && document.body.style.overflow) document.body.style.overflow='';
+  if(v!=='detail') document.querySelector('#panel-video video')?.pause();
   state.view=v;
   VIEWS.forEach(function(x){
     var el=$('view-'+x);
