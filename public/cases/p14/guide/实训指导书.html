@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>晶硅片产销策略优化 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 十七届华中杯 A 题 · 晶硅片产销策略优化</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>晶硅片产销策略优化 · 实训指导书</h1>
+    <p class="lead">八个历史月份，四型硅片，三张财务口径表。这条实训线把企业利润拆成可计算的决策因子，再把因子预测、定价优化与文本信号串成一条能一键复跑的链路。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">代码规模</div><div class="v num">693 行</div><div class="d">公共层一份 · 四问各一份</div></div><div class="kpi"><div class="k">模型校验</div><div class="v num">7/8 月</div><div class="d">最大差 30762.57 元</div></div><div class="kpi"><div class="k">定量最优</div><div class="v num">1829.48 万</div><div class="d">模拟退火与解析解一致</div></div><div class="kpi"><div class="k">策略融合</div><div class="v num">2127.96 万</div><div class="d">信号注入后重新优化</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#goal">实训目标</a></li><li><a href="#env">实训环境</a></li><li><a href="#content">实训内容</a></li><li><a href="#step">实训步骤</a></li><li><a href="#check">结果自检</a></li><li><a href="#sum">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="goal">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">TIPDM · Target</span>
+    </div>
+    <p>做完这条实训，你应该能回答四件事：企业月利润由哪些因子真正驱动；只有八个月数据时怎样给出可解释的预测区间；售价、销量与产能互相拉扯时怎样找到可落地的最优组合；外部文本信号怎样进入模型而不推翻模型。</p><ul><li>拆开附件2的十张表，建立与表内数值逐月一致的利润核算公式，并把不一致的那一月定位到单元格。</li><li>用灰色模型与 Holt 模型做小样本预测，按回测误差选模型，给出区间并检验区间覆盖率。</li><li>由历史价量关系拟合需求函数，求出约束下的最优售价与计划产量，并用独立搜索复核全局性。</li><li>把文本信号转成参数调整，走通结果级与策略级两种融合路径，做消融与置信度扫描。</li></ul>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="env">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">TIPDM · Input</span>
+    </div>
+    <p>运行环境为 Python 3，代码只用标准库。xlsx 由 zipfile 与 ElementTree 直接解析，不装 pandas、numpy 或优化框架。工作目录是<code>代码/</code>，附件放在同目录的<code>附件/</code>下。</p><p>一键复跑：</p><pre class='inline'>python run_all.py</pre><p>输出十三张结果表与全量数字 <code>results.json</code>。除四问主表外，还有因子灵敏度、利润拆解、售价弹性、保本价、逐折回测、区间归因、置信度扫描与消融共八张诊断表。跑完终端会直接打印三项校验结论，包括差额反解出的被引用月份、区间覆盖与游程、去掉需求信号后的策略级利润。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">一键调度与诊断输出</span><span class="fn">run_all.py · L1–51</span></figcaption>
+      <pre class="code"><span class="c">#!/usr/bin/env python3</span>
+<span class="c"># -*- coding: utf-8 -*-</span>
+<span class="s">&quot;&quot;&quot;一键复跑四问，生成结果表与汇总 JSON。&quot;&quot;&quot;</span>
+<span class="k">import</span> common <span class="k">as</span> C
+<span class="k">import</span> q1, q2, q3, q4
+
+
+<span class="k">def</span> main():
+    d = C.load_data()
+    a1 = q1.run(d)
+    a2 = q2.run(d)
+    a3 = q3.run(d, a2)
+    a4 = q4.run(d, a2, a3)
+    out = {
+        <span class="s">&#x27;title&#x27;</span>: <span class="s">&#x27;晶硅片产销策略优化&#x27;</span>,
+        <span class="s">&#x27;months&#x27;</span>: C.MONTHS,
+        <span class="s">&#x27;products&#x27;</span>: C.PRODUCTS,
+        <span class="s">&#x27;labels&#x27;</span>: C.LABELS,
+        <span class="s">&#x27;q1&#x27;</span>: {
+            <span class="s">&#x27;monthly&#x27;</span>: a1[<span class="s">&#x27;monthly&#x27;</span>],
+            <span class="s">&#x27;factors&#x27;</span>: a1[<span class="s">&#x27;factors&#x27;</span>],
+            <span class="s">&#x27;max_abs_model_gap&#x27;</span>: max(abs(r[8]) <span class="k">for</span> r <span class="k">in</span> a1[<span class="s">&#x27;monthly&#x27;</span>]),
+            <span class="s">&#x27;breakdown&#x27;</span>: a1[<span class="s">&#x27;breakdown&#x27;</span>],
+            <span class="s">&#x27;elasticity&#x27;</span>: a1[<span class="s">&#x27;elasticity&#x27;</span>],
+            <span class="s">&#x27;break_even&#x27;</span>: a1[<span class="s">&#x27;break_even&#x27;</span>],
+            <span class="s">&#x27;contribution&#x27;</span>: a1[<span class="s">&#x27;contribution&#x27;</span>],
+            <span class="s">&#x27;net_check&#x27;</span>: a1[<span class="s">&#x27;net_check&#x27;</span>],
+            <span class="s">&#x27;gap&#x27;</span>: a1[<span class="s">&#x27;gap&#x27;</span>]},
+        <span class="s">&#x27;q2&#x27;</span>: {k: v <span class="k">for</span> k, v <span class="k">in</span> a2.items() <span class="k">if</span> <span class="k">not</span> k.startswith(<span class="s">&#x27;_&#x27;</span>)},
+        <span class="s">&#x27;q2_profit&#x27;</span>: a2[<span class="s">&#x27;_profit&#x27;</span>],
+        <span class="s">&#x27;q2_diag&#x27;</span>: a2[<span class="s">&#x27;_diag&#x27;</span>],
+        <span class="s">&#x27;q3&#x27;</span>: a3,
+        <span class="s">&#x27;q4&#x27;</span>: a4,
+    }
+    C.write_json(<span class="s">&#x27;results.json&#x27;</span>, out)
+    print(<span class="s">&#x27;OK results.json  模型误差 %.2f  最优利润 %.2f  融合利润 %.2f&#x27;</span> %
+          (out[<span class="s">&#x27;q1&#x27;</span>][<span class="s">&#x27;max_abs_model_gap&#x27;</span>], a3[<span class="s">&#x27;profit&#x27;</span>], a4[<span class="s">&#x27;strategy_level&#x27;</span>]))
+    print(<span class="s">&#x27;   3 月差额 %.2f 元，反解出被引用公共成本 %.2f 元，最接近第 %d 月（差 %.2f 元）&#x27;</span> %
+          (abs(a1[<span class="s">&#x27;gap&#x27;</span>][<span class="s">&#x27;gap&#x27;</span>]), a1[<span class="s">&#x27;gap&#x27;</span>][<span class="s">&#x27;implicit&#x27;</span>], a1[<span class="s">&#x27;gap&#x27;</span>][<span class="s">&#x27;nearest&#x27;</span>],
+           a1[<span class="s">&#x27;gap&#x27;</span>][<span class="s">&#x27;nearest_delta&#x27;</span>]))
+    print(<span class="s">&#x27;   区间覆盖 %d/%d，游程检验 z=%.2f；标定利润区间宽度贡献最大的是 %s&#x27;</span> %
+          (a2[<span class="s">&#x27;_diag&#x27;</span>][<span class="s">&#x27;coverage&#x27;</span>][<span class="s">&#x27;hit&#x27;</span>], a2[<span class="s">&#x27;_diag&#x27;</span>][<span class="s">&#x27;coverage&#x27;</span>][<span class="s">&#x27;total&#x27;</span>],
+           a2[<span class="s">&#x27;_diag&#x27;</span>][<span class="s">&#x27;run_test&#x27;</span>][<span class="s">&#x27;z&#x27;</span>],
+           max(a2[<span class="s">&#x27;_diag&#x27;</span>][<span class="s">&#x27;attribution&#x27;</span>], key=<span class="k">lambda</span> r: abs(r[3]))[0]))
+    print(<span class="s">&#x27;   信号结构校验 %s；去掉需求信号后策略级利润 %.2f&#x27;</span> %
+          (<span class="s">&#x27;通过&#x27;</span> <span class="k">if</span> a4[<span class="s">&#x27;_diag&#x27;</span>][<span class="s">&#x27;schema_check&#x27;</span>][<span class="s">&#x27;ok&#x27;</span>] <span class="k">else</span> <span class="s">&#x27;未通过&#x27;</span>,
+           a4[<span class="s">&#x27;_diag&#x27;</span>][<span class="s">&#x27;ablation&#x27;</span>][1][1]))
+
+
+<span class="k">if</span> __name__ == <span class="s">&#x27;__main__&#x27;</span>:
+    main()</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="content">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">TIPDM · Process</span>
+    </div>
+    <h4>1. 利润恒等式</h4><p>收入来自四型硅片的售价乘销量。变动成本包含方棒、电耗与十七类耗材，再扣掉硅泥回收；固定费用由公共成本、固定人工、折旧、营业税费和三费相加。计件工资按 0.04 元/片计入变动侧，硅泥按 0.02 元/片冲减。所得税率 15%，只对正的利润额计提。</p><div class='formula'>销售利润 = Σ QₖPₖ − [Σ (VC₁ₖ+VC₂ₖ+VC₃ₖ)Qₖ/10000 − 0.02ΣQₖ + 0.04ΣQₖ] − FC</div><p>公共成本口径有一处必须说清：3 月汇总表引用了 2 月的公共成本单元格，明细表实际是 366864.11 元而汇总用了 336101.54 元，差 30762.57 元。本案例按明细重算，所以 3 月与汇总表不相等，其余七个月逐月对齐。</p><p>把差额反解回去，被引用的公共成本是 336101.54 元，与 2 月明细完全相等，差 0.00 元。这就把「差三万元」从模糊误差变成了一条可复核的事实：公式没错，是引用错行。写报告时这句话比一个误差百分比有用得多。</p><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">附件直读与统一成本引擎</span><span class="fn">common.py · L97–170</span></figcaption>
+      <pre class="code"><span class="k">def</span> load_data():
+    path = find_attach()
+    book = read_xlsx(path)
+    d = {<span class="s">&#x27;source&#x27;</span>: os.path.basename(path), <span class="s">&#x27;products&#x27;</span>: PRODUCTS, <span class="s">&#x27;labels&#x27;</span>: LABELS}
+    q, p, ip, unit, uc10k, ingot10k, elec10k, other10k, pub = [], [], [], [], [], [], [], [], []
+    pcols = [<span class="s">&#x27;B&#x27;</span>, <span class="s">&#x27;C&#x27;</span>, <span class="s">&#x27;D&#x27;</span>, <span class="s">&#x27;E&#x27;</span>, <span class="s">&#x27;F&#x27;</span>, <span class="s">&#x27;G&#x27;</span>, <span class="s">&#x27;H&#x27;</span>, <span class="s">&#x27;I&#x27;</span>]
+    price_cols = [<span class="s">&#x27;C&#x27;</span>, <span class="s">&#x27;D&#x27;</span>, <span class="s">&#x27;E&#x27;</span>, <span class="s">&#x27;F&#x27;</span>, <span class="s">&#x27;G&#x27;</span>, <span class="s">&#x27;H&#x27;</span>, <span class="s">&#x27;I&#x27;</span>, <span class="s">&#x27;J&#x27;</span>]
+    d[<span class="s">&#x27;elec_price&#x27;</span>] = [float(cv(book, <span class="s">&#x27;耗材价格&#x27;</span>, 3, price_cols[m] + <span class="s">&#x27;3&#x27;</span>)) <span class="k">for</span> m <span class="k">in</span> range(MONTHS)]
+    vc_cols = [(<span class="s">&#x27;F&#x27;</span>, <span class="s">&#x27;G&#x27;</span>), (<span class="s">&#x27;H&#x27;</span>, <span class="s">&#x27;I&#x27;</span>), (<span class="s">&#x27;J&#x27;</span>, <span class="s">&#x27;K&#x27;</span>), (<span class="s">&#x27;L&#x27;</span>, <span class="s">&#x27;M&#x27;</span>)]
+    <span class="k">for</span> m <span class="k">in</span> range(MONTHS):
+        sr = 1 + 7 * m
+        pr = 1 + 8 * m
+        vr = 1 + 32 * m
+        ur = 1 + 10 * m
+        lr = 2 + 16 * m
+        q.append([float(cv(book, <span class="s">&#x27;销售收入&#x27;</span>, sr + 2 + k, <span class="s">&#x27;E&#x27;</span> + str(sr + 2 + k))) <span class="k">for</span> k <span class="k">in</span> range(4)])
+        p.append([float(cv(book, <span class="s">&#x27;销售收入&#x27;</span>, sr + 2 + k, <span class="s">&#x27;D&#x27;</span> + str(sr + 2 + k))) <span class="k">for</span> k <span class="k">in</span> range(4)])
+        ip.append([float(cv(book, <span class="s">&#x27;硅料单耗计算&#x27;</span>, pr + 2 + k, <span class="s">&#x27;D&#x27;</span> + str(pr + 2 + k))) <span class="k">for</span> k <span class="k">in</span> range(4)])
+        unit.append([float(cv(book, <span class="s">&#x27;硅料单耗计算&#x27;</span>, pr + 2 + k, <span class="s">&#x27;H&#x27;</span> + str(pr + 2 + k))) <span class="k">for</span> k <span class="k">in</span> range(4)])
+        uc10k.append([float(cv(book, <span class="s">&#x27;生产变动成本&#x27;</span>, vr + 25, c + str(vr + 25))) <span class="k">for</span> c <span class="k">in</span> [<span class="s">&#x27;G&#x27;</span>, <span class="s">&#x27;I&#x27;</span>, <span class="s">&#x27;K&#x27;</span>, <span class="s">&#x27;M&#x27;</span>]])
+        ingot10k.append([float(cv(book, <span class="s">&#x27;生产变动成本&#x27;</span>, vr + 2, c + str(vr + 2))) <span class="k">for</span> c <span class="k">in</span> [<span class="s">&#x27;G&#x27;</span>, <span class="s">&#x27;I&#x27;</span>, <span class="s">&#x27;K&#x27;</span>, <span class="s">&#x27;M&#x27;</span>]])
+        elec10k.append([float(cv(book, <span class="s">&#x27;生产变动成本&#x27;</span>, vr + 3, c + str(vr + 3))) <span class="k">for</span> c <span class="k">in</span> [<span class="s">&#x27;G&#x27;</span>, <span class="s">&#x27;I&#x27;</span>, <span class="s">&#x27;K&#x27;</span>, <span class="s">&#x27;M&#x27;</span>]])
+        other10k.append([uc10k[-1][k] - ingot10k[-1][k] - elec10k[-1][k] <span class="k">for</span> k <span class="k">in</span> range(4)])
+        pub.append(float(cv(book, <span class="s">&#x27;生产公用成本&#x27;</span>, ur + 9, <span class="s">&#x27;E&#x27;</span> + str(ur + 9))))
+        <span class="k">if</span> m == 0:
+            d[<span class="s">&#x27;fixed_labor&#x27;</span>] = []
+            d[<span class="s">&#x27;variable_labor&#x27;</span>] = []
+        d[<span class="s">&#x27;fixed_labor&#x27;</span>].append(float(cv(book, <span class="s">&#x27;人工成本&#x27;</span>, lr + 1, <span class="s">&#x27;F&#x27;</span> + str(lr + 1))))
+        d[<span class="s">&#x27;variable_labor&#x27;</span>].append(float(cv(book, <span class="s">&#x27;人工成本&#x27;</span>, lr + 2, <span class="s">&#x27;F&#x27;</span> + str(lr + 2))))
+    d.update(q=q, p=p, ingot_price=ip, unit_cons=unit, unit_vc_10k=uc10k,
+             ingot_cost_10k=ingot10k, elec_cost_10k=elec10k, other_cost_10k=other10k,
+             public_cost=pub)
+    d[<span class="s">&#x27;elec_usage_10k&#x27;</span>] = [float(cv(book, <span class="s">&#x27;生产变动成本&#x27;</span>, 4, c + <span class="s">&#x27;4&#x27;</span>)) <span class="k">for</span> c <span class="k">in</span> [<span class="s">&#x27;F&#x27;</span>, <span class="s">&#x27;H&#x27;</span>, <span class="s">&#x27;J&#x27;</span>, <span class="s">&#x27;L&#x27;</span>]]
+    d[<span class="s">&#x27;selling&#x27;</span>] = [float(cv(book, <span class="s">&#x27;销售费用&#x27;</span>, 20, pcols[m] + <span class="s">&#x27;20&#x27;</span>)) <span class="k">for</span> m <span class="k">in</span> range(MONTHS)]
+    d[<span class="s">&#x27;admin&#x27;</span>] = [float(cv(book, <span class="s">&#x27;管理费用&#x27;</span>, 24, pcols[m] + <span class="s">&#x27;24&#x27;</span>)) <span class="k">for</span> m <span class="k">in</span> range(MONTHS)]
+    d[<span class="s">&#x27;finance&#x27;</span>] = [float(cv(book, <span class="s">&#x27;财务费用&#x27;</span>, 5, pcols[m] + <span class="s">&#x27;5&#x27;</span>)) <span class="k">for</span> m <span class="k">in</span> range(MONTHS)]
+    d[<span class="s">&#x27;sum_revenue&#x27;</span>] = [float(cv(book, <span class="s">&#x27;汇总&#x27;</span>, 2, pcols[m] + <span class="s">&#x27;2&#x27;</span>)) <span class="k">for</span> m <span class="k">in</span> range(MONTHS)]
+    d[<span class="s">&#x27;sum_profit&#x27;</span>] = [float(cv(book, <span class="s">&#x27;汇总&#x27;</span>, 12, pcols[m] + <span class="s">&#x27;12&#x27;</span>)) <span class="k">for</span> m <span class="k">in</span> range(MONTHS)]
+    d[<span class="s">&#x27;sum_net&#x27;</span>] = [float(cv(book, <span class="s">&#x27;汇总&#x27;</span>, 14, pcols[m] + <span class="s">&#x27;14&#x27;</span>)) <span class="k">for</span> m <span class="k">in</span> range(MONTHS)]
+    <span class="k">return</span> d
+
+
+<span class="k">def</span> monthly_parts(d, m, q=<span class="k">None</span>, p=<span class="k">None</span>):
+    q = d[<span class="s">&#x27;q&#x27;</span>][m] <span class="k">if</span> q <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> q
+    p = d[<span class="s">&#x27;p&#x27;</span>][m] <span class="k">if</span> p <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> p
+    revenue = sum(q[k] * p[k] <span class="k">for</span> k <span class="k">in</span> range(4))
+    prod_vc = sum(q[k] / 10000.0 * d[<span class="s">&#x27;unit_vc_10k&#x27;</span>][m][k] <span class="k">for</span> k <span class="k">in</span> range(4))
+    mud = MUD_CREDIT * sum(q)
+    piece = sum(q) * PIECE_WAGE
+    fixed = d[<span class="s">&#x27;public_cost&#x27;</span>][m] + d[<span class="s">&#x27;fixed_labor&#x27;</span>][m] + DEPRECIATION + BUSINESS_TAX
+    fixed += d[<span class="s">&#x27;selling&#x27;</span>][m] + d[<span class="s">&#x27;admin&#x27;</span>][m] + d[<span class="s">&#x27;finance&#x27;</span>][m]
+    profit = revenue - prod_vc + mud - piece - fixed
+    <span class="k">return</span> dict(revenue=revenue, prod_vc=prod_vc, mud=mud, piece=piece,
+                fixed=fixed, profit=profit, net=profit * (1 - TAX_RATE))
+
+
+<span class="k">def</span> forecast_parts(q, p, ingot_price, elec_price, other_10k, public_cost,
+                   fixed_labor, selling, admin, finance, unit_cons=<span class="k">None</span>,
+                   elec_usage_10k=<span class="k">None</span>):
+    unit = unit_cons <span class="k">if</span> unit_cons <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> [0.0144, 0.0189, 0.0164, 0.0212]
+    eu = elec_usage_10k <span class="k">if</span> elec_usage_10k <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> [400.0, 536.68, 520.4, 520.4]
+    ingot = [unit[k] * 10000.0 * ingot_price[k] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    elec = [eu[k] * elec_price <span class="k">for</span> k <span class="k">in</span> range(4)]
+    prod_vc = sum(q[k] / 10000.0 * (ingot[k] + elec[k] + other_10k[k]) <span class="k">for</span> k <span class="k">in</span> range(4))
+    mud = MUD_CREDIT * sum(q)
+    piece = PIECE_WAGE * sum(q)
+    revenue = sum(q[k] * p[k] <span class="k">for</span> k <span class="k">in</span> range(4))
+    fixed = public_cost + fixed_labor + DEPRECIATION + BUSINESS_TAX + selling + admin + finance
+    profit = revenue - prod_vc + mud - piece - fixed
+    <span class="k">return</span> dict(revenue=revenue, prod_vc=prod_vc, mud=mud, piece=piece,
+                fixed=fixed, profit=profit, net=profit * (1 - TAX_RATE),
+                ingot_10k=ingot, elec_10k=elec)
+
+</pre>
+    </figure><h4>2. 利润结构与保本线</h4><p>八月收入 4563.85 万元，生产变动成本 3167.80 万元，固定费用 317.04 万元，销售利润 1020.71 万元。变动成本占收入 69.4%，所以利润对售价与单耗极其敏感，对固定费用的短期波动反而不敏感。</p><p>保本价等于单位变动成本减硅泥、加计件，再按销量分摊固定费用。八月四型保本价分别是 1.067、1.374、1.203、1.279 元/片，对应实际售价 1.71、1.65、1.60、1.35 元。N型182 每片赚 0.643 元，P型210 只赚 0.071 元，安全垫最薄。排产时若只能保一条线，先保前者。这个结论不需要预测模型，用当月数据就能算，属于第一问应当交付的判断。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">利润拆解与差额反解</span><span class="fn">q1.py · L44–76</span></figcaption>
+      <pre class="code"><span class="k">def</span> breakdown(d, m=7):
+    <span class="s">&quot;&quot;&quot;单月利润五项拆解：看清固定费用占收入多大比例。&quot;&quot;&quot;</span>
+    r = C.monthly_parts(d, m)
+    items = [(<span class="s">&#x27;销售收入&#x27;</span>, r[<span class="s">&#x27;revenue&#x27;</span>]),
+             (<span class="s">&#x27;生产变动成本&#x27;</span>, -r[<span class="s">&#x27;prod_vc&#x27;</span>]),
+             (<span class="s">&#x27;硅泥冲减&#x27;</span>, r[<span class="s">&#x27;mud&#x27;</span>]),
+             (<span class="s">&#x27;计件工资&#x27;</span>, -r[<span class="s">&#x27;piece&#x27;</span>]),
+             (<span class="s">&#x27;固定费用&#x27;</span>, -r[<span class="s">&#x27;fixed&#x27;</span>])]
+    total = sum(v <span class="k">for</span> _, v <span class="k">in</span> items)
+    <span class="k">return</span> [[nm, v, v / r[<span class="s">&#x27;revenue&#x27;</span>] <span class="k">if</span> r[<span class="s">&#x27;revenue&#x27;</span>] <span class="k">else</span> 0.0] <span class="k">for</span> nm, v <span class="k">in</span> items] + \
+           [[<span class="s">&#x27;销售利润&#x27;</span>, total, total / r[<span class="s">&#x27;revenue&#x27;</span>] <span class="k">if</span> r[<span class="s">&#x27;revenue&#x27;</span>] <span class="k">else</span> 0.0]]
+
+
+<span class="k">def</span> alignment(d):
+    <span class="s">&quot;&quot;&quot;逐月模型值与汇总表值对照。&quot;&quot;&quot;</span>
+    rows = []
+    <span class="k">for</span> m <span class="k">in</span> range(C.MONTHS):
+        r = C.monthly_parts(d, m)
+        rows.append([m + 1, r[<span class="s">&#x27;profit&#x27;</span>], d[<span class="s">&#x27;sum_profit&#x27;</span>][m], r[<span class="s">&#x27;profit&#x27;</span>] - d[<span class="s">&#x27;sum_profit&#x27;</span>][m]])
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> locate_gap(d, m=2):
+    <span class="s">&quot;&quot;&quot;把汇总差额反解成被引用的公共成本，并定位到具体月份。&quot;&quot;&quot;</span>
+    r = C.monthly_parts(d, m)
+    gap = r[<span class="s">&#x27;profit&#x27;</span>] - d[<span class="s">&#x27;sum_profit&#x27;</span>][m]
+    detail = d[<span class="s">&#x27;public_cost&#x27;</span>][m]
+    implicit = detail + gap
+    best = min(range(C.MONTHS), key=<span class="k">lambda</span> j: abs(d[<span class="s">&#x27;public_cost&#x27;</span>][j] - implicit))
+    <span class="k">return</span> dict(month=m + 1, detail=detail, implicit=implicit, gap=gap,
+                nearest=best + 1, nearest_cost=d[<span class="s">&#x27;public_cost&#x27;</span>][best],
+                nearest_delta=d[<span class="s">&#x27;public_cost&#x27;</span>][best] - implicit)
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">售价弹性与保本价</span><span class="fn">q1.py · L78–105</span></figcaption>
+      <pre class="code"><span class="k">def</span> price_elasticity(d, m=7, steps=PRICE_STEPS):
+    <span class="s">&quot;&quot;&quot;售价整体上下浮动时利润的非线性响应。&quot;&quot;&quot;</span>
+    rows = []
+    base = C.monthly_parts(d, m)[<span class="s">&#x27;profit&#x27;</span>]
+    <span class="k">for</span> s <span class="k">in</span> steps:
+        p = [d[<span class="s">&#x27;p&#x27;</span>][m][k] * (1 + s) <span class="k">for</span> k <span class="k">in</span> range(4)]
+        r = C.monthly_parts(d, m, d[<span class="s">&#x27;q&#x27;</span>][m], p)
+        rows.append([s, r[<span class="s">&#x27;profit&#x27;</span>], r[<span class="s">&#x27;profit&#x27;</span>] - base,
+                     (r[<span class="s">&#x27;profit&#x27;</span>] - base) / abs(base) <span class="k">if</span> base <span class="k">else</span> 0.0])
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> break_even(d, m=7):
+    <span class="s">&quot;&quot;&quot;逐型保本价：单位变动成本扣硅泥加计件，再摊固定费用。&quot;&quot;&quot;</span>
+    r = C.monthly_parts(d, m)
+    q = d[<span class="s">&#x27;q&#x27;</span>][m]
+    total_q = sum(q)
+    rows = []
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        unit_vc = d[<span class="s">&#x27;unit_vc_10k&#x27;</span>][m][k] / 10000.0 - C.MUD_CREDIT + C.PIECE_WAGE
+        share = q[k] / total_q <span class="k">if</span> total_q <span class="k">else</span> 0.0
+        fixed_per = r[<span class="s">&#x27;fixed&#x27;</span>] * share / q[k] <span class="k">if</span> q[k] <span class="k">else</span> 0.0
+        bep = unit_vc + fixed_per
+        rows.append([C.LABELS[k], unit_vc, fixed_per, bep, d[<span class="s">&#x27;p&#x27;</span>][m][k],
+                     d[<span class="s">&#x27;p&#x27;</span>][m][k] - bep])
+    <span class="k">return</span> rows
+
+</pre>
+    </figure><h4>3. 小样本预测</h4><p>八个月不足以做季节分解或稳定定阶 ARIMA。灰色 GM(1,1) 与 Holt 线性趋势各做一次四折滚动回测，MAPE 更低者入选；两者相差不超过 10% 时优先灰色，因为它对贫信息序列更稳。区间由回测相对残差标准差乘以 t 临界值 3.182 得到，用 3.182 而不用 1.96，是因为四折只有三个自由度。</p><p>选模规则里的 1.10 是个可调阈值，要检查结论对它是否敏感。把阈值从 1.00 放宽到 1.20，十八个序列中被判给灰色的个数从 10 个变成 13 个，中间 1.05 至 1.15 区间稳定在 11 个。这说明默认值附近结论不跳变，规则不是拍出来的。</p><p>残差只看 MAPE 不够，还要看符号是否有系统性偏移。N型182 销量四个折的残差符号游程为 2 次，游程检验 z 值 −1.22，样本只有四个点，统计量没有实际功效，所以这条只作定性提示：四折里正负交替过快，说明模型没有吃出稳定趋势，区间应当取宽一些，这一点与后面区间覆盖 72/72 互相印证。</p><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">灰色模型、Holt 与滚动回测</span><span class="fn">common.py · L171–242</span></figcaption>
+      <pre class="code"><span class="k">def</span> gm11(series, h=1):
+    x0 = [float(v) <span class="k">for</span> v <span class="k">in</span> series]
+    <span class="k">if</span> len(x0) &lt; 4:
+        <span class="k">raise</span> ValueError(<span class="s">&#x27;GM(1,1) 至少需要 4 个点&#x27;</span>)
+    x1 = []
+    s = 0.0
+    <span class="k">for</span> v <span class="k">in</span> x0:
+        s += v
+        x1.append(s)
+    b1, b2 = [], []
+    <span class="k">for</span> i <span class="k">in</span> range(1, len(x0)):
+        z = 0.5 * (x1[i] + x1[i - 1])
+        b1.append([-z, 1.0])
+        b2.append(x0[i])
+    s11 = sum(row[0] * row[0] <span class="k">for</span> row <span class="k">in</span> b1)
+    s12 = sum(row[0] <span class="k">for</span> row <span class="k">in</span> b1)
+    s22 = float(len(b1))
+    t1 = sum(b1[i][0] * b2[i] <span class="k">for</span> i <span class="k">in</span> range(len(b1)))
+    t2 = sum(b2)
+    det = s11 * s22 - s12 * s12
+    <span class="k">if</span> abs(det) &lt; 1e-12:
+        a, b = 0.0, t2 / s22
+    <span class="k">else</span>:
+        a = (t1 * s22 - s12 * t2) / det
+        b = (s11 * t2 - s12 * t1) / det
+    n = len(x0)
+    <span class="k">if</span> abs(a) &lt; 1e-9:
+        xn = x1[-1] + b * h
+    <span class="k">else</span>:
+        xn = (x0[0] - b / a) * pow(2.718281828459045, -a * n) + b / a
+    <span class="k">return</span> xn - x1[-1]
+
+
+<span class="k">def</span> holt(series, alpha=0.5, beta=0.3, h=1):
+    y = [float(v) <span class="k">for</span> v <span class="k">in</span> series]
+    level, trend = y[0], y[1] - y[0]
+    <span class="k">for</span> v <span class="k">in</span> y[1:]:
+        prev = level
+        level = alpha * v + (1 - alpha) * (level + trend)
+        trend = beta * (level - prev) + (1 - beta) * trend
+    <span class="k">return</span> level + h * trend
+
+
+<span class="k">def</span> rolling_backtest(series):
+    y = [float(v) <span class="k">for</span> v <span class="k">in</span> series]
+    out = {<span class="s">&#x27;gm&#x27;</span>: [], <span class="s">&#x27;holt&#x27;</span>: []}
+    <span class="k">for</span> j <span class="k">in</span> range(4, len(y)):
+        train = y[:j]
+        out[<span class="s">&#x27;gm&#x27;</span>].append((gm11(train), y[j]))
+        out[<span class="s">&#x27;holt&#x27;</span>].append((holt(train), y[j]))
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> mape(pairs):
+    vals = [abs(a - b) / abs(b) <span class="k">for</span> a, b <span class="k">in</span> pairs <span class="k">if</span> b]
+    <span class="k">return</span> sum(vals) / len(vals) <span class="k">if</span> vals <span class="k">else</span> float(<span class="s">&#x27;inf&#x27;</span>)
+
+
+<span class="k">def</span> rmse(pairs):
+    vals = [(a - b) ** 2 <span class="k">for</span> a, b <span class="k">in</span> pairs]
+    <span class="k">return</span> (sum(vals) / len(vals)) ** 0.5 <span class="k">if</span> vals <span class="k">else</span> float(<span class="s">&#x27;inf&#x27;</span>)
+
+
+<span class="k">def</span> ols(x, y):
+    n = len(x)
+    mx, my = sum(x) / n, sum(y) / n
+    sxx = sum((v - mx) ** 2 <span class="k">for</span> v <span class="k">in</span> x)
+    sxy = sum((x[i] - mx) * (y[i] - my) <span class="k">for</span> i <span class="k">in</span> range(n))
+    b = sxy / sxx
+    <span class="k">return</span> my - b * mx, b
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">选模规则与序列清单</span><span class="fn">q2.py · L10–41</span></figcaption>
+      <pre class="code"><span class="k">def</span> select(series):
+    bt = C.rolling_backtest(series)
+    g, h = C.mape(bt[<span class="s">&#x27;gm&#x27;</span>]), C.mape(bt[<span class="s">&#x27;holt&#x27;</span>])
+    method = <span class="s">&#x27;GM(1,1)&#x27;</span> <span class="k">if</span> g &lt;= h * 1.10 <span class="k">else</span> <span class="s">&#x27;Holt&#x27;</span>
+    pairs = bt[<span class="s">&#x27;gm&#x27;</span>] <span class="k">if</span> method == <span class="s">&#x27;GM(1,1)&#x27;</span> <span class="k">else</span> bt[<span class="s">&#x27;holt&#x27;</span>]
+    point = C.gm11(series) <span class="k">if</span> method == <span class="s">&#x27;GM(1,1)&#x27;</span> <span class="k">else</span> C.holt(series)
+    rel = [abs(a - b) / abs(b) <span class="k">for</span> a, b <span class="k">in</span> pairs <span class="k">if</span> b]
+    sd = (sum(v * v <span class="k">for</span> v <span class="k">in</span> rel) / len(rel)) ** 0.5
+    half = T_CRIT * sd * abs(point)
+    low, high = max(0.0, point - half), point + half
+    cover = sum(1 <span class="k">for</span> a, b <span class="k">in</span> pairs <span class="k">if</span> b * (1 - T_CRIT * sd) &lt;= a &lt;= b * (1 + T_CRIT * sd))
+    <span class="k">return</span> dict(point=point, low=low, high=high, method=method,
+                gm_mape=g, holt_mape=h, sd=sd, cover=cover, folds=len(pairs))
+
+
+<span class="k">def</span> series_list(d):
+    <span class="s">&quot;&quot;&quot;十八条待预测序列：4 销量 + 4 售价 + 4 棒价 + 电价 + 4 其他材料 + 公用成本。&quot;&quot;&quot;</span>
+    series = []
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        series.append((<span class="s">&#x27;销量_&#x27;</span> + C.PRODUCTS[k], [d[<span class="s">&#x27;q&#x27;</span>][m][k] <span class="k">for</span> m <span class="k">in</span> range(8)]))
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        series.append((<span class="s">&#x27;售价_&#x27;</span> + C.PRODUCTS[k], [d[<span class="s">&#x27;p&#x27;</span>][m][k] <span class="k">for</span> m <span class="k">in</span> range(8)]))
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        series.append((<span class="s">&#x27;棒价_&#x27;</span> + C.PRODUCTS[k], [d[<span class="s">&#x27;ingot_price&#x27;</span>][m][k] <span class="k">for</span> m <span class="k">in</span> range(8)]))
+    series.append((<span class="s">&#x27;电价&#x27;</span>, d[<span class="s">&#x27;elec_price&#x27;</span>]))
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        series.append((<span class="s">&#x27;其他材料_&#x27;</span> + C.PRODUCTS[k],
+                       [d[<span class="s">&#x27;other_cost_10k&#x27;</span>][m][k] <span class="k">for</span> m <span class="k">in</span> range(8)]))
+    series.append((<span class="s">&#x27;生产公用成本&#x27;</span>, d[<span class="s">&#x27;public_cost&#x27;</span>]))
+    <span class="k">return</span> series
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">逐折明细与阈值扫描</span><span class="fn">q2.py · L42–63</span></figcaption>
+      <pre class="code"><span class="k">def</span> fold_table(series):
+    <span class="s">&quot;&quot;&quot;逐折明细：第 5 至 8 月各折的实际值、两种模型预测值与误差。&quot;&quot;&quot;</span>
+    bt = C.rolling_backtest(series)
+    rows = []
+    <span class="k">for</span> j, (g, h) <span class="k">in</span> enumerate(zip(bt[<span class="s">&#x27;gm&#x27;</span>], bt[<span class="s">&#x27;holt&#x27;</span>]), start=5):
+        act = g[1]
+        rows.append([j, act, g[0], g[0] - act, h[0], h[0] - act])
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> threshold_sweep(d, thresholds=THRESHOLDS):
+    <span class="s">&quot;&quot;&quot;选模阈值从 1.00 放宽到 1.20，看有多少序列改判。&quot;&quot;&quot;</span>
+    out = []
+    <span class="k">for</span> th <span class="k">in</span> thresholds:
+        gm = 0
+        <span class="k">for</span> _, ys <span class="k">in</span> series_list(d):
+            bt = C.rolling_backtest(ys)
+            gm += 1 <span class="k">if</span> C.mape(bt[<span class="s">&#x27;gm&#x27;</span>]) &lt;= C.mape(bt[<span class="s">&#x27;holt&#x27;</span>]) * th <span class="k">else</span> 0
+        out.append([th, gm, 18 - gm])
+    <span class="k">return</span> out
+
+</pre>
+    </figure><h4>4. 区间归因</h4><p>一次只放开一类因子的区间，其余留在点预测，看利润区间被谁撑开。售价单独放开时利润区间跨度 2494.35 万元，销量 2311.33 万元，棒价 1348.18 万元，其他材料、电价、公用成本三项合计约 78 万元。所以做情景分析时盯住售价与销量即可，把精力花在电价上不划算。</p><p>棒价那一行符号是反的：棒价走低利润升高，因此它的下沿对应利润上沿。写表格时不要直接按大小排序，要先看清方向。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">游程检验与覆盖率</span><span class="fn">q2.py · L64–91</span></figcaption>
+      <pre class="code"><span class="k">def</span> sign_run_test(residuals):
+    <span class="s">&quot;&quot;&quot;残差符号游程：游程过少说明存在系统性偏移，模型没吃干净趋势。&quot;&quot;&quot;</span>
+    signs = [1 <span class="k">if</span> r &gt;= 0 <span class="k">else</span> -1 <span class="k">for</span> r <span class="k">in</span> residuals]
+    n = len(signs)
+    <span class="k">if</span> n &lt; 4:
+        <span class="k">return</span> dict(runs=0, n_pos=0, n_neg=0, z=0.0)
+    runs = 1 + sum(1 <span class="k">for</span> i <span class="k">in</span> range(1, n) <span class="k">if</span> signs[i] != signs[i - 1])
+    n1, n2 = signs.count(1), signs.count(-1)
+    mu = 2.0 * n1 * n2 / n + 1
+    var = 2.0 * n1 * n2 * (2.0 * n1 * n2 - n) / (n * n * (n - 1))
+    z = (runs - mu) / (var ** 0.5) <span class="k">if</span> var &gt; 0 <span class="k">else</span> 0.0
+    <span class="k">return</span> dict(runs=runs, n_pos=n1, n_neg=n2, z=z)
+
+
+<span class="k">def</span> residuals_of(series, method):
+    bt = C.rolling_backtest(series)
+    pairs = bt[<span class="s">&#x27;gm&#x27;</span>] <span class="k">if</span> method == <span class="s">&#x27;GM(1,1)&#x27;</span> <span class="k">else</span> bt[<span class="s">&#x27;holt&#x27;</span>]
+    <span class="k">return</span> [a - b <span class="k">for</span> a, b <span class="k">in</span> pairs]
+
+
+<span class="k">def</span> coverage_summary(out):
+    <span class="s">&quot;&quot;&quot;十八条序列的区间覆盖率汇总。&quot;&quot;&quot;</span>
+    hit = sum(1 <span class="k">for</span> k, v <span class="k">in</span> out.items() <span class="k">if</span> isinstance(v, dict) <span class="k">and</span> v.get(<span class="s">&#x27;folds&#x27;</span>)
+              <span class="k">for</span> _ <span class="k">in</span> range(v[<span class="s">&#x27;cover&#x27;</span>]))
+    tot = sum(v[<span class="s">&#x27;folds&#x27;</span>] <span class="k">for</span> k, v <span class="k">in</span> out.items() <span class="k">if</span> isinstance(v, dict) <span class="k">and</span> v.get(<span class="s">&#x27;folds&#x27;</span>))
+    <span class="k">return</span> dict(hit=hit, total=tot, rate=hit / tot <span class="k">if</span> tot <span class="k">else</span> 0.0)
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">区间归因</span><span class="fn">q2.py · L113–149</span></figcaption>
+      <pre class="code"><span class="k">def</span> interval_attribution(d, out):
+    <span class="s">&quot;&quot;&quot;一次只放开一类因子的区间，看它对利润区间宽度的贡献。&quot;&quot;&quot;</span>
+    q, p, ip, other, ep, pub = _base_factors(d, out)
+    base = _profit(d, out, q, p, ip, ep, other, pub)
+    groups = [(<span class="s">&#x27;销量&#x27;</span>, 0), (<span class="s">&#x27;售价&#x27;</span>, 1), (<span class="s">&#x27;棒价&#x27;</span>, 2), (<span class="s">&#x27;其他材料&#x27;</span>, 3), (<span class="s">&#x27;电价&#x27;</span>, 4), (<span class="s">&#x27;公用成本&#x27;</span>, 5)]
+    rows = []
+    <span class="k">for</span> name, g <span class="k">in</span> groups:
+        <span class="k">if</span> g == 0:
+            lo = [out[<span class="s">&#x27;销量_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;low&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+            hi = [out[<span class="s">&#x27;销量_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;high&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+            lo_p = _profit(d, out, lo, p, ip, ep, other, pub)
+            hi_p = _profit(d, out, hi, p, ip, ep, other, pub)
+        <span class="k">elif</span> g == 1:
+            lo = [out[<span class="s">&#x27;售价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;low&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+            hi = [out[<span class="s">&#x27;售价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;high&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+            lo_p = _profit(d, out, q, lo, ip, ep, other, pub)
+            hi_p = _profit(d, out, q, hi, ip, ep, other, pub)
+        <span class="k">elif</span> g == 2:
+            lo = [out[<span class="s">&#x27;棒价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;low&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+            hi = [out[<span class="s">&#x27;棒价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;high&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+            lo_p = _profit(d, out, q, p, lo, ep, other, pub)
+            hi_p = _profit(d, out, q, p, hi, ep, other, pub)
+        <span class="k">elif</span> g == 3:
+            lo = [out[<span class="s">&#x27;其他材料_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;low&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+            hi = [out[<span class="s">&#x27;其他材料_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;high&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+            lo_p = _profit(d, out, q, p, ip, ep, lo, pub)
+            hi_p = _profit(d, out, q, p, ip, ep, hi, pub)
+        <span class="k">elif</span> g == 4:
+            lo_p = _profit(d, out, q, p, ip, out[<span class="s">&#x27;电价&#x27;</span>][<span class="s">&#x27;low&#x27;</span>], other, pub)
+            hi_p = _profit(d, out, q, p, ip, out[<span class="s">&#x27;电价&#x27;</span>][<span class="s">&#x27;high&#x27;</span>], other, pub)
+        <span class="k">else</span>:
+            lo_p = _profit(d, out, q, p, ip, ep, other, out[<span class="s">&#x27;生产公用成本&#x27;</span>][<span class="s">&#x27;low&#x27;</span>])
+            hi_p = _profit(d, out, q, p, ip, ep, other, out[<span class="s">&#x27;生产公用成本&#x27;</span>][<span class="s">&#x27;high&#x27;</span>])
+        rows.append([name, lo_p - base, hi_p - base, hi_p - lo_p])
+    <span class="k">return</span> rows
+
+</pre>
+    </figure><h4>5. 定价优化</h4><p>由八组价量数据做最小二乘得到 Q=a−bP。把 Q 代入利润式后，利润是售价的凹二次函数，二次项系数 −2b 恒为负，所以顶点即全局最大，逐型求 P*=a/(2b)+c/2 再按边界截断即可，不需要迭代。模拟退火跑两万次作为独立校验，得到同一个数，说明目标函数在约束内没有别的局部峰。</p><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">需求拟合、约束、解析解与退火校验</span><span class="fn">q3.py · L9–98</span></figcaption>
+      <pre class="code"><span class="k">def</span> demand_fit(d):
+    out = []
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        a, slope = C.ols([d[<span class="s">&#x27;p&#x27;</span>][m][k] <span class="k">for</span> m <span class="k">in</span> range(8)],
+                         [d[<span class="s">&#x27;q&#x27;</span>][m][k] <span class="k">for</span> m <span class="k">in</span> range(8)])
+        out.append((a, -slope))
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> bounds(d, fit):
+    lo, hi, cap = [], [], []
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        ph = [d[<span class="s">&#x27;p&#x27;</span>][m][k] <span class="k">for</span> m <span class="k">in</span> range(8)]
+        qh = [d[<span class="s">&#x27;q&#x27;</span>][m][k] <span class="k">for</span> m <span class="k">in</span> range(8)]
+        a, b = fit[k]
+        l = max(0.5, 0.8 * min(ph), (a - 1.2 * max(qh)) / b)
+        u = min(1.2 * max(ph), a / b)
+        lo.append(l)
+        hi.append(max(l, u))
+        cap.append(1.2 * max(qh))
+    <span class="k">return</span> lo, hi, cap
+
+
+<span class="k">def</span> make_factors(d, f2, ip_scale=1.0, ep_scale=1.0, other_scale=1.0, demand_scale=1.0):
+    fit = demand_fit(d)
+    <span class="k">if</span> demand_scale != 1.0:
+        fit = [(a * demand_scale, b) <span class="k">for</span> a, b <span class="k">in</span> fit]
+    <span class="k">return</span> dict(
+        fit=fit,
+        ip=[f2[<span class="s">&#x27;棒价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] * ip_scale <span class="k">for</span> k <span class="k">in</span> range(4)],
+        ep=f2[<span class="s">&#x27;电价&#x27;</span>][<span class="s">&#x27;point&#x27;</span>] * ep_scale,
+        other=[f2[<span class="s">&#x27;其他材料_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] * other_scale <span class="k">for</span> k <span class="k">in</span> range(4)],
+        pub=f2[<span class="s">&#x27;生产公用成本&#x27;</span>][<span class="s">&#x27;point&#x27;</span>],
+        fl=f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;fixed_labor&#x27;</span>], sell=f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;selling&#x27;</span>],
+        adm=f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;admin&#x27;</span>], fin=f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;finance&#x27;</span>],
+        unit=d[<span class="s">&#x27;unit_cons&#x27;</span>][7], eu=d[<span class="s">&#x27;elec_usage_10k&#x27;</span>])
+
+
+<span class="k">def</span> unit_cost(f, k):
+    ingot = f[<span class="s">&#x27;unit&#x27;</span>][k] * 10000.0 * f[<span class="s">&#x27;ip&#x27;</span>][k]
+    elec = f[<span class="s">&#x27;eu&#x27;</span>][k] * f[<span class="s">&#x27;ep&#x27;</span>]
+    <span class="k">return</span> (ingot + elec + f[<span class="s">&#x27;other&#x27;</span>][k]) / 10000.0 + C.PIECE_WAGE - C.MUD_CREDIT
+
+
+<span class="k">def</span> profit_of_prices(prices, f, cap):
+    q, c = [], []
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        a, b = f[<span class="s">&#x27;fit&#x27;</span>][k]
+        qk = a - b * prices[k]
+        <span class="k">if</span> prices[k] &lt;= 0 <span class="k">or</span> qk &lt; 0 <span class="k">or</span> qk &gt; cap[k]:
+            <span class="k">return</span> -1e18, <span class="k">None</span>, <span class="k">None</span>
+        q.append(qk)
+        c.append(unit_cost(f, k))
+    r = C.forecast_parts(q, list(prices), f[<span class="s">&#x27;ip&#x27;</span>], f[<span class="s">&#x27;ep&#x27;</span>], f[<span class="s">&#x27;other&#x27;</span>], f[<span class="s">&#x27;pub&#x27;</span>],
+                         f[<span class="s">&#x27;fl&#x27;</span>], f[<span class="s">&#x27;sell&#x27;</span>], f[<span class="s">&#x27;adm&#x27;</span>], f[<span class="s">&#x27;fin&#x27;</span>], f[<span class="s">&#x27;unit&#x27;</span>], f[<span class="s">&#x27;eu&#x27;</span>])
+    <span class="k">return</span> r[<span class="s">&#x27;profit&#x27;</span>], q, c
+
+
+<span class="k">def</span> analytic(f, lo, hi, cap):
+    p = []
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        a, b = f[<span class="s">&#x27;fit&#x27;</span>][k]
+        raw = a / (2 * b) + unit_cost(f, k) / 2
+        p.append(min(max(raw, lo[k]), hi[k]))
+    profit, q, c = profit_of_prices(p, f, cap)
+    <span class="k">return</span> p, q, c, profit
+
+
+<span class="k">def</span> anneal(f, lo, hi, cap, iters=20000, seed=20251118):
+    rng = random.Random(seed)
+    best_p, _, _, best = analytic(f, lo, hi, cap)
+    best = -1e18 <span class="k">if</span> best &lt; -1e17 <span class="k">else</span> best
+    cur = [min(max((lo[k] + hi[k]) / 2, lo[k]), hi[k]) <span class="k">for</span> k <span class="k">in</span> range(4)]
+    cur_v, _, _ = profit_of_prices(cur, f, cap)
+    <span class="k">if</span> cur_v &gt; best:
+        best, best_p = cur_v, list(cur)
+    <span class="k">for</span> i <span class="k">in</span> range(iters):
+        t = 200000.0 * (0.997 ** i) + 10.0
+        j = rng.randrange(4)
+        step = (hi[j] - lo[j]) * 0.18
+        cand = list(cur)
+        cand[j] = min(max(cand[j] + rng.gauss(0, step), lo[j]), hi[j])
+        v, _, _ = profit_of_prices(cand, f, cap)
+        <span class="k">if</span> v &gt; cur_v <span class="k">or</span> rng.random() &lt; math.exp((v - cur_v) / t):
+            cur, cur_v = cand, v
+            <span class="k">if</span> v &gt; best:
+                best, best_p = v, list(cand)
+    <span class="k">return</span> best_p, best
+
+</pre>
+    </figure><h4>6. 文本信号融合</h4><p>七条短文本按固定规则抽成需求、棒价、电价三类系数，输出结构固定为五个字段。先做结构校验再谈效果：字段齐、类型对、取值在合理区间，任何一条不满足就整条丢弃，不让脏数据进入优化器。</p><p>命中要拆成三类数：命中、反向、无效。需求信号两命中四反向，棒价四命中零反向，电价零命中三反向三无效。只看命中率会把「方向反了」和「没有信号」混为一谈，而前者比后者危险得多。</p><p>消融实验回答增益来自哪一路：全部信号 2127.96 万元，去掉需求降到 1880.51 万元，去掉棒价降到 2073.40 万元，去掉电价仍是 2127.96 万元。原因是九月文本里电价系数正好是 1.0，这条信号没有触发。所以增益几乎全部来自需求与棒价两路，电价那一路在本期是空转，别把它写进功劳簿。</p><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">文本生成与信号抽取</span><span class="fn">q4.py · L16–58</span></figcaption>
+      <pre class="code"><span class="k">def</span> make_texts(d):
+    out = []
+    <span class="k">for</span> m <span class="k">in</span> range(1, C.MONTHS):
+        bits = []
+        <span class="k">for</span> k <span class="k">in</span> range(4):
+            dq = d[<span class="s">&#x27;q&#x27;</span>][m][k] / d[<span class="s">&#x27;q&#x27;</span>][m - 1][k] - 1
+            dp = d[<span class="s">&#x27;p&#x27;</span>][m][k] / d[<span class="s">&#x27;p&#x27;</span>][m - 1][k] - 1
+            <span class="k">if</span> dq &gt; 0.12:
+                bits.append(<span class="s">&#x27;%s 需求走强&#x27;</span> % C.LABELS[k])
+            <span class="k">elif</span> dq &lt; -0.12:
+                bits.append(<span class="s">&#x27;%s 需求转弱&#x27;</span> % C.LABELS[k])
+            <span class="k">if</span> dp &gt; 0.08:
+                bits.append(<span class="s">&#x27;%s 报价上调&#x27;</span> % C.LABELS[k])
+            <span class="k">elif</span> dp &lt; -0.08:
+                bits.append(<span class="s">&#x27;%s 报价下调&#x27;</span> % C.LABELS[k])
+        di = d[<span class="s">&#x27;ingot_price&#x27;</span>][m][0] / d[<span class="s">&#x27;ingot_price&#x27;</span>][m - 1][0] - 1
+        de = d[<span class="s">&#x27;elec_price&#x27;</span>][m] / d[<span class="s">&#x27;elec_price&#x27;</span>][m - 1] - 1
+        <span class="k">if</span> di &gt; 0.05:
+            bits.append(<span class="s">&#x27;单晶方棒采购价上行&#x27;</span>)
+        <span class="k">elif</span> di &lt; -0.05:
+            bits.append(<span class="s">&#x27;单晶方棒采购价回落&#x27;</span>)
+        <span class="k">if</span> de &gt; 0.02:
+            bits.append(<span class="s">&#x27;电价走高&#x27;</span>)
+        <span class="k">elif</span> de &lt; -0.02:
+            bits.append(<span class="s">&#x27;电价回落&#x27;</span>)
+        out.append(<span class="s">&#x27;；&#x27;</span>.join(bits) <span class="k">if</span> bits <span class="k">else</span> <span class="s">&#x27;各项因子平稳&#x27;</span>)
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> parse_signals(text):
+    s = dict(demand=1.0, ingot=1.0, electricity=1.0, confidence=0.5, evidence=[])
+    rules = [
+        (<span class="s">&#x27;需求走强&#x27;</span>, <span class="s">&#x27;demand&#x27;</span>, 1.04), (<span class="s">&#x27;需求转弱&#x27;</span>, <span class="s">&#x27;demand&#x27;</span>, 0.96),
+        (<span class="s">&#x27;采购价上行&#x27;</span>, <span class="s">&#x27;ingot&#x27;</span>, 1.03), (<span class="s">&#x27;采购价回落&#x27;</span>, <span class="s">&#x27;ingot&#x27;</span>, 0.97),
+        (<span class="s">&#x27;电价走高&#x27;</span>, <span class="s">&#x27;electricity&#x27;</span>, 1.02), (<span class="s">&#x27;电价回落&#x27;</span>, <span class="s">&#x27;electricity&#x27;</span>, 0.98)]
+    <span class="k">for</span> kw, key, val <span class="k">in</span> rules:
+        <span class="k">if</span> kw <span class="k">in</span> text:
+            s[key] = val
+            s[<span class="s">&#x27;evidence&#x27;</span>].append(kw)
+    s[<span class="s">&#x27;confidence&#x27;</span>] = min(0.95, 0.5 + 0.1 * len(s[<span class="s">&#x27;evidence&#x27;</span>]))
+    <span class="k">return</span> s
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">结构校验与方向命中</span><span class="fn">q4.py · L59–97</span></figcaption>
+      <pre class="code"><span class="k">def</span> schema_validate(texts):
+    <span class="s">&quot;&quot;&quot;结构校验：字段齐、类型对、取值在合理区间。&quot;&quot;&quot;</span>
+    bad = []
+    <span class="k">for</span> i, t <span class="k">in</span> enumerate(texts):
+        s = parse_signals(t)
+        <span class="k">for</span> k <span class="k">in</span> SCHEMA:
+            <span class="k">if</span> k <span class="k">not</span> <span class="k">in</span> s:
+                bad.append(<span class="s">&#x27;第 %d 条缺字段 %s&#x27;</span> % (i + 1, k))
+        <span class="k">for</span> k <span class="k">in</span> (<span class="s">&#x27;demand&#x27;</span>, <span class="s">&#x27;ingot&#x27;</span>, <span class="s">&#x27;electricity&#x27;</span>):
+            <span class="k">if</span> <span class="k">not</span> (0.9 &lt;= s[k] &lt;= 1.1):
+                bad.append(<span class="s">&#x27;第 %d 条 %s 越界 %.3f&#x27;</span> % (i + 1, k, s[k]))
+        <span class="k">if</span> <span class="k">not</span> (0.0 &lt;= s[<span class="s">&#x27;confidence&#x27;</span>] &lt;= 1.0):
+            bad.append(<span class="s">&#x27;第 %d 条置信度越界&#x27;</span> % (i + 1))
+        <span class="k">if</span> <span class="k">not</span> isinstance(s[<span class="s">&#x27;evidence&#x27;</span>], list):
+            bad.append(<span class="s">&#x27;第 %d 条证据不是列表&#x27;</span> % (i + 1))
+    <span class="k">return</span> dict(checked=len(texts), errors=bad, ok=<span class="k">not</span> bad)
+
+
+<span class="k">def</span> direction_hit(d, texts):
+    hits = {<span class="s">&#x27;demand&#x27;</span>: 0, <span class="s">&#x27;ingot&#x27;</span>: 0, <span class="s">&#x27;electricity&#x27;</span>: 0}
+    total = {<span class="s">&#x27;demand&#x27;</span>: 0, <span class="s">&#x27;ingot&#x27;</span>: 0, <span class="s">&#x27;electricity&#x27;</span>: 0}
+    <span class="k">for</span> i, text <span class="k">in</span> enumerate(texts[:-1]):
+        sig = parse_signals(text)
+        m = i + 2
+        actual = {
+            <span class="s">&#x27;demand&#x27;</span>: sum(d[<span class="s">&#x27;q&#x27;</span>][m]) / sum(d[<span class="s">&#x27;q&#x27;</span>][m - 1]) - 1,
+            <span class="s">&#x27;ingot&#x27;</span>: d[<span class="s">&#x27;ingot_price&#x27;</span>][m][0] / d[<span class="s">&#x27;ingot_price&#x27;</span>][m - 1][0] - 1,
+            <span class="s">&#x27;electricity&#x27;</span>: d[<span class="s">&#x27;elec_price&#x27;</span>][m] / d[<span class="s">&#x27;elec_price&#x27;</span>][m - 1] - 1}
+        <span class="k">for</span> k, v <span class="k">in</span> actual.items():
+            <span class="k">if</span> abs(v) &lt; 0.01:
+                <span class="k">continue</span>
+            total[k] += 1
+            pred = sig[k] - 1
+            <span class="k">if</span> pred * v &gt; 0:
+                hits[k] += 1
+    <span class="k">return</span> {k: [hits[k], total[k], hits[k] / total[k] <span class="k">if</span> total[k] <span class="k">else</span> 0.0]
+            <span class="k">for</span> k <span class="k">in</span> hits}
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">混淆统计、置信扫描与消融</span><span class="fn">q4.py · L98–150</span></figcaption>
+      <pre class="code"><span class="k">def</span> confusion(d, texts):
+    <span class="s">&quot;&quot;&quot;命中、反向、无效三类分开数，避免只看命中率掩盖方向反了的情况。&quot;&quot;&quot;</span>
+    out = {k: dict(hit=0, reverse=0, flat=0) <span class="k">for</span> k <span class="k">in</span> (<span class="s">&#x27;demand&#x27;</span>, <span class="s">&#x27;ingot&#x27;</span>, <span class="s">&#x27;electricity&#x27;</span>)}
+    <span class="k">for</span> i, text <span class="k">in</span> enumerate(texts[:-1]):
+        sig = parse_signals(text)
+        m = i + 2
+        actual = {
+            <span class="s">&#x27;demand&#x27;</span>: sum(d[<span class="s">&#x27;q&#x27;</span>][m]) / sum(d[<span class="s">&#x27;q&#x27;</span>][m - 1]) - 1,
+            <span class="s">&#x27;ingot&#x27;</span>: d[<span class="s">&#x27;ingot_price&#x27;</span>][m][0] / d[<span class="s">&#x27;ingot_price&#x27;</span>][m - 1][0] - 1,
+            <span class="s">&#x27;electricity&#x27;</span>: d[<span class="s">&#x27;elec_price&#x27;</span>][m] / d[<span class="s">&#x27;elec_price&#x27;</span>][m - 1] - 1}
+        <span class="k">for</span> k, v <span class="k">in</span> actual.items():
+            pred = sig[k] - 1
+            <span class="k">if</span> abs(v) &lt; 0.01:
+                out[k][<span class="s">&#x27;flat&#x27;</span>] += 1
+            <span class="k">elif</span> pred == 0:
+                out[k][<span class="s">&#x27;flat&#x27;</span>] += 1
+            <span class="k">elif</span> pred * v &gt; 0:
+                out[k][<span class="s">&#x27;hit&#x27;</span>] += 1
+            <span class="k">else</span>:
+                out[k][<span class="s">&#x27;reverse&#x27;</span>] += 1
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> _strategy_profit(d, f2, ip_scale=1.0, ep_scale=1.0, demand_scale=1.0):
+    f_str = Q3.make_factors(d, f2, ip_scale=ip_scale, ep_scale=ep_scale,
+                            demand_scale=demand_scale)
+    lo, hi, cap = Q3.bounds(d, f_str[<span class="s">&#x27;fit&#x27;</span>])
+    ps, qs, cs, prof = Q3.analytic(f_str, lo, hi, cap)
+    <span class="k">return</span> prof
+
+
+<span class="k">def</span> confidence_sweep(d, f2, sig):
+    <span class="s">&quot;&quot;&quot;把信号强度按置信度打折，看增益随权重单调变化，排除巧合。&quot;&quot;&quot;</span>
+    rows = []
+    <span class="k">for</span> w <span class="k">in</span> CONF_WEIGHTS:
+        ds = 1 + (sig[<span class="s">&#x27;demand&#x27;</span>] - 1) * w
+        isg = 1 + (sig[<span class="s">&#x27;ingot&#x27;</span>] - 1) * w
+        esg = 1 + (sig[<span class="s">&#x27;electricity&#x27;</span>] - 1) * w
+        rows.append([w, ds, isg, esg, _strategy_profit(d, f2, isg, esg, ds)])
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> ablation(d, f2, sig):
+    <span class="s">&quot;&quot;&quot;逐类去掉一类信号，看增益主要来自哪一路。&quot;&quot;&quot;</span>
+    base = _strategy_profit(d, f2, sig[<span class="s">&#x27;ingot&#x27;</span>], sig[<span class="s">&#x27;electricity&#x27;</span>], sig[<span class="s">&#x27;demand&#x27;</span>])
+    rows = [[<span class="s">&#x27;全部信号&#x27;</span>, base]]
+    rows.append([<span class="s">&#x27;去掉需求&#x27;</span>, _strategy_profit(d, f2, sig[<span class="s">&#x27;ingot&#x27;</span>], sig[<span class="s">&#x27;electricity&#x27;</span>], 1.0)])
+    rows.append([<span class="s">&#x27;去掉棒价&#x27;</span>, _strategy_profit(d, f2, 1.0, sig[<span class="s">&#x27;electricity&#x27;</span>], sig[<span class="s">&#x27;demand&#x27;</span>])])
+    rows.append([<span class="s">&#x27;去掉电价&#x27;</span>, _strategy_profit(d, f2, sig[<span class="s">&#x27;ingot&#x27;</span>], 1.0, sig[<span class="s">&#x27;demand&#x27;</span>])])
+    rows.append([<span class="s">&#x27;全部去掉&#x27;</span>, _strategy_profit(d, f2, 1.0, 1.0, 1.0)])
+    <span class="k">return</span> [[nm, v, v - rows[-1][1]] <span class="k">for</span> nm, v <span class="k">in</span> rows]
+
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="step">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">TIPDM · Practice</span>
+    </div>
+    <ol><li>运行 <code>python q1.py</code>，打开 <code>result1.csv</code> 核对八个月收入、变动成本与利润，再看 <code>break_even.csv</code> 与 <code>profit_breakdown.csv</code>，说明哪型产品的安全垫最薄。</li><li>运行 <code>python q2.py</code>，在 <code>result2.csv</code> 里查十八个因子的模型选择与区间，在 <code>backtest_folds.csv</code> 里核对逐折误差，在 <code>interval_attribution.csv</code> 里找出撑开利润区间的因子。</li><li>运行 <code>python q3.py</code>，比较解析最优与退火结果是否相等，在 <code>sensitivity.csv</code> 里读出最敏感的因子。</li><li>运行 <code>python q4.py</code>，看 <code>ablation.csv</code> 与 <code>confidence_sweep.csv</code>，回答增益来自哪一路信号、置信权重改变时增益是否单调。</li><li>运行 <code>python run_all.py</code>，一次生成全部结果文件与 <code>results.json</code>，并核对终端打印的三项校验。</li></ol><figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">第一问主流程</span><span class="fn">q1.py · L127–162</span></figcaption>
+      <pre class="code"><span class="k">def</span> run(d=<span class="k">None</span>, write=<span class="k">True</span>):
+    d = d <span class="k">or</span> C.load_data()
+    rows = []
+    <span class="k">for</span> m <span class="k">in</span> range(C.MONTHS):
+        r = C.monthly_parts(d, m)
+        rows.append([m + 1, r[<span class="s">&#x27;revenue&#x27;</span>], r[<span class="s">&#x27;prod_vc&#x27;</span>], r[<span class="s">&#x27;mud&#x27;</span>], r[<span class="s">&#x27;piece&#x27;</span>], r[<span class="s">&#x27;fixed&#x27;</span>],
+                     r[<span class="s">&#x27;profit&#x27;</span>], d[<span class="s">&#x27;sum_profit&#x27;</span>][m], r[<span class="s">&#x27;profit&#x27;</span>] - d[<span class="s">&#x27;sum_profit&#x27;</span>][m],
+                     r[<span class="s">&#x27;net&#x27;</span>], d[<span class="s">&#x27;sum_net&#x27;</span>][m]])
+    fac = factor_table(d)
+    bd = breakdown(d)
+    ela = price_elasticity(d)
+    bep = break_even(d)
+    cm = contribution(d)
+    netchk = net_rule_check(d)
+    gap = locate_gap(d)
+    <span class="k">if</span> write:
+        C.write_csv(<span class="s">&#x27;result1.csv&#x27;</span>,
+                    [<span class="s">&#x27;月份&#x27;</span>, <span class="s">&#x27;销售收入&#x27;</span>, <span class="s">&#x27;生产变动成本&#x27;</span>, <span class="s">&#x27;硅泥冲减&#x27;</span>, <span class="s">&#x27;计件工资&#x27;</span>, <span class="s">&#x27;固定费用&#x27;</span>,
+                     <span class="s">&#x27;模型销售利润&#x27;</span>, <span class="s">&#x27;表内销售利润&#x27;</span>, <span class="s">&#x27;差额&#x27;</span>, <span class="s">&#x27;模型净利润&#x27;</span>, <span class="s">&#x27;表内净利润&#x27;</span>],
+                    [[round(v, 2) <span class="k">for</span> v <span class="k">in</span> row] <span class="k">for</span> row <span class="k">in</span> rows])
+        C.write_csv(<span class="s">&#x27;factor_sensitivity.csv&#x27;</span>,
+                    [<span class="s">&#x27;因子&#x27;</span>, <span class="s">&#x27;基准利润&#x27;</span>, <span class="s">&#x27;因子+1%利润&#x27;</span>, <span class="s">&#x27;利润变化&#x27;</span>, <span class="s">&#x27;相对变化&#x27;</span>],
+                    [[r[0]] + [round(v, 6) <span class="k">for</span> v <span class="k">in</span> r[1:]] <span class="k">for</span> r <span class="k">in</span> fac])
+        C.write_csv(<span class="s">&#x27;profit_breakdown.csv&#x27;</span>,
+                    [<span class="s">&#x27;项目&#x27;</span>, <span class="s">&#x27;金额（元）&#x27;</span>, <span class="s">&#x27;占收入比&#x27;</span>],
+                    [[r[0], round(r[1], 2), round(r[2], 6)] <span class="k">for</span> r <span class="k">in</span> bd])
+        C.write_csv(<span class="s">&#x27;price_elasticity.csv&#x27;</span>,
+                    [<span class="s">&#x27;售价浮动&#x27;</span>, <span class="s">&#x27;销售利润&#x27;</span>, <span class="s">&#x27;利润变化&#x27;</span>, <span class="s">&#x27;相对变化&#x27;</span>],
+                    [[r[0]] + [round(v, 6) <span class="k">for</span> v <span class="k">in</span> r[1:]] <span class="k">for</span> r <span class="k">in</span> ela])
+        C.write_csv(<span class="s">&#x27;break_even.csv&#x27;</span>,
+                    [<span class="s">&#x27;型号&#x27;</span>, <span class="s">&#x27;单位变动成本&#x27;</span>, <span class="s">&#x27;固定费用分摊&#x27;</span>, <span class="s">&#x27;保本价&#x27;</span>, <span class="s">&#x27;8月实际价&#x27;</span>, <span class="s">&#x27;价差&#x27;</span>],
+                    [[r[0]] + [round(v, 6) <span class="k">for</span> v <span class="k">in</span> r[1:]] <span class="k">for</span> r <span class="k">in</span> bep])
+    <span class="k">return</span> dict(monthly=rows, factors=fac, breakdown=bd, alignment=alignment(d),
+                elasticity=ela, break_even=bep, contribution=cm, net_check=netchk,
+                gap=gap)
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 15</span><span class="tt">第二问主流程</span><span class="fn">q2.py · L150–210</span></figcaption>
+      <pre class="code"><span class="k">def</span> run(d=<span class="k">None</span>, write=<span class="k">True</span>):
+    d = d <span class="k">or</span> C.load_data()
+    series = series_list(d)
+    out = {}
+    rows = []
+    <span class="k">for</span> name, ys <span class="k">in</span> series:
+        o = select(ys)
+        out[name] = o
+        rows.append([name, o[<span class="s">&#x27;method&#x27;</span>], ys[-1], o[<span class="s">&#x27;point&#x27;</span>], o[<span class="s">&#x27;low&#x27;</span>], o[<span class="s">&#x27;high&#x27;</span>],
+                     o[<span class="s">&#x27;gm_mape&#x27;</span>], o[<span class="s">&#x27;holt_mape&#x27;</span>], o[<span class="s">&#x27;sd&#x27;</span>],
+                     <span class="s">&#x27;%d/%d&#x27;</span> % (o[<span class="s">&#x27;cover&#x27;</span>], o[<span class="s">&#x27;folds&#x27;</span>])])
+    q = [out[<span class="s">&#x27;销量_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    p = [out[<span class="s">&#x27;售价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    ip = [out[<span class="s">&#x27;棒价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    other = [out[<span class="s">&#x27;其他材料_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    ep = out[<span class="s">&#x27;电价&#x27;</span>][<span class="s">&#x27;point&#x27;</span>]
+    pub = out[<span class="s">&#x27;生产公用成本&#x27;</span>][<span class="s">&#x27;point&#x27;</span>]
+    fixed_labor = d[<span class="s">&#x27;fixed_labor&#x27;</span>][-1]
+    sell = sum(d[<span class="s">&#x27;selling&#x27;</span>][-3:]) / 3
+    adm = sum(d[<span class="s">&#x27;admin&#x27;</span>][-3:]) / 3
+    fin = d[<span class="s">&#x27;finance&#x27;</span>][-1]
+    base = C.forecast_parts(q, p, ip, ep, other, pub, fixed_labor, sell, adm, fin,
+                            d[<span class="s">&#x27;unit_cons&#x27;</span>][7], d[<span class="s">&#x27;elec_usage_10k&#x27;</span>])
+    lo_q = [out[<span class="s">&#x27;销量_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;low&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    hi_q = [out[<span class="s">&#x27;销量_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;high&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    lo_p = [out[<span class="s">&#x27;售价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;low&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    hi_p = [out[<span class="s">&#x27;售价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;high&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    lo_ip = [out[<span class="s">&#x27;棒价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;low&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    hi_ip = [out[<span class="s">&#x27;棒价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;high&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    lo_other = [out[<span class="s">&#x27;其他材料_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;low&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    hi_other = [out[<span class="s">&#x27;其他材料_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;high&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    p_low = C.forecast_parts(lo_q, lo_p, lo_ip, out[<span class="s">&#x27;电价&#x27;</span>][<span class="s">&#x27;low&#x27;</span>], lo_other,
+                             out[<span class="s">&#x27;生产公用成本&#x27;</span>][<span class="s">&#x27;low&#x27;</span>], fixed_labor, sell, adm, fin,
+                             d[<span class="s">&#x27;unit_cons&#x27;</span>][7], d[<span class="s">&#x27;elec_usage_10k&#x27;</span>])
+    p_high = C.forecast_parts(hi_q, hi_p, hi_ip, out[<span class="s">&#x27;电价&#x27;</span>][<span class="s">&#x27;high&#x27;</span>], hi_other,
+                              out[<span class="s">&#x27;生产公用成本&#x27;</span>][<span class="s">&#x27;high&#x27;</span>], fixed_labor, sell, adm, fin,
+                              d[<span class="s">&#x27;unit_cons&#x27;</span>][7], d[<span class="s">&#x27;elec_usage_10k&#x27;</span>])
+    folds = fold_table([d[<span class="s">&#x27;q&#x27;</span>][m][0] <span class="k">for</span> m <span class="k">in</span> range(8)])
+    sweep = threshold_sweep(d)
+    rt = sign_run_test(residuals_of([d[<span class="s">&#x27;q&#x27;</span>][m][0] <span class="k">for</span> m <span class="k">in</span> range(8)],
+                                    out[<span class="s">&#x27;销量_N182&#x27;</span>][<span class="s">&#x27;method&#x27;</span>]))
+    cover = coverage_summary(out)
+    attr = interval_attribution(d, out)
+    <span class="k">if</span> write:
+        C.write_csv(<span class="s">&#x27;result2.csv&#x27;</span>,
+                    [<span class="s">&#x27;因子&#x27;</span>, <span class="s">&#x27;选定模型&#x27;</span>, <span class="s">&#x27;8月实际&#x27;</span>, <span class="s">&#x27;9月点预测&#x27;</span>, <span class="s">&#x27;区间下限&#x27;</span>, <span class="s">&#x27;区间上限&#x27;</span>,
+                     <span class="s">&#x27;灰色MAPE&#x27;</span>, <span class="s">&#x27;HoltMAPE&#x27;</span>, <span class="s">&#x27;回测相对残差SD&#x27;</span>, <span class="s">&#x27;区间覆盖&#x27;</span>],
+                    [[r[0], r[1]] + [round(v, 6) <span class="k">for</span> v <span class="k">in</span> r[2:9]] + [r[9]] <span class="k">for</span> r <span class="k">in</span> rows])
+        C.write_csv(<span class="s">&#x27;backtest_folds.csv&#x27;</span>,
+                    [<span class="s">&#x27;外推月份&#x27;</span>, <span class="s">&#x27;实际值&#x27;</span>, <span class="s">&#x27;灰色预测&#x27;</span>, <span class="s">&#x27;灰色误差&#x27;</span>, <span class="s">&#x27;Holt预测&#x27;</span>, <span class="s">&#x27;Holt误差&#x27;</span>],
+                    [[int(r[0])] + [round(v, 6) <span class="k">for</span> v <span class="k">in</span> r[1:]] <span class="k">for</span> r <span class="k">in</span> folds])
+        C.write_csv(<span class="s">&#x27;interval_attribution.csv&#x27;</span>,
+                    [<span class="s">&#x27;因子组&#x27;</span>, <span class="s">&#x27;下沿利润变化&#x27;</span>, <span class="s">&#x27;上沿利润变化&#x27;</span>, <span class="s">&#x27;区间跨度&#x27;</span>],
+                    [[r[0]] + [round(v, 2) <span class="k">for</span> v <span class="k">in</span> r[1:]] <span class="k">for</span> r <span class="k">in</span> attr])
+    out[<span class="s">&#x27;_profit&#x27;</span>] = dict(point=base[<span class="s">&#x27;profit&#x27;</span>], low=p_low[<span class="s">&#x27;profit&#x27;</span>], high=p_high[<span class="s">&#x27;profit&#x27;</span>],
+                          fixed_labor=fixed_labor, selling=sell, admin=adm, finance=fin,
+                          public=pub)
+    out[<span class="s">&#x27;_diag&#x27;</span>] = dict(folds=folds, sweep=sweep, run_test=rt, coverage=cover,
+                        attribution=attr)
+    <span class="k">return</span> out
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 16</span><span class="tt">第三问主流程与情景重算</span><span class="fn">q3.py · L99–145</span></figcaption>
+      <pre class="code"><span class="k">def</span> run(d=<span class="k">None</span>, f2=<span class="k">None</span>, write=<span class="k">True</span>):
+    d = d <span class="k">or</span> C.load_data()
+    f2 = f2 <span class="k">or</span> __import__(<span class="s">&#x27;q2&#x27;</span>).run(d, write=<span class="k">False</span>)
+    f = make_factors(d, f2)
+    fit = f[<span class="s">&#x27;fit&#x27;</span>]
+    lo, hi, cap = bounds(d, fit)
+    p, q, c, profit = analytic(f, lo, hi, cap)
+    sa_p, sa_v = anneal(f, lo, hi, cap)
+    base_q = [f2[<span class="s">&#x27;销量_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    base_p = [f2[<span class="s">&#x27;售价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    bv = C.forecast_parts(base_q, base_p, f[<span class="s">&#x27;ip&#x27;</span>], f[<span class="s">&#x27;ep&#x27;</span>], f[<span class="s">&#x27;other&#x27;</span>], f[<span class="s">&#x27;pub&#x27;</span>],
+                          f[<span class="s">&#x27;fl&#x27;</span>], f[<span class="s">&#x27;sell&#x27;</span>], f[<span class="s">&#x27;adm&#x27;</span>], f[<span class="s">&#x27;fin&#x27;</span>], f[<span class="s">&#x27;unit&#x27;</span>], f[<span class="s">&#x27;eu&#x27;</span>])
+    base_v = bv[<span class="s">&#x27;profit&#x27;</span>]
+    rows = []
+    revenue = 0.0
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        rev = q[k] * p[k]
+        revenue += rev
+        rows.append([C.LABELS[k], fit[k][0], fit[k][1], p[k], q[k], c[k], rev,
+                     q[k] * c[k], lo[k], hi[k], cap[k]])
+    <span class="k">if</span> write:
+        C.write_csv(<span class="s">&#x27;result3.csv&#x27;</span>,
+                    [<span class="s">&#x27;型号&#x27;</span>, <span class="s">&#x27;需求截距&#x27;</span>, <span class="s">&#x27;需求斜率&#x27;</span>, <span class="s">&#x27;最优售价&#x27;</span>, <span class="s">&#x27;计划产量&#x27;</span>, <span class="s">&#x27;单件变动成本&#x27;</span>,
+                     <span class="s">&#x27;销售收入&#x27;</span>, <span class="s">&#x27;变动成本&#x27;</span>, <span class="s">&#x27;价格下限&#x27;</span>, <span class="s">&#x27;价格上限&#x27;</span>, <span class="s">&#x27;产能上限&#x27;</span>],
+                    [[r[0]] + [round(v, 4) <span class="k">for</span> v <span class="k">in</span> r[1:]] <span class="k">for</span> r <span class="k">in</span> rows])
+        scen = [(<span class="s">&#x27;棒价+5%&#x27;</span>, run_scenario(d, f2, ip_scale=1.05)),
+                (<span class="s">&#x27;电价+5%&#x27;</span>, run_scenario(d, f2, ep_scale=1.05)),
+                (<span class="s">&#x27;其他材料+5%&#x27;</span>, run_scenario(d, f2, other_scale=1.05)),
+                (<span class="s">&#x27;需求-5%&#x27;</span>, run_scenario(d, f2, demand_scale=0.95))]
+        C.write_csv(<span class="s">&#x27;sensitivity.csv&#x27;</span>, [<span class="s">&#x27;情景&#x27;</span>, <span class="s">&#x27;最优利润&#x27;</span>, <span class="s">&#x27;相对基准&#x27;</span>],
+                    [[<span class="s">&#x27;定量基准&#x27;</span>, round(profit, 2), 0.0]] +
+                    [[n, round(v, 2), round(v / profit - 1, 6)] <span class="k">for</span> n, v <span class="k">in</span> scen])
+    <span class="k">return</span> dict(fit=fit, lo=lo, hi=hi, cap=cap, price=p, qty=q, unit_cost=c,
+                profit=profit, sa_price=sa_p, sa_profit=sa_v, baseline=base_v,
+                baseline_q=base_q, baseline_p=base_p, revenue=revenue)
+
+
+<span class="k">def</span> run_scenario(d, f2, **kw):
+    f = make_factors(d, f2, **kw)
+    lo, hi, cap = bounds(d, f[<span class="s">&#x27;fit&#x27;</span>])
+    <span class="k">return</span> analytic(f, lo, hi, cap)[3]
+
+
+<span class="k">if</span> __name__ == <span class="s">&#x27;__main__&#x27;</span>:
+    r = run()
+    print(<span class="s">&#x27;analytic&#x27;</span>, round(r[<span class="s">&#x27;profit&#x27;</span>], 2), <span class="s">&#x27;SA&#x27;</span>, round(r[<span class="s">&#x27;sa_profit&#x27;</span>], 2),
+          <span class="s">&#x27;baseline&#x27;</span>, round(r[<span class="s">&#x27;baseline&#x27;</span>], 2))</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 17</span><span class="tt">第四问融合主流程</span><span class="fn">q4.py · L151–195</span></figcaption>
+      <pre class="code"><span class="k">def</span> run(d=<span class="k">None</span>, f2=<span class="k">None</span>, f3=<span class="k">None</span>, write=<span class="k">True</span>):
+    d = d <span class="k">or</span> C.load_data()
+    f2 = f2 <span class="k">or</span> Q2.run(d, write=<span class="k">False</span>)
+    f3 = f3 <span class="k">or</span> Q3.run(d, f2, write=<span class="k">False</span>)
+    texts = make_texts(d)
+    sig = parse_signals(texts[-1])
+    q = [f2[<span class="s">&#x27;销量_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] * sig[<span class="s">&#x27;demand&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    p = [f2[<span class="s">&#x27;售价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    ip = [f2[<span class="s">&#x27;棒价_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] * sig[<span class="s">&#x27;ingot&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    other = [f2[<span class="s">&#x27;其他材料_&#x27;</span> + C.PRODUCTS[k]][<span class="s">&#x27;point&#x27;</span>] <span class="k">for</span> k <span class="k">in</span> range(4)]
+    ep = f2[<span class="s">&#x27;电价&#x27;</span>][<span class="s">&#x27;point&#x27;</span>] * sig[<span class="s">&#x27;electricity&#x27;</span>]
+    r_level = C.forecast_parts(q, p, ip, ep, other, f2[<span class="s">&#x27;生产公用成本&#x27;</span>][<span class="s">&#x27;point&#x27;</span>],
+                               f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;fixed_labor&#x27;</span>], f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;selling&#x27;</span>],
+                               f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;admin&#x27;</span>], f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;finance&#x27;</span>],
+                               d[<span class="s">&#x27;unit_cons&#x27;</span>][7], d[<span class="s">&#x27;elec_usage_10k&#x27;</span>])
+    f_str = Q3.make_factors(d, f2, ip_scale=sig[<span class="s">&#x27;ingot&#x27;</span>], ep_scale=sig[<span class="s">&#x27;electricity&#x27;</span>],
+                            demand_scale=sig[<span class="s">&#x27;demand&#x27;</span>])
+    lo, hi, cap = Q3.bounds(d, f_str[<span class="s">&#x27;fit&#x27;</span>])
+    ps, qs, cs, profit_s = Q3.analytic(f_str, lo, hi, cap)
+    hit = direction_hit(d, texts)
+    base_q2 = f2[<span class="s">&#x27;_profit&#x27;</span>][<span class="s">&#x27;point&#x27;</span>]
+    rows = [
+        [<span class="s">&#x27;结果级融合&#x27;</span>, r_level[<span class="s">&#x27;profit&#x27;</span>], r_level[<span class="s">&#x27;profit&#x27;</span>] - base_q2,
+         json.dumps(sig, ensure_ascii=<span class="k">False</span>)],
+        [<span class="s">&#x27;策略级融合&#x27;</span>, profit_s, profit_s - f3[<span class="s">&#x27;profit&#x27;</span>],
+         <span class="s">&#x27;需求%.2f 棒价%.2f 电价%.2f 置信度%.2f&#x27;</span> %
+         (sig[<span class="s">&#x27;demand&#x27;</span>], sig[<span class="s">&#x27;ingot&#x27;</span>], sig[<span class="s">&#x27;electricity&#x27;</span>], sig[<span class="s">&#x27;confidence&#x27;</span>])],
+        [<span class="s">&#x27;定量基准&#x27;</span>, f3[<span class="s">&#x27;profit&#x27;</span>], 0.0, <span class="s">&#x27;无外部信号&#x27;</span>]]
+    conf = confidence_sweep(d, f2, sig)
+    abl = ablation(d, f2, sig)
+    cmx = confusion(d, texts)
+    sch = schema_validate(texts)
+    <span class="k">if</span> write:
+        C.write_csv(<span class="s">&#x27;result4.csv&#x27;</span>, [<span class="s">&#x27;方案&#x27;</span>, <span class="s">&#x27;预测利润&#x27;</span>, <span class="s">&#x27;相对对应基准增益&#x27;</span>, <span class="s">&#x27;信号摘要&#x27;</span>],
+                    [[r[0], round(r[1], 2), round(r[2], 2), r[3]] <span class="k">for</span> r <span class="k">in</span> rows])
+        C.write_csv(<span class="s">&#x27;confidence_sweep.csv&#x27;</span>,
+                    [<span class="s">&#x27;置信权重&#x27;</span>, <span class="s">&#x27;需求系数&#x27;</span>, <span class="s">&#x27;棒价系数&#x27;</span>, <span class="s">&#x27;电价系数&#x27;</span>, <span class="s">&#x27;策略级利润&#x27;</span>],
+                    [[r[0]] + [round(v, 4) <span class="k">for</span> v <span class="k">in</span> r[1:]] <span class="k">for</span> r <span class="k">in</span> conf])
+        C.write_csv(<span class="s">&#x27;ablation.csv&#x27;</span>, [<span class="s">&#x27;信号组合&#x27;</span>, <span class="s">&#x27;策略级利润&#x27;</span>, <span class="s">&#x27;相对全信号的差&#x27;</span>],
+                    [[r[0], round(r[1], 2), round(r[2], 2)] <span class="k">for</span> r <span class="k">in</span> abl])
+    <span class="k">return</span> dict(signal=sig, texts=texts, hit=hit, result_level=r_level[<span class="s">&#x27;profit&#x27;</span>],
+                strategy_level=profit_s, strategy_price=ps, strategy_qty=qs,
+                math_only=f3[<span class="s">&#x27;profit&#x27;</span>], rows=rows, schema=SCHEMA,
+                _diag=dict(confusion=cmx, sweep=conf, ablation=abl, schema_check=sch))
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="check">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">TIPDM · Check</span>
+    </div>
+    <table><thead><tr><th>检查项</th><th>判据</th><th>本案例实测</th></tr></thead><tbody><tr><td>利润引擎</td><td>八个月与明细逐月一致</td><td>七个月零差额，3 月差 30762.57 元，反解为 2 月公共成本 336101.54 元</td></tr><tr><td>净利润口径</td><td>模型净利与表内净利一致</td><td>八个月逐月相等，均为销售利润乘 0.85</td></tr><tr><td>模型选择</td><td>四折回测有 MAPE 与区间覆盖</td><td>十八个序列全部给出两模型对照，区间覆盖 72/72</td></tr><tr><td>阈值稳健</td><td>选模结论不随阈值跳变</td><td>阈值 1.05 至 1.15 之间稳定为 11 个灰色、7 个 Holt</td></tr><tr><td>优化全局性</td><td>解析解与启发式独立校验</td><td>两者利润均为 18294764.88 元</td></tr><tr><td>敏感性</td><td>结论数字来自实跑</td><td>需求 −5% 降 15.86%，棒价 +5% 降 4.59%，电价 +5% 降 0.14%</td></tr><tr><td>信号质量</td><td>命中与反向分开统计</td><td>棒价 4 命中 0 反向，需求 2 命中 4 反向，电价 0 命中 3 反向</td></tr><tr><td>融合评估</td><td>增益可归因、随权重单调</td><td>去掉需求降到 1880.51 万元，置信权重 0 至 1 时利润单调升到 2127.96 万元</td></tr></tbody></table><p>自检不通过时先看输入口径，不要直接改目标函数。3 月差额就是典型例子：公式没错，引用位置错了。同理，融合增益为负时先查信号方向，再查权重，最后才怀疑优化器。</p>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="sum">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">TIPDM · Summary</span>
+    </div>
+    <p>四问共用一套成本引擎。第一问把会计关系变成决策公式，并给出保本线；第二问用回测决定小样本该信谁，再用区间归因说明风险来自哪里；第三问用需求函数把售价和产量绑在一起，求全局最优；第四问让外部信号进入参数层，重新跑一遍优化，并用消融说清增益来源。</p><p>关键结论有四条。售价是利润弹性最大的决策因子，N型210矩形片售价上调 1% 带来 14.08 万元增量。P型210 的安全垫只有 0.071 元/片，是四型里最脆的一条线。纯定量最优给出 1829.48 万元，策略级融合在文本信号下给出 2127.96 万元，但增益几乎全部来自需求与棒价两路信号。八个月样本撑不起复杂模型，模型选择必须带误差证据。</p><p>下一步可以把信号抽取规则替换为本地开源模型调用，接口位置已留在 <code>parse_signals</code>，不需要改成本引擎与优化器。替换后应当先跑结构校验，再跑消融，确认增益仍然来自真实信号而不是随机波动。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

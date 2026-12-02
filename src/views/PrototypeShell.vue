@@ -824,9 +824,11 @@ function snapshotWork(rail = false): void {
 function applyRoute(path: string, force = false): void {
   const want = path.startsWith('/p/') ? 'detail' : path === '/mine' ? 'mine' : path === '/work' ? 'work' : 'home'
   if (!force && core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return
-  // 保留题名不代表新挂载的对话容器已经恢复。
-  if (want === 'work' && (force || !core.state.workTitle)) {
-    const t = currentTask()
+  const current = want === 'work' ? currentTask() : null
+  const mounted = core.workMountedId ? core.workMountedId() : ''
+  // 保留题名不代表新挂载的对话容器已经恢复，也不代表已挂载的是当前选中的任务。
+  if (want === 'work' && (force || !core.state.workTitle || (current && mounted !== current.id))) {
+    const t = current
     if (t) {
       selectTask(t.id)
       /* 贴快照自己会改对话区，别把它当成新内容再存一遍 */

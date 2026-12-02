@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>行车轨迹估计信号灯周期 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十六届 B 题 · 使用行车轨迹估计交通信号灯周期</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>行车轨迹估计信号灯周期 · 实训指导书</h1>
+    <p class="lead">从停车线、过线事件到相位统计，按四问顺序复跑并核对每一项证据。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">A1 周期</div><div class="v num"><span data-mm-value="q1-a1-period">105 秒</span></div><div class="d">固定周期路口基准</div></div><div class="kpi"><div class="k">A1 绿灯</div><div class="v num"><span data-mm-value="q1-a1-green">30 秒</span></div><div class="d">未停车相位跨度</div></div><div class="kpi"><div class="k">C1 首个切换</div><div class="v num"><span data-mm-value="q3-c1-switch">1,100 秒</span></div><div class="d">滑动窗口检出</div></div><div class="kpi"><div class="k">D 公共周期</div><div class="v num"><span data-mm-value="q4-cycle">71 秒</span></div><div class="d">12 流向合并</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#goal">实训目标</a></li><li><a href="#env">实训环境</a></li><li><a href="#content">实训内容</a></li><li><a href="#steps">实训步骤</a></li><li><a href="#自检">结果自检</a></li><li><a href="#summary">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="goal">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">四问完整包</span>
+    </div>
+    
+<p>这道题让电子地图服务商从车辆轨迹反推信号灯配时。你要完成四件事：固定周期路口的红绿时长、样本与定位误差下的稳健估计、周期变化检测、以及多方向路口的公共周期。题面只给每秒一次的坐标，没有信号机状态，因此所有结论都必须从运动事件推导。</p>
+<p>完成后应能说清三个层次：车辆何时越过停车线；这些时刻为什么按周期聚集；周期、绿灯起点和绿灯长度分别由哪类事件支持。全案例的可核对锚点是：A1 周期 <span data-mm-value="q1-a1-period">105 秒</span>，绿灯 <span data-mm-value="q1-a1-green">30 秒</span>；D 路口公共周期 <span data-mm-value="q4-cycle">71 秒</span>。</p>
+<p>实训产出包括四份结果表、过线明细、独立验算、LaTeX 论文、阅读式动画、工作台复现页和支撑材料。每一步都要求能从原始附件回到结果数字，不接受只写方法名或只给最终表格。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径设置｜只改这里</span><span class="fn">case_config.py · L1–22</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;案例环境与路径。复制到案例的代码目录，与各问脚本一起交付。&quot;&quot;&quot;</span>
+
+<span class="k">import</span> os
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+
+<span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))  <span class="c"># 留空＝不读服务器存储；换机器不用改这里</span>
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure>
+<p>先读配置文件。所有附件、中间数据和结果目录都集中在顶部；生成和迁移时案例编号留空。改路径只改这一段，公共层和分问脚本都从它取目录。若把脚本拷到另一台机器，只需要检查附件目录和结果目录，不必改计算逻辑。</p>
+
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="env">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">零安装依赖</span>
+    </div>
+    
+<p>本机使用 Python 3.13、Node.js 22 与 Chrome 完成实算和浏览器验收。求解代码只用 Python 标准库，因此换机器时不需要安装 pandas、numpy 或 scipy。论文编译需要 XeLaTeX，图由 PyMuPDF 生成 PDF；这两项是教学材料生产依赖，不是求解依赖。</p>
+<p>一键入口为 <b>代码/run_all.py</b>，命令是 <code>python -B run_all.py</code>。它会依次调用四个分问脚本，写出 results.json、result1.csv 至 result4.csv 和诊断表。独立验算入口为 <b>验算/audit.py</b>，向标准输出写 JSON 检查结论。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">公共层：轨迹读取与来车方向</span><span class="fn">common.py · L34–72</span></figcaption>
+      <pre class="code"><span class="k">def</span> attach_path(*parts: str) -&gt; Path:
+    <span class="s">&quot;&quot;&quot;按配置定位附件，允许传入 附件1/A1.csv 这类相对路径。&quot;&quot;&quot;</span>
+    name = <span class="s">&quot;/&quot;</span>.join(parts)
+    <span class="k">return</span> cfg.attachment_path(name, name.replace(<span class="s">&quot;/&quot;</span>, <span class="s">&quot;\\&quot;</span>))
+
+
+<span class="k">def</span> load_trips(path: Path) -&gt; dict[str, list[tuple[int, float, float]]]:
+    <span class="s">&quot;&quot;&quot;读取一份轨迹 CSV，返回车辆 ID 到按时间排序的 (t, x, y) 列表。&quot;&quot;&quot;</span>
+    groups: dict[str, list[tuple[int, float, float]]] = collections.defaultdict(list)
+    <span class="k">with</span> path.open(encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> stream:
+        reader = csv.DictReader(stream)
+        <span class="k">if</span> reader.fieldnames <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> set(reader.fieldnames) &lt; {<span class="s">&quot;time&quot;</span>, <span class="s">&quot;vehicle_id&quot;</span>, <span class="s">&quot;x&quot;</span>, <span class="s">&quot;y&quot;</span>}:
+            <span class="k">raise</span> ValueError(f&quot;{path.name}: 表头应为 time,vehicle_id,x,y&quot;)
+        <span class="k">for</span> row <span class="k">in</span> reader:
+            groups[row[<span class="s">&quot;vehicle_id&quot;</span>]].append(
+                (int(float(row[<span class="s">&quot;time&quot;</span>])), float(row[<span class="s">&quot;x&quot;</span>]), float(row[<span class="s">&quot;y&quot;</span>]))
+            )
+    <span class="k">return</span> {key: sorted(value) <span class="k">for</span> key, value <span class="k">in</span> groups.items()}
+
+
+<span class="k">def</span> approach_direction(trips: dict[str, list[tuple[int, float, float]]]) -&gt; tuple[float, float]:
+    <span class="s">&quot;&quot;&quot;用每辆车前 8 秒位移的逐车方向中位数估计入口朝向（指向驶来方向）。&quot;&quot;&quot;</span>
+    vectors = []
+    <span class="k">for</span> track <span class="k">in</span> trips.values():
+        <span class="k">if</span> len(track) &lt; 15:
+            <span class="k">continue</span>
+        start, later = track[0], track[min(8, len(track) - 1)]
+        dx, dy = start[1] - later[1], start[2] - later[2]
+        norm = math.hypot(dx, dy)
+        <span class="k">if</span> norm &gt;= 5:
+            vectors.append((dx / norm, dy / norm))
+    <span class="k">if</span> <span class="k">not</span> vectors:
+        <span class="k">raise</span> ValueError(<span class="s">&quot;没有可用于判定行驶方向的轨迹&quot;</span>)
+    ux = statistics.median(v[0] <span class="k">for</span> v <span class="k">in</span> vectors)
+    uy = statistics.median(v[1] <span class="k">for</span> v <span class="k">in</span> vectors)
+    norm = math.hypot(ux, uy)
+    <span class="k">return</span> ux / norm, uy / norm
+
+</pre>
+    </figure>
+<p>公共层先读 CSV，再按车辆 ID 分组。来车方向取每辆车前 8 秒位移方向的逐车中位数，不用平均值，是为了避免个别转弯车辆把整体方向拉偏。若读到的方向不成立，后续投影、停车线和过线事件都会错位，这是最常见的复跑失败原因。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">停车线定位与排队位区分</span><span class="fn">common.py · L78–102</span></figcaption>
+      <pre class="code"><span class="k">def</span> stop_line(trips: dict[str, list[tuple[int, float, float]]],
+              direction: tuple[float, float]) -&gt; float:
+    <span class="s">&quot;&quot;&quot;以静止点投影坐标的众数定位停车线，排队车辆位于其上游。&quot;&quot;&quot;</span>
+    bins: collections.Counter[int] = collections.Counter()
+    samples: dict[int, list[float]] = collections.defaultdict(list)
+    <span class="k">for</span> track <span class="k">in</span> trips.values():
+        <span class="k">for</span> i <span class="k">in</span> range(2, len(track) - 2):
+            previous, current = track[i - 2], track[i + 2]
+            speed = math.hypot(current[1] - previous[1], current[2] - previous[2]) / (
+                current[0] - previous[0])
+            <span class="k">if</span> speed &gt;= STOP_SPEED * 3:
+                <span class="k">continue</span>
+            distance = projected(track[i][1:], direction)
+            <span class="k">if</span> 0 &lt; distance &lt; LINE_SEARCH:
+                key = int(round(distance))
+                bins[key] += 1
+                samples[key].append(distance)
+    <span class="k">if</span> <span class="k">not</span> bins:
+        <span class="k">return</span> 11.4
+    <span class="c"># 排队车辆会在停车线上游 7.5 m 的整数倍处静止。给近处很小的距离</span>
+    <span class="c"># 惩罚：两处计数接近时取靠路口的一处，计数明显更高时仍尊重众数。</span>
+    winner = max(bins, key=<span class="k">lambda</span> key: bins[key] - 6 * key)
+    <span class="k">return</span> round(statistics.median(samples[winner]), 1)
+
+</pre>
+    </figure>
+<p>停车线取低速停留点的空间众数，并给远处车位一个很小的距离惩罚。排队车辆会停在停车线上游 7.5 米的整数倍处，直接与全局众数比较会把停车线误判到第二或第三个车位。做错这一步，过线时刻会整体偏移，绿灯长度会明显失真。</p>
+
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="content">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">四问递进</span>
+    </div>
+    
+<p>第一问用附件1的全部车辆。排队车辆在绿灯开始时集中起步，起步时刻对周期取模后应该有尖峰；未停车车辆的过线相位只在绿灯内出现。两者合起来给出周期、绿灯起点和绿灯长度。A1 的结果为红灯 75 秒、绿灯 <span data-mm-value="q1-a1-green">30 秒</span>、周期 <span data-mm-value="q1-a1-period">105 秒</span>。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">过线事件与停车状态提取</span><span class="fn">common.py · L125–154</span></figcaption>
+      <pre class="code"><span class="k">def</span> crossing_events(trips: dict[str, list[tuple[int, float, float]]],
+                    direction: tuple[float, float], line: float
+                    ) -&gt; list[dict[str, object]]:
+    <span class="s">&quot;&quot;&quot;为每辆车生成一条过线事件，记录是否经历过停车及停车结束时刻。&quot;&quot;&quot;</span>
+    events: list[dict[str, object]] = []
+    <span class="k">for</span> vid, track <span class="k">in</span> trips.items():
+        positions = [projected(point[1:], direction) <span class="k">for</span> point <span class="k">in</span> track]
+        runs = stationary_runs(track, positions, line)
+        stop_end = max((track[run[-1]][0] <span class="k">for</span> run <span class="k">in</span> runs), default=<span class="k">None</span>)
+        cross_time = <span class="k">None</span>
+        entered = <span class="k">False</span>
+        <span class="k">for</span> point, distance <span class="k">in</span> zip(track, positions):
+            <span class="k">if</span> distance &gt; line + LINE_MARGIN:
+                entered = <span class="k">True</span>
+            <span class="k">if</span> entered <span class="k">and</span> distance &lt; line - LINE_MARGIN:
+                cross_time = point[0]
+                <span class="k">break</span>
+        <span class="k">if</span> cross_time <span class="k">is</span> <span class="k">None</span>:
+            <span class="k">continue</span>
+        stopped = stop_end <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> 0 &lt;= cross_time - stop_end &lt;= DISCHARGE_GAP
+        events.append({
+            <span class="s">&quot;vehicle&quot;</span>: vid,
+            <span class="s">&quot;cross&quot;</span>: cross_time,
+            <span class="s">&quot;stop_end&quot;</span>: stop_end <span class="k">if</span> stopped <span class="k">else</span> <span class="k">None</span>,
+            <span class="s">&quot;stopped&quot;</span>: stopped,
+        })
+    events.sort(key=<span class="k">lambda</span> item: (item[<span class="s">&quot;cross&quot;</span>], item[<span class="s">&quot;vehicle&quot;</span>]))
+    <span class="k">return</span> events
+
+</pre>
+    </figure>
+<p>第二问面对样本车辆和未知定位误差。做法是以附件1全样本为基准，只改变一个因素重新估计。样本比例从 1 降到 0.4 时周期平均误差仍为 0 秒，绿灯误差约 2.5 秒；比例 0.1 时绿灯误差约 7 秒。B2 的独立估计周期为 <span data-mm-value="q2-b2-period">116 秒</span>。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">样本比例与定位误差试验</span><span class="fn">q2.py · L42–79</span></figcaption>
+      <pre class="code"><span class="k">def</span> sampling_trials(a_trips: dict[str, dict[str, list[tuple[int, float, float]]]],
+                    truth: dict[str, dict[str, object]]) -&gt; list[list[object]]:
+    <span class="s">&quot;&quot;&quot;逐路口、逐比例、逐随机种子做车辆抽样复算。&quot;&quot;&quot;</span>
+    rows: list[list[object]] = []
+    <span class="k">for</span> ratio <span class="k">in</span> RATIOS:
+        <span class="k">for</span> seed <span class="k">in</span> SEEDS:
+            errors_p, errors_g = [], []
+            <span class="k">for</span> label, data <span class="k">in</span> a_trips.items():
+                sampled = cm.sample_trips(data, ratio, seed)
+                <span class="k">if</span> <span class="k">not</span> sampled:
+                    <span class="k">continue</span>
+                trial, _ = cm.analyze(sampled, label)
+                ep, eg = absolute_error(trial, truth[label])
+                errors_p.append(ep)
+                errors_g.append(eg)
+            rows.append([<span class="s">&quot;样本比例&quot;</span>, ratio, seed, round(statistics.mean(errors_p), 2),
+                         round(statistics.mean(errors_g), 2), len(errors_p)])
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> noise_trials(a_trips: dict[str, dict[str, list[tuple[int, float, float]]]],
+                 truth: dict[str, dict[str, object]]) -&gt; list[list[object]]:
+    <span class="s">&quot;&quot;&quot;逐路口、逐噪声水平、逐随机种子做定位误差复算。&quot;&quot;&quot;</span>
+    rows: list[list[object]] = []
+    <span class="k">for</span> sigma <span class="k">in</span> SIGMAS:
+        <span class="k">for</span> seed <span class="k">in</span> SEEDS:
+            errors_p, errors_g = [], []
+            <span class="k">for</span> label, data <span class="k">in</span> a_trips.items():
+                trial, _ = cm.analyze(cm.jitter_trips(data, sigma, seed), label)
+                ep, eg = absolute_error(trial, truth[label])
+                errors_p.append(ep)
+                errors_g.append(eg)
+            rows.append([<span class="s">&quot;定位误差标准差_m&quot;</span>, sigma, seed,
+                         round(statistics.mean(errors_p), 2),
+                         round(statistics.mean(errors_g), 2), len(errors_p)])
+    <span class="k">return</span> rows
+
+</pre>
+    </figure>
+<p>第三问要判断周期是否变化。固定周期时相位尖峰只出现一次；周期变化会让未停车过线相位的支撑上界随时间移动。C1 检出首个切换在 <span data-mm-value="q3-c1-switch">1,100 秒</span> 秒，C2 因未停车事件太少只能记为样本不足，不能写成没有变化。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">滑动窗口与变点判定</span><span class="fn">q3.py · L30–66</span></figcaption>
+      <pre class="code"><span class="k">def</span> rolling_phase(events: list[dict[str, object]], period: int, phase: float
+                  ) -&gt; list[dict[str, object]]:
+    <span class="s">&quot;&quot;&quot;用固定长度的未停车过线事件窗口计算绿灯相位上分位序列。&quot;&quot;&quot;</span>
+    items = sorted((int(item[<span class="s">&quot;cross&quot;</span>]), (int(item[<span class="s">&quot;cross&quot;</span>]) - phase) % period)
+                   <span class="k">for</span> item <span class="k">in</span> events <span class="k">if</span> <span class="k">not</span> item[<span class="s">&quot;stopped&quot;</span>])
+    series = []
+    <span class="k">for</span> index <span class="k">in</span> range(0, len(items) - WINDOW + 1, STEP):
+        window = items[index:index + WINDOW]
+        values = sorted(value <span class="k">for</span> _, value <span class="k">in</span> window)
+        quantile = values[min(len(values) - 1, int(0.8 * (len(values) - 1)))]
+        series.append({<span class="s">&quot;t&quot;</span>: int(statistics.median(moment <span class="k">for</span> moment, _ <span class="k">in</span> window)),
+                       <span class="s">&quot;value&quot;</span>: round(quantile, 2)})
+    <span class="k">return</span> series
+
+
+<span class="k">def</span> smooth_series(series: list[dict[str, object]]) -&gt; list[dict[str, object]]:
+    <span class="s">&quot;&quot;&quot;三点中值滤波，避免单个稀疏窗口的跳动被当成周期切换。&quot;&quot;&quot;</span>
+    <span class="k">return</span> [
+        {<span class="s">&quot;t&quot;</span>: item[<span class="s">&quot;t&quot;</span>],
+         <span class="s">&quot;value&quot;</span>: statistics.median(point[<span class="s">&quot;value&quot;</span>] <span class="k">for</span> point <span class="k">in</span>
+                                    series[max(0, index - 1):index + 2])}
+        <span class="k">for</span> index, item <span class="k">in</span> enumerate(series)
+    ]
+
+
+<span class="k">def</span> best_split(values: list[float]) -&gt; tuple[int, float]:
+    <span class="s">&quot;&quot;&quot;找使两段均值差最大的分割点，返回下标和差值。&quot;&quot;&quot;</span>
+    <span class="k">if</span> len(values) &lt; 2 * MIN_SEGMENT:
+        <span class="k">return</span> -1, 0.0
+    best_index, best_delta = -1, 0.0
+    <span class="k">for</span> index <span class="k">in</span> range(MIN_SEGMENT, len(values) - MIN_SEGMENT + 1):
+        delta = abs(statistics.mean(values[:index]) - statistics.mean(values[index:]))
+        <span class="k">if</span> delta &gt; best_delta:
+            best_index, best_delta = index, delta
+    <span class="k">return</span> best_index, best_delta
+
+</pre>
+    </figure>
+<p>第四问的混合流向必须拆开再合并。按前 8 秒判进入方向、末 8 秒判驶出方向，保留样本数足够的流向。各流向绿灯起点不同，但公共周期相同；逐流向取集中度均值，得到 D 路口周期 <span data-mm-value="q4-cycle">71 秒</span> 秒。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">流向拆分与公共周期扫描</span><span class="fn">q4.py · L32–83</span></figcaption>
+      <pre class="code"><span class="k">def</span> group_trips(trips: dict[str, list[tuple[int, float, float]]]
+                ) -&gt; dict[tuple[int, int], dict[str, list[tuple[int, float, float]]]]:
+    <span class="s">&quot;&quot;&quot;用前 8 秒判进入方向、末 8 秒判驶出方向，剔除样本极少的误分组。&quot;&quot;&quot;</span>
+    groups: dict[tuple[int, int], dict[str, list[tuple[int, float, float]]]] = collections.defaultdict(dict)
+    <span class="k">for</span> vid, track <span class="k">in</span> trips.items():
+        <span class="k">if</span> len(track) &lt; 25:
+            <span class="k">continue</span>
+        incoming = cardinal(bearing(track[0][1:], track[8][1:]))
+        outgoing = cardinal(bearing(track[-9][1:], track[-1][1:]))
+        groups[(incoming, outgoing)][vid] = track
+    <span class="k">return</span> {key: value <span class="k">for</span> key, value <span class="k">in</span> groups.items() <span class="k">if</span> len(value) &gt;= MIN_GROUP}
+
+
+<span class="k">def</span> movement_events(group: dict[str, list[tuple[int, float, float]]], incoming: int
+                    ) -&gt; tuple[float, list[dict[str, object]]]:
+    <span class="s">&quot;&quot;&quot;在固定入口轴向下求停车线与过线事件。&quot;&quot;&quot;</span>
+    axis = AXES[incoming]
+    line = cm.stop_line(group, axis)
+    <span class="k">return</span> line, cm.crossing_events(group, axis, line)
+
+
+<span class="k">def</span> pooled_score(events_by_group: dict[tuple[int, int], list[dict[str, object]]],
+                 period: int) -&gt; float:
+    <span class="s">&quot;&quot;&quot;把各流向起步相位的集中度取均值，避免大流量流向独占目标。&quot;&quot;&quot;</span>
+    scores = []
+    <span class="k">for</span> events <span class="k">in</span> events_by_group.values():
+        departures = [int(item[<span class="s">&quot;stop_end&quot;</span>]) + 1 <span class="k">for</span> item <span class="k">in</span> events <span class="k">if</span> item[<span class="s">&quot;stopped&quot;</span>]]
+        <span class="k">if</span> len(departures) &lt; 10:
+            <span class="k">continue</span>
+        strength, _ = cm.kde_peak(departures, period)
+        scores.append(strength)
+    <span class="k">return</span> sum(scores) / len(scores) <span class="k">if</span> scores <span class="k">else</span> 0.0
+
+
+<span class="k">def</span> common_period(events_by_group: dict[tuple[int, int], list[dict[str, object]]]
+                  ) -&gt; tuple[int, dict[tuple[int, int], float]]:
+    <span class="s">&quot;&quot;&quot;在 60-180 s 内扫描公共周期，返回最优周期和对应各流向相位。&quot;&quot;&quot;</span>
+    best = (-1.0, 0)
+    <span class="k">for</span> period <span class="k">in</span> range(cm.T_MIN, cm.T_MAX + 1):
+        score = pooled_score(events_by_group, period)
+        <span class="k">if</span> score &gt; best[0]:
+            best = (score, period)
+    period = best[1]
+    phases = {}
+    <span class="k">for</span> key, events <span class="k">in</span> events_by_group.items():
+        departures = [int(item[<span class="s">&quot;stop_end&quot;</span>]) + 1 <span class="k">for</span> item <span class="k">in</span> events <span class="k">if</span> item[<span class="s">&quot;stopped&quot;</span>]]
+        <span class="k">if</span> departures:
+            strength, phase = cm.kde_peak(departures, period)
+            phases[key] = round(phase, 2) % period
+    <span class="k">return</span> period, phases
+
+</pre>
+    </figure>
+
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="steps">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">复跑顺序</span>
+    </div>
+    
+<p>第一步，运行 <code>python case_config.py</code> 打印实际查找目录，确认能找到 17 份附件。第二步，运行 <code>python run_all.py</code>，观察每个路口的周期、停车车辆数和过线事件数。第三步，运行 <code>python ../验算/audit.py</code>，检查输出的每个 check 是否为 true。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">问题一：波次复核与带宽对照</span><span class="fn">q1.py · L21–70</span></figcaption>
+      <pre class="code"><span class="k">def</span> load_all() -&gt; dict[str, dict[str, list[tuple[int, float, float]]]]:
+    <span class="s">&quot;&quot;&quot;读取附件1的五份全样本轨迹。&quot;&quot;&quot;</span>
+    <span class="k">return</span> {label: cm.load_trips(cm.attach_path(<span class="s">&quot;附件1&quot;</span>, f&quot;{label}.csv&quot;)) <span class="k">for</span> label <span class="k">in</span> LABELS}
+
+
+<span class="k">def</span> analyze_one(trips: dict[str, list[tuple[int, float, float]]],
+                label: str) -&gt; tuple[dict[str, object], list[dict[str, object]]]:
+    <span class="s">&quot;&quot;&quot;调用公共层完成一份路口的配时估计。&quot;&quot;&quot;</span>
+    <span class="k">return</span> cm.analyze(trips, label)
+
+
+<span class="k">def</span> wave_onsets(events: list[dict[str, object]], period: int) -&gt; list[int]:
+    <span class="s">&quot;&quot;&quot;把过线时刻按 15 s 聚成波次，取每波最早时刻作为绿灯起点。&quot;&quot;&quot;</span>
+    times = sorted(int(item[<span class="s">&quot;cross&quot;</span>]) <span class="k">for</span> item <span class="k">in</span> events)
+    waves: list[list[int]] = []
+    <span class="k">for</span> moment <span class="k">in</span> times:
+        <span class="k">if</span> waves <span class="k">and</span> moment - waves[-1][-1] &lt;= 15:
+            waves[-1].append(moment)
+        <span class="k">else</span>:
+            waves.append([moment])
+    onsets = [int(round(sum(wave[:3]) / min(3, len(wave)))) <span class="k">for</span> wave <span class="k">in</span> waves]
+    <span class="k">return</span> [moment <span class="k">for</span> moment <span class="k">in</span> onsets <span class="k">if</span> 0 &lt;= moment % period &lt;= 5]
+
+
+<span class="k">def</span> divisor_score(onsets: list[int], candidate: int) -&gt; float:
+    <span class="s">&quot;&quot;&quot;波次间隔与周期整数倍吻合的比例，作为周期的独立证据。&quot;&quot;&quot;</span>
+    <span class="k">if</span> len(onsets) &lt; 3:
+        <span class="k">return</span> 0.0
+    hits = 0
+    <span class="k">for</span> previous, following <span class="k">in</span> zip(onsets, onsets[1:]):
+        gap = following - previous
+        remainder = gap % candidate
+        <span class="k">if</span> min(remainder, candidate - remainder) &lt;= 3:
+            hits += 1
+    <span class="k">return</span> hits / (len(onsets) - 1)
+
+
+<span class="k">def</span> independent_period(events: list[dict[str, object]],
+                       period: int) -&gt; dict[str, object]:
+    <span class="s">&quot;&quot;&quot;用波次间隔整除性复核公共层给出的周期。&quot;&quot;&quot;</span>
+    onsets = wave_onsets(events, period)
+    best = max(range(cm.T_MIN, cm.T_MAX + 1), key=<span class="k">lambda</span> candidate: divisor_score(onsets, candidate))
+    <span class="k">return</span> {
+        <span class="s">&quot;onset_count&quot;</span>: len(onsets),
+        <span class="s">&quot;divisor_period&quot;</span>: best,
+        <span class="s">&quot;divisor_score&quot;</span>: round(divisor_score(onsets, best), 3),
+        <span class="s">&quot;agrees&quot;</span>: best == period,
+    }
+
+</pre>
+    </figure>
+<p>问题一的复核不复用相位核密度目标，而是用波次间隔整除性。若两者不一致，先检查过线时刻和停车线，不要直接改周期结果。带宽对照用 2、3、5 秒三种核宽，峰值移动不应超过 1 秒；若移动很大，说明样本过稀。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">一键入口：汇总过线明细与结果</span><span class="fn">run_all.py · L23–57</span></figcaption>
+      <pre class="code"><span class="k">def</span> collect_crossings() -&gt; list[list[object]]:
+    <span class="s">&quot;&quot;&quot;汇总全部路口的过线明细，供独立验算与论文核对。&quot;&quot;&quot;</span>
+    rows: list[list[object]] = []
+    specs = [(<span class="s">&quot;附件1&quot;</span>, q1.LABELS), (<span class="s">&quot;附件2&quot;</span>, q2.B_LABELS),
+             (<span class="s">&quot;附件3&quot;</span>, q3.LABELS)]
+    <span class="k">for</span> folder, labels <span class="k">in</span> specs:
+        <span class="k">for</span> label <span class="k">in</span> labels:
+            trips = cm.load_trips(cm.attach_path(folder, f&quot;{label}.csv&quot;))
+            _, events = cm.analyze(trips, label)
+            rows.extend([label, item[<span class="s">&quot;vehicle&quot;</span>], item[<span class="s">&quot;cross&quot;</span>],
+                         item[<span class="s">&quot;stop_end&quot;</span>] <span class="k">if</span> item[<span class="s">&quot;stop_end&quot;</span>] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> <span class="s">&quot;&quot;</span>,
+                         <span class="s">&quot;是&quot;</span> <span class="k">if</span> item[<span class="s">&quot;stopped&quot;</span>] <span class="k">else</span> <span class="s">&quot;否&quot;</span>]
+                        <span class="k">for</span> item <span class="k">in</span> events)
+    d_trips = cm.load_trips(cm.attach_path(<span class="s">&quot;附件4&quot;</span>, <span class="s">&quot;D.csv&quot;</span>))
+    <span class="k">for</span> key, group <span class="k">in</span> q4.group_trips(d_trips).items():
+        axis = q4.AXES[key[0]]
+        line = cm.stop_line(group, axis)
+        <span class="k">for</span> item <span class="k">in</span> cm.crossing_events(group, axis, line):
+            rows.append([f&quot;D-{key[0]}→{key[1]}&quot;, item[<span class="s">&quot;vehicle&quot;</span>], item[<span class="s">&quot;cross&quot;</span>],
+                         item[<span class="s">&quot;stop_end&quot;</span>] <span class="k">if</span> item[<span class="s">&quot;stop_end&quot;</span>] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> <span class="s">&quot;&quot;</span>,
+                         <span class="s">&quot;是&quot;</span> <span class="k">if</span> item[<span class="s">&quot;stopped&quot;</span>] <span class="k">else</span> <span class="s">&quot;否&quot;</span>])
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> read_csv_rows(path: Path) -&gt; list[dict[str, str]]:
+    <span class="s">&quot;&quot;&quot;读取刚写出的结果 CSV，供 results.json 汇总。&quot;&quot;&quot;</span>
+    <span class="k">with</span> path.open(encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> stream:
+        <span class="k">return</span> list(csv.DictReader(stream))
+
+
+<span class="k">def</span> numeric(value: str) -&gt; int:
+    <span class="s">&quot;&quot;&quot;把结果 CSV 的整数字段转成数值。&quot;&quot;&quot;</span>
+    <span class="k">return</span> int(float(value))
+
+</pre>
+    </figure>
+<p>第四步，打开 README 和材料清单，核对支撑材料五类是否齐全。第五步，运行教学材料构建脚本，重生成指导书、动画和复现页；数字改动后必须整链重跑，不能只改某一页的显示文本。第六步，运行全包验收并查看报告中的六个阶段。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">问题三：分段配时输出</span><span class="fn">q3.py · L129–155</span></figcaption>
+      <pre class="code"><span class="k">def</span> analyze_site(trips: dict[str, list[tuple[int, float, float]]], label: str
+                 ) -&gt; tuple[list[list[object]], list[list[object]], dict[str, object]]:
+    <span class="s">&quot;&quot;&quot;对单个路口完成变点检测与分段配时。&quot;&quot;&quot;</span>
+    base, events = cm.analyze(trips, label)
+    period = int(base[<span class="s">&quot;period_s&quot;</span>])
+    phase = float(base[<span class="s">&quot;phase&quot;</span>])
+    series = smooth_series(rolling_phase(events, period, phase))
+    <span class="k">if</span> len(series) &lt; MIN_SEGMENT * 2:
+        rows = [segment_result(label, 1, 0, 7200, events, period, phase,
+                               <span class="k">False</span>, <span class="s">&quot;未检出&quot;</span>)]
+        summary = {<span class="s">&quot;label&quot;</span>: label, <span class="s">&quot;changed&quot;</span>: <span class="k">False</span>, <span class="s">&quot;switches&quot;</span>: [],
+                   <span class="s">&quot;windows&quot;</span>: len(series), <span class="s">&quot;note&quot;</span>: <span class="s">&quot;样本不足，无法判定&quot;</span>}
+        <span class="k">return</span> rows, [[label, item[<span class="s">&quot;t&quot;</span>], item[<span class="s">&quot;value&quot;</span>]] <span class="k">for</span> item <span class="k">in</span> series], summary
+    splits = detect_splits(series)
+    moments = [switch_time(series, index) <span class="k">for</span> index <span class="k">in</span> splits]
+    bounds = [0, *moments, 7200]
+    rows = []
+    <span class="k">for</span> number, (start, end) <span class="k">in</span> enumerate(zip(bounds, bounds[1:]), start=1):
+        portion = segment_events(events, start, end)
+        rows.append(segment_result(label, number, start, end, portion, period,
+                                   phase, bool(splits), moments[number - 1] <span class="k">if</span> number - 1 &lt; len(moments) <span class="k">else</span> <span class="s">&quot;无&quot;</span>))
+    summary = {<span class="s">&quot;label&quot;</span>: label, <span class="s">&quot;changed&quot;</span>: bool(splits), <span class="s">&quot;switches&quot;</span>: moments,
+               <span class="s">&quot;windows&quot;</span>: len(series),
+               <span class="s">&quot;note&quot;</span>: <span class="s">&quot;检出相位上分位跳变&quot;</span> <span class="k">if</span> splits <span class="k">else</span> <span class="s">&quot;窗口序列未见持续跳变&quot;</span>}
+    <span class="k">return</span> rows, [[label, item[<span class="s">&quot;t&quot;</span>], item[<span class="s">&quot;value&quot;</span>]] <span class="k">for</span> item <span class="k">in</span> series], summary
+
+</pre>
+    </figure>
+<p>分段估计时，每段都重新定位绿灯起点。若某段未停车样本不足，绿灯跨度会沿用全局相位并标记证据来源，不能把缺省值当成实测值。复现页的分析卡与代码卡同时出现，正是为了让读者先看到这一层限制。</p>
+
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="自检">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">可量化</span>
+    </div>
+    
+<p>自检分四层。原始数据层核对附件行数、车辆 ID 是否重复、时间是否从 0 秒起每秒一次。计算层核对停车线投影是否在 0 至 40 米、红绿是否相加等于周期、过线时刻是否落在 0 至 7200 秒。页面层核对每个绑定数值是否出现在登记页面。浏览器层核对切幕、重播、减动效和图内按钮是否真的改变结果。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">问题一：结果表与诊断表输出</span><span class="fn">q1.py · L93–122</span></figcaption>
+      <pre class="code"><span class="k">def</span> main() -&gt; <span class="k">None</span>:
+    <span class="s">&quot;&quot;&quot;生成问题一结果表、波次复核表和带宽灵敏度表。&quot;&quot;&quot;</span>
+    cm.prepare()
+    trips_by_label = load_all()
+    results, all_events, diagnostics, bandwidth_rows = [], [], [], []
+    <span class="k">for</span> label, trips <span class="k">in</span> trips_by_label.items():
+        result, events = analyze_one(trips, label)
+        results.append(result)
+        all_events.append(events)
+        check = independent_period(events, int(result[<span class="s">&quot;period_s&quot;</span>]))
+        diagnostics.append([label, result[<span class="s">&quot;period_s&quot;</span>], check[<span class="s">&quot;onset_count&quot;</span>],
+                            check[<span class="s">&quot;divisor_period&quot;</span>], check[<span class="s">&quot;divisor_score&quot;</span>],
+                            <span class="s">&quot;一致&quot;</span> <span class="k">if</span> check[<span class="s">&quot;agrees&quot;</span>] <span class="k">else</span> <span class="s">&quot;不一致&quot;</span>])
+        bandwidth_rows.extend(bandwidth_check(trips, label, int(result[<span class="s">&quot;period_s&quot;</span>])))
+        print(f&quot;问题一 {label}: 红 {result[<span class="s">&#x27;red_s&#x27;</span>]} s 绿 {result[<span class="s">&#x27;green_s&#x27;</span>]} s &quot;
+              f&quot;周期 {result[<span class="s">&#x27;period_s&#x27;</span>]} s，起步相位 {result[<span class="s">&#x27;phase&#x27;</span>]} s&quot;)
+    cm.write_csv(cm.RESULT_DIR / <span class="s">&quot;result1.csv&quot;</span>,
+                 [<span class="s">&quot;路口&quot;</span>, <span class="s">&quot;红灯时长_s&quot;</span>, <span class="s">&quot;绿灯时长_s&quot;</span>, <span class="s">&quot;周期_s&quot;</span>, <span class="s">&quot;停车线投影_m&quot;</span>,
+                  <span class="s">&quot;车辆数&quot;</span>, <span class="s">&quot;过线事件数&quot;</span>, <span class="s">&quot;停车车辆数&quot;</span>, <span class="s">&quot;相位集中度&quot;</span>, <span class="s">&quot;绿灯相位跨度_s&quot;</span>],
+                 result_rows(results))
+    cm.write_csv(cm.RESULT_DIR / <span class="s">&quot;q1_diagnostics.csv&quot;</span>,
+                 [<span class="s">&quot;路口&quot;</span>, <span class="s">&quot;周期_s&quot;</span>, <span class="s">&quot;波次数&quot;</span>, <span class="s">&quot;整除复核周期_s&quot;</span>, <span class="s">&quot;整除吻合率&quot;</span>, <span class="s">&quot;结论&quot;</span>],
+                 diagnostics)
+    cm.write_csv(cm.RESULT_DIR / <span class="s">&quot;q1_bandwidth.csv&quot;</span>,
+                 [<span class="s">&quot;路口&quot;</span>, <span class="s">&quot;核带宽_s&quot;</span>, <span class="s">&quot;起步相位_s&quot;</span>, <span class="s">&quot;核密度峰值&quot;</span>],
+                 bandwidth_rows)
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    main()</pre>
+    </figure>
+<p>验算脚本故意伤害一条结果：把绿灯加 7 秒后交给加总检查，确认副本被拒绝。这一步用于证明检查有判定力，而不是永远返回通过。若负向控制也通过，说明检查已经失效。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">绿灯跨度估计与证据来源</span><span class="fn">common.py · L203–234</span></figcaption>
+      <pre class="code"><span class="k">def</span> green_span(events: list[dict[str, object]], period: int, phase: float
+               ) -&gt; dict[str, object]:
+    <span class="s">&quot;&quot;&quot;由未停车过线事件的相位支撑区间估计绿灯长度。
+
+    未停车车辆只在绿灯期间到达并越过停车线；圆上最大空隙对应红灯段，
+    补集就是绿灯相位跨度。1 s 采样在两端各约有 1 s 检测滞后，故补 2 s。
+    &quot;&quot;&quot;</span>
+    phases = sorted(((int(item[<span class="s">&quot;cross&quot;</span>]) - phase) % period
+                     <span class="k">for</span> item <span class="k">in</span> events <span class="k">if</span> <span class="k">not</span> item[<span class="s">&quot;stopped&quot;</span>]))
+    using = <span class="s">&quot;未停车过线&quot;</span>
+    <span class="k">if</span> len(phases) &lt; 5:
+        phases = sorted(((int(item[<span class="s">&quot;cross&quot;</span>]) - phase) % period <span class="k">for</span> item <span class="k">in</span> events))
+        using = <span class="s">&quot;全部过线（样本不足）&quot;</span>
+    <span class="k">if</span> <span class="k">not</span> phases:
+        <span class="k">return</span> {<span class="s">&quot;green&quot;</span>: 0, <span class="s">&quot;green_span&quot;</span>: 0.0, <span class="s">&quot;n_green_events&quot;</span>: 0, <span class="s">&quot;green_source&quot;</span>: using}
+    gaps = []
+    <span class="k">for</span> index, value <span class="k">in</span> enumerate(phases):
+        nxt = phases[(index + 1) % len(phases)]
+        gap = (nxt - value) % period <span class="k">if</span> index &lt; len(phases) - 1 <span class="k">else</span> (period - value + phases[0])
+        gaps.append(gap)
+    red_gap = max(gaps)
+    span = period - red_gap
+    green = int(round(span + 2))
+    green = max(3, min(period - 5, green))
+    <span class="k">return</span> {
+        <span class="s">&quot;green&quot;</span>: green,
+        <span class="s">&quot;green_span&quot;</span>: round(span, 2),
+        <span class="s">&quot;n_green_events&quot;</span>: len(phases),
+        <span class="s">&quot;green_source&quot;</span>: using,
+    }
+
+</pre>
+    </figure>
+<p>绿灯长度是支撑区间加两端采样补偿，不是精确信号机参数。自检时应查看绿灯样本数：A4、B3 的样本偏少，绿灯误差可能达到数秒；C2 只有 13 次未停车过线，不能支持变点判定。把样本数写进表格，就是为了不让读者把估计值当成真值。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">车流量层的稳定性代理</span><span class="fn">q2.py · L96–129</span></figcaption>
+      <pre class="code"><span class="k">def</span> split_half_error(trips: dict[str, list[tuple[int, float, float]]]
+                     ) -&gt; tuple[int, int]:
+    <span class="s">&quot;&quot;&quot;按车辆首次出现时刻分前后两半，用两次估计之差作为稳定性误差。&quot;&quot;&quot;</span>
+    mid = statistics.median(track[0][0] <span class="k">for</span> track <span class="k">in</span> trips.values())
+    early = {key: track <span class="k">for</span> key, track <span class="k">in</span> trips.items() <span class="k">if</span> track[0][0] &lt;= mid}
+    late = {key: track <span class="k">for</span> key, track <span class="k">in</span> trips.items() <span class="k">if</span> track[0][0] &gt; mid}
+    <span class="k">if</span> <span class="k">not</span> early <span class="k">or</span> <span class="k">not</span> late:
+        <span class="k">return</span> 0, 0
+    first, _ = cm.analyze(early, <span class="s">&quot;half&quot;</span>)
+    second, _ = cm.analyze(late, <span class="s">&quot;half&quot;</span>)
+    <span class="k">return</span> (abs(int(first[<span class="s">&quot;period_s&quot;</span>]) - int(second[<span class="s">&quot;period_s&quot;</span>])),
+            abs(int(first[<span class="s">&quot;green_s&quot;</span>]) - int(second[<span class="s">&quot;green_s&quot;</span>])))
+
+
+<span class="k">def</span> natural_flow_errors(a_trips: dict[str, dict[str, list[tuple[int, float, float]]]],
+                        a_result: dict[str, dict[str, object]],
+                        b_trips: dict[str, dict[str, list[tuple[int, float, float]]]],
+                        b_result: list[dict[str, object]]) -&gt; list[dict[str, object]]:
+    <span class="s">&quot;&quot;&quot;用前后半样本估计差作为 natural 车流量下的精度代理。&quot;&quot;&quot;</span>
+    records = []
+    <span class="k">for</span> label, base <span class="k">in</span> a_result.items():
+        ep, eg = split_half_error(a_trips[label])
+        m = int(base[<span class="s">&quot;n_crossings&quot;</span>]) * int(base[<span class="s">&quot;period_s&quot;</span>]) / 3600
+        records.append({<span class="s">&quot;label&quot;</span>: label, <span class="s">&quot;events_per_cycle&quot;</span>: m,
+                        <span class="s">&quot;period_error&quot;</span>: ep, <span class="s">&quot;green_error&quot;</span>: eg, <span class="s">&quot;source&quot;</span>: <span class="s">&quot;A&quot;</span>})
+    <span class="k">for</span> item <span class="k">in</span> b_result:
+        label = str(item[<span class="s">&quot;intersection&quot;</span>])
+        ep, eg = split_half_error(b_trips[label])
+        m = int(item[<span class="s">&quot;n_crossings&quot;</span>]) * int(item[<span class="s">&quot;period_s&quot;</span>]) / 3600
+        records.append({<span class="s">&quot;label&quot;</span>: label, <span class="s">&quot;events_per_cycle&quot;</span>: m,
+                        <span class="s">&quot;period_error&quot;</span>: ep, <span class="s">&quot;green_error&quot;</span>: eg, <span class="s">&quot;source&quot;</span>: <span class="s">&quot;B&quot;</span>})
+    <span class="k">return</span> records
+
+</pre>
+    </figure>
+<p>车流量影响用前后半样本的估计差表示。这个量是稳定性代理，不是真实误差；低流量层的差值约为 3 秒，中高层没有单调下降，因此只解读量级。未在数据中操纵到达过程，就不能声称车流量的因果效应。</p>
+
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="summary">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">边界清楚</span>
+    </div>
+    
+<p>四问的共同结论是：周期比绿灯长度更稳健。周期来自重复出现的起步尖峰，绿灯来自未停车事件的相位上界；后者需要足够多的样本，也更容易被定位误差扰动。A1 的周期 <span data-mm-value="q1-a1-period">105 秒</span> 与绿灯 <span data-mm-value="q1-a1-green">30 秒</span> 有最多的事件支撑，D 路口的 <span data-mm-value="q4-cycle">71 秒</span> 秒则由 12 个流向共同支持。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">结果汇总与冻结输出</span><span class="fn">run_all.py · L58–122</span></figcaption>
+      <pre class="code"><span class="k">def</span> build_summary() -&gt; dict[str, object]:
+    <span class="s">&quot;&quot;&quot;汇总四问的关键数字与条件，形成冻结结果源。&quot;&quot;&quot;</span>
+    out = cm.RESULT_DIR
+    q1_rows = read_csv_rows(out / <span class="s">&quot;result1.csv&quot;</span>)
+    q2_rows = read_csv_rows(out / <span class="s">&quot;result2.csv&quot;</span>)
+    q3_rows = read_csv_rows(out / <span class="s">&quot;result3.csv&quot;</span>)
+    q4_rows = read_csv_rows(out / <span class="s">&quot;result4.csv&quot;</span>)
+    sens_rows = read_csv_rows(out / <span class="s">&quot;q2_sensitivity.csv&quot;</span>)
+    flow_rows = read_csv_rows(out / <span class="s">&quot;q2_flow.csv&quot;</span>)
+    detect_rows = read_csv_rows(out / <span class="s">&quot;q3_detection.csv&quot;</span>)
+    changed = [row <span class="k">for</span> row <span class="k">in</span> detect_rows <span class="k">if</span> row[<span class="s">&quot;是否变化&quot;</span>] == <span class="s">&quot;是&quot;</span>]
+    <span class="k">return</span> {
+        <span class="s">&quot;problem1&quot;</span>: {
+            <span class="s">&quot;table&quot;</span>: [{k: (numeric(v) <span class="k">if</span> k.endswith(<span class="s">&quot;_s&quot;</span>) <span class="k">or</span> k <span class="k">in</span>
+                           (<span class="s">&quot;停车线投影_m&quot;</span>, <span class="s">&quot;车辆数&quot;</span>, <span class="s">&quot;过线事件数&quot;</span>, <span class="s">&quot;停车车辆数&quot;</span>) <span class="k">else</span> v)
+                       <span class="k">for</span> k, v <span class="k">in</span> row.items()} <span class="k">for</span> row <span class="k">in</span> q1_rows],
+            <span class="s">&quot;mean_period_s&quot;</span>: sum(numeric(r[<span class="s">&quot;周期_s&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> q1_rows) / len(q1_rows),
+        },
+        <span class="s">&quot;problem2&quot;</span>: {
+            <span class="s">&quot;table&quot;</span>: [{k: (numeric(v) <span class="k">if</span> k.endswith(<span class="s">&quot;_s&quot;</span>) <span class="k">or</span> k <span class="k">in</span>
+                           (<span class="s">&quot;车辆数&quot;</span>, <span class="s">&quot;过线事件数&quot;</span>, <span class="s">&quot;停车车辆数&quot;</span>) <span class="k">else</span> v)
+                       <span class="k">for</span> k, v <span class="k">in</span> row.items()} <span class="k">for</span> row <span class="k">in</span> q2_rows],
+            <span class="s">&quot;sampling&quot;</span>: [
+                {<span class="s">&quot;factor&quot;</span>: r[<span class="s">&quot;因素&quot;</span>], <span class="s">&quot;level&quot;</span>: float(r[<span class="s">&quot;水平&quot;</span>]), <span class="s">&quot;ratio&quot;</span>: float(r[<span class="s">&quot;水平&quot;</span>]),
+                 <span class="s">&quot;period_mae_s&quot;</span>: float(r[<span class="s">&quot;平均周期误差_s&quot;</span>]),
+                 <span class="s">&quot;green_mae_s&quot;</span>: float(r[<span class="s">&quot;平均绿灯误差_s&quot;</span>])}
+                <span class="k">for</span> r <span class="k">in</span> sens_rows <span class="k">if</span> r[<span class="s">&quot;因素&quot;</span>] == <span class="s">&quot;样本比例&quot;</span>],
+            <span class="s">&quot;noise&quot;</span>: [
+                {<span class="s">&quot;sigma_m&quot;</span>: float(r[<span class="s">&quot;水平&quot;</span>]),
+                 <span class="s">&quot;period_mae_s&quot;</span>: float(r[<span class="s">&quot;平均周期误差_s&quot;</span>]),
+                 <span class="s">&quot;green_mae_s&quot;</span>: float(r[<span class="s">&quot;平均绿灯误差_s&quot;</span>])}
+                <span class="k">for</span> r <span class="k">in</span> sens_rows <span class="k">if</span> r[<span class="s">&quot;因素&quot;</span>] == <span class="s">&quot;定位误差标准差_m&quot;</span>],
+            <span class="s">&quot;flow&quot;</span>: [
+                {<span class="s">&quot;level&quot;</span>: r[<span class="s">&quot;车流量层&quot;</span>], <span class="s">&quot;events_per_cycle&quot;</span>: float(r[<span class="s">&quot;每周期过线事件数&quot;</span>]),
+                 <span class="s">&quot;period_half_error_s&quot;</span>: float(r[<span class="s">&quot;周期误差_s&quot;</span>]),
+                 <span class="s">&quot;green_half_error_s&quot;</span>: float(r[<span class="s">&quot;绿灯误差_s&quot;</span>])}
+                <span class="k">for</span> r <span class="k">in</span> flow_rows],
+        },
+        <span class="s">&quot;problem3&quot;</span>: {
+            <span class="s">&quot;segments&quot;</span>: [{k: (numeric(v) <span class="k">if</span> k <span class="k">in</span>
+                              (<span class="s">&quot;段号&quot;</span>, <span class="s">&quot;起始时刻_s&quot;</span>, <span class="s">&quot;结束时刻_s&quot;</span>, <span class="s">&quot;红灯时长_s&quot;</span>,
+                               <span class="s">&quot;绿灯时长_s&quot;</span>, <span class="s">&quot;周期_s&quot;</span>, <span class="s">&quot;绿灯样本数&quot;</span>) <span class="k">or</span>
+                              (k == <span class="s">&quot;周期切换时刻_s&quot;</span> <span class="k">and</span> v.isdigit()) <span class="k">else</span> v)
+                          <span class="k">for</span> k, v <span class="k">in</span> row.items()} <span class="k">for</span> row <span class="k">in</span> q3_rows],
+            <span class="s">&quot;changed_sites&quot;</span>: [row[<span class="s">&quot;路口&quot;</span>] <span class="k">for</span> row <span class="k">in</span> changed],
+            <span class="s">&quot;n_changed&quot;</span>: len(changed),
+            <span class="s">&quot;detection&quot;</span>: [{<span class="s">&quot;site&quot;</span>: row[<span class="s">&quot;路口&quot;</span>], <span class="s">&quot;changed&quot;</span>: row[<span class="s">&quot;是否变化&quot;</span>],
+                           <span class="s">&quot;switches&quot;</span>: row[<span class="s">&quot;切换时刻_s&quot;</span>], <span class="s">&quot;windows&quot;</span>: numeric(row[<span class="s">&quot;有效窗口数&quot;</span>])}
+                          <span class="k">for</span> row <span class="k">in</span> detect_rows],
+        },
+        <span class="s">&quot;problem4&quot;</span>: {
+            <span class="s">&quot;common_period_s&quot;</span>: numeric(q4_rows[0][<span class="s">&quot;公共周期_s&quot;</span>]),
+            <span class="s">&quot;movements&quot;</span>: [{k: (numeric(v) <span class="k">if</span> k <span class="k">in</span>
+                               (<span class="s">&quot;车辆数&quot;</span>, <span class="s">&quot;公共周期_s&quot;</span>, <span class="s">&quot;绿灯时长_s&quot;</span>, <span class="s">&quot;红灯时长_s&quot;</span>,
+                                <span class="s">&quot;绿灯样本数&quot;</span>, <span class="s">&quot;过线事件数&quot;</span>) <span class="k">else</span>
+                               (float(v) <span class="k">if</span> k <span class="k">in</span> (<span class="s">&quot;停车线投影_m&quot;</span>, <span class="s">&quot;绿灯起点相位_s&quot;</span>, <span class="s">&quot;相位集中度&quot;</span>) <span class="k">else</span> v))
+                           <span class="k">for</span> k, v <span class="k">in</span> row.items()} <span class="k">for</span> row <span class="k">in</span> q4_rows],
+        },
+        <span class="s">&quot;data&quot;</span>: {
+            <span class="s">&quot;total_trajectory_rows&quot;</span>: 0,
+            <span class="s">&quot;note&quot;</span>: <span class="s">&quot;轨迹行数见支撑材料材料清单；结果均由附件实算。&quot;</span>,
+        },
+    }
+
+</pre>
+    </figure>
+<p>论文不是指导书的打印版。论文逐问写清选型、数学表达、求解、实算、解释、检验和边界；指导书负责操作顺序和做错时的排查方向。两者共享同一份 results.json，数字更新后一起重建。</p>
+<p>已知边界有四条：绿灯长度精度低于周期；3 米以上定位噪声会使停车线定位失效；问题三有 5 秒幅度门槛；问题四的转向与放行相位没有外部配时方案核对。把这些写进结论，比多写几句「效果良好」更有用。</p>
+<p>后续可做的实事是联合估计车道数与排队间距、用排队消散模型补充绿灯末端信息、对周期和绿灯分别设控制图。它们尚未实算，不能写成已经验证的改进结果。</p>
+<p><a href="支撑材料/材料清单.md">查看支撑材料清单</a>　<a href="论文/main.pdf">查看论文 PDF</a></p>
+
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

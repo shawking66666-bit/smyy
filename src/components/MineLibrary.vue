@@ -8,7 +8,7 @@ import { listSessions } from '@/api/session'
 import SimplePager from '@/components/common/SimplePager.vue'
 import { createAchievementLibrary, type AchievementSession } from '@/stores/achievementLibrary'
 import { taskScope } from '@/stores/taskScope'
-import { beginTask, hydrateTasks, loadTasks, patchTask, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
+import { adoptRemoteSession, beginTask, loadTasks, patchTask, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
 import { useUserStore } from '@/stores/user'
 
 const library = createAchievementLibrary()
@@ -98,9 +98,7 @@ async function openEditor(session: AchievementSession) {
   if (task) {
     selectTask(task.id)
   } else if (session.sessionId.startsWith('main-')) {
-    const created = beginTask({ title: session.title || '未命名赛题', protoId: '', fromDetail: false })
-    setTaskThread(created.id, session.sessionId)
-    try { await hydrateTasks() } catch { /* 拉不到快照也不拦跳转，工作台还有会话转录兜底 */ }
+    await adoptRemoteSession(session.sessionId, session.title || '未命名赛题')
   }
   await router.push('/work')
   } catch (cause) { actionError.value = cause instanceof Error ? cause.message : '原对话读取失败，请重试' }

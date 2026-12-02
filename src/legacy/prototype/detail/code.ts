@@ -8,13 +8,13 @@ import { ICON } from '../data/ui'
 export function renderCodePanel(){
   return '<div class="card" style="margin-bottom:16px"><div class="card-h">'+
       ICON.code+'<h3>建模主程序 main.py</h3><div class="grow"></div>'+
-      '<button class="btn-ghost" onclick="toast(\'代码已复制到剪贴板\')">复制代码</button>'+
+      '<button class="btn-ghost" data-code-idx="-1" onclick="copyCaseCode(this)">复制代码</button>'+
       '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .py</button>'+
       '<button class="btn-ghost" data-code-idx="-1" onclick="openCaseCodeSandbox(this)">在沙箱上运行</button>'+
     '</div><div class="card-b" style="padding:0">'+
       '<div class="code-box">'+
         '<div class="code-top"><span class="f">main.py · Python 3.10</span><div class="grow"></div>'+
-          '<button onclick="toast(\'代码已复制到剪贴板\')">复制</button>'+
+          '<button data-code-idx="-1" onclick="copyCaseCode(this)">复制</button>'+
           '<button onclick="runCode(this)">运行</button></div>'+
         '<pre class="code">'+hl(runtime.pyCodeCur)+'</pre>'+
         '<div class="run-out"><span class="lbl">RUN OUTPUT</span><span id="run-txt">$</span></div>'+

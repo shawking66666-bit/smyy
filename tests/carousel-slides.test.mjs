@@ -14,11 +14,11 @@ test('adds wraparound clones only when the carousel can move', () => {
   )
 })
 
-test('caps pinned carousel items and falls back to the first five', () => {
+test('caps pinned carousel items and hides carousel when none are pinned', () => {
   const pinned = Array.from({ length: CAROUSEL_PINNED_MAX + 8 }, (_, index) => ({ id: `p${index}`, pinned: true }))
   assert.equal(carouselItems(pinned).length, CAROUSEL_PINNED_MAX)
   assert.equal(carouselItems(pinned).at(-1).id, `p${CAROUSEL_PINNED_MAX - 1}`)
 
-  const plain = Array.from({ length: 9 }, (_, index) => ({ id: `p${index}` }))
-  assert.deepEqual(carouselItems(plain).map(item => item.id), ['p0', 'p1', 'p2', 'p3', 'p4'])
+  const plain = Array.from({ length: 9 }, (_, index) => ({ id: `p${index}`, pinned: false }))
+  assert.deepEqual(carouselItems(plain), [])
 })

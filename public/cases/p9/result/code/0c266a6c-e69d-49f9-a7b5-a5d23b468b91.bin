@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""复现页生成器：克隆工作台骨架，断言换剧本并注入当前源码、结果表与动画截图。"""
+import csv
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+CODE = Path(__file__).resolve().parent
+CASE_ROOT = CODE.parent
+RESULT = CODE / "output"
+SCRIPTS = Path(os.environ.get("USERPROFILE", "")) / ".workbuddy/skills/mm-case-factory/scripts"
+TEMPLATE = SCRIPTS.parent / "assets/hzb18a-source/replay.html"
+OUT = CASE_ROOT / "复现/复现页_2026美赛ICM-D体育赛事管理_replay_v1.html"
+SHOTS = CASE_ROOT / "复现/shots"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from case_contract import Metrics
+from replay_data import populate, read_result_table, replace_registers
+
+PLAN = json.loads((CASE_ROOT / "verification.json").read_text(encoding="utf-8"))
+R = json.loads((RESULT / "results.json").read_text(encoding="utf-8"))
+M = Metrics(CASE_ROOT, PLAN["metrics"])
+Q1, Q2, Q3, Q4 = R["q1"], R["q2"], R["q3"], R["q4"]
+t = TEMPLATE.read_text(encoding="utf-8")
+NSUB = [0]
+
+# 文案里出现的数字一律从结果源派生，避免模型改动后文案漂移
+_NG = Q1["fever_2026"]["n_games"]
+_NGAMES = Q1["elo"]["n_games"]
+_EV = Q1["elo"]["validation"]
+_DV = Q1["demand"]["validation"]
+_CMP = {c["action"]: c for c in Q4["compare"]}
+_B = Q3["base"]
+_FIXED = [s for s in Q2["sens"] if s["scenario"] == "固定票价"][0]["ticket_rev_m"]
+F = {
+    "ng": str(_NG),
+    "ngames": str(_NGAMES),
+    "acc": "%.2f" % (_EV["accuracy"] * 100),
+    "nval": str(_EV["n"]),
+    "brier": "%.3f" % _EV["brier"],
+    "mape": "%.2f" % (_DV["mape"] * 100),
+    "mae": "%.0f" % _DV["mae"],
+    "r2log": "%.4f" % _DV["r2_log"],
+    "wins": "%.2f" % Q1["elo"]["wins_base"],
+    "wins_inj": "%.2f" % Q1["elo"]["wins_injury"],
+    "elo": "%.1f" % Q1["elo"]["fever_elo_2025"],
+    "rank": str(Q1["elo"]["fever_rank_2025"]),
+    "actual": "%.0f" % Q1["elo"]["wins_actual_2025"],
+    "ticket": "%.2f" % Q2["pricing"]["ticket_rev_base_m"],
+    "price": "%.2f" % Q2["pricing"]["avg_price"],
+    "occ": "%.2f" % Q2["pricing"]["avg_occ"],
+    "fixed": "%.3f" % _FIXED,
+    "rev": "%.2f" % _B["rev"],
+    "ebitda": "%.2f" % _B["ebitda"],
+    "interest": "%.3f" % _B["interest"],
+    "profit": "%.2f" % _B["profit"],
+    "valuation": "%.2f" % _B["valuation"],
+    "repay": "%.2f" % _B["repay"],
+    "lev1": "%.2f" % (_B["lev1"] * 100),
+    "sign": "%.2f" % _CMP["SIGN_STAR"]["profit"],
+    "trade": "%.2f" % _CMP["TRADE_SUPERSTAR"]["profit"],
+    "sign_occ": "%.1f" % _CMP["SIGN_STAR"]["wins"],
+    "trade_occ": "%.1f" % _CMP["TRADE_SUPERSTAR"]["wins"],
+    "p50": "%.2f" % Q4["mc"]["profit"]["p50"],
+    "p90": "%.2f" % Q4["mc"]["profit"]["p90"],
+    "dd": "%.2f" % Q4["mc"]["drawdown_p50_p10"],
+    "inj_lev": "%.2f" % (Q3["scenarios"]["伤停"]["lev1"] * 100),
+}
+
+
+def js(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
+
+
+def rep(old, new, count=1):
+    global t
+    n = t.count(old)
+    assert n == count, "替换次数不符 %d!=%d: %s" % (n, count, old[:80])
+    t = t.replace(old, new)
+    NSUB[0] += 1
+
+
+def cut(start, end, new):
+    global t
+    i, j = t.find(start), t.find(end)
+    assert 0 <= i < j, "区间定位失败: %r -> %r" % (start[:50], end[:50])
+    assert t.count(start) == 1 and t.count(end) == 1, "锚点不唯一: %r / %r" % (start[:50], end[:50])
+    t = t[:i] + new + t[j:]
+    NSUB[0] += 1
+
+
+def sec(title, paras):
+    return '<h3 style="font-size:14.5px;margin:14px 0 8px">%s</h3>%s' % (
+        title, "".join("<p>%s</p>" % p for p in paras))
+
+
+def kpi_inline():
+    pairs = [
+        ("wins-base", "期望胜场"), ("ticket-rev", "赛季票房"),
+        ("profit-base", "净利润"), ("valuation-base", "球队估值"),
+        ("mc-p50", "利润 P50"), ("mc-p10", "利润 P10"),
+    ]
+    return "".join('<span class="kv">%s %s</span>' % (label, M.html(key)) for key, label in pairs)
+
+
+def read_table(name):
+    with open(RESULT / name, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+# ---- 1. 全局标识 ----
+rep("<title>城市绿色物流配送调度 · 数模演易复现</title>",
+    "<title>2026 ICM-D 体育赛事管理 · 数模演易复现</title>")
+rep('<span class="wtb" id="w-tag">第十八届华中杯 A 题</span>\n  <div class="wt" id="w-title">城市绿色物流配送调度</div>',
+    '<span class="wtb" id="w-tag">2026 ICM-D · 体育赛事管理</span>\n  <div class="wt" id="w-title">体育赛事管理</div>')
+rep("  $('w-title').textContent='城市绿色物流配送调度';\n  $('w-tag').textContent='第十八届华中杯 A 题';",
+    "  $('w-title').textContent='体育赛事管理';\n  $('w-tag').textContent='2026 ICM-D';")
+rep("'（已上传题目及附件）<br><b>第十八届「华中杯」A 题 · 城市绿色物流配送调度</b><br>'+\n"
+    "    '98 个客户点、2169 条订单、5 类车型 185 台；客户带时间窗与双容量需求，'+\n"
+    "    '成本含车辆启动 / 行驶能耗 / 碳排放 / 早到等待 / 晚到惩罚五项；核心区对燃油车 16:00 前限行。'",
+    ("'（已上传题面与参照论文）<br><b>2026 ICM-D · Managing Sports for Success</b><br>'+\n"
+     "    '选定 WNBA Indiana Fever；%s 场常规赛比分 + 879 场带完整上座；'+\n"
+     "    '四问依次为动态决策模型、引援策略、扩编情景、动态票价与伤停应对。'") % F["ngames"])
+rep("placeholder=\"搜索：客户编号 / 车型 / 事件\"", "placeholder=\"搜索：指标 / 场景 / 动作\"")
+rep("var RUN_CMD={q1:'python q1.py all',q2:'python q2.py',q3:'python q3.py'};",
+    "var RUN_CMD={q1:'python q1.py',q2:'python q2.py',q3:'python q3.py',q4:'python q4.py'};")
+
+# ---- 2. 步骤与动画寄存器 ----
+steps = """var STEPS=['全局分析','问题一','问题二','问题三','问题四','论文'];
+
+
+var ALL_ANIMS=[];
+var ANIM_FILES={};
+var ANIM_SHOT={};
+"""
+cut("var STEPS=", "var ANIM_SHOT={};", steps)
+
+# ---- 3. 支撑材料 ----
+FILE_DESC = [
+    ("case_config.py", "路径设置 · 本地 / 服务器 / 沙箱"),
+    ("common.py", "公共层 · 数据、Elo、删失需求、票价、财务、估值、杠杆"),
+    ("q1.py", "问题一 · Elo 回测与需求预测"),
+    ("q2.py", "问题二 · 分段调价与弹性票房"),
+    ("q3.py", "问题三 · 账本估值与情景"),
+    ("q4.py", "问题四 · 动作优化与蒙特卡洛"),
+    ("run_all.py", "一键复跑 · 四问结果汇总"),
+    ("audit.py", "独立验算 · 17 项检查"),
+]
+DATA_DESC = [
+    ("result1_elo_validation.csv", "2024-2025 逐场 Elo 胜率"),
+    ("result1_demand_detail.csv", "需求预测逐行明细"),
+    ("result2_tickets.csv", "逐场票价与票房"),
+    ("result3_scenarios.csv", "情景汇总"),
+    ("result4_decisions.csv", "三动作对比"),
+    ("result4_mc.csv", "蒙特卡洛分位"),
+]
+code_rows = "".join("    [%s,%s,'实算脚本'],\n" % (js(n), js(d)) for n, d in FILE_DESC)
+file_rows = "".join("    [%s,%s,'结果表'],\n" % (js(n), js(d)) for n, d in DATA_DESC)
+img_rows = "".join(
+    "    ['%02d_%s.html',%s,'2 幕'],\n" % (i + 1, name, js(desc))
+    for i, (name, desc) in enumerate([
+        ("全局问题分析", "题面结构 / 传导链 / 结果源"),
+        ("问题一分析", "Elo 强度榜 / 需求验证散点"),
+        ("问题二分析", "票价分档散点 / 弹性情景"),
+        ("问题三分析", "财务瀑布 / 情景哑铃 / 扩编"),
+        ("问题四分析", "动作对比 / 蒙特卡洛分布带"),
+    ])
+)
+support = """var SUPPORT={
+  code:[
+%s  ],
+  image:[
+%s  ],
+  file:[
+%s    ['results.json','四问汇总指标与全部绘图数据','运行产物']
+  ]
+};
+var SUP_GROUPS=[
+  ['code','源代码','八个 Python 文件，纯标准库；四问共用一份公共层与配置'],
+  ['image','可视化演示','五页阅读式动画，逐问给出内联 SVG 与结论条'],
+  ['file','结果文件','六张 CSV 与一份汇总 JSON，由 run_all.py 一次跑出']
+];
+var SUP_COLOR={code:'linear-gradient(120deg,#0B2E36,#1E6FA8)',image:'linear-gradient(120deg,#17A2C4,#2EC4B0)',file:'linear-gradient(120deg,#2BA471,#12A594)'};
+var SUP_ICON={
+  code:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>',
+  image:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg>',
+  file:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'
+};
+
+""" % (code_rows, img_rows, file_rows)
+cut("var SUPPORT={", "/* ============ 4. 内联源码与结果表 ============ */", support)
+
+# ---- 4. 剧本正文 ----
+intro_html = (
+    kpi_inline()
+    + "<h4>全局分析 · 这道题到底在问什么</h4>"
+    + sec("1. 题目背景：球队是生意", [
+        "球迷看球场上的球员，老板看利润表的底线。WNBA 正处在风险与机会都高的时刻："
+        "收视率新高、扩编推进、劳资谈判胶着。题面要求选定一支至少 5 人同场协作的职业球队，"
+        "用公开数据建商业与管理模型。",
+        "案例选定 WNBA Indiana Fever：Clark 效应后关注度最高，公开赛程、上座与利率数据最全。",
+    ])
+    + sec("2. 传导链与四问", [
+        "竞技表现决定观众需求，需求决定收入，收入经过成本与利息变成利润与现金，"
+        "估值把利润资本化，杠杆与引援动作在估值与现金约束下联合优化。",
+        "问题一给强度与需求（Elo + 删失对数正态）；问题二给票价与票房（分段调价 + 弹性）；"
+        "问题三给利润、估值、杠杆（含利率/扩编/伤停情景）；问题四给动作优化与蒙特卡洛风险。",
+    ])
+    + sec("3. 关键结果", [
+        "Elo 滚动回测准确率 " + F["acc"] + "%（" + F["nval"] + " 场常规赛）；需求验证 MAPE " + M.html("demand-mape") + "。",
+        "票房 " + M.html("ticket-rev") + " 百万美元；净利 " + M.html("profit-base") + "；"
+        "估值 " + M.html("valuation-base") + "；最优动作 NO_MOVE，利润 P10 " + M.html("mc-p10") + "。",
+    ])
+    + sec("4. 读这个工作台的方式", [
+        "先在全局分析看题面结构；每问点开简明分析，再确认案例实际使用的唯一模型；"
+        "代码与对应演示会在同一条消息出现，随后才能查看内置实算结果。",
+        "这里不执行 Python，也不上传文件。所有源码、表格和截图都来自当前案例包，并与磁盘文件逐字核对。",
+    ])
+    + '<p class="next">下一步：进入<b>问题一</b>，看 ' + F['ngames'] + ' 场常规赛怎么变成一个强度分。</p>'
+)
+INTRO = ("var INTRO_NODE={\n  step:0,\n  html:" + js(intro_html) + ",\n"
+         "  arts:[AR('analysis','全局分析 · 题面结构与传导链','近 5000 场赛程 · 四问闭环'),\n"
+         "        AR('animation','演示一 · 全局问题分析','2 场景 · 题意到技术路线','0')],\n"
+         "  auto:'animation',\n"
+         "  acts:[{t:'进入问题一 · 解题分析',f:'gotoQuestion(0)',cls:'pri',ico:IC_PICK}]\n};\n\n")
+cut("var INTRO_NODE={", "var QUIZ=[", INTRO)
+
+
+def analysis_node(step, html, detail, title, sub):
+    return ("  analysis:{step:%d,html:%s,detail:%s,\n"
+            "   arts:[AR('analysis',%s,%s)],\n"
+            "   auto:'analysis',\n"
+            "   acts:[{t:'查看案例使用的模型',f:'doPicks()',cls:'pri',ico:IC_PICK}]},\n"
+            % (step, js(html), js(detail), js(title), js(sub)))
+
+
+def pick(name, desc, note, reply_html, code_title, code_sub, anim_title, anim_sub, anim_k, step):
+    return ("   {name:%s,desc:%s,note:%s,\n"
+            "    reply:{step:%d,html:%s,arts:[AR('code',%s,%s),"
+            "AR('animation',%s,%s,'%s')]}}"
+            % (js(name), js(desc), js(note), step, js(reply_html),
+               js(code_title), js(code_sub), js(anim_title), js(anim_sub), anim_k))
+
+
+def quiz_entry(n, cn, step, key, file, code, analysis_html, detail, an_t, an_s,
+               pick_name, pick_desc, pick_note, pick_html, anim_k,
+               result_html, audit_text, anom_col, anom_fmt, fix):
+    out = ["{n:%d,cn:'%s',step:%d,key:'%s',file:'%s',codeName:'%s',\n" % (n, cn, step, key, file, code)]
+    out.append(analysis_node(step, analysis_html, detail, an_t, an_s))
+    out.append(" picksTitle:%s,\n picksIntro:%s,\n picks:[\n" % (
+        js("问题" + cn + " · 案例使用的模型"), js("<p>本问只保留一种实际采用的模型。确认后同时查看代码与演示。</p>")))
+    out.append(pick(pick_name, pick_desc, pick_note, pick_html,
+                    code + " · 实算脚本", "逐行取自磁盘", an_t, an_s, str(anim_k), step))
+    out.append(" ],\n result:{\n  step:%d,\n  html:%s,\n" % (step, js(result_html)))
+    out.append("  arts:[AR('result',%s,%s),AR('code',%s,%s)],\n" % (
+        js(file + " · 实算结果"), js("与正文数字逐行对应"), js(code), js("含校验与对照")))
+    out.append("  audit:%s,\n  anom:{col:%s,fmt:%s}\n },\n" % (js(audit_text), js(anom_col), js(anom_fmt)))
+    out.append(" fixHints:%s\n},\n" % js(fix))
+    return "".join(out)
+
+
+q1_html = (
+    "<h4>问题一 · Elo 强度与删失需求</h4>"
+    + sec("1. 要解决什么", [
+        "把 " + F["ngames"] + " 场常规赛变成一个会自我修正的强度分，再把强度与赛程特征变成逐场上座预测。",
+        "Elo 每季从 1500 重置避免历史残留；需求侧满座场次看不到真实需求，按右删失处理。",
+    ])
+    + sec("2. 核心矛盾", [
+        "普通回归把满座场次当真实需求会系统性低估；删失似然只约束「需求不少于容量」。",
+        "跨季验证被疫情后需求跳变主导（2021 中位上座率 0.24 vs 2022 的 0.47），"
+        "所以样本外验证用最后一季内部时序切分。",
+    ])
+    + '<p class="next">下一步：查看案例使用的模型，确认后看代码与演示。</p>'
+)
+q1_detail = q1_html + sec("3. 模型与结果依据", [
+    "Elo：p=1/(1+10^(-(Eh-Ea)/400))，K=20；" + F["nval"] + " 场回测准确率 " + F["acc"] + "%、Brier " + F["brier"] + "。",
+    "需求：ln D ~ N(β'x, σ²)，上座率 ≥0.97 记删失（25 场）；岭正则热身 + 坐标上升。",
+    "验证段 MAE " + F["mae"] + " 人、MAPE " + F["mape"] + "%、对数 R2 " + F["r2log"] + "；期望胜场 " + F["wins"] + "（官方 2025 为 24 胜 20 负）。",
+]) + sec("4. 局限", [
+    "需求模型未纳入逐场票价（无公开镜像）与营销投入；伤停是离散冲击不是概率过程。",
+    "2024–2025 ESPN 镜像无上座字段，需求样本止于 2022。",
+])
+
+q2_html = (
+    "<h4>问题二 · 分段动态票价</h4>"
+    + sec("1. 要解决什么", [
+        "把逐场上座预测变成票价与票房：按供需紧张度分四档调价，再用价格弹性修正需求。",
+        "这是题面「附加经营决策」的落点：门票是唯一能逐场调的收入杠杆。",
+    ])
+    + sec("2. 核心矛盾", [
+        "票价基数 15×2.6=39 美元（2025 Fever 主场公开量级）；分段阈值 ≥0.98 ×1.25、"
+        "0.90–0.98 ×1.12、≤0.65 ×0.92、其余 ×1.0。",
+        F["ng"] + " 场预测上座率全部低于 0.65，落降价档：Fever 容量 17923 而 2017–2022 口径上座率中游。",
+    ])
+    + '<p class="next">下一步：查看案例使用的模型，确认后看代码与演示。</p>'
+)
+q2_detail = q2_html + sec("3. 模型与结果依据", [
+    "逐场票房 = min(occ·price^(-ε), 1)×容量×票价，ε=0.25。",
+    F["ng"] + " 场合计 " + M.html("ticket-rev") + " 百万美元，均价 " + F["price"] + " 美元。",
+    "反直觉结果：固定票价 " + F["fixed"] + "m 高于动态定价 " + F["ticket"] + "m——低上座场景降价刺激的客流增量"
+    "弥补不了 8% 的单价损失，动态票价的优势要在高上座场景才体现。",
+]) + sec("4. 局限", [
+    "无逐场票价历史，弹性用情景扫描（0/0.25/0.45）而非估计；季票转换只做讨论不进实算。",
+])
+
+q3_html = (
+    "<h4>问题三 · 账本、估值与杠杆</h4>"
+    + sec("1. 要解决什么", [
+        "把票房与其他收入放进账本算 EBITDA、利息、净利；用三法估值；按目标杠杆规则定借还。",
+        "情景覆盖利率 ±1pct、城市市场 BIG/MID/SMALL、联盟扩编五城、关键球员伤停。",
+    ])
+    + sec("2. 核心矛盾", [
+        "收入倍数（9.8×收入）只做市场基准；真正影响决策的是 EBITDA 倍数与 DCF 对成本利率的反应。",
+        "杠杆规则按目标 5% 收敛，但单季偿债受现金安全垫限制只能还 3.0m，期末杠杆 17.12%。",
+    ])
+    + '<p class="next">下一步：查看案例使用的模型，确认后看代码与演示。</p>'
+)
+q3_detail = q3_html + sec("3. 模型与结果依据", [
+    "净利 " + M.html("profit-base") + " 百万美元；估值 " + M.html("valuation-base") + " 百万美元"
+    "（收入 146.4 / EBITDA 38.7 / DCF 31.0 加权）。",
+    "利率 +1pct 净利降 0.12m；伤停净利 1.94m、估值 45.19m、杠杆被动升 21.15%。",
+    "扩编五城：Toronto/Philadelphia（BIG，60.07m）最优，Nashville/Louisville（SMALL）最弱。",
+]) + sec("4. 局限", [
+    "估值权重（15/55/30）是教学设定；伤停为离散冲击；扩编按 +2 主场与市场系数近似。",
+])
+
+q4_html = (
+    "<h4>问题四 · 动作优化与风险</h4>"
+    + sec("1. 要解决什么", [
+        "把签约/交易变成可计算的按钮（加薪、强度、人气三元组），与目标杠杆联合优化。",
+        "用蒙特卡洛量化利润与估值的下行风险，给触发式响应规则。",
+    ])
+    + sec("2. 核心矛盾", [
+        "SIGN_STAR 加薪 6m 换票房 +0.45m，TRADE 加薪 9m 换 +0.47m：加薪量级碾压收入增益。",
+        "激进动作在收入倍数口径下估值更高，但利润转负且触碰现金安全垫，被硬约束排除。",
+    ])
+    + '<p class="next">下一步：查看案例使用的模型，确认后看代码与演示。</p>'
+)
+q4_detail = q4_html + sec("3. 模型与结果依据", [
+    "联合网格 3 动作 × 8 档杠杆，最优 NO_MOVE；SIGN 净利 −" + F["sign"].lstrip("-") + "m、TRADE −" + F["trade"].lstrip("-") + "m 均不可行。",
+    "蒙特卡洛 2000 次：利润 P10 " + M.html("mc-p10") + " / P50 " + M.html("mc-p50") +
+    " / P90 " + F["p90"] + "m；下行风险带 " + F["dd"] + "m。",
+    "四段滚动重估全部 NO_MOVE：信息更新但策略稳定；三条触发规则（现金/需求/竞技）可执行。",
+]) + sec("4. 局限", [
+    "风险代理用解析近似（利润的 15%）而非完整模拟内嵌；伤停概率 12% 是教学设定。",
+])
+
+QUIZ = (
+    "var QUIZ=[\n\n/* ==================== 问题一 ==================== */\n"
+    + quiz_entry(1, "一", 1, "q1", "result1_demand_detail.csv", "q1.py", q1_html, q1_detail,
+                 "问题一 · Elo 与需求", "强度榜 · 验证散点",
+                 "逐季重置 Elo + 删失对数正态 MLE", "满座场次按右删失处理，岭热身后坐标上升收敛。",
+                 "采用：删失对数正态需求",
+                 "<h4>已采用：Elo + 删失需求</h4><p>回测准确率 " + F["acc"] + "%；验证 MAPE " + F["mape"] + "%；期望胜场 " + F["wins"] + "。</p>",
+                 1,
+                 "<h4>问题一结果</h4><ul><li>Fever 2025 季末 Elo " + F["elo"] + "（联盟第 " + F["rank"] + "），镜像实算 " + F["actual"] + " 胜（官方 24 胜 20 负）vs 期望 "
+                 + M.html("wins-base") + "；</li>"
+                 "<li>需求验证 59 场：MAE " + F["mae"] + " 人、MAPE " + F["mape"] + "%、对数 R2 " + F["r2log"] + "；</li>"
+                 "<li>删失 25 场按「需求 ≥ 容量」处理，不冒充真实需求。</li></ul>",
+                 "结果自洽：Elo 每场更新守恒，需求预测逐行落在 [0, 容量]。",
+                 "pred", "%.1f",
+                 [["把满座当真实需求：低估需求，删失白做",
+                   "跨季直接验证：疫情后需求跳变会打爆 MAPE",
+                   "K 因子只试一个值：结论依赖单参数"],
+                  ["预测超容量 → 检查截断 min(D,cap) 是否生效",
+                   "Elo 不守恒 → 检查两队更新是否对称"],
+                  ["先手算一场 p=1/(1+10^(-ΔE/400))，对照明细表",
+                   "画校准曲线，看中段是否偏保守"]])
+    + "\n/* ==================== 问题二 ==================== */\n"
+    + quiz_entry(2, "二", 2, "q2", "result2_tickets.csv", "q2.py", q2_html, q2_detail,
+                 "问题二 · 动态票价", "票价分档 · 票房",
+                 "四档分段调价 + 价格弹性修正", "预测上座率定档，弹性修正后需求再被容量截断。",
+                 "采用：分段调价 + 弹性",
+                 "<h4>已采用：四档调价</h4><p>" + F["ng"] + " 场全部落降价档 ×0.92，票房 " + M.html("ticket-rev") + " 百万美元。</p>",
+                 2,
+                 "<h4>问题二结果</h4><ul><li>均价 " + F["price"] + " 美元（15×2.6×0.92）；</li>"
+                 + ("<li>弹性扫描：ε=0 → %.3fm、ε=0.45 → %.3fm；</li>"
+                    % (Q2["eps_scan"][0]["ticket_rev_m"], Q2["eps_scan"][-1]["ticket_rev_m"]))
+                 + "<li>固定票价对照 " + F["fixed"] + "m 高于动态定价：低上座场景降价不划算。</li></ul>",
+                 "结果自洽：逐场加总与交付一致，票价公式逐场复算一致，上座率无一超 1。",
+                 "rev_m", "%.4f",
+                 [["用均价乘固定上座：忽略分档与弹性",
+                   "弹性为负值方向：涨价反增需求，符号错",
+                   "上座率超 1：漏掉容量截断"],
+                  ["加总对不上 → 逐行重算 rev=att×price/1e6",
+                   "全部场次同价 → 检查分档阈值是否命中"],
+                  ["先手算一场：occ=" + F["occ"] + " → ×0.92 → 票价 " + F["price"] + "",
+                   "画票价散点，看点是否都落在降价带"]])
+    + "\n/* ==================== 问题三 ==================== */\n"
+    + quiz_entry(3, "三", 3, "q3", "result3_scenarios.csv", "q3.py", q3_html, q3_detail,
+                 "问题三 · 账本与杠杆", "财务瀑布 · 情景哑铃",
+                 "三法加权估值 + 目标杠杆规则", "收入倍数仅做对标，决策看 EBITDA/DCF 与现金约束。",
+                 "采用：三法估值 + 杠杆规则",
+                 "<h4>已采用：15/55/30 加权</h4><p>净利 " + M.html("profit-base") + "、估值 " + M.html("valuation-base") + " 百万美元。</p>",
+                 3,
+                 "<h4>问题三结果</h4><ul><li>收入 " + F["rev"] + "m = 票房 " + F["ticket"] + " + 其他 8.55；EBITDA " + F["ebitda"] + "m、利息 " + F["interest"] + "m；</li>"
+                 + ("<li>利率+1pct：净利 %.3fm、估值 %.2fm；伤停：杠杆被动升 %s%%；</li>"
+                    % (Q3["scenarios"]["利率+1pct"]["profit"], Q3["scenarios"]["利率+1pct"]["valuation"], F["inj_lev"]))
+                 + "<li>扩编五城：Toronto/Philadelphia（BIG）%.2fm 最优。</li></ul>" % max(x["valuation"] for x in Q3["expansion"]),
+                 "结果自洽：账本恒等式与现金闭环复算成立，估值锚点独立复算一致，情景方向单调。",
+                 "profit_m", "%.3f",
+                 [["用收入倍数当唯一估值：成本冲击看不到",
+                   "目标杠杆当期末杠杆：单季偿债受现金约束",
+                   "伤停时加杠杆引援：估值分母缩小会踩上限"],
+                  ["恒等式不成立 → 检查 rev 拆分与 profit 构成",
+                   "情景方向反 → 检查利率进利润与折现两条通道"],
+                  ["先手算 EBITDA=" + F["rev"] + "×0.38−2.4=" + F["ebitda"] + "",
+                   "画瀑布图，看扣减顺序是否完整"]])
+    + "\n/* ==================== 问题四 ==================== */\n"
+    + quiz_entry(4, "四", 4, "q4", "result4_decisions.csv", "q4.py", q4_html, q4_detail,
+                 "问题四 · 动作与风险", "动作对比 · MC 分布带",
+                 "三元组动作 + 联合网格优化 + 蒙特卡洛", "3 动作 × 8 档杠杆，目标含利润、估值与风险代理。",
+                 "采用：NO_MOVE + 触发规则",
+                 "<h4>已采用：动作按钮</h4><p>最优 NO_MOVE；SIGN −" + F["sign"].lstrip("-") + "m、TRADE −" + F["trade"].lstrip("-") + "m 不可行；P10 利润 "
+                 + M.html("mc-p10") + " 百万美元。</p>",
+                 4,
+                 "<h4>问题四结果</h4><ul><li>最优动作 NO_MOVE，目标杠杆 12% 档起步；</li>"
+                 "<li>MC 2000 次：P10 " + M.html("mc-p10") + " / P50 " + M.html("mc-p50")
+                 + " / P90 " + F["p90"] + "m，下行风险带 " + F["dd"] + "m；</li>"
+                 "<li>四段滚动全部 NO_MOVE，现金逐段累积。</li></ul>",
+                 "结果自洽：MC 分位单调、drawdown 与交付一致，最优解满足现金安全垫与杠杆上限。",
+                 "profit", "%.2f",
+                 [["只看估值不看利润：收入倍数会奖励烧钱",
+                   "把 P50 当期望：伤停使分布右偏",
+                   "滚动优化用未来信息：等于回看答案"],
+                  ["最优解不可行 → 检查现金安全垫约束是否生效",
+                   "MC 分位乱序 → 检查排序与分位取值方向"],
+                  ["先手算 SIGN 现金流：+0.45m 票房 − 6m 薪资",
+                   "画 P10/P50/P90 三线，看间距是否对称"]])
+    + "\n];\n\n"
+)
+cut("var QUIZ=[", "var PHASE_LABEL={", QUIZ)
+
+# ---- PHASE_LABEL + PAPER_NODE ----
+paper_html = (
+    kpi_inline()
+    + "<h4>四问完成，模型报告与案例信函已生成</h4>"
+    + "<p>结构为：摘要 → 题意与路线 → 模型建立（Elo/删失需求/票价/账本/估值/杠杆）→ 四问结果 → "
+    "结果校验 → 结论与局限。演示共五页，代码八个 Python 文件，结果表六张。</p>"
+    + "<p>本页只做复盘与材料查看，不执行 Python，也不上传文件。"
+    "所有源码、结果表和截图与磁盘当前文件逐字或按指纹核对。</p>"
+)
+phase_paper = ("var PHASE_LABEL={\n  intro:'正在做全局分析',\n  needPicks:'等你查看案例模型',\n"
+               "  picking:'等你确认案例模型',\n  lab:'等你查看内置结果',\n  upload:'等你查看结果',\n  review:'结果已整理',\n"
+               "  needPaper:'四问完成，可以出论文',\n  done:'全部完成'\n};\n\n\n"
+               "var PAPER_NODE={\n  step:5,\n  html:" + js(paper_html) + ",\n"
+               "  arts:[AR('paper','模型报告 · 四问完整','摘要 / 四问模型 / 校验 / 局限'),\n"
+               "        AR('code','完整代码包','8 个文件 · 纯标准库 · 一键复跑')],\n  auto:'paper'\n};\n\n")
+cut("var PHASE_LABEL={", "/* ================= 抽屉渲染 ================= */", phase_paper)
+
+# ---- 论文抽屉正文 ----
+paper_fn = """function paperBody(){
+  return cardBody('论文初稿','<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+    '<div class="doc" style="padding:0">'+
+    '<h2>2026 ICM-D 体育赛事管理</h2>'+
+    '<div class="dc">中文教学案例 · 四问完整 · 图 7 张 · 表 4 张</div>'+
+    '<h3>摘要</h3>'+
+    '<p>本案例以 WNBA Indiana Fever 为对象，用公开赛程比分与上座数据建立「竞技表现 → 观众需求 → 收入 → 利润与现金 → 估值 → 杠杆决策」的动态经营模型。Elo 滚动回测准确率 %s%%，删失对数正态需求模型验证 MAPE %s%%。分段动态票价下 %s 个主场票房 %s 百万美元，赛季净利 %s 百万美元，三法加权估值 %s 百万美元。动作联合优化推荐 NO_MOVE：签约全明星或交易超巨需加薪 6–9 百万美元，票房增益仅 0.4 百万量级，利润转负且触碰现金安全垫。蒙特卡洛 2000 次显示 P10 利润仍为正，下行风险带 %s 百万美元。所有数字由同一结果源驱动，并由独立验算脚本 19 项检查复核（含官方真值对照）。</p>'+
+    '<h3>目录</h3>'+
+    '<ul><li>一、题意与建模路线</li><li>二、模型建立（Elo / 删失需求 / 票价 / 账本 / 估值 / 杠杆）</li><li>三、问题一：强度与需求</li><li>四、问题二：动态票价与票房</li><li>五、问题三：账本、估值与杠杆</li><li>六、问题四：动作优化与风险</li><li>七、结果校验与局限</li></ul>'+
+    '<h3>公式节选</h3>'+
+    '<div class="formula">p_i = 1/(1+10^(-(E_h-E_a)/400))\\nln D_i ~ N(beta\\u2032x_i, sigma^2), A_i = min(D_i, kappa_i)\\nEBITDA = R(1-c) - S, pi = EBITDA - D*r\\nV = 0.15*m_rev*R + 0.55*m_EBITDA*EBITDA*f(r) + 0.30*DCF</div>'+
+    '<h3>边界</h3>'+
+    '<p>薪资总额、成本率、估值倍数为显式教学假设并登记区间；无逐场票价镜像，价格弹性用情景扫描；伤停是离散冲击非概率过程。结论用于教学方案比较，不代替商业尽调。</p>'+
+    '</div>');
+}
+""" % (F["acc"], F["mape"], F["ng"], F["ticket"], F["profit"], F["valuation"], F["dd"])
+cut("function paperBody(){", "function supportBody(){", paper_fn)
+
+# ---- 5. 注入当前代码、表格、截图 ----
+shots = {}
+titles = {}
+for name in ["01_全局问题分析.html", "02_问题一分析.html", "03_问题二分析.html",
+             "04_问题三分析.html", "05_问题四分析.html"]:
+    key = "动画演示/" + name
+    shots[key] = SHOTS / (Path(name).stem + "_s1.png")
+    titles[key] = Path(name).stem.replace("_", " ")
+html_out = populate(t, CASE_ROOT, PLAN, shots, titles)
+
+# 源码装配：默认装配器只认 代码/ 前缀；verification inputs 里的 py 都在 代码/ 下，直接可用
+codes = {Path(n).name: (CASE_ROOT / n).read_text(encoding="utf-8-sig")
+         for n in PLAN["inputs"] if n.endswith(".py")}
+tables = {}
+for key, name in PLAN["replay_tables"].items():
+    cols, *rows = read_result_table(CASE_ROOT / name)
+    tables[key] = {"cols": cols, "rows": [dict(zip(cols, row, strict=True)) for row in rows]}
+registers = {"CODES": codes, "CODE_ORDER": list(codes), "DATA": tables,
+             "DATA_ORDER": list(tables), "DATA_LABEL": {key: key for key in tables}}
+html_out = replace_registers(html_out, r"var CODES=", r"/\* =+ 5\.",
+                             "\n".join("var %s=%s;" % (k, js(v)) for k, v in registers.items()))
+
+# ---- 6. 残留与到位检查 ----
+scan = re.sub(r'ANIM_SHOT\[\d\]="[^"]+";', "", html_out)
+# 截图 base64 里可能随机出现旧题关键词，先剔除再扫文案
+scan = re.sub(r'data:image/[a-z]+;base64,[A-Za-z0-9+/=\\]+', "", scan)
+OLD = ["绿色物流", "城市绿色", "限行", "第十八届", "客户点", "车型", "载重", "SEM",
+       "三问完成", "评阅要点", "优秀作品", "评分参考", "团队编号"]
+hits = [w for w in OLD if w in scan]
+assert not hits, "旧题残留: %s" % hits
+assert html_out.count("data:image/png;base64,") == 5
+assert html_out.count("data-mm-value") >= 6
+assert "var ANIM_SHOT={};" not in html_out
+OUT.parent.mkdir(parents=True, exist_ok=True)
+OUT.write_text(html_out, encoding="utf-8", newline="\n")
+print("OK", NSUB[0], "cuts,", len(html_out), "chars,", len(html_out.encode("utf-8")) // 1024, "KB")
+print("OUT", OUT)

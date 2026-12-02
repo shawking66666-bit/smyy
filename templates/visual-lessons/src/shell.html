@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="smyy-visual-template" content="visual-lessons-v1">
+  <title>__PAGE_TITLE__ · 数模演易</title>
+  <style>/* __STYLE__ */</style>
+</head>
+<body data-section="__SECTION__">
+  <div class="lesson">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">∑</span><span>数模演易</span><span class="brand-divider" aria-hidden="true"></span><span id="sectionTitle"></span></div>
+      <div class="top-actions">
+        <button type="button" id="sourceButton" class="quiet-button" aria-expanded="false" aria-controls="sourcePanel">查看依据</button>
+        <button type="button" id="motionButton" class="quiet-button" aria-pressed="false">减动效</button>
+        <button type="button" id="replayButton" class="quiet-button">重播本幕</button>
+      </div>
+    </header>
+    <div class="progress-track" aria-hidden="true"><div id="progressFill"></div></div>
+    <main id="stage" class="stage" aria-live="polite"></main>
+    <footer class="bottom-nav" aria-label="幕导航">
+      <button type="button" id="prevButton" class="nav-arrow" aria-label="上一幕">←</button>
+      <div id="sceneDots" class="scene-dots" role="group" aria-label="选择幕"></div>
+      <button type="button" id="nextButton" class="nav-arrow" aria-label="下一幕">→</button>
+      <div class="page-indicator"><span id="pageNow">01</span><span class="slash">/</span><span id="pageCount">01</span></div>
+    </footer>
+  </div>
+  <aside id="sourcePanel" class="source-panel" hidden aria-label="本幕的事实与来源">
+    <div class="source-sheet">
+      <div class="source-head"><div><span class="eyebrow">SOURCE NOTES</span><h2>本幕依据</h2></div><button type="button" id="sourceClose" class="quiet-button" aria-label="关闭依据">关闭</button></div>
+      <div id="sourceList"></div>
+    </div>
+  </aside>
+  <script id="lesson-data" type="application/json">__DATA__</script>
+  <script>/* __SCRIPT__ */</script>
+</body>
+</html>

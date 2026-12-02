@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>反射的艺术 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十八届 B 题 · 反射的艺术</div>
+  
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>反射的艺术 · 实训指导书</h1>
+    <p class="lead">本指导书带你完整走一遍圆柱镜变形艺术（Anamorphosis）案例：从镜面反射定律推出解析逆映射，到生成蒙娜丽莎与卡通猫的纸面畸变图并做闭环验证，再到点阵星图的双语义设计与线宽调制的相容性判据。全部代码只用 Python 标准库，一台装了 Python 的电脑即可完整复算。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">问题一 · 还原精度</div><div class="v num">43.51 dB</div><div class="d">蒙娜丽莎有效区 PSNR</div></div><div class="kpi"><div class="k">问题二 · 镜面可读性</div><div class="v num">0.516</div><div class="d">文字区/背景区对比度</div></div><div class="kpi"><div class="k">问题三 · 判定准确率</div><div class="v num">99.3%</div><div class="d">线宽调制方案 IoU 0.981</div></div><div class="kpi"><div class="k">全管线耗时</div><div class="v num">约 15 s</div><div class="d">纯标准库 · 5 个源文件 1443 行</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#s1">实训目标</a></li><li><a href="#s2">实训环境</a></li><li><a href="#s3">实训内容：几何内核与问题结构</a></li><li><a href="#s4">实训步骤</a></li><li><a href="#s5">结果自检与假设对照</a></li><li><a href="#s6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="s1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2>
+    </div>
+    <p>完成本实训后，你应当能够：</p><ul><li>由镜面反射定律独立推导圆柱面坐标 (θ, z) 到纸面 (x, y) 的解析逆映射，并说明「法向量不含 Z 分量」在推导中的关键作用；</li><li>用逆向投射 + 正向重建构成闭环，量化还原质量（MAE / RMSE / PSNR 双口径）；</li><li>按有效反射区 / 盲区划分纸面，设计「纸面与镜面图案同时有意义」的点阵作品，并用 Cmirror 与暴露度量化隐藏—可读折中；</li><li>论证双图案像素级双赢不可行（超定系统），并用线宽调制给出感知近似的强可行方案。</li></ul><div class='note'>本案例的方法论要点：几何内核一条公式贯穿三问——先把它写对、验证对，后面的每一问都是它的推论。</div>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="s2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2>
+    </div>
+    <ul><li>Python 3.8+，<b>仅标准库</b>（json / math / struct / random / time），无第三方依赖；</li><li>运行入口 <code>run_all.py</code>，三问串联约 15 秒；</li><li>附件两个 BMP（图 3 蒙娜丽莎 201×300、图 4 卡通猫 300×282，由题面参考图等比转制），路径统一在 <a href="../代码/case_config.py">case_config.py</a> 顶部配置，平台编号留空；</li><li>产物：results.json + result1/2/3.csv + sensitivity.csv + 11 张 BMP 图（纸面畸变图、模拟反射还原图、误差图、星图、条纹图）。</li></ul><div class='note'>图像全流程用 24 位 BMP：读写用 struct 手工解析，复现者零安装即可跑通。若要预览，Windows 自带画图板可直接打开 BMP。</div>
+  </section>
+
+  <!-- ============ 三 实训内容：几何内核与问题结构 ============ -->
+  <section class="ch rise" id="s3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容：几何内核与问题结构</h2>
+    </div>
+    <p>坐标系：纸面为 Z=0 平面，圆柱轴线为 Z 轴、底面圆心在原点，观察者眼睛位于 E=(0,−D,He)。默认参数 R=25 mm、D=200 mm、He=150 mm、采样高度 z∈[3,70] mm。三问结构：</p><ul><li><b>问题一</b>：解析逆映射 + 像素级投影生成 + 正向闭环验证 + 参数灵敏度；</li><li><b>问题二</b>：有效反射区 / 盲区分解 + 点阵星图双语义设计 + 亮度对比折中；</li><li><b>问题三</b>：超定系统不可行论证 + 三组图对冲突率实测 + 线宽调制近似实现 + 四指标可行性评分。</li></ul><div class='formula'>核心推导链（先自己推一遍再看代码）：<br>  vin = M − E,  vin·n = R + D·sinθ<br>  vout = vin − 2(vin·n)n = (−R cosθ − D sin2θ, −R sinθ + D cos2θ, z − He)<br>  与纸面求交：t = z/(He−z)<br>  xp = R cosθ + t·(−R cosθ − D sin2θ)<br>  yp = R sinθ + t·(−R sinθ + D cos2θ)<br>  可见性：R + D·sinθ &lt; 0</div><div class='note'>一个容易踩的坑：观察者在 −y 方向，可见条件是 vin·n &lt; 0（从眼睛指向镜面的向量与外法向量夹角为钝角），等价于 sinθ &lt; −R/D。照抄论文符号时先核对向量约定，正负号反了整张图会左右镜像。</div>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="s4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2>
+    </div>
+    <h3>步骤 1：读题与口径梳理</h3><p>先明确三问各自要输出什么：问题一要「一般模型 + 两幅图的具体方案 + 镜面参数」；问题二要「双有意义的可行性 + 设计方案」；问题三要「条件 / 关系的论证」。记下两条评分暗坑：<b>镜面几何尺寸与摆放位置必须给出具体数值</b>（不能只给公式）；<b>验证必须闭环</b>（只给生成的畸变图不算验证）。</p><h3>步骤 2：公共层——几何引擎与图像基础设施</h3><p>common.py 承载三问共用的全部基础设施：参数表、BMP 读写、逆映射、窗口变换、双线性采样、误差指标、区域统计、5×7 点阵字体、结果输出。成本引擎全局唯一的纪律在这里同样适用：<b>几何引擎只写一份</b>，q2/q3 直接 import，否则三问口径不可比。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">参数表与附件查找</span><span class="fn">common.py · L29–44</span></figcaption>
+      <pre class="code">R_DEF = 25.0        <span class="c"># 圆柱镜半径 mm</span>
+D_DEF = 200.0       <span class="c"># 观察者水平距离 mm</span>
+HE_DEF = 150.0      <span class="c"># 观察者眼睛高度 mm</span>
+Z_MIN = 3.0         <span class="c"># 采样高度下限 mm（避开底部接触圈）</span>
+Z_MAX = 70.0        <span class="c"># 采样高度上限 mm（受 A4 边界约束）</span>
+A4_W = 210.0        <span class="c"># A4 短边 mm（x 方向）</span>
+A4_H = 297.0        <span class="c"># A4 长边 mm（y 方向）</span>
+MARGIN = 5.0        <span class="c"># A4 边界安全裕量 mm</span>
+DPI = 120           <span class="c"># 输出图像分辨率</span>
+
+<span class="c"># A4 幅面约束（论文式 10）</span>
+X_LO, X_HI = -A4_W / 2.0, A4_W / 2.0          <span class="c"># -105 .. 105</span>
+Y_LO, Y_HI = -A4_H / 2.0, A4_H / 2.0          <span class="c"># -148.5 .. 148.5</span>
+
+<span class="k">def</span> find_attach(filename):
+    <span class="k">return</span> cfg.attachment_path(filename)</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">几何引擎：窗口变换、逆映射、可见性、有效窗口</span><span class="fn">common.py · L116–215</span></figcaption>
+      <pre class="code"><span class="c"># ---------------------------------------------------------------- 几何引擎</span>
+<span class="k">def</span> window_transform(tw, th, R=R_DEF, D=D_DEF, He=HE_DEF, fit=<span class="k">True</span>):
+    <span class="s">&quot;&quot;&quot;目标图 (u,v) -&gt; 镜面窗口 (theta, z) 的等比缩放映射。
+
+    镜面窗口为有效 theta 区间与 [Z_MIN, Z_MAX] 组成的矩形；目标图像
+    按纵横比居中放入（letterbox）。fit=True 时再等比收缩窗口，直至
+    图像矩形边界（含内部 5x5 检查点）全部落入 A4 安全裕量内，保证
+    目标图案完整参与反射成像、还原无缺失。
+    返回 (uv2cyl, rect)：uv2cyl(u, v) -&gt; (theta, z)，u=0/v=0 为图像
+    左上角；rect = (t0, t1, z0, z1) 为图像实际占据的参数矩形。
+    &quot;&quot;&quot;</span>
+    t_lo, t_hi = theta_window(R, D, He)
+    arc = R * (t_hi - t_lo)                    <span class="c"># 窗口弧长 mm</span>
+    zspan = Z_MAX - Z_MIN
+    a_dom = arc / zspan
+    a_img = tw / float(th)
+    <span class="k">if</span> a_img &gt;= a_dom:                          <span class="c"># 目标更宽：theta 满铺</span>
+        t0, t1 = t_lo, t_hi
+        zc = (Z_MAX + Z_MIN) / 2.0
+        half = (arc / a_img) / 2.0
+        z0, z1 = zc - half, zc + half
+    <span class="k">else</span>:                                       <span class="c"># 目标更高：z 满铺</span>
+        z0, z1 = Z_MIN, Z_MAX
+        tc = (t_lo + t_hi) / 2.0
+        half = (zspan * a_img / R) / 2.0        <span class="c"># rad</span>
+        t0, t1 = tc - half, tc + half
+
+    <span class="k">if</span> fit:
+        tc, zc = (t0 + t1) / 2.0, (z0 + z1) / 2.0
+        ht, hz = (t1 - t0) / 2.0, (z1 - z0) / 2.0
+        s = 1.0
+        <span class="k">for</span> _ <span class="k">in</span> range(60):
+            pts = []
+            <span class="k">for</span> i <span class="k">in</span> range(41):                 <span class="c"># 边界 + 内部 5x5 检查点</span>
+                f = i / 40.0
+                pts.append((t0 + (t1 - t0) * f, z0))
+                pts.append((t0 + (t1 - t0) * f, z1))
+                pts.append((t0, z0 + (z1 - z0) * f))
+                pts.append((t1, z0 + (z1 - z0) * f))
+                <span class="k">if</span> 0 &lt; i &lt; 40 <span class="k">and</span> i % 10 == 0:
+                    <span class="k">for</span> g <span class="k">in</span> range(1, 4):
+                        pts.append((t0 + (t1 - t0) * f,
+                                    z0 + (z1 - z0) * g / 4.0))
+            ok = all(in_a4(*inverse_map(t, z, R, D, He)) <span class="k">for</span> t, z <span class="k">in</span> pts)
+            <span class="k">if</span> ok:
+                <span class="k">break</span>
+            s *= 0.92
+            t0, t1 = tc - ht * s, tc + ht * s
+            z0, z1 = zc - hz * s, zc + hz * s
+
+    <span class="k">def</span> uv2cyl(u, v):
+        theta = t0 + (t1 - t0) * (u + 0.5) / tw
+        z = z1 - (z1 - z0) * (v + 0.5) / th
+        <span class="k">return</span> theta, z
+
+    <span class="k">return</span> uv2cyl, (t0, t1, z0, z1)
+
+
+<span class="k">def</span> inverse_map(theta, zm, R=R_DEF, D=D_DEF, He=HE_DEF):
+    <span class="s">&quot;&quot;&quot;圆柱面点 (theta, zm) -&gt; 纸面落点 (xp, yp)，论文式 (8)-(9)。&quot;&quot;&quot;</span>
+    k = zm / (He - zm)
+    c, s = math.cos(theta), math.sin(theta)
+    xp = R * c + k * (-R * c - D * math.sin(2.0 * theta))
+    yp = R * s + k * (-R * s + D * math.cos(2.0 * theta))
+    <span class="k">return</span> xp, yp
+
+
+<span class="k">def</span> visible(theta, R=R_DEF, D=D_DEF):
+    <span class="s">&quot;&quot;&quot;可见性条件（论文式 11）：vin·n = R + D*sin(theta) &lt; 0。&quot;&quot;&quot;</span>
+    <span class="k">return</span> R + D * math.sin(theta) &lt; 0.0
+
+
+<span class="k">def</span> in_a4(xp, yp, margin=MARGIN):
+    <span class="s">&quot;&quot;&quot;A4 边界约束（论文式 10），含安全裕量。&quot;&quot;&quot;</span>
+    <span class="k">return</span> (X_LO + margin &lt;= xp &lt;= X_HI - margin <span class="k">and</span>
+            Y_LO + margin &lt;= yp &lt;= Y_HI - margin)
+
+
+<span class="k">def</span> theta_window(R=R_DEF, D=D_DEF, He=HE_DEF, n=1600):
+    <span class="s">&quot;&quot;&quot;可见性与 A4 边界共同约束下的有效 theta 窗口（含 -90 度的连续段）。
+
+    返回 (theta_lo, theta_hi)（弧度）。判据：该 theta 处存在采样高度
+    zm 属于 [Z_MIN, Z_MAX] 使落点在 A4 内。
+    &quot;&quot;&quot;</span>
+    zs = [Z_MIN + (Z_MAX - Z_MIN) * i / 40.0 <span class="k">for</span> i <span class="k">in</span> range(41)]
+    feas = []
+    <span class="k">for</span> i <span class="k">in</span> range(n + 1):
+        th = -math.pi + math.pi * i / n          <span class="c"># (-180°, 0°) 可见半周</span>
+        <span class="k">if</span> <span class="k">not</span> visible(th, R, D):
+            <span class="k">continue</span>
+        ok = any(in_a4(*inverse_map(th, z, R, D, He)) <span class="k">for</span> z <span class="k">in</span> zs)
+        feas.append((th, ok))
+    lo = hi = <span class="k">None</span>
+    <span class="k">for</span> th, ok <span class="k">in</span> feas:
+        <span class="k">if</span> ok:
+            <span class="k">if</span> lo <span class="k">is</span> <span class="k">None</span>:
+                lo = th
+            hi = th
+    <span class="k">return</span> lo, hi
+</pre>
+    </figure><p>窗口变换做两件事：目标图像按纵横比居中放入镜面参数窗口（letterbox，避免拉伸失真）；再等比收缩直至图像矩形完整落入 A4 安全裕量。第二件事是实测踩出来的坑——不收缩时蒙娜丽莎头顶在纸面中央被裁掉（z=70 mm 处 y≈−178 mm，越出下边界 148.5 mm），还原缺一整块。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">双线性采样与误差指标（全图/掩膜双口径）</span><span class="fn">common.py · L243–308</span></figcaption>
+      <pre class="code"><span class="c"># ---------------------------------------------------------------- 采样与指标</span>
+<span class="k">def</span> sample_bilinear(pixels, w, h, xf, yf):
+    <span class="s">&quot;&quot;&quot;双线性取色，坐标越界返回白色。xf/yf 为浮点像素坐标。&quot;&quot;&quot;</span>
+    <span class="k">if</span> xf &lt; -1 <span class="k">or</span> yf &lt; -1 <span class="k">or</span> xf &gt; w <span class="k">or</span> yf &gt; h:
+        <span class="k">return</span> (255, 255, 255)
+    x0, y0 = int(math.floor(xf)), int(math.floor(yf))
+    dx, dy = xf - x0, yf - y0
+    x1, y1 = min(x0 + 1, w - 1), min(y0 + 1, h - 1)
+    x0c, y0c = max(x0, 0), max(y0, 0)
+    out = []
+    <span class="k">for</span> ch <span class="k">in</span> range(3):
+        p00 = pixels[y0c][x0c][ch]
+        p10 = pixels[y0c][x1][ch]
+        p01 = pixels[y1][x0c][ch]
+        p11 = pixels[y1][x1][ch]
+        out.append(int(round(
+            p00 * (1 - dx) * (1 - dy) + p10 * dx * (1 - dy) +
+            p01 * (1 - dx) * dy + p11 * dx * dy)))
+    <span class="k">return</span> tuple(out)
+
+
+<span class="k">def</span> resample_image(pixels, w, h, tw, th):
+    <span class="s">&quot;&quot;&quot;最近邻缩放整幅图（用于把目标图重采样到镜面网格）。&quot;&quot;&quot;</span>
+    out = []
+    <span class="k">for</span> j <span class="k">in</span> range(th):
+        sy = min(h - 1, int(j * h / th))
+        row = pixels[sy]
+        line = []
+        <span class="k">for</span> i <span class="k">in</span> range(tw):
+            sx = min(w - 1, int(i * w / tw))
+            line.append(row[sx])
+        out.append(line)
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> metrics(img_a, img_b, mask=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;逐像素误差指标。
+
+    mask 为 None 时统计全图；否则仅统计 mask[y][x] 为 True 的位置。
+    返回 dict(mae, nmae, rmse, psnr, n)。
+    &quot;&quot;&quot;</span>
+    n = 0
+    sa = 0
+    ss = 0
+    h = len(img_a)
+    w = len(img_a[0])
+    <span class="k">for</span> y <span class="k">in</span> range(h):
+        ra, rb = img_a[y], img_b[y]
+        mr = mask[y] <span class="k">if</span> mask <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> <span class="k">None</span>
+        <span class="k">for</span> x <span class="k">in</span> range(w):
+            <span class="k">if</span> mr <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> <span class="k">not</span> mr[x]:
+                <span class="k">continue</span>
+            pa, pb = ra[x], rb[x]
+            <span class="k">for</span> ch <span class="k">in</span> range(3):
+                d = pa[ch] - pb[ch]
+                sa += abs(d)
+                ss += d * d
+            n += 3
+    <span class="k">if</span> n == 0:
+        <span class="k">return</span> dict(mae=0.0, nmae=0.0, rmse=0.0, psnr=99.0, n=0)
+    mae = sa / n
+    mse = ss / n
+    rmse = math.sqrt(mse)
+    psnr = 10.0 * math.log10(255.0 ** 2 / mse) <span class="k">if</span> mse &gt; 0 <span class="k">else</span> 99.0
+    <span class="k">return</span> dict(mae=mae, nmae=mae / 255.0, rmse=rmse, psnr=psnr, n=n)
+</pre>
+    </figure><h3>步骤 3：问题一——逆向生成与闭环验证</h3><p>生成采用「圆柱网格正向投射」：目标图像每个像素经解析映射撒到画布（双线性泼溅着色），空洞 BFS 最近邻补全，补全区轻微平滑。验证用正向算子 T：镜面网格逐点查纸面颜色得到模拟反射图，与目标图逐像素对比。</p><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">generate_canvas：泼溅着色</span><span class="fn">q1.py · L18–70</span></figcaption>
+      <pre class="code"><span class="k">def</span> generate_canvas(target, R=C.R_DEF, D=C.D_DEF, He=C.HE_DEF, dpi=C.DPI):
+    <span class="s">&quot;&quot;&quot;把目标镜面图像经解析映射散射到 A4 画布。
+
+    target = (tw, th, pixels)。图像经 window_transform 等比放入镜面
+    窗口；每个目标像素按映射落点向画布做双线性泼溅着色，再对空洞做
+    最近邻补全、仅对补全区做轻微平滑。
+    返回 (w, h, canvas, filled_holes)。
+    &quot;&quot;&quot;</span>
+    tw, th, tp = target
+    uv2cyl, _rect = C.window_transform(tw, th, R, D, He)
+    w, h, canvas = C.new_canvas(dpi)
+    wsum = [[[0.0, 0.0, 0.0] <span class="k">for</span> _ <span class="k">in</span> range(w)] <span class="k">for</span> _ <span class="k">in</span> range(h)]
+    wcnt = [[0.0] * w <span class="k">for</span> _ <span class="k">in</span> range(h)]
+    scale = dpi / 25.4                      <span class="c"># px / mm</span>
+    <span class="k">for</span> v <span class="k">in</span> range(th):
+        <span class="k">for</span> u <span class="k">in</span> range(tw):
+            theta, z = uv2cyl(u, v)
+            xp, yp = C.inverse_map(theta, z, R, D, He)
+            <span class="k">if</span> <span class="k">not</span> C.in_a4(xp, yp):
+                <span class="k">continue</span>
+            xf = (xp - C.X_LO) * scale
+            yf = (C.Y_HI - yp) * scale
+            col, row = int(xf), int(yf)
+            <span class="k">if</span> <span class="k">not</span> (0 &lt;= col &lt; w - 1 <span class="k">and</span> 0 &lt;= row &lt; h - 1):
+                <span class="k">continue</span>
+            dx, dy = xf - col, yf - row
+            p = tp[v][u]
+            <span class="k">for</span> drow, wv <span class="k">in</span> ((row, (1 - dy)), (row + 1, dy)):
+                <span class="k">for</span> dcol, wu <span class="k">in</span> ((col, (1 - dx)), (col + 1, dx)):
+                    wt = wv * wu
+                    <span class="k">if</span> wt &lt;= 0:
+                        <span class="k">continue</span>
+                    cell = wsum[drow][dcol]
+                    cell[0] += p[0] * wt
+                    cell[1] += p[1] * wt
+                    cell[2] += p[2] * wt
+                    wcnt[drow][dcol] += wt
+    <span class="k">for</span> row <span class="k">in</span> range(h):
+        <span class="k">for</span> col <span class="k">in</span> range(w):
+            c = wcnt[row][col]
+            <span class="k">if</span> c &gt; 0:
+                s = wsum[row][col]
+                canvas[row][col] = (int(round(s[0] / c)),
+                                    int(round(s[1] / c)),
+                                    int(round(s[2] / c)))
+    painted = [[wcnt[row][col] &gt; 0 <span class="k">for</span> col <span class="k">in</span> range(w)] <span class="k">for</span> row <span class="k">in</span> range(h)]
+    filled = _fill_holes(canvas, wcnt, w, h)
+    holes = [[filled[row][col] <span class="k">and</span> <span class="k">not</span> painted[row][col]
+              <span class="k">for</span> col <span class="k">in</span> range(w)] <span class="k">for</span> row <span class="k">in</span> range(h)]
+    _smooth(canvas, holes, w, h)
+    <span class="k">return</span> w, h, canvas, filled
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">reconstruct：正向算子与有效区掩膜</span><span class="fn">q1.py · L143–193</span></figcaption>
+      <pre class="code"><span class="k">def</span> reconstruct(canvas, w, h, tw, th, R=C.R_DEF, D=C.D_DEF, He=C.HE_DEF,
+                dpi=C.DPI):
+    <span class="s">&quot;&quot;&quot;正向算子 T：从纸面图模拟观察者看到的镜面还原图。
+
+    镜面网格 (tw, th) 与目标图同尺寸同映射（window_transform），逐点
+    双线性查纸面颜色；不可见或落点越界的采样点留白。
+    返回 (mirror_img, mask)：mask = 非白色成像区域（有效反射区掩膜）。
+    &quot;&quot;&quot;</span>
+    uv2cyl, _rect = C.window_transform(tw, th, R, D, He)
+    mirror = []
+    mask = []
+    <span class="k">for</span> v <span class="k">in</span> range(th):
+        mrow = []
+        maskrow = []
+        <span class="k">for</span> u <span class="k">in</span> range(tw):
+            theta, z = uv2cyl(u, v)
+            <span class="k">if</span> <span class="k">not</span> C.visible(theta, R, D):
+                mrow.append((255, 255, 255))
+                maskrow.append(<span class="k">False</span>)
+                <span class="k">continue</span>
+            xp, yp = C.inverse_map(theta, z, R, D, He)
+            <span class="k">if</span> <span class="k">not</span> C.in_a4(xp, yp, margin=0.0):
+                mrow.append((255, 255, 255))
+                maskrow.append(<span class="k">False</span>)
+                <span class="k">continue</span>
+            xf = (xp - C.X_LO) / 25.4 * dpi
+            yf = (C.Y_HI - yp) / 25.4 * dpi
+            col = C.sample_bilinear(canvas, w, h, xf, yf)
+            mrow.append(col)
+            maskrow.append(<span class="k">not</span> (col[0] &gt;= 250 <span class="k">and</span> col[1] &gt;= 250
+                                <span class="k">and</span> col[2] &gt;= 250))
+        mirror.append(mrow)
+        mask.append(maskrow)
+    <span class="k">return</span> mirror, mask
+
+
+<span class="k">def</span> error_map(target, recon, tw, th):
+    <span class="s">&quot;&quot;&quot;误差灰度图：|Δ| 按通道取均值，0-&gt;黑 255-&gt;白。&quot;&quot;&quot;</span>
+    out = []
+    <span class="k">for</span> v <span class="k">in</span> range(th):
+        row = []
+        <span class="k">for</span> u <span class="k">in</span> range(tw):
+            pa, pb = target[v][u], recon[v][u]
+            d = (abs(pa[0] - pb[0]) + abs(pa[1] - pb[1])
+                 + abs(pa[2] - pb[2])) / 3.0
+            g = 255 - int(min(255.0, round(d)))     <span class="c"># 误差大 -&gt; 暗</span>
+            row.append((g, g, g))
+        out.append(row)
+    <span class="k">return</span> out
+
+</pre>
+    </figure><p>指标分全图与有效区掩膜两个口径。等比收缩后目标图案完整落入 A4，两者重合——这本身就是一条自证：不存在靠挖掉边界区域美化指标。</p><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">run_one 单图闭环 + 灵敏度主入口</span><span class="fn">q1.py · L195–243</span></figcaption>
+      <pre class="code"><span class="k">def</span> run_one(name, target, R, D, He, dpi):
+    <span class="s">&quot;&quot;&quot;单图：生成 -&gt; 重建 -&gt; 全图/掩膜双口径指标。&quot;&quot;&quot;</span>
+    tw, th, tp = target
+    w, h, canvas, _ = generate_canvas(target, R, D, He, dpi)
+    C.bmp_write(C.out_path(<span class="s">&#x27;纸面_%s.bmp&#x27;</span> % name), w, h, canvas)
+    mirror, mask = reconstruct(canvas, w, h, tw, th, R, D, He, dpi)
+    C.bmp_write(C.out_path(<span class="s">&#x27;镜面还原_%s.bmp&#x27;</span> % name), tw, th, mirror)
+    C.bmp_write(C.out_path(<span class="s">&#x27;误差_%s.bmp&#x27;</span> % name), tw, th,
+                error_map(tp, mirror, tw, th))
+    tgt_grid = C.resample_image(tp, tw, th, tw, th)
+    full = C.metrics(tgt_grid, mirror)
+    inside = C.metrics(tgt_grid, mirror, mask)
+    print(<span class="s">&#x27;  %s 全图 MAE=%.3f PSNR=%.2f dB | 有效区 MAE=%.3f &#x27;</span>
+          <span class="s">&#x27;RMSE=%.3f PSNR=%.2f dB&#x27;</span> %
+          (name, full[<span class="s">&#x27;mae&#x27;</span>], full[<span class="s">&#x27;psnr&#x27;</span>], inside[<span class="s">&#x27;mae&#x27;</span>],
+           inside[<span class="s">&#x27;rmse&#x27;</span>], inside[<span class="s">&#x27;psnr&#x27;</span>]))
+    <span class="k">return</span> dict(name=name, full=full, inside=inside)
+
+
+<span class="k">def</span> sensitivity():
+    <span class="s">&quot;&quot;&quot;单因素变化法：R/D/He 各 5 档，其余保持默认（论文表 4 扫描范围）。&quot;&quot;&quot;</span>
+    scans = [
+        (<span class="s">&#x27;R&#x27;</span>, [20.0, 22.5, 25.0, 27.5, 30.0]),
+        (<span class="s">&#x27;D&#x27;</span>, [160.0, 180.0, 200.0, 220.0, 240.0]),
+        (<span class="s">&#x27;He&#x27;</span>, [120.0, 135.0, 150.0, 165.0, 180.0]),
+    ]
+    rows = []
+    detail = []
+    <span class="k">for</span> key, values <span class="k">in</span> scans:
+        <span class="k">for</span> v <span class="k">in</span> values:
+            R = v <span class="k">if</span> key == <span class="s">&#x27;R&#x27;</span> <span class="k">else</span> C.R_DEF
+            D = v <span class="k">if</span> key == <span class="s">&#x27;D&#x27;</span> <span class="k">else</span> C.D_DEF
+            He = v <span class="k">if</span> key == <span class="s">&#x27;He&#x27;</span> <span class="k">else</span> C.HE_DEF
+            st = C.region_stats(R, D, He)
+            rows.append([key, v, round(st[<span class="s">&#x27;area&#x27;</span>], 0),
+                         round(st[<span class="s">&#x27;wx&#x27;</span>], 1), round(st[<span class="s">&#x27;wy&#x27;</span>], 1),
+                         round(st[<span class="s">&#x27;ratio&#x27;</span>], 2), round(st[<span class="s">&#x27;sample_ratio&#x27;</span>], 2)])
+            detail.append(dict(param=key, value=v, area=st[<span class="s">&#x27;area&#x27;</span>],
+                               wx=st[<span class="s">&#x27;wx&#x27;</span>], wy=st[<span class="s">&#x27;wy&#x27;</span>],
+                               ratio=st[<span class="s">&#x27;ratio&#x27;</span>],
+                               sample_ratio=st[<span class="s">&#x27;sample_ratio&#x27;</span>]))
+            print(<span class="s">&#x27;  %s=%g  面积=%.0f mm2  占比=%.2f%%  采样比=%.2f%%&#x27;</span> %
+                  (key, v, st[<span class="s">&#x27;area&#x27;</span>], st[<span class="s">&#x27;ratio&#x27;</span>], st[<span class="s">&#x27;sample_ratio&#x27;</span>]))
+    C.save_csv(C.out_path(<span class="s">&#x27;sensitivity.csv&#x27;</span>),
+               [<span class="s">&#x27;参数&#x27;</span>, <span class="s">&#x27;取值&#x27;</span>, <span class="s">&#x27;有效占用面积mm2&#x27;</span>, <span class="s">&#x27;横向跨度mm&#x27;</span>,
+                <span class="s">&#x27;纵向跨度mm&#x27;</span>, <span class="s">&#x27;A4面积占比%&#x27;</span>, <span class="s">&#x27;有效采样比例%&#x27;</span>], rows)
+    <span class="k">return</span> detail
+
+</pre>
+    </figure><h3>步骤 4：问题一——参数灵敏度实测</h3><p>R、D、He 各取 5 档、其余保持默认，实测有效占用面积、纸面跨度、A4 占比、有效采样比例。方向性结论：R 增大面积单调降；D 增大面积升但采样比例降；He=150 mm 附近最优，180 mm 时纵向跨度被压缩、面积跌 16%。</p><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">灵敏度扫描与结果落盘</span><span class="fn">q1.py · L214–243</span></figcaption>
+      <pre class="code"><span class="k">def</span> sensitivity():
+    <span class="s">&quot;&quot;&quot;单因素变化法：R/D/He 各 5 档，其余保持默认（论文表 4 扫描范围）。&quot;&quot;&quot;</span>
+    scans = [
+        (<span class="s">&#x27;R&#x27;</span>, [20.0, 22.5, 25.0, 27.5, 30.0]),
+        (<span class="s">&#x27;D&#x27;</span>, [160.0, 180.0, 200.0, 220.0, 240.0]),
+        (<span class="s">&#x27;He&#x27;</span>, [120.0, 135.0, 150.0, 165.0, 180.0]),
+    ]
+    rows = []
+    detail = []
+    <span class="k">for</span> key, values <span class="k">in</span> scans:
+        <span class="k">for</span> v <span class="k">in</span> values:
+            R = v <span class="k">if</span> key == <span class="s">&#x27;R&#x27;</span> <span class="k">else</span> C.R_DEF
+            D = v <span class="k">if</span> key == <span class="s">&#x27;D&#x27;</span> <span class="k">else</span> C.D_DEF
+            He = v <span class="k">if</span> key == <span class="s">&#x27;He&#x27;</span> <span class="k">else</span> C.HE_DEF
+            st = C.region_stats(R, D, He)
+            rows.append([key, v, round(st[<span class="s">&#x27;area&#x27;</span>], 0),
+                         round(st[<span class="s">&#x27;wx&#x27;</span>], 1), round(st[<span class="s">&#x27;wy&#x27;</span>], 1),
+                         round(st[<span class="s">&#x27;ratio&#x27;</span>], 2), round(st[<span class="s">&#x27;sample_ratio&#x27;</span>], 2)])
+            detail.append(dict(param=key, value=v, area=st[<span class="s">&#x27;area&#x27;</span>],
+                               wx=st[<span class="s">&#x27;wx&#x27;</span>], wy=st[<span class="s">&#x27;wy&#x27;</span>],
+                               ratio=st[<span class="s">&#x27;ratio&#x27;</span>],
+                               sample_ratio=st[<span class="s">&#x27;sample_ratio&#x27;</span>]))
+            print(<span class="s">&#x27;  %s=%g  面积=%.0f mm2  占比=%.2f%%  采样比=%.2f%%&#x27;</span> %
+                  (key, v, st[<span class="s">&#x27;area&#x27;</span>], st[<span class="s">&#x27;ratio&#x27;</span>], st[<span class="s">&#x27;sample_ratio&#x27;</span>]))
+    C.save_csv(C.out_path(<span class="s">&#x27;sensitivity.csv&#x27;</span>),
+               [<span class="s">&#x27;参数&#x27;</span>, <span class="s">&#x27;取值&#x27;</span>, <span class="s">&#x27;有效占用面积mm2&#x27;</span>, <span class="s">&#x27;横向跨度mm&#x27;</span>,
+                <span class="s">&#x27;纵向跨度mm&#x27;</span>, <span class="s">&#x27;A4面积占比%&#x27;</span>, <span class="s">&#x27;有效采样比例%&#x27;</span>], rows)
+    <span class="k">return</span> detail
+
+</pre>
+    </figure><h3>步骤 5：问题二——区域分解与点阵星图</h3><p>先用 1 mm 网格把有效反射区掩膜铺到画布分辨率，再分三层画纸面：深色夜空底 + 经纬网 + 星云色带 + 图廓（盲区可读内容）；镜中目标「2026」点阵经逆映射落成目标亮点（亮度 [235,255]）；干扰星点按 2.3:1 撒进有效区（亮度 [100,186]）。最后正向重建验证镜面文字区与背景区的亮度对比。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">horseshoe_mask：1mm 网格有效区掩膜</span><span class="fn">q2.py · L47–78</span></figcaption>
+      <pre class="code"><span class="k">def</span> horseshoe_mask(dpi, R=C.R_DEF, D=C.D_DEF, He=C.HE_DEF, step_mm=1.0):
+    <span class="s">&quot;&quot;&quot;按 1mm 网格生成有效反射区掩膜（画布分辨率）。
+
+    返回 (w, h, mask, cell_mm_px)：mask[y][x] 为 True 表示该画布像素
+    属于 Ωr（到最近映射点距离 &lt; step_mm/2 的近似）。
+    &quot;&quot;&quot;</span>
+    w, h, _ = C.new_canvas(dpi)
+    mask = [[<span class="k">False</span>] * w <span class="k">for</span> _ <span class="k">in</span> range(h)]
+    th_lo, th_hi = C.theta_window(R, D, He)
+    half = C.mm2px(step_mm / 2.0, dpi)
+    n_th = max(1, int((th_hi - th_lo) * R / step_mm))
+    <span class="k">for</span> i <span class="k">in</span> range(n_th + 1):
+        theta = th_lo + (th_hi - th_lo) * i / n_th
+        z = C.Z_MIN
+        <span class="k">while</span> z &lt;= C.Z_MAX:
+            xp, yp = C.inverse_map(theta, z, R, D, He)
+            <span class="k">if</span> C.in_a4(xp, yp, margin=0.0):
+                col, row = C.px_of(xp, yp, dpi)
+                r = int(math.ceil(half))
+                <span class="k">for</span> dr <span class="k">in</span> range(-r, r + 1):
+                    rr = row + dr
+                    <span class="k">if</span> <span class="k">not</span> 0 &lt;= rr &lt; h:
+                        <span class="k">continue</span>
+                    mrow = mask[rr]
+                    <span class="k">for</span> dc <span class="k">in</span> range(-r, r + 1):
+                        cc = col + dc
+                        <span class="k">if</span> 0 &lt;= cc &lt; w:
+                            mrow[cc] = <span class="k">True</span>
+            z += step_mm
+    <span class="k">return</span> w, h, mask
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">build_star_paper：目标点、干扰点、星座连线</span><span class="fn">q2.py · L159–240</span></figcaption>
+      <pre class="code"><span class="k">def</span> build_star_paper(dpi=C.DPI):
+    <span class="s">&quot;&quot;&quot;生成点阵星图纸面图案。返回 (w, h, canvas, stats)。&quot;&quot;&quot;</span>
+    rng = random.Random(SEED)
+    w, h, hmask = horseshoe_mask(dpi)
+    canvas = C.new_canvas(dpi)[2]
+    star_background(canvas, w, h, hmask, rng)
+
+    <span class="c"># 1) 目标点：镜面文字掩膜 -&gt; 逆映射 -&gt; 纸面亮点</span>
+    tw, th, tmask = text_domain()
+    sig_pts = []
+    sig_vx = []
+    <span class="k">for</span> v <span class="k">in</span> range(th):
+        <span class="k">for</span> u <span class="k">in</span> range(tw):
+            <span class="k">if</span> tmask[v][u]:
+                theta, z = mirror_domain_to_cylinder(u, v, tw, th)
+                xp, yp = C.inverse_map(theta, z)
+                <span class="k">if</span> C.in_a4(xp, yp):
+                    col, row = C.px_of(xp, yp, dpi)
+                    <span class="k">if</span> 0 &lt;= col &lt; w <span class="k">and</span> 0 &lt;= row &lt; h:
+                        sig_pts.append((col, row))
+                        sig_vx.append((u, v, theta, z))
+    sig_rows = []
+    <span class="k">for</span> col, row <span class="k">in</span> sig_pts:
+        gray = rng.randint(*SIG_BRIGHT)
+        rad = rng.randint(*SIG_RADIUS_PX)
+        draw_dot(canvas, w, h, col, row, rad, gray)
+        sig_rows.append(gray)
+
+    <span class="c"># 2) 干扰星点：有效区内随机撒点（数量 = 2.3 x 目标点），亮度更低</span>
+    pool = [(col, row) <span class="k">for</span> row <span class="k">in</span> range(0, h, 2) <span class="k">for</span> col <span class="k">in</span> range(0, w, 2)
+            <span class="k">if</span> hmask[row][col]]
+    n_noise = int(round(len(sig_pts) * NOISE_RATIO))
+    noise_rows = []
+    <span class="k">for</span> _ <span class="k">in</span> range(n_noise):
+        col, row = rng.choice(pool)
+        gray = rng.randint(*NOISE_BRIGHT)
+        rad = rng.randint(*NOISE_RADIUS_PX)
+        draw_dot(canvas, w, h, col, row, rad, gray)
+        noise_rows.append(gray)
+
+    <span class="c"># 3) 星座连线：盲区内连接若干暗星的亮线段（纸面可读的星座图案）</span>
+    blind = [(col, row) <span class="k">for</span> row <span class="k">in</span> range(0, h, 3) <span class="k">for</span> col <span class="k">in</span> range(0, w, 3)
+             <span class="k">if</span> <span class="k">not</span> hmask[row][col]]
+    line_col = (168, 176, 204)
+    <span class="k">for</span> _ <span class="k">in</span> range(6):
+        <span class="k">if</span> len(blind) &lt; 2:
+            <span class="k">break</span>
+        (c1, r1), (c2, r2) = rng.choice(blind), rng.choice(blind)
+        n = max(abs(c2 - c1), abs(r2 - r1))
+        <span class="k">for</span> i <span class="k">in</span> range(n + 1):
+            col = int(c1 + (c2 - c1) * i / n)
+            row = int(r1 + (r2 - r1) * i / n)
+            <span class="k">if</span> 0 &lt;= row &lt; h <span class="k">and</span> 0 &lt;= col &lt; w <span class="k">and</span> <span class="k">not</span> hmask[row][col]:
+                canvas[row][col] = line_col
+
+    sig_mean = sum(sig_rows) / len(sig_rows)
+    noise_mean = sum(noise_rows) / len(noise_rows)
+    cmirror = (sig_mean - noise_mean) / noise_mean
+
+    <span class="c"># 纸面暴露度：目标点亮度相对有效区背景亮度的提升比。</span>
+    <span class="c"># 该值越大镜面越可读、纸面越容易看出亮度簇（隐藏/可读折中的代价）。</span>
+    sig_b = [sum(canvas[row][col]) / 3.0 <span class="k">for</span> col, row <span class="k">in</span> sig_pts]
+    bg_b = []
+    tries = 0
+    <span class="k">while</span> len(bg_b) &lt; 3000 <span class="k">and</span> tries &lt; 30000:
+        tries += 1
+        col, row = rng.choice(pool)
+        <span class="k">if</span> any((col - sc) ** 2 + (row - sr) ** 2 &lt; 144
+               <span class="k">for</span> sc, sr <span class="k">in</span> sig_pts):
+            <span class="k">continue</span>
+        bg_b.append(sum(canvas[row][col]) / 3.0)
+    bg_mean = sum(bg_b) / len(bg_b)
+    exposure = (sum(sig_b) / len(sig_b) - bg_mean) / bg_mean
+
+    stats = dict(sig_pts=len(sig_pts), noise_pts=n_noise,
+                 noise_ratio_actual=round(n_noise / len(sig_pts), 2),
+                 sig_bright=sig_mean, noise_bright=noise_mean,
+                 cmirror=cmirror, paper_bg=bg_mean,
+                 paper_exposure=exposure, tw=tw, th=th)
+    <span class="k">return</span> w, h, canvas, stats, sig_vx
+
+</pre>
+    </figure><p>两个量化指标：<b>Cmirror</b> =（目标均亮 − 干扰均亮）/ 干扰均亮，衡量镜面里目标点能否从干扰点中分离；<b>纸面暴露度</b> = 目标点相对有效区背景的亮度提升，衡量直接观看时隐藏内容的暴露程度。两者是同一对参数的两面：调亮目标点，Cmirror 与暴露度一起涨。</p><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">verify_mirror：镜面可读性验证</span><span class="fn">q2.py · L241–276</span></figcaption>
+      <pre class="code"><span class="k">def</span> verify_mirror(canvas, w, h, dpi, sig_vx):
+    <span class="s">&quot;&quot;&quot;正向算子验证：镜面中文字区 vs 背景区的亮度对比（可读性指标）。&quot;&quot;&quot;</span>
+    tw, th, tmask = text_domain()
+    <span class="c"># 用 q1 的正向算子在文字域网格上重建镜面视图</span>
+    <span class="c"># （此处沿用 q1.reconstruct，但网格即文字域网格）</span>
+    mirror, mask = q1.reconstruct(canvas, w, h, tw, th, dpi=dpi)
+    sig_sum = sig_n = 0
+    bg_sum = bg_n = 0
+    <span class="k">for</span> v <span class="k">in</span> range(th):
+        <span class="k">for</span> u <span class="k">in</span> range(tw):
+            <span class="k">if</span> <span class="k">not</span> mask[v][u]:
+                <span class="k">continue</span>
+            b = sum(mirror[v][u]) / 3.0
+            <span class="c"># 判定该格是否为文字格：该格 3x3 邻域内存在文字掩膜点</span>
+            near = <span class="k">False</span>
+            <span class="k">for</span> dv <span class="k">in</span> (-2, -1, 0, 1, 2):
+                <span class="k">for</span> du <span class="k">in</span> (-2, -1, 0, 1, 2):
+                    uu, vv = u + du, v + dv
+                    <span class="k">if</span> 0 &lt;= uu &lt; tw <span class="k">and</span> 0 &lt;= vv &lt; th <span class="k">and</span> tmask[vv][uu]:
+                        near = <span class="k">True</span>
+                        <span class="k">break</span>
+                <span class="k">if</span> near:
+                    <span class="k">break</span>
+            <span class="k">if</span> near:
+                sig_sum += b
+                sig_n += 1
+            <span class="k">else</span>:
+                bg_sum += b
+                bg_n += 1
+    sig_m = sig_sum / sig_n <span class="k">if</span> sig_n <span class="k">else</span> 0.0
+    bg_m = bg_sum / bg_n <span class="k">if</span> bg_n <span class="k">else</span> 0.0
+    contrast = (sig_m - bg_m) / bg_m <span class="k">if</span> bg_m <span class="k">else</span> 0.0
+    <span class="k">return</span> dict(mirror_sig=sig_m, mirror_bg=bg_m, mirror_contrast=contrast,
+                sig_cells=sig_n, bg_cells=bg_n)
+
+</pre>
+    </figure><h3>步骤 6：问题三——相容性判据与线宽调制</h3><p>先做不可行论证：对三组指定图对（猫×蒙娜丽莎、蒙娜丽莎×猫、噪声×文字）实测有效区像素冲突率，三组都在 0.84–0.99——像素级双赢是超定系统，硬约束。再做近似实现：把镜面目标「2026」的灰度写进竖线宽度（论文式 22，γ=0.8、条纹距 4px、线宽 1–3px），纸面呈现条纹纹理 + 盲区「ART」大字。</p><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">conflict_rate 与 edge_ratio</span><span class="fn">q3.py · L36–77</span></figcaption>
+      <pre class="code"><span class="k">def</span> conflict_rate(canvas_a, canvas_b, mask):
+    <span class="s">&quot;&quot;&quot;有效区掩膜内的像素冲突率：|A-B| 三通道均值 &gt; TAU 记为冲突。&quot;&quot;&quot;</span>
+    n = 0
+    bad = 0
+    <span class="k">for</span> row <span class="k">in</span> range(len(canvas_a)):
+        ma = mask[row]
+        ra, rb = canvas_a[row], canvas_b[row]
+        <span class="k">for</span> col <span class="k">in</span> range(len(canvas_a[0])):
+            <span class="k">if</span> <span class="k">not</span> ma[col]:
+                <span class="k">continue</span>
+            n += 1
+            pa, pb = ra[col], rb[col]
+            d = (abs(pa[0] - pb[0]) + abs(pa[1] - pb[1])
+                 + abs(pa[2] - pb[2])) / 3.0
+            <span class="k">if</span> d &gt; TAU:
+                bad += 1
+    <span class="k">return</span> bad / n <span class="k">if</span> n <span class="k">else</span> 0.0
+
+
+<span class="k">def</span> edge_ratio(pixels):
+    <span class="s">&quot;&quot;&quot;镜面图案复杂度：灰度一阶差分超阈值的像素占比。&quot;&quot;&quot;</span>
+    h = len(pixels)
+    w = len(pixels[0])
+    n = 0
+    bad = 0
+    <span class="k">for</span> row <span class="k">in</span> range(h):
+        r = pixels[row]
+        <span class="k">for</span> col <span class="k">in</span> range(w):
+            n += 1
+            g = sum(r[col]) / 3.0
+            e = 0.0
+            <span class="k">if</span> col + 1 &lt; w:
+                g2 = sum(r[col + 1]) / 3.0
+                e = max(e, abs(g - g2))
+            <span class="k">if</span> row + 1 &lt; h:
+                g2 = sum(pixels[row + 1][col]) / 3.0
+                e = max(e, abs(g - g2))
+            <span class="k">if</span> e &gt; TAU:
+                bad += 1
+    <span class="k">return</span> bad / n
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">stripe_canvas：线宽调制</span><span class="fn">q3.py · L137–162</span></figcaption>
+      <pre class="code"><span class="k">def</span> stripe_canvas(gray_paper, w, h, mask):
+    <span class="s">&quot;&quot;&quot;线宽调制条纹画布。
+
+    每列按 x mod S_PITCH 相位判暗/亮；暗线宽由该处逆映射灰度 B_bar
+    经论文式 (22) 调制。掩膜外保持基准线宽 w_base。
+    &quot;&quot;&quot;</span>
+    w_base = (W_MIN + W_MAX) / 2.0
+    out = []
+    <span class="k">for</span> row <span class="k">in</span> range(h):
+        mrow = mask[row]
+        grow = gray_paper[row]
+        line = []
+        <span class="k">for</span> col <span class="k">in</span> range(w):
+            phase = col % S_PITCH
+            <span class="k">if</span> mrow[col]:
+                b = sum(grow[col]) / 3.0 / 255.0      <span class="c"># B_bar 归一化灰度</span>
+                wf = w_base + GAMMA * ((W_MIN + (1.0 - b) * (W_MAX - W_MIN))
+                                       - w_base)
+            <span class="k">else</span>:
+                wf = w_base
+            dark = phase &lt; int(round(wf))
+            line.append((28, 28, 34) <span class="k">if</span> dark <span class="k">else</span> (246, 246, 244))
+        out.append(line)
+    <span class="k">return</span> out
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">box_blur：观察光学低通</span><span class="fn">q3.py · L163–204</span></figcaption>
+      <pre class="code"><span class="k">def</span> box_blur(canvas, r):
+    <span class="s">&quot;&quot;&quot;半径 r 的箱形模糊（可分离两遍滑动窗口），模拟观察光学积分：
+    条纹周期小于人眼角分辨率时，视网膜接收到的是局部平均灰度。&quot;&quot;&quot;</span>
+    w = len(canvas[0])
+    h = len(canvas)
+
+    <span class="k">def</span> rows_pass(rows):
+        out = []
+        <span class="k">for</span> row <span class="k">in</span> rows:
+            n = len(row)
+            res = [<span class="k">None</span>] * n
+            s = [0, 0, 0]
+            <span class="k">for</span> i <span class="k">in</span> range(min(r + 1, n)):        <span class="c"># c=0 的窗口 [0, r]</span>
+                p = row[i]
+                s[0] += p[0]
+                s[1] += p[1]
+                s[2] += p[2]
+            <span class="k">for</span> c <span class="k">in</span> range(n):
+                <span class="k">if</span> c &gt; 0:                          <span class="c"># 窗口右移一格</span>
+                    add = c + r
+                    rem = c - r - 1
+                    <span class="k">if</span> add &lt; n:
+                        p = row[add]
+                        s[0] += p[0]
+                        s[1] += p[1]
+                        s[2] += p[2]
+                    <span class="k">if</span> rem &gt;= 0:
+                        p = row[rem]
+                        s[0] -= p[0]
+                        s[1] -= p[1]
+                        s[2] -= p[2]
+                cnt = min(n - 1, c + r) - max(0, c - r) + 1
+                res[c] = (s[0] // cnt, s[1] // cnt, s[2] // cnt)
+            out.append(res)
+        <span class="k">return</span> out
+
+    tmp = rows_pass(canvas)
+    cols = [[tmp[row][c] <span class="k">for</span> row <span class="k">in</span> range(h)] <span class="k">for</span> c <span class="k">in</span> range(w)]
+    cols = rows_pass(cols)
+    <span class="k">return</span> [[cols[c][row] <span class="k">for</span> c <span class="k">in</span> range(w)] <span class="k">for</span> row <span class="k">in</span> range(h)]
+
+</pre>
+    </figure><p>验证链有个必须写对细节：条纹周期 4px 接近镜面采样步长，先对条纹纸面做光学低通（箱形模糊，等价视网膜局部平均）再采样，否则逐像素判定被混叠淹没。二值判定阈值取笔画区/背景区亮度均值的中点（监督式），实测准确率 99.3%、IoU 0.981、可辨度 0.543。</p><figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">binarize_acc：监督式阈值二值判定</span><span class="fn">q3.py · L205–237</span></figcaption>
+      <pre class="code"><span class="k">def</span> binarize_acc(recon, target_mask):
+    <span class="s">&quot;&quot;&quot;监督式阈值二值判定：阈值取笔画区/背景区亮度均值的中点。&quot;&quot;&quot;</span>
+    m_in = []
+    m_out = []
+    <span class="k">for</span> row <span class="k">in</span> range(len(recon)):
+        trow = target_mask[row]
+        rrow = recon[row]
+        <span class="k">for</span> col <span class="k">in</span> range(len(recon[0])):
+            b = sum(rrow[col]) / 3.0
+            (m_in <span class="k">if</span> trow[col] <span class="k">else</span> m_out).append(b)
+    mu_in = sum(m_in) / len(m_in)
+    mu_out = sum(m_out) / len(m_out)
+    th = (mu_in + mu_out) / 2.0
+    tp = fp = fn = tn = 0
+    <span class="k">for</span> row <span class="k">in</span> range(len(recon)):
+        trow = target_mask[row]
+        rrow = recon[row]
+        <span class="k">for</span> col <span class="k">in</span> range(len(recon[0])):
+            dark = sum(rrow[col]) / 3.0 &lt;= th
+            t = trow[col]
+            <span class="k">if</span> dark <span class="k">and</span> t:
+                tp += 1
+            <span class="k">elif</span> dark <span class="k">and</span> <span class="k">not</span> t:
+                fp += 1
+            <span class="k">elif</span> <span class="k">not</span> dark <span class="k">and</span> t:
+                fn += 1
+            <span class="k">else</span>:
+                tn += 1
+    total = tp + fp + fn + tn
+    <span class="k">return</span> dict(acc=(tp + tn) / total, iou=tp / (tp + fp + fn)
+                <span class="k">if</span> (tp + fp + fn) <span class="k">else</span> 0.0, th=th,
+                mu_in=mu_in, mu_out=mu_out)
+</pre>
+    </figure><h3>步骤 7：一键复算与产物核对</h3><p>运行 <code>python run_all.py</code>（约 15 秒），核对 results.json 与四张 CSV。自检要点见第五节。</p><figure class="fig">
+      <figcaption><span class="cn">代码 15</span><span class="tt">run_all.py 全文</span><span class="fn">run_all.py · L1–31</span></figcaption>
+      <pre class="code"><span class="c"># -*- coding: utf-8 -*-</span>
+<span class="s">&quot;&quot;&quot;一键串联三问：python run_all.py
+
+依次运行 q1/q2/q3 的 main()，合并写入 results.json（全量数字真相源）。
+各问也可独立运行：python q1.py / python q2.py / python q3.py。
+&quot;&quot;&quot;</span>
+<span class="k">import</span> time
+
+<span class="k">import</span> common <span class="k">as</span> C
+<span class="k">import</span> q1
+<span class="k">import</span> q2
+<span class="k">import</span> q3
+
+
+<span class="k">def</span> main():
+    t0 = time.time()
+    print(<span class="s">&#x27;== 问题一：逆向生成 + 闭环验证 + 灵敏度 ==&#x27;</span>)
+    r1 = q1.main()
+    print(<span class="s">&#x27;== 问题二：区域分解 + 点阵星图 ==&#x27;</span>)
+    r2 = q2.main()
+    print(<span class="s">&#x27;== 问题三：相容性分析 + 线宽调制 ==&#x27;</span>)
+    r3 = q3.main()
+    runtime = round(time.time() - t0, 2)
+    C.save_json(C.out_path(<span class="s">&#x27;results.json&#x27;</span>),
+                dict(problem=<span class="s">&#x27;华中杯第十八届B题 反射的艺术&#x27;</span>,
+                     runtime_s=runtime, q1=r1, q2=r2, q3=r3))
+    print(<span class="s">&#x27;results.json 写入完成，总耗时 %.2f s&#x27;</span> % runtime)
+
+
+<span class="k">if</span> __name__ == <span class="s">&#x27;__main__&#x27;</span>:
+    main()</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 五 结果自检与假设对照 ============ -->
+  <section class="ch rise" id="s5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检与假设对照</h2>
+    </div>
+    <p>跑完 run_all.py 后逐项核对：</p><table><tr><th>自检项</th><th>应有值</th><th>含义</th></tr><tr><td>跨度</td><td>200.0 × 286.9 mm</td><td>映射点集包络，横向几乎打满 A4</td></tr><tr><td>A4 占比 / 采样比例</td><td>73.84% / 37.02%</td><td>两者差系数 2（可见半周）</td></tr><tr><td>蒙娜丽莎有效区 PSNR</td><td>43.51 dB</td><td>闭环还原质量</td></tr><tr><td>卡通猫有效区 PSNR</td><td>37.25 dB</td><td>矢量风格大色块闭环更干净</td></tr><tr><td>有效反射区 / 盲区</td><td>73.84% / 26.16%</td><td>问题二的设计前提</td></tr><tr><td>目标点 / 干扰点</td><td>310 / 713（2.30:1）</td><td>与设计值 2.3 吻合</td></tr><tr><td>三组图对冲突率</td><td>0.836 / 0.967 / 0.990</td><td>超定系统实证</td></tr><tr><td>调制方案 IoU</td><td>0.981</td><td>感知近似可行性</td></tr></table><p>假设对照三条：</p><ul><li><b>理想成像</b>：忽略镜面反射率、打印偏差与纸张翘曲——实物观察时色彩会偏暗偏灰，但几何关系不变；</li><li><b>固定单眼观察</b>：真实人眼双目间距 65 mm，左右眼反射路径不同，高频方案（线宽调制）会有轻微掩码错位与闪烁；</li><li><b>设计观察点锁定</b>：观察点移动会重划有效区/盲区，作品必须在设计位置附近观看。</li></ul>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="s6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2>
+    </div>
+    <p>本案例的三条可迁移经验：</p><ul><li><b>一条公式贯穿三问</b>：解析逆映射既是问题一的生成器，也是问题二的区域划分器、问题三的冲突率计算器。把公共内核做对做实，后面每一问都便宜；</li><li><b>闭环验证先于结论</b>：逆向生成→正向重建→逐像素对比的证据链，让「还原得好」从形容词变成 43.51 dB；灰度画布的直接重建（acc=1.000）还把几何正确性与渲染质量解耦，出错时能立刻定位问题在哪一层；</li><li><b>可行边界要论证而不是宣称</b>：像素级双赢不可行不是一句「很难做到」，而是超定系统的必要条件 + 三组图对 0.84–0.99 的实测冲突率；同样，线宽调制可行也不是一句「艺术加工」，而是四指标评分 0.104 落在强可行区间。</li></ul><div class='note'>延伸练习：① 把观察点改成俯视斜视混合，重推逆映射并检查可见性条件；② 把点阵星图的干扰点密度做成扫描实验，画 Cmirror 与暴露度的权衡曲线；③ 给线宽调制加双目视差建模，量化两眼错位对高频方案的影响。</div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

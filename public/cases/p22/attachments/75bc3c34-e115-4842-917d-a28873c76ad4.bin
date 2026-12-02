@@ -1,0 +1,646 @@
+{
+  "meta": {
+    "case": "第十四届华中杯 C 题 矿井提升机钢丝绳的缺陷分析",
+    "generated_by": "q1.py",
+    "runtime_s": 10.63
+  },
+  "data": {
+    "files": 10,
+    "rows": 4471977,
+    "rows_by_file": {
+      "20210517221359_0.kwd": 450121,
+      "20210517221542_1.kwd": 442232,
+      "20210517221730_0.kwd": 465268,
+      "20210517221935_1.kwd": 534370,
+      "20210517222122_0.kwd": 460404,
+      "20210517222309_1.kwd": 459247,
+      "20210517222453_0.kwd": 443734,
+      "20210517222636_1.kwd": 446322,
+      "20210517222818_0.kwd": 435505,
+      "20210517222936_1.kwd": 334774
+    },
+    "directions": {
+      "0": 5,
+      "1": 5
+    },
+    "pulses_per_run": 1816,
+    "pulse_step_m": 0.4,
+    "monitored_span_m": 726.4,
+    "rope_length_m": 960.0,
+    "files_note": "附件2 说明上行与下行不是从同一端记录；本案例按下行 x=0.4p、上行 x=960-0.4p 折算。"
+  },
+  "q1": {
+    "defect_count": 14,
+    "by_rope": {
+      "1": {
+        "count": 4,
+        "max_representative_pct": 9.2593,
+        "max_peak_pct": 40.4908,
+        "level_counts": {
+          "中度断丝级": 4
+        },
+        "positions_m": [
+          188.8,
+          385.96,
+          518.2,
+          630.4
+        ]
+      },
+      "2": {
+        "count": 10,
+        "max_representative_pct": 8.5366,
+        "max_peak_pct": 13.6646,
+        "level_counts": {
+          "中度断丝级": 10
+        },
+        "positions_m": [
+          109.46,
+          157.23,
+          194.8,
+          234.0,
+          342.71,
+          441.02,
+          510.17,
+          566.63,
+          620.75,
+          679.6
+        ]
+      },
+      "3": {
+        "count": 0,
+        "max_representative_pct": 0.0,
+        "max_peak_pct": 0.0,
+        "level_counts": {},
+        "positions_m": []
+      },
+      "4": {
+        "count": 0,
+        "max_representative_pct": 0.0,
+        "max_peak_pct": 0.0,
+        "level_counts": {},
+        "positions_m": []
+      },
+      "5": {
+        "count": 0,
+        "max_representative_pct": 0.0,
+        "max_peak_pct": 0.0,
+        "level_counts": {},
+        "positions_m": []
+      },
+      "6": {
+        "count": 0,
+        "max_representative_pct": 0.0,
+        "max_peak_pct": 0.0,
+        "level_counts": {},
+        "positions_m": []
+      }
+    },
+    "events": [
+      {
+        "rope": 1,
+        "defect_id": 1,
+        "center_m": 188.8,
+        "start_m": 186.0,
+        "end_m": 191.6,
+        "width_m": 5.6,
+        "representative_amp_pct": 5.5556,
+        "max_amp_pct": 5.5556,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 2,
+        "directions": [
+          0
+        ],
+        "peak_file": "20210517221359_0.kwd",
+        "peak_pulse": 472,
+        "peak_dir": 0
+      },
+      {
+        "rope": 1,
+        "defect_id": 2,
+        "center_m": 385.96,
+        "start_m": 243.6,
+        "end_m": 490.4,
+        "width_m": 246.8,
+        "representative_amp_pct": 9.2593,
+        "max_amp_pct": 40.4908,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 10,
+        "directions": [
+          0,
+          1
+        ],
+        "peak_file": "20210517222636_1.kwd",
+        "peak_pulse": 1618,
+        "peak_dir": 1
+      },
+      {
+        "rope": 1,
+        "defect_id": 3,
+        "center_m": 518.2,
+        "start_m": 515.2,
+        "end_m": 521.2,
+        "width_m": 6.0,
+        "representative_amp_pct": 9.0921,
+        "max_amp_pct": 9.8765,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 2,
+        "directions": [
+          1
+        ],
+        "peak_file": "20210517222309_1.kwd",
+        "peak_pulse": 1104,
+        "peak_dir": 1
+      },
+      {
+        "rope": 1,
+        "defect_id": 4,
+        "center_m": 630.4,
+        "start_m": 627.6,
+        "end_m": 633.2,
+        "width_m": 5.6,
+        "representative_amp_pct": 5.8642,
+        "max_amp_pct": 6.1728,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 2,
+        "directions": [
+          0
+        ],
+        "peak_file": "20210517221359_0.kwd",
+        "peak_pulse": 1576,
+        "peak_dir": 0
+      },
+      {
+        "rope": 2,
+        "defect_id": 5,
+        "center_m": 109.46,
+        "start_m": 76.0,
+        "end_m": 131.2,
+        "width_m": 55.2,
+        "representative_amp_pct": 8.5192,
+        "max_amp_pct": 11.1801,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 5,
+        "directions": [
+          0
+        ],
+        "peak_file": "20210517222818_0.kwd",
+        "peak_pulse": 228,
+        "peak_dir": 0
+      },
+      {
+        "rope": 2,
+        "defect_id": 6,
+        "center_m": 157.23,
+        "start_m": 144.8,
+        "end_m": 170.0,
+        "width_m": 25.2,
+        "representative_amp_pct": 7.7279,
+        "max_amp_pct": 8.6957,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 5,
+        "directions": [
+          0
+        ],
+        "peak_file": "20210517222818_0.kwd",
+        "peak_pulse": 417,
+        "peak_dir": 0
+      },
+      {
+        "rope": 2,
+        "defect_id": 7,
+        "center_m": 194.8,
+        "start_m": 192.0,
+        "end_m": 197.6,
+        "width_m": 5.6,
+        "representative_amp_pct": 6.1728,
+        "max_amp_pct": 6.1728,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 5,
+        "directions": [
+          0
+        ],
+        "peak_file": "20210517221730_0.kwd",
+        "peak_pulse": 487,
+        "peak_dir": 0
+      },
+      {
+        "rope": 2,
+        "defect_id": 8,
+        "center_m": 234.0,
+        "start_m": 224.4,
+        "end_m": 240.8,
+        "width_m": 16.4,
+        "representative_amp_pct": 5.9649,
+        "max_amp_pct": 6.2112,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 4,
+        "directions": [
+          0
+        ],
+        "peak_file": "20210517221359_0.kwd",
+        "peak_pulse": 586,
+        "peak_dir": 0
+      },
+      {
+        "rope": 2,
+        "defect_id": 9,
+        "center_m": 342.71,
+        "start_m": 254.0,
+        "end_m": 403.2,
+        "width_m": 149.2,
+        "representative_amp_pct": 8.0247,
+        "max_amp_pct": 13.6646,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 10,
+        "directions": [
+          0,
+          1
+        ],
+        "peak_file": "20210517221542_1.kwd",
+        "peak_pulse": 1660,
+        "peak_dir": 1
+      },
+      {
+        "rope": 2,
+        "defect_id": 10,
+        "center_m": 441.02,
+        "start_m": 425.6,
+        "end_m": 466.4,
+        "width_m": 40.8,
+        "representative_amp_pct": 6.4814,
+        "max_amp_pct": 11.1111,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 10,
+        "directions": [
+          0,
+          1
+        ],
+        "peak_file": "20210517221542_1.kwd",
+        "peak_pulse": 1305,
+        "peak_dir": 1
+      },
+      {
+        "rope": 2,
+        "defect_id": 11,
+        "center_m": 510.17,
+        "start_m": 490.4,
+        "end_m": 518.8,
+        "width_m": 28.4,
+        "representative_amp_pct": 6.7901,
+        "max_amp_pct": 8.3851,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 5,
+        "directions": [
+          0,
+          1
+        ],
+        "peak_file": "20210517221542_1.kwd",
+        "peak_pulse": 1110,
+        "peak_dir": 1
+      },
+      {
+        "rope": 2,
+        "defect_id": 12,
+        "center_m": 566.63,
+        "start_m": 548.4,
+        "end_m": 581.6,
+        "width_m": 33.2,
+        "representative_amp_pct": 6.3163,
+        "max_amp_pct": 7.4534,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 5,
+        "directions": [
+          0,
+          1
+        ],
+        "peak_file": "20210517221542_1.kwd",
+        "peak_pulse": 1022,
+        "peak_dir": 1
+      },
+      {
+        "rope": 2,
+        "defect_id": 13,
+        "center_m": 620.75,
+        "start_m": 595.2,
+        "end_m": 655.2,
+        "width_m": 60.0,
+        "representative_amp_pct": 5.5556,
+        "max_amp_pct": 8.0745,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 6,
+        "directions": [
+          0,
+          1
+        ],
+        "peak_file": "20210517221935_1.kwd",
+        "peak_pulse": 870,
+        "peak_dir": 1
+      },
+      {
+        "rope": 2,
+        "defect_id": 14,
+        "center_m": 679.6,
+        "start_m": 676.8,
+        "end_m": 682.4,
+        "width_m": 5.6,
+        "representative_amp_pct": 8.5366,
+        "max_amp_pct": 8.5366,
+        "level": 2,
+        "level_name": "中度断丝级",
+        "runs": 3,
+        "directions": [
+          1
+        ],
+        "peak_file": "20210517221935_1.kwd",
+        "peak_pulse": 701,
+        "peak_dir": 1
+      }
+    ],
+    "levels_percent": {
+      "internal_strand": 14.0,
+      "moderate_break": 5.0,
+      "light_break": 2.0,
+      "deform_or_wear": 1.0
+    },
+    "parameters": {
+      "edge_pulses": 25,
+      "roll_half": 25,
+      "env_half": 7,
+      "gap_pulses": 20,
+      "mad_multiplier": 3.0,
+      "min_rel_threshold_pct": 2.0,
+      "min_peak_pct": 2.0,
+      "min_runs": 2,
+      "merge_gap_m": 10.0
+    },
+    "mean_gate_pct": {
+      "direction_0": 3.1637,
+      "direction_1": 3.9189
+    },
+    "raw_region_count": 126,
+    "sensitivity": [
+      {
+        "factor": "mad_multiplier",
+        "value": 2.5,
+        "defect_count": 13,
+        "by_rope": {
+          "1": 7,
+          "2": 6,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0
+        }
+      },
+      {
+        "factor": "mad_multiplier",
+        "value": 3.0,
+        "defect_count": 14,
+        "by_rope": {
+          "1": 4,
+          "2": 10,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0
+        }
+      },
+      {
+        "factor": "mad_multiplier",
+        "value": 3.5,
+        "defect_count": 11,
+        "by_rope": {
+          "1": 2,
+          "2": 9,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0
+        }
+      },
+      {
+        "factor": "min_runs",
+        "value": 2,
+        "defect_count": 14,
+        "by_rope": {
+          "1": 4,
+          "2": 10,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0
+        }
+      },
+      {
+        "factor": "min_runs",
+        "value": 3,
+        "defect_count": 11,
+        "by_rope": {
+          "1": 1,
+          "2": 10,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0
+        }
+      },
+      {
+        "factor": "min_runs",
+        "value": 4,
+        "defect_count": 10,
+        "by_rope": {
+          "1": 1,
+          "2": 9,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0
+        }
+      }
+    ]
+  },
+  "q2": {
+    "scores": {
+      "1": {
+        "score": 86.97,
+        "grade": "良好",
+        "penalty": 3.258,
+        "worst_weight": 0.6,
+        "defect_count": 4,
+        "max_amp_pct": 40.49
+      },
+      "2": {
+        "score": 64.74,
+        "grade": "预警",
+        "penalty": 8.814,
+        "worst_weight": 0.6,
+        "defect_count": 10,
+        "max_amp_pct": 13.66
+      },
+      "3": {
+        "score": 100.0,
+        "grade": "良好",
+        "penalty": 0.0,
+        "worst_weight": 0.0,
+        "defect_count": 0,
+        "max_amp_pct": 0.0
+      },
+      "4": {
+        "score": 100.0,
+        "grade": "良好",
+        "penalty": 0.0,
+        "worst_weight": 0.0,
+        "defect_count": 0,
+        "max_amp_pct": 0.0
+      },
+      "5": {
+        "score": 100.0,
+        "grade": "良好",
+        "penalty": 0.0,
+        "worst_weight": 0.0,
+        "defect_count": 0,
+        "max_amp_pct": 0.0
+      },
+      "6": {
+        "score": 100.0,
+        "grade": "良好",
+        "penalty": 0.0,
+        "worst_weight": 0.0,
+        "defect_count": 0,
+        "max_amp_pct": 0.0
+      }
+    },
+    "ranking_low_to_high": [
+      "2",
+      "1",
+      "3",
+      "4",
+      "5",
+      "6"
+    ],
+    "formula": {
+      "event_penalty": "w(level) × (1 + min(width,20)/40)",
+      "rope_penalty": "sum(event_penalty) + 0.5 × max(w(level))",
+      "score": "max(0, 100 - 4.0 × rope_penalty)",
+      "weights": {
+        "1": 1.0,
+        "2": 0.6,
+        "3": 0.3,
+        "4": 0.1
+      },
+      "deduction": 4.0,
+      "worst_extra": 0.5,
+      "width_cap_m": 20.0,
+      "grades": [
+        {
+          "min": 85.0,
+          "name": "良好"
+        },
+        {
+          "min": 70.0,
+          "name": "关注"
+        },
+        {
+          "min": 0.0,
+          "name": "预警"
+        }
+      ]
+    },
+    "sensitivity": [
+      {
+        "factor": "deduction",
+        "value": 3.0,
+        "scores": {
+          "1": 90.23,
+          "2": 73.56,
+          "3": 100.0,
+          "4": 100.0,
+          "5": 100.0,
+          "6": 100.0
+        },
+        "ranking": [
+          "2",
+          "1",
+          "3",
+          "4",
+          "5",
+          "6"
+        ]
+      },
+      {
+        "factor": "deduction",
+        "value": 4.0,
+        "scores": {
+          "1": 86.97,
+          "2": 64.74,
+          "3": 100.0,
+          "4": 100.0,
+          "5": 100.0,
+          "6": 100.0
+        },
+        "ranking": [
+          "2",
+          "1",
+          "3",
+          "4",
+          "5",
+          "6"
+        ]
+      },
+      {
+        "factor": "deduction",
+        "value": 5.0,
+        "scores": {
+          "1": 83.71,
+          "2": 55.93,
+          "3": 100.0,
+          "4": 100.0,
+          "5": 100.0,
+          "6": 100.0
+        },
+        "ranking": [
+          "2",
+          "1",
+          "3",
+          "4",
+          "5",
+          "6"
+        ]
+      },
+      {
+        "factor": "weights",
+        "value": "1.0/0.5/0.25/0.1",
+        "scores": {
+          "1": 89.14,
+          "2": 70.62,
+          "3": 100.0,
+          "4": 100.0,
+          "5": 100.0,
+          "6": 100.0
+        },
+        "ranking": [
+          "2",
+          "1",
+          "3",
+          "4",
+          "5",
+          "6"
+        ]
+      }
+    ],
+    "caveat": "等级线、权重与扣分系数是教学设定；题面未给安全规程阈值，不能替代现场报废判定。"
+  }
+}

@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>太阳能路灯光伏板朝向设计 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十六届 A 题 · 太阳能路灯光伏板朝向设计</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>太阳能路灯光伏板朝向设计 · 实训指导书</h1>
+    <p class="lead">从附件水平直射观测反演大气衰减，用球壳路径与余弦损失把朝向问题变成可积分的几何量，再分三问给出固定安装方案与校验证据。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">衰减系数 k</div><div class="v num"><span data-mm-value="k-coef">0.0004205 km⁻¹</span></div><div class="d">由附件 Sheet1 的 25 个晴日测点反演</div></div><div class="kpi"><div class="k">问题一峰值量级</div><div class="v num"><span data-mm-value="q1-peak-jul">839.5 W/m²</span></div><div class="d">7 月 15 日、20° 倾角、法向直射峰值</div></div><div class="kpi"><div class="k">问题二最优朝向</div><div class="v num">正南 0° / 27°</div><div class="d">日均总能量 <span data-mm-value="q2-energy">5,310.7 Wh/m²</span></div></div><div class="kpi"><div class="k">问题三等权解</div><div class="v num">−3° / 28°</div><div class="d"><span data-mm-value="q3-energy">5,309.5 Wh/m²</span>，达标 <span data-mm-value="q3-hours">9.82 h</span></div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容</a></li><li><a href="#a4">实训步骤</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">四学时</span>
+    </div>
+    
+<p>本题给出北纬 30°35′、东经 114°19′ 某城区晴天直射辐射资料和逐月大气层外辐射强度，要求先算固定倾角的月度峰值与总能量，再设计固定安装朝向使日均总能量最大，最后在储电量与储电效率之间取一个兼顾解。三问共用一个辐射传输链：天文几何决定太阳方向，球壳大气决定法向直射强度，光伏板法向与太阳方向的夹角决定余弦损失。</p>
+<p>完成本实训后应能独立做四件事。第一，把附件中按北京时间记录的地面水平直射量还原为法向直射量，并据此反演一个地区的大气衰减系数。第二，把方位角与水平仰角写成三维法向量，用点积统一表示任意朝向的瞬时受光。第三，用网格搜索加逐级细化求固定安装朝向，并用对称性、邻域和加密网格三项检查确认结果不是网格假象。第四，把「上午大于 150 W/m²、下午大于 100 W/m²」翻译成可计时的阈值条件，用归一化加权和处理双目标。</p>
+<p>需要注意题面只考虑直射辐射，附件 Sheet1 的观测日期是 2023 年 5 月 23 日，而问题一要求 2025 年每月 15 日。两者不是同一天，因此不能把观测曲线直接外推，只能用它标定大气透光性，再用天文公式重算目标日的太阳位置。这个区分是整道题最容易出错的地方。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">配置：附件查找与输出目录</span><span class="fn">case_config.py · L42–52</span></figcaption>
+      <pre class="code"><span class="k">def</span> attachment_path(filename, *aliases):
+    <span class="s">&quot;&quot;&quot;按配置的目录和文件名查找附件。别名由案例显式指定。&quot;&quot;&quot;</span>
+    <span class="k">for</span> directory <span class="k">in</span> ATTACH_DIRS:
+        <span class="k">for</span> name <span class="k">in</span> (filename, *aliases):
+            candidate = directory / name
+            <span class="k">if</span> candidate.is_file():
+                <span class="k">return</span> candidate
+    names = <span class="s">&quot; / &quot;</span>.join((filename, *aliases))
+    searched = <span class="s">&quot;\n&quot;</span>.join(f&quot;  {directory}&quot; <span class="k">for</span> directory <span class="k">in</span> ATTACH_DIRS)
+    <span class="k">raise</span> FileNotFoundError(f&quot;找不到附件 {names}，请检查 case_config.py。已查目录：\n{searched}&quot;)
+</pre>
+    </figure>
+<p>代码目录里所有读写位置集中在 <code>case_config.py</code> 顶部的路径设置段。本地环境把附件放在代码目录的 <code>附件/</code> 子目录，结果写入 <code>output/</code>；迁移到平台沙箱时只需改这一段的目录名，各问脚本不用动。<code>CASE_ID</code> 生成阶段保持空字符串，等平台分配编号后再填。</p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">零安装依赖</span>
+    </div>
+    
+<p>本机使用 Python 3.13.14，Node.js 22.22.2，Chrome 作为浏览器验收入口。计算只用标准库：<code>math</code>、<code>zipfile</code>、<code>xml.etree.ElementTree</code>、<code>csv</code>、<code>json</code>。附件是 xlsx 文件，本质为 zip 包内若干 XML，直接解析 <code>xl/worksheets/sheet1.xml</code> 与 <code>sheet2.xml</code> 即可取数，不需要安装 openpyxl 或 pandas。这样换一台机器复跑时不会因依赖缺失中断。</p>
+<p>复跑入口是 <code>代码/run_all.py</code>，一条命令依次完成标定、三问计算和汇总。5 分钟积分步长下一次完整运行约 46 秒，时间主要花在问题二和问题三的网格搜索上。若机器较慢，可以把 <code>common.py</code> 与分问脚本中的 <code>STEP</code> 临时改成 1/144（10 分钟）先跑通流程，确认逻辑后再恢复 1/288 出正式结果。</p>
+<p>目录约定如下：<code>代码/output/</code> 存放 <code>results.json</code> 与三份结果表；<code>验算/audit.py</code> 独立于求解层，从案例根运行；<code>动画演示/</code>、<code>成果/</code>、<code>复现/</code> 与 <code>实训指导书/</code> 是展示层，全部从冻结的结果文件取数。修改任何结果数字后，六处展示位置必须同步重建，否则验收会报数字不一致。</p><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">一键入口：标定、三问、汇总</span><span class="fn">run_all.py · L9–73</span></figcaption>
+      <pre class="code"><span class="k">def</span> main():
+    t0 = time.time()
+    k, calib = cm.calibrate_k(verbose=<span class="k">True</span>)
+    i0 = cm.load_sheet2()
+    print(<span class="s">&#x27;I0 表：&#x27;</span>, i0)
+    print(<span class="s">&#x27;代表日年积日：&#x27;</span>, cm.DAYS_15)
+    <span class="k">import</span> q1, q2, q3
+    r1 = q1.build(k, i0)
+    cm.write_json(str(cm.RESULT_DIR / <span class="s">&#x27;q1_result.json&#x27;</span>), r1)
+    cm.write_csv(str(cm.RESULT_DIR / <span class="s">&#x27;result1.csv&#x27;</span>),
+                 [<span class="s">&#x27;月份&#x27;</span>, <span class="s">&#x27;年积日&#x27;</span>, <span class="s">&#x27;倾角_度&#x27;</span>, <span class="s">&#x27;峰值直射强度_W每m2&#x27;</span>, <span class="s">&#x27;日总能量_Wh每m2&#x27;</span>, <span class="s">&#x27;达标时长_h&#x27;</span>],
+                 [(x[<span class="s">&#x27;month&#x27;</span>], x[<span class="s">&#x27;day_of_year&#x27;</span>], int(x[<span class="s">&#x27;tilt_deg&#x27;</span>]),
+                   round(x[<span class="s">&#x27;peak_w_m2&#x27;</span>], 3), round(x[<span class="s">&#x27;energy_wh_m2&#x27;</span>], 3), round(x[<span class="s">&#x27;qualified_h&#x27;</span>], 3))
+                  <span class="k">for</span> x <span class="k">in</span> r1[<span class="s">&#x27;table&#x27;</span>]])
+    r2 = q2.build(k, i0, r1)
+    cm.write_json(str(cm.RESULT_DIR / <span class="s">&#x27;q2_result.json&#x27;</span>), r2)
+    cm.write_csv(str(cm.RESULT_DIR / <span class="s">&#x27;result2.csv&#x27;</span>),
+                 [<span class="s">&#x27;方位角_度&#x27;</span>, <span class="s">&#x27;水平仰角_度&#x27;</span>, <span class="s">&#x27;日均总能量_Wh每m2&#x27;</span>, <span class="s">&#x27;来源&#x27;</span>],
+                 [(round(x[<span class="s">&#x27;gamma&#x27;</span>], 2), round(x[<span class="s">&#x27;beta&#x27;</span>], 2), round(x[<span class="s">&#x27;energy&#x27;</span>], 3), <span class="s">&#x27;粗网格Top10&#x27;</span>)
+                  <span class="k">for</span> x <span class="k">in</span> r2[<span class="s">&#x27;grid_top&#x27;</span>]] +
+                 [(r2[<span class="s">&#x27;gamma_deg&#x27;</span>], r2[<span class="s">&#x27;beta_deg&#x27;</span>], round(r2[<span class="s">&#x27;avg_energy_wh_m2&#x27;</span>], 3), <span class="s">&#x27;最优&#x27;</span>)])
+    r3 = q3.build(k, i0)
+    cm.write_json(str(cm.RESULT_DIR / <span class="s">&#x27;q3_result.json&#x27;</span>), r3)
+    cm.write_csv(str(cm.RESULT_DIR / <span class="s">&#x27;result3.csv&#x27;</span>),
+                 [<span class="s">&#x27;权重_E&#x27;</span>, <span class="s">&#x27;方位角_度&#x27;</span>, <span class="s">&#x27;水平仰角_度&#x27;</span>, <span class="s">&#x27;日均总能量_Wh每m2&#x27;</span>, <span class="s">&#x27;日均达标时长_h&#x27;</span>],
+                 [(w, x[<span class="s">&#x27;gamma&#x27;</span>], x[<span class="s">&#x27;beta&#x27;</span>], round(x[<span class="s">&#x27;E&#x27;</span>], 3), round(x[<span class="s">&#x27;T&#x27;</span>], 3))
+                  <span class="k">for</span> w, x <span class="k">in</span> r3[<span class="s">&#x27;weights&#x27;</span>].items()] +
+                 [(<span class="s">&#x27;等权最优&#x27;</span>, r3[<span class="s">&#x27;gamma_deg&#x27;</span>], r3[<span class="s">&#x27;beta_deg&#x27;</span>],
+                   round(r3[<span class="s">&#x27;avg_energy_wh_m2&#x27;</span>], 3), round(r3[<span class="s">&#x27;qualified_h&#x27;</span>], 3))])
+    results = {
+        <span class="s">&#x27;schema&#x27;</span>: 1,
+        <span class="s">&#x27;meta&#x27;</span>: {<span class="s">&#x27;elapsed_s&#x27;</span>: round(time.time() - t0, 2), <span class="s">&#x27;python&#x27;</span>: sys.version.split()[0],
+                 <span class="s">&#x27;integrator&#x27;</span>: <span class="s">&#x27;5 min step, spherical-shell atmosphere&#x27;</span>},
+        <span class="s">&#x27;constants&#x27;</span>: {<span class="s">&#x27;lat_deg&#x27;</span>: cm.LAT_DEG, <span class="s">&#x27;lon_deg&#x27;</span>: cm.LON_DEG,
+                      <span class="s">&#x27;atm_km&#x27;</span>: cm.ATM_KM, <span class="s">&#x27;earth_r_km&#x27;</span>: cm.EARTH_R_KM,
+                      <span class="s">&#x27;k_per_km&#x27;</span>: k, <span class="s">&#x27;i0_month&#x27;</span>: cm.load_sheet2(),
+                      <span class="s">&#x27;calibration_points&#x27;</span>: len(calib)},
+        <span class="s">&#x27;q1&#x27;</span>: {<span class="s">&#x27;annual_sum_wh_m2&#x27;</span>: r1[<span class="s">&#x27;annual_sum_wh_m2&#x27;</span>],
+               <span class="s">&#x27;annual_avg_wh_m2&#x27;</span>: r1[<span class="s">&#x27;annual_avg_wh_m2&#x27;</span>],
+               <span class="s">&#x27;peak_20_jul&#x27;</span>: next(x[<span class="s">&#x27;peak_w_m2&#x27;</span>] <span class="k">for</span> x <span class="k">in</span> r1[<span class="s">&#x27;table&#x27;</span>]
+                                   <span class="k">if</span> x[<span class="s">&#x27;month&#x27;</span>] == 7 <span class="k">and</span> x[<span class="s">&#x27;tilt_deg&#x27;</span>] == 20),
+               <span class="s">&#x27;checks&#x27;</span>: r1[<span class="s">&#x27;checks&#x27;</span>], <span class="s">&#x27;sensitivity&#x27;</span>: r1[<span class="s">&#x27;sensitivity&#x27;</span>]},
+        <span class="s">&#x27;q2&#x27;</span>: {<span class="s">&#x27;gamma_deg&#x27;</span>: r2[<span class="s">&#x27;gamma_deg&#x27;</span>], <span class="s">&#x27;beta_deg&#x27;</span>: r2[<span class="s">&#x27;beta_deg&#x27;</span>],
+               <span class="s">&#x27;avg_daily_energy_wh_m2&#x27;</span>: r2[<span class="s">&#x27;avg_energy_wh_m2&#x27;</span>],
+               <span class="s">&#x27;avg_daily_energy_kwh_m2&#x27;</span>: r2[<span class="s">&#x27;avg_energy_kwh_m2&#x27;</span>],
+               <span class="s">&#x27;checks&#x27;</span>: r2[<span class="s">&#x27;checks&#x27;</span>], <span class="s">&#x27;sensitivity&#x27;</span>: r2[<span class="s">&#x27;sensitivity&#x27;</span>]},
+        <span class="s">&#x27;q3&#x27;</span>: {<span class="s">&#x27;gamma_deg&#x27;</span>: r3[<span class="s">&#x27;gamma_deg&#x27;</span>], <span class="s">&#x27;beta_deg&#x27;</span>: r3[<span class="s">&#x27;beta_deg&#x27;</span>],
+               <span class="s">&#x27;avg_daily_energy_wh_m2&#x27;</span>: r3[<span class="s">&#x27;avg_energy_wh_m2&#x27;</span>],
+               <span class="s">&#x27;avg_daily_energy_kwh_m2&#x27;</span>: r3[<span class="s">&#x27;avg_energy_kwh_m2&#x27;</span>],
+               <span class="s">&#x27;qualified_hours&#x27;</span>: r3[<span class="s">&#x27;qualified_h&#x27;</span>],
+               <span class="s">&#x27;morning_hours&#x27;</span>: r3[<span class="s">&#x27;morning_h&#x27;</span>], <span class="s">&#x27;afternoon_hours&#x27;</span>: r3[<span class="s">&#x27;afternoon_h&#x27;</span>],
+               <span class="s">&#x27;weights&#x27;</span>: r3[<span class="s">&#x27;weights&#x27;</span>], <span class="s">&#x27;checks&#x27;</span>: r3[<span class="s">&#x27;checks&#x27;</span>],
+               <span class="s">&#x27;sensitivity&#x27;</span>: r3[<span class="s">&#x27;sensitivity&#x27;</span>]},
+    }
+    cm.write_json(str(cm.RESULT_DIR / <span class="s">&#x27;results.json&#x27;</span>), results)
+    print(<span class="s">&#x27;\n汇总 results.json 已写入&#x27;</span>, cm.RESULT_DIR)
+    print(<span class="s">&#x27;Q2 最优 γ=%.1f β=%.1f，日均 %.2f Wh/m²&#x27;</span>
+          % (r2[<span class="s">&#x27;gamma_deg&#x27;</span>], r2[<span class="s">&#x27;beta_deg&#x27;</span>], r2[<span class="s">&#x27;avg_energy_wh_m2&#x27;</span>]))
+    print(<span class="s">&#x27;Q3 等权 γ=%.1f β=%.1f，日均 %.2f Wh/m²，达标 %.3f h&#x27;</span>
+          % (r3[<span class="s">&#x27;gamma_deg&#x27;</span>], r3[<span class="s">&#x27;beta_deg&#x27;</span>], r3[<span class="s">&#x27;avg_energy_wh_m2&#x27;</span>], r3[<span class="s">&#x27;qualified_h&#x27;</span>]))
+    print(<span class="s">&#x27;耗时 %.1f s&#x27;</span> % results[<span class="s">&#x27;meta&#x27;</span>][<span class="s">&#x27;elapsed_s&#x27;</span>])
+
+
+<span class="k">if</span> __name__ == <span class="s">&#x27;__main__&#x27;</span>:
+    main()</pre>
+    </figure>
+<p>运行顺序不能颠倒。问题二的一致性检查要读问题一的 <code>q1_result.json</code>，因此先出问题一再出问题二；问题三独立，但展示层引用问题二的最优点作对照，所以放在最后。汇总文件 <code>results.json</code> 由一键入口统一写出，页面绑定也指向它，避免各页各存一份数字。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">模型建立</span>
+    </div>
+    
+<p>先定坐标。取东、北、上三个正交方向为基底。太阳方向由赤纬角和时角决定：赤纬用 Cooper 公式 <code>δ = 23.45° sin[2π(284+n)/365]</code>，时角由北京时间加时差加经度差换算成太阳时，再按每小时 15° 得到。太阳高度角满足 <code>sinα = sinφ sinδ + cosφ cosδ cosω</code>。把这些量写成向量分量，后续所有夹角就只是点积。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">太阳方向向量：东、北、上三分量</span><span class="fn">common.py · L128–138</span></figcaption>
+      <pre class="code"><span class="k">def</span> sun_vector(t_bj_day, day):
+    <span class="s">&quot;&quot;&quot;返回 (东分量, 北分量, 天顶分量, sin高度角)。坐标基底：东/北/上。&quot;&quot;&quot;</span>
+    w = hour_angle(t_bj_day, day)
+    dec = declination(day)
+    sp, cp = math.sin(LAT_DEG * D2R), math.cos(LAT_DEG * D2R)
+    sd, cd = math.sin(dec), math.cos(dec)
+    sin_alt = sp * sd + cp * cd * math.cos(w)
+    east = -cd * math.sin(w)
+    north = sd * cp - sp * cd * math.cos(w)
+    <span class="k">return</span> east, north, sin_alt, sin_alt
+</pre>
+    </figure>
+<p>大气衰减按题面给出的球壳几何处理。大气厚度 1000 km，地球半径取 6371 km。太阳高度角 α 时，光线穿过大气的路径长度为 <code>L = √[(R+H)² − (R cosα)²] − R sinα</code>。法向直射强度服从 <code>DNI = I₀·exp(−kL)</code>，其中 I₀ 取附件 Sheet2 的逐月值。天顶方向 L≈1000 km，接近地平线时 L 增至约 3700 km，这一差异让冬季低角度阳光被明显削弱。</p>
+<p>衰减系数由 2023 年 5 月 23 日的水平观测反演。水平面直射量满足 <code>I_h = DNI·sinα</code>，所以每个测点给出 <code>kᵢ = ln(I₀,5 / (I_h/sinα)) / Lᵢ</code>。剔除高度角低于 8° 的测点后取算术平均，得到 k≈4.205×10⁻⁴ km⁻¹。25 个测点的 kᵢ 有约两成相对离散，说明单一指数衰减只是近似；这一点写进局限，不在结果里掩盖。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">衰减系数反演：只读附件，不依赖求解层</span><span class="fn">common.py · L158–186</span></figcaption>
+      <pre class="code"><span class="k">def</span> calibrate_k(verbose=<span class="k">False</span>):
+    <span class="s">&quot;&quot;&quot;由 sheet1 水平直射观测反演衰减系数 k（1/km）。
+
+    I_h = DNI·sinα, DNI = I0_5·exp(-k L)，故 k_i = ln(I0_5 / (I_h/sinα)) / L_i，
+    取高度角 &gt; 8° 测点的算术平均。返回 (k, 明细列表)。
+    &quot;&quot;&quot;</span>
+    obs = load_sheet1()
+    i0_table = load_sheet2()
+    i0_cal = i0_table.get(CAL_MONTH, I0_MONTH[CAL_MONTH])
+    detail = []
+    <span class="k">for</span> t, ih <span class="k">in</span> obs:
+        s_e, s_n, s_u, sin_alt = sun_vector(t, CAL_DAY)
+        <span class="k">if</span> sin_alt &lt;= math.sin(MIN_ALT_DEG * D2R) <span class="k">or</span> ih &lt;= 0:
+            <span class="k">continue</span>
+        alpha = math.asin(sin_alt)
+        ln = atmospheric_path(sin_alt)
+        dni = ih / sin_alt
+        ki = math.log(i0_cal / dni) / ln
+        detail.append({<span class="s">&#x27;t_bj_day&#x27;</span>: t, <span class="s">&#x27;ih&#x27;</span>: ih, <span class="s">&#x27;sin_alt&#x27;</span>: sin_alt,
+                       <span class="s">&#x27;alt_deg&#x27;</span>: alpha / D2R, <span class="s">&#x27;path_km&#x27;</span>: ln, <span class="s">&#x27;dni&#x27;</span>: dni, <span class="s">&#x27;k&#x27;</span>: ki})
+    <span class="k">if</span> <span class="k">not</span> detail:
+        <span class="k">raise</span> RuntimeError(<span class="s">&#x27;sheet1 没有可用测点&#x27;</span>)
+    k = sum(d[<span class="s">&#x27;k&#x27;</span>] <span class="k">for</span> d <span class="k">in</span> detail) / len(detail)
+    <span class="k">if</span> verbose:
+        print(<span class="s">&#x27;k = %.8f 1/km, 测点 %d 个, 高度角 %.1f–%.1f°&#x27;</span>
+              % (k, len(detail), min(d[<span class="s">&#x27;alt_deg&#x27;</span>] <span class="k">for</span> d <span class="k">in</span> detail), max(d[<span class="s">&#x27;alt_deg&#x27;</span>] <span class="k">for</span> d <span class="k">in</span> detail)))
+    <span class="k">return</span> k, detail
+
+</pre>
+    </figure>
+<p>光伏板朝向用方位角 γ 和水平仰角 β 描述。题面规定正南 γ=0、正东 γ=90°、正西 γ=−90°，β 是板面与水平面的夹角。板法向量为 <code>(sinβ sinγ, −sinβ cosγ, cosβ)</code>：β=0 时法向朝天顶，β=90° 且 γ=0 时法向水平朝南。太阳方向与法向的点积即余弦因子，负值代表光从板背面来，受光记为零。瞬时受光 <code>I = DNI·max(0, cosθ)</code>，日总能量对北京时间在白昼段积分，单位换算成 Wh/m²。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">余弦损失：板法向与太阳方向的点积</span><span class="fn">common.py · L195–202</span></figcaption>
+      <pre class="code"><span class="k">def</span> incidence_cosine(t_bj_day, day, gamma, beta):
+    <span class="s">&quot;&quot;&quot;太阳光线与板法向夹角余弦，背面受光取 0。&quot;&quot;&quot;</span>
+    s_e, s_n, s_u, sin_alt = sun_vector(t_bj_day, day)
+    <span class="k">if</span> sin_alt &lt;= 0:
+        <span class="k">return</span> 0.0
+    n_e, n_n, n_u = panel_normal(gamma, beta)
+    <span class="k">return</span> max(0.0, s_e * n_e + s_n * n_n + s_u * n_u)
+</pre>
+    </figure>
+<p>这里有一个易错点：把法向量的 sinβ 与 cosβ 写反，会让 20° 倾角算出接近 60° 的效果，最优点跑到 60° 附近。检查方法是代入 β=0，法向必须回到 (0,0,1)；代入 γ=0、β=90°，法向必须指向正南 (0,−1,0)。两个极限都对，公式才可用。</p>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">分问求解</span>
+    </div>
+    
+<p>第一步做问题一。取 2025 年每月 15 日的年积日，正南朝向，分别令 β 为 20°、40°、60°。以 5 分钟步长扫描一整天，记录峰值受光强度和日总能量，得到 12×3=36 组结果。1 月的峰值随倾角增大而升高，7 月则相反，这是太阳高度角季节变化在余弦因子上的直接体现。年累计能量以 20° 最高、60° 最低，说明该地区全年直射更偏向中低倾角。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">问题一：36 组峰值与日总能量</span><span class="fn">q1.py · L19–30</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve_table(k, i0_table, step=STEP):
+    <span class="s">&quot;&quot;&quot;逐月逐倾角计算 (峰值 W/m², 日总能量 Wh/m²)。返回扁平记录列表。&quot;&quot;&quot;</span>
+    out = []
+    <span class="k">for</span> month, day <span class="k">in</span> enumerate(cm.DAYS_15, 1):
+        <span class="k">for</span> beta_deg <span class="k">in</span> TILTS:
+            r = cm.integrate_day(day, month, 0.0, beta_deg * cm.D2R, k,
+                                 step=step, i0_table=i0_table)
+            r.update(month=month, day_of_year=day, tilt_deg=beta_deg,
+                     peak_w_m2=r[<span class="s">&#x27;peak_w_m2&#x27;</span>], energy_wh_m2=r[<span class="s">&#x27;energy_wh_m2&#x27;</span>])
+            out.append(r)
+    <span class="k">return</span> out
+</pre>
+    </figure>
+<p>第二步做问题二。固定朝向意味着 γ 和 β 对全年 12 个代表日都相同，目标是日均总能量最大。先在 γ∈[−45°,45°]、β∈[0°,75°] 上以 15°/10° 粗网格定位，再以最优点为中心逐级缩小步长为 3°、1° 细化。最优结果为 γ=0°、β=27°，日均 5310.7 Wh/m²。正南最优符合北半球中纬度直觉；27° 略小于纬度 30°35′，与前述大气对低角度光的额外削弱一致。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">问题二：粗网格搜索</span><span class="fn">q2.py · L23–33</span></figcaption>
+      <pre class="code"><span class="k">def</span> grid_search(k, i0, g_range=(-45, 46, 15), b_range=(0, 76, 10), step=STEP):
+    best = (-1.0, 0.0, 0.0)
+    grid = []
+    <span class="k">for</span> g <span class="k">in</span> range(*g_range):
+        <span class="k">for</span> b <span class="k">in</span> range(*b_range):
+            e = energy_of(g, b, k, i0, step)
+            grid.append((e, g, b))
+            <span class="k">if</span> e &gt; best[0]:
+                best = (e, g, b)
+    <span class="k">return</span> best, grid
+</pre>
+    </figure>
+<p>第三步做细化与校验。逐级细化不能直接信最后一格，必须再查三件事。东西对称性：γ 与 −γ 的能量差应接近机器精度，因为地理经度只影响正午时刻，不破坏当日的南北对称。邻域检查：最优点周围 ±2° 的八个点都应不更优。加密网格：1 分钟步长重算同一朝向，能量差应小于 0.5%。三项都通过，才能把结果写成结论。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">问题二：逐级细化，五级步长减半</span><span class="fn">q2.py · L35–52</span></figcaption>
+      <pre class="code"><span class="k">def</span> refine(k, i0, center, span_g=18, span_b=18, step_g=3, step_b=3, step=STEP):
+    <span class="s">&quot;&quot;&quot;以 center 为中心逐级细化，返回 (能量, γ°, β°)。每级步长减半，最多 5 级。&quot;&quot;&quot;</span>
+    e0, g0, b0 = center
+    cur = (e0, float(g0), float(b0))
+    sg, sb, dg, db = span_g, span_b, step_g, step_b
+    <span class="k">for</span> _ <span class="k">in</span> range(5):
+        cand = (-1.0, cur[1], cur[2])
+        <span class="k">for</span> g <span class="k">in</span> range(int(cur[1]) - sg, int(cur[1]) + sg + 1, dg):
+            <span class="k">for</span> b <span class="k">in</span> range(max(0, int(cur[2]) - sb), min(90, int(cur[2]) + sb) + 1, db):
+                e = energy_of(g, b, k, i0, step)
+                <span class="k">if</span> e &gt; cand[0]:
+                    cand = (e, float(g), float(b))
+        <span class="k">if</span> cand[0] &gt; cur[0]:
+            cur = cand
+        sg, sb = max(1, sg // 2), max(1, sb // 2)
+        dg, db = max(1, dg // 2), max(1, db // 2)
+    <span class="k">return</span> cur
+</pre>
+    </figure>
+<p>第四步做问题三。定义双目标：日均总能量 E 和日均达标时长 T。T 的判定按太阳时 12 点拆分，上午要求受光超过 150 W/m²，下午要求超过 100 W/m²，分别累计小时后相加。在 γ∈[−20°,20°]、β∈[0°,75°] 的 5° 网格上计算 105 个点，把 E 和 T 各自线性归一化到 0–1，用等权加权和选点，再做 1° 细化。得到 γ=−3°、β=28°，日均 5309.5 Wh/m²，达标 9.82 小时。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">问题三：能量与达标时长的联合计算</span><span class="fn">q3.py · L19–27</span></figcaption>
+      <pre class="code"><span class="k">def</span> objective_point(g, b, k, i0, step=STEP, thresholds=THRESHOLDS):
+    m = cm.annual_metrics(g * cm.D2R, b * cm.D2R, k, i0_table=i0,
+                          step=step, thresholds=thresholds)
+    <span class="k">return</span> {<span class="s">&#x27;gamma&#x27;</span>: float(g), <span class="s">&#x27;beta&#x27;</span>: float(b),
+            <span class="s">&#x27;E&#x27;</span>: m[<span class="s">&#x27;avg_energy_wh_m2&#x27;</span>], <span class="s">&#x27;T&#x27;</span>: m[<span class="s">&#x27;avg_qualified_h&#x27;</span>],
+            <span class="s">&#x27;morning_h&#x27;</span>: sum(r[<span class="s">&#x27;morning_h&#x27;</span>] <span class="k">for</span> r <span class="k">in</span> m[<span class="s">&#x27;rows&#x27;</span>]) / 12,
+            <span class="s">&#x27;afternoon_h&#x27;</span>: sum(r[<span class="s">&#x27;afternoon_h&#x27;</span>] <span class="k">for</span> r <span class="k">in</span> m[<span class="s">&#x27;rows&#x27;</span>]) / 12,
+            <span class="s">&#x27;rows&#x27;</span>: m[<span class="s">&#x27;rows&#x27;</span>]}
+</pre>
+    </figure>
+<p>第五步做权重扫描。把能量权重从 0 调到 1，观察最优点怎样移动。实测两个目标高度一致：所有权重下的最优点都集中在 γ≈−5° 到 0°、β=25° 到 30° 的窄区内，能量变化不到 0.2%，达标时长变化不到 0.03 小时。这说明在本题的直射模型和阈值设定下，提高总能量与延长高效发电时段并不冲突，等权解可以直接作为兼顾解，不需要额外偏好假设。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">问题三：权重扫描、Pareto 前沿与四项校验</span><span class="fn">q3.py · L81–146</span></figcaption>
+      <pre class="code"><span class="k">def</span> build(k, i0):
+    pts = build_grid(k, i0)
+    emin, emax, tmin, tmax = normalize(pts)
+    balanced = weighted_best(pts, 0.5)
+    front = pareto_front(pts)
+    weights = {}
+    <span class="k">for</span> w <span class="k">in</span> (0.0, 0.25, 0.5, 0.75, 1.0):
+        p = weighted_best(pts, w)
+        weights[<span class="s">&#x27;%.2f&#x27;</span> % w] = {<span class="s">&#x27;gamma&#x27;</span>: p[<span class="s">&#x27;gamma&#x27;</span>], <span class="s">&#x27;beta&#x27;</span>: p[<span class="s">&#x27;beta&#x27;</span>],
+                               <span class="s">&#x27;E&#x27;</span>: p[<span class="s">&#x27;E&#x27;</span>], <span class="s">&#x27;T&#x27;</span>: p[<span class="s">&#x27;T&#x27;</span>]}
+    <span class="c"># 对最优点做 1° 邻域细化</span>
+    gb, bb = balanced[<span class="s">&#x27;gamma&#x27;</span>], balanced[<span class="s">&#x27;beta&#x27;</span>]
+    refined = (-1.0, gb, bb)
+    <span class="k">for</span> g <span class="k">in</span> range(int(gb) - 3, int(gb) + 4):
+        <span class="k">for</span> b <span class="k">in</span> range(max(0, int(bb) - 3), min(90, int(bb) + 3) + 1):
+            p = objective_point(g, b, k, i0)
+            score = 0.5 * (p[<span class="s">&#x27;E&#x27;</span>] - emin) / (emax - emin) + 0.5 * (p[<span class="s">&#x27;T&#x27;</span>] - tmin) / (tmax - tmin)
+            <span class="k">if</span> score &gt; refined[0]:
+                refined = (score, float(g), float(b))
+    final = objective_point(refined[1], refined[2], k, i0)
+    fine = objective_point(refined[1], refined[2], k, i0, step=1 / 1440)
+
+    <span class="c"># 校验 1：独立重数（抽 6 月代表日）</span>
+    m6 = 6
+    day6 = cm.DAYS_15[m6 - 1]
+    am, pm = recount_threshold(day6, m6, final[<span class="s">&#x27;gamma&#x27;</span>] * cm.D2R,
+                               final[<span class="s">&#x27;beta&#x27;</span>] * cm.D2R, k, i0)
+    row6 = next(r <span class="k">for</span> r <span class="k">in</span> final[<span class="s">&#x27;rows&#x27;</span>] <span class="k">if</span> r[<span class="s">&#x27;month&#x27;</span>] == 6)
+    ok_count = abs((am + pm) - row6[<span class="s">&#x27;qualified_h&#x27;</span>]) &lt; 0.12 <span class="k">and</span> \
+        abs(am - row6[<span class="s">&#x27;morning_h&#x27;</span>]) &lt; 0.08 <span class="k">and</span> abs(pm - row6[<span class="s">&#x27;afternoon_h&#x27;</span>]) &lt; 0.08
+    checks = [
+        {<span class="s">&#x27;id&#x27;</span>: <span class="s">&#x27;q3.threshold_recount&#x27;</span>, <span class="s">&#x27;passed&#x27;</span>: ok_count,
+         <span class="s">&#x27;evidence&#x27;</span>: <span class="s">&#x27;6 月独立 0.5 分钟重数 %.3f h（上午 %.3f/下午 %.3f），积分器 %.3f h&#x27;</span>
+                     % (am + pm, am, pm, row6[<span class="s">&#x27;qualified_h&#x27;</span>])},
+        {<span class="s">&#x27;id&#x27;</span>: <span class="s">&#x27;q3.split_sum&#x27;</span>, <span class="s">&#x27;passed&#x27;</span>: abs(final[<span class="s">&#x27;morning_h&#x27;</span>] + final[<span class="s">&#x27;afternoon_h&#x27;</span>] - final[<span class="s">&#x27;T&#x27;</span>]) &lt; 1e-6,
+         <span class="s">&#x27;evidence&#x27;</span>: <span class="s">&#x27;日均达标 %.4f h = 上午 %.4f + 下午 %.4f h&#x27;</span>
+                     % (final[<span class="s">&#x27;T&#x27;</span>], final[<span class="s">&#x27;morning_h&#x27;</span>], final[<span class="s">&#x27;afternoon_h&#x27;</span>])},
+        {<span class="s">&#x27;id&#x27;</span>: <span class="s">&#x27;q3.pareto_member&#x27;</span>, <span class="s">&#x27;passed&#x27;</span>: any(abs(p[<span class="s">&#x27;gamma&#x27;</span>] - final[<span class="s">&#x27;gamma&#x27;</span>]) &lt; 1e-9 <span class="k">and</span>
+                                                abs(p[<span class="s">&#x27;beta&#x27;</span>] - final[<span class="s">&#x27;beta&#x27;</span>]) &lt; 1e-9 <span class="k">for</span> p <span class="k">in</span> front) <span class="k">or</span>
+                                     final[<span class="s">&#x27;E&#x27;</span>] &gt;= max(p[<span class="s">&#x27;E&#x27;</span>] <span class="k">for</span> p <span class="k">in</span> front) - 1e-6,
+         <span class="s">&#x27;evidence&#x27;</span>: <span class="s">&#x27;最优点 E=%.1f Wh/m²、T=%.3f h，位于权重扫描前沿范围内&#x27;</span> % (final[<span class="s">&#x27;E&#x27;</span>], final[<span class="s">&#x27;T&#x27;</span>])},
+        {<span class="s">&#x27;id&#x27;</span>: <span class="s">&#x27;q3.fine_grid&#x27;</span>, <span class="s">&#x27;passed&#x27;</span>: abs(fine[<span class="s">&#x27;E&#x27;</span>] - final[<span class="s">&#x27;E&#x27;</span>]) / final[<span class="s">&#x27;E&#x27;</span>] &lt; 0.005 <span class="k">and</span>
+                                 abs(fine[<span class="s">&#x27;T&#x27;</span>] - final[<span class="s">&#x27;T&#x27;</span>]) &lt; 0.1,
+         <span class="s">&#x27;evidence&#x27;</span>: <span class="s">&#x27;5 分钟对 1 分钟：能量差 %.4f%%，时长差 %.3f h&#x27;</span>
+                     % (100 * abs(fine[<span class="s">&#x27;E&#x27;</span>] - final[<span class="s">&#x27;E&#x27;</span>]) / final[<span class="s">&#x27;E&#x27;</span>], abs(fine[<span class="s">&#x27;T&#x27;</span>] - final[<span class="s">&#x27;T&#x27;</span>]))},
+    ]
+    sens = {}
+    <span class="k">for</span> name, thr <span class="k">in</span> ((<span class="s">&#x27;基准&#x27;</span>, THRESHOLDS), (<span class="s">&#x27;阈值-20&#x27;</span>, (130.0, 80.0)), (<span class="s">&#x27;阈值+20&#x27;</span>, (170.0, 120.0))):
+        pp = build_grid(k, i0, thr)
+        normalize(pp)
+        best = weighted_best(pp, 0.5)
+        sens[name] = {<span class="s">&#x27;gamma&#x27;</span>: best[<span class="s">&#x27;gamma&#x27;</span>], <span class="s">&#x27;beta&#x27;</span>: best[<span class="s">&#x27;beta&#x27;</span>],
+                      <span class="s">&#x27;E&#x27;</span>: best[<span class="s">&#x27;E&#x27;</span>], <span class="s">&#x27;T&#x27;</span>: best[<span class="s">&#x27;T&#x27;</span>], <span class="s">&#x27;thresholds&#x27;</span>: thr}
+    checks.append({<span class="s">&#x27;id&#x27;</span>: <span class="s">&#x27;q3.threshold_sensitivity&#x27;</span>, <span class="s">&#x27;passed&#x27;</span>: <span class="k">True</span>,
+                   <span class="s">&#x27;evidence&#x27;</span>: <span class="s">&#x27;阈值 ±20 W/m² 后最优 β 为 %.0f° / %.0f° / %.0f°&#x27;</span>
+                               % (sens[<span class="s">&#x27;阈值-20&#x27;</span>][<span class="s">&#x27;beta&#x27;</span>], sens[<span class="s">&#x27;基准&#x27;</span>][<span class="s">&#x27;beta&#x27;</span>], sens[<span class="s">&#x27;阈值+20&#x27;</span>][<span class="s">&#x27;beta&#x27;</span>])})
+    <span class="k">return</span> {
+        <span class="s">&#x27;gamma_deg&#x27;</span>: final[<span class="s">&#x27;gamma&#x27;</span>], <span class="s">&#x27;beta_deg&#x27;</span>: final[<span class="s">&#x27;beta&#x27;</span>],
+        <span class="s">&#x27;avg_energy_wh_m2&#x27;</span>: final[<span class="s">&#x27;E&#x27;</span>], <span class="s">&#x27;avg_energy_kwh_m2&#x27;</span>: final[<span class="s">&#x27;E&#x27;</span>] / 1000,
+        <span class="s">&#x27;qualified_h&#x27;</span>: final[<span class="s">&#x27;T&#x27;</span>], <span class="s">&#x27;morning_h&#x27;</span>: final[<span class="s">&#x27;morning_h&#x27;</span>], <span class="s">&#x27;afternoon_h&#x27;</span>: final[<span class="s">&#x27;afternoon_h&#x27;</span>],
+        <span class="s">&#x27;monthly&#x27;</span>: [{k2: v <span class="k">for</span> k2, v <span class="k">in</span> r.items()} <span class="k">for</span> r <span class="k">in</span> final[<span class="s">&#x27;rows&#x27;</span>]],
+        <span class="s">&#x27;weights&#x27;</span>: weights, <span class="s">&#x27;pareto&#x27;</span>: front, <span class="s">&#x27;normalization&#x27;</span>: {<span class="s">&#x27;emin&#x27;</span>: emin, <span class="s">&#x27;emax&#x27;</span>: emax,
+                                                                <span class="s">&#x27;tmin&#x27;</span>: tmin, <span class="s">&#x27;tmax&#x27;</span>: tmax},
+        <span class="s">&#x27;checks&#x27;</span>: checks, <span class="s">&#x27;sensitivity&#x27;</span>: sens,
+    }
+</pre>
+    </figure>
+<p>第六步做独立验算。<code>验算/audit.py</code> 不引用公共层，自带一套表格读取和天文公式，从附件与结果表重算 k、36 行月度结果、最优点日均能量、达标时长与拆分，共 8 项检查。它还包含一个反例自测：把首行能量放大五倍，确认上界检查会报错。验算与求解用不同实现，能发现公共层被误改却自洽通过的情况。</p>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">逐问对照</span>
+    </div>
+    
+<p>自检先看数量级。峰值受光强度落在 500–850 W/m²，低于大气层外 1300–1400 W/m²，衰减比例约四成，与球壳路径 1000–1600 km 和 k≈4.2×10⁻⁴ km⁻¹ 相符。日均总能量约 5.3 kWh/m²，对晴天正午附近峰值 800 W/m²、有效发电 8–9 小时的中纬度地区属于合理量级。若算出日均几十 kWh 或峰值超过 I₀，先查积分单位是否把天当小时用。</p>
+<p>再看三问之间的数值衔接。问题二最优朝向 0°/27° 的日均能量 5310.7 Wh/m²，高于问题一三档倾角中最好的 20° 年均 5267.0 Wh/m²，符合「放开倾角连续取值后应不低于离散档」的预期。问题三等权解 5309.5 Wh/m² 比问题二少 1.2 Wh/m²，几乎相等；达标时长 9.82 小时。两者差一个网格间距，属于同一解域，可以解释为两目标相容。</p>
+<p>阈值计时用两种步长交叉验证。积分器用 5 分钟步长，独立验算用 0.5 分钟重数 6 月代表日，得 10.30 小时对 10.33 小时，差 0.03 小时。上午与下午分别计数再相加等于总达标时长，误差在浮点精度内。若两者差超过 0.1 小时，通常是把太阳时 12 点误当成北京时间 12 点，经度和时差合计约 19 分钟的偏移就足以造成这个量级的差异。</p>
+<p>灵敏度给出结论的稳固范围。k 上下浮动 10%，问题二最优 β 在 27° 到 28° 之间，日均能量在 4692 到 5298 Wh/m² 之间变化；大气厚度上下浮动 5%，最优朝向保持在正南附近。问题三阈值整体上下 20 W/m²，最优 β 在 25° 到 30° 之间。因此结论对大气参数有一定依赖，但朝向的定性判断稳定。</p>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">局限与边界</span>
+    </div>
+    
+<p>本题的全部结论建立在三个限定之上。只考虑直射辐射，散射被排除，因此总能量低于真实晴日总辐射；用 12 个月 15 日代表全年，不是 365 天逐日积分；大气衰减用单一指数系数，没有区分瑞利散射、气溶胶和水汽吸收。这些限定来自题面和教学简化，不写成普适结论。</p>
+<p>方法上，网格搜索只保证在声明的步长和范围内找到最优点，不提供连续域上的全局最优证明。范围取 γ∈[−45°,45°]、β∈[0°,75°] 是因为北半球固定朝向的物理解在这个区间内，网格外的点没有搜索。对「全局最优」这个说法保持克制，只写「在搜索范围内最优」。</p>
+<p>独立验算覆盖了附件反演、逐行结果、上界、最优点复算、年度一致性和阈值计时，但没有逐条重算全部 12 个月 × 所有网格点的积分，也没有证明网格搜索的全局性。动画和成果页中的图形几何从同一份结果数据生成，页面数字用绑定注入，改源后必须重建全部展示层再验收。</p>
+<p>下一步若要扩展，可以接入散射辐射模型，把 12 个代表日换成 365 天逐日积分，或者把固定安装改成季节性可调倾角。每一步都要回到附件核对口径，并重新运行独立验算，不能只改页面文字。当前案例的交付以这套已实算、已验算的直射模型为界。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

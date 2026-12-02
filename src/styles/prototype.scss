@@ -295,7 +295,7 @@ svg{display:block}
   display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;
   background:var(--blue-50);color:var(--blue-700);font-size:11.5px;font-weight:700;margin-bottom:9px
 }
-.pcard h3{font-size:15.5px;font-weight:700;line-height:1.45;margin-bottom:8px;color:var(--ink)}
+.pcard h3{font-size:15.5px;font-weight:700;line-height:1.45;margin-bottom:8px;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;min-height:calc(1.45em * 2)}
 .pcard p{font-size:12.8px;color:var(--ink-3);line-height:1.65;height:42px;overflow:hidden}
 .pcard .pfoot{
   display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line-2);
@@ -312,13 +312,26 @@ svg{display:block}
 }
 .frow .opts{display:flex;flex-wrap:wrap;gap:8px;flex:1;min-width:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:16px}
+#view-home #grid{display:block}
+#view-home .case-grid-cards{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,272px),1fr));gap:16px
+}
+.case-pagination{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin-top:24px}
+.case-pagination button{
+  min-width:34px;min-height:34px;padding:6px 10px;background:#fff;border:1px solid var(--line);
+  border-radius:8px;color:var(--ink-2);cursor:pointer
+}
+.case-pagination button:hover:not(:disabled){border-color:var(--blue-300);color:var(--blue-700)}
+.case-pagination button[aria-current="page"]{background:var(--blue-100);border-color:var(--blue-200);color:var(--blue-800);font-weight:700}
+.case-pagination button:disabled{opacity:.45;cursor:default}
+.case-page-total,.case-page-ellipsis{color:var(--ink-3);font-size:12px}
 .gcard{
   background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;cursor:pointer;
   transition:.2s;text-align:left;width:100%
 }
 .gcard:hover{transform:translateY(-3px);box-shadow:var(--sh-2);border-color:var(--blue-200)}
 .gcard .top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.gcard h4{font-size:14.5px;font-weight:700;line-height:1.5;margin-bottom:6px}
+.gcard h4{font-size:14.5px;font-weight:700;line-height:1.5;margin-bottom:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;min-height:calc(1.5em * 2)}
 .gcard p{font-size:12.5px;color:var(--ink-3);line-height:1.6;height:40px;overflow:hidden}
 .gcard .mtags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .mtag{padding:3px 8px;border-radius:6px;background:var(--line-2);color:var(--ink-2);font-size:11px}

@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>城市绿色物流配送调度 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十八届 A 题 · 城市绿色物流配送调度</div>
+  <div class="nav">
+    <a href="../成果/成果页.html">成果页</a>
+    <a href="../复现/复现页_hzb18a_green-logistics_replay_v1.html">复现页</a>
+    <a href="../动画演示/动画总页.html">动画总览</a>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>城市绿色物流配送调度 · 实训指导书</h1>
+    <p class="lead">本实训按「读题 → 备数 → 建成本 → 定车队 → 三问求解 → 自检」的顺序推进，共七步。
+      每一步先给一句要做什么，再给可运行的代码与真实输出，最后给这一步的判断依据。
+      全程以「一车一趟」为正文口径（假设 1），另设一节把放开该假设的多趟方案作为对照。
+      两条轨道共用同一套成本引擎与同一份数据，因此差额可以逐项拆开，这也是本题最容易出彩、最容易翻车的地方。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s">
+    <div class="kpi"><div class="k">问题一 总成本</div><div class="v num">86,700 元</div><div class="d">121 车 / 121 趟 · 14,819 km</div></div>
+    <div class="kpi"><div class="k">问题二 限行代价</div><div class="v num">+4,285 元</div><div class="d">其中 95.8% 是晚到惩罚</div></div>
+    <div class="kpi"><div class="k">问题三 五事件</div><div class="v num">+151 元</div><div class="d">逐项累加 526 元 · 必须设对照组</div></div>
+    <div class="kpi"><div class="k">全流程耗时</div><div class="v num">12.0 秒</div><div class="d">其中 q1 占 8.1 秒</div></div>
+  </div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol>
+      <li><a href="#a1">实训目标</a></li>
+      <li><a href="#a2">实训环境</a></li>
+      <li><a href="#a3">实训内容</a></li>
+      <li><a href="#a4">实训步骤</a></li>
+      <li><a href="#a5">结果自检与假设对照</a></li>
+      <li><a href="#a6">实训总结与论文写作</a></li>
+    </ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2>
+      <span class="fc">完成后能独立复现三问全部数字</span>
+    </div>
+    <ol class="nl">
+      <li><span class="k">了解</span>车辆路径问题（VRP）与在线重调度（动态 VRP）在建模上的差别，以及「一车一趟」与「允许多趟」两种运营假设为何会改变政策结论的方向。</li>
+      <li><span class="k">熟悉</span>双容量（载重 + 容积）、软时间窗、时变速度、碳排放折算四类约束的写法，以及把它们统一进一个成本口径的方法。</li>
+      <li><span class="k">掌握</span>载重下界推导、GRASP 多起点、2-opt、VND 两车重打包、政策感知 ALNS、滚动时域与五类事件的对照法。</li>
+      <li><span class="k">能</span>独立跑通三问、复算关键数字，并对自己的假设做敏感性对照——每个结论都配一组「不加这个条件」的对照。</li>
+    </ol>
+    <div class="tp"><span class="lbl">提示</span>
+      本实训不追求把代码写短，追求的是<b>每个数字都能被追问三次</b>：这个数怎么来的、换了口径还成不成立、如果假设变了它会不会反号。</div>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2>
+      <span class="fc">零第三方依赖</span>
+    </div>
+    <ol class="nl">
+      <li><span class="k">语言</span>使用 3.13 版本的 Python（3.8 以上均可运行，代码未用任何新版本专有语法）。</li>
+      <li><span class="k">编辑器</span>任意文本编辑器 + 终端即可，不依赖 Jupyter Notebook；若要交互验证，用 <code>python -i common.py</code>。</li>
+      <li><span class="k">依赖</span>仅标准库 <code>os</code> <code>re</code> <code>csv</code> <code>math</code> <code>random</code> <code>time</code> <code>json</code> <code>zipfile</code> <code>xml.etree</code>。不需要 pandas / numpy / matplotlib / networkx / openpyxl。</li>
+      <li><span class="k">数据</span>附件四件套（订单信息 / 距离矩阵 / 客户坐标信息 / 时间窗 .xlsx）放在 <code>代码/附件/</code>，xlsx 由 zip + XML 直读，不装 openpyxl 也能跑。</li>
+      <li><span class="k">耗时</span>全流程约 12.0 秒（q1 8.1 s 占大头，q2、q3 在其结果上接力），内存峰值不足 200 MB。</li>
+    </ol>
+    <div class="wn"><span class="lbl">运行前先确认</span>
+      三个脚本都会写文件（<code>result1/2/3.csv</code>、<code>timetable.csv</code>、<code>results.json</code>），且写在脚本所在目录。若附件目录被移动，程序会抛
+      <code>FileNotFoundError</code> 并列出已查找的三个路径与两种解法，不必猜。</div>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2>
+      <span class="fc">七个步骤 · 一一对应</span>
+    </div>
+    <ol class="nl">
+      <li><b>读题与信息结构化</b>　把题面读成一张参数表，凡能算的量自己算一遍。<a class="sref" href="#s1">步骤 1 →</a></li>
+      <li><b>数据预处理</b>　五处会毁掉全篇的口径：缺失补全、距离来源、区内圆心、零需求剔除、时间窗结构。<a class="sref" href="#s2">步骤 2 →</a></li>
+      <li><b>成本引擎</b>　到达时刻分段积分、能耗 U 型函数、速度随机性修正、碳排折算。<a class="sref" href="#s3">步骤 3 →</a></li>
+      <li><b>载重下界与车队锁定</b>　用 285,000 &lt; 286,100 把车辆数从决策变量变成常数。<a class="sref" href="#s4">步骤 4 →</a></li>
+      <li><b>问题一 静态调度</b>　贪心构造 → GRASP 12 起点 → VND 两车重打包 → 车型再分配。<a class="sref" href="#s5">步骤 5 →</a></li>
+      <li><b>问题二 限行</b>　加一条大 M 级的节点约束，量化代价，并对撞 A / B 两条响应策略。<a class="sref" href="#s6">步骤 6 →</a></li>
+      <li><b>问题三 滚动时域</b>　五类事件、冻结集与可调集、每个事件配一组对照。<a class="sref" href="#s7">步骤 7 →</a></li>
+    </ol>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2>
+      <span class="fc"><span class="mono">common.py / algos.py / q1-q3.py</span></span>
+    </div>
+
+    <!-- ---------- 步骤 1 ---------- -->
+    <div class="sh" id="s1" style="margin-top:18px">
+      <span class="sno">步骤 1</span>
+      <h2>读题与信息结构化</h2>
+      <span class="fc"><span class="mono">common.py 0.1</span> 参数表</span>
+    </div>
+
+    <p>先把题面读成一张参数表，并把这张表直接写成代码里的常量——后面每改一次参数，只改这一段。凡是能算出来的量，一律自己算一遍：题面正文里的「约 30 家」是干扰项，官方补充说明已经要求「客户数量请根据具体计算确定」。参数表如代码 1、代码 2 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">题面给定的成本与车队参数</span><span class="fn">common.py · 0.1</span></figcaption>
+      <pre class="code"><span class="c"># ---- 时间与成本（题面给定，改参数只改这一段）----</span>
+DEPART_OPTIONS = [8.0, 8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.5, 12.0,
+                  12.5, 13.0, 13.5, 14.0, 14.5, 15.0, 15.5, 16.0,
+                  16.5, 17.0, 17.5, 18.0, 18.5]
+SERVICE_H = 20 / 60.0         <span class="c"># 每客户服务 20 分钟</span>
+WAIT_COST = 20.0              <span class="c"># 早到等待 元/h</span>
+LATE_COST = 50.0              <span class="c"># 晚到惩罚 元/h</span>
+FUEL_PRICE = 7.61             <span class="c"># 元/L</span>
+ELEC_PRICE = 1.64             <span class="c"># 元/kWh</span>
+CARBON_PRICE = 0.65           <span class="c"># 元/kg CO2</span>
+ETA = 2.547                   <span class="c"># kg CO2 / L（柴油）</span>
+GAMMA = 0.501                 <span class="c"># kg CO2 / kWh（电力）</span>
+STARTUP = 400.0               <span class="c"># 元/辆·日</span>
+
+<span class="c"># ---- 政策 ----</span>
+ZONE_R = 10.0                 <span class="c"># 绿色配送区半径 km（圆心 = 市中心 = 坐标原点）</span>
+ZONE_BAN_END = 16.0           <span class="c"># 8:00-16:00 燃油车禁入</span>
+
+<span class="c"># ---- 车队：(名称, 载重kg, 容积m³, 可用数, 动力) ----</span>
+FLEET = [
+    (<span class="s">&#x27;新能源大型&#x27;</span>, 3000.0, 15.0, 10, <span class="s">&#x27;electric&#x27;</span>),
+    (<span class="s">&#x27;新能源小型&#x27;</span>, 1250.0,  8.5, 15, <span class="s">&#x27;electric&#x27;</span>),
+    (<span class="s">&#x27;燃油大型&#x27;</span>, 3000.0, 13.5, 60, <span class="s">&#x27;fuel&#x27;</span>),
+    (<span class="s">&#x27;燃油中型&#x27;</span>, 1500.0, 10.8, 50, <span class="s">&#x27;fuel&#x27;</span>),
+    (<span class="s">&#x27;燃油小型&#x27;</span>, 1250.0,  6.5, 50, <span class="s">&#x27;fuel&#x27;</span>),
+]
+FULL_INCREASE = {<span class="s">&#x27;fuel&#x27;</span>: 0.40, <span class="s">&#x27;electric&#x27;</span>: 0.35}   <span class="c"># 满载能耗增幅</span></pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">速度时段、速度方差与分批上限</span><span class="fn">common.py · 0.1</span></figcaption>
+      <pre class="code"><span class="c"># ---- 速度时段：(起, 止, 均值 km/h) ----</span>
+SPEED_PERIODS = [
+    (8.0, 9.0, 9.8),      <span class="c"># 拥堵</span>
+    (9.0, 10.0, 55.3),    <span class="c"># 顺畅</span>
+    (10.0, 11.5, 35.4),   <span class="c"># 一般</span>
+    (11.5, 13.0, 9.8),    <span class="c"># 拥堵</span>
+    (13.0, 15.0, 55.3),   <span class="c"># 顺畅</span>
+    (15.0, 17.0, 35.4),   <span class="c"># 一般</span>
+]
+SPEED_AFTER = 55.3            <span class="c"># 17:00 后视为顺畅（假设）</span>
+<span class="c"># 速度方差（题面 v~N(μ, σ²)）：按均值反查，避免与 SPEED_PERIODS 顺序错位</span>
+SPEED_SIGMA2 = {9.8: 4.72, 35.4: 5.22, 55.3: 0.12}
+
+<span class="c"># ---- 分批与装箱 ----</span>
+BLOCK_W = 3000.0              <span class="c"># 任务块重量上限 = 最大车型载重</span>
+BLOCK_V = 15.0                <span class="c"># 任务块容积上限 = 最大车型容积</span>
+MERGE_WIN_GAP = 2.5           <span class="c"># 并路要求时间窗起点差 ≤ 2.5 h（保回链能力）</span>
+
+HEAVY_W = 1500.0 + 1e-3       <span class="c"># 重载阈值：只能上 3 吨级</span>
+MID_W = 1250.0 + 1e-3         <span class="c"># 中载阈值：可加燃油中型</span>
+</pre>
+    </figure><p>参数落成常量之后，用 <code>describe()</code> 先把数据体检一遍——每个入口都先打这一段，免得后面三问各说各的。运行输出如下。</p>
+
+    <figure class="fig">
+      <figcaption><span class="cn">输出 1</span><span class="tt">数据体检</span><span class="fn">python q1.py</span></figcaption>
+      <pre class="out">读取附件数据 ...
+  配送中心 (20.0, 20.0) · 客户 98 个（有需求 88 个）· 订单 2169 条
+  绿色配送区（半径 10km 实算）内客户 15 个：[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+  缺失值补全 30 条（密度一致性 ρ̄=351.68 kg/m³）
+  总需求 <span class="hi">286100 kg</span> / 781.9 m³（区内 <span class="hi">36084 kg</span> / 104.5 m³）</pre>
+    </figure>
+
+    <p>这四行就是全篇的输入端。把题面口径与实算口径并排放，能算的量一个都不留：</p>
+
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>项目</th><th>题面 / 实算</th><th>对建模的含义</th></tr></thead>
+        <tbody>
+          <tr><td>客户</td><td class="num">98 家（有需求 88 家）</td><td>10 家当天零需求，保留坐标不保留任务</td></tr>
+          <tr><td>订单</td><td class="num">2,169 条</td><td>先按客户汇总，明细不直接进模型</td></tr>
+          <tr><td>总需求</td><td class="num">286.1 t / 781.9 m³</td><td>双容量约束，重量先于容积成为瓶颈</td></tr>
+          <tr><td>车队</td><td class="num">5 类 185 台 · 366.25 t</td><td>名义装载率 78%，看似宽松</td></tr>
+          <tr><td>配送中心</td><td class="num">(20, 20)</td><td>不是绿色区圆心</td></tr>
+          <tr><td>绿色配送区</td><td class="num">圆心原点 R=10 km · 15 家</td><td>其中 12 家有需求 · 36.08 t / 104.5 m³</td></tr>
+          <tr><td>限行</td><td class="num">8:00–16:00 禁燃油入区</td><td>节点级判定，不是路段级</td></tr>
+          <tr><td>速度</td><td class="num">9.8 / 35.4 / 55.3 km/h</td><td>分 6 个时段，需分段积分</td></tr>
+          <tr><td>时间窗</td><td class="num">软约束 · 窗长中位 1.24 h</td><td>早到 20 元/h、晚到 50 元/h、服务 20 min</td></tr>
+          <tr><td>单车成本</td><td class="num">启动 400 元/辆·日</td><td>口径决定总成本量级，必须在假设里写明</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>三问的差别是决策粒度与信息完备度，不是难度</h3>
+    <div class="cards3">
+      <div class="c3"><div class="h"><i>1</i>静态全信息</div><div class="b">给定需求、时间窗、车队，求路径与车型指派。<em>单日静态 VRP</em>，可行域最宽，结果作基准。</div></div>
+      <div class="c3"><div class="h"><i>2</i>加一条行政约束</div><div class="b">区内 16:00 前禁燃油，重解并量化影响。<em>约束敏感性评估</em>，评分点在拆解而非重算。</div></div>
+      <div class="c3"><div class="h"><i>3</i>信息逐步到达</div><div class="b">出车后五类扰动，要求扰动最小的重排。<em>在线重调度</em>，目标从最优变成稳定。</div></div>
+    </div>
+
+    <p>因为三问共用一套数据与一个成本引擎，所以三问之间的差额可以逐项拆到「启动 / 能耗 / 碳 / 等待 / 晚到」五项上。这一步在开题时就要定下来，否则后面重算出来的差值不可比。</p>
+
+    <!-- ---------- 步骤 2 ---------- -->
+    <div class="sh" id="s2" style="margin-top:32px;padding-top:18px;border-top:1px solid var(--line)">
+      <span class="sno">步骤 2</span>
+      <h2>数据预处理 · 五个会毁掉全篇的口径</h2>
+      <span class="fc"><span class="mono">common.py 0.2</span> 数据层</span>
+    </div>
+
+    <p>本题的附件只有四张表，但每张表都埋了一个「选错了也能跑出结果」的坑。先把读表的活儿做完——xlsx 用 zip + XML 直读，不装 openpyxl，如代码 3 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">读单表 xlsx，纯标准库</span><span class="fn">common.py · read_xlsx</span></figcaption>
+      <pre class="code"><span class="k">def</span> read_xlsx(path):
+    <span class="s">&quot;&quot;&quot;读单表 xlsx → [{列字母: 值}]，首行为表头。&quot;&quot;&quot;</span>
+    z = zipfile.ZipFile(path)
+    shared = []
+    <span class="k">if</span> <span class="s">&#x27;xl/sharedStrings.xml&#x27;</span> <span class="k">in</span> z.namelist():
+        root = ET.fromstring(z.read(<span class="s">&#x27;xl/sharedStrings.xml&#x27;</span>))
+        <span class="k">for</span> si <span class="k">in</span> root.iter(NSM + <span class="s">&#x27;si&#x27;</span>):
+            shared.append(<span class="s">&#x27;&#x27;</span>.join(t.text <span class="k">or</span> <span class="s">&#x27;&#x27;</span> <span class="k">for</span> t <span class="k">in</span> si.iter(NSM + <span class="s">&#x27;t&#x27;</span>)))
+    sheet = [n <span class="k">for</span> n <span class="k">in</span> z.namelist()
+             <span class="k">if</span> n.startswith(<span class="s">&#x27;xl/worksheets/sheet&#x27;</span>) <span class="k">and</span> n.endswith(<span class="s">&#x27;.xml&#x27;</span>)][0]
+    root = ET.fromstring(z.read(sheet))
+    rows = []
+    <span class="k">for</span> row <span class="k">in</span> root.iter(NSM + <span class="s">&#x27;row&#x27;</span>):
+        vals = {}
+        <span class="k">for</span> c <span class="k">in</span> row.iter(NSM + <span class="s">&#x27;c&#x27;</span>):
+            col = re.match(<span class="s">r&#x27;[A-Z]+&#x27;</span>, c.get(<span class="s">&#x27;r&#x27;</span>)).group()
+            v = c.find(NSM + <span class="s">&#x27;v&#x27;</span>)
+            <span class="k">if</span> v <span class="k">is</span> <span class="k">None</span>:
+                <span class="k">continue</span>
+            val = v.text
+            <span class="k">if</span> c.get(<span class="s">&#x27;t&#x27;</span>) == <span class="s">&#x27;s&#x27;</span>:
+                val = shared[int(val)]
+            <span class="k">else</span>:
+                <span class="k">try</span>:
+                    val = float(val)
+                <span class="k">except</span> (TypeError, ValueError):
+                    <span class="k">pass</span>
+            vals[col] = val
+        rows.append(vals)
+    z.close()
+    <span class="k">return</span> rows</pre>
+    </figure><p>缺失值不能填 0、也不整行删除，按「密度一致性」补：缺失的往往是同一行货物的另一侧，所以密度守恒比均值守恒更合理。如代码 4 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">缺失值补全：按平均密度补另一侧</span><span class="fn">common.py · _impute</span></figcaption>
+      <pre class="code"><span class="k">def</span> _impute(raw):
+    <span class="s">&quot;&quot;&quot;缺一侧字段时按「平均货物密度」补：w 缺 → ρ̄·v，v 缺 → w/ρ̄。</span>
+
+<span class="s">    ρ̄ 只用重量体积双全的订单估计。比「客户内中位数」更贴合物理含义：</span>
+<span class="s">    缺失的往往是同一行为的另一侧字段，密度守恒比均值守恒更合理。</span>
+<span class="s">    &quot;&quot;&quot;</span>
+    dens = [w / v <span class="k">for</span> lst <span class="k">in</span> raw.values() <span class="k">for</span> w, v <span class="k">in</span> lst
+            <span class="k">if</span> w <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> v &gt; 1e-9]
+    rho = sum(dens) / len(dens)
+    demand, n_impute = {}, 0
+    <span class="k">for</span> c, lst <span class="k">in</span> raw.items():
+        acc = demand.setdefault(c, [0.0, 0.0])
+        <span class="k">for</span> w, v <span class="k">in</span> lst:
+            <span class="k">if</span> w <span class="k">is</span> <span class="k">None</span> <span class="k">and</span> v <span class="k">is</span> <span class="k">None</span>:
+                n_impute += 1
+                <span class="k">continue</span>
+            <span class="k">if</span> w <span class="k">is</span> <span class="k">None</span>:
+                w = rho * v
+                n_impute += 1
+            <span class="k">elif</span> v <span class="k">is</span> <span class="k">None</span>:
+                v = w / rho
+                n_impute += 1
+            acc[0] += w
+            acc[1] += v
+    <span class="k">return</span> demand, n_impute, rho</pre>
+    </figure><p>绿色配送区同样要实算，不能照抄题面的「约 30 家」。圆心取市中心（坐标原点），半径 10 km，如代码 5 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">区内客户实算（圆心为原点）</span><span class="fn">common.py · load_problem</span></figcaption>
+      <pre class="code">    zone = [i <span class="k">for</span> i <span class="k">in</span> customers <span class="k">if</span> math.hypot(pts[i][0], pts[i][1]) &lt;= ZONE_R]
+    served = [i <span class="k">for</span> i <span class="k">in</span> customers <span class="k">if</span> demand.get(i, [0, 0])[0] &gt; 0]
+
+    <span class="k">return</span> dict(att=att, pts=pts, depot=pts[0], customers=customers, tws=tws,
+                demand=demand, D=D, zone=zone, zone_set=set(zone), served=served,
+                n_orders=n_orders, ban=<span class="k">False</span>, n_impute=n_impute,
+                impute_w=rho, impute_v=rho)</pre>
+    </figure><p>三件事做完，数据侧的结论如下。以下五条按影响从大到小排列，每条都附「错了会怎样」。</p>
+
+    <h3>一 · 缺失字段按密度一致性补，不填 0 不用中位数</h3>
+    <p>订单表有 <b>30 条记录缺一侧字段</b>（14 条缺重量、16 条缺体积），实算平均密度 <b>ρ̄ = 351.68 kg/m³</b>：</p>
+    <div class="fx">ρ̄ = 全部完整行总重 / 总体积 = <em>351.685 kg/m³</em>
+缺重量 → w = ρ̄ · v　　缺体积 → v = w / ρ̄</div>
+    <p>若把缺失当 0，会凭空丢掉约 441 kg 需求，并把平均密度拉偏；若整行删除，等于擅自取消客户订单。两种做法都会让后续所有数字失真，而且在论文里一核就露。</p>
+
+    <h3>二 · 距离一律用附件矩阵，不用欧氏距离</h3>
+    <p>附件矩阵与欧氏距离的比值<b>中位 1.434、均值 1.454</b>（样本 9,702 对）。这是路网绕行的真实比例，用欧氏距离替换会把里程与能耗整体低估约三成，总成本少算两万以上。</p>
+    <div class="fx">绕行系数 k̄ = median( D[i][j] / ‖p_i − p_j‖ ) = <em>1.434</em>　（仅问题三新增客户无矩阵时作校准）</div>
+
+    <h3>三 · 绿色配送区圆心是市中心，不是配送中心</h3>
+    <p>题面括号写明「以市中心为圆心、半径 10 公里」。市中心取坐标原点，实算得区内 <b>15 家（编号 1–15）</b>，其中 12 家有需求、合计 <b>36.08 t / 104.5 m³</b>。若把圆心误当成配送中心 (20, 20)，只剩 2 家，问题二会直接变成一道没有内容的题。</p>
+
+    <h3>四 · 零需求客户先剔除，再切任务块</h3>
+    <p>2,169 条订单只覆盖 88 家。切块按「最大车型」为上限：单客户最大 12,197.6 kg，必须拆成 5 块才能上车。</p>
+    <div class="fx">n_c = max( ⌈W_c / 3000⌉ , ⌈V_c / 15⌉ )　→　88 家共 <em>149 块</em>
+单客最大 12.2 t　中位 2,627.4 kg　<em>37 家</em>超过单车 3 t 上限</div>
+
+    <h3>五 · 时间窗与聚集结构要提前看清</h3>
+    <ul>
+      <li><b>窗极窄</b>：窗长中位 <b>1.24 h</b>（0.80–1.50 h），最早 9:09 开、最晚 20:58 关。窄窗 + 软约束意味着「不迟到」几乎不可能，方案要在<b>迟到与绕行</b>之间做权衡。</li>
+      <li><b>需求集中</b>：前 5 家占总量 18.0%，单客中位 2.63 t。这决定了必须分批配送，而且大批量客户会成为车型分配的锚点。</li>
+      <li><b>区内窗口更紧</b>：区内 12 家中有 <b>8 家时间窗在 16:00 前结束</b>，合计 <b>30,133.8 kg，占区内货量 83.5%</b>。这一条是问题二最难处理的地方，见步骤 6。</li>
+    </ul>
+
+    <div class="wn"><span class="lbl">三条红线</span>
+      ① 用欧氏距离替代附件矩阵；② 照抄题面「约 30 家」区内客户；③ 缺失值当 0 或整行删除。任意一条都会让后续所有数字失真，且三条都属「程序跑得通、结果全错」类型，无法靠跑通来自证。</div>
+
+    <!-- ---------- 步骤 3 ---------- -->
+    <div class="sh" id="s3" style="margin-top:32px;padding-top:18px;border-top:1px solid var(--line)">
+      <span class="sno">步骤 3</span>
+      <h2>成本引擎 · 为什么不能用距离算钱</h2>
+      <span class="fc"><span class="mono">common.py 0.3</span> 成本引擎</span>
+    </div>
+
+    <p>三问共用同一个成本引擎，一条车次的成本由五项线性叠加。差别只在可行域与输入数据，不在成本口径；口径一旦分叉，三问之间的差额就不再可比。</p>
+    <div class="fx">Z = Σ车次 [ 400 · 启动 + 能耗 + 0.65 · 碳排kg + 20 · 等待h + 50 · 晚到h ]</div>
+
+    <h3>到达时刻要分段积分，不能写成距离除以固定速度</h3>
+    <p>速度按 6 个时段给均值，一段路被时段边界切开后，每段用该段的平均速度走完。因此到达时刻<b>依赖发车时刻</b>，发车时刻本身也是决策变量（8:00–18:30，每 30 分钟一档，22 个候选）。如代码 6 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">时变速度下的到达时刻（分段常速积分）</span><span class="fn">common.py · travel</span></figcaption>
+      <pre class="code"><span class="k">def</span> travel(d, t0):
+    <span class="s">&quot;&quot;&quot;距离 d km、t0(h) 出发 → 到达时刻（分段常速积分）。&quot;&quot;&quot;</span>
+    t, left, guard = t0, d, 0
+    <span class="k">while</span> left &gt; 1e-9 <span class="k">and</span> guard &lt; 300:
+        guard += 1
+        v = speed_at(t)
+        end = next((e <span class="k">for</span> s, e, _ <span class="k">in</span> SPEED_PERIODS <span class="k">if</span> s &lt;= t &lt; e), <span class="k">None</span>)
+        <span class="k">if</span> end <span class="k">is</span> <span class="k">None</span>:
+            <span class="k">return</span> t + left / v
+        reach = v * (end - t)
+        <span class="k">if</span> reach &gt;= left:
+            <span class="k">return</span> t + left / v
+        left -= reach
+        t = end
+    <span class="k">return</span> t</pre>
+    </figure><div class="fx">t(i+1) = t(i) + 20 min + Σ_k d_k / v(t_k)
+早到等待 = 20 · max(0, s_i − t_i)　　晚到惩罚 = 50 · max(0, t_i − e_i)</div>
+    <p>分段积分到底差多少，交互验证一下最直观：</p>
+    <figure class="fig">
+      <figcaption><span class="cn">输出 2</span><span class="tt">同样 20 km，不同发车时刻的到达时刻</span><span class="fn">python -i common.py</span></figcaption>
+      <pre class="out">&gt;&gt;&gt; travel(20.0, 8.0)      <span class="dim"># 8:00 出发，先堵一小时</span>
+<span class="hi">9.184</span>                     <span class="dim"># 9:11 到，20 km 用了 1.18 h</span>
+&gt;&gt;&gt; travel(20.0, 9.2)      <span class="dim"># 9:12 出发，赶上顺畅段</span>
+<span class="hi">9.562</span>                     <span class="dim"># 9:34 到，只用 0.36 h</span>
+&gt;&gt;&gt; 20 / 55.3              <span class="dim"># 如果按固定速度直接除</span>
+0.3617                    <span class="dim"># 差 3 倍以上，且方向不一致</span></pre>
+    </figure>
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>时段</th><th>8:00–9:00</th><th>9:00–10:00</th><th>10:00–11:30</th><th>11:30–13:00</th><th>13:00–15:00</th><th>15:00–17:00</th><th>17:00 后</th></tr></thead>
+        <tbody><tr>
+          <td>速度 km/h</td><td class="n">9.8 拥堵</td><td class="n">55.3 顺畅</td><td class="n">35.4 一般</td>
+          <td class="n">9.8 拥堵</td><td class="n">55.3 顺畅</td><td class="n">35.4 一般</td><td class="n">55.3 假设</td>
+        </tr></tbody>
+      </table>
+    </div>
+
+    <h3>能耗是车速的 U 型函数，再按载重线性上浮</h3>
+    <p>能耗按段累计，每段用当时速度取单位能耗，再按本段载重率线性上浮。如代码 7、代码 8 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">U 型单位能耗（含 E(v²) 修正入口）</span><span class="fn">common.py · fpk / epk</span></figcaption>
+      <pre class="code"><span class="k">def</span> fpk(v, s2=0.0):
+    <span class="k">return</span> 0.0025 * (v * v + s2) - 0.2554 * v + 31.75
+
+
+<span class="k">def</span> epk(v, s2=0.0):
+    <span class="k">return</span> 0.0014 * (v * v + s2) - 0.12 * v + 36.19
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">按段累计能耗，载重线性上浮</span><span class="fn">common.py · leg_energy</span></figcaption>
+      <pre class="code"><span class="k">def</span> leg_energy(d, t0, base, load_ratio, increase, use_var=<span class="k">False</span>):
+    <span class="s">&quot;&quot;&quot;一段行驶能耗（L 或 kWh）：按当时速度取单位能耗 × 满载内插系数。</span>
+
+<span class="s">    use_var=True 时按 E(v²)=μ²+σ² 代入 U 型函数（数值影响 &lt;0.02%）。</span>
+<span class="s">    &quot;&quot;&quot;</span>
+    t, left, energy, guard = t0, d, 0.0, 0
+    <span class="k">while</span> left &gt; 1e-9 <span class="k">and</span> guard &lt; 300:
+        guard += 1
+        v = speed_at(t)
+        end = next((e <span class="k">for</span> s, e, _ <span class="k">in</span> SPEED_PERIODS <span class="k">if</span> s &lt;= t &lt; e), <span class="k">None</span>)
+        seg = left <span class="k">if</span> end <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> min(left, v * (end - t))
+        <span class="k">if</span> use_var:
+            unit = base(v, speed_var(t))
+        <span class="k">else</span>:
+            unit = base(v)
+        energy += seg * (unit / 100.0) * (1.0 + increase * load_ratio)
+        <span class="k">if</span> end <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> seg &gt;= left - 1e-9:
+            <span class="k">break</span>
+        left -= seg
+        t = end
+    <span class="k">return</span> energy</pre>
+    </figure><div class="fx">FPK(v) = 0.0025v² − 0.2554v + 31.75　（L/100km，柴油）
+EPK(v) = 0.0014v² − 0.12v  + 36.19　（kWh/100km，电力）
+能耗成本 = Σ 里程/100 × 百公里能耗 × (1 + 增幅 × 载重率) × 单价
+增幅：燃油 +40%　电力 +35%　　单价：油 7.61 元/L　电 1.64 元/kWh</div>
+    <p>两条曲线的谷底分别在 <b>51 km/h</b> 与 <b>43 km/h</b>，题干给的 55.3 km/h 已经越过谷底右侧。所以<b>「跑得更快」并不总是更省油</b>，而「少跑」永远更省。</p>
+    <div class="fx">FPK(9.8) = 29.49　FPK(35.4) = 25.84　FPK(55.3) = <em>25.27</em>　（L/100km）
+EPK(9.8) = 35.15　EPK(35.4) = 33.70　EPK(55.3) = <em>33.84</em>　（kWh/100km）
+⇒ 电车谷底在 43 km/h，55.3 已略过谷底，比 35.4 更费电</div>
+
+    <h3>速度随机性用 E(v²)=μ²+σ² 修正</h3>
+    <p>题面给的是 v ~ N(μ, σ²)。因为 FPK、EPK 对 v 是二次的，代入均值会系统性低估能耗，正确做法是对二次项取期望：</p>
+    <div class="fx">E[FPK(v)] = 0.0025(μ²+σ²) − 0.2554μ + 31.75 = FPK(μ) + 0.0025σ²
+σ² = { 9.8: 4.72,  35.4: 5.22,  55.3: 0.12 }　（按均值反查，避免与时段顺序错位）
+拥堵段修正量 = +0.0118 L/100km（油）　+0.0066 kWh/100km（电）</div>
+    <p>量级只有万分之几，不改变任何结论。但它必须写进论文的假设。否则「你怎么处理速度随机性」这个问题会直接击穿整篇的确定性规划。</p>
+
+    <h3>碳排放由能耗折算</h3>
+    <div class="fx">碳排 kg = 油耗 L × 2.547　或　电耗 kWh × 0.501
+碳成本 = 碳排 × 0.65 元/kg　　单位里程电费 ≈ 油费的三成</div>
+
+    <h3>单条车次的成本核算</h3>
+    <p>五个成本项在同一个函数里算完，超载或违反禁行直接返回 <code>None</code>——可行性判断和成本计算因此不可能分叉。如代码 9 所示（节选主循环与成本汇总）。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">单条车次：逐点推进、累计五项成本</span><span class="fn">common.py · eval_route</span></figcaption>
+      <pre class="code"><span class="k">for</span> c, dw, dv <span class="k">in</span> seq:
+    d = D[pos][c]
+    t_arr = travel(d, t)
+    dist_sum += d
+    energy += leg_energy(d, t, base, load_w / cap_w, inc, use_var)
+    <span class="c"># 禁行：燃油车在 16:00 前到达区内客户即违规</span>
+    <span class="k">if</span> P[<span class="s">&#x27;ban&#x27;</span>] <span class="k">and</span> power == <span class="s">&#x27;fuel&#x27;</span> <span class="k">and</span> c <span class="k">in</span> P[<span class="s">&#x27;zone_set&#x27;</span>] <span class="k">and</span> t_arr &lt; 16.0:
+        <span class="k">return</span> <span class="k">None</span>
+    s, e = tws[c]
+    w = max(0.0, s - t_arr)
+    l = max(0.0, t_arr - e)
+    wait_h += w
+    late_h += l
+    events.append(dict(c=c, arr=t_arr, wait=w, late=l))
+    t = t_arr + w + SERVICE_H
+    load_w -= dw
+    pos = c
+d = D[pos][0]
+t_arr = travel(d, t)
+dist_sum += d
+energy += leg_energy(d, t, base, 0.0, inc, use_var)
+t = t_arr
+<span class="k">if</span> power == <span class="s">&#x27;fuel&#x27;</span>:
+    energy_cost = energy * FUEL_PRICE
+    carbon = energy * ETA
+<span class="k">else</span>:
+    energy_cost = energy * ELEC_PRICE
+    carbon = energy * GAMMA
+carbon_cost = carbon * CARBON_PRICE
+total = (STARTUP + energy_cost + carbon_cost
+         + wait_h * WAIT_COST + late_h * LATE_COST)</pre>
+    </figure><div class="gd"><span class="lbl">关键认知</span>
+      成本<b>不是里程的单调函数</b>。实测：贪心构造 15,145.37 km → 89,275.83 元；GRASP 后 15,304.01 km（<b>多跑 158.6 km</b>）→ 88,748.95 元（<b>少花 526.9 元</b>）。
+      原因是绕开的恰好是拥堵时段与满载路段。所以邻域评估必须调用真实成本函数，用距离近似会把路径推进坑里。</div>
+
+    <!-- ---------- 步骤 4 ---------- -->
+    <div class="sh" id="s4" style="margin-top:32px;padding-top:18px;border-top:1px solid var(--line)">
+      <span class="sno">步骤 4</span>
+      <h2>载重下界与车队锁定</h2>
+      <span class="fc"><span class="mono">algos.py 1.1</span> fleet_plan</span>
+    </div>
+
+    <p>名义装载率 78% 会让人以为车很多。真实约束是<b>车型配比</b>：能装 3 t 的大车只有 70 台，能装 1.5 t 的中车 50 台，剩下 65 台是 1.25 t 小车。按载重从大到小投放，直到装得下总需求为止，如代码 10 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">载重下界：装下 286.1 t 至少要几辆</span><span class="fn">algos.py · lower_bound_note</span></figcaption>
+      <pre class="code"><span class="k">def</span> lower_bound_note(P):
+    <span class="s">&quot;&quot;&quot;给指导书/成果页用：下界推导的三个数。&quot;&quot;&quot;</span>
+    need = sum(P[<span class="s">&#x27;demand&#x27;</span>][c][0] <span class="k">for</span> c <span class="k">in</span> P[<span class="s">&#x27;served&#x27;</span>])
+    acc, n = 0.0, 0
+    <span class="k">for</span> name, cw, cv, num, _idx <span class="k">in</span> CAP_CLASSES:
+        <span class="k">for</span> _ <span class="k">in</span> range(num):
+            <span class="k">if</span> acc &gt;= need - EPS:
+                <span class="k">break</span>
+            acc += cw
+            n += 1
+        <span class="k">if</span> acc &gt;= need - EPS:
+            <span class="k">break</span>
+    <span class="k">return</span> dict(need=need, cap=acc, n_veh=n, slack=acc - need)</pre>
+    </figure><div class="fx">70 × 3,000 + 50 × 1,500 = <em>285,000 kg</em>  &lt;  286,100.2 kg
+⇒ 大车 + 中车全部装满仍差 1,100.2 kg ⇒ <em>至少 121 辆</em>
+121 辆容量 = 285,000 + 1 × 1,250 = <em>286,250 kg</em>　余量 149.8 kg（0.05%）</div>
+    <p>程序跑出来的三个数与手算一致，运行输出如下。</p>
+    <figure class="fig">
+      <figcaption><span class="cn">输出 3</span><span class="tt">下界与投放</span><span class="fn">python q1.py</span></figcaption>
+      <pre class="out">[Q1] 载重下界 <span class="hi">286100 kg</span> ⇒ 投放 <span class="hi">121 辆</span>，总容量 <span class="hi">286250 kg</span>（余量 150 kg）</pre>
+    </figure>
+    <p>这条下界把「车辆数」从决策变量变成常数，后面所有算法只需在 121 辆的框架内优化路线与车型，搜索空间直接降一个数量级。代价是放弃了「用 120 辆跑完」的可能，而在这组数据上这种可能本来就不存在。</p>
+
+    <div class="tp"><span class="lbl">教学点</span>
+      下界不是用来「证明算法好」，是用来<b>限定搜索空间</b>并提供一个断言：任何方案若少于 121 辆，一定是容量算错了。写论文时把这句放进模型章节，比在结果里说「本方案用了 121 辆」有说服力得多。</div>
+
+    <div class="wn"><span class="lbl">这里有个硬约束</span>
+      总容量只比总需求多 150 kg，任何一辆车少装几百公斤，后面就没有车能补上。<code>construct()</code> 因此写了一条断言：构造结束若仍有剩余需求，直接抛 <code>RuntimeError</code>，而不是让「送不满」的方案悄悄流进结果。</div>
+
+    <!-- ---------- 步骤 5 ---------- -->
+    <div class="sh" id="s5" style="margin-top:32px;padding-top:18px;border-top:1px solid var(--line)">
+      <span class="sno">步骤 5</span>
+      <h2>问题一 · 静态调度（GRASP–VND）</h2>
+      <span class="fc"><span class="mono">q1.py</span> 178 行</span>
+    </div>
+
+    <p>1.19×10⁶ 个 0-1 变量、双容量、软时间窗、时变速度，直接上精确算法不现实。但「用启发式」不等于「随便跑一个」：每一层都要留下<b>可验证的收敛证据</b>，否则报告的 86,700 只是一个数，不是一个结论。三段式求解如代码 11 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">问题一：贪心 → GRASP 12 起点 → VND</span><span class="fn">q1.py · solve</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve(P, log=print):
+    <span class="s">&quot;&quot;&quot;返回 (routes, 递进过程表)。&quot;&quot;&quot;</span>
+    P[<span class="s">&#x27;e_v2&#x27;</span>] = <span class="k">True</span>
+    plan = algos.fleet_plan(P)
+    lb = algos.lower_bound_note(P)
+    log(<span class="s">&#x27;[Q1] 载重下界 %.0f kg ⇒ 投放 %d 辆，总容量 %.0f kg（余量 %.0f kg）&#x27;</span>
+        % (lb[<span class="s">&#x27;need&#x27;</span>], lb[<span class="s">&#x27;n_veh&#x27;</span>], lb[<span class="s">&#x27;cap&#x27;</span>], lb[<span class="s">&#x27;slack&#x27;</span>]))
+
+    stage = []
+
+    <span class="c"># ---- ① 确定性贪心：RCL = 1，只装车，不排序 ----</span>
+    algos.clear_cache()
+    r_greedy = algos.construct(P, plan, random.Random(2026), rcl=1)
+    algos.assign_types(r_greedy, P)
+    stage.append((<span class="s">&#x27;确定性贪心构造&#x27;</span>, r_greedy))
+
+    <span class="c"># ---- ② GRASP 多起点 + 2-opt 路线内重排 ----</span>
+    best2 = <span class="k">None</span>
+    starts = []          <span class="c"># 每个起点的成本，给成果页/动画的收敛曲线用</span>
+    <span class="k">for</span> k <span class="k">in</span> range(N_START):
+        rng = random.Random(1000 + k)
+        routes = algos.construct(P, plan, rng, rcl=RCL)
+        algos.assign_types(routes, P)
+        <span class="k">for</span> r <span class="k">in</span> routes:
+            new = algos.two_opt_seq(r[<span class="s">&#x27;seq&#x27;</span>], r[<span class="s">&#x27;vt&#x27;</span>], P)
+            <span class="k">if</span> new != r[<span class="s">&#x27;seq&#x27;</span>]:
+                r[<span class="s">&#x27;seq&#x27;</span>] = new
+                r[<span class="s">&#x27;res&#x27;</span>] = algos.cached_eval(new, r[<span class="s">&#x27;vt&#x27;</span>], P)
+        c = algos.cost_of(routes)
+        starts.append(round(c, 2))
+        <span class="k">if</span> best2 <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> c &lt; best2[0]:
+            best2 = (c, routes)
+    stage.append((<span class="s">&#x27;GRASP + 2-opt&#x27;</span>, best2[1]))
+
+    <span class="c"># ---- ③ VND：两车重打包 + 车型再分配 ----</span>
+    routes = [dict(r, seq=list(r[<span class="s">&#x27;seq&#x27;</span>]), res=dict(r[<span class="s">&#x27;res&#x27;</span>])) <span class="k">for</span> r <span class="k">in</span> best2[1]]
+    vnd_hist = [round(algos.cost_of(routes), 2)]
+    algos.pair_repack(routes, P, rounds=3, neighbor_k=8, log=log, hist=vnd_hist)
+    algos.type_exchange(routes, P)
+    vnd_hist.append(round(algos.cost_of(routes), 2))
+    stage.append((<span class="s">&#x27;GRASP–VND + 车型再分配&#x27;</span>, routes))</pre>
+    </figure><p>构造阶段有三条铁律，写死在 <code>construct()</code> 的文档里：必须送满（容量只余 150 kg）、按窗口顺序装车（窗宽仅 1.2 h）、同带内远客户优先拼车（省一整趟往返）。搜索阶段的两个核心算子如下：</p>
+    <div class="fx">2-opt  路线内反转区间 [i, j]　　　　　评估：eval_best（真实成本，非距离）
+VND    两车重打包：把两辆车的客户合池，按 4 组排序键
+       重分两桶（重货优先 / 远点优先 / 窗口早优先 / 绿色优先）
+       接受条件：两车成本之和下降　　规模 O(n²) 而非 O(n)</div>
+    <p>运行结果如下。四层递进与 12 个起点的离散度都要照实记录。</p>
+    <figure class="fig">
+      <figcaption><span class="cn">输出 4</span><span class="tt">问题一求解过程</span><span class="fn">python q1.py</span></figcaption>
+      <pre class="out">    pair-repack 评估 66228 次
+  算法递进：确定性贪心构造 <span class="dim">89276</span> 元 → GRASP + 2-opt <span class="dim">88749</span> 元 → GRASP–VND + 车型再分配 <span class="hi">86700</span> 元
+  GRASP 12 个起点：<span class="dim">88749 ~ 94341</span> 元（最好 88749）
+  相对贪心基准降本 <span class="hi">2.89%</span>
+[Q1] 车辆 <span class="hi">121</span> 辆 / 车次 <span class="hi">121</span>（新能源 11 · 燃油 110）· 行驶 14819 km · 总成本 <span class="hi">86700</span> 元
+      启动 48400 + 能耗 30455 + 碳 6597 + 等待 608 + 惩罚 640</pre>
+    </figure>
+
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>层</th><th>算子</th><th>解决什么</th><th>成本</th><th>证据</th></tr></thead>
+        <tbody>
+          <tr><td>L1 构造</td><td>确定性贪心插入</td><td>得到第一个可行解</td><td class="n">89,275.83</td><td>—</td></tr>
+          <tr><td>L2 多起点</td><td>GRASP · 12 次 · RCL=3</td><td>摆脱单起点偏差</td><td class="n">88,748.95</td><td>12 个起点 88,749 ~ 94,341</td></tr>
+          <tr><td>L3 邻域</td><td>2-opt + VND 两车重打包</td><td>削掉跨车次的不合理组合</td><td class="n">86,749.77</td><td>3 轮：87,044 → 86,881 → 86,750</td></tr>
+          <tr><td>L4 车型</td><td>燃油↔电车再分配</td><td>把任务挪到更便宜的动力</td><td class="n">86,699.77</td><td>−49.99 元，油电成本差排序</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tn">四层合计降本 2,576 元：L2 −527、L3 −1,999、L4 −50。大头在 L3：两车重打包贡献了 77.6% 的降本。</div>
+
+    <h3>为什么必须跑 12 个起点</h3>
+    <p>GRASP 的每个起点由随机 RCL 选出，12 次结果从 <b>88,748.95 到 94,340.84</b>，离散度 <b>5,591.9 元 = 6.3%</b>。只跑一次就报告结果，那个数字里有 6% 是运气。论文里报告最优值时必须说明<b>跑了几次、区间多少</b>，这是「可复现」的最低门槛。</p>
+    <div class="fx">12 起点成本　88,748.95  89,303.84  89,396.56  89,644.85  89,697.66  90,410.26
+　　　　　　　90,519.37  91,166.18  91,578.65  92,086.34  92,239.07  <em>94,340.84</em>
+最优 - 最差 = 5,591.89（6.30%）　取最小者进入邻域搜索</div>
+
+    <h3>两车重打包是本题的核心算子</h3>
+    <p>单点算子（移动、交换、2-opt）在不超载的前提下动不了「满载紧平衡」的结构。每辆车都贴着 3,000 kg，挪一个客户就超载。所以必须允许<b>同时重排两条车次</b>：把两条路线的客户合池，按邻域 k=8 重新分组打包，接受条件为总成本下降。</p>
+    <div class="fx">VND 收敛　88,748.95 → 87,044.37 → 86,880.51 → 86,749.77 → <em>86,699.77</em>
+（前三步每步重打包一对车次，最后一步为车型再分配）</div>
+    <p>代价是邻域规模从 O(n) 升到 O(n²)，但这正是「装载率 99.95%」逼出来的必要代价。</p>
+
+    <!-- ---------- 步骤 6 ---------- -->
+    <div class="sh" id="s6" style="margin-top:32px;padding-top:18px;border-top:1px solid var(--line)">
+      <span class="sno">步骤 6</span>
+      <h2>问题二 · 限行（政策感知 ALNS）</h2>
+      <span class="fc"><span class="mono">q2.py</span> 173 行</span>
+    </div>
+
+    <p>限行的判定对象是<b>到达区内客户的时刻</b>，不是「是否路过区内」。附件只给了点间道路距离、没有轨迹，所以只能做节点级判定。先写违规检测，如代码 12 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">违规检测：燃油车 16:00 前服务区内客户</span><span class="fn">q2.py · violations_detail</span></figcaption>
+      <pre class="code"><span class="k">def</span> violations_detail(routes, P):
+    <span class="s">&quot;&quot;&quot;返回 (违规次数, 涉及客户集合)：燃油车 16:00 前服务区内客户即违规。&quot;&quot;&quot;</span>
+    n, cust = 0, set()
+    <span class="k">for</span> r <span class="k">in</span> routes:
+        <span class="k">if</span> FLEET[r[<span class="s">&#x27;vt&#x27;</span>]][4] != <span class="s">&#x27;fuel&#x27;</span>:
+            <span class="k">continue</span>
+        <span class="k">for</span> c, _w, _v <span class="k">in</span> r[<span class="s">&#x27;seq&#x27;</span>]:
+            <span class="k">if</span> c <span class="k">not</span> <span class="k">in</span> P[<span class="s">&#x27;zone_set&#x27;</span>]:
+                <span class="k">continue</span>
+            <span class="k">for</span> ev <span class="k">in</span> r[<span class="s">&#x27;res&#x27;</span>][<span class="s">&#x27;events&#x27;</span>]:
+                <span class="k">if</span> ev[<span class="s">&#x27;c&#x27;</span>] == c <span class="k">and</span> ev[<span class="s">&#x27;arr&#x27;</span>] &lt; 16.0 - 1e-9:
+                    n += 1
+                    cust.add(c)
+                    <span class="k">break</span>
+    <span class="k">return</span> n, cust</pre>
+    </figure><div class="fx">C7 限行　t_i ≥ 16 − M·(2 − z_ki − y_k)　　i ∈ Zone, ∀k
+　　z_ki = 1 且 y_k = 1（燃油车服务区内客户） ⇒ t_i ≥ 16
+　　M = 30 足够：未激活时右端 = 16 − 60 = −44，远低于最早的 9:09</div>
+    <p>为什么必须是节点级：若按路段级判定，一条从区外到区外的路线只要两端都不在区内就完全不受限，燃油车可以天天贴着边界跑，政策会变成一纸空文。修复流程如代码 13 所示：先做重指派，再做三轮 ALNS，最后兜底开备用电车。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">政策修复：重指派 → 三轮 ALNS</span><span class="fn">q2.py · solve</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve(P, base_routes, log=print):
+    <span class="s">&quot;&quot;&quot;在问题一方案上做政策修复，返回 (routes, 修复过程记录)。&quot;&quot;&quot;</span>
+    routes = _clone(base_routes)
+
+    <span class="c"># ---- 违规基线：问题一方案若照原样执行会违规多少次 ----</span>
+    vio0, cust0 = violations_detail(routes, P)
+    log(<span class="s">&#x27;[Q2] 问题一方案的政策违规：%d 次，涉及区内客户 %d 个 %s&#x27;</span>
+        % (vio0, len(cust0), sorted(cust0)))
+
+    P[<span class="s">&#x27;ban&#x27;</span>] = <span class="k">True</span>
+    algos.clear_cache()
+    trace = [dict(step=<span class="s">&#x27;问题一方案（政策视角）&#x27;</span>, vio=vio0, cost=round(algos.cost_of(routes), 2))]
+
+    <span class="c"># ---- ① 车型重指派：禁行下没有可行发车时刻的燃油路线被强制换电 ----</span>
+    algos.assign_types(routes, P, ban=<span class="k">True</span>)
+    vio1, _ = violations_detail(routes, P)
+    cost1 = algos.cost_of(routes)
+    trace.append(dict(step=<span class="s">&#x27;延后发车 + 车型再分配&#x27;</span>, vio=vio1, cost=round(cost1, 2)))
+    log(<span class="s">&#x27;    ① 重指派后违规 %d 次，成本 %.0f 元&#x27;</span> % (vio1, cost1))
+
+    <span class="c"># ---- ② 政策感知 ALNS：两车重打包（绿色优先插入 / 重排序 / 车型再分配）----</span>
+    <span class="k">for</span> it <span class="k">in</span> range(3):
+        algos.pair_repack(routes, P, rounds=2, neighbor_k=8)
+        algos.assign_types(routes, P, ban=<span class="k">True</span>)
+        algos.type_exchange(routes, P)
+        vio, _ = violations_detail(routes, P)
+        cost = algos.cost_of(routes)
+        trace.append(dict(step=<span class="s">&#x27;ALNS 第 %d 轮&#x27;</span> % (it + 1), vio=vio, cost=round(cost, 2)))
+        log(<span class="s">&#x27;    ② ALNS 第 %d 轮：违规 %d 次，成本 %.0f 元&#x27;</span> % (it + 1, vio, cost))</pre>
+    </figure><p>实测问题一方案在政策视角下有 <b>22 次</b>「燃油车在 16:00 前服务区内客户」，涉及 <b>7 个</b>区内客户（6/7/8/9/11/12/13）。政策要压的就是这部分。运行输出如下。</p>
+    <figure class="fig">
+      <figcaption><span class="cn">输出 5</span><span class="tt">问题二修复过程与策略对照</span><span class="fn">python q2.py</span></figcaption>
+      <pre class="out">[Q2] 问题一方案的政策违规：<span class="hi">22 次</span>，涉及区内客户 <span class="hi">7 个</span> [6, 7, 8, 9, 11, 12, 13]
+    ① 重指派后违规 0 次，成本 <span class="dim">91612</span> 元
+    ② ALNS 第 1 轮：违规 0 次，成本 <span class="hi">90985</span> 元
+    ② ALNS 第 2 轮：违规 0 次，成本 90985 元
+    ② ALNS 第 3 轮：违规 0 次，成本 90985 元
+[Q2] 车辆 121 辆 / 车次 121（新能源 11 · 燃油 110）· 行驶 14748 km · 总成本 <span class="hi">90985</span> 元
+      启动 48400 + 能耗 30571 + 碳 6624 + 等待 646 + 惩罚 <span class="hi">4744</span>
+    A 延后发车（电车跑长线）：<span class="hi">90985</span> 元 · 碳 10191 kg · 电车 11 辆 · 违规 0
+    B 新能源优先（电车压区内）：<span class="dim">91482</span> 元 · 碳 10688 kg · 电车 11 辆 · 违规 0</pre>
+    </figure>
+
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>步骤</th><th>违规次数</th><th>总成本</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>问题一方案（政策视角）</td><td class="n"><em>22</em></td><td class="n">86,699.77</td><td>不可行，仅作参照</td></tr>
+          <tr><td>延后发车 + 车型再分配</td><td class="n">0</td><td class="n">91,611.88</td><td>修复到可行，代价 +4,912</td></tr>
+          <tr><td>ALNS 第 1 轮</td><td class="n">0</td><td class="n">90,984.87</td><td>削回 627.0</td></tr>
+          <tr><td>ALNS 第 2 / 3 轮</td><td class="n">0</td><td class="n">90,984.87</td><td>无改进</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="gd"><span class="lbl">诚实披露</span>
+      第 1 轮之后再无改进。局部最优陷阱在这组数据上不深；破坏-修复算子则被车型结构锁死了（能进区的大型电车只有 10 台，无论怎么打散都还是它们跑）。论文里照实写「1 轮即收敛」比编造一条漂亮的下降曲线可信。</div>
+
+    <h3>限行的代价不是多跑路，是逼你迟到</h3>
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>成本项</th><th>变化</th><th>占总额</th><th>读法</th></tr></thead>
+        <tbody>
+          <tr class="hi"><td>晚到惩罚</td><td class="n">+4,103.84</td><td class="n">95.8%</td><td>区内任务被迫挪到 16:00 后，集中迟到</td></tr>
+          <tr><td>能耗</td><td class="n">+115.71</td><td class="n">2.7%</td><td>里程反而少了 71.6 km，能耗仍微增</td></tr>
+          <tr><td>等待</td><td class="n">+37.84</td><td class="n">0.9%</td><td>延后发车后早到变多</td></tr>
+          <tr><td>碳成本</td><td class="n">+27.72</td><td class="n">0.6%</td><td>碳排 +42.6 kg（+0.42%）</td></tr>
+          <tr><td>启动</td><td class="n">0</td><td class="n">0%</td><td>车辆数不变</td></tr>
+          <tr class="sum"><td>合计</td><td class="n">+4,285.10</td><td class="n">100%</td><td>+4.94%，里程 −71.57 km</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="gd"><span class="lbl">这题的正确答案</span>
+      限行并不增加行驶里程（−71.6 km），它增加的是<b>时间代价</b>：83.5% 的区内货量落在 16:00 前结束的窗口里，燃油车不能进，11 台电车合计只有 31.25 t 载重，装不下 36.08 t，只能把余量推到 16:00 后由燃油车接手。迟到是结构决定的，不是调度没排好。</div>
+
+    <h3>两条响应策略对撞</h3>
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>策略</th><th>总成本</th><th>碳排 kg</th><th>晚到惩罚</th><th>能耗成本</th><th>里程</th></tr></thead>
+        <tbody>
+          <tr><td>A 延后发车（电车跑长线）</td><td class="n"><b>90,984.87</b></td><td class="n">10,191.19</td><td class="n">4,743.94</td><td class="n">30,571.14</td><td class="n">14,747.51</td></tr>
+          <tr><td>B 新能源优先（电车压区内）</td><td class="n">91,481.64</td><td class="n">10,688.43</td><td class="n">3,395.90</td><td class="n">32,008.38</td><td class="n">14,747.51</td></tr>
+          <tr class="sum"><td>B − A</td><td class="n">+496.77</td><td class="n">+497.24</td><td class="n">−1,348.04</td><td class="n">+1,437.24</td><td class="n">0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>B 的诉求很正当：让电车进区，减少区内排放。但结果是<b>成本与碳双输</b>：比 A 贵 497 元，多排 497 kg 碳。原因是 11 台电车一旦被锁在区内短途，长线就落到燃油大型车上，而长线的里程权重远高于区内短途。</p>
+    <div class="fx">B 换来的体验收益 = 晚到惩罚 −1,348.04 元
+B 付出的代价     = 能耗 +1,437.24 元 + 等待 +84.36 元
+碳价 0.65 元/kg 下，多排的 497.24 kg 只值 323 元 ⇒ 抵不过能耗
+结论：<em>A 帕累托优于 B</em>，除非把「准时」单独加权或碳价提到 3 元以上</div>
+
+    <!-- ---------- 步骤 7 ---------- -->
+    <div class="sh" id="s7" style="margin-top:32px;padding-top:18px;border-top:1px solid var(--line)">
+      <span class="sno">步骤 7</span>
+      <h2>问题三 · 滚动时域（五类事件）</h2>
+      <span class="fc"><span class="mono">q3.py</span> 289 行</span>
+    </div>
+
+    <p>动态场景的核心不是「再解一次」，而是「哪些能动、哪些不能动」。按发车时刻把车次切成冻结集与可调集，如代码 14 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">按发车时刻切分冻结集与可调集</span><span class="fn">q3.py · _state</span></figcaption>
+      <pre class="code"><span class="k">def</span> _state(routes, tau):
+    <span class="s">&quot;&quot;&quot;按发车时刻切分：已发车（冻结）与未发车（可调）。&quot;&quot;&quot;</span>
+    frozen = [r <span class="k">for</span> r <span class="k">in</span> routes <span class="k">if</span> r[<span class="s">&#x27;res&#x27;</span>][<span class="s">&#x27;dep&#x27;</span>] &lt;= tau + 1e-9]
+    free = [r <span class="k">for</span> r <span class="k">in</span> routes <span class="k">if</span> r[<span class="s">&#x27;res&#x27;</span>][<span class="s">&#x27;dep&#x27;</span>] &gt; tau + 1e-9]
+    <span class="k">return</span> frozen, free</pre>
+    </figure><div class="fx">for 每个事件 r（按 τ 升序）:
+    冻结 F_r = 已发车/在途车次　　自由 A_r = 其余车次
+    在 A_r 上做最小增量修复　　　　 冻结集不动
+    写回方案，τ ← 下一事件</div>
+    <p>每个事件都配一组对照：同样的冻结集、同样的修复算子，但不施加事件。没有这组对照，「事件影响」里会混进「重新优化带来的收益」，而后者可能比事件本身大得多。如代码 15 所示。</p>
+
+<figure class="fig">
+      <figcaption><span class="cn">代码 15</span><span class="tt">五类事件主循环（每个事件配对照组）</span><span class="fn">q3.py · solve</span></figcaption>
+      <pre class="code">    <span class="k">for</span> tau, kind, fn <span class="k">in</span> EVENTS:
+        frozen, free = _state(routes, tau)
+
+        <span class="c"># 对照组：同样的自由车次、同样的修复算子，但不施加事件。</span>
+        <span class="c"># 没有这组，「事件影响」里会混进「重新优化带来的收益」——而后者可能比事件本身大得多。</span>
+        used = _used(frozen)
+        ctrl = _clone(free)
+        _repair(ctrl, P, used)
+        cost_ctrl = algos.cost_of(frozen) + algos.cost_of(ctrl)
+        carbon_ctrl = (sum(r[<span class="s">&#x27;res&#x27;</span>][<span class="s">&#x27;carbon&#x27;</span>] <span class="k">for</span> r <span class="k">in</span> frozen)
+                       + sum(r[<span class="s">&#x27;res&#x27;</span>][<span class="s">&#x27;carbon&#x27;</span>] <span class="k">for</span> r <span class="k">in</span> ctrl))
+
+        free = _clone(free)
+        cust, note = fn(free, P, tau)
+        free[:] = [r <span class="k">for</span> r <span class="k">in</span> free <span class="k">if</span> r[<span class="s">&#x27;seq&#x27;</span>]]     <span class="c"># 任务被撤空的车次直接退出</span>
+        _repair(free, P, _used(frozen))
+        routes = frozen + free
+        cost_before, carbon_before = cost_ctrl, carbon_ctrl
+
+        cost_after = algos.cost_of(routes)
+        carbon_after = sum(r[<span class="s">&#x27;res&#x27;</span>][<span class="s">&#x27;carbon&#x27;</span>] <span class="k">for</span> r <span class="k">in</span> routes)
+        affected = sum(1 <span class="k">for</span> r <span class="k">in</span> routes <span class="k">if</span> r[<span class="s">&#x27;res&#x27;</span>][<span class="s">&#x27;dep&#x27;</span>] &gt; tau)
+        impacts.append(dict(kind=kind, cust=cust, tau=tau, frozen=len(frozen),
+                            free=len(free), affected=affected,
+                            d_cost=round(cost_after - cost_before, 2),
+                            d_carbon=round(carbon_after - carbon_before, 2),
+                            note=note))
+        events.append(dict(kind=kind, clock=hms(tau), desc=note, cust=cust,
+                           frozen=len(frozen), affected=affected))
+        log(<span class="s">&#x27;  [%s] %-6s → Δ成本 %+7.0f 元 · Δ碳 %+6.1f kg（冻结 %d / 可调 %d）&#x27;</span>
+            % (hms(tau), kind, cost_after - cost_before, carbon_after - carbon_before,
+               len(frozen), len(free)))
+        algos.clear_cache()     <span class="c"># 事件改了距离/时间窗，缓存必须失效</span></pre>
+    </figure><p>五类事件依次触发，运行输出如下。</p>
+    <figure class="fig">
+      <figcaption><span class="cn">输出 6</span><span class="tt">五事件逐个影响</span><span class="fn">python q3.py</span></figcaption>
+      <pre class="out">  [10:30] 订单取消   → Δ成本   <span class="dim">-247</span> 元 · Δ碳  -58.6 kg（冻结 21 / 可调 100）
+  [11:00] 新增订单   → Δ成本   <span class="dim">+201</span> 元 · Δ碳  +25.0 kg（冻结 25 / 可调 96）
+  [13:00] 地址变更   → Δ成本    <span class="dim">+92</span> 元 · Δ碳  +15.0 kg（冻结 34 / 可调 87）
+  [14:00] 时间窗收紧  → Δ成本    <span class="dim">+31</span> 元 · Δ碳   -6.2 kg（冻结 47 / 可调 74）
+  [15:00] 车辆故障   → Δ成本   <span class="hi">+449</span> 元 · Δ碳  +11.9 kg（冻结 68 / 可调 54）
+[Q3] 全天累计 90985 → <span class="hi">91136</span> 元（<span class="hi">+151</span> 元），路线 <span class="hi">122</span> 条</pre>
+    </figure>
+
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>事件</th><th>时刻</th><th>内容</th><th>冻结 / 可调</th><th>Δ成本</th><th>Δ碳排</th></tr></thead>
+        <tbody>
+          <tr><td>订单取消</td><td class="n">10:30</td><td>客户 60 取消 791 kg，从车次中摘除</td><td class="n">21 / 100</td><td class="n">−246.72</td><td class="n">−58.62</td></tr>
+          <tr><td>新增订单</td><td class="n">11:00</td><td>新客户 101（820 kg，13:00–15:00，区内）</td><td class="n">25 / 96</td><td class="n">+201.11</td><td class="n">+24.97</td></tr>
+          <tr><td>地址变更</td><td class="n">13:00</td><td>客户 19 改址，点对距离 ×1.35</td><td class="n">34 / 87</td><td class="n">+92.36</td><td class="n">+15.00</td></tr>
+          <tr><td>时间窗收紧</td><td class="n">14:00</td><td>客户 50 最晚服务 20:58 → 20:21</td><td class="n">47 / 74</td><td class="n">+30.61</td><td class="n">−6.16</td></tr>
+          <tr class="hi"><td>车辆故障</td><td class="n">15:00</td><td>一台燃油中型报修，2 个任务转派</td><td class="n">68 / 54</td><td class="n">+448.65</td><td class="n">+11.94</td></tr>
+          <tr class="sum"><td>逐项累加</td><td class="n">—</td><td>—</td><td class="n">—</td><td class="n">+526</td><td class="n">−12.87</td></tr>
+          <tr class="sum"><td>全天实际</td><td class="n">—</td><td>—</td><td class="n">—</td><td class="n">+151</td><td class="n">−28.42</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>最贵的是<b>15:00 的车辆故障</b>（+448.65），不是新增订单。原因很直接：此时 68 条车次已发出，只剩 54 条可调，而故障车上的任务必须在剩余空间里硬塞。可调空间越窄，单位扰动越贵。这条结论只有把五类事件按时间轴排开才能看出来。</p>
+    <p>终局 122 条路线，比基准只多 <b>1 台备用车</b>，用来承接塞不进既有车次的新单与故障转派。五类事件全部产生了非零影响，但车队规模只涨了 1 台：这就是「扰动最小」的量化含义。稳定性指标：可调 5 次 / 基准 121 条 = 4.13%。</p>
+  </section>
+
+  <!-- ============ 五 自检与对照 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检与假设对照</h2>
+      <span class="fc"><span class="mono">results.json</span> 唯一数据源</span>
+    </div>
+
+    <h3>三问主表</h3>
+    <div class="tw">
+      <table class="t rt">
+        <thead><tr><th>指标</th><th>问题一</th><th>问题二</th><th>问题三（终局）</th></tr></thead>
+        <tbody>
+          <tr><td>总成本 元</td><td class="n">86,699.77</td><td class="n">90,984.87</td><td class="n">91,136</td></tr>
+          <tr><td>相对问题一</td><td class="n">—</td><td class="n"><em>+4,285.10</em><br><span style="font-size:11px;color:#57727c;font-weight:400">+4.94%</span></td><td class="n">+151</td></tr>
+          <tr><td>车辆 / 车次</td><td class="n">121 / 121</td><td class="n">121 / 121</td><td class="n">122 / 122</td></tr>
+          <tr><td>总里程 km</td><td class="n">14,819.07</td><td class="n">14,747.51</td><td class="n">—</td></tr>
+          <tr><td>碳排放 kg</td><td class="n">10,148.55</td><td class="n">10,191.19</td><td class="n">—</td></tr>
+          <tr><td>等待成本 元</td><td class="n">607.68</td><td class="n">645.52</td><td class="n">—</td></tr>
+          <tr><td>晚到惩罚 元</td><td class="n">640.10</td><td class="n"><em>4,743.94</em></td><td class="n">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>问题一 · 成本结构与车型</h3>
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>成本项</th><th>启动</th><th>能耗</th><th>碳</th><th>等待</th><th>晚到</th><th>合计</th></tr></thead>
+        <tbody><tr>
+          <td>金额 元</td><td class="n">48,400.00</td><td class="n">30,455.44</td><td class="n">6,596.56</td>
+          <td class="n">607.68</td><td class="n">640.10</td><td class="n"><b>86,699.77</b></td>
+        </tr><tr class="sum">
+          <td>占比</td><td class="n">55.8%</td><td class="n">35.1%</td><td class="n">7.6%</td>
+          <td class="n">0.7%</td><td class="n">0.7%</td><td class="n">100%</td>
+        </tr></tbody>
+      </table>
+    </div>
+    <div class="tn">启动 + 能耗 = 90.9%，优化的着力点只有这两项。碳只占 7.6%，0.65 元/kg 的碳价远不足以改变路线结构。问题二两条策略的排序就是被这一点定下来的。</div>
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>车型</th><th>车辆数</th><th>里程 km</th><th>成本 元</th><th>载重利用率</th><th>容积利用率</th></tr></thead>
+        <tbody>
+          <tr><td>新能源大型</td><td class="n">10</td><td class="n">2,021.6</td><td class="n">5,699.5</td><td class="n">100.0%</td><td class="n">55.0%</td></tr>
+          <tr><td>燃油大型</td><td class="n">60</td><td class="n">7,151.1</td><td class="n">44,422.6</td><td class="n">100.0%</td><td class="n">60.5%</td></tr>
+          <tr><td>燃油中型</td><td class="n">50</td><td class="n">5,342.7</td><td class="n">35,869.6</td><td class="n">99.8%</td><td class="n">38.1%</td></tr>
+          <tr><td>新能源小型</td><td class="n">1</td><td class="n">303.7</td><td class="n">708.1</td><td class="n">99.8%</td><td class="n">42.2%</td></tr>
+          <tr class="sum"><td>合计</td><td class="n">121</td><td class="n">14,819.1</td><td class="n">86,699.8</td><td class="n">99.95%</td><td class="n">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tn">大车压到 100% 载重时容积平均只用了 59.6%（燃油大车 60.5%、电车大车 55.0%）。重量是瓶颈，容积还松着。这也解释了为什么 65 台小车里只用到 1 台：不是算法不想用，是 121 辆的容量配额刚好差 1,100 kg，只能用最小的车补缝。合计行的 99.95% 按<b>已投放 121 辆</b>的额定容量计；若按全队 185 台计则为 78.1%。</div>
+
+    <h3>参数扰动：什么会动结论，什么不会</h3>
+    <div class="tw">
+      <table class="t rt">
+        <thead><tr><th>扰动</th><th>问题一</th><th>变化</th><th>问题三</th><th>变化</th></tr></thead>
+        <tbody>
+          <tr><td>基准（启动 400 / 碳价 0.65）</td><td class="n">86,699.77</td><td class="n">—</td><td class="n">91,135.66</td><td class="n">—</td></tr>
+          <tr><td>启动单价 500 元/辆·日</td><td class="n">98,726.52</td><td class="n">+12,026.75</td><td class="n">100,429.89</td><td class="n">+9,294.23</td></tr>
+          <tr><td>启动单价 600 元/辆·日</td><td class="n">110,425.70</td><td class="n">+23,725.93</td><td class="n">112,411.23</td><td class="n">+21,275.57</td></tr>
+          <tr><td>碳价 0.325 元/kg（半价）</td><td class="n">82,906.10</td><td class="n">−3,793.67</td><td class="n">85,014.10</td><td class="n">−6,121.56</td></tr>
+          <tr><td>碳价 1.30 元/kg（翻倍）</td><td class="n">95,043.88</td><td class="n">+8,344.11</td><td class="n">97,854.99</td><td class="n">+6,719.33</td></tr>
+          <tr><td>三档车速 ×1.1</td><td class="n">86,429.45</td><td class="n">−270.32</td><td class="n">88,954.64</td><td class="n">−2,181.02</td></tr>
+          <tr><td>三档车速 ×0.9</td><td class="n">86,175.32</td><td class="n">−524.45</td><td class="n">90,217.06</td><td class="n">−918.60</td></tr>
+          <tr><td>单位能耗 ×1.1</td><td class="n">92,137.51</td><td class="n">+5,437.74</td><td class="n">94,995.99</td><td class="n">+3,860.33</td></tr>
+          <tr><td>单位能耗 ×0.9</td><td class="n">82,498.77</td><td class="n">−4,201.00</td><td class="n">84,612.35</td><td class="n">−6,523.31</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tn">问题一的车数在九个参数档次下都是 121——下界是按载重算的，不是按钱算的，所以扰动只改成本、不改结构。启动单价涨 200 元抬 2.37 万，碳价翻倍才抬 8,344 元，差了一个数量级。碳价杠杆小不是因为碳不重要，而是因为车队里只有 25 台电车，想靠换车应对也没得换。</div>
+    <div class="tn">四个维度里真正决定量级的只有启动单价和单位能耗。车速几乎不是敏感项：三档同时 ±10%，问题一总成本只动 270 至 524 元，两个方向还都是往下——车慢一点，算法就把发车时刻提前，多出来的在途时间被更少的等待和更少的迟到抵掉，两头在千元以内互相抵消；这一档差额里另外混着几百元的搜索波动，所以只宜读量级、不宜读符号。单位能耗 ±10% 才动到 5,438 与 4,201 元，因为能耗成本本身占 35%，是启动之后的第二杠杆。但四项都改不动车队结构的结论：问题一、问题二在九个档次里都是 121 辆、11 台电车。</div>
+
+    <h3>写论文前必须自己跑一遍的八条自检</h3>
+    <ul class="chk">
+      <li><svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 8.6l3.6 3.6L14 4.4" fill="none" stroke="#12a594" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">成本分项加总 = 总成本</span><span class="m">　48,400 + 30,455 + 6,597 + 608 + 640 = 86,700</span></span></li>
+      <li><svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 8.6l3.6 3.6L14 4.4" fill="none" stroke="#12a594" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">碳成本 = 碳排 × 0.65</span><span class="m">　10,149 × 0.65 = 6,597</span></span></li>
+      <li><svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 8.6l3.6 3.6L14 4.4" fill="none" stroke="#12a594" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">启动成本 = 车辆数 × 400</span><span class="m">　121 × 400 = 48,400</span></span></li>
+      <li><svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 8.6l3.6 3.6L14 4.4" fill="none" stroke="#12a594" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">一车一趟口径下车次数 = 车辆数</span><span class="m">　121 / 121</span></span></li>
+      <li><svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 8.6l3.6 3.6L14 4.4" fill="none" stroke="#12a594" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">载重下界覆盖总需求</span><span class="m">　需求 286,100.2 ≤ 容量 286,250，余 149.8 kg</span></span></li>
+      <li><svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 8.6l3.6 3.6L14 4.4" fill="none" stroke="#12a594" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">限行后区内违规归零</span><span class="m">　政策视角 22 次 → 修复后 0 次，121 趟全合规</span></span></li>
+      <li><svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 8.6l3.6 3.6L14 4.4" fill="none" stroke="#12a594" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">问题二增量 = 两问总成本之差</span><span class="m">　90,985 − 86,700 = 4,285，与分项和一致</span></span></li>
+      <li><svg viewBox="0 0 16 16" width="15" height="15"><path d="M8 2.2l6 11.6H2z" fill="none" stroke="#b8543a" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 6.4v3.2M8 11.6v.1" stroke="#b8543a" stroke-width="1.6" stroke-linecap="round"/></svg><span><span class="t">五事件逐项累加 ≠ 全天实际增量</span><span class="m">　526 vs 151，差额来自事件间收益覆盖 ⇒ 必须设对照组</span></span></li>
+    </ul>
+
+    <h3>对照 · 同一道题，两个假设，两种结论</h3>
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>口径</th><th>车辆</th><th>车次</th><th>总成本</th><th>里程 km</th><th>碳排 kg</th><th>晚到惩罚</th></tr></thead>
+        <tbody>
+          <tr><td>一车一趟 · 问题一</td><td class="n">121</td><td class="n">121</td><td class="n">86,699.77</td><td class="n">14,819.07</td><td class="n">10,148.55</td><td class="n">640.10</td></tr>
+          <tr><td>一车一趟 · 问题二</td><td class="n">121</td><td class="n">121</td><td class="n">90,984.87</td><td class="n">14,747.51</td><td class="n">10,191.19</td><td class="n">4,743.94</td></tr>
+          <tr><td>多趟 · 问题一</td><td class="n">62</td><td class="n">98</td><td class="n">63,913.26</td><td class="n">12,495.57</td><td class="n">8,215.55</td><td class="n">9,040.16</td></tr>
+          <tr><td>多趟 · 问题二</td><td class="n">62</td><td class="n">98</td><td class="n">63,810.47</td><td class="n">12,402.32</td><td class="n">8,224.92</td><td class="n">8,877.17</td></tr>
+          <tr class="sum"><td>政策代价</td><td class="n" colspan="2">一车一趟 +4,285.10　/　多趟 −102.79</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="fx">一车一趟贵 22,786.51 元，逐项拆开：
+启动 +23,600.00（48,400 − 24,800）　能耗 +5,774.24　碳 +1,256.45
+等待 +555.89　晚到 <em>−8,400.06</em>（640.10 − 9,040.16）
+⇒ 差额几乎全部是启动成本，被「少跑 62 辆车」省掉；代价是罚 8,400 元买服务</div>
+    <p>最后一行的<b>符号翻转</b>更值得看：一车一趟口径下，限行让成本 +4,285（+4.94%）；多趟口径下，限行让成本 −102.79（−0.16%）。因为多趟调度可以把区内任务集中给电车跑两趟，政策几乎被免费吸收。</p>
+    <p>所以只写「限行使成本上升 4.94%」并不完整，正确表述是：<b>在「一车一趟」的运营假设下，限行的代价是 4.94%；一旦允许车辆回链多趟，这项代价会降到零附近</b>。这句话同时是结论、是假设的敏感性分析，也是对政策制定者的建议。</p>
+
+    <div class="wn"><span class="lbl">最容易被追问的一点</span>
+      逐项累加 <b>+526</b>，全天实际只有 <b>+151</b>，差 375 元。原因不是算错，而是事件之间存在<b>覆盖</b>：10:30 取消腾出的运力被 11:00 的新单吸收，若把五项单独相加，等于重复计算了同一份运力。
+      本案例在代码里给<b>每个事件都配了一组对照</b>：同样的冻结集、同样的修复算子，但不施加事件，用「有事件 − 对照组」求净值，把「重新优化带来的收益」从「事件本身的影响」里剥掉。
+      这条也是自检表里唯一一条故意不通过的检查：它证明对照组不是可选项。</div>
+  </section>
+
+  <!-- ============ 六 总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结与论文写作</h2>
+    </div>
+
+    <h3>可以写进论文的优点</h3>
+    <ul>
+      <li><b>一套引擎三问复用</b>：成本口径只写一次，三问的差额因此可以逐项拆解，而不是「重算一遍看差值」。问题二 +4,285 里 95.8% 是晚到惩罚。口径不统一，这种结论拿不到。</li>
+      <li><b>结构性事实先于算法</b>：285,000 &lt; 286,100 定出 121 辆；12.2 t &gt; 3 t 定出必须分批；99.95% 装载率定出必须两车重打包。三个约束各自逼出一个方法，方法论是算出来的，不是套上去的。</li>
+      <li><b>收敛有证据</b>：12 起点区间 6.3%、VND 四步递减、ALNS 1 轮即收敛，连那条不好看的「无改进」也照写。这类披露在评审眼里是加分项。</li>
+      <li><b>假设有对照</b>：一车一趟与多趟两条轨道并列，并主动指出政策结论会随假设反号。这比声称某个数字是唯一正解更专业。</li>
+    </ul>
+
+    <h3>必须承认的局限</h3>
+    <ul>
+      <li><b>启发式不保最优</b>：86,700 是 12 起点 + 邻域搜索的最好结果，没有下界可比。可用列生成或 Lagrangian 松弛给出一个 gap，但本题规模下代价不小。</li>
+      <li><b>ALNS 仅 1 轮有效</b>：说明破坏-修复算子被车型结构锁死（能进区的大型电车只有 10 台）。想再往下走，得连车型一起重选，光重排路线不够。</li>
+      <li><b>速度取均值做确定性规划</b>：σ² 修正只补了能耗的二阶项，没有做随机规划或机会约束。若要更严谨，可用题面给的 σ 直接生成场景做两阶段随机调度。</li>
+      <li><b>容积利用率偏低</b>：大车 60% 左右。表明重量是硬瓶颈，但也意味着若把轻泡货单独拆出，仍有一点压缩空间，本文没有做这一步。</li>
+      <li><b>问题三的事件为设计扰动</b>：五类事件是按题型构造的，虽贴近实务，但不是真实数据。写作时应说明其构造逻辑（时间分布、幅度），否则读者无法判断代表性。</li>
+    </ul>
+
+    <h3>论文结构建议</h3>
+    <div class="fx">摘要（三问核心数字 + 政策 Δ 及其构成 + 假设敏感性一句话）
+1 问题重述　2 假设与符号（含单位列、启动成本口径、一车一趟假设）
+3 数据预处理（缺失补全、区内 15 家、距离矩阵口径）
+4 问题一（模型 + 121 辆下界 + GRASP/VND）
+5 问题二（大 M 限行约束 + 影响拆解 + 策略对比）
+6 问题三（滚动时域 + 五事件 + 对照组）
+7 灵敏度与稳健性　8 结论　参考文献　附录（代码 + CSV 字段说明）</div>
+
+    <div class="tw">
+      <table class="t">
+        <thead><tr><th>交付物</th><th>内容</th><th>规模</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">代码/</td><td>common.py 公共层 · algos.py 算子 · q1/q2/q3 三问 · 多趟对照三件套</td><td class="n">8 文件 2,392 行</td></tr>
+          <tr><td class="mono">代码/result*.csv</td><td>三问车次明细 + 事件明细 + 逐客户到达时刻，可直接进论文附录</td><td class="n">四份</td></tr>
+          <tr><td class="mono">成果/成果页.html</td><td>结论页：三问数字、成本结构、车型表、事件链</td><td class="n">单页</td></tr>
+          <tr><td class="mono">动画演示/</td><td>全局 + 三问，共 5 页，逐场景演示推导过程</td><td class="n">5 页</td></tr>
+          <tr><td class="mono">复现/复现页</td><td>工作台复盘：全局分析 → 三问闭环 → 论文，对话流 + 产物抽屉</td><td class="n">单页 5 步</td></tr>
+          <tr><td class="mono">实训指导书/</td><td>本页</td><td class="n">6 节 7 步</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="tp"><span class="lbl">最后一句</span>
+      拉开差距的地方在<b>口径</b>，不在算法。区内 15 家还是 30 家、限行看节点还是看路段、启动成本按辆还是按趟、一车一趟还是允许多趟。四个选择各自都能跑出「看起来合理」的结果，而正确答案只有一个组合。
+      把每个选择都写进假设、把每处差额都拆到分项，比把模型写得漂亮更值钱。</div>
+  </section>
+
+  <footer>
+    第十八届华中杯 A 题 · 城市绿色物流配送调度 · 实训指导书
+  </footer>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+})();
+</script>
+</body>
+</html>

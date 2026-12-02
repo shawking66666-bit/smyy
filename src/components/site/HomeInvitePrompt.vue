@@ -1,4 +1,5 @@
 <template>
+  <Teleport to="body" :disabled="isNarrow">
   <Transition name="home-invite" appear>
     <aside v-if="visible && member.inviteCode && !suspended" class="home-invite-prompt" aria-labelledby="home-invite-title">
       <button class="invite-close" type="button" aria-label="关闭邀请提示" @click="dismiss"><Close aria-hidden="true" /></button>
@@ -28,10 +29,11 @@
       <label class="invite-day"><input v-model="hideToday" type="checkbox" />今日不再主动提示</label>
     </aside>
   </Transition>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ArrowRight, Check, Close, CopyDocument, Share } from '@element-plus/icons-vue'
 import { useMemberStore } from '@/stores/member'
@@ -44,6 +46,11 @@ defineProps<{ suspended?: boolean }>()
 const user = useUserStore()
 const router = useRouter()
 const visible = ref(false)
+// 桌面端必须脱离带 transform 动画的 hero-inner，否则 fixed 会相对它定位。
+// 窄屏邀请框仍留在原位置参与页面排版。
+const narrowQuery = window.matchMedia('(max-width: 820px)')
+const isNarrow = ref(narrowQuery.matches)
+function onNarrowChange(event: MediaQueryListEvent): void { isNarrow.value = event.matches }
 const hideToday = ref(true)
 const copied = ref(false)
 const copyFailed = ref(false)
@@ -104,7 +111,10 @@ function dismissedToday(): boolean {
   try { return localStorage.getItem(storageKey) === localDay() } catch { return false }
 }
 
+onMounted(() => narrowQuery.addEventListener('change', onNarrowChange))
+
 onUnmounted(() => {
+  narrowQuery.removeEventListener('change', onNarrowChange)
   clearTimeout(showTimer)
   clearTimeout(copiedTimer)
 })

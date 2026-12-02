@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>量化投资问题 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十四届 B 题 · 量化投资问题</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>量化投资问题 · 实训指导书</h1>
+    <p class="lead">从 6,240 根 5 分钟行情和 51 项指标出发，走完指标提取、量价预测到交易回测的完整链路。每一步都给出做什么、为什么和做错会怎样。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">数据规模</div><div class="v num">6,240 根</div><div class="d">130 交易日 × 48 bar</div></div><div class="kpi"><div class="k">入选指标</div><div class="v num">12 项</div><div class="d">51 候选 · 首位 VMACD</div></div><div class="kpi"><div class="k">成交量 MAPE</div><div class="v num">18.57%</div><div class="d">较朴素降 54.6%</div></div><div class="kpi"><div class="k">总收益率</div><div class="v num">-9.816%</div><div class="d">IR -0.011 · 回撤 9.816%</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容</a></li><li><a href="#a4">实训步骤</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">四问递进</span>
+    </div>
+    <p>本案例围绕第十四届华中杯 B 题「量化投资问题」展开，目标是把一份包含 6,240 根 5 分钟行情与 51 项外部指标的附表，走完<b>指标提取 → 成交量预测 → 收盘价预测 → 交易绩效回测</b>的完整链路。完成后你应当能独立回答：哪些指标真正与板块有关，5 分钟量价的可预测边界在哪里，以及一个弱预测叠加交易成本后还剩什么。</p>
+<p>四个问题的产出不是四份互不相干的答案，而是一条共用数据口径的流水线。问题一筛出的 12 项指标直接进入问题二和问题三的特征；问题二的成交量预测作为流动性特征进入问题三；问题三的价格预测生成问题四的买卖信号。任何一环改动口径，后面三环都要跟着重跑。</p>
+<p>实训同时强调两个工程习惯：第一，所有随机性固定种子、所有路径集中配置，保证一键复跑逐字节一致；第二，任何"高准确率"都要先问一句是不是前视泄漏，并用打乱对照与独立验算把结论钉死。</p>
+<h3>配套产物</h3>
+<ul><li><code>代码/run_all.py</code>：一键复跑入口，约 4 秒产出全部结果；</li>
+<li><code>代码/results.json</code>：全量数值，页面数字统一从这里取；</li>
+<li><code>验算/audit.py</code>：12 项独立验算，只读附件与结果 CSV。</li></ul>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">零外部依赖</span>
+    </div>
+    <p>运行环境为本机 Python 3.10 及以上，仅需 numpy；Excel 解析用标准库 zipfile 与 ElementTree 自行完成，不依赖 openpyxl 或 pandas，也不依赖 scikit-learn。这样在离线机房和沙箱里都能直接跑通，减少环境差异导致的复现失败。</p>
+<p>路径集中在 <code>代码/case_config.py</code> 顶部的「路径设置｜只改这里」。本地模式下附件从 <code>代码/附件/</code> 读取，结果写入 <code>代码/output/</code>；迁移到 SMYY 沙箱时由平台注入 <code>SMYY_WORKSPACE</code>，无需改代码。平台分配案例编号后才填写 <code>CASE_ID</code>，生成阶段保持空字符串。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径设置：本地与沙箱的输入输出目录</span><span class="fn">case_config.py · L7–22</span></figcaption>
+      <pre class="code"><span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))  <span class="c"># 留空＝不读服务器存储；换机器不用改这里</span>
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure>
+<p>复跑步骤：进入 <code>代码/</code> 目录执行 <code>python run_all.py</code>，检查 <code>output/</code> 下生成的 results.json 与 result1-4.csv；再回到案例根执行 <code>python 验算/audit.py</code>，标准输出应给出 12 项全部 passed 的 JSON。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">一键入口说明</span><span class="fn">run_all.py · L1–16</span></figcaption>
+      <pre class="code"><span class="c"># -*- coding: utf-8 -*-</span>
+<span class="s">&quot;&quot;&quot;一键复跑入口：python run_all.py
+
+按顺序执行问题一到问题四，统一写 results.json 与 result1-4.csv。
+固定随机种子写在各问内部，重复运行结果逐字节一致。
+&quot;&quot;&quot;</span>
+<span class="k">import</span> time
+
+<span class="k">import</span> common <span class="k">as</span> c
+<span class="k">import</span> q1
+<span class="k">import</span> q2
+<span class="k">import</span> q3
+<span class="k">import</span> q4
+
+
+<span class="k">def</span> main():</pre>
+    </figure>
+<p class="side">常见错误：在案例根目录直接运行 <code>python 代码/run_all.py</code> 也能工作，因为路径由 case_config 按文件位置解析；但若手工改动了附件文件名，必须通过 attachment_path 的别名参数声明，否则会抛出带搜索目录的 FileNotFoundError。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">建模主线</span>
+    </div>
+    <h3>3.1 公共数据层</h3>
+<p>第一步是把 Excel 里的中文宽表读成规整的时间序列。zipfile 打开工作簿后，sharedStrings 提供共享字符串，workbook.xml 与 rels 完成工作表名称到文件路径的映射，worksheet XML 按单元格坐标回填。这里要特别注意两类坑：宏观表的数值是文本格式，需要显式转 float；数据表末尾有"数据来源"行，填实行宽才能避免索引越界。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">xlsx 轻量解析：共享字符串与单元格取值</span><span class="fn">common.py · L36–108</span></figcaption>
+      <pre class="code"><span class="k">def</span> _shared_strings(book):
+    <span class="k">if</span> <span class="s">&quot;xl/sharedStrings.xml&quot;</span> <span class="k">not</span> <span class="k">in</span> book.namelist():
+        <span class="k">return</span> []
+    root = ET.fromstring(book.read(<span class="s">&quot;xl/sharedStrings.xml&quot;</span>))
+    <span class="k">return</span> [<span class="s">&quot;&quot;</span>.join(t.text <span class="k">or</span> <span class="s">&quot;&quot;</span> <span class="k">for</span> t <span class="k">in</span> si.iter(_NS + <span class="s">&quot;t&quot;</span>))
+            <span class="k">for</span> si <span class="k">in</span> root.iter(_NS + <span class="s">&quot;si&quot;</span>)]
+
+
+<span class="k">def</span> _sheet_map(book):
+    wb = ET.fromstring(book.read(<span class="s">&quot;xl/workbook.xml&quot;</span>))
+    rels = ET.fromstring(book.read(<span class="s">&quot;xl/_rels/workbook.xml.rels&quot;</span>))
+    targets = {}
+    <span class="k">for</span> rel <span class="k">in</span> rels:
+        targets[rel.get(<span class="s">&quot;Id&quot;</span>)] = rel.get(<span class="s">&quot;Target&quot;</span>).lstrip(<span class="s">&quot;/&quot;</span>)
+    rid_attr = <span class="s">&quot;{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id&quot;</span>
+    out = {}
+    <span class="k">for</span> sh <span class="k">in</span> wb.iter(_NS + <span class="s">&quot;sheet&quot;</span>):
+        target = targets[sh.get(rid_attr)]
+        <span class="k">if</span> <span class="k">not</span> target.startswith(<span class="s">&quot;xl/&quot;</span>):
+            target = <span class="s">&quot;xl/&quot;</span> + target
+        out[sh.get(<span class="s">&quot;name&quot;</span>)] = target
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> _cell_value(cell, strings):
+    ctype = cell.get(<span class="s">&quot;t&quot;</span>)
+    value = cell.find(_NS + <span class="s">&quot;v&quot;</span>)
+    inline = cell.find(_NS + <span class="s">&quot;is&quot;</span>)
+    <span class="k">if</span> ctype == <span class="s">&quot;inlineStr&quot;</span> <span class="k">and</span> inline <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+        <span class="k">return</span> <span class="s">&quot;&quot;</span>.join(t.text <span class="k">or</span> <span class="s">&quot;&quot;</span> <span class="k">for</span> t <span class="k">in</span> inline.iter(_NS + <span class="s">&quot;t&quot;</span>))
+    <span class="k">if</span> value <span class="k">is</span> <span class="k">None</span>:
+        <span class="k">return</span> <span class="k">None</span>
+    raw = value.text
+    <span class="k">if</span> ctype == <span class="s">&quot;s&quot;</span>:
+        <span class="k">return</span> strings[int(raw)]
+    <span class="k">if</span> ctype <span class="k">in</span> (<span class="s">&quot;str&quot;</span>, <span class="s">&quot;e&quot;</span>):
+        <span class="k">return</span> raw
+    <span class="k">try</span>:
+        <span class="k">return</span> float(raw)
+    <span class="k">except</span> (TypeError, ValueError):
+        <span class="k">return</span> raw
+
+
+<span class="k">def</span> _col_index(ref):
+    letters = re.match(<span class="s">r&quot;[A-Z]+&quot;</span>, ref <span class="k">or</span> <span class="s">&quot;A&quot;</span>).group()
+    idx = 0
+    <span class="k">for</span> ch <span class="k">in</span> letters:
+        idx = idx * 26 + (ord(ch) - 64)
+    <span class="k">return</span> idx - 1
+
+
+<span class="k">def</span> read_sheet(sheet_name):
+    <span class="s">&quot;&quot;&quot;返回二维列表，行内按列序补 None，首行为表头。&quot;&quot;&quot;</span>
+    <span class="k">with</span> zipfile.ZipFile(ATTACH) <span class="k">as</span> book:
+        strings = _shared_strings(book)
+        sheets = _sheet_map(book)
+        root = ET.fromstring(book.read(sheets[sheet_name]))
+        rows = []
+        <span class="k">for</span> row <span class="k">in</span> root.iter(_NS + <span class="s">&quot;row&quot;</span>):
+            cells = {}
+            <span class="k">for</span> cell <span class="k">in</span> row.iter(_NS + <span class="s">&quot;c&quot;</span>):
+                cells[_col_index(cell.get(<span class="s">&quot;r&quot;</span>))] = _cell_value(cell, strings)
+            <span class="k">if</span> <span class="k">not</span> cells:
+                <span class="k">continue</span>
+            width = max(cells) + 1
+            rows.append([cells.get(i) <span class="k">for</span> i <span class="k">in</span> range(width)])
+    <span class="k">if</span> rows:
+        width = len(rows[0])
+        rows = [r + [<span class="k">None</span>] * (width - len(r)) <span class="k">if</span> len(r) &lt; width <span class="k">else</span> r <span class="k">for</span> r <span class="k">in</span> rows]
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> excel_date(serial):</pre>
+    </figure>
+<p>5 分钟行情在附表中按序号递减存储（最新在前），加载后必须先按 Excel 序列号升序排序，再按交易日分组重排 bar 序号。排序之后做一次硬校验：每天必须恰好 48 根 bar，训练期最大日期必须严格小于测试期最小日期，否则直接报错，防止把前视数据带进建模。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">行情加载与日频聚合</span><span class="fn">common.py · L116–197</span></figcaption>
+      <pre class="code"><span class="k">def</span> load_minute():
+    <span class="s">&quot;&quot;&quot;返回按时间升序的 5 分钟 bar 列表。
+
+    每条含 date/time/dt/bar/close/volume/amount/open/high/low。
+    每日 48 根 bar，bar 取 0..47；跨日按 date 分组重排。
+    &quot;&quot;&quot;</span>
+    rows = read_sheet(<span class="s">&quot;数字经济版块信息&quot;</span>)
+    head = rows[0]
+    cols = {name: i <span class="k">for</span> i, name <span class="k">in</span> enumerate(head) <span class="k">if</span> isinstance(name, str)}
+    raw = []
+    <span class="k">for</span> row <span class="k">in</span> rows[1:]:
+        serial = row[cols[<span class="s">&quot;时间&quot;</span>]]
+        <span class="k">if</span> <span class="k">not</span> isinstance(serial, (int, float)):
+            <span class="k">continue</span>
+        stamp = excel_date(serial)
+        raw.append({
+            <span class="s">&quot;dt&quot;</span>: stamp,
+            <span class="s">&quot;date&quot;</span>: stamp.date(),
+            <span class="s">&quot;serial&quot;</span>: float(serial),
+            <span class="s">&quot;open&quot;</span>: float(row[cols[<span class="s">&quot;开盘价&quot;</span>]]),
+            <span class="s">&quot;close&quot;</span>: float(row[cols[<span class="s">&quot;收盘价&quot;</span>]]),
+            <span class="s">&quot;high&quot;</span>: float(row[cols[<span class="s">&quot;最高价&quot;</span>]]),
+            <span class="s">&quot;low&quot;</span>: float(row[cols[<span class="s">&quot;最低价&quot;</span>]]),
+            <span class="s">&quot;volume&quot;</span>: float(row[cols[<span class="s">&quot;成交量&quot;</span>]]),
+            <span class="s">&quot;amount&quot;</span>: float(row[cols[<span class="s">&quot;成交额&quot;</span>]]),
+        })
+    raw.sort(key=<span class="k">lambda</span> r: r[<span class="s">&quot;serial&quot;</span>])
+    buckets = {}
+    <span class="k">for</span> rec <span class="k">in</span> raw:
+        buckets.setdefault(rec[<span class="s">&quot;date&quot;</span>], []).append(rec)
+    ordered = []
+    <span class="k">for</span> day <span class="k">in</span> sorted(buckets):
+        bars = buckets[day]
+        intraday = {(b[<span class="s">&quot;dt&quot;</span>].hour, b[<span class="s">&quot;dt&quot;</span>].minute): b <span class="k">for</span> b <span class="k">in</span> bars}
+        keys = sorted(intraday)
+        pos = {key: i <span class="k">for</span> i, key <span class="k">in</span> enumerate(keys)}
+        <span class="k">for</span> key <span class="k">in</span> keys:
+            item = intraday[key]
+            item[<span class="s">&quot;bar&quot;</span>] = pos[key]
+            ordered.append(item)
+    <span class="k">return</span> ordered
+
+
+<span class="k">def</span> split_bars(bars):
+    <span class="s">&quot;&quot;&quot;按题面日期切训练/测试集，返回 (train, test)，并校验边界不重叠。&quot;&quot;&quot;</span>
+    train = [b <span class="k">for</span> b <span class="k">in</span> bars <span class="k">if</span> b[<span class="s">&quot;date&quot;</span>] &lt;= TRAIN_END]
+    test = [b <span class="k">for</span> b <span class="k">in</span> bars <span class="k">if</span> TEST_START &lt;= b[<span class="s">&quot;date&quot;</span>] &lt;= TEST_END]
+    <span class="k">if</span> <span class="k">not</span> train <span class="k">or</span> <span class="k">not</span> test:
+        <span class="k">raise</span> ValueError(<span class="s">&quot;训练或测试集为空，检查题面日期与附表是否一致&quot;</span>)
+    <span class="k">if</span> max(b[<span class="s">&quot;date&quot;</span>] <span class="k">for</span> b <span class="k">in</span> train) &gt;= min(b[<span class="s">&quot;date&quot;</span>] <span class="k">for</span> b <span class="k">in</span> test):
+        <span class="k">raise</span> ValueError(<span class="s">&quot;训练/测试日期重叠，存在前视风险&quot;</span>)
+    <span class="k">return</span> train, test
+
+
+<span class="k">def</span> daily_from_bars(bars):
+    <span class="s">&quot;&quot;&quot;把 5 分钟 bar 聚合为日频：收盘价、成交量、成交额、振幅、收益率。&quot;&quot;&quot;</span>
+    days = {}
+    <span class="k">for</span> b <span class="k">in</span> bars:
+        days.setdefault(b[<span class="s">&quot;date&quot;</span>], []).append(b)
+    out = []
+    prev_close = <span class="k">None</span>
+    <span class="k">for</span> day <span class="k">in</span> sorted(days):
+        seq = days[day]
+        close = seq[-1][<span class="s">&quot;close&quot;</span>]
+        row = {
+            <span class="s">&quot;date&quot;</span>: day,
+            <span class="s">&quot;close&quot;</span>: close,
+            <span class="s">&quot;open&quot;</span>: seq[0][<span class="s">&quot;open&quot;</span>],
+            <span class="s">&quot;high&quot;</span>: max(x[<span class="s">&quot;high&quot;</span>] <span class="k">for</span> x <span class="k">in</span> seq),
+            <span class="s">&quot;low&quot;</span>: min(x[<span class="s">&quot;low&quot;</span>] <span class="k">for</span> x <span class="k">in</span> seq),
+            <span class="s">&quot;volume&quot;</span>: sum(x[<span class="s">&quot;volume&quot;</span>] <span class="k">for</span> x <span class="k">in</span> seq),
+            <span class="s">&quot;amount&quot;</span>: sum(x[<span class="s">&quot;amount&quot;</span>] <span class="k">for</span> x <span class="k">in</span> seq),
+            <span class="s">&quot;nbars&quot;</span>: len(seq),
+        }
+        row[<span class="s">&quot;range_pct&quot;</span>] = (row[<span class="s">&quot;high&quot;</span>] - row[<span class="s">&quot;low&quot;</span>]) / row[<span class="s">&quot;close&quot;</span>] * 100
+        row[<span class="s">&quot;ret&quot;</span>] = (close / prev_close - 1) <span class="k">if</span> prev_close <span class="k">else</span> 0.0
+        out.append(row)
+        prev_close = close
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> _table_to_series(rows, value_cols, date_col=0, date_is_serial=<span class="k">True</span>):</pre>
+    </figure>
+<h3>3.2 外部指标对齐</h3>
+<p>51 项候选指标横跨月频、季频和日频。对齐规则是"截至交易日最近一次发布"，即 asof 合并：月频 EPMI 在 1 月 31 日发布后，才能被 2 月 1 日之后的 bar 使用。这个规则避免了把未来才公布的宏观数据提前喂给模型。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">多频率指标表转换</span><span class="fn">common.py · L197–232</span></figcaption>
+      <pre class="code"><span class="k">def</span> _table_to_series(rows, value_cols, date_col=0, date_is_serial=<span class="k">True</span>):
+    <span class="s">&quot;&quot;&quot;把含表头/频率/单位的中文表转成 {日期: {列名: 值}}。&quot;&quot;&quot;</span>
+    head = rows[0]
+    result = {}
+    <span class="k">for</span> row <span class="k">in</span> rows[3:]:
+        <span class="k">if</span> <span class="k">not</span> row <span class="k">or</span> row[date_col] <span class="k">in</span> (<span class="k">None</span>, <span class="s">&quot;&quot;</span>):
+            <span class="k">continue</span>
+        raw = row[date_col]
+        <span class="k">if</span> date_is_serial:
+            <span class="k">if</span> <span class="k">not</span> isinstance(raw, (int, float)):
+                <span class="k">continue</span>
+            day = excel_date(raw).date()
+        <span class="k">else</span>:
+            <span class="k">try</span>:
+                day = _dt.datetime.strptime(str(raw)[:10], <span class="s">&quot;%Y-%m-%d&quot;</span>).date()
+            <span class="k">except</span> ValueError:
+                <span class="k">continue</span>
+        values = {}
+        <span class="k">for</span> col <span class="k">in</span> value_cols:
+            idx = head.index(col) <span class="k">if</span> col <span class="k">in</span> head <span class="k">else</span> <span class="k">None</span>
+            <span class="k">if</span> idx <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> idx &gt;= len(row):
+                <span class="k">continue</span>
+            val = row[idx]
+            <span class="k">if</span> isinstance(val, str):
+                <span class="k">try</span>:
+                    val = float(val)
+                <span class="k">except</span> ValueError:
+                    val = <span class="k">None</span>
+            <span class="k">if</span> isinstance(val, (int, float)):
+                values[col] = float(val)
+        <span class="k">if</span> values:
+            result[day] = values
+    <span class="k">return</span> result
+
+
+<span class="k">def</span> load_external():</pre>
+    </figure>
+<h3>3.3 统计量封装</h3>
+<p>Pearson、Spearman、相关系数显著性（正态近似）、RMSE、MAE、MAPE、R² 都集中在公共层，分问脚本只调用不重算。集中封装的好处是页面、验算和求解三方引用同一套定义，避免"同一个指标两个分母"这类低级但致命的错误。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">指标汇总与 asof 对齐</span><span class="fn">common.py · L232–326</span></figcaption>
+      <pre class="code"><span class="k">def</span> load_external():
+    <span class="s">&quot;&quot;&quot;汇总 5 类外部指标，统一为按日索引的字典列表。
+
+    返回 indicators = [{key, name, group, freq, unit, series:{date:value}}]
+    月频与季频指标只在其发布日期可见，对齐时用&quot;截至当日最近一次发布&quot;。
+    &quot;&quot;&quot;</span>
+    specs = [
+        (<span class="s">&quot;宏观市场指标1&quot;</span>, <span class="s">&quot;月&quot;</span>, <span class="k">False</span>, [
+            (<span class="s">&quot;中国战略性新兴产业采购经理指数(EPMI):当月值&quot;</span>, <span class="s">&quot;%&quot;</span>),
+            (<span class="s">&quot;社会消费品零售总额:当月值&quot;</span>, <span class="s">&quot;亿元&quot;</span>),
+            (<span class="s">&quot;全国:居民消费价格指数:当期值&quot;</span>, <span class="s">&quot;%&quot;</span>),
+            (<span class="s">&quot;股票市场:期末市价总值&quot;</span>, <span class="s">&quot;亿元&quot;</span>),
+            (<span class="s">&quot;中国香港:少于10万元人民币的存款利率:12个月:期内平均数&quot;</span>, <span class="s">&quot;%&quot;</span>),
+            (<span class="s">&quot;金融机构人民币贷款利率区间占比:等于LPR&quot;</span>, <span class="s">&quot;%&quot;</span>),
+        ]),
+        (<span class="s">&quot;宏观市场指标2&quot;</span>, <span class="s">&quot;季&quot;</span>, <span class="k">True</span>, [(<span class="s">&quot;GDP:现价&quot;</span>, <span class="s">&quot;亿元&quot;</span>)]),
+        (<span class="s">&quot;国内市场指标&quot;</span>, <span class="s">&quot;日&quot;</span>, <span class="k">True</span>, [
+            (<span class="s">&quot;成交量:上证综合指数&quot;</span>, <span class="s">&quot;亿股&quot;</span>), (<span class="s">&quot;成交金额:上证综合指数&quot;</span>, <span class="s">&quot;亿元&quot;</span>),
+            (<span class="s">&quot;沪市:股票:流通市值&quot;</span>, <span class="s">&quot;元&quot;</span>), (<span class="s">&quot;深市:股票:流通市值&quot;</span>, <span class="s">&quot;元&quot;</span>),
+            (<span class="s">&quot;沪深300指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;上证综合指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;中证500指数&quot;</span>, <span class="s">&quot;点&quot;</span>),
+            (<span class="s">&quot;创业板指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;上证50指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;上证A股指数&quot;</span>, <span class="s">&quot;点&quot;</span>),
+            (<span class="s">&quot;深证成份指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;深证综合指数&quot;</span>, <span class="s">&quot;点&quot;</span>),
+        ]),
+        (<span class="s">&quot;国际市场指标&quot;</span>, <span class="s">&quot;日&quot;</span>, <span class="k">True</span>, [
+            (<span class="s">&quot;道琼斯工业平均指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;纳斯达克综合指数&quot;</span>, <span class="s">&quot;点&quot;</span>),
+            (<span class="s">&quot;标准普尔500指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;美国证交所&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;恒生指数&quot;</span>, <span class="s">&quot;点&quot;</span>),
+            (<span class="s">&quot;东京日经225指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;伦敦金融时报100指数&quot;</span>, <span class="s">&quot;点&quot;</span>),
+            (<span class="s">&quot;法国巴黎CAC40指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;荷兰AEX指数&quot;</span>, <span class="s">&quot;点&quot;</span>),
+            (<span class="s">&quot;俄罗斯RTS指数&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;意大利MIB指数&quot;</span>, <span class="s">&quot;点&quot;</span>),
+        ]),
+        (<span class="s">&quot;汇率&quot;</span>, <span class="s">&quot;日&quot;</span>, <span class="k">True</span>, [
+            (<span class="s">&quot;美国:美元兑人民币&quot;</span>, <span class="s">&quot;比价&quot;</span>), (<span class="s">&quot;美国:欧元兑美元&quot;</span>, <span class="s">&quot;比价&quot;</span>),
+        ]),
+        (<span class="s">&quot;其他板块信息&quot;</span>, <span class="s">&quot;日&quot;</span>, <span class="k">True</span>, [
+            (<span class="s">&quot;数字媒体&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;数字孪生&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;快手概念&quot;</span>, <span class="s">&quot;点&quot;</span>),
+            (<span class="s">&quot;互联网电商&quot;</span>, <span class="s">&quot;点&quot;</span>), (<span class="s">&quot;互联网&quot;</span>, <span class="s">&quot;点&quot;</span>),
+        ]),
+    ]
+    indicators = []
+    group_names = {<span class="s">&quot;宏观市场指标1&quot;</span>: <span class="s">&quot;宏观&quot;</span>, <span class="s">&quot;宏观市场指标2&quot;</span>: <span class="s">&quot;宏观&quot;</span>,
+                   <span class="s">&quot;国内市场指标&quot;</span>: <span class="s">&quot;国内市场&quot;</span>, <span class="s">&quot;国际市场指标&quot;</span>: <span class="s">&quot;国际市场&quot;</span>,
+                   <span class="s">&quot;汇率&quot;</span>: <span class="s">&quot;汇率&quot;</span>, <span class="s">&quot;其他板块信息&quot;</span>: <span class="s">&quot;其他板块&quot;</span>}
+    <span class="k">for</span> sheet, freq, serial, cols <span class="k">in</span> specs:
+        rows = read_sheet(sheet)
+        names = [name <span class="k">for</span> name, _ <span class="k">in</span> cols]
+        mapped = _table_to_series(rows, names, date_col=0, date_is_serial=serial)
+        <span class="k">for</span> name, unit <span class="k">in</span> cols:
+            series = {day: vals[name] <span class="k">for</span> day, vals <span class="k">in</span> mapped.items() <span class="k">if</span> name <span class="k">in</span> vals}
+            indicators.append({
+                <span class="s">&quot;key&quot;</span>: <span class="s">&quot;%s|%s&quot;</span> % (sheet, name), <span class="s">&quot;name&quot;</span>: name,
+                <span class="s">&quot;group&quot;</span>: group_names[sheet], <span class="s">&quot;freq&quot;</span>: freq, <span class="s">&quot;unit&quot;</span>: unit,
+                <span class="s">&quot;series&quot;</span>: series,
+            })
+    <span class="c"># 技术指标表结构不同：首行表头，第二行起即数据，时间列用 Excel serial</span>
+    tech = read_sheet(<span class="s">&quot;技术指标&quot;</span>)
+    head = tech[0]
+    tech_cols = [c <span class="k">for</span> c <span class="k">in</span> head[3:] <span class="k">if</span> isinstance(c, str)]
+    tech_series = {}
+    <span class="k">for</span> row <span class="k">in</span> tech[1:]:
+        <span class="k">if</span> <span class="k">not</span> row <span class="k">or</span> len(row) &lt; 4 <span class="k">or</span> <span class="k">not</span> isinstance(row[1], (int, float)):
+            <span class="k">continue</span>
+        day = excel_date(row[1]).date()
+        vals = {}
+        <span class="k">for</span> col <span class="k">in</span> tech_cols:
+            idx = head.index(col)
+            <span class="k">if</span> idx &lt; len(row) <span class="k">and</span> isinstance(row[idx], (int, float)):
+                vals[col] = float(row[idx])
+        <span class="k">if</span> vals:
+            tech_series[day] = vals
+    <span class="k">for</span> col <span class="k">in</span> tech_cols:
+        indicators.append({
+            <span class="s">&quot;key&quot;</span>: <span class="s">&quot;技术指标|%s&quot;</span> % col, <span class="s">&quot;name&quot;</span>: col, <span class="s">&quot;group&quot;</span>: <span class="s">&quot;技术指标&quot;</span>,
+            <span class="s">&quot;freq&quot;</span>: <span class="s">&quot;日&quot;</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;指标值&quot;</span>,
+            <span class="s">&quot;series&quot;</span>: {day: v[col] <span class="k">for</span> day, v <span class="k">in</span> tech_series.items() <span class="k">if</span> col <span class="k">in</span> v},
+        })
+    <span class="k">return</span> indicators
+
+
+<span class="k">def</span> asof_aligned(series, days):
+    <span class="s">&quot;&quot;&quot;截至交易日的最近一次发布值，避免月频/季频指标未来函数。&quot;&quot;&quot;</span>
+    known = sorted(series)
+    <span class="k">if</span> <span class="k">not</span> known:
+        <span class="k">return</span> [float(<span class="s">&quot;nan&quot;</span>)] * len(days)
+    out, j = [], 0
+    <span class="k">for</span> day <span class="k">in</span> days:
+        <span class="k">while</span> j + 1 &lt; len(known) <span class="k">and</span> known[j + 1] &lt;= day:
+            j += 1
+        <span class="k">if</span> known[j] &gt; day:
+            out.append(float(<span class="s">&quot;nan&quot;</span>))
+        <span class="k">else</span>:
+            out.append(series[known[j]])
+    <span class="k">return</span> out
+
+
+<span class="c"># ---------------------------------------------------------------------------</span></pre>
+    </figure>
+<h3>3.4 四问建模函数</h3>
+<p>算法层实现岭回归闭式解与增量特征。标准化参数只在训练集上估计，闭式解用 <code>np.linalg.solve</code> 而非求逆，数值更稳。系数 Top10 直接写进结果，供成果页解释模型关注什么。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">岭回归闭式解与特征重要性</span><span class="fn">algos.py · L17–51</span></figcaption>
+      <pre class="code"><span class="k">class</span> RidgeModel:
+    <span class="k">def</span> __init__(self, alpha=1.0):
+        self.alpha = float(alpha)
+        self.mean = <span class="k">None</span>
+        self.std = <span class="k">None</span>
+        self.coef = <span class="k">None</span>
+        self.intercept = <span class="k">None</span>
+
+    <span class="k">def</span> fit(self, X, y):
+        X = np.asarray(X, dtype=float)
+        y = np.asarray(y, dtype=float)
+        self.mean = X.mean(axis=0)
+        self.std = X.std(axis=0)
+        self.std[self.std &lt; 1e-9] = 1.0
+        Z = (X - self.mean) / self.std
+        Z = np.column_stack([np.ones(len(Z)), Z])
+        gram = Z.T @ Z + self.alpha * np.eye(Z.shape[1])
+        gram[0, 0] -= self.alpha
+        theta = np.linalg.solve(gram, Z.T @ y)
+        self.intercept = theta[0]
+        self.coef = theta[1:]
+        <span class="k">return</span> self
+
+    <span class="k">def</span> predict(self, X):
+        X = np.asarray(X, dtype=float)
+        Z = (X - self.mean) / self.std
+        <span class="k">return</span> self.intercept + Z @ self.coef
+
+    <span class="k">def</span> top_features(self, names, k=10):
+        pairs = list(zip(names, np.abs(self.coef)))
+        pairs.sort(key=<span class="k">lambda</span> x: -x[1])
+        <span class="k">return</span> [(n, float(v)) <span class="k">for</span> n, v <span class="k">in</span> pairs[:k]]
+
+
+<span class="c"># ---------------------------------------------------------------------------</span></pre>
+    </figure>
+<p>问题一的双目标筛选把"价格方向"和"流动性状态"合并打分，再做相关矩阵去冗余。显著性检验用 t 统计量正态近似，200 次标签打乱作为经验对照：如果真实首位打不过随机 P95，说明筛出来的只是噪声。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">双目标筛选与打乱对照</span><span class="fn">q1.py · L27–76</span></figcaption>
+      <pre class="code"><span class="k">def</span> run_selection(bars, indicators, r_threshold=0.18):
+    <span class="s">&quot;&quot;&quot;在训练期日频数据上完成指标筛选，返回全表与入选表。&quot;&quot;&quot;</span>
+    train, _ = c.split_bars(bars)
+    daily = c.daily_from_bars(train)
+    table, kept = algos.select_indicators(
+        indicators, daily, max_keep=12,
+        r_threshold=r_threshold, p_threshold=0.05, redundancy=0.85)
+    <span class="k">return</span> table, kept, daily
+
+
+<span class="k">def</span> write_result1(table):
+    header = [<span class="s">&quot;指标类别&quot;</span>, <span class="s">&quot;频率&quot;</span>, <span class="s">&quot;指标名称&quot;</span>, <span class="s">&quot;单位&quot;</span>, <span class="s">&quot;样本数&quot;</span>,
+              <span class="s">&quot;r_日收益率&quot;</span>, <span class="s">&quot;r_日成交量对数&quot;</span>, <span class="s">&quot;spearman&quot;</span>, <span class="s">&quot;p_日收益率&quot;</span>,
+              <span class="s">&quot;p_日成交量&quot;</span>, <span class="s">&quot;综合分&quot;</span>, <span class="s">&quot;是否入选&quot;</span>]
+    rows = []
+    <span class="k">for</span> t <span class="k">in</span> sorted(table, key=<span class="k">lambda</span> x: -x[<span class="s">&quot;score&quot;</span>]):
+        rows.append([
+            t[<span class="s">&quot;group&quot;</span>], t[<span class="s">&quot;freq&quot;</span>], t[<span class="s">&quot;name&quot;</span>], t[<span class="s">&quot;unit&quot;</span>], t[<span class="s">&quot;n&quot;</span>],
+            c.rounded(t[<span class="s">&quot;r_ret&quot;</span>]), c.rounded(t[<span class="s">&quot;r_vol&quot;</span>]), c.rounded(t[<span class="s">&quot;rho&quot;</span>]),
+            c.rounded(t[<span class="s">&quot;p_ret&quot;</span>], 8), c.rounded(t[<span class="s">&quot;p_vol&quot;</span>], 8),
+            c.rounded(t[<span class="s">&quot;score&quot;</span>]), 1 <span class="k">if</span> t[<span class="s">&quot;selected&quot;</span>] <span class="k">else</span> 0,
+        ])
+    <span class="k">return</span> c.write_csv(<span class="s">&quot;result1.csv&quot;</span>, header, rows)
+
+
+<span class="k">def</span> permutation_baseline(indicators, daily, rounds=200, seed=2026):
+    <span class="s">&quot;&quot;&quot;对照：打乱目标序列，统计随机条件下能达到的最高综合分。&quot;&quot;&quot;</span>
+    rng = np.random.default_rng(seed)
+    days = [r[<span class="s">&quot;date&quot;</span>] <span class="k">for</span> r <span class="k">in</span> daily]
+    y_ret = np.array([r[<span class="s">&quot;ret&quot;</span>] <span class="k">for</span> r <span class="k">in</span> daily])
+    y_vol = np.array([math.log1p(r[<span class="s">&quot;volume&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> daily])
+    best = []
+    <span class="k">for</span> _ <span class="k">in</span> range(rounds):
+        perm = rng.permutation(len(days))
+        top = 0.0
+        <span class="k">for</span> ind <span class="k">in</span> indicators:
+            x = np.array(c.asof_aligned(ind[<span class="s">&quot;series&quot;</span>], days))
+            r1, _ = c.pearson(x, y_ret[perm])
+            r2, _ = c.pearson(x, y_vol[perm])
+            <span class="k">if</span> math.isfinite(r1) <span class="k">and</span> math.isfinite(r2):
+                top = max(top, 0.6 * abs(r1) + 0.4 * abs(r2))
+        best.append(top)
+    <span class="k">return</span> {
+        <span class="s">&quot;rounds&quot;</span>: rounds,
+        <span class="s">&quot;mean_top_score&quot;</span>: float(np.mean(best)),
+        <span class="s">&quot;p95_top_score&quot;</span>: float(np.percentile(best, 95)),
+        <span class="s">&quot;max_top_score&quot;</span>: float(np.max(best)),
+    }
+
+</pre>
+    </figure>
+<p>问题二的核心是增量目标 d_t = log(1+v_t) − log(1+v_{t-1})。这个变换让模型在无信息时自然退化为朴素预测，从根本上杜绝"预测比朴素还差"的窘境。特征严格只用上一根及更早的量价，外部日指标滞后一个交易日。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">增量目标构造与特征工程</span><span class="fn">q2.py · L26–94</span></figcaption>
+      <pre class="code"><span class="k">def</span> prepare(bars, kept):
+    <span class="s">&quot;&quot;&quot;构造训练/测试特征与目标。
+
+    目标采用增量形式 d_t = log1p(vol_t) - log1p(vol_{t-1})，
+    预测时再叠加上一 bar 的对数成交量。这样当外部指标没有增量信息时，
+    模型自然退化为朴素预测，不会比&quot;沿用上一 bar&quot;更差。
+    &quot;&quot;&quot;</span>
+    train, test = c.split_bars(bars)
+    all_bars = bars
+    lags = algos.lag_volume_features(all_bars)
+    index = {id(b): i <span class="k">for</span> i, b <span class="k">in</span> enumerate(all_bars)}
+    <span class="k">def</span> features(subset):
+        rows = algos.build_bar_features(subset, all_bars, kept)
+        rows_lag = [lags[index[id(b)]] <span class="k">for</span> b <span class="k">in</span> subset]
+        cum = algos.intraday_cumulative(subset)
+        <span class="k">for</span> row, lg, cu <span class="k">in</span> zip(rows, rows_lag, cum):
+            row.update(lg)
+            row[<span class="s">&quot;cum_vol_share&quot;</span>] = cu
+            <span class="c"># 增量建模不使用上一 bar 的绝对水平，避免恒等复制朴素预测</span>
+            row.pop(<span class="s">&quot;log_vol_lag1&quot;</span>, <span class="k">None</span>)
+        <span class="k">return</span> rows
+    tr_rows = features(train)
+    te_rows = features(test)
+    cols = list(tr_rows[0].keys())
+    fills = algos.fill_features(tr_rows, te_rows, cols)
+    Xtr = algos.matrix(tr_rows, cols)
+    Xte = algos.matrix(te_rows, cols)
+    <span class="k">def</span> delta_target(subset):
+        out = []
+        <span class="k">for</span> b <span class="k">in</span> subset:
+            i = index[id(b)]
+            prev = all_bars[i - 1] <span class="k">if</span> i &gt; 0 <span class="k">else</span> b
+            cur = math.log1p(b[<span class="s">&quot;volume&quot;</span>])
+            base = math.log1p(prev[<span class="s">&quot;volume&quot;</span>])
+            out.append(cur - base <span class="k">if</span> prev[<span class="s">&quot;date&quot;</span>] == b[<span class="s">&quot;date&quot;</span>] <span class="k">else</span> 0.0)
+        <span class="k">return</span> np.array(out)
+    <span class="k">def</span> last_log(subset):
+        out = []
+        <span class="k">for</span> b <span class="k">in</span> subset:
+            i = index[id(b)]
+            prev = all_bars[i - 1] <span class="k">if</span> i &gt; 0 <span class="k">else</span> b
+            out.append(math.log1p(prev[<span class="s">&quot;volume&quot;</span>]))
+        <span class="k">return</span> np.array(out)
+    ytr = delta_target(train)
+    yte = delta_target(test)
+    base_te = last_log(test)
+    <span class="k">return</span> train, test, cols, Xtr, Xte, ytr, yte, fills, base_te
+
+
+<span class="k">def</span> naive_baselines(train, test, all_bars=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;两个无需训练的对照预测，返回原始成交量尺度。&quot;&quot;&quot;</span>
+    <span class="k">if</span> all_bars <span class="k">is</span> <span class="k">None</span>:
+        all_bars = train + test
+    index = {id(b): i <span class="k">for</span> i, b <span class="k">in</span> enumerate(all_bars)}
+    naive = []
+    <span class="k">for</span> b <span class="k">in</span> test:
+        i = index[id(b)]
+        <span class="k">if</span> i &gt; 0 <span class="k">and</span> all_bars[i - 1][<span class="s">&quot;date&quot;</span>] == b[<span class="s">&quot;date&quot;</span>]:
+            naive.append(all_bars[i - 1][<span class="s">&quot;volume&quot;</span>])
+        <span class="k">else</span>:
+            naive.append(b[<span class="s">&quot;volume&quot;</span>])
+    by_pos = {}
+    <span class="k">for</span> b <span class="k">in</span> train:
+        by_pos.setdefault(b[<span class="s">&quot;bar&quot;</span>], []).append(b[<span class="s">&quot;volume&quot;</span>])
+    pos_mean = np.array([np.mean(by_pos[b[<span class="s">&quot;bar&quot;</span>]]) <span class="k">for</span> b <span class="k">in</span> test])
+    <span class="k">return</span> np.array(naive), pos_mean
+
+
+<span class="k">def</span> full_prediction(alpha=100.0, bars=<span class="k">None</span>, kept=<span class="k">None</span>):</pre>
+    </figure>
+<p>问题三复用了同一框架，但多了一道前视排查：ret_lag1 必须是上一期相对上上期的收益，而不是当期收益；当期 OHLC 派生量换成上一期值；外部日指标再滞后一天。修正前后方向准确率从 98% 掉到 43%，这个落差本身就是最好的教学材料。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">价格预测的前视控制</span><span class="fn">q3.py · L28–66</span></figcaption>
+      <pre class="code"><span class="k">def</span> prepare(bars, kept, vol_pred, all_bars=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;构造价格预测的特征与收益率目标。&quot;&quot;&quot;</span>
+    <span class="k">if</span> all_bars <span class="k">is</span> <span class="k">None</span>:
+        all_bars = bars
+    train, test = c.split_bars(bars)
+    index = {id(b): i <span class="k">for</span> i, b <span class="k">in</span> enumerate(all_bars)}
+    <span class="k">def</span> features(subset, pred_slice):
+        rows = algos.build_bar_features(subset, all_bars, kept, for_price=<span class="k">True</span>)
+        <span class="k">for</span> row, vp <span class="k">in</span> zip(rows, pred_slice):
+            row[<span class="s">&quot;pred_log_volume&quot;</span>] = math.log1p(max(vp, 0.0))
+            row[<span class="s">&quot;pred_vol_vs_prev&quot;</span>] = row[<span class="s">&quot;pred_log_volume&quot;</span>] - row.get(<span class="s">&quot;log_vol_lag1&quot;</span>, row[<span class="s">&quot;pred_log_volume&quot;</span>])
+        <span class="k">return</span> rows
+    <span class="k">def</span> ret_target(subset):
+        out = []
+        <span class="k">for</span> b <span class="k">in</span> subset:
+            i = index[id(b)]
+            prev = all_bars[i - 1] <span class="k">if</span> i &gt; 0 <span class="k">else</span> b
+            out.append(b[<span class="s">&quot;close&quot;</span>] / prev[<span class="s">&quot;close&quot;</span>] - 1 <span class="k">if</span> prev[<span class="s">&quot;date&quot;</span>] == b[<span class="s">&quot;date&quot;</span>] <span class="k">else</span> 0.0)
+        <span class="k">return</span> np.array(out)
+    <span class="k">def</span> prev_close(subset):
+        out = []
+        <span class="k">for</span> b <span class="k">in</span> subset:
+            i = index[id(b)]
+            prev = all_bars[i - 1] <span class="k">if</span> i &gt; 0 <span class="k">else</span> b
+            out.append(prev[<span class="s">&quot;close&quot;</span>])
+        <span class="k">return</span> np.array(out)
+    ntr = len(train)
+    tr_rows = features(train, vol_pred[:ntr])
+    te_rows = features(test, vol_pred[ntr:])
+    cols = list(tr_rows[0].keys())
+    algos.fill_features(tr_rows, te_rows, cols)
+    Xtr = algos.matrix(tr_rows, cols)
+    Xte = algos.matrix(te_rows, cols)
+    <span class="k">return</span> (train, test, cols, Xtr, Xte,
+            ret_target(train), ret_target(test),
+            prev_close(train), prev_close(test))
+
+
+<span class="k">def</span> run(alpha=10.0, bars=<span class="k">None</span>, kept=<span class="k">None</span>, vol_pred=<span class="k">None</span>, write=<span class="k">True</span>):</pre>
+    </figure>
+<p>问题四按题面口径把预测转成仓位、算净值和三项绩效。信号在上一交易日末段生成、次日按实际收盘价成交，佣金双边各计一次；中证500日收益率按 90% 权重进入超额收益。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">回测与绩效计算</span><span class="fn">algos.py · L223–303</span></figcaption>
+      <pre class="code"><span class="k">def</span> backtest(test_bars, pred_close, fee_rate=0.003, threshold=0.0,
+             csi_returns=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;按日结算的组合回测。
+
+    pred_close[i] 是 t 时刻对 t+1 收盘价的预测；当日最后一 bar 的信号
+    决定次日持仓，次日用实际收盘价成交，避免前视。
+    &quot;&quot;&quot;</span>
+    by_day = {}
+    <span class="k">for</span> i, b <span class="k">in</span> enumerate(test_bars):
+        by_day.setdefault(b[<span class="s">&quot;date&quot;</span>], []).append(i)
+    days = sorted(by_day)
+    cash = 1_000_000.0
+    shares = 0.0
+    equity_rows = []
+    prev_equity = 1_000_000.0
+    trades = 0
+    turnover = 0.0
+    <span class="k">for</span> di, day <span class="k">in</span> enumerate(days):
+        idxs = by_day[day]
+        <span class="c"># 用上一交易日末段生成的次日信号；首日空仓建仓</span>
+        <span class="k">if</span> di &gt; 0:
+            sig_idx = by_day[days[di - 1]][-1]
+            <span class="c"># 预测相对当前收盘的变动方向</span>
+            j = sig_idx
+            <span class="k">if</span> j + 1 &lt; len(test_bars):
+                signal = (pred_close[j + 1] / test_bars[j][<span class="s">&quot;close&quot;</span>] - 1)
+            <span class="k">else</span>:
+                signal = 0.0
+            target = position_from_signal(signal, threshold)
+            day_close = test_bars[idxs[-1]][<span class="s">&quot;close&quot;</span>]
+            <span class="k">if</span> target == 1 <span class="k">and</span> shares == 0:
+                shares = cash * (1 - fee_rate) / day_close
+                cash = 0.0
+                trades += 1
+                turnover += 1.0
+            <span class="k">elif</span> target == 0 <span class="k">and</span> shares &gt; 0:
+                cash = shares * day_close * (1 - fee_rate)
+                shares = 0.0
+                trades += 1
+                turnover += 1.0
+        <span class="c"># 当日最后一个收盘价结算</span>
+        last_close = test_bars[idxs[-1]][<span class="s">&quot;close&quot;</span>]
+        equity = cash + shares * last_close
+        daily_ret = equity / prev_equity - 1 <span class="k">if</span> prev_equity <span class="k">else</span> 0.0
+        csi = csi_returns.get(day, 0.0) <span class="k">if</span> csi_returns <span class="k">else</span> 0.0
+        excess = daily_ret - csi * 0.9
+        equity_rows.append({
+            <span class="s">&quot;date&quot;</span>: day, <span class="s">&quot;equity&quot;</span>: equity, <span class="s">&quot;daily_ret&quot;</span>: daily_ret,
+            <span class="s">&quot;csi_ret&quot;</span>: csi, <span class="s">&quot;excess&quot;</span>: excess, <span class="s">&quot;position&quot;</span>: 1 <span class="k">if</span> shares &gt; 0 <span class="k">else</span> 0,
+            <span class="s">&quot;trades&quot;</span>: trades,
+        })
+        prev_equity = equity
+    <span class="k">return</span> equity_rows, {<span class="s">&quot;trades&quot;</span>: trades, <span class="s">&quot;turnover&quot;</span>: turnover}
+
+
+<span class="k">def</span> performance(equity_rows):
+    <span class="s">&quot;&quot;&quot;按题面说明计算三项绩效指标。&quot;&quot;&quot;</span>
+    rets = np.array([r[<span class="s">&quot;daily_ret&quot;</span>] <span class="k">for</span> r <span class="k">in</span> equity_rows], dtype=float)
+    excess = np.array([r[<span class="s">&quot;excess&quot;</span>] <span class="k">for</span> r <span class="k">in</span> equity_rows], dtype=float)
+    equity = np.array([r[<span class="s">&quot;equity&quot;</span>] <span class="k">for</span> r <span class="k">in</span> equity_rows], dtype=float)
+    total_return = float((np.prod(1 + rets) - 1) * 100)
+    t = len(excess)
+    mean_excess = float(np.mean(excess))
+    std_excess = float(np.std(excess, ddof=1)) <span class="k">if</span> t &gt; 1 <span class="k">else</span> 0.0
+    ir = mean_excess / std_excess <span class="k">if</span> std_excess <span class="k">else</span> 0.0
+    <span class="c"># 最大回撤：max_{i&lt;j} (D_i - D_j)/D_i</span>
+    peak = np.maximum.accumulate(equity)
+    drawdown = (peak - equity) / peak
+    max_dd = float(np.max(drawdown) * 100)
+    <span class="k">return</span> {
+        <span class="s">&quot;total_return_pct&quot;</span>: total_return,
+        <span class="s">&quot;information_ratio&quot;</span>: float(ir),
+        <span class="s">&quot;max_drawdown_pct&quot;</span>: max_dd,
+        <span class="s">&quot;mean_excess&quot;</span>: mean_excess,
+        <span class="s">&quot;std_excess&quot;</span>: std_excess,
+        <span class="s">&quot;final_equity&quot;</span>: float(equity[-1]),
+        <span class="s">&quot;trading_days&quot;</span>: t,
+    }
+
+
+<span class="k">def</span> csi500_daily_returns(indicators, days):</pre>
+    </figure>
+<p>最后是独立验算。它不 import 求解器，而是重新读附表和 CSV，用题面公式逐项复算。其中 q3.noleak 直接检查预测与实际收益的相关系数，q4.csi 从附表中证500列重算日收益率，把"算得对"和"没作弊"分开证明。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">回测主流程与灵敏度实跑</span><span class="fn">q4.py · L31–97</span></figcaption>
+      <pre class="code"><span class="k">def</span> run(threshold=0.0, bars=<span class="k">None</span>, kept=<span class="k">None</span>, vol_pred=<span class="k">None</span>, write=<span class="k">True</span>):
+    <span class="k">if</span> bars <span class="k">is</span> <span class="k">None</span>:
+        bars = c.load_minute()
+    <span class="k">if</span> kept <span class="k">is</span> <span class="k">None</span>:
+        _, kept, _ = __import__(<span class="s">&quot;q1&quot;</span>).run_selection(bars, c.load_external())
+    <span class="k">if</span> vol_pred <span class="k">is</span> <span class="k">None</span>:
+        vol_pred = __import__(<span class="s">&quot;q2&quot;</span>).full_prediction(
+            alpha=100.0, bars=bars, kept=kept)
+    p3, pred_close, test, _ = __import__(<span class="s">&quot;q3&quot;</span>).run(
+        alpha=10.0, bars=bars, kept=kept, vol_pred=vol_pred, write=write)
+    indicators = c.load_external()
+    all_days = sorted({b[<span class="s">&quot;date&quot;</span>] <span class="k">for</span> b <span class="k">in</span> bars})
+    all_csi = algos.csi500_daily_returns(indicators, all_days)
+    test_csi = {d: all_csi.get(d, 0.0) <span class="k">for</span> d <span class="k">in</span> sorted({b[<span class="s">&quot;date&quot;</span>] <span class="k">for</span> b <span class="k">in</span> test})}
+    equity_rows, extras = algos.backtest(
+        test, pred_close, fee_rate=0.003, threshold=threshold,
+        csi_returns=test_csi)
+    perf = algos.performance(equity_rows)
+    benchmark = algos.buy_hold_benchmark(test)
+    <span class="c"># 阈值灵敏度：实跑多档信号门槛</span>
+    sens = []
+    <span class="k">for</span> th <span class="k">in</span> (0.0, 0.0005, 0.001, 0.002):
+        rows, _ = algos.backtest(test, pred_close, fee_rate=0.003,
+                                 threshold=th, csi_returns=test_csi)
+        m = algos.performance(rows)
+        sens.append({<span class="s">&quot;threshold&quot;</span>: th, <span class="s">&quot;total_return_pct&quot;</span>: c.rounded(m[<span class="s">&quot;total_return_pct&quot;</span>], 4),
+                     <span class="s">&quot;information_ratio&quot;</span>: c.rounded(m[<span class="s">&quot;information_ratio&quot;</span>], 4),
+                     <span class="s">&quot;max_drawdown_pct&quot;</span>: c.rounded(m[<span class="s">&quot;max_drawdown_pct&quot;</span>], 4),
+                     <span class="s">&quot;trades&quot;</span>: rows[-1][<span class="s">&quot;trades&quot;</span>] <span class="k">if</span> rows <span class="k">else</span> 0})
+    <span class="c"># 佣金灵敏度：0.3% 题面值，对照 0.15% 与 0.6%</span>
+    fee_sens = []
+    <span class="k">for</span> fee <span class="k">in</span> (0.0015, 0.003, 0.006):
+        rows, _ = algos.backtest(test, pred_close, fee_rate=fee,
+                                 threshold=threshold, csi_returns=test_csi)
+        m = algos.performance(rows)
+        fee_sens.append({<span class="s">&quot;fee_rate&quot;</span>: fee, <span class="s">&quot;total_return_pct&quot;</span>: c.rounded(m[<span class="s">&quot;total_return_pct&quot;</span>], 4)})
+    <span class="k">if</span> write:
+        header = [<span class="s">&quot;日期&quot;</span>, <span class="s">&quot;当日收益率&quot;</span>, <span class="s">&quot;中证500收益率&quot;</span>, <span class="s">&quot;超额收益率&quot;</span>,
+                  <span class="s">&quot;期末总资产&quot;</span>, <span class="s">&quot;持仓标志&quot;</span>, <span class="s">&quot;累计交易次数&quot;</span>]
+        rows = [[
+            r[<span class="s">&quot;date&quot;</span>].isoformat(), c.rounded(r[<span class="s">&quot;daily_ret&quot;</span>], 8),
+            c.rounded(r[<span class="s">&quot;csi_ret&quot;</span>], 8), c.rounded(r[<span class="s">&quot;excess&quot;</span>], 8),
+            c.rounded(r[<span class="s">&quot;equity&quot;</span>], 2), r[<span class="s">&quot;position&quot;</span>], r[<span class="s">&quot;trades&quot;</span>],
+        ] <span class="k">for</span> r <span class="k">in</span> equity_rows]
+        c.write_csv(<span class="s">&quot;result4.csv&quot;</span>, header, rows)
+    result = {
+        <span class="s">&quot;metrics&quot;</span>: {k: (c.rounded(v, 6) <span class="k">if</span> isinstance(v, float) <span class="k">else</span> v)
+                    <span class="k">for</span> k, v <span class="k">in</span> perf.items()},
+        <span class="s">&quot;buy_hold_return_pct&quot;</span>: c.rounded(benchmark, 4),
+        <span class="s">&quot;trades&quot;</span>: extras[<span class="s">&quot;trades&quot;</span>],
+        <span class="s">&quot;threshold&quot;</span>: threshold,
+        <span class="s">&quot;threshold_sensitivity&quot;</span>: sens,
+        <span class="s">&quot;fee_sensitivity&quot;</span>: fee_sens,
+        <span class="s">&quot;initial_capital&quot;</span>: 1_000_000,
+        <span class="s">&quot;commission_rate&quot;</span>: 0.003,
+    }
+    print(<span class="s">&quot;[Q4] 总收益率=%.3f%%，信息比率=%.4f，最大回撤=%.3f%%，交易 %d 次；买入持有 %.3f%%&quot;</span> % (
+        perf[<span class="s">&quot;total_return_pct&quot;</span>], perf[<span class="s">&quot;information_ratio&quot;</span>],
+        perf[<span class="s">&quot;max_drawdown_pct&quot;</span>], extras[<span class="s">&quot;trades&quot;</span>], benchmark))
+    <span class="k">return</span> result, equity_rows
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    mode = <span class="s">&quot;all&quot;</span> <span class="k">if</span> len(sys.argv) &gt; 1 <span class="k">and</span> sys.argv[1] == <span class="s">&quot;all&quot;</span> <span class="k">else</span> <span class="s">&quot;one&quot;</span>
+    res, _ = run(threshold=0.0)
+    <span class="k">if</span> mode == <span class="s">&quot;one&quot;</span>:
+        c.write_json(<span class="s">&quot;results.json&quot;</span>, {<span class="s">&quot;problem4&quot;</span>: res, <span class="s">&quot;meta&quot;</span>: {<span class="s">&quot;mode&quot;</span>: <span class="s">&quot;one&quot;</span>}})</pre>
+    </figure>
+<h3>3.5 五个容易做错的地方</h3>
+<ul>
+<li>把当期收益写进特征：方向准确率会虚高到 98%，实盘毫无价值；</li>
+<li>月频宏观指标不滞后：等于提前知道未来发布的数据；</li>
+<li>直接预测价格水平：R² 接近 1，但只是复制上一根价格；</li>
+<li>佣金只算单边：回测收益被系统性高估；</li>
+<li>最大回撤用./初始净值：分母必须是历史峰值而非初始值。</li>
+</ul>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">照着做</span>
+    </div>
+    <h3>步骤 1　核对题源与数据</h3>
+<p>打开题面 PDF，抄下四问的目标、训练/测试日期和三项绩效公式；打开附表确认 8 个工作表的名称与列。做错会怎样：日期切错一天，测试集 bar 数就从 912 变成别的数，后面所有指标都失去可比性。排查方向是先看 load_minute 与 split_bars 的打印。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">行情加载与日期硬校验</span><span class="fn">common.py · L116–170</span></figcaption>
+      <pre class="code"><span class="k">def</span> load_minute():
+    <span class="s">&quot;&quot;&quot;返回按时间升序的 5 分钟 bar 列表。
+
+    每条含 date/time/dt/bar/close/volume/amount/open/high/low。
+    每日 48 根 bar，bar 取 0..47；跨日按 date 分组重排。
+    &quot;&quot;&quot;</span>
+    rows = read_sheet(<span class="s">&quot;数字经济版块信息&quot;</span>)
+    head = rows[0]
+    cols = {name: i <span class="k">for</span> i, name <span class="k">in</span> enumerate(head) <span class="k">if</span> isinstance(name, str)}
+    raw = []
+    <span class="k">for</span> row <span class="k">in</span> rows[1:]:
+        serial = row[cols[<span class="s">&quot;时间&quot;</span>]]
+        <span class="k">if</span> <span class="k">not</span> isinstance(serial, (int, float)):
+            <span class="k">continue</span>
+        stamp = excel_date(serial)
+        raw.append({
+            <span class="s">&quot;dt&quot;</span>: stamp,
+            <span class="s">&quot;date&quot;</span>: stamp.date(),
+            <span class="s">&quot;serial&quot;</span>: float(serial),
+            <span class="s">&quot;open&quot;</span>: float(row[cols[<span class="s">&quot;开盘价&quot;</span>]]),
+            <span class="s">&quot;close&quot;</span>: float(row[cols[<span class="s">&quot;收盘价&quot;</span>]]),
+            <span class="s">&quot;high&quot;</span>: float(row[cols[<span class="s">&quot;最高价&quot;</span>]]),
+            <span class="s">&quot;low&quot;</span>: float(row[cols[<span class="s">&quot;最低价&quot;</span>]]),
+            <span class="s">&quot;volume&quot;</span>: float(row[cols[<span class="s">&quot;成交量&quot;</span>]]),
+            <span class="s">&quot;amount&quot;</span>: float(row[cols[<span class="s">&quot;成交额&quot;</span>]]),
+        })
+    raw.sort(key=<span class="k">lambda</span> r: r[<span class="s">&quot;serial&quot;</span>])
+    buckets = {}
+    <span class="k">for</span> rec <span class="k">in</span> raw:
+        buckets.setdefault(rec[<span class="s">&quot;date&quot;</span>], []).append(rec)
+    ordered = []
+    <span class="k">for</span> day <span class="k">in</span> sorted(buckets):
+        bars = buckets[day]
+        intraday = {(b[<span class="s">&quot;dt&quot;</span>].hour, b[<span class="s">&quot;dt&quot;</span>].minute): b <span class="k">for</span> b <span class="k">in</span> bars}
+        keys = sorted(intraday)
+        pos = {key: i <span class="k">for</span> i, key <span class="k">in</span> enumerate(keys)}
+        <span class="k">for</span> key <span class="k">in</span> keys:
+            item = intraday[key]
+            item[<span class="s">&quot;bar&quot;</span>] = pos[key]
+            ordered.append(item)
+    <span class="k">return</span> ordered
+
+
+<span class="k">def</span> split_bars(bars):
+    <span class="s">&quot;&quot;&quot;按题面日期切训练/测试集，返回 (train, test)，并校验边界不重叠。&quot;&quot;&quot;</span>
+    train = [b <span class="k">for</span> b <span class="k">in</span> bars <span class="k">if</span> b[<span class="s">&quot;date&quot;</span>] &lt;= TRAIN_END]
+    test = [b <span class="k">for</span> b <span class="k">in</span> bars <span class="k">if</span> TEST_START &lt;= b[<span class="s">&quot;date&quot;</span>] &lt;= TEST_END]
+    <span class="k">if</span> <span class="k">not</span> train <span class="k">or</span> <span class="k">not</span> test:
+        <span class="k">raise</span> ValueError(<span class="s">&quot;训练或测试集为空，检查题面日期与附表是否一致&quot;</span>)
+    <span class="k">if</span> max(b[<span class="s">&quot;date&quot;</span>] <span class="k">for</span> b <span class="k">in</span> train) &gt;= min(b[<span class="s">&quot;date&quot;</span>] <span class="k">for</span> b <span class="k">in</span> test):
+        <span class="k">raise</span> ValueError(<span class="s">&quot;训练/测试日期重叠，存在前视风险&quot;</span>)
+    <span class="k">return</span> train, test
+
+
+<span class="k">def</span> daily_from_bars(bars):</pre>
+    </figure>
+<h3>步骤 2　跑通问题一</h3>
+<p>执行 <code>python q1.py</code>，观察 result1.csv 是否 51 行、入选是否 12 项、首位是否 VMACD。做错会怎样：如果入选为 0，多半是相关阈值或 p 值条件过严；如果入选超过 12，检查去冗余循环是否漏掉 break。排查方向是打印每个候选的 score 与 p 值分布。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">问题一主流程</span><span class="fn">q1.py · L90–131</span></figcaption>
+      <pre class="code"><span class="k">def</span> summary(table, kept, baseline, sensitivity):
+    scored = [t <span class="k">for</span> t <span class="k">in</span> table <span class="k">if</span> math.isfinite(t[<span class="s">&quot;score&quot;</span>])]
+    <span class="k">return</span> {
+        <span class="s">&quot;n_candidates&quot;</span>: len(table),
+        <span class="s">&quot;n_scored&quot;</span>: len(scored),
+        <span class="s">&quot;n_selected&quot;</span>: len(kept),
+        <span class="s">&quot;selected&quot;</span>: [
+            {<span class="s">&quot;name&quot;</span>: k[<span class="s">&quot;name&quot;</span>], <span class="s">&quot;group&quot;</span>: k[<span class="s">&quot;group&quot;</span>], <span class="s">&quot;freq&quot;</span>: k[<span class="s">&quot;freq&quot;</span>],
+             <span class="s">&quot;r_ret&quot;</span>: c.rounded(k[<span class="s">&quot;r_ret&quot;</span>]), <span class="s">&quot;r_vol&quot;</span>: c.rounded(k[<span class="s">&quot;r_vol&quot;</span>]),
+             <span class="s">&quot;rho&quot;</span>: c.rounded(k[<span class="s">&quot;rho&quot;</span>]), <span class="s">&quot;p_ret&quot;</span>: c.rounded(k[<span class="s">&quot;p_ret&quot;</span>], 8),
+             <span class="s">&quot;score&quot;</span>: c.rounded(k[<span class="s">&quot;score&quot;</span>])}
+            <span class="k">for</span> k <span class="k">in</span> kept
+        ],
+        <span class="s">&quot;permutation_baseline&quot;</span>: baseline,
+        <span class="s">&quot;threshold_sensitivity&quot;</span>: sensitivity,
+        <span class="s">&quot;baseline_separation&quot;</span>: c.rounded(
+            kept[0][<span class="s">&quot;score&quot;</span>] - baseline[<span class="s">&quot;p95_top_score&quot;</span>]) <span class="k">if</span> kept <span class="k">else</span> <span class="k">None</span>,
+    }
+
+
+<span class="k">def</span> main(mode=<span class="s">&quot;one&quot;</span>):
+    bars = c.load_minute()
+    indicators = c.load_external()
+    table, kept, daily = run_selection(bars, indicators)
+    write_result1(table)
+    baseline = permutation_baseline(indicators, daily)
+    sens = threshold_sensitivity(bars, indicators)
+    result = summary(table, kept, baseline, sens)
+    print(<span class="s">&quot;[Q1] 候选 %d 项，入选 %d 项；首位 %s（综合分 %.4f）&quot;</span> % (
+        result[<span class="s">&quot;n_candidates&quot;</span>], result[<span class="s">&quot;n_selected&quot;</span>],
+        result[<span class="s">&quot;selected&quot;</span>][0][<span class="s">&quot;name&quot;</span>], result[<span class="s">&quot;selected&quot;</span>][0][<span class="s">&quot;score&quot;</span>]))
+    print(<span class="s">&quot;[Q1] 打乱对照 P95=%.4f，实选首位高出 %.4f&quot;</span> % (
+        baseline[<span class="s">&quot;p95_top_score&quot;</span>], result[<span class="s">&quot;baseline_separation&quot;</span>]))
+    <span class="k">if</span> mode == <span class="s">&quot;all&quot;</span>:
+        <span class="k">return</span> result, bars, indicators, kept
+    c.write_json(<span class="s">&quot;results.json&quot;</span>, {<span class="s">&quot;problem1&quot;</span>: result, <span class="s">&quot;meta&quot;</span>: {<span class="s">&quot;mode&quot;</span>: <span class="s">&quot;one&quot;</span>}})
+    <span class="k">return</span> result, bars, indicators, kept
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    mode = <span class="s">&quot;all&quot;</span> <span class="k">if</span> len(sys.argv) &gt; 1 <span class="k">and</span> sys.argv[1] == <span class="s">&quot;all&quot;</span> <span class="k">else</span> <span class="s">&quot;one&quot;</span>
+    main(mode)</pre>
+    </figure>
+<h3>步骤 3　跑通问题二与问题三</h3>
+<p>依次执行 <code>python q2.py</code> 和 <code>python q3.py</code>。预期问题二 MAPE 约 18.6%、问题三方向准确率约 43%。做错会怎样：若问题三方向准确率突然超过 90%，立即停下去查特征里有没有 b["close"] 的当期值。排查方向是对比 q3.noleak 的相关系数是否超过 0.95。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 15</span><span class="tt">问题三评估与前视排查</span><span class="fn">q3.py · L66–115</span></figcaption>
+      <pre class="code"><span class="k">def</span> run(alpha=10.0, bars=<span class="k">None</span>, kept=<span class="k">None</span>, vol_pred=<span class="k">None</span>, write=<span class="k">True</span>):
+    <span class="k">if</span> bars <span class="k">is</span> <span class="k">None</span>:
+        bars = c.load_minute()
+    <span class="k">if</span> kept <span class="k">is</span> <span class="k">None</span>:
+        _, kept, _ = __import__(<span class="s">&quot;q1&quot;</span>).run_selection(bars, c.load_external())
+    <span class="k">if</span> vol_pred <span class="k">is</span> <span class="k">None</span>:
+        vol_pred = __import__(<span class="s">&quot;q2&quot;</span>).full_prediction(
+            alpha=100.0, bars=bars, kept=kept)
+    (train, test, cols, Xtr, Xte, ytr, yte,
+     pclose_tr, pclose_te) = prepare(bars, kept, vol_pred)
+    model = algos.RidgeModel(alpha).fit(Xtr, ytr)
+    pred_ret = np.clip(model.predict(Xte), -0.05, 0.05)
+    pred_close = pclose_te * (1 + pred_ret)
+    actual_close = np.array([b[<span class="s">&quot;close&quot;</span>] <span class="k">for</span> b <span class="k">in</span> test])
+    <span class="c"># 方向准确率：预测当期收益率与实际当期收益率的符号一致率（同日 bar）</span>
+    same_day = np.array([b[<span class="s">&quot;bar&quot;</span>] &gt; 0 <span class="k">for</span> b <span class="k">in</span> test])
+    actual_ret = np.array([
+        b[<span class="s">&quot;close&quot;</span>] / test[i - 1][<span class="s">&quot;close&quot;</span>] - 1 <span class="k">if</span> b[<span class="s">&quot;bar&quot;</span>] &gt; 0 <span class="k">else</span> 0.0
+        <span class="k">for</span> i, b <span class="k">in</span> enumerate(test)])
+    dir_acc = float(np.mean(
+        np.sign(pred_ret[same_day]) == np.sign(actual_ret[same_day])))
+    metrics = {
+        <span class="s">&quot;rmse&quot;</span>: c.rmse(actual_close, pred_close),
+        <span class="s">&quot;mae&quot;</span>: c.mae(actual_close, pred_close),
+        <span class="s">&quot;mape&quot;</span>: c.mape(actual_close, pred_close),
+        <span class="s">&quot;direction_accuracy&quot;</span>: dir_acc,
+        <span class="s">&quot;n_train&quot;</span>: len(train), <span class="s">&quot;n_test&quot;</span>: len(test), <span class="s">&quot;alpha&quot;</span>: alpha,
+    }
+    <span class="c"># 对照 1：随机游走，价格沿用上一根</span>
+    rw_close = pclose_te.copy()
+    metrics[<span class="s">&quot;rw_rmse&quot;</span>] = c.rmse(actual_close, rw_close)
+    metrics[<span class="s">&quot;rw_mape&quot;</span>] = c.mape(actual_close, rw_close)
+    metrics[<span class="s">&quot;improvement_vs_rw_pct&quot;</span>] = (
+        (metrics[<span class="s">&quot;rw_mape&quot;</span>] - metrics[<span class="s">&quot;mape&quot;</span>]) / metrics[<span class="s">&quot;rw_mape&quot;</span>] * 100)
+    <span class="c"># 对照 2：同 bar 位置的训练期平均收益</span>
+    by_pos = {}
+    <span class="k">for</span> i, b <span class="k">in</span> enumerate(train):
+        by_pos.setdefault(b[<span class="s">&quot;bar&quot;</span>], []).append(ytr[i])
+    pos_ret = np.array([np.mean(by_pos.get(b[<span class="s">&quot;bar&quot;</span>], [0.0])) <span class="k">for</span> b <span class="k">in</span> test])
+    pos_close = pclose_te * (1 + np.clip(pos_ret, -0.05, 0.05))
+    metrics[<span class="s">&quot;posbar_rmse&quot;</span>] = c.rmse(actual_close, pos_close)
+    <span class="c"># 灵敏度实跑</span>
+    curve = []
+    <span class="k">for</span> a <span class="k">in</span> ALPHAS:
+        m = algos.RidgeModel(a).fit(Xtr, ytr)
+        pr = np.clip(m.predict(Xte), -0.05, 0.05)
+        pc = pclose_te * (1 + pr)
+        curve.append({<span class="s">&quot;alpha&quot;</span>: a, <span class="s">&quot;rmse&quot;</span>: c.rmse(actual_close, pc),
+                      <span class="s">&quot;direction_accuracy&quot;</span>: float(np.mean(
+                          np.sign(pr[same_day]) == np.sign(actual_ret[same_day])))})</pre>
+    </figure>
+<h3>步骤 4　回测与绩效</h3>
+<p>执行 <code>python q4.py</code>，对照 result4.csv 的手算前两行收益率。预期总收益率 -9.816%、最大回撤 9.816%。做错会怎样：若最大回撤大于总亏损，说明分母用了初始值或峰值更新顺序错了。排查方向是逐日打印 peak 与 drawdown。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 16</span><span class="tt">问题二评估与灵敏度实跑</span><span class="fn">q2.py · L119–181</span></figcaption>
+      <pre class="code"><span class="k">def</span> run(alpha=100.0, bars=<span class="k">None</span>, kept=<span class="k">None</span>, write=<span class="k">True</span>):
+    <span class="k">if</span> bars <span class="k">is</span> <span class="k">None</span>:
+        bars = c.load_minute()
+    <span class="k">if</span> kept <span class="k">is</span> <span class="k">None</span>:
+        _, kept, _ = __import__(<span class="s">&quot;q1&quot;</span>).run_selection(bars, c.load_external())
+    train, test, cols, Xtr, Xte, ytr, yte, fills, base_te = prepare(bars, kept)
+    model = algos.RidgeModel(alpha).fit(Xtr, ytr)
+    pred_delta = model.predict(Xte)
+    pred_log = base_te + pred_delta
+    true_log = base_te + yte
+    pred = np.clip(np.expm1(pred_log), 0, <span class="k">None</span>)
+    actual = np.expm1(true_log)
+    metrics = {
+        <span class="s">&quot;rmse&quot;</span>: c.rmse(actual, pred),
+        <span class="s">&quot;mae&quot;</span>: c.mae(actual, pred),
+        <span class="s">&quot;mape&quot;</span>: c.mape(actual, pred),
+        <span class="s">&quot;r2_log&quot;</span>: c.r2_score(true_log, pred_log),
+        <span class="s">&quot;n_train&quot;</span>: len(train), <span class="s">&quot;n_test&quot;</span>: len(test), <span class="s">&quot;alpha&quot;</span>: alpha,
+    }
+    naive, pos_mean = naive_baselines(train, test, bars)
+    metrics[<span class="s">&quot;naive_rmse&quot;</span>] = c.rmse(actual, naive)
+    metrics[<span class="s">&quot;posmean_rmse&quot;</span>] = c.rmse(actual, pos_mean)
+    metrics[<span class="s">&quot;improvement_vs_naive_pct&quot;</span>] = (
+        (metrics[<span class="s">&quot;naive_rmse&quot;</span>] - metrics[<span class="s">&quot;rmse&quot;</span>]) / metrics[<span class="s">&quot;naive_rmse&quot;</span>] * 100)
+    <span class="c"># 灵敏度实跑</span>
+    curve = []
+    <span class="k">for</span> a <span class="k">in</span> ALPHAS:
+        m = algos.RidgeModel(a).fit(Xtr, ytr)
+        pl = base_te + m.predict(Xte)
+        curve.append({<span class="s">&quot;alpha&quot;</span>: a, <span class="s">&quot;rmse&quot;</span>: c.rmse(actual, np.clip(np.expm1(pl), 0, <span class="k">None</span>)),
+                      <span class="s">&quot;r2_log&quot;</span>: c.r2_score(true_log, pl)})
+    <span class="k">if</span> write:
+        header = [<span class="s">&quot;日期&quot;</span>, <span class="s">&quot;时间&quot;</span>, <span class="s">&quot;第几根bar&quot;</span>, <span class="s">&quot;实际成交量&quot;</span>, <span class="s">&quot;预测成交量&quot;</span>,
+                  <span class="s">&quot;上一bar朴素预测&quot;</span>, <span class="s">&quot;同bar历史均值&quot;</span>, <span class="s">&quot;预测对数成交量&quot;</span>]
+        rows = []
+        naive, pos_mean = naive_baselines(train, test, bars)
+        <span class="k">for</span> i, b <span class="k">in</span> enumerate(test):
+            rows.append([
+                b[<span class="s">&quot;date&quot;</span>].isoformat(), b[<span class="s">&quot;dt&quot;</span>].strftime(<span class="s">&quot;%H:%M&quot;</span>), b[<span class="s">&quot;bar&quot;</span>],
+                c.rounded(actual[i], 2), c.rounded(pred[i], 2),
+                c.rounded(naive[i], 2), c.rounded(pos_mean[i], 2),
+                c.rounded(pred_log[i]),
+            ])
+        c.write_csv(<span class="s">&quot;result2.csv&quot;</span>, header, rows)
+    top = model.top_features(cols, k=10)
+    result = {
+        <span class="s">&quot;metrics&quot;</span>: metrics,
+        <span class="s">&quot;sensitivity&quot;</span>: curve,
+        <span class="s">&quot;top_features&quot;</span>: [{<span class="s">&quot;name&quot;</span>: n, <span class="s">&quot;abs_coef&quot;</span>: c.rounded(v, 4)} <span class="k">for</span> n, v <span class="k">in</span> top],
+    }
+    print(<span class="s">&quot;[Q2] 测试 RMSE=%.0f，MAPE=%.2f%%，对数R2=%.4f；较朴素降 %.1f%%&quot;</span> % (
+        metrics[<span class="s">&quot;rmse&quot;</span>], metrics[<span class="s">&quot;mape&quot;</span>], metrics[<span class="s">&quot;r2_log&quot;</span>],
+        metrics[<span class="s">&quot;improvement_vs_naive_pct&quot;</span>]))
+    <span class="k">return</span> result, pred, test, actual
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    mode = <span class="s">&quot;all&quot;</span> <span class="k">if</span> len(sys.argv) &gt; 1 <span class="k">and</span> sys.argv[1] == <span class="s">&quot;all&quot;</span> <span class="k">else</span> <span class="s">&quot;one&quot;</span>
+    bars = c.load_minute()
+    _, kept, _ = __import__(<span class="s">&quot;q1&quot;</span>).run_selection(bars, c.load_external())
+    res, _, _, _ = run(alpha=100.0, bars=bars, kept=kept, write=<span class="k">True</span>)
+    <span class="k">if</span> mode == <span class="s">&quot;one&quot;</span>:
+        c.write_json(<span class="s">&quot;results.json&quot;</span>, {<span class="s">&quot;problem2&quot;</span>: res, <span class="s">&quot;meta&quot;</span>: {<span class="s">&quot;mode&quot;</span>: <span class="s">&quot;one&quot;</span>}})</pre>
+    </figure>
+<h3>步骤 5　一键复跑与验算</h3>
+<p>执行 <code>python run_all.py</code>，再用 <code>python 验算/audit.py</code> 验收。12 项全部 passed 才算完成。做错会怎样：若干净复跑结果与交付文件不一致，通常是把时间戳写进了 results.json；本案例只把 elapsed_s 放进 meta，验收配置显式忽略该字段。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 17</span><span class="tt">一键入口与结果汇总</span><span class="fn">run_all.py · L16–53</span></figcaption>
+      <pre class="code"><span class="k">def</span> main():
+    t0 = time.time()
+    bars = c.load_minute()
+    indicators = c.load_external()
+    print(<span class="s">&quot;[RUN] 5分钟 bar %d 根，候选指标 %d 项&quot;</span> % (len(bars), len(indicators)))
+    <span class="c"># 问题一完整结果与对照</span>
+    q1_table, q1_kept, daily = q1.run_selection(bars, indicators)
+    q1.write_result1(q1_table)
+    baseline = q1.permutation_baseline(indicators, daily)
+    sens1 = q1.threshold_sensitivity(bars, indicators)
+    p1 = q1.summary(q1_table, q1_kept, baseline, sens1)
+    print(<span class="s">&quot;[Q1] 入选 %d 项，首位 %s&quot;</span> % (p1[<span class="s">&quot;n_selected&quot;</span>], p1[<span class="s">&quot;selected&quot;</span>][0][<span class="s">&quot;name&quot;</span>]))
+
+    p2, _, _, _ = q2.run(alpha=100.0, bars=bars, kept=q1_kept, write=<span class="k">True</span>)
+    vol_pred = q2.full_prediction(alpha=100.0, bars=bars, kept=q1_kept)
+    p3, pred_close, test, actual_close = q3.run(
+        alpha=10.0, bars=bars, kept=q1_kept, vol_pred=vol_pred, write=<span class="k">True</span>)
+    p4, equity_rows = q4.run(
+        threshold=0.0, bars=bars, kept=q1_kept,
+        vol_pred=vol_pred, write=<span class="k">True</span>)
+
+    elapsed = time.time() - t0
+    results = {
+        <span class="s">&quot;meta&quot;</span>: {
+            <span class="s">&quot;title&quot;</span>: <span class="s">&quot;第十四届华中杯 B 题 量化投资问题&quot;</span>,
+            <span class="s">&quot;mode&quot;</span>: <span class="s">&quot;all&quot;</span>, <span class="s">&quot;elapsed_s&quot;</span>: round(elapsed, 2),
+            <span class="s">&quot;train_range&quot;</span>: <span class="s">&quot;2021-07-14 至 2021-12-31&quot;</span>,
+            <span class="s">&quot;test_range&quot;</span>: <span class="s">&quot;2022-01-04 至 2022-01-28&quot;</span>,
+            <span class="s">&quot;n_bars&quot;</span>: len(bars), <span class="s">&quot;n_candidates&quot;</span>: len(indicators),
+        },
+        <span class="s">&quot;problem1&quot;</span>: p1, <span class="s">&quot;problem2&quot;</span>: p2, <span class="s">&quot;problem3&quot;</span>: p3, <span class="s">&quot;problem4&quot;</span>: p4,
+    }
+    c.write_json(<span class="s">&quot;results.json&quot;</span>, results)
+    print(<span class="s">&quot;[RUN] 完成，用时 %.1fs，results.json 已写出&quot;</span> % elapsed)
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    main()</pre>
+    </figure>
+<h3>步骤 6　阅读交付页面</h3>
+<p>依次打开成果页、动画总页与四问分镜、复现工作台，核对页面上的数字是否与 results.json 一致。所有关键数字都通过 Metrics 绑定，页面不是手工抄数，改结果后重新生成即可同步。</p>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">对答案</span>
+    </div>
+    <h3>5.1 六行自证表</h3>
+<table><tr><th>检查项</th><th>实测</th><th>口径来源</th><th>是否自洽</th></tr>
+<tr><td>5 分钟 bar 数</td><td>6,240（130×48）</td><td>数字经济版块信息</td><td>是</td></tr>
+<tr><td>训练/测试 bar</td><td>5,328 / 912</td><td>题面日期切分</td><td>是</td></tr>
+<tr><td>入选指标</td><td>12 项，首位 VMACD</td><td>双目标评分 + 去冗余</td><td>是</td></tr>
+<tr><td>成交量 MAPE</td><td>18.57%，较朴素降 54.6%</td><td>result2.csv 逐行复算</td><td>是</td></tr>
+<tr><td>预测/实际收益相关</td><td>0.0514 &lt; 0.95</td><td>q3.noleak</td><td>是</td></tr>
+<tr><td>三项绩效</td><td>-9.816% / -0.011 / 9.816%</td><td>题面说明 1/2/3</td><td>是</td></tr></table>
+<h3>5.2 结果量级归因</h3>
+<p>策略总亏损与最大回撤数值相同，说明净值在测试期几乎没有像样反弹，峰值就是期初。这不是计算错误，而是 19 个交易日单边下行的直接结果。同期买入持有亏 13.89%，策略靠"预测弱就空仓"避开约 4 个百分点亏损，但因为信号门槛稍高就完全不触发，风控收益的天花板很低。</p>
+<p>成交量预测比朴素好 54.6%，而价格预测不如随机游走，两者看似矛盾，其实反映了不同序列的可预测性差异：成交量有强烈的日内周期与持续性，价格增量则接近鞅。把量的可预测性误当成价的可预测性，是量化新手最容易踩的坑。</p>
+<h3>5.3 验算边界</h3>
+<p>12 项验算保证的是计算口径自洽、无前视泄漏、结果与页面一致；它不证明模型有统计显著的盈利能力，也不证明线性模型是最优选择。若要把策略用于实盘，还需补充滚动样本外检验、非线性模型对照与交易成本敏感性分析。</p>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">带走什么</span>
+    </div>
+    <p>做完本案例，应当带走三条可迁移的经验。第一，数据口径先于模型：6,240 根 bar 的排序、48 根/日的校验、月频指标的 asof 对齐，任何一条做错，后面再精巧的模型也只是在拟合错误数据。第二，增量建模是高频序列的安全默认值：它让模型在无信息时退回朴素预测，避免"越学越差"。第三，前视排查必须制度化：把预测与实际收益相关系数写进验算，用打乱对照给出经验基线，让"高胜率"接受检验而不是被直接写进论文。</p>
+<p>从结果看，本题的答案带有明显的反面教材价值。成交量可预测而价格不可预测，弱预测叠加 0.3% 双边佣金后无法产生稳健超额，策略的价值主要体现在风控而非收益。承认这个结论，比包装一个漂亮的回测曲线更接近量化投资的真实面貌。</p>
+<p>下一步可以做的三件事：把岭回归换成树模型或轻量神经网络，检验线性假设是否限制了价格预测；把回测扩展到更长样本并做滚动验证，降低 19 日窗口的偶然性；引入涨跌停、T+1 与冲击成本，让虚拟指数交易更接近个股实盘。</p>
+<div class="note">小结：四问一条链，口径要统一；量可预测、价难预测；先排查泄漏，再谈收益；绩效必须按题面公式独立复算。</div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+<style>.mmbindbar{margin:20px 0;padding:12px 16px;background:#f0faf8;border:1px solid #dcebeb;border-radius:10px;font-size:12px;color:#0b6e68}.mmbindbar b{display:block;color:#12252c;font-size:13px;margin-bottom:6px}.mmbindbar span{display:inline-block;margin:2px 8px 2px 0}</style><div class="mmbindbar"><b>核心结果（与 results.json 绑定）</b><span>收盘价 MAPE：<b style="display:inline"><span data-mm-value="m-q3mape">0.1286%</span></b></span></div>
+</body>
+</html>

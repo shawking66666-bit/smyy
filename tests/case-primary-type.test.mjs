@@ -47,6 +47,73 @@ test('首页仅显示一个主题型，忽略旧方法标签；缺少题型时�
   assert.ok(!grid.innerHTML.includes('本科'))
 })
 
+test('首页案例每页最多四行，随列数变化重新分页', () => {
+  let problems = Array.from({ length: 45 }, (_, index) => ({
+    id: `p${index + 1}`, tag: '', title: `案例 ${index + 1}`, type: '', cat: '国赛本科',
+  }))
+  const grid = { innerHTML: '', clientWidth: 1500, closest: () => ({ scrollIntoView() {} }) }
+  let onResize
+  class ResizeObserver {
+    constructor(callback) { onResize = callback }
+    observe() {}
+    disconnect() {}
+  }
+  const render = load('const CASE_TAG_COLORS', 'export function useSample', 'renderGrid', {
+    filtered: () => problems, $: () => grid, esc: value => String(value), casePaymentLabel: () => '已解锁',
+    ResizeObserver,
+  })
+  const ids = () => [...grid.innerHTML.matchAll(/class="gcard" data-pay-case="(p\d+)"/g)].map(match => match[1])
+  const selectPage = page => grid.onclick({ target: { closest: () => ({ disabled: false, dataset: { casePage: String(page) } }) } })
+  render()
+  assert.deepEqual(ids(), problems.slice(0, 20).map(p => p.id))
+  assert.ok(grid.innerHTML.includes('共 45 个案例'))
+  selectPage(2)
+  assert.deepEqual(ids(), problems.slice(20, 40).map(p => p.id))
+  grid.clientWidth = 1200
+  onResize()
+  assert.deepEqual(ids(), problems.slice(16, 32).map(p => p.id))
+  assert.ok(grid.innerHTML.includes('第 2 / 3 页'))
+  grid.clientWidth = 600
+  onResize()
+  assert.deepEqual(ids(), problems.slice(16, 24).map(p => p.id))
+  assert.ok(grid.innerHTML.includes('第 3 / 6 页'))
+  grid.clientWidth = 320
+  onResize()
+  assert.deepEqual(ids(), problems.slice(16, 20).map(p => p.id))
+  assert.ok(grid.innerHTML.includes('第 5 / 12 页'))
+  selectPage(6)
+  assert.deepEqual(ids(), problems.slice(20, 24).map(p => p.id))
+  problems = problems.slice(0, 22)
+  render()
+  assert.deepEqual(ids(), problems.slice(20).map(p => p.id))
+  problems = problems.slice(0, 3)
+  render()
+  assert.deepEqual(ids(), problems.map(p => p.id))
+  assert.ok(grid.innerHTML.includes('第 1 / 1 页'))
+  assert.equal((grid.innerHTML.match(/ disabled/g) || []).length, 2)
+  const css = fs.readFileSync(new URL('../src/styles/prototype.scss', import.meta.url), 'utf8')
+  assert.match(css, /\.case-grid-cards\s*\{[^}]*grid-template-columns:repeat\(auto-fill,minmax\(min\(100%,272px\),1fr\)\)/)
+})
+
+test('首页切换筛选条件后从第一页显示案例', () => {
+  const problems = Array.from({ length: 25 }, (_, index) => ({
+    id: `p${index + 1}`, tag: '', title: `案例 ${index + 1}`, type: '', cat: '国赛本科', year: '2026',
+  }))
+  const state = { cat: '全部', year: '全部', type: '全部' }
+  const grid = { innerHTML: '', clientWidth: 1500, closest: () => ({ scrollIntoView() {} }) }
+  const { renderGrid, setCat } = load('export function setCat', 'export function useSample', '{ renderGrid, setCat }', {
+    state, PROBLEMS: problems, $: () => grid, esc: value => String(value),
+    casePaymentLabel: () => '已解锁', renderFilters() {},
+    transitionSiteContent: (_section, update) => update(),
+  })
+  renderGrid()
+  grid.onclick({ target: { closest: () => ({ disabled: false, dataset: { casePage: '2' } }) } })
+  assert.ok(grid.innerHTML.includes('data-pay-case="p21"'))
+  setCat('国赛')
+  assert.ok(grid.innerHTML.includes('data-pay-case="p1"'))
+  assert.ok(grid.innerHTML.includes('第 1 / 2 页'))
+})
+
 test('国赛合并学历分类，美赛保留 MCM/ICM 并分别筛选', () => {
   assert.equal(mainContestName('国赛本科'), '国赛')
   assert.equal(mainContestName('国赛专科'), '国赛')

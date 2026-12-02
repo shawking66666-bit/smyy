@@ -1,0 +1,603 @@
+game_date,season,venue_full_name,venue_address_city,venue_capacity,notes_headline,season_type,home_team,home_score,home_winner,away_team,away_score,away_winner
+2024-05-04,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,92,True,Chicago Sky,81,False
+2024-05-04,2024,College Park Center,Arlington,,,2,Dallas Wings,79,True,Indiana Fever,76,False
+2024-05-04,2024,Gateway Center,College Park,,,2,Atlanta Dream,87,True,Washington Mystics,84,False
+2024-05-05,2024,Rogers Place,Edmonton,,,2,Seattle Storm,79,False,Los Angeles Sparks,84,True
+2024-05-08,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,101,True,New York Liberty,53,False
+2024-05-08,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,85,True,Phoenix Mercury,59,False
+2024-05-08,2024,CareFirst Arena,Washington,,,2,Washington Mystics,77,False,Minnesota Lynx,83,True
+2024-05-09,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,79,False,New York Liberty,82,True
+2024-05-09,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,83,True,Atlanta Dream,80,False
+2024-05-11,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,85,False,Los Angeles Sparks,98,True
+2024-05-11,2024,Colonial Life Arena,Columbia,,,2,Las Vegas Aces,102,True,Puerto Rico,50,False
+2024-05-14,2024,CareFirst Arena,Washington,,,2,Washington Mystics,80,False,New York Liberty,85,True
+2024-05-14,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,92,True,Indiana Fever,71,False
+2024-05-15,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,89,True,Phoenix Mercury,80,False
+2024-05-15,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,70,False,Minnesota Lynx,83,True
+2024-05-16,2024,College Park Center,Arlington,,,2,Dallas Wings,87,True,Chicago Sky,79,False
+2024-05-16,2024,LBS Financial Credit Union Pyramid,Long Beach,,,2,Los Angeles Sparks,81,False,Atlanta Dream,92,True
+2024-05-16,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,66,False,New York Liberty,102,True
+2024-05-17,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,84,True,Washington Mystics,77,False
+2024-05-18,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,102,True,Seattle Storm,93,False
+2024-05-18,2024,Barclays Center,Brooklyn,,,2,New York Liberty,91,True,Indiana Fever,80,False
+2024-05-18,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,89,True,Los Angeles Sparks,82,False
+2024-05-19,2024,College Park Center,Arlington,,,2,Dallas Wings,74,False,Chicago Sky,83,True
+2024-05-19,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,88,True,Atlanta Dream,85,False
+2024-05-19,2024,CareFirst Arena,Washington,,,2,Washington Mystics,75,False,Seattle Storm,84,True
+2024-05-20,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,84,False,Connecticut Sun,88,True
+2024-05-20,2024,Barclays Center,Brooklyn,,,2,New York Liberty,74,True,Seattle Storm,63,False
+2024-05-21,2024,Gateway Center,College Park,,,2,Atlanta Dream,83,True,Dallas Wings,78,False
+2024-05-22,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,88,False,Phoenix Mercury,98,True
+2024-05-22,2024,LBS Financial Credit Union Pyramid,Long Beach,,,2,Los Angeles Sparks,70,True,Washington Mystics,68,False
+2024-05-23,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,85,True,Indiana Fever,83,False
+2024-05-23,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,83,True,Minnesota Lynx,82,False
+2024-05-23,2024,Barclays Center,Brooklyn,,,2,New York Liberty,81,False,Chicago Sky,90,True
+2024-05-24,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,83,True,Washington Mystics,80,False
+2024-05-25,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,73,False,Indiana Fever,78,True
+2024-05-25,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,84,True,New York Liberty,67,False
+2024-05-26,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,82,False,Connecticut Sun,86,True
+2024-05-26,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,99,True,Indiana Fever,80,False
+2024-05-26,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,101,True,Washington Mystics,69,False
+2024-05-26,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,92,False,Dallas Wings,107,True
+2024-05-26,2024,Gateway Center,College Park,,,2,Atlanta Dream,79,False,Minnesota Lynx,92,True
+2024-05-27,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,83,False,Dallas Wings,84,True
+2024-05-28,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,70,True,Phoenix Mercury,47,False
+2024-05-28,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,82,False,Los Angeles Sparks,88,True
+2024-05-29,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,68,False,Seattle Storm,77,True
+2024-05-29,2024,Barclays Center,Brooklyn,,,2,New York Liberty,81,True,Phoenix Mercury,78,False
+2024-05-29,2024,CareFirst Arena,Washington,,,2,Washington Mystics,67,False,Atlanta Dream,73,True
+2024-05-30,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,66,False,Las Vegas Aces,80,True
+2024-05-30,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,88,False,Seattle Storm,103,True
+2024-05-31,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,83,True,Los Angeles Sparks,73,False
+2024-05-31,2024,Gateway Center,College Park,,,2,Atlanta Dream,78,True,Las Vegas Aces,74,False
+2024-05-31,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,74,True,Dallas Wings,72,False
+2024-05-31,2024,Barclays Center,Brooklyn,,,2,New York Liberty,90,True,Washington Mystics,79,False
+2024-06-01,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,95,True,Phoenix Mercury,71,False
+2024-06-01,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,71,True,Chicago Sky,70,False
+2024-06-02,2024,Gateway Center,College Park,,,2,Atlanta Dream,50,False,Connecticut Sun,69,True
+2024-06-02,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,87,True,Los Angeles Sparks,68,False
+2024-06-02,2024,Barclays Center,Brooklyn,,,2,New York Liberty,104,True,Indiana Fever,68,False
+2024-06-02,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,87,True,Dallas Wings,76,False
+2024-06-04,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,76,True,Washington Mystics,59,False
+2024-06-05,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,75,False,New York Liberty,88,True
+2024-06-05,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,80,True,Phoenix Mercury,62,False
+2024-06-06,2024,College Park Center,Arlington,,,2,Dallas Wings,81,False,Las Vegas Aces,95,True
+2024-06-06,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,62,False,Minnesota Lynx,86,True
+2024-06-06,2024,Capital One Arena,Washington,,,2,Washington Mystics,71,False,Chicago Sky,79,True
+2024-06-06,2024,Gateway Center,College Park,,,2,Atlanta Dream,61,False,New York Liberty,78,True
+2024-06-07,2024,Capital One Arena,Washington,,,2,Washington Mystics,83,False,Indiana Fever,85,True
+2024-06-08,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,65,False,Seattle Storm,78,True
+2024-06-08,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,81,True,Dallas Wings,72,False
+2024-06-08,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,81,True,Minnesota Lynx,80,False
+2024-06-08,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,75,False,New York Liberty,82,True
+2024-06-08,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,80,False,Atlanta Dream,89,True
+2024-06-09,2024,Barclays Center,Brooklyn,,,2,New York Liberty,93,True,Washington Mystics,88,False
+2024-06-09,2024,College Park Center,Arlington,,,2,Dallas Wings,90,False,Phoenix Mercury,97,True
+2024-06-09,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,83,True,Seattle Storm,64,False
+2024-06-10,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,96,True,Las Vegas Aces,92,False
+2024-06-10,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,89,True,Indiana Fever,72,False
+2024-06-11,2024,Gateway Center,College Park,,,2,Atlanta Dream,68,False,Washington Mystics,87,True
+2024-06-12,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,86,False,Minnesota Lynx,100,True
+2024-06-12,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,95,True,Los Angeles Sparks,79,False
+2024-06-13,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,75,False,Connecticut Sun,83,True
+2024-06-13,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,91,True,Atlanta Dream,84,False
+2024-06-13,2024,College Park Center,Arlington,,,2,Dallas Wings,84,False,Seattle Storm,92,True
+2024-06-14,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,99,False,Las Vegas Aces,103,True
+2024-06-14,2024,CareFirst Arena,Washington,,,2,Washington Mystics,83,True,Chicago Sky,81,False
+2024-06-14,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,81,True,Los Angeles Sparks,76,False
+2024-06-15,2024,College Park Center,Arlington,,,2,Dallas Wings,67,False,Connecticut Sun,85,True
+2024-06-15,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,82,False,New York Liberty,90,True
+2024-06-16,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,91,True,Chicago Sky,83,False
+2024-06-16,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,87,True,Seattle Storm,78,False
+2024-06-16,2024,Gateway Center,College Park,,,2,Atlanta Dream,87,True,Los Angeles Sparks,74,False
+2024-06-18,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,90,True,Dallas Wings,78,False
+2024-06-18,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,79,True,Los Angeles Sparks,70,False
+2024-06-19,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,99,True,New York Liberty,93,False
+2024-06-19,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,88,True,Washington Mystics,81,False
+2024-06-20,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,68,True,Atlanta Dream,55,False
+2024-06-20,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,94,True,Seattle Storm,83,False
+2024-06-20,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,83,True,Dallas Wings,72,False
+2024-06-20,2024,Barclays Center,Brooklyn,,,2,New York Liberty,93,True,Los Angeles Sparks,80,False
+2024-06-21,2024,State Farm Arena,Atlanta,,,2,Atlanta Dream,79,False,Indiana Fever,91,True
+2024-06-22,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,85,True,Connecticut Sun,74,False
+2024-06-22,2024,CareFirst Arena,Washington,,,2,Washington Mystics,97,True,Dallas Wings,69,False
+2024-06-22,2024,Barclays Center,Brooklyn,,,2,New York Liberty,98,True,Los Angeles Sparks,88,False
+2024-06-23,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,73,True,Phoenix Mercury,60,False
+2024-06-23,2024,Gateway Center,College Park,,,2,Atlanta Dream,75,False,New York Liberty,96,True
+2024-06-23,2024,CareFirst Arena,Washington,,,2,Washington Mystics,92,True,Dallas Wings,84,False
+2024-06-23,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,72,True,Connecticut Sun,61,False
+2024-06-23,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,88,True,Indiana Fever,87,False
+2024-06-26,2024,UBS Arena,Elmont,,,2,New York Liberty,89,False,Minnesota Lynx,94,True
+2024-06-27,2024,College Park Center,Arlington,,,2,Dallas Wings,94,True,Minnesota Lynx,88,False
+2024-06-27,2024,CareFirst Arena,Washington,,,2,Washington Mystics,91,False,Connecticut Sun,94,True
+2024-06-27,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,83,False,Las Vegas Aces,95,True
+2024-06-28,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,89,True,Indiana Fever,77,False
+2024-06-28,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,74,False,Atlanta Dream,78,True
+2024-06-29,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,92,True,Los Angeles Sparks,78,False
+2024-06-29,2024,CareFirst Arena,Washington,,,2,Washington Mystics,77,False,Las Vegas Aces,88,True
+2024-06-30,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,97,True,Dallas Wings,76,False
+2024-06-30,2024,Barclays Center,Brooklyn,,,2,New York Liberty,81,True,Atlanta Dream,75,False
+2024-06-30,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,62,False,Minnesota Lynx,70,True
+2024-06-30,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,82,False,Indiana Fever,88,True
+2024-07-02,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,72,False,Connecticut Sun,83,True
+2024-07-02,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,95,True,Dallas Wings,71,False
+2024-07-02,2024,Barclays Center,Brooklyn,,,2,New York Liberty,76,True,Minnesota Lynx,67,False
+2024-07-02,2024,Gateway Center,College Park,,,2,Atlanta Dream,77,False,Chicago Sky,85,True
+2024-07-03,2024,T-Mobile Arena,Las Vegas,,,2,Las Vegas Aces,88,True,Indiana Fever,69,False
+2024-07-03,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,80,False,Washington Mystics,82,True
+2024-07-04,2024,College Park Center,Arlington,,,2,Dallas Wings,96,False,Phoenix Mercury,104,True
+2024-07-05,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,73,False,Connecticut Sun,78,True
+2024-07-05,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,98,True,Washington Mystics,77,False
+2024-07-05,2024,College Park Center,Arlington,,,2,Dallas Wings,85,True,Atlanta Dream,82,False
+2024-07-06,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,98,True,Las Vegas Aces,93,False
+2024-07-06,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,84,False,Chicago Sky,88,True
+2024-07-06,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,83,True,New York Liberty,78,False
+2024-07-07,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,74,True,Washington Mystics,67,False
+2024-07-07,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,80,True,Atlanta Dream,67,False
+2024-07-07,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,104,True,Dallas Wings,85,False
+2024-07-07,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,84,True,Chicago Sky,71,False
+2024-07-07,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,78,False,Phoenix Mercury,84,True
+2024-07-10,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,67,False,Minnesota Lynx,82,True
+2024-07-10,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,68,False,New York Liberty,71,True
+2024-07-10,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,84,False,Washington Mystics,89,True
+2024-07-10,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,78,True,Atlanta Dream,69,False
+2024-07-10,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,79,False,Las Vegas Aces,84,True
+2024-07-10,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,100,True,Dallas Wings,84,False
+2024-07-11,2024,Barclays Center,Brooklyn,,,2,New York Liberty,91,True,Chicago Sky,76,False
+2024-07-12,2024,Gateway Center,College Park,,,2,Atlanta Dream,70,False,Las Vegas Aces,84,True
+2024-07-12,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,95,True,Phoenix Mercury,86,False
+2024-07-13,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,91,True,Minnesota Lynx,63,False
+2024-07-13,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,67,False,New York Liberty,81,True
+2024-07-13,2024,College Park Center,Arlington,,,2,Dallas Wings,81,False,Los Angeles Sparks,87,True
+2024-07-14,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,96,True,Phoenix Mercury,69,False
+2024-07-14,2024,CareFirst Arena,Washington,,,2,Washington Mystics,77,False,Las Vegas Aces,89,True
+2024-07-14,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,74,False,Indiana Fever,81,True
+2024-07-14,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,81,True,Atlanta Dream,70,False
+2024-07-16,2024,Capital One Arena,Washington,,,2,Washington Mystics,87,False,Phoenix Mercury,96,True
+2024-07-16,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,83,False,Seattle Storm,89,True
+2024-07-16,2024,Barclays Center,Brooklyn,,,2,New York Liberty,82,True,Connecticut Sun,74,False
+2024-07-17,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,85,False,Chicago Sky,93,True
+2024-07-17,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,86,True,Atlanta Dream,79,False
+2024-07-17,2024,College Park Center,Arlington,,,2,Dallas Wings,101,True,Indiana Fever,93,False
+2024-07-21,2024,Mortgage Matchup Center,Phoenix,,,2,Team WNBA,117,True,Team USA,109,False
+2024-08-16,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,65,False,Phoenix Mercury,85,True
+2024-08-16,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,79,True,Washington Mystics,68,False
+2024-08-16,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,68,False,New York Liberty,103,True
+2024-08-16,2024,Gateway Center,College Park,,,2,Atlanta Dream,83,True,Seattle Storm,81,False
+2024-08-16,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,98,True,Phoenix Mercury,89,False
+2024-08-17,2024,College Park Center,Arlington,,,2,Dallas Wings,91,False,Connecticut Sun,109,True
+2024-08-17,2024,CareFirst Arena,Washington,,,2,Washington Mystics,83,False,Minnesota Lynx,99,True
+2024-08-17,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,67,False,New York Liberty,79,True
+2024-08-17,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,86,False,Chicago Sky,90,True
+2024-08-18,2024,Gateway Center,College Park,,,2,Atlanta Dream,82,True,Connecticut Sun,70,False
+2024-08-18,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,92,True,Seattle Storm,75,False
+2024-08-18,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,87,True,Los Angeles Sparks,71,False
+2024-08-19,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,86,True,Chicago Sky,68,False
+2024-08-20,2024,TD Garden,Boston,,,2,Connecticut Sun,69,True,Los Angeles Sparks,61,False
+2024-08-20,2024,Barclays Center,Brooklyn,,,2,New York Liberty,94,True,Dallas Wings,74,False
+2024-08-20,2024,CareFirst Arena,Washington,,,2,Washington Mystics,77,False,Seattle Storm,83,True
+2024-08-21,2024,Gateway Center,College Park,,,2,Atlanta Dream,72,True,Phoenix Mercury,63,False
+2024-08-22,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,87,False,Minnesota Lynx,98,True
+2024-08-22,2024,Barclays Center,Brooklyn,,,2,New York Liberty,79,True,Dallas Wings,71,False
+2024-08-23,2024,Gateway Center,College Park,,,2,Atlanta Dream,80,False,Phoenix Mercury,82,True
+2024-08-23,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,82,True,Chicago Sky,80,False
+2024-08-23,2024,CareFirst Arena,Washington,,,2,Washington Mystics,80,True,Los Angeles Sparks,74,False
+2024-08-24,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,87,True,Las Vegas Aces,74,False
+2024-08-24,2024,Barclays Center,Brooklyn,,,2,New York Liberty,64,False,Connecticut Sun,72,True
+2024-08-25,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,90,True,Indiana Fever,80,False
+2024-08-25,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,75,False,Las Vegas Aces,77,True
+2024-08-25,2024,College Park Center,Arlington,,,2,Dallas Wings,113,True,Los Angeles Sparks,110,False
+2024-08-26,2024,State Farm Arena,Atlanta,,,2,Atlanta Dream,79,False,Indiana Fever,84,True
+2024-08-27,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,70,False,New York Liberty,84,True
+2024-08-27,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,72,False,Washington Mystics,74,True
+2024-08-28,2024,College Park Center,Arlington,,,2,Dallas Wings,93,True,Las Vegas Aces,90,False
+2024-08-28,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,84,True,Connecticut Sun,80,False
+2024-08-29,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,70,False,Washington Mystics,74,True
+2024-08-29,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,94,True,New York Liberty,88,False
+2024-08-29,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,76,False,Minnesota Lynx,89,True
+2024-08-29,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,85,True,Atlanta Dream,81,False
+2024-08-30,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,81,False,Indiana Fever,100,True
+2024-08-30,2024,College Park Center,Arlington,,,2,Dallas Wings,94,True,Minnesota Lynx,76,False
+2024-08-31,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,83,True,Atlanta Dream,72,False
+2024-08-31,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,85,False,New York Liberty,98,True
+2024-08-31,2024,CareFirst Arena,Washington,,,2,Washington Mystics,85,False,Connecticut Sun,96,True
+2024-09-01,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,93,True,Seattle Storm,86,False
+2024-09-01,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,79,True,Chicago Sky,74,False
+2024-09-01,2024,College Park Center,Arlington,,,2,Dallas Wings,93,False,Indiana Fever,100,True
+2024-09-01,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,79,False,Las Vegas Aces,97,True
+2024-09-01,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,62,False,Atlanta Dream,80,True
+2024-09-03,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,64,False,Seattle Storm,71,True
+2024-09-04,2024,College Park Center,Arlington,,,2,Dallas Wings,86,False,Washington Mystics,90,True
+2024-09-04,2024,T-Mobile Arena,Las Vegas,,,2,Las Vegas Aces,90,True,Chicago Sky,71,False
+2024-09-04,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,74,True,Atlanta Dream,66,False
+2024-09-04,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,93,True,Los Angeles Sparks,86,False
+2024-09-05,2024,Barclays Center,Brooklyn,,,2,New York Liberty,77,True,Seattle Storm,70,False
+2024-09-06,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,77,False,Washington Mystics,90,True
+2024-09-06,2024,Gateway Center,College Park,,,2,Atlanta Dream,107,True,Dallas Wings,96,False
+2024-09-06,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,67,False,Las Vegas Aces,72,True
+2024-09-06,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,88,False,Minnesota Lynx,99,True
+2024-09-07,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,92,True,Los Angeles Sparks,78,False
+2024-09-08,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,90,True,Phoenix Mercury,66,False
+2024-09-08,2024,CareFirst Arena,Washington,,,2,Washington Mystics,71,False,Minnesota Lynx,78,True
+2024-09-08,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,104,True,Atlanta Dream,100,False
+2024-09-08,2024,Barclays Center,Brooklyn,,,2,New York Liberty,75,True,Las Vegas Aces,71,False
+2024-09-08,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,92,True,Dallas Wings,77,False
+2024-09-09,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,67,False,Connecticut Sun,79,True
+2024-09-10,2024,Gateway Center,College Park,,,2,Atlanta Dream,64,False,Minnesota Lynx,76,True
+2024-09-11,2024,College Park Center,Arlington,,,2,Dallas Wings,91,False,New York Liberty,105,True
+2024-09-11,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,66,False,Connecticut Sun,86,True
+2024-09-11,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,75,False,Las Vegas Aces,86,True
+2024-09-12,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,58,False,Washington Mystics,89,True
+2024-09-12,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,82,False,Seattle Storm,90,True
+2024-09-13,2024,College Park Center,Arlington,,,2,Dallas Wings,67,False,New York Liberty,99,True
+2024-09-13,2024,Gateway Center,College Park,,,2,Atlanta Dream,69,False,Washington Mystics,72,True
+2024-09-13,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,74,False,Las Vegas Aces,78,True
+2024-09-13,2024,College Park Center,Arlington,,,2,Dallas Wings,81,False,Seattle Storm,83,True
+2024-09-13,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,83,True,Chicago Sky,66,False
+2024-09-14,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,69,False,Connecticut Sun,88,True
+2024-09-15,2024,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,110,True,Dallas Wings,109,False
+2024-09-15,2024,Barclays Center,Brooklyn,,,2,New York Liberty,79,False,Minnesota Lynx,88,True
+2024-09-15,2024,CareFirst Arena,Washington,,,2,Washington Mystics,73,False,Atlanta Dream,76,True
+2024-09-15,2024,Wintrust Arena,Chicago,,,2,Chicago Sky,88,False,Phoenix Mercury,93,True
+2024-09-15,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,84,True,Connecticut Sun,71,False
+2024-09-15,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,90,True,Los Angeles Sparks,87,False
+2024-09-17,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,76,False,Minnesota Lynx,78,True
+2024-09-17,2024,CareFirst Arena,Washington,,,2,Washington Mystics,71,False,New York Liberty,87,True
+2024-09-17,2024,Gateway Center,College Park,,,2,Atlanta Dream,86,True,Chicago Sky,70,False
+2024-09-18,2024,Climate Pledge Arena,Seattle,,,2,Seattle Storm,72,False,Las Vegas Aces,85,True
+2024-09-18,2024,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,81,False,Phoenix Mercury,85,True
+2024-09-19,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,87,True,Chicago Sky,54,False
+2024-09-19,2024,Barclays Center,Brooklyn,,,2,New York Liberty,67,False,Atlanta Dream,78,True
+2024-09-19,2024,Capital One Arena,Washington,,,2,Washington Mystics,92,True,Indiana Fever,91,False
+2024-09-20,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,51,False,Los Angeles Sparks,68,True
+2024-09-20,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,98,True,Dallas Wings,84,False
+2024-09-20,2024,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,70,False,Seattle Storm,89,True
+2024-09-22,2024,Barclays Center,Brooklyn,,,2,New York Liberty,83,True,Atlanta Dream,69,False
+2024-09-22,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,93,True,Indiana Fever,69,False
+2024-09-22,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,102,True,Phoenix Mercury,95,False
+2024-09-23,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,78,True,Seattle Storm,67,False
+2024-09-24,2024,Barclays Center,Brooklyn,,,2,New York Liberty,91,True,Atlanta Dream,82,False
+2024-09-25,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,83,True,Seattle Storm,76,False
+2024-09-25,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,87,True,Indiana Fever,81,False
+2024-09-26,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,101,True,Phoenix Mercury,88,False
+2024-09-29,2024,Barclays Center,Brooklyn,,,2,New York Liberty,87,True,Las Vegas Aces,77,False
+2024-09-30,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,70,False,Connecticut Sun,73,True
+2024-10-01,2024,Barclays Center,Brooklyn,,,2,New York Liberty,88,True,Las Vegas Aces,84,False
+2024-10-02,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,77,True,Connecticut Sun,70,False
+2024-10-04,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,81,False,Minnesota Lynx,90,True
+2024-10-05,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,95,True,New York Liberty,81,False
+2024-10-06,2024,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,62,False,New York Liberty,76,True
+2024-10-06,2024,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,92,True,Minnesota Lynx,82,False
+2024-10-09,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,88,True,Connecticut Sun,77,False
+2024-10-11,2024,Barclays Center,Brooklyn,,,2,New York Liberty,93,False,Minnesota Lynx,95,True
+2024-10-13,2024,Barclays Center,Brooklyn,,,2,New York Liberty,80,True,Minnesota Lynx,66,False
+2024-10-17,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,77,False,New York Liberty,80,True
+2024-10-19,2024,Target Center,Minneapolis,,,2,Minnesota Lynx,82,True,New York Liberty,80,False
+2024-10-21,2024,Barclays Center,Brooklyn,,,2,New York Liberty,67,True,Minnesota Lynx,62,False
+2025-05-02,2025,Purcell Pavilion,South Bend,,,2,Las Vegas Aces,112,True,Dallas Wings,78,False
+2025-05-03,2025,Pete Maravich Assembly Center,Baton Rouge,,,2,Chicago Sky,89,True,Brazil,62,False
+2025-05-03,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,79,True,Washington Mystics,74,False
+2025-05-04,2025,Carver-Hawkeye Arena,Iowa City,,,2,Indiana Fever,108,True,Brazil,44,False
+2025-05-04,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,79,True,Connecticut Sun,59,False
+2025-05-06,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,74,True,Minnesota Lynx,69,False
+2025-05-07,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,82,False,Los Angeles Sparks,83,True
+2025-05-07,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,85,True,Phoenix Mercury,84,False
+2025-05-07,2025,CareFirst Arena,Washington,,,2,Washington Mystics,70,False,Atlanta Dream,80,True
+2025-05-09,2025,Barclays Center,Brooklyn,,,2,New York Liberty,86,False,Connecticut Sun,94,True
+2025-05-10,2025,Gateway Center,College Park,,,2,Atlanta Dream,76,False,Indiana Fever,81,True
+2025-05-11,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,92,True,Chicago Sky,87,False
+2025-05-11,2025,College Park Center,Arlington,,,2,Dallas Wings,119,True,Toyota Antelopes,52,False
+2025-05-11,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,79,False,Golden State Valkyries,84,True
+2025-05-13,2025,Matthew Knight Arena,Eugene,,,2,New York Liberty,84,True,Toyota Antelopes,61,False
+2025-05-16,2025,CareFirst Arena,Washington,,,2,Washington Mystics,94,True,Atlanta Dream,90,False
+2025-05-16,2025,College Park Center,Arlington,,,2,Dallas Wings,84,False,Minnesota Lynx,99,True
+2025-05-17,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,67,False,Los Angeles Sparks,84,True
+2025-05-17,2025,Barclays Center,Brooklyn,,,2,New York Liberty,92,True,Las Vegas Aces,78,False
+2025-05-17,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,93,True,Chicago Sky,58,False
+2025-05-18,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,81,True,Seattle Storm,59,False
+2025-05-18,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,85,False,Washington Mystics,90,True
+2025-05-18,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,75,False,Minnesota Lynx,89,True
+2025-05-20,2025,College Park Center,Arlington,,,2,Dallas Wings,71,False,Seattle Storm,79,True
+2025-05-20,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,62,False,Las Vegas Aces,87,True
+2025-05-20,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,90,False,Atlanta Dream,91,True
+2025-05-22,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,85,True,Dallas Wings,81,False
+2025-05-22,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,76,True,Washington Mystics,74,False
+2025-05-22,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,89,True,Los Angeles Sparks,86,False
+2025-05-22,2025,State Farm Arena,Atlanta,,,2,Atlanta Dream,76,False,Indiana Fever,81,True
+2025-05-23,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,74,False,New York Liberty,99,True
+2025-05-23,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,76,True,Connecticut Sun,70,False
+2025-05-24,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,75,True,Washington Mystics,72,False
+2025-05-24,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,73,False,Golden State Valkyries,82,True
+2025-05-24,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,77,True,Phoenix Mercury,70,False
+2025-05-24,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,88,False,New York Liberty,90,True
+2025-05-24,2025,Gateway Center,College Park,,,2,Atlanta Dream,83,True,Dallas Wings,75,False
+2025-05-25,2025,Gateway Center,College Park,,,2,Atlanta Dream,79,True,Connecticut Sun,55,False
+2025-05-25,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,91,True,Chicago Sky,78,False
+2025-05-25,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,68,True,Washington Mystics,62,False
+2025-05-25,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,102,True,Las Vegas Aces,82,False
+2025-05-27,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,87,False,Dallas Wings,109,True
+2025-05-27,2025,Barclays Center,Brooklyn,,,2,New York Liberty,95,True,Golden State Valkyries,67,False
+2025-05-28,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,82,True,Seattle Storm,77,False
+2025-05-28,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,82,False,Atlanta Dream,88,True
+2025-05-28,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,94,True,Chicago Sky,89,False
+2025-05-28,2025,CFG Bank Arena,Baltimore,,,2,Washington Mystics,83,True,Indiana Fever,77,False
+2025-05-29,2025,Barclays Center,Brooklyn,,,2,New York Liberty,82,True,Golden State Valkyries,77,False
+2025-05-30,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,97,True,Dallas Wings,92,False
+2025-05-30,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,83,False,Connecticut Sun,85,True
+2025-05-30,2025,CareFirst Arena,Washington,,,2,Washington Mystics,63,False,New York Liberty,85,True
+2025-05-31,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,96,True,Los Angeles Sparks,81,False
+2025-05-31,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,71,False,Minnesota Lynx,74,True
+2025-05-31,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,87,False,Atlanta Dream,94,True
+2025-06-01,2025,College Park Center,Arlington,,,2,Dallas Wings,83,False,Chicago Sky,94,True
+2025-06-01,2025,Barclays Center,Brooklyn,,,2,New York Liberty,100,True,Connecticut Sun,52,False
+2025-06-01,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,80,False,Phoenix Mercury,85,True
+2025-06-01,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,70,False,Las Vegas Aces,75,True
+2025-06-02,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,75,False,Minnesota Lynx,86,True
+2025-06-03,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,85,True,Washington Mystics,76,False
+2025-06-04,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,88,True,Phoenix Mercury,65,False
+2025-06-04,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,83,True,Dallas Wings,77,False
+2025-06-05,2025,CareFirst Arena,Washington,,,2,Washington Mystics,78,False,New York Liberty,86,True
+2025-06-06,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,86,True,Golden State Valkyries,77,False
+2025-06-06,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,84,True,Atlanta Dream,76,False
+2025-06-07,2025,College Park Center,Arlington,,,2,Dallas Wings,79,False,Los Angeles Sparks,93,True
+2025-06-07,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,95,True,Las Vegas Aces,68,False
+2025-06-08,2025,United Center,Chicago,,,2,Chicago Sky,52,False,Indiana Fever,79,True
+2025-06-08,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,77,False,Seattle Storm,89,True
+2025-06-08,2025,CareFirst Arena,Washington,,,2,Washington Mystics,104,True,Connecticut Sun,67,False
+2025-06-08,2025,College Park Center,Arlington,,,2,Dallas Wings,65,False,Minnesota Lynx,81,True
+2025-06-10,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,81,False,Golden State Valkyries,89,True
+2025-06-10,2025,Gateway Center,College Park,,,2,Atlanta Dream,77,True,Indiana Fever,58,False
+2025-06-11,2025,Barclays Center,Brooklyn,,,2,New York Liberty,85,True,Chicago Sky,66,False
+2025-06-12,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,89,False,Los Angeles Sparks,97,True
+2025-06-12,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,93,True,Dallas Wings,80,False
+2025-06-12,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,94,True,Minnesota Lynx,84,False
+2025-06-13,2025,Gateway Center,College Park,,,2,Atlanta Dream,88,True,Chicago Sky,70,False
+2025-06-14,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,88,True,Dallas Wings,84,False
+2025-06-14,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,101,True,Los Angeles Sparks,78,False
+2025-06-14,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,102,True,New York Liberty,88,False
+2025-06-15,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,76,True,Seattle Storm,70,False
+2025-06-15,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,66,False,Chicago Sky,78,True
+2025-06-15,2025,CareFirst Arena,Washington,,,2,Washington Mystics,56,False,Atlanta Dream,89,True
+2025-06-15,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,70,False,Phoenix Mercury,76,True
+2025-06-17,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,88,True,Connecticut Sun,71,False
+2025-06-17,2025,Barclays Center,Brooklyn,,,2,New York Liberty,86,True,Atlanta Dream,81,False
+2025-06-18,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,72,False,Washington Mystics,79,True
+2025-06-18,2025,College Park Center,Arlington,,,2,Dallas Wings,80,True,Golden State Valkyries,71,False
+2025-06-18,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,76,True,Las Vegas Aces,62,False
+2025-06-18,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,67,False,Seattle Storm,98,True
+2025-06-18,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,75,False,Phoenix Mercury,83,True
+2025-06-19,2025,Barclays Center,Brooklyn,,,2,New York Liberty,81,False,Phoenix Mercury,89,True
+2025-06-20,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,88,True,Indiana Fever,77,False
+2025-06-20,2025,Gateway Center,College Park,,,2,Atlanta Dream,92,True,Washington Mystics,91,False
+2025-06-20,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,83,False,Dallas Wings,86,True
+2025-06-21,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,83,False,Seattle Storm,90,True
+2025-06-21,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,86,False,Phoenix Mercury,107,True
+2025-06-22,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,82,True,Los Angeles Sparks,66,False
+2025-06-22,2025,Gateway Center,College Park,,,2,Atlanta Dream,93,True,Chicago Sky,80,False
+2025-06-22,2025,CareFirst Arena,Washington,,,2,Washington Mystics,91,True,Dallas Wings,88,False
+2025-06-22,2025,T-Mobile Arena,Las Vegas,,,2,Las Vegas Aces,89,True,Indiana Fever,81,False
+2025-06-22,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,89,True,New York Liberty,79,False
+2025-06-23,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,87,True,Connecticut Sun,63,False
+2025-06-25,2025,CareFirst Arena,Washington,,,2,Washington Mystics,68,True,Minnesota Lynx,64,False
+2025-06-25,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,97,True,Los Angeles Sparks,86,False
+2025-06-25,2025,College Park Center,Arlington,,,2,Dallas Wings,68,True,Atlanta Dream,55,False
+2025-06-25,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,86,False,Indiana Fever,94,True
+2025-06-26,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,78,False,New York Liberty,81,True
+2025-06-26,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,85,True,Connecticut Sun,59,False
+2025-06-26,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,75,False,Los Angeles Sparks,85,True
+2025-06-27,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,83,False,Washington Mystics,94,True
+2025-06-27,2025,Gateway Center,College Park,,,2,Atlanta Dream,92,False,Minnesota Lynx,96,True
+2025-06-27,2025,American Airlines Center,Dallas,,,2,Dallas Wings,86,False,Indiana Fever,94,True
+2025-06-28,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,83,True,Chicago Sky,78,False
+2025-06-28,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,106,True,New York Liberty,91,False
+2025-06-28,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,97,True,Connecticut Sun,81,False
+2025-06-29,2025,College Park Center,Arlington,,,2,Dallas Wings,79,True,Washington Mystics,71,False
+2025-06-29,2025,Gateway Center,College Park,,,2,Atlanta Dream,90,True,New York Liberty,81,False
+2025-06-29,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,85,False,Chicago Sky,92,True
+2025-06-29,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,81,False,Las Vegas Aces,84,True
+2025-06-29,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,102,True,Connecticut Sun,63,False
+2025-06-30,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,84,True,Seattle Storm,57,False
+2025-07-02,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,59,False,Indiana Fever,74,True
+2025-07-03,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,81,True,Las Vegas Aces,54,False
+2025-07-03,2025,Barclays Center,Brooklyn,,,2,New York Liberty,89,True,Los Angeles Sparks,79,False
+2025-07-03,2025,Gateway Center,College Park,,,2,Atlanta Dream,79,False,Seattle Storm,80,True
+2025-07-04,2025,College Park Center,Arlington,,,2,Dallas Wings,98,True,Phoenix Mercury,89,False
+2025-07-04,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,92,True,Washington Mystics,75,False
+2025-07-05,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,87,False,Los Angeles Sparks,89,True
+2025-07-06,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,82,True,Golden State Valkyries,71,False
+2025-07-06,2025,Barclays Center,Brooklyn,,,2,New York Liberty,70,False,Seattle Storm,79,True
+2025-07-06,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,68,False,Las Vegas Aces,86,True
+2025-07-06,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,80,True,Chicago Sky,75,False
+2025-07-07,2025,Gateway Center,College Park,,,2,Atlanta Dream,90,True,Golden State Valkyries,81,False
+2025-07-08,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,102,True,Dallas Wings,72,False
+2025-07-08,2025,EagleBank Arena,Fairfax,,,2,Washington Mystics,81,True,Chicago Sky,79,False
+2025-07-09,2025,Barclays Center,Brooklyn,,,2,New York Liberty,87,True,Las Vegas Aces,78,False
+2025-07-09,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,93,True,Seattle Storm,83,False
+2025-07-09,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,61,False,Golden State Valkyries,80,True
+2025-07-09,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,79,True,Minnesota Lynx,71,False
+2025-07-10,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,87,True,Dallas Wings,76,False
+2025-07-10,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,82,False,Minnesota Lynx,91,True
+2025-07-10,2025,EagleBank Arena,Fairfax,,,2,Washington Mystics,70,True,Las Vegas Aces,68,False
+2025-07-11,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,99,True,Atlanta Dream,82,False
+2025-07-12,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,79,True,Connecticut Sun,65,False
+2025-07-12,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,87,True,Minnesota Lynx,81,False
+2025-07-12,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,104,True,Golden State Valkyries,102,False
+2025-07-13,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,102,True,Dallas Wings,83,False
+2025-07-13,2025,Barclays Center,Brooklyn,,,2,New York Liberty,79,True,Atlanta Dream,72,False
+2025-07-13,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,92,True,Connecticut Sun,88,False
+2025-07-13,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,69,False,Washington Mystics,74,True
+2025-07-15,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,78,False,Minnesota Lynx,91,True
+2025-07-15,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,77,False,Phoenix Mercury,78,True
+2025-07-16,2025,TD Garden,Boston,,,2,Connecticut Sun,77,False,Indiana Fever,85,True
+2025-07-16,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,99,True,Washington Mystics,80,False
+2025-07-16,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,49,False,Atlanta Dream,86,True
+2025-07-16,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,79,True,Phoenix Mercury,66,False
+2025-07-16,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,67,True,Golden State Valkyries,58,False
+2025-07-16,2025,Barclays Center,Brooklyn,,,2,New York Liberty,98,True,Indiana Fever,77,False
+2025-07-17,2025,College Park Center,Arlington,,,2,Dallas Wings,86,False,Las Vegas Aces,90,True
+2025-07-20,2025,Gainbridge Fieldhouse,Indianapolis,,,2,TEAM CLARK,131,False,TEAM COLLIER,151,True
+2025-07-22,2025,CareFirst Arena,Washington,,,2,Washington Mystics,86,False,Los Angeles Sparks,93,True
+2025-07-23,2025,Barclays Center,Brooklyn,,,2,New York Liberty,98,True,Indiana Fever,84,False
+2025-07-23,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,91,True,Chicago Sky,68,False
+2025-07-23,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,87,True,Atlanta Dream,72,False
+2025-07-23,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,63,False,Dallas Wings,87,True
+2025-07-24,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,79,False,Atlanta Dream,90,True
+2025-07-24,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,86,False,Los Angeles Sparks,101,True
+2025-07-24,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,80,True,Las Vegas Aces,70,False
+2025-07-25,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,57,False,Seattle Storm,95,True
+2025-07-25,2025,Barclays Center,Brooklyn,,,2,New York Liberty,89,True,Phoenix Mercury,76,False
+2025-07-25,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,109,True,Las Vegas Aces,78,False
+2025-07-26,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,86,True,Dallas Wings,76,False
+2025-07-26,2025,Barclays Center,Brooklyn,,,2,New York Liberty,99,False,Los Angeles Sparks,101,True
+2025-07-26,2025,CareFirst Arena,Washington,,,2,Washington Mystics,69,True,Seattle Storm,58,False
+2025-07-27,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,95,True,Golden State Valkyries,64,False
+2025-07-27,2025,United Center,Chicago,,,2,Chicago Sky,78,False,Indiana Fever,93,True
+2025-07-27,2025,College Park Center,Arlington,,,2,Dallas Wings,80,False,Las Vegas Aces,106,True
+2025-07-27,2025,CareFirst Arena,Washington,,,2,Washington Mystics,72,False,Phoenix Mercury,88,True
+2025-07-27,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,86,False,Atlanta Dream,90,True
+2025-07-28,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,85,False,Seattle Storm,101,True
+2025-07-29,2025,College Park Center,Arlington,,,2,Dallas Wings,92,True,New York Liberty,82,False
+2025-07-29,2025,Gateway Center,College Park,,,2,Atlanta Dream,75,False,Golden State Valkyries,77,True
+2025-07-29,2025,CareFirst Arena,Washington,,,2,Washington Mystics,103,True,Chicago Sky,86,False
+2025-07-30,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,74,False,Las Vegas Aces,89,True
+2025-07-30,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,107,True,Phoenix Mercury,101,False
+2025-07-31,2025,College Park Center,Arlington,,,2,Dallas Wings,85,False,Atlanta Dream,88,True
+2025-07-31,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,100,True,New York Liberty,93,False
+2025-07-31,2025,CareFirst Arena,Washington,,,2,Washington Mystics,67,False,Golden State Valkyries,68,True
+2025-08-01,2025,Gateway Center,College Park,,,2,Atlanta Dream,95,True,Phoenix Mercury,72,False
+2025-08-01,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,78,True,New York Liberty,62,False
+2025-08-01,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,66,False,Golden State Valkyries,73,True
+2025-08-01,2025,American Airlines Center,Dallas,,,2,Dallas Wings,78,False,Indiana Fever,88,True
+2025-08-02,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,106,False,Los Angeles Sparks,108,True
+2025-08-02,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,58,False,Minnesota Lynx,111,True
+2025-08-03,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,78,False,New York Liberty,87,True
+2025-08-03,2025,Gateway Center,College Park,,,2,Atlanta Dream,99,True,Washington Mystics,83,False
+2025-08-03,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,74,False,Indiana Fever,78,True
+2025-08-03,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,67,False,Phoenix Mercury,83,True
+2025-08-03,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,101,True,Golden State Valkyries,77,False
+2025-08-05,2025,Barclays Center,Brooklyn,,,2,New York Liberty,85,True,Dallas Wings,76,False
+2025-08-06,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,78,True,Washington Mystics,64,False
+2025-08-06,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,100,True,Indiana Fever,91,False
+2025-08-06,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,82,True,Connecticut Sun,66,False
+2025-08-06,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,87,False,Minnesota Lynx,91,True
+2025-08-07,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,72,False,Las Vegas Aces,78,True
+2025-08-08,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,65,False,Atlanta Dream,86,True
+2025-08-08,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,102,True,Connecticut Sun,91,False
+2025-08-08,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,95,True,Indiana Fever,60,False
+2025-08-08,2025,College Park Center,Arlington,,,2,Dallas Wings,77,False,New York Liberty,88,True
+2025-08-08,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,80,True,Washington Mystics,76,False
+2025-08-09,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,90,True,Seattle Storm,86,False
+2025-08-10,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,92,True,Chicago Sky,70,False
+2025-08-10,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,72,True,Los Angeles Sparks,59,False
+2025-08-10,2025,Barclays Center,Brooklyn,,,2,New York Liberty,71,False,Minnesota Lynx,83,True
+2025-08-10,2025,College Park Center,Arlington,,,2,Dallas Wings,78,False,Washington Mystics,91,True
+2025-08-10,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,66,False,Atlanta Dream,74,True
+2025-08-11,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,94,True,Seattle Storm,91,False
+2025-08-11,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,94,True,Connecticut Sun,86,False
+2025-08-12,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,74,True,Connecticut Sun,57,False
+2025-08-12,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,80,False,Dallas Wings,81,True
+2025-08-13,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,97,False,New York Liberty,105,True
+2025-08-13,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,71,True,Chicago Sky,62,False
+2025-08-13,2025,CareFirst Arena,Washington,,,2,Washington Mystics,83,False,Golden State Valkyries,88,True
+2025-08-14,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,83,True,New York Liberty,77,False
+2025-08-14,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,75,False,Atlanta Dream,85,True
+2025-08-15,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,84,False,Washington Mystics,88,True
+2025-08-15,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,59,False,Golden State Valkyries,90,True
+2025-08-15,2025,College Park Center,Arlington,,,2,Dallas Wings,96,False,Los Angeles Sparks,97,True
+2025-08-16,2025,Rogers Arena,Vancouver,,,2,Atlanta Dream,78,False,Seattle Storm,80,True
+2025-08-16,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,83,False,Las Vegas Aces,86,True
+2025-08-16,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,86,True,New York Liberty,80,False
+2025-08-17,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,93,False,Indiana Fever,99,True
+2025-08-17,2025,CareFirst Arena,Washington,,,2,Washington Mystics,95,True,Los Angeles Sparks,86,False
+2025-08-17,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,106,True,Dallas Wings,87,False
+2025-08-17,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,82,False,Phoenix Mercury,85,True
+2025-08-18,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,63,False,Atlanta Dream,79,True
+2025-08-19,2025,Barclays Center,Brooklyn,,,2,New York Liberty,85,True,Minnesota Lynx,75,False
+2025-08-19,2025,CareFirst Arena,Washington,,,2,Washington Mystics,69,False,Connecticut Sun,80,True
+2025-08-20,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,88,False,Seattle Storm,94,True
+2025-08-20,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,74,True,Atlanta Dream,72,False
+2025-08-20,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,91,False,Phoenix Mercury,98,True
+2025-08-21,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,81,True,Dallas Wings,80,False
+2025-08-21,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,67,True,Washington Mystics,56,False
+2025-08-21,2025,Barclays Center,Brooklyn,,,2,New York Liberty,85,False,Chicago Sky,91,True
+2025-08-21,2025,Gateway Center,College Park,,,2,Atlanta Dream,75,True,Minnesota Lynx,73,False
+2025-08-22,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,83,True,Phoenix Mercury,61,False
+2025-08-22,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,90,False,Minnesota Lynx,95,True
+2025-08-22,2025,College Park Center,Arlington,,,2,Dallas Wings,60,False,Seattle Storm,95,True
+2025-08-23,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,81,True,Golden State Valkyries,72,False
+2025-08-23,2025,Gateway Center,College Park,,,2,Atlanta Dream,78,True,New York Liberty,62,False
+2025-08-23,2025,CareFirst Arena,Washington,,,2,Washington Mystics,81,False,Las Vegas Aces,91,True
+2025-08-23,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,84,False,Connecticut Sun,94,True
+2025-08-24,2025,CareFirst Arena,Washington,,,2,Washington Mystics,82,False,Seattle Storm,84,True
+2025-08-24,2025,College Park Center,Arlington,,,2,Dallas Wings,81,False,Golden State Valkyries,90,True
+2025-08-24,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,97,True,Indiana Fever,84,False
+2025-08-25,2025,Barclays Center,Brooklyn,,,2,New York Liberty,81,True,Connecticut Sun,79,False
+2025-08-26,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,74,False,Las Vegas Aces,79,True
+2025-08-26,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,95,True,Seattle Storm,75,False
+2025-08-27,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,84,False,Phoenix Mercury,92,True
+2025-08-27,2025,Gateway Center,College Park,,,2,Atlanta Dream,75,False,Las Vegas Aces,81,True
+2025-08-28,2025,College Park Center,Arlington,,,2,Dallas Wings,95,False,Connecticut Sun,101,True
+2025-08-28,2025,Barclays Center,Brooklyn,,,2,New York Liberty,89,True,Washington Mystics,63,False
+2025-08-29,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,79,False,Seattle Storm,93,True
+2025-08-29,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,83,True,Chicago Sky,79,False
+2025-08-29,2025,Gateway Center,College Park,,,2,Atlanta Dream,100,True,Dallas Wings,78,False
+2025-08-30,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,75,False,Indiana Fever,76,True
+2025-08-30,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,70,False,Minnesota Lynx,94,True
+2025-08-31,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,99,True,Washington Mystics,62,False
+2025-08-31,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,79,True,Chicago Sky,69,False
+2025-08-31,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,80,True,New York Liberty,63,False
+2025-09-01,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,81,True,Washington Mystics,78,False
+2025-09-01,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,75,True,Indiana Fever,63,False
+2025-09-01,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,76,False,Atlanta Dream,93,True
+2025-09-02,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,96,True,Dallas Wings,71,False
+2025-09-02,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,85,False,Los Angeles Sparks,91,True
+2025-09-03,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,66,True,New York Liberty,58,False
+2025-09-03,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,85,True,Indiana Fever,79,False
+2025-09-03,2025,Gateway Center,College Park,,,2,Atlanta Dream,86,True,Los Angeles Sparks,75,False
+2025-09-04,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,88,True,Connecticut Sun,64,False
+2025-09-04,2025,CareFirst Arena,Washington,,,2,Washington Mystics,69,False,Phoenix Mercury,75,True
+2025-09-05,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,84,True,Dallas Wings,80,False
+2025-09-05,2025,T-Mobile Arena,Las Vegas,,,2,Las Vegas Aces,97,True,Minnesota Lynx,87,False
+2025-09-05,2025,Gateway Center,College Park,,,2,Atlanta Dream,104,True,Los Angeles Sparks,85,False
+2025-09-05,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,97,True,Chicago Sky,77,False
+2025-09-06,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,76,False,New York Liberty,84,True
+2025-09-06,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,87,True,Phoenix Mercury,84,False
+2025-09-07,2025,Chase Center,San Francisco,,,2,Golden State Valkyries,72,False,Minnesota Lynx,78,True
+2025-09-07,2025,CFG Bank Arena,Baltimore,,,2,Washington Mystics,65,False,Indiana Fever,94,True
+2025-09-07,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,91,True,Dallas Wings,77,False
+2025-09-08,2025,T-Mobile Arena,Las Vegas,,,2,Las Vegas Aces,80,True,Chicago Sky,66,False
+2025-09-08,2025,Gateway Center,College Park,,,2,Atlanta Dream,87,True,Connecticut Sun,62,False
+2025-09-09,2025,Barclays Center,Brooklyn,,,2,New York Liberty,75,True,Washington Mystics,66,False
+2025-09-09,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,83,True,Minnesota Lynx,72,False
+2025-09-10,2025,T-Mobile Arena,Las Vegas,,,2,Las Vegas Aces,92,True,Chicago Sky,61,False
+2025-09-10,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,83,False,Los Angeles Sparks,88,True
+2025-09-10,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,74,True,Golden State Valkyries,73,False
+2025-09-10,2025,Mohegan Sun Arena,Uncasville,,,2,Connecticut Sun,72,False,Atlanta Dream,88,True
+2025-09-12,2025,Wintrust Arena,Chicago,,,2,Chicago Sky,86,False,New York Liberty,91,True
+2025-09-12,2025,College Park Center,Arlington,,,2,Dallas Wings,97,True,Phoenix Mercury,76,False
+2025-09-12,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,72,True,Golden State Valkyries,53,False
+2025-09-12,2025,crypto.com Arena,Los Angeles,,,2,Los Angeles Sparks,75,False,Las Vegas Aces,103,True
+2025-09-14,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,101,True,Golden State Valkyries,72,False
+2025-09-14,2025,Gateway Center,College Park,,,2,Atlanta Dream,80,True,Indiana Fever,68,False
+2025-09-14,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,69,False,New York Liberty,76,True
+2025-09-15,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,102,True,Seattle Storm,77,False
+2025-09-16,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,77,True,Atlanta Dream,60,False
+2025-09-17,2025,Climate Pledge Arena,Seattle,,,2,Seattle Storm,86,True,Las Vegas Aces,83,False
+2025-09-18,2025,Barclays Center,Brooklyn,,,2,New York Liberty,60,False,Phoenix Mercury,86,True
+2025-09-18,2025,SAP Center at San Jose,San Jose,,,2,Golden State Valkyries,74,False,Minnesota Lynx,75,True
+2025-09-18,2025,Gateway Center,College Park,,,2,Atlanta Dream,85,False,Indiana Fever,87,True
+2025-09-19,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,74,True,Seattle Storm,73,False
+2025-09-20,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,79,True,New York Liberty,73,False
+2025-09-21,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,73,False,Indiana Fever,89,True
+2025-09-21,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,82,True,Phoenix Mercury,69,False
+2025-09-23,2025,Target Center,Minneapolis,,,2,Minnesota Lynx,83,False,Phoenix Mercury,89,True
+2025-09-24,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,90,True,Indiana Fever,68,False
+2025-09-26,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,72,False,Las Vegas Aces,84,True
+2025-09-27,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,84,True,Minnesota Lynx,76,False
+2025-09-28,2025,Gainbridge Fieldhouse,Indianapolis,,,2,Indiana Fever,90,True,Las Vegas Aces,83,False
+2025-09-29,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,86,True,Minnesota Lynx,81,False
+2025-10-01,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,107,True,Indiana Fever,98,False
+2025-10-04,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,89,True,Phoenix Mercury,86,False
+2025-10-05,2025,Michelob ULTRA Arena,Las Vegas,,,2,Las Vegas Aces,91,True,Phoenix Mercury,78,False
+2025-10-09,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,88,False,Las Vegas Aces,90,True
+2025-10-11,2025,Mortgage Matchup Center,Phoenix,,,2,Phoenix Mercury,86,False,Las Vegas Aces,97,True

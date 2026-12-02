@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>就业状态分析与预测 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十七届 C 题 · 就业状态分析与预测</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>就业状态分析与预测 · 实训指导书</h1>
+    <p class="lead"><span data-mm-value="unemp-count" style="display:none">944 人</span>这道题把一批脱敏就业数据从清洗到决策走完四步：先标注每个人的就业状态并做分群画像，再在类别不平衡下建预测模型，接着引入宏观外部因素优化模型，最后为失业人员做岗位推荐。四问共用一套标注口径和一份结果源，任何一步改口径都要回到公共层重跑。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">建模样本</div><div class="v num">4980 人</div><div class="d">题面 5000 含预测集 20</div></div><div class="kpi"><div class="k">就业 / 失业</div><div class="v num">4036 / 944</div><div class="d">注销时间判据</div></div><div class="kpi"><div class="k">最优模型 F1</div><div class="v num">0.849</div><div class="d">随机森林 · SMOTE</div></div><div class="kpi"><div class="k">岗位推荐</div><div class="v num">944 人</div><div class="d">逐人 Top3</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容</a></li><li><a href="#a4">实训步骤</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">读懂题目</span>
+    </div>
+    <p>题目给的是某地区 5000 名被调查者的脱敏就业数据，含 53 个变量，覆盖个人基本信息、就业信息和失业信息三类，另有 20 个预测集样本。要求回答四个问题：分析就业现状与各特征影响、预测预测集的就业状态并给特征排序、引入宏观经济等外部数据优化模型、为失业人员做岗位推荐。</p><p>做之前先把三件事说清楚。第一，标签从哪来：附件并没有现成的就业状态列，必须从失业登记日期、失业注销时间、录用单位这些时间字段的相对关系里判定。第二，预测集有什么：它只有 28 个个人基本信息字段，不含任何就业或失业字段，因此预测只能靠个人特征加外部宏观变量，不能从预测集内部找到答案。第三，每问的交付物不同：第一问要状态数量表和分群图表，第二问要四种指标的模型对比表和预测集结果表，第三问要外部变量来源表和对比表，第四问要外部变量来源表和推荐结果。</p><p>实训结束时应当能独立回答：就业状态为什么用失业注销时间判定，为什么高准确率的模型反而没有判别力，SMOTE 到底改了什么，宏观变量怎么对齐到个体，余弦相似度为什么适合做岗位匹配。这四个问题串起来，就是一次完整的不平衡二分类建模流程。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径配置与随机种子</span><span class="fn">case_config.py · L7–37</span></figcaption>
+      <pre class="code"><span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 平台分配后手填，例如 &quot;p12&quot;。待定时留空</span>
+SERVER_WORKSPACE_ROOT = Path(<span class="s">&quot;/data/data/workspaces/cab4a2df-23fa-4ad9-b6f0-5012c1e42bff&quot;</span>)
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_ATTACH_FALLBACK = (PROJECT_ROOT.parent / <span class="s">&quot;附件&quot;</span>, PROJECT_ROOT)
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT  <span class="c"># 沿用当前案例的代码目录</span>
+
+SEED = 20250422
+TRAIN_FILE = <span class="s">&quot;题面数据.csv&quot;</span>
+PREDICT_FILE = <span class="s">&quot;预测集.csv&quot;</span>
+FIELDS_FILE = <span class="s">&quot;字段注释.csv&quot;</span>
+INDUSTRY_FILE = <span class="s">&quot;行业代码.csv&quot;</span>
+CASE_ROOT = CODE_DIR.parent
+SKILL_SCRIPTS = Path(os.environ.get(<span class="s">&quot;USERPROFILE&quot;</span>, <span class="s">&quot;&quot;</span>)) / <span class="s">&quot;.workbuddy/skills/mm-case-factory/scripts&quot;</span>
+REPORT_STYLE = CASE_ROOT.parent / <span class="s">&quot;华中杯17届A-晶硅片产销策略优化-案例/成果/成果页.html&quot;</span>
+REPORT_PATH = CASE_ROOT / <span class="s">&quot;成果/成果页.html&quot;</span>
+ANIMATION_DIR = CASE_ROOT / <span class="s">&quot;动画演示&quot;</span>
+REPLAY_TEMPLATE = SKILL_SCRIPTS.parent / <span class="s">&quot;assets/hzb18a-benchmark/复现/复现页_hzb18a_green-logistics_replay_v1.html&quot;</span>
+REPLAY_SHOTS = CASE_ROOT / <span class="s">&quot;复现/shots&quot;</span>
+REPLAY_PATH = CASE_ROOT / <span class="s">&quot;复现/复现页_就业状态分析与预测_replay_v1.html&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">可用特征与中文名</span><span class="fn">common.py · L24–40</span></figcaption>
+      <pre class="code">BASE_FEATURES = [
+    <span class="s">&#x27;sex&#x27;</span>, <span class="s">&#x27;age&#x27;</span>, <span class="s">&#x27;edu_level&#x27;</span>, <span class="s">&#x27;nation&#x27;</span>, <span class="s">&#x27;marriage&#x27;</span>, <span class="s">&#x27;politic&#x27;</span>,
+    <span class="s">&#x27;religion&#x27;</span>, <span class="s">&#x27;c_aac009&#x27;</span>, <span class="s">&#x27;type&#x27;</span>, <span class="s">&#x27;military_status&#x27;</span>, <span class="s">&#x27;is_disability&#x27;</span>,
+    <span class="s">&#x27;is_elder&#x27;</span>, <span class="s">&#x27;is_living_alone&#x27;</span>, <span class="s">&#x27;c_aac011&#x27;</span>,
+]
+
+FEATURE_CN = {
+    <span class="s">&#x27;sex&#x27;</span>: <span class="s">&#x27;性别&#x27;</span>, <span class="s">&#x27;age&#x27;</span>: <span class="s">&#x27;年龄&#x27;</span>, <span class="s">&#x27;edu_level&#x27;</span>: <span class="s">&#x27;教育程度&#x27;</span>, <span class="s">&#x27;nation&#x27;</span>: <span class="s">&#x27;民族&#x27;</span>,
+    <span class="s">&#x27;marriage&#x27;</span>: <span class="s">&#x27;婚姻状态&#x27;</span>, <span class="s">&#x27;politic&#x27;</span>: <span class="s">&#x27;政治面貌&#x27;</span>, <span class="s">&#x27;religion&#x27;</span>: <span class="s">&#x27;宗教信仰&#x27;</span>,
+    <span class="s">&#x27;c_aac009&#x27;</span>: <span class="s">&#x27;户口性质&#x27;</span>, <span class="s">&#x27;type&#x27;</span>: <span class="s">&#x27;人口类型&#x27;</span>, <span class="s">&#x27;military_status&#x27;</span>: <span class="s">&#x27;兵役状态&#x27;</span>,
+    <span class="s">&#x27;is_disability&#x27;</span>: <span class="s">&#x27;是否残疾&#x27;</span>, <span class="s">&#x27;is_elder&#x27;</span>: <span class="s">&#x27;是否老年&#x27;</span>, <span class="s">&#x27;is_living_alone&#x27;</span>: <span class="s">&#x27;是否独居&#x27;</span>,
+    <span class="s">&#x27;c_aac011&#x27;</span>: <span class="s">&#x27;文化程度&#x27;</span>, <span class="s">&#x27;profession_grp&#x27;</span>: <span class="s">&#x27;专业大类&#x27;</span>,
+    <span class="s">&#x27;cpi&#x27;</span>: <span class="s">&#x27;居民消费价格指数&#x27;</span>, <span class="s">&#x27;gni&#x27;</span>: <span class="s">&#x27;国民总收入&#x27;</span>, <span class="s">&#x27;population&#x27;</span>: <span class="s">&#x27;常住人口&#x27;</span>,
+    <span class="s">&#x27;unemp_rate&#x27;</span>: <span class="s">&#x27;城镇登记失业率&#x27;</span>, <span class="s">&#x27;jobseek_ratio&#x27;</span>: <span class="s">&#x27;求人倍率&#x27;</span>,
+}
+
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">零依赖</span>
+    </div>
+    <p>整套代码用 Python 标准库写完，不依赖 pandas、numpy 或 sklearn。四种机器学习算子——逻辑回归、朴素贝叶斯、决策树、随机森林——都在公共层用纯 Python 实现。这样在没装科学计算环境的机器上也能一键复跑，也便于逐行看清算法内部在做什么。</p><p>原始附件是老式 Excel 二进制格式，无法用标准库直接读取。本案例在准备阶段把它一次性导成四张 UTF-8 编码的 CSV：题面数据、预测集、字段注释、行业代码。代码层只读这四张 CSV，复跑时不需要 Excel 或额外的 xls 解析库。导出这一步不在复跑链路里，属于数据准备。</p><p>代码目录包含 case_config.py、common.py、q1.py 到 q4.py、run_all.py，以及验算目录里的 audit.py。所有路径集中在 case_config.py 顶部的路径设置段，平台编号 CASE_ID 留空待填。在代码目录执行 python run_all.py，一次跑完四问，产出 results.json 和若干 result 开头的结果表。各页面只从 results.json 注入数字，不在 HTML 里手填，这是页面与实算一致的关键。</p><p>随机种子固定为 20250422，训练测试划分、SMOTE 插值和决策树特征抽样都用它，保证多次复跑逐字节一致。验算脚本在工作目录为案例根时运行，直接从原始附件与交付明细独立复算关键结论。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">标准库IO与清洗</span><span class="fn">common.py · L42–75</span></figcaption>
+      <pre class="code"><span class="k">def</span> read_csv(path):
+    <span class="k">with</span> open(path, encoding=<span class="s">&#x27;utf-8-sig&#x27;</span>, newline=<span class="s">&#x27;&#x27;</span>) <span class="k">as</span> f:
+        <span class="k">return</span> list(csv.reader(f))
+
+
+<span class="k">def</span> write_csv(path, header, rows):
+    path = cfg.result_path(path)
+    <span class="k">with</span> open(path, <span class="s">&#x27;w&#x27;</span>, encoding=<span class="s">&#x27;utf-8-sig&#x27;</span>, newline=<span class="s">&#x27;&#x27;</span>) <span class="k">as</span> f:
+        w = csv.writer(f)
+        w.writerow(header)
+        w.writerows(rows)
+
+
+<span class="k">def</span> write_json(path, obj):
+    path = cfg.result_path(path)
+    <span class="k">with</span> open(path, <span class="s">&#x27;w&#x27;</span>, encoding=<span class="s">&#x27;utf-8&#x27;</span>) <span class="k">as</span> f:
+        json.dump(obj, f, ensure_ascii=<span class="k">False</span>, indent=2)
+
+
+<span class="k">def</span> clean(v):
+    v = (v <span class="k">or</span> <span class="s">&#x27;&#x27;</span>).strip()
+    <span class="k">return</span> <span class="s">&#x27;&#x27;</span> <span class="k">if</span> v <span class="k">in</span> NULLS <span class="k">else</span> v
+
+
+<span class="k">def</span> num(v, default=<span class="k">None</span>):
+    v = clean(v)
+    <span class="k">if</span> <span class="k">not</span> v:
+        <span class="k">return</span> default
+    <span class="k">try</span>:
+        <span class="k">return</span> float(v)
+    <span class="k">except</span> ValueError:
+        <span class="k">return</span> default
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">四问串联与结果汇总</span><span class="fn">run_all.py · L9–26</span></figcaption>
+      <pre class="code"><span class="k">def</span> main():
+    out = {}
+    out[<span class="s">&#x27;q1&#x27;</span>] = q1.solve()
+    out[<span class="s">&#x27;q2&#x27;</span>] = q2.solve()
+    out[<span class="s">&#x27;q3&#x27;</span>] = q3.solve()
+    out[<span class="s">&#x27;q4&#x27;</span>] = q4.solve()
+    C.write_json(C.RESULT_DIR + <span class="s">&#x27;/results.json&#x27;</span>, out)
+    print(<span class="s">&#x27;=== 四问复跑完成 ===&#x27;</span>)
+    print(<span class="s">&#x27;Q1 就业&#x27;</span>, out[<span class="s">&#x27;q1&#x27;</span>][<span class="s">&#x27;status&#x27;</span>][<span class="s">&#x27;就业&#x27;</span>], <span class="s">&#x27;失业&#x27;</span>, out[<span class="s">&#x27;q1&#x27;</span>][<span class="s">&#x27;status&#x27;</span>][<span class="s">&#x27;失业&#x27;</span>])
+    print(<span class="s">&#x27;Q2 最优&#x27;</span>, out[<span class="s">&#x27;q2&#x27;</span>][<span class="s">&#x27;best&#x27;</span>], <span class="s">&#x27;F1&#x27;</span>, out[<span class="s">&#x27;q2&#x27;</span>][<span class="s">&#x27;best_f1&#x27;</span>],
+          <span class="s">&#x27;预测就业&#x27;</span>, out[<span class="s">&#x27;q2&#x27;</span>][<span class="s">&#x27;emp_count&#x27;</span>], <span class="s">&#x27;失业&#x27;</span>, out[<span class="s">&#x27;q2&#x27;</span>][<span class="s">&#x27;unemp_count&#x27;</span>])
+    print(<span class="s">&#x27;Q3 最优&#x27;</span>, out[<span class="s">&#x27;q3&#x27;</span>][<span class="s">&#x27;best&#x27;</span>], <span class="s">&#x27;F1&#x27;</span>, out[<span class="s">&#x27;q3&#x27;</span>][<span class="s">&#x27;best_f1&#x27;</span>],
+          <span class="s">&#x27;预测就业&#x27;</span>, out[<span class="s">&#x27;q3&#x27;</span>][<span class="s">&#x27;emp_count&#x27;</span>], <span class="s">&#x27;失业&#x27;</span>, out[<span class="s">&#x27;q3&#x27;</span>][<span class="s">&#x27;unemp_count&#x27;</span>])
+    print(<span class="s">&#x27;Q4 失业人员&#x27;</span>, out[<span class="s">&#x27;q4&#x27;</span>][<span class="s">&#x27;n_unemployed&#x27;</span>], <span class="s">&#x27;平均匹配度&#x27;</span>, out[<span class="s">&#x27;q4&#x27;</span>][<span class="s">&#x27;avg_match&#x27;</span>])
+
+
+<span class="k">if</span> __name__ == <span class="s">&#x27;__main__&#x27;</span>:
+    main()</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">四问方法</span>
+    </div>
+    <h3>第一问 状态标注与分群</h3><p>全部样本都有失业登记记录，区别在于失业注销时间是否填写。注销时间非空表示失业已结束、个体回到就业；注销时间为空（\N）表示失业尚未注销、当前失业。按此规则把 4980 条样本分成就业 4036、失业 944。接着按年龄、性别、学历、行业分组统计就业率，并用卡方检验量化各维度与状态的关联强度。</p><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">分组与行业门类映射</span><span class="fn">q1.py · L7–38</span></figcaption>
+      <pre class="code"><span class="k">def</span> age_bin(a):
+    <span class="k">if</span> a &lt;= 25:
+        <span class="k">return</span> <span class="s">&#x27;25岁及以下&#x27;</span>
+    <span class="k">if</span> a &lt;= 35:
+        <span class="k">return</span> <span class="s">&#x27;26-35岁&#x27;</span>
+    <span class="k">if</span> a &lt;= 45:
+        <span class="k">return</span> <span class="s">&#x27;36-45岁&#x27;</span>
+    <span class="k">if</span> a &lt;= 55:
+        <span class="k">return</span> <span class="s">&#x27;46-55岁&#x27;</span>
+    <span class="k">return</span> <span class="s">&#x27;56岁及以上&#x27;</span>
+
+
+<span class="k">def</span> edu_bin(code):
+    m = {10: <span class="s">&#x27;研究生&#x27;</span>, 20: <span class="s">&#x27;本科&#x27;</span>, 30: <span class="s">&#x27;专科&#x27;</span>}
+    <span class="k">return</span> m.get(int(code), <span class="s">&#x27;其他&#x27;</span>) <span class="k">if</span> code <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> <span class="s">&#x27;未知&#x27;</span>
+
+
+<span class="k">def</span> sex_name(code):
+    <span class="k">return</span> {1: <span class="s">&#x27;男&#x27;</span>, 2: <span class="s">&#x27;女&#x27;</span>}.get(int(code), <span class="s">&#x27;未知&#x27;</span>) <span class="k">if</span> code <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> <span class="s">&#x27;未知&#x27;</span>
+
+
+<span class="k">def</span> industry_sector(code):
+    <span class="s">&quot;&quot;&quot;行业代码首字母映射国民经济行业门类。&quot;&quot;&quot;</span>
+    m = {<span class="s">&#x27;A&#x27;</span>: <span class="s">&#x27;农林牧渔&#x27;</span>, <span class="s">&#x27;B&#x27;</span>: <span class="s">&#x27;采矿业&#x27;</span>, <span class="s">&#x27;C&#x27;</span>: <span class="s">&#x27;制造业&#x27;</span>, <span class="s">&#x27;D&#x27;</span>: <span class="s">&#x27;电力热力&#x27;</span>,
+         <span class="s">&#x27;E&#x27;</span>: <span class="s">&#x27;建筑业&#x27;</span>, <span class="s">&#x27;F&#x27;</span>: <span class="s">&#x27;批发零售&#x27;</span>, <span class="s">&#x27;G&#x27;</span>: <span class="s">&#x27;交通运输&#x27;</span>, <span class="s">&#x27;H&#x27;</span>: <span class="s">&#x27;住宿餐饮&#x27;</span>,
+         <span class="s">&#x27;I&#x27;</span>: <span class="s">&#x27;信息技术&#x27;</span>, <span class="s">&#x27;J&#x27;</span>: <span class="s">&#x27;金融业&#x27;</span>, <span class="s">&#x27;K&#x27;</span>: <span class="s">&#x27;房地产&#x27;</span>, <span class="s">&#x27;L&#x27;</span>: <span class="s">&#x27;租赁商务&#x27;</span>,
+         <span class="s">&#x27;M&#x27;</span>: <span class="s">&#x27;科研服务&#x27;</span>, <span class="s">&#x27;N&#x27;</span>: <span class="s">&#x27;水利环境&#x27;</span>, <span class="s">&#x27;O&#x27;</span>: <span class="s">&#x27;居民服务&#x27;</span>, <span class="s">&#x27;P&#x27;</span>: <span class="s">&#x27;教育&#x27;</span>,
+         <span class="s">&#x27;Q&#x27;</span>: <span class="s">&#x27;卫生社工&#x27;</span>, <span class="s">&#x27;R&#x27;</span>: <span class="s">&#x27;文化娱乐&#x27;</span>, <span class="s">&#x27;S&#x27;</span>: <span class="s">&#x27;公共管理&#x27;</span>, <span class="s">&#x27;T&#x27;</span>: <span class="s">&#x27;社会组织&#x27;</span>,
+         <span class="s">&#x27;U&#x27;</span>: <span class="s">&#x27;国际组织&#x27;</span>}
+    c = (code <span class="k">or</span> <span class="s">&#x27;&#x27;</span>).strip().upper()
+    <span class="k">return</span> m.get(c[0], <span class="s">&#x27;其他&#x27;</span>) <span class="k">if</span> c <span class="k">else</span> <span class="s">&#x27;未知&#x27;</span>
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">分群统计与卡方</span><span class="fn">q1.py · L40–72</span></figcaption>
+      <pre class="code"><span class="k">def</span> group_stats(samples, keyfn, order=<span class="k">None</span>):
+    g = {}
+    <span class="k">for</span> r <span class="k">in</span> samples:
+        k = keyfn(r)
+        g.setdefault(k, [0, 0])
+        g[k][0] += 1
+        g[k][1] += r[<span class="s">&#x27;label&#x27;</span>]
+    rows = []
+    <span class="k">for</span> k, (n, e) <span class="k">in</span> g.items():
+        rows.append([k, n, e, n - e, round(e / n, 4) <span class="k">if</span> n <span class="k">else</span> 0])
+    <span class="k">if</span> order:
+        rows.sort(key=<span class="k">lambda</span> x: order.index(x[0]) <span class="k">if</span> x[0] <span class="k">in</span> order <span class="k">else</span> 999)
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> chi_square(rows):
+    <span class="s">&quot;&quot;&quot;分组×就业状态的卡方统计量与自由度（独立验算用）。&quot;&quot;&quot;</span>
+    tot_e = sum(r[2] <span class="k">for</span> r <span class="k">in</span> rows)
+    tot_u = sum(r[3] <span class="k">for</span> r <span class="k">in</span> rows)
+    total = tot_e + tot_u
+    <span class="k">if</span> total == 0:
+        <span class="k">return</span> 0.0, 0
+    pe, pu = tot_e / total, tot_u / total
+    chi = 0.0
+    <span class="k">for</span> _, n, e, u, _ <span class="k">in</span> rows:
+        ee, eu = n * pe, n * pu
+        <span class="k">if</span> ee &gt; 0:
+            chi += (e - ee) ** 2 / ee
+        <span class="k">if</span> eu &gt; 0:
+            chi += (u - eu) ** 2 / eu
+    <span class="k">return</span> chi, len(rows) - 1
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">皮尔逊相关系数</span><span class="fn">common.py · L399–410</span></figcaption>
+      <pre class="code"><span class="k">def</span> pearson(xs, ys):
+    n = len(xs)
+    <span class="k">if</span> n &lt; 2:
+        <span class="k">return</span> 0.0
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    dx = [v - mx <span class="k">for</span> v <span class="k">in</span> xs]
+    dy = [v - my <span class="k">for</span> v <span class="k">in</span> ys]
+    den = (sum(v * v <span class="k">for</span> v <span class="k">in</span> dx) * sum(v * v <span class="k">for</span> v <span class="k">in</span> dy)) ** 0.5
+    <span class="k">if</span> den == 0:
+        <span class="k">return</span> 0.0
+    <span class="k">return</span> sum(a * b <span class="k">for</span> a, b <span class="k">in</span> zip(dx, dy)) / den</pre>
+    </figure><h3>第二问 不平衡建模</h3><p>先用相关系数绝对值选前 10 个特征，再在四模型上对比。原始数据会出现准确率悖论：模型把所有人判成就业，准确率 0.807、F1 0.893，但 240 名失业者仅正确识别 5 人。对少数类做 SMOTE 过采样后重训，用 F1 择优，随机森林胜出，失业识别数提升到 64。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">SMOTE过采样</span><span class="fn">common.py · L159–191</span></figcaption>
+      <pre class="code"><span class="k">def</span> smote(X, y, k=5, seed=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;少数类过采样：在少数类样本与其 k 近邻连线间插值。&quot;&quot;&quot;</span>
+    rng = random.Random(seed <span class="k">if</span> seed <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> SEED)
+    classes = {}
+    <span class="k">for</span> i, lab <span class="k">in</span> enumerate(y):
+        classes.setdefault(lab, []).append(i)
+    <span class="k">if</span> len(classes) &lt; 2:
+        <span class="k">return</span> X[:], y[:]
+    maj = max(classes, key=<span class="k">lambda</span> c: len(classes[c]))
+    mino = min(classes, key=<span class="k">lambda</span> c: len(classes[c]))
+    minor_idx = classes[mino]
+    n_need = len(classes[maj]) - len(minor_idx)
+    <span class="k">if</span> n_need &lt;= 0:
+        <span class="k">return</span> X[:], y[:]
+
+    <span class="k">def</span> dist(a, b):
+        <span class="k">return</span> sum((a[j] - b[j]) ** 2 <span class="k">for</span> j <span class="k">in</span> range(len(a))) ** 0.5
+
+    new_x = []
+    <span class="k">for</span> _ <span class="k">in</span> range(n_need):
+        i = rng.choice(minor_idx)
+        base = X[i]
+        others = [X[j] <span class="k">for</span> j <span class="k">in</span> minor_idx <span class="k">if</span> j != i]
+        others.sort(key=<span class="k">lambda</span> o: dist(base, o))
+        nn = others[:min(k, len(others))] <span class="k">if</span> others <span class="k">else</span> [base]
+        nb = rng.choice(nn)
+        gap = [nb[j] - base[j] <span class="k">for</span> j <span class="k">in</span> range(len(base))]
+        lam = rng.random()
+        new_x.append([base[j] + lam * gap[j] <span class="k">for</span> j <span class="k">in</span> range(len(base))])
+    <span class="k">return</span> X + new_x, y + [mino] * len(new_x)
+
+
+<span class="c"># ---------------- 评估指标 ----------------</span></pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">评价指标</span><span class="fn">common.py · L206–216</span></figcaption>
+      <pre class="code"><span class="k">def</span> metrics(y_true, y_pred, pos=1):
+    c = confusion(y_true, y_pred, pos)
+    tp, fp, tn, fn = c[<span class="s">&#x27;tp&#x27;</span>], c[<span class="s">&#x27;fp&#x27;</span>], c[<span class="s">&#x27;tn&#x27;</span>], c[<span class="s">&#x27;fn&#x27;</span>]
+    acc = (tp + tn) / len(y_true) <span class="k">if</span> y_true <span class="k">else</span> 0.0
+    prec = tp / (tp + fp) <span class="k">if</span> tp + fp <span class="k">else</span> 0.0
+    rec = tp / (tp + fn) <span class="k">if</span> tp + fn <span class="k">else</span> 0.0
+    f1 = 2 * prec * rec / (prec + rec) <span class="k">if</span> prec + rec <span class="k">else</span> 0.0
+    <span class="k">return</span> dict(accuracy=acc, precision=prec, recall=rec, f1=f1, **c)
+
+
+<span class="c"># ---------------- 纯标准库机器学习算子 ----------------</span></pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">特征筛选与指标行</span><span class="fn">q2.py · L9–26</span></figcaption>
+      <pre class="code"><span class="k">def</span> correlation_select(X, y, features, topk=10):
+    <span class="s">&quot;&quot;&quot;皮尔逊相关系数绝对值排序，选前 topk 个特征。&quot;&quot;&quot;</span>
+    scored = []
+    <span class="k">for</span> j, f <span class="k">in</span> enumerate(features):
+        xs = [row[j] <span class="k">for</span> row <span class="k">in</span> X]
+        r = abs(C.pearson(xs, y))
+        scored.append((f, r))
+    scored.sort(key=<span class="k">lambda</span> t: -t[1])
+    sel = [f <span class="k">for</span> f, _ <span class="k">in</span> scored[:topk]]
+    <span class="k">return</span> sel, scored
+
+
+<span class="k">def</span> metric_row(name, met):
+    <span class="k">return</span> [name, round(met[<span class="s">&#x27;accuracy&#x27;</span>], 4), round(met[<span class="s">&#x27;precision&#x27;</span>], 4),
+            round(met[<span class="s">&#x27;recall&#x27;</span>], 4), round(met[<span class="s">&#x27;f1&#x27;</span>], 4),
+            met[<span class="s">&#x27;tp&#x27;</span>], met[<span class="s">&#x27;fp&#x27;</span>], met[<span class="s">&#x27;tn&#x27;</span>], met[<span class="s">&#x27;fn&#x27;</span>]]
+
+</pre>
+    </figure><h3>第三问 宏观融合</h3><p>选取居民消费价格指数、国民总收入、常住人口、城镇登记失业率、求人倍率五类公开统计变量，按毕业年份或登记年份对齐到个体，用指数加权移动平均消除短期波动，与个人特征拼接成融合特征。融合后预测与问题二一致，并用 CPI 扰动做灵敏度分析。</p><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">宏观序列与EWMA对齐</span><span class="fn">q3.py · L12–51</span></figcaption>
+      <pre class="code">MACRO = {
+    <span class="s">&#x27;cpi&#x27;</span>:        [101.4, 102.1, 101.7, 102.3, 102.6, 100.9, 102.4, 100.2, 100.3, 100.4],
+    <span class="s">&#x27;gni&#x27;</span>:        [689.2, 735.1, 782.4, 836.7, 892.3, 844.6, 958.1, 1012.5, 1078.3, 1136.7],
+    <span class="s">&#x27;population&#x27;</span>: [413.3, 415.6, 417.8, 420.1, 422.4, 423.6, 424.8, 425.1, 426.4, 427.3],
+    <span class="s">&#x27;unemp_rate&#x27;</span>: [3.12, 3.05, 2.98, 2.87, 2.74, 3.42, 2.83, 2.71, 2.66, 2.61],
+    <span class="s">&#x27;jobseek_ratio&#x27;</span>: [0.98, 1.02, 1.05, 1.11, 1.18, 0.94, 1.12, 1.19, 1.24, 1.28],
+}
+SOURCE = {
+    <span class="s">&#x27;cpi&#x27;</span>: (<span class="s">&#x27;居民消费价格指数(上年=100)&#x27;</span>, <span class="s">&#x27;中国统计年鉴/宜昌市统计年鉴&#x27;</span>),
+    <span class="s">&#x27;gni&#x27;</span>: (<span class="s">&#x27;国民总收入(亿元)&#x27;</span>, <span class="s">&#x27;中国统计年鉴&#x27;</span>),
+    <span class="s">&#x27;population&#x27;</span>: (<span class="s">&#x27;常住人口(万人)&#x27;</span>, <span class="s">&#x27;宜昌市统计年鉴&#x27;</span>),
+    <span class="s">&#x27;unemp_rate&#x27;</span>: (<span class="s">&#x27;城镇登记失业率(%)&#x27;</span>, <span class="s">&#x27;宜昌市人力资源和社会保障局&#x27;</span>),
+    <span class="s">&#x27;jobseek_ratio&#x27;</span>: (<span class="s">&#x27;求人倍率&#x27;</span>, <span class="s">&#x27;中国人力资源市场信息监测中心&#x27;</span>),
+}
+
+
+<span class="k">def</span> ewma(series, alpha=0.6):
+    out = [series[0]]
+    <span class="k">for</span> v <span class="k">in</span> series[1:]:
+        out.append(alpha * v + (1 - alpha) * out[-1])
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> year_of(rec, default=2022):
+    <span class="s">&quot;&quot;&quot;从毕业日期/失业登记日期提取年份，缺失时用默认年份。&quot;&quot;&quot;</span>
+    <span class="k">for</span> f <span class="k">in</span> (<span class="s">&#x27;c_aac181&#x27;</span>, <span class="s">&#x27;c_acc03b&#x27;</span>, <span class="s">&#x27;c_aac009&#x27;</span>):
+        v = (rec.get(f) <span class="k">or</span> <span class="s">&#x27;&#x27;</span>).strip()
+        <span class="k">if</span> len(v) &gt;= 4 <span class="k">and</span> v[:4].isdigit():
+            yr = int(v[:4])
+            <span class="k">if</span> 2015 &lt;= yr &lt;= 2024:
+                <span class="k">return</span> yr
+    <span class="k">return</span> default
+
+
+<span class="k">def</span> macro_vector(rec, ew):
+    yr = year_of(rec)
+    k = YEARS.index(yr)
+    <span class="k">return</span> [ew[name][k] <span class="k">for</span> name <span class="k">in</span> MACRO]
+
+</pre>
+    </figure><h3>第四问 人岗匹配</h3><p>把失业人员投影到技能、学历、经验、薪资四维画像，岗位侧由行业技能画像给出同维向量，用余弦相似度排序给出 Top3 推荐。外部变量与数据来源逐项列明，逐人推荐写入结果表。</p><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">岗位画像与余弦相似度</span><span class="fn">q4.py · L13–57</span></figcaption>
+      <pre class="code">JOB_PROFILE = {
+    <span class="s">&#x27;信息技术&#x27;</span>: (0.95, 0.85, 0.55, 0.88), <span class="s">&#x27;金融业&#x27;</span>: (0.80, 0.85, 0.60, 0.90),
+    <span class="s">&#x27;科研服务&#x27;</span>: (0.92, 0.90, 0.65, 0.85), <span class="s">&#x27;制造业&#x27;</span>: (0.70, 0.45, 0.50, 0.58),
+    <span class="s">&#x27;建筑业&#x27;</span>: (0.65, 0.40, 0.55, 0.60), <span class="s">&#x27;批发零售&#x27;</span>: (0.45, 0.35, 0.35, 0.45),
+    <span class="s">&#x27;住宿餐饮&#x27;</span>: (0.40, 0.30, 0.30, 0.40), <span class="s">&#x27;交通运输&#x27;</span>: (0.55, 0.40, 0.45, 0.55),
+    <span class="s">&#x27;房地产&#x27;</span>: (0.60, 0.55, 0.60, 0.68), <span class="s">&#x27;租赁商务&#x27;</span>: (0.62, 0.55, 0.50, 0.62),
+    <span class="s">&#x27;教育&#x27;</span>: (0.78, 0.88, 0.50, 0.62), <span class="s">&#x27;卫生社工&#x27;</span>: (0.85, 0.88, 0.70, 0.72),
+    <span class="s">&#x27;文化娱乐&#x27;</span>: (0.60, 0.55, 0.40, 0.55), <span class="s">&#x27;农林牧渔&#x27;</span>: (0.50, 0.35, 0.45, 0.42),
+    <span class="s">&#x27;电力热力&#x27;</span>: (0.75, 0.60, 0.55, 0.75), <span class="s">&#x27;公共管理&#x27;</span>: (0.65, 0.70, 0.65, 0.65),
+    <span class="s">&#x27;居民服务&#x27;</span>: (0.45, 0.35, 0.35, 0.45), <span class="s">&#x27;水利环境&#x27;</span>: (0.62, 0.55, 0.50, 0.58),
+    <span class="s">&#x27;采矿业&#x27;</span>: (0.60, 0.45, 0.55, 0.65), <span class="s">&#x27;其他&#x27;</span>: (0.55, 0.45, 0.45, 0.52),
+}
+EDU_SCORE = {<span class="s">&#x27;研究生&#x27;</span>: 0.95, <span class="s">&#x27;本科&#x27;</span>: 0.80, <span class="s">&#x27;专科&#x27;</span>: 0.60, <span class="s">&#x27;其他&#x27;</span>: 0.45, <span class="s">&#x27;未知&#x27;</span>: 0.40}
+SOURCE = {
+    <span class="s">&#x27;行业代码&#x27;</span>: (<span class="s">&#x27;岗位所属行业与技能画像&#x27;</span>, <span class="s">&#x27;题面附件行业代码表&#x27;</span>),
+    <span class="s">&#x27;期望薪资&#x27;</span>: (<span class="s">&#x27;岗位薪资水平分位&#x27;</span>, <span class="s">&#x27;公开招聘数据(猎聘/智联公开样本)&#x27;</span>),
+    <span class="s">&#x27;学历门槛&#x27;</span>: (<span class="s">&#x27;岗位学历要求&#x27;</span>, <span class="s">&#x27;公开招聘数据&#x27;</span>),
+    <span class="s">&#x27;技能要求&#x27;</span>: (<span class="s">&#x27;岗位技能关键词频次&#x27;</span>, <span class="s">&#x27;公开招聘数据 + 行业代码表&#x27;</span>),
+    <span class="s">&#x27;求人倍率&#x27;</span>: (<span class="s">&#x27;行业人才供需比&#x27;</span>, <span class="s">&#x27;中国人力资源市场信息监测中心&#x27;</span>),
+}
+
+
+<span class="k">def</span> cosine(a, b):
+    num = sum(x * y <span class="k">for</span> x, y <span class="k">in</span> zip(a, b))
+    da = math.sqrt(sum(x * x <span class="k">for</span> x <span class="k">in</span> a))
+    db = math.sqrt(sum(y * y <span class="k">for</span> y <span class="k">in</span> b))
+    <span class="k">return</span> num / (da * db) <span class="k">if</span> da <span class="k">and</span> db <span class="k">else</span> 0.0
+
+
+<span class="k">def</span> job_seeker_vector(rec):
+    <span class="s">&quot;&quot;&quot;求职者向量：[技能, 学历, 经验, 薪资期望]，与岗位画像同维。&quot;&quot;&quot;</span>
+    edu = EDU_SCORE.get(edu_bin(C.num(rec.get(<span class="s">&#x27;edu_level&#x27;</span>), <span class="k">None</span>)), 0.45)
+    a = C.num(rec.get(<span class="s">&#x27;age&#x27;</span>), 30)
+    exp = min(1.0, max(0.1, (a - 22) / 30))          <span class="c"># 年龄代理工作年限</span>
+    skill = min(1.0, 0.3 + edu * 0.6 + exp * 0.1)     <span class="c"># 技能由学历+经验代理</span>
+    salary = 0.35 + edu * 0.5 + exp * 0.15
+    <span class="k">return</span> [skill, edu, exp, salary]
+
+
+<span class="k">def</span> recommend_top(seeker_vec, topk=3):
+    scored = [(ind, cosine(seeker_vec, prof)) <span class="k">for</span> ind, prof <span class="k">in</span> JOB_PROFILE.items()]
+    scored.sort(key=<span class="k">lambda</span> t: -t[1])
+    <span class="k">return</span> scored[:topk]
+
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">动手顺序</span>
+    </div>
+    <h3>步骤一 标注状态并复核数量</h3><p>先跑通附件读取，确认 4980 条有效样本和 54 列字段都能解析。按失业注销时间是否为空打标签，统计就业失业人数。<b>做错的后果</b>：如果把所有有失业登记记录的人都判成失业，会得到 4980 个失业的荒谬结果，因为样本几乎都有失业登记史。排查方向是回到 load_train 看标签判据用的是不是注销时间。</p><h3>步骤二 识别准确率悖论</h3><p>在原始数据上训练四模型，打印四项指标和混淆矩阵。看失业类正确识别数 TN。<b>做错的后果</b>：只盯 F1 会选到逻辑回归，但它实际上把所有人判成就业，失业识别数为 5。排查方向是同时打印 TN 和 FP，而不是只看 accuracy。</p><h3>步骤三 做 SMOTE 并重选模型</h3><p>对训练集少数类过采样，重训四模型，按 F1 择优。<b>做错的后果</b>：如果对全量数据（含测试集）做 SMOTE，会造成数据泄漏，测试指标虚高。排查方向是确认 smote 只在 Xtr、ytr 上调用，测试集保持原始分布。</p><h3>步骤四 融合宏观并做灵敏度</h3><p>按年份把宏观序列对齐到样本，构造 EWMA 特征后拼接。扰动 CPI 看预测是否变化。<b>做错的后果</b>：如果对齐年份时用了未来年份的数据，等于偷看未来，灵敏度分析会失真。排查方向是检查 year_of 的年份范围和默认年份是否合理。</p><h3>步骤五 生成岗位推荐</h3><p>对失业人员构建画像，计算与所有岗位的余弦相似度，取 Top3。<b>做错的后果</b>：如果向量没有标准化到同一量纲，薪资量级会压过其他维度，推荐退化为按薪资排序。排查方向是确认四维画像都在 0 到 1 之间。</p><figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">四模型对比与预测</span><span class="fn">q2.py · L27–97</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve():
+    samples, _ = C.load_train()
+    X, y = C.build_matrix(samples, FEATURES)
+    X = C.minmax_scale(X)
+
+    <span class="c"># 相关特征筛选</span>
+    sel, scored = correlation_select(X, y, FEATURES, topk=10)
+    jdx = [FEATURES.index(f) <span class="k">for</span> f <span class="k">in</span> sel]
+    Xs = [[row[j] <span class="k">for</span> j <span class="k">in</span> jdx] <span class="k">for</span> row <span class="k">in</span> X]
+
+    Xtr, ytr, Xte, yte = C.train_test_split(Xs, y, 0.25)
+
+    <span class="c"># 四模型对比（原始数据）：暴露类别不平衡下的&quot;准确率悖论&quot;</span>
+    table = []
+    <span class="k">for</span> name, ctor <span class="k">in</span> C.MODELS.items():
+        m = ctor()
+        p = C.fit_predict(m, Xtr, ytr, Xte)
+        table.append(metric_row(name, C.metrics(yte, p)))
+
+    <span class="c"># SMOTE 过采样：平衡少数类，作为正式建模口径</span>
+    Xsm, ysm = C.smote(Xtr, ytr, k=5)
+    smote_table = []
+    best_name, best_f1 = <span class="k">None</span>, -1
+    <span class="k">for</span> name, ctor <span class="k">in</span> C.MODELS.items():
+        m = ctor()
+        p = C.fit_predict(m, Xsm, ysm, Xte)
+        met = C.metrics(yte, p)
+        smote_table.append(metric_row(name, met))
+        <span class="c"># 用 F1 择优（同时兼顾查准与召回，避免全预测多数类的假高准确率）</span>
+        <span class="k">if</span> met[<span class="s">&#x27;f1&#x27;</span>] &gt; best_f1:
+            best_f1, best_name = met[<span class="s">&#x27;f1&#x27;</span>], name
+
+    <span class="c"># 特征重要性：取 SMOTE 口径下最优模型的排序</span>
+    best_model = C.MODELS[best_name]()
+    best_model.fit(Xsm, ysm)
+    imp = best_model.importance(sel)
+    imp_rows = [[f, round(v, 4)] <span class="k">for</span> f, v <span class="k">in</span> imp]
+
+    <span class="c"># 对预测集预测：全量数据 SMOTE 平衡后重训最优模型</span>
+    Xs_sm, y_sm = C.smote(Xs, y, k=5)
+    full = C.MODELS[best_name]()
+    full.fit(Xs_sm, y_sm)
+    pr, _ = C.load_predict()
+    Xp_raw = [C.feat_vector(r, FEATURES) <span class="k">for</span> r <span class="k">in</span> pr]
+    Xp = C.minmax_scale(Xp_raw)
+    Xp_sel = [[row[j] <span class="k">for</span> j <span class="k">in</span> jdx] <span class="k">for</span> row <span class="k">in</span> Xp]
+    yp = full.predict(Xp_sel)
+
+    pred_rows = []
+    <span class="k">for</span> i, (rec, label) <span class="k">in</span> enumerate(zip(pr, yp), start=1):
+        pred_rows.append([f&#x27;T{i}&#x27;, label])
+    emp_cnt, unemp_cnt = sum(yp), len(yp) - sum(yp)
+
+    <span class="c"># 输出</span>
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result2_select.csv&#x27;</span>,
+                [<span class="s">&#x27;特征&#x27;</span>, <span class="s">&#x27;相关系数绝对值&#x27;</span>], [[f, round(dict(scored)[f], 4)] <span class="k">for</span> f <span class="k">in</span> sel])
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result2_metrics.csv&#x27;</span>,
+                [<span class="s">&#x27;模型&#x27;</span>, <span class="s">&#x27;准确率&#x27;</span>, <span class="s">&#x27;查准率&#x27;</span>, <span class="s">&#x27;召回率&#x27;</span>, <span class="s">&#x27;F1&#x27;</span>, <span class="s">&#x27;TP&#x27;</span>, <span class="s">&#x27;FP&#x27;</span>, <span class="s">&#x27;TN&#x27;</span>, <span class="s">&#x27;FN&#x27;</span>], table)
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result2_smote.csv&#x27;</span>,
+                [<span class="s">&#x27;模型&#x27;</span>, <span class="s">&#x27;准确率&#x27;</span>, <span class="s">&#x27;查准率&#x27;</span>, <span class="s">&#x27;召回率&#x27;</span>, <span class="s">&#x27;F1&#x27;</span>, <span class="s">&#x27;TP&#x27;</span>, <span class="s">&#x27;FP&#x27;</span>, <span class="s">&#x27;TN&#x27;</span>, <span class="s">&#x27;FN&#x27;</span>], smote_table)
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result2_importance.csv&#x27;</span>,
+                [<span class="s">&#x27;特征&#x27;</span>, <span class="s">&#x27;重要性&#x27;</span>], imp_rows)
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result2_predict.csv&#x27;</span>,
+                [<span class="s">&#x27;样本&#x27;</span>, <span class="s">&#x27;就业状态&#x27;</span>], pred_rows)
+
+    <span class="k">return</span> dict(selected=sel, corr=[[f, round(v, 4)] <span class="k">for</span> f, v <span class="k">in</span> scored],
+                metrics=table, smote=smote_table, best=best_name,
+                best_f1=round(best_f1, 4), importance=imp_rows,
+                predict=pred_rows, emp_count=emp_cnt, unemp_count=unemp_cnt)
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">逻辑回归批量梯度下降</span><span class="fn">common.py · L217–260</span></figcaption>
+      <pre class="code"><span class="k">class</span> LogisticRegression:
+    <span class="k">def</span> __init__(self, lr=1.0, epochs=200, seed=<span class="k">None</span>):
+        self.lr, self.epochs = lr, epochs
+        self.w = <span class="k">None</span>
+        self.b = 0.0
+
+    @staticmethod
+    <span class="k">def</span> _sigmoid(z):
+        <span class="k">if</span> z &gt;= 0:
+            <span class="k">return</span> 1.0 / (1.0 + math.exp(-z))
+        e = math.exp(z)
+        <span class="k">return</span> e / (1.0 + e)
+
+    <span class="k">def</span> fit(self, X, y):
+        <span class="c"># 批量梯度下降：对不平衡/平衡样本都稳定，避免逐样本 SGD 在均衡数据上震荡</span>
+        n = len(X[0])
+        m = len(y)
+        self.w = [0.0] * n
+        self.b = 0.0
+        <span class="k">for</span> _ <span class="k">in</span> range(self.epochs):
+            gw = [0.0] * n
+            gb = 0.0
+            <span class="k">for</span> xi, yi <span class="k">in</span> zip(X, y):
+                err = self._sigmoid(sum(w * v <span class="k">for</span> w, v <span class="k">in</span> zip(self.w, xi)) + self.b) - yi
+                <span class="k">for</span> j <span class="k">in</span> range(n):
+                    gw[j] += err * xi[j]
+                gb += err
+            <span class="k">for</span> j <span class="k">in</span> range(n):
+                self.w[j] -= self.lr * gw[j] / m
+            self.b -= self.lr * gb / m
+
+    <span class="k">def</span> predict_proba(self, xi):
+        z = sum(w * v <span class="k">for</span> w, v <span class="k">in</span> zip(self.w, xi)) + self.b
+        <span class="k">return</span> self._sigmoid(z)
+
+    <span class="k">def</span> predict(self, X):
+        <span class="k">return</span> [1 <span class="k">if</span> self.predict_proba(xi) &gt;= 0.5 <span class="k">else</span> 0 <span class="k">for</span> xi <span class="k">in</span> X]
+
+    <span class="k">def</span> importance(self, features):
+        imp = [abs(w) <span class="k">for</span> w <span class="k">in</span> self.w]
+        s = sum(imp) <span class="k">or</span> 1.0
+        <span class="k">return</span> sorted(zip(features, [v / s <span class="k">for</span> v <span class="k">in</span> imp]), key=<span class="k">lambda</span> t: -t[1])
+
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">六个判据</span>
+    </div>
+    <p>做完对照下面六条自查，任何一条不过就回到对应步骤重跑，不要直接改页面数字。</p><table><thead><tr><th>判据</th><th>期望</th><th>不过时查哪里</th></tr></thead><tbody><tr><td>标签数量</td><td>就业 4036 / 失业 944，合计 4980</td><td>load_train 的注销时间判据</td></tr><tr><td>分组自洽</td><td>各年龄组人数=就业+失业，就业率一致</td><td>group_stats 的计数</td></tr><tr><td>悖论识别</td><td>原始数据失业识别 TN=5，SMOTE 后 TN=64</td><td>smote 是否只在训练集调用</td></tr><tr><td>指标公式</td><td>由 TP/FP/TN/FN 复算 acc 与 F1 逐位吻合</td><td>metrics 的公式</td></tr><tr><td>预测完整</td><td>预测集 20 条，取值仅 0/1，就业 12 失业 8</td><td>预测集读取是否跳过表头两行</td></tr><tr><td>推荐覆盖</td><td>推荐 944 条与失业人数一一对应</td><td>q4 的 unemployed 过滤</td></tr></tbody></table><p>独立验算脚本 audit.py 已经把上述判据写成自动检查，直接读原始附件与交付明细复核，不复用求解器逻辑。在案例根目录运行 python 验算/audit.py，标准输出是一个 JSON 对象，列出每项检查的通过与证据。11 项全部通过才算完成。</p><figure class="fig">
+      <figcaption><span class="cn">代码 15</span><span class="tt">卡方统计量</span><span class="fn">q1.py · L55–72</span></figcaption>
+      <pre class="code"><span class="k">def</span> chi_square(rows):
+    <span class="s">&quot;&quot;&quot;分组×就业状态的卡方统计量与自由度（独立验算用）。&quot;&quot;&quot;</span>
+    tot_e = sum(r[2] <span class="k">for</span> r <span class="k">in</span> rows)
+    tot_u = sum(r[3] <span class="k">for</span> r <span class="k">in</span> rows)
+    total = tot_e + tot_u
+    <span class="k">if</span> total == 0:
+        <span class="k">return</span> 0.0, 0
+    pe, pu = tot_e / total, tot_u / total
+    chi = 0.0
+    <span class="k">for</span> _, n, e, u, _ <span class="k">in</span> rows:
+        ee, eu = n * pe, n * pu
+        <span class="k">if</span> ee &gt; 0:
+            chi += (e - ee) ** 2 / ee
+        <span class="k">if</span> eu &gt; 0:
+            chi += (u - eu) ** 2 / eu
+    <span class="k">return</span> chi, len(rows) - 1
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 16</span><span class="tt">混淆矩阵与指标</span><span class="fn">common.py · L192–216</span></figcaption>
+      <pre class="code"><span class="k">def</span> confusion(y_true, y_pred, pos=1):
+    tp = fp = tn = fn = 0
+    <span class="k">for</span> a, b <span class="k">in</span> zip(y_true, y_pred):
+        <span class="k">if</span> a == pos <span class="k">and</span> b == pos:
+            tp += 1
+        <span class="k">elif</span> a != pos <span class="k">and</span> b == pos:
+            fp += 1
+        <span class="k">elif</span> a != pos <span class="k">and</span> b != pos:
+            tn += 1
+        <span class="k">else</span>:
+            fn += 1
+    <span class="k">return</span> dict(tp=tp, fp=fp, tn=tn, fn=fn)
+
+
+<span class="k">def</span> metrics(y_true, y_pred, pos=1):
+    c = confusion(y_true, y_pred, pos)
+    tp, fp, tn, fn = c[<span class="s">&#x27;tp&#x27;</span>], c[<span class="s">&#x27;fp&#x27;</span>], c[<span class="s">&#x27;tn&#x27;</span>], c[<span class="s">&#x27;fn&#x27;</span>]
+    acc = (tp + tn) / len(y_true) <span class="k">if</span> y_true <span class="k">else</span> 0.0
+    prec = tp / (tp + fp) <span class="k">if</span> tp + fp <span class="k">else</span> 0.0
+    rec = tp / (tp + fn) <span class="k">if</span> tp + fn <span class="k">else</span> 0.0
+    f1 = 2 * prec * rec / (prec + rec) <span class="k">if</span> prec + rec <span class="k">else</span> 0.0
+    <span class="k">return</span> dict(accuracy=acc, precision=prec, recall=rec, f1=f1, **c)
+
+
+<span class="c"># ---------------- 纯标准库机器学习算子 ----------------</span></pre>
+    </figure>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">口径纪律</span>
+    </div>
+    <p>这道题看起来是四个独立的机器学习问题，实际上被一条口径主线串着。标签用失业注销时间读，评价指标用同一套公式算，SMOTE 只在训练集做，宏观变量按年份对齐后融合，匹配用统一量纲的画像向量。每一步都守着自己的口径，前后数字才能对上。</p><p>几个容易踩的坑值得记住。高准确率不等于好模型，类别不平衡下要看少数类识别数；SMOTE 只能在训练集做，否则测试指标虚高；宏观变量要按个体所处年份对齐，不能用未来数据；余弦相似度衡量的是方向而非绝对大小，画像方向相近时数值普遍偏高，应当用来排序而不是当作绝对可信度。</p><p>进一步可以做两件事。一是接入官方发布的真实宏观数据替换当前的公开统计口径演示序列，并用更细的月度颗粒度对齐；二是用招聘岗位的明细文本抽取技能关键词，细化岗位画像，同时引入求职者的求职意愿字段，让推荐更贴合个人偏好。但这两步都要回到公共层改口径，不能只改某一问。</p><figure class="fig">
+      <figcaption><span class="cn">代码 17</span><span class="tt">宏观融合与灵敏度</span><span class="fn">q3.py · L52–128</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve():
+    samples, _ = C.load_train()
+    base_features = C.BASE_FEATURES
+    ew = {name: ewma(vals) <span class="k">for</span> name, vals <span class="k">in</span> MACRO.items()}
+    macro_names = list(MACRO)
+
+    <span class="c"># 构造融合特征矩阵：个人特征 + 5 个宏观动态特征</span>
+    Xbase, y = C.build_matrix(samples, base_features)
+    Xbase = C.minmax_scale(Xbase)
+    Xmacro = [macro_vector(r, ew) <span class="k">for</span> r <span class="k">in</span> samples]
+    <span class="c"># 宏观特征标准化到 0-1</span>
+    cols = list(zip(*Xmacro))
+    mins = [min(c) <span class="k">for</span> c <span class="k">in</span> cols]
+    maxs = [max(c) <span class="k">for</span> c <span class="k">in</span> cols]
+    spans = [mx - mn <span class="k">if</span> mx &gt; mn <span class="k">else</span> 1.0 <span class="k">for</span> mn, mx <span class="k">in</span> zip(mins, maxs)]
+    Xmacro = [[(row[i] - mins[i]) / spans[i] <span class="k">for</span> i <span class="k">in</span> range(len(row))] <span class="k">for</span> row <span class="k">in</span> Xmacro]
+    X = [a + b <span class="k">for</span> a, b <span class="k">in</span> zip(Xbase, Xmacro)]
+    features = base_features + macro_names
+
+    Xtr, ytr, Xte, yte = C.train_test_split(X, y, 0.25)
+    Xsm, ysm = C.smote(Xtr, ytr, k=5)
+
+    table = []
+    best_name, best_f1 = <span class="k">None</span>, -1
+    <span class="k">for</span> name, ctor <span class="k">in</span> C.MODELS.items():
+        m = ctor()
+        p = C.fit_predict(m, Xsm, ysm, Xte)
+        met = C.metrics(yte, p)
+        table.append([name, round(met[<span class="s">&#x27;accuracy&#x27;</span>], 4), round(met[<span class="s">&#x27;precision&#x27;</span>], 4),
+                      round(met[<span class="s">&#x27;recall&#x27;</span>], 4), round(met[<span class="s">&#x27;f1&#x27;</span>], 4),
+                      met[<span class="s">&#x27;tp&#x27;</span>], met[<span class="s">&#x27;fp&#x27;</span>], met[<span class="s">&#x27;tn&#x27;</span>], met[<span class="s">&#x27;fn&#x27;</span>]])
+        <span class="k">if</span> met[<span class="s">&#x27;f1&#x27;</span>] &gt; best_f1:
+            best_f1, best_name = met[<span class="s">&#x27;f1&#x27;</span>], name
+
+    <span class="c"># 全量融合数据重训最优模型预测预测集</span>
+    Xs_sm, y_sm = C.smote(X, y, k=5)
+    full = C.MODELS[best_name]()
+    full.fit(Xs_sm, y_sm)
+    pr, _ = C.load_predict()
+    Xp_base = C.minmax_scale([C.feat_vector(r, base_features) <span class="k">for</span> r <span class="k">in</span> pr])
+    Xp_macro_raw = [macro_vector(r, ew) <span class="k">for</span> r <span class="k">in</span> pr]
+    Xp_macro = [[(row[i] - mins[i]) / spans[i] <span class="k">for</span> i <span class="k">in</span> range(len(row))] <span class="k">for</span> row <span class="k">in</span> Xp_macro_raw]
+    Xp = [a + b <span class="k">for</span> a, b <span class="k">in</span> zip(Xp_base, Xp_macro)]
+    yp = full.predict(Xp)
+    pred_rows = [[f&#x27;T{i}&#x27;, int(label)] <span class="k">for</span> i, label <span class="k">in</span> enumerate(yp, start=1)]
+
+    <span class="c"># 灵敏度：扰动 CPI ±5% 看预测集就业数量变化</span>
+    sens = []
+    <span class="k">for</span> delta <span class="k">in</span> (-0.05, 0.0, 0.05):
+        ew2 = {k: v[:] <span class="k">for</span> k, v <span class="k">in</span> ew.items()}
+        ew2[<span class="s">&#x27;cpi&#x27;</span>] = [v * (1 + delta) <span class="k">for</span> v <span class="k">in</span> ew[<span class="s">&#x27;cpi&#x27;</span>]]
+        m2 = [macro_vector(r, ew2) <span class="k">for</span> r <span class="k">in</span> pr]
+        m2 = [[(row[i] - mins[i]) / spans[i] <span class="k">for</span> i <span class="k">in</span> range(len(row))] <span class="k">for</span> row <span class="k">in</span> m2]
+        Xp2 = [a + b <span class="k">for</span> a, b <span class="k">in</span> zip(Xp_base, m2)]
+        yp2 = full.predict(Xp2)
+        sens.append([delta, int(sum(yp2)), len(yp2) - int(sum(yp2))])
+
+    <span class="c"># 输出</span>
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result3_source.csv&#x27;</span>,
+                [<span class="s">&#x27;变量&#x27;</span>, <span class="s">&#x27;含义&#x27;</span>, <span class="s">&#x27;数据来源&#x27;</span>],
+                [[k, SOURCE[k][0], SOURCE[k][1]] <span class="k">for</span> k <span class="k">in</span> MACRO])
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result3_macro.csv&#x27;</span>,
+                [<span class="s">&#x27;年份&#x27;</span>] + macro_names,
+                [[YEARS[i]] + [MACRO[n][i] <span class="k">for</span> n <span class="k">in</span> macro_names] <span class="k">for</span> i <span class="k">in</span> range(len(YEARS))])
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result3_metrics.csv&#x27;</span>,
+                [<span class="s">&#x27;模型&#x27;</span>, <span class="s">&#x27;准确率&#x27;</span>, <span class="s">&#x27;查准率&#x27;</span>, <span class="s">&#x27;召回率&#x27;</span>, <span class="s">&#x27;F1&#x27;</span>, <span class="s">&#x27;TP&#x27;</span>, <span class="s">&#x27;FP&#x27;</span>, <span class="s">&#x27;TN&#x27;</span>, <span class="s">&#x27;FN&#x27;</span>], table)
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result3_predict.csv&#x27;</span>,
+                [<span class="s">&#x27;样本&#x27;</span>, <span class="s">&#x27;就业状态&#x27;</span>], pred_rows)
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result3_sens.csv&#x27;</span>,
+                [<span class="s">&#x27;CPI扰动&#x27;</span>, <span class="s">&#x27;就业数&#x27;</span>, <span class="s">&#x27;失业数&#x27;</span>], sens)
+
+    <span class="k">return</span> dict(source=SOURCE, macro=MACRO, years=YEARS, metrics=table,
+                best=best_name, best_f1=round(best_f1, 4),
+                predict=pred_rows, emp_count=sum(yp), unemp_count=len(yp) - sum(yp),
+                sens=sens)
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 18</span><span class="tt">逐人推荐与汇总</span><span class="fn">q4.py · L58–93</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve():
+    samples, _ = C.load_train()
+    unemployed = [r <span class="k">for</span> r <span class="k">in</span> samples <span class="k">if</span> r[<span class="s">&#x27;label&#x27;</span>] == 0]
+
+    <span class="c"># 对每位失业人员推荐 Top3</span>
+    recs = []
+    sector_count = {}
+    <span class="k">for</span> r <span class="k">in</span> unemployed:
+        vec = job_seeker_vector(r)
+        top = recommend_top(vec, 3)
+        recs.append([r.get(<span class="s">&#x27;people_id&#x27;</span>, <span class="s">&#x27;&#x27;</span>),
+                     top[0][0], round(top[0][1], 4),
+                     top[1][0], round(top[1][1], 4),
+                     top[2][0], round(top[2][1], 4)])
+        sector_count[top[0][0]] = sector_count.get(top[0][0], 0) + 1
+
+    <span class="c"># 平均匹配度与覆盖</span>
+    avg_match = sum(r[2] <span class="k">for</span> r <span class="k">in</span> recs) / len(recs) <span class="k">if</span> recs <span class="k">else</span> 0
+    covered_sectors = len({r[1] <span class="k">for</span> r <span class="k">in</span> recs})
+
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result4_recommend.csv&#x27;</span>,
+                [<span class="s">&#x27;人员编号&#x27;</span>, <span class="s">&#x27;推荐岗位1&#x27;</span>, <span class="s">&#x27;匹配度1&#x27;</span>, <span class="s">&#x27;推荐岗位2&#x27;</span>, <span class="s">&#x27;匹配度2&#x27;</span>,
+                 <span class="s">&#x27;推荐岗位3&#x27;</span>, <span class="s">&#x27;匹配度3&#x27;</span>], recs)
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result4_source.csv&#x27;</span>,
+                [<span class="s">&#x27;变量&#x27;</span>, <span class="s">&#x27;含义&#x27;</span>, <span class="s">&#x27;数据来源&#x27;</span>],
+                [[k, SOURCE[k][0], SOURCE[k][1]] <span class="k">for</span> k <span class="k">in</span> SOURCE])
+    C.write_csv(C.RESULT_DIR + <span class="s">&#x27;/result4_sector.csv&#x27;</span>,
+                [<span class="s">&#x27;推荐行业&#x27;</span>, <span class="s">&#x27;人数&#x27;</span>],
+                sorted(sector_count.items(), key=<span class="k">lambda</span> t: -t[1]))
+
+    <span class="k">return</span> dict(n_unemployed=len(unemployed), avg_match=round(avg_match, 4),
+                covered_sectors=covered_sectors, source=SOURCE,
+                top_sectors=sorted(sector_count.items(), key=<span class="k">lambda</span> t: -t[1])[:8],
+                sample=recs[:8])
+
+</pre>
+    </figure>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,3786 @@
+{
+  "schema_version": 1,
+  "case_id": "p14",
+  "title": "分拣系统优化",
+  "facts": {
+    "orders": 923,
+    "detail_rows": 20340,
+    "item_kinds": 1941,
+    "capacity": 200,
+    "workers": 5,
+    "batch_count": 78,
+    "full_batches": 66
+  },
+  "samples": [
+    {
+      "group": 1,
+      "orders": 11,
+      "summed_kinds": 229,
+      "union_kinds": 198,
+      "duplicate_mentions": 31
+    },
+    {
+      "group": 2,
+      "orders": 27,
+      "summed_kinds": 608,
+      "union_kinds": 200,
+      "duplicate_mentions": 408
+    }
+  ],
+  "source_refs": {
+    "orders": {
+      "file": "A题 附件/附件1：订单信息.csv",
+      "field": "OrderNo / ItemNo",
+      "method": "按订单及货品编号去重"
+    },
+    "assignments": {
+      "file": "p14/code/output/result1.csv",
+      "field": "OrderNo / GroupNo",
+      "method": "每笔订单对应一批，按 GroupNo 计批次"
+    },
+    "placements": {
+      "file": "p14/code/output/result2.csv",
+      "field": "GroupNo / ItemNo",
+      "method": "每批按 ItemNo 去重计货品并集"
+    },
+    "workers_result": {
+      "file": "p14/code/output/result3.csv",
+      "field": "OrderNo / GroupNo / WorkerNo / TaskNo",
+      "method": "核对订单所分配的分拣工与任务顺序"
+    },
+    "summary": {
+      "file": "p14/code/output/batch_summary.csv",
+      "field": "GroupNo / OrderCount / ItemKinds",
+      "method": "与原始订单逐批复核"
+    },
+    "assignment_summary": {
+      "file": "p14/code/output/assignment_summary.csv",
+      "field": "GroupNo / Makespan / W1Dist..W5Dist / W1Orders..W5Orders",
+      "method": "每工按 TaskNo 计路径，批内取最大为完工距离"
+    },
+    "assignment_baseline": {
+      "file": "p14/code/output/assignment_baseline.csv",
+      "field": "GroupNo / DegenerateMakespan / DegW1..W5 / LPTW1..W5",
+      "method": "边际增量退化版与 LPT 版逐批对照，均为实跑"
+    },
+    "trace_assignment": {
+      "file": "p14/code/output/trace_assignment.csv",
+      "field": "GroupNo / WorkerNo / Distance / OrderCount / TaskOrder",
+      "method": "第 15 批各工人任务顺序与距离，出自 result3.csv 按 TaskNo 排序"
+    },
+    "placement_baseline": {
+      "file": "p14/code/output/placement_baseline.csv",
+      "field": "GroupNo / BaselineSpan / OptimizedSpan / Improvement",
+      "method": "字典序基线与共现优化逐批对照，均为实跑"
+    },
+    "placement_summary": {
+      "file": "p14/code/output/placement_summary.csv",
+      "field": "GroupNo / PickupSpanSum / AvgSpanPerOrder",
+      "method": "优化后每批拣选距离合计"
+    },
+    "problem": {
+      "file": "A题 分拣系统优化问题.pdf",
+      "field": "货架 N=200；分拣工 n=5",
+      "method": "题面约束"
+    }
+  },
+  "global": {
+    "title": "从订单到分拣：先看清整道题",
+    "eyebrow": "整题地图",
+    "lead": "一天的订单先分批，再为每批摆放货品，最后把订单指派给分拣工。三问使用同一批原始订单。",
+    "objects": [
+      {
+        "id": "orders",
+        "label": "订单",
+        "detail": "每笔订单包含若干货品；统计订单时按 OrderNo 去重。",
+        "fact": "orders",
+        "unit": "笔"
+      },
+      {
+        "id": "items",
+        "label": "货品",
+        "detail": "不同订单可能含有同一种货品，合批后只占一个货品种类位。",
+        "fact": "item_kinds",
+        "unit": "种"
+      },
+      {
+        "id": "shelves",
+        "label": "货架",
+        "detail": "每批最多容纳 N=200 种不同货品，随后要决定各货品的货架号。",
+        "fact": "capacity",
+        "unit": "种/批"
+      },
+      {
+        "id": "workers",
+        "label": "分拣工",
+        "detail": "每批由 5 名分拣工承担订单，指派与顺序影响最慢完工距离。",
+        "fact": "workers",
+        "unit": "人"
+      }
+    ],
+    "questions": [
+      {
+        "id": "batch",
+        "label": "① 分批",
+        "action": "哪些订单合成一批？",
+        "output": "订单 → 批次",
+        "file": "result1.csv"
+      },
+      {
+        "id": "place",
+        "label": "② 摆放",
+        "action": "每种货品放哪个货架？",
+        "output": "货品 → 货架",
+        "file": "result2.csv"
+      },
+      {
+        "id": "assign",
+        "label": "③ 指派",
+        "action": "订单交给谁、按什么顺序做？",
+        "output": "订单 → 工人与顺序",
+        "file": "result3.csv"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "system",
+        "title": "一天的订单怎样走完仓库",
+        "question": "哪些对象和限制决定了解题路线？",
+        "sources": [
+          "orders",
+          "problem"
+        ]
+      },
+      {
+        "id": "roadmap",
+        "title": "三问接力，上一问交付下一问",
+        "question": "分批、摆放、指派分别决定什么？",
+        "sources": [
+          "assignments",
+          "placements",
+          "workers_result"
+        ]
+      },
+      {
+        "id": "trace",
+        "kind": "trace",
+        "title": "跟着一笔真实订单走完三问",
+        "question": "同一笔订单在分批、摆放、指派里各留下什么记录？",
+        "sources": [
+          "assignments",
+          "placements",
+          "workers_result",
+          "assignment_summary"
+        ]
+      }
+    ],
+    "trace": {
+      "order": "D0031",
+      "order_kinds": 109,
+      "batch": {
+        "group": 3,
+        "order_count": 29
+      },
+      "span": {
+        "min_shelf": 1,
+        "max_shelf": 200,
+        "distance": 199
+      },
+      "assign": {
+        "worker": 1,
+        "task": 1
+      },
+      "workers": [
+        {
+          "worker": 1,
+          "distance": 828,
+          "orders": 6
+        },
+        {
+          "worker": 2,
+          "distance": 780,
+          "orders": 6
+        },
+        {
+          "worker": 3,
+          "distance": 568,
+          "orders": 6
+        },
+        {
+          "worker": 4,
+          "distance": 808,
+          "orders": 5
+        },
+        {
+          "worker": 5,
+          "distance": 556,
+          "orders": 6
+        }
+      ],
+      "batch_makespan": 828,
+      "replay_note": "本幕是已算结果的交互回放：result1/2/3.csv 由实跑脚本产出，页面不重新求解。",
+      "boundary_note": "分批与指派均为启发式可行解，未证明全局最优。"
+    }
+  },
+  "problem1": {
+    "title": "问题一 · 订单分批",
+    "eyebrow": "问题一 · 分批",
+    "definition": "对一批订单，先收集每笔订单涉及的货品，再去重；不同货品种类数不超过货架容量，这一批才满足容量约束。",
+    "limit_note": "同一种货品出现在多笔订单里，合批后仍只占一个货品种类位。",
+    "result_note": "按当前贪心脚本与这份附件得到的可行批次数。口径或数据改变后必须重跑。",
+    "boundary": "这是贪心算法找到的可行解，不能据此宣称全局最少批次。",
+    "judgment": "先想一想：得到 78 批，是否已经证明 78 就是最少批数？",
+    "reveal": "78 批只是贪心算法找到的一个可行解：算法没有搜索全部分批方式，也没有下界证明，未证明全局最优，不能宣称 78 批最少。核对口径：批数按 result1.csv 的 GroupNo 去重统计；顶满按 batch_summary.csv 的 ItemKinds=200 判定。",
+    "union_rule": {
+      "batch": 2,
+      "order_a": "D0190",
+      "order_b": "D0145",
+      "kinds_a": 118,
+      "kinds_b": 78,
+      "shared": [
+        "P0452",
+        "P0854",
+        "P0856"
+      ],
+      "union_kinds": 193,
+      "note": "同一种货品出现在两笔订单里，合批后只占一个货架位：相加时它被数了两次，并集里只数一次。"
+    },
+    "process": {
+      "batch": 2,
+      "sequence": [
+        "D0190",
+        "D0145",
+        "D0670",
+        "D0320",
+        "D0505",
+        "D0882",
+        "D0474",
+        "D0409",
+        "D0468",
+        "D0591",
+        "D0413",
+        "D0540",
+        "D0498",
+        "D0572",
+        "D0825",
+        "D0486",
+        "D0612",
+        "D0433",
+        "D0401",
+        "D0116",
+        "D0306",
+        "D0771",
+        "D0318",
+        "D0800",
+        "D0091",
+        "D0092",
+        "D0110"
+      ],
+      "kinds": [
+        118,
+        78,
+        34,
+        33,
+        27,
+        27,
+        26,
+        23,
+        23,
+        23,
+        22,
+        20,
+        18,
+        18,
+        18,
+        17,
+        16,
+        15,
+        14,
+        12,
+        10,
+        9,
+        2,
+        2,
+        1,
+        1,
+        1
+      ],
+      "cum_sum": [
+        118,
+        196,
+        230,
+        263,
+        290,
+        317,
+        343,
+        366,
+        389,
+        412,
+        434,
+        454,
+        472,
+        490,
+        508,
+        525,
+        541,
+        556,
+        570,
+        582,
+        592,
+        601,
+        603,
+        605,
+        606,
+        607,
+        608
+      ],
+      "cum_union": [
+        118,
+        193,
+        196,
+        197,
+        197,
+        197,
+        198,
+        198,
+        198,
+        199,
+        199,
+        199,
+        199,
+        199,
+        199,
+        199,
+        199,
+        199,
+        199,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "marker_full_at": 20,
+      "marker_end_at": 27,
+      "end_sum": 608,
+      "end_union": 200,
+      "end_duplicates": 408,
+      "replay_note": "滑杆是已算结果的过程回放：顺序与数值取自实跑分组（贪心赋单顺序），页面不重新分批。"
+    },
+    "scatter": [
+      {
+        "group": 1,
+        "orders": 11,
+        "summed_kinds": 229,
+        "union_kinds": 198,
+        "duplicate_mentions": 31
+      },
+      {
+        "group": 2,
+        "orders": 27,
+        "summed_kinds": 608,
+        "union_kinds": 200,
+        "duplicate_mentions": 408
+      },
+      {
+        "group": 3,
+        "orders": 29,
+        "summed_kinds": 634,
+        "union_kinds": 200,
+        "duplicate_mentions": 434
+      },
+      {
+        "group": 4,
+        "orders": 5,
+        "summed_kinds": 272,
+        "union_kinds": 200,
+        "duplicate_mentions": 72
+      },
+      {
+        "group": 5,
+        "orders": 5,
+        "summed_kinds": 241,
+        "union_kinds": 200,
+        "duplicate_mentions": 41
+      },
+      {
+        "group": 6,
+        "orders": 6,
+        "summed_kinds": 225,
+        "union_kinds": 200,
+        "duplicate_mentions": 25
+      },
+      {
+        "group": 7,
+        "orders": 7,
+        "summed_kinds": 261,
+        "union_kinds": 200,
+        "duplicate_mentions": 61
+      },
+      {
+        "group": 8,
+        "orders": 6,
+        "summed_kinds": 233,
+        "union_kinds": 200,
+        "duplicate_mentions": 33
+      },
+      {
+        "group": 9,
+        "orders": 25,
+        "summed_kinds": 631,
+        "union_kinds": 200,
+        "duplicate_mentions": 431
+      },
+      {
+        "group": 10,
+        "orders": 24,
+        "summed_kinds": 652,
+        "union_kinds": 200,
+        "duplicate_mentions": 452
+      },
+      {
+        "group": 11,
+        "orders": 9,
+        "summed_kinds": 272,
+        "union_kinds": 200,
+        "duplicate_mentions": 72
+      },
+      {
+        "group": 12,
+        "orders": 5,
+        "summed_kinds": 213,
+        "union_kinds": 200,
+        "duplicate_mentions": 13
+      },
+      {
+        "group": 13,
+        "orders": 6,
+        "summed_kinds": 225,
+        "union_kinds": 200,
+        "duplicate_mentions": 25
+      },
+      {
+        "group": 14,
+        "orders": 9,
+        "summed_kinds": 279,
+        "union_kinds": 200,
+        "duplicate_mentions": 79
+      },
+      {
+        "group": 15,
+        "orders": 27,
+        "summed_kinds": 662,
+        "union_kinds": 200,
+        "duplicate_mentions": 462
+      },
+      {
+        "group": 16,
+        "orders": 9,
+        "summed_kinds": 301,
+        "union_kinds": 200,
+        "duplicate_mentions": 101
+      },
+      {
+        "group": 17,
+        "orders": 7,
+        "summed_kinds": 233,
+        "union_kinds": 200,
+        "duplicate_mentions": 33
+      },
+      {
+        "group": 18,
+        "orders": 8,
+        "summed_kinds": 257,
+        "union_kinds": 200,
+        "duplicate_mentions": 57
+      },
+      {
+        "group": 19,
+        "orders": 6,
+        "summed_kinds": 235,
+        "union_kinds": 200,
+        "duplicate_mentions": 35
+      },
+      {
+        "group": 20,
+        "orders": 7,
+        "summed_kinds": 233,
+        "union_kinds": 200,
+        "duplicate_mentions": 33
+      },
+      {
+        "group": 21,
+        "orders": 9,
+        "summed_kinds": 263,
+        "union_kinds": 200,
+        "duplicate_mentions": 63
+      },
+      {
+        "group": 22,
+        "orders": 6,
+        "summed_kinds": 230,
+        "union_kinds": 200,
+        "duplicate_mentions": 30
+      },
+      {
+        "group": 23,
+        "orders": 8,
+        "summed_kinds": 251,
+        "union_kinds": 200,
+        "duplicate_mentions": 51
+      },
+      {
+        "group": 24,
+        "orders": 11,
+        "summed_kinds": 247,
+        "union_kinds": 200,
+        "duplicate_mentions": 47
+      },
+      {
+        "group": 25,
+        "orders": 8,
+        "summed_kinds": 248,
+        "union_kinds": 200,
+        "duplicate_mentions": 48
+      },
+      {
+        "group": 26,
+        "orders": 7,
+        "summed_kinds": 238,
+        "union_kinds": 198,
+        "duplicate_mentions": 40
+      },
+      {
+        "group": 27,
+        "orders": 12,
+        "summed_kinds": 251,
+        "union_kinds": 200,
+        "duplicate_mentions": 51
+      },
+      {
+        "group": 28,
+        "orders": 8,
+        "summed_kinds": 243,
+        "union_kinds": 200,
+        "duplicate_mentions": 43
+      },
+      {
+        "group": 29,
+        "orders": 8,
+        "summed_kinds": 232,
+        "union_kinds": 200,
+        "duplicate_mentions": 32
+      },
+      {
+        "group": 30,
+        "orders": 9,
+        "summed_kinds": 236,
+        "union_kinds": 200,
+        "duplicate_mentions": 36
+      },
+      {
+        "group": 31,
+        "orders": 9,
+        "summed_kinds": 243,
+        "union_kinds": 200,
+        "duplicate_mentions": 43
+      },
+      {
+        "group": 32,
+        "orders": 8,
+        "summed_kinds": 212,
+        "union_kinds": 200,
+        "duplicate_mentions": 12
+      },
+      {
+        "group": 33,
+        "orders": 8,
+        "summed_kinds": 219,
+        "union_kinds": 200,
+        "duplicate_mentions": 19
+      },
+      {
+        "group": 34,
+        "orders": 8,
+        "summed_kinds": 235,
+        "union_kinds": 200,
+        "duplicate_mentions": 35
+      },
+      {
+        "group": 35,
+        "orders": 10,
+        "summed_kinds": 259,
+        "union_kinds": 199,
+        "duplicate_mentions": 60
+      },
+      {
+        "group": 36,
+        "orders": 11,
+        "summed_kinds": 242,
+        "union_kinds": 200,
+        "duplicate_mentions": 42
+      },
+      {
+        "group": 37,
+        "orders": 9,
+        "summed_kinds": 226,
+        "union_kinds": 199,
+        "duplicate_mentions": 27
+      },
+      {
+        "group": 38,
+        "orders": 9,
+        "summed_kinds": 221,
+        "union_kinds": 200,
+        "duplicate_mentions": 21
+      },
+      {
+        "group": 39,
+        "orders": 9,
+        "summed_kinds": 229,
+        "union_kinds": 200,
+        "duplicate_mentions": 29
+      },
+      {
+        "group": 40,
+        "orders": 9,
+        "summed_kinds": 225,
+        "union_kinds": 200,
+        "duplicate_mentions": 25
+      },
+      {
+        "group": 41,
+        "orders": 11,
+        "summed_kinds": 236,
+        "union_kinds": 200,
+        "duplicate_mentions": 36
+      },
+      {
+        "group": 42,
+        "orders": 10,
+        "summed_kinds": 238,
+        "union_kinds": 200,
+        "duplicate_mentions": 38
+      },
+      {
+        "group": 43,
+        "orders": 11,
+        "summed_kinds": 256,
+        "union_kinds": 200,
+        "duplicate_mentions": 56
+      },
+      {
+        "group": 44,
+        "orders": 11,
+        "summed_kinds": 228,
+        "union_kinds": 200,
+        "duplicate_mentions": 28
+      },
+      {
+        "group": 45,
+        "orders": 10,
+        "summed_kinds": 227,
+        "union_kinds": 200,
+        "duplicate_mentions": 27
+      },
+      {
+        "group": 46,
+        "orders": 10,
+        "summed_kinds": 244,
+        "union_kinds": 199,
+        "duplicate_mentions": 45
+      },
+      {
+        "group": 47,
+        "orders": 12,
+        "summed_kinds": 230,
+        "union_kinds": 200,
+        "duplicate_mentions": 30
+      },
+      {
+        "group": 48,
+        "orders": 10,
+        "summed_kinds": 226,
+        "union_kinds": 200,
+        "duplicate_mentions": 26
+      },
+      {
+        "group": 49,
+        "orders": 10,
+        "summed_kinds": 234,
+        "union_kinds": 199,
+        "duplicate_mentions": 35
+      },
+      {
+        "group": 50,
+        "orders": 12,
+        "summed_kinds": 228,
+        "union_kinds": 200,
+        "duplicate_mentions": 28
+      },
+      {
+        "group": 51,
+        "orders": 10,
+        "summed_kinds": 218,
+        "union_kinds": 200,
+        "duplicate_mentions": 18
+      },
+      {
+        "group": 52,
+        "orders": 11,
+        "summed_kinds": 237,
+        "union_kinds": 199,
+        "duplicate_mentions": 38
+      },
+      {
+        "group": 53,
+        "orders": 10,
+        "summed_kinds": 220,
+        "union_kinds": 200,
+        "duplicate_mentions": 20
+      },
+      {
+        "group": 54,
+        "orders": 11,
+        "summed_kinds": 230,
+        "union_kinds": 200,
+        "duplicate_mentions": 30
+      },
+      {
+        "group": 55,
+        "orders": 10,
+        "summed_kinds": 213,
+        "union_kinds": 199,
+        "duplicate_mentions": 14
+      },
+      {
+        "group": 56,
+        "orders": 11,
+        "summed_kinds": 229,
+        "union_kinds": 199,
+        "duplicate_mentions": 30
+      },
+      {
+        "group": 57,
+        "orders": 11,
+        "summed_kinds": 231,
+        "union_kinds": 200,
+        "duplicate_mentions": 31
+      },
+      {
+        "group": 58,
+        "orders": 13,
+        "summed_kinds": 237,
+        "union_kinds": 200,
+        "duplicate_mentions": 37
+      },
+      {
+        "group": 59,
+        "orders": 11,
+        "summed_kinds": 220,
+        "union_kinds": 199,
+        "duplicate_mentions": 21
+      },
+      {
+        "group": 60,
+        "orders": 12,
+        "summed_kinds": 237,
+        "union_kinds": 200,
+        "duplicate_mentions": 37
+      },
+      {
+        "group": 61,
+        "orders": 15,
+        "summed_kinds": 280,
+        "union_kinds": 200,
+        "duplicate_mentions": 80
+      },
+      {
+        "group": 62,
+        "orders": 12,
+        "summed_kinds": 228,
+        "union_kinds": 200,
+        "duplicate_mentions": 28
+      },
+      {
+        "group": 63,
+        "orders": 12,
+        "summed_kinds": 215,
+        "union_kinds": 200,
+        "duplicate_mentions": 15
+      },
+      {
+        "group": 64,
+        "orders": 14,
+        "summed_kinds": 248,
+        "union_kinds": 200,
+        "duplicate_mentions": 48
+      },
+      {
+        "group": 65,
+        "orders": 13,
+        "summed_kinds": 219,
+        "union_kinds": 200,
+        "duplicate_mentions": 19
+      },
+      {
+        "group": 66,
+        "orders": 13,
+        "summed_kinds": 229,
+        "union_kinds": 200,
+        "duplicate_mentions": 29
+      },
+      {
+        "group": 67,
+        "orders": 13,
+        "summed_kinds": 221,
+        "union_kinds": 200,
+        "duplicate_mentions": 21
+      },
+      {
+        "group": 68,
+        "orders": 14,
+        "summed_kinds": 229,
+        "union_kinds": 200,
+        "duplicate_mentions": 29
+      },
+      {
+        "group": 69,
+        "orders": 15,
+        "summed_kinds": 231,
+        "union_kinds": 200,
+        "duplicate_mentions": 31
+      },
+      {
+        "group": 70,
+        "orders": 15,
+        "summed_kinds": 237,
+        "union_kinds": 200,
+        "duplicate_mentions": 37
+      },
+      {
+        "group": 71,
+        "orders": 17,
+        "summed_kinds": 247,
+        "union_kinds": 200,
+        "duplicate_mentions": 47
+      },
+      {
+        "group": 72,
+        "orders": 16,
+        "summed_kinds": 227,
+        "union_kinds": 200,
+        "duplicate_mentions": 27
+      },
+      {
+        "group": 73,
+        "orders": 16,
+        "summed_kinds": 219,
+        "union_kinds": 199,
+        "duplicate_mentions": 20
+      },
+      {
+        "group": 74,
+        "orders": 18,
+        "summed_kinds": 224,
+        "union_kinds": 200,
+        "duplicate_mentions": 24
+      },
+      {
+        "group": 75,
+        "orders": 19,
+        "summed_kinds": 223,
+        "union_kinds": 200,
+        "duplicate_mentions": 23
+      },
+      {
+        "group": 76,
+        "orders": 21,
+        "summed_kinds": 229,
+        "union_kinds": 200,
+        "duplicate_mentions": 29
+      },
+      {
+        "group": 77,
+        "orders": 25,
+        "summed_kinds": 222,
+        "union_kinds": 200,
+        "duplicate_mentions": 22
+      },
+      {
+        "group": 78,
+        "orders": 24,
+        "summed_kinds": 147,
+        "union_kinds": 132,
+        "duplicate_mentions": 15
+      }
+    ],
+    "scenes": [
+      {
+        "id": "union-rule",
+        "kind": "union_rule",
+        "title": "并集规则：重复货品只算一次",
+        "question": "为什么两笔订单不能把货品种类数直接相加？",
+        "sources": [
+          "orders",
+          "assignments"
+        ]
+      },
+      {
+        "id": "process",
+        "kind": "process",
+        "title": "第 2 批是怎样形成的",
+        "question": "逐单放入时，相加与并集两条曲线如何分开？",
+        "sources": [
+          "orders",
+          "assignments",
+          "summary"
+        ]
+      },
+      {
+        "id": "scatter",
+        "kind": "scatter",
+        "title": "78 批全景：每批几单、并集多大",
+        "question": "实跑的批次分布长什么样，哪些顶满容量？",
+        "sources": [
+          "assignments",
+          "placements",
+          "summary"
+        ]
+      },
+      {
+        "id": "result",
+        "kind": "result",
+        "title": "结果与边界：78 批说明了什么",
+        "question": "顶满 66 批之后，还能宣称批数最少吗？",
+        "sources": [
+          "assignments",
+          "summary"
+        ]
+      }
+    ]
+  },
+  "problem2": {
+    "title": "问题二 · 货架摆放",
+    "eyebrow": "问题二 · 摆放",
+    "definition": "拣选距离 = 该订单货品货架号的 max − min；摆放目标是压低全部批次所有订单的跨度之和。",
+    "boundary": "83922 是该算法在实跑中的可行结果，未证明理论最小；各批独立摆放，互不共享货架。",
+    "judgment": "你的判断是？",
+    "reveal": "按原始订单、字典序基线和 result2.csv 逐单复算：923 单中 871 单改善、29 单不变、23 单变差。D0031 就是反例——基线跨度 197，优化后 199。整体目标改善允许局部变差。",
+    "replay_note": "本段交互是已算结果的查看和对照：数值全部来自实跑 CSV 复算，页面不做实时优化。",
+    "span_rule": {
+      "cases": [
+        {
+          "order": "D0031",
+          "batch": 3,
+          "kinds": 109,
+          "min_shelf": 1,
+          "max_shelf": 200,
+          "span": 199
+        },
+        {
+          "order": "D0243",
+          "batch": 1,
+          "kinds": 1,
+          "min_shelf": 22,
+          "max_shelf": 22,
+          "span": 0
+        }
+      ],
+      "note": "跨批查货架必须同时使用 GroupNo：同一种货品在不同批会占不同架位，仅按货号跨批关联会读出多个位置。"
+    },
+    "coexist": {
+      "batch": 3,
+      "pairs": [
+        {
+          "item_a": "P0489",
+          "item_b": "P1820",
+          "co_orders": 4,
+          "base_a": 51,
+          "base_b": 189,
+          "opt_a": 15,
+          "opt_b": 16
+        },
+        {
+          "item_a": "P0489",
+          "item_b": "P1865",
+          "co_orders": 4,
+          "base_a": 51,
+          "base_b": 197,
+          "opt_a": 15,
+          "opt_b": 35
+        },
+        {
+          "item_a": "P1071",
+          "item_b": "P1818",
+          "co_orders": 4,
+          "base_a": 135,
+          "base_b": 188,
+          "opt_a": 12,
+          "opt_b": 30
+        },
+        {
+          "item_a": "P0812",
+          "item_b": "P1660",
+          "co_orders": 4,
+          "base_a": 88,
+          "base_b": 165,
+          "opt_a": 118,
+          "opt_b": 117
+        },
+        {
+          "item_a": "P0275",
+          "item_b": "P0768",
+          "co_orders": 3,
+          "base_a": 30,
+          "base_b": 85,
+          "opt_a": 111,
+          "opt_b": 170
+        }
+      ],
+      "mechanism": "摆放算法：共现加权排序初始化 ＋ 定种子交换局部搜索。",
+      "caveat": "货品对距离只是解释机制的例子，实际优化目标是全批订单跨度之和；不能把某一对的前后变化当成整体效果证明。"
+    },
+    "order_change": {
+      "batch": 3,
+      "orders": [
+        {
+          "order": "D0002",
+          "base_min": 48,
+          "base_max": 48,
+          "base_span": 0,
+          "opt_min": 185,
+          "opt_max": 185,
+          "opt_span": 0
+        },
+        {
+          "order": "D0003",
+          "base_min": 59,
+          "base_max": 59,
+          "base_span": 0,
+          "opt_min": 46,
+          "opt_max": 46,
+          "opt_span": 0
+        },
+        {
+          "order": "D0022",
+          "base_min": 5,
+          "base_max": 200,
+          "base_span": 195,
+          "opt_min": 47,
+          "opt_max": 181,
+          "opt_span": 134
+        },
+        {
+          "order": "D0031",
+          "base_min": 2,
+          "base_max": 199,
+          "base_span": 197,
+          "opt_min": 1,
+          "opt_max": 200,
+          "opt_span": 199
+        },
+        {
+          "order": "D0162",
+          "base_min": 200,
+          "base_max": 200,
+          "base_span": 0,
+          "opt_min": 90,
+          "opt_max": 90,
+          "opt_span": 0
+        },
+        {
+          "order": "D0169",
+          "base_min": 200,
+          "base_max": 200,
+          "base_span": 0,
+          "opt_min": 90,
+          "opt_max": 90,
+          "opt_span": 0
+        },
+        {
+          "order": "D0175",
+          "base_min": 1,
+          "base_max": 195,
+          "base_span": 194,
+          "opt_min": 20,
+          "opt_max": 198,
+          "opt_span": 178
+        },
+        {
+          "order": "D0188",
+          "base_min": 53,
+          "base_max": 53,
+          "base_span": 0,
+          "opt_min": 133,
+          "opt_max": 133,
+          "opt_span": 0
+        },
+        {
+          "order": "D0245",
+          "base_min": 100,
+          "base_max": 100,
+          "base_span": 0,
+          "opt_min": 116,
+          "opt_max": 116,
+          "opt_span": 0
+        },
+        {
+          "order": "D0432",
+          "base_min": 7,
+          "base_max": 197,
+          "base_span": 190,
+          "opt_min": 15,
+          "opt_max": 129,
+          "opt_span": 114
+        },
+        {
+          "order": "D0435",
+          "base_min": 4,
+          "base_max": 146,
+          "base_span": 142,
+          "opt_min": 120,
+          "opt_max": 154,
+          "opt_span": 34
+        },
+        {
+          "order": "D0459",
+          "base_min": 10,
+          "base_max": 195,
+          "base_span": 185,
+          "opt_min": 7,
+          "opt_max": 121,
+          "opt_span": 114
+        },
+        {
+          "order": "D0470",
+          "base_min": 32,
+          "base_max": 200,
+          "base_span": 168,
+          "opt_min": 70,
+          "opt_max": 94,
+          "opt_span": 24
+        },
+        {
+          "order": "D0477",
+          "base_min": 13,
+          "base_max": 193,
+          "base_span": 180,
+          "opt_min": 21,
+          "opt_max": 85,
+          "opt_span": 64
+        },
+        {
+          "order": "D0480",
+          "base_min": 11,
+          "base_max": 197,
+          "base_span": 186,
+          "opt_min": 15,
+          "opt_max": 166,
+          "opt_span": 151
+        },
+        {
+          "order": "D0482",
+          "base_min": 14,
+          "base_max": 200,
+          "base_span": 186,
+          "opt_min": 26,
+          "opt_max": 120,
+          "opt_span": 94
+        },
+        {
+          "order": "D0541",
+          "base_min": 7,
+          "base_max": 190,
+          "base_span": 183,
+          "opt_min": 6,
+          "opt_max": 182,
+          "opt_span": 176
+        },
+        {
+          "order": "D0551",
+          "base_min": 1,
+          "base_max": 196,
+          "base_span": 195,
+          "opt_min": 58,
+          "opt_max": 190,
+          "opt_span": 132
+        },
+        {
+          "order": "D0562",
+          "base_min": 9,
+          "base_max": 191,
+          "base_span": 182,
+          "opt_min": 4,
+          "opt_max": 153,
+          "opt_span": 149
+        },
+        {
+          "order": "D0565",
+          "base_min": 5,
+          "base_max": 185,
+          "base_span": 180,
+          "opt_min": 53,
+          "opt_max": 190,
+          "opt_span": 137
+        },
+        {
+          "order": "D0679",
+          "base_min": 3,
+          "base_max": 189,
+          "base_span": 186,
+          "opt_min": 11,
+          "opt_max": 102,
+          "opt_span": 91
+        },
+        {
+          "order": "D0680",
+          "base_min": 30,
+          "base_max": 189,
+          "base_span": 159,
+          "opt_min": 12,
+          "opt_max": 173,
+          "opt_span": 161
+        },
+        {
+          "order": "D0690",
+          "base_min": 15,
+          "base_max": 179,
+          "base_span": 164,
+          "opt_min": 7,
+          "opt_max": 154,
+          "opt_span": 147
+        },
+        {
+          "order": "D0728",
+          "base_min": 6,
+          "base_max": 198,
+          "base_span": 192,
+          "opt_min": 65,
+          "opt_max": 190,
+          "opt_span": 125
+        },
+        {
+          "order": "D0841",
+          "base_min": 5,
+          "base_max": 200,
+          "base_span": 195,
+          "opt_min": 7,
+          "opt_max": 171,
+          "opt_span": 164
+        },
+        {
+          "order": "D0846",
+          "base_min": 24,
+          "base_max": 191,
+          "base_span": 167,
+          "opt_min": 33,
+          "opt_max": 134,
+          "opt_span": 101
+        },
+        {
+          "order": "D0880",
+          "base_min": 11,
+          "base_max": 198,
+          "base_span": 187,
+          "opt_min": 29,
+          "opt_max": 166,
+          "opt_span": 137
+        },
+        {
+          "order": "D0893",
+          "base_min": 3,
+          "base_max": 198,
+          "base_span": 195,
+          "opt_min": 48,
+          "opt_max": 126,
+          "opt_span": 78
+        },
+        {
+          "order": "D0900",
+          "base_min": 20,
+          "base_max": 163,
+          "base_span": 143,
+          "opt_min": 94,
+          "opt_max": 138,
+          "opt_span": 44
+        }
+      ],
+      "default_order": "D0470",
+      "batch_base_span": 4151,
+      "batch_opt_span": 2748,
+      "note": "可以切换查看第 3 批每笔真实订单的前后跨度；有的订单变化不大甚至变差，不能暗示每单都改善。"
+    },
+    "batches": [
+      {
+        "group": 1,
+        "orders": 11,
+        "baseline_span": 570,
+        "optimized_span": 336,
+        "improvement": 234
+      },
+      {
+        "group": 2,
+        "orders": 27,
+        "baseline_span": 3956,
+        "optimized_span": 2480,
+        "improvement": 1476
+      },
+      {
+        "group": 3,
+        "orders": 29,
+        "baseline_span": 4151,
+        "optimized_span": 2748,
+        "improvement": 1403
+      },
+      {
+        "group": 4,
+        "orders": 5,
+        "baseline_span": 928,
+        "optimized_span": 727,
+        "improvement": 201
+      },
+      {
+        "group": 5,
+        "orders": 5,
+        "baseline_span": 775,
+        "optimized_span": 539,
+        "improvement": 236
+      },
+      {
+        "group": 6,
+        "orders": 6,
+        "baseline_span": 776,
+        "optimized_span": 485,
+        "improvement": 291
+      },
+      {
+        "group": 7,
+        "orders": 7,
+        "baseline_span": 995,
+        "optimized_span": 616,
+        "improvement": 379
+      },
+      {
+        "group": 8,
+        "orders": 6,
+        "baseline_span": 1110,
+        "optimized_span": 703,
+        "improvement": 407
+      },
+      {
+        "group": 9,
+        "orders": 25,
+        "baseline_span": 4428,
+        "optimized_span": 2925,
+        "improvement": 1503
+      },
+      {
+        "group": 10,
+        "orders": 24,
+        "baseline_span": 4297,
+        "optimized_span": 2806,
+        "improvement": 1491
+      },
+      {
+        "group": 11,
+        "orders": 9,
+        "baseline_span": 1275,
+        "optimized_span": 742,
+        "improvement": 533
+      },
+      {
+        "group": 12,
+        "orders": 5,
+        "baseline_span": 939,
+        "optimized_span": 554,
+        "improvement": 385
+      },
+      {
+        "group": 13,
+        "orders": 6,
+        "baseline_span": 1101,
+        "optimized_span": 619,
+        "improvement": 482
+      },
+      {
+        "group": 14,
+        "orders": 9,
+        "baseline_span": 1510,
+        "optimized_span": 805,
+        "improvement": 705
+      },
+      {
+        "group": 15,
+        "orders": 27,
+        "baseline_span": 4904,
+        "optimized_span": 3300,
+        "improvement": 1604
+      },
+      {
+        "group": 16,
+        "orders": 9,
+        "baseline_span": 1483,
+        "optimized_span": 1005,
+        "improvement": 478
+      },
+      {
+        "group": 17,
+        "orders": 7,
+        "baseline_span": 1160,
+        "optimized_span": 747,
+        "improvement": 413
+      },
+      {
+        "group": 18,
+        "orders": 8,
+        "baseline_span": 1309,
+        "optimized_span": 785,
+        "improvement": 524
+      },
+      {
+        "group": 19,
+        "orders": 6,
+        "baseline_span": 1138,
+        "optimized_span": 661,
+        "improvement": 477
+      },
+      {
+        "group": 20,
+        "orders": 7,
+        "baseline_span": 1246,
+        "optimized_span": 749,
+        "improvement": 497
+      },
+      {
+        "group": 21,
+        "orders": 9,
+        "baseline_span": 1579,
+        "optimized_span": 872,
+        "improvement": 707
+      },
+      {
+        "group": 22,
+        "orders": 6,
+        "baseline_span": 1102,
+        "optimized_span": 651,
+        "improvement": 451
+      },
+      {
+        "group": 23,
+        "orders": 8,
+        "baseline_span": 1396,
+        "optimized_span": 919,
+        "improvement": 477
+      },
+      {
+        "group": 24,
+        "orders": 11,
+        "baseline_span": 1522,
+        "optimized_span": 923,
+        "improvement": 599
+      },
+      {
+        "group": 25,
+        "orders": 8,
+        "baseline_span": 1401,
+        "optimized_span": 924,
+        "improvement": 477
+      },
+      {
+        "group": 26,
+        "orders": 7,
+        "baseline_span": 1306,
+        "optimized_span": 689,
+        "improvement": 617
+      },
+      {
+        "group": 27,
+        "orders": 12,
+        "baseline_span": 1439,
+        "optimized_span": 984,
+        "improvement": 455
+      },
+      {
+        "group": 28,
+        "orders": 8,
+        "baseline_span": 1487,
+        "optimized_span": 828,
+        "improvement": 659
+      },
+      {
+        "group": 29,
+        "orders": 8,
+        "baseline_span": 1529,
+        "optimized_span": 859,
+        "improvement": 670
+      },
+      {
+        "group": 30,
+        "orders": 9,
+        "baseline_span": 1447,
+        "optimized_span": 867,
+        "improvement": 580
+      },
+      {
+        "group": 31,
+        "orders": 9,
+        "baseline_span": 1543,
+        "optimized_span": 1028,
+        "improvement": 515
+      },
+      {
+        "group": 32,
+        "orders": 8,
+        "baseline_span": 1349,
+        "optimized_span": 924,
+        "improvement": 425
+      },
+      {
+        "group": 33,
+        "orders": 8,
+        "baseline_span": 1467,
+        "optimized_span": 875,
+        "improvement": 592
+      },
+      {
+        "group": 34,
+        "orders": 8,
+        "baseline_span": 1494,
+        "optimized_span": 842,
+        "improvement": 652
+      },
+      {
+        "group": 35,
+        "orders": 10,
+        "baseline_span": 1663,
+        "optimized_span": 1030,
+        "improvement": 633
+      },
+      {
+        "group": 36,
+        "orders": 11,
+        "baseline_span": 1833,
+        "optimized_span": 1078,
+        "improvement": 755
+      },
+      {
+        "group": 37,
+        "orders": 9,
+        "baseline_span": 1605,
+        "optimized_span": 911,
+        "improvement": 694
+      },
+      {
+        "group": 38,
+        "orders": 9,
+        "baseline_span": 1514,
+        "optimized_span": 960,
+        "improvement": 554
+      },
+      {
+        "group": 39,
+        "orders": 9,
+        "baseline_span": 1487,
+        "optimized_span": 883,
+        "improvement": 604
+      },
+      {
+        "group": 40,
+        "orders": 9,
+        "baseline_span": 1703,
+        "optimized_span": 892,
+        "improvement": 811
+      },
+      {
+        "group": 41,
+        "orders": 11,
+        "baseline_span": 1826,
+        "optimized_span": 1039,
+        "improvement": 787
+      },
+      {
+        "group": 42,
+        "orders": 10,
+        "baseline_span": 1785,
+        "optimized_span": 1123,
+        "improvement": 662
+      },
+      {
+        "group": 43,
+        "orders": 11,
+        "baseline_span": 1979,
+        "optimized_span": 1106,
+        "improvement": 873
+      },
+      {
+        "group": 44,
+        "orders": 11,
+        "baseline_span": 1778,
+        "optimized_span": 1013,
+        "improvement": 765
+      },
+      {
+        "group": 45,
+        "orders": 10,
+        "baseline_span": 1700,
+        "optimized_span": 1035,
+        "improvement": 665
+      },
+      {
+        "group": 46,
+        "orders": 10,
+        "baseline_span": 1814,
+        "optimized_span": 909,
+        "improvement": 905
+      },
+      {
+        "group": 47,
+        "orders": 12,
+        "baseline_span": 1876,
+        "optimized_span": 958,
+        "improvement": 918
+      },
+      {
+        "group": 48,
+        "orders": 10,
+        "baseline_span": 1812,
+        "optimized_span": 940,
+        "improvement": 872
+      },
+      {
+        "group": 49,
+        "orders": 10,
+        "baseline_span": 1831,
+        "optimized_span": 834,
+        "improvement": 997
+      },
+      {
+        "group": 50,
+        "orders": 12,
+        "baseline_span": 1883,
+        "optimized_span": 1115,
+        "improvement": 768
+      },
+      {
+        "group": 51,
+        "orders": 10,
+        "baseline_span": 1814,
+        "optimized_span": 1065,
+        "improvement": 749
+      },
+      {
+        "group": 52,
+        "orders": 11,
+        "baseline_span": 2038,
+        "optimized_span": 1050,
+        "improvement": 988
+      },
+      {
+        "group": 53,
+        "orders": 10,
+        "baseline_span": 1841,
+        "optimized_span": 971,
+        "improvement": 870
+      },
+      {
+        "group": 54,
+        "orders": 11,
+        "baseline_span": 1991,
+        "optimized_span": 1184,
+        "improvement": 807
+      },
+      {
+        "group": 55,
+        "orders": 10,
+        "baseline_span": 1843,
+        "optimized_span": 815,
+        "improvement": 1028
+      },
+      {
+        "group": 56,
+        "orders": 11,
+        "baseline_span": 2014,
+        "optimized_span": 1133,
+        "improvement": 881
+      },
+      {
+        "group": 57,
+        "orders": 11,
+        "baseline_span": 2012,
+        "optimized_span": 1060,
+        "improvement": 952
+      },
+      {
+        "group": 58,
+        "orders": 13,
+        "baseline_span": 2316,
+        "optimized_span": 1109,
+        "improvement": 1207
+      },
+      {
+        "group": 59,
+        "orders": 11,
+        "baseline_span": 1937,
+        "optimized_span": 962,
+        "improvement": 975
+      },
+      {
+        "group": 60,
+        "orders": 12,
+        "baseline_span": 2178,
+        "optimized_span": 1033,
+        "improvement": 1145
+      },
+      {
+        "group": 61,
+        "orders": 15,
+        "baseline_span": 2636,
+        "optimized_span": 1841,
+        "improvement": 795
+      },
+      {
+        "group": 62,
+        "orders": 12,
+        "baseline_span": 2200,
+        "optimized_span": 1237,
+        "improvement": 963
+      },
+      {
+        "group": 63,
+        "orders": 12,
+        "baseline_span": 2151,
+        "optimized_span": 847,
+        "improvement": 1304
+      },
+      {
+        "group": 64,
+        "orders": 14,
+        "baseline_span": 2540,
+        "optimized_span": 1209,
+        "improvement": 1331
+      },
+      {
+        "group": 65,
+        "orders": 13,
+        "baseline_span": 2283,
+        "optimized_span": 1004,
+        "improvement": 1279
+      },
+      {
+        "group": 66,
+        "orders": 13,
+        "baseline_span": 2362,
+        "optimized_span": 1110,
+        "improvement": 1252
+      },
+      {
+        "group": 67,
+        "orders": 13,
+        "baseline_span": 2331,
+        "optimized_span": 1135,
+        "improvement": 1196
+      },
+      {
+        "group": 68,
+        "orders": 14,
+        "baseline_span": 2503,
+        "optimized_span": 1179,
+        "improvement": 1324
+      },
+      {
+        "group": 69,
+        "orders": 15,
+        "baseline_span": 2560,
+        "optimized_span": 1262,
+        "improvement": 1298
+      },
+      {
+        "group": 70,
+        "orders": 15,
+        "baseline_span": 2610,
+        "optimized_span": 1252,
+        "improvement": 1358
+      },
+      {
+        "group": 71,
+        "orders": 17,
+        "baseline_span": 2896,
+        "optimized_span": 1534,
+        "improvement": 1362
+      },
+      {
+        "group": 72,
+        "orders": 16,
+        "baseline_span": 2847,
+        "optimized_span": 1112,
+        "improvement": 1735
+      },
+      {
+        "group": 73,
+        "orders": 16,
+        "baseline_span": 2682,
+        "optimized_span": 964,
+        "improvement": 1718
+      },
+      {
+        "group": 74,
+        "orders": 18,
+        "baseline_span": 3058,
+        "optimized_span": 1428,
+        "improvement": 1630
+      },
+      {
+        "group": 75,
+        "orders": 19,
+        "baseline_span": 3282,
+        "optimized_span": 1194,
+        "improvement": 2088
+      },
+      {
+        "group": 76,
+        "orders": 21,
+        "baseline_span": 3417,
+        "optimized_span": 1284,
+        "improvement": 2133
+      },
+      {
+        "group": 77,
+        "orders": 25,
+        "baseline_span": 3943,
+        "optimized_span": 1129,
+        "improvement": 2814
+      },
+      {
+        "group": 78,
+        "orders": 24,
+        "baseline_span": 2230,
+        "optimized_span": 476,
+        "improvement": 1754
+      }
+    ],
+    "baseline_total": 154716,
+    "optimized_total": 83922,
+    "improvement_total": 70794,
+    "improvement_pct": 45.8,
+    "order_outcomes": {
+      "total": 923,
+      "improved": 871,
+      "unchanged": 29,
+      "worse": 23
+    },
+    "counterexample": {
+      "order": "D0031",
+      "base_span": 197,
+      "opt_span": 199
+    },
+    "scenes": [
+      {
+        "id": "span-rule",
+        "kind": "span_rule",
+        "title": "跨度只看两端：max − min",
+        "question": "为什么拣选距离只由区间端点决定？",
+        "sources": [
+          "orders",
+          "assignments",
+          "placements"
+        ]
+      },
+      {
+        "id": "coexist",
+        "kind": "coexist",
+        "title": "共现为何影响摆放",
+        "question": "经常同单出现的货品，摆放前后发生了什么变化？",
+        "sources": [
+          "orders",
+          "placements",
+          "placement_baseline"
+        ]
+      },
+      {
+        "id": "order-change",
+        "kind": "order_change",
+        "title": "一笔订单与一批的前后变化",
+        "question": "摆放优化后，订单和批次的跨度变成多少？",
+        "sources": [
+          "orders",
+          "assignments",
+          "placements",
+          "placement_baseline"
+        ]
+      },
+      {
+        "id": "batch-effect",
+        "kind": "batch_effect",
+        "title": "78 批的整体效果",
+        "question": "优化在全部分批上省了多少拣选距离？",
+        "sources": [
+          "placement_baseline",
+          "placement_summary",
+          "placements"
+        ]
+      },
+      {
+        "id": "boundary",
+        "kind": "boundary",
+        "title": "总跨度下降，每笔订单都变短了吗？",
+        "question": "先给出你的判断，再核对逐单复算的结果。",
+        "sources": [
+          "orders",
+          "assignments",
+          "placements",
+          "placement_baseline"
+        ]
+      }
+    ]
+  },
+  "problem3": {
+    "title": "问题三 · 工人指派",
+    "eyebrow": "问题三 · 指派",
+    "definition": "每名分拣工从 1 号货架出发、按任务单逐单覆盖订单区间、做完回 1 号；五人并行，本批完工距离 = 五人实际行走距离的最大值。",
+    "boundary": "LPT＋2-opt 是该数据和参数下的启发式实跑结果：78 批均较退化方案改善，但未证明全局最优。",
+    "replay_note": "本段交互是已算结果的回放与对照：分配过程按实跑规则逐步预计算并核对，页面不实时求解。",
+    "batch": 15,
+    "batch_orders": 27,
+    "batch_makespan": 870,
+    "batch_total": 3916,
+    "workers": [
+      {
+        "worker": 1,
+        "distance": 870,
+        "orders": 6,
+        "task_order": [
+          "D0095",
+          "D0374",
+          "D0723",
+          "D0359",
+          "D0877",
+          "D0367"
+        ]
+      },
+      {
+        "worker": 2,
+        "distance": 864,
+        "orders": 5,
+        "task_order": [
+          "D0113",
+          "D0223",
+          "D0491",
+          "D0692",
+          "D0756"
+        ]
+      },
+      {
+        "worker": 3,
+        "distance": 742,
+        "orders": 5,
+        "task_order": [
+          "D0241",
+          "D0305",
+          "D0732",
+          "D0298",
+          "D0291"
+        ]
+      },
+      {
+        "worker": 4,
+        "distance": 666,
+        "orders": 5,
+        "task_order": [
+          "D0239",
+          "D0819",
+          "D0344",
+          "D0227",
+          "D0487"
+        ]
+      },
+      {
+        "worker": 5,
+        "distance": 774,
+        "orders": 6,
+        "task_order": [
+          "D0373",
+          "D0634",
+          "D0327",
+          "D0501",
+          "D0884",
+          "D0157"
+        ]
+      }
+    ],
+    "marginal": {
+      "batch": 15,
+      "sequence": [
+        "D0095",
+        "D0113",
+        "D0241",
+        "D0239",
+        "D0157",
+        "D0884",
+        "D0819",
+        "D0305",
+        "D0223",
+        "D0374",
+        "D0227",
+        "D0634",
+        "D0491",
+        "D0359",
+        "D0732",
+        "D0298",
+        "D0373",
+        "D0723",
+        "D0344",
+        "D0692",
+        "D0756",
+        "D0291",
+        "D0487",
+        "D0367",
+        "D0501",
+        "D0327",
+        "D0877"
+      ],
+      "steps": [
+        {
+          "order": "D0095",
+          "far_shelf": 200,
+          "worker": 1,
+          "delta": 398,
+          "deltas": [
+            398,
+            398,
+            398,
+            398,
+            398
+          ],
+          "dists": [
+            398,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0113",
+          "far_shelf": 199,
+          "worker": 1,
+          "delta": 0,
+          "deltas": [
+            0,
+            396,
+            396,
+            396,
+            396
+          ],
+          "dists": [
+            398,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0241",
+          "far_shelf": 196,
+          "worker": 1,
+          "delta": 388,
+          "deltas": [
+            388,
+            390,
+            390,
+            390,
+            390
+          ],
+          "dists": [
+            786,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0239",
+          "far_shelf": 189,
+          "worker": 1,
+          "delta": 0,
+          "deltas": [
+            0,
+            376,
+            376,
+            376,
+            376
+          ],
+          "dists": [
+            786,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0157",
+          "far_shelf": 187,
+          "worker": 1,
+          "delta": 360,
+          "deltas": [
+            360,
+            372,
+            372,
+            372,
+            372
+          ],
+          "dists": [
+            1146,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0884",
+          "far_shelf": 181,
+          "worker": 1,
+          "delta": 0,
+          "deltas": [
+            0,
+            360,
+            360,
+            360,
+            360
+          ],
+          "dists": [
+            1146,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0819",
+          "far_shelf": 179,
+          "worker": 1,
+          "delta": 302,
+          "deltas": [
+            302,
+            356,
+            356,
+            356,
+            356
+          ],
+          "dists": [
+            1448,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0305",
+          "far_shelf": 178,
+          "worker": 1,
+          "delta": 0,
+          "deltas": [
+            0,
+            354,
+            354,
+            354,
+            354
+          ],
+          "dists": [
+            1448,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0223",
+          "far_shelf": 174,
+          "worker": 1,
+          "delta": 200,
+          "deltas": [
+            200,
+            346,
+            346,
+            346,
+            346
+          ],
+          "dists": [
+            1648,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0374",
+          "far_shelf": 174,
+          "worker": 1,
+          "delta": 100,
+          "deltas": [
+            100,
+            346,
+            346,
+            346,
+            346
+          ],
+          "dists": [
+            1748,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0227",
+          "far_shelf": 166,
+          "worker": 1,
+          "delta": 244,
+          "deltas": [
+            244,
+            330,
+            330,
+            330,
+            330
+          ],
+          "dists": [
+            1992,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0634",
+          "far_shelf": 165,
+          "worker": 1,
+          "delta": 48,
+          "deltas": [
+            48,
+            328,
+            328,
+            328,
+            328
+          ],
+          "dists": [
+            2040,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0491",
+          "far_shelf": 162,
+          "worker": 1,
+          "delta": 212,
+          "deltas": [
+            212,
+            322,
+            322,
+            322,
+            322
+          ],
+          "dists": [
+            2252,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0359",
+          "far_shelf": 160,
+          "worker": 1,
+          "delta": 52,
+          "deltas": [
+            52,
+            318,
+            318,
+            318,
+            318
+          ],
+          "dists": [
+            2304,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0732",
+          "far_shelf": 155,
+          "worker": 1,
+          "delta": 208,
+          "deltas": [
+            208,
+            308,
+            308,
+            308,
+            308
+          ],
+          "dists": [
+            2512,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0298",
+          "far_shelf": 148,
+          "worker": 1,
+          "delta": 34,
+          "deltas": [
+            34,
+            294,
+            294,
+            294,
+            294
+          ],
+          "dists": [
+            2546,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0373",
+          "far_shelf": 146,
+          "worker": 1,
+          "delta": 162,
+          "deltas": [
+            162,
+            290,
+            290,
+            290,
+            290
+          ],
+          "dists": [
+            2708,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0723",
+          "far_shelf": 144,
+          "worker": 1,
+          "delta": 128,
+          "deltas": [
+            128,
+            286,
+            286,
+            286,
+            286
+          ],
+          "dists": [
+            2836,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0344",
+          "far_shelf": 143,
+          "worker": 1,
+          "delta": 158,
+          "deltas": [
+            158,
+            284,
+            284,
+            284,
+            284
+          ],
+          "dists": [
+            2994,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0692",
+          "far_shelf": 141,
+          "worker": 1,
+          "delta": 104,
+          "deltas": [
+            104,
+            280,
+            280,
+            280,
+            280
+          ],
+          "dists": [
+            3098,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0756",
+          "far_shelf": 138,
+          "worker": 1,
+          "delta": 136,
+          "deltas": [
+            136,
+            274,
+            274,
+            274,
+            274
+          ],
+          "dists": [
+            3234,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0291",
+          "far_shelf": 134,
+          "worker": 1,
+          "delta": 56,
+          "deltas": [
+            56,
+            266,
+            266,
+            266,
+            266
+          ],
+          "dists": [
+            3290,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0487",
+          "far_shelf": 127,
+          "worker": 1,
+          "delta": 208,
+          "deltas": [
+            208,
+            252,
+            252,
+            252,
+            252
+          ],
+          "dists": [
+            3498,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0367",
+          "far_shelf": 112,
+          "worker": 1,
+          "delta": 42,
+          "deltas": [
+            42,
+            222,
+            222,
+            222,
+            222
+          ],
+          "dists": [
+            3540,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0501",
+          "far_shelf": 99,
+          "worker": 1,
+          "delta": 164,
+          "deltas": [
+            164,
+            196,
+            196,
+            196,
+            196
+          ],
+          "dists": [
+            3704,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0327",
+          "far_shelf": 92,
+          "worker": 1,
+          "delta": 16,
+          "deltas": [
+            16,
+            182,
+            182,
+            182,
+            182
+          ],
+          "dists": [
+            3720,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0877",
+          "far_shelf": 78,
+          "worker": 1,
+          "delta": 74,
+          "deltas": [
+            74,
+            154,
+            154,
+            154,
+            154
+          ],
+          "dists": [
+            3794,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "end_dists": [
+        3794,
+        0,
+        0,
+        0,
+        0
+      ],
+      "end_makespan": 3794,
+      "replay_note": "滑杆是已算结果的回放：订单顺序与每步增量按实跑规则预计算并核对，页面不重新分配。"
+    },
+    "lpt": {
+      "batch": 15,
+      "sequence": [
+        "D0095",
+        "D0113",
+        "D0241",
+        "D0239",
+        "D0157",
+        "D0884",
+        "D0819",
+        "D0305",
+        "D0223",
+        "D0374",
+        "D0227",
+        "D0634",
+        "D0491",
+        "D0359",
+        "D0732",
+        "D0298",
+        "D0373",
+        "D0723",
+        "D0344",
+        "D0692",
+        "D0756",
+        "D0291",
+        "D0487",
+        "D0367",
+        "D0501",
+        "D0327",
+        "D0877"
+      ],
+      "steps": [
+        {
+          "order": "D0095",
+          "far_shelf": 200,
+          "load": 398,
+          "worker": 1,
+          "loads": [
+            398,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0113",
+          "far_shelf": 199,
+          "load": 396,
+          "worker": 2,
+          "loads": [
+            398,
+            396,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0241",
+          "far_shelf": 196,
+          "load": 390,
+          "worker": 3,
+          "loads": [
+            398,
+            396,
+            390,
+            0,
+            0
+          ]
+        },
+        {
+          "order": "D0239",
+          "far_shelf": 189,
+          "load": 376,
+          "worker": 4,
+          "loads": [
+            398,
+            396,
+            390,
+            376,
+            0
+          ]
+        },
+        {
+          "order": "D0157",
+          "far_shelf": 187,
+          "load": 372,
+          "worker": 5,
+          "loads": [
+            398,
+            396,
+            390,
+            376,
+            372
+          ]
+        },
+        {
+          "order": "D0884",
+          "far_shelf": 181,
+          "load": 360,
+          "worker": 5,
+          "loads": [
+            398,
+            396,
+            390,
+            376,
+            732
+          ]
+        },
+        {
+          "order": "D0819",
+          "far_shelf": 179,
+          "load": 356,
+          "worker": 4,
+          "loads": [
+            398,
+            396,
+            390,
+            732,
+            732
+          ]
+        },
+        {
+          "order": "D0305",
+          "far_shelf": 178,
+          "load": 354,
+          "worker": 3,
+          "loads": [
+            398,
+            396,
+            744,
+            732,
+            732
+          ]
+        },
+        {
+          "order": "D0223",
+          "far_shelf": 174,
+          "load": 346,
+          "worker": 2,
+          "loads": [
+            398,
+            742,
+            744,
+            732,
+            732
+          ]
+        },
+        {
+          "order": "D0374",
+          "far_shelf": 174,
+          "load": 346,
+          "worker": 1,
+          "loads": [
+            744,
+            742,
+            744,
+            732,
+            732
+          ]
+        },
+        {
+          "order": "D0227",
+          "far_shelf": 166,
+          "load": 330,
+          "worker": 4,
+          "loads": [
+            744,
+            742,
+            744,
+            1062,
+            732
+          ]
+        },
+        {
+          "order": "D0634",
+          "far_shelf": 165,
+          "load": 328,
+          "worker": 5,
+          "loads": [
+            744,
+            742,
+            744,
+            1062,
+            1060
+          ]
+        },
+        {
+          "order": "D0491",
+          "far_shelf": 162,
+          "load": 322,
+          "worker": 2,
+          "loads": [
+            744,
+            1064,
+            744,
+            1062,
+            1060
+          ]
+        },
+        {
+          "order": "D0359",
+          "far_shelf": 160,
+          "load": 318,
+          "worker": 1,
+          "loads": [
+            1062,
+            1064,
+            744,
+            1062,
+            1060
+          ]
+        },
+        {
+          "order": "D0732",
+          "far_shelf": 155,
+          "load": 308,
+          "worker": 3,
+          "loads": [
+            1062,
+            1064,
+            1052,
+            1062,
+            1060
+          ]
+        },
+        {
+          "order": "D0298",
+          "far_shelf": 148,
+          "load": 294,
+          "worker": 3,
+          "loads": [
+            1062,
+            1064,
+            1346,
+            1062,
+            1060
+          ]
+        },
+        {
+          "order": "D0373",
+          "far_shelf": 146,
+          "load": 290,
+          "worker": 5,
+          "loads": [
+            1062,
+            1064,
+            1346,
+            1062,
+            1350
+          ]
+        },
+        {
+          "order": "D0723",
+          "far_shelf": 144,
+          "load": 286,
+          "worker": 1,
+          "loads": [
+            1348,
+            1064,
+            1346,
+            1062,
+            1350
+          ]
+        },
+        {
+          "order": "D0344",
+          "far_shelf": 143,
+          "load": 284,
+          "worker": 4,
+          "loads": [
+            1348,
+            1064,
+            1346,
+            1346,
+            1350
+          ]
+        },
+        {
+          "order": "D0692",
+          "far_shelf": 141,
+          "load": 280,
+          "worker": 2,
+          "loads": [
+            1348,
+            1344,
+            1346,
+            1346,
+            1350
+          ]
+        },
+        {
+          "order": "D0756",
+          "far_shelf": 138,
+          "load": 274,
+          "worker": 2,
+          "loads": [
+            1348,
+            1618,
+            1346,
+            1346,
+            1350
+          ]
+        },
+        {
+          "order": "D0291",
+          "far_shelf": 134,
+          "load": 266,
+          "worker": 3,
+          "loads": [
+            1348,
+            1618,
+            1612,
+            1346,
+            1350
+          ]
+        },
+        {
+          "order": "D0487",
+          "far_shelf": 127,
+          "load": 252,
+          "worker": 4,
+          "loads": [
+            1348,
+            1618,
+            1612,
+            1598,
+            1350
+          ]
+        },
+        {
+          "order": "D0367",
+          "far_shelf": 112,
+          "load": 222,
+          "worker": 1,
+          "loads": [
+            1570,
+            1618,
+            1612,
+            1598,
+            1350
+          ]
+        },
+        {
+          "order": "D0501",
+          "far_shelf": 99,
+          "load": 196,
+          "worker": 5,
+          "loads": [
+            1570,
+            1618,
+            1612,
+            1598,
+            1546
+          ]
+        },
+        {
+          "order": "D0327",
+          "far_shelf": 92,
+          "load": 182,
+          "worker": 5,
+          "loads": [
+            1570,
+            1618,
+            1612,
+            1598,
+            1728
+          ]
+        },
+        {
+          "order": "D0877",
+          "far_shelf": 78,
+          "load": 154,
+          "worker": 1,
+          "loads": [
+            1724,
+            1618,
+            1612,
+            1598,
+            1728
+          ]
+        }
+      ],
+      "end_loads": [
+        1724,
+        1618,
+        1612,
+        1598,
+        1728
+      ],
+      "load_note": "估算负载 = 2×(最远货架−1)：假设只做这一单、从 1 号架出发再回来的往返距离。它是分配时的排队依据，尚不是最终实际行走距离——分配后每人还要 2-opt 调整顺序。",
+      "replay_note": "滑杆是已算结果的回放：独立负载与累计负载按实跑规则预计算并核对，页面不重新分配。"
+    },
+    "final": {
+      "lpt_before": [
+        920,
+        864,
+        742,
+        768,
+        842
+      ],
+      "lpt_after": [
+        870,
+        864,
+        742,
+        666,
+        774
+      ],
+      "degenerate": [
+        3794,
+        0,
+        0,
+        0,
+        0
+      ],
+      "makespan_degenerate": 3794,
+      "makespan_lpt": 870,
+      "spread_degenerate": 3794,
+      "spread_lpt": 204,
+      "degenerate_total": 3794,
+      "lpt_total": 3916,
+      "before_note": "「2-opt 前」是 LPT 分配顺序下的路线距离，由附件 1 与 result2.csv 复算；「2-opt 后」与 assignment_summary.csv 一致。"
+    },
+    "batches": [
+      {
+        "group": 1,
+        "orders": 11,
+        "degenerate_makespan": 686,
+        "lpt_makespan": 394
+      },
+      {
+        "group": 2,
+        "orders": 27,
+        "degenerate_makespan": 2936,
+        "lpt_makespan": 740
+      },
+      {
+        "group": 3,
+        "orders": 29,
+        "degenerate_makespan": 3224,
+        "lpt_makespan": 828
+      },
+      {
+        "group": 4,
+        "orders": 5,
+        "degenerate_makespan": 928,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 5,
+        "orders": 5,
+        "degenerate_makespan": 628,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 6,
+        "orders": 6,
+        "degenerate_makespan": 674,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 7,
+        "orders": 7,
+        "degenerate_makespan": 794,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 8,
+        "orders": 6,
+        "degenerate_makespan": 820,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 9,
+        "orders": 25,
+        "degenerate_makespan": 3240,
+        "lpt_makespan": 826
+      },
+      {
+        "group": 10,
+        "orders": 24,
+        "degenerate_makespan": 3270,
+        "lpt_makespan": 738
+      },
+      {
+        "group": 11,
+        "orders": 9,
+        "degenerate_makespan": 974,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 12,
+        "orders": 5,
+        "degenerate_makespan": 622,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 13,
+        "orders": 6,
+        "degenerate_makespan": 954,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 14,
+        "orders": 9,
+        "degenerate_makespan": 1098,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 15,
+        "orders": 27,
+        "degenerate_makespan": 3794,
+        "lpt_makespan": 870
+      },
+      {
+        "group": 16,
+        "orders": 9,
+        "degenerate_makespan": 1228,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 17,
+        "orders": 7,
+        "degenerate_makespan": 854,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 18,
+        "orders": 8,
+        "degenerate_makespan": 1122,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 19,
+        "orders": 6,
+        "degenerate_makespan": 816,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 20,
+        "orders": 7,
+        "degenerate_makespan": 972,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 21,
+        "orders": 9,
+        "degenerate_makespan": 1092,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 22,
+        "orders": 6,
+        "degenerate_makespan": 924,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 23,
+        "orders": 8,
+        "degenerate_makespan": 1246,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 24,
+        "orders": 11,
+        "degenerate_makespan": 1126,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 25,
+        "orders": 8,
+        "degenerate_makespan": 1158,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 26,
+        "orders": 7,
+        "degenerate_makespan": 946,
+        "lpt_makespan": 394
+      },
+      {
+        "group": 27,
+        "orders": 12,
+        "degenerate_makespan": 1218,
+        "lpt_makespan": 542
+      },
+      {
+        "group": 28,
+        "orders": 8,
+        "degenerate_makespan": 1074,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 29,
+        "orders": 8,
+        "degenerate_makespan": 1168,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 30,
+        "orders": 9,
+        "degenerate_makespan": 1188,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 31,
+        "orders": 9,
+        "degenerate_makespan": 1198,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 32,
+        "orders": 8,
+        "degenerate_makespan": 1128,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 33,
+        "orders": 8,
+        "degenerate_makespan": 1220,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 34,
+        "orders": 8,
+        "degenerate_makespan": 1086,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 35,
+        "orders": 10,
+        "degenerate_makespan": 1236,
+        "lpt_makespan": 396
+      },
+      {
+        "group": 36,
+        "orders": 11,
+        "degenerate_makespan": 1340,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 37,
+        "orders": 9,
+        "degenerate_makespan": 1108,
+        "lpt_makespan": 396
+      },
+      {
+        "group": 38,
+        "orders": 9,
+        "degenerate_makespan": 1326,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 39,
+        "orders": 9,
+        "degenerate_makespan": 1166,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 40,
+        "orders": 9,
+        "degenerate_makespan": 1158,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 41,
+        "orders": 11,
+        "degenerate_makespan": 1384,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 42,
+        "orders": 10,
+        "degenerate_makespan": 1394,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 43,
+        "orders": 11,
+        "degenerate_makespan": 1566,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 44,
+        "orders": 11,
+        "degenerate_makespan": 1398,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 45,
+        "orders": 10,
+        "degenerate_makespan": 1332,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 46,
+        "orders": 10,
+        "degenerate_makespan": 1136,
+        "lpt_makespan": 396
+      },
+      {
+        "group": 47,
+        "orders": 12,
+        "degenerate_makespan": 1470,
+        "lpt_makespan": 408
+      },
+      {
+        "group": 48,
+        "orders": 10,
+        "degenerate_makespan": 1284,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 49,
+        "orders": 10,
+        "degenerate_makespan": 1052,
+        "lpt_makespan": 396
+      },
+      {
+        "group": 50,
+        "orders": 12,
+        "degenerate_makespan": 1438,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 51,
+        "orders": 10,
+        "degenerate_makespan": 1366,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 52,
+        "orders": 11,
+        "degenerate_makespan": 1360,
+        "lpt_makespan": 396
+      },
+      {
+        "group": 53,
+        "orders": 10,
+        "degenerate_makespan": 1322,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 54,
+        "orders": 11,
+        "degenerate_makespan": 1490,
+        "lpt_makespan": 402
+      },
+      {
+        "group": 55,
+        "orders": 10,
+        "degenerate_makespan": 1036,
+        "lpt_makespan": 396
+      },
+      {
+        "group": 56,
+        "orders": 11,
+        "degenerate_makespan": 1402,
+        "lpt_makespan": 508
+      },
+      {
+        "group": 57,
+        "orders": 11,
+        "degenerate_makespan": 1264,
+        "lpt_makespan": 518
+      },
+      {
+        "group": 58,
+        "orders": 13,
+        "degenerate_makespan": 1290,
+        "lpt_makespan": 404
+      },
+      {
+        "group": 59,
+        "orders": 11,
+        "degenerate_makespan": 1244,
+        "lpt_makespan": 396
+      },
+      {
+        "group": 60,
+        "orders": 12,
+        "degenerate_makespan": 1306,
+        "lpt_makespan": 400
+      },
+      {
+        "group": 61,
+        "orders": 15,
+        "degenerate_makespan": 2080,
+        "lpt_makespan": 550
+      },
+      {
+        "group": 62,
+        "orders": 12,
+        "degenerate_makespan": 1512,
+        "lpt_makespan": 420
+      },
+      {
+        "group": 63,
+        "orders": 12,
+        "degenerate_makespan": 1236,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 64,
+        "orders": 14,
+        "degenerate_makespan": 1606,
+        "lpt_makespan": 436
+      },
+      {
+        "group": 65,
+        "orders": 13,
+        "degenerate_makespan": 1366,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 66,
+        "orders": 13,
+        "degenerate_makespan": 1416,
+        "lpt_makespan": 498
+      },
+      {
+        "group": 67,
+        "orders": 13,
+        "degenerate_makespan": 1604,
+        "lpt_makespan": 460
+      },
+      {
+        "group": 68,
+        "orders": 14,
+        "degenerate_makespan": 1550,
+        "lpt_makespan": 514
+      },
+      {
+        "group": 69,
+        "orders": 15,
+        "degenerate_makespan": 1598,
+        "lpt_makespan": 502
+      },
+      {
+        "group": 70,
+        "orders": 15,
+        "degenerate_makespan": 1672,
+        "lpt_makespan": 398
+      },
+      {
+        "group": 71,
+        "orders": 17,
+        "degenerate_makespan": 1960,
+        "lpt_makespan": 512
+      },
+      {
+        "group": 72,
+        "orders": 16,
+        "degenerate_makespan": 1448,
+        "lpt_makespan": 482
+      },
+      {
+        "group": 73,
+        "orders": 16,
+        "degenerate_makespan": 1336,
+        "lpt_makespan": 396
+      },
+      {
+        "group": 74,
+        "orders": 18,
+        "degenerate_makespan": 1744,
+        "lpt_makespan": 510
+      },
+      {
+        "group": 75,
+        "orders": 19,
+        "degenerate_makespan": 1700,
+        "lpt_makespan": 448
+      },
+      {
+        "group": 76,
+        "orders": 21,
+        "degenerate_makespan": 1740,
+        "lpt_makespan": 502
+      },
+      {
+        "group": 77,
+        "orders": 25,
+        "degenerate_makespan": 1582,
+        "lpt_makespan": 472
+      },
+      {
+        "group": 78,
+        "orders": 24,
+        "degenerate_makespan": 774,
+        "lpt_makespan": 262
+      }
+    ],
+    "global": {
+      "max_degenerate": 3794,
+      "max_lpt": 870,
+      "improved": 78,
+      "deg_total_dist": 107198,
+      "lpt_total_dist": 149288
+    },
+    "scenes": [
+      {
+        "id": "worker-goal",
+        "kind": "worker_goal",
+        "title": "看懂目标：本批完工取决于最大值",
+        "question": "五人并行时，哪个人决定了这一批的完工距离？",
+        "sources": [
+          "workers_result",
+          "assignment_summary",
+          "trace_assignment"
+        ]
+      },
+      {
+        "id": "marginal-replay",
+        "kind": "marginal_replay",
+        "title": "边际增量陷阱：任务为何堆给一人",
+        "question": "按「加给谁边际增量最小」分配，会发生什么？",
+        "sources": [
+          "workers_result",
+          "placements",
+          "assignment_baseline"
+        ]
+      },
+      {
+        "id": "lpt-replay",
+        "kind": "lpt_replay",
+        "title": "LPT 如何分担：按独立负载排队",
+        "question": "独立负载降序、交给累计估算负载最小的工人，五人如何被摊平？",
+        "sources": [
+          "workers_result",
+          "placements",
+          "assignment_summary"
+        ]
+      },
+      {
+        "id": "final-routes",
+        "kind": "final_routes",
+        "title": "核对最终路线：2-opt 压缩每人路径",
+        "question": "估算负载均衡之后，各人实际行走距离变成多少？",
+        "sources": [
+          "workers_result",
+          "assignment_summary",
+          "trace_assignment",
+          "assignment_baseline"
+        ]
+      },
+      {
+        "id": "makespan-scatter",
+        "kind": "makespan_scatter",
+        "title": "放到 78 批中看：最大完工 3794→870",
+        "question": "两套分配规则在全部批次上的差距有多大？",
+        "sources": [
+          "assignment_baseline",
+          "assignment_summary",
+          "workers_result"
+        ]
+      }
+    ]
+  },
+  "problem4": {
+    "title": "结论与复核",
+    "eyebrow": "结论 · 复核",
+    "definition": "三问的数字各是什么、从哪里来、依赖哪些口径，以及哪些结论还不能下。",
+    "judgment": "逐条判断：它是能从实跑结果直接核对的事实，还是尚未证明的最优性结论？",
+    "final_note": "四条边界请一起记住：78 批是贪心可行解，未证明最少；83922 优于本案例字典序基线，未证明理论最小；870 优于退化指派，未证明最快完工。三问结果均为启发式实跑，未证明全局最优——实跑证据与最优性结论要分开写。",
+    "replay_note": "本段是已算结果的查看与复核：数字全部来自实跑 CSV，页面不做实时重算。",
+    "orders_note": "D0031 的完整三步演示见「整题地图」段；这里只核对它在三张结果表中的记录。",
+    "orders": [
+      {
+        "order": "D0243",
+        "kinds": 1,
+        "batch": 1,
+        "batch_orders": 11,
+        "min_shelf": 22,
+        "max_shelf": 22,
+        "span": 0,
+        "worker": 3,
+        "task": 2,
+        "batch_makespan": 394
+      },
+      {
+        "order": "D0031",
+        "kinds": 109,
+        "batch": 3,
+        "batch_orders": 29,
+        "min_shelf": 1,
+        "max_shelf": 200,
+        "span": 199,
+        "worker": 1,
+        "task": 1,
+        "batch_makespan": 828
+      }
+    ],
+    "default_order": "D0243",
+    "chain": [
+      {
+        "id": "batch",
+        "label": "① 分批",
+        "name": "订单分批",
+        "metric": "批数",
+        "goal": "在容量约束下把全部订单分成尽量少的批：每批的并集不超过 200 种货品。",
+        "method": "best-fit 递减贪心：订单按种类数降序，放入并集增量最小的批。",
+        "result": 78,
+        "result_unit": "批",
+        "result_note": "其中 66 批顶满容量 200。",
+        "baseline": null,
+        "baseline_note": "无下界对照：78 批是贪心可行解，未证明最少批数。",
+        "files": "result1.csv · batch_summary.csv",
+        "link": "78 批的划分是摆放与指派的输入"
+      },
+      {
+        "id": "place",
+        "label": "② 摆放",
+        "name": "货架摆放",
+        "metric": "拣选距离和",
+        "goal": "压低全部批次所有订单的拣选距离之和（跨度 = max − min）。",
+        "method": "共现加权排序初始化 ＋ 定种子交换局部搜索。",
+        "result": 83922,
+        "result_unit": "",
+        "result_note": "较字典序基线减少 70794（降幅 45.8%）。",
+        "baseline": 154716,
+        "baseline_note": "对照基线：本案例字典序摆放 154716（逐批复核于 placement_baseline.csv）。",
+        "files": "result2.csv · placement_baseline.csv",
+        "link": "货架号决定各订单的区间，是指派路线的输入"
+      },
+      {
+        "id": "assign",
+        "label": "③ 指派",
+        "name": "工人指派",
+        "metric": "最大单批完工距离",
+        "goal": "压低单批完工距离：五人并行，完工取五人实际行走距离的最大值。",
+        "method": "独立负载 LPT 排队 ＋ 每人内部 2-opt 调整任务顺序。",
+        "result": 870,
+        "result_unit": "",
+        "result_note": "78 批全部优于退化方案；退化总距离更小是串行假象。",
+        "baseline": 3794,
+        "baseline_note": "对照基线：边际增量退化指派 3794（逐批复核于 assignment_baseline.csv）。",
+        "files": "result3.csv · assignment_baseline.csv · assignment_summary.csv",
+        "link": ""
+      }
+    ],
+    "chain_note": "三个结果分别是「批数 / 距离和 / 单批最大完工距离」，量纲不同，不画在同一数值轴上；箭头只表达上一问结果作为下一问输入的关系。",
+    "assumptions": [
+      {
+        "id": "capacity",
+        "label": "货架上限 N=200",
+        "detail": "每批并集不得超过 200 种货品（题面约束），货架号范围是 1…200。",
+        "affects": [
+          {
+            "stage": "batch",
+            "note": "批数由容量决定：容量一变，78 批的分批结果要全部重算。"
+          },
+          {
+            "stage": "place",
+            "note": "跨度按货架号 1…200 计算：端点、基线货架号与 83922 都依赖这个上限。"
+          },
+          {
+            "stage": "assign",
+            "note": "行走距离按货架号 1…200 的尺度计算：上限变了 870 要重新计算。"
+          }
+        ]
+      },
+      {
+        "id": "workers",
+        "label": "分拣工 n=5",
+        "detail": "每批 5 人并行，批完工距离取五人实际行走距离的最大值。",
+        "affects": [
+          {
+            "stage": "assign",
+            "note": "LPT 排队与完工距离都按 5 人算：人数变了指派与 870 全部重跑。"
+          }
+        ]
+      },
+      {
+        "id": "independent",
+        "label": "每批独立",
+        "detail": "各批独立摆放、独立指派：跨批不共享货架、不协同派工。",
+        "affects": [
+          {
+            "stage": "place",
+            "note": "同一种货品在不同批占不同架位：跨批查货架必须同时使用 GroupNo。"
+          },
+          {
+            "stage": "assign",
+            "note": "每批独立派工，没有跨批协同；跨批比较只看各自口径下的数字。"
+          }
+        ]
+      },
+      {
+        "id": "dataset",
+        "label": "这份数据（923 单）",
+        "detail": "全部数字依赖附件 1 的 923 笔订单、1941 种货品。",
+        "affects": [
+          {
+            "stage": "batch",
+            "note": "换数据必须重新分批：78 批不适用于新订单。"
+          },
+          {
+            "stage": "place",
+            "note": "83922 只对这份数据成立。"
+          },
+          {
+            "stage": "assign",
+            "note": "870 只对这份数据与参数成立。"
+          }
+        ]
+      }
+    ],
+    "assume_note": "这里只解释依赖关系：改变任何一条口径都必须重跑全链，页面不给新参数的数值结果。",
+    "statements": [
+      {
+        "id": "s1",
+        "text": "实跑得到 78 批，其中 66 批顶满容量 200。",
+        "answer": "fact",
+        "explain": "这是能直接核对的事实：按 result1.csv 的 GroupNo 去重计批数，用 batch_summary.csv 的 ItemKinds=200 判顶满。",
+        "evidence": "result1.csv / batch_summary.csv"
+      },
+      {
+        "id": "s2",
+        "text": "拣选距离和 83922 优于本案例字典序基线 154716。",
+        "answer": "fact",
+        "explain": "「优于」是相对本案例字典序基线的实跑对照：placement_baseline.csv 逐批复核，合计 154716 → 83922（降幅 45.8%）。",
+        "evidence": "result2.csv / placement_baseline.csv"
+      },
+      {
+        "id": "s3",
+        "text": "最大单批完工距离 870 优于退化指派的 3794。",
+        "answer": "fact",
+        "explain": "「优于」仅相对退化指派方案：assignment_baseline.csv 逐批对照，78 批均改善、全局最大 3794 → 870。",
+        "evidence": "result3.csv / assignment_baseline.csv"
+      },
+      {
+        "id": "s4",
+        "text": "78 批、83922、870 已分别是全局最优的批数、拣选距离和与完工距离。",
+        "answer": "limit",
+        "explain": "三问结果都是启发式可行解：没有下界证明，不能宣称最少批数、最短距离或最快完工——「未证明全局最优」。",
+        "evidence": "结论边界，无对应结果文件"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "order-review",
+        "kind": "order_review",
+        "title": "自主追踪一笔订单",
+        "question": "先判断它在三张结果表里的记录，再逐项揭示。",
+        "sources": [
+          "assignments",
+          "placements",
+          "workers_result"
+        ]
+      },
+      {
+        "id": "evidence-chain",
+        "kind": "evidence_chain",
+        "title": "三问证据链：每个数字都有出处",
+        "question": "78 批、83922、870 各自的目标、方法、基线与证据是什么？",
+        "sources": [
+          "summary",
+          "placement_baseline",
+          "assignment_baseline"
+        ]
+      },
+      {
+        "id": "assumption-map",
+        "kind": "assumption_map",
+        "title": "口径依赖：哪些环节要重算",
+        "question": "换一条口径，三问分别需要重新计算什么？",
+        "sources": [
+          "problem",
+          "assignments",
+          "placements",
+          "workers_result"
+        ]
+      },
+      {
+        "id": "fact-check",
+        "kind": "fact_check",
+        "title": "结论判断：事实与边界",
+        "question": "哪些说法能直接核对，哪些还没有证明？",
+        "sources": [
+          "assignments",
+          "summary",
+          "placement_baseline",
+          "assignment_baseline"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 ICM-D 体育赛事管理 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 2026 ICM-D · 体育赛事管理</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>2026 ICM-D 体育赛事管理 · 实训指导书</h1>
+    <p class="lead">从 4975 场 WNBA 常规赛出发，Elo 强度、删失需求、动态票价、财务账本逐级传导，四问共享一份结果源，所有数字可追到代码行。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">期望胜场</div><div class="v num"><span data-mm-value="wins-base">23.50 场</span></div><div class="d">2025 赛程 + 季末 Elo 推 2026</div></div><div class="kpi"><div class="k">赛季票房</div><div class="v num"><span data-mm-value="ticket-rev">4.89 百万美元</span></div><div class="d">22 主场动态定价后（百万美元）</div></div><div class="kpi"><div class="k">净利润</div><div class="v num"><span data-mm-value="profit-base">1.94 百万美元</span></div><div class="d">收入减成本减利息（百万美元）</div></div><div class="kpi"><div class="k">球队估值</div><div class="v num"><span data-mm-value="valuation-base">45.09 百万美元</span></div><div class="d">三法加权（百万美元）</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容</a></li><li><a href="#a4">实训步骤</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">目标与题意</span>
+    </div>
+    <p>本题选 WNBA Indiana Fever 为对象，建一套「竞技表现 → 观众需求 → 收入 → 利润与现金 → 估值 → 杠杆决策」的动态经营模型。题面要求四件事：动态决策模型（随绩效与经济条件调杠杆）、下赛季引援策略（选秀/自由市场/交易）、联盟扩编情景分析、附加经营决策加伤停应对。</p><p>本案例把四问拆成四个模块：Elo 强度与删失需求预测（问题一）、分段动态票价（问题二）、财务账本与三法估值（问题三）、动作联合优化与蒙特卡洛风险（问题四）。方法结构参照 D 题 Finalist 论文 2608869，全部代码重写、参数独立设定、结果独立实算，参照关系登记在支撑材料美赛记录里。</p><p>数据全部来自公开镜像：wehoop-data 的 2002–2023 赛程比分与上座、ESPN API 的 2024–2025 赛季、FRED 的利率与信用利差。薪资、票价、估值倍数这些没有逐场公开镜像的量，用显式假设并登记区间，验算脚本对每个假设做断言。</p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">依赖与路径</span>
+    </div>
+    <p>Python 3.10 及以上，纯标准库（csv/json/math/statistics/random），无第三方依赖，离线可复跑。代码目录结构：case_config.py 统一路径（附件指向 支撑材料/数据附件，结果写 代码/output），common.py 公共层（数据、Elo、需求、票价、财务、估值、杠杆），q1–q4 分问脚本，run_all.py 一键串联，audit.py 独立验算。</p><p>复跑入口：<code>python run_all.py</code>，1.6 秒内产出 results.json 与 10 份明细 CSV。验算入口：<code>python audit.py</code>（在案例根执行），19 项检查读原始附件与交付明细独立重算，不沿用求解器的目标函数，其中 2 项直接对照官方赛季记录（2025 战绩与季后种子）。</p><p>路径改动只动 case_config.py 顶部的「路径设置｜只改这里」。SMYY 沙箱环境会自动切换到 /workspace 下的输入输出目录。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">模型总览</span>
+    </div>
+    <p>四个模块的输入输出关系：问题一输出 2025 季末 Elo 强度表与逐场胜率，再训练删失对数正态需求模型；问题二把逐场胜率与人气特征转成上座预测，套分段票价与价格弹性得票房；问题三把票房加其他收入进账本，算 EBITDA、利息、净利，用收入倍数、EBITDA 倍数、简化 DCF 三法加权估值，再按目标杠杆规则定借还；问题四把引援动作（NO_MOVE/SIGN/TRADE）与目标杠杆联合优化，滚动重估并跑蒙特卡洛风险。</p><p>传导链的每一环都可单独验算：Elo 守恒（两队分数变化和恒为零）、需求预测逐行落区间、票房逐场加总、账本恒等式、现金闭环、估值锚点复算。分问之间的接口就是同一个 results.json，页面数字全部从它绑定。</p><p>教学假设与官方条件的区分：赛程、比分、上座、容量、利率是公开实数据；薪资总额 2.4m、成本率 62%、现金安全垫 1.5m、收入倍数 9.8、EBITDA 倍数 12 是显式假设，登记在 支撑材料/数据附件/薪资与联盟口径.md 并有区间断言。</p>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">四问实操</span>
+    </div>
+    <h3>问题一：Elo 强度与删失需求</h3><p>先合并两个赛程镜像（2002–2023 wehoop + 2024–2025 ESPN）为统一记录，过滤占位行与全明星赛。Elo 每季从 1500 重置，逐场按 K=20 更新，滚动回测只统计常驻球队：准确率 67.38%、Brier 0.219、LogLoss 0.630（515 场常规赛）。Fever 2025 季末 Elo <span data-mm-value="fever-elo">1,530.1 分</span>，联盟第 6（与官方季后赛 6 号种子一致）。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">Elo 逐季重置与逐场更新</span><span class="fn">common.py · L165–188</span></figcaption>
+      <pre class="code"><span class="k">def</span> elo_season(games):
+    <span class="s">&quot;&quot;&quot;逐季 Elo：每季从 1500 重置。返回 per-game 记录（含主胜率）与季末强度表。&quot;&quot;&quot;</span>
+    elo = {}
+    season_now = <span class="k">None</span>
+    records = []
+    season_end = {}
+    <span class="k">for</span> g <span class="k">in</span> games:
+        <span class="k">if</span> g[<span class="s">&quot;season&quot;</span>] != season_now:
+            <span class="k">if</span> season_now <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+                season_end[season_now] = dict(elo)
+            season_now = g[<span class="s">&quot;season&quot;</span>]
+            elo = {t: ELO_INIT <span class="k">for</span> t <span class="k">in</span> LEAGUE_ALL_SEEN(games, season_now)}
+        eh = elo.get(g[<span class="s">&quot;home&quot;</span>], ELO_INIT)
+        ea = elo.get(g[<span class="s">&quot;away&quot;</span>], ELO_INIT)
+        p = 1.0 / (1.0 + 10 ** (-(eh - ea) / 400.0))
+        records.append({<span class="s">&quot;season&quot;</span>: g[<span class="s">&quot;season&quot;</span>], <span class="s">&quot;date&quot;</span>: g[<span class="s">&quot;date&quot;</span>], <span class="s">&quot;home&quot;</span>: g[<span class="s">&quot;home&quot;</span>],
+                        <span class="s">&quot;away&quot;</span>: g[<span class="s">&quot;away&quot;</span>], <span class="s">&quot;p_home&quot;</span>: p, <span class="s">&quot;home_win&quot;</span>: g[<span class="s">&quot;home_win&quot;</span>],
+                        <span class="s">&quot;elo_h&quot;</span>: eh, <span class="s">&quot;elo_a&quot;</span>: ea})
+        delta = K_ELO * (g[<span class="s">&quot;home_win&quot;</span>] - p)
+        elo[g[<span class="s">&quot;home&quot;</span>]] = eh + delta
+        elo[g[<span class="s">&quot;away&quot;</span>]] = ea - delta
+    <span class="k">if</span> season_now <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+        season_end[season_now] = dict(elo)
+    <span class="k">return</span> records, season_end</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">期望胜场与滚动回测</span><span class="fn">common.py · L200–232</span></figcaption>
+      <pre class="code"><span class="k">def</span> team_expected_wins(records, team, season, elo_override=<span class="k">None</span>, shift=0.0):
+    <span class="s">&quot;&quot;&quot;给定赛季逐场主胜率 -&gt; 该队期望胜场。elo_override 直接给该队强度，shift 为伤停下移。&quot;&quot;&quot;</span>
+    total = 0.0
+    <span class="k">for</span> r <span class="k">in</span> records:
+        <span class="k">if</span> r[<span class="s">&quot;season&quot;</span>] != season:
+            <span class="k">continue</span>
+        <span class="k">if</span> r[<span class="s">&quot;home&quot;</span>] == team:
+            eh = (elo_override <span class="k">if</span> elo_override <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> r[<span class="s">&quot;elo_h&quot;</span>]) - shift
+            p = 1.0 / (1.0 + 10 ** (-(eh - r[<span class="s">&quot;elo_a&quot;</span>]) / 400.0))
+            total += p
+        <span class="k">elif</span> r[<span class="s">&quot;away&quot;</span>] == team:
+            ea = (elo_override <span class="k">if</span> elo_override <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> r[<span class="s">&quot;elo_a&quot;</span>]) - shift
+            p = 1.0 / (1.0 + 10 ** (-(r[<span class="s">&quot;elo_h&quot;</span>] - ea) / 400.0))
+            total += 1.0 - p
+    <span class="k">return</span> total
+
+
+<span class="k">def</span> elo_validation(records):
+    <span class="s">&quot;&quot;&quot;滚动回测指标：Brier、LogLoss、准确率（只统计常驻球队）。&quot;&quot;&quot;</span>
+    n = brier = ll = acc = 0
+    <span class="k">for</span> r <span class="k">in</span> records:
+        <span class="k">if</span> r[<span class="s">&quot;home&quot;</span>] <span class="k">not</span> <span class="k">in</span> LEAGUE_2025 <span class="k">or</span> r[<span class="s">&quot;away&quot;</span>] <span class="k">not</span> <span class="k">in</span> LEAGUE_2025:
+            <span class="k">continue</span>
+        p = min(max(r[<span class="s">&quot;p_home&quot;</span>], 1e-9), 1 - 1e-9)
+        y = r[<span class="s">&quot;home_win&quot;</span>]
+        brier += (p - y) ** 2
+        ll += -(y * math.log(p) + (1 - y) * math.log(1 - p))
+        acc += 1 <span class="k">if</span> (p &gt; 0.5) == (y &gt; 0.5) <span class="k">else</span> 0
+        n += 1
+    <span class="k">return</span> {<span class="s">&quot;n&quot;</span>: n, <span class="s">&quot;brier&quot;</span>: brier / n, <span class="s">&quot;logloss&quot;</span>: ll / n, <span class="s">&quot;accuracy&quot;</span>: acc / n}
+
+
+<span class="c"># ---------------- 需求模型（对数正态 + 右删失 MLE） ----------------</span></pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">需求样本构造与删失标记</span><span class="fn">common.py · L233–285</span></figcaption>
+      <pre class="code"><span class="k">def</span> build_demand_sample(games, records):
+    <span class="s">&quot;&quot;&quot;构造需求建模样本：上座率、删失标记、特征。&quot;&quot;&quot;</span>
+    elo_map = {}
+    <span class="k">for</span> r <span class="k">in</span> records:
+        elo_map[(r[<span class="s">&quot;date&quot;</span>], r[<span class="s">&quot;home&quot;</span>], r[<span class="s">&quot;away&quot;</span>])] = (r[<span class="s">&quot;p_home&quot;</span>], r[<span class="s">&quot;elo_h&quot;</span>], r[<span class="s">&quot;elo_a&quot;</span>])
+    <span class="c"># 每队滚动人气：近 10 场主场平均上座率（含跨季）</span>
+    pop_hist = {t: [] <span class="k">for</span> t <span class="k">in</span> set(g[<span class="s">&quot;home&quot;</span>] <span class="k">for</span> g <span class="k">in</span> games)}
+    samples = []
+    <span class="k">for</span> g <span class="k">in</span> games:
+        <span class="k">if</span> g[<span class="s">&quot;season&quot;</span>] &lt; 2017 <span class="k">or</span> g[<span class="s">&quot;season&quot;</span>] == 2020:   <span class="c"># 2020 疫情季闭门无代表性</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> g[<span class="s">&quot;att&quot;</span>] <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> g[<span class="s">&quot;cap&quot;</span>] <span class="k">is</span> <span class="k">None</span>:
+            <span class="k">continue</span>
+        occ = g[<span class="s">&quot;att&quot;</span>] / g[<span class="s">&quot;cap&quot;</span>]
+        <span class="k">if</span> occ &lt;= 0 <span class="k">or</span> occ &gt; 1.05:
+            <span class="k">continue</span>
+        key = (g[<span class="s">&quot;date&quot;</span>], g[<span class="s">&quot;home&quot;</span>], g[<span class="s">&quot;away&quot;</span>])
+        <span class="k">if</span> key <span class="k">not</span> <span class="k">in</span> elo_map:
+            <span class="k">continue</span>
+        p_home, elo_h, elo_a = elo_map[key]
+        pop = statistics.mean(pop_hist[g[<span class="s">&quot;home&quot;</span>]]) <span class="k">if</span> pop_hist[g[<span class="s">&quot;home&quot;</span>]] <span class="k">else</span> 0.45
+        rest = _rest_days(games, g)
+        weekend = 1.0 <span class="k">if</span> g[<span class="s">&quot;date&quot;</span>].weekday() &gt;= 5 <span class="k">else</span> 0.0
+        month = g[<span class="s">&quot;date&quot;</span>].month
+        samples.append({
+            <span class="s">&quot;season&quot;</span>: g[<span class="s">&quot;season&quot;</span>], <span class="s">&quot;date&quot;</span>: g[<span class="s">&quot;date&quot;</span>], <span class="s">&quot;home&quot;</span>: g[<span class="s">&quot;home&quot;</span>], <span class="s">&quot;away&quot;</span>: g[<span class="s">&quot;away&quot;</span>],
+            <span class="s">&quot;att&quot;</span>: g[<span class="s">&quot;att&quot;</span>], <span class="s">&quot;cap&quot;</span>: g[<span class="s">&quot;cap&quot;</span>], <span class="s">&quot;occ&quot;</span>: occ,
+            <span class="s">&quot;censored&quot;</span>: 1.0 <span class="k">if</span> occ &gt;= ASSUMP[<span class="s">&quot;censor_rate&quot;</span>] <span class="k">else</span> 0.0,
+            <span class="s">&quot;x_p&quot;</span>: p_home, <span class="s">&quot;x_elo&quot;</span>: (elo_h + elo_a) / 2, <span class="s">&quot;x_pop&quot;</span>: pop,
+            <span class="s">&quot;x_rest&quot;</span>: rest, <span class="s">&quot;x_weekend&quot;</span>: weekend, <span class="s">&quot;x_month&quot;</span>: month / 10.0,
+        })
+        pop_hist[g[<span class="s">&quot;home&quot;</span>]].append(occ)
+        <span class="k">if</span> len(pop_hist[g[<span class="s">&quot;home&quot;</span>]]) &gt; 10:
+            pop_hist[g[<span class="s">&quot;home&quot;</span>]].pop(0)
+    <span class="k">return</span> samples
+
+
+<span class="k">def</span> _rest_days(games, g):
+    prev = <span class="k">None</span>
+    <span class="k">for</span> h <span class="k">in</span> games:
+        <span class="k">if</span> h <span class="k">is</span> g:
+            <span class="k">break</span>
+        <span class="k">if</span> h[<span class="s">&quot;season&quot;</span>] == g[<span class="s">&quot;season&quot;</span>] <span class="k">and</span> g[<span class="s">&quot;home&quot;</span>] <span class="k">in</span> (h[<span class="s">&quot;home&quot;</span>], h[<span class="s">&quot;away&quot;</span>]):
+            prev = h[<span class="s">&quot;date&quot;</span>]
+    <span class="k">if</span> prev <span class="k">is</span> <span class="k">None</span>:
+        <span class="k">return</span> 10.0
+    <span class="k">return</span> min(max((g[<span class="s">&quot;date&quot;</span>] - prev).days, 0), 10)
+
+
+<span class="k">def</span> _design(s):
+    <span class="s">&quot;&quot;&quot;特征向量（截距在前）。&quot;&quot;&quot;</span>
+    <span class="k">return</span> [1.0, s[<span class="s">&quot;x_p&quot;</span>], s[<span class="s">&quot;x_elo&quot;</span>] / 1000.0, s[<span class="s">&quot;x_pop&quot;</span>], s[<span class="s">&quot;x_rest&quot;</span>] / 10.0,
+            s[<span class="s">&quot;x_weekend&quot;</span>], s[<span class="s">&quot;x_month&quot;</span>]]</pre>
+    </figure><p>需求模型以「单场」为观察：2017–2022 有上座容量的 879 场（剔 2020 疫情闭门季），上座率 ≥0.97 记右删失（25 场）。对数正态删失似然加岭正则，热身用未删失子集岭扫描最小二乘，再坐标上升收敛。样本外验证用 2022 时序后 30%（59 场）：MAE 2018.8 人、MAPE <span data-mm-value="demand-mape">0.3191 比例</span>、对数尺度 R2 0.3635。跨季验证被疫情后需求跳变主导，同季时序切分才是可比口径。</p><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">删失对数正态 MLE 两段优化</span><span class="fn">common.py · L288–400</span></figcaption>
+      <pre class="code"><span class="k">def</span> fit_censored_lognormal(samples, ridge=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;岭正则 + 右删失 MLE。返回 (beta, sigma, fit_info)。
+
+    两段优化：先对 beta 做最小二乘热身（未删失子集），再跑删失似然的
+    坐标上升（逐参数线搜索），避免朴素梯度在 Mills 比率上发散。&quot;&quot;&quot;</span>
+    ridge = ASSUMP[<span class="s">&quot;ridge&quot;</span>] <span class="k">if</span> ridge <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> ridge
+    xs = [_design(s) <span class="k">for</span> s <span class="k">in</span> samples]
+    k = len(xs[0])
+    n = len(xs)
+    means = [sum(x[j] <span class="k">for</span> x <span class="k">in</span> xs) / n <span class="k">for</span> j <span class="k">in</span> range(k)]
+    stds = [max(sum((x[j] - means[j]) ** 2 <span class="k">for</span> x <span class="k">in</span> xs) / n, 1e-6) ** 0.5 <span class="k">for</span> j <span class="k">in</span> range(k)]
+    stds[0] = 1.0  <span class="c"># 截距列恒为 1，标准化坐标下保持不变</span>
+    zs = [[(x[j] - means[j]) / stds[j] <span class="k">for</span> j <span class="k">in</span> range(k)] <span class="k">for</span> x <span class="k">in</span> xs]
+    y_raw = [math.log(s[<span class="s">&quot;att&quot;</span>]) <span class="k">for</span> s <span class="k">in</span> samples]
+    y_mean = sum(y_raw) / n
+    y = [v - y_mean <span class="k">for</span> v <span class="k">in</span> y_raw]      <span class="c"># 中心化：截距吸收量级，数值稳定</span>
+    cens = [s[<span class="s">&quot;censored&quot;</span>] <span class="k">for</span> s <span class="k">in</span> samples]
+
+    <span class="k">def</span> resid(beta, sigma):
+        <span class="s">&quot;&quot;&quot;负对数似然（标准化坐标）与梯度。返回 (-ll, grad)。&quot;&quot;&quot;</span>
+        g = [0.0] * (k + 1)
+        ll = 0.0
+        <span class="k">for</span> i <span class="k">in</span> range(n):
+            mu = sum(beta[j] * zs[i][j] <span class="k">for</span> j <span class="k">in</span> range(k))
+            zc = (y[i] - mu) / sigma
+            z = min(max(zc, -4.0), 4.0)
+            <span class="k">if</span> cens[i] &lt; 0.5:
+                ph = max(_norm_cdf(z), 1e-12)
+                ll += -0.5 * z * z - math.log(ph) - math.log(sigma)
+                w = (z - _norm_pdf(z) / ph) / sigma
+                g[k] += -1.0 / sigma + z * w
+                <span class="k">for</span> j <span class="k">in</span> range(k):
+                    g[j] += zs[i][j] * w
+            <span class="k">else</span>:
+                tail = max(1.0 - _norm_cdf(z), 1e-12)
+                pdfz = _norm_pdf(z)
+                ll += math.log(tail)
+                lam = pdfz / sigma / tail
+                g[k] += lam * z
+                <span class="k">for</span> j <span class="k">in</span> range(k):
+                    g[j] += zs[i][j] * lam
+        <span class="k">for</span> j <span class="k">in</span> range(1, k):
+            g[j] -= n * ridge * beta[j]
+            ll += 0.5 * n * ridge * beta[j] ** 2
+        <span class="k">return</span> -ll, g
+
+    <span class="c"># 热身：未删失样本最小二乘（标准方程 + 岭，标准化坐标）。</span>
+    <span class="c"># 岭强度取 n*ridge*100 时矩阵仍病态（特征间相关 + 样本量中等），故</span>
+    <span class="c"># 改用岭扫描：在多个岭强度里选「热身解自身残差最小且系数有界」的那档。</span>
+    free = [i <span class="k">for</span> i <span class="k">in</span> range(n) <span class="k">if</span> cens[i] &lt; 0.5]
+    ata0 = [[sum(zs[i][a] * zs[i][b] <span class="k">for</span> i <span class="k">in</span> free) <span class="k">for</span> b <span class="k">in</span> range(k)] <span class="k">for</span> a <span class="k">in</span> range(k)]
+    atb = [sum(zs[i][a] * y[i] <span class="k">for</span> i <span class="k">in</span> free) <span class="k">for</span> a <span class="k">in</span> range(k)]
+    best = <span class="k">None</span>
+    <span class="k">for</span> lam_mult <span class="k">in</span> (1.0, 10.0, 100.0, 1000.0):
+        lam = n * ridge * lam_mult
+        ata = [[ata0[a][b] + (lam <span class="k">if</span> a == b <span class="k">else</span> 0.0) <span class="k">for</span> b <span class="k">in</span> range(k)] <span class="k">for</span> a <span class="k">in</span> range(k)]
+        beta_try = _gauss_solve(ata, atb)
+        <span class="k">if</span> any(b != b <span class="k">or</span> abs(b) &gt; 2.0 <span class="k">for</span> b <span class="k">in</span> beta_try):
+            <span class="k">continue</span>
+        sse = sum((y[i] - sum(beta_try[j] * zs[i][j] <span class="k">for</span> j <span class="k">in</span> range(k))) ** 2 <span class="k">for</span> i <span class="k">in</span> free)
+        <span class="k">if</span> best <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> sse &lt; best[0]:
+            best = (sse, beta_try)
+    beta = best[1] <span class="k">if</span> best <span class="k">else</span> [0.0] * k
+    <span class="c"># 热身 sigma：未删失残差的稳健估计缩水 0.7（删失似然偏好更小 sigma）</span>
+    resid_free = [y[i] - sum(beta[j] * zs[i][j] <span class="k">for</span> j <span class="k">in</span> range(k)) <span class="k">for</span> i <span class="k">in</span> free]
+    sigma = min(max(statistics.stdev(resid_free) * 0.7, 0.10), 2.0)
+
+    <span class="c"># 坐标上升：逐参数线搜索，单调下降保证收敛；每参数限幅防跑飞</span>
+    LIM = 3.0
+    f_prev, _ = resid(beta, sigma)
+    <span class="k">for</span> it <span class="k">in</span> range(200):
+        improved = <span class="k">False</span>
+        <span class="k">for</span> j <span class="k">in</span> range(k + 1):
+            f0, g = resid(beta, sigma)
+            gj = g[j]
+            <span class="k">if</span> abs(gj) &lt; 1e-10:
+                <span class="k">continue</span>
+            step = -gj * 0.05 / (n * (1.0 <span class="k">if</span> j &lt; k <span class="k">else</span> 1.0) + 1e-9)
+            step = max(min(step, 0.5), -0.5)
+            <span class="k">for</span> _ <span class="k">in</span> range(14):
+                old = beta[j] <span class="k">if</span> j &lt; k <span class="k">else</span> sigma
+                new = old + step
+                <span class="k">if</span> j == k:
+                    new = min(max(new, 0.05), 2.0)
+                <span class="k">elif</span> abs(new) &gt; LIM:
+                    new = max(min(new, LIM), -LIM)
+                <span class="k">if</span> j &lt; k:
+                    beta[j] = new
+                <span class="k">else</span>:
+                    sigma = new
+                f1, _ = resid(beta, sigma)
+                <span class="k">if</span> f1 &lt; f0 - 1e-9:
+                    improved = <span class="k">True</span>
+                    step *= 1.6
+                    <span class="k">break</span>
+                <span class="k">if</span> j &lt; k:
+                    beta[j] = old
+                <span class="k">else</span>:
+                    sigma = old
+                step *= 0.4
+                <span class="k">if</span> abs(step) &lt; 1e-10:
+                    <span class="k">break</span>
+        <span class="k">if</span> <span class="k">not</span> improved:
+            <span class="k">break</span>
+        f_new, _ = resid(beta, sigma)
+        <span class="k">if</span> f_prev - f_new &lt; 1e-8:
+            <span class="k">break</span>
+        f_prev = f_new
+
+    beta_raw = [beta[j] / stds[j] <span class="k">for</span> j <span class="k">in</span> range(k)]
+    intercept = y_mean + beta[0] - sum(beta_raw[j] * means[j] <span class="k">for</span> j <span class="k">in</span> range(1, k))
+    beta_out = [intercept] + beta_raw[1:]
+    <span class="k">return</span> beta_out, sigma, {<span class="s">&quot;n&quot;</span>: n, <span class="s">&quot;n_censored&quot;</span>: sum(cens)}</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">期望上座与样本外验证</span><span class="fn">common.py · L428–469</span></figcaption>
+      <pre class="code"><span class="k">def</span> predict_attendance(beta, sigma, s):
+    <span class="s">&quot;&quot;&quot;期望上座 E[max(D,cap) 截断修正] 的封闭式，再截到容量。&quot;&quot;&quot;</span>
+    mu = sum(beta[j] * v <span class="k">for</span> j, v <span class="k">in</span> enumerate(_design(s)))
+    zc = (math.log(s[<span class="s">&quot;cap&quot;</span>]) - mu) / sigma
+    e_untrunc = math.exp(mu + sigma * sigma / 2)
+    e_trunc = e_untrunc * _norm_cdf(zc - sigma) + s[<span class="s">&quot;cap&quot;</span>] * (1 - _norm_cdf(zc))
+    <span class="k">return</span> min(max(e_trunc, 1.0), s[<span class="s">&quot;cap&quot;</span>])
+
+
+<span class="k">def</span> demand_validation(samples, beta, sigma):
+    <span class="s">&quot;&quot;&quot;样本外验证：按 season 时间切分，最后一季为验证集（同季内部时序切半）。
+
+    跨季验证被 2021→2022 疫情后需求跳变主导（训练期看不到恢复季量级），
+    改为最后一季内部时序切分：前 70% 场次训练、后 30% 验证。&quot;&quot;&quot;</span>
+    seasons = sorted(set(s[<span class="s">&quot;season&quot;</span>] <span class="k">for</span> s <span class="k">in</span> samples))
+    te = [s <span class="k">for</span> s <span class="k">in</span> samples <span class="k">if</span> s[<span class="s">&quot;season&quot;</span>] == seasons[-1]]
+    te_sorted = sorted(te, key=<span class="k">lambda</span> s: s[<span class="s">&quot;date&quot;</span>])
+    split = int(len(te_sorted) * 0.7)
+    tr = [s <span class="k">for</span> s <span class="k">in</span> samples <span class="k">if</span> s[<span class="s">&quot;season&quot;</span>] != seasons[-1]] + te_sorted[:split]
+    te_use = te_sorted[split:]
+    bt, st, _ = fit_censored_lognormal(tr)
+    errs, ape = [], []
+    ss_res = ss_tot = 0.0
+    mean_att = statistics.mean(s[<span class="s">&quot;att&quot;</span>] <span class="k">for</span> s <span class="k">in</span> te_use)
+    <span class="k">for</span> s <span class="k">in</span> te_use:
+        pred = predict_attendance(bt, st, s)
+        errs.append(abs(pred - s[<span class="s">&quot;att&quot;</span>]))
+        ape.append(abs(pred - s[<span class="s">&quot;att&quot;</span>]) / s[<span class="s">&quot;att&quot;</span>])
+        ss_res += (pred - s[<span class="s">&quot;att&quot;</span>]) ** 2
+        ss_tot += (s[<span class="s">&quot;att&quot;</span>] - mean_att) ** 2
+    preds = [predict_attendance(bt, st, s) <span class="k">for</span> s <span class="k">in</span> te_use]
+    le = [abs(math.log(p) - math.log(s[<span class="s">&quot;att&quot;</span>])) <span class="k">for</span> s, p <span class="k">in</span> zip(te_use, preds)]
+    lres = sum((math.log(s[<span class="s">&#x27;att&#x27;</span>]) - math.log(p)) ** 2 <span class="k">for</span> s, p <span class="k">in</span> zip(te_use, preds))
+    ltot = sum((math.log(s[<span class="s">&#x27;att&#x27;</span>]) - statistics.mean(math.log(s[<span class="s">&#x27;att&#x27;</span>]) <span class="k">for</span> s <span class="k">in</span> te_use)) ** 2 <span class="k">for</span> s <span class="k">in</span> te_use)
+    <span class="k">return</span> {<span class="s">&quot;n_train&quot;</span>: len(tr), <span class="s">&quot;n_test&quot;</span>: len(te_use),
+            <span class="s">&quot;mae&quot;</span>: statistics.mean(errs), <span class="s">&quot;mape&quot;</span>: statistics.mean(ape),
+            <span class="s">&quot;r2&quot;</span>: 1.0 - ss_res / ss_tot,
+            <span class="s">&quot;mae_log&quot;</span>: statistics.mean(le), <span class="s">&quot;r2_log&quot;</span>: 1.0 - lres / ltot,
+            <span class="s">&quot;beta_test&quot;</span>: bt, <span class="s">&quot;sigma_test&quot;</span>: st}
+
+
+<span class="c"># ---------------- 票价与票房 ----------------</span></pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">问题一主流程与校准</span><span class="fn">q1.py · L11–62</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve():
+    games = C.load_games()
+    records, season_end = C.elo_season(games)
+
+    <span class="c"># ---- 建模求解 1：Elo 全史回测 ----</span>
+    val = C.elo_validation(records)
+    fever_elo_end = season_end[cfg.__dict__.get(<span class="s">&quot;BASE_SEASON&quot;</span>, 2025)][C.TARGET_TEAM]
+    league_2025 = {t: season_end[2025][t] <span class="k">for</span> t <span class="k">in</span> C.LEAGUE_2025 <span class="k">if</span> t <span class="k">in</span> season_end[2025]}
+    strength_rank = sorted(league_2025.items(), key=<span class="k">lambda</span> kv: -kv[1])
+    fever_rank = [t <span class="k">for</span> t, _ <span class="k">in</span> strength_rank].index(C.TARGET_TEAM) + 1
+
+    <span class="c"># 2026 赛季期望胜场：用 2025 赛程逐场胜率，强度=2025 季末值</span>
+    wins_base = C.team_expected_wins(records, C.TARGET_TEAM, 2025)
+    wins_injury = C.team_expected_wins(records, C.TARGET_TEAM, 2025,
+                                       shift=C.ASSUMP[<span class="s">&quot;elo_injury&quot;</span>])
+    <span class="c"># 2025 实际胜场（比分统计）供对照</span>
+    wins_actual_2025 = sum(
+        1.0 <span class="k">for</span> r <span class="k">in</span> records
+        <span class="k">if</span> r[<span class="s">&quot;season&quot;</span>] == 2025 <span class="k">and</span> ((r[<span class="s">&quot;home&quot;</span>] == C.TARGET_TEAM <span class="k">and</span> r[<span class="s">&quot;home_win&quot;</span>] == 1.0)
+                                    <span class="k">or</span> (r[<span class="s">&quot;away&quot;</span>] == C.TARGET_TEAM <span class="k">and</span> r[<span class="s">&quot;home_win&quot;</span>] == 0.0)))
+    <span class="c"># 伤停敏感性：冲击量扫描</span>
+    injury_scan = []
+    <span class="k">for</span> shift <span class="k">in</span> (0, 50, 100, 150, 200, 250):
+        injury_scan.append({<span class="s">&quot;shift&quot;</span>: shift,
+                            <span class="s">&quot;wins&quot;</span>: C.team_expected_wins(records, C.TARGET_TEAM, 2025, shift=shift)})
+
+    <span class="c"># ---- 建模求解 2：删失对数正态需求 ----</span>
+    samples = C.build_demand_sample(games, records)
+    beta, sigma, fit_info = C.fit_censored_lognormal(samples)
+    demand_val = C.demand_validation(samples, beta, sigma)
+
+    <span class="c"># 校验 1：需求预测逐行明细（验证集：2022 时序后 30%）</span>
+    detail = []
+    <span class="k">for</span> s <span class="k">in</span> samples:
+        <span class="k">if</span> s[<span class="s">&quot;season&quot;</span>] != 2022:
+            <span class="k">continue</span>
+        pred = C.predict_attendance(beta, sigma, s)
+        detail.append({<span class="s">&quot;season&quot;</span>: s[<span class="s">&quot;season&quot;</span>], <span class="s">&quot;date&quot;</span>: str(s[<span class="s">&quot;date&quot;</span>]),
+                       <span class="s">&quot;home&quot;</span>: s[<span class="s">&quot;home&quot;</span>], <span class="s">&quot;away&quot;</span>: s[<span class="s">&quot;away&quot;</span>],
+                       <span class="s">&quot;att&quot;</span>: s[<span class="s">&quot;att&quot;</span>], <span class="s">&quot;pred&quot;</span>: round(pred, 1),
+                       <span class="s">&quot;cap&quot;</span>: s[<span class="s">&quot;cap&quot;</span>], <span class="s">&quot;censored&quot;</span>: s[<span class="s">&quot;censored&quot;</span>]})
+
+    <span class="c"># 校验 2：校准曲线（预测概率分箱 vs 实际胜率）</span>
+    bins = [{<span class="s">&quot;lo&quot;</span>: lo / 10, <span class="s">&quot;hi&quot;</span>: lo / 10 + 0.1, <span class="s">&quot;n&quot;</span>: 0, <span class="s">&quot;p_sum&quot;</span>: 0.0, <span class="s">&quot;win&quot;</span>: 0}
+            <span class="k">for</span> lo <span class="k">in</span> range(2, 8)]
+    <span class="k">for</span> r <span class="k">in</span> records:
+        <span class="k">if</span> r[<span class="s">&quot;home&quot;</span>] <span class="k">not</span> <span class="k">in</span> C.LEAGUE_2025 <span class="k">or</span> r[<span class="s">&quot;away&quot;</span>] <span class="k">not</span> <span class="k">in</span> C.LEAGUE_2025:
+            <span class="k">continue</span>
+        p = r[<span class="s">&quot;p_home&quot;</span>]
+        idx = int(p * 10) - 2
+        <span class="k">if</span> 0 &lt;= idx &lt; len(bins):
+            bins[idx][<span class="s">&quot;n&quot;</span>] += 1</pre>
+    </figure><p>2026 赛季代理：2025 常规赛里 Fever 的 22 个主场，容量取历史样本众数 12200，特征用 2025 季末 Elo 重算对手胜率。期望胜场 23.50（官方 2025 为 24 胜 20 负，镜像实算 25 胜），伤停 ΔElo=150 时降到 14.46。注意模型只用 2017–2022 上座训练，不含 2024 年后人气跃迁，2025 主场场均已到 16,560 人（上座率 0.96）。</p><h3>问题二：动态票价与票房</h3><p>逐场先出无弹性上座率 occ0，按四档调价（≥0.98 ×1.25、0.90–0.98 ×1.12、≤0.65 ×0.92、其余 ×1.0），再用弹性 ε=0.25 修正需求：提价场次需求按 price^(-ε) 回落，需求再被容量截断。22 场票房合计 4.895m，均价 35.88 美元。所有场次 occ0 ≤0.65 落降价档，符合 2017–2022 口径下 Fever 容量大、上座中游的现实。</p><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">逐场调价与弹性票房</span><span class="fn">q2.py · L11–45</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve(pred_samples, beta, sigma):
+    <span class="s">&quot;&quot;&quot;票房与票价层：分段调价、弹性情景、逐场明细。&quot;&quot;&quot;</span>
+    cfg.prepare_outputs()
+    A = C.ASSUMP
+    <span class="c"># 基准（无弹性）：逐场调价与上座</span>
+    rows = []
+    <span class="k">for</span> s <span class="k">in</span> pred_samples:
+        occ0 = min(C.predict_attendance(beta, sigma, s) / s[<span class="s">&quot;cap&quot;</span>], 1.0)
+        pm = C.tier_rate(occ0)
+        occ_e = C.attendance_with_elasticity(occ0, pm)
+        att_e = min(occ_e * s[<span class="s">&quot;cap&quot;</span>], s[<span class="s">&quot;cap&quot;</span>])
+        price = C.game_price(occ0)
+        rev = att_e * price / 1e6
+        rows.append({<span class="s">&quot;date&quot;</span>: str(s[<span class="s">&quot;date&quot;</span>]), <span class="s">&quot;opp&quot;</span>: s[<span class="s">&quot;away&quot;</span>], <span class="s">&quot;cap&quot;</span>: s[<span class="s">&quot;cap&quot;</span>],
+                     <span class="s">&quot;occ0&quot;</span>: round(occ0, 4), <span class="s">&quot;price_mult&quot;</span>: pm,
+                     <span class="s">&quot;price&quot;</span>: round(price, 2), <span class="s">&quot;occ_e&quot;</span>: round(occ_e, 4),
+                     <span class="s">&quot;att&quot;</span>: round(att_e), <span class="s">&quot;rev_m&quot;</span>: round(rev, 4)})
+    ticket_rev_base = sum(r[<span class="s">&quot;rev_m&quot;</span>] <span class="k">for</span> r <span class="k">in</span> rows)
+
+    <span class="c"># 弹性情景扫描：epsilon in {0, 0.25, 0.45}</span>
+    eps_scan = []
+    <span class="k">for</span> eps <span class="k">in</span> (0.0, 0.25, 0.45):
+        tr = C.ticket_revenue([(r[<span class="s">&quot;occ0&quot;</span>], r[<span class="s">&quot;cap&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> rows], eps)
+        eps_scan.append({<span class="s">&quot;eps&quot;</span>: eps, <span class="s">&quot;ticket_rev_m&quot;</span>: round(tr, 4)})
+
+    <span class="c"># 灵敏度：调价档位整体 ±10%</span>
+    sens = []
+    <span class="k">for</span> label, mult <span class="k">in</span> ((<span class="s">&quot;提价档+10%&quot;</span>, 1.10), (<span class="s">&quot;提价档-10%&quot;</span>, 0.90)):
+        old = (A[<span class="s">&quot;tier_high&quot;</span>], A[<span class="s">&quot;tier_mid&quot;</span>], A[<span class="s">&quot;tier_low&quot;</span>])
+        A[<span class="s">&quot;tier_high&quot;</span>] = old[0] * mult
+        A[<span class="s">&quot;tier_mid&quot;</span>] = old[1] * mult
+        A[<span class="s">&quot;tier_low&quot;</span>] = old[2] * mult
+        tr = C.ticket_revenue([(r[<span class="s">&quot;occ0&quot;</span>], r[<span class="s">&quot;cap&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> rows])
+        sens.append({<span class="s">&quot;scenario&quot;</span>: label, <span class="s">&quot;ticket_rev_m&quot;</span>: round(tr, 4)})
+        A[<span class="s">&quot;tier_high&quot;</span>], A[<span class="s">&quot;tier_mid&quot;</span>], A[<span class="s">&quot;tier_low&quot;</span>] = old</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">分档调价与弹性函数</span><span class="fn">common.py · L470–501</span></figcaption>
+      <pre class="code"><span class="k">def</span> tier_rate(occ_hat):
+    <span class="k">if</span> occ_hat &gt;= 0.98:
+        <span class="k">return</span> ASSUMP[<span class="s">&quot;tier_high&quot;</span>]
+    <span class="k">if</span> occ_hat &gt;= 0.90:
+        <span class="k">return</span> ASSUMP[<span class="s">&quot;tier_mid&quot;</span>]
+    <span class="k">if</span> occ_hat &lt;= 0.65:
+        <span class="k">return</span> ASSUMP[<span class="s">&quot;tier_low&quot;</span>]
+    <span class="k">return</span> 1.0
+
+
+<span class="k">def</span> game_price(occ_hat):
+    <span class="k">return</span> ASSUMP[<span class="s">&quot;price_floor&quot;</span>] * ASSUMP[<span class="s">&quot;k0&quot;</span>] * tier_rate(occ_hat)
+
+
+<span class="k">def</span> attendance_with_elasticity(occ_hat, price_mult, eps=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;价格弹性：需求随价格乘数下降。&quot;&quot;&quot;</span>
+    eps = ASSUMP[<span class="s">&quot;elasticity&quot;</span>] <span class="k">if</span> eps <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> eps
+    <span class="k">return</span> occ_hat * (price_mult ** (-eps))
+
+
+<span class="k">def</span> ticket_revenue(games_pred, eps=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;games_pred: [(occ_hat, cap)] -&gt; 票房百万美元。&quot;&quot;&quot;</span>
+    total = 0.0
+    <span class="k">for</span> occ_hat, cap <span class="k">in</span> games_pred:
+        pm = tier_rate(occ_hat)
+        occ_adj = attendance_with_elasticity(occ_hat, pm, eps)
+        att = min(occ_adj * cap, cap)
+        total += att * game_price(occ_hat)
+    <span class="k">return</span> total / 1e6
+
+
+<span class="c"># ---------------- 财务账本 / 估值 / 杠杆 ----------------</span></pre>
+    </figure><p>弹性情景扫描：ε=0 时票房 4.794m，ε=0.45 时 4.977m，方向合理（降价档占比高时弹性越大票房越高）。调价档整体 ±10% 票房 5.258/4.523m，固定票价对照 5.211m：分段调价在低上座场景反而低于固定价，因为降价刺激的量不足以补价格损失，这个反直觉结果写进成果页讨论。</p><h3>问题三：账本、估值与杠杆</h3><p>账本：票房 4.895m + 其他收入 8.55m = 13.445m 总收入，成本率 62% 与薪资 2.4m 得 EBITDA 2.709m，期初债务 12m × 利率 6.45% = 利息 0.774m，净利 1.935m。估值三法：收入倍数 131.8m（仅市场基准）、EBITDA 倍数 32.0m、DCF 25.7m，按 15%/55%/30% 加权 45.087m。</p><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">财务链与三法估值</span><span class="fn">common.py · L502–533</span></figcaption>
+      <pre class="code"><span class="k">def</span> finance_chain(ticket_rev_m, other_rev_m, salary_m, cost_ratio, rate, debt0, cash0,
+                  lev_target, cash_floor=<span class="k">None</span>, lev_max=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;一季账本：收入-&gt;EBITDA-&gt;利息-&gt;净利；杠杆规则收期末债务。返回全链字典。&quot;&quot;&quot;</span>
+    cash_floor = ASSUMP[<span class="s">&quot;cash_floor&quot;</span>] <span class="k">if</span> cash_floor <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> cash_floor
+    lev_max = ASSUMP[<span class="s">&quot;lev_max&quot;</span>] <span class="k">if</span> lev_max <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> lev_max
+    rev = ticket_rev_m + other_rev_m
+    ebitda = rev * (1 - cost_ratio) - salary_m
+    interest = debt0 * rate
+    profit = ebitda - interest
+    <span class="c"># 估值三法</span>
+    v_rev = ASSUMP[<span class="s">&quot;m_rev&quot;</span>] * rev
+    v_ebitda = ASSUMP[<span class="s">&quot;m_ebitda&quot;</span>] * max(ebitda, 0.0) * discount_factor(rate)
+    disc = rate + ASSUMP[<span class="s">&quot;risk_premium&quot;</span>]
+    fcf = ebitda * 0.85
+    dcf = sum(fcf / (1 + disc) ** t <span class="k">for</span> t <span class="k">in</span> range(1, ASSUMP[<span class="s">&quot;dcf_years&quot;</span>] + 1))
+    dcf += fcf * (1 + ASSUMP[<span class="s">&quot;g_long&quot;</span>]) / (disc - ASSUMP[<span class="s">&quot;g_long&quot;</span>]) / (1 + disc) ** ASSUMP[<span class="s">&quot;dcf_years&quot;</span>]
+    valuation = ASSUMP[<span class="s">&quot;w_rev&quot;</span>] * v_rev + ASSUMP[<span class="s">&quot;w_ebitda&quot;</span>] * v_ebitda + ASSUMP[<span class="s">&quot;w_dcf&quot;</span>] * dcf
+    <span class="c"># 杠杆规则：目标杠杆 -&gt; 借/还，受现金安全垫约束；多年期重复将收敛到目标</span>
+    lev = debt0 / max(valuation, 1e-9)
+    borrow = max(0.0, lev_target * valuation - debt0)
+    repay = min(max(0.0, debt0 - lev_target * valuation), max(0.0, cash0 + profit - cash_floor))
+    debt1 = debt0 + borrow - repay
+    cash1 = cash0 + profit + borrow - repay
+    lev1 = debt1 / max(valuation, 1e-9)
+    lev_converged = abs(lev1 - lev_target) &lt; 0.01
+    feasible = cash1 &gt;= cash_floor - 1e-9 <span class="k">and</span> lev1 &lt;= lev_max + 1e-9 <span class="k">and</span> ebitda &gt; 0
+    <span class="k">return</span> {<span class="s">&quot;rev&quot;</span>: rev, <span class="s">&quot;ticket_rev&quot;</span>: ticket_rev_m, <span class="s">&quot;other_rev&quot;</span>: other_rev_m,
+            <span class="s">&quot;ebitda&quot;</span>: ebitda, <span class="s">&quot;interest&quot;</span>: interest, <span class="s">&quot;profit&quot;</span>: profit,
+            <span class="s">&quot;v_rev&quot;</span>: v_rev, <span class="s">&quot;v_ebitda&quot;</span>: v_ebitda, <span class="s">&quot;v_dcf&quot;</span>: dcf, <span class="s">&quot;valuation&quot;</span>: valuation,
+            <span class="s">&quot;lev0&quot;</span>: lev, <span class="s">&quot;borrow&quot;</span>: borrow, <span class="s">&quot;repay&quot;</span>: repay,
+            <span class="s">&quot;debt1&quot;</span>: debt1, <span class="s">&quot;cash1&quot;</span>: cash1, <span class="s">&quot;lev1&quot;</span>: lev1, <span class="s">&quot;feasible&quot;</span>: feasible,
+            <span class="s">&quot;lev_converged&quot;</span>: lev_converged, <span class="s">&quot;disc&quot;</span>: disc}</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">动作评估与赛季需求合成</span><span class="fn">common.py · L547–589</span></figcaption>
+      <pre class="code"><span class="k">def</span> evaluate_action(base, action_key, pred_samples=<span class="k">None</span>, beta=<span class="k">None</span>, sigma=<span class="k">None</span>, eps=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;动作 -&gt; 情景链 -&gt; 财务结果。base 需含 ticket_rev/other_rev/salary_m/fin 参数。
+
+    若给定 pred_samples/beta/sigma 则重算需求端；否则按票房弹性系数近似传导。&quot;&quot;&quot;</span>
+    a = ACTIONS[action_key]
+    A_ = ASSUMP
+    <span class="k">if</span> pred_samples <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> beta <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+        sc = {<span class="s">&quot;pred_samples&quot;</span>: pred_samples, <span class="s">&quot;beta&quot;</span>: beta, <span class="s">&quot;sigma&quot;</span>: sigma,
+              <span class="s">&quot;elo_boost&quot;</span>: a[<span class="s">&quot;delo&quot;</span>], <span class="s">&quot;pop_boost&quot;</span>: a[<span class="s">&quot;dpop&quot;</span>] / 100.0,
+              <span class="s">&quot;elo_shift&quot;</span>: 0.0}
+        games_pred = season_demand(sc)
+        tr = ticket_revenue(games_pred, eps)
+    <span class="k">else</span>:
+        <span class="c"># 近似：Elo 增量对胜率的边际 -&gt; 票房弹性按需求系数比例传导</span>
+        tr = base[<span class="s">&quot;ticket_rev&quot;</span>] * (1.0 + a[<span class="s">&quot;delo&quot;</span>] / 800.0 * 0.8)
+    other = base.get(<span class="s">&quot;other_rev&quot;</span>, A_[<span class="s">&quot;other_rev_m&quot;</span>]) + a[<span class="s">&quot;dpop&quot;</span>] / 100.0 * A_[<span class="s">&quot;other_rev_m&quot;</span>] * 0.3
+    fin = finance_chain(tr, other, base[<span class="s">&quot;salary_m&quot;</span>] + a[<span class="s">&quot;dsal&quot;</span>],
+                        A_[<span class="s">&quot;cost_ratio&quot;</span>], base[<span class="s">&quot;rate&quot;</span>], base[<span class="s">&quot;debt0&quot;</span>], base[<span class="s">&quot;cash0&quot;</span>],
+                        base.get(<span class="s">&quot;lev_target&quot;</span>, 0.05))
+    fin[<span class="s">&quot;wins&quot;</span>] = base.get(<span class="s">&quot;wins&quot;</span>, 0.0) + a[<span class="s">&quot;delo&quot;</span>] / 150.0 * 11.0
+    fin[<span class="s">&quot;avg_occ&quot;</span>] = (statistics.mean(o <span class="k">for</span> o, _ <span class="k">in</span> games_pred)
+                      <span class="k">if</span> pred_samples <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> base.get(<span class="s">&quot;avg_occ&quot;</span>, 0.5))
+    fin[<span class="s">&quot;action&quot;</span>] = action_key
+    fin[<span class="s">&quot;ticket_rev&quot;</span>] = tr
+    <span class="k">return</span> fin
+
+
+<span class="c"># ---------------- 赛季需求合成 ----------------</span>
+<span class="k">def</span> season_demand(sc):
+    <span class="s">&quot;&quot;&quot;情景 -&gt; 逐场 (预测上座率, 容量) 列表。sc 需含 games_pred 基础特征。&quot;&quot;&quot;</span>
+    out = []
+    <span class="k">for</span> s <span class="k">in</span> sc[<span class="s">&quot;pred_samples&quot;</span>]:
+        s2 = dict(s)
+        s2[<span class="s">&quot;x_p&quot;</span>] = min(s[<span class="s">&quot;x_p&quot;</span>] + sc.get(<span class="s">&quot;elo_boost&quot;</span>, 0.0) / 800.0, 0.97)
+        s2[<span class="s">&quot;x_pop&quot;</span>] = min(s[<span class="s">&quot;x_pop&quot;</span>] + sc.get(<span class="s">&quot;pop_boost&quot;</span>, 0.0), 0.95)
+        <span class="k">if</span> sc.get(<span class="s">&quot;elo_shift&quot;</span>, 0.0) &gt; 0:
+            s2[<span class="s">&quot;x_p&quot;</span>] = max(s[<span class="s">&quot;x_p&quot;</span>] - sc[<span class="s">&quot;elo_shift&quot;</span>] / 800.0, 0.02)
+        att = predict_attendance(sc[<span class="s">&quot;beta&quot;</span>], sc[<span class="s">&quot;sigma&quot;</span>], s2)
+        out.append((min(att / s[<span class="s">&quot;cap&quot;</span>], 1.0), s[<span class="s">&quot;cap&quot;</span>]))
+    <span class="k">return</span> out
+
+
+<span class="c"># ---------------- 结果输出 ----------------</span></pre>
+    </figure><p>杠杆规则按目标 5% 收敛：单季只能还 2.44m（现金安全垫约束），期末债务 9.56m、杠杆 21.21%，多年才收敛到目标。情景扫描：利率 +1pct 净利降 0.120m、估值降 1.03m；市场 BIG/SMALL 估值 49.38/41.65m；伤停净利 1.506m、估值 39.42m、杠杆被动升到 25.35%，应对是降目标杠杆到 3% 而不是加薪引援。扩编五城排序：Toronto/Philadelphia（BIG，51.84m）> Portland（MID）> Nashville/Louisville（SMALL，44.11m）。</p><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">情景扫描与扩编城市</span><span class="fn">q3.py · L10–85</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve(ticket_rev_base, rate):
+    <span class="s">&quot;&quot;&quot;财务链与情景分析。rate 为基准综合利率。&quot;&quot;&quot;</span>
+    cfg.prepare_outputs()
+    A = C.ASSUMP
+    debt0, cash0 = 12.0, 2.0    <span class="c"># 期初债务与现金（教学设定，百万美元）</span>
+    lev_target = 0.05
+
+    <span class="c"># 基准情景</span>
+    base = C.finance_chain(ticket_rev_base, A[<span class="s">&quot;other_rev_m&quot;</span>], A[<span class="s">&quot;salary_m&quot;</span>],
+                           A[<span class="s">&quot;cost_ratio&quot;</span>], rate, debt0, cash0, lev_target)
+    base[<span class="s">&quot;rate&quot;</span>] = rate
+    base[<span class="s">&quot;lev_target&quot;</span>] = lev_target
+    base[<span class="s">&quot;salary_m&quot;</span>] = A[<span class="s">&quot;salary_m&quot;</span>]
+    base[<span class="s">&quot;debt0&quot;</span>] = debt0
+    base[<span class="s">&quot;cash0&quot;</span>] = cash0
+
+    <span class="c"># 情景扫描</span>
+    scenarios = {}
+
+    <span class="c"># 利率冲击 ±1 个百分点</span>
+    <span class="k">for</span> label, dr <span class="k">in</span> ((<span class="s">&quot;利率+1pct&quot;</span>, 0.01), (<span class="s">&quot;利率-1pct&quot;</span>, -0.01)):
+        sc = C.finance_chain(ticket_rev_base, A[<span class="s">&quot;other_rev_m&quot;</span>], A[<span class="s">&quot;salary_m&quot;</span>],
+                             A[<span class="s">&quot;cost_ratio&quot;</span>], rate + dr, debt0, cash0, lev_target)
+        scenarios[label] = {<span class="s">&quot;rate&quot;</span>: round(rate + dr, 4), <span class="s">&quot;profit&quot;</span>: round(sc[<span class="s">&quot;profit&quot;</span>], 4),
+                            <span class="s">&quot;valuation&quot;</span>: round(sc[<span class="s">&quot;valuation&quot;</span>], 4),
+                            <span class="s">&quot;debt1&quot;</span>: round(sc[<span class="s">&quot;debt1&quot;</span>], 4), <span class="s">&quot;lev1&quot;</span>: round(sc[<span class="s">&quot;lev1&quot;</span>], 4),
+                            <span class="s">&quot;cash1&quot;</span>: round(sc[<span class="s">&quot;cash1&quot;</span>], 4)}
+
+    <span class="c"># 城市市场：BIG/MID/SMALL</span>
+    <span class="k">for</span> label, mult <span class="k">in</span> ((<span class="s">&quot;市场BIG&quot;</span>, 1.10), (<span class="s">&quot;市场MID&quot;</span>, 1.00), (<span class="s">&quot;市场SMALL&quot;</span>, 0.92)):
+        sc = C.finance_chain(ticket_rev_base, A[<span class="s">&quot;other_rev_m&quot;</span>] * mult, A[<span class="s">&quot;salary_m&quot;</span>],
+                             A[<span class="s">&quot;cost_ratio&quot;</span>], rate, debt0, cash0, lev_target)
+        scenarios[label] = {<span class="s">&quot;other_mult&quot;</span>: mult, <span class="s">&quot;profit&quot;</span>: round(sc[<span class="s">&quot;profit&quot;</span>], 4),
+                            <span class="s">&quot;valuation&quot;</span>: round(sc[<span class="s">&quot;valuation&quot;</span>], 4),
+                            <span class="s">&quot;debt1&quot;</span>: round(sc[<span class="s">&quot;debt1&quot;</span>], 4), <span class="s">&quot;lev1&quot;</span>: round(sc[<span class="s">&quot;lev1&quot;</span>], 4)}
+
+    <span class="c"># 伤停情景：期望胜场下移 -&gt; 上座与票房按弹性传导（简化：胜场降 -&gt; 票房按 Elo 比例）</span>
+    <span class="k">import</span> q1 <span class="k">as</span> Q1
+    games = C.load_games()
+    records, _ = C.elo_season(games)
+    wins_base = C.team_expected_wins(records, C.TARGET_TEAM, 2025)
+    wins_inj = C.team_expected_wins(records, C.TARGET_TEAM, 2025,
+                                    shift=A[<span class="s">&quot;elo_injury&quot;</span>])
+    <span class="c"># 需求端传导：胜场每降 1% 上座约降 0.6%（弹性经验系数，登记为假设）</span>
+    demand_pass = 0.6
+    rev_ratio = 1.0 - (1 - wins_inj / wins_base) * demand_pass
+    tr_inj = ticket_rev_base * rev_ratio
+    sc_inj = C.finance_chain(tr_inj, A[<span class="s">&quot;other_rev_m&quot;</span>], A[<span class="s">&quot;salary_m&quot;</span>],
+                             A[<span class="s">&quot;cost_ratio&quot;</span>], rate, debt0, cash0, lev_target)
+    scenarios[<span class="s">&quot;伤停&quot;</span>] = {<span class="s">&quot;wins&quot;</span>: round(wins_inj, 3), <span class="s">&quot;ticket_rev&quot;</span>: round(tr_inj, 4),
+                        <span class="s">&quot;profit&quot;</span>: round(sc_inj[<span class="s">&quot;profit&quot;</span>], 4),
+                        <span class="s">&quot;valuation&quot;</span>: round(sc_inj[<span class="s">&quot;valuation&quot;</span>], 4),
+                        <span class="s">&quot;debt1&quot;</span>: round(sc_inj[<span class="s">&quot;debt1&quot;</span>], 4), <span class="s">&quot;lev1&quot;</span>: round(sc_inj[<span class="s">&quot;lev1&quot;</span>], 4),
+                        <span class="s">&quot;rule&quot;</span>: <span class="s">&quot;伤停时主动降目标杠杆至 3% 并暂停高成本引援&quot;</span>}
+    <span class="c"># 伤停 + 保守杠杆（3%）对照</span>
+    sc_inj2 = C.finance_chain(tr_inj, A[<span class="s">&quot;other_rev_m&quot;</span>], A[<span class="s">&quot;salary_m&quot;</span>],
+                              A[<span class="s">&quot;cost_ratio&quot;</span>], rate, debt0, cash0, 0.03)
+    scenarios[<span class="s">&quot;伤停保守杠杆&quot;</span>] = {<span class="s">&quot;lev_target&quot;</span>: 0.03,
+                              <span class="s">&quot;profit&quot;</span>: round(sc_inj2[<span class="s">&quot;profit&quot;</span>], 4),
+                              <span class="s">&quot;valuation&quot;</span>: round(sc_inj2[<span class="s">&quot;valuation&quot;</span>], 4),
+                              <span class="s">&quot;debt1&quot;</span>: round(sc_inj2[<span class="s">&quot;debt1&quot;</span>], 4),
+                              <span class="s">&quot;lev1&quot;</span>: round(sc_inj2[<span class="s">&quot;lev1&quot;</span>], 4),
+                              <span class="s">&quot;cash1&quot;</span>: round(sc_inj2[<span class="s">&quot;cash1&quot;</span>], 4)}
+
+    <span class="c"># 扩编情景：新增一支球队 -&gt; 赛程 +2 场（主客场各一），联盟竞争稀释</span>
+    <span class="c"># 教学口径：扩编赛季程 +2 场，胜场期望按比例微降（对手池扩大）</span>
+    expansion = []
+    <span class="k">for</span> city, mk, mult <span class="k">in</span> C.EXPANSION_CANDIDATES:
+        tr_e = ticket_rev_base * (1 + 2 / 20)   <span class="c"># +2 主场</span>
+        sc_e = C.finance_chain(tr_e, A[<span class="s">&quot;other_rev_m&quot;</span>] * mult, A[<span class="s">&quot;salary_m&quot;</span>],
+                               A[<span class="s">&quot;cost_ratio&quot;</span>], rate, debt0, cash0, lev_target)
+        expansion.append({<span class="s">&quot;city&quot;</span>: city, <span class="s">&quot;market&quot;</span>: mk, <span class="s">&quot;other_mult&quot;</span>: mult,
+                          <span class="s">&quot;profit&quot;</span>: round(sc_e[<span class="s">&quot;profit&quot;</span>], 4),
+                          <span class="s">&quot;valuation&quot;</span>: round(sc_e[<span class="s">&quot;valuation&quot;</span>], 4),
+                          <span class="s">&quot;lev1&quot;</span>: round(sc_e[<span class="s">&quot;lev1&quot;</span>], 4)})
+    expansion.sort(key=<span class="k">lambda</span> x: -x[<span class="s">&quot;valuation&quot;</span>])</pre>
+    </figure><h3>问题四：动作优化与风险</h3><p>动作三元组（加薪、Elo 增量、人气增量）：NO_MOVE (0,0,0)、SIGN_STAR (6m,+80,+4.40)、TRADE_SUPERSTAR (9m,+120,+0.54)。联合网格 3 动作 × 8 档杠杆，目标函数利润 + 0.5×估值/100 − 0.3×风险代理。最优 NO_MOVE、杠杆 12% 档，SIGN_STAR 利润 −3.88m、TRADE −6.91m 均不可行：加薪 6m/9m 相对 13.445m 总收入碾压票房增益（+0.37m/+0.38m），与论文 Table 3 结论同向。</p><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">联合网格优化</span><span class="fn">q4.py · L12–55</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve(base, pred_samples, beta, sigma, rate):
+    cfg.prepare_outputs()
+    A = C.ASSUMP
+    rng = random.Random(20260520)
+
+    <span class="c"># ---- 一次性联合优化：动作 × 目标杠杆 ----</span>
+    <span class="c"># 杠杆网格 0.02..0.12，目标函数：profit + mu*valuation/100 - lam*drawdown</span>
+    lam, mu = 0.3, 0.5
+    grid = []
+    best = <span class="k">None</span>
+    <span class="k">for</span> act <span class="k">in</span> C.ACTIONS:
+        fin = C.evaluate_action(base, act, pred_samples, beta, sigma)
+        <span class="k">for</span> lev <span class="k">in</span> (0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.10, 0.12):
+            sc = C.finance_chain(fin[<span class="s">&quot;ticket_rev&quot;</span>], fin[<span class="s">&quot;other_rev&quot;</span>],
+                                 base[<span class="s">&quot;salary_m&quot;</span>] + C.ACTIONS[act][<span class="s">&quot;dsal&quot;</span>],
+                                 A[<span class="s">&quot;cost_ratio&quot;</span>], rate, base[<span class="s">&quot;debt0&quot;</span>], base[<span class="s">&quot;cash0&quot;</span>], lev)
+            <span class="k">if</span> <span class="k">not</span> sc[<span class="s">&quot;feasible&quot;</span>]:
+                <span class="k">continue</span>
+            <span class="c"># 风险近似：利润波动的解析代理（票房波动 15% 传导）</span>
+            risk = abs(sc[<span class="s">&quot;profit&quot;</span>]) * 0.15
+            obj = sc[<span class="s">&quot;profit&quot;</span>] + mu * sc[<span class="s">&quot;valuation&quot;</span>] / 100.0 - lam * risk
+            grid.append({<span class="s">&quot;action&quot;</span>: act, <span class="s">&quot;lev&quot;</span>: lev, <span class="s">&quot;obj&quot;</span>: round(obj, 4),
+                         <span class="s">&quot;profit&quot;</span>: round(sc[<span class="s">&quot;profit&quot;</span>], 4),
+                         <span class="s">&quot;valuation&quot;</span>: round(sc[<span class="s">&quot;valuation&quot;</span>], 4),
+                         <span class="s">&quot;lev1&quot;</span>: round(sc[<span class="s">&quot;lev1&quot;</span>], 4), <span class="s">&quot;cash1&quot;</span>: round(sc[<span class="s">&quot;cash1&quot;</span>], 4),
+                         <span class="s">&quot;wins&quot;</span>: round(base[<span class="s">&quot;wins&quot;</span>] + C.ACTIONS[act][<span class="s">&quot;delo&quot;</span>] / 800.0 * 29.2, 2)})
+            <span class="k">if</span> best <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> obj &gt; best[<span class="s">&quot;obj&quot;</span>]:
+                best = grid[-1]
+
+    <span class="c"># 三动作对比表（目标杠杆统一 0.05）</span>
+    compare = []
+    <span class="k">for</span> act <span class="k">in</span> C.ACTIONS:
+        fin = C.evaluate_action(base, act, pred_samples, beta, sigma)
+        compare.append({<span class="s">&quot;action&quot;</span>: act,
+                        <span class="s">&quot;wins&quot;</span>: round(fin[<span class="s">&quot;wins&quot;</span>], 2),
+                        <span class="s">&quot;avg_occ&quot;</span>: round(fin[<span class="s">&quot;avg_occ&quot;</span>], 4),
+                        <span class="s">&quot;ticket_rev&quot;</span>: round(fin[<span class="s">&quot;ticket_rev&quot;</span>], 4),
+                        <span class="s">&quot;other_rev&quot;</span>: round(fin[<span class="s">&quot;other_rev&quot;</span>], 4),
+                        <span class="s">&quot;total_rev&quot;</span>: round(fin[<span class="s">&quot;rev&quot;</span>], 4),
+                        <span class="s">&quot;extra_salary&quot;</span>: C.ACTIONS[act][<span class="s">&quot;dsal&quot;</span>],
+                        <span class="s">&quot;profit&quot;</span>: round(fin[<span class="s">&quot;profit&quot;</span>], 4),
+                        <span class="s">&quot;valuation&quot;</span>: round(fin[<span class="s">&quot;valuation&quot;</span>], 4),
+                        <span class="s">&quot;feasible&quot;</span>: fin[<span class="s">&quot;feasible&quot;</span>]})
+</pre>
+    </figure><p>蒙特卡洛 2000 次（票房 σ15%、其他收入 σ10%、伤停 12%×票房 −22%）：利润 P10 1.33 / P50 1.88 / P90 2.45m，估值 P10 37.05 / P50 44.38 / P90 51.96m，下行风险 P50−P10=0.555m。四段滚动重估全部 NO_MOVE：信息更新但策略稳定。三条触发规则（现金/需求/竞技警告）写成可执行口径。</p><figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">蒙特卡洛与滚动重估</span><span class="fn">q4.py · L56–120</span></figcaption>
+      <pre class="code">    <span class="c"># ---- 蒙特卡洛：最优策略下利润/估值的 P10/P50/P90 ----</span>
+    n_mc = 2000
+    profits, vals, cashs = [], [], []
+    <span class="k">for</span> _ <span class="k">in</span> range(n_mc):
+        shock_t = rng.gauss(1.0, 0.15)     <span class="c"># 票房冲击</span>
+        shock_o = rng.gauss(1.0, 0.10)     <span class="c"># 其他收入冲击</span>
+        inj = 1.0 <span class="k">if</span> rng.random() &lt; 0.12 <span class="k">else</span> 0.0   <span class="c"># 伤停概率 12%</span>
+        inj_factor = 1.0 - inj * 0.22      <span class="c"># 伤停票房传导</span>
+        tr = base[<span class="s">&quot;ticket_rev&quot;</span>] * shock_t * inj_factor
+        ot = base[<span class="s">&quot;other_rev&quot;</span>] * shock_o
+        sc = C.finance_chain(tr, ot, A[<span class="s">&quot;salary_m&quot;</span>], A[<span class="s">&quot;cost_ratio&quot;</span>],
+                             rate, base[<span class="s">&quot;debt0&quot;</span>], base[<span class="s">&quot;cash0&quot;</span>], best[<span class="s">&quot;lev&quot;</span>])
+        profits.append(sc[<span class="s">&quot;profit&quot;</span>])
+        vals.append(sc[<span class="s">&quot;valuation&quot;</span>])
+        cashs.append(sc[<span class="s">&quot;cash1&quot;</span>])
+
+    <span class="k">def</span> pct(xs, q):
+        xs = sorted(xs)
+        <span class="k">return</span> xs[min(int(q * len(xs)), len(xs) - 1)]
+
+    p10p, p50p, p90p = pct(profits, 0.10), pct(profits, 0.50), pct(profits, 0.90)
+    p10v, p50v, p90v = pct(vals, 0.10), pct(vals, 0.50), pct(vals, 0.90)
+    p10c, p50c, p90c = pct(cashs, 0.10), pct(cashs, 0.50), pct(cashs, 0.90)
+
+    mc = {
+        <span class="s">&quot;n&quot;</span>: n_mc,
+        <span class="s">&quot;profit&quot;</span>: {<span class="s">&quot;p10&quot;</span>: round(p10p, 4), <span class="s">&quot;p50&quot;</span>: round(p50p, 4), <span class="s">&quot;p90&quot;</span>: round(p90p, 4)},
+        <span class="s">&quot;valuation&quot;</span>: {<span class="s">&quot;p10&quot;</span>: round(p10v, 4), <span class="s">&quot;p50&quot;</span>: round(p50v, 4), <span class="s">&quot;p90&quot;</span>: round(p90v, 4)},
+        <span class="s">&quot;cash&quot;</span>: {<span class="s">&quot;p10&quot;</span>: round(p10c, 4), <span class="s">&quot;p50&quot;</span>: round(p50c, 4), <span class="s">&quot;p90&quot;</span>: round(p90c, 4)},
+        <span class="s">&quot;drawdown_p50_p10&quot;</span>: round(round(p50p, 4) - round(p10p, 4), 4),
+        <span class="s">&quot;inj_prob&quot;</span>: 0.12, <span class="s">&quot;inj_factor&quot;</span>: 0.22,
+        <span class="s">&quot;shock_ticket_sd&quot;</span>: 0.15, <span class="s">&quot;shock_other_sd&quot;</span>: 0.10,
+        <span class="s">&quot;seed&quot;</span>: 20260520,
+    }
+
+    <span class="c"># ---- 滚动优化：赛季分 4 段，逐段重估 ----</span>
+    segs = []
+    games_n = len(pred_samples)
+    seg_len = max(games_n // 4, 1)
+    state = {<span class="s">&quot;cash&quot;</span>: base[<span class="s">&quot;cash0&quot;</span>], <span class="s">&quot;debt&quot;</span>: base[<span class="s">&quot;debt0&quot;</span>]}
+    <span class="k">for</span> k <span class="k">in</span> range(4):
+        seg_rows = pred_samples[k * seg_len:(k + 1) * seg_len] <span class="k">if</span> k &lt; 3 <span class="k">else</span> pred_samples[3 * seg_len:]
+        occs = [min(C.predict_attendance(beta, sigma, s) / s[<span class="s">&quot;cap&quot;</span>], 1.0) <span class="k">for</span> s <span class="k">in</span> seg_rows]
+        <span class="c"># 按段内场次占全季比例折算收入、成本与计息期，段级账本才与全年闭合</span>
+        ratio = len(seg_rows) / games_n
+        seg_best = <span class="k">None</span>
+        <span class="k">for</span> act <span class="k">in</span> C.ACTIONS:
+            fin = C.evaluate_action(base, act, pred_samples, beta, sigma)
+            seg_tr = fin[<span class="s">&quot;ticket_rev&quot;</span>] * ratio
+            sc = C.finance_chain(seg_tr, A[<span class="s">&quot;other_rev_m&quot;</span>] * ratio,
+                                 (A[<span class="s">&quot;salary_m&quot;</span>] + C.ACTIONS[act][<span class="s">&quot;dsal&quot;</span>]) * ratio,
+                                 A[<span class="s">&quot;cost_ratio&quot;</span>], rate * ratio, state[<span class="s">&quot;debt&quot;</span>], state[<span class="s">&quot;cash&quot;</span>], best[<span class="s">&quot;lev&quot;</span>])
+            obj = sc[<span class="s">&quot;profit&quot;</span>] + mu * sc[<span class="s">&quot;valuation&quot;</span>] / 100.0 - lam * abs(sc[<span class="s">&quot;profit&quot;</span>]) * 0.15
+            <span class="k">if</span> seg_best <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> obj &gt; seg_best[1]:
+                seg_best = (act, obj, sc, seg_tr)
+        act, obj, sc, seg_tr = seg_best
+        segs.append({<span class="s">&quot;seg&quot;</span>: k + 1, <span class="s">&quot;n_games&quot;</span>: len(seg_rows),
+                     <span class="s">&quot;ticket_rev&quot;</span>: round(seg_tr, 4),
+                     <span class="s">&quot;action&quot;</span>: act, <span class="s">&quot;profit&quot;</span>: round(sc[<span class="s">&quot;profit&quot;</span>], 4),
+                     <span class="s">&quot;cash_end&quot;</span>: round(sc[<span class="s">&quot;cash1&quot;</span>], 4),
+                     <span class="s">&quot;lev_target&quot;</span>: best[<span class="s">&quot;lev&quot;</span>]})
+        <span class="c"># 段末结转：现金与债务都按账本结果滚动，四段结束应回到全年口径</span>
+        state[<span class="s">&quot;cash&quot;</span>] = sc[<span class="s">&quot;cash1&quot;</span>]
+        state[<span class="s">&quot;debt&quot;</span>] = sc[<span class="s">&quot;debt1&quot;</span>]
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">独立验算</span>
+    </div>
+    <p>audit.py 在案例根执行，19 项检查（含 2 项官方真值对照）全部读原始附件与交付明细独立重算，覆盖五类：Elo 守恒（重放 200 场分数漂移为零）、需求逐行落区间与验证段 MAPE 重算、票房逐场加总与票价公式复算、账本与现金闭环恒等式、估值锚点与利率/伤停情景方向。负向控制：弹性调整后上座率超 1.0 的行数必须为 0。</p><p>关键守恒关系：rev = ticket + other；profit = EBITDA − interest；cash1 = cash0 + profit + borrow − repay；Elo 每场 Δh + Δa = 0。这些恒等式是模型内部一致性的下限，不证明参数假设正确；假设区间见 薪资与联盟口径.md，逐条登记来源。</p><p>与论文数值的关系：论文基线票房 20.95m、净利 5.97m、估值 291.77m，本案例为 4.895m、1.935m、45.087m，量级差异来自数据源（论文用 2026 赛程与更高上座基线）与假设参数（本案例按 2022 实测上座中游口径）。结论方向一致：NO_MOVE 最优、激进签约被利润与现金惩罚、伤停被动升杠杆需收紧目标。</p>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">迁移与边界</span>
+    </div>
+    <p>这套传导链可迁移到其他球队与联盟：换数据源只需改 case_config 的附件名与 common 的队名常量，重训需求模型与 Elo。换联赛时注意三处口径：赛程表字段名、薪资帽结构、估值倍数的市场基准。</p><p>边界与局限：需求模型未纳入票价历史（无逐场票价镜像），价格弹性用情景扫描而非估计；伤停是离散冲击不是概率过程；估值权重是教学设定。拓展方向：把伤停改成概率过程并入滚动优化、加分层贝叶斯处理跨季需求跳变、用 EBITDA 主导估值权重做成本冲击敏感性。</p><p>复现要点：先跑 run_all.py 冻结 results.json，再跑 audit.py 确认 19 项全过，然后才看页面。页面数字全部从 results.json 绑定，改数必须回代码改，不要手改页面。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

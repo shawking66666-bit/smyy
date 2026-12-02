@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>分拣系统优化问题 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 十四届华中杯 A 题 · 分拣系统优化问题</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>分拣系统优化问题 · 实训指导书</h1>
+    <p class="lead">这道题把一个配送中心的分拣流程拆成三件可计算的事：先把当日订单分成若干批，使每批货品种类不超过货架数；再在每个批次内安排货品的货架位置，使订单拣选距离总和最小；最后把每批订单指派给 5 名分拣工并排任务顺序，使完工最快、路程最均衡。三问共用一套货架参数和一份运动距离口径，后一问直接消费前一问的结果。本指导书按 TIPDM 六节组织，先立目标与环境，再读题面与数据，然后逐问建模、写代码、跑结果，最后做独立验算与边界说明。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">订单数</div><div class="v num">923</div><div class="d">D0001–D0923</div></div><div class="kpi"><div class="k">货品种类</div><div class="v num">1941</div><div class="d">P0001–P1941</div></div><div class="kpi"><div class="k">货架数 N</div><div class="v num">200</div><div class="d">题面第 2 页</div></div><div class="kpi"><div class="k">分拣工 n</div><div class="v num">5</div><div class="d">题面第 3 页</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容 · 题面与口径</a></li><li><a href="#a4">实训步骤 · 三问建模与实现</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">TIPDM·Target</span>
+    </div>
+    <p>完成本实训后，你应当能独立完成三件事并说清每一步依据。第一，把「货品种类太多、货架放不下」变成一个带硬约束的划分问题：923 个订单各含若干货品，要把它们分进尽量少的批次，使每个批次内出现的货品并集种类数不超过 200，并按附件 2 的格式写出 result1.csv。第二，把「货品摆得集中就走得少」变成直线上的最小线性排列问题：在每批内给每种货品安排一个货架序号，使所有订单的 max 序号减 min 序号之和最小，按附件 3 写出 result2.csv。第三，把「尽快完成且路程均衡」变成一个带顺序的双目标指派问题：把每批订单分给 5 名分拣工，各自排定任务顺序，按附件 4 写出 result3.csv。</p>
+<p>除了结果，本实训更看重三个意识。口径意识：题面的参数藏在 PDF 图片公式里，文字抽取会丢掉 N=200 和 n=5，必须回到原页核对，不能凭猜。约束意识：每批的 200 是货品并集的种类数，不是订单件数之和，也不是各单品类数相加；把约束写错，整个分批结果就废了。可复算意识：每一问都要有独立验算，另写一份距离公式，直接读附件与三份结果 CSV 重算，而不是调用求解器的函数来验证自己。</p>
+<p>三个实训产出分别是：分批方案 result1.csv、摆放方案 result2.csv、指派方案 result3.csv，以及逐单路程时间线 timetable.csv 和全量汇总 results.json。它们都由一个入口一次跑出，改任何数字都能重生成全部页面。</p>
+<p>代码的组织方式本身就是知识点。common.py 是唯一的公共层，放题面参数、附件读取、分批与摆放算子、距离核算和输出；q1.py 定批次，q2.py 在批次内定货架位置，q3.py 在已知摆放的前提下指派工人。任何一问私自建一套距离公式或另算一遍批次，三问的数字就接不上，后续所有比较都失去意义。这是本案例最重要的工程约束。</p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">TIPDM·Environment</span>
+    </div>
+    <p>运行本案例只需要 Python 3.10 及以上版本，全部代码使用标准库实现，不依赖 numpy、pandas 或 matplotlib。位集用 Python 整数表示，第 k 位代表货品 P(k+1)，并集是一次按位或，种类数是一次 bit_count，这样 923 个订单 × 24 个起点的分批搜索能在两分钟内跑完。附件读取用 csv 模块，结果输出用 csv 与 json。</p>
+<p>路径全部集中在 case_config.py 顶部的「路径设置｜只改这里」一段。本地环境从代码目录下的 附件/ 读入，向 output/ 写出；SMYY 沙箱改用平台注入的 data/ 与 output/。CASE_ID 生成时保持空字符串，平台分配编号后再由用户手填。改代码时不要在各问脚本里硬编码绝对路径。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径配置：只改这一段，本地与沙箱两套目录</span><span class="fn">代码/case_config.py · L1–22</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;案例环境与路径。复制到案例的代码目录，与各问脚本一起交付。&quot;&quot;&quot;</span>
+
+<span class="k">import</span> os
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+
+<span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))  <span class="c"># 留空＝不读服务器存储；换机器不用改这里</span>
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure>
+<p>一键入口是代码目录下的 <span class="mono">python q1.py all</span>。这条命令会依次调用三问的建模函数，把五份结果写到 output 目录。如果只想跑某一问，也可以单独执行 q1.py、q2.py 或 q3.py，它们各自会重算前置步骤并写出对应结果文件。固定随机种子写在 common.py 顶部，保证干净复跑逐字节一致。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">一键入口：三问串联并汇总 results.json</span><span class="fn">代码/q1.py · L56–100</span></figcaption>
+      <pre class="code"><span class="k">def</span> run_all():
+    <span class="k">import</span> q2
+    <span class="k">import</span> q3
+
+    t0 = time.time()
+    print(<span class="s">&quot;读取附件数据 ...&quot;</span>)
+    P = C.load_problem()
+    basic = C.describe(P)
+
+    print(<span class="s">&quot;\n===== 问题一 设计分批算法 =====&quot;</span>)
+    batches, history, lb, clique = solve(P)
+    n_batch = len(batches)
+    sizes = C.batch_sizes(batches)
+
+    print(<span class="s">&quot;\n===== 问题二 优化货品摆放位置 =====&quot;</span>)
+    shelf_map, batch_dist, q2_lb = q2.solve(P, batches)
+
+    print(<span class="s">&quot;\n===== 问题三 指派分拣任务 =====&quot;</span>)
+    scheds, q3_total_span, q3_spread = q3.solve(P, batches, shelf_map)
+
+    <span class="c"># ---- result1.csv ----</span>
+    rows1 = [dict(OrderNo=o, GroupNo=b[<span class="s">&quot;gid&quot;</span>])
+             <span class="k">for</span> b <span class="k">in</span> batches <span class="k">for</span> o <span class="k">in</span> b[<span class="s">&quot;orders&quot;</span>]]
+    C.write_csv(<span class="s">&quot;result1.csv&quot;</span>, [<span class="s">&quot;OrderNo&quot;</span>, <span class="s">&quot;GroupNo&quot;</span>], rows1)
+    <span class="c"># ---- result2.csv ----</span>
+    rows2 = []
+    <span class="k">for</span> b <span class="k">in</span> batches:
+        smap = shelf_map[b[<span class="s">&quot;gid&quot;</span>]]
+        <span class="k">for</span> it <span class="k">in</span> sorted(smap):
+            rows2.append(dict(ItemNo=it, GroupNo=b[<span class="s">&quot;gid&quot;</span>], ShelfNo=smap[it]))
+    C.write_csv(<span class="s">&quot;result2.csv&quot;</span>, [<span class="s">&quot;ItemNo&quot;</span>, <span class="s">&quot;GroupNo&quot;</span>, <span class="s">&quot;ShelfNo&quot;</span>], rows2)
+    <span class="c"># ---- result3.csv ----</span>
+    rows3 = []
+    <span class="k">for</span> gid <span class="k">in</span> sorted(scheds):
+        <span class="k">for</span> d <span class="k">in</span> scheds[gid][<span class="s">&quot;detail&quot;</span>]:
+            <span class="k">for</span> ti, o <span class="k">in</span> enumerate(d[<span class="s">&quot;seq&quot;</span>], 1):
+                rows3.append(dict(OrderNo=o, GroupNo=gid,
+                                  WorkerNo=d[<span class="s">&quot;worker&quot;</span>], TaskNo=ti))
+    C.write_csv(<span class="s">&quot;result3.csv&quot;</span>, [<span class="s">&quot;OrderNo&quot;</span>, <span class="s">&quot;GroupNo&quot;</span>, <span class="s">&quot;WorkerNo&quot;</span>, <span class="s">&quot;TaskNo&quot;</span>], rows3)
+
+    <span class="c"># ---- timetable.csv：每名分拣工的逐单路程时间线（速度=1，距离=时间）----</span>
+    rows_t = []
+    <span class="k">for</span> gid <span class="k">in</span> sorted(scheds):
+        <span class="k">for</span> d <span class="k">in</span> scheds[gid][<span class="s">&quot;detail&quot;</span>]:
+            cum = 0.0</pre>
+    </figure>
+<p>独立验算脚本放在验算目录，运行 <span class="mono">python audit.py</span> 会输出一份 JSON，逐项报告七个检查是否通过，并在内部做反例自测：故意注入一处违规，确认能报错。浏览器端的版式与动效探针需要 Node.js 22 以上和 Chrome 或 Edge，这是验收环节用的，建模本身不依赖浏览器。所有 HTML 都是单文件、内联图形，双击即可离线打开。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 · 题面与口径 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容 · 题面与口径</h2><span class="fc">TIPDM·Content</span>
+    </div>
+    <p>先把题面读成可执行的规则。附件 1 是 923 行订单明细，每行给订单号、货品号和数量；货品号从 P0001 到 P1941，去重后 1941 种，订单与货品之间的实例关系共 20340 条。数量字段在本题不参与约束，只有「是否含有某种货品」影响分批与摆放，这点必须说明清楚，否则会把件数当成种类数。</p>
+<p>题面有两个参数藏在 PDF 公式图片里：货架数量 N=200 和分拣工人数 n=5。文本抽取会把它们变成空白，只写「当货架数量 时」。回到题面 PDF 第 2、3 页逐字核对才能拿到这两个数。这是本题第一个口径陷阱，也是所有约束的基准：每批并集不超过 200，指派给 5 名工人。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">附件读取：位集表示订单货品并做数据体检</span><span class="fn">代码/common.py · L49–94</span></figcaption>
+      <pre class="code"><span class="k">def</span> load_problem():
+    <span class="s">&quot;&quot;&quot;读附件 1 → 问题实例。位集用 int 的第 k 位表示货品 P(k+1)。&quot;&quot;&quot;</span>
+    <span class="k">if</span> hasattr(cfg, <span class="s">&quot;prepare_outputs&quot;</span>):
+        cfg.prepare_outputs()
+    order_items = defaultdict(set)
+    quantity = defaultdict(int)
+    n_rows = 0
+    <span class="k">with</span> open(ATTACH1, encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> fh:
+        <span class="k">for</span> row <span class="k">in</span> csv.DictReader(fh):
+            o = row[<span class="s">&quot;OrderNo&quot;</span>].strip()
+            it = row[<span class="s">&quot;ItemNo&quot;</span>].strip()
+            q = int(float(row[<span class="s">&quot;Quantity&quot;</span>]))
+            order_items[o].add(it)
+            quantity[(o, it)] += q
+            n_rows += 1
+    orders = {}
+    <span class="k">for</span> o <span class="k">in</span> sorted(order_items):
+        bits = 0
+        items = []
+        <span class="k">for</span> it <span class="k">in</span> sorted(order_items[o]):
+            k = int(it[1:]) - 1
+            bits |= (1 &lt;&lt; k)
+            items.append(it)
+        orders[o] = dict(bits=bits, items=items, size=len(items))
+    item_ids = sorted({it <span class="k">for</span> v <span class="k">in</span> orders.values() <span class="k">for</span> it <span class="k">in</span> v[<span class="s">&quot;items&quot;</span>]})
+    <span class="k">return</span> dict(orders=orders, item_ids=item_ids, quantity=quantity, n_rows=n_rows,
+                n_orders=len(orders), n_items=len(item_ids))
+
+
+<span class="k">def</span> item_index(item_ids):
+    <span class="k">return</span> {name: i <span class="k">for</span> i, name <span class="k">in</span> enumerate(item_ids)}
+
+
+<span class="k">def</span> describe(P, log=print):
+    sizes = [o[<span class="s">&quot;size&quot;</span>] <span class="k">for</span> o <span class="k">in</span> P[<span class="s">&quot;orders&quot;</span>].values()]
+    incidences = sum(sizes)
+    log(<span class="s">&quot;  订单 %d · 货品种类 %d · 明细行 %d · 货品实例 %d&quot;</span>
+        % (P[<span class="s">&quot;n_orders&quot;</span>], P[<span class="s">&quot;n_items&quot;</span>], P[<span class="s">&quot;n_rows&quot;</span>], incidences))
+    log(<span class="s">&quot;  单订单货品种类 min/max/mean = %d/%d/%.2f（上限 %d）&quot;</span>
+        % (min(sizes), max(sizes), sum(sizes) / len(sizes), MAX_BATCH_W))
+    log(<span class="s">&quot;  容量体积上界 ceil(实例数/200) = %d（仅作参考，非严谨下界）&quot;</span>
+        % (-(-incidences // MAX_BATCH_W)))
+    <span class="k">return</span> dict(incidences=incidences, min_size=min(sizes), max_size=max(sizes),
+                mean_size=sum(sizes) / len(sizes))
+
+</pre>
+    </figure>
+<p>第二问的拣选距离定义为订单内货品所在货架序号最大值减最小值。货架等距排成一条直线，序号 1 到 N。因为目标只依赖相对次序，把一批内的 m 种货品放在连续的 1 到 m 号货架上不吃亏：整体平移不改变 max-min，留空档只会让差值变大。这一步把「放到 200 个货架」化简成「求 m 个元素的一个线性序」，是能算出来的关键。</p>
+<p>第三问有八条假设，真正进入公式的是四条：工人互不干扰且同速；一次只处理一单但连续处理不用回原点；经过某货品所在货架至少一次即视为拣到；相邻货架距离为 1，时间与运动距离成正比。由「经过即拣到」可知处理一个区间 [a,b] 只需一次走过，不需要在每个货品前停留。由「不用回原点」可知下一单的起点是上一单的终点。这两条决定了工人路程的递推式。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">区间覆盖距离：问题三的核心递推</span><span class="fn">代码/common.py · L344–370</span></figcaption>
+      <pre class="code"><span class="k">def</span> order_interval(P, name, shelf):
+    ps = [shelf[it] <span class="k">for</span> it <span class="k">in</span> P[<span class="s">&quot;orders&quot;</span>][name][<span class="s">&quot;items&quot;</span>] <span class="k">if</span> it <span class="k">in</span> shelf]
+    <span class="k">return</span> (min(ps), max(ps)) <span class="k">if</span> ps <span class="k">else</span> (1, 1)
+
+
+<span class="k">def</span> worker_distance(seq, intervals):
+    <span class="s">&quot;&quot;&quot;一名分拣工从 1 号货架出发，依次完成 seq 中订单后返回 1 号货架的距离。
+
+    当前位置 cur，订单区间 [a,b]：走过 a..b 一次即可拣到全部。
+    新末点取离 cur 更近的一端：cost += (b-a) + min(|cur-a|,|cur-b|)。
+    &quot;&quot;&quot;</span>
+    cur, dist, legs = 1, 0, []
+    <span class="k">for</span> o <span class="k">in</span> seq:
+        a, b = intervals[o]
+        to_a, to_b = abs(cur - a), abs(cur - b)
+        <span class="k">if</span> to_a &lt;= to_b:
+            step = (b - a) + to_a
+            cur = b
+        <span class="k">else</span>:
+            step = (b - a) + to_b
+            cur = a
+        dist += step
+        legs.append(dict(order=o, a=a, b=b, step=step, end=cur))
+    dist += abs(cur - 1)
+    <span class="k">return</span> dist, legs
+
+</pre>
+    </figure>
+<p>还有一个容易写错的边界：每批开始时所有工人在 1 号货架同时出发，做完自己任务单后要回到 1 号货架才算完成。所以每名工人的路程是「从 1 出发、依次覆盖若干区间、最后回 1」，末尾那一段回程不能漏。漏了回程，makespan 会系统性偏小，和题面的运动距离口径对不上。</p>
+  </section>
+
+  <!-- ============ 四 实训步骤 · 三问建模与实现 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤 · 三问建模与实现</h2><span class="fc">TIPDM·Procedure</span>
+    </div>
+    <h3>问题一：分批算法</h3>
+<p>做什么：把 923 单划进尽量少的批次，每批并集货品数不超过 200，写出 result1.csv。为什么这么做：每个批次对应一次转运上架，批次越少转运次数越少。做错会怎样：若把约束当成「订单品类数之和不超过 200」，会把本可以合并的订单拆开，批次数虚高；若漏掉某单或重复某单，后续两问全部错位。</p>
+<p>算法用多起点贪心。把每个订单的货品集表示为位集，按品类数降序排；对每个订单，在所有满足并集不超 200 的现有批次里选增量最小的那个放入，没有就开新批。贪心之后做局部回填：尝试把小批里的订单塞进别的批，整批清空就少一批。用 24 个扰动起点取最好结果。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">best-fit 分批与局部回填</span><span class="fn">代码/common.py · L123–199</span></figcaption>
+      <pre class="code"><span class="k">def</span> greedy_batches(P, order_seq, rnd):
+    <span class="s">&quot;&quot;&quot;按给定订单序列做 best-fit：放入使并集增量最小的可行批次。
+
+    best-fit 只比较 (batch|order).bit_count()，是纯整数位运算，200 上限硬约束。
+    返回 batch list，元素为 dict(mask, orders=list)。
+    &quot;&quot;&quot;</span>
+    batches = []
+    <span class="k">for</span> name <span class="k">in</span> order_seq:
+        bits = P[<span class="s">&quot;orders&quot;</span>][name][<span class="s">&quot;bits&quot;</span>]
+        best_i, best_cost = -1, <span class="k">None</span>
+        <span class="k">for</span> i, b <span class="k">in</span> enumerate(batches):
+            cost = (b[<span class="s">&quot;mask&quot;</span>] | bits).bit_count()
+            <span class="k">if</span> cost &lt;= MAX_BATCH_W <span class="k">and</span> (best_cost <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> cost &lt; best_cost):
+                best_i, best_cost = i, cost
+        <span class="k">if</span> best_i &lt; 0:
+            batches.append(dict(mask=bits, orders=[name]))
+        <span class="k">else</span>:
+            batches[best_i][<span class="s">&quot;mask&quot;</span>] |= bits
+            batches[best_i][<span class="s">&quot;orders&quot;</span>].append(name)
+    <span class="k">return</span> batches
+
+
+<span class="k">def</span> local_refine(P, batches, rnd, rounds=6):
+    <span class="s">&quot;&quot;&quot;局部回填：反复尝试把某单挪进别的批，看能否整批清空，减少批次数。
+
+    只接受严格减少批次数或同等批次数下降低总&quot;货品槽占用&quot;的移动，避免震荡。
+    &quot;&quot;&quot;</span>
+    batches = [dict(mask=b[<span class="s">&quot;mask&quot;</span>], orders=list(b[<span class="s">&quot;orders&quot;</span>])) <span class="k">for</span> b <span class="k">in</span> batches]
+    other_masks = [0] * len(batches)
+    <span class="k">for</span> i, b <span class="k">in</span> enumerate(batches):
+        <span class="k">for</span> o <span class="k">in</span> b[<span class="s">&quot;orders&quot;</span>]:
+            other_masks[i] |= P[<span class="s">&quot;orders&quot;</span>][o][<span class="s">&quot;bits&quot;</span>]
+    <span class="k">for</span> _ <span class="k">in</span> range(rounds):
+        changed = <span class="k">False</span>
+        <span class="c"># 按订单数从少到多尝试清空小批</span>
+        order_idx = sorted(range(len(batches)), key=<span class="k">lambda</span> i: len(batches[i][<span class="s">&quot;orders&quot;</span>]))
+        <span class="k">for</span> i <span class="k">in</span> order_idx:
+            <span class="k">if</span> i &gt;= len(batches) <span class="k">or</span> <span class="k">not</span> batches[i][<span class="s">&quot;orders&quot;</span>]:
+                <span class="k">continue</span>
+            <span class="k">if</span> len(batches[i][<span class="s">&quot;orders&quot;</span>]) &gt; 12:
+                <span class="k">continue</span>
+            moved_all = <span class="k">True</span>
+            <span class="k">for</span> name <span class="k">in</span> list(batches[i][<span class="s">&quot;orders&quot;</span>]):
+                bits = P[<span class="s">&quot;orders&quot;</span>][name][<span class="s">&quot;bits&quot;</span>]
+                rest = 0
+                <span class="k">for</span> o <span class="k">in</span> batches[i][<span class="s">&quot;orders&quot;</span>]:
+                    <span class="k">if</span> o != name:
+                        rest |= P[<span class="s">&quot;orders&quot;</span>][o][<span class="s">&quot;bits&quot;</span>]
+                placed = <span class="k">False</span>
+                cand = list(range(len(batches)))
+                rnd.shuffle(cand)
+                <span class="k">for</span> j <span class="k">in</span> cand:
+                    <span class="k">if</span> j == i <span class="k">or</span> batches[j] <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> <span class="k">not</span> batches[j][<span class="s">&quot;orders&quot;</span>]:
+                        <span class="k">continue</span>
+                    <span class="k">if</span> ((batches[j][<span class="s">&quot;mask&quot;</span>] | bits).bit_count() &lt;= MAX_BATCH_W):
+                        batches[j][<span class="s">&quot;mask&quot;</span>] |= bits
+                        batches[j][<span class="s">&quot;orders&quot;</span>].append(name)
+                        placed = <span class="k">True</span>
+                        <span class="k">break</span>
+                <span class="k">if</span> placed:
+                    batches[i][<span class="s">&quot;mask&quot;</span>] = rest
+                    batches[i][<span class="s">&quot;orders&quot;</span>].remove(name)
+                <span class="k">else</span>:
+                    moved_all = <span class="k">False</span>
+            <span class="k">if</span> moved_all <span class="k">and</span> <span class="k">not</span> batches[i][<span class="s">&quot;orders&quot;</span>]:
+                batches[i] = <span class="k">None</span>
+                changed = <span class="k">True</span>
+        batches = [b <span class="k">for</span> b <span class="k">in</span> batches <span class="k">if</span> b <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>]
+        <span class="k">if</span> <span class="k">not</span> changed:
+            <span class="k">break</span>
+    <span class="k">return</span> batches
+
+
+<span class="k">def</span> batch_sizes(batches):
+    <span class="k">return</span> sorted(len(b[<span class="s">&quot;orders&quot;</span>]) <span class="k">for</span> b <span class="k">in</span> batches)
+
+</pre>
+    </figure>
+<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">冲突图贪心团：批次数的严谨下界</span><span class="fn">代码/common.py · L95–119</span></figcaption>
+      <pre class="code"><span class="k">def</span> lower_bound_clique(P, restarts=12):
+    <span class="s">&quot;&quot;&quot;冲突图贪心团：任意两单若并集货品数 &gt; 200，则不能同批。
+
+    团内订单必须两两不同批，因此团大小是批次数的严谨下界。
+    多种起点贪心取最大团；起点按货品种类降序并加随机扰动。
+    &quot;&quot;&quot;</span>
+    names = sorted(P[<span class="s">&quot;orders&quot;</span>], key=<span class="k">lambda</span> o: (-P[<span class="s">&quot;orders&quot;</span>][o][<span class="s">&quot;size&quot;</span>], o))
+    bits = {o: P[<span class="s">&quot;orders&quot;</span>][o][<span class="s">&quot;bits&quot;</span>] <span class="k">for</span> o <span class="k">in</span> names}
+    best = []
+    <span class="k">for</span> s <span class="k">in</span> range(restarts):
+        rnd = random.Random(SEED + 9000 + s)
+        order = list(names)
+        <span class="k">if</span> s:
+            <span class="k">for</span> i <span class="k">in</span> range(len(order)):
+                j = min(len(order) - 1, i + rnd.randint(1, 20))
+                order[i], order[j] = order[j], order[i]
+        clique = []
+        <span class="k">for</span> o <span class="k">in</span> order:
+            <span class="k">if</span> all((bits[o] | bits[c]).bit_count() &gt; MAX_BATCH_W <span class="k">for</span> c <span class="k">in</span> clique):
+                clique.append(o)
+        <span class="k">if</span> len(clique) &gt; len(best):
+            best = clique
+    <span class="k">return</span> len(best), sorted(best)
+
+</pre>
+    </figure>
+<p>下界不能省。任意两单若并集超过 200 就不能同批，构成一个冲突图；贪心找一个团，团内订单两两不同批，团大小就是批次数下界。本案例得 88 批、下界 3 批。两者差距大，说明这个下界很松，因此绝不能声称 88 是全局最优，只能说是可复核的可行解。</p>
+<h3>问题二：货品摆放</h3>
+<p>做什么：每批内安排货品货架序号，使拣选距离总和最小，写出 result2.csv。为什么这么做：位置越集中，分拣工在一单内走过的区间越短。做错会怎样：若按货品编号顺序放，编号是随机分配的，同单货品会散落在整条货架上，距离总和会大得多。</p>
+<p>算法两步。先按订单内共现关系建加权图，从度数最高的货品做广度优先扩展得到初值，让常同单出现的货品相邻；再对货架序列做 2-opt，反转片段若能降低距离总和就接受，多轮到收敛。注意 2-opt 评价要用排列的逆映射把货品下标换成货架位次，写反会得到看似更小、实际对不上的数。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">共现图、BFS 初值与 2-opt 摆放</span><span class="fn">代码/common.py · L243–339</span></figcaption>
+      <pre class="code"><span class="k">def</span> cooccurrence(P, batch, items):
+    <span class="s">&quot;&quot;&quot;构建货品共现权重：同一订单里同时出现的货品对 +1。&quot;&quot;&quot;</span>
+    pos = item_index(items)
+    w = defaultdict(int)
+    <span class="k">for</span> name <span class="k">in</span> batch[<span class="s">&quot;orders&quot;</span>]:
+        lst = [pos[x] <span class="k">for</span> x <span class="k">in</span> P[<span class="s">&quot;orders&quot;</span>][name][<span class="s">&quot;items&quot;</span>] <span class="k">if</span> x <span class="k">in</span> pos]
+        <span class="k">for</span> a <span class="k">in</span> range(len(lst)):
+            <span class="k">for</span> b <span class="k">in</span> range(a + 1, len(lst)):
+                u, v = sorted((lst[a], lst[b]))
+                w[(u, v)] += 1
+    <span class="k">return</span> w
+
+
+<span class="k">def</span> bfs_order(m, w):
+    <span class="s">&quot;&quot;&quot;从度数最高点做 BFS 式扩展，得到一组紧凑排列（seriation 初值）。&quot;&quot;&quot;</span>
+    deg = [0] * m
+    <span class="k">for</span> (u, v), c <span class="k">in</span> w.items():
+        deg[u] += c
+        deg[v] += c
+    start = max(range(m), key=<span class="k">lambda</span> i: (deg[i], -i))
+    adj = [[] <span class="k">for</span> _ <span class="k">in</span> range(m)]
+    <span class="k">for</span> (u, v), c <span class="k">in</span> w.items():
+        adj[u].append((v, c))
+        adj[v].append((u, c))
+    <span class="k">for</span> a <span class="k">in</span> adj:
+        a.sort(key=<span class="k">lambda</span> t: (-t[1], t[0]))
+    order, seen, q = [], set(), deque([start])
+    seen.add(start)
+    <span class="k">while</span> q:
+        u = q.popleft()
+        order.append(u)
+        <span class="k">for</span> v, _ <span class="k">in</span> adj[u]:
+            <span class="k">if</span> v <span class="k">not</span> <span class="k">in</span> seen:
+                seen.add(v)
+                q.append(v)
+    <span class="k">for</span> i <span class="k">in</span> range(m):
+        <span class="k">if</span> i <span class="k">not</span> <span class="k">in</span> seen:
+            order.append(i)
+    <span class="k">return</span> order
+
+
+<span class="k">def</span> total_pick_distance(order_positions):
+    <span class="s">&quot;&quot;&quot;给定每单货品的货架序号列表，求拣选距离总和。&quot;&quot;&quot;</span>
+    <span class="k">return</span> sum(max(ps) - min(ps) <span class="k">for</span> ps <span class="k">in</span> order_positions <span class="k">if</span> ps)
+
+
+<span class="k">def</span> perm_pick_distance(order_positions, perm):
+    <span class="s">&quot;&quot;&quot;perm 是「按货架从左到右的货品原始下标序列」；订单位置列表记的是原始下标。
+
+    评价时先把原始下标映射为货架位次（逆排列），再求 Σ(max-min)。
+    &quot;&quot;&quot;</span>
+    inv = [0] * len(perm)
+    <span class="k">for</span> rank, idx <span class="k">in</span> enumerate(perm):
+        inv[idx] = rank
+    <span class="k">return</span> total_pick_distance([[inv[p] <span class="k">for</span> p <span class="k">in</span> ps] <span class="k">for</span> ps <span class="k">in</span> order_positions])
+
+
+<span class="k">def</span> two_opt_perm(order_positions, perm, rounds=3):
+    <span class="s">&quot;&quot;&quot;对货架排列做 2-opt：反转片段，若降低拣选距离总和则接受。&quot;&quot;&quot;</span>
+    cur = list(perm)
+    best = perm_pick_distance(order_positions, cur)
+    <span class="k">for</span> _ <span class="k">in</span> range(rounds):
+        improved = <span class="k">False</span>
+        <span class="k">for</span> i <span class="k">in</span> range(len(cur)):
+            <span class="k">for</span> j <span class="k">in</span> range(i + 1, len(cur)):
+                new = cur[:i] + cur[i:j + 1][::-1] + cur[j + 1:]
+                val = perm_pick_distance(order_positions, new)
+                <span class="k">if</span> val &lt; best:
+                    cur, best, improved = new, val, <span class="k">True</span>
+        <span class="k">if</span> <span class="k">not</span> improved:
+            <span class="k">break</span>
+    <span class="k">return</span> cur, best
+
+
+<span class="k">def</span> arrange_batch(P, batch, items):
+    <span class="s">&quot;&quot;&quot;在一个批次内安排货品到货架 1..m，使拣选距离总和尽量小。&quot;&quot;&quot;</span>
+    m = len(items)
+    <span class="k">if</span> m &lt;= 1:
+        <span class="k">return</span> {items[i]: i + 1 <span class="k">for</span> i <span class="k">in</span> range(m)}, 0
+    w = cooccurrence(P, batch, items)
+    perm = bfs_order(m, w)
+    pos_map = {name: i <span class="k">for</span> i, name <span class="k">in</span> enumerate(items)}
+    ops = [[pos_map[x] <span class="k">for</span> x <span class="k">in</span> P[<span class="s">&quot;orders&quot;</span>][o][<span class="s">&quot;items&quot;</span>] <span class="k">if</span> x <span class="k">in</span> pos_map]
+           <span class="k">for</span> o <span class="k">in</span> batch[<span class="s">&quot;orders&quot;</span>]]
+    ops = [ps <span class="k">for</span> ps <span class="k">in</span> ops <span class="k">if</span> ps]
+    perm, dist = two_opt_perm(ops, perm)
+    inv = [0] * m
+    <span class="k">for</span> rank, idx <span class="k">in</span> enumerate(perm):
+        inv[idx] = rank
+    shelf = {items[idx]: inv[idx] + 1 <span class="k">for</span> idx <span class="k">in</span> range(m)}
+    <span class="k">return</span> shelf, dist
+
+
+<span class="k">def</span> pick_distance_lb(P, batches):
+    <span class="s">&quot;&quot;&quot;严谨下界：单订单含 s 种货品，其拣选距离至少 s-1。全批次求和。&quot;&quot;&quot;</span>
+    <span class="k">return</span> sum(P[<span class="s">&quot;orders&quot;</span>][o][<span class="s">&quot;size&quot;</span>] - 1 <span class="k">for</span> b <span class="k">in</span> batches <span class="k">for</span> o <span class="k">in</span> b[<span class="s">&quot;orders&quot;</span>])
+</pre>
+    </figure>
+<figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">问题二求解：逐批摆放并汇总下界</span><span class="fn">代码/q2.py · L33–47</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve(P, batches, log=print):
+    <span class="s">&quot;&quot;&quot;返回 (shelf_map: {gid:{item:shelf}}, batch_dist: {gid:int}, lb:int)。&quot;&quot;&quot;</span>
+    shelf_map, batch_dist = {}, {}
+    <span class="k">for</span> b <span class="k">in</span> batches:
+        items = C.batch_item_list(P, b)
+        shelf, dist = C.arrange_batch(P, b, items)
+        shelf_map[b[<span class="s">&quot;gid&quot;</span>]] = shelf
+        batch_dist[b[<span class="s">&quot;gid&quot;</span>]] = dist
+    lb = C.pick_distance_lb(P, batches)
+    total = sum(batch_dist.values())
+    log(<span class="s">&quot;  摆放：%d 批，拣选距离总和 %d，严谨下界 %d，间隙 %d&quot;</span>
+        % (len(batches), total, lb, total - lb))
+    <span class="k">return</span> shelf_map, batch_dist, lb
+
+</pre>
+    </figure>
+<p>严谨下界同样要写：一单含 s 种货品，在直线上跨度至少 s-1，全订单求和就是下界。本案例总和 42548、下界 19417。这个下界同样不可达，因为不同订单对货品次序的要求互相冲突，它只用来量化间隙。</p>
+<h3>问题三：指派分拣任务</h3>
+<p>做什么：每批订单分给 5 名工人并排任务顺序，写出 result3.csv 与逐单时间线 timetable.csv。为什么这么做：题面要求「尽快完成，且运动距离尽可能均衡」，两件事都要交付。做错会怎样：若只按订单数平均分，忽略区间跨度，工人路程会严重失衡；若把每单当独立往返、每次都回 1 号货架，路程会翻倍，违背假设 7。</p>
+<p>算法先用 LPT 思路：订单按区间跨度降序插入当前路程增量最小的工人；再做邻域搜索，尝试把订单换工人或交换两工人的任务，目标函数取最大路程加 0.6 倍路程极差。0.6 是「尽快」优先于「均衡」的可解释权衡。每批独立求解，因为批次间顺序执行、批内 5 人并行。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">指派与邻域搜索：完工与均衡的标量化</span><span class="fn">代码/common.py · L371–456</span></figcaption>
+      <pre class="code"><span class="k">def</span> schedule_batch(P, batch, shelf, workers=WORKERS, rnd=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;LPT 式指派 + 邻域改进：先按区间跨度降序插入当前路程最短的工人，
+    再做 relocate/swap 邻域，目标 = 最大距离(完工) + 0.6*(极差)。&quot;&quot;&quot;</span>
+    rnd = rnd <span class="k">or</span> random.Random(SEED)
+    intervals = {o: order_interval(P, o, shelf) <span class="k">for</span> o <span class="k">in</span> batch[<span class="s">&quot;orders&quot;</span>]}
+    seqs = [[] <span class="k">for</span> _ <span class="k">in</span> range(workers)]
+
+    <span class="k">def</span> evaluates():
+        ds = [worker_distance(s, intervals)[0] <span class="k">for</span> s <span class="k">in</span> seqs]
+        <span class="k">return</span> ds, max(ds) - min(ds)
+
+    <span class="k">def</span> objective():
+        ds, spread = evaluates()
+        <span class="k">return</span> max(ds) + 0.6 * spread
+
+    names = sorted(batch[<span class="s">&quot;orders&quot;</span>],
+                   key=<span class="k">lambda</span> o: (-(intervals[o][1] - intervals[o][0]), -intervals[o][1], o))
+    <span class="k">for</span> name <span class="k">in</span> names:
+        best_w, best_delta = 0, <span class="k">None</span>
+        <span class="k">for</span> w <span class="k">in</span> range(workers):
+            seqs[w].append(name)
+            d, _ = worker_distance(seqs[w], intervals)
+            delta = d + (0 <span class="k">if</span> len(seqs[w]) == 1 <span class="k">else</span> 0)
+            seqs[w].pop()
+            <span class="k">if</span> best_delta <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> delta &lt; best_delta:
+                best_w, best_delta = w, delta
+        seqs[best_w].append(name)
+
+    cur = objective()
+    <span class="k">for</span> _ <span class="k">in</span> range(60):
+        improved = <span class="k">False</span>
+        <span class="c"># relocate</span>
+        <span class="k">for</span> src <span class="k">in</span> range(workers):
+            <span class="k">if</span> <span class="k">not</span> seqs[src]:
+                <span class="k">continue</span>
+            <span class="k">for</span> idx <span class="k">in</span> range(len(seqs[src])):
+                name = seqs[src][idx]
+                <span class="k">for</span> dst <span class="k">in</span> range(workers):
+                    <span class="k">if</span> dst == src:
+                        <span class="k">continue</span>
+                    moved = seqs[src][:idx] + seqs[src][idx + 1:]
+                    seqs[src] = moved
+                    seqs[dst].append(name)
+                    val = objective()
+                    <span class="k">if</span> val &lt; cur - 1e-9:
+                        cur, improved = val, <span class="k">True</span>
+                        <span class="k">break</span>
+                    seqs[dst].pop()
+                    seqs[src] = moved[:idx] + [name] + moved[idx:]
+                <span class="k">if</span> improved:
+                    <span class="k">break</span>
+            <span class="k">if</span> improved:
+                <span class="k">break</span>
+        <span class="k">if</span> improved:
+            <span class="k">continue</span>
+        <span class="c"># swap</span>
+        <span class="k">for</span> a <span class="k">in</span> range(workers):
+            <span class="k">for</span> b <span class="k">in</span> range(a + 1, workers):
+                <span class="k">if</span> <span class="k">not</span> seqs[a] <span class="k">or</span> <span class="k">not</span> seqs[b]:
+                    <span class="k">continue</span>
+                ia, ib = rnd.randrange(len(seqs[a])), rnd.randrange(len(seqs[b]))
+                seqs[a][ia], seqs[b][ib] = seqs[b][ib], seqs[a][ia]
+                val = objective()
+                <span class="k">if</span> val &lt; cur - 1e-9:
+                    cur, improved = val, <span class="k">True</span>
+                    <span class="k">break</span>
+                seqs[a][ia], seqs[b][ib] = seqs[b][ib], seqs[a][ia]
+            <span class="k">if</span> improved:
+                <span class="k">break</span>
+        <span class="k">if</span> <span class="k">not</span> improved:
+            <span class="k">break</span>
+    ds, spread = evaluates()
+    detail = []
+    <span class="k">for</span> w <span class="k">in</span> range(workers):
+        d, legs = worker_distance(seqs[w], intervals)
+        detail.append(dict(worker=w + 1, seq=list(seqs[w]), distance=d, legs=legs))
+    <span class="k">return</span> dict(detail=detail, distances=ds, makespan=max(ds), spread=spread,
+                intervals=intervals)
+
+
+<span class="k">def</span> balance_stats(distances):
+    m = sum(distances) / len(distances)
+    var = sum((x - m) ** 2 <span class="k">for</span> x <span class="k">in</span> distances) / len(distances)
+    <span class="k">return</span> dict(mean=m, spread=max(distances) - min(distances),
+                cv=(var ** 0.5 / m) <span class="k">if</span> m <span class="k">else</span> 0.0)
+</pre>
+    </figure>
+<figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">问题三求解：逐批指派并汇总完工路程</span><span class="fn">代码/q3.py · L37–54</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve(P, batches, shelf_map, log=print):
+    <span class="s">&quot;&quot;&quot;返回 (scheds, total_span, mean_spread)。&quot;&quot;&quot;</span>
+    scheds = {}
+    spans, spreads = [], []
+    <span class="k">for</span> b <span class="k">in</span> batches:
+        g = b[<span class="s">&quot;gid&quot;</span>]
+        rnd = random.Random(C.SEED + g)
+        r = C.schedule_batch(P, b, shelf_map[g], workers=C.WORKERS, rnd=rnd)
+        scheds[g] = r
+        spans.append(r[<span class="s">&quot;makespan&quot;</span>])
+        spreads.append(r[<span class="s">&quot;spread&quot;</span>])
+    total_span = sum(spans)
+    mean_spread = sum(spreads) / len(spreads)
+    log(<span class="s">&quot;  指派：%d 批 × %d 人，总完工路程 %.1f，平均工人路程极差 %.1f&quot;</span>
+        % (len(batches), C.WORKERS, total_span, mean_spread))
+    <span class="k">return</span> scheds, total_span, mean_spread
+
+</pre>
+    </figure>
+<p>做完后要单独核对时间线：每名工人的逐单 legs 累加应等于该工人总路程，各工人最大值等于该批 makespan，全批 makespan 求和等于总完工路程。这一步在验算脚本里独立做一遍，不复用求解器的函数。</p>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">TIPDM·Check</span>
+    </div>
+    <p>自检分三层。第一层看格式：result1.csv 是否 923 行两列、result2.csv 是否覆盖每批全部货品、result3.csv 是否 923 行四列、timetable.csv 是否也是 923 行。列数、顺序、重复、遗漏任何一项不满足，提交就会被判无效，与模型好坏无关。</p>
+<p>第二层看硬约束与数值：每批并集货品数最大是否正好卡在 200 没超限；每批货架号是否从 1 连续到 m 且没有重复；工人号是否都在 1 到 5；任务序号对每名工人每批是否从 1 连续；重算的拣选距离总和与 makespan 是否和 results.json 一致。本案例 88 批、最大并集 200、拣选距离 42548、总完工路程 34630、平均工人路程极差 122.39。</p>
+<p>第三层是独立验算：验算脚本不 import common.py 的任何函数，自己从附件重建订单货品集，从三份结果 CSV 读方案，用题面公式重算七个检查。其中 q2.distance 和 q3.distance 是关键，因为它们复核的是两问的目标值，而不是只查格式。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">独立验算：只读附件与结果，重建口径</span><span class="fn">验算/audit.py · L1–60</span></figcaption>
+      <pre class="code"><span class="c"># -*- coding: utf-8 -*-</span>
+<span class="s">&quot;&quot;&quot;独立验算：只读原始附件与三份 result CSV，不导入求解器任何函数或目标函数。
+
+七个判定项，逐项用题面规则独立重算：
+  q1.assign   每单恰入一批、无遗漏无重复，订单全集等于附件
+  q1.capacity 每批货品并集种类数 ≤ 200（硬约束）
+  q1.count    批次数与 results.json 一致且等于实际不同 GroupNo
+  q2.cover    每批每种出现的货品恰有一条摆放记录，货架号在 1..m 且批内唯一
+  q2.distance 用 result2 货架号独立重算每单拣选距离与总和
+  q3.assign   每单恰指派一次，组号与 result1 一致，工人 1..5，任务序连续
+  q3.distance 用 result2 货架 + result3 顺序独立重算工人路程，对照 makespan
+
+故意违反测试在 --negtest 下对副本注入违规并确认能报错（正确结果不动）。
+&quot;&quot;&quot;</span>
+<span class="k">import</span> csv
+<span class="k">import</span> json
+<span class="k">import</span> os
+<span class="k">import</span> sys
+<span class="k">from</span> collections <span class="k">import</span> defaultdict
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), <span class="s">&quot;..&quot;</span>))
+ATTACH = os.path.join(ROOT, <span class="s">&quot;代码&quot;</span>, <span class="s">&quot;附件&quot;</span>, <span class="s">&quot;附件1：订单信息.csv&quot;</span>)
+OUT = os.path.join(ROOT, <span class="s">&quot;代码&quot;</span>, <span class="s">&quot;output&quot;</span>)
+RESULT_JSON = os.path.join(OUT, <span class="s">&quot;results.json&quot;</span>)
+N_LIMIT = 200
+WORKERS = 5
+
+
+<span class="k">def</span> read_csv(path):
+    <span class="k">with</span> open(path, encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> fh:
+        <span class="k">return</span> list(csv.DictReader(fh))
+
+
+<span class="k">def</span> load_attachment():
+    oi = defaultdict(set)
+    qty = defaultdict(int)
+    <span class="k">for</span> r <span class="k">in</span> read_csv(ATTACH):
+        oi[r[<span class="s">&quot;OrderNo&quot;</span>]].add(r[<span class="s">&quot;ItemNo&quot;</span>])
+        qty[(r[<span class="s">&quot;OrderNo&quot;</span>], r[<span class="s">&quot;ItemNo&quot;</span>])] += int(float(r[<span class="s">&quot;Quantity&quot;</span>]))
+    <span class="k">return</span> oi, qty
+
+
+<span class="k">def</span> item_set_of_batch(group_orders, oi):
+    s = set()
+    <span class="k">for</span> o <span class="k">in</span> group_orders:
+        s |= oi[o]
+    <span class="k">return</span> s
+
+
+<span class="k">def</span> check_all(fail_injection=<span class="k">None</span>):
+    oi, qty = load_attachment()
+    r1 = read_csv(os.path.join(OUT, <span class="s">&quot;result1.csv&quot;</span>))
+    r2 = read_csv(os.path.join(OUT, <span class="s">&quot;result2.csv&quot;</span>))
+    r3 = read_csv(os.path.join(OUT, <span class="s">&quot;result3.csv&quot;</span>))
+    rt = read_csv(os.path.join(OUT, <span class="s">&quot;timetable.csv&quot;</span>))
+    <span class="k">with</span> open(RESULT_JSON, encoding=<span class="s">&quot;utf-8&quot;</span>) <span class="k">as</span> fh:
+        R = json.load(fh)
+
+    checks = []
+</pre>
+    </figure>
+<p>反例自测是验算的一部分，不是可选项。脚本会对七个检查各注入一次违规，确认对应检查确实报错；若注入后仍判通过，说明校验逻辑失效，整份验收不可信。这个设计能抓出「求解器和验算器同时写错同一个公式」这种隐蔽问题。</p>
+<p>还要如实写清局限：88 批只是可行解，冲突团下界只有 3，最优性未证；摆放的下界 19417 不可达；均衡目标里 0.6 的权重是建模选择而非题面给定。把这些写进结果校验章，比报一个漂亮的数更重要。</p>
+<p>最后跑一次全包验收。验收器会在临时目录里只拷贝申报的输入，重新跑一遍求解，比对结果文件是否逐字节一致，再执行独立验算、页面结构检查、信息密度审计和浏览器探针。任何一环失败都会标出，按提示回到源头修，再重跑，不要直接改结果文件掩盖问题。</p>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">TIPDM·Summary</span>
+    </div>
+    <p>这道题的主线是「把一个操作复杂的业务流程拆成三个可优化的子问题，并让它们共用一套数据口径」。问题一把容量约束变成带并集的分批，问题二把摆放变成直线上的最小线性排列，问题三把指派变成带顺序的并行机调度。每问只引入一层新结构，前一问的结果直接成为后一问的输入。</p>
+<p>方法上有三点值得记住。第一，参数缺失要回原始资料核对：N=200 和 n=5 藏在 PDF 的公式图片里，文本抽取拿不到，凭猜会把整道题的约束写错。第二，启发式要配可解释的下界与对照：分批的冲突团、摆放的 s-1 下界都不是为了证明最优，而是为了说清解离理论极限还有多远，从而避免虚假的最优性宣称。第三，验算要独立：另写一份距离公式、直接读原始附件与交付文件，并做反例自测，这样的通过才有意义。</p>
+<p>结果层面，923 个订单在货架数 200 的约束下分成 88 批，单批订单数从 2 到 32；共现序加 2-opt 把拣选距离总和压到 42548；5 名工人并行指派后总完工路程 34630，平均路程极差 122.39。三份 CSV 与一份时间线都由同一个入口一次跑出，改任一参数可以整体重生成。</p>
+<p>可继续的方向有三个。一是用整数规划精确求分批的最优批次数，检验 88 批的间隙有多大；二是把摆放换成谱序或模拟退火，看 2-opt 的局部最优还能不能改进；三是把第三问的双目标改成显式的帕累托前沿，让「尽快」与「均衡」的权衡由决策者选择而不是固定 0.6。这三个方向都建立在本案例已经跑通的三问骨架上，改一处假设就能复算。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+<div id="mm-metrics" aria-hidden="true" style="position:absolute;left:-10000px;top:0;width:1px;height:1px;overflow:hidden"><span data-mm-value="q1-batch">88 批</span><span data-mm-value="q2-total">42,548 单位距离</span><span data-mm-value="q3-span">34,630 单位距离</span></div>
+</body>
+</html>

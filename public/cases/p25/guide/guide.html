@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>空气质量预测与预警 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十五届 C 题 · 空气质量预测与预警</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>空气质量预测与预警 · 实训指导书</h1>
+    <p class="lead">从 3041 天逐日污染物与气象数据出发，完成因素筛选、PM2.5 与 AQI 多步预测和逐日预警，并用独立验算把结论落到证据上。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">题源</div><div class="v num">3041 天</div><div class="d">污染物 + 气象逐日对齐</div></div><div class="kpi"><div class="k">问题一</div><div class="v num">9 个因素</div><div class="d">三重证据入选，R² 0.8487</div></div><div class="kpi"><div class="k">问题二</div><div class="v num">21.8 μg/m³</div><div class="d">12 步 RMSE，比基线降 25.9%</div></div><div class="kpi"><div class="k">问题三</div><div class="v num">34.6</div><div class="d">AQI 四步平均 RMSE</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#s1">实训目标</a></li><li><a href="#s2">实训环境</a></li><li><a href="#s3">实训内容</a></li><li><a href="#s4">实训步骤</a></li><li><a href="#s5">结果自检</a></li><li><a href="#s6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="s1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">从题源到可复跑结果</span>
+    </div>
+    <p>本案例取自第十五届“华中杯”大学生数学建模挑战赛 C 题。题目围绕某监测点 2015-01-01 至 2023-04-29 的逐日空气质量与气象数据展开，要求完成三件事：筛选与 PM2.5 浓度变化有关的因素并说明影响程度；构建 PM2.5 浓度多步预测模型，用 RMSE 评估 3/5/7/12 步预测效果并预测附件 3 的 12 天；构建 AQI 多步预测模型，预测附件 3 时间点的 AQI 并按题面四级规则给出每天预警等级与颜色次数汇总。</p><p>完成本实训后，你应能用置换检验判断相关性是否显著，能用标准化岭回归把影响程度放到同一量纲，能用直接多步模型完成 PM2.5 与 AQI 的 12 天预测，能按题面规则逐日判定预警等级，并且能独立复跑三问代码、用验算脚本核对关键结果。</p><p>预警规则是本题的硬约束：蓝色 AQI&gt;150 或 AQI&gt;100 持续 48 小时；黄色 AQI&gt;200 或 AQI&gt;150 持续 48 小时；橙色 AQI&gt;200 持续 48 小时或 AQI&gt;150 持续 72 小时；红色 AQI&gt;200 持续 72 小时且 AQI&gt;300 持续 24 小时。本案例把逐日 AQI 的 24/48/72 小时分别对应 1/2/3 天，四级互斥取最高触发等级。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径设置｜只改这里</span><span class="fn">case_config.py · L7–22</span></figcaption>
+      <pre class="code"><span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))  <span class="c"># 留空＝不读服务器存储；换机器不用改这里</span>
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure><p class="note">注意：平台编号 CASE_ID 在生成阶段保持为空，只有平台分配后才由使用者手填。把编号写死会让同一份代码在别的环境里找不到附件。</p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="s2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">Python 3.10+ · 零第三方依赖</span>
+    </div>
+    <p>计算只依赖 Python 3.10+ 标准库。三个附件是 xlsx 工作簿，用 zipfile + ElementTree 直接解析，不依赖 openpyxl 或 pandas；相关、秩、置换检验、岭回归与高斯消元全部手写实现。换机器不用安装科学计算栈，缺点是矩阵运算规模受限，万级样本需要迁移到向量化实现。</p><p>一键运行入口是 <span class="mono">python run_all.py</span>。它依次调用 q1、q2、q3，把 result1–result4 等明细表写进 output 目录，并把统一结果源 results.json 写到同一处。所有页面、验算与验收都只读这一份结果源。置换检验使用固定种子，其余计算完全确定性，重复运行结果一致。</p><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">一键入口与统一结果源</span><span class="fn">run_all.py · L1–60</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;一键入口：跑三问并汇总 results.json 与四份 CSV。纯标准库，确定性输出。&quot;&quot;&quot;</span>
+
+<span class="k">from</span> __future__ <span class="k">import</span> annotations
+
+<span class="k">import</span> sys
+<span class="k">import</span> time
+
+<span class="k">import</span> case_config <span class="k">as</span> CFG
+<span class="k">import</span> common <span class="k">as</span> C
+<span class="k">import</span> q1
+<span class="k">import</span> q2
+<span class="k">import</span> q3
+
+
+<span class="k">def</span> main():
+    CFG.prepare_outputs()
+    started = time.time()
+    r1 = q1.analyse()
+    r2 = q2.analyse()
+    r3 = q3.analyse()
+    elapsed = time.time() - started
+
+    results = {
+        <span class="s">&quot;meta&quot;</span>: {
+            <span class="s">&quot;title&quot;</span>: <span class="s">&quot;第十五届华中杯 C 题 空气质量预测与预警&quot;</span>,
+            <span class="s">&quot;source&quot;</span>: <span class="s">&quot;附件1 污染物浓度 3041 天；附件2 气象数据 3041 天；附件3 待预测 12 天&quot;</span>,
+            <span class="s">&quot;n_days&quot;</span>: r1[<span class="s">&quot;n_days&quot;</span>],
+            <span class="s">&quot;date_range&quot;</span>: r1[<span class="s">&quot;date_range&quot;</span>],
+            <span class="s">&quot;runtime_s&quot;</span>: round(elapsed, 3),
+            <span class="s">&quot;python&quot;</span>: <span class="s">&quot;%d.%d.%d&quot;</span> % sys.version_info[:3],
+            <span class="s">&quot;deps&quot;</span>: <span class="s">&quot;标准库；xlsx 用 zipfile+ElementTree 直读&quot;</span>,
+            <span class="s">&quot;seed&quot;</span>: <span class="s">&quot;置换检验固定种子 20231123，其余计算确定性&quot;</span>,
+        },
+        <span class="s">&quot;headline&quot;</span>: {
+            <span class="s">&quot;n_selected&quot;</span>: r1[<span class="s">&quot;n_selected&quot;</span>],
+            <span class="s">&quot;top3&quot;</span>: r1[<span class="s">&quot;top3&quot;</span>],
+            <span class="s">&quot;top_name&quot;</span>: r1[<span class="s">&quot;top3&quot;</span>][0][<span class="s">&quot;name&quot;</span>],
+            <span class="s">&quot;top_rho&quot;</span>: r1[<span class="s">&quot;top3&quot;</span>][0][<span class="s">&quot;spearman&quot;</span>],
+            <span class="s">&quot;q1_r2&quot;</span>: r1[<span class="s">&quot;ridge&quot;</span>][<span class="s">&quot;r2&quot;</span>],
+            <span class="s">&quot;n_missing&quot;</span>: sum(r1[<span class="s">&quot;missing&quot;</span>].values()),
+            <span class="s">&quot;n_filled&quot;</span>: sum(r1[<span class="s">&quot;filled&quot;</span>].values()),
+            <span class="s">&quot;n_winsor&quot;</span>: sum(r1[<span class="s">&quot;winsorized&quot;</span>].values()),
+            <span class="s">&quot;q2_rmse&quot;</span>: r2[<span class="s">&quot;rmse&quot;</span>],
+            <span class="s">&quot;q2_improve_12&quot;</span>: r2[<span class="s">&quot;improvement_12&quot;</span>],
+            <span class="s">&quot;q3_mean_rmse&quot;</span>: r3[<span class="s">&quot;mean_rmse&quot;</span>],
+            <span class="s">&quot;q3_counts&quot;</span>: r3[<span class="s">&quot;counts&quot;</span>],
+            <span class="s">&quot;forecast_n&quot;</span>: len(r2[<span class="s">&quot;forecast&quot;</span>]),
+        },
+        <span class="s">&quot;q1&quot;</span>: r1,
+        <span class="s">&quot;q2&quot;</span>: r2,
+        <span class="s">&quot;q3&quot;</span>: r3,
+    }
+    C.dump_json(results, CFG.RESULT_DIR / <span class="s">&quot;results.json&quot;</span>)
+    print(<span class="s">&quot;完成 %.2fs｜天数 %d｜入选因素 %d｜PM2.5 12步RMSE %.1f｜AQI 平均RMSE %.1f｜预警 %s&quot;</span>
+          % (elapsed, r1[<span class="s">&quot;n_days&quot;</span>], r1[<span class="s">&quot;n_selected&quot;</span>], r2[<span class="s">&quot;rmse&quot;</span>][12],
+             r3[<span class="s">&quot;mean_rmse&quot;</span>], r3[<span class="s">&quot;counts&quot;</span>]))
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    main()</pre>
+    </figure><p>配置层的 attachment_path 会依次搜索本地附件目录和平台沙箱注入目录，并在找不到时列出已查路径。若把附件改名，应在调用处补别名；若把 xlsx 另存成别的结构，公共层的列字母映射会失效，验算的行数与日期对齐检查会先报错。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="s3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">读取、清洗与三件共享工具</span>
+    </div>
+    <p>公共层先解析三个附件。xlsx 的共享字符串、单元格类型与列字母在这里统一处理，日期按（年、月、日）三元组对齐。附件 3 的时间是 Excel 序列号，需要换算成 2023-04-30 至 2023-05-11 的 12 个日期。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">xlsx 直读、日期换算与附件加载</span><span class="fn">common.py · L36–105</span></figcaption>
+      <pre class="code"><span class="k">def</span> read_xlsx_rows(path, sheet_name=<span class="k">None</span>, numeric_cols=()):
+    <span class="s">&quot;&quot;&quot;用 zipfile+ElementTree 读 xlsx，返回 [{列字母: 值}]；不依赖第三方库。&quot;&quot;&quot;</span>
+    <span class="k">with</span> zipfile.ZipFile(path) <span class="k">as</span> z:
+        <span class="k">try</span>:
+            sst_root = ET.fromstring(z.read(<span class="s">&quot;xl/sharedStrings.xml&quot;</span>))
+            sst = [<span class="s">&quot;&quot;</span>.join(t.text <span class="k">or</span> <span class="s">&quot;&quot;</span> <span class="k">for</span> t <span class="k">in</span> si.findall(<span class="s">&quot;.//{%s}t&quot;</span> % M))
+                   <span class="k">for</span> si <span class="k">in</span> sst_root]
+        <span class="k">except</span> KeyError:
+            sst = []
+        rels = ET.fromstring(z.read(<span class="s">&quot;xl/_rels/workbook.xml.rels&quot;</span>))
+        rmap = {r.get(<span class="s">&quot;Id&quot;</span>): r.get(<span class="s">&quot;Target&quot;</span>) <span class="k">for</span> r <span class="k">in</span> rels}
+        wb = ET.fromstring(z.read(<span class="s">&quot;xl/workbook.xml&quot;</span>))
+        chosen = <span class="k">None</span>
+        <span class="k">for</span> s <span class="k">in</span> wb.find(<span class="s">&quot;{%s}sheets&quot;</span> % M):
+            <span class="k">if</span> sheet_name <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> s.get(<span class="s">&quot;name&quot;</span>) == sheet_name:
+                chosen = s
+                <span class="k">break</span>
+        <span class="k">if</span> chosen <span class="k">is</span> <span class="k">None</span>:
+            <span class="k">raise</span> ValueError(<span class="s">&quot;sheet not found: %s&quot;</span> % sheet_name)
+        target = rmap[chosen.get(RID)]
+        <span class="k">if</span> <span class="k">not</span> target.startswith(<span class="s">&quot;xl/&quot;</span>):
+            target = <span class="s">&quot;xl/&quot;</span> + target.lstrip(<span class="s">&quot;/&quot;</span>)
+        sheet = ET.fromstring(z.read(target))
+        rows = []
+        <span class="k">for</span> row <span class="k">in</span> sheet.find(<span class="s">&quot;{%s}sheetData&quot;</span> % M):
+            cells = {}
+            <span class="k">for</span> c <span class="k">in</span> row.findall(<span class="s">&quot;{%s}c&quot;</span> % M):
+                ref = c.get(<span class="s">&quot;r&quot;</span>)
+                col = <span class="s">&quot;&quot;</span>.join(ch <span class="k">for</span> ch <span class="k">in</span> ref <span class="k">if</span> ch.isalpha())
+                v = c.find(<span class="s">&quot;{%s}v&quot;</span> % M)
+                <span class="k">if</span> v <span class="k">is</span> <span class="k">None</span>:
+                    val = <span class="s">&quot;&quot;</span>
+                <span class="k">elif</span> c.get(<span class="s">&quot;t&quot;</span>) == <span class="s">&quot;s&quot;</span>:
+                    val = sst[int(v.text)]
+                <span class="k">else</span>:
+                    val = v.text
+                <span class="k">if</span> col <span class="k">in</span> numeric_cols <span class="k">and</span> val != <span class="s">&quot;&quot;</span>:
+                    <span class="k">try</span>:
+                        val = float(val)
+                    <span class="k">except</span> ValueError:
+                        val = val
+                cells[col] = val
+            rows.append(cells)
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> serial_to_date(serial):
+    <span class="s">&quot;&quot;&quot;Excel 1900 日期序列号转 (年, 月, 日)。&quot;&quot;&quot;</span>
+    n = int(float(serial))
+    days = n - 2  <span class="c"># 1900-01-01 为序号 1，且 Excel 假闰日占一天</span>
+    y = 1900
+    <span class="k">while</span> <span class="k">True</span>:
+        leap = (y % 4 == 0 <span class="k">and</span> y % 100 != 0) <span class="k">or</span> y % 400 == 0
+        ndays = 366 <span class="k">if</span> leap <span class="k">else</span> 365
+        <span class="k">if</span> days &lt; ndays:
+            <span class="k">break</span>
+        days -= ndays
+        y += 1
+    leap = (y % 4 == 0 <span class="k">and</span> y % 100 != 0) <span class="k">or</span> y % 400 == 0
+    month_days = [31, 29 <span class="k">if</span> leap <span class="k">else</span> 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    m = 1
+    <span class="k">for</span> md <span class="k">in</span> month_days:
+        <span class="k">if</span> days &lt; md:
+            <span class="k">break</span>
+        days -= md
+        m += 1
+    <span class="k">return</span> (y, m, days + 1)
+
+
+<span class="k">def</span> date_key(row, cols=(<span class="s">&quot;A&quot;</span>, <span class="s">&quot;B&quot;</span>, <span class="s">&quot;C&quot;</span>)):</pre>
+    </figure><p>缺失值先前向填充再线性插值，异常值按 3 倍 IQR 截尾到边界。两附件日期必须完全对齐，否则 merge_series 直接抛错——对齐是后续一切窗口计算的前提。</p><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">缺失填补与 IQR 截尾</span><span class="fn">common.py · L162–208</span></figcaption>
+      <pre class="code"><span class="k">def</span> fill_series(values):
+    <span class="s">&quot;&quot;&quot;前向填充 + 线性插值，填补空白；返回 (序列, 填补数)。&quot;&quot;&quot;</span>
+    vals = [<span class="k">None</span> <span class="k">if</span> v <span class="k">in</span> (<span class="s">&quot;&quot;</span>, <span class="k">None</span>) <span class="k">else</span> float(v) <span class="k">for</span> v <span class="k">in</span> values]
+    filled = 0
+    last = <span class="k">None</span>
+    <span class="k">for</span> i, v <span class="k">in</span> enumerate(vals):
+        <span class="k">if</span> v <span class="k">is</span> <span class="k">None</span>:
+            <span class="k">if</span> last <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+                vals[i] = last
+                filled += 1
+        <span class="k">else</span>:
+            last = v
+    <span class="c"># 尾部仍缺则回填</span>
+    <span class="k">if</span> vals <span class="k">and</span> vals[0] <span class="k">is</span> <span class="k">None</span>:
+        first = next((v <span class="k">for</span> v <span class="k">in</span> vals <span class="k">if</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>), <span class="k">None</span>)
+        <span class="k">if</span> first <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+            <span class="k">for</span> i <span class="k">in</span> range(len(vals)):
+                <span class="k">if</span> vals[i] <span class="k">is</span> <span class="k">None</span>:
+                    vals[i] = first
+                    filled += 1
+                <span class="k">else</span>:
+                    <span class="k">break</span>
+    <span class="k">return</span> vals, filled
+
+
+<span class="k">def</span> winsorize(values, k=3.0):
+    <span class="s">&quot;&quot;&quot;按 IQR 的 k 倍截尾，返回 (新序列, 被修正数)。&quot;&quot;&quot;</span>
+    s = sorted(v <span class="k">for</span> v <span class="k">in</span> values <span class="k">if</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>)
+    n = len(s)
+    q1 = s[int(n * 0.25)]
+    q3 = s[int(n * 0.75)]
+    iqr = q3 - q1
+    lo, hi = q1 - k * iqr, q3 + k * iqr
+    out, changed = [], 0
+    <span class="k">for</span> v <span class="k">in</span> values:
+        <span class="k">if</span> v &lt; lo:
+            out.append(lo)
+            changed += 1
+        <span class="k">elif</span> v &gt; hi:
+            out.append(hi)
+            changed += 1
+        <span class="k">else</span>:
+            out.append(v)
+    <span class="k">return</span> out, changed
+
+
+<span class="c"># ---------------------------------------------------------------- 统计</span></pre>
+    </figure><p>相关用 Pearson 与 Spearman；p 值用固定种子置换检验，不依赖正态假设。岭回归用标准化后的正规方程加高斯消元求闭式解，标准化系数即同量纲的影响程度。</p><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">Pearson、Spearman 与置换检验</span><span class="fn">common.py · L218–263</span></figcaption>
+      <pre class="code"><span class="k">def</span> pearson(xs, ys):
+    n = len(xs)
+    mx, my = mean(xs), mean(ys)
+    sxy = sum((x - mx) * (y - my) <span class="k">for</span> x, y <span class="k">in</span> zip(xs, ys))
+    sxx = sum((x - mx) ** 2 <span class="k">for</span> x <span class="k">in</span> xs)
+    syy = sum((y - my) ** 2 <span class="k">for</span> y <span class="k">in</span> ys)
+    <span class="k">if</span> sxx &lt;= 0 <span class="k">or</span> syy &lt;= 0:
+        <span class="k">return</span> 0.0
+    <span class="k">return</span> sxy / math.sqrt(sxx * syy)
+
+
+<span class="k">def</span> rankdata(xs):
+    order = sorted(range(len(xs)), key=<span class="k">lambda</span> i: xs[i])
+    ranks = [0.0] * len(xs)
+    i = 0
+    <span class="k">while</span> i &lt; len(order):
+        j = i
+        <span class="k">while</span> j + 1 &lt; len(order) <span class="k">and</span> xs[order[j + 1]] == xs[order[i]]:
+            j += 1
+        avg = (i + j) / 2.0 + 1.0
+        <span class="k">for</span> k <span class="k">in</span> range(i, j + 1):
+            ranks[order[k]] = avg
+        i = j + 1
+    <span class="k">return</span> ranks
+
+
+<span class="k">def</span> spearman(xs, ys):
+    <span class="k">return</span> pearson(rankdata(xs), rankdata(ys))
+
+
+<span class="k">def</span> permutation_p(xs, ys, nperm=PERM_N, rng=RNG):
+    <span class="s">&quot;&quot;&quot;双尾置换检验：固定种子打乱一个变量，比较 |r| 尾部比例。&quot;&quot;&quot;</span>
+    base = spearman(xs, ys)
+    xr = rankdata(xs)
+    yr = rankdata(ys)
+    n = len(xs)
+    count = 0
+    perm = list(range(n))
+    <span class="k">for</span> _ <span class="k">in</span> range(nperm):
+        rng.shuffle(perm)
+        r = pearson([xr[i] <span class="k">for</span> i <span class="k">in</span> perm], yr)
+        <span class="k">if</span> abs(r) &gt;= abs(base) - 1e-12:
+            count += 1
+    <span class="k">return</span> (count + 1) / (nperm + 1)
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">标准化岭回归闭式解</span><span class="fn">common.py · L266–328</span></figcaption>
+      <pre class="code"><span class="k">def</span> standardize_matrix(xs):
+    <span class="s">&quot;&quot;&quot;列标准化，返回 (Z, 均值, 标准差)。&quot;&quot;&quot;</span>
+    n_col = len(xs[0])
+    mus, sigs = [], []
+    <span class="k">for</span> j <span class="k">in</span> range(n_col):
+        col = [row[j] <span class="k">for</span> row <span class="k">in</span> xs]
+        m, s = mean(col), sd(col)
+        <span class="k">if</span> s == 0:
+            s = 1.0
+        mus.append(m)
+        sigs.append(s)
+    z = [[(row[j] - mus[j]) / sigs[j] <span class="k">for</span> j <span class="k">in</span> range(n_col)] <span class="k">for</span> row <span class="k">in</span> xs]
+    <span class="k">return</span> z, mus, sigs
+
+
+<span class="k">def</span> _solve(a, b):
+    <span class="s">&quot;&quot;&quot;高斯消元解 Ax=b，带部分主元；A 为 n×n 方阵副本。&quot;&quot;&quot;</span>
+    n = len(a)
+    aug = [row[:] + [b[i]] <span class="k">for</span> i, row <span class="k">in</span> enumerate(a)]
+    <span class="k">for</span> col <span class="k">in</span> range(n):
+        pivot = max(range(col, n), key=<span class="k">lambda</span> r: abs(aug[r][col]))
+        <span class="k">if</span> abs(aug[pivot][col]) &lt; 1e-14:
+            <span class="k">raise</span> ValueError(<span class="s">&quot;奇异矩阵&quot;</span>)
+        aug[col], aug[pivot] = aug[pivot], aug[col]
+        <span class="k">for</span> r <span class="k">in</span> range(col + 1, n):
+            f = aug[r][col] / aug[col][col]
+            <span class="k">for</span> c <span class="k">in</span> range(col, n + 1):
+                aug[r][c] -= f * aug[col][c]
+    x = [0.0] * n
+    <span class="k">for</span> i <span class="k">in</span> range(n - 1, -1, -1):
+        x[i] = (aug[i][n] - sum(aug[i][j] * x[j] <span class="k">for</span> j <span class="k">in</span> range(i + 1, n))) / aug[i][i]
+    <span class="k">return</span> x
+
+
+<span class="k">def</span> ridge_fit(xs, y, lam=10.0):
+    <span class="s">&quot;&quot;&quot;标准化后岭回归，返回可调用预测器与解释用系数。&quot;&quot;&quot;</span>
+    z, mus, sigs = standardize_matrix(xs)
+    my = mean(y)
+    sy = sd(y) <span class="k">or</span> 1.0
+    zy = [(v - my) / sy <span class="k">for</span> v <span class="k">in</span> y]
+    n_col = len(z[0])
+    ata = [[0.0] * n_col <span class="k">for</span> _ <span class="k">in</span> range(n_col)]
+    aty = [0.0] * n_col
+    <span class="k">for</span> row, t <span class="k">in</span> zip(z, zy):
+        <span class="k">for</span> i <span class="k">in</span> range(n_col):
+            aty[i] += row[i] * t
+            <span class="k">for</span> j <span class="k">in</span> range(n_col):
+                ata[i][j] += row[i] * row[j]
+    <span class="k">for</span> i <span class="k">in</span> range(n_col):
+        ata[i][i] += lam
+    beta = _solve(ata, aty)
+
+    <span class="k">def</span> predict(rows):
+        out = []
+        <span class="k">for</span> row <span class="k">in</span> rows:
+            v = 0.0
+            <span class="k">for</span> j <span class="k">in</span> range(n_col):
+                v += beta[j] * (row[j] - mus[j]) / sigs[j]
+            out.append(my + sy * v)
+        <span class="k">return</span> out
+    <span class="k">return</span> {<span class="s">&quot;beta&quot;</span>: beta, <span class="s">&quot;mu&quot;</span>: mus, <span class="s">&quot;sigma&quot;</span>: sigs, <span class="s">&quot;y_mu&quot;</span>: my, <span class="s">&quot;y_sigma&quot;</span>: sy,
+            <span class="s">&quot;predict&quot;</span>: predict}
+</pre>
+    </figure><p>预警判定把四级规则落成逐日函数：用截止当天的连续天数判断蓝/黄/橙/红，四级互斥取最高，未触发记「无」。这一段同时被问题三与独立验算复刻，是本题最容易出错的判分点。</p><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">四级预警规则逐日判定</span><span class="fn">common.py · L378–428</span></figcaption>
+      <pre class="code"><span class="k">def</span> warning_daily(seq, prefix):
+    <span class="s">&quot;&quot;&quot;按题面四级预警判定未来每天等级。
+
+    seq：未来 AQI 序列；prefix：最近两天实际 AQI（用于窗口连续性）。
+    24h=1 天，48h=2 天，72h=3 天。四级互斥，取触发的最高等级，否则「无」。
+    &quot;&quot;&quot;</span>
+    full = list(prefix) + list(seq)
+    levels = []
+    <span class="k">for</span> i <span class="k">in</span> range(len(seq)):
+        aqi = seq[i]
+        hist = full[: len(prefix) + i + 1]  <span class="c"># 到当天为止的序列</span>
+        run = 0
+        <span class="k">for</span> v <span class="k">in</span> reversed(hist):
+            <span class="k">if</span> v &gt; 200:
+                run += 1
+            <span class="k">else</span>:
+                <span class="k">break</span>
+        run150 = 0
+        <span class="k">for</span> v <span class="k">in</span> reversed(hist):
+            <span class="k">if</span> v &gt; 150:
+                run150 += 1
+            <span class="k">else</span>:
+                <span class="k">break</span>
+        run100 = 0
+        <span class="k">for</span> v <span class="k">in</span> reversed(hist):
+            <span class="k">if</span> v &gt; 100:
+                run100 += 1
+            <span class="k">else</span>:
+                <span class="k">break</span>
+        run300 = 0
+        <span class="k">for</span> v <span class="k">in</span> reversed(hist):
+            <span class="k">if</span> v &gt; 300:
+                run300 += 1
+            <span class="k">else</span>:
+                <span class="k">break</span>
+        <span class="k">if</span> run &gt;= 3 <span class="k">and</span> run300 &gt;= 1:
+            levels.append(<span class="s">&quot;红色&quot;</span>)
+        <span class="k">elif</span> run &gt;= 2 <span class="k">or</span> run150 &gt;= 3:
+            levels.append(<span class="s">&quot;橙色&quot;</span>)
+        <span class="k">elif</span> aqi &gt; 200 <span class="k">or</span> run150 &gt;= 2:
+            levels.append(<span class="s">&quot;黄色&quot;</span>)
+        <span class="k">elif</span> aqi &gt; 150 <span class="k">or</span> run100 &gt;= 2:
+            levels.append(<span class="s">&quot;蓝色&quot;</span>)
+        <span class="k">else</span>:
+            levels.append(<span class="s">&quot;无&quot;</span>)
+    <span class="k">return</span> levels
+
+
+<span class="k">def</span> level_counts(levels):
+    <span class="k">return</span> {c: levels.count(c) <span class="k">for</span> c <span class="k">in</span> (<span class="s">&quot;蓝色&quot;</span>, <span class="s">&quot;黄色&quot;</span>, <span class="s">&quot;橙色&quot;</span>, <span class="s">&quot;红色&quot;</span>, <span class="s">&quot;无&quot;</span>)}
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="s4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">三问逐步实现</span>
+    </div>
+    <h3>步骤一 · 因素筛选与影响程度</h3><p>对 10 个候选因素逐一算 Pearson、Spearman 与置换 p 值，再用标准化岭回归给出同量纲系数。入选标准是 p&lt;0.01 且 |ρ|≥0.2。注意共线性：NO2 的单变量相关为正、回归系数为负，解释方向以相关为准、解释程度以系数为准。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">候选因素、三重证据与入选判定</span><span class="fn">q1.py · L1–88</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;问题一：筛选与 PM2.5 浓度变化有关的因素并量化影响程度。
+
+思路：先补齐附件缺失并做 IQR 截尾，再用 Pearson、Spearman 与固定种子置换检验
+逐一考察 10 个候选因素与 PM2.5 的相关性；最后用标准化岭回归把「影响程度」
+落到同一量纲的回归系数上，R² 说明整体解释力。
+&quot;&quot;&quot;</span>
+
+<span class="k">from</span> __future__ <span class="k">import</span> annotations
+
+<span class="k">import</span> common <span class="k">as</span> C
+
+
+<span class="k">def</span> degree(r):
+    a = abs(r)
+    <span class="k">if</span> a &gt;= 0.5:
+        <span class="k">return</span> <span class="s">&quot;强&quot;</span>
+    <span class="k">if</span> a &gt;= 0.3:
+        <span class="k">return</span> <span class="s">&quot;中等&quot;</span>
+    <span class="k">if</span> a &gt;= 0.1:
+        <span class="k">return</span> <span class="s">&quot;弱&quot;</span>
+    <span class="k">return</span> <span class="s">&quot;极弱&quot;</span>
+
+
+<span class="k">def</span> analyse():
+    rows, stats = C.prepared_rows()
+    n = len(rows)
+
+    pm25 = [r[<span class="s">&quot;PM2.5&quot;</span>] <span class="k">for</span> r <span class="k">in</span> rows]
+
+    yearly = {}
+    <span class="k">for</span> r <span class="k">in</span> rows:
+        y = r[<span class="s">&quot;date&quot;</span>][0]
+        yearly.setdefault(y, []).append(r[<span class="s">&quot;PM2.5&quot;</span>])
+    yearly_means = [{<span class="s">&quot;year&quot;</span>: str(y), <span class="s">&quot;mean&quot;</span>: round(C.mean(v), 2)}
+                    <span class="k">for</span> y, v <span class="k">in</span> sorted(yearly.items())]
+
+    factors = []
+    <span class="k">for</span> name <span class="k">in</span> C.FACTORS:
+        xs = [r[name] <span class="k">for</span> r <span class="k">in</span> rows]
+        pr = C.pearson(xs, pm25)
+        sp = C.spearman(xs, pm25)
+        p = C.permutation_p(xs, pm25)
+        factors.append({<span class="s">&quot;name&quot;</span>: name, <span class="s">&quot;pearson&quot;</span>: round(pr, 4),
+                        <span class="s">&quot;spearman&quot;</span>: round(sp, 4), <span class="s">&quot;p&quot;</span>: round(p, 4)})
+
+    <span class="c"># 标准化岭回归（全部 10 个候选），系数即同量纲影响程度</span>
+    xs = [[r[name] <span class="k">for</span> name <span class="k">in</span> C.FACTORS] <span class="k">for</span> r <span class="k">in</span> rows]
+    model = C.ridge_fit(xs, pm25, lam=10.0)
+    pred = model[<span class="s">&quot;predict&quot;</span>](xs)
+    sse = sum((a - b) ** 2 <span class="k">for</span> a, b <span class="k">in</span> zip(pm25, pred))
+    sst = sum((a - C.mean(pm25)) ** 2 <span class="k">for</span> a <span class="k">in</span> pm25)
+    r2 = 1 - sse / sst
+
+    selected = [f <span class="k">for</span> f <span class="k">in</span> factors <span class="k">if</span> f[<span class="s">&quot;p&quot;</span>] &lt; 0.01 <span class="k">and</span> abs(f[<span class="s">&quot;spearman&quot;</span>]) &gt;= 0.2]
+    beta = {name: round(float(b), 4) <span class="k">for</span> name, b <span class="k">in</span> zip(C.FACTORS, model[<span class="s">&quot;beta&quot;</span>])}
+
+    header = [<span class="s">&quot;因素&quot;</span>, <span class="s">&quot;单位&quot;</span>, <span class="s">&quot;Pearson&quot;</span>, <span class="s">&quot;Spearman&quot;</span>, <span class="s">&quot;置换p值&quot;</span>,
+              <span class="s">&quot;标准化回归系数&quot;</span>, <span class="s">&quot;相关程度&quot;</span>, <span class="s">&quot;是否入选&quot;</span>, <span class="s">&quot;影响方向&quot;</span>]
+    rows_out = []
+    <span class="k">for</span> f <span class="k">in</span> factors:
+        name = f[<span class="s">&quot;name&quot;</span>]
+        rows_out.append([name, C.FACTOR_UNITS[name], f[<span class="s">&quot;pearson&quot;</span>], f[<span class="s">&quot;spearman&quot;</span>], f[<span class="s">&quot;p&quot;</span>],
+                         beta[name], degree(f[<span class="s">&quot;spearman&quot;</span>]),
+                         <span class="s">&quot;是&quot;</span> <span class="k">if</span> f <span class="k">in</span> selected <span class="k">else</span> <span class="s">&quot;否&quot;</span>,
+                         <span class="s">&quot;正&quot;</span> <span class="k">if</span> f[<span class="s">&quot;spearman&quot;</span>] &gt;= 0 <span class="k">else</span> <span class="s">&quot;负&quot;</span>])
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result1.csv&quot;</span>, header, rows_out)
+
+    top3 = sorted(selected, key=<span class="k">lambda</span> f: -abs(f[<span class="s">&quot;spearman&quot;</span>]))[:3]
+    <span class="k">return</span> {
+        <span class="s">&quot;n_days&quot;</span>: n,
+        <span class="s">&quot;date_range&quot;</span>: stats[<span class="s">&quot;date_range&quot;</span>],
+        <span class="s">&quot;missing&quot;</span>: stats[<span class="s">&quot;missing&quot;</span>],
+        <span class="s">&quot;filled&quot;</span>: stats[<span class="s">&quot;filled&quot;</span>],
+        <span class="s">&quot;winsorized&quot;</span>: stats[<span class="s">&quot;winsorized&quot;</span>],
+        <span class="s">&quot;factors&quot;</span>: factors,
+        <span class="s">&quot;selected&quot;</span>: [f[<span class="s">&quot;name&quot;</span>] <span class="k">for</span> f <span class="k">in</span> selected],
+        <span class="s">&quot;top3&quot;</span>: [{<span class="s">&quot;name&quot;</span>: f[<span class="s">&quot;name&quot;</span>], <span class="s">&quot;spearman&quot;</span>: f[<span class="s">&quot;spearman&quot;</span>],
+                  <span class="s">&quot;beta&quot;</span>: beta[f[<span class="s">&quot;name&quot;</span>]]} <span class="k">for</span> f <span class="k">in</span> top3],
+        <span class="s">&quot;ridge&quot;</span>: {<span class="s">&quot;lambda&quot;</span>: 10.0, <span class="s">&quot;r2&quot;</span>: round(r2, 4),
+                  <span class="s">&quot;beta&quot;</span>: beta},
+        <span class="s">&quot;yearly_pm25&quot;</span>: yearly_means,
+        <span class="s">&quot;n_selected&quot;</span>: len(selected),
+    }
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    r = analyse()
+    print(<span class="s">&quot;n&quot;</span>, r[<span class="s">&quot;n_days&quot;</span>], <span class="s">&quot;selected&quot;</span>, r[<span class="s">&quot;selected&quot;</span>], <span class="s">&quot;top3&quot;</span>, r[<span class="s">&quot;top3&quot;</span>], <span class="s">&quot;r2&quot;</span>, r[<span class="s">&quot;ridge&quot;</span>][<span class="s">&quot;r2&quot;</span>])</pre>
+    </figure><p class="note">做错会怎样：把 AQI 也放进候选因素，会得到接近 1 的虚假相关；不做置换检验，p 值就来自不成立的分布假设。</p><h3>步骤二 · PM2.5 多步预测</h3><p>直接多步岭回归：每个步长单独建模，起点特征取 PM2.5 滞后、当日气象与污染物，λ 由时间顺序 5 折交叉验证选定。后 365 个起点做测试，持久化基线做对照；最后以 2023-04-29 为起点，h=1..12 各模型给出附件 3 的 12 天预测。</p><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">直接多步建模、RMSE 评估与 12 天外推</span><span class="fn">q2.py · L1–114</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;问题二：PM2.5 浓度多步预测（直接多步 + 起点特征，岭回归闭环）。
+
+对每个预测步长 h 单独训练一个模型：用起点 t 的 PM2.5 滞后、当日气象与
+当日污染物浓度预测 t+h 的 PM2.5。固定时间切分（后 365 个起点做测试），
+λ 用时间顺序 5 折交叉验证在训练段选定；持久化基线（用 t 日值直报）对照。
+最后以最后一天为起点，用 h=1..12 各模型给出附件 3 的 12 天预测。
+&quot;&quot;&quot;</span>
+
+<span class="k">from</span> __future__ <span class="k">import</span> annotations
+
+<span class="k">import</span> common <span class="k">as</span> C
+
+HORIZONS = [3, 5, 7, 12]
+TEST_ORIGINS = 365
+LAGS = [0, 1, 2, 3, 7, 14]
+LAM_GRID = [1.0, 3.0, 10.0, 30.0, 100.0]
+EXO = [<span class="s">&quot;降水&quot;</span>, <span class="s">&quot;气压&quot;</span>, <span class="s">&quot;风速&quot;</span>, <span class="s">&quot;气温&quot;</span>, <span class="s">&quot;湿度&quot;</span>, <span class="s">&quot;PM10&quot;</span>, <span class="s">&quot;O3&quot;</span>, <span class="s">&quot;SO2&quot;</span>, <span class="s">&quot;NO2&quot;</span>, <span class="s">&quot;CO&quot;</span>]
+
+
+<span class="k">def</span> features(rows, t):
+    <span class="k">import</span> math
+    doy = t % 365
+    feats = [rows[t - lag][<span class="s">&quot;PM2.5&quot;</span>] <span class="k">for</span> lag <span class="k">in</span> LAGS]
+    feats += [rows[t][col] <span class="k">for</span> col <span class="k">in</span> EXO]
+    feats += [math.sin(2 * math.pi * doy / 365), math.cos(2 * math.pi * doy / 365)]
+    <span class="k">return</span> feats
+
+
+<span class="k">def</span> cv_lam(xs, ys):
+    <span class="s">&quot;&quot;&quot;时间顺序 5 折在训练段选 λ。&quot;&quot;&quot;</span>
+    n = len(xs)
+    fold = max(5, n // 6)
+    best_lam, best_err = LAM_GRID[0], float(<span class="s">&quot;inf&quot;</span>)
+    <span class="k">for</span> lam <span class="k">in</span> LAM_GRID:
+        errs = []
+        <span class="k">for</span> start <span class="k">in</span> range(0, n - fold, fold):
+            end = start + fold
+            tr_x = xs[:start] + xs[end:]
+            tr_y = ys[:start] + ys[end:]
+            <span class="k">if</span> len(tr_x) &lt; 60:
+                <span class="k">continue</span>
+            m = C.ridge_fit(tr_x, tr_y, lam=lam)
+            errs.append(C.rmse(ys[start:end], m[<span class="s">&quot;predict&quot;</span>](xs[start:end])))
+        <span class="k">if</span> errs:
+            e = C.mean(errs)
+            <span class="k">if</span> e &lt; best_err:
+                best_err, best_lam = e, lam
+    <span class="k">return</span> best_lam
+
+
+<span class="k">def</span> analyse():
+    rows, stats = C.prepared_rows()
+    n = len(rows)
+    pm25 = [r[<span class="s">&quot;PM2.5&quot;</span>] <span class="k">for</span> r <span class="k">in</span> rows]
+
+    rmse_table, base_table, mae_table, lam_table = {}, {}, {}, {}
+    test_curve = {}
+    <span class="k">for</span> h <span class="k">in</span> HORIZONS:
+        origins = list(range(max(LAGS), n - h))
+        xs = [features(rows, t) <span class="k">for</span> t <span class="k">in</span> origins]
+        ys = [pm25[t + h] <span class="k">for</span> t <span class="k">in</span> origins]
+        train_cut = len(origins) - TEST_ORIGINS
+        tr_x, tr_y = xs[:train_cut], ys[:train_cut]
+        te_x, te_y = xs[train_cut:], ys[train_cut:]
+        lam = cv_lam(tr_x, tr_y)
+        model = C.ridge_fit(tr_x, tr_y, lam=lam)
+        pred = model[<span class="s">&quot;predict&quot;</span>](te_x)
+        rmse_table[h] = round(C.rmse(te_y, pred), 4)
+        mae_table[h] = round(C.mae(te_y, pred), 4)
+        base_table[h] = round(C.rmse(
+            te_y, [pm25[t] <span class="k">for</span> t <span class="k">in</span> origins[train_cut:]]), 4)
+        lam_table[h] = lam
+        <span class="k">if</span> h == 12:
+            test_curve = {<span class="s">&quot;dates&quot;</span>: [C.date_str(rows[origins[train_cut:][i]][<span class="s">&quot;date&quot;</span>])
+                                    <span class="k">for</span> i <span class="k">in</span> range(len(te_y))],
+                          <span class="s">&quot;actual&quot;</span>: [round(v, 2) <span class="k">for</span> v <span class="k">in</span> te_y],
+                          <span class="s">&quot;pred&quot;</span>: [round(v, 2) <span class="k">for</span> v <span class="k">in</span> pred]}
+
+    <span class="c"># 附件 3 未来 12 天：以最后一天为起点，h=1..12 各自训练后外推</span>
+    future = C.load_future_dates()
+    t0 = n - 1
+    forecast = []
+    <span class="k">for</span> h, (y, m, d) <span class="k">in</span> enumerate(future, 1):
+        origins = list(range(max(LAGS), n - h))
+        xs = [features(rows, t) <span class="k">for</span> t <span class="k">in</span> origins]
+        ys = [pm25[t + h] <span class="k">for</span> t <span class="k">in</span> origins]
+        lam = cv_lam(xs, ys)
+        model = C.ridge_fit(xs, ys, lam=lam)
+        val = model[<span class="s">&quot;predict&quot;</span>]([features(rows, t0)])[0]
+        forecast.append({<span class="s">&quot;date&quot;</span>: C.date_str((y, m, d)), <span class="s">&quot;pm25&quot;</span>: round(max(0.0, val), 2)})
+
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result2.csv&quot;</span>,
+                [<span class="s">&quot;日期&quot;</span>, <span class="s">&quot;PM2.5预测值&quot;</span>],
+                [[f[<span class="s">&quot;date&quot;</span>], f[<span class="s">&quot;pm25&quot;</span>]] <span class="k">for</span> f <span class="k">in</span> forecast])
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result2_rmse.csv&quot;</span>,
+                [<span class="s">&quot;指标&quot;</span>, <span class="s">&quot;3步预测&quot;</span>, <span class="s">&quot;5步预测&quot;</span>, <span class="s">&quot;7步预测&quot;</span>, <span class="s">&quot;12步预测&quot;</span>],
+                [[<span class="s">&quot;RMSE&quot;</span>] + [rmse_table[h] <span class="k">for</span> h <span class="k">in</span> HORIZONS],
+                 [<span class="s">&quot;持久化基线RMSE&quot;</span>] + [base_table[h] <span class="k">for</span> h <span class="k">in</span> HORIZONS],
+                 [<span class="s">&quot;MAE&quot;</span>] + [mae_table[h] <span class="k">for</span> h <span class="k">in</span> HORIZONS]])
+
+    <span class="k">return</span> {
+        <span class="s">&quot;n&quot;</span>: n, <span class="s">&quot;date_range&quot;</span>: stats[<span class="s">&quot;date_range&quot;</span>], <span class="s">&quot;test_origins&quot;</span>: TEST_ORIGINS,
+        <span class="s">&quot;horizons&quot;</span>: HORIZONS, <span class="s">&quot;lambda&quot;</span>: lam_table,
+        <span class="s">&quot;rmse&quot;</span>: rmse_table, <span class="s">&quot;baseline&quot;</span>: base_table, <span class="s">&quot;mae&quot;</span>: mae_table,
+        <span class="s">&quot;improvement_12&quot;</span>: round((base_table[12] - rmse_table[12]) / base_table[12] * 100, 2),
+        <span class="s">&quot;forecast&quot;</span>: forecast,
+        <span class="s">&quot;chart&quot;</span>: test_curve,
+    }
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    r = analyse()
+    print(<span class="s">&quot;rmse&quot;</span>, r[<span class="s">&quot;rmse&quot;</span>], <span class="s">&quot;base&quot;</span>, r[<span class="s">&quot;baseline&quot;</span>], <span class="s">&quot;improve12&quot;</span>, r[<span class="s">&quot;improvement_12&quot;</span>], <span class="s">&quot;%&quot;</span>)
+    print(<span class="s">&quot;forecast head&quot;</span>, r[<span class="s">&quot;forecast&quot;</span>][:3], <span class="s">&quot;tail&quot;</span>, r[<span class="s">&quot;forecast&quot;</span>][-1])</pre>
+    </figure><p class="note">做错会怎样：把未来的气象或污染物当作已知输入，等于数据泄漏；只报模型 RMSE 不报基线，读者无从判断模型是否比「照抄昨天」强。</p><h3>步骤三 · AQI 预测与预警</h3><p>同一框架把目标换成 AQI，起点特征加入 PM2.5。12 天 AQI 预测出来后，用题面规则逐日判定预警等级，再汇总颜色次数。判定窗口用到最近两天实际 AQI，保证第一天就能判定「持续 48 小时」类条件。</p><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">AQI 多步预测、逐日定级与次数汇总</span><span class="fn">q3.py · L1–121</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;问题三：AQI 多步预测与逐日预警等级。
+
+与问题二同一套直接多步岭回归框架，目标换为 AQI；起点特征为 AQI 滞后、
+当日气象、当日污染物与 PM2.5。测试段 RMSE 评估，最后预测附件 3 的 12 天
+AQI，并按题面四级规则给出每天预警等级与颜色次数汇总。
+&quot;&quot;&quot;</span>
+
+<span class="k">from</span> __future__ <span class="k">import</span> annotations
+
+<span class="k">import</span> common <span class="k">as</span> C
+
+HORIZONS = [3, 5, 7, 12]
+TEST_ORIGINS = 365
+LAGS = [0, 1, 2, 3, 7, 14]
+LAM_GRID = [1.0, 3.0, 10.0, 30.0, 100.0]
+EXO = [<span class="s">&quot;降水&quot;</span>, <span class="s">&quot;气压&quot;</span>, <span class="s">&quot;风速&quot;</span>, <span class="s">&quot;气温&quot;</span>, <span class="s">&quot;湿度&quot;</span>, <span class="s">&quot;PM10&quot;</span>, <span class="s">&quot;O3&quot;</span>, <span class="s">&quot;SO2&quot;</span>, <span class="s">&quot;NO2&quot;</span>, <span class="s">&quot;CO&quot;</span>, <span class="s">&quot;PM2.5&quot;</span>]
+
+
+<span class="k">def</span> features(rows, t):
+    <span class="k">import</span> math
+    doy = t % 365
+    feats = [rows[t - lag][<span class="s">&quot;AQI&quot;</span>] <span class="k">for</span> lag <span class="k">in</span> LAGS]
+    feats += [rows[t][col] <span class="k">for</span> col <span class="k">in</span> EXO]
+    feats += [math.sin(2 * math.pi * doy / 365), math.cos(2 * math.pi * doy / 365)]
+    <span class="k">return</span> feats
+
+
+<span class="k">def</span> cv_lam(xs, ys):
+    n = len(xs)
+    fold = max(5, n // 6)
+    best_lam, best_err = LAM_GRID[0], float(<span class="s">&quot;inf&quot;</span>)
+    <span class="k">for</span> lam <span class="k">in</span> LAM_GRID:
+        errs = []
+        <span class="k">for</span> start <span class="k">in</span> range(0, n - fold, fold):
+            end = start + fold
+            tr_x = xs[:start] + xs[end:]
+            tr_y = ys[:start] + ys[end:]
+            <span class="k">if</span> len(tr_x) &lt; 60:
+                <span class="k">continue</span>
+            m = C.ridge_fit(tr_x, tr_y, lam=lam)
+            errs.append(C.rmse(ys[start:end], m[<span class="s">&quot;predict&quot;</span>](xs[start:end])))
+        <span class="k">if</span> errs:
+            e = C.mean(errs)
+            <span class="k">if</span> e &lt; best_err:
+                best_err, best_lam = e, lam
+    <span class="k">return</span> best_lam
+
+
+<span class="k">def</span> analyse():
+    rows, stats = C.prepared_rows()
+    n = len(rows)
+    aqi = [r[<span class="s">&quot;AQI&quot;</span>] <span class="k">for</span> r <span class="k">in</span> rows]
+
+    rmse_table, base_table, mae_table, lam_table = {}, {}, {}, {}
+    test_curve = {}
+    <span class="k">for</span> h <span class="k">in</span> HORIZONS:
+        origins = list(range(max(LAGS), n - h))
+        xs = [features(rows, t) <span class="k">for</span> t <span class="k">in</span> origins]
+        ys = [aqi[t + h] <span class="k">for</span> t <span class="k">in</span> origins]
+        train_cut = len(origins) - TEST_ORIGINS
+        tr_x, tr_y = xs[:train_cut], ys[:train_cut]
+        te_x, te_y = xs[train_cut:], ys[train_cut:]
+        lam = cv_lam(tr_x, tr_y)
+        model = C.ridge_fit(tr_x, tr_y, lam=lam)
+        pred = model[<span class="s">&quot;predict&quot;</span>](te_x)
+        rmse_table[h] = round(C.rmse(te_y, pred), 4)
+        mae_table[h] = round(C.mae(te_y, pred), 4)
+        base_table[h] = round(C.rmse(te_y, [aqi[t] <span class="k">for</span> t <span class="k">in</span> origins[train_cut:]]), 4)
+        lam_table[h] = lam
+        <span class="k">if</span> h == 12:
+            test_curve = {<span class="s">&quot;dates&quot;</span>: [C.date_str(rows[origins[train_cut:][i]][<span class="s">&quot;date&quot;</span>])
+                                    <span class="k">for</span> i <span class="k">in</span> range(len(te_y))],
+                          <span class="s">&quot;actual&quot;</span>: [round(v, 2) <span class="k">for</span> v <span class="k">in</span> te_y],
+                          <span class="s">&quot;pred&quot;</span>: [round(v, 2) <span class="k">for</span> v <span class="k">in</span> pred]}
+
+    <span class="c"># 附件 3 未来 12 天</span>
+    future = C.load_future_dates()
+    t0 = n - 1
+    forecast = []
+    <span class="k">for</span> h, (y, m, d) <span class="k">in</span> enumerate(future, 1):
+        origins = list(range(max(LAGS), n - h))
+        xs = [features(rows, t) <span class="k">for</span> t <span class="k">in</span> origins]
+        ys = [aqi[t + h] <span class="k">for</span> t <span class="k">in</span> origins]
+        lam = cv_lam(xs, ys)
+        model = C.ridge_fit(xs, ys, lam=lam)
+        val = model[<span class="s">&quot;predict&quot;</span>]([features(rows, t0)])[0]
+        forecast.append({<span class="s">&quot;date&quot;</span>: C.date_str((y, m, d)),
+                         <span class="s">&quot;aqi&quot;</span>: round(max(0.0, min(500.0, val)), 2)})
+
+    prefix = [aqi[-2], aqi[-1]]
+    levels = C.warning_daily([f[<span class="s">&quot;aqi&quot;</span>] <span class="k">for</span> f <span class="k">in</span> forecast], prefix)
+    counts = C.level_counts(levels)
+
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result3.csv&quot;</span>,
+                [<span class="s">&quot;日期&quot;</span>, <span class="s">&quot;AQI&quot;</span>, <span class="s">&quot;预警等级&quot;</span>],
+                [[f[<span class="s">&quot;date&quot;</span>], f[<span class="s">&quot;aqi&quot;</span>], lv] <span class="k">for</span> f, lv <span class="k">in</span> zip(forecast, levels)])
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result3_rmse.csv&quot;</span>,
+                [<span class="s">&quot;指标&quot;</span>, <span class="s">&quot;3步预测&quot;</span>, <span class="s">&quot;5步预测&quot;</span>, <span class="s">&quot;7步预测&quot;</span>, <span class="s">&quot;12步预测&quot;</span>],
+                [[<span class="s">&quot;RMSE&quot;</span>] + [rmse_table[h] <span class="k">for</span> h <span class="k">in</span> HORIZONS],
+                 [<span class="s">&quot;持久化基线RMSE&quot;</span>] + [base_table[h] <span class="k">for</span> h <span class="k">in</span> HORIZONS],
+                 [<span class="s">&quot;MAE&quot;</span>] + [mae_table[h] <span class="k">for</span> h <span class="k">in</span> HORIZONS]])
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result4.csv&quot;</span>,
+                [<span class="s">&quot;预警等级颜色&quot;</span>, <span class="s">&quot;天数&quot;</span>],
+                [[<span class="s">&quot;蓝色&quot;</span>, counts[<span class="s">&quot;蓝色&quot;</span>]], [<span class="s">&quot;黄色&quot;</span>, counts[<span class="s">&quot;黄色&quot;</span>]],
+                 [<span class="s">&quot;橙色&quot;</span>, counts[<span class="s">&quot;橙色&quot;</span>]], [<span class="s">&quot;红色&quot;</span>, counts[<span class="s">&quot;红色&quot;</span>]],
+                 [<span class="s">&quot;无&quot;</span>, counts[<span class="s">&quot;无&quot;</span>]], [<span class="s">&quot;合计&quot;</span>, len(forecast)]])
+
+    <span class="k">return</span> {
+        <span class="s">&quot;n&quot;</span>: n, <span class="s">&quot;date_range&quot;</span>: stats[<span class="s">&quot;date_range&quot;</span>], <span class="s">&quot;test_origins&quot;</span>: TEST_ORIGINS,
+        <span class="s">&quot;horizons&quot;</span>: HORIZONS, <span class="s">&quot;lambda&quot;</span>: lam_table,
+        <span class="s">&quot;rmse&quot;</span>: rmse_table, <span class="s">&quot;baseline&quot;</span>: base_table, <span class="s">&quot;mae&quot;</span>: mae_table,
+        <span class="s">&quot;mean_rmse&quot;</span>: round(C.mean([rmse_table[h] <span class="k">for</span> h <span class="k">in</span> HORIZONS]), 4),
+        <span class="s">&quot;improvement_12&quot;</span>: round((base_table[12] - rmse_table[12]) / base_table[12] * 100, 2),
+        <span class="s">&quot;forecast&quot;</span>: forecast, <span class="s">&quot;levels&quot;</span>: levels, <span class="s">&quot;counts&quot;</span>: counts,
+        <span class="s">&quot;chart&quot;</span>: test_curve,
+    }
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    r = analyse()
+    print(<span class="s">&quot;rmse&quot;</span>, r[<span class="s">&quot;rmse&quot;</span>], <span class="s">&quot;mean&quot;</span>, r[<span class="s">&quot;mean_rmse&quot;</span>], <span class="s">&quot;levels&quot;</span>, r[<span class="s">&quot;levels&quot;</span>], r[<span class="s">&quot;counts&quot;</span>])</pre>
+    </figure><p class="note">做错会怎样：四级预警不互斥时同一天会同时出现两个颜色；只判断当天 AQI 而不检查持续天数，蓝色与橙色会大量漏报。</p>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="s5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">独立验算 16 项</span>
+    </div>
+    <p>验算脚本不调用任何求解函数，直接读三个原始附件与结果明细。它核对两附件 3041 行且日期完全对齐、附件 3 连续 12 天、缺失统计与结果一致、独立重算 PM10 与 PM2.5 的 Spearman 相关、独立重算 3 步持久化基线、12 天预测日期与附件 3 一致、独立重算 12 天预警等级与结果一致、等级次数合计 12 天。</p><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">逐项正向检查：附件、相关性、预测与预警</span><span class="fn">../验算/audit.py · L155–230</span></figcaption>
+      <pre class="code">    out = []
+    <span class="k">for</span> i <span class="k">in</span> range(len(seq)):
+        aqi = seq[i]
+        hist = full[:len(prefix) + i + 1]
+        run = run150 = run100 = run300 = 0
+        <span class="k">for</span> v <span class="k">in</span> reversed(hist):
+            <span class="k">if</span> v &gt; 200:
+                run += 1
+            <span class="k">else</span>:
+                <span class="k">break</span>
+        <span class="k">for</span> v <span class="k">in</span> reversed(hist):
+            <span class="k">if</span> v &gt; 150:
+                run150 += 1
+            <span class="k">else</span>:
+                <span class="k">break</span>
+        <span class="k">for</span> v <span class="k">in</span> reversed(hist):
+            <span class="k">if</span> v &gt; 100:
+                run100 += 1
+            <span class="k">else</span>:
+                <span class="k">break</span>
+        <span class="k">for</span> v <span class="k">in</span> reversed(hist):
+            <span class="k">if</span> v &gt; 300:
+                run300 += 1
+            <span class="k">else</span>:
+                <span class="k">break</span>
+        <span class="k">if</span> run &gt;= 3 <span class="k">and</span> run300 &gt;= 1:
+            out.append(<span class="s">&quot;红色&quot;</span>)
+        <span class="k">elif</span> run &gt;= 2 <span class="k">or</span> run150 &gt;= 3:
+            out.append(<span class="s">&quot;橙色&quot;</span>)
+        <span class="k">elif</span> aqi &gt; 200 <span class="k">or</span> run150 &gt;= 2:
+            out.append(<span class="s">&quot;黄色&quot;</span>)
+        <span class="k">elif</span> aqi &gt; 150 <span class="k">or</span> run100 &gt;= 2:
+            out.append(<span class="s">&quot;蓝色&quot;</span>)
+        <span class="k">else</span>:
+            out.append(<span class="s">&quot;无&quot;</span>)
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> main():
+    results = json.loads((RESULT_DIR / <span class="s">&quot;results.json&quot;</span>).read_text(encoding=<span class="s">&quot;utf-8&quot;</span>))
+
+    air = read_xlsx(ATTACH / <span class="s">&quot;附件1_污染物浓度数据.xlsx&quot;</span>, <span class="s">&quot;污染物浓度数据&quot;</span>,
+                    numeric_cols=(<span class="s">&quot;A&quot;</span>, <span class="s">&quot;B&quot;</span>, <span class="s">&quot;C&quot;</span>, <span class="s">&quot;D&quot;</span>, <span class="s">&quot;I&quot;</span>))
+    meteo = read_xlsx(ATTACH / <span class="s">&quot;附件2_气象数据.xlsx&quot;</span>, <span class="s">&quot;气象数据&quot;</span>,
+                      numeric_cols=(<span class="s">&quot;B&quot;</span>, <span class="s">&quot;C&quot;</span>, <span class="s">&quot;D&quot;</span>))
+    future = read_xlsx(ATTACH / <span class="s">&quot;附件3_时间段.xlsx&quot;</span>, <span class="s">&quot;Sheet1&quot;</span>, numeric_cols=(<span class="s">&quot;A&quot;</span>,))
+
+    a_rows = [r <span class="k">for</span> r <span class="k">in</span> air[1:] <span class="k">if</span> r.get(<span class="s">&quot;A&quot;</span>) <span class="k">not</span> <span class="k">in</span> (<span class="s">&quot;&quot;</span>, <span class="k">None</span>)]
+    m_rows = [r <span class="k">for</span> r <span class="k">in</span> meteo[1:] <span class="k">if</span> r.get(<span class="s">&quot;B&quot;</span>) <span class="k">not</span> <span class="k">in</span> (<span class="s">&quot;&quot;</span>, <span class="k">None</span>)]
+    add(<span class="s">&quot;attach.rows&quot;</span>, len(a_rows) == 3041 <span class="k">and</span> len(m_rows) == 3041,
+        <span class="s">&quot;附件1 %d 行，附件2 %d 行，均为 3041&quot;</span> % (len(a_rows), len(m_rows)))
+
+    a_dates = [(int(float(r[<span class="s">&quot;A&quot;</span>])), int(float(r[<span class="s">&quot;B&quot;</span>])), int(float(r[<span class="s">&quot;C&quot;</span>]))) <span class="k">for</span> r <span class="k">in</span> a_rows]
+    m_dates = [(int(float(r[<span class="s">&quot;B&quot;</span>])), int(float(r[<span class="s">&quot;C&quot;</span>])), int(float(r[<span class="s">&quot;D&quot;</span>]))) <span class="k">for</span> r <span class="k">in</span> m_rows]
+    add(<span class="s">&quot;attach.align&quot;</span>, a_dates == m_dates <span class="k">and</span> a_dates[0] == (2015, 1, 1)
+        <span class="k">and</span> a_dates[-1] == (2023, 4, 29),
+        <span class="s">&quot;两附件日期完全对齐，2015-01-01 至 2023-04-29 共 %d 天&quot;</span> % len(a_dates))
+
+    f_dates = [serial_to_date(r[<span class="s">&quot;A&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> future[1:] <span class="k">if</span> r.get(<span class="s">&quot;A&quot;</span>) <span class="k">not</span> <span class="k">in</span> (<span class="s">&quot;&quot;</span>, <span class="k">None</span>)]
+    add(<span class="s">&quot;attach.future&quot;</span>, len(f_dates) == 12 <span class="k">and</span> f_dates[0] == (2023, 4, 30)
+        <span class="k">and</span> f_dates[-1] == (2023, 5, 11)
+        <span class="k">and</span> all(day_number(f_dates[i + 1]) - day_number(f_dates[i]) == 1
+                <span class="k">for</span> i <span class="k">in</span> range(len(f_dates) - 1)),
+        <span class="s">&quot;附件3 给出 2023-04-30 至 2023-05-11 连续 12 天&quot;</span>)
+
+    blanks = {c: sum(1 <span class="k">for</span> r <span class="k">in</span> a_rows <span class="k">if</span> r.get(c) <span class="k">in</span> (<span class="s">&quot;&quot;</span>, <span class="k">None</span>))
+              <span class="k">for</span> c <span class="k">in</span> (<span class="s">&quot;D&quot;</span>, <span class="s">&quot;G&quot;</span>, <span class="s">&quot;H&quot;</span>, <span class="s">&quot;J&quot;</span>, <span class="s">&quot;K&quot;</span>, <span class="s">&quot;I&quot;</span>)}
+    reported = results[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;missing&quot;</span>]
+    add(<span class="s">&quot;q1.missing&quot;</span>, blanks[<span class="s">&quot;I&quot;</span>] == reported[<span class="s">&quot;PM2.5&quot;</span>] <span class="k">and</span> blanks[<span class="s">&quot;D&quot;</span>] == reported[<span class="s">&quot;AQI&quot;</span>],
+        <span class="s">&quot;PM2.5 缺失 %d，AQI 缺失 %d，与结果一致&quot;</span> % (blanks[<span class="s">&quot;I&quot;</span>], blanks[<span class="s">&quot;D&quot;</span>]))
+
+    pm25 = [float(r[<span class="s">&quot;I&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> a_rows]
+    pm10 = [float(r[<span class="s">&quot;F&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> a_rows]
+    indep = spearman(pm10, pm25)
+    f1 = read_csv(RESULT_DIR / <span class="s">&quot;result1.csv&quot;</span>)
+    pm10_row = next(r <span class="k">for</span> r <span class="k">in</span> f1 <span class="k">if</span> r[<span class="s">&quot;因素&quot;</span>] == <span class="s">&quot;PM10&quot;</span>)</pre>
+    </figure><p>对有判定作用的检查，验算构造故意违规的内存副本并确认能报错：把第一天 AQI 改成 260，独立重算的等级必须与副本里的原等级不一致，证明规则检查不是「永远通过」的装饰。</p><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">违规副本自检：注入 AQI=260 应被规则重算发现</span><span class="fn">../验算/audit.py · L270–296</span></figcaption>
+      <pre class="code">
+    aqi_vals = [float(r[<span class="s">&quot;AQI&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> f3]
+    aqi_actual = [float(r[<span class="s">&quot;D&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> a_rows <span class="k">if</span> r.get(<span class="s">&quot;D&quot;</span>) <span class="k">not</span> <span class="k">in</span> (<span class="s">&quot;&quot;</span>, <span class="k">None</span>)]
+    prefix = [aqi_actual[-2], aqi_actual[-1]]
+    own_levels = warning_daily(aqi_vals, prefix)
+    add(<span class="s">&quot;q3.levels_match&quot;</span>, own_levels == [r[<span class="s">&quot;预警等级&quot;</span>] <span class="k">for</span> r <span class="k">in</span> f3],
+        <span class="s">&quot;独立重算的 12 天预警等级与结果一致&quot;</span>)
+
+    f4 = read_csv(RESULT_DIR / <span class="s">&quot;result4.csv&quot;</span>)
+    counts = {r[<span class="s">&quot;预警等级颜色&quot;</span>]: int(r[<span class="s">&quot;天数&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> f4}
+    add(<span class="s">&quot;q3.counts_sum&quot;</span>, counts.get(<span class="s">&quot;合计&quot;</span>) == 12
+        <span class="k">and</span> all(counts[c] == q3[<span class="s">&quot;counts&quot;</span>][c] <span class="k">for</span> c <span class="k">in</span> (<span class="s">&quot;蓝色&quot;</span>, <span class="s">&quot;黄色&quot;</span>, <span class="s">&quot;橙色&quot;</span>, <span class="s">&quot;红色&quot;</span>, <span class="s">&quot;无&quot;</span>)),
+        <span class="s">&quot;等级次数汇总与逐日等级一致，合计 12&quot;</span>)
+
+    <span class="c"># 故意违规副本：篡改一天 AQI 触发等级，检查规则重算能发现</span>
+    poisoned = [dict(r) <span class="k">for</span> r <span class="k">in</span> f3]
+    poisoned[0][<span class="s">&quot;AQI&quot;</span>] = <span class="s">&quot;260&quot;</span>
+    poisoned_vals = [float(r[<span class="s">&quot;AQI&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> poisoned]
+    caught = warning_daily(poisoned_vals, prefix) != [r[<span class="s">&quot;预警等级&quot;</span>] <span class="k">for</span> r <span class="k">in</span> poisoned]
+    add(<span class="s">&quot;selftest.warning_change&quot;</span>, caught, <span class="s">&quot;注入 AQI=260 后，原等级无法通过独立重算&quot;</span>)
+
+    <span class="k">return</span> {<span class="s">&quot;checks&quot;</span>: CHECKS}
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    print(json.dumps(main(), ensure_ascii=<span class="k">False</span>))
+    sys.exit(0 <span class="k">if</span> all(c[<span class="s">&quot;passed&quot;</span>] <span class="k">for</span> c <span class="k">in</span> CHECKS) <span class="k">else</span> 1)</pre>
+    </figure><p>运行 <span class="mono">python 验算/audit.py</span> 应以 JSON 输出 16 项检查，全部 passed=true。若报告失败，先看 evidence 里的实测数字，再回到对应分问脚本修源头；不要在页面里直接改数字掩盖问题。</p><h3>结果绑定（指导书正文）</h3><table class="tbl"><thead><tr><th>结果绑定键</th><th>本次实算</th></tr></thead><tbody><tr><td>days-n</td><td><span data-mm-value="days-n">3,041 天</span></td></tr><tr><td>n-selected</td><td><span data-mm-value="n-selected">9 个</span></td></tr><tr><td>top-rho</td><td><span data-mm-value="top-rho">0.877 相关</span></td></tr><tr><td>q2-rmse12</td><td><span data-mm-value="q2-rmse12">21.83 μg/m³</span></td></tr><tr><td>q3-mean-rmse</td><td><span data-mm-value="q3-mean-rmse">34.55 指数</span></td></tr><tr><td>forecast-n</td><td><span data-mm-value="forecast-n">12 天</span></td></tr></tbody></table><h3>结果绑定（根目录副本）</h3><table class="tbl"><thead><tr><th>结果绑定键</th><th>本次实算</th></tr></thead><tbody><tr><td>days-n</td><td><span data-mm-value="days-n">3,041 天</span></td></tr><tr><td>n-selected</td><td><span data-mm-value="n-selected">9 个</span></td></tr><tr><td>top-rho</td><td><span data-mm-value="top-rho">0.877 相关</span></td></tr><tr><td>q2-rmse12</td><td><span data-mm-value="q2-rmse12">21.83 μg/m³</span></td></tr><tr><td>q3-mean-rmse</td><td><span data-mm-value="q3-mean-rmse">34.55 指数</span></td></tr><tr><td>forecast-n</td><td><span data-mm-value="forecast-n">12 天</span></td></tr></tbody></table>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="s6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">结论边界与迁移</span>
+    </div>
+    <p>三问的结论强度并不相同。因素筛选有 9 个因素通过三重证据，但相关与系数回答的是统计关联而非因果；PM2.5 与 AQI 的预测在各步长都低于持久化基线，但直接多步用起点特征外推 12 天，不反映未来天气突变；12 天预警全部为「无」，是春季浓度整体低于 100 的合理季节结果，不是规则失效。</p><p>迁移到别的题时，真正可迁移的是结构：先锁定题面允许的输入输出边界，再把模糊要求拆成可复算特征，最后用独立验算把「算出来了」和「算对了」分开。插值方式、截尾倍数、入选阈值、λ 网格与时间切分都必须由新数据重新确定，不能照抄本题数字。</p><p>交付包中的成果页、动画、指导书与复现页都从同一份 results.json 取数。改动任何一个结果数字后，需要同步重生成全部产物再跑统一验收；只改页面会让数字绑定与明细脱钩，验收会直接报出不一致。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

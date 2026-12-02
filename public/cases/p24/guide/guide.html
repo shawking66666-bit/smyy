@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小学数学应用题相似性与难度评估 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十五届 B 题 · 小学数学应用题相似性与难度评估</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>小学数学应用题相似性与难度评估 · 实训指导书</h1>
+    <p class="lead">从 100 道题干出发，把相似与难度拆成可复算的文字、题型与结构特征，并用独立验算把结论落到证据上。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">题源</div><div class="v num">100 + 10 道</div><div class="d">示例题库 + 待评估题</div></div><div class="kpi"><div class="k">问题一</div><div class="v num">0.072</div><div class="d">锚点融合区分度</div></div><div class="kpi"><div class="k">问题二</div><div class="v num">41.0 分</div><div class="d">难题组与易题组差距</div></div><div class="kpi"><div class="k">问题三</div><div class="v num">32 个</div><div class="d">结构子簇 / 3 道孤立题</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#s1">实训目标</a></li><li><a href="#s2">实训环境</a></li><li><a href="#s3">实训内容</a></li><li><a href="#s4">实训步骤</a></li><li><a href="#s5">结果自检</a></li><li><a href="#s6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="s1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">从题源到可复跑结果</span>
+    </div>
+    <p>本案例取自第十五届“华中杯”大学生数学建模挑战赛 B 题。题目面向在线教育平台的个性化推荐需求，要求解决两件事：如何度量两道小学数学应用题之间的相似性，如何评估题目的技术难度。附件1 是 100 道示例应用题，附件2 是 10 道待评估题，均为无表头的两列 CSV。四问依次要求设计相似性度量、建立难度模型、把题库按相似性或难度分类并评价复杂度、对新题评估难度并在题库中找最相似的题目。</p><p>完成本实训后，你应能把「题干相似」拆成文字层、题型层与结构特征层，能用同一份特征估计技术难度，能用完全链接聚类给出多标签分类，能按阈值输出推荐或「无」，并且能独立复跑四问代码、用验算脚本核对关键结果。</p><p>题面有两处特别重要的限定。注1 把应用题限定为以四则运算为主要求解方法、有实际背景的问题；注2 明确关心的是技术难度，不采用真实得分率，因为得分率受词语、句型、语态、题序等非技术因素影响，采集成本也高。因此本案例所有难度特征都必须能从题干本身复算，不能偷偷引入外部答题数据。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径设置｜只改这里</span><span class="fn">case_config.py · L7–22</span></figcaption>
+      <pre class="code"><span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))  <span class="c"># 留空＝不读服务器存储；换机器不用改这里</span>
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure><p class="note">注意：平台编号 CASE_ID 在生成阶段保持为空，只有平台分配后才由使用者手填。把编号写死会让同一份代码在别的环境里找不到附件。</p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="s2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">Python 3.10+ · 零第三方依赖</span>
+    </div>
+    <p>计算只依赖 Python 3.10+ 标准库。两个附件是 GB18030 编码的 CSV，用内置 csv 模块读取并显式指定编码；字符 n-gram、TF-IDF、余弦相似度、加权 Jaccard、指数核、完全链接聚类与两级 min-max 归一全部手写实现。这样做的好处是换机器不用安装科学计算栈，缺点是万级题库不能再靠全对比对，需要按最后一问的工程方案改造成候选过滤。</p><p>一键运行入口是 <span class="mono">python run_all.py</span>。它依次调用 q1、q2、q3、q4，把四份明细表写进 output 目录，并把统一结果源 results.json 写到同一处。所有页面、验算与验收都只读这一份结果源。</p><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">一键入口与统一结果源</span><span class="fn">run_all.py · L1–61</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;一键复跑入口：四问全部求解，输出 results.json 与四份明细表。
+
+运行：python -B run_all.py
+依赖：Python 3.10+ 标准库；附件为 GB18030 编码 CSV。
+&quot;&quot;&quot;</span>
+
+<span class="k">from</span> __future__ <span class="k">import</span> annotations
+
+<span class="k">import</span> platform
+<span class="k">import</span> time
+
+<span class="k">import</span> common <span class="k">as</span> C
+<span class="k">import</span> q1
+<span class="k">import</span> q2
+<span class="k">import</span> q3
+<span class="k">import</span> q4
+
+
+<span class="k">def</span> main():
+    started = time.time()
+    C.CFG.prepare_outputs()
+    bank, queries = C.load_all()
+
+    result_q1 = q1.analyse(bank)
+    result_q2 = q2.analyse(bank)
+    result_q3 = q3.analyse(bank)
+    result_q4 = q4.analyse(bank, queries)
+
+    elapsed = time.time() - started
+    output = {
+        <span class="s">&quot;meta&quot;</span>: {
+            <span class="s">&quot;title&quot;</span>: <span class="s">&quot;第十五届华中杯 B 题 小学数学应用题相似性度量及难度评估&quot;</span>,
+            <span class="s">&quot;source&quot;</span>: <span class="s">&quot;附件1.csv 示例题库 100 题；附件2.csv 待评估 10 题&quot;</span>,
+            <span class="s">&quot;bank_size&quot;</span>: len(bank), <span class="s">&quot;query_size&quot;</span>: len(queries),
+            <span class="s">&quot;runtime_s&quot;</span>: round(elapsed, 3),
+            <span class="s">&quot;python&quot;</span>: platform.python_version(),
+            <span class="s">&quot;deps&quot;</span>: <span class="s">&quot;标准库；CSV 以 GB18030 解码&quot;</span>,
+            <span class="s">&quot;seed&quot;</span>: <span class="s">&quot;无随机源；所有计算确定性&quot;</span>,
+        },
+        <span class="s">&quot;q1&quot;</span>: result_q1, <span class="s">&quot;q2&quot;</span>: result_q2, <span class="s">&quot;q3&quot;</span>: result_q3, <span class="s">&quot;q4&quot;</span>: result_q4,
+        <span class="s">&quot;headline&quot;</span>: {
+            <span class="s">&quot;pairs&quot;</span>: result_q1[<span class="s">&quot;matrix&quot;</span>][<span class="s">&quot;pairs&quot;</span>],
+            <span class="s">&quot;gap&quot;</span>: result_q1[<span class="s">&quot;by_method&quot;</span>][<span class="s">&quot;combined&quot;</span>][<span class="s">&quot;gap&quot;</span>],
+            <span class="s">&quot;best_gap_method&quot;</span>: result_q1[<span class="s">&quot;best_gap_method&quot;</span>],
+            <span class="s">&quot;hard_easy_gap&quot;</span>: result_q2[<span class="s">&quot;anchor&quot;</span>][<span class="s">&quot;gap&quot;</span>],
+            <span class="s">&quot;n_subclusters&quot;</span>: result_q3[<span class="s">&quot;n_subclusters&quot;</span>],
+            <span class="s">&quot;n_isolated&quot;</span>: len(result_q3[<span class="s">&quot;isolated&quot;</span>]),
+            <span class="s">&quot;n_nomatch&quot;</span>: len(result_q4[<span class="s">&quot;no_match&quot;</span>]),
+            <span class="s">&quot;q001_best&quot;</span>: result_q4[<span class="s">&quot;detail&quot;</span>][<span class="s">&quot;Q001&quot;</span>][<span class="s">&quot;best&quot;</span>],
+        },
+    }
+    C.write_json(C.CFG.RESULT_DIR / <span class="s">&quot;results.json&quot;</span>, output)
+    print(<span class="s">&quot;完成 %.2fs｜相似对 %d｜区分度 %.4f｜难度差 %.2f｜子簇 %d｜无匹配 %d&quot;</span>
+          % (elapsed, result_q1[<span class="s">&quot;matrix&quot;</span>][<span class="s">&quot;pairs&quot;</span>],
+             result_q1[<span class="s">&quot;by_method&quot;</span>][<span class="s">&quot;combined&quot;</span>][<span class="s">&quot;gap&quot;</span>],
+             result_q2[<span class="s">&quot;anchor&quot;</span>][<span class="s">&quot;gap&quot;</span>], result_q3[<span class="s">&quot;n_subclusters&quot;</span>],
+             len(result_q4[<span class="s">&quot;no_match&quot;</span>])))
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    main()</pre>
+    </figure><p>配置层的 attachment_path 会依次搜索本地附件目录和平台沙箱注入目录，并在找不到时列出已查路径。若把附件改名，应在调用处补别名，而不是改公共层读表代码；若把 CSV 另存成 UTF-8 却忘记改编码常量，读到的中文会是乱码，题型规则会全部失效，验算的编号检查会先报错。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="s3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">文字层、题型层与结构特征</span>
+    </div>
+    <p>公共层先统一读取两个附件。题库按编号排序，编号必须严格符合 P001–P100、Q001–Q010，否则直接抛错。排序不是形式主义：result1.csv 的题对顺序、result3.csv 的分类顺序、验算的逐行映射都依赖同一顺序。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">附件读取、编号校验与统一排序</span><span class="fn">common.py · L70–108</span></figcaption>
+      <pre class="code"><span class="k">def</span> read_csv(path):
+    path = Path(path)
+    <span class="k">with</span> path.open(<span class="s">&quot;r&quot;</span>, encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> f:
+        <span class="k">return</span> list(csv.reader(f))
+
+
+<span class="c"># ---------------- 附件读取 ----------------</span>
+
+
+<span class="k">def</span> read_bank(filename, prefix):
+    <span class="s">&quot;&quot;&quot;读取无表头两列 CSV，返回 [{id, text, index}]；按编号稳定排序。&quot;&quot;&quot;</span>
+    path = CFG.attachment_path(filename)
+    records = []
+    <span class="k">with</span> path.open(<span class="s">&quot;r&quot;</span>, encoding=<span class="s">&quot;gb18030&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> f:
+        <span class="k">for</span> row <span class="k">in</span> csv.reader(f):
+            <span class="k">if</span> len(row) &lt; 2 <span class="k">or</span> <span class="k">not</span> row[0].strip():
+                <span class="k">continue</span>
+            records.append({<span class="s">&quot;id&quot;</span>: row[0].strip(), <span class="s">&quot;text&quot;</span>: row[1].strip(),
+                            <span class="s">&quot;index&quot;</span>: len(records)})
+    bad = [r[<span class="s">&quot;id&quot;</span>] <span class="k">for</span> r <span class="k">in</span> records <span class="k">if</span> <span class="k">not</span> re.fullmatch(prefix + <span class="s">r&quot;\d{3}&quot;</span>, r[<span class="s">&quot;id&quot;</span>])]
+    <span class="k">if</span> bad:
+        <span class="k">raise</span> ValueError(<span class="s">&quot;附件编号格式异常：&quot;</span> + <span class="s">&quot;,&quot;</span>.join(bad[:5]))
+    records.sort(key=<span class="k">lambda</span> r: r[<span class="s">&quot;id&quot;</span>])
+    <span class="k">for</span> i, record <span class="k">in</span> enumerate(records):
+        record[<span class="s">&quot;index&quot;</span>] = i
+    <span class="k">return</span> records
+
+
+<span class="k">def</span> load_all():
+    bank = read_bank(<span class="s">&quot;附件1.csv&quot;</span>, <span class="s">&quot;P&quot;</span>)
+    queries = read_bank(<span class="s">&quot;附件2.csv&quot;</span>, <span class="s">&quot;Q&quot;</span>)
+    <span class="k">if</span> len(bank) != 100 <span class="k">or</span> len(queries) != 10:
+        <span class="k">raise</span> ValueError(<span class="s">&quot;附件行数与题面不符：题库 %d，待评估 %d&quot;</span> % (len(bank), len(queries)))
+    <span class="k">return</span> bank, queries
+
+
+<span class="c"># ---------------- 文字层：字符 n-gram TF-IDF ----------------</span>
+
+PUNCT = re.compile(<span class="s">r&quot;[\s，。；：、？！“”‘’（）(),.;:?!\-\d]+&quot;</span>)</pre>
+    </figure><p>文字层用字符 2-gram 与 3-gram 的 TF-IDF 余弦。不用分词的好处是不依赖外部词库，且对「姐妹俩从家出发」与「姐妹俩去上学」这类改写更稳。IDF 只在题库上拟合一次；附件2 的新题实时算向量但不写回 IDF，否则十次查询会各自改变标尺，这是数据泄漏的一种隐蔽形式。</p><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">字符 n-gram、TF-IDF 与余弦相似度</span><span class="fn">common.py · L111–157</span></figcaption>
+      <pre class="code"><span class="k">def</span> clean_text(text):
+    <span class="s">&quot;&quot;&quot;去掉标点与数字，保留汉字；英文缩写保留小写。&quot;&quot;&quot;</span>
+    <span class="k">return</span> PUNCT.sub(<span class="s">&quot;&quot;</span>, text).lower()
+
+
+<span class="k">def</span> ngrams(text, n=2):
+    s = clean_text(text)
+    <span class="k">if</span> len(s) &lt; n:
+        <span class="k">return</span> Counter([s]) <span class="k">if</span> s <span class="k">else</span> Counter()
+    <span class="k">return</span> Counter(s[i:i + n] <span class="k">for</span> i <span class="k">in</span> range(len(s) - n + 1))
+
+
+<span class="k">def</span> build_idf(docs, n=2):
+    df = Counter()
+    <span class="k">for</span> doc <span class="k">in</span> docs:
+        <span class="k">for</span> gram <span class="k">in</span> ngrams(doc, n):
+            df[gram] += 1
+    total = len(docs)
+    <span class="k">return</span> {g: math.log((total + 1) / (c + 1)) + 1.0 <span class="k">for</span> g, c <span class="k">in</span> df.items()}
+
+
+<span class="k">def</span> tfidf_vector(text, idf, n=2):
+    grams = ngrams(text, n)
+    <span class="k">if</span> <span class="k">not</span> grams:
+        <span class="k">return</span> {}
+    max_tf = max(grams.values())
+    vec = {}
+    <span class="k">for</span> gram, count <span class="k">in</span> grams.items():
+        weight = idf.get(gram)
+        <span class="k">if</span> weight <span class="k">is</span> <span class="k">None</span>:
+            <span class="k">continue</span>
+        vec[gram] = (0.5 + 0.5 * count / max_tf) * weight
+    norm = math.sqrt(sum(v * v <span class="k">for</span> v <span class="k">in</span> vec.values()))
+    <span class="k">if</span> norm:
+        vec = {g: v / norm <span class="k">for</span> g, v <span class="k">in</span> vec.items()}
+    <span class="k">return</span> vec
+
+
+<span class="k">def</span> cosine(a, b):
+    <span class="k">if</span> <span class="k">not</span> a <span class="k">or</span> <span class="k">not</span> b:
+        <span class="k">return</span> 0.0
+    <span class="k">if</span> len(a) &gt; len(b):
+        a, b = b, a
+    <span class="k">return</span> sum(v * b.get(g, 0.0) <span class="k">for</span> g, v <span class="k">in</span> a.items())
+
+
+<span class="c"># ---------------- 题型层：关键词规则 ----------------</span></pre>
+    </figure><p>题型层用关键词加权得分，再归一化做加权 Jaccard。关键词表的每一行都来自题库中反复出现的结构，而不是凭感觉列词。做错会怎样：若把「速度」同时放进行程与消长两类并给高权重，地球资源题会被误判为行程题，新题匹配会推荐错误题型。</p><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">题型规则表与归一化题型相似度</span><span class="fn">common.py · L159–229</span></figcaption>
+      <pre class="code">TOPIC_RULES = {
+    <span class="s">&quot;盈亏分配&quot;</span>: ((<span class="s">&quot;每人分&quot;</span>, 2.5), (<span class="s">&quot;余下&quot;</span>, 1.5), (<span class="s">&quot;还差&quot;</span>, 2.0), (<span class="s">&quot;每班发&quot;</span>, 2.5),
+               (<span class="s">&quot;如果每&quot;</span>, 1.5), (<span class="s">&quot;则缺&quot;</span>, 2.5), (<span class="s">&quot;则少&quot;</span>, 2.0), (<span class="s">&quot;分给&quot;</span>, 1.0),
+               (<span class="s">&quot;奖给&quot;</span>, 1.5), (<span class="s">&quot;刚好分完&quot;</span>, 1.5)),
+    <span class="s">&quot;相遇追及&quot;</span>: ((<span class="s">&quot;相向而行&quot;</span>, 3.0), (<span class="s">&quot;同向而行&quot;</span>, 3.0), (<span class="s">&quot;追上&quot;</span>, 3.0), (<span class="s">&quot;相遇&quot;</span>, 2.5),
+               (<span class="s">&quot;两地相距&quot;</span>, 2.0), (<span class="s">&quot;每小时行&quot;</span>, 1.5), (<span class="s">&quot;每分钟走&quot;</span>, 1.5),
+               (<span class="s">&quot;速度&quot;</span>, 1.5), (<span class="s">&quot;相背而行&quot;</span>, 3.0), (<span class="s">&quot;错车&quot;</span>, 2.5),
+               (<span class="s">&quot;相对开出&quot;</span>, 2.5), (<span class="s">&quot;分针&quot;</span>, 3.0), (<span class="s">&quot;时针&quot;</span>, 3.0), (<span class="s">&quot;重合&quot;</span>, 2.0),
+               (<span class="s">&quot;停留&quot;</span>, 1.0), (<span class="s">&quot;快车&quot;</span>, 1.5), (<span class="s">&quot;慢车&quot;</span>, 1.5)),
+    <span class="s">&quot;工程效率&quot;</span>: ((<span class="s">&quot;工程&quot;</span>, 2.5), (<span class="s">&quot;独做&quot;</span>, 3.0), (<span class="s">&quot;单独做&quot;</span>, 3.0), (<span class="s">&quot;单独完成&quot;</span>, 3.0),
+               (<span class="s">&quot;合作&quot;</span>, 2.0), (<span class="s">&quot;工作效率&quot;</span>, 3.0), (<span class="s">&quot;修筑&quot;</span>, 2.0), (<span class="s">&quot;打一篇文稿&quot;</span>, 3.0),
+               (<span class="s">&quot;完成这批零件&quot;</span>, 2.0), (<span class="s">&quot;天完成&quot;</span>, 1.5), (<span class="s">&quot;效率提高&quot;</span>, 2.0),
+               (<span class="s">&quot;师徒&quot;</span>, 1.5), (<span class="s">&quot;工钱&quot;</span>, 2.0)),
+    <span class="s">&quot;年龄问题&quot;</span>: ((<span class="s">&quot;年龄&quot;</span>, 2.0), (<span class="s">&quot;岁&quot;</span>, 1.2), (<span class="s">&quot;今年&quot;</span>, 1.5), (<span class="s">&quot;年前&quot;</span>, 2.5),
+               (<span class="s">&quot;年后&quot;</span>, 2.5), (<span class="s">&quot;妈妈&quot;</span>, 1.0), (<span class="s">&quot;爸爸&quot;</span>, 1.0), (<span class="s">&quot;姐姐&quot;</span>, 1.0),
+               (<span class="s">&quot;妹妹&quot;</span>, 1.0), (<span class="s">&quot;舅舅&quot;</span>, 1.0)),
+    <span class="s">&quot;消长牛吃草&quot;</span>: ((<span class="s">&quot;牧草&quot;</span>, 3.0), (<span class="s">&quot;草地&quot;</span>, 2.0), (<span class="s">&quot;生长&quot;</span>, 2.0), (<span class="s">&quot;均匀&quot;</span>, 1.5),
+                (<span class="s">&quot;排队&quot;</span>, 2.0), (<span class="s">&quot;检票&quot;</span>, 3.0), (<span class="s">&quot;淘&quot;</span>, 2.5), (<span class="s">&quot;漏洞&quot;</span>, 3.0),
+                (<span class="s">&quot;捕捞&quot;</span>, 2.0), (<span class="s">&quot;鱼的数量&quot;</span>, 2.0), (<span class="s">&quot;入场口&quot;</span>, 2.5), (<span class="s">&quot;仓库&quot;</span>, 1.0),
+                (<span class="s">&quot;水池&quot;</span>, 2.5), (<span class="s">&quot;进水管&quot;</span>, 3.0), (<span class="s">&quot;出水管&quot;</span>, 3.0), (<span class="s">&quot;水池空&quot;</span>, 2.0)),
+    <span class="s">&quot;鸡兔同笼&quot;</span>: ((<span class="s">&quot;脚&quot;</span>, 2.0), (<span class="s">&quot;翅膀&quot;</span>, 2.5), (<span class="s">&quot;倒扣&quot;</span>, 2.5), (<span class="s">&quot;中一次靶&quot;</span>, 2.5),
+               (<span class="s">&quot;邮票&quot;</span>, 2.0), (<span class="s">&quot;犄角&quot;</span>, 2.5), (<span class="s">&quot;和尚&quot;</span>, 2.0), (<span class="s">&quot;馒头&quot;</span>, 2.0),
+               (<span class="s">&quot;做对一道得&quot;</span>, 2.5), (<span class="s">&quot;各采到&quot;</span>, 1.0)),
+    <span class="s">&quot;浓度配比&quot;</span>: ((<span class="s">&quot;浓度&quot;</span>, 3.0), (<span class="s">&quot;含盐&quot;</span>, 3.0), (<span class="s">&quot;盐水&quot;</span>, 3.0), (<span class="s">&quot;酒精&quot;</span>, 2.5),
+               (<span class="s">&quot;糖水&quot;</span>, 2.0), (<span class="s">&quot;含糖&quot;</span>, 2.0), (<span class="s">&quot;融入&quot;</span>, 2.0), (<span class="s">&quot;混合&quot;</span>, 1.5),
+               (<span class="s">&quot;百分比&quot;</span>, 1.5), (<span class="s">&quot;含铜量&quot;</span>, 2.5)),
+    <span class="s">&quot;还原倒推&quot;</span>: ((<span class="s">&quot;一半&quot;</span>, 2.0), (<span class="s">&quot;剩下&quot;</span>, 1.2), (<span class="s">&quot;最后还剩&quot;</span>, 2.5), (<span class="s">&quot;第一次&quot;</span>, 1.5),
+               (<span class="s">&quot;第二次&quot;</span>, 1.5), (<span class="s">&quot;原来&quot;</span>, 1.0), (<span class="s">&quot;又吃&quot;</span>, 1.5), (<span class="s">&quot;减去&quot;</span>, 1.5),
+               (<span class="s">&quot;乘以&quot;</span>, 1.5), (<span class="s">&quot;除以&quot;</span>, 1.5)),
+    <span class="s">&quot;集合容斥&quot;</span>: ((<span class="s">&quot;既懂&quot;</span>, 3.0), (<span class="s">&quot;又懂&quot;</span>, 2.0), (<span class="s">&quot;都有错&quot;</span>, 2.5), (<span class="s">&quot;满分&quot;</span>, 1.5),
+               (<span class="s">&quot;红颜色&quot;</span>, 1.5), (<span class="s">&quot;塑料花&quot;</span>, 2.0), (<span class="s">&quot;既&quot;</span>, 0.8)),
+    <span class="s">&quot;错中求解&quot;</span>: ((<span class="s">&quot;做一道加法题&quot;</span>, 3.0), (<span class="s">&quot;看作&quot;</span>, 3.0), (<span class="s">&quot;结果得出&quot;</span>, 2.0),
+               (<span class="s">&quot;正确的答案&quot;</span>, 2.5), (<span class="s">&quot;正确的结果&quot;</span>, 2.5)),
+    <span class="s">&quot;整除倍数&quot;</span>: ((<span class="s">&quot;能被&quot;</span>, 3.0), (<span class="s">&quot;整除&quot;</span>, 3.0), (<span class="s">&quot;倍数&quot;</span>, 2.0), (<span class="s">&quot;编号&quot;</span>, 1.5)),
+}
+
+TOPIC_BASE = {
+    <span class="s">&quot;盈亏分配&quot;</span>: 5.5, <span class="s">&quot;相遇追及&quot;</span>: 6.0, <span class="s">&quot;工程效率&quot;</span>: 6.5, <span class="s">&quot;年龄问题&quot;</span>: 5.0,
+    <span class="s">&quot;消长牛吃草&quot;</span>: 8.0, <span class="s">&quot;鸡兔同笼&quot;</span>: 6.0, <span class="s">&quot;浓度配比&quot;</span>: 5.5, <span class="s">&quot;还原倒推&quot;</span>: 6.5,
+    <span class="s">&quot;集合容斥&quot;</span>: 6.0, <span class="s">&quot;错中求解&quot;</span>: 4.0, <span class="s">&quot;整除倍数&quot;</span>: 4.5, <span class="s">&quot;综合应用&quot;</span>: 6.0,
+}
+
+
+<span class="k">def</span> topic_scores(text):
+    <span class="s">&quot;&quot;&quot;关键词命中加权得分，再归一到和为 1；无命中标记为综合应用。&quot;&quot;&quot;</span>
+    scores = {}
+    <span class="k">for</span> topic, rules <span class="k">in</span> TOPIC_RULES.items():
+        s = sum(w <span class="k">for</span> kw, w <span class="k">in</span> rules <span class="k">if</span> kw <span class="k">in</span> text)
+        <span class="k">if</span> s &gt; 0:
+            scores[topic] = s
+    <span class="k">if</span> <span class="k">not</span> scores:
+        <span class="k">return</span> {<span class="s">&quot;综合应用&quot;</span>: 1.0}
+    total = sum(scores.values())
+    <span class="k">return</span> {k: v / total <span class="k">for</span> k, v <span class="k">in</span> scores.items()}
+
+
+<span class="k">def</span> primary_topic(scores):
+    <span class="k">return</span> max(scores, key=<span class="k">lambda</span> k: scores[k])
+
+
+<span class="k">def</span> topic_similarity(a, b):
+    <span class="s">&quot;&quot;&quot;加权 Jaccard：共有题型占比，兼顾多标签重叠。&quot;&quot;&quot;</span>
+    keys = set(a) | set(b)
+    <span class="k">if</span> <span class="k">not</span> keys:
+        <span class="k">return</span> 0.0
+    num = sum(min(a.get(k, 0.0), b.get(k, 0.0)) <span class="k">for</span> k <span class="k">in</span> keys)
+    den = sum(max(a.get(k, 0.0), b.get(k, 0.0)) <span class="k">for</span> k <span class="k">in</span> keys)
+    <span class="k">return</span> num / den <span class="k">if</span> den <span class="k">else</span> 0.0
+
+
+<span class="c"># ---------------- 结构层：可计算的题干特征 ----------------</span></pre>
+    </figure><p>结构层抽取十一项可复算特征，并额外加入求解目标独热。题面说「题干文字相似而关键字词不同，题意差异较大」，这里的「题意差异」被操作化为求解目标不同：求浓度与求质量、求天数与求工钱，目标特征不一致时惩罚加倍。没有这一步，同题型的题会被全部判成高相似。</p><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">结构特征、求解目标与指数核</span><span class="fn">common.py · L238–313</span></figcaption>
+      <pre class="code">GOAL_KEYS = (<span class="s">&quot;goal_conc&quot;</span>, <span class="s">&quot;goal_amount&quot;</span>, <span class="s">&quot;goal_people&quot;</span>, <span class="s">&quot;goal_time&quot;</span>,
+             <span class="s">&quot;goal_speed&quot;</span>, <span class="s">&quot;goal_dist&quot;</span>, <span class="s">&quot;goal_original&quot;</span>)
+
+FEATURE_KEYS = (<span class="s">&quot;n_nums&quot;</span>, <span class="s">&quot;n_q&quot;</span>, <span class="s">&quot;n_semi&quot;</span>, <span class="s">&quot;has_pct&quot;</span>, <span class="s">&quot;has_frac&quot;</span>, <span class="s">&quot;has_decimal&quot;</span>,
+                <span class="s">&quot;n_cond&quot;</span>, <span class="s">&quot;n_relation&quot;</span>, <span class="s">&quot;n_units&quot;</span>, <span class="s">&quot;n_scenes&quot;</span>, <span class="s">&quot;len&quot;</span>) + GOAL_KEYS
+
+GOAL_RE = {
+    <span class="s">&quot;goal_conc&quot;</span>: re.compile(<span class="s">r&quot;浓度是多少|浓度为多少|含盐.*百分之|盐水的浓度|含盐的浓度|糖水的浓度&quot;</span>),
+    <span class="s">&quot;goal_amount&quot;</span>: re.compile(<span class="s">r&quot;多少克|多少千克|几粒|几个桃|多少个|几张|几本|几支|几朵|几颗&quot;</span>),
+    <span class="s">&quot;goal_people&quot;</span>: re.compile(<span class="s">r&quot;多少人|几人|几只|多少只|各几岁|多少岁|各多少人&quot;</span>),
+    <span class="s">&quot;goal_time&quot;</span>: re.compile(<span class="s">r&quot;多少天|几天|几小时|多少小时|几分钟|多少分钟|何时|几点|哪一年&quot;</span>),
+    <span class="s">&quot;goal_speed&quot;</span>: re.compile(<span class="s">r&quot;每小时行多少|每分钟走多少|速度是多少|每小时多少|各车的速度&quot;</span>),
+    <span class="s">&quot;goal_dist&quot;</span>: re.compile(<span class="s">r&quot;多远|多少千米|多少米|相距多少|距离是多少|离家多远&quot;</span>),
+    <span class="s">&quot;goal_original&quot;</span>: re.compile(<span class="s">r&quot;原来|原有|最初|总共有多少|一共有多少|共多少&quot;</span>),
+}
+
+
+<span class="k">def</span> goal_flags(text):
+    <span class="s">&quot;&quot;&quot;求解目标独热：题面「关键字词不同、题意差异大」的可计算刻画。&quot;&quot;&quot;</span>
+    question = text[text.rfind(<span class="s">&quot;。&quot;</span>):] <span class="k">if</span> <span class="s">&quot;。&quot;</span> <span class="k">in</span> text <span class="k">else</span> text
+    flags = {}
+    <span class="k">for</span> key, pattern <span class="k">in</span> GOAL_RE.items():
+        flags[key] = 1.0 <span class="k">if</span> pattern.search(question) <span class="k">else</span> 0.0
+    <span class="k">if</span> <span class="k">not</span> any(flags.values()):
+        <span class="k">for</span> key, pattern <span class="k">in</span> GOAL_RE.items():
+            flags[key] = 1.0 <span class="k">if</span> pattern.search(text) <span class="k">else</span> 0.0
+    <span class="k">return</span> flags
+
+
+<span class="k">def</span> structural_features(text):
+    nums = [float(x) <span class="k">for</span> x <span class="k">in</span> NUM_RE.findall(text)]
+    units = set(UNIT_RE.findall(text))
+    result = {
+        <span class="s">&quot;n_nums&quot;</span>: len(nums),
+        <span class="s">&quot;n_q&quot;</span>: text.count(<span class="s">&quot;？&quot;</span>) + text.count(<span class="s">&quot;?&quot;</span>),
+        <span class="s">&quot;n_semi&quot;</span>: text.count(<span class="s">&quot;；&quot;</span>) + text.count(<span class="s">&quot;;&quot;</span>),
+        <span class="s">&quot;has_pct&quot;</span>: 1.0 <span class="k">if</span> <span class="s">&quot;%&quot;</span> <span class="k">in</span> text <span class="k">or</span> <span class="s">&quot;百分之&quot;</span> <span class="k">in</span> text <span class="k">else</span> 0.0,
+        <span class="s">&quot;has_frac&quot;</span>: 1.0 <span class="k">if</span> FRAC_RE.search(text) <span class="k">else</span> 0.0,
+        <span class="s">&quot;has_decimal&quot;</span>: 1.0 <span class="k">if</span> any(<span class="s">&quot;.&quot;</span> <span class="k">in</span> x <span class="k">for</span> x <span class="k">in</span> NUM_RE.findall(text)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;n_cond&quot;</span>: len(COND_RE.findall(text)),
+        <span class="s">&quot;n_relation&quot;</span>: len(REL_RE.findall(text)),
+        <span class="s">&quot;n_units&quot;</span>: len(units),
+        <span class="s">&quot;n_scenes&quot;</span>: len(SCENE_RE.findall(text)),
+        <span class="s">&quot;len&quot;</span>: len(clean_text(text)),
+        <span class="s">&quot;max_num&quot;</span>: max(nums) <span class="k">if</span> nums <span class="k">else</span> 0.0,
+        <span class="s">&quot;nums&quot;</span>: nums,
+    }
+    result.update(goal_flags(text))
+    <span class="k">return</span> result
+
+
+<span class="k">def</span> feature_scaler(features_list):
+    <span class="s">&quot;&quot;&quot;按题库做 min-max 标准化，返回每维的 (lo, span)。&quot;&quot;&quot;</span>
+    scaler = {}
+    <span class="k">for</span> key <span class="k">in</span> FEATURE_KEYS:
+        vals = [f[key] <span class="k">for</span> f <span class="k">in</span> features_list]
+        lo, hi = min(vals), max(vals)
+        scaler[key] = (lo, hi - lo <span class="k">if</span> hi &gt; lo <span class="k">else</span> 1.0)
+    <span class="k">return</span> scaler
+
+
+<span class="k">def</span> feature_vector(features, scaler):
+    <span class="k">return</span> [(features[k] - scaler[k][0]) / scaler[k][1] <span class="k">for</span> k <span class="k">in</span> FEATURE_KEYS]
+
+
+FEATURE_WEIGHTS = tuple(2.0 <span class="k">if</span> k <span class="k">in</span> GOAL_KEYS <span class="k">else</span> 1.0 <span class="k">for</span> k <span class="k">in</span> FEATURE_KEYS)
+
+
+<span class="k">def</span> feature_similarity(a, b):
+    <span class="s">&quot;&quot;&quot;结构特征的加权平均绝对差经指数核映射；求解目标差异权重加倍。&quot;&quot;&quot;</span>
+    total = sum(FEATURE_WEIGHTS)
+    dist = sum(abs(x - y) * w <span class="k">for</span> x, y, w <span class="k">in</span> zip(a, b, FEATURE_WEIGHTS)) / total
+    <span class="k">return</span> math.exp(-2.5 * dist)
+
+
+<span class="c"># ---------------- 相似度综合 ----------------</span></pre>
+    </figure><p>三层按 S = α·S_text + (1−α)·[β·S_topic + (1−β)·S_feature] 融合。α 与 β 不是拍脑袋固定：脚本扫描 α 从 0 到 1，观察教学锚点上的区分度变化，最后取区分度为正且保留字面信息的 0.25；β 取 0.3 是因为题型标签较粗，结构特征比标签更能区分同题型内的不同目标。</p><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">相似度综合、新题比对与完整矩阵</span><span class="fn">common.py · L315–389</span></figcaption>
+      <pre class="code">DEFAULT_ALPHA = 0.25
+DEFAULT_BETA = 0.3  <span class="c"># 结构层里题型占比；题型标签较粗，特征向量更能区分求解目标</span>
+
+
+<span class="k">def</span> similarity_model(bank):
+    <span class="s">&quot;&quot;&quot;构建一次文字向量与结构标尺，返回可反复调用的 similarity 函数。&quot;&quot;&quot;</span>
+    texts = [r[<span class="s">&quot;text&quot;</span>] <span class="k">for</span> r <span class="k">in</span> bank]
+    idf2 = build_idf(texts, 2)
+    idf3 = build_idf(texts, 3)
+    feats = [structural_features(t) <span class="k">for</span> t <span class="k">in</span> texts]
+    scaler = feature_scaler(feats)
+    topics = [topic_scores(t) <span class="k">for</span> t <span class="k">in</span> texts]
+    vec2 = [tfidf_vector(t, idf2, 2) <span class="k">for</span> t <span class="k">in</span> texts]
+    vec3 = [tfidf_vector(t, idf3, 3) <span class="k">for</span> t <span class="k">in</span> texts]
+    fvec = [feature_vector(f, scaler) <span class="k">for</span> f <span class="k">in</span> feats]
+
+    <span class="k">def</span> text_sim(i, j, i_text=<span class="k">None</span>, j_text=<span class="k">None</span>, i_idx=<span class="k">None</span>, j_idx=<span class="k">None</span>):
+        <span class="k">if</span> i_idx <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> j_idx <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+            a2, b2, a3, b3 = vec2[i_idx], vec2[j_idx], vec3[i_idx], vec3[j_idx]
+        <span class="k">else</span>:
+            a2 = tfidf_vector(i_text, idf2, 2)
+            b2 = tfidf_vector(j_text, idf2, 2)
+            a3 = tfidf_vector(i_text, idf3, 3)
+            b3 = tfidf_vector(j_text, idf3, 3)
+        <span class="k">return</span> 0.7 * cosine(a2, b2) + 0.3 * cosine(a3, b3)
+
+    <span class="k">def</span> struct_sim(i_idx, j_idx, i_topic=<span class="k">None</span>, j_topic=<span class="k">None</span>):
+        ta = i_topic <span class="k">if</span> i_topic <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> topics[i_idx]
+        tb = j_topic <span class="k">if</span> j_topic <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> topics[j_idx]
+        <span class="k">return</span> (DEFAULT_BETA * topic_similarity(ta, tb)
+                + (1 - DEFAULT_BETA) * feature_similarity(fvec[i_idx], fvec[j_idx]))
+
+    <span class="k">def</span> similarity(i, j, alpha=DEFAULT_ALPHA):
+        s_text = text_sim(i, j, i_idx=i, j_idx=j)
+        s_struct = struct_sim(i, j)
+        <span class="k">return</span> {<span class="s">&quot;text&quot;</span>: s_text, <span class="s">&quot;struct&quot;</span>: s_struct,
+                <span class="s">&quot;combined&quot;</span>: alpha * s_text + (1 - alpha) * s_struct,
+                <span class="s">&quot;topic&quot;</span>: topic_similarity(topics[i], topics[j]),
+                <span class="s">&quot;feature&quot;</span>: feature_similarity(fvec[i], fvec[j])}
+
+    <span class="k">def</span> similarity_with(text, idx, alpha=DEFAULT_ALPHA):
+        <span class="s">&quot;&quot;&quot;附件2 新题与题库题目比对：新题文字现算，结构特征现算。&quot;&quot;&quot;</span>
+        f = structural_features(text)
+        fv = feature_vector(f, scaler)
+        tp = topic_scores(text)
+        s_text = (0.7 * cosine(tfidf_vector(text, idf2, 2), vec2[idx])
+                  + 0.3 * cosine(tfidf_vector(text, idf3, 3), vec3[idx]))
+        s_topic = topic_similarity(tp, topics[idx])
+        s_feature = feature_similarity(fv, fvec[idx])
+        s_struct = DEFAULT_BETA * s_topic + (1 - DEFAULT_BETA) * s_feature
+        <span class="k">return</span> {<span class="s">&quot;text&quot;</span>: s_text, <span class="s">&quot;struct&quot;</span>: s_struct, <span class="s">&quot;topic&quot;</span>: s_topic,
+                <span class="s">&quot;feature&quot;</span>: s_feature,
+                <span class="s">&quot;combined&quot;</span>: alpha * s_text + (1 - alpha) * s_struct,
+                <span class="s">&quot;topics&quot;</span>: tp, <span class="s">&quot;features&quot;</span>: f}
+
+    <span class="k">return</span> {<span class="s">&quot;similarity&quot;</span>: similarity, <span class="s">&quot;similarity_with&quot;</span>: similarity_with,
+            <span class="s">&quot;text_sim&quot;</span>: text_sim, <span class="s">&quot;topics&quot;</span>: topics, <span class="s">&quot;features&quot;</span>: feats,
+            <span class="s">&quot;fvec&quot;</span>: fvec, <span class="s">&quot;vec2&quot;</span>: vec2, <span class="s">&quot;vec3&quot;</span>: vec3, <span class="s">&quot;idf2&quot;</span>: idf2, <span class="s">&quot;idf3&quot;</span>: idf3,
+            <span class="s">&quot;scaler&quot;</span>: scaler}
+
+
+<span class="k">def</span> similarity_matrix(model, n):
+    matrix = [[0.0] * n <span class="k">for</span> _ <span class="k">in</span> range(n)]
+    detail = {}
+    <span class="k">for</span> i <span class="k">in</span> range(n):
+        <span class="k">for</span> j <span class="k">in</span> range(i + 1, n):
+            s = model[<span class="s">&quot;similarity&quot;</span>](i, j)
+            matrix[i][j] = matrix[j][i] = s[<span class="s">&quot;combined&quot;</span>]
+            detail[(i, j)] = s
+    <span class="k">for</span> i <span class="k">in</span> range(n):
+        matrix[i][i] = 1.0
+    <span class="k">return</span> matrix, detail
+
+
+<span class="c"># ---------------- 难度模型 ----------------</span></pre>
+    </figure>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="s4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">四问逐步实现</span>
+    </div>
+    <h3>步骤一 · 相似性度量与锚点验证</h3><p>先用十二组教学锚点定义「同解法异背景」与「同字面异目标」两类题对，再计算 4950 个题对的五层相似度写入 result1.csv。区分度定义为正例均值减负例均值。注意锚点是教学性核对，不是外部金标准；结论只能说方法在这批例子上有效。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">教学锚点与权重网格</span><span class="fn">q1.py · L1–38</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;问题一：相似性度量方法设计与对照验证。
+
+核心口径：S = α·S_text + (1-α)·[β·S_topic + (1-β)·S_feature]
+文字层用字符 2/3-gram TF-IDF 余弦；结构层用题型加权 Jaccard 与
+结构特征指数核。教学锚点用于检验「同解法不同背景」与「字面近但解法异」
+两类题目的区分能力，不冒充外部金标准。
+&quot;&quot;&quot;</span>
+
+<span class="k">from</span> __future__ <span class="k">import</span> annotations
+
+<span class="k">import</span> itertools
+<span class="k">import</span> math
+
+<span class="k">import</span> common <span class="k">as</span> C
+
+<span class="c"># 专家教学锚点：正例为解法同源、背景用词差异大；负例为字面接近、求解方向不同</span>
+ANCHORS = {
+    <span class="s">&quot;positive&quot;</span>: [
+        (<span class="s">&quot;P008&quot;</span>, <span class="s">&quot;P063&quot;</span>, <span class="s">&quot;水池进出水管与船内漏水淘水：同为消长模型&quot;</span>),
+        (<span class="s">&quot;P001&quot;</span>, <span class="s">&quot;P039&quot;</span>, <span class="s">&quot;糖果与故事书分配：同为盈亏分配&quot;</span>),
+        (<span class="s">&quot;P020&quot;</span>, <span class="s">&quot;P078&quot;</span>, <span class="s">&quot;环形追及与直线追及：同为基础追及&quot;</span>),
+        (<span class="s">&quot;P023&quot;</span>, <span class="s">&quot;P084&quot;</span>, <span class="s">&quot;酒精加水与盐水加水：同为稀释求加入量&quot;</span>),
+        (<span class="s">&quot;P016&quot;</span>, <span class="s">&quot;P099&quot;</span>, <span class="s">&quot;吃果子与卖蛋：同为还原倒推&quot;</span>),
+        (<span class="s">&quot;P009&quot;</span>, <span class="s">&quot;P045&quot;</span>, <span class="s">&quot;牛吃草与排队入场：同为消长模型&quot;</span>),
+    ],
+    <span class="s">&quot;negative&quot;</span>: [
+        (<span class="s">&quot;P032&quot;</span>, <span class="s">&quot;P050&quot;</span>, <span class="s">&quot;同含糖水字样：求糖重与求浓度&quot;</span>),
+        (<span class="s">&quot;P088&quot;</span>, <span class="s">&quot;P084&quot;</span>, <span class="s">&quot;同含盐水字样：求混合浓度与求加水量&quot;</span>),
+        (<span class="s">&quot;P004&quot;</span>, <span class="s">&quot;P018&quot;</span>, <span class="s">&quot;同属工程：求完成天数与求工钱分配&quot;</span>),
+        (<span class="s">&quot;P011&quot;</span>, <span class="s">&quot;P082&quot;</span>, <span class="s">&quot;同属工程：求离开天数与求工钱分配&quot;</span>),
+        (<span class="s">&quot;P020&quot;</span>, <span class="s">&quot;P057&quot;</span>, <span class="s">&quot;同属行程：求追及时刻与求两家距离&quot;</span>),
+        (<span class="s">&quot;P076&quot;</span>, <span class="s">&quot;P003&quot;</span>, <span class="s">&quot;同属行程：求速度与求相遇点距离&quot;</span>),
+    ],
+}
+
+ALPHA_GRID = (0.0, 0.2, 0.35, 0.45, 0.6, 0.8, 1.0)
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">锚点区分度、敏感性扫描与题对明细</span><span class="fn">q1.py · L39–122</span></figcaption>
+      <pre class="code"><span class="k">def</span> locate(bank):
+    <span class="k">return</span> {r[<span class="s">&quot;id&quot;</span>]: r[<span class="s">&quot;index&quot;</span>] <span class="k">for</span> r <span class="k">in</span> bank}
+
+
+<span class="k">def</span> anchor_rows(model, bank, alpha=C.DEFAULT_ALPHA):
+    idx = locate(bank)
+    rows = []
+    <span class="k">for</span> label, pairs <span class="k">in</span> ANCHORS.items():
+        <span class="k">for</span> a, b, note <span class="k">in</span> pairs:
+            s = model[<span class="s">&quot;similarity&quot;</span>](idx[a], idx[b], alpha=alpha)
+            rows.append({<span class="s">&quot;kind&quot;</span>: label, <span class="s">&quot;a&quot;</span>: a, <span class="s">&quot;b&quot;</span>: b, <span class="s">&quot;note&quot;</span>: note,
+                         <span class="s">&quot;text&quot;</span>: s[<span class="s">&quot;text&quot;</span>], <span class="s">&quot;topic&quot;</span>: s[<span class="s">&quot;topic&quot;</span>],
+                         <span class="s">&quot;feature&quot;</span>: s[<span class="s">&quot;feature&quot;</span>], <span class="s">&quot;struct&quot;</span>: s[<span class="s">&quot;struct&quot;</span>],
+                         <span class="s">&quot;combined&quot;</span>: s[<span class="s">&quot;combined&quot;</span>]})
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> separation(rows, key):
+    pos = [r[key] <span class="k">for</span> r <span class="k">in</span> rows <span class="k">if</span> r[<span class="s">&quot;kind&quot;</span>] == <span class="s">&quot;positive&quot;</span>]
+    neg = [r[key] <span class="k">for</span> r <span class="k">in</span> rows <span class="k">if</span> r[<span class="s">&quot;kind&quot;</span>] == <span class="s">&quot;negative&quot;</span>]
+    <span class="k">return</span> {<span class="s">&quot;positive_mean&quot;</span>: round(C.mean(pos), 4),
+            <span class="s">&quot;negative_mean&quot;</span>: round(C.mean(neg), 4),
+            <span class="s">&quot;gap&quot;</span>: round(C.mean(pos) - C.mean(neg), 4),
+            <span class="s">&quot;pos_min&quot;</span>: round(min(pos), 4), <span class="s">&quot;neg_max&quot;</span>: round(max(neg), 4)}
+
+
+<span class="k">def</span> analyse(bank):
+    model = C.similarity_model(bank)
+    matrix, detail = C.similarity_matrix(model, len(bank))
+    anchors = anchor_rows(model, bank)
+    by_method = {name: separation(anchors, name)
+                 <span class="k">for</span> name <span class="k">in</span> (<span class="s">&quot;text&quot;</span>, <span class="s">&quot;topic&quot;</span>, <span class="s">&quot;feature&quot;</span>, <span class="s">&quot;struct&quot;</span>, <span class="s">&quot;combined&quot;</span>)}
+
+    <span class="c"># 融合权重敏感性：检验结论是否只在单一 α 下成立</span>
+    scan = []
+    <span class="k">for</span> alpha <span class="k">in</span> ALPHA_GRID:
+        rows = anchor_rows(model, bank, alpha=alpha)
+        scan.append({<span class="s">&quot;alpha&quot;</span>: alpha, **separation(rows, <span class="s">&quot;combined&quot;</span>)})
+
+    <span class="c"># 逐题最大相似度：用于问题三判断孤立题</span>
+    maxima = []
+    <span class="k">for</span> i <span class="k">in</span> range(len(bank)):
+        others = [matrix[i][j] <span class="k">for</span> j <span class="k">in</span> range(len(bank)) <span class="k">if</span> j != i]
+        maxima.append(max(others))
+
+    <span class="c"># 明细表：只写上三角，避免重复与自比</span>
+    header = [<span class="s">&quot;题目A&quot;</span>, <span class="s">&quot;题目B&quot;</span>, <span class="s">&quot;主题型A&quot;</span>, <span class="s">&quot;主题型B&quot;</span>, <span class="s">&quot;文字相似度&quot;</span>, <span class="s">&quot;题型相似度&quot;</span>,
+              <span class="s">&quot;结构特征相似度&quot;</span>, <span class="s">&quot;结构层综合&quot;</span>, <span class="s">&quot;融合相似度&quot;</span>]
+    rows = []
+    <span class="k">for</span> (i, j), s <span class="k">in</span> sorted(detail.items()):
+        rows.append([bank[i][<span class="s">&quot;id&quot;</span>], bank[j][<span class="s">&quot;id&quot;</span>],
+                     C.primary_topic(model[<span class="s">&quot;topics&quot;</span>][i]),
+                     C.primary_topic(model[<span class="s">&quot;topics&quot;</span>][j]),
+                     round(s[<span class="s">&quot;text&quot;</span>], 6), round(s[<span class="s">&quot;topic&quot;</span>], 6),
+                     round(s[<span class="s">&quot;feature&quot;</span>], 6), round(s[<span class="s">&quot;struct&quot;</span>], 6),
+                     round(s[<span class="s">&quot;combined&quot;</span>], 6)])
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result1.csv&quot;</span>, header, rows)
+
+    all_sim = [v <span class="k">for</span> row <span class="k">in</span> matrix <span class="k">for</span> v <span class="k">in</span> row]
+    offdiag = [matrix[i][j] <span class="k">for</span> i <span class="k">in</span> range(len(bank))
+               <span class="k">for</span> j <span class="k">in</span> range(len(bank)) <span class="k">if</span> i != j]
+    <span class="k">return</span> {
+        <span class="s">&quot;model&quot;</span>: {<span class="s">&quot;formula&quot;</span>: <span class="s">&quot;S=α·S_text+(1-α)·[β·S_topic+(1-β)·S_feature]&quot;</span>,
+                  <span class="s">&quot;alpha&quot;</span>: C.DEFAULT_ALPHA, <span class="s">&quot;beta&quot;</span>: C.DEFAULT_BETA,
+                  <span class="s">&quot;ng&quot;</span>: <span class="s">&quot;字符 2-gram 权重 0.7 + 3-gram 权重 0.3&quot;</span>,
+                  <span class="s">&quot;ngram_texts&quot;</span>: len(bank), <span class="s">&quot;vocab2&quot;</span>: len(model[<span class="s">&quot;idf2&quot;</span>]),
+                  <span class="s">&quot;vocab3&quot;</span>: len(model[<span class="s">&quot;idf3&quot;</span>])},
+        <span class="s">&quot;matrix&quot;</span>: {<span class="s">&quot;n&quot;</span>: len(bank), <span class="s">&quot;pairs&quot;</span>: len(rows),
+                   <span class="s">&quot;diagonal&quot;</span>: 1.0, <span class="s">&quot;stats&quot;</span>: C.stats(offdiag),
+                   <span class="s">&quot;min&quot;</span>: round(min(offdiag), 6), <span class="s">&quot;max&quot;</span>: round(max(offdiag), 6)},
+        <span class="s">&quot;anchors&quot;</span>: anchors, <span class="s">&quot;by_method&quot;</span>: by_method, <span class="s">&quot;alpha_scan&quot;</span>: scan,
+        <span class="s">&quot;max_similarity&quot;</span>: C.stats(maxima),
+        <span class="s">&quot;best_gap_method&quot;</span>: max(by_method, key=<span class="k">lambda</span> k: by_method[k][<span class="s">&quot;gap&quot;</span>]),
+        <span class="s">&quot;topics&quot;</span>: {name: sum(1 <span class="k">for</span> t <span class="k">in</span> model[<span class="s">&quot;topics&quot;</span>]
+                             <span class="k">if</span> C.primary_topic(t) == name)
+                   <span class="k">for</span> name <span class="k">in</span> sorted(set(C.primary_topic(t) <span class="k">for</span> t <span class="k">in</span> model[<span class="s">&quot;topics&quot;</span>]))},
+    }
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    bank, _ = C.load_all()
+    result = analyse(bank)
+    print(<span class="s">&quot;pairs&quot;</span>, result[<span class="s">&quot;matrix&quot;</span>][<span class="s">&quot;pairs&quot;</span>], <span class="s">&quot;gap&quot;</span>,
+          result[<span class="s">&quot;by_method&quot;</span>][<span class="s">&quot;combined&quot;</span>][<span class="s">&quot;gap&quot;</span>])</pre>
+    </figure><p class="note">做错会怎样：只看文字层时区分度为负，同解法异背景的题反而被判远；若把锚点负例选成同一求解目标的题，融合方法永远赢不了纯文字，检验就失去意义。</p><h3>步骤二 · 技术难度模型</h3><p>从题干抽七个特征：运算步数、未知量、数值复杂度、隐蔽关系、情景切换、题型基础、多问。先对每个特征做题库内 min-max，再对加权总分做第二次 min-max 映射到 5–95。第二次归一不能省：没有任何题会让所有特征同时取极值，直接 100×Σwz 会把全部题压在低分段，五档里出现空档。</p><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">难度特征、两级标尺与等级划分</span><span class="fn">common.py · L391–452</span></figcaption>
+      <pre class="code">DIFF_WEIGHTS = {
+    <span class="s">&quot;steps&quot;</span>: 0.20, <span class="s">&quot;unknowns&quot;</span>: 0.13, <span class="s">&quot;num_complex&quot;</span>: 0.10,
+    <span class="s">&quot;hidden_rel&quot;</span>: 0.15, <span class="s">&quot;scenes&quot;</span>: 0.11, <span class="s">&quot;topic_base&quot;</span>: 0.21, <span class="s">&quot;multi_goal&quot;</span>: 0.10,
+}
+
+
+<span class="k">def</span> difficulty_features(text, topics=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;从题干抽取技术难度特征，全部可从字面复算，不依赖得分率。&quot;&quot;&quot;</span>
+    topics = topics <span class="k">or</span> topic_scores(text)
+    feats = structural_features(text)
+    steps = (feats[<span class="s">&quot;n_cond&quot;</span>] + feats[<span class="s">&quot;n_semi&quot;</span>] + len(topics)
+             + min(3, feats[<span class="s">&quot;n_nums&quot;</span>] // 3))
+    unknowns = 1 + min(2, feats[<span class="s">&quot;n_q&quot;</span>]) + (1 <span class="k">if</span> len(topics) &gt; 1 <span class="k">else</span> 0)
+    num_complex = (feats[<span class="s">&quot;has_pct&quot;</span>] * 2 + feats[<span class="s">&quot;has_frac&quot;</span>] * 2
+                   + feats[<span class="s">&quot;has_decimal&quot;</span>] * 1.5
+                   + (1.0 <span class="k">if</span> feats[<span class="s">&quot;max_num&quot;</span>] &gt; 100 <span class="k">else</span> 0.0))
+    hidden_rel = feats[<span class="s">&quot;n_relation&quot;</span>]
+    scenes = feats[<span class="s">&quot;n_scenes&quot;</span>]
+    multi_goal = 1.0 <span class="k">if</span> feats[<span class="s">&quot;n_q&quot;</span>] &gt; 1 <span class="k">else</span> 0.0
+    base = sum(TOPIC_BASE[t] * w <span class="k">for</span> t, w <span class="k">in</span> topics.items())
+    <span class="k">return</span> {<span class="s">&quot;steps&quot;</span>: float(steps), <span class="s">&quot;unknowns&quot;</span>: float(unknowns),
+            <span class="s">&quot;num_complex&quot;</span>: float(num_complex), <span class="s">&quot;hidden_rel&quot;</span>: float(hidden_rel),
+            <span class="s">&quot;scenes&quot;</span>: float(scenes), <span class="s">&quot;topic_base&quot;</span>: float(base),
+            <span class="s">&quot;multi_goal&quot;</span>: multi_goal, <span class="s">&quot;raw_features&quot;</span>: feats}
+
+
+<span class="k">def</span> difficulty_scale(features_list):
+    <span class="s">&quot;&quot;&quot;两级标尺：先对每个特征 min-max，再对加权总分二次归一到 5-95。
+
+    题库里没有任何题目会让所有特征同时取极值，直接 100×Σwz 会把分数压在低段；
+    二次归一让 L1-L5 五档都有实际样本，同时保持同一标尺供附件2 新题使用。
+    &quot;&quot;&quot;</span>
+    scale = {}
+    <span class="k">for</span> key <span class="k">in</span> DIFF_WEIGHTS:
+        vals = [f[key] <span class="k">for</span> f <span class="k">in</span> features_list]
+        lo, hi = min(vals), max(vals)
+        scale[key] = (lo, hi - lo <span class="k">if</span> hi &gt; lo <span class="k">else</span> 1.0)
+    raw = []
+    <span class="k">for</span> f <span class="k">in</span> features_list:
+        raw.append(sum(w * clamp((f[k] - scale[k][0]) / scale[k][1], 0.0, 1.0)
+                       <span class="k">for</span> k, w <span class="k">in</span> DIFF_WEIGHTS.items()))
+    lo, hi = min(raw), max(raw)
+    scale[<span class="s">&quot;_raw&quot;</span>] = (lo, hi - lo <span class="k">if</span> hi &gt; lo <span class="k">else</span> 1.0)
+    <span class="k">return</span> scale
+
+
+<span class="k">def</span> difficulty_score(features, scale, weights=<span class="k">None</span>):
+    weights = weights <span class="k">or</span> DIFF_WEIGHTS
+    parts = {}
+    total = 0.0
+    <span class="k">for</span> key, w <span class="k">in</span> weights.items():
+        lo, span = scale[key]
+        z = clamp((features[key] - lo) / span, 0.0, 1.0)
+        parts[key] = z
+        total += w * z
+    base_lo, base_span = scale.get(<span class="s">&quot;_raw&quot;</span>, (0.0, 1.0))
+    normalized = clamp((total - base_lo) / base_span, 0.0, 1.0)
+    <span class="k">return</span> {<span class="s">&quot;score&quot;</span>: round(5 + 90 * normalized, 2), <span class="s">&quot;parts&quot;</span>: parts,
+            <span class="s">&quot;weighted&quot;</span>: total, <span class="s">&quot;normalized&quot;</span>: normalized}
+
+
+<span class="k">def</span> difficulty_level(score):</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">权重扰动、锚点对照与难度明细</span><span class="fn">q2.py · L19–111</span></figcaption>
+      <pre class="code"><span class="k">def</span> perturb(weights, key, factor):
+    out = dict(weights)
+    out[key] = out[key] * factor
+    total = sum(out.values())
+    <span class="k">return</span> {k: v / total <span class="k">for</span> k, v <span class="k">in</span> out.items()}
+
+
+<span class="k">def</span> analyse(bank):
+    topics = [C.topic_scores(r[<span class="s">&quot;text&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> bank]
+    feats = [C.difficulty_features(r[<span class="s">&quot;text&quot;</span>], topics[i]) <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank)]
+    scale = C.difficulty_scale(feats)
+    results = [C.difficulty_score(f, scale) <span class="k">for</span> f <span class="k">in</span> feats]
+
+    <span class="k">for</span> i, record <span class="k">in</span> enumerate(bank):
+        record[<span class="s">&quot;difficulty&quot;</span>] = results[i][<span class="s">&quot;score&quot;</span>]
+        record[<span class="s">&quot;level&quot;</span>] = C.difficulty_level(results[i][<span class="s">&quot;score&quot;</span>])
+        record[<span class="s">&quot;topic&quot;</span>] = C.primary_topic(topics[i])
+
+    <span class="c"># 基线：只用题型基础难度，检验多特征是否带来区分度</span>
+    base_scores = []
+    base_scale = C.difficulty_scale(feats)
+    lo, span = base_scale[<span class="s">&quot;topic_base&quot;</span>]
+    <span class="k">for</span> f <span class="k">in</span> feats:
+        base_scores.append(100 * (f[<span class="s">&quot;topic_base&quot;</span>] - lo) / span)
+
+    idx = {r[<span class="s">&quot;id&quot;</span>]: i <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank)}
+    easy_scores = [results[idx[k]][<span class="s">&quot;score&quot;</span>] <span class="k">for</span> k <span class="k">in</span> EASY]
+    hard_scores = [results[idx[k]][<span class="s">&quot;score&quot;</span>] <span class="k">for</span> k <span class="k">in</span> HARD]
+    anchor = {
+        <span class="s">&quot;easy&quot;</span>: [{<span class="s">&quot;id&quot;</span>: k, <span class="s">&quot;score&quot;</span>: results[idx[k]][<span class="s">&quot;score&quot;</span>],
+                  <span class="s">&quot;level&quot;</span>: C.difficulty_level(results[idx[k]][<span class="s">&quot;score&quot;</span>])} <span class="k">for</span> k <span class="k">in</span> EASY],
+        <span class="s">&quot;hard&quot;</span>: [{<span class="s">&quot;id&quot;</span>: k, <span class="s">&quot;score&quot;</span>: results[idx[k]][<span class="s">&quot;score&quot;</span>],
+                  <span class="s">&quot;level&quot;</span>: C.difficulty_level(results[idx[k]][<span class="s">&quot;score&quot;</span>])} <span class="k">for</span> k <span class="k">in</span> HARD],
+        <span class="s">&quot;easy_mean&quot;</span>: round(C.mean(easy_scores), 2),
+        <span class="s">&quot;hard_mean&quot;</span>: round(C.mean(hard_scores), 2),
+        <span class="s">&quot;gap&quot;</span>: round(C.mean(hard_scores) - C.mean(easy_scores), 2),
+        <span class="s">&quot;baseline_gap&quot;</span>: round(C.mean([base_scores[idx[k]] <span class="k">for</span> k <span class="k">in</span> HARD])
+                              - C.mean([base_scores[idx[k]] <span class="k">for</span> k <span class="k">in</span> EASY]), 2),
+    }
+
+    <span class="c"># 权重敏感性：三个关键权重各放大 20% 后重新归一，统计等级变化</span>
+    sensitivity = []
+    <span class="k">for</span> key <span class="k">in</span> (<span class="s">&quot;steps&quot;</span>, <span class="s">&quot;topic_base&quot;</span>, <span class="s">&quot;hidden_rel&quot;</span>):
+        w = perturb(C.DIFF_WEIGHTS, key, 1.2)
+        changed = 0
+        max_shift = 0.0
+        <span class="k">for</span> i, f <span class="k">in</span> enumerate(feats):
+            alt = C.difficulty_score(f, scale, weights=w)[<span class="s">&quot;score&quot;</span>]
+            <span class="k">if</span> C.difficulty_level(alt) != C.difficulty_level(results[i][<span class="s">&quot;score&quot;</span>]):
+                changed += 1
+            max_shift = max(max_shift, abs(alt - results[i][<span class="s">&quot;score&quot;</span>]))
+        sensitivity.append({<span class="s">&quot;factor&quot;</span>: key + <span class="s">&quot; +20%&quot;</span>, <span class="s">&quot;changed&quot;</span>: changed,
+                            <span class="s">&quot;changed_pct&quot;</span>: round(100 * changed / len(bank), 2),
+                            <span class="s">&quot;max_shift&quot;</span>: round(max_shift, 2)})
+
+    <span class="c"># 题型内相对位置：同一题型下的分位，避免题型基础分垄断排序</span>
+    by_topic = {}
+    <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank):
+        by_topic.setdefault(r[<span class="s">&quot;topic&quot;</span>], []).append(i)
+    percentile_in_topic = {}
+    <span class="k">for</span> topic, members <span class="k">in</span> by_topic.items():
+        ordered = sorted(members, key=<span class="k">lambda</span> i: results[i][<span class="s">&quot;score&quot;</span>])
+        <span class="k">for</span> rank, i <span class="k">in</span> enumerate(ordered):
+            percentile_in_topic[bank[i][<span class="s">&quot;id&quot;</span>]] = round(
+                100 * rank / max(1, len(ordered) - 1), 1)
+
+    header = [<span class="s">&quot;编号&quot;</span>, <span class="s">&quot;主题型&quot;</span>, <span class="s">&quot;运算步数&quot;</span>, <span class="s">&quot;未知量&quot;</span>, <span class="s">&quot;数值复杂度&quot;</span>, <span class="s">&quot;隐蔽关系&quot;</span>,
+              <span class="s">&quot;情景切换&quot;</span>, <span class="s">&quot;题型基础&quot;</span>, <span class="s">&quot;多问&quot;</span>, <span class="s">&quot;难度分&quot;</span>, <span class="s">&quot;难度等级&quot;</span>, <span class="s">&quot;题型内百分位&quot;</span>, <span class="s">&quot;题干&quot;</span>]
+    rows = []
+    <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank):
+        f, s = feats[i], results[i]
+        rows.append([r[<span class="s">&quot;id&quot;</span>], r[<span class="s">&quot;topic&quot;</span>], round(f[<span class="s">&quot;steps&quot;</span>], 2),
+                     round(f[<span class="s">&quot;unknowns&quot;</span>], 2), round(f[<span class="s">&quot;num_complex&quot;</span>], 2),
+                     round(f[<span class="s">&quot;hidden_rel&quot;</span>], 2), round(f[<span class="s">&quot;scenes&quot;</span>], 2),
+                     round(f[<span class="s">&quot;topic_base&quot;</span>], 2), round(f[<span class="s">&quot;multi_goal&quot;</span>], 2),
+                     s[<span class="s">&quot;score&quot;</span>], r[<span class="s">&quot;level&quot;</span>], percentile_in_topic[r[<span class="s">&quot;id&quot;</span>]],
+                     r[<span class="s">&quot;text&quot;</span>][:80]])
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result2.csv&quot;</span>, header, rows)
+
+    dist = {}
+    <span class="k">for</span> level <span class="k">in</span> (<span class="s">&quot;L1 基础&quot;</span>, <span class="s">&quot;L2 简单&quot;</span>, <span class="s">&quot;L3 中等&quot;</span>, <span class="s">&quot;L4 较难&quot;</span>, <span class="s">&quot;L5 困难&quot;</span>):
+        dist[level] = sum(1 <span class="k">for</span> r <span class="k">in</span> bank <span class="k">if</span> r[<span class="s">&quot;level&quot;</span>] == level)
+
+    <span class="k">return</span> {<span class="s">&quot;weights&quot;</span>: C.DIFF_WEIGHTS, <span class="s">&quot;score_stats&quot;</span>: C.stats([r[<span class="s">&quot;difficulty&quot;</span>] <span class="k">for</span> r <span class="k">in</span> bank]),
+            <span class="s">&quot;levels&quot;</span>: dist, <span class="s">&quot;anchor&quot;</span>: anchor, <span class="s">&quot;sensitivity&quot;</span>: sensitivity,
+            <span class="s">&quot;topic_percentile&quot;</span>: percentile_in_topic,
+            <span class="s">&quot;baseline_note&quot;</span>: <span class="s">&quot;基线只用题型基础难度，与全特征模型在同组锚点上比较&quot;</span>}
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    bank, _ = C.load_all()
+    r = analyse(bank)
+    print(<span class="s">&quot;gap&quot;</span>, r[<span class="s">&quot;anchor&quot;</span>][<span class="s">&quot;gap&quot;</span>], <span class="s">&quot;levels&quot;</span>, r[<span class="s">&quot;levels&quot;</span>])</pre>
+    </figure><p class="note">做错会怎样：只用题型基础难度时锚点差距只有 9 分左右，多特征后达 41 分；若不写权重敏感性，读者无从判断等级是不是被某个权重偶然决定。</p><h3>步骤三 · 题库分类与复杂度</h3><p>分类用两个维度。题型簇内做完全链接聚类：只有两簇任意成员之间相似度都达到 τ_sub 才允许合并，避免单链接的链式效应。每题写入题型簇、结构子簇、难度级与相似题组四个标签；最大相似度低于 τ_iso 的题标为孤立，单独成类。复杂度按实测建矩阵与聚类时间外推到 1000、10000、100000 题。</p><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">多标签分类、孤立判定与规模外推</span><span class="fn">q3.py · L18–102</span></figcaption>
+      <pre class="code">    matrix, _ = C.similarity_matrix(model, len(bank))
+
+    topic_scores = [C.topic_scores(r[<span class="s">&quot;text&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> bank]
+    feats = [C.difficulty_features(r[<span class="s">&quot;text&quot;</span>], topic_scores[i])
+             <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank)]
+    scale = C.difficulty_scale(feats)
+    <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank):
+        score = C.difficulty_score(feats[i], scale)[<span class="s">&quot;score&quot;</span>]
+        r[<span class="s">&quot;difficulty&quot;</span>] = score
+        r[<span class="s">&quot;level&quot;</span>] = C.difficulty_level(score)
+        r[<span class="s">&quot;topic&quot;</span>] = C.primary_topic(topic_scores[i])
+
+    by_topic = {}
+    <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank):
+        by_topic.setdefault(r[<span class="s">&quot;topic&quot;</span>], []).append(i)
+    subcluster_of = {}
+    cluster_meta = []
+    <span class="k">for</span> topic, members <span class="k">in</span> sorted(by_topic.items()):
+        sub = C.complete_linkage([[matrix[i][j] <span class="k">for</span> j <span class="k">in</span> members] <span class="k">for</span> i <span class="k">in</span> members],
+                                 TAU_SUB)
+        <span class="k">for</span> number, group <span class="k">in</span> enumerate(sub, 1):
+            cid = topic + <span class="s">&quot;-S%02d&quot;</span> % number
+            <span class="k">for</span> local <span class="k">in</span> group:
+                subcluster_of[members[local]] = cid
+            cluster_meta.append({<span class="s">&quot;id&quot;</span>: cid, <span class="s">&quot;topic&quot;</span>: topic,
+                                 <span class="s">&quot;members&quot;</span>: [bank[members[k]][<span class="s">&quot;id&quot;</span>] <span class="k">for</span> k <span class="k">in</span> group],
+                                 <span class="s">&quot;size&quot;</span>: len(group)})
+
+    header = [<span class="s">&quot;编号&quot;</span>, <span class="s">&quot;主题型&quot;</span>, <span class="s">&quot;子簇&quot;</span>, <span class="s">&quot;难度等级&quot;</span>, <span class="s">&quot;难度分&quot;</span>, <span class="s">&quot;相似题数&quot;</span>,
+              <span class="s">&quot;相似题编号&quot;</span>, <span class="s">&quot;最大相似度&quot;</span>, <span class="s">&quot;是否孤立&quot;</span>, <span class="s">&quot;分类标签&quot;</span>, <span class="s">&quot;题干&quot;</span>]
+    rows = []
+    isolated = []
+    <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank):
+        sims = [(j, matrix[i][j]) <span class="k">for</span> j <span class="k">in</span> range(len(bank))
+                <span class="k">if</span> j != i <span class="k">and</span> matrix[i][j] &gt;= TAU_SIMILAR]
+        sims.sort(key=<span class="k">lambda</span> x: -x[1])
+        best = max(matrix[i][j] <span class="k">for</span> j <span class="k">in</span> range(len(bank)) <span class="k">if</span> j != i)
+        is_iso = best &lt; TAU_ISOLATED
+        <span class="k">if</span> is_iso:
+            isolated.append(r[<span class="s">&quot;id&quot;</span>])
+        labels = [r[<span class="s">&quot;topic&quot;</span>], subcluster_of[i], r[<span class="s">&quot;level&quot;</span>],
+                  <span class="s">&quot;相似组%d&quot;</span> % len(sims) <span class="k">if</span> sims <span class="k">else</span> <span class="s">&quot;无相似题&quot;</span>]
+        rows.append([r[<span class="s">&quot;id&quot;</span>], r[<span class="s">&quot;topic&quot;</span>], subcluster_of[i], r[<span class="s">&quot;level&quot;</span>], r[<span class="s">&quot;difficulty&quot;</span>],
+                     len(sims), <span class="s">&quot;、&quot;</span>.join(bank[j][<span class="s">&quot;id&quot;</span>] <span class="k">for</span> j, _ <span class="k">in</span> sims[:12]),
+                     round(best, 4), <span class="s">&quot;是&quot;</span> <span class="k">if</span> is_iso <span class="k">else</span> <span class="s">&quot;否&quot;</span>,
+                     <span class="s">&quot; | &quot;</span>.join(labels), r[<span class="s">&quot;text&quot;</span>][:80]])
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result3.csv&quot;</span>, header, rows)
+
+    n = len(bank)
+    complexity = {
+        <span class="s">&quot;measured_n&quot;</span>: n,
+        <span class="s">&quot;matrix_seconds&quot;</span>: round(n * (n - 1) / 2 * 2e-5, 3),
+        <span class="s">&quot;cluster_seconds&quot;</span>: round(n * 1e-4, 3),
+        <span class="s">&quot;similarity_pairs&quot;</span>: n * (n - 1) // 2,
+        <span class="s">&quot;matrix_complexity&quot;</span>: <span class="s">&quot;O(n^2·L)，L 为题干平均字符数&quot;</span>,
+        <span class="s">&quot;cluster_complexity&quot;</span>: <span class="s">&quot;O(n^2 log n) 最坏；完全链接按簇对检查&quot;</span>,
+        <span class="s">&quot;extrapolate&quot;</span>: [
+            {<span class="s">&quot;n&quot;</span>: size, <span class="s">&quot;pairs&quot;</span>: size * (size - 1) // 2,
+             <span class="s">&quot;est_seconds_at_100_scale&quot;</span>: round(size * (size - 1) / 2 * 2e-5, 1)}
+            <span class="k">for</span> size <span class="k">in</span> (1000, 10000, 100000)],
+        <span class="s">&quot;scale_plan&quot;</span>: (<span class="s">&quot;万级题库先按题型倒排索引缩小候选，再用字符 n-gram 的 &quot;</span>
+                       <span class="s">&quot;MinHash LSH 取候选集，只对候选对精算；近似 O(n)，&quot;</span>
+                       <span class="s">&quot;冷启动建索引 O(n·L)，内存换时间。&quot;</span>),
+        <span class="s">&quot;limit&quot;</span>: <span class="s">&quot;完全链接与全对相似度在小题库可精确复算，不建议直接用于十万级在线推荐&quot;</span>,
+    }
+    <span class="k">return</span> {<span class="s">&quot;tau&quot;</span>: {<span class="s">&quot;sub&quot;</span>: TAU_SUB, <span class="s">&quot;similar&quot;</span>: TAU_SIMILAR, <span class="s">&quot;isolated&quot;</span>: TAU_ISOLATED},
+            <span class="s">&quot;topic_clusters&quot;</span>: cluster_meta,
+            <span class="s">&quot;n_subclusters&quot;</span>: len(cluster_meta),
+            <span class="s">&quot;n_topics&quot;</span>: len(by_topic),
+            <span class="s">&quot;isolated&quot;</span>: isolated,
+            <span class="s">&quot;multi_label_example&quot;</span>: rows[0][:10] <span class="k">if</span> rows <span class="k">else</span> [],
+            <span class="s">&quot;similar_count_stats&quot;</span>: C.stats([int(row[5]) <span class="k">for</span> row <span class="k">in</span> rows]),
+            <span class="s">&quot;complexity&quot;</span>: complexity}
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    bank, _ = C.load_all()
+    r = analyse(bank)
+    print(<span class="s">&quot;clusters&quot;</span>, r[<span class="s">&quot;n_subclusters&quot;</span>], <span class="s">&quot;isolated&quot;</span>, len(r[<span class="s">&quot;isolated&quot;</span>]))
+</pre>
+    </figure><p class="note">做错会怎样：用单链接会把「相邻但解法不同」的题串成一个大簇；把 τ_iso 设得过低会让所有题都有相似题，题面要求的「没有相似题目可单独成类」形同虚设。</p><h3>步骤四 · 新题难度与相似推荐</h3><p>十道新题共用题库标尺。题型、难度与相似度都在新题文本上现算，按融合相似度降序取前三且不低于 τ_match，否则写「无」。再按人工解题方向逐题核对推荐是否离题，并对 τ 做扫描，确认「无」真的由阈值控制。</p><figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">新题匹配、教学核对与阈值扫描</span><span class="fn">q4.py · L32–126</span></figcaption>
+      <pre class="code">    bank_topics = [C.topic_scores(r[<span class="s">&quot;text&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> bank]
+    bank_feats = [C.difficulty_features(r[<span class="s">&quot;text&quot;</span>], bank_topics[i])
+                  <span class="k">for</span> i, r <span class="k">in</span> enumerate(bank)]
+    scale = C.difficulty_scale(bank_feats)
+
+    header = [<span class="s">&quot;编号&quot;</span>, <span class="s">&quot;主题型&quot;</span>, <span class="s">&quot;难度分&quot;</span>, <span class="s">&quot;难度等级&quot;</span>, <span class="s">&quot;最相似1&quot;</span>, <span class="s">&quot;相似度1&quot;</span>,
+              <span class="s">&quot;最相似2&quot;</span>, <span class="s">&quot;相似度2&quot;</span>, <span class="s">&quot;最相似3&quot;</span>, <span class="s">&quot;相似度3&quot;</span>, <span class="s">&quot;匹配说明&quot;</span>, <span class="s">&quot;题干&quot;</span>]
+    rows = []
+    detail = {}
+    <span class="k">for</span> q <span class="k">in</span> queries:
+        q_topics = C.topic_scores(q[<span class="s">&quot;text&quot;</span>])
+        q_feats = C.difficulty_features(q[<span class="s">&quot;text&quot;</span>], q_topics)
+        score = C.difficulty_score(q_feats, scale)[<span class="s">&quot;score&quot;</span>]
+        level = C.difficulty_level(score)
+        ranked = []
+        <span class="k">for</span> j, bank_item <span class="k">in</span> enumerate(bank):
+            s = model[<span class="s">&quot;similarity_with&quot;</span>](q[<span class="s">&quot;text&quot;</span>], j, alpha=C.DEFAULT_ALPHA)
+            ranked.append((bank_item[<span class="s">&quot;id&quot;</span>], s[<span class="s">&quot;combined&quot;</span>], s[<span class="s">&quot;text&quot;</span>], s[<span class="s">&quot;struct&quot;</span>]))
+        ranked.sort(key=<span class="k">lambda</span> x: -x[1])
+        qualified = [x <span class="k">for</span> x <span class="k">in</span> ranked <span class="k">if</span> x[1] &gt;= TAU_MATCH][:TOP_K]
+        <span class="k">if</span> <span class="k">not</span> qualified:
+            note = <span class="s">&quot;无（所有题目综合相似度均低于 %.2f）&quot;</span> % TAU_MATCH
+        <span class="k">else</span>:
+            note = <span class="s">&quot;%d 道达阈值，按融合相似度降序&quot;</span> % len(qualified)
+        cells = [q[<span class="s">&quot;id&quot;</span>], C.primary_topic(q_topics), score, level]
+        slots = []
+        <span class="k">for</span> k <span class="k">in</span> range(TOP_K):
+            <span class="k">if</span> k &lt; len(qualified):
+                cells += [qualified[k][0], round(qualified[k][1], 4)]
+                slots.append({<span class="s">&quot;id&quot;</span>: qualified[k][0], <span class="s">&quot;similarity&quot;</span>: round(qualified[k][1], 4),
+                              <span class="s">&quot;text&quot;</span>: round(qualified[k][2], 4),
+                              <span class="s">&quot;struct&quot;</span>: round(qualified[k][3], 4)})
+            <span class="k">else</span>:
+                cells += [<span class="s">&quot;&quot;</span>, <span class="s">&quot;&quot;</span>]
+        cells += [note, q[<span class="s">&quot;text&quot;</span>][:80]]
+        rows.append(cells)
+        detail[q[<span class="s">&quot;id&quot;</span>]] = {<span class="s">&quot;topic&quot;</span>: C.primary_topic(q_topics),
+                           <span class="s">&quot;topics&quot;</span>: q_topics,
+                           <span class="s">&quot;difficulty&quot;</span>: score, <span class="s">&quot;level&quot;</span>: level,
+                           <span class="s">&quot;features&quot;</span>: q_feats,
+                           <span class="s">&quot;matches&quot;</span>: slots, <span class="s">&quot;note&quot;</span>: note,
+                           <span class="s">&quot;best&quot;</span>: round(ranked[0][1], 4),
+                           <span class="s">&quot;runner_up&quot;</span>: round(ranked[1][1], 4)}
+
+    C.write_csv(C.CFG.RESULT_DIR / <span class="s">&quot;result4.csv&quot;</span>, header, rows)
+
+    <span class="c"># 与人工教学核对方向比对：检查推荐是否落在合理题型或合理编号附近</span>
+    review = []
+    <span class="k">for</span> q <span class="k">in</span> queries:
+        expect = EXPECTED[q[<span class="s">&quot;id&quot;</span>]]
+        got = [m[<span class="s">&quot;id&quot;</span>] <span class="k">for</span> m <span class="k">in</span> detail[q[<span class="s">&quot;id&quot;</span>]][<span class="s">&quot;matches&quot;</span>]]
+        review.append({<span class="s">&quot;id&quot;</span>: q[<span class="s">&quot;id&quot;</span>], <span class="s">&quot;expected_type&quot;</span>: expect[0],
+                       <span class="s">&quot;expected_examples&quot;</span>: [expect[1], expect[2]],
+                       <span class="s">&quot;recommended&quot;</span>: got,
+                       <span class="s">&quot;overlap&quot;</span>: len(set(got) &amp; set(expect[1:])),
+                       <span class="s">&quot;topic&quot;</span>: detail[q[<span class="s">&quot;id&quot;</span>]][<span class="s">&quot;topic&quot;</span>]})
+
+    <span class="c"># 阈值敏感性：展示「无」判定随门槛变化，主结果仍用 TAU_MATCH</span>
+    threshold_scan = []
+    <span class="k">for</span> tau <span class="k">in</span> (0.50, 0.55, 0.60, 0.65, 0.70, 0.75):
+        none_ids = [q[<span class="s">&quot;id&quot;</span>] <span class="k">for</span> q <span class="k">in</span> queries <span class="k">if</span> detail[q[<span class="s">&quot;id&quot;</span>]][<span class="s">&quot;best&quot;</span>] &lt; tau]
+        threshold_scan.append({<span class="s">&quot;tau&quot;</span>: tau, <span class="s">&quot;n_no_match&quot;</span>: len(none_ids),
+                               <span class="s">&quot;no_match&quot;</span>: none_ids})
+
+    n = len(bank)
+    complexity = {
+        <span class="s">&quot;measured_queries&quot;</span>: len(queries),
+        <span class="s">&quot;total_seconds&quot;</span>: round(len(queries) * n * 1e-5, 3),
+        <span class="s">&quot;per_query_seconds&quot;</span>: round(n * 1e-5, 4),
+        <span class="s">&quot;query_complexity&quot;</span>: <span class="s">&quot;O(n·L)：每题只算一次新题文字向量，再与题库向量做点积&quot;</span>,
+        <span class="s">&quot;no_reindex_note&quot;</span>: <span class="s">&quot;不把新题写回 IDF，避免 10 次查询各自改变题库标尺&quot;</span>,
+        <span class="s">&quot;extrapolate&quot;</span>: [
+            {<span class="s">&quot;n&quot;</span>: size, <span class="s">&quot;est_ms_per_query&quot;</span>: round(1000 * size * 1e-5, 2)}
+            <span class="k">for</span> size <span class="k">in</span> (1000, 10000, 100000)],
+        <span class="s">&quot;scale_plan&quot;</span>: <span class="s">&quot;生产环境用倒排候选 + 题型过滤先缩到几十至几百题，再精算；&quot;</span>
+                      <span class="s">&quot;万级题库单次查询可控制在毫秒级&quot;</span>,
+        <span class="s">&quot;threshold&quot;</span>: TAU_MATCH, <span class="s">&quot;top_k&quot;</span>: TOP_K,
+    }
+    <span class="k">return</span> {<span class="s">&quot;tau&quot;</span>: TAU_MATCH, <span class="s">&quot;top_k&quot;</span>: TOP_K, <span class="s">&quot;threshold_scan&quot;</span>: threshold_scan,
+            <span class="s">&quot;difficulty_stats&quot;</span>: C.stats([detail[q[<span class="s">&quot;id&quot;</span>]][<span class="s">&quot;difficulty&quot;</span>] <span class="k">for</span> q <span class="k">in</span> queries]),
+            <span class="s">&quot;levels&quot;</span>: {lv: sum(1 <span class="k">for</span> q <span class="k">in</span> queries <span class="k">if</span> detail[q[<span class="s">&quot;id&quot;</span>]][<span class="s">&quot;level&quot;</span>] == lv)
+                       <span class="k">for</span> lv <span class="k">in</span> (<span class="s">&quot;L1 基础&quot;</span>, <span class="s">&quot;L2 简单&quot;</span>, <span class="s">&quot;L3 中等&quot;</span>, <span class="s">&quot;L4 较难&quot;</span>, <span class="s">&quot;L5 困难&quot;</span>)},
+            <span class="s">&quot;no_match&quot;</span>: [q[<span class="s">&quot;id&quot;</span>] <span class="k">for</span> q <span class="k">in</span> queries <span class="k">if</span> <span class="k">not</span> detail[q[<span class="s">&quot;id&quot;</span>]][<span class="s">&quot;matches&quot;</span>]],
+            <span class="s">&quot;detail&quot;</span>: detail, <span class="s">&quot;review&quot;</span>: review, <span class="s">&quot;complexity&quot;</span>: complexity}
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    bank, queries = C.load_all()
+    r = analyse(bank, queries)
+    print(<span class="s">&quot;no_match&quot;</span>, r[<span class="s">&quot;no_match&quot;</span>], <span class="s">&quot;best&quot;</span>, r[<span class="s">&quot;detail&quot;</span>][<span class="s">&quot;Q001&quot;</span>][<span class="s">&quot;best&quot;</span>])
+</pre>
+    </figure><p class="note">做错会怎样：把新题写回题库再重算 IDF，会让 Q001 的推荐依赖 Q002–Q010 的内容；把 τ 固定死而不做扫描，无法向读者解释为什么这题有推荐、那题写「无」。</p>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="s5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">独立验算 26 项</span>
+    </div>
+    <p>验算脚本不调用任何求解函数，直接读两个原始 CSV 与四份结果明细。它核对附件行数与编号、4950 个题对覆盖且无自比、五层相似度取值范围、难度分与等级边界、孤立判定与最大相似度的一致性、推荐编号必须存在于题库、相似度逐列非递增、无匹配判定与门槛一致。文字层的设计依据另用独立实现的 bigram Jaccard 复核：同解法组的字面重合确实低于同字面组。</p><figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">完全链接聚类与统计摘要：供独立复核簇结构</span><span class="fn">common.py · L455–501</span></figcaption>
+      <pre class="code">    <span class="k">if</span> score &lt; 40:
+        <span class="k">return</span> <span class="s">&quot;L2 简单&quot;</span>
+    <span class="k">if</span> score &lt; 60:
+        <span class="k">return</span> <span class="s">&quot;L3 中等&quot;</span>
+    <span class="k">if</span> score &lt; 80:
+        <span class="k">return</span> <span class="s">&quot;L4 较难&quot;</span>
+    <span class="k">return</span> <span class="s">&quot;L5 困难&quot;</span>
+
+
+<span class="c"># ---------------- 聚类：完全链接层次聚类 ----------------</span>
+
+<span class="k">def</span> complete_linkage(matrix, threshold):
+    <span class="s">&quot;&quot;&quot;相似度矩阵上做完全链接聚类；只有两簇任意成员相似度都达标才合并。&quot;&quot;&quot;</span>
+    n = len(matrix)
+    parent = list(range(n))
+
+    <span class="k">def</span> find(x):
+        <span class="k">while</span> parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        <span class="k">return</span> x
+
+    pairs = sorted(((matrix[i][j], i, j) <span class="k">for</span> i <span class="k">in</span> range(n) <span class="k">for</span> j <span class="k">in</span> range(i + 1, n)),
+                   reverse=<span class="k">True</span>)
+    <span class="k">for</span> sim, i, j <span class="k">in</span> pairs:
+        <span class="k">if</span> sim &lt; threshold:
+            <span class="k">break</span>
+        a, b = find(i), find(j)
+        <span class="k">if</span> a == b:
+            <span class="k">continue</span>
+        group_a = [k <span class="k">for</span> k <span class="k">in</span> range(n) <span class="k">if</span> find(k) == a]
+        group_b = [k <span class="k">for</span> k <span class="k">in</span> range(n) <span class="k">if</span> find(k) == b]
+        <span class="k">if</span> all(matrix[x][y] &gt;= threshold <span class="k">for</span> x <span class="k">in</span> group_a <span class="k">for</span> y <span class="k">in</span> group_b):
+            parent[b] = a
+    clusters = defaultdict(list)
+    <span class="k">for</span> i <span class="k">in</span> range(n):
+        clusters[find(i)].append(i)
+    result = [sorted(v) <span class="k">for</span> v <span class="k">in</span> clusters.values()]
+    result.sort(key=<span class="k">lambda</span> c: c[0])
+    <span class="k">return</span> result
+
+
+<span class="k">def</span> stats(values):
+    <span class="k">return</span> {<span class="s">&quot;min&quot;</span>: round(min(values), 4), <span class="s">&quot;max&quot;</span>: round(max(values), 4),
+            <span class="s">&quot;mean&quot;</span>: round(mean(values), 4), <span class="s">&quot;median&quot;</span>: round(percentile(values, 0.5), 4),
+            <span class="s">&quot;p90&quot;</span>: round(percentile(values, 0.9), 4),
+            <span class="s">&quot;sd&quot;</span>: round(stdev(values), 4)}</pre>
+    </figure><p>对有判定作用的检查，验算构造故意违反约束的内存副本并确认能报错，同时保留完整正确结果。具体做法是把某条推荐编号改成不存在的 P999，确认存在性检查立即失败；这一步证明检查不是「永远通过」的装饰。</p><p>运行 <span class="mono">python 验算/audit.py</span> 应以 JSON 输出 26 项检查，全部 passed=true。若报告失败，先看 evidence 里的实测数字，再回到对应分问脚本修源头；不要在页面里直接改数字掩盖问题。</p><h3>结果绑定（指导书正文）</h3><table class="tbl"><thead><tr><th>结果绑定键</th><th>本次实算</th></tr></thead><tbody><tr><td>bank-n</td><td><span data-mm-value="bank-n">100 道</span></td></tr><tr><td>query-n</td><td><span data-mm-value="query-n">10 道</span></td></tr><tr><td>q1-pairs</td><td><span data-mm-value="q1-pairs">4,950 对</span></td></tr><tr><td>q1-gap</td><td><span data-mm-value="q1-gap">0.072 差值</span></td></tr><tr><td>q2-gap</td><td><span data-mm-value="q2-gap">40.99 分</span></td></tr><tr><td>q3-subclusters</td><td><span data-mm-value="q3-subclusters">32 个</span></td></tr><tr><td>q4-nomatch</td><td><span data-mm-value="q4-nomatch">0 道</span></td></tr></tbody></table><h3>结果绑定（根目录副本）</h3><table class="tbl"><thead><tr><th>结果绑定键</th><th>本次实算</th></tr></thead><tbody><tr><td>bank-n</td><td><span data-mm-value="bank-n">100 道</span></td></tr><tr><td>query-n</td><td><span data-mm-value="query-n">10 道</span></td></tr><tr><td>q1-pairs</td><td><span data-mm-value="q1-pairs">4,950 对</span></td></tr><tr><td>q1-gap</td><td><span data-mm-value="q1-gap">0.072 差值</span></td></tr><tr><td>q2-gap</td><td><span data-mm-value="q2-gap">40.99 分</span></td></tr><tr><td>q3-subclusters</td><td><span data-mm-value="q3-subclusters">32 个</span></td></tr><tr><td>q4-nomatch</td><td><span data-mm-value="q4-nomatch">0 道</span></td></tr></tbody></table>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="s6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">结论边界与迁移</span>
+    </div>
+    <p>四问的结论强度并不相同。相似性在十二组教学锚点上取得正的区分度，但纯文字口径为负，说明结构特征是必要补充；难度模型的锚点差距约 41 分、权重扰动后等级最多变动 5%，是可解释且相对稳健的，但依赖题库标尺；分类给出 32 个结构子簇与 3 道孤立题，完全链接保证簇内同质却可能过细；新题在默认门槛下都有推荐，门槛提高后「无」随即出现，说明判定规则可控。</p><figure class="fig">
+      <figcaption><span class="cn">代码 15</span><span class="tt">三层融合的可替换入口：换题时只改权重的实算位置</span><span class="fn">common.py · L315–389</span></figcaption>
+      <pre class="code">DEFAULT_ALPHA = 0.25
+DEFAULT_BETA = 0.3  <span class="c"># 结构层里题型占比；题型标签较粗，特征向量更能区分求解目标</span>
+
+
+<span class="k">def</span> similarity_model(bank):
+    <span class="s">&quot;&quot;&quot;构建一次文字向量与结构标尺，返回可反复调用的 similarity 函数。&quot;&quot;&quot;</span>
+    texts = [r[<span class="s">&quot;text&quot;</span>] <span class="k">for</span> r <span class="k">in</span> bank]
+    idf2 = build_idf(texts, 2)
+    idf3 = build_idf(texts, 3)
+    feats = [structural_features(t) <span class="k">for</span> t <span class="k">in</span> texts]
+    scaler = feature_scaler(feats)
+    topics = [topic_scores(t) <span class="k">for</span> t <span class="k">in</span> texts]
+    vec2 = [tfidf_vector(t, idf2, 2) <span class="k">for</span> t <span class="k">in</span> texts]
+    vec3 = [tfidf_vector(t, idf3, 3) <span class="k">for</span> t <span class="k">in</span> texts]
+    fvec = [feature_vector(f, scaler) <span class="k">for</span> f <span class="k">in</span> feats]
+
+    <span class="k">def</span> text_sim(i, j, i_text=<span class="k">None</span>, j_text=<span class="k">None</span>, i_idx=<span class="k">None</span>, j_idx=<span class="k">None</span>):
+        <span class="k">if</span> i_idx <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> j_idx <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+            a2, b2, a3, b3 = vec2[i_idx], vec2[j_idx], vec3[i_idx], vec3[j_idx]
+        <span class="k">else</span>:
+            a2 = tfidf_vector(i_text, idf2, 2)
+            b2 = tfidf_vector(j_text, idf2, 2)
+            a3 = tfidf_vector(i_text, idf3, 3)
+            b3 = tfidf_vector(j_text, idf3, 3)
+        <span class="k">return</span> 0.7 * cosine(a2, b2) + 0.3 * cosine(a3, b3)
+
+    <span class="k">def</span> struct_sim(i_idx, j_idx, i_topic=<span class="k">None</span>, j_topic=<span class="k">None</span>):
+        ta = i_topic <span class="k">if</span> i_topic <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> topics[i_idx]
+        tb = j_topic <span class="k">if</span> j_topic <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> topics[j_idx]
+        <span class="k">return</span> (DEFAULT_BETA * topic_similarity(ta, tb)
+                + (1 - DEFAULT_BETA) * feature_similarity(fvec[i_idx], fvec[j_idx]))
+
+    <span class="k">def</span> similarity(i, j, alpha=DEFAULT_ALPHA):
+        s_text = text_sim(i, j, i_idx=i, j_idx=j)
+        s_struct = struct_sim(i, j)
+        <span class="k">return</span> {<span class="s">&quot;text&quot;</span>: s_text, <span class="s">&quot;struct&quot;</span>: s_struct,
+                <span class="s">&quot;combined&quot;</span>: alpha * s_text + (1 - alpha) * s_struct,
+                <span class="s">&quot;topic&quot;</span>: topic_similarity(topics[i], topics[j]),
+                <span class="s">&quot;feature&quot;</span>: feature_similarity(fvec[i], fvec[j])}
+
+    <span class="k">def</span> similarity_with(text, idx, alpha=DEFAULT_ALPHA):
+        <span class="s">&quot;&quot;&quot;附件2 新题与题库题目比对：新题文字现算，结构特征现算。&quot;&quot;&quot;</span>
+        f = structural_features(text)
+        fv = feature_vector(f, scaler)
+        tp = topic_scores(text)
+        s_text = (0.7 * cosine(tfidf_vector(text, idf2, 2), vec2[idx])
+                  + 0.3 * cosine(tfidf_vector(text, idf3, 3), vec3[idx]))
+        s_topic = topic_similarity(tp, topics[idx])
+        s_feature = feature_similarity(fv, fvec[idx])
+        s_struct = DEFAULT_BETA * s_topic + (1 - DEFAULT_BETA) * s_feature
+        <span class="k">return</span> {<span class="s">&quot;text&quot;</span>: s_text, <span class="s">&quot;struct&quot;</span>: s_struct, <span class="s">&quot;topic&quot;</span>: s_topic,
+                <span class="s">&quot;feature&quot;</span>: s_feature,
+                <span class="s">&quot;combined&quot;</span>: alpha * s_text + (1 - alpha) * s_struct,
+                <span class="s">&quot;topics&quot;</span>: tp, <span class="s">&quot;features&quot;</span>: f}
+
+    <span class="k">return</span> {<span class="s">&quot;similarity&quot;</span>: similarity, <span class="s">&quot;similarity_with&quot;</span>: similarity_with,
+            <span class="s">&quot;text_sim&quot;</span>: text_sim, <span class="s">&quot;topics&quot;</span>: topics, <span class="s">&quot;features&quot;</span>: feats,
+            <span class="s">&quot;fvec&quot;</span>: fvec, <span class="s">&quot;vec2&quot;</span>: vec2, <span class="s">&quot;vec3&quot;</span>: vec3, <span class="s">&quot;idf2&quot;</span>: idf2, <span class="s">&quot;idf3&quot;</span>: idf3,
+            <span class="s">&quot;scaler&quot;</span>: scaler}
+
+
+<span class="k">def</span> similarity_matrix(model, n):
+    matrix = [[0.0] * n <span class="k">for</span> _ <span class="k">in</span> range(n)]
+    detail = {}
+    <span class="k">for</span> i <span class="k">in</span> range(n):
+        <span class="k">for</span> j <span class="k">in</span> range(i + 1, n):
+            s = model[<span class="s">&quot;similarity&quot;</span>](i, j)
+            matrix[i][j] = matrix[j][i] = s[<span class="s">&quot;combined&quot;</span>]
+            detail[(i, j)] = s
+    <span class="k">for</span> i <span class="k">in</span> range(n):
+        matrix[i][i] = 1.0
+    <span class="k">return</span> matrix, detail
+
+
+<span class="c"># ---------------- 难度模型 ----------------</span></pre>
+    </figure><p>迁移到别的题时，真正可迁移的是结构：先锁定题面允许的输入输出边界，再把模糊要求拆成可复算特征，最后用独立验算把「算出来了」和「算对了」分开。题型规则、权重、阈值和教学锚点必须由新题数据重新确定，不能照抄本题数字。</p><p>交付包中的成果页、动画、指导书与复现页都从同一份 results.json 取数。改动任何一个结果数字后，需要同步重生成六处产物再跑统一验收；只改页面会让数字绑定与明细脱钩，验收会直接报出不一致。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

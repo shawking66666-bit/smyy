@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>石阶磨损的时间反演 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 2025 MCM A 题 · 石阶磨损的时间反演</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>石阶磨损的时间反演 · 实训指导书</h1>
+    <p class="lead">一套被踩了四百年的石阶，踏面上的凹陷是唯一的使用记录。本实训把这条记录拆成五步反演：由体积反推通行次数、由剖面形状反推方向与并行人数、由区间比对检验一致性、由三条判据识别修复、由比值与纹理鉴定材料与使用模式。数据为教学用模拟测量，生成参数与真值全部公开，因此每一步的反演精度都可以被独立核对。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境与路径</a></li><li><a href="#a3">实训内容与数据口径</a></li><li><a href="#a4">实训步骤</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">从磨损场读到使用史</span>
+    </div>
+    <p>本案例取 2025 年 MCM A 题“Testing Time: The Constant Wear On Stairs”。题面给的处境很具体：考古学家面对的是一套被踩了几百年的石阶，没有摄像记录、没有使用台账，只有踏面上那层不均匀的凹陷。要做的事情是反过来问——从这层凹陷能读出多少关于人的信息。题面把它拆成两层：三个基本量（使用频次、方向偏好、同时通行人数），以及五个需要更多证据才能回答的追问（磨损是否自洽、年代与可靠度、修复与翻新、材料来源、长期少量还是短期集中）。</p><p>本案例的训练重点不在“凑一个回归”，而在于把一条物理链条拆清楚：通行次数与落脚方式决定磨损体积的分布，磨损体积的分布被三维扫描读成深度场，深度场再被反解成次数、方向、车道、材料。链条上每一段都有不确定度，所以每一问的结论都必须带区间，并且必须说明区间是被哪个参数撑开的。如果只给一个点估计，读者无法判断这个数字能不能用。</p><p>第二层目标是学会区分三种命题：由数据直接算出的（比如磨损体积）、由模型反演得到的（比如通行次数）、以及由外部证据锚定的（比如材料归属）。三者混在一句话里，是这类反演题最容易犯的错。本案例在论文与页面里始终把三者分开写，并把每条结论依赖哪份证据标清楚。</p><h3>完成本实训后应能做到</h3><ol class="nl"><li>说明为什么必须先把扫描数据的整体倾斜扣掉，扣不掉会怎样污染体积与剖面</li><li>写出局部 Archard 式并解释 K、H、F、L 四个量的量纲与不确定度来源</li><li>说明为什么剖面的深度权重不等于通行次数的比例，需要用力与滑移做修正</li><li>用峰位与 BIC 两条证据判断并行车道数，并解释两者不一致时该信哪一条</li><li>把“一致性”说成区间重叠，而不是数值相等，并给出重叠比例的算法</li><li>用三条互不依赖的判据统计修复候选级，并构造负向控制证明判据能报错</li><li>解释为什么材料鉴定必须借外部锚点，否则会退化成循环论证</li></ol><div class="tp"><span class="lbl">先算分母</span>本题的分母是“单次通行磨损多少”。这个量随材料、体重、滑移变化一个数量级，任何跳过它的做法都会把次数估错同样的倍数。</div><div class="kpis"><div class="kpi"><div class="k">问题一 · 累计通行</div><div class="v num"><span data-mm-value="q1-passages">79,505,836 人次</span></div><div class="d">逐级中位数反演</div></div><div class="kpi"><div class="k">问题一 · 日均人次</div><div class="v num"><span data-mm-value="q1-daily">530 人次/日</span></div><div class="d">按文献年代折算</div></div><div class="kpi"><div class="k">问题二 · 下行占比</div><div class="v num"><span data-mm-value="q2-down">62.0%</span></div><div class="d">质心法 + 前后缘比</div></div><div class="kpi"><div class="k">问题三 · 区间重叠</div><div class="v num"><span data-mm-value="q3-overlap">48.5%</span></div><div class="d">与文献允许区间</div></div><div class="kpi"><div class="k">问题四 · 候选修复级</div><div class="v num"><span data-mm-value="q4-flagged">2 级</span></div><div class="d">三条独立判据</div></div><div class="kpi"><div class="k">问题五 · 材料裕度</div><div class="v num"><span data-mm-value="q5-margin">3.55 σ</span></div><div class="d">首选与次选的 z 差</div></div></div>
+  </section>
+
+  <!-- ============ 二 实训环境与路径 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境与路径</h2><span class="fc">纯标准库 · 一键复跑</span>
+    </div>
+    <p>全部计算只用 Python 3.10 以上的标准库，不需要 numpy、pandas 或 scipy。这不是为了炫技，而是为了让每一个数值都能被逐行追溯：矩阵规模只有 1920 格，高斯消元、EM、二分法都自己写反而更透明。运行环境实测为 Python 3.13，无第三方依赖。</p><p>所有路径集中在 case_config.py 顶部的“路径设置｜只改这里”。本地运行时附件目录指向 支撑材料/02_数据与参考资料/数据附件，结果目录指向 支撑材料/03_补充结果与证明/结果表；接入 SMYY 沙箱时改由环境变量决定，脚本本身不改。这样做的原因是：验收会把申报的输入复制到临时目录里重跑，任何写死的绝对路径都会在那一步失败。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径设置｜只改这里</span><span class="fn">case_config.py · L7–27</span></figcaption>
+      <pre class="code"><span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR
+CASE_ROOT = CODE_DIR.parent
+CASE_ID = <span class="s">&quot;&quot;</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)
+
+LOCAL_ATTACH_DIR = CASE_ROOT / <span class="s">&quot;支撑材料/02_数据与参考资料/数据附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = CASE_ROOT / <span class="s">&quot;支撑材料/03_补充结果与证明/结果表&quot;</span>
+
+SKILL_SCRIPTS = Path(os.environ.get(<span class="s">&quot;USERPROFILE&quot;</span>, <span class="s">&quot;&quot;</span>)) / <span class="s">&quot;.workbuddy/skills/mm-case-factory/scripts&quot;</span>
+ANIMATION_DIR = CASE_ROOT / <span class="s">&quot;动画演示&quot;</span>
+PAPER_DIR = CASE_ROOT / <span class="s">&quot;论文&quot;</span>
+REPLAY_TEMPLATE = SKILL_SCRIPTS.parent / <span class="s">&quot;assets/hzb18a-source/replay.html&quot;</span>
+REPLAY_SHOTS = CASE_ROOT / <span class="s">&quot;复现/shots&quot;</span>
+REPLAY_PATH = CASE_ROOT / <span class="s">&quot;复现/复现页_2025美赛MCM-A楼梯磨损_replay_v1.html&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span></pre>
+    </figure><div class="tp"><span class="lbl">常见坑</span>把结果写到脚本所在目录会在验收时被判“结果不一致”，因为干净复跑只复制申报输入；正确做法是走 result_path()，它会按配置创建目录。</div><h3>运行方式</h3><ul class="nl"><li>一键复跑五问：python run_all.py（约 7 秒，写 9 张结果表与 results.json）</li><li>只跑某一问：python q3.py（各问都会重算公共层，互不依赖中间文件）</li><li>独立验算：在案例根执行 python 代码/audit.py，向标准输出打印 12 项检查的 JSON</li><li>重新生成“实测”数据：python gen_data.py（会覆盖数据附件，仅在需要改真值时使用）</li></ul>
+  </section>
+
+  <!-- ============ 三 实训内容与数据口径 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容与数据口径</h2><span class="fc">12 级 · 23040 格 · 60 个硬度点</span>
+    </div>
+    <p>题面没有给任何数据附件，这决定了本案例的做法：先用一个可复跑的正演模型合成一套“现场实测”数据，把生成参数固定下来，再用反演去复原它。这样做的好处是反演精度可以被独立核对（真值已知），代价是数据不是真实文物，因此在数据说明里明确标注为模拟测量，而不是冒充官方附件。使用真实扫描数据时，只需要替换 wear_grid.csv 与 hardness.csv，代码无需改动。</p><h3>数据字典</h3><ul class="nl"><li>wear_grid.csv：step、x_m、y_m、depth_mm。12 级 × 24 行 × 80 列，共 23040 格，格距 20 × 12.5 mm，覆盖 0.30 × 1.60 m 的踏面；深度以鼻端为零点建立局部坐标。</li><li>hardness.csv：每级 5 个测点的里氏回弹值 R 与换算后的压痕硬度（MPa），测点沿踏面中线等距布置。</li><li>stairs_meta.csv：逐级踏步深、宽、级高、分区与现场目视记录（颜色、接缝、剥落）。</li><li>site_records.json：建筑史给出的建造年代区间、日常人口区间、材料候选与测量方案。</li></ul><p>参考面的处理是本题第一个真正的技术选择。真实扫描必然带着对位倾斜，而踏面两侧的外缘是几乎踩不到的。因此做法是用两侧外缘带（|x−中心| &gt; 0.55 m）拟合一个平面并整场扣除。后缘带（靠立板的一条）故意不参与拟合，因为那里同样被踩到；本案例实测过另一种做法：把后缘一并当参考，y 向剖面会整体前移约 7 mm，方向比随之高估 0.03–0.05。</p><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">参考面拟合与扣除</span><span class="fn">common.py · L180–229</span></figcaption>
+      <pre class="code"><span class="k">def</span> reference_plane(ys, xs, mat, edge_x=0.55):
+    <span class="s">&quot;&quot;&quot;只用两侧外缘带拟合未磨损参考平面（倾斜 + 零点偏移），返回系数、残差与样本数。
+
+    后缘带故意不参与拟合：靠立板处同样被踩到，把它当参考会把真实磨损按零处理，
+    使 y 向剖面整体前移（本案例的问题一用两套参考带做过对照）。
+    &quot;&quot;&quot;</span>
+    ata = [[0.0] * 3 <span class="k">for</span> _ <span class="k">in</span> range(3)]
+    atb = [0.0] * 3
+    cx = 0.5 * (xs[0] + xs[-1])
+    used = 0
+    <span class="k">for</span> j, y <span class="k">in</span> enumerate(ys):
+        <span class="k">for</span> i, x <span class="k">in</span> enumerate(xs):
+            <span class="k">if</span> abs(x - cx) &lt;= edge_x:
+                <span class="k">continue</span>
+            b = _basis(x - cx, y)
+            value = mat[j][i]
+            <span class="k">for</span> r <span class="k">in</span> range(3):
+                atb[r] += b[r] * value
+                <span class="k">for</span> c <span class="k">in</span> range(3):
+                    ata[r][c] += b[r] * b[c]
+            used += 1
+    <span class="k">if</span> used &lt; 12:
+        <span class="k">raise</span> ValueError(<span class="s">&quot;边缘参考带样本不足，检查栅格尺寸&quot;</span>)
+    coef = solve_linear(ata, atb)
+    resid = 0.0
+    <span class="k">for</span> j, y <span class="k">in</span> enumerate(ys):
+        <span class="k">for</span> i, x <span class="k">in</span> enumerate(xs):
+            <span class="k">if</span> abs(x - cx) &lt;= edge_x:
+                <span class="k">continue</span>
+            r = mat[j][i] - sum(c * b <span class="k">for</span> c, b <span class="k">in</span> zip(coef, _basis(x - cx, y)))
+            resid += r * r
+    <span class="k">return</span> coef, math.sqrt(resid / used), used
+
+
+<span class="k">def</span> detrend(ys, xs, mat, edge_x=0.55):
+    <span class="s">&quot;&quot;&quot;扣除参考平面。返回 (corrected, rms_resid_m, coef)。
+
+    不做负值裁剪：裁剪会把噪声的半边切掉，使前缘高磨损区相对抬升，质心系统性前移
+    （本案例实测：裁剪使 p_down 高估约 0.05）。
+    &quot;&quot;&quot;</span>
+    coef, rms, _ = reference_plane(ys, xs, mat, edge_x)
+    cx = 0.5 * (xs[0] + xs[-1])
+    out = [[0.0] * len(xs) <span class="k">for</span> _ <span class="k">in</span> ys]
+    <span class="k">for</span> j, y <span class="k">in</span> enumerate(ys):
+        <span class="k">for</span> i, x <span class="k">in</span> enumerate(xs):
+            base = sum(c * b <span class="k">for</span> c, b <span class="k">in</span> zip(coef, _basis(x - cx, y)))
+            out[j][i] = mat[j][i] - base
+    <span class="k">return</span> out, rms, coef
+
+</pre>
+    </figure><p>第二个技术选择是正演核。下行时脚跟先落在靠近鼻端处并向前滑，上行时脚掌落在踏面中部再蹬离，两者的重心相差约 11 cm。把落脚散布与足底接触长度做卷积，再混入一段前滑分量，就得到题目里的两个核。这段代码同时用于生成数据与反演模型，因此它不是“拟合出来的曲线”，而是一条可独立检验的物理假设。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">局部 Archard 正演</span><span class="fn">common.py · L260–280</span></figcaption>
+      <pre class="code"><span class="k">def</span> forward_kernel(ys, xs, lanes, p_down, material, passages, kernel=KERNEL, biomech=BIOMECH):
+    <span class="s">&quot;&quot;&quot;正演：把通行次数、方向配比、车道分布与材料参数折算成磨损深度栅格。
+
+    局部 Archard 形式 dh = K * phi(x,y) * F * L / H，phi 为归一化的接触压力分布，
+    因此 ∫dh dA 恰好等于 K F L N / H。正演与反演共用这一口径，两者的一致性由独立
+    验算脚本按体积守恒另行核对。
+    &quot;&quot;&quot;</span>
+    K = material[<span class="s">&quot;K&quot;</span>]
+    H = material[<span class="s">&quot;H_pa&quot;</span>]
+    ky = {name: _y_kernel(ys, kernel[name]) <span class="k">for</span> name <span class="k">in</span> (<span class="s">&quot;down&quot;</span>, <span class="s">&quot;up&quot;</span>)}
+    kx = _x_kernel(xs, lanes)
+    a = biomech[<span class="s">&quot;force_factor_down&quot;</span>] * BIOMECH_N(biomech) * biomech[<span class="s">&quot;slide_down_m&quot;</span>]
+    b = biomech[<span class="s">&quot;force_factor_up&quot;</span>] * BIOMECH_N(biomech) * biomech[<span class="s">&quot;slide_up_m&quot;</span>]
+    depth = [[0.0] * len(xs) <span class="k">for</span> _ <span class="k">in</span> ys]
+    <span class="k">for</span> j <span class="k">in</span> range(len(ys)):
+        <span class="k">for</span> i <span class="k">in</span> range(len(xs)):
+            pressure = ky[<span class="s">&quot;down&quot;</span>][j] * kx[i] * p_down + ky[<span class="s">&quot;up&quot;</span>][j] * kx[i] * (1.0 - p_down)
+            depth[j][i] = passages * K / H * pressure * (p_down * a + (1.0 - p_down) * b)
+    <span class="k">return</span> depth
+
+</pre>
+    </figure><div class="tp"><span class="lbl">口径纪律</span>深度一律用米做中间量，只在展示层换 mm；体积用 m³，展示时换升。混用 mm 与 m 会让体积差 10³ 倍，而表面上看只是“数字不对”。</div><p>逐级汇总把栅格读取、参考面扣除与指标计算一次做完，五问共用这一份中间结果。这样任何一处的口径改动都会同时影响五问，便于发现不一致，也避免每个脚本各算一套导致数字对不上。</p><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">逐级分析：五问共用的中间结果</span><span class="fn">common.py · L318–346</span></figcaption>
+      <pre class="code">
+
+<span class="k">def</span> analyze_steps(edge_x=0.55):
+    <span class="s">&quot;&quot;&quot;逐级完成栅格读取、参考面扣除与指标汇总。五问共用这一份中间结果。&quot;&quot;&quot;</span>
+    grid = load_grid()
+    meta = load_meta()
+    out = []
+    <span class="k">for</span> step <span class="k">in</span> sorted(grid):
+        ys, xs, mat = as_matrix(grid[step])
+        corr, rms, coef = detrend(ys, xs, mat, edge_x)
+        prof = depth_profile(ys, corr)
+        out.append({
+            <span class="s">&quot;step&quot;</span>: step,
+            <span class="s">&quot;ys&quot;</span>: ys,
+            <span class="s">&quot;xs&quot;</span>: xs,
+            <span class="s">&quot;raw&quot;</span>: mat,
+            <span class="s">&quot;corr&quot;</span>: corr,
+            <span class="s">&quot;ref_rms_m&quot;</span>: rms,
+            <span class="s">&quot;ref_coef&quot;</span>: coef,
+            <span class="s">&quot;volume_m3&quot;</span>: volume_m3(corr),
+            <span class="s">&quot;mean_m&quot;</span>: mean_depth_m(corr),
+            <span class="s">&quot;peak_m&quot;</span>: peak_depth_m(corr),
+            <span class="s">&quot;profile&quot;</span>: prof,
+            <span class="s">&quot;centroid&quot;</span>: profile_centroid(ys, prof),
+            <span class="s">&quot;meta&quot;</span>: meta[step],
+        })
+    <span class="k">return</span> out
+
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">五问逐步 + 每个坑</span>
+    </div>
+    <h3>步骤 1｜由体积反演次数</h3><p>单次通行体积是 dh 对整个踏面的积分。上下行的力与滑移不同，所以必须按方向比加权，不能简单用平均体重乘一次滑移。得到单次体积后，累计次数就等于体积除以单次体积。这里的关键选择是用“逐级中位数”而不是“全部求和”：首末级的暴露系数更高，修复级的体积只有正常级的 4%，中位数对后者免疫，对前者只损失少量信息。</p><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">逐级中位数法反演累计次数</span><span class="fn">q1.py · L40–57</span></figcaption>
+      <pre class="code"><span class="k">def</span> point_estimate(steps, p_down, material, h_pa):
+    <span class="s">&quot;&quot;&quot;逐级中位数法：V_s / (v_passage) 的中位数即该梯的累计通行次数。&quot;&quot;&quot;</span>
+    mat = dict(material)
+    mat[<span class="s">&quot;H_pa&quot;</span>] = h_pa
+    vp = C.passage_volume_m3(mat, p_down)
+    per_step = sorted(item[<span class="s">&quot;volume_m3&quot;</span>] / vp <span class="k">for</span> item <span class="k">in</span> steps)
+    n_median = C.median(per_step)
+    n_sum = sum(item[<span class="s">&quot;volume_m3&quot;</span>] <span class="k">for</span> item <span class="k">in</span> steps) / (vp * len(steps))
+    <span class="k">return</span> {
+        <span class="s">&quot;v_passage_m3&quot;</span>: vp,
+        <span class="s">&quot;passages_median&quot;</span>: n_median,
+        <span class="s">&quot;passages_total_over_mean&quot;</span>: n_sum,
+        <span class="s">&quot;per_step_passages&quot;</span>: per_step,
+        <span class="s">&quot;volume_total_m3&quot;</span>: sum(item[<span class="s">&quot;volume_m3&quot;</span>] <span class="k">for</span> item <span class="k">in</span> steps),
+        <span class="s">&quot;volume_median_m3&quot;</span>: C.median([item[<span class="s">&quot;volume_m3&quot;</span>] <span class="k">for</span> item <span class="k">in</span> steps]),
+    }
+
+</pre>
+    </figure><p>区间来自 3000 次联合抽样：磨损系数按对数正态（相对离散 25%）、硬度按 6%、体重与滑移按正态、方向比按 ±0.05、年代按文献区间均匀抽样。抽样时必须保留每次抽样的组合，不能各参数单独取极值再相乘——那样得到的是“最坏组合”，不是 95% 区间。</p><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">联合抽样与区间</span><span class="fn">q1.py · L58–92</span></figcaption>
+      <pre class="code"><span class="k">def</span> monte_carlo(steps, p_down_hat, material, h_hat):
+    <span class="s">&quot;&quot;&quot;对磨损系数、硬度、体重、滑移、方向比与年代做联合抽样，给出区间。&quot;&quot;&quot;</span>
+    rng = C.rng(SEED)
+    age_low = C.age_low()
+    age_high = C.age_high()
+    n_draws, f_draws = [], []
+    volumes = [item[<span class="s">&quot;volume_m3&quot;</span>] <span class="k">for</span> item <span class="k">in</span> steps]
+    <span class="k">for</span> _ <span class="k">in</span> range(MC_RUNS):
+        mat = {
+            <span class="s">&quot;K&quot;</span>: C.lognorm(rng, material[<span class="s">&quot;K&quot;</span>], material[<span class="s">&quot;rel_K&quot;</span>]),
+            <span class="s">&quot;H_pa&quot;</span>: C.lognorm(rng, h_hat, 0.06),
+        }
+        p_down = min(0.95, max(0.05, rng.gauss(p_down_hat, P_DOWN_PRIOR_SD)))
+        force_scale = max(0.6, rng.gauss(1.0, 0.08))
+        slide_scale = max(0.5, rng.gauss(1.0, 0.15))
+        biomech = dict(C.BIOMECH)
+        biomech[<span class="s">&quot;force_factor_down&quot;</span>] *= force_scale
+        biomech[<span class="s">&quot;force_factor_up&quot;</span>] *= force_scale
+        biomech[<span class="s">&quot;slide_down_m&quot;</span>] *= slide_scale
+        biomech[<span class="s">&quot;slide_up_m&quot;</span>] *= slide_scale
+        vp = C.passage_volume_m3(mat, p_down, biomech)
+        n_value = C.median([v / vp <span class="k">for</span> v <span class="k">in</span> volumes])
+        age = rng.uniform(age_low, age_high)
+        n_draws.append(n_value)
+        f_draws.append(n_value / (365.0 * age))
+    <span class="k">return</span> {
+        <span class="s">&quot;passages_median&quot;</span>: C.percentile(n_draws, 0.5),
+        <span class="s">&quot;passages_low&quot;</span>: C.percentile(n_draws, 0.025),
+        <span class="s">&quot;passages_high&quot;</span>: C.percentile(n_draws, 0.975),
+        <span class="s">&quot;daily_median&quot;</span>: C.percentile(f_draws, 0.5),
+        <span class="s">&quot;daily_low&quot;</span>: C.percentile(f_draws, 0.025),
+        <span class="s">&quot;daily_high&quot;</span>: C.percentile(f_draws, 0.975),
+    }
+
+</pre>
+    </figure><div class="tp"><span class="lbl">做错会怎样</span>若忘记按方向比加权，单次体积会偏差 10%–15%；若把全部台阶求和除以级数，次数会被修复级拉低约一成。两种错误都不会报错，只会让数字安静地偏掉。</div><p>参考带宽度是另一个可以实测的敏感项：把外缘带从 25 cm 缩到 12 cm，体积总量只变 0.59 个百分点，说明参考面选择足够稳健；但逐级体积会有 10 个百分点量级的摆动，因为逐级倾斜是零均值扰动，合计后相互抵消，逐级不会。验算脚本据此把逐级容差放宽到 12 个百分点、合计收紧到 3 个百分点。</p><h3>步骤 2｜由剖面形状反演方向与并行人数</h3><p>剖面质心随下行占比单调下降，因此可以用二分法反解。反解时用的不是一条拟合曲线，而是正演核本身：给定一个 p，正演出剖面、算质心，与实测质心比较，调整 p 直到一致。这条路的可靠性取决于核参数，所以区间由“把核参数按 ±12%% 扰动再反解”得到，而不是由数据噪声得到。</p><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">质心反解下行占比</span><span class="fn">common.py · L411–428</span></figcaption>
+      <pre class="code">
+
+<span class="k">def</span> estimate_direction_share(ys, prof, kernel=KERNEL, tol=1e-4):
+    <span class="s">&quot;&quot;&quot;由剖面质心反解下行占比：质心随 p_down 单调下降，用二分法求解。&quot;&quot;&quot;</span>
+    target = profile_centroid(ys, prof)
+    lo, hi = 0.02, 0.98
+    <span class="k">if</span> model_centroid(ys, lo, kernel) &lt; model_centroid(ys, hi, kernel):
+        <span class="k">raise</span> ValueError(<span class="s">&quot;质心与方向的关系不是单调下降，检查核参数&quot;</span>)
+    <span class="k">for</span> _ <span class="k">in</span> range(60):
+        mid = 0.5 * (lo + hi)
+        value = model_centroid(ys, mid, kernel)
+        <span class="k">if</span> abs(value - target) &lt; tol:
+            <span class="k">return</span> mid
+        <span class="k">if</span> value &gt; target:
+            lo = mid
+        <span class="k">else</span>:
+            hi = mid
+    <span class="k">return</span> 0.5 * (lo + hi)</pre>
+    </figure><p>只报一个占比是不够的，因为区间可能跨越 50%%。因此同时统计“扰动下仍判定偏好下行”的比例，作为定性结论的可信度；再用前后缘比做第二个判据，两者差值小于 0.01 说明剖面口径自洽。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">核参数扰动下的方向区间与可信度</span><span class="fn">q2.py · L75–97</span></figcaption>
+      <pre class="code"><span class="k">def</span> direction_interval(ys, prof, p_hat):
+    <span class="s">&quot;&quot;&quot;核参数扰动下的下行占比区间与&quot;偏好方向&quot;的可信度。
+
+    区间宽说明绝对占比不稳；但若所有抽样都落在 50% 同一侧，
+    &quot;偏好下行&quot;这个定性结论仍然成立——两件事分开报告。
+    &quot;&quot;&quot;</span>
+    rng = C.rng(SEED)
+    draws = []
+    <span class="k">for</span> _ <span class="k">in</span> range(MC_RUNS // 8):
+        kernel = perturbed_kernel(rng)
+        target = C.profile_centroid(ys, prof)
+        lo, hi = 0.02, 0.98
+        <span class="k">for</span> _ <span class="k">in</span> range(40):
+            mid = 0.5 * (lo + hi)
+            <span class="k">if</span> C.model_centroid(ys, mid, kernel) &gt; target:
+                lo = mid
+            <span class="k">else</span>:
+                hi = mid
+        draws.append(0.5 * (lo + hi))
+    like = sum(1 <span class="k">for</span> v <span class="k">in</span> draws <span class="k">if</span> v &gt; 0.5) / len(draws)
+    <span class="k">return</span> C.percentile(draws, 0.025), C.percentile(draws, 0.975), max(like, 1.0 - like)
+
+</pre>
+    </figure><p>并行人数看横向剖面。两条磨带会在剖面上留下两个峰，峰位直接可读；再用高斯混合与 BIC 检验“多一条道值不值”。这里有两个容易错的地方：一是把剖面当概率密度拟合前必须归一化，二是 BIC 的似然量级要按格点数还原，否则惩罚项会压过拟合改进，恒选 K=1。</p><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">横向剖面的混合拟合与 BIC</span><span class="fn">q2.py · L108–134</span></figcaption>
+      <pre class="code"><span class="k">def</span> lateral_bic_table(xs, prof, peaks, n_cells):
+    <span class="s">&quot;&quot;&quot;x 向剖面上一维高斯混合的 BIC 选择，返回每个 K 的拟合与 BIC。
+
+    各 K 的初值取该 K 下的等距分位点，唯一的例外是 K 等于峰数时直接用峰位，
+    因为这是本题最有物理意义的假设。
+    &quot;&quot;&quot;</span>
+    <span class="c"># 权重取每格承担的质量（密度×格宽），这才是直方图似然的正确口径；</span>
+    <span class="c"># 若把每个格都当成等权观测，拟合会为了覆盖零磨损区而把 sigma 顶到上界。</span>
+    weights = [v * (xs[1] - xs[0]) <span class="k">for</span> v <span class="k">in</span> prof]
+    n = float(n_cells)
+    table = []
+    <span class="k">for</span> k <span class="k">in</span> range(1, LANE_KMAX + 1):
+        <span class="k">if</span> k == 1:
+            inits = [C.GEOM[<span class="s">&quot;width_m&quot;</span>] / 2.0]
+        <span class="k">elif</span> k == len(peaks):
+            inits = [p[<span class="s">&quot;x_m&quot;</span>] <span class="k">for</span> p <span class="k">in</span> peaks]
+        <span class="k">else</span>:
+            lo, hi = xs[0], xs[-1]
+            inits = [lo + (hi - lo) * (i + 0.5) / k <span class="k">for</span> i <span class="k">in</span> range(k)]
+        comps, loglik = C.gmm_fit(xs, weights, k, inits)
+        <span class="c"># 权重是质量份额，乘以格点数才回到&quot;每个格一次观测&quot;的似然量级，</span>
+        <span class="c"># 否则 BIC 的惩罚项会压过拟合改进，恒选 K=1。</span>
+        table.append({<span class="s">&quot;k&quot;</span>: k, <span class="s">&quot;components&quot;</span>: comps, <span class="s">&quot;loglik&quot;</span>: loglik * n,
+                      <span class="s">&quot;bic&quot;</span>: C.bic(loglik * n, k, n)})
+    <span class="k">return</span> table
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">峰位定车道、混合拟合给权重</span><span class="fn">q2.py · L135–163</span></figcaption>
+      <pre class="code"><span class="k">def</span> lane_report(table, peaks):
+    <span class="s">&quot;&quot;&quot;车道数、中心、权重与间距。间距小于 0.28 m 视为单列而不是并排。
+
+    中心取剖面的峰位（直接可读），权重与宽度取该 K 下的高斯混合拟合，
+    这样&quot;几条道&quot;与&quot;各道承担多少&quot;分别是原始证据与模型估计，不混为一谈。
+    &quot;&quot;&quot;</span>
+    centers = [p[<span class="s">&quot;x_m&quot;</span>] <span class="k">for</span> p <span class="k">in</span> peaks]
+    best = next((row <span class="k">for</span> row <span class="k">in</span> table <span class="k">if</span> row[<span class="s">&quot;k&quot;</span>] == len(peaks)), table[0])
+    comps = {round(c[<span class="s">&quot;mu&quot;</span>], 3): c <span class="k">for</span> c <span class="k">in</span> best[<span class="s">&quot;components&quot;</span>]}
+    sigmas = []
+    weights = []
+    <span class="k">for</span> center <span class="k">in</span> centers:
+        nearest = min(comps.values(), key=<span class="k">lambda</span> c: abs(c[<span class="s">&quot;mu&quot;</span>] - center))
+        sigmas.append(nearest[<span class="s">&quot;sigma&quot;</span>])
+        weights.append(nearest[<span class="s">&quot;w&quot;</span>])
+    spacings = [centers[i + 1] - centers[i] <span class="k">for</span> i <span class="k">in</span> range(len(centers) - 1)]
+    spacing = min(spacings) <span class="k">if</span> spacings <span class="k">else</span> 0.0
+    side_by_side = len(centers) &gt;= 2 <span class="k">and</span> spacing &gt;= 0.28
+    <span class="k">return</span> {
+        <span class="s">&quot;lane_count&quot;</span>: len(centers),
+        <span class="s">&quot;centers_m&quot;</span>: centers,
+        <span class="s">&quot;weights&quot;</span>: weights,
+        <span class="s">&quot;sigmas_m&quot;</span>: sigmas,
+        <span class="s">&quot;min_spacing_m&quot;</span>: spacing,
+        <span class="s">&quot;side_by_side&quot;</span>: side_by_side,
+        <span class="s">&quot;persons_side_by_side&quot;</span>: len(centers) <span class="k">if</span> side_by_side <span class="k">else</span> 1,
+    }
+
+</pre>
+    </figure><h3>步骤 3｜一致性检验与年代后验</h3><p>一致性检验的输入是两组区间：磨损反演的 95%% 区间，以及“文献年代 × 日常人口 × 365”给出的允许区间。判定只看重叠是否为空，重叠比例用并集做分母。把“一致”写成“数值相等”是最常见的表述错误，因为两者都是区间量。</p><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">允许区间与重叠判定</span><span class="fn">q3.py · L18–41</span></figcaption>
+      <pre class="code"><span class="k">def</span> predicted_passages():
+    <span class="s">&quot;&quot;&quot;历史年代 × 日常人口 × 365：这是&quot;文献允许的最大通行量&quot;而不是真值。&quot;&quot;&quot;</span>
+    age_low, age_high = C.age_low(), C.age_high()
+    pop = C.POP
+    low = pop[<span class="s">&quot;low&quot;</span>] * age_low * 365.0
+    high = pop[<span class="s">&quot;high&quot;</span>] * age_high * 365.0
+    mid = pop[<span class="s">&quot;mid&quot;</span>] * C.age_mid() * 365.0
+    <span class="k">return</span> {<span class="s">&quot;low&quot;</span>: low, <span class="s">&quot;high&quot;</span>: high, <span class="s">&quot;mid&quot;</span>: mid,
+            <span class="s">&quot;age_low&quot;</span>: age_low, <span class="s">&quot;age_high&quot;</span>: age_high,
+            <span class="s">&quot;pop_low&quot;</span>: pop[<span class="s">&quot;low&quot;</span>], <span class="s">&quot;pop_high&quot;</span>: pop[<span class="s">&quot;high&quot;</span>]}
+
+
+<span class="k">def</span> consistency(observed, predicted):
+    <span class="s">&quot;&quot;&quot;区间重叠度与点估计比值。重叠为空即判定不一致，需要另找解释。&quot;&quot;&quot;</span>
+    ov = min(observed[<span class="s">&quot;high&quot;</span>], predicted[<span class="s">&quot;high&quot;</span>]) - max(observed[<span class="s">&quot;low&quot;</span>], predicted[<span class="s">&quot;low&quot;</span>])
+    span = max(observed[<span class="s">&quot;high&quot;</span>], predicted[<span class="s">&quot;high&quot;</span>]) - min(observed[<span class="s">&quot;low&quot;</span>], predicted[<span class="s">&quot;low&quot;</span>])
+    <span class="k">return</span> {
+        <span class="s">&quot;overlap_m3&quot;</span>: ov,
+        <span class="s">&quot;overlap_ratio&quot;</span>: max(0.0, ov) / span <span class="k">if</span> span &gt; 0 <span class="k">else</span> 0.0,
+        <span class="s">&quot;ratio&quot;</span>: observed[<span class="s">&quot;median&quot;</span>] / predicted[<span class="s">&quot;mid&quot;</span>],
+        <span class="s">&quot;consistent&quot;</span>: ov &gt; 0,
+    }
+
+</pre>
+    </figure><p>年代由 T = N/(365f) 反解，N 与 f 都是区间量，因此商只能给区间。本案例的后验是 443 年、95% 区间 231–861 年，覆盖文献区间的概率只有 19%。这不是缺陷，而是结论本身：磨损不能独立定年，它能做的是检验文献年代是否被反证。</p><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">年代后验与可靠度指标</span><span class="fn">q3.py · L42–84</span></figcaption>
+      <pre class="code"><span class="k">def</span> age_posterior(observed, rel_sd=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;T = N / (365 f)。N 与 f 都是区间量，所以年代只能给区间。
+
+    rel_sd 给定时用它替代由问题一区间反推出的离散度，用于考察&quot;材料被独立确认&quot;
+    之后的年代收窄幅度。
+    &quot;&quot;&quot;</span>
+    rng = C.rng(SEED)
+    pop = C.POP
+    <span class="k">if</span> rel_sd <span class="k">is</span> <span class="k">None</span>:
+        rel_sd = max(observed[<span class="s">&quot;high&quot;</span>] - observed[<span class="s">&quot;low&quot;</span>], 1.0) / (3.92 * observed[<span class="s">&quot;median&quot;</span>])
+    draws = []
+    <span class="k">for</span> _ <span class="k">in</span> range(MC_RUNS):
+        n_value = C.lognorm(rng, observed[<span class="s">&quot;median&quot;</span>], rel_sd)
+        f_value = rng.uniform(pop[<span class="s">&quot;low&quot;</span>], pop[<span class="s">&quot;high&quot;</span>])
+        draws.append(n_value / (365.0 * f_value))
+    <span class="k">return</span> {
+        <span class="s">&quot;median&quot;</span>: C.percentile(draws, 0.5),
+        <span class="s">&quot;low&quot;</span>: C.percentile(draws, 0.025),
+        <span class="s">&quot;high&quot;</span>: C.percentile(draws, 0.975),
+        <span class="s">&quot;draws&quot;</span>: draws,
+    }
+
+
+<span class="k">def</span> reliability(age_post):
+    <span class="s">&quot;&quot;&quot;可靠度定义：后验 95% 区间与历史区间的重叠长度 ÷ 历史区间长度。
+
+    这个指标只说明&quot;磨损证据支持多大一段历史区间&quot;，不衡量历史记录本身是否可靠，
+    也不把两者混成一个&quot;正确率&quot;。
+    &quot;&quot;&quot;</span>
+    low, high = C.age_low(), C.age_high()
+    ov = min(age_post[<span class="s">&quot;high&quot;</span>], high) - max(age_post[<span class="s">&quot;low&quot;</span>], low)
+    width_ratio = (age_post[<span class="s">&quot;high&quot;</span>] - age_post[<span class="s">&quot;low&quot;</span>]) / (high - low)
+    covering = sum(1 <span class="k">for</span> v <span class="k">in</span> age_post[<span class="s">&quot;draws&quot;</span>] <span class="k">if</span> low &lt;= v &lt;= high) / len(age_post[<span class="s">&quot;draws&quot;</span>])
+    <span class="k">return</span> {
+        <span class="s">&quot;overlap_years&quot;</span>: max(0.0, ov),
+        <span class="s">&quot;overlap_pct&quot;</span>: 100.0 * max(0.0, ov) / (high - low),
+        <span class="s">&quot;width_ratio&quot;</span>: width_ratio,
+        <span class="s">&quot;covering_pct&quot;</span>: 100.0 * covering,
+        <span class="s">&quot;historical_low&quot;</span>: low,
+        <span class="s">&quot;historical_high&quot;</span>: high,
+    }
+
+</pre>
+    </figure><h3>步骤 4｜修复识别</h3><p>修复会同时留下三种痕迹：磨损量偏低（年限短）、硬度偏高（新料未风化）、接缝处剖面断裂。三条判据各自用自己的统计量，任一条越界即列入候选，并记录是哪一条触发的——这样才能在论文里说清“凭什么判它是修复”。</p><figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">逐级稳健统计量</span><span class="fn">q4.py · L20–55</span></figcaption>
+      <pre class="code"><span class="k">def</span> step_statistics(steps):
+    <span class="s">&quot;&quot;&quot;逐级统计量。稳健 z 用中位数与 MAD，避免低磨损级本身把均值拉偏。&quot;&quot;&quot;</span>
+    volumes = [item[<span class="s">&quot;volume_m3&quot;</span>] * 1000.0 <span class="k">for</span> item <span class="k">in</span> steps]
+    vol_median = C.median(volumes)
+    vol_mad = C.mad(volumes) <span class="k">or</span> 1e-9
+    hardness = C.hardness_by_step()
+    means = {step: sum(values) / len(values) <span class="k">for</span> step, values <span class="k">in</span> hardness.items()}
+    spreads = {step: max(values) - min(values) <span class="k">for</span> step, values <span class="k">in</span> hardness.items()}
+    h_median = C.median(list(means.values()))
+    h_mad = C.mad(list(means.values())) <span class="k">or</span> 1e-9
+    spread_median = C.median(list(spreads.values())) <span class="k">or</span> 1e-9
+
+    rows = []
+    <span class="k">for</span> item, volume <span class="k">in</span> zip(steps, volumes):
+        step = item[<span class="s">&quot;step&quot;</span>]
+        h = means.get(step, float(<span class="s">&quot;nan&quot;</span>))
+        rows.append({
+            <span class="s">&quot;step&quot;</span>: step,
+            <span class="s">&quot;volume_L&quot;</span>: volume,
+            <span class="s">&quot;volume_z&quot;</span>: (vol_median - volume) / vol_mad,
+            <span class="s">&quot;hardness_MPa&quot;</span>: h / 1e6,
+            <span class="s">&quot;hardness_ratio&quot;</span>: h / h_median,
+            <span class="s">&quot;hardness_z&quot;</span>: (h - h_median) / h_mad,
+            <span class="s">&quot;hardness_spread&quot;</span>: spreads.get(step, 0.0) / 1e6,
+            <span class="s">&quot;spread_ratio&quot;</span>: (spreads.get(step, 0.0) / spread_median),
+            <span class="s">&quot;jump&quot;</span>: lateral_jump(item[<span class="s">&quot;xs&quot;</span>], item[<span class="s">&quot;corr&quot;</span>]),
+        })
+    base = C.median([row[<span class="s">&quot;jump&quot;</span>] <span class="k">for</span> row <span class="k">in</span> rows]) <span class="k">or</span> 1e-9
+    <span class="k">for</span> row <span class="k">in</span> rows:
+        row[<span class="s">&quot;jump_ratio&quot;</span>] = row[<span class="s">&quot;jump&quot;</span>] / base
+    <span class="k">return</span> rows, {<span class="s">&quot;volume_median_L&quot;</span>: vol_median, <span class="s">&quot;volume_mad_L&quot;</span>: vol_mad,
+                  <span class="s">&quot;hardness_median_MPa&quot;</span>: h_median / 1e6,
+                  <span class="s">&quot;spread_median_MPa&quot;</span>: spread_median / 1e6,
+                  <span class="s">&quot;jump_median&quot;</span>: base}
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">横向跳变与三判据分类</span><span class="fn">q4.py · L56–79</span></figcaption>
+      <pre class="code"><span class="k">def</span> lateral_jump(xs, mat):
+    <span class="s">&quot;&quot;&quot;横向剖面的最大相对跳变：嵌补边界会在相邻两列之间造成突然的深度变化。&quot;&quot;&quot;</span>
+    rows = len(mat)
+    prof = [sum(mat[j][i] <span class="k">for</span> j <span class="k">in</span> range(rows)) / rows <span class="k">for</span> i <span class="k">in</span> range(len(xs))]
+    diffs = [abs(prof[i + 1] - prof[i]) <span class="k">for</span> i <span class="k">in</span> range(len(prof) - 1)]
+    <span class="c"># 用中位数而不是均值做分母：正常磨损的逐列变化很小，接缝是少数异常点</span>
+    typical = C.median([d <span class="k">for</span> d <span class="k">in</span> diffs <span class="k">if</span> d &gt; 0]) <span class="k">or</span> 1e-12
+    <span class="k">return</span> max(diffs) / typical
+
+
+<span class="k">def</span> classify(row):
+    <span class="s">&quot;&quot;&quot;按三条判据逐项标注，返回 (是否候选, 依据列表)。&quot;&quot;&quot;</span>
+    reasons = []
+    <span class="k">if</span> row[<span class="s">&quot;volume_z&quot;</span>] &gt;= VOLUME_Z_LIMIT:
+        reasons.append(<span class="s">&quot;体积偏离&quot;</span>)
+    <span class="k">if</span> row[<span class="s">&quot;hardness_ratio&quot;</span>] &gt;= HARDNESS_RATIO_LIMIT:
+        reasons.append(<span class="s">&quot;硬度偏高&quot;</span>)
+    <span class="k">if</span> row[<span class="s">&quot;spread_ratio&quot;</span>] &gt;= SPREAD_RATIO_LIMIT:
+        reasons.append(<span class="s">&quot;级内硬度散差&quot;</span>)
+    <span class="k">if</span> row[<span class="s">&quot;jump_ratio&quot;</span>] &gt;= JUMP_RATIO_LIMIT:
+        reasons.append(<span class="s">&quot;横向跳变&quot;</span>)
+    <span class="k">return</span> bool(reasons), reasons
+
+</pre>
+    </figure><div class="tp"><span class="lbl">负向控制</span>判定型检查必须能报错。验算脚本把第 4 级的体积压到 45%% 后，检测器必须报出第 4 级；复原后不得出现新的误报。没有这一步，“没有误报”只是没检查过。</div><h3>步骤 5｜材料来源与使用模式</h3><p>材料鉴定最容易踩的坑是循环论证：若用磨损自己反推的次数去算 Θ = H/K，结果会恒等于假设材料的 H/K。正确做法是把 Θ 的分母锚在历史通行量上，问题一反推的次数只用于一致性检验。硬度是第二条独立证据，它与磨损量无关，因此能单独排除大理石与橡木。</p><figure class="fig">
+      <figcaption><span class="cn">代码 15</span><span class="tt">磨损阻抗的定义</span><span class="fn">q5.py · L28–45</span></figcaption>
+      <pre class="code"><span class="k">def</span> weighted_force_length(p_down, biomech=C.BIOMECH):
+    <span class="s">&quot;&quot;&quot;单次通行的等效力 × 滑移（N·m）。Θ 的分母之一，缺了它量纲对不上。&quot;&quot;&quot;</span>
+    force = C.BIOMECH_N()
+    a = biomech[<span class="s">&quot;force_factor_down&quot;</span>] * force * biomech[<span class="s">&quot;slide_down_m&quot;</span>]
+    b = biomech[<span class="s">&quot;force_factor_up&quot;</span>] * force * biomech[<span class="s">&quot;slide_up_m&quot;</span>]
+    <span class="k">return</span> p_down * a + (1.0 - p_down) * b
+
+
+<span class="k">def</span> theta_observed(volume_median, passages, force_length):
+    <span class="s">&quot;&quot;&quot;Θ = N · F·L / V。纯由可观测量与历史锚点组成，不含任何材料参数。&quot;&quot;&quot;</span>
+    <span class="k">return</span> passages * force_length / volume_median
+
+
+<span class="k">def</span> normal_logpdf(value, median_value, rel_sd):
+    sigma = math.sqrt(math.log(1.0 + rel_sd ** 2))
+    <span class="k">return</span> -0.5 * ((math.log(value) - math.log(median_value)) / sigma) ** 2 - math.log(sigma)
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 16</span><span class="tt">材料后验：Θ 与硬度两条似然</span><span class="fn">q5.py · L46–73</span></figcaption>
+      <pre class="code"><span class="k">def</span> material_posterior(theta_hat, h_hat, rel_theta):
+    <span class="s">&quot;&quot;&quot;对候选材料做后验：同时用 Θ 与 H，两个判据各自给出 z 与对数似然。&quot;&quot;&quot;</span>
+    keys = C.HYP[<span class="s">&quot;candidates&quot;</span>]
+    logs = {}
+    rows = []
+    <span class="k">for</span> key <span class="k">in</span> keys:
+        spec = C.MATERIALS[key]
+        theta_ref = spec[<span class="s">&quot;H_pa&quot;</span>] / spec[<span class="s">&quot;K&quot;</span>]
+        ll_theta = normal_logpdf(theta_hat, theta_ref, rel_theta)
+        ll_h = normal_logpdf(h_hat, spec[<span class="s">&quot;H_pa&quot;</span>], spec[<span class="s">&quot;rel_H&quot;</span>])
+        logs[key] = ll_theta + ll_h
+        rows.append({
+            <span class="s">&quot;key&quot;</span>: key,
+            <span class="s">&quot;name&quot;</span>: spec[<span class="s">&quot;name&quot;</span>],
+            <span class="s">&quot;H_MPa&quot;</span>: spec[<span class="s">&quot;H_pa&quot;</span>] / 1e6,
+            <span class="s">&quot;K&quot;</span>: spec[<span class="s">&quot;K&quot;</span>],
+            <span class="s">&quot;theta_1e11&quot;</span>: theta_ref / 1e11,
+            <span class="s">&quot;z_H&quot;</span>: math.log(h_hat / spec[<span class="s">&quot;H_pa&quot;</span>]) / spec[<span class="s">&quot;rel_H&quot;</span>],
+            <span class="s">&quot;z_theta&quot;</span>: math.log(theta_hat / theta_ref) / rel_theta,
+        })
+    top = max(logs.values())
+    norm = sum(math.exp(v - top) <span class="k">for</span> v <span class="k">in</span> logs.values())
+    <span class="k">for</span> row <span class="k">in</span> rows:
+        row[<span class="s">&quot;posterior&quot;</span>] = math.exp(logs[row[<span class="s">&quot;key&quot;</span>]] - top) / norm
+    rows.sort(key=<span class="k">lambda</span> r: -r[<span class="s">&quot;posterior&quot;</span>])
+    <span class="k">return</span> rows
+
+</pre>
+    </figure><p>使用模式（长期少量还是短期集中）用表面纹理：把模型碗形按核心区总量对齐后相减，剩下的残差就是模型解释不了的形貌。两个端元情景的累计次数相同，只有凹坑密度与幅度不同，并且叠加同等扫描噪声——不加噪声会让噪声冒充纹理。</p><figure class="fig">
+      <figcaption><span class="cn">代码 17</span><span class="tt">纹理端元情景的构造</span><span class="fn">q5.py · L74–105</span></figcaption>
+      <pre class="code"><span class="k">def</span> simulated_texture(regime, n_burst_pits, amp_low, amp_high, seed):
+    <span class="s">&quot;&quot;&quot;用正演模型造两个端元情景，标定纹理判别指标。
+
+    两个情景的累计通行次数相同，只有凹坑的数量与幅度不同——这对应
+    &quot;同样多的踩踏，是分散在很多年里，还是集中在几十年内&quot;。
+    &quot;&quot;&quot;</span>
+    ys, xs = C.grid_axes()
+    years = REGIME_YEARS[regime]
+    total = 8.09e7
+    lanes = LANES
+    bowl = C.forward_kernel(ys, xs, lanes, 0.62, C.MATERIALS[<span class="s">&quot;A&quot;</span>], total)
+    mat = [row[:] <span class="k">for</span> row <span class="k">in</span> bowl]
+    rng = C.rng(seed)
+    <span class="k">for</span> _ <span class="k">in</span> range(n_burst_pits):
+        cx = rng.uniform(0.0, xs[-1])
+        cy = rng.uniform(0.0, ys[-1])
+        sigma = rng.uniform(0.006, 0.014)
+        depth = rng.uniform(amp_low, amp_high) / 1000.0
+        <span class="k">for</span> j, y <span class="k">in</span> enumerate(ys):
+            <span class="k">for</span> i, x <span class="k">in</span> enumerate(xs):
+                <span class="k">if</span> abs(x - cx) &gt; 4 * sigma <span class="k">or</span> abs(y - cy) &gt; 4 * sigma:
+                    <span class="k">continue</span>
+                mat[j][i] += depth * math.exp(-0.5 * (((x - cx) / sigma) ** 2 + ((y - cy) / sigma) ** 2))
+    <span class="c"># 情景数据同样叠加 0.15 mm 的扫描噪声，否则噪声会冒充&quot;纹理&quot;</span>
+    rng2 = C.rng(seed + 1)
+    <span class="k">for</span> j <span class="k">in</span> range(len(ys)):
+        <span class="k">for</span> i <span class="k">in</span> range(len(xs)):
+            mat[j][i] += rng2.gauss(0.0, SCAN_NOISE_MM) / 1000.0
+    resid, peak, mask = C.bowl_mismatch(ys, xs, mat, bowl)
+    <span class="k">return</span> C.texture_stats(resid, mask, peak), years
+
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">12 项独立验算</span>
+    </div>
+    <p>验收分两层：求解脚本跑出结果，独立验算脚本只读原始数据、结果明细与模拟真值，不调用求解器的任何函数。这样写的原因很直接：如果验算复用求解器的函数，同一处笔误会在两边同时出现，检查就失去意义。</p><ul class="nl"><li>q1.volume：用“外缘中位数零点、不拟合平面”的独立口径重算逐级体积</li><li>q1.archard：按 Archard 逐项重算单次通行体积，再由中位体积反推次数</li><li>q1.recovery：与模拟真值比较，次数误差 ≤12%%、日均误差 ≤15%%</li><li>q2.direction：质心法占比与真值相差 ≤0.06，前后缘比独立重算相差 ≤15%%</li><li>q2.lanes：独立峰计数得相同车道数，最小间距相差 ≤0.08 m</li><li>q3.interval：由记录独立算出允许区间，重叠判定与申报一致</li><li>q3.age：真值年龄落在后验 95%% 区间内</li><li>q4.flags：独立用中位数/MAD 复算候选集合，与申报完全一致</li><li>q4.negative：注入缺陷后必须检出，复原后不得误报</li><li>q5.theta：Θ = N·F·L/V 独立重算相差 ≤2%%</li><li>q5.material：后验首选为真值材料，且其阻抗 z 绝对值 <1</li><li>q5.regime：实测纹理更接近长期端元，判定为长期少量</li></ul><p>其中 q4.negative 是唯一带有“故意构造错误副本”的检查，它证明检测器不是恒返回空集。其余检查证明的是“结果与独立口径一致”，而不是“模型正确”。这一点必须在结论里说清：验算通过只能说明实现没写错，不能说明假设都对。</p><figure class="fig">
+      <figcaption><span class="cn">代码 18</span><span class="tt">独立体积口径</span><span class="fn">audit.py · L52–70</span></figcaption>
+      <pre class="code"><span class="k">def</span> independent_volumes():
+    <span class="s">&quot;&quot;&quot;独立口径：只用一个常数参考零点（外缘带中位数），不拟合平面。
+
+    与求解器的平面拟合口径不同，因此两者的差值同时检验了体积计算与
+    参考面选择是否稳健。
+    &quot;&quot;&quot;</span>
+    ids = read_json(DATA / <span class="s">&quot;site_records.json&quot;</span>)
+    width = ids[<span class="s">&quot;geometry&quot;</span>][<span class="s">&quot;width_m&quot;</span>]
+    cx = width / 2.0
+    out = {}
+    <span class="k">for</span> step, cells <span class="k">in</span> load_grid().items():
+        edge = [d <span class="k">for</span> x, y, d <span class="k">in</span> cells <span class="k">if</span> abs(x - cx) &gt; 0.55]
+        offset = median(edge)
+        <span class="c"># 深度单位 mm、面积单位 m²，两者相乘即为升（1 mm·m² = 1 L）</span>
+        volume = sum((d - offset) <span class="k">for</span> x, y, d <span class="k">in</span> cells) * GEOM_STEP_AREA
+        out[step] = volume
+    <span class="k">return</span> out
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 19</span><span class="tt">负向控制：注入缺陷后必须检出</span><span class="fn">audit.py · L250–267</span></figcaption>
+      <pre class="code"><span class="k">def</span> check_q4_negative(res):
+    <span class="s">&quot;&quot;&quot;负向控制：人为把第 4 级压到正常值的 45%，检测器必须报出新异常；
+    复原后不得出现新的误报。&quot;&quot;&quot;</span>
+    vols = {int(r[<span class="s">&quot;级号&quot;</span>]): float(r[<span class="s">&quot;磨损体积_L&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> read_csv(TABLES / <span class="s">&quot;result4_repair.csv&quot;</span>)}
+    baseline = detect_flags(vols)
+    broken = dict(vols)
+    broken[4] = vols[4] * 0.45
+    caught = detect_flags(broken)
+    restored = detect_flags(dict(vols))
+    ok = (4 <span class="k">in</span> caught) <span class="k">and</span> (baseline == restored) <span class="k">and</span> (4 <span class="k">not</span> <span class="k">in</span> restored)
+    <span class="k">return</span> {
+        <span class="s">&quot;id&quot;</span>: <span class="s">&quot;q4.negative&quot;</span>,
+        <span class="s">&quot;passed&quot;</span>: ok,
+        <span class="s">&quot;evidence&quot;</span>: <span class="s">&quot;注入缺陷后检出 %s（新增第 4 级=%s）；复原后回到 %s，未产生误报&quot;</span>
+                    % (sorted(caught), 4 <span class="k">in</span> caught, sorted(restored)),
+    }
+
+</pre>
+    </figure><div class="tp"><span class="lbl">自检顺序</span>先跑 run_all.py 生成结果，再跑 audit.py，最后跑 accept_case.py。顺序反了会因为结果文件缺失而报“输入不存在”，看不出真正原因。</div>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">结论与边界</span>
+    </div>
+    <p>这套数据给出的结论可以压成五句：累计通行约 79,505,836 人次 人次、日均约 530 人次/日 人；下行略多于上行（约 62.0%）；以两人并排为主（两条磨带间距 0.60 m）；磨损与文献年代自洽（区间重叠 48.5%）；第 7、11 级存在未被记录的修复，第 7 级材料指向另一处采石场；整梯材料指向采石场 A 的细粒石英砂岩，使用模式为长期少量。</p><p>需要一起交代的代价有三处。第一，日均人次的 95%% 区间跨越约三倍，因为磨损系数本身的文献离散就有 25%%，这个区间不是数据噪声造成的，压不下去。第二，年代后验宽度是中值的 1.4 倍，磨损只能支持“与某段历史相容”，不能替代文献。第三，纹理判别指标只在模拟情景上标定过，真实场地的凹坑成因更复杂，需要现场标片才能外推。</p><p>如果要把这个案例推到真实文物上，优先补三件事：用真实三维扫描替换模拟数据并重新标定扫描噪声；用岩相薄片或 XRF 独立确认材料，从而把磨损系数的离散度压到 12%% 以内；在同一建筑里找一组“有明确档案记录”的楼梯做对照，把方法从“自洽”推到“可校准”。这三件事都不改模型结构，只改输入质量，因此改动风险低、收益直接。</p><p>最后一条经验是通用的：凡是反演题，先把“哪个量是被算出来的、哪个量是被假设的、哪个量是被外部锚定的”写成三列，再开始写代码。本案例五问里出现的所有争议，本质上都是这三列混在了一起。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

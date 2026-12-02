@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>矿井提升机钢丝绳的缺陷分析 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十四届 C 题 · 矿井提升机钢丝绳的缺陷分析</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>矿井提升机钢丝绳的缺陷分析 · 实训指导书</h1>
+    <p class="lead">本指导书带你用纯标准库完成两问建模。输入是 10 个 .kwd 文件共 <span data-mm-value="q1-rows">4,471,977 帧</span>，输出是一份缺陷清单和六绳安全评价值。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">原始帧数</div><div class="v num">4,471,977 帧</div><div class="d">10 个文件 · 单趟 1816 个脉冲</div></div><div class="kpi"><div class="k">检出缺陷</div><div class="v num">14 处</div><div class="d">跨十趟融合 · 至少两趟复现</div></div><div class="kpi"><div class="k">最低安全分</div><div class="v num">64.74 分</div><div class="d">2 号绳 · 教学口径预警</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容</a></li><li><a href="#a4">实训步骤</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">两问贯通</span>
+    </div>
+    <p>这道题把工业信号变成两个可以计算的对象：缺陷位置和绳间安全排序。做完本案例，你应能说清三件事。第一，为什么同一脉冲内取中位数能压住晃动，而滑动中位数又能剥掉慢漂移。第二，为什么单趟尖峰不能直接当缺陷，必须按物理坐标跨十趟融合。第三，评分模型的权重来自哪里，以及换一组权重后结论是否还站得住。</p><p>交付口径是 <b><span data-mm-value="q1-defects">14 处</span></b> 处可复现缺陷和六根绳的安全评价值。题面没有给现场报废阈值，所以第七章的等级线属于教学设定，不能拿去做真实设备的报废判定。</p><p>先跑 <span class="mono">python case_config.py</span> 核对附件目录和结果目录，再跑<span class="mono">python q1.py all</span>。后者一次生成 result1.csv、result2.csv 与 results.json。独立验算脚本在案例根的 验算/audit.py，它不导入求解器，只读原始附件和结果表。</p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">零安装依赖</span>
+    </div>
+    <p>代码使用 Python 3.10 及以上版本，仅依赖标准库。线路配置集中在 case_config.py 顶部「路径设置｜只改这里」；本地模式从 代码/附件/附件1/ 读取 10 个 .kwd，向 代码/output/ 写出结果。SMYY 沙箱通过 SMYY_WORKSPACE 切换到 /workspace/data 与 /workspace/output，不需要改业务代码。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径设置｜只改这里</span><span class="fn">case_config.py · L7–22</span></figcaption>
+      <pre class="code"><span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))  <span class="c"># 留空＝不读服务器存储；换机器不用改这里</span>
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure><p>运行时先确认附件数量恰好为 10，文件名排序后 0 结尾五个文件方向为 0，1 结尾五个文件方向为 1。如果附件目录被压缩软件改名或少了文件，common.py 会在 raw_files 处直接报错，不会静默跑出半份结果。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">题面口径</span>
+    </div>
+    <p>题面给五个缺陷等级的量化线索：内部断股 14%、中度断丝 5%、轻度断丝 2%、变形 1%、轻微磨损 1%。它们都是 |电压减平均值| 除以平均值的百分比。附件 2 进一步规定脉冲每增加 1 代表 0.4 米，上行和下行不是从同一端记录。实际每趟只有 1816 个脉冲，单端覆盖 726.4 米；把上行按镜像折算后，两向合起来才覆盖题面所说的 960 米绳长。</p><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">硬参数与四级程度分界</span><span class="fn">common.py · L13–31</span></figcaption>
+      <pre class="code"><span class="k">import</span> time
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+<span class="k">import</span> case_config <span class="k">as</span> cfg
+
+<span class="c"># 题面与附件给出的硬参数</span>
+ROPE_LENGTH_M = 960.0          <span class="c"># 题面：钢丝绳长 960 米</span>
+PULSE_STEP_M = 0.4             <span class="c"># 附件 2：脉冲每增加 1，距离增加 0.4 米</span>
+MAX_PULSE = 1816               <span class="c"># 附件 1 实测：每趟记录 1..1816 号脉冲</span>
+N_ROPES = 6                    <span class="c"># 附件 2：六根钢丝绳</span>
+
+<span class="c"># 算法参数（教学口径，改动后需重跑全部结果并同步各页）</span>
+EDGE_PULSES = 25               <span class="c"># 剔除起停端的瞬态，约 10 米</span>
+ROLL_HALF = 25                 <span class="c"># 基线滑动中位窗口半宽，共 51 个脉冲</span>
+ENV_HALF = 7                   <span class="c"># 异常包络窗口半宽，共 15 个脉冲</span>
+GAP_PULSES = 20                <span class="c"># 相邻异常段合并的最大间隔，共 8 米</span>
+MAD_MULTIPLIER = 3.0           <span class="c"># 噪声门限 = 3 × 稳健噪声尺度</span>
+MIN_REL_THRESHOLD = 2.0        <span class="c"># 最低相对偏差门限，单位 %</span>
+MIN_PEAK = 2.0                 <span class="c"># 融合后缺陷区间的最低代表幅值，单位 %</span></pre>
+    </figure><p>如果漏掉镜像，1 号绳下行约 434.8 米的缺陷在上行会被算成约 525.2 米，跨趟融合就会把同一处缺陷拆成两处。反过来，若把脉冲步长用错，所有位置都会按同一比例偏移，验算里的距离映射检查会拦下这个错误。</p>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">信号到评分</span>
+    </div>
+    <h3>步骤一：把帧压成脉冲剖面</h3><p>每个脉冲内有数百帧，直接对全量帧做阈值判断会把晃动误报成缺陷。parse_run 按脉冲号分桶，对每根绳取逐脉冲中位数。这样既保留缺陷造成的电平变化，又压掉少量极端帧的影响。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">逐脉冲中位数解析</span><span class="fn">common.py · L62–90</span></figcaption>
+      <pre class="code"><span class="k">def</span> parse_run(path):
+    <span class="s">&quot;&quot;&quot;一次单程运行 -&gt; 逐脉冲的六绳电压中位数与方向。纯标准库实现。&quot;&quot;&quot;</span>
+    buckets = [[[] <span class="k">for</span> _ <span class="k">in</span> range(MAX_PULSE + 1)] <span class="k">for</span> _ <span class="k">in</span> range(N_ROPES)]
+    direction = <span class="k">None</span>
+    rows = 0
+    <span class="k">with</span> path.open(<span class="s">&quot;r&quot;</span>, encoding=<span class="s">&quot;utf-8&quot;</span>, errors=<span class="s">&quot;replace&quot;</span>) <span class="k">as</span> stream:
+        <span class="k">for</span> line <span class="k">in</span> stream:
+            parts = line.rstrip(<span class="s">&quot;\r\n&quot;</span>).split(<span class="s">&quot;,&quot;</span>)
+            <span class="k">if</span> len(parts) &lt; 9:
+                <span class="k">continue</span>
+            pulse = int(parts[7])
+            <span class="k">if</span> <span class="k">not</span> (1 &lt;= pulse &lt;= MAX_PULSE):
+                <span class="k">continue</span>
+            <span class="k">if</span> direction <span class="k">is</span> <span class="k">None</span>:
+                direction = int(parts[6])
+            rows += 1
+            <span class="k">for</span> rope <span class="k">in</span> range(N_ROPES):
+                buckets[rope][pulse].append(float(parts[rope]))
+    <span class="k">if</span> direction <span class="k">not</span> <span class="k">in</span> (0, 1):
+        <span class="k">raise</span> ValueError(<span class="s">&quot;%s 方向字段异常：%r&quot;</span> % (path.name, direction))
+    medians = []
+    <span class="k">for</span> rope <span class="k">in</span> range(N_ROPES):
+        series = []
+        <span class="k">for</span> pulse <span class="k">in</span> range(1, MAX_PULSE + 1):
+            values = buckets[rope][pulse]
+            series.append(statistics.median(values) <span class="k">if</span> values <span class="k">else</span> 0.0)
+        medians.append(series)
+    <span class="k">return</span> {<span class="s">&quot;name&quot;</span>: path.name, <span class="s">&quot;direction&quot;</span>: direction, <span class="s">&quot;rows&quot;</span>: rows,
+            <span class="s">&quot;medians&quot;</span>: medians}</pre>
+    </figure><h3>步骤二：滑动基线、噪声门限与区间</h3><p>滑动中位窗口剔除当前点，半宽 25 个脉冲。残差序列的稳健尺度用 1.4826 倍 MAD 估计，门限取3 倍尺度与 2% 中的较大者。包络窗口 15 个脉冲，超门限段之间不超过 20 个脉冲就合并。</p><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">滑动中位数与稳健尺度</span><span class="fn">common.py · L93–133</span></figcaption>
+      <pre class="code"><span class="k">def</span> rolling_median(series, half):
+    n = len(series)
+    out = []
+    <span class="k">for</span> i <span class="k">in</span> range(n):
+        lo = max(0, i - half)
+        hi = min(n, i + half + 1)
+        window = series[lo:i] + series[i + 1:hi]
+        out.append(statistics.median(window) <span class="k">if</span> window <span class="k">else</span> series[i])
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> robust_sigma(values):
+    <span class="s">&quot;&quot;&quot;1.4826 × MAD，正态一致尺度估计。&quot;&quot;&quot;</span>
+    med = statistics.median(values)
+    <span class="k">return</span> 1.4826 * statistics.median([abs(v - med) <span class="k">for</span> v <span class="k">in</span> values])
+
+
+<span class="k">def</span> profile_run(run):
+    <span class="s">&quot;&quot;&quot;计算每根绳的相对偏差、噪声门限与单趟异常区间。&quot;&quot;&quot;</span>
+    profiles = []
+    <span class="k">for</span> rope <span class="k">in</span> range(N_ROPES):
+        med = run[<span class="s">&quot;medians&quot;</span>][rope]
+        base = rolling_median(med, ROLL_HALF)
+        rel = [(med[i] - base[i]) / base[i] * 100.0 <span class="k">if</span> base[i] &gt; 0 <span class="k">else</span> 0.0
+               <span class="k">for</span> i <span class="k">in</span> range(MAX_PULSE)]
+        usable = rel[EDGE_PULSES:MAX_PULSE - EDGE_PULSES]
+        sigma = robust_sigma(usable)
+        gate = max(MIN_REL_THRESHOLD, MAD_MULTIPLIER * sigma)
+        absolute = [abs(v) <span class="k">for</span> v <span class="k">in</span> rel]
+        envelope = []
+        <span class="k">for</span> i <span class="k">in</span> range(MAX_PULSE):
+            lo = max(0, i - ENV_HALF)
+            hi = min(MAX_PULSE, i + ENV_HALF + 1)
+            envelope.append(max(absolute[lo:hi]))
+        flag = [(i &gt;= EDGE_PULSES <span class="k">and</span> i &lt; MAX_PULSE - EDGE_PULSES
+                 <span class="k">and</span> envelope[i] &gt; gate) <span class="k">for</span> i <span class="k">in</span> range(MAX_PULSE)]
+        regions = contiguous_regions(flag, absolute, rel, run)
+        profiles.append({<span class="s">&quot;rope&quot;</span>: rope + 1, <span class="s">&quot;rel&quot;</span>: rel, <span class="s">&quot;sigma&quot;</span>: sigma,
+                         <span class="s">&quot;gate&quot;</span>: gate, <span class="s">&quot;regions&quot;</span>: regions})
+    <span class="k">return</span> profiles
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">连续异常区间</span><span class="fn">common.py · L135–167</span></figcaption>
+      <pre class="code"><span class="k">def</span> contiguous_regions(flag, absolute, rel, run):
+    <span class="s">&quot;&quot;&quot;把连续超门限脉冲合并成区间，并记录区间峰值脉冲。&quot;&quot;&quot;</span>
+    spans = []
+    start = <span class="k">None</span>
+    last = <span class="k">None</span>
+    <span class="k">for</span> i, hit <span class="k">in</span> enumerate(flag):
+        <span class="k">if</span> hit:
+            <span class="k">if</span> start <span class="k">is</span> <span class="k">None</span>:
+                start = last = i
+            <span class="k">elif</span> i - last &lt;= GAP_PULSES:
+                last = i
+            <span class="k">else</span>:
+                spans.append((start, last))
+                start = last = i
+    <span class="k">if</span> start <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+        spans.append((start, last))
+    out = []
+    <span class="k">for</span> first, end <span class="k">in</span> spans:
+        peak_index = max(range(first, end + 1), key=<span class="k">lambda</span> i: absolute[i])
+        x0 = (first + 1) * PULSE_STEP_M
+        x1 = (end + 1) * PULSE_STEP_M
+        <span class="k">if</span> run[<span class="s">&quot;direction&quot;</span>] == 1:
+            x0, x1 = ROPE_LENGTH_M - x1, ROPE_LENGTH_M - x0
+        out.append({
+            <span class="s">&quot;file&quot;</span>: run[<span class="s">&quot;name&quot;</span>], <span class="s">&quot;direction&quot;</span>: run[<span class="s">&quot;direction&quot;</span>],
+            <span class="s">&quot;start_pulse&quot;</span>: first + 1, <span class="s">&quot;end_pulse&quot;</span>: end + 1,
+            <span class="s">&quot;peak_pulse&quot;</span>: peak_index + 1, <span class="s">&quot;peak_dir&quot;</span>: run[<span class="s">&quot;direction&quot;</span>],
+            <span class="s">&quot;start_m&quot;</span>: round(x0, 2), <span class="s">&quot;end_m&quot;</span>: round(x1, 2),
+            <span class="s">&quot;peak&quot;</span>: round(absolute[peak_index], 4),
+            <span class="s">&quot;signed_peak&quot;</span>: round(rel[peak_index], 4),
+        })
+    <span class="k">return</span> out
+</pre>
+    </figure><h3>步骤三：跨十趟融合</h3><p>把单趟区间按 x 坐标聚类，重叠或间隔不超过 10 米归为一处。至少 2 趟复现、代表幅值不低于 2% 才写入 result1.csv。代表幅值取各趟峰值的中位数，单趟最大峰值另列一列，避免极端值改写程度标签。</p><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">跨趟融合</span><span class="fn">common.py · L169–233</span></figcaption>
+      <pre class="code"><span class="k">def</span> level_of(amplitude):
+    <span class="k">for</span> bound, code, name <span class="k">in</span> LEVELS:
+        <span class="k">if</span> amplitude &gt;= bound:
+            <span class="k">return</span> code, name
+    <span class="k">return</span> 4, <span class="s">&quot;变形/轻微磨损级&quot;</span>
+
+
+<span class="k">def</span> fuse_regions(region_rows):
+    <span class="s">&quot;&quot;&quot;跨 10 趟融合：按物理坐标区间重叠或相近者归为一处缺陷。&quot;&quot;&quot;</span>
+    region_rows.sort(key=<span class="k">lambda</span> r: (r[<span class="s">&quot;rope&quot;</span>], r[<span class="s">&quot;start_m&quot;</span>]))
+    events = []
+    by_rope = {}
+    <span class="k">for</span> row <span class="k">in</span> region_rows:
+        by_rope.setdefault(row[<span class="s">&quot;rope&quot;</span>], []).append(row)
+    event_id = 0
+    <span class="k">for</span> rope <span class="k">in</span> sorted(by_rope):
+        rows = by_rope[rope]
+        parent = list(range(len(rows)))
+
+        <span class="k">def</span> find(a):
+            <span class="k">while</span> parent[a] != a:
+                parent[a] = parent[parent[a]]
+                a = parent[a]
+            <span class="k">return</span> a
+
+        <span class="k">for</span> i <span class="k">in</span> range(len(rows)):
+            <span class="k">for</span> j <span class="k">in</span> range(i + 1, len(rows)):
+                <span class="k">if</span> rows[j][<span class="s">&quot;start_m&quot;</span>] - rows[i][<span class="s">&quot;end_m&quot;</span>] &gt; MERGE_GAP_M:
+                    <span class="k">break</span>
+                ri, rj = find(i), find(j)
+                <span class="k">if</span> ri != rj:
+                    parent[rj] = ri
+        groups = {}
+        <span class="k">for</span> i, row <span class="k">in</span> enumerate(rows):
+            groups.setdefault(find(i), []).append(row)
+        <span class="k">for</span> group <span class="k">in</span> groups.values():
+            runs = sorted({r[<span class="s">&quot;file&quot;</span>] <span class="k">for</span> r <span class="k">in</span> group})
+            <span class="k">if</span> len(runs) &lt; MIN_RUNS:
+                <span class="k">continue</span>
+            representative = round(statistics.median([r[<span class="s">&quot;peak&quot;</span>] <span class="k">for</span> r <span class="k">in</span> group]), 4)
+            <span class="k">if</span> representative &lt; MIN_PEAK:
+                <span class="k">continue</span>
+            peak_row = max(group, key=<span class="k">lambda</span> r: r[<span class="s">&quot;peak&quot;</span>])
+            level, level_name = level_of(representative)
+            event_id += 1
+            events.append({
+                <span class="s">&quot;rope&quot;</span>: rope, <span class="s">&quot;defect_id&quot;</span>: event_id,
+                <span class="s">&quot;center_m&quot;</span>: round(statistics.mean([(r[<span class="s">&quot;start_m&quot;</span>] + r[<span class="s">&quot;end_m&quot;</span>]) / 2 <span class="k">for</span> r <span class="k">in</span> group]), 2),
+                <span class="s">&quot;start_m&quot;</span>: round(min(r[<span class="s">&quot;start_m&quot;</span>] <span class="k">for</span> r <span class="k">in</span> group), 2),
+                <span class="s">&quot;end_m&quot;</span>: round(max(r[<span class="s">&quot;end_m&quot;</span>] <span class="k">for</span> r <span class="k">in</span> group), 2),
+                <span class="s">&quot;width_m&quot;</span>: round(max(r[<span class="s">&quot;end_m&quot;</span>] <span class="k">for</span> r <span class="k">in</span> group) - min(r[<span class="s">&quot;start_m&quot;</span>] <span class="k">for</span> r <span class="k">in</span> group), 2),
+                <span class="s">&quot;representative_amp_pct&quot;</span>: representative,
+                <span class="s">&quot;max_amp_pct&quot;</span>: round(peak_row[<span class="s">&quot;peak&quot;</span>], 4),
+                <span class="s">&quot;level&quot;</span>: level, <span class="s">&quot;level_name&quot;</span>: level_name,
+                <span class="s">&quot;runs&quot;</span>: len(runs),
+                <span class="s">&quot;directions&quot;</span>: sorted({int(r[<span class="s">&quot;direction&quot;</span>]) <span class="k">for</span> r <span class="k">in</span> group}),
+                <span class="s">&quot;peak_file&quot;</span>: peak_row[<span class="s">&quot;file&quot;</span>],
+                <span class="s">&quot;peak_pulse&quot;</span>: peak_row[<span class="s">&quot;peak_pulse&quot;</span>],
+                <span class="s">&quot;peak_dir&quot;</span>: peak_row[<span class="s">&quot;peak_dir&quot;</span>],
+            })
+    events.sort(key=<span class="k">lambda</span> e: (e[<span class="s">&quot;rope&quot;</span>], e[<span class="s">&quot;center_m&quot;</span>]))
+    <span class="k">for</span> i, event <span class="k">in</span> enumerate(events, 1):
+        event[<span class="s">&quot;defect_id&quot;</span>] = i
+    <span class="k">return</span> events
+</pre>
+    </figure><h3>步骤四：灵敏度实跑</h3><p>噪声门限倍数取 2.5、3.0、3.5，复现趟数取 2、3、4，分别重新生成区间并融合。结果是缺陷数在 11 到 14 之间变化。这个区间要写进结论，而不是只报一个看似精确的数字。</p><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">门限扰动与实跑</span><span class="fn">q1.py · L17–75</span></figcaption>
+      <pre class="code"><span class="k">def</span> regions_for_gate(run, profile, gate):
+    <span class="s">&quot;&quot;&quot;给定噪声门限，从已算好的相对偏差序列重新截取异常区间。&quot;&quot;&quot;</span>
+    rel = profile[<span class="s">&quot;rel&quot;</span>]
+    absolute = [abs(v) <span class="k">for</span> v <span class="k">in</span> rel]
+    flags = []
+    <span class="k">for</span> i <span class="k">in</span> range(cm.MAX_PULSE):
+        lo = max(0, i - cm.ENV_HALF)
+        hi = min(cm.MAX_PULSE, i + cm.ENV_HALF + 1)
+        hit = (cm.EDGE_PULSES &lt;= i &lt; cm.MAX_PULSE - cm.EDGE_PULSES
+               <span class="k">and</span> max(absolute[lo:hi]) &gt; gate)
+        flags.append(hit)
+    <span class="k">return</span> cm.contiguous_regions(flags, absolute, rel, run)
+
+
+<span class="k">def</span> build_region_rows(runs, profiles):
+    rows = []
+    <span class="k">for</span> run, per_rope <span class="k">in</span> zip(runs, profiles):
+        <span class="k">for</span> profile <span class="k">in</span> per_rope:
+            <span class="k">for</span> region <span class="k">in</span> profile[<span class="s">&quot;regions&quot;</span>]:
+                row = dict(region)
+                row[<span class="s">&quot;rope&quot;</span>] = profile[<span class="s">&quot;rope&quot;</span>]
+                row[<span class="s">&quot;gate_pct&quot;</span>] = round(profile[<span class="s">&quot;gate&quot;</span>], 4)
+                row[<span class="s">&quot;noise_sigma_pct&quot;</span>] = round(profile[<span class="s">&quot;sigma&quot;</span>], 4)
+                rows.append(row)
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> sensitivity(runs, profiles):
+    <span class="s">&quot;&quot;&quot;实跑两组扰动：噪声门限倍数与跨趟复现次数。&quot;&quot;&quot;</span>
+    out = []
+    <span class="k">for</span> multiplier <span class="k">in</span> (2.5, 3.0, 3.5):
+        rows = []
+        <span class="k">for</span> run, per_rope <span class="k">in</span> zip(runs, profiles):
+            <span class="k">for</span> profile <span class="k">in</span> per_rope:
+                gate = max(cm.MIN_REL_THRESHOLD, multiplier * profile[<span class="s">&quot;sigma&quot;</span>])
+                <span class="k">for</span> region <span class="k">in</span> regions_for_gate(run, profile, gate):
+                    row = dict(region)
+                    row[<span class="s">&quot;rope&quot;</span>] = profile[<span class="s">&quot;rope&quot;</span>]
+                    rows.append(row)
+        events = cm.fuse_regions(rows)
+        out.append({<span class="s">&quot;factor&quot;</span>: <span class="s">&quot;mad_multiplier&quot;</span>, <span class="s">&quot;value&quot;</span>: multiplier,
+                    <span class="s">&quot;defect_count&quot;</span>: len(events),
+                    <span class="s">&quot;by_rope&quot;</span>: {str(r): sum(e[<span class="s">&quot;rope&quot;</span>] == r <span class="k">for</span> e <span class="k">in</span> events)
+                                <span class="k">for</span> r <span class="k">in</span> range(1, cm.N_ROPES + 1)}})
+
+    base_rows = build_region_rows(runs, profiles)
+    <span class="k">for</span> min_runs <span class="k">in</span> (2, 3, 4):
+        old = cm.MIN_RUNS
+        cm.MIN_RUNS = min_runs
+        <span class="k">try</span>:
+            events = cm.fuse_regions([dict(r) <span class="k">for</span> r <span class="k">in</span> base_rows])
+        <span class="k">finally</span>:
+            cm.MIN_RUNS = old
+        out.append({<span class="s">&quot;factor&quot;</span>: <span class="s">&quot;min_runs&quot;</span>, <span class="s">&quot;value&quot;</span>: min_runs,
+                    <span class="s">&quot;defect_count&quot;</span>: len(events),
+                    <span class="s">&quot;by_rope&quot;</span>: {str(r): sum(e[<span class="s">&quot;rope&quot;</span>] == r <span class="k">for</span> e <span class="k">in</span> events)
+                                <span class="k">for</span> r <span class="k">in</span> range(1, cm.N_ROPES + 1)}})
+    <span class="k">return</span> out
+</pre>
+    </figure><h3>步骤五：安全评分</h3><p>每处缺陷扣分为程度权重乘跨度因子；整绳再加最重缺陷的半权重惩罚，最后从 100 分扣除。扣分系数和权重都写进 results.json，验算脚本按同一份参数独立重算 result2.csv。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">评分函数</span><span class="fn">q2.py · L20–44</span></figcaption>
+      <pre class="code"><span class="k">def</span> event_penalty(event, weights=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;单处缺陷扣分：程度权重 × 跨度因子。&quot;&quot;&quot;</span>
+    weights = weights <span class="k">or</span> LEVEL_WEIGHT
+    w = weights[event[<span class="s">&quot;level&quot;</span>]]
+    width_factor = 1.0 + min(event[<span class="s">&quot;width_m&quot;</span>], WIDTH_CAP_M) / (2.0 * WIDTH_CAP_M)
+    <span class="k">return</span> w * width_factor
+
+
+<span class="k">def</span> score_rope(events, deduction=DEDUCTION, weights=<span class="k">None</span>, worst_extra=WORST_EXTRA):
+    weights = weights <span class="k">or</span> LEVEL_WEIGHT
+    <span class="k">if</span> <span class="k">not</span> events:
+        <span class="k">return</span> {<span class="s">&quot;penalty&quot;</span>: 0.0, <span class="s">&quot;worst_weight&quot;</span>: 0.0, <span class="s">&quot;score&quot;</span>: 100.0}
+    penalties = [event_penalty(e, weights) <span class="k">for</span> e <span class="k">in</span> events]
+    worst_weight = max(weights[e[<span class="s">&quot;level&quot;</span>]] <span class="k">for</span> e <span class="k">in</span> events)
+    total = sum(penalties) + worst_extra * worst_weight
+    score = max(0.0, 100.0 - deduction * total)
+    <span class="k">return</span> {<span class="s">&quot;penalty&quot;</span>: round(total, 6), <span class="s">&quot;worst_weight&quot;</span>: worst_weight,
+            <span class="s">&quot;score&quot;</span>: round(score, 2)}
+
+
+<span class="k">def</span> grade_of(score):
+    <span class="k">for</span> cut, name <span class="k">in</span> GRADE_CUTS:
+        <span class="k">if</span> score &gt;= cut:
+            <span class="k">return</span> name
+    <span class="k">return</span> <span class="s">&quot;预警&quot;</span></pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">评分灵敏度</span><span class="fn">q2.py · L47–60</span></figcaption>
+      <pre class="code"><span class="k">def</span> sensitivity(events_by_rope):
+    <span class="s">&quot;&quot;&quot;实跑两组口径扰动：扣分系数与程度权重。&quot;&quot;&quot;</span>
+    rows = []
+    <span class="k">for</span> deduction <span class="k">in</span> (3.0, 4.0, 5.0):
+        values = {str(r): score_rope(events_by_rope[r], deduction=deduction)[<span class="s">&quot;score&quot;</span>]
+                  <span class="k">for</span> r <span class="k">in</span> range(1, cm.N_ROPES + 1)}
+        rows.append({<span class="s">&quot;factor&quot;</span>: <span class="s">&quot;deduction&quot;</span>, <span class="s">&quot;value&quot;</span>: deduction, <span class="s">&quot;scores&quot;</span>: values,
+                     <span class="s">&quot;ranking&quot;</span>: sorted(values, key=values.get)})
+    alt = {1: 1.0, 2: 0.5, 3: 0.25, 4: 0.1}
+    values = {str(r): score_rope(events_by_rope[r], weights=alt)[<span class="s">&quot;score&quot;</span>]
+              <span class="k">for</span> r <span class="k">in</span> range(1, cm.N_ROPES + 1)}
+    rows.append({<span class="s">&quot;factor&quot;</span>: <span class="s">&quot;weights&quot;</span>, <span class="s">&quot;value&quot;</span>: <span class="s">&quot;1.0/0.5/0.25/0.1&quot;</span>, <span class="s">&quot;scores&quot;</span>: values,
+                 <span class="s">&quot;ranking&quot;</span>: sorted(values, key=values.get)})
+    <span class="k">return</span> rows</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">独立验算</span>
+    </div>
+    <p>运行 <span class="mono">python ../验算/audit.py</span> 会输出 13 项检查。前八项守数据层：逐行计数、脉冲范围、距离换算、缺陷条数、位置边界、程度规则、复现趟数和方向融合。峰值复算会重新读取原始 .kwd，对每个申报峰值脉冲单独算中位数基线，与 result1.csv 的最大偏差允许 0.5 个百分点。</p><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">结果表与汇总写出</span><span class="fn">q1.py · L77–168</span></figcaption>
+      <pre class="code"><span class="k">def</span> main():
+    started = cm.now_s()
+    result_dir = cm.prepare()
+    files = cm.raw_files()
+
+    runs = []
+    profiles = []
+    <span class="k">for</span> path <span class="k">in</span> files:
+        run = cm.parse_run(path)
+        runs.append(run)
+        profiles.append(cm.profile_run(run))
+
+    region_rows = build_region_rows(runs, profiles)
+    events = cm.fuse_regions([dict(r) <span class="k">for</span> r <span class="k">in</span> region_rows])
+
+    cm.write_csv(result_dir / <span class="s">&quot;defect_regions.csv&quot;</span>,
+                 [<span class="s">&quot;rope&quot;</span>, <span class="s">&quot;file&quot;</span>, <span class="s">&quot;direction&quot;</span>, <span class="s">&quot;start_pulse&quot;</span>, <span class="s">&quot;end_pulse&quot;</span>,
+                  <span class="s">&quot;peak_pulse&quot;</span>, <span class="s">&quot;peak_dir&quot;</span>, <span class="s">&quot;start_m&quot;</span>, <span class="s">&quot;end_m&quot;</span>, <span class="s">&quot;peak&quot;</span>,
+                  <span class="s">&quot;signed_peak&quot;</span>, <span class="s">&quot;gate_pct&quot;</span>, <span class="s">&quot;noise_sigma_pct&quot;</span>],
+                 region_rows)
+
+    result1 = []
+    <span class="k">for</span> event <span class="k">in</span> events:
+        result1.append({
+            <span class="s">&quot;绳索编号&quot;</span>: event[<span class="s">&quot;rope&quot;</span>],
+            <span class="s">&quot;缺陷编号&quot;</span>: event[<span class="s">&quot;defect_id&quot;</span>],
+            <span class="s">&quot;中心位置_m&quot;</span>: <span class="s">&quot;%.2f&quot;</span> % event[<span class="s">&quot;center_m&quot;</span>],
+            <span class="s">&quot;起点_m&quot;</span>: <span class="s">&quot;%.2f&quot;</span> % event[<span class="s">&quot;start_m&quot;</span>],
+            <span class="s">&quot;终点_m&quot;</span>: <span class="s">&quot;%.2f&quot;</span> % event[<span class="s">&quot;end_m&quot;</span>],
+            <span class="s">&quot;跨度_m&quot;</span>: <span class="s">&quot;%.2f&quot;</span> % event[<span class="s">&quot;width_m&quot;</span>],
+            <span class="s">&quot;代表偏差_pct&quot;</span>: <span class="s">&quot;%.2f&quot;</span> % event[<span class="s">&quot;representative_amp_pct&quot;</span>],
+            <span class="s">&quot;峰值偏差_pct&quot;</span>: <span class="s">&quot;%.2f&quot;</span> % event[<span class="s">&quot;max_amp_pct&quot;</span>],
+            <span class="s">&quot;程度代码&quot;</span>: event[<span class="s">&quot;level&quot;</span>],
+            <span class="s">&quot;程度名称&quot;</span>: event[<span class="s">&quot;level_name&quot;</span>],
+            <span class="s">&quot;复现趟数&quot;</span>: event[<span class="s">&quot;runs&quot;</span>],
+            <span class="s">&quot;出现方向&quot;</span>: <span class="s">&quot;|&quot;</span>.join(str(d) <span class="k">for</span> d <span class="k">in</span> event[<span class="s">&quot;directions&quot;</span>]),
+            <span class="s">&quot;峰值文件&quot;</span>: event[<span class="s">&quot;peak_file&quot;</span>],
+            <span class="s">&quot;峰值脉冲&quot;</span>: event[<span class="s">&quot;peak_pulse&quot;</span>],
+        })
+    cm.write_csv(result_dir / <span class="s">&quot;result1.csv&quot;</span>, list(result1[0]), result1)
+
+    by_rope = {}
+    <span class="k">for</span> rope <span class="k">in</span> range(1, cm.N_ROPES + 1):
+        rope_events = [e <span class="k">for</span> e <span class="k">in</span> events <span class="k">if</span> e[<span class="s">&quot;rope&quot;</span>] == rope]
+        by_rope[str(rope)] = {
+            <span class="s">&quot;count&quot;</span>: len(rope_events),
+            <span class="s">&quot;max_representative_pct&quot;</span>: round(max([e[<span class="s">&quot;representative_amp_pct&quot;</span>] <span class="k">for</span> e <span class="k">in</span> rope_events], default=0.0), 4),
+            <span class="s">&quot;max_peak_pct&quot;</span>: round(max([e[<span class="s">&quot;max_amp_pct&quot;</span>] <span class="k">for</span> e <span class="k">in</span> rope_events], default=0.0), 4),
+            <span class="s">&quot;level_counts&quot;</span>: dict(sorted(Counter(e[<span class="s">&quot;level_name&quot;</span>] <span class="k">for</span> e <span class="k">in</span> rope_events).items())),
+            <span class="s">&quot;positions_m&quot;</span>: [e[<span class="s">&quot;center_m&quot;</span>] <span class="k">for</span> e <span class="k">in</span> rope_events],
+        }
+
+    directions = Counter(run[<span class="s">&quot;direction&quot;</span>] <span class="k">for</span> run <span class="k">in</span> runs)
+    gates = {
+        <span class="s">&quot;direction_0&quot;</span>: round(statistics.mean([p[<span class="s">&quot;gate&quot;</span>] <span class="k">for</span> run, per <span class="k">in</span> zip(runs, profiles)
+                                              <span class="k">for</span> p <span class="k">in</span> per <span class="k">if</span> run[<span class="s">&quot;direction&quot;</span>] == 0]), 4),
+        <span class="s">&quot;direction_1&quot;</span>: round(statistics.mean([p[<span class="s">&quot;gate&quot;</span>] <span class="k">for</span> run, per <span class="k">in</span> zip(runs, profiles)
+                                              <span class="k">for</span> p <span class="k">in</span> per <span class="k">if</span> run[<span class="s">&quot;direction&quot;</span>] == 1]), 4),
+    }
+    document = {
+        <span class="s">&quot;meta&quot;</span>: {<span class="s">&quot;case&quot;</span>: <span class="s">&quot;第十四届华中杯 C 题 矿井提升机钢丝绳的缺陷分析&quot;</span>,
+                 <span class="s">&quot;generated_by&quot;</span>: <span class="s">&quot;q1.py&quot;</span>, <span class="s">&quot;runtime_s&quot;</span>: round(cm.now_s() - started, 2)},
+        <span class="s">&quot;data&quot;</span>: {<span class="s">&quot;files&quot;</span>: len(files), <span class="s">&quot;rows&quot;</span>: cm.count_raw_rows(files),
+                 <span class="s">&quot;rows_by_file&quot;</span>: {run[<span class="s">&quot;name&quot;</span>]: run[<span class="s">&quot;rows&quot;</span>] <span class="k">for</span> run <span class="k">in</span> runs},
+                 <span class="s">&quot;directions&quot;</span>: {str(k): v <span class="k">for</span> k, v <span class="k">in</span> sorted(directions.items())},
+                 <span class="s">&quot;pulses_per_run&quot;</span>: cm.MAX_PULSE,
+                 <span class="s">&quot;pulse_step_m&quot;</span>: cm.PULSE_STEP_M,
+                 <span class="s">&quot;monitored_span_m&quot;</span>: round(cm.MAX_PULSE * cm.PULSE_STEP_M, 2),
+                 <span class="s">&quot;rope_length_m&quot;</span>: cm.ROPE_LENGTH_M,
+                 <span class="s">&quot;files_note&quot;</span>: <span class="s">&quot;附件2 说明上行与下行不是从同一端记录；本案例按下行 x=0.4p、上行 x=960-0.4p 折算。&quot;</span>},
+        <span class="s">&quot;q1&quot;</span>: {
+            <span class="s">&quot;defect_count&quot;</span>: len(events),
+            <span class="s">&quot;by_rope&quot;</span>: by_rope,
+            <span class="s">&quot;events&quot;</span>: events,
+            <span class="s">&quot;levels_percent&quot;</span>: {<span class="s">&quot;internal_strand&quot;</span>: 14.0, <span class="s">&quot;moderate_break&quot;</span>: 5.0,
+                               <span class="s">&quot;light_break&quot;</span>: 2.0, <span class="s">&quot;deform_or_wear&quot;</span>: 1.0},
+            <span class="s">&quot;parameters&quot;</span>: {<span class="s">&quot;edge_pulses&quot;</span>: cm.EDGE_PULSES, <span class="s">&quot;roll_half&quot;</span>: cm.ROLL_HALF,
+                           <span class="s">&quot;env_half&quot;</span>: cm.ENV_HALF, <span class="s">&quot;gap_pulses&quot;</span>: cm.GAP_PULSES,
+                           <span class="s">&quot;mad_multiplier&quot;</span>: cm.MAD_MULTIPLIER,
+                           <span class="s">&quot;min_rel_threshold_pct&quot;</span>: cm.MIN_REL_THRESHOLD,
+                           <span class="s">&quot;min_peak_pct&quot;</span>: cm.MIN_PEAK, <span class="s">&quot;min_runs&quot;</span>: cm.MIN_RUNS,
+                           <span class="s">&quot;merge_gap_m&quot;</span>: cm.MERGE_GAP_M},
+            <span class="s">&quot;mean_gate_pct&quot;</span>: gates,
+            <span class="s">&quot;raw_region_count&quot;</span>: len(region_rows),
+            <span class="s">&quot;sensitivity&quot;</span>: sensitivity(runs, profiles),
+        },
+    }
+    cm.write_json(result_dir / <span class="s">&quot;results.json&quot;</span>, document)
+    print(<span class="s">&quot;Q1 完成：%d 处缺陷，原始异常区间 %d 段，耗时 %.1fs&quot;</span>
+          % (len(events), len(region_rows), document[<span class="s">&quot;meta&quot;</span>][<span class="s">&quot;runtime_s&quot;</span>]))
+    <span class="k">return</span> document
+</pre>
+    </figure><p>后四项守评分层：从 result1.csv 重算六绳分数、检查 0 到 100 边界、核对排名、并构造一处 14% 级缺陷副本验证分数下降。若把方向镜像删掉，方向融合检查会失败；若把跨度因子写反，评分公式检查会失败。</p>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">能力边界</span>
+    </div>
+    <p>本案例完成的是信号到清单、清单到评分的链路。它给出的 <b><span data-mm-value="q1-defects">14 处</span></b> 处缺陷代表在 2% 门限与至少两趟复现口径下的稳定异常；最低安全评价值 <span data-mm-value="q2-min">64.74 分</span> 也不等于设备真实状态的完备结论。3 到 6 号绳没有检出，只说明当前采样分辨率下没有可复现异常。</p><p>三个限制要随结果一起交付。第一，电压幅值只能分级，不能唯一确定缺陷类型，图 3 里变形和轻微磨损同为 1%，本案例把它们合并到同一级。第二，单趟覆盖 726.4 米，区间外没有采样证据。第三，安全等级线和扣分权重是教学设定，换现场规程后需要重新标定。下一步若有人工探伤记录，可把同一位置的缺陷类型标签接进来，检验幅值分级与真实类型的对应关系。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

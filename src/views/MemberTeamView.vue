@@ -161,9 +161,13 @@
             v-model="applyForm.purpose"
             class="input area apply-input"
             rows="3"
+            :maxlength="PURPOSE_MAX_LENGTH"
             placeholder="例如：2026 秋季集训的新题演易"
             @input="applyError = ''"
           ></textarea>
+          <div class="field-count" :class="{ limit: applyForm.purpose.length >= PURPOSE_MAX_LENGTH }">
+            {{ applyForm.purpose.length }} / {{ PURPOSE_MAX_LENGTH }}
+          </div>
 
           <div class="ro-row">
             <span class="ro-lab">团队名称</span>
@@ -400,6 +404,8 @@ function onImportFile(e: Event): void {
   const file = (e.target as HTMLInputElement).files?.[0]
   if (file) void handleImportFile(file)
 }
+
+const PURPOSE_MAX_LENGTH = 500
 
 const applyForm = reactive({
   quota: 1000,
@@ -675,14 +681,19 @@ async function doApply(): Promise<void> {
     applyError.value = `申请额度不能低于 ${minQuota.value} 积分`
     return
   }
-  if (!applyForm.purpose.trim()) {
+  const purpose = applyForm.purpose.trim()
+  if (!purpose) {
     applyError.value = '请填写用途说明'
+    return
+  }
+  if (purpose.length > PURPOSE_MAX_LENGTH) {
+    applyError.value = `用途说明不能超过 ${PURPOSE_MAX_LENGTH} 字`
     return
   }
   try {
     await memberApi.applyQuota({
       quota: applyForm.quota,
-      purpose: applyForm.purpose,
+      purpose,
       expectDate: applyForm.expectDate,
       note: applyForm.note,
     })
@@ -932,6 +943,17 @@ onMounted(async () => {
     min-height: 96px;
     line-height: 1.6;
     font-family: inherit;
+  }
+
+  .field-count {
+    margin-top: 4px;
+    text-align: right;
+    font-size: 11.5px;
+    color: #7c99a1;
+  }
+
+  .field-count.limit {
+    color: #d97706;
   }
 
   .ro-row {

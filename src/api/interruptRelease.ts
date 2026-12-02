@@ -261,6 +261,15 @@ export function parseMissingInterruptIds(text: string): string[] {
     .filter(Boolean)
 }
 
+export function parseUnknownInterruptIds(text: string): string[] {
+  const hit = /unknown=\[([^\]]*)\]/i.exec(text || '')
+  if (!hit) return []
+  return hit[1]
+    .split(',')
+    .map((s) => s.trim().replace(/^['"]+|['"]+$/g, ''))
+    .filter(Boolean)
+}
+
 /**
  * 从 `Invalid tool result IDs: [X]. Expected: [Y]` 里取出 **Y** —— 线程当前真正在等的 id。
  *
@@ -364,7 +373,6 @@ export async function submitResumeCoveringAll(opts: {
 }): Promise<ResumeAttempt> {
   const { agentId, threadId, runId, answerId, payload, signal, onEvent, onAccepted, waitForIdle } = opts
   const permission = typeof payload.approved === 'boolean'
-  let extra: string[] = []
   /** 用户真正要答的那条。可能被「答错 id」的报错改写（见下方 ① 分支） */
   let answer = (answerId || '').trim()
   let degraded = false
@@ -379,18 +387,17 @@ export async function submitResumeCoveringAll(opts: {
   }
 
   /**
-   * 内层：契约修复（陈旧 id / 少答几条），最多三轮。
+   * 内层：契约修复（陈旧 id / 少答或多答），最多三轮。
    *
    * 失败轮的错误事件**暂扣**在返回值里，不直接交给调用方 —— 外层可能还要为
    * 「会话忙」再排一次队，扣着的事件等到最终结果再决定放不放。
    */
   const submitRound = async (requestSignal?: AbortSignal): Promise<ResumeAttempt & { held: AguiEvent[] }> => {
-    extra = []
+    let openIds: string[] = []
     for (let round = 0; round < 3; round += 1) {
-      let live: string[] = []
       if (!permission && round === 0) {
         const probe = await probePendingInterruptIds(agentId, threadId)
-        live = probe.ids
+        openIds = probe.ids
         degraded = probe.degraded
       }
       const res = await runAgui(
@@ -399,7 +406,7 @@ export async function submitResumeCoveringAll(opts: {
           threadId,
           runId,
           messages: [],
-          resume: resumeCoveringAll(answer, [...live, ...extra], payload),
+          resume: resumeCoveringAll(answer, openIds, payload),
         },
         requestSignal,
       )
@@ -436,14 +443,29 @@ export async function submitResumeCoveringAll(opts: {
         if (next && next !== answer) {
           answer = next
           /* 只带框架明确认账的那些：live 里可能全是陈旧 id，带上会被再拒一次 */
-          extra = expected.filter((id) => id !== answer)
+          openIds = expected.filter((id) => id !== answer)
           continue
         }
       }
-      /* ② 「少答几条」：从报错里补 missing 重发 */
-      const missing = isUnresolvedInterruptsError(error) && round < 2 ? parseMissingInterruptIds(error) : []
-      if (!missing.length) return { error, repaired: round > 0, degraded, held }
-      extra = missing
+      /* ② 「少答或多答几条」：保留第 0 轮已知活中断，剔除 unknown、补齐 missing 后重发 */
+      if (round < 2 && isUnresolvedInterruptsError(error)) {
+        const missing = parseMissingInterruptIds(error)
+        const unknown = parseUnknownInterruptIds(error)
+        if (missing.length || unknown.length) {
+          const unknownSet = new Set(unknown)
+          openIds = [...new Set([...openIds.filter((id) => !unknownSet.has(id)), ...missing])]
+          if (unknownSet.has(answer)) {
+            const retargeted = retargetAnswerId(answer, missing)
+            if (retargeted !== answer) {
+              answer = retargeted
+            } else if (!openIds.includes(answer)) {
+              return { error, repaired: round > 0, degraded, held }
+            }
+          }
+          continue
+        }
+      }
+      return { error, repaired: round > 0, degraded, held }
     }
     return { error: '', repaired: true, degraded, held: [] }
   }
@@ -457,10 +479,14 @@ export async function submitResumeCoveringAll(opts: {
       : receiptController?.signal ?? signal
     if (receiptController) receiptTimer = setTimeout(() => receiptController.abort(), RELEASE_TIMEOUT_MS)
     const r = await submitRound(requestSignal).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error ?? '')
+      if (!told && !!waitForIdle && isSessionBusyText(message)) {
+        return { error: message, repaired: false, degraded, held: [] }
+      }
       if (!permission || told) throw error
       const reason = receiptController?.signal.aborted
         ? '没有收到审批受理回执，请核对当前会话后重试'
-        : error instanceof Error ? error.message : '审批请求失败'
+        : message || '审批请求失败'
       return { error: reason, repaired: false, degraded, held: [] }
     }).finally(() => clearTimeout(receiptTimer))
     if (!r.error) {

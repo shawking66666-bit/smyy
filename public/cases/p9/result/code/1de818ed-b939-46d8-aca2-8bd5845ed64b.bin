@@ -1,0 +1,557 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""成果页生成器：克隆基准骨架，断言换皮并注入本题实算图、公式与指标。"""
+import csv
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+CODE = Path(__file__).resolve().parent
+CASE_ROOT = CODE.parent
+RESULT = CODE / "output"
+SCRIPTS = Path(os.environ.get("USERPROFILE", "")) / ".workbuddy/skills/mm-case-factory/scripts"
+BENCH = SCRIPTS.parent / "assets/hzb18a-benchmark/成果/成果页.html"
+OUT = CASE_ROOT / "成果/成果页.html"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from case_contract import Metrics
+
+PLAN = json.loads((CASE_ROOT / "verification.json").read_text(encoding="utf-8"))
+R = json.loads((RESULT / "results.json").read_text(encoding="utf-8"))
+M = Metrics(CASE_ROOT, PLAN["metrics"])
+
+TEAL, TEAL_D = "#12a594", "#0b6e68"
+BLUE, GOLD = "#146c87", "#e0a04a"
+INK, GREY, LGREY, RED = "#0b2e36", "#57727c", "#d9e9e9", "#b8543a"
+
+
+def esc(v):
+    return str(v).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def fig(caption, svg):
+    return '<figure class="fig"><figcaption>%s</figcaption>%s</figure>' % (caption, svg)
+
+
+def table(head, rows, cls="t"):
+    h = "".join("<th>%s</th>" % esc(c) for c in head)
+    b = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % (c if "data-mm-value" in str(c) else esc(c))
+                                         for c in r) for r in rows)
+    return '<table class="%s"><thead><tr>%s</tr></thead><tbody>%s</tbody></table>' % (cls, h, b)
+
+
+def svg_axis(x0, y0, x1, y1):
+    return ('<line x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f" stroke="%s" stroke-width="1.4"/>'
+            '<line x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f" stroke="%s" stroke-width="1.4"/>'
+            ) % (x0, y0, x1, y0, GREY, x0, y0, x0, y1, GREY)
+
+
+def svg_text(x, y, s, size=11, color=INK, anchor="start", weight=""):
+    return '<text x="%.0f" y="%.0f" font-size="%d" fill="%s" text-anchor="%s" font-weight="%s">%s</text>' % (
+        x, y, size, color, anchor, weight, esc(s))
+
+
+# ---------------- 图 1：Elo 强度榜 ----------------
+def svg_elo():
+    top5 = R["q1"]["elo"]["strength_top5"]
+    w, h = 760, 240
+    bar_h, gap, x0 = 26, 12, 190
+    parts = ['<svg viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg">' % (w, h)]
+    lo, hi = 1450, 1650
+    for i, (name, elo) in enumerate(top5):
+        y = 28 + i * (bar_h + gap)
+        frac = (elo - lo) / (hi - lo)
+        bw = frac * (w - x0 - 120)
+        color = GOLD if "Indiana" in name else (TEAL if i == 0 else BLUE)
+        parts.append('<rect x="%.0f" y="%.0f" width="%.0f" height="%d" rx="4" fill="%s" opacity="%.1f"/>' % (
+            x0, y, bw, bar_h, color, 1.0 if "Indiana" in name else 0.55 + i * 0.1))
+        parts.append(svg_text(x0 - 8, y + bar_h / 2 + 4, name, 12, INK, "end"))
+        parts.append(svg_text(x0 + bw + 8, y + bar_h / 2 + 4, "%.0f" % elo, 12, TEAL_D, weight="600"))
+    parts.append(svg_axis(x0, 20, x0, h - 16))
+    parts.append(svg_text(x0, h - 2, "1450", 10, GREY, "middle"))
+    parts.append(svg_text(w - 120, h - 2, "1650", 10, GREY, "middle"))
+    in_top = any("Indiana" in n for n, _ in top5)
+    _rk = R["q1"]["elo"]["fever_rank_2025"]
+    head = ("2025 季末 Elo 前 5（金色 = Indiana Fever，第 %d 位）" % _rk) if in_top \
+        else ("2025 季末 Elo 前 5（Indiana Fever 第 %d，未入前五）" % _rk)
+    parts.append(svg_text(24, 16, head, 12, INK, weight="600"))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------------- 图 2：需求预测 vs 实际 ----------------
+def svg_demand():
+    rows = []
+    with open(RESULT / "result1_demand_detail.csv", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            rows.append(r)
+    rows.sort(key=lambda r: r["date"])
+    rows = rows[-59:]   # 与交付 MAPE 同口径：2022 时序后 30% 验证段
+    w, h = 760, 260
+    x0, y0, x1, y1 = 60, 210, 740, 30
+    lo, hi = 0, 20000
+
+    def Y(v):
+        return y0 - (v - lo) / (hi - lo) * (y0 - y1)
+    parts = ['<svg viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg">' % (w, h)]
+    step = (x1 - x0) / len(rows)
+    for i, r in enumerate(rows):
+        x = x0 + i * step
+        att, pred, cap = float(r["actual"]), float(r["pred"]), float(r["cap"])
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.4"/>' % (
+            x, Y(att), x + step * 0.6, Y(att), BLUE))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2.6" fill="%s"/>' % (
+            x + step * 0.3, Y(pred), GOLD))
+    for v in (0, 10000, 20000):
+        parts.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="%s" stroke-width="0.6" stroke-dasharray="4 3"/>'
+                     % (x0, Y(v), x1, Y(v), LGREY))
+        parts.append(svg_text(x0 - 6, Y(v) + 4, "%d" % v, 10, GREY, "end"))
+    parts.append(svg_text(x0, y0 + 16, "2022 赛季验证段逐场（后 30%%，%d 场）" % len(rows), 10, GREY))
+    parts.append('<line x1="560" y1="16" x2="590" y2="16" stroke="%s" stroke-width="2.4"/>' % BLUE)
+    parts.append(svg_text(596, 20, "实际上座", 11, INK))
+    parts.append('<circle cx="688" cy="16" r="3" fill="%s"/>' % GOLD)
+    parts.append(svg_text(696, 20, "预测", 11, INK))
+    parts.append(svg_text(24, 16, "需求样本外验证：MAPE %.1f%%，对数 R2 %.2f" % (
+        R["q1"]["demand"]["validation"]["mape"] * 100, R["q1"]["demand"]["validation"]["r2_log"]), 12, INK, weight="600"))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------------- 图 3：票价分档 ----------------
+def svg_pricing():
+    rows = []
+    with open(RESULT / "result2_tickets.csv", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            rows.append(r)
+    occs = [float(r["occ0"]) for r in rows]
+    prices = [float(r["price"]) for r in rows]
+    w, h = 760, 250
+    x0, y0, x1, y1 = 60, 200, 740, 30
+    lo, hi = 0.0, 0.8
+
+    def X(v):
+        return x0 + (v - lo) / (hi - lo) * (x1 - x0)
+
+    def Y(p):
+        return y0 - (p - 30) / (48 - 30) * (y0 - y1)
+    parts = ['<svg viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg">' % (w, h)]
+    parts.append('<rect x="%.0f" y="%d" width="%.0f" height="%d" fill="%s" opacity="0.10"/>' % (
+        X(0), y1, X(0.65) - X(0), y0 - y1, GOLD))
+    for occ, p in zip(occs, prices):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="3.2" fill="%s"/>' % (X(occ), Y(p), TEAL))
+    parts.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="%s" stroke-width="1.2" stroke-dasharray="5 3"/>' % (
+        x0, Y(39), x1, Y(39), GREY))
+    parts.append(svg_text(x1, Y(39) - 5, "基准均价 39×0.92=35.88", 10, GREY, "end"))
+    for v, lab in ((0.0, "0"), (0.4, "40%"), (0.8, "80%")):
+        parts.append(svg_text(X(v), y0 + 14, lab, 10, GREY, "middle"))
+    parts.append(svg_text(x0, y0 + 30, "预测上座率（全部 %d 场落在降价档 ≤65%%）" % len(rows), 10, GREY))
+    parts.append(svg_text(x0 - 8, y0 + 4, "35", 10, GREY, "end"))
+    parts.append(svg_text(x0 - 8, y1 + 8, "48", 10, GREY, "end"))
+    parts.append(svg_text(24, 16, "票价分档：%d 场全部 ×0.92（金色区 = 降价带）" % len(rows), 12, INK, weight="600"))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------------- 图 4：财务瀑布 ----------------
+def svg_waterfall():
+    b = R["q3"]["base"]
+    steps = [("票房", b["ticket_rev"], TEAL), ("其他收入", b["other_rev"], TEAL),
+             ("经营成本", -(b["rev"] * 0.62 - 0) * 0 + -(b["rev"] - b["ebitda"] - 2.4) * 0 - (b["rev"] * 0.62), RED),
+             ("薪资", -2.4, RED), ("利息", -b["interest"], RED),
+             ("净利", b["profit"], GOLD)]
+    w, h = 760, 260
+    x0, y0 = 70, 210
+    bw, gap = 86, 18
+    scale = 170 / 15.0   # 15m 满量程
+    parts = ['<svg viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg">' % (w, h)]
+    cum = 0.0
+    for i, (name, v, color) in enumerate(steps):
+        x = x0 + i * (bw + gap)
+        if i < len(steps) - 1:
+            y_top = y0 - max(cum, cum + v) * scale if v >= 0 else y0 - cum * scale
+            hgt = abs(v) * scale
+            y = y0 - (cum + max(v, 0)) * scale if v >= 0 else y0 - cum * scale
+            parts.append('<rect x="%.0f" y="%.1f" width="%d" height="%.1f" rx="4" fill="%s" opacity="0.85"/>' % (
+                x, y, bw, max(hgt, 2), color))
+            parts.append(svg_text(x + bw / 2, y - 6, "%+.2f" % v if v < 0 else "%.2f" % v, 11, INK, "middle", "600"))
+            cum += v
+        else:
+            y = y0 - v * scale
+            parts.append('<rect x="%.0f" y="%.1f" width="%d" height="%.1f" rx="4" fill="%s"/>' % (
+                x, y, bw, v * scale, color))
+            parts.append(svg_text(x + bw / 2, y - 6, "%.2f" % v, 12, TEAL_D, "middle", "700"))
+        parts.append(svg_text(x + bw / 2, y0 + 16, name, 11, GREY, "middle"))
+    for gv in (5, 10, 15):
+        parts.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="%s" stroke-width="0.6" stroke-dasharray="4 3"/>' % (
+            x0 - 10, y0 - gv * scale, 740, y0 - gv * scale, LGREY))
+        parts.append(svg_text(x0 - 14, y0 - gv * scale + 4, "%dm" % gv, 10, GREY, "end"))
+    parts.append(svg_text(24, 16, "赛季财务瀑布（百万美元）：收入 → 成本/薪资/利息 → 净利", 12, INK, weight="600"))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------------- 图 5：情景对比 ----------------
+def svg_scenarios():
+    sc = R["q3"]["scenarios"]
+    items = [("基准", R["q3"]["base"]["profit"], R["q3"]["base"]["valuation"]),
+             ("利率+1pct", sc["利率+1pct"]["profit"], sc["利率+1pct"]["valuation"]),
+             ("利率-1pct", sc["利率-1pct"]["profit"], sc["利率-1pct"]["valuation"]),
+             ("市场BIG", sc["市场BIG"]["profit"], sc["市场BIG"]["valuation"]),
+             ("市场SMALL", sc["市场SMALL"]["profit"], sc["市场SMALL"]["valuation"]),
+             ("伤停", sc["伤停"]["profit"], sc["伤停"]["valuation"])]
+    w, h = 760, 260
+    x0, y0 = 110, 200
+    bw, gap = 80, 20
+    pmax = max(p for _, p, _ in items) * 1.25
+    vmax = max(v for _, _, v in items) * 1.15
+    parts = ['<svg viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg">' % (w, h)]
+    for i, (name, p, v) in enumerate(items):
+        x = x0 + i * (bw + gap)
+        hp = p / pmax * 150
+        hv = v / vmax * 150
+        parts.append('<rect x="%.0f" y="%.1f" width="26" height="%.1f" rx="3" fill="%s"/>' % (x, y0 - hp, hp, BLUE))
+        parts.append('<rect x="%.0f" y="%.1f" width="26" height="%.1f" rx="3" fill="%s" opacity="0.45"/>' % (
+            x + 30, y0 - hv, hv, TEAL))
+        parts.append(svg_text(x + 13, y0 - hp - 5, "%.2f" % p, 10, BLUE, "middle", "600"))
+        parts.append(svg_text(x + 43, y0 - hv - 5, "%.0f" % v, 10, TEAL_D, "middle", "600"))
+        parts.append(svg_text(x + 28, y0 + 14, name, 10, GREY, "middle"))
+    parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="1.2"/>' % (x0 - 10, y0, 740, y0, GREY))
+    parts.append('<rect x="540" y="10" width="14" height="10" fill="%s"/>' % BLUE)
+    parts.append(svg_text(560, 19, "净利 m", 10, INK))
+    parts.append('<rect x="630" y="10" width="14" height="10" fill="%s" opacity="0.45"/>' % TEAL)
+    parts.append(svg_text(650, 19, "估值 m", 10, INK))
+    parts.append(svg_text(24, 16, "情景对比：伤停与利率上行同时压利润与估值", 12, INK, weight="600"))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------------- 图 6：蒙特卡洛分布 ----------------
+def svg_mc():
+    mc = R["q4"]["mc"]["profit"]
+    w, h = 760, 240
+    x0, y0, x1 = 70, 190, 730
+    lo, hi = 1.2, 3.6
+
+    def X(v):
+        return x0 + (v - lo) / (hi - lo) * (x1 - x0)
+    parts = ['<svg viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg">' % (w, h)]
+    # 分位带
+    parts.append('<rect x="%.0f" y="60" width="%.0f" height="80" fill="%s" opacity="0.16"/>' % (
+        X(mc["p10"]), X(mc["p90"]) - X(mc["p10"]), TEAL))
+    parts.append('<rect x="%.0f" y="60" width="%.0f" height="80" fill="%s" opacity="0.30"/>' % (
+        X(mc["p10"]), X(mc["p50"]) - X(mc["p10"]), TEAL))
+    for q, lab, y in (("p10", "P10", 60), ("p50", "P50", 100), ("p90", "P90", 60)):
+        parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="2"/>' % (
+            X(mc[q]), y, X(mc[q]), 150, TEAL_D if q == "p50" else BLUE))
+        parts.append(svg_text(X(mc[q]), 166, "%s %.2f" % (lab, mc[q]), 11, INK, "middle", "600"))
+    parts.append(svg_text((X(mc["p10"]) + X(mc["p50"])) / 2, 52, "下行风险带", 10, GREY, "middle"))
+    parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="1.2"/>' % (x0, y0, x1, y0, GREY))
+    for v in (1.5, 2.0, 2.5, 3.0, 3.5):
+        parts.append(svg_text(X(v), y0 + 14, "%.1f" % v, 10, GREY, "middle"))
+    parts.append(svg_text(x0, y0 + 30, "净利润（百万美元），2000 次模拟，种子 20260520", 10, GREY))
+    parts.append(svg_text(24, 16, "蒙特卡洛：P10 仍为正利润，现金不破安全垫", 12, INK, weight="600"))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------------- 图 7：动作对比 ----------------
+def svg_actions():
+    cmp_rows = {c["action"]: c for c in R["q4"]["compare"]}
+    acts = ["NO_MOVE", "SIGN_STAR", "TRADE_SUPERSTAR"]
+    w, h = 760, 250
+    x0, y0 = 150, 190
+    bw, gap = 130, 40
+    pmax = 3.0
+    parts = ['<svg viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg">' % (w, h)]
+    for i, a in enumerate(acts):
+        c = cmp_rows[a]
+        x = x0 + i * (bw + gap)
+        p = max(c["profit"], 0)
+        hgt = max(p / pmax * 140, 3)
+        color = TEAL if a == "NO_MOVE" else RED
+        parts.append('<rect x="%.0f" y="%.1f" width="%d" height="%.1f" rx="4" fill="%s" opacity="0.85"/>' % (
+            x, y0 - hgt, bw, hgt, color))
+        parts.append(svg_text(x + bw / 2, y0 - hgt - 6, "%.2f" % c["profit"], 12, INK, "middle", "700"))
+        parts.append(svg_text(x + bw / 2, y0 + 16, a.replace("_", " "), 10, GREY, "middle"))
+        parts.append(svg_text(x + bw / 2, y0 + 32, "估值 %.0fm%s" % (
+            c["valuation"], "" if c["feasible"] else " · 不可行"), 10,
+            TEAL_D if c["feasible"] else RED, "middle"))
+    parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="1.2"/>' % (x0 - 10, y0, 740, y0, GREY))
+    parts.append(svg_text(24, 16, "三动作净利对比：加薪 6–9m 碾压票房增益，仅 NO_MOVE 可行", 12, INK, weight="600"))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def build_body():
+    q1 = R["q1"]; q2 = R["q2"]; q3 = R["q3"]; q4 = R["q4"]
+    parts = []
+    parts.append('<div class="hd"><h1>2026 ICM-D 体育赛事管理 · 成果页</h1>'
+                 '<p class="sub">Indiana Fever 经营决策模型：Elo 强度 → 删失需求 → 动态票价 → 财务账本 → 三法估值 → 杠杆与动作优化</p></div>')
+
+    # KPI 卡
+    _ng = q1["fever_2026"]["n_games"]
+    parts.append('<div class="kpis">'
+                 '<div class="kpi"><b>期望胜场</b>' + M.html("wins-base") + '<i>2025 赛程推 2026</i></div>'
+                 '<div class="kpi"><b>赛季票房</b>' + M.html("ticket-rev") + '<i>%d 主场动态定价</i></div>' % _ng
+                 + '<div class="kpi"><b>净利润</b>' + M.html("profit-base") + '<i>利率 6.45%</i></div>'
+                 '<div class="kpi"><b>球队估值</b>' + M.html("valuation-base") + '<i>三法加权</i></div>'
+                 '</div>')
+
+    # 摘要
+    _v1 = q1["elo"]["validation"]
+    summary = (
+        '<div class="card"><h2>摘要</h2>'
+        '<p>对象是 WNBA 的 Indiana Fever。数据全用公开赛程比分与上座，链条只有一条：赢球能力推观众需求，需求推收入，收入推利润和现金，最后落到估值与杠杆。</p>'
+        '<p>强度这一端，Elo 每季从 1500 重置、逐场更新，%d 场常规赛回测准确率 <b>%.2f%%</b>。需求这一端把满座当右删失处理，'
+        '对数正态似然估计在 2022 时序后 30%% 的验证段给出 MAPE <b>%.2f%%</b>——这个精度只够做方案排序，不够做票房预测。'
+        % (_v1["n"], _v1["accuracy"] * 100, q1["demand"]["validation"]["mape"] * 100)
+        + '%d 个主场按上座率分档调价，票房 <b>' % _ng + M.html("ticket-rev") + '</b>，赛季净利 <b>' + M.html("profit-base") + '</b>，'
+        '三法加权估值 <b>' + M.html("valuation-base") + '</b>。'
+        '三个引援动作放进同一张网格里比，赢的是 <b>NO_MOVE</b>：签全明星要加薪 6–9 百万美元，票房只多 0.4 百万，'
+        '利润直接转负，现金安全垫也守不住。蒙特卡洛跑 2000 次，P10 利润仍是正的（' + M.html("mc-p10") + '），下行风险带 %.2f 百万美元。</p>'
+        % q4["mc"]["drawdown_p50_p10"]
+        + '<p class="kw">关键词：Elo 评级；删失需求模型；动态票价；三法估值；杠杆优化；蒙特卡洛风险</p></div>')
+    parts.append(summary)
+
+    # 问题重述
+    parts.append('<div class="card"><h2>一、题意与建模路线</h2>'
+                 '<p>题面要求为至少 5 人同场协作的职业球队建商业与管理模型，覆盖四件事：'
+                 '①动态决策模型，随绩效与经济条件调杠杆；②下赛季引援策略（选秀/自由市场/交易）及其商业优劣；'
+                 '③联盟扩编情景下新队选址对策略的影响；④附加经营决策与关键球员伤停应对，最后给老板写 1–2 页信函。</p>'
+                 '<p>建模路线把四问拆成四个可验算的模块：问题一输出强度与需求预测；问题二把需求变成票价与票房（附加决策选动态定价）；'
+                 '问题三把收入变成利润、估值与杠杆（含利率/扩编/伤停情景）；问题四把引援动作与杠杆联合优化并量化风险。'
+                 '方法结构参照 D 题 Finalist 论文 2608869，代码重写、参数独立、结果独立实算，参照关系登记于美赛记录。</p></div>')
+
+    # 模型建立
+    parts.append('<div class="card"><h2>二、模型建立</h2>'
+                 '<div class="formula">p<sub>i</sub> = 1 / (1 + 10<sup>−(E<sub>h</sub>−E<sub>a</sub>)/400</sup>)'
+                 '<br>E<sub>h</sub>′ = E<sub>h</sub> + K(y<sub>i</sub> − p<sub>i</sub>) ，K = 20</div>'
+                 '<p>Elo 每季从 1500 重置避免历史残留，逐场更新输出赛前胜率。需求侧把实际需求视为潜变量，'
+                 '观测上座被容量右删失：</p>'
+                 '<div class="formula">ln D<sub>i</sub> ~ N(β<sup>T</sup>x<sub>i</sub>, σ²) ，A<sub>i</sub> = min(D<sub>i</sub>, κ<sub>i</sub>)<br>'
+                 'ℓ(β,σ) = Σ<sub>未删失</sub>[−½z² − lnΦ(z) − lnσ] + Σ<sub>删失</sub> ln(1−Φ(z)) − λΣβ²</div>'
+                 '<p>票价按预测上座率分四档调价，再按弹性 ε=0.25 修正需求并截断到容量；'
+                 '财务链与估值：</p>'
+                 '<div class="formula">EBITDA = R(1−c) − S ，利润 π = EBITDA − D·r<br>'
+                 'V = 0.15·m<sub>rev</sub>·R + 0.55·m<sub>EBITDA</sub>·EBITDA·f(r) + 0.30·DCF(H=10, g=3%)<br>'
+                 'D<sub>1</sub> = D₀ + borrow − repay ，repay ≤ cash₀ + π − cash<sub>floor</sub></div>'
+                 '<table class="sym"><thead><tr><th>符号</th><th>含义</th><th>取值/单位</th></tr></thead><tbody>'
+                 '<tr><td>p<sub>i</sub></td><td>主队单场胜率</td><td>0–1</td></tr>'
+                 '<tr><td>β, σ</td><td>需求回归系数与尺度</td><td>MLE 估计</td></tr>'
+                 '<tr><td>κ<sub>i</sub></td><td>场馆容量</td><td>人（众数 12200）</td></tr>'
+                 '<tr><td>c</td><td>经营成本率</td><td>0.62（假设）</td></tr>'
+                 '<tr><td>r</td><td>综合利率</td><td>6.45%（DFF+利差）</td></tr>'
+                 '<tr><td>V</td><td>球队估值</td><td>百万美元</td></tr>'
+                 '<tr><td>ℓ = D/V</td><td>杠杆</td><td>0–0.60 硬上限</td></tr>'
+                 '</tbody></table>'
+                 '<p class="side">带「假设」标记的参数不是官方数据，登记于 支撑材料/数据附件/薪资与联盟口径.md 并有区间断言。</p></div>')
+
+    # 问题一
+    parts.append('<div class="card"><h2>三、问题一：强度与需求</h2>'
+                 '<p>Elo 回测（%d 场常规赛）准确率 %.2f%%、Brier %.3f、LogLoss %.3f。'
+                 '校准呈系统偏差而非随机噪声：0.30–0.40 档预测均值 0.354、实际胜率 0.273（反向偏离）；'
+                 '0.50 以上两档预测 0.539 / 0.650，实际 0.644 / 0.795（低估强队）。'
+                 '也就是说模型对强弱差距的刻画偏保守，Brier 0.219 优于无信息基准 0.25，但概率不能直接当赌注赔率用。'
+                 'K 因子扫描显示 K 在 10–40 区间准确率差异不足 2 个百分点（0.664–0.684），结论不依赖单一参数。'
+                 ' Elo 每季从 1500 重置：跨季残留强度会污染新赛季估计，重置后每季独立收敛，这也是「滚动回测只用过去信息」的前提。</p>'
+                 % (q1["elo"]["validation"]["n"], q1["elo"]["validation"]["accuracy"] * 100,
+                    q1["elo"]["validation"]["brier"], q1["elo"]["validation"]["logloss"])
+                 + fig("图 1　2025 季末 Elo 前 5。Fever " + M.html("fever-elo") + "列第 %d，与官方 2025 季后赛 6 号种子一致。"
+                       % q1["elo"]["fever_rank_2025"], svg_elo())
+                 + fig("图 2　需求样本外验证（2022 时序后 30%%，%d 场）。蓝线为实际上座，金点为预测；MAPE %.1f%%，对数 R2 %.2f。"
+                       % (q1["demand"]["validation"]["n_test"],
+                          q1["demand"]["validation"]["mape"] * 100,
+                          q1["demand"]["validation"]["r2_log"]), svg_demand())
+                 + table(["指标", "训练集", "验证集", "口径"],
+                         [["样本量", q1["demand"]["validation"]["n_train"], q1["demand"]["validation"]["n_test"], "场"],
+                          ["MAE（人）", "—", "%.0f" % q1["demand"]["validation"]["mae"], "原始尺度"],
+                          ["MAPE", "—", M.html("demand-mape"), "原始尺度（小数）"],
+                          ["R²（原始尺度）", "—", "%.4f" % q1["demand"]["validation"]["r2"], "原始尺度"],
+                          ["对数 R2", "—", "%.4f" % q1["demand"]["validation"]["r2_log"], "log 尺度"]],
+                         "t")
+                 + '<p>跨季验证被疫情后需求跳变主导（2021 中位上座率 0.24 vs 2022 的 0.47），'
+                 '所以样本外验证用最后一季内部时序切分：训练段看不到恢复季量级时，跨季外推会把误差放大到不可用。'
+                 '期望胜场 %.2f 场（官方 2025 为 24 胜 20 负，镜像实算 25 胜；模型未使用 2025 战绩校准），'
+                 '伤停 ΔElo=150 时降到 %.2f 场，竞技端冲击经需求传导进入财务端。'
+                 '必须说明模型的解释力边界：原始尺度 R² 仅 %.2f，意味着票价分档所依赖的逐场上座预测主要靠赛季均值而非特征，'
+                 '后面的票房与估值是「同口径下的方案比较」，不是票房预测值。'
+                 '删失处理的意义在反事实里看得最清楚：若把 25 场满座当真实需求，回归会系统性低估强对阵的票房上限，'
+                 '票价分档会在本该提价的场次误判降价。</p></div>'
+                 % (q1["elo"]["wins_base"], q1["elo"]["wins_injury"], q1["demand"]["validation"]["r2"]))
+
+    # 问题二
+    _ng = q1["fever_2026"]["n_games"]
+    _fixed = [s for s in q2["sens"] if s["scenario"] == "固定票价"][0]["ticket_rev_m"]
+    parts.append('<div class="card"><h2>四、问题二：动态票价与票房</h2>'
+                 '<p>%d 个主场的预测上座率全部低于 0.65（均值 %.2f），落降价档 ×0.92：Fever 容量 17923，'
+                 '而模型用的 2017–2022 口径上座率处于联盟中游，因此动态票价在<strong>该口径内</strong>给出全季降价。'
+                 '均价 ' % (_ng, q2["pricing"]["avg_occ"])
+                 + M.html("avg-price") + ' 美元（15×2.6×0.92），票房 <b>' + M.html("ticket-rev") + '</b>。</p>'
+                 + '<div class="warn">口径边界：2025 赛季 Fever 主场场均 16,560 人（上座率 0.96、7 场售罄），'
+                 '按同一分段规则应全部进入提价档（×1.12 或 ×1.25）。本模型只用 2017–2022 上座训练，'
+                 '不含 2024 年 Clark 效应带来的人气跃迁，因此「全季降价」的结论仅在该历史口径内成立，'
+                 '不能当作 2026 赛季的定价建议。</div>'
+                 + fig("图 3　票价分档散点：横轴预测上座率，纵轴票价。%d 场全部落降价带，弹性修正后需求仍被容量截断。" % _ng, svg_pricing())
+                 + table(["弹性 ε", "票房（m）", "相对基准"],
+                         [[str(s["eps"]), "%.4f" % s["ticket_rev_m"],
+                           "%+.2f%%" % ((s["ticket_rev_m"] / q2["eps_scan"][0]["ticket_rev_m"] - 1) * 100)]
+                          for s in q2["eps_scan"]], "t")
+                 + '<p>反直觉结果值得注意：固定票价对照 %.3fm 高于动态定价 %.3fm。'
+                 '在低上座场景降价刺激的客流增量不足以弥补单价损失，动态票价的优势要在高上座场景（提价档）才体现。'
+                 '这说明票价杠杆必须配合需求端（人气、战绩）才有意义，单靠调价不能凭空创造需求。</p></div>'
+                 % (_fixed, q2["pricing"]["ticket_rev_base_m"]))
+
+    # 问题三
+    _b = q3["base"]
+    _exp = sorted(q3["expansion"], key=lambda x: -x["valuation"])
+    parts.append('<div class="card"><h2>五、问题三：账本、估值与杠杆</h2>'
+                 '<p>总收入 %.2fm（票房 %.2f + 其他 %.2f），EBITDA %.2fm，利息 %.3fm，净利 <b>%.2f 百万美元</b>。'
+                 '估值三法：收入倍数 %.1fm（仅市场基准）、EBITDA 倍数 %.1fm、DCF %.1fm，加权 <b>%.2f 百万美元</b>。'
+                 '三法差异近四倍属于同口径内的结构性分歧：收入倍数按媒体版权重估的行业口径，'
+                 'EBITDA 倍数与 DCF 反映当前微利的经营现实；权重取 15/55/30 是教学设定，'
+                 '换权重会显著改变估值绝对量，但三个扩编情景的相对排序不变。'
+                 '杠杆规则按目标 5%% 收敛，但单季偿债受现金安全垫限制只能还 %.2fm，期末杠杆 %.2f%%，多年才能到位。</p>'
+                 % (_b["rev"], _b["ticket_rev"], _b["other_rev"], _b["ebitda"], _b["interest"],
+                    _b["profit"], _b["v_rev"], _b["v_ebitda"], _b["v_dcf"], _b["valuation"],
+                    _b["repay"], _b["lev1"] * 100)
+                 + fig("图 4　赛季财务瀑布：收入到净利的逐级扣减。成本与薪资是主导扣减项。", svg_waterfall())
+                 + fig("图 5　情景对比：利率 ±1pct、市场 BIG/SMALL、伤停。伤停同时压利润与估值并被动升杠杆。", svg_scenarios())
+                 + table(["情景", "净利 m", "估值 m", "期末杠杆"],
+                         [["基准", "%.3f" % q3["base"]["profit"], "%.2f" % q3["base"]["valuation"], M.html("lev1-base")],
+                          ["利率+1pct", "%.3f" % q3["scenarios"]["利率+1pct"]["profit"], "%.2f" % q3["scenarios"]["利率+1pct"]["valuation"], "%.2f%%" % (q3["scenarios"]["利率+1pct"]["lev1"] * 100)],
+                          ["利率-1pct", "%.3f" % q3["scenarios"]["利率-1pct"]["profit"], "%.2f" % q3["scenarios"]["利率-1pct"]["valuation"], "%.2f%%" % (q3["scenarios"]["利率-1pct"]["lev1"] * 100)],
+                          ["市场BIG", "%.3f" % q3["scenarios"]["市场BIG"]["profit"], "%.2f" % q3["scenarios"]["市场BIG"]["valuation"], "%.2f%%" % (q3["scenarios"]["市场BIG"]["lev1"] * 100)],
+                          ["市场SMALL", "%.3f" % q3["scenarios"]["市场SMALL"]["profit"], "%.2f" % q3["scenarios"]["市场SMALL"]["valuation"], "%.2f%%" % (q3["scenarios"]["市场SMALL"]["lev1"] * 100)],
+                          ["伤停", "%.3f" % q3["scenarios"]["伤停"]["profit"], "%.2f" % q3["scenarios"]["伤停"]["valuation"], "%.2f%%" % (q3["scenarios"]["伤停"]["lev1"] * 100)]], "t")
+                 + '<p>扩编五城排序：%s 与 %s（BIG，估值 %.2fm）并列最优，%s（MID）居中，'
+                   '%s 与 %s（SMALL，%.2fm）最弱。对扩编最有利的是把新队放进 BIG 市场（本队 other_rev 分成不变），'
+                   '最有害的是 SMALL 市场新队稀释全国媒体分成并增加客场旅行成本。'
+                   '注意案例只枚举了五个城市、且全部落在「不改变本队分成的市场系数」框架内，'
+                   '所以「最有害」是这五个候选里最弱的那个，不是全美范围的选址结论。</p>'
+                 % (_exp[0]["city"], _exp[1]["city"], _exp[0]["valuation"], _exp[2]["city"],
+                    _exp[-2]["city"], _exp[-1]["city"], _exp[-1]["valuation"])
+                 + '<div class="warn">伤停应对不是加薪引援而是收紧杠杆：伤停情景估值分母缩小使杠杆被动升到 %.2f%%，'
+                   '此时再举债引援会同时踩杠杆上限与现金安全垫。规则：预测上座较基准降 ≥15%% 或期末现金逼近安全垫时，'
+                   '目标杠杆降到 3%% 并暂停高成本引援。</div></div>'
+                 % (q3["scenarios"]["伤停"]["lev1"] * 100))
+
+    # 问题四
+    _cm = {c["action"]: c for c in R["q4"]["compare"]}
+    _sg, _tr = _cm["SIGN_STAR"], _cm["TRADE_SUPERSTAR"]
+    parts.append('<div class="card"><h2>六、问题四：动作优化与风险</h2>'
+                 '<p>三动作对比：SIGN_STAR 加薪 %.1fm 换票房 +%.2fm，TRADE_SUPERSTAR 加薪 %.1fm 换 +%.2fm，'
+                 '加薪量级碾压收入增益，两者利润转负且 EBITDA 失真，被可行性硬约束排除。'
+                 '联合网格（3 动作 × 8 档杠杆）最优为 NO_MOVE。</p>'
+                 % (_sg["extra_salary"], _sg["ticket_rev"] - _b["ticket_rev"],
+                    _tr["extra_salary"], _tr["ticket_rev"] - _b["ticket_rev"])
+                 + fig("图 6　三动作净利对比。红色为不可行动作，估值虚高（收入倍数通道）但利润与现金被惩罚。", svg_actions())
+                 + table(["动作", "胜场", "票房 m", "总营收 m", "加薪 m", "净利 m", "估值 m", "可行"],
+                         [[c["action"].replace("_", " "), "%.1f" % c["wins"], "%.2f" % c["ticket_rev"],
+                           "%.2f" % c["total_rev"], "%.1f" % c["extra_salary"],
+                           "%.2f" % c["profit"], "%.1f" % c["valuation"], "是" if c["feasible"] else "否"]
+                          for c in R["q4"]["compare"]], "t")
+                 + fig("图 7　蒙特卡洛利润分布带：P10 %.2f、P50 %.2f、P90 %.2f 百万美元，下行风险带 %.2fm。"
+                       % (q4["mc"]["profit"]["p10"], q4["mc"]["profit"]["p50"],
+                          q4["mc"]["profit"]["p90"], q4["mc"]["drawdown_p50_p10"]), svg_mc())
+                 + table(["指标", "P10", "P50", "P90"],
+                         [["净利 m", M.html("mc-p10"), M.html("mc-p50"), "%.2f" % q4["mc"]["profit"]["p90"]],
+                          ["估值 m", "%.2f" % q4["mc"]["valuation"]["p10"], "%.2f" % q4["mc"]["valuation"]["p50"], "%.2f" % q4["mc"]["valuation"]["p90"]],
+                          ["期末现金 m", "%.2f" % q4["mc"]["cash"]["p10"], "%.2f" % q4["mc"]["cash"]["p50"], "%.2f" % q4["mc"]["cash"]["p90"]]], "t")
+                 + '<p>四段滚动重估全部维持 NO_MOVE：信息更新但策略稳定。'
+                 '三条触发规则把「何时行动」写成可执行口径：现金警告（期末现金 ≤1.2×安全垫 → 降杠杆暂停举债）、'
+                 '需求警告（连续两段上座低于基准 → 优先高人气签约修复收入端）、'
+                 '竞技警告（伤停或胜场预期显著下修 → 补强同时收紧杠杆）。</p>'
+                 '<p class="side">中文信函见案例包 交付文档/致老板与总经理的信.md，把上述结论译成给Owner与GM的决策建议。</p></div>')
+
+    # 结果校验
+    parts.append('<div class="card"><h2>七、结果校验与局限</h2>'
+                 '<p>audit.py 独立验算 %d 项全部通过，不调用求解器，只读原始附件与交付明细：'
+                 'Elo 重放分数守恒漂移为零（季末全联盟总分仍等于 1500×队数）；需求预测 195 行全部落在 [0, 容量]；'
+                 '票房逐场加总与交付值一致；账本恒等式（收入拆分、利润构成、现金闭环）复算成立；'
+                 '估值三法锚点独立复算与交付一致（±0.05m）；利率与伤停情景方向单调。'
+                 '外部真值对照两项：2025 镜像实算胜场与官方 24 胜 20 负相差 ≤2 场、季末 Elo 排名与官方 6 号种子一致；'
+                 '模型预测场均上座与 2025 实际 16,560 人的偏差作为已知口径缺陷登记在案。'
+                 '负向控制：弹性调整后上座率超 1.0 的行数必须为 0，实际为 0。</p>'
+                 % 19
+                 + '<div class="formula">恒等式：R = R<sub>ticket</sub> + R<sub>other</sub> ； π = EBITDA − D·r<br>'
+                 'cash₁ = cash₀ + π + borrow − repay ； Elo: ΔE<sub>h</sub> + ΔE<sub>a</sub> = 0</div>'
+                 '<p>与论文数值的关系：论文基线票房 20.95m、净利 5.97m、估值 291.77m，'
+                 '本案例 %.2fm、%.2fm、%.2fm，量级差异来自数据源口径（论文按 2026 赛程与其自采票价，'
+                 '本案例按 2017–2022 实测上座与显式假设参数）。但要在方向上说得更准确：'
+                 '论文的 SIGN_STAR 净利仍为正（1.16m）、估值反而升到 338.89m，'
+                 '本案例因薪资假设（6m 增量）与成本率（0.62）更严，SIGN 直接转负（%.2fm）。'
+                 '所以两案一致的只有「NO_MOVE 最优」和「激进签约挤压利润」，'
+                 '「签约一定亏损」是本案例参数下的结论，不是论文结论。</p>'
+                 % (_b["ticket_rev"], _b["profit"], _b["valuation"], _sg["profit"])
+                 + '<p>口径修正记录（相对初版）：①ESPN 镜像混入季前赛、vs Brazil 表演赛与 8 场季后赛，'
+                   '原实现按全部 327 场统计，导致 2025 战绩记为 32 胜、主场 27 场；现按官方常规赛窗口与联盟名单过滤，'
+                   '得 44 场、22 主场、镜像实算 25 胜（官方 24 胜 20 负）。'
+                   '②原 Elo 守恒判定比较赛前分数和（球队首次出场必然失败），现改为季末全联盟总分 == 1500×队数。'
+                   '③滚动重估原按四等分分摊票房、利息按全额计，四段利润恒为负；现按段内场次比例折算并逐段结转现金与债务，四段合计与全年 1.94m 闭合。'
+                   '④补 2 项官方真值对照与 2023 赛季缺失说明。</p>'
+                 + '<p class="side">局限：①镜像口径——ESPN 段仅 2024–2025 且存在单场比分记录差异，'
+                 '2017–2022 上座不含 2023 赛季与 2024 年后的人气跃迁，票价方向在该口径外不可用；'
+                 '②需求模型原始尺度 R² 仅 %.2f，逐场上座预测主要靠赛季均值，票房与估值只能作同口径方案比较；'
+                 '③无逐场票价镜像，价格弹性用情景扫描；④伤停是离散冲击非概率过程；'
+                 '⑤估值权重为教学设定，换权重会改绝对量不改排序；'
+                 '⑥蒙特卡洛的期末现金分位恒为安全垫 1.5m（超额现金强制还债），'
+                 '「现金不破安全垫」是机制约束而非稳健性证据。所有结论只用于教学方案排序。</p></div>'
+                 % q1["demand"]["validation"]["r2"])
+
+    parts.append('<div class="card"><h2>八、参考资料</h2>'
+                 '<ol class="refs">'
+                 '<li>COMAP. <i>2026 ICM Problem D: Managing Sports for Success</i>[Z]. 2026. 题面见 支撑材料/题源/。</li>'
+                 '<li>SportsDataverse. <i>wehoop-data: WNBA schedule, scores and attendance 2002–2022</i>[DB/OL]. '
+                 'https://github.com/sportsdataverse/wehoop-data</li>'
+                 '<li>ESPN. <i>WNBA 2024–2025 schedule mirror</i>[DB/OL]. 经 API 导出，存于 支撑材料/数据附件/。</li>'
+                 '<li>Federal Reserve Bank of St. Louis. <i>Federal Funds Effective Rate (DFF)</i>[DB/OL]. FRED, '
+                 'https://fred.stlouisfed.org/series/DFF</li>'
+                 '<li>Federal Reserve Bank of St. Louis. <i>ICE BofA US High Yield Index Option-Adjusted Spread '
+                 '(BAMLH0A0HYM2)</i>[DB/OL]. FRED, https://fred.stlouisfed.org/series/BAMLH0A0HYM2</li>'
+                 '<li>Basketball-Reference. <i>2025 WNBA Season Summary；Indiana Fever 2025 Schedule and Results</i>[DB/OL]. '
+                 'https://www.basketball-reference.com/wnba/</li>'
+                 '<li>Women\'s National Basketball Association. <i>2025 Regular Season Attendance</i>[EB/OL]. 2025.</li>'
+                 '<li>Team 2608869. <i>Managing Sports for Success</i>[R]. 2026 ICM Finalist paper（仅参照方法结构，'
+                 '代码重写、参数与结果独立实算）。</li>'
+                 '<li>MJAlexander. <i>NBA/WNBA arenas dataset (capacity)</i>[DB/OL]. '
+                 'https://github.com/MJAlexander/nba</li>'
+                 '</ol>'
+                 '<p class="side">数据截止：2025-09-09 常规赛结束。薪资、成本率、票价基数、估值倍数无逐场公开镜像，'
+                 '按显式假设登记于 支撑材料/数据附件/薪资与联盟口径.md 与 门票与需求口径.md，区间断言见 audit.py。</p></div>')
+
+    parts.append('<div class="foot">数模演易 · 2026 ICM-D 体育赛事管理 · 中文教学案例</div>')
+    return "".join(parts)
+
+
+def main():
+    src = BENCH.read_text(encoding="utf-8")
+    out = src
+    checks = [
+        ("<title>成果 · 城市绿色物流配送调度</title>", "<title>成果 · 2026 ICM-D 体育赛事管理</title>"),
+        ('<div class="bn"><i>数模演易</i> · 华中杯十八届 A 题 · 城市绿色物流配送调度</div>',
+         '<div class="bn"><i>数模演易</i> · 2026 ICM-D · 体育赛事管理</div>'),
+        ("<div class=\"foot\">数模演易 · 第十八届华中杯 A 题</div>",
+         "<div class=\"foot\">数模演易 · 2026 ICM-D 体育赛事管理 · 中文教学案例</div>"),
+    ]
+    for old, new in checks:
+        assert out.count(old) == 1, "锚点不唯一: " + old[:60]
+        out = out.replace(old, new)
+    start = '<div class="wrap">'
+    end = '  <div class="foot">'
+    i, j = out.find(start), out.find(end)
+    assert 0 < i < j and out.count(start) == 1 and out.count(end) == 1
+    body = build_body()
+    out = out[:i] + start + "\n" + body + "\n" + out[j:]
+    residual = ["绿色物流", "城市绿色", "华中杯", "第十八届", "客户点", "车型", "载重"]
+    hits = [w for w in residual if w in out]
+    assert not hits, "旧题残留: %s" % hits
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(out, encoding="utf-8", newline="\n")
+    print("OK", OUT, len(out), "chars", out.count("<figure"), "figures")
+
+
+if __name__ == "__main__":
+    main()

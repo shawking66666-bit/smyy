@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>微网与外部电网电力调控策略 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 2026 国赛 C 题 · 微网与外部电网电力调控策略</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>微网与外部电网电力调控策略 · 实训指导书</h1>
+    <p class="lead">从 10 分钟电量平衡出发，贯通确定性调度、随机计划、滚动调整与波动电价四类模型。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">144</div><div class="v num">时段/日</div><div class="d">10 分钟粒度，功率乘 1/6 转电量</div></div><div class="kpi"><div class="k">90%</div><div class="v num">单向效率</div><div class="d">充电乘 0.9，放电除以 0.9</div></div><div class="kpi"><div class="k">8</div><div class="v num">误差场景</div><div class="d">只用决策日前的历史偏差</div></div><div class="kpi"><div class="k">4</div><div class="v num">滚动时刻</div><div class="d">0:00、6:00、12:00、18:00</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#s1">实训目标</a></li><li><a href="#s2">实训环境</a></li><li><a href="#s3">实训内容</a></li><li><a href="#s4">实训步骤</a></li><li><a href="#s5">结果自检</a></li><li><a href="#s6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="s1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">四问贯通</span>
+    </div>
+    <p>本案例把微网购电与储能调度拆成四个互相衔接的实验。你要学会把功率数据换算成 10 分钟电量，把储能容量、功率和效率写成线性约束，并在日前计划、实时补救和滚动调整三种信息条件下比较费用。问题一要求首末储电量相等，是全部模型的基准；问题二引入 5 倍电价的紧急购电，训练两阶段建模；问题三加入四次光伏预报与非对称调整费用，训练滚动时域优化；问题四把固定电价换成逐日波动电价，检验模型结构的可迁移性。</p><p>完成实训后，应能独立解释 result1 至 result4-3 每个文件的字段含义，能看到一个数字时说出它来自哪份附件、经过什么换算、由哪条约束决定，并能用独立脚本复算费用而不是只信任求解器输出。</p><p>代码 1：<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径与模型常量配置</span><span class="fn">case_config.py · L1–25</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;路径设置｜只改这里。
+
+本文件是所有求解、验算与交付构建脚本共用的唯一配置入口。
+平台分配 CASE_ID 后由使用者手工填写；本地案例保持为空字符串。
+&quot;&quot;&quot;</span>
+
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+<span class="c"># 平台编号：SMYY 分配后再填，本地运行留空</span>
+CASE_ID = <span class="s">&quot;&quot;</span>
+
+<span class="c"># 案例根目录（脚本所在目录的上一级）</span>
+CASE_ROOT = Path(__file__).resolve().parent.parent
+
+<span class="c"># 题源与附件：优先使用随案例分发的副本，便于独立复跑</span>
+SOURCE_DIR = Path(<span class="s">r&quot;E:\company_project\国赛题\2026国赛\C题&quot;</span>)
+ATTACH_DIR = CASE_ROOT / <span class="s">&quot;代码&quot;</span> / <span class="s">&quot;附件&quot;</span>
+<span class="k">if</span> <span class="k">not</span> (ATTACH_DIR / <span class="s">&quot;附件1.xlsx&quot;</span>).exists():
+    ATTACH_DIR = SOURCE_DIR
+
+<span class="c"># 输入文件</span>
+FILE_Q = ATTACH_DIR / <span class="s">&quot;C题.pdf&quot;</span>
+FILE_A1 = ATTACH_DIR / <span class="s">&quot;附件1.xlsx&quot;</span>
+FILE_A2 = ATTACH_DIR / <span class="s">&quot;附件2.xlsx&quot;</span>
+FILE_A3 = ATTACH_DIR / <span class="s">&quot;附件3.xlsx&quot;</span></pre>
+    </figure></p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="s2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">依赖与输入</span>
+    </div>
+    <p>本机使用 Python 3.13、NumPy 2.5、SciPy 1.18 与 openpyxl 3.1。线性规划由 HiGHS 求解，论文由 XeLaTeX 编译。案例工作区必须独立于题源目录，附件副本放在 代码/附件，保证把支撑材料复制到另一台机器后仍能复跑。</p><p>输入包括附件 1 的典型日电价、负载和光伏预测，附件 2 的全年实际负载与光伏，附件 3 的每日四次光伏预报，附件 4 的全年电价，以及附件 5 的结果模板。注意附件 2、4 的首列是 Excel 日期序列号，附件 3 的日期列只在每日首行填写，直接按.csv思路读取会丢掉日期或错配时段。</p><p>代码 2：<figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">典型日与年度矩阵读取</span><span class="fn">common.py · L27–68</span></figcaption>
+      <pre class="code"><span class="k">def</span> read_typical_day() -&gt; dict[str, np.ndarray]:
+    <span class="s">&quot;&quot;&quot;读取附件 1：典型日 144 个 10 分钟时段的电价、负载、光伏预测。&quot;&quot;&quot;</span>
+    ws = load_workbook(cfg.FILE_A1, data_only=<span class="k">True</span>).active
+    rows = list(ws.iter_rows(min_row=2, max_row=1 + T, values_only=<span class="k">True</span>))
+    <span class="k">if</span> len(rows) != T:
+        <span class="k">raise</span> ValueError(f&quot;附件1 应有 {T} 行数据，实际 {len(rows)} 行&quot;)
+    price = np.array([float(r[1]) <span class="k">for</span> r <span class="k">in</span> rows], dtype=float)
+    load = np.array([float(r[2]) <span class="k">for</span> r <span class="k">in</span> rows], dtype=float)
+    pv = np.array([float(r[3]) <span class="k">for</span> r <span class="k">in</span> rows], dtype=float)
+    <span class="k">return</span> {<span class="s">&quot;price&quot;</span>: price, <span class="s">&quot;load_kw&quot;</span>: load, <span class="s">&quot;pv_kw&quot;</span>: pv}
+
+
+<span class="k">def</span> _to_date(value):
+    <span class="k">if</span> isinstance(value, datetime):
+        <span class="k">return</span> value.date()
+    <span class="k">if</span> isinstance(value, (int, float)):
+        <span class="k">return</span> from_excel(value).date()
+    <span class="k">if</span> hasattr(value, <span class="s">&quot;date&quot;</span>):
+        <span class="k">return</span> value.date()
+    <span class="k">if</span> isinstance(value, str):
+        parts = value.strip().split(<span class="s">&quot;-&quot;</span>)
+        <span class="k">if</span> len(parts) == 3:
+            <span class="k">return</span> date(int(parts[0]), int(parts[1]), int(parts[2]))
+    <span class="k">raise</span> ValueError(f&quot;无法解析日期: {value!r}&quot;)
+
+
+<span class="k">def</span> read_year_matrix(path, sheet_name: str) -&gt; tuple[list, np.ndarray]:
+    <span class="s">&quot;&quot;&quot;读取附件 2/4：365 天 × 144 时段的日期-时刻矩阵。&quot;&quot;&quot;</span>
+    wb = load_workbook(path, data_only=<span class="k">True</span>)
+    ws = wb[sheet_name]
+    dates: list = []
+    data: list[list[float]] = []
+    <span class="k">for</span> row <span class="k">in</span> ws.iter_rows(min_row=2, max_col=1 + T, values_only=<span class="k">True</span>):
+        <span class="k">if</span> row[0] <span class="k">in</span> (<span class="k">None</span>, <span class="s">&quot;&quot;</span>):
+            <span class="k">continue</span>
+        dates.append(_to_date(row[0]))
+        data.append([0.0 <span class="k">if</span> v <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> float(v) <span class="k">for</span> v <span class="k">in</span> row[1 : 1 + T]])
+    <span class="k">if</span> len(dates) != 365:
+        <span class="k">raise</span> ValueError(f&quot;{path.name}/{sheet_name} 应有 365 天，实际 {len(dates)} 天&quot;)
+    <span class="k">return</span> dates, np.asarray(data, dtype=float)
+
+</pre>
+    </figure></p><p>代码 3：<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">光伏预报解析与小时展开</span><span class="fn">common.py · L69–109</span></figcaption>
+      <pre class="code"><span class="k">def</span> read_forecast() -&gt; dict[tuple, np.ndarray]:
+    <span class="s">&quot;&quot;&quot;读取附件 3：每日 0/6/12/18 时发布的未来 24 小时整点预报。
+
+    日期列仅在每天首行填写，后续三行留空，这里向下填充。
+    &quot;&quot;&quot;</span>
+    ws = load_workbook(cfg.FILE_A3, data_only=<span class="k">True</span>).active
+    result: dict[tuple, np.ndarray] = {}
+    current_date = <span class="k">None</span>
+    <span class="k">for</span> row <span class="k">in</span> ws.iter_rows(min_row=2, max_col=26, values_only=<span class="k">True</span>):
+        <span class="k">if</span> row[0] <span class="k">not</span> <span class="k">in</span> (<span class="k">None</span>, <span class="s">&quot;&quot;</span>):
+            current_date = _to_date(row[0])
+        hour_text = str(row[1]).strip()
+        hour = int(hour_text.split(<span class="s">&quot;:&quot;</span>)[0])
+        values = np.array([0.0 <span class="k">if</span> v <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> float(v) <span class="k">for</span> v <span class="k">in</span> row[2:26]], dtype=float)
+        <span class="k">if</span> len(values) != 24:
+            <span class="k">raise</span> ValueError(<span class="s">&quot;附件3 预报行应有 24 个数值&quot;</span>)
+        result[(current_date, hour)] = values
+    <span class="k">if</span> len(result) != 1460:
+        <span class="k">raise</span> ValueError(f&quot;附件3 应有 1460 条预报，实际 {len(result)} 条&quot;)
+    <span class="k">return</span> result
+
+
+<span class="k">def</span> expand_hourly_forecast(hourly: np.ndarray, issue_hour: int) -&gt; np.ndarray:
+    <span class="s">&quot;&quot;&quot;把整点预报展开到 10 分钟粒度。
+
+    第 k 个预报值覆盖 [issue_hour+k-1, issue_hour+k) 这一小时。
+    发布时刻之前的时段返回 NaN，由调用方保留上一阶段已冻结的购电量。
+    &quot;&quot;&quot;</span>
+    out = np.full(T, np.nan, dtype=float)
+    <span class="k">for</span> t <span class="k">in</span> range(T):
+        hour = t // 6
+        <span class="k">if</span> hour &lt; issue_hour:
+            <span class="k">continue</span>
+        k = hour - issue_hour + 1
+        <span class="k">if</span> k &lt;= 24:
+            out[t] = hourly[k - 1]
+    <span class="k">return</span> out
+
+
+<span class="c"># ---------------------------------------------------------------------------</span>
+<span class="c"># 统一 LP 引擎</span></pre>
+    </figure></p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="s3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">模型骨架</span>
+    </div>
+    <p>公共骨架由电量平衡和储能状态递推构成。电价、负载、光伏的单位分别是元每千瓦时、千瓦和千瓦；乘以六分之一小时后，所有量统一为千瓦时。充电时储能增加 0.9 倍电网侧充电量，放电时储能减少放电量除以 0.9，这个口径必须贯穿四问，不能在某问里改成往返效率。</p><p>线性目标函数只含购电费，紧急购电按 5 倍电价计入，调整偏差按 50% 电价计入。因为价格为正且存在效率损失，最优解不会在同一时段大规模同时充放电；但求解结果仍需用独立脚本检查重叠电量、SOC 边界和平衡裕度，不能把理论性质当成实测结论。</p><p>代码 4：<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">单日线性规划约束装配</span><span class="fn">common.py · L111–175</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve_day(
+    price: np.ndarray,
+    load: np.ndarray,
+    pv: np.ndarray,
+    soc0: float,
+    *,
+    terminal_eq: float | <span class="k">None</span> = <span class="k">None</span>,
+    terminal_min: float | <span class="k">None</span> = <span class="k">None</span>,
+    fixed_b: np.ndarray | <span class="k">None</span> = <span class="k">None</span>,
+    penalty_ref: np.ndarray | <span class="k">None</span> = <span class="k">None</span>,
+    penalty_weight: float | <span class="k">None</span> = <span class="k">None</span>,
+    allow_emergency: bool = <span class="k">False</span>,
+) -&gt; dict:
+    <span class="s">&quot;&quot;&quot;单日购电与储能联合调度 LP。
+
+    变量顺序: b(购电), c(充电), d(放电), s(期末储电量), [e(紧急购电)], [z(偏差绝对值)]。
+    功率 kW 已由调用方乘 Δt 转为电量 kWh。本函数不直接返回最优性证明，
+    只返回 HiGHS 求得的线性规划最优解及成本分解。
+    &quot;&quot;&quot;</span>
+    price = np.asarray(price, dtype=float)
+    load = np.asarray(load, dtype=float)
+    pv = np.asarray(pv, dtype=float)
+    <span class="k">if</span> <span class="k">not</span> (len(price) == len(load) == len(pv) == T):
+        <span class="k">raise</span> ValueError(<span class="s">&quot;输入序列长度必须为 144&quot;</span>)
+
+    n_base = 4 * T
+    has_e = allow_emergency
+    has_z = penalty_ref <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>
+    n = n_base + (T <span class="k">if</span> has_e <span class="k">else</span> 0) + (T <span class="k">if</span> has_z <span class="k">else</span> 0)
+    ib, ic, id_, iss = 0, T, 2 * T, 3 * T
+    ie = n_base <span class="k">if</span> has_e <span class="k">else</span> <span class="k">None</span>
+    iz = n_base + (T <span class="k">if</span> has_e <span class="k">else</span> 0) <span class="k">if</span> has_z <span class="k">else</span> <span class="k">None</span>
+
+    obj = np.zeros(n)
+    obj[ib : ib + T] = price
+    obj[ic : ic + T] = 1e-8       <span class="c"># 轻微平局打破，避免无意义的同时充放</span>
+    obj[id_ : id_ + T] = 1e-8
+    <span class="k">if</span> has_e:
+        obj[ie : ie + T] = cfg.EMERGENCY_FACTOR * price
+    <span class="k">if</span> has_z:
+        pw = cfg.ADJUST_PENALTY <span class="k">if</span> penalty_weight <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> penalty_weight
+        obj[iz : iz + T] = pw * price
+
+    bounds: list[tuple[float, float | <span class="k">None</span>]] = []
+    <span class="k">if</span> fixed_b <span class="k">is</span> <span class="k">None</span>:
+        bounds.extend([(0.0, <span class="k">None</span>)] * T)
+    <span class="k">else</span>:
+        <span class="c"># NaN 表示该时段尚未冻结，仍由优化器决定；有限值表示已承诺的购电量</span>
+        <span class="k">for</span> v <span class="k">in</span> np.asarray(fixed_b, dtype=float):
+            <span class="k">if</span> np.isfinite(v):
+                bounds.append((float(v), float(v)))
+            <span class="k">else</span>:
+                bounds.append((0.0, <span class="k">None</span>))
+    bounds.extend([(0.0, cfg.ENERGY_MAX)] * T)   <span class="c"># 充电</span>
+    bounds.extend([(0.0, cfg.ENERGY_MAX)] * T)   <span class="c"># 放电</span>
+    bounds.extend([(cfg.SOC_MIN, cfg.SOC_MAX)] * T)
+    <span class="k">if</span> has_e:
+        <span class="c"># 紧急购电只补足负载缺口，单时段不超过负载电量，禁止用于套利充电</span>
+        bounds.extend([(0.0, float(v)) <span class="k">for</span> v <span class="k">in</span> load])
+    <span class="k">if</span> has_z:
+        bounds.extend([(0.0, <span class="k">None</span>)] * T)
+
+    rows_ub: list[int] = []
+    cols_ub: list[int] = []
+    vals_ub: list[float] = []</pre>
+    </figure></p><p>代码 5：<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">两阶段随机规划变量与目标</span><span class="fn">common.py · L265–325</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve_day_scenarios(
+    price: np.ndarray,
+    load_scenarios: list[np.ndarray] | np.ndarray,
+    pv_scenarios: list[np.ndarray] | np.ndarray,
+    soc0: float,
+    weights: list[float] | np.ndarray | <span class="k">None</span> = <span class="k">None</span>,
+    *,
+    terminal_min: float | <span class="k">None</span> = <span class="k">None</span>,
+) -&gt; dict:
+    <span class="s">&quot;&quot;&quot;两阶段随机规划：第一阶段购电 b 对全部场景共用，第二阶段允许紧急购电。
+
+    load_scenarios / pv_scenarios 为 (S,T) 数组，单位为 kWh。
+    目标 = Σ p b + Σ_s w_s·5p·e_s，e_s 为场景 s 的紧急购电量。
+    &quot;&quot;&quot;</span>
+    L = np.atleast_2d(np.asarray(load_scenarios, dtype=float))
+    G = np.atleast_2d(np.asarray(pv_scenarios, dtype=float))
+    S, T_ = L.shape
+    <span class="k">if</span> T_ != T <span class="k">or</span> G.shape != L.shape:
+        <span class="k">raise</span> ValueError(<span class="s">&quot;场景数组形状必须为 (S,144)&quot;</span>)
+    <span class="k">if</span> weights <span class="k">is</span> <span class="k">None</span>:
+        w = np.full(S, 1.0 / S)
+    <span class="k">else</span>:
+        w = np.asarray(weights, dtype=float)
+        <span class="k">if</span> len(w) != S <span class="k">or</span> abs(w.sum() - 1.0) &gt; 1e-8:
+            <span class="k">raise</span> ValueError(<span class="s">&quot;场景权重长度需与场景数一致且和为 1&quot;</span>)
+
+    n = T + S * 4 * T
+    ib = 0
+    ic = <span class="k">lambda</span> s: T + s * 4 * T
+    id_ = <span class="k">lambda</span> s: T + s * 4 * T + T
+    iss = <span class="k">lambda</span> s: T + s * 4 * T + 2 * T
+    ie = <span class="k">lambda</span> s: T + s * 4 * T + 3 * T
+
+    obj = np.zeros(n)
+    obj[:T] = price
+    <span class="k">for</span> s <span class="k">in</span> range(S):
+        obj[ic(s):ic(s) + T] = 1e-8
+        obj[id_(s):id_(s) + T] = 1e-8
+        obj[ie(s):ie(s) + T] = w[s] * cfg.EMERGENCY_FACTOR * price
+
+    bounds: list[tuple[float, float | <span class="k">None</span>]] = [(0.0, <span class="k">None</span>)] * T
+    <span class="k">for</span> s <span class="k">in</span> range(S):
+        bounds.extend([(0.0, cfg.ENERGY_MAX)] * T)
+        bounds.extend([(0.0, cfg.ENERGY_MAX)] * T)
+        bounds.extend([(cfg.SOC_MIN, cfg.SOC_MAX)] * T)
+        bounds.extend([(0.0, float(v)) <span class="k">for</span> v <span class="k">in</span> L[s]])
+
+    rows_ub, cols_ub, vals_ub, rhs_ub = [], [], [], []
+
+    <span class="k">def</span> add_ub(entries, rhs):
+        r = len(rhs_ub)
+        <span class="k">for</span> col, val <span class="k">in</span> entries:
+            rows_ub.append(r); cols_ub.append(col); vals_ub.append(val)
+        rhs_ub.append(rhs)
+
+    rows_eq, cols_eq, vals_eq, rhs_eq = [], [], [], []
+
+    <span class="k">def</span> add_eq(entries, rhs):
+        r = len(rhs_eq)
+        <span class="k">for</span> col, val <span class="k">in</span> entries:
+            rows_eq.append(r); cols_eq.append(col); vals_eq.append(val)</pre>
+    </figure></p><p>代码 6：<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">汇总与紧急时段工具</span><span class="fn">common.py · L362–397</span></figcaption>
+      <pre class="code"><span class="k">def</span> blocks(values: np.ndarray) -&gt; np.ndarray:
+    <span class="s">&quot;&quot;&quot;144 个 10 分钟电量汇总为 6 个 4 小时电量。&quot;&quot;&quot;</span>
+    <span class="k">return</span> np.asarray(values, dtype=float).reshape(BLOCKS, 24).sum(axis=1)
+
+
+<span class="k">def</span> hhmm(minute: int) -&gt; str:
+    <span class="k">return</span> f&quot;{minute // 60:02d}:{minute % 60:02d}&quot;
+
+
+<span class="k">def</span> emergency_segments(e: np.ndarray) -&gt; list[tuple[str, str, float]]:
+    <span class="s">&quot;&quot;&quot;把紧急购电序列压缩为连续时间段列表。&quot;&quot;&quot;</span>
+    segs: list[tuple[str, str, float]] = []
+    start = <span class="k">None</span>
+    total = 0.0
+    <span class="k">for</span> t, val <span class="k">in</span> enumerate(e):
+        <span class="k">if</span> val &gt; cfg.EPS:
+            <span class="k">if</span> start <span class="k">is</span> <span class="k">None</span>:
+                start = t
+                total = 0.0
+            total += float(val)
+        <span class="k">elif</span> start <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+            segs.append((hhmm(start * 10), hhmm((t) * 10), total))
+            start = <span class="k">None</span>
+            total = 0.0
+    <span class="k">if</span> start <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+        segs.append((hhmm(start * 10), hhmm(T * 10), total))
+    <span class="k">return</span> segs
+
+
+<span class="k">def</span> date_range_for_output(dates: list):
+    <span class="s">&quot;&quot;&quot;附件日期 → result2/3 模板要求的 2025-02-01 至 2025-12-31。&quot;&quot;&quot;</span>
+    begin = datetime(2025, 2, 1).date()
+    end = datetime(2025, 12, 31).date()
+    <span class="k">return</span> [d <span class="k">for</span> d <span class="k">in</span> dates <span class="k">if</span> begin &lt;= d &lt;= end]
+
+</pre>
+    </figure></p>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="s4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">逐步操作</span>
+    </div>
+    <p>第一步运行 q1.py。检查 0:00 与 24:00 储电量是否同为 6000 kWh，再看 12:00 前后低价时段是否充电、18:00 以后是否放电。如果同时充放电量之和明显大于零，先检查效率符号是否写反。</p><p>第二步运行 q2.py。它会用最近 8 天相对典型日的偏差构造等概率场景，在计划阶段最小化购电费加期望紧急费用，再用当天实际值执行补救 LP。观察 1 月只用于建立状态，2 月 1 日以后才写入结果文件。若发现紧急购电集中在光伏低于预测的中午，说明场景样本没有覆盖该类误差，应检查场景窗口而不是直接放宽储能约束。</p><p>第三步运行 q3.py。四个阶段分别冻结 0、36、72、108 个时段，只有新预报到达后的时段才允许改变；每次改变都按 50% 电价支付违约金。消融实验会给出只用 0:00、加入 6:00、加入 12:00、加入 18:00 四种费用，用它回答“是否值得引入其他时刻预报”，不要凭直觉回答。</p><p>第四步运行 q4.py 对应的 q2/q3 重算分支，把电价换成附件 4。最后运行 run_all.py 生成 results.json，并用验算脚本独立复算。</p><p>代码 7：<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">问题一求解与结果汇总</span><span class="fn">q1.py · L17–55</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve() -&gt; dict:
+    data = cm.read_typical_day()
+    price = data[<span class="s">&quot;price&quot;</span>]
+    load = data[<span class="s">&quot;load_kw&quot;</span>] * cfg.DELTA_T
+    pv = data[<span class="s">&quot;pv_kw&quot;</span>] * cfg.DELTA_T
+
+    res = cm.solve_day(price, load, pv, cfg.SOC_INIT, terminal_eq=cfg.SOC_INIT)
+    <span class="k">if</span> <span class="k">not</span> res[<span class="s">&quot;success&quot;</span>]:
+        <span class="k">raise</span> RuntimeError(f&quot;问题1 LP 求解失败: {res[<span class="s">&#x27;message&#x27;</span>]}&quot;)
+
+    b, c, d, s = res[<span class="s">&quot;b&quot;</span>], res[<span class="s">&quot;c&quot;</span>], res[<span class="s">&quot;d&quot;</span>], res[<span class="s">&quot;s&quot;</span>]
+    baseline_cost = float(np.dot(price, np.maximum(load - pv, 0.0)))
+    baseline_kwh = float(np.maximum(load - pv, 0.0).sum())
+
+    out = {
+        <span class="s">&quot;success&quot;</span>: <span class="k">True</span>,
+        <span class="s">&quot;total_buy_kwh&quot;</span>: float(b.sum()),
+        <span class="s">&quot;total_cost_yuan&quot;</span>: float(res[<span class="s">&quot;buy_cost&quot;</span>]),
+        <span class="s">&quot;no_storage_buy_kwh&quot;</span>: baseline_kwh,
+        <span class="s">&quot;no_storage_cost_yuan&quot;</span>: baseline_cost,
+        <span class="s">&quot;saving_yuan&quot;</span>: baseline_cost - res[<span class="s">&quot;buy_cost&quot;</span>],
+        <span class="s">&quot;saving_pct&quot;</span>: 100.0 * (baseline_cost - res[<span class="s">&quot;buy_cost&quot;</span>]) / baseline_cost,
+        <span class="s">&quot;soc_0&quot;</span>: cfg.SOC_INIT,
+        <span class="s">&quot;soc_24&quot;</span>: float(s[-1]),
+        <span class="s">&quot;charge_kwh&quot;</span>: float(c.sum()),
+        <span class="s">&quot;discharge_kwh&quot;</span>: float(d.sum()),
+        <span class="s">&quot;specified_buy&quot;</span>: {f&quot;{h:02d}:00-{h+1:02d}:00&quot;[:11]: float(b[t]) <span class="k">for</span> h, t <span class="k">in</span> zip([10, 12, 14, 16, 18, 20], SPEC_T)},
+        <span class="s">&quot;specified_buy_detail&quot;</span>: [
+            {<span class="s">&quot;time&quot;</span>: f&quot;{h:02d}:00-{h:02d}:10&quot;, <span class="s">&quot;buy_kwh&quot;</span>: float(b[t]), <span class="s">&quot;price&quot;</span>: float(price[t])}
+            <span class="k">for</span> h, t <span class="k">in</span> zip([10, 12, 14, 16, 18, 20], SPEC_T)
+        ],
+        <span class="s">&quot;charge_blocks_kwh&quot;</span>: cm.blocks(c).tolist(),
+        <span class="s">&quot;discharge_blocks_kwh&quot;</span>: cm.blocks(d).tolist(),
+        <span class="s">&quot;soc_min&quot;</span>: float(min(cfg.SOC_INIT, *s)),
+        <span class="s">&quot;soc_max&quot;</span>: float(max(cfg.SOC_INIT, *s)),
+    }
+    <span class="k">return</span> {<span class="s">&quot;out&quot;</span>: out, <span class="s">&quot;price&quot;</span>: price, <span class="s">&quot;load&quot;</span>: load, <span class="s">&quot;pv&quot;</span>: pv,
+            <span class="s">&quot;b&quot;</span>: b, <span class="s">&quot;c&quot;</span>: c, <span class="s">&quot;d&quot;</span>: d, <span class="s">&quot;s&quot;</span>: s}
+</pre>
+    </figure></p><p>代码 8：<figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">问题二场景构造</span><span class="fn">q2.py · L15–45</span></figcaption>
+      <pre class="code">SCENARIO_DAYS = 8  <span class="c"># 日前计划使用的历史误差场景数（ causal，只用决策日之前的数据）</span>
+
+
+<span class="k">def</span> build_scenarios(load_forecast: np.ndarray, pv_forecast: np.ndarray,
+                    load_year: np.ndarray, pv_year: np.ndarray, day_idx: int):
+    <span class="s">&quot;&quot;&quot;用最近 SCENARIO_DAYS 天相对典型日的偏差构成等概率误差场景。&quot;&quot;&quot;</span>
+    idx = np.arange(max(0, day_idx - SCENARIO_DAYS), day_idx)
+    <span class="k">if</span> len(idx) == 0:
+        <span class="k">return</span> <span class="k">None</span>
+    load_s = np.array([load_forecast + load_year[j] - load_forecast <span class="k">for</span> j <span class="k">in</span> idx])
+    pv_s = np.array([pv_forecast + pv_year[j] - pv_forecast <span class="k">for</span> j <span class="k">in</span> idx])
+    <span class="k">return</span> load_s, pv_s
+
+
+<span class="k">def</span> run_scenario(price_year: np.ndarray, *, name: str, template: str) -&gt; dict:
+    <span class="s">&quot;&quot;&quot;逐日求解单一场景。
+
+    price_year: (365,144) 元/kWh。计划阶段只用典型日负载/光伏预测，
+    执行阶段使用附件 2 的实际负载/光伏；储能 SOC 跨日连续传递。
+    &quot;&quot;&quot;</span>
+    typical = cm.read_typical_day()
+    load_f = typical[<span class="s">&quot;load_kw&quot;</span>] * cfg.DELTA_T
+    pv_f = typical[<span class="s">&quot;pv_kw&quot;</span>] * cfg.DELTA_T
+    dates, load_year = cm.read_year_matrix(cfg.FILE_A2, <span class="s">&quot;小区负载&quot;</span>)
+    _, pv_year = cm.read_year_matrix(cfg.FILE_A2, <span class="s">&quot;光伏发电实际功率&quot;</span>)
+    load_year = load_year * cfg.DELTA_T
+    pv_year = pv_year * cfg.DELTA_T
+
+    soc = cfg.SOC_INIT
+    plan_rows, dispatch_rows, daily = [], [], []
+    emergency_map = {}</pre>
+    </figure></p><p>代码 9：<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">问题二逐日滚动求解</span><span class="fn">q2.py · L29–85</span></figcaption>
+      <pre class="code"><span class="k">def</span> run_scenario(price_year: np.ndarray, *, name: str, template: str) -&gt; dict:
+    <span class="s">&quot;&quot;&quot;逐日求解单一场景。
+
+    price_year: (365,144) 元/kWh。计划阶段只用典型日负载/光伏预测，
+    执行阶段使用附件 2 的实际负载/光伏；储能 SOC 跨日连续传递。
+    &quot;&quot;&quot;</span>
+    typical = cm.read_typical_day()
+    load_f = typical[<span class="s">&quot;load_kw&quot;</span>] * cfg.DELTA_T
+    pv_f = typical[<span class="s">&quot;pv_kw&quot;</span>] * cfg.DELTA_T
+    dates, load_year = cm.read_year_matrix(cfg.FILE_A2, <span class="s">&quot;小区负载&quot;</span>)
+    _, pv_year = cm.read_year_matrix(cfg.FILE_A2, <span class="s">&quot;光伏发电实际功率&quot;</span>)
+    load_year = load_year * cfg.DELTA_T
+    pv_year = pv_year * cfg.DELTA_T
+
+    soc = cfg.SOC_INIT
+    plan_rows, dispatch_rows, daily = [], [], []
+    emergency_map = {}
+    plan_arrays, adjust_placeholder = [], <span class="k">None</span>
+
+    <span class="k">for</span> day_idx, dt <span class="k">in</span> enumerate(dates):
+        p = price_year[day_idx]
+        scenarios = build_scenarios(load_f, pv_f, load_year, pv_year, day_idx)
+        <span class="k">if</span> scenarios <span class="k">is</span> <span class="k">None</span>:
+            plan = cm.solve_day(p, load_f, pv_f, soc, terminal_min=cfg.PLAN_TARGET_SOC)
+        <span class="k">else</span>:
+            plan = cm.solve_day_scenarios(p, scenarios[0], scenarios[1], soc,
+                                          terminal_min=cfg.PLAN_TARGET_SOC)
+        <span class="k">if</span> <span class="k">not</span> plan[<span class="s">&quot;success&quot;</span>]:
+            <span class="k">raise</span> RuntimeError(f&quot;{name} {dt} 计划 LP 失败: {plan[<span class="s">&#x27;message&#x27;</span>]}&quot;)
+        exe = cm.solve_day(p, load_year[day_idx], pv_year[day_idx], soc,
+                           fixed_b=plan[<span class="s">&quot;b&quot;</span>], allow_emergency=<span class="k">True</span>)
+        <span class="k">if</span> <span class="k">not</span> exe[<span class="s">&quot;success&quot;</span>]:
+            <span class="k">raise</span> RuntimeError(f&quot;{name} {dt} 执行 LP 失败: {exe[<span class="s">&#x27;message&#x27;</span>]}&quot;)
+
+        segs = cm.emergency_segments(exe[<span class="s">&quot;e&quot;</span>])
+        emergency_map[dt] = segs
+        charge_blocks = cm.blocks(exe[<span class="s">&quot;c&quot;</span>])
+        discharge_blocks = cm.blocks(exe[<span class="s">&quot;d&quot;</span>])
+        rec = {
+            <span class="s">&quot;date&quot;</span>: dt.isoformat(),
+            <span class="s">&quot;soc0&quot;</span>: float(soc),
+            <span class="s">&quot;soc24&quot;</span>: float(exe[<span class="s">&quot;terminal_soc&quot;</span>]),
+            <span class="s">&quot;charge_blocks&quot;</span>: charge_blocks.tolist(),
+            <span class="s">&quot;discharge_blocks&quot;</span>: discharge_blocks.tolist(),
+            <span class="s">&quot;plan_total&quot;</span>: float(plan[<span class="s">&quot;b&quot;</span>].sum()),
+            <span class="s">&quot;plan_cost&quot;</span>: float(plan[<span class="s">&quot;buy_cost&quot;</span>]),
+            <span class="s">&quot;emergency_kwh&quot;</span>: float(exe[<span class="s">&quot;e&quot;</span>].sum()),
+            <span class="s">&quot;emergency_cost&quot;</span>: float(exe[<span class="s">&quot;emergency_cost&quot;</span>]),
+            <span class="s">&quot;total_cost&quot;</span>: float(plan[<span class="s">&quot;buy_cost&quot;</span>] + exe[<span class="s">&quot;emergency_cost&quot;</span>]),
+        }
+        daily.append(rec)
+        plan_rows.append((dt, plan[<span class="s">&quot;b&quot;</span>], rec))
+        <span class="k">for</span> t <span class="k">in</span> range(cm.T):
+            dispatch_rows.append((dt, t, plan[<span class="s">&quot;b&quot;</span>][t], exe[<span class="s">&quot;c&quot;</span>][t], exe[<span class="s">&quot;d&quot;</span>][t],
+                                  exe[<span class="s">&quot;e&quot;</span>][t], exe[<span class="s">&quot;s&quot;</span>][t]))
+        plan_arrays.append(plan[<span class="s">&quot;b&quot;</span>])
+        soc = exe[<span class="s">&quot;terminal_soc&quot;</span>]</pre>
+    </figure></p><p>代码 10：<figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">问题三预报时刻与误差场景</span><span class="fn">q3.py · L14–35</span></figcaption>
+      <pre class="code">ISSUE_HOURS = [0, 6, 12, 18]
+FREEZE_T = [0, 36, 72, 108]  <span class="c"># 每次预报到达时已冻结的时段数</span>
+SCENARIO_DAYS = 8
+
+
+<span class="k">def</span> _error_scenarios(load_f: np.ndarray, pv_f: np.ndarray,
+                     load_year: np.ndarray, pv_year: np.ndarray, day_idx: int,
+                     dates: list, forecasts: dict):
+    <span class="s">&quot;&quot;&quot;用最近 8 天“实际 - 0:00 预报”的误差构造场景，保持预报基准与当前一致。&quot;&quot;&quot;</span>
+    idx = np.arange(max(0, day_idx - SCENARIO_DAYS), day_idx)
+    <span class="k">if</span> len(idx) == 0:
+        <span class="k">return</span> <span class="k">None</span>
+    load_s = []
+    pv_s = []
+    <span class="k">for</span> j <span class="k">in</span> idx:
+        prev = dates[j]
+        prev_fc = cm.expand_hourly_forecast(forecasts[(prev, 0)], 0)
+        load_s.append(load_f + load_year[j] - load_f)
+        pv_s.append(pv_f + pv_year[j] - prev_fc)
+    <span class="k">return</span> np.array(load_s), np.array(pv_s)
+
+</pre>
+    </figure></p><p>代码 11：<figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">问题三四阶段滚动优化</span><span class="fn">q3.py · L36–90</span></figcaption>
+      <pre class="code"><span class="k">def</span> run_scenario(price_year: np.ndarray, *, name: str, template: str) -&gt; dict:
+    typical = cm.read_typical_day()
+    load_f = typical[<span class="s">&quot;load_kw&quot;</span>] * cfg.DELTA_T
+    forecasts = cm.read_forecast()
+
+    dates, load_year = cm.read_year_matrix(cfg.FILE_A2, <span class="s">&quot;小区负载&quot;</span>)
+    _, pv_year = cm.read_year_matrix(cfg.FILE_A2, <span class="s">&quot;光伏发电实际功率&quot;</span>)
+    load_year = load_year * cfg.DELTA_T
+    pv_year = pv_year * cfg.DELTA_T
+
+    soc = cfg.SOC_INIT
+    plan_arrays, adjust_arrays, daily = [], [], []
+    emergency_map = {}
+    dispatch_rows = []
+    ablation_acc = {0: 0.0, 1: 0.0, 2: 0.0, 3: 0.0}
+    ablation_emergency = {0: 0.0, 1: 0.0, 2: 0.0, 3: 0.0}
+
+    <span class="k">for</span> day_idx, dt <span class="k">in</span> enumerate(dates):
+        p = price_year[day_idx]
+        pv_forecasts = [
+            cm.expand_hourly_forecast(forecasts[(dt, h)], h) <span class="k">for</span> h <span class="k">in</span> ISSUE_HOURS
+        ]
+        schedule = <span class="k">None</span>
+        penalties = []
+        stage_schedules = []
+        <span class="k">for</span> stage <span class="k">in</span> range(4):
+            pv_f = pv_forecasts[stage]
+            <span class="k">if</span> stage == 0:
+                fixed = <span class="k">None</span>
+            <span class="k">else</span>:
+                fixed = np.full(cm.T, np.nan, dtype=float)
+                fixed[: FREEZE_T[stage]] = schedule[: FREEZE_T[stage]]
+            <span class="c"># 对已冻结时段，pv_f 为 NaN；这些时段 b 已固定，pv 取 0 不影响结果</span>
+            pv_for_lp = np.nan_to_num(pv_f, nan=0.0)
+            <span class="k">if</span> stage == 0:
+                scenarios = _error_scenarios(load_f, pv_f, load_year, pv_year, day_idx,
+                                             dates, forecasts)
+                <span class="k">if</span> scenarios <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+                    res = cm.solve_day_scenarios(p, scenarios[0], scenarios[1], soc,
+                                                 terminal_min=cfg.PLAN_TARGET_SOC)
+                <span class="k">else</span>:
+                    res = cm.solve_day(p, load_f, pv_f, soc,
+                                       terminal_min=cfg.PLAN_TARGET_SOC)
+            <span class="k">else</span>:
+                res = cm.solve_day(
+                    p, load_f, pv_for_lp, soc,
+                    terminal_min=cfg.PLAN_TARGET_SOC,
+                    fixed_b=fixed,
+                    penalty_ref=schedule,
+                    allow_emergency=<span class="k">True</span>,
+                )
+            <span class="k">if</span> <span class="k">not</span> res[<span class="s">&quot;success&quot;</span>]:
+                <span class="k">raise</span> RuntimeError(f&quot;{name} {dt} 第{stage+1}次规划失败: {res[<span class="s">&#x27;message&#x27;</span>]}&quot;)
+            schedule = res[<span class="s">&quot;b&quot;</span>].copy()
+            stage_schedules.append(schedule)</pre>
+    </figure></p><p>代码 12：<figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">问题三成本结算与消融</span><span class="fn">q3.py · L93–146</span></figcaption>
+      <pre class="code">        b0 = stage_schedules[0]
+        b_final = stage_schedules[-1]
+        adjust_penalty = float(sum(penalties))
+
+        exe = cm.solve_day(p, load_year[day_idx], pv_year[day_idx], soc,
+                           fixed_b=b_final, allow_emergency=<span class="k">True</span>)
+        <span class="k">if</span> <span class="k">not</span> exe[<span class="s">&quot;success&quot;</span>]:
+            <span class="k">raise</span> RuntimeError(f&quot;{name} {dt} 执行 LP 失败: {exe[<span class="s">&#x27;message&#x27;</span>]}&quot;)
+        segs = cm.emergency_segments(exe[<span class="s">&quot;e&quot;</span>])
+        emergency_map[dt] = segs
+
+        <span class="c"># 消融：分别用 0:00、6:00、12:00、18:00 后形成的计划执行，</span>
+        <span class="c"># 只改变可用预报时刻，其他输入与成本口径一致。</span>
+        cumulative_penalty = 0.0
+        <span class="k">for</span> stage <span class="k">in</span> range(4):
+            <span class="k">if</span> stage &gt; 0:
+                cumulative_penalty += penalties[stage - 1]
+            <span class="k">if</span> stage == 3:
+                e_run = exe
+            <span class="k">else</span>:
+                e_run = cm.solve_day(p, load_year[day_idx], pv_year[day_idx], soc,
+                                     fixed_b=stage_schedules[stage], allow_emergency=<span class="k">True</span>)
+                <span class="k">if</span> <span class="k">not</span> e_run[<span class="s">&quot;success&quot;</span>]:
+                    <span class="k">raise</span> RuntimeError(f&quot;{name} {dt} 消融执行 LP 失败: {e_run[<span class="s">&#x27;message&#x27;</span>]}&quot;)
+            ablation_acc[stage] += (
+                float(np.dot(p, stage_schedules[stage])) + cumulative_penalty
+                + e_run[<span class="s">&quot;emergency_cost&quot;</span>]
+            )
+            ablation_emergency[stage] += float(e_run[<span class="s">&quot;e&quot;</span>].sum())
+
+        charge_blocks = cm.blocks(exe[<span class="s">&quot;c&quot;</span>])
+        discharge_blocks = cm.blocks(exe[<span class="s">&quot;d&quot;</span>])
+        rec = {
+            <span class="s">&quot;date&quot;</span>: dt.isoformat(),
+            <span class="s">&quot;soc0&quot;</span>: float(soc),
+            <span class="s">&quot;soc24&quot;</span>: float(exe[<span class="s">&quot;terminal_soc&quot;</span>]),
+            <span class="s">&quot;charge_blocks&quot;</span>: charge_blocks.tolist(),
+            <span class="s">&quot;discharge_blocks&quot;</span>: discharge_blocks.tolist(),
+            <span class="s">&quot;plan_total&quot;</span>: float(b0.sum()),
+            <span class="s">&quot;plan_cost&quot;</span>: float(np.dot(p, b0)),
+            <span class="s">&quot;adjust_total&quot;</span>: float(b_final.sum()),
+            <span class="s">&quot;adjust_penalty&quot;</span>: adjust_penalty,
+            <span class="s">&quot;adjust_cost&quot;</span>: float(np.dot(p, b_final) + adjust_penalty),
+            <span class="s">&quot;emergency_kwh&quot;</span>: float(exe[<span class="s">&quot;e&quot;</span>].sum()),
+            <span class="s">&quot;emergency_cost&quot;</span>: float(exe[<span class="s">&quot;emergency_cost&quot;</span>]),
+            <span class="s">&quot;total_cost&quot;</span>: float(np.dot(p, b_final) + adjust_penalty + exe[<span class="s">&quot;emergency_cost&quot;</span>]),
+        }
+        daily.append(rec)
+        plan_arrays.append(b0)
+        adjust_arrays.append(b_final)
+        <span class="k">for</span> t <span class="k">in</span> range(cm.T):
+            dispatch_rows.append((dt, t + 1, b0[t], b_final[t], exe[<span class="s">&quot;c&quot;</span>][t],
+                                  exe[<span class="s">&quot;d&quot;</span>][t], exe[<span class="s">&quot;e&quot;</span>][t], exe[<span class="s">&quot;s&quot;</span>][t]))
+        soc = exe[<span class="s">&quot;terminal_soc&quot;</span>]</pre>
+    </figure></p><p>代码 13：<figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">结果模板写入入口</span><span class="fn">writers.py · L1–40</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;按附件 5 模板填写 result*.xlsx。
+
+只负责把已冻结的结果写入模板，不参与任何求解计算。
+&quot;&quot;&quot;</span>
+
+<span class="k">from</span> __future__ <span class="k">import</span> annotations
+
+<span class="k">import</span> re
+<span class="k">import</span> shutil
+<span class="k">import</span> zipfile
+<span class="k">from</span> datetime <span class="k">import</span> datetime
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+<span class="k">import</span> numpy <span class="k">as</span> np
+<span class="k">from</span> openpyxl <span class="k">import</span> load_workbook
+
+<span class="k">import</span> case_config <span class="k">as</span> cfg
+
+_FIXED_TIME = datetime(2025, 1, 1, 0, 0, 0)
+_FIXED_ZIP_TIME = (2025, 1, 1, 0, 0, 0)
+
+
+<span class="k">def</span> _save_deterministic(wb, path: Path) -&gt; <span class="k">None</span>:
+    <span class="s">&quot;&quot;&quot;固定 Excel 内部时间戳与 zip 条目时间，使同一输入逐字节可复跑。&quot;&quot;&quot;</span>
+    wb.properties.created = _FIXED_TIME
+    wb.properties.modified = _FIXED_TIME
+    wb.save(path)
+    <span class="k">with</span> zipfile.ZipFile(path, <span class="s">&quot;r&quot;</span>) <span class="k">as</span> zin:
+        items = [(info, zin.read(info.filename)) <span class="k">for</span> info <span class="k">in</span> zin.infolist()]
+    <span class="k">with</span> zipfile.ZipFile(path, <span class="s">&quot;w&quot;</span>, zipfile.ZIP_DEFLATED) <span class="k">as</span> zout:
+        <span class="k">for</span> info, data <span class="k">in</span> items:
+            <span class="k">if</span> info.filename == <span class="s">&quot;docProps/core.xml&quot;</span>:
+                data = re.sub(<span class="s">rb&quot;(&lt;dcterms:modified[^&gt;]*&gt;)[^&lt;]*(&lt;/dcterms:modified&gt;)&quot;</span>,
+                              <span class="s">rb&quot;\g&lt;1&gt;2025-01-01T00:00:00Z\g&lt;2&gt;&quot;</span>, data)
+            entry = zipfile.ZipInfo(info.filename, date_time=_FIXED_ZIP_TIME)
+            entry.compress_type = info.compress_type
+            entry.external_attr = info.external_attr
+            entry.internal_attr = info.internal_attr
+            entry.create_system = info.create_system
+            zout.writestr(entry, data)</pre>
+    </figure></p>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="s5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">逐项核对</span>
+    </div>
+    <p>打开 result1.xlsx，确认“计划购电量”有 144 行，“充放电量”有 6 个四小时块，0:00 与 24:00 储电量都写了数值。打开 result2/result3，确认日期从 2025-02-01 到 12-31，每天 144 个时段，末尾两列分别是全天购电量和全天购电费。紧急购电按连续时段合并填写，日期只在当天第一行出现。</p><p>用验算脚本核对四件事：按原始电价重算购电费；按 5 倍电价重算紧急费用；按上一版计划与最终计划的差额重算违约金；按效率系数重算 SOC 递推。脚本还构造违规副本，确认检查确实能报错。如果某天电量平衡为负，说明紧急购电没有被正确写入该时段，而不是“略微不平衡”。</p><p>代码 14：<figure class="fig">
+      <figcaption><span class="cn">代码 14</span><span class="tt">一键入口与结果汇总</span><span class="fn">run_all.py · L12–64</span></figcaption>
+      <pre class="code"><span class="k">def</span> main():
+    cfg.RESULT_DIR.mkdir(parents=<span class="k">True</span>, exist_ok=<span class="k">True</span>)
+    started = time.time()
+
+    q1.main()
+    q2.main()
+    q3.main()
+
+    <span class="k">with</span> open(cfg.RESULT_DIR / <span class="s">&quot;q1.json&quot;</span>, encoding=<span class="s">&quot;utf-8&quot;</span>) <span class="k">as</span> f:
+        r1 = json.load(f)
+    <span class="k">with</span> open(cfg.RESULT_DIR / <span class="s">&quot;q2.json&quot;</span>, encoding=<span class="s">&quot;utf-8&quot;</span>) <span class="k">as</span> f:
+        r2 = json.load(f)
+    <span class="k">with</span> open(cfg.RESULT_DIR / <span class="s">&quot;q3.json&quot;</span>, encoding=<span class="s">&quot;utf-8&quot;</span>) <span class="k">as</span> f:
+        r3 = json.load(f)
+    <span class="k">with</span> open(cfg.RESULT_DIR / <span class="s">&quot;q4_2.json&quot;</span>, encoding=<span class="s">&quot;utf-8&quot;</span>) <span class="k">as</span> f:
+        r42 = json.load(f)
+    <span class="k">with</span> open(cfg.RESULT_DIR / <span class="s">&quot;q4_3.json&quot;</span>, encoding=<span class="s">&quot;utf-8&quot;</span>) <span class="k">as</span> f:
+        r43 = json.load(f)
+
+    <span class="k">def</span> compact(r):
+        <span class="k">return</span> {k: v <span class="k">for</span> k, v <span class="k">in</span> r.items() <span class="k">if</span> k != <span class="s">&quot;daily&quot;</span>}
+
+    result = {
+        <span class="s">&quot;meta&quot;</span>: {
+            <span class="s">&quot;generated_by&quot;</span>: <span class="s">&quot;run_all.py&quot;</span>,
+            <span class="s">&quot;runtime_s&quot;</span>: round(time.time() - started, 2),
+            <span class="s">&quot;python&quot;</span>: <span class="s">&quot;3.13.14&quot;</span>,
+            <span class="s">&quot;solver&quot;</span>: <span class="s">&quot;scipy.optimize.linprog / HiGHS&quot;</span>,
+        },
+        <span class="s">&quot;q1&quot;</span>: r1,
+        <span class="s">&quot;q2&quot;</span>: compact(r2),
+        <span class="s">&quot;q3&quot;</span>: compact(r3),
+        <span class="s">&quot;q4_2&quot;</span>: compact(r42),
+        <span class="s">&quot;q4_3&quot;</span>: compact(r43),
+        <span class="s">&quot;comparison&quot;</span>: {
+            <span class="s">&quot;q2_vs_q3_cost_saving&quot;</span>: r2[<span class="s">&quot;total_cost&quot;</span>] - r3[<span class="s">&quot;total_cost&quot;</span>],
+            <span class="s">&quot;q4_2_vs_q4_3_cost_saving&quot;</span>: r42[<span class="s">&quot;total_cost&quot;</span>] - r43[<span class="s">&quot;total_cost&quot;</span>],
+            <span class="s">&quot;q2_vs_q4_2_cost_diff&quot;</span>: r42[<span class="s">&quot;total_cost&quot;</span>] - r2[<span class="s">&quot;total_cost&quot;</span>],
+            <span class="s">&quot;q3_vs_q4_3_cost_diff&quot;</span>: r43[<span class="s">&quot;total_cost&quot;</span>] - r3[<span class="s">&quot;total_cost&quot;</span>],
+        },
+    }
+    <span class="k">with</span> open(cfg.REPORT_JSON, <span class="s">&quot;w&quot;</span>, encoding=<span class="s">&quot;utf-8&quot;</span>) <span class="k">as</span> f:
+        json.dump(result, f, ensure_ascii=<span class="k">False</span>, indent=2)
+
+    print(json.dumps({
+        <span class="s">&quot;meta&quot;</span>: result[<span class="s">&quot;meta&quot;</span>],
+        <span class="s">&quot;q1&quot;</span>: {<span class="s">&quot;total_cost&quot;</span>: r1[<span class="s">&quot;total_cost_yuan&quot;</span>], <span class="s">&quot;total_buy&quot;</span>: r1[<span class="s">&quot;total_buy_kwh&quot;</span>]},
+        <span class="s">&quot;q2&quot;</span>: compact(r2),
+        <span class="s">&quot;q3&quot;</span>: compact(r3),
+        <span class="s">&quot;q4_2&quot;</span>: compact(r42),
+        <span class="s">&quot;q4_3&quot;</span>: compact(r43),
+        <span class="s">&quot;comparison&quot;</span>: result[<span class="s">&quot;comparison&quot;</span>],
+    }, ensure_ascii=<span class="k">False</span>, indent=2))</pre>
+    </figure></p>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="s6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">结论与边界</span>
+    </div>
+    <p>本案例的关键不是某种高级算法，而是信息边界与成本口径。问题一是确定性最优；问题二把预测误差转成场景，让日前计划承担部分风险；问题三允许盘中修改计划，但每次修改都有价格；问题四只替换电价序列，模型结构保持不变。把这四层写清楚，比堆砌算法名称更能说明建模能力。</p><p>结论有明确边界：场景数固定为 8，负载预测取典型日，整点光伏预报在小时内保持常数，日末储电量目标设为 6000 kWh。这些都不是题目给出的唯一正确值，改变它们会得到不同费用。报告结果时必须同时写明这些假设，不能把某个场景下的费用说成普遍最优。未做的实验包括储能退化、上网反送、网络潮流约束和价格实时不确定性，应该在论文局限中如实列出。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+<div class="metric-strip" style="display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;padding:8px 12px;margin:0 auto;max-width:100%;font-size:12px;line-height:1.5;opacity:.9;border-top:1px solid rgba(128,128,128,.35);box-sizing:border-box;overflow-wrap:anywhere"><span data-mm-value="q1-buy">59,482.70 kWh</span><span data-mm-value="q1-cost">35,126.95 元</span><span data-mm-value="q2-cost">16,575,279.64 元</span><span data-mm-value="q3-cost">30,199,125.16 元</span><span data-mm-value="q4-3-cost">31,555,630.51 元</span></div></body>
+</html>

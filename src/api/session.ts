@@ -157,16 +157,25 @@ export function fetchSessionProgress(agentId: string, sessionId: string): Promis
  *
  * `pendingWork` 缺席时，父会话空闲不能证明后台工作已结束。
  */
+export interface SessionRunStatus {
+  running: boolean
+  pendingWork?: boolean
+  backgroundBusy?: boolean
+  sealed?: boolean
+  externalState?: { state?: string }
+}
+
 export async function fetchSessionRunStatus(
   agentId: string,
   sessionId: string,
   isCurrent?: () => boolean,
   options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
-): Promise<{ running: boolean; pendingWork?: boolean; sealed?: boolean; externalState?: { state?: string } }> {
+): Promise<SessionRunStatus> {
   const response = await http.get<unknown>(`${sessionPath(agentId, sessionId)}/run-status`, undefined, { ...options, isCurrent })
   if (!response || typeof response !== 'object' || !('running' in response)
     || typeof response.running !== 'boolean'
-    || ('pendingWork' in response && typeof response.pendingWork !== 'boolean')) {
+    || ('pendingWork' in response && typeof response.pendingWork !== 'boolean')
+    || ('backgroundBusy' in response && typeof response.backgroundBusy !== 'boolean')) {
     throw new Error('会话运行状态响应格式不正确')
   }
   const externalState = 'externalState' in response ? response.externalState : null
@@ -175,15 +184,17 @@ export async function fetchSessionRunStatus(
   return {
     running: response.running,
     ...('pendingWork' in response && { pendingWork: response.pendingWork as boolean }),
+    ...('backgroundBusy' in response && { backgroundBusy: response.backgroundBusy as boolean }),
     ...('sealed' in response && typeof response.sealed === 'boolean' && { sealed: response.sealed }),
     ...(typeof state === 'string' && { externalState: { state } }),
   }
 }
 
 /** null 表示父会话空闲，但部署版本未报告后台工作状态。 */
-export function sessionHasWork(status: { running: boolean; pendingWork?: boolean }): boolean | null {
-  if (status.running || status.pendingWork === true) return true
-  return status.pendingWork === false ? false : null
+export function sessionHasWork(status: SessionRunStatus): boolean | null {
+  if (status.running || status.pendingWork === true || status.backgroundBusy === true) return true
+  if (status.pendingWork === false || status.backgroundBusy === false) return false
+  return null
 }
 
 /**

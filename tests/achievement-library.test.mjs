@@ -266,6 +266,30 @@ test('读取产物后空闲任务自动保存，忙碌任务不保存且成功�
   await new Promise(resolve=>setTimeout(resolve,25))
   assert.equal(uploaded.length,4)
 })
+
+test('BUG-019：后端仅返回 backgroundBusy（无 pendingWork）时空闲即触发自动保存', async t => {
+  account('auto-archive-bg');backend()
+  const agent=M.taskScope.value.agentId,session='main-auto-bg',prefix='/api/agents/'+agent+'/sessions/'+session
+  const uploaded=[]
+  let backgroundBusy=true
+  overrides[prefix+'/run-status']=()=>Response.json({running:false,backgroundBusy})
+  overrides[prefix+'/artifacts/download']=()=>new Response('saved content')
+  overrides['/api/smyy/achievements/saved']=async(url,options)=>{
+    if(options.method!=='POST')return Response.json([])
+    const metadata=JSON.parse(await options.body.get('metadata').text())
+    uploaded.push(metadata)
+    return Response.json({...metadata,id:metadata.category,savedAt:'2026-11-27',deletedAt:null})
+  }
+  M.observeArtifactTrees(M.autoSaveAchievements)
+  t.after(()=>M.observeArtifactTrees(()=>{}))
+  await M.fetchArtifactTree(agent,session)
+  await new Promise(resolve=>setTimeout(resolve,25))
+  assert.equal(uploaded.length,0)
+  backgroundBusy=false
+  await M.fetchArtifactTree(agent,session)
+  for(let i=0;i<100&&uploaded.length<4;i++)await new Promise(resolve=>setTimeout(resolve,20))
+  assert.equal(uploaded.length,4)
+})
 test('换账号取消旧查询并清空删除状态', async t => {
   const reader = readerFor(t)
   const resolvers=[]

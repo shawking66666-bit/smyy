@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新型镇静药物临床实验疗效分析与预测 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十五届 A 题 · 新型镇静药物临床实验疗效分析与预测</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>新型镇静药物临床实验疗效分析与预测 · 实训指导书</h1>
+    <p class="lead">从 1245 例临床记录出发，按四问建立可复跑的统计模型，并用独立验算把结果可信度落到证据上。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">样本</div><div class="v num">1245 例</div><div class="d">R 药 770 / B 药 475</div></div><div class="kpi"><div class="k">问题一</div><div class="v num">AUC 0.742</div><div class="d">术中不良反应 OOF</div></div><div class="kpi"><div class="k">问题二</div><div class="v num">27 项</div><div class="d">调整后仍显著的比较</div></div><div class="kpi"><div class="k">问题三</div><div class="v num">2.53 IPI</div><div class="d">3 分钟 OOF RMSE</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#s1">实训目标</a></li><li><a href="#s2">实训环境</a></li><li><a href="#s3">实训内容</a></li><li><a href="#s4">实训步骤</a></li><li><a href="#s5">结果自检</a></li><li><a href="#s6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="s1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">从题源到可复跑结果</span>
+    </div>
+    <p>本案例取自第十五届“华中杯”大学生数学建模挑战赛 A 题。题目给出某医院对新型镇静药物 R 药和传统药物 B 药的非干预性研究数据，要求回答四件事：术中及术后 24 小时不良反应是否有显著差异、能否预判；生命体征差异是否显著、能否归因于新药；给药后 3 分钟内的 IPI 如何预测；术后满意度与哪些因素有关。附件1 是 1245 行、185 列的旧版 Excel，附件2 是指标采集表，附件3 是研究背景说明。</p><p>完成本实训后，你应能把四问分别落到二分类检验与预测、连续量组间比较与混杂调整、短时窗回归预测、有序结局建模这四类统计任务上；能说清每一步为什么这样做、做错会出现什么现象；能独立复跑四问代码并用验算脚本核对关键结果。</p><p>路径全部集中在配置文件顶部的“路径设置｜只改这里”。本地运行时附件从代码目录下的附件文件夹读取，结果写入 output 文件夹；平台沙箱按环境变量切换到注入的数据目录。先读代码 1 确认这一点，换机器时不需要改任何计算脚本。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径设置｜只改这里</span><span class="fn">case_config.py · L1–22</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;案例环境与路径。复制到案例的代码目录，与各问脚本一起交付。&quot;&quot;&quot;</span>
+
+<span class="k">import</span> os
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+
+<span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))  <span class="c"># 留空＝不读服务器存储；换机器不用改这里</span>
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure><p class="note">注意：平台编号 CASE_ID 在生成阶段保持为空，只有平台分配后才由使用者手填。把编号写死会让同一份代码在别的环境里找不到附件。</p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="s2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">Python 3.10+ · xlrd</span>
+    </div>
+    <p>计算只依赖 Python 3.10+ 与 xlrd 2.0.2；线性代数、统计检验、逻辑回归、岭回归与有序模型全部用标准库实现。原因是附件为旧版 .xls 复合文档，必须用 xlrd 读取；其余部分保持零安装，便于在没有科学计算栈的机器上复跑。</p><p>一键运行入口是 <span class="mono">python run_all.py</span>，它依次调用 q1、q2、q3、q4，把每问自己的 results_qN.json 与统一的 results.json 写入 output 目录，同时产出四份 CSV 明细。固定随机种子 20231123，所有交叉验证划分都可重建。</p><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">公共层：题源说明、字段索引、时点与结局定义</span><span class="fn">common.py · L1–62</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;公共数据层与统计算子。
+
+题源：第十五届华中杯 A 题，附件1.xls「胃镜项目全数据」1245 行 × 185 列。
+本模块只负责读附件、统一口径和提供可独立复算的统计函数，
+四问的差异全部放在 q1/q2/q3/q4 中。除 xlrd 读取旧版 .xls 外只用标准库。
+&quot;&quot;&quot;</span>
+
+<span class="k">from</span> __future__ <span class="k">import</span> annotations
+
+<span class="k">import</span> csv
+<span class="k">import</span> json
+<span class="k">import</span> math
+<span class="k">import</span> random
+<span class="k">import</span> statistics
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+<span class="k">import</span> xlrd
+
+<span class="k">import</span> case_config <span class="k">as</span> cfg
+
+RESULT_DIR = cfg.RESULT_DIR
+DATA_DIR = cfg.DATA_DIR
+
+<span class="c"># ---------------- 字段索引（题面附件2 采集表的列顺序） ----------------</span>
+COL = {
+    <span class="s">&quot;id&quot;</span>: 0, <span class="s">&quot;sex&quot;</span>: 3, <span class="s">&quot;age&quot;</span>: 4, <span class="s">&quot;height&quot;</span>: 5, <span class="s">&quot;weight&quot;</span>: 6, <span class="s">&quot;asa&quot;</span>: 7,
+    <span class="s">&quot;prior_surgery&quot;</span>: 8, <span class="s">&quot;prior_history&quot;</span>: 10, <span class="s">&quot;smoke&quot;</span>: 12, <span class="s">&quot;alcohol&quot;</span>: 13,
+    <span class="s">&quot;ponv_hist&quot;</span>: 14, <span class="s">&quot;motion_hist&quot;</span>: 15, <span class="s">&quot;drug&quot;</span>: 16, <span class="s">&quot;induction&quot;</span>: 17,
+    <span class="s">&quot;sed_extra&quot;</span>: 18, <span class="s">&quot;sed_extra_n&quot;</span>: 19, <span class="s">&quot;sed_total&quot;</span>: 24,
+    <span class="s">&quot;analg_induction&quot;</span>: 25, <span class="s">&quot;analg_extra&quot;</span>: 26, <span class="s">&quot;analg_total&quot;</span>: 29,
+    <span class="s">&quot;ana_sat&quot;</span>: 150, <span class="s">&quot;endo_sat&quot;</span>: 151,
+    <span class="s">&quot;cough&quot;</span>: 152, <span class="s">&quot;body_move&quot;</span>: 153, <span class="s">&quot;intra_other&quot;</span>: 154,
+    <span class="s">&quot;ipid4&quot;</span>: 142, <span class="s">&quot;ipimin&quot;</span>: 143,
+    <span class="s">&quot;eye_open&quot;</span>: 148, <span class="s">&quot;out_pacu&quot;</span>: 149,
+}
+SATIS_COLS = [180, 181, 182, 183, 184]  <span class="c"># 非常满意→非常不满意</span>
+VITAL_NAMES = [<span class="s">&quot;sbp&quot;</span>, <span class="s">&quot;dbp&quot;</span>, <span class="s">&quot;petco2&quot;</span>, <span class="s">&quot;RR&quot;</span>, <span class="s">&quot;spo2&quot;</span>, <span class="s">&quot;HR&quot;</span>, <span class="s">&quot;IPI&quot;</span>, <span class="s">&quot;moaas&quot;</span>]
+TIMEPOINTS = {
+    <span class="s">&quot;诱导前&quot;</span>: (30, 31, 32, 33, 34, 35, 36, 37),
+    <span class="s">&quot;诱导后1min&quot;</span>: (46, 47, 48, 49, 50, 51, 52, 53),
+    <span class="s">&quot;进镜时&quot;</span>: (54, 55, 56, 57, 58, 59, 60, 61),
+    <span class="s">&quot;诱导后2min&quot;</span>: (70, 71, 72, 73, 74, 75, 76, 77),
+    <span class="s">&quot;诱导后3min&quot;</span>: (86, 87, 88, 89, 90, 91, 92, 93),
+    <span class="s">&quot;诱导后5min&quot;</span>: (94, 95, 96, 97, 98, 99, 100, 101),
+    <span class="s">&quot;手术结束时&quot;</span>: (134, 135, 136, 137, 138, 139, 140, 141),
+}
+<span class="c"># 给药后 3 分钟内的六个 IPI 观察点；进镜时点不是固定时刻，不纳入时序预测。</span>
+EARLY_IPI = [
+    (<span class="s">&quot;诱导后0.5min&quot;</span>, 44), (<span class="s">&quot;诱导后1min&quot;</span>, 52), (<span class="s">&quot;诱导后1.5min&quot;</span>, 68),
+    (<span class="s">&quot;诱导后2min&quot;</span>, 76), (<span class="s">&quot;诱导后2.5min&quot;</span>, 84), (<span class="s">&quot;诱导后3min&quot;</span>, 92),
+]
+
+POST_GROUPS = {
+    <span class="s">&quot;恶心呕吐&quot;</span>: (156, 157, 158, 159),
+    <span class="s">&quot;头晕头昏头痛&quot;</span>: (162, 163, 164, 165, 166),
+    <span class="s">&quot;嗜睡乏力&quot;</span>: (168, 169, 170, 171),
+    <span class="s">&quot;腹胀腹痛&quot;</span>: (173, 174, 175, 176),
+    <span class="s">&quot;其他不适&quot;</span>: (178,),
+}
+
+_ROWS_CACHE = <span class="k">None</span>
+</pre>
+    </figure><p>如果你把 .xls 另存为 .xlsx 后忘记改文件名，代码会列出已查找的目录与文件名并报错。这是配置层的明确提示，不是计算错误。反过来，若把附件改名为任意名字，请在 case_config.py 的 attachment_path 调用里补上别名，而不是直接改公共层的读表代码。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="s3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">数据口径与特征边界</span>
+    </div>
+    <p>公共层先把 Excel 的单元格值统一成 float 或 None。附件里数值既有真正的数字，也有形如 '1.0' 的字符串和空串；若不统一，后面所有均值都会被空串污染。编号 644 在附件中出现两次，代码保留两条独立记录，而不是按编号去重。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">数值解析与附件读取</span><span class="fn">common.py · L65–102</span></figcaption>
+      <pre class="code"><span class="k">def</span> num(value):
+    <span class="s">&quot;&quot;&quot;附件里的数值可能是 1.0 / &#x27;1.0&#x27; / 空串，统一成 float 或 None。&quot;&quot;&quot;</span>
+    <span class="k">if</span> value <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> value == <span class="s">&quot;&quot;</span>:
+        <span class="k">return</span> <span class="k">None</span>
+    <span class="k">if</span> isinstance(value, (int, float)):
+        <span class="k">return</span> float(value)
+    text = str(value).strip()
+    <span class="k">if</span> <span class="k">not</span> text:
+        <span class="k">return</span> <span class="k">None</span>
+    <span class="k">try</span>:
+        <span class="k">return</span> float(text)
+    <span class="k">except</span> ValueError:
+        <span class="k">return</span> <span class="k">None</span>
+
+
+<span class="k">def</span> yes(value):
+    <span class="k">return</span> str(value).strip() <span class="k">in</span> (<span class="s">&quot;有&quot;</span>, <span class="s">&quot;是&quot;</span>)
+
+
+<span class="k">def</span> read_rows():
+    <span class="k">global</span> _ROWS_CACHE
+    <span class="k">if</span> _ROWS_CACHE <span class="k">is</span> <span class="k">None</span>:
+        path = cfg.attachment_path(<span class="s">&quot;附件1.xls&quot;</span>, <span class="s">&quot;附件1.xlsx&quot;</span>)
+        sheet = xlrd.open_workbook(str(path)).sheet_by_index(0)
+        header = [str(sheet.cell_value(0, c)).strip() <span class="k">for</span> c <span class="k">in</span> range(sheet.ncols)]
+        rows = []
+        <span class="k">for</span> r <span class="k">in</span> range(1, sheet.nrows):
+            raw = [sheet.cell_value(r, c) <span class="k">for</span> c <span class="k">in</span> range(sheet.ncols)]
+            <span class="k">if</span> num(raw[COL[<span class="s">&quot;id&quot;</span>]]) <span class="k">is</span> <span class="k">None</span>:
+                <span class="k">continue</span>
+            rows.append({
+                <span class="s">&quot;id&quot;</span>: int(num(raw[COL[<span class="s">&quot;id&quot;</span>]])),
+                <span class="s">&quot;raw&quot;</span>: raw,
+                <span class="s">&quot;header&quot;</span>: header,
+            })
+        _ROWS_CACHE = rows
+    <span class="k">return</span> _ROWS_CACHE
+</pre>
+    </figure><p>接着构造特征。问题一只允许患者基本信息与药物种类，因此特征表刻意不放入任何生命体征；问题三额外允许用药信息，再补上诱导前的八项体征。把不该用的信息放进去，比如把诱导后 3 分钟的 IPI 当作预测 3 分钟 IPI 的输入，会得到漂亮但完全无效的结果。</p><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">基本信息、用药信息与特征矩阵</span><span class="fn">common.py · L143–199</span></figcaption>
+      <pre class="code"><span class="k">def</span> baseline_features(row):
+    <span class="s">&quot;&quot;&quot;题问1限定的「患者基本信息 + 镇静药种类」，不含任何生命体征。&quot;&quot;&quot;</span>
+    bmi = <span class="k">None</span>
+    h, w = num(subject(row, <span class="s">&quot;height&quot;</span>)), num(subject(row, <span class="s">&quot;weight&quot;</span>))
+    <span class="k">if</span> h <span class="k">and</span> w <span class="k">and</span> h &gt; 0:
+        bmi = w / (h / 100.0) ** 2
+    smoke = str(subject(row, <span class="s">&quot;smoke&quot;</span>)).strip()
+    <span class="k">return</span> {
+        <span class="s">&quot;age&quot;</span>: num(subject(row, <span class="s">&quot;age&quot;</span>)),
+        <span class="s">&quot;male&quot;</span>: 1.0 <span class="k">if</span> str(subject(row, <span class="s">&quot;sex&quot;</span>)).strip() == <span class="s">&quot;男&quot;</span> <span class="k">else</span> 0.0,
+        <span class="s">&quot;bmi&quot;</span>: bmi,
+        <span class="s">&quot;ever_smoke&quot;</span>: 0.0 <span class="k">if</span> smoke.startswith(<span class="s">&quot;从未&quot;</span>) <span class="k">else</span> 1.0,
+        <span class="s">&quot;alcohol&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;alcohol&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;prior_surgery&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;prior_surgery&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;prior_history&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;prior_history&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;ponv_hist&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;ponv_hist&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;motion_hist&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;motion_hist&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;sed_extra&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;sed_extra&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;sed_total&quot;</span>: num(subject(row, <span class="s">&quot;sed_total&quot;</span>)),
+        <span class="s">&quot;analg_extra&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;analg_extra&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;analg_total&quot;</span>: num(subject(row, <span class="s">&quot;analg_total&quot;</span>)),
+        <span class="s">&quot;R&quot;</span>: 1.0 <span class="k">if</span> is_R(row) <span class="k">else</span> 0.0,
+    }
+
+
+<span class="k">def</span> medication_features(row):
+    <span class="s">&quot;&quot;&quot;问题三的用药信息：镇静药、两种追加标志、两类药物总剂量。&quot;&quot;&quot;</span>
+    <span class="k">return</span> {
+        <span class="s">&quot;R&quot;</span>: 1.0 <span class="k">if</span> is_R(row) <span class="k">else</span> 0.0,
+        <span class="s">&quot;sed_extra&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;sed_extra&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;sed_total&quot;</span>: num(subject(row, <span class="s">&quot;sed_total&quot;</span>)),
+        <span class="s">&quot;analg_extra&quot;</span>: 1.0 <span class="k">if</span> yes(subject(row, <span class="s">&quot;analg_extra&quot;</span>)) <span class="k">else</span> 0.0,
+        <span class="s">&quot;analg_total&quot;</span>: num(subject(row, <span class="s">&quot;analg_total&quot;</span>)),
+    }
+
+
+<span class="c"># ---------------- 设计矩阵 ----------------</span>
+<span class="k">def</span> make_matrix(rows, keys, extra=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;返回 (X, y_index_map)；缺失数值用训练集列均值由调用方填补。&quot;&quot;&quot;</span>
+    X = []
+    <span class="k">for</span> row <span class="k">in</span> rows:
+        base = baseline_features(row)
+        med = medication_features(row)
+        vector = []
+        <span class="k">for</span> key <span class="k">in</span> keys:
+            <span class="k">if</span> key <span class="k">in</span> base:
+                vector.append(base[key])
+            <span class="k">elif</span> key <span class="k">in</span> med:
+                vector.append(med[key])
+            <span class="k">elif</span> extra <span class="k">and</span> key <span class="k">in</span> extra:
+                vector.append(extra[key](row))
+            <span class="k">else</span>:
+                <span class="k">raise</span> KeyError(key)
+        X.append(vector)
+    <span class="k">return</span> X
+
+</pre>
+    </figure><p>标准化只在训练折内拟合均值与方差，测试折只做变换。若在全量数据上先标准化再切折，测试折的分布信息会泄漏到训练过程，AUC 会被系统性高估。代码 3 的 transform 对 None 填 0，等价于用训练均值填补，避免把缺失当成一个极端值。</p><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">训练折内标准化与截距拼接</span><span class="fn">common.py · L200–229</span></figcaption>
+      <pre class="code"><span class="k">def</span> fill_and_standardize(train, test):
+    <span class="s">&quot;&quot;&quot;仅用训练集求均值与标准差，杜绝测试信息泄漏。&quot;&quot;&quot;</span>
+    n = len(train[0])
+    means, scales = [], []
+    <span class="k">for</span> j <span class="k">in</span> range(n):
+        col = [x[j] <span class="k">for</span> x <span class="k">in</span> train <span class="k">if</span> x[j] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>]
+        mu = sum(col) / len(col) <span class="k">if</span> col <span class="k">else</span> 0.0
+        sd = math.sqrt(sum((v - mu) ** 2 <span class="k">for</span> v <span class="k">in</span> col) / len(col)) <span class="k">if</span> len(col) &gt; 1 <span class="k">else</span> 1.0
+        <span class="k">if</span> sd &lt; 1e-9:
+            sd = 1.0
+        means.append(mu)
+        scales.append(sd)
+    <span class="k">def</span> transform(matrix):
+        out = []
+        <span class="k">for</span> row <span class="k">in</span> matrix:
+            new = []
+            <span class="k">for</span> j, value <span class="k">in</span> enumerate(row):
+                <span class="k">if</span> value <span class="k">is</span> <span class="k">None</span>:
+                    new.append(0.0)
+                <span class="k">else</span>:
+                    new.append((value - means[j]) / scales[j])
+            out.append(new)
+        <span class="k">return</span> out
+    <span class="k">return</span> transform(train), transform(test), means, scales
+
+
+<span class="k">def</span> add_intercept(X):
+    <span class="k">return</span> [[1.0] + list(row) <span class="k">for</span> row <span class="k">in</span> X]
+
+</pre>
+    </figure><p class="note">做错会怎样：若把缺失值直接填 0 而不标准化，年龄、剂量与 0/1 变量量纲相差百倍，正规方程会病态，系数可能爆炸到几百；本案例在 ANCOVA 里显式处理了这一点。</p>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="s4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">四问逐步实现</span>
+    </div>
+    <h3>步骤一 · 不良反应差异与预判</h3><p>先把呛咳、体动、术中其他合并为术中任一不良反应，把术后五类勾选框合并为术后任一不良反应与各亚类。组间比较用双侧两比例 z 检验，五个术后亚类另做 BH 校正。预判用带 L2 正则的 Logistic 回归，5 折分层交叉验证只给出 OOF 概率，再据此算 AUC 与分类指标。</p><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">结局构造、组间检验与交叉验证</span><span class="fn">q1.py · L32–109</span></figcaption>
+      <pre class="code"><span class="k">def</span> outcome_vector(rows, fn):
+    <span class="k">return</span> [1 <span class="k">if</span> fn(row) <span class="k">else</span> 0 <span class="k">for</span> row <span class="k">in</span> rows]
+
+
+<span class="k">def</span> group_test(rows, fn):
+    y = outcome_vector(rows, fn)
+    r = [v <span class="k">for</span> row, v <span class="k">in</span> zip(rows, y) <span class="k">if</span> C.is_R(row)]
+    b = [v <span class="k">for</span> row, v <span class="k">in</span> zip(rows, y) <span class="k">if</span> <span class="k">not</span> C.is_R(row)]
+    result = C.two_proportion_test(sum(r), len(r), sum(b), len(b))
+    result[<span class="s">&quot;difference_description&quot;</span>] = (
+        <span class="s">&quot;R 药更高&quot;</span> <span class="k">if</span> result[<span class="s">&quot;risk_diff&quot;</span>] &gt; 0 <span class="k">else</span> <span class="s">&quot;B 药更高&quot;</span> <span class="k">if</span> result[<span class="s">&quot;risk_diff&quot;</span>] &lt; 0 <span class="k">else</span> <span class="s">&quot;持平&quot;</span>
+    )
+    <span class="k">return</span> result
+
+
+<span class="k">def</span> cross_validated_logit(rows, fn, keys, lam=1.0, seed=20231123, k=5):
+    <span class="s">&quot;&quot;&quot;分层 OOF：每折只在训练集标准化、拟合，测试集只做变换。&quot;&quot;&quot;</span>
+    y = outcome_vector(rows, fn)
+    folds = C.stratified_folds(y, k=k, seed=seed)
+    X = C.make_matrix(rows, keys)
+    oof = [<span class="k">None</span>] * len(rows)
+    fold_ids = [<span class="k">None</span>] * len(rows)
+    <span class="k">for</span> number, test <span class="k">in</span> enumerate(folds):
+        train = [i <span class="k">for</span> i <span class="k">in</span> range(len(rows)) <span class="k">if</span> i <span class="k">not</span> <span class="k">in</span> set(test)]
+        Xtr, Xte, _, _ = C.fill_and_standardize([X[i] <span class="k">for</span> i <span class="k">in</span> train], [X[i] <span class="k">for</span> i <span class="k">in</span> test])
+        combined = C.add_intercept(Xtr + Xte)
+        model = C.logistic_fit(combined[:len(train)], [y[i] <span class="k">for</span> i <span class="k">in</span> train], lam=lam)
+        full_prob = C.predict_logit(model[<span class="s">&quot;beta&quot;</span>], combined)
+        <span class="k">for</span> local, index <span class="k">in</span> enumerate(test):
+            oof[index] = full_prob[len(train) + local]
+            fold_ids[index] = number + 1
+    <span class="c"># 全量模型给出可解释的系数（仅用于汇报方向，不用于 OOF 评价）</span>
+    Xall, _, _, _ = C.fill_and_standardize(X, X)
+    full = C.logistic_fit(C.add_intercept(Xall), y, lam=lam)
+    <span class="k">return</span> {<span class="s">&quot;y&quot;</span>: y, <span class="s">&quot;oof&quot;</span>: oof, <span class="s">&quot;folds&quot;</span>: fold_ids, <span class="s">&quot;full_beta&quot;</span>: full[<span class="s">&quot;beta&quot;</span>],
+            <span class="s">&quot;full_se&quot;</span>: full[<span class="s">&quot;se&quot;</span>], <span class="s">&quot;features&quot;</span>: [<span class="s">&quot;截距&quot;</span>] + keys}
+
+
+<span class="k">def</span> evaluate_binary(y, prob, name):
+    auc = C.auc_score(y, prob)
+    curves = C.roc_curve(y, prob)
+    youden = max(curves, key=<span class="k">lambda</span> item: item[<span class="s">&quot;recall&quot;</span>] + item[<span class="s">&quot;specificity&quot;</span>])
+    at_half = C.confusion(y, prob, 0.5)
+    at_youden = C.confusion(y, prob, youden[<span class="s">&quot;threshold&quot;</span>])
+    majority = max(sum(y), len(y) - sum(y)) / len(y)
+    <span class="k">return</span> {
+        <span class="s">&quot;name&quot;</span>: name, <span class="s">&quot;auc&quot;</span>: auc, <span class="s">&quot;n&quot;</span>: len(y), <span class="s">&quot;positive&quot;</span>: sum(y),
+        <span class="s">&quot;prevalence&quot;</span>: sum(y) / len(y), <span class="s">&quot;majority_accuracy&quot;</span>: majority,
+        <span class="s">&quot;at_0.5&quot;</span>: at_half,
+        <span class="s">&quot;youden_threshold&quot;</span>: youden[<span class="s">&quot;threshold&quot;</span>],
+        <span class="s">&quot;at_youden&quot;</span>: at_youden,
+        <span class="s">&quot;roc_nodes&quot;</span>: curves[::max(1, len(curves) // 40)],
+    }
+
+
+<span class="k">def</span> coefficient_table(result):
+    rows = []
+    <span class="k">for</span> name, beta, se <span class="k">in</span> zip(result[<span class="s">&quot;features&quot;</span>], result[<span class="s">&quot;full_beta&quot;</span>], result[<span class="s">&quot;full_se&quot;</span>]):
+        <span class="k">if</span> name == <span class="s">&quot;截距&quot;</span>:
+            <span class="k">continue</span>
+        z = beta / se <span class="k">if</span> se <span class="k">and</span> math.isfinite(se) <span class="k">else</span> 0.0
+        rows.append({<span class="s">&quot;feature&quot;</span>: name, <span class="s">&quot;beta&quot;</span>: beta, <span class="s">&quot;se&quot;</span>: se,
+                     <span class="s">&quot;odds_ratio&quot;</span>: math.exp(beta), <span class="s">&quot;z&quot;</span>: z,
+                     <span class="s">&quot;p&quot;</span>: 2 * C.normal_sf(abs(z))})
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> sensitivity_scan(rows, fn):
+    <span class="s">&quot;&quot;&quot;实跑正则强度与去药模型，不做线性推断。&quot;&quot;&quot;</span>
+    scan = []
+    <span class="k">for</span> lam <span class="k">in</span> (0.1, 1.0, 10.0):
+        model = cross_validated_logit(rows, fn, FEATURE_KEYS, lam=lam)
+        scan.append({<span class="s">&quot;factor&quot;</span>: <span class="s">&quot;L2 正则&quot;</span>, <span class="s">&quot;value&quot;</span>: lam,
+                     <span class="s">&quot;auc&quot;</span>: C.auc_score(model[<span class="s">&quot;y&quot;</span>], model[<span class="s">&quot;oof&quot;</span>])})
+    no_drug = cross_validated_logit(rows, fn, [k <span class="k">for</span> k <span class="k">in</span> FEATURE_KEYS <span class="k">if</span> k != <span class="s">&quot;R&quot;</span>], lam=1.0)
+    scan.append({<span class="s">&quot;factor&quot;</span>: <span class="s">&quot;剔除药物变量&quot;</span>, <span class="s">&quot;value&quot;</span>: <span class="s">&quot;无 R&quot;</span>, <span class="s">&quot;auc&quot;</span>: C.auc_score(no_drug[<span class="s">&quot;y&quot;</span>], no_drug[<span class="s">&quot;oof&quot;</span>])})
+    <span class="k">return</span> {<span class="s">&quot;scan&quot;</span>: scan, <span class="s">&quot;no_drug_model&quot;</span>: no_drug}
+</pre>
+    </figure><p class="note">做错会怎样：如果直接在训练数据上算 AUC，术中结局看起来会接近完美；如果忘了 BH 校正，五个亚类里更容易把偶然显著当成结论。</p><h3>步骤二 · 生命体征差异归因</h3><p>先做基线均衡性检查，确认两组起点可比。然后对 7 个时点 × 8 项体征做 Welch 检验；对每一格再用 ANCOVA 控制同一体征的诱导前值、年龄、BMI、吸烟、酗酒、既往史与用药剂量。药物指示变量保持 0/1 原尺度，系数才能直接读作原始量纲差；连续变量标准化后再还原，避免病态矩阵。</p><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">标准化线性推断与倾向得分分层</span><span class="fn">q2.py · L24–83</span></figcaption>
+      <pre class="code"><span class="k">def</span> numeric_matrix(rows, keys):
+    <span class="s">&quot;&quot;&quot;构造原始尺度的协变量矩阵，缺失以列均值填补。&quot;&quot;&quot;</span>
+    X = C.make_matrix(rows, keys)
+    means = []
+    <span class="k">for</span> j <span class="k">in</span> range(len(keys)):
+        col = [row[j] <span class="k">for</span> row <span class="k">in</span> X <span class="k">if</span> row[j] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>]
+        means.append(sum(col) / len(col) <span class="k">if</span> col <span class="k">else</span> 0.0)
+    <span class="k">return</span> [[0.0 <span class="k">if</span> v <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> v <span class="k">for</span> v <span class="k">in</span> row] <span class="k">for</span> row <span class="k">in</span> X], means
+
+
+<span class="k">def</span> linear_inference(X, y, target=0):
+    <span class="s">&quot;&quot;&quot;带截距的 ANCOVA：连续协变量标准化，药物指示变量保留 0/1。
+
+    系数还原到原始量纲后，target 列就是「R 药相对 B 药的均值差」。
+    &quot;&quot;&quot;</span>
+    n, p = len(X), len(X[0])
+    drug_col = target + 1  <span class="c"># 第 0 列为截距</span>
+    means, scales = [0.0] * (p + 1), [1.0] * (p + 1)
+    <span class="k">for</span> j <span class="k">in</span> range(1, p + 1):
+        <span class="k">if</span> j == drug_col:
+            <span class="k">continue</span>
+        col = [row[j - 1] <span class="k">for</span> row <span class="k">in</span> X <span class="k">if</span> row[j - 1] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>]
+        mu = sum(col) / len(col) <span class="k">if</span> col <span class="k">else</span> 0.0
+        sd = math.sqrt(sum((v - mu) ** 2 <span class="k">for</span> v <span class="k">in</span> col) / len(col)) <span class="k">if</span> len(col) &gt; 1 <span class="k">else</span> 1.0
+        means[j], scales[j] = mu, sd <span class="k">if</span> sd &gt; 1e-9 <span class="k">else</span> 1.0
+    Xs = [[1.0] + [0.0 <span class="k">if</span> v <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> (v - means[j + 1]) / scales[j + 1]
+                   <span class="k">for</span> j, v <span class="k">in</span> enumerate(row)] <span class="k">for</span> row <span class="k">in</span> X]
+    size = p + 1
+    beta_s = C.linear_fit(Xs, y, lam=1e-6)
+    beta = [beta_s[j] / scales[j] <span class="k">for</span> j <span class="k">in</span> range(size)]
+    beta[0] = beta_s[0] - sum(beta[j] * means[j] <span class="k">for</span> j <span class="k">in</span> range(1, size))
+    residual = [yi - sum(b * x <span class="k">for</span> b, x <span class="k">in</span> zip(beta_s, xi)) <span class="k">for</span> xi, yi <span class="k">in</span> zip(Xs, y)]
+    sigma2 = sum(v * v <span class="k">for</span> v <span class="k">in</span> residual) / (n - size)
+    gram = [[sum(row[a] * row[b] <span class="k">for</span> row <span class="k">in</span> Xs) + (1e-6 <span class="k">if</span> a == b <span class="k">else</span> 0.0)
+             <span class="k">for</span> b <span class="k">in</span> range(size)] <span class="k">for</span> a <span class="k">in</span> range(size)]
+    unit = [1.0 <span class="k">if</span> i == drug_col <span class="k">else</span> 0.0 <span class="k">for</span> i <span class="k">in</span> range(size)]
+    inv_diag = C.solve_linear(gram, unit)[drug_col]
+    se = math.sqrt(max(sigma2 * inv_diag / (scales[drug_col] ** 2), 0.0))
+    z = beta[drug_col] / se <span class="k">if</span> se <span class="k">else</span> 0.0
+    raw_design = [[1.0] + list(row) <span class="k">for</span> row <span class="k">in</span> X]
+    <span class="k">return</span> {<span class="s">&quot;coef&quot;</span>: beta[drug_col], <span class="s">&quot;se&quot;</span>: se, <span class="s">&quot;p&quot;</span>: 2 * C.normal_sf(abs(z)),
+            <span class="s">&quot;beta&quot;</span>: beta, <span class="s">&quot;r2&quot;</span>: C.r2_score(y, C.predict_linear(beta, raw_design))}
+
+
+<span class="k">def</span> baseline_balance(rows):
+    out = {}
+    <span class="k">for</span> name, key <span class="k">in</span> [(<span class="s">&quot;年龄&quot;</span>, <span class="s">&quot;age&quot;</span>), (<span class="s">&quot;BMI&quot;</span>, <span class="s">&quot;bmi&quot;</span>), (<span class="s">&quot;镇静药总剂量&quot;</span>, <span class="s">&quot;sed_total&quot;</span>)]:
+        values = {g: [C.baseline_features(row)[key] <span class="k">for</span> row <span class="k">in</span> rows <span class="k">if</span> (C.is_R(row) == (g == <span class="s">&quot;R药&quot;</span>))]
+                  <span class="k">for</span> g <span class="k">in</span> (<span class="s">&quot;R药&quot;</span>, <span class="s">&quot;B药&quot;</span>)}
+        values = {g: [v <span class="k">for</span> v <span class="k">in</span> vs <span class="k">if</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>] <span class="k">for</span> g, vs <span class="k">in</span> values.items()}
+        out[name] = C.welch_test(values[<span class="s">&quot;R药&quot;</span>], values[<span class="s">&quot;B药&quot;</span>])
+    <span class="k">for</span> name, field <span class="k">in</span> [(<span class="s">&quot;男性比例&quot;</span>, <span class="s">&quot;male&quot;</span>), (<span class="s">&quot;吸烟比例&quot;</span>, <span class="s">&quot;ever_smoke&quot;</span>), (<span class="s">&quot;酗酒比例&quot;</span>, <span class="s">&quot;alcohol&quot;</span>)]:
+        a = [C.baseline_features(row)[field] <span class="k">for</span> row <span class="k">in</span> rows <span class="k">if</span> C.is_R(row)]
+        b = [C.baseline_features(row)[field] <span class="k">for</span> row <span class="k">in</span> rows <span class="k">if</span> <span class="k">not</span> C.is_R(row)]
+        out[name] = C.two_proportion_test(int(sum(a)), len(a), int(sum(b)), len(b))
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> propensity_strata(rows):
+    keys = PROPENSITY_KEYS</pre>
+    </figure><p class="note">做错会怎样：若正规方程没有截距项，R² 会变成负数、药物系数膨胀到几十；若把整列缺失的 0.5 分钟血压纳入，检验会直接失败。</p><h3>步骤三 · 3 分钟内 IPI 预测</h3><p>六个目标时点分别建模。输入只含给药前信息和用药信息，进镜时不是固定时刻所以排除。每个时点在 5 折 OOF 上评价 RMSE、MAE、R²，并与“沿用诱导前 IPI”的朴素基线比较；预测裁剪到 0–10 的生理量纲。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">交叉验证岭回归与预测评价</span><span class="fn">q3.py · L31–80</span></figcaption>
+      <pre class="code"><span class="k">def</span> clip(value):
+    <span class="k">return</span> max(IPI_MIN, min(IPI_MAX, value))
+
+
+<span class="k">def</span> build_matrix(rows, keys):
+    <span class="k">return</span> C.make_matrix(rows, keys, extra=EXTRA)
+
+
+<span class="k">def</span> cross_validated_ridge(rows, targets, keys, lam=1.0, k=5, seed=20231123):
+    <span class="s">&quot;&quot;&quot;对单个目标时点做 5 折 OOF 岭回归。&quot;&quot;&quot;</span>
+    X = build_matrix(rows, keys)
+    usable = [i <span class="k">for</span> i, value <span class="k">in</span> enumerate(targets) <span class="k">if</span> value <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>]
+    y = [targets[i] <span class="k">for</span> i <span class="k">in</span> usable]
+    folds = C.kfold_indices(len(usable), k=k, seed=seed)
+    oof = [<span class="k">None</span>] * len(usable)
+    coef_sum = [0.0] * (len(keys) + 1)
+    <span class="k">for</span> test_local <span class="k">in</span> folds:
+        train_local = [i <span class="k">for</span> i <span class="k">in</span> range(len(usable)) <span class="k">if</span> i <span class="k">not</span> <span class="k">in</span> set(test_local)]
+        Xtr, Xte, _, _ = C.fill_and_standardize(
+            [X[usable[i]] <span class="k">for</span> i <span class="k">in</span> train_local], [X[usable[i]] <span class="k">for</span> i <span class="k">in</span> test_local])
+        model = C.linear_fit(C.add_intercept(Xtr), [y[i] <span class="k">for</span> i <span class="k">in</span> train_local], lam=lam)
+        coef_sum = [a + b <span class="k">for</span> a, b <span class="k">in</span> zip(coef_sum, model)]
+        pred = C.predict_linear(model, C.add_intercept(Xte))
+        <span class="k">for</span> local, index <span class="k">in</span> enumerate(test_local):
+            oof[index] = clip(pred[local])
+    <span class="k">return</span> {<span class="s">&quot;usable&quot;</span>: usable, <span class="s">&quot;y&quot;</span>: y, <span class="s">&quot;oof&quot;</span>: oof,
+            <span class="s">&quot;coef&quot;</span>: [v / k <span class="k">for</span> v <span class="k">in</span> coef_sum], <span class="s">&quot;features&quot;</span>: [<span class="s">&quot;截距&quot;</span>] + keys}
+
+
+<span class="k">def</span> metrics(y, pred, baseline):
+    <span class="k">return</span> {
+        <span class="s">&quot;n&quot;</span>: len(y), <span class="s">&quot;rmse&quot;</span>: C.rmse(y, pred), <span class="s">&quot;mae&quot;</span>: C.mae(y, pred),
+        <span class="s">&quot;r2&quot;</span>: C.r2_score(y, pred),
+        <span class="s">&quot;persistence_rmse&quot;</span>: C.rmse(y, baseline),
+        <span class="s">&quot;mean_rmse&quot;</span>: C.rmse(y, [C.mean(y)] * len(y)),
+        <span class="s">&quot;rmse_gain_vs_persistence&quot;</span>: C.rmse(y, baseline) - C.rmse(y, pred),
+        <span class="s">&quot;within_1&quot;</span>: sum(abs(a - b) &lt;= 1.0 <span class="k">for</span> a, b <span class="k">in</span> zip(y, pred)) / len(y),
+    }
+
+
+<span class="k">def</span> solve_timepoint(rows, label, column, keys=FEATURE_KEYS, lam=1.0):
+    targets = [C.num(row[<span class="s">&quot;raw&quot;</span>][column]) <span class="k">for</span> row <span class="k">in</span> rows]
+    model = cross_validated_ridge(rows, targets, keys, lam=lam)
+    usable_set = set(model[<span class="s">&quot;usable&quot;</span>])
+    baseline = [C.vital(row, <span class="s">&quot;诱导前&quot;</span>, <span class="s">&quot;IPI&quot;</span>) <span class="k">for</span> i, row <span class="k">in</span> enumerate(rows) <span class="k">if</span> i <span class="k">in</span> usable_set]
+    baseline = [IPI_MIN <span class="k">if</span> v <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> clip(v) <span class="k">for</span> v <span class="k">in</span> baseline]
+    <span class="k">return</span> {<span class="s">&quot;label&quot;</span>: label, <span class="s">&quot;column&quot;</span>: column, <span class="s">&quot;model&quot;</span>: model,
+            <span class="s">&quot;metrics&quot;</span>: metrics(model[<span class="s">&quot;y&quot;</span>], model[<span class="s">&quot;oof&quot;</span>], baseline)}
+
+</pre>
+    </figure><p class="note">做错会怎样：若把同刻 IPI 放进特征，RMSE 会接近零但模型无法用于任何真实决策；若不裁剪，会出现超出 0–10 的预测值。</p><h3>步骤四 · 满意度相关因素</h3><p>满意度是 1–5 级有序结局，42 例未勾选按缺失剔除。用比例优势模型同时估计四个阈值与协变量斜率，显著因素由观测信息矩阵的 Wald 检验给出；再用二分类口径检查方向是否一致。信息矩阵在收敛点一次累计，避免逐特征重复拟合造成耗时爆炸。</p><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">比例优势模型、信息矩阵与敏感性</span><span class="fn">q4.py · L29–103</span></figcaption>
+      <pre class="code"><span class="k">def</span> minutes(row, start_index, end_index):
+    a, b = C.num(row[<span class="s">&quot;raw&quot;</span>][start_index]), C.num(row[<span class="s">&quot;raw&quot;</span>][end_index])
+    <span class="k">if</span> a <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> b <span class="k">is</span> <span class="k">None</span>:
+        <span class="k">return</span> <span class="k">None</span>
+    delta = (b - a) * 1440.0
+    <span class="k">if</span> delta &lt; 0:
+        delta += 1440.0
+    <span class="k">return</span> delta <span class="k">if</span> 0 &lt;= delta &lt;= 1440 <span class="k">else</span> <span class="k">None</span>
+
+
+<span class="k">def</span> row_extra(row):
+    <span class="k">return</span> {
+        <span class="s">&quot;intra_adverse&quot;</span>: 1.0 <span class="k">if</span> C.intra_adverse(row) <span class="k">else</span> 0.0,
+        <span class="s">&quot;post_adverse&quot;</span>: 1.0 <span class="k">if</span> C.post_adverse(row) <span class="k">else</span> 0.0,
+        <span class="s">&quot;post_nv&quot;</span>: 1.0 <span class="k">if</span> C.post_adverse(row, <span class="s">&quot;恶心呕吐&quot;</span>) <span class="k">else</span> 0.0,
+        <span class="s">&quot;post_drowsy&quot;</span>: 1.0 <span class="k">if</span> C.post_adverse(row, <span class="s">&quot;嗜睡乏力&quot;</span>) <span class="k">else</span> 0.0,
+        <span class="s">&quot;ana_sat&quot;</span>: C.doctor_score(row, <span class="s">&quot;ana_sat&quot;</span>),
+        <span class="s">&quot;endo_sat&quot;</span>: C.doctor_score(row, <span class="s">&quot;endo_sat&quot;</span>),
+        <span class="s">&quot;ipi3&quot;</span>: C.vital(row, <span class="s">&quot;诱导后3min&quot;</span>, <span class="s">&quot;IPI&quot;</span>),
+        <span class="s">&quot;eye_min&quot;</span>: minutes(row, 144, 148),
+        <span class="s">&quot;pacu_min&quot;</span>: minutes(row, 144, 149),
+    }
+
+
+<span class="k">def</span> build_dataset(rows):
+    X_raw, y, kept = [], [], []
+    <span class="k">for</span> row <span class="k">in</span> rows:
+        score = C.satisfaction(row)
+        <span class="k">if</span> score <span class="k">is</span> <span class="k">None</span>:
+            <span class="k">continue</span>
+        extra = row_extra(row)
+        X_raw.append(C.make_matrix([row], FEATURES, extra={k: (<span class="k">lambda</span> r, k=k: extra[k]) <span class="k">for</span> k <span class="k">in</span> extra})[0])
+        y.append(score)
+        kept.append(row)
+    X, _, _, scales = C.fill_and_standardize(X_raw, X_raw)
+    <span class="c"># R 与二值指示变量保持 0/1 原尺度，系数可直接解释</span>
+    binary = {<span class="s">&quot;R&quot;</span>, <span class="s">&quot;male&quot;</span>, <span class="s">&quot;sed_extra&quot;</span>, <span class="s">&quot;intra_adverse&quot;</span>, <span class="s">&quot;post_adverse&quot;</span>, <span class="s">&quot;post_nv&quot;</span>, <span class="s">&quot;post_drowsy&quot;</span>}
+    <span class="k">for</span> index, name <span class="k">in</span> enumerate(FEATURES):
+        <span class="k">if</span> name <span class="k">in</span> binary:
+            factor = scales[index]
+            <span class="k">for</span> row <span class="k">in</span> X:
+                row[index] = row[index] * factor
+    <span class="k">return</span> X, y, kept, scales
+
+
+<span class="k">def</span> ordinal_information(params, X, y, levels=5):
+    <span class="s">&quot;&quot;&quot;在收敛点累计观测信息矩阵，给出系数标准误与 Wald p 值。&quot;&quot;&quot;</span>
+    K = levels - 1
+    size = K + len(X[0])
+    info = [[0.0] * size <span class="k">for</span> _ <span class="k">in</span> range(size)]
+    <span class="k">for</span> row, label <span class="k">in</span> zip(X, y):
+        <span class="k">for</span> j <span class="k">in</span> range(K):
+            z = params[<span class="s">&quot;thresholds&quot;</span>][j] + sum(b * x <span class="k">for</span> b, x <span class="k">in</span> zip(params[<span class="s">&quot;beta&quot;</span>], row))
+            p = C.sigmoid(z)
+            w = max(p * (1 - p), 1e-8)
+            vector = [0.0] * size
+            vector[j] = 1.0
+            <span class="k">for</span> a, value <span class="k">in</span> enumerate(row):
+                vector[K + a] = value
+            <span class="k">for</span> a <span class="k">in</span> range(size):
+                <span class="k">if</span> <span class="k">not</span> vector[a]:
+                    <span class="k">continue</span>
+                <span class="k">for</span> b <span class="k">in</span> range(a, size):
+                    info[a][b] += w * vector[a] * vector[b]
+    <span class="k">for</span> a <span class="k">in</span> range(size):
+        info[a][a] += 1e-6
+        <span class="k">for</span> b <span class="k">in</span> range(a):
+            info[b][a] = info[a][b]
+    se = []
+    <span class="k">for</span> a <span class="k">in</span> range(size):
+        unit = [1.0 <span class="k">if</span> i == a <span class="k">else</span> 0.0 <span class="k">for</span> i <span class="k">in</span> range(size)]
+        se.append(math.sqrt(max(C.solve_linear(info, unit)[a], 0.0)))
+    <span class="k">return</span> se
+
+</pre>
+    </figure><p class="note">做错会怎样：把满意度当连续分数用普通最小二乘，会默认 4 与 5 的差距等于 1 与 2 的差距；把缺失勾选当成“非常不满意”，会系统性压低满意度水平。</p><h3>一键复跑</h3><p>四问的 solve 函数由 run_all.py 串联，先写各问 JSON，再写统一 results.json。页面、验算和验收都只读统一结果源，避免数字在多处手抄后失同步。</p><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">一键入口与统一结果源</span><span class="fn">run_all.py · L1–44</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;一键复跑四问：python run_all.py。
+
+结果统一写入 case_config.py 指定的 output/ 目录；每个问题同时保留自己的
+results_qN.json，便于单独核对。results.json 是页面和验收的唯一数字源。
+&quot;&quot;&quot;</span>
+
+<span class="k">import</span> sys
+
+<span class="k">import</span> case_config <span class="k">as</span> cfg
+<span class="k">import</span> common <span class="k">as</span> C
+<span class="k">import</span> q1
+<span class="k">import</span> q2
+<span class="k">import</span> q3
+<span class="k">import</span> q4
+
+
+<span class="k">def</span> main():
+    cfg.prepare_outputs()
+    documents = {
+        <span class="s">&quot;meta&quot;</span>: {
+            <span class="s">&quot;title&quot;</span>: <span class="s">&quot;第十五届华中杯 A 题 新型镇静药物临床实验疗效分析与预测&quot;</span>,
+            <span class="s">&quot;source&quot;</span>: <span class="s">&quot;附件1.xls 胃镜项目全数据&quot;</span>,
+            <span class="s">&quot;sample_size&quot;</span>: len(C.read_rows()),
+            <span class="s">&quot;seed&quot;</span>: 20231123,
+            <span class="s">&quot;solver&quot;</span>: <span class="s">&quot;纯 Python 标准库 + xlrd 读取旧版 xls&quot;</span>,
+        },
+        <span class="s">&quot;q1&quot;</span>: q1.solve(),
+        <span class="s">&quot;q2&quot;</span>: q2.solve(),
+        <span class="s">&quot;q3&quot;</span>: q3.solve(),
+        <span class="s">&quot;q4&quot;</span>: q4.solve(),
+    }
+    <span class="k">for</span> number, name <span class="k">in</span> enumerate((<span class="s">&quot;q1&quot;</span>, <span class="s">&quot;q2&quot;</span>, <span class="s">&quot;q3&quot;</span>, <span class="s">&quot;q4&quot;</span>), 1):
+        C.dump_json(C.RESULT_DIR / f&quot;results_{name}.json&quot;, documents[name])
+    C.dump_json(C.RESULT_DIR / <span class="s">&quot;results.json&quot;</span>, documents)
+    print(<span class="s">&quot;results:&quot;</span>, C.RESULT_DIR / <span class="s">&quot;results.json&quot;</span>)
+    print(<span class="s">&quot;q1 AUC:&quot;</span>, {k: round(v[<span class="s">&quot;auc&quot;</span>], 4) <span class="k">for</span> k, v <span class="k">in</span> documents[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;models&quot;</span>].items()})
+    print(<span class="s">&quot;q2 significant adjusted:&quot;</span>, documents[<span class="s">&quot;q2&quot;</span>][<span class="s">&quot;summary&quot;</span>][<span class="s">&quot;n_adjusted_significant&quot;</span>])
+    print(<span class="s">&quot;q3 3min RMSE:&quot;</span>, round(documents[<span class="s">&quot;q3&quot;</span>][<span class="s">&quot;targets&quot;</span>][<span class="s">&quot;诱导后3min&quot;</span>][<span class="s">&quot;metrics&quot;</span>][<span class="s">&quot;rmse&quot;</span>], 4))
+    print(<span class="s">&quot;q4 significant factors:&quot;</span>, documents[<span class="s">&quot;q4&quot;</span>][<span class="s">&quot;significant_factors&quot;</span>])
+    <span class="k">return</span> 0
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    sys.exit(main())</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="s5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">独立验算 18 项</span>
+    </div>
+    <p>验算脚本不调用任何求解函数，直接读原始附件与交付 CSV。它逐行重算七项结局率与标签、用独立的秩和法复核 AUC、核对 56 行生命体征均值与原始差、逐格核对 IPI 实际值与 RMSE、核对满意度等级与概率归一化。任何一项失败都会在标准输出写出 passed=false 与实测证据。</p><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">两比例检验、Welch 检验与 FDR：供独立复核口径</span><span class="fn">common.py · L367–414</span></figcaption>
+      <pre class="code"><span class="k">def</span> two_proportion_test(k1, n1, k2, n2):
+    <span class="s">&quot;&quot;&quot;双侧两比例 z 检验 + 风险差与比值比（Haldane 校正）。&quot;&quot;&quot;</span>
+    p1, p2 = k1 / n1, k2 / n2
+    pooled = (k1 + k2) / (n1 + n2)
+    se = math.sqrt(pooled * (1 - pooled) * (1 / n1 + 1 / n2))
+    z = (p1 - p2) / se <span class="k">if</span> se <span class="k">else</span> 0.0
+    p = 2 * normal_sf(abs(z))
+    a = k1 + 0.5
+    b = n1 - k1 + 0.5
+    c = k2 + 0.5
+    d = n2 - k2 + 0.5
+    odds = (a / b) / (c / d)
+    se_log = math.sqrt(1 / a + 1 / b + 1 / c + 1 / d)
+    <span class="k">return</span> {
+        <span class="s">&quot;n1&quot;</span>: n1, <span class="s">&quot;k1&quot;</span>: k1, <span class="s">&quot;rate1&quot;</span>: p1, <span class="s">&quot;n2&quot;</span>: n2, <span class="s">&quot;k2&quot;</span>: k2, <span class="s">&quot;rate2&quot;</span>: p2,
+        <span class="s">&quot;risk_diff&quot;</span>: p1 - p2, <span class="s">&quot;odds_ratio&quot;</span>: odds,
+        <span class="s">&quot;or_low&quot;</span>: math.exp(math.log(odds) - 1.96 * se_log),
+        <span class="s">&quot;or_high&quot;</span>: math.exp(math.log(odds) + 1.96 * se_log),
+        <span class="s">&quot;z&quot;</span>: z, <span class="s">&quot;p&quot;</span>: p,
+    }
+
+
+<span class="k">def</span> welch_test(xs, ys):
+    nx, ny = len(xs), len(ys)
+    mx, my = mean(xs), mean(ys)
+    vx, vy = stdev(xs) ** 2, stdev(ys) ** 2
+    se2 = vx / nx + vy / ny
+    t = (mx - my) / math.sqrt(se2) <span class="k">if</span> se2 <span class="k">else</span> 0.0
+    df = se2 ** 2 / ((vx / nx) ** 2 / (nx - 1) + (vy / ny) ** 2 / (ny - 1)) <span class="k">if</span> se2 <span class="k">else</span> 1
+    p = 2 * normal_sf(abs(t))  <span class="c"># n&gt;400，t 分布与正态差异可忽略</span>
+    pooled = math.sqrt(((nx - 1) * vx + (ny - 1) * vy) / (nx + ny - 2))
+    <span class="k">return</span> {<span class="s">&quot;n1&quot;</span>: nx, <span class="s">&quot;n2&quot;</span>: ny, <span class="s">&quot;mean1&quot;</span>: mx, <span class="s">&quot;mean2&quot;</span>: my, <span class="s">&quot;diff&quot;</span>: mx - my,
+            <span class="s">&quot;t&quot;</span>: t, <span class="s">&quot;df&quot;</span>: df, <span class="s">&quot;p&quot;</span>: p, <span class="s">&quot;cohen_d&quot;</span>: (mx - my) / pooled <span class="k">if</span> pooled <span class="k">else</span> 0.0}
+
+
+<span class="k">def</span> bh_fdr(items):
+    <span class="s">&quot;&quot;&quot;items: [(key, p)]，返回 {key: q}。&quot;&quot;&quot;</span>
+    order = sorted(items, key=<span class="k">lambda</span> kv: kv[1])
+    m = len(order)
+    out = {}
+    prev = 1.0
+    <span class="k">for</span> i <span class="k">in</span> range(m - 1, -1, -1):
+        key, p = order[i]
+        prev = min(prev, p * m / (i + 1))
+        out[key] = prev
+    <span class="k">return</span> out
+
+</pre>
+    </figure><p>对有判定作用的检查，验算构造故意违反约束的明细副本并确认能报错，同时保留完整正确结果。比如把折号改成 6、把 OOF 概率改成 1.5、把满意度等级整体加一，都会触发对应检查失败。这一步证明检查不是“永远通过”的装饰。</p><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">AUC、混淆矩阵与 ROC 节点：页面交互与验算共用同一来源</span><span class="fn">common.py · L415–468</span></figcaption>
+      <pre class="code"><span class="k">def</span> auc_score(y, prob):
+    pairs = sorted(zip(prob, y))
+    rank_sum = 0.0
+    i = 0
+    <span class="k">while</span> i &lt; len(pairs):
+        j = i
+        <span class="k">while</span> j + 1 &lt; len(pairs) <span class="k">and</span> pairs[j + 1][0] == pairs[i][0]:
+            j += 1
+        avg_rank = (i + j) / 2.0 + 1.0
+        rank_sum += avg_rank * sum(v <span class="k">for</span> _, v <span class="k">in</span> pairs[i:j + 1])
+        i = j + 1
+    n_pos = sum(y)
+    n_neg = len(y) - n_pos
+    <span class="k">if</span> <span class="k">not</span> n_pos <span class="k">or</span> <span class="k">not</span> n_neg:
+        <span class="k">return</span> float(<span class="s">&quot;nan&quot;</span>)
+    <span class="k">return</span> (rank_sum - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg)
+
+
+<span class="k">def</span> confusion(y, prob, threshold=0.5):
+    tp = sum(1 <span class="k">for</span> a, p <span class="k">in</span> zip(y, prob) <span class="k">if</span> a == 1 <span class="k">and</span> p &gt;= threshold)
+    fp = sum(1 <span class="k">for</span> a, p <span class="k">in</span> zip(y, prob) <span class="k">if</span> a == 0 <span class="k">and</span> p &gt;= threshold)
+    fn = sum(1 <span class="k">for</span> a, p <span class="k">in</span> zip(y, prob) <span class="k">if</span> a == 1 <span class="k">and</span> p &lt; threshold)
+    tn = sum(1 <span class="k">for</span> a, p <span class="k">in</span> zip(y, prob) <span class="k">if</span> a == 0 <span class="k">and</span> p &lt; threshold)
+    sens = tp / (tp + fn) <span class="k">if</span> tp + fn <span class="k">else</span> 0.0
+    spec = tn / (tn + fp) <span class="k">if</span> tn + fp <span class="k">else</span> 0.0
+    prec = tp / (tp + fp) <span class="k">if</span> tp + fp <span class="k">else</span> 0.0
+    f1 = 2 * prec * sens / (prec + sens) <span class="k">if</span> prec + sens <span class="k">else</span> 0.0
+    <span class="k">return</span> {<span class="s">&quot;tp&quot;</span>: tp, <span class="s">&quot;fp&quot;</span>: fp, <span class="s">&quot;fn&quot;</span>: fn, <span class="s">&quot;tn&quot;</span>: tn, <span class="s">&quot;sensitivity&quot;</span>: sens,
+            <span class="s">&quot;specificity&quot;</span>: spec, <span class="s">&quot;precision&quot;</span>: prec, <span class="s">&quot;f1&quot;</span>: f1,
+            <span class="s">&quot;accuracy&quot;</span>: (tp + tn) / len(y)}
+
+
+<span class="k">def</span> roc_curve(y, prob):
+    points = sorted(zip(prob, y), reverse=<span class="k">True</span>)
+    n_pos, n_neg = sum(y), len(y) - sum(y)
+    tp = fp = 0
+    out = [{<span class="s">&quot;threshold&quot;</span>: <span class="k">None</span>, <span class="s">&quot;tp&quot;</span>: 0, <span class="s">&quot;fp&quot;</span>: 0, <span class="s">&quot;fn&quot;</span>: n_pos, <span class="s">&quot;tn&quot;</span>: n_neg,
+            <span class="s">&quot;precision&quot;</span>: 0.0, <span class="s">&quot;recall&quot;</span>: 0.0, <span class="s">&quot;f1&quot;</span>: 0.0, <span class="s">&quot;specificity&quot;</span>: 0.0}]
+    <span class="k">for</span> score, label <span class="k">in</span> points:
+        <span class="k">if</span> label:
+            tp += 1
+        <span class="k">else</span>:
+            fp += 1
+        precision = tp / (tp + fp)
+        recall = tp / n_pos
+        specificity = (n_neg - fp) / n_neg
+        f1 = 2 * precision * recall / (precision + recall) <span class="k">if</span> precision + recall <span class="k">else</span> 0.0
+        out.append({<span class="s">&quot;threshold&quot;</span>: score, <span class="s">&quot;tp&quot;</span>: tp, <span class="s">&quot;fp&quot;</span>: fp,
+                    <span class="s">&quot;fn&quot;</span>: n_pos - tp, <span class="s">&quot;tn&quot;</span>: n_neg - fp,
+                    <span class="s">&quot;precision&quot;</span>: precision, <span class="s">&quot;recall&quot;</span>: recall,
+                    <span class="s">&quot;specificity&quot;</span>: specificity, <span class="s">&quot;f1&quot;</span>: f1})
+    <span class="k">return</span> out
+
+</pre>
+    </figure><p>运行 <span class="mono">python 验算/audit.py</span> 应以 JSON 输出 18 项检查。若报告失败，先看 evidence 里给出的实测数字，再回到对应分问脚本修源头；不要在页面里直接改数字掩盖问题。</p><h3>结果绑定（指导书正文）</h3><table class="tbl"><thead><tr><th>结果绑定键</th><th>本次实算</th></tr></thead><tbody><tr><td>sample-n</td><td><span data-mm-value="sample-n">1,245 例</span></td></tr><tr><td>q1-intra-r</td><td><span data-mm-value="q1-intra-r">17.92%</span></td></tr><tr><td>q1-auc</td><td><span data-mm-value="q1-auc">0.742 AUC</span></td></tr><tr><td>q2-unadj</td><td><span data-mm-value="q2-unadj">36 项</span></td></tr><tr><td>q2-adj</td><td><span data-mm-value="q2-adj">27 项</span></td></tr><tr><td>q3-rmse</td><td><span data-mm-value="q3-rmse">2.53 IPI</span></td></tr><tr><td>q4-or</td><td><span data-mm-value="q4-or">1.118 logOR</span></td></tr><tr><td>q4-r2</td><td><span data-mm-value="q4-r2">0.218 R2</span></td></tr></tbody></table><h3>结果绑定（根目录副本）</h3><table class="tbl"><thead><tr><th>结果绑定键</th><th>本次实算</th></tr></thead><tbody><tr><td>sample-n</td><td><span data-mm-value="sample-n">1,245 例</span></td></tr><tr><td>q1-intra-r</td><td><span data-mm-value="q1-intra-r">17.92%</span></td></tr><tr><td>q1-auc</td><td><span data-mm-value="q1-auc">0.742 AUC</span></td></tr><tr><td>q2-unadj</td><td><span data-mm-value="q2-unadj">36 项</span></td></tr><tr><td>q2-adj</td><td><span data-mm-value="q2-adj">27 项</span></td></tr><tr><td>q3-rmse</td><td><span data-mm-value="q3-rmse">2.53 IPI</span></td></tr><tr><td>q4-or</td><td><span data-mm-value="q4-or">1.118 logOR</span></td></tr><tr><td>q4-r2</td><td><span data-mm-value="q4-r2">0.218 R2</span></td></tr></tbody></table>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="s6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">结论边界与迁移</span>
+    </div>
+    <p>四问的结论强度并不相同。不良反应率差与显著性检验最稳；术中预判有中等区分度，术后预判很弱；生命体征差异在调整后仍有相当一部分显著，但只能说“已测因素解释不了”，不能证明是新药造成；IPI 预测相对朴素基线有明显误差下降，却几乎没有解释个体方差；满意度模型能给出方向，但伪 R² 只有 0.218。</p><figure class="fig">
+      <figcaption><span class="cn">代码 13</span><span class="tt">有序模型与概率换算：支撑问题四的可复现实现</span><span class="fn">common.py · L506–562</span></figcaption>
+      <pre class="code"><span class="k">def</span> log_likelihood_ordinal(thresholds, beta, X, y):
+    <span class="s">&quot;&quot;&quot;比例优势模型：P(Y&gt;j)=sigmoid(theta_j + x&#x27;beta)，j=1..K-1。&quot;&quot;&quot;</span>
+    total = 0.0
+    <span class="k">for</span> row, label <span class="k">in</span> zip(X, y):
+        <span class="k">for</span> j, theta <span class="k">in</span> enumerate(thresholds):
+            z = theta + sum(b * x <span class="k">for</span> b, x <span class="k">in</span> zip(beta, row))
+            z = max(-35.0, min(35.0, z))
+            <span class="k">if</span> label &gt; j:
+                total += math.log(sigmoid(z) + 1e-12)
+            <span class="k">else</span>:
+                total += math.log(1 - sigmoid(z) + 1e-12)
+    <span class="k">return</span> total
+
+
+<span class="k">def</span> ordinal_fit(X, y, levels=5, lam=0.5, lr=0.08, max_iter=450):
+    <span class="s">&quot;&quot;&quot;梯度上升拟合比例优势模型；阈值用 -inf&lt;theta1&lt;...&lt;theta4 的自然参数。&quot;&quot;&quot;</span>
+    K = levels - 1
+    thresholds = [math.log((K - j) / (j + 1)) <span class="k">for</span> j <span class="k">in</span> range(K)]
+    beta = [0.0] * len(X[0])
+    <span class="k">for</span> _ <span class="k">in</span> range(max_iter):
+        g_theta = [0.0] * K
+        g_beta = [0.0] * len(beta)
+        <span class="k">for</span> row, label <span class="k">in</span> zip(X, y):
+            <span class="k">for</span> j <span class="k">in</span> range(K):
+                z = thresholds[j] + sum(b * x <span class="k">for</span> b, x <span class="k">in</span> zip(beta, row))
+                p = sigmoid(z)
+                residual = (1.0 <span class="k">if</span> label &gt; j <span class="k">else</span> 0.0) - p
+                g_theta[j] += residual
+                <span class="k">for</span> a, value <span class="k">in</span> enumerate(row):
+                    g_beta[a] += residual * value
+        <span class="k">for</span> a <span class="k">in</span> range(len(beta)):
+            g_beta[a] -= lam * beta[a] <span class="k">if</span> a <span class="k">else</span> 0.0
+        scale = max(1.0, max(abs(g) <span class="k">for</span> g <span class="k">in</span> g_theta + g_beta))
+        step = lr / scale
+        thresholds = [t + step * g <span class="k">for</span> t, g <span class="k">in</span> zip(thresholds, g_theta)]
+        beta = [b + step * g <span class="k">for</span> b, g <span class="k">in</span> zip(beta, g_beta)]
+        <span class="c"># 保持阈值单调</span>
+        <span class="k">for</span> j <span class="k">in</span> range(1, K):
+            <span class="k">if</span> thresholds[j] &lt;= thresholds[j - 1] + 1e-4:
+                thresholds[j] = thresholds[j - 1] + 1e-4
+    <span class="k">return</span> {<span class="s">&quot;thresholds&quot;</span>: thresholds, <span class="s">&quot;beta&quot;</span>: beta,
+            <span class="s">&quot;loglik&quot;</span>: log_likelihood_ordinal(thresholds, beta, X, y)}
+
+
+<span class="k">def</span> ordinal_probs(params, row, levels=5):
+    cum = [sigmoid(params[<span class="s">&quot;thresholds&quot;</span>][j] + sum(b * x <span class="k">for</span> b, x <span class="k">in</span> zip(params[<span class="s">&quot;beta&quot;</span>], row)))
+           <span class="k">for</span> j <span class="k">in</span> range(levels - 1)]
+    probs = []
+    prev = 1.0
+    <span class="k">for</span> value <span class="k">in</span> cum:
+        probs.append(prev - value)
+        prev = value
+    probs.append(prev)
+    <span class="k">return</span> probs
+
+
+<span class="c"># ---------------- 输出 ----------------</span></pre>
+    </figure><p>把这些结论搬到别的题时，真正可迁移的是结构：先锁定题面允许的输入输出边界，再选与结局量纲匹配的模型，最后用独立验算把“算出来了”和“算对了”分开。具体阈值、样本量、药物名称和医学解释都必须由新题数据重新确定，不能照抄。</p><p>交付包中的成果页、动画、指导书与复现页都从同一份 results.json 取数。改动任何一个结果数字后，需要同步重生成六处产物再跑统一验收；只改页面会让数字绑定与明细脱钩，验收会直接报出不一致。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

@@ -3,90 +3,740 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>技术问答社区重复问题识别 · 实训指导书</title>
+<title>马赛克瓷砖选色问题 · 实训指导书</title>
 <style>
-:root{--teal:#12a594;--teal-d:#0b6e68;--cyan:#1e9fc4;--ink:#0b3d3a;--ink2:#57727c;--muted:#8aa5a2;--line:#d9e9e9;--bg:#f4fbfa;--card:#fff;--amber:#e0a04a;--rust:#b8543a}
-*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
-.page{max-width:920px;margin:0 auto;padding:40px 28px 60px}
-.topbar{background:linear-gradient(120deg,#0b6e68,#1e9fc4);color:#fff;padding:26px 32px;border-radius:16px;margin-bottom:24px}
-.topbar .kick{font-size:12px;letter-spacing:.14em;opacity:.85;font-weight:600}
-.topbar h1{font-size:24px;margin-top:6px;line-height:1.4}
-.topbar .sub{font-size:13px;opacity:.9;margin-top:6px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 26px;margin-bottom:18px;box-shadow:0 4px 18px rgba(11,110,104,.07)}
-.card h2{font-size:17px;color:var(--teal-d);margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
-.card h3{font-size:14.5px;color:var(--teal-d);margin:14px 0 6px}
-.card p{font-size:13.5px;color:var(--ink2);margin-bottom:8px}
-.card ul,.card ol{padding-left:22px;font-size:13.5px;color:var(--ink2)}
-.card li{margin-bottom:5px}
-.formula{font-family:"Cambria Math",Georgia,serif;background:#f7fcfb;border:1px dashed var(--line);border-radius:10px;padding:12px 18px;font-size:14px;line-height:2.1;margin:10px 0}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-align:center}
-.kpi .k{font-size:11.5px;color:var(--muted);font-weight:600}
-.kpi .v{font-size:24px;font-weight:800;color:var(--teal-d);font-variant-numeric:tabular-nums;margin:3px 0}
-.kpi .d{font-size:11px;color:var(--ink2)}
-.tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
-.tbl th{background:#f0faf8;color:var(--teal-d);padding:8px 10px;text-align:left;border:1px solid var(--line)}
-.tbl td{padding:8px 10px;border:1px solid var(--line);color:var(--ink2)}
-.tbl tr.hl td{background:#eef8f6;color:var(--teal-d);font-weight:700}
-.tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;background:#eef8f6;color:var(--teal-d);font-weight:700;border:1px solid var(--line);margin-right:6px}
-.note{font-size:12px;color:var(--muted);margin-top:10px}
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
 </style>
 </head>
 <body>
-<div class="page">
-<div class="topbar"><div class="kick">CASE GUIDE / 实训指导书</div><h1>技术问答社区重复问题识别 · 实训指导书</h1><div class="sub">TF-IDF 三特征 → 逻辑回归重复概率 → 粗排 200 概率重排 Top-10</div></div>
+<div id="bar"></div>
 
-<div class="card"><h2>一、题目重述与信息结构</h2>
-<p>技术问答平台上，新用户提出的问题可能早已被解答过，但关键词搜索难以把它们关联起来，于是平台需要一个<b>自动标重系统</b>：判断新问题与库存问题是否重复，并找出最像的那几条。本案例基于附件的真实问答数据完成两问：</p>
-<ul>
-<li><b>问题一</b>：对样本问题组输出「重复问题的概率」，并按宏平均 F1 评价分类效果——先给每类的查准率 P<sub>i</sub>、查全率 R<sub>i</sub>，再对两类的 F1 取平均；</li>
-<li><b>问题二</b>：对目标问题，从附件问题列表中给出重复概率最大的前 10 个问题编号，按 R = N<sub>detected</sub> / N<sub>total</sub> 评价（K=10，无重复不计分）。</li>
-</ul>
-<p><b>两问是一条链</b>：问题一给出「重复概率」的度量口径，问题二把同一口径从「判断给定配对」推广到「全库排序」。如果排序用另一套相似度（比如只用余弦），两问的口径就不一致了。</p>
-<p class="note">题眼在数据口径：题面把附件 2 描述成「两两配对」，而实际 CSV 是 <code>questionID, duplicates, label</code> 的一对多列表，且 label=0 行不自带配对编号——负样本必须自己构造，这是本案例最重要的建模假设。</p></div>
-
-<div class="card"><h2>二、参数假设与数据基础</h2>
-<h3>2.1 附件数据</h3>
-<table class="tbl"><thead><tr><th>附件</th><th>字段</th><th>规模</th><th>说明</th></tr></thead><tbody>
-<tr><td>附件 1</td><td>id / text / translated</td><td>7294 条问题记录</td><td>英文原文 + 中文译文；CSV 是多行文本字段，物理行数 10.5 万，以解析后的记录数为准</td></tr>
-<tr><td>附件 2</td><td>questionID / duplicates / label</td><td>7211 条配对</td><td>label=1 共 988 条（自带真实重复编号），label=0 共 6223 条（无配对编号）</td></tr>
-</tbody></table>
-<p>正负例约 <b>1 : 6.3</b>，明显不平衡——这直接解释了问题一里「类 1 召回偏低」的现象。</p>
-<h3>2.2 关键假设与超参数</h3>
-<ul>
-<li><b>负样本构造</b>：label=0 行用固定种子（2021+1）从全库随机配一个其它问题，可复现；</li>
-<li><b>分词</b>：小写化后取 <code>[a-z0-9]+</code>；词过滤 df ∈ [2, 0.5N]，得词表 <b>11128</b>；</li>
-<li><b>训练 / 测试</b>：固定种子 shuffle 后 8:2 切分，训练 5768 组、测试 1443 组；</li>
-<li><b>逻辑回归</b>：三特征标准化，300 轮梯度下降，学习率 0.4，L2=1e-4，判定阈值 0.5。</li>
-</ul>
-<div class="formula">TF-IDF：w(t,d) = (1 + ln tf) · ln((N+1)/(df+1))，向量按 2-范数归一<br>三特征：x = [ cosine(v₁,v₂), Jaccard(S₁,S₂), |S₁∩S₂| / min(|S₁|,|S₂|) ]<br>宏平均 F1 = ½·F1(类0) + ½·F1(类1)</div>
-<p class="note">纯标准库实现（re / csv / math），不依赖 numpy / sklearn——好处是每个公式都对应一段可读代码，方便逐行核对。</p></div>
-
-<div class="card"><h2>三、模型骨架：三特征分类 → 两阶段排序</h2>
-<p>问题一是<b>配对分类</b>：对每个问题组算三个文本相似特征，喂给逻辑回归输出重复概率。问题二是<b>全库检索</b>：直接对 7294 个候选逐一算特征代价太高，所以用倒排索引先取「有共同词」的候选，余弦粗排前 200，再对这 200 个候选算三特征、用问题一的模型输出概率重排，取前 10。</p>
-<div class="formula">问题一：p(重复 | x) = σ(w·x + b)<br>问题二：Top-10 = Top10( 重排( 粗排200( 余弦降序 ) ) )<br>召回 R = N_detected / N_total（K=10，样本无重复不计分）</div>
-<p>两阶段的设计动机：题目第二问要的是「重复概率最大的前 10」，直接按余弦排序与分类口径不一致；而把全库 7294 个候选都过一遍特征工程的代价又不可控——倒排索引 + 粗排 200 把平均候选规模压到 <b>6901</b>，重排开销只剩 200 次。</p>
-<p class="note">粗排窗口 200 是超参数：太小会漏掉真重复，太大重排变慢。它对召回的影响写进了成果页的灵敏度分析。</p></div>
-
-<div class="card"><h2>四、两问结果速览</h2>
-<div class="kpis">
-<div class="kpi"><div class="k">问题记录</div><div class="v">7294</div><div class="d">配对 7211 组</div></div>
-<div class="kpi"><div class="k">词表</div><div class="v">11128</div><div class="d">df ∈ [2, 0.5N]</div></div>
-<div class="kpi"><div class="k">宏平均 F1</div><div class="v">0.8628</div><div class="d">阈值 0.5</div></div>
-<div class="kpi"><div class="k">Top-10 召回 R</div><div class="v">0.5667</div><div class="d">30 目标命中 17</div></div>
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 十三届华中杯 A 题 · 马赛克瓷砖选色问题</div>
 </div>
-<table class="tbl"><thead><tr><th>问题</th><th>建模要点</th><th>核心方法</th><th>结果</th></tr></thead><tbody>
-<tr><td><b>问题一</b></td><td>配对重复分类</td><td>三特征 + 逻辑回归</td><td>宏平均 F1 0.8628；类 0 F1=0.9669 / 类 1 F1=0.7586</td></tr>
-<tr class="hl"><td><b>问题二</b></td><td>全库 Top-10 检索</td><td>粗排 200 + 概率重排</td><td>R = 0.5667（命中 17 / 30），平均候选 6901</td></tr>
-</tbody></table>
-<p>问题一的瓶颈在<b>正例召回 0.6633</b>：1:6.3 的不平衡让模型偏向负类，抬高阈值能换召回但伤查准，成果页的灵敏度表给了具体数字。问题二的 30 个目标里 17 个在 Top-10 命中，未命中的多为「文本弱相关但同标签」的重复对——它们靠语义而非词面相似，这正是 TF-IDF 方法的天花板，也是论文里讨论改进方向（词向量 / 语义模型）的依据。</p></div>
 
-<div class="card"><h2>五、复现入口</h2>
-<p>打开 <span class="tag">p13_case-p13_replay_v2.html</span> 走完整解题复盘；或打开 <span class="tag">animation/global.html</span> 看数据规模与两问结果的演示。</p>
-<p>结果文件用脚本生成，默认不写盘：</p>
-<div class="formula">python 01_数据核对与问题一_重复概率.py --data-dir &lt;赛题附件目录&gt; --write-results --out-dir output<br>python 02_问题二_Top10召回.py --data-dir &lt;赛题附件目录&gt; --model output/model.pkl --write-results --out-dir output<br>python duplicate_detection.py --data-dir &lt;赛题附件目录&gt;（单文件一键版，两问一起跑）</div>
-<p class="note">01 产出 predictions.csv 与 model.pkl，02 复用同一模型保证两问口径一致；页面上的 F1 / R 与脚本输出完全一致，可互相校验。</p></div>
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>马赛克瓷砖选色问题 · 实训指导书</h1>
+    <p class="lead">这道实训题把「选颜色相近的瓷砖」拆成三件事：给 416 种原图颜色逐色配编号，在不考虑成本时决定优先补哪些颜色，最后在研发成本相同的条件下给出停产建议。三问共用一张 22 色板与同一个色差口径，后一问直接消费前一问的结果。本指导书按 TIPDM 六节组织：先立目标和环境，再带着你读懂题面与数据，然后逐问建模、写代码、跑结果，最后做独立验算与灵敏度分析。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">待匹配原色</div><div class="v num">416</div><div class="d">附件2 的 216 色 + 附件3 的 200 色</div></div><div class="kpi"><div class="k">现有瓷砖</div><div class="v num">22</div><div class="d">附件1 固定色板</div></div><div class="kpi"><div class="k">色差口径</div><div class="v num">CIE76</div><div class="d">Lab 空间欧氏距离</div></div><div class="kpi"><div class="k">建议新增</div><div class="v num">2</div><div class="d">成本-效果拐点</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容 · 题面与口径</a></li><li><a href="#a4">实训步骤 · 三问建模与实现</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">TIPDM·Target</span>
+    </div>
+    
+<p>完成本实训后，你应当能独立完成三件事，并且说清楚每一步的依据。第一，把「颜色接近」这种主观描述变成一个可计算的距离公式，用最近邻规则给每种原色配一个瓷砖编号，并按附件4的格式写出提交文件。第二，把「优先增加哪些颜色」重新表述成色空间里的设施选址问题，用贪心加质心精修求出增加 1 到 10 种颜色的 RGB 编码，并解释为什么第一色的收益远高于后面各色。第三，在每种新色研发成本相同的条件下，用边际收益递减与拐点分析给出停产建议，并用灵敏度分析检验结论稳不稳。</p>
+<p>除了结果，本实训更看重两件事。一是口径意识：题目没有指定色差公式，你必须自己选、自己写清楚，并且用对照口径检查结果会不会翻转。二是可复算意识：每一问都要有独立验算，验算脚本要另写一份色差实现、直接读原始附件和交付结果，而不是调用求解器的函数来「自己验自己」。</p>
+<p>三个实训产出分别是：两份选色提交文件 result1.csv 与 result2.csv；一张新增色序列表 new_colors.csv 及表现力指标表；一份成本-效果表 cost_effect.csv 与建议说明。它们都由一个入口脚本一次跑出，改任何数字都能重生成全部页面。</p>
+<p>代码从零开始读并不难，但要把三问的关系读出来：common.py 是唯一的色差引擎，q1.py 产出基线，q2.py 在基线上加色，q3.py 直接消费 q2 的边际序列。任何一问私自建一套色差函数，三问的数字就接不上，后面所有 Δ 都失去意义。这是本案例最重要的工程约束，也是评分里「模型一致性」看的东西。</p>
+
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">TIPDM·Environment</span>
+    </div>
+    
+<p>运行本案例只需要 Python 3.10 及以上版本，全部代码使用标准库实现，不依赖 numpy、pandas 或 matplotlib。附件读取用 csv 模块，颜色转换与色差计算用 math 模块，结果输出用 json 与 csv。这样安排的好处是复现者零安装：把代码目录和附件目录拷到任何有 Python 的机器上，按下面的命令就能跑出完全一致的结果。</p>
+<p>一键运行入口是代码目录下的 run_all.py。在命令行进入代码目录后执行 python run_all.py，脚本会依次调用三问的建模函数，把结果写到代码目录的 results 子目录。如果只想跑某一问，也可以单独执行 q1.py、q2.py 或 q3.py，它们各自会写出对应结果文件。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">一键运行入口：三问串联并汇总 results.json</span><span class="fn">代码/run_all.py · L18–63</span></figcaption>
+      <pre class="code"><span class="k">def</span> build():
+    start = time.perf_counter()
+    cm.ensure_dirs()
+    answer1 = q1.build_answer()
+    answer2 = q2.build_answer()
+    answer3 = q3.build_answer()
+    <span class="c"># 展示口径：把 0-1 的比例补成 0-100 的百分比字段，供页面数字绑定统一取用</span>
+    <span class="k">for</span> key <span class="k">in</span> (<span class="s">&quot;image1&quot;</span>, <span class="s">&quot;image2&quot;</span>):
+        rate = answer1[key][<span class="s">&quot;agreement&quot;</span>][<span class="s">&quot;rate&quot;</span>]
+        answer1[key][<span class="s">&quot;agreement&quot;</span>][<span class="s">&quot;pct&quot;</span>] = round(rate * 100, 2)
+    <span class="k">for</span> step <span class="k">in</span> answer2[<span class="s">&quot;sequence&quot;</span>]:
+        step[<span class="s">&quot;coverage5_pct&quot;</span>] = round(step[<span class="s">&quot;coverage5&quot;</span>] * 100, 2)
+    answer3[<span class="s">&quot;improvement_pct&quot;</span>] = round(
+        (answer3[<span class="s">&quot;baseline&quot;</span>] - answer3[<span class="s">&quot;objective_at_recommend&quot;</span>]) / answer3[<span class="s">&quot;baseline&quot;</span>] * 100, 2)
+    answer3[<span class="s">&quot;final_improvement_pct&quot;</span>] = round(
+        (answer2[<span class="s">&quot;baseline&quot;</span>] - answer2[<span class="s">&quot;sequence&quot;</span>][-1][<span class="s">&quot;objective&quot;</span>]) / answer2[<span class="s">&quot;baseline&quot;</span>] * 100, 2)
+    elapsed = time.perf_counter() - start
+    payload = {
+        <span class="s">&quot;problem1&quot;</span>: answer1,
+        <span class="s">&quot;problem2&quot;</span>: answer2,
+        <span class="s">&quot;problem3&quot;</span>: answer3,
+        <span class="s">&quot;meta&quot;</span>: {
+            <span class="s">&quot;runtime_s&quot;</span>: round(elapsed, 3),
+            <span class="s">&quot;n_tiles&quot;</span>: len(cm.TILE_RGB),
+            <span class="s">&quot;metric_primary&quot;</span>: <span class="s">&quot;CIE76 (CIE-L*ab)&quot;</span>,
+            <span class="s">&quot;metric_control&quot;</span>: <span class="s">&quot;sRGB Euclidean&quot;</span>,
+            <span class="s">&quot;demand_colors&quot;</span>: answer2[<span class="s">&quot;n_demand&quot;</span>],
+            <span class="s">&quot;assumption&quot;</span>: <span class="s">&quot;Lab 主口径用于选色与新增色优化；22 色现有瓷砖固定不变；新增色成本同为一单位&quot;</span>,
+        },
+    }
+    cm.write_json(cfg.RESULT_DIR / <span class="s">&quot;results.json&quot;</span>, payload)
+    <span class="k">return</span> payload
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    payload = build()
+    print(json.dumps({
+        <span class="s">&quot;runtime_s&quot;</span>: payload[<span class="s">&quot;meta&quot;</span>][<span class="s">&quot;runtime_s&quot;</span>],
+        <span class="s">&quot;image1_n&quot;</span>: payload[<span class="s">&quot;problem1&quot;</span>][<span class="s">&quot;image1&quot;</span>][<span class="s">&quot;n&quot;</span>],
+        <span class="s">&quot;image2_n&quot;</span>: payload[<span class="s">&quot;problem1&quot;</span>][<span class="s">&quot;image2&quot;</span>][<span class="s">&quot;n&quot;</span>],
+        <span class="s">&quot;lab_mean&quot;</span>: round(payload[<span class="s">&quot;problem1&quot;</span>][<span class="s">&quot;combined&quot;</span>][<span class="s">&quot;mean_lab_distance&quot;</span>], 4),
+        <span class="s">&quot;baseline&quot;</span>: round(payload[<span class="s">&quot;problem2&quot;</span>][<span class="s">&quot;baseline&quot;</span>], 4),
+        <span class="s">&quot;final_objective&quot;</span>: round(payload[<span class="s">&quot;problem2&quot;</span>][<span class="s">&quot;sequence&quot;</span>][-1][<span class="s">&quot;objective&quot;</span>], 4),
+        <span class="s">&quot;recommended_k&quot;</span>: payload[<span class="s">&quot;problem3&quot;</span>][<span class="s">&quot;recommended_k&quot;</span>],
+    }, ensure_ascii=<span class="k">False</span>))
+    sys.stdout.flush()</pre>
+    </figure>
+<p>Windows 用户如果遇到中文乱码，在命令前加环境变量 PYTHONUTF8=1；验收器已经自动设置这个变量，所以正常验收不用管。路径全部集中在 case_config.py 顶部的「路径设置｜只改这里」一段，本地、服务器和教学沙箱三种环境各有一套目录约定，改代码时不要在各问脚本里硬编码绝对路径。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">路径配置：只需修改这一段</span><span class="fn">代码/case_config.py · L1–26</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;案例环境与路径。复制到案例的代码目录，与各问脚本一起交付。&quot;&quot;&quot;</span>
+
+<span class="k">import</span> os
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+
+<span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 平台分配后手填，例如 &quot;p12&quot;。待定时留空</span>
+SERVER_WORKSPACE_ROOT = Path(<span class="s">&quot;/data/data/workspaces/cab4a2df-23fa-4ad9-b6f0-5012c1e42bff&quot;</span>)
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;results&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output/results&quot;</span>
+<span class="c"># ============================================================</span>
+
+
+_local_only = os.environ.get(<span class="s">&quot;MM_CASE_LOCAL_ONLY&quot;</span>) == <span class="s">&quot;1&quot;</span>
+_sandbox_workspace = <span class="s">&quot;&quot;</span> <span class="k">if</span> _local_only <span class="k">else</span> os.environ.get(<span class="s">&quot;SMYY_WORKSPACE&quot;</span>, <span class="s">&quot;&quot;</span>)</pre>
+    </figure>
+<p>独立验算脚本放在验算目录，运行 python audit.py 会输出一份 JSON，逐项报告检查是否通过。浏览器端的版式与动效探针需要 Node.js 22 以上和 Chrome 或 Edge，这是验收环节用的，建模本身不依赖浏览器。所有 HTML 都是单文件、内联图形，双击即可离线打开。</p>
+
+  </section>
+
+  <!-- ============ 三 实训内容 · 题面与口径 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容 · 题面与口径</h2><span class="fc">TIPDM·Content</span>
+    </div>
+    
+<p>先把题面读成可执行的规则。附件1给出 22 种瓷砖的 RGB 编码，编号 1 到 22；附件2是图像1的 216 种颜色，附件3是图像2的 200 种颜色，合计 416 种待匹配原色；附件4规定提交文件只写瓷砖编号，不写 RGB 值。问题一逐色求最近瓷砖；问题二只考虑表现力，分别给出同时增加 1 到 10 种颜色的 RGB；问题三假设每种新色成本相同，综合成本与效果给建议。</p>
+<p>题面留了一个关键空档：它说「颜色最接近」，却没指定距离公式。这一步必须自己补。常见的两个选择是 sRGB 空间的欧氏距离和 Lab 空间的 CIE76 色差。前者的好处是直观，坏处是把亮度和色相混在一起；后者经过感知均匀化，更接近人眼判断「接近」的方式。本案例选 CIE76 作主口径，把 sRGB 欧氏距离留作对照。</p>
+<p>这个选择不是随手的。两图的主口径与对照口径选色一致率分别只有 56.0% 和 63.5%，也就是说换一种距离公式，接近四成的颜色会选到不同编号。如果不在方法里写清楚口径，读者无法判断结果反映的是原图颜色结构还是度量选择。这就是口径对照必须写进建模说明的原因。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">色差引擎：sRGB 转 Lab 与两种距离</span><span class="fn">代码/common.py · L35–77</span></figcaption>
+      <pre class="code"><span class="k">def</span> srgb_to_linear(channel):
+    value = channel / 255.0
+    <span class="k">return</span> value / 12.92 <span class="k">if</span> value &lt;= 0.04045 <span class="k">else</span> ((value + 0.055) / 1.055) ** 2.4
+
+
+<span class="k">def</span> rgb_to_lab(rgb):
+    r, g, b = (srgb_to_linear(channel) <span class="k">for</span> channel <span class="k">in</span> rgb)
+    xyz = tuple(
+        100.0 * (m[0] * r + m[1] * g + m[2] * b) <span class="k">for</span> m <span class="k">in</span> _SRGB_M
+    )
+    f = []
+    <span class="k">for</span> value, white <span class="k">in</span> zip(xyz, _WHITE):
+        ratio = value / white
+        f.append(ratio ** (1.0 / 3.0) <span class="k">if</span> ratio &gt; _EPS <span class="k">else</span> (_KAPPA * ratio + 16.0) / 116.0)
+    <span class="k">return</span> (116.0 * f[1] - 16.0, 500.0 * (f[0] - f[1]), 200.0 * (f[1] - f[2]))
+
+
+<span class="k">def</span> ciede76(lab_a, lab_b):
+    <span class="k">return</span> math.sqrt(sum((a - b) ** 2 <span class="k">for</span> a, b <span class="k">in</span> zip(lab_a, lab_b)))
+
+
+<span class="k">def</span> rgb_euclid(rgb_a, rgb_b):
+    <span class="k">return</span> math.sqrt(sum((a - b) ** 2 <span class="k">for</span> a, b <span class="k">in</span> zip(rgb_a, rgb_b)))
+
+
+<span class="k">def</span> distance(color_a, color_b, metric=<span class="s">&quot;lab&quot;</span>):
+    <span class="s">&quot;&quot;&quot;统一色差入口。color 为 RGB 三元组，metric 取 lab 或 rgb。&quot;&quot;&quot;</span>
+    <span class="k">if</span> metric == <span class="s">&quot;lab&quot;</span>:
+        <span class="k">return</span> ciede76(rgb_to_lab(color_a), rgb_to_lab(color_b))
+    <span class="k">if</span> metric == <span class="s">&quot;rgb&quot;</span>:
+        <span class="k">return</span> rgb_euclid(color_a, color_b)
+    <span class="k">raise</span> ValueError(f&quot;unknown metric: {metric}&quot;)
+
+
+<span class="k">def</span> nearest_tile(rgb, metric=<span class="s">&quot;lab&quot;</span>):
+    <span class="s">&quot;&quot;&quot;返回 (瓷砖编号, 色差, 瓷砖RGB)。并列时取编号最小者。&quot;&quot;&quot;</span>
+    best = <span class="k">None</span>
+    <span class="k">for</span> tile_id, tile_rgb <span class="k">in</span> zip(TILE_IDS, TILE_RGB):
+        d = distance(rgb, tile_rgb, metric)
+        <span class="k">if</span> best <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> d &lt; best[1] - 1e-12 <span class="k">or</span> (abs(d - best[1]) &lt;= 1e-12 <span class="k">and</span> tile_id &lt; best[0]):
+            best = (tile_id, d, tile_rgb)
+    <span class="k">return</span> best
+</pre>
+    </figure>
+<p>读附件时有一个容易踩的坑：颜色字段形如 (0,20,39)，里面带逗号，直接用 csv.reader 会被拆成三列。正确做法是把第一个逗号之后的字段重新拼起来，再用正则提取三个整数。如果漏了这一步，程序会在解析第一行时抛 ValueError，或者更糟，静默读出错的颜色。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">附件读取与模板校验</span><span class="fn">代码/common.py · L86–111</span></figcaption>
+      <pre class="code"><span class="k">def</span> load_image_colors(filename, aliases=()):
+    <span class="s">&quot;&quot;&quot;读附件2/附件3的颜色列表，返回 [(序号, (r,g,b)), ...]。&quot;&quot;&quot;</span>
+    path = cfg.attachment_path(filename, *aliases)
+    rows = []
+    <span class="k">with</span> path.open(<span class="s">&quot;r&quot;</span>, encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> stream:
+        reader = csv.reader(stream)
+        header = next(reader)
+        <span class="k">if</span> [cell.strip() <span class="k">for</span> cell <span class="k">in</span> header[:2]] != [<span class="s">&quot;序号&quot;</span>, <span class="s">&quot;RGB&quot;</span>]:
+            <span class="k">raise</span> ValueError(f&quot;附件表头异常: {path.name} -&gt; {header}&quot;)
+        <span class="k">for</span> row <span class="k">in</span> reader:
+            <span class="k">if</span> <span class="k">not</span> row <span class="k">or</span> <span class="k">not</span> row[0].strip():
+                <span class="k">continue</span>
+            <span class="c"># RGB 字段形如 (0,20,39) 含逗号，被 csv 拆成多列，需重新拼接</span>
+            rgb_text = <span class="s">&quot;,&quot;</span>.join(cell.strip() <span class="k">for</span> cell <span class="k">in</span> row[1:])
+            rows.append((int(row[0]), parse_rgb(rgb_text)))
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> load_submission_template(filename):
+    <span class="s">&quot;&quot;&quot;读附件4给出的空结果模板，返回序号列表。&quot;&quot;&quot;</span>
+    path = cfg.attachment_path(filename)
+    <span class="k">with</span> path.open(<span class="s">&quot;r&quot;</span>, encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> stream:
+        reader = csv.reader(stream)
+        next(reader)
+        <span class="k">return</span> [int(row[0]) <span class="k">for</span> row <span class="k">in</span> reader <span class="k">if</span> row <span class="k">and</span> row[0].strip()]
+</pre>
+    </figure>
+<p>另一个坑是提交格式。附件4要求只写编号，而且要按附件的序号逐行对齐。做法是先读提交模板，拿到序号列表，再校验附件颜色列表的序号与模板完全一致；不一致就报错，而不是猜着填。这样生成的 result1.csv 和 result2.csv 才能保证序号连续、编号合法、列数正确。</p>
+
+  </section>
+
+  <!-- ============ 四 实训步骤 · 三问建模与实现 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤 · 三问建模与实现</h2><span class="fc">TIPDM·Procedure</span>
+    </div>
+    
+<h3>问题一：逐色最近邻</h3>
+<p>做什么：对 416 种原色，每种求它与 22 种瓷砖的色差，取最小者对应的编号，按模板写出两份提交文件。为什么这么做：最近邻是「最接近」最直接的数学翻译，而且不引入任何额外假设，结果容易被复核。做错会怎样：如果把色差换成相似度并取最大，或忘记并列时取小编号，结果会系统性偏移；把 RGB 值也写进提交文件则直接违反附件4。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">最近邻选色主函数</span><span class="fn">代码/q1.py · L14–29</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve_image(filename, alias, template, metric):
+    <span class="s">&quot;&quot;&quot;对单个附件逐色求最近瓷砖，返回逐行明细。&quot;&quot;&quot;</span>
+    colors = cm.load_image_colors(filename, (alias,))
+    expected = cm.load_submission_template(template)
+    <span class="k">if</span> [seq <span class="k">for</span> seq, _ <span class="k">in</span> colors] != expected:
+        <span class="k">raise</span> ValueError(f&quot;{filename} 的序号与提交模板不一致，无法按附件4对齐&quot;)
+    rows = []
+    <span class="k">for</span> seq, rgb <span class="k">in</span> colors:
+        tile_id, dist, tile_rgb = cm.nearest_tile(rgb, metric)
+        rows.append({
+            <span class="s">&quot;seq&quot;</span>: seq, <span class="s">&quot;rgb&quot;</span>: rgb, <span class="s">&quot;tile_id&quot;</span>: tile_id,
+            <span class="s">&quot;dist&quot;</span>: dist, <span class="s">&quot;tile_rgb&quot;</span>: tile_rgb,
+        })
+    <span class="k">return</span> rows
+
+</pre>
+    </figure>
+<p>写完最近邻后要立刻统计两件事：各瓷砖被选的次数，以及两种口径的选色一致率。前者能发现有没有闲置色，后者能量化口径敏感性。本案例 22 色全部被用到，高频色集中在编号 11、5、10，说明原图色在某些色区聚集。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">问题一汇总：口径对照与覆盖统计</span><span class="fn">代码/q1.py · L83–124</span></figcaption>
+      <pre class="code"><span class="k">def</span> build_answer():
+    <span class="s">&quot;&quot;&quot;返回问题一的完整结果对象（不落盘，供 run_all 汇总）。&quot;&quot;&quot;</span>
+    result = {}
+    <span class="k">for</span> key, filename, alias, template, out_name, detail_name <span class="k">in</span> [
+        (<span class="s">&quot;image1&quot;</span>, <span class="s">&quot;附件2：图像1颜色列表.txt&quot;</span>, <span class="s">&quot;附件2&quot;</span>, <span class="s">&quot;result1.txt&quot;</span>, <span class="s">&quot;result1.csv&quot;</span>, <span class="s">&quot;detail1.csv&quot;</span>),
+        (<span class="s">&quot;image2&quot;</span>, <span class="s">&quot;附件3：图像2颜色列表.txt&quot;</span>, <span class="s">&quot;附件3&quot;</span>, <span class="s">&quot;result2.txt&quot;</span>, <span class="s">&quot;result2.csv&quot;</span>, <span class="s">&quot;detail2.csv&quot;</span>),
+    ]:
+        lab_rows = solve_image(filename, alias, template, <span class="s">&quot;lab&quot;</span>)
+        rgb_rows = solve_image(filename, alias, template, <span class="s">&quot;rgb&quot;</span>)
+        write_submission(lab_rows, out_name)
+        write_detail(lab_rows, detail_name)
+        colors = [row[<span class="s">&quot;rgb&quot;</span>] <span class="k">for</span> row <span class="k">in</span> lab_rows]
+        freq = tile_frequency(lab_rows)
+        result[key] = {
+            <span class="s">&quot;n&quot;</span>: len(lab_rows),
+            <span class="s">&quot;submission&quot;</span>: out_name,
+            <span class="s">&quot;lab_summary&quot;</span>: cm.palette_distance_summary(colors, <span class="s">&quot;lab&quot;</span>),
+            <span class="s">&quot;rgb_baseline&quot;</span>: cm.palette_distance_summary(colors, <span class="s">&quot;rgb&quot;</span>),
+            <span class="s">&quot;mean_lab_distance&quot;</span>: mean_nearest_distance(lab_rows),
+            <span class="s">&quot;agreement&quot;</span>: agreement_stats(lab_rows, rgb_rows),
+            <span class="s">&quot;disagreements&quot;</span>: disagreement_detail(lab_rows, rgb_rows),
+            <span class="s">&quot;tile_frequency&quot;</span>: freq,
+            <span class="s">&quot;uncovered_tiles&quot;</span>: uncovered_tiles(freq),
+        }
+    all_rows = solve_image(<span class="s">&quot;附件2：图像1颜色列表.txt&quot;</span>, <span class="s">&quot;附件2&quot;</span>, <span class="s">&quot;result1.txt&quot;</span>, <span class="s">&quot;lab&quot;</span>) + \
+        solve_image(<span class="s">&quot;附件3：图像2颜色列表.txt&quot;</span>, <span class="s">&quot;附件3&quot;</span>, <span class="s">&quot;result2.txt&quot;</span>, <span class="s">&quot;lab&quot;</span>)
+    all_freq = tile_frequency(all_rows)
+    result[<span class="s">&quot;combined&quot;</span>] = {
+        <span class="s">&quot;n&quot;</span>: len(all_rows),
+        <span class="s">&quot;mean_lab_distance&quot;</span>: mean_nearest_distance(all_rows),
+        <span class="s">&quot;uncovered_tiles&quot;</span>: uncovered_tiles(all_freq),
+        <span class="s">&quot;top_tiles&quot;</span>: sorted(all_freq.items(), key=<span class="k">lambda</span> item: (-item[1], item[0]))[:6],
+    }
+    <span class="k">return</span> result
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    cm.ensure_dirs()
+    payload = build_answer()
+    cm.write_json(cfg.RESULT_DIR / <span class="s">&quot;problem1.json&quot;</span>, payload)
+    print(<span class="s">&quot;问题一完成：image1=%d 色, image2=%d 色&quot;</span> % (payload[<span class="s">&quot;image1&quot;</span>][<span class="s">&quot;n&quot;</span>], payload[<span class="s">&quot;image2&quot;</span>][<span class="s">&quot;n&quot;</span>]))
+    sys.stdout.flush()</pre>
+    </figure>
+<h3>问题二：新增色设施选址</h3>
+<p>做什么：把 416 种原色当需求点、22 色瓷砖当已有设施，新增一种颜色就是多开一个设施，目标是把所有需求点到最近设施的平均色差降到最低。为什么这么做：这样「表现力」就有了明确的目标函数，可以优化，也可以解释。做错会怎样：如果直接在 16777216 种可能的 RGB 上做穷举，计算不可行；如果候选色不取自真实出现的原色，新增色可能落在没有任何需求的色区，白花成本。</p>
+<p>算法分两步。第一步贪心：每一轮遍历候选色，选使目标下降最多的那个加入。第二步 Lloyd 精修：把每个需求点分给它最近的中心，再把中心移到所服务点的 RGB 质心，取整到 0–255 整数，重复到稳定。贪心保证每一步都拿当前最大收益，Lloyd 修掉贪心选点位置不够好的问题。两者结合得到的序列是嵌套的，k+1 的解包含 k 的全部颜色，工厂可以分阶段投产。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">贪心选种子与 Lloyd 质心精修</span><span class="fn">代码/q2.py · L59–98</span></figcaption>
+      <pre class="code"><span class="k">def</span> greedy_seed(existing_lab, new_rgb, candidates, candidate_lab, points_lab):
+    <span class="s">&quot;&quot;&quot;在候选集中选使目标下降最多的颜色作为新增种子。&quot;&quot;&quot;</span>
+    base_lab = list(existing_lab) + [cm.rgb_to_lab(color) <span class="k">for</span> color <span class="k">in</span> new_rgb]
+    base_value = objective_from_lab(base_lab, points_lab)
+    seen = set(new_rgb) | set(cm.TILE_RGB)
+    best_color, best_gain = <span class="k">None</span>, -1.0
+    <span class="k">for</span> color, clab <span class="k">in</span> zip(candidates, candidate_lab):
+        <span class="k">if</span> color <span class="k">in</span> seen:
+            <span class="k">continue</span>
+        value = objective_from_lab(base_lab + [clab], points_lab)
+        gain = base_value - value
+        <span class="k">if</span> gain &gt; best_gain + 1e-12:
+            best_color, best_gain = color, gain
+    <span class="k">return</span> best_color, best_gain, <span class="k">None</span>
+
+
+<span class="k">def</span> lloyd_refine(existing_rgb, new_rgb, points_rgb, points_lab, rounds=LLOYD_ROUNDS):
+    <span class="s">&quot;&quot;&quot;固定已有瓷砖，把新增中心迭代到其服务需求的 RGB 质心。&quot;&quot;&quot;</span>
+    centers = list(existing_rgb) + list(new_rgb)
+    n_existing = len(existing_rgb)
+    <span class="k">for</span> _ <span class="k">in</span> range(rounds):
+        centers_lab = [cm.rgb_to_lab(c) <span class="k">for</span> c <span class="k">in</span> centers]
+        _, assign = min_distance_table(centers_lab, points_lab)
+        buckets = [[] <span class="k">for</span> _ <span class="k">in</span> centers]
+        <span class="k">for</span> idx, center_idx <span class="k">in</span> enumerate(assign):
+            buckets[center_idx].append(points_rgb[idx])
+        changed = <span class="k">False</span>
+        <span class="k">for</span> j <span class="k">in</span> range(n_existing, len(centers)):
+            <span class="k">if</span> <span class="k">not</span> buckets[j]:
+                <span class="k">continue</span>
+            mean = tuple(sum(channel) / len(buckets[j]) <span class="k">for</span> channel <span class="k">in</span> zip(*buckets[j]))
+            refined = cm.round_rgb(mean)
+            <span class="k">if</span> refined != centers[j]:
+                centers[j] = refined
+                changed = <span class="k">True</span>
+        <span class="k">if</span> <span class="k">not</span> changed:
+            <span class="k">break</span>
+    <span class="k">return</span> centers[n_existing:]
+
+</pre>
+    </figure>
+<figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">问题二序列求解主流程</span><span class="fn">代码/q2.py · L125–164</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve_sequence(K=K_MAX):
+    <span class="s">&quot;&quot;&quot;求解 k=0..K 的嵌套新增序列及表现力指标。&quot;&quot;&quot;</span>
+    points_rgb = load_demand()
+    points_lab = lab_points(points_rgb)
+    existing = list(cm.TILE_RGB)
+    existing_lab = [cm.rgb_to_lab(c) <span class="k">for</span> c <span class="k">in</span> existing]
+    candidates = sorted(set(points_rgb))
+    candidate_lab = [cm.rgb_to_lab(c) <span class="k">for</span> c <span class="k">in</span> candidates]
+
+    base_value = objective_from_lab(existing_lab, points_lab)
+    sequence = [{
+        <span class="s">&quot;k&quot;</span>: 0,
+        <span class="s">&quot;new_colors&quot;</span>: [],
+        <span class="s">&quot;objective&quot;</span>: base_value,
+        <span class="s">&quot;marginal&quot;</span>: 0.0,
+        <span class="s">&quot;coverage5&quot;</span>: coverage_ratio(existing, points_lab),
+        <span class="s">&quot;worst&quot;</span>: worst_distance(existing, points_lab),
+    }]
+
+    new_rgb = []
+    <span class="k">for</span> k <span class="k">in</span> range(1, K + 1):
+        color, _, _ = greedy_seed(existing_lab, new_rgb, candidates, candidate_lab, points_lab)
+        new_rgb = sanitize(new_rgb + [color], existing)
+        new_rgb = lloyd_refine(existing, new_rgb, points_rgb, points_lab)
+        new_rgb = sanitize(new_rgb, existing)
+        centers = existing + new_rgb
+        value = objective(centers, points_lab)
+        prev = sequence[-1][<span class="s">&quot;objective&quot;</span>]
+        sequence.append({
+            <span class="s">&quot;k&quot;</span>: k,
+            <span class="s">&quot;new_colors&quot;</span>: [cm.fmt_rgb(color) <span class="k">for</span> color <span class="k">in</span> new_rgb],
+            <span class="s">&quot;new_rgb&quot;</span>: new_rgb,
+            <span class="s">&quot;objective&quot;</span>: value,
+            <span class="s">&quot;marginal&quot;</span>: prev - value,
+            <span class="s">&quot;coverage5&quot;</span>: coverage_ratio(centers, points_lab),
+            <span class="s">&quot;worst&quot;</span>: worst_distance(centers, points_lab),
+        })
+    <span class="k">return</span> sequence, len(points_rgb)
+
+</pre>
+    </figure>
+<h3>问题三：成本与效果权衡</h3>
+<p>做什么：每种新色成本记为 1，累计成本就是 k；累计收益是相对基线的色差下降量；性价比是收益除以成本。求性价比由升转降的拐点作为停产点。为什么这么做：边际成本恒定而边际收益递减，必然存在一个「再加不划算」的位置，拐点法正是找这个位置。做错会怎样：如果只看累计收益，它随 k 单调上升，永远得不出「停在哪」；如果只取边际收益首次跌破某阈值的色，可能掐得太早或太晚，所以本案例用最大垂距法与阈值法互相印证。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">拐点检测：最大垂距法与阈值法</span><span class="fn">代码/q3.py · L22–51</span></figcaption>
+      <pre class="code"><span class="k">def</span> elbow_by_perpendicular(marginals):
+    <span class="s">&quot;&quot;&quot;最大垂距法找边际曲线的拐点（返回建议新增数量 k）。
+
+    把边际收益曲线首尾连成直线，找垂距最大的点作为收益明显变缓的位置。
+    &quot;&quot;&quot;</span>
+    n = len(marginals)
+    x0, y0 = 0.0, marginals[0]
+    x1, y1 = float(n - 1), marginals[-1]
+    dx, dy = x1 - x0, y1 - y0
+    denom = (dx * dx + dy * dy) ** 0.5
+    best_k, best_d = 1, -1.0
+    <span class="k">for</span> i, value <span class="k">in</span> enumerate(marginals):
+        <span class="k">if</span> denom == 0:
+            distance = abs(value - y0)
+        <span class="k">else</span>:
+            distance = abs(dy * i - dx * (value - y0) + x1 * y0 - x0 * y1) / denom
+        <span class="k">if</span> distance &gt; best_d:
+            best_k, best_d = i + 1, distance
+    <span class="k">return</span> best_k, best_d
+
+
+<span class="k">def</span> ratio_stop(marginals, keep=0.15):
+    <span class="s">&quot;&quot;&quot;备选规则：边际收益跌破首轮收益的 keep 倍时停止。&quot;&quot;&quot;</span>
+    threshold = marginals[0] * keep
+    <span class="k">for</span> i, value <span class="k">in</span> enumerate(marginals):
+        <span class="k">if</span> value &lt; threshold:
+            <span class="k">return</span> max(1, i)
+    <span class="k">return</span> len(marginals)
+
+</pre>
+    </figure>
+<p>灵敏度是这一问不能省的一步。把成本权重放大到 0.5、1、2、4 倍，拐点应保持在同一个 k；若换用覆盖率提升作收益口径，允许结论移动，但要说清这是口径差异而不是算法不稳。做完这两处检查，建议才有说服力。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">成本权重与收益口径灵敏度</span><span class="fn">代码/q3.py · L72–92</span></figcaption>
+      <pre class="code"><span class="k">def</span> sensitivity_cost_weight(sequence, weights=(0.5, 1.0, 2.0, 4.0)):
+    <span class="s">&quot;&quot;&quot;改变每色成本，看拐点建议是否变化。&quot;&quot;&quot;</span>
+    marginals = marginal_series(sequence)
+    output = []
+    <span class="k">for</span> weight <span class="k">in</span> weights:
+        <span class="c"># 成本权重只影响等收益线的斜率判断，这里以归一化边际 / 成本重做垂距</span>
+        effective = [value / (COST_PER_COLOR * weight) <span class="k">for</span> value <span class="k">in</span> marginals]
+        k, _ = elbow_by_perpendicular(effective)
+        output.append({<span class="s">&quot;cost_weight&quot;</span>: weight, <span class="s">&quot;suggest_k&quot;</span>: k})
+    <span class="k">return</span> output
+
+
+<span class="k">def</span> sensitivity_gain_metric(sequence):
+    <span class="s">&quot;&quot;&quot;换收益口径：用覆盖率(d&lt;=5)的提升重做拐点，检验方向是否一致。&quot;&quot;&quot;</span>
+    cover = [step[<span class="s">&quot;coverage5&quot;</span>] <span class="k">for</span> step <span class="k">in</span> sequence[1:]]
+    gains = [cover[i] - (cover[i - 1] <span class="k">if</span> i <span class="k">else</span> sequence[0][<span class="s">&quot;coverage5&quot;</span>])
+             <span class="k">for</span> i <span class="k">in</span> range(len(cover))]
+    k, d = elbow_by_perpendicular(gains)
+    <span class="k">return</span> {<span class="s">&quot;suggest_k&quot;</span>: k, <span class="s">&quot;distance&quot;</span>: d, <span class="s">&quot;coverage_gains&quot;</span>: gains}
+
+</pre>
+    </figure>
+
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">TIPDM·Check</span>
+    </div>
+    
+<p>自检分三层。第一层看格式：result1.csv 是否 216 行、result2.csv 是否 200 行，序号是否从 1 连续到最后，编号是否都在 1 到 22，列数是否为两列。任何一项不满足，提交就会被判无效，这与模型好坏无关。</p>
+<p>第二层看数值：平均色差是否合理，覆盖率方向是否与色差下降一致，边际收益是否随 k 单调不增，新增色是否都与现有 22 色不重复且落在 0–255 范围内。本案例基线平均色差 24.77 ΔE，加满 10 色后降到 16.09 ΔE，边际收益从 3.49 一路降到 0.45，符合「先补最缺的色」的预期。</p>
+<p>第三层是独立验算：另写一份 CIE76 实现，不 import 求解器的色差函数，直接读附件与提交 CSV 逐色复算。这一步的价值在于能抓出「求解器和验算器同时写错同一个公式」这种隐蔽问题。更进一步，还要做反例自测：故意把一处编号改错，确认校验能报出来；如果改错了还报通过，说明校验逻辑本身失效。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">独立实现 CIE76 色差，不复用求解器</span><span class="fn">验算/audit.py · L39–51</span></figcaption>
+      <pre class="code"><span class="k">def</span> srgb_to_lab(rgb):
+    <span class="s">&quot;&quot;&quot;独立实现 sRGB -&gt; CIE-L*ab（D65），与求解器分文件，便于交叉验证。&quot;&quot;&quot;</span>
+    <span class="k">def</span> lin(v):
+        v = v / 255.0
+        <span class="k">return</span> v / 12.92 <span class="k">if</span> v &lt;= 0.04045 <span class="k">else</span> ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(c) <span class="k">for</span> c <span class="k">in</span> rgb)
+    x = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047
+    y = (r * 0.2126729 + g * 0.7151522 + b * 0.0721750) / 1.00000
+    z = (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883
+    <span class="k">def</span> f(t):
+        <span class="k">return</span> t ** (1.0 / 3.0) <span class="k">if</span> t &gt; 216.0 / 24389 <span class="k">else</span> (24389.0 / 27 * t + 16) / 116
+    fx, fy, fz = f(x), f(y), f(z)
+    <span class="k">return</span> (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))</pre>
+    </figure>
+<p>数值自检里有一处容易误判：两口径一致率只有五到六成，看起来像错误，其实是口径差异的正确体现。不要把一致率低当成 bug 去「修」，而要把它写进局限说明，让读者知道色差公式是建模假设而非题面给定。</p>
+<p>最后跑一次全包验收。验收器会在临时目录里只拷贝申报的输入文件，重新跑一遍求解，比对结果文件是否逐字节一致，再执行独立验算、页面结构检查、信息密度审计和浏览器探针。任何一环失败都会在看板上标出，按提示回到源头修，再重跑，不要直接改结果文件掩盖问题。</p>
+
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">TIPDM·Summary</span>
+    </div>
+    
+<p>这道题的主线是「把开放的描述变成可算的目标」。问题一把「颜色接近」变成最近邻色差，问题二把「优先增加哪些颜色」变成设施选址，问题三把「综合成本与效果」变成边际收益拐点。每一问都只引入一层新结构，前一问的结果直接成为后一问的输入，这就是三问共用口径的意义。</p>
+<p>方法上有三点值得记住。第一，口径缺失要主动补，并且要做对照；本题两口径一致率只有五到六成，足以说明这一步不能省。第二，启发式算法要配可解释的结构：贪心给出的嵌套序列让「先增两色、以后再补」成为可执行方案，而不是一次性给十个色让人无从下手。第三，建议类结论要做灵敏度：成本权重放大四倍建议仍为两种色，这个稳定性比单个数字更有说服力。</p>
+<p>结果层面，22 色板的基线平均色差为 24.77 ΔE，22 色全部被用到；最多增 10 色可降到 16.09 ΔE，其中首色就贡献 3.49 ΔE；综合成本后建议新增 2 色，分别是 (105,46,221) 与 (59,208,147)，累计降低 4.29 ΔE。这个建议拿到 10 色总收益的约八成，却只花两色的成本。</p>
+<p>可继续的方向有三个。一是换用 CIEDE2000 等更精细的色差公式，看选色编号和新增色如何变化；二是引入人眼主观评测，用真实观察者数据校准色差口径；三是把「成本与颜色无关」放宽，按颜料稀缺程度给不同颜色定不同成本，重做问题三的权衡。这三个方向都建立在本案例已经跑通的三问骨架上，改一处假设就能复算。</p>
+
+  </section>
 </div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+
+
+
+<div id="mm-metrics" aria-hidden="true" style="position:absolute;left:-10000px;top:0;width:1px;height:1px;overflow:hidden"><span data-mm-value="q1-mean1">25.73 ΔE</span><span data-mm-value="q1-mean2">23.73 ΔE</span><span data-mm-value="q2-base">24.77 ΔE</span><span data-mm-value="q2-final">16.09 ΔE</span><span data-mm-value="q2-marg1">3.49 ΔE</span><span data-mm-value="q2-improve">35.1%</span><span data-mm-value="q3-rec">2 色</span><span data-mm-value="q3-gain">4.29 ΔE</span><span data-mm-value="q3-improve">17.3%</span></div>
 </body>
 </html>

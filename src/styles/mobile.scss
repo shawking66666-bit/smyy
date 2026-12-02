@@ -79,8 +79,8 @@
   .hero-reco .sec-head .sub { order: 9; flex: 1 1 100%; }
   .hero-reco .sec-head .grow { display: none; }
   .hero-reco .sec-head .sec-acts { margin-left: auto; }
-  /* 轮播：卡片按视口宽度走，不再固定 296px（小屏上会露出半张、抓不住滑动区间） */
-  .car-track .pcard { flex: 0 0 84vw; }
+  /* 窄窗保持桌面卡片的 296px 上限，避免跨 820px 断点时突然放大；更窄时再随视口收缩。 */
+  .car-track .pcard { flex: 0 0 min(296px, 84vw); }
   .car-dots i { width: 6px; height: 6px; }
   .car-dots i.on { width: 18px; }
 
@@ -332,7 +332,7 @@
 /* 小屏：卡片单列、轮播再收一点 */
 @media (max-width: 560px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
-  .car-track .pcard { flex: 0 0 88vw; }
+  .car-track .pcard { flex: 0 0 min(296px, 88vw); }
   .hero h1 { font-size: 23px; }
   .dtop h1 { font-size: 18px; }
   .dacts .w { flex: 1 1 100%; }

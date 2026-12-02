@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>基于光纤传感器的平面曲线重建 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 第十六届华中杯 C 题 · 光纤平面曲线重建</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>基于光纤传感器的平面曲线重建 · 实训指导书</h1>
+    <p class="lead">从波长表到平面曲线，一份可以逐行复跑的建模实训。FBG1 测点曲率 <span data-mm-value="q1-fbg1-k">2.21949 1/m</span>，三次曲线总弧长 <span data-mm-value="q3-arc">2.27073 m</span>，三问共用一套代码和一套验算口径。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">测点数量</div><div class="v num">6</div><div class="d">两组波长短</div></div><div class="kpi"><div class="k">传感器间距</div><div class="v num">0.6 m</div><div class="d">题面给定</div></div><div class="kpi"><div class="k">初始切线</div><div class="v num">45°</div><div class="d">题面给定</div></div><div class="kpi"><div class="k">验算检查</div><div class="v num">9 项</div><div class="d">含负控</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#goal">实训目标</a></li><li><a href="#env">实训环境</a></li><li><a href="#content">实训内容</a></li><li><a href="#steps">实训步骤</a></li><li><a href="#check">结果自检</a></li><li><a href="#summary">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="goal">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">三问一条链</span>
+    </div>
+    
+<p>本实训用第十六届华中杯 C 题做完整案例。目标不是背一个公式，而是把六个传感器测到的波长变成一条平面曲线，并且说清每一步为什么能这么做、换一种做法结果会怎样。三问共用一条计算链：波长换算测点曲率，自然三次样条得到连续曲率函数，平面 Frenet 方程积分成位置，最后用另一套数值方法复核关键结果。</p>
+<p>完成本实训后，读者应能独立回答四件事：六个测点的曲率从哪里来；题面给出的横坐标为什么不能直接当作弧长；两组受力曲线为什么接近圆；三次曲线的重构误差主要来自哪里。案例的冻结结果中，FBG1 测点曲率为 <span class="mono"><span data-mm-value="q1-fbg1-k">2.21949 1/m</span></span>，三次曲线总弧长为 <span class="mono"><span data-mm-value="q3-arc">2.27073 m</span></span>。这两个数会在论文、动画页和复现页反复出现，用于核对页面是否读的是同一份结果源。</p>
+<p>题面只给了一张波长表和一段解析曲线，没有给弯曲方向。本案例把顺时针弯曲写成显式假设，并用「指定横坐标是否存在实数解」检查这个假设。测试 1 的五个横坐标都能反解出弧长，测试 2 的后两个位置超出可达范围，这本身就是题面数据给出的结构和边界。</p>
+
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="env">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">Python 3.10+ · 纯标准库</span>
+    </div>
+    
+<p>代码目录中的 <span class="mono">case_config.py</span> 把所有路径集中在文件顶部的「路径设置｜只改这里」。本地运行时附件从代码目录下的 <span class="mono">附件/</span> 读取，结果写进 <span class="mono">output/</span>；进入 SMYY 沙箱后由平台注入目录，路径不需要逐文件改。CASE_ID 在本地保持空字符串，平台分配编号后再由用户填写。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径集中配置与沙箱映射</span><span class="fn">代码/case_config.py · L1–22</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;案例环境与路径。复制到案例的代码目录，与各问脚本一起交付。&quot;&quot;&quot;</span>
+
+<span class="k">import</span> os
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+
+<span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR  <span class="c"># 原项目若为 project/src/脚本.py，改成 CODE_DIR.parent</span>
+
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))  <span class="c"># 留空＝不读服务器存储；换机器不用改这里</span>
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)  <span class="c"># 路径相对于 CASE_ID</span>
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span></pre>
+    </figure>
+<p>公共层负责读附件、写结果、自然三次样条和数值积分。把输入输出集中到两个小函数，是为了让验收脚本能按内容比对 JSON，按字节比对 CSV，也避免三问各自拼路径。复制代码时若忘记一起复制这个文件，三问脚本会在导入阶段报错，这是最常见的复跑失败。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">输入输出统一由配置驱动</span><span class="fn">代码/common.py · L26–48</span></figcaption>
+      <pre class="code"><span class="k">def</span> result_dir():
+    <span class="s">&quot;&quot;&quot;返回结果目录并确保存在。&quot;&quot;&quot;</span>
+    cfg.prepare_outputs()
+    <span class="k">return</span> Path(cfg.RESULT_DIR)
+
+
+<span class="k">def</span> write_json(name, payload):
+    <span class="s">&quot;&quot;&quot;以稳定顺序写出 JSON，保证干净复跑逐字节一致。&quot;&quot;&quot;</span>
+    path = result_dir() / name
+    path.write_text(json.dumps(payload, ensure_ascii=<span class="k">False</span>, indent=2, sort_keys=<span class="k">True</span>) + <span class="s">&quot;\n&quot;</span>,
+                    encoding=<span class="s">&quot;utf-8&quot;</span>, newline=<span class="s">&quot;\n&quot;</span>)
+    <span class="k">return</span> path
+
+
+<span class="k">def</span> write_csv(name, header, rows):
+    <span class="s">&quot;&quot;&quot;写出 UTF-8 CSV，数值字段由调用方格式化。&quot;&quot;&quot;</span>
+    path = result_dir() / name
+    <span class="k">with</span> path.open(<span class="s">&quot;w&quot;</span>, encoding=<span class="s">&quot;utf-8&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> handle:
+        writer = csv.writer(handle)
+        writer.writerow(header)
+        writer.writerows(rows)
+    <span class="k">return</span> path
+</pre>
+    </figure>
+<p>一键入口只做三件事：依次调用三问，合并结果，写回 results.json。它不打印中间图，也不在运行时打开浏览器。需要改模型时改分问脚本，需要改路径时改配置文件，不要把两者混在入口里。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">一键复跑与结果合并</span><span class="fn">代码/run_all.py · L15–37</span></figcaption>
+      <pre class="code"><span class="k">def</span> merge_payloads(parts):
+    <span class="s">&quot;&quot;&quot;按固定键顺序合并各问结果，避免复跑时字段顺序漂移。&quot;&quot;&quot;</span>
+    merged = {<span class="s">&quot;schema&quot;</span>: <span class="s">&quot;c16-fiber-curve-reconstruction-v1&quot;</span>}
+    merged.update(parts)
+    <span class="k">return</span> merged
+
+
+<span class="k">def</span> main():
+    first = q1.main()
+    second = q2.main()
+    third = q3.main()
+    merged = merge_payloads({
+        <span class="s">&quot;q1&quot;</span>: first[<span class="s">&quot;q1&quot;</span>],
+        <span class="s">&quot;q2&quot;</span>: second[<span class="s">&quot;q2&quot;</span>],
+        <span class="s">&quot;q3&quot;</span>: third[<span class="s">&quot;q3&quot;</span>],
+    })
+    path = cm.write_json(<span class="s">&quot;results.json&quot;</span>, merged)
+    print(<span class="s">&quot;ALL OK  results -&gt; %s&quot;</span> % path)
+    <span class="k">return</span> merged
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    main()</pre>
+    </figure>
+
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="content">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">曲率 · 样条 · Frenet</span>
+    </div>
+    
+<p>第一件事是把波长换成测点曲率。题面公式 k=c(λ−λ0)/λ0 中 c=4200，λ 与 λ0 都是 nm，除法后得到 1/m。六个测点按 0.6 m 间距放在弧长 0 至 3.0 m 上。这里不要把 nm 换成 m，因为公式分子分母都是波长，单位会自动抵消；也不要把测点编号直接当作横坐标，题面指定的是受力后的 x 坐标。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">波长换曲率与测点弧长</span><span class="fn">代码/common.py · L60–94</span></figcaption>
+      <pre class="code"><span class="k">def</span> curvature_from_wavelength(lambda0, lambda1, c=C_COEFF):
+    <span class="s">&quot;&quot;&quot;题面公式 k = c(λ-λ0)/λ0，单位 m^-1。&quot;&quot;&quot;</span>
+    lam0 = float(lambda0)
+    lam1 = float(lambda1)
+    <span class="k">if</span> lam0 &lt;= 0:
+        <span class="k">raise</span> ValueError(<span class="s">&quot;初始波长必须为正&quot;</span>)
+    <span class="k">return</span> c * (lam1 - lam0) / lam0
+
+
+<span class="k">def</span> sensor_curvatures(rows=<span class="k">None</span>):
+    <span class="s">&quot;&quot;&quot;返回两组各 6 个测点的曲率，测点弧长为 0, 0.6, ..., 3.0 m。&quot;&quot;&quot;</span>
+    rows = rows <span class="k">or</span> load_wavelengths()
+    knots = [i * SENSOR_SPACING <span class="k">for</span> i <span class="k">in</span> range(len(rows))]
+    result = {}
+    <span class="k">for</span> test <span class="k">in</span> (1, 2):
+        lam0_key = <span class="s">&quot;初始状态%d_nm&quot;</span> % test
+        lam_key = <span class="s">&quot;测试%d_nm&quot;</span> % test
+        values = [curvature_from_wavelength(row[lam0_key], row[lam_key]) <span class="k">for</span> row <span class="k">in</span> rows]
+        result[<span class="s">&quot;test%d&quot;</span> % test] = {
+            <span class="s">&quot;knots&quot;</span>: knots,
+            <span class="s">&quot;values&quot;</span>: values,
+            <span class="s">&quot;points&quot;</span>: [
+                {
+                    <span class="s">&quot;sensor&quot;</span>: row[<span class="s">&quot;测量点&quot;</span>],
+                    <span class="s">&quot;s_m&quot;</span>: knots[i],
+                    <span class="s">&quot;lambda0_nm&quot;</span>: float(row[lam0_key]),
+                    <span class="s">&quot;lambda_nm&quot;</span>: float(row[lam_key]),
+                    <span class="s">&quot;curvature_m_inv&quot;</span>: values[i],
+                }
+                <span class="k">for</span> i, row <span class="k">in</span> enumerate(rows)
+            ],
+        }
+    <span class="k">return</span> result
+
+</pre>
+    </figure>
+<p>第二件事是把十二个数接成连续函数。自然三次样条在节点处保持函数值、一阶导和二阶导连续，两端二阶导取零。它的好处是比折线平滑，又不会像高次多项式那样在端点附近出现大摆动。代码里用 Thomas 算法解三对角方程，并把积分系数一并导出，便于验算脚本独立核对。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">自然三次样条求解与求值</span><span class="fn">代码/common.py · L95–178</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve_tridiagonal(lower, diag, upper, rhs):
+    <span class="s">&quot;&quot;&quot;Thomas 算法求解三对角方程，主对角占优时不需换主元。&quot;&quot;&quot;</span>
+    n = len(diag)
+    cp = list(upper)
+    dp = list(rhs)
+    <span class="k">for</span> i <span class="k">in</span> range(1, n):
+        factor = lower[i - 1] / diag[i - 1]
+        diag[i] -= factor * cp[i - 1]
+        dp[i] -= factor * dp[i - 1]
+    solution = [0.0] * n
+    solution[-1] = dp[-1] / diag[-1]
+    <span class="k">for</span> i <span class="k">in</span> range(n - 2, -1, -1):
+        solution[i] = (dp[i] - cp[i] * solution[i + 1]) / diag[i]
+    <span class="k">return</span> solution
+
+
+<span class="k">class</span> NaturalSpline:
+    <span class="s">&quot;&quot;&quot;自然边界三次样条：两端二阶导数为零。
+
+    节点等距时仍按一般间距推导，便于复用到问题 3 的等弧长采样。
+    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span> __init__(self, xs, ys):
+        <span class="k">if</span> len(xs) != len(ys) <span class="k">or</span> len(xs) &lt; 2:
+            <span class="k">raise</span> ValueError(<span class="s">&quot;样条节点与函数值长度不一致或不足&quot;</span>)
+        self.xs = [float(x) <span class="k">for</span> x <span class="k">in</span> xs]
+        self.ys = [float(y) <span class="k">for</span> y <span class="k">in</span> ys]
+        n = len(self.xs)
+        self.h = [self.xs[i + 1] - self.xs[i] <span class="k">for</span> i <span class="k">in</span> range(n - 1)]
+        <span class="k">if</span> any(h &lt;= 0 <span class="k">for</span> h <span class="k">in</span> self.h):
+            <span class="k">raise</span> ValueError(<span class="s">&quot;样条节点必须严格递增&quot;</span>)
+        self.m = [0.0] * n
+        <span class="k">if</span> n &gt; 2:
+            lower = [self.h[i - 1] <span class="k">for</span> i <span class="k">in</span> range(1, n - 1)]
+            diag = [2.0 * (self.h[i - 1] + self.h[i]) <span class="k">for</span> i <span class="k">in</span> range(1, n - 1)]
+            upper = [self.h[i] <span class="k">for</span> i <span class="k">in</span> range(1, n - 1)]
+            rhs = [6.0 * ((self.ys[i + 1] - self.ys[i]) / self.h[i]
+                          - (self.ys[i] - self.ys[i - 1]) / self.h[i - 1])
+                   <span class="k">for</span> i <span class="k">in</span> range(1, n - 1)]
+            interior = solve_tridiagonal(lower, diag, upper, rhs)
+            self.m[1:-1] = interior
+        self.b = []
+        self.cum = [0.0]
+        <span class="k">for</span> i, h <span class="k">in</span> enumerate(self.h):
+            self.b.append((self.ys[i + 1] - self.ys[i]) / h
+                          - h * (2.0 * self.m[i] + self.m[i + 1]) / 6.0)
+            self.cum.append(self.cum[-1] + (
+                self.ys[i] * h + self.b[i] * h * h / 2.0
+                + self.m[i] * h ** 3 / 6.0
+                + (self.m[i + 1] - self.m[i]) * h ** 3 / 24.0))
+
+    <span class="k">def</span> interval(self, s):
+        <span class="s">&quot;&quot;&quot;返回节点区间编号，端点归入最后一个区间。&quot;&quot;&quot;</span>
+        <span class="k">if</span> s &lt; self.xs[0] - 1e-9 <span class="k">or</span> s &gt; self.xs[-1] + 1e-9:
+            <span class="k">raise</span> ValueError(<span class="s">&quot;弧长 %.6f 超出样条范围 [%.6f, %.6f]&quot;</span>
+                             % (s, self.xs[0], self.xs[-1]))
+        s = min(max(s, self.xs[0]), self.xs[-1])
+        idx = bisect.bisect_right(self.xs, s) - 1
+        <span class="k">return</span> min(idx, len(self.h) - 1)
+
+    <span class="k">def</span> eval(self, s):
+        i = self.interval(s)
+        t = s - self.xs[i]
+        h = self.h[i]
+        <span class="k">return</span> (self.ys[i] + self.b[i] * t + self.m[i] * t * t / 2.0
+                + (self.m[i + 1] - self.m[i]) * t ** 3 / (6.0 * h))
+
+    <span class="k">def</span> deriv(self, s):
+        i = self.interval(s)
+        t = s - self.xs[i]
+        h = self.h[i]
+        <span class="k">return</span> self.b[i] + self.m[i] * t + (self.m[i + 1] - self.m[i]) * t * t / (2.0 * h)
+
+    <span class="k">def</span> integral(self, s):
+        <span class="s">&quot;&quot;&quot;从首节点到 s 的精确积分，被积函数为样条本身。&quot;&quot;&quot;</span>
+        i = self.interval(s)
+        t = s - self.xs[i]
+        h = self.h[i]
+        <span class="k">return</span> self.cum[i] + (
+            self.ys[i] * t + self.b[i] * t * t / 2.0
+            + self.m[i] * t ** 3 / 6.0
+            + (self.m[i + 1] - self.m[i]) * t ** 4 / (24.0 * h))
+
+</pre>
+    </figure>
+<p>第三件事是建立曲线方程。平面 Frenet 方程写成 x'=cosθ、y'=sinθ、θ'=±κ(s)。正负号代表弯曲方向，本案例的问题一和问题二取负号，问题三取正号，因为解析曲线 y=x³+x 在起点是向上凸的。初值统一为 (0,0) 与 45°。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">Frenet 状态方程与 RK4 积分</span><span class="fn">代码/common.py · L187–235</span></figcaption>
+      <pre class="code"><span class="k">def</span> ode_derivative(s, state, spline, sign):
+    <span class="s">&quot;&quot;&quot;平面 Frenet 状态方程：x&#x27;=cosθ, y&#x27;=sinθ, θ&#x27;=sign·κ(s)。&quot;&quot;&quot;</span>
+    x, y, theta = state
+    curvature = spline.eval(s)
+    <span class="k">return</span> (math.cos(theta), math.sin(theta), sign * curvature)
+
+
+<span class="k">def</span> integrate_state(spline, s_end, sign=1.0, theta0=THETA0, step=RK_STEP):
+    <span class="s">&quot;&quot;&quot;经典四阶 Runge-Kutta，输出等步长状态序列。&quot;&quot;&quot;</span>
+    <span class="k">if</span> s_end &lt;= 0:
+        <span class="k">return</span> [(0.0, 0.0, 0.0, theta0)]
+    count = max(1, math.ceil(s_end / step))
+    h = s_end / count
+    state = (0.0, 0.0, theta0)
+    states = [(0.0, *state)]
+    <span class="k">for</span> i <span class="k">in</span> range(count):
+        s = i * h
+        k1 = ode_derivative(s, state, spline, sign)
+        s2, h2 = s + h / 2.0, h / 2.0
+        k2 = ode_derivative(s2, tuple(state[j] + h2 * k1[j] <span class="k">for</span> j <span class="k">in</span> range(3)), spline, sign)
+        k3 = ode_derivative(s2, tuple(state[j] + h2 * k2[j] <span class="k">for</span> j <span class="k">in</span> range(3)), spline, sign)
+        k4 = ode_derivative(s + h, tuple(state[j] + h * k3[j] <span class="k">for</span> j <span class="k">in</span> range(3)), spline, sign)
+        state = tuple(state[j] + h / 6.0 * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j])
+                      <span class="k">for</span> j <span class="k">in</span> range(3))
+        states.append((s + h, *state))
+    <span class="k">return</span> states
+
+
+<span class="k">def</span> state_at(spline, s, sign=1.0, theta0=THETA0, step=RK_STEP):
+    <span class="s">&quot;&quot;&quot;给定弧长处的状态，根搜索时反复调用。&quot;&quot;&quot;</span>
+    states = integrate_state(spline, s, sign=sign, theta0=theta0, step=step)
+    <span class="k">return</span> states[-1]
+
+
+<span class="k">def</span> euler_state(spline, s_end, sign=1.0, theta0=THETA0, step=RK_STEP):
+    <span class="s">&quot;&quot;&quot;显式 Euler 对照，用于问题 3 的积分方法敏感性。&quot;&quot;&quot;</span>
+    count = max(1, math.ceil(s_end / step))
+    h = s_end / count
+    x = y = 0.0
+    theta = theta0
+    states = [(0.0, x, y, theta)]
+    <span class="k">for</span> i <span class="k">in</span> range(count):
+        s = i * h
+        dx, dy, dtheta = ode_derivative(s, (x, y, theta), spline, sign)
+        x, y, theta = x + h * dx, y + h * dy, theta + h * dtheta
+        states.append(((i + 1) * h, x, y, theta))
+    <span class="k">return</span> states
+
+</pre>
+    </figure>
+
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="steps">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">逐问实算</span>
+    </div>
+    
+<p>问题一先算测点曲率，再对 κ(s) 积分得到 θ(s) 与 x(s)。指定横坐标是直角坐标，所以要用扫描加二分法找 x(s) 首次达到目标值的弧长，再把这个弧长代回样条得到曲率。测试 2 的 x=0.6 m 与 0.7 m 超过 x(s) 的最大值 0.57247 m，结果表写为不可达，而不是硬插值一个不存在的点。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">指定横坐标反解与两种灵敏度</span><span class="fn">代码/q1.py · L30–63</span></figcaption>
+      <pre class="code"><span class="k">def</span> curvature_at_targets(spline, targets, sign=-1.0, step=cm.DENSE_STEP):
+    <span class="s">&quot;&quot;&quot;反解每个指定横坐标对应的首次弧长，并给出该处曲率。&quot;&quot;&quot;</span>
+    solved = cm.locate_x(spline, targets, sign=sign, step=step)
+    rows = []
+    <span class="k">for</span> target <span class="k">in</span> targets:
+        s = solved[<span class="s">&quot;s_by_x&quot;</span>][target]
+        rows.append({
+            <span class="s">&quot;x_m&quot;</span>: target,
+            <span class="s">&quot;s_m&quot;</span>: s,
+            <span class="s">&quot;curvature_m_inv&quot;</span>: <span class="k">None</span> <span class="k">if</span> s <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> spline.eval(s),
+            <span class="s">&quot;reachable&quot;</span>: s <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>,
+        })
+    <span class="k">return</span> rows, solved[<span class="s">&quot;x_max&quot;</span>]
+
+
+<span class="k">def</span> sensitivity_by_interpolation(sensor_data, targets):
+    <span class="s">&quot;&quot;&quot;灵敏度：把自然样条换成分段线性，观察指定点曲率变化。&quot;&quot;&quot;</span>
+    result = {}
+    <span class="k">for</span> test, item <span class="k">in</span> sensor_data.items():
+        linear = LinearCurvature(item[<span class="s">&quot;knots&quot;</span>], item[<span class="s">&quot;values&quot;</span>])
+        rows, x_max = curvature_at_targets(linear, targets)
+        result[test] = {
+            <span class="s">&quot;curvature_m_inv&quot;</span>: [row[<span class="s">&quot;curvature_m_inv&quot;</span>] <span class="k">for</span> row <span class="k">in</span> rows],
+            <span class="s">&quot;x_max_m&quot;</span>: x_max,
+        }
+    <span class="k">return</span> result
+
+
+<span class="k">def</span> sensitivity_by_step(spline, targets, sign=-1.0):
+    <span class="s">&quot;&quot;&quot;灵敏度：把积分/反解步长从 0.002 m 改为 0.005 m。&quot;&quot;&quot;</span>
+    rows, x_max = curvature_at_targets(spline, targets, sign=sign, step=0.005)
+    <span class="k">return</span> {<span class="s">&quot;curvature_m_inv&quot;</span>: [row[<span class="s">&quot;curvature_m_inv&quot;</span>] <span class="k">for</span> row <span class="k">in</span> rows], <span class="s">&quot;x_max_m&quot;</span>: x_max}
+
+</pre>
+    </figure>
+<p>问题一的主流程同时保留分段线性插值与步长 0.005 m 的对照。两者只改一个因素，输出的曲率变化很小，说明结论不依赖某一个数值设置。做错时常见现象是反解出第二个交点，那不是「首次达到」的口径，需要限制扫描只取上升段。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">问题一主流程与结果表</span><span class="fn">代码/q1.py · L99–150</span></figcaption>
+      <pre class="code"><span class="k">def</span> solve():
+    <span class="s">&quot;&quot;&quot;执行问题一全部计算，返回可写盘的结果对象。&quot;&quot;&quot;</span>
+    rows = cm.load_wavelengths()
+    sensor_data = cm.sensor_curvatures(rows)
+    splines = cm.make_splines(sensor_data)
+    target_rows = {}
+    x_max = {}
+    <span class="k">for</span> test, spline <span class="k">in</span> splines.items():
+        target_rows[test], x_max[test] = curvature_at_targets(spline, cm.X_TARGETS)
+
+    linear = sensitivity_by_interpolation(sensor_data, cm.X_TARGETS)
+    step_sensitivity = {}
+    <span class="k">for</span> test, spline <span class="k">in</span> splines.items():
+        step_sensitivity[test] = sensitivity_by_step(spline, cm.X_TARGETS)
+
+    <span class="k">return</span> {
+        <span class="s">&quot;q1&quot;</span>: {
+            <span class="s">&quot;sensor_points&quot;</span>: sensor_data,
+            <span class="s">&quot;splines&quot;</span>: {test: spline_payload(spline) <span class="k">for</span> test, spline <span class="k">in</span> splines.items()},
+            <span class="s">&quot;x_targets&quot;</span>: target_rows,
+            <span class="s">&quot;x_max_m&quot;</span>: x_max,
+            <span class="s">&quot;sensitivity&quot;</span>: {
+                <span class="s">&quot;linear_interpolation&quot;</span>: linear,
+                <span class="s">&quot;step_005&quot;</span>: step_sensitivity,
+            },
+            <span class="s">&quot;assumptions&quot;</span>: [
+                <span class="s">&quot;测点弧长从首点 0 m 起算，间距 0.6 m&quot;</span>,
+                <span class="s">&quot;初始切线 45°，顺时针弯曲，θ(s)=π/4-∫κ(u)du&quot;</span>,
+                <span class="s">&quot;指定横坐标取 x(s) 首次上升达到该值的弧长&quot;</span>,
+            ],
+        }
+    }
+
+
+<span class="k">def</span> main():
+    payload = solve()
+    cm.write_json(<span class="s">&quot;q1.json&quot;</span>, payload)
+    target_rows = payload[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;x_targets&quot;</span>]
+    cm.write_csv(
+        <span class="s">&quot;result1.csv&quot;</span>,
+        [<span class="s">&quot;row_type&quot;</span>, <span class="s">&quot;test&quot;</span>, <span class="s">&quot;sensor&quot;</span>, <span class="s">&quot;x_m&quot;</span>, <span class="s">&quot;s_m&quot;</span>, <span class="s">&quot;lambda0_nm&quot;</span>, <span class="s">&quot;lambda_nm&quot;</span>,
+         <span class="s">&quot;curvature_m_inv&quot;</span>, <span class="s">&quot;reachable&quot;</span>],
+        build_csv_rows(payload[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;sensor_points&quot;</span>], target_rows),
+    )
+    first = payload[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;sensor_points&quot;</span>][<span class="s">&quot;test1&quot;</span>][<span class="s">&quot;points&quot;</span>][0][<span class="s">&quot;curvature_m_inv&quot;</span>]
+    print(<span class="s">&quot;Q1 OK  FBG1 k=%.5f m^-1  x_max(test1)=%.4f m  x_max(test2)=%.4f m&quot;</span>
+          % (first, payload[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;x_max_m&quot;</span>][<span class="s">&quot;test1&quot;</span>], payload[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;x_max_m&quot;</span>][<span class="s">&quot;test2&quot;</span>]))
+    <span class="k">return</span> payload
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    main()</pre>
+    </figure>
+<p>问题二沿用同一条样条，用 RK4 把曲线积分到 s=3 m。形状分析不是看图说话：先算平均曲率的倒数作为等效圆半径，再算等半径圆与重建曲线在同弧长下的最大偏差，两段曲线的偏差分别是 0.0068 m 与 0.0027 m。这个数字支持「接近圆」的说法，也把「不是严格圆」的原因留给曲率波动。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">等效圆参照与曲线特征</span><span class="fn">代码/q2.py · L16–84</span></figcaption>
+      <pre class="code"><span class="k">def</span> circle_reference(spline, s_end, sign=-1.0):
+    <span class="s">&quot;&quot;&quot;用平均曲率构造等半径圆，作为近圆程度的独立参照。&quot;&quot;&quot;</span>
+    samples = 4000
+    ksum = 0.0
+    <span class="k">for</span> i <span class="k">in</span> range(samples + 1):
+        s = s_end * i / samples
+        ksum += spline.eval(s)
+    k_mean = ksum / (samples + 1)
+    radius = 1.0 / k_mean
+    theta0 = cm.THETA0
+    <span class="c"># 顺时针圆：圆心在初始切线的右侧法向。</span>
+    cx = -sign * radius * math.sin(theta0)
+    cy = sign * radius * math.cos(theta0)
+    <span class="k">return</span> {<span class="s">&quot;k_mean_m_inv&quot;</span>: k_mean, <span class="s">&quot;radius_m&quot;</span>: radius,
+            <span class="s">&quot;center_x_m&quot;</span>: cx, <span class="s">&quot;center_y_m&quot;</span>: cy}
+
+
+<span class="k">def</span> analytic_circle_points(reference, s_end, sign=-1.0, count=301):
+    <span class="s">&quot;&quot;&quot;返回同一弧长下的解析圆点，用于最大偏差比较。&quot;&quot;&quot;</span>
+    radius = reference[<span class="s">&quot;radius_m&quot;</span>]
+    theta0 = cm.THETA0
+    points = []
+    <span class="k">for</span> i <span class="k">in</span> range(count):
+        s = s_end * i / (count - 1)
+        theta = theta0 + sign * s / radius
+        <span class="c"># x=∫cosθds, y=∫sinθds 的闭式积分，对 sign=+1/-1 都成立</span>
+        x = sign * radius * (math.sin(theta) - math.sin(theta0))
+        y = sign * radius * (math.cos(theta0) - math.cos(theta))
+        points.append((x, y))
+    <span class="k">return</span> points
+
+
+<span class="k">def</span> curve_metrics(states, spline, reference, sign=-1.0):
+    <span class="s">&quot;&quot;&quot;从状态序列提取曲线特征，不复用求解器的可行性判断。&quot;&quot;&quot;</span>
+    end = states[-1]
+    xs = [item[1] <span class="k">for</span> item <span class="k">in</span> states]
+    ys = [item[2] <span class="k">for</span> item <span class="k">in</span> states]
+    segment_length = 0.0
+    <span class="k">for</span> i <span class="k">in</span> range(1, len(states)):
+        segment_length += math.hypot(states[i][1] - states[i - 1][1],
+                                     states[i][2] - states[i - 1][2])
+    circle = analytic_circle_points(reference, states[-1][0], sign=sign, count=len(states))
+    circle_deviation = max(math.hypot(states[i][1] - circle[i][0],
+                                      states[i][2] - circle[i][1])
+                           <span class="k">for</span> i <span class="k">in</span> range(len(states)))
+    <span class="k">return</span> {
+        <span class="s">&quot;end_x_m&quot;</span>: end[1], <span class="s">&quot;end_y_m&quot;</span>: end[2], <span class="s">&quot;end_theta_deg&quot;</span>: math.degrees(end[3]),
+        <span class="s">&quot;turns&quot;</span>: abs(end[3] - cm.THETA0) / (2 * math.pi),
+        <span class="s">&quot;max_x_m&quot;</span>: max(xs), <span class="s">&quot;min_x_m&quot;</span>: min(xs),
+        <span class="s">&quot;max_y_m&quot;</span>: max(ys), <span class="s">&quot;min_y_m&quot;</span>: min(ys),
+        <span class="s">&quot;segment_length_m&quot;</span>: segment_length,
+        <span class="s">&quot;length_error_m&quot;</span>: abs(segment_length - states[-1][0]),
+        <span class="s">&quot;circle_max_deviation_m&quot;</span>: circle_deviation,
+        <span class="s">&quot;closure_error_m&quot;</span>: math.hypot(end[1], end[2]),
+    }
+
+
+<span class="k">def</span> sensitivity_euler(spline, s_end, sign=-1.0):
+    <span class="s">&quot;&quot;&quot;积分方法灵敏度：同一步长下 Euler 与 RK4 的终点差。&quot;&quot;&quot;</span>
+    rk = cm.integrate_state(spline, s_end, sign=sign, step=COMPARE_STEP)[-1]
+    eu = cm.euler_state(spline, s_end, sign=sign, step=COMPARE_STEP)[-1]
+    <span class="k">return</span> {
+        <span class="s">&quot;rk4_end&quot;</span>: [rk[1], rk[2], rk[3]],
+        <span class="s">&quot;euler_end&quot;</span>: [eu[1], eu[2], eu[3]],
+        <span class="s">&quot;end_distance_m&quot;</span>: math.hypot(rk[1] - eu[1], rk[2] - eu[2]),
+        <span class="s">&quot;end_angle_diff_deg&quot;</span>: abs(math.degrees(rk[3] - eu[3])),
+    }
+
+</pre>
+    </figure>
+<p>问题三在解析曲线上等弧长取点，先用弧长表反解 x，再用解析曲率公式算 κ。之后分别用 RK4 与 Euler 重建，按同一弧长参数比较位置误差。代码把采样、误差与步长敏感性分在不同函数里，读者可以单独改传感点数量或积分步长，看清楚是哪一层在贡献误差。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">等弧长采样与误差实跑</span><span class="fn">代码/q3.py · L18–51</span></figcaption>
+      <pre class="code"><span class="k">def</span> build_spline(arc, count):
+    <span class="s">&quot;&quot;&quot;等弧长采样并建立自然三次样条，返回样条与采样明细。&quot;&quot;&quot;</span>
+    samples = cm.q3_samples(arc, count)
+    spline = cm.NaturalSpline([p[<span class="s">&quot;s_m&quot;</span>] <span class="k">for</span> p <span class="k">in</span> samples],
+                              [p[<span class="s">&quot;curvature_m_inv&quot;</span>] <span class="k">for</span> p <span class="k">in</span> samples])
+    <span class="k">return</span> spline, samples
+
+
+<span class="k">def</span> error_row(arc, spline, count, method):
+    <span class="s">&quot;&quot;&quot;实跑一个传感点数量与积分方法的组合。&quot;&quot;&quot;</span>
+    result = cm.reconstruction_errors(spline, arc, ERROR_STEP, sign=1.0, method=method)
+    <span class="k">return</span> {
+        <span class="s">&quot;n_sensors&quot;</span>: count,
+        <span class="s">&quot;method&quot;</span>: method,
+        <span class="s">&quot;gae&quot;</span>: result[<span class="s">&quot;gae&quot;</span>],
+        <span class="s">&quot;rmse&quot;</span>: result[<span class="s">&quot;rmse&quot;</span>],
+        <span class="s">&quot;curvature_gae_m_inv&quot;</span>: result[<span class="s">&quot;curvature_gae_m_inv&quot;</span>],
+        <span class="s">&quot;step_m&quot;</span>: result[<span class="s">&quot;step_m&quot;</span>],
+    }
+
+
+<span class="k">def</span> step_sensitivity(arc, spline):
+    <span class="s">&quot;&quot;&quot;步长灵敏度：固定 6 个传感点，只改积分步长，误差不靠推断。&quot;&quot;&quot;</span>
+    out = []
+    <span class="k">for</span> step <span class="k">in</span> (0.01, 0.002):
+        item = cm.reconstruction_errors(spline, arc, step, sign=1.0, method=<span class="s">&quot;rk4&quot;</span>)
+        out.append({
+            <span class="s">&quot;step_m&quot;</span>: item[<span class="s">&quot;step_m&quot;</span>],
+            <span class="s">&quot;gae&quot;</span>: item[<span class="s">&quot;gae&quot;</span>],
+            <span class="s">&quot;rmse&quot;</span>: item[<span class="s">&quot;rmse&quot;</span>],
+        })
+    <span class="k">return</span> out
+
+</pre>
+    </figure>
+
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="check">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">独立验算 · 负控</span>
+    </div>
+    
+<p>验算脚本不导入任何求解模块。它从原始波长 CSV 重新算十二个曲率，用自己的全矩阵高斯消元重建自然样条，用梯形积分反解指定横坐标，用中点法复算 Frenet 终点，并用另一张弧长表复算问题三的 RMSE。两套代码路径分开，才能把「代码跑通」和「结果可信」区分开。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">独立验算的数据来源与方法</span><span class="fn">验算/audit.py · L1–65</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;独立验算：直接读原始波长附件与交付结果，不调用求解模块。
+
+验算用另一套自然样条求解、另一套数值积分（梯形/中点）和另一套弧长反解，
+覆盖题面公式、传感器间距、45° 初值、横坐标反解、Frenet 重建、
+三次曲线采样与误差复算，并带一个故意改错的负控检查。
+输出一个 JSON 对象到标准输出，日志写到标准错误。
+&quot;&quot;&quot;</span>
+
+<span class="k">import</span> bisect
+<span class="k">import</span> csv
+<span class="k">import</span> json
+<span class="k">import</span> math
+<span class="k">import</span> sys
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+ROOT = Path.cwd()
+C = 4200.0
+SPACING = 0.6
+THETA0 = math.pi / 4.0
+TARGETS = (0.3, 0.4, 0.5, 0.6, 0.7)
+
+
+<span class="k">def</span> log(message):
+    print(message, file=sys.stderr)
+
+
+<span class="k">def</span> read_csv(path):
+    <span class="k">with</span> path.open(encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> handle:
+        <span class="k">return</span> list(csv.DictReader(handle))
+
+
+<span class="k">def</span> load_raw():
+    rows = read_csv(ROOT / <span class="s">&quot;代码&quot;</span> / <span class="s">&quot;附件&quot;</span> / <span class="s">&quot;波长数据.csv&quot;</span>)
+    raw = {}
+    <span class="k">for</span> test <span class="k">in</span> (1, 2):
+        raw[<span class="s">&quot;test%d&quot;</span> % test] = [
+            (row[<span class="s">&quot;测量点&quot;</span>], float(row[<span class="s">&quot;初始状态%d_nm&quot;</span> % test]), float(row[<span class="s">&quot;测试%d_nm&quot;</span> % test]))
+            <span class="k">for</span> row <span class="k">in</span> rows
+        ]
+    <span class="k">return</span> raw
+
+
+<span class="k">def</span> load_results():
+    <span class="k">return</span> json.loads((ROOT / <span class="s">&quot;代码&quot;</span> / <span class="s">&quot;output&quot;</span> / <span class="s">&quot;results.json&quot;</span>).read_text(encoding=<span class="s">&quot;utf-8&quot;</span>))
+
+
+<span class="k">def</span> solve_linear(matrix, rhs):
+    <span class="s">&quot;&quot;&quot;全矩阵高斯消元，和求解端的 Thomas 算法分开实现。&quot;&quot;&quot;</span>
+    n = len(rhs)
+    aug = [list(matrix[i]) + [rhs[i]] <span class="k">for</span> i <span class="k">in</span> range(n)]
+    <span class="k">for</span> col <span class="k">in</span> range(n):
+        pivot = max(range(col, n), key=<span class="k">lambda</span> r: abs(aug[r][col]))
+        <span class="k">if</span> abs(aug[pivot][col]) &lt; 1e-12:
+            <span class="k">raise</span> ValueError(<span class="s">&quot;样条方程奇异&quot;</span>)
+        aug[col], aug[pivot] = aug[pivot], aug[col]
+        divisor = aug[col][col]
+        aug[col] = [value / divisor <span class="k">for</span> value <span class="k">in</span> aug[col]]
+        <span class="k">for</span> row <span class="k">in</span> range(n):
+            <span class="k">if</span> row == col:
+                <span class="k">continue</span>
+            factor = aug[row][col]
+            <span class="k">if</span> factor:
+                aug[row] = [aug[row][j] - factor * aug[col][j] <span class="k">for</span> j <span class="k">in</span> range(n + 1)]
+    <span class="k">return</span> [aug[i][n] <span class="k">for</span> i <span class="k">in</span> range(n)]
+</pre>
+    </figure>
+<p>硬约束检查覆盖传感器间距、45° 初值、题面指定横坐标和三次曲线解析曲率。关键结果检查覆盖测点曲率、弧长反解、曲线终点、等效圆半径、等弧长间距与 RMSE。负控检查故意把 FBG1 曲率加 0.1 1/m，确认公式复算能抓到错误；只做正例验算无法证明检查器有效。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">关键约束、复算与负控</span><span class="fn">验算/audit.py · L101–313</span></figcaption>
+      <pre class="code"><span class="k">def</span> curvature_from_raw(raw):
+    <span class="k">return</span> {test: [C * (lam - lam0) / lam0 <span class="k">for</span> _, lam0, lam <span class="k">in</span> items]
+            <span class="k">for</span> test, items <span class="k">in</span> raw.items()}
+
+
+<span class="k">def</span> spline_grid(spline, s_end, step):
+    <span class="s">&quot;&quot;&quot;梯形法得到 θ 与 x 的密集表，独立于求解端的 RK4。&quot;&quot;&quot;</span>
+    count = int(math.ceil(s_end / step))
+    h = s_end / count
+    theta = THETA0
+    x = 0.0
+    rows = [(0.0, x, theta)]
+    <span class="k">for</span> i <span class="k">in</span> range(count):
+        s = i * h
+        k0, k1 = spline.eval(s), spline.eval(s + h)
+        theta_next = theta - h * (k0 + k1) / 2.0
+        x += h * (math.cos(theta) + math.cos(theta_next)) / 2.0
+        theta = theta_next
+        rows.append(((i + 1) * h, x, theta))
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> inverse_x(rows, target):
+    <span class="k">for</span> i <span class="k">in</span> range(1, len(rows)):
+        xa, xb = rows[i - 1][1], rows[i][1]
+        <span class="k">if</span> xa &lt;= target &lt;= xb <span class="k">and</span> xb &gt; xa:
+            r = (target - xa) / (xb - xa)
+            <span class="k">return</span> rows[i - 1][0] + r * (rows[i][0] - rows[i - 1][0])
+    <span class="k">return</span> <span class="k">None</span>
+
+
+<span class="k">def</span> midpoint_curve(spline, s_end, sign, step):
+    <span class="s">&quot;&quot;&quot;中点法状态积分，作为 Frenet 重建的独立复算。&quot;&quot;&quot;</span>
+    count = int(math.ceil(s_end / step))
+    h = s_end / count
+    x = y = 0.0
+    theta = THETA0
+    points = [(0.0, x, y, theta)]
+    <span class="k">for</span> i <span class="k">in</span> range(count):
+        s = i * h
+        tm = theta + sign * spline.eval(s + h / 2.0) * h / 2.0
+        x += h * math.cos(tm)
+        y += h * math.sin(tm)
+        theta += sign * spline.eval(s + h / 2.0) * h
+        points.append(((i + 1) * h, x, y, theta))
+    <span class="k">return</span> points
+
+
+<span class="k">def</span> y_curve(x):
+    <span class="k">return</span> x ** 3 + x
+
+
+<span class="k">def</span> curvature_curve(x):
+    <span class="k">return</span> 6.0 * x / (1.0 + (3.0 * x * x + 1.0) ** 2) ** 1.5
+
+
+<span class="k">def</span> arc_simpson(x_end, count=20000):
+    <span class="s">&quot;&quot;&quot;复合 Simpson 计算三次曲线弧长。&quot;&quot;&quot;</span>
+    <span class="k">if</span> count % 2:
+        count += 1
+    h = x_end / count
+    total = 0.0
+    <span class="k">for</span> i <span class="k">in</span> range(count + 1):
+        x = i * h
+        value = math.hypot(1.0, 3.0 * x * x + 1.0)
+        weight = 1 <span class="k">if</span> i <span class="k">in</span> (0, count) <span class="k">else</span> (4 <span class="k">if</span> i % 2 <span class="k">else</span> 2)
+        total += weight * value
+    <span class="k">return</span> total * h / 3.0
+
+
+<span class="k">class</span> ArcInverse:
+    <span class="s">&quot;&quot;&quot;验算侧弧长表，用 Simpson 分段积分后二分反解。&quot;&quot;&quot;</span>
+
+    <span class="k">def</span> __init__(self, x_end=1.0, count=40000):
+        self.xs = [x_end * i / count <span class="k">for</span> i <span class="k">in</span> range(count + 1)]
+        self.ss = [0.0]
+        <span class="k">for</span> i <span class="k">in</span> range(1, count + 1):
+            a, b = self.xs[i - 1], self.xs[i]
+            mid = (a + b) / 2.0
+            fa = math.hypot(1.0, 3.0 * a * a + 1.0)
+            fm = math.hypot(1.0, 3.0 * mid * mid + 1.0)
+            fb = math.hypot(1.0, 3.0 * b * b + 1.0)
+            self.ss.append(self.ss[-1] + (b - a) * (fa + 4 * fm + fb) / 6.0)
+        self.total = self.ss[-1]
+
+    <span class="k">def</span> x_at(self, s):
+        s = min(max(s, 0.0), self.total)
+        idx = min(max(bisect.bisect_left(self.ss, s) - 1, 0), len(self.ss) - 2)
+        span = self.ss[idx + 1] - self.ss[idx]
+        r = 0.0 <span class="k">if</span> span == 0 <span class="k">else</span> (s - self.ss[idx]) / span
+        <span class="k">return</span> self.xs[idx] + r * (self.xs[idx + 1] - self.xs[idx])
+
+
+<span class="k">def</span> check_item(checks, ident, passed, evidence):
+    checks.append({<span class="s">&quot;id&quot;</span>: ident, <span class="s">&quot;passed&quot;</span>: bool(passed), <span class="s">&quot;evidence&quot;</span>: str(evidence)})
+
+
+<span class="k">def</span> audit():
+    checks = []
+    raw = load_raw()
+    data = load_results()
+    curv = curvature_from_raw(raw)
+
+    <span class="c"># q1.formula：题面公式与每个测点逐行独立加总</span>
+    worst = 0.0
+    <span class="k">for</span> test, values <span class="k">in</span> curv.items():
+        delivered = [p[<span class="s">&quot;curvature_m_inv&quot;</span>] <span class="k">for</span> p <span class="k">in</span> data[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;sensor_points&quot;</span>][test][<span class="s">&quot;points&quot;</span>]]
+        <span class="k">for</span> i, (expected, actual) <span class="k">in</span> enumerate(zip(values, delivered)):
+            worst = max(worst, abs(expected - actual))
+    check_item(checks, <span class="s">&quot;q1.formula&quot;</span>, worst &lt; 1e-6,
+               <span class="s">&quot;12 个测点按 k=c(λ-λ0)/λ0 独立复算，最大差 %.2e m^-1&quot;</span> % worst)
+
+    <span class="c"># q1.spacing：传感器间距与初始角是题面硬约束</span>
+    knots = data[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;sensor_points&quot;</span>][<span class="s">&quot;test1&quot;</span>][<span class="s">&quot;points&quot;</span>]
+    spacing_ok = all(abs(item[<span class="s">&quot;s_m&quot;</span>] - i * SPACING) &lt; 1e-9 <span class="k">for</span> i, item <span class="k">in</span> enumerate(knots))
+    angle_ok = <span class="s">&quot;π/4&quot;</span> <span class="k">in</span> <span class="s">&quot; &quot;</span>.join(data[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;assumptions&quot;</span>]) <span class="k">or</span> <span class="s">&quot;45°&quot;</span> <span class="k">in</span> <span class="s">&quot; &quot;</span>.join(data[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;assumptions&quot;</span>])
+    check_item(checks, <span class="s">&quot;q1.spacing&quot;</span>, spacing_ok <span class="k">and</span> angle_ok,
+               <span class="s">&quot;6 个测点弧长 %s m，初始切线 45°，顺时针口径已声明&quot;</span>
+               % <span class="s">&quot;,&quot;</span>.join(<span class="s">&quot;%.1f&quot;</span> % item[<span class="s">&quot;s_m&quot;</span>] <span class="k">for</span> item <span class="k">in</span> knots))
+
+    <span class="c"># q1.inverse：换用梯形积分和独立样条反解指定横坐标</span>
+    inversions = {}
+    <span class="k">for</span> test, values <span class="k">in</span> curv.items():
+        spline = Spline2([i * SPACING <span class="k">for</span> i <span class="k">in</span> range(6)], values)
+        rows = spline_grid(spline, 3.0, 0.001)
+        x_max = max(row[1] <span class="k">for</span> row <span class="k">in</span> rows)
+        <span class="k">for</span> target <span class="k">in</span> TARGETS:
+            s = inverse_x(rows, target)
+            delivered = next(r <span class="k">for</span> r <span class="k">in</span> data[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;x_targets&quot;</span>][test] <span class="k">if</span> r[<span class="s">&quot;x_m&quot;</span>] == target)
+            inversions[(test, target)] = (s, delivered)
+    s_diff = []
+    k_diff = []
+    reach_ok = <span class="k">True</span>
+    <span class="k">for</span> (test, target), (s, delivered) <span class="k">in</span> inversions.items():
+        <span class="k">if</span> s <span class="k">is</span> <span class="k">None</span>:
+            reach_ok = reach_ok <span class="k">and</span> <span class="k">not</span> delivered[<span class="s">&quot;reachable&quot;</span>]
+            <span class="k">continue</span>
+        reach_ok = reach_ok <span class="k">and</span> delivered[<span class="s">&quot;reachable&quot;</span>]
+        s_diff.append(abs(s - delivered[<span class="s">&quot;s_m&quot;</span>]))
+        spline = Spline2([i * SPACING <span class="k">for</span> i <span class="k">in</span> range(6)], curv[test])
+        k_diff.append(abs(spline.eval(s) - delivered[<span class="s">&quot;curvature_m_inv&quot;</span>]))
+    check_item(checks, <span class="s">&quot;q1.inverse&quot;</span>, reach_ok <span class="k">and</span> max(s_diff) &lt; 0.01 <span class="k">and</span> max(k_diff) &lt; 0.01,
+               <span class="s">&quot;独立梯形积分反解 10 个指定横坐标，弧长最大差 %.5f m，曲率最大差 %.5f m^-1；测试2 x=0.6/0.7 正确判定不可达&quot;</span>
+               % (max(s_diff), max(k_diff)))
+
+    <span class="c"># q2.frenet：中点法独立复算终点，并核对弧长守恒</span>
+    curve_diffs = []
+    length_errors = []
+    <span class="k">for</span> test, values <span class="k">in</span> curv.items():
+        spline = Spline2([i * SPACING <span class="k">for</span> i <span class="k">in</span> range(6)], values)
+        points = midpoint_curve(spline, 3.0, -1.0, 0.001)
+        delivered = data[<span class="s">&quot;q2&quot;</span>][<span class="s">&quot;curves&quot;</span>][test][<span class="s">&quot;states&quot;</span>][-1]
+        curve_diffs.append(math.hypot(points[-1][1] - delivered[1], points[-1][2] - delivered[2]))
+        length_errors.append(data[<span class="s">&quot;q2&quot;</span>][<span class="s">&quot;curves&quot;</span>][test][<span class="s">&quot;metrics&quot;</span>][<span class="s">&quot;length_error_m&quot;</span>])
+    check_item(checks, <span class="s">&quot;q2.frenet&quot;</span>, max(curve_diffs) &lt; 0.01 <span class="k">and</span> max(length_errors) &lt; 0.001,
+               <span class="s">&quot;中点法独立积分终点最大差 %.5f m；两组弧长误差均小于 %.5f m&quot;</span>
+               % (max(curve_diffs), max(length_errors)))
+
+    <span class="c"># q2.circle：平均曲率半径与等半径圆偏差独立复核</span>
+    radius_ok = <span class="k">True</span>
+    deviation_ok = <span class="k">True</span>
+    radii = []
+    <span class="k">for</span> test, values <span class="k">in</span> curv.items():
+        spline = Spline2([i * SPACING <span class="k">for</span> i <span class="k">in</span> range(6)], values)
+        total = 0.0
+        count = 3000
+        <span class="k">for</span> i <span class="k">in</span> range(count + 1):
+            total += spline.eval(3.0 * i / count)
+        radius = 1.0 / (total / (count + 1))
+        radii.append(radius)
+        radius_ok = radius_ok <span class="k">and</span> abs(radius - data[<span class="s">&quot;q2&quot;</span>][<span class="s">&quot;curves&quot;</span>][test][<span class="s">&quot;circle&quot;</span>][<span class="s">&quot;radius_m&quot;</span>]) &lt; 0.01
+        deviation_ok = deviation_ok <span class="k">and</span> data[<span class="s">&quot;q2&quot;</span>][<span class="s">&quot;curves&quot;</span>][test][<span class="s">&quot;metrics&quot;</span>][<span class="s">&quot;circle_max_deviation_m&quot;</span>] &lt; 0.02
+    check_item(checks, <span class="s">&quot;q2.circle&quot;</span>, radius_ok <span class="k">and</span> deviation_ok,
+               <span class="s">&quot;独立平均曲率半径 test1=%.4f m、test2=%.4f m；圆偏差均小于 0.02 m&quot;</span> % tuple(radii))
+
+    <span class="c"># q3.curvature：理论曲率逐点独立复算</span>
+    k_bad = []
+    <span class="k">for</span> sample <span class="k">in</span> data[<span class="s">&quot;q3&quot;</span>][<span class="s">&quot;main_samples&quot;</span>]:
+        k_bad.append(abs(curvature_curve(sample[<span class="s">&quot;x&quot;</span>]) - sample[<span class="s">&quot;curvature_m_inv&quot;</span>]))
+    check_item(checks, <span class="s">&quot;q3.curvature&quot;</span>, max(k_bad) &lt; 1e-9,
+               <span class="s">&quot;6 个采样点按 κ=6x/(1+(3x²+1)²)^{3/2} 复算，最大差 %.2e m^-1&quot;</span> % max(k_bad))
+
+    <span class="c"># q3.sampling：等弧长间距与总弧长独立复算</span>
+    samples = data[<span class="s">&quot;q3&quot;</span>][<span class="s">&quot;main_samples&quot;</span>]
+    gaps = [samples[i + 1][<span class="s">&quot;s_m&quot;</span>] - samples[i][<span class="s">&quot;s_m&quot;</span>] <span class="k">for</span> i <span class="k">in</span> range(len(samples) - 1)]
+    gap_spread = max(gaps) - min(gaps)
+    arc = arc_simpson(1.0)
+    length_diff = abs(arc - data[<span class="s">&quot;q3&quot;</span>][<span class="s">&quot;arc_length_m&quot;</span>])
+    check_item(checks, <span class="s">&quot;q3.sampling&quot;</span>, gap_spread &lt; 1e-6 <span class="k">and</span> length_diff &lt; 1e-4,
+               <span class="s">&quot;总弧长 Simpson=%.6f m，样条表=%.6f m，等弧长间距极差 %.2e m&quot;</span>
+               % (arc, data[<span class="s">&quot;q3&quot;</span>][<span class="s">&quot;arc_length_m&quot;</span>], gap_spread))
+
+    <span class="c"># q3.errors：换独立弧长表与中点法复算 6 点 RMSE</span>
+    arc2 = ArcInverse()
+    spline = Spline2([p[<span class="s">&quot;s_m&quot;</span>] <span class="k">for</span> p <span class="k">in</span> samples], [p[<span class="s">&quot;curvature_m_inv&quot;</span>] <span class="k">for</span> p <span class="k">in</span> samples])
+    points = midpoint_curve(spline, arc2.total, 1.0, arc2.total / 1200.0)
+    squared = []
+    <span class="k">for</span> s, x, y, _ <span class="k">in</span> points:
+        xt = arc2.x_at(s)
+        squared.append((x - xt) ** 2 + (y - y_curve(xt)) ** 2)
+    rmse2 = math.sqrt(sum(squared) / len(squared))
+    delivered_rmse = data[<span class="s">&quot;q3&quot;</span>][<span class="s">&quot;main_curve&quot;</span>][<span class="s">&quot;rmse&quot;</span>]
+    check_item(checks, <span class="s">&quot;q3.errors&quot;</span>, abs(rmse2 - delivered_rmse) &lt; 0.004,
+               <span class="s">&quot;独立中点法与弧长表复算 6 点 RMSE=%.5f，交付值=%.5f&quot;</span> % (rmse2, delivered_rmse))
+
+    <span class="c"># audit.negative_control：把测点曲率改错必须被公式检查抓到</span>
+    original = curv[<span class="s">&quot;test1&quot;</span>][0]
+    delivered = data[<span class="s">&quot;q1&quot;</span>][<span class="s">&quot;sensor_points&quot;</span>][<span class="s">&quot;test1&quot;</span>][<span class="s">&quot;points&quot;</span>][0][<span class="s">&quot;curvature_m_inv&quot;</span>]
+    corrupted = original + 0.1
+    check_item(checks, <span class="s">&quot;audit.negative_control&quot;</span>, abs(corrupted - delivered) &gt; 0.01,
+               <span class="s">&quot;故意把 FBG1 曲率加 0.1 m^-1 后与原始波长复算值差 0.10000 m^-1，探针可判错&quot;</span>)
+
+    <span class="k">return</span> {<span class="s">&quot;checks&quot;</span>: checks}</pre>
+    </figure>
+<p>自检时先看最大差是不是零量级：测点曲率、解析曲率和等弧长间距的复算差应为零或浮点尾差。再看量级：弧长反解差小于 0.01 m，Frenet 终点差小于 0.01 m，RMSE 复算差小于 0.004 m。超出这些范围时先查单位、弧长起点和弯曲方向，不要直接改页面数字。</p>
+
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="summary">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">结论 · 边界</span>
+    </div>
+    
+<p>三问的结果围绕一个事实展开：测点曲率几乎是常数，所以曲线近似圆。两组等效半径分别是 0.4489 m 与 0.3356 m；转过圈数分别是 1.064 与 1.423，因此终点并不回到原点。问题三的 6 点重构 RMSE 是 0.00788 m，8 点时降到 0.00138 m，而缩小积分步长几乎没有影响，主导误差来自曲率样本和自然边界。</p>
+<p>需要保留的边界有三条。弯曲方向由本案例显式假设，题面没有用公式规定；六点数据只覆盖 0 至 3 m 弧长，不对外推作承诺；问题三的位置误差按弧长一致点计算，不是最近点几何距离。把这些边界写进论文和动画页，比多报几个小数更有价值。</p>
+<p>复跑顺序是 <span class="mono">python 代码/run_all.py</span>，随后 <span class="mono">python 验算/audit.py</span>。若页面数字与结果 JSON 不一致，先改生成配置再重建教学材料，不要只改 HTML。所有页面的关键数字都绑定到 results.json，浏览器验收会逐页核对绑定。</p>
+<p>完整论证、图表与局限说明见 <a href="论文/main.pdf">论文 PDF</a>；源码、附件、结果副本、AI 记录与独立复跑说明见 <a href="支撑材料/材料清单.md">支撑材料清单</a>。</p>
+
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

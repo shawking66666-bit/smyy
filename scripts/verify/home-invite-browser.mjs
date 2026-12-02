@@ -44,7 +44,7 @@ const Home = { setup() {
       h('div',{class:'composer big'},[h('textarea',{id:'home-input',placeholder:'输入数学建模题目',style:'width:100%;min-height:100px'})]),
       user.isLogged ? h(HomeInvitePrompt,{ref:prompt,key:user.user?.userId || user.user?.username}) : null,
     ])]),
-    h('section',{style:'padding:32px 40px;min-height:650px'},[h('h2',{},'全部赛题')]),
+    h('section',{style:'padding:32px 40px;min-height:1400px'},[h('h2',{},'全部赛题')]),
   ])
 } }
 const routes = [{path:'/',name:'home',component:Home},{path:'/member',name:'member-center',component:MemberCenter},
@@ -112,6 +112,13 @@ try {
   await prompt.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
   const geometry = await prompt.boundingBox()
   assert.ok(Math.abs(1440 - geometry.x - geometry.width - 28) < 2)
+  assert.ok(Math.abs(1000 - geometry.y - geometry.height - 28) < 2)
+  assert.ok(await prompt.evaluate(el => el.parentElement === document.body), 'desktop prompt must escape the animated hero')
+  await page.evaluate(() => window.scrollTo(0, 400))
+  await page.waitForFunction(() => window.scrollY >= 400)
+  const scrolled = await prompt.boundingBox()
+  assert.ok(Math.abs(scrolled.y - geometry.y) < 2, 'desktop prompt must stay at the viewport bottom while scrolling')
+  await page.evaluate(() => window.scrollTo(0, 0))
   await prompt.getByRole('button', { name: '复制邀请链接' }).click()
   await page.getByRole('button', { name: '邀请链接已复制' }).waitFor()
   const copied = await page.evaluate(() => navigator.clipboard.readText())
@@ -120,6 +127,7 @@ try {
   await page.screenshot({ path: path.join(out, 'desktop.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await prompt.evaluate(el => getComputedStyle(el).position), 'relative')
+  assert.ok(await prompt.evaluate(el => el.parentElement?.classList.contains('hero-inner')), 'mobile prompt must remain in the hero layout')
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.screenshot({ path: path.join(out, 'mobile.png'), fullPage: true })
   await prompt.getByRole('link', { name: '查看奖励' }).click()

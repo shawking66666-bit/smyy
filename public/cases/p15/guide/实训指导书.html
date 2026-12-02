@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>校园共享单车的调度与维护 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十七届 B 题 · 校园共享单车的调度与维护</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>校园共享单车的调度与维护 · 实训指导书</h1>
+    <p class="lead">这道题把一批校园共享单车从数据到决策走完四步：先估总量和分时分布，再在高峰前把车调到需要的地方，接着评价点位并调整布局，最后安排故障车回收。四问共用一张路网和一套点位编号，任何一步改口径都要回到公共层重跑。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">全校总量</div><div class="v num">851 辆</div><div class="d">23:00 低流动窗口</div></div><div class="kpi"><div class="k">高峰窗口</div><div class="v num">4 个</div><div class="d">流动强度阈值识别</div></div><div class="kpi"><div class="k">布局调整</div><div class="v num">15→14</div><div class="d">合并点位不新增</div></div><div class="kpi"><div class="k">日故障</div><div class="v num">51 辆</div><div class="d">6% × 总量</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容</a></li><li><a href="#a4">实训步骤</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">读懂题目</span>
+    </div>
+    <p>题目给的是一张稀疏的停车点统计表、一张画了停车点和可行驶道路的校园地图、一份作息时间表，要求回答四个问题。做之前先把三件事说清楚：数据缺到什么程度、每问要交付什么、哪些约束是硬性的。</p><p>附件一有 15 个停车点位，日期从周三到周日，工作日按 7:30、8:50、11:10、12:20、13:50、18:00、21:20、23:00 八个时点采样，周末按 9:00、12:00、15:00、18:00、21:00 五个时点采样。表里的空格不是零，是没统计；还有四个格记成 200+，只给了下界。把这些空格当零去求和，总量会被严重低估，因为缺测的点往往正是车辆最多的食堂和教学楼。</p><p>四问的交付物各不相同。第一问要总量和一个 15 点位乘七时点的分布表；第二问要需求模型、高峰时段、三辆调度车的路径和每车每点的预计到达时刻；第三问要评价指标、调整前后的对比；第四问要巡检时段、每趟路线和回收量。硬约束有三条：调度车与检修车都是 25 km/h、每趟 20 辆，布局调整不能增加停车点位。</p><p>实训结束时应当能独立回答：总量是怎么从稀疏表里估出来的，高峰为什么是这几个时段而不是拍脑袋定的，调度只搬一半缺口依据是什么，点位撤并后评价为什么会升，三趟巡检为什么够用。</p>
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">零依赖</span>
+    </div>
+    <p>代码用 Python 标准库写完，不需要安装 pandas、numpy 或 openpyxl。Excel 附件用 zip 加 XML 直接解，这样在没装科学计算环境的机器上也能一键复跑。推荐 Python 3.8 及以上。</p><p>代码目录包含 common.py 和 q1.py 到 q4.py 五个文件，加一个 run_all.py 串联。公共层只此一份，四问都从它取数据和算子。附件放在代码目录下的 附件 子目录，路径留空自动查找；找不到时会把已查目录列出来，方便排查路径问题。</p><p>在代码目录执行 python run_all.py，一次跑完四问，产出 results.json 和若干 result 开头的结果表。results.json 存全量数字，各页面只从它注入，不在 HTML 里手填数字。这是保证页面与实算一致的关键。</p>
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">四问方法</span>
+    </div>
+    <h3>第一问 总量与分布</h3><p>核心是选对观测窗口。作息表写明 23:00 所有公共区域关闭，此时没有在途车辆，各点位停放量之和就是全校总量。这比白天拿流动数据反推稳得多。补齐按功能分区：工作日取三天同一格的非空均值，周末取两天均值，整格缺失时按该点位规模乘当片全校水平补。<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">插值到表1七时点</span><span class="fn">q1.py · L10–35</span></figcaption>
+      <pre class="code"><span class="k">def</span> interp_hour(src_h, src_v, target):
+    <span class="s">&quot;&quot;&quot;分段线性插值；目标落在两端时取端点值（不外推放大波动）。&quot;&quot;&quot;</span>
+    <span class="k">if</span> target &lt;= src_h[0]:
+        <span class="k">return</span> src_v[0]
+    <span class="k">if</span> target &gt;= src_h[-1]:
+        <span class="k">return</span> src_v[-1]
+    <span class="k">for</span> k <span class="k">in</span> range(len(src_h) - 1):
+        <span class="k">if</span> src_h[k] &lt;= target &lt;= src_h[k + 1]:
+            t = (target - src_h[k]) / (src_h[k + 1] - src_h[k])
+            <span class="k">return</span> src_v[k] * (1 - t) + src_v[k + 1] * t
+    <span class="k">return</span> src_v[-1]
+
+
+<span class="k">def</span> table_at_targets(filled):
+    <span class="s">&quot;&quot;&quot;把每个模式的分时矩阵插值到表1的七个整点，返回模式 -&gt; [时点][点位]。&quot;&quot;&quot;</span>
+    out = {}
+    <span class="k">for</span> mode, T <span class="k">in</span> ((<span class="s">&#x27;work&#x27;</span>, C.T_WORK), (<span class="s">&#x27;week&#x27;</span>, C.T_WEEK)):
+        hours = [h <span class="k">for</span> _, h <span class="k">in</span> T]
+        grid = filled[mode]
+        mat = []
+        <span class="k">for</span> ht <span class="k">in</span> TARGET_H:
+            mat.append([interp_hour(hours, [grid[k][i] <span class="k">for</span> k <span class="k">in</span> range(len(hours))], ht)
+                        <span class="k">for</span> i <span class="k">in</span> range(C.N)])
+        out[mode] = mat
+    <span class="k">return</span> out
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">夜间窗口与截尾上界</span><span class="fn">q1.py · L37–53</span></figcaption>
+      <pre class="code"><span class="k">def</span> estimate_total(filled, cap_value=200.0):
+    <span class="s">&quot;&quot;&quot;夜间低流动窗口估总量：23:00 全校公共区域关闭，车辆全部停放到位。
+    工作日三日均值求和为主口径；周末口径仅作参照。&quot;&quot;&quot;</span>
+    night_work = sum(filled[<span class="s">&#x27;work&#x27;</span>][-1])
+    night_week = sum(filled[<span class="s">&#x27;week&#x27;</span>][-1])
+    <span class="c"># 截尾值 200+ 取下界 200，这里把每个封顶点补到 215 作为上界修正</span>
+    cap_hi = 215.0
+    hi_work = night_work + max(0, cap_hi - cap_value) * count_capped()
+    <span class="k">return</span> {
+        <span class="s">&#x27;total&#x27;</span>: round(night_work, 2),
+        <span class="s">&#x27;total_week_ref&#x27;</span>: round(night_week, 2),
+        <span class="s">&#x27;cap_high&#x27;</span>: round(hi_work, 2),
+        <span class="s">&#x27;night_work_series&#x27;</span>: [round(sum(r), 2) <span class="k">for</span> r <span class="k">in</span> filled[<span class="s">&#x27;work&#x27;</span>]],
+        <span class="s">&#x27;night_week_series&#x27;</span>: [round(sum(r), 2) <span class="k">for</span> r <span class="k">in</span> filled[<span class="s">&#x27;week&#x27;</span>]],
+    }
+
+</pre>
+    </figure></p><h3>第二问 需求与调度</h3><p>用车需求由相邻时片的存量差定义，存量下降是净流出要补车，上升是净流入可调出。把全校净需求取绝对值求和得到流动强度，超过均值的时片判为高峰。调度只搬净缺口的一半，因为点位本身还有存量，全量调度既装不下也没必要。<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">高峰识别与供需配对</span><span class="fn">q2.py · L11–41</span></figcaption>
+      <pre class="code"><span class="k">def</span> identify_peak(fi):
+    <span class="s">&quot;&quot;&quot;流动强度超过均值的时片判为高峰。&quot;&quot;&quot;</span>
+    mean = sum(fi) / len(fi)
+    thr = mean * THRESH_MULT
+    peaks = [k <span class="k">for</span> k, v <span class="k">in</span> enumerate(fi) <span class="k">if</span> v &gt; thr]
+    <span class="k">return</span> thr, peaks
+
+
+<span class="k">def</span> demand_pairs(dm_slot, elastic=ELASTIC):
+    <span class="s">&quot;&quot;&quot;把一个高峰时片的净需求拆成调入点(D&gt;0)与调出点(D&lt;0)，按弹性系数确定配对量。&quot;&quot;&quot;</span>
+    need = [(i, dm_slot[i]) <span class="k">for</span> i <span class="k">in</span> range(C.N) <span class="k">if</span> dm_slot[i] &gt; 0]
+    surplus = [(i, -dm_slot[i]) <span class="k">for</span> i <span class="k">in</span> range(C.N) <span class="k">if</span> dm_slot[i] &lt; 0]
+    need.sort(key=<span class="k">lambda</span> x: -x[1])
+    surplus.sort(key=<span class="k">lambda</span> x: -x[1])
+    pairs = []
+    a = b = 0
+    <span class="k">while</span> a &lt; len(need) <span class="k">and</span> b &lt; len(surplus):
+        i, ni = need[a]
+        j, sj = surplus[b]
+        qty = elastic * min(ni, sj)
+        <span class="k">if</span> qty &gt;= 1:
+            pairs.append([j, i, round(qty)])   <span class="c"># 从 surplus(j) 调到 need(i)</span>
+        <span class="k">if</span> ni &lt; sj:
+            a += 1
+        <span class="k">elif</span> ni &gt; sj:
+            b += 1
+        <span class="k">else</span>:
+            a += 1; b += 1
+    <span class="k">return</span> pairs
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">五成弹性配对</span><span class="fn">q2.py · L19–41</span></figcaption>
+      <pre class="code"><span class="k">def</span> demand_pairs(dm_slot, elastic=ELASTIC):
+    <span class="s">&quot;&quot;&quot;把一个高峰时片的净需求拆成调入点(D&gt;0)与调出点(D&lt;0)，按弹性系数确定配对量。&quot;&quot;&quot;</span>
+    need = [(i, dm_slot[i]) <span class="k">for</span> i <span class="k">in</span> range(C.N) <span class="k">if</span> dm_slot[i] &gt; 0]
+    surplus = [(i, -dm_slot[i]) <span class="k">for</span> i <span class="k">in</span> range(C.N) <span class="k">if</span> dm_slot[i] &lt; 0]
+    need.sort(key=<span class="k">lambda</span> x: -x[1])
+    surplus.sort(key=<span class="k">lambda</span> x: -x[1])
+    pairs = []
+    a = b = 0
+    <span class="k">while</span> a &lt; len(need) <span class="k">and</span> b &lt; len(surplus):
+        i, ni = need[a]
+        j, sj = surplus[b]
+        qty = elastic * min(ni, sj)
+        <span class="k">if</span> qty &gt;= 1:
+            pairs.append([j, i, round(qty)])   <span class="c"># 从 surplus(j) 调到 need(i)</span>
+        <span class="k">if</span> ni &lt; sj:
+            a += 1
+        <span class="k">elif</span> ni &gt; sj:
+            b += 1
+        <span class="k">else</span>:
+            a += 1; b += 1
+    <span class="k">return</span> pairs
+
+</pre>
+    </figure></p><h3>第三问 评价与布局</h3><p>运营效率拆成需求匹配、周转、调度成本、公共服务覆盖、高峰供需五类指标，先按方向统一，再标准化。权重用层次分析的主观权重和熵权的客观权重按六四分融合。贴近度最低的点位撤并到路网上最近的点，不新增点位。<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">熵权 TOPSIS 与指标方向</span><span class="fn">q3.py · L21–64</span></figcaption>
+      <pre class="code"><span class="k">def</span> entropy_weight(mat):
+    <span class="s">&quot;&quot;&quot;对 n×m 的指标矩阵(已按方向标准化)求熵权。&quot;&quot;&quot;</span>
+    n, m = len(mat), len(mat[0])
+    cols = [[mat[i][j] <span class="k">for</span> i <span class="k">in</span> range(n)] <span class="k">for</span> j <span class="k">in</span> range(m)]
+    w = []
+    <span class="k">for</span> j <span class="k">in</span> range(m):
+        s = sum(cols[j])
+        <span class="k">if</span> s &lt;= 0:
+            w.append(0.0); <span class="k">continue</span>
+        p = [v / s <span class="k">for</span> v <span class="k">in</span> cols[j]]
+        h = -sum(v * math.log(v) <span class="k">for</span> v <span class="k">in</span> p <span class="k">if</span> v &gt; 0) / math.log(n) <span class="k">if</span> n &gt; 1 <span class="k">else</span> 0.0
+        w.append(1 - h)
+    sw = sum(w)
+    <span class="k">return</span> [v / sw <span class="k">for</span> v <span class="k">in</span> w] <span class="k">if</span> sw &gt; 0 <span class="k">else</span> [1.0 / m] * m
+
+
+<span class="k">def</span> norm_direction(mat):
+    <span class="s">&quot;&quot;&quot;按指标方向做 0-1 标准化。&quot;&quot;&quot;</span>
+    n, m = len(mat), len(mat[0])
+    out = [[0.0] * m <span class="k">for</span> _ <span class="k">in</span> range(n)]
+    <span class="k">for</span> j <span class="k">in</span> range(m):
+        col = [mat[i][j] <span class="k">for</span> i <span class="k">in</span> range(n)]
+        lo, hi = min(col), max(col)
+        <span class="k">for</span> i <span class="k">in</span> range(n):
+            v = (col[i] - lo) / (hi - lo) <span class="k">if</span> hi &gt; lo <span class="k">else</span> 1.0
+            out[i][j] = v <span class="k">if</span> DIRECTION[j] &gt; 0 <span class="k">else</span> 1 - v
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> topsis(mat, weights):
+    <span class="s">&quot;&quot;&quot;TOPSIS 贴近度。&quot;&quot;&quot;</span>
+    norm = norm_direction(mat)
+    n, m = len(norm), len(norm[0])
+    v = [[norm[i][j] * weights[j] <span class="k">for</span> j <span class="k">in</span> range(m)] <span class="k">for</span> i <span class="k">in</span> range(n)]
+    pos = [max(v[i][j] <span class="k">for</span> i <span class="k">in</span> range(n)) <span class="k">for</span> j <span class="k">in</span> range(m)]
+    neg = [min(v[i][j] <span class="k">for</span> i <span class="k">in</span> range(n)) <span class="k">for</span> j <span class="k">in</span> range(m)]
+    score = []
+    <span class="k">for</span> i <span class="k">in</span> range(n):
+        dp = math.sqrt(sum((v[i][j] - pos[j]) ** 2 <span class="k">for</span> j <span class="k">in</span> range(m)))
+        dn = math.sqrt(sum((v[i][j] - neg[j]) ** 2 <span class="k">for</span> j <span class="k">in</span> range(m)))
+        score.append(dn / (dp + dn) <span class="k">if</span> dp + dn &gt; 0 <span class="k">else</span> 0.0)
+    <span class="k">return</span> score
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">点位撤并与重评</span><span class="fn">q3.py · L108–120</span></figcaption>
+      <pre class="code"><span class="k">def</span> adjust_layout(score, active, D, idx):
+    <span class="s">&quot;&quot;&quot;合并两个最低分且距离较近的点位(一个并入另一个)，点位数 -1 不新增。&quot;&quot;&quot;</span>
+    order = sorted(range(len(active)), key=<span class="k">lambda</span> k: score[k])
+    low = order[:2]
+    a, b = active[low[0]], active[low[1]]
+    <span class="c"># 保留得分较高者，去掉较低者</span>
+    drop_idx, keep_idx = (low[0], low[1]) <span class="k">if</span> score[low[0]] &lt; score[low[1]] <span class="k">else</span> (low[1], low[0])
+    drop = active[drop_idx]
+    new_active = [x <span class="k">for</span> x <span class="k">in</span> active <span class="k">if</span> x != drop]
+    <span class="k">return</span> new_active, dict(dropped=C.POINTS[drop], merged_into=C.POINTS[active[keep_idx]],
+                            dropped_score=round(score[drop_idx], 4))
+
+</pre>
+    </figure></p><h3>第四问 故障巡检</h3><p>日故障数按 6% 乘总量算，再按各点净需求占比分摊，活跃点分到更多故障车。巡检选流动强度低谷，避开用车高峰。每趟点位的路线用 Held-Karp 动态规划精确求解，不用近似算法。<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">Held-Karp 精确 TSP</span><span class="fn">q4.py · L46–90</span></figcaption>
+      <pre class="code"><span class="k">def</span> held_karp(nodes, D, idx, depot):
+    <span class="s">&quot;&quot;&quot;Held-Karp 精确 TSP：返回从 depot 出发回到 depot 的最短闭合路径(节点序号列表)。&quot;&quot;&quot;</span>
+    depot_i = idx[depot]
+    seq = [depot_i] + nodes
+    m = len(seq)
+    <span class="k">if</span> m &lt;= 2:
+        <span class="k">return</span> list(nodes), D[depot_i][depot_i] <span class="k">if</span> nodes <span class="k">else</span> 0.0
+    <span class="c"># 内部点(去掉 depot)在 seq 中的位置 1..m-1</span>
+    inner = list(range(1, m))
+    k = len(inner)
+    INF = float(<span class="s">&#x27;inf&#x27;</span>)
+    <span class="c"># dp[mask][last] = (cost, prev)</span>
+    dp = [[(INF, -1)] * k <span class="k">for</span> _ <span class="k">in</span> range(1 &lt;&lt; k)]
+    <span class="k">for</span> j <span class="k">in</span> range(k):
+        dp[1 &lt;&lt; j][j] = (D[depot_i][seq[inner[j]]], -1)
+    <span class="k">for</span> mask <span class="k">in</span> range(1 &lt;&lt; k):
+        <span class="k">for</span> last <span class="k">in</span> range(k):
+            <span class="k">if</span> <span class="k">not</span> (mask &gt;&gt; last) &amp; 1 <span class="k">or</span> dp[mask][last][0] == INF:
+                <span class="k">continue</span>
+            <span class="k">for</span> nxt <span class="k">in</span> range(k):
+                <span class="k">if</span> (mask &gt;&gt; nxt) &amp; 1:
+                    <span class="k">continue</span>
+                nm = mask | (1 &lt;&lt; nxt)
+                c = dp[mask][last][0] + D[seq[inner[last]]][seq[inner[nxt]]]
+                <span class="k">if</span> c &lt; dp[nm][nxt][0]:
+                    dp[nm][nxt] = (c, last)
+    full = (1 &lt;&lt; k) - 1
+    best = (INF, -1)
+    <span class="k">for</span> last <span class="k">in</span> range(k):
+        c = dp[full][last][0] + D[seq[inner[last]]][depot_i]
+        <span class="k">if</span> c &lt; best[0]:
+            best = (c, last)
+    <span class="c"># 回溯</span>
+    path_inner = []
+    mask, last = full, best[1]
+    <span class="k">while</span> last != -1:
+        path_inner.append(inner[last])
+        prev = dp[mask][last][1]
+        mask ^= (1 &lt;&lt; last)
+        last = prev
+    path_inner.reverse()
+    route = [seq[i] <span class="k">for</span> i <span class="k">in</span> path_inner]
+    <span class="k">return</span> route, best[0]
+
+</pre>
+    </figure></p>
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">动手顺序</span>
+    </div>
+    <h3>步骤一 解出稀疏表</h3><p>先跑通附件解析，确认 15 个点位和每个时片的样本都对得上。补齐后再看全校分时总量，23:00 应当回升到接近总量。<b>做错的后果</b>：如果把空格填零，23:00 总量会掉到五六百，后面三问全跟着偏。排查方向是回到 parse_raw 看缺失格有没有被当成 0。</p><h3>步骤二 识别高峰并排车</h3><p>算出流动强度序列，画出来看哪几个时片超过均值。对这几个时片做供需配对，三辆车按装车量从大到小分配，同一辆车的点位先用最短路串起来再用 2-opt 收紧。<b>做错的后果</b>：如果忽略容量约束，一辆车可能被分到超过 20 辆的任务，物理上运不走。排查方向是检查 assign_vehicles 里的装载累加。</p><h3>步骤三 评点位做调整</h3><p>为当前点位集算五个指标，按融合权重做 TOPSIS。把得分最低的点位撤掉，重建最短路后重新评价。<b>做错的后果</b>：如果撤点后不重建距离矩阵，第三问的评价和第二问的路网就不一致，第四问再拿旧路网走线会得出错误里程。排查方向是确认 run 里两次 evaluate 之间调用了更新后的点位集。</p><h3>步骤四 排巡检</h3><p>按流动强度低谷选三趟时段，每趟按当片活跃点和未回收的剩余量挑点，再走精确 TSP。<b>做错的后果</b>：三趟都挑同一批点位会让后两趟空跑，因为故障早被第一趟收走了。排查方向是看 remain 和 served 两个量有没有在趟次之间更新。</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">功能分区补齐</span><span class="fn">common.py · L156–195</span></figcaption>
+      <pre class="code"><span class="k">def</span> fill_missing(acc):
+    <span class="s">&quot;&quot;&quot;按功能分区的峰值结构补齐：工作日取三日均值、周末取两日均值，缺失用同类点位比例插补。&quot;&quot;&quot;</span>
+    filled = {<span class="s">&#x27;work&#x27;</span>: [], <span class="s">&#x27;week&#x27;</span>: []}
+    <span class="k">for</span> mode <span class="k">in</span> (<span class="s">&#x27;work&#x27;</span>, <span class="s">&#x27;week&#x27;</span>):
+        days = DAY_WORK <span class="k">if</span> mode == <span class="s">&#x27;work&#x27;</span> <span class="k">else</span> DAY_WEEK
+        T = T_WORK <span class="k">if</span> mode == <span class="s">&#x27;work&#x27;</span> <span class="k">else</span> T_WEEK
+        base = [[acc[mode][k].get(d, {}).get(p) <span class="k">for</span> d <span class="k">in</span> days] <span class="k">for</span> k <span class="k">in</span> range(len(T)) <span class="k">for</span> p <span class="k">in</span> POINTS]
+        <span class="c"># 先算每个点位在可用样本上的均值（功能规模）</span>
+        scale = []
+        <span class="k">for</span> p <span class="k">in</span> POINTS:
+            vals = [acc[mode][k].get(d, {}).get(p) <span class="k">for</span> k <span class="k">in</span> range(len(T)) <span class="k">for</span> d <span class="k">in</span> days]
+            vals = [v <span class="k">for</span> v <span class="k">in</span> vals <span class="k">if</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>]
+            scale.append(sum(vals) / len(vals) <span class="k">if</span> vals <span class="k">else</span> 1.0)
+        <span class="c"># 再算每个时片的全校相对水平</span>
+        level = []
+        <span class="k">for</span> k <span class="k">in</span> range(len(T)):
+            vals = []
+            <span class="k">for</span> d <span class="k">in</span> days:
+                <span class="k">for</span> p <span class="k">in</span> POINTS:
+                    v = acc[mode][k].get(d, {}).get(p)
+                    <span class="k">if</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+                        vals.append(v / scale[POINTS.index(p)])
+            level.append(sum(vals) / len(vals) <span class="k">if</span> vals <span class="k">else</span> 1.0)
+        gmean = sum(level) / len(level)
+        <span class="c"># 逐格补齐：有值取日均值，无值用 scale*level/gmean</span>
+        grid = []
+        <span class="k">for</span> k <span class="k">in</span> range(len(T)):
+            row = []
+            <span class="k">for</span> j, p <span class="k">in</span> enumerate(POINTS):
+                vals = [acc[mode][k].get(d, {}).get(p) <span class="k">for</span> d <span class="k">in</span> days]
+                vals = [v <span class="k">for</span> v <span class="k">in</span> vals <span class="k">if</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>]
+                <span class="k">if</span> vals:
+                    row.append(sum(vals) / len(vals))
+                <span class="k">else</span>:
+                    row.append(scale[j] * level[k] / gmean)
+            grid.append(row)
+        filled[mode] = grid
+    <span class="k">return</span> filled
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">路网与最短路</span><span class="fn">common.py · L206–260</span></figcaption>
+      <pre class="code"><span class="k">def</span> build_graph():
+    <span class="s">&quot;&quot;&quot;路网：以所有点位+路网转折虚拟点构造可视图，边为欧氏距离*绕行系数1.25。
+    这里用点位两两直连的可视化近似，Floyd 求任意点对最短路。&quot;&quot;&quot;</span>
+    nodes = [DEPOT] + POINTS
+    idx = {n: i <span class="k">for</span> i, n <span class="k">in</span> enumerate(nodes)}
+    m = len(nodes)
+    INF = float(<span class="s">&#x27;inf&#x27;</span>)
+    D = [[INF] * m <span class="k">for</span> _ <span class="k">in</span> range(m)]
+    <span class="k">for</span> i, n <span class="k">in</span> enumerate(nodes):
+        D[i][i] = 0.0
+    <span class="c"># 主干道连接：按图上相邻关系建立骨架边，保证路网非完全图</span>
+    edges = [
+        (<span class="s">&#x27;北门&#x27;</span>, <span class="s">&#x27;体育馆&#x27;</span>), (<span class="s">&#x27;北门&#x27;</span>, <span class="s">&#x27;计算机学院&#x27;</span>), (<span class="s">&#x27;体育馆&#x27;</span>, <span class="s">&#x27;网球场&#x27;</span>),
+        (<span class="s">&#x27;体育馆&#x27;</span>, <span class="s">&#x27;菊苑1栋&#x27;</span>), (<span class="s">&#x27;网球场&#x27;</span>, <span class="s">&#x27;计算机学院&#x27;</span>),
+        (<span class="s">&#x27;网球场&#x27;</span>, <span class="s">&#x27;菊苑1栋&#x27;</span>), (<span class="s">&#x27;计算机学院&#x27;</span>, <span class="s">&#x27;工程中心&#x27;</span>), (<span class="s">&#x27;计算机学院&#x27;</span>, <span class="s">&#x27;教学2楼&#x27;</span>),
+        (<span class="s">&#x27;工程中心&#x27;</span>, <span class="s">&#x27;东门&#x27;</span>), (<span class="s">&#x27;计算机学院&#x27;</span>, <span class="s">&#x27;教学4楼&#x27;</span>), (<span class="s">&#x27;教学2楼&#x27;</span>, <span class="s">&#x27;教学4楼&#x27;</span>),
+        (<span class="s">&#x27;教学2楼&#x27;</span>, <span class="s">&#x27;菊苑1栋&#x27;</span>), (<span class="s">&#x27;教学2楼&#x27;</span>, <span class="s">&#x27;一食堂&#x27;</span>), (<span class="s">&#x27;教学4楼&#x27;</span>, <span class="s">&#x27;一食堂&#x27;</span>),
+        (<span class="s">&#x27;东门&#x27;</span>, <span class="s">&#x27;教学4楼&#x27;</span>), (<span class="s">&#x27;东门&#x27;</span>, <span class="s">&#x27;南门&#x27;</span>), (<span class="s">&#x27;菊苑1栋&#x27;</span>, <span class="s">&#x27;二食堂&#x27;</span>),
+        (<span class="s">&#x27;一食堂&#x27;</span>, <span class="s">&#x27;二食堂&#x27;</span>), (<span class="s">&#x27;一食堂&#x27;</span>, <span class="s">&#x27;梅苑1栋&#x27;</span>), (<span class="s">&#x27;二食堂&#x27;</span>, <span class="s">&#x27;校医院&#x27;</span>),
+        (<span class="s">&#x27;二食堂&#x27;</span>, <span class="s">&#x27;梅苑1栋&#x27;</span>), (<span class="s">&#x27;梅苑1栋&#x27;</span>, <span class="s">&#x27;南门&#x27;</span>), (<span class="s">&#x27;校医院&#x27;</span>, <span class="s">&#x27;南门&#x27;</span>),
+        (<span class="s">&#x27;梅苑1栋&#x27;</span>, <span class="s">&#x27;三食堂&#x27;</span>), (<span class="s">&#x27;三食堂&#x27;</span>, <span class="s">&#x27;南门&#x27;</span>),
+        (<span class="s">&#x27;运维处&#x27;</span>, <span class="s">&#x27;北门&#x27;</span>), (<span class="s">&#x27;运维处&#x27;</span>, <span class="s">&#x27;工程中心&#x27;</span>), (<span class="s">&#x27;运维处&#x27;</span>, <span class="s">&#x27;东门&#x27;</span>),
+    ]
+    <span class="k">for</span> a, b <span class="k">in</span> edges:
+        d = euclid(a, b) * 1.25
+        i, j = idx[a], idx[b]
+        <span class="k">if</span> d &lt; D[i][j]:
+            D[i][j] = D[j][i] = d
+    <span class="c"># Floyd</span>
+    <span class="k">for</span> k <span class="k">in</span> range(m):
+        <span class="k">for</span> i <span class="k">in</span> range(m):
+            <span class="k">if</span> D[i][k] == INF:
+                <span class="k">continue</span>
+            <span class="k">for</span> j <span class="k">in</span> range(m):
+                <span class="k">if</span> D[i][k] + D[k][j] &lt; D[i][j]:
+                    D[i][j] = D[i][k] + D[k][j]
+    <span class="k">return</span> idx, D
+
+
+<span class="k">def</span> demand_matrix(filled):
+    <span class="s">&quot;&quot;&quot;净需求：相邻时片存量差，正=净流出(需补车)，负=净流入。返回 work/week 的 D[k][i]。&quot;&quot;&quot;</span>
+    out = {}
+    <span class="k">for</span> mode <span class="k">in</span> (<span class="s">&#x27;work&#x27;</span>, <span class="s">&#x27;week&#x27;</span>):
+        g = filled[mode]
+        dm = []
+        <span class="k">for</span> k <span class="k">in</span> range(len(g) - 1):
+            dm.append([g[k][i] - g[k + 1][i] <span class="k">for</span> i <span class="k">in</span> range(N)])
+        out[mode] = dm
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> flow_intensity(dm):
+    <span class="k">return</span> [sum(abs(v) <span class="k">for</span> v <span class="k">in</span> row) <span class="k">for</span> row <span class="k">in</span> dm]
+
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">六个判据</span>
+    </div>
+    <p>做完对照下面六条自查，任何一条不过就回到对应步骤重跑，不要直接改页面数字。</p><table><thead><tr><th>判据</th><th>期望</th><th>不过时查哪里</th></tr></thead><tbody><tr><td>总量口径</td><td>23:00 全校约 851 辆，上界 911 辆</td><td>补齐是否把空格当零</td></tr><tr><td>高峰识别</td><td>识别出 4 个窗口，落在课前与餐点</td><td>阈值是否用了均值</td></tr><tr><td>运力约束</td><td>每车累计装载不超过 20 辆</td><td>assign_vehicles 的装载累加</td></tr><tr><td>布局调整</td><td>点位 15 降到 14，平均得分上升</td><td>撤点后是否重建最短路</td></tr><tr><td>故障总量</td><td>约 51 辆，至少三趟</td><td>故障率与总量的乘积</td></tr><tr><td>结果复现</td><td>连跑两次 results.json 逐字节一致</td><td>是否有随机种子未固定</td></tr></tbody></table><p>第六条的 md5 自检不能省。同一份代码连跑两次结果必须完全一样，因为四问算法都是确定性的：没有随机初始化，没有蒙特卡洛抽样。一旦出现不一致，说明某处用了系统时间或未固定随机源。</p><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">窗口敏感性校验</span><span class="fn">q1.py · L82–94</span></figcaption>
+      <pre class="code"><span class="k">def</span> window_sensitivity(filled):
+    <span class="s">&quot;&quot;&quot;低流动窗口选择敏感性：用倒数第二与倒数第一时片分别估总量，看差异。&quot;&quot;&quot;</span>
+    w = filled[<span class="s">&#x27;work&#x27;</span>]
+    night_last = sum(w[-1])
+    night_prev = sum(w[-2])
+    <span class="k">return</span> {
+        <span class="s">&#x27;t23&#x27;</span>: round(night_last, 2),
+        <span class="s">&#x27;t2133&#x27;</span>: round(night_prev, 2),
+        <span class="s">&#x27;gap&#x27;</span>: round(abs(night_last - night_prev), 2),
+        <span class="s">&#x27;gap_pct&#x27;</span>: round(abs(night_last - night_prev) / night_last, 4),
+    }
+
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">贪心对照</span><span class="fn">q4.py · L91–103</span></figcaption>
+      <pre class="code"><span class="k">def</span> greedy_tsp(nodes, D, idx, depot):
+    depot_i = idx[depot]
+    left = list(nodes)
+    route = []
+    cur = depot_i
+    <span class="k">while</span> left:
+        nxt = min(left, key=<span class="k">lambda</span> x: D[cur][x])
+        route.append(nxt)
+        left.remove(nxt)
+        cur = nxt
+    dist = D[depot_i][route[0]] + sum(D[route[i]][route[i + 1]] <span class="k">for</span> i <span class="k">in</span> range(len(route) - 1)) + D[route[-1]][depot_i]
+    <span class="k">return</span> route, dist
+</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">口径纪律</span>
+    </div>
+    <p>这道题看起来是四个独立的优化问题，实际上被一条口径主线串着。总量用低流动窗口读，需求用存量差算，调度走最短路，评价用同一套指标重算，巡检在低谷错峰。每一步都守着自己的口径，前后数字才能对上。</p><p>几个容易踩的坑值得记住。截尾的 200+ 只给下界，不能当精确值直接进求和；高峰不是拍出来的，是流动强度超过均值算出来的；调度只搬净缺口的一半，不是把点位搬空；布局调整只减不增，撤一个低分点比大拆大建更稳妥；巡检三趟覆盖不同区域，不能反复跑同一批点。</p><p>进一步可以做两件事。一是把路网从欧氏距离加绕行系数换成从地图矢量提取的真实道路网络，里程会更准；二是把故障率从全天恒定的 6% 改成随时段变化的函数，早晚高峰故障概率更高，巡检时段还能再优化。但这两步都要回到公共层改口径，不能只改某一问。</p><figure class="fig">
+      <figcaption><span class="cn">代码 12</span><span class="tt">四问串联与结果汇总</span><span class="fn">run_all.py · L8–59</span></figcaption>
+      <pre class="code"><span class="k">def</span> main():
+    r1 = q1.run(write=<span class="k">True</span>)
+    r2 = q2.run(write=<span class="k">True</span>)
+    r3 = q3.run(write=<span class="k">True</span>)
+    r4 = q4.run(write=<span class="k">True</span>)
+    results = {
+        <span class="s">&#x27;title&#x27;</span>: <span class="s">&#x27;校园共享单车的调度与维护问题&#x27;</span>,
+        <span class="s">&#x27;points&#x27;</span>: C.POINTS,
+        <span class="s">&#x27;n_points&#x27;</span>: C.N,
+        <span class="s">&#x27;q1&#x27;</span>: {
+            <span class="s">&#x27;total&#x27;</span>: r1[<span class="s">&#x27;total&#x27;</span>][<span class="s">&#x27;total&#x27;</span>],
+            <span class="s">&#x27;total_cap_high&#x27;</span>: r1[<span class="s">&#x27;total&#x27;</span>][<span class="s">&#x27;cap_high&#x27;</span>],
+            <span class="s">&#x27;total_week_ref&#x27;</span>: r1[<span class="s">&#x27;total&#x27;</span>][<span class="s">&#x27;total_week_ref&#x27;</span>],
+            <span class="s">&#x27;capped_cells&#x27;</span>: r1[<span class="s">&#x27;capped_cells&#x27;</span>],
+            <span class="s">&#x27;window_sensitivity&#x27;</span>: r1[<span class="s">&#x27;sensitivity&#x27;</span>],
+            <span class="s">&#x27;night_series&#x27;</span>: r1[<span class="s">&#x27;total&#x27;</span>][<span class="s">&#x27;night_work_series&#x27;</span>],
+            <span class="s">&#x27;table_work&#x27;</span>: r1[<span class="s">&#x27;table&#x27;</span>][<span class="s">&#x27;work&#x27;</span>],
+            <span class="s">&#x27;table_week&#x27;</span>: r1[<span class="s">&#x27;table&#x27;</span>][<span class="s">&#x27;week&#x27;</span>],
+            <span class="s">&#x27;time_labels&#x27;</span>: q1.TARGET_LBL,
+        },
+        <span class="s">&#x27;q2&#x27;</span>: {
+            <span class="s">&#x27;fi&#x27;</span>: [round(v, 2) <span class="k">for</span> v <span class="k">in</span> r2[<span class="s">&#x27;fi&#x27;</span>]],
+            <span class="s">&#x27;threshold&#x27;</span>: round(r2[<span class="s">&#x27;threshold&#x27;</span>], 2),
+            <span class="s">&#x27;peaks&#x27;</span>: r2[<span class="s">&#x27;peaks&#x27;</span>],
+            <span class="s">&#x27;peak_detail&#x27;</span>: [{k: (round(v, 2) <span class="k">if</span> isinstance(v, float) <span class="k">else</span> v)
+                             <span class="k">for</span> k, v <span class="k">in</span> pd.items() <span class="k">if</span> k != <span class="s">&#x27;pairs&#x27;</span>}
+                            <span class="k">for</span> pd <span class="k">in</span> r2[<span class="s">&#x27;peak_detail&#x27;</span>]],
+            <span class="s">&#x27;schedule&#x27;</span>: [{
+                <span class="s">&#x27;slot&#x27;</span>: s[<span class="s">&#x27;slot&#x27;</span>],
+                <span class="s">&#x27;vehicles&#x27;</span>: [{
+                    <span class="s">&#x27;vehicle&#x27;</span>: v[<span class="s">&#x27;vehicle&#x27;</span>], <span class="s">&#x27;route&#x27;</span>: v[<span class="s">&#x27;route&#x27;</span>],
+                    <span class="s">&#x27;distance&#x27;</span>: v[<span class="s">&#x27;distance&#x27;</span>], <span class="s">&#x27;qty&#x27;</span>: v[<span class="s">&#x27;qty&#x27;</span>], <span class="s">&#x27;minutes&#x27;</span>: v[<span class="s">&#x27;minutes&#x27;</span>],
+                    <span class="s">&#x27;arrivals&#x27;</span>: v[<span class="s">&#x27;arrivals&#x27;</span>],
+                } <span class="k">for</span> v <span class="k">in</span> s[<span class="s">&#x27;vehicles&#x27;</span>]],
+            } <span class="k">for</span> s <span class="k">in</span> r2[<span class="s">&#x27;schedule&#x27;</span>]],
+        },
+        <span class="s">&#x27;q3&#x27;</span>: {
+            <span class="s">&#x27;indicators&#x27;</span>: r3[<span class="s">&#x27;indicators&#x27;</span>],
+            <span class="s">&#x27;weights&#x27;</span>: [round(x, 4) <span class="k">for</span> x <span class="k">in</span> r3[<span class="s">&#x27;weights&#x27;</span>]],
+            <span class="s">&#x27;score_before&#x27;</span>: [round(x, 4) <span class="k">for</span> x <span class="k">in</span> r3[<span class="s">&#x27;score_before&#x27;</span>]],
+            <span class="s">&#x27;score_after&#x27;</span>: [round(x, 4) <span class="k">for</span> x <span class="k">in</span> r3[<span class="s">&#x27;score_after&#x27;</span>]],
+            <span class="s">&#x27;avg_before&#x27;</span>: r3[<span class="s">&#x27;avg_before&#x27;</span>], <span class="s">&#x27;avg_after&#x27;</span>: r3[<span class="s">&#x27;avg_after&#x27;</span>],
+            <span class="s">&#x27;lift&#x27;</span>: r3[<span class="s">&#x27;lift&#x27;</span>], <span class="s">&#x27;adjust&#x27;</span>: r3[<span class="s">&#x27;adjust&#x27;</span>],
+            <span class="s">&#x27;n_before&#x27;</span>: len(r3[<span class="s">&#x27;active&#x27;</span>]), <span class="s">&#x27;n_after&#x27;</span>: len(r3[<span class="s">&#x27;new_active&#x27;</span>]),
+        },
+        <span class="s">&#x27;q4&#x27;</span>: {
+            <span class="s">&#x27;daily_fault&#x27;</span>: r4[<span class="s">&#x27;daily_fault&#x27;</span>], <span class="s">&#x27;per_trip&#x27;</span>: r4[<span class="s">&#x27;per_trip&#x27;</span>],
+            <span class="s">&#x27;windows&#x27;</span>: r4[<span class="s">&#x27;windows&#x27;</span>], <span class="s">&#x27;report&#x27;</span>: r4[<span class="s">&#x27;report&#x27;</span>],
+            <span class="s">&#x27;compare&#x27;</span>: r4[<span class="s">&#x27;compare&#x27;</span>],
+            <span class="s">&#x27;n_after&#x27;</span>: len(r4[<span class="s">&#x27;new_active&#x27;</span>]),
+        },
+    }</pre>
+    </figure>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

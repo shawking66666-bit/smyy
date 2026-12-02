@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>患者院内转运不良事件分析与预测 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十七届 D 题 · 患者院内转运不良事件分析与预测</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>患者院内转运不良事件分析与预测 · 实训指导书</h1>
+    <p class="lead">从附件清洗到风险分层，按可复跑的口径完成三问建模。所有数字来自真实计算结果，所有代码只用标准库。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">训练样本</div><div class="v num">1,158 例</div><div class="d">附件一 866 + 附件二 292</div></div><div class="kpi"><div class="k">事件阳性</div><div class="v num">171 例</div><div class="d">事件率 14.77%</div></div><div class="kpi"><div class="k">首位因素</div><div class="v num">转运前脉率</div><div class="d">第一问综合排序第一</div></div><div class="kpi"><div class="k">预测 AUC</div><div class="v num"><b data-mm-value="q3-auc">0.7506 AUC</b></div><div class="d">随机森林五折 OOF</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标</a></li><li><a href="#a2">实训环境</a></li><li><a href="#a3">实训内容</a></li><li><a href="#a4">实训步骤</a></li><li><a href="#a5">结果自检</a></li><li><a href="#a6">实训总结</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标</h2><span class="fc">明确任务边界</span>
+    </div>
+    
+<p>本题来自院内转运真实数据，要求三件事：找出影响转运中病情变化的因素并排序；分析转运后不良事件的影响因素及因素之间的相关性；建立分类模型对 20 例待预测记录给出结果，并从医院管理角度提出建议。三个问题在同一批数据上层层递进，前者提供解释，后者给出决策。</p>
+<p>数据规模是 1029 条记录，共 63 个字段。其中病情变化有标记的为 1029 条，阳性仅 30 条；不良事件阳性 171 条，事件率 14.77%。标签极不平衡是本题最大的建模约束，不能只看准确率。</p>
+<p>完成本实训后，你应当能独立复现以下内容：多级表头的清洗与字段解析、连续与分类混合特征的构造、三模型特征排序、Spearman 相关与置换检验、五折交叉验证下的阈值选择、20 例盲测输出，以及结果如何转成管理建议。</p>
+<p>所有实现只用 Python 标准库，不依赖 numpy、pandas 或 sklearn。这样做的目的不是炫技，而是让任何一台有 Python 的机器都能在拿到附件后直接跑出同样结果。</p>
+<h3>先做对三件事</h3>
+<ul>
+<li>把前五行多级表头和数据行分开，字段索引只按统一后的 63 列算；</li>
+<li>把血压、时间、多选码翻译成数值，缺失值只在中位数口径下填补；</li>
+<li>把结果字段挡在特征之外，尤其不能用转运后字段去解释转运中事件。</li>
+</ul>
+<p>这三条中任何一条做错，后面所有模型都会得到看似漂亮、实际无效的结果。培训时请把重点放在数据口径上，而不是急着调模型参数。</p>
+<h3>常见误区</h3>
+<p>第一种误区是把空字符串当成 0，于是大量未测生命体征被当成正常值，模型学到的是"缺失代表安全"。第二种是直接在全量数据上做标准化，再用同一批数据交叉验证，造成信息泄漏。第三种是用默认 0.5 阈值报结果，在阳性率不到 15% 的样本上，这意味着一个阳性都抓不到。</p>
+
+  </section>
+
+  <!-- ============ 二 实训环境 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>实训环境</h2><span class="fc">零依赖复跑</span>
+    </div>
+    
+<p>运行环境为 Python 3.10 及以上，本机实测 Python 3.13。无需安装第三方包，也不需要联网。案例包内 <code>代码/附件/</code> 是从原始 xls 无损导出的 UTF-8 兼容 CSV，保留了原始中文列名与多级表头。</p>
+<p>路径集中在配置文件顶部的"路径设置｜只改这里"。本地执行时自动读 <code>代码/附件/</code>，结果写入 <code>代码/output/</code>。若换到平台沙箱，只需设置环境变量，代码本身不用改。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径设置与结果目录</span><span class="fn">case_config.py · L7–39</span></figcaption>
+      <pre class="code">CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR
+
+CASE_ID = <span class="s">&quot;&quot;</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)
+
+LOCAL_ATTACH_DIR = PROJECT_ROOT / <span class="s">&quot;附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = PROJECT_ROOT / <span class="s">&quot;output&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span>
+
+_local_only = os.environ.get(<span class="s">&quot;MM_CASE_LOCAL_ONLY&quot;</span>) == <span class="s">&quot;1&quot;</span>
+_sandbox_workspace = <span class="s">&quot;&quot;</span> <span class="k">if</span> _local_only <span class="k">else</span> os.environ.get(<span class="s">&quot;SMYY_WORKSPACE&quot;</span>, <span class="s">&quot;&quot;</span>)
+
+<span class="k">if</span> _sandbox_workspace:
+    _root = Path(_sandbox_workspace)
+    ATTACH_DIRS = (_root / SANDBOX_ATTACH_SUBDIR,)
+    DATA_DIR = _root / SANDBOX_DATA_SUBDIR
+    RESULT_DIR = _root / SANDBOX_RESULT_SUBDIR
+<span class="k">else</span>:
+    ATTACH_DIRS = (LOCAL_ATTACH_DIR,)
+    <span class="k">if</span> CASE_ID <span class="k">and</span> SERVER_WORKSPACE_ROOT.is_absolute() <span class="k">and</span> <span class="k">not</span> _local_only:
+        _case = SERVER_WORKSPACE_ROOT / CASE_ID
+        ATTACH_DIRS += tuple(_case / subdir <span class="k">for</span> subdir <span class="k">in</span> SERVER_INPUT_SUBDIRS)
+    DATA_DIR = LOCAL_DATA_DIR
+    RESULT_DIR = LOCAL_RESULT_DIR
+
+</pre>
+    </figure>
+<h3>核对运行环境</h3>
+<p>打开终端进入代码目录，先运行配置文件确认路径解析正确，屏幕会打印附件目录和结果目录。若提示找不到附件，优先检查 CSV 是否被移动或改名，而不是急着改模型。配置里 <code>CASE_ID</code> 留空是刻意设计，平台分配编号后由使用者手填。</p>
+<p>一键复跑入口是 <code>run_all.py</code>，它依次调用三问、合并结果，并打印结果文件路径。每一步都是确定性计算，随机种子固定为 20251119，因此不同机器上结果应当逐字节一致。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">一键复跑入口</span><span class="fn">run_all.py · L1–27</span></figcaption>
+      <pre class="code"><span class="c"># -*- coding: utf-8 -*-</span>
+<span class="s">&quot;&quot;&quot;一键复跑：依次执行三问，合并全量结果。&quot;&quot;&quot;</span>
+<span class="k">import</span> json
+
+<span class="k">import</span> q1
+<span class="k">import</span> q2
+<span class="k">import</span> q3
+
+<span class="k">from</span> case_config <span class="k">import</span> RESULT_DIR, prepare_outputs
+<span class="k">from</span> common <span class="k">import</span> write_json
+
+
+<span class="k">def</span> main():
+    prepare_outputs()
+    q1.main()
+    q2.main()
+    q3.main()
+    parts = [json.loads((RESULT_DIR / f&quot;results_q{i}.json&quot;).read_text(encoding=<span class="s">&quot;utf-8&quot;</span>))
+             <span class="k">for</span> i <span class="k">in</span> (1, 2, 3)]
+    full = {<span class="s">&quot;meta&quot;</span>: {<span class="s">&quot;case&quot;</span>: <span class="s">&quot;院内转运不良事件分析与预测&quot;</span>, <span class="s">&quot;seed&quot;</span>: 20251119},
+            <span class="s">&quot;q1&quot;</span>: parts[0][<span class="s">&quot;q1&quot;</span>], <span class="s">&quot;q2&quot;</span>: parts[1][<span class="s">&quot;q2&quot;</span>], <span class="s">&quot;q3&quot;</span>: parts[2][<span class="s">&quot;q3&quot;</span>]}
+    write_json(RESULT_DIR / <span class="s">&quot;results.json&quot;</span>, full)
+    print(<span class="s">&quot;DONE&quot;</span>, RESULT_DIR / <span class="s">&quot;results.json&quot;</span>)
+
+
+<span class="k">if</span> __name__ == <span class="s">&quot;__main__&quot;</span>:
+    main()</pre>
+    </figure>
+<h3>文件结构</h3>
+<p>代码目录包含配置文件、公共层、三个分问脚本和一个入口脚本。公共层负责读附件、清洗和模型实现；分问脚本只写各自独有的决策。验算目录有独立审计脚本，它不导入求解模块，直接读原始附件和结果明细做交叉核对。</p>
+<p>交付页共四类：动画演示讲清直觉，成果页给出公式与实算图，实训指导书负责教学，复现页把代码、结果表和动画放在一个工作台里。所有页面都能离线双击打开。</p>
+
+  </section>
+
+  <!-- ============ 三 实训内容 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>实训内容</h2><span class="fc">口径与方法</span>
+    </div>
+    
+<p>第一问的标签是转运中"病情变化"。由于它是过程结果，解释变量只能取转运前信息，包括年龄、既往史、生命体征、意识、镇静与约束、气道与通气、管道、给药、人员与预计时长，共 36 个候选字段。用三类证据合成排序：标准化 Logistic 回归系数绝对值、随机森林基尼重要度、单变量 Spearman 秩相关，权重分别为 0.45、0.40、0.15。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">第一问口径说明</span><span class="fn">q1.py · L1–16</span></figcaption>
+      <pre class="code"><span class="c"># -*- coding: utf-8 -*-</span>
+<span class="s">&quot;&quot;&quot;问题一：病情变化影响因素筛选与重要性排序。
+
+口径：仅使用转运前可得字段建立解释模型；转运中/后字段只做单因素辅助排序，
+不进入预测特征，避免用结果解释结果。标签为「病情变化」有/无。
+&quot;&quot;&quot;</span>
+<span class="k">import</span> json
+
+<span class="k">from</span> case_config <span class="k">import</span> RESULT_DIR, prepare_outputs
+<span class="k">from</span> common <span class="k">import</span> (
+    FEATURE_LABELS, NUMERIC_FIELDS, ae_label, change_label, confusion,
+    featurize, feature_matrix, fill_and_scale, fit_forest, fit_logistic,
+    impute_stats, load_train, predict_forest, predict_logistic, roc_auc,
+    spearman, stratified_folds, write_csv, write_json,
+)
+</pre>
+    </figure>
+<p>第二问把三类不良事件取并集，得到二值标签。对 54 个特征逐一计算与标签的 Spearman 秩相关，并做 300 轮置换检验；再取显著因素两两计算秩相关，形成风险网络。对首位因素还做四分位分层，看事件率是否随层级单调上升。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">第二问相关分析与置换检验</span><span class="fn">q2.py · L1–60</span></figcaption>
+      <pre class="code"><span class="c"># -*- coding: utf-8 -*-</span>
+<span class="s">&quot;&quot;&quot;问题二：不良事件影响因素与因素间相关性分析。
+
+方法：全特征 Spearman 秩相关筛选 + 显著因素两两相关网络 + 分层率对比。
+连续 vs 二分类用秩双列相关；分类 vs 二分类用同口径秩相关并做置换检验。
+&quot;&quot;&quot;</span>
+<span class="k">import</span> json
+<span class="k">import</span> math
+<span class="k">import</span> random
+
+<span class="k">from</span> case_config <span class="k">import</span> RESULT_DIR, prepare_outputs
+<span class="k">from</span> common <span class="k">import</span> (
+    FEATURE_LABELS, NUMERIC_FIELDS, SEED, ae_label, feature_matrix,
+    impute_stats, load_train, spearman, write_csv, write_json,
+)
+
+
+<span class="k">def</span> permutation_p(x, y, rounds=400, seed=SEED):
+    <span class="s">&quot;&quot;&quot;双侧置换检验 p 值，纯标准库。&quot;&quot;&quot;</span>
+    obs = abs(spearman(x, y))
+    rng = random.Random(seed)
+    n = len(y)
+    extreme = 0
+    shuffled = list(y)
+    <span class="k">for</span> _ <span class="k">in</span> range(rounds):
+        rng.shuffle(shuffled)
+        <span class="k">if</span> abs(spearman(x, shuffled)) &gt;= obs - 1e-12:
+            extreme += 1
+    <span class="k">return</span> (extreme + 1) / (rounds + 1)
+
+
+<span class="k">def</span> stratum_rates(rows, field, idx):
+    <span class="s">&quot;&quot;&quot;按字段分档统计不良事件率，档位按四分位切。&quot;&quot;&quot;</span>
+    vals = []
+    <span class="k">for</span> r <span class="k">in</span> rows:
+        f = feature_matrix([r], [field])[0][0]
+        vals.append(f)
+    valid = sorted(v <span class="k">for</span> v <span class="k">in</span> vals <span class="k">if</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>)
+    <span class="k">if</span> len(valid) &lt; 20:
+        <span class="k">return</span> []
+    q = [valid[int(len(valid) * t / 4)] <span class="k">for</span> t <span class="k">in</span> (1, 2, 3)]
+    bands = []
+    prev = <span class="k">None</span>
+    <span class="k">for</span> label, lo, hi <span class="k">in</span> [
+        (<span class="s">&quot;Q1&quot;</span>, <span class="k">None</span>, q[0]), (<span class="s">&quot;Q2&quot;</span>, q[0], q[1]),
+        (<span class="s">&quot;Q3&quot;</span>, q[1], q[2]), (<span class="s">&quot;Q4&quot;</span>, q[2], <span class="k">None</span>),
+    ]:
+        idxs = [i <span class="k">for</span> i, v <span class="k">in</span> enumerate(vals)
+                <span class="k">if</span> v <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> (lo <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> v &gt;= lo) <span class="k">and</span> (hi <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> v &lt; hi)
+                <span class="k">and</span> (lo <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">or</span> <span class="k">True</span>)]
+        <span class="k">if</span> prev <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+            idxs = [i <span class="k">for</span> i <span class="k">in</span> idxs <span class="k">if</span> vals[i] &gt;= prev]
+        <span class="k">if</span> hi <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+            idxs = [i <span class="k">for</span> i <span class="k">in</span> idxs <span class="k">if</span> vals[i] &lt; hi]
+        prev = lo
+        <span class="k">if</span> <span class="k">not</span> idxs:
+            <span class="k">continue</span>
+        pos = sum(ae_label(rows[i]) <span class="k">for</span> i <span class="k">in</span> idxs)
+        bands.append({<span class="s">&quot;band&quot;</span>: label, <span class="s">&quot;n&quot;</span>: len(idxs), <span class="s">&quot;pos&quot;</span>: pos,
+                      <span class="s">&quot;rate&quot;</span>: round(pos / len(idxs), 4)})</pre>
+    </figure>
+<p>第三问用转运前与转运中字段预测不良事件，排除转运后交接与事件字段，共 44 个特征。三个模型分别是类别加权 Logistic 回归、随机森林和二者融合。五折分层交叉验证产生 OOF 概率，再按 F1 最大原则在 OOF 上确定阈值，最后用同一阈值判 20 例盲测。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">第三问模型与阈值校准</span><span class="fn">q3.py · L1–60</span></figcaption>
+      <pre class="code"><span class="c"># -*- coding: utf-8 -*-</span>
+<span class="s">&quot;&quot;&quot;问题三：不良事件分类预测 + 测试集预测 + 医院管理建议。
+
+模型：Logistic 回归、随机森林、两者加权融合；5 折分层交叉验证选模。
+盲测：附件3 共 20 例，只输出预测，不使用任何外部答案。
+&quot;&quot;&quot;</span>
+<span class="k">import</span> json
+
+<span class="k">from</span> case_config <span class="k">import</span> RESULT_DIR, prepare_outputs
+<span class="k">from</span> common <span class="k">import</span> (
+    FEATURE_LABELS, NUMERIC_FIELDS, ae_label, confusion, feature_matrix,
+    fill_and_scale, fit_forest, fit_logistic, impute_stats, load_test,
+    load_train, predict_forest, predict_logistic, stratified_folds,
+    write_csv, write_json,
+)
+
+<span class="c"># 只用转运前与转运中可得字段，排除转运后交接与不良事件结果字段</span>
+PRED_FIELDS = [k <span class="k">for</span> k <span class="k">in</span> NUMERIC_FIELDS <span class="k">if</span> k <span class="k">not</span> <span class="k">in</span> (
+    <span class="s">&quot;handover&quot;</span>, <span class="s">&quot;report&quot;</span>, <span class="s">&quot;p2&quot;</span>, <span class="s">&quot;r2&quot;</span>, <span class="s">&quot;sbp2&quot;</span>, <span class="s">&quot;dbp2&quot;</span>, <span class="s">&quot;spo22&quot;</span>, <span class="s">&quot;t2&quot;</span>, <span class="s">&quot;gcs2&quot;</span>,
+)]
+
+
+<span class="k">def</span> cv_predict(X, y):
+    folds = stratified_folds(y, 5)
+    out = {name: [<span class="k">None</span>] * len(y) <span class="k">for</span> name <span class="k">in</span> (<span class="s">&quot;logistic&quot;</span>, <span class="s">&quot;forest&quot;</span>, <span class="s">&quot;blend&quot;</span>)}
+    <span class="k">for</span> test_idx <span class="k">in</span> folds:
+        test_set = set(test_idx)
+        train_idx = [i <span class="k">for</span> i <span class="k">in</span> range(len(y)) <span class="k">if</span> i <span class="k">not</span> <span class="k">in</span> test_set]
+        Xt, yt = [X[i] <span class="k">for</span> i <span class="k">in</span> train_idx], [y[i] <span class="k">for</span> i <span class="k">in</span> train_idx]
+        stats = impute_stats(Xt, range(len(Xt[0])))
+        Xtr, te_wrapped = fill_and_scale(Xt, [[X[i] <span class="k">for</span> i <span class="k">in</span> test_idx]],
+                                         list(range(len(Xt[0]))), stats)
+        Xte = te_wrapped[0]
+        lr = fit_logistic(Xtr, yt, l2=1.5, iters=450)
+        rf = fit_forest(Xtr, yt, trees=45, max_depth=6, min_leaf=12)
+        pl = predict_logistic(lr, Xte)
+        pf = predict_forest(rf, Xte)
+        <span class="k">for</span> i, a, b <span class="k">in</span> zip(test_idx, pl, pf):
+            out[<span class="s">&quot;logistic&quot;</span>][i] = a
+            out[<span class="s">&quot;forest&quot;</span>][i] = b
+            out[<span class="s">&quot;blend&quot;</span>][i] = 0.35 * a + 0.65 * b
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> main():
+    prepare_outputs()
+    rows = load_train()
+    y = [ae_label(r) <span class="k">for</span> r <span class="k">in</span> rows]
+    X = feature_matrix(rows, PRED_FIELDS)
+    preds = cv_predict(X, y)
+    scores = {name: confusion(y, p, 0.5) <span class="k">for</span> name, p <span class="k">in</span> preds.items()}
+    best = max(scores, key=<span class="k">lambda</span> name: scores[name][<span class="s">&quot;auc&quot;</span>])
+
+    <span class="c"># 阈值在 OOF 上按 F1 选定，不在测试集上调参</span>
+    grid = [i / 100 <span class="k">for</span> i <span class="k">in</span> range(5, 96)]
+    threshold = max(grid, key=<span class="k">lambda</span> t: confusion(y, preds[best], t)[<span class="s">&quot;f1&quot;</span>])
+    cv_best = confusion(y, preds[best], threshold)
+    sweep = [{<span class="s">&quot;threshold&quot;</span>: t, **{k: round(v, 4) <span class="k">for</span> k, v <span class="k">in</span>
+             confusion(y, preds[best], t).items()}} <span class="k">for</span> t <span class="k">in</span> (0.10, 0.15, 0.20, 0.30, 0.50)]
+    <span class="k">for</span> name <span class="k">in</span> scores:</pre>
+    </figure>
+<h3>模型为什么要加权</h3>
+<p>不良事件阳性率只有 14.77%，普通逻辑回归会倾向把所有样本判为阴性。类别权重把正类权重提高到 <code>n/(2*n_pos)</code>，负类降到 <code>n/(2*n_neg)</code>，使损失函数不再被多数类主导。这不是为了人为抬高召回，而是让模型有机会学到少数类的结构。</p>
+<h3>为什么用秩相关</h3>
+<p>很多字段明显不服从正态分布：管道数是计数，给氧方式是等级码，既往史是多选码。Pearson 相关会把等级间距当成等距，Spearman 只看顺序，更适合这类数据。置换检验不依赖分布假设，只问一个问题：如果标签被打乱，出现当前这么大相关的概率有多少。</p>
+<p>第一问剔除首位因素的敏感度检验和第二问的四分位分层，都是为了让结论能被质疑、能被复核。教学时请强调：弱信号不丢人，把弱信号说成强结论才丢人。</p>
+
+  </section>
+
+  <!-- ============ 四 实训步骤 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>实训步骤</h2><span class="fc">逐步操作</span>
+    </div>
+    
+<h3>步骤一：读附件并核对行数</h3>
+<p>运行公共层加载函数，确认附件一和附件二合计 1158 行。若行数不对，先查 CSV 导出是否遗漏月末或跨 sheet 数据。顶层表头有五行，数据从第六行开始，表头中的换行符要先去掉。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">附件读取与字段索引</span><span class="fn">common.py · L120–165</span></figcaption>
+      <pre class="code"><span class="k">def</span> _get(row, idx):
+    <span class="k">return</span> row[idx] <span class="k">if</span> 0 &lt;= idx &lt; len(row) <span class="k">else</span> <span class="s">&quot;&quot;</span>
+
+
+<span class="k">def</span> read_rows(path, offset=0):
+    <span class="k">with</span> path.open(encoding=<span class="s">&quot;gbk&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> fh:
+        rows = list(csv.reader(fh))
+    <span class="k">return</span> [[_get(r, i + offset) <span class="k">for</span> i <span class="k">in</span> range(63)] <span class="k">for</span> r <span class="k">in</span> rows[5:] <span class="k">if</span> any(x.strip() <span class="k">for</span> x <span class="k">in</span> r)]
+
+
+<span class="k">def</span> load_train():
+    files = [attachment_path(ATT1)] + sorted(attachment_path(p.name) <span class="k">for</span> p <span class="k">in</span> attachment_path(ATT1).parent.glob(<span class="s">&quot;att2__*.csv&quot;</span>))
+    rows = []
+    <span class="k">for</span> path <span class="k">in</span> files:
+        rows.extend(read_rows(path, 0))
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> load_test():
+    <span class="k">return</span> read_rows(attachment_path(ATT3), 2)
+
+
+<span class="k">def</span> _safe(fn, cell):
+    <span class="k">try</span>:
+        <span class="k">return</span> fn(cell)
+    <span class="k">except</span> (ValueError, TypeError, IndexError):
+        <span class="k">return</span> <span class="k">None</span>
+
+
+<span class="k">def</span> featurize(row):
+    <span class="s">&quot;&quot;&quot;把一条原始记录转换为特征字典；缺失保留 None，由 standardize 统一填补。&quot;&quot;&quot;</span>
+    f = {}
+
+    <span class="k">def</span> g(i):
+        <span class="k">return</span> _get(row, i)
+
+    f[<span class="s">&quot;age&quot;</span>] = _num(g(COL_AGE))
+    hist = _history(g(COL_HISTORY))
+    f[<span class="s">&quot;hist_n&quot;</span>], f[<span class="s">&quot;hist_htn&quot;</span>], f[<span class="s">&quot;hist_dm&quot;</span>], f[<span class="s">&quot;hist_stroke&quot;</span>] = hist
+    out, back = _clock(g(COL_OUT)), _clock(g(COL_BACK))
+    f[<span class="s">&quot;duration_min&quot;</span>] = (back - out) <span class="k">if</span> out <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> back <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> back &gt;= out <span class="k">else</span> <span class="k">None</span>
+    f[<span class="s">&quot;p0&quot;</span>], f[<span class="s">&quot;r0&quot;</span>] = _num(g(COL_P0)), _num(g(COL_R0))
+    f[<span class="s">&quot;sbp0&quot;</span>], f[<span class="s">&quot;dbp0&quot;</span>] = _bp(g(COL_BP0))
+    f[<span class="s">&quot;spo20&quot;</span>], f[<span class="s">&quot;t0&quot;</span>], f[<span class="s">&quot;gcs0&quot;</span>] = _num(g(COL_SPO20)), _num(g(COL_T0)), _num(g(COL_GCS0))
+    f[<span class="s">&quot;pain&quot;</span>] = _num(g(12))
+    f[<span class="s">&quot;rass&quot;</span>] = _num(g(14))</pre>
+    </figure>
+<h3>步骤二：清洗与特征工程</h3>
+<p>血压拆成收缩压和舒张压，时间换成分钟差，多选码按出现次数计数，既往史拆成条目数与三个慢病标记。转换后字段仍保留 None，直到标准化阶段才用中位数填补，避免把填补值误当成观测值。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">特征转换与缺失处理</span><span class="fn">common.py · L190–250</span></figcaption>
+      <pre class="code">    f[<span class="s">&quot;p2&quot;</span>], f[<span class="s">&quot;r2&quot;</span>] = _num(g(COL_P2)), _num(g(COL_R2))
+    f[<span class="s">&quot;sbp2&quot;</span>], f[<span class="s">&quot;dbp2&quot;</span>] = _bp(g(COL_BP2))
+    f[<span class="s">&quot;spo22&quot;</span>], f[<span class="s">&quot;t2&quot;</span>], f[<span class="s">&quot;gcs2&quot;</span>] = _num(g(COL_SPO22)), _num(g(COL_T2)), _num(g(COL_GCS2))
+    f[<span class="s">&quot;handover&quot;</span>] = _code_count(g(COL_HANDOVER))
+    f[<span class="s">&quot;report&quot;</span>] = _code_count(g(COL_REPORT))
+    f[<span class="s">&quot;delta_p&quot;</span>] = (f[<span class="s">&quot;p1&quot;</span>] - f[<span class="s">&quot;p0&quot;</span>]) <span class="k">if</span> f[<span class="s">&quot;p1&quot;</span>] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> f[<span class="s">&quot;p0&quot;</span>] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> <span class="k">None</span>
+    f[<span class="s">&quot;delta_spo2&quot;</span>] = (f[<span class="s">&quot;spo21&quot;</span>] - f[<span class="s">&quot;spo20&quot;</span>]) <span class="k">if</span> f[<span class="s">&quot;spo21&quot;</span>] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> f[<span class="s">&quot;spo20&quot;</span>] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> <span class="k">None</span>
+    f[<span class="s">&quot;delta_gcs&quot;</span>] = (f[<span class="s">&quot;gcs1&quot;</span>] - f[<span class="s">&quot;gcs0&quot;</span>]) <span class="k">if</span> f[<span class="s">&quot;gcs1&quot;</span>] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> f[<span class="s">&quot;gcs0&quot;</span>] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> <span class="k">None</span>
+    <span class="k">return</span> f
+
+
+<span class="k">def</span> change_label(row):
+    v = _clean(_get(row, COL_CHANGE))
+    <span class="k">return</span> 1 <span class="k">if</span> v.startswith(<span class="s">&quot;1&quot;</span>) <span class="k">else</span> (0 <span class="k">if</span> v.startswith(<span class="s">&quot;0&quot;</span>) <span class="k">else</span> <span class="k">None</span>)
+
+
+<span class="k">def</span> ae_label(row):
+    <span class="k">return</span> 1 <span class="k">if</span> any(_flag_positive(_get(row, c)) <span class="k">for</span> c <span class="k">in</span> (COL_AE_MAIN, COL_AE_TECH, COL_COMPL)) <span class="k">else</span> 0
+
+
+<span class="k">def</span> feature_matrix(rows, fields):
+    <span class="k">return</span> [[featurize(r)[k] <span class="k">for</span> k <span class="k">in</span> fields] <span class="k">for</span> r <span class="k">in</span> rows]
+
+
+<span class="k">def</span> impute_stats(train, fields):
+    stats = {}
+    <span class="k">for</span> j, k <span class="k">in</span> enumerate(fields):
+        vals = sorted(v[j] <span class="k">for</span> v <span class="k">in</span> train <span class="k">if</span> v[j] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>)
+        stats[k] = vals[len(vals) // 2] <span class="k">if</span> vals <span class="k">else</span> 0.0
+    <span class="k">return</span> stats
+
+
+<span class="k">def</span> fill_and_scale(train, others, fields, stats):
+    center, scale = [], []
+    <span class="k">for</span> j, k <span class="k">in</span> enumerate(fields):
+        vals = [v[j] <span class="k">if</span> v[j] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> stats[k] <span class="k">for</span> v <span class="k">in</span> train]
+        mu = sum(vals) / len(vals)
+        sd = math.sqrt(sum((v - mu) ** 2 <span class="k">for</span> v <span class="k">in</span> vals) / len(vals)) <span class="k">or</span> 1.0
+        center.append(mu)
+        scale.append(sd)
+    <span class="k">def</span> trans(data):
+        <span class="k">return</span> [
+            [((v[j] <span class="k">if</span> v[j] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> stats[k]) - center[j]) / scale[j]
+             <span class="k">for</span> j, k <span class="k">in</span> enumerate(fields)]
+            <span class="k">for</span> v <span class="k">in</span> data
+        ]
+    <span class="k">return</span> trans(train), [trans(o) <span class="k">for</span> o <span class="k">in</span> others]
+
+
+<span class="k">def</span> sigmoid(z):
+    <span class="k">if</span> z &gt; 30:
+        <span class="k">return</span> 1.0
+    <span class="k">if</span> z &lt; -30:
+        <span class="k">return</span> 0.0
+    <span class="k">return</span> 1.0 / (1.0 + math.exp(-z))
+
+
+<span class="k">def</span> fit_logistic(X, y, l2=1.0, iters=500, lr=0.35, weights=<span class="k">None</span>):
+    n, m = len(X), len(X[0])
+    w = [0.0] * m
+    b = 0.0</pre>
+    </figure>
+<h3>步骤三：第一问排序与检验</h3>
+<p>跑 <code>q1.py</code>，得到 result1.csv。查看前 15 位因素及方向；再做五折交叉验证和剔除首位因素的敏感度检验。首位因素是转运前脉率，完整模型 AUC 为 0.5842，剔除后降到 0.5691。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">排序与敏感度检验</span><span class="fn">q1.py · L50–90</span></figcaption>
+      <pre class="code">
+<span class="k">def</span> rank_factors(X, y, Xall):
+    stats = impute_stats(X, range(len(X[0])))
+    Xs, _ = fill_and_scale(X, [], list(range(len(X[0]))), stats)
+    logit = fit_logistic(Xs, y, l2=2.0, iters=500)
+    coef = [abs(v) <span class="k">for</span> v <span class="k">in</span> logit[<span class="s">&quot;w&quot;</span>]]
+    forest = fit_forest(Xs, y, trees=45, max_depth=6, min_leaf=12)
+    imp = forest[<span class="s">&quot;importance&quot;</span>]
+    <span class="c"># 单因素秩相关作第三方证据，避免只依赖一个模型</span>
+    raw = []
+    <span class="k">for</span> j, k <span class="k">in</span> enumerate(PRE_FIELDS):
+        col = [row[j] <span class="k">if</span> row[j] <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">else</span> stats[j] <span class="k">for</span> row <span class="k">in</span> X]
+        raw.append(abs(spearman(col, y)))
+    <span class="k">def</span> norm(a):
+        hi = max(a) <span class="k">or</span> 1.0
+        <span class="k">return</span> [v / hi <span class="k">for</span> v <span class="k">in</span> a]
+    score = [0.45 * norm(coef)[j] + 0.40 * norm(imp)[j] + 0.15 * norm(raw)[j]
+             <span class="k">for</span> j <span class="k">in</span> range(len(PRE_FIELDS))]
+    order = sorted(range(len(PRE_FIELDS)), key=<span class="k">lambda</span> j: -score[j])
+    <span class="k">return</span> order, {<span class="s">&quot;logistic&quot;</span>: coef, <span class="s">&quot;forest&quot;</span>: imp, <span class="s">&quot;univar&quot;</span>: raw, <span class="s">&quot;score&quot;</span>: score}
+
+
+<span class="k">def</span> sensitivity(X, y, order):
+    <span class="s">&quot;&quot;&quot;实跑：剔除排序第一的因素后重算 AUC，返回衰减量。&quot;&quot;&quot;</span>
+    full = cross_validated(X, y)
+    drop = order[0]
+    X2 = [row[:drop] + row[drop + 1:] <span class="k">for</span> row <span class="k">in</span> X]
+    reduced = cross_validated(X2, y)
+    <span class="k">return</span> {<span class="s">&quot;full&quot;</span>: roc_auc(y, full), <span class="s">&quot;without_top&quot;</span>: roc_auc(y, reduced),
+            <span class="s">&quot;delta&quot;</span>: roc_auc(y, full) - roc_auc(y, reduced),
+            <span class="s">&quot;drop_field&quot;</span>: PRE_FIELDS[drop]}
+
+
+<span class="k">def</span> main():
+    prepare_outputs()
+    rows, y, X, Xall = build()
+    preds = cross_validated(X, y)
+    metrics = confusion(y, preds, 0.5)
+    order, parts = rank_factors(X, y, Xall)
+    sens = sensitivity(X, y, order)
+</pre>
+    </figure>
+<h3>步骤四：第二问相关与网络</h3>
+<p>跑 <code>q2.py</code>，得到 result2.csv 与 corr_network.csv。首位因素是Ⅲ类管道，秩相关 0.1763，置换 p 值 0.0033。最强的因素对相关达到 0.6648，说明要成组干预。</p>
+<h3>步骤五：第三问建模与盲测</h3>
+<p>跑 <code>q3.py</code>，先看三模型 AUC，再用 OOF 选阈值。随机森林 AUC 为 0.7506，最佳阈值 0.21，交叉验证召回 45.61%。最终 20 例中有 8 例被判为需要预警。</p>
+<figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">交叉验证与阈值网格</span><span class="fn">q3.py · L23–60</span></figcaption>
+      <pre class="code"><span class="k">def</span> cv_predict(X, y):
+    folds = stratified_folds(y, 5)
+    out = {name: [<span class="k">None</span>] * len(y) <span class="k">for</span> name <span class="k">in</span> (<span class="s">&quot;logistic&quot;</span>, <span class="s">&quot;forest&quot;</span>, <span class="s">&quot;blend&quot;</span>)}
+    <span class="k">for</span> test_idx <span class="k">in</span> folds:
+        test_set = set(test_idx)
+        train_idx = [i <span class="k">for</span> i <span class="k">in</span> range(len(y)) <span class="k">if</span> i <span class="k">not</span> <span class="k">in</span> test_set]
+        Xt, yt = [X[i] <span class="k">for</span> i <span class="k">in</span> train_idx], [y[i] <span class="k">for</span> i <span class="k">in</span> train_idx]
+        stats = impute_stats(Xt, range(len(Xt[0])))
+        Xtr, te_wrapped = fill_and_scale(Xt, [[X[i] <span class="k">for</span> i <span class="k">in</span> test_idx]],
+                                         list(range(len(Xt[0]))), stats)
+        Xte = te_wrapped[0]
+        lr = fit_logistic(Xtr, yt, l2=1.5, iters=450)
+        rf = fit_forest(Xtr, yt, trees=45, max_depth=6, min_leaf=12)
+        pl = predict_logistic(lr, Xte)
+        pf = predict_forest(rf, Xte)
+        <span class="k">for</span> i, a, b <span class="k">in</span> zip(test_idx, pl, pf):
+            out[<span class="s">&quot;logistic&quot;</span>][i] = a
+            out[<span class="s">&quot;forest&quot;</span>][i] = b
+            out[<span class="s">&quot;blend&quot;</span>][i] = 0.35 * a + 0.65 * b
+    <span class="k">return</span> out
+
+
+<span class="k">def</span> main():
+    prepare_outputs()
+    rows = load_train()
+    y = [ae_label(r) <span class="k">for</span> r <span class="k">in</span> rows]
+    X = feature_matrix(rows, PRED_FIELDS)
+    preds = cv_predict(X, y)
+    scores = {name: confusion(y, p, 0.5) <span class="k">for</span> name, p <span class="k">in</span> preds.items()}
+    best = max(scores, key=<span class="k">lambda</span> name: scores[name][<span class="s">&quot;auc&quot;</span>])
+
+    <span class="c"># 阈值在 OOF 上按 F1 选定，不在测试集上调参</span>
+    grid = [i / 100 <span class="k">for</span> i <span class="k">in</span> range(5, 96)]
+    threshold = max(grid, key=<span class="k">lambda</span> t: confusion(y, preds[best], t)[<span class="s">&quot;f1&quot;</span>])
+    cv_best = confusion(y, preds[best], threshold)
+    sweep = [{<span class="s">&quot;threshold&quot;</span>: t, **{k: round(v, 4) <span class="k">for</span> k, v <span class="k">in</span>
+             confusion(y, preds[best], t).items()}} <span class="k">for</span> t <span class="k">in</span> (0.10, 0.15, 0.20, 0.30, 0.50)]
+    <span class="k">for</span> name <span class="k">in</span> scores:</pre>
+    </figure>
+<h3>步骤六：独立验算</h3>
+<p>在案例根目录运行 <code>python -B 验算/audit.py</code>。它不导入求解模块，而是重新读原始附件检查结果行数、标签分布、AUC 和预测标签一致性。六项都应通过；任一项失败说明结果明细与汇总数字脱钩。</p>
+<p>最后运行 <code>run_all.py</code> 确认三问结果一致，再打开成果页和复现页人工抽查图形比例、单位与图例。不要只信任自动检查，图形画歪是机器查不出来的。</p>
+
+  </section>
+
+  <!-- ============ 五 结果自检 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>结果自检</h2><span class="fc">可核对的结论</span>
+    </div>
+    
+<p>自检清单按问题分组。第一问：标记样本 1029 条、阳性 30 条、首位因素转运前脉率、剔除后 AUC 下降 0.0151。若这些数字与 result1.csv 或 results.json 不一致，说明同步链断了。</p>
+<p>第二问：阳性 171 条，事件率 14.77%，显著因素 29 项。四分位分层中，低值层事件率 4.13%，高值层 20.41%，差距明显。若分层率不随层级变化，需要回头查字段解析。</p>
+<p>第三问：三个模型 AUC 分别为 0.6893、0.7506、0.7318。默认 0.5 阈值下森林一个阳性都抓不到，换到 F1 最优阈值后召回才达到 45.61%。这一点必须在成果页和复现页都写清。</p>
+<h3>数值一致性</h3>
+<p>results.json 是全量结果源，成果页、动画页、指导书和复现页的绑定数字都从它派生。改任何一个结果数字，都要同步六处：指导书正文、指导书副本、成果页、动画页 SVG 几何、复现页生成器、manifest。只改页面不改结果源，验收时会被浏览器绑定核对抓到。</p>
+<h3>可复现性</h3>
+<p>随机种子固定，算法只用标准库。干净复跑会在临时目录里重建全部结果，逐字节比对 CSV、按值比对 JSON。若本机结果与交付结果不同，先查 Python 版本和附件编码，再查是否有本地改动。</p>
+<h3>能力边界</h3>
+<p>第一问 AUC 只有 0.5842，属弱信号；第二问所有相关系数绝对值都不到 0.2；第三问虽然 AUC 到 0.7506，但精确率只有 36.28%。这些结果适合做风险分层和流程改进，不能代替临床判断。任何把模型说成"准确诊断"的表述都超出了证据。</p>
+
+  </section>
+
+  <!-- ============ 六 实训总结 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>实训总结</h2><span class="fc">从结果到管理</span>
+    </div>
+    
+<p>这道题的教学价值不在算法多复杂，而在于把医疗管理问题翻译成可计算的问题。三问分别回答"哪些因素值得管""因素之间怎么联动""新来一个患者怎么分层"，最后落到管理建议：把监测前移、把设备清单双人核对、把转运中变化写进交班闭环。</p>
+<h3>三条方法主线</h3>
+<ul>
+<li>数据层：多级表头、混合编码、缺失与不平衡，决定了后面所有步骤的上限；</li>
+<li>解释层：回归给方向，森林给非线性重要度，秩相关给单调关系，三者互证；</li>
+<li>决策层：AUC 选模型，F1 选阈值，概率转风险等级，结果转成流程动作。</li>
+</ul>
+<h3>可迁移的经验</h3>
+<p>同一套流程可以直接用于其他小样本、不平衡、混合字段的医疗风险问题。需要改的只是字段映射和阈值口径，不需要重写算法。反过来，如果把这套流程直接套到样本量很大、标签平衡的电商数据上，类别权重和阈值网格会显得多余，应当按需简化。</p>
+<h3>最后提醒</h3>
+<p>不要把弱相关说成因果关系，不要把筛查分级说成诊断结论。所有页面都保留"能力边界"说明，就是为了在交付后仍能被正确理解。复现页里保留了完整源码和结果表，任何人都可以下载后自行验证或替换口径重跑。</p>
+<p>完成本实训后，建议再亲手改一次阈值或剔除一个特征，观察 AUC、召回、预测阳性数怎么变。只有亲手改过，才算真正理解了这条流水线。</p>
+
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

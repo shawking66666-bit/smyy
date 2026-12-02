@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>技术社区问答平台重复问题识别 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 华中杯十三届 B 题 · 技术社区问答平台重复问题识别</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>技术社区问答平台重复问题识别 · 实训指导书</h1>
+    <p class="lead">本指导书带你完整复现「重复问题识别」赛题的全流程：从两个附件的数据勘察出发，构建词面特征与倒排索引检索，训练重复判定模型并标定决策阈值，最后为每个问题检索 top-10 相似问题。全部代码零第三方依赖，纯 Python 标准库实现，可在任何装了 Python 3.10+ 的机器上一键复跑。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">已知重复问题对</div><div class="v num"><span data-mm-value="q1-known">1,004 对</span></div><div class="d">附件2 标注去重后</div></div><div class="kpi"><div class="k">测试集宏 F1</div><div class="v num"><span data-mm-value="q1-f1">86.7%</span></div><div class="d">问题级切分 · 测试对 1,068</div></div><div class="kpi"><div class="k">Recall@10（测试侧）</div><div class="v num"><span data-mm-value="q2-recall">43.32%</span></div><div class="d">问题二主指标</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#s1">实训目标与题目脉络</a></li><li><a href="#s2">数据勘察：两个附件的真实口径</a></li><li><a href="#s3">特征工程：三类词面特征</a></li><li><a href="#s4">问题一：重复判定模型</a></li><li><a href="#s5">问题二：top-10 相似检索</a></li><li><a href="#s6">评价口径与验算</a></li><li><a href="#s7">常见错误与排障</a></li><li><a href="#s8">实训任务清单</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标与题目脉络 ============ -->
+  <section class="ch rise" id="s1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标与题目脉络</h2>
+    </div>
+    <p>技术社区（Stack Overflow 类站点）里，同一个技术问题经常被换个说法反复提出。平台希望把新提问与历史问题自动对上：新问题来了，先判断它是否与库中某条已有问题重复；若重复，还要给出最相似的历史问题清单，供去重合并与「可能已有答案」提示使用。附件2 把这件事拆成两问：</p><p><strong>问题一（重复判定）</strong>：给定一对问题（编号 a，编号 b），判断 b 是否是 a 的重复——本质是二分类。<strong>问题二（相似检索）</strong>：为库中每个问题找出 top-10 最相似的历史问题——本质是检索排序，评价指标是 Recall@10。</p><p>两条线共用同一套文本特征，但评价口径完全不同：前者看混淆矩阵的宏 F1，后者看「已知重复对象有多少进了前 10 名」。实训结束时你要能独立回答三个问题：特征为什么这么选？阈值为什么不能固定 0.5？检索的天花板卡在哪里？</p>
+  </section>
+
+  <!-- ============ 二 数据勘察：两个附件的真实口径 ============ -->
+  <section class="ch rise" id="s2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>数据勘察：两个附件的真实口径</h2><span class="fc">动手第一步</span>
+    </div>
+    <p>动手建模之前先弄清数据长什么样。<strong>附件1</strong> 是问题库本体：id、英文原文 text、中文翻译 translated 三列，共 7294 条（CSV 里显示 15 万行是因为长文本内含换行，必须按引号包裹的 CSV 规则解析，逐行 split 会碎掉）。<strong>附件2</strong> 是问题级标注：questionID、duplicates（编号列表）、label 三列。label=1 表示该问题存在已知重复对象，duplicates 列出其编号；label=0 表示库中尚无已知重复。988 条带重复标注、6223 条无重复，去重后共 <span class="num">1004</span> 个无序重复对。</p><p>读入代码要处理两个坑：一是 <code>utf-8-sig</code> 编码（文件带头部 BOM），二是 duplicates 列的格式抖动——个别行不是标准 Python 字面量，需要一个正则兜底解析器。下面的加载层实现把这两个坑都封掉了：</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">问题库与标注的容错加载</span><span class="fn">common.py · L58–108</span></figcaption>
+      <pre class="code"><span class="k">def</span> load_questions():
+    <span class="s">&quot;&quot;&quot;附件1：问题编号 -&gt; (英文原文, 中文翻译)。id 唯一性在此断言。&quot;&quot;&quot;</span>
+    path = attachment_path(<span class="s">&quot;附件1.csv&quot;</span>)
+    texts = {}
+    <span class="k">with</span> open(path, encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> f:
+        <span class="k">for</span> row <span class="k">in</span> csv.DictReader(f):
+            qid = int(row[<span class="s">&quot;id&quot;</span>])
+            <span class="k">if</span> qid <span class="k">in</span> texts:
+                <span class="k">raise</span> ValueError(f&quot;附件1 中问题编号 {qid} 重复出现&quot;)
+            texts[qid] = (row[<span class="s">&quot;text&quot;</span>], row[<span class="s">&quot;translated&quot;</span>])
+    <span class="k">return</span> texts
+
+
+<span class="k">def</span> _parse_dup_cell(cell):
+    <span class="s">&quot;&quot;&quot;附件2 的 duplicates 列是形如 [&#x27;62860&#x27;] 的列表字面量；
+    标注为 0 的行该列为空，统一容错解析成整数列表。&quot;&quot;&quot;</span>
+    <span class="k">try</span>:
+        values = ast.literal_eval(cell.strip())
+        <span class="k">return</span> [int(v) <span class="k">for</span> v <span class="k">in</span> values]
+    <span class="k">except</span> (ValueError, SyntaxError):
+        <span class="k">return</span> [int(v) <span class="k">for</span> v <span class="k">in</span> re.findall(<span class="s">r&quot;\d+&quot;</span>, cell)]
+
+
+<span class="k">def</span> load_labels():
+    <span class="s">&quot;&quot;&quot;附件2：[(questionID, duplicates列表, label)]。
+
+    题面口径：label=1 表示该问题在平台上被标记为重复，duplicates 指向它
+    重复的原问题；label=0 表示该问题无重复（duplicates 为空）。
+    &quot;&quot;&quot;</span>
+    path = attachment_path(<span class="s">&quot;附件2.csv&quot;</span>)
+    rows = []
+    <span class="k">with</span> open(path, encoding=<span class="s">&quot;utf-8-sig&quot;</span>, newline=<span class="s">&quot;&quot;</span>) <span class="k">as</span> f:
+        <span class="k">for</span> row <span class="k">in</span> csv.DictReader(f):
+            rows.append((int(row[<span class="s">&quot;questionID&quot;</span>]),
+                         _parse_dup_cell(row[<span class="s">&quot;duplicates&quot;</span>]),
+                         int(row[<span class="s">&quot;label&quot;</span>])))
+    <span class="k">return</span> rows
+
+
+<span class="k">def</span> known_pairs(labels):
+    <span class="s">&quot;&quot;&quot;全部已知重复对（无向去重，questionID != duplicateID）。&quot;&quot;&quot;</span>
+    pairs = set()
+    <span class="k">for</span> qid, dups, label <span class="k">in</span> labels:
+        <span class="k">if</span> label != 1:
+            <span class="k">continue</span>
+        <span class="k">for</span> dup <span class="k">in</span> dups:
+            <span class="k">if</span> dup == qid:
+                <span class="k">continue</span>  <span class="c"># 自指对无意义，剔除</span>
+            pairs.add((min(qid, dup), max(qid, dup)))
+    <span class="k">return</span> sorted(pairs)
+</pre>
+    </figure><p>把重复对规约成无序集合是后续一切评价的地基：附件2 里 (a,b) 与 (b,a) 可能各出现一次，评价时必须按无序对记账，否则重复计数会虚增指标。已知重复对象按问题聚合后存成 id → 集合 的映射：</p><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">已知重复对与按问题聚合</span><span class="fn">common.py · L97–121</span></figcaption>
+      <pre class="code"><span class="k">def</span> known_pairs(labels):
+    <span class="s">&quot;&quot;&quot;全部已知重复对（无向去重，questionID != duplicateID）。&quot;&quot;&quot;</span>
+    pairs = set()
+    <span class="k">for</span> qid, dups, label <span class="k">in</span> labels:
+        <span class="k">if</span> label != 1:
+            <span class="k">continue</span>
+        <span class="k">for</span> dup <span class="k">in</span> dups:
+            <span class="k">if</span> dup == qid:
+                <span class="k">continue</span>  <span class="c"># 自指对无意义，剔除</span>
+            pairs.add((min(qid, dup), max(qid, dup)))
+    <span class="k">return</span> sorted(pairs)
+
+
+<span class="k">def</span> known_dups_by_q(labels):
+    <span class="s">&quot;&quot;&quot;questionID -&gt; 该问题全部已知重复对象（含双向，供 Recall@K 记账）。&quot;&quot;&quot;</span>
+    out = collections.defaultdict(set)
+    <span class="k">for</span> qid, dups, label <span class="k">in</span> labels:
+        <span class="k">if</span> label != 1:
+            <span class="k">continue</span>
+        <span class="k">for</span> dup <span class="k">in</span> dups:
+            <span class="k">if</span> dup == qid:
+                <span class="k">continue</span>
+            out[qid].add(dup)
+            out[dup].add(qid)
+    <span class="k">return</span> out</pre>
+    </figure>
+  </section>
+
+  <!-- ============ 三 特征工程：三类词面特征 ============ -->
+  <section class="ch rise" id="s3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>特征工程：三类词面特征</h2>
+    </div>
+    <p>重复问题的改写幅度可以很大——「python pandas how to merge two dataframes」和「如何用 pandas 合并两个数据框」几乎没有共同词元。我们的探针实验显示：词元 Jaccard 在重复对上的中位数只有 0.14，随机对是 0.10，单特征区分度弱。因此特征层做了三手准备：<strong>① 英文词元</strong>（小写字母数字串）——技术社区提问的关键词是技术名词，词元重叠是最直接信号；<strong>② 英文字符 3-gram</strong>——捕捉词形变体（merging/merged/merge），对拼写和复数形式鲁棒；<strong>③ 中文混合特征</strong>——附件1 自带人工翻译，机器翻译把英文句式归一化成中文语序，技术名词（ArcGIS、shp、netCDF）原样保留，中文字符二元组 + 译文英文词元恰好把「语义改写」与「技术名词精确匹配」两条通道都覆盖了。</p><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">三类特征的提取</span><span class="fn">common.py · L128–153</span></figcaption>
+      <pre class="code"><span class="k">def</span> en_tokens(text):
+    <span class="s">&quot;&quot;&quot;英文词元：小写字母数字串。&quot;&quot;&quot;</span>
+    <span class="k">return</span> _TOKEN_RE.findall(text.lower())
+
+
+<span class="k">def</span> en_char_ngrams(text, n=CHAR_N):
+    <span class="s">&quot;&quot;&quot;英文字符 n-gram 集合：去掉全部非字母数字后滑窗。&quot;&quot;&quot;</span>
+    s = re.sub(<span class="s">r&quot;[^a-z0-9]&quot;</span>, <span class="s">&quot;&quot;</span>, text.lower())
+    <span class="k">return</span> set(s[i:i + n] <span class="k">for</span> i <span class="k">in</span> range(max(0, len(s) - n + 1)))
+
+
+<span class="k">def</span> zh_mix_set(translated, n=ZH_N):
+    <span class="s">&quot;&quot;&quot;中文混合特征：中文连续 n 元组 + 译文里保留的英文技术名词。
+    机器翻译的句式被归一化，技术名词（ArcGIS、shp 等）是重复判断的强信号。&quot;&quot;&quot;</span>
+    zh_only = <span class="s">&quot;&quot;</span>.join(_ZH_RE.findall(translated))
+    grams = set(zh_only[i:i + n] <span class="k">for</span> i <span class="k">in</span> range(max(0, len(zh_only) - n + 1)))
+    grams.update(_TOKEN_RE.findall(translated.lower()))
+    <span class="k">return</span> grams
+
+
+<span class="k">def</span> build_corpus_features(texts, char_n=CHAR_N):
+    <span class="s">&quot;&quot;&quot;一次性提取全部问题的三类特征，返回三个 dict[id -&gt; 集合/列表]。&quot;&quot;&quot;</span>
+    toks = {qid: en_tokens(t_en) <span class="k">for</span> qid, (t_en, _) <span class="k">in</span> texts.items()}
+    cng = {qid: en_char_ngrams(t_en, char_n) <span class="k">for</span> qid, (t_en, _) <span class="k">in</span> texts.items()}
+    zmx = {qid: zh_mix_set(t_zh) <span class="k">for</span> qid, (_, t_zh) <span class="k">in</span> texts.items()}
+    <span class="k">return</span> toks, cng, zmx</pre>
+    </figure><p>三个集合特征再组成一对问题的 5 维向量：前两维是 TF-IDF 余弦（需要向量），后三维是 Jaccard 与长度比（只要集合）。构造对样本与检索重排共用同一口径，避免「训练一套特征、上线另一套」：</p><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">一对问题的 5 维特征</span><span class="fn">common.py · L156–168</span></figcaption>
+      <pre class="code"><span class="k">def</span> pair_features(vec_en_a, vec_en_b, vec_zh_a, vec_zh_b,
+                  toks_a, toks_b, cng_a, cng_b):
+    <span class="s">&quot;&quot;&quot;一对问题的 5 维特征：
+    1 英文词元 TF-IDF 余弦  2 中文混合 TF-IDF 余弦  3 英文字符 n-gram Jaccard
+    4 词元 Jaccard          5 长度比（短文本/长文本词数）
+    前两维需要 TF-IDF 向量，后三维只需要集合——构造对样本与检索重排共用同一口径。&quot;&quot;&quot;</span>
+    <span class="k">return</span> (
+        cosine(vec_en_a, vec_en_b),
+        cosine(vec_zh_a, vec_zh_b),
+        jaccard(cng_a, cng_b),
+        jaccard(toks_a, toks_b),
+        min(len(toks_a), len(toks_b)) / max(1, max(len(toks_a), len(toks_b))),
+    )</pre>
+    </figure><p>经验提示：如果你自己加特征，先跑探针（重复对 vs 随机对的分布对比）再进模型。本案例的探针结论是 TF-IDF 词余弦区分度最好（重复对中位数 0.124 vs 随机 0.018），所以它排在特征向量的第一位、检索打分的权重也最大。</p>
+  </section>
+
+  <!-- ============ 四 问题一：重复判定模型 ============ -->
+  <section class="ch rise" id="s4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>问题一：重复判定模型</h2><span class="fc">核心</span>
+    </div>
+    <p>问题一的第一个决策不是选模型，而是<strong>怎么切分数据</strong>。如果按「对」随机切训练/测试，同一个问题的两条标注会一条进训练、一条进测试——模型只要记住这个问题本身就能答对，指标虚高。正确做法是<strong>问题级切分</strong>：先把问题编号切成 80/20 两份，对的两端都落在训练侧才进训练集，任一端在测试侧就进测试集：</p><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">问题级切分与样本对构造</span><span class="fn">common.py · L240–295</span></figcaption>
+      <pre class="code"><span class="k">def</span> split_questions(all_ids, ratio=TEST_RATIO, seed=SEED_SPLIT):
+    <span class="s">&quot;&quot;&quot;问题级 80/20 切分：同一问题的一切标注对只落在测试侧或训练侧，
+    杜绝「测试问题的文本已经参与过训练」的泄漏。&quot;&quot;&quot;</span>
+    ids = sorted(all_ids)
+    rng = random.Random(seed)
+    rng.shuffle(ids)
+    n_test = int(round(len(ids) * ratio))
+    <span class="k">return</span> set(ids[n_test:]), set(ids[:n_test])  <span class="c"># (train, test)</span>
+
+
+<span class="k">def</span> build_pair_dataset(pairs_pos, all_ids, train_q, test_q,
+                       texts, vec_en, vec_zh, char_n=CHAR_N):
+    <span class="s">&quot;&quot;&quot;按切分构造训练/测试样本对。
+
+    规则：
+      正样本对 = 已知重复对；任一端落在测试问题集 -&gt; 测试对，否则训练对。
+      负样本对 = 在同侧问题池内随机配对（避开全部已知重复对与自指），
+      数量 = NEG_PER_POS × 该侧正样本数，种子固定可复现。
+    &quot;&quot;&quot;</span>
+    pos_set = set(pairs_pos)
+    rng = random.Random(SEED_NEG)
+    out = {<span class="s">&quot;train&quot;</span>: [], <span class="s">&quot;test&quot;</span>: []}
+    <span class="k">for</span> side, pool <span class="k">in</span> ((<span class="s">&quot;train&quot;</span>, train_q), (<span class="s">&quot;test&quot;</span>, test_q)):
+        pool_list = sorted(pool)
+        side_pos = [p <span class="k">for</span> p <span class="k">in</span> pairs_pos <span class="k">if</span> p[0] <span class="k">in</span> pool <span class="k">or</span> p[1] <span class="k">in</span> pool]
+        <span class="c"># 训练对要求两端都在训练侧；测试对至少一端在测试侧</span>
+        <span class="k">if</span> side == <span class="s">&quot;train&quot;</span>:
+            side_pos = [p <span class="k">for</span> p <span class="k">in</span> side_pos <span class="k">if</span> p[0] <span class="k">in</span> pool <span class="k">and</span> p[1] <span class="k">in</span> pool]
+        negatives = set()
+        n_need = NEG_PER_POS * len(side_pos)
+        guard = 0
+        <span class="k">while</span> len(negatives) &lt; n_need <span class="k">and</span> guard &lt; n_need * 200:
+            guard += 1
+            a, b = rng.choice(pool_list), rng.choice(pool_list)
+            <span class="k">if</span> a == b:
+                <span class="k">continue</span>
+            pair = (min(a, b), max(a, b))
+            <span class="k">if</span> pair <span class="k">in</span> pos_set <span class="k">or</span> pair <span class="k">in</span> negatives:
+                <span class="k">continue</span>
+            negatives.add(pair)
+        <span class="k">for</span> a, b <span class="k">in</span> side_pos:
+            out[side].append((<span class="s">&quot;positive&quot;</span>, a, b, 1))
+        <span class="k">for</span> a, b <span class="k">in</span> sorted(negatives):
+            out[side].append((<span class="s">&quot;constructed&quot;</span>, a, b, 0))
+    <span class="c"># 算特征</span>
+    rows = []
+    <span class="k">for</span> side <span class="k">in</span> (<span class="s">&quot;train&quot;</span>, <span class="s">&quot;test&quot;</span>):
+        <span class="k">for</span> kind, a, b, label <span class="k">in</span> out[side]:
+            feats_row = pair_features(vec_en[a], vec_en[b],
+                                      vec_zh[a], vec_zh[b],
+                                      texts[<span class="s">&quot;tok&quot;</span>][a], texts[<span class="s">&quot;tok&quot;</span>][b],
+                                      texts[<span class="s">&quot;cng&quot;</span>][a], texts[<span class="s">&quot;cng&quot;</span>][b])
+            rows.append({<span class="s">&quot;split&quot;</span>: side, <span class="s">&quot;kind&quot;</span>: kind, <span class="s">&quot;a&quot;</span>: a, <span class="s">&quot;b&quot;</span>: b,
+                         <span class="s">&quot;label&quot;</span>: label, <span class="s">&quot;features&quot;</span>: feats_row})
+    <span class="k">return</span> rows
+</pre>
+    </figure><p>负样本没有现成标注，按「同侧池内随机配对、避开全部已知重复对与自指」构造，数量取正样本的 2 倍（1:2 不平衡会让 sigmoid 概率整体偏低，这一点直接决定了后面的阈值标定策略）。模型用 5 维特征上的逻辑回归——纯标准库手写，300 轮全量梯度下降，学习率 0.5：</p><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">逻辑回归（标准库实现）</span><span class="fn">common.py · L301–331</span></figcaption>
+      <pre class="code"><span class="k">class</span> LogisticRegression:
+    <span class="s">&quot;&quot;&quot;全量梯度下降 + sigmoid。特征都在 [0,1]，无需额外缩放。&quot;&quot;&quot;</span>
+
+    <span class="k">def</span> __init__(self, epochs=LR_EPOCHS, rate=LR_RATE):
+        self.epochs = epochs
+        self.rate = rate
+        self.weights = <span class="k">None</span>
+        self.intercept = 0.0
+
+    <span class="k">def</span> fit(self, x_rows, y_list):
+        n_dim = len(x_rows[0])
+        self.weights = [0.0] * n_dim
+        self.intercept = 0.0
+        <span class="k">for</span> _ <span class="k">in</span> range(self.epochs):
+            <span class="k">for</span> x, y <span class="k">in</span> zip(x_rows, y_list):
+                z = self.intercept + sum(w * v <span class="k">for</span> w, v <span class="k">in</span> zip(self.weights, x))
+                p = _sigmoid(z)
+                g = y - p
+                <span class="k">for</span> k <span class="k">in</span> range(n_dim):
+                    self.weights[k] += self.rate * g * x[k]
+                self.intercept += self.rate * g
+        <span class="k">return</span> self
+
+    <span class="k">def</span> predict_proba_one(self, x):
+        <span class="k">return</span> _sigmoid(self.intercept + sum(w * v <span class="k">for</span> w, v <span class="k">in</span> zip(self.weights, x)))
+
+
+<span class="k">def</span> _sigmoid(z):
+    z = max(-30.0, min(30.0, z))
+    <span class="k">return</span> 1.0 / (1.0 + math.exp(-z))
+</pre>
+    </figure><p><strong>阈值标定是本问最容易做错的一步。</strong>实测发现重复对概率中位数只有 0.011——不是模型坏了，而是约一半重复对词面几乎无重叠（改写幅度太大），加上 1:2 类不平衡，0.5 根本不是最优工作点。对策：在训练对上按分位数扫 60 个阈值，取宏 F1 最大者作为工作点（实测 0.00158），测试对只做一次评价。阈值属于模型标定的一部分，只允许用训练侧信息：</p><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">训练集标定决策阈值</span><span class="fn">q1.py · L71–88</span></figcaption>
+      <pre class="code"><span class="k">def</span> best_threshold(probs_labels, grid_points=60):
+    <span class="s">&quot;&quot;&quot;在训练对上按分位数扫描概率阈值，取宏 F1 最大者为工作点。
+
+    为什么不固定 0.5：词面特征把「改写幅度大的重复对」和多数负样本压在同一侧，
+    sigmoid 概率整体偏低，0.5 不是宏 F1 最优工作点；阈值属于模型标定的一部分，
+    只允许用训练侧信息选定，测试对只做一次评价。
+    &quot;&quot;&quot;</span>
+    values = sorted(v <span class="k">for</span> v, _ <span class="k">in</span> probs_labels)
+    grid = [values[int(len(values) * q / grid_points)] <span class="k">for</span> q <span class="k">in</span> range(1, grid_points)]
+    labels = [lab <span class="k">for</span> _, lab <span class="k">in</span> probs_labels]
+    best_t, best_f1 = 0.5, -1.0
+    <span class="k">for</span> t <span class="k">in</span> grid:
+        f1 = common.macro_f1(labels, [1 <span class="k">if</span> v &gt;= t <span class="k">else</span> 0 <span class="k">for</span> v, _ <span class="k">in</span> probs_labels])
+        <span class="k">if</span> f1 &gt; best_f1:
+            best_t, best_f1 = t, f1
+    <span class="c"># 阈值同样取 6 位小数后全程使用，保证交付明细、指标与验算三者逐位一致</span>
+    <span class="k">return</span> round(best_t, 6)
+</pre>
+    </figure><p>最终口径：测试对 <span data-mm-value="q1-pairs">1,068 对</span>，宏 F1 <span data-mm-value="q1-f1">86.7%</span>，优于余弦阈值基线（<span data-mm-value="q1-baseline">85.65%</span>）与多数类基线（40%）。灵敏度分析显示字符 n-gram 取 2/3/4 宏 F1 在 86.7%–87.1% 之间波动，结论对超参不敏感。</p>
+  </section>
+
+  <!-- ============ 五 问题二：top-10 相似检索 ============ -->
+  <section class="ch rise" id="s5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>问题二：top-10 相似检索</h2>
+    </div>
+    <p>问题二若用暴力法：7294 个问题两两算余弦要 2600 万次点积，纯 Python 跑不动。标准解法是<strong>倒排索引</strong>：把每个词元映射到包含它的文档链表，查询时只遍历与查询共享词元的文档。高文档频率词（the、how 这类词出现在大半文档里）的倒排链又长又没区分度，设文档频率上限（英文 5%、中文 30%）把它们挡在索引外：</p><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">TF-IDF 向量与倒排索引</span><span class="fn">common.py · L195–218</span></figcaption>
+      <pre class="code"><span class="k">def</span> tfidf_vectors(feature_sets, cap_frac):
+    <span class="s">&quot;&quot;&quot;集合特征 -&gt; idf 加权 L2 归一化稀疏向量，并返回倒排索引。
+
+    cap_frac：文档频率超过该占比的词不进倒排索引（检索加速），
+    但仍保留在向量里参与余弦计算。
+    &quot;&quot;&quot;</span>
+    n_docs = len(feature_sets)
+    df = collections.Counter()
+    <span class="k">for</span> feats <span class="k">in</span> feature_sets.values():
+        <span class="k">for</span> key <span class="k">in</span> feats:
+            df[key] += 1
+    idf = {key: math.log(n_docs / cnt) <span class="k">for</span> key, cnt <span class="k">in</span> df.items()}
+    vectors = {}
+    <span class="k">for</span> qid, feats <span class="k">in</span> feature_sets.items():
+        vec = {key: idf[key] <span class="k">for</span> key <span class="k">in</span> feats}
+        norm = math.sqrt(sum(v * v <span class="k">for</span> v <span class="k">in</span> vec.values())) <span class="k">or</span> 1.0
+        vectors[qid] = {key: v / norm <span class="k">for</span> key, v <span class="k">in</span> vec.items()}
+    cap = cap_frac * n_docs
+    inverted = collections.defaultdict(list)
+    <span class="k">for</span> qid, vec <span class="k">in</span> vectors.items():
+        <span class="k">for</span> key, weight <span class="k">in</span> vec.items():
+            <span class="k">if</span> df[key] &lt;= cap:
+                inverted[key].append((qid, weight))
+    <span class="k">return</span> vectors, inverted, idf</pre>
+    </figure><p>检索打分走双通道：英文词元余弦全权重 + 中文混合特征余弦乘 0.5 权重，取前 40 名进候选池：</p><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">混合倒排检索打分</span><span class="fn">common.py · L221–233</span></figcaption>
+      <pre class="code"><span class="k">def</span> retrieve_candidates(query_id, vec_en, vec_zh, inverted_en, inverted_zh,
+                        top_k=CAND_K):
+    <span class="s">&quot;&quot;&quot;混合检索打分：英文词元余弦 + 中文混合特征余弦（ZH_MIX_WEIGHT 权重），
+    只遍历共享词的倒排链，返回 [(候选id, 分数)] 降序前 top_k。&quot;&quot;&quot;</span>
+    scores = collections.defaultdict(float)
+    <span class="k">for</span> key, wq <span class="k">in</span> vec_en[query_id].items():
+        <span class="k">for</span> doc_id, wd <span class="k">in</span> inverted_en.get(key, ()):
+            scores[doc_id] += wq * wd
+    <span class="k">for</span> key, wq <span class="k">in</span> vec_zh[query_id].items():
+        <span class="k">for</span> doc_id, wd <span class="k">in</span> inverted_zh.get(key, ()):
+            scores[doc_id] += ZH_MIX_WEIGHT * wq * wd
+    scores.pop(query_id, <span class="k">None</span>)  <span class="c"># 自己不进候选池</span>
+    <span class="k">return</span> sorted(scores.items(), key=<span class="k">lambda</span> kv: -kv[1])[:top_k]</pre>
+    </figure><p>候选池出来后用 5 维特征上的逻辑回归概率重排，取前 10 名交付。这一层重排把字符 n-gram、长度比等候选打分用不上的特征也调动起来：</p><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">单问题检索与重排</span><span class="fn">q2.py · L34–47</span></figcaption>
+      <pre class="code"><span class="k">def</span> rank_one_question(qid, ctx, cand_k=common.CAND_K):
+    <span class="s">&quot;&quot;&quot;单个目标问题的 top-10：候选生成 -&gt; 配对特征 -&gt; 逻辑回归概率 -&gt; 降序。&quot;&quot;&quot;</span>
+    candidates = common.retrieve_candidates(qid, ctx[<span class="s">&quot;vec_en&quot;</span>], ctx[<span class="s">&quot;vec_zh&quot;</span>],
+                                   ctx[<span class="s">&quot;inv_en&quot;</span>], ctx[<span class="s">&quot;inv_zh&quot;</span>], top_k=cand_k)
+    scored = []
+    <span class="k">for</span> cand_id, _retrieval_score <span class="k">in</span> candidates:
+        feats = common.pair_features(ctx[<span class="s">&quot;vec_en&quot;</span>][qid], ctx[<span class="s">&quot;vec_en&quot;</span>][cand_id],
+                                     ctx[<span class="s">&quot;vec_zh&quot;</span>][qid], ctx[<span class="s">&quot;vec_zh&quot;</span>][cand_id],
+                                     ctx[<span class="s">&quot;toks&quot;</span>][qid], ctx[<span class="s">&quot;toks&quot;</span>][cand_id],
+                                     ctx[<span class="s">&quot;cng&quot;</span>][qid], ctx[<span class="s">&quot;cng&quot;</span>][cand_id])
+        scored.append((cand_id, ctx[<span class="s">&quot;model&quot;</span>].predict_proba_one(feats)))
+    scored.sort(key=<span class="k">lambda</span> kv: -kv[1])
+    <span class="k">return</span> scored[:common.TOP_K]
+</pre>
+    </figure><p>评价口径照抄题面：对每个有已知重复的目标问题，看它的已知重复对象有多少落进 top-10，再对问题取平均。<strong>必须如实交底词面方法的天花板</strong>：候选池（top-40）本身只捞回 55.49% 的真实重复对象——约一半重复对在词面上几乎无重叠，任何词面检索都捞不到它们。top-10 的 <span data-mm-value="q2-recall">43.32%</span> 已接近候选池天花板 × 排序精度的乘积极限。这不是失败，而是把「上词面模型」与「上语义模型（词向量/微调编码器）」的决策依据摆到了台面上。</p>
+  </section>
+
+  <!-- ============ 六 评价口径与验算 ============ -->
+  <section class="ch rise" id="s6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>评价口径与验算</h2>
+    </div>
+    <p>宏 F1 对两类各算一次 F1 再取平均——在 1:2 不平衡下，多数类基线宏 F1 只有 40%，单看 accuracy 会高估模型。两类 P/R/F1 的计数口径要和题面公式逐字对齐：</p><figure class="fig">
+      <figcaption><span class="cn">代码 11</span><span class="tt">P/R/F1 与宏 F1</span><span class="fn">common.py · L337–356</span></figcaption>
+      <pre class="code"><span class="k">def</span> prf_counts(y_true, y_pred, positive):
+    <span class="s">&quot;&quot;&quot;某一类的查准率 / 查全率 / F1。positive=0 判不重复类，=1 判重复类。&quot;&quot;&quot;</span>
+    tp = sum(1 <span class="k">for</span> t, p <span class="k">in</span> zip(y_true, y_pred) <span class="k">if</span> t == positive <span class="k">and</span> p == positive)
+    fp = sum(1 <span class="k">for</span> t, p <span class="k">in</span> zip(y_true, y_pred) <span class="k">if</span> t != positive <span class="k">and</span> p == positive)
+    fn = sum(1 <span class="k">for</span> t, p <span class="k">in</span> zip(y_true, y_pred) <span class="k">if</span> t == positive <span class="k">and</span> p != positive)
+    precision = tp / (tp + fp) <span class="k">if</span> (tp + fp) <span class="k">else</span> 0.0
+    recall = tp / (tp + fn) <span class="k">if</span> (tp + fn) <span class="k">else</span> 0.0
+    f1 = (2 * precision * recall / (precision + recall)
+          <span class="k">if</span> (precision + recall) <span class="k">else</span> 0.0)
+    <span class="k">return</span> precision, recall, f1
+
+
+<span class="k">def</span> macro_f1(y_true, y_pred, n_classes=2):
+    <span class="s">&quot;&quot;&quot;题面公式：F1 = (1/n)·Σ 2·P_i·R_i/(P_i+R_i)，i 遍历全部类别。&quot;&quot;&quot;</span>
+    total = 0.0
+    <span class="k">for</span> cls <span class="k">in</span> range(n_classes):
+        _, _, f1 = prf_counts(y_true, y_pred, cls)
+        total += f1
+    <span class="k">return</span> total / n_classes
+</pre>
+    </figure><p>所有指标都不由主程序自说自话：验算脚本 <code>验算/audit.py</code> 从附件与交付明细独立复算宏 F1、Recall@10，检查概率范围、top-10 合法性、问题级切分无泄漏，并对「故意违反约束的副本能报错」做自检——共 9 项检查全绿才算交付。实训中改完任何口径，先跑 <code>python 代码/run_all.py</code> 再跑 <code>python 验算/audit.py</code>，两个全绿再谈下一步。</p>
+  </section>
+
+  <!-- ============ 七 常见错误与排障 ============ -->
+  <section class="ch rise" id="s7">
+    <div class="chh">
+      <div class="no">七</div>
+      <h2>常见错误与排障</h2>
+    </div>
+    <p><strong>① CSV 按行 split 解析</strong>：附件1 长文本含换行，逐行 split 会把一条记录碎成几十条。必须用 csv 模块按引号规则解析。<strong>② 对级随机切分</strong>：同一问题的两条标注分落两侧，指标虚高到 0.95 以上——看到这种数字先查切分。<strong>③ 阈值写死 0.5</strong>：概率整体偏低导致大量漏判，宏 F1 掉到 0.6 左右。阈值必须从训练集标定。<strong>④ 倒排索引不设文档频率上限</strong>：查询时遍历 the/how 的全量倒排链，检索慢两个数量级。<strong>⑤ 评价重复计数</strong>：附件2 的 (a,b)、(b,a) 双向出现，按有向对记账会虚增命中。<strong>⑥ 结果文件被中间缓存污染</strong>：results.json 只允许出现可复现的确定性字段，任何时间戳、耗时（除非在 ignore 白名单里）都会让干净重跑的逐字节比对失败。</p>
+  </section>
+
+  <!-- ============ 八 实训任务清单 ============ -->
+  <section class="ch rise" id="s8">
+    <div class="chh">
+      <div class="no">八</div>
+      <h2>实训任务清单</h2>
+    </div>
+    <p>按顺序完成并勾选：</p><ol><li>跑通 <code>python 代码/run_all.py</code>，读 results.json 里 q1.baselines，解释为什么多数类基线的宏 F1 是 0.4。</li><li>把 NEG_PER_POS 从 2 改成 4，重跑并对比宏 F1 与标定阈值的变化，写 3 句话结论。</li><li>把 CHAR_N 依次改成 2、4，对照 results.json 的 sensitivity_char_ngram，判断结论对 n 是否敏感。</li><li>把 ZH_MIX_WEIGHT 改成 0.2 与 1.0，观察 Recall@10 变化，解释中文通道过强/过弱各有什么代价。</li><li>挑 3 个「top-10 全不中」的目标问题，人工读原文与译文，把失败原因归类（同义改写 / 无词面重叠 / 标注噪声），写进实验记录。</li><li>跑 <code>python 验算/audit.py</code>，逐条读懂 9 项检查的证据文案。</li></ol><p>完成以上 6 项，你就完整走过了「数据勘察 → 特征工程 → 建模 → 检索 → 评价 → 验算」的全链路。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>

@@ -211,7 +211,9 @@ function coerce(v: unknown, scope: TaskScope): WorkTask | null {
     /* 升级前的老任务没有这个字段 —— 当右栏空着（闸门本来也只在等待时才出现） */
     rail: typeof o.rail === 'string' ? o.rail : '',
     /* 升级前的老任务没有这个字段 —— 留空串，暂停/删除会回落到按题面现算那条路 */
-    caseId: typeof o.caseId === 'string' ? o.caseId : '',
+    caseId: typeof o.caseId === 'string' && o.caseId
+      ? o.caseId
+      : (typeof o.threadId === 'string' && o.threadId ? `session-${o.threadId}` : ''),
     threadId: typeof o.threadId === 'string' ? o.threadId : '',
     paused: o.paused === true,
     /* 升级前的老任务没有这个字段 —— 当空列表（那些题刷新后仍需重传一次题目文件） */
@@ -350,6 +352,7 @@ export async function flushRemote(): Promise<void> {
         continue
       }
       dirty.delete(id)
+      if (!t.stream.trim() && !t.rail.trim() && t.updatedAt === 0) continue
       const threadId = t.threadId
       try {
         await writeWorkbench(threadId, snapshotOf(t), () => isTaskHandleCurrent(handle))
@@ -469,9 +472,14 @@ export function beginTask(init: {
     paused: false,
     paperNames: Array.isArray(init.paperNames) ? init.paperNames.filter((x) => !!x) : [],
   }
+  insertTask(t, 'idle')
+  return t
+}
+
+function insertTask(t: WorkTask, execStatus: TaskExecutionStatus): void {
   tasks.value = [t, ...tasks.value]
   currentId.value = t.id
-  taskExecutions.value = { ...taskExecutions.value, [t.id]: { status: 'idle', threadId: '', checkedAt: 0 } }
+  taskExecutions.value = { ...taskExecutions.value, [t.id]: { status: execStatus, threadId: t.threadId, checkedAt: 0 } }
   /* 超上限就淘汰最久没动的（当前这条永远留着） */
   if (tasks.value.length > MAX_TASKS) {
     const keep = tasks.value.slice(0, MAX_TASKS)
@@ -481,7 +489,53 @@ export function beginTask(init: {
     }
     tasks.value = keep
   }
+  resort()
   persist()
+}
+
+/**
+ * 从「我的成果」认领一条本机尚无索引的远端会话：先拉远端 `smyy.workbench` 快照，
+ * 再落本地任务仓并选中，且不回推脏标（绝不拿本地空壳覆盖服务端已存快照）。
+ */
+export async function adoptRemoteSession(sessionId: string, fallbackTitle: string): Promise<WorkTask | null> {
+  loadTasks()
+  if (!taskScope.value || !sessionId) return null
+  const existing = tasks.value.find((item) => item.threadId === sessionId)
+  if (existing) {
+    selectTask(existing.id)
+    return existing
+  }
+  const scope = { ...taskScope.value }
+  const gen = generation
+  const snap = await readWorkbench(sessionId, () => taskScope.value?.key === scope.key && generation === gen)
+  if (taskScope.value?.key !== scope.key || generation !== gen) return null
+  const race = tasks.value.find((item) => item.threadId === sessionId)
+  if (race) {
+    selectTask(race.id)
+    return race
+  }
+  const now = Date.now()
+  const t: WorkTask = {
+    id: newId(),
+    scope,
+    title: (snap?.title || fallbackTitle || '未命名赛题').slice(0, 4000),
+    ...(snap?.displayTitle ? { displayTitle: snap.displayTitle } : {}),
+    displayTitleSource: snap?.displayTitleSource ?? 'auto',
+    protoId: snap?.protoId || '',
+    fromDetail: snap?.fromDetail === true,
+    createdAt: snap?.createdAt || now,
+    updatedAt: snap?.updatedAt || 0,
+    stage: '',
+    commandPhase: snap?.commandPhase ?? '题目分析',
+    step: snap?.step ?? 0,
+    stream: snap?.stream || '',
+    rail: snap?.rail || '',
+    caseId: snap?.caseId || `session-${sessionId}`,
+    threadId: sessionId,
+    paused: snap?.paused === true,
+    paperNames: snap?.paperNames ?? [],
+  }
+  insertTask(t, 'unknown')
   return t
 }
 

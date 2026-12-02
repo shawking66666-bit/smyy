@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>森林转农田生态系统的食物网建模 · 实训指导书</title>
+<style>
+:root{
+  --teal:#12a594; --teal-d:#0b6e68; --teal-l:#e8f7f4; --teal-x:#f4fbfa;
+  --blue:#146c87; --cyan:#1e9fc4; --blue-l:#eaf6fa;
+  --gold:#e0a04a; --gold-d:#8a6313; --gold-l:#fdf7ea;
+  --warn:#b8543a; --warn-l:#fdf1ec;
+  --ink:#0b2e36; --ink2:#3d6570; --muted:#57727c;
+  --bg:#f3fafa; --card:#ffffff; --line:#dcedee; --line2:#eef7f7;
+  --sh:0 2px 8px rgba(11,110,104,.05); --sh2:0 10px 30px rgba(11,110,104,.10);
+  --r:14px; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font:14.5px/1.78 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+b,strong{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 28px;height:58px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+.brand i{font-style:normal;font-weight:700;color:var(--teal);letter-spacing:.02em;font-size:14px}
+.nav{margin-left:auto;display:flex;gap:8px}
+.nav a{font-size:12.5px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.nav a:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px);box-shadow:0 4px 12px rgba(18,165,148,.14)}
+.nav a:active{transform:scale(.96)}
+#bar{position:fixed;left:0;top:0;height:2px;width:0;z-index:60;
+  background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .1s linear}
+
+.wrap{max-width:1000px;margin:0 auto;padding:34px 28px 78px}
+section.ch,.sh{scroll-margin-top:72px}
+h1{font-size:28px;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+.lead{font-size:14px;color:var(--ink2);line-height:1.9;margin:12px 0 0;max-width:840px}
+
+/* ---------- 概览条 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:22px 0 4px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;box-shadow:var(--sh);
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.kpi .k{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.kpi .v{font-size:21px;font-weight:600;color:var(--teal-d);line-height:1.25;margin-top:3px}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* ---------- 目录 ---------- */
+.toc{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;
+  box-shadow:var(--sh);margin:24px 0 22px}
+.toc h4{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:12px}
+.toc ol{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;counter-reset:t}
+.toc li{counter-increment:t;display:flex;gap:10px;align-items:baseline;
+  font-size:13.5px;padding:3px 0;transition:transform .18s}
+.toc li::before{content:counter(t,decimal-leading-zero);font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11.5px;color:var(--teal);flex:0 0 22px;font-weight:600}
+.toc li a{color:var(--ink2);border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.toc li:hover{transform:translateX(4px)}
+.toc li:hover a{color:var(--teal-d);border-bottom-color:var(--teal)}
+
+/* ---------- 章节 ---------- */
+.ch{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px 26px 22px;
+  box-shadow:var(--sh);margin-bottom:18px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.ch:hover{box-shadow:var(--sh2);border-color:#cfe9e5}
+.chh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:15px;flex-wrap:wrap}
+.chh .no{flex:0 0 30px;height:30px;border-radius:9px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid #cdeadf}
+.chh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1}
+.fc{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+  background:var(--teal-x);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.fc .mono{font-size:11.5px;color:var(--blue)}
+h3{font-size:14.5px;font-weight:600;color:var(--blue);margin:20px 0 9px;display:flex;align-items:center;gap:8px}
+h3:first-of-type{margin-top:6px}
+h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--cyan);flex:0 0 3px}
+p{margin:9px 0;color:var(--ink2);font-size:14px}
+ul,ol{margin:9px 0;padding-left:20px}
+li{font-size:13.8px;color:var(--ink2);margin:5px 0;line-height:1.8}
+li::marker{color:var(--teal)}
+
+/* ---------- 编号清单（目标 / 环境 / 内容） ---------- */
+ol.nl{list-style:none;padding:0;counter-reset:n}
+ol.nl>li{counter-increment:n;position:relative;padding:7px 0 7px 34px;font-size:13.9px;
+  border-bottom:1px dashed var(--line2);transition:background .18s}
+ol.nl>li:last-child{border-bottom:none}
+ol.nl>li::before{content:counter(n);position:absolute;left:0;top:9px;width:22px;height:22px;
+  border-radius:7px;background:var(--teal-l);border:1px solid #cdeadf;color:var(--teal-d);
+  display:grid;place-items:center;font-size:11px;font-weight:700;
+  font-family:"SFMono-Regular",Consolas,monospace}
+ol.nl>li>b{color:var(--teal-d)}
+ol.nl>li .k{display:inline-block;min-width:52px;color:var(--teal-d);font-weight:600}
+ol.nl>li .sref{float:right;font-size:11.5px;color:var(--teal-d);background:var(--teal-x);
+  border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-left:10px;
+  transition:background .18s,border-color .18s,transform .18s}
+ol.nl>li .sref:hover{background:var(--teal-l);border-color:#cdeadf;transform:translateX(2px)}
+ol.nl>li code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.2px;
+  background:var(--teal-x);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--blue)}
+
+/* ---------- 步骤头 ---------- */
+.step{margin-bottom:18px}
+.sh{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--line2);
+  margin-bottom:16px;flex-wrap:wrap}
+.sh .sno{flex:0 0 auto;font-size:11px;letter-spacing:.1em;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--teal-d));border-radius:7px;padding:4px 10px}
+.sh h2{font-size:18px;font-weight:600;color:var(--teal-d);letter-spacing:-.005em;flex:1;min-width:180px}
+
+/* ---------- 代码图 ---------- */
+.fig{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;
+  margin:15px 0;box-shadow:var(--sh);transition:box-shadow .22s,border-color .22s}
+.fig:hover{box-shadow:var(--sh2);border-color:#cbe8e3}
+.fig figcaption{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--teal-x);
+  border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.fig figcaption .cn{font-weight:700;color:var(--teal-d);letter-spacing:.02em;font-size:11.5px}
+.fig figcaption .tt{font-weight:600;color:var(--ink)}
+.fig figcaption .fn{margin-left:auto;font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:11px;color:var(--blue);background:#fff;border:1px solid var(--line);
+  border-radius:5px;padding:1px 7px}
+pre.code{margin:0;padding:13px 16px;overflow-x:auto;background:#fcfefd;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.66;color:#123b43;tab-size:4}
+pre.code .c{color:#7d9a9e;font-style:italic}
+pre.code .s{color:#8a6313}
+pre.code .k{color:#0b6e68;font-weight:600}
+.outw{border-top:1px solid var(--line);background:#f7fbfa}
+.olab{padding:6px 14px 0;font-size:10.5px;letter-spacing:.12em;color:var(--muted);
+  font-weight:600;text-transform:uppercase}
+pre.out{margin:0;padding:6px 16px 13px;overflow-x:auto;background:transparent;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:12.4px;line-height:1.72;color:#204b52;white-space:pre}
+pre.out .hi{color:var(--teal-d);font-weight:600}
+pre.out .dim{color:var(--muted)}
+
+/* ---------- 公式 ---------- */
+.fx{background:linear-gradient(180deg,#f7fdfc,#f1fafa);border:1px solid #d6ece9;border-left:3px solid var(--teal);
+  border-radius:9px;padding:12px 15px;margin:12px 0;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;line-height:1.92;
+  color:#0a4b52;overflow-x:auto;white-space:pre;transition:border-color .2s,background .2s}
+.fx:hover{border-left-color:var(--cyan);background:linear-gradient(180deg,#f9fefd,#eef9f8)}
+.fx em{font-style:normal;color:var(--gold-d);font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:10px}
+table.t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.t th{background:var(--teal-x);color:var(--teal-d);font-size:11.5px;font-weight:600;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+table.t td{padding:8px 11px;border-bottom:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);width:1%}
+table.t tr:last-child td{border-bottom:none}
+table.t tbody tr{transition:background .16s}
+table.t tbody tr:hover{background:#f6fcfb}
+table.t.rt th{text-align:right;width:20%}
+table.t.rt th:first-child{text-align:left;width:40%}
+table.t.rt td.n{width:auto}
+table.t tr.sum td{background:#fbfdfd;font-weight:600;color:var(--ink);border-top:1px solid var(--line)}
+table.t tr.hi td{background:var(--gold-l)}
+table.t td em{font-style:normal;color:var(--warn);font-weight:600}
+.tn{font-size:11.5px;color:var(--muted);margin:7px 0 2px;line-height:1.7}
+
+/* ---------- 提示块 ---------- */
+.tp,.wn,.gd{border-radius:9px;padding:11px 14px;margin:13px 0;font-size:13.2px;line-height:1.82;
+  transition:transform .18s}
+.tp{background:var(--teal-x);border:1px solid #d8eeeb;border-left:3px solid var(--teal);color:#28555a}
+.wn{background:var(--warn-l);border:1px solid #f4d9cd;border-left:3px solid var(--warn);color:#7a3a26}
+.gd{background:var(--gold-l);border:1px solid #f0e0c0;border-left:3px solid var(--gold);color:#6b5320}
+.tp b,.wn b,.gd b{color:inherit;font-weight:600}
+.tp .lbl,.wn .lbl,.gd .lbl{font-weight:600;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;
+  display:inline-block;margin-right:6px}
+.tp .lbl{color:var(--teal-d)} .wn .lbl{color:var(--warn)} .gd .lbl{color:var(--gold-d)}
+
+/* ---------- 清单 ---------- */
+.chk{list-style:none;padding:0;margin:10px 0}
+.chk li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:7px 0;line-height:1.8}
+.chk svg{flex:0 0 15px;margin-top:5px}
+.chk .t{color:var(--ink)}
+.chk .m{color:var(--muted);font-size:12.5px}
+
+/* ---------- 三问卡片 ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 4px}
+.c3{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;
+  transition:transform .2s,box-shadow .2s,border-color .2s}
+.c3:hover{transform:translateY(-2px);box-shadow:var(--sh2);border-color:#cbe8e3}
+.c3 .h{font-size:12.5px;font-weight:600;color:var(--teal-d);display:flex;align-items:center;gap:7px}
+.c3 .h i{font-style:normal;width:19px;height:19px;border-radius:6px;background:var(--teal-l);color:var(--teal-d);
+  display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.c3 .b{font-size:12.5px;color:var(--ink2);margin-top:7px;line-height:1.75}
+.c3 .b em{font-style:normal;color:var(--blue);font-weight:600}
+
+footer{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line);
+  font-size:12px;color:var(--muted);line-height:1.9;text-align:center}
+
+/* ---------- 出现动画 ---------- */
+.rise{opacity:0;transform:translateY(16px)}
+.rise.in{animation:rise .62s cubic-bezier(.22,.8,.3,1) forwards;animation-delay:var(--dly,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .rise{opacity:1;transform:none}
+  .rise.in{animation:none}
+}
+@media(max-width:860px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .cards3{grid-template-columns:1fr}
+  .toc ol{grid-template-columns:1fr}
+  .wrap{padding:24px 16px 60px}
+  .ch{padding:20px 17px}
+  .topbar{padding:0 14px}
+  .brand{font-size:11.5px}
+  .nav a{padding:4px 9px;font-size:11.5px}
+  pre.code,pre.out{font-size:11.2px}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="topbar">
+  <div class="brand"><i>数模演易</i> · 2025 ICM E 题 · 为农业腾出空间</div>
+</div>
+
+<div class="wrap">
+
+  <div class="rise" style="--dly:.02s">
+    <h1>森林转农田生态系统的食物网建模 · 实训指导书</h1>
+    <p class="lead">本指导书对应 2025 年 ICM 国际交叉学科建模竞赛 E 题。题面不给任何实测数据，全部系数都是建模假设——这决定了本题的核心难点不在算法，而在「如何在无数据条件下让模型可复核」。本文采用参照稳态反解标定解决这一问题，并用不导入求解器的独立验算做双实现对照。指导书按四问展开，每问给出建模依据、关键代码、实算结果与解读，并明确标注假设与局限。</p>
+  </div>
+
+  <div class="kpis rise" style="--dly:.08s"><div class="kpi"><div class="k">9</div><div class="v num">状态变量</div><div class="d">作物/杂草/害虫/食虫鸟/猛禽/蝙蝠/传粉蜂/分解者/土壤养分</div></div><div class="kpi"><div class="k">44</div><div class="v num">独立验算项</div><div class="d">全部通过，抓到 1 个真实代码缺陷</div></div><div class="kpi"><div class="k">2.5</div><div class="v num">全量运行秒数</div><div class="d">python -B run_all.py，四问一次跑完</div></div><div class="kpi"><div class="k">0</div><div class="v num">第三方依赖</div><div class="d">仅 Python 标准库，无 numpy/scipy</div></div></div>
+
+  <nav class="toc rise" style="--dly:.14s">
+    <h4>目录</h4>
+    <ol><li><a href="#a1">实训目标与题面定位</a></li><li><a href="#a2">路径配置与一键运行</a></li><li><a href="#a3">核心方法一：参照稳态反解标定</a></li><li><a href="#a4">核心方法二：季节性处理与周期平均</a></li><li><a href="#a5">核心方法三：药剂动力学</a></li><li><a href="#a6">核心方法四：网络稳定性指标</a></li><li><a href="#a7">问题一：四情景与药剂机理</a></li><li><a href="#a8">问题二：两个回归物种的对比</a></li><li><a href="#a9">问题三：移除除草剂与蝙蝠双角色</a></li><li><a href="#a10">问题四：三方案经济与生态权衡</a></li><li><a href="#a11">独立验算：双实现对照</a></li><li><a href="#a12">模型局限与结论边界</a></li><li><a href="#a13">复现与提交清单</a></li></ol>
+  </nav>
+
+  <!-- ============ 一 实训目标与题面定位 ============ -->
+  <section class="ch rise" id="a1">
+    <div class="chh">
+      <div class="no">一</div>
+      <h2>实训目标与题面定位</h2><span class="fc">入口</span>
+    </div>
+    <div class="kpi-row" style="display:flex;gap:14px;flex-wrap:wrap;margin:10px 0"><div style="border:1px solid #d8e8e5;border-radius:8px;padding:8px 14px;background:#fff"><div style="font-size:11px;color:#57727c">无药剂作物基线</div><div style="font-size:17px;font-weight:600;color:#0b6e68" data-mm-value="crop_baseline">60.00 g C/m²</div></div><div style="border:1px solid #d8e8e5;border-radius:8px;padding:8px 14px;background:#fff"><div style="font-size:11px;color:#57727c">再生方案净现值</div><div style="font-size:17px;font-weight:600;color:#0b6e68" data-mm-value="npv_regen">20,593.87 USD·ha⁻¹</div></div></div><p>题面 <em>Making Room for Agriculture</em> 要求为一片「森林刚被砍伐改为农田」的区域建立模型，追踪栖息地变化，且分析必须同时包含<b>自然过程</b>与<b>人为决策</b>。</p><p>题面把任务分三组，本案例逐项对应：</p><table><thead><tr><th>组别</th><th>题面要求</th><th>本案例处理</th></tr></thead><tbody><tr><td>自然过程①</td><td>建基础食物网，含生产者与消费者，纳入农业周期与季节性</td><td>九状态 ODE + 七阶段周期 + 季节因子</td></tr><tr><td>自然过程①</td><td>考察除草剂与杀虫剂对植物、昆虫、蝙蝠、鸟类及稳定性的影响</td><td>四情景对照 + 药剂一阶衰减</td></tr><tr><td>自然过程②</td><td>纳入物种回归，选<b>两个不同物种</b></td><td>猛禽（自上而下）+ 传粉蜂（自下而上）</td></tr><tr><td>人为决策①</td><td>移除除草剂后报告稳定性</td><td>五方案对照 + 网络指标</td></tr><tr><td>人为决策①</td><td>引入蝙蝠作食虫者与授粉者；识别另一物种对比</td><td>蝙蝠双角色 + 传粉蜂互补对照</td></tr><tr><td>人为决策②</td><td>有机农业转型的情景分析</td><td>常规/有机/再生三方案，六项逐一量化</td></tr><tr><td>分享洞见</td><td>给农户写一页信</td><td>论文 §6</td></tr></tbody></table><p><b>实训目标</b>：掌握「无数据建模」的完整方法链——从参数标定策略、季节性处理、网络指标构造，到双实现独立验算。</p>
+  </section>
+
+  <!-- ============ 二 路径配置与一键运行 ============ -->
+  <section class="ch rise" id="a2">
+    <div class="chh">
+      <div class="no">二</div>
+      <h2>路径配置与一键运行</h2><span class="fc">先跑起来</span>
+    </div>
+    <p>所有路径集中在配置文件顶部的「路径设置｜只改这里」段。迁移到其他机器或平台沙箱时只改这一段，其余代码不动。配置文件在代码清单中列第一位。</p><figure class="fig">
+      <figcaption><span class="cn">代码 1</span><span class="tt">路径配置：顶部集中维护，其余代码不出现绝对路径</span><span class="fn">case_config.py · L1–30</span></figcaption>
+      <pre class="code"><span class="s">&quot;&quot;&quot;案例环境与路径。复制到案例的代码目录，与各问脚本一起交付。&quot;&quot;&quot;</span>
+
+<span class="k">import</span> os
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+
+<span class="c"># ==================== 路径设置｜只改这里 ====================</span>
+CODE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CODE_DIR
+CASE_ROOT = CODE_DIR.parent
+CASE_ID = <span class="s">&quot;&quot;</span>  <span class="c"># 生成时保持空字符串，平台分配后由用户手填</span>
+SERVER_WORKSPACE_ROOT = Path(os.environ.get(<span class="s">&quot;SMYY_SERVER_ROOT&quot;</span>, <span class="s">&quot;&quot;</span>))
+SERVER_INPUT_SUBDIRS = (<span class="s">&quot;result/data&quot;</span>, <span class="s">&quot;attachments&quot;</span>)
+
+LOCAL_ATTACH_DIR = CASE_ROOT / <span class="s">&quot;支撑材料/02_数据与参考资料/数据附件&quot;</span>
+LOCAL_DATA_DIR = PROJECT_ROOT / <span class="s">&quot;data&quot;</span>
+LOCAL_RESULT_DIR = CASE_ROOT / <span class="s">&quot;支撑材料/03_补充结果与证明&quot;</span>
+
+SKILL_SCRIPTS = Path(os.environ.get(<span class="s">&quot;USERPROFILE&quot;</span>, <span class="s">&quot;&quot;</span>)) / <span class="s">&quot;.workbuddy/skills/mm-case-factory/scripts&quot;</span>
+ANIMATION_DIR = CASE_ROOT / <span class="s">&quot;动画演示&quot;</span>
+REPLAY_TEMPLATE = SKILL_SCRIPTS.parent / <span class="s">&quot;assets/hzb18a-source/replay.html&quot;</span>
+REPLAY_SHOTS = CASE_ROOT / <span class="s">&quot;复现/shots&quot;</span>
+REPLAY_PATH = CASE_ROOT / <span class="s">&quot;复现/复现页_2025美赛ICM-E森林转农田_replay_v1.html&quot;</span>
+
+SANDBOX_ATTACH_SUBDIR = <span class="s">&quot;data&quot;</span>
+SANDBOX_DATA_SUBDIR = <span class="s">&quot;output/data&quot;</span>
+SANDBOX_RESULT_SUBDIR = <span class="s">&quot;output&quot;</span>
+<span class="c"># ============================================================</span>
+
+</pre>
+    </figure><p>一键运行四问：</p><pre><code>cd 代码
+python -B run_all.py</code></pre><p>实测输出：</p><pre><code>{"status": "ok", "runtime_s": 2.505, "questions": ["q1", "q2", "q3", "q4"]}</code></pre><p>分问运行：<code>python -B run_all.py q1</code>（可选 q1/q2/q3/q4）。</p><p><b>环境要求</b>：Python 3.10+，<b>仅标准库</b>。本机无 numpy/scipy，RK4、Floyd-Warshall、幂迭代、Brandes 介数全部手写。这是环境限制，不是设计选择；迁移到有 numpy 的环境无需改动。</p>
+  </section>
+
+  <!-- ============ 三 核心方法一：参照稳态反解标定 ============ -->
+  <section class="ch rise" id="a3">
+    <div class="chh">
+      <div class="no">三</div>
+      <h2>核心方法一：参照稳态反解标定</h2><span class="fc">关键创新</span>
+    </div>
+    <p>这是本题最关键的建模决策。九个状态、十余个待定系数，若全部自由给定会有三个问题：量级不匹配导致数值爆炸、平衡态不存在或不稳定、参数无法复核。</p><p><b>反解思路</b>：先给定生态学上合理的参照平衡态，再要求各方程在该点导数为零，由此反解系数。每个方程反解<b>恰好一个</b>系数。</p><p>以作物方程为例，令 <code>dC/dt = 0</code> 且 <code>C ≠ 0</code>：</p><pre><code>b_C = (σ_C·C̄ + γ_CW·W̄ + a_1·P̄ + μ_C) / g_avg</code></pre><figure class="fig">
+      <figcaption><span class="cn">代码 2</span><span class="tt">参照平衡态：全部系数的基准，取值需有生态学依据</span><span class="fn">common.py · L44–46</span></figcaption>
+      <pre class="code"><span class="c"># 参照平衡态（无化学药剂、无回归物种）。量级参照农田生态系统常见生物量。</span>
+REF = {C: 60.0, W: 40.0, P: 8.0, N: 2.0, D: 20.0, S: 40.0}
+REF_R, REF_B, REF_H = 1.0, 2.0, 3.0   <span class="c"># 回归物种各自的参照密度</span></pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 3</span><span class="tt">反解实现：每个方程解一个待定系数，使参照态精确成立</span><span class="fn">common.py · L133–161</span></figcaption>
+      <pre class="code"><span class="k">def</span> _derive() -&gt; <span class="k">None</span>:
+    <span class="s">&quot;&quot;&quot;由 REF 反解各方程的唯一待定系数，使 dX/dt = 0 在 REF 处精确成立。&quot;&quot;&quot;</span>
+    p = PARAMS
+    <span class="c"># 生产者：bC*g - sC*C - cCW*W - a1*P - mC = 0</span>
+    p[<span class="s">&quot;bC&quot;</span>] = (p[<span class="s">&quot;sC&quot;</span>] * REF[C] + p[<span class="s">&quot;cCW&quot;</span>] * REF[W]
+               + p[<span class="s">&quot;a1&quot;</span>] * REF[P] + p[<span class="s">&quot;mC&quot;</span>]) / G_AVG
+    p[<span class="s">&quot;bW&quot;</span>] = (p[<span class="s">&quot;sW&quot;</span>] * REF[W] + p[<span class="s">&quot;cWC&quot;</span>] * REF[C]
+               + p[<span class="s">&quot;a2&quot;</span>] * REF[P] + p[<span class="s">&quot;mW&quot;</span>]) / G_AVG
+    <span class="c"># 害虫：e1*a1*C + e2*a2*W - b1*N - sP*P - mP = 0</span>
+    p[<span class="s">&quot;mP&quot;</span>] = (p[<span class="s">&quot;e1&quot;</span>] * p[<span class="s">&quot;a1&quot;</span>] * REF[C] + p[<span class="s">&quot;e2&quot;</span>] * p[<span class="s">&quot;a2&quot;</span>] * REF[W]
+               - p[<span class="s">&quot;b1&quot;</span>] * REF[N] - p[<span class="s">&quot;sP&quot;</span>] * REF[P])
+    <span class="c"># 食虫鸟：e3*b1*P - sN*N - mN = 0</span>
+    p[<span class="s">&quot;mN&quot;</span>] = p[<span class="s">&quot;e3&quot;</span>] * p[<span class="s">&quot;b1&quot;</span>] * REF[P] - p[<span class="s">&quot;sN&quot;</span>] * REF[N]
+    <span class="c"># 猛禽：e4*b3*N - sR*R - mR = 0（在回归物种参照密度处）</span>
+    p[<span class="s">&quot;mR&quot;</span>] = p[<span class="s">&quot;e4&quot;</span>] * p[<span class="s">&quot;b3&quot;</span>] * REF[N] - p[<span class="s">&quot;sR&quot;</span>] * REF_R
+    <span class="c"># 蝙蝠：e5*b2*P - sB*B - dB = 0</span>
+    p[<span class="s">&quot;dB&quot;</span>] = p[<span class="s">&quot;e5&quot;</span>] * p[<span class="s">&quot;b2&quot;</span>] * REF[P] - p[<span class="s">&quot;sB&quot;</span>] * REF_B
+    <span class="c"># 传粉蜂：mH*(C+W)/(C+W+KH) - sH*H - dH = 0</span>
+    floral = REF[C] + REF[W]
+    p[<span class="s">&quot;dH&quot;</span>] = p[<span class="s">&quot;mH&quot;</span>] * floral / (floral + p[<span class="s">&quot;KH&quot;</span>]) - p[<span class="s">&quot;sH&quot;</span>] * REF_H
+    <span class="c"># 死亡通量（驱动分解者与养分库）</span>
+    dead = (p[<span class="s">&quot;mC&quot;</span>] * REF[C] + p[<span class="s">&quot;mW&quot;</span>] * REF[W]
+            + p[<span class="s">&quot;mP&quot;</span>] * REF[P] + p[<span class="s">&quot;mN&quot;</span>] * REF[N])
+    <span class="c"># 分解者：kD*dead - dD*D = 0</span>
+    p[<span class="s">&quot;dD&quot;</span>] = p[<span class="s">&quot;kD&quot;</span>] * dead / REF[D]
+    <span class="c"># 养分库：IS + kS*dead - uS*S*(C+W) - Tr*S = 0</span>
+    p[<span class="s">&quot;IS&quot;</span>] = (p[<span class="s">&quot;uS&quot;</span>] * REF[S] * (REF[C] + REF[W]) + p[<span class="s">&quot;Tr&quot;</span>] * REF[S]
+               - p[<span class="s">&quot;kS&quot;</span>] * dead)
+</pre>
+    </figure><figure class="fig">
+      <figcaption><span class="cn">代码 4</span><span class="tt">固定系数表：竞争不对称与授粉上限等建模假设</span><span class="fn">common.py · L44–71</span></figcaption>
+      <pre class="code"><span class="c"># 参照平衡态（无化学药剂、无回归物种）。量级参照农田生态系统常见生物量。</span>
+REF = {C: 60.0, W: 40.0, P: 8.0, N: 2.0, D: 20.0, S: 40.0}
+REF_R, REF_B, REF_H = 1.0, 2.0, 3.0   <span class="c"># 回归物种各自的参照密度</span>
+
+<span class="c"># 固定系数（属建模假设，量级取自生态学常见范围）</span>
+FIXED = {
+    <span class="c"># 生产者自限与竞争：cWC &gt; cCW 表示杂草对作物的压制强于反向</span>
+    <span class="s">&quot;sC&quot;</span>: 0.0030, <span class="s">&quot;sW&quot;</span>: 0.0035, <span class="s">&quot;cCW&quot;</span>: 0.0008, <span class="s">&quot;cWC&quot;</span>: 0.0020,
+    <span class="c"># 取食（Holling I）与同化效率</span>
+    <span class="s">&quot;a1&quot;</span>: 0.010, <span class="s">&quot;a2&quot;</span>: 0.006, <span class="s">&quot;e1&quot;</span>: 0.20, <span class="s">&quot;e2&quot;</span>: 0.20,
+    <span class="c"># 天敌捕食与同化</span>
+    <span class="s">&quot;b1&quot;</span>: 0.030, <span class="s">&quot;e3&quot;</span>: 0.30, <span class="s">&quot;b2&quot;</span>: 0.020, <span class="s">&quot;e5&quot;</span>: 0.35, <span class="s">&quot;b3&quot;</span>: 0.040, <span class="s">&quot;e4&quot;</span>: 0.35,
+    <span class="c"># 各营养级自限（保证稳定焦点，避免中性振荡撞零）</span>
+    <span class="s">&quot;sP&quot;</span>: 0.004, <span class="s">&quot;sN&quot;</span>: 0.010, <span class="s">&quot;sR&quot;</span>: 0.005, <span class="s">&quot;sB&quot;</span>: 0.006, <span class="s">&quot;sH&quot;</span>: 0.008,
+    <span class="c"># 生产者非捕食损失（作物含收获）</span>
+    <span class="s">&quot;mC&quot;</span>: 0.040, <span class="s">&quot;mW&quot;</span>: 0.035,
+    <span class="c"># 传粉蜂：依赖显花资源，mH 为资源饱和下的最大增长率</span>
+    <span class="s">&quot;mH&quot;</span>: 0.15, <span class="s">&quot;KH&quot;</span>: 60.0,
+    <span class="c"># 授粉收益：饱和型，上限 phiH+phiB，不构成线性正反馈</span>
+    <span class="s">&quot;phiH&quot;</span>: 0.35, <span class="s">&quot;phiB&quot;</span>: 0.15, <span class="s">&quot;H0&quot;</span>: 3.0, <span class="s">&quot;B0&quot;</span>: 3.0,
+    <span class="c"># 分解者与土壤养分</span>
+    <span class="s">&quot;kD&quot;</span>: 0.30, <span class="s">&quot;kS&quot;</span>: 0.20, <span class="s">&quot;uS&quot;</span>: 0.0004, <span class="s">&quot;Tr&quot;</span>: 0.010,
+    <span class="c"># 化学药剂：剂量 g/m^2、一阶衰减率 1/天、单位浓度附加死亡率</span>
+    <span class="c"># 杀虫剂对食虫鸟的非靶标杀伤强于对害虫，体现&quot;害虫再猖獗&quot;</span>
+    <span class="s">&quot;herb_dose&quot;</span>: 3.0, <span class="s">&quot;herb_decay&quot;</span>: 0.010, <span class="s">&quot;herb_mort&quot;</span>: 0.030,
+    <span class="s">&quot;pest_dose&quot;</span>: 2.0, <span class="s">&quot;pest_decay&quot;</span>: 0.010, <span class="s">&quot;pest_mort&quot;</span>: 0.020,
+    <span class="s">&quot;pest_nontarget&quot;</span>: 0.060,
+}</pre>
+    </figure><p><b>由构造，参照态在模型中精确满足 dX/dt = 0。</b>这不是近似，是代数恒等式。独立验算实测相对残差 <code>4.89e-11</code>，已达双精度浮点舍入水平。</p><p><b>代价</b>：反解出的系数不再是「独立的生态学参数」，而是「在 REF 处自洽的系数」。改变 REF 会同时改变九个系数。这意味着<b>本模型不能用于预测绝对生物量</b>——绝对量级是假设的，不是算出来的。模型能回答的是：给定这个基线，某种干预会让各物种朝哪个方向、移动多少。</p>
+  </section>
+
+  <!-- ============ 四 核心方法二：季节性处理与周期平均 ============ -->
+  <section class="ch rise" id="a4">
+    <div class="chh">
+      <div class="no">四</div>
+      <h2>核心方法二：季节性处理与周期平均</h2><span class="fc">易踩坑</span>
+    </div>
+    <p>季节因子取 <code>g(t) = 0.675 + 0.325·sin(2πt/365 − π/2)</code>，取值 [0.35, 1.0]。关键在于：<b>反解标定用的年均值 g_avg 必须等于季节因子的周期平均</b>。sin 在整周期上积分为零，故周期平均恰为 0.675，二者严格一致。</p><figure class="fig">
+      <figcaption><span class="cn">代码 5</span><span class="tt">季节因子：周期平均必须等于标定用的年均值</span><span class="fn">common.py · L91–98</span></figcaption>
+      <pre class="code"><span class="k">def</span> season_factor(day: float) -&gt; float:
+    <span class="s">&quot;&quot;&quot;温度与生长季节因子，取值 [0.35, 1.0]，一年一周期。&quot;&quot;&quot;</span>
+    phase = 2.0 * math.pi * (day % YEAR) / YEAR - math.pi / 2.0
+    <span class="k">return</span> 0.675 + 0.325 * math.sin(phase)
+
+
+<span class="c"># 年均季节因子（用于标定，使参照态对应全年平均生长条件）</span>
+G_AVG = 0.675</pre>
+    </figure><p><b>周期平均平衡态</b>：由于 g(t) 是周期的，系统长期趋于周期解而非不动点。若直接取某时刻瞬时值当「稳态」，结果强烈依赖取哪一天——落在冬季低谷就系统性低估。因此积分 3 年，取最后完整一年的日采样均值。</p><figure class="fig">
+      <figcaption><span class="cn">代码 6</span><span class="tt">周期平均稳态：强制每日采样，否则退化为终点瞬时值</span><span class="fn">common.py · L317–332</span></figcaption>
+      <pre class="code"><span class="k">def</span> steady_state(**kwargs) -&gt; dict[int, float]:
+    <span class="s">&quot;&quot;&quot;周期平均平衡态：取最后完整一年的平均，消除季节相位影响。
+
+    必须显式采样——samples=0 时序列只有终点一个点，取&quot;最后一年均值&quot;
+    会退化成终点瞬时值（恰好落在冬季低谷，系统性低估生物量）。
+    &quot;&quot;&quot;</span>
+    kwargs.setdefault(<span class="s">&quot;days&quot;</span>, 3 * YEAR)
+    kwargs[<span class="s">&quot;samples&quot;</span>] = kwargs[<span class="s">&quot;days&quot;</span>]        <span class="c"># 每天一个采样点</span>
+    run = integrate(**kwargs)
+    dt = run[<span class="s">&quot;times&quot;</span>][1] - run[<span class="s">&quot;times&quot;</span>][0] <span class="k">if</span> len(run[<span class="s">&quot;times&quot;</span>]) &gt; 1 <span class="k">else</span> 1.0
+    span = max(1, int(round(YEAR / dt)))
+    tail = run[<span class="s">&quot;series&quot;</span>][-span:]
+    out = {}
+    <span class="k">for</span> key <span class="k">in</span> run[<span class="s">&quot;final&quot;</span>]:
+        out[key] = sum(point[key] <span class="k">for</span> point <span class="k">in</span> tail) / len(tail)
+    <span class="k">return</span> out</pre>
+    </figure><div class="warn"><b>实现陷阱</b>：若积分时不显式采样（<code>samples=0</code>），序列只有终点一个点，「最后一年均值」会退化成终点瞬时值，恰好落在冬季低谷。开发中曾因此导致稳态系统性偏低。</div>
+  </section>
+
+  <!-- ============ 五 核心方法三：药剂动力学 ============ -->
+  <section class="ch rise" id="a5">
+    <div class="chh">
+      <div class="no">五</div>
+      <h2>核心方法三：药剂动力学</h2><span class="fc">易踩坑</span>
+    </div>
+    <p>药剂浓度按一阶衰减 <code>dc/dt = −λc</code>（λ=0.01/天，半衰期约 69 天），每年第 110/250 天投放。</p><p><b>数值实现上，衰减必须用解析解推进</b>（<code>c ← c·exp(−λΔt)</code>），不能写在右端函数内。</p><div class="warn"><b>实现陷阱</b>：衰减若写在 <code>rhs</code> 内，RK4 的四个子步会各自调用一次，等效衰减率变为 4λ，药剂有效期被压缩到四分之一。</div><figure class="fig">
+      <figcaption><span class="cn">代码 7</span><span class="tt">积分器：衰减在循环内解析推进，rhs 只读取当前浓度</span><span class="fn">common.py · L280–314</span></figcaption>
+      <pre class="code"><span class="k">def</span> integrate(days: int = 3 * YEAR, dt: float = 0.5,
+              herbicide: bool = <span class="k">True</span>, pesticide: bool = <span class="k">True</span>,
+              opts: dict | <span class="k">None</span> = <span class="k">None</span>, samples: int = 0) -&gt; dict:
+    <span class="s">&quot;&quot;&quot;RK4 积分。返回时间序列与终态；samples&gt;0 时按等间隔采样。&quot;&quot;&quot;</span>
+    opts = dict(opts <span class="k">or</span> {})
+    opts.setdefault(<span class="s">&quot;R&quot;</span>, <span class="k">False</span>)
+    opts.setdefault(<span class="s">&quot;B&quot;</span>, <span class="k">False</span>)
+    opts.setdefault(<span class="s">&quot;H&quot;</span>, <span class="k">False</span>)
+    state = initial_state(opts)
+    chem = chemical_state()
+    schedule = {day: (kind, dose) <span class="k">for</span> day, kind, dose <span class="k">in</span> chemical_schedule(herbicide, pesticide)}
+
+    times, series = [], []
+    every = max(1, int(round(days / samples / dt))) <span class="k">if</span> samples <span class="k">else</span> 0
+    <span class="k">for</span> i <span class="k">in</span> range(int(days / dt) + 1):
+        day = i * dt
+        <span class="c"># 药剂浓度按一阶衰减解析推进，不在 rhs 内修改，避免 RK4 子步骤重复衰减</span>
+        chem[0] *= math.exp(-PARAMS[<span class="s">&quot;herb_decay&quot;</span>] * dt)
+        chem[1] *= math.exp(-PARAMS[<span class="s">&quot;pest_decay&quot;</span>] * dt)
+        kind, dose = schedule.get(int(day % YEAR), (<span class="k">None</span>, 0.0))
+        <span class="k">if</span> kind <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+            chem[0 <span class="k">if</span> kind == <span class="s">&quot;herbicide&quot;</span> <span class="k">else</span> 1] += dose
+        <span class="k">if</span> every <span class="k">and</span> i % every == 0:
+            times.append(day)
+            series.append(dict(state))
+        k1 = rhs(state, day, chem, opts)
+        k2 = rhs(_add(state, _scale(k1, 0.5 * dt)), day + 0.5 * dt, chem, opts)
+        k3 = rhs(_add(state, _scale(k2, 0.5 * dt)), day + 0.5 * dt, chem, opts)
+        k4 = rhs(_add(state, _scale(k3, dt)), day + dt, chem, opts)
+        <span class="k">for</span> key <span class="k">in</span> state:
+            state[key] += dt / 6.0 * (k1[key] + 2 * k2[key] + 2 * k3[key] + k4[key])
+        state = _clip(state)
+    times.append(float(days))
+    series.append(dict(state))
+    <span class="k">return</span> {<span class="s">&quot;times&quot;</span>: times, <span class="s">&quot;series&quot;</span>: series, <span class="s">&quot;final&quot;</span>: dict(state)}</pre>
+    </figure><p>药剂作用方式：除草剂进入杂草方程附加死亡项；杀虫剂进入害虫方程，并进入食虫鸟方程的<b>非靶标</b>项。<b>后者是害虫再猖獗的机理来源</b>——杀虫剂并不「只杀害虫」，它对天敌的杀伤更强（0.060 vs 0.020）。</p>
+  </section>
+
+  <!-- ============ 六 核心方法四：网络稳定性指标 ============ -->
+  <section class="ch rise" id="a6">
+    <div class="chh">
+      <div class="no">六</div>
+      <h2>核心方法四：网络稳定性指标</h2><span class="fc">指标口径</span>
+    </div>
+    <p>题面多处要求讨论「生态系统稳定性」。仅凭物种数量增减不足以刻画，需引入网络层面指标：</p><table><thead><tr><th>指标</th><th>定义</th><th>读法</th></tr></thead><tbody><tr><td>连通度</td><td>m / (n(n−1))</td><td>有向图最大可能边数归一化</td></tr><tr><td>平均食物链长</td><td>Floyd-Warshall 最短路径均值</td><td>能量从生产者到顶级捕食者需几步</td></tr><tr><td>Perron 根</td><td>邻接矩阵主特征值（幂迭代）</td><td>主特征方向通量放大倍数</td></tr><tr><td>稳定性指数</td><td>1 / (1 + σ√(nC))</td><td>May 判据简化形式，越大越稳定</td></tr><tr><td>Shannon 多样性</td><td>−Σp·ln p</td><td>碳流是否集中</td></tr></tbody></table><figure class="fig">
+      <figcaption><span class="cn">代码 8</span><span class="tt">网络指标：连通度、链长、Perron 根、Shannon、稳定性</span><span class="fn">common.py · L386–444</span></figcaption>
+      <pre class="code"><span class="k">def</span> network_metrics(state: dict[int, float], opts: dict) -&gt; dict:
+    <span class="s">&quot;&quot;&quot;连通度、平均食物链长、Perron 根、Shannon 流多样性与 May 稳定性判据。
+
+    May 判据：随机矩阵稳定的充分条件是 sigma*sqrt(n*C) &lt; 1，
+    其中 C 为连通度、sigma 为归一化相互作用强度标准差。
+    本层取 stability_index = 1/(1+sigma*sqrt(n*C)) ∈ (0,1]，越大越稳定。
+    &quot;&quot;&quot;</span>
+    nodes = present_nodes(state)
+    index = {node: i <span class="k">for</span> i, node <span class="k">in</span> enumerate(nodes)}
+    flows = carbon_flows(state, opts)
+    edges = [(index[a], index[b]) <span class="k">for</span> (a, b) <span class="k">in</span> flows
+             <span class="k">if</span> a <span class="k">in</span> index <span class="k">and</span> b <span class="k">in</span> index <span class="k">and</span> flows[(a, b)] &gt; 0.0]
+    n, m = len(nodes), len(edges)
+
+    <span class="c"># 连通度：实际边数占可能的有向边数（不含自环）</span>
+    connectance = m / (n * (n - 1)) <span class="k">if</span> n &gt; 1 <span class="k">else</span> 0.0
+
+    adj = [[0.0] * n <span class="k">for</span> _ <span class="k">in</span> range(n)]
+    <span class="k">for</span> a, b <span class="k">in</span> edges:
+        adj[a][b] = flows[(nodes[a], nodes[b])]
+    dist = all_pairs_distance(adj, n)
+    chain_lengths = [dist[i][j] <span class="k">for</span> i <span class="k">in</span> range(n) <span class="k">for</span> j <span class="k">in</span> range(n)
+                     <span class="k">if</span> i != j <span class="k">and</span> math.isfinite(dist[i][j])]
+    avg_chain = sum(chain_lengths) / len(chain_lengths) <span class="k">if</span> chain_lengths <span class="k">else</span> 0.0
+
+    lam = perron_root(adj)
+
+    <span class="c"># Shannon 流多样性（以流量占比为分布）</span>
+    total = sum(flows.values())
+    shannon = 0.0
+    <span class="k">if</span> total &gt; 0:
+        <span class="k">for</span> value <span class="k">in</span> flows.values():
+            <span class="k">if</span> value &gt; 0.0:
+                prob = value / total
+                shannon -= prob * math.log(prob)
+
+    <span class="c"># May 稳定性判据：相互作用强度用流量相对均值衡量</span>
+    strengths = [v <span class="k">for</span> v <span class="k">in</span> flows.values() <span class="k">if</span> v &gt; 0.0]
+    sigma = 0.0
+    <span class="k">if</span> strengths:
+        mean = sum(strengths) / len(strengths)
+        <span class="k">if</span> mean &gt; 0:
+            var = sum((v / mean - 1.0) ** 2 <span class="k">for</span> v <span class="k">in</span> strengths) / len(strengths)
+            sigma = math.sqrt(var)
+    may = sigma * math.sqrt(n * connectance) <span class="k">if</span> n &gt; 0 <span class="k">else</span> 0.0
+
+    <span class="k">return</span> {
+        <span class="s">&quot;nodes&quot;</span>: [NAMES[i] <span class="k">for</span> i <span class="k">in</span> nodes],
+        <span class="s">&quot;node_count&quot;</span>: n,
+        <span class="s">&quot;edge_count&quot;</span>: m,
+        <span class="s">&quot;connectivity&quot;</span>: connectance,
+        <span class="s">&quot;avg_chain_length&quot;</span>: avg_chain,
+        <span class="s">&quot;lambda_max&quot;</span>: lam,
+        <span class="s">&quot;shannon&quot;</span>: shannon,
+        <span class="s">&quot;may_criterion&quot;</span>: may,
+        <span class="s">&quot;stability_index&quot;</span>: 1.0 / (1.0 + may),
+        <span class="s">&quot;centrality&quot;</span>: centralities(adj, n, dist),
+    }
+</pre>
+    </figure><div class="warn"><b>口径陷阱</b>：连通度是「已实现边数 / 最大可能边数」。增加两个节点只增加 2 条边，但分母 n(n−1) 从 30 增至 56，比例自然下降。这是<b>网络稀疏化</b>，不是连接丢失。若把连通度当稳定性直接度量，会得出「引入物种使系统更不稳定」的错误结论。</div>
+  </section>
+
+  <!-- ============ 七 问题一：四情景与药剂机理 ============ -->
+  <section class="ch rise" id="a7">
+    <div class="chh">
+      <div class="no">七</div>
+      <h2>问题一：四情景与药剂机理</h2><span class="fc">实算</span>
+    </div>
+    <p>四情景对照：无药剂 / 仅除草剂 / 仅杀虫剂 / 双药剂。周期平均稳态（g C/m²）：</p><table><thead><tr><th>情景</th><th>作物</th><th>杂草</th><th>害虫</th><th>食虫鸟</th><th>稳定性</th><th>Shannon</th></tr></thead><tbody><tr><td>无药剂</td><td>60.00</td><td>40.00</td><td>8.00</td><td>2.00</td><td>0.4876</td><td>1.5672</td></tr><tr><td>仅除草剂</td><td>70.89</td><td>6.55</td><td>7.41</td><td>1.47</td><td>0.3889</td><td>1.2057</td></tr><tr><td>仅杀虫剂</td><td>54.82</td><td>40.34</td><td>9.53</td><td>0.00</td><td>0.4596</td><td>1.4158</td></tr><tr><td>双药剂</td><td>70.87</td><td>6.55</td><td>7.42</td><td>0.00</td><td>0.3739</td><td>1.0553</td></tr></tbody></table><p><b>三个可解释的结论</b>：</p><ol><li><b>除草剂压草释放作物</b>：杂草 −83.6%，作物 +18.2%。依赖 γ_WC (0.0020) > γ_CW (0.0008) 的竞争不对称。若两者相等，除草剂会同等压制双方，作物不会受益。</li><li><b>杀虫剂造成害虫再猖獗</b>：害虫 +19.1%，食虫鸟 −100%。非靶标杀伤 0.060 是靶标 0.020 的 3 倍，天敌被压制得更狠。</li><li><b>双药剂非线性叠加</b>：害虫 7.42 远低于仅杀虫剂 9.53。除草剂切断害虫的杂草食物源，抵消了再猖獗。</li></ol><div class="note"><b>食虫鸟归零是机理结论，不是数值失败</b>。它是方程在 μ_nt=0.060 下的解析结论：附加死亡率超过内禀增长能力时，N*=0 是唯一的非负平衡点。其成立与否完全取决于「非靶标杀伤 > 靶标杀伤」这一假设，而该假设是题面「the balance of the land was disrupted」的数学化。</div>
+  </section>
+
+  <!-- ============ 八 问题二：两个回归物种的对比 ============ -->
+  <section class="ch rise" id="a8">
+    <div class="chh">
+      <div class="no">八</div>
+      <h2>问题二：两个回归物种的对比</h2><span class="fc">实算</span>
+    </div>
+    <p>选<b>方向相反</b>的两个物种，才能体现交互复杂性：</p><table><thead><tr><th>方案</th><th>作物</th><th>害虫</th><th>食虫鸟</th><th>猛禽</th><th>传粉蜂</th></tr></thead><tbody><tr><td>回归前</td><td>60.00</td><td>8.00</td><td>2.00</td><td>0.00</td><td>0.00</td></tr><tr><td>猛禽+传粉蜂</td><td>70.93</td><td>10.93</td><td>1.89</td><td>0.69</td><td>2.53</td></tr><tr><td>仅猛禽</td><td>57.36</td><td>8.78</td><td>1.73</td><td>0.24</td><td>0.00</td></tr><tr><td>仅传粉蜂</td><td>79.61</td><td>8.78</td><td>2.70</td><td>0.00</td><td>2.86</td></tr></tbody></table><p><b>关键发现</b>：</p><ul><li><b>猛禽损害作物</b>（−4.4%）：营养级联 R→N→P→C。保护顶级捕食者会间接损害生产。</li><li><b>传粉蜂提升作物</b>（+32.7%）：授粉增益 0.1711 经食物网放大。</li><li><b>二者同施净效应小于线性叠加</b>：+18.2% vs 预期 28.3%。差额 10.1 个百分点来自非线性耦合。</li><li><b>二者同施使害虫恶化</b>：害虫 10.93 为全部方案最高。双路径叠加——天敌减少 + 食物增加。</li></ul><div class="warn"><b>韧性不能用「扰动前后稳态之差」度量</b>。模型所有平衡态都是稳定焦点（自限项保证），任何扰动最终回到同一个稳态，差值恒为零。本文最初用此指标，结果全表为零——不是 bug，是数学必然。改用暂态恢复动力学（初始偏差/峰值/半衰期/恢复时间）。</div><p><b>恢复时间严重不对称</b>：害虫暴发 1–3 天恢复，害虫锐减需 77–83 天（约 27 倍）。系统怕「清得太干净」，不怕「一时暴发」。</p>
+  </section>
+
+  <!-- ============ 九 问题三：移除除草剂与蝙蝠双角色 ============ -->
+  <section class="ch rise" id="a9">
+    <div class="chh">
+      <div class="no">九</div>
+      <h2>问题三：移除除草剂与蝙蝠双角色</h2><span class="fc">实算</span>
+    </div>
+    <p>五方案（均保留杀虫剂）：</p><table><thead><tr><th>方案</th><th>作物</th><th>杂草</th><th>害虫</th><th>授粉增益</th><th>稳定性</th></tr></thead><tbody><tr><td>有除草剂</td><td>70.87</td><td>6.55</td><td>7.42</td><td>0.0000</td><td>0.3739</td></tr><tr><td>移除除草剂</td><td>54.82</td><td>40.34</td><td>9.53</td><td>0.0000</td><td>0.4596</td></tr><tr><td>移除+蝙蝠</td><td>66.58</td><td>37.13</td><td>7.48</td><td>0.0476</td><td>0.4295</td></tr><tr><td>移除+传粉蜂</td><td>67.25</td><td>28.61</td><td>12.23</td><td>0.1626</td><td>0.3898</td></tr><tr><td>移除+蝙蝠+蜂</td><td>89.07</td><td>22.55</td><td>8.49</td><td>0.2476</td><td>0.3677</td></tr></tbody></table><p><b>移除除草剂使系统失衡</b>：杂草 +515.5%，作物 −22.6%，且<b>低于无药剂基线 60.00</b>。这是「半途而废」的典型后果——只减一种药，保留了另一种药的最坏效应（天敌灭绝），却放弃了前者的好处（竞争释放）。</p><figure class="fig">
+      <figcaption><span class="cn">代码 9</span><span class="tt">授粉饱和项：上限 phiH+phiB，不构成线性正反馈</span><span class="fn">common.py · L188–197</span></figcaption>
+      <pre class="code"><span class="k">def</span> pollination_benefit(state: dict[int, float]) -&gt; float:
+    <span class="s">&quot;&quot;&quot;授粉带来的作物相对生长增益，饱和型，上限 phiH+phiB。&quot;&quot;&quot;</span>
+    p = PARAMS
+    bonus = 0.0
+    <span class="k">if</span> state.get(B, 0.0) &gt; 0.0:
+        bonus += p[<span class="s">&quot;phiB&quot;</span>] * state[B] / (state[B] + p[<span class="s">&quot;B0&quot;</span>])
+    <span class="k">if</span> state.get(H, 0.0) &gt; 0.0:
+        bonus += p[<span class="s">&quot;phiH&quot;</span>] * state[H] / (state[H] + p[<span class="s">&quot;H0&quot;</span>])
+    <span class="k">return</span> bonus
+</pre>
+    </figure><p><b>蝙蝠主要价值在食虫</b>：害虫 −21.5%，但授粉增益仅 0.0476（传粉蜂的 29%）。原因：授粉上限 φ_B=0.15 只有 φ_H=0.35 的 43%，且蝙蝠稳态 1.39 低于半饱和密度 3.0。</p><p><b>传粉蜂授粉强但不控害</b>：授粉增益 0.1626（3.4 倍），但害虫反升 +28.3%——作物增多反而喂养了害虫。</p><div class="note"><b>核心结论：互补而非替代</b>。按单一指标选会得到矛盾答案：按产量选，二者几乎无差别（67.25 vs 66.58）；按控害选，蝙蝠远优；按授粉选，蜂远优。<b>三个指标给出三个答案</b>，因为二者作用在不同维度。同施作物 89.07，高于任一单物种方案 20 以上，这是超线性增益（66.58+67.25−54.82 = 78.01 &lt; 89.07），来自正反馈链。</div>
+  </section>
+
+  <!-- ============ 十 问题四：三方案经济与生态权衡 ============ -->
+  <section class="ch rise" id="a10">
+    <div class="chh">
+      <div class="no">十</div>
+      <h2>问题四：三方案经济与生态权衡</h2><span class="fc">实算</span>
+    </div>
+    <p>三方案（有机成分递增）：</p><table><thead><tr><th>方案</th><th>作物</th><th>害虫</th><th>节点</th><th>Shannon</th><th>单位投入</th><th>净现值</th></tr></thead><tbody><tr><td>常规</td><td>70.87</td><td>7.42</td><td>6</td><td>1.0553</td><td>1020</td><td>17675.0</td></tr><tr><td>有机</td><td>70.93</td><td>10.93</td><td>8</td><td>1.4752</td><td>1060</td><td>19361.5</td></tr><tr><td>再生</td><td>89.97</td><td>8.28</td><td>9</td><td>1.4145</td><td>1180</td><td>20593.9</td></tr></tbody></table><figure class="fig">
+      <figcaption><span class="cn">代码 10</span><span class="tt">成本引擎：全局唯一，四问共用，保证口径一致</span><span class="fn">common.py · L524–571</span></figcaption>
+      <pre class="code">COSTS = {
+    <span class="s">&quot;常规&quot;</span>: {
+        <span class="s">&quot;投入&quot;</span>: {<span class="s">&quot;除草剂&quot;</span>: 120.0, <span class="s">&quot;杀虫剂&quot;</span>: 180.0, <span class="s">&quot;化肥&quot;</span>: 220.0, <span class="s">&quot;种子&quot;</span>: 90.0,
+                 <span class="s">&quot;机械&quot;</span>: 150.0, <span class="s">&quot;人工&quot;</span>: 260.0},
+        <span class="s">&quot;产出价格&quot;</span>: 0.40, <span class="s">&quot;产量系数&quot;</span>: 1.00, <span class="s">&quot;产量&quot;</span>: 8000.0,
+    },
+    <span class="s">&quot;有机&quot;</span>: {
+        <span class="s">&quot;投入&quot;</span>: {<span class="s">&quot;堆肥&quot;</span>: 260.0, <span class="s">&quot;生物防治&quot;</span>: 140.0, <span class="s">&quot;人工除草&quot;</span>: 340.0, <span class="s">&quot;覆盖作物&quot;</span>: 80.0,
+                 <span class="s">&quot;种子&quot;</span>: 90.0, <span class="s">&quot;机械&quot;</span>: 150.0},
+        <span class="s">&quot;产出价格&quot;</span>: 0.52, <span class="s">&quot;产量系数&quot;</span>: 0.80, <span class="s">&quot;产量&quot;</span>: 8000.0,
+    },
+    <span class="s">&quot;再生&quot;</span>: {
+        <span class="s">&quot;投入&quot;</span>: {<span class="s">&quot;堆肥&quot;</span>: 260.0, <span class="s">&quot;生物防治&quot;</span>: 140.0, <span class="s">&quot;人工除草&quot;</span>: 340.0, <span class="s">&quot;覆盖作物&quot;</span>: 80.0,
+                 <span class="s">&quot;种子&quot;</span>: 90.0, <span class="s">&quot;机械&quot;</span>: 150.0, <span class="s">&quot;土壤改良&quot;</span>: 120.0},
+        <span class="s">&quot;产出价格&quot;</span>: 0.50, <span class="s">&quot;产量系数&quot;</span>: 0.88, <span class="s">&quot;产量&quot;</span>: 8000.0,
+    },
+}
+DISCOUNT = 0.05
+YEARS = 10
+<span class="c"># 生态服务货币化：每公顷每年 USD，按生物多样性与稳定性折算</span>
+ECOSYSTEM_SERVICE = {<span class="s">&quot;常规&quot;</span>: 0.0, <span class="s">&quot;有机&quot;</span>: 120.0, <span class="s">&quot;再生&quot;</span>: 200.0}
+
+
+<span class="k">def</span> cost_engine(scheme: str, years: int = YEARS) -&gt; dict:
+    <span class="s">&quot;&quot;&quot;计算单方案多年净现值。&quot;&quot;&quot;</span>
+    <span class="k">if</span> scheme <span class="k">not</span> <span class="k">in</span> COSTS:
+        <span class="k">raise</span> ValueError(f&quot;未知方案：{scheme}&quot;)
+    spec = COSTS[scheme]
+    unit_cost = sum(spec[<span class="s">&quot;投入&quot;</span>].values())
+    yield_kg = spec[<span class="s">&quot;产量&quot;</span>] * spec[<span class="s">&quot;产量系数&quot;</span>]
+    revenue = yield_kg * spec[<span class="s">&quot;产出价格&quot;</span>]
+    service = ECOSYSTEM_SERVICE[scheme]
+    rows = []
+    <span class="k">for</span> year <span class="k">in</span> range(1, years + 1):
+        net = revenue - unit_cost + service
+        rows.append({<span class="s">&quot;年份&quot;</span>: year, <span class="s">&quot;投入&quot;</span>: unit_cost, <span class="s">&quot;产出收入&quot;</span>: revenue,
+                     <span class="s">&quot;生态服务&quot;</span>: service, <span class="s">&quot;净现金流&quot;</span>: net})
+    npv = sum(row[<span class="s">&quot;净现金流&quot;</span>] / (1.0 + DISCOUNT) ** (row[<span class="s">&quot;年份&quot;</span>] - 1) <span class="k">for</span> row <span class="k">in</span> rows)
+    <span class="k">return</span> {
+        <span class="s">&quot;方案&quot;</span>: scheme,
+        <span class="s">&quot;单位投入&quot;</span>: unit_cost,
+        <span class="s">&quot;单位收入&quot;</span>: revenue,
+        <span class="s">&quot;产量&quot;</span>: yield_kg,
+        <span class="s">&quot;生态服务&quot;</span>: service,
+        <span class="s">&quot;净现值&quot;</span>: npv,
+        <span class="s">&quot;年净现金流&quot;</span>: rows[0][<span class="s">&quot;净现金流&quot;</span>],
+        <span class="s">&quot;明细&quot;</span>: rows,
+    }</pre>
+    </figure><p><b>为什么有机经济上反而更优</b>——须逐项拆解常规→有机的收支变化（USD·ha⁻¹·a⁻¹）：</p><table><thead><tr><th>项目</th><th>变化</th><th>方向</th><th>原因</th></tr></thead><tbody><tr><td>单位投入</td><td>+40</td><td>不利</td><td>人工除草与生物防治替代化学药剂，但总额更高</td></tr><tr><td>产量</td><td>−1600</td><td>不利</td><td>产量系数 1.00→0.80，减产 20%</td></tr><tr><td>产出价格</td><td>+0.12</td><td>有利</td><td>0.40→0.52，溢价 30%</td></tr><tr><td>单位收入</td><td>+128</td><td>有利</td><td>减产 20% 被溢价 30% 完全补偿且有余</td></tr><tr><td>生态服务</td><td>+120</td><td>有利</td><td>生物多样性与稳定性货币化</td></tr><tr><td><b>年净现金流</b></td><td><b>+208</b></td><td>有利</td><td>128+120−40 = 208</td></tr></tbody></table><p><b>核心机制</b>：价格溢价（30%）大于产量损失（20%）。收入变化 <code>(1−λ)(1+π)−1 = 0.80×1.30−1 = 0.04</code>，即增 4%，与实测一致。</p><p><b>临界条件</b>：收入不下降要求 <code>π ≥ λ/(1−λ)</code>。λ=0.20 时临界溢价 25%。实际 30% 高于临界值，故可行。</p><p><b>减产可承受上限</b>：令有机 NPV = 常规 17675.0，解得产量系数 λ=0.750，即<b>减产不超过 25%</b>。这是可操作的农户判据。</p><div class="warn"><b>此结论高度依赖价格假设</b>。「有机更赚钱」不是因为有机本身更高效，而是因为设定了 30% 溢价。若溢价降至 25% 以下，经济优势消失。价格（0.40/0.52/0.50 USD/kg）是假设值，不是市场调研结果，绝对数值不可作为投资依据。</div>
+  </section>
+
+  <!-- ============ 十一 独立验算：双实现对照 ============ -->
+  <section class="ch rise" id="a11">
+    <div class="chh">
+      <div class="no">十一</div>
+      <h2>独立验算：双实现对照</h2><span class="fc">质量保证</span>
+    </div>
+    <p>求解器的代码与模型是同一个人写的。若对模型的理解有偏差，代码会忠实实现这个偏差，<b>自查无法发现</b>。因此另写一个<b>不导入求解器</b>的验算脚本，把模型右端、通量尺度、RK4 积分、成本公式、NPV 贴现在验算脚本内独立重写一遍。</p><p>运行：</p><pre><code>cd 验算
+python -B audit.py</code></pre><p>实测：<b>44 项，通过 44，失败 0</b>。</p><table><thead><tr><th>组</th><th>项数</th><th>覆盖内容</th></tr></thead><tbody><tr><td>标定</td><td>3</td><td>参照态残差、反解系数往返、死亡率正性</td></tr><tr><td>问题一</td><td>12</td><td>基线回参照、四情景独立重积分、机理检验、网络指标</td></tr><tr><td>问题二</td><td>8</td><td>物种存在性、级联方向、韧性收敛与排序、密度不变性</td></tr><tr><td>问题三</td><td>7</td><td>除草剂移除、蝙蝠控害、授粉饱和与上限、系数单调</td></tr><tr><td>问题四</td><td>8</td><td>成本加总、收入公式、NPV 复算、现金流恒等、斜率</td></tr><tr><td>跨问</td><td>3</td><td>CSV/JSON 对齐、分解者平衡、结果键齐全</td></tr></tbody></table><p><b>验算的价值不在「确认通过」，而在抓到自查发现不了的问题</b>：</p><table><thead><tr><th>问题</th><th>表现</th><th>根因</th></tr></thead><tbody><tr><td><b>成本表浅拷贝污染</b></td><td>NPV 全错；价格敏感性非单调（0.40→0.32→0.288→0.3168→0.38016）</td><td><code>saved = dict(COSTS)</code> 只复制外层，敏感性循环改写内层字典，恢复时写回被污染值，全局成本表被永久污染</td></tr><tr><td>判定口径错（3 项）</td><td>报残差 0.16–0.17</td><td>拿周期平均稳态代入常值 g_avg 算残差；非线性系统下必然不为零。改为独立 RK4 重积分复算</td></tr><tr><td>容差错（1 项）</td><td>报 17675 vs 17675.05</td><td>用绝对容差 0.05；CSV 6 位有效数字舍入。改为相对容差 1e-4</td></tr><tr><td>漏乘系数（1 项）</td><td>斜率不符</td><td>复算斜率时漏乘基准产量系数</td></tr></tbody></table><div class="note"><b>第一项是真实代码缺陷</b>，后三项是验算脚本自身的判定错误。二者都必须修——修完求解器重跑，再修验算口径重跑，最终 44 项全绿。</div>
+  </section>
+
+  <!-- ============ 十二 模型局限与结论边界 ============ -->
+  <section class="ch rise" id="a12">
+    <div class="chh">
+      <div class="no">十二</div>
+      <h2>模型局限与结论边界</h2><span class="fc">必读</span>
+    </div>
+    <p>以下局限必须明确，不能靠「模型通过了验算」掩盖。</p><table><thead><tr><th>局限</th><th>具体后果</th></tr></thead><tbody><tr><td><b>参数是假设不是估计</b></td><td>不使用任何实测数据。绝对数值不可引用；可引用的只有方向与相对量</td></tr><tr><td>空间结构缺失</td><td>无法刻画边缘效应与局部灭绝/再定殖。题面提到的 edge habitats 只用「参照密度」间接体现</td></tr><tr><td>无 Allee 效应</td><td>「引入数量不如建立成功重要」的结论须在此限定下理解</td></tr><tr><td>可变成本不与产量挂钩</td><td>价格敏感性与产量敏感性数值完全相同（数学等价），这是简化而非真实等价</td></tr><tr><td>生态服务定价外生</td><td>0/120/200 是假设值，只验证了「与生态指标同向」，未验证定量正确</td></tr><tr><td>稳定性指标是教学简化</td><td>May 判据简化形式。不能解读为「稳定概率 37.39%」，只能作排序</td></tr><tr><td>无转换期成本</td><td>有机认证需 2–3 年转换期，期间收入损失未计入，故经济结论偏乐观</td></tr></tbody></table><p><b>结论适用边界</b>：</p><ul><li>可引用：方向与相对量（如「除草剂使杂草下降 83.6%」）</li><li>不可引用：绝对生物量、具体经济数值</li><li>最关键假设：非靶标杀伤比 3:1，它直接决定「杀虫剂是否有害」的定性结论</li></ul><p><b>改进优先级</b>：P0 计入 2–3 年转换期成本（工作量小、影响显著）；P1 Jacobi 特征值分析、可变成本与产量挂钩；P2 实测数据替代、空间扩散；P3 个体基模型。</p>
+  </section>
+
+  <!-- ============ 十三 复现与提交清单 ============ -->
+  <section class="ch rise" id="a13">
+    <div class="chh">
+      <div class="no">十三</div>
+      <h2>复现与提交清单</h2><span class="fc">验收</span>
+    </div>
+    <p><b>一键复跑</b>：<code>cd 代码 &amp;&amp; python -B run_all.py</code></p><p><b>独立验算</b>：<code>cd 验算 &amp;&amp; python -B audit.py</code>（输出 JSON 到 stdout，日志到 stderr）</p><p><b>论文编译</b>：<code>cd 论文 &amp;&amp; xelatex main.tex</code> 跑两遍（生成目录与交叉引用）</p><p><b>交付文件</b>：</p><table><thead><tr><th>类别</th><th>位置</th><th>说明</th></tr></thead><tbody><tr><td>求解器</td><td>代码/</td><td>7 文件，case_config.py 列第一位</td></tr><tr><td>独立验算</td><td>验算/audit.py</td><td>不导入求解器，44 项检查</td></tr><tr><td>结果表</td><td>支撑材料/03_补充结果与证明/</td><td>17 个 CSV + results.json</td></tr><tr><td>源程序副本</td><td>支撑材料/01_源程序/</td><td>由构建入口生成，勿手改</td></tr><tr><td>论文</td><td>论文/</td><td>LaTeX 源码 + PDF + 论文核对.md</td></tr><tr><td>美赛记录</td><td>支撑材料/02_数据与参考资料/美赛记录/</td><td>题目要求与来源</td></tr><tr><td>AI 记录</td><td>支撑材料/04_AI使用记录/</td><td>真实使用记录，含缺口说明</td></tr><tr><td>运行说明</td><td>支撑材料/05_运行环境与复现说明/</td><td>环境、复现、参赛核对</td></tr></tbody></table><div class="note"><b>本案例为教学案例，不执行参赛分支</b>。不生成参赛英文 PDF，不做匿名与页数合规核对。参赛材料核对见 <code>支撑材料/05_运行环境与复现说明/参赛材料核对.md</code>。</div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var els = document.querySelectorAll('.rise');
+  if(!('IntersectionObserver' in window)){
+    for(var i=0;i<els.length;i++) els[i].classList.add('in');
+    return;
+  }
+  var io = new IntersectionObserver(function(list){
+    list.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, {rootMargin:'0px 0px -40px 0px', threshold:.06});
+  for(var j=0;j<els.length;j++) io.observe(els[j]);
+
+  var bar = document.getElementById('bar');
+  var tick = false;
+  function paint(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
+    tick = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!tick){ tick = true; requestAnimationFrame(paint); }
+  }, {passive:true});
+  paint();
+
+})();
+</script>
+</body>
+</html>
