@@ -4,10 +4,6 @@
 import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { IC_FS } from '../data/ui'
-import { P1_ANIMS, P1_BOOK, P1_PY_CODE, P1_RUN_OUT, P1_SUPPORT } from '../data/cases/p1'
-import { P2_ANIMS, P2_BOOK, P2_PY_CODE, P2_RUN_OUT, P2_SUPPORT, ANIM_SHOT_P2 } from '../data/cases/p2'
-import { BOOK, PY_CODE, RUN_OUT, SUPPORT, ALL_ANIMS, ANIM_SHOT } from '../data/cases/p3'
-import { BOOK_E, PY_CODE_E, RUN_OUT_E, SUPPORT_E, ALL_ANIMS_E, ANIM_SHOT_E } from '../data/cases/p5'
 import { P12_ANIMS } from '../data/cases/p12'
 import { animRealTitle, animRealURL } from './real'
 import { injectDeckCss, watchDeckFrame } from '@/styles/embedCss'
@@ -186,12 +182,12 @@ export function switchAnim(k){
 export function AR(type,title,sub,k){ return {type:type,title:title,sub:sub,k:k}; }
 
 export function setAnimSet(pid:string, keepBank?:boolean){
-  if(pid==='p5'){ runtime.animCurSet=ALL_ANIMS_E; runtime.animShotCur=ANIM_SHOT_E; runtime.animPrefixCur='emod-'; runtime.animDirCur='p5'; runtime.bookCur=BOOK_E; runtime.pyCodeCur=PY_CODE_E; runtime.runOutCur=RUN_OUT_E; runtime.supportCur=SUPPORT_E; }
-  else if(pid==='p1'){ runtime.animCurSet=P1_ANIMS; runtime.animShotCur=ANIM_SHOT; runtime.animPrefixCur='mod-p1-'; runtime.animDirCur='p1'; runtime.bookCur=P1_BOOK; runtime.pyCodeCur=P1_PY_CODE; runtime.runOutCur=P1_RUN_OUT; runtime.supportCur=P1_SUPPORT; }
-  else if(pid==='p2'){ runtime.animCurSet=P2_ANIMS; runtime.animShotCur=ANIM_SHOT_P2; runtime.animPrefixCur='rid-'; runtime.animDirCur='p2'; runtime.bookCur=P2_BOOK; runtime.pyCodeCur=P2_PY_CODE; runtime.runOutCur=P2_RUN_OUT; runtime.supportCur=P2_SUPPORT; }
+  if(pid==='p5'){ runtime.animCurSet=[]; runtime.animPrefixCur='emod-'; runtime.animDirCur='p5'; }
+  else if(pid==='p1'){ runtime.animCurSet=[]; runtime.animPrefixCur='mod-p1-'; runtime.animDirCur='p1'; }
+  else if(pid==='p2'){ runtime.animCurSet=[]; runtime.animPrefixCur='rid-'; runtime.animDirCur='p2'; }
   /* p12：没有预生成截图，animShotCur 留空 → animShotHTML 走 iframe 挂真实文件 */
-  else if(pid==='p12'){ runtime.animCurSet=P12_ANIMS; runtime.animShotCur={}; runtime.animPrefixCur='p12-'; runtime.animDirCur='p12'; runtime.bookCur=[]; runtime.pyCodeCur=''; runtime.runOutCur=''; runtime.supportCur={}; }
-  else { runtime.animCurSet=ALL_ANIMS; runtime.animShotCur=ANIM_SHOT; runtime.animPrefixCur='mod-'; runtime.animDirCur='p3'; runtime.bookCur=BOOK; runtime.pyCodeCur=PY_CODE; runtime.runOutCur=RUN_OUT; runtime.supportCur=SUPPORT; }
+  else if(pid==='p12'){ runtime.animCurSet=P12_ANIMS; runtime.animShotCur={}; runtime.animPrefixCur='p12-'; runtime.animDirCur='p12'; runtime.bookCur=[]; runtime.pyCodeCur=''; runtime.runOutCur=''; }
+  else { runtime.animCurSet=[]; runtime.animPrefixCur='mod-'; runtime.animDirCur='p3'; }
   /* 切题清空工作台会话登记的演示与当前指针，避免上一题的登记项混入新题列表；
      会话恢复(workSessionResume)时保留，由恢复逻辑自行重建演示列表 */
   if(!keepBank){ runtime.animBank=[]; runtime.animCur='0'; }

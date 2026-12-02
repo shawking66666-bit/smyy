@@ -161,14 +161,23 @@ export async function fetchSessionRunStatus(
   agentId: string,
   sessionId: string,
   isCurrent?: () => boolean,
-): Promise<{ running: boolean; pendingWork?: boolean }> {
-  const response = await http.get<unknown>(`${sessionPath(agentId, sessionId)}/run-status`, undefined, { isCurrent })
+  options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+): Promise<{ running: boolean; pendingWork?: boolean; sealed?: boolean; externalState?: { state?: string } }> {
+  const response = await http.get<unknown>(`${sessionPath(agentId, sessionId)}/run-status`, undefined, { ...options, isCurrent })
   if (!response || typeof response !== 'object' || !('running' in response)
     || typeof response.running !== 'boolean'
     || ('pendingWork' in response && typeof response.pendingWork !== 'boolean')) {
     throw new Error('会话运行状态响应格式不正确')
   }
-  return response as { running: boolean; pendingWork?: boolean }
+  const externalState = 'externalState' in response ? response.externalState : null
+  const state = externalState && typeof externalState === 'object' && 'state' in externalState
+    ? externalState.state : null
+  return {
+    running: response.running,
+    ...('pendingWork' in response && { pendingWork: response.pendingWork as boolean }),
+    ...('sealed' in response && typeof response.sealed === 'boolean' && { sealed: response.sealed }),
+    ...(typeof state === 'string' && { externalState: { state } }),
+  }
 }
 
 /** null 表示父会话空闲，但部署版本未报告后台工作状态。 */

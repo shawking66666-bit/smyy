@@ -550,7 +550,6 @@ import { caseCoverOf } from '@/utils/caseCover'
 import { mainContestName } from '@/utils/mainContestName'
 import { coverThumbnail, restoreOriginalCover } from '@/utils/coverThumbnail'
 import { caseCodeGroupLabel, groupCaseCodeFiles } from '@/utils/caseCodeGroups'
-import { hasBuiltinSection } from '@/utils/caseBuiltinContent'
 import {
   outsourcedCaseApi,
   type CaseDicts,
@@ -1877,7 +1876,7 @@ function hasFilesJson(json: string | null | undefined): boolean {
   }
 }
 
-type CaseSectionState = 'filled' | 'builtin' | 'empty'
+type CaseSectionState = 'filled' | 'empty'
 
 /** 列表卡片上的板块存在性标记（后端已按文件路径 / 文件清单 / 内联正文判定）。 */
 const cardSectionFlag: Record<CaseSection, keyof OutsourcedCaseCard> = {
@@ -1894,13 +1893,12 @@ const cardSectionFlag: Record<CaseSection, keyof OutsourcedCaseCard> = {
  * p1/p3 这类「库里没内容、首页用内置题库展示」的案例不能误标成空白。
  */
 function caseSectionState(item: OutsourcedCaseCard, section: CaseSection): CaseSectionState {
-  if (item[cardSectionFlag[section]]) return 'filled'
-  return hasBuiltinSection(item.protoId, section) ? 'builtin' : 'empty'
+  return item[cardSectionFlag[section]] ? 'filled' : 'empty'
 }
 
 function caseSectionStateText(item: OutsourcedCaseCard, section: CaseSection): string {
   const state = caseSectionState(item, section)
-  return state === 'filled' ? '已录入' : state === 'builtin' ? '内置' : '空白'
+  return state === 'filled' ? '已录入' : '空白'
 }
 
 function statusText(status: string) {

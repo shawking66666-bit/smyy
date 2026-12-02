@@ -2,7 +2,7 @@
 // @ts-nocheck
 /* 详情页「实训指导书」。 */
 import { $, esc, toast } from '../shared/dom'
-import { BOOK } from '../data/cases/p3'
+import { runtime } from '../shared/state'
 import { renderCaseDocument } from './caseDocument'
 import documentCss from '@/styles/caseDocument.css?inline'
 import { saveAs } from 'file-saver'
@@ -10,7 +10,7 @@ import { saveAs } from 'file-saver'
 export function jumpBook(i){
   var el=$('sec-'+i); if(!el) return;
   window.scrollTo({top:el.getBoundingClientRect().top+window.scrollY-140,behavior:'smooth'});
-  for(var k=0;k<BOOK.length;k++){
+  for(var k=0;k<runtime.bookCur.length;k++){
     var b=$('toc-'+k);
     if(b) b.classList.toggle('on',k===i);
   }

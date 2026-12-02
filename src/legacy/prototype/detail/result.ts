@@ -5,7 +5,7 @@ import { CASE_SUPPORT_GROUPS, supportGroupOf } from '@/utils/caseSupportGroups'
 import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { PROBLEMS } from '../data/problems'
-import { ART, ICON, SUP_COLOR, SUP_GROUPS, SUP_ICON } from '../data/ui'
+import { ART, ICON } from '../data/ui'
 import { caseDetail, ensureCaseDetail } from '@/stores/outsourcedCases'
 import { caseInputFiles } from '@/data/caseInputs'
 import { saveAs } from 'file-saver'
@@ -17,25 +17,11 @@ import { caseDocumentFrameUrl, caseResultFrameSandbox, renderCaseDocument } from
 
 export function resetDlvTab(){ dlvTab='paper'; }
 
-export function supRow(g,f){
-  return '<button class="acard" onclick="toast(\''+f[0]+' 下载为演示功能\')">'+
-    '<span class="ai" style="background:'+SUP_COLOR[g]+'">'+SUP_ICON[g]+'</span>'+
-    '<span class="at"><b>'+esc(f[0])+'</b><span>'+esc(f[1])+'</span></span>'+
-    '<span class="tag-c" style="font-size:11px">'+esc(f[2])+'</span>'+
-    '<span class="arrow">下载</span></button>';
-}
-
-export function supportHTML(){
-  return SUP_GROUPS.map(function(g){
-    var list=runtime.supportCur[g[0]];
-    return '<div class="card" style="margin-bottom:14px"><div class="card-h">'+
-        SUP_ICON[g[0]].replace(/#fff/g,'#12A594')+'<h3>'+g[1]+'</h3>'+
-        '<span class="tag-c" style="font-size:11px">'+list.length+' 项</span><div class="grow"></div>'+
-        '<button class="btn-ghost" onclick="toast(\''+g[1]+'打包下载为演示功能\')">打包下载</button></div>'+
-      '<div class="card-b"><p class="side-note" style="margin-bottom:12px">'+g[2]+'</p>'+
-        '<div class="arts">'+list.map(function(f){return supRow(g[0],f);}).join('')+'</div>'+
-      '</div></div>';
-  }).join('');
+/* 支撑材料只来自案例管理里上传的文件；没有就留空态。 */
+export function supportEmptyHTML(){
+  return '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder">'+
+    '<div>源程序</div><div>数据与参考资料</div><div>补充结果与证明</div>'+
+    '<div>可在「案例管理」上传</div></div></div>';
 }
 
 export function paperDeliverHTML(){
@@ -111,19 +97,14 @@ export function P1_paperDeliverHTML(){
 /* 成果导航：论文初稿 / 支撑材料 */
 export function dlvNavHTML(cur,setter){
   var sup=(cur!=='paper');
-  var meta = sup
-    ? '源代码 '+runtime.supportCur.code.length+' 项 · 图片 '+runtime.supportCur.image.length+' 项 · 文件 '+runtime.supportCur.file.length+' 项'
-    : '22 页 · 图 15 张 · 表 8 张';
   return '<div class="mini-tabs">'+
     '<button class="mini-tab'+(cur==='paper'?' on':'')+'" onclick="'+setter+'\'paper\')">论文初稿</button>'+
     '<button class="mini-tab'+(sup?' on':'')+'" onclick="'+setter+'\'code\')">支撑材料</button>'+
-    '<div style="flex:1"></div>'+
-    '<span style="align-self:center;font-size:12.5px;color:#8A9AAD">'+meta+'</span>'+
   '</div>';
 }
 
 export function dlvHTML(cur,setter){
-  return dlvNavHTML(cur,setter)+(cur==='paper'?paperDeliverHTML():supportHTML());
+  return dlvNavHTML(cur,setter)+(cur==='paper'?paperDeliverHTML():supportEmptyHTML());
 }
 
 export let dlvTab ='paper';
@@ -194,38 +175,16 @@ export function downloadPaperWord(){
   }).catch(function(){toast('Word 导出失败，请稍后重试');});
 }
 
-function supportEntries(){
-  var entries=[];
-  if(state.detailId!=='p1'&&state.detailId!=='p3'&&state.detailId!=='p5') return entries;
-  ['code','image','file'].forEach(function(kind){
-    var list=runtime.supportCur[kind]||[];
-    list.forEach(function(file){entries.push({kind:kind,name:file[0],description:file[1],state:file[2]});});
-  });
-  return entries;
-}
-
 export async function downloadSupportZip(){
   /* 列表瘦身后成果清单只在详情里；缓存没有就按需拉一次（用户可能直接进入下载）。 */
   var detail=caseDetail(state.detailId)||await ensureCaseDetail(state.detailId).catch(function(){ return null; });
   var saved=caseResultEntries(detail).filter(function(file){return (file.category!=='paper'||file.supportGroup);});
-  if(saved.length){
-    try {
-      downloadResultBlob(await supportArchive(saved),(state.detailId||'case')+'_支撑材料.zip');
-    } catch(error) {
-      toast(error instanceof Error?error.message:'支撑材料打包失败，请重试');
-    }
-    return;
+  if(!saved.length){toast('暂无支撑材料可下载');return;}
+  try {
+    downloadResultBlob(await supportArchive(saved),(state.detailId||'case')+'_支撑材料.zip');
+  } catch(error) {
+    toast(error instanceof Error?error.message:'支撑材料打包失败，请重试');
   }
-  var entries=supportEntries();
-  if(!entries.length){toast('暂无支撑材料可下载');return;}
-  var zip=new JSZip();
-  var folders={code:'01_源代码',file:'02_数据结果',image:'03_可视化图表'};
-  entries.forEach(function(file){
-    var safe=String(file.name||'支撑材料').replace(/[\\/:*?"<>|]/g,'_');
-    var content='文件名：'+file.name+'\n说明：'+(file.description||'')+'\n状态：'+(file.state||'Mock 占位文件')+'\n';
-    zip.file(folders[file.kind]+'/'+safe+'.txt',content);
-  });
-  downloadResultBlob(await zip.generateAsync({type:'blob'}),(state.detailId||'case')+'_支撑材料.zip');
 }
 
 function downloadIcon(){return '<svg class="result-download-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';}
@@ -534,7 +493,7 @@ export function renderUnifiedResultPanel(p,managed){
   var support=dlvTab==='paper'?'':supportFiles.length
     ? CASE_SUPPORT_GROUPS.map(function(group){return caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)===group.key;}),group.label);}).join('') +
       caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)==='legacy';}),'历史材料 · 待分类')
-    : (builtIn ? supportHTML() : '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder"><div>表格成果</div><div>代码成果</div><div>图片成果</div><div>可在「案例管理」添加对应入口</div></div></div>');
+    : supportEmptyHTML();
 
   /* 演示案例保留原来的「下载 PDF / 下载 Word」；真实案例的按钮由每个文件卡片自己给。 */
   var actions=dlvTab==='paper'
@@ -543,7 +502,7 @@ export function renderUnifiedResultPanel(p,managed){
         : '<div class="result-actions"><button type="button" class="result-action" onclick="downloadPaperPdf()">'+downloadIcon()+'下载 PDF</button><button type="button" class="result-action" onclick="downloadPaperWord()">'+downloadIcon()+'下载 Word</button></div>')
     : (supportFiles.length
         ? '<div class="result-actions"><span class="result-hint">支撑材料 '+supportFiles.length+' 个文件</span><button type="button" class="result-action result-action-primary" onclick="downloadSupportZip()">'+downloadIcon()+'打包下载支撑材料</button></div>'
-        : '<div class="result-actions"><button type="button" class="result-action result-action-primary" onclick="downloadSupportZip()">'+downloadIcon()+'打包下载支撑材料</button></div>');
+        : '<div class="result-actions"><span class="result-hint">暂无支撑材料</span></div>');
   return '<div class="result-shell"><h2 class="result-title">成果 · 论文初稿与支撑材料</h2><div class="result-tabs" role="tablist">'+
     '<button type="button" class="result-tab'+(dlvTab==='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab==='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'paper\')">论文初稿</button>'+
     '<button type="button" class="result-tab'+(dlvTab!=='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab!=='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'support\')">支撑材料</button></div>'+
