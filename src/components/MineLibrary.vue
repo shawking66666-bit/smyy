@@ -2,8 +2,8 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Document, ArrowRight, FolderChecked, Refresh, Delete, ChatLineRound, Search } from '@element-plus/icons-vue'
-import { latestAchievementGroups, readSavedAchievement, savedCategoryLabels, type SavedAchievement } from '@/api/savedAchievements'
-import { uploadAttachment } from '@/api/attachment'
+import { extractCarryOverFiles, latestAchievementGroups, readSavedAchievement, savedCategoryLabels, type SavedAchievement } from '@/api/savedAchievements'
+import { fetchAttachmentMaxBytes, uploadAttachment } from '@/api/attachment'
 import { listSessions } from '@/api/session'
 import SimplePager from '@/components/common/SimplePager.vue'
 import { createAchievementLibrary, type AchievementSession } from '@/stores/achievementLibrary'
@@ -134,19 +134,31 @@ async function newConversation(session: AchievementSession) {
   const scope = taskScope.value
   openingId.value = session.sessionId; actionError.value = ''
   try {
-    const JSZip = (await import('jszip')).default
-    const zip = new JSZip()
-    for (const item of session.savedFiles) {
-      zip.file(`${item.category}.zip`, await (await readSavedAchievement(item, true)).arrayBuffer())
-    }
-    const blob = await zip.generateAsync({ type: 'blob' })
+    const maxBytes = await fetchAttachmentMaxBytes()
+    const files = await extractCarryOverFiles(
+      session.savedFiles,
+      item => readSavedAchievement(item, true),
+      { maxBytes },
+    )
     if (taskScope.value?.key !== scope.key) return
+    if (!files.length) throw new Error('已保存成果中没有可带入新对话的文档、代码或网页文件')
     const thread = 'main-' + crypto.randomUUID()
-    const attached = await uploadAttachment(scope.agentId, thread, new File([blob], 'saved-achievements.zip', { type: 'application/zip' }))
-    if (taskScope.value?.key !== scope.key) return
-    const created = beginTask({ title: `继续处理《${session.title || '已保存成果'}》\n成果包 ${attached.ref}\n请先查看附件，再根据我的后续要求继续`, protoId: '', fromDetail: false, paperNames: [attached.fileName] })
+    const attached = []
+    for (const file of files) {
+      const item = await uploadAttachment(scope.agentId, thread, file)
+      if (taskScope.value?.key !== scope.key) return
+      attached.push(item)
+    }
+    const title = fullTitleOf(session) || '已保存成果'
+    const refs = attached.map(item => `- ${item.fileName}（${item.ref}）`).join('\n')
+    const created = beginTask({
+      title: `继续处理《${title}》\n已带入历史成果附件：\n${refs}\n请先查看附件，再根据我的后续要求继续`,
+      protoId: '',
+      fromDetail: false,
+      paperNames: attached.map(item => item.fileName),
+    })
     setTaskThread(created.id, thread)
-    patchTask(created.id, { displayTitle: session.title || '已保存成果', displayTitleSource: 'manual' })
+    patchTask(created.id, { displayTitle: title, displayTitleSource: 'manual' })
     await router.push('/work')
   } catch (cause) { actionError.value = cause instanceof Error ? cause.message : '成果带入新对话失败，请重试' }
   finally { openingId.value = '' }

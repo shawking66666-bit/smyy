@@ -448,3 +448,47 @@ test('BUG-013：省略号截断标题优先从快照题面还原完整名称，�
   assert.equal(cleanCard?.fullTitle, '正常短标题')
   assert.equal(requests.filter(r => r.url.pathname.endsWith('/transcript')).length, 1)
 })
+
+test('带入新对话从成果 zip 解压出白名单文件，优先主入口、过滤不支持类型并规避同名冲突', async () => {
+  const JSZip = (await import('jszip')).default
+  const zipAnalysis = new JSZip()
+  zipAnalysis.file('artifacts/case-a/analysis/helper.txt', 'helper')
+  zipAnalysis.file('artifacts/case-a/analysis/summary.md', 'analysis summary')
+  zipAnalysis.file('artifacts/case-a/analysis/analysis_v1.0.md', '# 主分析')
+  zipAnalysis.file('artifacts/case-a/analysis/nested.zip', 'zip-bytes')
+  zipAnalysis.file('artifacts/case-a/analysis/huge.txt', 'x'.repeat(200))
+  const blobAnalysis = await zipAnalysis.generateAsync({ type: 'blob' })
+
+  const zipAnim = new JSZip()
+  zipAnim.file('artifacts/case-a/animation/summary.md', 'anim summary')
+  zipAnim.file('artifacts/case-a/animation/demo.html', '<html></html>')
+  zipAnim.file('artifacts/case-a/animation/clip.mp4', 'video-bytes')
+  const blobAnim = await zipAnim.generateAsync({ type: 'blob' })
+
+  const items = [
+    {
+      id: 'a1', agentId: 'a', sessionId: 's1', category: 'analysis',
+      title: '测试', sourcePath: 'artifacts/case-a/analysis/analysis_v1.0.md',
+      sourceUpdatedAt: '2026-12-01T00:00:00Z', fileName: 'analysis_v1.0.md',
+      mainEntry: 'artifacts/case-a/analysis/analysis_v1.0.md', size: 100, savedAt: '2026-12-01T00:00:00Z', deletedAt: null,
+    },
+    {
+      id: 'a2', agentId: 'a', sessionId: 's1', category: 'animation',
+      title: '测试', sourcePath: 'artifacts/case-a/animation/demo.html',
+      sourceUpdatedAt: '2026-12-01T00:00:00Z', fileName: 'demo.html',
+      mainEntry: 'artifacts/case-a/animation/demo.html', size: 100, savedAt: '2026-12-01T00:00:00Z', deletedAt: null,
+    },
+  ]
+
+  const files = await M.extractCarryOverFiles(
+    items,
+    async item => (item.id === 'a1' ? blobAnalysis : blobAnim),
+    { maxBytes: 100 },
+  )
+  const names = files.map(f => f.name)
+  assert.equal(names[0], 'analysis_v1.0.md', '每类应优先带出 mainEntry 主入口文件')
+  assert.ok(names.includes('summary.md'))
+  assert.ok(names.includes('animation_summary.md'), '不同分类同名文件应自动加分类前缀去重')
+  assert.ok(names.includes('demo.html'))
+  assert.ok(!names.some(n => n.endsWith('.zip') || n.endsWith('.mp4') || n === 'huge.txt'))
+})
