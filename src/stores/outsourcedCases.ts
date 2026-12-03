@@ -57,6 +57,18 @@ function writePublicCaseCache(items: OutsourcedCaseCard[]): void {
   }
 }
 
+/** 修改展示开关或置顶后清掉首页快照，避免回到首页或刷新时闪出旧列表。 */
+export function invalidatePublicCaseCache(): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(PUBLIC_CASE_CACHE_KEY)
+  } catch {
+    // 隐私模式忽略
+  }
+  if (loadedAdmin.value === false) {
+    loaded.value = false
+  }
+}
+
 export const caseByProtoId = computed<Record<string, OutsourcedCaseCard>>(() => {
   const map: Record<string, OutsourcedCaseCard> = {}
   for (const item of cases.value) map[item.protoId] = item
@@ -127,7 +139,7 @@ export async function refreshCaseMaterials(protoId: string): Promise<void> {
     const card = cases.value[index]
     cases.value = cases.value.map((item, position) => position === index
       ? { ...card, title: updated.title, summary: updated.summary, coverImage: updated.coverImage,
-          pinned: updated.pinned, status: updated.status, version: updated.version,
+          pinned: updated.pinned, visible: updated.visible, status: updated.status, version: updated.version,
           hasVideo: !!updated.videoFile,
           hasGuide: !!updated.guideHtml || !!updated.guideFilesJson,
           hasAnimation: !!updated.animationHtml || !!updated.animationSegmentsJson,

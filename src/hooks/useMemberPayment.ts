@@ -2,6 +2,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 import { PROBLEMS } from '@/legacy/prototype/data/problems'
+import { caseDetail } from '@/stores/outsourcedCases'
 import type { MemberPaymentRequest } from '@/utils/memberPayment'
 
 export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Promise<boolean>, notify: (message: string) => void) {
@@ -27,7 +28,7 @@ export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Pro
         const focused = document.activeElement?.closest<HTMLElement>('[data-pay-case]')
         const accepted = await confirm({
           kind: 'paper',
-          title: PROBLEMS.find(item => item.id === protoId)?.title || protoId,
+          title: PROBLEMS.find(item => item.id === protoId)?.title || caseDetail(protoId)?.title || protoId,
           anchor: route.name === 'home' && focused?.dataset.payCase === protoId ? focused : null,
         })
         if (!accepted) {

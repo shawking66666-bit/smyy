@@ -68,6 +68,8 @@ export interface OutsourcedCase {
   /** 封面：已归一化成可直接用的 URL（/case-files/... 或 /hero-assets/...），可能为空。 */
   coverImage: string | null
   pinned: boolean
+  /** 是否在首页对外展示；false 时仅在首页隐藏，详情直链仍可访问。 */
+  visible?: boolean
   /** 浏览次数：详情页每打开一次 +1，首页卡片展示「N 次浏览」 */
   viewCount: number
   source: string
@@ -122,6 +124,8 @@ export interface OutsourcedCaseCard {
   summary: string | null
   coverImage: string | null
   pinned: boolean
+  /** 是否在首页对外展示；未返回时按 true 兼容旧快照。 */
+  visible?: boolean
   viewCount: number
   source: string
   status: 'DRAFT' | 'PUBLISHED' | 'BLANK'
@@ -170,12 +174,26 @@ export interface CaseUpsertInput {
   /** 封面路径；不传表示不改动已有封面。 */
   coverImage?: string | null
   pinned?: boolean
+  visible?: boolean
   sections: CaseSectionInput
 }
 
 export type CaseDictType = 'CATEGORY' | 'PROBLEM_TYPE' | 'PROBLEM_CODE'
 
 /** 赛别 / 题型 / 题号字典 + 年份区间（下限 1985，上限由服务器当前年份决定）。 */
+export interface BatchCaseVisibilityInput {
+  visible: boolean
+  protoIds?: string[]
+  category?: string
+  problemType?: string
+}
+
+export interface BatchCaseVisibilityResult {
+  visible: boolean
+  updated: number
+  protoIds: string[]
+}
+
 export interface CaseDicts {
   categories: string[]
   problemTypes: string[]
@@ -238,6 +256,12 @@ export const outsourcedCaseApi = {
    *  页面里的 pinBusy 会一直非空，按钮点下去全部静默无反应。 */
   pin: (protoId: string, pinned: boolean) =>
     http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/pin`, { pinned }, { timeoutMs: 15000 }),
+  /** 首页展示开关：只动 visible，不涨版本号、不碰内容文件。 */
+  setVisibility: (protoId: string, visible: boolean) =>
+    http.put<OutsourcedCase>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}/visibility`, { visible }, { timeoutMs: 15000 }),
+  /** 按条件批量设置首页展示开关（指定编号、赛别或主题型）。 */
+  setVisibilityBatch: (payload: BatchCaseVisibilityInput) =>
+    http.put<BatchCaseVisibilityResult>('/api/smyy/admin/cases/visibility/batch', payload, { timeoutMs: 30000 }),
   /** 删除：后端连带删 entries 子表与 public/cases/<protoId> 目录。 */
   remove: (protoId: string) => http.delete<void>(`/api/smyy/admin/cases/${encodeURIComponent(protoId)}`),
 

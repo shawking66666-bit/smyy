@@ -304,3 +304,64 @@ test('打开详情页时默认加载第一个可见导航页', () => {
     assert.equal(state.detailTab, scenario.expected)
   }
 })
+
+test('首页隐藏的案例通过直链打开详情与切换成果页仍可正常展示', () => {
+  const hiddenDetail = {
+    protoId: 'p18',
+    title: '仅直链可看案例',
+    tag: '2026国赛A题',
+    category: '国赛',
+    year: '2026',
+    viewCount: 5,
+    visible: false,
+  }
+  const dom = {
+    'd-title': { textContent: '' },
+    'd-meta': { innerHTML: '' },
+  }
+  const state = { detailId: '', detailTab: 'guide' }
+  const events = []
+  const renderDetail = implementation('../src/legacy/prototype/core.ts', 'function renderDetail(', 'export function openWorkFromDetail(', {
+    state,
+    runtime: { animFull: false },
+    setAnimSet: id => events.push(['anim', id]),
+    PROBLEMS: [],
+    caseDetail: id => (id === 'p18' ? hiddenDetail : null),
+    $: id => dom[id],
+    ICON: { guide: '<svg width="16" height="16"></svg>' },
+    esc: String,
+    mainContestName: value => value,
+    fmt: String,
+    renderDetailPanels: p => events.push(['panels', p.id, p.title]),
+    setDetailTab: tab => events.push(['tab', tab]),
+    go: view => events.push(['go', view]),
+  })
+
+  renderDetail('p18')
+  assert.equal(dom['d-title'].textContent, '仅直链可看案例')
+  assert.match(dom['d-meta'].innerHTML, /2026国赛A题/)
+  assert.deepEqual(events, [
+    ['anim', 'p18'],
+    ['panels', 'p18', '仅直链可看案例'],
+    ['tab', 'guide'],
+    ['go', 'detail'],
+  ])
+
+  const resultPanel = {
+    innerHTML: '',
+    classList: { contains: () => false, toggle() {} },
+  }
+  const setDetailTab = implementation('../src/legacy/prototype/detail/index.ts', 'export function setDetailTab(', 'export function toggleCaseCode(', {
+    state: { detailTab: 'guide', detailId: 'p18' },
+    preserveStickyNavScroll() {},
+    $: id => (id === 'd-tabs' ? { querySelectorAll: () => [] } : resultPanel),
+    document: { querySelector: () => null },
+    transitionSiteContent: (_el, update) => update(),
+    resetDlvTab() {},
+    PROBLEMS: [],
+    caseDetail: id => (id === 'p18' ? hiddenDetail : null),
+    renderUnifiedResultPanel: (problem, detail) => `${problem.title}:${detail?.protoId}`,
+  })
+  setDetailTab('result')
+  assert.equal(resultPanel.innerHTML, '仅直链可看案例:p18')
+})

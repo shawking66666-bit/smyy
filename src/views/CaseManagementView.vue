@@ -20,8 +20,128 @@
       当前账号只能查看案例：提交 / 编辑 / 删除 / 置顶需要对应的权限码（case:create、case:update、case:delete、case:pin）。
     </div>
 
+    <section class="visibility-bar" aria-label="首页展示与类型控制">
+      <div class="visibility-head">
+        <div>
+          <div class="vis-title">首页展示控制</div>
+          <p class="vis-stats">
+            共 {{ visibilityCounts.total }} 个案例 · 首页展示 {{ visibilityCounts.visible }} 个 · 已隐藏 {{ visibilityCounts.hidden }} 个
+            <template v-if="hasActiveFilter"> · 当前筛选 {{ filteredCases.length }} 个</template>
+          </p>
+        </div>
+        <div v-if="canOrAdmin(PERM.CASE_UPDATE)" class="visibility-batch-actions">
+          <button
+            type="button"
+            class="btn secondary"
+            :disabled="batchVisibilityBusy || !!visibilityBusy || !filteredCases.length"
+            @click="batchToggleFiltered(true)"
+          >
+            {{ batchVisibilityBusy ? '处理中…' : `批量开启展示 (${filteredCases.length})` }}
+          </button>
+          <button
+            type="button"
+            class="btn secondary"
+            :disabled="batchVisibilityBusy || !!visibilityBusy || !filteredCases.length"
+            @click="batchToggleFiltered(false)"
+          >
+            {{ batchVisibilityBusy ? '处理中…' : `批量隐藏 (${filteredCases.length})` }}
+          </button>
+        </div>
+      </div>
+
+      <div class="visibility-filters">
+        <div class="vis-pills" role="group" aria-label="展示状态筛选">
+          <button
+            type="button"
+            class="vis-pill"
+            :class="{ on: filterVisibility === 'all' }"
+            @click="filterVisibility = 'all'"
+          >
+            全部 ({{ visibilityCounts.total }})
+          </button>
+          <button
+            type="button"
+            class="vis-pill"
+            :class="{ on: filterVisibility === 'visible' }"
+            @click="filterVisibility = 'visible'"
+          >
+            展示中 ({{ visibilityCounts.visible }})
+          </button>
+          <button
+            type="button"
+            class="vis-pill"
+            :class="{ on: filterVisibility === 'hidden' }"
+            @click="filterVisibility = 'hidden'"
+          >
+            已隐藏 ({{ visibilityCounts.hidden }})
+          </button>
+        </div>
+        <div class="vis-select">
+          <SiteSelect
+            v-model="filterCategory"
+            :options="filterCategories"
+            placeholder="全部赛别"
+            allow-empty
+            empty-label="全部赛别"
+          />
+        </div>
+        <div class="vis-select">
+          <SiteSelect
+            v-model="filterProblemType"
+            :options="filterProblemTypes"
+            placeholder="全部题型"
+            allow-empty
+            empty-label="全部题型"
+          />
+        </div>
+        <button v-if="hasActiveFilter" type="button" class="link-btn" @click="resetAdminFilters">重置筛选</button>
+      </div>
+
+      <div v-if="groupSummaries.length" class="visibility-groups">
+        <div class="vis-group-tabs" role="group" aria-label="按类型批量开关">
+          <button
+            type="button"
+            class="vis-group-tab"
+            :class="{ on: batchGroupField === 'category' }"
+            @click="batchGroupField = 'category'"
+          >
+            按赛别开关
+          </button>
+          <button
+            type="button"
+            class="vis-group-tab"
+            :class="{ on: batchGroupField === 'problemType' }"
+            @click="batchGroupField = 'problemType'"
+          >
+            按题型开关
+          </button>
+        </div>
+        <div class="vis-group-list">
+          <button
+            v-for="group in groupSummaries"
+            :key="group.label"
+            type="button"
+            class="group-toggle"
+            :class="{ all: group.allVisible, partial: group.visibleCount > 0 && !group.allVisible }"
+            :disabled="!canOrAdmin(PERM.CASE_UPDATE) || batchVisibilityBusy || !!visibilityBusy"
+            :title="canOrAdmin(PERM.CASE_UPDATE) ? `点击切换「${group.label}」全部案例首页展示状态` : '需要 case:update 权限'"
+            @click="toggleGroupVisibility(group)"
+          >
+            <span class="mini-switch" :class="{ on: group.allVisible, partial: group.visibleCount > 0 && !group.allVisible }"><i></i></span>
+            <span class="group-name">{{ group.label }}</span>
+            <span class="group-count">{{ group.visibleCount }}/{{ group.total }}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <div class="case-grid">
-      <article v-for="item in pageItems" :key="item.protoId" class="case-card" :class="{ 'is-pinned': item.pinned }">
+      <article
+        v-for="item in pageItems"
+        :key="item.protoId"
+        class="case-card"
+        :class="{ 'is-pinned': item.pinned, 'is-hidden': !isCaseVisible(item) }"
+      >
         <div class="case-card-cover">
           <img
             v-if="caseCoverOf(item) && !brokenCovers.has(item.protoId)"
@@ -40,6 +160,7 @@
         <div class="case-card-top">
           <span class="case-id">{{ item.protoId }}</span>
           <span class="card-flags">
+            <span class="vis-flag" :class="{ hidden: !isCaseVisible(item) }">{{ isCaseVisible(item) ? '首页展示' : '已隐藏' }}</span>
             <span v-if="item.pinned" class="pin-flag">置顶</span>
             <span class="status" :class="item.status.toLowerCase()">{{ statusText(item.status) }}</span>
           </span>
@@ -56,6 +177,20 @@
         </div>
         <div class="card-actions">
           <button
+            v-if="canOrAdmin(PERM.CASE_UPDATE)"
+            type="button"
+            class="card-vis-toggle"
+            :class="{ on: isCaseVisible(item) }"
+            role="switch"
+            :aria-checked="isCaseVisible(item)"
+            :aria-label="`切换「${item.title}」首页展示`"
+            :disabled="!!visibilityBusy || batchVisibilityBusy"
+            @click="toggleVisibility(item)"
+          >
+            <span class="switch small" :class="{ on: isCaseVisible(item) }"><i></i></span>
+            <span>{{ visibilityBusy === item.protoId ? '处理中…' : isCaseVisible(item) ? '首页展示' : '已隐藏' }}</span>
+          </button>
+          <button
             v-if="canOrAdmin(PERM.CASE_PIN)"
             class="btn secondary"
             :disabled="!!pinBusy"
@@ -63,11 +198,12 @@
           >
             {{ pinBusy === item.protoId ? '处理中…' : item.pinned ? '取消置顶' : '置顶到轮播' }}
           </button>
-          <button v-if="canOrAdmin(PERM.CASE_UPDATE)" class="btn secondary" @click="openEdit(item)">编辑 / 替换</button>
+          <button v-if="canOrAdmin(PERM.CASE_UPDATE)" class="btn secondary" @click="openEdit(item)">编辑/替换</button>
           <button v-if="canOrAdmin(PERM.CASE_DELETE)" class="text-danger" @click="removeCase(item)">删除</button>
         </div>
       </article>
       <div v-if="!cases.length && !loading" class="empty">暂无外包案例。</div>
+      <div v-else-if="!sortedCases.length && !loading" class="empty">当前筛选条件下没有匹配的案例。</div>
     </div>
 
     <nav v-if="totalPages > 1" class="case-pager">
@@ -226,6 +362,24 @@
             <div class="pin-text">
               <b>置顶到首页轮播</b>
               <small>{{ form.pinned ? '会出现在首页顶部轮播位，同时也留在「全部赛题」里' : '只在首页下方「全部赛题」展示，不进轮播' }}</small>
+            </div>
+          </div>
+
+          <div class="pin-row" :class="{ on: form.visible }">
+            <button
+              type="button"
+              class="switch"
+              :class="{ on: form.visible }"
+              role="switch"
+              :aria-checked="form.visible"
+              aria-label="首页对外展示"
+              @click="form.visible = !form.visible"
+            >
+              <i></i>
+            </button>
+            <div class="pin-text">
+              <b>首页对外展示</b>
+              <small>{{ form.visible ? '会在首页（轮播或全部赛题）中展示' : '仅在首页隐藏，不出现在轮播和全部赛题中；通过详情直链仍可访问' }}</small>
             </div>
           </div>
 
@@ -589,11 +743,22 @@ import {
   ensureCaseDetail,
   invalidateCaseDetail,
   invalidateCaseDicts,
+  invalidatePublicCaseCache,
   loadCaseDicts,
   loadOutsourcedCases,
   outsourcedCaseState,
   reloadOutsourcedCases,
 } from '@/stores/outsourcedCases'
+import { mainContestName } from '@/utils/mainContestName'
+import {
+  countCaseVisibility,
+  filterAdminCases,
+  isCaseVisible,
+  summarizeVisibilityByGroup,
+  type CaseGroupField,
+  type CaseVisibilityFilter,
+  type CaseVisibilityGroupSummary,
+} from '@/utils/caseVisibility'
 import { ApiError } from '@/api/http'
 import { PERM } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
@@ -602,16 +767,58 @@ import { type AnimationSegmentSeed } from '@/data/outsourcedCaseSeeds'
 const router = useRouter()
 const state = outsourcedCaseState()
 const cases = computed(() => state.cases.value)
+const filterVisibility = ref<CaseVisibilityFilter>('all')
+const filterCategory = ref('')
+const filterProblemType = ref('')
+const batchGroupField = ref<CaseGroupField>('category')
+const visibilityCounts = computed(() => countCaseVisibility(cases.value))
+const filterCategories = computed(() =>
+  Array.from(
+    new Set(
+      [...dicts.categories.map(mainContestName), ...cases.value.map((item) => mainContestName(item.category))].filter(
+        Boolean,
+      ),
+    ),
+  ),
+)
+const filterProblemTypes = computed(() =>
+  Array.from(
+    new Set(
+      [...dicts.problemTypes.map((item) => item.trim()), ...cases.value.map((item) => (item.problemType || '').trim())].filter(
+        Boolean,
+      ),
+    ),
+  ),
+)
+const hasActiveFilter = computed(
+  () => filterVisibility.value !== 'all' || !!filterCategory.value || !!filterProblemType.value,
+)
+const filteredCases = computed(() =>
+  filterAdminCases(cases.value, {
+    visibility: filterVisibility.value,
+    category: filterCategory.value,
+    problemType: filterProblemType.value,
+  }),
+)
+const groupSummaries = computed(() => summarizeVisibilityByGroup(cases.value, batchGroupField.value))
 /** 案例管理列表分页：每页 8 条（2026-11-19）。 */
 const PAGE_SIZE = 8
 const page = ref(1)
 /** 置顶优先 + 题号序的完整排序结果（分页切片的基准）。 */
-const sortedCases = computed(() => sortCases(cases.value))
+const sortedCases = computed(() => sortCases(filteredCases.value))
 const totalPages = computed(() => Math.max(1, Math.ceil(sortedCases.value.length / PAGE_SIZE)))
 /** 当前页切片。 */
 const pageItems = computed(() =>
   sortedCases.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
 )
+watch([filterVisibility, filterCategory, filterProblemType], () => {
+  page.value = 1
+})
+function resetAdminFilters() {
+  filterVisibility.value = 'all'
+  filterCategory.value = ''
+  filterProblemType.value = ''
+}
 /* 列表增删（删除、新建、重载）后若当前页越界，自动回退到最后一页。 */
 watch(totalPages, (max) => {
   if (page.value > max) page.value = max
@@ -661,6 +868,8 @@ const videoError = ref('')
 const formError = ref('')
 const flash = ref('')
 const pinBusy = ref('')
+const visibilityBusy = ref('')
+const batchVisibilityBusy = ref(false)
 const yearError = ref('')
 const dictError = reactive({ category: '', problemType: '', problemCode: '' })
 const manual = reactive({ category: false, problemType: false, problemCode: false })
@@ -819,6 +1028,7 @@ const form = reactive({
   problemType: '',
   problemCode: '',
   pinned: false,
+  visible: true,
   sections: { original: '', guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
 })
 /** 赛别直接取字典表：后端入库时已把「国赛本科/国赛专科」统一成「国赛」。 */
@@ -1002,6 +1212,7 @@ function resetForm(item?: OutsourcedCase) {
   form.problemType = item?.problemType || ''
   form.problemCode = item?.problemCode || ''
   form.pinned = item ? !!item.pinned : false
+  form.visible = item ? isCaseVisible(item) : true
   manual.category = !!item?.category && !categoryOptions.value.includes(item.category)
   manual.problemType = !!item?.problemType && !dicts.problemTypes.includes(item.problemType)
   manual.problemCode = !!item?.problemCode && !dicts.problemCodes.includes(item.problemCode)
@@ -2058,6 +2269,7 @@ async function togglePin(item: OutsourcedCaseCard) {
     state.cases.value = sortCases(
       state.cases.value.map((row) => (row.protoId === updated.protoId ? { ...row, pinned: updated.pinned } : row)),
     )
+    invalidatePublicCaseCache()
     flashFor(updated.pinned ? `「${item.title}」已置顶到首页轮播` : `「${item.title}」已取消置顶`)
   } catch (e) {
     // alert 在部分内嵌场景会被拦，同时写到页面顶部红条，避免再次「点了没反应」
@@ -2067,6 +2279,105 @@ async function togglePin(item: OutsourcedCaseCard) {
   } finally {
     pinBusy.value = ''
   }
+}
+
+async function toggleVisibility(item: OutsourcedCaseCard) {
+  if (visibilityBusy.value || batchVisibilityBusy.value) return
+  if (!canOrAdmin(PERM.CASE_UPDATE)) {
+    state.error.value = '当前账号没有 case:update 权限，无法修改首页展示状态'
+    return
+  }
+  const targetVisible = !isCaseVisible(item)
+  visibilityBusy.value = item.protoId
+  state.error.value = ''
+  try {
+    const updated = await outsourcedCaseApi.setVisibility(item.protoId, targetVisible)
+    const nextVisible = updated.visible !== false
+    state.cases.value = state.cases.value.map((row) =>
+      row.protoId === updated.protoId ? { ...row, visible: nextVisible } : row,
+    )
+    invalidateCaseDetail(item.protoId)
+    invalidatePublicCaseCache()
+    flashFor(nextVisible ? `「${item.title}」已开启首页展示` : `「${item.title}」已设为仅直链可访问（首页隐藏）`)
+  } catch (e) {
+    const message = e instanceof Error ? e.message : '首页展示开关更新失败'
+    state.error.value = `展示设置失败：${message}`
+    window.alert(message)
+  } finally {
+    visibilityBusy.value = ''
+  }
+}
+
+async function applyBatchVisibility(
+  visible: boolean,
+  target: { protoIds?: string[]; category?: string; problemType?: string; label: string },
+) {
+  if (visibilityBusy.value || batchVisibilityBusy.value) return
+  if (!canOrAdmin(PERM.CASE_UPDATE)) {
+    state.error.value = '当前账号没有 case:update 权限，无法批量修改首页展示状态'
+    return
+  }
+  const hidesAll =
+    !visible
+    && !target.category
+    && !target.problemType
+    && (!target.protoIds || target.protoIds.length >= cases.value.length)
+  if (
+    hidesAll
+    && !window.confirm('确认将全部案例从首页隐藏？隐藏后首页将不展示任何案例，仅可通过详情直链访问。')
+  ) {
+    return
+  }
+  batchVisibilityBusy.value = true
+  state.error.value = ''
+  try {
+    const res = await outsourcedCaseApi.setVisibilityBatch({
+      visible,
+      protoIds: target.protoIds,
+      category: target.category,
+      problemType: target.problemType,
+    })
+    const touched = new Set(res.protoIds)
+    state.cases.value = state.cases.value.map((row) =>
+      touched.has(row.protoId) ? { ...row, visible: res.visible } : row,
+    )
+    for (const id of res.protoIds) invalidateCaseDetail(id)
+    invalidatePublicCaseCache()
+    flashFor(
+      res.visible
+        ? `${target.label}已开启首页展示（共 ${res.updated} 个案例）`
+        : `${target.label}已从首页隐藏，直链仍可访问（共 ${res.updated} 个案例）`,
+    )
+  } catch (e) {
+    const message = e instanceof Error ? e.message : '批量更新首页展示失败'
+    state.error.value = `批量展示设置失败：${message}`
+    window.alert(message)
+  } finally {
+    batchVisibilityBusy.value = false
+  }
+}
+
+function batchToggleFiltered(visible: boolean) {
+  if (!filteredCases.value.length) return
+  void applyBatchVisibility(visible, {
+    protoIds: filteredCases.value.map((item) => item.protoId),
+    label: hasActiveFilter.value ? '当前筛选案例' : '全部案例',
+  })
+}
+
+function toggleGroupVisibility(group: CaseVisibilityGroupSummary) {
+  const targetVisible = !group.allVisible
+  if (batchGroupField.value === 'category') {
+    void applyBatchVisibility(targetVisible, {
+      category: group.label,
+      label: `赛别「${group.label}」`,
+    })
+    return
+  }
+  void applyBatchVisibility(targetVisible, {
+    problemType: group.label,
+    label: `主题型「${group.label}」`,
+  })
 }
 
 async function submit() {
@@ -2165,6 +2476,7 @@ async function submit() {
       // 封面单走到 /cover 通道；这里只在已有封面时把当前值带回，避免 upsert 抹掉
       coverImage: form.coverImage || null,
       pinned: form.pinned,
+      visible: form.visible,
       sections: {
         videoFile: videoFile.value,
         animation: form.sections.animation || null,
@@ -2187,6 +2499,7 @@ async function submit() {
     const created = !editing.value
     const savedProtoId = form.protoId
     invalidateCaseDetail(savedProtoId)
+    invalidatePublicCaseCache()
     await Promise.all([reloadOutsourcedCases(true), loadDicts()])
     dialogOpen.value = false
     flashFor(created ? '案例已创建，已同步到首页案例库' : '案例已更新')
@@ -2252,12 +2565,43 @@ async function removeCase(item: OutsourcedCaseCard) {
   margin: 0;
   color: #647b83;
 }
-.head-actions,
-.card-actions {
+.head-actions {
   display: flex;
   gap: 10px;
   align-items: center;
   flex-wrap: wrap;
+}
+.card-actions {
+  margin-top: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.card-actions .btn {
+  padding: 5px 9px;
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(18, 50, 56, .05);
+}
+.card-actions .text-danger {
+  margin-left: auto;
+  padding: 5px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (max-width: 420px) {
+  .card-actions {
+    flex-wrap: wrap;
+  }
+  .card-actions .text-danger {
+    margin-left: 0;
+  }
 }
 .btn {
   border: 1px solid #cddddd;
@@ -2290,7 +2634,7 @@ async function removeCase(item: OutsourcedCaseCard) {
   max-width: 1600px;
   margin: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(325px, 1fr));
   gap: 16px;
 }
 .case-pager {
@@ -2309,13 +2653,215 @@ async function removeCase(item: OutsourcedCaseCard) {
 .case-card {
   background: rgba(255, 255, 255, .92);
   border: 1px solid #d9e8e7;
-  border-radius: 16px;
-  padding: 20px;
-  box-shadow: 0 14px 32px rgba(28, 67, 72, .08);
+  border-radius: 15px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 12px 28px rgba(28, 67, 72, .07);
 }
 .case-card.is-pinned {
   border-color: #9ed5ce;
   box-shadow: 0 14px 32px rgba(18, 165, 148, .14);
+}
+.case-card.is-hidden {
+  border-style: dashed;
+  border-color: #cfdbe0;
+  background: rgba(249, 251, 252, .88);
+}
+.case-card.is-hidden .case-card-cover {
+  filter: saturate(.55);
+  opacity: .84;
+}
+.visibility-bar {
+  max-width: 1600px;
+  margin: 0 auto 20px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid #d9e8e7;
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 10px 26px rgba(28, 67, 72, .06);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.visibility-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.vis-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #163940;
+}
+.vis-stats {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #627a82;
+}
+.visibility-batch-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.visibility-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.vis-pills,
+.vis-group-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: #edf5f4;
+  border: 1px solid #d7e7e5;
+  gap: 4px;
+}
+.vis-pill,
+.vis-group-tab {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 12px;
+  background: transparent;
+  color: #4f6b72;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.vis-pill.on,
+.vis-group-tab.on {
+  background: #ffffff;
+  color: #0b887b;
+  box-shadow: 0 2px 6px rgba(17, 50, 56, .08);
+}
+.vis-select {
+  min-width: 170px;
+}
+.visibility-groups {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid #e6f0ef;
+}
+.vis-group-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1;
+}
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid #d3e4e2;
+  background: #f8fbfb;
+  color: #35545c;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.group-toggle:hover:not(:disabled) {
+  border-color: #12a594;
+  background: #effaf8;
+}
+.group-toggle.all {
+  border-color: #9ed5ce;
+  background: #eaf8f5;
+  color: #08796f;
+}
+.group-toggle.partial {
+  border-color: #e4cfa0;
+  background: #fffaf0;
+}
+.group-toggle:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+.group-count {
+  font-size: 11px;
+  color: #6b848b;
+  font-variant-numeric: tabular-nums;
+}
+.mini-switch {
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: #cbd8da;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  transition: background .15s ease;
+}
+.mini-switch i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+}
+.mini-switch.on {
+  background: #12a594;
+  justify-content: flex-end;
+}
+.mini-switch.partial {
+  background: #d89b32;
+  justify-content: center;
+}
+.vis-flag {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: #e5f7f3;
+  color: #0a7a6e;
+  font-weight: 800;
+}
+.vis-flag.hidden {
+  background: #f5efe0;
+  color: #9b6500;
+}
+.card-vis-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid #d7e6e5;
+  background: #f9fcfc;
+  color: #5b7279;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.card-vis-toggle.on {
+  border-color: #a9ddd6;
+  background: #effaf8;
+  color: #0b7a6e;
+}
+.card-vis-toggle:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+.switch.small {
+  width: 26px;
+  height: 16px;
+  padding: 2px;
+}
+.switch.small i {
+  width: 12px;
+  height: 12px;
 }
 .case-card-top {
   display: flex;
@@ -2335,7 +2881,7 @@ async function removeCase(item: OutsourcedCaseCard) {
 }
 .pin-flag {
   font-size: 11px;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: 99px;
   background: #12a594;
   color: #fff;
@@ -2343,7 +2889,7 @@ async function removeCase(item: OutsourcedCaseCard) {
 }
 .status {
   font-size: 11px;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: 99px;
   background: #dcf8f1;
   color: #08796f;
@@ -2358,10 +2904,10 @@ async function removeCase(item: OutsourcedCaseCard) {
   color: #6550ad;
 }
 .case-card h2 {
-  font-size: 19px;
-  line-height: 1.4;
-  min-height: calc(1.4em * 2);
-  margin: 18px 0 8px;
+  font-size: 17px;
+  line-height: 1.38;
+  min-height: 0;
+  margin: 12px 0 6px;
   color: #163940;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2371,19 +2917,20 @@ async function removeCase(item: OutsourcedCaseCard) {
   word-break: break-word;
 }
 .meta {
+  margin: 0 0 8px;
   color: #70868d;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .section-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 18px 0;
+  margin: 12px 0 14px;
 }
 .section-chips span {
   font-size: 11px;
-  padding: 6px 8px;
-  border-radius: 7px;
+  padding: 4px 7px;
+  border-radius: 6px;
   background: #e1f7f2;
   color: #08796f;
   font-weight: 700;
@@ -3098,9 +3645,9 @@ async function removeCase(item: OutsourcedCaseCard) {
 }
 /* ── 案例卡片：封面 + 简介 ──────────────────────────────────── */
 .case-card-cover {
-  margin: -20px -20px 14px;
-  height: 132px;
-  border-radius: 15px 15px 0 0;
+  margin: -16px -18px 12px;
+  height: 116px;
+  border-radius: 14px 14px 0 0;
   overflow: hidden;
   background: linear-gradient(135deg, #e7f4f2, #d7ebe8);
   position: relative;
@@ -3118,13 +3665,13 @@ async function removeCase(item: OutsourcedCaseCard) {
   .case-card-cover img { transition: none; }
 }
 .summary {
-  margin: 6px 0 0;
+  margin: 0;
   color: #55707a;
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.55;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

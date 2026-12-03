@@ -39,8 +39,14 @@ function applyDetailTab(t){
   if(t==='result'){
     resetDlvTab();
     var resultPanel=$('panel-result');
-    var resultProblem=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
-    if(resultPanel&&resultProblem) resultPanel.innerHTML=renderUnifiedResultPanel(resultProblem,caseDetail(state.detailId));
+    var resultDetail=caseDetail(state.detailId);
+    var resultProblem=PROBLEMS.filter(function(x){return x.id===state.detailId})[0]||(resultDetail?{
+      id:resultDetail.protoId||state.detailId,
+      title:resultDetail.title||'',
+      tag:resultDetail.tag||'',
+      cat:resultDetail.category||'',
+    }:null);
+    if(resultPanel&&resultProblem) resultPanel.innerHTML=renderUnifiedResultPanel(resultProblem,resultDetail);
   }
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
