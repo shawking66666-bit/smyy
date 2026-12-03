@@ -17,6 +17,7 @@ import {
   http,
   saveTokens,
   saveOAuthToken,
+  getRefreshToken,
   USER_ID_KEY,
   USER_INFO_KEY,
   AGENT_USER_ID_KEY,
@@ -66,16 +67,41 @@ export interface RegisterResponse {
   permissions?: string[] | null
 }
 
-/** 登录/刷新成功后落盘：token 与用户信息分开存，会话恢复时先读后者 */
-function persist(tokens: TokenResponse): void {
+interface StoredUserInfo {
+  userId?: string
+  username?: string
+  role?: string
+  permissions?: string[]
+}
+
+function readStoredUserInfo(expectedUserId?: string): StoredUserInfo | null {
+  try {
+    const raw = localStorage.getItem(USER_INFO_KEY)
+    if (!raw) return null
+    const info = JSON.parse(raw) as StoredUserInfo
+    if (!info || typeof info !== 'object') return null
+    if (expectedUserId && info.userId && info.userId !== expectedUserId) return null
+    return info
+  } catch {
+    return null
+  }
+}
+
+/** 登录/刷新成功后落盘：token 与用户信息分开存；刷新未下发权限时沿用同账号旧值，绝不覆写为空 */
+function persist(tokens: TokenResponse, preservePermissions = false): void {
   saveTokens(tokens.accessToken, tokens.refreshToken)
   // 后端按 scope 查权限码的唯一凭证：漏存会让所有 @RequirePermission 接口 503
   saveOAuthToken(tokens.oauthAccessToken)
-  const username = tokens.username ?? ''
+  const prev = preservePermissions ? readStoredUserInfo(tokens.userId) : null
+  const username = tokens.username ?? prev?.username ?? ''
+  const role = tokens.role || prev?.role || ''
+  const permissions = Array.isArray(tokens.permissions)
+    ? tokens.permissions
+    : (preservePermissions && Array.isArray(prev?.permissions) ? prev.permissions : [])
   localStorage.setItem(USER_ID_KEY, tokens.userId)
   localStorage.setItem(
     USER_INFO_KEY,
-    JSON.stringify({ userId: tokens.userId, username, role: tokens.role, permissions: tokens.permissions ?? [] }),
+    JSON.stringify({ userId: tokens.userId, username, role, permissions }),
   )
 }
 
@@ -177,14 +203,18 @@ export const authApi = {
 
   /** 用 refresh_token 换新 token。http 层已封装自动刷新，这里供会话恢复手动调用 */
   async refresh(): Promise<TokenResponse> {
-    const refreshToken = localStorage.getItem('refresh_token')
+    const refreshToken = getRefreshToken('biz')
     if (!refreshToken) throw new Error('无 refresh_token')
+    const sharedWithAgent = DUAL_TOKEN && getRefreshToken('agent') === refreshToken
     const tokens = await http.post<TokenResponse>(
       '/api/auth/refresh',
       { refreshToken },
       { skipAuth: true, timeoutMs: 10000 },
     )
-    persist(tokens)
+    persist(tokens, true)
+    if (sharedWithAgent) {
+      saveTokens(tokens.accessToken, tokens.refreshToken ?? refreshToken, 'agent')
+    }
     notifyAuthIdentityChanged()
     return tokens
   },
