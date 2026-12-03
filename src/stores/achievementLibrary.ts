@@ -1,5 +1,5 @@
 import { ref, shallowRef, watch } from 'vue'
-import { fetchSessionProgress, listSessions, setSessionTitle, type SessionInfo } from '@/api/session'
+import { fetchSessionProgress, fetchSessionTranscript, listSessions, setSessionTitle, type SessionInfo } from '@/api/session'
 import { fetchArtifactTree } from '@/api/artifact'
 import type { ArtifactNode } from '@/types/sandbox'
 import { taskScope } from '@/stores/taskScope'
@@ -42,25 +42,65 @@ export interface AchievementSession extends SessionInfo {
   fullTitle: string
 }
 
+const FULL_TITLE_MAX_LEN = 300
+
+export function isTruncatedTitle(title: string): boolean {
+  return /(?:\.\.\.|…)$/.test((title || '').replace(/（我的解答）$/, '').trim())
+}
+
+function compactWithOffsets(text: string): { compact: string; offsets: number[] } {
+  let compact = ''
+  const offsets: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (!/\s/.test(text[i])) {
+      compact += text[i]
+      offsets.push(i)
+    }
+  }
+  return { compact, offsets }
+}
+
+function extractTitleMatch(candidate: string, prefix: string, compactPrefix: string): string | null {
+  const normalized = candidate.replace(/\s+/g, ' ').trim()
+  if (!normalized || isTruncatedTitle(normalized)) return null
+  if (normalized.startsWith(prefix) && normalized.length > prefix.length) {
+    const sliced = normalized.slice(0, FULL_TITLE_MAX_LEN).trim()
+    return isTruncatedTitle(sliced) ? null : sliced
+  }
+  const { compact, offsets } = compactWithOffsets(normalized)
+  if (!compact || compact.length <= compactPrefix.length) return null
+  const needles = compactPrefix.length >= 12 ? [compactPrefix, compactPrefix.slice(0, -1)] : [compactPrefix]
+  for (const allowContains of [false, true]) {
+    for (const needle of needles) {
+      const idx = allowContains ? compact.indexOf(needle) : (compact.startsWith(needle) ? 0 : -1)
+      if (idx < 0) continue
+      const restCompactLen = compact.length - idx
+      if (restCompactLen <= needle.length) continue
+      const startOffset = offsets[idx] ?? 0
+      const sliced = normalized.slice(startOffset, startOffset + FULL_TITLE_MAX_LEN).trim()
+      if (sliced.length > prefix.length && !isTruncatedTitle(sliced)) return sliced
+    }
+  }
+  return null
+}
+
 export function resolveFullAchievementTitle(
   displayTitle: string,
-  snapshotTitle?: string | null,
-  snapshotDisplayTitle?: string | null,
+  ...candidates: Array<string | null | undefined>
 ): string {
   const cleanDisplay = (displayTitle || '').replace(/\s+/g, ' ').trim()
-  if (!cleanDisplay || !/(?:\.\.\.|…)$/.test(cleanDisplay)) {
-    return cleanDisplay || '未命名赛题'
-  }
-  const prefix = cleanDisplay.replace(/(?:\.\.\.|…)+$/, '').trim()
-  if (!prefix) return cleanDisplay
-  for (const raw of [snapshotDisplayTitle, snapshotTitle]) {
+  if (!cleanDisplay) return '未命名赛题'
+  if (!isTruncatedTitle(cleanDisplay)) return cleanDisplay
+  const prefix = cleanDisplay.replace(/（我的解答）$/, '').replace(/(?:\.\.\.|…)+$/, '').trim()
+  const compactPrefix = prefix.replace(/\s+/g, '')
+  if (!prefix || !compactPrefix) return cleanDisplay
+  for (const raw of candidates) {
     if (!raw) continue
-    const firstLine = raw.split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).find(Boolean) || ''
-    const collapsed = raw.replace(/\s+/g, ' ').trim().slice(0, 240)
-    for (const candidate of [firstLine, collapsed]) {
-      if (candidate && candidate.startsWith(prefix) && candidate.length > prefix.length) {
-        return candidate
-      }
+    const lines = raw.split(/\r?\n/).map(line => line.replace(/^\s*#{1,6}\s*/, '').trim()).filter(Boolean)
+    const variants = [...lines, raw]
+    for (const variant of variants) {
+      const matched = extractTitleMatch(variant, prefix, compactPrefix)
+      if (matched) return matched
     }
   }
   return cleanDisplay
@@ -69,13 +109,14 @@ export function resolveFullAchievementTitle(
 function normalizeDedupTitle(title: string): string {
   return (title || '')
     .replace(/（我的解答）$/, '')
+    .replace(/(?:\.\.\.|…)+$/, '')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()
 }
 
 function achievementDedupKey(item: AchievementSession): string {
-  const norm = normalizeDedupTitle(item.fullTitle || item.title || '')
+  const norm = normalizeDedupTitle(item.title || item.fullTitle || '')
   if (norm && norm !== '未命名赛题') {
     return `title:${norm}`
   }
@@ -86,8 +127,8 @@ function achievementDedupKey(item: AchievementSession): string {
 }
 
 /**
- * 同一道赛题在历史会话中多次开跑但未独立保存时，按题名收敛冗余空会话/旧会话，
- * 优先保留已保存成果的条目；全未保存时保留进度最高、产物最多且最新的一条。
+ * 同一道赛题在历史会话中多次开跑时按题名收敛冗余卡片：
+ * 优先保留已交付、已保存成果类目更多、进度更高、产物更全且最新的一条。
  */
 export function dedupeAchievementSessions(items: AchievementSession[]): AchievementSession[] {
   const groups = new Map<string, AchievementSession[]>()
@@ -99,13 +140,9 @@ export function dedupeAchievementSessions(items: AchievementSession[]): Achievem
   }
   const out: AchievementSession[] = []
   for (const bucket of groups.values()) {
-    const saved = bucket.filter(item => item.savedFiles.length > 0)
-    if (saved.length > 0) {
-      out.push(...saved)
-      continue
-    }
     const sorted = [...bucket].sort((a, b) =>
       (b.done ? 1 : 0) - (a.done ? 1 : 0)
+      || b.savedFiles.length - a.savedFiles.length
       || b.percent - a.percent
       || b.files.length - a.files.length
       || byUpdatedAtDesc(a, b))
@@ -258,7 +295,30 @@ export function createAchievementLibrary() {
             const phase = progress?.phase ?? ''
             const percent = achievementPercent({ done, phase, progressLine, files })
             const resolvedTitle = groups.get(session.sessionId)?.[0].title || title
-            const fullTitle = resolveFullAchievementTitle(resolvedTitle, snapshot?.title, snapshot?.displayTitle)
+            const localTask = workTasks.value.find(item => item.threadId === session.sessionId)
+            let fullTitle = resolveFullAchievementTitle(
+              resolvedTitle,
+              snapshot?.displayTitle,
+              snapshot?.title,
+              localTask?.displayTitle,
+              localTask?.title,
+              session.summary,
+            )
+            if (isTruncatedTitle(fullTitle)) {
+              const transcript = await fetchSessionTranscript(
+                agentId,
+                session.sessionId,
+                undefined,
+                { signal: request.signal },
+              ).catch(() => null)
+              const userTexts = (transcript?.messages ?? [])
+                .filter(msg => msg.role === 'user')
+                .map(msg => (msg.content ?? []).map(part => part.text ?? '').join('\n').trim())
+                .filter(Boolean)
+              if (userTexts.length) {
+                fullTitle = resolveFullAchievementTitle(resolvedTitle, ...userTexts)
+              }
+            }
             return {
               ...session, title: resolvedTitle,
               savedFiles: groups.get(session.sessionId) ?? [], sourceAvailable: true,

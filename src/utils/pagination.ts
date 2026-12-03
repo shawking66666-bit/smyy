@@ -24,8 +24,10 @@ export function buildPageTokens(currentPage: number, totalPages: number): PageTo
 /**
  * Parses a 1-based user jump input and converts it to a clamped 0-based page index.
  */
-export function parseJumpPage(raw: string, totalPages: number): number | null {
-  const trimmed = raw.trim()
+export function parseJumpPage(raw: string | number | null | undefined, totalPages: number): number | null {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw === 'number' && !Number.isFinite(raw)) return null
+  const trimmed = String(raw).trim()
   if (!trimmed || !/^-?\d+$/.test(trimmed)) return null
   const parsed = Number.parseInt(trimmed, 10)
   if (!Number.isFinite(parsed)) return null

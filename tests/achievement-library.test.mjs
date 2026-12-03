@@ -373,6 +373,30 @@ test('BUG-012：同一赛题未保存的重复空会话收敛为进度最高的�
   ])
   assert.deepEqual(savedAndUnsaved.map(item => item.sessionId), ['main-saved'])
 
+  const bothSaved = M.dedupeAchievementSessions([
+    base({
+      sessionId: 'main-saved-1',
+      title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
+      fullTitle: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
+      updatedAt: '2026-11-10T17:40:20Z',
+      percent: 14,
+      savedFiles: [{ id: 's-new-1', agentId: 'a', sessionId: 'main-saved-1', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'analysis', savedAt: '2026-11-10T17:40:20Z', deletedAt: null }],
+    }),
+    base({
+      sessionId: 'main-saved-3',
+      title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
+      fullTitle: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm、初始含水率 60% 请建立传热传质模型',
+      updatedAt: '2026-11-06T14:51:19Z',
+      percent: 43,
+      savedFiles: [
+        { id: 's-old-1', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'analysis', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
+        { id: 's-old-2', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'animation', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
+        { id: 's-old-3', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'code', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
+      ],
+    }),
+  ])
+  assert.deepEqual(bothSaved.map(item => item.sessionId), ['main-saved-3'])
+
   // 完整 refresh 流程下验证：同题两条未保存会话只展示进度更高的一条
   const reader = readerFor(t)
   listing = [
@@ -385,9 +409,42 @@ test('BUG-012：同一赛题未保存的重复空会话收敛为进度最高的�
   assert.deepEqual(reader.sessions.value.map(item => item.sessionId), ['main-dup-work'])
 })
 
-test('BUG-013：省略号截断标题优先从快照题面还原完整名称用于悬浮提示', () => {
+test('BUG-013：省略号截断标题优先从快照题面还原完整名称，并按需兜底转录消息', async t => {
   const full = '某市需要依据近三年早高峰地铁刷卡数据预测客流，并给出发车调度方案 这是一道数学建模题目请详细求解'
   const short = '某市需要依据近三年早高峰地铁刷卡数据预测客流，并给出发车调度方案 这是一道数学建...'
   assert.equal(M.resolveFullAchievementTitle(short, `${full}\n第二行说明`), full)
   assert.equal(M.resolveFullAchievementTitle('正常短标题', full), '正常短标题')
+
+  // 支持空白/换行差异与引导句前缀
+  const full2 = '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm、初始含水率 60%，请建立传热传质模型求解'
+  const short2 = '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...'
+  assert.equal(
+    M.resolveFullAchievementTitle(short2, `请开始解答以下题目：\n2026国赛A题：中药材热风烘干。\n圆柱形药材长25cm、半径2cm、初始含水率60%，请建立传热传质模型求解`),
+    '2026国赛A题：中药材热风烘干。 圆柱形药材长25cm、半径2cm、初始含水率60%，请建立传热传质模型求解',
+  )
+  assert.equal(M.resolveFullAchievementTitle(short2, `请开始解答以下题目：${full2}`), full2)
+
+  // refresh 流程下：快照缺失且标题带省略号时按需请求 /transcript 还原完整标题；正常标题不发 /transcript 请求
+  const reader = readerFor(t)
+  const agent = M.taskScope.value.agentId
+  const truncPrefix = '/api/agents/' + agent + '/sessions/main-trunc'
+  const cleanPrefix = '/api/agents/' + agent + '/sessions/main-clean'
+  listing = [
+    { sessionId: 'main-trunc', title: short2, summary: '', updatedAt: '2026-12-01T12:00:00Z', archivedAt: null },
+    { sessionId: 'main-clean', title: '正常短标题', summary: '', updatedAt: '2026-12-01T11:00:00Z', archivedAt: null },
+  ]
+  overrides[truncPrefix + '/extensions'] = () => Response.json({ entries: [] })
+  overrides[truncPrefix + '/transcript'] = () => Response.json({
+    messages: [{ id: 'm1', role: 'user', content: [{ type: 'text', text: `请分析并求解：\n${full2}` }] }],
+  })
+  overrides[cleanPrefix + '/extensions'] = () => Response.json({ entries: [] })
+  overrides[cleanPrefix + '/transcript'] = () => {
+    throw new Error('正常非截断标题不应请求 transcript')
+  }
+  await reader.refresh()
+  const truncCard = reader.sessions.value.find(item => item.sessionId === 'main-trunc')
+  const cleanCard = reader.sessions.value.find(item => item.sessionId === 'main-clean')
+  assert.equal(truncCard?.fullTitle, full2)
+  assert.equal(cleanCard?.fullTitle, '正常短标题')
+  assert.equal(requests.filter(r => r.url.pathname.endsWith('/transcript')).length, 1)
 })

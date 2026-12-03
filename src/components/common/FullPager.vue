@@ -75,6 +75,7 @@
         min="1"
         :max="pageCount"
         aria-label="跳转页码"
+        @change="submitJump"
         @keyup.enter="submitJump"
         @blur="submitJump"
       />
@@ -108,9 +109,9 @@ const emit = defineEmits<{
 const sizeOptions = computed(() => props.pageSizes.length ? props.pageSizes : [10, 20, 50, 100])
 const pageCount = computed(() => Math.max(1, Math.ceil(props.total / Math.max(1, props.pageSize))))
 const tokens = computed(() => buildPageTokens(props.page + 1, pageCount.value))
-const jumpInput = ref(String(props.page + 1))
+const jumpInput = ref<string | number>(String(props.page + 1))
 
-watch(() => props.page, next => {
+watch([() => props.page, pageCount], ([next]) => {
   jumpInput.value = String(next + 1)
 })
 
