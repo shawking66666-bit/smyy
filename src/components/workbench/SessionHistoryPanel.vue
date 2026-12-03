@@ -20,7 +20,7 @@
           <button v-for="session in filteredSessions" :key="session.sessionId" type="button"
             class="history-session" :class="{ selected: selectedId === session.sessionId }"
             :aria-pressed="selectedId === session.sessionId" @click="reader.readSession(session.sessionId)">
-            <strong>{{ session.title || session.summary || session.sessionId }}</strong>
+            <strong :title="session.title || session.summary || session.sessionId">{{ session.title || session.summary || session.sessionId }}</strong>
             <span>{{ formatTime(session.updatedAt) }}<span v-if="session.archivedAt"> · 已归档</span></span>
           </button>
         </TransitionGroup>

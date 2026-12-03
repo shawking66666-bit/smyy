@@ -236,7 +236,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
         <div class="ach-main">
           <div class="ach-avatar" aria-hidden="true">{{ page * PAGE_SIZE + index + 1 }}</div>
           <div class="ach-info">
-            <h3 class="ach-title" :title="fullTitleOf(session)">{{ session.title || '未命名赛题' }}</h3>
+            <h3 class="ach-title" :title="fullTitleOf(session)">{{ fullTitleOf(session) }}</h3>
             <div class="ach-meta">
               <span class="ach-stage" :class="{ done: session.done }">{{ stageLabel(session) }}</span>
               <span v-if="userStore.displayName" class="ach-user">{{ userStore.displayName }}</span>
