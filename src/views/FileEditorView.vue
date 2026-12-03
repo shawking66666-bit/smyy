@@ -12,12 +12,12 @@
         <button v-else class="tool-button primary" :disabled="!editable || !canRun" :title="isSupportModule ? '执行模块自身代码，不会自动运行各问求解' : '运行 Ctrl+Enter'" @click="run"><el-icon><VideoPlay /></el-icon>{{ isSupportModule ? '运行模块' : '运行文件' }}</button>
       </div>
     </header>
-    <div v-if="handoff" class="handoff"><el-icon><Connection /></el-icon>{{ handoff.qLabel }}<span>{{ handoff.codeName }}</span><span class="dim">{{ handoff.source === 'case' ? '案例代码已打开 · 本页草稿' : '打开代码后即可运行' }}</span><RouterLink :to="handoff.source === 'case' ? (handoff.protoId ? '/p/' + handoff.protoId : '/') : '/work'">{{ handoff.source === 'case' ? '返回案例' : '返回对话' }}</RouterLink></div>
-    <div v-if="isSupportModule" class="handoff">当前为辅助模块，供运行入口导入使用；运行模块本身通常不会完成求解或生成结果。请在左侧选择对应的运行入口。</div>
+    <div v-if="handoff" class="handoff"><el-icon><Connection /></el-icon><span class="handoff-label">{{ handoff.qLabel }}</span><span>{{ handoff.codeName }}</span><span class="dim">{{ handoff.source === 'case' ? '案例代码已打开 · 本页草稿' : '打开代码后即可运行' }}</span><RouterLink class="handoff-back" :to="handoff.source === 'case' ? (handoff.protoId ? '/p/' + handoff.protoId : '/') : '/work'">{{ handoff.source === 'case' ? '返回案例' : '返回对话' }}</RouterLink></div>
+    <div v-if="isSupportModule" class="handoff warn">当前为辅助模块，供运行入口导入使用；运行模块本身通常不会完成求解或生成结果。请在左侧选择对应的运行入口。</div>
     <!-- 案例带来的赛题数据：不下载就不知道代码在找什么文件（2026-10-23） -->
     <CaseDataBar v-if="caseDataList.length" :files="caseDataList" />
     <div class="ide-body">
-      <IdeSplit direction="horizontal" :initial="23" :min="16" :max="48" storage-key="smyy.ide.solution-width" label="调整文件区宽度">
+      <IdeSplit direction="horizontal" :initial="23" :min="6" :max="48" :collapsed="sidebarOpen ? undefined : 'first'" storage-key="smyy.ide.solution-width" label="调整文件区宽度">
         <template #first>
           <aside class="project-panel">
             <div class="panel-heading"><el-icon><Document /></el-icon><strong>问题代码</strong><span class="count" title="代码文件数">{{ solutionFiles.length }}</span></div>
@@ -54,15 +54,14 @@
           </aside>
         </template>
         <template #second>
-          <IdeSplit direction="vertical" :initial="74" :min="28" :max="82" :collapsed="terminalOpen ? undefined : 'second'" storage-key="smyy.ide.editor-height" label="调整编辑区和终端高度">
+          <IdeSplit direction="vertical" :initial="74" :min="20" :max="94" :collapsed="terminalOpen ? undefined : 'second'" storage-key="smyy.ide.editor-height" label="调整编辑区和终端高度">
             <template #first>
               <div class="editor-panel">
-                <div class="editor-tab"><el-icon><Document /></el-icon><span>{{ currentName || '编辑器' }}</span><span v-if="sandbox.dirty || sandbox.saving" class="edit-state" role="status"><span class="dirty-dot" aria-hidden="true" />{{ sandbox.saving ? '保存中' : '未保存' }}</span><button v-if="sandbox.dirty" class="revert-button" :disabled="busy" @click="revert">还原</button><button class="output-toggle" :aria-expanded="terminalOpen" aria-controls="editor-output" @click="terminalOpen = !terminalOpen"><el-icon :class="{ folded: !terminalOpen }"><ArrowDown /></el-icon>{{ terminalOpen ? '收起输出' : '显示输出' }}</button><span class="language-tag">{{ language }}</span></div>
+                <div class="editor-tab"><button type="button" class="sidebar-toggle" :aria-expanded="sidebarOpen" :title="sidebarOpen ? '收起问题代码栏' : '展开问题代码栏'" @click="sidebarOpen = !sidebarOpen"><el-icon :class="{ folded: !sidebarOpen }"><ArrowDown /></el-icon></button><el-icon><Document /></el-icon><span v-if="sandbox.selectedPath.includes('/')" class="tab-path" :title="sandbox.selectedPath">{{ sandbox.selectedPath.slice(0, sandbox.selectedPath.lastIndexOf('/')) }}/</span><span class="tab-name">{{ currentName || '编辑器' }}</span><span v-if="sandbox.dirty || sandbox.saving" class="edit-state" role="status"><span class="dirty-dot" aria-hidden="true" />{{ sandbox.saving ? '保存中' : '未保存' }}</span><button v-if="sandbox.dirty" class="revert-button" :disabled="busy" @click="revert">还原</button><button class="output-toggle" :aria-expanded="terminalOpen" aria-controls="editor-output" @click="terminalOpen = !terminalOpen"><el-icon :class="{ folded: !terminalOpen }"><ArrowDown /></el-icon>{{ terminalOpen ? '收起输出' : '显示输出' }}</button><span class="language-tag">{{ language }}</span></div>
                 <div v-if="sandbox.selectedPath && !canRun" class="file-note">{{ whyNotRunnable(sandbox.selectedPath) }}</div>
-                <div v-if="sandbox.selectedPath.includes('/')" class="breadcrumb" :title="sandbox.selectedPath">{{ sandbox.selectedPath.slice(0, sandbox.selectedPath.lastIndexOf('/')) }}</div>
                 <Transition name="pane" mode="out-in">
                   <div v-if="!sandbox.selectedPath" key="welcome" class="editor-welcome"><el-icon><Monitor /></el-icon><h2>打开代码 开始求解</h2><p>左侧是智能体生成的逐问解题代码</p><p>选择 Python 文件 运行并查看结果</p><div><kbd>Ctrl</kbd> + <kbd>Enter</kbd><span>运行</span><kbd>Ctrl</kbd> + <kbd>S</kbd><span>保存</span></div></div>
-                  <div v-else-if="sandbox.contentLoading" key="loading" class="panel-empty file-loading" aria-busy="true"><progress aria-label="正在打开文件" /><strong>正在打开文件</strong><small>{{ currentName }}</small></div>
+                  <div v-else-if="sandbox.contentLoading" key="loading" class="panel-empty file-loading" aria-busy="true"><div class="indeterminate-bar" role="progressbar" aria-label="正在打开文件"><span /></div><strong>正在打开文件</strong><small>{{ currentName }}</small></div>
                   <div v-else-if="sandbox.contentError" key="error" class="panel-empty error" role="alert">{{ sandbox.contentError }}<button class="tool-button" @click="retryOpen">重试</button></div>
                   <div v-else-if="unreadable" key="binary" class="panel-empty">{{ sandbox.content?.reason || '此文件不支持文本编辑' }}</div>
                   <CodeEditor v-else :key="sandbox.selectedPath" :model-value="sandbox.content?.content ?? ''" :path="sandbox.selectedPath" :readonly="busy || sandbox.saving" @update:model-value="sandbox.editContent" @run="run" @save="askSave" @cursor="(line, column) => cursor = `${line}:${column}`" />
@@ -71,7 +70,7 @@
             </template>
             <template #second>
               <section id="editor-output" class="terminal-panel">
-                <div class="terminal-header"><div class="terminal-tabs" role="tablist" aria-label="终端类型"><button id="output-tab" role="tab" :aria-selected="terminalTab === 'output'" aria-controls="terminal-content" :class="{ active: terminalTab === 'output' }" @click="terminalTab = 'output'"><el-icon><VideoPlay /></el-icon>运行输出</button><button id="console-tab" role="tab" :aria-selected="terminalTab === 'console'" aria-controls="terminal-content" :class="{ active: terminalTab === 'console' }" @click="terminalTab = 'console'"><el-icon><Cpu /></el-icon>Python 控制台</button></div><span v-if="busy" class="terminal-status">{{ runtimeStatus }}</span><button class="icon-button" title="清空终端输出" aria-label="清空终端输出" :disabled="busy" @click="clearOutput"><el-icon><Delete /></el-icon></button></div>
+                <div class="terminal-header"><div class="terminal-tabs" role="tablist" aria-label="终端类型"><button id="output-tab" role="tab" :aria-selected="terminalTab === 'output'" aria-controls="terminal-content" :class="{ active: terminalTab === 'output' }" @click="terminalTab = 'output'"><el-icon><VideoPlay /></el-icon>运行输出</button><button id="console-tab" role="tab" :aria-selected="terminalTab === 'console'" aria-controls="terminal-content" :class="{ active: terminalTab === 'console' }" @click="terminalTab = 'console'"><el-icon><Cpu /></el-icon>Python 控制台</button></div><span v-if="busy" class="terminal-status">{{ runtimeStatus }}</span><div class="terminal-actions"><button class="icon-button" title="清空终端输出" aria-label="清空终端输出" :disabled="busy" @click="clearOutput"><el-icon><Delete /></el-icon></button><button class="icon-button" title="收起运行输出" aria-label="收起运行输出" @click="terminalOpen = false"><el-icon><ArrowDown /></el-icon></button></div></div>
                 <div id="terminal-content" ref="terminalEl" class="terminal-content" role="tabpanel" :aria-labelledby="terminalTab === 'output' ? 'output-tab' : 'console-tab'" tabindex="0">
                   <div v-if="!(terminalTab === 'output' ? output : consoleOutput).length" class="terminal-placeholder">{{ terminalTab === 'output' ? '运行结果会显示在这里' : '输入 Python 指令 支持访问当前运行后的变量' }}<span>{{ terminalTab === 'output' ? 'Python 3.11 · Ctrl+Enter 运行当前文件' : '示例 print(1 + 1) · 此处执行 Python 语句' }}</span></div>
                   <pre v-for="(item, index) in terminalTab === 'output' ? output : consoleOutput" :key="index" :class="item.stream">{{ item.text }}</pre>
@@ -89,6 +88,9 @@
     <footer class="ide-statusbar"><span><span class="status-dot" :class="{ running: busy }" />{{ busy ? '执行中' : '就绪' }}</span><Transition name="pane" mode="out-in"><span :key="msg" class="status-message" role="status">{{ msg || (isPython(sandbox.selectedPath) ? targetHint : '选择文件后编辑运行') }}</span></Transition><span>{{ language }}</span><span>UTF-8</span><span>行 列 {{ cursor }}</span></footer>
     <Transition name="dialog">
       <div v-if="confirming" class="mask" @click.self="closeConfirm"><div class="save-dialog" role="dialog" aria-modal="true" aria-labelledby="save-title" @keydown="onDialogKeydown"><el-icon><DocumentChecked /></el-icon><h2 id="save-title">{{ editingDraft ? '保存到本次沙箱' : '保存到产物目录' }}</h2><p>{{ editingDraft ? '案例代码以本页草稿打开，保存只在本页生效，不写入会话产物' : '将覆盖智能体生成的原始文件' }}</p><code>{{ sandbox.selectedPath }}</code><div class="dialog-actions"><button ref="cancelButton" class="tool-button" @click="closeConfirm">取消</button><button class="tool-button primary" @click="doSave">确认保存</button></div></div></div>
+    </Transition>
+    <Transition name="dialog">
+      <div v-if="discardTarget" class="mask" @click.self="closeDiscard"><div class="save-dialog" role="dialog" aria-modal="true" aria-labelledby="discard-title" @keydown="onDiscardKeydown"><el-icon><Document /></el-icon><h2 id="discard-title">放弃未保存修改？</h2><p>当前文件有未保存的编辑内容，切换后修改将不会保留。</p><code>{{ sandbox.selectedPath }}</code><div class="dialog-actions"><button ref="discardCancelButton" class="tool-button" @click="closeDiscard">取消</button><button class="tool-button primary" @click="confirmDiscard">放弃修改并切换</button></div></div></div>
     </Transition>
     <WorkspacePanel
       :open="workspaceOpen"
@@ -135,6 +137,8 @@ const ps = useProblemSessionStore()
 const msg = ref('')
 const confirming = ref(false)
 const cancelButton = ref<HTMLButtonElement>()
+const discardTarget = ref<ArtifactNode | null>(null)
+const discardCancelButton = ref<HTMLButtonElement>()
 let dialogTrigger: HTMLElement | null = null
 const cursor = ref('1:1')
 const pythonBusy = ref(false)
@@ -152,6 +156,7 @@ const pythonVersion = ref('')
 const engineName = ref<'' | 'jupyter' | 'pyodide'>('')
 const runtimeStatus = ref('执行环境待连接')
 const terminalTab = ref<'output' | 'console'>('output')
+const sidebarOpen = ref(true)
 const terminalOpen = ref(true)
 watch(busy, running => { if (running) terminalOpen.value = true })
 const terminalEl = ref<HTMLElement>()
@@ -422,9 +427,29 @@ async function autoOpen() {
 }
 function pick(node: ArtifactNode) {
   if (node.path === sandbox.selectedPath || sandbox.saving || busy.value) return
-  if (sandbox.dirty && !window.confirm('当前文件有未保存的修改 确定放弃修改并切换文件吗')) return
+  if (sandbox.dirty) {
+    dialogTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    discardTarget.value = node
+    void nextTick(() => discardCancelButton.value?.focus())
+    return
+  }
   cursor.value = '1:1'
   void sandbox.openFile(node)
+}
+function closeDiscard() {
+  discardTarget.value = null
+  void nextTick(() => dialogTrigger?.focus())
+}
+function confirmDiscard() {
+  const target = discardTarget.value
+  discardTarget.value = null
+  if (!target) return
+  cursor.value = '1:1'
+  void sandbox.openFile(target)
+}
+function onDiscardKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') { closeDiscard(); return }
+  onDialogKeydown(event)
 }
 function retryOpen() { const node = files.value.find(file => file.path === sandbox.selectedPath); if (node) void sandbox.openFile(node) }
 function openWorkspace(): void {
@@ -777,7 +802,7 @@ onBeforeUnmount(() => { lifecycle++; attachmentSyncController?.abort(); stopRun(
 .el-icon { display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; flex-shrink: 0; :deep(svg) { width: 1em; height: 1em; } }
 .file-note { padding: 5px 16px; color: var(--c-muted); font-size: 11px; background: var(--c-bg); }
 .editor-view { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--c-surface); color: var(--c-ink); --accent: var(--c-primary); font-size: 12px; animation: workspace-in .25s ease both; }
-.ide-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 10px 18px; border-bottom: 1px solid var(--c-line); }
+.ide-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 16px; border-bottom: 1px solid var(--c-line); }
 .ide-title, .toolbar-actions, .tool-button, .interpreter, .panel-heading, .editor-tab, .terminal-header, .terminal-tabs, .project-footer, .ide-statusbar, .handoff { display: flex; align-items: center; gap: 8px; }
 .ide-title { font-size: 15px; white-space: nowrap; .el-icon { font-size: 19px; color: var(--accent); } }
 .session-tag, .count { font-size: 11px; font-weight: 400; border-radius: 4px; background: var(--c-bg); color: var(--c-muted); padding: 3px 6px; }
@@ -791,25 +816,25 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .tool-button { border: 1px solid var(--c-line); border-radius: 6px; padding: 7px 11px; background: var(--c-surface); color: var(--c-ink-2); white-space: nowrap; &:hover { background: var(--c-bg); } &.primary { color: var(--c-surface); border-color: var(--accent); background: var(--accent); &:hover { background: var(--c-primary-ink); } } &.stop { color: var(--c-error); border-color: var(--c-error-soft); } &.target-on { color: var(--c-primary-ink); border-color: var(--c-primary-soft); background: var(--c-primary-soft); } }
 .interpreter { border: 1px solid var(--c-line); padding: 6px 10px; border-radius: 5px; color: var(--c-muted); &.ready { color: var(--c-primary-ink); } }
 .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c-muted); .ready &, &.running { background: var(--c-primary); } &.running { animation: pulse 1s ease infinite; } }
-.handoff { padding: 8px 18px; border-bottom: 1px solid var(--c-primary-soft); background: var(--c-primary-soft); color: var(--c-primary-ink); a { margin-left: auto; color: inherit; } }
+.handoff { min-height: 32px; padding: 4px 16px; border-bottom: 1px solid var(--c-line); background: var(--c-primary-soft); color: var(--c-primary-ink); font-size: 12px; &.warn { background: var(--c-warn-soft); border-bottom-color: var(--c-warn-line); color: var(--c-warn-ink); } .handoff-label { font-weight: 600; } .handoff-back { margin-left: auto; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--c-line-strong); background: var(--c-surface); color: var(--c-primary-ink); font-size: 11px; text-decoration: none; white-space: nowrap; &:hover { border-color: var(--c-primary); background: var(--c-bg); } } }
 .dim { color: var(--c-muted); }
 .ide-body { position: relative; flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); }
 .project-panel, .editor-panel, .terminal-panel { height: 100%; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .project-panel { background: var(--c-bg); }
-.panel-heading { min-height: 42px; padding: 0 14px; border-bottom: 1px solid var(--c-line); .count { margin-left: auto; } }
+.panel-heading { min-height: 42px; padding: 0 12px; border-bottom: 1px solid var(--c-line); min-width: 0; overflow: hidden; strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .count { margin-left: auto; flex-shrink: 0; } }
 .solution-hint { padding-bottom: 6px; }
 /* 两行 = 2×行高 1.75em + 上内边距。不用 line-clamp：它遇到 <br> 会算错高度，第三行残影会漏出来 */
 .solution-caption { margin: 0; padding: 16px 16px 6px; color: var(--c-muted); font-size: 11px; line-height: 1.75; overflow: hidden; max-height: calc(3.5em + 16px); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 4px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 4px), transparent); transition: max-height .34s cubic-bezier(.32,.72,.28,1); }
 .solution-hint.is-open .solution-caption { max-height: 40em; -webkit-mask-image: none; mask-image: none; }
 .hint-toggle { display: flex; align-items: center; gap: 3px; margin: 0 14px 0 auto; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--c-muted); font-family: inherit; font-size: 11px; cursor: pointer; transition: color .18s, background .18s; &:hover { color: var(--c-primary-ink); background: var(--c-primary-soft); } .el-icon { font-size: 11px; transition: transform .28s cubic-bezier(.32,.72,.28,1); } }
 .solution-hint.is-open .hint-toggle .el-icon { transform: rotate(180deg); }
-.solution-list { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 16px; }
+.solution-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 10px 16px; }
 .question-group { margin-top: 8px; }
 .editor-view { font-family: var(--font-sans); }
 .tool-button, .interpreter { min-height: 34px; }
-.question-label { display: flex; align-items: center; gap: 8px; padding: 0 6px 8px; color: var(--c-ink-2); font-size: 12px; font-weight: 600; }
-.question-count { margin-left: auto; font-size: 10px; font-weight: 400; color: var(--c-muted); }
-.solution-choice { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 46px; margin-bottom: 5px; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--c-ink-2); text-align: left; &:hover { background: var(--c-surface); border-color: var(--c-line); } &.selected { background: var(--c-primary-soft); border-color: var(--c-line-strong); color: var(--c-primary-ink); box-shadow: var(--shadow-sm); } }
+.question-label { display: flex; align-items: center; gap: 8px; padding: 0 6px 8px; color: var(--c-ink-2); font-size: 12px; font-weight: 600; min-width: 0; span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.question-count { margin-left: auto; flex-shrink: 0; font-size: 10px; font-weight: 400; color: var(--c-muted); }
+.solution-choice { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; overflow: hidden; min-height: 46px; margin-bottom: 5px; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--c-ink-2); text-align: left; &:hover { background: var(--c-surface); border-color: var(--c-line); } &.selected { background: var(--c-primary-soft); border-color: var(--c-line-strong); color: var(--c-primary-ink); box-shadow: var(--shadow-sm); } }
 .python-mark { display: flex; align-items: center; justify-content: center; width: 26px; height: 28px; flex-shrink: 0; color: var(--c-primary); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 6px; }
 .solution-info { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .solution-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
@@ -821,27 +846,30 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .file-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: 8px; }
 .file-loading strong { font-size: 13px; font-weight: 500; color: var(--c-ink); }
 .file-loading small { max-width: 100%; overflow-wrap: anywhere; }
-.file-loading progress { width: 112px; height: 6px; accent-color: var(--c-primary); }
-.project-footer { border-top: 1px solid var(--c-line); color: var(--c-muted); padding: 10px 12px; font-size: 11px; }
-.editor-tab { min-height: 41px; padding: 0 16px; background: var(--c-bg); border-bottom: 1px solid var(--c-line); > .el-icon { color: var(--c-primary); } > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.indeterminate-bar { position: relative; width: 136px; height: 4px; border-radius: 999px; background: var(--c-primary-soft); overflow: hidden; }
+.indeterminate-bar span { position: absolute; inset: 0 auto 0 0; width: 42%; border-radius: inherit; background: linear-gradient(90deg, var(--c-primary), var(--c-blue-light)); animation: file-load-slide 1.15s ease-in-out infinite; }
+@keyframes file-load-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+.project-footer { border-top: 1px solid var(--c-line); color: var(--c-muted); padding: 10px 12px; font-size: 11px; min-width: 0; overflow: hidden; span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.editor-tab { min-height: 36px; padding: 0 14px; background: var(--c-bg); border-bottom: 1px solid var(--c-line); > .el-icon { color: var(--c-primary); } .tab-path { color: var(--c-muted); font-size: 11px; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; } .tab-name { font-weight: 600; color: var(--c-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-surface); color: var(--c-ink-2); padding: 0; &:hover { border-color: var(--c-primary); color: var(--c-primary-ink); background: var(--c-primary-soft); } .el-icon { transform: rotate(90deg); transition: transform .18s ease; &.folded { transform: rotate(-90deg); } } }
 .language-tag { margin-left: auto; color: var(--c-muted); font-size: 11px; }
 .output-toggle { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; margin-left: auto; padding: 4px 7px; border: 1px solid var(--c-line); border-radius: var(--radius-sm); color: var(--c-ink-2); background: var(--c-surface); white-space: nowrap; font-size: 11px; }
 .output-toggle + .language-tag { margin-left: 4px; }
 .output-toggle .folded { transform: rotate(180deg); }
 @media (prefers-reduced-motion: no-preference) { .output-toggle .el-icon { transition: transform .18s ease; } }
 .revert-button { border: 0; background: transparent; color: var(--c-muted); padding: 4px 6px; }
-.breadcrumb { min-height: 29px; padding: 6px 16px; color: var(--c-muted); border-bottom: 1px solid var(--c-bg); font-size: 11px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .editor-welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--c-muted); padding: 20px; > .el-icon { color: var(--c-line-strong); font-size: 48px; margin-bottom: 18px; } h2 { font-size: 18px; font-weight: 500; color: var(--c-ink-2); margin: 0 0 16px; } p { margin: 4px 0; } > div { display: flex; align-items: center; gap: 5px; margin-top: 24px; font-size: 11px; } kbd { border: 1px solid var(--c-line); border-radius: 3px; padding: 2px 5px; } div span { margin: 0 10px 0 3px; } }
 .panel-empty { padding: 24px 14px; text-align: center; color: var(--c-muted); line-height: 1.8; small { display: block; font-size: 11px; } .tool-button { margin: 10px auto; } &.error { color: var(--c-error); } }
-.terminal-header { min-height: 39px; background: var(--c-bg); border-bottom: 1px solid var(--c-line); padding-right: 8px; }
-.terminal-tabs { height: 39px; gap: 0; button { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; color: var(--c-muted); background: transparent; white-space: nowrap; &.active { color: var(--c-primary); border-bottom-color: var(--c-primary); background: var(--c-surface); } } }
-.terminal-status { margin-left: auto; color: var(--c-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; border: 0; border-radius: 4px; color: var(--c-muted); background: transparent; &:hover { background: var(--c-line); } }
-.terminal-content { flex: 1; min-height: 0; overflow: auto; padding: 12px 18px; font: 12px/1.7 'Cascadia Code', Consolas, monospace; background: var(--c-surface); pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .stderr { color: var(--c-error); } .system { color: var(--c-muted); } }
-.terminal-placeholder { color: var(--c-muted); padding-top: 5px; span { display: block; margin-top: 5px; color: var(--c-muted); font-size: 11px; } }
-.console-input { display: flex; align-items: center; gap: 10px; padding: 4px 12px; border-top: 1px solid var(--c-bg); font: 12px Consolas, monospace; label { color: var(--c-primary); } input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 8px 0; color: var(--c-ink); background: transparent; } }
-.generated-files { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-height: 90px; overflow: auto; padding: 7px 14px; background: var(--c-bg); color: var(--c-muted); font-size: 11px; a { display: inline-flex; align-items: center; gap: 4px; color: var(--c-primary); text-decoration: none; padding: 3px 5px; border-radius: 3px; &:hover { background: var(--c-primary-soft); } } }
-.ide-statusbar { min-height: 28px; padding: 4px 14px; border-top: 1px solid var(--c-line); color: var(--c-muted); gap: 18px; font-size: 11px; > span { white-space: nowrap; } .status-message { flex: 1; overflow: hidden; text-overflow: ellipsis; } }
+.terminal-header { flex-shrink: 0; min-height: 36px; background: #183037; border-bottom: 1px solid #26444c; padding-right: 8px; }
+.terminal-tabs { height: 36px; gap: 0; margin-right: auto; button { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; color: #9db9ba; background: transparent; white-space: nowrap; &:hover { color: #d9ece9; } &.active { color: #e6f6f3; border-bottom-color: var(--c-primary); background: #102329; } } }
+.terminal-status { color: #8eb3b7; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 4px; color: #9db9ba; background: transparent; &:hover:not(:disabled) { background: #26444c; color: #e6f6f3; } }
+.terminal-content { flex: 1; min-height: 0; overflow: auto; padding: 12px 18px; font: 12px/1.7 'Cascadia Code', Consolas, monospace; background: #102329; color: #d9ece9; pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .stderr { color: #ffaba0; } .system { color: #7fa7ab; } }
+.terminal-placeholder { color: #7fa7ab; padding-top: 5px; span { display: block; margin-top: 5px; color: #638a8f; font-size: 11px; } }
+.console-input { display: flex; align-items: center; gap: 10px; padding: 4px 12px; background: #142a30; border-top: 1px solid #244047; font: 12px Consolas, monospace; label { color: #2dd4bf; font-weight: 700; } input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 8px 0; color: #e6f6f3; background: transparent; &::placeholder { color: #6e9499; } } }
+.generated-files { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-height: 90px; overflow: auto; padding: 8px 14px; background: #152d34; border-top: 1px solid #244047; color: #9db9ba; font-size: 11px; a { display: inline-flex; align-items: center; gap: 4px; color: #7ee7d9; text-decoration: none; padding: 4px 10px; border-radius: 999px; background: rgba(18, 165, 148, 0.16); border: 1px solid rgba(18, 165, 148, 0.36); &:hover { background: rgba(18, 165, 148, 0.28); color: #b5f5ec; border-color: rgba(18, 165, 148, 0.55); } } }
+.ide-statusbar { min-height: 28px; padding: 4px 14px; border-top: 1px solid var(--c-line); background: var(--c-bg); color: var(--c-muted); gap: 18px; font-size: 11px; > span { white-space: nowrap; } .status-message { flex: 1; overflow: hidden; text-overflow: ellipsis; } }
 .mask { position: fixed; inset: 0; background: #0f172a55; display: flex; align-items: center; justify-content: center; z-index: 1000; backdrop-filter: blur(3px); }
 .save-dialog { width: min(420px, calc(100vw - 32px)); padding: 28px; background: var(--c-surface); border-radius: 12px; box-shadow: 0 20px 80px #0f172a33; > .el-icon { font-size: 26px; color: var(--c-primary); } h2 { font-size: 18px; margin: 15px 0; } p { color: var(--c-muted); } code { display: block; color: var(--c-ink-2); padding: 12px; background: var(--c-bg); border-radius: 6px; overflow-wrap: anywhere; } }
 .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; }
@@ -854,6 +882,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .dialog-enter-from, .dialog-leave-to { opacity: 0; .save-dialog { transform: scale(.97) translateY(6px); } }
 @keyframes workspace-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes pulse { 50% { opacity: .35; } }
-@media(max-width: 760px) { .solution-caption { padding: 12px 8px 4px; } .solution-list { padding: 0 5px 12px; } .solution-choice { gap: 5px; padding: 7px 5px; } .python-mark { display: none; } .question-label { padding-left: 3px; } .question-count { display: none; } .panel-heading { padding: 0 8px; gap: 5px; white-space: nowrap; } .project-footer { padding: 8px; } .ide-toolbar { padding: 8px; gap: 6px; } .ide-title { font-size: 13px; } .session-tag, .interpreter, .toolbar-actions .tool-button span, .handoff .dim { display: none; } .toolbar-actions { gap: 5px; } .tool-button { padding: 6px 8px; } .terminal-tabs button { padding: 0 8px; } .ide-statusbar { gap: 8px; padding: 4px 8px; } .ide-statusbar > span:last-child { display: none; } }
+@media(max-width: 760px) { .solution-caption { padding: 12px 8px 4px; } .solution-list { padding: 0 5px 12px; } .solution-choice { gap: 5px; padding: 7px 5px; } .python-mark { display: none; } .question-label { padding-left: 3px; } .question-count { display: none; } .panel-heading { padding: 0 8px; gap: 5px; white-space: nowrap; } .project-footer { padding: 8px; } .ide-toolbar { padding: 8px; gap: 6px; } .ide-title { font-size: 13px; } .session-tag, .interpreter, .toolbar-actions .tool-button span, .handoff .dim, .tab-path { display: none; } .toolbar-actions { gap: 5px; } .tool-button { padding: 6px 8px; } .terminal-tabs button { padding: 0 8px; } .ide-statusbar { gap: 8px; padding: 4px 8px; } .ide-statusbar > span:last-child { display: none; } }
 @media(prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>

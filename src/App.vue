@@ -13,13 +13,6 @@
         <span class="sub">沙箱工作台</span>
       </div>
 
-      <nav class="nav">
-        <!-- 工作台（/sandbox/work）由站点对话的「进入沙箱运行」进入；这里保留
-             产物浏览与文件编辑两个可直接打开的常驻入口。 -->
-        <RouterLink v-if="sandbox.problemId" :to="`/sandbox/artifacts/${sandbox.problemId}`">产物浏览</RouterLink>
-        <RouterLink v-if="sandbox.problemId" :to="`/sandbox/editor/${sandbox.problemId}`">文件编辑</RouterLink>
-      </nav>
-
       <div class="right">
         <span v-if="sandbox.isMock" class="mock-flag" title="后端未就绪，当前为本地演示数据">MOCK 演示数据</span>
         <span v-else class="live-flag" title="已对接真实后端">真实后端</span>
@@ -99,31 +92,6 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
   }
 }
 
-.nav {
-  display: flex;
-  gap: 4px;
-
-  a {
-    padding: 4px 12px;
-    border-radius: var(--radius-sm);
-    color: var(--c-ink-2);
-    text-decoration: none;
-    font-size: 13px;
-    transition: all 0.15s ease;
-
-    &:hover {
-      background: var(--c-primary-soft);
-      color: var(--c-primary-ink);
-    }
-
-    &.router-link-active {
-      background: var(--c-primary-soft);
-      color: var(--c-primary-ink);
-      font-weight: 600;
-    }
-  }
-}
-
 .right {
   margin-left: auto;
   display: flex;
@@ -197,8 +165,6 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
   }
 
   .brand .sub { display: none; }
-  .nav { order: 3; width: 100%; overflow-x: auto; }
-  .nav a { white-space: nowrap; min-height: 36px; display: inline-flex; align-items: center; }
   .right { flex-wrap: wrap; justify-content: flex-end; }
 }
 </style>

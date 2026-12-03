@@ -14,7 +14,7 @@
 
     <div v-if="msg" :class="['notice', { error: isError }]">{{ msg }}</div>
 
-    <nav v-if="tabs.length" class="tabs">
+    <nav v-if="tabs.length" ref="tabsEl" class="tabs">
       <button
         v-for="item in tabs"
         :key="item.key"
@@ -73,7 +73,7 @@
         </div>
         <table class="table">
           <thead>
-            <tr><th>时间</th><th>姓名</th><th>用户 ID</th><th>类型</th><th class="num">变动</th><th class="num">变动后</th><th>操作人</th><th>备注</th></tr>
+            <tr><th>时间</th><th>姓名</th><th>用户 ID</th><th>类型</th><th class="num">个人积分</th><th class="num">团队积分</th><th class="num">个人余额</th><th>操作人</th><th>备注</th></tr>
           </thead>
           <tbody>
             <tr v-for="row in ledger" :key="row.id">
@@ -81,19 +81,13 @@
               <td class="who">{{ row.userName || '—' }}</td>
               <td class="mono small">{{ row.userId }}</td>
               <td><span class="chip">{{ row.type }}</span></td>
-              <!-- 团队额度支付时个人余额不动，变动列显示团队额度实际扣除的积分 -->
-              <td :class="['num', row.delta > 0 ? 'plus' : row.delta === 0 && !row.teamDelta ? 'muted' : 'minus']">
-                <template v-if="row.delta === 0 && row.teamDelta">
-                  {{ row.teamDelta }}
-                  <i class="tag-team">团队额度</i>
-                </template>
-                <template v-else>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</template>
-              </td>
+              <td class="num" :class="row.delta > 0 ? 'plus' : row.delta < 0 ? 'minus' : 'muted'">{{ signed(row.delta) }}</td>
+              <td class="num" :class="(row.teamDelta ?? 0) < 0 ? 'minus' : 'muted'">{{ signed(row.teamDelta ?? 0, true) }}</td>
               <td class="num">{{ row.balanceAfter }}</td>
               <td class="muted">{{ row.operator || '系统' }}</td>
               <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
             </tr>
-            <tr v-if="!ledger.length"><td colspan="8" class="empty">暂无符合条件的流水</td></tr>
+            <tr v-if="!ledger.length"><td colspan="9" class="empty">暂无符合条件的流水</td></tr>
           </tbody>
         </table>
         <FullPager
@@ -112,7 +106,7 @@
         <div class="panel-head">
           <h2>积分配置</h2>
           <span class="hint">
-            改价只影响之后的行为，已解锁真题 / 已扣费新题不追溯；充值换算率调整也只影响之后的新订单
+            改价只影响之后的行为，已解锁真题 / 已解锁资料打包下载 / 已扣费新题不追溯；充值换算率调整也只影响之后的新订单
           </span>
         </div>
         <table class="table">
@@ -428,13 +422,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
 import FullPager from '@/components/common/FullPager.vue'
 import { PERM, type PermissionCode } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
+import { preserveStickyNavScroll } from '@/utils/tabScroll'
 import {
   memberApi,
   memberAdminApi,
@@ -446,6 +441,7 @@ import {
   type RuleLogItem,
 } from '@/api/member'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
+import { useMemberStore } from '@/stores/member'
 import { ledgerRemarkText } from '@/utils/caseTitle'
 import { formatLocalMinute } from '@/utils/datetime'
 
@@ -471,6 +467,7 @@ const TAB_DEFS: { key: TabKey; label: string; permission: PermissionCode }[] = [
 const tabs = computed(() => TAB_DEFS.filter((item) => canOrAdmin(item.permission)))
 /** 默认落在第一个有权限的页签；一个都没有时留空，靠模板的空态提示 */
 const tab = ref<TabKey | ''>(TAB_DEFS.find((item) => canOrAdmin(item.permission))?.key ?? '')
+const tabsEl = ref<HTMLElement | null>(null)
 
 interface AdminLedgerRow {
   id: string
@@ -594,6 +591,12 @@ function notify(text: string, error = false): void {
 function short(value: string | null | undefined): string {
   if (!value) return '—'
   return formatLocalMinute(value)
+}
+
+/** 台账拆分列：个人积分保留 0，团队积分没扣时显示破折号。 */
+function signed(value: number, blankWhenZero = false): string {
+  if (value === 0 && blankWhenZero) return '—'
+  return value > 0 ? `+${value}` : String(value)
 }
 
 function inviteStatus(status: string): string {
@@ -854,6 +857,8 @@ async function switchTab(next: TabKey): Promise<void> {
   // 页签是权限码驱动的，无权限的页签既渲染不出来也切不进去
   if (!tabs.value.some((item) => item.key === next)) return
   tab.value = next
+  await nextTick()
+  preserveStickyNavScroll(tabsEl.value)
   try {
     /* 进入列表 tab 一律回第 1 页：审批动作随时可能发生，停留旧页会看不到最新数据 */
     if (next === 'ledger') await loadLedger()
@@ -908,6 +913,7 @@ async function saveRule(rule: RuleItem): Promise<void> {
     await memberAdminApi.updateRule(rule.key, ruleDrafts[rule.key], reason)
     ruleReasons[rule.key] = ''
     await loadRules()
+    void useMemberStore().refresh()
     notify('已保存，对之后的行为生效')
   } catch (e) {
     notify(e instanceof Error ? e.message : '保存失败', true)
@@ -1009,10 +1015,20 @@ onMounted(async () => {
   margin-left: auto;
 }
 .tabs {
+  position: sticky;
+  top: 66px;
+  z-index: 30;
   display: flex;
   gap: 6px;
   margin: 18px 0;
+  padding-top: 4px;
+  background: var(--c-bg, #f3fafa);
   border-bottom: 1px solid #dcede0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 .tab {
   padding: 10px 16px;
@@ -1024,6 +1040,7 @@ onMounted(async () => {
   cursor: pointer;
   border-bottom: 2px solid transparent;
   font-family: inherit;
+  white-space: nowrap;
 }
 .tab.on {
   color: #0b6e68;
@@ -1452,6 +1469,11 @@ onMounted(async () => {
   .apps-table th:nth-child(n),
   .rch-table th:nth-child(n) {
     width: auto;
+  }
+}
+@media (max-width: 820px) {
+  .tabs {
+    top: 60px;
   }
 }
 </style>

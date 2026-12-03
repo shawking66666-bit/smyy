@@ -1,11 +1,12 @@
 import JSZip from 'jszip'
+import { extOf } from '@/api/attachment'
 import { http, rawFetchWithAuth, ApiError } from '@/api/http'
 import { fetchArtifactBytes } from '@/api/artifact'
 import { fetchSessionRunStatus, sessionHasWork, listSessions } from '@/api/session'
 import { flattenFiles, pickMainFiles, type ArtifactFile } from '@/utils/analysis/artifact/render'
 import { taskScope } from '@/stores/taskScope'
 import { resolveQuestionAnalyses } from '@/utils/analysis/artifact/questionAnalysis'
-import type { ArtifactNode } from '@/types/sandbox'
+import { ALLOWED_EXTENSIONS, type ArtifactNode } from '@/types/sandbox'
 
 export type SavedCategory = 'analysis' | 'code' | 'animation' | 'paper'
 export interface SavedAchievement {
@@ -146,4 +147,119 @@ export function autoSaveAchievements(agentId: string, sessionId: string, tree: A
       sessions.find(item => item.sessionId === sessionId)?.title || '未命名赛题', tree, previous)
     if (taskScope.value?.key === identity) savedSnapshots.set(key, signature)
   })().catch(() => { /* 成果页按服务器实际记录展示未保存，手动保存可重试 */ }).finally(() => saving.delete(key))
+}
+
+const DEFAULT_CARRY_OVER_MAX_FILES = 20
+
+const MIME_BY_EXT: Record<string, string> = {
+  txt: 'text/plain',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  json: 'application/json',
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
+  py: 'text/x-python',
+  js: 'text/javascript',
+  ts: 'text/typescript',
+  tsx: 'text/tsx',
+  jsx: 'text/jsx',
+  html: 'text/html',
+  css: 'text/css',
+  sql: 'application/sql',
+  xml: 'application/xml',
+  yaml: 'application/yaml',
+  yml: 'application/yaml',
+  sh: 'application/x-sh',
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+}
+
+function mimeForExtension(ext: string): string {
+  return MIME_BY_EXT[ext] ?? 'application/octet-stream'
+}
+
+function allowedExtension(name: string): string | null {
+  const raw = extOf(name)
+  if (!raw) return null
+  const normalized = raw === 'htm' ? 'html' : raw
+  return (ALLOWED_EXTENSIONS as readonly string[]).includes(normalized) ? normalized : null
+}
+
+function uniqueFileName(rawPath: string, category: SavedCategory, ext: string, used: Set<string>): string {
+  const rawBase = rawPath.split('/').pop() || `file.${ext}`
+  const base = ext === 'html' && /\.htm$/i.test(rawBase) ? rawBase.replace(/\.htm$/i, '.html') : rawBase
+  if (!used.has(base.toLowerCase())) {
+    used.add(base.toLowerCase())
+    return base
+  }
+  const prefixed = `${category}_${base}`
+  if (!used.has(prefixed.toLowerCase())) {
+    used.add(prefixed.toLowerCase())
+    return prefixed
+  }
+  const dot = prefixed.lastIndexOf('.')
+  const stem = dot > 0 ? prefixed.slice(0, dot) : prefixed
+  const suffix = dot > 0 ? prefixed.slice(dot) : ''
+  let index = 2
+  while (used.has(`${stem}_${index}${suffix}`.toLowerCase())) index += 1
+  const candidate = `${stem}_${index}${suffix}`
+  used.add(candidate.toLowerCase())
+  return candidate
+}
+
+/**
+ * 从已保存成果的 zip 包中解压出后端附件白名单支持的文件列表，
+ * 优先提取每类的 mainEntry 主文件，跳过 .zip / 视频等非白名单格式和超大文件。
+ */
+export async function extractCarryOverFiles(
+  items: SavedAchievement[],
+  readArchive: (item: SavedAchievement) => Promise<Blob>,
+  options?: { maxBytes?: number; maxFiles?: number },
+): Promise<File[]> {
+  const maxFiles = Math.max(1, options?.maxFiles ?? DEFAULT_CARRY_OVER_MAX_FILES)
+  const maxBytes = options?.maxBytes
+  const out: File[] = []
+  const usedNames = new Set<string>()
+
+  for (const item of items) {
+    if (out.length >= maxFiles) break
+    const blob = await readArchive(item)
+    const buffer = await blob.arrayBuffer()
+    try {
+      const zip = await JSZip.loadAsync(buffer)
+      const entries = Object.values(zip.files)
+        .filter(entry => !entry.dir)
+        .sort((a, b) => {
+          const aMain = item.mainEntry && a.name === item.mainEntry ? 0 : 1
+          const bMain = item.mainEntry && b.name === item.mainEntry ? 0 : 1
+          return aMain - bMain || a.name.localeCompare(b.name)
+        })
+      for (const entry of entries) {
+        if (out.length >= maxFiles) break
+        const ext = allowedExtension(entry.name)
+        if (!ext) continue
+        const bytes = await entry.async('uint8array')
+        if (maxBytes !== undefined && bytes.byteLength > maxBytes) continue
+        const copy = new Uint8Array(bytes.byteLength)
+        copy.set(bytes)
+        const name = uniqueFileName(entry.name, item.category, ext, usedNames)
+        out.push(new File([copy], name, { type: mimeForExtension(ext) }))
+      }
+    } catch {
+      const ext = allowedExtension(item.fileName || '')
+      if (!ext) continue
+      if (maxBytes !== undefined && buffer.byteLength > maxBytes) continue
+      const name = uniqueFileName(item.fileName, item.category, ext, usedNames)
+      out.push(new File([buffer], name, { type: mimeForExtension(ext) }))
+    }
+  }
+  return out
 }

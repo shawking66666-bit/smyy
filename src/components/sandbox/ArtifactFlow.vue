@@ -2,21 +2,22 @@
   <div class="flow">
     <!-- 只在还没有任何图时占位：产物树每次轮询都会变一次，若一直用 loading 盖住，
          流程图会被反复拆掉重建，滚动位置也跟着回顶 -->
-    <div v-if="loading && !graph" class="flow-hint">正在梳理流程…</div>
+    <div v-if="loading && !graph" class="flow-state" aria-busy="true">
+      <div class="indeterminate-bar" role="progressbar" aria-label="正在梳理流程"><span /></div>
+      <strong>正在梳理流程</strong>
+      <p>正在分析解题步骤与输入输出关系</p>
+    </div>
 
-    <div v-else-if="!graph || (!graph.steps.length && !graph.datasets.length)" class="flow-hint">
-      <strong>还没有可以梳理的东西</strong><br />
-      跑一段解题代码之后，这里会按「数据 → 每一步 → 产物」把流程画出来。
+    <div v-else-if="!graph || (!graph.steps.length && !graph.datasets.length)" class="flow-state">
+      <el-icon><Folder /></el-icon>
+      <strong>还没有可以梳理的东西</strong>
+      <p>跑一段解题代码之后，这里会按「数据 → 每一步 → 产物」把流程画出来。</p>
     </div>
 
     <div v-else class="flow-canvas">
       <p class="flow-lead">
         <template v-if="graph.byDir">按产物目录归并的流程（这段会话里没有可分析的代码）</template>
         <template v-else>共 {{ graph.steps.length }} 段代码 · 输入输出为静态推断，实际读写以运行为准</template>
-        <button class="flow-refresh" type="button" :disabled="refreshing" @click="refreshAll">
-          <el-icon :class="{ spin: refreshing }"><Refresh /></el-icon>
-          {{ refreshing ? '读取中' : '重新读取' }}
-        </button>
       </p>
       <p v-if="openHint" class="flow-hint-line" role="status">{{ openHint }}</p>
 
@@ -154,7 +155,7 @@
  * 和代码正文里的读写调用静态推出来，换一道赛题同样成立。
  */
 import { computed, ref, watch } from 'vue'
-import { Document, Grid, Picture, Refresh, Tickets } from '@element-plus/icons-vue'
+import { Document, Folder, Grid, Picture, Tickets } from '@element-plus/icons-vue'
 
 import { fetchArtifactContent } from '@/api/artifact'
 import { sandboxWorkspaceApi } from '@/api/sandboxWorkspace'
@@ -525,15 +526,63 @@ function fmtSize(bytes?: number): string {
   padding: 12px 12px 22px;
 }
 
-.flow-hint {
-  padding: 18px 14px;
+.flow-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 200px;
+  padding: 28px 20px;
+  text-align: center;
   color: var(--c-muted);
-  font-size: 13px;
-  line-height: 1.9;
+  font-size: 12.5px;
+
+  > .el-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius);
+    background: var(--c-primary-soft);
+    color: var(--c-primary-ink);
+    font-size: 22px;
+  }
 
   strong {
-    color: var(--c-ink-2);
+    color: var(--c-ink);
+    font-size: 14px;
+    font-weight: 600;
   }
+
+  p {
+    margin: 0;
+    max-width: 360px;
+    line-height: 1.7;
+  }
+}
+
+.indeterminate-bar {
+  position: relative;
+  width: 136px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--c-primary-soft);
+  overflow: hidden;
+
+  span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 42%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--c-primary), var(--c-blue-light));
+    animation: flow-load-slide 1.15s ease-in-out infinite;
+  }
+}
+
+@keyframes flow-load-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
 }
 
 .flow-lead {
@@ -543,38 +592,7 @@ function fmtSize(bytes?: number): string {
   margin: 0 0 11px;
   padding-left: 2px;
   color: var(--c-muted);
-  font-size: 12.5px;
-}
-
-.flow-refresh {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  padding: 2px 10px;
-  border: 1px solid var(--c-line-strong);
-  border-radius: 999px;
-  background: var(--c-surface);
-  color: var(--c-ink-2);
   font-size: 12px;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    border-color: var(--c-primary);
-    color: var(--c-primary-ink);
-    background: var(--c-primary-soft);
-  }
-
-  &:disabled { cursor: progress; opacity: 0.7; }
-}
-
-.spin {
-  animation: flow-spin 0.9s linear infinite;
-}
-
-@keyframes flow-spin {
-  to { transform: rotate(360deg); }
 }
 
 .flow-hint-line {
@@ -593,6 +611,11 @@ function fmtSize(bytes?: number): string {
   background: var(--c-surface);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+
+  &.step:hover {
+    border-color: var(--c-line-strong);
+  }
 
   &.source {
     border-color: var(--c-line-strong);
@@ -788,17 +811,31 @@ function fmtSize(bytes?: number): string {
 
   &.table {
     border-color: var(--c-line-strong);
+
+    .chip-ico {
+      color: var(--c-primary-ink);
+    }
   }
 
   &.img {
-    border-style: dashed;
+    border-color: color-mix(in srgb, var(--c-blue-light) 45%, var(--c-line));
+
+    .chip-ico {
+      color: var(--c-blue);
+    }
   }
 
   &.missing {
-    border-color: var(--c-line);
+    border-color: var(--c-line-strong);
+    border-style: dashed;
     color: var(--c-muted);
     background: transparent;
+    opacity: 0.72;
     cursor: default;
+
+    .chip-ico {
+      color: var(--c-muted);
+    }
 
     &:hover {
       border-color: var(--c-line-strong);
@@ -842,8 +879,8 @@ function fmtSize(bytes?: number): string {
   .chip-miss { padding-left: 6px; border-left: 1px solid var(--c-line); }
 }
 
-.code-btn, .flow-refresh { transition: background .16s, color .16s, border-color .16s; }
-.code-btn:focus-visible, .flow-refresh:focus-visible, .analysis-note summary:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+.code-btn { transition: background .16s, color .16s, border-color .16s; }
+.code-btn:focus-visible, .analysis-note summary:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .flow-canvas { animation: flow-in .18s ease both; }
   .chip, .code-btn { transition: background .16s, color .16s, border-color .16s, transform .16s; }
@@ -851,26 +888,28 @@ function fmtSize(bytes?: number): string {
 }
 @keyframes flow-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-/* 竖向流程箭头：一条细线 + 一个尖，比纯字符稳 */
+/* 竖向流程箭头：青绿渐变连线 + 清晰箭头，突出步骤流向 */
 .farrow {
   display: flex;
   justify-content: center;
-  height: 18px;
+  height: 24px;
+  padding: 2px 0;
 
   span {
     position: relative;
-    width: 1px;
-    background: var(--c-line-strong);
+    width: 2px;
+    border-radius: 1px;
+    background: linear-gradient(to bottom, var(--c-line-strong), var(--c-primary));
 
     &::after {
       content: '';
       position: absolute;
       left: -3px;
       bottom: 0;
-      width: 7px;
-      height: 7px;
-      border-right: 1px solid var(--c-line-strong);
-      border-bottom: 1px solid var(--c-line-strong);
+      width: 8px;
+      height: 8px;
+      border-right: 2px solid var(--c-primary);
+      border-bottom: 2px solid var(--c-primary);
       transform: rotate(45deg);
     }
   }
@@ -885,6 +924,7 @@ function fmtSize(bytes?: number): string {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chip { transition: none; }
+  .chip, .fnode { transition: none; }
+  .indeterminate-bar span { animation: none; }
 }
 </style>

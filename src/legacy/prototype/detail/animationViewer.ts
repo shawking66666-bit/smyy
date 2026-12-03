@@ -5,8 +5,12 @@ type AnimationSegment = { label?: string; html: string }
 
 export const caseAnimationSandbox = 'allow-scripts allow-forms allow-downloads'
 
+export function caseAnimationFrameHtml(html: string) {
+  return withDeckCss(html)
+}
+
 export function caseAnimationFrameUrl(html: string) {
-  return 'data:text/html;charset=utf-8,' + encodeURIComponent(withDeckCss(html))
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(caseAnimationFrameHtml(html))
 }
 
 export function readCaseAnimationSegments(json: string | null) {
@@ -28,14 +32,15 @@ export function renderCaseAnimationViewer(segments: AnimationSegment[], fallback
     '<button type="button" class="case-anim-tab" aria-pressed="' + (index === 0) +
     '" data-case-anim="' + index + '">' + esc(segment.label || '第 ' + (index + 1) + ' 段') + '</button>',
   ).join('')
-  return '<div class="card case-animation-card"><div class="card-h"><h3>可视化演示</h3><div class="grow"></div>' +
-    '<button type="button" class="btn-ghost" data-case-anim-fullscreen>全屏</button></div>' +
+  return '<div class="card case-animation-card">' +
     '<div class="card-b case-animation-viewer">' +
+    '<div class="case-animation-bar">' +
     (segments.length > 1 ? '<div class="case-animation-tabs" role="group" aria-label="可视化章节">' + tabs + '</div>' : '') +
+    '<button type="button" class="btn-ghost case-animation-fullscreen" data-case-anim-fullscreen>全屏</button></div>' +
     '<dialog open class="case-animation-stage" aria-label="可视化演示">' +
     '<button type="button" class="btn-ghost case-animation-exit">退出全屏</button>' +
-    '<iframe class="case-animation-frame" title="可视化演示" referrerpolicy="no-referrer" sandbox="' +
-    (segments.length ? caseAnimationSandbox : 'allow-scripts') + '" src="' + esc(caseAnimationFrameUrl(initial)) +
+    '<iframe class="case-animation-frame" title="可视化演示" loading="lazy" referrerpolicy="no-referrer" sandbox="' +
+    (segments.length ? caseAnimationSandbox : 'allow-scripts') + '" srcdoc="' + esc(caseAnimationFrameHtml(initial)) +
     '"></iframe></dialog></div></div>'
 }
 
@@ -44,7 +49,7 @@ export function wireCaseAnimationViewer(panel: HTMLElement, segments: AnimationS
   const tabs = Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-case-anim]'))
   tabs.forEach((tab, index) => tab.addEventListener('click', () => {
     if (!frame || tab.getAttribute('aria-pressed') === 'true') return
-    frame.src = caseAnimationFrameUrl(segments[index].html)
+    frame.srcdoc = caseAnimationFrameHtml(segments[index].html)
     for (const button of tabs) button.setAttribute('aria-pressed', String(button === tab))
   }))
   const fullscreen = panel.querySelector<HTMLButtonElement>('[data-case-anim-fullscreen]')

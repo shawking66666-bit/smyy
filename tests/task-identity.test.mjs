@@ -33,7 +33,7 @@ const out = await build({
   stdin: { contents: `export * from '@/stores/tasks'; export * from '@/stores/taskScope';
     export { threadIdOf, rotateThread } from '@/stores/analysis';
     export { authApi } from '@/api/auth'; export { clearTokens, http, rawFetch } from '@/api/http';
-    export { fetchSessionRunStatus, sessionHasWork } from '@/api/session';
+    export { fetchSessionProgress, fetchSessionRunStatus, sessionHasWork } from '@/api/session';
     export * from '@/data/runHandoff'; export {normalizeContract} from '@/utils/analysis/normalize';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
@@ -202,6 +202,48 @@ test('P04：旧后端缺 pendingWork 保留未知，父会话在跑仍可确定�
     assert.equal(M.taskExecutions.value[task.id].status, 'unknown')
   }
   M.removeTask(task.id)
+})
+
+test('首页不拉运行状态，工作台仍照常查询 run-status', async () => {
+  account('home-status')
+  const task = create()
+  M.setTaskThread(task.id, 'main-home-status')
+  let calls = 0
+  respond = async (url) => {
+    calls++
+    assert.match(String(url), /\/run-status(?:\?|$)/)
+    return Response.json({ running: false, pendingWork: false })
+  }
+  window.location.hash = '#/'
+  try {
+    assert.deepEqual(await M.fetchSessionRunStatus('agent', task.threadId), { running: false, pendingWork: false })
+    await M.refreshTaskExecution(task.id)
+    assert.equal(calls, 0)
+    window.location.hash = '#/work'
+    assert.deepEqual(await M.fetchSessionRunStatus('agent', task.threadId), { running: false, pendingWork: false })
+    assert.equal(calls, 1)
+  } finally {
+    window.location.hash = ''
+  }
+})
+
+test('首页不拉进度台账，工作台仍照常查询 progress', async () => {
+  let calls = 0
+  respond = async (url) => {
+    calls++
+    assert.match(String(url), /\/progress(?:\?|$)/)
+    return Response.json({ phase: 'S3', nextAction: 'DONE' })
+  }
+  window.location.hash = '#/'
+  try {
+    assert.deepEqual(await M.fetchSessionProgress('agent', 'home-session'), {})
+    assert.equal(calls, 0)
+    window.location.hash = '#/work'
+    assert.deepEqual(await M.fetchSessionProgress('agent', 'home-session'), { phase: 'S3', nextAction: 'DONE' })
+    assert.equal(calls, 1)
+  } finally {
+    window.location.hash = ''
+  }
 })
 
 test('A→B→A 后，旧代次的运行状态和会话回写仍被拒绝', async () => {

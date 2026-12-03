@@ -9,7 +9,8 @@
         <h1>积分中心</h1>
         <p class="sub">
           站内只有一套价：<b>1 元 = {{ pointsPerCny }} 积分</b>。历年真题消耗
-          {{ rules.price_paper ?? store.pricePaper }} 积分，新题演易消耗
+          {{ rules.price_paper ?? store.pricePaper }} 积分，案例资料打包下载消耗
+          {{ rules.price_case_pack ?? store.priceCasePack }} 积分，新题演易消耗
           {{ rules.price_new ?? store.priceNew }} 积分。
         </p>
       </div>
@@ -21,18 +22,18 @@
     <!-- 余额 -->
     <section class="wallet">
       <div class="wallet-main">
-        <div class="lab">可用积分</div>
-        <div class="num">{{ store.balance }}<small>积分</small></div>
-        <div class="tip">累计获得 {{ store.overview?.earned ?? 0 }} · 累计消耗 {{ store.overview?.spent ?? 0 }}</div>
+        <div class="lab">个人总积分</div>
+        <div class="num">{{ store.totalBalance }}<small>积分</small></div>
+        <div class="tip">个人 {{ store.balance }} · 团队 {{ store.teamBalance }} · 累计获得 {{ store.overview?.earned ?? 0 }} · 累计消耗 个人 {{ store.personalSpent }} + 团队 {{ store.teamSpent }}</div>
       </div>
       <div class="wallet-acts">
-        <button class="solid" @click="tab = 'recharge'">去充值</button>
-        <button class="ghost-light" @click="tab = 'invite'">邀请用户</button>
+        <button class="solid" @click="switchTab('recharge')">去充值</button>
+        <button class="ghost-light" @click="switchTab('invite')">邀请用户</button>
       </div>
     </section>
 
     <!-- tabs -->
-    <nav class="tabs">
+    <nav ref="tabsEl" class="tabs">
       <button
         v-for="item in tabs"
         :key="item.key"
@@ -53,8 +54,9 @@
           <tr>
             <th>时间</th>
             <th>类型</th>
-            <th class="num">变动</th>
-            <th class="num">变动后</th>
+            <th class="num">个人积分</th>
+            <th class="num">团队积分</th>
+            <th class="num">个人余额</th>
             <th>来路</th>
           </tr>
         </thead>
@@ -62,24 +64,13 @@
           <tr v-for="row in ledger" :key="row.id">
             <td class="muted">{{ formatTime(row.createdAt) }}</td>
             <td><span class="chip">{{ row.type }}</span></td>
-            <!-- 团队额度支付时个人余额不动（delta=0），实际扣的是团队额度，这里显示 teamDelta -->
-            <td
-              :class="[
-                'num',
-                row.delta > 0 ? 'plus' : row.delta === 0 && !row.teamDelta ? 'zero' : 'minus',
-              ]"
-            >
-              <template v-if="row.delta === 0 && row.teamDelta">
-                {{ row.teamDelta }}
-                <i class="tag-team">团队额度</i>
-              </template>
-              <template v-else>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</template>
-            </td>
+            <td class="num" :class="row.delta > 0 ? 'plus' : row.delta < 0 ? 'minus' : 'zero'">{{ signed(row.delta) }}</td>
+            <td class="num" :class="row.teamDelta < 0 ? 'minus' : 'zero'">{{ signed(row.teamDelta, true) }}</td>
             <td class="num">{{ row.balanceAfter }}</td>
             <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
           </tr>
           <tr v-if="!ledger.length">
-            <td colspan="5" class="empty">还没有积分流水，登录即送 100 积分</td>
+            <td colspan="6" class="empty">还没有积分流水，登录即送 100 积分</td>
           </tr>
         </tbody>
       </table>
@@ -166,7 +157,7 @@
             <dt>{{ payChannels.length ? '到账' : '审批' }}</dt>
             <dd>{{ payChannels.length ? '支付成功后积分立即到账' : '提交后由平台管理员审批，通过即到账' }}</dd>
             <dt>换算</dt><dd>1 元 = {{ pointsPerCny }} 积分</dd>
-            <dt>用途</dt><dd>真题 {{ rules.price_paper ?? store.pricePaper }} 积分/道；新题演易 {{ rules.price_new ?? store.priceNew }} 积分/道</dd>
+            <dt>用途</dt><dd>真题 {{ rules.price_paper ?? store.pricePaper }} 积分/道；案例资料打包下载 {{ rules.price_case_pack ?? store.priceCasePack }} 积分/例；新题演易 {{ rules.price_new ?? store.priceNew }} 积分/道</dd>
             <dt>有效期</dt><dd>积分永不过期</dd>
             <dt>不可提现</dt><dd>只兑换站内服务，不可转让</dd>
             <dt>退款</dt><dd>订单退款同步追回该笔积分与激励</dd>
@@ -337,11 +328,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
 import SimplePager from '@/components/common/SimplePager.vue'
+import { preserveStickyNavScroll } from '@/utils/tabScroll'
 import {
   memberApi,
   type CommissionInfo,
@@ -365,6 +357,7 @@ const route = useRoute()
 const store = useMemberStore()
 
 const tab = ref<TabKey>('ledger')
+const tabsEl = ref<HTMLElement | null>(null)
 const tabs: { key: TabKey; label: string }[] = [
   { key: 'ledger', label: '积分明细' },
   { key: 'recharge', label: '充值' },
@@ -531,6 +524,12 @@ function formatTime(value: string | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+/** 明细分列：个人积分保留 0，团队积分没扣时显示破折号，负数按原样展示。 */
+function signed(value: number, blankWhenZero = false): string {
+  if (value === 0 && blankWhenZero) return '—'
+  return value > 0 ? `+${value}` : String(value)
+}
+
 function statusText(status: string): string {
   if (status === 'FROZEN') return '待解冻'
   if (status === 'AVAILABLE') return '可提现'
@@ -582,6 +581,8 @@ async function loadRules(): Promise<void> {
 
 async function switchTab(next: TabKey): Promise<void> {
   tab.value = next
+  await nextTick()
+  preserveStickyNavScroll(tabsEl.value)
   /* 进入列表 tab 一律回第 1 页：积分明细/充值订单是持续产生新数据的，停留旧页会误以为没到账 */
   if (next === 'ledger') await loadLedger(0)
   if (next === 'recharge') await Promise.all([loadOrders(0), loadChannels()])
@@ -894,10 +895,20 @@ onUnmounted(stopPolling)
   gap: 10px;
 }
 .tabs {
+  position: sticky;
+  top: 66px;
+  z-index: 30;
   display: flex;
   gap: 6px;
   margin: 22px 0 18px;
+  padding-top: 4px;
+  background: var(--c-bg, #f3fafa);
   border-bottom: 1px solid #dcede0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 .tab {
   padding: 10px 16px;
@@ -908,6 +919,7 @@ onUnmounted(stopPolling)
   color: #4a6572;
   cursor: pointer;
   border-bottom: 2px solid transparent;
+  white-space: nowrap;
 }
 .tab.on {
   color: #0b6e68;
@@ -1341,6 +1353,11 @@ onUnmounted(stopPolling)
   }
   .wallet-acts {
     margin-left: 0;
+  }
+}
+@media (max-width: 820px) {
+  .tabs {
+    top: 60px;
   }
 }
 </style>

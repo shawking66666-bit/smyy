@@ -15,6 +15,14 @@ export function updateShellStartup(source) {
     ["if (want === 'work' && !core.state.workTitle) {", "// 保留题名不代表新挂载的对话容器已经恢复。\n  if (want === 'work' && (force || !core.state.workTitle)) {"],
     ["if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return", "if (!force && core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return"],
     ['if (syncing) return', 'if (syncing || !casesBooted) return'],
+    [
+      'let syncing = false\n',
+      'let syncing = false\n/**\n * 任务快照是否已从后端对账过。\n *\n * 快照存在平台会话扩展里（GET /api/agents/.../extensions，每条有 threadId 的任务一次）。\n * 首页/成果页用不到它，挂载时不再无脑发请求；首次进入工作台时才补一次。\n */\nlet workHydrated = false\n',
+    ],
+    [
+      '    if (syncing || !casesBooted) return\n    applyRoute(p)\n',
+      '    if (syncing || !casesBooted) return\n    if (p === \'/work\' && !workHydrated) {\n      // 从首页/成果页进工作台时才对账：首页不再为用不到的数据打接口。\n      workHydrated = true\n      void Promise.race([\n        hydrateTasks(),\n        new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),\n      ]).then(() => {\n        if (shellMounted && !syncing && route.path === \'/work\') applyRoute(p)\n      })\n      return\n    }\n    applyRoute(p)\n',
+    ],
     ['onUnmounted(() => {', 'onUnmounted(() => {\n  shellMounted = false'],
   ]
   for (const [before, after] of changes) {
@@ -47,7 +55,12 @@ onMounted(async () => {
 
   // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
   void loadOutsourcedCases()
-  const hydration = hydrateTasks()
+  // 任务快照只有工作台用得上：直接以首页/成果页进入时不再请求会话扩展接口。
+  let hydration: Promise<unknown> = Promise.resolve()
+  if (route.path === '/work') {
+    workHydrated = true
+    hydration = hydrateTasks()
+  }
   core.applyCaseLibrary(caseLibrary.value)
   bootPrototype()
   // DOM 已可交互，等待工作台正文期间也允许立即切回首页。

@@ -1,7 +1,7 @@
 <template>
   <div ref="root" class="agent-state" :class="'state-' + state" @keydown.esc.stop="close(true)">
     <span class="as-clock" :class="{ disconnected: connection === '同步异常' }" :title="clockDetail" role="status">
-      <Clock /><time>{{ elapsedText }}</time><span class="as-connection">{{ connection }}</span>
+      <Clock /><time>{{ elapsedText }}</time><span v-if="connection === '同步异常'" class="as-connection">{{ connection }}</span>
     </span>
     <button ref="trigger" type="button" class="as-chip" :class="{ open }" :aria-expanded="open"
       :aria-controls="panelId" :title="subject + ' · ' + label" @click="open = !open">
@@ -70,7 +70,7 @@ const elapsedText = computed(() => {
 })
 const connection = ref('待同步')
 const syncedAt = ref(0)
-const clockDetail = computed(() => `最近一轮运行时间 · 运行中每 15 秒同步${syncedAt.value ? ' 上次成功同步 ' + new Date(syncedAt.value).toLocaleTimeString('zh-CN') : ''}`)
+const clockDetail = computed(() => `最近一轮运行时间（${connection.value}）· 运行中每 15 秒同步${syncedAt.value ? ' 上次成功同步 ' + new Date(syncedAt.value).toLocaleTimeString('zh-CN') : ''}`)
 /* 只有真正在跑时才向后端要时间；空闲/结束后不再轮询 */
 const BUSY_STATES: AgentState[] = ['connecting', 'thinking', 'background', 'waiting', 'recovering', 'cancelling']
 const busy = computed(() => BUSY_STATES.includes(state.value))
@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .agent-state{position:relative;display:flex;align-items:center;gap:12px;flex:0 1 auto;min-width:0;--as-accent:var(--c-primary-ink);--as-soft:var(--c-primary-soft)}
-.as-clock{display:flex;align-items:center;gap:6px;color:var(--c-muted);font-size:12px;white-space:nowrap;transition:color .2s;animation:as-appear .2s ease}.as-clock svg{width:14px;height:14px}.as-clock time{font-variant-numeric:tabular-nums}.as-connection{font-size:10px}.as-clock.disconnected{color:var(--c-error)}@keyframes as-appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+.as-clock{display:flex;align-items:center;gap:6px;color:var(--c-muted);font-size:12px;white-space:nowrap;transition:color .2s;animation:as-appear .2s ease}.as-clock svg{width:14px;height:14px}.as-clock time{font-variant-numeric:tabular-nums}.as-connection{font-size:11px;font-weight:600}.as-clock.disconnected{color:var(--c-error)}@keyframes as-appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 .state-waiting{--as-accent:var(--c-warn-ink);--as-soft:var(--c-warn-soft)}
 .state-failed{--as-accent:var(--c-error);--as-soft:var(--c-error-soft)}
 .state-idle{--as-accent:var(--c-muted);--as-soft:var(--c-bg)}

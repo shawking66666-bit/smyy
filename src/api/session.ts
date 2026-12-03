@@ -22,7 +22,7 @@
  * transcript 是权威源（刷新/重启不丢），本地乐观气泡在未被后端确认前保留。
  */
 
-import { http, type RequestOptions } from '@/api/http'
+import { http, isHomeRoute, type RequestOptions } from '@/api/http'
 import { shadowText } from '@/utils/analysis/live/shadow'
 
 /* ── 会话列表 / 生命周期 ─────────────────────────────────────────────── */
@@ -129,6 +129,8 @@ export function fetchSessionTranscript(
 
 /** 拉取会话进度台账 */
 export function fetchSessionProgress(agentId: string, sessionId: string): Promise<SessionProgress> {
+  /* 首页只展示案例卡片；残留的对账/成果卡片刷新也不该打 progress。 */
+  if (isHomeRoute()) return Promise.resolve({})
   return http.get(`${sessionPath(agentId, sessionId)}/progress`)
 }
 
@@ -171,6 +173,8 @@ export async function fetchSessionRunStatus(
   isCurrent?: () => boolean,
   options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
 ): Promise<SessionRunStatus> {
+  /* 首页只展示案例卡片；残留的定时/恢复探针也不该在后台打 run-status。 */
+  if (isHomeRoute()) return { running: false, pendingWork: false }
   const response = await http.get<unknown>(`${sessionPath(agentId, sessionId)}/run-status`, undefined, { ...options, isCurrent })
   if (!response || typeof response !== 'object' || !('running' in response)
     || typeof response.running !== 'boolean'

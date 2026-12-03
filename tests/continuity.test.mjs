@@ -10,6 +10,7 @@ const mocks = {
   '@/api/http': `
     export class ApiError extends Error {}
     export const getAccessToken = () => 'continuity-test'
+    export const isHomeRoute = () => false
     export const http = {
       get: async p => globalThis.__ct.get(p),
       post: async p => { globalThis.__ct.posted.push(p); return { interrupted: true } },

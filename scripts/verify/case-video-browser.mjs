@@ -63,7 +63,7 @@ try {
     let uploads = 0
     await page.route('**/api/smyy/cases/p90*', route => {
       const withVideo = route.request().url().endsWith('p900')
-      return route.fulfill({ json: { protoId: withVideo ? 'p900' : 'p901', status: 'PUBLISHED', title: '视频验收', guideHtml: '<h2>实训指导书</h2><p>案例内容</p>', videoFile: withVideo ? { name: '案例讲解.webm', size: 1200, path: 'p900/video/test.webm', mime: 'video/webm' } : null } })
+      return route.fulfill({ json: { protoId: withVideo ? 'p900' : 'p901', status: 'PUBLISHED', title: '视频验收', guideHtml: '<h2>实训教程</h2><p>案例内容</p>', videoFile: withVideo ? { name: '案例讲解.webm', size: 1200, path: 'p900/video/test.webm', mime: 'video/webm' } : null } })
     })
     await page.route('**/api/smyy/admin/case-assets', async route => {
       uploads++
@@ -80,7 +80,7 @@ try {
     assert.equal(mediaRequests, 0)
     assert.equal(await page.locator('#panel-video video').getAttribute('src'), null)
     assert.equal(await page.locator('#d-tabs .tab.on').getAttribute('data-tab'), 'video')
-    assert.deepEqual(await page.locator('#d-tabs button:visible').allTextContents().then(a => a.map(s => s.trim())), ['讲解视频', '实训指导书', '可视化演示', '代码', '成果'])
+    assert.deepEqual(await page.locator('#d-tabs button:visible').allTextContents().then(a => a.map(s => s.trim())), ['讲解视频', '实训教程', '可视化演示', '代码', '成果'])
 
     // MDN CC0 example, downloaded into the project verification directory.
     media = fs.readFileSync(path.join(out, 'fixture-video.webm'))

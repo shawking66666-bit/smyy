@@ -2,7 +2,7 @@ import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 
 export interface MemberPaymentRequest {
-  kind: 'paper' | 'work'
+  kind: 'paper' | 'work' | 'casePack'
   title: string
   anchor?: HTMLElement | null
 }

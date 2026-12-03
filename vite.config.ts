@@ -29,6 +29,8 @@ export default defineConfig(({ mode }) => {
    */
   const smyyTarget = process.env.VITE_BACKEND_TARGET_SMYY || env.VITE_BACKEND_TARGET_SMYY || ''
 
+  const proxyTo = (target: string) => ({ target, changeOrigin: true, secure: false })
+
   /**
    * 顺序敏感：vite 按 key 定义顺序做 startsWith 匹配、首个命中即止，
    * 所以智能体的具体前缀必须排在 `/api` 兜底之前。
@@ -38,36 +40,35 @@ export default defineConfig(({ mode }) => {
      * 智能体侧的登录通道（双 token）：两端 JWT 密钥与本地 users 镜像都不通用，
      */
     '/agent-auth': {
-      target: agentTarget,
-      changeOrigin: true,
+      ...proxyTo(agentTarget),
       rewrite: (p: string) => p.replace(/^\/agent-auth/, '/api/auth'),
     },
-    '/agui': { target: agentTarget, changeOrigin: true },
-    '/api/agents': { target: agentTarget, changeOrigin: true },
-    '^/api/config/upload-policy(?:\\?|$)': { target: agentTarget, changeOrigin: true },
-    '/api/agui-events': { target: agentTarget, changeOrigin: true },
+    '/agui': proxyTo(agentTarget),
+    '/api/agents': proxyTo(agentTarget),
+    '^/api/config/upload-policy(?:\\?|$)': proxyTo(agentTarget),
+    '/api/agui-events': proxyTo(agentTarget),
     /** 用户级常驻 SSE，跟会话/中断同源，否则跨后端会串号 */
-    '/api/notify': { target: agentTarget, changeOrigin: true },
+    '/api/notify': proxyTo(agentTarget),
 
     /**
      * smyy 业务侧：案例库 / 会员体系 / 沙箱 / 成果，由独立的 smyy 后端提供。
      * 必须排在 `/api` 之前，否则会被兜底规则吃掉（vite 首个命中即止）。
      */
-    ...(smyyTarget ? { '/api/smyy': { target: smyyTarget, changeOrigin: true } } : {}),
+    ...(smyyTarget ? { '/api/smyy': proxyTo(smyyTarget) } : {}),
 
-    '/api': { target: backendTarget, changeOrigin: true },
+    '/api': proxyTo(backendTarget),
     /**
      * 首页题库封面：后端由 ProblemCoverController 生成、落在 workspace/hero-covers/，
      * 经 WebConfig 的静态映射暴露在 /covers/**。不代理的话 dev 下会去 public/ 找 → 404。
      * 不必带鉴权：后端那条路由在 /api 之外，本来就免鉴权。
      */
-    '/covers': { target: backendTarget, changeOrigin: true },
+    '/covers': proxyTo(backendTarget),
     /**
      * 案例正文：外置后 DB 只存相对路径，文件由后端 WebConfig 静态映射到内容根
      * （<仓库>/public/cases）暴露在 /case-files/**。同样在 /api 之外、免鉴权，
      * 不代理的话 dev 下会去 public/ 找 → 404。
      */
-    '/case-files': { target: smyyTarget || backendTarget, changeOrigin: true },
+    '/case-files': proxyTo(smyyTarget || backendTarget),
   }
 
   return {

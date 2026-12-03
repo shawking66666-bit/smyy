@@ -2,21 +2,29 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Document, ArrowRight, FolderChecked, Refresh, Delete, ChatLineRound, Search } from '@element-plus/icons-vue'
-import { latestAchievementGroups, readSavedAchievement, savedCategoryLabels, type SavedAchievement } from '@/api/savedAchievements'
-import { uploadAttachment } from '@/api/attachment'
+import { extractCarryOverFiles, latestAchievementGroups, readSavedAchievement, savedCategoryLabels, type SavedAchievement } from '@/api/savedAchievements'
+import { fetchAttachmentMaxBytes, uploadAttachment } from '@/api/attachment'
 import { listSessions } from '@/api/session'
 import SimplePager from '@/components/common/SimplePager.vue'
 import { createAchievementLibrary, type AchievementSession } from '@/stores/achievementLibrary'
 import { taskScope } from '@/stores/taskScope'
 import { adoptRemoteSession, beginTask, loadTasks, patchTask, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
 import { useUserStore } from '@/stores/user'
+import { preserveStickyNavScroll } from '@/utils/tabScroll'
 
 const library = createAchievementLibrary()
 const SavedAchievementPreview = defineAsyncComponent(() => import('@/components/SavedAchievementPreview.vue'))
 const { sessions, loading, error, deletingId, savingId, trash } = library
 const preview = ref<SavedAchievement | null>(null)
 const openingId = ref('')
-function switchTrash(value: boolean) { trash.value = value; page.value = 0; preview.value = null; void library.refresh() }
+const toolbarEl = ref<HTMLElement | null>(null)
+function switchTrash(value: boolean) {
+  trash.value = value
+  page.value = 0
+  preview.value = null
+  void nextTick(() => preserveStickyNavScroll(toolbarEl.value))
+  void library.refresh()
+}
 const router = useRouter()
 const userStore = useUserStore()
 const actionError = ref('')
@@ -126,19 +134,31 @@ async function newConversation(session: AchievementSession) {
   const scope = taskScope.value
   openingId.value = session.sessionId; actionError.value = ''
   try {
-    const JSZip = (await import('jszip')).default
-    const zip = new JSZip()
-    for (const item of session.savedFiles) {
-      zip.file(`${item.category}.zip`, await (await readSavedAchievement(item, true)).arrayBuffer())
-    }
-    const blob = await zip.generateAsync({ type: 'blob' })
+    const maxBytes = await fetchAttachmentMaxBytes()
+    const files = await extractCarryOverFiles(
+      session.savedFiles,
+      item => readSavedAchievement(item, true),
+      { maxBytes },
+    )
     if (taskScope.value?.key !== scope.key) return
+    if (!files.length) throw new Error('已保存成果中没有可带入新对话的文档、代码或网页文件')
     const thread = 'main-' + crypto.randomUUID()
-    const attached = await uploadAttachment(scope.agentId, thread, new File([blob], 'saved-achievements.zip', { type: 'application/zip' }))
-    if (taskScope.value?.key !== scope.key) return
-    const created = beginTask({ title: `继续处理《${session.title || '已保存成果'}》\n成果包 ${attached.ref}\n请先查看附件，再根据我的后续要求继续`, protoId: '', fromDetail: false, paperNames: [attached.fileName] })
+    const attached = []
+    for (const file of files) {
+      const item = await uploadAttachment(scope.agentId, thread, file)
+      if (taskScope.value?.key !== scope.key) return
+      attached.push(item)
+    }
+    const title = fullTitleOf(session) || '已保存成果'
+    const refs = attached.map(item => `- ${item.fileName}（${item.ref}）`).join('\n')
+    const created = beginTask({
+      title: `继续处理《${title}》\n已带入历史成果附件：\n${refs}\n请先查看附件，再根据我的后续要求继续`,
+      protoId: '',
+      fromDetail: false,
+      paperNames: attached.map(item => item.fileName),
+    })
     setTaskThread(created.id, thread)
-    patchTask(created.id, { displayTitle: session.title || '已保存成果', displayTitleSource: 'manual' })
+    patchTask(created.id, { displayTitle: title, displayTitleSource: 'manual' })
     await router.push('/work')
   } catch (cause) { actionError.value = cause instanceof Error ? cause.message : '成果带入新对话失败，请重试' }
   finally { openingId.value = '' }
@@ -192,7 +212,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
       <h1>我的成果</h1>
     </div>
     <p class="mine-sub">只保留最新分析 代码 动画和论文 已保存成果不随原对话清理</p>
-    <div class="ach-toolbar">
+    <div ref="toolbarEl" class="ach-toolbar">
       <div class="ach-tabs" aria-label="成果视图">
         <button class="ach-btn" :class="{ primary: !trash }" type="button" :aria-pressed="!trash" @click="switchTrash(false)"><FolderChecked aria-hidden="true" />我的成果</button>
         <button class="ach-btn" :class="{ primary: trash }" type="button" :aria-pressed="trash" @click="switchTrash(true)"><Delete aria-hidden="true" />回收站</button>
@@ -228,7 +248,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
         <div class="ach-main">
           <div class="ach-avatar" aria-hidden="true">{{ page * PAGE_SIZE + index + 1 }}</div>
           <div class="ach-info">
-            <h3 class="ach-title" :title="fullTitleOf(session)">{{ session.title || '未命名赛题' }}</h3>
+            <h3 class="ach-title" :title="fullTitleOf(session)">{{ fullTitleOf(session) }}</h3>
             <div class="ach-meta">
               <span class="ach-stage" :class="{ done: session.done }">{{ stageLabel(session) }}</span>
               <span v-if="userStore.displayName" class="ach-user">{{ userStore.displayName }}</span>
@@ -316,7 +336,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 </template>
 
 <style scoped>
-.achievement-library { animation: achievement-in .22s ease both; }
+.achievement-library { animation: achievement-in .22s ease backwards; }
 .achievement-library svg { width: 15px; height: 15px; flex-shrink: 0; }
 .achievement-library .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background .18s, transform .18s, border-color .18s; }
 .achievement-library .btn-ghost:hover { transform: translateY(-1px); }
@@ -326,7 +346,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 /* ── 卡片（对齐泰迪快课「我的教材」列表） ── */
 .ach-card { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 14px; }
 .ach-toolbar,.ach-tabs,.ach-files,.ach-tools-right { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.ach-toolbar { justify-content: space-between; margin: 20px 0 12px; }
+.ach-toolbar { position: sticky; top: 66px; z-index: 30; justify-content: space-between; margin: 20px 0 12px; padding: 10px 0; background: var(--bg, var(--c-bg, #f3fafa)); }
 .ach-search { position: relative; display: flex; align-items: center; width: 260px; max-width: 100%; }
 .ach-search-icon { position: absolute; left: 12px; color: #8a9aad; pointer-events: none; width: 15px; height: 15px; }
 .ach-search-input {
@@ -437,8 +457,11 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .achievement-content-enter-active { transition: grid-template-rows .24s var(--ease-ui), opacity .2s; }
 .achievement-content-leave-active { transition: grid-template-rows .16s ease-in, opacity .12s; }
 .achievement-content-enter-from,.achievement-content-leave-to { grid-template-rows: 0fr; opacity: 0; }
-@keyframes achievement-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes achievement-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
+@media(max-width:820px) {
+  .ach-toolbar { top: 60px; }
+}
 @media(max-width:860px) {
   .ach-card { flex-wrap: wrap; }
   .ach-actions { width: 100%; justify-content: flex-end; }

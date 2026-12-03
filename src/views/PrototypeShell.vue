@@ -100,17 +100,17 @@
   </div>
   <div class="tabs">
     <div class="tabs-in" id="d-tabs">
-      <button class="tab" data-tab="video" hidden>
-        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>
-        讲解视频
-      </button>
       <button class="tab" data-tab="original" hidden>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
         原题
       </button>
+      <button class="tab" data-tab="video" hidden>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>
+        讲解视频
+      </button>
       <button class="tab on" data-tab="guide">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        实训指导书
+        实训教程
       </button>
       <button class="tab" data-tab="anim">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v17a1 1 0 0 0 1 1h17"/><rect x="7" y="12" width="3" height="6"/><rect x="12.5" y="8" width="3" height="10"/><rect x="18" y="4.5" width="3" height="13.5"/></svg>
@@ -124,11 +124,21 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>
         成果
       </button>
+      <button
+        v-if="canDownloadCasePack"
+        type="button"
+        class="case-pack-download"
+        :disabled="casePackBusy"
+        @click="downloadCurrentCasePack"
+      >
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+        <span>{{ casePackBusy ? casePackProgress : casePackLabel }}</span>
+      </button>
     </div>
   </div>
   <div class="dbody">
-    <div class="panel" id="panel-video"></div>
     <div class="panel" id="panel-original"></div>
+    <div class="panel" id="panel-video"></div>
     <div class="panel on" id="panel-guide"></div>
     <div class="panel" id="panel-anim"></div>
     <div class="panel" id="panel-code"></div>
@@ -229,6 +239,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, computed, defineAsyncComponent, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { saveAs } from 'file-saver'
 
 import SiteNav from '@/components/site/SiteNav.vue'
 import HomeCaseSample from '@/components/site/HomeCaseSample.vue'
@@ -257,7 +268,8 @@ import { useMemberStore } from '@/stores/member'
 import { PERM } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import { taskScope } from '@/stores/taskScope'
-import { loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseDetail, loadCaseDicts, loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
+import { buildCaseMaterialArchive, hasCaseMaterialFiles } from '@/utils/caseMaterialArchive'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
@@ -347,6 +359,63 @@ const userStore = useUserStore()
 /** 入口守卫全部走权限码（config/permissions.ts），与路由 meta 同一套判据 */
 const { can } = usePermission()
 
+const canDownloadCasePack = computed(() => userStore.isLogged)
+const currentDetailId = computed(() =>
+  route.name === 'detail' ? String(route.params.id || core.state.detailId || '').trim() : String(core.state.detailId || '').trim(),
+)
+const casePackLabel = computed(() => {
+  const id = currentDetailId.value
+  if (
+    id &&
+    memberStore.overview &&
+    memberStore.pointsGating &&
+    memberStore.priceCasePack > 0 &&
+    !memberStore.ownedCasePacks.has(id)
+  ) {
+    return `打包下载资料（${memberStore.priceCasePack} 积分）`
+  }
+  return '打包下载资料'
+})
+const casePackBusy = ref(false)
+const casePackProgress = ref('打包中…')
+
+async function downloadCurrentCasePack(): Promise<void> {
+  if (casePackBusy.value || !canDownloadCasePack.value) return
+  const protoId = String(core.state.detailId || route.params.id || '').trim()
+  if (!protoId) {
+    toastTip('当前未打开案例')
+    return
+  }
+  casePackBusy.value = true
+  casePackProgress.value = '检查资料…'
+  try {
+    const detail = caseDetail(protoId) || (await ensureCaseDetail(protoId))
+    if (!detail || !hasCaseMaterialFiles(detail)) {
+      toastTip('当前案例暂无可打包下载的资料')
+      return
+    }
+    const title = core.PROBLEMS.find((x) => x.id === protoId)?.title || detail.title || protoId
+    casePackProgress.value = '校验积分…'
+    if (!(await memberPaymentGuards.guardCasePack(protoId, title))) {
+      return
+    }
+    casePackProgress.value = '准备中…'
+    const result = await buildCaseMaterialArchive(detail, {
+      title,
+      onProgress(done, total) {
+        casePackProgress.value = done >= total ? '生成压缩包…' : `打包中 (${done}/${total})…`
+      },
+    })
+    saveAs(result.blob, result.fileName)
+    toastTip(`已打包下载 ${result.fileCount} 个案例资料文件`)
+  } catch (err) {
+    toastTip(err instanceof Error ? err.message : '资料打包失败，请稍后重试')
+  } finally {
+    casePackBusy.value = false
+    casePackProgress.value = '打包中…'
+  }
+}
+
 /**
  * 详情页「在平台复现一遍」。
  *
@@ -383,6 +452,13 @@ function pathOf(view: string): string {
 
 // 路由 ←→ 视图 双向同步。syncing 用来掐断「同步过去、又被监听到再同步回来」的循环。
 let syncing = false
+/**
+ * 任务快照是否已从后端对账过。
+ *
+ * 快照存在平台会话扩展里（GET /api/agents/.../extensions，每条有 threadId 的任务一次）。
+ * 首页/成果页用不到它，挂载时不再无脑发请求；首次进入工作台时才补一次。
+ */
+let workHydrated = false
 
 const memberPaymentGuards = useMemberPayment(
   request => memberPaymentConfirm.value?.ask(request) ?? Promise.resolve(false),
@@ -475,9 +551,9 @@ setPrototypeNavHooks({
     void router.push('/sandbox/editor/' + sid)
   },
 
-  /** 对话里那张回执卡片的「在沙箱中查看产物」 */
+  /** 对话里那张回执卡片的「在沙箱中查看产物」（产物浏览页已移除，统一进入文件编辑页） */
   gotoSandboxArtifacts: (sandboxId) => {
-    void router.push('/sandbox/artifacts/' + sandboxId)
+    void router.push('/sandbox/editor/' + sandboxId)
   },
 })
 
@@ -850,6 +926,17 @@ watch(
   () => route.path,
   (p) => {
     if (syncing || !casesBooted) return
+    if (p === '/work' && !workHydrated) {
+      // 从首页/成果页进工作台时才对账：首页不再为用不到的数据打接口。
+      workHydrated = true
+      void Promise.race([
+        hydrateTasks(),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+      ]).then(() => {
+        if (shellMounted && !syncing && route.path === '/work') applyRoute(p)
+      })
+      return
+    }
     applyRoute(p)
   },
 )
@@ -972,7 +1059,12 @@ onMounted(async () => {
 
   // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
   void loadOutsourcedCases()
-  const hydration = hydrateTasks()
+  // 任务快照只有工作台用得上：直接以首页/成果页进入时不再请求会话扩展接口。
+  let hydration: Promise<unknown> = Promise.resolve()
+  if (route.path === '/work') {
+    workHydrated = true
+    hydration = hydrateTasks()
+  }
   core.applyCaseLibrary(caseLibrary.value)
   bootPrototype()
   // DOM 已可交互，等待工作台正文期间也允许立即切回首页。
@@ -993,6 +1085,9 @@ onMounted(async () => {
     restoreTalkStream()
     deliverSandboxReceipt()
   }
+  void loadCaseDicts().then((dicts) => {
+    if (shellMounted && dicts) core.applyCaseDicts(dicts)
+  })
 
   // 任务仓的三条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
   // ③ 任务正文推后端（10s —— 对话快照几十 KB，不跟着 1.5 秒的节拍推）

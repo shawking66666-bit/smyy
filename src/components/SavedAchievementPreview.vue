@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import JSZip from 'jszip'
+import type JSZip from 'jszip'
 import { Download, Close, ArrowRight, FullScreen, ScaleToOriginal } from '@element-plus/icons-vue'
 import { readSavedAchievement, savedCategoryLabels, type SavedAchievement } from '@/api/savedAchievements'
 import { savedHtmlDocument, savedMime, savedRelativePath, savedWordBody } from '@/utils/savedArchivePreview'
@@ -97,7 +97,10 @@ async function load() {
   const request = controller
   loading.value = true; error.value = ''; entries.value = []; cleanup()
   try {
-    const blob = await readSavedAchievement(props.item, true, request.signal)
+    const [blob, JSZip] = await Promise.all([
+      readSavedAchievement(props.item, true, request.signal),
+      import('jszip').then(mod => mod.default),
+    ])
     if (request.signal.aborted) return
     const parsed = await JSZip.loadAsync(blob)
     if (request.signal.aborted) return
@@ -138,7 +141,7 @@ onBeforeUnmount(releasePreview)
     <p v-else-if="error" role="alert">{{ error }} <button type="button" @click="load">重试</button></p>
     <template v-else>
       <label>文件 <select v-model="entry" @change="selectEntry().catch(cause => error = cause.message)"><option v-for="name in entries" :key="name" :value="name">{{ name.split('/').pop() }}</option></select></label>
-      <iframe v-if="mode === 'html'" :key="url" :src="url" sandbox="allow-scripts allow-forms allow-downloads" referrerpolicy="no-referrer" title="HTML 成果预览" />
+      <iframe v-if="mode === 'html'" :key="url" :src="url" loading="lazy" sandbox="allow-scripts allow-forms allow-downloads" referrerpolicy="no-referrer" title="HTML 成果预览" />
       <div v-else-if="mode === 'pdf'" class="paper-reader"><component :is="'case-pdf-reader'" :key="url" :src="url" :file-name="entry.split('/').pop()" /></div>
       <div v-else-if="mode === 'document'" class="paper-document" tabindex="0" role="region" aria-label="成果正文" v-html="html"></div>
       <pre v-else-if="mode === 'text'" tabindex="0" role="region" aria-label="成果源文件">{{ text }}</pre>

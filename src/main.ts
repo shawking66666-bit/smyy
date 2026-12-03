@@ -5,6 +5,7 @@ import router from './router'
 import './styles/global.scss'
 
 import { useUserStore } from '@/stores/user'
+import { startAuthKeepalive } from '@/api/http'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { observeArtifactTrees } from '@/api/artifact'
@@ -45,4 +46,5 @@ app.mount('#app')
 void useUserStore(pinia)
   .ensureRestored()
   .catch(() => undefined)
+startAuthKeepalive()
 void loadOutsourcedCases().catch(() => undefined)

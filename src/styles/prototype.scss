@@ -374,7 +374,7 @@ svg{display:block}
 .tabs{
   position:sticky;top:66px;z-index:40;background:#fff;border-bottom:1px solid var(--line);
 }
-.tabs-in{width:100%;max-width:var(--pw);margin:0 auto;padding:0 var(--px);display:flex;gap:2px;overflow-x:auto}
+.tabs-in{width:100%;max-width:var(--pw);margin:0 auto;padding:0 var(--px);display:flex;align-items:center;gap:2px;overflow-x:auto}
 .tabs-in::-webkit-scrollbar{display:none}
 .tabs-in .tab:first-child{padding-left:0}
 .tab{
@@ -383,6 +383,17 @@ svg{display:block}
 }
 .tab:hover{color:var(--blue-700)}
 .tab.on{color:var(--blue-800);border-bottom-color:var(--blue-600);font-weight:700}
+.case-pack-download{
+  margin-left:auto;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;
+  padding:7px 14px;border:1px solid #0b8a82;border-radius:9px;background:#0b8a82;color:#fff;
+  font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap;cursor:pointer;
+  transition:background .18s,border-color .18s,transform .18s,opacity .18s
+}
+.case-pack-download:hover:not(:disabled){background:#08726b;border-color:#08726b;transform:translateY(-1px)}
+.case-pack-download:active:not(:disabled){transform:scale(.97)}
+.case-pack-download:focus-visible{outline:2px solid var(--blue-600);outline-offset:2px}
+.case-pack-download:disabled{opacity:.65;cursor:progress}
+@media(prefers-reduced-motion:reduce){.case-pack-download{transition:none}.case-pack-download:hover:not(:disabled),.case-pack-download:active:not(:disabled){transform:none}}
 .dbody{width:100%;max-width:var(--pw);margin:0 auto;padding:28px var(--px)}
 .panel{display:none}
 .panel.on{display:block}
@@ -407,7 +418,7 @@ svg{display:block}
 .case-empty b{font-size:14.5px;font-weight:800;color:#173940}
 .case-empty span{font-size:12.5px;font-weight:500;color:#6b838a;line-height:1.75;max-width:640px}
 
-/* 指导书 */
+/* 实训教程 */
 .book{display:grid;grid-template-columns:236px 1fr;gap:20px;align-items:start}
 .guide-book{grid-template-columns:236px minmax(0,1fr)}
 .guide-book > *{min-width:0}
@@ -415,7 +426,9 @@ svg{display:block}
 .guide-book .card-h .btn-ghost{flex-shrink:0}
 .guide-book .card-h{flex-wrap:wrap}
 .case-animation-viewer{width:100%;max-width:1480px;margin-inline:auto}
-.case-animation-tabs{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:12px}
+.case-animation-bar{display:flex;align-items:flex-start;gap:8px 12px;padding-bottom:12px}
+.case-animation-tabs{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 auto;min-width:0}
+.case-animation-fullscreen{flex-shrink:0;margin-left:auto;min-height:40px;white-space:nowrap}
 .case-anim-tab{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer;transition:background .16s,color .16s,transform .16s}
 .case-anim-tab[aria-pressed=true]{background:var(--blue-800);color:#fff}
 .case-anim-tab:active{transform:scale(.97)}
@@ -455,7 +468,7 @@ svg{display:block}
 .doc th,.doc td{border:1px solid var(--line);padding:9px 12px;text-align:left}
 .doc th{background:var(--blue-50);color:var(--blue-900);font-weight:700}
 
-/* 外包案例指导书（与内置样例同构）的目录分级与细节 */
+/* 外包案例实训教程（与内置样例同构）的目录分级与细节 */
 .toc-item{padding-left:10px}
 .toc-item.lvl2{font-weight:700}
 .toc-item.lvl3{padding-left:22px;font-size:12.8px}
@@ -545,6 +558,37 @@ pre.code .c-str{color:#9BE0B4}
 }
 .case-data-card.is-open .cd-head h3::before{transform:rotate(90deg)}
 .case-data-body{max-height:0;overflow:hidden;transition:max-height .26s ease}
+
+/* 代码卡片默认折叠：点标题栏展开/收起，右侧复制与沙箱按钮独立响应 */
+.case-code-card + .case-code-card{margin-top:10px}
+.case-code-card .cc-head{
+  cursor:pointer;user-select:none;border-radius:var(--r);
+  border-bottom-color:transparent;transition:background .18s ease,border-color .2s ease
+}
+.case-code-card .cc-head:hover{background:var(--blue-50)}
+.case-code-card .cc-head:hover h3{color:#0F8F83}
+.case-code-card .cc-head:focus-visible{outline:2px solid var(--c-primary);outline-offset:-2px}
+.case-code-card.is-open .cc-head{border-radius:var(--r) var(--r) 0 0;border-bottom-color:var(--line-2)}
+.case-code-card .cc-head h3{min-width:0;overflow-wrap:anywhere}
+.case-code-card .cc-head .btn-ghost{flex-shrink:0}
+.case-code-card .cc-chevron{
+  flex:none;width:0;height:0;
+  border-left:6px solid #7A9AA0;
+  border-top:4.5px solid transparent;border-bottom:4.5px solid transparent;
+  transition:transform .2s ease
+}
+.case-code-card.is-open .cc-chevron{transform:rotate(90deg);border-left-color:#0F8F83}
+.case-code-card .cc-toggle{flex-shrink:0;font-size:12px;font-weight:600;color:var(--blue-800);white-space:nowrap}
+.case-code-card .when-open,.case-code-card.is-open .when-closed{display:none}
+.case-code-card.is-open .when-open{display:inline}
+.case-code-body[hidden]{display:none}
+.case-code-card.is-open .case-code-body{animation:case-code-open .2s ease-out}
+@keyframes case-code-open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media(max-width:600px){.case-code-card .cc-head{flex-wrap:wrap;gap:8px}}
+@media(prefers-reduced-motion:reduce){
+  .case-code-card .cc-head,.case-code-card .cc-chevron{transition:none}
+  .case-code-card.is-open .case-code-body{animation:none}
+}
 
 /* ============ 运行环境（按赛题独立） ============ */
 .env-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px;box-shadow:var(--sh-1)}

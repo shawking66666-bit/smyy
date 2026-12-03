@@ -18,18 +18,11 @@
         </button>
       </div>
 
-      <div class="run-state" :class="sandbox.state">
+      <div class="run-state" :class="sandbox.state" :title="sandbox.sessionId ? `会话：${sandbox.sessionId}（切问题 Tab 不换会话）` : '会话尚未建立'">
         <span class="d" />
         <span>{{ stateText }}</span>
       </div>
-    </div>
-
-    <!-- 会话提示条：把「一题一会话」显式告诉使用者 -->
-    <div class="sess-bar">
-      <span class="k">会话</span>
-      <code>{{ sandbox.sessionId || '（未建立）' }}</code>
-      <span class="hint">切问题 Tab 不会换会话，环境不变</span>
-      <button class="btn tiny" @click="reload">刷新产物</button>
+      <button class="btn tiny refresh-btn" type="button" @click="reload">刷新产物</button>
     </div>
 
     <!-- 交接单提示条：只有从站点对话「进入沙箱运行」过来时才有 -->
@@ -55,9 +48,39 @@
     </nav>
 
     <div class="wb-body">
-      <ChatPanel id="wb-chat" class="wb-pane" :class="{ 'mobile-hidden': activePane !== 'chat' }" :prefill="req?.instruction ?? ''" />
-      <RunPanel id="wb-run" class="wb-pane" :class="{ 'mobile-hidden': activePane !== 'run' }" />
-      <ArtifactPanel id="wb-artifact" class="wb-pane" :class="{ 'mobile-hidden': activePane !== 'artifact' }" />
+      <IdeSplit
+        class="wb-split"
+        direction="horizontal"
+        :initial="30"
+        :min="16"
+        :max="52"
+        :collapsed="isCompact ? (activePane === 'chat' ? 'second' : 'first') : undefined"
+        storage-key="smyy.wb.chat-width"
+        label="调整对话栏宽度"
+      >
+        <template #first>
+          <ChatPanel id="wb-chat" class="wb-pane" :prefill="req?.instruction ?? ''" />
+        </template>
+        <template #second>
+          <IdeSplit
+            class="wb-split"
+            direction="horizontal"
+            :initial="52"
+            :min="22"
+            :max="78"
+            :collapsed="isCompact ? (activePane === 'run' ? 'second' : 'first') : undefined"
+            storage-key="smyy.wb.run-width"
+            label="调整执行与产物栏宽度"
+          >
+            <template #first>
+              <RunPanel id="wb-run" class="wb-pane" />
+            </template>
+            <template #second>
+              <ArtifactPanel id="wb-artifact" class="wb-pane" />
+            </template>
+          </IdeSplit>
+        </template>
+      </IdeSplit>
     </div>
 
     <!-- 底部附件条 -->
@@ -66,13 +89,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import ArtifactPanel from '@/components/sandbox/ArtifactPanel.vue'
 import CaseDataBar from '@/components/sandbox/CaseDataBar.vue'
 import ChatPanel from '@/components/sandbox/ChatPanel.vue'
 import FileBar from '@/components/sandbox/FileBar.vue'
+import IdeSplit from '@/components/sandbox/IdeSplit.vue'
 import RunPanel from '@/components/sandbox/RunPanel.vue'
 import {
   clearRequest,
@@ -108,6 +132,17 @@ const panes = [
   { id: 'artifact', label: '产物' },
 ] as const
 const activePane = ref<(typeof panes)[number]['id']>('chat')
+const isCompact = ref(false)
+let compactQuery: MediaQueryList | null = null
+const updateCompact = () => {
+  isCompact.value = compactQuery?.matches ?? false
+}
+onMounted(() => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+  compactQuery = window.matchMedia('(max-width: 1180px)')
+  updateCompact()
+  compactQuery.addEventListener('change', updateCompact)
+})
 
 /* ── 交接单（只有从站点对话派过来时才有）────────────────────────────
    在 setup 里同步读，不走 bind() 那套异步流程 —— ChatPanel 是在本组件
@@ -200,7 +235,10 @@ watch(() => [sandbox.state, sandbox.tree], writeReceipt)
 // 切题时重绑（切问题 Tab 不触发这里 —— 这是关键）
 watch(() => props.problemId, () => void bind(), { immediate: true })
 
-onBeforeUnmount(() => sandbox.detach())
+onBeforeUnmount(() => {
+  compactQuery?.removeEventListener('change', updateCompact)
+  sandbox.detach()
+})
 </script>
 
 <style scoped lang="scss">
@@ -282,53 +320,36 @@ onBeforeUnmount(() => sandbox.detach())
   }
 }
 
+.refresh-btn {
+  padding: 3px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
 }
 
-.sess-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 18px;
-  background: var(--c-primary-soft);
-  border-bottom: 1px solid var(--c-line);
-  font-size: 12px;
-  color: var(--c-ink-2);
-  flex-shrink: 0;
-
-  .k {
-    color: var(--c-muted);
-  }
-
-  code {
-    font-size: 12px;
-    color: var(--c-primary-ink);
-  }
-
-  .hint {
-    color: var(--c-muted);
-    margin-left: 4px;
-  }
-
-  .btn.tiny {
-    margin-left: auto;
-    padding: 2px 10px;
-    font-size: 12px;
-  }
-}
-
-/* 三栏：左固定 / 中自适应 / 右固定 */
+/* 三栏可拖拽调宽 */
 .wb-body {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 380px minmax(0, 1fr) 320px;
-  gap: 1px;
-  background: var(--c-line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 
-  > .wb-pane { min-width: 0; }
+.wb-split {
+  flex: 1;
+  min-height: 0;
+  --divider-size: 5px;
+}
+
+.wb-pane {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 
 .pane-switch {
@@ -360,18 +381,10 @@ onBeforeUnmount(() => sandbox.detach())
     }
   }
 
-  .wb-body {
-    grid-template-columns: minmax(0, 1fr);
-    > .mobile-hidden { display: none; }
-  }
-
   .wb-top { flex-wrap: wrap; gap: 8px; padding: 8px 14px; }
   .wb-top .ttl { flex: 1; min-width: 0; }
   .q-tabs { order: 3; width: 100%; overflow-x: auto; }
   .q-tabs .q-tab { flex-shrink: 0; min-height: 36px; }
-  .sess-bar { padding: 6px 14px; }
-  .sess-bar code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sess-bar .hint { display: none; }
   .handoff { padding: 7px 14px; }
 }
 

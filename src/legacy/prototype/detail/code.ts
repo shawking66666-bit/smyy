@@ -9,7 +9,6 @@ export function renderCodePanel(){
   return '<div class="card" style="margin-bottom:16px"><div class="card-h">'+
       ICON.code+'<h3>建模主程序 main.py</h3><div class="grow"></div>'+
       '<button class="btn-ghost" data-code-idx="-1" onclick="copyCaseCode(this)">复制代码</button>'+
-      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .py</button>'+
       '<button class="btn-ghost" data-code-idx="-1" onclick="openCaseCodeSandbox(this)">在沙箱上运行</button>'+
     '</div><div class="card-b" style="padding:0">'+
       '<div class="code-box">'+

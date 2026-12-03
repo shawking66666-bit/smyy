@@ -74,6 +74,7 @@ globalThis.fetch = async (input, options) => {
 const out = await build({
   stdin: { contents: `export { state, followAdopted, followSession, askAgent, unwatchSession, rebuildGateFor, gateSubmit, gateOf, watchSession, reconnectConversation, resetRuns, reuse, suspend, cancelRun, start } from '@/stores/analysis';
     export { harvestAnalysis, readAnalysisSnapshot } from '@/api/analysisRun';
+    export { fetchArtifactTree } from '@/api/artifact';
     export { liveBlocks, liveBeginOn, liveFeed, liveClose, liveMount } from '@/utils/analysis/live';
     export { reconcileWorkbenchTranscript, workbenchTranscriptText, ASK_PROMPT_BOUNDARY } from '@/utils/analysis/live/workbenchTranscript';
     export { refreshTaskScope } from '@/stores/taskScope';
@@ -1006,6 +1007,23 @@ test('历史恢复读取期间切账号，旧内容不能写入新账号状态',
   assert.equal(env.contentReads.length, 1)
   assert.equal(M.state.outcome, null)
   assert.equal(M.state.current, null)
+})
+
+test('首页不拉产物树，工作台仍照常读', async () => {
+  setup()
+  const loc = window.location
+  const oldHash = loc.hash
+  try {
+    loc.hash = '#/'
+    assert.deepEqual(await M.fetchArtifactTree('agent', 'session'), [])
+    assert.equal(env.treeReads, 0)
+    loc.hash = '#/work'
+    assert.deepEqual(await M.fetchArtifactTree('agent', 'session'), [])
+    assert.equal(env.treeReads, 1)
+  } finally {
+    if (oldHash === undefined) delete loc.hash
+    else loc.hash = oldHash
+  }
 })
 
 test('BUG-004：后端仅返回 backgroundBusy=false（无 pendingWork）且台账 UNKNOWN 时，重连后正常收尾而非卡在后台运行', async () => {

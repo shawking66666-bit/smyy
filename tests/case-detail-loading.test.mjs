@@ -104,26 +104,301 @@ test('同题旧请求尚未完成，重新挂载后的请求仍可正常呈现',
   assert.deepEqual(events, [['render', 'p12']])
 })
 
-test('无关题目的空板块不回退到微网；已上传文件进入案例渲染分支', () => {
+function detailModule(overrides = {}) {
+  const source = fs.readFileSync(new URL('../src/legacy/prototype/detail/index.ts', import.meta.url), 'utf8')
+  const start = source.indexOf('let detailContext = null;')
+  const end = source.indexOf('let unbindReplaySandbox', start)
+  const code = source.slice(start, end).replace(/export\s+(?=function|let)/g, '')
+  const deps = {
+    transitionSiteContent: (_el, update) => update(),
+    document: { querySelector: () => null },
+    state: { detailTab: 'guide', detailId: '' },
+    $: () => null,
+    preserveStickyNavScroll() {},
+    runtime: { pyCodeCur: '' },
+    toast() {},
+    performCaseCodeCopy() {},
+    esc: String,
+    hl: String,
+    ICON: { code: '' },
+    caseDetail: () => null,
+    PROBLEMS: [],
+    resetDlvTab() {},
+    renderUnifiedResultPanel: () => '',
+    wireResultFiles() {},
+    renderOriginalPanel: () => ({ html: '', hasFiles: false }),
+    wireOriginalPanel() {},
+    renderCaseVideo: () => '',
+    wireCaseVideo() {},
+    outsourcedCaseError: () => '',
+    renderGuideBook: () => '',
+    wireGuideBook() {},
+    readCaseAnimationSegments: () => [],
+    renderCaseAnimationViewer: () => '',
+    wireCaseAnimationViewer() {},
+    groupCaseCodeFiles: files => [{ label: '代码', files }],
+    renderCaseDataCard: () => '',
+    window: {},
+    ...overrides,
+  }
+  const transpiled = ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  return new Function(...Object.keys(deps), transpiled + '; return { setDetailTab, toggleCaseCode, renderDetailPanels, getCodeFiles: () => CASE_CODE_FILES }')(...Object.values(deps))
+}
+
+function makePanelNodes(initialActive = 'guide') {
+  const makeClassList = (initial = []) => {
+    const set = new Set(initial)
+    return {
+      contains: name => set.has(name),
+      toggle: (name, force) => (force ? set.add(name) : set.delete(name)),
+    }
+  }
+  const nodes = Object.fromEntries(['original', 'video', 'guide', 'anim', 'code', 'result'].map(key => [
+    'panel-' + key,
+    { innerHTML: '', classList: makeClassList(key === initialActive ? ['on'] : []), querySelector: () => null },
+  ]))
+  const tabButtons = ['original', 'video', 'guide', 'anim', 'code', 'result'].map(name => ({
+    hidden: name === 'original' || name === 'video',
+    getAttribute: attr => (attr === 'data-tab' ? name : null),
+    classList: makeClassList(name === initialActive ? ['on'] : []),
+  }))
+  nodes['d-tabs'] = {
+    querySelector: sel => {
+      const match = /data-tab="([^"]+)"/.exec(sel)
+      return match ? tabButtons.find(btn => btn.getAttribute('data-tab') === match[1]) || null : null
+    },
+    querySelectorAll: sel => (sel === '.tab' || !sel ? tabButtons : []),
+  }
+  return { nodes, tabButtons }
+}
+
+test('无关题目的空板块不回退到微网；已上传文件进入案例渲染分支并按标签页和代码卡片懒加载', () => {
   for (const uploaded of [false, true]) {
-    const nodes = Object.fromEntries(['original', 'guide', 'anim', 'code', 'result'].map(key => ['panel-' + key, { innerHTML: '' }]))
+    const { nodes } = makePanelNodes('guide')
     const managed = { protoId: 'p12', status: 'PUBLISHED', ...(uploaded ? { codeFilesJson: '[{"name":"logistics.py","text":"logistics_model"}]' } : {}) }
-    const render = implementation('../src/legacy/prototype/detail/index.ts', 'export function renderDetailPanels(', 'export function openMicrogridReplay(', {
-      caseDetail: () => managed, outsourcedCaseError: () => '',
-      matchingBuiltinCase: () => undefined,
-      $: id => nodes[id], esc: String, hl: String, ICON: { code: '' },
-      window: {}, CASE_CODE_FILES: [], codeStepMeta: () => '',
-      document: { querySelector: () => null }, state: {},
-      readCaseAnimationSegments: () => [],
-      groupCaseCodeFiles: files => [{ label: '代码', files }],
-      renderOriginalPanel: () => ({ html: '', hasFiles: false }),
-      wireOriginalPanel() {},
-      renderGuideBook: () => '指导书未录入', wireGuideBook() {},
-      renderCaseAnimationViewer: () => '', wireCaseAnimationViewer() {},
-      renderCaseDataCard: () => '', renderUnifiedResultPanel: () => '成果未录入', wireResultFiles() {},
+    const { renderDetailPanels, setDetailTab, toggleCaseCode, getCodeFiles } = detailModule({
+      caseDetail: () => managed,
+      $: id => nodes[id],
+      renderGuideBook: () => '实训教程未录入',
+      renderUnifiedResultPanel: () => '成果未录入',
       renderCodePanel: () => { throw new Error('不应使用微网代码') },
     })
-    render({ id: 'p12', title: '城市绿色物流配送调度' })
-    assert.match(nodes['panel-code'].innerHTML, uploaded ? /logistics_model/ : /代码尚未录入/)
+    renderDetailPanels({ id: 'p12', title: '城市绿色物流配送调度' })
+    assert.equal(nodes['panel-guide'].innerHTML, '实训教程未录入')
+    assert.equal(nodes['panel-code'].innerHTML, '')
+    assert.equal(nodes['panel-anim'].innerHTML, '')
+    assert.equal(nodes['panel-result'].innerHTML, '')
+
+    setDetailTab('code')
+    if (!uploaded) {
+      assert.match(nodes['panel-code'].innerHTML, /代码尚未录入/)
+      continue
+    }
+    assert.doesNotMatch(nodes['panel-code'].innerHTML, /logistics_model/)
+    assert.doesNotMatch(nodes['panel-code'].innerHTML, /<h3>代码<\/h3>/)
+    assert.equal(getCodeFiles()[0].text, 'logistics_model')
+
+    const body = { hidden: true, dataset: {}, innerHTML: '', getAttribute: attr => (attr === 'data-code-idx' ? '0' : null) }
+    const classes = new Set()
+    const card = {
+      classList: { contains: name => classes.has(name), toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)) },
+      querySelector: sel => (sel === '.case-code-body' ? body : null),
+    }
+    const head = { closest: sel => (sel === '.case-code-card' ? card : null), setAttribute() {} }
+    toggleCaseCode(head)
+    assert.match(body.innerHTML, /logistics_model/)
+    assert.equal(body.hidden, false)
   }
+})
+
+test('代码卡片默认折叠并在点击标题栏时懒渲染并切换展开状态', () => {
+  const { nodes } = makePanelNodes('guide')
+  const managed = { protoId: 'p12', status: 'PUBLISHED', codeFilesJson: '[{"name":"logistics.py","text":"print(1)"}]' }
+  const { renderDetailPanels, setDetailTab, toggleCaseCode } = detailModule({
+    caseDetail: () => managed,
+    $: id => nodes[id],
+    renderGuideBook: () => '实训教程未录入',
+    renderUnifiedResultPanel: () => '成果未录入',
+  })
+  renderDetailPanels({ id: 'p12', title: '城市绿色物流配送调度' })
+  setDetailTab('code')
+  const html = nodes['panel-code'].innerHTML
+  assert.match(html, /class="card case-code-card"/)
+  assert.match(html, /aria-expanded="false"/)
+  assert.match(html, /onclick="toggleCaseCode\(this\)"/)
+  assert.match(html, /onclick="event\.stopPropagation\(\);copyCaseCode\(this\)"/)
+  assert.match(html, /onclick="event\.stopPropagation\(\);openCaseCodeSandbox\(this\)"/)
+  assert.match(html, /<div class="case-code-body" data-code-idx="0" hidden><\/div>/)
+  assert.doesNotMatch(html, /print\(1\)/)
+
+  const body = { hidden: true, dataset: {}, innerHTML: '', getAttribute: attr => (attr === 'data-code-idx' ? '0' : null) }
+  const classes = new Set()
+  const attrs = new Map([['aria-expanded', 'false']])
+  const card = {
+    classList: {
+      contains: name => classes.has(name),
+      toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)),
+    },
+    querySelector: sel => (sel === '.case-code-body' ? body : null),
+  }
+  const head = {
+    closest: sel => (sel === '.case-code-card' ? card : null),
+    setAttribute: (k, v) => attrs.set(k, v),
+  }
+
+  toggleCaseCode(head)
+  assert.equal(classes.has('is-open'), true)
+  assert.equal(attrs.get('aria-expanded'), 'true')
+  assert.equal(body.hidden, false)
+  assert.match(body.innerHTML, /logistics\.py/)
+  assert.match(body.innerHTML, /print\(1\)/)
+  assert.equal(body.dataset.codeRendered, '1')
+
+  toggleCaseCode(head)
+  assert.equal(classes.has('is-open'), false)
+  assert.equal(attrs.get('aria-expanded'), 'false')
+  assert.equal(body.hidden, true)
+})
+
+test('下滑后切换详情导航不再强制滚回页顶，仅在深滚时对齐导航吸顶位置', () => {
+  const scrollCalls = []
+  const win = {
+    scrollY: 120,
+    scrollTo: arg => {
+      scrollCalls.push(arg)
+      if (typeof arg?.top === 'number') win.scrollY = arg.top
+    },
+  }
+  const state = { detailTab: 'guide', detailId: 'p12' }
+  const { nodes } = makePanelNodes('guide')
+  const dtopEl = { getBoundingClientRect: () => ({ bottom: 286 - win.scrollY }) }
+  const tabsEl = { top: '66px' }
+  const tabScrollSource = fs.readFileSync(new URL('../src/utils/tabScroll.ts', import.meta.url), 'utf8')
+  const tabScrollCode = ts.transpileModule(tabScrollSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const { preserveStickyNavScroll } = new Function('exports', 'window', 'getComputedStyle', tabScrollCode + '; return exports')(
+    {},
+    win,
+    el => el,
+  )
+  const { setDetailTab } = detailModule({
+    state,
+    preserveStickyNavScroll,
+    $: id => nodes[id],
+    document: {
+      querySelector: sel => {
+        if (sel === '#view-detail.on .dbody') return {}
+        if (sel === '#view-detail .dtop') return dtopEl
+        if (sel === '#view-detail .tabs') return tabsEl
+        return null
+      },
+    },
+  })
+
+  win.scrollY = 120
+  setDetailTab('code')
+  assert.deepEqual(scrollCalls, [])
+  assert.equal(win.scrollY, 120)
+
+  win.scrollY = 220
+  setDetailTab('anim')
+  assert.deepEqual(scrollCalls, [])
+  assert.equal(win.scrollY, 220)
+
+  win.scrollY = 1800
+  setDetailTab('result')
+  assert.deepEqual(scrollCalls, [{ top: 220, behavior: 'instant' }])
+  assert.equal(win.scrollY, 220)
+})
+
+test('打开详情页时只渲染第一个可见导航页，其余板块保持未渲染直到切换', () => {
+  const cases = [
+    { hasOriginal: true, hasVideo: true, expected: 'original' },
+    { hasOriginal: true, hasVideo: false, expected: 'original' },
+    { hasOriginal: false, hasVideo: true, expected: 'video' },
+    { hasOriginal: false, hasVideo: false, expected: 'guide' },
+  ]
+  for (const scenario of cases) {
+    const { nodes } = makePanelNodes('result')
+    const state = { detailTab: 'result', detailId: 'p12' }
+    const managed = {
+      protoId: 'p12',
+      status: 'PUBLISHED',
+      originalFilesJson: scenario.hasOriginal ? '[{"name":"q.pdf","url":"/case-files/q.pdf"}]' : '[]',
+      videoFile: scenario.hasVideo ? { name: '讲解.mp4', path: 'p12/video/demo.mp4' } : null,
+    }
+    const { renderDetailPanels } = detailModule({
+      $: id => nodes[id],
+      state,
+      caseDetail: () => managed,
+      renderOriginalPanel: () => ({ html: '<div>原题</div>', hasFiles: true }),
+      renderCaseVideo: () => '<div>视频</div>',
+      renderGuideBook: () => '实训教程',
+      renderCaseAnimationViewer: () => '<div>动画</div>',
+      renderUnifiedResultPanel: () => '成果',
+    })
+    renderDetailPanels({ id: 'p12', title: '测试赛题' })
+    assert.equal(state.detailTab, scenario.expected)
+    for (const tab of ['original', 'video', 'guide', 'anim', 'code', 'result']) {
+      if (tab === scenario.expected) assert.ok(nodes['panel-' + tab].innerHTML.length > 0, tab)
+      else assert.equal(nodes['panel-' + tab].innerHTML, '', tab)
+    }
+  }
+})
+
+test('首页隐藏的案例通过直链打开详情与切换成果页仍可正常展示并绑定成果文件', () => {
+  const hiddenDetail = {
+    protoId: 'p18',
+    title: '仅直链可看案例',
+    tag: '2026国赛A题',
+    category: '国赛',
+    year: '2026',
+    viewCount: 5,
+    visible: false,
+  }
+  const dom = {
+    'd-title': { textContent: '' },
+    'd-meta': { innerHTML: '' },
+  }
+  const state = { detailId: '', detailTab: 'guide' }
+  const events = []
+  const renderDetail = implementation('../src/legacy/prototype/core.ts', 'function renderDetail(', 'export function openWorkFromDetail(', {
+    state,
+    runtime: { animFull: false },
+    setAnimSet: id => events.push(['anim', id]),
+    PROBLEMS: [],
+    caseDetail: id => (id === 'p18' ? hiddenDetail : null),
+    $: id => dom[id],
+    ICON: { guide: '<svg width="16" height="16"></svg>' },
+    esc: String,
+    mainContestName: value => value,
+    fmt: String,
+    renderDetailPanels: p => events.push(['panels', p.id, p.title]),
+    setDetailTab: tab => events.push(['tab', tab]),
+    go: view => events.push(['go', view]),
+  })
+
+  renderDetail('p18')
+  assert.equal(dom['d-title'].textContent, '仅直链可看案例')
+  assert.match(dom['d-meta'].innerHTML, /2026国赛A题/)
+  assert.deepEqual(events, [
+    ['anim', 'p18'],
+    ['panels', 'p18', '仅直链可看案例'],
+    ['tab', 'guide'],
+    ['go', 'detail'],
+  ])
+
+  const { nodes } = makePanelNodes('guide')
+  let wiredPanel = null
+  const { setDetailTab } = detailModule({
+    state: { detailTab: 'guide', detailId: 'p18' },
+    $: id => nodes[id],
+    caseDetail: id => (id === 'p18' ? hiddenDetail : null),
+    renderUnifiedResultPanel: (problem, detail) => `${problem.title}:${detail?.protoId}`,
+    wireResultFiles: panel => { wiredPanel = panel },
+  })
+  setDetailTab('result')
+  assert.equal(nodes['panel-result'].innerHTML, '仅直链可看案例:p18')
+  assert.equal(wiredPanel, nodes['panel-result'])
 })

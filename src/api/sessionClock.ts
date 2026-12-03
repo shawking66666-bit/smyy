@@ -1,8 +1,9 @@
-import { rawFetchWithAuth } from '@/api/http'
+import { rawFetchWithAuth, isHomeRoute } from '@/api/http'
 import { fetchAguiEvents, fetchAguiEventWatermark } from '@/api/aguiEvents'
 
 /** 计时只使用服务端时间戳，连接成功但缺少时间信息时返回 null。 */
 export async function fetchSessionClock(agentId: string, sessionId: string): Promise<number | null> {
+  if (isHomeRoute()) return null
   const [response, mark] = await Promise.all([
     rawFetchWithAuth(`/api/agents/${encodeURIComponent(agentId)}/sessions/${encodeURIComponent(sessionId)}/run-status`, { timeoutMs: 5000 }),
     fetchAguiEventWatermark(sessionId),

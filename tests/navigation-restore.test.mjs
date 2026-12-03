@@ -24,6 +24,28 @@ function routeEntry({ title = '保留的题目', view = 'work', mounted = 'task-
   )
   return { apply, events }
 }
+function routeWatcher() {
+  const start = source.indexOf('watch(\n  () => route.path,')
+  const end = source.indexOf('\n)\n\nfunction openLogin', start)
+  if (start < 0 || end < 0) throw new Error('找不到工作台路由监听片段')
+  const code = ts.transpile(source.slice(start, end) + '\n)', { target: ts.ScriptTarget.ES2022 })
+  const state = { hydrations: 0, applied: [] }
+  const sink = {}
+  const route = { path: '/' }
+  const callback = new Function(
+    'watch', 'sink', 'syncing', 'casesBooted', 'workHydrated', 'shellMounted',
+    'route', 'hydrateTasks', 'applyRoute', 'window',
+    code + '\nreturn sink.callback',
+  )(
+    (_source, cb) => { sink.callback = cb }, sink,
+    false, true, false, true,
+    route,
+    () => { state.hydrations += 1; return Promise.resolve() },
+    path => state.applied.push(path),
+    { setTimeout: (fn) => { fn(); return 0 } },
+  )
+  return { fire: path => { route.path = path; callback(path) }, state }
+}
 
 test('离开独立页面再挂载工作台：即使题名和视图状态仍在，也恢复真实任务容器', () => {
   const { apply, events } = routeEntry()
@@ -44,6 +66,21 @@ test('刷新工作台且存在任务时，沿用任务恢复；无任务时回�
   const empty = routeEntry({ title: '', view: 'home', task: null })
   empty.apply('/work', true)
   assert.deepEqual(empty.events, [['replace', '/']])
+})
+
+test('任务快照只在首次进入工作台时对账，首页不发扩展请求', async () => {
+  const { fire, state } = routeWatcher()
+  fire('/')
+  assert.equal(state.hydrations, 0)
+  assert.deepEqual(state.applied, ['/'])
+  fire('/work')
+  assert.equal(state.hydrations, 1)
+  assert.deepEqual(state.applied, ['/'])
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(state.applied, ['/', '/work'])
+  fire('/work')
+  assert.equal(state.hydrations, 1)
+  assert.deepEqual(state.applied, ['/', '/work', '/work'])
 })
 
 test('离开工作台切换到新选中任务再返回 /work 时，重新挂载目标任务而非沿用旧容器', () => {

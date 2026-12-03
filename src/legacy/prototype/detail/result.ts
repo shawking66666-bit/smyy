@@ -13,7 +13,7 @@ import html2pdf from 'html2pdf.js'
 import JSZip from 'jszip'
 import { supportArchive } from '@/utils/sandbox/supportArchive'
 import { caseEquation } from './documentMath'
-import { caseDocumentFrameUrl, caseResultFrameSandbox, renderCaseDocument } from './caseDocument'
+import { caseDocumentFrameHtml, caseResultFrameSandbox, renderCaseDocument } from './caseDocument'
 
 export function resetDlvTab(){ dlvTab='paper'; }
 
@@ -26,9 +26,7 @@ export function supportEmptyHTML(){
 
 export function paperDeliverHTML(){
   if(state.detailId==='p1') return P1_paperDeliverHTML();
-  if(state.detailId==='p5') return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
-      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
-      '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
+  if(state.detailId==='p5') return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div></div>'+
     '<div class="card-b"><div class="doc" style="padding:0">'+
     '<h2>SEM 广告投放策略优化研究</h2>'+
     '<div class="dc">22 页 · 图 15 张 · 表 8 张 · 参考文献 12 篇</div>'+
@@ -42,12 +40,9 @@ export function paperDeliverHTML(){
     '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
     '</div></div></div>'+
     '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
-      '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
       '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
     '</div></div></div>';
-  return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
-      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
-      '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
+  return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div></div>'+
     '<div class="card-b"><div class="doc" style="padding:0">'+
     '<h2>微网与外部电网电力调控策略研究</h2>'+
     '<div class="dc">22 页 · 图 15 张 · 表 8 张 · 参考文献 12 篇</div>'+
@@ -61,16 +56,13 @@ export function paperDeliverHTML(){
     '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
     '</div></div></div>'+
     '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
-      '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
       '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
     '</div></div></div>';
 }
 
 /* p1（2026 国赛 A 题 · 中药材热风烘干）论文初稿 */
 export function P1_paperDeliverHTML(){
-  return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div>'+
-      '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 .docx</button>'+
-      '<button class="btn-ghost" onclick="toast(\'PDF 下载为演示功能\')">PDF</button></div>'+
+  return '<div class="card"><div class="card-h">'+ART.paper.icon.replace('#fff','#12A594')+'<h3>论文初稿 · v1</h3><div class="grow"></div></div>'+
     '<div class="card-b"><div class="doc" style="padding:0">'+
     '<h2>中药材热风烘干过程的热湿耦合建模与烘干时长确定</h2>'+
     '<div class="dc">24 页 · 图 14 张 · 表 6 张 · 参考文献 11 篇</div>'+
@@ -89,7 +81,6 @@ export function P1_paperDeliverHTML(){
     '<div class="note">论文可继续在平台上与 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
     '</div></div></div>'+
     '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+
-      '<button class="dl p" onclick="toast(\'下载为演示功能\')">下载论文初稿</button>'+
       '<button class="dl" onclick="toast(\'论文分享链接已复制\')">复制分享链接</button>'+
     '</div></div></div>';
 }
@@ -236,6 +227,11 @@ function caseResultDownloadCard(file){
     '<a class="result-action" href="'+esc(file.url)+'" download="'+esc(file.name)+'" target="_blank" rel="noopener">'+downloadIcon()+'下载</a></div>';
 }
 
+function caseResultInfoRow(file){
+  var meta=[file.fromAttachment?'案例附件':''].concat(file.size?[caseResultSize(file.size)]:[]).filter(Boolean).join(' · ');
+  return '<div class="result-file-row"><div class="info"><b>'+esc(file.name)+'</b>'+(meta?'<span>'+meta+'</span>':'')+'</div></div>';
+}
+
 function caseResultOpenLink(file){
   return file.url?'<a class="result-action" href="'+esc(file.url)+'" target="_blank" rel="noopener">'+downloadIcon()+'新窗口打开</a>':'';
 }
@@ -286,11 +282,9 @@ export function renderCaseDataCard(managed){
     ' title="点一下展开/收起赛题数据" onclick="toggleCaseData(this)"'+
     ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleCaseData(this)}">'+
     '<h3>赛题数据</h3><div class="grow"></div>'+
-    '<span class="file-state">'+files.length+' 个文件'+(total?' · '+caseResultSize(total):'')+'</span>'+
-    /* 按钮在标题栏里，不拦一下冒泡会连带把卡片折起来 */
-    '<button class="btn-ghost" onclick="event.stopPropagation();downloadCaseDataZip(this)">'+downloadIcon()+'全部下载</button></div>'+
-    '<div class="case-data-body"><div class="card-b"><p class="case-data-tip">跑下面的代码之前，先把这些输入备好；代码按相对路径 <code>data/</code> 读取（赛题数据与题目附件都算）。</p>'+
-    files.map(caseResultDownloadCard).join('')+'</div></div></div>';
+    '<span class="file-state">'+files.length+' 个文件'+(total?' · '+caseResultSize(total):'')+'</span></div>'+
+    '<div class="case-data-body"><div class="card-b"><p class="case-data-tip">运行下方代码时按相对路径 <code>data/</code> 读取这些输入文件（在沙箱中运行会自动加载）。</p>'+
+    files.map(caseResultInfoRow).join('')+'</div></div></div>';
 }
 
 /**
@@ -352,45 +346,45 @@ function caseResultCard(file,body,stateText){
     '<div class="card-b">'+body+'</div></div>';
 }
 
-function caseResultFileHTML(file){
+function caseResultFileHTML(file,allowDownload=false){
   var ext=file.ext,url=file.url,text=file.text||'';
   if(!url&&!text) return '';
   if(ext==='pdf'&&url){
     return caseResultCard(file,
-      '<case-pdf-reader src="'+esc(url)+'" file-name="'+esc(file.name)+'"></case-pdf-reader>','PDF · 在线阅读');
+      '<case-pdf-reader src="'+esc(url)+'" file-name="'+esc(file.name)+'"'+(allowDownload?'':' no-download')+'></case-pdf-reader>','PDF · 在线阅读');
   }
   if(ext==='svg'&&/\.bin(?:\?|$)/i.test(url)){
-    return caseResultCard(file,caseResultDownloadCard(file),'SVG · 下载原件');
+    return caseResultCard(file,allowDownload?caseResultDownloadCard(file):caseResultInfoRow(file),allowDownload?'SVG · 下载原件':'SVG · 暂不支持在线预览');
   }
   if(CASE_RESULT_IMAGE_EXT.indexOf(ext)>=0&&url){
     return caseResultCard(file,
       '<div style="text-align:center"><img src="'+esc(url)+'" alt="'+esc(file.name)+'" loading="lazy" decoding="async" style="max-width:100%;height:auto;border-radius:10px;border:1px solid #e2eeed" /></div>'+
-      '<div style="margin-top:10px;text-align:center">'+caseResultOpenLink(file)+'</div>','图片 · 直接预览');
+      (allowDownload?'<div style="margin-top:10px;text-align:center">'+caseResultOpenLink(file)+'</div>':''),'图片 · 直接预览');
   }
   if(ext==='csv'&&url){
     return caseResultCard(file,'<div class="case-csv" data-case-csv="'+esc(url)+'">正在载入表格…</div>'+
-      caseResultDownloadCard(file),'表格 · 在线预览');
+      (allowDownload?caseResultDownloadCard(file):''),'表格 · 在线预览');
   }
   if(ext==='docx'||ext==='xlsx'||ext==='xls'){
-    return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
+    return caseResultCard(file,allowDownload?caseResultDownloadCard(file):caseResultInfoRow(file),allowDownload?'需下载后查看':'暂不支持在线预览');
   }
   if(text){
     var sandbox=caseResultFrameSandbox(text,file.name);
     if(sandbox!==null){
-      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="'+sandbox+'" referrerpolicy="no-referrer" src="'+esc(caseDocumentFrameUrl(text))+'"></iframe>'+
-        (url&&!sandbox?'<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>':''),'HTML · 直接预览');
+      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" loading="lazy" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="'+sandbox+'" referrerpolicy="no-referrer" srcdoc="'+esc(caseDocumentFrameHtml(text))+'"></iframe>'+
+        (allowDownload&&url&&!sandbox?'<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>':''),'HTML · 直接预览');
     }
     var body=renderCaseDocument(text,file.name);
     return caseResultCard(file,'<div class="doc case-document">'+body.innerHTML+'</div>'+
-      (url?'<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>':''),'文档 · 直接预览');
+      (allowDownload&&url?'<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>':''),'文档 · 直接预览');
   }
   if(url&&(ext==='html'||ext==='htm')){
-    return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(url)+'"></iframe>','HTML · 直接预览');
+    return caseResultCard(file,'<iframe title="'+esc(file.name)+'" loading="lazy" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(url)+'"></iframe>','HTML · 直接预览');
   }
   if(url&&ext==='pdf'){
-    return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
+    return caseResultCard(file,allowDownload?caseResultDownloadCard(file):caseResultInfoRow(file),allowDownload?'需下载后查看':'暂不支持在线预览');
   }
-  return caseResultCard(file,caseResultDownloadCard(file),'需下载后查看');
+  return caseResultCard(file,allowDownload?caseResultDownloadCard(file):caseResultInfoRow(file),allowDownload?'需下载后查看':'暂不支持在线预览');
 }
 
 var CASE_SUPPORT_FILES=[];
@@ -438,7 +432,25 @@ function csvToTableHTML(text){
     '</tbody></table></div>'+(rows.length>501?'<p class="side-note" style="margin:10px 4px">仅展示前 500 行，完整数据请下载原文件。</p>':'');
 }
 
+function loadCsvNode(node: HTMLElement){
+  if(node.dataset.loaded) return;
+  node.dataset.loaded='1';
+  var url=node.getAttribute('data-case-csv')||'';
+  fetch(url).then(function(res){
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    return res.arrayBuffer().then(function(bytes){
+      try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
+      catch { return new TextDecoder('gb18030').decode(bytes); }
+    });
+  }).then(function(text){
+    node.innerHTML=csvToTableHTML(text);
+  }).catch(function(e){
+    node.innerHTML='<div class="result-empty">表格载入失败：'+esc(e&&e.message?e.message:'未知错误')+'</div>';
+  });
+}
+
 export function wireResultFiles(root=document){
+  if(!root||typeof root.querySelector!=='function'||typeof root.querySelectorAll!=='function') return;
   if(root.querySelector('case-pdf-reader')){
     void import('./casePdfReader').then(function(reader){reader.registerCasePdfReader();});
   }
@@ -450,28 +462,33 @@ export function wireResultFiles(root=document){
       if(!details.open||details.dataset.previewLoaded) return;
       // 不能预先把 iframe/img 放进折叠区，隐藏元素仍可能请求资源。
       var preview=details.querySelector('.case-support-preview');
-      preview.innerHTML=caseResultFileHTML(file);
+      preview.innerHTML=caseResultFileHTML(file,true);
       details.dataset.previewLoaded='1';
       wireResultFiles(preview);
     });
   });
   var nodes=root.querySelectorAll('[data-case-csv]');
-  Array.prototype.forEach.call(nodes,function(node:HTMLElement){
-    if(node.dataset.loaded) return;
-    node.dataset.loaded='1';
-    var url=node.getAttribute('data-case-csv')||'';
-    fetch(url).then(function(res){
-      if(!res.ok) throw new Error('HTTP '+res.status);
-      return res.arrayBuffer().then(function(bytes){
-        try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
-        catch { return new TextDecoder('gb18030').decode(bytes); }
-      });
-    }).then(function(text){
-      node.innerHTML=csvToTableHTML(text);
-    }).catch(function(e){
-      node.innerHTML='<div class="result-empty">表格载入失败：'+esc(e&&e.message?e.message:'未知错误')+'</div>';
+  if(!nodes.length) return;
+  if(typeof IntersectionObserver!=='undefined'){
+    var pending=[];
+    Array.prototype.forEach.call(nodes,function(node:HTMLElement){
+      if(node.dataset.loaded||node.dataset.csvObserved) return;
+      node.dataset.csvObserved='1';
+      pending.push(node);
     });
-  });
+    if(pending.length){
+      var csvObserver=new IntersectionObserver(function(entries){
+        entries.forEach(function(entry){
+          if(!entry.isIntersecting) return;
+          csvObserver.unobserve(entry.target);
+          loadCsvNode(entry.target as HTMLElement);
+        });
+      },{rootMargin:'400px 0px'});
+      pending.forEach(function(node){ csvObserver.observe(node); });
+    }
+    return;
+  }
+  Array.prototype.forEach.call(nodes,function(node:HTMLElement){ loadCsvNode(node); });
 }
 
 export function renderUnifiedResultPanel(p,managed){
@@ -487,26 +504,25 @@ export function renderUnifiedResultPanel(p,managed){
   var builtIn=state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5';
 
   var paper=dlvTab!=='paper'?'':paperFiles.length
-    ? paperFiles.map(caseResultFileHTML).join('')
-    : (builtIn ? paperDeliverHTML() : (legacyPaper ? caseResultFileHTML(legacyPaper) : '<div class="result-empty">暂无论文初稿</div>'));
+    ? paperFiles.map(function(file){return caseResultFileHTML(file,false);}).join('')
+    : (builtIn ? paperDeliverHTML() : (legacyPaper ? caseResultFileHTML(legacyPaper,false) : '<div class="result-empty">暂无论文初稿</div>'));
 
   var support=dlvTab==='paper'?'':supportFiles.length
     ? CASE_SUPPORT_GROUPS.map(function(group){return caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)===group.key;}),group.label);}).join('') +
       caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)==='legacy';}),'历史材料 · 待分类')
     : supportEmptyHTML();
 
-  /* 演示案例保留原来的「下载 PDF / 下载 Word」；真实案例的按钮由每个文件卡片自己给。 */
   var actions=dlvTab==='paper'
     ? (paperFiles.length
         ? '<div class="result-actions"><span class="result-hint">论文文件 '+paperFiles.length+' 个</span></div>'
-        : '<div class="result-actions"><button type="button" class="result-action" onclick="downloadPaperPdf()">'+downloadIcon()+'下载 PDF</button><button type="button" class="result-action" onclick="downloadPaperWord()">'+downloadIcon()+'下载 Word</button></div>')
+        : '')
     : (supportFiles.length
         ? '<div class="result-actions"><span class="result-hint">支撑材料 '+supportFiles.length+' 个文件</span><button type="button" class="result-action result-action-primary" onclick="downloadSupportZip()">'+downloadIcon()+'打包下载支撑材料</button></div>'
         : '<div class="result-actions"><span class="result-hint">暂无支撑材料</span></div>');
-  return '<div class="result-shell"><h2 class="result-title">成果 · 论文初稿与支撑材料</h2><div class="result-tabs" role="tablist">'+
+  return '<div class="result-shell"><div class="result-tabs" role="tablist">'+
     '<button type="button" class="result-tab'+(dlvTab==='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab==='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'paper\')">论文初稿</button>'+
     '<button type="button" class="result-tab'+(dlvTab!=='paper'?' is-active':'')+'" role="tab" aria-selected="'+(dlvTab!=='paper'?'true':'false')+'" onclick="setUnifiedResultTab(\'support\')">支撑材料</button></div>'+
-    '<div class="result-content" id="unified-result-content"><div class="result-content-toolbar">'+actions+'</div>'+(dlvTab==='paper'?paper:support)+'</div></div>';
+    '<div class="result-content" id="unified-result-content">'+(actions?'<div class="result-content-toolbar">'+actions+'</div>':'')+(dlvTab==='paper'?paper:support)+'</div></div>';
 }
 
 export function setUnifiedResultTab(tab){

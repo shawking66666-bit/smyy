@@ -90,10 +90,10 @@
             <tr>
               <th>成员</th>
               <th>身份</th>
-              <th class="num">额度</th>
-              <th class="num">已用</th>
-              <th class="num">剩余</th>
-              <th v-if="canAllocate">调整</th>
+              <th class="num">分配额度</th>
+              <th class="num">已用额度</th>
+              <th class="num">剩余额度</th>
+              <th v-if="canAllocate" class="adjust-col">调整</th>
               <th v-if="canManage" class="num">操作</th>
             </tr>
           </thead>
@@ -112,9 +112,11 @@
               <td class="num">{{ m.quota }}</td>
               <td class="num">{{ m.used }}</td>
               <td class="num remain">{{ m.remaining }}</td>
-              <td v-if="canAllocate" class="adjust">
-                <input v-model.number="drafts[m.id]" type="number" min="0" class="mini" />
-                <button class="ghost mini-btn" @click="doAllocate(m)">保存</button>
+              <td v-if="canAllocate" class="adjust-col">
+                <div class="adjust">
+                  <input v-model.number="drafts[m.id]" type="number" min="0" class="mini" />
+                  <button class="ghost mini-btn" @click="doAllocate(m)">保存</button>
+                </div>
               </td>
               <td v-if="canManage" class="num">
                 <button
@@ -1042,6 +1044,7 @@ onMounted(async () => {
   font-weight: 700;
   padding: 8px 10px;
   border-bottom: 1px solid #eaf5f5;
+  white-space: nowrap;
 }
 .table td {
   padding: 11px 10px;
@@ -1117,11 +1120,13 @@ onMounted(async () => {
   background: #fdf1ee;
   color: #a8402b;
 }
+.table .adjust-col {
+  text-align: center;
+}
 .adjust {
-  display: flex;
+  display: inline-flex;
   gap: 6px;
   align-items: center;
-  justify-content: flex-end;
 }
 .mini {
   width: 90px;

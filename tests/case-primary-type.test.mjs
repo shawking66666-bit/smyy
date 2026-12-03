@@ -128,16 +128,14 @@ test('国赛合并学历分类，美赛保留 MCM/ICM 并分别筛选', () => {
   assert.deepEqual(filtered(), [problems[2]])
 })
 
-test('管理页合并国赛选项并保留存量案例原始赛别值', () => {
+test('管理页赛别直接取字典表，保存时原样提交', () => {
   const admin = fs.readFileSync(new URL('../src/views/CaseManagementView.vue', import.meta.url), 'utf8')
   const code = admin.slice(admin.indexOf('const categoryOptions ='), admin.indexOf('const previewFile ='))
   const form = reactive({ category: '国赛专科' })
   const dicts = reactive({ categories: ['国赛本科', '国赛专科', '美赛MCM', '美赛ICM', '华中杯'] })
   const { categoryOptions, categorySelection } = new Function('computed', 'form', 'dicts', 'mainContestName', ts.transpile(code, { target: ts.ScriptTarget.ES2022 }) + '; return { categoryOptions, categorySelection }')(computed, form, dicts, mainContestName)
-  assert.deepEqual(categoryOptions.value, ['国赛', '美赛MCM', '美赛ICM', '华中杯'])
-  assert.equal(categorySelection.value, '国赛')
-  categorySelection.value = '国赛'
-  assert.equal(form.category, '国赛专科')
+  assert.deepEqual(categoryOptions.value, ['国赛本科', '国赛专科', '美赛MCM', '美赛ICM', '华中杯'])
+  assert.equal(categorySelection.value, '国赛专科')
   categorySelection.value = '美赛ICM'
   assert.equal(form.category, '美赛ICM')
   categorySelection.value = '新赛事'

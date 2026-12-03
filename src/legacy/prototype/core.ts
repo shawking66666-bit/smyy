@@ -3,7 +3,7 @@
 import { transitionCaseDetail } from '@/utils/siteMotion'
 import { currentNavigationKey, getAnalysisHooks, guardDetail, guardWork } from './hooks'
 /* 外包案例库：详情页 / 沙箱入口都要读。 */
-import { ensureCaseDetail, ensureCaseReplay, outsourcedCase, recordCaseView } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseDetail, ensureCaseReplay, outsourcedCase, recordCaseView } from '@/stores/outsourcedCases'
 
 /* 静态数据在 ./data/*。 */
 import { PROBLEMS } from './data/problems'
@@ -24,11 +24,11 @@ export { state, runtime }
 /* 首页 / 动画 / 详情页 / 工作台已外置；core 只保留门面与初始化。 */
 import { carGo, carMeasure, carMove, carRender, filtered, frowHTML, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setProblemViews, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
 import { AR, animDone, animList, animMeta, animSVG, animShotHTML, closeAnimFs, fsBtnHTML, mountAnim, openAnimFs, pendAnim, renderAfsTabs, renderAnimPanel, runAnimScript, setAnimSet, switchAfsTab, switchAnim, unmountAnim } from './animation'
-import { closeMicrogridReplay, copyCaseCode, dlvHTML, dlvNavHTML, downloadCaseDataZip, downloadPaperPdf, downloadPaperWord, downloadSupportZip, jumpBook, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supportEmptyHTML, toggleCaseData } from './detail'
+import { closeMicrogridReplay, copyCaseCode, dlvHTML, dlvNavHTML, downloadCaseDataZip, downloadPaperPdf, downloadPaperWord, downloadSupportZip, jumpBook, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supportEmptyHTML, toggleCaseCode, toggleCaseData } from './detail'
 
-export { CAR, CATS, TYPES, YEARS, applyCaseLibrary, carGo, carIdx, carMax, carMeasure, carMove, carPer, carRender, carStep, carTimer, filtered, frowHTML, installCarouselDrag, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
+export { CAR, CATS, TYPES, YEARS, applyCaseDicts, applyCaseLibrary, carGo, carIdx, carMax, carMeasure, carMove, carPer, carRender, carStep, carTimer, filtered, frowHTML, installCarouselDrag, pcardHTML, renderCarousel, renderFilters, renderGrid, setCat, setType, setYear, startCarousel, stopCarousel, useSample } from './home'
 export { AFS_K, AR, animDone, animList, animMeta, animSVG, animShotHTML, askLandscape, closeAnimFs, fsBtnHTML, mountAnim, mountAnimLegacy, openAnimFs, pendAnim, renderAfsTabs, renderAnimPanel, runAnimScript, setAnimSet, switchAfsTab, switchAnim, unmountAnim } from './animation'
-export { CASE_CODE_FILES, CASE_DATA_FILES, P1_paperDeliverHTML, closeMicrogridReplay, copyCaseCode, dlvHTML, dlvNavHTML, dlvTab, jumpBook, jumpGuide, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supportEmptyHTML, wireResultFiles } from './detail'
+export { CASE_CODE_FILES, CASE_DATA_FILES, P1_paperDeliverHTML, closeMicrogridReplay, copyCaseCode, dlvHTML, dlvNavHTML, dlvTab, jumpBook, jumpGuide, openMicrogridReplay, paperDeliverHTML, renderCodePanel, renderDetailPanels, renderResultPanel, runCode, setDetailTab, setDlvTab, setUnifiedResultTab, supportEmptyHTML, toggleCaseCode, wireResultFiles } from './detail'
 /* 工作台模块 */
 import { miniHTML, renderMine, setMiniTab, toggleShare, toggleWork } from './mine'
 import { go } from './shell'
@@ -194,7 +194,15 @@ function renderDetail(id){
   state.detailId=id;
   runtime.animFull=true;   /* 详情页看的是平台已完赛案例：5 张演示全部可回看 */
   setAnimSet(id);   /* 按题切换演示集：C 题→mod-，E 题→emod- */
-  var p=PROBLEMS.filter(function(x){return x.id===id})[0];
+  var detail=caseDetail(id);
+  var p=PROBLEMS.filter(function(x){return x.id===id})[0]||(detail?{
+    id:detail.protoId||id,
+    title:detail.title||id,
+    tag:detail.tag||'',
+    cat:detail.category||'',
+    year:detail.year||'',
+    views:Number(detail.viewCount||0),
+  }:null);
   if(!p) return;
   $('d-title').textContent=p.title;
   var dmeta=[
@@ -212,14 +220,20 @@ function renderDetail(id){
 export function openWorkFromDetail(){
   var pid=String(state.detailId||'');
   if(!pid) return;   /* 没有当前题就别走计费：否则会拿空 title 当新题去扣费 */
-  var p=PROBLEMS.filter(function(x){return x.id===pid})[0];
+  var detail=caseDetail(pid);
+  var p=PROBLEMS.filter(function(x){return x.id===pid})[0]||(detail?{
+    id:detail.protoId||pid,
+    title:detail.title||pid,
+    tag:detail.tag||'',
+  }:null);
   var card=outsourcedCase(pid);
   /* 2026-11-03：这里也过闸门。正常路径是「进详情时就已买断」，已购命中本地缓存
      直接放行、不会再扣一次；但旧链接/脚本直接调这个入口时同样要拦住。 */
   afterWorkGate({ protoId: pid, caseId: '', title: (p&&p.title)||'' }, function(){
     /* 有复现就放演示：列表瘦身后 `replayHtml` 已从卡片移除，用后端算好的
        `hasReplay` 标记判断是否上传过复现；正文由 openCaseReplay 按需拉详情补上。 */
-    if(card&&card.hasReplay){
+    var hasReplay=(card&&card.hasReplay)||!!(detail&&(detail.replayHtml||detail.replayFileName));
+    if(hasReplay){
       openCaseReplay(pid);
       return;
     }
@@ -669,6 +683,7 @@ export function installPrototypeGlobals() {
     "downloadPaperWord": downloadPaperWord,
     "downloadSupportZip": downloadSupportZip,
     "downloadCaseDataZip": downloadCaseDataZip,
+    "toggleCaseCode": toggleCaseCode,
     "toggleCaseData": toggleCaseData,
     "renderResultPanel": renderResultPanel,
     "openWorkFromDetail": openWorkFromDetail,
@@ -728,7 +743,7 @@ export function installPrototypeGlobals() {
     'pickData': pickData,
   }
   Object.assign(w, fns)
-  w.__smyyPrototype = { installed: true, count: 102 }
+  w.__smyyPrototype = { installed: true, count: 103 }
 }
 
-export const PROTOTYPE_FN_COUNT = 102
+export const PROTOTYPE_FN_COUNT = 103

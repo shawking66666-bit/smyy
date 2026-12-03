@@ -1,4 +1,4 @@
-import { ApiError, http, rawFetch } from '@/api/http'
+import { ApiError, http, rawFetchWithAuth } from '@/api/http'
 import type { SupportSelection } from '@/utils/sandbox/supportMaterials'
 
 /**
@@ -71,7 +71,7 @@ export const sandboxWorkspaceApi = {
 
   /** 读取一个产物文件的二进制内容。 */
   async download(protoId: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
-    const response = await rawFetch(base(protoId) + '/file', { method: 'GET', params: { path }, signal })
+    const response = await rawFetchWithAuth(base(protoId) + '/file', { method: 'GET', params: { path }, signal })
     if (!response.ok) {
       throw new ApiError(response.status, `读取产物失败 ${path}（HTTP ${response.status}）`)
     }

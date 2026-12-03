@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { transitionSiteContent } from '@/utils/siteMotion'
+import { preserveStickyNavScroll } from '@/utils/tabScroll'
 /* 详情页：四个面板的调度、Tab 切换、案例复现。 */
 import { renderCaseVideo, wireCaseVideo } from './video'
 import { $, esc, hl, toast } from '../shared/dom'
@@ -27,6 +28,8 @@ export * from './original'
 export * from './code'
 export * from './result'
 
+let detailContext = null;
+
 export function setDetailTab(t){
   if(state.detailTab===t && $('panel-'+t).classList.contains('on')) return;
   return transitionSiteContent(document.querySelector('#view-detail.on .dbody'), function(){ applyDetailTab(t); });
@@ -35,18 +38,38 @@ export function setDetailTab(t){
 function applyDetailTab(t){
   state.detailTab=t;
   if(t!=='video') document.querySelector('#panel-video video')?.pause();
-  if(t==='result'){
-    resetDlvTab();
-    var resultPanel=$('panel-result');
-    var resultProblem=PROBLEMS.filter(function(x){return x.id===state.detailId})[0];
-    if(resultPanel&&resultProblem) resultPanel.innerHTML=renderUnifiedResultPanel(resultProblem,caseDetail(state.detailId));
-  }
+  if(t!=='result' && detailContext) detailContext.renderedTabs.delete('result');
+  renderDetailTabPanel(t);
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
-  ['video','original','guide','anim','code','result'].forEach(function(k){
+  ['original','video','guide','anim','code','result'].forEach(function(k){
     $('panel-'+k).classList.toggle('on',k===t);
   });
-  window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  preserveStickyNavScroll(
+    document.querySelector('#view-detail .tabs'),
+    document.querySelector('#view-detail .dtop'),
+  );
+}
+
+export function toggleCaseCode(head){
+  var card=head&&head.closest?head.closest('.case-code-card'):null;
+  if(!card) return;
+  var body=card.querySelector('.case-code-body');
+  var open=!card.classList.contains('is-open');
+  if(open && body && !body.dataset?.codeRendered && typeof body.getAttribute==='function'){
+    var idx=Number(body.getAttribute('data-code-idx'));
+    var file=Number.isInteger(idx)&&idx>=0 ? CASE_CODE_FILES[idx] : null;
+    if(file){
+      var title=file.title?.trim()||file.name||'';
+      var meta=codeStepMeta(file);
+      body.innerHTML=(meta?'<div class="code-meta">'+meta+'</div>':'')+
+        '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button type="button" data-code-idx="'+idx+'" onclick="copyCaseCode(this)">复制</button></div><pre class="code">'+hl(file.text||'')+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div>';
+      if(body.dataset) body.dataset.codeRendered='1';
+    }
+  }
+  card.classList.toggle('is-open',open);
+  if(head.setAttribute) head.setAttribute('aria-expanded',open?'true':'false');
+  if(body) body.hidden=!open;
 }
 
 /* 详情页「代码」面板这一次渲染出来的文件（{name,text}）。
@@ -71,27 +94,39 @@ function codeStepMeta(file){
   return bits.join('');
 }
 
-export function renderDetailPanels(p){
-  /* 列表瘦身后正文只在详情缓存里（进详情时 core.ts 已 ensureCaseDetail 加载）。 */
-  var managed=caseDetail(p.id);
-  var originalView=renderOriginalPanel(p,managed);
-  var originalPanel=$('panel-original');
-  if(originalPanel){
-    originalPanel.innerHTML=originalView.html;
-    wireOriginalPanel(originalPanel);
+function hasOriginalFiles(managed){
+  try{
+    var parsed=JSON.parse(managed&&managed.originalFilesJson||'[]');
+    return Array.isArray(parsed)&&parsed.some(function(file){
+      return file&&typeof file.name==='string'&&(
+        typeof file.text==='string'||typeof file.url==='string'||typeof file.path==='string'
+      );
+    });
+  }catch(e){ return false; }
+}
+
+function renderDetailTabPanel(tab){
+  var ctx=detailContext;
+  if(!ctx){
+    if(tab!=='result') return;
+    var standalonePanel=$('panel-result');
+    var resultDetail=caseDetail(state.detailId);
+    var resultProblem=PROBLEMS.filter(function(x){return x.id===state.detailId})[0]||(resultDetail?{
+      id:resultDetail.protoId||state.detailId,
+      title:resultDetail.title||'',
+      tag:resultDetail.tag||'',
+      cat:resultDetail.category||'',
+    }:null);
+    if(standalonePanel&&resultProblem){
+      resetDlvTab();
+      standalonePanel.innerHTML=renderUnifiedResultPanel(resultProblem,resultDetail);
+      if(typeof wireResultFiles==='function') wireResultFiles(standalonePanel);
+    }
+    return;
   }
-  var originalTab=$('d-tabs')?.querySelector('[data-tab="original"]');
-  if(originalTab) originalTab.hidden=!originalView.hasFiles;
-  var videoFile=managed?.videoFile;
-  var videoTab=$('d-tabs')?.querySelector('[data-tab="video"]');
-  if(videoTab) videoTab.hidden=!videoFile;
-  var videoPanel=$('panel-video');
-  if(videoPanel){
-    videoPanel.querySelector('video')?.pause();
-    videoPanel.innerHTML=renderCaseVideo(videoFile);
-    if(videoFile) wireCaseVideo(videoPanel,videoFile);
-  }
-  state.detailTab=videoFile?'video':'guide';
+  if(ctx.renderedTabs.has(tab)) return;
+  ctx.renderedTabs.add(tab);
+  var p=ctx.problem, managed=ctx.managed;
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
      样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
      且整块脱离文档流，卡片塌成一条 40px 白条：用户看到的就是「案例内容一片空白」。
@@ -99,106 +134,144 @@ export function renderDetailPanels(p){
   var missingCard=function(title,hint){
     return '<div class="card"><div class="card-b"><div class="case-empty"><b>'+esc(title)+'</b><span>'+esc(hint)+'</span></div></div></div>';
   };
+  if(tab==='original'){
+    var originalPanel=$('panel-original');
+    if(!originalPanel) return;
+    var originalView=renderOriginalPanel(p,managed);
+    originalPanel.innerHTML=originalView.html;
+    wireOriginalPanel(originalPanel);
+    return;
+  }
+  if(tab==='video'){
+    var videoPanel=$('panel-video');
+    if(!videoPanel) return;
+    videoPanel.querySelector?.('video')?.pause();
+    var videoFile=managed?.videoFile;
+    videoPanel.innerHTML=renderCaseVideo(videoFile);
+    if(videoFile) wireCaseVideo(videoPanel,videoFile);
+    return;
+  }
+  if(tab==='result'){
+    resetDlvTab();
+    var resultPanel=$('panel-result');
+    if(resultPanel){
+      resultPanel.innerHTML=renderUnifiedResultPanel(p,managed);
+      wireResultFiles(resultPanel);
+    }
+    return;
+  }
   /* 详情正文没取到时把真实原因写进空态 —— 否则 401 / 404 / 超时在前端
      长得一模一样，全是「什么都没有」。正文走 /cases/{protoId}，列表错误
      （outsourcedCaseError）只是参考：卡片在、详情空，通常是详情接口失败。 */
-  var loadErr=outsourcedCaseError();
   if(!managed){
+    var loadErr=outsourcedCaseError();
     var empty=loadErr
       ? missingCard('案例正文暂时取不到','案例库接口返回：'+loadErr+'。若为详情接口失败，请确认后端已启动、案例已录入且当前账号已登录。')
-      : missingCard('该题案例内容尚未收录','请管理员进入「案例管理」提交实训指导书、可视化演示、代码和成果。');
-    $('panel-guide').innerHTML=empty;
-    $('panel-anim').innerHTML=empty;
-    $('panel-code').innerHTML=empty;
-    $('panel-result').innerHTML=renderUnifiedResultPanel(p,null);
-    wireResultFiles();
-    window._bookReady=true;
+      : missingCard('该题案例内容尚未收录','请管理员进入「案例管理」提交实训教程、可视化演示、代码和成果。');
+    var emptyPanel=$('panel-'+tab);
+    if(emptyPanel) emptyPanel.innerHTML=empty;
     return;
   }
-  /* 案例成果统一由双 Tab 面板渲染，避免后端单文件成果破坏页面结构。 */
   if(managed.status==='BLANK'){
-    var blankCard=missingCard('该案例为空白占位','请在「案例管理」中提交实训指导书、可视化演示、代码和成果。');
-    $('panel-guide').innerHTML=blankCard;
-    $('panel-anim').innerHTML=blankCard;
-    $('panel-code').innerHTML=blankCard;
-    $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
-    wireResultFiles();
-    window._bookReady=true;
+    var blankCard=missingCard('该案例为空白占位','请在「案例管理」中提交实训教程、可视化演示、代码和成果。');
+    var blankPanel=$('panel-'+tab);
+    if(blankPanel) blankPanel.innerHTML=blankCard;
     return;
   }
-  /* 内置演示内容已下线：拿到案例就按后端数据渲染，缺板块由 missingCard 顶替。 */
-  if(managed){
-    var sectionCard=function(title,content,kind,codeIdx,meta){
-      if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
-      if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
-        '<button class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="copyCaseCode(this)">复制</button>'+
-        '<button class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="openCaseCodeSandbox(this)">在沙箱上运行</button></div>'+
-        (meta?'<div class="code-meta">'+meta+'</div>':'')+
-        '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="copyCaseCode(this)">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
-      var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="data:text/html;charset=utf-8,'+encodeURIComponent(html)+'"></iframe>';};
-      var isHtml=/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(content);
-      var body=isHtml ? previewFrame(content) : '<pre class="doc-plain">'+esc(content)+'</pre>';
-      var stateText=title.indexOf('成果')>=0?'已上传 · 成果预览':'已上传 · 文档预览';
-      return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+stateText+'</span></div><div class="card-b">'+body+'</div></div>';
-    };
+  var sectionCard=function(title,content,kind,codeIdx){
+    if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
+    if(kind==='code'){
+      var idxAttr=typeof codeIdx==='number'?codeIdx:-1;
+      return '<div class="card case-code-card">'+
+        '<div class="card-h cc-head" role="button" tabindex="0" aria-expanded="false" title="点一下展开/收起代码"'+
+        ' onclick="toggleCaseCode(this)"'+
+        ' onkeydown="if(event.target===this&&(event.key===\'Enter\'||event.key===\' \')){event.preventDefault();toggleCaseCode(this)}">'+
+        '<span class="cc-chevron" aria-hidden="true"></span>'+
+        ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
+        '<span class="cc-toggle" aria-hidden="true"><span class="when-closed">展开</span><span class="when-open">收起</span></span>'+
+        '<button type="button" class="btn-ghost" data-code-idx="'+idxAttr+'" onclick="event.stopPropagation();copyCaseCode(this)">复制</button>'+
+        '<button type="button" class="btn-ghost" data-code-idx="'+idxAttr+'" onclick="event.stopPropagation();openCaseCodeSandbox(this)">在沙箱上运行</button></div>'+
+        '<div class="case-code-body" data-code-idx="'+idxAttr+'" hidden></div></div>';
+    }
+    var previewFrame=function(html){return '<iframe title="'+esc(title)+'" loading="lazy" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" srcdoc="'+esc(html)+'"></iframe>';};
+    var isHtml=/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(content);
+    var body=isHtml ? previewFrame(content) : '<pre class="doc-plain">'+esc(content)+'</pre>';
+    var stateText=title.indexOf('成果')>=0?'已上传 · 成果预览':'已上传 · 文档预览';
+    return '<div class="card"><div class="card-h"><h3>'+title+'</h3><div class="grow"></div><span class="file-state">'+stateText+'</span></div><div class="card-b">'+body+'</div></div>';
+  };
+  if(tab==='guide'){
+    var guidePanel=$('panel-guide');
+    if(guidePanel){
+      guidePanel.innerHTML=renderGuideBook(p,managed,sectionCard);
+      wireGuideBook(managed);
+    }
+    return;
+  }
+  if(tab==='anim'){
     var animationSegments=readCaseAnimationSegments(managed.animationSegmentsJson);
-    var parseFiles=function(json,fallbackName, fallbackText){
+    var animationPanel=$('panel-anim');
+    if(animationPanel){
+      animationPanel.innerHTML=renderCaseAnimationViewer(animationSegments,managed.animationHtml)||
+        missingCard('可视化演示尚未录入','请在「案例管理」中上传演示。');
+      wireCaseAnimationViewer(animationPanel,animationSegments);
+    }
+    return;
+  }
+  if(tab==='code'){
+    var parseFiles=function(json,fallbackName,fallbackText){
       try{var parsed=JSON.parse(json||'[]');if(Array.isArray(parsed)&&parsed.length)return parsed;}
       catch(e){}
       return fallbackText?[{name:fallbackName||'case-file',text:fallbackText}]:[];
     };
-    var codeCards=function(){
-      var files=parseFiles(managed.codeFilesJson,managed.codeFileName,managed.codeText);
-      CASE_CODE_FILES=[];
-      if(!files.length)return sectionCard('代码','','code');
-      return '<div class="card"><div class="card-h"><h3>代码</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+
+    var files=parseFiles(managed.codeFilesJson,managed.codeFileName,managed.codeText);
+    CASE_CODE_FILES=[];
+    var codeHtml;
+    if(!files.length){
+      codeHtml=sectionCard('代码','','code');
+    }else{
+      codeHtml='<div class="card"><div class="card-b">'+
         groupCaseCodeFiles(files).map(function(group){
           return '<section class="case-code-group"><h4>'+esc(group.label)+'</h4>'+group.files.map(function(file){
             var index=CASE_CODE_FILES.push(file)-1;
-            return sectionCard(file.title?.trim()||file.name,file.text||'','code',index,codeStepMeta(file));
+            return sectionCard(file.title?.trim()||file.name,file.text||'','code',index);
           }).join('')+'</section>';
         }).join('')+'</div></div>';
-    };
-    $('panel-guide').innerHTML=renderGuideBook(p,managed,sectionCard);
-    wireGuideBook(managed);
-    var animationPanel=$('panel-anim');
-    animationPanel.innerHTML=renderCaseAnimationViewer(animationSegments,managed.animationHtml)||
-      missingCard('可视化演示尚未录入','请在「案例管理」中上传演示。');
-    wireCaseAnimationViewer(animationPanel,animationSegments);
-    /* 数据卡片在最上面：读者先拿到赛题数据，再往下看代码（2026-10-23） */
-    $('panel-code').innerHTML=renderCaseDataCard(managed)+codeCards();
-    $('panel-result').innerHTML=renderUnifiedResultPanel(p,managed);
-    wireResultFiles();
-    window._bookReady=true;
-    return;
+    }
+    var codePanel=$('panel-code');
+    if(codePanel) codePanel.innerHTML=renderCaseDataCard(managed)+codeHtml;
   }
-  /* 指导书 */
-  $('panel-guide').innerHTML=
-   '<div class="book">'+
-     '<div class="toc"><div class="tt">实训指导书目录</div>'+
-       runtime.bookCur.map(function(c,i){
-         return '<button onclick="jumpBook('+i+')" id="toc-'+i+'">'+(i+1)+'. '+esc(c.t)+'</button>';
-       }).join('')+
-     '</div>'+
-     '<div class="card"><div class="card-h">'+
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12A594" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'+
-        '<h3>《'+esc(p.title)+'》实训指导书</h3><div class="grow"></div>'+
-        '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 PDF</button>'+
-      '</div>'+
-      '<div class="card-b" style="padding:0"><div class="doc">'+
-        '<h2>'+esc(p.title)+'</h2>'+
-        '<div class="dc">'+esc(p.tag)+' · '+esc(p.cat)+' · 实训指导书 · 全文约 12,000 字 · 建议实训时长 8 课时</div>'+
-        runtime.bookCur.map(function(c,i){return '<div id="sec-'+i+'">'+c.html+'</div>'}).join('')+
-      '</div></div></div>'+
-   '</div>';
-  /* 动画 */
-  $('panel-anim').innerHTML=renderAnimPanel(p);
-  /* 舞台里的演示 iframe 是 innerHTML 拼出来的，mountAnim() 够不着这里，补一次手机端注入 */
-  hookAnimFrame($('panel-anim'));
-  /* 代码 */
-  $('panel-code').innerHTML=renderCodePanel();
-  /* 结果 */
-  $('panel-result').innerHTML=renderResultPanel(p);
+}
+
+export function renderDetailPanels(p){
+  /* 列表瘦身后正文只在详情缓存里（进详情时 core.ts 已 ensureCaseDetail 加载）。 */
+  var managed=caseDetail(p.id);
+  var hasOriginal=hasOriginalFiles(managed);
+  var originalTab=$('d-tabs')?.querySelector('[data-tab="original"]');
+  if(originalTab) originalTab.hidden=!hasOriginal;
+  var videoFile=managed?.videoFile;
+  var videoTab=$('d-tabs')?.querySelector('[data-tab="video"]');
+  if(videoTab) videoTab.hidden=!videoFile;
+  var defaultTab=hasOriginal?'original':(videoFile?'video':'guide');
+  var tabBar=$('d-tabs');
+  if(tabBar&&tabBar.querySelectorAll){
+    var tabButtons=tabBar.querySelectorAll('.tab');
+    for(var ti=0;ti<tabButtons.length;ti++){
+      if(!tabButtons[ti].hidden){
+        var tabName=tabButtons[ti].getAttribute&&tabButtons[ti].getAttribute('data-tab');
+        if(tabName){ defaultTab=tabName; break; }
+      }
+    }
+  }
+  state.detailTab=defaultTab;
+  var videoPanel=$('panel-video');
+  if(videoPanel) videoPanel.querySelector?.('video')?.pause();
+  ['original','video','guide','anim','code','result'].forEach(function(k){
+    var panel=$('panel-'+k);
+    if(panel) panel.innerHTML='';
+  });
+  CASE_CODE_FILES=[];
+  detailContext={problem:p,managed:managed,renderedTabs:new Set()};
+  renderDetailTabPanel(defaultTab);
   window._bookReady=true;
 }
 

@@ -18,6 +18,22 @@ export let TYPES = ['全部','机理建模','统计分析','预测预报','综�
 
 export let YEARS = ['全部','2026'];
 
+let DICT_CATS = [];
+let DICT_TYPES = [];
+
+/** 首页筛选栏同步接入 smyy_case_dict（无案例使用的新标签也保留在筛选项中）。 */
+export function applyCaseDicts(dicts){
+  if(!dicts) return;
+  DICT_CATS = Array.isArray(dicts.categories)
+    ? dicts.categories.map(mainContestName).filter(Boolean)
+    : [];
+  DICT_TYPES = Array.isArray(dicts.problemTypes)
+    ? dicts.problemTypes.map(function(t){ return String(t||'').trim(); }).filter(Boolean)
+    : [];
+  rebuildTaxonomy();
+  if(typeof document!=='undefined' && $('filters')) renderFilters();
+}
+
 function caseLevelOf(category){
   if(category==='国赛专科') return '高职';
   if(category==='美赛MCM'||category==='美赛ICM') return '本科';
@@ -33,6 +49,8 @@ function caseTagOf(c){
 
 function rebuildTaxonomy(){
   var cats=['全部'], types=['全部'], years=['全部'];
+  DICT_CATS.forEach(function(c){ if(c && cats.indexOf(c)<0) cats.push(c); });
+  DICT_TYPES.forEach(function(t){ if(t && types.indexOf(t)<0) types.push(t); });
   PROBLEMS.forEach(function(p){
     const category = mainContestName(p.cat);
     if(category && cats.indexOf(category)<0) cats.push(category);
@@ -248,10 +266,26 @@ export function refreshCarouselSize(){
 
 function carRenderPosition(position,animate){
   var tr=$('car-track'); if(!tr) return;
+  if(animate===false) tr.classList.add('no-motion');
+  carUpdateCardMotion(position);
   loadCarouselCovers(tr,position);
   if(animate===false) tr.style.transition='none';
   tr.style.transform='translateX('+(-position*carStep)+'px)';
-  if(animate===false){ tr.offsetHeight; tr.style.removeProperty('transition'); }
+  if(animate===false){ tr.offsetHeight; tr.classList.remove('no-motion'); tr.style.removeProperty('transition'); }
+}
+
+function carUpdateCardMotion(position){
+  var tr=$('car-track'); if(!tr) return;
+  if(!carMax){
+    for(var j=0;j<tr.children.length;j++) tr.children[j].style.removeProperty('--carousel-depth',''),tr.children[j].style.removeProperty('--carousel-shift');
+    return;
+  }
+  for(var i=0;i<tr.children.length;i++){
+    var depth=i-position;
+    var card=tr.children[i];
+    card.style.setProperty('--carousel-depth',Math.max(0,Math.min(1,Math.abs(depth))));
+    card.style.setProperty('--carousel-shift',Math.max(-1,Math.min(1,depth)));
+  }
 }
 
 export function loadCarouselCovers(track,position){
@@ -346,6 +380,7 @@ export function installCarouselDrag(){
     if(dt>0) velocity=(e.clientX-lastX)/dt;
     lastX=e.clientX; lastTime=now;
     dragDx=Math.max(-carStep,Math.min(carStep,dx));
+    carUpdateCardMotion(dragStart-dragDx/carStep);
     tr.style.transform='translateX('+(-dragStart+dragDx)+'px)';
     e.preventDefault();
   });

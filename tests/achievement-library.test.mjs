@@ -373,6 +373,33 @@ test('BUG-012：同一赛题未保存的重复空会话收敛为进度最高的�
   ])
   assert.deepEqual(savedAndUnsaved.map(item => item.sessionId), ['main-saved'])
 
+  const bothSaved = M.dedupeAchievementSessions([
+    base({
+      sessionId: 'main-saved-1',
+      title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
+      fullTitle: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
+      updatedAt: '2026-11-10T17:40:20Z',
+      percent: 14,
+      savedFiles: [{ id: 's-new-1', agentId: 'a', sessionId: 'main-saved-1', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'analysis', savedAt: '2026-11-10T17:40:20Z', deletedAt: null }],
+    }),
+    base({
+      sessionId: 'main-saved-3',
+      title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
+      fullTitle: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm、初始含水率 60% 请建立传热传质模型',
+      updatedAt: '2026-11-06T14:51:19Z',
+      percent: 43,
+      savedFiles: [
+        { id: 's-old-1', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'analysis', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
+        { id: 's-old-2', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'animation', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
+        { id: 's-old-3', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'code', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
+      ],
+    }),
+  ])
+  assert.deepEqual(bothSaved.map(item => item.sessionId), ['main-saved-1', 'main-saved-3'])
+  assert.deepEqual(bothSaved.map(item => item.savedFiles.map(file => file.id)), [
+    ['s-new-1'], ['s-old-1', 's-old-2', 's-old-3'],
+  ])
+
   // 完整 refresh 流程下验证：同题两条未保存会话只展示进度更高的一条
   const reader = readerFor(t)
   listing = [
@@ -385,9 +412,86 @@ test('BUG-012：同一赛题未保存的重复空会话收敛为进度最高的�
   assert.deepEqual(reader.sessions.value.map(item => item.sessionId), ['main-dup-work'])
 })
 
-test('BUG-013：省略号截断标题优先从快照题面还原完整名称用于悬浮提示', () => {
+test('BUG-013：省略号截断标题优先从快照题面还原完整名称，并按需兜底转录消息', async t => {
   const full = '某市需要依据近三年早高峰地铁刷卡数据预测客流，并给出发车调度方案 这是一道数学建模题目请详细求解'
   const short = '某市需要依据近三年早高峰地铁刷卡数据预测客流，并给出发车调度方案 这是一道数学建...'
   assert.equal(M.resolveFullAchievementTitle(short, `${full}\n第二行说明`), full)
   assert.equal(M.resolveFullAchievementTitle('正常短标题', full), '正常短标题')
+
+  // 支持空白/换行差异与引导句前缀
+  const full2 = '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm、初始含水率 60%，请建立传热传质模型求解'
+  const short2 = '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...'
+  assert.equal(
+    M.resolveFullAchievementTitle(short2, `请开始解答以下题目：\n2026国赛A题：中药材热风烘干。\n圆柱形药材长25cm、半径2cm、初始含水率60%，请建立传热传质模型求解`),
+    '2026国赛A题：中药材热风烘干。 圆柱形药材长25cm、半径2cm、初始含水率60%，请建立传热传质模型求解',
+  )
+  assert.equal(M.resolveFullAchievementTitle(short2, `请开始解答以下题目：${full2}`), full2)
+
+  // refresh 流程下：快照缺失且标题带省略号时按需请求 /transcript 还原完整标题；正常标题不发 /transcript 请求
+  const reader = readerFor(t)
+  const agent = M.taskScope.value.agentId
+  const truncPrefix = '/api/agents/' + agent + '/sessions/main-trunc'
+  const cleanPrefix = '/api/agents/' + agent + '/sessions/main-clean'
+  listing = [
+    { sessionId: 'main-trunc', title: short2, summary: '', updatedAt: '2026-12-01T12:00:00Z', archivedAt: null },
+    { sessionId: 'main-clean', title: '正常短标题', summary: '', updatedAt: '2026-12-01T11:00:00Z', archivedAt: null },
+  ]
+  overrides[truncPrefix + '/extensions'] = () => Response.json({ entries: [] })
+  overrides[truncPrefix + '/transcript'] = () => Response.json({
+    messages: [{ id: 'm1', role: 'user', content: [{ type: 'text', text: `请分析并求解：\n${full2}` }] }],
+  })
+  overrides[cleanPrefix + '/extensions'] = () => Response.json({ entries: [] })
+  overrides[cleanPrefix + '/transcript'] = () => {
+    throw new Error('正常非截断标题不应请求 transcript')
+  }
+  await reader.refresh()
+  const truncCard = reader.sessions.value.find(item => item.sessionId === 'main-trunc')
+  const cleanCard = reader.sessions.value.find(item => item.sessionId === 'main-clean')
+  assert.equal(truncCard?.fullTitle, full2)
+  assert.equal(cleanCard?.fullTitle, '正常短标题')
+  assert.equal(requests.filter(r => r.url.pathname.endsWith('/transcript')).length, 1)
+})
+
+test('带入新对话从成果 zip 解压出白名单文件，优先主入口、过滤不支持类型并规避同名冲突', async () => {
+  const JSZip = (await import('jszip')).default
+  const zipAnalysis = new JSZip()
+  zipAnalysis.file('artifacts/case-a/analysis/helper.txt', 'helper')
+  zipAnalysis.file('artifacts/case-a/analysis/summary.md', 'analysis summary')
+  zipAnalysis.file('artifacts/case-a/analysis/analysis_v1.0.md', '# 主分析')
+  zipAnalysis.file('artifacts/case-a/analysis/nested.zip', 'zip-bytes')
+  zipAnalysis.file('artifacts/case-a/analysis/huge.txt', 'x'.repeat(200))
+  const blobAnalysis = await zipAnalysis.generateAsync({ type: 'blob' })
+
+  const zipAnim = new JSZip()
+  zipAnim.file('artifacts/case-a/animation/summary.md', 'anim summary')
+  zipAnim.file('artifacts/case-a/animation/demo.html', '<html></html>')
+  zipAnim.file('artifacts/case-a/animation/clip.mp4', 'video-bytes')
+  const blobAnim = await zipAnim.generateAsync({ type: 'blob' })
+
+  const items = [
+    {
+      id: 'a1', agentId: 'a', sessionId: 's1', category: 'analysis',
+      title: '测试', sourcePath: 'artifacts/case-a/analysis/analysis_v1.0.md',
+      sourceUpdatedAt: '2026-12-01T00:00:00Z', fileName: 'analysis_v1.0.md',
+      mainEntry: 'artifacts/case-a/analysis/analysis_v1.0.md', size: 100, savedAt: '2026-12-01T00:00:00Z', deletedAt: null,
+    },
+    {
+      id: 'a2', agentId: 'a', sessionId: 's1', category: 'animation',
+      title: '测试', sourcePath: 'artifacts/case-a/animation/demo.html',
+      sourceUpdatedAt: '2026-12-01T00:00:00Z', fileName: 'demo.html',
+      mainEntry: 'artifacts/case-a/animation/demo.html', size: 100, savedAt: '2026-12-01T00:00:00Z', deletedAt: null,
+    },
+  ]
+
+  const files = await M.extractCarryOverFiles(
+    items,
+    async item => (item.id === 'a1' ? blobAnalysis : blobAnim),
+    { maxBytes: 100 },
+  )
+  const names = files.map(f => f.name)
+  assert.equal(names[0], 'analysis_v1.0.md', '每类应优先带出 mainEntry 主入口文件')
+  assert.ok(names.includes('summary.md'))
+  assert.ok(names.includes('animation_summary.md'), '不同分类同名文件应自动加分类前缀去重')
+  assert.ok(names.includes('demo.html'))
+  assert.ok(!names.some(n => n.endsWith('.zip') || n.endsWith('.mp4') || n === 'huge.txt'))
 })

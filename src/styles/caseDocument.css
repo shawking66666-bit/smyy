@@ -93,3 +93,244 @@
 .guide-doc .case-legacy-fx, .guide-doc .case-legacy-formula { max-width: 100%; overflow-x: auto; }
 .guide-doc .case-legacy-chk svg { width: 15px; height: 15px; }
 .guide-doc footer { margin-top: 20px; color: #57727c; font-size: 12px; }
+
+/* ---------- SMYY 风格章节与 Prompt / Output 卡片 ---------- */
+.case-document .dx-sub {
+  margin: 0 0 18px;
+  color: #57727c;
+  font-size: 14px;
+}
+.case-document .dx-prep-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+@media (max-width: 640px) {
+  .case-document .dx-prep-grid { grid-template-columns: 1fr; }
+}
+.case-document .dx-prep-card {
+  border: 1px solid #dcedee;
+  border-radius: 10px;
+  padding: 13px 15px;
+  background: #fafdfd;
+}
+.case-document .dx-prep-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.case-document .dx-prep-card b {
+  font-size: 14px;
+  color: #0b2e36;
+}
+.case-document .dx-prep-tag {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: #effaf8;
+  color: #0b6e68;
+  border: 1px solid #b8e8e2;
+}
+.case-document .dx-prep-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #3d6570;
+}
+.case-document .rp-sec {
+  padding-bottom: 18px;
+  margin-bottom: 22px;
+  border-bottom: 1px dashed #dcedee;
+}
+.case-document .rp-sec:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.case-document .dx-note {
+  margin: 12px 0 14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #fff8e8;
+  border: 1px solid #fbe3b8;
+  color: #8a5a00;
+  font-size: 13px;
+  line-height: 1.78;
+}
+.case-document .dx-prompt {
+  margin: 14px 0 10px;
+  border: 1px solid #dcedee;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.case-document .dx-prompt:hover { border-color: #b8e8e2; }
+.case-document details.dx-prompt[open],
+.case-document .dx-prompt.open {
+  border-color: #b8e8e2;
+  box-shadow: 0 6px 20px rgba(11, 110, 104, .08);
+}
+.case-document .dx-prompt-head {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  background: #fafdfd;
+  cursor: pointer;
+  user-select: none;
+}
+.case-document .dx-prompt-head::-webkit-details-marker { display: none; }
+.case-document details.dx-prompt[open] > .dx-prompt-head,
+.case-document .dx-prompt.open > .dx-prompt-head {
+  background: #effaf8;
+  border-bottom: 1px solid #dcedee;
+}
+.case-document .dx-prompt-head:focus-visible {
+  outline: 2px solid #0b6e68;
+  outline-offset: -2px;
+}
+.case-document .dx-prompt-badge {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #dff4f1;
+  border: 1px solid #b8e8e2;
+  color: #0b6e68;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.case-document .dx-prompt-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0b2e36;
+}
+.case-document .dx-prompt-meta {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: #57727c;
+  white-space: nowrap;
+}
+.case-document .dx-prompt-copy {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border-radius: 7px;
+  border: 1px solid #b8e8e2;
+  background: #fff;
+  color: #0b6e68;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.case-document .dx-prompt-copy:hover { background: #effaf8; }
+.case-document .dx-prompt-copy.copied {
+  background: #0b6e68;
+  border-color: #0b6e68;
+  color: #fff;
+}
+.case-document .dx-prompt-toggle {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #12a594;
+  white-space: nowrap;
+}
+.case-document details.dx-prompt[open] .dx-prompt-toggle .when-closed,
+.case-document details.dx-prompt:not([open]) .dx-prompt-toggle .when-open {
+  display: none;
+}
+.case-document .dx-prompt-body {
+  padding: 14px 16px 16px;
+  background: #fff;
+}
+.case-document div.dx-prompt:not(.open) .dx-prompt-body { display: none; }
+.case-document .dx-prompt-seg + .dx-prompt-seg {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #eaf5f5;
+}
+.case-document .dx-prompt-seg-tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 7px;
+  background: #effaf8;
+  border: 1px solid #dcedee;
+  color: #0b6e68;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.case-document .dx-prompt .dx-prompt-text {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #3d6570;
+  font-family: var(--font-sans, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-size: 13.5px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.case-document .dx-out {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 8px 0 18px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #effaf8;
+  border: 1px solid #b8e8e2;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.case-document .dx-out-k {
+  flex: 0 0 auto;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: #12a594;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+.case-document .dx-out-v { color: #0b2e36; font-weight: 500; }
+.case-document .md-table-wrap {
+  margin: 14px 0;
+  border: 1px solid #dcedee;
+  border-radius: 12px;
+  overflow-x: auto;
+  background: #fff;
+}
+.case-document .md-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.case-document .md-table th {
+  background: #effaf8;
+  color: #0b6e68;
+  font-weight: 700;
+  padding: 10px 13px;
+  border: 0;
+  border-bottom: 1px solid #dcedee;
+}
+.case-document .md-table td {
+  padding: 9px 13px;
+  border: 0;
+  border-bottom: 1px solid #eaf5f5;
+  color: #3d6570;
+  vertical-align: top;
+}
+.case-document .md-table tr:last-child td { border-bottom: 0; }

@@ -33,7 +33,7 @@ const bundled = await build({
   stdin: {
     contents: `
       export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases';
-      export { applyCaseLibrary, pcardHTML, loadCarouselCovers } from '@/legacy/prototype/home';
+      export { applyCaseDicts, applyCaseLibrary, CATS, TYPES, pcardHTML, loadCarouselCovers } from '@/legacy/prototype/home';
       export { coverThumbnail, restoreOriginalCover } from '@/utils/coverThumbnail';
       export { createPinia, setActivePinia } from 'pinia';
       export { PROBLEMS, BASE_PROBLEMS } from '@/legacy/prototype/data/problems';
@@ -255,4 +255,60 @@ test('案例库内容一致时重复应用不重建卡片', (t) => {
   mod.PROBLEMS[0].desc = '保持未重建'
   mod.applyCaseLibrary([item])
   assert.equal(mod.PROBLEMS[0].desc, '保持未重建')
+})
+
+test('首页筛选栏同步接入 smyy_case_dict 并合并现有案例标签', (t) => {
+  const previousDocument = globalThis.document
+  const filters = { innerHTML: '' }
+  const grid = { dataset: {}, childElementCount: 0, innerHTML: '' }
+  globalThis.document = {
+    getElementById: id => id === 'filters' ? filters : id === 'grid' ? grid : null,
+    querySelectorAll: () => [],
+    baseURI: 'https://example.test/smyy/',
+  }
+  t.after(() => {
+    mod.applyCaseDicts({ categories: [], problemTypes: [] })
+    mod.applyCaseLibrary(null)
+    globalThis.document = previousDocument
+  })
+
+  mod.applyCaseLibrary([
+    { protoId: 'p1', title: '案例1', year: '2026', category: '国赛', problemType: '机理建模' },
+  ])
+  mod.applyCaseDicts({
+    categories: ['国赛', '美赛MCM', '空标签赛别'],
+    problemTypes: ['机理建模', '空标签题型'],
+  })
+  assert.deepEqual(mod.CATS, ['全部', '国赛', '美赛MCM', '空标签赛别'])
+  assert.deepEqual(mod.TYPES, ['全部', '机理建模', '空标签题型'])
+  assert.match(filters.innerHTML, /空标签赛别/)
+  assert.match(filters.innerHTML, /空标签题型/)
+})
+
+test('首屏公共列表失败后的自动补拉不会覆盖已加载的管理端列表', async (t) => {
+  const originalSetTimeout = globalThis.setTimeout
+  const originalClearTimeout = globalThis.clearTimeout
+  const timers = new Map()
+  let nextTimerId = 1
+  globalThis.setTimeout = (fn) => {
+    const id = nextTimerId++
+    timers.set(id, fn)
+    return id
+  }
+  globalThis.clearTimeout = (id) => {
+    timers.delete(id)
+  }
+  t.after(() => {
+    globalThis.setTimeout = originalSetTimeout
+    globalThis.clearTimeout = originalClearTimeout
+  })
+
+  globalThis.__oc = { calls: [], next: async () => { throw new Error('public fail') } }
+  await mod.reloadOutsourcedCases(false)
+  assert.equal(timers.size, 1)
+
+  globalThis.__oc.next = async () => [{ protoId: 'p-admin-ok' }]
+  await mod.loadOutsourcedCases(true)
+  assert.equal(timers.size, 0, '进入管理端应取消公共列表自动补拉定时器')
+  assert.deepEqual(mod.outsourcedCases(), [{ protoId: 'p-admin-ok' }])
 })

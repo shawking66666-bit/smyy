@@ -29,4 +29,17 @@ test('页码跳转输入正确解析并钳制到有效范围（0-based）', () =
   assert.equal(parseJumpPage('999', 28), 27)
   assert.equal(parseJumpPage('', 28), null)
   assert.equal(parseJumpPage('abc', 28), null)
+  assert.equal(parseJumpPage(3, 11), 2)
+  assert.equal(parseJumpPage(0, 11), 0)
+  assert.equal(parseJumpPage(99, 11), 10)
+  assert.equal(parseJumpPage(Number.NaN, 11), null)
+  assert.equal(parseJumpPage(null, 11), null)
+  assert.equal(parseJumpPage(undefined, 11), null)
+})
+
+test('FullPager 跳转输入框绑定 change / enter / blur 事件', () => {
+  const pagerSource = fs.readFileSync(new URL('../src/components/common/FullPager.vue', import.meta.url), 'utf8')
+  assert.match(pagerSource, /@change="submitJump"/)
+  assert.match(pagerSource, /@keyup\.enter="submitJump"/)
+  assert.match(pagerSource, /@blur="submitJump"/)
 })

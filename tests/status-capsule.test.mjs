@@ -104,6 +104,29 @@ test('切任务保持各自阶段，新任务从题目分析开始', () => {
   M.selectTask(b.id)
 })
 
+test('会员概览按登录态加载：未登录不请求，store 侧也有登录硬闸', () => {
+  const nav = fs.readFileSync(path.join(root, 'src/components/site/SiteNav.vue'), 'utf8')
+  assert.match(nav, /if \(userStore\.isLogged\) void memberStore\.ensureLoaded\(\)/)
+  const member = fs.readFileSync(path.join(root, 'src/stores/member.ts'), 'utf8')
+  assert.match(member, /if \(!userStore\.isLogged\)[\s\S]*?return Promise\.resolve\(\)/)
+})
+
+test('个人总积分按个人+团队展示，消耗明细分列', () => {
+  const nav = fs.readFileSync(path.join(root, 'src/components/site/SiteNav.vue'), 'utf8')
+  assert.match(nav, /个人总积分 \{\{ memberStore\.totalBalance \}\}/)
+  const store = fs.readFileSync(path.join(root, 'src/stores/member.ts'), 'utf8')
+  assert.match(store, /overview\.value\?\.totalBalance \?\? balance\.value \+ teamBalance\.value/)
+  const center = fs.readFileSync(path.join(root, 'src/views/MemberCenterView.vue'), 'utf8')
+  assert.match(center, /<th class="num">个人积分<\/th>/)
+  assert.match(center, /<th class="num">团队积分<\/th>/)
+  assert.match(center, /累计消耗 个人 \{\{ store\.personalSpent \}\} \+ 团队 \{\{ store\.teamSpent \}\}/)
+  const admin = fs.readFileSync(path.join(root, 'src/views/MemberAdminView.vue'), 'utf8')
+  assert.match(admin, /<th class="num">个人积分<\/th>/)
+  assert.match(admin, /<th class="num">团队积分<\/th>/)
+  const confirm = fs.readFileSync(path.join(root, 'src/components/site/MemberPaymentConfirm.vue'), 'utf8')
+  assert.match(confirm, /优先扣团队积分，不足部分再扣个人积分/)
+})
+
 test('计时来自后端开始事件与服务端 Date，空闲时冻结在最后事件时间', async () => {
   let running=true
   globalThis.fetch=async input=>{
@@ -120,4 +143,27 @@ test('计时来自后端开始事件与服务端 Date，空闲时冻结在最后
   await assert.rejects(M.fetchSessionClock('agent','session'))
   assert.equal(M.formatSessionElapsed(120000),'02:00')
   assert.equal(M.formatSessionElapsed(null),'--:--')
+})
+
+test('首页计时不读 run-status，工作台仍同步', async () => {
+  const paths = []
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), window.location.origin)
+    paths.push(url.pathname)
+    if (url.pathname.endsWith('/run-status')) {
+      return Response.json({ running: false }, { headers: { Date: 'Tue, 03 Nov 2026 08:02:00 GMT' } })
+    }
+    if (url.searchParams.has('latest')) return Response.json({ latest: false })
+    return Response.json({ events: [] })
+  }
+  window.location.hash = '#/'
+  try {
+    assert.equal(await M.fetchSessionClock('agent', 'home-session'), null)
+    assert.deepEqual(paths, [])
+    window.location.hash = '#/work'
+    assert.equal(await M.fetchSessionClock('agent', 'home-session'), null)
+    assert.ok(paths.some(path => path.endsWith('/run-status')))
+  } finally {
+    window.location.hash = ''
+  }
 })
