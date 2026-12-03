@@ -71,3 +71,11 @@
 ## Decisions
 
 - 邀请框用 Teleport 脱离 transform 祖先；窄屏下禁用 Teleport，保留原有布局。
+
+## Delivery Scope
+
+- 用户授权仅推送本修复。以远程 `develop` 的 `a41880f` 为基线创建独立本地副本，避免带入原工作区已有的案例提交和未提交改动。
+- 提交仅包含 `src/components/site/HomeInvitePrompt.vue`、`scripts/verify/home-invite-browser.mjs` 和本任务记录。
+- 独立副本运行 `node --test tests/*.test.mjs`：560 项通过，0 失败；邀请框浏览器脚本重跑通过。
+- 独立副本完整执行 package.json 的构建链（Python 检查 → `vue-tsc -b` → `vite build`），exit 0；复用现有依赖，未改动依赖清单或锁文件。
+- 原工作区其他修改、案例文件删除和未跟踪文件不在提交范围内；推送源码不代表已部署线上。
