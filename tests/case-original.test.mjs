@@ -53,7 +53,7 @@ test('详情页将原题标签和面板放在第一位且生成器幂等', () =>
   const baseShell = [
     '  <div class="tabs">',
     '    <div class="tabs-in" id="d-tabs">',
-    '      <button class="tab on" data-tab="guide">实训指导书</button>',
+    '      <button class="tab on" data-tab="guide">实训教程</button>',
     '    </div>',
     '  </div>',
     '  <div class="dbody">',

@@ -464,12 +464,12 @@
 
           <div class="upload-section">
             <div class="upload-section-head">
-              <div><strong>实训指导书</strong><small>支持 HTML / Markdown / TXT，推荐为公式添加 LaTeX 标记</small></div>
+              <div><strong>实训教程</strong><small>支持 HTML / Markdown / TXT，推荐为公式添加 LaTeX 标记</small></div>
               <span class="upload-state" :class="{ ready: sectionReady('guide') }">{{ sectionState('guide') }}</span>
             </div>
             <label class="upload-zone" @dragover.prevent @drop.prevent="dropSectionFiles($event, 'guide')">
               <input type="file" multiple accept=".html,.htm,.md,.markdown,.txt,text/html,text/plain,text/markdown" @change="readSectionFiles($event, 'guide')" />
-              <span class="upload-icon">↑</span><span class="upload-main">点击选择或拖入指导书文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
+              <span class="upload-icon">↑</span><span class="upload-main">点击选择或拖入实训教程文件</span><span class="upload-sub">支持同时选择多个 HTML、Markdown、TXT 文件</span>
             </label>
             <div v-if="formFiles.guide.length" class="selected-file-list">
               <template v-for="(file, index) in formFiles.guide" :key="`${file.name}-${index}`">
@@ -852,7 +852,7 @@ const dictBusy = ref(false)
 
 const sectionList: { key: CaseSection; label: string }[] = [
   { key: 'original', label: '原题' },
-  { key: 'guide', label: '实训指导书' },
+  { key: 'guide', label: '实训教程' },
   { key: 'animation', label: '可视化演示' },
   { key: 'code', label: '代码' },
   { key: 'result', label: '成果' },
@@ -901,7 +901,7 @@ type UploadFile = {
  * 走「前端读成文本 → JSON 提交」通道的板块。
  *
  * 代码自 2026-10-26 起改为按题分组（codeGroups），不再走这条平铺通道；
- * 附件走二进制暂存 + attachmentFiles。这里只剩指导书和复现。
+ * 附件走二进制暂存 + attachmentFiles。这里只剩实训教程和复现。
  */
 type UploadSection = 'guide' | 'replay'
 
@@ -974,7 +974,7 @@ const RESULT_CATEGORY_DEFS: ResultCategoryDef[] = [
 /** 直接读成文本的扩展名；其余走二进制暂存上传。 */
 const TEXT_EXTS = ['html', 'htm', 'txt', 'md', 'markdown']
 
-/** 其他板块（指导书 / 代码 / 复现 / 演示）的单文件上限：与「单文件 30MB」一致。 */
+/** 其他板块（实训教程 / 代码 / 复现 / 演示）的单文件上限：与「单文件 30MB」一致。 */
 const SECTION_MAX_MB = 30
 
 /** 成果条目：text 用于文本类，token 用于本轮新上传的二进制，path 用于库里已有的文件。 */
@@ -1443,7 +1443,7 @@ function moveCodeGroup(id: number, delta: number) {
   codeGroups.value.splice(target, 0, moved)
 }
 
-/** 读文件成文本（代码/指导书/复现都走这条）；单文件 30MB 上限。 */
+/** 读文件成文本（代码/实训教程/复现都走这条）；单文件 30MB 上限。 */
 async function readAsUploadFiles(files: File[]): Promise<UploadFile[]> {
   const accepted = acceptWithinSectionLimit(files)
   return Promise.all(
@@ -2219,7 +2219,7 @@ function sectionReady(section: SectionKey): boolean {
 /** 新建案例的完整性闸门：五个必填板块都要有内容（对应后端 requireAllSections）；原题与附件不是必填 */
 function missingSections(): string[] {
   const missing: string[] = []
-  if (!formFiles.guide.length && !stored.guide) missing.push('实训指导书')
+  if (!formFiles.guide.length && !stored.guide) missing.push('实训教程')
   if (!animationSegments.value.some((segment) => (segment.html || '').trim())) missing.push('可视化演示')
   if (!sectionCount('code') && !stored.code) missing.push('代码')
   if (!formFiles.result.length && !stored.result) missing.push('成果')

@@ -179,12 +179,12 @@ test('无关题目的空板块不回退到微网；已上传文件进入案例�
     const { renderDetailPanels, setDetailTab, toggleCaseCode, getCodeFiles } = detailModule({
       caseDetail: () => managed,
       $: id => nodes[id],
-      renderGuideBook: () => '指导书未录入',
+      renderGuideBook: () => '实训教程未录入',
       renderUnifiedResultPanel: () => '成果未录入',
       renderCodePanel: () => { throw new Error('不应使用微网代码') },
     })
     renderDetailPanels({ id: 'p12', title: '城市绿色物流配送调度' })
-    assert.equal(nodes['panel-guide'].innerHTML, '指导书未录入')
+    assert.equal(nodes['panel-guide'].innerHTML, '实训教程未录入')
     assert.equal(nodes['panel-code'].innerHTML, '')
     assert.equal(nodes['panel-anim'].innerHTML, '')
     assert.equal(nodes['panel-result'].innerHTML, '')
@@ -217,7 +217,7 @@ test('代码卡片默认折叠并在点击标题栏时懒渲染并切换展开�
   const { renderDetailPanels, setDetailTab, toggleCaseCode } = detailModule({
     caseDetail: () => managed,
     $: id => nodes[id],
-    renderGuideBook: () => '指导书未录入',
+    renderGuideBook: () => '实训教程未录入',
     renderUnifiedResultPanel: () => '成果未录入',
   })
   renderDetailPanels({ id: 'p12', title: '城市绿色物流配送调度' })
@@ -334,7 +334,7 @@ test('打开详情页时只渲染第一个可见导航页，其余板块保持�
       caseDetail: () => managed,
       renderOriginalPanel: () => ({ html: '<div>原题</div>', hasFiles: true }),
       renderCaseVideo: () => '<div>视频</div>',
-      renderGuideBook: () => '指导书',
+      renderGuideBook: () => '实训教程',
       renderCaseAnimationViewer: () => '<div>动画</div>',
       renderUnifiedResultPanel: () => '成果',
     })

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { caseDocumentFrameHtml, caseResultFrameSandbox, renderCaseDocument } from '@/legacy/prototype/detail/caseDocument'
+import { caseDocumentFrameHtml, caseResultFrameSandbox, copyPromptCard, renderCaseDocument } from '@/legacy/prototype/detail/caseDocument'
 import { caseAnimationFrameHtml, caseAnimationSandbox } from '@/legacy/prototype/detail/animationViewer'
 import '@/styles/caseDocument.css'
 
@@ -29,6 +29,15 @@ function recordImageError(event: Event) {
   const source = event.target.getAttribute('src')?.trim()
   if (source && !failedImages.value.includes(source)) failedImages.value.push(source)
 }
+
+function handleDocumentClick(event: MouseEvent) {
+  const target = event.target instanceof Element ? event.target.closest('.dx-prompt-copy') : null
+  if (!target) return
+  event.preventDefault()
+  event.stopPropagation()
+  const card = target.closest('.dx-prompt')
+  if (card) copyPromptCard(card, target)
+}
 </script>
 
 <template>
@@ -50,7 +59,7 @@ function recordImageError(event: Event) {
     </div>
     <div class="document-preview-surface" :class="{ 'is-mobile': width === 'mobile' }">
       <div v-if="preview" class="case-document" :class="{ 'guide-doc': section === 'guide' }"
-        @error.capture="recordImageError" v-html="preview.html"></div>
+        @click="handleDocumentClick" @error.capture="recordImageError" v-html="preview.html"></div>
       <iframe v-else :title="`${name} HTML 预览`" :sandbox="frameSandbox ?? ''"
         :srcdoc="frameHtml" referrerpolicy="no-referrer"></iframe>
     </div>

@@ -167,13 +167,13 @@ function renderDetailTabPanel(tab){
     var loadErr=outsourcedCaseError();
     var empty=loadErr
       ? missingCard('案例正文暂时取不到','案例库接口返回：'+loadErr+'。若为详情接口失败，请确认后端已启动、案例已录入且当前账号已登录。')
-      : missingCard('该题案例内容尚未收录','请管理员进入「案例管理」提交实训指导书、可视化演示、代码和成果。');
+      : missingCard('该题案例内容尚未收录','请管理员进入「案例管理」提交实训教程、可视化演示、代码和成果。');
     var emptyPanel=$('panel-'+tab);
     if(emptyPanel) emptyPanel.innerHTML=empty;
     return;
   }
   if(managed.status==='BLANK'){
-    var blankCard=missingCard('该案例为空白占位','请在「案例管理」中提交实训指导书、可视化演示、代码和成果。');
+    var blankCard=missingCard('该案例为空白占位','请在「案例管理」中提交实训教程、可视化演示、代码和成果。');
     var blankPanel=$('panel-'+tab);
     if(blankPanel) blankPanel.innerHTML=blankCard;
     return;

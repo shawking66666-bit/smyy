@@ -418,7 +418,7 @@ svg{display:block}
 .case-empty b{font-size:14.5px;font-weight:800;color:#173940}
 .case-empty span{font-size:12.5px;font-weight:500;color:#6b838a;line-height:1.75;max-width:640px}
 
-/* 指导书 */
+/* 实训教程 */
 .book{display:grid;grid-template-columns:236px 1fr;gap:20px;align-items:start}
 .guide-book{grid-template-columns:236px minmax(0,1fr)}
 .guide-book > *{min-width:0}
@@ -468,7 +468,7 @@ svg{display:block}
 .doc th,.doc td{border:1px solid var(--line);padding:9px 12px;text-align:left}
 .doc th{background:var(--blue-50);color:var(--blue-900);font-weight:700}
 
-/* 外包案例指导书（与内置样例同构）的目录分级与细节 */
+/* 外包案例实训教程（与内置样例同构）的目录分级与细节 */
 .toc-item{padding-left:10px}
 .toc-item.lvl2{font-weight:700}
 .toc-item.lvl3{padding-left:22px;font-size:12.8px}

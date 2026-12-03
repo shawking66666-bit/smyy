@@ -138,21 +138,21 @@ function collectCaseMaterialTasks(managed: OutsourcedCase): ArchiveTask[] {
     }
   }
 
-  // 3. 03_实训指导书/
+  // 3. 03_实训教程/
   const guideEntries = parseJsonArray(managed.guideFilesJson)
   if (guideEntries.length) {
     for (const entry of guideEntries) {
-      const name = basenameOf(entry.name) || '实训指导书.html'
+      const name = basenameOf(entry.name) || '实训教程.html'
       const url = resolveFileUrl(entry)
       const hasText = typeof entry.text === 'string'
       if (hasText) {
-        pushEntry('03_实训指导书', name, { text: entry.text as string })
+        pushEntry('03_实训教程', name, { text: entry.text as string })
       } else if (url) {
-        pushEntry('03_实训指导书', name, { url })
+        pushEntry('03_实训教程', name, { url })
       }
     }
   } else if (managed.guideHtml && managed.guideHtml.trim()) {
-    pushEntry('03_实训指导书', basenameOf(managed.guideFileName) || '实训指导书.html', {
+    pushEntry('03_实训教程', basenameOf(managed.guideFileName) || '实训教程.html', {
       text: managed.guideHtml,
     })
   }

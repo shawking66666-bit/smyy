@@ -16,7 +16,7 @@ export const runtime = {
   animHost: null as any,
   animCleanup: [] as Array<() => void>,
 
-  /* 详情页当前题的指导书 / 代码 / 运行输出 */
+  /* 详情页当前题的实训教程 / 代码 / 运行输出 */
   bookCur: [] as any[],
   pyCodeCur: '' as string,
   runOutCur: '' as string,

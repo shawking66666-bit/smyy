@@ -529,7 +529,7 @@
   .afs-tab { flex: 0 0 auto; white-space: nowrap; min-height: 34px; }
   .afs-close { order: 9; flex: 0 0 auto; }
 
-  /* ---------- ⑧ 题目详情 / 实训指导书 ---------- */
+  /* ---------- ⑧ 题目详情 / 实训教程 ---------- */
   /* 三个症状、三条各自的因：
        · tab 挤成一团 —— .tab 默认 padding:14px 18px，四个带图标的 tab 要 480px，
          比 390 的屏还宽，直接把 .tabs-in 撑破；
@@ -632,6 +632,8 @@
   .doc .formula,
   .doc pre { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .doc table { display: block; overflow-x: auto; white-space: nowrap; }
+  .case-document .dx-prompt-head { flex-wrap: wrap; gap: 6px 8px; padding: 10px 12px; }
+  .case-document .dx-prompt-summary { flex-basis: 100%; order: 3; white-space: normal; }
 
   /* ---------- ⑧-b 横向滚动能力（详情正文） ---------- */
   /* ⚠ 上面给 #view-detail 用的是 clip：clip 能挡住整页横向滚动，但它**不可滚动** ——

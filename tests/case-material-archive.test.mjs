@@ -56,7 +56,7 @@ test('buildCaseMaterialArchive packages all case categories cleanly and excludes
       { name: '2026C.html', kind: 'text', text: '<html><body>原题</body></html>' },
     ]),
     guideFilesJson: JSON.stringify([
-      { name: 'guide.md', text: '# 实训指导书' },
+      { name: 'guide.md', text: '# 实训教程' },
     ]),
     animationSegmentsJson: JSON.stringify([
       { label: '整题演示', fileName: 'whole.html', html: '<html>anim1</html>' },
@@ -94,7 +94,7 @@ test('buildCaseMaterialArchive packages all case categories cleanly and excludes
   assert.deepEqual(await zip.file('01_视频/讲解视频.mp4').async('uint8array'), videoBytes)
   assert.deepEqual(await zip.file('02_原题/2026C.pdf').async('uint8array'), originalPdfBytes)
   assert.equal(await zip.file('02_原题/2026C.html').async('string'), '<html><body>原题</body></html>')
-  assert.equal(await zip.file('03_实训指导书/guide.md').async('string'), '# 实训指导书')
+  assert.equal(await zip.file('03_实训教程/guide.md').async('string'), '# 实训教程')
   assert.equal(await zip.file('04_可视化/whole.html').async('string'), '<html>anim1</html>')
   assert.equal(await zip.file('04_可视化/02_第二段_敏感名称.html').async('string'), '<html>anim2</html>')
   assert.equal(await zip.file('05_代码/全局 _ 预处理/prep.py').async('string'), 'print("prep")')
@@ -126,7 +126,7 @@ test('buildCaseMaterialArchive omits empty folders, deduplicates collisions, and
   assert.equal(result.fileName, 'a_b_c_案例资料.zip')
   const zip = await JSZip.loadAsync(await result.blob.arrayBuffer())
   const keys = Object.keys(zip.files)
-  assert.deepEqual(keys.sort(), ['03_实训指导书/', '03_实训指导书/dup.md', '03_实训指导书/2_dup.md'].sort())
+  assert.deepEqual(keys.sort(), ['03_实训教程/', '03_实训教程/dup.md', '03_实训教程/2_dup.md'].sort())
 
   t.mock.method(globalThis, 'fetch', async () => new Response('missing', { status: 404 }))
   await assert.rejects(
