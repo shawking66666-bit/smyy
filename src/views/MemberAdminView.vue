@@ -96,11 +96,12 @@
             <tr v-if="!ledger.length"><td colspan="8" class="empty">暂无符合条件的流水</td></tr>
           </tbody>
         </table>
-        <SimplePager
+        <FullPager
           :page="ledgerPage"
-          :page-count="ledgerPageCount"
+          :page-size="ledgerSize"
           :total="ledgerTotal"
           @change="gotoLedgerPage"
+          @size-change="onLedgerSizeChange"
         />
       </div>
     </section>
@@ -164,11 +165,12 @@
             </tr>
           </tbody>
         </table>
-        <SimplePager
+        <FullPager
           :page="ruleLogPage"
-          :page-count="ruleLogPageCount"
+          :page-size="ruleLogSize"
           :total="ruleLogTotal"
           @change="gotoRuleLogPage"
+          @size-change="onRuleLogSizeChange"
         />
       </div>
     </section>
@@ -196,11 +198,12 @@
             <tr v-if="!invites.length"><td colspan="5" class="empty">暂无邀请记录</td></tr>
           </tbody>
         </table>
-        <SimplePager
+        <FullPager
           :page="invitesPage"
-          :page-count="invitesPageCount"
+          :page-size="invitesSize"
           :total="invitesTotal"
           @change="gotoInvitesPage"
+          @size-change="onInvitesSizeChange"
         />
       </div>
     </section>
@@ -226,11 +229,12 @@
             <tr v-if="!commissions.length"><td colspan="6" class="empty">暂无佣金记录</td></tr>
           </tbody>
         </table>
-        <SimplePager
+        <FullPager
           :page="commissionsPage"
-          :page-count="commissionsPageCount"
+          :page-size="commissionsSize"
           :total="commissionsTotal"
           @change="gotoCommissionsPage"
+          @size-change="onCommissionsSizeChange"
         />
       </div>
     </section>
@@ -240,7 +244,7 @@
       <div class="panel">
         <div class="panel-head">
           <h2>充值记录</h2>
-          <span class="hint">默认展示全部订单便于对账；只有待审批单能手动通过/驳回</span>
+          <span class="hint">默认展示全部订单便于对账；待审批可手动通过/驳回，已到账可发起平台内退款</span>
           <select v-model="rechargeStatus" class="input status-filter" @change="loadRechargeOrders(0)">
             <option value="">全部</option>
             <option value="PENDING">待审批</option>
@@ -274,6 +278,13 @@
                   <button v-if="canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)" class="ghost mini-btn" @click="reviewRecharge(o.id, true)">通过</button>
                   <button v-if="canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)" class="ghost mini-btn" @click="reviewRecharge(o.id, false)">驳回</button>
                 </template>
+                <button
+                  v-else-if="o.status === 'PAID' && canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)"
+                  class="ghost mini-btn refund-btn"
+                  @click="openRefundDialog(o)"
+                >
+                  退款
+                </button>
                 <span v-else class="muted">已处理</span>
               </td>
             </tr>
@@ -282,11 +293,12 @@
             </tr>
           </tbody>
         </table>
-        <SimplePager
+        <FullPager
           :page="rechargeOrdersPage"
-          :page-count="rechargeOrdersPageCount"
+          :page-size="rechargeOrdersSize"
           :total="rechargeOrdersTotal"
           @change="gotoRechargeOrdersPage"
+          @size-change="onRechargeOrdersSizeChange"
         />
       </div>
     </section>
@@ -303,7 +315,7 @@
             <tr><th>申请团队</th><th>申请额度</th><th>用途</th><th>联系人</th><th>期望到账</th><th>状态</th><th>操作</th></tr>
           </thead>
           <tbody>
-            <tr v-for="row in applicationRows" :key="row.app.id">
+            <tr v-for="row in pagedApplicationRows" :key="row.app.id">
               <td>
                 <template v-if="row.team">
                   <div class="team-cell">
@@ -329,6 +341,13 @@
             <tr v-if="!applicationRows.length"><td colspan="7" class="empty">暂无额度申请</td></tr>
           </tbody>
         </table>
+        <FullPager
+          :page="appPage"
+          :page-size="appSize"
+          :total="applicationRows.length"
+          @change="gotoAppPage"
+          @size-change="onAppSizeChange"
+        />
       </div>
 
       <div class="panel">
@@ -346,7 +365,7 @@
         <table class="table" style="margin-top: 14px">
           <thead><tr><th>团队</th><th>邀请码</th><th class="num">总额度</th><th class="num">池内</th><th class="num">已消费</th><th>管理员</th></tr></thead>
           <tbody>
-            <tr v-for="t in teams" :key="String(t.id)">
+            <tr v-for="t in pagedTeams" :key="String(t.id)">
               <td class="who">{{ t.name }}</td>
               <td class="mono">{{ t.inviteCode }}</td>
               <td class="num">{{ t.quotaTotal }}</td>
@@ -357,17 +376,63 @@
             <tr v-if="!teams.length"><td colspan="6" class="empty">还没有团队</td></tr>
           </tbody>
         </table>
+        <FullPager
+          :page="teamPage"
+          :page-size="teamSize"
+          :total="teams.length"
+          @change="gotoTeamPage"
+          @size-change="onTeamSizeChange"
+        />
       </div>
     </section>
+
+    <!-- 充值退款确认弹窗（平台内记账退款，原因必填） -->
+    <div v-if="refundTarget" class="modal-mask" @click.self="closeRefundDialog">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="充值订单退款确认">
+        <h2>确认充值退款</h2>
+        <p class="modal-sub">
+          将把订单状态改为「已退款」，按 <code>min(当前余额, 订单积分)</code> 扣回可用积分（绝不扣成负数），并将关联佣金标为线下追回。
+        </p>
+        <p v-if="refundTarget.payChannel" class="modal-warn">
+          该订单通过「{{ channelText(refundTarget.payChannel) }}」付款，暂未接通渠道原路退款，请同步前往商户后台退回实际资金。
+        </p>
+        <div class="refund-summary">
+          <div><span class="k">订单号</span><span class="mono small">{{ refundTarget.id }}</span></div>
+          <div><span class="k">用户</span><span>{{ refundTarget.userName ? `${refundTarget.userName} (${refundTarget.userId})` : refundTarget.userId }}</span></div>
+          <div><span class="k">金额 / 积分</span><span>¥{{ refundTarget.amountCny }} / {{ refundTarget.points }} 积分</span></div>
+          <div><span class="k">方式</span><span>{{ refundTarget.payChannel ? channelText(refundTarget.payChannel) : '人工审批' }}</span></div>
+        </div>
+        <label class="fl" for="refund-reason">退款原因<i class="req">*</i></label>
+        <textarea
+          id="refund-reason"
+          v-model="refundReason"
+          class="input area"
+          rows="3"
+          :maxlength="REFUND_REASON_MAX"
+          placeholder="例如：用户重复充值，财务已核对退回"
+          @input="refundError = ''"
+        ></textarea>
+        <div class="field-count" :class="{ limit: refundReason.length >= REFUND_REASON_MAX }">
+          {{ refundReason.length }} / {{ REFUND_REASON_MAX }}
+        </div>
+        <p v-if="refundError" class="modal-err">{{ refundError }}</p>
+        <div class="modal-acts">
+          <button class="ghost" :disabled="refunding" @click="closeRefundDialog">取消</button>
+          <button class="solid danger" :disabled="refunding" @click="confirmRefund">
+            {{ refunding ? '处理中…' : '确认退款' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
-import SimplePager from '@/components/common/SimplePager.vue'
+import FullPager from '@/components/common/FullPager.vue'
 import { PERM, type PermissionCode } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import {
@@ -427,8 +492,9 @@ const ledger = ref<AdminLedgerRow[]>([])
 /* 台账分页与查询：ledgerQuery 是输入框草稿，ledgerApplied 是点「查询」后生效的条件，
    两者分开，避免用户输入到一半结果就开始变 */
 const ledgerPage = ref(0)
+const ledgerSize = ref(10)
 const ledgerTotal = ref(0)
-const ledgerPageCount = computed(() => Math.max(1, Math.ceil(ledgerTotal.value / ADMIN_PAGE_SIZE)))
+const ledgerPageCount = computed(() => Math.max(1, Math.ceil(ledgerTotal.value / ledgerSize.value)))
 const ledgerQuery = reactive({ userId: '', type: '' })
 const ledgerApplied = reactive({ userId: '', type: '' })
 const rules = ref<RuleItem[]>([])
@@ -437,11 +503,11 @@ const publicRules = ref<Record<string, number>>({})
 const repeatCommissionRate = computed(() => publicRules.value.repeat_commission_rate ?? 6)
 const commissionUnfreezeDays = computed(() => publicRules.value.commission_unfreeze_days ?? 7)
 /* 配置修改历史：服务端分页 */
-const RULE_LOG_PAGE_SIZE = 10
 const ruleLogs = ref<RuleLogItem[]>([])
 const ruleLogPage = ref(0)
+const ruleLogSize = ref(10)
 const ruleLogTotal = ref(0)
-const ruleLogPageCount = computed(() => Math.max(1, Math.ceil(ruleLogTotal.value / RULE_LOG_PAGE_SIZE)))
+const ruleLogPageCount = computed(() => Math.max(1, Math.ceil(ruleLogTotal.value / ruleLogSize.value)))
 const invites = ref<Record<string, string>[]>([])
 const commissions = ref<Record<string, string>[]>([])
 const applications = ref<QuotaApplication[]>([])
@@ -451,24 +517,29 @@ const rechargeOrders = ref<RechargeOrder[]>([])
 const rechargeStatus = ref('')
 /** 导出中标记：防止连点重复下载 */
 const exporting = ref(false)
+/** 充值退款弹窗状态 */
+const REFUND_REASON_MAX = 500
+const refundTarget = ref<RechargeOrder | null>(null)
+const refundReason = ref('')
+const refundError = ref('')
+const refunding = ref(false)
 
-/*
- * 列表分页：invites / commissions / recharge-orders 的后端接口本来就带 page/size，
- * 之前前端一次性拉 50 条，量大了既慢又看不过来。统一 20 条一页。
- */
-const ADMIN_PAGE_SIZE = 10
+/* 列表分页：服务端分页默认 10 条/页，可通过 FullPager 切换 10/20/50/100 条/页 */
 const invitesPage = ref(0)
+const invitesSize = ref(10)
 const invitesTotal = ref(0)
-const invitesPageCount = computed(() => Math.max(1, Math.ceil(invitesTotal.value / ADMIN_PAGE_SIZE)))
+const invitesPageCount = computed(() => Math.max(1, Math.ceil(invitesTotal.value / invitesSize.value)))
 const commissionsPage = ref(0)
+const commissionsSize = ref(10)
 const commissionsTotal = ref(0)
 const commissionsPageCount = computed(() =>
-  Math.max(1, Math.ceil(commissionsTotal.value / ADMIN_PAGE_SIZE)),
+  Math.max(1, Math.ceil(commissionsTotal.value / commissionsSize.value)),
 )
 const rechargeOrdersPage = ref(0)
+const rechargeOrdersSize = ref(10)
 const rechargeOrdersTotal = ref(0)
 const rechargeOrdersPageCount = computed(() =>
-  Math.max(1, Math.ceil(rechargeOrdersTotal.value / ADMIN_PAGE_SIZE)),
+  Math.max(1, Math.ceil(rechargeOrdersTotal.value / rechargeOrdersSize.value)),
 )
 
 /**
@@ -482,6 +553,23 @@ const applicationRows = computed(() => {
     team: app.teamId ? byId.get(app.teamId) ?? null : null,
   }))
 })
+
+/* 团队审批页两张表均使用前端全功能分页 */
+const appPage = ref(0)
+const appSize = ref(10)
+const appPageCount = computed(() => Math.max(1, Math.ceil(applicationRows.value.length / appSize.value)))
+const pagedApplicationRows = computed(() =>
+  applicationRows.value.slice(appPage.value * appSize.value, (appPage.value + 1) * appSize.value),
+)
+watch(appPageCount, count => { if (appPage.value >= count) appPage.value = count - 1 })
+
+const teamPage = ref(0)
+const teamSize = ref(10)
+const teamPageCount = computed(() => Math.max(1, Math.ceil(teams.value.length / teamSize.value)))
+const pagedTeams = computed(() =>
+  teams.value.slice(teamPage.value * teamSize.value, (teamPage.value + 1) * teamSize.value),
+)
+watch(teamPageCount, count => { if (teamPage.value >= count) teamPage.value = count - 1 })
 
 const ruleDrafts = reactive<Record<string, number>>({})
 const ruleReasons = reactive<Record<string, string>>({})
@@ -530,7 +618,7 @@ async function loadSummary(): Promise<void> {
 }
 
 async function loadLedger(page = ledgerPage.value): Promise<void> {
-  const data = await memberAdminApi.ledger(page, ADMIN_PAGE_SIZE, ledgerApplied.userId, ledgerApplied.type)
+  const data = await memberAdminApi.ledger(page, ledgerSize.value, ledgerApplied.userId, ledgerApplied.type)
   ledger.value = data.items
   ledgerPage.value = page
   ledgerTotal.value = data.total
@@ -539,6 +627,11 @@ async function loadLedger(page = ledgerPage.value): Promise<void> {
 function gotoLedgerPage(next: number): void {
   if (next < 0 || next >= ledgerPageCount.value) return
   void loadLedger(next)
+}
+
+function onLedgerSizeChange(size: number): void {
+  ledgerSize.value = size
+  void loadLedger(0)
 }
 
 /** 应用查询条件并回第 1 页 */
@@ -569,7 +662,7 @@ async function loadPublicRules(): Promise<void> {
 }
 
 async function loadRuleLogs(page = 0): Promise<void> {
-  const result = await memberAdminApi.ruleLogs(page, RULE_LOG_PAGE_SIZE)
+  const result = await memberAdminApi.ruleLogs(page, ruleLogSize.value)
   ruleLogs.value = result.items
   ruleLogTotal.value = result.total
   ruleLogPage.value = page
@@ -580,8 +673,13 @@ function gotoRuleLogPage(next: number): void {
   void loadRuleLogs(next)
 }
 
+function onRuleLogSizeChange(size: number): void {
+  ruleLogSize.value = size
+  void loadRuleLogs(0)
+}
+
 async function loadInvites(page = invitesPage.value): Promise<void> {
-  const result = await memberAdminApi.invites(page, ADMIN_PAGE_SIZE)
+  const result = await memberAdminApi.invites(page, invitesSize.value)
   invites.value = result.items
   invitesPage.value = page
   invitesTotal.value = result.total
@@ -592,8 +690,13 @@ function gotoInvitesPage(next: number): void {
   void loadInvites(next)
 }
 
+function onInvitesSizeChange(size: number): void {
+  invitesSize.value = size
+  void loadInvites(0)
+}
+
 async function loadCommissions(page = commissionsPage.value): Promise<void> {
-  const result = await memberAdminApi.commissions(page, ADMIN_PAGE_SIZE)
+  const result = await memberAdminApi.commissions(page, commissionsSize.value)
   commissions.value = result.items
   commissionsPage.value = page
   commissionsTotal.value = result.total
@@ -602,6 +705,31 @@ async function loadCommissions(page = commissionsPage.value): Promise<void> {
 function gotoCommissionsPage(next: number): void {
   if (next < 0 || next >= commissionsPageCount.value) return
   void loadCommissions(next)
+}
+
+function onCommissionsSizeChange(size: number): void {
+  commissionsSize.value = size
+  void loadCommissions(0)
+}
+
+function gotoAppPage(next: number): void {
+  if (next < 0 || next >= appPageCount.value) return
+  appPage.value = next
+}
+
+function onAppSizeChange(size: number): void {
+  appSize.value = size
+  appPage.value = 0
+}
+
+function gotoTeamPage(next: number): void {
+  if (next < 0 || next >= teamPageCount.value) return
+  teamPage.value = next
+}
+
+function onTeamSizeChange(size: number): void {
+  teamSize.value = size
+  teamPage.value = 0
 }
 
 async function loadTeamTab(): Promise<void> {
@@ -619,7 +747,7 @@ function channelText(code: string): string {
 
 async function loadRechargeOrders(page = rechargeOrdersPage.value): Promise<void> {
   try {
-    const result = await memberAdminApi.rechargeOrders(rechargeStatus.value, page, ADMIN_PAGE_SIZE)
+    const result = await memberAdminApi.rechargeOrders(rechargeStatus.value, page, rechargeOrdersSize.value)
     rechargeOrders.value = result.items
     rechargeOrdersPage.value = page
     rechargeOrdersTotal.value = result.total
@@ -631,6 +759,11 @@ async function loadRechargeOrders(page = rechargeOrdersPage.value): Promise<void
 function gotoRechargeOrdersPage(next: number): void {
   if (next < 0 || next >= rechargeOrdersPageCount.value) return
   void loadRechargeOrders(next)
+}
+
+function onRechargeOrdersSizeChange(size: number): void {
+  rechargeOrdersSize.value = size
+  void loadRechargeOrders(0)
 }
 
 /** 导出充值订单：按当前筛选条件取全部行，与渠道账单逐笔核对 */
@@ -669,6 +802,52 @@ function orderStatus(status: string): string {
   if (status === 'REJECTED') return '已驳回'
   if (status === 'REFUNDED') return '已退款'
   return status
+}
+
+function openRefundDialog(order: RechargeOrder): void {
+  if (!canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)) {
+    notify('当前账号没有 member:recharge:review 权限，无法操作退款', true)
+    return
+  }
+  refundTarget.value = order
+  refundReason.value = ''
+  refundError.value = ''
+}
+
+function closeRefundDialog(): void {
+  if (refunding.value) return
+  refundTarget.value = null
+  refundReason.value = ''
+  refundError.value = ''
+}
+
+async function confirmRefund(): Promise<void> {
+  if (!refundTarget.value || refunding.value) return
+  const reason = refundReason.value.trim()
+  if (!reason) {
+    refundError.value = '请填写退款原因'
+    return
+  }
+  if (reason.length > REFUND_REASON_MAX) {
+    refundError.value = `退款原因不能超过 ${REFUND_REASON_MAX} 字`
+    return
+  }
+  refunding.value = true
+  refundError.value = ''
+  try {
+    const res = await memberAdminApi.refundRecharge(refundTarget.value.id, reason)
+    refundTarget.value = null
+    refundReason.value = ''
+    await Promise.all([loadRechargeOrders(rechargeOrdersPage.value), loadSummary()])
+    const tip = res.shortfall > 0
+      ? `已退款：实际扣回 ${res.clawback} 积分（剩余 ${res.shortfall} 积分已消耗，请线下核对）`
+      : `已退款，扣回 ${res.clawback} 积分`
+    notify(tip)
+  } catch (e) {
+    refundError.value = e instanceof Error ? e.message : '退款失败'
+  } finally {
+    refunding.value = false
+  }
 }
 
 async function switchTab(next: TabKey): Promise<void> {
@@ -1110,6 +1289,117 @@ onMounted(async () => {
   padding: 6px 10px;
   font-size: 12px;
   margin-right: 6px;
+}
+.refund-btn {
+  border-color: #f0b5b2;
+  color: #d93a3f;
+  border-radius: 999px;
+}
+.refund-btn:hover {
+  background: #fdf1ee;
+  border-color: #e5484d;
+}
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(15, 34, 42, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal {
+  width: 100%;
+  max-width: 480px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 22px 24px;
+  box-shadow: 0 24px 60px rgba(15, 34, 42, 0.22);
+}
+.modal h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 800;
+}
+.modal-sub {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #5b7680;
+}
+.modal-warn {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff8e6;
+  border: 1px solid #f4dc9c;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #8a6116;
+}
+.refund-summary {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #f6faf8;
+  border: 1px solid #e3f1ec;
+  font-size: 12.5px;
+}
+.refund-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.refund-summary .k {
+  color: #7c99a1;
+  flex-shrink: 0;
+}
+.fl {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #3d5a57;
+}
+.req {
+  margin-left: 2px;
+  color: #e5484d;
+  font-style: normal;
+}
+.area {
+  width: 100%;
+  resize: vertical;
+  min-height: 82px;
+  line-height: 1.6;
+}
+.field-count {
+  margin-top: 4px;
+  text-align: right;
+  font-size: 11.5px;
+  color: #7c99a1;
+}
+.field-count.limit {
+  color: #d97706;
+}
+.modal-err {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fdeceb;
+  font-size: 12.5px;
+  color: #d93a3f;
+}
+.modal-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.solid.danger {
+  background: #d93a3f;
 }
 .solid {
   padding: 10px 18px;

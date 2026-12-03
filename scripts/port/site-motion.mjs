@@ -11,7 +11,8 @@ export function updateHomeMotion(source) {
   for (const [name, argument, value] of [['Cat', 'c', 'mainContestName(c)'], ['Year', 'y', 'y'], ['Type', 't', 't']]) {
     const before = `export function set${name}(${argument}){ state.${name.toLowerCase()}=${value}; renderFilters(); renderGrid(); }`
     const after = `export function set${name}(${argument}){ return transitionSiteContent($('grid').closest('.section'), function(){ state.${name.toLowerCase()}=${value}; renderFilters(); renderGrid(); }); }`
-    if (source.includes(after)) continue
+    const afterPaged = `export function set${name}(${argument}){ return transitionSiteContent($('grid').closest('.section'), function(){ state.${name.toLowerCase()}=${value}; casePage=1; renderFilters(); renderGrid(); }); }`
+    if (source.includes(after) || source.includes(afterPaged)) continue
     if (!source.includes(before)) throw new Error(`找不到首页 ${name} 筛选动效生成锚点`)
     source = source.replace(before, after)
   }

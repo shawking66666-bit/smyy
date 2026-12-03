@@ -139,8 +139,9 @@
 <!-- ==================== 工作台 ==================== -->
 <section id="view-work" class="view" :class="{ on: route.name === 'work' }">
   <div class="wtop">
-    <button class="icon-btn" onclick="go('home')" title="返回首页">
+    <button class="btn-ghost work-back-btn" onclick="go('mine')" title="返回我的成果" aria-label="返回我的成果">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      <span>返回我的成果</span>
     </button>
     <WorkTaskSwitcher :tasks="workTasks" :current-id="workCurrentId" :busy-task="busyTask"
       :drop-ask="dropAsk" :task-meta="taskMeta" :task-live="taskLive"
