@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { caseDocumentFrameUrl, caseResultFrameSandbox, renderCaseDocument } from '@/legacy/prototype/detail/caseDocument'
-import { caseAnimationFrameUrl, caseAnimationSandbox } from '@/legacy/prototype/detail/animationViewer'
+import { caseDocumentFrameHtml, caseResultFrameSandbox, renderCaseDocument } from '@/legacy/prototype/detail/caseDocument'
+import { caseAnimationFrameHtml, caseAnimationSandbox } from '@/legacy/prototype/detail/animationViewer'
 import '@/styles/caseDocument.css'
 
 const props = defineProps<{ name: string; text: string; section: 'guide' | 'result' | 'animation' | 'original' }>()
@@ -21,8 +21,8 @@ const preview = computed(() => {
     missingImageSources: body.querySelectorAll('img:not([src]), img[src=""]').length,
   }
 })
-const frameUrl = computed(() => props.section === 'animation'
-  ? caseAnimationFrameUrl(props.text) : caseDocumentFrameUrl(props.text))
+const frameHtml = computed(() => props.section === 'animation'
+  ? caseAnimationFrameHtml(props.text) : caseDocumentFrameHtml(props.text))
 
 function recordImageError(event: Event) {
   if (!(event.target instanceof HTMLImageElement)) return
@@ -51,8 +51,8 @@ function recordImageError(event: Event) {
     <div class="document-preview-surface" :class="{ 'is-mobile': width === 'mobile' }">
       <div v-if="preview" class="case-document" :class="{ 'guide-doc': section === 'guide' }"
         @error.capture="recordImageError" v-html="preview.html"></div>
-      <iframe v-else :title="`${name} HTML 预览`" :src="frameUrl"
-        :sandbox="frameSandbox ?? ''" referrerpolicy="no-referrer"></iframe>
+      <iframe v-else :title="`${name} HTML 预览`" :sandbox="frameSandbox ?? ''"
+        :srcdoc="frameHtml" referrerpolicy="no-referrer"></iframe>
     </div>
   </section>
 </template>

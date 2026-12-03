@@ -19,7 +19,7 @@ export function caseResultFrameSandbox(source: string, name: string) {
   return null
 }
 
-export function caseDocumentFrameUrl(source: string) {
+export function caseDocumentFrameHtml(source: string) {
   const document = new DOMParser().parseFromString(source, 'text/html')
   const legacyNav = document.body.querySelector(':scope > .tb > .nvs')
   const links = legacyNav ? Array.from(legacyNav.children) : []
@@ -34,9 +34,13 @@ export function caseDocumentFrameUrl(source: string) {
     document.head.append(style)
   }
   if (removeLegacyNav || renderedMath) {
-    source = '<!doctype html>' + document.documentElement.outerHTML
+    return '<!doctype html>' + document.documentElement.outerHTML
   }
-  return 'data:text/html;charset=utf-8,' + encodeURIComponent(source)
+  return source
+}
+
+export function caseDocumentFrameUrl(source: string) {
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(caseDocumentFrameHtml(source))
 }
 
 export function renderCaseDocument(source: string, name: string, guide = false) {

@@ -44,9 +44,9 @@ export function renderOriginalPanel(p, managed){
     if(typeof file.path==='string'&&file.path) return '/case-files/'+file.path;
     return '';
   };
-  var frame=function(title,src,sandbox){
+  var frame=function(title,value,sandbox,asSrcdoc){
     return '<div class="original-frame"><iframe title="'+esc(title)+'" loading="lazy"'+
-      (sandbox?' sandbox="'+sandbox+'"':'')+' src="'+esc(src)+'"></iframe></div>';
+      (sandbox?' sandbox="'+sandbox+'"':'')+' '+(asSrcdoc?'srcdoc':'src')+'="'+esc(value)+'"></iframe></div>';
   };
   var downloadIcon='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
   var pane=function(file){
@@ -59,7 +59,7 @@ export function renderOriginalPanel(p, managed){
       body='<div class="original-frame original-pdf"><case-pdf-reader src="'+esc(url)+
         '" file-name="'+esc(file.name)+'" label="原题"></case-pdf-reader></div>';
     }else if(html&&typeof file.text==='string'){
-      body=frame(file.name+' HTML 版式','data:text/html;charset=utf-8,'+encodeURIComponent(file.text),'allow-scripts allow-forms allow-downloads');
+      body=frame(file.name+' HTML 版式',file.text,'allow-scripts allow-forms allow-downloads',true);
     }else if(html&&url){
       body=frame(file.name+' HTML 版式',url,'allow-scripts allow-forms allow-downloads');
     }else{

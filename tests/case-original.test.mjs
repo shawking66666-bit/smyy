@@ -24,7 +24,7 @@ test('原题面板把 PDF 与 HTML 并排渲染', () => {
   assert.match(result.html, /<case-pdf-reader src="\/case-files\/p1\/original\/2026A\.pdf" file-name="2026A\.pdf" label="原题"><\/case-pdf-reader>/)
   assert.match(result.html, /href="\/case-files\/p1\/original\/2026A\.pdf" download="2026A\.pdf"/)
   assert.match(result.html, /href="\/case-files\/p1\/original\/2026A\.html" download="2026A\.html"/)
-  assert.match(result.html, /src="data:text\/html;charset=utf-8,/)
+  assert.match(result.html, /srcdoc="[^"]*原题/)
   assert.match(result.html, /PDF 原件 \+ HTML 版式/)
   assert.ok(result.html.indexOf('data-original-format="pdf"') < result.html.indexOf('data-original-format="html"'))
 })
