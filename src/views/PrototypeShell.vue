@@ -100,13 +100,13 @@
   </div>
   <div class="tabs">
     <div class="tabs-in" id="d-tabs">
-      <button class="tab" data-tab="video" hidden>
-        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>
-        讲解视频
-      </button>
       <button class="tab" data-tab="original" hidden>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
         原题
+      </button>
+      <button class="tab" data-tab="video" hidden>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>
+        讲解视频
       </button>
       <button class="tab on" data-tab="guide">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -137,8 +137,8 @@
     </div>
   </div>
   <div class="dbody">
-    <div class="panel" id="panel-video"></div>
     <div class="panel" id="panel-original"></div>
+    <div class="panel" id="panel-video"></div>
     <div class="panel on" id="panel-guide"></div>
     <div class="panel" id="panel-anim"></div>
     <div class="panel" id="panel-code"></div>

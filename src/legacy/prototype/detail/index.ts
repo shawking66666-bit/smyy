@@ -44,7 +44,7 @@ function applyDetailTab(t){
   }
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
-  ['video','original','guide','anim','code','result'].forEach(function(k){
+  ['original','video','guide','anim','code','result'].forEach(function(k){
     $('panel-'+k).classList.toggle('on',k===t);
   });
   preserveStickyNavScroll(
@@ -105,7 +105,18 @@ export function renderDetailPanels(p){
     videoPanel.innerHTML=renderCaseVideo(videoFile);
     if(videoFile) wireCaseVideo(videoPanel,videoFile);
   }
-  state.detailTab=videoFile?'video':'guide';
+  var defaultTab=originalView.hasFiles?'original':(videoFile?'video':'guide');
+  var tabBar=$('d-tabs');
+  if(tabBar&&tabBar.querySelectorAll){
+    var tabButtons=tabBar.querySelectorAll('.tab');
+    for(var ti=0;ti<tabButtons.length;ti++){
+      if(!tabButtons[ti].hidden){
+        var tabName=tabButtons[ti].getAttribute&&tabButtons[ti].getAttribute('data-tab');
+        if(tabName){ defaultTab=tabName; break; }
+      }
+    }
+  }
+  state.detailTab=defaultTab;
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
      样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
      且整块脱离文档流，卡片塌成一条 40px 白条：用户看到的就是「案例内容一片空白」。

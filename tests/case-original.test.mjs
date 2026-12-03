@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import ts from 'typescript'
+import { updateCaseOriginalShell } from '../scripts/port/case-original.mjs'
+import { updateCaseVideoShell } from '../scripts/port/case-video.mjs'
 
 const source = fs.readFileSync(new URL('../src/legacy/prototype/detail/original.ts', import.meta.url), 'utf8')
 const start = source.indexOf('export function renderOriginalPanel(')
@@ -32,4 +34,36 @@ test('原题面板把 PDF 与 HTML 并排渲染', () => {
 test('旧案例没有原题时返回空面板', () => {
   assert.deepEqual(renderOriginalPanel({ title: '测试题' }, { originalFilesJson: null }), { html: '', hasFiles: false })
   assert.deepEqual(renderOriginalPanel({ title: '测试题' }, { originalFilesJson: '[]' }), { html: '', hasFiles: false })
+})
+
+test('详情页将原题标签和面板放在第一位且生成器幂等', () => {
+  const shell = fs.readFileSync(new URL('../src/views/PrototypeShell.vue', import.meta.url), 'utf8')
+  const tabSection = shell.slice(shell.indexOf('id="d-tabs"'), shell.indexOf('<div class="dbody">'))
+  const panelSection = shell.slice(shell.indexOf('<div class="dbody">'), shell.indexOf('</section>', shell.indexOf('<div class="dbody">')))
+  const originalTabIdx = tabSection.indexOf('data-tab="original"')
+  const videoTabIdx = tabSection.indexOf('data-tab="video"')
+  const guideTabIdx = tabSection.indexOf('data-tab="guide"')
+  assert.ok(originalTabIdx >= 0 && videoTabIdx > originalTabIdx && guideTabIdx > videoTabIdx)
+
+  const originalPanelIdx = panelSection.indexOf('id="panel-original"')
+  const videoPanelIdx = panelSection.indexOf('id="panel-video"')
+  const guidePanelIdx = panelSection.indexOf('id="panel-guide"')
+  assert.ok(originalPanelIdx >= 0 && videoPanelIdx > originalPanelIdx && guidePanelIdx > videoPanelIdx)
+
+  const baseShell = [
+    '  <div class="tabs">',
+    '    <div class="tabs-in" id="d-tabs">',
+    '      <button class="tab on" data-tab="guide">实训指导书</button>',
+    '    </div>',
+    '  </div>',
+    '  <div class="dbody">',
+    '    <div class="panel on" id="panel-guide"></div>',
+    '  </div>',
+  ].join('\n')
+  const generated = updateCaseOriginalShell(updateCaseVideoShell(baseShell))
+  assert.ok(generated.indexOf('data-tab="original"') < generated.indexOf('data-tab="video"'))
+  assert.ok(generated.indexOf('data-tab="video"') < generated.indexOf('data-tab="guide"'))
+  assert.ok(generated.indexOf('id="panel-original"') < generated.indexOf('id="panel-video"'))
+  assert.ok(generated.indexOf('id="panel-video"') < generated.indexOf('id="panel-guide"'))
+  assert.equal(updateCaseOriginalShell(generated), generated)
 })

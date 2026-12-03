@@ -252,3 +252,55 @@ test('下滑后切换详情导航不再强制滚回页顶，仅在深滚时对�
   assert.deepEqual(scrollCalls, [{ top: 220, behavior: 'instant' }])
   assert.equal(win.scrollY, 220)
 })
+
+test('打开详情页时默认加载第一个可见导航页', () => {
+  const cases = [
+    { hasOriginal: true, hasVideo: true, expected: 'original' },
+    { hasOriginal: true, hasVideo: false, expected: 'original' },
+    { hasOriginal: false, hasVideo: true, expected: 'video' },
+    { hasOriginal: false, hasVideo: false, expected: 'guide' },
+  ]
+  for (const scenario of cases) {
+    const tabButtons = ['original', 'video', 'guide', 'anim', 'code', 'result'].map(name => ({
+      hidden: name === 'original' || name === 'video',
+      getAttribute: attr => (attr === 'data-tab' ? name : null),
+    }))
+    const tabBar = {
+      querySelector: sel => {
+        const match = /data-tab="([^"]+)"/.exec(sel)
+        return match ? tabButtons.find(btn => btn.getAttribute('data-tab') === match[1]) || null : null
+      },
+      querySelectorAll: sel => (sel === '.tab' ? tabButtons : []),
+    }
+    const nodes = Object.fromEntries(
+      ['original', 'video', 'guide', 'anim', 'code', 'result'].map(key => [
+        'panel-' + key,
+        { innerHTML: '', querySelector: () => null },
+      ]),
+    )
+    const state = { detailTab: 'result', detailId: 'p12' }
+    const managed = {
+      protoId: 'p12',
+      status: 'PUBLISHED',
+      videoFile: scenario.hasVideo ? { name: '讲解.mp4', path: 'p12/video/demo.mp4' } : null,
+    }
+    const render = implementation('../src/legacy/prototype/detail/index.ts', 'export function renderDetailPanels(', 'export function openMicrogridReplay(', {
+      caseDetail: () => managed, outsourcedCaseError: () => '',
+      matchingBuiltinCase: () => undefined,
+      $: id => (id === 'd-tabs' ? tabBar : nodes[id]),
+      esc: String, hl: String, ICON: { code: '' },
+      window: {}, CASE_CODE_FILES: [], codeStepMeta: () => '',
+      document: { querySelector: () => null }, state,
+      readCaseAnimationSegments: () => [],
+      groupCaseCodeFiles: files => [{ label: '代码', files }],
+      renderOriginalPanel: () => ({ html: scenario.hasOriginal ? '<div>原题</div>' : '', hasFiles: scenario.hasOriginal }),
+      wireOriginalPanel() {},
+      renderCaseVideo: () => '', wireCaseVideo() {},
+      renderGuideBook: () => '指导书', wireGuideBook() {},
+      renderCaseAnimationViewer: () => '', wireCaseAnimationViewer() {},
+      renderCaseDataCard: () => '', renderUnifiedResultPanel: () => '成果', wireResultFiles() {},
+    })
+    render({ id: 'p12', title: '测试赛题' })
+    assert.equal(state.detailTab, scenario.expected)
+  }
+})
