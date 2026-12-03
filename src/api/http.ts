@@ -176,6 +176,8 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
 
 /** 提前刷新安全窗口：距离过期不足 30 秒时先刷新，避免长时间保存/上传请求发到一半因过期 401。 */
 const TOKEN_EXPIRY_SKEW_MS = 30_000
+/** 静默保活安全窗口：距离过期不足 2 分钟时主动续签，避免挂机后出现半失效态。 */
+const KEEPALIVE_SKEW_MS = 120_000
 
 /** 解析 JWT 的 exp（秒）为毫秒时间戳；无法解析返回 null（交给服务端 401 兜底） */
 export function getAccessTokenExpiryMillis(channel: TokenChannel = 'biz'): number | null {
@@ -183,28 +185,52 @@ export function getAccessTokenExpiryMillis(channel: TokenChannel = 'biz'): numbe
   return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
 }
 
-/** 已存 token 且已过期或即将过期（无 token 或无法解析时返回 false） */
-export function isAccessTokenExpired(channel: TokenChannel = 'biz'): boolean {
+/** 已存 token 即将过期（默认 2 分钟窗口；无 token 或无法解析时返回 false） */
+export function isAccessTokenExpiringSoon(
+  channel: TokenChannel = 'biz',
+  skewMs = KEEPALIVE_SKEW_MS,
+): boolean {
   const exp = getAccessTokenExpiryMillis(channel)
   if (exp == null) return false
-  return Date.now() + TOKEN_EXPIRY_SKEW_MS >= exp
+  return Date.now() + skewMs >= exp
 }
 
-/** 读上一次落盘的权限码（刷新响应不含权限时沿用，避免权限码被清空） */
-function cachedPermissions(): string[] {
+/** 已存 token 且已过期或即将过期（无 token 或无法解析时返回 false） */
+export function isAccessTokenExpired(channel: TokenChannel = 'biz'): boolean {
+  return isAccessTokenExpiringSoon(channel, TOKEN_EXPIRY_SKEW_MS)
+}
+
+interface CachedUserInfo {
+  userId?: string
+  username?: string
+  role?: string
+  permissions?: string[]
+}
+
+function readCachedUserInfo(): CachedUserInfo | null {
   try {
     const raw = localStorage.getItem(USER_INFO_KEY)
-    if (!raw) return []
-    const info = JSON.parse(raw) as { permissions?: unknown }
-    return Array.isArray(info.permissions) ? (info.permissions as string[]) : []
+    if (!raw) return null
+    const info = JSON.parse(raw) as CachedUserInfo
+    return info && typeof info === 'object' ? info : null
   } catch {
-    return []
+    return null
   }
 }
 
+/** 读上一次落盘的权限码（刷新响应不含权限时沿用同账号旧值，避免权限码被清空或跨账号串号） */
+function cachedPermissions(expectedUserId?: string): string[] {
+  const info = readCachedUserInfo()
+  if (!info) return []
+  if (expectedUserId && info.userId && info.userId !== expectedUserId) return []
+  return Array.isArray(info.permissions) ? info.permissions : []
+}
+
 // ── 401 / 过期自动刷新 ──────────────────────────────────────────────────────
+type RefreshOutcome = 'ok' | 'rejected' | 'transient'
+
 /** 正在进行的 refresh（按通道去重），多个 401 共享同一次刷新 */
-const refreshInFlight: Record<TokenChannel, Promise<boolean> | null> = { biz: null, agent: null }
+const refreshInFlight: Record<TokenChannel, Promise<RefreshOutcome> | null> = { biz: null, agent: null }
 const refreshIdentity: Record<TokenChannel, string> = { biz: '', agent: '' }
 
 /** 刷新端点：业务侧走 `/api/auth/refresh`，智能体侧走它自己的认证前缀 */
@@ -213,15 +239,19 @@ const REFRESH_PATH: Record<TokenChannel, string> = {
   agent: `${AGENT_AUTH_BASE}/refresh`,
 }
 
-async function doRefresh(channel: TokenChannel): Promise<boolean> {
+async function doRefresh(channel: TokenChannel): Promise<RefreshOutcome> {
   const refreshToken = getRefreshToken(channel)
-  if (!refreshToken) return false
+  if (!refreshToken) return 'rejected'
+
+  const sharedWithAgent = DUAL_TOKEN && channel === 'biz' && getRefreshToken('agent') === refreshToken
+  const sharedWithBiz = DUAL_TOKEN && channel === 'agent' && getRefreshToken('biz') === refreshToken
 
   /**
    * 智能体通道先打自己的端点；环境里没有这条路由（生产同源部署）时回落到业务端点。
    * 同源场景下 agent 的 refresh_token 本来就是业务那份的副本，打业务端点必然通。
    */
   const paths = channel === 'agent' ? [REFRESH_PATH.agent, REFRESH_PATH.biz] : [REFRESH_PATH.biz]
+  let outcome: 'rejected' | 'transient' = 'transient'
 
   for (const path of paths) {
     try {
@@ -242,49 +272,55 @@ async function doRefresh(channel: TokenChannel): Promise<boolean> {
         userId?: string
         username?: string
         role?: string
-        permissions?: string[]
+        permissions?: string[] | null
       }
       if (!tokens.accessToken) continue
       // 刷新期间用户可能已换账号；旧响应不能覆盖新凭据。
-      if (getRefreshToken(channel) !== refreshToken) return false
-      saveTokens(tokens.accessToken, tokens.refreshToken ?? refreshToken, channel)
+      if (getRefreshToken(channel) !== refreshToken) return 'rejected'
+      const nextRefresh = tokens.refreshToken ?? refreshToken
+      saveTokens(tokens.accessToken, nextRefresh, channel)
+      if (sharedWithAgent) saveTokens(tokens.accessToken, nextRefresh, 'agent')
+      if (sharedWithBiz) saveTokens(tokens.accessToken, nextRefresh, 'biz')
       // 刷新一般不续签 OAuth2，只有响应真带了才覆盖（saveOAuthToken 内已做空值保护）
       saveOAuthToken(tokens.oauthAccessToken)
 
       // 智能体侧的 userId 与业务侧可能不同，单独存，供展示与会话归属对齐
       if (channel === 'agent') {
         if (tokens.userId) localStorage.setItem(AGENT_USER_ID_KEY, tokens.userId)
-        notifyAuthIdentityChanged()
-        return true
       }
-      if (tokens.userId) {
+      if ((channel === 'biz' || sharedWithBiz) && tokens.userId) {
+        const prev = readCachedUserInfo()
+        const sameUser = !prev?.userId || prev.userId === tokens.userId
         localStorage.setItem(USER_ID_KEY, tokens.userId)
         localStorage.setItem(
           USER_INFO_KEY,
           JSON.stringify({
             userId: tokens.userId,
-            username: tokens.username ?? '',
-            role: tokens.role ?? '',
+            username: tokens.username ?? (sameUser ? prev?.username ?? '' : ''),
+            role: tokens.role ?? (sameUser ? prev?.role ?? '' : ''),
             /**
              * 权限码必须跟着刷新一起落盘：`stores/user.ts` 的 restore() 是从
-             * user_info 读 permissions 的，早先这里没写，导致刷新页面后
-             * 「权限码全丢 → 菜单/按钮全部消失」。刷新响应没带权限时沿用旧值。
+             * user_info 读 permissions 的；后端刷新拿不到权限时下发 null，此时沿用同账号旧值。
              */
-            permissions: tokens.permissions ?? cachedPermissions(),
+            permissions: Array.isArray(tokens.permissions)
+              ? tokens.permissions
+              : cachedPermissions(tokens.userId),
           }),
         )
       }
       notifyAuthIdentityChanged()
-      return true
-    } catch {
+      return 'ok'
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 400 || e.status === 401 || e.status === 403)) {
+        outcome = 'rejected'
+      }
       // 换下一个候选端点
     }
   }
-  return false
+  return outcome
 }
 
-/** 用 refresh_token 换新 access token；失败返回 false（调用方负责清会话） */
-export function refreshAccessToken(channel: TokenChannel = 'biz'): Promise<boolean> {
+function refreshChannelWithOutcome(channel: TokenChannel = 'biz'): Promise<RefreshOutcome> {
   const inflight = refreshInFlight[channel]
   const identity = getRefreshToken(channel)
   if (inflight && refreshIdentity[channel] === identity) return inflight
@@ -296,18 +332,63 @@ export function refreshAccessToken(channel: TokenChannel = 'biz'): Promise<boole
   return task
 }
 
+/** 用 refresh_token 换新 access token；失败返回 false（调用方负责清会话） */
+export async function refreshAccessToken(channel: TokenChannel = 'biz'): Promise<boolean> {
+  return (await refreshChannelWithOutcome(channel)) === 'ok'
+}
+
 /**
- * refresh 失败时清空本地 token。
+ * refresh 仅在被认证端明确拒绝（400/401/403 或无 refresh_token）时清空本地 token；
+ * 网络抖动 / 503 临时故障保留本地凭证，避免把活跃用户误踢出或变成假未登录。
  * ⚠️ 只清**当前通道**：智能体侧失效不该把用户踢出业务登录（否则整站掉线）。
  */
 export async function ensureFreshToken(channel: TokenChannel = 'biz'): Promise<boolean> {
   const previous = getRefreshToken(channel)
-  const ok = await refreshAccessToken(channel)
-  if (!ok && getRefreshToken(channel) === previous) {
+  const outcome = await refreshChannelWithOutcome(channel)
+  if (outcome === 'rejected' && getRefreshToken(channel) === previous) {
     if (channel === 'agent') clearAgentTokens()
     else clearTokens()
   }
-  return ok
+  return outcome === 'ok'
+}
+
+/** 主动检查并静默续签即将过期的通道令牌（用于挂机/切回标签页保活） */
+export async function refreshSessionIfNeeded(skewMs = KEEPALIVE_SKEW_MS): Promise<void> {
+  if (AUTH_MODE !== 'real') return
+  if (getAccessToken('biz') && getRefreshToken('biz') && isAccessTokenExpiringSoon('biz', skewMs)) {
+    await ensureFreshToken('biz')
+  }
+  if (DUAL_TOKEN && getAccessToken('agent') && getRefreshToken('agent') && isAccessTokenExpiringSoon('agent', skewMs)) {
+    await ensureFreshToken('agent')
+  }
+}
+
+let keepaliveStarted = false
+const KEEPALIVE_INTERVAL_MS = 60_000
+const KEEPALIVE_FOCUS_THROTTLE_MS = 30_000
+
+/** 注册登录态静默保活（幂等）：定时检查 + 切回页面/聚焦时自动续签。 */
+export function startAuthKeepalive(): void {
+  if (keepaliveStarted || typeof window === 'undefined') return
+  keepaliveStarted = true
+  let lastFocusCheck = 0
+  window.setInterval(() => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    void refreshSessionIfNeeded()
+  }, KEEPALIVE_INTERVAL_MS)
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void refreshSessionIfNeeded()
+    })
+  }
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('focus', () => {
+      const now = Date.now()
+      if (now - lastFocusCheck < KEEPALIVE_FOCUS_THROTTLE_MS) return
+      lastFocusCheck = now
+      void refreshSessionIfNeeded()
+    })
+  }
 }
 
 /** 通道对应的 401 文案：两者要让用户知道是哪一侧掉了 */
@@ -345,15 +426,18 @@ const DEFAULT_TIMEOUT_MS = 60_000
 
 function buildHeaders(path: string, hasBody: boolean, skipAuth?: boolean): Record<string, string> {
   const headers: Record<string, string> = {}
+  // 数模演易业务后端按 scope 查权限码、主后端 /api/auth/me 与 /api/auth/refresh 重建权限缓存都需要 OAuth2 凭证；
+  // /api/auth/refresh 本身传 skipAuth=true 以免带过期 Bearer，但仍需透传 X-OAuth-Token。
+  const needsOAuth =
+    path === '/api/auth/refresh'
+    || (!skipAuth && (path.startsWith(SMYY_PATH_PREFIX) || path === '/api/auth/me'))
+  if (needsOAuth) {
+    const oauth = getOAuthToken()
+    if (oauth) headers['X-OAuth-Token'] = oauth
+  }
   if (!skipAuth) {
     const token = getAccessToken(channelOf(path))
     if (token) headers.Authorization = `Bearer ${token}`
-    // 数模演易业务后端按 scope 查权限码要用 OAuth2 凭证（@RequirePermission 的判据来源），
-    // 只发给该后端，不外泄给其他服务。
-    if (path.startsWith(SMYY_PATH_PREFIX)) {
-      const oauth = getOAuthToken()
-      if (oauth) headers['X-OAuth-Token'] = oauth
-    }
   }
   if (hasBody) headers['Content-Type'] = 'application/json'
   return headers
@@ -436,6 +520,22 @@ async function rawFetch(path: string, options: RequestOptions = {}): Promise<Res
 const isAuthPath = (path: string): boolean =>
   path.startsWith('/api/auth/') || path.startsWith('/agent-auth/')
 
+const OAUTH_EXPIRED_CODES = new Set(['OAUTH_TOKEN_EXPIRED', 'OAUTH_TOKEN_MISSING'])
+
+async function detectOAuthSessionError(res: Response): Promise<string | null> {
+  try {
+    const json = (await res.clone().json()) as { code?: unknown; message?: unknown }
+    if (typeof json?.code === 'string' && OAUTH_EXPIRED_CODES.has(json.code)) {
+      return typeof json.message === 'string' && json.message
+        ? json.message
+        : '登录授权凭证已过期，请重新登录'
+    }
+  } catch {
+    // 非 JSON 错误体按常规 401 处理
+  }
+  return null
+}
+
 /**
  * 发请求 + 认证兜底：按路径选通道 → 过期预刷新 → 401 刷新后重放一次。
  * request / requestText / httpStream 共用这一份，别再各写一遍。
@@ -487,8 +587,20 @@ async function fetchWithAuth(path: string, options: RequestOptions): Promise<Res
   }
   let res = await fetchOnce()
   if (res.status === 401 && needsAuth) {
+    const oauthErr = await detectOAuthSessionError(res)
+    if (oauthErr) {
+      clearTokens()
+      throw new ApiError(401, oauthErr)
+    }
     if (!(await ensureFreshToken(channel))) throw unauthorized(channel)
     res = await fetchOnce()
+    if (res.status === 401) {
+      const retryOAuthErr = await detectOAuthSessionError(res)
+      if (retryOAuthErr) {
+        clearTokens()
+        throw new ApiError(401, retryOAuthErr)
+      }
+    }
   }
   return res
 }

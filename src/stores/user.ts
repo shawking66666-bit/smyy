@@ -179,22 +179,33 @@ export const useUserStore = defineStore('user', () => {
       }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
       return
-    } catch {
-      // access token 失效 → 尝试用 refresh_token 静默换新
+    } catch (err) {
+      // 网络抖动或 503（如权限服务临时不可用）不能清除有效登录态，保留现有身份
+      if (err instanceof ApiError && (err.status === 0 || err.status === 408 || err.status >= 500)) {
+        return
+      }
+      // access token 失效（401）→ 尝试用 refresh_token 静默换新
     }
     try {
+      const prevPermissions = Array.isArray(user.value?.permissions) ? user.value.permissions : []
+      const prevRole = user.value?.role || ''
       const tokens = await authApi.refresh()
+      await authApi.ensureAgentSession().catch(() => false)
       token.value = tokens.accessToken
       const uname = tokens.username || user.value?.username || ''
+      const permissions = Array.isArray(tokens.permissions) ? tokens.permissions : prevPermissions
       user.value = {
         username: uname,
         name: uname,
         userId: authApi.agentUserId() || tokens.userId,
-        role: tokens.role,
-        permissions: tokens.permissions ?? [],
+        role: tokens.role || prevRole,
+        permissions,
       }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 0 || err.status === 408 || err.status >= 500)) {
+        return
+      }
       clearTokens()
       token.value = ''
       user.value = null
@@ -334,6 +345,19 @@ export const useUserStore = defineStore('user', () => {
         user.value = null
         localStorage.removeItem(USER_KEY)
         restorePromise = null
+        return
+      }
+      if (user.value) {
+        try {
+          const raw = localStorage.getItem('user_info')
+          const info = raw ? (JSON.parse(raw) as { permissions?: unknown }) : null
+          if (info && Array.isArray(info.permissions) && info.permissions.length) {
+            user.value = { ...user.value, permissions: info.permissions as string[] }
+            localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+          }
+        } catch {
+          // 忽略异常缓存
+        }
       }
     })
   }
