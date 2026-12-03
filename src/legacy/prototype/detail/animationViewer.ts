@@ -39,7 +39,7 @@ export function renderCaseAnimationViewer(segments: AnimationSegment[], fallback
     '<button type="button" class="btn-ghost case-animation-fullscreen" data-case-anim-fullscreen>全屏</button></div>' +
     '<dialog open class="case-animation-stage" aria-label="可视化演示">' +
     '<button type="button" class="btn-ghost case-animation-exit">退出全屏</button>' +
-    '<iframe class="case-animation-frame" title="可视化演示" referrerpolicy="no-referrer" sandbox="' +
+    '<iframe class="case-animation-frame" title="可视化演示" loading="lazy" referrerpolicy="no-referrer" sandbox="' +
     (segments.length ? caseAnimationSandbox : 'allow-scripts') + '" srcdoc="' + esc(caseAnimationFrameHtml(initial)) +
     '"></iframe></dialog></div></div>'
 }

@@ -371,7 +371,7 @@ function caseResultFileHTML(file,allowDownload=false){
   if(text){
     var sandbox=caseResultFrameSandbox(text,file.name);
     if(sandbox!==null){
-      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="'+sandbox+'" referrerpolicy="no-referrer" srcdoc="'+esc(caseDocumentFrameHtml(text))+'"></iframe>'+
+      return caseResultCard(file,'<iframe title="'+esc(file.name)+'" loading="lazy" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="'+sandbox+'" referrerpolicy="no-referrer" srcdoc="'+esc(caseDocumentFrameHtml(text))+'"></iframe>'+
         (allowDownload&&url&&!sandbox?'<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>':''),'HTML · 直接预览');
     }
     var body=renderCaseDocument(text,file.name);
@@ -379,7 +379,7 @@ function caseResultFileHTML(file,allowDownload=false){
       (allowDownload&&url?'<div style="margin-top:10px">'+caseResultOpenLink(file)+'</div>':''),'文档 · 直接预览');
   }
   if(url&&(ext==='html'||ext==='htm')){
-    return caseResultCard(file,'<iframe title="'+esc(file.name)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(url)+'"></iframe>','HTML · 直接预览');
+    return caseResultCard(file,'<iframe title="'+esc(file.name)+'" loading="lazy" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(url)+'"></iframe>','HTML · 直接预览');
   }
   if(url&&ext==='pdf'){
     return caseResultCard(file,allowDownload?caseResultDownloadCard(file):caseResultInfoRow(file),allowDownload?'需下载后查看':'暂不支持在线预览');
@@ -432,7 +432,25 @@ function csvToTableHTML(text){
     '</tbody></table></div>'+(rows.length>501?'<p class="side-note" style="margin:10px 4px">仅展示前 500 行，完整数据请下载原文件。</p>':'');
 }
 
+function loadCsvNode(node: HTMLElement){
+  if(node.dataset.loaded) return;
+  node.dataset.loaded='1';
+  var url=node.getAttribute('data-case-csv')||'';
+  fetch(url).then(function(res){
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    return res.arrayBuffer().then(function(bytes){
+      try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
+      catch { return new TextDecoder('gb18030').decode(bytes); }
+    });
+  }).then(function(text){
+    node.innerHTML=csvToTableHTML(text);
+  }).catch(function(e){
+    node.innerHTML='<div class="result-empty">表格载入失败：'+esc(e&&e.message?e.message:'未知错误')+'</div>';
+  });
+}
+
 export function wireResultFiles(root=document){
+  if(!root||typeof root.querySelector!=='function'||typeof root.querySelectorAll!=='function') return;
   if(root.querySelector('case-pdf-reader')){
     void import('./casePdfReader').then(function(reader){reader.registerCasePdfReader();});
   }
@@ -450,22 +468,27 @@ export function wireResultFiles(root=document){
     });
   });
   var nodes=root.querySelectorAll('[data-case-csv]');
-  Array.prototype.forEach.call(nodes,function(node:HTMLElement){
-    if(node.dataset.loaded) return;
-    node.dataset.loaded='1';
-    var url=node.getAttribute('data-case-csv')||'';
-    fetch(url).then(function(res){
-      if(!res.ok) throw new Error('HTTP '+res.status);
-      return res.arrayBuffer().then(function(bytes){
-        try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
-        catch { return new TextDecoder('gb18030').decode(bytes); }
-      });
-    }).then(function(text){
-      node.innerHTML=csvToTableHTML(text);
-    }).catch(function(e){
-      node.innerHTML='<div class="result-empty">表格载入失败：'+esc(e&&e.message?e.message:'未知错误')+'</div>';
+  if(!nodes.length) return;
+  if(typeof IntersectionObserver!=='undefined'){
+    var pending=[];
+    Array.prototype.forEach.call(nodes,function(node:HTMLElement){
+      if(node.dataset.loaded||node.dataset.csvObserved) return;
+      node.dataset.csvObserved='1';
+      pending.push(node);
     });
-  });
+    if(pending.length){
+      var csvObserver=new IntersectionObserver(function(entries){
+        entries.forEach(function(entry){
+          if(!entry.isIntersecting) return;
+          csvObserver.unobserve(entry.target);
+          loadCsvNode(entry.target as HTMLElement);
+        });
+      },{rootMargin:'400px 0px'});
+      pending.forEach(function(node){ csvObserver.observe(node); });
+    }
+    return;
+  }
+  Array.prototype.forEach.call(nodes,function(node:HTMLElement){ loadCsvNode(node); });
 }
 
 export function renderUnifiedResultPanel(p,managed){

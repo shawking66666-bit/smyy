@@ -12,7 +12,7 @@ md.renderer.rules.word_math_block = (tokens, index) => `<div class="art-math" ro
 md.renderer.rules.image = (tokens, index, _options, environment: PreviewEnvironment) => {
   const token = tokens[index], image = environment.images.get(token.attrGet('src')!)!
   return image.url
-    ? `<img class="art-pv-img" src="${escape(image.url)}" alt="${escape(token.content)}">`
+    ? `<img class="art-pv-img" src="${escape(image.url)}" alt="${escape(token.content)}" loading="lazy" decoding="async">`
     : `<span class="art-pv-note">图片无法读取：${escape(token.attrGet('src')!)} · ${escape(image.error!)}</span>`
 }
 

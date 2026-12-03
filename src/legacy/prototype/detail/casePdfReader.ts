@@ -53,9 +53,11 @@ export function registerCasePdfReader() {
     private textLayers = new Set<TextLayer>()
     private observer?: ResizeObserver
     private pageObserver?: IntersectionObserver
+    private visibilityObserver?: IntersectionObserver
     private zoom = 1
     private revision = 0
     private width = 0
+    private loadStarted = false
     private get label() {
       return this.getAttribute('label') || '论文'
     }
@@ -82,7 +84,7 @@ export function registerCasePdfReader() {
           </div>
         </div><div class="viewport"><div class="status" role="status"></div><div class="pages"></div></div>
       </section>`
-      this.status('正在加载' + this.label)
+      this.loadStarted = false
       const link = this.root.querySelector('a')
       if (link) link.href = this.getAttribute('src')!
       this.addEventListener('fullscreenchange', this.onFullscreenChange)
@@ -104,10 +106,30 @@ export function registerCasePdfReader() {
         if (width && this.pdf) void this.renderPages()
       })
       this.observer.observe(viewport)
+      if (typeof IntersectionObserver !== 'undefined') {
+        this.status('滚动到此处后加载' + this.label)
+        this.visibilityObserver = new IntersectionObserver(entries => {
+          if (entries.some(entry => entry.isIntersecting)) this.startLoad()
+        }, { rootMargin: '400px 0px' })
+        this.visibilityObserver.observe(this)
+      } else {
+        this.startLoad()
+      }
+    }
+
+    private startLoad() {
+      if (this.loadStarted || !this.isConnected) return
+      this.loadStarted = true
+      this.visibilityObserver?.disconnect()
+      this.visibilityObserver = undefined
+      this.status('正在加载' + this.label)
       void this.load()
     }
 
     disconnectedCallback() {
+      this.visibilityObserver?.disconnect()
+      this.visibilityObserver = undefined
+      this.loadStarted = false
       this.stopRendering()
       this.observer?.disconnect()
       this.removeEventListener('fullscreenchange', this.onFullscreenChange)

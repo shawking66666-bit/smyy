@@ -73,6 +73,10 @@ export function renderCaseDocument(source: string, name: string, guide = false) 
   }
 
   if (guide) removeInlineOutline(body)
+  for (const image of body.querySelectorAll('img')) {
+    if (!image.hasAttribute('loading')) image.setAttribute('loading', 'lazy')
+    if (!image.hasAttribute('decoding')) image.setAttribute('decoding', 'async')
+  }
   for (const codeBlock of body.querySelectorAll('pre')) {
     const figure = codeBlock.parentElement
     const isCodeFigure = figure?.tagName === 'FIGURE'
