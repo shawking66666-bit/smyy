@@ -266,6 +266,30 @@ test('读取产物后空闲任务自动保存，忙碌任务不保存且成功�
   await new Promise(resolve=>setTimeout(resolve,25))
   assert.equal(uploaded.length,4)
 })
+
+test('BUG-019：后端仅返回 backgroundBusy（无 pendingWork）时空闲即触发自动保存', async t => {
+  account('auto-archive-bg');backend()
+  const agent=M.taskScope.value.agentId,session='main-auto-bg',prefix='/api/agents/'+agent+'/sessions/'+session
+  const uploaded=[]
+  let backgroundBusy=true
+  overrides[prefix+'/run-status']=()=>Response.json({running:false,backgroundBusy})
+  overrides[prefix+'/artifacts/download']=()=>new Response('saved content')
+  overrides['/api/smyy/achievements/saved']=async(url,options)=>{
+    if(options.method!=='POST')return Response.json([])
+    const metadata=JSON.parse(await options.body.get('metadata').text())
+    uploaded.push(metadata)
+    return Response.json({...metadata,id:metadata.category,savedAt:'2026-11-27',deletedAt:null})
+  }
+  M.observeArtifactTrees(M.autoSaveAchievements)
+  t.after(()=>M.observeArtifactTrees(()=>{}))
+  await M.fetchArtifactTree(agent,session)
+  await new Promise(resolve=>setTimeout(resolve,25))
+  assert.equal(uploaded.length,0)
+  backgroundBusy=false
+  await M.fetchArtifactTree(agent,session)
+  for(let i=0;i<100&&uploaded.length<4;i++)await new Promise(resolve=>setTimeout(resolve,20))
+  assert.equal(uploaded.length,4)
+})
 test('换账号取消旧查询并清空删除状态', async t => {
   const reader = readerFor(t)
   const resolvers=[]
@@ -306,4 +330,64 @@ test('台账阶段只折算到该阶段之前：S5 进行中不等于交付完�
   assert.equal(at({ progressLine:'[进度] 阶段=S3 完成=[动画] 剩余=[论文] 状态=执行中' }), 57)
   assert.equal(at({ phase:'S5' }), 57, 'S5 只是进行中，论文两格还没落产物')
   assert.equal(at({ phase:'S5', files:[{ path:'artifacts/case-a/paper/paper_v1.0.docx' }] }), 86)
+})
+
+test('BUG-012：同一赛题未保存的重复空会话收敛为进度最高的一条，已保存条目保留', async t => {
+  const base = (overrides) => ({
+    sessionId: 'main-x',
+    summary: '',
+    updatedAt: '2026-12-01T10:00:00Z',
+    archivedAt: null,
+    title: '微网与外部电网电力调控策略',
+    savedFiles: [],
+    sourceAvailable: true,
+    files: [],
+    error: '',
+    share: false,
+    sourceTag: '自建任务',
+    progressLine: '',
+    phase: 'S0',
+    done: false,
+    percent: 0,
+    stageNow: 1,
+    stageTotal: 6,
+    keywords: [],
+    caseId: '',
+    fullTitle: '微网与外部电网电力调控策略',
+    ...overrides,
+  })
+  const dedupedUnsaved = M.dedupeAchievementSessions([
+    base({ sessionId: 'main-newer-empty', updatedAt: '2026-12-01T12:00:00Z', percent: 0 }),
+    base({ sessionId: 'main-progress', updatedAt: '2026-12-01T11:00:00Z', percent: 29 }),
+  ])
+  assert.deepEqual(dedupedUnsaved.map(item => item.sessionId), ['main-progress'])
+
+  const savedAndUnsaved = M.dedupeAchievementSessions([
+    base({ sessionId: 'main-unsaved-dup', updatedAt: '2026-12-01T12:00:00Z', percent: 0 }),
+    base({
+      sessionId: 'main-saved',
+      updatedAt: '2026-12-01T09:00:00Z',
+      percent: 29,
+      savedFiles: [{ id: 's1', agentId: 'a', sessionId: 'main-saved', title: '微网与外部电网电力调控策略', category: 'analysis', savedAt: '2026-12-01T09:00:00Z', deletedAt: null }],
+    }),
+  ])
+  assert.deepEqual(savedAndUnsaved.map(item => item.sessionId), ['main-saved'])
+
+  // 完整 refresh 流程下验证：同题两条未保存会话只展示进度更高的一条
+  const reader = readerFor(t)
+  listing = [
+    { sessionId: 'main-dup-empty', title: '微网与外部电网电力调控策略', summary: '', updatedAt: '2026-12-01T12:00:00Z', archivedAt: null },
+    { sessionId: 'main-dup-work', title: '微网与外部电网电力调控策略', summary: '', updatedAt: '2026-12-01T11:00:00Z', archivedAt: null },
+  ]
+  trees['/api/agents/' + M.taskScope.value.agentId + '/sessions/main-dup-empty/artifacts'] = []
+  trees['/api/agents/' + M.taskScope.value.agentId + '/sessions/main-dup-work/artifacts'] = completeFiles()
+  await reader.refresh()
+  assert.deepEqual(reader.sessions.value.map(item => item.sessionId), ['main-dup-work'])
+})
+
+test('BUG-013：省略号截断标题优先从快照题面还原完整名称用于悬浮提示', () => {
+  const full = '某市需要依据近三年早高峰地铁刷卡数据预测客流，并给出发车调度方案 这是一道数学建模题目请详细求解'
+  const short = '某市需要依据近三年早高峰地铁刷卡数据预测客流，并给出发车调度方案 这是一道数学建...'
+  assert.equal(M.resolveFullAchievementTitle(short, `${full}\n第二行说明`), full)
+  assert.equal(M.resolveFullAchievementTitle('正常短标题', full), '正常短标题')
 })

@@ -44,7 +44,7 @@
             <span class="status" :class="item.status.toLowerCase()">{{ statusText(item.status) }}</span>
           </span>
         </div>
-        <h2>{{ item.title }}</h2>
+        <h2 :title="item.title">{{ item.title }}</h2>
         <p class="meta">{{ metaLine(item) }}</p>
         <p class="summary" :class="{ missing: !item.summary }">
           {{ item.summary || '未填写简介 —— 编辑案例补上，首页卡片会显示这句' }}
@@ -2359,8 +2359,16 @@ async function removeCase(item: OutsourcedCaseCard) {
 }
 .case-card h2 {
   font-size: 19px;
+  line-height: 1.4;
+  min-height: calc(1.4em * 2);
   margin: 18px 0 8px;
   color: #163940;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .meta {
   color: #70868d;

@@ -32,6 +32,9 @@ const mocks = {
     export async function runAgui(agentId, input, signal){
       const g = globalThis.__ir
       g.calls.push({ agentId, input })
+      if (g.httpErrors && g.httpErrors[g.calls.length - 1]) {
+        throw new Error(g.httpErrors[g.calls.length - 1])
+      }
       if (g.fail) throw new Error('网络断了')
       return { ok: true }
     }
@@ -71,7 +74,7 @@ const bundled = await build({
     contents: `export {
       isUnresolvedInterruptsError, humanizeFailure, UNRESOLVED_HINT, STALE_ID_HINT,
       pendingInterruptIds, releaseInterrupts, releasePendingInterrupts, resumeCoveringAll,
-      parseMissingInterruptIds, parseExpectedInterruptIds, probePendingInterruptIds, submitResumeCoveringAll,
+      parseMissingInterruptIds, parseUnknownInterruptIds, parseExpectedInterruptIds, probePendingInterruptIds, submitResumeCoveringAll,
     } from '@/api/interruptRelease';
     export { isTransportErrorText, transportRetryHintHTML } from '@/utils/analysis/transportError';`,
     resolveDir: root,
@@ -485,4 +488,86 @@ test('调用方没给排队能力时保持旧行为：一次被拒即返回', as
   })
   assert.match(attempt.error, /该会话有正在执行的任务/)
   assert.equal(g.calls.length, 1)
+})
+
+test('BUG-015：普通表单闸门撞 HTTP 409 异常时排队等待空闲后自动补发', async () => {
+  const g = env({
+    httpErrors: ['该会话有正在执行的任务，请等待其完成后再试'],
+    streamRounds: [
+      [],
+      [{ type: 'RUN_STARTED', threadId: 'main-1', runId: 'run-1' }, { type: 'TEXT_MESSAGE_CONTENT', delta: '续跑成功' }],
+    ],
+  })
+  const waits = []
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' },
+    onEvent: () => {},
+    waitForIdle: async (deadline) => { waits.push(deadline); return true },
+  })
+  assert.equal(attempt.error, '')
+  assert.equal(waits.length, 1)
+  assert.equal(g.calls.length, 2)
+})
+
+test('BUG-015：补齐 missing 时保留第 0 轮已知活中断，不丢失已探测项', async () => {
+  const g = env({
+    forms: [registered('o1')],
+    streamRounds: [
+      [{ type: 'RUN_ERROR', message: 'RunAgentInput.resume must cover all open interrupts. missing=[reply:o2], unknown=[]' }],
+      [{ type: 'TEXT_MESSAGE_CONTENT', delta: '好了' }],
+    ],
+  })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' },
+    onEvent: () => {},
+  })
+  assert.equal(attempt.error, '')
+  assert.equal(g.calls.length, 2)
+  assert.deepEqual(
+    g.calls[1].input.resume.map((r) => `${r.interruptId}:${r.status}`).sort(),
+    ['reply:mine:resolved', 'reply:o1:cancelled', 'reply:o2:cancelled'],
+  )
+})
+
+test('BUG-015：报错带 unknown=[...] 时自动剔除陈旧中断并重发', async () => {
+  const g = env({
+    forms: [registered('stale'), registered('alive')],
+    streamRounds: [
+      [{ type: 'RUN_ERROR', message: 'RunAgentInput.resume must cover all open interrupts. missing=[], unknown=[reply:stale]' }],
+      [{ type: 'TEXT_MESSAGE_CONTENT', delta: '好了' }],
+    ],
+  })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:mine', payload: { output: '{}' },
+    onEvent: () => {},
+  })
+  assert.equal(attempt.error, '')
+  assert.equal(g.calls.length, 2)
+  assert.deepEqual(
+    g.calls[1].input.resume.map((r) => `${r.interruptId}:${r.status}`).sort(),
+    ['reply:alive:cancelled', 'reply:mine:resolved'],
+  )
+})
+
+test('BUG-015：answerId 在 unknown 中且 missing 给出新 id 时自动换绑重发', async () => {
+  const g = env({
+    formsError: true, liveError: true,
+    streamRounds: [
+      [{ type: 'RUN_ERROR', message: 'RunAgentInput.resume must cover all open interrupts. missing=[reply:new_call], unknown=[reply:old_call]' }],
+      [{ type: 'TEXT_MESSAGE_CONTENT', delta: '好了' }],
+    ],
+  })
+  const attempt = await mod.submitResumeCoveringAll({
+    agentId: 'agent', threadId: 'main-1', runId: 'run-1',
+    answerId: 'reply:old_call', payload: { output: '{"k":"v"}' },
+    onEvent: () => {},
+  })
+  assert.equal(attempt.error, '')
+  assert.equal(g.calls.length, 2)
+  assert.deepEqual(g.calls[1].input.resume, [
+    { interruptId: 'reply:new_call', status: 'resolved', payload: { output: '{"k":"v"}' } },
+  ])
 })

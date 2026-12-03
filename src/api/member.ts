@@ -76,6 +76,13 @@ export interface RechargeOrder {
   createdAt: string
 }
 
+/** 平台内记账退款响应：除订单最新状态外，附带实际扣回与未追回差额 */
+export interface RechargeRefundResult extends RechargeOrder {
+  clawback: number
+  shortfall: number
+  balanceAfter: number
+}
+
 /** 可用支付渠道（后端按配置下发，未启用的渠道不会出现） */
 export interface PayChannelOption {
   code: string
@@ -460,6 +467,12 @@ export const memberAdminApi = {
   reviewRecharge: (id: string, approve: boolean) =>
     http.post<RechargeOrder>(`${ADMIN}/recharge-orders/${encodeURIComponent(id)}/review`, {
       approve,
+    }),
+
+  /** 充值退款（平台内记账退款）：扣回积分并标记佣金线下追回 */
+  refundRecharge: (id: string, reason: string) =>
+    http.post<RechargeRefundResult>(`${ADMIN}/recharge-orders/${encodeURIComponent(id)}/refund`, {
+      reason,
     }),
 
   applications: () => http.get<QuotaApplication[]>(`${ADMIN}/team-applications`),

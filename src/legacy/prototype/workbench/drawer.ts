@@ -234,12 +234,12 @@ export function artBody(type){
     var realCode=codeRealBody(qi);
     if(realCode) return realCode;
     return '<div class="card"><div class="card-h">'+ART.code.icon.replace('#fff','#1E9FC4')+'<h3>main.py</h3><div class="grow"></div>'+
-        '<button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button>'+
+        '<button class="btn-ghost" data-code-idx="-1" onclick="copyCaseCode(this)">复制</button>'+
         '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载</button>'+
         '<button class="btn-ghost" data-qn="'+qi+'" onclick="openSandboxRun(this)">去实训平台运行</button></div>'+
       '<div class="card-b" style="padding:0"><div class="code-box">'+
         '<div class="code-top"><span class="f">main.py · Python 3.10 · 78 行</span><div class="grow"></div>'+
-        '<button onclick="toast(\'代码已复制\')">复制</button><button onclick="runCode(this)">运行</button></div>'+
+        '<button data-code-idx="-1" onclick="copyCaseCode(this)">复制</button><button onclick="runCode(this)">运行</button></div>'+
         '<pre class="code">'+hl(runtime.pyCodeCur)+'</pre>'+
         '<div class="run-out"><span class="lbl">RUN OUTPUT</span><span id="run-txt">$</span></div>'+
       '</div></div></div>';

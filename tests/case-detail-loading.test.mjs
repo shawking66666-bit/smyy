@@ -151,7 +151,7 @@ test('代码卡片默认折叠并在点击标题栏时切换展开状态', () =>
   assert.match(html, /class="card case-code-card"/)
   assert.match(html, /aria-expanded="false"/)
   assert.match(html, /onclick="toggleCaseCode\(this\)"/)
-  assert.match(html, /onclick="event\.stopPropagation\(\);toast\(/)
+  assert.match(html, /onclick="event\.stopPropagation\(\);copyCaseCode\(this\)"/)
   assert.match(html, /onclick="event\.stopPropagation\(\);openCaseCodeSandbox\(this\)"/)
   assert.match(html, /<div class="case-code-body" hidden>/)
 

@@ -36,6 +36,82 @@ export interface AchievementSession extends SessionInfo {
   stageTotal: number | null
   /** 题型方法关键词（对齐原型「题型：MILP / …」行），非内置题为空数组 */
   keywords: string[]
+  /** 关联的题目键（去重兜底用） */
+  caseId: string
+  /** 未截断的完整名称（鼠标悬浮 title 用） */
+  fullTitle: string
+}
+
+export function resolveFullAchievementTitle(
+  displayTitle: string,
+  snapshotTitle?: string | null,
+  snapshotDisplayTitle?: string | null,
+): string {
+  const cleanDisplay = (displayTitle || '').replace(/\s+/g, ' ').trim()
+  if (!cleanDisplay || !/(?:\.\.\.|…)$/.test(cleanDisplay)) {
+    return cleanDisplay || '未命名赛题'
+  }
+  const prefix = cleanDisplay.replace(/(?:\.\.\.|…)+$/, '').trim()
+  if (!prefix) return cleanDisplay
+  for (const raw of [snapshotDisplayTitle, snapshotTitle]) {
+    if (!raw) continue
+    const firstLine = raw.split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).find(Boolean) || ''
+    const collapsed = raw.replace(/\s+/g, ' ').trim().slice(0, 240)
+    for (const candidate of [firstLine, collapsed]) {
+      if (candidate && candidate.startsWith(prefix) && candidate.length > prefix.length) {
+        return candidate
+      }
+    }
+  }
+  return cleanDisplay
+}
+
+function normalizeDedupTitle(title: string): string {
+  return (title || '')
+    .replace(/（我的解答）$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+function achievementDedupKey(item: AchievementSession): string {
+  const norm = normalizeDedupTitle(item.fullTitle || item.title || '')
+  if (norm && norm !== '未命名赛题') {
+    return `title:${norm}`
+  }
+  if (item.caseId && !item.caseId.startsWith('session-')) {
+    return `case:${item.caseId}`
+  }
+  return `sid:${item.sessionId}`
+}
+
+/**
+ * 同一道赛题在历史会话中多次开跑但未独立保存时，按题名收敛冗余空会话/旧会话，
+ * 优先保留已保存成果的条目；全未保存时保留进度最高、产物最多且最新的一条。
+ */
+export function dedupeAchievementSessions(items: AchievementSession[]): AchievementSession[] {
+  const groups = new Map<string, AchievementSession[]>()
+  for (const item of items) {
+    const key = achievementDedupKey(item)
+    const bucket = groups.get(key)
+    if (bucket) bucket.push(item)
+    else groups.set(key, [item])
+  }
+  const out: AchievementSession[] = []
+  for (const bucket of groups.values()) {
+    const saved = bucket.filter(item => item.savedFiles.length > 0)
+    if (saved.length > 0) {
+      out.push(...saved)
+      continue
+    }
+    const sorted = [...bucket].sort((a, b) =>
+      (b.done ? 1 : 0) - (a.done ? 1 : 0)
+      || b.percent - a.percent
+      || b.files.length - a.files.length
+      || byUpdatedAtDesc(a, b))
+    if (sorted[0]) out.push(sorted[0])
+  }
+  return out.sort(byUpdatedAtDesc)
 }
 
 export function extractAchievementTitle(problem: string, fallback: string | null): string {
@@ -130,6 +206,7 @@ export function createAchievementLibrary() {
         updatedAt: savedFiles[0].savedAt, summary: '', archivedAt: null,
         files: [], error: '', share: false, sourceTag: '', progressLine: '', phase: '', done: false,
         percent: 0, stageNow: null, stageTotal: null, keywords: [],
+        caseId: '', fullTitle: savedFiles[0].title,
       })).sort(byUpdatedAtDesc)
       if (trash.value) return
       let allSessions: SessionInfo[]
@@ -180,13 +257,17 @@ export function createAchievementLibrary() {
             const progressLine = progress?.progressLine ?? ''
             const phase = progress?.phase ?? ''
             const percent = achievementPercent({ done, phase, progressLine, files })
+            const resolvedTitle = groups.get(session.sessionId)?.[0].title || title
+            const fullTitle = resolveFullAchievementTitle(resolvedTitle, snapshot?.title, snapshot?.displayTitle)
             return {
-              ...session, title: groups.get(session.sessionId)?.[0].title || title,
+              ...session, title: resolvedTitle,
               savedFiles: groups.get(session.sessionId) ?? [], sourceAvailable: true,
               files, error: '', share: bundle.share, sourceTag,
               progressLine, phase, done, percent,
               stageNow: stage?.now ?? null, stageTotal: stage?.total ?? null,
               keywords: problem?.keywords ?? [],
+              caseId: snapshot?.caseId ?? '',
+              fullTitle,
             }
           } catch (cause) {
             if (!request.signal.aborted) error.value = '部分任务的完成状态读取失败，请刷新重试'
@@ -196,7 +277,7 @@ export function createAchievementLibrary() {
         if (request.signal.aborted) return
         const merged = new Map(sessions.value.map(item => [item.sessionId, item]))
         for (const item of batch) if (item) merged.set(item.sessionId, item)
-        sessions.value = [...merged.values()].sort(byUpdatedAtDesc)
+        sessions.value = dedupeAchievementSessions([...merged.values()])
       }
     } catch (cause) {
       if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : '成果读取失败'
@@ -259,6 +340,7 @@ export function createAchievementLibrary() {
         await renameSavedAchievements(taskScope.value.agentId, sessionId, next)
         if (controller?.signal.aborted) return false
         sessions.value = sessions.value.map(item => item.sessionId === sessionId ? { ...item, title: next,
+          fullTitle: next,
           savedFiles: item.savedFiles.map(file => ({ ...file, title: next })) } : item)
         return true
       }
@@ -277,7 +359,7 @@ export function createAchievementLibrary() {
       }
       if (controller?.signal.aborted) return false
       sessions.value = sessions.value.map(session =>
-        session.sessionId === sessionId ? { ...session, title: next } : session)
+        session.sessionId === sessionId ? { ...session, title: next, fullTitle: next } : session)
       return true
     } catch (cause) {
       if (!controller?.signal.aborted) {

@@ -159,24 +159,35 @@ export function clearTokens(): void {
 /** 是否已建立智能体会话（有 agent token 即算） */
 export const hasAgentSession = (): boolean => !!getAccessToken('agent')
 
-/** 解析 JWT 的 exp（秒）为毫秒时间戳；无法解析返回 null（交给服务端 401 兜底） */
-export function getAccessTokenExpiryMillis(channel: TokenChannel = 'biz'): number | null {
-  const token = getAccessToken(channel)
+/** 解析 JWT payload（兼容 Base64URL `-`/`_` 与无 `=` 填充的令牌）；无法解析返回 null。 */
+export function decodeJwtPayload(token: string): Record<string, unknown> | null {
   if (!token) return null
   try {
-    const payload = JSON.parse(atob(token.split('.')[1])) as { exp?: number }
-    if (typeof payload?.exp === 'number') return payload.exp * 1000
+    const part = token.split('.')[1]
+    if (!part) return null
+    const normalized = part.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=')
+    const parsed = JSON.parse(atob(padded))
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
   } catch {
-    // token 结构异常 —— 按未知处理，交给 401 兜底
+    return null
   }
-  return null
 }
 
-/** 已存 token 且已过期（无 token 或无法解析时返回 false） */
+/** 提前刷新安全窗口：距离过期不足 30 秒时先刷新，避免长时间保存/上传请求发到一半因过期 401。 */
+const TOKEN_EXPIRY_SKEW_MS = 30_000
+
+/** 解析 JWT 的 exp（秒）为毫秒时间戳；无法解析返回 null（交给服务端 401 兜底） */
+export function getAccessTokenExpiryMillis(channel: TokenChannel = 'biz'): number | null {
+  const payload = decodeJwtPayload(getAccessToken(channel))
+  return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
+}
+
+/** 已存 token 且已过期或即将过期（无 token 或无法解析时返回 false） */
 export function isAccessTokenExpired(channel: TokenChannel = 'biz'): boolean {
   const exp = getAccessTokenExpiryMillis(channel)
   if (exp == null) return false
-  return Date.now() >= exp
+  return Date.now() + TOKEN_EXPIRY_SKEW_MS >= exp
 }
 
 /** 读上一次落盘的权限码（刷新响应不含权限时沿用，避免权限码被清空） */
@@ -436,11 +447,13 @@ async function fetchWithAuth(path: string, options: RequestOptions): Promise<Res
   const identity = (): string => {
     const token = getAccessToken(channel)
     if (!token) return ''
-    try {
-      const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-      const payload = JSON.parse(atob(encoded)) as { userId?: string; sub?: string }
-      if (payload.sub || payload.userId) return payload.sub || payload.userId || ''
-    } catch { /* 不透明 token 使用已登记的用户 ID */ }
+    const payload = decodeJwtPayload(token)
+    const userId = typeof payload?.sub === 'string' && payload.sub
+      ? payload.sub
+      : typeof payload?.userId === 'string' && payload.userId
+        ? payload.userId
+        : ''
+    if (userId) return userId
     return localStorage.getItem(channel === 'agent' && DUAL_TOKEN ? AGENT_USER_ID_KEY : USER_ID_KEY) || token
   }
   const originalIdentity = needsAuth ? identity() : ''

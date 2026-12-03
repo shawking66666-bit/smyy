@@ -149,8 +149,9 @@
 <!-- ==================== 工作台 ==================== -->
 <section id="view-work" class="view" :class="{ on: route.name === 'work' }">
   <div class="wtop">
-    <button class="icon-btn" onclick="go('home')" title="返回首页">
+    <button class="btn-ghost work-back-btn" onclick="go('mine')" title="返回我的成果" aria-label="返回我的成果">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      <span>返回我的成果</span>
     </button>
     <WorkTaskSwitcher :tasks="workTasks" :current-id="workCurrentId" :busy-task="busyTask"
       :drop-ask="dropAsk" :task-meta="taskMeta" :task-live="taskLive"
@@ -879,9 +880,11 @@ function snapshotWork(rail = false): void {
 function applyRoute(path: string, force = false): void {
   const want = path.startsWith('/p/') ? 'detail' : path === '/mine' ? 'mine' : path === '/work' ? 'work' : 'home'
   if (!force && core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return
-  // 保留题名不代表新挂载的对话容器已经恢复。
-  if (want === 'work' && (force || !core.state.workTitle)) {
-    const t = currentTask()
+  const current = want === 'work' ? currentTask() : null
+  const mounted = core.workMountedId ? core.workMountedId() : ''
+  // 保留题名不代表新挂载的对话容器已经恢复，也不代表已挂载的是当前选中的任务。
+  if (want === 'work' && (force || !core.state.workTitle || (current && mounted !== current.id))) {
+    const t = current
     if (t) {
       selectTask(t.id)
       /* 贴快照自己会改对话区，别把它当成新内容再存一遍 */

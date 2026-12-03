@@ -8,11 +8,12 @@ import { updateDetailNavigation } from '../scripts/port/detail-navigation.mjs'
 import { updateHomeMotion, updateDetailTabMotion } from '../scripts/port/site-motion.mjs'
 
 const source = fs.readFileSync(new URL('../src/views/PrototypeShell.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-function routeEntry({ title = '保留的题目', view = 'work', task = { id: 'task-1', title: '保留的题目' }, resumed = true } = {}) {
+function routeEntry({ title = '保留的题目', view = 'work', mounted = 'task-1', task = { id: 'task-1', title: '保留的题目' }, resumed = true } = {}) {
   const events = []
   const code = source.slice(source.indexOf('function applyRoute('), source.indexOf('\nwatch(', source.indexOf('function applyRoute(')))
   const core = {
     state: { view, workTitle: title },
+    workMountedId: () => mounted,
     workSessionResume: value => { events.push(['resume', value.id]); return resumed },
     go: value => events.push(['go', value]),
     openDetail: value => events.push(['detail', value]),
@@ -80,6 +81,17 @@ test('任务快照只在首次进入工作台时对账，首页不发扩展请�
   fire('/work')
   assert.equal(state.hydrations, 1)
   assert.deepEqual(state.applied, ['/', '/work', '/work'])
+})
+
+test('离开工作台切换到新选中任务再返回 /work 时，重新挂载目标任务而非沿用旧容器', () => {
+  const { apply, events } = routeEntry({
+    title: '旧任务',
+    view: 'mine',
+    mounted: 'task-old',
+    task: { id: 'task-new', title: '新任务' },
+  })
+  apply('/work')
+  assert.deepEqual(events, [['select', 'task-new'], ['resume', 'task-new']])
 })
 
 test('外壳局部生成幂等，保留恢复修复且成果页立即显示加载反馈', () => {

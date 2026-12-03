@@ -195,7 +195,7 @@ export function pcardHTML(p, deferred=false){
     '<div class="case-badges">'+
       (p.hasVideo?'<span class="case-video-badge">讲解视频</span>':'')+
       '<span class="tag-c" style="'+caseTagStyle(p)+'">'+esc(p.tag||'')+'</span></div>'+
-    '<h3>'+esc(p.title)+'</h3>'+
+    '<h3 title="'+esc(p.title)+'">'+esc(p.title)+'</h3>'+
     (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
     '<div class="pfoot">'+
       '<span>'+(p.views?fmt(p.views)+' 次浏览':'新收录案例')+'</span>'+
@@ -218,6 +218,14 @@ export function renderCarousel(){
   CAR=carouselItems(PROBLEMS);
   var box=document.querySelector('.hero-reco');
   if(box) box.style.display=CAR.length?'':'none';
+  if(!CAR.length){
+    stopCarousel();
+    carIdx=0;
+    carMax=0;
+    tr.innerHTML='';
+    carRenderDots();
+    return;
+  }
   carIdx=Math.max(0,CAR.findIndex(p => p.id===current));
   tr.innerHTML=CAR.map(p => pcardHTML(p,true)).join('');
   carMeasure();
@@ -417,11 +425,11 @@ export function renderFilters(){
     frowHTML('年份',YEARS,state.year,'setYear');
 }
 
-export function setCat(c){ return transitionSiteContent($('grid').closest('.section'), function(){ state.cat=mainContestName(c); renderFilters(); renderGrid(); }); }
+export function setCat(c){ return transitionSiteContent($('grid').closest('.section'), function(){ state.cat=mainContestName(c); casePage=1; renderFilters(); renderGrid(); }); }
 
-export function setYear(y){ return transitionSiteContent($('grid').closest('.section'), function(){ state.year=y; renderFilters(); renderGrid(); }); }
+export function setYear(y){ return transitionSiteContent($('grid').closest('.section'), function(){ state.year=y; casePage=1; renderFilters(); renderGrid(); }); }
 
-export function setType(t){ return transitionSiteContent($('grid').closest('.section'), function(){ state.type=t; renderFilters(); renderGrid(); }); }
+export function setType(t){ return transitionSiteContent($('grid').closest('.section'), function(){ state.type=t; casePage=1; renderFilters(); renderGrid(); }); }
 
 export function filtered(){
   return PROBLEMS.filter(function(p){
@@ -455,21 +463,82 @@ function caseTagStyle(problem){
   return 'background-color:'+background+';color:'+color;
 }
 
+const CASE_ROWS_PER_PAGE=4;
+let casePage=1;
+let casePageSize=20;
+let observedCaseGrid=null;
+let caseGridObserver=null;
+
+function caseGridColumns(grid){
+  // 与 .case-grid-cards 的最小列宽 272px、列间距 16px 保持一致。
+  return Math.max(1,Math.floor(((grid.clientWidth||0)+16)/(272+16)));
+}
+
+function observeCaseGrid(grid){
+  if(typeof ResizeObserver==='undefined'||observedCaseGrid===grid) return;
+  caseGridObserver?.disconnect();
+  observedCaseGrid=grid;
+  caseGridObserver=new ResizeObserver(function(){
+    if(caseGridColumns(grid)*CASE_ROWS_PER_PAGE!==casePageSize) renderGrid();
+  });
+  caseGridObserver.observe(grid);
+}
+
+function pageButton(page,label,current,disabled=false){
+  return '<button type="button" data-case-page="'+page+'"'+
+    (current?' aria-current="page"':'')+(disabled?' disabled':'')+'>'+label+'</button>';
+}
+
+function paginationHTML(total,pages){
+  const shown=[1,casePage-1,casePage,casePage+1,pages]
+    .filter(p=>p>=1&&p<=pages).filter((p,i,a)=>a.indexOf(p)===i).sort((a,b)=>a-b);
+  let numbers='',previous=0;
+  for(const p of shown){
+    if(p>previous+1) numbers+='<span class="case-page-ellipsis" aria-hidden="true">…</span>';
+    numbers+=pageButton(p,String(p),p===casePage);
+    previous=p;
+  }
+  return '<nav class="case-pagination" aria-label="案例分页">'+
+    '<span class="case-page-total">共 '+total+' 个案例</span>'+
+    pageButton(casePage-1,'上一页',false,casePage===1)+numbers+
+    pageButton(casePage+1,'下一页',false,casePage===pages)+
+    '<span class="case-page-total">第 '+casePage+' / '+pages+' 页</span></nav>';
+}
+
 export function renderGrid(){
+  var grid=$('grid');
+  observeCaseGrid(grid);
+  var nextPageSize=caseGridColumns(grid)*CASE_ROWS_PER_PAGE;
+  if(nextPageSize!==casePageSize){
+    casePage=Math.floor((casePage-1)*casePageSize/nextPageSize)+1;
+    casePageSize=nextPageSize;
+  }
   var list=filtered();
-  if(!list.length){ $('grid').innerHTML='<div style="grid-column:1/-1;padding:40px;text-align:center;color:#8A9AAD">该筛选条件下暂无赛题</div>'; return; }
-  $('grid').innerHTML=list.map(function(p){
+  if(!list.length){ casePage=1; grid.innerHTML='<div style="padding:40px;text-align:center;color:#8A9AAD">该筛选条件下暂无赛题</div>'; return; }
+  var pages=Math.ceil(list.length/casePageSize);
+  casePage=Math.min(casePage,pages);
+  var start=(casePage-1)*casePageSize;
+  grid.innerHTML='<div class="case-grid-cards">'+list.slice(start,start+casePageSize).map(function(p){
     return '<button class="gcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
       '<div class="top">'+
         (p.hasVideo?'<span class="case-video-badge">讲解视频</span>':'')+
         '<span class="tag-c" style="'+caseTagStyle(p)+'">'+esc(p.tag||'')+'</span>'+
       '</div>'+
-      '<h4>'+esc(p.title)+'</h4>'+
+      '<h4 title="'+esc(p.title)+'">'+esc(p.title)+'</h4>'+
       (p.desc?'<p>'+esc(p.desc)+'</p>':'')+
       '<div class="mtags">'+(p.type?'<span class="mtag">'+esc(p.type)+'</span>':'')+'</div>'+
       '<div class="case-payment-label" data-payment-label="'+esc(p.id)+'">'+esc(casePaymentLabel(p.id))+'</div>'+
     '</button>';
-  }).join('');
+  }).join('')+'</div>'+paginationHTML(list.length,pages);
+  grid.onclick=function(event){
+    var button=event.target.closest('[data-case-page]');
+    if(!button||button.disabled) return;
+    var next=Number(button.dataset.casePage);
+    if(next<1||next>pages||next===casePage) return;
+    casePage=next;
+    renderGrid();
+    grid.closest('.section')?.scrollIntoView({block:'start'});
+  };
 }
 
 export function useSample(i){ $('home-input').value=SAMPLES[i]; $('home-input').focus(); }

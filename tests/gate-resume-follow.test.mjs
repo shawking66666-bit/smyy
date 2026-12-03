@@ -1025,3 +1025,21 @@ test('首页不拉产物树，工作台仍照常读', async () => {
     else loc.hash = oldHash
   }
 })
+
+test('BUG-004：后端仅返回 backgroundBusy=false（无 pendingWork）且台账 UNKNOWN 时，重连后正常收尾而非卡在后台运行', async () => {
+  setup({ action: 'UNKNOWN', runStatus: { running: false, backgroundBusy: false }, transcript: [
+    { id: 'assistant-bg-done', role: 'assistant', content: [{ type: 'text', text: '后台任务已完成回复' }] },
+  ] })
+  login()
+  const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }
+  M.liveBeginOn(box)
+  M.reconnectConversation({ caseId: 'case' }, box)
+  for (let i = 0; i < 100 && !box.innerHTML.includes('后台任务已完成回复'); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  for (let i = 0; i < 50 && M.peekAgentRuns().find(run => run.id === 'chat')?.state !== 'completed'; i++) {
+    await new Promise(resolve => setTimeout(resolve, 2))
+  }
+  assert.match(box.innerHTML, /后台任务已完成回复/)
+  assert.equal(M.state.harvesting, false)
+  assert.equal(M.peekAgentRuns().find(run => run.id === 'chat').state, 'completed')
+  M.unwatchSession()
+})

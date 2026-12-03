@@ -188,9 +188,23 @@ export function resumeAssetsSoon(t){
        否则渲染层会把**上一条任务**的分析贴进这一条的对话里。摘完再试接回本条的
        既有产物（reuse 命中就不再烧模型调用；没命中就维持空态，等用户推进流程）。 */
     var H=getAnalysisHooks();
+    var fallbackRef=function(){
+      var ref=analysisRef(state.workTitle,!!t.fromDetail);
+      if(!ref&&t.threadId){
+        ref={
+          protoId:t.protoId||'',
+          caseId:t.caseId||('session-'+t.threadId),
+          title:(t.displayTitle||t.title||'未命名赛题').slice(0,40),
+          text:t.title||'',
+          source:t.fromDetail?'builtin':'user',
+          attachments:[]
+        };
+      }
+      return ref;
+    };
     if(H){
       if(H.resetRuns) H.resetRuns();
-      var ref=analysisRef(state.workTitle,!!t.fromDetail);
+      var ref=fallbackRef();
       /* 2026-10-23：右栏产物面板得自己长回来。artifactCardBoot 原来只在分析 run
          收尾时被调过，走恢复这条路没人建卡 —— 盘上明明有产物，右栏却一直空着
          （刷新后用户以为产物丢了）。这里补一次挂载 + 拉树，幂等。 */
@@ -205,7 +219,7 @@ export function resumeAssetsSoon(t){
        就是本题（含后台还在跑）则不动，面板原样续着画。 */
     var A2=getAnimationHooks();
     if(A2&&A2.reuse){
-      var aref=analysisRef(state.workTitle,!!t.fromDetail);
+      var aref=fallbackRef();
       var acur=A2.currentCase?A2.currentCase():null;
       if(aref) runtime.animRealTried=true;   /* 真实通道接管，不回落到内置演示 */
       if(aref&&(!acur||acur.caseId!==aref.caseId)){

@@ -182,6 +182,8 @@ test('P04：旧后端缺 pendingWork 保留未知，父会话在跑仍可确定�
     [{ running: true }, 'running', true],
     [{ running: false, pendingWork: true }, 'running', true],
     [{ running: false, pendingWork: false }, 'idle', false],
+    [{ running: false, backgroundBusy: true }, 'running', true],
+    [{ running: false, backgroundBusy: false }, 'idle', false],
   ]) {
     respond = async () => Response.json(payload)
     const status = await M.fetchSessionRunStatus('agent', task.threadId)
@@ -189,7 +191,11 @@ test('P04：旧后端缺 pendingWork 保留未知，父会话在跑仍可确定�
     await M.refreshTaskExecution(task.id)
     assert.equal(M.taskExecutions.value[task.id].status, expected)
   }
-  for (const payload of [null, {}, { running: 'false' }, { running: false, pendingWork: null }, { running: false, pendingWork: 'false' }]) {
+  for (const payload of [
+    null, {}, { running: 'false' },
+    { running: false, pendingWork: null }, { running: false, pendingWork: 'false' },
+    { running: false, backgroundBusy: null }, { running: false, backgroundBusy: 'false' },
+  ]) {
     respond = async () => Response.json(payload)
     await assert.rejects(M.fetchSessionRunStatus('agent', task.threadId), /响应格式/)
     await M.refreshTaskExecution(task.id)
@@ -381,4 +387,64 @@ test('沙箱往返的记录与内存快照不能跨账号或贴到同账号另�
   assert.equal(M.takeStreamSnapshot('task-b'), null)
   assert.equal(M.takeStreamSnapshot('task-a'), 'A 的对话')
   assert.equal(M.takeReceipt().sandboxId, 'same-case')
+})
+
+test('BUG-016：adoptRemoteSession 认领远端会话时不拿空壳覆盖服务端，且能继续同步更新快照', async () => {
+  account('adopt-remote')
+  const remoteSnap = {
+    v: 1,
+    updatedAt: 1_000,
+    title: '远端历史题面',
+    displayTitle: '远端展示题名',
+    displayTitleSource: 'manual',
+    protoId: '',
+    fromDetail: false,
+    createdAt: 500,
+    step: 3,
+    stream: '<div class="msg ai">历史回复</div>',
+    rail: '<div class="gate-card">历史闸门</div>',
+    caseId: 'user-remote-1',
+    paused: false,
+    paperNames: ['题面.pdf'],
+  }
+  let puts = 0
+  respond = async (_url, options) => {
+    if (options?.method === 'PUT') {
+      puts++
+      return Response.json({ entries: [] })
+    }
+    return Response.json({ entries: [{ key: 'smyy.workbench', value: JSON.stringify(remoteSnap) }] })
+  }
+  const adopted = await M.adoptRemoteSession('main-adopt-1', '回退标题')
+  assert.ok(adopted)
+  assert.equal(adopted.stream, remoteSnap.stream)
+  assert.equal(adopted.rail, remoteSnap.rail)
+  assert.equal(adopted.caseId, 'user-remote-1')
+  assert.equal(adopted.updatedAt, 1_000)
+  await M.flushRemote()
+  assert.equal(puts, 0, '认领远端会话不得触发 PUT 覆盖')
+
+  // 远端暂无快照（404）时 updatedAt 为 0，不覆盖远端，且后续有更新快照时可正常水合
+  respond = async (_url, options) => {
+    if (options?.method === 'PUT') {
+      puts++
+      return Response.json({ entries: [] })
+    }
+    return Response.json({ message: 'not found' }, { status: 404 })
+  }
+  const placeholder = await M.adoptRemoteSession('main-adopt-2', '短题')
+  assert.ok(placeholder)
+  assert.equal(placeholder.caseId, 'session-main-adopt-2')
+  assert.equal(placeholder.updatedAt, 0)
+  await M.flushRemote()
+  assert.equal(puts, 0, '空占位不得推到远端覆盖真实历史')
+
+  respond = async () => Response.json({
+    entries: [{ key: 'smyy.workbench', value: JSON.stringify({ ...remoteSnap, updatedAt: 2_000 }) }],
+  })
+  const changed = await M.hydrateTasks()
+  assert.equal(changed, true)
+  assert.equal(M.getTask(placeholder.id).stream, remoteSnap.stream)
+  M.removeTask(adopted.id)
+  M.removeTask(placeholder.id)
 })

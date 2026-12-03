@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { Document, ArrowRight, FolderChecked, Refresh, Delete, ChatLineRound } from '@element-plus/icons-vue'
+import { Document, ArrowRight, FolderChecked, Refresh, Delete, ChatLineRound, Search } from '@element-plus/icons-vue'
 import { latestAchievementGroups, readSavedAchievement, savedCategoryLabels, type SavedAchievement } from '@/api/savedAchievements'
 import { uploadAttachment } from '@/api/attachment'
 import { listSessions } from '@/api/session'
 import SimplePager from '@/components/common/SimplePager.vue'
 import { createAchievementLibrary, type AchievementSession } from '@/stores/achievementLibrary'
 import { taskScope } from '@/stores/taskScope'
-import { beginTask, hydrateTasks, loadTasks, patchTask, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
+import { adoptRemoteSession, beginTask, loadTasks, patchTask, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
 import { useUserStore } from '@/stores/user'
 import { preserveStickyNavScroll } from '@/utils/tabScroll'
 
@@ -36,19 +36,35 @@ const renameInput = ref<HTMLInputElement | null>(null)
 /* 删除确认弹窗 */
 const deleteTarget = ref<AchievementSession | null>(null)
 
-/* 本地分页：成果列表是前端拼装的全量数组（agent-platform 会话接口无分页参数），
+/* 搜索与本地分页：成果列表是前端拼装的全量数组（agent-platform 会话接口无分页参数），
    与佣金记录同口径——单用户成果量级有限，不值得为此改后端接口 */
+const searchQuery = ref('')
+const filteredSessions = computed(() => {
+  const kw = searchQuery.value.trim().toLowerCase()
+  if (!kw) return sessions.value
+  return sessions.value.filter(session =>
+    (session.title || '').toLowerCase().includes(kw)
+    || (session.fullTitle || '').toLowerCase().includes(kw)
+    || (session.sourceTag || '').toLowerCase().includes(kw)
+    || stageLabel(session).toLowerCase().includes(kw))
+})
 const PAGE_SIZE = 10
 const page = ref(0)
-const pageCount = computed(() => Math.max(1, Math.ceil(sessions.value.length / PAGE_SIZE)))
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredSessions.value.length / PAGE_SIZE)))
 const pagedSessions = computed(() =>
-  sessions.value.slice(page.value * PAGE_SIZE, (page.value + 1) * PAGE_SIZE))
+  filteredSessions.value.slice(page.value * PAGE_SIZE, (page.value + 1) * PAGE_SIZE))
 function gotoPage(next: number) {
   if (next < 0 || next >= pageCount.value) return
   page.value = next
 }
+watch(searchQuery, () => { page.value = 0 })
 /* 删除/刷新让总页数变小时把页码拉回界内，避免停在空页 */
 watch(pageCount, count => { if (page.value >= count) page.value = count - 1 })
+
+function fullTitleOf(session: AchievementSession | null | undefined): string {
+  if (!session) return '未命名赛题'
+  return session.fullTitle || session.title || '未命名赛题'
+}
 
 /* ── 卡片摘要（对齐泰迪快课「我的教材」） ── */
 
@@ -106,9 +122,7 @@ async function openEditor(session: AchievementSession) {
   if (task) {
     selectTask(task.id)
   } else if (session.sessionId.startsWith('main-')) {
-    const created = beginTask({ title: session.title || '未命名赛题', protoId: '', fromDetail: false })
-    setTaskThread(created.id, session.sessionId)
-    try { await hydrateTasks() } catch { /* 拉不到快照也不拦跳转，工作台还有会话转录兜底 */ }
+    await adoptRemoteSession(session.sessionId, session.title || '未命名赛题')
   }
   await router.push('/work')
   } catch (cause) { actionError.value = cause instanceof Error ? cause.message : '原对话读取失败，请重试' }
@@ -191,7 +205,28 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
         <button class="ach-btn" :class="{ primary: !trash }" type="button" :aria-pressed="!trash" @click="switchTrash(false)"><FolderChecked aria-hidden="true" />我的成果</button>
         <button class="ach-btn" :class="{ primary: trash }" type="button" :aria-pressed="trash" @click="switchTrash(true)"><Delete aria-hidden="true" />回收站</button>
       </div>
-      <button class="ach-btn" type="button" :disabled="loading" @click="library.refresh"><Refresh aria-hidden="true" />刷新</button>
+      <div class="ach-tools-right">
+        <div class="ach-search">
+          <Search class="ach-search-icon" aria-hidden="true" />
+          <input
+            v-model="searchQuery"
+            type="search"
+            class="ach-search-input"
+            placeholder="搜索赛题或成果名称…"
+            aria-label="搜索我的成果"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            class="ach-search-clear"
+            aria-label="清空搜索"
+            @click="searchQuery = ''"
+          >
+            ×
+          </button>
+        </div>
+        <button class="ach-btn" type="button" :disabled="loading" @click="library.refresh"><Refresh aria-hidden="true" />刷新</button>
+      </div>
     </div>
     <p class="achievement-note">网页在线且收到稳定产物时自动保存 历史任务可手动补存 未保存成果仍依赖原会话</p>
     <p v-if="error || actionError" role="alert" class="achievement-error">{{ error || actionError }} <button class="btn-ghost" type="button" @click="library.refresh">重试</button></p>
@@ -201,7 +236,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
         <div class="ach-main">
           <div class="ach-avatar" aria-hidden="true">{{ page * PAGE_SIZE + index + 1 }}</div>
           <div class="ach-info">
-            <h3 class="ach-title">{{ session.title || '未命名赛题' }}</h3>
+            <h3 class="ach-title" :title="fullTitleOf(session)">{{ session.title || '未命名赛题' }}</h3>
             <div class="ach-meta">
               <span class="ach-stage" :class="{ done: session.done }">{{ stageLabel(session) }}</span>
               <span v-if="userStore.displayName" class="ach-user">{{ userStore.displayName }}</span>
@@ -235,8 +270,16 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
         </Transition>
       </article>
     </TransitionGroup>
-    <SimplePager :page="page" :page-count="pageCount" :total="sessions.length" @change="gotoPage" />
-    <div v-if="!loading && !error && !sessions.length" class="card"><div class="empty"><Document aria-hidden="true" /><h3>{{ trash ? '回收站为空' : '还没有保存成果' }}</h3><p v-if="!trash">创建建模任务后 可在这里保存和查看最新成果</p><RouterLink v-if="!trash" class="btn-ghost" to="/">新建建模任务</RouterLink></div></div>
+    <SimplePager :page="page" :page-count="pageCount" :total="filteredSessions.length" @change="gotoPage" />
+    <div v-if="!loading && !error && sessions.length && !filteredSessions.length" class="card">
+      <div class="empty">
+        <Search aria-hidden="true" />
+        <h3>没有匹配的成果</h3>
+        <p>没有找到包含「{{ searchQuery }}」的记录</p>
+        <button class="btn-ghost" type="button" @click="searchQuery = ''">清空搜索</button>
+      </div>
+    </div>
+    <div v-else-if="!loading && !error && !sessions.length" class="card"><div class="empty"><Document aria-hidden="true" /><h3>{{ trash ? '回收站为空' : '还没有保存成果' }}</h3><p v-if="!trash">创建建模任务后 可在这里保存和查看最新成果</p><RouterLink v-if="!trash" class="btn-ghost" to="/">新建建模任务</RouterLink></div></div>
 
     <!-- 重命名 / 删除弹窗（对齐参考图） -->
     <Teleport to="body">
@@ -245,7 +288,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
           <div class="ach-modal" role="dialog" aria-modal="true" aria-labelledby="ach-rename-title">
             <button class="ach-modal-close" type="button" aria-label="关闭" @click="closeRename">×</button>
             <h3 id="ach-rename-title" class="ach-modal-title">重命名成果</h3>
-            <p class="ach-modal-text">将《{{ renameTarget.title || '未命名赛题' }}》重命名为：</p>
+            <p class="ach-modal-text">将《<span class="ach-modal-name" :title="fullTitleOf(renameTarget)">{{ renameTarget.title || '未命名赛题' }}</span>》重命名为：</p>
             <input
               ref="renameInput"
               v-model="renameValue"
@@ -268,7 +311,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
           <div class="ach-modal" role="dialog" aria-modal="true" aria-labelledby="ach-delete-title">
             <button class="ach-modal-close" type="button" aria-label="关闭" @click="closeDelete">×</button>
             <h3 id="ach-delete-title" class="ach-modal-title">移入回收站</h3>
-            <p class="ach-modal-text">将《{{ deleteTarget.title || '未命名赛题' }}》移入回收站？<span class="ach-modal-hint">可以从回收站恢复 原对话和运行记录继续保留</span></p>
+            <p class="ach-modal-text">将《<span class="ach-modal-name" :title="fullTitleOf(deleteTarget)">{{ deleteTarget.title || '未命名赛题' }}</span>》移入回收站？<span class="ach-modal-hint">可以从回收站恢复 原对话和运行记录继续保留</span></p>
             <div class="ach-modal-actions">
               <button class="ach-btn" type="button" :disabled="!!deletingId" @click="closeDelete">取消</button>
               <button class="ach-btn primary" type="button" :disabled="!!deletingId" @click="confirmDelete">{{ deletingId ? '处理中' : '移入回收站' }}</button>
@@ -290,8 +333,24 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 
 /* ── 卡片（对齐泰迪快课「我的教材」列表） ── */
 .ach-card { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 14px; }
-.ach-toolbar,.ach-tabs,.ach-files { display: flex; gap: 8px; flex-wrap: wrap; }
+.ach-toolbar,.ach-tabs,.ach-files,.ach-tools-right { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ach-toolbar { position: sticky; top: 66px; z-index: 30; justify-content: space-between; margin: 20px 0 12px; padding: 10px 0; background: var(--bg, var(--c-bg, #f3fafa)); }
+.ach-search { position: relative; display: flex; align-items: center; width: 260px; max-width: 100%; }
+.ach-search-icon { position: absolute; left: 12px; color: #8a9aad; pointer-events: none; width: 15px; height: 15px; }
+.ach-search-input {
+  width: 100%; height: 38px; padding: 0 32px 0 34px; border-radius: 999px;
+  border: 1px solid #dcede0; background: #fff; color: var(--ink, #17323b);
+  font-size: 13px; font-family: inherit; outline: none; transition: border-color .16s, box-shadow .16s;
+}
+.ach-search-input::placeholder { color: #8a9aad; }
+.ach-search-input:focus { border-color: #12a594; box-shadow: 0 0 0 3px rgba(18, 165, 148, .14); }
+.ach-search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.ach-search-clear {
+  position: absolute; right: 8px; width: 22px; height: 22px; border: 0; border-radius: 50%;
+  background: transparent; color: #8a9aad; font-size: 16px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ach-search-clear:hover { background: #edf5f3; color: #0e8c7f; }
 .ach-files { margin-top: 12px; }
 .ach-files .ach-btn { font-size: 12px; padding: 7px 12px; }
 .ach-save-state { font-size: 12px; color: #64748b; }
@@ -304,7 +363,11 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
   display: flex; align-items: center; justify-content: center; user-select: none;
 }
 .ach-info { flex: 1; min-width: 0; }
-.ach-title { margin: 0 0 8px; font-size: 15.5px; font-weight: 700; color: var(--blue-900, #17323B); line-height: 1.4; overflow-wrap: anywhere; }
+.ach-title {
+  margin: 0 0 8px; font-size: 15.5px; font-weight: 700; color: var(--blue-900, #17323B);
+  line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ach-modal-name { cursor: help; border-bottom: 1px dashed rgba(18, 165, 148, .35); }
 .ach-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 .ach-stage { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E7F5F2; color: #0E8C7F; }
 .ach-stage.done { background: #E9F7EF; color: #1E7A4F; }

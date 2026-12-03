@@ -2,8 +2,8 @@
   <div ref="root" class="task-switcher" @keydown.esc.stop="close(true)">
     <h1 id="w-title" class="task-title-a11y">{{ currentTitle }}</h1>
     <button ref="trigger" type="button" class="task-trigger" :class="{ open }"
-      :aria-expanded="open" aria-controls="work-task-panel" :title="currentTitle + ' · 切换历史任务'" @click="open = !open">
-      <span class="task-trigger-title">{{ currentTitle }}</span>
+      :aria-expanded="open" aria-controls="work-task-panel" :title="currentFullTitle + ' · 切换历史任务'" @click="open = !open">
+      <span class="task-trigger-title" :title="currentFullTitle">{{ currentTitle }}</span>
       <ArrowDown class="caret" :class="{ rotated: open }" aria-hidden="true" />
     </button>
     <Transition name="task-panel" @after-leave="resetActions">
@@ -18,7 +18,7 @@
               <div class="task-summary">
                 <button type="button" class="task-select" :aria-current="task.id === currentId ? 'true' : undefined" @click="select(task.id)">
                   <i class="status-dot" :class="{ live: taskLive(task), paused: task.paused }" aria-hidden="true"></i>
-                  <span class="task-copy"><strong :title="titleOf(task)">{{ titleOf(task) }}</strong><small>{{ taskMeta(task) }}</small></span>
+                  <span class="task-copy"><strong :title="fullTitleOf(task)">{{ titleOf(task) }}</strong><small>{{ taskMeta(task) }}</small></span>
                   <Check v-if="task.id === currentId" class="check" aria-label="当前任务" />
                 </button>
                 <button type="button" class="icon-button" :aria-label="titleOf(task) + ' 更多操作'" :aria-expanded="actionsId === task.id"
@@ -49,6 +49,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowDown, Check, Close, Delete, MoreFilled } from '@element-plus/icons-vue'
 import type { WorkTask } from '@/stores/tasks'
+import { resolveFullAchievementTitle } from '@/stores/achievementLibrary'
 import { workTaskTitle as titleOf } from '@/utils/workTaskTitle'
 
 const props = defineProps<{
@@ -69,10 +70,13 @@ const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
 const open = ref(false)
 const actionsId = ref('')
-const currentTitle = computed(() => {
-  const task = props.tasks.find(task => task.id === props.currentId)
-  return task ? titleOf(task) : '历史任务'
-})
+const currentTaskItem = computed(() => props.tasks.find(task => task.id === props.currentId) ?? null)
+const currentTitle = computed(() => (currentTaskItem.value ? titleOf(currentTaskItem.value) : '历史任务'))
+const currentFullTitle = computed(() => (currentTaskItem.value ? fullTitleOf(currentTaskItem.value) : '历史任务'))
+
+function fullTitleOf(task: WorkTask): string {
+  return resolveFullAchievementTitle(titleOf(task), task.title, task.displayTitle)
+}
 
 function close(focus = false): void {
   open.value = false

@@ -4,8 +4,9 @@ import { transitionSiteContent } from '@/utils/siteMotion'
 import { preserveStickyNavScroll } from '@/utils/tabScroll'
 /* 详情页：四个面板的调度、Tab 切换、案例复现。 */
 import { renderCaseVideo, wireCaseVideo } from './video'
-import { $, esc, hl } from '../shared/dom'
+import { $, esc, hl, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
+import { performCaseCodeCopy } from './copyCode'
 import { PROBLEMS } from '../data/problems'
 import { ICON } from '../data/ui'
 import { caseDetail, outsourcedCaseError } from '@/stores/outsourcedCases'
@@ -66,6 +67,10 @@ export function toggleCaseCode(head){
    为什么留一份：文件正文里全是引号和换行，塞不进 inline onclick ——
    按钮只带下标，取正文走这张表（见 openCaseCodeSandbox）。 */
 export let CASE_CODE_FILES = [];
+
+export function copyCaseCode(btn){
+  return performCaseCodeCopy(btn, CASE_CODE_FILES, runtime.pyCodeCur || '', toast);
+}
 
 /** 代码卡片副行：真实文件名 + 一句话说明 + 沙箱适配性 */
 function codeStepMeta(file){
@@ -146,11 +151,11 @@ export function renderDetailPanels(p){
         '<span class="cc-chevron" aria-hidden="true"></span>'+
         ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
         '<span class="cc-toggle" aria-hidden="true"><span class="when-closed">展开</span><span class="when-open">收起</span></span>'+
-        '<button type="button" class="btn-ghost" onclick="event.stopPropagation();toast(\'代码已复制\')">复制</button>'+
+        '<button type="button" class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="event.stopPropagation();copyCaseCode(this)">复制</button>'+
         '<button type="button" class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="event.stopPropagation();openCaseCodeSandbox(this)">在沙箱上运行</button></div>'+
         '<div class="case-code-body" hidden>'+
         (meta?'<div class="code-meta">'+meta+'</div>':'')+
-        '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div></div>';
+        '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button type="button" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="copyCaseCode(this)">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div></div>';
       var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" srcdoc="'+esc(html)+'"></iframe>';};
       var isHtml=/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(content);
       var body=isHtml ? previewFrame(content) : '<pre class="doc-plain">'+esc(content)+'</pre>';

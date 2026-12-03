@@ -1318,13 +1318,10 @@ function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
     return resumeAdopted(slot.adopt, values, slot.spec).then((r) => {
       /* 失败要把槽位还回去：卡片没定格，用户能当场重试 —— 重试时 gateSubmit 得找得到它 */
       if (!r.ok) {
+        unmarkGateConsumed(gateThread, slot.spec.interruptId)
         if (!state.gate) {
           state.gate = slot
           agentWaiting(gateChannel, '确认没有提交成功，请重试')
-        } else {
-          /* 槽位已被别的闸门占住，这张卡回不到界面 —— 撤掉「已消费」标记，
-             它若真的还挂着，让守望层下一轮还能把它扫回来 */
-          unmarkGateConsumed(gateThread, slot.spec.interruptId)
         }
       }
       return r

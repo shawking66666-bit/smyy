@@ -326,6 +326,18 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
+  if (AUTH_MODE === 'real' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('smyy:auth-identity-changed', () => {
+      const latest = getAccessToken()
+      token.value = latest
+      if (!latest) {
+        user.value = null
+        localStorage.removeItem(USER_KEY)
+        restorePromise = null
+      }
+    })
+  }
+
   return {
     user,
     token,
