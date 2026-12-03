@@ -111,6 +111,22 @@ test('会员概览按登录态加载：未登录不请求，store 侧也有登�
   assert.match(member, /if \(!userStore\.isLogged\)[\s\S]*?return Promise\.resolve\(\)/)
 })
 
+test('个人总积分按个人+团队展示，消耗明细分列', () => {
+  const nav = fs.readFileSync(path.join(root, 'src/components/site/SiteNav.vue'), 'utf8')
+  assert.match(nav, /个人总积分 \{\{ memberStore\.totalBalance \}\}/)
+  const store = fs.readFileSync(path.join(root, 'src/stores/member.ts'), 'utf8')
+  assert.match(store, /overview\.value\?\.totalBalance \?\? balance\.value \+ teamBalance\.value/)
+  const center = fs.readFileSync(path.join(root, 'src/views/MemberCenterView.vue'), 'utf8')
+  assert.match(center, /<th class="num">个人积分<\/th>/)
+  assert.match(center, /<th class="num">团队积分<\/th>/)
+  assert.match(center, /累计消耗 个人 \{\{ store\.personalSpent \}\} \+ 团队 \{\{ store\.teamSpent \}\}/)
+  const admin = fs.readFileSync(path.join(root, 'src/views/MemberAdminView.vue'), 'utf8')
+  assert.match(admin, /<th class="num">个人积分<\/th>/)
+  assert.match(admin, /<th class="num">团队积分<\/th>/)
+  const confirm = fs.readFileSync(path.join(root, 'src/components/site/MemberPaymentConfirm.vue'), 'utf8')
+  assert.match(confirm, /优先扣团队积分，不足部分再扣个人积分/)
+})
+
 test('计时来自后端开始事件与服务端 Date，空闲时冻结在最后事件时间', async () => {
   let running=true
   globalThis.fetch=async input=>{

@@ -21,9 +21,9 @@
     <!-- 余额 -->
     <section class="wallet">
       <div class="wallet-main">
-        <div class="lab">可用积分</div>
-        <div class="num">{{ store.balance }}<small>积分</small></div>
-        <div class="tip">累计获得 {{ store.overview?.earned ?? 0 }} · 累计消耗 {{ store.overview?.spent ?? 0 }}</div>
+        <div class="lab">个人总积分</div>
+        <div class="num">{{ store.totalBalance }}<small>积分</small></div>
+        <div class="tip">个人 {{ store.balance }} · 团队 {{ store.teamBalance }} · 累计获得 {{ store.overview?.earned ?? 0 }} · 累计消耗 个人 {{ store.personalSpent }} + 团队 {{ store.teamSpent }}</div>
       </div>
       <div class="wallet-acts">
         <button class="solid" @click="tab = 'recharge'">去充值</button>
@@ -53,8 +53,9 @@
           <tr>
             <th>时间</th>
             <th>类型</th>
-            <th class="num">变动</th>
-            <th class="num">变动后</th>
+            <th class="num">个人积分</th>
+            <th class="num">团队积分</th>
+            <th class="num">个人余额</th>
             <th>来路</th>
           </tr>
         </thead>
@@ -62,24 +63,13 @@
           <tr v-for="row in ledger" :key="row.id">
             <td class="muted">{{ formatTime(row.createdAt) }}</td>
             <td><span class="chip">{{ row.type }}</span></td>
-            <!-- 团队额度支付时个人余额不动（delta=0），实际扣的是团队额度，这里显示 teamDelta -->
-            <td
-              :class="[
-                'num',
-                row.delta > 0 ? 'plus' : row.delta === 0 && !row.teamDelta ? 'zero' : 'minus',
-              ]"
-            >
-              <template v-if="row.delta === 0 && row.teamDelta">
-                {{ row.teamDelta }}
-                <i class="tag-team">团队额度</i>
-              </template>
-              <template v-else>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</template>
-            </td>
+            <td class="num" :class="row.delta > 0 ? 'plus' : row.delta < 0 ? 'minus' : 'zero'">{{ signed(row.delta) }}</td>
+            <td class="num" :class="row.teamDelta < 0 ? 'minus' : 'zero'">{{ signed(row.teamDelta, true) }}</td>
             <td class="num">{{ row.balanceAfter }}</td>
             <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
           </tr>
           <tr v-if="!ledger.length">
-            <td colspan="5" class="empty">还没有积分流水，登录即送 100 积分</td>
+            <td colspan="6" class="empty">还没有积分流水，登录即送 100 积分</td>
           </tr>
         </tbody>
       </table>
@@ -529,6 +519,12 @@ function formatTime(value: string | null): string {
   if (Number.isNaN(date.getTime())) return value
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** 明细分列：个人积分保留 0，团队积分没扣时显示破折号，负数按原样展示。 */
+function signed(value: number, blankWhenZero = false): string {
+  if (value === 0 && blankWhenZero) return '—'
+  return value > 0 ? `+${value}` : String(value)
 }
 
 function statusText(status: string): string {

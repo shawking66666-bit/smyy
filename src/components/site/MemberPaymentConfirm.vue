@@ -10,9 +10,9 @@
           <h2 id="member-payment-title"><Lock aria-hidden="true" />{{ request.kind === 'paper' ? '解锁这道赛题' : '开始新题演易' }}</h2>
           <p v-if="request.kind === 'paper'" class="member-payment-subject">{{ request.title }}</p>
           <div class="member-payment-cost">本次需要 <strong>{{ price }}</strong> 积分</div>
-          <p class="member-payment-balance">当前个人积分 {{ member.balance }}</p>
+          <p class="member-payment-balance">个人积分 {{ member.balance }} · 团队积分 {{ member.teamBalance }} · 个人总积分 {{ member.totalBalance }}</p>
           <p class="member-payment-note">{{ request.kind === 'paper' ? '解锁后可重复查看 不再扣分' : '确认后开始演易 同题已付费不重复扣分' }}</p>
-          <p class="member-payment-note">可用团队额度优先使用</p>
+          <p class="member-payment-note">优先扣团队积分，不足部分再扣个人积分</p>
           <div class="member-payment-actions">
             <button class="member-payment-cancel" type="button" @click="settle(false)">取消</button>
             <button class="member-payment-submit" type="button" @click="settle(true)">{{ request.kind === 'paper' ? '确认解锁' : '确认扣分并开始' }}<ArrowRight aria-hidden="true" /></button>
