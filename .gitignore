@@ -89,3 +89,7 @@ public/python/*
 # ---- 案例工作区（2026-11-17）：运行产物与联调日志不进库 ------------------------
 public/cases/p12/code/output/
 docs/test-logs/
+
+# 可重新生成的本地缓存；保留磁盘文件，不纳入版本管理
+/.cache/npm/
+/public/cases/*/cover/.thumbnails/

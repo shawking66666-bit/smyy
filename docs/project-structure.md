@@ -79,6 +79,8 @@
 
 ## 后续存放约定
 
+- npm 下载和 npx 缓存放在 `.cache/npm/`，只在本地保留，不进入 Git；已跟踪缓存通过取消跟踪处理，不删除本地文件。
+- `public/cases/*/cover/.thumbnails/` 是后端根据原始封面按需生成的缓存，只在本地或服务器保留，不进入 Git；原始封面和案例正文仍按交付范围维护。
 - 临时构建、截图、浏览器 profile 优先放 `.artifacts/<任务>/`，避免再次在根目录增加 `.tmp*` 文件夹。
 - 发布压缩包放 `.artifacts/releases/`，不提交根目录压缩包。新增的窄范围忽略规则参考 [github/gitignore Node 模板](https://github.com/github/gitignore/blob/main/Node.gitignore)，没有整体屏蔽测试或 outputs。
 - 手工验证脚本按现有目录分组，长期复用后再考虑统一参数；没有为了这次整理引入新依赖或清理工具。
