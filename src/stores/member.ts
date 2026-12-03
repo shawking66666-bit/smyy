@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 
 import { ApiError } from '@/api/http'
 import { INSUFFICIENT_STATUS, memberApi, type MemberOverview } from '@/api/member'
+import { useUserStore } from '@/stores/user'
 
 /**
  * 会员积分状态。
@@ -16,6 +17,7 @@ export const useMemberStore = defineStore('member', () => {
   const error = ref('')
   /** 最近一次"余额不足"的提示，供积分墙展示 */
   const lastShortfall = ref<{ need: number; balance: number; message: string } | null>(null)
+  const userStore = useUserStore()
 
   const balance = computed(() => overview.value?.balance ?? 0)
   const pricePaper = computed(() => overview.value?.pricePaper ?? 50)
@@ -42,6 +44,11 @@ export const useMemberStore = defineStore('member', () => {
 
   /** 并发调用复用同一次请求（导航栏、页面挂载常同时触发）。 */
   function ensureLoaded(): Promise<void> {
+    /* /member/overview 依赖登录态：未登录时直接返回，避免首页/登录页打 401。 */
+    if (!userStore.isLogged) {
+      reset()
+      return Promise.resolve()
+    }
     if (overview.value) return Promise.resolve()
     if (!loadPromise) {
       loadPromise = refresh().finally(() => {

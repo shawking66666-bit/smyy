@@ -382,6 +382,13 @@ function pathOf(view: string): string {
 
 // 路由 ←→ 视图 双向同步。syncing 用来掐断「同步过去、又被监听到再同步回来」的循环。
 let syncing = false
+/**
+ * 任务快照是否已从后端对账过。
+ *
+ * 快照存在平台会话扩展里（GET /api/agents/.../extensions，每条有 threadId 的任务一次）。
+ * 首页/成果页用不到它，挂载时不再无脑发请求；首次进入工作台时才补一次。
+ */
+let workHydrated = false
 
 const memberPaymentGuards = useMemberPayment(
   request => memberPaymentConfirm.value?.ask(request) ?? Promise.resolve(false),
@@ -847,6 +854,17 @@ watch(
   () => route.path,
   (p) => {
     if (syncing || !casesBooted) return
+    if (p === '/work' && !workHydrated) {
+      // 从首页/成果页进工作台时才对账：首页不再为用不到的数据打接口。
+      workHydrated = true
+      void Promise.race([
+        hydrateTasks(),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+      ]).then(() => {
+        if (shellMounted && !syncing && route.path === '/work') applyRoute(p)
+      })
+      return
+    }
     applyRoute(p)
   },
 )
@@ -969,7 +987,12 @@ onMounted(async () => {
 
   // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
   void loadOutsourcedCases()
-  const hydration = hydrateTasks()
+  // 任务快照只有工作台用得上：直接以首页/成果页进入时不再请求会话扩展接口。
+  let hydration: Promise<unknown> = Promise.resolve()
+  if (route.path === '/work') {
+    workHydrated = true
+    hydration = hydrateTasks()
+  }
   core.applyCaseLibrary(caseLibrary.value)
   bootPrototype()
   // DOM 已可交互，等待工作台正文期间也允许立即切回首页。

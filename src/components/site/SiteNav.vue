@@ -152,8 +152,8 @@ async function onLogout(): Promise<void> {
 }
 
 onMounted(() => {
-  /* 余额是导航上常驻的数字，进页面就拉一次；已缓存则为空操作 */
-  void memberStore.ensureLoaded()
+  /* 余额是导航上常驻的数字，但 /member/overview 要登录态；未登录不请求，登录后由外壳/页面补拉 */
+  if (userStore.isLogged) void memberStore.ensureLoaded()
   document.addEventListener('click', onDocClick)
 })
 

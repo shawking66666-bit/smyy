@@ -23,6 +23,22 @@ export const AUTH_MODE: AuthMode = rawMode === 'mock' ? 'mock' : 'real'
 /** 业务侧通道（8080）/ 智能体侧通道（8084） */
 export type TokenChannel = 'biz' | 'agent'
 
+/**
+ * 首页只展示案例卡片，不读会话状态或产物。
+ *
+ * run-status / artifacts 这类探针会被工作台的定时与恢复路径复用；从工作台切回
+ * 首页后，残留监听仍可能在后台发请求。这里按路由在 API 出口统一拦住，
+ * /work、/mine、/sandbox、/p 等真正要用会话数据的页面不受影响。
+ */
+export function isHomeRoute(): boolean {
+  if (typeof window === 'undefined') return false
+  const loc = window.location
+  const raw = typeof loc.hash === 'string' && loc.hash.startsWith('#') ? loc.hash.slice(1) : loc.pathname
+  if (typeof raw !== 'string') return false
+  const path = raw.split('?')[0].split('#')[0]
+  return path === '/' || path === ''
+}
+
 export const TOKEN_KEY = 'access_token'
 export const REFRESH_TOKEN_KEY = 'refresh_token'
 export const USER_ID_KEY = 'user_id'
