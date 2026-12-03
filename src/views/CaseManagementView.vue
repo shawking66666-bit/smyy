@@ -130,8 +130,31 @@
             </label>
             <div class="field">
               <span class="field-label">题号</span>
-              <SiteSelect v-model="form.problemCode" :options="dicts.problemCodes" placeholder="不选择题号" allow-empty empty-label="不选择题号" />
-              <small class="hint">选填，取自字典表 PROBLEM_CODE</small>
+              <div v-if="manual.problemCode" class="manual-row">
+                <input
+                  v-model.trim="form.problemCode"
+                  maxlength="8"
+                  placeholder="例如：G"
+                  :class="{ invalid: !!dictError.problemCode }"
+                  @blur="validateProblemCode"
+                />
+                <button type="button" class="link-btn" @click="backToDict('problemCode')">从选项选</button>
+              </div>
+              <SiteSelect
+                v-else
+                v-model="form.problemCode"
+                :options="dicts.problemCodes"
+                placeholder="不选择题号"
+                allow-empty
+                empty-label="不选择题号"
+                allow-custom
+                custom-label="手动输入题号"
+                :removable="canOrAdmin(PERM.CASE_DICT_UPDATE)"
+                @remove="removeDict('PROBLEM_CODE', $event)"
+                @custom="manual.problemCode = true"
+              />
+              <small v-if="dictError.problemCode" class="err">{{ dictError.problemCode }}</small>
+              <small v-else class="hint">选填，可从选项选择或手动输入，保存案例成功后自动加入选项</small>
             </div>
 
             <div class="field">
@@ -153,17 +176,19 @@
                 placeholder="选择赛别"
                 allow-custom
                 custom-label="手动输入赛别"
+                :removable="canOrAdmin(PERM.CASE_DICT_UPDATE)"
+                @remove="removeDict('CATEGORY', $event)"
                 @custom="manual.category = true"
               />
               <small v-if="dictError.category" class="err">{{ dictError.category }}</small>
-              <small v-else class="hint">可从选项选择，也可手动输入其他赛别</small>
+              <small v-else class="hint">可从选项选择，也可手动输入其他赛别，保存案例成功后自动加入选项</small>
             </div>
             <div class="field">
               <span class="field-label">主题型</span>
               <div v-if="manual.problemType" class="manual-row">
                 <input
                   v-model.trim="form.problemType"
-                  maxlength="80"
+                  maxlength="40"
                   placeholder="例如：优化决策"
                   :class="{ invalid: !!dictError.problemType }"
                   @blur="validateProblemType"
@@ -177,10 +202,12 @@
                 placeholder="选择一个主题型"
                 allow-custom
                 custom-label="手动输入题型"
+                :removable="canOrAdmin(PERM.CASE_DICT_UPDATE)"
+                @remove="removeDict('PROBLEM_TYPE', $event)"
                 @custom="manual.problemType = true"
               />
               <small v-if="dictError.problemType" class="err">{{ dictError.problemType }}</small>
-              <small v-else class="hint">按整道题的核心目标选择一个主题型 首页仅显示此项 旧题型保留供存量案例使用</small>
+              <small v-else class="hint">按整道题的核心目标选择或手动输入主题型，保存案例成功后自动加入选项</small>
             </div>
           </div>
 
@@ -547,11 +574,11 @@ import CaseVideoUpload from '@/components/site/CaseVideoUpload.vue'
 import type { CaseVideoInput } from '@/api/outsourcedCases'
 import CaseDocumentPreview from '@/components/site/CaseDocumentPreview.vue'
 import { caseCoverOf } from '@/utils/caseCover'
-import { mainContestName } from '@/utils/mainContestName'
 import { coverThumbnail, restoreOriginalCover } from '@/utils/coverThumbnail'
 import { caseCodeGroupLabel, groupCaseCodeFiles } from '@/utils/caseCodeGroups'
 import {
   outsourcedCaseApi,
+  type CaseDictType,
   type CaseDicts,
   type CaseSection,
   type OutsourcedCase,
@@ -613,6 +640,8 @@ const FALLBACK_DICTS: CaseDicts = {
   yearMax: new Date().getFullYear(),
 }
 const dicts = reactive<CaseDicts>({ ...FALLBACK_DICTS })
+/** 字典维护（删除标签）进行中，避免重复点击。 */
+const dictBusy = ref(false)
 
 const sectionList: { key: CaseSection; label: string }[] = [
   { key: 'original', label: '原题' },
@@ -633,8 +662,8 @@ const formError = ref('')
 const flash = ref('')
 const pinBusy = ref('')
 const yearError = ref('')
-const dictError = reactive({ category: '', problemType: '' })
-const manual = reactive({ category: false, problemType: false })
+const dictError = reactive({ category: '', problemType: '', problemCode: '' })
+const manual = reactive({ category: false, problemType: false, problemCode: false })
 
 /**
  * 板块文件。
@@ -792,13 +821,12 @@ const form = reactive({
   pinned: false,
   sections: { original: '', guide: '', animation: '', code: '', result: '', replay: '' } as Record<CaseSection, string>,
 })
-const categoryOptions = computed(() => [...new Set(dicts.categories.map(mainContestName))])
+/** 赛别直接取字典表：后端入库时已把「国赛本科/国赛专科」统一成「国赛」。 */
+const categoryOptions = computed(() => dicts.categories)
 const categorySelection = computed({
-  get: () => mainContestName(form.category),
+  get: () => form.category,
   set: (value: string) => {
-    if (mainContestName(form.category) === value) return
-    // 展示合并后的赛别，保存仍沿用字典原值，避免改写存量案例的身份信息。
-    form.category = dicts.categories.find(category => mainContestName(category) === value) || value
+    form.category = value
   },
 })
 const previewFile = ref<UploadFile | ResultFile | AttachmentFile | null>(null)
@@ -898,15 +926,47 @@ async function loadDicts() {
   invalidateCaseDicts()
   const remote = await loadCaseDicts()
   if (!remote) return
-  dicts.categories = remote.categories?.length ? remote.categories : dicts.categories
-  dicts.problemTypes = remote.problemTypes?.length ? remote.problemTypes : dicts.problemTypes
-  dicts.problemCodes = remote.problemCodes?.length ? remote.problemCodes : dicts.problemCodes
+  dicts.categories = Array.isArray(remote.categories) ? remote.categories : dicts.categories
+  dicts.problemTypes = Array.isArray(remote.problemTypes) ? remote.problemTypes : dicts.problemTypes
+  dicts.problemCodes = Array.isArray(remote.problemCodes) ? remote.problemCodes : dicts.problemCodes
   dicts.yearMin = remote.yearMin || dicts.yearMin
   dicts.yearMax = remote.yearMax || dicts.yearMax
   // 编辑态下重新判定「是否只能手动输入」：后端字典到位后，标准值应落回下拉
   if (editing.value) {
-    manual.category = !!form.category && !categoryOptions.value.includes(mainContestName(form.category))
+    manual.category = !!form.category && !categoryOptions.value.includes(form.category)
     manual.problemType = !!form.problemType && !dicts.problemTypes.includes(form.problemType)
+    manual.problemCode = !!form.problemCode && !dicts.problemCodes.includes(form.problemCode)
+  }
+}
+
+/**
+ * 删除字典项（赛别 / 主题型 / 题号）。
+ *
+ * 字典与案例是两份独立数据：标签写入后一直保留，删案例不会带走；
+ * 只有这里点删除才会移除。仍有案例在用时后端返回 409，原样展示后端文案。
+ */
+async function removeDict(kind: CaseDictType, value: string) {
+  if (!canOrAdmin(PERM.CASE_DICT_UPDATE) || dictBusy.value) return
+  const label = kind === 'CATEGORY' ? '赛别' : kind === 'PROBLEM_TYPE' ? '主题型' : '题号'
+  const ok = window.confirm(`确认删除${label}「${value}」？\n只会从选项里移除标签，不会删除任何案例。`)
+  if (!ok) return
+  dictBusy.value = true
+  try {
+    await outsourcedCaseApi.removeDict(kind, value)
+    await loadDicts()
+    /* 表单里正选着被删掉的标签时清空，避免显示一个已不存在的选项 */
+    if (kind === 'CATEGORY') {
+      if (form.category === value) form.category = ''
+    } else if (kind === 'PROBLEM_TYPE') {
+      if (form.problemType === value) form.problemType = ''
+    } else if (form.problemCode === value) {
+      form.problemCode = ''
+    }
+    flashFor(`已删除${label}「${value}」`)
+  } catch (e) {
+    window.alert(e instanceof Error ? e.message : '删除标签失败')
+  } finally {
+    dictBusy.value = false
   }
 }
 
@@ -942,11 +1002,13 @@ function resetForm(item?: OutsourcedCase) {
   form.problemType = item?.problemType || ''
   form.problemCode = item?.problemCode || ''
   form.pinned = item ? !!item.pinned : false
-  manual.category = !!item?.category && !categoryOptions.value.includes(mainContestName(item.category))
+  manual.category = !!item?.category && !categoryOptions.value.includes(item.category)
   manual.problemType = !!item?.problemType && !dicts.problemTypes.includes(item.problemType)
+  manual.problemCode = !!item?.problemCode && !dicts.problemCodes.includes(item.problemCode)
   yearError.value = ''
   dictError.category = ''
   dictError.problemType = ''
+  dictError.problemCode = ''
 
   form.sections.guide = item?.guideHtml || ''
   form.sections.animation = item?.animationHtml || ''
@@ -996,9 +1058,13 @@ function resetForm(item?: OutsourcedCase) {
   formError.value = ''
 }
 
-function backToDict(kind: 'category' | 'problemType') {
-  if (kind === 'category' && !categoryOptions.value.includes(mainContestName(form.category))) {
+function backToDict(kind: 'category' | 'problemType' | 'problemCode') {
+  if (kind === 'category' && !categoryOptions.value.includes(form.category)) {
     form.category = ''
+  } else if (kind === 'problemType' && !dicts.problemTypes.includes(form.problemType)) {
+    form.problemType = ''
+  } else if (kind === 'problemCode' && form.problemCode && !dicts.problemCodes.includes(form.problemCode)) {
+    form.problemCode = ''
   }
   manual[kind] = false
   dictError[kind] = ''
@@ -1036,16 +1102,22 @@ function validateCategory(): boolean {
 
 function validateProblemType(): boolean {
   const value = form.problemType.trim()
+  dictError.problemType = ''
   if (!value) {
     dictError.problemType = '题型必填，请从选项中选择或手动输入'
-    return false
+  } else if (value.length > 40) {
+    dictError.problemType = '题型不能超过 40 个字符'
   }
-  if (!dicts.problemTypes.includes(value)) {
-    dictError.problemType = `题型「${value}」不在字典表内，请从选项中选择，或先在 smyy_case_dict 增加 dict_type=PROBLEM_TYPE 的条目`
-    return false
+  return !dictError.problemType
+}
+
+function validateProblemCode(): boolean {
+  const value = form.problemCode.trim()
+  dictError.problemCode = ''
+  if (value.length > 8) {
+    dictError.problemCode = '题号不能超过 8 个字符'
   }
-  dictError.problemType = ''
-  return true
+  return !dictError.problemCode
 }
 
 function makeSegmentKey(index: number) {
@@ -1858,7 +1930,7 @@ function closeDialog() {
 function metaLine(item: OutsourcedCaseCard) {
   const bits = [
     item.year,
-    mainContestName(item.category),
+    item.category,
     item.problemType,
     item.problemCode ? `题号 ${item.problemCode}` : '',
   ].filter(Boolean)
@@ -2014,6 +2086,7 @@ async function submit() {
   if (!validateYear()) problems.push(yearError.value)
   if (!validateCategory()) problems.push(dictError.category)
   if (!validateProblemType()) problems.push(dictError.problemType)
+  if (!validateProblemCode()) problems.push(dictError.problemCode)
   if (!editing.value) {
     const missing = missingSections()
     if (missing.length) problems.push(`${missing.join('、')}还没有上传文件（五个必填板块都提交后才能创建案例）`)

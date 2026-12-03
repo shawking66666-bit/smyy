@@ -165,6 +165,29 @@
     @starting-style {
       .panel.on { opacity: 0; }
     }
+
+    .car-track .pcard {
+      --carousel-depth: 0;
+      --carousel-shift: 0;
+      transition-property: opacity, transform, border-color, box-shadow;
+      opacity: calc(1 - var(--carousel-depth) * .42);
+      transform: translate3d(
+        calc(var(--carousel-shift) * -6px),
+        calc(var(--carousel-depth) * 3px),
+        0
+      ) scale(calc(1 - var(--carousel-depth) * .035));
+      transition-duration: 620ms;
+      transition-timing-function: cubic-bezier(.22, 1, .28, 1);
+      will-change: opacity, transform;
+    }
+    .car-track .pcard .cover-image {
+      transform: scale(1) translate3d(calc(var(--carousel-depth) * -7px), 0, 0);
+      transition: transform 620ms cubic-bezier(.22, 1, .28, 1);
+    }
+    .car-track.no-motion .pcard,
+    .car-track.no-motion .pcard .cover-image {
+      transition: none;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -176,6 +199,12 @@
     .pcard:hover, .gcard:hover, .acard:hover, .acard:active, .acard:hover .arrow,
     .pcard:hover .cover-image, .btn-send:hover, .btn-send:active,
     .btn-send:hover svg, .btn-ghost:active, :where(button, a):active:not(:disabled) { transform: none; }
+    .car-track .pcard,
+    .car-track .pcard .cover-image {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
     .stream { scroll-behavior: auto; }
   }
 }

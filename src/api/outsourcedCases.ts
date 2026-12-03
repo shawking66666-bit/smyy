@@ -173,6 +173,8 @@ export interface CaseUpsertInput {
   sections: CaseSectionInput
 }
 
+export type CaseDictType = 'CATEGORY' | 'PROBLEM_TYPE' | 'PROBLEM_CODE'
+
 /** 赛别 / 题型 / 题号字典 + 年份区间（下限 1985，上限由服务器当前年份决定）。 */
 export interface CaseDicts {
   categories: string[]
@@ -209,6 +211,14 @@ export const outsourcedCaseApi = {
       { timeoutMs: 8_000 },
     ),
   dicts: () => http.get<CaseDicts>('/api/smyy/case-dicts'),
+  /**
+   * 删除字典项。仍有案例在用时后端返回 409，前端直接把后端文案展示给用户。
+   */
+  removeDict: (dictType: CaseDictType, value: string) =>
+    http.delete<void>('/api/smyy/admin/case-dicts', {
+      params: { dictType, value },
+      timeoutMs: 15_000,
+    }),
   upsert: (data: CaseUpsertInput) => http.post<OutsourcedCase>('/api/smyy/admin/cases', data, { timeoutMs: 300_000 }),
   /**
    * 二进制文件暂存上传（PDF / Word / Excel / 图片 / 题目附件）。

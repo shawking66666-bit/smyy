@@ -34,20 +34,34 @@
           <span>{{ emptyLabel }}</span>
           <svg v-if="!modelValue" class="ss-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 6L9 17l-5-5" /></svg>
         </button>
-        <button
+        <div
           v-for="opt in options"
           :key="opt"
-          type="button"
-          role="option"
-          :aria-selected="opt === modelValue"
-          tabindex="-1"
-          class="ss-opt"
+          class="ss-row"
           :class="{ active: opt === modelValue }"
-          @click="pick(opt)"
         >
-          <span>{{ opt }}</span>
-          <svg v-if="opt === modelValue" class="ss-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 6L9 17l-5-5" /></svg>
-        </button>
+          <button
+            type="button"
+            role="option"
+            :aria-selected="opt === modelValue"
+            tabindex="-1"
+            class="ss-opt"
+            @click="pick(opt)"
+          >
+            <span>{{ opt }}</span>
+            <svg v-if="opt === modelValue" class="ss-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 6L9 17l-5-5" /></svg>
+          </button>
+          <button
+            v-if="removable"
+            type="button"
+            class="ss-remove"
+            :aria-label="`删除选项 ${opt}`"
+            :title="`删除「${opt}」`"
+            @click.stop="remove(opt)"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
         <div v-if="!options.length && !allowEmpty" class="ss-empty">暂无可选项</div>
         <div v-if="allowCustom" class="ss-sep"></div>
         <button v-if="allowCustom" type="button" role="option" :aria-selected="false" tabindex="-1" class="ss-opt ss-custom" @click="chooseCustom">
@@ -73,6 +87,8 @@ const props = withDefaults(
     emptyLabel?: string
     allowCustom?: boolean
     customLabel?: string
+    /** 每个选项右侧显示删除按钮（案例管理的标签维护用）。 */
+    removable?: boolean
   }>(),
   {
     placeholder: '请选择',
@@ -81,12 +97,14 @@ const props = withDefaults(
     emptyLabel: '不选择',
     allowCustom: false,
     customLabel: '手动输入',
+    removable: false,
   },
 )
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'custom'): void
+  (e: 'remove', value: string): void
 }>()
 
 const root = ref<HTMLElement | null>(null)
@@ -169,7 +187,7 @@ async function onTriggerKey(event: KeyboardEvent): Promise<void> {
   if (!open.value) toggle()
   await nextTick()
   const options = panel.value!.querySelectorAll<HTMLButtonElement>('.ss-opt')
-  const selected = panel.value!.querySelector<HTMLButtonElement>('.ss-opt.active')
+  const selected = panel.value!.querySelector<HTMLButtonElement>('.ss-row.active .ss-opt, .ss-opt.active')
   const initial = selected || options[event.key === 'ArrowUp' ? options.length - 1 : 0] || panel.value
   initial?.focus()
 }
@@ -190,6 +208,10 @@ function onPanelKey(event: KeyboardEvent): void {
 function pick(value: string): void {
   emit('update:modelValue', value)
   close(true)
+}
+
+function remove(value: string): void {
+  emit('remove', value)
 }
 
 function chooseCustom(): void {
@@ -272,6 +294,17 @@ onBeforeUnmount(unbind)
   box-shadow: 0 14px 36px -10px rgb(24 50 56 / 20%);
   font-family: var(--font-sans, 'Microsoft YaHei', sans-serif);
 }
+.ss-panel .ss-row {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+.ss-panel .ss-row:hover, .ss-panel .ss-row:focus-within {
+  background: #f1f8f7;
+}
+.ss-panel .ss-row.active {
+  background: #eaf5f2;
+}
 .ss-panel .ss-opt {
   width: 100%;
   display: flex;
@@ -287,6 +320,29 @@ onBeforeUnmount(unbind)
   text-align: left;
   cursor: pointer;
 }
+.ss-panel .ss-row.active .ss-opt {
+  color: #08796f;
+}
+.ss-panel .ss-remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #8ba3a8;
+  cursor: pointer;
+  transition: background-color 140ms, color 140ms;
+}
+.ss-panel .ss-remove:hover, .ss-panel .ss-remove:focus-visible {
+  background: #fdeceb;
+  color: #c0392b;
+  outline: none;
+}
 .ss-panel .ss-opt > span {
   flex: 1;
   min-width: 0;
@@ -296,6 +352,9 @@ onBeforeUnmount(unbind)
 }
 .ss-panel .ss-opt:hover, .ss-panel .ss-opt:focus-visible {
   background: #f1f8f7;
+}
+.ss-panel .ss-row .ss-opt:hover, .ss-panel .ss-row .ss-opt:focus-visible {
+  background: transparent;
 }
 .ss-panel .ss-opt.active {
   background: #eaf5f2;

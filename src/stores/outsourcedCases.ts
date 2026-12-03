@@ -246,6 +246,14 @@ if (cachedPublicCases) {
 }
 /** 首屏那次失败是否已经自动补过（只补一次，避免后端真挂时反复打） */
 let autoRetried = false
+let autoRetryTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearAutoRetry(): void {
+  if (autoRetryTimer !== null) {
+    clearTimeout(autoRetryTimer)
+    autoRetryTimer = null
+  }
+}
 
 /** null 表示尚无公共列表；空数组表示服务端确认没有案例。 */
 export function publicOutsourcedCases(): OutsourcedCaseCard[] | null {
@@ -253,6 +261,7 @@ export function publicOutsourcedCases(): OutsourcedCaseCard[] | null {
 }
 
 export function loadOutsourcedCases(admin = false): Promise<void> {
+  if (admin) clearAutoRetry()
   if (loadPromise) {
     if (loadPromiseAdmin === admin) return loadPromise
     /* 口径不同：排队，等当前这次结束后再按新口径拉一次 */
@@ -282,8 +291,11 @@ export function loadOutsourcedCases(admin = false): Promise<void> {
          只自动补一次：后端真挂了也不会变成循环打接口。 */
       if (!admin && !autoRetried) {
         autoRetried = true
+        clearAutoRetry()
         /* 不写 window.setTimeout：单测里这段代码在 Node 下跑，没有 window */
-        setTimeout(() => {
+        autoRetryTimer = setTimeout(() => {
+          autoRetryTimer = null
+          if (loadedAdmin.value === true || loadPromise !== null) return
           void loadOutsourcedCases(admin)
         }, 800)
       }
@@ -301,6 +313,7 @@ export function loadOutsourcedCases(admin = false): Promise<void> {
  * 不能直接走 `loadOutsourcedCases` —— 那会在有请求在飞时把旧结果当成本次结果返回。
  */
 export async function reloadOutsourcedCases(admin = false): Promise<void> {
+  clearAutoRetry()
   if (loadPromise) await loadPromise
   loaded.value = false
   /* 手动强制重载：把自动补拉的机会还回去，这次失败仍可补一次 */

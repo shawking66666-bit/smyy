@@ -256,7 +256,7 @@ import { useMemberStore } from '@/stores/member'
 import { PERM } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import { taskScope } from '@/stores/taskScope'
-import { loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
+import { loadCaseDicts, loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
@@ -990,6 +990,9 @@ onMounted(async () => {
     restoreTalkStream()
     deliverSandboxReceipt()
   }
+  void loadCaseDicts().then((dicts) => {
+    if (shellMounted && dicts) core.applyCaseDicts(dicts)
+  })
 
   // 任务仓的三条对账：① 对话快照（1.5s）② 界面时钟（15s，让「进行中」自己灭）
   // ③ 任务正文推后端（10s —— 对话快照几十 KB，不跟着 1.5 秒的节拍推）
