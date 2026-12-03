@@ -26,13 +26,13 @@
         <div class="tip">个人 {{ store.balance }} · 团队 {{ store.teamBalance }} · 累计获得 {{ store.overview?.earned ?? 0 }} · 累计消耗 个人 {{ store.personalSpent }} + 团队 {{ store.teamSpent }}</div>
       </div>
       <div class="wallet-acts">
-        <button class="solid" @click="tab = 'recharge'">去充值</button>
-        <button class="ghost-light" @click="tab = 'invite'">邀请用户</button>
+        <button class="solid" @click="switchTab('recharge')">去充值</button>
+        <button class="ghost-light" @click="switchTab('invite')">邀请用户</button>
       </div>
     </section>
 
     <!-- tabs -->
-    <nav class="tabs">
+    <nav ref="tabsEl" class="tabs">
       <button
         v-for="item in tabs"
         :key="item.key"
@@ -327,11 +327,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
 import SimplePager from '@/components/common/SimplePager.vue'
+import { preserveStickyNavScroll } from '@/utils/tabScroll'
 import {
   memberApi,
   type CommissionInfo,
@@ -355,6 +356,7 @@ const route = useRoute()
 const store = useMemberStore()
 
 const tab = ref<TabKey>('ledger')
+const tabsEl = ref<HTMLElement | null>(null)
 const tabs: { key: TabKey; label: string }[] = [
   { key: 'ledger', label: '积分明细' },
   { key: 'recharge', label: '充值' },
@@ -578,6 +580,8 @@ async function loadRules(): Promise<void> {
 
 async function switchTab(next: TabKey): Promise<void> {
   tab.value = next
+  await nextTick()
+  preserveStickyNavScroll(tabsEl.value)
   /* 进入列表 tab 一律回第 1 页：积分明细/充值订单是持续产生新数据的，停留旧页会误以为没到账 */
   if (next === 'ledger') await loadLedger(0)
   if (next === 'recharge') await Promise.all([loadOrders(0), loadChannels()])
@@ -890,10 +894,20 @@ onUnmounted(stopPolling)
   gap: 10px;
 }
 .tabs {
+  position: sticky;
+  top: 66px;
+  z-index: 30;
   display: flex;
   gap: 6px;
   margin: 22px 0 18px;
+  padding-top: 4px;
+  background: var(--c-bg, #f3fafa);
   border-bottom: 1px solid #dcede0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 .tab {
   padding: 10px 16px;
@@ -904,6 +918,7 @@ onUnmounted(stopPolling)
   color: #4a6572;
   cursor: pointer;
   border-bottom: 2px solid transparent;
+  white-space: nowrap;
 }
 .tab.on {
   color: #0b6e68;
@@ -1337,6 +1352,11 @@ onUnmounted(stopPolling)
   }
   .wallet-acts {
     margin-left: 0;
+  }
+}
+@media (max-width: 820px) {
+  .tabs {
+    top: 60px;
   }
 }
 </style>

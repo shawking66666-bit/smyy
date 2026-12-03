@@ -14,7 +14,7 @@
 
     <div v-if="msg" :class="['notice', { error: isError }]">{{ msg }}</div>
 
-    <nav v-if="tabs.length" class="tabs">
+    <nav v-if="tabs.length" ref="tabsEl" class="tabs">
       <button
         v-for="item in tabs"
         :key="item.key"
@@ -357,13 +357,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SiteNav from '@/components/site/SiteNav.vue'
 import SimplePager from '@/components/common/SimplePager.vue'
 import { PERM, type PermissionCode } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
+import { preserveStickyNavScroll } from '@/utils/tabScroll'
 import {
   memberApi,
   memberAdminApi,
@@ -400,6 +401,7 @@ const TAB_DEFS: { key: TabKey; label: string; permission: PermissionCode }[] = [
 const tabs = computed(() => TAB_DEFS.filter((item) => canOrAdmin(item.permission)))
 /** 默认落在第一个有权限的页签；一个都没有时留空，靠模板的空态提示 */
 const tab = ref<TabKey | ''>(TAB_DEFS.find((item) => canOrAdmin(item.permission))?.key ?? '')
+const tabsEl = ref<HTMLElement | null>(null)
 
 interface AdminLedgerRow {
   id: string
@@ -675,6 +677,8 @@ async function switchTab(next: TabKey): Promise<void> {
   // 页签是权限码驱动的，无权限的页签既渲染不出来也切不进去
   if (!tabs.value.some((item) => item.key === next)) return
   tab.value = next
+  await nextTick()
+  preserveStickyNavScroll(tabsEl.value)
   try {
     /* 进入列表 tab 一律回第 1 页：审批动作随时可能发生，停留旧页会看不到最新数据 */
     if (next === 'ledger') await loadLedger()
@@ -830,10 +834,20 @@ onMounted(async () => {
   margin-left: auto;
 }
 .tabs {
+  position: sticky;
+  top: 66px;
+  z-index: 30;
   display: flex;
   gap: 6px;
   margin: 18px 0;
+  padding-top: 4px;
+  background: var(--c-bg, #f3fafa);
   border-bottom: 1px solid #dcede0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 .tab {
   padding: 10px 16px;
@@ -845,6 +859,7 @@ onMounted(async () => {
   cursor: pointer;
   border-bottom: 2px solid transparent;
   font-family: inherit;
+  white-space: nowrap;
 }
 .tab.on {
   color: #0b6e68;
@@ -1162,6 +1177,11 @@ onMounted(async () => {
   .apps-table th:nth-child(n),
   .rch-table th:nth-child(n) {
     width: auto;
+  }
+}
+@media (max-width: 820px) {
+  .tabs {
+    top: 60px;
   }
 }
 </style>

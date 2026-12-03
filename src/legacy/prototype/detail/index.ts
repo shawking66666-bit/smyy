@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { transitionSiteContent } from '@/utils/siteMotion'
+import { preserveStickyNavScroll } from '@/utils/tabScroll'
 /* 详情页：四个面板的调度、Tab 切换、案例复现。 */
 import { renderCaseVideo, wireCaseVideo } from './video'
 import { $, esc, hl } from '../shared/dom'
@@ -31,15 +32,6 @@ export function setDetailTab(t){
   return transitionSiteContent(document.querySelector('#view-detail.on .dbody'), function(){ applyDetailTab(t); });
 }
 
-function detailTabStickyScrollTop(){
-  var dtop=document.querySelector('#view-detail .dtop');
-  var tabs=document.querySelector('#view-detail .tabs');
-  if(!dtop||!tabs) return null;
-  var stickyTop=typeof getComputedStyle==='function'?parseFloat(getComputedStyle(tabs).top)||0:0;
-  var dtopBottom=dtop.getBoundingClientRect().bottom+window.scrollY;
-  return Math.max(0,Math.round(dtopBottom-stickyTop));
-}
-
 function applyDetailTab(t){
   state.detailTab=t;
   if(t!=='video') document.querySelector('#panel-video video')?.pause();
@@ -54,10 +46,10 @@ function applyDetailTab(t){
   ['video','original','guide','anim','code','result'].forEach(function(k){
     $('panel-'+k).classList.toggle('on',k===t);
   });
-  var stickyY=detailTabStickyScrollTop();
-  if(stickyY!==null && window.scrollY>stickyY){
-    window.scrollTo({top:stickyY,behavior:'instant'});
-  }
+  preserveStickyNavScroll(
+    document.querySelector('#view-detail .tabs'),
+    document.querySelector('#view-detail .dtop'),
+  );
 }
 
 export function toggleCaseCode(head){

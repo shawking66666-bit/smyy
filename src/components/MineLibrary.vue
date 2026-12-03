@@ -10,13 +10,21 @@ import { createAchievementLibrary, type AchievementSession } from '@/stores/achi
 import { taskScope } from '@/stores/taskScope'
 import { beginTask, hydrateTasks, loadTasks, patchTask, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
 import { useUserStore } from '@/stores/user'
+import { preserveStickyNavScroll } from '@/utils/tabScroll'
 
 const library = createAchievementLibrary()
 const SavedAchievementPreview = defineAsyncComponent(() => import('@/components/SavedAchievementPreview.vue'))
 const { sessions, loading, error, deletingId, savingId, trash } = library
 const preview = ref<SavedAchievement | null>(null)
 const openingId = ref('')
-function switchTrash(value: boolean) { trash.value = value; page.value = 0; preview.value = null; void library.refresh() }
+const toolbarEl = ref<HTMLElement | null>(null)
+function switchTrash(value: boolean) {
+  trash.value = value
+  page.value = 0
+  preview.value = null
+  void nextTick(() => preserveStickyNavScroll(toolbarEl.value))
+  void library.refresh()
+}
 const router = useRouter()
 const userStore = useUserStore()
 const actionError = ref('')
@@ -178,7 +186,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
       <h1>我的成果</h1>
     </div>
     <p class="mine-sub">只保留最新分析 代码 动画和论文 已保存成果不随原对话清理</p>
-    <div class="ach-toolbar">
+    <div ref="toolbarEl" class="ach-toolbar">
       <div class="ach-tabs" aria-label="成果视图">
         <button class="ach-btn" :class="{ primary: !trash }" type="button" :aria-pressed="!trash" @click="switchTrash(false)"><FolderChecked aria-hidden="true" />我的成果</button>
         <button class="ach-btn" :class="{ primary: trash }" type="button" :aria-pressed="trash" @click="switchTrash(true)"><Delete aria-hidden="true" />回收站</button>
@@ -273,7 +281,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 </template>
 
 <style scoped>
-.achievement-library { animation: achievement-in .22s ease both; }
+.achievement-library { animation: achievement-in .22s ease backwards; }
 .achievement-library svg { width: 15px; height: 15px; flex-shrink: 0; }
 .achievement-library .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background .18s, transform .18s, border-color .18s; }
 .achievement-library .btn-ghost:hover { transform: translateY(-1px); }
@@ -283,7 +291,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 /* ── 卡片（对齐泰迪快课「我的教材」列表） ── */
 .ach-card { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 14px; }
 .ach-toolbar,.ach-tabs,.ach-files { display: flex; gap: 8px; flex-wrap: wrap; }
-.ach-toolbar { justify-content: space-between; margin: 20px 0 12px; }
+.ach-toolbar { position: sticky; top: 66px; z-index: 30; justify-content: space-between; margin: 20px 0 12px; padding: 10px 0; background: var(--bg, var(--c-bg, #f3fafa)); }
 .ach-files { margin-top: 12px; }
 .ach-files .ach-btn { font-size: 12px; padding: 7px 12px; }
 .ach-save-state { font-size: 12px; color: #64748b; }
@@ -374,8 +382,11 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .achievement-content-enter-active { transition: grid-template-rows .24s var(--ease-ui), opacity .2s; }
 .achievement-content-leave-active { transition: grid-template-rows .16s ease-in, opacity .12s; }
 .achievement-content-enter-from,.achievement-content-leave-to { grid-template-rows: 0fr; opacity: 0; }
-@keyframes achievement-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes achievement-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
+@media(max-width:820px) {
+  .ach-toolbar { top: 60px; }
+}
 @media(max-width:860px) {
   .ach-card { flex-wrap: wrap; }
   .ach-actions { width: 100%; justify-content: flex-end; }

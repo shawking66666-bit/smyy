@@ -209,10 +209,18 @@ test('下滑后切换详情导航不再强制滚回页顶，仅在深滚时对�
   ]))
   const dtopEl = { getBoundingClientRect: () => ({ bottom: 286 - win.scrollY }) }
   const tabsEl = { top: '66px' }
+  const tabScrollSource = fs.readFileSync(new URL('../src/utils/tabScroll.ts', import.meta.url), 'utf8')
+  const tabScrollCode = ts.transpileModule(tabScrollSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const { preserveStickyNavScroll } = new Function('exports', 'window', 'getComputedStyle', tabScrollCode + '; return exports')(
+    {},
+    win,
+    el => el,
+  )
   const setDetailTab = implementation('../src/legacy/prototype/detail/index.ts', 'export function setDetailTab(', 'export function toggleCaseCode(', {
     state,
-    window: win,
-    getComputedStyle: el => el,
+    preserveStickyNavScroll,
     $: id => (id === 'd-tabs' ? { querySelectorAll: () => tabEls } : panels[id]),
     document: {
       querySelector: sel => {
