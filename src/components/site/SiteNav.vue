@@ -43,7 +43,7 @@
           <button v-if="userStore.isLogged && activeName === 'home'" class="nav-invite" type="button" aria-label="邀请用户" @click="emit('invite')"><Share aria-hidden="true" /><span>邀请用户</span></button>
         </Transition>
         <!-- 充值入口与积分胶囊指向同一页面（积分中心里就有充值 tab），只保留积分这一个 -->
-        <button class="nav-pts" title="打开积分中心" @click="goMember">{{ memberStore.balance }} 积分</button>
+        <button class="nav-pts" :title="`打开积分中心：个人总积分 ${memberStore.totalBalance}（个人 ${memberStore.balance} + 团队 ${memberStore.teamBalance}）`" @click="goMember">个人总积分 {{ memberStore.totalBalance }}</button>
 
         <!-- 账号下拉：后台管理（原「会员管理」）收进这里，避免顶栏平铺两个管理员入口。
              每个页面都挂这条导航，所以从任何页面都能进后台，不再是只有首页才点得到 -->

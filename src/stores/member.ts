@@ -16,10 +16,17 @@ export const useMemberStore = defineStore('member', () => {
   const loading = ref(false)
   const error = ref('')
   /** 最近一次"余额不足"的提示，供积分墙展示 */
-  const lastShortfall = ref<{ need: number; balance: number; message: string } | null>(null)
+  const lastShortfall = ref<{ need: number; balance: number; teamBalance: number; totalBalance: number; message: string } | null>(null)
   const userStore = useUserStore()
 
   const balance = computed(() => overview.value?.balance ?? 0)
+  /** 团队积分：当前成员在团队的剩余额度，后端 overview 直接给权威值。 */
+  const teamBalance = computed(() => overview.value?.teamBalance ?? 0)
+  /** 个人总积分 = 个人积分 + 团队积分；老后端缺字段时本地兜底计算。 */
+  const totalBalance = computed(() => overview.value?.totalBalance ?? balance.value + teamBalance.value)
+  /** 累计消耗也按个人/团队两本账展示。 */
+  const personalSpent = computed(() => overview.value?.spent ?? 0)
+  const teamSpent = computed(() => overview.value?.teamSpent ?? 0)
   const pricePaper = computed(() => overview.value?.pricePaper ?? 50)
   const priceNew = computed(() => overview.value?.priceNew ?? 800)
   const inviteCode = computed(() => overview.value?.inviteCode ?? '')
@@ -87,7 +94,13 @@ export const useMemberStore = defineStore('member', () => {
    */
   function captureShortfall(e: unknown, price: number): boolean {
     if (e instanceof ApiError && e.status === INSUFFICIENT_STATUS) {
-      lastShortfall.value = { need: price, balance: balance.value, message: e.message }
+      lastShortfall.value = {
+        need: price,
+        balance: balance.value,
+        teamBalance: teamBalance.value,
+        totalBalance: totalBalance.value,
+        message: e.message,
+      }
       return true
     }
     return false
@@ -109,6 +122,8 @@ export const useMemberStore = defineStore('member', () => {
       const result = await memberApi.unlockPaper(paperId)
       applyBalance(result.balance)
       markPaperOwned(paperId)
+      // 混合支付会同时动团队额度，个人余额字段不足以刷新总积分，回拉一次权威值。
+      void refresh()
       return true
     } catch (e) {
       captureShortfall(e, pricePaper.value)
@@ -134,6 +149,7 @@ export const useMemberStore = defineStore('member', () => {
       const result = await memberApi.chargeWork(workKey)
       applyBalance(result.balance)
       markWorkCharged(workKey)
+      void refresh()
       return true
     } catch (e) {
       captureShortfall(e, priceNew.value)
@@ -149,6 +165,10 @@ export const useMemberStore = defineStore('member', () => {
     loading,
     error,
     balance,
+    teamBalance,
+    totalBalance,
+    personalSpent,
+    teamSpent,
     pricePaper,
     priceNew,
     inviteCode,

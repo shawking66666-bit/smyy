@@ -73,7 +73,7 @@
         </div>
         <table class="table">
           <thead>
-            <tr><th>时间</th><th>姓名</th><th>用户 ID</th><th>类型</th><th class="num">变动</th><th class="num">变动后</th><th>操作人</th><th>备注</th></tr>
+            <tr><th>时间</th><th>姓名</th><th>用户 ID</th><th>类型</th><th class="num">个人积分</th><th class="num">团队积分</th><th class="num">个人余额</th><th>操作人</th><th>备注</th></tr>
           </thead>
           <tbody>
             <tr v-for="row in ledger" :key="row.id">
@@ -81,19 +81,13 @@
               <td class="who">{{ row.userName || '—' }}</td>
               <td class="mono small">{{ row.userId }}</td>
               <td><span class="chip">{{ row.type }}</span></td>
-              <!-- 团队额度支付时个人余额不动，变动列显示团队额度实际扣除的积分 -->
-              <td :class="['num', row.delta > 0 ? 'plus' : row.delta === 0 && !row.teamDelta ? 'muted' : 'minus']">
-                <template v-if="row.delta === 0 && row.teamDelta">
-                  {{ row.teamDelta }}
-                  <i class="tag-team">团队额度</i>
-                </template>
-                <template v-else>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</template>
-              </td>
+              <td class="num" :class="row.delta > 0 ? 'plus' : row.delta < 0 ? 'minus' : 'muted'">{{ signed(row.delta) }}</td>
+              <td class="num" :class="(row.teamDelta ?? 0) < 0 ? 'minus' : 'muted'">{{ signed(row.teamDelta ?? 0, true) }}</td>
               <td class="num">{{ row.balanceAfter }}</td>
               <td class="muted">{{ row.operator || '系统' }}</td>
               <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
             </tr>
-            <tr v-if="!ledger.length"><td colspan="8" class="empty">暂无符合条件的流水</td></tr>
+            <tr v-if="!ledger.length"><td colspan="9" class="empty">暂无符合条件的流水</td></tr>
           </tbody>
         </table>
         <SimplePager
@@ -506,6 +500,12 @@ function notify(text: string, error = false): void {
 function short(value: string | null | undefined): string {
   if (!value) return '—'
   return formatLocalMinute(value)
+}
+
+/** 台账拆分列：个人积分保留 0，团队积分没扣时显示破折号。 */
+function signed(value: number, blankWhenZero = false): string {
+  if (value === 0 && blankWhenZero) return '—'
+  return value > 0 ? `+${value}` : String(value)
 }
 
 function inviteStatus(status: string): string {

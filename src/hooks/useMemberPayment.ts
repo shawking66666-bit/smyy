@@ -66,7 +66,7 @@ export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Pro
   function showFailure(what: string): void {
     const shortfall = member.lastShortfall
     notify(shortfall
-      ? `${shortfall.message}：${what}需要 ${shortfall.need} 积分，当前个人积分 ${shortfall.balance}，可到「积分中心」充值后再试`
+      ? `${shortfall.message}：${what}需要 ${shortfall.need} 积分，当前可用 ${shortfall.totalBalance} 积分（个人 ${shortfall.balance} + 团队 ${shortfall.teamBalance}），可到「积分中心」充值后再试`
       : member.error || '积分校验失败 请稍后重试')
   }
 }

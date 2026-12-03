@@ -16,9 +16,17 @@ const BASE = '/api/smyy/member'
 const ADMIN = '/api/smyy/admin/member'
 
 export interface MemberOverview {
+  /** 个人积分余额 */
   balance: number
+  /** 团队积分余额（当前成员在团队的剩余额度） */
+  teamBalance: number
+  /** 个人总积分 = balance + teamBalance */
+  totalBalance: number
   earned: number
+  /** 个人积分累计消耗（与团队分开） */
   spent: number
+  /** 团队积分累计消耗 */
+  teamSpent: number
   frozen: number
   inviteCode: string
   pricePaper: number
