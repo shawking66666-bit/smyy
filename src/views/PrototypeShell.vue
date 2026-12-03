@@ -124,6 +124,16 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>
         成果
       </button>
+      <button
+        v-if="canDownloadCasePack"
+        type="button"
+        class="case-pack-download"
+        :disabled="casePackBusy"
+        @click="downloadCurrentCasePack"
+      >
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+        <span>{{ casePackBusy ? casePackProgress : '打包下载资料' }}</span>
+      </button>
     </div>
   </div>
   <div class="dbody">
@@ -228,6 +238,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, computed, defineAsyncComponent, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { saveAs } from 'file-saver'
 
 import SiteNav from '@/components/site/SiteNav.vue'
 import HomeCaseSample from '@/components/site/HomeCaseSample.vue'
@@ -256,7 +267,8 @@ import { useMemberStore } from '@/stores/member'
 import { PERM } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import { taskScope } from '@/stores/taskScope'
-import { loadCaseDicts, loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseDetail, loadCaseDicts, loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
+import { buildCaseMaterialArchive } from '@/utils/caseMaterialArchive'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
@@ -345,6 +357,42 @@ const router = useRouter()
 const userStore = useUserStore()
 /** 入口守卫全部走权限码（config/permissions.ts），与路由 meta 同一套判据 */
 const { can } = usePermission()
+
+const canDownloadCasePack = computed(
+  () =>
+    userStore.isLogged &&
+    (can(PERM.ADMIN_ACCESS) || can(PERM.CASE_MENU) || can(PERM.CASE_UPDATE) || can(PERM.CASE_CREATE)),
+)
+const casePackBusy = ref(false)
+const casePackProgress = ref('打包中…')
+
+async function downloadCurrentCasePack(): Promise<void> {
+  if (casePackBusy.value || !canDownloadCasePack.value) return
+  const protoId = String(core.state.detailId || route.params.id || '').trim()
+  if (!protoId) {
+    toastTip('当前未打开案例')
+    return
+  }
+  casePackBusy.value = true
+  casePackProgress.value = '准备中…'
+  try {
+    const detail = caseDetail(protoId) || (await ensureCaseDetail(protoId))
+    const title = core.PROBLEMS.find((x) => x.id === protoId)?.title || detail?.title || protoId
+    const result = await buildCaseMaterialArchive(detail, {
+      title,
+      onProgress(done, total) {
+        casePackProgress.value = done >= total ? '生成压缩包…' : `打包中 (${done}/${total})…`
+      },
+    })
+    saveAs(result.blob, result.fileName)
+    toastTip(`已打包下载 ${result.fileCount} 个案例资料文件`)
+  } catch (err) {
+    toastTip(err instanceof Error ? err.message : '资料打包失败，请稍后重试')
+  } finally {
+    casePackBusy.value = false
+    casePackProgress.value = '打包中…'
+  }
+}
 
 /**
  * 详情页「在平台复现一遍」。

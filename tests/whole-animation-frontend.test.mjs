@@ -85,3 +85,28 @@ test('CaseDocumentPreview 使用 :srcdoc="frameHtml" 而非 data:text/html', () 
   assert.doesNotMatch(vueSrc, /:src="frameUrl"/)
   assert.doesNotMatch(vueSrc, /data:text\/html/)
 })
+
+test('renderCaseAnimationViewer 去掉顶部标题行并将全屏按钮放入问题切换同行', () => {
+  const viewerSrc = fs.readFileSync(new URL('../src/legacy/prototype/detail/animationViewer.ts', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  const start = viewerSrc.indexOf('export function renderCaseAnimationViewer(')
+  const end = viewerSrc.indexOf('export function wireCaseAnimationViewer(')
+  const code = ts.transpile(viewerSrc.slice(start, end).replace('export ', ''), { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext })
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const renderCaseAnimationViewer = new Function(
+    'esc', 'caseAnimationSandbox', 'caseAnimationFrameHtml',
+    code + ';return renderCaseAnimationViewer',
+  )(esc, 'allow-scripts allow-forms allow-downloads', (html) => html)
+
+  const multiOut = renderCaseAnimationViewer([
+    { label: '全局分析', html: '<p>0</p>' },
+    { label: '问题一', html: '<p>1</p>' },
+  ], '')
+  assert.doesNotMatch(multiOut, /<div class="card-h">/)
+  assert.doesNotMatch(multiOut, /<h3>可视化演示<\/h3>/)
+  assert.match(multiOut, /<div class="case-animation-bar"><div class="case-animation-tabs"[^>]*>.*<\/div><button type="button" class="btn-ghost case-animation-fullscreen" data-case-anim-fullscreen>全屏<\/button><\/div>/)
+
+  const singleOut = renderCaseAnimationViewer([{ label: '全局分析', html: '<p>0</p>' }], '')
+  assert.doesNotMatch(singleOut, /<div class="card-h">/)
+  assert.doesNotMatch(singleOut, /class="case-animation-tabs"/)
+  assert.match(singleOut, /<div class="case-animation-bar"><button type="button" class="btn-ghost case-animation-fullscreen" data-case-anim-fullscreen>全屏<\/button><\/div>/)
+})

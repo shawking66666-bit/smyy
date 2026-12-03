@@ -3,9 +3,9 @@ import { esc } from '../shared/dom'
 
 export function renderCaseVideo(file: CaseVideoFile | null | undefined): string {
   if (!file) return ''
-  return '<div class="card case-video-card"><div class="card-h"><h3>讲解视频</h3></div>' +
+  return '<div class="card case-video-card">' +
     '<div class="card-b"><div class="case-video-stage">' +
-    '<video width="1280" height="720" controls playsinline preload="none" aria-label="案例讲解视频"></video>' +
+    '<video width="1280" height="720" controls controlsList="nodownload" playsinline preload="none" aria-label="案例讲解视频"></video>' +
     '<button type="button" class="case-video-start">' +
     '<svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m8 5 11 7-11 7z"/></svg>' +
     '<b>播放讲解视频</b><span>' + esc(file.name) + '</span></button></div>' +

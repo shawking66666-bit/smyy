@@ -583,6 +583,13 @@
     min-height: 44px;
   }
   .tabs-in .tab:first-child { padding-left: 0; }
+  .tabs-in .case-pack-download {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    min-height: 36px;
+  }
 
   /* 正文区：白卡片撑满、两侧留白收紧 */
   .dbody {
@@ -656,18 +663,25 @@
     width: 100%;
     max-width: 100%;
   }
-  /* 演示上方的分段按钮（问题一/二/三…）：一行排完，横向滑动
-     —— 它是 core.ts 内联样式生成的 flex-wrap 行，手机上会换行摞成一列 */
+  /* 演示上方的分段按钮（问题一/二/三…）与全屏按钮同行：左侧按钮横向滑动，右侧全屏按钮固定 */
+  .case-animation-bar {
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0 12px;
+  }
   .case-animation-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
     flex-wrap: nowrap !important;     /* inline 样式优先，必须 !important */
     gap: 8px !important;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding: 8px 2px 12px !important;
+    padding: 0 2px !important;
   }
   .case-animation-tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .case-anim-tab { flex: 0 0 auto !important; white-space: nowrap; }
+  .case-animation-fullscreen { flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
 
   /* ---------- ⑨ 顶部全局导航（.nav / .nav-inner） ---------- */
   /* 症状：整页能左右拉、右边一大片灰。罪魁是 fixed 的 .nav —— 祖先的裁剪挡不住

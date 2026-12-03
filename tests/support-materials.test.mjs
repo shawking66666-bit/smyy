@@ -124,6 +124,7 @@ test('result panel groups collapsed support files without preview resources and 
       .map(([name, category]) => ({ name, category, kind: 'binary', url: `/case-files/${name}` })),
   ]) }
   const paper = result.renderUnifiedResultPanel({}, managed)
+  assert.doesNotMatch(paper, /result-title|成果 · 论文初稿与支撑材料/)
   assert.match(paper, /src="\/case-files\/original-paper\.pdf"/)
   assert.doesNotMatch(paper, /<img/)
   result.setDlvTab('support')

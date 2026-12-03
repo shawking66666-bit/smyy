@@ -31,6 +31,15 @@ export function setDetailTab(t){
   return transitionSiteContent(document.querySelector('#view-detail.on .dbody'), function(){ applyDetailTab(t); });
 }
 
+function detailTabStickyScrollTop(){
+  var dtop=document.querySelector('#view-detail .dtop');
+  var tabs=document.querySelector('#view-detail .tabs');
+  if(!dtop||!tabs) return null;
+  var stickyTop=typeof getComputedStyle==='function'?parseFloat(getComputedStyle(tabs).top)||0:0;
+  var dtopBottom=dtop.getBoundingClientRect().bottom+window.scrollY;
+  return Math.max(0,Math.round(dtopBottom-stickyTop));
+}
+
 function applyDetailTab(t){
   state.detailTab=t;
   if(t!=='video') document.querySelector('#panel-video video')?.pause();
@@ -45,7 +54,20 @@ function applyDetailTab(t){
   ['video','original','guide','anim','code','result'].forEach(function(k){
     $('panel-'+k).classList.toggle('on',k===t);
   });
-  window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  var stickyY=detailTabStickyScrollTop();
+  if(stickyY!==null && window.scrollY>stickyY){
+    window.scrollTo({top:stickyY,behavior:'instant'});
+  }
+}
+
+export function toggleCaseCode(head){
+  var card=head&&head.closest?head.closest('.case-code-card'):null;
+  if(!card) return;
+  var body=card.querySelector('.case-code-body');
+  var open=!card.classList.contains('is-open');
+  card.classList.toggle('is-open',open);
+  if(head.setAttribute) head.setAttribute('aria-expanded',open?'true':'false');
+  if(body) body.hidden=!open;
 }
 
 /* 详情页「代码」面板这一次渲染出来的文件（{name,text}）。
@@ -125,11 +147,18 @@ export function renderDetailPanels(p){
   if(managed){
     var sectionCard=function(title,content,kind,codeIdx,meta){
       if(!content) return missingCard(title+'尚未录入','请在「案例管理」中替换该板块。');
-      if(kind==='code') return '<div class="card"><div class="card-h">'+ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
-        '<button class="btn-ghost" onclick="toast(\'代码已复制\')">复制</button>'+
-        '<button class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="openCaseCodeSandbox(this)">在沙箱上运行</button></div>'+
+      if(kind==='code') return '<div class="card case-code-card">'+
+        '<div class="card-h cc-head" role="button" tabindex="0" aria-expanded="false" title="点一下展开/收起代码"'+
+        ' onclick="toggleCaseCode(this)"'+
+        ' onkeydown="if(event.target===this&&(event.key===\'Enter\'||event.key===\' \')){event.preventDefault();toggleCaseCode(this)}">'+
+        '<span class="cc-chevron" aria-hidden="true"></span>'+
+        ICON.code+'<h3>'+esc(title)+'</h3><div class="grow"></div>'+
+        '<span class="cc-toggle" aria-hidden="true"><span class="when-closed">展开</span><span class="when-open">收起</span></span>'+
+        '<button type="button" class="btn-ghost" onclick="event.stopPropagation();toast(\'代码已复制\')">复制</button>'+
+        '<button type="button" class="btn-ghost" data-code-idx="'+(typeof codeIdx==='number'?codeIdx:-1)+'" onclick="event.stopPropagation();openCaseCodeSandbox(this)">在沙箱上运行</button></div>'+
+        '<div class="case-code-body" hidden>'+
         (meta?'<div class="code-meta">'+meta+'</div>':'')+
-        '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div>';
+        '<div class="card-b" style="padding:0"><div class="code-box"><div class="code-top"><span class="f">'+esc(title)+' · Python / 源代码</span><div class="grow"></div><button onclick="toast(\'代码已复制到剪贴板\')">复制</button></div><pre class="code">'+hl(content)+'</pre><div class="run-out"><span class="lbl">SOURCE FILE</span><span>'+esc(title)+'</span></div></div></div></div></div>';
       var previewFrame=function(html){return '<iframe title="'+esc(title)+'" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" srcdoc="'+esc(html)+'"></iframe>';};
       var isHtml=/<!doctype\s+html|<\s*[a-z][^>]*>/i.test(content);
       var body=isHtml ? previewFrame(content) : '<pre class="doc-plain">'+esc(content)+'</pre>';
@@ -146,7 +175,7 @@ export function renderDetailPanels(p){
       var files=parseFiles(managed.codeFilesJson,managed.codeFileName,managed.codeText);
       CASE_CODE_FILES=[];
       if(!files.length)return sectionCard('代码','','code');
-      return '<div class="card"><div class="card-h"><h3>代码</h3><div class="grow"></div><span class="file-state">'+files.length+' 个文件</span></div><div class="card-b">'+
+      return '<div class="card"><div class="card-b">'+
         groupCaseCodeFiles(files).map(function(group){
           return '<section class="case-code-group"><h4>'+esc(group.label)+'</h4>'+group.files.map(function(file){
             var index=CASE_CODE_FILES.push(file)-1;
@@ -178,7 +207,6 @@ export function renderDetailPanels(p){
      '<div class="card"><div class="card-h">'+
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12A594" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'+
         '<h3>《'+esc(p.title)+'》实训指导书</h3><div class="grow"></div>'+
-        '<button class="btn-ghost" onclick="toast(\'下载为演示功能\')">下载 PDF</button>'+
       '</div>'+
       '<div class="card-b" style="padding:0"><div class="doc">'+
         '<h2>'+esc(p.title)+'</h2>'+

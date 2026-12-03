@@ -59,8 +59,15 @@ export function registerCasePdfReader() {
     private get label() {
       return this.getAttribute('label') || '论文'
     }
+    private get allowDownload() {
+      return !this.hasAttribute('no-download')
+    }
 
     connectedCallback() {
+      const downloadTools = this.allowDownload
+        ? `<a target="_blank" rel="noopener noreferrer">新窗口打开</a>
+            <button type="button" class="download" data-action="download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg><span>下载 PDF</span></button>`
+        : ''
       this.root.innerHTML = `<style>${styles}</style><section class="reader" aria-label="PDF 阅读器">
         <div class="toolbar" role="toolbar" aria-label="PDF 阅读工具">
           <span class="total">连续阅读</span>
@@ -71,17 +78,17 @@ export function registerCasePdfReader() {
             <button type="button" data-action="fit" disabled>适应宽度</button>
           </div>
           <div class="group tools"><button type="button" data-action="fullscreen">全屏</button>
-            <a target="_blank" rel="noopener noreferrer">新窗口打开</a>
-            <button type="button" class="download" data-action="download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg><span>下载 PDF</span></button>
+            ${downloadTools}
           </div>
         </div><div class="viewport"><div class="status" role="status"></div><div class="pages"></div></div>
       </section>`
       this.status('正在加载' + this.label)
-      this.root.querySelector('a')!.href = this.getAttribute('src')!
+      const link = this.root.querySelector('a')
+      if (link) link.href = this.getAttribute('src')!
       this.addEventListener('fullscreenchange', this.onFullscreenChange)
       this.root.querySelector('.toolbar')!.addEventListener('click', event => {
         const action = (event.target as Element).closest<HTMLButtonElement>('button[data-action]')?.dataset.action
-        if (action === 'download') { void this.download(); return }
+        if (action === 'download') { if (this.allowDownload) void this.download(); return }
         if (action === 'fullscreen') { void this.toggleFullscreen(); return }
         if (!action || !this.pdf) return
         if (action === 'in') this.zoom = Math.min(2.5, this.zoom + .25)
@@ -115,14 +122,14 @@ export function registerCasePdfReader() {
         GlobalWorkerOptions.workerSrc = new URL('../../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href
         this.loading = getDocument({ url: this.getAttribute('src')!, useSystemFonts: true })
         this.loading.onPassword = () => {
-          this.status('此 PDF 需要密码 请在新窗口打开或下载后阅读')
+          this.status(this.allowDownload ? '此 PDF 需要密码 请在新窗口打开或下载后阅读' : '此 PDF 需要密码，暂无法在线预览')
           void this.loading?.destroy()
         }
         this.pdf = await this.loading.promise
         if (!this.isConnected) return
         await this.renderPages()
       } catch {
-        if (this.isConnected) this.status('预览暂时无法加载 可在新窗口打开或下载 PDF')
+        if (this.isConnected) this.status(this.allowDownload ? '预览暂时无法加载 可在新窗口打开或下载 PDF' : '预览暂时无法加载，请稍后重试')
       }
     }
 
@@ -166,7 +173,7 @@ export function registerCasePdfReader() {
         }, { rootMargin: '800px 0px' })
         for (const paper of previews.keys()) this.pageObserver.observe(paper)
       } catch {
-        if (revision === this.revision) this.status('预览暂时无法加载 可在新窗口打开或下载 PDF')
+        if (revision === this.revision) this.status(this.allowDownload ? '预览暂时无法加载 可在新窗口打开或下载 PDF' : '预览暂时无法加载，请稍后重试')
       }
     }
 
@@ -197,7 +204,9 @@ export function registerCasePdfReader() {
         await textLayer.render()
       } catch (error) {
         if (revision !== this.revision || (error as Error).name === 'RenderingCancelledException') return
-        paper.innerHTML = '<div class="page-placeholder">此页预览失败 可下载 PDF 阅读</div>'
+        paper.innerHTML = this.allowDownload
+          ? '<div class="page-placeholder">此页预览失败 可下载 PDF 阅读</div>'
+          : '<div class="page-placeholder">此页预览失败</div>'
       } finally {
         if (renderTask) this.renderTasks.delete(renderTask)
         if (textLayer) this.textLayers.delete(textLayer)
@@ -234,7 +243,7 @@ export function registerCasePdfReader() {
         if (document.fullscreenElement) await document.exitFullscreen()
         else await this.requestFullscreen()
       } catch {
-        this.status(`浏览器暂不支持全屏 可在新窗口打开${this.label}`)
+        this.status(this.allowDownload ? `浏览器暂不支持全屏 可在新窗口打开${this.label}` : '浏览器暂不支持全屏')
       }
     }
 

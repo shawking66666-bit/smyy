@@ -125,5 +125,122 @@ test('无关题目的空板块不回退到微网；已上传文件进入案例�
     })
     render({ id: 'p12', title: '城市绿色物流配送调度' })
     assert.match(nodes['panel-code'].innerHTML, uploaded ? /logistics_model/ : /代码尚未录入/)
+    if (uploaded) assert.doesNotMatch(nodes['panel-code'].innerHTML, /<h3>代码<\/h3>/)
   }
+})
+
+test('代码卡片默认折叠并在点击标题栏时切换展开状态', () => {
+  const nodes = Object.fromEntries(['original', 'guide', 'anim', 'code', 'result'].map(key => ['panel-' + key, { innerHTML: '' }]))
+  const managed = { protoId: 'p12', status: 'PUBLISHED', codeFilesJson: '[{"name":"logistics.py","text":"print(1)"}]' }
+  const render = implementation('../src/legacy/prototype/detail/index.ts', 'export function renderDetailPanels(', 'export function openMicrogridReplay(', {
+    caseDetail: () => managed, outsourcedCaseError: () => '',
+    matchingBuiltinCase: () => undefined,
+    $: id => nodes[id], esc: String, hl: String, ICON: { code: '' },
+    window: {}, CASE_CODE_FILES: [], codeStepMeta: () => '',
+    document: { querySelector: () => null }, state: {},
+    readCaseAnimationSegments: () => [],
+    groupCaseCodeFiles: files => [{ label: '代码', files }],
+    renderOriginalPanel: () => ({ html: '', hasFiles: false }),
+    wireOriginalPanel() {},
+    renderGuideBook: () => '指导书未录入', wireGuideBook() {},
+    renderCaseAnimationViewer: () => '', wireCaseAnimationViewer() {},
+    renderCaseDataCard: () => '', renderUnifiedResultPanel: () => '成果未录入', wireResultFiles() {},
+  })
+  render({ id: 'p12', title: '城市绿色物流配送调度' })
+  const html = nodes['panel-code'].innerHTML
+  assert.match(html, /class="card case-code-card"/)
+  assert.match(html, /aria-expanded="false"/)
+  assert.match(html, /onclick="toggleCaseCode\(this\)"/)
+  assert.match(html, /onclick="event\.stopPropagation\(\);toast\(/)
+  assert.match(html, /onclick="event\.stopPropagation\(\);openCaseCodeSandbox\(this\)"/)
+  assert.match(html, /<div class="case-code-body" hidden>/)
+
+  const toggleCaseCode = implementation('../src/legacy/prototype/detail/index.ts', 'export function toggleCaseCode(', '/* 详情页「代码」面板', {})
+  const body = { hidden: true }
+  const classes = new Set()
+  const attrs = new Map([['aria-expanded', 'false']])
+  const card = {
+    classList: {
+      contains: name => classes.has(name),
+      toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)),
+    },
+    querySelector: sel => (sel === '.case-code-body' ? body : null),
+  }
+  const head = {
+    closest: sel => (sel === '.case-code-card' ? card : null),
+    setAttribute: (k, v) => attrs.set(k, v),
+  }
+
+  toggleCaseCode(head)
+  assert.equal(classes.has('is-open'), true)
+  assert.equal(attrs.get('aria-expanded'), 'true')
+  assert.equal(body.hidden, false)
+
+  toggleCaseCode(head)
+  assert.equal(classes.has('is-open'), false)
+  assert.equal(attrs.get('aria-expanded'), 'false')
+  assert.equal(body.hidden, true)
+})
+
+test('下滑后切换详情导航不再强制滚回页顶，仅在深滚时对齐导航吸顶位置', () => {
+  const scrollCalls = []
+  const win = {
+    scrollY: 120,
+    scrollTo: arg => {
+      scrollCalls.push(arg)
+      if (typeof arg?.top === 'number') win.scrollY = arg.top
+    },
+  }
+  const state = { detailTab: 'guide', detailId: 'p12' }
+  const makeClassList = (initial = []) => {
+    const set = new Set(initial)
+    return {
+      contains: name => set.has(name),
+      toggle: (name, force) => (force ? set.add(name) : set.delete(name)),
+    }
+  }
+  const tabEls = ['video', 'original', 'guide', 'anim', 'code', 'result'].map(name => ({
+    getAttribute: attr => (attr === 'data-tab' ? name : null),
+    classList: makeClassList(name === 'guide' ? ['on'] : []),
+  }))
+  const panels = Object.fromEntries(['video', 'original', 'guide', 'anim', 'code', 'result'].map(name => [
+    'panel-' + name,
+    { classList: makeClassList(name === 'guide' ? ['on'] : []) },
+  ]))
+  const dtopEl = { getBoundingClientRect: () => ({ bottom: 286 - win.scrollY }) }
+  const tabsEl = { top: '66px' }
+  const setDetailTab = implementation('../src/legacy/prototype/detail/index.ts', 'export function setDetailTab(', 'export function toggleCaseCode(', {
+    state,
+    window: win,
+    getComputedStyle: el => el,
+    $: id => (id === 'd-tabs' ? { querySelectorAll: () => tabEls } : panels[id]),
+    document: {
+      querySelector: sel => {
+        if (sel === '#view-detail.on .dbody') return {}
+        if (sel === '#view-detail .dtop') return dtopEl
+        if (sel === '#view-detail .tabs') return tabsEl
+        return null
+      },
+    },
+    transitionSiteContent: (_el, update) => update(),
+    resetDlvTab() {},
+    PROBLEMS: [],
+    caseDetail: () => null,
+    renderUnifiedResultPanel: () => '',
+  })
+
+  win.scrollY = 120
+  setDetailTab('code')
+  assert.deepEqual(scrollCalls, [])
+  assert.equal(win.scrollY, 120)
+
+  win.scrollY = 220
+  setDetailTab('anim')
+  assert.deepEqual(scrollCalls, [])
+  assert.equal(win.scrollY, 220)
+
+  win.scrollY = 1800
+  setDetailTab('result')
+  assert.deepEqual(scrollCalls, [{ top: 220, behavior: 'instant' }])
+  assert.equal(win.scrollY, 220)
 })
