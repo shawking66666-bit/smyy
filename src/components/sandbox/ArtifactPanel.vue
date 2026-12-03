@@ -56,14 +56,14 @@
       </div>
     </div>
 
-    <IdeSplit class="artifact-split" direction="vertical" :initial="55" :min="20" :max="80"
+    <IdeSplit class="artifact-split" direction="vertical" :initial="55" :min="12" :max="88"
       :collapsed="collapsedPane" storage-key="smyy.artifact.list-height" label="调整产物列表和预览高度">
     <template #first>
     <div class="p-body" :class="{ flow: view === 'flow' }">
       <!-- 只有「一次都还没读到」时才占位：轮询每 5~20s 会把 treeLoading 翻一次，
            照原来的写法流程图会被整块卸载重挂 —— 每次都重新取代码正文、滚动位置也丢 -->
       <div v-if="sandbox.treeLoading && !sandbox.tree" class="artifact-state" aria-busy="true">
-        <progress aria-label="正在读取产物清单" />
+        <div class="indeterminate-bar" role="progressbar" aria-label="正在读取产物清单"><span /></div>
         <strong>正在读取产物</strong><p>文件和运行结果将在这里显示</p>
       </div>
 
@@ -147,6 +147,13 @@
           编辑并运行
         </button>
         <button
+          v-if="canCopyText"
+          class="btn tiny"
+          type="button"
+          title="复制文本内容"
+          @click="copyPreviewText"
+        >{{ copied ? '已复制' : '复制' }}</button>
+        <button
           class="btn tiny"
           type="button"
           :disabled="downloading"
@@ -155,7 +162,7 @@
         >{{ pendingPath === sandbox.selectedPath ? '下载中…' : '下载' }}</button>
         <button class="btn tiny" @click="sandbox.closeFile()">关闭</button>
       </div>
-      <div v-if="sandbox.contentLoading || bytesLoading" class="artifact-state" aria-busy="true"><progress aria-label="正在读取文件预览" /><strong>正在读取预览</strong><p>文件内容将在这里显示</p></div>
+      <div v-if="sandbox.contentLoading || bytesLoading" class="artifact-state" aria-busy="true"><div class="indeterminate-bar" role="progressbar" aria-label="正在读取文件预览"><span /></div><strong>正在读取预览</strong><p>文件内容将在这里显示</p></div>
       <div v-else-if="sandbox.contentError" class="pv-note" role="alert">
         {{ sandbox.contentError }}
         <button class="btn tiny" type="button" @click="retryFile">重试</button>
@@ -383,6 +390,33 @@ const MIME: Record<string, string> = {
 const objectUrl = ref('')
 const bytesError = ref('')
 const bytesLoading = ref(false)
+const copied = ref(false)
+let copyTimer: ReturnType<typeof setTimeout> | undefined
+
+const canCopyText = computed(
+  () =>
+    !needsBytes.value &&
+    !unreadable.value &&
+    !sandbox.contentLoading &&
+    !sandbox.contentError &&
+    typeof sandbox.content?.content === 'string' &&
+    sandbox.content.content.length > 0,
+)
+
+async function copyPreviewText(): Promise<void> {
+  const text = sandbox.content?.content
+  if (typeof text !== 'string' || !text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = true
+    if (copyTimer) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => {
+      copied.value = false
+    }, 1800)
+  } catch {
+    /* 剪贴板不可用时静默忽略 */
+  }
+}
 
 /* 表格预览（xlsx 多表 / csv 单表） */
 const sheetTabs = ref<SheetTable[]>([])
@@ -479,7 +513,10 @@ watch(
   { immediate: true },
 )
 
-onBeforeUnmount(revokeUrl)
+onBeforeUnmount(() => {
+  revokeUrl()
+  if (copyTimer) clearTimeout(copyTimer)
+})
 
 function open(n: ArtifactNode): void {
   if (n.type === 'dir') {
@@ -656,12 +693,12 @@ function fmtSize(bytes: number): string {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 1px 8px;
+    padding: 3px 9px;
     font-size: 12px;
     white-space: nowrap;
     border-color: var(--c-primary);
     color: var(--c-surface);
-    background: var(--c-primary-ink);
+    background: var(--c-primary);
 
     &:disabled {
       opacity: 0.6;
@@ -673,7 +710,7 @@ function fmtSize(bytes: number): string {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 1px 8px;
+    padding: 3px 8px;
     font-size: 12px;
     white-space: nowrap;
 
@@ -702,8 +739,8 @@ function fmtSize(bytes: number): string {
   color: var(--c-ink-2);
   flex-shrink: 0;
 
-  .btn.tiny { min-height: 30px; padding: 4px 9px; font-size: 12px; line-height: 1.4; }
-  .btn.dl:hover:not(:disabled) { background: var(--c-primary); color: var(--c-surface); }
+  .btn.tiny { min-height: 28px; padding: 3px 8px; font-size: 12px; line-height: 1.4; }
+  .btn.dl:hover:not(:disabled) { background: var(--c-primary-ink); border-color: var(--c-primary-ink); color: var(--c-surface); }
 
   .count {
     padding: 0 6px;
@@ -796,7 +833,9 @@ function fmtSize(bytes: number): string {
 .artifact-state > .el-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius); background: var(--c-primary-soft); color: var(--c-primary-ink); font-size: 23px; }
 .artifact-state strong { color: var(--c-ink); font-size: 14px; font-weight: 600; }
 .artifact-state p { margin: 0; max-width: 400px; line-height: 1.7; overflow-wrap: anywhere; }
-.artifact-state progress { width: 112px; height: 6px; accent-color: var(--c-primary); }
+.indeterminate-bar { position: relative; width: 136px; height: 4px; border-radius: 999px; background: var(--c-primary-soft); overflow: hidden; }
+.indeterminate-bar span { position: absolute; inset: 0 auto 0 0; width: 42%; border-radius: inherit; background: linear-gradient(90deg, var(--c-primary), var(--c-blue-light)); animation: art-load-slide 1.15s ease-in-out infinite; }
+@keyframes art-load-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
 .artifact-state .btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) { .artifact-state { animation: state-in .18s ease both; } }
 @keyframes state-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -1012,16 +1051,20 @@ function fmtSize(bytes: number): string {
 @media (prefers-reduced-motion: reduce) {
   .node, .chevron { transition: none; }
   .node:hover, .node:active { transform: none; }
+  .indeterminate-bar span { animation: none; }
 }
 
 .pv-body {
   flex: 1;
   min-height: 0;
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px 14px;
   overflow: auto;
+  background: #fafdfd;
+  font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.65;
+  tab-size: 4;
   color: var(--c-ink);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1141,6 +1184,10 @@ function fmtSize(bytes: number): string {
     background: color-mix(in srgb, var(--c-bg) 60%, transparent);
   }
 
+  tbody tr:hover {
+    background: var(--c-primary-soft);
+  }
+
   .pv-rowno {
     position: sticky;
     left: 0;
@@ -1149,6 +1196,10 @@ function fmtSize(bytes: number): string {
     text-align: right;
     font-size: 11.5px;
     min-width: 40px;
+  }
+
+  thead th.pv-rowno {
+    z-index: 2;
   }
 }
 @media (max-width: 600px) {

@@ -18,7 +18,7 @@ import { installPageMotion } from './pageMotion'
 
   沙箱工作台（/sandbox/work）从站点对话「进入沙箱运行」进入：它复用同一个
   会话（problemId 使用当前分析 CaseRef 的 caseId），交接单里的运行指令由
-  对话输入框预填。产物浏览与文件编辑保留为可直接打开的沙箱子页。
+  对话输入框预填。文件编辑保留为可直接打开的沙箱子页。
  */
 const router = createRouter({
   history: createWebHashHistory(),
@@ -88,10 +88,7 @@ const router = createRouter({
     },
     {
       path: '/sandbox/artifacts/:problemId',
-      name: 'artifacts',
-      component: () => import('@/views/ArtifactView.vue'),
-      props: true,
-      meta: { requiresAuth: true },
+      redirect: (to) => `/sandbox/editor/${String(to.params.problemId ?? '')}`,
     },
     {
       path: '/sandbox/editor/:problemId',

@@ -108,7 +108,29 @@
   .work-layout, .wmain, .stream { background: var(--bg); }
   .wrail { border-left-color: var(--line); }
   .rail-tab { color: var(--ink-2); }
-  .rail-tab.on { color: var(--blue-800); background: var(--blue-50); }
+  .rail-tab:hover { color: var(--c-primary-ink); }
+  .rail-tab.on { color: var(--c-primary-ink); background: transparent; }
+  .rail-min {
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 160ms, border-color 160ms, color 160ms;
+  }
+  .rail-min:hover { background: var(--c-primary-soft); }
+  .wrail.min { background: #f8fcfb; border-left-color: var(--line); }
+  .wrail.min::after {
+    content: "展开工作栏";
+    writing-mode: vertical-rl;
+    letter-spacing: 0.18em;
+    font-size: 11px;
+    color: var(--ink-3);
+    margin: 10px auto 0;
+    user-select: none;
+    pointer-events: none;
+  }
   .bubble .txt { border-color: var(--line); }
   .msg.ai .bubble .txt { box-shadow: var(--sh-1); }
   /* 阅读中的消息保持稳定，悬停不移动正文。 */

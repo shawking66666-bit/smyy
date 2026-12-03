@@ -530,9 +530,9 @@ setPrototypeNavHooks({
     void router.push('/sandbox/editor/' + sid)
   },
 
-  /** 对话里那张回执卡片的「在沙箱中查看产物」 */
+  /** 对话里那张回执卡片的「在沙箱中查看产物」（产物浏览页已移除，统一进入文件编辑页） */
   gotoSandboxArtifacts: (sandboxId) => {
-    void router.push('/sandbox/artifacts/' + sandboxId)
+    void router.push('/sandbox/editor/' + sandboxId)
   },
 })
 

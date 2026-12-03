@@ -33,7 +33,7 @@
           </div>
 
           <div class="pv-body">
-            <div v-if="previewLoading" class="wp-empty"><span>正在读取…</span></div>
+            <div v-if="previewLoading" class="wp-empty" aria-busy="true"><div class="wp-loading-bar" role="progressbar" aria-label="正在读取预览"><span /></div><span>正在读取…</span></div>
 
             <div v-else-if="previewError" class="wp-empty error" role="alert">
               <strong>打不开这个文件</strong>
@@ -99,7 +99,7 @@
           </div>
 
           <template v-else>
-            <div v-if="loading" class="wp-empty"><span>正在读取…</span></div>
+            <div v-if="loading" class="wp-empty" aria-busy="true"><div class="wp-loading-bar" role="progressbar" aria-label="正在读取产物列表"><span /></div><span>正在读取…</span></div>
 
             <div v-else-if="error" class="wp-empty error" role="alert">
               <strong>读取失败</strong>
@@ -164,13 +164,13 @@
         <footer v-if="!previewing" class="wp-foot">
           <span class="wp-hint">{{ hint }}</span>
           <div class="wp-actions">
-            <button v-if="files.length" class="wp-btn primary" type="button"
+            <button v-if="files.length" class="wp-btn secondary" type="button"
               :disabled="busy || !selectedPaths.length" @click="saveSupport">
               {{ saving ? '保存中…' : '保存到支撑材料' }}
             </button>
             <button
               v-if="files.length"
-              class="wp-btn danger"
+              class="wp-btn danger-ghost"
               type="button"
               :disabled="busy || !selectedPaths.length"
               @click="askDeleteSelected"
@@ -836,41 +836,85 @@ async function askClear(): Promise<void> {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 8px 22px;
+  background: var(--c-bg);
+  border-bottom: 1px solid var(--c-line);
   color: var(--c-muted);
   font-size: 12px;
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    color: var(--c-ink-2);
+  }
+
+  input[type='checkbox'] {
+    accent-color: var(--c-primary);
+    cursor: pointer;
+  }
 }
 
 .wp-save-message {
-  padding: 8px 14px;
-  color: var(--c-primary);
+  margin: 0;
+  padding: 8px 22px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--c-primary-ink);
+  background: var(--c-primary-soft);
+  border-bottom: 1px solid var(--c-line);
 }
 
 .wp-list {
   flex: 1;
   margin: 0;
-  padding: 6px 10px;
+  padding: 8px 14px;
   list-style: none;
   overflow-y: auto;
 
   li {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 2px 4px 2px 0;
+    gap: 8px;
+    padding: 4px 8px;
     border-radius: 8px;
 
     &:hover {
       background: var(--c-bg);
     }
+
+    input[type='checkbox'] {
+      flex: none;
+      accent-color: var(--c-primary);
+      cursor: pointer;
+    }
   }
 
   select {
-    max-width: 90px;
-    padding: 4px;
-    border: 1px solid var(--c-border);
+    max-width: 96px;
+    padding: 4px 8px;
+    border: 1px solid var(--c-line-strong);
     border-radius: 6px;
-    background: var(--c-card, white);
+    background: var(--c-surface);
+    color: var(--c-ink-2);
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.16s ease;
+
+    &:hover:not(:disabled) {
+      border-color: var(--c-primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--c-primary);
+      outline-offset: 1px;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
   }
 }
 
@@ -931,7 +975,7 @@ async function askClear(): Promise<void> {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   padding: 40px 28px;
   text-align: center;
   font-size: 12.5px;
@@ -954,6 +998,29 @@ async function askClear(): Promise<void> {
   &.error strong {
     color: var(--c-error);
   }
+}
+
+.wp-loading-bar {
+  position: relative;
+  width: 136px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--c-primary-soft);
+  overflow: hidden;
+
+  span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 42%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--c-primary), var(--c-blue-light));
+    animation: wp-load-slide 1.15s ease-in-out infinite;
+  }
+}
+
+@keyframes wp-load-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
 }
 
 .wp-foot {
@@ -991,6 +1058,12 @@ async function askClear(): Promise<void> {
   color: var(--c-ink-2);
   font-size: 12.5px;
   cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--c-line-strong);
+    background: var(--c-bg);
+  }
 
   &:disabled {
     opacity: 0.55;
@@ -1007,14 +1080,41 @@ async function askClear(): Promise<void> {
     }
   }
 
+  &.secondary {
+    border-color: var(--c-primary);
+    background: var(--c-primary-soft);
+    color: var(--c-primary-ink);
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--c-primary) 16%, var(--c-surface));
+    }
+  }
+
   &.primary {
     border-color: var(--c-primary);
     background: var(--c-primary);
     color: #fff;
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      border-color: var(--c-primary-ink);
+      background: var(--c-primary-ink);
+    }
   }
 
   &.danger {
     border-color: var(--c-error);
+    color: var(--c-error);
+
+    &:hover:not(:disabled) {
+      background: var(--c-error-soft);
+    }
+  }
+
+  &.danger-ghost {
+    border-color: transparent;
+    background: transparent;
     color: var(--c-error);
 
     &:hover:not(:disabled) {
@@ -1225,6 +1325,10 @@ async function askClear(): Promise<void> {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .wp-loading-bar span {
+    animation: none;
+  }
+
   .wp-enter-active,
   .wp-leave-active,
   .wp-enter-from,

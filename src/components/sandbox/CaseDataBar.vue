@@ -16,7 +16,7 @@
         <span class="sz">{{ fmtSize(f.size) }}</span>
       </a>
     </div>
-    <span class="cd-hint">代码按 data/文件名 读取；写成 D:\ 本机路径会被自动映射到同名数据</span>
+    <span class="cd-hint" title="代码按 data/文件名 读取；写成 D:\ 本机路径会被自动映射到同名数据">代码按 data/文件名 读取；写成 D:\ 本机路径会被自动映射到同名数据</span>
     <button class="cd-zip" type="button" :disabled="busy" @click="downloadAll">
       {{ busy ? '打包中…' : '全部下载' }}
     </button>
@@ -81,10 +81,10 @@ async function downloadAll(): Promise<void> {
 .case-data-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 8px 14px;
-  background: var(--c-primary-soft);
+  padding: 5px 16px;
+  background: var(--c-bg);
   border-bottom: 1px solid var(--c-line);
   flex-shrink: 0;
 }
@@ -139,8 +139,14 @@ async function downloadAll(): Promise<void> {
 }
 
 .cd-hint {
+  flex: 1;
+  min-width: 140px;
+  margin-left: 2px;
   color: var(--c-muted);
   font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cd-zip {
@@ -152,6 +158,11 @@ async function downloadAll(): Promise<void> {
   color: var(--c-primary-ink);
   font-size: 12px;
   cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--c-primary-soft);
+  }
 
   &:disabled {
     opacity: 0.6;
