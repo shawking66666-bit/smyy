@@ -132,7 +132,7 @@
         @click="downloadCurrentCasePack"
       >
         <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
-        <span>{{ casePackBusy ? casePackProgress : '打包下载资料' }}</span>
+        <span>{{ casePackBusy ? casePackProgress : casePackLabel }}</span>
       </button>
     </div>
   </div>
@@ -269,7 +269,7 @@ import { PERM } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import { taskScope } from '@/stores/taskScope'
 import { caseDetail, ensureCaseDetail, loadCaseDicts, loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
-import { buildCaseMaterialArchive } from '@/utils/caseMaterialArchive'
+import { buildCaseMaterialArchive, hasCaseMaterialFiles } from '@/utils/caseMaterialArchive'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
   currentCase,
@@ -359,11 +359,23 @@ const userStore = useUserStore()
 /** 入口守卫全部走权限码（config/permissions.ts），与路由 meta 同一套判据 */
 const { can } = usePermission()
 
-const canDownloadCasePack = computed(
-  () =>
-    userStore.isLogged &&
-    (can(PERM.ADMIN_ACCESS) || can(PERM.CASE_MENU) || can(PERM.CASE_UPDATE) || can(PERM.CASE_CREATE)),
+const canDownloadCasePack = computed(() => userStore.isLogged)
+const currentDetailId = computed(() =>
+  route.name === 'detail' ? String(route.params.id || core.state.detailId || '').trim() : String(core.state.detailId || '').trim(),
 )
+const casePackLabel = computed(() => {
+  const id = currentDetailId.value
+  if (
+    id &&
+    memberStore.overview &&
+    memberStore.pointsGating &&
+    memberStore.priceCasePack > 0 &&
+    !memberStore.ownedCasePacks.has(id)
+  ) {
+    return `打包下载资料（${memberStore.priceCasePack} 积分）`
+  }
+  return '打包下载资料'
+})
 const casePackBusy = ref(false)
 const casePackProgress = ref('打包中…')
 
@@ -375,10 +387,19 @@ async function downloadCurrentCasePack(): Promise<void> {
     return
   }
   casePackBusy.value = true
-  casePackProgress.value = '准备中…'
+  casePackProgress.value = '检查资料…'
   try {
     const detail = caseDetail(protoId) || (await ensureCaseDetail(protoId))
-    const title = core.PROBLEMS.find((x) => x.id === protoId)?.title || detail?.title || protoId
+    if (!detail || !hasCaseMaterialFiles(detail)) {
+      toastTip('当前案例暂无可打包下载的资料')
+      return
+    }
+    const title = core.PROBLEMS.find((x) => x.id === protoId)?.title || detail.title || protoId
+    casePackProgress.value = '校验积分…'
+    if (!(await memberPaymentGuards.guardCasePack(protoId, title))) {
+      return
+    }
+    casePackProgress.value = '准备中…'
     const result = await buildCaseMaterialArchive(detail, {
       title,
       onProgress(done, total) {

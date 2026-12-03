@@ -30,7 +30,7 @@ async function loadArchiveBuilder() {
   return import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString('base64')}`)
 }
 
-const { buildCaseMaterialArchive } = await loadArchiveBuilder()
+const { buildCaseMaterialArchive, hasCaseMaterialFiles } = await loadArchiveBuilder()
 
 test('buildCaseMaterialArchive packages all case categories cleanly and excludes legacy support materials', async (t) => {
   const videoBytes = Uint8Array.from([0, 0, 0, 24, 102, 116, 121, 112])
@@ -112,6 +112,7 @@ test('buildCaseMaterialArchive packages all case categories cleanly and excludes
 })
 
 test('buildCaseMaterialArchive omits empty folders, deduplicates collisions, and aborts on HTTP error or empty case', async (t) => {
+  assert.equal(hasCaseMaterialFiles({ protoId: 'p9' }), false)
   const managed = {
     protoId: 'p9',
     title: 'a/b:c',
@@ -120,6 +121,7 @@ test('buildCaseMaterialArchive omits empty folders, deduplicates collisions, and
       { name: '../dup.md', text: 'two' },
     ]),
   }
+  assert.equal(hasCaseMaterialFiles(managed), true)
   const result = await buildCaseMaterialArchive(managed)
   assert.equal(result.fileName, 'a_b_c_案例资料.zip')
   const zip = await JSZip.loadAsync(await result.blob.arrayBuffer())
@@ -156,7 +158,8 @@ test('detail UI modules remove download controls while preserving achievement PD
 
   const tabsBlock = shellSrc.slice(shellSrc.indexOf('<div class="tabs-in" id="d-tabs">'), shellSrc.indexOf('<div class="dbody">'))
   assert.match(tabsBlock, /v-if="canDownloadCasePack"/)
-  assert.match(tabsBlock, /打包下载资料/)
+  assert.match(tabsBlock, /casePackLabel/)
+  assert.match(shellSrc, /打包下载资料/)
   assert.doesNotMatch(tabsBlock, /class="tab[^"]*case-pack-download/)
 })
 

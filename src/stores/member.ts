@@ -28,9 +28,11 @@ export const useMemberStore = defineStore('member', () => {
   const personalSpent = computed(() => overview.value?.spent ?? 0)
   const teamSpent = computed(() => overview.value?.teamSpent ?? 0)
   const pricePaper = computed(() => overview.value?.pricePaper ?? 50)
+  const priceCasePack = computed(() => overview.value?.priceCasePack ?? 200)
   const priceNew = computed(() => overview.value?.priceNew ?? 800)
   const inviteCode = computed(() => overview.value?.inviteCode ?? '')
   const ownedPapers = computed(() => new Set(overview.value?.ownedPapers ?? []))
+  const ownedCasePacks = computed(() => new Set(overview.value?.ownedCasePacks ?? []))
   const chargedWorks = computed(() => new Set(overview.value?.chargedWorks ?? []))
   /** 积分计费总开关：false=学校版免积分（查看/新增赛题均不扣费）。来自后端 pointsGating。 */
   const pointsGating = computed(() => overview.value?.pointsGating ?? true)
@@ -80,6 +82,13 @@ export const useMemberStore = defineStore('member', () => {
     if (!overview.value) return
     if (overview.value.ownedPapers.includes(paperId)) return
     overview.value = { ...overview.value, ownedPapers: [...overview.value.ownedPapers, paperId] }
+  }
+
+  function markCasePackOwned(paperId: string): void {
+    if (!overview.value) return
+    const current = overview.value.ownedCasePacks ?? []
+    if (current.includes(paperId)) return
+    overview.value = { ...overview.value, ownedCasePacks: [...current, paperId] }
   }
 
   function markWorkCharged(workKey: string): void {
@@ -135,6 +144,31 @@ export const useMemberStore = defineStore('member', () => {
   }
 
   /**
+   * 确保某案例的资料打包下载已买断：已买断直接放行，未买断调计费接口。
+   *
+   * 口径与 ensurePaperUnlocked 一致：402 落 lastShortfall，其余错误落 error。
+   */
+  async function ensureCasePackUnlocked(paperId: string): Promise<boolean> {
+    if (ownedCasePacks.value.has(paperId)) return true
+    await ensureLoaded()
+    if (!pointsGating.value) return true
+    if (ownedCasePacks.value.has(paperId)) return true
+    try {
+      const result = await memberApi.unlockCasePack(paperId)
+      applyBalance(result.balance)
+      markCasePackOwned(paperId)
+      void refresh()
+      return true
+    } catch (e) {
+      captureShortfall(e, priceCasePack.value)
+      if (!(e instanceof ApiError && e.status === INSUFFICIENT_STATUS)) {
+        error.value = e instanceof Error ? e.message : '解锁失败'
+      }
+      return false
+    }
+  }
+
+  /**
    * 确保某道新题已扣过费（进入拆解闸门）：已扣直接放行，未扣调计费接口。
    *
    * 口径与 ensurePaperUnlocked 一致：402 落 lastShortfall，其余错误落 error。
@@ -170,9 +204,11 @@ export const useMemberStore = defineStore('member', () => {
     personalSpent,
     teamSpent,
     pricePaper,
+    priceCasePack,
     priceNew,
     inviteCode,
     ownedPapers,
+    ownedCasePacks,
     chargedWorks,
     pointsGating,
     lastShortfall,
@@ -181,9 +217,11 @@ export const useMemberStore = defineStore('member', () => {
     reset,
     applyBalance,
     markPaperOwned,
+    markCasePackOwned,
     markWorkCharged,
     captureShortfall,
     ensurePaperUnlocked,
+    ensureCasePackUnlocked,
     ensureWorkCharged,
   }
 })

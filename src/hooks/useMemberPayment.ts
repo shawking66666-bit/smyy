@@ -62,6 +62,32 @@ export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Pro
       if (!ok) showFailure(protoId ? '这道真题' : '开始一道新题')
       return ok
     },
+    async guardCasePack(protoId: string, title?: string): Promise<boolean> {
+      if (!user.isLogged) {
+        void router.push({ name: 'login', query: { redirect: route.fullPath || `/p/${protoId}` } })
+        return false
+      }
+      await member.ensureLoaded()
+      if (!member.overview) {
+        notify(member.error || '积分信息暂时无法读取 请稍后重试')
+        return false
+      }
+      const needsConfirmation = member.pointsGating && member.priceCasePack > 0 && !member.ownedCasePacks.has(protoId)
+      if (needsConfirmation) {
+        const accepted = await confirm({
+          kind: 'casePack',
+          title: title || PROBLEMS.find(item => item.id === protoId)?.title || caseDetail(protoId)?.title || protoId,
+        })
+        if (!accepted) return false
+      }
+      member.lastShortfall = null
+      if (await member.ensureCasePackUnlocked(protoId)) {
+        if (needsConfirmation) notify('解锁成功 后续打包下载该案例资料不再扣分')
+        return true
+      }
+      showFailure('打包下载该案例资料')
+      return false
+    },
   }
 
   function showFailure(what: string): void {

@@ -106,7 +106,7 @@
         <div class="panel-head">
           <h2>积分配置</h2>
           <span class="hint">
-            改价只影响之后的行为，已解锁真题 / 已扣费新题不追溯；充值换算率调整也只影响之后的新订单
+            改价只影响之后的行为，已解锁真题 / 已解锁资料打包下载 / 已扣费新题不追溯；充值换算率调整也只影响之后的新订单
           </span>
         </div>
         <table class="table">
@@ -441,6 +441,7 @@ import {
   type RuleLogItem,
 } from '@/api/member'
 import { loadOutsourcedCases } from '@/stores/outsourcedCases'
+import { useMemberStore } from '@/stores/member'
 import { ledgerRemarkText } from '@/utils/caseTitle'
 import { formatLocalMinute } from '@/utils/datetime'
 
@@ -912,6 +913,7 @@ async function saveRule(rule: RuleItem): Promise<void> {
     await memberAdminApi.updateRule(rule.key, ruleDrafts[rule.key], reason)
     ruleReasons[rule.key] = ''
     await loadRules()
+    void useMemberStore().refresh()
     notify('已保存，对之后的行为生效')
   } catch (e) {
     notify(e instanceof Error ? e.message : '保存失败', true)

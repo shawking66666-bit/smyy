@@ -30,8 +30,10 @@ export interface MemberOverview {
   frozen: number
   inviteCode: string
   pricePaper: number
+  priceCasePack?: number
   priceNew: number
   ownedPapers: string[]
+  ownedCasePacks?: string[]
   chargedWorks: string[]
   /** 积分计费总开关：false=学校版免积分（查看/新增赛题均不扣费） */
   pointsGating: boolean
@@ -296,6 +298,11 @@ export const memberApi = {
       `${BASE}/paper/${encodeURIComponent(paperId)}/unlock`,
     ),
 
+  unlockCasePack: (paperId: string) =>
+    http.post<{ unlocked: boolean; balance: number; price: number; alreadyOwned: boolean }>(
+      `${BASE}/case-pack/${encodeURIComponent(paperId)}/unlock`,
+    ),
+
   chargeWork: (workKey: string) =>
     http.post<{ charged: boolean; balance: number; price: number; alreadyCharged: boolean }>(
       `${BASE}/work/charge`,
@@ -396,6 +403,7 @@ export const memberAdminApi = {
     '邀请赠送',
     '充值获得',
     '真题练习消耗',
+    '资料打包下载消耗',
     '新题演易消耗',
     '人工调账',
   ] as string[],

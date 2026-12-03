@@ -89,12 +89,9 @@ function ensureHtmlExt(name: string): string {
 }
 
 /**
- * 将单个案例的所有资料按分类打包成 ZIP（仅管理员可见入口调用）。
+ * 收集单个案例的可打包下载文件任务列表（用于校验是否有可下载资料及实际打包）。
  */
-export async function buildCaseMaterialArchive(
-  managed: OutsourcedCase,
-  options?: CaseMaterialArchiveOptions,
-): Promise<CaseMaterialArchiveResult> {
+function collectCaseMaterialTasks(managed: OutsourcedCase): ArchiveTask[] {
   const tasks: ArchiveTask[] = []
   const used = new Set<string>()
 
@@ -268,6 +265,25 @@ export async function buildCaseMaterialArchive(
     )
     pushEntry('07_复现', name, { text: managed.replayHtml })
   }
+
+  return tasks
+}
+
+/**
+ * 判断案例是否存在至少一个可打包下载的资料文件。
+ */
+export function hasCaseMaterialFiles(managed: OutsourcedCase): boolean {
+  return collectCaseMaterialTasks(managed).length > 0
+}
+
+/**
+ * 将单个案例的所有资料按分类打包成 ZIP（全站已登录用户按单次积分买断后可调用）。
+ */
+export async function buildCaseMaterialArchive(
+  managed: OutsourcedCase,
+  options?: CaseMaterialArchiveOptions,
+): Promise<CaseMaterialArchiveResult> {
+  const tasks = collectCaseMaterialTasks(managed)
 
   if (!tasks.length) {
     throw new Error('当前案例暂无可打包下载的资料')

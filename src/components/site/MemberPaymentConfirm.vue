@@ -7,15 +7,15 @@
         aria-labelledby="member-payment-title" @cancel.prevent="settle(false)" @click="onSurfaceClick">
         <div class="member-payment-inner">
           <button class="member-payment-close" type="button" aria-label="取消付费操作" @click="settle(false)"><Close aria-hidden="true" /></button>
-          <h2 id="member-payment-title"><Lock aria-hidden="true" />{{ request.kind === 'paper' ? '解锁这道赛题' : '开始新题演易' }}</h2>
-          <p v-if="request.kind === 'paper'" class="member-payment-subject">{{ request.title }}</p>
+          <h2 id="member-payment-title"><Lock aria-hidden="true" />{{ titleText }}</h2>
+          <p v-if="request.kind === 'paper' || request.kind === 'casePack'" class="member-payment-subject">{{ request.title }}</p>
           <div class="member-payment-cost">本次需要 <strong>{{ price }}</strong> 积分</div>
           <p class="member-payment-balance">个人积分 {{ member.balance }} · 团队积分 {{ member.teamBalance }} · 个人总积分 {{ member.totalBalance }}</p>
-          <p class="member-payment-note">{{ request.kind === 'paper' ? '解锁后可重复查看 不再扣分' : '确认后开始演易 同题已付费不重复扣分' }}</p>
+          <p class="member-payment-note">{{ noteText }}</p>
           <p class="member-payment-note">优先扣团队积分，不足部分再扣个人积分</p>
           <div class="member-payment-actions">
             <button class="member-payment-cancel" type="button" @click="settle(false)">取消</button>
-            <button class="member-payment-submit" type="button" @click="settle(true)">{{ request.kind === 'paper' ? '确认解锁' : '确认扣分并开始' }}<ArrowRight aria-hidden="true" /></button>
+            <button class="member-payment-submit" type="button" @click="settle(true)">{{ submitText }}<ArrowRight aria-hidden="true" /></button>
           </div>
         </div>
       </component>
@@ -38,7 +38,26 @@ const surface = ref<HTMLElement | null>(null)
 const placement = ref<Record<string, string>>({})
 const above = ref(false)
 const modal = computed(() => !request.value?.anchor)
-const price = computed(() => request.value?.kind === 'paper' ? member.pricePaper : member.priceNew)
+const price = computed(() => {
+  if (request.value?.kind === 'paper') return member.pricePaper
+  if (request.value?.kind === 'casePack') return member.priceCasePack
+  return member.priceNew
+})
+const titleText = computed(() => {
+  if (request.value?.kind === 'paper') return '解锁这道赛题'
+  if (request.value?.kind === 'casePack') return '解锁案例资料打包下载'
+  return '开始新题演易'
+})
+const noteText = computed(() => {
+  if (request.value?.kind === 'paper') return '解锁后可重复查看 不再扣分'
+  if (request.value?.kind === 'casePack') return '解锁后该案例资料可重复打包下载 不再扣分'
+  return '确认后开始演易 同题已付费不重复扣分'
+})
+const submitText = computed(() => {
+  if (request.value?.kind === 'paper') return '确认解锁'
+  if (request.value?.kind === 'casePack') return '确认扣分并下载'
+  return '确认扣分并开始'
+})
 let resolveConfirmation: ((accepted: boolean) => void) | undefined
 let pointerX = 0
 

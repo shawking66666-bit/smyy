@@ -9,7 +9,8 @@
         <h1>积分中心</h1>
         <p class="sub">
           站内只有一套价：<b>1 元 = {{ pointsPerCny }} 积分</b>。历年真题消耗
-          {{ rules.price_paper ?? store.pricePaper }} 积分，新题演易消耗
+          {{ rules.price_paper ?? store.pricePaper }} 积分，案例资料打包下载消耗
+          {{ rules.price_case_pack ?? store.priceCasePack }} 积分，新题演易消耗
           {{ rules.price_new ?? store.priceNew }} 积分。
         </p>
       </div>
@@ -156,7 +157,7 @@
             <dt>{{ payChannels.length ? '到账' : '审批' }}</dt>
             <dd>{{ payChannels.length ? '支付成功后积分立即到账' : '提交后由平台管理员审批，通过即到账' }}</dd>
             <dt>换算</dt><dd>1 元 = {{ pointsPerCny }} 积分</dd>
-            <dt>用途</dt><dd>真题 {{ rules.price_paper ?? store.pricePaper }} 积分/道；新题演易 {{ rules.price_new ?? store.priceNew }} 积分/道</dd>
+            <dt>用途</dt><dd>真题 {{ rules.price_paper ?? store.pricePaper }} 积分/道；案例资料打包下载 {{ rules.price_case_pack ?? store.priceCasePack }} 积分/例；新题演易 {{ rules.price_new ?? store.priceNew }} 积分/道</dd>
             <dt>有效期</dt><dd>积分永不过期</dd>
             <dt>不可提现</dt><dd>只兑换站内服务，不可转让</dd>
             <dt>退款</dt><dd>订单退款同步追回该笔积分与激励</dd>
