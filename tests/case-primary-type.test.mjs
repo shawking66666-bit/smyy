@@ -7,9 +7,12 @@ import { computed, reactive } from 'vue'
 const source = fs.readFileSync(new URL('../src/legacy/prototype/home.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const contestSource = fs.readFileSync(new URL('../src/utils/mainContestName.ts', import.meta.url), 'utf8')
 const mainContestName = new Function(ts.transpile(contestSource.replace('export ', ''), { target: ts.ScriptTarget.ES2022 }) + '; return mainContestName')()
+const layoutSource = fs.readFileSync(new URL('../src/legacy/prototype/caseGridLayout.ts', import.meta.url), 'utf8')
+const layout = {}
+new Function('exports', ts.transpile(layoutSource, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }))(layout)
 
 function load(start, end, result, dependencies) {
-  dependencies = { mainContestName, ...dependencies }
+  dependencies = { mainContestName, ...layout, ...dependencies }
   const code = source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
   return new Function(...Object.keys(dependencies), ts.transpile(code.replaceAll('export ', ''), { target: ts.ScriptTarget.ES2022 }) + '; return ' + result)(...Object.values(dependencies))
 }
@@ -30,7 +33,14 @@ test('主赛事配色跨年份题号与组别一致，新赛事自动分配稳�
 })
 
 test('首页仅显示一个主题型，忽略旧方法标签；缺少题型时不伪造标签', () => {
-  const grid = { innerHTML: '' }
+  const slider = { value: '0', addEventListener() {} }
+  const viewport = { scrollWidth: 0, clientWidth: 0, scrollLeft: 0, addEventListener() {} }
+  const control = { hidden: true, querySelector: () => slider }
+  const grid = { innerHTML: '', querySelector: selector => ({
+    '.case-grid-viewport': viewport,
+    '.case-grid-scroll-control': control,
+    '.case-grid-scroll-control input': slider,
+  })[selector] ?? null }
   const problems = [
     { id: 'p1', tag: '2026国赛A题', title: '案例', type: '机理建模', level: '本科', tags: ['偏微分方程', 'Robin 边界'] },
     { id: 'p99', tag: '2027新赛事A题', title: '新案例', type: '反演辨识', tags: ['赛事名', '旧方法'] },

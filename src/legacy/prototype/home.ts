@@ -11,6 +11,7 @@ import { carouselItems, carouselSlides } from './carouselSlides.mjs'
 import { casePaymentLabel } from '@/utils/memberPayment'
 import { mainContestName } from '@/utils/mainContestName'
 import { coverThumbnail } from '../../utils/coverThumbnail'
+import { clampCasePage, computeCaseGridLayout, isCaseLayoutPreference, readCaseLayoutPreference, saveCaseLayoutPreference } from './caseGridLayout'
 
 export let CATS = ['全部','国赛','美赛MCM','美赛ICM'];
 
@@ -463,15 +464,61 @@ function caseTagStyle(problem){
   return 'background-color:'+background+';color:'+color;
 }
 
-const CASE_ROWS_PER_PAGE=4;
 let casePage=1;
 let casePageSize=20;
+let caseLayoutPreference=readCaseLayoutPreference();
 let observedCaseGrid=null;
 let caseGridObserver=null;
 
-function caseGridColumns(grid){
-  // 与 .case-grid-cards 的最小列宽 272px、列间距 16px 保持一致。
-  return Math.max(1,Math.floor(((grid.clientWidth||0)+16)/(272+16)));
+function ensureCaseLayoutControl(grid){
+  if(!grid.parentElement) return null;
+  let toolbar=grid.parentElement.querySelector('.case-layout-toolbar');
+  if(toolbar) return toolbar;
+  toolbar=document.createElement('div');
+  toolbar.className='case-layout-toolbar';
+  toolbar.innerHTML='<label for="case-layout-select">网格布局</label>'+
+    '<select id="case-layout-select" aria-label="案例网格布局">'+
+      '<option value="auto">自动</option><option value="3x4">3 × 4</option>'+
+      '<option value="4x4">4 × 4</option><option value="5x4">5 × 4</option></select>';
+  grid.parentElement.insertBefore(toolbar,grid);
+  toolbar.querySelector('select').addEventListener('change',function(event){
+    const next=event.target.value;
+    if(!isCaseLayoutPreference(next)) return;
+    caseLayoutPreference=next;
+    saveCaseLayoutPreference(next);
+    renderGrid();
+  });
+  return toolbar;
+}
+
+function updateCaseLayoutControl(toolbar,layout){
+  if(!toolbar) return;
+  const select=toolbar.querySelector('select');
+  select.value=caseLayoutPreference;
+  select.options[0].textContent='自动（'+layout.columns+' × 4）';
+}
+
+function updateCaseGridWidth(grid,layout){
+  if(caseLayoutPreference==='auto') return;
+  const viewport=grid.querySelector('.case-grid-viewport');
+  const cards=grid.querySelector('.case-grid-cards');
+  if(!viewport||!cards) return;
+  const oldOverflow=Math.max(0,viewport.scrollWidth-viewport.clientWidth);
+  const progress=oldOverflow ? viewport.scrollLeft/oldOverflow : 0;
+  cards.style.width=layout.gridWidth+'px';
+  viewport.scrollLeft=progress*Math.max(0,viewport.scrollWidth-viewport.clientWidth);
+}
+
+function updateCaseGridScrollbar(grid){
+  const viewport=grid.querySelector('.case-grid-viewport');
+  const control=grid.querySelector('.case-grid-scroll-control');
+  if(!viewport||!control) return;
+  const overflow=Math.max(0,viewport.scrollWidth-viewport.clientWidth);
+  control.hidden=caseLayoutPreference==='auto'||overflow<2;
+  if(control.hidden) return;
+  const slider=control.querySelector('input');
+  slider.style.setProperty('--case-thumb-width',Math.round(viewport.clientWidth*viewport.clientWidth/viewport.scrollWidth)+'px');
+  slider.value=String(Math.round(viewport.scrollLeft/overflow*1000));
 }
 
 function observeCaseGrid(grid){
@@ -479,7 +526,9 @@ function observeCaseGrid(grid){
   caseGridObserver?.disconnect();
   observedCaseGrid=grid;
   caseGridObserver=new ResizeObserver(function(){
-    if(caseGridColumns(grid)*CASE_ROWS_PER_PAGE!==casePageSize) renderGrid();
+    const layout=computeCaseGridLayout(grid.clientWidth||0,caseLayoutPreference);
+    if(layout.pageSize!==casePageSize) renderGrid();
+    else { updateCaseGridWidth(grid,layout); updateCaseGridScrollbar(grid); }
   });
   caseGridObserver.observe(grid);
 }
@@ -508,17 +557,19 @@ function paginationHTML(total,pages){
 export function renderGrid(){
   var grid=$('grid');
   observeCaseGrid(grid);
-  var nextPageSize=caseGridColumns(grid)*CASE_ROWS_PER_PAGE;
-  if(nextPageSize!==casePageSize){
-    casePage=Math.floor((casePage-1)*casePageSize/nextPageSize)+1;
-    casePageSize=nextPageSize;
-  }
+  var layout=computeCaseGridLayout(grid.clientWidth||0,caseLayoutPreference);
+  var toolbar=ensureCaseLayoutControl(grid);
+  updateCaseLayoutControl(toolbar,layout);
+  var nextPageSize=layout.pageSize;
+  casePageSize=nextPageSize;
   var list=filtered();
   if(!list.length){ casePage=1; grid.innerHTML='<div style="padding:40px;text-align:center;color:#8A9AAD">该筛选条件下暂无赛题</div>'; return; }
   var pages=Math.ceil(list.length/casePageSize);
-  casePage=Math.min(casePage,pages);
+  casePage=clampCasePage(casePage,list.length,casePageSize);
   var start=(casePage-1)*casePageSize;
-  grid.innerHTML='<div class="case-grid-cards">'+list.slice(start,start+casePageSize).map(function(p){
+  const gridWidth=caseLayoutPreference==='auto' ? '' : 'width:'+layout.gridWidth+'px;';
+  grid.innerHTML='<div class="case-grid-viewport" tabindex="0" role="region" aria-label="案例列表，左右滚动查看更多">'+
+    '<div class="case-grid-cards" style="grid-template-columns:repeat('+layout.columns+',minmax(0,1fr));'+gridWidth+'">'+list.slice(start,start+casePageSize).map(function(p){
     return '<button class="gcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
       '<div class="top">'+
         (p.hasVideo?'<span class="case-video-badge">讲解视频</span>':'')+
@@ -529,7 +580,16 @@ export function renderGrid(){
       '<div class="mtags">'+(p.type?'<span class="mtag">'+esc(p.type)+'</span>':'')+'</div>'+
       '<div class="case-payment-label" data-payment-label="'+esc(p.id)+'">'+esc(casePaymentLabel(p.id))+'</div>'+
     '</button>';
-  }).join('')+'</div>'+paginationHTML(list.length,pages);
+  }).join('')+'</div></div>'+
+    '<div class="case-grid-scroll-control" hidden><input type="range" min="0" max="1000" value="0" aria-label="横向浏览案例"></div>'+
+    paginationHTML(list.length,pages);
+  const viewport=grid.querySelector('.case-grid-viewport');
+  const slider=grid.querySelector('.case-grid-scroll-control input');
+  slider.addEventListener('input',function(){
+    viewport.scrollLeft=(viewport.scrollWidth-viewport.clientWidth)*Number(slider.value)/1000;
+  });
+  viewport.addEventListener('scroll',function(){ updateCaseGridScrollbar(grid); },{passive:true});
+  updateCaseGridScrollbar(grid);
   grid.onclick=function(event){
     var button=event.target.closest('[data-case-page]');
     if(!button||button.disabled) return;
