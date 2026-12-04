@@ -96,6 +96,7 @@
       :open="workspaceOpen"
       :proto-id="protoId"
       :case-name="handoff?.caseTitle || ''"
+      :allow-save-support="!isCaseSandbox"
       @close="workspaceOpen = false"
       @cleared="onWorkspaceCleared"
       @deleted="onWorkspaceDeleted"
@@ -195,6 +196,15 @@ watch(hintEl, el => {
   void nextTick(measureHint)
 }, { flush: 'post' })
 const handoff = computed(() => requestFor(props.problemId))
+/** 是否从案例（详情页 / 复现页）进入沙箱：优先看交接单 source，浏览器后退导致交接单已清空时回退看返回路径 */
+const isCaseSandbox = computed(() => {
+  if (handoff.value) return handoff.value.source === 'case'
+  try {
+    return (sessionStorage.getItem('smyy.sandbox.return') || '').startsWith('/p/')
+  } catch {
+    return false
+  }
+})
 
 /**
  * 产物工作区的案例键（跨步骤传递的唯一依据）。

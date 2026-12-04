@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import JSZip from 'jszip'
 import { readFile } from 'node:fs/promises'
+import vm from 'node:vm'
 
 const require = createRequire(import.meta.url)
-const { build } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
+const { build, transformSync } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
 async function load(entry, plugins = []) {
   const output = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node', plugins })
   return import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString('base64')}`)
@@ -134,4 +135,65 @@ test('result panel groups collapsed support files without preview resources and 
   assert.doesNotMatch(support, /<details[^>]*\sopen(?:\s|=|>)/)
   assert.doesNotMatch(support, /<img|<iframe|data-case-csv=/)
   assert.doesNotMatch(support, /original-paper\.pdf/)
+})
+
+test('WorkspacePanel hides and guards saveSupport when allowSaveSupport is false while defaulting to true', async () => {
+  const panel = await readFile('src/components/sandbox/WorkspacePanel.vue', 'utf8')
+  assert.match(panel, /allowSaveSupport:\s*true/)
+  assert.match(panel, /<p v-if="allowSaveSupport && saveMessage"/)
+  assert.match(panel, /<select v-if="allowSaveSupport" v-model="categories\[file\.path\]"/)
+  assert.match(panel, /<button v-if="allowSaveSupport && files\.length"[\s\S]*?保存到支撑材料/)
+
+  const fnSrc = panel.slice(panel.indexOf('async function saveSupport()'), panel.indexOf('function explain('))
+  const compiled = transformSync(fnSrc, { loader: 'ts' }).code
+  const ref = value => ({ value })
+
+  const runSave = async (allowSaveSupport) => {
+    const calls = []
+    const ctx = {
+      props: { protoId: 'p1', allowSaveSupport },
+      busy: ref(false),
+      selectedPaths: ref(['output/main.py']),
+      categories: ref({ 'output/main.py': 'code' }),
+      saving: ref(false),
+      actionError: ref(''),
+      saveMessage: ref(''),
+      requestSeq: 1,
+      supportCategory,
+      explain: error => error.message,
+      refreshCaseMaterials: async protoId => { calls.push(['refresh', protoId]) },
+      sandboxWorkspaceApi: {
+        saveSupport: async (protoId, selections) => {
+          calls.push(['saveSupport', protoId, selections])
+          return { saved: selections.length }
+        },
+      },
+      ApiError: class extends Error {},
+    }
+    vm.runInNewContext(compiled, ctx)
+    await ctx.saveSupport()
+    return { calls, ctx }
+  }
+
+  const blocked = await runSave(false)
+  assert.deepEqual(blocked.calls, [])
+  assert.equal(blocked.ctx.saveMessage.value, '')
+  assert.equal(blocked.ctx.saving.value, false)
+
+  const allowed = await runSave(true)
+  assert.deepEqual(JSON.parse(JSON.stringify(allowed.calls)), [
+    ['saveSupport', 'p1', [{ path: 'output/main.py', category: 'code' }]],
+    ['refresh', 'p1'],
+  ])
+  assert.match(allowed.ctx.saveMessage.value, /已保存 1 个文件/)
+})
+
+test('FileEditorView disables allowSaveSupport only for case-entered sandboxes while ArtifactPanel keeps workbench default', async () => {
+  const editorView = await readFile('src/views/FileEditorView.vue', 'utf8')
+  assert.match(editorView, /const isCaseSandbox = computed\(\(\) => \{[\s\S]*?handoff\.value\.source === 'case'[\s\S]*?smyy\.sandbox\.return[\s\S]*?startsWith\('\/p\/'\)/)
+  assert.match(editorView, /<WorkspacePanel[\s\S]*?:allow-save-support="!isCaseSandbox"/)
+
+  const artifactPanel = await readFile('src/components/sandbox/ArtifactPanel.vue', 'utf8')
+  assert.match(artifactPanel, /<WorkspacePanel\b/)
+  assert.doesNotMatch(artifactPanel, /allow-save-support/)
 })
