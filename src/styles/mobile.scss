@@ -630,7 +630,7 @@
   .doc video { max-width: 100%; }
   /* 宽东西（表格 / 代码 / 公式）在自己内部横滑，别把整页带出去 */
   .doc .formula,
-  .doc pre { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .doc pre:not(.dx-prompt-text) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .doc table { display: block; overflow-x: auto; white-space: nowrap; }
   .case-document .dx-prompt-head { flex-wrap: wrap; gap: 6px 8px; padding: 10px 12px; }
   .case-document .dx-prompt-summary { flex-basis: 100%; order: 3; white-space: normal; }
