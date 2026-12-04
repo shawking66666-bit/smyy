@@ -1,6 +1,39 @@
 import { builtinProblem } from '@/data/problemStatement'
 import { outsourcedCase } from '@/stores/outsourcedCases'
 
+export const CASE_TITLE_MAX_LENGTH = 20
+export const CASE_TITLE_MAX_UNITS = CASE_TITLE_MAX_LENGTH * 2
+
+/**
+ * 按显示宽度计算案例名称单位数（去除首尾空白）：
+ * ASCII 字符（<= 0x7F）计 1 单位，非 ASCII 字符（汉字等）计 2 单位。
+ */
+export function caseTitleUnits(title: string | null | undefined): number {
+  let units = 0
+  for (const ch of String(title ?? '').trim()) {
+    const code = ch.codePointAt(0) ?? 0
+    units += code <= 0x7f ? 1 : 2
+  }
+  return units
+}
+
+/**
+ * 按 1 个汉字 = 1 字、英文/数字/半角字符 = 0.5 字折算的案例名称字数。
+ */
+export function caseTitleLength(title: string | null | undefined): number {
+  return caseTitleUnits(title) / 2
+}
+
+export function isCaseTitleOverLimit(title: string | null | undefined): boolean {
+  return caseTitleUnits(title) > CASE_TITLE_MAX_UNITS
+}
+
+export function caseTitleLimitMessage(title: string | null | undefined): string {
+  const units = caseTitleUnits(title)
+  const displayCount = Number.isInteger(units / 2) ? String(units / 2) : (units / 2).toFixed(1)
+  return `案例名称不能超过 ${CASE_TITLE_MAX_LENGTH} 个汉字（英文/数字/半角字符按 2 个折算 1 个汉字，当前约 ${displayCount} 字），请精简后再保存。`
+}
+
 /**
  * 案例编号 → 真题名称。
  *

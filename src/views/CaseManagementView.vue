@@ -270,7 +270,15 @@
             </div>
             <label class="field">
               <span class="field-label">案例名称</span>
-              <input v-model.trim="form.title" required maxlength="200" placeholder="例如：SEM 广告投放策略优化" />
+              <input
+                ref="titleInputRef"
+                v-model.trim="form.title"
+                required
+                placeholder="例如：SEM 广告投放策略优化"
+                @compositionstart="titleComposing = true"
+                @compositionend="onTitleCompositionEnd"
+                @input="onTitleInput"
+              />
             </label>
 
             <label class="field span-2">
@@ -748,12 +756,32 @@
         </div>
       </form>
     </div>
+
+    <div
+      v-if="titleLimitModalMessage"
+      class="modal-backdrop title-limit-backdrop"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="title-limit-dialog-title"
+      @click.self="closeTitleLimitModal"
+    >
+      <div class="title-limit-dialog">
+        <div class="title-limit-head">
+          <h3 id="title-limit-dialog-title">案例名称超出字数限制</h3>
+          <button type="button" class="close" aria-label="关闭提醒" @click="closeTitleLimitModal">×</button>
+        </div>
+        <p class="title-limit-body">{{ titleLimitModalMessage }}</p>
+        <div class="title-limit-actions">
+          <button type="button" class="btn primary" @click="closeTitleLimitModal">我知道了</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { generatePreviewImage, fetchPreviewImageAvailability } from '@/api/previewImage'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { CASE_SUPPORT_GROUPS, supportGroupOf, type SupportGroup } from '@/utils/caseSupportGroups'
@@ -786,6 +814,7 @@ import {
   reloadOutsourcedCases,
 } from '@/stores/outsourcedCases'
 import { mainContestName } from '@/utils/mainContestName'
+import { caseTitleLimitMessage, isCaseTitleOverLimit } from '@/utils/caseTitle'
 import {
   countCaseVisibility,
   filterAdminCases,
@@ -921,6 +950,10 @@ const pinBusy = ref('')
 const visibilityBusy = ref('')
 const batchVisibilityBusy = ref(false)
 const yearError = ref('')
+const titleInputRef = ref<HTMLInputElement | null>(null)
+const titleComposing = ref(false)
+const titleLimitWarned = ref(false)
+const titleLimitModalMessage = ref('')
 const dictError = reactive({ category: '', problemType: '', problemCode: '' })
 const manual = reactive({ category: false, problemType: false, problemCode: false })
 
@@ -1267,6 +1300,9 @@ function resetForm(item?: OutsourcedCase) {
   manual.problemType = !!item?.problemType && !dicts.problemTypes.includes(item.problemType)
   manual.problemCode = !!item?.problemCode && !dicts.problemCodes.includes(item.problemCode)
   yearError.value = ''
+  titleComposing.value = false
+  titleLimitWarned.value = false
+  titleLimitModalMessage.value = ''
   dictError.category = ''
   dictError.problemType = ''
   dictError.problemCode = ''
@@ -2184,8 +2220,37 @@ async function openEdit(item: OutsourcedCaseCard) {
   }
 }
 
+function checkTitleLimitOnInput(rawValue: string) {
+  if (isCaseTitleOverLimit(rawValue)) {
+    if (!titleLimitWarned.value) {
+      titleLimitWarned.value = true
+      titleLimitModalMessage.value = caseTitleLimitMessage(rawValue)
+    }
+  } else {
+    titleLimitWarned.value = false
+  }
+}
+
+function onTitleInput(event: Event) {
+  if (titleComposing.value || (event as InputEvent).isComposing) return
+  checkTitleLimitOnInput((event.target as HTMLInputElement).value)
+}
+
+function onTitleCompositionEnd(event: CompositionEvent) {
+  titleComposing.value = false
+  checkTitleLimitOnInput((event.target as HTMLInputElement).value)
+}
+
+function closeTitleLimitModal() {
+  titleLimitModalMessage.value = ''
+  void nextTick(() => titleInputRef.value?.focus())
+}
+
 function closeDialog() {
-  if (!saving.value && !videoBusy.value) dialogOpen.value = false
+  if (!saving.value && !videoBusy.value) {
+    titleLimitModalMessage.value = ''
+    dialogOpen.value = false
+  }
 }
 
 function metaLine(item: OutsourcedCaseCard) {
@@ -2444,6 +2509,10 @@ async function submit() {
   if (videoBusy.value) problems.push('讲解视频还在上传中 请等上传完成后保存')
   if (videoError.value) problems.push('讲解视频上传未成功 请重新选择或移除视频')
   if (!form.title.trim()) problems.push('案例名称不能为空')
+  else if (isCaseTitleOverLimit(form.title)) {
+    titleLimitModalMessage.value = caseTitleLimitMessage(form.title)
+    return
+  }
   if (!form.summary.trim()) problems.push('简介不能为空（首页每张案例卡片都会显示这句简介）')
   else if (form.summary.trim().length > 500) problems.push('简介不能超过 500 字')
   if (!validateYear()) problems.push(yearError.value)
@@ -3850,4 +3919,37 @@ async function removeCase(item: OutsourcedCaseCard) {
 .support-groups button:hover { transform: scale(1.03); }
 .support-groups button:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) { .support-groups * { transition: none !important; transform: none !important; } }
+.title-limit-backdrop {
+  z-index: 60;
+}
+.title-limit-dialog {
+  width: min(420px, 92vw);
+  background: #ffffff;
+  border: 1px solid #d9e8e7;
+  border-radius: 18px;
+  padding: 20px 22px;
+  box-shadow: 0 24px 64px rgba(17, 50, 56, .24);
+}
+.title-limit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.title-limit-head h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #173940;
+}
+.title-limit-body {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #49666d;
+}
+.title-limit-actions {
+  display: flex;
+  justify-content: flex-end;
+}
 </style>
