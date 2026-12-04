@@ -73,6 +73,30 @@ test('countCaseVisibility 与 filterAdminCases 支持按展示状态、赛别和
   )
 })
 
+test('filterAdminCases 支持按年份和案例名称模糊查询', () => {
+  const rows = [
+    { protoId: 'p1', title: '微网与外部电网电力调控策略', year: '2026' },
+    { protoId: 'p2', title: '智能手机电池耗电建模', year: '2025' },
+    { protoId: 'p3', title: '太空电梯系统建立月球殖民地', year: '2026' },
+  ]
+  assert.deepEqual(
+    mod.filterAdminCases(rows, { year: '2026' }).map((c) => c.protoId),
+    ['p1', 'p3'],
+  )
+  assert.deepEqual(
+    mod.filterAdminCases(rows, { title: '电池' }).map((c) => c.protoId),
+    ['p2'],
+  )
+  assert.deepEqual(
+    mod.filterAdminCases(rows, { year: '2026', title: '微网' }).map((c) => c.protoId),
+    ['p1'],
+  )
+  assert.deepEqual(
+    mod.filterAdminCases(rows, { title: '电池', year: '2026' }).map((c) => c.protoId),
+    [],
+  )
+})
+
 test('summarizeVisibilityByGroup 按赛别与题型统计展示情况', () => {
   assert.deepEqual(mod.summarizeVisibilityByGroup(sampleCases, 'category'), [
     { label: '国赛', total: 2, visibleCount: 1, allVisible: false },
@@ -93,4 +117,16 @@ test('案例管理页包含单案例开关、按类型批量开关与筛选控�
   assert.match(view, /batchToggleFiltered\(true\)/)
   assert.match(view, /batchToggleFiltered\(false\)/)
   assert.match(view, /首页对外展示/)
+  assert.match(view, /v-model(?:\.trim)?="filterTitle"/)
+  assert.match(view, /filterCategory/g)
+  assert.match(view, /filterProblemType/g)
+  assert.match(view, /filterYear/g)
+  assert.match(view, /admin-filter-chip/)
+})
+
+test('案例管理卡片展示讲解视频上传状态', () => {
+  const view = fs.readFileSync(new URL('../src/views/CaseManagementView.vue', import.meta.url), 'utf8')
+  assert.match(view, /\{ key: 'video', label: '讲解视频' \}/)
+  assert.match(view, /video: 'hasVideo'/)
+  assert.match(view, /if \(section === 'video'\) return state === 'filled' \? '已上传' : '未上传'/)
 })

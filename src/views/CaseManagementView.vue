@@ -76,25 +76,61 @@
             已隐藏 ({{ visibilityCounts.hidden }})
           </button>
         </div>
-        <div class="vis-select">
-          <SiteSelect
-            v-model="filterCategory"
-            :options="filterCategories"
-            placeholder="全部赛别"
-            allow-empty
-            empty-label="全部赛别"
+        <label class="admin-filter-search">
+          <span>案例名称</span>
+          <input
+            v-model.trim="filterTitle"
+            type="search"
+            placeholder="输入案例名称查询"
+            aria-label="按案例名称查询"
           />
-        </div>
-        <div class="vis-select">
-          <SiteSelect
-            v-model="filterProblemType"
-            :options="filterProblemTypes"
-            placeholder="全部题型"
-            allow-empty
-            empty-label="全部题型"
-          />
-        </div>
+        </label>
         <button v-if="hasActiveFilter" type="button" class="link-btn" @click="resetAdminFilters">重置筛选</button>
+      </div>
+
+      <div class="admin-filter-rows" aria-label="案例条件筛选">
+        <div class="admin-filter-row">
+          <span class="lbl">赛别</span>
+          <div class="opts">
+            <button type="button" class="admin-filter-chip" :class="{ on: !filterCategory }" @click="filterCategory = ''">全部</button>
+            <button
+              v-for="option in filterCategories"
+              :key="option"
+              type="button"
+              class="admin-filter-chip"
+              :class="{ on: filterCategory === option }"
+              @click="filterCategory = option"
+            >{{ option }}</button>
+          </div>
+        </div>
+        <div class="admin-filter-row">
+          <span class="lbl">题型</span>
+          <div class="opts">
+            <button type="button" class="admin-filter-chip" :class="{ on: !filterProblemType }" @click="filterProblemType = ''">全部</button>
+            <button
+              v-for="option in filterProblemTypes"
+              :key="option"
+              type="button"
+              class="admin-filter-chip"
+              :class="{ on: filterProblemType === option }"
+              @click="filterProblemType = option"
+            >{{ option }}</button>
+          </div>
+        </div>
+        <div class="admin-filter-row">
+          <span class="lbl">年份</span>
+          <div class="opts">
+            <button type="button" class="admin-filter-chip" :class="{ on: !filterYear }" @click="filterYear = ''">全部</button>
+            <button
+              v-for="option in filterYears"
+              :key="option"
+              type="button"
+              class="admin-filter-chip"
+              :class="{ on: filterYear === option }"
+              @click="filterYear = option"
+            >{{ option }}</button>
+          </div>
+        </div>
       </div>
 
       <div v-if="groupSummaries.length" class="visibility-groups">
@@ -770,34 +806,42 @@ const cases = computed(() => state.cases.value)
 const filterVisibility = ref<CaseVisibilityFilter>('all')
 const filterCategory = ref('')
 const filterProblemType = ref('')
+const filterYear = ref('')
+const filterTitle = ref('')
 const batchGroupField = ref<CaseGroupField>('category')
 const visibilityCounts = computed(() => countCaseVisibility(cases.value))
+/** 筛选项只取数据字典：赛别 / 题型由后端 smyy_case_dict 下发，年份由字典区间生成。 */
 const filterCategories = computed(() =>
-  Array.from(
-    new Set(
-      [...dicts.categories.map(mainContestName), ...cases.value.map((item) => mainContestName(item.category))].filter(
-        Boolean,
-      ),
-    ),
-  ),
+  Array.from(new Set(dicts.categories.map(mainContestName).filter(Boolean))),
 )
 const filterProblemTypes = computed(() =>
-  Array.from(
-    new Set(
-      [...dicts.problemTypes.map((item) => item.trim()), ...cases.value.map((item) => (item.problemType || '').trim())].filter(
-        Boolean,
-      ),
-    ),
-  ),
+  Array.from(new Set(dicts.problemTypes.map((item) => String(item).trim()).filter(Boolean))),
 )
+/** 字典给的是年份区间；只展示库里实际存在、且落在区间内的年份，避免几十个空年份按钮。 */
+const filterYears = computed(() => {
+  const present = new Set(cases.value.map((item) => String(item.year ?? '').trim()).filter(Boolean))
+  if (!present.size) return []
+  const years: string[] = []
+  for (let year = dicts.yearMax; year >= dicts.yearMin; year -= 1) {
+    const value = String(year)
+    if (present.has(value)) years.push(value)
+  }
+  const outside = Array.from(present)
+    .filter((value) => Number(value) < dicts.yearMin || Number(value) > dicts.yearMax)
+    .sort((a, b) => b.localeCompare(a))
+  return [...years, ...outside]
+})
 const hasActiveFilter = computed(
-  () => filterVisibility.value !== 'all' || !!filterCategory.value || !!filterProblemType.value,
+  () => filterVisibility.value !== 'all' || !!filterCategory.value || !!filterProblemType.value
+    || !!filterYear.value || !!filterTitle.value,
 )
 const filteredCases = computed(() =>
   filterAdminCases(cases.value, {
     visibility: filterVisibility.value,
     category: filterCategory.value,
     problemType: filterProblemType.value,
+    year: filterYear.value,
+    title: filterTitle.value,
   }),
 )
 const groupSummaries = computed(() => summarizeVisibilityByGroup(cases.value, batchGroupField.value))
@@ -811,13 +855,15 @@ const totalPages = computed(() => Math.max(1, Math.ceil(sortedCases.value.length
 const pageItems = computed(() =>
   sortedCases.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
 )
-watch([filterVisibility, filterCategory, filterProblemType], () => {
+watch([filterVisibility, filterCategory, filterProblemType, filterYear, filterTitle], () => {
   page.value = 1
 })
 function resetAdminFilters() {
   filterVisibility.value = 'all'
   filterCategory.value = ''
   filterProblemType.value = ''
+  filterYear.value = ''
+  filterTitle.value = ''
 }
 /* 列表增删（删除、新建、重载）后若当前页越界，自动回退到最后一页。 */
 watch(totalPages, (max) => {
@@ -850,8 +896,12 @@ const dicts = reactive<CaseDicts>({ ...FALLBACK_DICTS })
 /** 字典维护（删除标签）进行中，避免重复点击。 */
 const dictBusy = ref(false)
 
-const sectionList: { key: CaseSection; label: string }[] = [
+/** 卡片展示用板块：正文六块 + 讲解视频（视频不是正文字段，故不并入 CaseSection）。 */
+type CardSection = CaseSection | 'video'
+
+const sectionList: { key: CardSection; label: string }[] = [
   { key: 'original', label: '原题' },
+  { key: 'video', label: '讲解视频' },
   { key: 'guide', label: '实训教程' },
   { key: 'animation', label: '可视化演示' },
   { key: 'code', label: '代码' },
@@ -2162,8 +2212,9 @@ function hasFilesJson(json: string | null | undefined): boolean {
 type CaseSectionState = 'filled' | 'empty'
 
 /** 列表卡片上的板块存在性标记（后端已按文件路径 / 文件清单 / 内联正文判定）。 */
-const cardSectionFlag: Record<CaseSection, keyof OutsourcedCaseCard> = {
+const cardSectionFlag: Record<CardSection, keyof OutsourcedCaseCard> = {
   original: 'hasOriginal',
+  video: 'hasVideo',
   guide: 'hasGuide',
   animation: 'hasAnimation',
   code: 'hasCode',
@@ -2175,12 +2226,13 @@ const cardSectionFlag: Record<CaseSection, keyof OutsourcedCaseCard> = {
  * 管理页板块状态：先看列表卡片带回来的存在性标记，再看首页详情页实际兜底的内置内容。
  * p1/p3 这类「库里没内容、首页用内置题库展示」的案例不能误标成空白。
  */
-function caseSectionState(item: OutsourcedCaseCard, section: CaseSection): CaseSectionState {
+function caseSectionState(item: OutsourcedCaseCard, section: CardSection): CaseSectionState {
   return item[cardSectionFlag[section]] ? 'filled' : 'empty'
 }
 
-function caseSectionStateText(item: OutsourcedCaseCard, section: CaseSection): string {
+function caseSectionStateText(item: OutsourcedCaseCard, section: CardSection): string {
   const state = caseSectionState(item, section)
+  if (section === 'video') return state === 'filled' ? '已上传' : '未上传'
   return state === 'filled' ? '已录入' : '空白'
 }
 
@@ -2741,6 +2793,69 @@ async function removeCase(item: OutsourcedCaseCard) {
 }
 .vis-select {
   min-width: 170px;
+}
+.admin-filter-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #47636b;
+  font-weight: 700;
+}
+.admin-filter-search input {
+  width: 230px;
+  padding: 8px 12px;
+  border: 1px solid #cfdfdd;
+  border-radius: 8px;
+  background: #fff;
+  color: #1c3338;
+  font: inherit;
+  outline: none;
+}
+.admin-filter-search input:focus {
+  border-color: #0b887b;
+  box-shadow: 0 0 0 3px rgba(11, 136, 123, .12);
+}
+.admin-filter-rows {
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+}
+.admin-filter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.admin-filter-row .lbl {
+  flex: 0 0 42px;
+  padding-top: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #47636b;
+}
+.admin-filter-row .opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-filter-chip {
+  border: 1px solid #d7e7e5;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: #fff;
+  color: #4f6b72;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.admin-filter-chip:hover {
+  border-color: #8fc7bf;
+}
+.admin-filter-chip.on {
+  background: #0b887b;
+  border-color: #0b887b;
+  color: #fff;
+  font-weight: 700;
 }
 .visibility-groups {
   display: flex;

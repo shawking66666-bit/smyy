@@ -160,6 +160,10 @@ test('detail UI modules remove download controls while preserving achievement PD
   assert.match(tabsBlock, /v-if="canDownloadCasePack"/)
   assert.match(tabsBlock, /casePackLabel/)
   assert.match(shellSrc, /打包下载资料/)
+  // 按钮上的积分必须来自会员配置快照，不能写死 200
+  assert.match(shellSrc, /memberStore\.priceCasePack/)
+  assert.match(shellSrc, /打包下载资料（\$\{memberStore\.priceCasePack\} 积分）/)
+  assert.doesNotMatch(shellSrc, /打包下载资料（200 积分）/)
   assert.doesNotMatch(tabsBlock, /class="tab[^"]*case-pack-download/)
 })
 

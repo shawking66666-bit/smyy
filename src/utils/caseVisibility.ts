@@ -7,6 +7,9 @@ export type CaseGroupField = 'category' | 'problemType'
 export interface CaseAdminFilter {
   category?: string
   problemType?: string
+  year?: string
+  /** 案例名称模糊匹配，大小写不敏感。 */
+  title?: string
   visibility?: CaseVisibilityFilter
 }
 
@@ -37,18 +40,24 @@ export function countCaseVisibility(cases: readonly { visible?: boolean | null }
 }
 
 /** 按展示状态、赛别（归一化）与主题型过滤案例管理列表。 */
-export function filterAdminCases<T extends Pick<OutsourcedCaseCard, 'category' | 'problemType' | 'visible'>>(
+export function filterAdminCases<
+  T extends Pick<OutsourcedCaseCard, 'category' | 'problemType' | 'visible'> & Partial<Pick<OutsourcedCaseCard, 'title' | 'year'>>,
+>(
   cases: readonly T[],
   filter: CaseAdminFilter,
 ): T[] {
   const categoryFilter = filter.category ? mainContestName(filter.category) : ''
   const typeFilter = (filter.problemType || '').trim()
+  const yearFilter = (filter.year || '').trim()
+  const titleFilter = (filter.title || '').trim().toLocaleLowerCase()
   const visibility = filter.visibility || 'all'
   return cases.filter((item) => {
     if (visibility === 'visible' && !isCaseVisible(item)) return false
     if (visibility === 'hidden' && isCaseVisible(item)) return false
     if (categoryFilter && mainContestName(item.category) !== categoryFilter) return false
     if (typeFilter && (item.problemType || '').trim() !== typeFilter) return false
+    if (yearFilter && String(item.year ?? '').trim() !== yearFilter) return false
+    if (titleFilter && !String(item.title ?? '').toLocaleLowerCase().includes(titleFilter)) return false
     return true
   })
 }
