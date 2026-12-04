@@ -102,7 +102,7 @@
     <div class="tabs-in" id="d-tabs">
       <button class="tab" data-tab="original" hidden>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
-        原题
+        赛题
       </button>
       <button class="tab" data-tab="video" hidden>
         <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>
@@ -361,7 +361,7 @@ const { can } = usePermission()
 
 const canDownloadCasePack = computed(() => userStore.isLogged)
 const currentDetailId = computed(() =>
-  route.name === 'detail' ? String(route.params.id || core.state.detailId || '').trim() : String(core.state.detailId || '').trim(),
+  route.name === 'problem' ? String(route.params.id || core.state.detailId || '').trim() : String(core.state.detailId || '').trim(),
 )
 const casePackLabel = computed(() => {
   const id = currentDetailId.value
