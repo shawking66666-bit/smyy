@@ -114,7 +114,7 @@
 
             <template v-else>
               <p v-if="actionError" class="wp-action-err" role="alert">{{ actionError }}</p>
-              <p v-if="saveMessage" class="wp-save-message" role="status">{{ saveMessage }}</p>
+              <p v-if="allowSaveSupport && saveMessage" class="wp-save-message" role="status">{{ saveMessage }}</p>
               <div class="wp-stat">
                 <span><strong>{{ count }}</strong> 个文件</span>
                 <span class="wp-dot" />
@@ -142,7 +142,7 @@
                       <span class="wp-file-meta">{{ resultQuestion(file.path) != null ? `第 ${resultQuestion(file.path)} 问结果 · ` : '' }}{{ formatSize(file.size) }} · {{ formatTime(file.updatedAt) }} · 点击预览</span>
                     </span>
                   </button>
-                  <select v-model="categories[file.path]" :disabled="busy" :aria-label="`${file.path} 的支撑材料分类`">
+                  <select v-if="allowSaveSupport" v-model="categories[file.path]" :disabled="busy" :aria-label="`${file.path} 的支撑材料分类`">
                     <option v-for="category in SUPPORT_CATEGORIES" :key="category.value" :value="category.value">{{ category.label }}</option>
                   </select>
                   <button
@@ -164,7 +164,7 @@
         <footer v-if="!previewing" class="wp-foot">
           <span class="wp-hint">{{ hint }}</span>
           <div class="wp-actions">
-            <button v-if="files.length" class="wp-btn secondary" type="button"
+            <button v-if="allowSaveSupport && files.length" class="wp-btn secondary" type="button"
               :disabled="busy || !selectedPaths.length" @click="saveSupport">
               {{ saving ? '保存中…' : '保存到支撑材料' }}
             </button>
@@ -230,7 +230,7 @@ import {
   type SheetTable,
 } from '@/utils/sandbox/sheetPreview'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   open: boolean
   /** 案例编号；为空说明这个页面没挂案例，产物不落平台 */
   protoId?: string
@@ -243,7 +243,11 @@ const props = defineProps<{
    * 总不能让用户先在流程里看见、再自己翻进列表找同一个名字（2026-10-28）。
    */
   initialPath?: string
-}>()
+  /** 是否允许将产物保存到案例支撑材料（从案例进入的沙箱关闭，工作台进入保持开启） */
+  allowSaveSupport?: boolean
+}>(), {
+  allowSaveSupport: true,
+})
 
 const emit = defineEmits<{
   close: []
@@ -295,7 +299,7 @@ function toggleAll(): void {
 
 async function saveSupport(): Promise<void> {
   const protoId = props.protoId
-  if (!protoId || busy.value || !selectedPaths.value.length) return
+  if (!props.allowSaveSupport || !protoId || busy.value || !selectedPaths.value.length) return
   const seq = requestSeq
   const selections = selectedPaths.value.map(path => ({ path, category: categories.value[path] || supportCategory(path) }))
   saving.value = true

@@ -19,6 +19,7 @@
   h3 { font-size: 1.0625rem; margin-block: 1.5em .6em; }
   h4 { font-size: 1rem; margin-block: 1.25em .5em; }
   :is(p, ul, ol, blockquote) { max-inline-size: 78ch; }
+  &.guide-doc :is(p, ul, ol, blockquote) { max-inline-size: none; }
   p { margin-block: 0 1em; text-wrap: pretty; }
   :is(ul, ol) { padding-inline-start: 1.5em; margin-block: .6em 1.2em; }
   li + li { margin-block-start: .35em; }
@@ -40,7 +41,7 @@
     font-family: var(--font-mono);
     font-size: .88em;
   }
-  pre {
+  pre:not(.dx-prompt-text) {
     font: .8125rem/1.75 var(--font-mono);
     white-space: pre;
     overflow-wrap: normal;
@@ -53,7 +54,7 @@
     border-color: var(--c-line);
     border-radius: 10px;
   }
-  pre code { font: inherit; color: inherit; }
+  pre:not(.dx-prompt-text) code { font: inherit; color: inherit; }
   :is(th, td) { font-size: .875rem; line-height: 1.7; border-color: var(--c-line); }
   th { background: #f1f6f4; color: var(--c-ink-2); font-weight: 600; }
   tbody tr:nth-child(even) { background: #fafcfb; }
@@ -66,7 +67,7 @@
   .art-document-table { max-inline-size: 100%; overflow-x: auto; margin-block: 1.2em; }
   .art-document-table > table { width: 100%; border-collapse: collapse; }
 
-  :is(pre, .case-document-table, .art-document-table, .case-math-block, .art-math):focus-visible {
+  :is(pre:not(.dx-prompt-text), .case-document-table, .art-document-table, .case-math-block, .art-math):focus-visible {
     outline: 2px solid var(--c-primary-ink);
     outline-offset: -2px;
   }

@@ -425,3 +425,19 @@ test('华中杯18A 点金风格示例文件存在且包含全部 7 条提示词'
   assert.match(content, /Output 1/)
   assert.match(content, /Output 7/)
 })
+
+test('实训教程解除 78ch 窄行限制，且提示词卡片自动换行不出现横向滚动条', () => {
+  const readingScss = fs.readFileSync(path.join(root, 'src/styles/documentReading.scss'), 'utf8')
+  const docCss = fs.readFileSync(path.join(root, 'src/styles/caseDocument.css'), 'utf8')
+  const mobileScss = fs.readFileSync(path.join(root, 'src/styles/mobile.scss'), 'utf8')
+
+  assert.match(readingScss, /&\.guide-doc\s*:is\(p,\s*ul,\s*ol,\s*blockquote\)\s*\{\s*max-inline-size:\s*none;\s*\}/)
+  assert.match(readingScss, /pre:not\(\.dx-prompt-text\)\s*\{/)
+  assert.doesNotMatch(readingScss, /^\s*pre\s*\{/m)
+
+  assert.match(docCss, /\.case-document\s+pre:not\(\.dx-prompt-text\)\s*\{/)
+  assert.match(docCss, /\.case-document\s+\.case-document-table,\s*\.case-document\s+pre:not\(\.dx-prompt-text\)\s*\{/)
+  assert.match(docCss, /\.case-document\s+\.dx-prompt\s+\.dx-prompt-text\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow:\s*visible;/s)
+
+  assert.match(mobileScss, /\.doc\s+pre:not\(\.dx-prompt-text\)\s*\{\s*overflow-x:\s*auto;/)
+})

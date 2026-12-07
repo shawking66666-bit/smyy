@@ -36,7 +36,7 @@
   color: #526f7f;
   font: 12px/1.5 Consolas, "SFMono-Regular", monospace;
 }
-.case-document pre {
+.case-document pre:not(.dx-prompt-text) {
   box-sizing: border-box;
   margin: 12px 0;
   padding: 10px 12px;
@@ -50,14 +50,14 @@
   word-break: normal;
   tab-size: 4;
 }
-.case-document pre code { padding: 0; background: none; color: inherit; font: inherit; }
+.case-document pre:not(.dx-prompt-text) code { padding: 0; background: none; color: inherit; font: inherit; }
 .case-document .case-document-code-figure > pre { margin: 0; border: 0; border-radius: 0; }
 .case-document pre.case-legacy-out { background: #eef4f7; }
 .case-document pre .case-legacy-k { color: #125b97; font-weight: 700; }
 .case-document pre .case-legacy-s { color: #8a521b; }
 .case-document pre :is(.case-legacy-c, .case-legacy-dim) { color: #526f7f; }
-.case-document :is(pre, .case-document-table):focus-visible { outline: 2px solid #146c87; outline-offset: -2px; }
-.case-document .case-document-table, .case-document pre {
+.case-document :is(pre:not(.dx-prompt-text), .case-document-table):focus-visible { outline: 2px solid #146c87; outline-offset: -2px; }
+.case-document .case-document-table, .case-document pre:not(.dx-prompt-text) {
   max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
 }
 .case-document .case-document-table { margin: 12px 0; }
@@ -286,6 +286,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
+  overflow: visible;
 }
 .case-document .dx-out {
   display: flex;
