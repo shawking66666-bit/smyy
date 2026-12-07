@@ -34,7 +34,7 @@ function routeWatcher() {
   const route = { path: '/' }
   const callback = new Function(
     'watch', 'sink', 'syncing', 'casesBooted', 'workHydrated', 'shellMounted',
-    'route', 'hydrateTasks', 'applyRoute', 'window',
+    'route', 'hydrateTasks', 'applyRoute', 'window', 'core',
     code + '\nreturn sink.callback',
   )(
     (_source, cb) => { sink.callback = cb }, sink,
@@ -43,6 +43,7 @@ function routeWatcher() {
     () => { state.hydrations += 1; return Promise.resolve() },
     path => state.applied.push(path),
     { setTimeout: (fn) => { fn(); return 0 } },
+    { startPagedCaseCatalog: () => {} },
   )
   return { fire: path => { route.path = path; callback(path) }, state }
 }

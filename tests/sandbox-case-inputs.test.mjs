@@ -165,3 +165,17 @@ test('built-in case uses its handoff if the case library returns 404', async () 
   })
   assert.deepEqual(await currentCaseInputs(new AbortController().signal), files)
 })
+
+test('case outside the loaded grid page still resolves its current attachment list', async () => {
+  const files = [{ name: 'remote.csv', url: '/case-files/p39/remote.csv', size: 3 }]
+  const requested = []
+  const { currentCaseInputs } = createLoader({
+    protoId: { value: 'p39' },
+    handoff: { value: { source: 'assistant' } },
+    caseDataList: { value: [] },
+    outsourcedCase: () => null,
+    ensureCaseDetail: async id => { requested.push(id); return { attachmentFilesJson: JSON.stringify(files) } },
+  })
+  assert.deepEqual(await currentCaseInputs(new AbortController().signal), [{ ...files[0], origin: 'attachment' }])
+  assert.deepEqual(requested, ['p39'])
+})

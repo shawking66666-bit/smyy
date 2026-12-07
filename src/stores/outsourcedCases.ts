@@ -8,53 +8,20 @@ import {
 } from '@/api/outsourcedCases'
 
 const cases = ref<OutsourcedCaseCard[]>([])
+const publicCards = ref<Record<string, OutsourcedCaseCard>>({})
+const publicTitles = ref<Record<string, string>>({})
+const pendingPublicTitles = new Set<string>()
+const missingPublicTitles = new Set<string>()
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
 
-/**
- * 首页案例列表快照。
- *
- * 列表接口是首屏封面的事实来源；不在本地留一份的话，每次刷新都会先按内置题库
- * 画一遍预设封面，接口回来再整块换掉 —— 用户看到的就是「封面闪一下」。
- * 快照只存卡片字段，读失败或过期就当作没有，不影响正常请求。
- */
+/** 旧版全量公开列表快照的键，仅用于清理已存入浏览器的数据。 */
 const PUBLIC_CASE_CACHE_KEY = 'smyy.cases.public.v1'
-const PUBLIC_CASE_CACHE_TTL = 7 * 24 * 60 * 60 * 1000
-
-function isCachedPublicCase(item: unknown): item is OutsourcedCaseCard {
-  if (!item || typeof item !== 'object') return false
-  const row = item as Record<string, unknown>
-  return typeof row.protoId === 'string'
-    && typeof row.title === 'string'
-    && (row.coverImage == null || typeof row.coverImage === 'string')
-    && (row.category == null || typeof row.category === 'string')
-    && (row.problemType == null || typeof row.problemType === 'string')
-}
-
-function readPublicCaseCache(): OutsourcedCaseCard[] | null {
-  try {
-    if (typeof localStorage === 'undefined') return null
-    const raw = localStorage.getItem(PUBLIC_CASE_CACHE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as { savedAt?: unknown; items?: unknown }
-    if (typeof parsed.savedAt !== 'number' || Date.now() - parsed.savedAt > PUBLIC_CASE_CACHE_TTL) return null
-    if (!Array.isArray(parsed.items)) return null
-    const items = parsed.items.filter(isCachedPublicCase)
-    /* 空数组是服务端确认过的结果；全部字段都不合法则当作没有快照。 */
-    return items.length || parsed.items.length === 0 ? items : null
-  } catch {
-    return null
-  }
-}
-
-function writePublicCaseCache(items: OutsourcedCaseCard[]): void {
-  try {
-    if (typeof localStorage === 'undefined') return
-    localStorage.setItem(PUBLIC_CASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items }))
-  } catch {
-    // 隐私模式或配额不足：首屏退回请求结果即可，不影响功能
-  }
+try {
+  if (typeof localStorage !== 'undefined') localStorage.removeItem(PUBLIC_CASE_CACHE_KEY)
+} catch {
+  // 禁用本地存储时仍可正常按页读取案例。
 }
 
 /** 修改展示开关或置顶后清掉首页快照，避免回到首页或刷新时闪出旧列表。 */
@@ -67,10 +34,61 @@ export function invalidatePublicCaseCache(): void {
   if (loadedAdmin.value === false) {
     loaded.value = false
   }
+  publicCards.value = {}
+  publicTitles.value = {}
+  missingPublicTitles.clear()
+}
+
+/** Only cards reached through a grid page or carousel window are retained. */
+export function rememberPublicCaseCards(items: OutsourcedCaseCard[]): void {
+  const next = { ...publicCards.value }
+  for (const item of items) {
+    if (item?.protoId) {
+      next[item.protoId] = item
+      publicTitles.value[item.protoId] = item.title
+      missingPublicTitles.delete(item.protoId)
+    }
+  }
+  const ids = Object.keys(next)
+  for (const id of ids.slice(0, Math.max(0, ids.length - 100))) delete next[id]
+  publicCards.value = next
+}
+
+export async function ensurePublicCaseTitles(ids: string[]): Promise<void> {
+  const missing = [...new Set(ids.filter(id => /^p[1-9]\d*$/.test(id)))]
+    .filter(id => !publicTitles.value[id]
+      && !publicCards.value[id]
+      && !pendingPublicTitles.has(id)
+      && !missingPublicTitles.has(id))
+  for (let start = 0; start < missing.length; start += 50) {
+    const batch = missing.slice(start, start + 50)
+    batch.forEach(id => pendingPublicTitles.add(id))
+    try {
+      const found = await outsourcedCaseApi.publicTitles(batch)
+      publicTitles.value = { ...publicTitles.value, ...found }
+      for (const id of batch) {
+        if (found[id]) {
+          missingPublicTitles.delete(id)
+        } else {
+          missingPublicTitles.add(id)
+        }
+      }
+      for (const id of missingPublicTitles) {
+        if (missingPublicTitles.size <= 500) break
+        missingPublicTitles.delete(id)
+      }
+    } finally {
+      batch.forEach(id => pendingPublicTitles.delete(id))
+    }
+  }
+}
+
+export function publicCaseTitle(id: string): string {
+  return publicTitles.value[id] || ''
 }
 
 export const caseByProtoId = computed<Record<string, OutsourcedCaseCard>>(() => {
-  const map: Record<string, OutsourcedCaseCard> = {}
+  const map: Record<string, OutsourcedCaseCard> = { ...publicCards.value }
   for (const item of cases.value) map[item.protoId] = item
   return map
 })
@@ -251,11 +269,7 @@ export function invalidateCaseReplay(protoId?: string): void {
 let loadPromise: Promise<void> | null = null
 let loadPromiseAdmin = false
 const loadedAdmin = ref<boolean | null>(null)
-const cachedPublicCases = readPublicCaseCache()
-if (cachedPublicCases) {
-  cases.value = cachedPublicCases
-  loadedAdmin.value = false
-}
+// 旧版全量快照不再参与首页初始化；首页只保留分页和轮播实际访问的卡片。
 /** 首屏那次失败是否已经自动补过（只补一次，避免后端真挂时反复打） */
 let autoRetried = false
 let autoRetryTimer: ReturnType<typeof setTimeout> | null = null
@@ -292,7 +306,6 @@ export function loadOutsourcedCases(admin = false): Promise<void> {
   loadPromise = (async () => {
     try {
       cases.value = await outsourcedCaseApi.list(admin)
-      if (!admin) writePublicCaseCache(cases.value)
       loaded.value = true
       loadedAdmin.value = admin
       autoRetried = false

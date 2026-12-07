@@ -268,7 +268,7 @@ import { useMemberStore } from '@/stores/member'
 import { PERM } from '@/config/permissions'
 import { usePermission } from '@/hooks/usePermission'
 import { taskScope } from '@/stores/taskScope'
-import { caseDetail, ensureCaseDetail, loadCaseDicts, loadOutsourcedCases, publicOutsourcedCases } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseDetail, ensurePublicCaseTitles, loadCaseDicts } from '@/stores/outsourcedCases'
 import { buildCaseMaterialArchive, hasCaseMaterialFiles } from '@/utils/caseMaterialArchive'
 import { createAnalysisHooks } from '@/legacy/bridge/analysisHooks'
 import {
@@ -438,11 +438,7 @@ watch(
   { immediate: true },
 )
 
-const caseLibrary = computed(publicOutsourcedCases)
 let casesBooted = false
-watch(caseLibrary, (items) => {
-  if (casesBooted && items !== null) core.applyCaseLibrary(items)
-})
 
 /** 视图 → URL 路径（detail 要看当前题目 id） */
 function pathOf(view: string): string {
@@ -922,10 +918,21 @@ function applyRoute(path: string, force = false): void {
   else core.go(want)
 }
 
+// 工作台任务可能来自当前网格页之外；进入工作台后按编号补题名。
+watch(
+  [() => route.path, () => workTasks.value.map(task => task.protoId).join(',')],
+  () => {
+    if (route.path !== '/work') return
+    void ensurePublicCaseTitles(workTasks.value.map(task => task.protoId)).catch(() => undefined)
+  },
+  { immediate: true },
+)
+
 watch(
   () => route.path,
   (p) => {
     if (syncing || !casesBooted) return
+    if (p === '/') core.startPagedCaseCatalog()
     if (p === '/work' && !workHydrated) {
       // 从首页/成果页进工作台时才对账：首页不再为用不到的数据打接口。
       workHydrated = true
@@ -1057,16 +1064,16 @@ onMounted(async () => {
   mountPrototypeCss()
   ensureAnalysisStyles()
 
-  // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
-  void loadOutsourcedCases()
+  // 首页公开案例由网格页和置顶轮播分别按需查询。
+  core.enablePagedCaseCatalog()
   // 任务快照只有工作台用得上：直接以首页/成果页进入时不再请求会话扩展接口。
   let hydration: Promise<unknown> = Promise.resolve()
   if (route.path === '/work') {
     workHydrated = true
     hydration = hydrateTasks()
   }
-  core.applyCaseLibrary(caseLibrary.value)
   bootPrototype()
+  if (route.path === '/') core.startPagedCaseCatalog()
   // DOM 已可交互，等待工作台正文期间也允许立即切回首页。
   casesBooted = true
   if (route.path === '/work') {

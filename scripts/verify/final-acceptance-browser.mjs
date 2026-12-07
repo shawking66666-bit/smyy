@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { homedir } from 'node:os'
 import { createRequire } from 'node:module'
 
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
+const require = createRequire(path.join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json'))
 const { chromium } = require('playwright')
 
 const base = process.argv[2] || 'http://127.0.0.1:5196'
@@ -142,6 +143,10 @@ function fixtureFor(pathname) {
   if (pathname === '/api/smyy/cases' || pathname === '/api/smyy/admin/cases') {
     return { items: [caseCard], total: 1 }
   }
+  if (pathname === '/api/smyy/cases/paged' || pathname === '/api/smyy/cases/featured') {
+    return { items: [caseCard], total: 1, page: 1, size: 20 }
+  }
+  if (pathname === '/api/smyy/cases/titles') return { p3: caseCard.title }
   if (/^\/api\/smyy\/cases\/p\d+$/.test(pathname)) return caseDetail
   if (pathname === '/api/smyy/case-dicts') {
     return {
@@ -283,6 +288,7 @@ const titleSelectors = {
 
 const results = []
 const writes = []
+const caseGets = []
 const pageErrors = []
 let browser
 let page
@@ -398,6 +404,7 @@ try {
       return
     }
     const method = request.method().toUpperCase()
+    if (method === 'GET' && pathname.startsWith('/api/smyy/cases')) caseGets.push(url.pathname + url.search)
     if (method !== 'GET') {
       writes.push(`${method} ${pathname}`)
       if (method === 'POST' && /^\/api\/smyy\/cases\/[^/]+\/view$/.test(pathname)) {
@@ -585,6 +592,10 @@ try {
     && (navFocus.outlineStyle !== 'none' || navFocus.boxShadow !== 'none'), navFocus)
 
   record('验收期间无页面脚本异常', pageErrors.length === 0, pageErrors)
+  record('首页按页取案例且不再请求旧全量列表',
+    caseGets.some(path => path.startsWith('/api/smyy/cases/paged?'))
+      && caseGets.some(path => path.startsWith('/api/smyy/cases/featured?'))
+      && !caseGets.some(path => path === '/api/smyy/cases'), caseGets)
   const unexpectedWrites = writes.filter(item => !/^POST \/api\/smyy\/cases\/p\d+\/view$/.test(item))
   record('验收仅产生预期浏览计数写入', unexpectedWrites.length === 0, { writes, unexpectedWrites })
 } catch (error) {

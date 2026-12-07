@@ -20,7 +20,7 @@ import {
   initPrototype,
   installCarouselDrag,
 } from './core'
-import { stopCarousel } from './home'
+import { stopCarousel, stopPagedCaseCatalog } from './home'
 
 type Listener = [EventTarget, string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined]
 
@@ -76,6 +76,7 @@ export function bootPrototype(): void {
 /** 卸载：收掉全局监听（DOM 本身交给 Vue 销毁） */
 export function shutdownPrototype(): void {
   stopCarousel()
+  stopPagedCaseCatalog()
   releaseGlobalListeners()
   booted = false
 }

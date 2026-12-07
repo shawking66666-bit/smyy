@@ -200,9 +200,36 @@ export interface CaseDicts {
   problemCodes: string[]
   yearMin: number
   yearMax: number
+  years?: string[]
+}
+
+export interface PublicCasePage {
+  items: OutsourcedCaseCard[]
+  total: number
+  page: number
+  size: number
+}
+
+export interface PublicCaseQuery {
+  page: number
+  size: number
+  category?: string
+  problemType?: string
+  year?: string
 }
 
 export const outsourcedCaseApi = {
+  publicPage: (query: PublicCaseQuery, signal?: AbortSignal) =>
+    http.get<PublicCasePage>('/api/smyy/cases/paged', {
+      page: String(query.page), size: String(query.size), category: query.category || '',
+      problemType: query.problemType || '', year: query.year || '',
+    }, { signal, timeoutMs: 15_000 }),
+  featuredPage: (page: number, size: number, signal?: AbortSignal) =>
+    http.get<PublicCasePage>('/api/smyy/cases/featured', {
+      page: String(page), size: String(size),
+    }, { signal, timeoutMs: 15_000 }),
+  publicTitles: (ids: string[]) =>
+    http.get<Record<string, string>>('/api/smyy/cases/titles', { ids: ids.join(',') }),
   list: async (admin = false) => {
     const path = admin ? '/api/smyy/admin/cases' : '/api/smyy/cases'
     /* 案例库是首页首屏数据，不能等默认的 60 秒：15 秒拿不到就让调用方回落内置题库 */

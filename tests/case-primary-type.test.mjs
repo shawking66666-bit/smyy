@@ -47,6 +47,7 @@ test('首页仅显示一个主题型，忽略旧方法标签；缺少题型时�
     { id: 'p100', tag: '', title: '未归类案例', type: '', tags: ['不能作为题型'] },
   ]
   const render = load('const CASE_TAG_COLORS', 'export function useSample', 'renderGrid', {
+    pagedCatalogEnabled: false,
     filtered: () => problems, $: () => grid, esc: value => String(value), casePaymentLabel: () => '已解锁',
   })
   render()
@@ -88,7 +89,7 @@ test('管理页赛别直接取字典表，保存时原样提交', () => {
 test('后台题型覆盖内置案例旧标签，新案例保持同一映射规则', () => {
   const problems = []
   const builtin = { type: '机理建模', tags: ['偏微分方程', 'Robin 边界'] }
-  const apply = load('export function applyCaseLibrary', '/**\n * 浏览次数回写', 'applyCaseLibrary', {
+  const apply = load('function caseCardToProblem', '/**\n * 浏览次数回写', 'applyCaseLibrary', {
     PROBLEMS: problems, BASE_PROBLEMS: [], matchingBuiltinCase: c => c.protoId === 'p1' ? builtin : null,
     caseTagOf: c => c.tag, caseLevelOf: () => '本科', normalIntro: value => value || '', staticCaseCover: () => '',
     rebuildTaxonomy() {}, renderFilters() {}, renderCarousel() {}, renderGrid() {}, startCarousel() {},
