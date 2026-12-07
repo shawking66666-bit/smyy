@@ -345,8 +345,8 @@ import {
   type RechargeOrder,
 } from '@/api/member'
 import { useMemberStore } from '@/stores/member'
-import { loadOutsourcedCases } from '@/stores/outsourcedCases'
-import { ledgerRemarkText } from '@/utils/caseTitle'
+import { ensurePublicCaseTitles } from '@/stores/outsourcedCases'
+import { caseIdsInRemarks, ledgerRemarkText } from '@/utils/caseTitle'
 import { formatLocalMinute } from '@/utils/datetime'
 import { createInviteRegisterUrl } from '@/utils/memberInvite'
 
@@ -543,6 +543,7 @@ async function loadLedger(page = ledgerPage.value): Promise<void> {
   try {
     const result = await memberApi.ledger(page, LEDGER_PAGE_SIZE)
     ledger.value = result.items
+    void ensurePublicCaseTitles(caseIdsInRemarks(result.items.map(item => item.remark))).catch(() => undefined)
     ledgerPage.value = page
     ledgerTotal.value = result.total
   } catch (e) {
@@ -808,8 +809,6 @@ watch(
 )
 
 onMounted(async () => {
-  /* 台账备注要把案例编号换成真题名称，案例库得先在手上（已加载则直接用缓存） */
-  void loadOutsourcedCases()
   await store.ensureLoaded()
   const initialTab = tabs.find(item => item.key === route.query.tab)?.key ?? 'ledger'
   await Promise.all([switchTab(initialTab), loadRules(), loadChannels()])

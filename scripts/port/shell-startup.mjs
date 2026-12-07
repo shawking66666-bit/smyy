@@ -23,6 +23,10 @@ export function updateShellStartup(source) {
       '    if (syncing || !casesBooted) return\n    applyRoute(p)\n',
       '    if (syncing || !casesBooted) return\n    if (p === \'/work\' && !workHydrated) {\n      // 从首页/成果页进工作台时才对账：首页不再为用不到的数据打接口。\n      workHydrated = true\n      void Promise.race([\n        hydrateTasks(),\n        new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),\n      ]).then(() => {\n        if (shellMounted && !syncing && route.path === \'/work\') applyRoute(p)\n      })\n      return\n    }\n    applyRoute(p)\n',
     ],
+    [
+      '    if (syncing || !casesBooted) return\n    if (p === \'/work\' && !workHydrated) {',
+      '    if (syncing || !casesBooted) return\n    if (p === \'/\') core.startPagedCaseCatalog()\n    if (p === \'/work\' && !workHydrated) {',
+    ],
     ['onUnmounted(() => {', 'onUnmounted(() => {\n  shellMounted = false'],
   ]
   for (const [before, after] of changes) {
@@ -34,13 +38,24 @@ export function updateShellStartup(source) {
     if (source.split(before).length !== 2) throw new Error('外壳启动片段不匹配：' + before)
     source = source.replace(before, after)
   }
-  source = source.replace("import { loadOutsourcedCases, outsourcedCases }", "import { loadOutsourcedCases, publicOutsourcedCases }")
-  source = source.replace(/\/\*\*\n \* 案例库是异步到达的：[\s\S]*?\n\}\)\n/, `const caseLibrary = computed(publicOutsourcedCases)
-let casesBooted = false
-watch(caseLibrary, (items) => {
-  if (casesBooted && items !== null) core.applyCaseLibrary(items)
-})
-`)
+  source = source.replace(/import \{ loadOutsourcedCases, (?:outsourcedCases|publicOutsourcedCases) \} from '@\/stores\/outsourcedCases'\n/, '')
+  source = source.replace("import { caseDetail, ensureCaseDetail, loadCaseDicts }", "import { caseDetail, ensureCaseDetail, ensurePublicCaseTitles, loadCaseDicts }")
+  source = source.replace(/\/\*\*\n \* 案例库是异步到达的：[\s\S]*?\n\}\)\n/, 'let casesBooted = false\n')
+  source = source.replace(/const caseLibrary = computed\(publicOutsourcedCases\)[\s\S]*?\n\}\)\n/, 'let casesBooted = false\n')
+  if (!source.includes('// 工作台任务可能来自当前网格页之外')) {
+    source = source.replace('watch(\n  () => route.path,', `// 工作台任务可能来自当前网格页之外；进入工作台后按编号补题名。
+watch(
+  [() => route.path, () => workTasks.value.map(task => task.protoId).join(',')],
+  () => {
+    if (route.path !== '/work') return
+    void ensurePublicCaseTitles(workTasks.value.map(task => task.protoId)).catch(() => undefined)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => route.path,`)
+  }
   const start = source.includes('let shellMounted = true')
     ? source.indexOf('let shellMounted = true') : source.indexOf('onMounted(async () => {')
   const end = source.indexOf('  // 顺序要紧：先把对话贴回来', start)
@@ -53,16 +68,16 @@ onMounted(async () => {
   mountPrototypeCss()
   ensureAnalysisStyles()
 
-  // 首页和成果页直接使用现有案例，不等待无关的任务正文和网络请求。
-  void loadOutsourcedCases()
+  // 首页公开案例由网格页和置顶轮播分别按需查询。
+  core.enablePagedCaseCatalog()
   // 任务快照只有工作台用得上：直接以首页/成果页进入时不再请求会话扩展接口。
   let hydration: Promise<unknown> = Promise.resolve()
   if (route.path === '/work') {
     workHydrated = true
     hydration = hydrateTasks()
   }
-  core.applyCaseLibrary(caseLibrary.value)
   bootPrototype()
+  if (route.path === '/') core.startPagedCaseCatalog()
   // DOM 已可交互，等待工作台正文期间也允许立即切回首页。
   casesBooted = true
   if (route.path === '/work') {

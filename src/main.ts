@@ -6,7 +6,6 @@ import './styles/global.scss'
 
 import { useUserStore } from '@/stores/user'
 import { startAuthKeepalive } from '@/api/http'
-import { loadOutsourcedCases } from '@/stores/outsourcedCases'
 import { ensureAnalysisStyles } from '@/utils/analysis/styles'
 import { observeArtifactTrees } from '@/api/artifact'
 import { autoSaveAchievements } from '@/api/savedAchievements'
@@ -47,4 +46,3 @@ void useUserStore(pinia)
   .ensureRestored()
   .catch(() => undefined)
 startAuthKeepalive()
-void loadOutsourcedCases().catch(() => undefined)

@@ -440,9 +440,9 @@ import {
   type RuleItem,
   type RuleLogItem,
 } from '@/api/member'
-import { loadOutsourcedCases } from '@/stores/outsourcedCases'
+import { ensurePublicCaseTitles } from '@/stores/outsourcedCases'
 import { useMemberStore } from '@/stores/member'
-import { ledgerRemarkText } from '@/utils/caseTitle'
+import { caseIdsInRemarks, ledgerRemarkText } from '@/utils/caseTitle'
 import { formatLocalMinute } from '@/utils/datetime'
 
 type TabKey = 'ledger' | 'rules' | 'invite' | 'commission' | 'recharge' | 'team'
@@ -623,6 +623,7 @@ async function loadSummary(): Promise<void> {
 async function loadLedger(page = ledgerPage.value): Promise<void> {
   const data = await memberAdminApi.ledger(page, ledgerSize.value, ledgerApplied.userId, ledgerApplied.type)
   ledger.value = data.items
+  void ensurePublicCaseTitles(caseIdsInRemarks(data.items.map(item => item.remark))).catch(() => undefined)
   ledgerPage.value = page
   ledgerTotal.value = data.total
 }
@@ -962,8 +963,6 @@ async function createTeam(): Promise<void> {
 
 onMounted(async () => {
   try {
-    /* 台账备注里的案例编号要换成真题名称（案例库是名称来源，已加载则走缓存） */
-    void loadOutsourcedCases()
     // 只拉有权限的页签数据：没有 member:ledger:view 还去请求台账，后端会 403，
     // 页面一进来就报错，反而盖住了「没有权限」这个真实原因。
     const jobs: Promise<void>[] = []

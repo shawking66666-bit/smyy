@@ -10,7 +10,7 @@ const root = path.resolve(import.meta.dirname, '..')
 
 const mocks = {
   '@/data/problemStatement': 'export function builtinProblem() { return null }',
-  '@/stores/outsourcedCases': 'export function outsourcedCase() { return null }',
+  '@/stores/outsourcedCases': 'export function outsourcedCase() { return null } export function publicCaseTitle() { return "" }',
 }
 
 const bundled = await build({

@@ -690,7 +690,8 @@ async function loadPrevOutput(snapshot: PythonFile[], signal: AbortSignal): Prom
 async function currentCaseInputs(signal: AbortSignal): Promise<HandoffDataFile[]> {
   const caseId = protoId.value
   const managed = outsourcedCase(caseId)
-  if (!managed && handoff.value?.source !== 'case') return caseDataList.value
+  // 分页列表没有当前案例，不代表案例不存在；已知案例编号仍按需查询附件。
+  if (!managed && !/^p[1-9]\d*$/.test(caseId) && handoff.value?.source !== 'case') return caseDataList.value
 
   try {
     return caseInputFiles(await ensureCaseDetail(caseId, signal))

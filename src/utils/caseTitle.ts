@@ -1,5 +1,5 @@
 import { builtinProblem } from '@/data/problemStatement'
-import { outsourcedCase } from '@/stores/outsourcedCases'
+import { outsourcedCase, publicCaseTitle } from '@/stores/outsourcedCases'
 
 export const CASE_TITLE_MAX_LENGTH = 20
 export const CASE_TITLE_MAX_UNITS = CASE_TITLE_MAX_LENGTH * 2
@@ -44,7 +44,15 @@ export function caseTitleLimitMessage(title: string | null | undefined): string 
 export function caseTitleOf(protoId: string | null | undefined): string {
   const id = String(protoId ?? '').trim()
   if (!id) return ''
-  return outsourcedCase(id)?.title || builtinProblem(id)?.title || ''
+  return outsourcedCase(id)?.title || publicCaseTitle(id) || builtinProblem(id)?.title || ''
+}
+
+export function caseIdsInRemarks(remarks: Array<string | null | undefined>): string[] {
+  return [...new Set(remarks.flatMap((remark) => {
+    const text = String(remark ?? '').trim()
+    const prefix = REMARK_PREFIXES.find(value => text.startsWith(value))
+    return prefix ? [text.slice(prefix.length).trim()] : []
+  }).filter(Boolean))]
 }
 
 /** 备注里会带案例编号的前缀（与后端 SmyyMemberService 写入口径一致） */

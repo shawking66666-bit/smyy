@@ -12,6 +12,9 @@ import { casePaymentLabel } from '@/utils/memberPayment'
 import { mainContestName } from '@/utils/mainContestName'
 import { coverThumbnail } from '../../utils/coverThumbnail'
 import { clampCasePage, computeCaseGridLayout, isCaseLayoutPreference, readCaseLayoutPreference, saveCaseLayoutPreference } from './caseGridLayout'
+import { outsourcedCaseApi } from '@/api/outsourcedCases'
+import { rememberPublicCaseCards } from '@/stores/outsourcedCases'
+import { createPagedCarousel } from './pagedCarousel'
 
 export let CATS = ['全部','国赛','美赛MCM','美赛ICM'];
 
@@ -21,6 +24,7 @@ export let YEARS = ['全部','2026'];
 
 let DICT_CATS = [];
 let DICT_TYPES = [];
+let DICT_YEARS = [];
 
 /** 首页筛选栏同步接入 smyy_case_dict（无案例使用的新标签也保留在筛选项中）。 */
 export function applyCaseDicts(dicts){
@@ -31,8 +35,12 @@ export function applyCaseDicts(dicts){
   DICT_TYPES = Array.isArray(dicts.problemTypes)
     ? dicts.problemTypes.map(function(t){ return String(t||'').trim(); }).filter(Boolean)
     : [];
+  DICT_YEARS = Array.isArray(dicts.years) ? dicts.years.map(String).filter(Boolean) : [];
   rebuildTaxonomy();
-  if(typeof document!=='undefined' && $('filters')) renderFilters();
+  if(typeof document!=='undefined' && $('filters')) {
+    renderFilters();
+    if(pagedCatalogEnabled&&pagedCatalogStarted&&state.view==='home') renderGrid();
+  }
 }
 
 function caseLevelOf(category){
@@ -52,6 +60,7 @@ function rebuildTaxonomy(){
   var cats=['全部'], types=['全部'], years=['全部'];
   DICT_CATS.forEach(function(c){ if(c && cats.indexOf(c)<0) cats.push(c); });
   DICT_TYPES.forEach(function(t){ if(t && types.indexOf(t)<0) types.push(t); });
+  DICT_YEARS.forEach(function(y){ if(y && years.indexOf(y)<0) years.push(y); });
   PROBLEMS.forEach(function(p){
     const category = mainContestName(p.cat);
     if(category && cats.indexOf(category)<0) cats.push(category);
@@ -92,35 +101,26 @@ function syncCaseViews(list){
   }
 }
 
+function caseCardToProblem(c){
+    var builtin=matchingBuiltinCase(c);
+    var base=builtin||{};
+    return {
+      id:c.protoId, hasVideo:!!c.hasVideo, title:c.title||c.protoId, tag:caseTagOf(c),
+      cat:c.category||base.cat||'', year:String(c.year||base.year||''),
+      type:c.problemType||base.type||'', level:base.level||caseLevelOf(c.category),
+      desc:normalIntro(c.summary)||base.desc||'', tags:[c.problemType||base.type].filter(Boolean),
+      views:Number(c.viewCount||0), diff:base.diff||'', team:base.team||'3 人',
+      pinned:!!c.pinned, cover:base.cover||'chart', coverImage:c.coverImage?.trim()||'',
+      coverFallback:staticCaseCover(builtin), demo:base.demo
+    };
+}
+
 /** null 使用内置题库，空数组表示公共案例库为空。 */
 export function applyCaseLibrary(items){
   /* 内置题库里的 views 是旧静态值（几千次），只用于没接口时的演示数据。
      公共案例接口尚未返回时不能拿它冒充真实浏览量，先清零让卡片显示「新收录案例」；
      接口回来后下面的 views:Number(c.viewCount||0) 会覆盖成数据库真实值。 */
-  var list=items===null ? BASE_PROBLEMS.map(p => ({...p, views: 0})) : items.map(function(c){
-    var builtin=matchingBuiltinCase(c);
-    var base=builtin||{};
-    return {
-      id:c.protoId,
-      hasVideo:!!c.hasVideo,
-      title:c.title||c.protoId,
-      tag:caseTagOf(c),
-      cat:c.category||base.cat||'',
-      year:String(c.year||base.year||''),
-      type:c.problemType||base.type||'',
-      level:base.level||caseLevelOf(c.category),
-      desc:normalIntro(c.summary)||base.desc||'',
-      tags:[c.problemType||base.type].filter(Boolean),
-      views:Number(c.viewCount||0),
-      diff:base.diff||'',
-      team:base.team||'3 人',
-      pinned:!!c.pinned,
-      cover:base.cover||'chart',
-      coverImage:c.coverImage?.trim()||'',
-      coverFallback:staticCaseCover(builtin),
-      demo:base.demo
-    };
-  });
+  var list=items===null ? BASE_PROBLEMS.map(p => ({...p, views: 0})) : items.map(caseCardToProblem);
   /* 案例列表可能被重复应用（首屏预取回来、浏览数更新）。内容没变就不重画，
      否则封面 <img> 会整块重建，预置封面/空白帧又会闪一次。 */
   var signature=JSON.stringify(list.map(function(p){
@@ -209,10 +209,13 @@ export function pcardHTML(p, deferred=false){
 export let CAR =[];
 
 export let carIdx =0, carPer=3, carMax=0, carStep=312, carTimer=null;
+let pagedCatalogEnabled=false;
+let pagedCarousel=null;
 
 var carOffset=0, carWrapping=false;
 
 export function renderCarousel(){
+  if(pagedCatalogEnabled){ pagedCarousel?.render(); return; }
   var tr=$('car-track');
   if(!tr) return;
   var current=CAR[carIdx]?.id;
@@ -234,6 +237,7 @@ export function renderCarousel(){
 }
 
 export function carMeasure(){
+  if(pagedCatalogEnabled){ pagedCarousel?.measure(); return; }
   var v=$('car-view'), tr=$('car-track');
   var first=tr?.firstElementChild;
   if(v?.clientWidth && first){
@@ -258,6 +262,7 @@ function renderCarouselTrack(tr){
 }
 
 export function refreshCarouselSize(){
+  if(pagedCatalogEnabled){ pagedCarousel?.measure(); pagedCarousel?.render(); return; }
   var tr=$('car-track');
   if(!tr) return;
   var step=carStep, per=carPer;
@@ -315,6 +320,7 @@ function carRenderDots(){
 }
 
 export function carRender(animate){
+  if(pagedCatalogEnabled){ pagedCarousel?.render(); return; }
   carRenderPosition(carOffset+carIdx,animate);
   carRenderDots();
 }
@@ -332,25 +338,32 @@ function carSnap(index){
 }
 
 export function carGo(i){
+  if(pagedCatalogEnabled){ void pagedCarousel?.go(i); return; }
   if(!carMax||carWrapping||$('car-track').classList.contains('grabbing')) return;
   carSnap(i);
   startCarousel();
 }
 
 export function carMove(d){
+  if(pagedCatalogEnabled){ void pagedCarousel?.move(d); return; }
   carGo(carIdx+d);
 }
 
 export function startCarousel(){
+  if(pagedCatalogEnabled){ pagedCarousel?.start(); return; }
   stopCarousel();
   var view=$('car-view');
   if(!view||!carMax||state.view!=='home'||view.matches(':hover')||document.querySelector('.member-payment-confirm')) return;
   carTimer=setInterval(function(){ carMove(1); },3800);
 }
 
-export function stopCarousel(){ if(carTimer){clearInterval(carTimer);carTimer=null;} }
+export function stopCarousel(){
+  if(pagedCatalogEnabled) pagedCarousel?.stop();
+  if(carTimer){clearInterval(carTimer);carTimer=null;}
+}
 
 export function installCarouselDrag(){
+  if(pagedCatalogEnabled){ pagedCarousel?.install(); return; }
   var v=document.getElementById('car-view');
   var tr=document.getElementById('car-track');
   if(!v||!tr) return;
@@ -466,9 +479,99 @@ function caseTagStyle(problem){
 
 let casePage=1;
 let casePageSize=20;
+let gridItems=[];
+let gridTotal=0;
+let gridLoaded=false;
+let gridError='';
+let gridKey='';
+let gridRequestNumber=0;
+let gridAbort=null;
+let pagedCatalogStarted=false;
+const loadedProblems=new Map();
 let caseLayoutPreference=readCaseLayoutPreference();
 let observedCaseGrid=null;
 let caseGridObserver=null;
+
+function rememberCatalogCards(items){
+  rememberPublicCaseCards(items);
+  for(const card of items){
+    const problem=caseCardToProblem(card);
+    loadedProblems.delete(problem.id);
+    loadedProblems.set(problem.id,problem);
+  }
+  while(loadedProblems.size>100) loadedProblems.delete(loadedProblems.keys().next().value);
+  PROBLEMS.length=0;
+  loadedProblems.forEach(problem=>PROBLEMS.push(problem));
+}
+
+export function enablePagedCaseCatalog(){
+  stopPagedCaseCatalog();
+  pagedCatalogEnabled=true;
+  pagedCatalogStarted=false;
+  gridItems=[]; gridTotal=0; gridLoaded=false; gridError=''; gridKey='';
+  gridAbort?.abort(); loadedProblems.clear(); PROBLEMS.length=0;
+  pagedCarousel=createPagedCarousel({
+    toProblem:caseCardToProblem,
+    cardHTML:pcardHTML,
+    loadCovers:function(track,position,count){ carPer=count; loadCarouselCovers(track,position); },
+    isHome:function(){ return state.view==='home'; },
+    onState:function(index,max,count,step){ carIdx=index; carMax=max; carPer=count; carStep=step; },
+    onCards:rememberCatalogCards
+  });
+}
+
+export function stopPagedCaseCatalog(){
+  gridAbort?.abort();
+  gridRequestNumber++;
+  pagedCarousel?.destroy();
+  pagedCarousel=null;
+  caseGridObserver?.disconnect();
+  observedCaseGrid=null;
+  pagedCatalogStarted=false;
+}
+
+export function startPagedCaseCatalog(){
+  if(!pagedCatalogEnabled) return;
+  if(pagedCatalogStarted){
+    void pagedCarousel?.retryIfFailed?.();
+    return;
+  }
+  pagedCatalogStarted=true;
+  renderGrid();
+  void pagedCarousel.init();
+}
+
+function requestGridPage(layout){
+  const query={
+    page:casePage, size:layout.pageSize,
+    category:state.cat==='全部'?'':state.cat,
+    problemType:state.type==='全部'?'':state.type,
+    year:state.year==='全部'?'':state.year
+  };
+  const key=JSON.stringify(query);
+  if(key===gridKey) return;
+  gridKey=key;
+  gridAbort?.abort();
+  const controller=new AbortController();
+  gridAbort=controller;
+  const number=++gridRequestNumber;
+  gridItems=[]; gridLoaded=false; gridError='';
+  void outsourcedCaseApi.publicPage(query,controller.signal).then(response=>{
+    if(number!==gridRequestNumber) return;
+    gridTotal=Number(response.total)||0;
+    const clamped=clampCasePage(casePage,gridTotal,layout.pageSize);
+    if(clamped!==casePage){ casePage=clamped; gridKey=''; renderGrid(); return; }
+    gridItems=response.items.map(caseCardToProblem);
+    rememberCatalogCards(response.items);
+    gridLoaded=true;
+    renderGrid();
+  }).catch(error=>{
+    if(number!==gridRequestNumber||controller.signal.aborted) return;
+    gridError=error instanceof Error ? error.message : '案例加载失败';
+    gridLoaded=true;
+    renderGrid();
+  });
+}
 
 function ensureCaseLayoutControl(grid){
   if(!grid.parentElement) return null;
@@ -522,10 +625,11 @@ function updateCaseGridScrollbar(grid){
 }
 
 function observeCaseGrid(grid){
-  if(typeof ResizeObserver==='undefined'||observedCaseGrid===grid) return;
+  if(!grid||grid.isConnected===false||typeof ResizeObserver==='undefined'||observedCaseGrid===grid) return;
   caseGridObserver?.disconnect();
   observedCaseGrid=grid;
   caseGridObserver=new ResizeObserver(function(){
+    if(pagedCatalogEnabled && state.view!=='home') return;
     const layout=computeCaseGridLayout(grid.clientWidth||0,caseLayoutPreference);
     if(layout.pageSize!==casePageSize) renderGrid();
     else { updateCaseGridWidth(grid,layout); updateCaseGridScrollbar(grid); }
@@ -556,20 +660,27 @@ function paginationHTML(total,pages){
 
 export function renderGrid(){
   var grid=$('grid');
+  if(!grid||grid.isConnected===false) return;
+  if(pagedCatalogEnabled&&(!pagedCatalogStarted||state.view!=='home')) return;
   observeCaseGrid(grid);
   var layout=computeCaseGridLayout(grid.clientWidth||0,caseLayoutPreference);
   var toolbar=ensureCaseLayoutControl(grid);
   updateCaseLayoutControl(toolbar,layout);
   var nextPageSize=layout.pageSize;
   casePageSize=nextPageSize;
-  var list=filtered();
-  if(!list.length){ casePage=1; grid.innerHTML='<div style="padding:40px;text-align:center;color:#8A9AAD">该筛选条件下暂无赛题</div>'; return; }
-  var pages=Math.ceil(list.length/casePageSize);
-  casePage=clampCasePage(casePage,list.length,casePageSize);
+  if(pagedCatalogEnabled && gridLoaded && gridTotal) casePage=clampCasePage(casePage,gridTotal,casePageSize);
+  if(pagedCatalogEnabled) requestGridPage(layout);
+  var list=pagedCatalogEnabled ? gridItems : filtered();
+  var total=pagedCatalogEnabled ? gridTotal : list.length;
+  if(pagedCatalogEnabled&&!gridLoaded){ grid.innerHTML='<div class="case-grid-message">案例加载中…</div>'; return; }
+  if(pagedCatalogEnabled&&gridError){ grid.innerHTML='<div class="case-grid-message">案例加载失败：'+esc(gridError)+' <button type="button" data-case-retry>重试</button></div>'; grid.onclick=function(e){ if(e.target.closest('[data-case-retry]')){ gridKey=''; renderGrid(); void pagedCarousel?.retryIfFailed?.(); } }; return; }
+  if(!list.length){ if(!pagedCatalogEnabled) casePage=1; grid.innerHTML='<div class="case-grid-message">该筛选条件下暂无赛题</div>'; return; }
+  var pages=Math.ceil(total/casePageSize);
+  if(!pagedCatalogEnabled) casePage=clampCasePage(casePage,total,casePageSize);
   var start=(casePage-1)*casePageSize;
   const gridWidth=caseLayoutPreference==='auto' ? '' : 'width:'+layout.gridWidth+'px;';
   grid.innerHTML='<div class="case-grid-viewport" tabindex="0" role="region" aria-label="案例列表，左右滚动查看更多">'+
-    '<div class="case-grid-cards" style="grid-template-columns:repeat('+layout.columns+',minmax(0,1fr));'+gridWidth+'">'+list.slice(start,start+casePageSize).map(function(p){
+      '<div class="case-grid-cards" style="grid-template-columns:repeat('+layout.columns+',minmax(0,1fr));'+gridWidth+'">'+(pagedCatalogEnabled?list:list.slice(start,start+casePageSize)).map(function(p){
     return '<button class="gcard" data-pay-case="'+esc(p.id)+'" onclick="openDetail(\''+p.id+'\')">'+
       '<div class="top">'+
         (p.hasVideo?'<span class="case-video-badge">讲解视频</span>':'')+
@@ -582,7 +693,8 @@ export function renderGrid(){
     '</button>';
   }).join('')+'</div></div>'+
     '<div class="case-grid-scroll-control" hidden><input type="range" min="0" max="1000" value="0" aria-label="横向浏览案例"></div>'+
-    paginationHTML(list.length,pages);
+    paginationHTML(total,pages);
+  if(typeof grid.querySelector!=='function') return;
   const viewport=grid.querySelector('.case-grid-viewport');
   const slider=grid.querySelector('.case-grid-scroll-control input');
   slider.addEventListener('input',function(){

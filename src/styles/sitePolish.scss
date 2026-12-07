@@ -20,6 +20,9 @@
   .hero p.sub { color: var(--ink-2); text-wrap: pretty; }
   .hero-badge { background: #fff; border-color: var(--line); box-shadow: none; color: var(--teal-700); font-weight: 600; }
   .hero-reco { margin-top: 36px; }
+  .car-position { color: var(--ink-3); font-size: 12px; font-weight: 600; }
+  .case-grid-message { padding: 40px; text-align: center; color: var(--ink-3); }
+  .case-grid-message button { margin-left: 8px; color: var(--teal-700); cursor: pointer; }
   .composer { border-color: var(--c-line-strong); box-shadow: 0 6px 24px rgb(11 110 104 / 7%); }
   .composer:focus-within { border-color: var(--teal-600); box-shadow: 0 0 0 3px rgb(18 165 148 / 12%); }
   .composer textarea::placeholder { color: var(--c-muted); }

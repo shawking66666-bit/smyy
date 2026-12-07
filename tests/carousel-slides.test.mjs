@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CAROUSEL_PINNED_MAX, carouselItems, carouselSlides } from '../src/legacy/prototype/carouselSlides.mjs'
+import { carouselItems, carouselSlides } from '../src/legacy/prototype/carouselSlides.mjs'
 
 test('does not duplicate cards when all cases fit in the carousel', () => {
   assert.deepEqual(carouselSlides(['p3'], 3), ['p3'])
@@ -14,10 +14,10 @@ test('adds wraparound clones only when the carousel can move', () => {
   )
 })
 
-test('caps pinned carousel items and hides carousel when none are pinned', () => {
-  const pinned = Array.from({ length: CAROUSEL_PINNED_MAX + 8 }, (_, index) => ({ id: `p${index}`, pinned: true }))
-  assert.equal(carouselItems(pinned).length, CAROUSEL_PINNED_MAX)
-  assert.equal(carouselItems(pinned).at(-1).id, `p${CAROUSEL_PINNED_MAX - 1}`)
+test('keeps all pinned carousel items and hides carousel when none are pinned', () => {
+  const pinned = Array.from({ length: 20 }, (_, index) => ({ id: `p${index}`, pinned: true }))
+  assert.equal(carouselItems(pinned).length, 20)
+  assert.equal(carouselItems(pinned).at(-1).id, 'p19')
 
   const plain = Array.from({ length: 9 }, (_, index) => ({ id: `p${index}`, pinned: false }))
   assert.deepEqual(carouselItems(plain), [])
