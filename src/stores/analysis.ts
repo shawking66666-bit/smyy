@@ -1473,6 +1473,7 @@ export async function refreshSessionGate(threadId: string, caseId: string): Prom
 /** 停止盯（缺省=全部停止）。任务被清掉时必须调，否则会一直拉着一条 SSE 连接 */
 export function unwatchSession(threadId?: string): void {
   stopConversationRecovery()
+  pendingConversationReceipt = null
   if (threadId) {
     watched.delete(threadId)
     shownGates.delete(threadId)
@@ -1489,13 +1490,28 @@ export function unwatchSession(threadId?: string): void {
 }
 
 let stopConversationRecovery = (): void => {}
+interface ConversationReceipt {
+  threadId: string
+  runId: string
+  onAccepted: () => void
+}
+let pendingConversationReceipt: ConversationReceipt | null = null
+
+function acceptConversationReceipt(threadId: string, runId: string): void {
+  const receipt = pendingConversationReceipt
+  if (!receipt || receipt.threadId !== threadId || receipt.runId !== runId) return
+  pendingConversationReceipt = null
+  receipt.onAccepted()
+}
 
 /** 恢复已有会话仅消费事件，不向智能体补发用户消息。 */
-export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
+export function reconnectConversation(c: CaseRef, box: HTMLElement | null, receipt?: Omit<ConversationReceipt, 'threadId'>): void {
   stopConversationRecovery()
   const scopeSignal = taskScopeSignal()
   const threadId = threadOf(c.caseId)
-  const host = box.closest?.('.msg')?.parentElement
+  if (receipt) pendingConversationReceipt = { threadId, ...receipt }
+  else if (pendingConversationReceipt?.threadId !== threadId) pendingConversationReceipt = null
+  const host = box?.closest?.('.msg')?.parentElement
   let stopped = false
   let begun = false
   stopConversationRecovery = () => { stopped = true }
@@ -1508,6 +1524,10 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
     isStopped,
     onEvents(events) {
       if (!events.length) return
+      for (const event of events) {
+        if (event.type === 'RUN_STARTED') acceptConversationReceipt(threadId, String(event.runId ?? ''))
+      }
+      if (!box) return
       if (!begun) {
         const run = events.find(event => event.type === 'RUN_STARTED')
         if (run && box.dataset.runId && box.dataset.runId !== run.runId) {
@@ -1527,7 +1547,12 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
       ])
       if (isStopped()) return
       if (transcriptResult.status === 'fulfilled' && !transcriptResult.value.stale) {
-        reconcileWorkbenchTranscript(box, transcriptResult.value.messages, { mode: 'reconnect', host })
+        const receipt = pendingConversationReceipt
+        if (receipt?.threadId === threadId && transcriptResult.value.messages.some(message =>
+          message.role === 'user' && message.id === `u-${receipt.runId}`)) {
+          acceptConversationReceipt(threadId, receipt.runId)
+        }
+        if (box) reconcileWorkbenchTranscript(box, transcriptResult.value.messages, { mode: 'reconnect', host })
       }
       await rebuildGateFor(threadId)
       if (isStopped()) return
@@ -1537,6 +1562,10 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
         state.status = 'idle'
         state.harvesting = false
         agentWaiting('chat')
+      } else if (pendingConversationReceipt?.threadId === threadId) {
+        state.status = 'running'
+        state.harvesting = true
+        agentRecover('chat', { detail: '连接已中断 正在核对原消息是否受理并同步后台输出' })
       } else if (busy === true || action === 'CONTINUE' || (busy === null && !isSettledAction(action || ''))) {
         state.status = 'running'
         state.harvesting = true
@@ -1545,9 +1574,19 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement): void {
       } else {
         state.status = state.outcome ? 'done' : 'idle'
         state.harvesting = false
-        if (begun) { liveClose(box); liveRender(box) }
+        if (begun && box) { liveClose(box); liveRender(box) }
         if (state.gate) agentWaiting('chat')
         else agentDone('chat', '本轮已结束 后续回复仍会自动同步')
+      }
+      const message = box?.closest<HTMLElement>('.msg')
+      if (message?.dataset.receiptPending === 'true') {
+        const heading = message.querySelector('.an-head h4')
+        const caption = message.querySelector('.an-head > .src-note')
+        const confirming = pendingConversationReceipt?.threadId === threadId
+        if (heading) heading.textContent = confirming ? '正在核对受理' : state.gate ? '等待你的确认'
+          : state.status === 'running' ? '正在同步后台输出' : '智能体回复'
+        if (caption) caption.textContent = confirming ? '正在核对原消息 请勿重复发送'
+          : state.status === 'running' ? '已接回原会话 后续输出会自动同步' : '已接回原会话'
       }
     },
   }, FOLLOW_POLL_MS)
@@ -2304,6 +2343,8 @@ export interface AskResult {
   /** 没成功的原因（ok=true 时为空串） */
   note: string
   retryGate?: boolean
+  /** 原消息的受理情况尚待只读核对，不应提供失败重试。 */
+  pending?: boolean
 }
 
 /**
@@ -2436,8 +2477,10 @@ export interface AskOptions {
 
 export async function askAgent(ref: CaseRef, text: string, options: AskOptions = {}): Promise<AskResult> {
   stopConversationRecovery()
+  pendingConversationReceipt = null
   const question = String(text ?? '').trim()
   if (!question) return { ok: false, text: '', note: '没有输入内容' }
+  state.skipped = false
 
   const task = taskForCase(ref.caseId)
   const taskHandle = task ? captureTask(task.id) : null
@@ -2508,6 +2551,8 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
 
   let receiptTimer: number | undefined
   let receiptTimedOut = false
+  const receiptController = new AbortController()
+  const initialStreamSignal = AbortSignal.any([ctl.signal, receiptController.signal])
   const clearReceiptTimer = (): void => {
     window.clearTimeout(receiptTimer)
     receiptTimer = undefined
@@ -2573,9 +2618,9 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         try {
           receiptTimer = window.setTimeout(() => {
             receiptTimedOut = true
-            ctl.abort()
+            receiptController.abort()
           }, RECEIPT_TIMEOUT_MS)
-          res = await runAgui(AGENT_ID, body, ctl.signal)
+          res = await runAgui(AGENT_ID, body, initialStreamSignal)
           break
         } catch (e) {
           if (!isSessionBusyError(e) || attempt >= ASK_RETRY_MAX) throw e
@@ -2585,7 +2630,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         }
       }
       askWaitNote = ''
-      await parseAguiStream(res, handle, ctl.signal)
+      await parseAguiStream(res, handle, initialStreamSignal)
     }
 
     await sendOnce()
@@ -2724,6 +2769,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         : ''
       const note = (poisoned ? '智能体还有未处理的确认，这句话没有发出。请先检查右栏闸门；若卡片没有显示，请刷新后核对这条会话。' : humanizeFailure(streamError)) + (tail ? '（' + tail + '）' : '') + degradedHintFor(streamError, degradedProbe)
       agentFailed('chat', note)
+      if (!state.skipped && !ctl.signal.aborted && liveBox) reconnectConversation(ref, liveBox)
       return {
         ok: false,
         text: out,
@@ -2773,36 +2819,18 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
       return { ok: false, text: out, note: '本次接收已停止 已完成的动作仍保留' }
     }
     liveClose(liveBox)
-    const raw = receiptTimedOut
-      ? `后端在 ${RECEIPT_TIMEOUT_MS / 1000} 秒内没有确认受理，本次已停止等待。请求可能已到达后台，请先核对会话状态再决定是否重发。`
-      : e instanceof Error ? e.message : '调用失败'
-    /* 网络 / 网关中断：同样先跟随再判失败 */
-    if (isTransportFailure(raw) && !ctl.signal.aborted && !state.skipped) {
-      state.harvesting = true
-      agentBackground('chat', '连接中断，正在跟随后台推进…')
-      try {
-        await followSession({
-          caseId: ref.caseId,
-          threadId,
-          since: Date.now() - 5000,
-          isStopped: () => state.skipped || ctl.signal.aborted,
-          liveBox,
-          onEvent: (ev) => handle(ev),
-          maxWaitMs: TRANSPORT_FOLLOW_MS,
-        })
-      } catch {
-        /* 跟随失败不掩盖原始错误 */
-      } finally {
-        if (!scopeSignal.aborted) state.harvesting = false
-      }
-      if (scopeSignal.aborted) return { ok: false, text: out, note: '本页已停止接收' }
-      if (out.trim()) {
-        agentDone('chat', '连接中断后，后台继续输出已完成')
-        return { ok: true, text: out, note: '' }
-      }
+    const raw = e instanceof Error ? e.message : '调用失败'
+    const transportFailed = e instanceof ApiError && [0, 408, 502, 503, 504].includes(e.status)
+    if ((receiptTimedOut || transportFailed || isTransportFailure(raw)) && !ctl.signal.aborted && !state.skipped) {
+      const note = '连接中断 正在自动核对原消息的受理情况并同步后台输出 请勿重复发送'
+      reconnectConversation(ref, liveBox, { runId, onAccepted: () => {
+        if (!scopeSignal.aborted && !options.signal?.aborted) options.onAccepted?.()
+      } })
+      return { ok: false, text: out, note, pending: true }
     }
     const note = humanizeFailure(raw)
     agentFailed('chat', note)
+    if (!state.skipped && !ctl.signal.aborted && liveBox) reconnectConversation(ref, liveBox)
     return { ok: false, text: out, note }
   } finally {
     clearReceiptTimer()

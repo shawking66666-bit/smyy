@@ -1,0 +1,39 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>整题分析</title><!--S2:STYLES--></head><body>
+<header class="topbar"><div class="brand"><span class="brand-icon"><svg viewBox="0 0 24 24"><path d="M3 17V7h11v10 M14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></span>数模演易<span class="divider"></span><span class="brand-small">真实赛题 · 整题分析</span></div></header>
+<main id="main">
+
+<section class="intro"><div><div class="contest" id="contest"><!--TODO_DEMO 赛事与题号--></div><h1 id="headline"><!--TODO_DEMO 一句话结论--></h1><p id="subline"><!--TODO_DEMO 数据规模与核心矛盾--></p></div></section>
+
+<div class="workspace">
+<section class="scene-card">
+<div class="scene-toolbar">
+  <div><span class="status-dot"></span><span id="scene-title">主图</span></div>
+  <div class="scene-tools">
+    <button id="drive-play" class="quiet" aria-pressed="false">推进</button>
+    <button id="lowmotion" class="quiet" aria-pressed="false">低动效</button>
+    <button id="reset-state" class="quiet">复位</button>
+  </div>
+</div>
+<div class="drive-bar">
+  <label for="driver" id="driver-label">驱动量</label>
+  <input type="range" id="driver" min="0" max="1" step="0.001" value="0">
+  <output id="driver-out" for="driver"></output>
+</div>
+<div class="scene-wrap"><svg id="scene" viewBox="0 0 980 520" role="img" aria-label="本题主图"></svg></div>
+<div class="scene-summary" id="scene-summary"></div>
+<p class="scene-note" id="scene-note"></p>
+</section>
+
+<aside class="controls">
+<section class="control-section"><div class="control-title">分析阶段 <span>每问一段</span></div><div class="segmented" id="stage-set"></div></section>
+<div class="insight" aria-live="polite"><span></span><div><h2 id="insight-title"></h2><p id="insight-text"></p></div></div>
+</aside>
+</div>
+
+<section class="walkthrough"><button id="play" class="play-button"><svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z"/></svg><span>播放整题分析</span></button><div class="narration"><span id="story-label"></span><p id="story-text"></p><div class="progress"><i id="story-progress"></i></div></div><button id="replay" class="icon-button" aria-label="重播"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 6.1 M3 4v7h7"/></svg></button></section>
+
+<footer><span>数据事实与模型假设已分开标注</span><span>这是整题机制分析，不是完整参赛解答</span></footer>
+</main>
+
+<script id="model-data" type="application/json"><!--S2:DATA--></script><!--S2:VENDORS--><!--S2:SCRIPTS-->
+</body></html>

@@ -19,7 +19,7 @@
 - 原生数学环境 `equation/align` 配合 `label/ref`，图题在下、表题在上。沿用逐问结构与各节最低完成标准。Markdown 中保留既有 `$$`/编号格式用于现有静态审查，TeX 不重复加号。
 - 图表只来自题面/facts 或通过 S4 的证据，矢量 PDF/清晰 PNG；不运行求解器补结果，不从动画截图取得结果。
 - 结果片段可由已核验来源生成后 `input` 引入；生成件不手改。普通文本中的 `% & _ #` 等转义，数学内容保留 TeX 语法。
-- 参考文献默认 `references_mode=empty`，仅保留标题且节下留空；正文不生成文献编号、待引、待补文字或检索关键词，`references=[]`、`reference_keywords=[]`。来源证据保存在支撑台账；只有用户后续明确要求补充时才使用 `user_provided` 并核验真实条目。留空不阻断交付，也不代表参赛引用要求已完成。附录待用户填写与真实 AI 使用说明仍保留。
+- 参考文献默认 `references_mode=verified_auto`：通过 `search_refs.py` 检索并 `--verify` 核验后填入 `paper_spec.json`，正文以 `\cite{key}`/`\upcite{key}` 引用，由 `build_paper.py` 自动生成国赛 `thebibliography`；严禁编造文献。仅离线不可检索或用户明确要求留空时退回 `empty`（留空标题、`references=[]`）。附录待用户填写与真实 AI 使用说明仍保留。
 
 ## 构建与检查
 

@@ -70,8 +70,8 @@ export interface FollowTick {
 
 /** 该不该收工；null = 继续跟 */
 export function followStopReason(t: FollowTick): FollowStopReason | null {
-  if (t.ledgerOk && isSettledAction(t.nextAction)) return 'settled'
   if (t.busy === true) return null
+  if (t.ledgerOk && isSettledAction(t.nextAction)) return 'settled'
   // 父会话空闲或旧接口字段缺失，都不能推翻本会话有效的继续推进台账。
   if (t.ledgerOk && t.nextAction === NEXT_CONTINUE) return null
   if (t.busy === false) {

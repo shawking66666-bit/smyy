@@ -36,8 +36,39 @@
 \ClassError{mcmthesis}{You must use the `xelatex' driver\MessageBreak Please choose `xelatex'}{%
 Just choose `xelatex', no `pdflatex' or `latex' and so on.}
 \fi
-% 支持中文的 ctex 宏包
-\RequirePackage{ctex}
+% 支持中文的 ctex 宏包（禁用随系统漂移的默认字体集，由下方跨平台字体链统一接管）
+\RequirePackage[fontset=none]{ctex}
+\IfFontExistsTF{FandolSong-Regular.otf}{%
+  \setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf,ItalicFont=FandolKai-Regular.otf]%
+  \setCJKsansfont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]%
+  \setCJKmonofont{FandolFang-Regular.otf}%
+  \setCJKfamilyfont{zhsong}{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]%
+  \setCJKfamilyfont{zhhei}{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]%
+  \setCJKfamilyfont{zhkai}{FandolKai-Regular.otf}%
+  \setCJKfamilyfont{zhfs}{FandolFang-Regular.otf}%
+}{%
+  \IfFontExistsTF{SimSun}{%
+    \setCJKmainfont{SimSun}[AutoFakeBold=2.5,ItalicFont=KaiTi]%
+    \setCJKsansfont{SimHei}[AutoFakeBold=2.5]%
+    \setCJKmonofont{FangSong}%
+    \setCJKfamilyfont{zhsong}{SimSun}[AutoFakeBold=2.5]%
+    \setCJKfamilyfont{zhhei}{SimHei}[AutoFakeBold=2.5]%
+    \setCJKfamilyfont{zhkai}{KaiTi}%
+    \setCJKfamilyfont{zhfs}{FangSong}%
+  }{%
+    \setCJKmainfont{Songti SC}[BoldFont=Songti SC Bold,ItalicFont=Kaiti SC]%
+    \setCJKsansfont{Heiti SC}%
+    \setCJKmonofont{STFangsong}%
+    \setCJKfamilyfont{zhsong}{Songti SC}[BoldFont=Songti SC Bold]%
+    \setCJKfamilyfont{zhhei}{Heiti SC}%
+    \setCJKfamilyfont{zhkai}{Kaiti SC}%
+    \setCJKfamilyfont{zhfs}{STFangsong}%
+  }%
+}
+\providecommand*{\songti}{\CJKfamily{zhsong}}
+\providecommand*{\heiti}{\CJKfamily{zhhei}}
+\providecommand*{\kaishu}{\CJKfamily{zhkai}}
+\providecommand*{\fangsong}{\CJKfamily{zhfs}}
 % 页面布局
 \RequirePackage{geometry}
 % 数学宏包
@@ -151,11 +182,44 @@ Just choose `xelatex', no `pdflatex' or `latex' and so on.}
 	{\mcm@endoldtabular\egroup}
 % 每行缩进两个汉字
 \setlength\parindent{2em}
-% 设置字体
-\setmainfont{Times New Roman}
-%\setmonofont{Courier New}
-\setsansfont{Arial} 
-\newcommand*{\kai}{\kaishu} 
+% 设置字体（优先使用 TeX Live 跨平台字体，确保 Windows/macOS/Linux 断行与页数一致）
+\IfFontExistsTF{texgyretermes-regular.otf}{%
+  \setmainfont{texgyretermes-regular.otf}[
+    BoldFont=texgyretermes-bold.otf,
+    ItalicFont=texgyretermes-italic.otf,
+    BoldItalicFont=texgyretermes-bolditalic.otf]%
+}{%
+  \IfFontExistsTF{Times New Roman}{%
+    \setmainfont{Times New Roman}%
+  }{%
+    \setmainfont{Latin Modern Roman}%
+  }%
+}
+\IfFontExistsTF{texgyreheros-regular.otf}{%
+  \setsansfont{texgyreheros-regular.otf}[
+    BoldFont=texgyreheros-bold.otf,
+    ItalicFont=texgyreheros-italic.otf,
+    BoldItalicFont=texgyreheros-bolditalic.otf]%
+}{%
+  \IfFontExistsTF{Arial}{%
+    \setsansfont{Arial}%
+  }{%
+    \setsansfont{Latin Modern Sans}%
+  }%
+}
+\IfFontExistsTF{texgyrecursor-regular.otf}{%
+  \setmonofont{texgyrecursor-regular.otf}[
+    BoldFont=texgyrecursor-bold.otf,
+    ItalicFont=texgyrecursor-italic.otf,
+    BoldItalicFont=texgyrecursor-bolditalic.otf]%
+}{%
+  \IfFontExistsTF{Courier New}{%
+    \setmonofont{Courier New}%
+  }{%
+    \setmonofont{Latin Modern Mono}%
+  }%
+}
+\newcommand*{\kai}{\kaishu}
 \newcommand*{\song}{\songti}
 
 \renewcommand\normalsize{%

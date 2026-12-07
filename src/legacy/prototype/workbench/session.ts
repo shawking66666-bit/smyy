@@ -209,9 +209,10 @@ export function resumeAssetsSoon(t){
          收尾时被调过，走恢复这条路没人建卡 —— 盘上明明有产物，右栏却一直空着
          （刷新后用户以为产物丢了）。这里补一次挂载 + 拉树，幂等。 */
       if(ref) artifactCardBoot(ref.caseId);
-      if(ref&&H.reuse) H.reuse(ref).finally(function(){
-        if(runtime.workHostId===t.id&&H.reconnect) H.reconnect(ref,workHost());
-      });
+      if(ref){
+        if(H.reconnect) H.reconnect(ref,workHost());
+        if(H.reuse) H.reuse(ref).catch(function(){});
+      }
     }
 
     /* ~接入改动（2026-10-13）：动画通道同为模块级单例，同一个道理 —— 通道里挂着的

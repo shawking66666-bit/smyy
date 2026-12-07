@@ -245,8 +245,13 @@ export function intentAsk(v, options = {}){
     stop();
     if(H.liveRender) H.liveRender(liveBox);
     var heading=el.querySelector('.an-head h4'), caption=el.querySelector('.an-head > .src-note');
-    if(heading) heading.textContent=res&&res.ok?'智能体回复':'本轮回复未完成';
+    if(heading) heading.textContent=res?.pending?'正在接回后台输出':res&&res.ok?'智能体回复':'本轮回复未完成';
     if(caption) caption.textContent=res&&res.ok?'本轮回复已完成':((res&&res.note)||'请核对会话状态');
+    if(res?.pending){
+      el.dataset.receiptPending='true';
+      if(H.liveRender) H.liveRender(liveBox);
+      return res;
+    }
     if(res?.retryGate){
       if(heading) heading.textContent='闸门未发出';
       caption?.insertAdjacentHTML('afterend','<button type="button" class="abtn gh gate-retry" data-retry-gate>重新请求闸门</button>');

@@ -555,23 +555,89 @@ test('追问收到 plan_exit 后等待用户批准，收到 RUN_STARTED 才回�
   assert.equal((await work).ok, true)
 })
 
-test('后端不返回 HTTP 响应时停止等待，说明受理未知而不自动重发', async () => {
+test('后端不返回 HTTP 响应时转入受理核对，不自动重发', async () => {
   setup({ runTransport: signal => new Promise((_resolve, reject) => {
     signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
   }) })
   const result = await ask()
   assert.equal(result.ok, false)
-  assert.match(result.note, /没有确认受理/)
-  assert.match(result.note, /请求可能已到达后台/)
+  assert.equal(result.pending, true)
+  assert.match(result.note, /自动核对原消息/)
   assert.equal(env.runs, 1)
 })
 
-test('已建立 HTTP 流但没有任何运行事件时，也不能一直转圈', async () => {
+test('已建立 HTTP 流但没有运行事件时，独立恢复不受回执超时中止影响', async () => {
   setup({ runTransport: () => new Response(new ReadableStream()) })
   const result = await ask()
   assert.equal(result.ok, false)
-  assert.match(result.note, /没有确认受理/)
+  assert.equal(result.pending, true)
+  assert.match(result.note, /自动核对原消息/)
   assert.equal(env.runs, 1)
+})
+
+for (const proof of ['event', 'transcript']) {
+  test(`回执超时后通过原 ${proof} 确认受理，不把另一轮回执当作本条受理`, async () => {
+    let accepted = 0
+    let sequence = 1
+    let remoteRun = 'unrelated-run'
+    setup({ action: 'CONTINUE', runTransport: () => new Response(new ReadableStream()),
+      eventFetch: url => url.searchParams.get('latest') === 'true'
+        ? Response.json({ latest: true, lastRunStartSequence: 1 })
+        : Response.json({ nextAfterSequence: sequence, events: Number(url.searchParams.get('afterSequence')) < sequence
+          ? [{ eventSequence: sequence, payload: { type: 'RUN_STARTED', runId: remoteRun } }] : [] }),
+    })
+    const result = await ask({ follow: false, onAccepted: () => accepted++ })
+    assert.equal(result.pending, true)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    assert.equal(accepted, 0)
+    // 页面桥接层会再次请求恢复，不能因此丢掉待核对回执。
+    M.reconnectConversation({ caseId: 'case' }, null)
+    if (proof === 'event') { sequence = 2; remoteRun = env.runBody.runId }
+    else env.transcript = [{ id: `u-${env.runBody.runId}`, role: 'user', content: [{ type: 'text', text: '原消息' }] }]
+    for (let i = 0; i < 100 && !accepted; i++) await new Promise(resolve => setTimeout(resolve, 2))
+    assert.equal(accepted, 1)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    assert.equal(accepted, 1)
+    assert.equal(env.runs, 1)
+  })
+}
+
+test('中文网络错误后仍接回后台正文，原消息只发送一次', async () => {
+  setup({ action: 'CONTINUE', runTransport() { throw new TypeError('Failed to fetch') } })
+  const box = transcriptBox()
+  M.liveMount(box)
+  const result = await ask({ follow: false })
+  assert.equal(result.pending, true)
+  env.transcript = [assistantMessage('late-reply', '网络恢复后的后台回复')]
+  for (let i = 0; i < 100 && !box.innerHTML.includes('网络恢复后的后台回复'); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.match(box.innerHTML, /网络恢复后的后台回复/)
+  assert.equal(env.runs, 1)
+})
+
+test('停止或身份重置后重新明确发送，旧 skipped 标记不能禁用新消息的恢复', async () => {
+  setup({ runTransport: () => new Response(new ReadableStream()) })
+  login()
+  M.state.skipped = true
+  const result = await M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '继续任务', { follow: false })
+  assert.equal(result.pending, true)
+  assert.equal(env.runs, 1)
+})
+
+test('事件接口挂起时转录恢复仍可独立推进', async () => {
+  setup()
+  let release
+  let synced = false
+  env.eventFetch = () => new Promise(resolve => { release = resolve })
+  const recovery = M.recoverAguiEvents('session', {
+    isStopped: () => synced,
+    onEvents() {},
+    async onSync() { await new Promise(resolve => setTimeout(resolve, 5)); synced = true },
+  }, 0)
+  for (let i = 0; i < 100 && !synced; i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.equal(synced, true)
+  release(Response.json({ latest: true, lastRunStartSequence: 1 }))
+  await recovery
+  assert.equal(env.runs, 0)
 })
 
 test('收到受理事件后解除时限，保留之后才到达的回复', async () => {

@@ -46,6 +46,7 @@ import { generateAnimationIsolation } from './animation-isolation.mjs'
 import { generateHomeInvite, updateHomeInvite } from './home-invite.mjs'
 import { generateMemberPayment, updateMemberPayment } from './member-payment.mjs'
 import { generateHomeCaseSample, updateHomeCaseSample } from './home-case-sample.mjs'
+import { generateConversationRecovery } from './conversation-recovery.mjs'
 
 const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
 /* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
@@ -56,6 +57,11 @@ const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   ? LEGACY_ROOT
   : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
+
+if (process.argv.includes('--conversation-recovery-only')) {
+  generateConversationRecovery(ROOT)
+  process.exit(0)
+}
 
 if (process.argv.includes('--site-motion-only')) {
   generateSiteMotion(ROOT)
@@ -3670,7 +3676,10 @@ function resumeAssetsSoon(t){
          收尾时被调过，走恢复这条路没人建卡 —— 盘上明明有产物，右栏却一直空着
          （刷新后用户以为产物丢了）。这里补一次挂载 + 拉树，幂等。 */
       if(ref) artifactCardBoot(ref.caseId);
-      if(ref&&H.reuse) H.reuse(ref);
+      if(ref){
+        if(H.reconnect) H.reconnect(ref,workHost());
+        if(H.reuse) H.reuse(ref).catch(function(){});
+      }
     }
 
     /* ~接入改动（2026-10-13）：动画通道同为模块级单例，同一个道理 —— 通道里挂着的

@@ -1,0 +1,16 @@
+{
+  "title": "TODO_DEMO 主图标题",
+  "axisLabel": "驱动量（单位）",
+  "span": [0, 10],
+  "startAxis": 0,
+  "base": 100,
+  "sweepSeconds": 20,
+  "readouts": [
+    { "key": "value", "label": "读数一", "digits": 2 },
+    { "key": "progress", "label": "读数二", "digits": 3 }
+  ],
+  "insightTitle": "TODO_DEMO 一句话机制",
+  "insightText": "TODO_DEMO 当前状态下的解释",
+  "note": "TODO_DEMO 数据来源与假设边界",
+  "story": []
+}

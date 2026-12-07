@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>整题可视化分析</title>
+  <!--S2:STYLES-->
+</head>
+<body>
+  <header class="topbar">
+    <a href="#main" class="brand">
+      <span class="brand-icon"><svg viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8Z M3 8l9 5 9-5 M12 13v8"/></svg></span>
+      数模演易<span class="divider"></span><span class="brand-small">真实赛题 · 整题分析</span>
+    </a>
+    <button id="source-open" class="quiet" type="button">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z M14 2v6h6 M8 13h8 M8 17h6"/></svg>
+      原题与建模口径
+    </button>
+  </header>
+
+  <main id="main">
+    <section class="intro">
+      <div>
+        <div class="contest" id="contest">赛题 · <span>整题机制</span></div>
+        <h1 id="headline">整题可视化分析</h1>
+        <p id="subline">把参数、机理与决策连成一条可交互的建模链</p>
+      </div>
+      <div class="problem-note">
+        <span class="source-dot"></span>
+        <div>
+          <strong id="note-source">题面核心边界</strong>
+          <p id="note-detail"></p>
+        </div>
+      </div>
+    </section>
+
+    <div class="causal-chain" id="causal-chain" aria-label="整题建模链"></div>
+
+    <div class="workspace">
+      <section class="scene-card" aria-label="整题三维交互场景">
+        <div class="scene-toolbar">
+          <div><span class="status-dot"></span><span id="scene-title">三维机制舞台</span></div>
+          <div class="scene-tools">
+            <button id="drive-play" class="quiet small" type="button" aria-pressed="false">推进参数</button>
+            <button id="reset-camera" class="icon-button" type="button" aria-label="恢复视角" title="恢复视角">
+              <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 6.1 M3 4v7h7"/></svg>
+            </button>
+            <button id="toggle-view" class="quiet small" type="button" aria-pressed="false">透视/切面</button>
+            <button id="lowmotion" class="quiet small" type="button" aria-pressed="false">低动效</button>
+          </div>
+        </div>
+
+        <div class="scene-wrap">
+          <div id="scene"></div>
+          <div id="labels" class="labels"></div>
+          <div id="fallback" hidden>
+            <svg id="fallback-scene" viewBox="0 0 760 440" role="img" aria-label="二维机制降级视图"></svg>
+            <span>二维交互降级视图 · WebGL 不可用时模型计算仍可操作</span>
+          </div>
+          <div class="scene-key" id="scene-key">
+            <span><i class="light-key"></i>关键激活/响应</span>
+            <span><i class="shadow-key"></i>基准/约束结构</span>
+          </div>
+          <div class="scene-badge-tr">
+            <span id="badge-tr-label">驱动自变量</span>
+            <strong id="badge-tr-val">—</strong>
+          </div>
+          <div class="scene-badge-bl">
+            <span id="badge-bl-label">题面基准</span>
+            <b id="badge-bl-val">—</b>
+            <small id="badge-bl-sub"></small>
+          </div>
+          <div class="scene-bottom">拖动旋转 · 滚轮缩放 · 图形与数值随参数实时重算</div>
+        </div>
+
+        <div class="scene-summary" id="scene-summary">
+          <div><span>关键指标 1</span><strong id="kpi-1">—</strong></div>
+          <div><span>关键指标 2</span><strong id="kpi-2">—</strong></div>
+          <div><span>关键指标 3</span><strong id="kpi-3">—</strong></div>
+          <button class="quiet small" id="reset-state" type="button">恢复初始参数</button>
+        </div>
+      </section>
+
+      <aside class="controls">
+        <section class="control-section">
+          <div class="control-title">切换情景 <span id="scenario-hint">离散方案</span></div>
+          <div class="segmented" id="scenario-group"></div>
+        </section>
+
+        <section class="control-section">
+          <div class="slider-head">
+            <label for="driver" id="driver-label">主驱动量</label>
+            <output id="driver-value" for="driver">—</output>
+          </div>
+          <input type="range" id="driver" min="0" max="10" value="4" step="0.1">
+          <div class="range-ends"><span id="driver-min">0</span><span id="driver-mid">5</span><span id="driver-max">10</span></div>
+
+          <div class="slider-head">
+            <label for="param2" id="param2-label">调节参数</label>
+            <output id="param2-value" for="param2">—</output>
+          </div>
+          <input type="range" id="param2" min="0" max="2" value="1" step="0.05">
+          <div class="range-ends"><span id="param2-min">0</span><span id="param2-max">2</span></div>
+
+          <button id="toggle-extra" class="toggle-row" type="button" aria-pressed="false">
+            <span><b id="toggle-title">附加机制开关</b><small id="toggle-sub">观察边界条件变化</small></span>
+            <i class="switch"><b></b></i>
+          </button>
+        </section>
+
+        <div class="insight" aria-live="polite">
+          <span></span>
+          <div>
+            <h2 id="insight-title"></h2>
+            <p id="insight-text"></p>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="analysis-grid">
+      <div class="analysis-block">
+        <div class="block-head">
+          <div>
+            <span class="block-index" id="left-index">分项结构对照</span>
+            <h2 id="left-title">同一状态下各分项对比</h2>
+          </div>
+          <span class="unit" id="left-unit">—</span>
+        </div>
+        <div id="left-bars" class="bar-list"></div>
+        <div class="chart-legend" id="left-legend">
+          <span><i></i>基准</span><span><i></i>当前方案</span>
+        </div>
+        <p class="chart-note" id="left-note"></p>
+      </div>
+
+      <div class="analysis-block curve-block">
+        <div class="block-head">
+          <div>
+            <span class="block-index" id="right-index">连续响应曲线</span>
+            <h2 id="right-title">关键量随驱动轴的变化</h2>
+          </div>
+          <span class="unit" id="right-unit">—</span>
+        </div>
+        <svg id="right-chart" role="img" aria-label="关键响应曲线"></svg>
+        <div class="chart-legend">
+          <span><i></i>基准轨迹</span><span><i></i>当前方案</span>
+          <b id="right-caption"></b>
+        </div>
+        <p class="chart-note" id="right-note"></p>
+      </div>
+    </section>
+
+    <section class="walkthrough">
+      <button id="play" class="play-button" type="button">
+        <svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z"/></svg>
+        <span>播放整题分析</span>
+      </button>
+      <div class="narration">
+        <span id="story-label">整题自动讲解</span>
+        <p id="story-text"></p>
+        <div class="progress"><i id="story-progress"></i></div>
+      </div>
+      <button id="replay" class="icon-button" type="button" aria-label="重播整题分析">
+        <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 6.1 M3 4v7h7"/></svg>
+      </button>
+    </section>
+
+    <footer>
+      <span>题面事实与模型假设已分开标注</span>
+      <span>这是整题机制可视化分析，不代表未核验的最终参赛数值解</span>
+    </footer>
+  </main>
+
+  <dialog id="sources">
+    <div class="dialog-head">
+      <h2>题面事实与模型边界</h2>
+      <button id="source-close" class="icon-button" type="button" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="m6 6 12 12 M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <p id="dialog-intro"></p>
+    <h3>核心参数与假设</h3>
+    <table><tbody id="dialog-table"></tbody></table>
+    <h3>分析边界</h3>
+    <p id="dialog-boundary"></p>
+    <p class="license-note">Three.js r128 · MIT；morphdom · MIT；Lucide · ISC。所有资源已内嵌，可离线打开。</p>
+  </dialog>
+
+  <script id="model-data" type="application/json"><!--S2:DATA--></script>
+  <!--S2:VENDORS-->
+  <!--S2:SCRIPTS-->
+</body>
+</html>

@@ -8,7 +8,7 @@
 
 /** 「模型流中断」类错误（只决定要不要继续跟随 / 要不要给继续提示，不改原文） */
 export const TRANSPORT_ERROR_RE =
-  /transport error|SSE\/NDJSON|RST_STREAM|stream failed|IOException|ECONNRESET|ECONNABORTED|Failed to fetch|NetworkError|network error|网关|HTTP 50[234]/i
+  /transport error|SSE\/NDJSON|RST_STREAM|stream failed|IOException|ECONNRESET|ECONNABORTED|Failed to fetch|NetworkError|network error|无法连接后端服务|请求超时|流意外断开|网关|HTTP 50[234]/i
 
 export function isTransportErrorText(text: string): boolean {
   return !!text && !isReasoningPassbackError(text) && TRANSPORT_ERROR_RE.test(text)

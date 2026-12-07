@@ -7,9 +7,45 @@ import json
 import math
 from pathlib import Path
 import os
+import shutil
 import sys
 
 from whole_demo import DESKTOP_VIEWPORTS, HTML_NAME, digest, verify_output, write_json
+
+
+def find_browser(executable=None):
+    """Resolve an available Chromium/Chrome/Edge executable across Windows/macOS/Linux."""
+    candidates = [
+        executable,
+        os.environ.get("S2_BROWSER_EXECUTABLE"),
+        os.environ.get("CHROME_PATH"),
+    ]
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA", "")
+        pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+        candidates += [
+            rf"{pf}\Google\Chrome\Application\chrome.exe",
+            rf"{pf86}\Google\Chrome\Application\chrome.exe",
+            rf"{local}\Google\Chrome\Application\chrome.exe",
+            rf"{pf86}\Microsoft\Edge\Application\msedge.exe",
+            rf"{pf}\Microsoft\Edge\Application\msedge.exe",
+        ]
+    elif sys.platform == "darwin":
+        candidates += [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ]
+    else:
+        for cmd in ("google-chrome", "chromium", "chromium-browser", "microsoft-edge"):
+            found = shutil.which(cmd)
+            if found:
+                candidates.append(found)
+    for item in candidates:
+        if item and Path(item).is_file():
+            return str(item)
+    return None
 
 
 def inspect(page, case):
@@ -68,10 +104,10 @@ def check_assertions(page, assertions):
 
 def prepare_case(page, url, case):
     page.goto(url, wait_until="load")
-    page.wait_for_timeout(600)
+    page.wait_for_timeout(250)
     for control in case.get("setup", []):
         apply_control(page, control)
-    page.wait_for_timeout(case.get("setup_settle_ms", 300))
+    page.wait_for_timeout(case.get("setup_settle_ms", 150))
 
 
 def save_shot(page, path, out, report):
@@ -89,10 +125,11 @@ def check_mode(browser, animation, out, quality, report, motion_mode, requests):
         url = (animation / HTML_NAME).resolve().as_uri()
         shots = out.parent / "screenshots"
         shots.mkdir(parents=True, exist_ok=True)
+        page.goto(url, wait_until="load")
+        page.wait_for_timeout(250)
         for viewport in DESKTOP_VIEWPORTS:
             page.set_viewport_size(viewport)
-            page.goto(url, wait_until="load")
-            page.wait_for_timeout(600)
+            page.wait_for_timeout(200)
             dimensions = page.evaluate("({overflow:document.documentElement.scrollWidth-innerWidth, bodyHeight:document.body.scrollHeight, surfaces:[...document.querySelectorAll('canvas,svg')].map(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height}))})")
             ok = dimensions["overflow"] <= 1 and any(s["w"] > 0 and s["h"] > 0 for s in dimensions["surfaces"])
             report["layouts"].append({**viewport, "motion_mode": motion_mode, "status": "PASS" if ok else "FAIL", **dimensions})
@@ -102,7 +139,7 @@ def check_mode(browser, animation, out, quality, report, motion_mode, requests):
             prepare_case(page, url, case)
             before = inspect(page, case)
             apply_control(page, case["control"])
-            page.wait_for_timeout(case.get("settle_ms", 600))
+            page.wait_for_timeout(case.get("settle_ms", 250))
             after = inspect(page, case)
             assertions = check_assertions(page, case.get("assertions", []))
             figure_changed = before["figure_sha256"] != after["figure_sha256"]
@@ -149,11 +186,16 @@ def run(animation, out, executable=None):
         write_json(out, report)
         return report
     try:
+        resolved_browser = find_browser(executable)
         try:
-            options = {"headless": True, "args": ["--enable-unsafe-swiftshader"]}
-            if executable:
-                options["executable_path"] = executable
-            browser = playwright.chromium.launch(**options)
+            options = {"headless": True, "args": ["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]}
+            if resolved_browser:
+                options["executable_path"] = resolved_browser
+            try:
+                browser = playwright.chromium.launch(**options)
+            except Exception:
+                options["args"] = ["--enable-unsafe-swiftshader"]
+                browser = playwright.chromium.launch(**options)
         except Exception as error:
             report["reason"] = f"浏览器不可用：{error}"
             write_json(out, report)

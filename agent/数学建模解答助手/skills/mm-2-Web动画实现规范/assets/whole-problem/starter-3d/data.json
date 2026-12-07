@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "contest": "TODO_DEMO 赛事与题号",
+    "subtitle": "TODO_DEMO 英文或副标题",
+    "headline": "TODO_DEMO 一句话点透整题核心机制",
+    "subline": "TODO_DEMO 说明自变量、机制与决策的因果链",
+    "noteSource": "题面事实",
+    "noteDetail": "TODO_DEMO 关键已知维度与约束",
+    "sceneTitle": "TODO_DEMO 三维主场景标题",
+    "driverLabel": "TODO_DEMO 驱动量",
+    "driverUnit": "TODO_DEMO 单位",
+    "driverRange": [0, 10, 0.1],
+    "param2Label": "TODO_DEMO 调节参数",
+    "param2Unit": "TODO_DEMO 单位",
+    "param2Range": [0, 2, 0.05],
+    "toggleTitle": "TODO_DEMO 开关机制",
+    "toggleSub": "TODO_DEMO 开启后的变化说明",
+    "badgeBlLabel": "题面尺度",
+    "badgeBlVal": "TODO_DEMO 关键参数",
+    "badgeBlSub": "TODO_DEMO 口径说明",
+    "leftTitle": "各分项对比",
+    "leftUnit": "单位",
+    "leftNote": "对比基准与当前参数下的分项构成",
+    "rightTitle": "关键指标随驱动轴的响应轨迹",
+    "rightUnit": "单位",
+    "rightNote": "垂直虚线标示当前驱动位置",
+    "dialogIntro": "TODO_DEMO 简述原题设定与模型依据",
+    "dialogRows": [
+      ["研究对象", "TODO_DEMO 题目核心系统"],
+      ["模型公式", "TODO_DEMO 关键计算关系"]
+    ],
+    "dialogBoundary": "TODO_DEMO 明确标注哪些是题给事实、哪些是合理假设与分析边界"
+  },
+  "scenarios": [
+    { "id": "baseline", "label": "基准情景", "sub": "默认条件", "factor": 1.0 },
+    { "id": "adjusted", "label": "强化情景", "sub": "约束收紧", "factor": 1.35 }
+  ],
+  "defaultState": {
+    "scenario": "baseline",
+    "axis": 4.0,
+    "param2": 1.0,
+    "extra": false,
+    "altView": false
+  },
+  "causalChain": [
+    "输入条件",
+    "空间/物理机理",
+    "量化响应",
+    "方案权衡"
+  ],
+  "story": [
+    {
+      "chain": 0,
+      "label": "建立基准",
+      "text": "TODO_DEMO 第一步讲解：明确题面对象与基准参数。",
+      "state": { "scenario": "baseline", "axis": 2.0, "param2": 0.5, "extra": false, "altView": false }
+    },
+    {
+      "chain": 1,
+      "label": "连续推进自变量",
+      "text": "TODO_DEMO 第二步讲解：驱动自变量变化引起几何与响应改变。",
+      "state": { "axis": 6.5, "param2": 1.2 }
+    },
+    {
+      "chain": 2,
+      "label": "情景与约束权衡",
+      "text": "TODO_DEMO 第三步讲解：切换情景并观察最佳平衡点。",
+      "state": { "scenario": "adjusted", "axis": 8.0, "extra": true, "altView": true }
+    }
+  ]
+}

@@ -4,7 +4,7 @@
 
 **当前状态：八个子智能体定义已齐备，S4/S5 尚未进行真实案例端到端验证**。S3采用「一个公共数据整理模块＋每问一个独立解题入口」，全部源码生成后统一静态自检修复并一次性交付；默认不运行解题代码（静态自检无L2/L3），已有的用户明确授权执行入口继续保留。公共数据模块按路径Skill集中适配案例、工作台和本地运行位置，正式结果沿用S4回传核验。S5分为论文初稿框架和标准化论文两段，缺少已核验结果时保留显式待回填。
 
-S5 于 2026-11-03 按用户要求拆成两段：S5a 只搭论文框架并给每节「最低完成标准」，产 `paper_outline_v1.0.md` + `draft_spec.json`；S5b 把框架填充/修改为标准论文，结构参照近三年优秀论文，字体/字号/行距按 2026-11-04 用户格式表排版，产 Markdown + DOCX + `supporting_files.json` + `layout_review.json`，并新增 `check_outline.py`、`build_paper_docx.py`、`check_docx_layout.py` 与 `check_paper_format.py`。P0 版式：左右边距 2.7cm、摘要 650–800 字（硬上限 820）、DOCX 导出 PDF 验证摘要一页；检查脚本覆盖分点、问题重述三选一、附件盘点、关键词分号、图数/图后解释。作者与独立质检共用 mm-5 的 S5A-01～S5A-13、S5-01～S5-23 判据。调整的是定义、规范与脚本，未验证平台真实生成效果；运行态副本未在本次改动中同步。
+S5 于 2026-11-03 拆成两段：S5a 搭论文框架并给每节「最低完成标准」，产 `paper_outline_v1.0.md` + `draft_spec.json`；S5b（2026-12-07 升级）改为填写结构化 `paper_spec.json` 并调用 `search_refs.py` 检索与 `--verify` 核验真实文献，再经 `build_paper.py` 确定性同源生成 `.tex` 与审查稿 `.md`，由 `build_paper_latex.py` 编译 PDF 与打包源码 ZIP，并由 `check_pdf_layout.py` / `check_paper_format.py` / `check_paper_evidence.py` 核验。唯一排版出口为 LaTeX → PDF（`cumcmthesis.cls` + `cumcm2026.sty`），不再生成 Word。作者与独立质检共用 mm-5 的 S5A-01～S5A-13、S5-01～S5-23 判据。
 
 
 ## 目录
@@ -18,7 +18,7 @@ S5 于 2026-11-03 按用户要求拆成两段：S5a 只搭论文框架并给每�
 │   ├── 解题代码智能体.md            ✅ 就绪（原有；已补全 frontmatter）
 │   ├── 结果接收智能体.md            ✅ 已定义（待实测）
 │   ├── 论文初稿智能体.md            ✅ S5a：框架与每节最低完成标准（待实测）
-│   ├── 论文标准化智能体.md          ✅ S5b：标准论文 + DOCX + 图文对应（待实测）
+│   ├── 论文标准化智能体.md          ✅ S5b：paper_spec.json 确定性生成 + LaTeX/PDF + 文献核验（待实测）
 │   └── 质检智能体.md                ✅ 已定义（待实测）
 ├── skills/                         # 18 个现有 Skill（方案目标 24 个，尚未全部实现）
 │   ├── mm-0-路径与会话隔离          ✅ 平台路径契约
@@ -27,14 +27,14 @@ S5 于 2026-11-03 按用户要求拆成两段：S5a 只搭论文框架并给每�
 │   ├── mm-2-* ×3                   ✅ 分析到场景映射 / Web动画实现规范（含脚本+模板）/ 动画一致性验收
 │   ├── mm-3-* ×5                   ✅ 代码骨架 / 数据预处理 / 算法实现 / 输出契约与运行包 / **静态自检与反模式审计（2026-11-04 改静态）**
 │   ├── mm-4-用户回传确定性核验   ✅ S4 文件契约离线核验（不证明真实执行）
-│   ├── mm-5-CUMCM论文模板             ✅ S5a/S5b 两阶段规范 + DOCX 构建/格式检查（不保证每台机器的 Word 版式）
+│   ├── mm-5-CUMCM论文模板             ✅ S5a/S5b 两阶段规范 + build_paper.py/search_refs.py/LaTeX 编译检查
 │   └── （待建）mm-0-证据版本与变更失效、mm-4-*×3、其余 mm-5 原子 Skill、mm-6-*×2
 └── （源包）                         # 数模演易、数模动画生成助手 保留在 test/ 下作为来源
 ```
 
 ## 成稿润色
 
-总控在 S5b 论文正文成稿后调用 `论文润色智能体`。原作者从润色后的 Markdown 生成 Word，再交独立质检。用户可在对话中点名整篇论文或其中一个章节再次润色。
+总控在 S5b 论文正文成稿后调用 `论文润色智能体`。原作者将润色后的表达修订回写 `paper_spec.json`，再经 `build_paper.py` 与 `build_paper_latex.py` 同源生成最终 Markdown、LaTeX 与 PDF 并交独立质检。用户可在对话中点名整篇论文或其中一个章节再次润色。
 
 ## 部署
 
@@ -68,6 +68,10 @@ cp -r 数学建模解答助手 "<workspace-root>/agents/"
 
 ## 变更记录
 
+- 2026-12-07 对齐 `mm-case-animation` 与 `mm-case-paper`：
+  1. **动画升级**：`mm-2-Web动画实现规范` 同步 `stage3d.js`、`drive.js`、`smyy-stage.css`、`starter-3d/`、`starter-drive/`、`whole_demo.py`、`whole_demo_browser.py` 及《3D场景与题型适配》《一题一形与场景契约》《连续驱动与状态场》；`init` 默认 `stage3d`（纯一维题退回 `drive`），强制三层源码与 `scene.js ≤ 220 行`、3–5 控件、`data-scene-object` 与 `verify-model.mjs` 独立复算。
+  2. **论文升级**：保留 S5a/S5b 两阶段；`mm-5-CUMCM论文模板` 集成 `build_paper.py`（支持 `--stem`/`--md-out`/`--allow-partial`/`--references-mode` 同源产出 `.tex` 与 `.md`）、`search_refs.py`（CNKI CLI + OpenAlex/Crossref + `--verify` 核验）及跨平台 `cumcmthesis.cls`；默认 `references_mode=verified_auto`；清理废弃 Word 脚本与模板。
+
 - 2026-11-27 修复规则冲突：可选人工 review 用显式 required=false 记录，缺省必需且不能降级冻结要求；新代码任务只使用已审逐问完整分析；统一库外模型选择键、台账写入责任、按用途登记、受控依赖、单份整题桌面演示和按影响重跑。补齐回传 units、本地同字体路径配置、验收后 accept_artifact 及非阻塞派发指引。QA 目录保护和存量文件保持原样，未同步线上或 WorkBuddy。范围与验证见仓库根 `docs/agent-harness/tasks/2026-11-27-modeling-conflict-repair.md`。
 
 - 2026-11-27 增加“最小必要输出”：总控在首次/续派传递约束，八个子智能体在生成前读取公共交接协议。未发布工作件固定路径复用，临时件不登记；分析按需渲染页图，动画复用现有检查截图，数据不默认多格式重复导出，论文页图与构建缓存不混入成果。保留正式版本、运行依赖及必要验收证据，不设置统一数量上限。本次仅修改本地定义与指导，未改后端、未删历史文件、未同步线上或 WorkBuddy；静态验证见仓库根 `docs/agent-harness/tasks/2026-11-27-modeling-output-discipline.md`，实际生成效果待发布后验证。
@@ -88,6 +92,6 @@ cp -r 数学建模解答助手 "<workspace-root>/agents/"
 
 ## 当前动画入口
 
-S2 只使用 whole-problem-v1：一份整题互动演示，主题沿用SMYY。实现与验收见 skills/mm-2-Web动画实现规范/references/整题可视化开发与验收.md。旧分档模板、生成/检查脚本和兼容指令已移到智能体目录外备份。可视化仅保留新版整题演示。S4结果核验和论文流程保留。
+S2 只使用 whole-problem-v1，默认 `stage3d` 三维舞台（`S2Stage3D` + `smyy-stage.css`，纯一维题退回 `--example drive`），主题沿用 SMYY。实现与验收见 `skills/mm-2-Web动画实现规范/references/整题可视化开发与验收.md`、`3D场景与题型适配.md` 与 `一题一形与场景契约.md`。旧分档模板、生成/检查脚本和兼容指令已移到智能体目录外备份。可视化仅保留新版整题演示。S4结果核验和论文流程保留。
 
 本地质量迭代按 skills/mm-2-Web动画实现规范/references/首次交付质量.md：先写控件教学价值与数量口径，仅做桌面适配；正常/低动效分别执行真实操作和独立预期值断言，内部局部修复后交付。旧工程缺设计字段先出提示，不用字段齐全替代独立语义审核。尚未更新线上，WorkBuddy安装目录不随本源包自动同步。

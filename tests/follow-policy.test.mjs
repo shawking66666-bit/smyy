@@ -72,9 +72,10 @@ test('★回归：父会话空闲但子智能体在跑（busy=true，实测 303 
   )
 })
 
-test('台账 DONE / WAIT_HITL / IDLE → 立刻收工（智能体自己表态）', () => {
+test('台账结束值只在后端没有报告在途工作时收工', () => {
   for (const nextAction of ['DONE', 'WAIT_HITL', 'IDLE']) {
-    assert.equal(followStopReason(tick({ nextAction, busy: true })), 'settled', nextAction)
+    assert.equal(followStopReason(tick({ nextAction, busy: true })), null, nextAction)
+    assert.equal(followStopReason(tick({ nextAction, busy: false })), 'settled', nextAction)
   }
 })
 

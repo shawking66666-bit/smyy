@@ -140,7 +140,7 @@ def check_references(lines, supporting):
         if bibliography or records or cited or not pending:
             raise ValueError("user_fill needs a placeholder and no numbered references")
         return "references pending user input"
-    if mode != "user_provided" or pending or not bibliography or cited != set(bibliography) or set(records) != cited:
+    if mode not in ("verified_auto", "user_provided") or pending or not bibliography or cited != set(bibliography) or set(records) != cited:
         raise ValueError("numbered citations, bibliography and reference records differ")
     for number, entry in records.items():
         if (entry["bibliographic_text"].strip() != bibliography[number]

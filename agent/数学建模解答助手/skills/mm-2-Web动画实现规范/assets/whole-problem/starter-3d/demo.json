@@ -1,0 +1,92 @@
+{
+  "protocol": "whole-problem-v1",
+  "layout": "stage-v1",
+  "title": "TODO_DEMO 题目简称 · 整题分析",
+  "question_ids": ["q1", "q2", "q3"],
+  "entry": "page.html",
+  "data": "data.json",
+  "styles": ["style.css"],
+  "scripts": ["model.js", "scene.js", "app.js"],
+  "vendors": ["three"],
+  "design": {
+    "viewer_question": "TODO_DEMO 本题最核心需要看懂的机制问题",
+    "subject": "TODO_DEMO 三维主场景承载的真实物理或数学对象",
+    "rationale": "TODO_DEMO 说明为什么用该三维结构与联动图表解释本题机制",
+    "causal_chain": [
+      "TODO_DEMO 输入条件",
+      "TODO_DEMO 核心机理",
+      "TODO_DEMO 几何/响应变化",
+      "TODO_DEMO 方案权衡"
+    ],
+    "mechanisms": [
+      {
+        "id": "driver-sweep",
+        "question": "TODO_DEMO 改变主驱动自变量时，主对象和关键指标如何连续响应？",
+        "state_change": "TODO_DEMO 主驱动轴从最小值扫到最大值",
+        "visual_response": "TODO_DEMO 三维几何、阴影/流线/高度与联动曲线同步连续变化",
+        "learning_value": "TODO_DEMO 理解参数变化如何通过数学模型传导至最终结论"
+      }
+    ]
+  },
+  "scene": {
+    "version": "one-problem-one-form-v1",
+    "fingerprint": "TODO_DEMO-case-3d-v1",
+    "subject": "TODO_DEMO 三维主对象",
+    "grammar": "3d-spatial-mechanism",
+    "why": "TODO_DEMO 说明为什么该三维几何语法最适合解释本题空间或参数耦合机制",
+    "objects": ["TODO_DEMO_OBJ1", "TODO_DEMO_OBJ2", "TODO_DEMO_OBJ3", "TODO_DEMO_OBJ4"],
+    "channels": {
+      "geometry": "TODO_DEMO 三维高度/尺寸/位姿变化",
+      "color": "TODO_DEMO 强弱或可行域青绿/暖金着色"
+    },
+    "states": ["baseline", "adjusted"],
+    "interaction": "视角拖拽缩放、主驱动滑块、情景切换、开关控制与自动讲解",
+    "driver": {
+      "axis": "TODO_DEMO_AXIS",
+      "label": "TODO_DEMO 驱动量中文名",
+      "unit": "TODO_DEMO 单位",
+      "range": [0, 10],
+      "derived": ["primaryMetric", "secondaryMetric"],
+      "why": "TODO_DEMO 说明为什么该自变量连续变化时 TODO_DEMO_OBJ1 与结论同步改变（至少20字）"
+    }
+  },
+  "evidence": [
+    {
+      "id": "param_base",
+      "kind": "assumption",
+      "reason": "TODO_DEMO 说明基准参数的题面来源或合理假设边界"
+    },
+    {
+      "id": "metric_eval",
+      "kind": "derived",
+      "formula": "TODO_DEMO 核心计算式，如 f(axis, param)",
+      "inputs": ["param_base"]
+    }
+  ],
+  "quantities": [
+    {
+      "id": "primary_metric",
+      "unit": "TODO_DEMO 原始单位",
+      "time_basis": "instantaneous",
+      "source": "model.js",
+      "display_unit": "TODO_DEMO 展示单位",
+      "conversion": "1:1"
+    }
+  ],
+  "checks": [
+    {
+      "id": "driver-sweep",
+      "control": { "selector": "#driver", "action": "range", "value": 6 },
+      "figure": ".scene-wrap",
+      "readout": "#driver-value",
+      "expect": { "figure_change": true, "readout_change": true },
+      "expected_feedback": "拖动主驱动滑块后，3D 场景与读数同步更新"
+    }
+  ],
+  "motion_checks": [
+    {
+      "id": "driver-mid",
+      "control": { "selector": "#driver", "action": "range", "value": 5 }
+    }
+  ]
+}

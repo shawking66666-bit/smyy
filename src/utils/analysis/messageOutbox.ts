@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import { createUuid } from '../uuid'
 import type { AttachmentItem } from '@/types/sandbox'
 
-export type DeliveryStatus = 'queued' | 'uploading' | 'sending' | 'sent' | 'failed' | 'stopped'
+export type DeliveryStatus = 'queued' | 'uploading' | 'sending' | 'confirming' | 'sent' | 'failed' | 'stopped'
 export interface OutboxFile { file: File; uploaded?: AttachmentItem; error: string }
 export interface OutboxMessage {
   id: string
@@ -14,7 +14,7 @@ export interface OutboxMessage {
 export interface OutboxPorts {
   ready(signal: AbortSignal): Promise<'ready' | 'busy' | 'gate'>
   upload(file: File, signal: AbortSignal): Promise<AttachmentItem>
-  send(text: string, signal: AbortSignal, accepted: () => void): Promise<{ ok: boolean; note: string }>
+  send(text: string, signal: AbortSignal, accepted: () => void): Promise<{ ok: boolean; note: string; pending?: boolean }>
   interrupt(): Promise<void>
 }
 
@@ -38,7 +38,7 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
 
   async function pump(): Promise<void> {
     clearTimeout(timer)
-    if (disposed || draining || state.paused || state.stopping) return
+    if (disposed || draining || activeItem?.status === 'confirming' || state.paused || state.stopping) return
     const item = state.items.find(item => item.status === 'queued')
     if (!item) return
     draining = true
@@ -74,11 +74,21 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
       const result = await ports.send(text, signal, () => {
         if (signal.aborted || disposed) return
         receipt.accepted = true
+        const wasConfirming = item.status === 'confirming'
         item.status = 'sent'
         item.note = '智能体已受理'
+        if (wasConfirming) {
+          if (active === controller) { active = null; activeItem = null }
+          if (!state.stopping) resume()
+        }
       })
       if (signal.aborted || disposed) return
-      if (result.ok) { item.status = 'sent'; item.note = '已发送' }
+      if (result.pending && !receipt.accepted) {
+        item.status = 'confirming'
+        item.note = result.note
+        state.paused = true
+      } else if (result.pending) { item.status = 'sent'; item.note = '智能体已受理' }
+      else if (result.ok) { item.status = 'sent'; item.note = '已发送' }
       else {
         // Accepted messages stay sent: retrying could execute the instruction twice.
         if (!receipt.accepted) item.status = 'failed'
@@ -91,7 +101,7 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
       item.note = error instanceof Error ? error.message : '发送失败 请核对会话后重试'
       state.paused = true
     } finally {
-      if (active === controller) { active = null; activeItem = null }
+      if (active === controller && item.status !== 'confirming') { active = null; activeItem = null }
       draining = false
       if (!disposed && !state.paused) timer = setTimeout(() => { void pump() }, pollMs)
     }
@@ -108,7 +118,7 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
   }
   function remove(id: string): void {
     const item = state.items.find(item => item.id === id)
-    if (item && item.status !== 'uploading' && item.status !== 'sending') {
+    if (item && item.status !== 'uploading' && item.status !== 'sending' && item.status !== 'confirming') {
       if (activeItem?.id === id && item.status === 'queued') active?.abort()
       state.items.splice(state.items.indexOf(item), 1)
     }
@@ -124,7 +134,7 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
       await ports.interrupt()
       active?.abort()
       for (const item of state.items) {
-        if (item.status === 'sending' || item.status === 'uploading') {
+        if (item.status === 'sending' || item.status === 'uploading' || item.status === 'confirming') {
           item.status = 'stopped'; item.note = '已停止 请核对会话后决定是否重新发送'
         }
       }

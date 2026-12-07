@@ -166,6 +166,20 @@ def prepare(project, contract_path, facts_path, sources, reference):
     required = {mechanism["id"] for mechanism in design["mechanisms"] if mechanism.get("interactive", True)}
     if not required.issubset(tested):
         raise ValueError("每个交互机制须有对应浏览器用例，固定证据说明可标 interactive=false")
+    scene_cfg = config.get("scene")
+    if isinstance(scene_cfg, dict):
+        driver = scene_cfg.get("driver")
+        if isinstance(driver, dict):
+            axis = str(driver.get("axis") or "").strip()
+            generic_axis = {"progress", "frame", "animation", "anim", "t", "step", "index", "tick", "percent", "ratio", "pct", "loop", "idle"}
+            if not axis or axis.lower() in generic_axis:
+                raise ValueError(f"scene.driver.axis 必须是本题自变量，不能使用通用词：{axis!r}")
+            span = driver.get("range")
+            if not isinstance(span, list) or len(span) != 2 or not all(isinstance(v, (int, float)) for v in span) or span[0] >= span[1]:
+                raise ValueError("scene.driver.range 必须是递增的二元数值区间 [min, max]")
+            derived = driver.get("derived")
+            if not isinstance(derived, list) or len(derived) < 2:
+                raise ValueError("scene.driver.derived 至少列出 2 个派生量")
     return config, data, entries, inputs
 
 
@@ -296,8 +310,18 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
     scripts.insert(0, story_runtime.read_text(encoding="utf-8"))
     svg_runtime = ASSETS / "runtime" / "svg-morph.js"
     scripts.insert(1, svg_runtime.read_text(encoding="utf-8"))
+    drive_runtime = ASSETS / "runtime" / "drive.js"
+    scripts.insert(2, drive_runtime.read_text(encoding="utf-8"))
+    runtime_hashes = {
+        "story-player.js": digest(story_runtime),
+        "svg-morph.js": digest(svg_runtime),
+        "drive.js": digest(drive_runtime),
+    }
     morphdom = ASSETS / "vendor" / "morphdom-2.7.4.min.js"
     vendors.append(morphdom.read_text(encoding="utf-8"))
+    if config.get("layout") == "stage-v1":
+        stage_css = ASSETS / "smyy-stage.css"
+        styles.insert(0, stage_css.read_text(encoding="utf-8"))
     theme = ASSETS / "smyy-theme.css"
     styles.append(theme.read_text(encoding="utf-8"))
     vendor_hashes = {"morphdom-2.7.4": digest(morphdom)}
@@ -307,6 +331,10 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         vendor = ASSETS / "vendor" / "three-r128.min.js"
         vendors.append(vendor.read_text(encoding="utf-8"))
         vendor_hashes[name] = digest(vendor)
+        stage3d_runtime = ASSETS / "runtime" / "stage3d.js"
+        if stage3d_runtime.is_file():
+            scripts.insert(3, stage3d_runtime.read_text(encoding="utf-8"))
+            runtime_hashes["stage3d.js"] = digest(stage3d_runtime)
     def inline(code):
         return "<script>" + re.sub(r"</script", r"<\\/script", code, flags=re.I) + "</script>"
     metadata = {"protocol": PROTOCOL, "title": config["title"], "reference": reference, "question_ids": config.get("question_ids", []), "evidence": evidence, "quantities": quantities}
@@ -334,8 +362,10 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         archive.writestr(HTML_NAME, target.read_bytes())
     project_hashes = {str(p.relative_to(project).as_posix()): digest(p) for p in used}
     manifest = {"protocol": PROTOCOL, "reference": reference, "inputs": inputs, "project_files": project_hashes,
-                "runtime": {"story-player.js": digest(story_runtime), "svg-morph.js": digest(svg_runtime)},
-                "vendors": vendor_hashes, "theme_sha256": digest(theme), "html_files": {HTML_NAME: digest(target)}, "offline_archive": ARCHIVE_NAME,
+                "runtime": runtime_hashes,
+                "vendors": vendor_hashes, "theme_sha256": digest(theme),
+                **({"stage_css_sha256": digest(ASSETS / "smyy-stage.css")} if config.get("layout") == "stage-v1" else {}),
+                "html_files": {HTML_NAME: digest(target)}, "offline_archive": ARCHIVE_NAME,
                 "archive_sha256": digest(out_dir / ARCHIVE_NAME)}
     write_json(out_dir / "_animation_manifest.json", manifest)
     quality = {"protocol": PROTOCOL, "reference": reference, "title": config["title"], "html_files": [HTML_NAME],
@@ -424,7 +454,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init")
     init.add_argument("--project", required=True, type=Path)
-    init.add_argument("--example", choices=("starter", "solar-shading", "routing"), default="starter")
+    init.add_argument("--example", choices=("stage3d", "drive", "starter", "solar-shading", "routing"), default="stage3d")
     build_cli = commands.add_parser("build")
     build_cli.add_argument("--project", required=True, type=Path)
     build_cli.add_argument("--out-dir", required=True, type=Path)
@@ -441,9 +471,10 @@ def main():
     if args.command == "init":
         if args.project.exists() and any(args.project.iterdir()):
             parser.error("工程目录已非空；续跑应读取现有源文件，不能重新覆盖")
-        source = ASSETS / ("starter" if args.example == "starter" else f"examples/{args.example}")
+        source = ASSETS / {"stage3d": "starter-3d", "drive": "starter-drive", "starter": "starter"}.get(
+            args.example, f"examples/{args.example}")
         shutil.copytree(source, args.project, dirs_exist_ok=True)
-        if args.example != "starter":
+        if args.example in ("solar-shading", "routing"):
             shutil.copytree(ASSETS / "vendor", args.project / "vendor", dirs_exist_ok=True)
         print(json.dumps({"project": str(args.project), "example": args.example}, ensure_ascii=False))
         return 0

@@ -29,6 +29,50 @@ test('统一发送 空闲时不打断并正常上传附件', async t => {
   assert.match(calls[1][1], /@uploads\/数据.csv/)
 })
 
+test('受理未知保持核对且阻止重复发送，迟到回执后继续原队列', async t => {
+  let confirm
+  let count = 0
+  const { outbox } = setup(t, { send: async (_text, _signal, accepted) => {
+    count++
+    if (count === 1) { confirm = accepted; return { ok: false, pending: true, note: '正在核对受理' } }
+    accepted()
+    return { ok: true, note: '' }
+  } })
+  outbox.enqueue('原指令', [])
+  outbox.enqueue('下一条', [])
+  await tick()
+  const first = outbox.state.items[0]
+  assert.equal(first.status, 'confirming')
+  outbox.update(first.id, '不能编辑重发')
+  outbox.remove(first.id)
+  outbox.resume()
+  await outbox.pump()
+  assert.equal(first.text, '原指令')
+  assert.equal(outbox.state.items.length, 2)
+  assert.equal(count, 1)
+  confirm()
+  await tick()
+  assert.equal(first.status, 'sent')
+  assert.equal(count, 2)
+})
+
+for (const action of ['dispose', 'stop']) {
+  test(`${action} 后迟到回执不再改变核对中的队列`, async t => {
+    let confirm
+    const { outbox } = setup(t, { send: async (_text, _signal, accepted) => {
+      confirm = accepted
+      return { ok: false, pending: true, note: '正在核对受理' }
+    } })
+    outbox.enqueue('原指令', [])
+    await tick()
+    await outbox[action]()
+    const status = outbox.state.items[0].status
+    confirm()
+    assert.equal(outbox.state.items[0].status, status)
+    assert.notEqual(status, 'sent')
+  })
+}
+
 test('统一发送 忙时先打断再发送新要求', async t => {
   let busy = true
   const { outbox, calls } = setup(t, {

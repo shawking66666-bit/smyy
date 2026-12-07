@@ -7,7 +7,7 @@ description: 数学建模论文 S5 两阶段规则：S5a 只搭论文框架并�
 
 ## 固定国赛论文模板
 
-S5a 保留逐问论文框架与最低完成标准；S5b 和独立质检使用 mm-5 的 LaTeX 模板及《LaTeX编译与交付》。默认逐问独立章（`structure_variant=problem_chapters`），检验就近放在各问内。终稿只交付 LaTeX 源码与 PDF，另保留 Markdown 审查稿，不生成 Word。默认电子版无前置页：摘要首页、正文次页、附录另页；参考文献只留空标题，附录沿用待用户填写规则。
+S5a 保留逐问论文框架与最低完成标准；S5b 和独立质检使用 mm-5 的 `build_paper.py`（`paper_spec.json` 确定性渲染）+ LaTeX 模板及《LaTeX编译与交付》。默认逐问独立章（`structure_variant=problem_chapters`），检验就近放在各问内。终稿只交付 LaTeX 源码与 PDF，另保留同源生成的 Markdown 审查稿，不生成 Word。默认电子版无前置页：摘要首页、正文次页、附录另页；参考文献默认 `verified_auto` 检索核验并渲染 `thebibliography`，附录沿用待用户填写规则。
 
 
 本技能是用户模板、近三年优秀论文与修改意见的写作摘要，不是竞赛官方规则。来源及样例局限见 [references/来源与适用边界.md](references/来源与适用边界.md)。实际题面、用户本次明确要求和已核实的当年竞赛规则优先，样例不替代本案例事实。
@@ -17,7 +17,7 @@ S5a 保留逐问论文框架与最低完成标准；S5b 和独立质检使用 mm
 | 阶段 | 只做什么 | 必读 | 交付 |
 |---|---|---|---|
 | **S5a 初稿框架** | 搭章节骨架、逐节写「最低完成标准」、规划图表与证据；不写完整正文 | [references/初稿框架与最低完成标准.md](references/初稿框架与最低完成标准.md) | `paper/paper_outline_v1.0.md`、`paper/draft_spec.json` |
-| **S5b 标准化论文** | 填充 S5a 框架，按 LaTeX 模板排版，做到图文相互对应 | [references/标准化论文格式规范.md](references/标准化论文格式规范.md)、[references/图文对应与图表规范.md](references/图文对应与图表规范.md)、[references/逐问写作与审核.md](references/逐问写作与审核.md) | `paper/paper_v1.0.md`、`paper/paper_v1.0.tex`、`paper/paper_v1.0.pdf`、`paper/paper_v1.0_source.zip`、`qa/qa_paper_compile.json`、`paper/figures/*`、`paper/supporting_files.json`、`paper/layout_review.json`、`qa/qa_paper_layout.json`、`qa/qa_paper_format.json`、`qa/qa_paper_draft.json` |
+| **S5b 标准化论文** | 填写 `paper_spec.json`，检索并核验文献，经 `build_paper.py` 同源输出 `.tex` 与 `.md`，编译 LaTeX/PDF 并做到图文相互对应 | [references/论文编写与深度规范.md](references/论文编写与深度规范.md)、[references/参考文献检索与核验规范.md](references/参考文献检索与核验规范.md)、[references/标准化论文格式规范.md](references/标准化论文格式规范.md)、[references/图文对应与图表规范.md](references/图文对应与图表规范.md)、[references/逐问写作与审核.md](references/逐问写作与审核.md) | `paper/paper_spec.json`、`paper/paper_v1.0.md`、`paper/paper_v1.0.tex`、`paper/paper_v1.0.pdf`、`paper/paper_v1.0_source.zip`、`qa/qa_paper_compile.json`、`paper/figures/*`、`paper/supporting_files.json`、`paper/layout_review.json`、`qa/qa_paper_layout.json`、`qa/qa_paper_format.json`、`qa/qa_paper_draft.json` |
 
 S5b 的输入必须包含 S5a 实际交付的框架与 `draft_spec.json`；没有框架时不得直接跳到标准化。S5a 未确认前，S5b 只可做结构预检，不写正式正文。交付范围含论文时，按 [环境与交付链路预检](../mm-3-代码项目骨架与命名/references/环境与交付链路预检.md) 提前用原模板跑最小样例；S5a 定稿后、正文展开前复核实际标题、小节和图表语法。样例与正式证据隔离，不用烟测通过代替正式稿验收。
 
@@ -27,7 +27,7 @@ S5b 的输入必须包含 S5a 实际交付的框架与 `draft_spec.json`；没�
 
 论文唯一排版出口为 LaTeX → PDF，详见 [LaTeX编译与交付](references/LaTeX编译与交付.md)。默认随稿交付同版本 PDF 和源码 ZIP，不生成 Word 或使用 Word 转 PDF。Markdown 仅作为内容审查稿。模板在 `assets/cumcm-latex/`。
 
-- S5a 初稿只有正文框架，承诺书、编号专用页、参考文献和附录都留到最终论文。参考文献口径写 `draft_spec.references_mode=empty`，`reference_keywords=[]`。
+- S5a 初稿只有正文框架，承诺书、编号专用页、参考文献和附录都留到最终论文。参考文献默认 `draft_spec.references_mode=verified_auto`，并在 `reference_keywords` 写 5–10 个中英文检索关键词（仅离线或用户明确要求留空时设 `empty`、`[]`）。
 - S5b 固定使用 `delivery_scope=full`。电子版无前置页，正文后必须有参考文献和附录。附录单独起页，章内只写 `【待用户补充附录】`。模板附录由用户填写，待填不阻断论文交付；缺必需正文证据或独立提交文件仍记 PARTIAL。
 - AI 使用声明按适用模板/赛事要求单列，沿用模板时置于参考文献前；只据真实工具使用记录填写。缺记录列为待人工补齐，不能编造工具版本、提示过程或人工确认。
 - `paper/supporting_files.json` 是内部覆盖和证据台账，即使不生成附录也必须交付，不代表已打包全部支撑文件。
@@ -35,7 +35,7 @@ S5b 的输入必须包含 S5a 实际交付的框架与 `draft_spec.json`；没�
 
 ## 当前论文深度与参考文献
 
-参考文献默认 `references_mode=empty`，仅保留标题且节下留空；正文不生成文献编号、待引、待补文字或检索关键词，`references=[]`、`reference_keywords=[]`。来源证据保存在支撑台账；只有用户后续明确要求补充时才使用 `user_provided` 并核验真实条目。留空不阻断交付，也不代表参赛引用要求已完成。
+参考文献默认 `references_mode=verified_auto`：S5a 给出 `reference_keywords`（5–10 个），S5b 调用 `scripts/search_refs.py` 检索中文（`--cnki`）与英文（`--en`）文献并执行 `--verify paper_spec.json --write` 核验后写入 `paper_spec.json` 的 `references`（`verified: true`），正文以 `\cite{key}`/`\upcite{key}` 引用，由 `build_paper.py` 渲染为国赛 `thebibliography` 环境；严禁凭记忆编造或跳过核验。仅在离线不可检索或用户明确要求留空时退回 `empty`（留空标题、`references=[]`）。
 
 新稿在 draft_spec 与 supporting_files 声明 `writing_profile=evidence_depth_v1`，必读 mm-5《论文深度标准》。每问核对选型、数学表达、求解过程、实算结果、解释与取舍、检验和局限；不设统一页数、字数、公式数或图数门槛，不为凑数造图或实验。S5a 框架防止写成正文的长度上限仍保留。
 

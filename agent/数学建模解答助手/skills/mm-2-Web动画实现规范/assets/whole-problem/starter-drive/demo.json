@@ -1,0 +1,130 @@
+{
+  "protocol": "whole-problem-v1",
+  "title": "TODO_DEMO 题目名",
+  "question_ids": [
+    "q1",
+    "q2",
+    "q3"
+  ],
+  "entry": "page.html",
+  "data": "data.json",
+  "styles": [
+    "style.css"
+  ],
+  "scripts": [
+    "model.js",
+    "scene.js",
+    "app.js"
+  ],
+  "vendors": [],
+  "design": {
+    "viewer_question": "TODO_DEMO 整题最想让人看懂的那一问",
+    "subject": "TODO_DEMO 主图承载的真实对象",
+    "rationale": "TODO_DEMO 为什么用这个图形解释本题机制",
+    "causal_chain": [
+      "TODO_DEMO 条件",
+      "TODO_DEMO 中间量",
+      "TODO_DEMO 决策"
+    ],
+    "mechanisms": [
+      {
+        "id": "axis",
+        "question": "TODO_DEMO 这个量变化时结论怎么变",
+        "state_change": "TODO_DEMO 题目里的连续量",
+        "visual_response": "TODO_DEMO 哪个几何跟着变",
+        "learning_value": "TODO_DEMO 学生能学到什么"
+      }
+    ]
+  },
+  "scene": {
+    "version": "one-problem-one-form-v1",
+    "fingerprint": "TODO_DEMO-本题唯一英文标识",
+    "subject": "TODO_DEMO 主对象",
+    "grammar": "TODO_DEMO 图形语法，见一题一形选形表",
+    "why": "TODO_DEMO 为什么这种图形能解释本题机制，不能只写更直观",
+    "objects": [
+      "响应曲线",
+      "当前点",
+      "TODO_DEMO 对象三"
+    ],
+    "channels": {
+      "value": "纵轴位置",
+      "axis": "横轴位置与竖线"
+    },
+    "states": [
+      "TODO_DEMO 状态一",
+      "TODO_DEMO 状态二"
+    ],
+    "interaction": "驱动量拖动、自动推进、阶段切换、自动讲解",
+    "driver": {
+      "axis": "TODO_DEMO 本题自变量",
+      "label": "TODO_DEMO 它在中文字面叫什么",
+      "unit": "TODO_DEMO 单位",
+      "range": [
+        0,
+        10
+      ],
+      "derived": [
+        "value",
+        "progress"
+      ],
+      "why": "TODO_DEMO 为什么这个量能贯穿本题，且提到 objects 里的对象（至少 20 字）"
+    }
+  },
+  "evidence": [
+    {
+      "id": "raw",
+      "kind": "given",
+      "source": "analysis:0",
+      "anchor": "TODO_DEMO 分析来源里的原文锚点",
+      "note": "TODO_DEMO 这条证据指向哪段原始分析"
+    },
+    {
+      "id": "value",
+      "kind": "derived",
+      "formula": "TODO_DEMO 公式，例如 base*(1+u)",
+      "inputs": [
+        "raw"
+      ],
+      "note": "TODO_DEMO 派生量的口径与单位"
+    }
+  ],
+  "quantities": [
+    {
+      "id": "main_value",
+      "label": "TODO_DEMO 读数名",
+      "value": "TODO_DEMO 数值或表达式",
+      "unit": "TODO_DEMO 单位",
+      "evidence": [
+        "value"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "axis",
+      "control": {
+        "selector": "#driver",
+        "action": "range",
+        "value": 5
+      },
+      "figure": "#scene",
+      "readout": "#driver-out",
+      "expect": {
+        "figure_change": true,
+        "readout_change": true
+      },
+      "expected_feedback": "把驱动量拖到中间位置，曲线上的当前点与竖线一起移动"
+    }
+  ],
+  "motion_checks": [
+    {
+      "id": "axis-mid",
+      "control": {
+        "selector": "#driver",
+        "action": "range",
+        "value": 5
+      }
+    }
+  ]
+}
