@@ -1,4 +1,5 @@
-import { http } from '@/api/http'
+import { ApiError, http } from '@/api/http'
+import { mainContestName } from '@/utils/mainContestName'
 
 export interface CaseVideoFile {
   name: string
@@ -218,25 +219,50 @@ export interface PublicCaseQuery {
   year?: string
 }
 
+async function publicCatalogRequest<T>(
+  path: string,
+  params: Record<string, string>,
+  fromList: (items: OutsourcedCaseCard[]) => T,
+  signal?: AbortSignal,
+): Promise<T> {
+  try {
+    return await http.get<T>(path, params, { signal, timeoutMs: 15_000 })
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error
+    // shortcut: 旧后端按次读取全量公开列表，后端补齐分页接口后自动使用服务端分页。
+    return fromList(await outsourcedCaseApi.list(false, signal))
+  }
+}
+
+function casePage(items: OutsourcedCaseCard[], page: number, size: number): PublicCasePage {
+  return { items: items.slice((page - 1) * size, page * size), total: items.length, page, size }
+}
+
 export const outsourcedCaseApi = {
   publicPage: (query: PublicCaseQuery, signal?: AbortSignal) =>
-    http.get<PublicCasePage>('/api/smyy/cases/paged', {
+    publicCatalogRequest('/api/smyy/cases/paged', {
       page: String(query.page), size: String(query.size), category: query.category || '',
       problemType: query.problemType || '', year: query.year || '',
-    }, { signal, timeoutMs: 15_000 }),
+    }, items => casePage(items.filter(item =>
+      (!query.category || mainContestName(item.category) === mainContestName(query.category))
+      && (!query.problemType || item.problemType === query.problemType)
+      && (!query.year || item.year === query.year),
+    ), query.page, query.size), signal),
   featuredPage: (page: number, size: number, signal?: AbortSignal) =>
-    http.get<PublicCasePage>('/api/smyy/cases/featured', {
+    publicCatalogRequest('/api/smyy/cases/featured', {
       page: String(page), size: String(size),
-    }, { signal, timeoutMs: 15_000 }),
+    }, items => casePage(items.filter(item => item.pinned), page, size), signal),
   publicTitles: (ids: string[]) =>
-    http.get<Record<string, string>>('/api/smyy/cases/titles', { ids: ids.join(',') }),
-  list: async (admin = false) => {
+    publicCatalogRequest('/api/smyy/cases/titles', { ids: ids.join(',') }, items =>
+      Object.fromEntries(items.filter(item => ids.includes(item.protoId)).map(item => [item.protoId, item.title])),
+    ),
+  list: async (admin = false, signal?: AbortSignal) => {
     const path = admin ? '/api/smyy/admin/cases' : '/api/smyy/cases'
     /* 案例库是首页首屏数据，不能等默认的 60 秒：15 秒拿不到就让调用方回落内置题库 */
     const response = await http.get<{ items: OutsourcedCaseCard[] }>(
       path,
       undefined,
-      { timeoutMs: 15_000 },
+      { signal, timeoutMs: 15_000 },
     )
     if (!Array.isArray(response?.items)) throw new Error('案例库返回的列表格式不正确')
     return response.items
@@ -255,7 +281,12 @@ export const outsourcedCaseApi = {
       undefined,
       { timeoutMs: 8_000 },
     ),
-  dicts: () => http.get<CaseDicts>('/api/smyy/case-dicts'),
+  dicts: async (): Promise<CaseDicts> => {
+    const dicts = await http.get<CaseDicts>('/api/smyy/case-dicts')
+    if (dicts.years) return dicts
+    const items = await outsourcedCaseApi.list()
+    return { ...dicts, years: [...new Set(items.map(item => item.year).filter((year): year is string => !!year))].sort().reverse() }
+  },
   /**
    * 删除字典项。仍有案例在用时后端返回 409，前端直接把后端文案展示给用户。
    */
