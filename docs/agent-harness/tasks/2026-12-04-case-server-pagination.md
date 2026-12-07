@@ -51,7 +51,7 @@
 
 - 2026-12-07 收口修复（方案 A）：
   - 后端 [SmyyOutsourcedCaseRepository](../../../agents-backend-smyy/src/main/java/com/tipdm/agent/demo/repository/SmyyOutsourcedCaseRepository.java) 抽取共用 `PUBLIC_PAGE_WHERE`，补齐 `normalize(..., NFKC)` 与去空白的赛别规范化，与 Java/前端保持同一口径。
-  - 前端 `src/legacy/prototype/pagedCarousel.ts` 增加空卡片与空节点保护、置顶总数缩小时清理节点与钳制下标、`go()` 请求失败不误推进，以及通过 `AbortController` 在 `destroy()` 清理 `window.resize` 与视口监听。
+  - 前端 `src/legacy/prototype/pagedCarousel.ts` 与 `src/legacy/prototype/home.ts` 增加空卡片与空节点保护、置顶总数变化时同步清空 `pages`/`nodes` 缓存并钳制下标、`go()` 请求失败不误推进、首次加载失败后通过 `retryIfFailed()` / `start()` 自动重试，以及通过 `AbortController` 在 `destroy()` 清理 `window.resize` 与视口监听。
   - 前端 `src/stores/outsourcedCases.ts` 记录批量查询未返回的编号（上限 500，缓存失效或卡片出现时清理，请求异常不误记），避免重复请求。
   - 新增 `tests/paged-carousel-and-titles.test.mjs`。
 

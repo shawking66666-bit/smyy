@@ -531,7 +531,11 @@ export function stopPagedCaseCatalog(){
 }
 
 export function startPagedCaseCatalog(){
-  if(!pagedCatalogEnabled||pagedCatalogStarted) return;
+  if(!pagedCatalogEnabled) return;
+  if(pagedCatalogStarted){
+    void pagedCarousel?.retryIfFailed?.();
+    return;
+  }
   pagedCatalogStarted=true;
   renderGrid();
   void pagedCarousel.init();
@@ -669,7 +673,7 @@ export function renderGrid(){
   var list=pagedCatalogEnabled ? gridItems : filtered();
   var total=pagedCatalogEnabled ? gridTotal : list.length;
   if(pagedCatalogEnabled&&!gridLoaded){ grid.innerHTML='<div class="case-grid-message">案例加载中…</div>'; return; }
-  if(pagedCatalogEnabled&&gridError){ grid.innerHTML='<div class="case-grid-message">案例加载失败：'+esc(gridError)+' <button type="button" data-case-retry>重试</button></div>'; grid.onclick=function(e){ if(e.target.closest('[data-case-retry]')){ gridKey=''; renderGrid(); } }; return; }
+  if(pagedCatalogEnabled&&gridError){ grid.innerHTML='<div class="case-grid-message">案例加载失败：'+esc(gridError)+' <button type="button" data-case-retry>重试</button></div>'; grid.onclick=function(e){ if(e.target.closest('[data-case-retry]')){ gridKey=''; renderGrid(); void pagedCarousel?.retryIfFailed?.(); } }; return; }
   if(!list.length){ if(!pagedCatalogEnabled) casePage=1; grid.innerHTML='<div class="case-grid-message">该筛选条件下暂无赛题</div>'; return; }
   var pages=Math.ceil(total/casePageSize);
   if(!pagedCatalogEnabled) casePage=clampCasePage(casePage,total,casePageSize);

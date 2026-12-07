@@ -8,6 +8,8 @@ const PEEK = 96
 export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, onState, onCards }) {
   let total = 0, index = 0, step = 312, per = 3, moving = false, ready = false
   let disposed = false
+  let initFailed = false
+  let initializing = false
   let timer = null
   let listenerAbort = null
   const pages = new Map()
@@ -31,6 +33,7 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
       if (disposed) return
       const nextTotal = Number(response.total) || 0
       if (total && nextTotal !== total) {
+        pages.clear()
         nodes.clear()
         index = nextTotal ? Math.min(index, nextTotal - 1) : 0
       }
@@ -171,7 +174,12 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
 
   function start() {
     stop()
-    if (disposed || !ready || total <= per || !isHome()) return
+    if (disposed || !isHome()) return
+    if (initFailed) {
+      void init()
+      return
+    }
+    if (!ready || total <= per) return
     timer = setInterval(() => {
       const viewport = view()
       if (!viewport || document.hidden || viewport.matches(':hover')) return
@@ -184,6 +192,9 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
   function stop() { if (timer) clearInterval(timer); timer = null }
 
   async function init() {
+    if (disposed || initializing) return
+    initializing = true
+    initFailed = false
     pages.clear(); pending.clear(); nodes.clear(); total = 0; index = 0; ready = false
     try {
       await loadPage(1)
@@ -194,9 +205,12 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
       prefetch()
       start()
     } catch {
-      ready = true
+      initFailed = true
+      ready = false
       total = 0
       render()
+    } finally {
+      initializing = false
     }
   }
 
@@ -241,5 +255,16 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
     nodes.clear()
   }
 
-  return { init, install, render, measure, go, move: direction => go(index + direction), start, stop, destroy }
+  return {
+    init,
+    retryIfFailed: () => (!disposed && initFailed && !initializing ? init() : undefined),
+    install,
+    render,
+    measure,
+    go,
+    move: direction => go(index + direction),
+    start,
+    stop,
+    destroy,
+  }
 }

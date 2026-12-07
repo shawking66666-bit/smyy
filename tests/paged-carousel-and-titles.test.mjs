@@ -46,6 +46,9 @@ function makeElement(id = '') {
       listeners.set(type, set)
       opts?.signal?.addEventListener('abort', () => set.delete(handler), { once: true })
     },
+    removeEventListener(type, handler) {
+      listeners.get(type)?.delete(handler)
+    },
     listenerCount(type) { return listeners.get(type)?.size || 0 },
   }
 }
@@ -215,4 +218,135 @@ test('ensurePublicCaseTitles caches missing IDs, resets on invalidate, and retri
   await store.ensurePublicCaseTitles(['p999'])
   assert.equal(requestedBatches.length, 4)
   assert.deepEqual(requestedBatches[3], ['p999'])
+})
+
+test('pagedCarousel clears cached pages when total changes and retries after initial failure', async () => {
+  const elements = new Map([
+    ['car-view', makeElement('car-view')],
+    ['car-track', makeElement('car-track')],
+    ['car-dots', makeElement('car-dots')],
+    ['car-prev', makeElement('car-prev')],
+    ['car-next', makeElement('car-next')],
+  ])
+  const heroBox = makeElement('hero-reco')
+  const prevDoc = globalThis.document
+  const prevWin = globalThis.window
+  const prevStyle = globalThis.getComputedStyle
+
+  globalThis.document = {
+    hidden: false,
+    getElementById: (id) => elements.get(id) || null,
+    querySelector: (sel) => (sel === '.hero-reco' ? heroBox : null),
+    createElement: (tag) => {
+      if (tag === 'template') {
+        let html = ''
+        return {
+          set innerHTML(v) { html = v },
+          get innerHTML() { return html },
+          get content() {
+            return { firstElementChild: html ? makeElement('card') : null }
+          },
+        }
+      }
+      return makeElement(tag)
+    },
+  }
+  globalThis.window = { innerHeight: 900, addEventListener() {} }
+  globalThis.getComputedStyle = () => ({ columnGap: '16px' })
+
+  let c1 = null
+  let c2 = null
+  try {
+    // 1. Changing total must evict cached pages so page 1 is re-fetched fresh
+    let page1Version = 1
+    const fetchedPages = []
+    const { createPagedCarousel } = loadModule('../src/legacy/prototype/pagedCarousel.ts', {
+      '@/api/outsourcedCases': {
+        outsourcedCaseApi: {
+          featuredPage: async (page) => {
+            fetchedPages.push(page)
+            if (page === 1) {
+              if (page1Version === 1) {
+                return {
+                  items: Array.from({ length: 10 }, (_, i) => ({ protoId: `p${i + 1}`, title: `Old ${i + 1}` })),
+                  total: 25, page: 1, size: 10,
+                }
+              }
+              return {
+                items: Array.from({ length: 5 }, (_, i) => ({ protoId: `p${i + 100}`, title: `Fresh ${i + 100}` })),
+                total: 5, page: 1, size: 10,
+              }
+            }
+            if (page === 2) {
+              // On page 2 fetch, total shrinks from 25 -> 5
+              page1Version = 2
+              return { items: [], total: 5, page: 2, size: 10 }
+            }
+            return {
+              items: Array.from({ length: 5 }, (_, i) => ({ protoId: `p${i + 21}`, title: `Tail ${i + 21}` })),
+              total: 25, page, size: 10,
+            }
+          },
+        },
+      },
+    })
+
+    const renderedTitles = []
+    c1 = createPagedCarousel({
+      toProblem: (c) => ({ id: c.protoId, title: c.title }),
+      cardHTML: (p) => { renderedTitles.push(p.title); return `<div class="pcard">${p.title}</div>` },
+      loadCovers: () => {},
+      isHome: () => true,
+      onState: () => {},
+      onCards: () => {},
+    })
+
+    await c1.init()
+    const beforeCalls = fetchedPages.length
+    await c1.go(12) // triggers page 2 -> total shrinks 25 -> 5 -> pages cleared
+    await c1.go(1) // page 1 must be re-fetched instead of serving stale "Old" cards
+    assert.ok(fetchedPages.slice(beforeCalls).includes(1), 'expected page 1 to be re-fetched after total changed')
+    assert.ok(renderedTitles.some(t => t.startsWith('Fresh ')), 'expected fresh page 1 cards after total change')
+    c1.destroy()
+
+    // 2. Failed init() hides carousel, and retryIfFailed() recovers when API succeeds
+    let shouldFail = true
+    const { createPagedCarousel: createRetryCarousel } = loadModule('../src/legacy/prototype/pagedCarousel.ts', {
+      '@/api/outsourcedCases': {
+        outsourcedCaseApi: {
+          featuredPage: async (page) => {
+            if (shouldFail) throw new Error('temporary network outage')
+            return {
+              items: [{ protoId: 'p1', title: 'Recovered 1' }, { protoId: 'p2', title: 'Recovered 2' }],
+              total: 2, page, size: 10,
+            }
+          },
+        },
+      },
+    })
+
+    const retryCards = []
+    c2 = createRetryCarousel({
+      toProblem: (c) => ({ id: c.protoId, title: c.title }),
+      cardHTML: (p) => `<div class="pcard">${p.title}</div>`,
+      loadCovers: () => {},
+      isHome: () => true,
+      onState: () => {},
+      onCards: (items) => retryCards.push(...items),
+    })
+
+    await c2.init()
+    assert.equal(heroBox.style.display, 'none')
+    shouldFail = false
+    await c2.retryIfFailed()
+    assert.equal(heroBox.style.display, '')
+    assert.equal(retryCards.length, 2)
+    assert.equal(elements.get('car-track').children.length, 2)
+  } finally {
+    c1?.destroy()
+    c2?.destroy()
+    globalThis.document = prevDoc
+    globalThis.window = prevWin
+    globalThis.getComputedStyle = prevStyle
+  }
 })
