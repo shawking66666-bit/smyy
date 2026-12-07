@@ -4,12 +4,13 @@
       <div class="ide-title"><el-icon><Monitor /></el-icon><strong>解题工作空间</strong><span class="session-tag">{{ sandbox.isMock ? '演示文件' : '当前会话' }}</span></div>
       <div class="toolbar-actions">
         <span class="interpreter" :class="{ ready: pythonVersion }" :title="runtimeStatus"><span class="status-dot" />{{ interpreterLabel }}</span>
+        <button v-if="!IS_MOCK && engineName === 'jupyter' && protoId" type="button" class="tool-button" :disabled="busy || stopError" :aria-label="resetting ? '正在重置内核' : '重置内核'" title="清除当前内核的变量，下一次执行自动创建内核" @click="resetKernel"><el-icon><Refresh /></el-icon><span>{{ resetting ? '正在重置…' : '重置内核' }}</span></button>
         <!-- 本站产物：产物改存平台后，这里要能看见存了什么、点开看内容（2026-10-27） -->
         <button class="tool-button" :disabled="busy" :title="workspaceHint" @click="openWorkspace"><el-icon><FolderOpened /></el-icon><span>本站产物</span></button>
         <button class="tool-button" :disabled="busy || sandbox.treeLoading" title="刷新智能体生成的文件" @click="sandbox.refreshTree()"><el-icon><Refresh /></el-icon><span>刷新</span></button>
         <button class="tool-button" :disabled="!editable || !sandbox.dirty || sandbox.saving || busy" title="保存 Ctrl+S" @click="askSave"><el-icon><DocumentChecked /></el-icon><span>保存</span></button>
-        <button v-if="busy || stopError" class="tool-button stop" :disabled="stopping" @click="stopRun"><el-icon><VideoPause /></el-icon>{{ stopping ? '正在停止…' : stopError ? '停止后台任务' : '停止' }}</button>
-        <button v-else class="tool-button primary" :disabled="!editable || !canRun" :title="isSupportModule ? '执行模块自身代码，不会自动运行各问求解' : '运行 Ctrl+Enter'" @click="run"><el-icon><VideoPlay /></el-icon>{{ isSupportModule ? '运行模块' : '运行文件' }}</button>
+        <button v-if="!resetting && (busy || stopError)" class="tool-button stop" :disabled="stopping" @click="stopRun"><el-icon><VideoPause /></el-icon>{{ stopping ? '正在停止…' : stopError ? '停止后台任务' : '停止' }}</button>
+        <button v-else class="tool-button primary" :disabled="busy || !editable || !canRun" :title="isSupportModule ? '执行模块自身代码，不会自动运行各问求解' : '运行 Ctrl+Enter'" @click="run"><el-icon><VideoPlay /></el-icon>{{ isSupportModule ? '运行模块' : '运行文件' }}</button>
       </div>
     </header>
     <div v-if="handoff" class="handoff"><el-icon><Connection /></el-icon><span class="handoff-label">{{ handoff.qLabel }}</span><span>{{ handoff.codeName }}</span><span class="dim">{{ handoff.source === 'case' ? '案例代码已打开 · 本页草稿' : '打开代码后即可运行' }}</span><RouterLink class="handoff-back" :to="handoff.source === 'case' ? (handoff.protoId ? '/p/' + handoff.protoId : '/') : '/work'">{{ handoff.source === 'case' ? '返回案例' : '返回对话' }}</RouterLink></div>
@@ -75,7 +76,12 @@
                   <div v-if="!(terminalTab === 'output' ? output : consoleOutput).length" class="terminal-placeholder">{{ terminalTab === 'output' ? '运行结果会显示在这里' : '输入 Python 指令 支持访问当前运行后的变量' }}<span>{{ terminalTab === 'output' ? 'Python 3.11 · Ctrl+Enter 运行当前文件' : '示例 print(1 + 1) · 此处执行 Python 语句' }}</span></div>
                   <pre v-for="(item, index) in terminalTab === 'output' ? output : consoleOutput" :key="index" :class="item.stream">{{ item.text }}</pre>
                 </div>
-                <form v-if="terminalTab === 'console'" class="console-input" @submit.prevent="runConsole"><label for="python-command">&gt;&gt;&gt;</label><input id="python-command" v-model="command" autocomplete="off" spellcheck="false" placeholder="输入 Python 指令 按 Enter 执行" :disabled="busy" /><button class="icon-button" :disabled="busy || !command.trim()" aria-label="执行 Python 指令"><el-icon><Right /></el-icon></button></form>
+                <form v-if="terminalTab === 'console'" class="console-input" @submit.prevent="runConsole">
+                  <label for="python-command">&gt;&gt;&gt;</label>
+                  <textarea id="python-command" v-model="command" :rows="Math.min(8, Math.max(2, command.split('\n').length))" autocomplete="off" spellcheck="false" aria-label="Python 指令" placeholder="输入或粘贴 Python 代码，Enter 执行，Shift+Enter 换行" :disabled="busy" @keydown="handleChatEnter($event, runConsole)" />
+                  <button class="icon-button" :disabled="busy || !command.trim()" aria-label="执行 Python 指令"><el-icon><Right /></el-icon></button>
+                  <button v-if="!IS_MOCK && engineName === 'jupyter' && protoId" type="button" class="tool-button" :disabled="busy || stopError" title="清除当前内核的变量，下一次执行自动创建内核" @click="resetKernel">{{ resetting ? '正在重置…' : '重置内核' }}</button>
+                </form>
                 <Transition name="pane">
                   <div v-if="generated.length" class="generated-files"><span>本次生成 · 点一下下载到本机</span><a v-for="file in generated" :key="file.path" :href="file.url" :title="file.path" :download="file.path.split('/').pop()"><el-icon><Download /></el-icon>{{ resultQuestion(file.path) != null ? `第 ${resultQuestion(file.path)} 问结果 · ` : '' }}{{ file.path.split('/').pop() }}</a></div>
                 </Transition>
@@ -119,6 +125,7 @@ import { ensureSandboxEngineConfig } from '@/engine/engineMode'
 import { flattenArtifacts, isSolutionConfig, isSolutionSource, pythonSnapshot, solutionArtifacts } from '@/engine/pythonWorkspace'
 import { fetchArtifactBytes } from '@/api/artifact'
 import { ApiError } from '@/api/http'
+import { resetJupyter } from '@/api/jupyterRun'
 import { AGENT_ID, IS_MOCK } from '@/config'
 import { mockArtifactContent } from '@/data/mockSandbox'
 import { requestFor, type HandoffDataFile } from '@/data/runHandoff'
@@ -131,6 +138,7 @@ import { useSandboxStore } from '@/stores/sandbox'
 import { codeQuestionNumber, solutionCodeRank, solutionCodeRole } from '@/utils/solutionCode'
 import { solutionCodeLabel, solutionCodeDisplayName } from '@/utils/solutionCodePresentation'
 import { compareResultFiles, resultQuestion } from '@/utils/sandbox/resultFiles'
+import { handleChatEnter } from '@/utils/chatEnter'
 import type { ArtifactNode } from '@/types/sandbox'
 const props = defineProps<{ problemId: string }>()
 const sandbox = useSandboxStore()
@@ -144,8 +152,9 @@ let dialogTrigger: HTMLElement | null = null
 const cursor = ref('1:1')
 const pythonBusy = ref(false)
 const stopping = ref(false)
+const resetting = ref(false)
 const stopError = ref(false)
-const busy = computed(() => pythonBusy.value || sandbox.isRunning || stopping.value)
+const busy = computed(() => pythonBusy.value || sandbox.isRunning || stopping.value || resetting.value)
 const pythonVersion = ref('')
 /**
  * 当前执行引擎（空 = 配置还没取回来）。
@@ -781,6 +790,28 @@ async function stopRun() {
     if (generation === lifecycle) append('stderr', `停止尚未确认：${error instanceof Error ? error.message : error}。请点击“停止后台任务”重试。\n`)
   } finally { stopping.value = false }
 }
+async function resetKernel() {
+  const caseId = protoId.value
+  if (!caseId || busy.value || stopError.value || engineName.value !== 'jupyter' || IS_MOCK) return
+  const generation = lifecycle
+  resetting.value = true
+  outputTarget = terminalTab.value
+  terminalOpen.value = true
+  runtimeStatus.value = '正在重置内核…'
+  try {
+    await resetJupyter(caseId)
+    if (generation !== lifecycle) return
+    runner = null
+    pythonVersion.value = ''
+    showRunStage('内核已重置，下次执行时将创建新内核。')
+  } catch (error) {
+    if (generation !== lifecycle) return
+    runtimeStatus.value = '内核重置失败'
+    append('stderr', `内核重置失败：${error instanceof Error ? error.message : error}\n`)
+  } finally {
+    resetting.value = false
+  }
+}
 function clearOutput() { if (terminalTab.value === 'output') output.value = []; else consoleOutput.value = [] }
 function askSave() {
   if (!editable.value || !sandbox.dirty || sandbox.saving || busy.value) return
@@ -878,7 +909,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 4px; color: #9db9ba; background: transparent; &:hover:not(:disabled) { background: #26444c; color: #e6f6f3; } }
 .terminal-content { flex: 1; min-height: 0; overflow: auto; padding: 12px 18px; font: 12px/1.7 'Cascadia Code', Consolas, monospace; background: #102329; color: #d9ece9; pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .stderr { color: #ffaba0; } .system { color: #7fa7ab; } }
 .terminal-placeholder { color: #7fa7ab; padding-top: 5px; span { display: block; margin-top: 5px; color: #638a8f; font-size: 11px; } }
-.console-input { display: flex; align-items: center; gap: 10px; padding: 4px 12px; background: #142a30; border-top: 1px solid #244047; font: 12px Consolas, monospace; label { color: #2dd4bf; font-weight: 700; } input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 8px 0; color: #e6f6f3; background: transparent; &::placeholder { color: #6e9499; } } }
+.console-input { display: flex; align-items: flex-start; gap: 10px; padding: 4px 12px; background: #142a30; border-top: 1px solid #244047; font: 12px Consolas, monospace; &:focus-within { box-shadow: inset 0 0 0 1px #2dd4bf; } label { padding-top: 8px; color: #2dd4bf; font-weight: 700; } textarea { flex: 1; min-width: 0; max-height: 200px; resize: vertical; border: 0; outline: 0; padding: 8px 0; font: inherit; line-height: 1.5; color: #e6f6f3; background: transparent; &::placeholder { color: #6e9499; } } }
 .generated-files { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-height: 90px; overflow: auto; padding: 8px 14px; background: #152d34; border-top: 1px solid #244047; color: #9db9ba; font-size: 11px; a { display: inline-flex; align-items: center; gap: 4px; color: #7ee7d9; text-decoration: none; padding: 4px 10px; border-radius: 999px; background: rgba(18, 165, 148, 0.16); border: 1px solid rgba(18, 165, 148, 0.36); &:hover { background: rgba(18, 165, 148, 0.28); color: #b5f5ec; border-color: rgba(18, 165, 148, 0.55); } } }
 .ide-statusbar { min-height: 28px; padding: 4px 14px; border-top: 1px solid var(--c-line); background: var(--c-bg); color: var(--c-muted); gap: 18px; font-size: 11px; > span { white-space: nowrap; } .status-message { flex: 1; overflow: hidden; text-overflow: ellipsis; } }
 .mask { position: fixed; inset: 0; background: #0f172a55; display: flex; align-items: center; justify-content: center; z-index: 1000; backdrop-filter: blur(3px); }
