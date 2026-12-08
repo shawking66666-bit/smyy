@@ -539,7 +539,7 @@ test('切换任务后回到原任务，追问仍发送到原会话且能接收�
   M.removeTask(other.id)
 })
 
-test('追问收到 plan_exit 后等待用户批准，收到 RUN_STARTED 才回执', { timeout: 2000 }, async () => {
+test('追问收到 plan_exit 后等待用户批准，收到对应工具执行结果才回执', { timeout: 2000 }, async () => {
   const interruptId = 'reply:plan-call'
   setup({ runTransport() {
     const events = env.runs === 1
@@ -547,7 +547,8 @@ test('追问收到 plan_exit 后等待用户批准，收到 RUN_STARTED 才回�
         id: interruptId, toolCallId: 'plan-call',
         metadata: { toolName: 'plan_exit', 'agentscope.interruptKind': 'permission_confirm', toolInput: { summary: '执行 S1a' } },
       }] } }]
-      : [{ type: 'RUN_STARTED' }, { type: 'TEXT_MESSAGE_CONTENT', delta: '开始分析' }, { type: 'RUN_FINISHED' }]
+      : [{ type: 'RUN_STARTED' }, { type: 'TOOL_CALL_RESULT', toolCallId: 'plan-call', content: 'Plan approved. You are now in BUILD mode.' },
+        { type: 'TEXT_MESSAGE_CONTENT', delta: '开始分析' }, { type: 'RUN_FINISHED' }]
     return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
   } })
   login()
@@ -1269,4 +1270,79 @@ test('BUG-015：20 秒回执超时但后端已受理时按成功收口，未受�
   assert.equal(failRes.ok, false)
   assert.match(failRes.reason, /20 秒内没有确认受理/)
   assert.equal(M.gateOf()?.interruptId, 'reply:call_gate_fail')
+})
+
+test('刷新重建的计划审批使用精确持久结果，普通外层回执到期继续等待审批核对', async () => {
+  const original = globalThis.setTimeout
+  globalThis.setTimeout = (callback, delay, ...args) => original(callback,
+    delay === 20_000 ? 50 : delay === 2000 ? 1 : delay, ...args)
+  let finishStream
+  try {
+    login()
+    setup({
+      transcript: [{ id: 'plan-msg-recovered', role: 'assistant', content: [
+        { type: 'tool_call', id: 'plan-recovered', name: 'plan_exit', input: { summary: '只执行当前计划' } },
+      ] }], interrupts: ['reply:plan-recovered'],
+      eventFetch: url => {
+        if (url.searchParams.get('latest') === 'true') return Response.json({ latest: true, nextAfterSequence: 100 })
+        if (!env.runBody?.resume?.length) return Response.json({ events: [], nextAfterSequence: 100 })
+        return Response.json({ nextAfterSequence: 102, events: [
+          { eventSequence: 101, payload: { type: 'RUN_STARTED', runId: env.runBody.runId, input: env.runBody } },
+          { eventSequence: 102, payload: { type: 'TOOL_CALL_RESULT', toolCallId: 'plan-recovered', content: 'Plan approved.' } },
+        ] })
+      },
+      runTransport: signal => new Promise((resolve, reject) => {
+        finishStream = () => resolve(new Response('data: {"type":"RUN_FINISHED"}\n\n'))
+        signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+      }),
+    })
+    M.state.status = 'done'
+    M.watchSession('session', 'case')
+    await M.rebuildGateFor('session')
+    assert.equal(M.gateOf()?.planApproval, true)
+    const result = await M.gateSubmit({ approved: true })
+    assert.equal(result.ok, true)
+    assert.equal(M.gateOf(), null)
+    assert.equal(env.runs, 1)
+    finishStream()
+    await new Promise(resolve => original(resolve, 5))
+  } finally {
+    M.resetRuns()
+    globalThis.setTimeout = original
+  }
+})
+
+test('计划审批不以其他轮次推进或 transcript.running 确认批准', async () => {
+  const original = globalThis.setTimeout
+  globalThis.setTimeout = (callback, delay, ...args) => original(callback,
+    delay === 20_000 ? 40 : delay === 2000 ? 1 : delay, ...args)
+  try {
+    login()
+    setup({
+      transcript: [{ id: 'plan-msg-rejected', role: 'assistant', content: [
+        { type: 'tool_call', id: 'plan-rejected', name: 'plan_exit', input: { summary: '仍需用户批准' } },
+      ] }], interrupts: ['reply:plan-rejected'], transcriptRunning: true,
+      eventFetch: url => url.searchParams.get('latest') === 'true'
+        ? Response.json({ latest: true, nextAfterSequence: env.runs ? 102 : 100 })
+        : Response.json({ nextAfterSequence: 102, events: [
+          { eventSequence: 101, payload: { type: 'RUN_STARTED', runId: 'another-run' } },
+          { eventSequence: 102, payload: { type: 'TOOL_CALL_RESULT', toolCallId: 'plan-rejected', content: 'Plan approved.' } },
+        ] }),
+      runTransport: signal => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+      }),
+    })
+    M.state.status = 'done'
+    M.watchSession('session', 'case')
+    await M.rebuildGateFor('session')
+    assert.equal(M.gateOf()?.planApproval, true)
+    const result = await M.gateSubmit({ approved: true })
+    assert.equal(result.ok, false)
+    assert.match(result.reason, /没有收到审批受理回执/)
+    assert.equal(M.gateOf()?.interruptId, 'reply:plan-rejected')
+    assert.equal(env.runs, 1)
+  } finally {
+    M.resetRuns()
+    globalThis.setTimeout = original
+  }
 })

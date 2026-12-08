@@ -36,11 +36,13 @@ const mocks = {
         throw new Error(g.httpErrors[g.calls.length - 1])
       }
       if (g.fail) throw new Error('网络断了')
+      if (g.runTransport) return g.runTransport(signal)
       return { ok: true }
     }
     /* 按「这是第几次 run」消费 __ir.streamRounds 里对应的一轮事件（默认一轮都不造） */
     export async function parseAguiStream(res, onEvent, signal){
       const g = globalThis.__ir
+      if (g.parseTransport) return g.parseTransport(onEvent, signal)
       const rounds = g.streamRounds || []
       const round = g.calls.length - 1
       for (const ev of (rounds[round] || [])) onEvent(ev)
@@ -55,6 +57,16 @@ const mocks = {
       const msg = (event && (event.message || event.error))
         || (outcome && typeof outcome === 'object' ? outcome.message : '')
       return msg || '智能体运行失败'
+    }`,
+  '@/api/aguiEvents': `
+    export async function fetchAguiEventWatermark(sessionId, signal){
+      return globalThis.__ir.watermark ?? { latest: false }
+    }
+    export async function fetchAguiEvents(sessionId, afterSequence, limit, signal){
+      const g = globalThis.__ir
+      g.eventReads = (g.eventReads || 0) + 1
+      if (g.eventPage) return g.eventPage(afterSequence, signal)
+      return { events: [], nextAfterSequence: afterSequence }
     }`,
   '@/api/formInterrupt': `
     export async function listPendingInterrupts(agentId, sessionId){
@@ -570,4 +582,139 @@ test('BUG-015：answerId 在 unknown 中且 missing 给出新 id 时自动换绑
   assert.deepEqual(g.calls[1].input.resume, [
     { interruptId: 'reply:new_call', status: 'resolved', payload: { output: '{"k":"v"}' } },
   ])
+})
+
+const approvalStart = (runId = 'approval-run', interruptId = 'reply:plan-call', approved = true) => ({
+  type: 'RUN_STARTED', runId,
+  input: { resume: [{ interruptId, status: 'resolved', payload: { approved } }] },
+})
+const approvalResult = (toolCallId = 'plan-call', content = 'Plan approved. You are now in BUILD mode.') => ({
+  type: 'TOOL_CALL_RESULT', toolCallId, content,
+})
+const approvalPage = events => ({ nextAfterSequence: 100 + events.length,
+  events: events.map((payload, i) => ({ eventSequence: 101 + i, runId: payload.runId, payload })) })
+const approvalOptions = (onAccepted = () => {}) => ({
+  agentId: 'agent', threadId: 'main-approval', runId: 'approval-run',
+  answerId: 'reply:plan-call', payload: { approved: true }, onEvent: () => {}, onAccepted,
+})
+const shortReceiptTimers = async work => {
+  const original = globalThis.setTimeout
+  globalThis.setTimeout = (callback, delay, ...args) => original(callback,
+    delay === 20_000 ? 50 : delay === 2000 ? 1 : delay, ...args)
+  try { await work() } finally { globalThis.setTimeout = original }
+}
+
+test('计划审批 RUN_STARTED 后紧接契约拒绝不能误报受理', async () => {
+  env({ streamRounds: [[approvalStart(), { type: 'RUN_ERROR', message: 'resume does not match any open interrupt' }]] })
+  let accepted = 0
+  const result = await mod.submitResumeCoveringAll(approvalOptions(() => accepted++))
+  assert.match(result.error, /does not match/)
+  assert.equal(accepted, 0)
+})
+
+test('计划审批只接受对应工具的真实批准或拒绝结果', async () => {
+  for (const approved of [true, false]) {
+    const content = approved ? 'Plan approved. You are now in BUILD mode.' : 'Permission denied by user'
+    env({ streamRounds: [[approvalStart('approval-run', 'reply:plan-call', approved), approvalResult('plan-call', content)]] })
+    let accepted = 0
+    const result = await mod.submitResumeCoveringAll({ ...approvalOptions(() => accepted++), payload: { approved } })
+    assert.equal(result.error, '')
+    assert.equal(accepted, 1)
+  }
+})
+
+test('审批 SSE 响应延迟超过回执期限时用持久结果受理，保留原流且不重复输出', async () => {
+  await shortReceiptTimers(async () => {
+    let release
+    let aborted = false
+    let accepted = 0
+    const seen = []
+    const g = env({ watermark: { latest: true, nextAfterSequence: 100 },
+      runTransport: signal => new Promise((resolve, reject) => {
+        release = () => resolve({ ok: true })
+        signal.addEventListener('abort', () => { aborted = true; reject(new DOMException('aborted', 'AbortError')) }, { once: true })
+      }),
+      eventPage: after => g.calls.length && after === 100
+        ? approvalPage([approvalStart(), approvalResult()])
+        : { events: [], nextAfterSequence: after },
+      streamRounds: [[approvalStart(), approvalResult(), { type: 'TEXT_MESSAGE_CONTENT', delta: '真实流输出' }]],
+    })
+    const work = mod.submitResumeCoveringAll({ ...approvalOptions(() => accepted++), onEvent: event => seen.push(event) })
+    await new Promise(resolve => setTimeout(resolve, 80))
+    assert.equal(accepted, 1)
+    assert.equal(aborted, false)
+    assert.deepEqual(seen, [], '落库核对只确认受理，正文仍由原流消费')
+    const reads = g.eventReads
+    await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal(g.eventReads, reads, '受理后停止核对轮询')
+    release()
+    assert.equal((await work).error, '')
+    assert.equal(accepted, 1)
+    assert.deepEqual(seen.map(event => event.type), ['RUN_STARTED', 'TOOL_CALL_RESULT', 'TEXT_MESSAGE_CONTENT'])
+    assert.equal(g.calls.length, 1)
+  })
+})
+
+test('审批持久核对排除历史、其他轮次、其他中断、不同决定和未执行的先导事件', async () => {
+  await shortReceiptTimers(async () => {
+    const cases = [
+      approvalPage([approvalStart('old-run'), approvalResult()]),
+      approvalPage([approvalStart('approval-run', 'reply:other-call'), approvalResult()]),
+      approvalPage([approvalStart('approval-run', 'reply:plan-call', false), approvalResult()]),
+      approvalPage([approvalStart(), approvalResult('other-call')]),
+      approvalPage([approvalStart(), { type: 'RUN_ERROR', message: 'invalid resume' }, approvalResult()]),
+      approvalPage([approvalStart()]),
+      { nextAfterSequence: 100, events: [
+        { eventSequence: 99, payload: approvalStart() }, { eventSequence: 100, payload: approvalResult() },
+      ] },
+    ]
+    for (const page of cases) {
+      let accepted = 0
+      env({ watermark: { latest: true, nextAfterSequence: 100 },
+        runTransport: signal => new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+        }), eventPage: () => page,
+      })
+      const result = await mod.submitResumeCoveringAll(approvalOptions(() => accepted++))
+      assert.match(result.error, /没有收到审批受理回执/)
+      assert.equal(accepted, 0)
+    }
+  })
+})
+
+test('审批取消时中止持久读取，延迟结果不能在取消后受理', async () => {
+  const controller = new AbortController()
+  let accepted = 0
+  let readSignal
+  let finishRead
+  const g = env({ watermark: { latest: true, nextAfterSequence: 100 },
+    eventPage: (_after, signal) => new Promise(resolve => { readSignal = signal; finishRead = resolve }),
+    runTransport: signal => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+    }),
+  })
+  const work = mod.submitResumeCoveringAll({ ...approvalOptions(() => accepted++), signal: controller.signal })
+  await new Promise(resolve => setTimeout(resolve, 5))
+  controller.abort()
+  await work
+  assert.equal(readSignal.aborted, true)
+  finishRead(approvalPage([approvalStart(), approvalResult()]))
+  await new Promise(resolve => setTimeout(resolve, 5))
+  assert.equal(accepted, 0)
+  assert.equal(g.calls.length, 1)
+})
+
+test('已确认审批后网络断连交回会话跟随，运行错误仍如实保留', async () => {
+  let accepted = 0
+  env({ parseTransport(onEvent) {
+    onEvent(approvalStart())
+    onEvent(approvalResult())
+    throw new TypeError('Failed to fetch')
+  } })
+  const disconnected = await mod.submitResumeCoveringAll(approvalOptions(() => accepted++))
+  assert.equal(accepted, 1)
+  assert.equal(disconnected.error, '')
+  env({ streamRounds: [[approvalStart(), approvalResult(), { type: 'RUN_ERROR', message: '模型执行失败' }]] })
+  const failed = await mod.submitResumeCoveringAll(approvalOptions())
+  assert.equal(failed.error, '模型执行失败')
 })

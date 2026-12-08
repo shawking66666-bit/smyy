@@ -378,7 +378,11 @@ def problem4(seasons, rng):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--seed', type=int, default=42)
-    args = ap.parse_args()
+    argv = sys.argv[1:]
+    if os.path.basename(sys.argv[0]) == 'ipykernel_launcher.py' and len(argv) >= 2 and argv[0] == '-f':
+        # The sandbox executes this script inside the kernel, whose -f points to its connection file.
+        argv = argv[2:]
+    args = ap.parse_args(argv)
 
     rng = random.Random(args.seed)
     print('=' * 60)
