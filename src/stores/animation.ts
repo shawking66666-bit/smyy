@@ -27,7 +27,7 @@
 
 import type { CaseRef } from '@/stores/analysis'
 import { threadIdOf } from '@/stores/analysis'
-import { currentId, taskForCase } from '@/stores/tasks'
+import { currentId, patchTask, taskForCase } from '@/stores/tasks'
 import { taskScope } from '@/stores/taskScope'
 import { collectAnimationFiles, collectAnimations, runAnimationStage } from '@/api/animRun'
 import type { AnimationReview, RealAnimation } from '@/api/animRun'
@@ -208,14 +208,19 @@ function notify(): void {
   }
 }
 
-function acceptBatch(owner: AnimationOwner, batch: Awaited<ReturnType<typeof collectAnimations>>): void {
+function acceptBatch(
+  owner: AnimationOwner,
+  batch: Awaited<ReturnType<typeof collectAnimations>>,
+  opts: { activeRun?: boolean } = {},
+): void {
   state.anims = batch.anims
   state.status = batch.review
   state.failure = batch.reason
   cachePut(owner, batch.anims)
   if (batch.review === 'done') agentDone('animation', `动画已通过验收 · ${batch.anims.length} 档`)
   else if (batch.review === 'failed') agentFailed('animation', batch.reason)
-  else agentBackground('animation', batch.reason)
+  else if (opts.activeRun) agentBackground('animation', batch.reason)
+  else agentRecoverMiss('animation', batch.reason)
   notify()
 }
 
@@ -352,7 +357,7 @@ export function start(ref: CaseRef, retry = false): Promise<void> {
           const got = await collectAnimations(threadId, fired ? since : 0, controller.signal)
           if (!isAlive()) return
           if (got.anims.length || got.review === 'failed') {
-            acceptBatch(owner, got)
+            acceptBatch(owner, got, { activeRun: fired })
             watch(ref)
             return
           }
@@ -395,6 +400,10 @@ export function start(ref: CaseRef, retry = false): Promise<void> {
         fired = true
         state.firedAt = Date.now()
         state.progress = { ...state.progress, lastTool: '已发起分析动画' }
+        const animTask = taskForCase(ref.caseId)
+        if (animTask && (!animTask.commandPhase || animTask.commandPhase === '题目分析')) {
+          patchTask(animTask.id, { commandPhase: '动画生成' })
+        }
         agentConnect('animation', {
           label: '动画生成',
           detail: '正在发起分析动画流水线…',
@@ -567,7 +576,7 @@ export function watch(ref: CaseRef, opts: { isPaused?: () => boolean } = {}): vo
         const got = await collectAnimations(owner.threadId)
         if (!isAlive()) return
         if (got.anims.length || got.review === 'failed') {
-          acceptBatch(owner, got)
+          acceptBatch(owner, got, { activeRun: state.status === 'running' || Boolean(state.inflight) || Boolean(lastRevision) })
           lastRevision = revision
         } else if (got.sceneMap && state.status === 'idle') {
           state.status = 'running'
@@ -618,7 +627,7 @@ export async function reuse(ref: CaseRef): Promise<boolean> {
       return false
     }
     state.current = ref
-    acceptBatch(owner, batch)
+    acceptBatch(owner, batch, { activeRun: false })
     return true
   } catch {
     if (!alive(owner, generation)) return false
@@ -667,7 +676,7 @@ function refreshInBackground(owner: AnimationOwner, generation: number): void {
         animCache.delete(owner.key)
         return
       }
-      acceptBatch(owner, batch)
+      acceptBatch(owner, batch, { activeRun: false })
     } catch {
       /* 后台对账失败不影响已经贴回来的那一份 */
     }

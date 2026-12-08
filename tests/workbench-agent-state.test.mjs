@@ -236,3 +236,33 @@ test('活动量：无权威进度时按事件累计，权威进度覆盖并去�
   await sleep(220)
   assert.equal(runOf('chat').tools, 3)
 })
+
+test('paused 态迁移、failed 默认不自动归零且 preserveFailed 保护失败态', async () => {
+  M.setAgentCancelHandler(null)
+  M.agentClearAll()
+  M.agentClearHistory?.()
+  /* 默认配置（不调 fresh() 覆盖 failed 时长）：failed=0 不自动回落 */
+  M.setAgentHoldTimings({ completed: 60_000, failed: 0, idle: 60_000, skip: 20 })
+  M.agentConnect('chat', { label: '代码生成' })
+  M.agentPaused('chat', '已打断当前对话')
+  assert.equal(M.agentMonitor.state, 'paused')
+  assert.equal(M.agentMonitor.label, '已暂停')
+
+  M.agentConnect('analysis')
+  M.agentFailed('analysis', '模型服务异常')
+  await sleep(30)
+  assert.equal(M.agentMonitor.state, 'failed')
+
+  /* preserveFailed 模式下重连不覆盖 failed */
+  M.agentRecover('analysis', { preserveFailed: true, detail: '正在重连' })
+  assert.equal(runOf('analysis').state, 'failed')
+  assert.equal(M.agentMonitor.state, 'failed')
+
+  /* 另一通道 completed 不掩盖 failed */
+  M.agentConnect('chat')
+  M.agentDone('chat', '聊天完成')
+  assert.equal(M.agentMonitor.state, 'failed')
+
+  M.agentDismissTerminal()
+  assert.equal(M.agentMonitor.state, 'idle')
+})

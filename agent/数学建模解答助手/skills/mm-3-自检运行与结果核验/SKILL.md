@@ -7,7 +7,7 @@ description: 全部有效小问源码落盘后统一做L0反模式、L1静态及
 
 **机械步骤替代**：作者收尾经核心速查stage_finalize一次调用本阶段机器检查并生成state、指针、登记及哈希。下列单项命令用于脚本内部、故障定位或原有独立复核，不在成功收尾后再重复执行；语义审核、逐问覆盖及独立验收仍须完成。
 
-先遵循 `mm-0-核心速查`。全部源码及契约写完才进入本Skill；先L0，再L1，再逐问读分析对照真实代码，不以脚本PASS替代模型/算法/附件/约束/输出覆盖。
+先遵循 `mm-0-核心速查`。质检先check_gate引用有效机器结论，不重跑下列作者/汇总者命令；明确独立附件复算仍执行。全部源码及契约写完才进入本Skill；先L0，再L1，再逐问读分析对照真实代码，不以脚本PASS替代模型/算法/附件/约束/输出覆盖。
 
 ```text
 <RUN> <本Skill实际路径>/scripts/run_selftest.py --package artifacts/<case_id>/code --facts <本轮facts真实路径> --skip-run --out artifacts/<case_id>/code/selftest/selftest.json

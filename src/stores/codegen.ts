@@ -23,6 +23,7 @@
 import { createUuid } from '@/utils/uuid'
 import type { CaseRef } from '@/stores/analysis'
 import { artifactPaths, refreshSessionGate, threadIdOf } from '@/stores/analysis'
+import { patchTask, taskForCase } from '@/stores/tasks'
 import { collectCodePackage, runCodeStage } from '@/api/codeRun'
 import type { CodePackage, CodeProgress } from '@/api/codeRun'
 import {
@@ -200,6 +201,8 @@ export function startQuestion(ref: CaseRef, qi: number, model: { name: string; d
   const controller = new AbortController()
   r.controller = controller
   const agentId = codeRunId(qi)
+  const task = taskForCase(ref.caseId)
+  if (task && task.commandPhase !== '代码生成') patchTask(task.id, { commandPhase: '代码生成' })
   /* 顶栏状态机：代码通道按问各一条记录 */
   agentConnect(agentId, {
     label: codeLabel(qi),
@@ -307,6 +310,10 @@ export async function reuseQuestion(
     r.status = 'done'
     r.failure = ''
     rememberModel(ref.caseId, qi, model.name)
+    const task = taskForCase(ref.caseId)
+    if (task && (task.commandPhase === '题目分析' || task.commandPhase === '动画生成')) {
+      patchTask(task.id, { commandPhase: '代码生成' })
+    }
     agentDone(agentId, '已接回已有代码产物，不重跑模型')
     return true
   } catch {

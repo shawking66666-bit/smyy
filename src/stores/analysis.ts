@@ -1,4 +1,4 @@
-﻿﻿﻿﻿/**
+﻿﻿﻿/**
  * 「题目分析」通道的状态机
  *
  * 职责边界：
@@ -47,12 +47,14 @@ import {
   agentDone,
   agentFailed,
   agentLabel,
+  agentPaused,
   agentRecover,
-  agentRecoverMiss,
   agentResumed,
   agentSkip,
   agentStreamEvent,
   agentWaiting,
+  isActiveAgentState,
+  peekAgentRuns,
   type AgentChannel,
 } from '@/stores/workbenchAgent'
 import { rebuildPendingGate, type PendingGate } from '@/utils/analysis/gateRebuild'
@@ -70,7 +72,7 @@ import {
 } from '@/utils/analysis/followPolicy'
 import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
-import { commandedPhase } from '@/utils/analysis/taskPhase'
+import { commandedPhase, phaseFromArtifacts, phaseFromLedger, phaseOrder, type TaskPhase } from '@/utils/analysis/taskPhase'
 import { getTask, patchTask } from '@/stores/tasks'
 import { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening'
 import { cleanProblemTitle, problemFileTitle, problemTitleFromInput } from '@/utils/problemFileTitle'
@@ -861,11 +863,12 @@ async function waitForSessionInitialization(threadId: string, signal: AbortSigna
   const options = { signal: waitSignal, timeoutMs: 5000, isCurrent }
   while (isCurrent()) {
     try {
-      const status = await fetchSessionRunStatus(AGENT_ID, threadId, isCurrent, options)
+      const work = await fetchSessionWorkState(AGENT_ID, threadId, isCurrent, options)
+      const status = work.status
       if (status.sealed || status.externalState?.state === 'STOPPED' || status.externalState?.state === 'WAITING_HITL') {
         break
       }
-      if (status.running === false) {
+      if (work.foregroundRunning === false) {
         // 管理员探针和墓碑会话也可能返回空闲，附件上传前仍要确认这是本人有效会话。
         const sessions = await listSessions(AGENT_ID, true, options)
         if (sessions.some((session) => session.sessionId === threadId)) {
@@ -1490,6 +1493,10 @@ function gateConsumed(threadId: string, ...ids: string[]): boolean {
     return !!bare && set.has(bare)
   })
 }
+
+export function isGateConsumed(threadId: string, ...ids: string[]): boolean {
+  return gateConsumed(threadId, ...ids)
+}
 /** 重建去重：上一次还在飞时跳过本轮，别把 transcript / 登记表打爆 */
 let rebuildBusy = false
 /**
@@ -1582,25 +1589,36 @@ function acceptConversationReceipt(threadId: string, runId: string): void {
 }
 
 /** 恢复已有会话仅消费事件，不向智能体补发用户消息。 */
-export function reconnectConversation(c: CaseRef, box: HTMLElement | null, receipt?: Omit<ConversationReceipt, 'threadId'>): void {
+export function reconnectConversation(
+  c: CaseRef,
+  box: HTMLElement | null,
+  receipt?: Omit<ConversationReceipt, 'threadId'>,
+  options?: { preserveFailed?: boolean },
+): void {
   stopConversationRecovery()
   const scopeSignal = taskScopeSignal()
   const threadId = threadOf(c.caseId)
   if (receipt) pendingConversationReceipt = { threadId, ...receipt }
   else if (pendingConversationReceipt?.threadId !== threadId) pendingConversationReceipt = null
   const host = box?.closest?.('.msg')?.parentElement
+  const task = taskForCase(c.caseId)
+  const phaseLabel = task?.commandPhase || '题目分析'
+  const preserveFailed = !!options?.preserveFailed
   let stopped = false
   let begun = false
+  let syncFailCount = 0
+  let settledNotified = false
   stopConversationRecovery = () => { stopped = true }
   const isStopped = (): boolean => stopped || scopeSignal.aborted
   state.current = c
   liveMount(box)
   watchSession(threadId, c.caseId)
-  agentRecover('chat', { label: '智能体对话', detail: '正在自动接回会话输出' })
+  agentRecover('chat', { label: phaseLabel, detail: '正在自动接回会话输出', preserveFailed })
   void recoverAguiEvents(threadId, {
     isStopped,
     onEvents(events) {
       if (!events.length) return
+      settledNotified = false
       for (const event of events) {
         if (event.type === 'RUN_STARTED') acceptConversationReceipt(threadId, String(event.runId ?? ''))
       }
@@ -1633,31 +1651,53 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement | null, recei
       }
       await rebuildGateFor(threadId)
       if (isStopped()) return
+      if (runResult.status === 'rejected') {
+        syncFailCount += 1
+        if (syncFailCount >= 2 && !state.gate && pendingConversationReceipt?.threadId !== threadId) {
+          state.harvesting = false
+          agentFailed('chat', '连接同步异常，未能获取最新会话状态')
+        }
+        return
+      }
+      syncFailCount = 0
       const liveRun = transcriptResult.status === 'fulfilled' && typeof transcriptResult.value.running === 'boolean'
         ? transcriptResult.value.running
         : undefined
-      const busy = runResult.status === 'fulfilled' ? sessionHasWork(runResult.value, liveRun) : null
-      const authoritativeIdle = runResult.status === 'fulfilled' ? isAuthoritativeIdle(runResult.value, liveRun) : false
+      const busy = sessionHasWork(runResult.value, liveRun)
+      const authoritativeIdle = isAuthoritativeIdle(runResult.value, liveRun)
       const action = progressResult.status === 'fulfilled' ? progressResult.value.nextAction : ''
+      if (progressResult.status === 'fulfilled' && progressResult.value.phase) {
+        advanceTaskPhase(phaseFromLedger(progressResult.value.phase), c.caseId, task?.id)
+      }
       if (state.gate) {
+        settledNotified = false
         state.status = 'idle'
         state.harvesting = false
         agentWaiting('chat')
       } else if (pendingConversationReceipt?.threadId === threadId) {
+        settledNotified = false
         state.status = 'running'
         state.harvesting = true
-        agentRecover('chat', { detail: '连接已中断 正在核对原消息是否受理并同步后台输出' })
+        agentRecover('chat', { label: phaseLabel, detail: '连接已中断 正在核对原消息是否受理并同步后台输出' })
       } else if (busy === true || (!authoritativeIdle && action === 'CONTINUE') || (busy === null && !isSettledAction(action || ''))) {
+        settledNotified = false
         state.status = 'running'
         state.harvesting = true
-        agentRecover('chat')
+        agentRecover('chat', { label: phaseLabel })
         agentBackground('chat', busy === true ? '已接回会话 正在接收后台输出' : '正在持续同步 父会话空闲时后台子任务状态仍待确认')
       } else {
         state.status = state.outcome ? 'done' : 'idle'
         state.harvesting = false
         if (begun && box) { liveClose(box); liveRender(box) }
-        if (state.gate) agentWaiting('chat')
-        else agentDone('chat', '本轮已结束 后续回复仍会自动同步')
+        if (state.gate) {
+          agentWaiting('chat')
+        } else if (!preserveFailed && !settledNotified) {
+          settledNotified = true
+          agentDone('chat', '本轮已结束')
+        }
+        if (authoritativeIdle && !state.gate && pendingConversationReceipt?.threadId !== threadId) {
+          stopped = true
+        }
       }
       const message = box?.closest<HTMLElement>('.msg')
       if (message?.dataset.receiptPending === 'true') {
@@ -2273,13 +2313,24 @@ function noteArtifacts(files: ArtifactNode[]): void {
   state.artifactStamp += 1
 }
 
-/** 用产物树对一次账（进度条 + 产物卡签名） */
+/** 仅向前推进任务记录的阶段（不覆盖更高阶段） */
+function advanceTaskPhase(targetPhase: TaskPhase | null, caseId?: string, taskId?: string): void {
+  if (!targetPhase) return
+  const t = (taskId ? getTask(taskId) : null) ?? (caseId ? taskForCase(caseId) : null)
+  if (!t) return
+  if (phaseOrder(targetPhase) > phaseOrder(t.commandPhase)) {
+    patchTask(t.id, { commandPhase: targetPhase })
+  }
+}
+
+/** 用产物树对一次账（进度条 + 产物卡签名 + 阶段校准） */
 function syncStep(files: ArtifactNode[] | null): void {
   if (!files) return
   noteArtifacts(files)
   raiseStep(stepFromArtifacts(files))
   const fromLedger = stepFromLedger()
   if (fromLedger != null) raiseStep(fromLedger)
+  advanceTaskPhase(phaseFromArtifacts(files.map((f) => f.path)), state.current?.caseId, state.taskId)
 }
 
 /** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默：跟随是自愈路径，不因它打断 */
@@ -2295,6 +2346,7 @@ async function refreshLedger(threadId: string): Promise<boolean> {
       nextAction: String(p?.nextAction ?? ''),
       progressLine: String(p?.progressLine ?? ''),
     })
+    advanceTaskPhase(phaseFromLedger(ledger.phase), state.current?.caseId, taskId || undefined)
     return true
   } catch {
     /* 老后端没有该端点 / 会话还没被看护扫过 / 跨账号读不到 —— 保持上一次的值 */
@@ -2645,9 +2697,9 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
   watchSession(threadId, ref.caseId)
   /* 这一轮的宿主容器：答案就画在这条气泡里（与读题气泡同一套实时渲染） */
   const liveBox = liveBegin()
-  /* 顶栏状态机：对话追问是独立一条记录（不覆盖正在跑的分析） */
+  /* 顶栏状态机：对话追问是独立一条记录（保留任务当前阶段名，不覆盖为「对话追问」） */
   agentConnect('chat', {
-    label: '对话追问',
+    label: task?.commandPhase || '题目分析',
     detail: '正在等上一步收尾（后端同一会话只允许一条活跃 run）…',
     runId,
   })
@@ -2921,7 +2973,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         : ''
       const note = (poisoned ? '智能体还有未处理的确认，这句话没有发出。请先检查右栏闸门；若卡片没有显示，请刷新后核对这条会话。' : humanizeFailure(streamError)) + (tail ? '（' + tail + '）' : '') + degradedHintFor(streamError, degradedProbe)
       agentFailed('chat', note)
-      if (!state.skipped && !ctl.signal.aborted && liveBox) reconnectConversation(ref, liveBox)
+      if (!state.skipped && !ctl.signal.aborted && liveBox) reconnectConversation(ref, liveBox, undefined, { preserveFailed: true })
       return {
         ok: false,
         text: out,
@@ -2982,7 +3034,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     }
     const note = humanizeFailure(raw)
     agentFailed('chat', note)
-    if (!state.skipped && !ctl.signal.aborted && liveBox) reconnectConversation(ref, liveBox)
+    if (!state.skipped && !ctl.signal.aborted && liveBox) reconnectConversation(ref, liveBox, undefined, { preserveFailed: true })
     return { ok: false, text: out, note }
   } finally {
     clearReceiptTimer()
@@ -3084,8 +3136,11 @@ export function suspend(): void {
   }
   /* 卡在闸门上等填表的 run 也要放掉，否则那条 promise 一直挂着、对话区永远在转圈 */
   clearGate()
-  agentSkip('analysis', '任务已暂停')
-  agentSkip('chat', '任务已暂停')
+  const runs = peekAgentRuns()
+  const hadChat = runs.some((r) => r.id === 'chat' && isActiveAgentState(r.state))
+  const hadAnalysis = runs.some((r) => r.id === 'analysis' && isActiveAgentState(r.state))
+  if (hadChat) agentPaused('chat', '已打断当前对话，可随时在下方继续提问')
+  if (hadAnalysis || !hadChat) agentPaused('analysis', '任务已暂停，可随时在下方继续')
 }
 
 /**
@@ -3387,7 +3442,7 @@ export function start(c: CaseRef): Promise<void> {
       state.harvesting = false
       if (state.skipped) state.status = 'failed'
       if (!analysisSubmitted) liveClose(liveBox)
-      else if (!state.skipped && liveBox) reconnectConversation(c, liveBox)
+      else if (!state.skipped && liveBox) reconnectConversation(c, liveBox, undefined, { preserveFailed: state.status === 'failed' })
     })
 
   state.inflight = p
@@ -3424,27 +3479,19 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     state.reuseBlocked = false
     return false
   }
-  /* 顶栏状态机：刷新/切任务进来先显示「恢复中」，命中产物就转完成，
-     没有产物则静默归零（紧接着 start() 会把它接成「连接中」）。 */
-  agentRecover('analysis', { label: '题目分析', detail: '正在接回本会话已有的分析产物…' })
+  /* 静默接回已有产物与阶段校准：不再用硬编码「题目分析」抢占顶栏主状态 */
   try {
     const threadId = threadOf(c.caseId)
     const files = flattenArtifacts(await fetchArtifactTree(AGENT_ID, threadId))
     if (scopeSignal.aborted) return false
-    if (!files.length) {
-      agentRecoverMiss('analysis')
-      return false
-    }
-    /* 接回产物时把进度条 / 产物卡一起接回来：否则刷新之后盘上明明有产物，
+    if (!files.length) return false
+    /* 接回产物时把进度条 / 产物卡 / 阶段一起接回来：否则刷新之后盘上明明有产物，
        顶上的进度条还停在「全局分析」，产物卡也要等用户手点刷新 */
     syncStep(files)
     void refreshLedger(threadId)
     const outcome = await readAnalysisSnapshot(c.caseId, threadId, files, { signal: scopeSignal })
     if (scopeSignal.aborted) return false
-    if (!outcome || (!outcome.contract && !outcome.result)) {
-      agentRecoverMiss('analysis')
-      return false
-    }
+    if (!outcome || (!outcome.contract && !outcome.result)) return false
     if (titleHandle && isTaskHandleCurrent(titleHandle) && outcome.contract?.title) {
       await syncProblemTitle(c, titleHandle, threadId, outcome.contract.title)
       if (scopeSignal.aborted) return false
@@ -3457,11 +3504,8 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     }
     state.status = 'done'
     state.failure = ''
-    agentDone('analysis', '已接回已有分析产物，不重跑模型')
     return true
   } catch {
-    if (scopeSignal.aborted) return false
-    agentRecoverMiss('analysis')
     return false
   }
 }

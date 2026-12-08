@@ -22,7 +22,7 @@ const bundle = await build({
     export * from '@/stores/workbenchAgent'; export {workbenchProgress} from '@/stores/analysis';
     export {beginTask,taskExecutions,patchTask,selectTask,currentTask} from '@/stores/tasks';
     export {commandedPhase} from '@/utils/analysis/taskPhase';
-    export {fetchSessionClock,formatSessionElapsed} from '@/api/sessionClock';
+    export {fetchSessionClock,fetchSessionClockDetailed,formatSessionElapsed} from '@/api/sessionClock';
     export {refreshTaskScope} from '@/stores/taskScope';`, resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', write: false,
   loader: { '.scss': 'text' },
@@ -186,4 +186,64 @@ test('BUG-004：run-status 报 running=true 但 backgroundBusy=false 且尾事�
     })
   }
   assert.equal(await M.fetchSessionClock('agent', 'session-frozen'), 60000)
+})
+
+test('chat 通道通用标签不覆盖任务阶段，paused 与 failed 显性展示', async () => {
+  const task = M.beginTask({ title: '阶段同步测试', protoId: '', fromDetail: false })
+  M.patchTask(task.id, { commandPhase: '代码生成' })
+  M.agentConnect('chat', { label: '智能体对话', detail: '正在接回对话' })
+  M.agentTouch('chat')
+  let html = await M.render()
+  assert.match(html, /代码生成/)
+  assert.doesNotMatch(html, /智能体对话/)
+
+  M.agentPaused('chat', '已打断当前对话')
+  html = await M.render()
+  assert.match(html, /代码生成/)
+  assert.match(html, /state-paused/)
+  assert.match(html, /已暂停/)
+
+  M.agentFailed('chat', '服务调用异常')
+  html = await M.render()
+  assert.match(html, /state-failed/)
+  assert.match(html, /运行失败/)
+  M.agentDismissTerminal()
+  html = await M.render()
+  assert.doesNotMatch(html, /运行失败/)
+  M.agentClearAll(); M.agentClearHistory()
+})
+
+test('放宽代码执行口语指令识别，继续和否定仍保持 null', () => {
+  for (const [text, phase] of [['跑代码', '代码生成'], ['运行代码', '代码生成'], ['帮我执行问题一代码', '代码生成'], ['求解并输出代码', '代码生成']]) {
+    assert.equal(M.commandedPhase(text), phase)
+  }
+  for (const text of ['继续任务', '跑一下看看什么结果？', '不要运行代码']) {
+    assert.equal(M.commandedPhase(text), null)
+  }
+})
+
+test('fetchSessionClockDetailed 在 running=true 且无尾结束标记但 transcript.running=false 时冻结计时', async () => {
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), window.location.origin)
+    if (url.pathname.endsWith('/run-status')) {
+      return Response.json(
+        { running: true, backgroundBusy: false, backgroundTasks: [] },
+        { headers: { Date: 'Tue, 03 Nov 2026 08:05:00 GMT' } },
+      )
+    }
+    if (url.pathname.endsWith('/transcript')) {
+      return Response.json({ running: false, messages: [] })
+    }
+    if (url.searchParams.has('latest')) return Response.json({ latest: true, lastRunStartSequence: 10, nextAfterSequence: 20 })
+    const start = url.searchParams.get('afterSequence') === '9'
+    return Response.json({
+      events: [start
+        ? { recordedAt: '2026-11-03T08:00:00Z', eventType: 'RUN_STARTED', payload: { type: 'RUN_STARTED' } }
+        : { recordedAt: '2026-11-03T08:01:30Z', eventType: 'TEXT_MESSAGE_CONTENT', payload: { type: 'TEXT_MESSAGE_CONTENT' } }],
+    })
+  }
+  const detail = await M.fetchSessionClockDetailed('agent', 'session-transcript-idle')
+  assert.equal(detail.busy, false)
+  assert.equal(detail.elapsedMs, 90000)
+  assert.equal(detail.runStartSeq, 10)
 })
