@@ -27,7 +27,7 @@
 
 import type { CaseRef } from '@/stores/analysis'
 import { threadIdOf } from '@/stores/analysis'
-import { currentId, taskForCase } from '@/stores/tasks'
+import { currentId, patchTask, taskForCase } from '@/stores/tasks'
 import { taskScope } from '@/stores/taskScope'
 import { collectAnimationFiles, collectAnimations, runAnimationStage } from '@/api/animRun'
 import type { AnimationReview, RealAnimation } from '@/api/animRun'
@@ -395,6 +395,10 @@ export function start(ref: CaseRef, retry = false): Promise<void> {
         fired = true
         state.firedAt = Date.now()
         state.progress = { ...state.progress, lastTool: '已发起分析动画' }
+        const animTask = taskForCase(ref.caseId)
+        if (animTask && (!animTask.commandPhase || animTask.commandPhase === '题目分析')) {
+          patchTask(animTask.id, { commandPhase: '动画生成' })
+        }
         agentConnect('animation', {
           label: '动画生成',
           detail: '正在发起分析动画流水线…',

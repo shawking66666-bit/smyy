@@ -14,6 +14,8 @@ SCRIPTS = {
     'merge_selection': 'mm-0-核心速查/scripts/merge_selection.py',
     'plan_questions': 'mm-0-核心速查/scripts/plan_questions.py',
     'assemble_code': 'mm-0-核心速查/scripts/assemble_code.py',
+    'check_gate': 'mm-0-核心速查/scripts/check_gate.py',
+    'check_animation_gate': 'mm-0-核心速查/scripts/check_animation_gate.py',
     'run_cmd': 'mm-2-Web动画实现规范/scripts/run.cmd',
     'run_sh': 'mm-2-Web动画实现规范/scripts/run.sh',
     'probe_inputs': 'mm-2-Web动画实现规范/scripts/probe_inputs.py',
@@ -76,6 +78,7 @@ def context(args):
         'paper_spec': 'paper/paper_spec.json', 'markdown': 'paper/paper_v1.0.md',
         'tex': 'paper/paper_v1.0.tex', 'pdf': 'paper/paper_v1.0.pdf',
         'supporting': 'paper/supporting_files.json',
+        'animation': 'animation', 'browser': 'qa/browser-evidence.json',
     }
     paths = {k: (root / v).resolve() for k, v in defaults.items()}
     for k, v in inputs.items():
