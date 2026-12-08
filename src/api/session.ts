@@ -163,8 +163,17 @@ export interface SessionRunStatus {
   running: boolean
   pendingWork?: boolean
   backgroundBusy?: boolean
+  backgroundTasks?: unknown[]
   sealed?: boolean
   externalState?: { state?: string }
+}
+
+export interface SessionWorkState {
+  status: SessionRunStatus
+  liveRun?: boolean
+  busy: boolean | null
+  authoritativeIdle: boolean
+  foregroundRunning: boolean
 }
 
 export async function fetchSessionRunStatus(
@@ -189,16 +198,80 @@ export async function fetchSessionRunStatus(
     running: response.running,
     ...('pendingWork' in response && { pendingWork: response.pendingWork as boolean }),
     ...('backgroundBusy' in response && { backgroundBusy: response.backgroundBusy as boolean }),
+    ...('backgroundTasks' in response && Array.isArray(response.backgroundTasks) && { backgroundTasks: response.backgroundTasks }),
     ...('sealed' in response && typeof response.sealed === 'boolean' && { sealed: response.sealed }),
     ...(typeof state === 'string' && { externalState: { state } }),
   }
 }
 
+function hasBackgroundTasks(status: SessionRunStatus): boolean {
+  return Array.isArray(status.backgroundTasks) && status.backgroundTasks.length > 0
+}
+
+function isTerminalExternalState(state?: string): boolean {
+  return state === 'STOPPED' || state === 'COMPLETED' || state === 'NEEDS_ATTENTION' || state === 'WAITING_HITL'
+}
+
 /** null 表示父会话空闲，但部署版本未报告后台工作状态。 */
-export function sessionHasWork(status: SessionRunStatus): boolean | null {
-  if (status.running || status.pendingWork === true || status.backgroundBusy === true) return true
+export function sessionHasWork(status: SessionRunStatus, liveRun?: boolean): boolean | null {
+  if (status.sealed === true && liveRun !== true) return false
+  if (status.pendingWork === true || status.backgroundBusy === true || hasBackgroundTasks(status)) return true
+  if (liveRun === true) return true
+  if (status.running === true) {
+    if (status.backgroundBusy === false && !hasBackgroundTasks(status) && liveRun === false) return false
+    if (isTerminalExternalState(status.externalState?.state) && status.backgroundBusy === false && !hasBackgroundTasks(status)) {
+      return false
+    }
+    return true
+  }
   if (status.pendingWork === false || status.backgroundBusy === false) return false
   return null
+}
+
+/** 现代后端已明确确认无活跃后台任务且前台无活动 run（或会话已封存）。 */
+export function isAuthoritativeIdle(status: SessionRunStatus, liveRun?: boolean): boolean {
+  if (sessionHasWork(status, liveRun) !== false) return false
+  if (status.sealed === true) return true
+  return status.backgroundBusy === false && !hasBackgroundTasks(status) && (status.running === false || liveRun === false)
+}
+
+/**
+ * 结合轻量转录活跃态（`transcript.running`）校验 `run-status` 的运行中口径：
+ * 当 `run-status` 报 `running=true` 但 `backgroundBusy=false`、无后台任务且未封存时，
+ * 补拉 1 条转录核对活动计数，避免 `externalState="RUNNING"` 污染导致界面假运行。
+ */
+export async function fetchSessionWorkState(
+  agentId: string,
+  sessionId: string,
+  isCurrent?: () => boolean,
+  options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+): Promise<SessionWorkState> {
+  const status = await fetchSessionRunStatus(agentId, sessionId, isCurrent, options)
+  let liveRun: boolean | undefined
+  if (status.running === true
+    && status.backgroundBusy === false
+    && status.pendingWork !== true
+    && !hasBackgroundTasks(status)
+    && status.sealed !== true) {
+    const transcript = await fetchSessionTranscript(
+      agentId,
+      sessionId,
+      { limit: 1 },
+      { ...options, isCurrent },
+    ).catch(() => null)
+    if (typeof transcript?.running === 'boolean') liveRun = transcript.running
+  }
+  return {
+    status,
+    liveRun,
+    busy: sessionHasWork(status, liveRun),
+    authoritativeIdle: isAuthoritativeIdle(status, liveRun),
+    foregroundRunning: status.sealed === true
+      ? false
+      : typeof liveRun === 'boolean'
+        ? liveRun
+        : status.running,
+  }
 }
 
 /**

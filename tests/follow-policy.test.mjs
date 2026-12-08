@@ -131,3 +131,21 @@ test('P04：后台状态未知但本会话台账仍要求继续时，不按失�
   assert.equal(followStopReason(tick({ busy: null, probeFails: 999 })), null)
   assert.equal(followStopReason(tick({ busy: null, probeFails: 999, ledgerOk: false })), 'lost')
 })
+
+test('BUG-004：authoritativeIdle=true 时即使台账为 CONTINUE 或 UNKNOWN，满连续空闲轮数即收尾', () => {
+  for (const nextAction of ['CONTINUE', 'UNKNOWN']) {
+    assert.equal(
+      followStopReason(tick({ busy: false, authoritativeIdle: true, nextAction, idleStreak: FOLLOW_IDLE_ROUNDS - 1 })),
+      null,
+    )
+    assert.equal(
+      followStopReason(tick({ busy: false, authoritativeIdle: true, nextAction, idleStreak: FOLLOW_IDLE_ROUNDS })),
+      'idle',
+    )
+  }
+  // 未传 authoritativeIdle 时，CONTINUE 保持旧语义不提前收工
+  assert.equal(
+    followStopReason(tick({ busy: false, nextAction: 'CONTINUE', idleStreak: 61, idleForMs: 303_000 })),
+    null,
+  )
+})

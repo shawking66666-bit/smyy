@@ -20,14 +20,14 @@ import { ApiError, USER_ID_KEY, getAccessToken } from '@/api/http'
 import { AGENT_ID } from '@/config'
 import { fetchArtifactTree } from '@/api/artifact'
 import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
-import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, sessionHasWork, listSessions, setSessionTitle } from '@/api/session'
+import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, fetchSessionWorkState, isAuthoritativeIdle, sessionHasWork, listSessions, setSessionTitle } from '@/api/session'
 import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
 import { hasDsmlFormInvocation } from '@/utils/analysis/live/dsml'
 import { isSessionBusyError } from '@/api/sessionBusy'
 import { extractInterrupts, parseAguiStream, runAgui, userMessage, runEventError } from '@/api/agui'
 import type { AguiEvent, AguiInterrupt, AguiMessage } from '@/types/agui'
-import { recoverAguiEvents } from '@/api/aguiEvents'
-import { registerInterrupts, removePendingInterrupt } from '@/api/formInterrupt'
+import { fetchAguiEventWatermark, recoverAguiEvents } from '@/api/aguiEvents'
+import { listLiveInterruptIds, registerInterrupts, removePendingInterrupt } from '@/api/formInterrupt'
 import {
   humanizeFailure,
   isUnresolvedInterruptsError,
@@ -1381,6 +1381,61 @@ const shownGates = new Map<string, string>()
  * 不受影响。
  */
 const consumedGates = new Map<string, Set<string>>()
+const CONSUMED_GATE_STORAGE_PREFIX = 'smyy.consumed_gates.v1:'
+const CONSUMED_GATE_TTL_MS = 30 * 60 * 1000
+const CONSUMED_GATE_MAX_PER_THREAD = 50
+const CONSUMED_GATE_MAX_THREADS = 20
+
+interface StoredConsumedGate {
+  id: string
+  at: number
+}
+
+function consumedStorageKey(): string {
+  return `${CONSUMED_GATE_STORAGE_PREFIX}${taskScope.value?.key || 'anon'}`
+}
+
+function readConsumedStorage(now = Date.now()): Record<string, StoredConsumedGate[]> {
+  if (typeof sessionStorage === 'undefined') return {}
+  try {
+    const raw = sessionStorage.getItem(consumedStorageKey())
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out: Record<string, StoredConsumedGate[]> = {}
+    for (const [threadId, entries] of Object.entries(parsed)) {
+      if (!threadId || !Array.isArray(entries)) continue
+      const fresh = entries.filter((item): item is StoredConsumedGate => (
+        !!item && typeof item === 'object'
+        && typeof (item as StoredConsumedGate).id === 'string' && !!(item as StoredConsumedGate).id
+        && typeof (item as StoredConsumedGate).at === 'number'
+        && now - (item as StoredConsumedGate).at <= CONSUMED_GATE_TTL_MS
+      ))
+      if (fresh.length) out[threadId] = fresh.slice(-CONSUMED_GATE_MAX_PER_THREAD)
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function writeConsumedStorage(data: Record<string, StoredConsumedGate[]>): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    const trimmed = Object.entries(data)
+      .filter(([, entries]) => entries.length > 0)
+      .sort((a, b) => Math.max(...b[1].map((item) => item.at)) - Math.max(...a[1].map((item) => item.at)))
+      .slice(0, CONSUMED_GATE_MAX_THREADS)
+    const key = consumedStorageKey()
+    if (!trimmed.length) {
+      sessionStorage.removeItem(key)
+      return
+    }
+    sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(trimmed)))
+  } catch {
+    /* 隐私模式或存储受限时退回内存去重 */
+  }
+}
 
 function consumedSetOf(threadId: string): Set<string> {
   let set = consumedGates.get(threadId)
@@ -1395,18 +1450,40 @@ function consumedSetOf(threadId: string): Set<string> {
 function markGateConsumed(threadId: string, interruptId: string): void {
   if (!threadId) return
   const bare = gateToolCallId(interruptId)
-  if (bare) consumedSetOf(threadId).add(bare)
+  if (!bare) return
+  consumedSetOf(threadId).add(bare)
+  const now = Date.now()
+  const stored = readConsumedStorage(now)
+  const list = (stored[threadId] ?? []).filter((item) => item.id !== bare)
+  list.push({ id: bare, at: now })
+  stored[threadId] = list.slice(-CONSUMED_GATE_MAX_PER_THREAD)
+  writeConsumedStorage(stored)
 }
 
 function unmarkGateConsumed(threadId: string, interruptId: string): void {
   const set = consumedGates.get(threadId)
   const bare = gateToolCallId(interruptId)
   if (set && bare) set.delete(bare)
+  if (!threadId || !bare) return
+  const stored = readConsumedStorage()
+  if (!stored[threadId]) return
+  const next = stored[threadId].filter((item) => item.id !== bare)
+  if (next.length) stored[threadId] = next
+  else delete stored[threadId]
+  writeConsumedStorage(stored)
 }
 
 /** 守望层 / 发送前对账用：这条中断是不是已经被本页消费掉了 */
 function gateConsumed(threadId: string, ...ids: string[]): boolean {
-  const set = consumedGates.get(threadId)
+  if (!threadId) return false
+  let set = consumedGates.get(threadId)
+  if (!set) {
+    const stored = readConsumedStorage()[threadId]
+    if (stored?.length) {
+      set = new Set(stored.map((item) => item.id))
+      consumedGates.set(threadId, set)
+    }
+  }
   if (!set || !set.size) return false
   return ids.some((id) => {
     const bare = gateToolCallId(id)
@@ -1556,7 +1633,11 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement | null, recei
       }
       await rebuildGateFor(threadId)
       if (isStopped()) return
-      const busy = runResult.status === 'fulfilled' ? sessionHasWork(runResult.value) : null
+      const liveRun = transcriptResult.status === 'fulfilled' && typeof transcriptResult.value.running === 'boolean'
+        ? transcriptResult.value.running
+        : undefined
+      const busy = runResult.status === 'fulfilled' ? sessionHasWork(runResult.value, liveRun) : null
+      const authoritativeIdle = runResult.status === 'fulfilled' ? isAuthoritativeIdle(runResult.value, liveRun) : false
       const action = progressResult.status === 'fulfilled' ? progressResult.value.nextAction : ''
       if (state.gate) {
         state.status = 'idle'
@@ -1566,7 +1647,7 @@ export function reconnectConversation(c: CaseRef, box: HTMLElement | null, recei
         state.status = 'running'
         state.harvesting = true
         agentRecover('chat', { detail: '连接已中断 正在核对原消息是否受理并同步后台输出' })
-      } else if (busy === true || action === 'CONTINUE' || (busy === null && !isSettledAction(action || ''))) {
+      } else if (busy === true || (!authoritativeIdle && action === 'CONTINUE') || (busy === null && !isSettledAction(action || ''))) {
         state.status = 'running'
         state.harvesting = true
         agentRecover('chat')
@@ -1626,7 +1707,13 @@ async function rebuildGateFor(threadId: string, beforeSend = false, streamed?: P
   if (state.gate && !state.gate.adopt) return
   rebuildBusy = true
   try {
-    const pending = streamed ?? await rebuildPendingGate(AGENT_ID, threadId, undefined, true)
+    const pending = streamed ?? await rebuildPendingGate(
+      AGENT_ID,
+      threadId,
+      undefined,
+      true,
+      (interruptId, toolCallId) => gateConsumed(threadId, interruptId, toolCallId),
+    )
     if (scopeSignal.aborted || watched.get(threadId) !== target) return
     if (!pending) {
       if (beforeSend) return
@@ -1676,6 +1763,41 @@ async function rebuildGateFor(threadId: string, beforeSend = false, streamed?: P
 /** 回执等多久算「后端没收下」：受理后 RUN_STARTED 一般 1 秒内就到，给 20 秒余量 */
 const RECEIPT_TIMEOUT_MS = 20_000
 
+/** 20 秒回执超时前向后端多路核实：中断已消失、后台已在跑或事件水位已前进均视为已受理 */
+async function verifyResumeAcceptedByBackend(
+  threadId: string,
+  interruptId: string,
+  toolCallId: string,
+  beforeWatermarkPromise: Promise<Awaited<ReturnType<typeof fetchAguiEventWatermark>> | null>,
+  scopeSignal: AbortSignal,
+): Promise<boolean> {
+  if (scopeSignal.aborted) return false
+  const bare = gateToolCallId(toolCallId || interruptId)
+  const beforeMark = await beforeWatermarkPromise
+  const beforeSeq = beforeMark?.latest === true ? (beforeMark.nextAfterSequence ?? 0) : null
+  const checks: Promise<boolean>[] = [
+    fetchSessionTranscript(AGENT_ID, threadId, { limit: 1 })
+      .then((t) => t?.running === true)
+      .catch(() => false),
+  ]
+  if (bare) {
+    checks.push(
+      listLiveInterruptIds(AGENT_ID, threadId)
+        .then((ids) => !ids.some((id) => gateToolCallId(id) === bare))
+        .catch(() => false),
+    )
+  }
+  if (beforeSeq !== null) {
+    checks.push(
+      fetchAguiEventWatermark(threadId)
+        .then((mark) => mark?.latest === true && (mark.nextAfterSequence ?? 0) > beforeSeq)
+        .catch(() => false),
+    )
+  }
+  const results = await Promise.all(checks)
+  return !scopeSignal.aborted && results.some(Boolean)
+}
+
 /**
  * 提交一张**转录重建**的闸门 —— 自己发一次 resume 把那条 run 接着跑完。
  *
@@ -1721,6 +1843,11 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
       accepted = true
       liveNoteResume(liveBox, '')
       tellAccepted()
+      if (a.interruptId) markGateConsumed(a.threadId, a.interruptId)
+      if (state.gate?.adopt && a.toolCallId && gateToolCallId(state.gate.adopt.interruptId) === a.toolCallId) {
+        state.gate = null
+        agentResumed('analysis', '后端已受理确认，智能体继续执行…')
+      }
       /* 提交已受理 = 这条中断已被框架消费。登记表是进程内记账、要等 run 收尾才清，
          现在就叫后端按 toolCallId 精确删掉 —— 否则 `/form-interrupts` 还会把它报成
          「待答」，刷新或重建时又画出一张已提交的卡（后端专门为此留了 DELETE）。 */
@@ -1733,6 +1860,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
        cancelled），查不到就退回只答这一条；仍被拒时再从后端报错里的 missing 补一次。 */
     /* 从这里到流收尾/跟随结束，本地没有 waiter 会画闸门 ⇒ 守望层必须能扫（见 adoptedBusy） */
     enterAdopted()
+    const beforeWatermarkPromise = fetchAguiEventWatermark(a.threadId).catch(() => null)
     /** 提交撞上「会话正忙」排过队 —— 回执时钟要跟着顺延，见下方 which 的循环 */
     let queued = false
     const work = submitResumeCoveringAll({
@@ -1832,6 +1960,18 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
       return { ok: false, reason: humanizeFailure(r.error) + degradedHintFor(r.error, r.degraded) }
     }
     if (which === 'timeout') {
+      const confirmed = await verifyResumeAcceptedByBackend(
+        a.threadId,
+        a.interruptId,
+        a.toolCallId,
+        beforeWatermarkPromise,
+        scopeSignal,
+      )
+      if (scopeSignal.aborted) return { ok: false, reason: '本页已停止接收，确认可回原会话核对' }
+      if (confirmed) {
+        markAccepted()
+        return { ok: true, reason: '' }
+      }
       /* 不假装成功：包已经发出去了，但后端连 run 都没起 —— 让用户自己看一眼再决策 */
       return {
         ok: false,
@@ -2265,12 +2405,13 @@ async function followSession(opts: {
     /* 每轮只问「变了吗」：产物树 + 后端还有没有在途工作（都便宜）。
        `busy` = `running || pendingWork` —— 只看父会话在不在跑会漏掉「子智能体
        还在跑、父会话在等回报」这段空窗（P0-2 后端补的 `pendingWork` 就是它）。 */
-    const [busy, tree] = await Promise.all([
-      fetchSessionRunStatus(AGENT_ID, opts.threadId)
-        .then(sessionHasWork)
+    const [work, tree] = await Promise.all([
+      fetchSessionWorkState(AGENT_ID, opts.threadId)
         .catch(() => null),
       fetchArtifactTree(AGENT_ID, opts.threadId).then(flattenArtifacts).catch(() => null),
     ])
+    const busy = work?.busy ?? null
+    const authoritativeIdle = work?.authoritativeIdle === true
     if (opts.isStopped()) return stop('stopped')
     syncStep(tree)
 
@@ -2302,6 +2443,7 @@ async function followSession(opts: {
       idleStreak,
       idleForMs: idleSince ? Date.now() - idleSince : 0,
       probeFails,
+      authoritativeIdle,
     })
     if (why) return stop(why)
   }
@@ -2426,8 +2568,8 @@ async function waitForIdle(
   for (;;) {
     if (!isCurrent()) return false
     if (state.gate) return true
-    const running = await fetchSessionRunStatus(AGENT_ID, threadId, isCurrent)
-      .then((r) => !!r?.running)
+    const running = await fetchSessionWorkState(AGENT_ID, threadId, isCurrent)
+      .then((w) => w.foregroundRunning)
       .catch(() => null)
     if (!isCurrent()) return false
     if (running === false) {

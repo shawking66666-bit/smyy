@@ -66,12 +66,17 @@ export interface FollowTick {
   idleForMs: number
   /** 连续探针失败轮数（含本轮） */
   probeFails: number
+  /** 现代后端已明确确认无活跃后台任务且前台无活动 run（或会话已封存） */
+  authoritativeIdle?: boolean
 }
 
 /** 该不该收工；null = 继续跟 */
 export function followStopReason(t: FollowTick): FollowStopReason | null {
   if (t.busy === true) return null
   if (t.ledgerOk && isSettledAction(t.nextAction)) return 'settled'
+  if (t.busy === false && t.authoritativeIdle === true) {
+    return t.idleStreak >= FOLLOW_IDLE_ROUNDS ? 'idle' : null
+  }
   // 父会话空闲或旧接口字段缺失，都不能推翻本会话有效的继续推进台账。
   if (t.ledgerOk && t.nextAction === NEXT_CONTINUE) return null
   if (t.busy === false) {

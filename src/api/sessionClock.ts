@@ -17,8 +17,18 @@ export async function fetchSessionClock(agentId: string, sessionId: string): Pro
     fetchAguiEvents(sessionId, Math.max(0, mark.nextAfterSequence - 1), 1),
   ])
   const start = Date.parse(first.events[0]?.recordedAt || '')
-  const busy = status.running || status.pendingWork === true || status.backgroundBusy === true
-  const end = Date.parse(busy ? response.headers.get('Date') || '' : last.events[0]?.recordedAt || '')
+  const lastEvent = last.events[0]
+  const lastType = lastEvent?.eventType || lastEvent?.payload?.type
+  const runEnded = lastType === 'RUN_FINISHED' || lastType === 'RUN_ERROR'
+  const hasBgTasks = Array.isArray(status.backgroundTasks) && status.backgroundTasks.length > 0
+  const busy = status.sealed === true
+    ? false
+    : status.pendingWork === true || status.backgroundBusy === true || hasBgTasks
+      ? true
+      : status.running === true && status.backgroundBusy === false && runEnded
+        ? false
+        : status.running === true
+  const end = Date.parse(busy ? response.headers.get('Date') || '' : lastEvent?.recordedAt || '')
   return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null
 }
 

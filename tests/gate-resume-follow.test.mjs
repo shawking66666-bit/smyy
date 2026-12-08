@@ -43,7 +43,12 @@ globalThis.fetch = async (input, options) => {
   /* 提交受理后按 toolCallId 精确删除登记（DELETE …/form-interrupts/{toolCallId}） */
   if (url.pathname.includes('/form-interrupts/')) return new Response(null, { status: 204 })
   if (url.pathname.endsWith('/transcript')) return env.transcriptFetch
-    ? env.transcriptFetch() : Response.json({ messages: env.transcript ?? [], stale: env.transcriptStale })
+    ? env.transcriptFetch()
+    : Response.json({
+        messages: env.transcript ?? [],
+        stale: env.transcriptStale,
+        ...(typeof env.transcriptRunning === 'boolean' ? { running: env.transcriptRunning } : {}),
+      })
   if (url.pathname.endsWith('/notify/stream')) return new Response(new ReadableStream())
   if (url.pathname.endsWith('/progress')) {
     if (env.progressLost) throw new Error('progress unavailable')
@@ -101,7 +106,7 @@ const out = await build({
   } }],
 })
 const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'))
-test.afterEach(() => { M.agentClearAll(); M.unwatchSession(); M.liveMount(null) })
+test.afterEach(() => { M.agentClearAll(); M.unwatchSession(); M.liveMount(null); storage.clear() })
 const gate = { caseId: 'case', threadId: 'session', interruptId: 'gate', runId: 'run' }
 test('事件跟随遇到临时断连后从原游标恢复', async () => {
   const cursors = []
@@ -1108,4 +1113,160 @@ test('BUG-004：后端仅返回 backgroundBusy=false（无 pendingWork）且台�
   assert.equal(M.state.harvesting, false)
   assert.equal(M.peekAgentRuns().find(run => run.id === 'chat').state, 'completed')
   M.unwatchSession()
+})
+
+test('BUG-004：重连命中 running=true 且 backgroundBusy=false 但 transcript.running=false 时立即收尾；true 时保持运行', async () => {
+  for (const action of ['CONTINUE', 'UNKNOWN']) {
+    setup({
+      action,
+      runStatus: { running: true, backgroundBusy: false, backgroundTasks: [], externalState: { state: 'RUNNING' }, sealed: false },
+      transcriptRunning: false,
+      transcript: [{ id: 'assistant-done-' + action, role: 'assistant', content: [{ type: 'text', text: '本轮其实已经跑完' }] }],
+    })
+    login()
+    const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }
+    M.liveBeginOn(box)
+    M.reconnectConversation({ caseId: 'case' }, box)
+    for (let i = 0; i < 100 && !box.innerHTML.includes('本轮其实已经跑完'); i++) await new Promise(resolve => setTimeout(resolve, 2))
+    for (let i = 0; i < 50 && M.peekAgentRuns().find(run => run.id === 'chat')?.state !== 'completed'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 2))
+    }
+    assert.equal(M.state.status, 'idle')
+    assert.equal(M.state.harvesting, false)
+    assert.equal(M.peekAgentRuns().find(run => run.id === 'chat').state, 'completed')
+    M.unwatchSession()
+  }
+
+  // transcript.running=true 表示主智能体确实还在跑，不能误判完成
+  setup({
+    action: 'CONTINUE',
+    runStatus: { running: true, backgroundBusy: false, backgroundTasks: [], externalState: { state: 'RUNNING' }, sealed: false },
+    transcriptRunning: true,
+    transcript: [{ id: 'assistant-live', role: 'assistant', content: [{ type: 'text', text: '前台仍在执行' }] }],
+  })
+  login()
+  const liveBox = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }
+  M.liveBeginOn(liveBox)
+  M.reconnectConversation({ caseId: 'case' }, liveBox)
+  for (let i = 0; i < 100 && !liveBox.innerHTML.includes('前台仍在执行'); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.equal(M.state.status, 'running')
+  assert.equal(M.peekAgentRuns().find(run => run.id === 'chat').state, 'background')
+  M.unwatchSession()
+})
+
+test('BUG-004：followSession 与 askAgent 在伪 running=true + transcript.running=false 时正常收尾且不阻塞发新消息', async () => {
+  let statusRounds = 0
+  setup({
+    action: 'CONTINUE',
+    runStatus: { running: true, backgroundBusy: false, backgroundTasks: [], externalState: { state: 'RUNNING' }, sealed: false },
+    transcriptRunning: false,
+    onStatus: () => { statusRounds++ },
+  })
+  const follow = await M.followSession({ ...gate, since: Date.now(), maxWaitMs: 5000, isStopped: () => false, onEvent() {} })
+  assert.equal(follow.reason, 'idle')
+  assert.equal(follow.idle, true)
+  assert.equal(statusRounds, 3)
+
+  // askAgent 排队阶段不被伪 running=true 堵死，可立刻发起 run
+  setup({
+    action: 'CONTINUE',
+    runStatus: { running: true, backgroundBusy: false, backgroundTasks: [], externalState: { state: 'RUNNING' }, sealed: false },
+    transcriptRunning: false,
+    events: [
+      { type: 'RUN_STARTED', runId: 'ask-after-idle' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: '收到你的新消息' },
+      { type: 'RUN_FINISHED', outcome: { type: 'success' } },
+    ],
+  })
+  const reply = await ask({ follow: false })
+  assert.equal(reply.ok, true)
+  assert.equal(reply.text, '收到你的新消息')
+  assert.equal(env.runs, 1)
+})
+
+test('BUG-015：提交受理后即使清空内存模拟 F5 刷新，后端仍返回旧中断也不重弹；新闸门不受影响', async () => {
+  login()
+  setup({
+    transcript: PENDING_GATE_TRANSCRIPT,
+    interrupts: ['reply:call_gate_1'],
+    forms: [{
+      id: 'reply:call_gate_1',
+      toolCallId: 'call_gate_1',
+      metadata: { toolName: 'ui_form_advanced', toolInput: PENDING_GATE_TRANSCRIPT[0].content[0].input },
+    }],
+  })
+  M.state.status = 'done'
+  M.watchSession('session', 'case')
+  await M.rebuildGateFor('session')
+  assert.equal(M.gateOf()?.interruptId, 'reply:call_gate_1')
+
+  env.events = [{ type: 'RUN_STARTED', runId: 'resume-1' }, { type: 'RUN_FINISHED', outcome: { type: 'success' } }]
+  const submitted = await M.gateSubmit({ k: '方案 A' })
+  assert.equal(submitted.ok, true)
+  assert.equal(M.gateOf(), null)
+
+  // 模拟 F5 刷新：内存中的 watched / shownGates / consumedGates 全清空，仅 sessionStorage 保留
+  M.unwatchSession()
+  M.resetRuns()
+  M.state.status = 'done'
+  M.watchSession('session', 'case')
+  await M.rebuildGateFor('session')
+  assert.equal(M.gateOf(), null, '刷新后同一张已提交闸门不得再次弹出')
+
+  // 同一会话后续挂出的新 toolCallId 闸门仍可正常弹出
+  const nextGateInput = {
+    title: '确认问题二的模型',
+    submitLabel: '确定',
+    pages: [{ items: [{ key: 'm', label: '模型', kind: 'text', required: false }] }],
+  }
+  env.interrupts = ['reply:call_gate_1', 'reply:call_gate_2']
+  env.transcript = [
+    ...PENDING_GATE_TRANSCRIPT,
+    { id: 'msg-a2', role: 'assistant', content: [{ type: 'tool_call', id: 'call_gate_2', name: 'ui_form_advanced', input: nextGateInput }] },
+  ]
+  env.forms = [{ id: 'reply:call_gate_2', toolCallId: 'call_gate_2', metadata: { toolName: 'ui_form_advanced', toolInput: nextGateInput } }]
+  await M.rebuildGateFor('session')
+  assert.equal(M.gateOf()?.interruptId, 'reply:call_gate_2')
+})
+
+test('BUG-015：20 秒回执超时但后端已受理时按成功收口，未受理时诚实失败并允许重试', async () => {
+  login()
+  // 场景 A：流在超时窗口内没回事件，但 live-interrupts 中该中断已被消费（或 transcript.running=true）
+  setup({
+    transcript: PENDING_GATE_TRANSCRIPT,
+    interrupts: ['reply:call_gate_1'],
+    runTransport: async () => {
+      env.interrupts = []
+      env.transcriptRunning = true
+      return new Promise(() => {})
+    },
+  })
+  M.state.status = 'done'
+  M.watchSession('session', 'case')
+  await M.rebuildGateFor('session')
+  assert.equal(M.gateOf()?.interruptId, 'reply:call_gate_1')
+
+  const okRes = await M.gateSubmit({ k: '方案 A' })
+  assert.equal(okRes.ok, true)
+  assert.equal(M.gateOf(), null)
+  M.resetRuns()
+
+  // 场景 B：流挂起且中断仍在、后端未运行、事件水位未前移 → 诚实报错并还回槽位
+  setup({
+    transcript: [
+      { id: 'msg-b2', role: 'assistant', content: [{ type: 'tool_call', id: 'call_gate_fail', name: 'ui_form_advanced', input: PENDING_GATE_TRANSCRIPT[0].content[0].input }] },
+    ],
+    interrupts: ['reply:call_gate_fail'],
+    transcriptRunning: false,
+    runTransport: () => new Promise(() => {}),
+  })
+  M.state.status = 'done'
+  M.watchSession('session', 'case')
+  await M.rebuildGateFor('session')
+  assert.equal(M.gateOf()?.interruptId, 'reply:call_gate_fail')
+
+  const failRes = await M.gateSubmit({ k: '方案 A' })
+  assert.equal(failRes.ok, false)
+  assert.match(failRes.reason, /20 秒内没有确认受理/)
+  assert.equal(M.gateOf()?.interruptId, 'reply:call_gate_fail')
 })

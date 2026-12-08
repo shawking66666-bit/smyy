@@ -121,6 +121,7 @@ export async function rebuildPendingGate(
   sessionId: string,
   preset?: TranscriptLike[],
   workbench = false,
+  skip?: (interruptId: string, toolCallId: string) => boolean,
 ): Promise<PendingGate | null> {
   if (!sessionId) return null
 
@@ -161,7 +162,7 @@ export async function rebuildPendingGate(
     for (const plan of calls) {
       if (plan.name !== 'plan_exit' || typeof plan.id !== 'string' || resolved.has(plan.id)) continue
       const interruptId = liveByToolCall.get(plan.id)
-      if (!interruptId) continue
+      if (!interruptId || skip?.(interruptId, plan.id)) continue
       const input = inputOf(plan.input)
       const toolName = 'plan_exit'
       const spec = gateFromInterrupts([{
@@ -185,7 +186,7 @@ export async function rebuildPendingGate(
       const hit = byToolCall.get(id)
       const registeredId = (hit?.id || hit?.interruptId || '').trim()
       const interruptId = liveByToolCall ? liveByToolCall.get(id) : registeredId || (workbench ? '' : id)
-      if (!interruptId) continue
+      if (!interruptId || skip?.(interruptId, id)) continue
 
       let obj = inputOf(b.input)
       let pages = pagesOf(obj)

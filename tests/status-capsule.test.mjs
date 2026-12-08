@@ -167,3 +167,23 @@ test('首页计时不读 run-status，工作台仍同步', async () => {
     window.location.hash = ''
   }
 })
+
+test('BUG-004：run-status 报 running=true 但 backgroundBusy=false 且尾事件已结束时冻结计时', async () => {
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), window.location.origin)
+    if (url.pathname.endsWith('/run-status')) {
+      return Response.json(
+        { running: true, backgroundBusy: false, backgroundTasks: [] },
+        { headers: { Date: 'Tue, 03 Nov 2026 08:05:00 GMT' } },
+      )
+    }
+    if (url.searchParams.has('latest')) return Response.json({ latest: true, lastRunStartSequence: 10, nextAfterSequence: 20 })
+    const start = url.searchParams.get('afterSequence') === '9'
+    return Response.json({
+      events: [start
+        ? { recordedAt: '2026-11-03T08:00:00Z', eventType: 'RUN_STARTED', payload: { type: 'RUN_STARTED' } }
+        : { recordedAt: '2026-11-03T08:01:00Z', eventType: 'RUN_FINISHED', payload: { type: 'RUN_FINISHED' } }],
+    })
+  }
+  assert.equal(await M.fetchSessionClock('agent', 'session-frozen'), 60000)
+})
