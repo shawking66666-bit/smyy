@@ -20,7 +20,7 @@ export function resetDlvTab(){ dlvTab='paper'; }
 /* 支撑材料只来自案例管理里上传的文件；没有就留空态。 */
 export function supportEmptyHTML(){
   return '<div class="support-empty"><h3>支撑材料</h3><div class="support-placeholder">'+
-    '<div>源程序</div><div>数据与参考资料</div><div>补充结果与证明</div>'+
+    CASE_SUPPORT_GROUPS.map(function(group){return '<div>'+group.label+'</div>';}).join('')+
     '<div>可在「案例管理」上传</div></div></div>';
 }
 
@@ -508,8 +508,7 @@ export function renderUnifiedResultPanel(p,managed){
     : (builtIn ? paperDeliverHTML() : (legacyPaper ? caseResultFileHTML(legacyPaper,false) : '<div class="result-empty">暂无论文初稿</div>'));
 
   var support=dlvTab==='paper'?'':supportFiles.length
-    ? CASE_SUPPORT_GROUPS.map(function(group){return caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)===group.key;}),group.label);}).join('') +
-      caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)==='legacy';}),'历史材料 · 待分类')
+    ? CASE_SUPPORT_GROUPS.map(function(group){return caseResultGroupHTML(supportFiles.filter(function(file){return supportGroupOf(file)===group.key;}),group.label);}).join('')
     : supportEmptyHTML();
 
   var actions=dlvTab==='paper'

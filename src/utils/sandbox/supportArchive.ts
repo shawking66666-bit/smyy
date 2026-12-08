@@ -14,7 +14,7 @@ export async function supportArchive(files: SupportArchiveFile[]): Promise<Blob>
   const zip = new JSZip()
   const used = new Set<string>()
   for (const file of files) {
-    const folder = CASE_SUPPORT_GROUPS.find(group => group.key === supportGroupOf(file))?.folder ?? '06_历史材料待分类'
+    const folder = CASE_SUPPORT_GROUPS.find(group => group.key === supportGroupOf(file))!.folder
     const name = file.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') || 'material'
     let path = `${folder}/${name}`
     let suffix = 2

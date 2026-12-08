@@ -297,9 +297,9 @@ test('enhanceGuidePrompts builds segmented prompt cards with copy button and sta
   assert.equal(cards[0].querySelector('.when-closed').textContent, '展开全文')
   assert.equal(cards[0].querySelector('.when-open').textContent, '收起')
 
-  // Verify Case B normalized from <details class="prompt-card" open>
+  // Verify Case B normalized from <details class="prompt-card" open> is collapsed by default
   assert.equal(cards[1].tagName, 'DETAILS')
-  assert.equal(cards[1].hasAttribute('open'), true)
+  assert.equal(cards[1].hasAttribute('open'), false)
   assert.equal(cards[1].querySelector('.dx-prompt-head').tagName, 'SUMMARY')
   assert.equal(cards[1].querySelector('.dx-prompt-badge').textContent, 'C1')
   assert.equal(cards[1].querySelector('.dx-prompt-summary').textContent, '成本引擎：统一口径')
@@ -409,7 +409,7 @@ test('renderCaseDocument preserves dx-* classes while keeping strict DOMPurify f
   const renderedPrompt = rendered.querySelector('.dx-prompt')
   assert.ok(renderedPrompt)
   assert.equal(renderedPrompt.tagName, 'DETAILS')
-  assert.equal(renderedPrompt.hasAttribute('open'), true)
+  assert.equal(renderedPrompt.hasAttribute('open'), false)
   assert.equal(renderedPrompt.classList.contains('evil-class'), false)
   assert.ok(rendered.querySelector('.dx-out'))
   assert.equal(rendered.querySelector('.dx-prompt-copy')?.tagName, 'BUTTON')
@@ -440,4 +440,166 @@ test('实训教程解除 78ch 窄行限制，且提示词卡片自动换行不�
   assert.match(docCss, /\.case-document\s+\.dx-prompt\s+\.dx-prompt-text\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow:\s*visible;/s)
 
   assert.match(mobileScss, /\.doc\s+pre:not\(\.dx-prompt-text\)\s*\{\s*overflow-x:\s*auto;/)
+})
+
+test('renderCaseHtmlMath renders plain-text formulas in tables, callouts, and fx blocks without corrupting code or filenames', async () => {
+  const out = await build({
+    entryPoints: [path.join(root, 'src/legacy/prototype/detail/documentMath.ts')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+  })
+  const mathMod = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+
+  class MiniRawHtml {
+    constructor(html) {
+      this.html = html
+    }
+    toHtml() {
+      return this.html
+    }
+  }
+
+  class MiniText {
+    constructor(data, parentElement) {
+      this.data = data
+      this.parentElement = parentElement
+    }
+    replaceWith(content) {
+      const idx = this.parentElement.nodes.indexOf(this)
+      if (idx >= 0) {
+        this.parentElement.nodes.splice(idx, 1, new MiniRawHtml(content.rawHtml))
+      }
+    }
+    toHtml() {
+      return escapeHtml(this.data)
+    }
+  }
+
+  class MiniElement {
+    constructor(tagName, className = '', ownerDocument = null, parentElement = null) {
+      this.tagName = tagName.toUpperCase()
+      this.classList = new FakeClassList(this, className.split(/\s+/))
+      this.attrs = new Map()
+      this._syncClass()
+      this.ownerDocument = ownerDocument
+      this.parentElement = parentElement
+      this.nodes = []
+      this._rawInner = ''
+    }
+    _syncClass() {
+      const val = Array.from(this.classList).join(' ')
+      if (val) this.attrs.set('class', val)
+      else this.attrs.delete('class')
+    }
+    addText(text) {
+      this.nodes.push(new MiniText(text, this))
+      return this
+    }
+    addChild(tagName, className = '') {
+      const el = new MiniElement(tagName, className, this.ownerDocument, this)
+      this.nodes.push(el)
+      return el
+    }
+    matches(sel) {
+      return sel.split(',').some(part => matchesSingle(this, part.trim()))
+    }
+    closest(sel) {
+      let cur = this
+      while (cur) {
+        if (cur.matches(sel)) return cur
+        cur = cur.parentElement
+      }
+      return null
+    }
+    set innerHTML(val) {
+      this._rawInner = String(val)
+    }
+    get content() {
+      return { rawHtml: this._rawInner }
+    }
+    toHtml() {
+      const cls = this.attrs.get('class')
+      const open = cls ? `<${this.tagName.toLowerCase()} class="${escapeHtml(cls)}">` : `<${this.tagName.toLowerCase()}>`
+      return `${open}${this.nodes.map(n => n.toHtml()).join('')}</${this.tagName.toLowerCase()}>`
+    }
+  }
+
+  const miniDoc = {
+    createElement(tag) {
+      return new MiniElement(tag, '', miniDoc)
+    },
+    createTreeWalker(rootNode, _whatToShow, filter) {
+      const list = []
+      const walk = el => {
+        for (const n of el.nodes) {
+          if (n instanceof MiniText) {
+            if (filter.acceptNode(n) === 1) list.push(n)
+          } else if (n instanceof MiniElement) {
+            walk(n)
+          }
+        }
+      }
+      walk(rootNode)
+      let i = 0
+      return {
+        nextNode() {
+          if (i >= list.length) return false
+          this.currentNode = list[i++]
+          return true
+        },
+        currentNode: null,
+      }
+    },
+  }
+  globalThis.NodeFilter = { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 }
+
+  const container = new MiniElement('div', 'guide-doc', miniDoc)
+  const td1 = container.addChild('td').addText('min Σp_t·b_t')
+  const td2 = container.addChild('td').addText('S_0 = S_144 = 6000')
+  const td3 = container.addChild('td').addText('min Σp_t·b_t + Σ_s w_s Σ_t 5p_t·e_{s,t}')
+  const td4 = container.addChild('td').addText('各场景 S_144 ≥ 6000')
+  const td5 = container.addChild('td').addText('min Σp_t·b̄_t + Σ0.5p_t·z_t')
+  const note = container.addChild('div', 'case-legacy-wn').addText('计划费只用 p_t·b_t，紧急费按 5p_t·e_t，违约费按 0.5p_t·|Δb|；')
+  const fx = container.addChild('div', 'case-legacy-fx').addText('S_t = S_{t-1} + ηc_t − d_t/η，负载 ℓ_t，边界 T_air、C_air、h_m')
+  const safeCode = container.addChild('code').addText('solve_day data_profile.json case_config.py q_1.py a_b_c p_t')
+  const safePara = container.addChild('p').addText('文件 solve_day、data_profile.json、case_config.py、q_1.py、a_b_c 不应转公式')
+  const safeLink = container.addChild('a').addText('https://example.com/a_b/p_t')
+
+  const changed = mathMod.renderCaseHtmlMath(container, true)
+  assert.equal(changed, true)
+
+  for (const el of [td1, td2, td3, td4, td5, note, fx]) {
+    const outHtml = el.toHtml()
+    assert.match(outHtml, /<math\b/, `Expected <math> in ${outHtml}`)
+    assert.doesNotMatch(outHtml, /case-math-error/, `Unexpected math error in ${outHtml}`)
+  }
+
+  // Verify fraction rendering inside .case-legacy-fx
+  assert.match(fx.toHtml(), /<mfrac>/)
+  // Verify subscript/bar/sum/delta structures
+  assert.match(td3.toHtml(), /<msub>/)
+  assert.match(td5.toHtml(), /<mover>/)
+  assert.match(note.toHtml(), /Δ/)
+
+  // Verify code, links, filenames, and multi-letter snake_case are untouched
+  assert.doesNotMatch(safeCode.toHtml(), /<math\b/)
+  assert.doesNotMatch(safePara.toHtml(), /<math\b/)
+  assert.doesNotMatch(safeLink.toHtml(), /<math\b/)
+})
+
+test('实训教程字体与数学公式排版规则已适配', () => {
+  const tokensScss = fs.readFileSync(path.join(root, 'src/styles/tokens.scss'), 'utf8')
+  const readingScss = fs.readFileSync(path.join(root, 'src/styles/documentReading.scss'), 'utf8')
+  const docCss = fs.readFileSync(path.join(root, 'src/styles/caseDocument.css'), 'utf8')
+  const mathTs = fs.readFileSync(path.join(root, 'src/styles/caseDocumentMath.ts'), 'utf8')
+  const mobileScss = fs.readFileSync(path.join(root, 'src/styles/mobile.scss'), 'utf8')
+
+  assert.match(tokensScss, /--font-math:/)
+  assert.match(readingScss, /&\.guide-doc\s*\{[^}]*clamp\(/s)
+  assert.match(readingScss, /math\s*\{\s*font-family:\s*var\(--font-math\)/)
+  assert.match(docCss, /\.case-document\s+math\s*\{[^}]*font-family:\s*var\(--font-math/)
+  assert.match(mathTs, /math\s*\{[^}]*font-family:\s*var\(--font-math/)
+  assert.match(mobileScss, /\.doc:not\(\.guide-doc\)\s+h2/)
 })

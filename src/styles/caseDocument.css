@@ -68,8 +68,13 @@
 .case-document .case-document-table :is(th, .case-legacy-n) { white-space: nowrap; }
 .case-document .case-document-table th { background: #f0f6fa; text-align: start; }
 .case-document :is(img, svg, video) { max-width: 100%; }
+.case-document math {
+  font-family: var(--font-math, "Cambria Math", "STIX Two Math", "Latin Modern Math", "Segoe UI Symbol", "Apple Symbols", math, serif);
+  font-size: 1.05em;
+  line-height: 1.35;
+}
 .case-document .case-math-block { display: block; overflow-x: auto; margin: .5em 0; padding: .4em 0; }
-.case-document .case-math-block > math { width: max-content; margin-inline: auto; }
+.case-document .case-math-block > math { width: max-content; margin-inline: auto; font-size: 1.1em; }
 .case-document .case-doc-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .guide-doc .case-legacy-wrap { max-width: 1000px; margin-inline: auto; }
 .guide-doc h1 { font-size: clamp(22px, 3vw, 32px); line-height: 1.35; margin: 0 0 12px; }
@@ -318,7 +323,12 @@
   overflow-x: auto;
   background: #fff;
 }
-.case-document .md-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.case-document .md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(13px, 12.6px + 0.12vw, 14px);
+  font-variant-numeric: tabular-nums;
+}
 .case-document .md-table th {
   background: #effaf8;
   color: #0b6e68;

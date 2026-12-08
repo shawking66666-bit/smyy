@@ -693,7 +693,7 @@
               </div>
             </div>
 
-            <p class="hint">支撑材料按以下五类选交 无需每类都上传</p>
+            <p class="hint">支撑材料按以下两类选交 无需每类都上传</p>
             <TransitionGroup name="support-group" tag="div" class="support-groups">
               <section v-for="group in CASE_SUPPORT_GROUPS" :key="group.key" class="result-category">
                 <div class="result-category-head"><b>{{ group.label }}</b><small>选交 · {{ group.hint }}</small></div>
@@ -715,16 +715,6 @@
                 </TransitionGroup>
               </section>
             </TransitionGroup>
-            <div v-if="formFiles.result.some(file => (file.category !== 'paper' || file.supportGroup) && supportGroupOf(file) === 'legacy')" class="result-category">
-              <b>历史材料 · 待分类</b><p class="hint">原文件继续保留 可选择用途分类</p>
-              <div v-for="file in formFiles.result.filter(item => (item.category !== 'paper' || item.supportGroup) && supportGroupOf(item) === 'legacy')" :key="file.key" class="selected-file">
-                <b>{{ file.name }}</b>
-                <select v-model="file.supportGroup" :aria-label="file.name + ' 的材料分类'">
-                  <option :value="undefined">待分类</option><option v-for="group in CASE_SUPPORT_GROUPS" :key="group.key" :value="group.key">{{ group.label }}</option>
-                </select>
-                <button type="button" @click="removeResultFile(file.key)">移除</button>
-              </div>
-            </div>
           </div>
 
           <div class="upload-section">
@@ -2151,7 +2141,9 @@ function restoreResultFiles(item?: OutsourcedCase) {
           path: typeof file.path === 'string' ? file.path : undefined,
           url: typeof file.url === 'string' ? file.url : undefined,
           mime: typeof file.mime === 'string' ? file.mime : undefined,
-          supportGroup: CASE_SUPPORT_GROUPS.some(group => group.key === file.supportGroup) ? file.supportGroup as SupportGroup : undefined,
+          supportGroup: file.supportGroup || category !== 'paper'
+            ? supportGroupOf({ category, supportGroup: typeof file.supportGroup === 'string' ? file.supportGroup : undefined })
+            : undefined,
           sandboxSourceKey: typeof file.sandboxSourceKey === 'string' ? file.sandboxSourceKey : undefined,
         })
       })

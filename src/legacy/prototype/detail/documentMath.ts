@@ -53,10 +53,58 @@ export function renderCaseMarkdown(source: string): string {
   return md.render(source)
 }
 
+const wordSubscripts = 'air|max|min|avg|opt|ref|init|end|in|out|eq|tot|sum|net|cur|prev|next'
+const wordSubscriptRe = new RegExp(`_(${wordSubscripts})\\b`, 'g')
+const fileExts = 'py|js|ts|mjs|cjs|json|csv|xlsx|xls|html|htm|md|txt|png|jpg|svg|pdf|zip|docx|pptx'
+const accent = '[\\u0304\\u0302\\u0303\\u0307]?'
+const mathVarChar = `[A-Za-z\\u03b1-\\u03c9\\u0391-\\u03a9\\u2113]${accent}`
+const subPart = `(?:\\{[^{}\\n]{1,24}\\}|(?:${wordSubscripts})\\b|\\d+|[A-Za-z])`
+const supPart = `(?:\\^(?:\\{[^{}\\n]{1,16}\\}|[A-Za-z\\d*′']+))?`
+const fracPart = `(?:\\s*\\/\\s*(?:\\d+(?:\\.\\d+)?|[\\u03b1-\\u03c9]|[a-z]\\([a-z]_[a-z\\d]+\\)))?`
+
+function buildPlainMathRegex(allowFraction: boolean): RegExp {
+  const varCore = `(?<![A-Za-z_])${mathVarChar}_${subPart}${supPart}${allowFraction ? fracPart : ''}(?![A-Za-z0-9_])(?!\\.(?:${fileExts})\\b)`
+  const deltaAbs = `\\|Δ${mathVarChar}(?:_${subPart})?\\|`
+  const sumSub = `Σ_(?:\\{[^{}\\n]{1,24}\\}|[A-Za-z\\d]+)${supPart}`
+  const sumPrefix = `Σ(?=\\(?(?:\\d+(?:\\.\\d+)?)?${mathVarChar}_)`
+  return new RegExp(`Σ车次|${sumSub}|${sumPrefix}|${deltaAbs}|${varCore}`, 'g')
+}
+
+const plainMathWithFrac = buildPlainMathRegex(true)
+const plainMathNoFrac = buildPlainMathRegex(false)
+
+function normalizePlainMathSegment(segment: string): string {
+  return segment
+    .replace(/^Σ_/, '\\sum_')
+    .replace(/([A-Za-z\u03b1-\u03c9\u0391-\u03a9\u2113])\u0304/g, '\\bar{$1}')
+    .replace(/([A-Za-z\u03b1-\u03c9\u0391-\u03a9\u2113])\u0302/g, '\\hat{$1}')
+    .replace(/([A-Za-z\u03b1-\u03c9\u0391-\u03a9\u2113])\u0303/g, '\\tilde{$1}')
+    .replace(/([A-Za-z\u03b1-\u03c9\u0391-\u03a9\u2113])\u0307/g, '\\dot{$1}')
+    .replace(/\u2113/g, '\\ell')
+    .replace(/Δ/g, '\\Delta ')
+    .replace(/∈/g, '\\in ')
+    .replace(/′/g, "'")
+    .replace(/−/g, '-')
+    .replace(/≤/g, '\\le ')
+    .replace(/≥/g, '\\ge ')
+    .replace(wordSubscriptRe, '_{\\text{$1}}')
+    .replace(/_([A-Za-z\d]+)/g, '_{$1}')
+}
+
+export function plainTextSymbolToTex(raw: string, allowFraction = false): string {
+  if (raw === 'Σ车次') return '\\sum_{\\text{车次}}'
+  if (raw === 'Σ') return '\\sum'
+  if (allowFraction && raw.includes('/')) {
+    const [numerator, denominator] = raw.split(/\s*\/\s*/)
+    return `\\frac{${normalizePlainMathSegment(numerator)}}{${normalizePlainMathSegment(denominator)}}`
+  }
+  return normalizePlainMathSegment(raw)
+}
+
 export function renderCaseHtmlMath(root: HTMLElement, legacyFormulaBlocks = false): boolean {
   const doc = root.ownerDocument
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: node => node.parentElement?.closest('math, pre, code, script, style, textarea, noscript, mjx-container, .katex')
+    acceptNode: node => node.parentElement?.closest('math, pre, code, script, style, textarea, noscript, mjx-container, .katex, a')
       ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   })
   const nodes: Text[] = []
@@ -71,17 +119,12 @@ export function renderCaseHtmlMath(root: HTMLElement, legacyFormulaBlocks = fals
       html += escape(text.slice(offset, match.index)) + renderMatch(match)
       offset = matches.lastIndex
     }
-    if (!offset && legacyFormulaBlocks && node.parentElement?.closest('.case-legacy-fx')) {
-      // Older guides mark a block as a formula but mix prose and plain-text symbols inside it.
-      const symbols = /(?<![\w])(?:Σ_(?:\{[^{}\n]+\}|[a-z\d]+)|Σ车次|[a-zα-ω]_[a-z\d]+(?:\s*\/\s*(?:\d+(?:\.\d+)?|[a-z]\([a-z]_[a-z\d]+\)))?)(?!\w)/gi
+    if (!offset && legacyFormulaBlocks) {
+      const inLegacyFx = Boolean(node.parentElement?.closest('.case-legacy-fx'))
+      const symbols = new RegExp(inLegacyFx ? plainMathWithFrac : plainMathNoFrac, 'g')
       for (const match of text.matchAll(symbols)) {
         const raw = match[0]
-        const [numerator, denominator] = raw.split(/\s*\/\s*/)
-        const tex = numerator.replace('Σ车次', '\\sum_{\\text{车次}}').replace(/^Σ_/, '\\sum_')
-          .replace(/_([a-z\d]+)/gi, '_{$1}')
-        const source = denominator
-          ? '\\frac{' + tex + '}{' + denominator.replace(/_([a-z\d]+)/gi, '_{$1}') + '}'
-          : tex.replace(/∈/g, '\\in ').replace(/′/g, "'")
+        const source = plainTextSymbolToTex(raw, inLegacyFx)
         html += escape(text.slice(offset, match.index)) + renderFormula(source, false, raw)
         offset = match.index + raw.length
       }

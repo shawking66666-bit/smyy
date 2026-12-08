@@ -167,7 +167,6 @@ export function enhanceGuidePrompts(body: HTMLElement): void {
   for (const details of Array.from(body.querySelectorAll('details.prompt-card'))) {
     const wrapper = doc.createElement('details')
     wrapper.className = 'dx-prompt'
-    if (details.hasAttribute('open')) wrapper.setAttribute('open', '')
     const badgeText = details.querySelector('.badge')?.textContent?.trim() || 'Prompt'
     const titleText = details.querySelector('.card-title')?.textContent?.trim() || ''
     const subText = details.querySelector('.card-sub')?.textContent?.trim() || ''
@@ -196,7 +195,6 @@ export function enhanceGuidePrompts(body: HTMLElement): void {
   }
 
   for (const rawCard of Array.from(body.querySelectorAll('.dx-prompt'))) {
-    const isOpen = rawCard.hasAttribute('open') || rawCard.classList.contains('open')
     const badgeText = rawCard.querySelector('.dx-prompt-badge')?.textContent?.trim() || 'Prompt'
     const summaryText = rawCard.querySelector('.dx-prompt-summary')?.textContent?.trim() || badgeText
 
@@ -210,8 +208,7 @@ export function enhanceGuidePrompts(body: HTMLElement): void {
       card = detailsCard
     }
     card.classList.remove('open')
-    if (isOpen) card.setAttribute('open', '')
-    else card.removeAttribute('open')
+    card.removeAttribute('open')
 
     let promptBody = card.querySelector('.dx-prompt-body')
     if (!promptBody) {

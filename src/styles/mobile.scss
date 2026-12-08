@@ -617,10 +617,10 @@
     margin: 0;
     padding: 16px 14px;                      /* 原型 .doc 是 28px 32px */
   }
-  .doc h2 { font-size: 18px; }
-  .doc h3 { font-size: 15px; }
-  .doc p,
-  .doc li { font-size: 14px; line-height: 1.75; }
+  .doc:not(.guide-doc) h2 { font-size: 18px; }
+  .doc:not(.guide-doc) h3 { font-size: 15px; }
+  .doc:not(.guide-doc) p,
+  .doc:not(.guide-doc) li { font-size: 14px; line-height: 1.75; }
   .doc .formula,
   .doc table,
   .doc pre,
