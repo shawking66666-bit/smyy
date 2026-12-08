@@ -3,7 +3,7 @@ import { getAnalysisHooks } from '@/legacy/prototype/hooks'
 import { analysisRef } from '@/legacy/prototype/workbench/analysis'
 import { intentAsk } from '@/legacy/prototype/workbench/chat'
 import { runtime, state } from '@/legacy/prototype/shared/state'
-import { threadIdOf, suspend } from '@/stores/analysis'
+import { threadIdOf, suspend, isGateConsumed } from '@/stores/analysis'
 import { currentTask, currentId, captureTask, isTaskHandleCurrent, setPaused } from '@/stores/tasks'
 import { uploadAttachment } from '@/api/attachment'
 import { fetchSessionWorkState } from '@/api/session'
@@ -31,7 +31,7 @@ export function createWorkChatOutbox() {
         const work = await fetchSessionWorkState(AGENT_ID, threadId, () => !signal.aborted)
         if (work.foregroundRunning) return 'busy'
         const pending = await probePendingInterruptIds(AGENT_ID, threadId)
-        return pending.ids.length ? 'gate' : 'ready'
+        return pending.ids.some((id) => !isGateConsumed(threadId, id)) ? 'gate' : 'ready'
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return 'ready'
         throw error

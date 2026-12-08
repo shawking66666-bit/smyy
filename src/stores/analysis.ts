@@ -861,11 +861,12 @@ async function waitForSessionInitialization(threadId: string, signal: AbortSigna
   const options = { signal: waitSignal, timeoutMs: 5000, isCurrent }
   while (isCurrent()) {
     try {
-      const status = await fetchSessionRunStatus(AGENT_ID, threadId, isCurrent, options)
+      const work = await fetchSessionWorkState(AGENT_ID, threadId, isCurrent, options)
+      const status = work.status
       if (status.sealed || status.externalState?.state === 'STOPPED' || status.externalState?.state === 'WAITING_HITL') {
         break
       }
-      if (status.running === false) {
+      if (work.foregroundRunning === false) {
         // 管理员探针和墓碑会话也可能返回空闲，附件上传前仍要确认这是本人有效会话。
         const sessions = await listSessions(AGENT_ID, true, options)
         if (sessions.some((session) => session.sessionId === threadId)) {
@@ -1489,6 +1490,10 @@ function gateConsumed(threadId: string, ...ids: string[]): boolean {
     const bare = gateToolCallId(id)
     return !!bare && set.has(bare)
   })
+}
+
+export function isGateConsumed(threadId: string, ...ids: string[]): boolean {
+  return gateConsumed(threadId, ...ids)
 }
 /** 重建去重：上一次还在飞时跳过本轮，别把 transcript / 登记表打爆 */
 let rebuildBusy = false
