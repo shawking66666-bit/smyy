@@ -7,7 +7,7 @@
 
 import { computed, ref, shallowRef, watch } from 'vue'
 import { readWorkbench, writeWorkbench, MAX_REMOTE_RAIL, MAX_REMOTE_STREAM, WORKBENCH_VERSION, type WorkbenchSnapshot } from '@/api/workbenchStore'
-import { fetchSessionRunStatus, sessionHasWork } from '@/api/session'
+import { fetchSessionWorkState } from '@/api/session'
 import { refreshTaskScope, taskScope, type TaskScope } from '@/stores/taskScope'
 import { createUuid } from '@/utils/uuid'
 import { TASK_PHASES, type TaskPhase } from '@/utils/analysis/taskPhase'
@@ -126,9 +126,8 @@ export async function refreshTaskExecution(id: string): Promise<void> {
   const isCurrent = (): boolean => isTaskHandleCurrent(handle) && getTask(id)?.threadId === threadId &&
     executionRevisions.get(id) === revision
   try {
-    const result = await fetchSessionRunStatus(t.scope.agentId, threadId, isCurrent)
+    const { busy } = await fetchSessionWorkState(t.scope.agentId, threadId, isCurrent)
     if (!isCurrent()) return
-    const busy = sessionHasWork(result)
     setTaskExecution(handle, busy === null ? 'unknown' : busy ? 'running' : 'idle', threadId)
   } catch {
     if (isCurrent()) {

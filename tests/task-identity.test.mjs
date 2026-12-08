@@ -33,7 +33,7 @@ const out = await build({
   stdin: { contents: `export * from '@/stores/tasks'; export * from '@/stores/taskScope';
     export { threadIdOf, rotateThread } from '@/stores/analysis';
     export { authApi } from '@/api/auth'; export { clearTokens, http, rawFetch } from '@/api/http';
-    export { fetchSessionProgress, fetchSessionRunStatus, sessionHasWork } from '@/api/session';
+    export { fetchSessionProgress, fetchSessionRunStatus, fetchSessionWorkState, sessionHasWork } from '@/api/session';
     export * from '@/data/runHandoff'; export {normalizeContract} from '@/utils/analysis/normalize';`,
     resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
@@ -447,4 +447,71 @@ test('BUG-016：adoptRemoteSession 认领远端会话时不拿空壳覆盖服务
   assert.equal(M.getTask(placeholder.id).stream, remoteSnap.stream)
   M.removeTask(adopted.id)
   M.removeTask(placeholder.id)
+})
+
+test('BUG-004：run-status 返回 running=true 但 backgroundBusy=false 且无后台任务时结合 transcript.running 判真假运行态', async () => {
+  account('bug004-workstate')
+  const task = create()
+  M.setTaskThread(task.id, 'main-bug004-ws')
+
+  // 1. 伪 running=true + transcript.running=false → 权威空闲
+  respond = async (url) => {
+    const pathname = new URL(String(url), window.location.origin).pathname
+    if (pathname.endsWith('/run-status')) {
+      return Response.json({
+        running: true,
+        backgroundBusy: false,
+        backgroundTasks: [],
+        externalState: { state: 'RUNNING' },
+        sealed: false,
+      })
+    }
+    assert.match(String(url), /\/transcript\?limit=1$/)
+    return Response.json({ messages: [], running: false })
+  }
+  const idleWork = await M.fetchSessionWorkState('agent', task.threadId)
+  assert.equal(idleWork.busy, false)
+  assert.equal(idleWork.authoritativeIdle, true)
+  assert.equal(idleWork.foregroundRunning, false)
+  await M.refreshTaskExecution(task.id)
+  assert.equal(M.taskExecutions.value[task.id].status, 'idle')
+
+  // 2. running=true + backgroundBusy=false 但 transcript.running=true → 真实前台在跑
+  respond = async (url) => {
+    const pathname = new URL(String(url), window.location.origin).pathname
+    if (pathname.endsWith('/run-status')) {
+      return Response.json({
+        running: true,
+        backgroundBusy: false,
+        backgroundTasks: [],
+        externalState: { state: 'RUNNING' },
+        sealed: false,
+      })
+    }
+    return Response.json({ messages: [], running: true })
+  }
+  const busyWork = await M.fetchSessionWorkState('agent', task.threadId)
+  assert.equal(busyWork.busy, true)
+  assert.equal(busyWork.authoritativeIdle, false)
+  assert.equal(busyWork.foregroundRunning, true)
+  await M.refreshTaskExecution(task.id)
+  assert.equal(M.taskExecutions.value[task.id].status, 'running')
+
+  // 3. sealed=true 时即使 running=true 也判为空闲（无需再拉 transcript）
+  let transcriptReads = 0
+  respond = async (url) => {
+    const pathname = new URL(String(url), window.location.origin).pathname
+    if (pathname.endsWith('/run-status')) {
+      return Response.json({ running: true, backgroundBusy: false, sealed: true })
+    }
+    transcriptReads++
+    return Response.json({ messages: [], running: false })
+  }
+  const sealedWork = await M.fetchSessionWorkState('agent', task.threadId)
+  assert.equal(transcriptReads, 0)
+  assert.equal(sealedWork.busy, false)
+  assert.equal(sealedWork.authoritativeIdle, true)
+  assert.equal(sealedWork.foregroundRunning, false)
+
+  M.removeTask(task.id)
 })

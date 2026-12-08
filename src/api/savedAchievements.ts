@@ -2,7 +2,7 @@ import JSZip from 'jszip'
 import { extOf } from '@/api/attachment'
 import { http, rawFetchWithAuth, ApiError } from '@/api/http'
 import { fetchArtifactBytes } from '@/api/artifact'
-import { fetchSessionRunStatus, sessionHasWork, listSessions } from '@/api/session'
+import { fetchSessionWorkState, listSessions } from '@/api/session'
 import { flattenFiles, pickMainFiles, type ArtifactFile } from '@/utils/analysis/artifact/render'
 import { taskScope } from '@/stores/taskScope'
 import { resolveQuestionAnalyses } from '@/utils/analysis/artifact/questionAnalysis'
@@ -137,8 +137,8 @@ export function autoSaveAchievements(agentId: string, sessionId: string, tree: A
   if (saving.has(key) || savedSnapshots.get(key) === signature) return
   saving.add(key)
   void (async () => {
-    const status = await fetchSessionRunStatus(agentId, sessionId)
-    if (sessionHasWork(status) !== false || taskScope.value?.key !== identity) return
+    const work = await fetchSessionWorkState(agentId, sessionId)
+    if (work.busy !== false || taskScope.value?.key !== identity) return
     const previous = await listSavedAchievements(agentId)
     if (taskScope.value?.key !== identity) return
     const sessions = await listSessions(agentId, true)

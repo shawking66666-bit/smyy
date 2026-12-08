@@ -7,7 +7,7 @@ import { runtime, state } from '../shared/state'
 import { attachStripRender } from './attachments'
 import { animRailBadge } from './channels'
 import { sendInWork } from './chat'
-import { gateReadValues } from './gates'
+import { gateInterruptKey, gateReadValues } from './gates'
 import { workHostEl, workKey } from './session'
 import { renderSteps } from './state'
 
@@ -401,7 +401,11 @@ export function gateCardRecord(card,note){
     if(text==='') text='（未填）';
     items.push({label:label,value:text});
   }
-  return {title:title,items:items,note:note||''};
+  var rec={title:title,items:items,note:note||''};
+  var rawGate=card.getAttribute?card.getAttribute('data-gate'):'';
+  var gateKey=rawGate?gateInterruptKey(rawGate):'';
+  if(gateKey) rec.gateKey=gateKey;
+  return rec;
 }
 
 export function gateHistPush(card,note){
@@ -410,6 +414,9 @@ export function gateHistPush(card,note){
   rec.at=Date.now();
   rec.status=(note&&note.indexOf('已取消')===0)?'cancelled':'submitted';
   var list=gateHistLoad();
+  if(rec.gateKey){
+    list=list.filter(function(item){ return !(item&&item.gateKey===rec.gateKey); });
+  }
   list.unshift(rec);
   if(list.length>GATE_HIST_MAX) list.length=GATE_HIST_MAX;
   gateHistSave(list);
@@ -422,12 +429,19 @@ export function gateHistRender(){
   var list=gateHistLoad();
   if(!list.length){
     host.setAttribute('data-empty','1');
+    host.removeAttribute('data-sig');
     host.innerHTML='';
     return;
   }
   host.removeAttribute('data-empty');
   /* 折叠状态记在容器上（不进 localStorage）：重画不丢，换会话自然回到默认收起 */
   var fold=host.getAttribute('data-fold')!=='0';
+  var key=gateHistKey();
+  var sig=JSON.stringify({key:key,fold:fold,list:list});
+  if(host.getAttribute('data-sig')===sig&&host.querySelector('.gh-list')) return;
+  var prevKey=host.getAttribute('data-hist-key')||'';
+  var oldList=host.querySelector('.gh-list');
+  var prevScrollTop=(oldList&&prevKey===key)?oldList.scrollTop:0;
   /* 重建前记住哪些记录是展开的：railSync 每次都会重画这里，不恢复的话用户点开就被冲掉 */
   var openKeys={};
   var oldOpen=host.querySelectorAll('details.gh-item[open]');
@@ -455,6 +469,8 @@ export function gateHistRender(){
   }
   h+='</div>';
   host.innerHTML=h;
+  host.setAttribute('data-sig',sig);
+  host.setAttribute('data-hist-key',key);
   var head=host.querySelector('.gh-head');
   if(head){
     head.addEventListener('click',function(){
@@ -468,6 +484,8 @@ export function gateHistRender(){
     var nt=items2[k2].querySelector('.gh-t'), na=items2[k2].querySelector('.gh-at');
     if(openKeys[(nt?nt.textContent:'')+'|'+(na?na.textContent:'')]) items2[k2].setAttribute('open','');
   }
+  var newList=host.querySelector('.gh-list');
+  if(newList&&prevScrollTop>0) newList.scrollTop=prevScrollTop;
 }
 
 /** 「下一步」按钮：把一句话塞进输入框，走与手打完全同一条发送口 */
