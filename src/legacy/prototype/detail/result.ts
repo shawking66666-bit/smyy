@@ -188,6 +188,8 @@ var CASE_RESULT_BINARY_EXT=['pdf','docx','xlsx','xls','png','jpg','jpeg','webp',
 
 var CASE_RESULT_IMAGE_EXT=['png','jpg','jpeg','webp','gif','svg'];
 
+var CASE_RESULT_TEXT_EXT=['md','markdown','txt','py','m','r','jl','js','ts','jsx','tsx','json','tex','bib','yaml','yml','toml','ini','cfg','log','sql','sh','bat','ps1','c','cc','cpp','h','hpp','java','go','rs','css','scss','xml','ipynb'];
+
 function caseResultExt(name){
   var m=/\.([a-z0-9]+)\s*$/i.exec(String(name||''));
   return m?m[1].toLowerCase():'';
@@ -361,11 +363,31 @@ function caseResultFileHTML(file,allowDownload=false){
       '<div style="text-align:center"><img src="'+esc(url)+'" alt="'+esc(file.name)+'" loading="lazy" decoding="async" style="max-width:100%;height:auto;border-radius:10px;border:1px solid #e2eeed" /></div>'+
       (allowDownload?'<div style="margin-top:10px;text-align:center">'+caseResultOpenLink(file)+'</div>':''),'图片 · 直接预览');
   }
-  if(ext==='csv'&&url){
-    return caseResultCard(file,'<div class="case-csv" data-case-csv="'+esc(url)+'">正在载入表格…</div>'+
+  if(ext==='csv'||ext==='tsv'){
+    var delim=ext==='tsv'?'\t':',';
+    if(url){
+      return caseResultCard(file,'<div class="case-csv" data-case-csv="'+esc(url)+'" data-case-delim="'+(ext==='tsv'?'tab':',')+'">正在载入表格…</div>'+
+        (allowDownload?caseResultDownloadCard(file):''),'表格 · 在线预览');
+    }
+    if(text){
+      return caseResultCard(file,csvToTableHTML(text,delim)+(allowDownload?caseResultDownloadCard(file):''),'表格 · 在线预览');
+    }
+  }
+  if(ext==='xlsx'&&url){
+    return caseResultCard(file,'<div class="case-xlsx" data-case-xlsx="'+esc(url)+'">正在载入表格…</div>'+
       (allowDownload?caseResultDownloadCard(file):''),'表格 · 在线预览');
   }
-  if(ext==='docx'||ext==='xlsx'||ext==='xls'){
+  if(ext==='docx'&&url){
+    return caseResultCard(file,'<div class="case-docx" data-case-docx="'+esc(url)+'">正在载入文档…</div>'+
+      (allowDownload?caseResultDownloadCard(file):''),'文档 · 在线预览');
+  }
+  if(ext==='xls'){
+    return caseResultCard(file,
+      '<p class="side-note" style="margin:0 0 10px">旧版 .xls 二进制表格暂不支持在线预览，请下载后查看。</p>'+
+      (allowDownload?caseResultDownloadCard(file):caseResultInfoRow(file)),
+      allowDownload?'需下载后查看':'暂不支持在线预览');
+  }
+  if(ext==='docx'||ext==='xlsx'){
     return caseResultCard(file,allowDownload?caseResultDownloadCard(file):caseResultInfoRow(file),allowDownload?'需下载后查看':'暂不支持在线预览');
   }
   if(text){
@@ -381,6 +403,10 @@ function caseResultFileHTML(file,allowDownload=false){
   if(url&&(ext==='html'||ext==='htm')){
     return caseResultCard(file,'<iframe title="'+esc(file.name)+'" loading="lazy" style="display:block;width:100%;height:760px;border:1px solid #d9e8e7;border-radius:10px;background:#fff" sandbox="allow-scripts" src="'+esc(url)+'"></iframe>','HTML · 直接预览');
   }
+  if(url&&CASE_RESULT_TEXT_EXT.indexOf(ext)>=0){
+    return caseResultCard(file,'<div class="case-text-preview" data-case-text="'+esc(url)+'" data-case-name="'+esc(file.name)+'">正在载入内容…</div>'+
+      (allowDownload?caseResultDownloadCard(file):''),'文本 · 在线预览');
+  }
   if(url&&ext==='pdf'){
     return caseResultCard(file,allowDownload?caseResultDownloadCard(file):caseResultInfoRow(file),allowDownload?'需下载后查看':'暂不支持在线预览');
   }
@@ -388,6 +414,7 @@ function caseResultFileHTML(file,allowDownload=false){
 }
 
 var CASE_SUPPORT_FILES=[];
+var supportPreviewCleanups=new Map();
 
 function caseResultGroupHTML(files,label){
   if(!files.length) return '';
@@ -402,19 +429,53 @@ function caseResultGroupHTML(files,label){
   }).join('');
 }
 
-/* CSV 在线预览：静态资源是同源的，直接取文本换成表格（xlsx 需要解析库，一律下载）。 */
-function parseCsvRows(text){
+export function cleanupSupportPreviews(){
+  supportPreviewCleanups.forEach(function(cleanup){
+    try{ cleanup(); }catch(e){}
+  });
+  supportPreviewCleanups.clear();
+}
+
+function isAbortError(err){
+  return Boolean(err&&err.name==='AbortError');
+}
+
+function decodeTextBytes(bytes){
+  try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
+  catch { return new TextDecoder('gb18030').decode(bytes); }
+}
+
+function sheetRowsToTableHTML(rows,emptyText){
+  if(!rows||!rows.length) return '<div class="result-empty">'+esc(emptyText||'表格为空')+'</div>';
+  var colCount=rows.reduce(function(max,r){return Math.max(max,r?r.length:0);},0);
+  if(!colCount) return '<div class="result-empty">'+esc(emptyText||'表格为空')+'</div>';
+  var head=rows[0]||[];
+  var body=rows.slice(1);
+  var headCells=[];
+  for(var c=0;c<colCount;c++) headCells.push('<th>'+esc(head[c]||'')+'</th>');
+  return '<div class="case-sheet-wrap"><table class="dtable"><thead><tr>'+headCells.join('')+'</tr></thead><tbody>'+
+    body.map(function(r){
+      var cells=[];
+      for(var i=0;i<colCount;i++) cells.push('<td>'+esc((r&&r[i])||'')+'</td>');
+      return '<tr>'+cells.join('')+'</tr>';
+    }).join('')+
+    '</tbody></table></div>';
+}
+
+/* CSV/TSV 在线预览：静态资源是同源的，直接取文本换成表格。 */
+function parseCsvRows(text,delim=','){
   var rows=[],row=[],cell='',quoted=false;
-  for(var i=0;i<text.length;i++){
-    var ch=text.charAt(i);
+  var source=String(text||'').replace(/^\uFEFF/,'');
+  for(var i=0;i<source.length;i++){
+    var ch=source.charAt(i);
     if(quoted){
       if(ch==='"'){
-        if(text.charAt(i+1)==='"'){cell+='"';i++;}else{quoted=false;}
+        if(source.charAt(i+1)==='"'){cell+='"';i++;}else{quoted=false;}
       }else{cell+=ch;}
       continue;
     }
     if(ch==='"'){quoted=true;continue;}
-    if(ch===','){row.push(cell);cell='';continue;}
+    if(ch===delim){row.push(cell);cell='';continue;}
     if(ch==='\n'){row.push(cell);rows.push(row);row=[];cell='';continue;}
     if(ch==='\r'){continue;}
     cell+=ch;
@@ -423,34 +484,151 @@ function parseCsvRows(text){
   return rows.filter(function(r){return r.length&&r.some(function(c){return String(c).trim()!=='';});});
 }
 
-function csvToTableHTML(text){
-  var rows=parseCsvRows(String(text||''));
+function csvToTableHTML(text,delim=','){
+  var rows=parseCsvRows(String(text||''),delim);
   if(!rows.length) return '<div class="result-empty">表格为空</div>';
-  var head=rows[0],body=rows.slice(1,501);
-  return '<div style="overflow-x:auto"><table class="dtable"><thead><tr>'+head.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead><tbody>'+
-    body.map(function(r){return '<tr>'+head.map(function(_,i){return '<td>'+esc(r[i]||'')+'</td>';}).join('')+'</tr>';}).join('')+
-    '</tbody></table></div>'+(rows.length>501?'<p class="side-note" style="margin:10px 4px">仅展示前 500 行，完整数据请下载原文件。</p>':'');
+  var body=rows.slice(0,501);
+  return sheetRowsToTableHTML(body,'表格为空')+
+    (rows.length>501?'<p class="side-note" style="margin:10px 4px">仅展示前 500 行，完整数据请下载原文件。</p>':'');
 }
 
-function loadCsvNode(node: HTMLElement){
+function loadCsvNode(node: HTMLElement,signal?: AbortSignal){
   if(node.dataset.loaded) return;
   node.dataset.loaded='1';
   var url=node.getAttribute('data-case-csv')||'';
-  fetch(url).then(function(res){
+  var delim=node.getAttribute('data-case-delim')==='tab'?'\t':',';
+  fetch(url,signal?{signal}:undefined).then(function(res){
     if(!res.ok) throw new Error('HTTP '+res.status);
-    return res.arrayBuffer().then(function(bytes){
-      try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
-      catch { return new TextDecoder('gb18030').decode(bytes); }
-    });
+    return res.arrayBuffer().then(decodeTextBytes);
   }).then(function(text){
-    node.innerHTML=csvToTableHTML(text);
+    if((signal&&signal.aborted)||node.isConnected===false) return;
+    node.innerHTML=csvToTableHTML(text,delim);
   }).catch(function(e){
+    if(isAbortError(e)||(signal&&signal.aborted)||node.isConnected===false) return;
     node.innerHTML='<div class="result-empty">表格载入失败：'+esc(e&&e.message?e.message:'未知错误')+'</div>';
   });
 }
 
-export function wireResultFiles(root=document){
+function loadXlsxNode(node: HTMLElement,signal?: AbortSignal,registerCleanup?: (fn: ()=>void)=>void){
+  if(node.dataset.loaded) return;
+  node.dataset.loaded='1';
+  var url=node.getAttribute('data-case-xlsx')||'';
+  var sheetsRef=null;
+  var cleanupSheet=function(){
+    sheetsRef=null;
+    node.innerHTML='';
+  };
+  if(registerCleanup) registerCleanup(cleanupSheet);
+  Promise.all([
+    fetch(url,signal?{signal}:undefined).then(function(res){
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      return res.arrayBuffer();
+    }),
+    import('@/utils/sandbox/sheetPreview'),
+  ]).then(function(res){
+    if((signal&&signal.aborted)||node.isConnected===false) return;
+    return res[1].readXlsxPreview(new Uint8Array(res[0]));
+  }).then(function(preview){
+    if(!preview||(signal&&signal.aborted)||node.isConnected===false) return;
+    sheetsRef=preview.sheets;
+    if(!sheetsRef.length){
+      node.innerHTML='<div class="result-empty">表格为空</div>';
+      return;
+    }
+    var tabsHtml=sheetsRef.length>1
+      ? '<div class="case-sheet-tabs" role="tablist">'+sheetsRef.map(function(s,idx){
+          return '<button type="button" class="case-sheet-tab'+(idx===0?' is-active':'')+'" role="tab" aria-selected="'+(idx===0?'true':'false')+'" data-sheet-idx="'+idx+'">'+esc(s.name)+'</button>';
+        }).join('')+'</div>'
+      : '';
+    var truncNote=preview.truncated
+      ? '<p class="side-note" style="margin:10px 4px 0">表格较大，仅预览前 300 行 / 40 列 / 3 个工作表，完整数据请下载原文件。</p>'
+      : '';
+    node.innerHTML=tabsHtml+'<div class="case-sheet-body">'+sheetRowsToTableHTML(sheetsRef[0].rows,'工作表为空')+'</div>'+truncNote;
+    if(sheetsRef.length>1&&typeof node.addEventListener==='function'){
+      var tabsEl=node.querySelector('.case-sheet-tabs');
+      var bodyEl=node.querySelector('.case-sheet-body');
+      if(tabsEl&&bodyEl){
+        var onTabClick=function(event){
+          var btn=event.target&&event.target.closest?event.target.closest('[data-sheet-idx]'):null;
+          if(!btn||!sheetsRef) return;
+          var idx=Number(btn.getAttribute('data-sheet-idx'));
+          var sheet=sheetsRef[idx];
+          if(!sheet) return;
+          tabsEl.querySelectorAll('[data-sheet-idx]').forEach(function(item){
+            var active=item===btn;
+            item.classList.toggle('is-active',active);
+            item.setAttribute('aria-selected',active?'true':'false');
+          });
+          bodyEl.innerHTML=sheetRowsToTableHTML(sheet.rows,'工作表为空');
+        };
+        tabsEl.addEventListener('click',onTabClick);
+        if(registerCleanup) registerCleanup(function(){
+          tabsEl.removeEventListener('click',onTabClick);
+        });
+      }
+    }
+  }).catch(function(e){
+    if(isAbortError(e)||(signal&&signal.aborted)||node.isConnected===false) return;
+    node.innerHTML='<div class="result-empty">该表格暂无法在线预览，请下载后查看。</div>';
+  });
+}
+
+function loadDocxNode(node: HTMLElement,signal?: AbortSignal){
+  if(node.dataset.loaded) return;
+  node.dataset.loaded='1';
+  var url=node.getAttribute('data-case-docx')||'';
+  Promise.all([
+    fetch(url,signal?{signal}:undefined).then(function(res){
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      return res.blob();
+    }),
+    import('@/utils/savedArchivePreview'),
+  ]).then(function(res){
+    if((signal&&signal.aborted)||node.isConnected===false) return;
+    return res[1].savedWordBody(res[0]);
+  }).then(function(bodyHtml){
+    if(typeof bodyHtml!=='string'||(signal&&signal.aborted)||node.isConnected===false) return;
+    if(!bodyHtml.trim()){
+      node.innerHTML='<div class="result-empty">文档正文为空</div>';
+      return;
+    }
+    node.innerHTML='<div class="doc case-document">'+bodyHtml+'</div>'+
+      '<p class="side-note" style="margin:10px 4px 0">Word 正文预览，完整版式请下载原文件。</p>';
+  }).catch(function(e){
+    if(isAbortError(e)||(signal&&signal.aborted)||node.isConnected===false) return;
+    node.innerHTML='<div class="result-empty">文档暂无法在线预览，请下载后查看。</div>';
+  });
+}
+
+function loadTextNode(node: HTMLElement,signal?: AbortSignal){
+  if(node.dataset.loaded) return;
+  node.dataset.loaded='1';
+  var url=node.getAttribute('data-case-text')||'';
+  var name=node.getAttribute('data-case-name')||'';
+  fetch(url,signal?{signal}:undefined).then(function(res){
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    return res.arrayBuffer().then(decodeTextBytes);
+  }).then(function(content){
+    if((signal&&signal.aborted)||node.isConnected===false) return;
+    if(/\.(?:md|markdown)$/i.test(name)){
+      var docBody=renderCaseDocument(content,name);
+      node.innerHTML='<div class="doc case-document">'+docBody.innerHTML+'</div>';
+      return;
+    }
+    var MAX_CHARS=200000;
+    var truncated=content.length>MAX_CHARS;
+    var shown=truncated?content.slice(0,MAX_CHARS):content;
+    node.innerHTML='<pre class="case-text-pre">'+esc(shown)+'</pre>'+
+      (truncated?'<p class="side-note" style="margin:10px 4px 0">文件内容较长，仅预览前 200,000 个字符，完整内容请下载原文件。</p>':'');
+  }).catch(function(e){
+    if(isAbortError(e)||(signal&&signal.aborted)||node.isConnected===false) return;
+    node.innerHTML='<div class="result-empty">内容载入失败：'+esc(e&&e.message?e.message:'未知错误')+'</div>';
+  });
+}
+
+export function wireResultFiles(root=document,options={}){
   if(!root||typeof root.querySelector!=='function'||typeof root.querySelectorAll!=='function') return;
+  var opts=options||{};
   if(root.querySelector('case-pdf-reader')){
     void import('./casePdfReader').then(function(reader){reader.registerCasePdfReader();});
   }
@@ -459,39 +637,101 @@ export function wireResultFiles(root=document){
     details.dataset.wired='1';
     var file=CASE_SUPPORT_FILES[Number(details.dataset.caseSupport)];
     details.addEventListener('toggle',function(){
-      if(!details.open||details.dataset.previewLoaded) return;
+      var existingCleanup=supportPreviewCleanups.get(details);
+      if(!details.open){
+        if(existingCleanup){
+          existingCleanup();
+          supportPreviewCleanups.delete(details);
+        }
+        var closedPreview=details.querySelector('.case-support-preview');
+        if(closedPreview) closedPreview.innerHTML='';
+        if(details.dataset) delete details.dataset.previewLoaded;
+        return;
+      }
+      if(details.dataset.previewLoaded) return;
+      if(existingCleanup){
+        existingCleanup();
+        supportPreviewCleanups.delete(details);
+      }
+      var controller=typeof AbortController!=='undefined'?new AbortController():null;
+      var extraCleanups=[];
+      supportPreviewCleanups.set(details,function(){
+        if(controller) controller.abort();
+        while(extraCleanups.length){
+          var fn=extraCleanups.pop();
+          try{ fn(); }catch(e){}
+        }
+        var pv=details.querySelector('.case-support-preview');
+        if(pv) pv.innerHTML='';
+        if(details.dataset) delete details.dataset.previewLoaded;
+      });
       // 不能预先把 iframe/img 放进折叠区，隐藏元素仍可能请求资源。
       var preview=details.querySelector('.case-support-preview');
       preview.innerHTML=caseResultFileHTML(file,true);
       details.dataset.previewLoaded='1';
-      wireResultFiles(preview);
+      wireResultFiles(preview,{
+        eager:true,
+        signal:controller?controller.signal:undefined,
+        registerCleanup:function(fn){ extraCleanups.push(fn); }
+      });
     });
   });
-  var nodes=root.querySelectorAll('[data-case-csv]');
-  if(!nodes.length) return;
-  if(typeof IntersectionObserver!=='undefined'){
+
+  var lazyTargets=[];
+  var collect=function(selector,kind){
+    var list=root.querySelectorAll(selector);
+    if(!list||!list.length) return;
+    Array.prototype.forEach.call(list,function(node:HTMLElement){
+      lazyTargets.push({node:node,kind:kind});
+    });
+  };
+  collect('[data-case-csv]','csv');
+  collect('[data-case-xlsx]','xlsx');
+  collect('[data-case-docx]','docx');
+  collect('[data-case-text]','text');
+  if(!lazyTargets.length) return;
+
+  var triggerLoad=function(item){
+    if(opts.signal&&opts.signal.aborted) return;
+    if(item.kind==='csv') loadCsvNode(item.node,opts.signal);
+    else if(item.kind==='xlsx') loadXlsxNode(item.node,opts.signal,opts.registerCleanup);
+    else if(item.kind==='docx') loadDocxNode(item.node,opts.signal);
+    else if(item.kind==='text') loadTextNode(item.node,opts.signal);
+  };
+
+  if(!opts.eager&&typeof IntersectionObserver!=='undefined'){
     var pending=[];
-    Array.prototype.forEach.call(nodes,function(node:HTMLElement){
-      if(node.dataset.loaded||node.dataset.csvObserved) return;
-      node.dataset.csvObserved='1';
+    var kindByNode=new WeakMap();
+    lazyTargets.forEach(function(item){
+      var node=item.node;
+      if(node.dataset.loaded||node.dataset.lazyObserved) return;
+      node.dataset.lazyObserved='1';
+      kindByNode.set(node,item);
       pending.push(node);
     });
     if(pending.length){
-      var csvObserver=new IntersectionObserver(function(entries){
+      var lazyObserver=new IntersectionObserver(function(entries){
         entries.forEach(function(entry){
           if(!entry.isIntersecting) return;
-          csvObserver.unobserve(entry.target);
-          loadCsvNode(entry.target as HTMLElement);
+          lazyObserver.unobserve(entry.target);
+          var item=kindByNode.get(entry.target);
+          if(item) triggerLoad(item);
         });
       },{rootMargin:'400px 0px'});
-      pending.forEach(function(node){ csvObserver.observe(node); });
+      pending.forEach(function(node){ lazyObserver.observe(node); });
+      if(opts.signal){
+        opts.signal.addEventListener('abort',function(){
+          lazyObserver.disconnect();
+        },{once:true});
+      }
     }
     return;
   }
-  Array.prototype.forEach.call(nodes,function(node:HTMLElement){ loadCsvNode(node); });
+  lazyTargets.forEach(triggerLoad);
 }
 
 export function renderUnifiedResultPanel(p,managed){
+  cleanupSupportPreviews();
   CASE_SUPPORT_FILES=[];
   var entries=caseResultEntries(managed);
   var paperFiles=entries.filter(function(file){return (file.category==='paper'&&!file.supportGroup);});

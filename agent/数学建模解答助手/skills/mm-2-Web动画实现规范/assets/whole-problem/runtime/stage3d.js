@@ -12,23 +12,32 @@ globalThis.S2Stage3D = (() => {
       throw new Error('THREE 未加载，请在 demo.json.vendors 中声明 "three"');
     }
     const T = THREE;
+    const halfSize = typeof options.halfSize === 'number' && options.halfSize > 0
+      ? options.halfSize
+      : 27;
+    const scale = halfSize / 27;
+    const distance = typeof options.distance === 'number' && options.distance > 0
+      ? options.distance
+      : Math.max(110, halfSize * 4);
     const opts = {
       angle: 0.62,
       pitch: 0.64,
       zoom: 1,
-      distance: 110,
-      halfSize: 27,
+      near: Math.max(0.1, distance * 0.002),
+      far: Math.max(360, distance * 3.5),
       target: [0, 4, 0],
       fogColor: 0xdbf3ee,
-      fogNear: 170,
-      fogFar: 280,
+      fogNear: distance * 1.6,
+      fogFar: distance * 2.8,
       shadowSize: 1024,
-      shadowRange: 54,
+      shadowRange: halfSize * 2,
       minPitch: 0.25,
       maxPitch: 1.35,
       minZoom: 0.65,
       maxZoom: 1.8,
       ...options,
+      distance,
+      halfSize,
     };
 
     const renderer = new T.WebGLRenderer({
@@ -48,17 +57,17 @@ globalThis.S2Stage3D = (() => {
     const scene = new T.Scene();
     scene.fog = new T.Fog(opts.fogColor, opts.fogNear, opts.fogFar);
 
-    const camera = new T.OrthographicCamera(-50, 50, 28, -28, 0.1, 360);
+    const camera = new T.OrthographicCamera(-50, 50, 28, -28, opts.near, opts.far);
     const lookTarget = new T.Vector3(...opts.target);
 
     scene.add(new T.HemisphereLight(0xffffff, 0x5ac7b9, 0.85));
     const keyLight = new T.DirectionalLight(0xfdf7eb, 1.35);
-    keyLight.position.set(45, 72, 42);
+    keyLight.position.set(45 * scale, 72 * scale, 42 * scale);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(opts.shadowSize, opts.shadowSize);
     const sr = opts.shadowRange;
     Object.assign(keyLight.shadow.camera, {
-      left: -sr, right: sr, top: sr, bottom: -sr, near: 1, far: 220,
+      left: -sr, right: sr, top: sr, bottom: -sr, near: Math.max(1, scale), far: Math.max(220, 220 * scale),
     });
     keyLight.shadow.bias = -0.0004;
     keyLight.shadow.normalBias = 0.025;
@@ -66,7 +75,7 @@ globalThis.S2Stage3D = (() => {
     scene.add(keyLight, keyLight.target);
 
     const fillLight = new T.DirectionalLight(0x83d4ca, 0.32);
-    fillLight.position.set(-28, 42, -30);
+    fillLight.position.set(-28 * scale, 42 * scale, -30 * scale);
     scene.add(fillLight);
 
     const state = {
@@ -91,7 +100,7 @@ globalThis.S2Stage3D = (() => {
     function resize() {
       const w = Math.max(1, host.clientWidth || 720);
       const h = Math.max(1, host.clientHeight || 480);
-      const half = w < 500 ? Math.max(opts.halfSize + 7, 42 * h / w) : opts.halfSize;
+      const half = w < 500 ? Math.max(opts.halfSize * 1.25, opts.halfSize * 1.55 * h / w) : opts.halfSize;
       camera.left = -half * w / h;
       camera.right = half * w / h;
       camera.top = half;
@@ -110,6 +119,25 @@ globalThis.S2Stage3D = (() => {
         const helper = new T.GridHelper(size, divisions, 0x7dd2c7, 0xcfefe9);
         helper.position.y = -0.24;
         group.add(helper);
+      }
+      const plinthRadius = 0.5 * Math.hypot(w, d);
+      if (plinthRadius >= opts.distance * 0.85) {
+        opts.distance = Math.max(opts.distance, plinthRadius * 1.8);
+        camera.far = Math.max(camera.far, opts.distance * 3.5);
+        camera.updateProjectionMatrix();
+        const lightScale = Math.max(scale, plinthRadius / 45);
+        keyLight.position.set(45 * lightScale, 72 * lightScale, 42 * lightScale);
+        fillLight.position.set(-28 * lightScale, 42 * lightScale, -30 * lightScale);
+        const newSr = Math.max(opts.shadowRange, plinthRadius * 1.15);
+        Object.assign(keyLight.shadow.camera, {
+          left: -newSr, right: newSr, top: newSr, bottom: -newSr,
+          near: Math.max(1, lightScale), far: Math.max(220, 220 * lightScale),
+        });
+        keyLight.shadow.camera.updateProjectionMatrix();
+        if (scene.fog) {
+          scene.fog.near = Math.max(scene.fog.near, opts.distance * 1.6);
+          scene.fog.far = Math.max(scene.fog.far, opts.distance * 2.8);
+        }
       }
       scene.add(group);
       return group;
@@ -404,6 +432,7 @@ globalThis.S2Stage3D = (() => {
       const stage = create(host, labelHost, options);
       stage.renderer.domElement.addEventListener('webglcontextlost', e => {
         e.preventDefault();
+        stage.dispose();
         activateFallback(new Error('WebGL context lost'));
       });
       if (fallbackEl) fallbackEl.hidden = true;

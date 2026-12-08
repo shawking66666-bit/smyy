@@ -47,6 +47,9 @@ def check(spec_path, outline, report):
 
 
 def main():
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, 'reconfigure'):
+            _stream.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--spec', required=True, type=Path)
     parser.add_argument('--outline', required=True, type=Path, help='本会话process下的临时派生位置')

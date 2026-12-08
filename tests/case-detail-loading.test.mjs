@@ -126,6 +126,7 @@ function detailModule(overrides = {}) {
     resetDlvTab() {},
     renderUnifiedResultPanel: () => '',
     wireResultFiles() {},
+    cleanupSupportPreviews() {},
     renderOriginalPanel: () => ({ html: '', hasFiles: false }),
     wireOriginalPanel() {},
     renderCaseVideo: () => '',

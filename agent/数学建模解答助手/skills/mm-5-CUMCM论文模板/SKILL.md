@@ -13,7 +13,7 @@ description: S5a框架、S5b同源论文与独立质检；按阶段加载结构�
 
 paper_spec.json是S5b内容源，build_paper.py同源渲染md/tex，再build_paper_latex.py编译PDF/源码ZIP；改源后重建，不手写排版壳、不改原cumcmthesis.cls/cumcm2026.sty。默认电子版无前置页/目录、摘要首页/正文次页/附录另页，不生成Word。
 
-references_mode默认verified_auto：S5a规划5–10个本题中英文关键词，S5b以search_refs.py检索并--verify核真实文献，verified=true，cite/upcite键与台账对应；仅离线不可检索或用户明确留空才empty与空条目/关键词。附录只留【待用户补充附录】由用户填，记deferred；题面必需正文证据/独立文件缺失仍blocking。
+references_mode默认verified_auto：S5a规划5–10个本题中英文关键词，S5b以search_refs.py检索并--verify核真实文献，检索候选verified=false，另行核验后true；引文按首次出现编号、默认upcite，禁列而未引；仅离线不可检索或用户明确留空才empty与空条目/关键词。附录只留【待用户补充附录】由用户填，记deferred；题面必需正文证据/独立文件缺失仍blocking。
 
 ## 按触发读取
 

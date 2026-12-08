@@ -94,11 +94,30 @@ def escape_code_inline(code: str) -> str:
     return r'\texttt{' + escaped + '}'
 
 
+INLINE_CITE_PREFIX_RE = re.compile(r'(?:参考文献|文献|参见|详见)\s*$')
+
+
+def normalize_citations(text: str) -> str:
+    """统一上标引用：非句子成分的 \\cite 与 \\supercite 自动规范为 \\upcite。"""
+    text = text.replace('\u00ad', '').replace('\u2010', '-').replace('\u2011', '-')
+    text = re.sub(r'[ \t]*\\supercite\{([^}]*)\}', r'\\upcite{\1}', text)
+
+    def _repl(match: re.Match) -> str:
+        prefix = text[:match.start()]
+        if INLINE_CITE_PREFIX_RE.search(prefix):
+            return match.group(0)
+        return r'\upcite{' + match.group(1) + '}'
+
+    return re.sub(r'[ \t]*\\cite\{([^}]*)\}', _repl, text)
+
+
+
 def format_prose(text: str) -> str:
     """保留数学公式与引用命令，安全转义正文与行内代码/加粗标记。"""
     text = str(text).strip()
     if not text:
         return ''
+    text = normalize_citations(text)
     parts = PROTECTED_SPAN_RE.split(text)
     out = []
     for idx, part in enumerate(parts):
@@ -206,6 +225,9 @@ def validate_references(spec: dict, ref_mode: str) -> tuple[list[dict], set[str]
     missing = sorted(cited_keys - defined_keys)
     if missing:
         die(f'正文中存在未在 references 中定义的引用键：{", ".join(missing)}')
+    unused = sorted(defined_keys - cited_keys)
+    if unused:
+        die(f'references 中存在列而未引的文献：{", ".join(unused)}')
     return refs, cited_keys
 
 
@@ -364,21 +386,15 @@ def resolve_figure_file(fig_path_str: str, out_dir: Path, case_root: Path | None
     if raw.startswith('/') or ABS_PATH_RE.match(fig_path_str):
         die(f'图片路径必须为相对路径，不能使用绝对路径：{fig_path_str}')
     rel = Path(raw)
-    candidates = [
-        out_dir / rel,
-        out_dir / 'figures' / rel.name,
-    ]
+    # 先查完整相对路径，避免已拷贝的同名图遮蔽另一目录的源图。
+    candidates = [out_dir / rel]
     if case_root:
-        candidates.extend([
-            case_root / rel,
-            case_root / 'output' / rel,
-            case_root / 'output' / 'figures' / rel.name,
-            case_root / 'figures' / rel.name,
-            case_root / 'paper' / rel,
-            case_root / 'paper' / 'figures' / rel.name,
-            case_root / '论文' / rel,
-            case_root / '论文' / 'figures' / rel.name,
-        ])
+        candidates.extend([case_root / rel, case_root / 'output' / rel,
+                           case_root / 'paper' / rel, case_root / '论文' / rel])
+    candidates.append(out_dir / 'figures' / rel.name)
+    if case_root:
+        candidates.extend([case_root / base / rel.name for base in
+                           ('output/figures', 'figures', 'paper/figures', '论文/figures')])
     for cand in candidates:
         if cand.is_file():
             return cand.resolve()
@@ -430,7 +446,9 @@ def render_table(tbl: dict) -> list[str]:
 
     lines = []
     if len(rows) > 25:
-        lt_spec = str(tbl.get('col_spec', '')).strip() or ('l' + 'c' * (ncols - 1))
+        # 超过 25 行自动使用 longtable 跨页
+        raw_lt = str(tbl.get('col_spec', '')).strip()
+        lt_spec = re.sub(r'[YLRX]', lambda m: {'Y': 'c', 'L': 'l', 'R': 'r', 'X': 'l'}[m.group(0)], raw_lt) if raw_lt else ('l' + 'c' * (ncols - 1))
         lines.append(r'\begin{longtable}{' + lt_spec + '}')
         cap_line = r'\caption{' + caption + '}'
         if label:
@@ -468,24 +486,34 @@ def render_table(tbl: dict) -> list[str]:
     return lines
 
 
+def copy_figure(raw_path: str, out_dir: Path, case_root: Path | None) -> str:
+    src_path = resolve_figure_file(raw_path, out_dir, case_root)
+    fig_dir = out_dir / 'figures'
+    fig_dir.mkdir(parents=True, exist_ok=True)
+    dst_name = src_path.name
+    dst_path = fig_dir / dst_name
+    if dst_path.exists() and src_path != dst_path.resolve() and dst_path.read_bytes() != src_path.read_bytes():
+        short_h = hashlib.sha256(str(src_path).encode('utf-8')).hexdigest()[:6]
+        dst_name = f'{src_path.stem}_{short_h}{src_path.suffix}'
+        dst_path = fig_dir / dst_name
+    if src_path != dst_path.resolve():
+        shutil.copy2(src_path, dst_path)
+    return f'figures/{dst_name}'
+
+
 def render_figure(fig: dict, out_dir: Path, case_root: Path | None, copied_figs: list[str]) -> list[str]:
     raw_path = require_nonempty(fig, 'path', 'figure')
     caption = format_prose(require_nonempty(fig, 'caption', 'figure'))
     label = str(fig.get('label', '')).strip()
     width = str(fig.get('width', '0.82\\linewidth')).strip()
 
-    src_path = resolve_figure_file(raw_path, out_dir, case_root)
-    fig_dir = out_dir / 'figures'
-    fig_dir.mkdir(parents=True, exist_ok=True)
-    dst_path = fig_dir / src_path.name
-    if src_path != dst_path.resolve():
-        shutil.copy2(src_path, dst_path)
-    copied_figs.append(f'figures/{src_path.name}')
+    rel_fig = copy_figure(raw_path, out_dir, case_root)
+    copied_figs.append(rel_fig)
 
     lines = [
         r'\begin{figure}[htbp]',
         r'\centering',
-        rf'\includegraphics[width={width}]{{figures/{src_path.name}}}',
+        rf'\includegraphics[width={width}]{{{rel_fig}}}',
         r'\caption{' + caption + '}',
     ]
     if label:
@@ -502,6 +530,16 @@ def render_paragraphs(items) -> list[str]:
             lines.append(txt)
             lines.append('')
     return lines
+
+
+def ordered_references(refs: list[dict], text: str) -> list[dict]:
+    by_key = {str(ref['key']).strip(): ref for ref in refs}
+    keys = dict.fromkeys(key.strip() for match in CITE_KEY_RE.finditer(text)
+                         for key in match.group(1).split(',') if key.strip())
+    unused = by_key.keys() - keys.keys()
+    if unused:
+        die(f'references 中存在未在实际正文中引用的文献：{", ".join(sorted(unused))}')
+    return [by_key[key] for key in keys if key in by_key]
 
 
 def render_tex(spec: dict, out_dir: Path, case_root: Path | None, ref_mode: str) -> tuple[str, list[str]]:
@@ -727,6 +765,7 @@ def render_tex(spec: dict, out_dir: Path, case_root: Path | None, ref_mode: str)
     # 参考文献
     refs = spec.get('references') or []
     if refs and ref_mode != 'empty':
+        refs = ordered_references(refs, '\n'.join(lines))
         bib_width = '99' if len(refs) >= 10 else '9'
         lines.append(r'% 参考文献')
         lines.append(rf'\begin{{thebibliography}}{{{bib_width}}}')
@@ -804,9 +843,13 @@ def _md_prose(text: str, key_to_num: dict[str, int]) -> str:
     return txt
 
 
-def render_markdown(spec: dict, out_dir: Path, case_root: Path | None, ref_mode: str, is_draft: bool = False) -> str:
+def render_markdown(spec: dict, out_dir: Path, case_root: Path | None, ref_mode: str, is_draft: bool = False, tex_content: str | None = None) -> str:
     """从同一份 paper_spec.json 确定性同源渲染 Markdown 审查稿，满足 check_paper_format.py。"""
     refs = spec.get('references') or []
+    if refs and ref_mode != 'empty':
+        if tex_content is None:
+            tex_content, _ = render_tex(spec, out_dir, case_root, ref_mode)
+        refs = ordered_references(refs, tex_content.split(r'\begin{thebibliography}', 1)[0])
     key_to_num: dict[str, int] = {}
     if refs and ref_mode != 'empty':
         for i, ref in enumerate(refs, start=1):
@@ -866,8 +909,7 @@ def render_markdown(spec: dict, out_dir: Path, case_root: Path | None, ref_mode:
         num = fig_counter[0]
         raw_path = require_nonempty(fig, 'path', 'figure')
         caption = _md_prose(require_nonempty(fig, 'caption', 'figure'), key_to_num)
-        src_path = resolve_figure_file(raw_path, out_dir, case_root)
-        rel_fig = f'figures/{src_path.name}'
+        rel_fig = copy_figure(raw_path, out_dir, case_root)
         out = [
             f'如图 {num} 所示，展示了 {caption} 的结果分布：',
             '',
@@ -1228,7 +1270,7 @@ def main() -> int:
         case_root = args.case_root.resolve() if args.case_root else None
 
         tex_content, copied_figs = render_tex(spec, out_dir, case_root, ref_mode)
-        md_content = render_markdown(spec, out_dir, case_root, ref_mode, is_draft=False) if args.md_out else None
+        md_content = render_markdown(spec, out_dir, case_root, ref_mode, is_draft=False, tex_content=tex_content) if args.md_out else None
 
         out_dir.mkdir(parents=True, exist_ok=True)
         for cls_file in ('cumcmthesis.cls', 'cumcm2026.sty'):

@@ -49,6 +49,13 @@ try {
     requests.push(file)
     if (file.endsWith('missing.csv')) return route.fulfill({ status: 503, body: 'Unavailable' })
     if (file.endsWith('.csv')) return route.fulfill({ contentType: 'text/csv', body: '指标,值\n产量,123' })
+  if (file.endsWith('.xlsx')) {
+    const JSZip = (await import('jszip')).default
+    const zip = new JSZip()
+    zip.file('xl/workbook.xml', '<?xml version="1.0"?><workbook><sheets><sheet name="结果" sheetId="1"/></sheets></workbook>')
+    zip.file('xl/worksheets/sheet1.xml', '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>项目</t></is></c><c r="B1" t="inlineStr"><is><t>值</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>利润</t></is></c><c r="B2"><v>99</v></c></row></sheetData></worksheet>')
+    return route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: await zip.generateAsync({ type: 'nodebuffer' }) })
+  }
     if (file.endsWith('.html')) return route.fulfill({ contentType: 'text/html', body: '<h1>交互预览</h1>' })
     if (file.endsWith('.png')) return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') })
     return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
@@ -65,8 +72,10 @@ try {
   assert.deepEqual(requests, ['/lazy-files/results.csv'])
   assert.equal(await page.locator('details[open]').count(), 1)
   await file('结果表.csv').locator('summary').click()
+  assert.equal((await file('结果表.csv').locator('.case-support-preview').textContent()), '')
   await file('结果表.csv').locator('summary').click()
-  assert.equal(requests.length, 1)
+  await page.waitForFunction(() => document.querySelector('.case-csv table')?.textContent.includes('123'))
+  assert.equal(requests.length, 2)
   for (const [name, url] of [['图片.png', 'chart.png'], ['交互图.html', 'chart.html'], ['证明.pdf', 'proof.pdf']]) {
     await Promise.all([
       page.waitForRequest(request => request.url().endsWith('/lazy-files/' + url)),
@@ -81,7 +90,7 @@ try {
   await page.keyboard.press('Space')
   assert.equal(await file('复现说明.md').getAttribute('open'), null)
   await file('计算结果.xlsx').locator('summary').click()
-  await page.waitForFunction(() => !!document.querySelector('a[download="计算结果.xlsx"]'))
+  await page.waitForFunction(() => document.querySelector('.case-xlsx table')?.textContent.includes('99'))
   assert.equal(await file('计算结果.xlsx').locator('a[download]').getAttribute('href'), '/lazy-files/results.xlsx')
   await file('缺失.csv').locator('summary').click()
   await page.waitForFunction(() => document.querySelector('#fixture').textContent.includes('表格载入失败'))

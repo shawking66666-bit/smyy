@@ -22,7 +22,7 @@ rem  their fragments are executed as commands. Keep CRLF line endings too.
 rem
 rem  USAGE:
 rem    run.cmd probe_inputs.py --problem "<dir>" --out-dir "<session>/analysis"
-rem    run.cmd render_animation.py --scene-map ... --problem ... --out-dir ...
+rem    run.cmd whole_demo.py build --project ... --out-dir ...
 rem    run.cmd install_deps.py
 rem ============================================================================
 setlocal enabledelayedexpansion
@@ -59,10 +59,10 @@ rem  Takes precedence over the skill-local python_path.txt below.
 if defined SMYY_PYTHON if exist "%SMYY_PYTHON%" (
   "%SMYY_PYTHON%" -c "import sys" >nul 2>&1
   if not errorlevel 1 (
-    set "RUN=%SMYY_PYTHON%"
-    echo [run.cmd] interpreter from SMYY_PYTHON: %SMYY_PYTHON%
+    set "RUN="%SMYY_PYTHON%""
+    echo [run.cmd] interpreter from SMYY_PYTHON: %SMYY_PYTHON%>&2
   ) else (
-    echo [run.cmd] SMYY_PYTHON is broken; ignoring it.
+    echo [run.cmd] SMYY_PYTHON is broken; ignoring it.>&2
   )
 )
 if defined RUN goto invoke
@@ -74,8 +74,8 @@ if defined SMYY_SESSION_DIR if exist "%SMYY_SESSION_DIR%\python_path.txt" (
   if defined OVERRIDE if exist "!OVERRIDE!" (
     "!OVERRIDE!" -c "import sys" >nul 2>&1
     if not errorlevel 1 (
-      set "RUN=!OVERRIDE!"
-      echo [run.cmd] interpreter from session python_path.txt: !OVERRIDE!
+      set "RUN="!OVERRIDE!""
+      echo [run.cmd] interpreter from session python_path.txt: !OVERRIDE!>&2
     )
   )
 )
@@ -90,14 +90,14 @@ if exist "%HERE%python_path.txt" (
       "!OVERRIDE!" -c "import sys" >nul 2>&1
       if not errorlevel 1 (
         set "RUN="!OVERRIDE!""
-        echo [run.cmd] interpreter from python_path.txt: !OVERRIDE!
+        echo [run.cmd] interpreter from python_path.txt: !OVERRIDE!>&2
         "!OVERRIDE!" -c "import docx, openpyxl, pymupdf, latex2mathml" >nul 2>&1
-        if errorlevel 1 echo [run.cmd] WARNING: it is missing rendering dependencies.
+        if errorlevel 1 echo [run.cmd] WARNING: it is missing rendering dependencies.>&2
       ) else (
-        echo [run.cmd] python_path.txt points to a broken interpreter; ignoring it.
+        echo [run.cmd] python_path.txt points to a broken interpreter; ignoring it.>&2
       )
     ) else (
-      echo [run.cmd] python_path.txt path does not exist; ignoring it.
+      echo [run.cmd] python_path.txt path does not exist; ignoring it.>&2
     )
   )
 )
@@ -140,18 +140,20 @@ if not defined RUN (
 )
 
 if not defined RUN (
-  echo [run.cmd] no usable Python interpreter found.
-  echo [run.cmd] write an absolute path into python_path.txt next to this script,
-  echo [run.cmd] or add it to the candidate list inside run.cmd.
+  echo [run.cmd] no usable Python interpreter found.>&2
+  echo [run.cmd] write an absolute path into python_path.txt next to this script,>&2
+  echo [run.cmd] or add it to the candidate list inside run.cmd.>&2
   exit /b 3
 )
 
 if not defined FULL (
-  echo [run.cmd] WARNING: %RUN% is missing rendering dependencies. Run first:
-  echo [run.cmd]   run.cmd install_deps.py
+  echo [run.cmd] WARNING: %RUN% is missing rendering dependencies. Run first:>&2
+  echo [run.cmd]   run.cmd install_deps.py>&2
 )
 
 :invoke
+set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8"
 %RUN% "%SCRIPTFULL%" %ARGS%
 exit /b %ERRORLEVEL%
 

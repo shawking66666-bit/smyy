@@ -15,14 +15,14 @@
 ## 三条不能破的规则
 
 1. **`tick` 不重建**。每帧只 `setAttribute`，结构变化才走 `render`。`tick` 里出现 `innerHTML` 或 `S2Svg.update` 就说明分层错了。
-2. **`driver.axis` 是题目里的量**。写 `progress` / `frame` / `t` 会被 `audit_scene.py` 拒；写作时刻、剂量、价格、权重、半径都可以。
+2. **`driver.axis` 是题目里的量**。写 `progress` / `frame` / `t` 会被 `whole_demo.py` 拒；写作时刻、剂量、价格、权重、半径都可以。
 3. **`model.js` 要能被 Node 跑**。照 `examples/solar-shading/verify-model.mjs` 的写法，另写一份 `verify-model.mjs` + `model-verification.json` 对照值。
 
 ## 必须替换的占位
 
 - `page.html` 的 `<!--TODO_DEMO ...-->` 注释：不清掉构建会直接报错。
 - `model.js` 的线性响应、`scene.js` 的曲线与点：换成本题主对象。
-- `demo.json` 的 `scene.fingerprint`、`grammar`、`driver`：不填 `audit_scene.py` 不通过。
+- `demo.json` 的 `scene.fingerprint`、`grammar`、`driver`：不填 `whole_demo.py` 不通过。
 
 ## 别做的事
 

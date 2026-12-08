@@ -135,6 +135,12 @@ def check_mode(browser, animation, out, quality, report, motion_mode, requests):
             report["layouts"].append({**viewport, "motion_mode": motion_mode, "status": "PASS" if ok else "FAIL", **dimensions})
             save_shot(page, shots / f"whole-{viewport['width']}-{viewport['height']}-{motion_mode}.png", out, report)
         page.set_viewport_size({"width": 1440, "height": 900})
+        if motion_mode == "no-preference":
+            has_webgl = page.evaluate("Boolean(document.body.dataset.renderer === 'webgl' && document.querySelector('#scene canvas'))")
+            if has_webgl:
+                apply_control(page, {"selector": "#scene canvas", "action": "drag", "from": [0.5, 0.55], "to": [0.72, 0.20]})
+                page.wait_for_timeout(350)
+                save_shot(page, shots / "whole-orbit-lowpitch.png", out, report)
         for case in quality["checks"]:
             prepare_case(page, url, case)
             before = inspect(page, case)
@@ -220,6 +226,9 @@ def run(animation, out, executable=None):
 
 
 def main():
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--animation", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)

@@ -8,7 +8,6 @@ import sys
 sys.dont_write_bytecode = True
 from stage_bootstrap import read_json, sha256, SKILLS
 from check_gate import failures
-from merge_selection import write_json
 
 
 def check(animation, browser, inputs):
@@ -55,7 +54,8 @@ def main():
         result = check(args.animation.resolve(), args.browser.resolve(), inputs)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         result = {'status': 'FAIL', 'blocking': [str(error)]}
-    write_json(args.out, result)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result['status'] == 'PASS' else 2
 

@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -81,7 +82,8 @@ def finalize(args):
             if not script:
                 raise FileNotFoundError(f'缺少现有检查脚本：{name}')
             # 不将上次 PASS 当成本次执行结果；保留旧报告文件，仅通过本次回执认定有效。
-            done = subprocess.run(command, cwd=workspace, capture_output=True, timeout=args.timeout)
+            done = subprocess.run(command, cwd=workspace, capture_output=True, timeout=args.timeout,
+                                  env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'})
             log = qa / f'{name}.log'
             log.write_bytes(done.stdout + b'\n' + done.stderr)
             reports.append(log)
@@ -111,7 +113,7 @@ def finalize(args):
         params = []
         scoped = {args.question} if args.question and args.stage in ('S1', 'S1a', 'S1b') else None
         if expected and expected.is_file():
-            scoped = {item['question_id'] for item in read_json(expected)['outputs']}
+            scoped = {item['question_id'] for item in read_json(expected).get('outputs', []) if item.get('question_id')} or None
         for flag, key in (('facts', 'facts'), ('contract', 'contract'), ('solution-map', 'solution_map'),
                           ('global-index', 'global_index'), ('review', 'review')):
             params.extend(['--' + flag, paths[key]])

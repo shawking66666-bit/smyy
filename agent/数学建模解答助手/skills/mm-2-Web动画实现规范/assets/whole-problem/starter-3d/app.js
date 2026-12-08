@@ -143,12 +143,14 @@
   }
 
   const [dMin, dMax, dStep] = (D.meta && D.meta.driverRange) || [0, 10, 0.1];
+  let drivePos = Number(state.axis);
   const drive = typeof S2Drive !== 'undefined' ? S2Drive.loop({
     speed: (dMax - dMin) / 14,
-    get: () => Number(state.axis),
+    get: () => drivePos,
     set: v => {
-      const next = v > dMax ? dMin : v;
-      state.axis = Math.round(next / (dStep || 0.1)) * (dStep || 0.1);
+      drivePos = v > dMax ? dMin : v;
+      const step = dStep || 0.1;
+      state.axis = Math.min(dMax, Math.max(dMin, Math.round(drivePos / step) * step));
     },
     tick: () => render(),
   }) : null;
@@ -195,6 +197,7 @@
     if (!drive) return;
     if (drive.running) { stopDrive(); return; }
     playback.pause();
+    drivePos = Number(state.axis);
     drive.play();
     $('drive-play').setAttribute('aria-pressed', 'true');
     $('drive-play').textContent = '暂停推进';

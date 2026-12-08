@@ -21,7 +21,7 @@ import { readCaseAnimationSegments, renderCaseAnimationViewer, wireCaseAnimation
 import { renderCodePanel } from './code'
 import { renderGuideBook, wireGuideBook } from './guide'
 import { renderOriginalPanel, wireOriginalPanel } from './original'
-import { renderCaseDataCard, renderResultPanel, renderUnifiedResultPanel, wireResultFiles, resetDlvTab } from './result'
+import { renderCaseDataCard, renderResultPanel, renderUnifiedResultPanel, wireResultFiles, resetDlvTab, cleanupSupportPreviews } from './result'
 
 export * from './guide'
 export * from './original'
@@ -38,7 +38,10 @@ export function setDetailTab(t){
 function applyDetailTab(t){
   state.detailTab=t;
   if(t!=='video') document.querySelector('#panel-video video')?.pause();
-  if(t!=='result' && detailContext) detailContext.renderedTabs.delete('result');
+  if(t!=='result'){
+    cleanupSupportPreviews();
+    if(detailContext) detailContext.renderedTabs.delete('result');
+  }
   renderDetailTabPanel(t);
   var tabs=$('d-tabs').querySelectorAll('.tab');
   for(var i=0;i<tabs.length;i++) tabs[i].classList.toggle('on',tabs[i].getAttribute('data-tab')===t);
@@ -265,6 +268,7 @@ export function renderDetailPanels(p){
   state.detailTab=defaultTab;
   var videoPanel=$('panel-video');
   if(videoPanel) videoPanel.querySelector?.('video')?.pause();
+  cleanupSupportPreviews();
   ['original','video','guide','anim','code','result'].forEach(function(k){
     var panel=$('panel-'+k);
     if(panel) panel.innerHTML='';

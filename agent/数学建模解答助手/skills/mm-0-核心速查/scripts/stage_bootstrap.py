@@ -7,6 +7,9 @@ import re
 import sys
 
 sys.dont_write_bytecode = True
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, 'reconfigure'):
+        _stream.reconfigure(encoding='utf-8', errors='replace')
 SKILLS = Path(__file__).resolve().parents[2]
 SCRIPTS = {
     'bootstrap': 'mm-0-核心速查/scripts/stage_bootstrap.py',
@@ -16,6 +19,7 @@ SCRIPTS = {
     'assemble_code': 'mm-0-核心速查/scripts/assemble_code.py',
     'check_gate': 'mm-0-核心速查/scripts/check_gate.py',
     'check_animation_gate': 'mm-0-核心速查/scripts/check_animation_gate.py',
+    'finalize_animation': 'mm-0-核心速查/scripts/finalize_animation.py',
     'run_cmd': 'mm-2-Web动画实现规范/scripts/run.cmd',
     'run_sh': 'mm-2-Web动画实现规范/scripts/run.sh',
     'probe_inputs': 'mm-2-Web动画实现规范/scripts/probe_inputs.py',

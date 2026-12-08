@@ -175,7 +175,7 @@ def search_openalex(query: str, size: int, fallback: bool = False) -> list[dict]
             'doi_or_url': doi or str(loc.get('landing_page_url') or w.get('id') or ''),
             'citation': format_gbt7714(authors, title, venue, year, vol, issue, pages, doc_type, doi),
             'source': src,
-            'verified': True,
+            'verified': False,
         })
     return out
 
@@ -223,7 +223,7 @@ def search_crossref(query: str, size: int, fallback: bool = False, bibliographic
             'doi_or_url': doi or str(it.get('URL') or ''),
             'citation': format_gbt7714(authors, title, venue, year, vol, issue, pages, doc_type, doi),
             'source': src,
-            'verified': True,
+            'verified': False,
         })
     return out
 
@@ -248,7 +248,7 @@ def parse_cnki_json_records(raw_data) -> list[dict]:
             continue
         raw_auth = r.get('authors') or r.get('author') or r.get('Author') or []
         if isinstance(raw_auth, str):
-            authors = [x.strip() for x in re.split(r'[;,，、\s]+', raw_auth) if x.strip()]
+            authors = [x.strip() for x in re.split(r'[;,，、]+', raw_auth) if x.strip()]
         elif isinstance(raw_auth, list):
             authors = [str(x).strip() for x in raw_auth if str(x).strip()]
         else:
@@ -272,7 +272,7 @@ def parse_cnki_json_records(raw_data) -> list[dict]:
             'doi_or_url': doi or url,
             'citation': format_gbt7714(authors, title, venue, year, vol, issue, pages, doc_type, doi),
             'source': 'cnki',
-            'verified': True,
+            'verified': False,
         })
     return out
 
@@ -294,15 +294,15 @@ def run_cnki_cli(query: str, size: int, year_from: str = '', year_to: str = '', 
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=95)
     except (OSError, subprocess.TimeoutExpired) as exc:
         sys.stderr.write(f'WARN cnki CLI 执行失败: {exc}\n')
-        return []
+        return None
     if proc.returncode != 0:
         sys.stderr.write(f'WARN cnki CLI 返回非零 ({proc.returncode}): {proc.stderr.strip()[:200]}\n')
-        return []
+        return None
     try:
         parsed = json.loads(proc.stdout)
     except json.JSONDecodeError:
         sys.stderr.write('WARN cnki CLI 输出不是合法 JSON\n')
-        return []
+        return None
     return parse_cnki_json_records(parsed)
 
 
@@ -330,7 +330,7 @@ def dedup_and_contract(records: list[dict], limit: int) -> list[dict]:
             'citation': rec['citation'],
             'source': rec['source'],
             'doi_or_url': rec.get('doi_or_url', ''),
-            'verified': bool(rec.get('verified', True)),
+            'verified': False,
         })
         if len(final) >= limit:
             break
@@ -364,11 +364,33 @@ def lookup_doi(doi: str) -> dict | None:
 
 
 def extract_title_guess(citation: str) -> str:
-    text = re.sub(r'\\url\{[^}]*\}', '', citation or '')
-    m = re.search(r'^[^.。]{1,80}[.。]\s*([^\[.。]{4,200})(?:\[[A-Z/]+\])?', text.strip())
-    if m:
-        return m.group(1).strip()
-    return text.strip()[:160]
+    text = re.sub(r'\\url\{[^}]*\}', '', citation or '').strip()
+    text = re.sub(r'^\[\d+\]\s*', '', text)
+    tag_m = re.search(r'\[(?:J|M|C|D|R|S|P|N|G|Z|EB|DB|CP)(?:/[A-Z]+)?\]', text)
+    head = text[:tag_m.start()].strip() if tag_m else text
+
+    # 优先按 et al. / 等. 切分作者与题名
+    etal_m = re.search(r'(?:et\s+al\.|等\s*[.。])\s*', head, re.I)
+    if etal_m:
+        rest = head[etal_m.end():].strip()
+        if not tag_m:
+            rest = re.split(r'(?<![A-Z])\.\s+|。', rest, maxsplit=1)[0].strip()
+        if len(rest) >= 4:
+            return rest
+
+    # 多作者中的姓名缩写不能截断作者列表；只有无完整分隔点时回退到末个缩写点。
+    last_initial = ''
+    for m in re.finditer(r'(?:\.\s+|。)', head):
+        before = head[:m.start()]
+        rest = head[m.end():].strip()
+        if m.group(0).startswith('.') and re.search(r'(?:^|[\s,.-])[A-Za-z]$', before):
+            last_initial = rest
+            continue
+        if not tag_m:
+            rest = re.split(r'(?<![A-Z])\.\s+|。', rest, maxsplit=1)[0].strip()
+        if len(rest) >= 4:
+            return rest
+    return last_initial if len(last_initial) >= 4 else head[:160]
 
 
 def verify_entry(entry: dict) -> tuple[bool, str]:
@@ -382,13 +404,13 @@ def verify_entry(entry: dict) -> tuple[bool, str]:
     if source == 'official_manual':
         has_url = bool(re.search(r'\\url\{https?://', citation) or re.match(r'https?://', doi_or_url))
         note = '官方/赛事规范条目，保留人工核验标记，建议提交前人工复核链接与版本' if has_url else '官方规范/手册条目，建议人工核对版本信息'
-        return bool(entry.get('verified', False)), note
+        return has_url and entry.get('verified') is True, note
 
     doi_match = DOI_RE.search(doi_or_url) or DOI_RE.search(citation)
     cit_years = set(YEAR_RE.findall(citation))
 
     if doi_match:
-        doi_str = doi_match.group(0).rstrip('.')
+        doi_str = doi_match.group(0).rstrip('.)],;')
         meta = lookup_doi(doi_str)
         if not meta:
             return False, f'DOI 无法解析（Crossref/OpenAlex 均未命中）：{doi_str}'
@@ -485,7 +507,7 @@ def main() -> int:
         cnki_res = run_cnki_cli(args.cnki, args.size, args.year_from, args.year_to, args.sort, args.field)
         if cnki_res is None:
             sys.stderr.write(
-                'INFO 未检测到 `cnki` CLI（ExquisiteCore/CNKI-search），已自动回退到 OpenAlex + Crossref 检索中文/双语文献；\n'
+                'INFO `cnki` CLI 不可用或调用失败（ExquisiteCore/CNKI-search），已自动回退到 OpenAlex + Crossref 检索中文/双语文献；\n'
                 'INFO 如需完整知网检索，请安装 ExquisiteCore/CNKI-search 并确保 `cnki` 在 PATH 中。\n'
             )
             records = search_openalex(args.cnki, args.size, fallback=True) + search_crossref(args.cnki, args.size, fallback=True)

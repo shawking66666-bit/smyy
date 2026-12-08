@@ -13,7 +13,7 @@ globalThis.S2Drive = (() => {
 
   /* 与帧率无关的指数逼近平滑系数；k 越大越快 */
   function factor(dt, k) {
-    if (dt <= 0) return 1;
+    if (dt <= 0) return 0;
     return 1 - Math.exp(-dt * Math.max(0.001, k));
   }
 

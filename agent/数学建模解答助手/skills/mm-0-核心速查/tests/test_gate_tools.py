@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import unittest
 
@@ -130,7 +131,7 @@ class GateToolsTest(unittest.TestCase):
         self.assertEqual((code, report['action']), (2, 'RETURN_TO_AUTHOR'), report)
         self.assertTrue(any('NOT_TESTED' in text for text in report['blocking']))
 
-    def test_s2_precheck_uses_original_verifier_without_f7_f15_deadlock(self):
+    def animation_fixture(self):
         script = SCRIPTS.parents[1]/'mm-2-Web动画实现规范/scripts/whole_demo.py'
         project, animation = self.case/'animation_source', self.case/'animation'
         source = self.put('analysis/全局分析_v1.0.md', '合成遮阳分析，只验证协议')
@@ -147,6 +148,10 @@ class GateToolsTest(unittest.TestCase):
                    'mechanisms': [{'id': c['id'], 'motion_mode': mode, 'status': 'PASS'} for c in quality['checks'] for mode in ('no-preference', 'reduce')]}
         self.put('qa/browser-evidence.json', browser)
         inputs = json.dumps({'contract': str(contract), 'analysis:0': str(source)})
+        return source, animation, browser, inputs
+
+    def test_s2_precheck_uses_original_verifier_without_f7_f15_deadlock(self):
+        source, animation, browser, inputs = self.animation_fixture()
         code, report = self.invoke('stage_finalize', 'S2', '--animation-inputs', inputs)
         self.assertEqual((code, report['action']), (0, 'SEMANTIC_REVIEW'), report)
         self.assertEqual(self.gate(report, 'S2', browser['html_sha256'])[0], 0)
@@ -158,6 +163,51 @@ class GateToolsTest(unittest.TestCase):
         self.put('qa/browser-evidence.json', browser)
         code, failed = self.invoke('stage_finalize', 'S2', '--animation-inputs', inputs)
         self.assertEqual((code, failed['action']), (2, 'RETURN_TO_AUTHOR'))
+
+    def test_s2_stage_finalize_is_idempotent_on_rerun(self):
+        _, _, browser, inputs = self.animation_fixture()
+        for _ in range(2):
+            code, report = self.invoke('stage_finalize', 'S2', '--animation-inputs', inputs)
+            self.assertEqual((code, report['action']), (0, 'SEMANTIC_REVIEW'), report)
+            self.assertEqual(self.gate(report, 'S2', browser['html_sha256'])[0], 0)
+
+    def test_controller_merges_independent_review_without_writing_sources(self):
+        _, animation, browser, inputs = self.animation_fixture()
+        _, gate = self.invoke('stage_finalize', 'S2', '--animation-inputs', inputs)
+        foreign = self.workspace/'author_inputs'
+        shutil.copytree(self.case, foreign)
+        review = self.workspace/'reviewer_inputs/review.json'
+        review.parent.mkdir()
+        review.write_text(json.dumps({'html_sha256': browser['html_sha256'], 'quality_sha256': browser['quality_sha256'],
+                         'items': [{'item_id': key, 'status': 'PASS', 'detail': '合成review协议fixture，非真实浏览器验收'}
+                                   for key in ('F7-视觉与交互', 'F15-独立语义质检')]}), encoding='utf-8')
+        mapping = {original: str(foreign/Path(original).relative_to(self.case))
+                   for original in gate['bindings'] if Path(original).is_relative_to(self.case)}
+        before = self.snapshot(foreign), review.read_bytes()
+        paths = {'animation': str(foreign/'animation'), 'browser': str(foreign/'qa/browser-evidence.json'),
+                 'animation_review': str(review), 'gate_report': str(foreign/'qa/S2/gate_report.json')}
+        flags = ['--gate-sha256', gate['gate_report_sha256'], '--inputs', json.dumps(paths), '--path-map', json.dumps(mapping)]
+        code, result = self.invoke('finalize_animation', 'S2', *flags)
+        self.assertEqual((code, result['status']), (0, 'PASS'), result)
+        self.assertEqual(Path(result['qa_animation']), self.case/'qa/qa_animation.json')
+        self.assertEqual((self.snapshot(foreign), review.read_bytes()), before)
+        contents = json.loads(review.read_text(encoding='utf-8'))
+        contents['quality_sha256'] = '0'*64
+        review.write_text(json.dumps(contents), encoding='utf-8')
+        code, result = self.invoke('finalize_animation', 'S2', *flags)
+        self.assertEqual((code, result['status']), (2, 'BLOCKED'), result)
+        self.assertEqual(self.snapshot(foreign), before[0])
+
+    def test_controller_does_not_merge_without_independent_f15(self):
+        _, animation, browser, inputs = self.animation_fixture()
+        _, gate = self.invoke('stage_finalize', 'S2', '--animation-inputs', inputs)
+        review = self.put('qa/independent-review.json', {'html_sha256': browser['html_sha256'],
+                          'quality_sha256': browser['quality_sha256'], 'items': [
+                          {'item_id': 'F7-视觉与交互', 'status': 'PASS', 'detail': '仅协议fixture'}]})
+        code, result = self.invoke('finalize_animation', 'S2', '--gate-sha256', gate['gate_report_sha256'], '--inputs', json.dumps({
+                     'animation_review': str(review), 'gate_report': gate['gate_report']}))
+        self.assertEqual((code, result['status']), (2, 'BLOCKED'))
+        self.assertEqual(json.loads((self.case/'qa/qa_animation.json').read_text(encoding='utf-8'))['status'], 'NOT_TESTED')
 
 
 if __name__ == '__main__':

@@ -8,6 +8,9 @@ import shutil
 import sys
 
 if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
     assets = Path(__file__).resolve().parents[1] / "assets/whole-problem"
     report = {"python": platform.python_version(), "python_ok": sys.version_info >= (3, 10),
               "playwright": importlib.util.find_spec("playwright") is not None,

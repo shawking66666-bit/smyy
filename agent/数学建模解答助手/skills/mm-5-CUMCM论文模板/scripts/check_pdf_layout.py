@@ -11,7 +11,9 @@ from pathlib import Path
 
 
 def main():
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, 'reconfigure'):
+            _stream.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pdf', required=True)
     parser.add_argument('--out', required=True)

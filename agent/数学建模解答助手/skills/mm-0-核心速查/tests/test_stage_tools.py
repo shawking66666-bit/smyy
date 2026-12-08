@@ -220,6 +220,15 @@ class StageToolsTest(unittest.TestCase):
         self.assertEqual(before, self.snapshot(foreign))
         self.assertFalse(any('inputs/' in a['path'] for a in result['artifacts']))
 
+    def test_finalize_s3_handles_global_expected_output_without_question_id(self):
+        self.put('code/expected_outputs.json', {
+            'case_id': CASE, 'code_revision': 'v1.0',
+            'outputs': [{'path': 'summary.json', 'kind': 'json'}, {'question_id': 'q01', 'path': 'q01.csv', 'kind': 'csv'}],
+        })
+        code, result = self.invoke('stage_finalize', 'S3')
+        self.assertEqual((code, result['status']), (2, 'FAIL'), result)
+        self.assertEqual([c['script'] for c in result['checks']], ['run_selftest', 'check_analysis'])
+
 
 if __name__ == '__main__':
     unittest.main()

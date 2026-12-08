@@ -263,6 +263,40 @@ def design_warnings(config):
     return warnings
 
 
+def stage3d_scale_warnings(user_scripts):
+    warnings = []
+    source = "\n".join(user_scripts)
+    if "S2Stage3D" not in source:
+        return warnings
+    mount_match = re.search(r"S2Stage3D\.(?:mountSafe|create)\s*\([\s\S]{0,160}?\{([\s\S]*?)\}", source)
+    opts_text = mount_match.group(1) if mount_match else ""
+
+    def extract_num(key):
+        m = re.search(rf"\b{key}\s*:\s*(-?\d+(?:\.\d+)?)", opts_text)
+        return float(m.group(1)) if m else None
+
+    half_size = extract_num("halfSize")
+    distance = extract_num("distance")
+    far = extract_num("far")
+    fog_far = extract_num("fogFar")
+
+    if half_size is not None and half_size > 60:
+        warnings.append(f"3D 场景 halfSize={half_size:g} 偏大，建议优先将坐标归一化到 [-25, 25] 并在低仰角下复核阴影与虚线效果")
+
+    plinth_match = re.search(r"\baddPlinth\s*\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)", source)
+    if distance is not None:
+        if plinth_match:
+            w, d = float(plinth_match.group(1)), float(plinth_match.group(2))
+            plinth_radius = 0.5 * math.hypot(w, d)
+            if plinth_radius >= distance * 0.9:
+                warnings.append(f"3D 场景底座半对角线 {plinth_radius:.1f} 接近或超过相机 distance {distance:g}，旋转或低仰角可能近裁剪")
+        if far is not None and far < distance * 2:
+            warnings.append(f"3D 场景相机 far={far:g} 小于 distance*2（{distance * 2:g}），低仰角旋转时远端图形可能被裁剪")
+        if fog_far is not None and fog_far < distance * 1.5:
+            warnings.append(f"3D 场景雾效 fogFar={fog_far:g} 小于 distance*1.5（{distance * 1.5:g}），远端图形可能融入背景消失")
+    return warnings
+
+
 def prepare_claims(config, evidence):
     sources = {entry["id"]: entry for entry in evidence}
     claims, ids = [], set()
@@ -306,6 +340,7 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
         if re.search(r"\bimport\s*(?:\(|['\"{*])|\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(", code):
             raise ValueError(f"脚本 {name} 依赖外部加载；离线演示应把数据和代码放进工程")
         scripts.append(code)
+    user_scripts = list(scripts)
     story_runtime = ASSETS / "runtime" / "story-player.js"
     scripts.insert(0, story_runtime.read_text(encoding="utf-8"))
     svg_runtime = ASSETS / "runtime" / "svg-morph.js"
@@ -374,7 +409,7 @@ def build(project, out_dir, *, contract=None, facts=None, sources=(), reference=
                "semantic_context": config.get("semantic_context", {}), "claims": claims,
                "checks": checks, "resolved_quantities": quantities, "motion_checks": config.get("motion_checks", []), "inputs": inputs,
                "browser_profile": "desktop-v1", "viewports": DESKTOP_VIEWPORTS,
-               "warnings": (["参考工程，不代表当前题目的正式交付"] if reference else []) + design_warnings(config),
+               "warnings": (["参考工程，不代表当前题目的正式交付"] if reference else []) + design_warnings(config) + stage3d_scale_warnings(user_scripts),
                "independent_review_required": ["F7-视觉与交互", "F15-独立语义质检"]}
     write_json(out_dir / "quality_report.json", quality)
     review_input = {"html_sha256": digest(target), "quality_sha256": digest(out_dir / "quality_report.json"),
@@ -450,6 +485,9 @@ def write_qa(animation_dir, out, browser_path=None, review_path=None):
 
 
 def main():
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init")

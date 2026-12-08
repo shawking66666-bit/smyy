@@ -155,11 +155,38 @@ test('内置赛题直接以题名开场，保留原题面及结构化请求', ()
   assert.ok(prompt.includes(ref.text))
   assert.ok(prompt.includes(JSON.stringify(request, null, 2)))
   assert.match(prompt, /只做.*题意分析与建模路线/)
-  assert.match(prompt, /S1a 整题解析\*\* → 闸门/)
-  assert.match(prompt, /按选定模型完整分析 → ④ 满意度/)
+  assert.match(prompt, /S1a 同任务盘点与全局分析/)
+  assert.match(prompt, /合并闸门1'A\/1'B.*批量选模/)
+  assert.match(prompt, /真实批量选择提交后.*S1b完整分析/)
+  assert.doesNotMatch(prompt, /按选定模型完整分析 → ④ 满意度|不要.*自行推进 S1b/)
   assert.match(prompt, /可见交接统一推荐进入整题动画/)
   assert.match(prompt, /不要主动提出代码/)
   assert.doesNotMatch(prompt, /成稿润色/)
+})
+
+test('开题提示沿用批量表字段并限制依赖、并发及真实提交', () => {
+  const prompt = M.buildAnalysisPrompt(M.buildRequest(M.resolveCase('', typed, false)))
+  for (const key of ['pairing', 'question_count', 'gaps', 'visual_focus', 'notes',
+    'q<NN>_model_pick', 'q<NN>_model_other', 'radio-group', 'other-text']) {
+    assert.ok(prompt.includes(key), key)
+  }
+  assert.match(prompt, /not_selected\/notes各一份/)
+  assert.match(prompt, /等待真实提交/)
+  assert.match(prompt, /依赖层内最多4问/)
+  assert.match(prompt, /关键缺件即停/)
+  assert.match(prompt, /未经用户确认，不进入S2\/S3/)
+  assert.match(prompt, /单 run 累计 ≤ 6 张/)
+})
+
+test('追问提示允许完成已选范围，保留单问及运行授权边界', () => {
+  const prompt = M.buildAskPrompt({ caseId: 'test-case' }, '继续')
+  assert.match(prompt, /已批量选定则按依赖层完成本次范围，不逐问等新指令/)
+  assert.match(prompt, /只做某问不扩大范围/)
+  assert.match(prompt, /S2→S3严格串行/)
+  assert.match(prompt, /S5b首步内嵌框架/)
+  assert.match(prompt, /润色仅点名执行/)
+  assert.match(prompt, /代码运行仍须本轮明确授权/)
+  assert.match(prompt, /最多4个在途/)
 })
 
 test('用户题面以完整原文开场，超过短标题长度仍保留', () => {

@@ -162,6 +162,185 @@ test('result panel groups collapsed support files without preview resources and 
   assert.doesNotMatch(support, /original-paper\.pdf/)
 })
 
+test('support materials lazy-load xlsx and text on expand and purge cache/DOM on close', async (t) => {
+  const stubs = {
+    '../shared/state': 'export const state={detailId:"test-case"}; export const runtime={};',
+    '../data/problems': 'export const PROBLEMS=[];',
+    '../data/ui': 'export const ART={},ICON={},SUP_COLOR={},SUP_GROUPS=[],SUP_ICON={};',
+    '@/stores/outsourcedCases': 'export const caseDetail=()=>null; export const ensureCaseDetail=async()=>null;',
+    '@/data/caseInputs': 'export const caseInputFiles=()=>[];',
+    'file-saver': 'export const saveAs=()=>{};',
+    'html2pdf.js': 'export default ()=>{};',
+  }
+  const result = await load('src/legacy/prototype/detail/result.ts', [{
+    name: 'support-lifecycle-stubs',
+    setup(pluginBuild) {
+      pluginBuild.onResolve({ filter: /.*/ }, ({ path }) => path in stubs ? { path, namespace: 'stub' } : undefined)
+      pluginBuild.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path }) => ({ contents: stubs[path], loader: 'js' }))
+    },
+  }])
+
+  const zip = new JSZip()
+  zip.file('xl/workbook.xml', '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="结果表" sheetId="1" r:id="rId1"/><sheet name="明细表" sheetId="2" r:id="rId2"/></sheets></workbook>')
+  zip.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0"?><Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>')
+  zip.file('xl/worksheets/sheet1.xml', '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>指标</t></is></c><c r="B1" t="inlineStr"><is><t>数值</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>总成本</t></is></c><c r="B2"><v>42.5</v></c></row></sheetData></worksheet>')
+  zip.file('xl/worksheets/sheet2.xml', '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>明细项</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>方案B</t></is></c></row></sheetData></worksheet>')
+  const xlsxBytes = await zip.generateAsync({ type: 'uint8array' })
+
+  const requests = []
+  const abortedSignals = []
+  let resolvePendingCode
+  t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    requests.push(url)
+    if (url.endsWith('.xlsx')) return new Response(xlsxBytes)
+    if (url.endsWith('slow.py')) {
+      return new Promise((resolve, reject) => {
+        resolvePendingCode = () => resolve(new Response('print("ok")'))
+        init.signal?.addEventListener('abort', () => {
+          abortedSignals.push(url)
+          const err = new Error('Aborted')
+          err.name = 'AbortError'
+          reject(err)
+        }, { once: true })
+      })
+    }
+    return new Response('x = 1\nprint(x < 2)\n')
+  })
+
+  function makeNode(attrs = {}, selectorMap = {}) {
+    const listeners = new Map()
+    const classes = new Set()
+    const node = {
+      dataset: {},
+      innerHTML: '',
+      isConnected: true,
+      open: false,
+      classList: {
+        toggle: (cls, force) => {
+          const next = force === undefined ? !classes.has(cls) : Boolean(force)
+          if (next) classes.add(cls); else classes.delete(cls)
+          return next
+        },
+        contains: cls => classes.has(cls),
+      },
+      getAttribute: k => (k in attrs ? attrs[k] : null),
+      setAttribute: (k, v) => { attrs[k] = String(v) },
+      addEventListener: (type, fn) => {
+        if (!listeners.has(type)) listeners.set(type, [])
+        listeners.get(type).push(fn)
+      },
+      removeEventListener: (type, fn) => {
+        const list = listeners.get(type) || []
+        listeners.set(type, list.filter(x => x !== fn))
+      },
+      dispatch: (type, event = {}) => {
+        for (const fn of listeners.get(type) || []) fn(event)
+      },
+      querySelector: sel => selectorMap[sel] ?? null,
+      querySelectorAll: sel => selectorMap['all:' + sel] ?? [],
+    }
+    return node
+  }
+
+  globalThis.document = { getElementById: () => null }
+  t.after(() => { delete globalThis.document })
+
+  const managed = {
+    resultFilesJson: JSON.stringify([
+      { name: 'result1.xlsx', category: 'table', kind: 'binary', url: '/case-files/result1.xlsx', size: 326656 },
+      { name: 'main.py', category: 'code', kind: 'text', url: '/case-files/main.py', size: 120 },
+      { name: 'slow.py', category: 'code', kind: 'text', url: '/case-files/slow.py', size: 120 },
+    ]),
+  }
+
+  result.setDlvTab('support')
+  result.renderUnifiedResultPanel({}, managed)
+  assert.deepEqual(requests, [])
+
+  const xlsxPreview = makeNode()
+  let xlsxNode = makeNode({ 'data-case-xlsx': '/case-files/result1.xlsx' })
+  const tab0 = makeNode({ 'data-sheet-idx': '0' })
+  const tab1 = makeNode({ 'data-sheet-idx': '1' })
+  const tabsEl = makeNode({}, { 'all:[data-sheet-idx]': [tab0, tab1] })
+  const bodyEl = makeNode()
+  let xlsxPreviewHtml = ''
+  Object.defineProperty(xlsxPreview, 'innerHTML', {
+    get: () => xlsxPreviewHtml,
+    set: value => {
+      xlsxPreviewHtml = value
+      if (value) {
+        xlsxNode = makeNode({ 'data-case-xlsx': '/case-files/result1.xlsx' })
+        xlsxNode.querySelector = sel => ({ '.case-sheet-tabs': tabsEl, '.case-sheet-body': bodyEl }[sel] ?? null)
+      } else {
+        xlsxNode.innerHTML = ''
+      }
+    },
+  })
+  xlsxPreview.querySelector = sel => (sel === '.case-xlsx' ? xlsxNode : null)
+  xlsxPreview.querySelectorAll = sel => (sel === '[data-case-xlsx]' && xlsxPreviewHtml ? [xlsxNode] : [])
+  const xlsxDetails = makeNode({ 'data-case-support': '0' }, { '.case-support-preview': xlsxPreview })
+  xlsxDetails.dataset.caseSupport = '0'
+
+  const pyPreview = makeNode()
+  const pyNode = makeNode({ 'data-case-text': '/case-files/main.py', 'data-case-name': 'main.py' })
+  pyPreview.querySelector = sel => (sel === '.case-text-preview' ? pyNode : null)
+  pyPreview.querySelectorAll = sel => (sel === '[data-case-text]' ? [pyNode] : [])
+  const pyDetails = makeNode({ 'data-case-support': '1' }, { '.case-support-preview': pyPreview })
+  pyDetails.dataset.caseSupport = '1'
+
+  const slowPreview = makeNode()
+  const slowNode = makeNode({ 'data-case-text': '/case-files/slow.py', 'data-case-name': 'slow.py' })
+  slowPreview.querySelector = sel => (sel === '.case-text-preview' ? slowNode : null)
+  slowPreview.querySelectorAll = sel => (sel === '[data-case-text]' ? [slowNode] : [])
+  const slowDetails = makeNode({ 'data-case-support': '2' }, { '.case-support-preview': slowPreview })
+  slowDetails.dataset.caseSupport = '2'
+
+  const root = makeNode({}, { 'all:[data-case-support]': [xlsxDetails, pyDetails, slowDetails] })
+  result.wireResultFiles(root)
+  assert.deepEqual(requests, [])
+
+  // 1. Expand xlsx: loads and renders multi-sheet table, switches tabs
+  xlsxDetails.open = true
+  xlsxDetails.dispatch('toggle')
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.deepEqual(requests, ['/case-files/result1.xlsx'])
+  assert.match(xlsxNode.innerHTML, /结果表/)
+  assert.match(xlsxNode.innerHTML, /明细表/)
+  assert.match(xlsxNode.innerHTML, /总成本/)
+  assert.match(xlsxNode.innerHTML, /42\.5/)
+  tabsEl.dispatch('click', { target: { closest: () => tab1 } })
+  assert.match(bodyEl.innerHTML, /方案B/)
+  assert.equal(tab1.classList.contains('is-active'), true)
+
+  // 2. Collapse xlsx: clears DOM & previewLoaded; re-open fetches again
+  xlsxDetails.open = false
+  xlsxDetails.dispatch('toggle')
+  assert.equal(xlsxPreview.innerHTML, '')
+  assert.equal(xlsxNode.innerHTML, '')
+  assert.equal(xlsxDetails.dataset.previewLoaded, undefined)
+
+  xlsxDetails.open = true
+  xlsxDetails.dispatch('toggle')
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.equal(requests.length, 2)
+
+  // 3. Expand URL-only code file: fetches and renders escaped code block
+  pyDetails.open = true
+  pyDetails.dispatch('toggle')
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.match(pyNode.innerHTML, /<pre class="case-text-pre">x = 1\nprint\(x &lt; 2\)\n<\/pre>/)
+
+  // 4. Collapse pending file: aborts in-flight fetch and cleans preview
+  slowDetails.open = true
+  slowDetails.dispatch('toggle')
+  assert.ok(requests.includes('/case-files/slow.py'))
+  slowDetails.open = false
+  slowDetails.dispatch('toggle')
+  assert.deepEqual(abortedSignals, ['/case-files/slow.py'])
+  assert.equal(slowPreview.innerHTML, '')
+  resolvePendingCode?.()
+})
+
 test('WorkspacePanel hides and guards saveSupport when allowSaveSupport is false while defaulting to true', async () => {
   const panel = await readFile('src/components/sandbox/WorkspacePanel.vue', 'utf8')
   assert.match(panel, /allowSaveSupport:\s*true/)
