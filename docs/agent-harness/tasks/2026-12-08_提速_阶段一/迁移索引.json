@@ -1,0 +1,442 @@
+[
+  {
+    "source": "skills/mm-0-路径与会话隔离/SKILL.md",
+    "line": 1,
+    "end": 163,
+    "rule": "公共路径/交接协议",
+    "destination": "skills/mm-0-核心速查/references/路径与执行.md",
+    "action": "合并；代码运行路径和清理分别按需读取，维护说明移出加载范围"
+  },
+  {
+    "source": "skills/mm-0-产物交接协议/SKILL.md",
+    "line": 1,
+    "end": 159,
+    "rule": "公共路径/交接协议",
+    "destination": "skills/mm-0-核心速查/references/交接与状态.md",
+    "action": "合并；代码运行路径和清理分别按需读取，维护说明移出加载范围"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 28,
+    "end": 53,
+    "rule": "输入",
+    "destination": "skills/mm-1-题目与附件盘点/references/输入复用与盘点.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 62,
+    "end": 67,
+    "rule": "分析范围",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 68,
+    "end": 78,
+    "rule": "分析流程",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 79,
+    "end": 90,
+    "rule": "数学完备性硬要求（2026-10-23 加）",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 91,
+    "end": 103,
+    "rule": "可实施性硬要求（2026-10-29 加，直接决定 S3 能否生成可用代码）",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 104,
+    "end": 119,
+    "rule": "逐问模式（`only=qNN`，2026-10-14 加）",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 120,
+    "end": 171,
+    "rule": "输出文件",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 172,
+    "end": 181,
+    "rule": "预算纪律（硬要求）",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 182,
+    "end": 192,
+    "rule": "压缩存活：靠产物，不靠记忆（硬要求，2026-10-09 实测后加）",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/题目解析智能体.md",
+    "line": 193,
+    "end": 202,
+    "rule": "完成状态与交接",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/解题代码智能体.md",
+    "line": 64,
+    "end": 72,
+    "rule": "依赖检查与共享环境",
+    "destination": "skills/mm-3-代码项目骨架与命名/references/生成修复与依赖.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/解题代码智能体.md",
+    "line": 73,
+    "end": 78,
+    "rule": "绘图字体（生成代码的固定约定）",
+    "destination": "skills/mm-3-代码项目骨架与命名/references/生成修复与依赖.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/解题代码智能体.md",
+    "line": 93,
+    "end": 128,
+    "rule": "工作流程",
+    "destination": "skills/mm-3-代码项目骨架与命名/references/生成修复与依赖.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/解题代码智能体.md",
+    "line": 129,
+    "end": 138,
+    "rule": "修复与产物纪律",
+    "destination": "skills/mm-3-代码项目骨架与命名/references/生成修复与依赖.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/解题代码智能体.md",
+    "line": 139,
+    "end": 148,
+    "rule": "预算纪律（硬要求）",
+    "destination": "skills/mm-3-代码项目骨架与命名/references/生成修复与依赖.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/解题代码智能体.md",
+    "line": 170,
+    "end": 178,
+    "rule": "质量门",
+    "destination": "skills/mm-3-代码项目骨架与命名/references/生成修复与依赖.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/解题代码智能体.md",
+    "line": 179,
+    "end": 237,
+    "rule": "状态与交接",
+    "destination": "skills/mm-3-自检运行与结果核验/references/代码交接字段.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/解题代码智能体.md",
+    "line": 39,
+    "end": 63,
+    "rule": "核心边界",
+    "destination": "skills/mm-3-模型算法实现与数值检查/references/授权执行.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文初稿智能体.md",
+    "line": 31,
+    "end": 40,
+    "rule": "输入契约",
+    "destination": "skills/mm-5-CUMCM论文模板/references/框架执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文初稿智能体.md",
+    "line": 50,
+    "end": 60,
+    "rule": "工作流程",
+    "destination": "skills/mm-5-CUMCM论文模板/references/框架执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文初稿智能体.md",
+    "line": 61,
+    "end": 67,
+    "rule": "边界",
+    "destination": "skills/mm-5-CUMCM论文模板/references/框架执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文初稿智能体.md",
+    "line": 68,
+    "end": 76,
+    "rule": "输出",
+    "destination": "skills/mm-5-CUMCM论文模板/references/框架执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文初稿智能体.md",
+    "line": 77,
+    "end": 79,
+    "rule": "汇报",
+    "destination": "skills/mm-5-CUMCM论文模板/references/框架执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文标准化智能体.md",
+    "line": 33,
+    "end": 44,
+    "rule": "输入契约",
+    "destination": "skills/mm-5-CUMCM论文模板/references/成稿执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文标准化智能体.md",
+    "line": 57,
+    "end": 73,
+    "rule": "工作流程",
+    "destination": "skills/mm-5-CUMCM论文模板/references/成稿执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文标准化智能体.md",
+    "line": 74,
+    "end": 81,
+    "rule": "证据与缺项",
+    "destination": "skills/mm-5-CUMCM论文模板/references/成稿执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文标准化智能体.md",
+    "line": 82,
+    "end": 88,
+    "rule": "边界",
+    "destination": "skills/mm-5-CUMCM论文模板/references/成稿执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文标准化智能体.md",
+    "line": 89,
+    "end": 105,
+    "rule": "输出",
+    "destination": "skills/mm-5-CUMCM论文模板/references/成稿执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/论文标准化智能体.md",
+    "line": 106,
+    "end": 108,
+    "rule": "汇报",
+    "destination": "skills/mm-5-CUMCM论文模板/references/成稿执行与交接.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 59,
+    "end": 124,
+    "rule": "S3 审核细则",
+    "destination": "skills/mm-3-自检运行与结果核验/references/独立代码质检.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 40,
+    "end": 48,
+    "rule": "通用纪律",
+    "destination": "skills/mm-0-核心速查/references/独立质检通则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 49,
+    "end": 58,
+    "rule": "审核分工与阅读顺序",
+    "destination": "skills/mm-0-核心速查/references/独立质检通则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 142,
+    "end": 144,
+    "rule": "交接",
+    "destination": "skills/mm-0-核心速查/references/独立质检通则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 126,
+    "end": 141,
+    "rule": "S1 独立审核",
+    "destination": "skills/mm-1-分析覆盖与交接审核/references/独立分析质检.md",
+    "action": "按阶段分支迁移，独立运行和实测要求保留"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 126,
+    "end": 141,
+    "rule": "S2 独立审核",
+    "destination": "skills/mm-2-动画一致性与可用性验收/references/独立动画质检.md",
+    "action": "按阶段分支迁移，独立运行和实测要求保留"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 126,
+    "end": 141,
+    "rule": "S4 独立审核",
+    "destination": "skills/mm-4-用户回传确定性核验/references/独立回传质检.md",
+    "action": "按阶段分支迁移，独立运行和实测要求保留"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 126,
+    "end": 141,
+    "rule": "S5a 独立审核",
+    "destination": "skills/mm-5-CUMCM论文模板/references/独立框架质检.md",
+    "action": "按阶段分支迁移，独立运行和实测要求保留"
+  },
+  {
+    "source": "subagents/质检智能体.md",
+    "line": 126,
+    "end": 141,
+    "rule": "S5b 独立审核",
+    "destination": "skills/mm-5-CUMCM论文模板/references/独立成稿质检.md",
+    "action": "按阶段分支迁移，独立运行和实测要求保留"
+  },
+  {
+    "source": "skills/mm-3-自检运行与结果核验/SKILL.md",
+    "line": 52,
+    "end": 59,
+    "rule": "前置：`quality_contract.json` 必须存在",
+    "destination": "skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-3-自检运行与结果核验/SKILL.md",
+    "line": 60,
+    "end": 72,
+    "rule": "L1公共数据架构检查",
+    "destination": "skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-3-自检运行与结果核验/SKILL.md",
+    "line": 73,
+    "end": 93,
+    "rule": "产出与读数",
+    "destination": "skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-3-自检运行与结果核验/SKILL.md",
+    "line": 94,
+    "end": 123,
+    "rule": "声明式断言怎么写（静态步骤不执行，运行后必须核验）",
+    "destination": "skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-3-自检运行与结果核验/SKILL.md",
+    "line": 124,
+    "end": 131,
+    "rule": "边界（硬约束，别越线）",
+    "destination": "skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-3-自检运行与结果核验/SKILL.md",
+    "line": 132,
+    "end": 151,
+    "rule": "失败分类与处理",
+    "destination": "skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-3-自检运行与结果核验/SKILL.md",
+    "line": 152,
+    "end": 157,
+    "rule": "与上下游的接口",
+    "destination": "skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "line": 8,
+    "end": 25,
+    "rule": "固定国赛论文模板",
+    "destination": "skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "line": 26,
+    "end": 35,
+    "rule": "交付范围",
+    "destination": "skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "line": 36,
+    "end": 43,
+    "rule": "当前论文深度与参考文献",
+    "destination": "skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "line": 44,
+    "end": 53,
+    "rule": "章节与逐问逻辑",
+    "destination": "skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "line": 54,
+    "end": 61,
+    "rule": "题目覆盖与结果证据",
+    "destination": "skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "line": 62,
+    "end": 74,
+    "rule": "S5a 初稿框架规则",
+    "destination": "skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "line": 75,
+    "end": 89,
+    "rule": "S5b 标准化论文规则",
+    "destination": "skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  },
+  {
+    "source": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "line": 90,
+    "end": 96,
+    "rule": "版本、缺项和导出",
+    "destination": "skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "action": "迁移；公共协议改引核心速查，历史解释移入文档"
+  }
+]

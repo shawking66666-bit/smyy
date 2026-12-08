@@ -1,15 +1,9 @@
-# 原始模板来源与格式权威
+# 模板来源与格式权威
 
-用户指定原件：E:/数模演易/模板/国赛LaTeX模板_CUMCMThesis，2026-11-23 同步。
-上游开源项目：https://github.com/latexstudio/CUMCMThesis。
+使用随包的 cumcmthesis.cls 与 cumcm2026.sty；不得读取维护者电脑路径，不依赖仓库外的原件目录。上游开源来源为 https://github.com/latexstudio/CUMCMThesis。
 
-cumcmthesis.cls、cumcm2026.sty 与原件逐字节一致，不改名、不替换字体、不调整字号、行距、页边距或摘要环境。上次 smyycumcm 派生类停用。字体与宏包缺失时报告真实缺项，不回退其他字体或更改原模板。
+cumcm2026.sty 与用户原件相同。cumcmthesis.cls 保留既有两处跨平台字体适配：ctex fontset=none 与 Fandol 中文字体链、TeX Gyre 西文字体链；字体缺失时沿既有系统字体回退，不在运行时另改模板。差异冻结于 font-portability.patch，原件、包内文件与补丁哈希记录于 template_manifest.json。不得声称类文件与原件逐字节相同，也不据此修改页边距、字号、行距、摘要环境或其他版式。
 
-入口 paper.tex 是适配 SMYY 分阶段写作的内容骨架；版式仍由原类与样式决定。使用 documentclass[withoutpreface,bwprint]{cumcmthesis}、usepackage{cumcm2026} 和原有 maketitle/abstract/keywords。原模板显示“关键字”，不改为其他字样。abstract 结束后不要再额外 clearpage/newpage，以免原类 null 占位产生空页。默认电子版无封面与编号页，其他要求按用户真实指定处理。
+用 documentclass[withoutpreface,bwprint]{cumcmthesis} 和 usepackage{cumcm2026}；默认摘要首页、正文次页，无封面编号页。保留原 maketitle/abstract/keywords；原模板显示“关键字”，不改名称。abstract结束后不额外插入clearpage/newpage。前置页仅按已核实的用户要求生成。
 
-参考文献按最新用户约定只留空标题，来源证据另存。题目正文及图表不复制 example.tex 的演示内容。保留原文件版权说明和 UPSTREAM_README.md；不宣称模板等于赛事合规。
-
-原件 SHA-256：
-- cumcmthesis.cls: 3d329326a55860990434fbc90516de16fdadc2282413f82b33b7b57079f3f91e
-- cumcm2026.sty: 5e69cc102eacd75543887ba23424d9a2a4744b223ca0ae2013d752b1ee41c951
-- README.md: 317c2abce84af99d523941fa7070a2aa37398526a6d00cae4457c6c94df26c39
+参考文献按当前 verified_auto 检索核验规则；只有离线不可检索或用户明确留空才 empty。不复制示例题的正文或数据。保留版权与UPSTREAM_README，模板编译通过不证明赛事合规。

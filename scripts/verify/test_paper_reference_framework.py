@@ -2,6 +2,8 @@
 import copy
 import importlib.util
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,7 +21,7 @@ def load(name):
 
 OUTLINE = load('check_outline')
 PAPER = load('check_paper_format')
-BUILDER = load('build_paper_docx')
+BUILDER = load('build_paper')
 
 
 class ReferenceFrameworkTest(unittest.TestCase):
@@ -115,6 +117,31 @@ class ReferenceFrameworkTest(unittest.TestCase):
     def status(self, results, prefix):
         return next(r['status'] for r in results if r['id'].startswith(prefix))
 
+    def render_reference_paper(self):
+        spec = BUILDER.build_skeleton(2, False, None)
+
+        def fill(value):
+            if isinstance(value, str):
+                return value.replace(BUILDER.PLACEHOLDER, '排版验证内容')
+            if isinstance(value, list):
+                return [fill(item) for item in value]
+            if isinstance(value, dict):
+                return {key: fill(item) for key, item in value.items()}
+            return value
+
+        spec = fill(spec)
+        spec.update(title='结构验证', references_mode='empty', references=[])
+        path = self.base / 'paper_spec.json'
+        path.write_text(json.dumps(spec, ensure_ascii=False), encoding='utf-8')
+        out = self.base / 'rendered'
+        done = subprocess.run([
+            sys.executable, str(SCRIPTS / 'build_paper.py'), '--spec', str(path),
+            '--out', str(out), '--stem', 'paper', '--md-out', str(out / 'paper.md'),
+            '--allow-partial', '--no-compile',
+        ], capture_output=True)
+        self.assertEqual(done.returncode, 0, done.stdout.decode('utf-8', errors='replace') + done.stderr.decode('utf-8', errors='replace'))
+        return out
+
     def test_reference_outline_passes_all_checks(self):
         results = self.outline_results()
         self.assertEqual([], [r for r in results if r['status'] == 'FAIL'])
@@ -130,10 +157,7 @@ class ReferenceFrameworkTest(unittest.TestCase):
                 self.assertEqual('FAIL', self.status(results, 'O2-'))
                 self.assertEqual('FAIL', self.status(results, 'O5-'))
 
-    def test_fixed_template_final_keeps_cover_and_appendix_placeholder(self):
-        from docx import Document
-        from docx.oxml.ns import qn
-
+    def test_fixed_template_final_keeps_anonymous_layout_and_appendix_placeholder(self):
         appendix = '\n# 附录\n\n【待用户补充附录】\n'
         for invalid in ('', '\n# 附录\n', appendix + '```python\nprint(1)\n```\n'):
             with self.subTest(appendix=invalid):
@@ -143,22 +167,17 @@ class ReferenceFrameworkTest(unittest.TestCase):
         for prefix in ['C1-', 'C7-', 'C19-']:
             self.assertEqual('PASS', self.status(results, prefix))
 
-        out = self.base / 'final.docx'
-        BUILDER.build(self.base / 'paper.md', out, self.base, None, final=True)
-        doc = Document(out)
-        template = Document(BUILDER.FINAL_TEMPLATE)
-        self.assertEqual(3, len(doc.sections))
-        for section, original in zip(doc.sections, template.sections):
-            self.assertEqual(section._sectPr.xml, original._sectPr.xml)
-            self.assertEqual(section.footer._element.xml, original.footer._element.xml)
-        self.assertEqual('1', doc.sections[-1]._sectPr.find(qn('w:pgNumType')).get(qn('w:start')))
-        titles = [p.text for p in doc.paragraphs]
-        self.assertLess(titles.index('承 诺 书'), titles.index('结构验证'))
-        self.assertLess(titles.index('八、参考文献'), titles.index('附录'))
-        appendix_index = titles.index('附录')
-        self.assertEqual(['【待用户补充附录】'], titles[appendix_index + 1:])
-        self.assertTrue(doc.paragraphs[appendix_index].paragraph_format.page_break_before)
-        self.assertFalse(any('【写作提示】' in title or '（论文题目' in title for title in titles))
+        out = self.render_reference_paper()
+        tex = (out / 'paper.tex').read_text(encoding='utf-8')
+        markdown = (out / 'paper.md').read_text(encoding='utf-8')
+        self.assertIn(r'\documentclass[withoutpreface,bwprint]{cumcmthesis}', tex)
+        self.assertNotIn(r'\tableofcontents', tex)
+        self.assertNotIn(r'\schoolname', tex)
+        self.assertLess(tex.index('参考文献'), tex.index('附录'))
+        self.assertIn(r'\clearpage', tex[tex.index('参考文献'):tex.index('附录')])
+        self.assertEqual(markdown.split('# 附录', 1)[1].strip(), '【待用户补充附录】')
+        self.assertEqual(tex.count('【待用户补充附录】'), 1)
+        self.assertNotIn('【写作提示】', markdown)
 
     def test_outline_missing_question_chapter_fails(self):
         self.spec['sections'] = [s for s in self.spec['sections'] if s['title'] != '六、问题二']
@@ -178,33 +197,15 @@ class ReferenceFrameworkTest(unittest.TestCase):
         body = self.paper().replace('【待用户补充参考文献】', '[1] 实际使用的手册.')
         self.assertEqual('PASS', self.status(self.paper_results(body, spec), 'C6-'))
 
-    def test_docx_uses_measured_reference_typography(self):
-        from docx import Document
-        from docx.oxml.ns import qn
-        from docx.shared import Cm
-        markdown = self.base / 'paper.md'
-        markdown.write_text(self.paper(), encoding='utf-8')
-        out = self.base / 'paper.docx'
-        stats = BUILDER.build(markdown, out, self.base, None)
-        self.assertEqual('microgrid-reference-20261104', stats['format_profile'])
-        doc = Document(out)
-        self.assertAlmostEqual(Cm(3.175).cm, doc.sections[0].left_margin.cm, places=2)
-        paragraphs = {p.text: p for p in doc.paragraphs}
-        for text, size in [('结构验证', 16), ('摘要', 14), ('五、问题一', 14),
-                           ('5.1 模型的建立', 12), ('5.3.1 模型检验', 12)]:
-            with self.subTest(text=text):
-                run = paragraphs[text].runs[0]
-                self.assertEqual(size, run.font.size.pt)
-                self.assertEqual('黑体', run._r.rPr.rFonts.get(qn('w:eastAsia')))
-        body = paragraphs['背景。']
-        self.assertEqual(19.5, body.paragraph_format.line_spacing.pt)
-        self.assertEqual(24, body.paragraph_format.first_line_indent.pt)
-        run = body.runs[0]
-        self.assertEqual('宋体', run._r.rPr.rFonts.get(qn('w:eastAsia')))
-        self.assertEqual('Times New Roman', run._r.rPr.rFonts.get(qn('w:ascii')))
-        reference = paragraphs['【待用户补充参考文献】']
-        self.assertEqual(12, reference.runs[0].font.size.pt)
-        self.assertEqual(0, reference.paragraph_format.first_line_indent.pt)
+    def test_latex_uses_bundled_reference_typography(self):
+        out = self.render_reference_paper()
+        tex = (out / 'paper.tex').read_text(encoding='utf-8')
+        for name in ('cumcmthesis.cls', 'cumcm2026.sty'):
+            self.assertEqual((out / name).read_bytes(), (BUILDER.TEMPLATE_DIR / name).read_bytes())
+        self.assertIn(r'\usepackage{cumcm2026}', tex)
+        for command in (r'\setmainfont', r'\setCJKmainfont', r'\geometry'):
+            self.assertNotIn(command, tex)
+        self.assertEqual(list(out.glob('*.docx')), [])
 
     def test_missing_question_fails(self):
         body = self.paper().replace('# 六、问题二', '# 六、其他内容')

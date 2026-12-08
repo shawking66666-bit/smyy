@@ -11,7 +11,7 @@ description: 实现数学建模代码的数据读取、字段与单位校验、�
 
 ## 唯一公共数据入口
 
-新包采用 `shared-data-per-question-v1`：先生成 `src/code1_data_prep.py`，再为每问生成 `src/run_qNN_具体任务.py`。环境与附件位置的权威规则只在 `mm-0-路径与会话隔离` 第六节维护；不要在各问里另写路径推断。
+新包采用 `shared-data-per-question-v1`：先生成 `src/code1_data_prep.py`，再为每问生成 `src/run_qNN_具体任务.py`。环境与附件位置的权威规则只在 `mm-0-核心速查/references/用户代码路径.md`维护；不要在各问里另写路径推断。
 
 使用本Skill的 `templates/code1_data_prep.py` 作为可复用起点，按真实题目完善，而不是照抄空附件映射。该文件集中负责路径配置、附件定位、读取、公共清洗、字段与单位校验、公共参数和跨问一致的计算口径。题意要求的专用解析、清洗、量纲和索引转换必须实际实现，模板的通用读取不代表这些工作已完成。
 

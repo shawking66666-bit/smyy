@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -11,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SKILL = ROOT / 'agent/数学建模解答助手/skills/mm-5-CUMCM论文模板'
 SCRIPTS = SKILL / 'scripts'
-OUTPUT = ROOT / 'outputs/latex-paper-template-sync-20261123'
 
 
 def module(name):
@@ -24,7 +24,10 @@ def module(name):
 class LatexPaperTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.project = OUTPUT / 'sample'
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.output = Path(cls.temp.name).resolve()
+        cls.project = cls.output / 'sample'
         cls.project.mkdir(parents=True, exist_ok=True)
         for source in (SKILL / 'assets/cumcm-latex').iterdir():
             shutil.copyfile(source, cls.project / source.name)
@@ -73,16 +76,38 @@ class LatexPaperTest(unittest.TestCase):
 【待用户补充附录】
 \end{document}
 ''', encoding='utf-8')
+        # 使用真实生成器的模板前言，避免夹具遗漏当前引擎兼容规则。
+        paper = module('build_paper')
+        source_spec = paper.build_skeleton(1, False, None)
+        source_spec.update(title='数学建模论文编译验证样稿', references_mode='empty', references=[])
+        preamble = paper.render_tex(source_spec, cls.project, None, 'empty')[0].split(r'\begin{document}', 1)[0]
+        body = cls.tex.read_text(encoding='utf-8').split(r'\begin{document}', 1)[1]
+        cls.tex.write_text(preamble + r'\begin{document}' + body, encoding='utf-8')
         cls.pdf = cls.project / 'paper_v1.0.pdf'
         cls.build = module('build_paper_latex')
         cls.layout = module('check_pdf_layout')
 
     def test_template_bytes_match_user_original(self):
+        import difflib
         import hashlib
         manifest = json.loads((SKILL / 'assets/cumcm-latex/template_manifest.json').read_text(encoding='utf-8'))
+        source = os.environ.get('SMYY_TEST_CUMCM_SOURCE')
+        self.assertTrue(source, '原件比对须显式设置 SMYY_TEST_CUMCM_SOURCE；运行时只使用随包模板')
         for name in ('cumcmthesis.cls', 'cumcm2026.sty'):
             self.assertEqual(hashlib.sha256((SKILL / 'assets/cumcm-latex' / name).read_bytes()).hexdigest(), manifest['files'][name])
-            self.assertEqual((Path(manifest['source']) / name).read_bytes(), (SKILL / 'assets/cumcm-latex' / name).read_bytes())
+            original = Path(source) / name
+            self.assertEqual(hashlib.sha256(original.read_bytes()).hexdigest(), manifest['upstream_files'][name])
+            if name == 'cumcm2026.sty':
+                self.assertEqual(original.read_bytes(), (SKILL / 'assets/cumcm-latex' / name).read_bytes())
+            else:
+                patch = SKILL / 'assets/cumcm-latex/font-portability.patch'
+                self.assertEqual(hashlib.sha256(patch.read_bytes()).hexdigest(), manifest['font_patch_sha256'])
+                actual = ''.join(difflib.unified_diff(
+                    original.read_text(encoding='utf-8-sig').splitlines(keepends=True),
+                    (SKILL / 'assets/cumcm-latex' / name).read_text(encoding='utf-8-sig').splitlines(keepends=True),
+                    fromfile='upstream/cumcmthesis.cls', tofile='bundled/cumcmthesis.cls',
+                ))
+                self.assertEqual(actual, patch.read_text(encoding='utf-8'))
 
     def test_empty_references_accepts_only_blank_heading(self):
         checker = module('check_paper_evidence')
@@ -135,19 +160,19 @@ class LatexPaperTest(unittest.TestCase):
         self.assertEqual(layout['status'], 'PASS')
         self.assertEqual(layout['page_count'], 3)
         self.assertEqual(report['pdf_sha256'], layout['pdf_sha256'])
-        (OUTPUT / 'compile.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
-        (OUTPUT / 'layout.json').write_text(json.dumps(layout, ensure_ascii=False, indent=2), encoding='utf-8')
+        (self.output / 'compile.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+        (self.output / 'layout.json').write_text(json.dumps(layout, ensure_ascii=False, indent=2), encoding='utf-8')
         with zipfile.ZipFile(report['source_archive']) as archive:
             self.assertIn('sections/problem.tex', archive.namelist())
             self.assertIn('figures/sample.png', archive.namelist())
             self.assertIn('cumcmthesis.cls', archive.namelist())
             self.assertIn('TEMPLATE_SOURCE.md', archive.namelist())
             self.assertFalse(any('.latex-build' in p for p in archive.namelist()))
-            archive.extractall(OUTPUT / 'unpacked')
+            archive.extractall(self.output / 'unpacked')
         repeated = {'commands': []}
-        self.build.build(OUTPUT / 'unpacked/paper_v1.0.tex', OUTPUT / 'unpacked/paper_v1.0.pdf', 240, repeated)
+        self.build.build(self.output / 'unpacked/paper_v1.0.tex', self.output / 'unpacked/paper_v1.0.pdf', 240, repeated)
         text = subprocess.check_output(['pdftotext', '-enc', 'UTF-8', str(self.pdf), '-']).decode('utf-8')
-        repeated_text = subprocess.check_output(['pdftotext', '-enc', 'UTF-8', str(OUTPUT / 'unpacked/paper_v1.0.pdf'), '-']).decode('utf-8')
+        repeated_text = subprocess.check_output(['pdftotext', '-enc', 'UTF-8', str(self.output / 'unpacked/paper_v1.0.pdf'), '-']).decode('utf-8')
         self.assertEqual(text, repeated_text)
         self.assertIn('25%', text)
 

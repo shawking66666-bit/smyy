@@ -1,0 +1,296 @@
+[
+  {
+    "path": "agent/数学建模解答助手/AGENTS.md",
+    "before": 91682,
+    "after": 19922,
+    "sha256": "7d0df1651a7765159446ef6ce7012ac8ce8ea183edc4f1dd363b3375bbb23d22"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-产物交接协议/SKILL.md",
+    "before": 17921,
+    "after": 316,
+    "sha256": "d23d64baf0a62d77aedd4049be6b4f8caa2d6b63ffcb488489c395b48f26538b"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/交付后清理.md",
+    "before": 0,
+    "after": 5185,
+    "sha256": "9e262bd41639f61fca9776c374ca6605369d2f70ff63297bf1e72ef7f63388a8"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/交接与状态.md",
+    "before": 0,
+    "after": 11990,
+    "sha256": "c6d5dd0665cc6a89841e17834422d5e652d45c8d533b4ceacd4784c1241fccbf"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/独立质检通则.md",
+    "before": 0,
+    "after": 3333,
+    "sha256": "b87deb60d02c2302ba27b2d82100d19826c8eaa2928ba4d03d5e008c95737e18"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/用户代码路径.md",
+    "before": 0,
+    "after": 3560,
+    "sha256": "778b8d65fad174973b6bbd5e55ae4241231c7f2736ae91bdf35151d34ff6711b"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/路径与执行.md",
+    "before": 0,
+    "after": 12522,
+    "sha256": "b6a6906cd7cf0de72bd7de9904e7c257e23ebc8124b28d87bcdc0d53fd4bb8cf"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/闸门字段.md",
+    "before": 0,
+    "after": 4074,
+    "sha256": "7ee0be42e9db1e89b08c97d012d67dfa0bf4d958678078e201b7ec6a2962580f"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/SKILL.md",
+    "before": 0,
+    "after": 4688,
+    "sha256": "9750bc091f923267a7dea2ede050c95d6d16ca7f5b0e24e901f563901d665cb7"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-路径与会话隔离/SKILL.md",
+    "before": 18830,
+    "after": 319,
+    "sha256": "998321d5a33079cfd3124e3d245fc5a94a76b43ac6ff8204d41c90fdb790d1bd"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "before": 0,
+    "after": 17599,
+    "sha256": "7a619e33202c56f2b3a822921b101e7c19067770a722f9ad8ce92ccbf291af2a"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-1-分析覆盖与交接审核/references/独立分析质检.md",
+    "before": 0,
+    "after": 746,
+    "sha256": "e66174b34e64ffa41fc9da04c0031eb843aa5440777d37b0028cd7792d8ea8c3"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-1-题目与附件盘点/references/输入复用与盘点.md",
+    "before": 0,
+    "after": 3508,
+    "sha256": "fa4b9f70ed87959acdc0fcc5768d69fd00755080c16d2c7133a36a7d63de5880"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-2-Web动画实现规范/references/一题一形与场景契约.md",
+    "before": 6212,
+    "after": 6502,
+    "sha256": "b69677db433f4d3c028d8aa1cbf15c7dac33d1dc390b6c134a1b0c93af383a9c"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-2-Web动画实现规范/references/作者执行与交接.md",
+    "before": 0,
+    "after": 3576,
+    "sha256": "ce6392b3a7ba4019871979a343c1af570acc8c2a42bcd3df493d87ca04dc0469"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-2-Web动画实现规范/references/连续驱动与状态场.md",
+    "before": 8447,
+    "after": 8332,
+    "sha256": "de37552b8b4736c5765d6353ca5605c58056bc7c9d452c9e516b9222bff672bb"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-2-动画一致性与可用性验收/references/独立动画质检.md",
+    "before": 0,
+    "after": 3573,
+    "sha256": "08ed8475ca7ea1635edbb4321c2376bf5de5a7dcb6a597d1fdeeb644121507d3"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-代码项目骨架与命名/references/生成修复与依赖.md",
+    "before": 0,
+    "after": 16725,
+    "sha256": "635a658ed5a3ce9a7b6b05c1624c1c79ba2a382326823376b08b10d5b271db81"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-代码项目骨架与命名/SKILL.md",
+    "before": 13002,
+    "after": 13172,
+    "sha256": "7e3371bfb3b633bda7859f1f0de8238a7700c600187c1c15d77c077ae4a21f59"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-数据读取与预处理/SKILL.md",
+    "before": 6793,
+    "after": 6807,
+    "sha256": "1a3c78b8ee3138d9b78f53836dc0a77f47d3a5d1da77873b34ad701378d139e1"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-模型算法实现与数值检查/references/授权执行.md",
+    "before": 0,
+    "after": 5364,
+    "sha256": "d12fe4694b08c819ba5a3f8199655ff27df35b081187234203387e0ba36d988e"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-自检运行与结果核验/references/代码交接字段.md",
+    "before": 0,
+    "after": 3857,
+    "sha256": "ce4679fb2881ce94e3c5b9323a321c6b3f9468f1065679ee2075970cfc4dc936"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-自检运行与结果核验/references/反模式审计清单.md",
+    "before": 14158,
+    "after": 16269,
+    "sha256": "3a354cc9a35a30c8bda4927b52759393de41cdc44c7cfeb6fd226d44cc7f9ac8"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-自检运行与结果核验/references/独立代码质检.md",
+    "before": 0,
+    "after": 6279,
+    "sha256": "286428f017f2e08153853f77af99280d5c3c8123accfc49a16b1e9b46b922e6c"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "before": 0,
+    "after": 9327,
+    "sha256": "3411bd6139a0b3ea95d157be38bc7df10295600e87968a7c66c2773778817f3a"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-自检运行与结果核验/SKILL.md",
+    "before": 12681,
+    "after": 3041,
+    "sha256": "886579bea9cf53a23500a686902de0b7ed456dceee7ae2a85daa989dfe2f3995"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-输出契约图表代码与用户运行包/SKILL.md",
+    "before": 10966,
+    "after": 11134,
+    "sha256": "cafb93dbe1eefd9435136139cdd09d051b35b2a053fcf1ca0384eb13c579edeb"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-4-用户回传确定性核验/references/独立回传质检.md",
+    "before": 0,
+    "after": 647,
+    "sha256": "896d4067350f667209c71f014bdbb40fd0a1bfd3efb2c7081fdccfdf639750ee"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-4-用户回传确定性核验/references/结果接收与交接.md",
+    "before": 0,
+    "after": 4211,
+    "sha256": "437355e0aa7cda4be59e25f24e962a5ce226922f0b6e54b45415fdc6f3f6866d"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-4-用户回传确定性核验/SKILL.md",
+    "before": 3524,
+    "after": 3516,
+    "sha256": "3d855d7b07c535fea90b9843947b82d13234fe32498e36cc41d4a8786b32252a"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/assets/cumcm-latex/font-portability.patch",
+    "before": 0,
+    "after": 3415,
+    "sha256": "3d4f37d376b3ec75d4e4ddce5ff61a20b32379eed55632a238422117ab9e5529"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/assets/cumcm-latex/template_manifest.json",
+    "before": 362,
+    "after": 707,
+    "sha256": "cb5930a7d493cc721a6ae42a31f9a22a2b325e311ad9d5626a9967d07365d0da"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/assets/cumcm-latex/TEMPLATE_SOURCE.md",
+    "before": 1425,
+    "after": 1277,
+    "sha256": "2cb4858c66b6a0591727398a21f1dafc5f074f1c1046bdde309b1b065a65000a"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/初稿框架与最低完成标准.md",
+    "before": 16596,
+    "after": 16659,
+    "sha256": "b34c6e76f6945fc300ff3a39f2e7bf5444ea201d1946e443b37d8a1a4cf53f4b"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/成稿执行与交接.md",
+    "before": 0,
+    "after": 11725,
+    "sha256": "d6d09f972b71e354eb1b3a5e30015ee48e621ae9af23a49a7262b299b1f5ef42"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/标准化论文格式规范.md",
+    "before": 6359,
+    "after": 6559,
+    "sha256": "17333921496ab417d23d769c0a6d35dee43100c052e9578465d9ee40b779383e"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/框架执行与交接.md",
+    "before": 0,
+    "after": 6360,
+    "sha256": "da9d692d0400134ea6df9d4854b25f5d2115336030a3b3851f407e0fc7d668e4"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/独立成稿质检.md",
+    "before": 0,
+    "after": 2560,
+    "sha256": "ae6fa9e52a0a6175bfc5d091864e92e84ac62ecdf24e424e8b6ccfbfdd20e083"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/独立框架质检.md",
+    "before": 0,
+    "after": 1485,
+    "sha256": "17da5633d0c3d5ad0965e849b17da13b9d6ad201dc9a9eb6a07cbbc152e26fd3"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/论文阶段规则.md",
+    "before": 0,
+    "after": 14471,
+    "sha256": "973b7bf2a15d7a86a782e2bb85763388aa034d20101f6573ecc33296743306d8"
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/SKILL.md",
+    "before": 14798,
+    "after": 3751,
+    "sha256": "b63013af5f377e8bc124a05dc56dff9a28d22d1f689388b1c31abd05d910ca60"
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/分析动画智能体.md",
+    "before": 5092,
+    "after": 2339,
+    "sha256": "d473a2a336b32ef8c9dc838d91ca9453c4b034a39990502a62eeb7f0e09db685"
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/结果接收智能体.md",
+    "before": 5966,
+    "after": 2534,
+    "sha256": "344c8fc3c9f871f63068b2411b6c023e40c3a2a954daaf110f9af0770938d4a2"
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/解题代码智能体.md",
+    "before": 33421,
+    "after": 5973,
+    "sha256": "d844d322e7ba8a85c294cf4318da4aad2ed15670908257d71691475c13944259"
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/论文初稿智能体.md",
+    "before": 9896,
+    "after": 3552,
+    "sha256": "cc98f65545c54ed845c8f570b010f211b594317976699ded9248e2c10e62c86a"
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/论文标准化智能体.md",
+    "before": 16048,
+    "after": 5201,
+    "sha256": "ab4db65cac82bc950c9d30d69963c79a89fcacc96e2210bc39e31633f36c43d1"
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/论文润色智能体.md",
+    "before": 2179,
+    "after": 1057,
+    "sha256": "6ef1fa8473830b07eb6f34b5f963932871333a1c93af9c7f9b8de4ea45d2305d"
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/质检智能体.md",
+    "before": 23111,
+    "after": 5840,
+    "sha256": "70a1945c909e77fb58241e1f26a6183fe6dd1c0c9bdd26e2e2dbcd12d94d62ce"
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/题目解析智能体.md",
+    "before": 26785,
+    "after": 4815,
+    "sha256": "b69b479870b4c88bfe3dbe7f543b78a21e1b8c87e491d8fe2d36b25d44cf653c"
+  }
+]

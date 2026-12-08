@@ -1,0 +1,182 @@
+[
+  {
+    "path": "AGENTS.md",
+    "before": 91682,
+    "after": 19922,
+    "reduction": 78.27
+  },
+  {
+    "path": "subagents/分析动画智能体.md",
+    "before": 5092,
+    "after": 2339,
+    "reduction": 54.07
+  },
+  {
+    "path": "subagents/结果接收智能体.md",
+    "before": 5966,
+    "after": 2534,
+    "reduction": 57.53
+  },
+  {
+    "path": "subagents/解题代码智能体.md",
+    "before": 33421,
+    "after": 5973,
+    "reduction": 82.13
+  },
+  {
+    "path": "subagents/论文初稿智能体.md",
+    "before": 9896,
+    "after": 3552,
+    "reduction": 64.11
+  },
+  {
+    "path": "subagents/论文标准化智能体.md",
+    "before": 16048,
+    "after": 5201,
+    "reduction": 67.59
+  },
+  {
+    "path": "subagents/论文润色智能体.md",
+    "before": 2179,
+    "after": 1057,
+    "reduction": 51.49
+  },
+  {
+    "path": "subagents/质检智能体.md",
+    "before": 23111,
+    "after": 5840,
+    "reduction": 74.73
+  },
+  {
+    "path": "subagents/题目解析智能体.md",
+    "before": 26785,
+    "after": 4815,
+    "reduction": 82.02
+  },
+  {
+    "path": "skills/mm-0-产物交接协议/SKILL.md",
+    "before": 17921,
+    "after": 316,
+    "reduction": 98.24
+  },
+  {
+    "path": "skills/mm-0-文档书写规范/SKILL.md",
+    "before": 5284,
+    "after": 5284,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-0-核心速查/SKILL.md",
+    "before": 0,
+    "after": 4688,
+    "reduction": null
+  },
+  {
+    "path": "skills/mm-0-论文降AIGC/SKILL.md",
+    "before": 6107,
+    "after": 6107,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-0-路径与会话隔离/SKILL.md",
+    "before": 18830,
+    "after": 319,
+    "reduction": 98.31
+  },
+  {
+    "path": "skills/mm-1-假设变量符号与单位/SKILL.md",
+    "before": 1838,
+    "after": 1838,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-1-分析覆盖与交接审核/SKILL.md",
+    "before": 7435,
+    "after": 7435,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-1-子问题契约与依赖图/SKILL.md",
+    "before": 5733,
+    "after": 5733,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-1-数据需求与质量评估/SKILL.md",
+    "before": 2385,
+    "after": 2385,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-1-机理识别与模型路线比较/SKILL.md",
+    "before": 7690,
+    "after": 7690,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-1-题目与附件盘点/SKILL.md",
+    "before": 1868,
+    "after": 1868,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-2-Web动画实现规范/SKILL.md",
+    "before": 3899,
+    "after": 3899,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-2-分析到场景映射/SKILL.md",
+    "before": 1168,
+    "after": 1168,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-2-动画一致性与可用性验收/SKILL.md",
+    "before": 982,
+    "after": 982,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-3-代码项目骨架与命名/SKILL.md",
+    "before": 13002,
+    "after": 13172,
+    "reduction": -1.31
+  },
+  {
+    "path": "skills/mm-3-数据读取与预处理/SKILL.md",
+    "before": 6793,
+    "after": 6807,
+    "reduction": -0.21
+  },
+  {
+    "path": "skills/mm-3-模型算法实现与数值检查/SKILL.md",
+    "before": 7281,
+    "after": 7281,
+    "reduction": 0.0
+  },
+  {
+    "path": "skills/mm-3-自检运行与结果核验/SKILL.md",
+    "before": 12681,
+    "after": 3041,
+    "reduction": 76.02
+  },
+  {
+    "path": "skills/mm-3-输出契约图表代码与用户运行包/SKILL.md",
+    "before": 10966,
+    "after": 11134,
+    "reduction": -1.53
+  },
+  {
+    "path": "skills/mm-4-用户回传确定性核验/SKILL.md",
+    "before": 3524,
+    "after": 3516,
+    "reduction": 0.23
+  },
+  {
+    "path": "skills/mm-5-CUMCM论文模板/SKILL.md",
+    "before": 14798,
+    "after": 3751,
+    "reduction": 74.65
+  }
+]
