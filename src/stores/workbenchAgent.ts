@@ -43,6 +43,7 @@ export type AgentState =
   | 'failed'
   | 'cancelling'
   | 'recovering'
+  | 'paused'
 
 export type AgentChannel = 'analysis' | 'chat' | 'animation' | 'code'
 
@@ -56,6 +57,7 @@ export const AGENT_STATE_LABEL: Record<AgentState, string> = {
   failed: '失败',
   cancelling: '取消中',
   recovering: '恢复中',
+  paused: '已暂停',
 }
 
 /** 通道常量与默认标题 */
@@ -156,15 +158,16 @@ export const agentHistory = reactive<AgentTransition[]>([])
  * 真正要防的是 **终态被普通事件拉回活动态** —— 那靠各上报函数的入口守卫。
  */
 const ALLOWED: Record<AgentState, readonly AgentState[]> = {
-  idle: ['connecting', 'recovering', 'completed', 'failed'],
-  connecting: ['thinking', 'waiting', 'background', 'completed', 'failed', 'cancelling', 'recovering', 'idle'],
-  thinking: ['waiting', 'background', 'completed', 'failed', 'cancelling', 'recovering', 'idle'],
-  waiting: ['thinking', 'connecting', 'background', 'completed', 'failed', 'cancelling', 'recovering', 'idle'],
-  background: ['thinking', 'waiting', 'completed', 'failed', 'cancelling', 'recovering', 'idle'],
-  completed: ['idle', 'connecting', 'recovering', 'cancelling'],
-  failed: ['idle', 'connecting', 'recovering', 'cancelling', 'completed'],
-  cancelling: ['idle', 'failed', 'completed'],
-  recovering: ['idle', 'completed', 'failed', 'connecting', 'thinking', 'waiting', 'background', 'cancelling'],
+  idle: ['connecting', 'recovering', 'completed', 'failed', 'paused'],
+  connecting: ['thinking', 'waiting', 'background', 'completed', 'failed', 'cancelling', 'recovering', 'paused', 'idle'],
+  thinking: ['waiting', 'background', 'completed', 'failed', 'cancelling', 'recovering', 'paused', 'idle'],
+  waiting: ['thinking', 'connecting', 'background', 'completed', 'failed', 'cancelling', 'recovering', 'paused', 'idle'],
+  background: ['thinking', 'waiting', 'completed', 'failed', 'cancelling', 'recovering', 'paused', 'idle'],
+  completed: ['idle', 'connecting', 'recovering', 'cancelling', 'paused'],
+  failed: ['idle', 'connecting', 'recovering', 'cancelling', 'completed', 'paused'],
+  cancelling: ['idle', 'failed', 'completed', 'paused'],
+  recovering: ['idle', 'completed', 'failed', 'connecting', 'thinking', 'waiting', 'background', 'cancelling', 'paused'],
+  paused: ['idle', 'connecting', 'recovering', 'completed', 'failed'],
 }
 
 /** 聚合优先级：越靠前越“主” */
@@ -200,7 +203,7 @@ export interface AgentHoldTimings {
 
 const holdTimings: AgentHoldTimings = {
   completed: 12_000,
-  failed: 30_000,
+  failed: 0,
   idle: 45_000,
   skip: 700,
 }
@@ -306,6 +309,7 @@ function transition(
 
 function scheduleHold(run: AgentRunView): void {
   const wait = run.state === 'completed' ? holdTimings.completed : holdTimings.failed
+  if (wait <= 0) return
   const t = setTimeout(() => {
     holdTimers.delete(run.id)
     if (run.state !== 'completed' && run.state !== 'failed') return
@@ -400,8 +404,13 @@ function syncMonitor(): void {
     }
   }
   if (!dominant) {
-    const terminals = agentRuns.filter((r) => r.state === 'completed' || r.state === 'failed')
-    dominant = terminals.length ? mostRecent(terminals) : null
+    for (const terminal of ['failed', 'paused', 'completed'] as const) {
+      const candidates = agentRuns.filter((r) => r.state === terminal)
+      if (candidates.length) {
+        dominant = mostRecent(candidates)
+        break
+      }
+    }
   }
   if (!dominant) {
     agentMonitor.state = 'idle'
@@ -459,6 +468,7 @@ export interface AgentRunMeta {
   detail?: string
   runId?: string
   qi?: number
+  preserveFailed?: boolean
 }
 
 /** 发起一次 run：进入「连接中」 */
@@ -618,6 +628,7 @@ export function agentFailed(id: string, reason = '智能体运行失败'): void 
 export function agentRecover(id: string, meta?: AgentRunMeta): AgentRunView {
   const detail = meta?.detail || '正在接回本会话已有产物…'
   const existing = records.get(id)
+  if (existing && meta?.preserveFailed && existing.state === 'failed') return existing
   if (existing && isActiveAgentState(existing.state)) return existing
   if (existing) {
     clearTimer(holdTimers, id)
@@ -665,6 +676,30 @@ export function agentCancelling(id: string, detail = '正在取消这次运行�
   const run = records.get(id)
   if (!run || !isActiveAgentState(run.state) || run.state === 'cancelling') return
   transition(run, 'cancelling', detail, { force: true })
+}
+
+/** 用户打断或暂停任务：显式保留「已暂停」态，直到继续或重新发起 */
+export function agentPaused(id: string, detail = '当前执行已暂停，可随时在对话区继续'): AgentRunView {
+  const run = records.get(id) ?? createRun(id, 'paused', detail)
+  transition(run, 'paused', detail, { force: true })
+  return run
+}
+
+/** 关闭/忽略已结束或失败的状态提示 */
+export function agentDismissTerminal(id?: string): void {
+  if (id) {
+    const run = records.get(id)
+    if (run && (run.state === 'failed' || run.state === 'completed' || run.state === 'paused')) {
+      removeRun(id)
+    }
+    return
+  }
+  for (const run of [...agentRuns]) {
+    if (run.state === 'failed' || run.state === 'completed' || run.state === 'paused') {
+      removeRun(run.id, false)
+    }
+  }
+  syncMonitor()
 }
 
 /** 取消完成（或本地已收手） */
