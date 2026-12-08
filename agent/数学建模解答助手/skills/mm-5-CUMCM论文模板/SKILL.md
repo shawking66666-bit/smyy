@@ -7,7 +7,7 @@ description: S5a框架、S5b同源论文与独立质检；按阶段加载结构�
 
 **机械步骤替代**：作者收尾经核心速查stage_finalize一次调用本阶段机器检查并生成state、指针、登记及哈希。下列单项命令用于脚本内部、故障定位或原有独立复核，不在成功收尾后再重复执行；语义审核、逐问覆盖及独立验收仍须完成。
 
-遵循 `mm-0-核心速查`。S5a只框架，S5b消费已审框架才成稿，不合并阶段。只用当前分析/已选模型/真实源码及S4冻结证据；缺关键题目/契约/分析/框架BLOCKED，缺实算可PARTIAL并标【待用户回传运行结果】，不能填零或把示意、自检、样例当结果。
+遵循 `mm-0-核心速查`。默认S5b首步内嵌框架，只交正式draft_spec，调用scripts/check_embedded_framework.py派生临时Markdown并跑原check_outline；机器通过才写正文，全部S5A语义并入最终独立QA。仅用户明确先看框架才独立S5a作者/质检；已有外部已审框架则复用。只用当前分析/已选模型/真实源码及S4冻结证据；缺关键题目/契约/分析BLOCKED；内嵌框架未生成先补，显式外部框架缺失BLOCKED，缺实算可PARTIAL并标【待用户回传运行结果】，不能填零或把示意、自检、样例当结果。
 
 默认structure_variant=problem_chapters，每问独立章，模型建立/求解/结果分析在章内，检验就近；unified/per_question仅显式要求。新稿writing_profile=evidence_depth_v1，各问覆盖选型、数学表达、求解、实算、解释取舍、检验及局限；不统一限制页/字/图/公式数，不为凑数造内容。S5a防止写成正文的长度上限保留。
 
@@ -27,7 +27,7 @@ references_mode默认verified_auto：S5a规划5–10个本题中英文关键词�
 | 编译、分页、源码包、目视检查 | [LaTeX编译与交付](references/LaTeX编译与交付.md)，scripts/build_paper.py、scripts/build_paper_latex.py、scripts/check_pdf_layout.py、scripts/check_paper_format.py |
 | 冻结/引用数值与交付要求 | [P1逐问审查](references/P1逐问审查与交付核对.md)，scripts/check_paper_evidence.py；P0按mm-4的P0逐问核验 |
 | 作者自检 | [逐问写作与审核](references/逐问写作与审核.md)，S5a按S5A-01～S5A-13，S5b按S5-01～S5-23 |
-| S5a独立审核 | [独立框架质检](references/独立框架质检.md)，独立运行check_outline.py |
+| 框架独立审核（默认随S5b、显式则S5a） | [独立框架质检](references/独立框架质检.md)，独立运行check_outline.py |
 | S5b独立审核 | [独立成稿质检](references/独立成稿质检.md)，独立运行证据/格式/PDF检查并逐页目视 |
 | 核对缺项、变体、旧稿兼容及具体输出字段 | [论文阶段规则](references/论文阶段规则.md) |
 

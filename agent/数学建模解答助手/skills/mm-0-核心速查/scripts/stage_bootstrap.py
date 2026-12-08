@@ -12,6 +12,8 @@ SCRIPTS = {
     'bootstrap': 'mm-0-核心速查/scripts/stage_bootstrap.py',
     'finalize': 'mm-0-核心速查/scripts/stage_finalize.py',
     'merge_selection': 'mm-0-核心速查/scripts/merge_selection.py',
+    'plan_questions': 'mm-0-核心速查/scripts/plan_questions.py',
+    'assemble_code': 'mm-0-核心速查/scripts/assemble_code.py',
     'run_cmd': 'mm-2-Web动画实现规范/scripts/run.cmd',
     'run_sh': 'mm-2-Web动画实现规范/scripts/run.sh',
     'probe_inputs': 'mm-2-Web动画实现规范/scripts/probe_inputs.py',
@@ -23,7 +25,7 @@ SCRIPTS = {
     'verify_return': 'mm-4-用户回传确定性核验/scripts/verify_return.py',
     **{name: f'mm-5-CUMCM论文模板/scripts/{name}.py' for name in (
         'build_paper', 'build_paper_latex', 'check_outline', 'check_pdf_layout',
-        'check_paper_format', 'check_paper_evidence', 'search_refs')},
+        'check_paper_format', 'check_paper_evidence', 'search_refs', 'check_embedded_framework')},
 }
 
 

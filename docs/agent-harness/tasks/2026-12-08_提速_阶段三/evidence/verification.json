@@ -1,0 +1,64 @@
+[
+  {
+    "name": "core",
+    "exit_code": 0,
+    "command": [
+      "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "agent/数学建模解答助手/skills/mm-0-核心速查/tests",
+      "-v"
+    ]
+  },
+  {
+    "name": "audit-path",
+    "exit_code": 0,
+    "command": [
+      "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests/python",
+      "-v"
+    ]
+  },
+  {
+    "name": "paper",
+    "exit_code": 0,
+    "command": [
+      "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "scripts/verify",
+      "-p",
+      "test_paper*.py",
+      "-v"
+    ]
+  },
+  {
+    "name": "references",
+    "exit_code": 0,
+    "command": [
+      "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+      "-B",
+      "scripts/verify/check_modeling_prompts.py"
+    ]
+  },
+  {
+    "name": "contracts",
+    "exit_code": 0,
+    "command": [
+      "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+      "-B",
+      "docs/agent-harness/tasks/2026-12-08_提速_阶段三/verify_contracts.py"
+    ]
+  }
+]

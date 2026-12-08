@@ -7,7 +7,7 @@ description: 数学建模助手所有角色读写、执行脚本和交接前的�
 
 ## 路径与执行
 
-首步按 [机械事务](references/机械事务.md) 调用 `scripts/stage_bootstrap.py`，复用路径与版本。作者收尾一次调用 `scripts/stage_finalize.py`；选模用 `scripts/merge_selection.py`，不手抄机械台账。
+首步按 [机械事务](references/机械事务.md) 调用 `scripts/stage_bootstrap.py`，复用路径与版本。作者按模式收尾，汇总者调用 `scripts/stage_finalize.py`；选模用 `scripts/merge_selection.py`，不手抄机械台账。
 
 - 只处理本轮 `case_id` 和显式注入材料；定义区只读，子智能体不派发、不发闸门。自然语言用中文。
 - 读本轮可读路径；跨会话原样传 `artifact://<versionId>`，读平台展开的 `inputs/...`。引用不是文件路径；`[MISSING: ...]` 或读取失败即报缺件，不猜路径、不扫其他会话。

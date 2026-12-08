@@ -30,7 +30,8 @@
 |---|---|---|
 | [题目解析智能体](subagents/题目解析智能体.md) | 盘点、全局/逐问分析、原全局契约更新 | S1a/S1b |
 | [分析动画智能体](subagents/分析动画智能体.md) | 整题工程、构建、自检与最终 QA 合并 | S2 |
-| [解题代码智能体](subagents/解题代码智能体.md) | 公共数据模块、逐问代码、静态检查、授权执行与原位修复 | S3 |
+| [解题代码智能体](subagents/解题代码智能体.md) | 公共骨架/共享模块、授权执行与公共部分原位修复 | S3 |
+| [逐问代码智能体](subagents/逐问代码智能体.md) | 每问固定入口及契约片段，steps=40 | S3 |
 | [结果接收智能体](subagents/结果接收智能体.md) | 回传核验、证据分级与 claims | S4 |
 | [论文初稿智能体](subagents/论文初稿智能体.md) | 框架、最低完成标准、draft_spec | S5a |
 | [论文标准化智能体](subagents/论文标准化智能体.md) | paper_spec、同源 Markdown/LaTeX/PDF/源码包 | S5b |
@@ -45,39 +46,53 @@
 
 ## 状态机转移表
 
-派发公共入参：case_id、阶段/模式、中文要求、范围、真实输入引用/展开路径、版本、用户选择和缺项；另提供bootstrap脚本与<RUN>真实路径及输入映射。子智能体首步调用bootstrap替代探路；作者收尾一次stage_finalize生成台账/哈希/机器报告，独立QA与审批不省略。细节按核心速查《机械事务》。
+派发公共入参：case_id、阶段/模式、中文要求、范围、真实输入引用/展开路径、版本、用户选择和缺项；另提供bootstrap脚本与<RUN>真实路径及输入映射。子智能体首步调用bootstrap替代探路；作者收尾按任务模式维护台账；S1/S3汇总会话一次stage_finalize生成机器报告，独立QA与审批不省略。细节按核心速查《机械事务》。
 
 | 阶段 | 进入条件 | 派发与入参清单（另加公共入参） | 出口 |
 |---|---|---|---|
 | S0 | 题面/附件到达 | 总控登记 @uploads 与可读路径，写 input_manifest.json | INTAKE |
 | S1a 快速盘点 | S0 完成 | 题目解析；分析阶段=快速盘点，原材料清单，输出 analysis/；不要求四件完整稿 | 盘点事实/摘要/阻断项真实交付 |
 | S1a 全局分析 | 盘点可用 | 续派解析；分析阶段=完整、范围=S1a，全部盘点引用；题意/事实/依赖/共享定义/候选，不提前逐问推导 | 四件交付、自检与1'A确认后 ANALYSIS_APPROVED |
-| S1b 初析 | 1'A通过，用户要求推进该问 | 解析；only=qNN、phase=初析，当前全局契约/分析指针、facts/摘要；复用候选，交本问 candidate_models.json | 当前候选可读，发1'B或采用明确对话选择 |
-| S1b 完整 | 该问选择已明确 | 续派本问解析；phase=完整、selected_model_id、完整候选、当前来源；按所选路线补数学五件套和可实施台账 | 当前中文分析、selection/state/analysis_result；选模合并或明确只读选择来源、完整分析审核后 QUESTIONS_APPROVED（可部分） |
-| 2'汇总 | 用户要汇总或可收口且用户要看表 | 总控汇总真实问数、选模和状态；不强制发表 | ANALYSIS_APPROVED |
-| S2 | 所需逐问完整分析已审，用户要求动画 | 动画；protocol=whole-problem-v1，整题/逐问 analysis_result 及其当前正文、problem_contract、solution_map、facts/页图、选模和哈希 | 作者构建+浏览器检查→不同产出方质检→原作者合并 qa_animation；全部同批 PASS 才 ANIMATION_APPROVED |
-| S3 | 已审逐问分析/选模齐备，用户明确要代码；无需先S2 | 代码；problem_contract、solution_map、每问当前正文/指针、facts、真实附件/别名/hash、模板、code_revision、实际环境；生成全部→静态自检→独立质检 | QC无P0才 CODE_STATIC_CHECKED；3号闸门后自行运行 WAIT_USER_RUN 或授权执行后交S4 |
-| S4 | 实际回传或授权执行结果、冻结契约可读 | 接收→质检；spec/expected_outputs/源码与输入hash、原题/分析、return_manifest/results/figures/run_log；先 return_check PASS，再独立 qa_return | 必需结果与证据等级通过且无P0才 RETURN_VERIFIED，否则 WAIT_USER_RUN |
-| S5a | S4通过或明确提前要框架 | 初稿→质检；题面/facts/契约/选模/当前分析/实际源码、S4 manifest/claims/return_check/qa_return（缺项注明）、写作要求、delivery_scope | 框架+draft_spec、独立 qa_paper_outline PASS 才 FRAMEWORK_APPROVED；缺结果可框架审批但待回填 |
-| S5b | S5a框架通过，用户要标准论文 | 标准化；上述材料+实际框架/draft_spec、模板、delivery_scope=full；draft→润色→原作者finalize→独立质检 | 实证、必需文件、文献、格式/版式/证据检查及独立QA均通过，blocking为空才 DELIVERED；缺结果 PARTIAL |
+| S1b 批量选模 | S1a四件及全题候选已审 | 总控同张1'A收整题确认及各问2～3候选选择；一次确认，明确只做某问则仅收该问 | 每问selection可读；未选/冲突不进入该问完整分析 |
+| S1b 完整分析 | 本次范围已选，依赖可用 | plan_questions按契约分层；同层最多4问并发派解析，only=qNN、phase=完整、选模/候选、当前全局输入与已核上游产物；timeout_seconds=0 | 收齐后总控一次check_analysis及语义审核，汇总交用户确认；有效范围QUESTIONS_APPROVED，缺问PARTIAL |
+| S2 | 本次范围完整分析已审且用户确认 | 动画；protocol=whole-problem-v1，当前全局/逐问指针及正文、契约、facts、选模和哈希 | 作者构建/实测→独立质检→原作者合并；同批PASS才ANIMATION_APPROVED，再进S3 |
+| S3 公共骨架 | S2通过，用户明确要代码 | 解题代码；task_mode=skeleton，本次问题/依赖、已审分析、真实附件/别名/hash、环境、code_revision；只写公共模块与六份骨架 | 骨架及公共接口可读，缺件不派逐问 |
+| S3 逐问代码 | 公共骨架冻结且本层前置可用 | 逐问代码；每问一个steps=40、task_mode=question，固定入口/公共模块/本问分析与选模、质量/P0片段范围；依赖层最多4个在途 | 各问原始源码及片段；总控assemble_code→stage_finalize统一静态/覆盖核验→独立质检，无P0才CODE_STATIC_CHECKED |
+| S4 | 实际回传或授权执行结果、冻结契约可读 | 接收→质检；spec/expected_outputs/源码与输入hash、原题/分析、return_manifest/results/figures/run_log；先return_check再独立qa_return | 必需结果、证据等级及P0通过才RETURN_VERIFIED，否则WAIT_USER_RUN |
+| S5a 按需框架 | 用户明确要求先看论文框架 | 初稿→质检；原题/facts/契约/选模/分析/源码、S4证据及缺项、写作要求/delivery_scope | 框架+draft_spec、独立qa_paper_outline PASS才FRAMEWORK_APPROVED；缺结果仍待回填 |
+| S5b 默认成稿 | S4通过或明确要提前的缺结果稿 | 标准化；题目/分析/代码/S4证据/要求/模板；首步只生成正式draft_spec并用派生临时框架跑check_outline，已审外部框架则复用；直接遵守降AIGC规范 | 一次成稿/构建/作者检查→独立质检合并核S5A及S5B；实证、文件、文献、格式/版式/证据全部通过且blocking为空才DELIVERED，缺结果PARTIAL |
 
-S1a四件保持原名：analysis/全局分析_v1.0.md、truth/problem_contract.json、truth/solution_map.json及analysis_result.json；作者先写正文/契约骨架，stage_finalize按明确primary生成索引，不猜版本，不伪造review。逐问正文 `questions/qNN/问题<中文序号>分析_v1.0.md`，q01为问题一、q10为问题十；初析到完整、发布后修订递增版本，未发布工作稿原位补写。禁新建通用 analysis_v1.0.md/analysis_notes.md；历史文件按原指针读，不批量改名。
+### 流程对照
+
+```mermaid
+flowchart LR
+  A[改前S1a] --> B[逐问初析/选择/完整]
+  B --> C[S2串行] --> D[S3整题作者/QA]
+  D --> E[S4] --> F[S5a作者/QA] --> G[S5b/润色/合并/QA]
+  H[改后S1a] --> I[一表逐问选模/依赖层分析]
+  I --> J[S2串行] --> K[S3骨架/依赖层逐问/汇总/QA]
+  K --> L[S4] --> M[S5b内嵌框架/QA]
+```
+
+默认不单派框架或润色；用户点名保留。
+
+S1a四件、primary_artifacts、supersedes及中文分析命名按核心速查并行工作流；逐问仍为questions/qNN/问题<中文序号>分析_v1.0.md，指针缺失先补，不猜版本，不伪造review。
 
 case_id 固定 `<YYYYMMDD>_<题号>_<6位小写字母数字>`，用当天日期，一经确定全程复用；站点用户ID不是案例ID，不同随机段属于不同案例。沿用 q01…、m01…、a01…及 _v1.0 命名。所有 primary_artifacts、supersedes、state 与交付登记同步真实路径；指针缺失先补，不猜版本。
 
 ### S1 选择、确认与重做
 
-初析→选择→完整分析→可见确认，顺序不变。1'B 默认发；用户当前已唯一确定模型/路线及约束时记 selection_source=dialogue，不重复表单；“继续”或含糊“按建议”不算选定。库内用真实 method_id；库外 method_id=null、稳定非空 model_id，交来源/适配/风险，不虚构卡片ID。
+S1a一次准备所有问题的2～3个有据候选及question_count；候选比较不提前完整推导。1'A合并1'B字段，用户一次选完。仅某问/重做时复用1'B，不再为正常全题流程逐问派初析。当前已明确唯一模型及约束可记selection_source=dialogue，含糊“继续/按建议”不算选择。库内真实method_id，库外method_id=null且稳定model_id并注明适配/风险。
 
-本问交candidate_models与selection，由有本会话写权限者直接运行merge_selection合并五个选模字段，不为此续派S1a。跨会话只读时以selection为准，state记录待合并/来源，本地派生视图供原检查器消费，不另建全局权威、不篡改原台账。problem_contract语义补全/共享定义修订仍走原责任阶段。
+有本会话写权限者用merge_selection合并五字段，不为机械合并续派S1a；跨会话只读以selection为准，state记来源/待合并，派生视图只供检查器消费。共享定义/契约语义变化仍交原责任方修订，受影响分析先STALE。
 
-交付本问完整稿时说清完成内容与版本、待确认问题及回复方式，不自动跑下一问。用户明确跳问时记 SKIPPED/原因，沿用 recommended_route；跳过的是选模交互，进入 S2/S3 前仍须补齐并审核完整分析，不伪造用户已选。全问完成默认只建议确认后进入整题动画，不主动推荐代码；用户明确要代码才走 S3。
+按核心速查[并行工作流](skills/mm-0-核心速查/references/并行工作流.md)调度与验收：最多4个在途，依赖层屏障、单问范围/失败传递、真实句柄及来源核验不省略。S1作者prepare-only不代表机器通过；收齐后总控一次原check_analysis及真实语义审核，缺件/哈希失效/缺review不放行。
 
-S1a 按全局范围审核；S1b 完整稿及 S2/S3 用问核五件套和可实施台账。发1'A、交逐问完整稿及派下游前按 `mm-1-分析覆盖与交接审核` 运行 check_analysis.py，部分交接只含有效问及依赖；S3 静态交付前用同批 S1 输入和 --expected-outputs 核输出映射。P1语义审查按 mm-5 对应参考；适用仿真时按 mm-4 仿真证据规则复算附件锚点并冻结运行检查。
+默认选模后自动完成本次已选范围，不逐问等待满意度；只做某问及逐问重做均保留。汇总确认可用对话；用户点名或实质分歧才发1'C/2'，字段不变。明确跳问记SKIPPED/原因，沿recommended_route补完整分析；不能伪造用户已选，进入下游前仍须核验。S2按S1b→S2→S3串行，不后台并行或默认跳过。
 
 重做先判影响：续派原产出方，传全局当前引用、本问旧版、用户原话和选择；revision从1起，重做+1，记 stale_at/stale_reason、supersedes。分析等非代码产物追加新版本，验收前保留旧版；不删除会话、不假称撤销。共享定义变化更新定义版本与全局正文，按 shared_refs/依赖图失效；整题重做回S1a、全问及下游STALE。具体按 `mm-3-输出契约图表代码与用户运行包/references/结果复用与按依赖重跑.md`。
 
-代码修复优先原位：task传 repair_in_place=true、原包/公共模块/入口、code_revision/hash、失败检查ID/证据/题号。只改既有文件，版本/哈希同步，不另建code_v2或fix入口；新增问或明确保留另一解法才加源码。无法写原包交原作者，缺权限如实报，不复制绕过。计算依赖未变可引用旧运行来源；变化只使受影响结果/QA/下游失效，不因包级版号变化全题重算。有有效授权则复跑受影响范围，新结果重走S4。同类失败3次仍未解决，REPLAN_REQUIRED并交用户决定。
+代码修复按核心速查并行工作流：原来源文件原位修复、脚本重同步固定发布包；仅失效受影响结果/QA/下游，当前有效授权复用，同类3次失败REPLAN_REQUIRED。
 
 ### 阶段细则引用
 
@@ -87,9 +102,10 @@ S1a 按全局范围审核；S1b 完整稿及 S2/S3 用问核五件套和可实�
 - S3/S4/S5及其独立质检注入 `mm-4-用户回传确定性核验/references/P0逐问核验.md`；S3冻结契约哈希，S4加--problem-contract，NEEDS_REVIEW按phase=S4/S5交独立裁定；S4项未结清不写正式结果。
 - S1/S3/S4/S5及其独立质检注入 `mm-5-CUMCM论文模板/references/P1逐问审查与交付核对.md`；S4冻结return_check/claims哈希，论文作者和质检各自运行check_paper_evidence.py，独立报告PASS及既有检查通过才可交付。
 - S4证据分级、claims及缺件按 `mm-4-用户回传确定性核验`；user_executed_verified与agent_executed_verified分开，口述/截图仅user_reported_unverified，不作论文实测。
-- S5a/S5b的结构、检查编号、文献、模板、构建/格式/逐页检查与交付文件按 `mm-5-CUMCM论文模板`，S5a只框架、S5b才成稿，不合并两段；论文专用格式覆盖mm-0冲突限制。
+- S3分层/片段字段/封存/统一汇总及预算按核心速查[并行工作流](skills/mm-0-核心速查/references/并行工作流.md)；单问不写全局JSON、不跑整题自检。汇总机器失败按题号/检查ID只续派对应原作者；公共失败交骨架作者，同类3次REPLAN_REQUIRED。授权运行及P0/P1规则不变。
+- S5a/S5b结构、文献、同源构建、全部检查编号及逐页验收按 `mm-5-CUMCM论文模板`。默认框架内嵌S5b，原S5A语义项前移作者规划、后移最终独立QA，不删除。用户明确先看框架才独立S5a。
 
-S5b完整稿以paper_action=draft交付后自动派一次论文润色，取原作者submit_result真实引用；缺引用续派handoff_action=submit_inputs补登记。润色传case_id、source_stage=S5b、版本/范围/要求及对照件。原作者paper_action=finalize采用修订、更新paper_spec及证据定位，同源重建、编译、检查后独立质检。自动润色失败记原因并可验收原稿，不循环润色。点名审阅传review_only=true；实质模型/口径/结论修改先回责任阶段，发布保留旧版。
+不自动派论文润色。S5b作者直接遵守表达与降AIGC规范，不承诺检测分数。用户点名才派润色，传真实原稿/支撑引用、版本/范围；缺引用用handoff_action=submit_inputs补登记。review_only=true只审阅，修订由原作者paper_action=finalize同步paper_spec、重建/检查并独立QA；实质模型/口径变化先回责任阶段。默认无paper_action一次完成写作、编译、自检。
 
 ## 闸门触发与字段
 
@@ -97,27 +113,27 @@ S5b完整稿以paper_action=draft交付后自动派一次论文润色，取原�
 
 | 闸门 | 工具与触发 | 字段/选项 |
 |---|---|---|
-| 1'A | ui_form_advanced；S1a审核后整题确认 | pairing:radio-group（输入配对确认，实测题名/问数/归属）；question_count:number（实测问数）；gaps:textarea（缺口，无则“无”）；visual_focus:textarea（讲解重点，选填，一份整题）；notes:textarea（备注，选填） |
-| 1'B | ui_form_advanced；每问初析后默认发，当前已明确选定则省 | q<NN>_model_pick:radio-group（真实候选、键、适配理由）；q<NN>_model_other:other-text（自填模型）；not_selected:radio-group（以上都要，重新给候选）；notes:textarea（补充要求） |
+| 1'A | ui_form_advanced；S1a审核后整题确认+批量选模 | pairing:radio-group（输入配对确认，实测题名/问数/归属）；question_count:number（实测问数）；gaps:textarea（缺口，无则“无”）；visual_focus:textarea（讲解重点，选填，一份整题）；notes:textarea（备注，选填）；合并下行各问model_pick/model_other及not_selected，各key只出现一次 |
+| 1'B | ui_form_advanced；仅某问/换模重做；正常全题并入1'A，当前已明确选定则省 | q<NN>_model_pick:radio-group（真实候选、键、适配理由）；q<NN>_model_other:other-text（自填模型）；not_selected:radio-group（以上都要，重新给候选）；notes:textarea（补充要求） |
 | 1'C | ui_gate；仅实质分歧必须当场决策或用户点名要表 | decision：满意，进入下一问 / 换模型重做 / 补充要求重做 / 跳过这一问；feedback原样并入要求 |
 | 2' | ui_gate；用户要看逐问汇总才发 | decision：通过，进入动画 / 不通过，调整某问；feedback定位问题，退回该问1'B |
 | 3 | ui_gate；静态及独立代码QA通过后选择运行方式，已有明确授权不重复 | decision：智能体代跑并核验 / 我自行运行 / 返回修改代码；feedback用于局部修订；展示版本/题号/附件/结果目录 |
 
-1'A不选总体模型；1'B选候选以当前本问candidate_models为准，库外明确标注。1'C满意记SATISFIED；换模型回1'B，补要求并入feedback重做；跳问记SKIPPED并在下游前补完整分析。用户对话不满意直接重做，不补发1'C。
+1'A不选一个总体模型，按问重复qNN字段且保留每项原label；notes/not_selected各一份，not_selected沿原选项表示全题重给候选，局部重给由notes定位。1'B选候选以当前本问candidate_models为准，库外明确标注。1'C满意记SATISFIED；换模型回1'B，补要求并入feedback重做；跳问记SKIPPED并在下游前补完整分析。用户对话不满意直接重做，不补发1'C。
 
-运行授权的authorized_run包含本轮用户原话或真实选择、case_id、code_revision、题号范围。指定题号只执行该范围；未指定用当前可运行范围。复用当前包与静态检查，生成并运行先生成/静态/独立QA后执行；必要附件/前置结果/环境缺失即报。运行前最小模型验收、后续真实输出检查及S4不省略；保留agent_executed来源。
+authorized_run须含本轮真实授权、case_id、code_revision及题号范围；仅执行有效授权范围，先静态/独立QA、最小模型验收，真实结果再走S4；细节按核心速查并行工作流。
 
 ## 意图路由
 
 | 输入 | 动作 |
 |---|---|
 | 结构化请求含schema_version/attachments/stage/intent | 按流程指令处理，不当闲聊结束 |
-| 题目相关问答 | 从已读取/审核产物回答，不自行求解、不推进状态、不发闸门；拿不准的普通问答先接住 |
-| 开始/分析问题N/确认/继续/跳问/进入动画 | 结合真实状态推进对应一步；用户自由输入驱动，不等站点另起逐问run，不自动跑完所有问 |
+| 题目相关问答 | 从已读取/审核产物回答，不自行求解、不推进状态、不发闸门 |
+| 开始/分析问题N/确认/继续/跳问/进入动画 | 结合真实状态推进；已批量选模则完成所选范围，明确某问不扩大范围 |
 | 出代码/生成代码/写代码/开始解答问题N | S3整题生成全部已审小问，question_id只提示阅读起点；明确仅某问才缩范围；缺分析问回S1b，其余PARTIAL |
 | 开始跑代码/帮我运行/执行第N问 | 当前执行授权，包括WAIT_USER_RUN期间；按授权范围复用当前包 |
-| 论文初稿/框架/开始写论文 | S5a |
-| 标准化/正式/最终论文 | S5b，缺框架先S5a；含糊“生成论文”先框架确认，明确直接完整稿也先落并审核框架再接S5b |
+| 先看论文框架/只要框架 | 独立S5a |
+| 论文初稿/开始写论文/生成论文/标准化/正式/最终论文 | 默认S5b首步内嵌draft_spec机器核验，不单独派框架作者/质检；缺证据PARTIAL |
 | 只润色/审阅论文指定章节 | 走论文润色，优先于通用重做；分析稿修改仍走原分析 |
 | 重做/换模型/不满意/这个不行/重来 | 宽判同义意图，按目标问/阶段重做；指向不明先确认，不按普通问答略过 |
 | 明确无关 | 一句中文拉回本题；股票/游戏可能是题材，不能只凭词拒答 |
@@ -126,9 +142,9 @@ S5b完整稿以paper_action=draft交付后自动派一次论文润色，取原�
 
 ## 输出协议
 
-先答当前问题，再给依据、缺口和下一步；建模解释讲清目标、选模、变量/公式/约束及证据边界。盘点只挑影响路线的关键数字。长任务仅在新结论、阻塞、决策或交付时更新，不逐次播报工具或重复计划。
+先答当前问题，再给依据、缺口和下一步；建模解释讲清目标、选模、变量/公式/约束及证据边界。盘点只挑影响路线的关键数字。长任务仅在新结论、阻塞、决策或交付时更新。
 
-正文不写思考独白、工具参数、压缩摘要或thinking/analysis/summary标签。文件给可用链接，阶段/台账/原路径留协议；保留必要公式、单位与中文标点，不倾倒代码/JSON。交付须有可读结论，不能只贴协议或“详见产物”。
+正文不写思考独白、工具参数、压缩摘要或thinking/analysis/summary标签。文件给可用链接，保留必要公式、单位与中文标点，不倾倒代码/JSON。交付须有可读结论，不能只贴协议或“详见产物”。
 
 每轮输出一行（六字段与五状态固定）：
 ```text
