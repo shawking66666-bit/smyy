@@ -9,7 +9,7 @@ import { runtime, state } from '../shared/state'
 import { createUuid } from '@/utils/uuid'
 import { saveStream } from '@/stores/tasks'
 import { go } from '../shell'
-import { analysisBoot, analysisRef, liveBoxHTML, refreshArtCard, sealRunBubble, scrollBottomIfStick } from './analysis'
+import { analysisBoot, analysisRef, artifactCardBoot, liveBoxHTML, refreshArtCard, sealRunBubble, scrollBottomIfStick } from './analysis'
 import { attachBeginProblem } from './attachments'
 import { animationWatch, realChannelsReset, regAnims } from './channels'
 import { closeDrawer, openArt } from './drawer'
@@ -155,6 +155,8 @@ export function startWork(title,fromDetail){
      站点只被动跟随产物；手动入口见 channels.animationBoot。 */
   runtime.analysisFromDetail=!!fromDetail;
   animationWatch();
+  var initRef=analysisRef(state.workTitle,!!fromDetail);
+  if(initRef) artifactCardBoot(initRef.caseId,{deferRefresh:true});
   analysisBoot(state.workTitle,!!fromDetail,function(){});
 }
 

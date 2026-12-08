@@ -1,4 +1,4 @@
-﻿﻿﻿/**
+﻿﻿/**
  * 「题目分析」通道的状态机
  *
  * 职责边界：
@@ -3304,6 +3304,7 @@ export function start(c: CaseRef): Promise<void> {
       /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
       onThreadLanded?.(c.caseId, prep.threadId, taskHandle)
+      state.artifactStamp += 1
       const extractedTitle = taskForCase(c.caseId, taskHandle?.taskId)?.displayTitle
       if (taskHandle && extractedTitle) {
         await syncProblemTitle(c, taskHandle, prep.threadId, extractedTitle)

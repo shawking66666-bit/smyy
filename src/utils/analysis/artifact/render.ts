@@ -400,6 +400,8 @@ export interface WallState {
   loaded: boolean
   /** 失败原因（读不到清单时如实显示，不装作「没有产物」） */
   error: string
+  /** 智能体正在生成中（用于空态区分生成中与已结束无产物） */
+  generating?: boolean
   filter?: ArtifactFilter
   directoriesOnly?: boolean
 }
@@ -428,6 +430,7 @@ export function wallHTML(s: WallState): string {
     body = '<div class="art-empty">' + (main.length ? '这一类暂时没有主要产物' :
       s.files.length ? '当前文件均为过程文件或尚未确认的主要产物' :
       s.directoriesOnly ? '后端只返回了空目录，未返回任何文件。请检查服务器的产物存放位置与子会话关联；这不代表文件已被删除。' :
+      (!s.loaded || s.generating) ? '智能体正在分析与生成中，产物落盘后会自动显示（每 5 分钟自动刷新，也可点击右上角「刷新」）。' :
       '当前会话的产物接口未返回文件') + '</div>'
   } else {
     body = '<div class="art-grid">' + visible.map((f) => cardHTML(f, f.label, f.dlName, f.hint, f.revisionLabel, s.filter === 'history' ? f.path : undefined)).join('') + '</div>'
@@ -436,7 +439,7 @@ export function wallHTML(s: WallState): string {
   const note = main.length
     ? '<div class="art-note">默认展示主要产物的当前版本'
       + (filtered ? '，已折叠 ' + (s.files.length - main.length) + ' 个过程文件或旧版本' : '')
-      + '。点一下就能看全文。</div>'
+      + '。点一下就能看全文，每 5 分钟自动刷新。</div>'
     : ''
 
   const pending = s.files.some(file => file.analysisVisibility === 'unverified')
@@ -512,7 +515,7 @@ const ARTIFACT_CSS = `
 .art-sandbox:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 @keyframes art-entry-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.art-filters,.art-filter,.art-item,.art-refresh,.art-empty,.art-entry,.art-sandbox{animation:none;transition:none}}
-.art-empty{margin:6px 0 2px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
+.art-empty{margin:6px 0 2px;padding:14px 12px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv{margin:0;padding:12px 14px;color:#123039;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
 .art-pv-note{margin:10px 12px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .art-pv-img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:9px}

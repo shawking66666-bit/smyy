@@ -168,7 +168,7 @@ export function bindArtifactCard(box,H,caseId){
 
 /**
 /** 产物区 */
-export function artifactCardBoot(caseId){
+export function artifactCardBoot(caseId,opts){
   var H=getAnalysisHooks();
   if(!H||!H.artifactMount) return;
   var host=railArtHost(true);
@@ -184,8 +184,10 @@ export function artifactCardBoot(caseId){
     bindArtifactCard(box,H,caseId);
   }
   H.artifactMount(box,caseId);
-  var p=H.artifactRefresh(box,caseId);
-  if(p&&p.then) p.then(function(){ railArtCount(box); });
+  if(!(opts&&opts.deferRefresh)){
+    var p=H.artifactRefresh(box,caseId);
+    if(p&&p.then) p.then(function(){ railArtCount(box); });
+  }
   railTabBadgeRefresh();
 }
 

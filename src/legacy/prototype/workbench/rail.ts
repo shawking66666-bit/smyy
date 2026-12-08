@@ -26,7 +26,7 @@ import { renderSteps } from './state'
      · 一律不写内联 onclick：本块是模板字符串，引号会在生成期被解义。 */
 export var RAIL_GATE_TASK='';
 
-export var RAIL_ART_SIG='';
+export var RAIL_ART_SIG=null;
 
 export var RAIL_PIN=0;
 
@@ -227,6 +227,7 @@ export function railArtSync(){
   var box=$('rail-art-list'); if(!box) return;
   var host=workHostEl();
   var cards=host?host.querySelectorAll('.arts .acard'):[];
+  var mainHost=railArtHost(false);
   var sig='', items=[];
   for(var i=0;i<cards.length;i++){
     var c=cards[i];
@@ -242,11 +243,12 @@ export function railArtSync(){
     sig+=it.id+'|'+it.name+'|'+it.sub+'|'+(it.on?'1':'0')+';';
     items.push(it);
   }
+  sig=(mainHost?'m:':'l:')+sig;
   if(sig!==RAIL_ART_SIG){
     RAIL_ART_SIG=sig;
     var h='';
     if(!items.length){
-      h='<p class="ra-empty">还没有产物。分析 / 动画 / 代码跑完后，产物会列在这里，点一下就打开。</p>';
+      h=mainHost?'':'<p class="ra-empty">还没有产物。分析 / 动画 / 代码跑完后，产物会列在这里，点一下就打开。</p>';
     }else{
       for(var j=0;j<items.length;j++){
         var x=items[j];
@@ -264,7 +266,6 @@ export function railArtSync(){
     for(var k=0;k<rows.length&&k<items.length;k++) rows[k].classList.toggle('on',items[k].on);
   }
   /* 徽标以**主要产物**那份数为准（对话区那批 .acard 是内置剧本时代的卡，真跑时是空的） */
-  var mainHost=railArtHost(false);
   var mainCount=mainHost?mainHost.querySelectorAll('.art-item').length:0;
   railArtBadge(mainCount||items.length);
 }

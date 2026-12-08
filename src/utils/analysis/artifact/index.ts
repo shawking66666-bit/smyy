@@ -16,7 +16,7 @@
 
 import { fetchArtifactContent, fetchArtifactObjectUrl, fetchArtifactTree } from '@/api/artifact'
 import { AGENT_ID } from '@/config'
-import { threadIdsForCase } from '@/stores/analysis'
+import { status as analysisStatus, threadIdsForCase } from '@/stores/analysis'
 import { subscribeSessionActivity } from '@/stores/notifyStream'
 import { canExportWord, exportDocLocal, docNameOf, imageArtifactPath } from '../docExport'
 import { saveBlob } from '@/api/exportDoc'
@@ -32,6 +32,9 @@ interface View extends WallState {
   /** 这张卡属于哪个会话（挂载时冻结） */
   caseId: string
 }
+
+/** 产物栏自动刷新间隔：5 分钟 */
+export const ARTIFACT_AUTO_REFRESH_MS = 5 * 60 * 1000
 
 const views = new WeakMap<HTMLElement, View>()
 /** 最近一次挂载的容器 */
@@ -56,6 +59,7 @@ function viewOf(box: HTMLElement, caseId: string): View {
 
 function paint(box: HTMLElement, v: View): void {
   ensureArtifactStyle()
+  v.generating = analysisStatus() === 'running'
   const workflowOpen = box.querySelector<HTMLDetailsElement>('.art-workflow')?.open ?? false
   box.dataset.caseId = v.caseId
   if (typeof (box as Partial<HTMLElement>).replaceChildren === 'function') updateArtifactWall(box, wallHTML(v))
@@ -102,7 +106,18 @@ export function artifactMount(el: HTMLElement | null, caseId = ''): void {
   })
   const onVisible = () => { if (!document.hidden) refresh() }
   document.addEventListener('visibilitychange', onVisible)
+  const timer = setInterval(() => {
+    if (!el.isConnected) {
+      stopWatching?.()
+      stopWatching = null
+      return
+    }
+    const view = typeof el.closest === 'function' ? el.closest('.view') : null
+    if (view && !view.classList.contains('on')) return
+    if (!document.hidden && !v.loading && sessionThreadFor(v.caseId)) refresh()
+  }, ARTIFACT_AUTO_REFRESH_MS)
   stopWatching = () => {
+    clearInterval(timer)
     unsubscribe()
     document.removeEventListener('visibilitychange', onVisible)
     el.removeEventListener('click', onFilter)
@@ -137,6 +152,11 @@ export function artifactRefresh(el?: HTMLElement | null, caseId = ''): Promise<v
   const threadId = sessionThreadFor(v.caseId)
   if (!AGENT_ID || !threadId) {
     v.loading = false
+    if (AGENT_ID && v.caseId && analysisStatus() === 'running') {
+      v.error = ''
+      paint(box, v)
+      return Promise.resolve()
+    }
     v.error = v.caseId ? '这道题的会话还没在后端建立，暂时读不到产物' : '还没有会话（先在首页发一次题）'
     paint(box, v)
     return Promise.resolve()
