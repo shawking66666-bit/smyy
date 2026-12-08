@@ -1,0 +1,152 @@
+[
+  {
+    "path": "agent/数学建模解答助手/AGENTS.md",
+    "before": 19922,
+    "after": 19986
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/交接与状态.md",
+    "before": 11990,
+    "after": 12083
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/机械事务.md",
+    "before": 0,
+    "after": 6699
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/路径与执行.md",
+    "before": 12522,
+    "after": 12765
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/references/闸门字段.md",
+    "before": 4074,
+    "after": 4110
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/SKILL.md",
+    "before": 4688,
+    "after": 4927
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-1-分析覆盖与交接审核/references/完整分析与逐问交接.md",
+    "before": 17599,
+    "after": 18133
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-1-分析覆盖与交接审核/SKILL.md",
+    "before": 7435,
+    "after": 7753
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-1-子问题契约与依赖图/SKILL.md",
+    "before": 5733,
+    "after": 5858
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-1-机理识别与模型路线比较/SKILL.md",
+    "before": 7690,
+    "after": 7688
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-代码项目骨架与命名/references/生成修复与依赖.md",
+    "before": 16725,
+    "after": 17043
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-自检运行与结果核验/references/静态检查与断言.md",
+    "before": 9327,
+    "after": 9645
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-3-自检运行与结果核验/SKILL.md",
+    "before": 3041,
+    "after": 3359
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-4-用户回传确定性核验/references/结果接收与交接.md",
+    "before": 4211,
+    "after": 4529
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-4-用户回传确定性核验/SKILL.md",
+    "before": 3516,
+    "after": 3834
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/成稿执行与交接.md",
+    "before": 11725,
+    "after": 12043
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/references/框架执行与交接.md",
+    "before": 6360,
+    "after": 6678
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-5-CUMCM论文模板/SKILL.md",
+    "before": 3751,
+    "after": 4069
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/分析动画智能体.md",
+    "before": 2339,
+    "after": 2500
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/结果接收智能体.md",
+    "before": 2534,
+    "after": 3044
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/解题代码智能体.md",
+    "before": 5973,
+    "after": 6483
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/论文初稿智能体.md",
+    "before": 3552,
+    "after": 4062
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/论文标准化智能体.md",
+    "before": 5201,
+    "after": 5711
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/论文润色智能体.md",
+    "before": 1057,
+    "after": 1140
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/质检智能体.md",
+    "before": 5840,
+    "after": 6212
+  },
+  {
+    "path": "agent/数学建模解答助手/subagents/题目解析智能体.md",
+    "before": 4815,
+    "after": 5283
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/scripts/merge_selection.py",
+    "before": 0,
+    "after": 4909
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/scripts/stage_bootstrap.py",
+    "before": 0,
+    "after": 9753
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/scripts/stage_finalize.py",
+    "before": 0,
+    "after": 14913
+  },
+  {
+    "path": "agent/数学建模解答助手/skills/mm-0-核心速查/tests/test_stage_tools.py",
+    "before": 0,
+    "after": 14830
+  }
+]

@@ -1,0 +1,53 @@
+[
+  {
+    "suite": "核心脚本",
+    "argv": [
+      "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "agent/数学建模解答助手/skills/mm-0-核心速查/tests",
+      "-p",
+      "test_*.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "tests": 12
+  },
+  {
+    "suite": "审计与路径",
+    "argv": [
+      "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests/python",
+      "-p",
+      "test_*.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "tests": 47
+  },
+  {
+    "suite": "论文与真实编译",
+    "argv": [
+      "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "scripts/verify",
+      "-p",
+      "test_paper_*.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "tests": 43
+  }
+]

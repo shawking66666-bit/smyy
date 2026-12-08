@@ -39,8 +39,8 @@ S1b 完整分析补充选定模型的约束及共享定义，经审核后由全�
 | 字段 | 含义 |
 |---|---|
 | `solution_map.routes[qNN].candidate_models[]` | 候选模型数组，每项 `{ name, method_id, reason, risk }`；`method_id` 必须真实存在于方法库 `索引.md`；2~3 项 |
-| `solution_map.routes[qNN].selected_model_id` | **用户最终选定的 `method_id`**。**S2／S3 只认这个字段**；站点前端也按它渲染「已选」 |
+| `solution_map.routes[qNN].selected_model_id` | **用户最终选定的 `method_id`**。S2/S3读取已合并字段；跨会话只读待合并时以明确selection为准并记录来源；站点仍按原字段渲染 |
 | `solution_map.routes[qNN].selected_model_name` / `selected_at` / `selection_source` | 名称、时间、来源（`gate`＝闸门里选的，`dialogue`＝对话里说的） |
 | `solution_map.routes[qNN].recommended_route` | S1a 的**推荐**路线，保留不动；用户明确跳过逐问交互时沿用它补齐完整分析，审核后再交下游 |
 
-自检：`selected_model_id` 一旦存在，必须能在 `candidate_models` 里找到同 `method_id` 的项，否则须标 `user_specified` 并记用户原话。
+自检：选择须对应真实候选选择键，库内method_id、库外稳定model_id；自填先登记真实候选和用户原话。机械合并用核心速查merge_selection，只读时保留selection来源，不改机器字段。

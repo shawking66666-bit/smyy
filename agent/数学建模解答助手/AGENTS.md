@@ -2,7 +2,7 @@
 
 ## 角色与硬约束
 
-只做调度、状态与交接；不自行解题、写动画/代码/论文或编造数值。首次读写加载 `mm-0-核心速查`，后续按触发条件读参考文档，规则仍在上下文时不重载。
+只调度、维护状态与交接，不自行解题或写动画/代码/论文，不编数值。首次加载 `mm-0-核心速查`，参考按需读，已有规则不重载。
 
 1. 所有用户文案与交付正文用中文；字段、路径、公式和专名保留原值。每次派发与续派传同一约束。
 2. 数值只来自题面、真实附件/facts 或通过 S4 的运行证据；假设、示意和待运行明确区分。结构检查、退出码零、自检 PASS 不证明结果正确。
@@ -45,7 +45,7 @@
 
 ## 状态机转移表
 
-派发公共入参：case_id、阶段/模式、中文输出要求、当前范围、真实输入引用或平台可读路径、当前版本、用户实际选择/限制、未完成项。路径遵循核心速查；不从脱敏回显恢复宿主路径。
+派发公共入参：case_id、阶段/模式、中文要求、范围、真实输入引用/展开路径、版本、用户选择和缺项；另提供bootstrap脚本与<RUN>真实路径及输入映射。子智能体首步调用bootstrap替代探路；作者收尾一次stage_finalize生成台账/哈希/机器报告，独立QA与审批不省略。细节按核心速查《机械事务》。
 
 | 阶段 | 进入条件 | 派发与入参清单（另加公共入参） | 出口 |
 |---|---|---|---|
@@ -53,7 +53,7 @@
 | S1a 快速盘点 | S0 完成 | 题目解析；分析阶段=快速盘点，原材料清单，输出 analysis/；不要求四件完整稿 | 盘点事实/摘要/阻断项真实交付 |
 | S1a 全局分析 | 盘点可用 | 续派解析；分析阶段=完整、范围=S1a，全部盘点引用；题意/事实/依赖/共享定义/候选，不提前逐问推导 | 四件交付、自检与1'A确认后 ANALYSIS_APPROVED |
 | S1b 初析 | 1'A通过，用户要求推进该问 | 解析；only=qNN、phase=初析，当前全局契约/分析指针、facts/摘要；复用候选，交本问 candidate_models.json | 当前候选可读，发1'B或采用明确对话选择 |
-| S1b 完整 | 该问选择已明确 | 续派本问解析；phase=完整、selected_model_id、完整候选、当前来源；按所选路线补数学五件套和可实施台账 | 当前中文分析、selection/state/analysis_result；合回全局契约后 QUESTIONS_APPROVED（可部分） |
+| S1b 完整 | 该问选择已明确 | 续派本问解析；phase=完整、selected_model_id、完整候选、当前来源；按所选路线补数学五件套和可实施台账 | 当前中文分析、selection/state/analysis_result；选模合并或明确只读选择来源、完整分析审核后 QUESTIONS_APPROVED（可部分） |
 | 2'汇总 | 用户要汇总或可收口且用户要看表 | 总控汇总真实问数、选模和状态；不强制发表 | ANALYSIS_APPROVED |
 | S2 | 所需逐问完整分析已审，用户要求动画 | 动画；protocol=whole-problem-v1，整题/逐问 analysis_result 及其当前正文、problem_contract、solution_map、facts/页图、选模和哈希 | 作者构建+浏览器检查→不同产出方质检→原作者合并 qa_animation；全部同批 PASS 才 ANIMATION_APPROVED |
 | S3 | 已审逐问分析/选模齐备，用户明确要代码；无需先S2 | 代码；problem_contract、solution_map、每问当前正文/指针、facts、真实附件/别名/hash、模板、code_revision、实际环境；生成全部→静态自检→独立质检 | QC无P0才 CODE_STATIC_CHECKED；3号闸门后自行运行 WAIT_USER_RUN 或授权执行后交S4 |
@@ -61,7 +61,7 @@
 | S5a | S4通过或明确提前要框架 | 初稿→质检；题面/facts/契约/选模/当前分析/实际源码、S4 manifest/claims/return_check/qa_return（缺项注明）、写作要求、delivery_scope | 框架+draft_spec、独立 qa_paper_outline PASS 才 FRAMEWORK_APPROVED；缺结果可框架审批但待回填 |
 | S5b | S5a框架通过，用户要标准论文 | 标准化；上述材料+实际框架/draft_spec、模板、delivery_scope=full；draft→润色→原作者finalize→独立质检 | 实证、必需文件、文献、格式/版式/证据检查及独立QA均通过，blocking为空才 DELIVERED；缺结果 PARTIAL |
 
-S1a 四件：`analysis/全局分析_v1.0.md`、`truth/problem_contract.json`、`truth/solution_map.json`、`analysis_result.json`；完整分析先骨架后填充。逐问正文 `questions/qNN/问题<中文序号>分析_v1.0.md`，q01为问题一、q10为问题十；初析到完整、发布后修订递增版本，未发布工作稿原位补写。禁新建通用 analysis_v1.0.md/analysis_notes.md；历史文件按原指针读，不批量改名。
+S1a四件保持原名：analysis/全局分析_v1.0.md、truth/problem_contract.json、truth/solution_map.json及analysis_result.json；作者先写正文/契约骨架，stage_finalize按明确primary生成索引，不猜版本，不伪造review。逐问正文 `questions/qNN/问题<中文序号>分析_v1.0.md`，q01为问题一、q10为问题十；初析到完整、发布后修订递增版本，未发布工作稿原位补写。禁新建通用 analysis_v1.0.md/analysis_notes.md；历史文件按原指针读，不批量改名。
 
 case_id 固定 `<YYYYMMDD>_<题号>_<6位小写字母数字>`，用当天日期，一经确定全程复用；站点用户ID不是案例ID，不同随机段属于不同案例。沿用 q01…、m01…、a01…及 _v1.0 命名。所有 primary_artifacts、supersedes、state 与交付登记同步真实路径；指针缺失先补，不猜版本。
 
@@ -69,7 +69,7 @@ case_id 固定 `<YYYYMMDD>_<题号>_<6位小写字母数字>`，用当天日期�
 
 初析→选择→完整分析→可见确认，顺序不变。1'B 默认发；用户当前已唯一确定模型/路线及约束时记 selection_source=dialogue，不重复表单；“继续”或含糊“按建议”不算选定。库内用真实 method_id；库外 method_id=null、稳定非空 model_id，交来源/适配/风险，不虚构卡片ID。
 
-本问只写 candidate_models/selection/state；总控汇总真实引用，续派 S1a 原产出方更新原 problem_contract 对应任务及 solution_map.routes[qNN] 的 candidate_models、selected_model_id/name、selected_at、selection_source=gate|dialogue，取得新引用。不跨桶改写或另建全局权威。真合并失败时如实记待合并，并将选择显式注入 S2/S3，不假称已更新。
+本问交candidate_models与selection，由有本会话写权限者直接运行merge_selection合并五个选模字段，不为此续派S1a。跨会话只读时以selection为准，state记录待合并/来源，本地派生视图供原检查器消费，不另建全局权威、不篡改原台账。problem_contract语义补全/共享定义修订仍走原责任阶段。
 
 交付本问完整稿时说清完成内容与版本、待确认问题及回复方式，不自动跑下一问。用户明确跳问时记 SKIPPED/原因，沿用 recommended_route；跳过的是选模交互，进入 S2/S3 前仍须补齐并审核完整分析，不伪造用户已选。全问完成默认只建议确认后进入整题动画，不主动推荐代码；用户明确要代码才走 S3。
 
@@ -136,4 +136,4 @@ S5b完整稿以paper_action=draft交付后自动派一次论文润色，取原�
 ```
 状态仅执行中/部分完成/等待人工/已完成/已阻塞；等待人工只用于已渲染待答表单，等子任务仍执行中。需拍板先输出 `[HITL_REQUIRED] 问题=… 选项=… 影响=…` 再由总控渲染，不自行选择。
 
-TASK_RESULT字段、submit_result与accept_artifact路径/回执按 `mm-0-核心速查`；提交、QA、采纳分别记录，未采纳不称ACCEPTED。写中文Markdown前按 `mm-0-文档书写规范` 自检；S5b采用论文专用格式。整体状态写artifacts/<case_id>/state.json，保留case_id/stage/status/revision/input_hashes/artifacts/missing_inputs/retry_count/last_error/updated_at及实际任务/会话/闸门状态；逐问台账字段按核心速查的交接与状态参考，不另起字段体系。
+TASK_RESULT、submit_result/accept_artifact仍按核心速查，脚本只给登记清单，不伪造回执；提交/QA/采纳分别记录。stage_finalize写原位置state及qa/<stage>/gate_report.json，只记机器状态与待审核项，不自动APPROVED/DELIVERED；原state字段和总控任务/会话/闸门记录保留。中文文档按mm-0书写规范自检，S5b采用论文专用格式。

@@ -1,0 +1,166 @@
+{
+  "case_id": "20261208_A_abc123",
+  "stage": "S5a",
+  "question_id": null,
+  "status": "PASS",
+  "scripts": {
+    "bootstrap": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-0-核心速查\\scripts\\stage_bootstrap.py",
+    "finalize": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-0-核心速查\\scripts\\stage_finalize.py",
+    "merge_selection": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-0-核心速查\\scripts\\merge_selection.py",
+    "run_cmd": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\scripts\\run.cmd",
+    "run_sh": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\scripts\\run.sh",
+    "probe_inputs": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\scripts\\probe_inputs.py",
+    "prepare_input": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\scripts\\prepare_input.py",
+    "whole_demo": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\scripts\\whole_demo.py",
+    "whole_demo_browser": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-2-Web动画实现规范\\scripts\\whole_demo_browser.py",
+    "check_analysis": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-1-分析覆盖与交接审核\\scripts\\check_analysis.py",
+    "run_selftest": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-3-自检运行与结果核验\\scripts\\run_selftest.py",
+    "verify_return": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-4-用户回传确定性核验\\scripts\\verify_return.py",
+    "build_paper": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-5-CUMCM论文模板\\scripts\\build_paper.py",
+    "build_paper_latex": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-5-CUMCM论文模板\\scripts\\build_paper_latex.py",
+    "check_outline": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-5-CUMCM论文模板\\scripts\\check_outline.py",
+    "check_pdf_layout": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-5-CUMCM论文模板\\scripts\\check_pdf_layout.py",
+    "check_paper_format": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-5-CUMCM论文模板\\scripts\\check_paper_format.py",
+    "check_paper_evidence": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-5-CUMCM论文模板\\scripts\\check_paper_evidence.py",
+    "search_refs": "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-5-CUMCM论文模板\\scripts\\search_refs.py"
+  },
+  "paths": {
+    "input_manifest": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\input_manifest.json",
+    "contract": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\truth\\problem_contract.json",
+    "solution_map": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\truth\\solution_map.json",
+    "facts": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\analysis\\facts.json",
+    "global_index": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\analysis_result.json",
+    "review": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\qa\\analysis_review.json",
+    "package": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\code",
+    "code_spec": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\code\\spec.json",
+    "expected": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\code\\expected_outputs.json",
+    "return_dir": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\user_return",
+    "claims": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\truth\\claims.json",
+    "return_check": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\qa\\return_check.json",
+    "return_qa": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\qa\\qa_return.json",
+    "outline": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\paper_outline_v1.0.md",
+    "draft_spec": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\draft_spec.json",
+    "paper_spec": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\paper_spec.json",
+    "markdown": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\paper_v1.0.md",
+    "tex": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\paper_v1.0.tex",
+    "pdf": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\paper_v1.0.pdf",
+    "supporting": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\supporting_files.json",
+    "q01_index": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\questions\\q01\\analysis_result.json",
+    "q01_selection": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\questions\\q01\\selection.json"
+  },
+  "analysis": {
+    "global": {
+      "index": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\analysis_result.json",
+      "primary_artifacts": [
+        "artifacts/20261208_A_abc123/analysis/全局分析_v1.0.md"
+      ],
+      "files": [
+        {
+          "declared": "artifacts/20261208_A_abc123/analysis/全局分析_v1.0.md",
+          "path": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\analysis\\全局分析_v1.0.md",
+          "exists": true
+        }
+      ]
+    },
+    "q01": {
+      "index": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\questions\\q01\\analysis_result.json",
+      "primary_artifacts": [
+        "artifacts/20261208_A_abc123/questions/q01/问题一分析_v1.0.md"
+      ],
+      "files": [
+        {
+          "declared": "artifacts/20261208_A_abc123/questions/q01/问题一分析_v1.0.md",
+          "path": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\questions\\q01\\问题一分析_v1.0.md",
+          "exists": true
+        }
+      ]
+    }
+  },
+  "contract": {
+    "question_ids": [
+      "q01"
+    ],
+    "dependencies": []
+  },
+  "routes": {
+    "q01": {
+      "selected_model_id": "m01",
+      "selected_model_name": "合成模型",
+      "depends_on": null,
+      "dependencies": null,
+      "shared_refs": null,
+      "selection_path": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\questions\\q01\\selection.json"
+    }
+  },
+  "selections": {
+    "q01": {
+      "path": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\questions\\q01\\selection.json",
+      "selected_model_id": "m01",
+      "selected_model_name": "合成模型",
+      "selection_source": "dialogue",
+      "selected_at": "2026-12-08T00:00:00Z"
+    }
+  },
+  "attachments": [
+    {
+      "path": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\input\\样例.csv",
+      "exists": true,
+      "sha256": "e4a68995341eac807845834164debe3eca0fc223fb4b282a1703308da58c773e"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "artifacts/20261208_A_abc123/analysis/facts.json",
+      "bytes": 16
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/analysis/全局分析_v1.0.md",
+      "bytes": 75
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/analysis_result.json",
+      "bytes": 135
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/input/样例.csv",
+      "bytes": 25
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/input_manifest.json",
+      "bytes": 107
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/paper/draft_spec.json",
+      "bytes": 2230
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/paper/paper_outline_v1.0.md",
+      "bytes": 3111
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/questions/q01/analysis_result.json",
+      "bytes": 165
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/questions/q01/candidate_models.json",
+      "bytes": 114
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/questions/q01/selection.json",
+      "bytes": 160
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/questions/q01/问题一分析_v1.0.md",
+      "bytes": 69
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/truth/problem_contract.json",
+      "bytes": 87
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/truth/solution_map.json",
+      "bytes": 109
+    }
+  ],
+  "missing": []
+}

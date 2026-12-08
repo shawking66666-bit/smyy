@@ -58,7 +58,7 @@ S1a 只登记候选路线、适配理由、所需数据、风险和需要确认�
 
 ## 逐问候选模型与写回（S1b，2026-10-14 加）
 
-逐问闭环初析给出 2~3 个有依据的候选，写入本会话 `questions/qNN/candidate_models.json`（每项 `name, method_id, reason, risk`，库外另含稳定 `model_id` 及来源）。总控汇总真实交接后，续派 S1a 原产出方合入原 `solution_map.routes[qNN].candidate_models`。逐问作者不直接写全局 solution_map，不跨会话写文件，也不新增另一份全局台账。
+逐问闭环初析给出 2~3 个有依据的候选，写入本会话 `questions/qNN/candidate_models.json`（每项 `name, method_id, reason, risk`，库外另含稳定 `model_id` 及来源）。通过核心速查的merge_selection直接合并本会话可写台账；跨会话只读时以真实selection为准并在state记待合并/来源，不为机械合并续派S1a、不越桶写或另建全局权威。
 
 - 库内 method_id 必须真实存在于方法库索引；库外按上述 null + 稳定 model_id 规则表示，不强套卡片；
 - 候选最好覆盖三种口味——「最小可行基线」「更贴合题目机制」「更保守稳健」——方便用户点选；

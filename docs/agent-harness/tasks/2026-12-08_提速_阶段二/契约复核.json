@@ -1,0 +1,8 @@
+{
+  "status": "PASS",
+  "backup_hashes": 123,
+  "role_frontmatter": "仅论文润色增加execute，其余值相同",
+  "protocols": "TASK_RESULT完整YAML、进度和HITL示例相同；闸门仅修改合并流程说明",
+  "controller_bytes": 19986,
+  "core_bytes": 4927
+}

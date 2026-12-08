@@ -1,0 +1,83 @@
+{
+  "case_id": "20261208_A_abc123",
+  "stage": "S5a",
+  "question_id": null,
+  "status": "PASS",
+  "scope": "deterministic_checks_only",
+  "checks": [
+    {
+      "script": "check_outline",
+      "argv": [
+        "C:\\Users\\ASUS\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe",
+        "-B",
+        "E:\\数模演易\\smyy\\agent\\数学建模解答助手\\skills\\mm-5-CUMCM论文模板\\scripts\\check_outline.py",
+        "--spec",
+        "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\draft_spec.json",
+        "--outline",
+        "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\paper_outline_v1.0.md",
+        "--draft",
+        "--out",
+        "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\qa\\S5a\\qa_paper_outline_format.json"
+      ],
+      "report": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\qa\\S5a\\qa_paper_outline_format.json",
+      "exit_code": 0,
+      "log": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\qa\\S5a\\check_outline.log",
+      "report_written": true,
+      "status": "PASS",
+      "sha256": "ff9c3511267728ec348f61b4057f6afc60d5b04fcb013ac90bf1573711414690"
+    }
+  ],
+  "blocking": [],
+  "pending_reviews": [
+    "独立质检、适用语义/目视检查及总控审批尚须按原流程核验"
+  ],
+  "artifacts": [
+    {
+      "path": "artifacts/20261208_A_abc123/paper/draft_spec.json"
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/paper/paper_outline_v1.0.md"
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/qa/S5a/check_outline.log"
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/qa/S5a/qa_paper_outline_format.json"
+    },
+    {
+      "path": "artifacts/20261208_A_abc123/state.json"
+    }
+  ],
+  "artifact_sha256": {
+    "artifacts/20261208_A_abc123/paper/draft_spec.json": "47be3ee7b5e1c96ac206af4650d60613cb1d90b4a17e3dea48bf3476d9ccf8f2",
+    "artifacts/20261208_A_abc123/paper/paper_outline_v1.0.md": "835bb0c7cf425c74f930be5cff99b296677404b98c31836f20c02b0177abd84d",
+    "artifacts/20261208_A_abc123/qa/S5a/check_outline.log": "1e56c0c6b3d72735db3ad98ddad9f0fcefd4e69607aac94471990ab6f4e2c500",
+    "artifacts/20261208_A_abc123/qa/S5a/qa_paper_outline_format.json": "ff9c3511267728ec348f61b4057f6afc60d5b04fcb013ac90bf1573711414690",
+    "artifacts/20261208_A_abc123/state.json": "e97e3f17a46c2beb9f8b0283420a741d76702c359683ae92dab1570b33fcb11d"
+  },
+  "input_sha256": {
+    "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\input_manifest.json": "71d5bb67f1a3d2433f125fa1e5f0a1e07e1c012170f4fdc68c476faea36e0f99",
+    "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\truth\\problem_contract.json": "f38032da08de49a52cffba1f4f31c2846030321866dc84fab1169bdf9463dbe9",
+    "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\truth\\solution_map.json": "4f1a5363ebf25d5226397fa53ce1f5f49aa73780a022ea3dc48dc29e49bae3ca",
+    "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\analysis\\facts.json": "52739f63193b232bff20ea0f6f87e185323e880b49287d30e57e7ee97f3ae8d9",
+    "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\analysis_result.json": "c99ecd79d8941894ac357d62b681100dfadf8913f5fef2a947ff5a0bde527e2e",
+    "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\paper_outline_v1.0.md": "835bb0c7cf425c74f930be5cff99b296677404b98c31836f20c02b0177abd84d",
+    "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\paper\\draft_spec.json": "47be3ee7b5e1c96ac206af4650d60613cb1d90b4a17e3dea48bf3476d9ccf8f2"
+  },
+  "legacy_artifacts": null,
+  "selection_merge": {
+    "status": "PASS",
+    "pending": false,
+    "source": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\truth\\solution_map.json",
+    "source_sha256": "4f1a5363ebf25d5226397fa53ce1f5f49aa73780a022ea3dc48dc29e49bae3ca",
+    "effective_solution_map": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\truth\\solution_map.json",
+    "selections": [
+      {
+        "question_id": "q01",
+        "selection": "E:\\数模演易\\smyy\\.artifacts\\阶段二合成演示\\artifacts\\20261208_A_abc123\\questions\\q01\\selection.json",
+        "sha256": "33fda09e9f5b62522c00193288b1919e04a37e9052bb125b83e0a0e724a38c8a"
+      }
+    ],
+    "reason": null
+  }
+}
