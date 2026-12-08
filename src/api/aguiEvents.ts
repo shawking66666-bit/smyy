@@ -8,11 +8,11 @@ export interface AguiEventPage {
   events: Array<{ eventSequence: number; eventType?: string; runId?: string; recordedAt?: string; payload: AguiEvent }>
 }
 export interface AguiEventWatermark { sessionId: string; nextAfterSequence: number; lastRunStartSequence?: number; latest?: boolean }
-export function fetchAguiEventWatermark(sessionId: string): Promise<AguiEventWatermark> {
-  return http.get('/api/agui-events', { sessionId, latest: 'true' }, { timeoutMs: 5000 })
+export function fetchAguiEventWatermark(sessionId: string, signal?: AbortSignal): Promise<AguiEventWatermark> {
+  return http.get('/api/agui-events', { sessionId, latest: 'true' }, { timeoutMs: 5000, signal })
 }
-export function fetchAguiEvents(sessionId: string, afterSequence: number, limit = 500): Promise<AguiEventPage> {
-  return http.get('/api/agui-events', { sessionId, afterSequence: String(afterSequence), limit: String(limit) }, { timeoutMs: 5000 })
+export function fetchAguiEvents(sessionId: string, afterSequence: number, limit = 500, signal?: AbortSignal): Promise<AguiEventPage> {
+  return http.get('/api/agui-events', { sessionId, afterSequence: String(afterSequence), limit: String(limit) }, { timeoutMs: 5000, signal })
 }
 
 /** 刷新后只读接回最近一轮；游标仅在事件已交付后推进，临时断网继续重试。 */

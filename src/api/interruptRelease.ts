@@ -22,6 +22,8 @@
 
 import { parseAguiStream, runAgui, runEventError } from '@/api/agui'
 import { listLiveInterruptIds, listPendingInterrupts } from '@/api/formInterrupt'
+import { fetchAguiEventWatermark } from '@/api/aguiEvents'
+import { isApprovalResult, recoverApprovalReceipt } from '@/api/approvalReceipt'
 import { isTransportErrorText, isReasoningPassbackError, REASONING_PASSBACK_HINT, TRANSPORT_RETRY_HINT } from '@/utils/analysis/transportError'
 import { isSessionBusyText } from '@/utils/analysis/sessionBusy'
 import type { AguiEvent, AguiResumeItem } from '@/types/agui'
@@ -353,7 +355,7 @@ export async function submitResumeCoveringAll(opts: {
   signal?: AbortSignal
   onEvent: (event: AguiEvent) => void
   /**
-   * 平台受理了这次 resume（第一个非错误事件到达 / 空流无错）。
+   * 普通表单沿用首个非错误事件回执；计划审批核对对应工具的执行结果。
    *
    * 存在理由：**回执不该等整条流**。受理后的 run 可能连跑几分钟，调用方若等
    * `submitResumeCoveringAll` 返回才交回执，卡片会一直停在「提交中…」。
@@ -379,10 +381,12 @@ export async function submitResumeCoveringAll(opts: {
   /** 只报一次「受理」：多轮补发时第一轮就该报出去 */
   let told = false
   let receiptTimer: ReturnType<typeof setTimeout> | undefined
+  let stopReceiptRecovery = (): void => {}
   const say = (): void => {
     if (told) return
     told = true
     clearTimeout(receiptTimer)
+    stopReceiptRecovery()
     onAccepted?.()
   }
 
@@ -419,10 +423,9 @@ export async function submitResumeCoveringAll(opts: {
           held.push(ev)
           return
         }
-        /* 第一个非错误事件 = 平台已经接了这个 resume（run 起来了）。契约拒绝发生在 run
-           开始**之前**，只会给 RUN_ERROR、不会有任何先导事件 —— 2026-10-19 用
-           agui_events 实证：被拒的 run 一条事件都没落库，受理的从 RUN_STARTED 开始。 */
-        if (!permission || ev.type === 'RUN_STARTED') say()
+        /* 计划审批的 RUN_STARTED 也可能紧接契约错误，要等当前工具的批准/拒绝结果。
+           普通表单保持原有事件回执，审批结果还可以从持久事件独立核对。 */
+        if (!permission || isApprovalResult(ev, answer, payload.approved as boolean)) say()
         onEvent(ev)
       }, requestSignal)
       if (!error) {
@@ -477,18 +480,41 @@ export async function submitResumeCoveringAll(opts: {
     const requestSignal = receiptController && signal
       ? AbortSignal.any([signal, receiptController.signal])
       : receiptController?.signal ?? signal
+    const recoveryController = permission ? new AbortController() : undefined
+    stopReceiptRecovery = () => recoveryController?.abort()
+    const recoverySignal = recoveryController && requestSignal
+      ? AbortSignal.any([requestSignal, recoveryController.signal])
+      : recoveryController?.signal
+    const watermark = permission
+      ? await fetchAguiEventWatermark(threadId, requestSignal).catch(() => null)
+      : null
     if (receiptController) receiptTimer = setTimeout(() => receiptController.abort(), RELEASE_TIMEOUT_MS)
+    if (recoverySignal && watermark?.latest === true && Number.isFinite(watermark.nextAfterSequence)) {
+      void recoverApprovalReceipt({
+        threadId, runId, interruptId: answer, approved: payload.approved as boolean,
+        afterSequence: watermark.nextAfterSequence, signal: recoverySignal,
+        onAccepted: say,
+      })
+    }
     const r = await submitRound(requestSignal).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error ?? '')
       if (!told && !!waitForIdle && isSessionBusyText(message)) {
         return { error: message, repaired: false, degraded, held: [] }
+      }
+      if (permission && told && !signal?.aborted
+        && (isTransportErrorText(message) || error instanceof TypeError)) {
+        // 审批已消费，连接断开后交回调用方按原会话跟随，不能再次显示待审批卡。
+        return { error: '', repaired: false, degraded, held: [] }
       }
       if (!permission || told) throw error
       const reason = receiptController?.signal.aborted
         ? '没有收到审批受理回执，请核对当前会话后重试'
         : message || '审批请求失败'
       return { error: reason, repaired: false, degraded, held: [] }
-    }).finally(() => clearTimeout(receiptTimer))
+    }).finally(() => {
+      clearTimeout(receiptTimer)
+      recoveryController?.abort()
+    })
     if (!r.error) {
       r.held.forEach(onEvent)
       return { error: '', repaired: r.repaired, degraded }

@@ -312,7 +312,11 @@ test('S1 计划审批被拒收后仍可重试，批准或拒绝只回答这一�
     if (env.requests.length === 2) return sse([
       { type: 'RUN_ERROR', message: `RunAgentInput.resume must cover all open interrupts. missing=[${otherId}], unknown=[]` },
     ])
-    return sse([{ type: 'RUN_STARTED' }, success])
+    return sse([
+      { type: 'RUN_STARTED' },
+      { type: 'TOOL_CALL_RESULT', toolCallId: 'plan-call', content: 'Permission denied by user' },
+      success,
+    ])
   }
   const decisions = [true, false]
   const receipts = []
@@ -323,6 +327,7 @@ test('S1 计划审批被拒收后仍可重试，批准或拒绝只回答这一�
       onGate: async (spec, receipt) => {
         assert.equal(spec.planApproval, true)
         assert.equal(spec.message, '请批准执行 S1a')
+        assert.ok(receipts.length < decisions.length, '审批回执未确认时应终止测试，避免无限重试')
         receipts.push(receipt)
         return { approved: decisions[receipts.length - 1] }
       },

@@ -27,6 +27,7 @@ const mocks = {
       get: async (protoId, signal) => globalThis.__oc.detail(protoId, signal),
       dicts: async () => ({ categories: [], problemTypes: [], problemCodes: [], yearMin: 1985, yearMax: 2026 })
     }`,
+  '@/utils/memberPayment': `export const casePaymentLabel = () => '登录后查看'`,
 }
 
 const bundled = await build({

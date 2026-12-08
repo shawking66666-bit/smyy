@@ -1808,7 +1808,7 @@ async function verifyResumeAcceptedByBackend(
  * 回执边界（2026-10-19 修正）：**回执 = run 起来了**，不是流跑完了。早先这里
  * `await submitResumeCoveringAll(...)`，而那个函数会一直读到 SSE 收尾 —— 受理后的
  * run 可能连跑几分钟，卡片就被「提交中…」钉在那儿（实测 11:46:50 已受理、11:49 还在转）。
- * 现在只等第一个非错误事件（RUN_STARTED），其余交给 tail 在后台收尾。
+ * 普通表单等待事件回执，计划审批等待对应工具结果，其余交给 tail 在后台收尾。
  */
 async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec): Promise<GateSubmitResult> {
   stopConversationRecovery()
@@ -1860,7 +1860,9 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
        cancelled），查不到就退回只答这一条；仍被拒时再从后端报错里的 missing 补一次。 */
     /* 从这里到流收尾/跟随结束，本地没有 waiter 会画闸门 ⇒ 守望层必须能扫（见 adoptedBusy） */
     enterAdopted()
-    const beforeWatermarkPromise = fetchAguiEventWatermark(a.threadId).catch(() => null)
+    const beforeWatermarkPromise = spec.planApproval
+      ? Promise.resolve(null)
+      : fetchAguiEventWatermark(a.threadId).catch(() => null)
     /** 提交撞上「会话正忙」排过队 —— 回执时钟要跟着顺延，见下方 which 的循环 */
     let queued = false
     const work = submitResumeCoveringAll({
@@ -1952,6 +1954,14 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
         acceptedOnce.then(() => 'accepted' as const),
         work.then((r) => (r.error ? ('failed' as const) : ('done' as const))),
         sleep(RECEIPT_TIMEOUT_MS).then(() => 'timeout' as const),
+      ])
+    }
+    if (which === 'timeout' && spec.planApproval) {
+      // 审批提交器包含提交前水位读取和独立受理期限，只接受其精确工具结果回执。
+      // 通用的会话运行中/水位推进旁证可能来自其他轮次，不能用于批准执行计划。
+      which = await Promise.race([
+        acceptedOnce.then(() => 'accepted' as const),
+        work.then((r) => (r.error ? ('failed' as const) : ('done' as const))),
       ])
     }
     if (scopeSignal.aborted) return { ok: false, reason: '本页已停止接收，确认可回原会话核对' }
