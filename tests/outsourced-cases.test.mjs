@@ -19,12 +19,21 @@ const root = path.resolve(import.meta.dirname, '..')
 
 const mocks = {
   '@/api/outsourcedCases': `
+    export const CASE_DETAIL_SECTIONS = ['guide','animation','code','result','original','attachment']
     export const outsourcedCaseApi = {
       list: async (admin) => {
         globalThis.__oc.calls.push(admin)
         return globalThis.__oc.next(admin)
       },
       get: async (protoId, signal) => globalThis.__oc.detail(protoId, signal),
+      getSection: async (protoId, section, signal) => {
+        globalThis.__oc.sections.push([protoId, section])
+        return globalThis.__oc.section(protoId, section, signal)
+      },
+      getReplay: async (url, signal) => {
+        globalThis.__oc.replays.push(url)
+        return globalThis.__oc.replay(url, signal)
+      },
       dicts: async () => ({ categories: [], problemTypes: [], problemCodes: [], yearMin: 1985, yearMax: 2026 })
     }`,
   '@/utils/memberPayment': `export const casePaymentLabel = () => '登录后查看'`,
@@ -33,7 +42,7 @@ const mocks = {
 const bundled = await build({
   stdin: {
     contents: `
-      export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases } from '@/stores/outsourcedCases';
+      export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases, caseDetail, ensureCaseDetail, ensureCaseSection, ensureCaseReplay, invalidateCaseDetail } from '@/stores/outsourcedCases';
       export { applyCaseDicts, applyCaseLibrary, CATS, TYPES, pcardHTML, loadCarouselCovers } from '@/legacy/prototype/home';
       export { coverThumbnail, restoreOriginalCover } from '@/utils/coverThumbnail';
       export { createPinia, setActivePinia } from 'pinia';
@@ -312,4 +321,42 @@ test('首屏公共列表失败后的自动补拉不会覆盖已加载的管理�
   await mod.loadOutsourcedCases(true)
   assert.equal(timers.size, 0, '进入管理端应取消公共列表自动补拉定时器')
   assert.deepEqual(mod.outsourcedCases(), [{ protoId: 'p-admin-ok' }])
+})
+
+test('详情只取 meta，section 按 protoId:section 单飞，复现优先 replayUrl', async () => {
+  globalThis.__oc = {
+    sections: [],
+    replays: [],
+    detail: async id => ({
+      protoId: id, title: '分段案例', version: 7, hasGuide: true,
+      videoUrl: '/case-files/p9/video/a.mp4', videoName: 'a.mp4',
+      replayUrl: '/case-files/p9/replay/r.html',
+    }),
+    section: async (id, section) => ({
+      protoId: id, section, version: 7,
+      guideFilesJson: '[{"name":"guide.md","text":"guide-body"}]',
+    }),
+    replay: async url => `<html>${url}</html>`,
+  }
+
+  const detail = await mod.ensureCaseDetail('p9')
+  assert.equal(detail.guideFilesJson, null, 'meta 请求不应顺带拉正文')
+  assert.equal(detail.videoFile.name, 'a.mp4', 'videoUrl/videoName 还原成老 videoFile')
+  assert.equal(detail.videoFile.path, 'p9/video/a.mp4')
+
+  const [first, second] = await Promise.all([
+    mod.ensureCaseSection('p9', 'guide'),
+    mod.ensureCaseSection('p9', 'guide'),
+  ])
+  assert.deepEqual(globalThis.__oc.sections, [['p9', 'guide']], '并发的同键 section 只打一次接口')
+  assert.equal(first, second)
+  assert.match(mod.caseDetail('p9').guideFilesJson, /guide-body/)
+
+  assert.equal(await mod.ensureCaseReplay('p9'), '<html>/case-files/p9/replay/r.html</html>')
+  assert.deepEqual(globalThis.__oc.replays, ['/case-files/p9/replay/r.html'])
+
+  mod.invalidateCaseDetail('p9')
+  assert.equal(mod.caseDetail('p9'), null, '失效同时清掉 meta/section/replay')
+  assert.equal(await mod.ensureCaseReplay('p9'), '<html>/case-files/p9/replay/r.html</html>')
+  assert.equal(globalThis.__oc.replays.length, 2, '失效后旧 URL 缓存不能继续命中')
 })

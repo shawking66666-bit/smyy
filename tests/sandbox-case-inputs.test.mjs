@@ -13,7 +13,7 @@ const executeRun = view.slice(view.indexOf('async function executeRun('), view.l
 const bundle = await build({
   stdin: {
     contents: `${inputs}
-      export function createLoader({ ApiError, ensureCaseDetail, outsourcedCase, caseDataList, handoff, protoId, fetch, append }) {
+      export function createLoader({ ApiError, ensureCaseInputs, outsourcedCase, caseDataList, handoff, protoId, fetch, append }) {
         ${runtime}
         return { currentCaseInputs, loadCaseData }
       }
@@ -133,7 +133,7 @@ test('case execution loads replacement attachment bytes at its original filename
     handoff: { value: { source: 'case' } },
     caseDataList: { value: [oldFile, { name: '已删除.csv', url: '/deleted', size: 1 }] },
     outsourcedCase: () => ({ attachmentFilesJson: JSON.stringify([oldFile]) }),
-    ensureCaseDetail: async (caseId, requestSignal) => {
+    ensureCaseInputs: async (caseId, requestSignal) => {
       assert.equal(caseId, 'p3')
       assert.equal(requestSignal, signal)
       return { attachmentFilesJson: JSON.stringify([{ name, url: freshUrl, size: bytes.length }]) }
@@ -161,7 +161,7 @@ test('built-in case uses its handoff if the case library returns 404', async () 
     handoff: { value: { source: 'case' } },
     caseDataList: { value: files },
     outsourcedCase: () => null,
-    ensureCaseDetail: async () => { throw new ApiError() },
+    ensureCaseInputs: async () => { throw new ApiError() },
   })
   assert.deepEqual(await currentCaseInputs(new AbortController().signal), files)
 })
@@ -174,7 +174,7 @@ test('case outside the loaded grid page still resolves its current attachment li
     handoff: { value: { source: 'assistant' } },
     caseDataList: { value: [] },
     outsourcedCase: () => null,
-    ensureCaseDetail: async id => { requested.push(id); return { attachmentFilesJson: JSON.stringify(files) } },
+    ensureCaseInputs: async id => { requested.push(id); return { attachmentFilesJson: JSON.stringify(files) } },
   })
   assert.deepEqual(await currentCaseInputs(new AbortController().signal), [{ ...files[0], origin: 'attachment' }])
   assert.deepEqual(requested, ['p39'])

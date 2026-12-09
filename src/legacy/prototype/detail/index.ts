@@ -9,7 +9,7 @@ import { runtime, state } from '../shared/state'
 import { performCaseCodeCopy } from './copyCode'
 import { PROBLEMS } from '../data/problems'
 import { ICON } from '../data/ui'
-import { caseDetail, outsourcedCaseError } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseInputs, ensureCaseSection, outsourcedCaseError } from '@/stores/outsourcedCases'
 import { groupCaseCodeFiles } from '@/utils/caseCodeGroups'
 import { caseInputFiles } from '@/data/caseInputs'
 import { bindReplaySandbox } from '@/utils/replaySandbox'
@@ -29,6 +29,27 @@ export * from './code'
 export * from './result'
 
 let detailContext = null;
+
+/* tab → section 映射：默认 tab 只取这一段，切 tab 时再取。video 来自 meta，无需 section。 */
+var TAB_SECTIONS={ guide:'guide', anim:'animation', code:'code', result:'result', original:'original' };
+var SECTION_FLAGS={ guide:'hasGuide', animation:'hasAnimation', code:'hasCode', result:'hasResult', original:'hasOriginal' };
+function tabHasContent(tab,managed){
+  if(!managed) return false;
+  if(tab==='guide') return !!(managed.guideHtml||managed.guideFilesJson);
+  if(tab==='anim') return !!(managed.animationHtml||managed.animationSegmentsJson);
+  if(tab==='code') return !!(managed.codeText||managed.codeFilesJson);
+  if(tab==='result') return !!(managed.resultHtml||managed.resultFilesJson);
+  if(tab==='original') return !!managed.originalFilesJson;
+  return true;
+}
+function tabNeedsSection(tab,managed){
+  var section=TAB_SECTIONS[tab];
+  if(!section) return false;
+  if(tabHasContent(tab,managed)) return false;
+  /* 没有 hasXxx 标记说明是旧后端快照（正文已在 meta 里），不必再打 section 接口。 */
+  var flag=SECTION_FLAGS[section];
+  return !!(managed&&managed[flag]);
+}
 
 export function setDetailTab(t){
   if(state.detailTab===t && $('panel-'+t).classList.contains('on')) return;
@@ -98,6 +119,7 @@ function codeStepMeta(file){
 }
 
 function hasOriginalFiles(managed){
+  if(managed&&managed.hasOriginal) return true;
   try{
     var parsed=JSON.parse(managed&&managed.originalFilesJson||'[]');
     return Array.isArray(parsed)&&parsed.some(function(file){
@@ -120,15 +142,37 @@ function renderDetailTabPanel(tab){
       tag:resultDetail.tag||'',
       cat:resultDetail.category||'',
     }:null);
-    if(standalonePanel&&resultProblem){
+    if(!standalonePanel||!resultProblem) return;
+    var paintStandalone=function(){
+      var detail=caseDetail(state.detailId)||resultDetail;
       resetDlvTab();
-      standalonePanel.innerHTML=renderUnifiedResultPanel(resultProblem,resultDetail);
+      standalonePanel.innerHTML=renderUnifiedResultPanel(resultProblem,detail);
       if(typeof wireResultFiles==='function') wireResultFiles(standalonePanel);
+    };
+    if(tabNeedsSection('result',resultDetail)&&typeof ensureCaseSection==='function'){
+      void ensureCaseSection(state.detailId,'result').then(paintStandalone,paintStandalone);
+      return;
     }
+    paintStandalone();
     return;
   }
   if(ctx.renderedTabs.has(tab)) return;
   ctx.renderedTabs.add(tab);
+  var p=ctx.problem, managed=ctx.managed;
+  if(tabNeedsSection(tab,managed)&&typeof ensureCaseSection==='function'){
+    var paint=function(){
+      if(detailContext===ctx&&state.detailTab===tab) renderTabContent(tab);
+    };
+    void ensureCaseSection(p.id,TAB_SECTIONS[tab]).then(paint,paint);
+    return;
+  }
+  renderTabContent(tab);
+}
+
+/* 真正把已到位的正文画进面板；section 异步到位后由上面的 paint 再调一次。 */
+function renderTabContent(tab){
+  var ctx=detailContext;
+  if(!ctx) return;
   var p=ctx.problem, managed=ctx.managed;
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
      样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
@@ -286,7 +330,9 @@ export function openMicrogridReplay(replayHtml){
   var frame=$('microgrid-replay-frame') as HTMLIFrameElement | null;
   if(!box||!frame) return;
   unbindReplaySandbox?.();
-  unbindReplaySandbox=bindReplaySandbox(frame,function(request){
+  unbindReplaySandbox=bindReplaySandbox(frame,async function(request){
+    /* 复现里点「在沙箱运行」时才需要输入清单：此刻再取 result/attachment 两段。 */
+    if(typeof ensureCaseInputs==='function') await ensureCaseInputs(state.detailId);
     gotoSandboxCode({
       files:request.files,
       codeName:request.codeName,

@@ -143,7 +143,7 @@ test('wireResultFiles defers CSV fetch until IntersectionObserver reports inters
     '../shared/state': 'export const state={detailId:"test-case"}; export const runtime={};',
     '../data/problems': 'export const PROBLEMS=[];',
     '../data/ui': 'export const ART={},ICON={},SUP_COLOR={},SUP_GROUPS=[],SUP_ICON={};',
-    '@/stores/outsourcedCases': 'export const caseDetail=()=>null; export const ensureCaseDetail=async()=>null;',
+    '@/stores/outsourcedCases': 'export const caseDetail=()=>null; export const ensureCaseDetail=async()=>null; export const ensureCaseSection=async()=>null;',
     '@/data/caseInputs': 'export const caseInputFiles=()=>[];',
     'file-saver': 'export const saveAs=()=>{};',
     'html2pdf.js': 'export default ()=>{};',

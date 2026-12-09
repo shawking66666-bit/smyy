@@ -16,6 +16,9 @@ async function loadArchiveBuilder() {
     write: false,
     format: 'esm',
     platform: 'node',
+    define: {
+      'import.meta.env': JSON.stringify({ BASE_URL: '/', VITE_AUTH_MODE: 'local' }),
+    },
     plugins: [
       {
         name: 'alias-at',
@@ -112,7 +115,7 @@ test('buildCaseMaterialArchive packages all case categories cleanly and excludes
 })
 
 test('buildCaseMaterialArchive omits empty folders, deduplicates collisions, and aborts on HTTP error or empty case', async (t) => {
-  assert.equal(hasCaseMaterialFiles({ protoId: 'p9' }), false)
+  assert.equal(await hasCaseMaterialFiles({ protoId: 'p9' }), false)
   const managed = {
     protoId: 'p9',
     title: 'a/b:c',
@@ -121,7 +124,7 @@ test('buildCaseMaterialArchive omits empty folders, deduplicates collisions, and
       { name: '../dup.md', text: 'two' },
     ]),
   }
-  assert.equal(hasCaseMaterialFiles(managed), true)
+  assert.equal(await hasCaseMaterialFiles(managed), true)
   const result = await buildCaseMaterialArchive(managed)
   assert.equal(result.fileName, 'a_b_c_案例资料.zip')
   const zip = await JSZip.loadAsync(await result.blob.arrayBuffer())
@@ -172,7 +175,7 @@ test('result panel removes paper and data download buttons while keeping support
     '../shared/state': 'export const state={detailId:"test-case"}; export const runtime={};',
     '../data/problems': 'export const PROBLEMS=[];',
     '../data/ui': 'export const ART={paper:{icon:""}},ICON={};',
-    '@/stores/outsourcedCases': 'export const caseDetail=()=>null; export const ensureCaseDetail=async()=>null;',
+    '@/stores/outsourcedCases': 'export const caseDetail=()=>null; export const ensureCaseDetail=async()=>null; export const ensureCaseSection=async()=>null;',
     '@/data/caseInputs': 'export const caseInputFiles=()=>[{name:"input.csv",url:"/case-files/p1/result/data/input.csv",size:1024,origin:"data"}];',
     'file-saver': 'export const saveAs=()=>{};',
     'html2pdf.js': 'export default ()=>{};',

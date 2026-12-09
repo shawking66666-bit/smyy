@@ -390,7 +390,7 @@ async function downloadCurrentCasePack(): Promise<void> {
   casePackProgress.value = '检查资料…'
   try {
     const detail = caseDetail(protoId) || (await ensureCaseDetail(protoId))
-    if (!detail || !hasCaseMaterialFiles(detail)) {
+    if (!detail || !(await hasCaseMaterialFiles(detail))) {
       toastTip('当前案例暂无可打包下载的资料')
       return
     }

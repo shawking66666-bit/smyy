@@ -1,11 +1,17 @@
 import { computed, ref } from 'vue'
 
 import {
+  CASE_DETAIL_SECTIONS,
   outsourcedCaseApi,
+  type CaseDetailMeta,
+  type CaseDetailSection,
   type CaseDicts,
+  type CaseSectionPayload,
   type OutsourcedCase,
   type OutsourcedCaseCard,
 } from '@/api/outsourcedCases'
+import { invalidateCaseInputParseCache } from '@/data/caseInputs'
+import { invalidateCaseMaterialParseCache, invalidateCaseMaterialArchiveCache } from '@/utils/caseMaterialArchive'
 
 const cases = ref<OutsourcedCaseCard[]>([])
 const publicCards = ref<Record<string, OutsourcedCaseCard>>({})
@@ -97,74 +103,230 @@ export function outsourcedCases(): OutsourcedCaseCard[] {
   return cases.value
 }
 
-/**
- * 详情按需加载（2026-11-19 列表瘦身后必需）：列表不再带正文，
- * 管理页编辑、详情页渲染、沙盒附件清单都从这里拿全量 CaseView。
- *
- * <p>单飞：同一 protoId 的并发调用共用同一个请求；成功后写入缓存，
- * 之后同步读取走 caseDetail()，避免每次渲染都打详情接口。</p>
- */
-/* 用响应式对象而非普通 Map：沙盒/工作台的 computed 读 caseDetail()，
-   详情异步加载完成后这些计算属性要能自动重算。 */
-const detailCache = ref<Record<string, OutsourcedCase>>({})
-const detailPending = new Map<string, Promise<OutsourcedCase>>()
+/* ================= 详情：meta + section 分层缓存 =================
+   `GET /cases/{id}` 现在只返回 lean 元数据，正文按 6 个 section 单独取。
+   caseDetail() 仍返回同步可读的「合并视图」，老消费点不用整体改写；
+   ensureCaseDetail() 只拉 meta，正文由 ensureCaseSection() 按 protoId:section 单飞。 */
+const metaCache = ref<Record<string, CaseDetailMeta>>({})
+const sectionCache = ref<Record<string, Partial<Record<CaseDetailSection, CaseSectionPayload>>>>({})
+const metaPending = new Map<string, Promise<CaseDetailMeta>>()
+const sectionPending = new Map<string, Promise<CaseSectionPayload>>()
+const metaGenerations = new Map<string, number>()
+const sectionGenerations = new Map<string, number>()
 
-export function caseDetail(protoId: string | null | undefined): OutsourcedCase | null {
-  if (!protoId) return null
-  return detailCache.value[String(protoId)] ?? null
+const SECTION_FIELDS: Record<CaseDetailSection, readonly string[]> = {
+  guide: ['guideHtml', 'guideFilesJson'],
+  animation: ['animationHtml', 'animationSegmentsJson'],
+  code: ['codeText', 'codeFilesJson'],
+  result: ['resultHtml', 'resultFilesJson'],
+  original: ['originalFilesJson'],
+  attachment: ['attachmentFilesJson'],
 }
 
+/* 合并视图里正文字段一律有值（null 代表尚未加载），避免 archive 把空壳误判成完整详情。 */
+const DETAIL_DEFAULTS: Record<string, null> = {
+  guideHtml: null, guideFilesJson: null, guideFileName: null,
+  animationHtml: null, animationSegmentsJson: null, animationFileName: null,
+  codeText: null, codeFilesJson: null, codeFileName: null,
+  resultHtml: null, resultFilesJson: null, resultFileName: null,
+  originalFilesJson: null, attachmentFilesJson: null,
+  replayHtml: null, replayFileName: null,
+}
+
+/** meta 只给 videoUrl/videoName；还原成老代码认识的 videoFile（path 仍是 /case-files/ 之前的相对路径）。 */
+function videoFileFromMeta(meta: CaseDetailMeta): OutsourcedCase['videoFile'] {
+  if (meta.videoFile) return meta.videoFile
+  const raw = typeof meta.videoUrl === 'string' ? meta.videoUrl.trim() : ''
+  if (!raw) return null
+  const path = raw.startsWith('/case-files/')
+    ? raw.slice('/case-files/'.length)
+    : raw.replace(/^\/+/, '')
+  const name = meta.videoName || path.split('/').filter(Boolean).pop() || '讲解视频.mp4'
+  return { name, path, size: 0 }
+}
+
+function mergedCaseDetail(id: string): OutsourcedCase | null {
+  const meta = metaCache.value[id]
+  if (!meta) return null
+  const merged: Record<string, unknown> = {
+    ...meta,
+    ...DETAIL_DEFAULTS,
+    videoFile: videoFileFromMeta(meta),
+  }
+  const loaded = sectionCache.value[id] ?? {}
+  for (const section of CASE_DETAIL_SECTIONS) {
+    const payload = loaded[section]
+    if (!payload) continue
+    for (const field of SECTION_FIELDS[section]) {
+      const value = (payload as unknown as Record<string, unknown>)[field]
+      if (value !== undefined && value !== null) merged[field] = value
+    }
+  }
+  merged.hasVideo = !!merged.videoFile || !!meta.hasVideo
+  merged.hasGuide = !!meta.hasGuide || !!(merged.guideHtml || merged.guideFilesJson)
+  merged.hasAnimation = !!meta.hasAnimation || !!(merged.animationHtml || merged.animationSegmentsJson)
+  merged.hasCode = !!meta.hasCode || !!(merged.codeText || merged.codeFilesJson)
+  merged.hasResult = !!meta.hasResult || !!(merged.resultHtml || merged.resultFilesJson)
+  merged.hasReplay = !!meta.hasReplay || !!meta.replayUrl || !!merged.replayHtml
+  merged.hasOriginal = !!meta.hasOriginal || !!merged.originalFilesJson
+  return merged as unknown as OutsourcedCase
+}
+
+/* 计算属性而不是每次新建普通对象：section 到位后依赖 caseDetail() 的 computed 要能自动重算。 */
+const detailView = computed<Record<string, OutsourcedCase>>(() => {
+  const out: Record<string, OutsourcedCase> = {}
+  for (const id of Object.keys(metaCache.value)) {
+    const detail = mergedCaseDetail(id)
+    if (detail) out[id] = detail
+  }
+  return out
+})
+
+/** 同步读取已合并的详情；未加载 / 只加载了 meta 时对应正文为 null。 */
+export function caseDetail(protoId: string | null | undefined): OutsourcedCase | null {
+  if (!protoId) return null
+  return detailView.value[String(protoId)] ?? null
+}
+
+/** 只加载 lean 元数据；返回合并视图是为了让老调用方无需改类型。 */
 export function ensureCaseDetail(
   protoId: string | null | undefined,
   signal?: AbortSignal,
 ): Promise<OutsourcedCase> {
   const id = String(protoId ?? '').trim()
   if (!id) return Promise.reject(new Error('缺少案例编号'))
-  const cached = detailCache.value[id]
+  const cached = detailView.value[id]
   if (cached) return Promise.resolve(cached)
-  const inflight = detailPending.get(id)
-  if (inflight) return inflight
-  const job = outsourcedCaseApi
+  const inflight = metaPending.get(id)
+  if (inflight) return inflight.then(() => detailView.value[id]!)
+  const generation = metaGenerations.get(id) ?? 0
+  let job: Promise<CaseDetailMeta>
+  job = outsourcedCaseApi
     .get(id, signal)
-    .then((detail) => {
-      detailCache.value[id] = detail
-      return detail
+    .then((meta) => {
+      if ((metaGenerations.get(id) ?? 0) === generation) {
+        metaCache.value = { ...metaCache.value, [id]: meta }
+      }
+      return meta
     })
     .finally(() => {
-      detailPending.delete(id)
+      if (metaPending.get(id) === job) metaPending.delete(id)
     })
-  detailPending.set(id, job)
+  metaPending.set(id, job)
+  return job.then(() => detailView.value[id] ?? mergedCaseDetail(id)!)
+}
+
+/** 单个 section 单飞；同一 protoId:section 的并发调用共用一次请求。 */
+export function ensureCaseSection(
+  protoId: string | null | undefined,
+  section: CaseDetailSection,
+  signal?: AbortSignal,
+): Promise<CaseSectionPayload | null> {
+  const id = String(protoId ?? '').trim()
+  if (!id || !CASE_DETAIL_SECTIONS.includes(section)) return Promise.resolve(null)
+  if (sectionCache.value[id]?.[section]) return Promise.resolve(sectionCache.value[id][section]!)
+  const key = `${id}:${section}`
+  const inflight = sectionPending.get(key)
+  if (inflight) return inflight
+  const generation = sectionGenerations.get(key) ?? 0
+  let job: Promise<CaseSectionPayload>
+  job = outsourcedCaseApi
+    .getSection(id, section, signal)
+    .then((payload) => {
+      if ((sectionGenerations.get(key) ?? 0) === generation) {
+        sectionCache.value = {
+          ...sectionCache.value,
+          [id]: { ...(sectionCache.value[id] ?? {}), [section]: payload },
+        }
+      }
+      return payload
+    })
+    .finally(() => {
+      if (sectionPending.get(key) === job) sectionPending.delete(key)
+    })
+  sectionPending.set(key, job)
   return job
 }
 
-/** 后台改过正文 / 置顶后清掉详情缓存，避免编辑弹窗与详情页继续显示旧正文。 */
-export function invalidateCaseDetail(protoId?: string): void {
-  if (protoId) {
-    delete detailCache.value[String(protoId)]
-    invalidateCaseReplay(protoId)
-    return
-  }
-  detailCache.value = {}
-  invalidateCaseReplay()
+/** 一次取回多个 section（编辑回填、打包下载这类需要全量内容的场景）。 */
+export async function ensureCaseSections(
+  protoId: string | null | undefined,
+  sections: readonly CaseDetailSection[] = CASE_DETAIL_SECTIONS,
+  signal?: AbortSignal,
+): Promise<OutsourcedCase | null> {
+  const id = String(protoId ?? '').trim()
+  if (!id) return null
+  /* 某个 section 404 / 老后端没实现时不拖垮其余正文；已到位的分段照常合并。 */
+  await Promise.all([...new Set(sections)].map(section =>
+    ensureCaseSection(id, section, signal).catch(() => null),
+  ))
+  return caseDetail(id)
 }
 
-/** 保存正文后刷新：详情缓存换新的，列表卡片只更新卡片字段（正文不再进列表）。 */
+/** 沙箱数据入口只需要 result/attachment 两段，不要为了输入框把全量正文拉回来。 */
+export async function ensureCaseInputs(
+  protoId: string | null | undefined,
+  signal?: AbortSignal,
+): Promise<OutsourcedCase | null> {
+  const detail = await ensureCaseDetail(protoId, signal)
+  if (!detail) return null
+  const wanted: CaseDetailSection[] = []
+  if (detail.hasResult && !detail.resultFilesJson) wanted.push('result')
+  if (detail.hasAttachment && !detail.attachmentFilesJson) wanted.push('attachment')
+  if (wanted.length) await ensureCaseSections(detail.protoId, wanted, signal)
+  return caseDetail(detail.protoId)
+}
+
+/** 后台改过正文 / 置顶后清掉 meta、section、复现与解析缓存。 */
+export function invalidateCaseDetail(protoId?: string): void {
+  if (protoId) {
+    const id = String(protoId)
+    metaGenerations.set(id, (metaGenerations.get(id) ?? 0) + 1)
+    metaPending.delete(id)
+    metaCache.value = Object.fromEntries(Object.entries(metaCache.value).filter(([key]) => key !== id))
+    sectionCache.value = Object.fromEntries(Object.entries(sectionCache.value).filter(([key]) => key !== id))
+    for (const section of CASE_DETAIL_SECTIONS) {
+      const key = `${id}:${section}`
+      sectionGenerations.set(key, (sectionGenerations.get(key) ?? 0) + 1)
+      sectionPending.delete(key)
+    }
+    invalidateCaseReplay(id)
+    invalidateCaseMaterialArchiveCache(id)
+    invalidateCaseInputParseCache()
+    invalidateCaseMaterialParseCache()
+    return
+  }
+  metaGenerations.clear()
+  sectionGenerations.clear()
+  metaPending.clear()
+  sectionPending.clear()
+  metaCache.value = {}
+  sectionCache.value = {}
+  invalidateCaseReplay()
+  invalidateCaseMaterialArchiveCache()
+  invalidateCaseInputParseCache()
+  invalidateCaseMaterialParseCache()
+}
+
+/** 保存正文后刷新：meta 与正文都换位，列表卡片只更新卡片字段（正文不进列表）。 */
 export async function refreshCaseMaterials(protoId: string): Promise<void> {
-  const updated = await outsourcedCaseApi.get(protoId)
-  detailCache.value[protoId] = updated
+  invalidateCaseDetail(protoId)
+  const updated = await ensureCaseDetail(protoId)
+  await ensureCaseSections(protoId)
+  const detail = caseDetail(protoId) ?? updated
   const index = cases.value.findIndex(item => item.protoId === protoId)
   if (index >= 0) {
     const card = cases.value[index]
     cases.value = cases.value.map((item, position) => position === index
-      ? { ...card, title: updated.title, summary: updated.summary, coverImage: updated.coverImage,
-          pinned: updated.pinned, visible: updated.visible, status: updated.status, version: updated.version,
-          hasVideo: !!updated.videoFile,
-          hasGuide: !!updated.guideHtml || !!updated.guideFilesJson,
-          hasAnimation: !!updated.animationHtml || !!updated.animationSegmentsJson,
-          hasCode: !!updated.codeText || !!updated.codeFilesJson,
-          hasResult: !!updated.resultHtml || !!updated.resultFilesJson,
-          hasReplay: !!updated.replayHtml || !!updated.replayFileName,
-          hasOriginal: !!updated.originalFilesJson }
+      ? { ...card, title: detail.title, summary: detail.summary, coverImage: detail.coverImage,
+          pinned: detail.pinned, visible: detail.visible, status: detail.status, version: detail.version,
+          hasVideo: !!detail.videoFile,
+          hasGuide: !!detail.guideHtml || !!detail.guideFilesJson,
+          hasAnimation: !!detail.animationHtml || !!detail.animationSegmentsJson,
+          hasCode: !!detail.codeText || !!detail.codeFilesJson,
+          hasResult: !!detail.resultHtml || !!detail.resultFilesJson,
+          hasReplay: !!detail.replayUrl || !!detail.replayHtml,
+          hasOriginal: !!detail.originalFilesJson }
       : item)
   }
 }
@@ -222,35 +384,45 @@ export function outsourcedCaseError(): string {
 }
 
 /* ================= 复现正文按需拉取 =================
-   列表接口**不返回正文**（`replayHtml` 恒为空，单条 1.9MB 的首屏代价太大），
-   只有 `GET /cases/{protoId}` 才带内容。于是首页「进入演示」过去拿不到正文，
-   只能落到写死的内置静态页（文件名一改版就 404，表现为点了没反应）。
-   这里按需拉一次并缓存：演示/复现都走它，和后台看到的是同一份最新文件。 */
+   新后端 meta 给 replayUrl（/case-files/... 可直接 GET），只有老数据没有独立文件时
+   才在 meta 里带 replayHtml。优先取 URL，避免为了演示把整段复现正文塞进 meta；
+   没有 URL 才回落到老字段。 */
 const replayHtmlCache = new Map<string, string>()
 const replayPending = new Map<string, Promise<string>>()
+const replayGenerations = new Map<string, number>()
 
 /**
- * 取某案例的复现正文（按需请求详情接口，失败返回空串）。
+ * 取某案例的复现正文（优先 replayUrl，失败返回空串）。
  *
  * @param protoId 案例编号
  * @returns 复现 HTML；没有复现或请求失败时为空串
  */
-export function ensureCaseReplay(protoId: string | null | undefined): Promise<string> {
+export function ensureCaseReplay(
+  protoId: string | null | undefined,
+  signal?: AbortSignal,
+): Promise<string> {
   const id = String(protoId ?? '').trim()
   if (!id) return Promise.resolve('')
   const cached = replayHtmlCache.get(id)
   if (cached !== undefined) return Promise.resolve(cached)
   const inflight = replayPending.get(id)
   if (inflight) return inflight
-  const job = ensureCaseDetail(id)
-    .then((detail) => {
-      const html = String(detail?.replayHtml ?? '')
-      replayHtmlCache.set(id, html)
+  const generation = replayGenerations.get(id) ?? 0
+  let job: Promise<string>
+  job = ensureCaseDetail(id, signal)
+    .then(async (detail) => {
+      let html = ''
+      if (detail?.replayUrl) {
+        html = await outsourcedCaseApi.getReplay(detail.replayUrl, signal)
+      } else {
+        html = String(detail?.replayHtml ?? '')
+      }
+      if ((replayGenerations.get(id) ?? 0) === generation) replayHtmlCache.set(id, html)
       return html
     })
     .catch(() => '')
     .finally(() => {
-      replayPending.delete(id)
+      if (replayPending.get(id) === job) replayPending.delete(id)
     })
   replayPending.set(id, job)
   return job
@@ -259,9 +431,14 @@ export function ensureCaseReplay(protoId: string | null | undefined): Promise<st
 /** 后台改过复现文件后清掉缓存，避免继续演示旧版本 */
 export function invalidateCaseReplay(protoId?: string): void {
   if (protoId) {
-    replayHtmlCache.delete(String(protoId))
+    const id = String(protoId)
+    replayGenerations.set(id, (replayGenerations.get(id) ?? 0) + 1)
+    replayPending.delete(id)
+    replayHtmlCache.delete(id)
     return
   }
+  replayGenerations.clear()
+  replayPending.clear()
   replayHtmlCache.clear()
 }
 

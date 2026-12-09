@@ -25,15 +25,35 @@ export interface CaseInputFile {
   origin: 'data' | 'attachment'
 }
 
+/**
+ * 同一段 JSON 会被数据卡 / 沙箱清单 / 打包下载反复解析（大案例单条可到几 MB）。
+ * 按源字符串缓存；内容变了源串自然不同，管理端保存后由失效入口整体清空。
+ */
+const parsedLists = new Map<string, Array<Record<string, unknown>>>()
+const PARSE_CACHE_LIMIT = 64
+
+export function invalidateCaseInputParseCache(): void {
+  parsedLists.clear()
+}
+
 function parseList(raw: string | null | undefined): Array<Record<string, unknown>> {
   if (!raw) return []
+  const cached = parsedLists.get(raw)
+  if (cached) return cached
+  let parsed: Array<Record<string, unknown>>
   try {
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as Array<Record<string, unknown>>) : []
+    const value: unknown = JSON.parse(raw)
+    parsed = Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []
   } catch {
     /* 老数据的 JSON 可能不完整：当成没有，别把页面带崩 */
-    return []
+    parsed = []
   }
+  if (parsedLists.size >= PARSE_CACHE_LIMIT) {
+    const oldest = parsedLists.keys().next().value
+    if (oldest !== undefined) parsedLists.delete(oldest)
+  }
+  parsedLists.set(raw, parsed)
+  return parsed
 }
 
 /** 条目上可能给的是完整 url，也可能只有落盘相对路径 */

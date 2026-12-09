@@ -131,8 +131,8 @@ export const useMemberStore = defineStore('member', () => {
       const result = await memberApi.unlockPaper(paperId)
       applyBalance(result.balance)
       markPaperOwned(paperId)
-      // 混合支付会同时动团队额度，个人余额字段不足以刷新总积分，回拉一次权威值。
-      void refresh()
+      // 解锁响应已带最新余额；此前这里额外 void refresh() 会再打一次 overview，
+      // 既拖慢页面又可能用旧快照覆盖刚更新的余额。
       return true
     } catch (e) {
       captureShortfall(e, pricePaper.value)
@@ -157,7 +157,6 @@ export const useMemberStore = defineStore('member', () => {
       const result = await memberApi.unlockCasePack(paperId)
       applyBalance(result.balance)
       markCasePackOwned(paperId)
-      void refresh()
       return true
     } catch (e) {
       captureShortfall(e, priceCasePack.value)
@@ -183,7 +182,6 @@ export const useMemberStore = defineStore('member', () => {
       const result = await memberApi.chargeWork(workKey)
       applyBalance(result.balance)
       markWorkCharged(workKey)
-      void refresh()
       return true
     } catch (e) {
       captureShortfall(e, priceNew.value)

@@ -130,7 +130,7 @@ import { AGENT_ID, IS_MOCK } from '@/config'
 import { mockArtifactContent } from '@/data/mockSandbox'
 import { requestFor, type HandoffDataFile } from '@/data/runHandoff'
 import { caseInputFiles } from '@/data/caseInputs'
-import { caseDetail, ensureCaseDetail, outsourcedCase } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseInputs, outsourcedCase } from '@/stores/outsourcedCases'
 import WorkspacePanel from '@/components/sandbox/WorkspacePanel.vue'
 import { sandboxWorkspaceApi, WORKSPACE_MAX_FILE_BYTES } from '@/api/sandboxWorkspace'
 import { useProblemSessionStore } from '@/stores/problemSession'
@@ -703,7 +703,8 @@ async function currentCaseInputs(signal: AbortSignal): Promise<HandoffDataFile[]
   if (!managed && !/^p[1-9]\d*$/.test(caseId) && handoff.value?.source !== 'case') return caseDataList.value
 
   try {
-    return caseInputFiles(await ensureCaseDetail(caseId, signal))
+    /* 输入清单来自 result/attachment 两段，不必把教程/可视化/论文正文一起拉回来。 */
+    return caseInputFiles(await ensureCaseInputs(caseId, signal))
   } catch (error) {
     // 内置案例也走案例详情的代码入口，但在案例库里没有独立记录。
     if (!managed && error instanceof ApiError && error.status === 404) return caseDataList.value

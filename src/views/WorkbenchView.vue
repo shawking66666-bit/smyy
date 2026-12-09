@@ -105,7 +105,7 @@ import {
   type HandoffRequest,
 } from '@/data/runHandoff'
 import { caseInputFiles } from '@/data/caseInputs'
-import { caseDetail } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseInputs } from '@/stores/outsourcedCases'
 import { useProblemSessionStore } from '@/stores/problemSession'
 import { useSandboxStore } from '@/stores/sandbox'
 
@@ -189,6 +189,8 @@ const stateText = computed(() => {
 async function bind(): Promise<void> {
   const tid = ps.enterProblem(props.problemId)
   await sandbox.attach(props.problemId, tid)
+  /* 案例库题目才需要 result/attachment 两段；沙箱题没有对应案例时保持空清单。 */
+  if (/^p[1-9]\d*$/.test(props.problemId)) void ensureCaseInputs(props.problemId).catch(() => null)
 }
 
 function reload(): void {

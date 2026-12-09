@@ -6,7 +6,7 @@ import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { PROBLEMS } from '../data/problems'
 import { ART, ICON } from '../data/ui'
-import { caseDetail, ensureCaseDetail } from '@/stores/outsourcedCases'
+import { caseDetail, ensureCaseDetail, ensureCaseSection } from '@/stores/outsourcedCases'
 import { caseInputFiles } from '@/data/caseInputs'
 import { saveAs } from 'file-saver'
 import html2pdf from 'html2pdf.js'
@@ -169,6 +169,10 @@ export function downloadPaperWord(){
 export async function downloadSupportZip(){
   /* 列表瘦身后成果清单只在详情里；缓存没有就按需拉一次（用户可能直接进入下载）。 */
   var detail=caseDetail(state.detailId)||await ensureCaseDetail(state.detailId).catch(function(){ return null; });
+  if(detail&&!detail.resultFilesJson&&detail.hasResult){
+    await ensureCaseSection(state.detailId,'result').catch(function(){ return null; });
+    detail=caseDetail(state.detailId)||detail;
+  }
   var saved=caseResultEntries(detail).filter(function(file){return (file.category!=='paper'||file.supportGroup);});
   if(!saved.length){toast('暂无支撑材料可下载');return;}
   try {

@@ -18,10 +18,19 @@ function implementation(file, start, end, dependencies) {
 
 function detailEntry(overrides = {}) {
   const events = []
+  const detailRequestState = { abort: null, timer: null, navigation: '' }
   const open = implementation('../src/legacy/prototype/core.ts', 'export function openDetail(', 'function renderDetail(', {
     detailGateId: '',
     detailGateHost: null,
     detailGateNavigation: '',
+    detailRequestState,
+    abortPendingDetail() {
+      detailRequestState.abort?.abort()
+      detailRequestState.abort = null
+    },
+    watchDetailNavigation() {},
+    setTimeout: () => 1,
+    clearTimeout() {},
     currentNavigationKey: () => '/p/p12',
     $: () => null,
     recordCaseView: async () => 0,
@@ -33,7 +42,7 @@ function detailEntry(overrides = {}) {
     toast: message => events.push(['error', message]),
     ...overrides,
   })
-  return { open, events }
+  return { open, events, detailRequestState }
 }
 
 test('详情入口在获取完整案例后才渲染，适用于任意案例编号', async () => {

@@ -795,6 +795,7 @@ import {
 } from '@/api/outsourcedCases'
 import {
   ensureCaseDetail,
+  ensureCaseSections,
   invalidateCaseDetail,
   invalidateCaseDicts,
   invalidatePublicCaseCache,
@@ -2204,8 +2205,8 @@ async function openEdit(item: OutsourcedCaseCard) {
   /* 列表瘦身后卡片不带正文；编辑表单要回填 guideHtml/codeFilesJson 等，必须先拉详情。
      加载失败时不弹一个全空的编辑框 —— 那会让人误以为内容被删了。 */
   try {
-    const detail = await ensureCaseDetail(item.protoId)
-    resetForm(detail)
+    const detail = await ensureCaseSections(item.protoId)
+    resetForm(detail || await ensureCaseDetail(item.protoId))
     dialogOpen.value = true
   } catch (e) {
     state.error.value = `加载案例详情失败：${e instanceof Error ? e.message : '未知错误'}`

@@ -183,6 +183,7 @@ test('ensurePublicCaseTitles caches missing IDs, resets on invalidate, and retri
   let shouldReject = false
   const store = loadModule('../src/stores/outsourcedCases.ts', {
     '@/api/outsourcedCases': {
+      CASE_DETAIL_SECTIONS: ['guide', 'animation', 'code', 'result', 'original', 'attachment'],
       outsourcedCaseApi: {
         publicTitles: async (ids) => {
           requestedBatches.push([...ids])
@@ -193,6 +194,12 @@ test('ensurePublicCaseTitles caches missing IDs, resets on invalidate, and retri
           return out
         },
       },
+    },
+    '@/data/caseInputs': { invalidateCaseInputParseCache() {} },
+    '@/utils/caseMaterialArchive': {
+      invalidateCaseInputParseCache() {},
+      invalidateCaseMaterialParseCache() {},
+      invalidateCaseMaterialArchiveCache() {},
     },
   })
 

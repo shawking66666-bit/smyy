@@ -165,27 +165,56 @@ export function sendFromHome(){
 var detailGateId='';
 var detailGateHost=null, detailGateNavigation='';
 
+/* 详情请求超时与取消：切案例、路由离开时立刻 abort，不让慢请求占着连接。 */
+var detailRequestState={abort:null,timer:null,navigation:''};
+var detailAbortWatcherInstalled=false;
+function abortPendingDetail(){
+  if(detailRequestState.abort) detailRequestState.abort.abort();
+  if(detailRequestState.timer!==null){ clearTimeout(detailRequestState.timer); detailRequestState.timer=null; }
+  detailRequestState.abort=null;
+}
+function watchDetailNavigation(){
+  if(detailAbortWatcherInstalled || typeof window==='undefined') return;
+  detailAbortWatcherInstalled=true;
+  window.addEventListener('hashchange',function(){
+    if(detailRequestState.abort && currentNavigationKey()!==detailRequestState.navigation) abortPendingDetail();
+  });
+  window.addEventListener('popstate',function(){
+    if(detailRequestState.abort && currentNavigationKey()!==detailRequestState.navigation) abortPendingDetail();
+  });
+}
+
 export function openDetail(id){
   var pid=String(id||'');
   var navigation=currentNavigationKey(), host=$('view-detail');
   if(!pid || (detailGateId===pid && detailGateHost===host && detailGateNavigation===navigation)) return;
+  /* 上一次请求（可能是另一道题）不再需要：立刻取消，缓存里的在飞请求也会让位给新请求。 */
+  abortPendingDetail();
   detailGateId=pid;
   detailGateHost=host;
   detailGateNavigation=navigation;
+  watchDetailNavigation();
   // 请求完成时用户可能已经离开详情，不能再写旧页面或跳回旧题。
   var isCurrent=function(){
     return detailGateId===pid && currentNavigationKey()===navigation && $('view-detail')===host;
   };
-  recordCaseView(pid).then(function(views){
-    if(views>0) setProblemViews(pid, views);
-  });
+  var controller=new AbortController();
+  detailRequestState.abort=controller;
+  detailRequestState.navigation=navigation;
+  detailRequestState.timer=setTimeout(function(){ abortPendingDetail(); },18000);
   return guardDetail(pid).then(async function(ok){
-    if(!ok || !isCurrent()) return;
-    await ensureCaseDetail(pid);
-    if(isCurrent()) await transitionCaseDetail(pid, function(){ if(isCurrent()) renderDetail(pid); });
+    if(!ok || !isCurrent()){ if(!isCurrent()) abortPendingDetail(); return; }
+    /* 浏览计数走独立写接口，成功后再记；不 await，不能让它拖住正文渲染。 */
+    recordCaseView(pid).then(function(views){
+      if(views>0 && isCurrent()) setProblemViews(pid, views);
+    });
+    await ensureCaseDetail(pid,controller.signal);
+    if(!isCurrent()) return;
+    await transitionCaseDetail(pid,function(){ if(isCurrent()) renderDetail(pid); });
   }).catch(function(error){
     if(isCurrent()) toast('案例内容读取失败：'+(error instanceof Error ? error.message : '请稍后重试'));
   }).finally(function(){
+    if(detailRequestState.abort===controller) abortPendingDetail();
     if(isCurrent()) detailGateId='';
   });
 }
@@ -232,7 +261,7 @@ export function openWorkFromDetail(){
   afterWorkGate({ protoId: pid, caseId: '', title: (p&&p.title)||'' }, function(){
     /* 有复现就放演示：列表瘦身后 `replayHtml` 已从卡片移除，用后端算好的
        `hasReplay` 标记判断是否上传过复现；正文由 openCaseReplay 按需拉详情补上。 */
-    var hasReplay=(card&&card.hasReplay)||!!(detail&&(detail.replayHtml||detail.replayFileName));
+    var hasReplay=(card&&card.hasReplay)||!!(detail&&(detail.replayUrl||detail.replayHtml));
     if(hasReplay){
       openCaseReplay(pid);
       return;

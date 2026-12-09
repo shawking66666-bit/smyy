@@ -529,6 +529,9 @@ async function submit(): Promise<void> {
 
 @media (max-width: 900px) {
   .pitch { display: none; }
-  .panel { flex: 1 1 100%; min-height: 100vh; }
+  .panel { flex: 1 1 100%; min-height: 100vh; min-width: 0; }
+  /* 面板左右各 24px padding：卡片最多只能占 100vw - 48px，
+     否则 92vw 的卡片加 padding 会撑出横向滚动（320px 下约 22px）。 */
+  .card { max-width: calc(100vw - 48px); }
 }
 </style>

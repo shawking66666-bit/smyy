@@ -12,6 +12,16 @@ export type CaseVideoInput = CaseVideoFile | { token: string; name: string; size
 
 export type CaseSection = 'guide' | 'animation' | 'code' | 'result' | 'replay' | 'original'
 
+/**
+ * 公开详情的分段键：视频与复现留在 meta，正文按 6 个 section 单独取。
+ * 后台写接口仍用 CaseSection（含 replay），两条通道不要混用。
+ */
+export type CaseDetailSection = 'guide' | 'animation' | 'code' | 'result' | 'original' | 'attachment'
+
+export const CASE_DETAIL_SECTIONS: readonly CaseDetailSection[] = [
+  'guide', 'animation', 'code', 'result', 'original', 'attachment',
+]
+
 /** 成果分类：论文（默认）/ 表格 / 代码 / 图片 / 数据文件 / 题目附件（2026-10-26 增加 attachment）。 */
 export type ResultCategory = 'paper' | 'table' | 'code' | 'image' | 'data' | 'file'
 
@@ -83,6 +93,10 @@ export interface OutsourcedCase {
   hasCode?: boolean
   hasResult?: boolean
   hasReplay?: boolean
+  hasOriginal?: boolean
+  hasAttachment?: boolean
+  /** 新后端 meta 直接给可 GET 的复现地址；老数据只有下面的 replayHtml。 */
+  replayUrl?: string | null
   guideHtml: string | null
   animationHtml: string | null
   animationSegmentsJson: string | null
@@ -104,6 +118,55 @@ export interface OutsourcedCase {
   version: number
   createdAt: string
   updatedAt: string
+}
+
+/** 公开详情接口不再携带的正文 / 文件名 / 视频字段，统一由 meta + section 拼回。 */
+type CaseDetailContentField =
+  | 'guideHtml' | 'guideFilesJson' | 'guideFileName'
+  | 'animationHtml' | 'animationSegmentsJson' | 'animationFileName'
+  | 'codeText' | 'codeFilesJson' | 'codeFileName'
+  | 'resultHtml' | 'resultFilesJson' | 'resultFileName'
+  | 'originalFilesJson' | 'attachmentFilesJson'
+  | 'replayHtml' | 'replayFileName' | 'videoFile'
+
+/**
+ * `GET /api/smyy/cases/{protoId}` 的瘦元数据。
+ *
+ * 后端只给标量字段、hasXxx 标记与两个可直接使用的资源路径：
+ * - videoUrl/videoName：站点根相对路径（/case-files/...），不再给 videoFile 对象；
+ * - replayUrl：仅 replayFileName 非空时给出；只有老数据没有文件名时才带 replayHtml。
+ * 内容字段保留为可选，是为了兼容旧后端快照；新后端不会返回它们。
+ */
+export type CaseDetailMeta = Omit<OutsourcedCase, CaseDetailContentField>
+  & Partial<Pick<OutsourcedCase, CaseDetailContentField>>
+  & {
+    hasGuide?: boolean
+    hasAnimation?: boolean
+    hasCode?: boolean
+    hasResult?: boolean
+    hasOriginal?: boolean
+    hasAttachment?: boolean
+    hasVideo?: boolean
+    videoUrl?: string | null
+    videoName?: string | null
+    replayUrl?: string | null
+  }
+
+/** `GET /api/smyy/cases/{protoId}/sections/{section}` 的响应。字段缺失按 null 处理。 */
+export interface CaseSectionPayload {
+  protoId: string
+  section: CaseDetailSection
+  version: number
+  guideHtml?: string | null
+  guideFilesJson?: string | null
+  animationHtml?: string | null
+  animationSegmentsJson?: string | null
+  codeText?: string | null
+  codeFilesJson?: string | null
+  resultHtml?: string | null
+  resultFilesJson?: string | null
+  originalFilesJson?: string | null
+  attachmentFilesJson?: string | null
 }
 
 /**
@@ -267,8 +330,19 @@ export const outsourcedCaseApi = {
     if (!Array.isArray(response?.items)) throw new Error('案例库返回的列表格式不正确')
     return response.items
   },
+  /** 只取 lean 元数据；正文按 section 懒加载，避免一次详情拖回几 MB 正文。 */
   get: (protoId: string, signal?: AbortSignal) =>
-    http.get<OutsourcedCase>(`/api/smyy/cases/${encodeURIComponent(protoId)}`, undefined, { signal }),
+    http.get<CaseDetailMeta>(`/api/smyy/cases/${encodeURIComponent(protoId)}`, undefined, { signal, timeoutMs: 15_000 }),
+  /** 单个正文分段；固定 6 个 section，缺失字段按 null 处理。 */
+  getSection: (protoId: string, section: CaseDetailSection, signal?: AbortSignal) =>
+    http.get<CaseSectionPayload>(
+      `/api/smyy/cases/${encodeURIComponent(protoId)}/sections/${encodeURIComponent(section)}`,
+      undefined,
+      { signal, timeoutMs: 15_000 },
+    ),
+  /** 老数据复现正文没有独立 URL 时才需要；URL 由 meta.replayUrl 直接给出。 */
+  getReplay: (url: string, signal?: AbortSignal) =>
+    http.getText(url, undefined, { signal, timeoutMs: 15_000 }),
   /**
    * 浏览次数 +1：打开案例详情时调用。
    *

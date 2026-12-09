@@ -295,7 +295,7 @@ for(const [name,run,request] of [
   if (name === 'S1') {
     const prompt = env.requests[0].messages[0].content[0].text
     assert.match(prompt, /本轮收尾与下一步/)
-    assert.match(prompt, /现在等待你确认/)
+    assert.match(prompt, /当前是在等待用户还是后台继续/)
     assert.match(prompt, /不要为收尾额外创建闸门/)
     assert.match(prompt, /关键选择优先主动发闸门/)
     assert.match(prompt, /必须先调用 `ui_form_advanced`/)
