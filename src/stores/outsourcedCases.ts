@@ -149,8 +149,9 @@ function mergedCaseDetail(id: string): OutsourcedCase | null {
   const meta = metaCache.value[id]
   if (!meta) return null
   const merged: Record<string, unknown> = {
-    ...meta,
     ...DETAIL_DEFAULTS,
+    ...meta,
+    replayFileName: meta.replayFileName ?? meta.replayUrl?.replace(/^\/case-files\//, '') ?? null,
     videoFile: videoFileFromMeta(meta),
   }
   const loaded = sectionCache.value[id] ?? {}
@@ -217,13 +218,19 @@ export function ensureCaseDetail(
 }
 
 /** 单个 section 单飞；同一 protoId:section 的并发调用共用一次请求。 */
-export function ensureCaseSection(
+export async function ensureCaseSection(
   protoId: string | null | undefined,
   section: CaseDetailSection,
   signal?: AbortSignal,
 ): Promise<CaseSectionPayload | null> {
   const id = String(protoId ?? '').trim()
   if (!id || !CASE_DETAIL_SECTIONS.includes(section)) return Promise.resolve(null)
+  await ensureCaseDetail(id, signal)
+  const meta = metaCache.value[id]!
+  // 旧接口以显式 null 表示空板块；新版 meta 不包含这些字段。
+  if (SECTION_FIELDS[section].every(field => Object.prototype.hasOwnProperty.call(meta, field))) {
+    return { ...meta, protoId: id, section } as CaseSectionPayload
+  }
   if (sectionCache.value[id]?.[section]) return Promise.resolve(sectionCache.value[id][section]!)
   const key = `${id}:${section}`
   const inflight = sectionPending.get(key)
@@ -256,9 +263,9 @@ export async function ensureCaseSections(
 ): Promise<OutsourcedCase | null> {
   const id = String(protoId ?? '').trim()
   if (!id) return null
-  /* 某个 section 404 / 老后端没实现时不拖垮其余正文；已到位的分段照常合并。 */
+  await ensureCaseDetail(id, signal)
   await Promise.all([...new Set(sections)].map(section =>
-    ensureCaseSection(id, section, signal).catch(() => null),
+    ensureCaseSection(id, section, signal),
   ))
   return caseDetail(id)
 }

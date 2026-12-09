@@ -24,8 +24,9 @@ test('CasePdfReader waits for IntersectionObserver visibility before loading PDF
   const stubs = {
     'pdfjs-dist': `
       export const GlobalWorkerOptions = { workerSrc: '' };
-      export function getDocument() {
+      export function getDocument(opts) {
         globalThis.__pdfGetDocCalls = (globalThis.__pdfGetDocCalls || 0) + 1;
+        globalThis.__pdfGetDocOpts = opts;
         return {
           promise: new Promise(() => {}),
           destroy: async () => {},
@@ -36,6 +37,7 @@ test('CasePdfReader waits for IntersectionObserver visibility before loading PDF
     'file-saver': 'export const saveAs = () => {};',
   }
   globalThis.__pdfGetDocCalls = 0
+  globalThis.__pdfGetDocOpts = null
   const defined = new Map()
   globalThis.customElements = {
     get: name => defined.get(name),
@@ -97,6 +99,7 @@ test('CasePdfReader waits for IntersectionObserver visibility before loading PDF
   t.after(() => {
     globalThis.URL = OriginalURL
     delete globalThis.__pdfGetDocCalls
+    delete globalThis.__pdfGetDocOpts
     delete globalThis.customElements
     delete globalThis.HTMLElement
     delete globalThis.ResizeObserver
@@ -128,6 +131,9 @@ test('CasePdfReader waits for IntersectionObserver visibility before loading PDF
   await new Promise(resolve => setTimeout(resolve, 20))
   assert.equal(observers[0].disconnected, true)
   assert.equal(globalThis.__pdfGetDocCalls, 1)
+  assert.equal(globalThis.__pdfGetDocOpts?.cMapPacked, true)
+  assert.match(String(globalThis.__pdfGetDocOpts?.cMapUrl), /\/pdfjs\/cmaps\/$/)
+  assert.match(String(globalThis.__pdfGetDocOpts?.standardFontDataUrl), /\/pdfjs\/standard_fonts\/$/)
 
   const unmountedReader = new Reader()
   unmountedReader.connectedCallback()

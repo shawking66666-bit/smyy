@@ -2206,7 +2206,11 @@ async function openEdit(item: OutsourcedCaseCard) {
      加载失败时不弹一个全空的编辑框 —— 那会让人误以为内容被删了。 */
   try {
     const detail = await ensureCaseSections(item.protoId)
-    resetForm(detail || await ensureCaseDetail(item.protoId))
+    const loaded = detail || await ensureCaseDetail(item.protoId)
+    if (loaded.replayUrl && !loaded.replayHtml) {
+      loaded.replayHtml = await outsourcedCaseApi.getReplay(loaded.replayUrl)
+    }
+    resetForm(loaded)
     dialogOpen.value = true
   } catch (e) {
     state.error.value = `加载案例详情失败：${e instanceof Error ? e.message : '未知错误'}`

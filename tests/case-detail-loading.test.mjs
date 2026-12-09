@@ -9,6 +9,29 @@ const { transitionCaseDetail } = new Function('exports', 'document', motionCode 
   querySelectorAll: () => [], getElementById: () => null, activeElement: null,
 })
 
+test('编辑仅在正文及复现读取成功后打开，任一失败不回填空表单', async () => {
+  for (const failure of ['section', 'replay', null]) {
+    const dialogOpen = { value: false }, state = { error: { value: '' } }
+    const detail = { protoId: 'p1', replayUrl: '/case-files/p1/replay/演示.html', replayFileName: 'p1/replay/演示.html' }
+    let filled = null
+    const open = implementation('../src/views/CaseManagementView.vue', 'async function openEdit(', 'function checkTitleLimitOnInput(', {
+      canOrAdmin: () => true, PERM: { CASE_UPDATE: 'case:update' }, dialogOpen, state,
+      ensureCaseSections: async () => { if (failure === 'section') throw Error('分段读取失败'); return detail },
+      outsourcedCaseApi: { getReplay: async () => { if (failure === 'replay') throw Error('复现读取失败'); return '<html>真实复现</html>' } },
+      resetForm: value => { filled = value },
+    })
+    await open({ protoId: 'p1' })
+    assert.equal(dialogOpen.value, failure === null)
+    if (failure) {
+      assert.equal(filled, null)
+      assert.match(state.error.value, /加载案例详情失败/)
+    } else {
+      assert.equal(filled.replayHtml, '<html>真实复现</html>')
+      assert.equal(filled.replayFileName, 'p1/replay/演示.html')
+    }
+  }
+})
+
 function implementation(file, start, end, dependencies) {
   const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8')
   const code = source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))

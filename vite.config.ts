@@ -1,6 +1,53 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
+
+function copyDir(src: string, dest: string) {
+  mkdirSync(dest, { recursive: true })
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const srcPath = resolve(src, entry.name)
+    const destPath = resolve(dest, entry.name)
+    if (entry.isDirectory()) copyDir(srcPath, destPath)
+    else if (entry.isFile()) copyFileSync(srcPath, destPath)
+  }
+}
+
+function pdfjsAssetsPlugin(): Plugin {
+  let pdfjsRoot = fileURLToPath(new URL('./node_modules/pdfjs-dist', import.meta.url))
+  let outDir = ''
+
+  return {
+    name: 'pdfjs-assets',
+    configResolved(config) {
+      pdfjsRoot = resolve(config.root, 'node_modules/pdfjs-dist')
+      outDir = resolve(config.root, config.build.outDir)
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const pathname = (req.url || '').split('?')[0]
+        const match = pathname.match(/^\/pdfjs\/(cmaps|standard_fonts)\/([^/\\]+)$/)
+        if (!match) return next()
+        const [, dir, fileName] = match
+        if (!fileName || fileName === '.' || fileName === '..') return next()
+        const filePath = resolve(pdfjsRoot, dir, fileName)
+        if (!existsSync(filePath) || !statSync(filePath).isFile()) return next()
+        res.setHeader('Content-Type', 'application/octet-stream')
+        createReadStream(filePath).pipe(res)
+      })
+    },
+    closeBundle() {
+      if (!outDir) return
+      for (const dir of ['cmaps', 'standard_fonts']) {
+        const src = resolve(pdfjsRoot, dir)
+        if (existsSync(src)) {
+          copyDir(src, resolve(outDir, 'pdfjs', dir))
+        }
+      }
+    },
+  }
+}
 
 /**
  * 沙箱工作台 —— 只依赖 agent-platform 既有接口，零后端改动。
@@ -72,7 +119,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [vue()],
+    plugins: [vue(), pdfjsAssetsPlugin()],
     base: './',
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

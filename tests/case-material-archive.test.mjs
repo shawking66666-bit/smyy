@@ -172,7 +172,7 @@ test('detail UI modules remove download controls while preserving achievement PD
 
 test('result panel removes paper and data download buttons while keeping support tab intact', async (t) => {
   const stubs = {
-    '../shared/state': 'export const state={detailId:"test-case"}; export const runtime={};',
+    '../shared/state': 'export const state={detailId:"p1"}; export const runtime={};',
     '../data/problems': 'export const PROBLEMS=[];',
     '../data/ui': 'export const ART={paper:{icon:""}},ICON={};',
     '@/stores/outsourcedCases': 'export const caseDetail=()=>null; export const ensureCaseDetail=async()=>null; export const ensureCaseSection=async()=>null;',
@@ -221,6 +221,11 @@ test('result panel removes paper and data download buttons while keeping support
   }
 
   const builtinHtml = result.renderUnifiedResultPanel({}, null)
+  assert.match(builtinHtml, /24 页 · 图 14 张/)
+  assert.doesNotMatch(paperHtml, /24 页 · 图 14 张/)
+  const emptyManaged = result.renderUnifiedResultPanel({}, { protoId: 'p1', resultFilesJson: null })
+  assert.match(emptyManaged, /暂无论文初稿/)
+  assert.doesNotMatch(emptyManaged, /24 页 · 图 14 张/)
   for (const forbidden of ['下载 PDF', '下载 Word', '下载 .docx', '下载论文初稿']) {
     assert.ok(!builtinHtml.includes(forbidden), `builtin paper should not contain ${forbidden}`)
   }

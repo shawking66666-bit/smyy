@@ -37,6 +37,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { updateShellStartup } from './shell-startup.mjs'
 import { updateDetailNavigation } from './detail-navigation.mjs'
+import { updateCaseResultFallback } from './case-result-fallback.mjs'
 import { generateSiteMotion } from './site-motion.mjs'
 import { updateMineLibrary } from './mine-library.mjs'
 import { generateArtifactWorkbench } from './artifact-workbench.mjs'
@@ -57,6 +58,11 @@ const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
   ? LEGACY_ROOT
   : path.resolve(import.meta.dirname, '../..')
 const SRC = path.join(ROOT, 'src')
+
+if (process.argv.includes('--case-result-fallback-only')) {
+  updateCaseResultFallback(ROOT)
+  process.exit(0)
+}
 
 if (process.argv.includes('--conversation-recovery-only')) {
   generateConversationRecovery(ROOT)
