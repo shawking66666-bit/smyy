@@ -139,7 +139,7 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 @use '@/styles/chatComposer.scss' as chat;
-.work-chat-composer { flex-shrink: 0; }
+.work-chat-composer { flex-shrink: 0; container-type: inline-size; }
 .work-chat-composer .cw { width: 100%; }
 .work-chat-composer svg { width: 15px; height: 15px; flex-shrink: 0; }
 .work-chat-composer button { @include chat.action; cursor: pointer; }
@@ -183,6 +183,13 @@ onBeforeUnmount(() => {
   .work-chat-composer .btn-send { padding: 7px 8px; font-size: 12px; }
   .composer-caption { align-items: flex-start; }
   .outbox-list { max-height: 140px; }
+}
+@container (max-width: 520px) {
+  .work-chat-composer .hint { display: none; }
+  .work-chat-composer .cbar { gap: 6px; padding: 6px 8px 8px; }
+}
+@container (max-width: 380px) {
+  .work-chat-composer .file-label, .work-chat-composer .stop-label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .work-chat-composer *, .outbox-enter-active, .outbox-leave-active, .outbox-move { transition: none !important; } .work-chat-composer button:hover, .work-chat-composer button:active { transform: none; } }
 </style>

@@ -266,3 +266,19 @@ test('paused 态迁移、failed 默认不自动归零且 preserveFailed 保护�
   M.agentDismissTerminal()
   assert.equal(M.agentMonitor.state, 'idle')
 })
+
+test('agentClearWaiting 清理残留等待确认态，不误伤排除通道', () => {
+  fresh()
+  M.agentConnect('analysis', { label: '题目分析' })
+  M.agentStreamEvent('analysis', { type: 'RUN_STARTED' })
+  M.agentWaiting('chat', '对话有待处理的确认')
+  assert.equal(M.agentMonitor.state, 'waiting')
+
+  M.agentClearWaiting('analysis')
+  assert.equal(runOf('chat').state, 'idle')
+  assert.equal(M.agentMonitor.state, 'thinking')
+
+  M.agentWaiting('analysis', '等待确认')
+  M.agentClearWaiting()
+  assert.equal(runOf('analysis').state, 'idle')
+})

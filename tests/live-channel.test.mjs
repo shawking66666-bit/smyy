@@ -26,7 +26,7 @@ globalThis.window = globalThis
 
 const bundled = await build({
   stdin: {
-    contents: `export * from '@/utils/analysis/live'\nexport * as render from '@/utils/analysis/live/render'`,
+    contents: `export * from '@/utils/analysis/live'\nexport * as render from '@/utils/analysis/live/render'\nexport { reconcileWorkbenchTranscript } from '@/utils/analysis/live/workbenchTranscript'`,
     resolveDir: root,
     loader: 'ts',
   },
@@ -492,4 +492,80 @@ test('liveFinishResume 在末块为错误时给出异常提示，不误报本轮
     assert.match(notes[0].textContent, /本轮执行出现异常/)
     assert.doesNotMatch(notes[0].textContent, /本轮回复已结束/)
   } finally { delete globalThis.document }
+})
+
+test('subagent.thinking 自定义事件归约进思考块并自动触发节流重绘', () => {
+  const el = new El('subagent-thinking-paint')
+  live.liveMount(el)
+  live.liveFeedOn(el, {
+    type: 'CUSTOM',
+    name: 'subagent.thinking',
+    value: { sessionId: 'sub-1', delta: '正在核查约束条件' },
+  })
+  const blocks = live.liveBlocks(el)
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].kind, 'thinking')
+  assert.match(blocks[0].text, /正在核查约束条件/)
+  assert.match(el.innerHTML, /正在核查约束条件/)
+  live.liveReset(el)
+})
+
+test('恢复历史转录消息时，尚无 transcriptId 的活跃思考气泡始终留在历史消息之后', () => {
+  const inserted = []
+  const liveMsg = {
+    parentElement: null,
+    className: 'msg ai resume-run',
+    querySelector: () => null,
+  }
+  const host = {
+    children: [liveMsg],
+    ownerDocument: null,
+    querySelectorAll: () => [],
+    insertBefore(node, before) {
+      inserted.push({ node, before })
+      const idx = before ? this.children.indexOf(before) : this.children.length
+      if (idx >= 0) this.children.splice(idx, 0, node)
+      else this.children.push(node)
+    },
+  }
+  liveMsg.parentElement = host
+  const makeEl = (tag) => {
+    const node = {
+      tagName: tag,
+      className: '',
+      dataset: {},
+      children: [],
+      _html: '',
+      textContent: '',
+      get innerHTML() { return this._html },
+      set innerHTML(v) {
+        this._html = String(v)
+        this.textContent = this._html.replace(/<[^>]+>/g, '')
+      },
+      append(...items) {
+        for (const it of items) {
+          if (typeof it === 'string') this.textContent += it
+          else {
+            this.children.push(it)
+            this.textContent += it.textContent || ''
+          }
+        }
+      },
+      querySelector() { return null },
+    }
+    return node
+  }
+  host.ownerDocument = { createElement: makeEl }
+  const liveBox = new El('active-box')
+  liveBox.childElementCount = 1
+  liveBox.dataset.runId = 'run-2'
+  liveBox.closest = () => liveMsg
+  live.liveBeginOn(liveBox)
+  live.reconcileWorkbenchTranscript(liveBox, [
+    { id: 'old-a1', role: 'assistant', content: [{ type: 'text', text: '旧消息回复' }] },
+  ], { mode: 'reconnect', host })
+  assert.equal(inserted.length, 1)
+  assert.equal(inserted[0].before, liveMsg)
+  assert.equal(host.children[0].dataset.transcriptId, 'old-a1')
+  assert.equal(host.children[1], liveMsg)
 })

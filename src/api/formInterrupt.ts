@@ -65,7 +65,7 @@ export function removePendingInterrupt(
 ): Promise<void> {
   const tcid = (toolCallId || '').trim()
   if (!tcid) return Promise.resolve()
-  return http.delete<void>(`${base(agentId, sessionId)}/${encodeURIComponent(tcid)}`)
+  return http.delete<void>(`${base(agentId, sessionId)}/${encodeURIComponent(tcid)}`, { keepalive: true })
 }
 
 /** 框架侧活中断（后端 `AgentManagementController.LiveInterrupt` record）。 */

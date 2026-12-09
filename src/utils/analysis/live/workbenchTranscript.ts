@@ -116,7 +116,9 @@ function restoreWorkbenchTranscript(host: HTMLElement, messages: SessionTextMess
     bubble.append(body)
     message.append(bubble)
     const activeTurn = user && item.id === `u-${liveBox.dataset.runId}`
-    host.insertBefore(message, anchor ?? (activeTurn || !liveBox.childElementCount ? liveMessage : null))
+    const liveHasTranscript = !!liveMessage?.querySelector('[data-transcript-id]')
+    const fallback = liveMessage?.parentElement === host && (activeTurn || !liveHasTranscript) ? liveMessage : null
+    host.insertBefore(message, anchor ?? fallback)
     anchor = message
     byId.set(item.id, message)
   }

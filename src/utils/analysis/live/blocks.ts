@@ -359,6 +359,27 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
       return
     }
 
+    case 'CUSTOM':
+    case 'SUBAGENT_THINKING': {
+      const name = String(ev['name'] ?? '').toLowerCase()
+      if (T === 'CUSTOM' && name !== 'subagent.thinking') return
+      const val = rec(ev['value'])
+      const delta =
+        typeof ev['value'] === 'string'
+          ? ev['value']
+          : str(val?.['delta']) || str(val?.['text']) || str(val?.['content']) || str(ev['delta']) || str(ev['text'])
+      const id =
+        str(ev['messageId']) || str(ev['blockId']) || str(val?.['sessionId']) || str(ev['sessionId']) || 'subagent'
+      const found = findThinking(s, id)
+      if (found) {
+        if (!found.endedAt && delta) found.text += delta
+        return
+      }
+      if (delta) openThinking(s, id).text += delta
+      else openThinking(s, id)
+      return
+    }
+
     case 'TOOL_CALL_START': {
       const callId = toolCallIdOf(ev) || uid('c')
       /* 同 toolCallId 已开过块就不重开（理由同 TEXT_MESSAGE_START）：

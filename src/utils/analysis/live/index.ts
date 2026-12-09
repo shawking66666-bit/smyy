@@ -86,6 +86,15 @@ const PAINT_MS = 80
 const paintAt = new WeakMap<HTMLElement, number>()
 const paintTimer = new WeakMap<HTMLElement, number>()
 
+function clearPaintTimer(el: HTMLElement | null | undefined): void {
+  if (!el) return
+  const t = paintTimer.get(el)
+  if (t !== undefined) {
+    clearTimeout(t)
+    paintTimer.delete(el)
+  }
+}
+
 function schedulePaint(box: HTMLElement): void {
   const now = Date.now()
   const last = paintAt.get(box) ?? 0
@@ -176,6 +185,7 @@ export function liveBeginOn(el: HTMLElement | null, userText = ''): HTMLElement 
 }
 
 function beginOn(el: HTMLElement | null, userText: string): HTMLElement | null {
+  clearPaintTimer(el)
   const s = streamOf(el)
   if (s) {
     /* 上一轮可能还有打字机在吐（用户切回来又发起新一轮），先把定时器停掉，
@@ -223,16 +233,27 @@ export function liveSyncText(box: HTMLElement, id: string, text: string): void {
   liveRender(box)
 }
 
+function isNonTextLiveEvent(ev: AguiEvent): boolean {
+  const t = String(ev['type'] ?? '').toUpperCase()
+  if (t === 'CUSTOM') return String(ev['name'] ?? '').toLowerCase() === 'subagent.thinking'
+  return (
+    /^(?:REASONING|THINKING|TOOL_|RUN_ERROR|RAW|RUN_FINISHED|SUBAGENT_THINKING)/.test(t)
+    || t === 'RUN_STARTED'
+  )
+}
+
 function feedOn(el: HTMLElement | null, ev: AguiEvent): void {
   const s = streamOf(el)
   if (!s) return
   if (el && ev.type === 'RUN_STARTED' && typeof ev.runId === 'string') el.dataset.runId = ev.runId
   if (!s.startedAt) s.startedAt = Date.now()
   reduce(s, ev)
-  /* 有容器就交给打字机逐字吐；没有（桥接层还没挂上）就直接并进 text。
-     宁可少一段动画，也别把正文丢在 pending 里没人管。 */
-  if (el) pump(s, el)
-  else settlePending(s)
+  /* 有容器就交给打字机逐字吐，非正文实时事件（思考/工具/错误）也触发节流重绘，避免页面看起来假死；
+     没有容器（桥接层还没挂上）就直接并进 text。 */
+  if (el) {
+    pump(s, el)
+    if (isNonTextLiveEvent(ev)) schedulePaint(el)
+  } else settlePending(s)
 }
 
 /**
@@ -253,6 +274,7 @@ export function liveClose(box?: HTMLElement | null): void {
 export function liveReset(box?: HTMLElement | null): void {
   const el = box ?? mounted
   if (!el) return
+  clearPaintTimer(el)
   const s = streams.get(el)
   if (s) discard(s)
   streams.delete(el)
@@ -558,6 +580,7 @@ function patchChildren(el: HTMLElement, pieces: Piece[]): void {
 /** 记下当前哪些折叠条开着（data-lv → 是否 open） */
 function openState(el: HTMLElement): Map<string, boolean> {
   const m = new Map<string, boolean>()
+  if (typeof el.querySelectorAll !== 'function') return m
   el.querySelectorAll<HTMLElement>('[data-lv]').forEach((d) => {
     m.set(d.dataset.lv ?? '', d.hasAttribute('open'))
   })
@@ -566,7 +589,7 @@ function openState(el: HTMLElement): Map<string, boolean> {
 
 /** 重画后把展开态补回去，没记过的（新块）保持收起 */
 function restoreOpen(el: HTMLElement, m: Map<string, boolean>): void {
-  if (!m.size) return
+  if (!m.size || typeof el.querySelectorAll !== 'function') return
   el.querySelectorAll<HTMLElement>('[data-lv]').forEach((d) => {
     const want = m.get(d.dataset.lv ?? '')
     if (want === undefined) return

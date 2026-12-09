@@ -36,6 +36,19 @@ export function phaseFromLedger(rawPhase: string): TaskPhase | null {
   return null
 }
 
+const PAPER_IGNORE_DIR = /(?:^|\/)(?:inputs|input|attachments|process|analysis|questions|truth)\//i
+const PAPER_FILE_EXT = /\.(?:md|html?|pdf|docx?)$/i
+const PAPER_BASENAME = /^(?:paper|thesis|manuscript|论文|论文稿|论文初稿|最终论文)(?:[_\- .]|v\d|$)/i
+
+/** 仅把实质性的论文成稿文件（排除过程/题目/分析目录）判定为论文阶段产物。 */
+export function isPaperArtifactPath(rawPath: string): boolean {
+  const p = String(rawPath || '').replace(/\\/g, '/').replace(/^\.\//, '')
+  if (!p || PAPER_IGNORE_DIR.test(p) || !PAPER_FILE_EXT.test(p)) return false
+  if (/(?:^|\/)paper\//i.test(p)) return true
+  const base = p.split('/').pop() ?? ''
+  return PAPER_BASENAME.test(base)
+}
+
 /** 从产物路径推导当前会话至少已推进到的阶段，仅作只前进不倒退的补充信号。 */
 export function phaseFromArtifacts(paths: readonly string[]): TaskPhase | null {
   let best: TaskPhase | null = null
@@ -45,7 +58,7 @@ export function phaseFromArtifacts(paths: readonly string[]): TaskPhase | null {
   for (const raw of paths) {
     const p = String(raw || '').replace(/\\/g, '/')
     if (!p || /\/(?:inputs|input|attachments)\//i.test(p)) continue
-    if (/\/paper\//i.test(p) || /\/(?:论文|paper|thesis)/i.test(p)) {
+    if (isPaperArtifactPath(p)) {
       bump(/\.(?:pdf|docx?)$/i.test(p) ? '最终论文' : '论文初稿')
       continue
     }

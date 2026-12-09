@@ -66,13 +66,15 @@ export interface FollowTick {
   idleForMs: number
   /** 连续探针失败轮数（含本轮） */
   probeFails: number
+  /** 最近窗口内有新的 AG-UI 事件推进（如子智能体仍在推 subagent.thinking，而 backgroundTasks 暂为空） */
+  recentEventActivity?: boolean
   /** 现代后端已明确确认无活跃后台任务且前台无活动 run（或会话已封存） */
   authoritativeIdle?: boolean
 }
 
 /** 该不该收工；null = 继续跟 */
 export function followStopReason(t: FollowTick): FollowStopReason | null {
-  if (t.busy === true) return null
+  if (t.busy === true || t.recentEventActivity === true) return null
   if (t.ledgerOk && isSettledAction(t.nextAction)) return 'settled'
   if (t.busy === false && t.authoritativeIdle === true) {
     return t.idleStreak >= FOLLOW_IDLE_ROUNDS ? 'idle' : null

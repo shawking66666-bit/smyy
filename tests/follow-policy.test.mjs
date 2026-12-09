@@ -149,3 +149,16 @@ test('BUG-004：authoritativeIdle=true 时即使台账为 CONTINUE 或 UNKNOWN�
     null,
   )
 })
+
+test('最近窗口内仍有 AG-UI 事件推进时，不因 authoritativeIdle 瞬时闪烁提前收工', () => {
+  assert.equal(
+    followStopReason(tick({
+      busy: false,
+      authoritativeIdle: true,
+      recentEventActivity: true,
+      nextAction: 'DONE',
+      idleStreak: FOLLOW_IDLE_ROUNDS + 5,
+    })),
+    null,
+  )
+})

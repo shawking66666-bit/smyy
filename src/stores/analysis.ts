@@ -42,6 +42,7 @@ import {
   agentActivity,
   agentBackground,
   agentClearChannel,
+  agentClearWaiting,
   agentConnect,
   agentDetail,
   agentDone,
@@ -72,7 +73,7 @@ import {
 } from '@/utils/analysis/followPolicy'
 import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
-import { commandedPhase, phaseFromArtifacts, phaseFromLedger, phaseOrder, type TaskPhase } from '@/utils/analysis/taskPhase'
+import { commandedPhase, isPaperArtifactPath, phaseFromArtifacts, phaseFromLedger, phaseOrder, type TaskPhase } from '@/utils/analysis/taskPhase'
 import { getTask, patchTask } from '@/stores/tasks'
 import { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening'
 import { cleanProblemTitle, problemFileTitle, problemTitleFromInput } from '@/utils/problemFileTitle'
@@ -1303,8 +1304,13 @@ function closeGate(values: GateValues | null): Promise<GateSubmitResult> {
      守望层重扫不会把同一张卡再画一遍（见 consumedGates 的说明）。 */
   const gateThread = slot.adopt?.threadId || slot.threadId || ''
   if (gateThread && slot.spec.interruptId) markGateConsumed(gateThread, slot.spec.interruptId)
-  if (values) agentResumed(gateChannel)
-  else agentSkip(gateChannel, '已取消这次确认')
+  if (values) {
+    agentResumed(gateChannel)
+    agentClearWaiting(gateChannel)
+  } else {
+    agentSkip(gateChannel, '已取消这次确认')
+    agentClearWaiting(gateChannel)
+  }
   /* 转录重建的闸门：本地没有 promise 在等 —— 提交即由本模块**自己发一次 resume**。
      取消也必须发一次（`status:'cancelled'`）：中断登记在后端框架的进程内存里，
      不消费掉，这条会话之后**每一次** run 都会被平台拒（`Thread has unresolved interrupts…`）。
@@ -1765,6 +1771,9 @@ async function rebuildGateFor(threadId: string, beforeSend = false, streamed?: P
       if (!probe.ids.length && !probe.degraded && state.gate?.adopt?.threadId === threadId) {
         state.gate = null
         agentDone('analysis', '这张确认已在后台处理，不再等待')
+        agentClearWaiting()
+      } else if (!probe.ids.length && !probe.degraded && !state.gate) {
+        agentClearWaiting()
       }
       return
     }
@@ -1869,6 +1878,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
      liveBegin() 会把上一条气泡的实时区清空（beginOn 里 el.innerHTML=''），
      用户看到的就是「点完提交，刚跑完那轮内容被洗掉、只剩我自己说过的上一句话」。 */
   const liveBox = liveBeginResume(a.anchor)
+  if (liveBox) liveMount(liveBox)
   let pending: AguiInterrupt[] = []
 
   try {
@@ -1888,6 +1898,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
         state.gate = null
         agentResumed('analysis', '后端已受理确认，智能体继续执行…')
       }
+      agentClearWaiting('analysis')
       /* 提交已受理 = 这条中断已被框架消费。登记表是进程内记账、要等 run 收尾才清，
          现在就叫后端按 toolCallId 精确删掉 —— 否则 `/form-interrupts` 还会把它报成
          「待答」，刷新或重建时又画出一张已提交的卡（后端专门为此留了 DELETE）。 */
@@ -2275,7 +2286,7 @@ function stepFromArtifacts(files: ArtifactNode[]): number {
     else if (/\/truth\/solution_map\.json$/.test(p)) solution = true
     else if (/\/analysis_result\.json$/.test(p)) result = true
     else if (/\/analysis\/(?:analysis|全局分析)_v[\d.]+\.md$/i.test(p)) report = true
-    if (/\/paper\//i.test(p) || /\/(论文|paper|thesis)/i.test(p)) paper = true
+    if (isPaperArtifactPath(p)) paper = true
     /* 逐问产物：artifacts/<case_id>/questions/q01/…（早先 -qN 独立会话的形态已下线） */
     const m = p.match(/\/questions\/q0?([1-4])(?:\/|$)/)
     if (m) n = Math.max(n, 1 + parseInt(m[1], 10))
@@ -2334,7 +2345,11 @@ function syncStep(files: ArtifactNode[] | null): void {
   raiseStep(stepFromArtifacts(files))
   const fromLedger = stepFromLedger()
   if (fromLedger != null) raiseStep(fromLedger)
-  advanceTaskPhase(phaseFromArtifacts(files.map((f) => f.path)), state.current?.caseId, state.taskId)
+  const artifactPhase = phaseFromArtifacts(files.map((f) => f.path))
+  const ledgerPhase = phaseFromLedger(ledger.phase)
+  if (artifactPhase && (!ledgerPhase || phaseOrder(artifactPhase) <= phaseOrder(ledgerPhase) || artifactPhase !== '论文初稿')) {
+    advanceTaskPhase(artifactPhase, state.current?.caseId, state.taskId)
+  }
 }
 
 /** 拉一次台账（阶段 / 下一步 / 那句话）。失败静默：跟随是自愈路径，不因它打断 */
@@ -2425,10 +2440,14 @@ async function followSession(opts: {
   const deadline = Date.now() + waitMs
   let outcome: AnalysisOutcome | null = null
   let followerStopped = false
+  let lastEventAt = 0
   let eventFollower: Promise<void> | null = null
   eventFollower = recoverAguiEvents(opts.threadId, {
     isStopped: () => followerStopped || opts.isStopped(),
-    onEvents: events => events.forEach(opts.onEvent),
+    onEvents: events => {
+      if (events.length) lastEventAt = Date.now()
+      events.forEach(opts.onEvent)
+    },
     async onSync() {
       if (!opts.liveBox) return
       const transcript = await fetchSessionTranscript(AGENT_ID, opts.threadId)
@@ -2490,7 +2509,8 @@ async function followSession(opts: {
       } catch { /* 单轮读不到不算失败 */ }
     }
 
-    if (busy === true) {
+    const recentEventActivity = lastEventAt > 0 && Date.now() - lastEventAt < 30_000
+    if (busy === true || recentEventActivity) {
       idleStreak = 0
       idleSince = 0
       probeFails = 0
@@ -2509,6 +2529,7 @@ async function followSession(opts: {
       idleStreak,
       idleForMs: idleSince ? Date.now() - idleSince : 0,
       probeFails,
+      recentEventActivity,
       authoritativeIdle,
     })
     if (why) return stop(why)
@@ -2924,6 +2945,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         onAccepted: () => {
           accepted = true
           receipt.settle({ ok: true, reason: '' })
+          agentClearWaiting('chat')
           for (const tc of answeredTools) void removePendingInterrupt(AGENT_ID, threadId, tc).catch(() => {})
         },
         /* 撞 409（上一轮续跑还在跑）时排队等空闲再补发，别把失败甩给用户 */

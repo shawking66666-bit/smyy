@@ -104,6 +104,7 @@ const clockDetail = computed(() => {
   return time ? `已同步 · ${time}` : '等待服务端同步'
 })
 const SYNC_MS = 15_000
+const IDLE_SYNC_MS = 30_000
 let clockTimer: ReturnType<typeof setTimeout> | undefined
 let tickTimer: ReturnType<typeof setInterval> | undefined
 let clockGeneration = 0
@@ -149,6 +150,8 @@ async function syncClock(reset = false): Promise<void> {
     connection.value = snapshot.elapsedMs === null ? '计时待同步' : '计时已同步'
     if (snapshot.busy === false && execution.value?.status === 'running' && currentId.value) {
       void refreshTaskExecution(currentId.value)
+    } else if (snapshot.busy === true && !busy.value && currentId.value) {
+      void refreshTaskExecution(currentId.value)
     }
   } catch {
     if (!mounted || generation !== clockGeneration) return
@@ -157,8 +160,12 @@ async function syncClock(reset = false): Promise<void> {
     connection.value = '同步异常'
   }
   const hidden = typeof document !== 'undefined' && document.hidden
-  if (mounted && generation === clockGeneration && busy.value && !hidden) {
-    clockTimer = setTimeout(() => void syncClock(), SYNC_MS)
+  if (mounted && generation === clockGeneration && !hidden) {
+    if (busy.value) {
+      clockTimer = setTimeout(() => void syncClock(), SYNC_MS)
+    } else if (!currentTask()?.paused && currentTask()?.threadId) {
+      clockTimer = setTimeout(() => void syncClock(), IDLE_SYNC_MS)
+    }
   }
 }
 const detail = computed(() => {
