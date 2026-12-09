@@ -158,10 +158,17 @@ function renderDetailTabPanel(tab){
   }
   if(ctx.renderedTabs.has(tab)) return;
   ctx.renderedTabs.add(tab);
-  var p=ctx.problem, managed=ctx.managed;
+  var p=ctx.problem, managed=caseDetail(p.id)||ctx.managed;
+  ctx.managed=managed;
   if(tabNeedsSection(tab,managed)&&typeof ensureCaseSection==='function'){
     var paint=function(){
-      if(detailContext===ctx&&state.detailTab===tab) renderTabContent(tab);
+      if(detailContext!==ctx) return;
+      if(state.detailTab!==tab){
+        ctx.renderedTabs.delete(tab);
+        return;
+      }
+      ctx.managed=caseDetail(p.id)||ctx.managed;
+      renderTabContent(tab);
     };
     void ensureCaseSection(p.id,TAB_SECTIONS[tab]).then(paint,paint);
     return;
@@ -173,7 +180,8 @@ function renderDetailTabPanel(tab){
 function renderTabContent(tab){
   var ctx=detailContext;
   if(!ctx) return;
-  var p=ctx.problem, managed=ctx.managed;
+  var p=ctx.problem, managed=caseDetail(p.id)||ctx.managed;
+  ctx.managed=managed;
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
      样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
      且整块脱离文档流，卡片塌成一条 40px 白条：用户看到的就是「案例内容一片空白」。
