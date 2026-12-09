@@ -207,7 +207,7 @@
           {{ item.summary || '未填写简介 —— 编辑案例补上，首页卡片会显示这句' }}
         </p>
         <div class="section-chips">
-          <span v-for="section in sectionList" :key="section.key" :class="caseSectionState(item, section.key)">
+          <span v-for="section in orderedSections(item)" :key="section.key" :class="caseSectionState(item, section.key)">
             {{ section.label }} {{ caseSectionStateText(item, section.key) }}
           </span>
         </div>
@@ -2292,6 +2292,28 @@ function caseSectionState(item: OutsourcedCaseCard, section: CardSection): CaseS
   return item[cardSectionFlag[section]] ? 'filled' : 'empty'
 }
 
+const SECTION_ORDER: Record<CardSection, number> = {
+  guide: 0,
+  animation: 1,
+  code: 2,
+  result: 3,
+  replay: 4,
+  original: 5,
+  video: 6,
+}
+
+const SECTION_STATE_RANK: Record<CaseSectionState, number> = {
+  filled: 0,
+  empty: 1,
+}
+
+function orderedSections(item: OutsourcedCaseCard) {
+  return [...sectionList].sort((a, b) => {
+    const rankDiff = SECTION_STATE_RANK[caseSectionState(item, a.key)] - SECTION_STATE_RANK[caseSectionState(item, b.key)]
+    return rankDiff !== 0 ? rankDiff : SECTION_ORDER[a.key] - SECTION_ORDER[b.key]
+  })
+}
+
 function caseSectionStateText(item: OutsourcedCaseCard, section: CardSection): string {
   const state = caseSectionState(item, section)
   if (section === 'video') return state === 'filled' ? '已上传' : '未上传'
@@ -2697,13 +2719,13 @@ async function removeCase(item: OutsourcedCaseCard) {
   flex-wrap: nowrap;
 }
 .card-actions .btn {
-  padding: 5px 9px;
+  padding: 5px 10px;
   font-size: 12px;
   line-height: 1.4;
-  border-radius: 8px;
+  border-radius: 999px;
   white-space: nowrap;
   flex-shrink: 0;
-  box-shadow: 0 3px 10px rgba(18, 50, 56, .05);
+  box-shadow: var(--shadow-card);
 }
 .card-actions .text-danger {
   margin-left: auto;
@@ -2722,19 +2744,26 @@ async function removeCase(item: OutsourcedCaseCard) {
   }
 }
 .btn {
-  border: 1px solid #cddddd;
-  border-radius: 10px;
-  padding: 10px 16px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  padding: 9px 18px;
   background: #ffffff;
   color: #25464d;
   cursor: pointer;
-  font-weight: 800;
-  box-shadow: 0 6px 16px rgba(18, 50, 56, .06);
+  font-weight: 700;
+  box-shadow: var(--shadow-card);
+  transition: border-color .16s ease, color .16s ease, background-color .16s ease, box-shadow .16s ease, transform .16s ease;
 }
 .btn.primary {
   background: #12a594;
   border-color: #12a594;
   color: #ffffff;
+  box-shadow: 0 4px 12px -2px rgb(18 165 148 / 32%);
+}
+.btn.primary:hover:not(:disabled) {
+  background: #0e8f84;
+  border-color: #0e8f84;
+  transform: translateY(-1px);
 }
 .btn.primary:disabled {
   opacity: .62;
@@ -2769,17 +2798,23 @@ async function removeCase(item: OutsourcedCaseCard) {
   color: #5c7176;
 }
 .case-card {
-  background: rgba(255, 255, 255, .92);
-  border: 1px solid #d9e8e7;
-  border-radius: 15px;
+  background: rgba(255, 255, 255, .94);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg, 18px);
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 12px 28px rgba(28, 67, 72, .07);
+  box-shadow: var(--shadow-card);
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.case-card:hover {
+  border-color: var(--c-primary);
+  box-shadow: var(--shadow-float);
+  transform: translateY(-2px);
 }
 .case-card.is-pinned {
   border-color: #9ed5ce;
-  box-shadow: 0 14px 32px rgba(18, 165, 148, .14);
+  box-shadow: 0 10px 26px -6px rgba(18, 165, 148, .18);
 }
 .case-card.is-hidden {
   border-style: dashed;
@@ -2793,11 +2828,11 @@ async function removeCase(item: OutsourcedCaseCard) {
 .visibility-bar {
   max-width: 1600px;
   margin: 0 auto 20px;
-  padding: 18px 20px;
-  border-radius: 16px;
-  border: 1px solid #d9e8e7;
-  background: rgba(255, 255, 255, .92);
-  box-shadow: 0 10px 26px rgba(28, 67, 72, .06);
+  padding: 18px 22px;
+  border-radius: var(--radius-lg, 18px);
+  border: 1px solid var(--c-line);
+  background: rgba(255, 255, 255, .94);
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2834,16 +2869,16 @@ async function removeCase(item: OutsourcedCaseCard) {
 .vis-group-tabs {
   display: inline-flex;
   padding: 3px;
-  border-radius: 10px;
-  background: #edf5f4;
-  border: 1px solid #d7e7e5;
+  border-radius: 999px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-line);
   gap: 4px;
 }
 .vis-pill,
 .vis-group-tab {
   border: 0;
-  border-radius: 8px;
-  padding: 6px 12px;
+  border-radius: 999px;
+  padding: 6px 14px;
   background: transparent;
   color: #4f6b72;
   font-size: 12.5px;
@@ -2870,9 +2905,9 @@ async function removeCase(item: OutsourcedCaseCard) {
 }
 .admin-filter-search input {
   width: 230px;
-  padding: 8px 12px;
-  border: 1px solid #cfdfdd;
-  border-radius: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
   background: #fff;
   color: #1c3338;
   font: inherit;
@@ -2905,23 +2940,27 @@ async function removeCase(item: OutsourcedCaseCard) {
   gap: 8px;
 }
 .admin-filter-chip {
-  border: 1px solid #d7e7e5;
+  border: 1px solid transparent;
   border-radius: 999px;
   padding: 6px 14px;
-  background: #fff;
+  background: var(--c-bg);
   color: #4f6b72;
   font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
   transition: background .15s ease, color .15s ease, border-color .15s ease;
 }
 .admin-filter-chip:hover {
-  border-color: #8fc7bf;
+  background: var(--c-mint-wash);
+  border-color: var(--c-line);
+  color: var(--c-primary-ink);
 }
 .admin-filter-chip.on {
-  background: #0b887b;
-  border-color: #0b887b;
+  background: var(--c-primary);
+  border-color: var(--c-primary);
   color: #fff;
   font-weight: 700;
+  box-shadow: 0 3px 10px -2px rgb(18 165 148 / 32%);
 }
 .visibility-groups {
   display: flex;
@@ -3014,9 +3053,9 @@ async function removeCase(item: OutsourcedCaseCard) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  border: 1px solid #d7e6e5;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--c-line);
   background: #f9fcfc;
   color: #5b7279;
   font-size: 12px;
@@ -3105,24 +3144,46 @@ async function removeCase(item: OutsourcedCaseCard) {
 .section-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px 6px;
   margin: 12px 0 14px;
 }
 .section-chips span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11px;
-  padding: 4px 7px;
-  border-radius: 6px;
-  background: #e1f7f2;
+  line-height: 1.3;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #ccece5;
+  background: #e9faf6;
   color: #08796f;
   font-weight: 700;
 }
+.section-chips span::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #12a594;
+  flex-shrink: 0;
+}
 .section-chips span.builtin {
+  border-color: #d6e4fb;
   background: #eef4ff;
   color: #4165a8;
 }
+.section-chips span.builtin::before {
+  background: #4b74c4;
+}
 .section-chips span.empty {
-  background: #eef2f3;
-  color: #809098;
+  border-color: #e4eaec;
+  background: #f5f7f8;
+  color: #7c8d94;
+  font-weight: 600;
+}
+.section-chips span.empty::before {
+  background: #b8c5ca;
 }
 .text-danger {
   border: 0;
@@ -3179,8 +3240,8 @@ async function removeCase(item: OutsourcedCaseCard) {
   flex-direction: column;
   overflow: hidden;
   background: #ffffff;
-  border: 1px solid #d9e8e7;
-  border-radius: 20px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-xl, 20px);
   box-shadow: 0 24px 80px rgba(17, 50, 56, .22);
 }
 .form-head {
@@ -3198,7 +3259,7 @@ async function removeCase(item: OutsourcedCaseCard) {
   border: 0;
   background: #f2f7f7;
   color: #547078;
-  border-radius: 10px;
+  border-radius: 50%;
   width: 36px;
   height: 36px;
   font-size: 24px;
@@ -3356,9 +3417,9 @@ async function removeCase(item: OutsourcedCaseCard) {
 }
 .upload-section {
   margin-top: 18px;
-  padding: 16px;
-  border: 1px solid #dbe9e8;
-  border-radius: 16px;
+  padding: 18px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg, 18px);
   background: #fbfefe;
 }
 .upload-section-head,
@@ -3445,8 +3506,8 @@ async function removeCase(item: OutsourcedCaseCard) {
   flex-wrap: wrap;
   gap: 10px;
   margin: 10px 0;
-  padding: 9px 11px;
-  border-radius: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
   background: #f1f8f7;
   color: #49666d;
   font-size: 12px;
@@ -3519,8 +3580,8 @@ async function removeCase(item: OutsourcedCaseCard) {
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid #d9e8e7;
-  border-radius: 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
   background: #f1f8f7;
 }
 .step-no {
@@ -3828,7 +3889,7 @@ async function removeCase(item: OutsourcedCaseCard) {
 .case-card-cover {
   margin: -16px -18px 12px;
   height: 116px;
-  border-radius: 14px 14px 0 0;
+  border-radius: 17px 17px 0 0;
   overflow: hidden;
   background: linear-gradient(135deg, #e7f4f2, #d7ebe8);
   position: relative;
@@ -3843,6 +3904,8 @@ async function removeCase(item: OutsourcedCaseCard) {
 }
 .case-card-cover img.is-loaded { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
+  .case-card, .btn { transition: none; }
+  .case-card:hover, .btn.primary:hover:not(:disabled) { transform: none; }
   .case-card-cover img { transition: none; }
 }
 .summary {

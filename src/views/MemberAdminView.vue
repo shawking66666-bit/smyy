@@ -262,15 +262,15 @@
               <td class="num">{{ o.points }}</td>
               <td class="small" :title="o.transactionId || ''">{{ o.payChannel ? channelText(o.payChannel) : '人工审批' }}</td>
               <td>
-                <span :class="['chip', o.status === 'PAID' ? 'ok' : o.status === 'REJECTED' ? 'bad' : 'warn']">
+                <span :class="['chip', o.status === 'PAID' ? 'ok' : o.status === 'REJECTED' ? 'bad' : o.status === 'REFUNDED' ? 'refunded' : 'warn']">
                   {{ orderStatus(o.status) }}
                 </span>
               </td>
               <td class="muted">{{ short(o.createdAt) }}</td>
               <td>
                 <template v-if="o.status === 'PENDING'">
-                  <button v-if="canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)" class="ghost mini-btn" @click="reviewRecharge(o.id, true)">通过</button>
-                  <button v-if="canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)" class="ghost mini-btn" @click="reviewRecharge(o.id, false)">驳回</button>
+                  <button v-if="canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)" class="ghost mini-btn approve-btn" @click="reviewRecharge(o.id, true)">通过</button>
+                  <button v-if="canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)" class="ghost mini-btn reject-btn" @click="reviewRecharge(o.id, false)">驳回</button>
                 </template>
                 <button
                   v-else-if="o.status === 'PAID' && canOrAdmin(PERM.MEMBER_RECHARGE_REVIEW)"
@@ -326,8 +326,8 @@
               <td><span :class="['chip', row.app.status === 'APPROVED' ? 'ok' : row.app.status === 'REJECTED' ? 'bad' : 'warn']">{{ appStatus(row.app.status) }}</span></td>
               <td>
                 <template v-if="row.app.status === 'PENDING'">
-                  <button v-if="canOrAdmin(PERM.MEMBER_TEAM_REVIEW)" class="ghost mini-btn" @click="review(row.app.id, true)">通过</button>
-                  <button v-if="canOrAdmin(PERM.MEMBER_TEAM_REVIEW)" class="ghost mini-btn" @click="review(row.app.id, false)">驳回</button>
+                  <button v-if="canOrAdmin(PERM.MEMBER_TEAM_REVIEW)" class="ghost mini-btn approve-btn" @click="review(row.app.id, true)">通过</button>
+                  <button v-if="canOrAdmin(PERM.MEMBER_TEAM_REVIEW)" class="ghost mini-btn reject-btn" @click="review(row.app.id, false)">驳回</button>
                 </template>
                 <span v-else class="muted">已处理</span>
               </td>
@@ -1032,6 +1032,7 @@ onMounted(async () => {
 .tab {
   padding: 10px 16px;
   border: none;
+  border-radius: 10px 10px 0 0;
   background: none;
   font-size: 14px;
   font-weight: 700;
@@ -1040,6 +1041,11 @@ onMounted(async () => {
   border-bottom: 2px solid transparent;
   font-family: inherit;
   white-space: nowrap;
+  transition: color .16s ease, background-color .16s ease;
+}
+.tab:hover {
+  color: #0b6e68;
+  background: rgba(255, 255, 255, 0.6);
 }
 .tab.on {
   color: #0b6e68;
@@ -1052,10 +1058,11 @@ onMounted(async () => {
   margin-bottom: 16px;
 }
 .stat {
-  background: #fff;
-  border: 1px solid #dcede0;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fcfb 100%);
+  border: 1px solid var(--c-line);
   border-radius: 14px;
-  padding: 16px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
 }
 .stat .k {
   font-size: 12.5px;
@@ -1064,6 +1071,7 @@ onMounted(async () => {
 .stat .v {
   font-size: 24px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   margin-top: 4px;
 }
 .stat .v.pool {
@@ -1074,11 +1082,11 @@ onMounted(async () => {
 }
 .panel {
   background: #fff;
-  border: 1px solid #dcede0;
-  border-radius: 16px;
-  padding: 20px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg, 18px);
+  padding: 22px 24px;
   margin-bottom: 16px;
-  box-shadow: 0 2px 8px rgba(11, 110, 104, 0.06);
+  box-shadow: var(--shadow-card);
 }
 .panel-head {
   display: flex;
@@ -1109,14 +1117,15 @@ onMounted(async () => {
 .table th {
   text-align: left;
   font-size: 12px;
-  color: #7c99a1;
+  color: #5c7a82;
   font-weight: 700;
-  padding: 8px 10px;
-  border-bottom: 1px solid #eaf5f5;
+  padding: 10px 12px;
+  background: #f6fbfa;
+  border-bottom: 1px solid #e3f1ef;
 }
 .table td {
-  padding: 10px;
-  border-bottom: 1px solid #f3fafa;
+  padding: 11px 12px;
+  border-bottom: 1px solid #f0f8f7;
 }
 .table .num {
   text-align: right;
@@ -1250,25 +1259,57 @@ onMounted(async () => {
   font-weight: 700;
 }
 .chip {
-  display: inline-block;
-  padding: 2px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
   border-radius: 999px;
+  border: 1px solid #cbece6;
   background: #effaf8;
   color: #0b6e68;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
+}
+.chip::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
 }
 .chip.ok {
-  background: #eaf7ee;
-  color: #1f8a5f;
+  border-color: #b8e6d8;
+  background: #e7f7f2;
+  color: #0b7a6c;
+}
+.chip.ok::before {
+  background: #12a594;
 }
 .chip.bad {
-  background: #fdf1ee;
-  color: #a8402b;
+  border-color: #f3c4be;
+  background: #fdeeed;
+  color: #b43b30;
+}
+.chip.bad::before {
+  background: #d64545;
 }
 .chip.warn {
-  background: #fff8e6;
-  color: #8a6116;
+  border-color: #f0d8a8;
+  background: #fdf6e7;
+  color: #9c650e;
+}
+.chip.warn::before {
+  background: #e0a04a;
+}
+.chip.refunded {
+  border-color: #d4dfe3;
+  background: #f1f5f6;
+  color: #546c75;
+}
+.chip.refunded::before {
+  background: #849ba3;
 }
 .empty {
   text-align: center;
@@ -1278,8 +1319,8 @@ onMounted(async () => {
 .input {
   flex: 1;
   min-width: 160px;
-  padding: 10px 12px;
-  border: 1px solid #dcede0;
+  padding: 10px 14px;
+  border: 1px solid var(--c-line);
   border-radius: 10px;
   font-size: 13.5px;
   font-family: inherit;
@@ -1288,38 +1329,35 @@ onMounted(async () => {
 }
 .input:focus {
   border-color: #12a594;
+  box-shadow: 0 0 0 3px rgb(18 165 148 / 12%);
 }
 .mini {
   width: 92px;
-  padding: 6px 8px;
-  border: 1px solid #dcede0;
-  border-radius: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
   font-size: 12.5px;
   font-family: inherit;
   outline: none;
+}
+.mini:focus {
+  border-color: #12a594;
+  box-shadow: 0 0 0 3px rgb(18 165 148 / 12%);
 }
 .mini.wide {
   width: 180px;
 }
 .mini-btn {
-  padding: 6px 10px;
+  padding: 6px 12px;
   font-size: 12px;
   margin-right: 6px;
-}
-.refund-btn {
-  border-color: #f0b5b2;
-  color: #d93a3f;
-  border-radius: 999px;
-}
-.refund-btn:hover {
-  background: #fdf1ee;
-  border-color: #e5484d;
 }
 .modal-mask {
   position: fixed;
   inset: 0;
   z-index: 90;
   background: rgba(15, 34, 42, 0.42);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1329,8 +1367,9 @@ onMounted(async () => {
   width: 100%;
   max-width: 480px;
   background: #fff;
-  border-radius: 16px;
-  padding: 22px 24px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-xl, 20px);
+  padding: 24px 26px;
   box-shadow: 0 24px 60px rgba(15, 34, 42, 0.22);
 }
 .modal h2 {
@@ -1346,8 +1385,8 @@ onMounted(async () => {
 }
 .modal-warn {
   margin: 0 0 12px;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
   background: #fff8e6;
   border: 1px solid #f4dc9c;
   font-size: 12.5px;
@@ -1357,9 +1396,9 @@ onMounted(async () => {
 .refund-summary {
   display: grid;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   margin-bottom: 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #f6faf8;
   border: 1px solid #e3f1ec;
   font-size: 12.5px;
@@ -1418,30 +1457,74 @@ onMounted(async () => {
   background: #d93a3f;
 }
 .solid {
-  padding: 10px 18px;
+  padding: 10px 20px;
   border: none;
-  border-radius: 10px;
+  border-radius: 999px;
   background: linear-gradient(120deg, #12a594, #1e9fc4);
   color: #fff;
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
+  box-shadow: 0 4px 14px -2px rgb(18 165 148 / 32%);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.solid:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -2px rgb(18 165 148 / 40%);
 }
 .ghost {
-  padding: 8px 14px;
-  border: 1px solid #dcede0;
-  border-radius: 10px;
+  padding: 8px 16px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
   background: #fff;
   color: #0b6e68;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.ghost.mini-btn {
+  padding: 5px 13px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ghost.approve-btn {
+  background: #12a594;
+  border-color: #12a594;
+  color: #fff;
+  box-shadow: 0 3px 10px -2px rgb(18 165 148 / 34%);
+}
+.ghost.approve-btn:hover:not(:disabled) {
+  background: #0e8f84;
+  border-color: #0e8f84;
+  color: #fff;
+}
+.ghost.reject-btn {
+  background: #fff6f5;
+  border-color: #f0c2bc;
+  color: #c0392b;
+}
+.ghost.reject-btn:hover:not(:disabled) {
+  background: #fde9e7;
+  border-color: #d9534f;
+  color: #a82e22;
+}
+.ghost.refund-btn {
+  background: #d64545;
+  border-color: #d64545;
+  color: #fff;
+  box-shadow: 0 3px 10px -2px rgb(214 69 69 / 34%);
+}
+.ghost.refund-btn:hover:not(:disabled) {
+  background: #b93636;
+  border-color: #b93636;
+  color: #fff;
 }
 .notice {
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 11px 16px;
+  border-radius: 12px;
   font-size: 13px;
   margin-bottom: 14px;
   background: #effaf8;
@@ -1474,5 +1557,9 @@ onMounted(async () => {
   .tabs {
     top: 60px;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .solid, .ghost, .tab { transition: none; }
+  .solid:hover:not(:disabled) { transform: none; }
 }
 </style>
