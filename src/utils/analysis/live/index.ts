@@ -319,13 +319,17 @@ export function liveFinishResume(box: HTMLElement | null, text = ''): void {
   if (!msg || msg.querySelector('.resume-end')) return
   const p = document.createElement('p')
   p.className = 'src-note resume-end'
-  const progress = (streams.get(box)?.blocks ?? []).filter((b): b is LiveTextBlock => b.kind === 'text')
+  const blocks = streams.get(box)?.blocks ?? []
+  const lastBlock = blocks[blocks.length - 1]
+  const progress = blocks.filter((b): b is LiveTextBlock => b.kind === 'text')
     .map(b => filterDialogueText(b.raw).progress).filter(p => p !== undefined).pop()
-  p.textContent = text || (progress?.status === '等待人工'
-    ? waitingProgressText(progress).replace(/\*\*/g, '')
-    : progress?.status === '执行中'
-      ? '任务仍在处理中，暂不需要你操作；后续输出会继续同步。'
-      : '本轮回复已结束。请查看当前内容，在对话区说明下一步或提出修改意见。')
+  p.textContent = text || (lastBlock?.kind === 'error'
+    ? '本轮执行出现异常，请先查看上方报错提示。'
+    : progress?.status === '等待人工'
+      ? waitingProgressText(progress).replace(/\*\*/g, '')
+      : progress?.status === '执行中'
+        ? '任务仍在处理中，暂不需要你操作；后续输出会继续同步。'
+        : '本轮回复已结束。请查看当前内容，在对话区说明下一步或提出修改意见。')
   const txt = msg.querySelector('.txt')
   if (txt) txt.appendChild(p)
 }

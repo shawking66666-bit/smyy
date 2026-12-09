@@ -157,11 +157,8 @@ export function resultText(v: unknown): string {
 function rawError(ev: AguiEvent): string {
   const inner = rec(ev['event'])
   if (!inner) return ''
-  for (const k of ['error', 'message']) {
-    const v = inner[k]
-    if (typeof v === 'string' && v) return v
-  }
-  return ''
+  const v = inner['error']
+  return typeof v === 'string' && v ? v : ''
 }
 
 /* ── 块查找 ──────────────────────────────────────────────────────────────── */

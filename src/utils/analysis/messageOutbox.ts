@@ -91,9 +91,13 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
       else if (result.ok) { item.status = 'sent'; item.note = '已发送' }
       else {
         // Accepted messages stay sent: retrying could execute the instruction twice.
-        if (!receipt.accepted) item.status = 'failed'
+        if (!receipt.accepted) {
+          item.status = 'failed'
+          state.paused = true
+        } else if (state.items.some(m => m.status === 'queued')) {
+          state.paused = true
+        }
         item.note = result.note
-        state.paused = true
       }
     } catch (error) {
       if (signal.aborted || disposed) return

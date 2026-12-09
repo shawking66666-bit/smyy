@@ -56,7 +56,7 @@ const state = computed<AgentState>(() => {
   return 'idle'
 })
 const label = computed(() => {
-  if (syncError.value && state.value !== 'failed') return '连接异常'
+  if (syncError.value && (!mainRun.value || !isActiveAgentState(mainRun.value.state)) && state.value !== 'failed') return '连接异常'
   if (!mainRun.value && currentTask()?.paused) return labels.paused
   if (!mainRun.value && (!execution.value || execution.value.status === 'unknown')) return '状态待同步'
   if (!mainRun.value && execution.value?.status === 'stopped') return '已停止'
@@ -168,9 +168,9 @@ const detail = computed(() => {
   if (label.value === '状态待同步') return '正在等待当前会话的运行状态'
   return '可以在对话区继续提问或推进任务'
 })
-const spinning = computed(() => !syncError.value && ['connecting', 'thinking', 'background', 'recovering', 'cancelling'].includes(state.value))
+const spinning = computed(() => ['connecting', 'thinking', 'background', 'recovering', 'cancelling'].includes(state.value))
 const statusIcon = computed(() => {
-  if (state.value === 'failed' || syncError.value) return Warning
+  if (state.value === 'failed' || (syncError.value && !spinning.value)) return Warning
   if (state.value === 'paused') return VideoPause
   if (spinning.value) return Loading
   if (state.value === 'waiting') return Clock

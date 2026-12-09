@@ -138,7 +138,7 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
         v.source = null
         v.doc = null
         v.missing = '这个会话的产物里还没有可导出的' + (v.kind === 'analysis' ? '全局分析文本稿' : REPORT_LABEL[v.kind]) + '。'
-          + '过会儿点「重新生成」再看；已经写好的文件都在下面那张「智能体产物」卡里。'
+          + '过会儿点「重新生成」再看；已经写好的文件都在右侧「产物」面板里。'
         paint(box, v)
         return
       }

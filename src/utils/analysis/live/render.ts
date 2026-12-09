@@ -27,7 +27,7 @@
  */
 
 import { esc } from '@/utils/analysis/render'
-import { transportRetryHintHTML } from '@/utils/analysis/transportError'
+import { classifyLiveError } from '@/utils/analysis/transportError'
 import type { LiveBlock, LiveTextBlock, LiveThinkingBlock, LiveToolBlock } from './blocks'
 import { createAssistantDisplayView } from './display'
 
@@ -174,8 +174,10 @@ export function blockHTML(b: LiveBlock): string {
         startedAt: 0, endedAt: b.done ? 1 : 0 }], `text-${b.id}`) : ''
       return fold + result.answer
     }
-    case 'error':
-      return `<div class="lv-error"><b>智能体这条流报了错</b><div>${esc(clip(b.text, CLIP_CHARS))}</div>${transportRetryHintHTML(b.text)}</div>`
+    case 'error': {
+      const info = classifyLiveError(b.text)
+      return `<div class="lv-error"><b>${esc(info.title)}</b><div>${esc(clip(info.body, CLIP_CHARS))}</div>${info.hintHtml}</div>`
+    }
     /* 思考 / 工具由 procFoldHTML 折成一条「思考过程」，不在这里单独出块 */
     default:
       return ''

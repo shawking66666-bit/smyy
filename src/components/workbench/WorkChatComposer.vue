@@ -37,7 +37,7 @@
           <button class="btn-send" type="button" :disabled="outbox.state.stopping" @click="submit()">发送<Position /></button>
         </div>
       </div>
-      <div v-if="outbox.state.paused && !pendingMessages.some(item => item.status === 'confirming')" class="composer-caption"><button type="button" @click="outbox.resume()">继续发送队列</button></div>
+      <div v-if="outbox.state.paused && pendingMessages.some(item => item.status === 'queued' || item.status === 'failed')" class="composer-caption"><button type="button" @click="outbox.resume()">继续发送队列</button></div>
     </div>
   </div>
   </Transition>
@@ -67,7 +67,7 @@ const error = ref('')
 const editing = ref('')
 const editText = ref('')
 const accept = ALLOWED_EXTENSIONS.map(ext => `.${ext}`).join(',')
-const statusLabel: Record<DeliveryStatus, string> = { queued: '待发送', uploading: '上传中', sending: '发送中', confirming: '正在核对受理', sent: '已发送', failed: '未完成', stopped: '已停止' }
+const statusLabel: Record<DeliveryStatus, string> = { queued: '待发送', uploading: '上传中', sending: '发送中', confirming: '正在核对受理', sent: '已发送', failed: '发送失败', stopped: '已停止' }
 
 function submit(): void {
   const text = input.value?.value.trim() || ''

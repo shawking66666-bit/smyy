@@ -29,7 +29,7 @@ import {
 import type { AguiInterrupt } from '@/types/agui'
 import { AGENT_ID } from '@/config'
 import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
-import { GATE_DETACHED, gateFromInterrupts, gatePayload, gateToolCallId, planApprovalReceipt, type GateResponse, type GateSpec, type GateSubmitResult } from '@/utils/analysis/gate'
+import { GATE_DETACHED, createGateReceipt, gateFromInterrupts, gatePayload, gateToolCallId, type GateResponse, type GateSpec, type GateSubmitResult } from '@/utils/analysis/gate'
 import { normalizeContract, normalizeResult, normalizeSolutionMap } from '@/utils/analysis/normalize'
 import type { AguiEvent } from '@/types/agui'
 import type { ArtifactNode } from '@/types/sandbox'
@@ -627,8 +627,8 @@ async function attemptAnalysis(
         break
       }
       window.clearTimeout(timer)
-      const receipt = planApprovalReceipt(gate)
-      const values = opts.onGate ? await opts.onGate(gate, receipt?.promise) : null
+      const receipt = createGateReceipt()
+      const values = opts.onGate ? await opts.onGate(gate, receipt.promise) : null
       if (values === GATE_DETACHED || opts.signal?.aborted) {
         pending = []
         return { ...empty, replyText: text }
@@ -658,22 +658,30 @@ async function attemptAnalysis(
         answerId,
         payload: gatePayload(values, gate),
         signal: ctl.signal,
-        onEvent: handleEvent,
+        onEvent: (ev) => {
+          if (!accepted && runEventError(ev)) return
+          handleEvent(ev)
+        },
         onAccepted: () => {
           accepted = true
-          receipt?.settle({ ok: true, reason: '' })
+          receipt.settle({ ok: true, reason: '' })
           for (const tc of answeredTools) {
             void removePendingInterrupt(AGENT_ID, opts.threadId, tc).catch(() => {})
           }
         },
         waitForIdle: opts.waitIdle ? (deadline) => opts.waitIdle!(opts.threadId, deadline) : undefined,
-      })
+      }).catch((e: unknown) => ({
+        error: e instanceof Error ? e.message : '闸门续跑失败',
+        repaired: false,
+        degraded: false,
+      }))
       if (attempt.error) {
-        if (receipt && !accepted) {
-          receipt.settle({ ok: false, reason: attempt.error })
+        if (!accepted) {
+          receipt.settle({ ok: false, reason: humanizeFailure(attempt.error) })
           if (!ctl.signal.aborted) {
             pending = submitted
             interrupted = finished = true
+            streamError = ''
             gateCount -= 1
             continue
           }

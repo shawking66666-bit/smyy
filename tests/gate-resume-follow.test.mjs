@@ -1346,3 +1346,58 @@ test('计划审批不以其他轮次推进或 transcript.running 确认批准', 
     globalThis.setTimeout = original
   }
 })
+
+test('SSE 普通表单提交失败时如实返回 ok:false 并保留闸门供重试', { timeout: 2000 }, async () => {
+  const interruptId = 'reply:q03'
+  setup({ runTransport() {
+    if (env.runs === 1) {
+      return new Response([
+        { type: 'RUN_STARTED' },
+        { type: 'RUN_FINISHED', outcome: { type: 'interrupt', interrupts: [{
+          id: interruptId, toolCallId: 'q03', metadata: {
+            toolName: 'ui_form_advanced',
+            toolInput: { title: '问题三选模', pages: [{ items: [
+              { key: 'model', label: '模型', kind: 'radio-group', options: ['方案 A', '方案 B'] },
+            ] }] },
+          },
+        }] } },
+      ].map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
+    }
+    if (env.runs === 2) {
+      return new Response('data: ' + JSON.stringify({ type: 'RUN_ERROR', message: '参数校验失败：缺少必填字段' }) + '\n\n')
+    }
+    return new Response([
+      { type: 'RUN_STARTED' },
+      { type: 'TEXT_MESSAGE_CONTENT', delta: '问题三继续' },
+      { type: 'RUN_FINISHED' },
+    ].map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
+  } })
+  const work = ask({ follow: false })
+  for (let i = 0; i < 100 && !M.gateOf(); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  const first = await M.gateSubmit({ model: '方案 A' })
+  assert.equal(first.ok, false)
+  assert.match(first.reason, /参数校验失败/)
+  for (let i = 0; i < 100 && !M.gateOf(); i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.equal(M.gateOf()?.interruptId, interruptId)
+  const second = await M.gateSubmit({ model: '方案 B' })
+  assert.equal(second.ok, true)
+  assert.equal((await work).ok, true)
+})
+
+test('追问只调工具未输出正文时，不误判为「智能体没有回话」', async () => {
+  setup({ events: [
+    { type: 'RUN_STARTED' },
+    { type: 'TOOL_CALL_START', toolCallId: 't1', toolCallName: 'read_file' },
+    { type: 'TOOL_CALL_RESULT', toolCallId: 't1', content: 'ok' },
+    { type: 'RUN_FINISHED' },
+  ] })
+  const res = await ask({ follow: false })
+  assert.equal(res.ok, true)
+})
+
+test('排队超时返回 notSent:true 以便外发队列清理重复气泡', async () => {
+  setup({ action: 'CONTINUE', interrupts: [] })
+  const emptyRes = await M.askAgent({ caseId: 'case', title: '题目', text: '题面', attachments: [] }, '   ')
+  assert.equal(emptyRes.ok, false)
+  assert.equal(emptyRes.notSent, true)
+})

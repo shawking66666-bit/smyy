@@ -42,7 +42,7 @@ export function createWorkChatOutbox() {
     },
     async send(text, signal, onAccepted) {
       const task = currentTask()
-      const result = await intentAsk(text, { ref: resolveContext().ref, signal, onAccepted: () => {
+      const result = await intentAsk(text, { ref: resolveContext().ref, signal, fromOutbox: true, onAccepted: () => {
         onAccepted()
         if (task && !signal.aborted) setPaused(task.id, false)
       }, follow: false })

@@ -463,3 +463,33 @@ test('已结束的过程段：用时是终值，写进模具（与时间无关�
   assert.match(html, /已思考 12 秒/)
   assert.doesNotMatch(html, /lv-elapsed/)
 })
+
+test('RAW.event.message 不误报错误卡，错误块按类型显示中文标题', () => {
+  const el = new El('raw-and-error-classify')
+  live.liveMount(el)
+  live.liveFeedOn(el, { type: 'RAW', event: { message: '心跳同步' } })
+  live.liveRender(el)
+  assert.doesNotMatch(el.innerHTML, /lv-error/)
+
+  live.liveFeedOn(el, { type: 'RUN_ERROR', message: '该会话有正在执行的任务，请等待其完成后再试' })
+  live.liveFeedOn(el, { type: 'RUN_ERROR', message: 'HTTP 429 rate limit exceeded' })
+  live.liveRender(el)
+  assert.match(el.innerHTML, /当前会话正在执行其他任务/)
+  assert.match(el.innerHTML, /模型服务繁忙或触发限流/)
+})
+
+test('liveFinishResume 在末块为错误时给出异常提示，不误报本轮回复已结束', () => {
+  const el = new El('finish-error')
+  live.liveMount(el)
+  live.liveFeedOn(el, { type: 'RUN_ERROR', message: '参数缺失' })
+  settle(el)
+  const notes = []
+  const msg = { querySelector: selector => selector === '.txt' ? { appendChild: node => notes.push(node) } : null }
+  el.closest = () => msg
+  globalThis.document = { createElement: () => ({}) }
+  try {
+    live.liveFinishResume(el)
+    assert.match(notes[0].textContent, /本轮执行出现异常/)
+    assert.doesNotMatch(notes[0].textContent, /本轮回复已结束/)
+  } finally { delete globalThis.document }
+})

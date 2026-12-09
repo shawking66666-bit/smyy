@@ -1,4 +1,4 @@
-﻿﻿/**
+﻿/**
  * 「题目分析」通道的状态机
  *
  * 职责边界：
@@ -107,7 +107,7 @@ import type {
   ProblemContract,
   SolutionMap,
 } from '@/types/analysis'
-import { GATE_DETACHED, gateFromInterrupts, gatePayload, gateToolCallId, planApprovalReceipt, type GateResponse, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
+import { GATE_DETACHED, createGateReceipt, gateFromInterrupts, gatePayload, gateToolCallId, type GateResponse, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
 import type { ArtifactNode } from '@/types/sandbox'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
@@ -1905,18 +1905,20 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
       : fetchAguiEventWatermark(a.threadId).catch(() => null)
     /** 提交撞上「会话正忙」排过队 —— 回执时钟要跟着顺延，见下方 which 的循环 */
     let queued = false
+    const attemptCtl = new AbortController()
+    const resumeSignal = AbortSignal.any([scopeSignal, attemptCtl.signal])
     const work = submitResumeCoveringAll({
       agentId: AGENT_ID,
       threadId: a.threadId,
       runId,
       answerId: a.interruptId,
       payload: gatePayload(values, spec),
-      signal: scopeSignal,
+      signal: resumeSignal,
       onAccepted: markAccepted,
       /* 409 不再直接甩给用户：等会话空闲（上一轮续跑收尾）后自动补发 */
       waitForIdle: (deadline) => {
         queued = true
-        return waitForIdle(a.threadId, () => !scopeSignal.aborted && Date.now() < deadline, {
+        return waitForIdle(a.threadId, () => !resumeSignal.aborted && Date.now() < deadline, {
           note: false,
           onWait: (secs) => {
             liveNoteResume(liveBox, secs > 0
@@ -1926,7 +1928,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
         })
       },
       onEvent: (ev) => {
-        if (scopeSignal.aborted) return
+        if (resumeSignal.aborted) return
         liveFeed(ev, liveBox)
         agentStreamEvent('analysis', ev)
         const forms = extractInterrupts(ev)
@@ -1942,7 +1944,7 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
        这些都不该压住回执。平台把「拒绝」写在流里（HTTP 依旧 200），只有走到这里
        才拿得到原文。 */
     void work.then((r) => {
-      if (scopeSignal.aborted) { liveClose(liveBox); leaveAdopted(); return }
+      if (scopeSignal.aborted || attemptCtl.signal.aborted) { liveClose(liveBox); leaveAdopted(); return }
       if (r.error) {
         /* 原文只用于判据，露给用户的必须是中文说法（humanizeFailure 覆盖四种报错形状） */
         const shown = humanizeFailure(r.error)
@@ -2022,6 +2024,8 @@ async function resumeAdopted(a: AdoptedGate, values: GateValues, spec: GateSpec)
         markAccepted()
         return { ok: true, reason: '' }
       }
+      /* 放弃本次超时请求，防止后台第 22 秒才发出/受理导致与用户重试撞 409 */
+      attemptCtl.abort()
       /* 不假装成功：包已经发出去了，但后端连 run 都没起 —— 让用户自己看一眼再决策 */
       return {
         ok: false,
@@ -2549,6 +2553,8 @@ export interface AskResult {
   retryGate?: boolean
   /** 原消息的受理情况尚待只读核对，不应提供失败重试。 */
   pending?: boolean
+  /** 消息在发往后端前已被拦截（如排队超时/未决闸门），未真正发出。 */
+  notSent?: boolean
 }
 
 /**
@@ -2679,13 +2685,14 @@ export interface AskOptions {
   signal?: AbortSignal
   onAccepted?: () => void
   follow?: boolean
+  fromOutbox?: boolean
 }
 
 export async function askAgent(ref: CaseRef, text: string, options: AskOptions = {}): Promise<AskResult> {
   stopConversationRecovery()
   pendingConversationReceipt = null
   const question = String(text ?? '').trim()
-  if (!question) return { ok: false, text: '', note: '没有输入内容' }
+  if (!question) return { ok: false, text: '', note: '没有输入内容', notSent: true }
   state.skipped = false
 
   const task = taskForCase(ref.caseId)
@@ -2708,19 +2715,19 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
 
   /* ── 排队：同一会话只允许一个活跃 run，忙就等（不是失败）─────────────── */
   const ready = await waitForIdle(threadId, () => !scopeSignal.aborted && !options.signal?.aborted)
-  if (scopeSignal.aborted) return { ok: false, text: '', note: '本页已停止接收或账号已切换' }
-  if (options.signal?.aborted) return { ok: false, text: '', note: '本地发送已取消' }
-  if (taskHandle && !isTaskHandleCurrent(taskHandle)) return { ok: false, text: '', note: '账号已切换，这条消息未继续发送' }
+  if (scopeSignal.aborted) return { ok: false, text: '', note: '本页已停止接收或账号已切换', notSent: true }
+  if (options.signal?.aborted) return { ok: false, text: '', note: '本地发送已取消', notSent: true }
+  if (taskHandle && !isTaskHandleCurrent(taskHandle)) return { ok: false, text: '', note: '账号已切换，这条消息未继续发送', notSent: true }
   if (!ready) {
     if (taskHandle) void refreshTaskExecution(taskHandle.taskId)
     agentFailed('chat', `上一步还在后台跑，这条排队 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没发出去`)
-    return { ok: false, text: '', note: `上一步还在后台跑，等了 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没收尾，这条没有发出去（可以等它写完再发，或先暂停这个任务）` }
+    return { ok: false, text: '', note: `上一步还在后台跑，等了 ${Math.round(ASK_WAIT_MS / 60000)} 分钟仍没收尾，这条没有发出去（可以等它写完再发，或先暂停这个任务）`, notSent: true }
   }
   agentDetail('chat', '会话已就绪，正在把这句话发给智能体…')
 
   // 空闲的 run 仍可能挂着确认；必须在排队结束之后重新对账。
   const probe = await probePendingInterruptIds(AGENT_ID, threadId)
-  if (scopeSignal.aborted || options.signal?.aborted) return { ok: false, text: '', note: '消息已取消或账号已切换' }
+  if (scopeSignal.aborted || options.signal?.aborted) return { ok: false, text: '', note: '消息已取消或账号已切换', notSent: true }
   /* 本页已经提交/取消过的中断不算「待处理」：中断从框架映射里摘掉是异步的，
      刚提交完紧接着追问很容易撞上旧快照。剔掉消费过的再判。 */
   const liveLeft = probe.ids.filter((id) => !gateConsumed(threadId, id))
@@ -2728,10 +2735,11 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     await rebuildGateFor(threadId, true)
     liveClose(liveBox)
     agentWaiting('chat', '会话有待处理的确认，这条消息未发送')
-    return { ok: false, text: '', note: '智能体还有一项确认未处理，这句话没有发出。请先处理右栏闸门，再发送。' }
+    return { ok: false, text: '', note: '智能体还有一项确认未处理，这句话没有发出。请先处理右栏闸门，再发送。', notSent: true }
   }
 
   let out = ''
+  let toolCalls = 0
   let replyStart = 0
   let streamError = ''
   let interrupted = false
@@ -2786,6 +2794,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
     liveFeed(ev, liveBox)
     agentStreamEvent('chat', ev)
     const type = String(ev['type'] ?? '')
+    if (/TOOL_CALL_START|TOOL_CALL_RESULT/i.test(type)) toolCalls += 1
     if (/TEXT_MESSAGE_CONTENT/i.test(type)) {
       const delta = typeof ev['delta'] === 'string' ? ev['delta'] : ''
       if (delta) out += delta
@@ -2875,11 +2884,11 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         await registerInterrupts(AGENT_ID, threadId, pending, runId).catch(() => {})
       }
       if (ctl.signal.aborted) return { ok: false, text: out, note: '本页已停止接收' }
-      const receipt = planApprovalReceipt(spec)
+      const receipt = createGateReceipt()
       replyStart = out.length
       const values = await new Promise<GateResponse>((resolve) => {
         agentWaiting('chat', '等待你确认：' + (spec.title || '人工确认'))
-        slotRef.current = { spec, resolve, receipt: receipt?.promise, owner: 'chat', threadId }
+        slotRef.current = { spec, resolve, receipt: receipt.promise, owner: 'chat', threadId }
         state.gate = slotRef.current
         /* 先把「这张卡已经画在界面上」记下来：守望层据此不会把同一张再扫一遍。
            SSE 路径同样要登记 —— 早先只有重建路径会记，提交后守望层一重扫，同一张
@@ -2908,10 +2917,13 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
         answerId,
         payload: gatePayload(values, spec),
         signal: ctl.signal,
-        onEvent: handle,
+        onEvent: (ev) => {
+          if (!accepted && runEventError(ev)) return
+          handle(ev)
+        },
         onAccepted: () => {
           accepted = true
-          receipt?.settle({ ok: true, reason: '' })
+          receipt.settle({ ok: true, reason: '' })
           for (const tc of answeredTools) void removePendingInterrupt(AGENT_ID, threadId, tc).catch(() => {})
         },
         /* 撞 409（上一轮续跑还在跑）时排队等空闲再补发，别把失败甩给用户 */
@@ -2923,15 +2935,20 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
                 : '上一轮还在后台跑，闸门提交已排队，等它收尾后自动补发…'
             },
           }),
-      })
+      }).catch((e: unknown) => ({
+        error: e instanceof Error ? e.message : '闸门续跑失败',
+        repaired: false,
+        degraded: false,
+      }))
       askWaitNote = ''
       degradedProbe = attempt.degraded
       if (attempt.error) {
-        if (receipt && !accepted) {
-          receipt.settle({ ok: false, reason: attempt.error })
+        if (!accepted) {
+          receipt.settle({ ok: false, reason: humanizeFailure(attempt.error) + degradedHintFor(attempt.error, degradedProbe) })
           if (!ctl.signal.aborted) {
             pending = submitted
             interrupted = finished = true
+            streamError = ''
             gates -= 1
             continue
           }
@@ -2986,7 +3003,7 @@ export async function askAgent(ref: CaseRef, text: string, options: AskOptions =
       agentWaiting('chat', '智能体需要人工确认，等待你在右栏处理')
       return { ok: false, text: out, note: '智能体需要人工确认，但这次确认没有完成' }
     }
-    if (!out.trim()) {
+    if (!out.trim() && toolCalls === 0) {
       agentFailed('chat', '智能体没有回话')
       return { ok: false, text: '', note: '智能体没有回话，稍后再发一次' }
     }
@@ -3402,6 +3419,9 @@ export function start(c: CaseRef): Promise<void> {
             /* 跟到了产物 = 这一轮其实接上了：流错误不再往下传 */
             return { ...follow.outcome, replyText: follow.outcome.replyText || outcome.replyText, failureNote: undefined }
           }
+          if (follow.idle && !outcome.failureNote && (outcome.replyText || '').trim()) {
+            return outcome
+          }
           /* 没收到产物 —— 原因照实说：停机原因不同说法不同（见 followNote），
              再也别写「会话已空闲」—— 那会在子智能体还在跑时被事实打脸 */
           return {
@@ -3422,6 +3442,13 @@ export function start(c: CaseRef): Promise<void> {
       }
       if (scopeSignal.aborted) return
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
+      if (!outcome.result && !outcome.contract && !outcome.solutionMap && !outcome.report
+        && !outcome.failureNote && (outcome.replyText || '').trim()) {
+        state.status = 'idle'
+        state.failure = ''
+        if (!state.skipped) agentDone('analysis', '本轮回复已结束，请查看对话说明')
+        return
+      }
       /* PARTIAL 也算「有内容」：产物能读就直接用，页内另行标注状态 */
       settle(state, outcome)
       /* 用户主动跳过/取消的这一轮：状态机已经按「取消中」收尾，不覆盖成失败 */

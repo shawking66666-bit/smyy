@@ -205,6 +205,7 @@ export function intentAsk(v, options = {}){
   }
   var runId='ask-'+createUuid();
   pushMsg({who:'me',html:esc(v).replace(/\n/g,'<br>'),transcriptId:'u-'+runId},mkey());
+  var userEl=workHost()?.lastElementChild;
   var el=document.createElement('div');
   el.className='msg ai';
   el.innerHTML='<div class="bubble"><div class="txt">'+
@@ -245,10 +246,17 @@ export function intentAsk(v, options = {}){
   return H.ask(ref,v,{...options,runId}).then(function(res){
     if(done || options.signal?.aborted) { stop(); return res; }
     stop();
+    if(res?.notSent && options.fromOutbox && !H.liveActive?.(liveBox)){
+      el.remove();
+      userEl?.remove();
+      if(runtime.workHostId && workHost()) saveStream(runtime.workHostId,workHost().innerHTML);
+      return res;
+    }
     if(H.liveRender) H.liveRender(liveBox);
+    var hasLiveErr=!!liveBox?.querySelector?.('.lv-error');
     var heading=el.querySelector('.an-head h4'), caption=el.querySelector('.an-head > .src-note');
     if(heading) heading.textContent=res?.pending?'正在接回后台输出':res&&res.ok?'智能体回复':'本轮回复未完成';
-    if(caption) caption.textContent=res&&res.ok?'本轮回复已完成':((res&&res.note)||'请核对会话状态');
+    if(caption) caption.textContent=res&&res.ok?'本轮回复已完成':(hasLiveErr&&!res?.pending&&!res?.retryGate?'请查看下方报错说明':((res&&res.note)||'请核对会话状态'));
     if(res?.pending){
       el.dataset.receiptPending='true';
       if(H.liveRender) H.liveRender(liveBox);
@@ -261,7 +269,7 @@ export function intentAsk(v, options = {}){
     }
     /* 有正文就已经画在气泡里了；只有真的一个字都没有才把整条气泡收掉 */
     if(res&&res.ok){ sealRunBubble(el,liveBox,H); return res; }
-    var note=(res&&res.note)||'原因未明';
+    var note=hasLiveErr?'本轮执行未完成，请查看下方说明':((res&&res.note)||'原因未明');
     say(note);
     return res;
   }).catch(function(e){
@@ -272,7 +280,7 @@ export function intentAsk(v, options = {}){
     /* ~接入改动（2026-10-14）：这一轮结束后把产物卡重拉一次。
        智能体在这一轮里可能刚写了新版本（逐问分析、重做、继续往下做），
        卡片不重拉就永远停在开题那一刻的清单，用户会误以为「重做没生效」。 */
-    if(!options.signal?.aborted){
+    if(!options.signal?.aborted && !res?.notSent){
       refreshArtCard(true);
       // A tool-only turn can leave the parent waiting without a text reply.
       if(res&&H.reconnect) H.reconnect(ref,workHost());

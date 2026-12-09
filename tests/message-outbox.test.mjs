@@ -180,11 +180,12 @@ test('附件部分失败不发正文 重试复用成功文件', async t => {
   fail = false; outbox.update(id, '两份数据'); outbox.resume(); await tick()
   assert.deepEqual(uploads, ['a.csv', 'b.csv', 'b.csv']); assert.equal(sent.length, 1)
 })
-test('已受理但执行失败 不允许重试造成重复指令', async t => {
+test('已受理但执行失败 不允许重试造成重复指令，无后续排队时不暂停队列', async t => {
   let sends = 0
   const { outbox } = setup(t, { send: async (text, signal, accepted) => { sends++; accepted(); return { ok: false, note: '工具失败' } } })
   const id = outbox.enqueue('执行', []); await tick()
   assert.equal(outbox.state.items[0].status, 'sent')
+  assert.equal(outbox.state.paused, false)
   outbox.update(id, '重复'); outbox.resume(); await tick()
   assert.equal(sends, 1)
 })
