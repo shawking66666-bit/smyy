@@ -31,6 +31,7 @@ function makeElement(id = '') {
       removeProperty(k) { delete this[k] },
     },
     clientWidth: 1000,
+    offsetWidth: 296,
     disabled: false,
     innerHTML: '',
     offsetHeight: 0,
@@ -38,7 +39,7 @@ function makeElement(id = '') {
     getBoundingClientRect() { return { width: 296, top: 0, bottom: 300 } },
     replaceChildren(...nodes) { this.children = nodes },
     cloneNode() { return makeElement(this.id + '-clone') },
-    matches() { return false },
+    matches() { return !!this.hovered },
     addEventListener(type, handler, opts) {
       if (opts?.signal?.aborted) return
       const set = listeners.get(type) || new Set()
@@ -50,10 +51,11 @@ function makeElement(id = '') {
       listeners.get(type)?.delete(handler)
     },
     listenerCount(type) { return listeners.get(type)?.size || 0 },
+    dispatch(type) { for (const handler of listeners.get(type) || []) handler({ type }) },
   }
 }
 
-test('pagedCarousel guards null cards, survives failed go(), and cleans up resize listener', async () => {
+test('pagedCarousel guards null cards, survives failed go(), and cleans up resize listener', async (t) => {
   const elements = new Map([
     ['car-view', makeElement('car-view')],
     ['car-track', makeElement('car-track')],
@@ -166,10 +168,73 @@ test('pagedCarousel guards null cards, survives failed go(), and cleans up resiz
     assert.doesNotThrow(() => sparseCarousel.render())
     sparseCarousel.destroy()
 
-    // destroy() must remove window resize and viewport listeners via AbortController
+    failPage2 = false
+    await t.test('手动切换后等待完整间隔，避免旧自动计时造成连跳', async (t) => {
+      carousel.stop()
+      t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+      carousel.start()
+      try {
+        t.mock.timers.tick(3000)
+        await carousel.go(5)
+        t.mock.timers.tick(800)
+        for (let i = 0; i < 12; i++) await Promise.resolve()
+        t.mock.timers.tick(650)
+        for (let i = 0; i < 12; i++) await Promise.resolve()
+        assert.equal(states.at(-1)[0], 5, '手动操作后旧计时不应立即再切一张')
+        t.mock.timers.tick(2350)
+        for (let i = 0; i < 12; i++) await Promise.resolve()
+        t.mock.timers.tick(650)
+        for (let i = 0; i < 12; i++) await Promise.resolve()
+        assert.equal(states.at(-1)[0], 6, '完整等待后应恢复自动播放')
+      } finally { carousel.stop() }
+    })
+
+    await t.test('按钮和圆点所在的轮播整体悬停时暂停，移出后重新计时', async (t) => {
+      t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+      heroBox.hovered = true
+      heroBox.dispatch('mouseenter')
+      carousel.start()
+      try {
+        const before = states.at(-1)[0]
+        t.mock.timers.tick(4000)
+        for (let i = 0; i < 12; i++) await Promise.resolve()
+        t.mock.timers.tick(650)
+        for (let i = 0; i < 12; i++) await Promise.resolve()
+        assert.equal(states.at(-1)[0], before)
+        heroBox.hovered = false
+        heroBox.dispatch('mouseleave')
+        t.mock.timers.tick(3800)
+        for (let i = 0; i < 12; i++) await Promise.resolve()
+        t.mock.timers.tick(650)
+        for (let i = 0; i < 12; i++) await Promise.resolve()
+        assert.equal(states.at(-1)[0], before + 1)
+      } finally { heroBox.hovered = false; carousel.stop() }
+    })
+
+    await t.test('首屏从隐藏状态显示后先测量，再生成足够覆盖视口的卡片', () => {
+      const viewport = elements.get('car-view')
+      Object.defineProperty(viewport, 'clientWidth', {
+        configurable: true,
+        get: () => heroBox.style.display === 'none' ? 0 : 1600,
+      })
+      heroBox.style.display = 'none'
+      carousel.measure()
+      carousel.render()
+      assert.equal(states.at(-1)[2], 4)
+      assert.equal(elements.get('car-track').children.length, 9, '首屏必须包含四张可见卡片及两侧缓冲')
+    })
+
+    await t.test('卡片的视觉缩放不应改变布局步长', () => {
+      elements.get('car-track').firstElementChild.getBoundingClientRect = () => ({ width: 285.64 })
+      carousel.measure()
+      assert.equal(states.at(-1)[3], 312, '步长应使用296px布局宽度加16px间隙')
+    })
+
+    // destroy() must remove window resize and hover listeners via AbortController
     carousel.destroy()
     assert.equal(winListeners.get('resize')?.size, 0)
     assert.equal(elements.get('car-view').listenerCount('mouseenter'), 0)
+    assert.equal(heroBox.listenerCount('mouseenter'), 0)
   } finally {
     carousel?.destroy()
     globalThis.document = prevDoc
