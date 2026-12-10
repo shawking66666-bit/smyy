@@ -12,7 +12,8 @@ import { ICON } from '../data/ui'
 import { caseDetail, ensureCaseInputs, ensureCaseSection, outsourcedCaseError } from '@/stores/outsourcedCases'
 import { groupCaseCodeFiles } from '@/utils/caseCodeGroups'
 import { caseInputFiles } from '@/data/caseInputs'
-import { bindReplaySandbox } from '@/utils/replaySandbox'
+import { performReplayPaperAction } from '@/utils/replayPaper'
+import { bindReplaySandbox, bindReplayResources, replayResourceFromCase } from '@/utils/replaySandbox'
 import { gotoSandboxCode } from '../hooks'
 import { matchingBuiltinCase } from '@/utils/caseCover'
 import { injectEmbedMobileCss, watchEmbedFrame, withMobileCss } from '@/styles/embedCss'
@@ -332,12 +333,26 @@ export function renderDetailPanels(p){
 }
 
 let unbindReplaySandbox: (() => void) | undefined;
+let unbindReplayResources: (() => void) | undefined;
 
 export function openMicrogridReplay(replayHtml){
   var box=$('microgrid-replay');
   var frame=$('microgrid-replay-frame') as HTMLIFrameElement | null;
   if(!box||!frame) return;
   unbindReplaySandbox?.();
+  unbindReplayResources?.();
+  const replayCaseId=state.detailId;
+  unbindReplayResources=bindReplayResources(frame,async function(kind){
+    await ensureCaseSection(replayCaseId,kind==='animation'?'animation':'result');
+    const detail=caseDetail(replayCaseId);
+    if(!detail) throw new Error('案例不存在');
+    const resource=replayResourceFromCase(kind,detail,window.location.origin);
+    if(kind!=='animation'&&kind!=='paper'){
+      await performReplayPaperAction(kind,resource);
+      return {};
+    }
+    return resource;
+  });
   unbindReplaySandbox=bindReplaySandbox(frame,async function(request){
     /* 复现里点「在沙箱运行」时才需要输入清单：此刻再取 result/attachment 两段。 */
     if(typeof ensureCaseInputs==='function') await ensureCaseInputs(state.detailId);
@@ -382,6 +397,8 @@ export function openMicrogridReplay(replayHtml){
 }
 
 export function closeMicrogridReplay(){
+  unbindReplayResources?.();
+  unbindReplayResources=undefined;
   unbindReplaySandbox?.();
   unbindReplaySandbox=undefined;
   var box=$('microgrid-replay');
