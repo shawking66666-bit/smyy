@@ -1,5 +1,7 @@
 """迁入功能的真实渲染与检索边界回归，文献仅为测试夹具。"""
 import importlib.util
+import contextlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -16,6 +18,7 @@ def load(name):
     return module
 B = load('build_paper')
 R = load('search_refs')
+E = load('check_paper_evidence')
 
 class PaperFeaturesTest(unittest.TestCase):
     def fixture(self):
@@ -86,5 +89,83 @@ class PaperFeaturesTest(unittest.TestCase):
         with patch.object(R,'lookup_doi',return_value=None) as lookup:
             self.assertFalse(R.verify_entry(entry)[0]);lookup.assert_called_once_with('10.1000/test')
         self.assertFalse(R.verify_entry({'citation':'官方测试手册','source':'official_manual','verified':True})[0])
+
+    def test_format_and_contest_materials_are_rejected_at_all_entry_points(self):
+        for title, kind in [
+            ('全国大学生数学建模竞赛论文格式规范', 'EB/OL'),
+            ('全国大学生数学建模竞赛论文格式规范', 'Z'),
+            ('全国大学生数学建模竞赛参赛指南', 'M'),
+            ('数学建模竞赛章程', 'EB/OL'),
+            ('2026年数学建模竞赛通知', 'EB/OL'),
+            (r'\LaTeX{}入门', 'M'),
+            ('论文排版要求', 'EB/OL'),
+            ('Manuscript formatting guidelines', 'EB/OL'),
+            ('Mathematical Contest Rules', 'EB/OL'),
+        ]:
+            with self.subTest(title=title, kind=kind):
+                citation = f'组委会. {title}[{kind}]. ' + r'\url{https://www.mcm.edu.cn}.'
+                ref = dict(key='guide', citation=citation, source='official_manual', verified=True)
+                self.assertFalse(R.verify_entry(ref)[0])
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(R.dedup_and_contract([dict(ref, title=title)], 5), [])
+                    with self.assertRaises(SystemExit) as raised:
+                        B.validate_references({'references':[ref], 'abstract':[r'说明\upcite{guide}']}, 'verified_auto')
+                self.assertEqual(raised.exception.code, 2)
+                for mode in ('verified_auto', 'user_provided'):
+                    supporting = dict(references_mode=mode, references=[dict(
+                        citation_number=1, bibliographic_text=citation,
+                        source_locator='https://www.mcm.edu.cn', verification_basis='人工核对测试夹具')])
+                    with self.assertRaisesRegex(ValueError, '不得列入研究参考文献'):
+                        E.check_references(['# 模型', '说明[1]', '# 参考文献', '[1] '+citation], supporting)
+
+    def test_research_official_data_and_technical_standards_are_preserved(self):
+        for citation in (
+            '测试作者. 洪水预测研究[J]. 测试期刊, 2024.',
+            '国家统计局. 中国统计年鉴2025[EB/OL].',
+            '水利部. 水文情报预报规范[S].',
+            '测试作者. 数学建模竞赛中的洪水预测方法[J]. 测试期刊, 2024.',
+            'Smith J. A paper information retrieval model[J]. Test Journal, 2024.',
+        ):
+            with self.subTest(citation=citation):
+                ref = dict(key='research', citation=citation, source='fixture', verified=True)
+                refs, keys = B.validate_references({'references':[ref], 'abstract':[r'方法\upcite{research}']}, 'verified_auto')
+                self.assertEqual(keys, {'research'})
+                self.assertEqual(refs, [ref])
+                candidate = R.dedup_and_contract([dict(ref, title=R.extract_title_guess(citation))], 1)
+                self.assertEqual(len(candidate), 1)
+                self.assertFalse(candidate[0]['verified'])
+                supporting = dict(references_mode='verified_auto', references=[dict(
+                    citation_number=1, bibliographic_text=citation,
+                    source_locator='https://example.org/research', verification_basis='离线测试夹具')])
+                self.assertIn('1 cited reference', E.check_references(
+                    ['# 模型', '方法[1]', '# 参考文献', '[1] '+citation], supporting))
+        official = dict(citation='国家统计局. 中国统计年鉴2025[EB/OL].',
+                        source='official_manual', doi_or_url='https://www.stats.gov.cn/sj/ndsj/', verified=True)
+        self.assertTrue(R.verify_entry(official)[0])
+        official['verified'] = False
+        self.assertFalse(R.verify_entry(official)[0])
+        self.assertEqual(B.validate_references({'references':[]}, 'empty'), ([], set()))
+
+    def test_cli_resets_format_guide_verification_and_blocks_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            spec = self.fixture()
+            spec['references'][0].update(
+                citation='组委会. 全国大学生数学建模竞赛论文格式规范[EB/OL].',
+                source='official_manual', doi_or_url='https://www.mcm.edu.cn')
+            path = root/'spec.json'
+            path.write_text(json.dumps(spec, ensure_ascii=False), encoding='utf-8')
+            done = subprocess.run([sys.executable, '-X', 'utf8', '-B', str(SCRIPTS/'build_paper.py'),
+                '--spec', str(path), '--out', str(root/'paper'), '--allow-partial', '--no-compile'], capture_output=True)
+            self.assertEqual(done.returncode, 2, done.stderr.decode('utf-8'))
+            self.assertIn('类型不符合要求', done.stderr.decode('utf-8'))
+            self.assertFalse((root/'paper').exists())
+            spec['references'] = spec['references'][:1]
+            path.write_text(json.dumps(spec, ensure_ascii=False), encoding='utf-8')
+            with contextlib.redirect_stdout(io.StringIO()):
+                R.cmd_verify(path, write_back=True)
+            ref = json.loads(path.read_text(encoding='utf-8'))['references'][0]
+            self.assertIs(ref['verified'], False)
+            self.assertIn('不得列入研究参考文献', ref['verify_note'])
 
 if __name__=='__main__':unittest.main()

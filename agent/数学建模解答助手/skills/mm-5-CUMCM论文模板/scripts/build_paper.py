@@ -26,6 +26,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from search_refs import reference_exclusion_reason
+sys.path.pop(0)
+
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_DIR = ROOT / 'assets' / 'cumcm-latex'
 PLACEHOLDER = '【待填】'
@@ -219,6 +223,9 @@ def validate_references(spec: dict, ref_mode: str) -> tuple[list[dict], set[str]
         rcite = str(ref.get('citation') or ref.get('text') or '').strip()
         if not rcite:
             die(f'缺少必填字段 {where}.citation')
+        reason = reference_exclusion_reason(ref)
+        if reason:
+            die(f'参考文献类型不符合要求：{rkey}（{reason}）')
         if ref.get('verified') is not True:
             die(f'参考文献未通过真伪核验（verified 必须为 true）：{rkey}（请先运行 scripts/search_refs.py --verify）')
 

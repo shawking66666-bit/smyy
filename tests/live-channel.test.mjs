@@ -569,3 +569,117 @@ test('恢复历史转录消息时，尚无 transcriptId 的活跃思考气泡始
   assert.equal(host.children[0].dataset.transcriptId, 'old-a1')
   assert.equal(host.children[1], liveMsg)
 })
+
+test('重连恢复转录时，SSE 临时 ID 与落库 ID 不一致的已上屏正文不会重复创建气泡', () => {
+  const inserted = []
+  const liveMsg = {
+    parentElement: null,
+    className: 'msg ai',
+    classList: { contains: (c) => c === 'msg' || c === 'ai' },
+    dataset: {},
+    querySelector: () => null,
+  }
+  const makeAnswer = (transcriptId, text) => {
+    const block = {
+      dataset: { transcriptId },
+      closest: (sel) => (sel === '.msg' ? liveMsg : sel === '[data-transcript-id]' ? block : null),
+    }
+    const answer = {
+      dataset: {},
+      textContent: text,
+      closest: (sel) => {
+        if (sel === '.msg') return liveMsg
+        if (sel === '[data-transcript-id]') return answer.dataset.transcriptId ? answer : block
+        return null
+      },
+    }
+    return { block, answer }
+  }
+  const first = makeAnswer('sse-1', '计划已写入 plan/PLAN.md')
+  const second = makeAnswer('sse-2', 'S0 登记与执行环境定位一起做完。')
+  const liveAnswers = [first, second]
+  const createdMessages = []
+  const host = {
+    children: [liveMsg],
+    ownerDocument: null,
+    querySelectorAll(sel) {
+      if (sel.includes('[data-transcript-id]')) {
+        const nodes = []
+        for (const { block, answer } of liveAnswers) {
+          nodes.push(block)
+          if (answer.dataset.transcriptId) nodes.push(answer)
+        }
+        for (const msg of createdMessages) {
+          if (msg.dataset.transcriptId) nodes.push(msg)
+        }
+        return nodes
+      }
+      if (sel.includes('.lv-answer')) return liveAnswers.map(item => item.answer)
+      return []
+    },
+    insertBefore(node, before) {
+      inserted.push({ node, before })
+      const idx = before ? this.children.indexOf(before) : this.children.length
+      if (idx >= 0) this.children.splice(idx, 0, node)
+      else this.children.push(node)
+    },
+  }
+  liveMsg.parentElement = host
+  const makeEl = (tag) => {
+    const node = {
+      tagName: tag,
+      className: '',
+      dataset: {},
+      children: [],
+      _html: '',
+      textContent: '',
+      get innerHTML() { return this._html },
+      set innerHTML(v) {
+        this._html = String(v)
+        this.textContent = this._html.replace(/<[^>]+>/g, '')
+      },
+      append(...items) {
+        for (const it of items) {
+          if (typeof it === 'string') this.textContent += it
+          else {
+            this.children.push(it)
+            this.textContent += it.textContent || ''
+          }
+        }
+      },
+      querySelector(sel) {
+        if (sel === '.lv-answer' && this._html.includes('lv-answer')) {
+          const m = this._html.match(/<div class="lv-answer">([\s\S]*?)<\/div>/)
+          return { textContent: (m ? m[1] : this._html).replace(/<[^>]+>/g, '') }
+        }
+        return null
+      },
+      closest(sel) {
+        return sel === '.msg' && this.className.includes('msg') ? this : null
+      },
+    }
+    if (tag === 'div') createdMessages.push(node)
+    return node
+  }
+  host.ownerDocument = { createElement: makeEl }
+  const liveBox = new El('active-box')
+  liveBox.dataset.runId = 'run-1'
+  liveBox.closest = () => liveMsg
+  live.liveBeginOn(liveBox)
+  const messages = [
+    { id: 'db-1', role: 'assistant', content: [{ type: 'text', text: '计划已写入 plan/PLAN.md' }] },
+    { id: 'db-2', role: 'assistant', content: [{ type: 'text', text: 'S0 登记与执行环境定位一起做完。' }] },
+  ]
+  live.reconcileWorkbenchTranscript(liveBox, messages, { mode: 'reconnect', host })
+  live.reconcileWorkbenchTranscript(liveBox, messages, { mode: 'reconnect', host })
+  assert.equal(inserted.length, 0)
+  assert.equal(first.answer.dataset.transcriptId, 'db-1')
+  assert.equal(second.answer.dataset.transcriptId, 'db-2')
+
+  live.reconcileWorkbenchTranscript(liveBox, [
+    ...messages,
+    { id: 'db-3', role: 'assistant', content: [{ type: 'text', text: '后台补充回复' }] },
+  ], { mode: 'reconnect', host })
+  assert.equal(inserted.length, 1)
+  assert.equal(inserted[0].node.dataset.transcriptId, 'db-3')
+})

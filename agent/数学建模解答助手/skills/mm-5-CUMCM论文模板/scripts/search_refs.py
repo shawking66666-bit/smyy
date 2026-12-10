@@ -312,6 +312,10 @@ def dedup_and_contract(records: list[dict], limit: int) -> list[dict]:
     used_keys: set[str] = set()
     final: list[dict] = []
     for rec in records:
+        reason = reference_exclusion_reason(rec)
+        if reason:
+            sys.stderr.write(f'INFO 已排除：{rec.get("title", "")}（{reason}）\n')
+            continue
         doi_norm = re.sub(r'^https?://(?:dx\.)?doi\.org/', '', str(rec.get('doi_or_url') or ''), flags=re.IGNORECASE).lower().strip()
         title_norm = norm_text(rec.get('title', ''))
         if doi_norm and doi_norm.startswith('10.'):
@@ -393,6 +397,24 @@ def extract_title_guess(citation: str) -> str:
     return last_initial if len(last_initial) >= 4 else head[:160]
 
 
+def reference_exclusion_reason(entry: dict) -> str:
+    """识别常见排版与赛事事务材料，正文相关性仍需人工核对。"""
+    citation = str(entry.get('citation') or entry.get('text') or '')
+    title = str(entry.get('title') or extract_title_guess(citation)).lower()
+    if re.search(
+        r'(?:论文|投稿|写作).{0,8}(?:格式|排版).{0,8}(?:规范|要求|指南|说明|模板)'
+        r'|(?:latex|排版).{0,6}(?:入门|教程|指南)'
+        r'|(?:竞赛|大赛|赛事|参赛).{0,12}(?:章程|通知|指南|手册|须知|规则|格式|排版)',
+        re.sub(r'\s+', '', title),
+    ) or re.search(
+        r'\b(?:paper|manuscript|submission)\b.{0,30}\b(?:format(?:ting)?|templates?|guidelines?)\b'
+        r'|\b(?:competition|contest)\b.{0,30}\b(?:rules?|handbooks?|notices?|guidelines?)\b',
+        title,
+    ):
+        return '论文格式/排版或赛事事务材料不得列入研究参考文献，请移至版式核对或支撑材料'
+    return ''
+
+
 def verify_entry(entry: dict) -> tuple[bool, str]:
     citation = str(entry.get('citation') or entry.get('text') or '').strip()
     source = str(entry.get('source') or '').strip().lower()
@@ -401,9 +423,13 @@ def verify_entry(entry: dict) -> tuple[bool, str]:
     if not citation:
         return False, '空引文条目'
 
+    reason = reference_exclusion_reason(entry)
+    if reason:
+        return False, reason
+
     if source == 'official_manual':
         has_url = bool(re.search(r'\\url\{https?://', citation) or re.match(r'https?://', doi_or_url))
-        note = '官方/赛事规范条目，保留人工核验标记，建议提交前人工复核链接与版本' if has_url else '官方规范/手册条目，建议人工核对版本信息'
+        note = '研究相关官方资料，沿用人工核验标记，仍需人工核对内容、链接与版本' if has_url else '官方资料缺少来源链接，不能通过核验'
         return has_url and entry.get('verified') is True, note
 
     doi_match = DOI_RE.search(doi_or_url) or DOI_RE.search(citation)
