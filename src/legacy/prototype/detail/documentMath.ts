@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it'
 import temml from 'temml'
+import { findPlainMathSpans, plainMathToTex } from './plainMath'
 
 const mathSource = String.raw`\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$|\\\(([^\n]+?)\\\)|\$(?![\s$])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?![\d$])`
 const atMath = new RegExp('^(?:' + mathSource + ')')
@@ -53,52 +54,36 @@ export function renderCaseMarkdown(source: string): string {
   return md.render(source)
 }
 
-const wordSubscripts = 'air|max|min|avg|opt|ref|init|end|in|out|eq|tot|sum|net|cur|prev|next'
-const wordSubscriptRe = new RegExp(`_(${wordSubscripts})\\b`, 'g')
-const fileExts = 'py|js|ts|mjs|cjs|json|csv|xlsx|xls|html|htm|md|txt|png|jpg|svg|pdf|zip|docx|pptx'
-const accent = '[\\u0304\\u0302\\u0303\\u0307]?'
-const mathVarChar = `[A-Za-z\\u03b1-\\u03c9\\u0391-\\u03a9\\u2113]${accent}`
-const subPart = `(?:\\{[^{}\\n]{1,24}\\}|(?:${wordSubscripts})\\b|\\d+|[A-Za-z])`
-const supPart = `(?:\\^(?:\\{[^{}\\n]{1,16}\\}|[A-Za-z\\d*′']+))?`
-const fracPart = `(?:\\s*\\/\\s*(?:\\d+(?:\\.\\d+)?|[\\u03b1-\\u03c9]|[a-z]\\([a-z]_[a-z\\d]+\\)))?`
-
-function buildPlainMathRegex(allowFraction: boolean): RegExp {
-  const varCore = `(?<![A-Za-z_])${mathVarChar}_${subPart}${supPart}${allowFraction ? fracPart : ''}(?![A-Za-z0-9_])(?!\\.(?:${fileExts})\\b)`
-  const deltaAbs = `\\|Δ${mathVarChar}(?:_${subPart})?\\|`
-  const sumSub = `Σ_(?:\\{[^{}\\n]{1,24}\\}|[A-Za-z\\d]+)${supPart}`
-  const sumPrefix = `Σ(?=\\(?(?:\\d+(?:\\.\\d+)?)?${mathVarChar}_)`
-  return new RegExp(`Σ车次|${sumSub}|${sumPrefix}|${deltaAbs}|${varCore}`, 'g')
-}
-
-const plainMathWithFrac = buildPlainMathRegex(true)
-const plainMathNoFrac = buildPlainMathRegex(false)
-
-function normalizePlainMathSegment(segment: string): string {
-  return segment
-    .replace(/^Σ_/, '\\sum_')
-    .replace(/([A-Za-z\u03b1-\u03c9\u0391-\u03a9\u2113])\u0304/g, '\\bar{$1}')
-    .replace(/([A-Za-z\u03b1-\u03c9\u0391-\u03a9\u2113])\u0302/g, '\\hat{$1}')
-    .replace(/([A-Za-z\u03b1-\u03c9\u0391-\u03a9\u2113])\u0303/g, '\\tilde{$1}')
-    .replace(/([A-Za-z\u03b1-\u03c9\u0391-\u03a9\u2113])\u0307/g, '\\dot{$1}')
-    .replace(/\u2113/g, '\\ell')
-    .replace(/Δ/g, '\\Delta ')
-    .replace(/∈/g, '\\in ')
-    .replace(/′/g, "'")
-    .replace(/−/g, '-')
-    .replace(/≤/g, '\\le ')
-    .replace(/≥/g, '\\ge ')
-    .replace(wordSubscriptRe, '_{\\text{$1}}')
-    .replace(/_([A-Za-z\d]+)/g, '_{$1}')
-}
-
-export function plainTextSymbolToTex(raw: string, allowFraction = false): string {
-  if (raw === 'Σ车次') return '\\sum_{\\text{车次}}'
-  if (raw === 'Σ') return '\\sum'
-  if (allowFraction && raw.includes('/')) {
-    const [numerator, denominator] = raw.split(/\s*\/\s*/)
-    return `\\frac{${normalizePlainMathSegment(numerator)}}{${normalizePlainMathSegment(denominator)}}`
+function renderPlainFormula(source: string, fallback: string): { html: string; ok: boolean } {
+  try {
+    const math = temml.renderToString(source, { displayMode: false, trust: false, throwOnError: true, xml: true })
+    return { html: math, ok: true }
+  } catch {
+    return { html: escape(fallback), ok: false }
   }
-  return normalizePlainMathSegment(raw)
+}
+
+export function plainTextSymbolToTex(raw: string, _allowFraction = false): string {
+  return plainMathToTex(raw)
+}
+
+function renderPlainTextSegment(segment: string, inLegacyFx: boolean): { html: string; changed: boolean } {
+  if (!segment) return { html: '', changed: false }
+  const spans = findPlainMathSpans(segment, inLegacyFx)
+  if (!spans.length) return { html: escape(segment), changed: false }
+  let offset = 0
+  let html = ''
+  let changed = false
+  for (const span of spans) {
+    html += escape(segment.slice(offset, span.start))
+    const tex = plainMathToTex(span.raw)
+    const rendered = tex ? renderPlainFormula(tex, span.raw) : { html: escape(span.raw), ok: false }
+    html += rendered.html
+    if (rendered.ok) changed = true
+    offset = span.end
+  }
+  html += escape(segment.slice(offset))
+  return { html, changed }
 }
 
 export function renderCaseHtmlMath(root: HTMLElement, legacyFormulaBlocks = false): boolean {
@@ -112,26 +97,34 @@ export function renderCaseHtmlMath(root: HTMLElement, legacyFormulaBlocks = fals
   let changed = false
   for (const node of nodes) {
     const text = node.data
+    const inLegacyFx = Boolean(node.parentElement?.closest('.case-legacy-fx'))
     let offset = 0
     let html = ''
+    let nodeChanged = false
     const matches = new RegExp(delimitedMath, 'g')
     for (let match = matches.exec(text); match; match = matches.exec(text)) {
-      html += escape(text.slice(offset, match.index)) + renderMatch(match)
+      const prefix = text.slice(offset, match.index)
+      if (legacyFormulaBlocks) {
+        const plain = renderPlainTextSegment(prefix, inLegacyFx)
+        html += plain.html
+      } else {
+        html += escape(prefix)
+      }
+      html += renderMatch(match)
+      nodeChanged = true
       offset = matches.lastIndex
     }
-    if (!offset && legacyFormulaBlocks) {
-      const inLegacyFx = Boolean(node.parentElement?.closest('.case-legacy-fx'))
-      const symbols = new RegExp(inLegacyFx ? plainMathWithFrac : plainMathNoFrac, 'g')
-      for (const match of text.matchAll(symbols)) {
-        const raw = match[0]
-        const source = plainTextSymbolToTex(raw, inLegacyFx)
-        html += escape(text.slice(offset, match.index)) + renderFormula(source, false, raw)
-        offset = match.index + raw.length
-      }
+    const tail = text.slice(offset)
+    if (legacyFormulaBlocks) {
+      const plain = renderPlainTextSegment(tail, inLegacyFx)
+      html += plain.html
+      if (plain.changed) nodeChanged = true
+    } else {
+      html += escape(tail)
     }
-    if (!offset) continue
+    if (!nodeChanged) continue
     const template = doc.createElement('template')
-    template.innerHTML = html + escape(text.slice(offset))
+    template.innerHTML = html
     node.replaceWith(template.content)
     changed = true
   }

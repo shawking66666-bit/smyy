@@ -1189,14 +1189,12 @@ const animationSegments = ref<(AnimationSegmentSeed & { id: number })[]>([
 ])
 let nextSegmentId = 2
 
-/** 新建时后端分配的编号（取现有最大数字 + 1，仅用于展示与文件命名） */
+/** 编号预览与后端一致，优先填补空号；最终以保存结果为准。 */
 const nextProtoId = computed(() => {
-  let max = 0
-  for (const item of cases.value) {
-    const matched = /^p(\d+)$/.exec(item.protoId)
-    if (matched) max = Math.max(max, Number(matched[1]))
-  }
-  return `p${max + 1}`
+  const used = new Set(cases.value.map((item) => item.protoId))
+  let next = 1
+  while (used.has(`p${next}`)) next++
+  return `p${next}`
 })
 
 function flashFor(message: string) {
@@ -1227,20 +1225,34 @@ async function loadDicts() {
  * 删除字典项（赛别 / 主题型 / 题号）。
  *
  * 字典与案例是两份独立数据：标签写入后一直保留，删案例不会带走；
- * 只有这里点删除才会移除。仍有案例在用时后端返回 409，原样展示后端文案。
+ * 删除赛别后关联案例转为未分配；题型、题号仍需先解除引用。
  */
 async function removeDict(kind: CaseDictType, value: string) {
   if (!canOrAdmin(PERM.CASE_DICT_UPDATE) || dictBusy.value) return
   const label = kind === 'CATEGORY' ? '赛别' : kind === 'PROBLEM_TYPE' ? '主题型' : '题号'
-  const ok = window.confirm(`确认删除${label}「${value}」？\n只会从选项里移除标签，不会删除任何案例。`)
+  const effect = kind === 'CATEGORY'
+    ? '关联案例将改为未分配赛别，并清除原赛别配色，案例内容保留。'
+    : '只会从选项里移除标签，不会删除任何案例。'
+  const ok = window.confirm(`确认删除${label}「${value}」？\n${effect}`)
   if (!ok) return
   dictBusy.value = true
   try {
     await outsourcedCaseApi.removeDict(kind, value)
-    await loadDicts()
+    if (kind === 'CATEGORY') {
+      for (const item of cases.value) {
+        if (mainContestName(item.category) === mainContestName(value)) invalidateCaseDetail(item.protoId)
+      }
+      invalidatePublicCaseCache()
+      await Promise.all([reloadOutsourcedCases(true), loadDicts()])
+      if (filterCategory.value === value) filterCategory.value = ''
+    } else {
+      await loadDicts()
+    }
     /* 表单里正选着被删掉的标签时清空，避免显示一个已不存在的选项 */
     if (kind === 'CATEGORY') {
-      if (form.category === value) form.category = ''
+      if (mainContestName(form.category) === mainContestName(value)) {
+        form.category = editing.value ? '未分配赛别' : ''
+      }
     } else if (kind === 'PROBLEM_TYPE') {
       if (form.problemType === value) form.problemType = ''
     } else if (form.problemCode === value) {

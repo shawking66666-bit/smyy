@@ -266,6 +266,7 @@
     }
     .toc button { border-radius: 10px; }
     .doc { padding: 30px 34px; }
+    .doc.guide-doc { padding: 32px 38px 40px; }
     .doc .formula { border-radius: 12px; border-color: var(--c-line); }
     .doc .note { border-radius: 12px; }
 
@@ -622,10 +623,23 @@
   .drawer { border-left-color: var(--c-line); }
   .dh { background: #fafdfd; border-bottom-color: var(--c-line-soft); }
   .bubble .txt { border-color: var(--c-line); border-radius: 18px; }
+  .msg.ai .bubble { max-width: min(88%, 760px); }
   .msg.ai .bubble .txt {
+    padding: 16px 20px;
     border-radius: 6px 18px 18px 18px;
     box-shadow: var(--shadow-card);
   }
+  .msg.ai .bubble .txt .an-head {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--c-line-soft);
+  }
+  .msg.ai .bubble .txt .an-head h4 {
+    margin: 0 0 4px;
+    font-size: 14px;
+    color: var(--c-primary-ink);
+  }
+  .msg.ai .bubble .txt .an-head .src-note { margin: 2px 0 0; }
   /* 阅读中的消息保持稳定，悬停不移动正文。 */
   .msg.ai .bubble .txt:hover, .msg.me .bubble .txt:hover { transform: none; }
   .msg.ai .bubble .txt:hover { box-shadow: var(--shadow-card); }

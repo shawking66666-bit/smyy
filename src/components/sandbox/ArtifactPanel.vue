@@ -211,6 +211,7 @@
       <div v-else-if="unreadable" class="pv-note">
         {{ sandbox.content?.reason || '这个文件没有可预览的文本内容' }}
       </div>
+      <div v-else-if="isMarkdown" class="pv-md lv-answer" v-html="markdownHtml" />
       <pre v-else class="pv-body">{{ sandbox.content?.content }}</pre>
     </div>
 
@@ -368,11 +369,17 @@ function extOf(path: string): string {
   return index < 0 ? '' : path.slice(index + 1).toLowerCase()
 }
 
+import { mdToHtml } from '@/utils/analysis/live/render'
+
 const previewExt = computed(() => extOf(sandbox.selectedPath ?? ''))
 const isImage = computed(() => IMAGE_EXT.includes(previewExt.value))
 const isPdf = computed(() => previewExt.value === 'pdf')
 const isSheet = computed(() => previewExt.value === 'xlsx')
 const isDelimited = computed(() => previewExt.value === 'csv' || previewExt.value === 'tsv')
+const isMarkdown = computed(() => previewExt.value === 'md' || previewExt.value === 'markdown')
+const markdownHtml = computed(() => (
+  isMarkdown.value && typeof sandbox.content?.content === 'string' ? mdToHtml(sandbox.content.content) : ''
+))
 /** 需要走字节通道的类型（后端 /content 只服务文本） */
 const needsBytes = computed(() => isImage.value || isPdf.value || isSheet.value || isDelimited.value)
 
@@ -1058,6 +1065,131 @@ function fmtSize(bytes: number): string {
   .node, .chevron { transition: none; }
   .node:hover, .node:active { transform: none; }
   .indeterminate-bar span { animation: none; }
+}
+
+.pv-md {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 18px;
+  overflow: auto;
+  background: #fff;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--c-ink);
+
+  :deep(math) {
+    font-family: var(--font-math, "Cambria Math", "STIX Two Math", "Latin Modern Math", "Segoe UI Symbol", "Apple Symbols", math, serif);
+    font-size: 1.05em;
+    line-height: 1.35;
+  }
+  :deep(.lv-math) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    margin: 0.6em 0;
+    padding: 0.3em 0;
+    text-align: center;
+  }
+  :deep(.lv-h) { margin: 16px 0 7px; color: var(--c-ink); font-weight: 750; line-height: 1.42; }
+  :deep(h3.lv-h) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--c-primary-ink);
+    padding-bottom: 5px;
+    border-bottom: 1px solid #e6f2f1;
+  }
+  :deep(h3.lv-h::before) {
+    content: '';
+    width: 3.5px;
+    height: 1em;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #12a594 0%, #1e9fc4 100%);
+    flex: 0 0 3.5px;
+  }
+  :deep(h4.lv-h) { display: flex; align-items: center; gap: 7px; color: var(--c-ink); }
+  :deep(h4.lv-h::before) { content: ''; width: 3px; height: 0.9em; border-radius: 999px; background: #2ec4b0; flex: 0 0 3px; }
+  :deep(p) { margin: 0 0 9px; color: #24434d; }
+  :deep(> :first-child) { margin-top: 0; }
+  :deep(> :last-child) { margin-bottom: 0; }
+  :deep(.lv-ul) { list-style: none; margin: 6px 0 10px; padding-left: 0; }
+  :deep(.lv-ul > li) { position: relative; padding-left: 17px; margin: 4px 0; }
+  :deep(.lv-ul > li::before) {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 0.72em;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--c-primary);
+  }
+  :deep(.lv-ol) { list-style: decimal; margin: 6px 0 10px; padding-left: 20px; }
+  :deep(.lv-ol > li) { padding-left: 2px; margin: 4px 0; }
+  :deep(.lv-code) {
+    position: relative;
+    margin: 10px 0;
+    padding: 11px 13px;
+    border: 1px solid #1e3d45;
+    border-radius: 10px;
+    background: #10262c;
+    color: #dbeeed;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.65;
+    overflow-x: auto;
+    white-space: pre;
+    word-break: normal;
+    tab-size: 4;
+  }
+  :deep(.lv-code code) { padding: 0; border-radius: 0; background: transparent; color: inherit; font-size: inherit; }
+  :deep(:not(pre) > code) {
+    padding: 1.5px 5px;
+    border-radius: 5px;
+    background: #eef6f5;
+    color: #0b6e68;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+  :deep(.lv-quote) {
+    margin: 8px 0 10px;
+    padding: 8px 13px;
+    border-left: 3.5px solid #12a594;
+    border-radius: 0 10px 10px 0;
+    background: #f2faf8;
+    color: #2d5560;
+    font-size: 13px;
+    line-height: 1.75;
+  }
+  :deep(.lv-quote p) { margin: 0 0 4px; }
+  :deep(.lv-quote p:last-child) { margin-bottom: 0; }
+  :deep(.lv-hr) { border: 0; border-top: 1px solid #dfeceb; margin: 12px 0; }
+  :deep(.lv-table-wrap) {
+    margin: 10px 0 12px;
+    border: 1px solid #d8ebe9;
+    border-radius: 10px;
+    overflow-x: auto;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(11, 110, 104, 0.04);
+  }
+  :deep(.lv-table) {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  :deep(.lv-table th), :deep(.lv-table td) {
+    border: 0;
+    border-bottom: 1px solid #eaf4f3;
+    padding: 7px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  :deep(.lv-table th) { background: #effaf8; color: #0b6e68; font-weight: 700; white-space: nowrap; border-bottom: 1px solid #d8ebe9; }
+  :deep(.lv-table tbody tr:nth-child(even) td) { background: #fafdfd; }
+  :deep(.lv-table tbody tr:hover td) { background: #f2faf8; }
+  :deep(.lv-table tbody tr:last-child td) { border-bottom: 0; }
 }
 
 .pv-body {

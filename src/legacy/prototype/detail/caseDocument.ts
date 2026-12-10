@@ -36,7 +36,7 @@ export function caseDocumentFrameHtml(source: string) {
     ['复现页', '动画总览'].every(label => links.some(link => link.matches('a[href]') && link.textContent?.trim() === label)) &&
     ['实训指导书', '实训教程'].some(label => links.some(link => link.matches('a[href]') && link.textContent?.trim() === label))
   if (removeLegacyNav) legacyNav?.remove()
-  const renderedMath = renderCaseHtmlMath(document.body)
+  const renderedMath = renderCaseHtmlMath(document.body, true)
   if (renderedMath) {
     const style = document.createElement('style')
     style.textContent = mathCss
@@ -82,8 +82,8 @@ export function renderCaseDocument(source: string, name: string, guide = false) 
       if (classes.length) element.setAttribute('class', classes.join(' '))
       else element.removeAttribute('class')
     }
-    renderCaseHtmlMath(body, true)
   }
+  renderCaseHtmlMath(body, true)
 
   if (guide) {
     removeInlineOutline(body)

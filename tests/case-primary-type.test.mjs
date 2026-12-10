@@ -32,6 +32,30 @@ test('主赛事配色跨年份题号与组别一致，新赛事自动分配稳�
   assert.ok(![national, american, huazhong].includes(next))
 })
 
+test('删除赛别后显示未分配且无赛别配色，重新分配后恢复标签及颜色', () => {
+  const tag = load('function caseTagOf(', 'function rebuildTaxonomy(', 'caseTagOf', {})
+  const style = load('const CASE_TAG_COLORS', 'export function renderGrid', 'caseTagStyle', {})
+  const card = { category: '未分配赛别', year: '2026', problemCode: 'A', tag: '2026旧赛别A题' }
+  assert.equal(tag(card), '未分配赛别')
+  assert.equal(style({ cat: card.category }), 'background-color:transparent;color:inherit')
+  card.category = '华中杯'
+  card.tag = null
+  assert.equal(tag(card), '2026华中杯A题')
+  assert.notEqual(style({ cat: card.category }), 'background-color:transparent;color:inherit')
+})
+
+test('新建编号预览优先填补空号且随案例列表变化', () => {
+  const admin = fs.readFileSync(new URL('../src/views/CaseManagementView.vue', import.meta.url), 'utf8')
+  const code = admin.slice(admin.indexOf('const nextProtoId ='), admin.indexOf('function flashFor('))
+  const cases = reactive({ value: [{ protoId: 'p1' }, { protoId: 'p3' }, { protoId: 'legacy' }] })
+  const next = new Function('computed', 'cases', ts.transpile(code, { target: ts.ScriptTarget.ES2022 }) + '; return nextProtoId')(computed, cases)
+  assert.equal(next.value, 'p2')
+  cases.value.push({ protoId: 'p2' })
+  assert.equal(next.value, 'p4')
+  cases.value = []
+  assert.equal(next.value, 'p1')
+})
+
 test('首页仅显示一个主题型，忽略旧方法标签；缺少题型时不伪造标签', () => {
   const slider = { value: '0', addEventListener() {} }
   const viewport = { scrollWidth: 0, clientWidth: 0, scrollLeft: 0, addEventListener() {} }

@@ -51,6 +51,7 @@ function caseLevelOf(category){
 
 /** 标签不再是手填项：由 年份 + 赛别 + 题号 自动拼（与存量 '2026国赛C题' 同形）。 */
 function caseTagOf(c){
+  if(c.category==='未分配赛别') return '未分配赛别';
   if(c.tag) return c.tag;
   var prefix=c.category ? (c.category.indexOf('美赛')===0 ? '美赛' : (c.category.indexOf('国赛')===0 ? '国赛' : c.category)) : '';
   return (c.year||'')+prefix+(c.problemCode? c.problemCode+'题' : '');
@@ -470,6 +471,7 @@ const CASE_TAG_COLORS = [
 
 function caseTagStyle(problem){
   const key = mainContestName(problem.cat).replace(/^美赛.*$/, '美赛');
+  if(!key || key==='未分配赛别') return 'background-color:transparent;color:inherit';
   let hash = 0;
   for (const char of key) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
   const index = ({'国赛':0, '美赛':1, '华中杯':2})[key] ?? 3 + hash % (CASE_TAG_COLORS.length - 3);
