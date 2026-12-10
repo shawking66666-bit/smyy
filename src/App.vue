@@ -8,7 +8,7 @@
   <div v-if="isSandbox" class="app-shell">
     <header class="app-top">
       <div class="brand">
-        <span class="dot" />
+        <img :src="brandMarkUrl" width="26" height="26" alt="" />
         <strong>数模演易</strong>
         <span class="sub">沙箱工作台</span>
       </div>
@@ -36,6 +36,8 @@ import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import { useSandboxStore } from '@/stores/sandbox'
+
+const brandMarkUrl = `${import.meta.env.BASE_URL}brand/mms-symbol.png?v=20261210`
 
 const route = useRoute()
 const router = useRouter()
@@ -80,14 +82,6 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
   align-items: center;
   gap: 8px;
   color: var(--c-primary-ink);
-
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, var(--c-primary) 0%, #1e9fc4 100%);
-    box-shadow: 0 0 0 3px rgb(18 165 148 / 16%);
-  }
 
   .sub {
     padding: 2px 9px;
