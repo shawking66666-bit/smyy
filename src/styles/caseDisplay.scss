@@ -34,6 +34,9 @@
 #view-home .case-grid-viewport {
   max-width: 100%;
   overflow-x: auto;
+  /* 横向滚动也会裁剪纵向溢出，给悬停上移、焦点框和阴影留出空间。 */
+  padding-block: 8px 16px;
+  margin-block: -8px -16px;
   scrollbar-width: none;
 }
 #view-home .case-grid-viewport::-webkit-scrollbar { display: none; }
