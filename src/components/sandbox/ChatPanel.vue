@@ -376,13 +376,18 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
   flex-direction: column;
   min-height: 0;
   background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 
 .p-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
+  padding: 10px 14px;
+  background: #fafdfd;
   border-bottom: 1px solid var(--c-line);
   font-size: 13px;
   font-weight: 600;
@@ -413,12 +418,13 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
   align-self: center;
   flex-shrink: 0;
   margin: 4px 0;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border: 1px solid var(--c-line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--c-surface);
   color: var(--c-primary-ink);
   font-size: 12px;
+  box-shadow: var(--shadow-card);
   transition: transform 0.16s ease, background 0.16s ease;
 
   &:hover { background: var(--c-primary-soft); transform: translateY(-1px); }
@@ -440,8 +446,8 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
   }
 
   .bubble {
-    padding: 8px 12px;
-    border-radius: var(--radius);
+    padding: 9px 13px;
+    border-radius: 16px;
     font-size: 13px;
     line-height: 1.7;
     white-space: pre-wrap;
@@ -449,14 +455,18 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
   }
 
   &.user .bubble {
-    background: var(--c-blue);
+    background: linear-gradient(135deg, #139585 0%, #0d7a72 100%);
+    border-radius: 16px 4px 16px 16px;
     color: #fff;
+    box-shadow: 0 3px 12px -3px rgb(13 122 114 / 28%);
   }
 
   &.assistant .bubble {
-    background: var(--c-bg);
+    background: #fff;
     color: var(--c-ink);
     border: 1px solid var(--c-line);
+    border-radius: 4px 16px 16px 16px;
+    box-shadow: var(--shadow-card);
   }
 
   &.system .bubble {
@@ -531,10 +541,12 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
 
 .hitl-card {
   margin: 12px 0;
-  padding: 12px;
-  border: 1px solid var(--c-primary);
-  border-radius: var(--radius);
-  background: var(--c-primary-soft);
+  padding: 13px 14px;
+  border: 1px solid var(--c-line);
+  border-left: 3.5px solid var(--c-primary);
+  border-radius: 16px;
+  background: #f6fcfb;
+  box-shadow: var(--shadow-card);
 }
 
 .hitl-title {

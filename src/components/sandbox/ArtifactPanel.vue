@@ -678,6 +678,9 @@ function fmtSize(bytes: number): string {
   min-height: 0;
   overflow: hidden;
   background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
 }
 
 /* 右侧「刷新 / N 项 / 全部下载」一组，避免 space-between 把按钮甩到中间 */
@@ -693,7 +696,8 @@ function fmtSize(bytes: number): string {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 3px 9px;
+    padding: 3px 11px;
+    border-radius: 999px;
     font-size: 12px;
     white-space: nowrap;
     border-color: var(--c-primary);
@@ -710,7 +714,8 @@ function fmtSize(bytes: number): string {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 3px 8px;
+    padding: 3px 10px;
+    border-radius: 999px;
     font-size: 12px;
     white-space: nowrap;
 
@@ -732,14 +737,15 @@ function fmtSize(bytes: number): string {
   gap: 6px;
   align-items: center;
   justify-content: flex-start;
-  padding: 8px 14px;
+  padding: 9px 14px;
+  background: #fafdfd;
   border-bottom: 1px solid var(--c-line);
   font-size: 14px;
   font-weight: 600;
   color: var(--c-ink-2);
   flex-shrink: 0;
 
-  .btn.tiny { min-height: 28px; padding: 3px 8px; font-size: 12px; line-height: 1.4; }
+  .btn.tiny { min-height: 28px; padding: 3px 10px; border-radius: 999px; font-size: 12px; line-height: 1.4; }
   .btn.dl:hover:not(:disabled) { background: var(--c-primary-ink); border-color: var(--c-primary-ink); color: var(--c-surface); }
 
   .count {
@@ -830,7 +836,7 @@ function fmtSize(bytes: number): string {
 }
 
 .artifact-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 180px; padding: 28px 20px; text-align: center; color: var(--c-muted); font-size: 12px; }
-.artifact-state > .el-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius); background: var(--c-primary-soft); color: var(--c-primary-ink); font-size: 23px; }
+.artifact-state > .el-icon { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--c-line); border-radius: 16px; background: #fff; color: var(--c-primary); font-size: 23px; box-shadow: var(--shadow-card); }
 .artifact-state strong { color: var(--c-ink); font-size: 14px; font-weight: 600; }
 .artifact-state p { margin: 0; max-width: 400px; line-height: 1.7; overflow-wrap: anywhere; }
 .indeterminate-bar { position: relative; width: 136px; height: 4px; border-radius: 999px; background: var(--c-primary-soft); overflow: hidden; }
@@ -935,7 +941,7 @@ function fmtSize(bytes: number): string {
   min-height: 44px;
   padding: 7px 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   background: transparent;
   color: var(--c-ink-2);
   text-align: left;

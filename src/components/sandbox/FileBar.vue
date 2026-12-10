@@ -73,7 +73,7 @@ function fmtSize(bytes: number): string {
   align-items: center;
   gap: 10px;
   padding: 8px 16px;
-  background: var(--c-surface);
+  background: #fff;
   border-top: 1px solid var(--c-line);
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -105,12 +105,13 @@ function fmtSize(bytes: number): string {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
+  padding: 4px 10px;
   border: 1px solid var(--c-line);
   border-radius: 999px;
-  background: var(--c-bg);
+  background: #fff;
   font-size: 12px;
   max-width: 260px;
+  box-shadow: var(--shadow-card);
 
   .nm {
     overflow: hidden;
@@ -145,6 +146,10 @@ function fmtSize(bytes: number): string {
 
 .right {
   margin-left: auto;
+
+  .btn {
+    border-radius: 999px;
+  }
 }
 
 .problems {

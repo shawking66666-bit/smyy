@@ -721,7 +721,7 @@ async function askClear(): Promise<void> {
   justify-content: center;
   z-index: 1000;
   background: #0f172a55;
-  backdrop-filter: blur(3px);
+  backdrop-filter: blur(4px);
 }
 
 .wp {
@@ -729,9 +729,10 @@ async function askClear(): Promise<void> {
   flex-direction: column;
   width: min(640px, calc(100vw - 32px));
   max-height: min(76vh, 720px);
-  border-radius: 14px;
+  border: 1px solid var(--c-line);
+  border-radius: 20px;
   background: var(--c-surface);
-  box-shadow: 0 20px 80px #0f172a33;
+  box-shadow: var(--shadow-float);
   overflow: hidden;
 
   /* 预览态尤其需要宽度：表格 10 列以上在 640px 里会挤成一团 */
@@ -882,7 +883,7 @@ async function askClear(): Promise<void> {
     align-items: center;
     gap: 8px;
     padding: 4px 8px;
-    border-radius: 8px;
+    border-radius: 10px;
 
     &:hover {
       background: var(--c-bg);
@@ -930,7 +931,7 @@ async function askClear(): Promise<void> {
   min-width: 0;
   padding: 6px 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -1057,7 +1058,7 @@ async function askClear(): Promise<void> {
   gap: 5px;
   padding: 6px 14px;
   border: 1px solid var(--c-line);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--c-surface);
   color: var(--c-ink-2);
   font-size: 12.5px;
@@ -1100,6 +1101,7 @@ async function askClear(): Promise<void> {
     background: var(--c-primary);
     color: #fff;
     font-weight: 600;
+    box-shadow: 0 3px 10px -2px rgb(18 165 148 / 32%);
 
     &:hover:not(:disabled) {
       border-color: var(--c-primary-ink);
