@@ -354,7 +354,9 @@ export function startCarousel(){
   if(pagedCatalogEnabled){ pagedCarousel?.start(); return; }
   stopCarousel();
   var view=$('car-view');
-  if(!view||!carMax||state.view!=='home'||view.matches(':hover')||document.querySelector('.member-payment-confirm')) return;
+  if(!view||!carMax||state.view!=='home') return;
+  var hoverRegion=document.querySelector('.hero-reco')||view;
+  if(hoverRegion.matches(':hover')||document.querySelector('.member-payment-confirm')) return;
   carTimer=setInterval(function(){ carMove(1); },3800);
 }
 
@@ -375,8 +377,9 @@ export function installCarouselDrag(){
     carWrapping=false;
     carRender(false);
   });
-  v.addEventListener('mouseenter',stopCarousel);
-  v.addEventListener('mouseleave',function(){ if(!down) startCarousel(); });
+  var hoverRegion=document.querySelector('.hero-reco')||v;
+  hoverRegion.addEventListener('mouseenter',stopCarousel);
+  hoverRegion.addEventListener('mouseleave',function(){ if(!down) startCarousel(); });
   v.addEventListener('pointerdown',function(e){
     if(!carMax||carWrapping||!e.isPrimary||(e.pointerType==='mouse'&&e.button!==0)) return;
     down=true; moved=false; sx=lastX=e.clientX; lastTime=Date.now(); velocity=0; dragDx=0;
