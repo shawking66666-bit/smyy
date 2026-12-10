@@ -198,7 +198,7 @@ export function animRailNoteHTML(st,hasIt,A){
     return '智能体正在按本题题面生成分析动画'+((A&&A.progressText)?'：'+esc(A.progressText()):'…');
   }
   if(hasIt) return '在同一场景中查看整题推演 可播放讲解并操作参数 建议展开舞台查看';
-  return '分析确认后生成一份整题互动演示 各问在同一场景中连续讲解';
+  return '';
 }
 
 /** 档位 chips：STEPS 顺序；已出的可点切换，没出的置灰「待出」（与全屏 tab 同口径） */
@@ -272,7 +272,7 @@ export function animRailRender(){
   var keepKey=keepFrame?String(keepFrame.getAttribute('data-anim')||''):'';
   host.innerHTML='<div class="card whole-animation-card">'+
     '<div class="card-h">'+ART.animation.icon.replace('#fff','#17A2C4')+'<h3>整题可视化</h3>'+
-      '<span class="tag-c" style="font-size:11px">'+animationStatusLabel(st,list.length)+'</span>'+
+      (st!=='idle'||list.length>0?'<span class="tag-c" style="font-size:11px">'+animationStatusLabel(st,list.length)+'</span>':'')+
       (it?'<button type="button" class="btn-ghost" id="rail-anim-expand">展开舞台</button>':'')+
     '</div>'+
     '<div class="card-b">'+stage+

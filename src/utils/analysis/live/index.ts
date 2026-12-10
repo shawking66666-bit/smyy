@@ -644,17 +644,17 @@ const LIVE_CSS = `
 .bubble .txt .lv-answer .lv-ol li::before{content:none}
 .lv-answer code{padding:1px 5px;border-radius:4px;background:#eef6f5;color:#0b6e68;font-size:12.5px}
 .lv-answer strong{color:#0b2e36}
-.lv-code{margin:6px 0;padding:9px 11px;border-radius:7px;background:#0f2a30;color:#d6ecea;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.65;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+.lv-code{margin:6px 0;padding:10px 12px;border-radius:10px;background:#0f2a30;color:#d6ecea;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.65;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
 .lv-table{width:100%;margin:7px 0;border-collapse:collapse;font-size:12.5px}
 .lv-table th,.lv-table td{border:1px solid #dfeaea;padding:5px 8px;text-align:left}
 .lv-table th{background:#f0f8f7;color:#0b6e68;font-weight:600}
 .lv-muted{margin:4px 0;color:#9fb0b4;font-size:12.5px}
-.lv-error{margin:8px 0;padding:9px 11px;border:1px solid #e7b7b0;border-left-width:3px;border-radius:7px;background:#fdf4f2;color:#a5352a;font-size:12.5px;line-height:1.7}
+.lv-error{margin:8px 0;padding:10px 12px;border:1px solid #e7b7b0;border-left-width:3px;border-radius:10px;background:#fdf4f2;color:#a5352a;font-size:12.5px;line-height:1.7}
 .lv-error b{display:block;margin-bottom:3px}
 .lv-error .transport-retry-hint{display:block;margin-top:6px;padding-top:6px;border-top:1px dashed #e7b7b0;color:#7a4a43;font-size:11.5px;line-height:1.55}
 /* 思考过程：默认收起，点开才看明细 —— 收着是为了对话不变成日志，能展开是为了别把过程藏死 */
-.lv-think{margin:2px 0 6px;border:1px solid #e2eeed;border-radius:8px;background:#fafdfd}
-.lv-think>summary{display:flex;align-items:center;gap:7px;padding:6px 10px;list-style:none;cursor:pointer;color:#57727c;font-size:12px;line-height:1.55}
+.lv-think{margin:2px 0 6px;border:1px solid #d8e8e5;border-radius:12px;background:#f7fbfa}
+.lv-think>summary{display:flex;align-items:center;gap:7px;padding:7px 12px;list-style:none;cursor:pointer;color:#57727c;font-size:12px;line-height:1.55}
 .lv-think>summary::-webkit-details-marker{display:none}
 .lv-think>summary::after{content:'展开';margin-left:auto;flex:0 0 auto;color:#8fa5a9;font-size:11px}
 .lv-think[open]>summary::after{content:'收起'}
@@ -666,5 +666,5 @@ const LIVE_CSS = `
 .lv-tool .lv-args{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#57727c}
 .lv-tool em{flex:0 0 auto;padding:0 6px;border-radius:999px;background:#eef6f5;color:#0b6e68;font-style:normal;font-size:11px;line-height:16px}
 .lv-tool.error em{background:#fdf4f2;color:#a5352a}
-.lv-tout{margin:0 0 7px;padding:8px 10px;border-radius:6px;background:#f2f7f7;color:#3d6570;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+.lv-tout{margin:0 0 7px;padding:8px 10px;border-radius:9px;background:#f2f7f7;color:#3d6570;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
 `

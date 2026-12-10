@@ -7,6 +7,7 @@ import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { isTransportErrorText } from '@/utils/analysis/transportError'
 import { openArtifactSandbox } from '@/legacy/bridge/artifactSandbox'
+import { workTaskTitle } from '@/utils/workTaskTitle'
 import { attachHasProblem, attachStripSync } from './attachments'
 import { pushMsg } from './chat'
 import { openArtifactView } from './drawer'
@@ -80,9 +81,25 @@ export function analysisAttachNote(ref){
  * 2026-11-09：「跳过等待」按钮已从工作台移出（用户要求）。读题气泡只留进度，
  * 不再提供中途跳出入口；`skip()` 通道本身保留在 store / hooks 里，随时可接回。
  */
+export function analysisDisplayTitle(ref){
+  var raw=(ref&&(ref.text||ref.title))||state.workTitle||'';
+  var title=workTaskTitle({
+    title:raw,
+    displayTitle:ref&&ref.title&&ref.title!==raw?ref.title:undefined,
+    protoId:(ref&&ref.protoId)||analysisProtoId()||'',
+    paperNames:runtime.analysisPaperNames||[]
+  });
+  if(title.length>36){
+    var first=title.replace(/^\s*请(?:开始)?(?:帮我)?(?:解答|分析|求解)\s*/,'').split(/[，,。；;\n]/,1)[0].trim();
+    if(first.length>=6) title=first;
+    if(title.length>36) title=title.slice(0,36)+'…';
+  }
+  return title||'这道题';
+}
+
 export function analysisHeadHTML(ref){
   return '<h4>正在读题并生成分析</h4>'+
-    '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。</p>'+
+    '<p>智能体正在对<b>'+esc(analysisDisplayTitle(ref))+'</b>先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。</p>'+
     analysisAttachNote(ref)+
     '<p class="an-meter"></p>';
 }
