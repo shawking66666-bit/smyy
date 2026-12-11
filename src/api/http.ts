@@ -361,6 +361,7 @@ export async function refreshSessionIfNeeded(skewMs = KEEPALIVE_SKEW_MS): Promis
   if (DUAL_TOKEN && getAccessToken('agent') && getRefreshToken('agent') && isAccessTokenExpiringSoon('agent', skewMs)) {
     await ensureFreshToken('agent')
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('smyy:session-checked'))
 }
 
 let keepaliveStarted = false

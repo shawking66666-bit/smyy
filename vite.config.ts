@@ -101,6 +101,10 @@ export default defineConfig(({ mode }) => {
      * smyy 业务侧：案例库 / 会员体系 / 沙箱 / 成果，由独立的 smyy 后端提供。
      * 必须排在 `/api` 之前，否则会被兜底规则吃掉（vite 首个命中即止）。
      */
+    '/api/smyy/auth/permissions': {
+      ...proxyTo(smyyTarget || backendTarget),
+      rewrite: (p: string) => p.replace(/^\/api\/smyy\/auth\/permissions/, '/api/auth/permissions'),
+    },
     ...(smyyTarget ? { '/api/smyy': proxyTo(smyyTarget) } : {}),
 
     '/api': proxyTo(backendTarget),

@@ -17,6 +17,7 @@ import {
   http,
   saveTokens,
   saveOAuthToken,
+  getOAuthToken,
   getRefreshToken,
   USER_ID_KEY,
   USER_INFO_KEY,
@@ -47,10 +48,7 @@ export interface UserInfoResponse {
   userId: string
   username: string
   role: string
-  /**
-   * 统一认证下发的权限码（`/api/auth/me` 返回的是服务端实时算的，
-   * 比登录响应里的那份更新，会话恢复以它为准）。
-   */
+  /** 登录平台自己的权限缓存，不能用于 SMYY 入口判定。 */
   permissions?: string[]
   createdAt?: string
 }
@@ -200,6 +198,21 @@ export const authApi = {
 
   /** 当前登录用户信息（需 token；用于刷新页面后校验会话是否还有效） */
   me: () => http.get<UserInfoResponse>('/api/auth/me', undefined, { timeoutMs: 10000 }),
+
+  permissions: async (): Promise<string[]> => {
+    const target = import.meta.env.VITE_BACKEND_TARGET_SMYY as string | undefined
+    const endpoint = import.meta.env.DEV
+      ? '/api/smyy/auth/permissions'
+      : target ? `${target.replace(/\/$/, '')}/api/auth/permissions` : '/api/smyy/auth/permissions'
+    const result = await http.get<{ enabled: boolean; permissions: string[] }>(
+      endpoint, undefined, { timeoutMs: 10000, headers: { 'X-OAuth-Token': getOAuthToken() } },
+    )
+    if (!result || result.enabled !== true || !Array.isArray(result.permissions)
+      || !result.permissions.every(code => typeof code === 'string')) {
+      throw new Error('数模演易权限服务尚未就绪，请稍后重试')
+    }
+    return result.permissions
+  },
 
   /** 用 refresh_token 换新 token。http 层已封装自动刷新，这里供会话恢复手动调用 */
   async refresh(): Promise<TokenResponse> {
