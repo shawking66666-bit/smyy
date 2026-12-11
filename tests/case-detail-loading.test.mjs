@@ -164,6 +164,7 @@ function detailModule(overrides = {}) {
     wireOriginalPanel() {},
     renderCaseVideo: () => '',
     wireCaseVideo() {},
+    releaseCaseVideo() {},
     outsourcedCaseError: () => '',
     renderGuideBook: () => '',
     wireGuideBook() {},

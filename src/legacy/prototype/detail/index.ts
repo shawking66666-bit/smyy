@@ -3,7 +3,7 @@
 import { transitionSiteContent } from '@/utils/siteMotion'
 import { preserveStickyNavScroll } from '@/utils/tabScroll'
 /* 详情页：四个面板的调度、Tab 切换、案例复现。 */
-import { renderCaseVideo, wireCaseVideo } from './video'
+import { renderCaseVideo, wireCaseVideo, releaseCaseVideo } from './video'
 import { $, esc, hl, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { performCaseCodeCopy } from './copyCode'
@@ -201,7 +201,7 @@ function renderTabContent(tab){
   if(tab==='video'){
     var videoPanel=$('panel-video');
     if(!videoPanel) return;
-    videoPanel.querySelector?.('video')?.pause();
+    releaseCaseVideo(videoPanel);
     var videoFile=managed?.videoFile;
     videoPanel.innerHTML=renderCaseVideo(videoFile);
     if(videoFile) wireCaseVideo(videoPanel,videoFile);
@@ -320,7 +320,7 @@ export function renderDetailPanels(p){
   }
   state.detailTab=defaultTab;
   var videoPanel=$('panel-video');
-  if(videoPanel) videoPanel.querySelector?.('video')?.pause();
+  if(videoPanel) releaseCaseVideo(videoPanel);
   cleanupSupportPreviews();
   ['original','video','guide','anim','code','result'].forEach(function(k){
     var panel=$('panel-'+k);
