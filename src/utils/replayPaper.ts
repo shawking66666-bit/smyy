@@ -1,4 +1,5 @@
 import type { ReplayResourceKind, ReplayResource } from './replaySandbox'
+import '../styles/replayPaper.scss'
 
 export async function performReplayPaperAction(kind: ReplayResourceKind, resource: ReplayResource){
   if(kind==='paper-preview'){
@@ -7,14 +8,20 @@ export async function performReplayPaperAction(kind: ReplayResourceKind, resourc
     reader.registerCasePdfReader();
     const dialog=document.createElement('dialog');
     dialog.setAttribute('aria-label','论文 PDF');
-    dialog.style.cssText='width:90vw;max-width:1400px;max-height:90vh;border:1px solid #d9e8e7;border-radius:12px;padding:16px';
+    dialog.className='replay-paper-dialog';
+    const header=document.createElement('header');
+    header.className='replay-paper-dialog__header';
+    const title=document.createElement('h1');
+    title.textContent='论文阅读';
     const close=document.createElement('button');
     close.type='button';close.className='btn-ghost';close.textContent='关闭论文';
     close.addEventListener('click',()=>dialog.close());
     const pdf=document.createElement('case-pdf-reader');
     pdf.setAttribute('src',resource.pdf);pdf.setAttribute('file-name','论文.pdf');
-    dialog.append(close,pdf);document.body.append(dialog);
-    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    pdf.setAttribute('contained','');
+    header.append(title,close);
+    dialog.append(header,pdf);document.body.append(dialog);
+    dialog.addEventListener('close',()=>setTimeout(()=>dialog.remove(),180),{once:true});
     dialog.showModal();
     return;
   }

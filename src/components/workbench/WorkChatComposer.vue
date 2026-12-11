@@ -3,6 +3,16 @@
   <div class="composer-bar work-chat-composer" @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="onDrop">
     <div class="cw">
       <TransitionGroup name="outbox" tag="div" class="outbox-list" aria-live="polite">
+        <article v-for="item in serverMessages" :key="item.queueItemId" class="outbox-item server-queue-item">
+          <div class="delivery-head"><span>{{ item.dispatchState === 'queued' ? '已排队' : '正在交给智能体' }}</span><small>已保存到服务端</small></div>
+          <textarea v-if="editing === item.queueItemId" v-model="editText" class="edit-input" aria-label="编辑排队消息" />
+          <p v-else class="queued-text">{{ item.text }}</p>
+          <div v-if="item.dispatchState === 'queued'" class="queue-actions">
+            <button v-if="editing === item.queueItemId" type="button" :disabled="queueSaving" @click="saveServerEdit(item.queueItemId)">保存</button>
+            <button v-else type="button" :disabled="queueSaving" @click="editing = item.queueItemId; editText = item.text"><EditPen />编辑</button>
+            <button type="button" :disabled="queueSaving" @click="queueAction('remove', { queueItemId: item.queueItemId })"><Close />取消发送</button>
+          </div>
+        </article>
         <article v-for="item in pendingMessages" :key="item.id" class="outbox-item" :data-status="item.status">
           <div class="delivery-head"><span>{{ statusLabel[item.status] }}</span><small>{{ item.note }}</small></div>
           <textarea v-if="editing === item.id" v-model="editText" class="edit-input" aria-label="编辑待发送消息" />
@@ -27,17 +37,29 @@
             <button type="button" :aria-label="`移除 ${file.name}`" @click="files.splice(index, 1)"><Close /></button>
           </span>
         </TransitionGroup>
-        <textarea id="work-input" ref="input" rows="2" placeholder="说说你的想法 也可以拖入文件或粘贴图片" aria-label="对话消息" @keydown="onKeydown" @paste="onPaste" />
+        <textarea id="work-input" ref="input" rows="2" @input="draft = ($event.target as HTMLTextAreaElement).value" placeholder="说说你的想法 也可以拖入文件或粘贴图片" aria-label="对话消息" @keydown="onKeydown" @paste="onPaste" />
         <div class="cbar">
           <input ref="picker" class="file-picker" type="file" multiple :accept="accept" @change="onPick" />
           <button class="btn-ghost" type="button" aria-label="添加文件" @click="picker?.click()"><Paperclip /><span class="file-label">添加文件</span></button>
           <span class="hint">Enter 发送 · Shift+Enter 换行</span>
           <div class="spacer" />
-          <button class="btn-ghost stop-button" type="button" aria-label="停止当前任务" title="停止当前任务" :disabled="outbox.state.stopping" @click="stop"><VideoPause /><span class="stop-label">{{ outbox.state.stopping ? '正在停止' : '停止' }}</span></button>
-          <button class="btn-send" type="button" :disabled="outbox.state.stopping" @click="submit()">发送<Position /></button>
+          <button class="btn-send primary-action" :class="{ 'stop-button': showStop }" type="button" :aria-label="showStop ? '暂停当前任务' : '发送消息'" :title="showStop ? '停止当前运行' : '忙时加入服务端队列 不打断当前任务'" :disabled="outbox.state.stopping || queueSaving || (!showStop && !hasDraft) || outbox.queue?.uncertain" @click="showStop ? stop() : submit()">
+            <Transition name="action-icon" mode="out-in"><VideoPause v-if="showStop" key="pause" /><Position v-else key="send" /></Transition>
+            <span>{{ outbox.state.stopping ? '正在暂停' : showStop ? '暂停' : '发送' }}</span>
+          </button>
         </div>
       </div>
-      <div v-if="outbox.state.paused && pendingMessages.some(item => item.status === 'queued' || item.status === 'failed')" class="composer-caption"><button type="button" @click="outbox.resume()">继续发送队列</button></div>
+      <div class="composer-caption">
+        <span>忙时消息保存到服务端 本轮结束后处理</span>
+        <div class="recovery-actions">
+          <button v-if="outbox.queue?.uncertain" type="button" :disabled="queueSaving" @click="verifyQueue">核对提交</button>
+          <button v-if="outbox.queue?.snapshot?.pauseReason" type="button" :disabled="queueSaving" @click="queueAction('resume')">继续服务端队列</button>
+          <Transition name="outbox"><button v-if="outbox.state.paused && pendingMessages.some(item => item.status === 'queued' || item.status === 'failed')" type="button" @click="outbox.resume()">继续发送队列</button></Transition>
+          <button class="reconnect-button" type="button" :disabled="reconnecting || outbox.state.stopping" :aria-busy="reconnecting" title="同步原会话输出 保留后台任务和输入草稿" @click="reconnect"><RefreshRight />{{ reconnecting ? '正在连接' : '恢复连接' }}</button>
+        </div>
+      </div>
+      <Transition name="outbox"><p v-if="outbox.remote.note || outbox.queue?.note" class="composer-note error" role="status">{{ outbox.remote.note || outbox.queue?.note }}</p></Transition>
+      <Transition name="outbox"><p v-if="recoveryNote" class="composer-note" role="status">{{ recoveryNote }}</p></Transition>
     </div>
   </div>
   </Transition>
@@ -48,6 +70,7 @@ import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vu
 import { useRoute } from 'vue-router'
 import { Close, Document, EditPen, Paperclip, Position, RefreshRight, VideoPause } from '@element-plus/icons-vue'
 import { createWorkChatOutbox } from '@/legacy/bridge/workChat'
+import { status as analysisStatus } from '@/stores/analysis'
 import { RETRY_GATE_PROMPT } from '@/utils/analysis/turnHandoff'
 import { precheckFiles } from '@/api/attachment'
 import { ALLOWED_EXTENSIONS } from '@/types/sandbox'
@@ -58,6 +81,13 @@ import type { OutboxMessage, DeliveryStatus } from '@/utils/analysis/messageOutb
 
 const outbox = shallowRef(createWorkChatOutbox())
 const pendingMessages = computed(() => outbox.value.state.items.filter(item => item.status !== 'sent'))
+const serverMessages = computed(() => outbox.value.queue?.snapshot?.items || [])
+const queueSaving = computed(() => !!outbox.value.queue?.saving)
+const draft = ref('')
+const hasDraft = computed(() => !!draft.value.trim() || files.value.length > 0)
+const showStop = computed(() => !hasDraft.value && (outbox.value.remote.busy || analysisStatus() === 'running'))
+let syncTimer: ReturnType<typeof setTimeout> | undefined
+let mounted = true
 const route = useRoute()
 const files = ref<File[]>([])
 const input = ref<HTMLTextAreaElement | null>(null)
@@ -66,6 +96,8 @@ const dragging = ref(false)
 const error = ref('')
 const editing = ref('')
 const editText = ref('')
+const reconnecting = ref(false)
+const recoveryNote = ref('')
 const accept = ALLOWED_EXTENSIONS.map(ext => `.${ext}`).join(',')
 const statusLabel: Record<DeliveryStatus, string> = { queued: '待发送', uploading: '上传中', sending: '发送中', confirming: '正在核对受理', sent: '已发送', failed: '发送失败', stopped: '已停止' }
 
@@ -73,8 +105,8 @@ function submit(): void {
   const text = input.value?.value.trim() || ''
   if (!text && !files.value.length) { error.value = '写一句话或添加文件后再发送'; return }
   error.value = ''
-  void outbox.value.submit(text, [...files.value])
-  files.value = []
+  void outbox.value.submit(text, [...files.value], 'queue')
+  files.value = []; draft.value = ''
   if (input.value) { input.value.value = ''; input.value.style.height = 'auto' }
 }
 function addFiles(incoming: File[]): void {
@@ -111,7 +143,39 @@ function retry(id: string): void {
   const item = outbox.value.state.items.find(item => item.id === id)
   if (item) { outbox.value.update(id, item.text); outbox.value.resume() }
 }
-async function stop(): Promise<void> { await outbox.value.stop() }
+async function stop(): Promise<void> { await outbox.value.stop(); await outbox.value.refresh() }
+async function queueAction(type: string, payload: Record<string, unknown> = {}): Promise<void> {
+  const target = outbox.value
+  try { await target.queueCommand(type, payload); if (target === outbox.value) editing.value = '' }
+  catch (cause) { if (target === outbox.value) error.value = cause instanceof Error ? cause.message : '队列操作失败' }
+}
+async function saveServerEdit(id: string): Promise<void> {
+  if (!editText.value.trim()) { error.value = '消息不能为空'; return }
+  await queueAction('edit', { queueItemId: id, text: editText.value })
+}
+async function verifyQueue(): Promise<void> {
+  const target = outbox.value
+  try { await target.verifyQueue(); if (target === outbox.value) error.value = '' }
+  catch (cause) { if (target === outbox.value) error.value = cause instanceof Error ? cause.message : '核对失败' }
+}
+async function syncQueue(): Promise<void> {
+  await outbox.value.refresh()
+  if (mounted) syncTimer = setTimeout(() => { void syncQueue() }, 2000)
+}
+async function reconnect(): Promise<void> {
+  const target = outbox.value
+  reconnecting.value = true
+  recoveryNote.value = ''; error.value = ''
+  try {
+    await target.refresh()
+    await target.reconnect()
+    if (target === outbox.value) recoveryNote.value = '正在同步原会话 请查看对话区的恢复状态'
+  } catch (cause) {
+    if (target === outbox.value) error.value = cause instanceof Error ? cause.message : '恢复连接失败 请稍后重试'
+  } finally {
+    if (target === outbox.value) reconnecting.value = false
+  }
+}
 function formatSize(size: number): string { return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB` }
 function onLegacySubmit(): void { submit() }
 function onGateRetry(event: MouseEvent): void {
@@ -124,13 +188,17 @@ function onGateRetry(event: MouseEvent): void {
 watch(() => [currentId.value, taskScope.value?.key, route.path], () => {
   outbox.value.dispose(); outbox.value = createWorkChatOutbox()
   files.value = []; error.value = ''; editing.value = ''
+  reconnecting.value = false; recoveryNote.value = ''; draft.value = ''
   if (input.value) input.value.value = ''
 }, { flush: 'sync' })
 onMounted(() => {
+  void syncQueue()
   input.value?.addEventListener('smyy:chat-submit', onLegacySubmit)
   document.getElementById('stream-in')?.addEventListener('click', onGateRetry)
 })
 onBeforeUnmount(() => {
+  mounted = false
+  clearTimeout(syncTimer)
   input.value?.removeEventListener('smyy:chat-submit', onLegacySubmit)
   document.getElementById('stream-in')?.removeEventListener('click', onGateRetry)
   outbox.value.dispose()
@@ -173,6 +241,12 @@ onBeforeUnmount(() => {
 .composer-note { color: var(--c-ink-2); font-size: 12px; margin: 7px 0; }
 .composer-note.error { color: var(--c-error); }
 .composer-caption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; color: var(--c-muted); font-size: 11px; }
+.recovery-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.composer-caption .reconnect-button { min-height: 32px; padding: 4px 6px; }
+.work-chat-composer .cbar { flex-wrap: wrap; }
+.primary-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 88px; }
+.action-icon-enter-active, .action-icon-leave-active { transition: opacity .12s ease, transform .12s ease; }
+.action-icon-enter-from, .action-icon-leave-to { opacity: 0; transform: scale(.7); }
 .work-chat-composer .btn-ghost { border-radius: 999px; min-height: 36px; padding: 6px 13px; }
 .work-chat-composer .stop-button:hover:not(:disabled) { border-color: #f0b5b2; background: #fff6f5; color: #c0392b; }
 .work-chat-composer .btn-send { min-height: 36px; padding: 7px 18px; border-radius: 999px; background: linear-gradient(125deg, #12a594 0%, #1e9fc4 100%); color: #fff; box-shadow: 0 4px 14px -3px rgb(18 165 148 / 38%); }
@@ -180,11 +254,11 @@ onBeforeUnmount(() => {
 .outbox-enter-active, .outbox-leave-active, .outbox-move { transition: opacity .18s ease, transform .18s ease; }
 .outbox-enter-from, .outbox-leave-to { opacity: 0; transform: translateY(8px) scale(.98); }
 @media (max-width: 700px) {
-  #view-work .work-chat-composer .cbar { display: grid; grid-template-columns: 32px 32px minmax(0, 1fr); gap: 4px; padding-left: 112px; }
+  #view-work .work-chat-composer .cbar { display: flex; gap: 8px; padding: 6px 8px; }
   .work-chat-composer .hint, .file-label, .stop-label, .work-chat-composer .spacer { display: none; }
   .work-chat-composer .btn-ghost { padding: 7px 4px; font-size: 12px; white-space: nowrap; }
   .work-chat-composer .btn-send { padding: 7px 8px; font-size: 12px; }
-  .composer-caption { align-items: flex-start; }
+  .composer-caption { flex-wrap: wrap; }
   .outbox-list { max-height: 140px; }
 }
 @container (max-width: 520px) {
@@ -194,5 +268,5 @@ onBeforeUnmount(() => {
 @container (max-width: 380px) {
   .work-chat-composer .file-label, .work-chat-composer .stop-label { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .work-chat-composer *, .outbox-enter-active, .outbox-leave-active, .outbox-move { transition: none !important; } .work-chat-composer button:hover, .work-chat-composer button:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .work-chat-composer *, .outbox-enter-active, .outbox-leave-active, .outbox-move, .action-icon-enter-active, .action-icon-leave-active { transition-property: color, background-color, border-color !important; } .work-chat-composer button:hover, .work-chat-composer button:active { transform: none; } }
 </style>
