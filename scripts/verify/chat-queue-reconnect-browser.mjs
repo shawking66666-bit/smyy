@@ -75,9 +75,13 @@ try{
  const type=text=>{input().value=text;input().dispatchEvent(new Event('input',{bubbles:true}))};
  const enter=()=>input().dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
  const action=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes(text));
- await until(()=>button('.primary-action')?.textContent.includes('暂停'));
+ await until(()=>button('.primary-action.stop-button')?.getAttribute('aria-label')==='暂停当前任务');
+ check(button('.primary-action').textContent.trim()===''&&button('.primary-action svg'),'暂停按钮只显示图标');
+ check(!document.querySelector('.composer-caption').textContent.includes('忙时消息保存到服务端'),'移除底部队列说明');
  check(!button('.interrupt-button'),'发送和暂停合并为单一按钮');
- type('补充要求');await nextTick();check(button('.primary-action').textContent.includes('发送'),'输入文字切换为发送');enter();
+ type('补充要求');await until(()=>button('.primary-action .queued-send-icon'));
+ check(button('.primary-action').textContent.trim()===''&&button('.primary-action').getAttribute('aria-label')==='发送消息','忙时输入文字只显示向上箭头 保留发送标签');
+ const queuedIconPath=button('.queued-send-icon path').getAttribute('d');enter();
  await until(()=>remote.items.length===1&&button('.server-queue-item'));
  check(remote.interrupts===0&&remote.sent.length===0,'忙时消息进入服务端队列 不停止不另开运行');
  check(input().value==='','队列受理后草稿转入已保存消息');
@@ -87,7 +91,7 @@ try{
  await until(()=>remote.items[0]?.text==='修正后的要求');check(true,'编辑调用服务端队列命令');
  action('取消发送').click();await until(()=>remote.items.length===0);check(true,'取消发送移除服务端排队消息');
  const picker=button('input[type=file]'),dt=new DataTransfer();dt.items.add(new File(['a,b'],'补充.csv',{type:'text/csv'}));picker.files=dt.files;picker.dispatchEvent(new Event('change',{bubbles:true}));await nextTick();
- check(button('.primary-action').textContent.includes('发送'),'只有附件也显示发送');button('.primary-action').click();await until(()=>remote.items.length===1);
+ await until(()=>button('.primary-action .queued-send-icon'));check(button('.primary-action').textContent.trim()==='','忙时只有附件也显示无文字的发送箭头');button('.primary-action').click();await until(()=>remote.items.length===1);
  check(remote.items[0].text.includes('@uploads/supplement.csv'),'先上传附件再把真实引用提交服务端队列');
  remote.items=[];remote.revision++;
  remote.loseAck=true;type('核对原命令');enter();await until(()=>action('核对提交'));
@@ -97,8 +101,11 @@ try{
  check(input().value==='保留的草稿'&&remote.commands.size===before&&remote.interrupts===0,'恢复连接保留草稿 不发送不停止');
  remote.fail=true;button('.reconnect-button').click();await until(()=>button('.composer-note.error'));check(input().value==='保留的草稿','恢复失败保留草稿');remote.fail=false;
  type('');await nextTick();button('.primary-action').click();await until(()=>remote.interrupts===1);check(remote.commands.size===before,'空输入暂停只调用停止 不派发消息');
- remote.items=[];remote.revision++;remote.mode='idle';await wait(2100);type('空闲时直发');enter();await until(()=>remote.sent.includes('空闲时直发'));check(remote.interrupts===1,'空闲消息复用原直发路径');
+ remote.items=[];remote.revision++;remote.mode='idle';await wait(2100);type('空闲时直发');await until(()=>button('.primary-action span')&&button('.primary-action svg:not(.queued-send-icon)'));
+ check(button('.primary-action').textContent.trim()==='发送'&&button('.primary-action svg path').getAttribute('d')!==queuedIconPath&&!button('.primary-action.icon-only'),'空闲状态保留原发送文字 图标和按钮尺寸');
+ enter();await until(()=>remote.sent.includes('空闲时直发'));check(remote.interrupts===1,'空闲消息复用原直发路径');
  remote.mode='busy';type('原始长流未结束仍可补充');enter();await until(()=>remote.items.some(i=>i.text==='原始长流未结束仍可补充'));check(remote.interrupts===1,'原始长流保持打开时 后续消息立即提交服务端队列');
+ type('继续补充');await until(()=>button('.primary-action .queued-send-icon'));
  for(const el of document.querySelectorAll('.cbar button,.reconnect-button')){const rect=el.getBoundingClientRect();check(rect.left>=0&&rect.right<=innerWidth,'按钮在视口内 '+el.textContent.trim())}
  check(document.documentElement.scrollWidth<=innerWidth,'无横向溢出');
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)check(!getComputedStyle(button('.primary-action')).transitionProperty.includes('transform'),'减少动态效果不执行位移动画');

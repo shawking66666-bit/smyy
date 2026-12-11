@@ -43,14 +43,13 @@
           <button class="btn-ghost" type="button" aria-label="添加文件" @click="picker?.click()"><Paperclip /><span class="file-label">添加文件</span></button>
           <span class="hint">Enter 发送 · Shift+Enter 换行</span>
           <div class="spacer" />
-          <button class="btn-send primary-action" :class="{ 'stop-button': showStop }" type="button" :aria-label="showStop ? '暂停当前任务' : '发送消息'" :title="showStop ? '停止当前运行' : '忙时加入服务端队列 不打断当前任务'" :disabled="outbox.state.stopping || queueSaving || (!showStop && !hasDraft) || outbox.queue?.uncertain" @click="showStop ? stop() : submit()">
-            <Transition name="action-icon" mode="out-in"><VideoPause v-if="showStop" key="pause" /><Position v-else key="send" /></Transition>
-            <span>{{ outbox.state.stopping ? '正在暂停' : showStop ? '暂停' : '发送' }}</span>
+          <button class="btn-send primary-action" :class="{ 'stop-button': showStop, 'icon-only': isWorking }" type="button" :aria-label="showStop ? '暂停当前任务' : '发送消息'" :title="showStop ? '停止当前运行' : '忙时加入服务端队列 不打断当前任务'" :disabled="outbox.state.stopping || queueSaving || (!showStop && !hasDraft) || outbox.queue?.uncertain" @click="showStop ? stop() : submit()">
+            <Transition name="action-icon" mode="out-in"><VideoPause v-if="showStop" key="pause" /><Top v-else-if="isWorking" key="queue" class="queued-send-icon" aria-hidden="true" /><Position v-else key="send" /></Transition>
+            <span v-if="!isWorking">发送</span>
           </button>
         </div>
       </div>
       <div class="composer-caption">
-        <span>忙时消息保存到服务端 本轮结束后处理</span>
         <div class="recovery-actions">
           <button v-if="outbox.queue?.uncertain" type="button" :disabled="queueSaving" @click="verifyQueue">核对提交</button>
           <button v-if="outbox.queue?.snapshot?.pauseReason" type="button" :disabled="queueSaving" @click="queueAction('resume')">继续服务端队列</button>
@@ -68,7 +67,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Close, Document, EditPen, Paperclip, Position, RefreshRight, VideoPause } from '@element-plus/icons-vue'
+import { Close, Document, EditPen, Paperclip, Position, RefreshRight, Top, VideoPause } from '@element-plus/icons-vue'
 import { createWorkChatOutbox } from '@/legacy/bridge/workChat'
 import { status as analysisStatus } from '@/stores/analysis'
 import { RETRY_GATE_PROMPT } from '@/utils/analysis/turnHandoff'
@@ -85,7 +84,8 @@ const serverMessages = computed(() => outbox.value.queue?.snapshot?.items || [])
 const queueSaving = computed(() => !!outbox.value.queue?.saving)
 const draft = ref('')
 const hasDraft = computed(() => !!draft.value.trim() || files.value.length > 0)
-const showStop = computed(() => !hasDraft.value && (outbox.value.remote.busy || analysisStatus() === 'running'))
+const isWorking = computed(() => outbox.value.remote.busy || analysisStatus() === 'running')
+const showStop = computed(() => !hasDraft.value && isWorking.value)
 let syncTimer: ReturnType<typeof setTimeout> | undefined
 let mounted = true
 const route = useRoute()
@@ -240,7 +240,7 @@ onBeforeUnmount(() => {
 .edit-input { width: 100%; min-height: 55px; margin-top: 8px; padding: 8px 10px; font: inherit; border: 1px solid var(--c-line-strong); border-radius: 10px; }
 .composer-note { color: var(--c-ink-2); font-size: 12px; margin: 7px 0; }
 .composer-note.error { color: var(--c-error); }
-.composer-caption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; color: var(--c-muted); font-size: 11px; }
+.composer-caption { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 7px; color: var(--c-muted); font-size: 11px; }
 .recovery-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .composer-caption .reconnect-button { min-height: 32px; padding: 4px 6px; }
 .work-chat-composer .cbar { flex-wrap: wrap; }
@@ -250,6 +250,7 @@ onBeforeUnmount(() => {
 .work-chat-composer .btn-ghost { border-radius: 999px; min-height: 36px; padding: 6px 13px; }
 .work-chat-composer .stop-button:hover:not(:disabled) { border-color: #f0b5b2; background: #fff6f5; color: #c0392b; }
 .work-chat-composer .btn-send { min-height: 36px; padding: 7px 18px; border-radius: 999px; background: linear-gradient(125deg, #12a594 0%, #1e9fc4 100%); color: #fff; box-shadow: 0 4px 14px -3px rgb(18 165 148 / 38%); }
+.work-chat-composer .btn-send.icon-only { width: 36px; min-width: 36px; padding: 7px; }
 .work-chat-composer .btn-send:hover:not(:disabled) { filter: brightness(1.04); box-shadow: 0 6px 18px -3px rgb(18 165 148 / 46%); }
 .outbox-enter-active, .outbox-leave-active, .outbox-move { transition: opacity .18s ease, transform .18s ease; }
 .outbox-enter-from, .outbox-leave-to { opacity: 0; transform: translateY(8px) scale(.98); }

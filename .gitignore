@@ -18,6 +18,10 @@ dist-*/
 *.tsbuildinfo
 # 本地归档区：验证产物、临时备份等不该污染项目根的东西
 .artifacts/
+# 本机工具缓存、临时下载与 Python 测试缓存
+/.cache/
+/.tmp/
+/.pytest_cache/
 
 # 临时工作区：数据库备份、一次性脚本、验证构建输出（grep/构建都会用到）
 .tmp_case/
@@ -56,6 +60,7 @@ workspace/agents/*/skills/*/scripts/modules/__pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+/sh.exe.stackdump
 *.log
 .tmp-build
 .tmpaudit
