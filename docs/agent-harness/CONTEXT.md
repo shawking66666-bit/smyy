@@ -25,9 +25,11 @@
 | 位置 | 职责 |
 | --- | --- |
 | [src/views](../../src/views/) | 页面、主站壳、沙箱专用布局 |
+| [hooks/caseManagement](../../src/hooks/caseManagement/)、[上传规则](../../src/config/caseManagement.ts)、[文件类型](../../src/types/caseManagement.ts) | 案例管理列表状态、代码分组和原有文件编辑规则；表单提交仍在 CaseManagementView.vue，原样式以 scoped CSS 加载 |
 | [components/workbench](../../src/components/workbench/)、[components/sandbox](../../src/components/sandbox/) | 主站输入队列/任务/历史，与沙箱对话/编辑/执行/产物 |
 | [legacy/prototype](../../src/legacy/prototype/)、[legacy/bridge](../../src/legacy/bridge/) | 原型运行分片及 Vue/store 桥接，部分由生成器维护 |
 | [stores/analysis.ts](../../src/stores/analysis.ts) | 开题、追问、闸门、后台跟随与当前运行状态 |
+| [stores/analysis](../../src/stores/analysis/) | 题目与附件暂存、会话绑定、已消费确认卡记录；各自为模块单例，不反向依赖入口仓 |
 | [stores/tasks.ts](../../src/stores/tasks.ts)、[taskScope.ts](../../src/stores/taskScope.ts) | 本地任务、账号分区和身份撤销 |
 | [src/api](../../src/api/) | HTTP、鉴权、会话、AG-UI、产物和上传 |
 | [utils/analysis/live](../../src/utils/analysis/live/) | 事件归约、显示过滤、实时渲染和历史对账 |

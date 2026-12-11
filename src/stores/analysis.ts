@@ -19,7 +19,7 @@
 import { ApiError, USER_ID_KEY, getAccessToken } from '@/api/http'
 import { AGENT_ID } from '@/config'
 import { fetchArtifactTree } from '@/api/artifact'
-import { deleteAttachment, precheckFiles, uploadAttachment } from '@/api/attachment'
+import { deleteAttachment, uploadAttachment } from '@/api/attachment'
 import { fetchSessionProgress, fetchSessionRunStatus, fetchSessionTranscript, fetchSessionWorkState, isAuthoritativeIdle, sessionHasWork, listSessions, setSessionTitle } from '@/api/session'
 import { TURN_HANDOFF_PROMPT } from '@/utils/analysis/turnHandoff'
 import { hasDsmlFormInvocation } from '@/utils/analysis/live/dsml'
@@ -71,16 +71,15 @@ import {
   isSettledAction,
   type FollowStopReason,
 } from '@/utils/analysis/followPolicy'
-import { forgetThreads, judgeSessionUsable, markFreshThread, settleThread } from '@/utils/analysis/sessionProbe'
+import { judgeSessionUsable, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
 import { commandedPhase, isPaperArtifactPath, phaseFromArtifacts, phaseFromLedger, phaseOrder, type TaskPhase } from '@/utils/analysis/taskPhase'
 import { getTask, patchTask } from '@/stores/tasks'
 import { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening'
 import { cleanProblemTitle, problemFileTitle, problemTitleFromInput } from '@/utils/problemFileTitle'
-import { builtinProblem, type BuiltinAttachment } from '@/data/problemStatement'
 import { reactive, watch } from 'vue'
 import { taskScope, taskScopeSignal } from '@/stores/taskScope'
-import { captureTask, isTaskHandleCurrent, taskForCase, setTaskThread, refreshTaskExecution,
+import { captureTask, isTaskHandleCurrent, taskForCase, refreshTaskExecution,
   setTaskExecution, type TaskHandle } from '@/stores/tasks'
 /**
  * 实时对话通道。
@@ -110,6 +109,23 @@ import type {
 } from '@/types/analysis'
 import { GATE_DETACHED, createGateReceipt, gateFromInterrupts, gatePayload, gateToolCallId, type GateResponse, type GateSpec, type GateSubmitResult, type GateValues } from '@/utils/analysis/gate'
 import type { ArtifactNode } from '@/types/sandbox'
+
+import {
+  carryUploaded, heldFiles, heldUploaded, uploadedBlobs,
+  hasProblemFile, heldList, problemFiles, resetHeld, resolveCase, uploadHeld, uploadedOf,
+  type AttachKind, type AttachScope, type CaseAttachment, type CaseRef,
+} from './analysis/caseInput'
+import { readThreadMap, rotateThread, sessionReady, threadOf } from './analysis/sessionBindings'
+import { consumedGates, gateConsumed, markGateConsumed, unmarkGateConsumed } from './analysis/consumedGates'
+
+export {
+  resolveCase, holdFiles, rejectedList, dropRejected, heldList,
+  problemFiles, hasProblemFile, problemTitle, uploadedOf, resetHeld, uploadHeld,
+} from './analysis/caseInput'
+export type { AttachKind, AttachScope, CaseAttachment, CaseRef, HeldFile, RejectedFile } from './analysis/caseInput'
+export { forgetSessions, rotateThread, threadIdOf } from './analysis/sessionBindings'
+export { isGateConsumed } from './analysis/consumedGates'
+
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'failed'
 
@@ -256,390 +272,6 @@ const NEXT_ACTION_CN: Record<string, string> = {
   UNKNOWN: '未知',
 }
 
-/**
- * 一个附件条目。
- *
- * 两种来源：① 内置题面里点名、但只有名字的（`uploaded` 为空，提示词照旧写「内容未提供」）；
- * ② 用户真上传到本会话工作区的（`uploaded: true`，提示词要如实写「已提供」）。
- * 这个标记决定提示词与页内文案怎么措辞，不能靠猜 —— 见 analysisRun.buildAnalysisPrompt。
- */
-export interface CaseAttachment extends BuiltinAttachment {
-  uploaded?: boolean
-  /**
-   * 这份文件在本题里扮什么角色。
-   *
-   *   'problem' —— 题目文件：题面本身。用户没在输入框写题面时，题目要求全在这里，
-   *                提示词要请智能体先读它。
-   *   'data'    —— 数据附件：补充材料，题面另有出处。
-   * 缺省（内置题面里点名的那几个）按 'data' 对待。
-   */
-  role?: AttachKind
-}
-
-/** 上传槽的两类文件：题目文件与数据附件 */
-export type AttachKind = 'problem' | 'data'
-
-/** 一次分析的题面与元信息 */
-export interface CaseRef {
-  protoId: string
-  /**
-   * **站点这一侧的会话键**，不是智能体的 case_id。
-   *
-   * 只有两个用途：分配 threadId、在产物树里优先精确匹配。
-   * 智能体那边按自己的口径另起 case_id（`YYYYMMDD_题目标识_短随机码`），
-   * 所以产物**不能只靠这个值去找** —— 见 analysisRun.findArtifactByTail 的回退匹配。
-   * 形如 `2026-C` / `user-xxxx`，需匹配 ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$。
-   */
-  caseId: string
-  title: string
-  text: string
-  source: 'builtin' | 'user'
-  attachments: CaseAttachment[]
-}
-
-/* ── 会话映射（独立于沙箱那条，互不干扰） ─────────────────────────────── */
-
-const THREAD_KEY = 'smyy.analysis_thread_map'
-
-/**
- * 会话映射必须**按登录用户隔离**，否则会拿到别人的会话。
- *
- * 后端把「会话归属」当权限：owner 只在一次 run 被处理时登记，附件 / 产物接口
- * 一律按 owner 校验，不属于你的会话回 404「会话不存在」（SessionAccessGuard）。
- * 而这份映射落在 localStorage 里、跨登录态保留 —— 换账号后如果 caseId 相同
- * （例如两次都传同一组文件名 → 同一个 `user-<hash>`），就会命中**上一个账号**
- * 分配的 threadId。此时后端对这次 run 只告警不报错（SessionOwnerService 的
- * keep-existing），run 照常 200，附件却在下一步必然 404。
- *
- * key 带上 userId 之后，换账号即换映射空间，各账号只看得见自己的会话。
- */
-function threadKey(): string {
-  return taskScope.value ? `${THREAD_KEY}.${taskScope.value.key}` : ''
-}
-
-function readThreadMap(): Record<string, string> {
-  try {
-    if (!threadKey()) return {}
-    const raw = localStorage.getItem(threadKey())
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as unknown
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, string>
-  } catch {
-    // 坏掉就重建，不影响本次会话
-  }
-  return {}
-}
-
-function writeThreadMap(map: Record<string, string>): void {
-  try {
-    if (!threadKey()) return
-    localStorage.setItem(threadKey(), JSON.stringify(map))
-  } catch {
-    // 隐私模式：本次会话仍能用，只是刷新后换会话
-  }
-}
-
-/** 前缀必须是 main-：后端按它识别「前端新建的会话」 */
-function newThreadId(): string {
-  const id = `main-${createUuid()}`
-  /* 记进白名单：这会话后端还没登记（登记发生在第一次 run 被处理时），
-     会话探活要跳过列表判定，免得把它误判成「不是我的会话」而白换一条 */
-  markFreshThread(id)
-  return id
-}
-
-function threadOf(caseId: string, taskId?: string): string {
-  const task = taskForCase(caseId, taskId)
-  if (task) {
-    if (task.threadId) return task.threadId
-    const tid = newThreadId()
-    if (!setTaskThread(task.id, tid)) throw new Error('任务会话绑定失败')
-    return tid
-  }
-  if (taskId) throw new Error('任务已失效或不属于当前账号')
-  if (!taskScope.value) throw new Error('请先登录智能体平台')
-  const map = readThreadMap()
-  if (map[caseId]) return map[caseId]
-  const tid = newThreadId()
-  writeThreadMap({ ...map, [caseId]: tid })
-  return tid
-}
-
-/**
- * 丢掉 caseId 现有的 threadId，换一个全新的（并写回映射）。
- *
- * 用在拿到 404「会话不存在」之后：那说明这个 threadId 已被别的账号登记过
- * （换账号后残留的旧映射），本账号永远写不进去。换新 id 后本账号就是它的
- * 第一个 owner —— 上一轮想上传的附件也才有着落。
- *
- * 代价：旧会话里的产物不再被本账号读到。但那些产物本来就读不到（同样 404），
- * 所以这是纯改善。
- */
-export function rotateThread(caseId: string, taskId?: string): string {
-  const tid = newThreadId()
-  const task = taskForCase(caseId, taskId)
-  if (task) {
-    if (!setTaskThread(task.id, tid)) throw new Error('任务会话绑定失败')
-    return tid
-  }
-  if (taskId || !taskScope.value) throw new Error('任务已失效或不属于当前账号')
-  writeThreadMap({ ...readThreadMap(), [caseId]: tid })
-  return tid
-}
-
-/**
- * 会话被硬删（后端 `POST …/clear` 置墓碑）后，清掉本地对它的全部记忆。
- *
- * 两处都得清：① `sessionProbe` 的「刚新建」白名单会永久放行墓碑会话（同页面删完再输同一题
- * 就是这条路）；② `caseId → threadId` 映射留着会让下次输入同一道题又指回同一座墓碑。
- * 清掉映射后，同一题面会由 `threadOf` 派生一条全新会话。
- */
-export function forgetSessions(ids: readonly string[]): void {
-  const drop = new Set(ids.filter(Boolean))
-  if (!drop.size) return
-  for (const id of drop) sessionReady.delete(id)
-  const map = readThreadMap()
-  let dirty = false
-  for (const [caseId, tid] of Object.entries(map)) {
-    if (drop.has(tid)) {
-      delete map[caseId]
-      dirty = true
-    }
-  }
-  if (dirty) writeThreadMap(map)
-  forgetThreads([...drop])
-}
-
-/**
- * 会话键 → threadId 的对外只读口。
- *
- * S2（动画）/ S3（代码）与 S1 跑在**同一个会话**里：智能体只有在本会话空间内
- * 才能按相对路径读到 S1 落盘的分析产物。两个后续通道一律经这里取同一个 thread，
- * 不得自己再开映射（会分叉会话，产物互不可见）。
- */
-export function threadIdOf(caseId: string, taskId?: string): string {
-  return threadOf(caseId, taskId)
-}
-
-/**
- * 用户自己输入的那道题也要一个合规的 case_id。
- *
- * 这里用的是一个**纯前端、只需稳定**的短哈希 —— 它不参与任何跨语言一致性校验，
- * 只要求「同一段题面得到同一个目录名」。所以可以就地算，不必像 agentId 那样
- * 写成常量 + 校验脚本（那类值的纪律见 config/index.ts 的注释）。
- */
-function shortHash(text: string): string {
-  let h = 5381
-  for (let i = 0; i < text.length; i += 1) h = ((h << 5) + h + text.charCodeAt(i)) | 0
-  return (h >>> 0).toString(36)
-}
-
-/** 题面短到一定程度就不值得送模型（多半是标题而不是题目） */
-const MIN_USER_TEXT = 20
-
-/**
- * 判断当前这道题该用哪份题面。
- *
- * 四种情况：
- *   1. 题库里登记了内置题面的真题 → 用内置题面（真实公开材料）
- *   2. 用户从首页输入框自己写的题 → 用用户那段文本
- *   3. **只传了题目文件**（`paperAsProblem` 为真且首页有待上传/已上传的题目文件）
- *      → 题面正文由文件承担：这里给一个稳定会话键与标题，`text` 留空，
- *        提示词那边会写明「题面在文件里，先读它」
- *   4. 其余（题库真题但没有内置题面 / 输入太短 / 两者都没有）→ 返回 null，走内置剧本
- *
- * 第 4 个参数由桥接层给出（`attachHasProblem('home')`）—— 只有首页入口可能为真；
- * 从详情页进来用的始终是题库题面。之所以不让本函数自己去读暂存区：暂存区是
- * 模块私有状态，摆到参数上，调用点与判定条件在同一处看得见。
- */
-export function resolveCase(
-  protoId: string | null,
-  title: string,
-  fromDetail: boolean,
-  paperAsProblem = false,
-  /** 刷新后的兜底：开题那一刻记下的题目文件名列表（附件暂存区已空时用它） */
-  paperNamesFallback: string[] = [],
-): CaseRef | null {
-  const builtin = builtinProblem(protoId)
-  if (builtin) {
-    return {
-      protoId: builtin.protoId,
-      // caseId 原由 problemMap 提供（p3 → 2026-C）；该映射表已随沙箱侧重构删除，
-      // 改由题目自带。值不变，已有产物照旧读得回来。
-      caseId: builtin.caseId || 'builtin-case',
-      title: builtin.title,
-      text: builtin.text,
-      source: 'builtin',
-      attachments: builtin.attachments,
-    }
-  }
-
-  const typed = (title || '').trim()
-  if (fromDetail) return null
-
-  /* 题面来自题目文件：首页暂存区还有就用实时的；刷新后暂存区没了，
-     就用开题那一刻持久化下来的文件名列表（同一份文件 ⇒ 同一个 caseId）。 */
-  const papers = paperAsProblem ? problemFiles('home') : []
-  const names = papers.map((f) => f.name)
-  const paperNames = names.length ? names : paperNamesFallback.filter((n) => !!n)
-  const hasTyped = typed.length >= MIN_USER_TEXT
-  if (!hasTyped && !paperNames.length) return null
-
-  if (hasTyped) {
-    return {
-      protoId: protoId ?? '',
-      caseId: `user-${shortHash(typed)}`,
-      title: typed.slice(0, 40),
-      text: typed,
-      source: 'user',
-      attachments: [],
-    }
-  }
-
-  /* 题面来自题目文件。会话键用文件名列表算 —— 与「同一段题面得到同一个目录名」
-     同一个性质：文件不变，会话就稳定，刷新后还能接回产物。 */
-  return {
-    protoId: protoId ?? '',
-    caseId: `user-${shortHash(`paper:${paperNames.join('|')}`)}`,
-    title: (problemTitle('home') || paperNames[0] || '').slice(0, 40),
-    text: '',
-    source: 'user',
-    attachments: [],
-  }
-}
-
-/* ── 待上传附件（用户在首页/工作台真选的文件）───────────────────────────── */
-
-/**
- * 选文件与上传是两件事，中间要有个暂存区。
- *
- * 原因：上传必须落在「本次分析那个会话」里，而会话是由 caseId 决定的、caseId
- * 又是由题面算出来的 —— 用户在首页选文件那一刻，caseId 还不存在。所以：
- *   - home 入口：先留着，点「开始演易」时随 start() 一起传
- *   - work 入口：题目已经定了，当场传到本题会话
- * 两个入口各存一份，不共用一个槽（否则在工作台选的文件会跟着下一道题走）。
- */
-export type AttachScope = 'home' | 'work'
-
-export interface HeldFile {
-  /** 前端稳定键：待上传用序号+文件名，已上传用后端给的附件 ref */
-  key: string
-  name: string
-  uploaded: boolean
-  /** 正在传 —— 首次开题要先登记会话再传，这段时间界面得看得见 */
-  uploading?: boolean
-  /** 题目文件还是数据附件 —— 决定附件条上打不打「题目」标、提示词怎么写 */
-  kind: AttachKind
-}
-
-/** 暂存项：文件本身 + 它被选进来的那个入口类型 */
-interface HeldEntry {
-  file: File
-  kind: AttachKind
-}
-
-const heldFiles: Record<AttachScope, HeldEntry[]> = { home: [], work: [] }
-const heldUploaded: Record<AttachScope, CaseAttachment[]> = { home: [], work: [] }
-const uploading: Record<AttachScope, boolean> = { home: false, work: false }
-
-/**
- * 没过校验的文件（白名单 / 体积）。
- *
- * 这一条得留着，不能只靠一句一闪而过的 toast：用户选完看到"没反应"，
- * 会以为文件已经交出去了，转头就来问"智能体怎么读不到"。
- */
-export interface RejectedFile {
-  key: string
-  name: string
-  reason: string
-}
-const heldRejected: Record<AttachScope, RejectedFile[]> = { home: [], work: [] }
-
-/**
- * 已上传附件的原始 `File`（按 attachment_id 存）。
- *
- * 为什么非留不可：`uploadHeld` 成功后文件就被移出待上传区、`File` 随之失去引用；
- * 而**单问深挖跑在独立会话（`-q1`..`-q4`）**，智能体的文件工具锚定在本会话目录 ——
- * 全局那次传上去的文件在那一问的会话里根本不存在，只能重传一份过去。
- * 没有原始 File 就没法重传，于是提示词里只能写「未提供」，用户看到的就是
- * 「我明明传了，它却读不到」。
- */
-const uploadedBlobs: Record<AttachScope, Map<string, { file: File; kind: AttachKind }>> = {
-  home: new Map(),
-  work: new Map(),
-}
-
-/** 选文件：先过白名单与体积，通过的留下来（kind 记录它算题目还是附件） */
-export function holdFiles(
-  scope: AttachScope,
-  files: File[],
-  kind: AttachKind = 'data',
-  maxBytes?: number,
-): { accepted: number; rejected: string[] } {
-  const { accepted, rejected } = precheckFiles(files, maxBytes)
-  if (accepted.length) heldFiles[scope] = [...heldFiles[scope], ...accepted.map((file) => ({ file, kind }))]
-  if (rejected.length) {
-    const stamp = Date.now()
-    heldRejected[scope] = [
-      ...heldRejected[scope],
-      ...rejected.map((r, i) => ({ key: `bad-${stamp}-${i}-${r.file.name}`, name: r.file.name, reason: r.message })),
-    ]
-  }
-  return { accepted: accepted.length, rejected: rejected.map((r) => r.message) }
-}
-
-/** 没过校验的那几个（供附件条如实标出来） */
-export function rejectedList(scope: AttachScope): RejectedFile[] {
-  return heldRejected[scope]
-}
-
-/** 用户点掉一条没通过的提示 */
-export function dropRejected(scope: AttachScope, key: string): void {
-  heldRejected[scope] = heldRejected[scope].filter((x) => x.key !== key)
-}
-
-/** 当前挂着的附件（待上传在前、已上传在后），给 UI 画附件条用 */
-export function heldList(scope: AttachScope): HeldFile[] {
-  return [
-    ...heldUploaded[scope].map((a) => ({
-      key: a.attachment_id,
-      name: a.name,
-      uploaded: true,
-      kind: a.role ?? 'data',
-    })),
-    ...heldFiles[scope].map((e, i) => ({
-      key: `pending-${i}-${e.file.name}`,
-      name: e.file.name,
-      uploaded: false,
-      uploading: uploading[scope],
-      kind: e.kind,
-    })),
-  ]
-}
-
-/** 题目文件（含已上传的）—— 只有它们算题面来源 */
-export function problemFiles(scope: AttachScope): HeldFile[] {
-  return heldList(scope).filter((f) => f.kind === 'problem')
-}
-
-/**
- * 这个入口有没有题目文件。
- *
- * 用来回答「只传了题目文件、一个字没写，能不能开始演易」—— 能。
- * 题面的正文由文件承担（见 resolveCase 的 paperAsProblem）。
- */
-export function hasProblemFile(scope: AttachScope): boolean {
-  return heldList(scope).some((f) => f.kind === 'problem')
-}
-
-/** 题目文件的显示名（去扩展名）—— 只传了题目文件时，用它当工作台标题 */
-export function problemTitle(scope: AttachScope): string {
-  const hit = heldList(scope).find((f) => f.kind === 'problem')
-  if (!hit) return ''
-  const stem = hit.name.replace(/\.[^.]+$/, '').trim()
-  return (stem || hit.name).slice(0, 60)
-}
-
 /** 撤掉一个：待上传的直接丢；已上传的连会话里的文件一起删 */
 export async function removeHeld(scope: AttachScope, key: string): Promise<void> {
   const idx = heldFiles[scope].findIndex((e, i) => `pending-${i}-${e.file.name}` === key)
@@ -660,11 +292,6 @@ export async function removeHeld(scope: AttachScope, key: string): Promise<void>
   } catch {
     // 删不掉不影响本次流程：文件留在会话里本来也不会有害
   }
-}
-
-/** 已上传的那几个（拼请求时用） */
-export function uploadedOf(scope: AttachScope): CaseAttachment[] {
-  return heldUploaded[scope]
 }
 
 /**
@@ -741,78 +368,6 @@ export function beginProblem(): void {
 export function attachFailureText(): string {
   return state.attachFailure
 }
-
-/** 清空。不传 scope 就清两个入口 */
-export function resetHeld(scope?: AttachScope): void {
-  const targets: AttachScope[] = scope ? [scope] : ['home', 'work']
-  for (const s of targets) {
-    heldFiles[s] = []
-    heldUploaded[s] = []
-    heldRejected[s] = []
-    uploadedBlobs[s].clear()
-  }
-}
-
-/**
- * 真上传：把暂存区里那几个文件送进 threadId 对应的会话工作区。
- *
- * 不抛异常 —— 返回没传上去的原因列表，由调用方如实告诉用户。
- * 少一个附件不该把整条分析通道拖垮：传上去几个就用几个。
- */
-export async function uploadHeld(scope: AttachScope, threadId: string): Promise<string[]> {
-  const jobs = heldFiles[scope]
-  if (!jobs.length) return []
-  uploading[scope] = true
-  const failed: string[] = []
-  try {
-    for (const job of jobs) {
-      const f = job.file
-      try {
-        const item = await uploadAttachment(AGENT_ID, threadId, f)
-        const id = item.ref || item.fileName
-        heldUploaded[scope].push({
-          /* 后端上传响应只有 fileName / ref（没有 fileId —— 类型里的 fileId 是理想化字段，
-             实测恒为 undefined）。ref 形如 `@uploads/<uuid>-<ascii 名>`，后端自己说它就是
-             「用户消息里应携带的引用文本」，所以拿它当附件 id：提示词里智能体可以照抄引用。
-             删的时候再去掉 `@uploads/` 前缀（删除端点要的是真实文件名）。 */
-          attachment_id: id,
-          name: item.fileName,
-          media_type: f.type || 'application/octet-stream',
-          uploaded: true,
-          role: job.kind,
-        })
-        /* 原始 File 留一份 —— 单问深挖要在自己的会话里重传（见 uploadedBlobs 的说明） */
-        uploadedBlobs[scope].set(id, { file: f, kind: job.kind })
-        /* 传成一个摘一个 —— 而不是开头把待上传区清空：清空的话上传过程中
-           附件条会空掉，用户看不见「上传中」，只会看到东西先消失再出现 */
-        heldFiles[scope] = heldFiles[scope].filter((x) => x !== job)
-      } catch (e) {
-        failed.push(`「${f.name}」上传失败：${e instanceof Error ? e.message : '未知原因'}`)
-        /* 没传上去的留在待上传区 —— 附件条上继续显示「待上传」，下一次重试还会带上它。
-           直接丢掉的话，用户会以为已经传好了 */
-      }
-    }
-  } finally {
-    uploading[scope] = false
-  }
-  return failed
-}
-
-/* ── 会话登记（上传附件的前置条件）───────────────────────────────────────── */
-
-/**
- * 会话归属是**一次 run 被处理时才登记**的，附件接口按归属校验。
- *
- * 后端在模型调用**之前**就 ensureSessionDir + record（见
- * PlatformAguiRuntimeContextResolver），没登记的会话一律 404「会话不存在」。
- * 也就是说：第一次开一道新题时，会话还不存在，直接传附件必然失败。
- *
- * 办法：先用一条极短的 run 把会话登记下来，等它跑完再上传。
- * 不能与正式 run 并发 —— 平台对同一会话有 run 互斥守卫（已有 run 在跑时 409）。
- *
- * 只在真的选了附件时才会走到这里：没选附件的老路径一次调用都不多。
- */
-const sessionReady = new Set<string>()
 
 /**
  * 后端对「不属于你的会话」统一回 404，文案写死在 SessionAccessGuard
@@ -953,46 +508,6 @@ async function ownedThreadForRun(
     return { threadId: rotateThread(caseId, handle?.taskId), rotated: true }
   }
   return { threadId, rotated: false }
-}
-
-/**
- * 换会话后把已上传的附件搬过去。
- *
- * 会话是文件可见性的边界：旧会话里的 `@uploads/<存储名>` 在新会话里根本不存在，
- * 提示词若照抄旧 ref，智能体会如实回「没有这份文件」。所以一旦换过会话，就用本地
- * 留存的原始 `File` 在新会话里重传一份，并把 `heldUploaded` / `uploadedBlobs` 的键
- * 一起换成新会话的 ref（旧 ref 从这里起作废）。
- *
- * 拿不到原始 `File` 的（刷新或换账号后本地已清空）无从搬运：那种情况下文件本就在
- * 别的账号的会话里，按归属规则本账号也读不到 —— 只能请用户重传。
- */
-async function carryUploaded(threadId: string): Promise<string[]> {
-  const failed: string[] = []
-  for (const scope of ['home', 'work'] as AttachScope[]) {
-    const entries = [...uploadedBlobs[scope].entries()]
-    if (!entries.length) continue
-    const next: CaseAttachment[] = []
-    const blobs = new Map<string, { file: File; kind: AttachKind }>()
-    for (const [, held] of entries) {
-      try {
-        const item = await uploadAttachment(AGENT_ID, threadId, held.file)
-        const id = item.ref || item.fileName
-        next.push({
-          attachment_id: id,
-          name: item.fileName,
-          media_type: held.file.type || 'application/octet-stream',
-          uploaded: true,
-          role: held.kind,
-        })
-        blobs.set(id, held)
-      } catch (e) {
-        failed.push(`「${held.file.name}」没能带进新会话：${e instanceof Error ? e.message : '未知原因'}`)
-      }
-    }
-    heldUploaded[scope] = next
-    uploadedBlobs[scope] = blobs
-  }
-  return failed
 }
 
 /**
@@ -1376,133 +891,6 @@ let notifyUnsub: (() => void) | null = null
 let visibilityBound = false
 /** 已呈现过的闸门：threadId → toolCallId（避免每轮信号重复弹同一张卡） */
 const shownGates = new Map<string, string>()
-/**
- * 已消费的闸门：threadId → 裸 toolCallId 集合（提交 / 取消过的那几张）。
- *
- * 为什么非要这一层（2026-10-30 用户报「提交完之后前端又弹一次闸门」）：
- * 提交受理 ≠ 后端立刻把一切改口。框架的 `pendingInterruptsByThread` 只在**那条
- * run 收尾**时才更新，转录里的 `tool_result` 也要等续跑那一轮落库才出现 ——
- * 这段时间里守望层重扫，`rebuildPendingGate` 仍会判定这张闸门「待答」，而且
- * 重建出来的 interruptId 是裸 toolCallId，与 SSE 卡上的复合 id 对不上
- * （`shownGates` 的比对也因此失效）。于是刚提交的卡被当成新卡再画一次。
- *
- * 消费过的 id 在这里记一笔，重建时直接跳过；真正的「新闸门」是新 toolCallId，
- * 不受影响。
- */
-const consumedGates = new Map<string, Set<string>>()
-const CONSUMED_GATE_STORAGE_PREFIX = 'smyy.consumed_gates.v1:'
-const CONSUMED_GATE_TTL_MS = 30 * 60 * 1000
-const CONSUMED_GATE_MAX_PER_THREAD = 50
-const CONSUMED_GATE_MAX_THREADS = 20
-
-interface StoredConsumedGate {
-  id: string
-  at: number
-}
-
-function consumedStorageKey(): string {
-  return `${CONSUMED_GATE_STORAGE_PREFIX}${taskScope.value?.key || 'anon'}`
-}
-
-function readConsumedStorage(now = Date.now()): Record<string, StoredConsumedGate[]> {
-  if (typeof sessionStorage === 'undefined') return {}
-  try {
-    const raw = sessionStorage.getItem(consumedStorageKey())
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as unknown
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-    const out: Record<string, StoredConsumedGate[]> = {}
-    for (const [threadId, entries] of Object.entries(parsed)) {
-      if (!threadId || !Array.isArray(entries)) continue
-      const fresh = entries.filter((item): item is StoredConsumedGate => (
-        !!item && typeof item === 'object'
-        && typeof (item as StoredConsumedGate).id === 'string' && !!(item as StoredConsumedGate).id
-        && typeof (item as StoredConsumedGate).at === 'number'
-        && now - (item as StoredConsumedGate).at <= CONSUMED_GATE_TTL_MS
-      ))
-      if (fresh.length) out[threadId] = fresh.slice(-CONSUMED_GATE_MAX_PER_THREAD)
-    }
-    return out
-  } catch {
-    return {}
-  }
-}
-
-function writeConsumedStorage(data: Record<string, StoredConsumedGate[]>): void {
-  if (typeof sessionStorage === 'undefined') return
-  try {
-    const trimmed = Object.entries(data)
-      .filter(([, entries]) => entries.length > 0)
-      .sort((a, b) => Math.max(...b[1].map((item) => item.at)) - Math.max(...a[1].map((item) => item.at)))
-      .slice(0, CONSUMED_GATE_MAX_THREADS)
-    const key = consumedStorageKey()
-    if (!trimmed.length) {
-      sessionStorage.removeItem(key)
-      return
-    }
-    sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(trimmed)))
-  } catch {
-    /* 隐私模式或存储受限时退回内存去重 */
-  }
-}
-
-function consumedSetOf(threadId: string): Set<string> {
-  let set = consumedGates.get(threadId)
-  if (!set) {
-    set = new Set<string>()
-    consumedGates.set(threadId, set)
-  }
-  return set
-}
-
-/** 记「这张闸门已经被用户提交/取消」——interruptId 与裸 toolCallId 归一后只存裸 id */
-function markGateConsumed(threadId: string, interruptId: string): void {
-  if (!threadId) return
-  const bare = gateToolCallId(interruptId)
-  if (!bare) return
-  consumedSetOf(threadId).add(bare)
-  const now = Date.now()
-  const stored = readConsumedStorage(now)
-  const list = (stored[threadId] ?? []).filter((item) => item.id !== bare)
-  list.push({ id: bare, at: now })
-  stored[threadId] = list.slice(-CONSUMED_GATE_MAX_PER_THREAD)
-  writeConsumedStorage(stored)
-}
-
-function unmarkGateConsumed(threadId: string, interruptId: string): void {
-  const set = consumedGates.get(threadId)
-  const bare = gateToolCallId(interruptId)
-  if (set && bare) set.delete(bare)
-  if (!threadId || !bare) return
-  const stored = readConsumedStorage()
-  if (!stored[threadId]) return
-  const next = stored[threadId].filter((item) => item.id !== bare)
-  if (next.length) stored[threadId] = next
-  else delete stored[threadId]
-  writeConsumedStorage(stored)
-}
-
-/** 守望层 / 发送前对账用：这条中断是不是已经被本页消费掉了 */
-function gateConsumed(threadId: string, ...ids: string[]): boolean {
-  if (!threadId) return false
-  let set = consumedGates.get(threadId)
-  if (!set) {
-    const stored = readConsumedStorage()[threadId]
-    if (stored?.length) {
-      set = new Set(stored.map((item) => item.id))
-      consumedGates.set(threadId, set)
-    }
-  }
-  if (!set || !set.size) return false
-  return ids.some((id) => {
-    const bare = gateToolCallId(id)
-    return !!bare && set.has(bare)
-  })
-}
-
-export function isGateConsumed(threadId: string, ...ids: string[]): boolean {
-  return gateConsumed(threadId, ...ids)
-}
 /** 重建去重：上一次还在飞时跳过本轮，别把 transcript / 登记表打爆 */
 let rebuildBusy = false
 /**

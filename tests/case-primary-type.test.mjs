@@ -45,8 +45,10 @@ test('删除赛别后显示未分配且无赛别配色，重新分配后恢复�
 })
 
 test('新建编号预览优先填补空号且随案例列表变化', () => {
-  const admin = fs.readFileSync(new URL('../src/views/CaseManagementView.vue', import.meta.url), 'utf8')
-  const code = admin.slice(admin.indexOf('const nextProtoId ='), admin.indexOf('function flashFor('))
+  const source = fs.readFileSync(new URL('../src/hooks/caseManagement/useCaseCatalog.ts', import.meta.url), 'utf8')
+  const ast = ts.createSourceFile('useCaseCatalog.ts', source, ts.ScriptTarget.Latest, true)
+  const hook = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name.text === 'useCaseCatalog')
+  const code = hook.body.statements.find(node => ts.isVariableStatement(node) && node.declarationList.declarations[0].name.getText(ast) === 'nextProtoId').getText(ast)
   const cases = reactive({ value: [{ protoId: 'p1' }, { protoId: 'p3' }, { protoId: 'legacy' }] })
   const next = new Function('computed', 'cases', ts.transpile(code, { target: ts.ScriptTarget.ES2022 }) + '; return nextProtoId')(computed, cases)
   assert.equal(next.value, 'p2')

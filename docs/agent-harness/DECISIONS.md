@@ -1,5 +1,13 @@
 # Stable Development Decisions
 
+## 2026-12-11 分析仓职责拆分
+
+用户要求继续整理 analysis.ts 后，将独立状态与函数原样移入 stores/analysis：caseInput 管题目身份与附件暂存/上传/搬运，sessionBindings 管会话绑定和登记缓存，consumedGates 管已消费确认卡记录。入口保持公共导出与运行编排；保留单例、存储键及账号切换清理，不迁移 Pinia、不改接口或数据库。原有声明、导出类型及初始化副作用对照一致。见[任务与验证](tasks/2026-12-11-analysis-modules.md)。
+
+## 2026-12-11 案例管理职责拆分
+
+CaseManagementView 保留原模板和提交编排；列表筛选分页与代码分组编辑放 hooks/caseManagement，在 setup 内按组件实例创建。前端文件类型与静态上传规则单独维护，原 CSS 继续通过组件 scoped 加载。原有方法体、校验、文件元数据和请求协议不变，数据库及后端不修改。analysis.ts 因附件与会话生命周期相互依赖，本轮保留原样。见[第三轮验证](tasks/2026-12-11-project-cleanup-round3.md)。
+
 ## 2026-12-11 路径与双环境部署
 
 工具入口按自身目录定位源码；案例同步显式提供清单、可配置业务源与内容根；浏览器探针共用可配置入口，验证输出归项目 .artifacts。245 和 86 各自保留代理、密钥及持久案例目录，不用本机 dist 覆盖远程后续上传的案例。后端移除固定 D 盘默认值，原来依赖该默认的环境须在更新前显式配置原 SMYY_CASE_CONTENT_ROOT。见[部署约定](../deployment-paths.md)与[修复验证](tasks/2026-12-11-path-portability.md)。

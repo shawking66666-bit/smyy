@@ -12,6 +12,10 @@ agent 目录保留原有五个目录；2026-11-23 曾移出的两个智能体已
 | `src/components/`、`src/views/` | 可复用组件及页面 |
 | `src/config/`、`src/router/` | 配置入口及路由 |
 | `src/stores/`、`src/hooks/` | 状态与组合式逻辑 |
+| `src/stores/analysis/` | 题目与附件暂存、会话绑定、已消费确认卡记录；由 analysis.ts 保持原有公共导出和运行编排 |
+| `src/hooks/caseManagement/` | 案例列表筛选分页、代码分组编辑；每次组件 setup 创建独立状态 |
+| `src/config/caseManagement.ts`、`src/types/caseManagement.ts` | 前端既有上传规则与内部文件编辑类型，不定义数据库表或后端协议 |
+| `src/styles/caseManagement.css` | 案例管理原有样式，由 CaseManagementView.vue 继续以 scoped 方式加载 |
 | `src/engine/` | 浏览器 Python 执行与文件运行能力 |
 | `src/legacy/` | 原型迁移代码；部分由 `scripts/port/` 生成，先确认源头再改 |
 | `scripts/port/source/` | 仓库内历史原型快照，仅供移植分片；当前局部维护入口和输出地图见[原型维护说明](../scripts/port/README.md) |
@@ -35,6 +39,18 @@ agent 目录保留原有五个目录；2026-11-23 曾移出的两个智能体已
 | `dist/`、`node_modules/`、`logs/` | 构建产物、依赖和日志，均不进入 Git |
 
 业务后端在相邻的 [agents-backend-smyy](../../agents-backend-smyy/README.md)，智能体后端在 [agent-platform-java](../../../象数演易/agent-platform-java/agent-platform-java/README.md)。仓库内当前没有 `agent-platform-java/` 目录，旧 README 中该相对链接已修正。代理配置以 `vite.config.ts` 为准。
+
+## 2026-12-11 第三轮：案例管理职责拆分
+
+案例管理页由 4027 行减至 2305 行，分别提取列表筛选分页、代码分组编辑、文件类型/上传规则及原样 CSS。模板与原样式内容保持一致，原有方法体保持一致；页面继续维护表单、字典操作、材料上传和提交编排，避免引入一个覆盖全页的大包装器。
+
+第三轮初段仅评估 analysis.ts；用户随后要求继续优化，拆分结果见下节。按用户补充要求，数据库、迁移、数据源配置、后端接口和实际写库实现均不修改；案例管理浏览器验证使用本地夹具，无真实后端请求或写入。验证见[第三轮记录](agent-harness/tasks/2026-12-11-project-cleanup-round3.md)。
+
+## 2026-12-11 补充：分析仓职责拆分
+
+`src/stores/analysis.ts` 由 3648 行减至 3036 行，仍负责分析、取消、恢复及后台跟随。内部的 `caseInput.ts` 维护题目身份、文件角色与附件暂存/上传/搬运，`sessionBindings.ts` 维护任务会话映射与登记缓存，`consumedGates.ts` 维护已消费确认卡的内存和 sessionStorage 去重。三者均为模块单例，不反向导入入口仓；调用方继续使用原有导出。
+
+存储键、题目标识、任务与账号隔离、接口和部署方式保持不变。本轮为职责整理，不宣称分析速度提升。验证与边界见[分析仓拆分记录](agent-harness/tasks/2026-12-11-analysis-modules.md)。
 
 ## 2026-12-11 第二轮：生成链路
 
