@@ -14,6 +14,7 @@ agent 目录保留原有五个目录；2026-11-23 曾移出的两个智能体已
 | `src/stores/`、`src/hooks/` | 状态与组合式逻辑 |
 | `src/engine/` | 浏览器 Python 执行与文件运行能力 |
 | `src/legacy/` | 原型迁移代码；部分由 `scripts/port/` 生成，先确认源头再改 |
+| `scripts/port/source/` | 仓库内历史原型快照，仅供移植分片；当前局部维护入口和输出地图见[原型维护说明](../scripts/port/README.md) |
 | `src/assets/`、`src/styles/` | 前端资源和样式 |
 | `src/data/`、`src/types/`、`src/utils/` | 数据、类型与公共工具 |
 | `public/cases/`、`public/samples/` | 案例及输入样例，不能作为临时输出清理 |
@@ -34,6 +35,12 @@ agent 目录保留原有五个目录；2026-11-23 曾移出的两个智能体已
 | `dist/`、`node_modules/`、`logs/` | 构建产物、依赖和日志，均不进入 Git |
 
 业务后端在相邻的 [agents-backend-smyy](../../agents-backend-smyy/README.md)，智能体后端在 [agent-platform-java](../../../象数演易/agent-platform-java/agent-platform-java/README.md)。仓库内当前没有 `agent-platform-java/` 目录，旧 README 中该相对链接已修正。代理配置以 `vite.config.ts` 为准。
+
+## 2026-12-11 第二轮：生成链路
+
+原型输入纳入 `scripts/port/source/`，build-port 和 split-prototype 均按脚本位置计算仓库根，默认分片目录统一为 `.artifacts/port/split/`。分片器不再递归清空输出目录，索引定义当轮有效分片。原有局部参数和显式分片目录调用保留。
+
+旧全量生成不能完整再生当前运行源码；保留差异检测与整体跳过写入保护。维护入口、来源、输出和操作边界见[原型维护说明](../scripts/port/README.md)，验证见[第二轮任务记录](agent-harness/tasks/2026-12-11-project-cleanup-round2.md)。本轮不修改业务源码或案例正文。
 
 ## 2026-12-11 第一轮整理
 
@@ -94,6 +101,8 @@ agent 目录保留原有五个目录；2026-11-23 曾移出的两个智能体已
 没有修改 `.env`、`.env.local`、`.env.bak`，没有同步到平台或删除远程智能体；agent 目录清理已撤销。其他任务的未提交文档保留。
 
 ## 后续存放约定
+
+路径已按 [2026-12-11 修复记录](agent-harness/tasks/2026-12-11-path-portability.md)统一：浏览器入口为 scripts/browser-paths.mjs，探针输出归 .artifacts/verify，失效的旧内置代码测试已备份退役。两个环境的上传目录、代理与持久案例目录见[部署说明](deployment-paths.md)。
 
 - 临时构建、截图、浏览器 profile 优先放 `.artifacts/<任务>/`，避免再次在根目录增加 `.tmp*` 文件夹。
 - 工具自动生成的缓存保留工具路径并由忽略规则排除；不为清缓存中断正在运行的工具。`.tmp/` 中旧下载资料按任务归档，不作为源码维护。

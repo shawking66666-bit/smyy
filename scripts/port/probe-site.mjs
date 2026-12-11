@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 站点集成探针（CDP，无第三方依赖）
  *
@@ -16,7 +17,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18707 // 避开本机动态端口区（1024–15001，实测 9347 绑不上）
 const BASE = process.argv[2] || 'http://localhost:5181'
 

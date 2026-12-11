@@ -1,14 +1,13 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 import { updateHomeInvite } from '../port/home-invite.mjs'
 
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 const root = path.resolve(import.meta.dirname, '../..')
-const out = path.join(root, '.tmpaudit/home-invite')
+const out = path.join(root, '.artifacts/verify/home-invite')
 fs.mkdirSync(out, { recursive: true })
 const shell = fs.readFileSync(path.join(root, 'src/views/PrototypeShell.vue'), 'utf8')
 assert.equal(updateHomeInvite(shell), shell, 'partial generator must be idempotent')
@@ -66,7 +65,7 @@ const server = await createServer({ root, server: { host: '127.0.0.1', port: 188
 let browser
 try {
   await server.listen()
-  browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+  browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] })
   const errors = []
   await context.route('**/api/**', async route => {
@@ -92,7 +91,7 @@ try {
   page.setDefaultNavigationTimeout(60000)
   page.on('requestfailed', request => console.error('Request failed:', request.url(), request.failure()?.errorText))
   page.on('pageerror', error => { errors.push(error.message); console.error('Browser error:', error.message) })
-  const url = 'http://127.0.0.1:18813/.tmpaudit/home-invite/index.html'
+  const url = 'http://127.0.0.1:18813/.artifacts/verify/home-invite/index.html'
   const prompt = page.locator('.home-invite-prompt')
   const ready = () => page.waitForFunction(() => !!window.inviteTest?.member.inviteCode)
   await page.goto(url, { waitUntil: 'domcontentloaded' })

@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 导航与个人中心浏览器回归，沿用站点 CDP 探针方式，无新增依赖。
  * 使用临时测试账号和模拟 API 响应，不连接真实认证/生成服务。
@@ -6,14 +7,15 @@
 
 import { spawn } from 'node:child_process'
 import { mkdtempSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+const CHROME = browserExecutable()
 const PORT = 18729 // 避开本机动态端口区（1024–15001，实测 9347 绑不上）
 const BASE = process.argv[2] || 'http://localhost:5197'
 
-mkdirSync(join(process.cwd(), '.tmp-build'), { recursive: true })
-const profile = mkdtempSync(join(process.cwd(), '.tmp-build/cdp-library-'))
+const output = resolve(import.meta.dirname, '../../.artifacts/verify/achievement-library')
+mkdirSync(output, { recursive: true })
+const profile = mkdtempSync(join(output, 'cdp-library-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function launch() {

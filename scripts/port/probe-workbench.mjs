@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 工作台（左侧任务栏 + 暂停/删除 + 顶栏左对齐）· 端到端探针（CDP，无第三方依赖）
  *
@@ -32,12 +33,12 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18713 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://127.0.0.1:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, "../../.artifacts/verify/probe-workbench")
 
 const PROBLEM_A = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'
 const PROBLEM_B = '某城市要在地铁沿线布置共享单车投放点，已知各站点日均需求与调度成本，求总成本最小的投放方案。'

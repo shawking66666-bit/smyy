@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -69,7 +70,7 @@ const server = await createServer({ plugins: [{name:'title-test-export', transfo
   if (id.replaceAll('\\', '/').endsWith('/src/stores/analysis.ts')) return code + '\nexport { prepareAttachments, syncProblemTitle };'
 } }], server: {host:'127.0.0.1', port:5188, strictPort:true, open:false, hmr:false} })
 await server.listen()
-const browser = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
+const browser = spawn(browserExecutable(), [
  '--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
  '--user-data-dir=' + fs.mkdtempSync(path.join(tmpdir(),'cdp-problem-title-')), '--remote-debugging-port=18741', 'about:blank',
 ], { windowsHide:true, stdio:'ignore' })

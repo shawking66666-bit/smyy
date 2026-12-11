@@ -1,10 +1,11 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /** Main /work interaction probe. API responses are fixtures; no authenticated backend or model run. */
 import { spawn } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CHROME = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+const CHROME = browserExecutable()
 const PORT = 18740
 const BASE = process.argv[2] || 'http://127.0.0.1:5197'
 

@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -18,7 +19,7 @@ const cards=[...document.querySelectorAll('.art-item')];
 const ok=cards.length===6&&finals.every(f=>cards.some(c=>c.dataset.path===f.path))&&!cards.some(c=>c.dataset.path===initial.path)&&cards.filter(c=>c.dataset.label==='问题四分析').length===1;
 document.documentElement.dataset.verified=String(ok);if(!ok)throw Error('逐问产物显示回归');
 </script>`)
-const browser = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
+const browser = spawn(browserExecutable(), [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   '--user-data-dir=' + path.join(out, 'edge-profile'), '--window-size=1000,1050',
   '--screenshot=' + path.join(out, 'edge.png'), '--dump-dom', '--timeout=12000', '--virtual-time-budget=2500',

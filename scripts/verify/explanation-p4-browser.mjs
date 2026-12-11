@@ -1,15 +1,14 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 const root = path.resolve(import.meta.dirname, '../..')
 const input = path.resolve(process.argv[2] || path.join(root, 'outputs/explanation-library-p4'))
 const out = path.resolve(process.argv[3] || path.join(root, '.artifacts/verify/explanation-p4'))
 fs.mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+const browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
 const results = []
 try {
   for (const width of [1440, 768, 390]) for (const domain of ['allocation', 'forecast']) {

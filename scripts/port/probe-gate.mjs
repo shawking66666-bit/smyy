@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 闸门（HITL）端到端探针（CDP，无第三方依赖）
  *
@@ -27,12 +28,12 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18718 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, "../../.artifacts/verify/probe-gate")
 
 /** 探针用的题面：短，不依赖附件 —— 只为把 run 打起来 */
 const PROBLEM =

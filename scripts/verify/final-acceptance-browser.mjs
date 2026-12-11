@@ -1,11 +1,9 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { homedir } from 'node:os'
-import { createRequire } from 'node:module'
 
-const require = createRequire(path.join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json'))
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 
 const base = process.argv[2] || 'http://127.0.0.1:5196'
 const out = path.resolve('.artifacts/verify/final-acceptance')
@@ -376,7 +374,7 @@ async function keyboardFocusStyle() {
 
 try {
   browser = await chromium.launch({
-    executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    executablePath: browserExecutable(),
     headless: true,
   })
   const context = await browser.newContext()

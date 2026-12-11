@@ -1,11 +1,10 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 const root = path.resolve(import.meta.dirname, '../..')
 const out = path.join(root, '.artifacts/case-video')
 fs.mkdirSync(out, { recursive: true })
@@ -51,7 +50,7 @@ console.log('Starting isolated video fixture')
 const server = await createServer({ root, cacheDir: path.join(out, 'vite-cache'), optimizeDeps: { entries: ['.artifacts/case-video/fixture.html'] }, server: { port: 5197, strictPort: true, open: false, host: '127.0.0.1', watch: { ignored: ['**/.artifacts/verify/**', '**/outputs/**', '**/.cache/**'] } } })
 await server.listen()
 console.log('Fixture listening')
-const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+const browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
 const results = []
 try {
   for (const width of [1440, 390]) {

@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 工作台右栏（闸门 + 产物）· 端到端探针（CDP，无第三方依赖）
  *
@@ -34,7 +35,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18717 // 避开本机动态端口区
 /* ⚠️ 本机挂着系统代理（HTTP_PROXY=127.0.0.1:6854）：Chrome 会继承它，localhost 也照样
    走代理 → 代理回 502 → 页面变成 chrome-error://chromewebdata，一切断言全灭。
@@ -42,7 +43,7 @@ const PORT = 18717 // 避开本机动态端口区
 const BASE = process.argv[2] || 'http://127.0.0.1:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, "../../.artifacts/verify/probe-rail")
 
 const profile = mkdtempSync(join(tmpdir(), 'cdp-rail-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

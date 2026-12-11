@@ -1,13 +1,12 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 const root = path.resolve(import.meta.dirname, '../..')
-const out = path.join(root, '.tmpaudit/support-lazy')
+const out = path.join(root, '.artifacts/verify/support-lazy')
 fs.mkdirSync(out, { recursive: true })
 fs.writeFileSync(path.join(out, 'index.html'), `<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>支撑材料按需预览验证</title><body><main id="fixture" style="max-width:1040px;margin:24px auto;padding:12px"></main><script type="module">
 import '/src/styles/global.scss'
@@ -39,7 +38,7 @@ const server = await createServer({ root, server: { host: '127.0.0.1', port: 188
 let browser
 try {
   await server.listen()
-  browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+  browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   const requests = []
   const errors = []
@@ -60,7 +59,7 @@ try {
     if (file.endsWith('.png')) return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') })
     return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
   })
-  await page.goto('http://127.0.0.1:18812/.tmpaudit/support-lazy/index.html')
+  await page.goto('http://127.0.0.1:18812/.artifacts/verify/support-lazy/index.html')
   await page.waitForFunction(() => window.ready)
   const file = name => page.locator('details').filter({ has: page.locator('.case-support-name', { hasText: name }) })
   assert.equal(await page.locator('details:not([open])').count(), 8)

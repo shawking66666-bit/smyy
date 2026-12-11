@@ -2,7 +2,7 @@
  * 拿真实案例代码复检产物流程图的分析结果。
  *
  * 用法：node scripts/check-artifact-flow.mjs [案例代码目录]
- * 默认读微网案例的导入包（D:/Desktop/微网平台化代码/_导入包）。
+ * 显式传入案例代码目录，不依赖开发电脑的桌面位置。
  *
  * 两个场景都要看：
  *   A. 刚进沙箱：只有代码 + 案例附件，一个产物都还没跑
@@ -15,12 +15,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const require = createRequire(import.meta.url)
+const dir = process.argv[2]
+if (!dir || !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
+  console.error('用法：node scripts/check-artifact-flow.mjs <存在的案例代码目录>')
+  process.exit(1)
+}
 const { build } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
-const bundle = await build({ entryPoints: ['src/utils/sandbox/flowGraph.ts'], bundle: true, write: false, format: 'esm', platform: 'node' })
+const bundle = await build({ entryPoints: [path.resolve(import.meta.dirname, '../src/utils/sandbox/flowGraph.ts')], bundle: true, write: false, format: 'esm', platform: 'node' })
 const mod = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'))
 const { buildFlow, analyzeCode } = mod
 
-const dir = process.argv[2] || 'D:/Desktop/微网平台化代码/_导入包'
 const manifestPath = path.join(dir, 'manifest.json')
 const manifest = fs.existsSync(manifestPath)
   ? JSON.parse(fs.readFileSync(manifestPath, 'utf8'))

@@ -25,7 +25,6 @@ function loadTs() {
   const candidates = [
     'typescript',
     resolve(here, '../../node_modules/typescript'),
-    'E:/象数演易/模板/kuaike/node_modules/typescript',
   ]
   for (const c of candidates) {
     try {

@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -9,7 +10,7 @@ const out = resolve('.artifacts/verify/ui-navigation-20261125', process.argv[3] 
 mkdirSync(out, { recursive: true })
 const port = 18729
 const profile = mkdtempSync(resolve('.artifacts/verify/ui-navigation-20261125/chrome-'))
-const browser = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
+const browser = spawn(browserExecutable(), [
   '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
   '--no-first-run', '--no-default-browser-check', '--window-size=1440,1000', 'about:blank',
 ], { stdio: 'ignore', windowsHide: true })

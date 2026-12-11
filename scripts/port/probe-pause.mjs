@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 「只传题目文件」这条路上的 会话 id 分叉 · 现场取证探针（CDP，无第三方依赖）
  *
@@ -26,13 +27,13 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18715 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
-/** 截图输出目录：默认 <数模演易>/outputs（仓外一级），用 SMYY_OUT_DIR 覆盖 */
-const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
+/** 截图输出目录：默认项目 .artifacts/verify 下的本探针目录，用 SMYY_OUT_DIR 覆盖 */
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, "../../.artifacts/verify/probe-pause")
 
 /* 故意用「两个字 + .pdf」复刻用户现场（B题）：短到不够 MIN_USER_TEXT，
    只能靠题目文件那一路算 caseId */

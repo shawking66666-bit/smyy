@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'agent/数学建模解答助手'
 OUT = ROOT / 'outputs/workbuddy-workflow-sync-20261126'
-WB = Path('C:/Users/ASUS/.workbuddy/plugins')
+WB = Path.home() / '.workbuddy/plugins'
 TARGETS = {
     'installed': WB / 'cache/my-experts/smyy-modeling-agent/1.1.0',
     'marketplace': WB / 'marketplaces/my-experts/plugins/smyy-modeling-agent',

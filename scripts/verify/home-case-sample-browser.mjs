@@ -1,12 +1,11 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 import { updateHomeCaseSample } from '../port/home-case-sample.mjs'
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
-const root = path.resolve(import.meta.dirname, '../..'), out = path.join(root, '.tmpaudit/home-case-sample')
+const { chromium } = loadPlaywright()
+const root = path.resolve(import.meta.dirname, '../..'), out = path.join(root, '.artifacts/verify/home-case-sample')
 fs.mkdirSync(out, { recursive: true })
 const shell = fs.readFileSync(path.join(root, 'src/views/PrototypeShell.vue'), 'utf8')
 assert.equal(updateHomeCaseSample(shell), shell)
@@ -28,7 +27,7 @@ const server = await createServer({ root, server: { host: '127.0.0.1', port: 188
 let browser
 try {
   await server.listen()
-  browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+  browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
   const page = await browser.newPage({ viewport: { width: 1280, height: 950 } })
   const methods = [], errors = []
   page.on('pageerror', error => { errors.push(error.message); console.error(error.message) })
@@ -37,7 +36,7 @@ try {
     methods.push(route.request().method())
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ attachmentMaxBytes: 104857600 }) })
   })
-  await page.goto('http://127.0.0.1:18815/.tmpaudit/home-case-sample/index.html')
+  await page.goto('http://127.0.0.1:18815/.artifacts/verify/home-case-sample/index.html')
   await page.waitForFunction(() => window.ready)
   await page.getByRole('button', { name: /填入题目与附件/ }).click()
   await page.waitForFunction(() => document.querySelectorAll('#attach-strip-home .at-chip').length === 11)

@@ -1,10 +1,8 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { homedir } from 'node:os'
 import path from 'node:path'
 
-const require = createRequire(path.join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json'))
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 const base = process.argv[2] || 'http://127.0.0.1:5196'
 const requests = []
 const errors = []
@@ -20,7 +18,7 @@ const cards = Array.from({ length: 100 }, (_, index) => {
 })
 
 const browser = await chromium.launch({
-  executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  executablePath: browserExecutable(),
   headless: true,
 })
 try {

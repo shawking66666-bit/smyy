@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -26,7 +27,7 @@ document.documentElement.dataset.verified=String(ok);
 if(!ok)throw Error('交接输出过滤验证失败');
 </script>`)
 
-const browser = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
+const browser = spawn(browserExecutable(), [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   '--user-data-dir=' + path.join(out, 'edge-profile'), '--window-size=1100,1100',
   '--screenshot=' + path.join(out, 'edge.png'), '--dump-dom', '--timeout=12000', '--virtual-time-budget=2500',

@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * P1 探针：前端性能基线 / 响应式 / 弱网 / 可访问性（CDP，无第三方依赖）
  *
@@ -23,7 +24,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18731
 const DEV = (process.argv[2] || 'http://localhost:5181').replace(/\/$/, '')
 /* 第二个入参留空则只跑一个 base（本地没有生产前端时用 dist+preview 代替） */
