@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 「对话时总是跳回首页」取证探针（CDP，无第三方依赖）
  *
@@ -24,13 +25,13 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18709 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
 const USER = process.argv[3] || 'smyui0929test'
 const PASS = process.argv[4] || 'Test0929a'
 const SECONDS = Number(process.argv[5] || 150)
-const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, '../../../outputs')
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(import.meta.dirname, "../../.artifacts/verify/probe-home-jump")
 
 const PROBLEM = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'
 

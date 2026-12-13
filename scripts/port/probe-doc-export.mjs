@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 本地导出模块的回归（CDP，无需 token / 后端）：
  * 直接 import vite 服出来的 `src/utils/analysis/docExport.ts`，验 Markdown → Word-HTML。
@@ -12,7 +13,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18723
 const BASE = process.argv[2] || 'http://localhost:5181'
 const profile = mkdtempSync(join(tmpdir(), 'cdp-docx-'))

@@ -606,3 +606,16 @@ test('实训教程字体与数学公式排版规则已适配', () => {
   assert.match(mathTs, /math\s*\{[^}]*font-family:\s*var\(--font-math/)
   assert.match(mobileScss, /\.doc:not\(\.guide-doc\)\s+h2/)
 })
+
+test('实训教程 KPI 卡片、章节强调条与语义提示框排版规则完整', () => {
+  const readingScss = fs.readFileSync(path.join(root, 'src/styles/documentReading.scss'), 'utf8')
+  const docCss = fs.readFileSync(path.join(root, 'src/styles/caseDocument.css'), 'utf8')
+
+  assert.match(readingScss, /h2::before\s*\{/)
+  assert.match(readingScss, /ol\s*>\s*li::before\s*\{\s*content:\s*none;\s*\}/)
+  assert.match(docCss, /\.guide-doc\s+\.case-legacy-kpi\s*\{[^}]*display:\s*flex;\s*flex-direction:\s*column;/s)
+  assert.match(docCss, /\.guide-doc\s+\.case-legacy-kpi\s+\.case-legacy-v\s*\{[^}]*font-size:\s*clamp\([^}]*line-height:\s*1\.38;[^}]*font-variant-numeric:\s*tabular-nums;/s)
+  assert.match(docCss, /\.guide-doc\s+\.case-legacy-tp\s*\{[^}]*border-inline-start:\s*4px solid #12a594;/s)
+  assert.match(docCss, /\.guide-doc\s+\.case-legacy-wn\s*\{[^}]*border-inline-start:\s*4px solid #d97706;/s)
+  assert.match(docCss, /\.guide-doc\s+\.case-legacy-gd\s*\{[^}]*border-inline-start:\s*4px solid #d6962a;/s)
+})

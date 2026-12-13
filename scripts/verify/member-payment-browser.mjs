@@ -1,13 +1,12 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 import { updateMemberPayment } from '../port/member-payment.mjs'
 import { updateHomeInvite } from '../port/home-invite.mjs'
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
-const root = path.resolve(import.meta.dirname, '../..'), out = path.join(root, '.tmpaudit/member-payment')
+const { chromium } = loadPlaywright()
+const root = path.resolve(import.meta.dirname, '../..'), out = path.join(root, '.artifacts/verify/member-payment')
 fs.mkdirSync(out, { recursive: true })
 const shell = fs.readFileSync(path.join(root, 'src/views/PrototypeShell.vue'), 'utf8')
 assert.equal(updateMemberPayment(shell), shell)
@@ -45,7 +44,7 @@ let browser, deductions = 0
 const overview = { balance: 2000, earned: 2000, spent: 0, frozen: 0, inviteCode: '', pricePaper: 50, priceNew: 800, ownedPapers: ['p3'], chargedWorks: [], pointsGating: true }
 try {
   await server.listen()
-  browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+  browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   const errors = []
   page.on('pageerror', error => { errors.push(error.message); console.error(error.message) })
@@ -57,7 +56,7 @@ try {
     if (url.pathname.endsWith('/work/charge')) { deductions++; overview.balance -= 800; body = { charged: true, balance: overview.balance, price: 800, alreadyCharged: false } }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
   })
-  await page.goto('http://127.0.0.1:18814/.tmpaudit/member-payment/index.html')
+  await page.goto('http://127.0.0.1:18814/.artifacts/verify/member-payment/index.html')
   await page.waitForFunction(() => window.ready)
   const panel = page.locator('.member-payment-confirm:not(.member-payment-leave-active)')
   const gridCard = id => page.locator('#grid [data-pay-case="' + id + '"]')

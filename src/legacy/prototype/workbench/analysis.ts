@@ -7,6 +7,7 @@ import { $, esc, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { isTransportErrorText } from '@/utils/analysis/transportError'
 import { openArtifactSandbox } from '@/legacy/bridge/artifactSandbox'
+import { workTaskTitle } from '@/utils/workTaskTitle'
 import { attachHasProblem, attachStripSync } from './attachments'
 import { pushMsg } from './chat'
 import { openArtifactView } from './drawer'
@@ -80,9 +81,25 @@ export function analysisAttachNote(ref){
  * 2026-11-09：「跳过等待」按钮已从工作台移出（用户要求）。读题气泡只留进度，
  * 不再提供中途跳出入口；`skip()` 通道本身保留在 store / hooks 里，随时可接回。
  */
+export function analysisDisplayTitle(ref){
+  var raw=(ref&&(ref.text||ref.title))||state.workTitle||'';
+  var title=workTaskTitle({
+    title:raw,
+    displayTitle:ref&&ref.title&&ref.title!==raw?ref.title:undefined,
+    protoId:(ref&&ref.protoId)||analysisProtoId()||'',
+    paperNames:runtime.analysisPaperNames||[]
+  });
+  if(title.length>36){
+    var first=title.replace(/^\s*请(?:开始)?(?:帮我)?(?:解答|分析|求解)\s*/,'').split(/[，,。；;\n]/,1)[0].trim();
+    if(first.length>=6) title=first;
+    if(title.length>36) title=title.slice(0,36)+'…';
+  }
+  return title||'这道题';
+}
+
 export function analysisHeadHTML(ref){
   return '<h4>正在读题并生成分析</h4>'+
-    '<p>智能体正在对<b>'+esc(ref.title||'这道题')+'</b>先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。</p>'+
+    '<p>智能体正在对<b>'+esc(analysisDisplayTitle(ref))+'</b>先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。</p>'+
     analysisAttachNote(ref)+
     '<p class="an-meter"></p>';
 }
@@ -318,7 +335,7 @@ export function analysisBoot(title,fromDetail,cb){
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
 
-  var done=false, timer=null;
+  var done=false, timer=null, seenRunning=false;
   function finish(note=''){
     if(done) return; done=true;
     if(timer) clearInterval(timer);
@@ -338,6 +355,7 @@ export function analysisBoot(title,fromDetail,cb){
 
   timer=setInterval(function(){
     var st=H.status();
+    if(st==='running') seenRunning=true;
     /* 头部：只重写模具（与时间无关），秒数走 paintText；实时区原样累加 */
     if(!done) syncHead(el,ref);
     if(H.liveRender) H.liveRender(liveBox);
@@ -349,7 +367,7 @@ export function analysisBoot(title,fromDetail,cb){
     attachStripSync('work');
     /* 粘底才滚 —— 用户往上翻看前面的内容时不许把他拽回来 */
     scrollBottomIfStick();
-    if((st==='done'&&!H.gate?.())||st==='failed'){
+    if((st==='done'&&!H.gate?.())||st==='failed'||(seenRunning&&st==='idle'&&!H.gate?.())){
       if(st==='failed'){
         /* 内置剧本已删（2026-10-08）：拿不到就如实说原因，不再拿写死内容顶上。
            2026-10-28：模型流中断不再写「智能体没有返回」—— 这时后台往往还在
@@ -358,7 +376,7 @@ export function analysisBoot(title,fromDetail,cb){
         var transport=isTransportErrorText(why);
         finish(transport?'连接中断 后台可能仍在重试，可稍后查看产物':(why||'本轮未完成，可在输入框中继续'));
         return;
-      }else{
+      }else if(st==='done'){
         setPhase('needNext');
       }
       finish();

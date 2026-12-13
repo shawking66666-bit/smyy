@@ -17,6 +17,8 @@ import { authApi } from '@/api/auth'
 import { AUTH_MODE } from '@/api/http'
 import InviteRewardHint from '@/components/site/InviteRewardHint.vue'
 
+const brandMarkUrl = `${import.meta.env.BASE_URL}brand/mms-symbol.png?v=20261210`
+
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
@@ -178,9 +180,7 @@ async function submit(): Promise<void> {
 
       <div class="pitch-brand" @click="router.push('/')">
         <span class="pitch-logo">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#12a594" stroke-width="2.2" stroke-linecap="round">
-            <path d="M4 19V6M4 19h16M8 19v-6M12 19V9M16 19v-8M20 19v-4" />
-          </svg>
+          <img :src="brandMarkUrl" width="28" height="28" alt="" />
         </span>
         <span class="pitch-name">数模演易</span>
       </div>

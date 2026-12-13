@@ -766,11 +766,11 @@ onMounted(async () => {
 }
 .panel {
   background: #fff;
-  border: 1px solid #dcede0;
-  border-radius: 16px;
-  padding: 22px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg, 18px);
+  padding: 22px 24px;
   margin-bottom: 16px;
-  box-shadow: 0 2px 8px rgba(11, 110, 104, 0.06);
+  box-shadow: var(--shadow-card);
 }
 .empty-panel h2 {
   margin: 0 0 8px;
@@ -814,7 +814,12 @@ onMounted(async () => {
   margin-top: 4px;
 }
 .code-line b {
-  font-size: 16px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--c-mint-wash, #effaf8);
+  border: 1px solid var(--c-line);
+  font-family: var(--font-mono);
+  font-size: 15px;
   letter-spacing: 2px;
   color: #0b6e68;
 }
@@ -824,9 +829,10 @@ onMounted(async () => {
   gap: 12px;
 }
 .stat {
-  border: 1px solid #dcede0;
+  border: 1px solid var(--c-line);
   border-radius: 14px;
   padding: 14px 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fcfb 100%);
 }
 .stat .k {
   font-size: 12.5px;
@@ -835,6 +841,7 @@ onMounted(async () => {
 .stat .v {
   font-size: 24px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   margin-top: 4px;
 }
 .stat .v.pool {
@@ -845,8 +852,9 @@ onMounted(async () => {
 }
 .mine {
   margin-top: 14px;
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 11px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--c-line-soft, #eaf5f4);
   background: #effaf8;
   font-size: 13px;
   color: #4a6572;
@@ -879,8 +887,8 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(12, 43, 42, 0.45);
-  backdrop-filter: blur(2px);
+  background: rgba(12, 43, 42, 0.42);
+  backdrop-filter: blur(4px);
 }
 
 .modal {
@@ -889,9 +897,10 @@ onMounted(async () => {
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   padding: 26px 28px 22px;
-  border-radius: 18px;
+  border-radius: var(--radius-xl, 20px);
+  border: 1px solid var(--c-line);
   background: #fff;
-  box-shadow: 0 24px 60px rgba(12, 43, 42, 0.28);
+  box-shadow: 0 24px 60px rgba(12, 43, 42, 0.24);
 
   h2 {
     margin: 0 0 6px;
@@ -1040,15 +1049,16 @@ onMounted(async () => {
 .table th {
   text-align: left;
   font-size: 12px;
-  color: #7c99a1;
+  color: #5c7a82;
   font-weight: 700;
-  padding: 8px 10px;
-  border-bottom: 1px solid #eaf5f5;
+  padding: 10px 12px;
+  background: #f6fbfa;
+  border-bottom: 1px solid #e3f1ef;
   white-space: nowrap;
 }
 .table td {
-  padding: 11px 10px;
-  border-bottom: 1px solid #f3fafa;
+  padding: 12px;
+  border-bottom: 1px solid #f0f8f7;
   vertical-align: middle;
 }
 .table .num {
@@ -1081,8 +1091,9 @@ onMounted(async () => {
 }
 .chip {
   display: inline-block;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
+  border: 1px solid #cbece6;
   background: #effaf8;
   color: #0b6e68;
   font-size: 12px;
@@ -1130,15 +1141,19 @@ onMounted(async () => {
 }
 .mini {
   width: 90px;
-  padding: 6px 8px;
-  border: 1px solid #dcede0;
-  border-radius: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
   font-family: inherit;
   font-size: 12.5px;
   outline: none;
 }
+.mini:focus {
+  border-color: #12a594;
+  box-shadow: 0 0 0 3px rgb(18 165 148 / 12%);
+}
 .mini-btn {
-  padding: 6px 10px;
+  padding: 6px 12px;
   font-size: 12px;
 }
 .mini-btn.danger {
@@ -1169,8 +1184,8 @@ onMounted(async () => {
 .input {
   flex: 1;
   min-width: 150px;
-  padding: 10px 12px;
-  border: 1px solid #dcede0;
+  padding: 10px 14px;
+  border: 1px solid var(--c-line);
   border-radius: 10px;
   font-size: 14px;
   font-family: inherit;
@@ -1179,6 +1194,7 @@ onMounted(async () => {
 }
 .input:focus {
   border-color: #12a594;
+  box-shadow: 0 0 0 3px rgb(18 165 148 / 12%);
 }
 .form {
   display: grid;
@@ -1192,9 +1208,9 @@ onMounted(async () => {
   margin-top: 6px;
 }
 .solid {
-  padding: 10px 18px;
+  padding: 10px 20px;
   border: none;
-  border-radius: 10px;
+  border-radius: 999px;
   background: linear-gradient(120deg, #12a594, #1e9fc4);
   color: #fff;
   font-size: 13.5px;
@@ -1202,6 +1218,12 @@ onMounted(async () => {
   cursor: pointer;
   font-family: inherit;
   margin-top: 8px;
+  box-shadow: 0 4px 14px -2px rgb(18 165 148 / 32%);
+  transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+.solid:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -2px rgb(18 165 148 / 40%);
 }
 .solid:disabled {
   opacity: 0.5;
@@ -1219,15 +1241,16 @@ onMounted(async () => {
   margin-top: 18px;
 }
 .ghost {
-  padding: 8px 14px;
-  border: 1px solid #dcede0;
-  border-radius: 10px;
+  padding: 8px 16px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
   background: #fff;
   color: #0b6e68;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
 }
 /* 操作提示做成固定浮层：页面可滚动后，提示原本挂在页头下方，
    滚到「成员与额度」区域时在视口外，会被当成「保存成功但没提示」 */
@@ -1238,8 +1261,8 @@ onMounted(async () => {
   transform: translateX(-50%);
   z-index: 70; /* 高于弹窗遮罩(60)，弹窗内错误另走 applyError */
   max-width: min(92vw, 560px);
-  padding: 10px 18px;
-  border-radius: 10px;
+  padding: 10px 20px;
+  border-radius: 999px;
   font-size: 13px;
   background: #effaf8;
   border: 1px solid #b8e8e2;
@@ -1313,7 +1336,7 @@ onMounted(async () => {
   gap: 10px;
   min-height: 92px;
   border: 1.5px dashed #b9d4cc;
-  border-radius: 10px;
+  border-radius: 14px;
   background: #f6fbf9;
   color: #4f6b64;
   font-size: 13px;
@@ -1394,5 +1417,9 @@ onMounted(async () => {
 }
 .import-detail li.bad .what {
   color: #c0392b;
+}
+@media (prefers-reduced-motion: reduce) {
+  .solid, .ghost, .notice { transition: none; animation: none; }
+  .solid:hover:not(:disabled) { transform: none; }
 }
 </style>

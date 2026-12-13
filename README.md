@@ -24,6 +24,10 @@ smyy/
 
 完整目录职责和本次清理记录见 [项目结构说明](docs/project-structure.md)，手工脚本入口见 [scripts/README.md](scripts/README.md)。
 
+临时构建、截图和手工验证输出放在 `.artifacts/<任务>/`；工具缓存留在本机并忽略，不提交 Git。`outputs/` 中已跟踪的历史验收证据继续保留。
+
+上传服务器前请核对 [245 与 86 部署路径说明](docs/deployment-paths.md)，尤其是服务器反向代理与后端持久案例目录。
+
 ## 前置环境
 
 - Node.js `20+`

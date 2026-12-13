@@ -862,11 +862,11 @@ onUnmounted(stopPolling)
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 26px 28px;
-  border-radius: 18px;
+  padding: 26px 30px;
+  border-radius: var(--radius-xl, 20px);
   background: linear-gradient(120deg, #12a594 0%, #1e9fc4 100%);
   color: #fff;
-  box-shadow: 0 12px 32px rgba(11, 110, 104, 0.22);
+  box-shadow: 0 14px 36px -10px rgba(11, 110, 104, 0.28);
 }
 .wallet-main .lab {
   font-size: 13px;
@@ -875,6 +875,7 @@ onUnmounted(stopPolling)
 .wallet-main .num {
   font-size: 44px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   line-height: 1.15;
   letter-spacing: -1px;
 }
@@ -912,6 +913,7 @@ onUnmounted(stopPolling)
 .tab {
   padding: 10px 16px;
   border: none;
+  border-radius: 10px 10px 0 0;
   background: none;
   font-size: 14px;
   font-weight: 700;
@@ -919,6 +921,11 @@ onUnmounted(stopPolling)
   cursor: pointer;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
+  transition: color .16s ease, background-color .16s ease;
+}
+.tab:hover {
+  color: #0b6e68;
+  background: rgba(255, 255, 255, 0.6);
 }
 .tab.on {
   color: #0b6e68;
@@ -926,10 +933,10 @@ onUnmounted(stopPolling)
 }
 .panel {
   background: #fff;
-  border: 1px solid #dcede0;
-  border-radius: 16px;
-  padding: 22px;
-  box-shadow: 0 2px 8px rgba(11, 110, 104, 0.06);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg, 18px);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-card);
 }
 .panel-head {
   display: flex;
@@ -955,14 +962,15 @@ onUnmounted(stopPolling)
 .table th {
   text-align: left;
   font-weight: 700;
-  color: #7c99a1;
+  color: #5c7a82;
   font-size: 12px;
-  padding: 8px 10px;
-  border-bottom: 1px solid #eaf5f5;
+  padding: 10px 12px;
+  background: #f6fbfa;
+  border-bottom: 1px solid #e3f1ef;
 }
 .table td {
-  padding: 11px 10px;
-  border-bottom: 1px solid #f3fafa;
+  padding: 12px;
+  border-bottom: 1px solid #f0f8f7;
 }
 .table .num {
   text-align: right;
@@ -989,8 +997,9 @@ onUnmounted(stopPolling)
 }
 .chip {
   display: inline-block;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
+  border: 1px solid #cbece6;
   background: #effaf8;
   color: #0b6e68;
   font-size: 12px;
@@ -1033,12 +1042,13 @@ onUnmounted(stopPolling)
   gap: 16px;
 }
 .rcard {
-  border: 1px solid #dcede0;
-  border-radius: 14px;
-  padding: 20px;
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  padding: 22px;
+  background: #fff;
 }
 .rcard.side {
-  background: #f7fbfb;
+  background: linear-gradient(180deg, #fafdfd 0%, #f4fbfa 100%);
 }
 .rcard.side h3 {
   margin: 0 0 12px;
@@ -1071,6 +1081,7 @@ onUnmounted(stopPolling)
   margin-top: 14px;
   font-size: 34px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.5px;
 }
 .req {
@@ -1088,8 +1099,8 @@ onUnmounted(stopPolling)
 .input {
   width: 100%;
   box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid #dcede0;
+  padding: 10px 14px;
+  border: 1px solid var(--c-line);
   border-radius: 10px;
   font-size: 14px;
   font-family: inherit;
@@ -1097,6 +1108,7 @@ onUnmounted(stopPolling)
 }
 .input:focus {
   border-color: #12a594;
+  box-shadow: 0 0 0 3px rgb(18 165 148 / 12%);
 }
 .quick {
   display: flex;
@@ -1105,15 +1117,21 @@ onUnmounted(stopPolling)
   margin: 12px 0 16px;
 }
 .solid {
-  padding: 10px 18px;
+  padding: 10px 20px;
   border: none;
-  border-radius: 10px;
+  border-radius: 999px;
   background: linear-gradient(120deg, #12a594, #1e9fc4);
   color: #fff;
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
+  box-shadow: 0 4px 14px -2px rgb(18 165 148 / 32%);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.solid:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -2px rgb(18 165 148 / 40%);
 }
 .solid:disabled {
   opacity: 0.5;
@@ -1123,26 +1141,33 @@ onUnmounted(stopPolling)
   width: 100%;
 }
 .ghost {
-  padding: 8px 14px;
-  border: 1px solid #dcede0;
-  border-radius: 10px;
+  padding: 8px 16px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
   background: #fff;
   color: #0b6e68;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
 }
 .ghost-light {
   padding: 9px 18px;
   border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color .16s ease, transform .16s ease;
+}
+.ghost-light:hover {
+  background: rgba(255, 255, 255, 0.26);
+  transform: translateY(-1px);
 }
 .dev-note {
   margin: 12px 0 0;
@@ -1176,9 +1201,9 @@ onUnmounted(stopPolling)
   gap: 10px;
   align-items: center;
   margin: 12px 0;
-  padding: 10px 12px;
+  padding: 14px;
   border: 1px dashed #b8e8e2;
-  border-radius: 10px;
+  border-radius: 14px;
   background: #f7fbfb;
 }
 .pay-qr {
@@ -1188,8 +1213,8 @@ onUnmounted(stopPolling)
 }
 .invite .code-box {
   border: 1px dashed #b8e8e2;
-  border-radius: 14px;
-  padding: 18px;
+  border-radius: 16px;
+  padding: 20px;
   background: #effaf8;
   text-align: center;
 }
@@ -1201,6 +1226,7 @@ onUnmounted(stopPolling)
 .invite .code {
   font-size: 26px;
   font-weight: 800;
+  font-family: var(--font-mono);
   letter-spacing: 3px;
   color: #0b6e68;
   margin: 8px 0 12px;
@@ -1275,9 +1301,10 @@ onUnmounted(stopPolling)
   margin-bottom: 16px;
 }
 .stat {
-  border: 1px solid #dcede0;
+  border: 1px solid var(--c-line);
   border-radius: 14px;
-  padding: 16px;
+  padding: 16px 18px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fcfb 100%);
 }
 .stat .k {
   font-size: 12.5px;
@@ -1286,6 +1313,7 @@ onUnmounted(stopPolling)
 .stat .v {
   font-size: 24px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   margin: 4px 0;
 }
 .stat .v.able {
@@ -1315,16 +1343,16 @@ onUnmounted(stopPolling)
 }
 .rules .warn {
   margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
   background: #fff8e6;
   border: 1px solid #f0c36d;
   color: #8a6116;
   font-size: 12.5px;
 }
 .notice {
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 11px 16px;
+  border-radius: 12px;
   font-size: 13px;
   margin-bottom: 14px;
 }
@@ -1358,5 +1386,9 @@ onUnmounted(stopPolling)
   .tabs {
     top: 60px;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .solid, .ghost, .ghost-light, .tab { transition: none; }
+  .solid:hover:not(:disabled), .ghost-light:hover { transform: none; }
 }
 </style>

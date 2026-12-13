@@ -3,7 +3,7 @@
 import { transitionSiteContent } from '@/utils/siteMotion'
 import { preserveStickyNavScroll } from '@/utils/tabScroll'
 /* 详情页：四个面板的调度、Tab 切换、案例复现。 */
-import { renderCaseVideo, wireCaseVideo } from './video'
+import { renderCaseVideo, wireCaseVideo, releaseCaseVideo } from './video'
 import { $, esc, hl, toast } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { performCaseCodeCopy } from './copyCode'
@@ -12,7 +12,8 @@ import { ICON } from '../data/ui'
 import { caseDetail, ensureCaseInputs, ensureCaseSection, outsourcedCaseError } from '@/stores/outsourcedCases'
 import { groupCaseCodeFiles } from '@/utils/caseCodeGroups'
 import { caseInputFiles } from '@/data/caseInputs'
-import { bindReplaySandbox } from '@/utils/replaySandbox'
+import { performReplayPaperAction } from '@/utils/replayPaper'
+import { bindReplaySandbox, bindReplayResources, replayResourceFromCase } from '@/utils/replaySandbox'
 import { gotoSandboxCode } from '../hooks'
 import { matchingBuiltinCase } from '@/utils/caseCover'
 import { injectEmbedMobileCss, watchEmbedFrame, withMobileCss } from '@/styles/embedCss'
@@ -158,10 +159,17 @@ function renderDetailTabPanel(tab){
   }
   if(ctx.renderedTabs.has(tab)) return;
   ctx.renderedTabs.add(tab);
-  var p=ctx.problem, managed=ctx.managed;
+  var p=ctx.problem, managed=caseDetail(p.id)||ctx.managed;
+  ctx.managed=managed;
   if(tabNeedsSection(tab,managed)&&typeof ensureCaseSection==='function'){
     var paint=function(){
-      if(detailContext===ctx&&state.detailTab===tab) renderTabContent(tab);
+      if(detailContext!==ctx) return;
+      if(state.detailTab!==tab){
+        ctx.renderedTabs.delete(tab);
+        return;
+      }
+      ctx.managed=caseDetail(p.id)||ctx.managed;
+      renderTabContent(tab);
     };
     void ensureCaseSection(p.id,TAB_SECTIONS[tab]).then(paint,paint);
     return;
@@ -173,7 +181,8 @@ function renderDetailTabPanel(tab){
 function renderTabContent(tab){
   var ctx=detailContext;
   if(!ctx) return;
-  var p=ctx.problem, managed=ctx.managed;
+  var p=ctx.problem, managed=caseDetail(p.id)||ctx.managed;
+  ctx.managed=managed;
   /* 空态卡片。⛔ 必须用浅色 .case-empty —— 原来用的 .stage-empty 是深色动画台的
      样式（color:#fff + position:absolute;inset:0），放进白色 .card 里会「白字白底」
      且整块脱离文档流，卡片塌成一条 40px 白条：用户看到的就是「案例内容一片空白」。
@@ -192,7 +201,7 @@ function renderTabContent(tab){
   if(tab==='video'){
     var videoPanel=$('panel-video');
     if(!videoPanel) return;
-    videoPanel.querySelector?.('video')?.pause();
+    releaseCaseVideo(videoPanel);
     var videoFile=managed?.videoFile;
     videoPanel.innerHTML=renderCaseVideo(videoFile);
     if(videoFile) wireCaseVideo(videoPanel,videoFile);
@@ -311,7 +320,7 @@ export function renderDetailPanels(p){
   }
   state.detailTab=defaultTab;
   var videoPanel=$('panel-video');
-  if(videoPanel) videoPanel.querySelector?.('video')?.pause();
+  if(videoPanel) releaseCaseVideo(videoPanel);
   cleanupSupportPreviews();
   ['original','video','guide','anim','code','result'].forEach(function(k){
     var panel=$('panel-'+k);
@@ -324,12 +333,26 @@ export function renderDetailPanels(p){
 }
 
 let unbindReplaySandbox: (() => void) | undefined;
+let unbindReplayResources: (() => void) | undefined;
 
 export function openMicrogridReplay(replayHtml){
   var box=$('microgrid-replay');
   var frame=$('microgrid-replay-frame') as HTMLIFrameElement | null;
   if(!box||!frame) return;
   unbindReplaySandbox?.();
+  unbindReplayResources?.();
+  const replayCaseId=state.detailId;
+  unbindReplayResources=bindReplayResources(frame,async function(kind){
+    await ensureCaseSection(replayCaseId,kind==='animation'?'animation':'result');
+    const detail=caseDetail(replayCaseId);
+    if(!detail) throw new Error('案例不存在');
+    const resource=replayResourceFromCase(kind,detail,window.location.origin);
+    if(kind!=='animation'&&kind!=='paper'){
+      await performReplayPaperAction(kind,resource);
+      return {};
+    }
+    return resource;
+  });
   unbindReplaySandbox=bindReplaySandbox(frame,async function(request){
     /* 复现里点「在沙箱运行」时才需要输入清单：此刻再取 result/attachment 两段。 */
     if(typeof ensureCaseInputs==='function') await ensureCaseInputs(state.detailId);
@@ -374,6 +397,8 @@ export function openMicrogridReplay(replayHtml){
 }
 
 export function closeMicrogridReplay(){
+  unbindReplayResources?.();
+  unbindReplayResources=undefined;
   unbindReplaySandbox?.();
   unbindReplaySandbox=undefined;
   var box=$('microgrid-replay');

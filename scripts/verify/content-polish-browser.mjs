@@ -1,11 +1,10 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 const out = path.resolve('.artifacts/verify/content-polish')
 fs.mkdirSync(out, { recursive: true })
 fs.writeFileSync(path.join(out, 'index.html'), String.raw`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>内容阅读验证</title><div id="app"></div>
@@ -27,7 +26,7 @@ let browser, page
 const results = []
 try {
   await server.listen()
-  browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+  browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
   page = await browser.newPage()
   page.setDefaultTimeout(60000)
   const errors = []

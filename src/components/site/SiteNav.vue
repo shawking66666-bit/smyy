@@ -91,7 +91,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 
-const brandMarkUrl = `${import.meta.env.BASE_URL}brand/mms-symbol.png`
+const brandMarkUrl = `${import.meta.env.BASE_URL}brand/mms-symbol.png?v=20261210`
 
 const props = defineProps<{
   /** 当前页标识；不传就按路由名判断高亮 */

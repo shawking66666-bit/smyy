@@ -1,15 +1,17 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
+if (process.argv.includes('--e-phase2')) {
+  throw new Error('--e-phase2 对应的旧 puzzle-v1 校验已退役，不能用于当前整题动画验收')
+}
+const { chromium } = loadPlaywright()
 const root = path.resolve(import.meta.dirname, '../..')
 const input = path.resolve(process.argv[2] ?? path.join(root, 'outputs/animation-visibility-fixed'))
 const out = path.resolve(process.argv[3] ?? path.join(root, '.artifacts/verify/animation-visibility'))
 fs.mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+const browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
 const report = []
 try {
   for (const width of [1440, 768, 390]) for (const file of fs.readdirSync(input).filter(n => n.endsWith('.html'))) {
@@ -77,10 +79,6 @@ try {
     assert.deepEqual(errors, [])
     report.push({ file, width, scenes, errors })
     await page.close()
-  }
-  if (process.argv.includes('--e-phase2')) {
-    const { verifyEPhase2 } = await import('./e-animation-phase2-browser.mjs')
-    await verifyEPhase2(browser, input, out)
   }
   if (process.argv.includes('--e-evidence')) {
     const { verifyEEvidence } = await import('./e-evidence-browser.mjs')

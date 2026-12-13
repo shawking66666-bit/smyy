@@ -14,6 +14,7 @@
  *   ③ **失败如实说**（没读到清单 / 后端不可用），不把「读不到」画成「没有产物」。
  */
 
+import { ApiError } from '@/api/http'
 import { fetchArtifactContent, fetchArtifactObjectUrl, fetchArtifactTree } from '@/api/artifact'
 import { AGENT_ID } from '@/config'
 import { status as analysisStatus, threadIdsForCase } from '@/stores/analysis'
@@ -179,7 +180,9 @@ export function artifactRefresh(el?: HTMLElement | null, caseId = ''): Promise<v
     })
     .catch((e: unknown) => {
       v.loading = false
-      v.error = e instanceof Error ? e.message : String(e)
+      v.error = e instanceof ApiError && e.status === 404 && analysisStatus() === 'running'
+        ? ''
+        : (e instanceof Error ? e.message : String(e))
       paint(box, v)
     })
 }

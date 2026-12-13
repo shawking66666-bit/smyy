@@ -27,7 +27,7 @@ export function observeArtifactTrees(observer: NonNullable<typeof treeObserver>)
 
 /** 拉产物树 */
 export async function fetchArtifactTree(agentId: string, sessionId: string, signal?: AbortSignal): Promise<ArtifactNode[]> {
-  if (isHomeRoute()) return []
+  if (isHomeRoute() || !sessionId) return []
   const tree = await http.get<unknown>(base(agentId, sessionId), undefined, { signal })
   if (!Array.isArray(tree)) throw new Error('产物接口响应格式不正确，未收到文件树数组，请检查后端服务')
   treeObserver?.(agentId, sessionId, tree as ArtifactNode[])

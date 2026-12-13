@@ -42,7 +42,7 @@ const mocks = {
 const bundled = await build({
   stdin: {
     contents: `
-      export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases, caseDetail, ensureCaseDetail, ensureCaseSection, ensureCaseReplay, invalidateCaseDetail } from '@/stores/outsourcedCases';
+      export { loadOutsourcedCases, reloadOutsourcedCases, outsourcedCases, caseDetail, ensureCaseDetail, ensureCaseSection, ensureCaseSections, ensureCaseReplay, invalidateCaseDetail } from '@/stores/outsourcedCases';
       export { applyCaseDicts, applyCaseLibrary, CATS, TYPES, pcardHTML, loadCarouselCovers } from '@/legacy/prototype/home';
       export { coverThumbnail, restoreOriginalCover } from '@/utils/coverThumbnail';
       export { createPinia, setActivePinia } from 'pinia';
@@ -359,4 +359,38 @@ test('详情只取 meta，section 按 protoId:section 单飞，复现优先 repl
   assert.equal(mod.caseDetail('p9'), null, '失效同时清掉 meta/section/replay')
   assert.equal(await mod.ensureCaseReplay('p9'), '<html>/case-files/p9/replay/r.html</html>')
   assert.equal(globalThis.__oc.replays.length, 2, '失效后旧 URL 缓存不能继续命中')
+})
+
+test('旧完整详情保留正文和文件名，六板块直接复用响应，包括显式空板块', async () => {
+  const legacy = {
+    protoId: 'p-legacy', version: 34,
+    guideHtml: null, guideFilesJson: '[{"name":"guide.html","text":"教程"}]', guideFileName: 'p-legacy/guide/guide.html',
+    animationHtml: null, animationSegmentsJson: null,
+    codeText: null, codeFilesJson: '[{"name":"main.py","text":"print(1)"}]',
+    resultHtml: null, resultFilesJson: '[{"name":"main.pdf","category":"paper","path":"p-legacy/result/main.pdf"}]',
+    originalFilesJson: null, attachmentFilesJson: null,
+    replayHtml: '<html>复现</html>', replayFileName: 'p-legacy/replay/复现.html',
+  }
+  globalThis.__oc = { sections: [], detail: async () => legacy, section: async () => { throw Error('旧后端不支持分段') } }
+  const detail = await mod.ensureCaseSections(legacy.protoId)
+  for (const [key, value] of Object.entries(legacy)) assert.equal(detail[key], value, key)
+  assert.deepEqual(globalThis.__oc.sections, [])
+  assert.equal(await mod.ensureCaseReplay(legacy.protoId), legacy.replayHtml)
+  assert.equal((await mod.ensureCaseSection(legacy.protoId, 'original')).originalFilesJson, null)
+})
+
+test('新接口正文加载失败时全量编辑读取拒绝，重试可以保留已加载板块并补齐', async () => {
+  globalThis.__oc = {
+    sections: [], detail: async id => ({ protoId: id, version: 1, replayUrl: '/case-files/p-section-error/replay/复现.html' }),
+    section: async (id, section) => {
+      if (section === 'result') throw Error('论文读取失败')
+      return { protoId: id, section, version: 1, codeFilesJson: section === 'code' ? '[{"name":"main.py"}]' : undefined }
+    },
+  }
+  await assert.rejects(mod.ensureCaseSections('p-section-error'), /论文读取失败/)
+  globalThis.__oc.section = async (id, section) => ({ protoId: id, section, version: 1, resultFilesJson: '[{"name":"paper.pdf"}]' })
+  const detail = await mod.ensureCaseSections('p-section-error')
+  assert.match(detail.resultFilesJson, /paper.pdf/)
+  assert.match(detail.codeFilesJson, /main.py/)
+  assert.equal(detail.replayFileName, 'p-section-error/replay/复现.html')
 })

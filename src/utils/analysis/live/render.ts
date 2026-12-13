@@ -27,20 +27,69 @@
  */
 
 import { esc } from '@/utils/analysis/render'
-import { transportRetryHintHTML } from '@/utils/analysis/transportError'
+import { classifyLiveError } from '@/utils/analysis/transportError'
+import { escMathHtml, renderDisplayMathBlock, renderPlainMathInText, renderTexCached } from '@/utils/mathRender'
 import type { LiveBlock, LiveTextBlock, LiveThinkingBlock, LiveToolBlock } from './blocks'
 import { createAssistantDisplayView } from './display'
 
 /* ── 轻量 markdown ───────────────────────────────────────────────────────── */
 
-/** 行内：先转义再套标记（标记都是 ASCII，转义不影响） */
+const INLINE_MATH_RE = /\\\(([^\n]+?)\\\)|\$(?![\s$])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?![\d$])/g
+const PH_OPEN = '\uE000'
+const PH_CLOSE = '\uE001'
+const PH_SPLIT_RE = /\uE000(\d+)\uE001/g
+const EMPH_RE = /\*\*([^*\n]+)\*\*|(?<!\s|\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g
+
+function renderSegmentWithPlaceholders(seg: string, placeholders: string[]): string {
+  if (!seg) return ''
+  const re = new RegExp(PH_SPLIT_RE.source, 'g')
+  let offset = 0
+  let out = ''
+  for (let m = re.exec(seg); m; m = re.exec(seg)) {
+    out += renderPlainMathInText(seg.slice(offset, m.index))
+    out += placeholders[Number(m[1])] ?? ''
+    offset = re.lastIndex
+  }
+  out += renderPlainMathInText(seg.slice(offset))
+  return out
+}
+
+/** 行内：先提取代码、链接与显式 LaTeX，再处理粗斜体与纯文本公式（避免公式内 `*` 被误转为 `<em>`） */
 function inline(s: string): string {
-  let t = esc(s)
-  t = t.replace(/`([^`]+)`/g, '<code>$1</code>')
-  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-  t = t.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
-  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
-  return t
+  const placeholders: string[] = []
+  const stash = (html: string): string => {
+    const idx = placeholders.length
+    placeholders.push(html)
+    return `${PH_OPEN}${idx}${PH_CLOSE}`
+  }
+
+  let work = String(s ?? '').replace(/[\uE000\uE001]/g, '')
+  work = work.replace(/`([^`]+)`/g, (_, code: string) => stash(`<code>${escMathHtml(code)}</code>`))
+  work = work.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+    (_, label: string, url: string) => stash(`<a href="${escMathHtml(url)}" target="_blank" rel="noreferrer">${escMathHtml(label)}</a>`),
+  )
+  work = work.replace(INLINE_MATH_RE, (full, parenTex?: string, dollarTex?: string) => {
+    const tex = parenTex ?? dollarTex ?? ''
+    const rendered = renderTexCached(tex, false, { silentError: true })
+    if (rendered === escMathHtml(tex)) return stash(escMathHtml(full))
+    return stash(rendered)
+  })
+
+  const re = new RegExp(EMPH_RE.source, 'g')
+  let offset = 0
+  let out = ''
+  for (let m = re.exec(work); m; m = re.exec(work)) {
+    out += renderSegmentWithPlaceholders(work.slice(offset, m.index), placeholders)
+    if (m[1] !== undefined) {
+      out += `<strong>${renderSegmentWithPlaceholders(m[1], placeholders)}</strong>`
+    } else if (m[2] !== undefined) {
+      out += `<em>${renderSegmentWithPlaceholders(m[2], placeholders)}</em>`
+    }
+    offset = re.lastIndex
+  }
+  out += renderSegmentWithPlaceholders(work.slice(offset), placeholders)
+  return out
 }
 
 const RE_FENCE = /^\s*```/
@@ -48,6 +97,8 @@ const RE_HEAD = /^(#{1,6})\s+(.*)$/
 const RE_UL = /^\s*[-*+]\s+(.*)$/
 const RE_OL = /^\s*\d+[.)]\s+(.*)$/
 const RE_TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
+const RE_HR = /^\s*(?:---+|\*\*\*+|___+)\s*$/
+const RE_QUOTE = /^\s*>\s?(.*)$/
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
@@ -86,6 +137,41 @@ export function mdToHtml(src: string): string {
       continue
     }
 
+    const trimmed = line.trim()
+    if (trimmed.startsWith('$$') || trimmed.startsWith('\\[')) {
+      const open = trimmed.startsWith('$$') ? '$$' : '\\['
+      const close = open === '$$' ? '$$' : '\\]'
+      const afterOpen = trimmed.slice(open.length)
+      if (afterOpen.endsWith(close) && afterOpen.length > close.length) {
+        closeList()
+        out.push(renderDisplayMathBlock(afterOpen.slice(0, -close.length).trim(), { silentError: true, wrapperClass: 'lv-math', tag: true }))
+        continue
+      }
+      if (!afterOpen.includes(close)) {
+        let j = i + 1
+        const buf = afterOpen ? [afterOpen] : []
+        let closed = false
+        while (j < lines.length) {
+          const row = lines[j]
+          const at = row.indexOf(close)
+          if (at >= 0) {
+            const tail = row.slice(0, at)
+            if (tail.trim()) buf.push(tail)
+            closed = true
+            break
+          }
+          buf.push(row)
+          j += 1
+        }
+        if (closed) {
+          closeList()
+          out.push(renderDisplayMathBlock(buf.join('\n').trim(), { silentError: true, wrapperClass: 'lv-math', tag: true }))
+          i = j
+          continue
+        }
+      }
+    }
+
     if (!line.trim()) {
       closeList()
       continue
@@ -95,7 +181,7 @@ export function mdToHtml(src: string): string {
     if (head) {
       closeList()
       const lv = Math.min(6, head[1].length + 2) /* h1→h3：对话里不需要那么大的字 */
-      out.push(`<h${lv} class="lv-h">${inline(head[2])}</h${lv}>`)
+      out.push(`<h${lv} class="lv-h lv-h${lv}">${inline(head[2])}</h${lv}>`)
       continue
     }
 
@@ -110,11 +196,32 @@ export function mdToHtml(src: string): string {
         i += 1
       }
       i -= 1
-      out.push('<table class="lv-table"><thead><tr>' + head.map((c) => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>')
+      out.push('<div class="lv-table-wrap"><table class="lv-table"><thead><tr>' + head.map((c) => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>')
       for (const r of rows) {
         out.push('<tr>' + r.map((c) => `<td>${inline(c)}</td>`).join('') + '</tr>')
       }
-      out.push('</tbody></table>')
+      out.push('</tbody></table></div>')
+      continue
+    }
+
+    if (RE_HR.test(line)) {
+      closeList()
+      out.push('<hr class="lv-hr">')
+      continue
+    }
+
+    const quote = line.match(RE_QUOTE)
+    if (quote) {
+      closeList()
+      const qLines = [quote[1]]
+      while (i + 1 < lines.length) {
+        const nextQuote = lines[i + 1].match(RE_QUOTE)
+        if (!nextQuote) break
+        qLines.push(nextQuote[1])
+        i += 1
+      }
+      const qBody = qLines.map((q) => (q.trim() ? `<p>${inline(q)}</p>` : '')).join('')
+      out.push(`<blockquote class="lv-quote">${qBody}</blockquote>`)
       continue
     }
 
@@ -174,8 +281,10 @@ export function blockHTML(b: LiveBlock): string {
         startedAt: 0, endedAt: b.done ? 1 : 0 }], `text-${b.id}`) : ''
       return fold + result.answer
     }
-    case 'error':
-      return `<div class="lv-error"><b>智能体这条流报了错</b><div>${esc(clip(b.text, CLIP_CHARS))}</div>${transportRetryHintHTML(b.text)}</div>`
+    case 'error': {
+      const info = classifyLiveError(b.text)
+      return `<div class="lv-error"><b>${esc(info.title)}</b><div>${esc(clip(info.body, CLIP_CHARS))}</div>${info.hintHtml}</div>`
+    }
     /* 思考 / 工具由 procFoldHTML 折成一条「思考过程」，不在这里单独出块 */
     default:
       return ''

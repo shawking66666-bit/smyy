@@ -1,16 +1,17 @@
 .rail-anim-body .whole-animation-card {
   background: #fff;
-  border: 1px solid #dbe6f2;
+  border: 1px solid var(--c-line, #d8e8e5);
   animation: whole-stage-in .22s ease both;
 }
 .rail-anim-body .whole-animation-card:hover { transform: none; }
 .whole-animation-card .card-h { flex-wrap: wrap; }
 .whole-animation-card #rail-anim-expand {
   margin-left: auto;
-  color: #2563eb;
+  border-radius: 999px;
+  color: var(--c-primary-ink, #0b6e68);
   transition: transform .18s ease, background .18s ease;
 }
-.whole-animation-card #rail-anim-expand:hover { background: #eff6ff; transform: scale(1.03); }
+.whole-animation-card #rail-anim-expand:hover { background: var(--c-primary-soft, #e6f6f3); transform: scale(1.03); }
 .whole-animation-card #rail-anim-expand:active { transform: scale(.97); }
 .whole-animation-stage .whole-animation-exit { display: none; }
 .whole-animation-stage:fullscreen .whole-animation-exit {
@@ -22,8 +23,8 @@
   align-items: center;
   min-height: 44px;
   padding: 10px 18px;
-  border: 1px solid #dce5ef;
-  border-radius: 10px;
+  border: 1px solid var(--c-line, #d8e8e5);
+  border-radius: 999px;
   background: #fff;
   color: #17323b;
   box-shadow: 0 4px 20px #17323b26;
@@ -31,15 +32,16 @@
   transition: transform .18s, background .18s;
   animation: whole-stage-in .18s ease both;
 }
-.whole-animation-exit:hover { background: #eff6ff; }
+.whole-animation-exit:hover { background: var(--c-primary-soft, #e6f6f3); }
 .whole-animation-exit:active { transform: scale(.97); }
-.whole-animation-exit:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.whole-animation-exit:focus-visible { outline: 2px solid var(--c-primary-ink, #0b6e68); outline-offset: 3px; }
 .rail-anim-body .whole-animation-stage {
   display: block;
   overflow: auto;
   background: #fff;
   color-scheme: only light;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--c-line, #d8e8e5);
+  border-radius: 14px;
 }
 #wrail .rail-anim-body .whole-animation-stage .anim-frame {
   width: 100%;

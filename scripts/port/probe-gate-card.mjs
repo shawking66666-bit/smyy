@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 闸门卡片「选项行为 + 排版」探针 —— 离线，不登录、不发 run、不烧模型。
  *
@@ -22,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const PORT = 18725
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const profile = mkdtempSync(join(tmpdir(), 'cdp-gatecard-'))
 

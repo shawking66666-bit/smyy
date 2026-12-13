@@ -26,7 +26,7 @@ globalThis.window = globalThis
 
 const bundled = await build({
   stdin: {
-    contents: `export * from '@/utils/analysis/live'\nexport * as render from '@/utils/analysis/live/render'`,
+    contents: `export * from '@/utils/analysis/live'\nexport * as render from '@/utils/analysis/live/render'\nexport { reconcileWorkbenchTranscript } from '@/utils/analysis/live/workbenchTranscript'`,
     resolveDir: root,
     loader: 'ts',
   },
@@ -462,4 +462,224 @@ test('已结束的过程段：用时是终值，写进模具（与时间无关�
   const html = live.render.procFoldHTML(bs, 0)
   assert.match(html, /已思考 12 秒/)
   assert.doesNotMatch(html, /lv-elapsed/)
+})
+
+test('RAW.event.message 不误报错误卡，错误块按类型显示中文标题', () => {
+  const el = new El('raw-and-error-classify')
+  live.liveMount(el)
+  live.liveFeedOn(el, { type: 'RAW', event: { message: '心跳同步' } })
+  live.liveRender(el)
+  assert.doesNotMatch(el.innerHTML, /lv-error/)
+
+  live.liveFeedOn(el, { type: 'RUN_ERROR', message: '该会话有正在执行的任务，请等待其完成后再试' })
+  live.liveFeedOn(el, { type: 'RUN_ERROR', message: 'HTTP 429 rate limit exceeded' })
+  live.liveRender(el)
+  assert.match(el.innerHTML, /当前会话正在执行其他任务/)
+  assert.match(el.innerHTML, /模型服务繁忙或触发限流/)
+})
+
+test('liveFinishResume 在末块为错误时给出异常提示，不误报本轮回复已结束', () => {
+  const el = new El('finish-error')
+  live.liveMount(el)
+  live.liveFeedOn(el, { type: 'RUN_ERROR', message: '参数缺失' })
+  settle(el)
+  const notes = []
+  const msg = { querySelector: selector => selector === '.txt' ? { appendChild: node => notes.push(node) } : null }
+  el.closest = () => msg
+  globalThis.document = { createElement: () => ({}) }
+  try {
+    live.liveFinishResume(el)
+    assert.match(notes[0].textContent, /本轮执行出现异常/)
+    assert.doesNotMatch(notes[0].textContent, /本轮回复已结束/)
+  } finally { delete globalThis.document }
+})
+
+test('subagent.thinking 自定义事件归约进思考块并自动触发节流重绘', () => {
+  const el = new El('subagent-thinking-paint')
+  live.liveMount(el)
+  live.liveFeedOn(el, {
+    type: 'CUSTOM',
+    name: 'subagent.thinking',
+    value: { sessionId: 'sub-1', delta: '正在核查约束条件' },
+  })
+  const blocks = live.liveBlocks(el)
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].kind, 'thinking')
+  assert.match(blocks[0].text, /正在核查约束条件/)
+  assert.match(el.innerHTML, /正在核查约束条件/)
+  live.liveReset(el)
+})
+
+test('恢复历史转录消息时，尚无 transcriptId 的活跃思考气泡始终留在历史消息之后', () => {
+  const inserted = []
+  const liveMsg = {
+    parentElement: null,
+    className: 'msg ai resume-run',
+    querySelector: () => null,
+  }
+  const host = {
+    children: [liveMsg],
+    ownerDocument: null,
+    querySelectorAll: () => [],
+    insertBefore(node, before) {
+      inserted.push({ node, before })
+      const idx = before ? this.children.indexOf(before) : this.children.length
+      if (idx >= 0) this.children.splice(idx, 0, node)
+      else this.children.push(node)
+    },
+  }
+  liveMsg.parentElement = host
+  const makeEl = (tag) => {
+    const node = {
+      tagName: tag,
+      className: '',
+      dataset: {},
+      children: [],
+      _html: '',
+      textContent: '',
+      get innerHTML() { return this._html },
+      set innerHTML(v) {
+        this._html = String(v)
+        this.textContent = this._html.replace(/<[^>]+>/g, '')
+      },
+      append(...items) {
+        for (const it of items) {
+          if (typeof it === 'string') this.textContent += it
+          else {
+            this.children.push(it)
+            this.textContent += it.textContent || ''
+          }
+        }
+      },
+      querySelector() { return null },
+    }
+    return node
+  }
+  host.ownerDocument = { createElement: makeEl }
+  const liveBox = new El('active-box')
+  liveBox.childElementCount = 1
+  liveBox.dataset.runId = 'run-2'
+  liveBox.closest = () => liveMsg
+  live.liveBeginOn(liveBox)
+  live.reconcileWorkbenchTranscript(liveBox, [
+    { id: 'old-a1', role: 'assistant', content: [{ type: 'text', text: '旧消息回复' }] },
+  ], { mode: 'reconnect', host })
+  assert.equal(inserted.length, 1)
+  assert.equal(inserted[0].before, liveMsg)
+  assert.equal(host.children[0].dataset.transcriptId, 'old-a1')
+  assert.equal(host.children[1], liveMsg)
+})
+
+test('重连恢复转录时，SSE 临时 ID 与落库 ID 不一致的已上屏正文不会重复创建气泡', () => {
+  const inserted = []
+  const liveMsg = {
+    parentElement: null,
+    className: 'msg ai',
+    classList: { contains: (c) => c === 'msg' || c === 'ai' },
+    dataset: {},
+    querySelector: () => null,
+  }
+  const makeAnswer = (transcriptId, text) => {
+    const block = {
+      dataset: { transcriptId },
+      closest: (sel) => (sel === '.msg' ? liveMsg : sel === '[data-transcript-id]' ? block : null),
+    }
+    const answer = {
+      dataset: {},
+      textContent: text,
+      closest: (sel) => {
+        if (sel === '.msg') return liveMsg
+        if (sel === '[data-transcript-id]') return answer.dataset.transcriptId ? answer : block
+        return null
+      },
+    }
+    return { block, answer }
+  }
+  const first = makeAnswer('sse-1', '计划已写入 plan/PLAN.md')
+  const second = makeAnswer('sse-2', 'S0 登记与执行环境定位一起做完。')
+  const liveAnswers = [first, second]
+  const createdMessages = []
+  const host = {
+    children: [liveMsg],
+    ownerDocument: null,
+    querySelectorAll(sel) {
+      if (sel.includes('[data-transcript-id]')) {
+        const nodes = []
+        for (const { block, answer } of liveAnswers) {
+          nodes.push(block)
+          if (answer.dataset.transcriptId) nodes.push(answer)
+        }
+        for (const msg of createdMessages) {
+          if (msg.dataset.transcriptId) nodes.push(msg)
+        }
+        return nodes
+      }
+      if (sel.includes('.lv-answer')) return liveAnswers.map(item => item.answer)
+      return []
+    },
+    insertBefore(node, before) {
+      inserted.push({ node, before })
+      const idx = before ? this.children.indexOf(before) : this.children.length
+      if (idx >= 0) this.children.splice(idx, 0, node)
+      else this.children.push(node)
+    },
+  }
+  liveMsg.parentElement = host
+  const makeEl = (tag) => {
+    const node = {
+      tagName: tag,
+      className: '',
+      dataset: {},
+      children: [],
+      _html: '',
+      textContent: '',
+      get innerHTML() { return this._html },
+      set innerHTML(v) {
+        this._html = String(v)
+        this.textContent = this._html.replace(/<[^>]+>/g, '')
+      },
+      append(...items) {
+        for (const it of items) {
+          if (typeof it === 'string') this.textContent += it
+          else {
+            this.children.push(it)
+            this.textContent += it.textContent || ''
+          }
+        }
+      },
+      querySelector(sel) {
+        if (sel === '.lv-answer' && this._html.includes('lv-answer')) {
+          const m = this._html.match(/<div class="lv-answer">([\s\S]*?)<\/div>/)
+          return { textContent: (m ? m[1] : this._html).replace(/<[^>]+>/g, '') }
+        }
+        return null
+      },
+      closest(sel) {
+        return sel === '.msg' && this.className.includes('msg') ? this : null
+      },
+    }
+    if (tag === 'div') createdMessages.push(node)
+    return node
+  }
+  host.ownerDocument = { createElement: makeEl }
+  const liveBox = new El('active-box')
+  liveBox.dataset.runId = 'run-1'
+  liveBox.closest = () => liveMsg
+  live.liveBeginOn(liveBox)
+  const messages = [
+    { id: 'db-1', role: 'assistant', content: [{ type: 'text', text: '计划已写入 plan/PLAN.md' }] },
+    { id: 'db-2', role: 'assistant', content: [{ type: 'text', text: 'S0 登记与执行环境定位一起做完。' }] },
+  ]
+  live.reconcileWorkbenchTranscript(liveBox, messages, { mode: 'reconnect', host })
+  live.reconcileWorkbenchTranscript(liveBox, messages, { mode: 'reconnect', host })
+  assert.equal(inserted.length, 0)
+  assert.equal(first.answer.dataset.transcriptId, 'db-1')
+  assert.equal(second.answer.dataset.transcriptId, 'db-2')
+
+  live.reconcileWorkbenchTranscript(liveBox, [
+    ...messages,
+    { id: 'db-3', role: 'assistant', content: [{ type: 'text', text: '后台补充回复' }] },
+  ], { mode: 'reconnect', host })
+  assert.equal(inserted.length, 1)
+  assert.equal(inserted[0].node.dataset.transcriptId, 'db-3')
 })

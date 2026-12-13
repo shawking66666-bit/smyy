@@ -44,13 +44,13 @@ function key(event: KeyboardEvent) {
 .vertical.collapsed { grid-template-rows: minmax(0, 1fr); }
 .horizontal.collapsed { grid-template-columns: minmax(0, 1fr); }
 .first, .second { min-height: 0; min-width: 0; overflow: hidden; }
-.divider { display: flex; align-items: center; justify-content: center; background: var(--c-bg); touch-action: none; transition: background .18s; z-index: 2; }
+.divider { display: flex; align-items: center; justify-content: center; background: transparent; touch-action: none; transition: background .18s; z-index: 2; }
 .horizontal > .divider { cursor: col-resize; }
 .vertical > .divider { cursor: row-resize; }
-.divider:hover, .divider:focus-visible, .dragging > .divider { background: var(--c-line-strong); outline: none; }
-.divider span { background: var(--c-muted); border-radius: 4px; width: 2px; height: 24px; transition: background .18s; }
-.vertical > .divider span { width: 24px; height: 2px; }
-.divider:hover span, .divider:focus-visible span, .dragging > .divider span { background: var(--c-primary-ink); }
+.divider:hover, .divider:focus-visible, .dragging > .divider { background: rgb(18 165 148 / 12%); outline: none; }
+.divider span { background: #bdd5d1; border-radius: 999px; width: 3px; height: 28px; transition: background .18s; }
+.vertical > .divider span { width: 28px; height: 3px; }
+.divider:hover span, .divider:focus-visible span, .dragging > .divider span { background: var(--c-primary); }
 .dragging { user-select: none; }
 @media(max-width: 650px) { .horizontal { grid-template-columns: minmax(100px, var(--pane-size)) var(--divider-size, 6px) minmax(0, 1fr); } }
 </style>

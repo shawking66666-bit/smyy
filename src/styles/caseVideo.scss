@@ -1,11 +1,13 @@
 .case-badges{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:9px}
 .case-video-badge{display:inline-flex;align-items:center;padding:4px 9px;border-radius:6px;background:#FFF6DC;color:#B25E00;font-size:11.5px;font-weight:700}
 #d-tabs [hidden],.case-video-card [hidden]{display:none!important}
+.case-video-card{max-width:1360px;margin-inline:auto}
 .case-video-stage{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:12px;background:#092b34}
 .case-video-stage video{display:block;width:100%;height:100%;object-fit:contain}
 .case-video-start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;border:0;background:radial-gradient(ellipse at top,#1a6270,#092b34);color:#fff;cursor:pointer;transition:filter .2s,opacity .2s}
-.case-video-start svg{padding:12px;box-sizing:content-box;border:1px solid #ffffff60;border-radius:50%;transition:transform .2s}
-.case-video-start:hover{filter:brightness(1.12)}
+.case-video-start.has-poster{background:transparent;animation:caseVideoEnter .22s ease-out}
+.case-video-start svg{padding:18px;box-sizing:content-box;border:1px solid #ffffff90;border-radius:50%;background:#062c35b3;box-shadow:0 4px 20px #0003;backdrop-filter:blur(8px);transition:transform .2s,background .2s}
+.case-video-start:hover svg{background:var(--c-primary)}
 .case-video-start:hover svg{transform:scale(1.08)}
 .case-video-start:active svg{transform:scale(.95)}
 .case-video-start:focus-visible{outline:3px solid var(--c-primary);outline-offset:-5px}
@@ -13,4 +15,4 @@
 .case-video-error{margin:12px 0 0;color:var(--c-error)}
 #panel-video.on{animation:caseVideoEnter .22s ease-out}
 @keyframes caseVideoEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){#panel-video.on{animation:none}.case-video-start,.case-video-start svg{transition:none}.case-video-start:hover svg,.case-video-start:active svg{transform:none}}
+@media(prefers-reduced-motion:reduce){#panel-video.on,.case-video-start.has-poster{animation:none}.case-video-start,.case-video-start svg{transition:none}.case-video-start:hover svg,.case-video-start:active svg{transform:none}}

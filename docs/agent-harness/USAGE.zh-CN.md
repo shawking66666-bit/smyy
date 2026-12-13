@@ -305,7 +305,7 @@ And 该条记录不再显示高亮标记
 
 - **无 lint 脚本**，`vue-tsc -b` 即类型门禁，不要凭空编造 lint 命令。
 - 产物层改动（`src/legacy/prototype/core.ts`、`src/views/PrototypeShell.vue`）须跑对应探针，单测覆盖不到。
-- `scripts/port/build-port.mjs` 已与产物失同步，运行必 ABORT，**不得**以"重新生成"作为验证手段。
+- `scripts/port/build-port.mjs` 的历史全量生成已与当前产物失同步，可能告警并跳过全部写入，即使退出码为 0 也不表示再生成功。日常只运行本次功能对应的局部入口，见[原型维护说明](../../scripts/port/README.md)；不以全量或强制覆盖作为验证手段。
 
 ### 9.2 Evidence 表格式
 

@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * pulp 兼容层探针（CDP，无第三方依赖）
  *
@@ -16,7 +17,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18737
 const BASE = process.argv.slice(2).find((arg) => arg.startsWith('http')) || 'http://127.0.0.1:5181'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

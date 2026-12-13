@@ -15,6 +15,8 @@ paper_spec.json是S5b内容源，build_paper.py同源渲染md/tex，再build_pap
 
 references_mode默认verified_auto：S5a规划5–10个本题中英文关键词，S5b以search_refs.py检索并--verify核真实文献，检索候选verified=false，另行核验后true；引文按首次出现编号、默认upcite，禁列而未引；仅离线不可检索或用户明确留空才empty与空条目/关键词。附录只留【待用户补充附录】由用户填，记deferred；题面必需正文证据/独立文件缺失仍blocking。
 
+书目只收支撑本题背景、模型、算法或数据的资料；论文格式规范、排版教程、赛事通知/章程/参赛指南仅用于核对或支撑材料，不列入研究文献，不靠增加正文引用凑数。官方数据和领域技术标准按实际用途保留，筛选细则见参考文献规范。
+
 ## 按触发读取
 
 | 当前工作 | 参考与脚本 |

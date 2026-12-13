@@ -37,7 +37,8 @@
   tbody tr:hover { background: #f8fbfa; }
 
   :is(.ghost, .solid, .btn) { font-weight: 600; }
-  :is(.ghost, .btn:not(.primary)):hover:not(:disabled) {
+  // 通用悬停弱于组件的语义按钮样式，避免覆盖实心背景后留下白字。
+  :where(.ghost, .btn:not(.primary)):hover:not(:disabled) {
     background-color: #f1f7f5;
     border-color: var(--c-line-strong);
   }

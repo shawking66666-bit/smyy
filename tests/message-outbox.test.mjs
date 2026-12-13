@@ -73,7 +73,7 @@ for (const action of ['dispose', 'stop']) {
   })
 }
 
-test('统一发送 忙时先打断再发送新要求', async t => {
+test('普通发送 忙时不打断 空闲后按顺序发送', async t => {
   let busy = true
   const { outbox, calls } = setup(t, {
     ready: async () => busy ? 'busy' : 'ready',
@@ -81,14 +81,19 @@ test('统一发送 忙时先打断再发送新要求', async t => {
   })
   outbox.enqueue('旧队列', []); await tick()
   await outbox.submit('新要求', []); await tick()
-  assert.deepEqual(calls.slice(0, 2), [['interrupt'], ['send', '新要求']])
+  assert.deepEqual(calls, [])
+  assert.equal(outbox.state.items[1].status, 'queued')
+  assert.match(outbox.state.items[1].note, /本轮结束/)
+  busy = false
+  await outbox.pump(); await outbox.pump()
+  assert.deepEqual(calls, [['send', '旧队列'], ['send', '新要求']])
 })
 
-test('统一发送 停止失败保留新消息且不发送', async t => {
+test('明确打断 停止失败保留新消息且不发送', async t => {
   const { outbox, calls } = setup(t, {
     ready: async () => 'busy', interrupt: async () => { throw Error('停止不可用') },
   })
-  await outbox.submit('新要求', []); await tick()
+  await outbox.submit('新要求', [], 'interrupt'); await tick()
   assert.deepEqual(calls, [])
   assert.equal(outbox.state.items[0].status, 'queued')
   assert.equal(outbox.state.paused, true)
@@ -110,7 +115,7 @@ test('统一发送 状态查询失败保留消息供重试', async t => {
   assert.equal(outbox.state.items[0].note, '查询失败')
 })
 
-test('统一发送 可打断当前仍在流式接收的消息', async t => {
+test('明确打断 可打断当前仍在流式接收的消息', async t => {
   let busy = false
   const { outbox, calls } = setup(t, {
     ready: async () => busy ? 'busy' : 'ready',
@@ -125,7 +130,9 @@ test('统一发送 可打断当前仍在流式接收的消息', async t => {
     interrupt: async () => { calls.push(['interrupt']); busy = false },
   })
   await outbox.submit('长任务', []); await tick()
-  await outbox.submit('改方向', []); await tick(); await outbox.pump()
+  await outbox.submit('补充要求', []); await tick()
+  assert.deepEqual(calls, [['send', '长任务']])
+  await outbox.submit('改方向', [], 'interrupt'); await tick(); await outbox.pump()
   assert.deepEqual(calls, [['send', '长任务'], ['interrupt'], ['send', '改方向']])
 })
 
@@ -180,11 +187,12 @@ test('附件部分失败不发正文 重试复用成功文件', async t => {
   fail = false; outbox.update(id, '两份数据'); outbox.resume(); await tick()
   assert.deepEqual(uploads, ['a.csv', 'b.csv', 'b.csv']); assert.equal(sent.length, 1)
 })
-test('已受理但执行失败 不允许重试造成重复指令', async t => {
+test('已受理但执行失败 不允许重试造成重复指令，无后续排队时不暂停队列', async t => {
   let sends = 0
   const { outbox } = setup(t, { send: async (text, signal, accepted) => { sends++; accepted(); return { ok: false, note: '工具失败' } } })
   const id = outbox.enqueue('执行', []); await tick()
   assert.equal(outbox.state.items[0].status, 'sent')
+  assert.equal(outbox.state.paused, false)
   outbox.update(id, '重复'); outbox.resume(); await tick()
   assert.equal(sends, 1)
 })

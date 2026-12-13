@@ -91,9 +91,13 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
       else if (result.ok) { item.status = 'sent'; item.note = '已发送' }
       else {
         // Accepted messages stay sent: retrying could execute the instruction twice.
-        if (!receipt.accepted) item.status = 'failed'
+        if (!receipt.accepted) {
+          item.status = 'failed'
+          state.paused = true
+        } else if (state.items.some(m => m.status === 'queued')) {
+          state.paused = true
+        }
         item.note = result.note
-        state.paused = true
       }
     } catch (error) {
       if (signal.aborted || disposed) return
@@ -153,14 +157,17 @@ export function createMessageOutbox(ports: OutboxPorts, pollMs = 1500) {
     state.items.unshift(...state.items.splice(index, 1))
     resume()
   }
-  async function submit(text: string, files: File[]): Promise<void> {
+  async function submit(text: string, files: File[], delivery: 'queue' | 'interrupt' = 'queue'): Promise<void> {
     state.paused = true
     const id = enqueue(text, files)
     try {
       const ready = await ports.ready(new AbortController().signal)
       if (disposed) return
-      if (ready === 'busy') await interruptAndSend(id)
-      else resume()
+      if (delivery === 'interrupt' && ready === 'busy') await interruptAndSend(id)
+      else {
+        if (ready === 'busy') state.items.find(item => item.id === id)!.note = '任务正在执行 本轮结束后自动发送'
+        resume()
+      }
     } catch (error) {
       if (disposed) return
       const item = state.items.find(item => item.id === id)!

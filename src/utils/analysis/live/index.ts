@@ -86,6 +86,15 @@ const PAINT_MS = 80
 const paintAt = new WeakMap<HTMLElement, number>()
 const paintTimer = new WeakMap<HTMLElement, number>()
 
+function clearPaintTimer(el: HTMLElement | null | undefined): void {
+  if (!el) return
+  const t = paintTimer.get(el)
+  if (t !== undefined) {
+    clearTimeout(t)
+    paintTimer.delete(el)
+  }
+}
+
 function schedulePaint(box: HTMLElement): void {
   const now = Date.now()
   const last = paintAt.get(box) ?? 0
@@ -176,6 +185,7 @@ export function liveBeginOn(el: HTMLElement | null, userText = ''): HTMLElement 
 }
 
 function beginOn(el: HTMLElement | null, userText: string): HTMLElement | null {
+  clearPaintTimer(el)
   const s = streamOf(el)
   if (s) {
     /* 上一轮可能还有打字机在吐（用户切回来又发起新一轮），先把定时器停掉，
@@ -223,16 +233,27 @@ export function liveSyncText(box: HTMLElement, id: string, text: string): void {
   liveRender(box)
 }
 
+function isNonTextLiveEvent(ev: AguiEvent): boolean {
+  const t = String(ev['type'] ?? '').toUpperCase()
+  if (t === 'CUSTOM') return String(ev['name'] ?? '').toLowerCase() === 'subagent.thinking'
+  return (
+    /^(?:REASONING|THINKING|TOOL_|RUN_ERROR|RAW|RUN_FINISHED|SUBAGENT_THINKING)/.test(t)
+    || t === 'RUN_STARTED'
+  )
+}
+
 function feedOn(el: HTMLElement | null, ev: AguiEvent): void {
   const s = streamOf(el)
   if (!s) return
   if (el && ev.type === 'RUN_STARTED' && typeof ev.runId === 'string') el.dataset.runId = ev.runId
   if (!s.startedAt) s.startedAt = Date.now()
   reduce(s, ev)
-  /* 有容器就交给打字机逐字吐；没有（桥接层还没挂上）就直接并进 text。
-     宁可少一段动画，也别把正文丢在 pending 里没人管。 */
-  if (el) pump(s, el)
-  else settlePending(s)
+  /* 有容器就交给打字机逐字吐，非正文实时事件（思考/工具/错误）也触发节流重绘，避免页面看起来假死；
+     没有容器（桥接层还没挂上）就直接并进 text。 */
+  if (el) {
+    pump(s, el)
+    if (isNonTextLiveEvent(ev)) schedulePaint(el)
+  } else settlePending(s)
 }
 
 /**
@@ -253,6 +274,7 @@ export function liveClose(box?: HTMLElement | null): void {
 export function liveReset(box?: HTMLElement | null): void {
   const el = box ?? mounted
   if (!el) return
+  clearPaintTimer(el)
   const s = streams.get(el)
   if (s) discard(s)
   streams.delete(el)
@@ -319,13 +341,17 @@ export function liveFinishResume(box: HTMLElement | null, text = ''): void {
   if (!msg || msg.querySelector('.resume-end')) return
   const p = document.createElement('p')
   p.className = 'src-note resume-end'
-  const progress = (streams.get(box)?.blocks ?? []).filter((b): b is LiveTextBlock => b.kind === 'text')
+  const blocks = streams.get(box)?.blocks ?? []
+  const lastBlock = blocks[blocks.length - 1]
+  const progress = blocks.filter((b): b is LiveTextBlock => b.kind === 'text')
     .map(b => filterDialogueText(b.raw).progress).filter(p => p !== undefined).pop()
-  p.textContent = text || (progress?.status === '等待人工'
-    ? waitingProgressText(progress).replace(/\*\*/g, '')
-    : progress?.status === '执行中'
-      ? '任务仍在处理中，暂不需要你操作；后续输出会继续同步。'
-      : '本轮回复已结束。请查看当前内容，在对话区说明下一步或提出修改意见。')
+  p.textContent = text || (lastBlock?.kind === 'error'
+    ? '本轮执行出现异常，请先查看上方报错提示。'
+    : progress?.status === '等待人工'
+      ? waitingProgressText(progress).replace(/\*\*/g, '')
+      : progress?.status === '执行中'
+        ? '任务仍在处理中，暂不需要你操作；后续输出会继续同步。'
+        : '本轮回复已结束。请查看当前内容，在对话区说明下一步或提出修改意见。')
   const txt = msg.querySelector('.txt')
   if (txt) txt.appendChild(p)
 }
@@ -554,6 +580,7 @@ function patchChildren(el: HTMLElement, pieces: Piece[]): void {
 /** 记下当前哪些折叠条开着（data-lv → 是否 open） */
 function openState(el: HTMLElement): Map<string, boolean> {
   const m = new Map<string, boolean>()
+  if (typeof el.querySelectorAll !== 'function') return m
   el.querySelectorAll<HTMLElement>('[data-lv]').forEach((d) => {
     m.set(d.dataset.lv ?? '', d.hasAttribute('open'))
   })
@@ -562,7 +589,7 @@ function openState(el: HTMLElement): Map<string, boolean> {
 
 /** 重画后把展开态补回去，没记过的（新块）保持收起 */
 function restoreOpen(el: HTMLElement, m: Map<string, boolean>): void {
-  if (!m.size) return
+  if (!m.size || typeof el.querySelectorAll !== 'function') return
   el.querySelectorAll<HTMLElement>('[data-lv]').forEach((d) => {
     const want = m.get(d.dataset.lv ?? '')
     if (want === undefined) return
@@ -607,27 +634,51 @@ const LIVE_CSS = `
 .lv-busy{display:flex;align-items:center;gap:8px;padding:4px 0 2px;color:#57727c;font-size:12.5px;line-height:1.5}
 .lv-spin{width:13px;height:13px;flex:0 0 auto;border:1.6px solid #cde6e3;border-top-color:#12a594;border-radius:50%;animation:lv-rotate .8s linear infinite}
 @keyframes lv-rotate{to{transform:rotate(360deg)}}
-.lv-answer{font-size:13.5px;line-height:1.8;color:#123039}
-.lv-answer p{margin:7px 0}
+.lv-answer{font-size:14px;line-height:1.82;color:#24434d;word-break:break-word}
+.lv-answer math{font-family:var(--font-math,"Cambria Math","STIX Two Math","Latin Modern Math","Segoe UI Symbol","Apple Symbols",math,serif);font-size:1.04em;line-height:1.35}
+.lv-math{display:block;max-width:100%;overflow-x:auto;margin:.6em 0;padding:.35em 0;text-align:center}
+.lv-math>math{width:max-content;margin-inline:auto;font-size:1.1em}
+.lv-answer p{margin:0 0 10px}
+.lv-answer>:first-child{margin-top:0}
+.lv-answer>:last-child{margin-bottom:0}
 .resume-end{white-space:pre-line}
-.lv-answer .lv-h{margin:12px 0 6px;color:#0b2e36;font-weight:600}
-.lv-answer .lv-ul,.lv-answer .lv-ol{margin:6px 0;padding-left:20px}
-.lv-answer li{margin:3px 0}
-.bubble .txt .lv-answer .lv-ol li{padding-left:0}
-.bubble .txt .lv-answer .lv-ol li::before{content:none}
-.lv-answer code{padding:1px 5px;border-radius:4px;background:#eef6f5;color:#0b6e68;font-size:12.5px}
-.lv-answer strong{color:#0b2e36}
-.lv-code{margin:6px 0;padding:9px 11px;border-radius:7px;background:#0f2a30;color:#d6ecea;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.65;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
-.lv-table{width:100%;margin:7px 0;border-collapse:collapse;font-size:12.5px}
-.lv-table th,.lv-table td{border:1px solid #dfeaea;padding:5px 8px;text-align:left}
-.lv-table th{background:#f0f8f7;color:#0b6e68;font-weight:600}
+.lv-answer .lv-h{margin:16px 0 8px;color:#0b2e36;font-weight:750;line-height:1.42}
+.lv-answer h3.lv-h{display:flex;align-items:center;gap:8px;font-size:15.5px;color:#0b6e68;padding-bottom:6px;border-bottom:1px solid #e6f2f1}
+.lv-answer h3.lv-h::before{content:'';width:3.5px;height:1em;border-radius:999px;background:linear-gradient(180deg,#12a594 0%,#1e9fc4 100%);flex:0 0 3.5px}
+.lv-answer h4.lv-h{display:flex;align-items:center;gap:7px;font-size:14.5px;color:#0b2e36;margin:14px 0 6px}
+.lv-answer h4.lv-h::before{content:'';width:3px;height:.9em;border-radius:999px;background:#2ec4b0;flex:0 0 3px}
+.lv-answer h5.lv-h,.lv-answer h6.lv-h{font-size:13.5px;color:#2c4f5a;margin:11px 0 5px}
+.lv-answer .lv-ul,.bubble .txt .lv-answer .lv-ul{list-style:none;margin:8px 0 12px;padding-left:0}
+.lv-answer .lv-ul>li,.bubble .txt .lv-answer .lv-ul>li{position:relative;padding-left:18px;margin:4px 0}
+.lv-answer .lv-ul>li::before,.bubble .txt .lv-answer .lv-ul>li::before{content:'';position:absolute;left:5px;top:.72em;width:5.5px;height:5.5px;border-radius:50%;background:#12a594}
+.lv-answer .lv-ol{list-style:decimal;margin:8px 0 12px;padding-left:22px}
+.lv-answer .lv-ol>li,.bubble .txt .lv-answer .lv-ol li{padding-left:2px;margin:4px 0}
+.lv-answer .lv-ol>li::before,.bubble .txt .lv-answer .lv-ol li::before{content:none}
+.lv-answer :not(pre)>code{padding:1.5px 6px;border-radius:5px;background:#eef6f5;color:#0b6e68;font-family:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:12.5px}
+.lv-answer strong{color:#0b2e36;font-weight:700}
+.lv-answer a{color:#0b6e68;text-decoration:underline;text-underline-offset:2px}
+.lv-code{position:relative;margin:10px 0;padding:12px 14px;border:1px solid #1e3d45;border-radius:10px;background:#10262c;color:#dbeeed;font-family:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:12.5px;line-height:1.68;overflow-x:auto;white-space:pre;word-break:normal;tab-size:4}
+.lv-code[data-lang]{padding-top:30px}
+.lv-code[data-lang]::before{content:attr(data-lang);position:absolute;top:6px;right:10px;padding:1px 7px;border-radius:6px;background:rgba(255,255,255,.08);color:#8ec5c0;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.lv-code code{padding:0;border-radius:0;background:transparent;color:inherit;font-size:inherit}
+.lv-quote{margin:10px 0 12px;padding:9px 14px;border-left:3.5px solid #12a594;border-radius:0 10px 10px 0;background:#f2faf8;color:#2d5560;font-size:13.5px;line-height:1.75}
+.lv-quote p{margin:0 0 4px}
+.lv-quote p:last-child{margin-bottom:0}
+.lv-hr{border:0;border-top:1px solid #dfeceb;margin:14px 0}
+.lv-table-wrap{margin:10px 0 12px;border:1px solid #d8ebe9;border-radius:10px;overflow-x:auto;background:#fff;box-shadow:0 1px 4px rgba(11,110,104,.04)}
+.lv-table{width:100%;margin:0;border-collapse:collapse;font-size:12.8px;font-variant-numeric:tabular-nums}
+.lv-table th,.lv-table td{border:0;border-bottom:1px solid #eaf4f3;padding:8px 11px;text-align:left;vertical-align:top;line-height:1.6}
+.lv-table th{background:#effaf8;color:#0b6e68;font-weight:700;white-space:nowrap;border-bottom:1px solid #d8ebe9}
+.lv-table tbody tr:nth-child(even) td{background:#fafdfd}
+.lv-table tbody tr:hover td{background:#f2faf8}
+.lv-table tbody tr:last-child td{border-bottom:0}
 .lv-muted{margin:4px 0;color:#9fb0b4;font-size:12.5px}
-.lv-error{margin:8px 0;padding:9px 11px;border:1px solid #e7b7b0;border-left-width:3px;border-radius:7px;background:#fdf4f2;color:#a5352a;font-size:12.5px;line-height:1.7}
+.lv-error{margin:8px 0;padding:10px 12px;border:1px solid #e7b7b0;border-left-width:3px;border-radius:10px;background:#fdf4f2;color:#a5352a;font-size:12.5px;line-height:1.7}
 .lv-error b{display:block;margin-bottom:3px}
 .lv-error .transport-retry-hint{display:block;margin-top:6px;padding-top:6px;border-top:1px dashed #e7b7b0;color:#7a4a43;font-size:11.5px;line-height:1.55}
 /* 思考过程：默认收起，点开才看明细 —— 收着是为了对话不变成日志，能展开是为了别把过程藏死 */
-.lv-think{margin:2px 0 6px;border:1px solid #e2eeed;border-radius:8px;background:#fafdfd}
-.lv-think>summary{display:flex;align-items:center;gap:7px;padding:6px 10px;list-style:none;cursor:pointer;color:#57727c;font-size:12px;line-height:1.55}
+.lv-think{margin:2px 0 6px;border:1px solid #d8e8e5;border-radius:12px;background:#f7fbfa}
+.lv-think>summary{display:flex;align-items:center;gap:7px;padding:7px 12px;list-style:none;cursor:pointer;color:#57727c;font-size:12px;line-height:1.55}
 .lv-think>summary::-webkit-details-marker{display:none}
 .lv-think>summary::after{content:'展开';margin-left:auto;flex:0 0 auto;color:#8fa5a9;font-size:11px}
 .lv-think[open]>summary::after{content:'收起'}
@@ -639,5 +690,5 @@ const LIVE_CSS = `
 .lv-tool .lv-args{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#57727c}
 .lv-tool em{flex:0 0 auto;padding:0 6px;border-radius:999px;background:#eef6f5;color:#0b6e68;font-style:normal;font-size:11px;line-height:16px}
 .lv-tool.error em{background:#fdf4f2;color:#a5352a}
-.lv-tout{margin:0 0 7px;padding:8px 10px;border-radius:6px;background:#f2f7f7;color:#3d6570;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+.lv-tout{margin:0 0 7px;padding:8px 10px;border-radius:9px;background:#f2f7f7;color:#3d6570;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
 `

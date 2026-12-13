@@ -133,6 +133,33 @@ class StageToolsTest(unittest.TestCase):
         self.assertEqual((code, result['status']), (2, 'BLOCKED'))
         self.assertEqual(before, (self.case / 'truth/solution_map.json').read_bytes())
 
+    def test_merge_selection_normalizes_source_and_rejects_fabricated_source(self):
+        self.selection()
+        for raw, expected in [('gate_1a', 'gate'), ('form', 'gate'), ('chat', 'dialogue')]:
+            with self.subTest(raw=raw):
+                self.put('questions/q01/selection.json', {
+                    'question_id': 'q01',
+                    'selected_model_id': 'm01',
+                    'selected_model_name': '合成模型',
+                    'selected_at': '2026-12-08T00:00:00Z',
+                    'selection_source': raw,
+                })
+                code, result = self.invoke('merge_selection', 'S1b', '--question', 'q01')
+                self.assertEqual((code, result['status']), (0, 'PASS'), result)
+                route = json.loads((self.case / 'truth/solution_map.json').read_text(encoding='utf-8'))['routes']['q01']
+                self.assertEqual(route['selection_source'], expected)
+        for bad in ['recommended', 'auto']:
+            with self.subTest(bad=bad):
+                self.put('questions/q01/selection.json', {
+                    'question_id': 'q01',
+                    'selected_model_id': 'm01',
+                    'selected_model_name': '合成模型',
+                    'selected_at': '2026-12-08T00:00:00Z',
+                    'selection_source': bad,
+                })
+                code, result = self.invoke('merge_selection', 'S1b', '--question', 'q01')
+                self.assertEqual((code, result['status']), (2, 'BLOCKED'))
+
     def test_finalize_runs_real_outline_check_and_registers_hashes(self):
         self.outline()
         code, report = self.invoke('stage_finalize')

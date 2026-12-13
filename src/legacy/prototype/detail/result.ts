@@ -745,7 +745,7 @@ export function renderUnifiedResultPanel(p,managed){
     text: managed.resultHtml,
     ext: caseResultExt(managed.resultFileName || '成果.html'),
   } : null;
-  var builtIn=state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5';
+  var builtIn=!managed&&(state.detailId==='p1'||state.detailId==='p3'||state.detailId==='p5');
 
   var paper=dlvTab!=='paper'?'':paperFiles.length
     ? paperFiles.map(function(file){return caseResultFileHTML(file,false);}).join('')

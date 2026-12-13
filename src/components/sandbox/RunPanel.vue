@@ -78,13 +78,18 @@ function fmtMs(ms: number): string {
   flex-direction: column;
   min-height: 0;
   background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 
 .p-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
+  padding: 10px 14px;
+  background: #fafdfd;
   border-bottom: 1px solid var(--c-line);
   font-size: 13px;
   font-weight: 600;
@@ -109,9 +114,10 @@ function fmtMs(ms: number): string {
 }
 
 .exec {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   border: 1px solid var(--c-line);
-  border-radius: var(--radius);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 
   &.err {
@@ -150,8 +156,8 @@ function fmtMs(ms: number): string {
 }
 
 .badge {
-  padding: 1px 7px;
-  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
   background: var(--c-primary-soft);

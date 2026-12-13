@@ -248,12 +248,13 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  background: #edf6f5;
 }
 
 .wb-top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   padding: 10px 18px;
   background: var(--c-surface);
   border-bottom: 1px solid var(--c-line);
@@ -302,6 +303,10 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   margin-left: auto;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-line-soft);
   font-size: 12px;
   color: var(--c-muted);
 
@@ -322,9 +327,16 @@ onBeforeUnmount(() => {
   }
 }
 
-.refresh-btn {
-  padding: 3px 10px;
+.btn.tiny {
+  border-radius: 999px;
+  padding: 4px 12px;
   font-size: 12px;
+}
+
+.refresh-btn {
+  padding: 4px 12px;
+  font-size: 12px;
+  border-radius: 999px;
   flex-shrink: 0;
 }
 
@@ -340,12 +352,13 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding: 10px 14px;
 }
 
 .wb-split {
   flex: 1;
   min-height: 0;
-  --divider-size: 5px;
+  --divider-size: 10px;
 }
 
 .wb-pane {
@@ -369,9 +382,9 @@ onBeforeUnmount(() => {
 
     button {
       flex: 1;
-      min-height: 40px;
+      min-height: 38px;
       border: 1px solid transparent;
-      border-radius: var(--radius-sm);
+      border-radius: 999px;
       background: transparent;
       color: var(--c-ink-2);
       transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
@@ -383,6 +396,7 @@ onBeforeUnmount(() => {
     }
   }
 
+  .wb-body { padding: 8px; }
   .wb-top { flex-wrap: wrap; gap: 8px; padding: 8px 14px; }
   .wb-top .ttl { flex: 1; min-width: 0; }
   .q-tabs { order: 3; width: 100%; overflow-x: auto; }

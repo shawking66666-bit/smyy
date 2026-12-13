@@ -65,8 +65,23 @@ async function fillSample(): Promise<void> {
 
 <style scoped>
 .home-case-samples{display:flex;justify-content:flex-start;width:100%;max-width:820px}
-.home-case-sample{max-width:100%;white-space:normal;text-align:left;transition:background .18s,color .18s,transform .18s}
+.home-case-sample{
+  max-width:100%;white-space:normal;text-align:left;
+  padding:7px 16px;
+  border-color:var(--c-line);
+  background:rgba(255,255,255,.92);
+  color:var(--c-primary-ink);
+  font-weight:600;
+  box-shadow:var(--shadow-card);
+  transition:background .18s,border-color .18s,color .18s,transform .18s,box-shadow .18s
+}
+.home-case-sample:hover:not(:disabled){
+  background:var(--c-primary-soft);
+  border-color:var(--c-primary);
+  transform:translateY(-1px);
+  box-shadow:var(--shadow-sm)
+}
 .home-case-sample:active:not(:disabled){transform:scale(.98)}
 .home-case-sample:disabled{opacity:.65;cursor:wait}
-@media(prefers-reduced-motion:reduce){.home-case-sample{transition:none}}
+@media(prefers-reduced-motion:reduce){.home-case-sample{transition:none}.home-case-sample:hover:not(:disabled){transform:none}}
 </style>

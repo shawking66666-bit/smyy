@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -29,7 +30,7 @@ fs.writeFileSync(path.join(out, 'index.html'), `<!doctype html><meta charset="ut
 <header class="top"><h1>新能源系统优化建模</h1><div id="badge"></div></header><main><article><h2>建模对话</h2><p>正在整理问题二的输入与约束</p></article><article id="wrail"><button class="rail-tab" data-rail="gate">待确认</button><div id="rail-pane-gate" class="rail-pane"><div id="rail-gate-list"><div class="rail-gate-card"><input aria-label="选择模型" placeholder="选择建模路线"></div></div></div></article></main><script type="module" src="./fixture.ts"></script>`)
 
 // Pipe transport avoids dependence on a local remote-debugging TCP port.
-const chrome = spawn(process.env.SMYY_PROBE_BROWSER || 'C:/Program Files/Google/Chrome/Application/chrome.exe', [
+const chrome = spawn(process.env.SMYY_PROBE_BROWSER || browserExecutable(), [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   '--remote-debugging-pipe', '--user-data-dir=' + path.join(out, 'profile'), 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true })

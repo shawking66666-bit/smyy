@@ -83,8 +83,8 @@ async function downloadAll(): Promise<void> {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 5px 16px;
-  background: var(--c-bg);
+  padding: 6px 16px;
+  background: #f8fcfb;
   border-bottom: 1px solid var(--c-line);
   flex-shrink: 0;
 }
@@ -151,12 +151,13 @@ async function downloadAll(): Promise<void> {
 
 .cd-zip {
   margin-left: auto;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--c-primary);
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--c-surface);
   color: var(--c-primary-ink);
   font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease;
 

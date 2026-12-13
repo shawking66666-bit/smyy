@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 代码台真实点击验证（CDP，无第三方依赖）
  *
@@ -13,7 +14,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18725 // 避开本机动态端口区（1024–15001）
 const TARGET = process.env.PROBE_URL || 'http://127.0.0.1:5177/#/sandbox/bench'
 

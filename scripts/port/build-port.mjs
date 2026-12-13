@@ -4,7 +4,9 @@
  * 前置：先跑 `node scripts/port/split-prototype.mjs`，它会把原型切成片段并做
  *       「拼回逐字节一致」自检。本脚本消费它的产物。
  *
- * 本脚本产出（全部可重复生成、幂等）：
+ * 以下是历史全量生成范围；当前产物已继续演进，不能由旧原型完整再生。
+ * 日常维护使用下方 --*-only 局部入口，输入与输出地图见本目录 README.md。
+ * 历史全量产出：
  *   1. src/styles/prototype.scss      原型 44K 主样式 + 变量别名层
  *   2. src/legacy/prototype/core.ts   原型应用脚本（去掉 1.02M 截图 base64）
  *   3. public/cases/p3/anim-shots/0..4.png  5 张演示缩略图（从 base64 解码成真图片）
@@ -34,9 +36,9 @@ import { generateCaseVideo, updateCaseVideoShell, updateCaseVideoCore } from './
 import { generateCaseOriginal, updateCaseOriginalShell } from './case-original.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 import { updateShellStartup } from './shell-startup.mjs'
 import { updateDetailNavigation } from './detail-navigation.mjs'
+import { updateCaseResultFallback } from './case-result-fallback.mjs'
 import { generateSiteMotion } from './site-motion.mjs'
 import { updateMineLibrary } from './mine-library.mjs'
 import { generateArtifactWorkbench } from './artifact-workbench.mjs'
@@ -48,15 +50,14 @@ import { generateMemberPayment, updateMemberPayment } from './member-payment.mjs
 import { generateHomeCaseSample, updateHomeCaseSample } from './home-case-sample.mjs'
 import { generateConversationRecovery } from './conversation-recovery.mjs'
 
-const SPLIT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
-/* 2026-10-19：ROOT 原先写死作者机器上的 `E:/数模演易/smyy`，换机后这个路径不存在 ——
-   连下面的 typescript require 都会 MODULE_NOT_FOUND。这里改成「旧路径在就用旧的，
-   不在就按脚本自身位置推仓库根」，两台机器都能跑。 */
-const LEGACY_ROOT = 'E:/数模演易/smyy'
-const ROOT = fs.existsSync(path.join(LEGACY_ROOT, 'package.json'))
-  ? LEGACY_ROOT
-  : path.resolve(import.meta.dirname, '../..')
+const ROOT = path.resolve(import.meta.dirname, '../..')
+const SPLIT = path.resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) || path.join(ROOT, '.artifacts/port/split'))
 const SRC = path.join(ROOT, 'src')
+
+if (process.argv.includes('--case-result-fallback-only')) {
+  updateCaseResultFallback(ROOT)
+  process.exit(0)
+}
 
 if (process.argv.includes('--conversation-recovery-only')) {
   generateConversationRecovery(ROOT)

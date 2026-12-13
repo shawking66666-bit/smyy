@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,14 +7,15 @@ import assert from 'node:assert/strict'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const out = path.join(root, '.artifacts/verify/replay-sandbox')
-const caseRoot = process.argv[3] || 'E:/数模演易/05.案例/美赛/2026美赛ICM-D-体育赛事管理-案例'
+const caseRoot = process.argv[3] || process.env.SMYY_REPLAY_CASE_ROOT
+if (!caseRoot) throw new Error('请通过第三个参数或 SMYY_REPLAY_CASE_ROOT 指定含 verification.json 的案例目录')
 const plan = JSON.parse(fs.readFileSync(path.join(caseRoot, 'verification.json'), 'utf8'))
 const replayPath = path.join(caseRoot, plan.replay)
 const html = fs.readFileSync(replayPath, 'utf8')
 const codes = Object.fromEntries(plan.inputs.filter(p => p.startsWith('代码/') && p.endsWith('.py')).map(p =>
   [p.slice(3), fs.readFileSync(path.join(caseRoot, p), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')]))
 fs.mkdirSync(out, { recursive: true })
-const chrome = spawn(process.env.SMYY_PROBE_BROWSER || 'C:/Program Files/Google/Chrome/Application/chrome.exe', [
+const chrome = spawn(process.env.SMYY_PROBE_BROWSER || browserExecutable(), [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-pipe',
   '--user-data-dir=' + path.join(out, 'profile'), 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true })

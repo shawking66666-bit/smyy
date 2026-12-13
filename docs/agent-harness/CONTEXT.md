@@ -25,9 +25,11 @@
 | 位置 | 职责 |
 | --- | --- |
 | [src/views](../../src/views/) | 页面、主站壳、沙箱专用布局 |
+| [hooks/caseManagement](../../src/hooks/caseManagement/)、[上传规则](../../src/config/caseManagement.ts)、[文件类型](../../src/types/caseManagement.ts) | 案例管理列表状态、代码分组和原有文件编辑规则；表单提交仍在 CaseManagementView.vue，原样式以 scoped CSS 加载 |
 | [components/workbench](../../src/components/workbench/)、[components/sandbox](../../src/components/sandbox/) | 主站输入队列/任务/历史，与沙箱对话/编辑/执行/产物 |
 | [legacy/prototype](../../src/legacy/prototype/)、[legacy/bridge](../../src/legacy/bridge/) | 原型运行分片及 Vue/store 桥接，部分由生成器维护 |
 | [stores/analysis.ts](../../src/stores/analysis.ts) | 开题、追问、闸门、后台跟随与当前运行状态 |
+| [stores/analysis](../../src/stores/analysis/) | 题目与附件暂存、会话绑定、已消费确认卡记录；各自为模块单例，不反向依赖入口仓 |
 | [stores/tasks.ts](../../src/stores/tasks.ts)、[taskScope.ts](../../src/stores/taskScope.ts) | 本地任务、账号分区和身份撤销 |
 | [src/api](../../src/api/) | HTTP、鉴权、会话、AG-UI、产物和上传 |
 | [utils/analysis/live](../../src/utils/analysis/live/) | 事件归约、显示过滤、实时渲染和历史对账 |
@@ -71,6 +73,7 @@ runHandoff 的 request/receipt 使用按身份分区的 sessionStorage，服务�
 - 保留 [tokens.scss](../../src/styles/tokens.scss) 的青绿主色、浅青背景和白色面板。输入反馈共用 [chatComposer.scss](../../src/styles/chatComposer.scss)，键盘规则共用 [chatEnter.ts](../../src/utils/chatEnter.ts)：普通 Enter 发送、Shift+Enter 换行、IME/229 不发送。
 - 输入区用外框焦点，不能重加被裁成横线的内部 outline；按钮保留键盘焦点、按压和禁用反馈，减少动态效果时关闭运动。
 - [prototypeCss.ts](../../src/styles/prototypeCss.ts) 按主站生命周期挂载/卸载样式，不能全局铺开原型通用类污染沙箱。改生成文件先定位 [build-port.mjs](../../scripts/port/build-port.mjs) 的生成源与局部参数，不能无条件全量重生成。
+- 原型输入快照在 `scripts/port/source/`，分片默认落本仓库 `.artifacts/port/split/`；入口按脚本位置定位仓库。局部维护与历史全量输出的边界见[原型维护入口](../../scripts/port/README.md)，当前 core.ts 不能由旧原型完整再生。
 - 代理以 [vite.config.ts](../../vite.config.ts) 为准；智能体专用路径必须排在 /api 兜底之前。独立 SMYY 业务后端是否分流取决于实际配置。
 - 鉴权以 [http.ts](../../src/api/http.ts) 和 [auth.ts](../../src/api/auth.ts) 为准；环境模板和旧注释可能滞后。认证、沙箱、分析的 mock 开关各自独立。不得把 .env.local、token 或用户数据抄入文档。
 - agentId 通常由智能体目录名推导，入口在 [config/index.ts](../../src/config/index.ts)；不要硬编码 UUID 或为动画虚构独立智能体。

@@ -87,11 +87,14 @@ export interface GateSpec {
   planApproval?: true
 }
 
-export function planApprovalReceipt(spec: GateSpec) {
-  if (!spec.planApproval) return undefined
+export function createGateReceipt() {
   let settle!: (result: GateSubmitResult) => void
   const promise = new Promise<GateSubmitResult>((resolve) => { settle = resolve })
   return { promise, settle }
+}
+
+export function planApprovalReceipt(spec: GateSpec) {
+  return spec.planApproval ? createGateReceipt() : undefined
 }
 
 /**

@@ -157,11 +157,8 @@ export function resultText(v: unknown): string {
 function rawError(ev: AguiEvent): string {
   const inner = rec(ev['event'])
   if (!inner) return ''
-  for (const k of ['error', 'message']) {
-    const v = inner[k]
-    if (typeof v === 'string' && v) return v
-  }
-  return ''
+  const v = inner['error']
+  return typeof v === 'string' && v ? v : ''
 }
 
 /* ── 块查找 ──────────────────────────────────────────────────────────────── */
@@ -359,6 +356,27 @@ export function reduce(s: LiveStream, ev: AguiEvent): void {
     case 'THINKING_BLOCK_END': {
       const b = findThinking(s, str(ev['messageId']) || str(ev['blockId'])) ?? tail<LiveThinkingBlock>(s, 'thinking')
       if (b && !b.endedAt) b.endedAt = Date.now()
+      return
+    }
+
+    case 'CUSTOM':
+    case 'SUBAGENT_THINKING': {
+      const name = String(ev['name'] ?? '').toLowerCase()
+      if (T === 'CUSTOM' && name !== 'subagent.thinking') return
+      const val = rec(ev['value'])
+      const delta =
+        typeof ev['value'] === 'string'
+          ? ev['value']
+          : str(val?.['delta']) || str(val?.['text']) || str(val?.['content']) || str(ev['delta']) || str(ev['text'])
+      const id =
+        str(ev['messageId']) || str(ev['blockId']) || str(val?.['sessionId']) || str(ev['sessionId']) || 'subagent'
+      const found = findThinking(s, id)
+      if (found) {
+        if (!found.endedAt && delta) found.text += delta
+        return
+      }
+      if (delta) openThinking(s, id).text += delta
+      else openThinking(s, id)
       return
     }
 

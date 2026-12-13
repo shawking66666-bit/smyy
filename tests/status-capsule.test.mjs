@@ -21,7 +21,7 @@ const bundle = await build({
     export const render = () => renderToString(createSSRApp({render:()=>h(Badge)}));
     export * from '@/stores/workbenchAgent'; export {workbenchProgress} from '@/stores/analysis';
     export {beginTask,taskExecutions,patchTask,selectTask,currentTask} from '@/stores/tasks';
-    export {commandedPhase} from '@/utils/analysis/taskPhase';
+    export {commandedPhase,isPaperArtifactPath,phaseFromArtifacts} from '@/utils/analysis/taskPhase';
     export {fetchSessionClock,fetchSessionClockDetailed,formatSessionElapsed} from '@/api/sessionClock';
     export {refreshTaskScope} from '@/stores/taskScope';`, resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', write: false,
@@ -246,4 +246,17 @@ test('fetchSessionClockDetailed 在 running=true 且无尾结束标记但 transc
   assert.equal(detail.busy, false)
   assert.equal(detail.elapsedMs, 90000)
   assert.equal(detail.runStartSeq, 10)
+})
+
+test('phaseFromArtifacts 忽略过程/分析/逐问目录中的 paper 关键字，仅认真实论文文件', () => {
+  assert.equal(M.isPaperArtifactPath('artifacts/c1/process/paper_plan.json'), false)
+  assert.equal(M.isPaperArtifactPath('sub-0db00fd1/artifacts/c1/analysis/paper_notes.md'), false)
+  assert.equal(M.isPaperArtifactPath('artifacts/c1/questions/q01/paper_ref.md'), false)
+  assert.equal(M.phaseFromArtifacts([
+    'artifacts/c1/process/paper_plan.json',
+    'sub-0db00fd1/artifacts/c1/analysis/paper_notes.md',
+    'artifacts/c1/questions/q01/问题一分析_v1.0.md',
+  ]), null)
+  assert.equal(M.phaseFromArtifacts(['artifacts/c1/paper/paper_v1.md']), '论文初稿')
+  assert.equal(M.phaseFromArtifacts(['sub-abcdef01/artifacts/c1/paper/paper_v1.0.docx']), '最终论文')
 })

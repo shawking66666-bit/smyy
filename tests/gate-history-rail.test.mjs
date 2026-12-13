@@ -222,3 +222,26 @@ test('右下角闸门记录渲染在内容未变时不重建 DOM，重绘时保�
   M.gateHistPush(makeCard('reply:call_other_1', '另一条任务', 'A'), '已提交')
   assert.equal(host.querySelector('.gh-list').scrollTop, 0)
 })
+
+test('planApproval 卡片写入闸门记录时保留计划摘要与拒绝状态', () => {
+  store.clear()
+  globalThis.__gateHistTaskId = 'task-plan'
+  const planCard = {
+    hasAttribute: (name) => name === 'data-plan-approval',
+    getAttribute: (name) => (name === 'data-gate' ? 'reply:plan_1' : null),
+    querySelector: (sel) => {
+      if (sel === '.gate-t') return { textContent: '执行计划需要你的确认' }
+      if (sel === '.gate-m') return { textContent: '按 S1a 结果推进第一问' }
+      return null
+    },
+    querySelectorAll: () => [],
+  }
+  M.gateHistPush(planCard, '已拒绝，等待智能体回应')
+  const list = M.gateHistLoad()
+  assert.equal(list.length, 1)
+  assert.equal(list[0].status, 'cancelled')
+  assert.deepEqual(list[0].items, [
+    { label: '执行计划', value: '按 S1a 结果推进第一问' },
+    { label: '审批结果', value: '已拒绝' },
+  ])
+})

@@ -8,7 +8,7 @@
   <div v-if="isSandbox" class="app-shell">
     <header class="app-top">
       <div class="brand">
-        <span class="dot" />
+        <img :src="brandMarkUrl" width="26" height="26" alt="" />
         <strong>数模演易</strong>
         <span class="sub">沙箱工作台</span>
       </div>
@@ -37,6 +37,8 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import { useSandboxStore } from '@/stores/sandbox'
 
+const brandMarkUrl = `${import.meta.env.BASE_URL}brand/mms-symbol.png?v=20261210`
+
 const route = useRoute()
 const router = useRouter()
 const sandbox = useSandboxStore()
@@ -59,6 +61,7 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
   display: flex;
   flex-direction: column;
   height: 100%;
+  background: #edf6f5;
 }
 
 .app-top {
@@ -66,9 +69,11 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
   align-items: center;
   gap: 24px;
   padding: 0 20px;
-  height: 52px;
-  background: var(--c-surface);
+  height: 54px;
+  background: rgb(255 255 255 / 92%);
+  backdrop-filter: saturate(180%) blur(12px);
   border-bottom: 1px solid var(--c-line);
+  box-shadow: 0 2px 12px -6px rgb(11 110 104 / 10%);
   flex-shrink: 0;
 }
 
@@ -78,17 +83,13 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
   gap: 8px;
   color: var(--c-primary-ink);
 
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--c-primary);
-  }
-
   .sub {
-    color: var(--c-muted);
-    font-weight: 400;
-    font-size: 13px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--c-primary-soft);
+    color: var(--c-primary-ink);
+    font-weight: 600;
+    font-size: 11.5px;
   }
 }
 
@@ -122,11 +123,22 @@ const isSandbox = computed(() => route.path.startsWith('/sandbox'))
 }
 
 .back-site {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  background: #fff;
   color: var(--c-ink-2);
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 600;
   text-decoration: none;
+  box-shadow: var(--shadow-card);
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 
   &:hover {
+    background: var(--c-primary-soft);
+    border-color: var(--c-primary);
     color: var(--c-primary-ink);
   }
 }

@@ -1,5 +1,6 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, PageViewport, RenderTask, TextLayer } from 'pdfjs-dist'
 import { saveAs } from 'file-saver'
+import { pdfjsDocumentAssets } from '../../../utils/pdfjsAssets'
 
 const styles = `
   :host{display:block;min-width:0;color:#22484f;font-family:var(--font-sans,'Microsoft YaHei',sans-serif)}
@@ -21,6 +22,9 @@ const styles = `
   .zoom{min-width:42px;text-align:center}
   .divider{height:20px;width:1px;background:#e3eded;margin-inline:4px}
   .viewport{overflow-x:auto;padding:24px;scrollbar-color:#c1dcdc transparent;scrollbar-width:thin}
+  :host([contained]) .reader{height:100%;display:flex;flex-direction:column;border:0;border-radius:0}
+  :host([contained]) .toolbar{flex-shrink:0;gap:8px;padding:8px 16px}
+  :host([contained]) .viewport{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
   .pages{display:flex;flex-direction:column;align-items:center;gap:20px;width:max-content;min-width:100%}
   .status{padding:16px;text-align:center;color:#718d97;font-size:14px;animation:appear .2s ease}
   .status[hidden]{display:none}
@@ -142,7 +146,7 @@ export function registerCasePdfReader() {
         const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist')
         if (!this.isConnected) return
         GlobalWorkerOptions.workerSrc = new URL('../../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href
-        this.loading = getDocument({ url: this.getAttribute('src')!, useSystemFonts: true })
+        this.loading = getDocument({ url: this.getAttribute('src')!, useSystemFonts: true, ...pdfjsDocumentAssets() })
         this.loading.onPassword = () => {
           this.status(this.allowDownload ? '此 PDF 需要密码 请在新窗口打开或下载后阅读' : '此 PDF 需要密码，暂无法在线预览')
           void this.loading?.destroy()

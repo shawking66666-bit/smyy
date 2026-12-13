@@ -138,7 +138,7 @@ export function reportRefresh(el?: HTMLElement | null, caseId = '', kind?: Repor
         v.source = null
         v.doc = null
         v.missing = '这个会话的产物里还没有可导出的' + (v.kind === 'analysis' ? '全局分析文本稿' : REPORT_LABEL[v.kind]) + '。'
-          + '过会儿点「重新生成」再看；已经写好的文件都在下面那张「智能体产物」卡里。'
+          + '过会儿点「重新生成」再看；已经写好的文件都在右侧「产物」面板里。'
         paint(box, v)
         return
       }
@@ -283,12 +283,12 @@ export function ensureReportStyle(): void {
 }
 
 const REPORT_CSS = `
-.rep-card{display:block;margin:10px 0 2px;padding:10px 12px;border:1px solid #dfeaea;border-radius:10px;background:#fff}
+.rep-card{display:block;margin:10px 0 2px;padding:14px 16px;border:1px solid #d8e8e5;border-radius:16px;background:#fff;box-shadow:0 4px 16px -4px rgb(11 110 104 / 6%),0 1px 3px rgb(11 110 104 / 4%)}
 .rep-head{display:flex;align-items:center;gap:8px}
-.rep-title{font-size:13.5px;font-weight:600;color:#0b2e36}
-.rep-badge{padding:0 6px;border-radius:999px;background:#eef6f5;color:#0b6e68;font-style:normal;font-size:11px;line-height:16px}
+.rep-title{font-size:13.5px;font-weight:700;color:#0b2e36}
+.rep-badge{padding:0 8px;border-radius:999px;background:#e6f6f3;color:#0b6e68;font-style:normal;font-size:11px;line-height:17px;font-weight:700}
 .rep-head .rep-btn{margin-left:auto}
-.rep-btn{flex:0 0 auto;padding:3px 12px;border:1px solid #cde6e3;border-radius:999px;background:#f2fbfa;color:#0b6e68;font-size:12px;line-height:18px;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease,transform .12s ease}
+.rep-btn{flex:0 0 auto;padding:4px 13px;border:1px solid #cde6e3;border-radius:999px;background:#f2fbfa;color:#0b6e68;font-size:12px;font-weight:600;line-height:18px;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease,transform .12s ease}
 .rep-btn:not(:disabled):hover{transform:scale(1.03)}
 .rep-btn:not(:disabled):active{transform:scale(.97)}
 .rep-btn:disabled{opacity:.6;cursor:wait}
@@ -297,15 +297,15 @@ const REPORT_CSS = `
   @keyframes rep-pdf-in{from{opacity:0;transform:translateY(3px)}}
 }
 .rep-btn:hover{background:#12a594;border-color:#12a594;color:#fff}
-.rep-btn.main{background:#12a594;border-color:#12a594;color:#fff}
+.rep-btn.main{background:#12a594;border-color:#12a594;color:#fff;box-shadow:0 3px 10px -2px rgb(18 165 148 / 32%)}
 .rep-btn.main:hover{background:#0b6e68;border-color:#0b6e68}
 .rep-acts{display:flex;gap:8px;margin-top:8px}
-.rep-file{display:flex;align-items:center;gap:9px;margin-top:8px;padding:8px 9px;border:1px solid #e6f0ef;border-radius:9px;background:#fafdfd}
-.rep-ico{flex:0 0 auto;width:34px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:7px;background:#146c87;color:#fff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9.5px;font-weight:700}
+.rep-file{display:flex;align-items:center;gap:9px;margin-top:8px;padding:9px 11px;border:1px solid #d8e8e5;border-radius:12px;background:#fafdfd}
+.rep-ico{flex:0 0 auto;width:34px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#146c87;color:#fff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9.5px;font-weight:700}
 .rep-meta{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
 .rep-meta b{font-size:12.5px;font-weight:600;color:#123039;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rep-meta em{font-style:normal;font-size:11px;color:#8fa5a9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rep-note{margin:6px 0 2px;padding:9px 11px;border:1px dashed #dfeaea;border-radius:9px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
+.rep-note{margin:6px 0 2px;padding:10px 12px;border:1px dashed #d8e8e5;border-radius:12px;background:#fafdfd;color:#57727c;font-size:12.5px;line-height:1.7}
 .rep-note.small{margin-top:8px;font-size:11.5px;color:#8fa5a9;border-style:solid;background:#fbfdfd}
 .rep-note.warn{border-color:#e7d9bf;background:#fdfaf3;color:#8a6313}
 `

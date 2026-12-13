@@ -8,6 +8,10 @@ import sys
 from decimal import Decimal, DecimalException, ROUND_HALF_UP
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from search_refs import reference_exclusion_reason
+sys.path.pop(0)
+
 _RETURN_SCRIPTS = Path(__file__).resolve().parents[2] / "mm-4-用户回传确定性核验" / "scripts"
 sys.path.insert(0, str(_RETURN_SCRIPTS))
 from return_evidence import load_verified_return, resolved_s4_review
@@ -143,6 +147,9 @@ def check_references(lines, supporting):
     if mode not in ("verified_auto", "user_provided") or pending or not bibliography or cited != set(bibliography) or set(records) != cited:
         raise ValueError("numbered citations, bibliography and reference records differ")
     for number, entry in records.items():
+        reason = reference_exclusion_reason({'citation': bibliography[number]})
+        if reason:
+            raise ValueError(f'reference [{number}]: {reason}')
         if (entry["bibliographic_text"].strip() != bibliography[number]
                 or not entry["source_locator"].strip() or not entry["verification_basis"].strip()):
             raise ValueError(f"reference [{number}] lacks matching text or source evidence")

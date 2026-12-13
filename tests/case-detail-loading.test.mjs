@@ -9,6 +9,29 @@ const { transitionCaseDetail } = new Function('exports', 'document', motionCode 
   querySelectorAll: () => [], getElementById: () => null, activeElement: null,
 })
 
+test('编辑仅在正文及复现读取成功后打开，任一失败不回填空表单', async () => {
+  for (const failure of ['section', 'replay', null]) {
+    const dialogOpen = { value: false }, state = { error: { value: '' } }
+    const detail = { protoId: 'p1', replayUrl: '/case-files/p1/replay/演示.html', replayFileName: 'p1/replay/演示.html' }
+    let filled = null
+    const open = implementation('../src/views/CaseManagementView.vue', 'async function openEdit(', 'function checkTitleLimitOnInput(', {
+      canOrAdmin: () => true, PERM: { CASE_UPDATE: 'case:update' }, dialogOpen, state,
+      ensureCaseSections: async () => { if (failure === 'section') throw Error('分段读取失败'); return detail },
+      outsourcedCaseApi: { getReplay: async () => { if (failure === 'replay') throw Error('复现读取失败'); return '<html>真实复现</html>' } },
+      resetForm: value => { filled = value },
+    })
+    await open({ protoId: 'p1' })
+    assert.equal(dialogOpen.value, failure === null)
+    if (failure) {
+      assert.equal(filled, null)
+      assert.match(state.error.value, /加载案例详情失败/)
+    } else {
+      assert.equal(filled.replayHtml, '<html>真实复现</html>')
+      assert.equal(filled.replayFileName, 'p1/replay/演示.html')
+    }
+  }
+})
+
 function implementation(file, start, end, dependencies) {
   const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8')
   const code = source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
@@ -131,6 +154,7 @@ function detailModule(overrides = {}) {
     hl: String,
     ICON: { code: '' },
     caseDetail: () => null,
+    ensureCaseSection: undefined,
     PROBLEMS: [],
     resetDlvTab() {},
     renderUnifiedResultPanel: () => '',
@@ -140,6 +164,7 @@ function detailModule(overrides = {}) {
     wireOriginalPanel() {},
     renderCaseVideo: () => '',
     wireCaseVideo() {},
+    releaseCaseVideo() {},
     outsourcedCaseError: () => '',
     renderGuideBook: () => '',
     wireGuideBook() {},
@@ -411,4 +436,59 @@ test('首页隐藏的案例通过直链打开详情与切换成果页仍可正�
   setDetailTab('result')
   assert.equal(nodes['panel-result'].innerHTML, '仅直链可看案例:p18')
   assert.equal(wiredPanel, nodes['panel-result'])
+})
+
+test('分段接口异步到位后使用最新 caseDetail 渲染，且切走后切回仍可补绘', async () => {
+  const { nodes } = makePanelNodes('original')
+  const state = { detailTab: 'original', detailId: 'p1' }
+  let currentDetail = {
+    protoId: 'p1',
+    status: 'PUBLISHED',
+    hasOriginal: true,
+    hasResult: true,
+    hasGuide: true,
+    originalFilesJson: null,
+    resultFilesJson: null,
+    guideHtml: null,
+  }
+  const resolvers = new Map()
+  const { renderDetailPanels, setDetailTab } = detailModule({
+    state,
+    $: id => nodes[id],
+    caseDetail: id => (id === 'p1' ? currentDetail : null),
+    ensureCaseSection: (_id, section) => new Promise(resolve => {
+      resolvers.set(section, value => {
+        currentDetail = { ...currentDetail, ...value }
+        resolve(currentDetail)
+      })
+    }),
+    renderOriginalPanel: (_p, managed) => ({
+      html: managed?.originalFilesJson ? `<div>${managed.originalFilesJson}</div>` : '',
+      hasFiles: !!managed?.hasOriginal,
+    }),
+    renderUnifiedResultPanel: (_p, managed) => (
+      managed?.resultFilesJson ? `<div>${managed.resultFilesJson}</div>` : '<div class="result-empty">暂无论文初稿</div>'
+    ),
+    renderGuideBook: (_p, managed, sectionCard) => sectionCard('实训教程', managed?.guideHtml, 'guide'),
+  })
+
+  renderDetailPanels({ id: 'p1', title: '药材的烘干问题' })
+  assert.equal(nodes['panel-original'].innerHTML, '')
+  resolvers.get('original')({ originalFilesJson: '[{"name":"A题.pdf"}]' })
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(nodes['panel-original'].innerHTML, '<div>[{"name":"A题.pdf"}]</div>')
+
+  setDetailTab('guide')
+  assert.equal(nodes['panel-guide'].innerHTML, '')
+  setDetailTab('result')
+  resolvers.get('guide')({ guideHtml: '<p>教程正文</p>' })
+  resolvers.get('result')({ resultFilesJson: '[{"name":"main.pdf","category":"paper"}]' })
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(nodes['panel-guide'].innerHTML, '')
+  assert.equal(nodes['panel-result'].innerHTML, '<div>[{"name":"main.pdf","category":"paper"}]</div>')
+
+  setDetailTab('guide')
+  assert.match(nodes['panel-guide'].innerHTML, /教程正文/)
 })

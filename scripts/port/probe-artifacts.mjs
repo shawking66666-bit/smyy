@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 产物卡探针（CDP，零模型消耗）
  *
@@ -35,12 +36,12 @@ import { join, resolve } from 'node:path'
 /** 本脚本所在目录（…/smyy/scripts/port）—— 所有相对定位都从它出发，不写绝对路径 */
 const HERE = import.meta.dirname
 
-/** Chrome 路径：默认按 Windows 常见安装位，换设备用 CHROME_PATH 覆盖 */
-const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+/** Chrome 路径：默认按当前系统安装位置查找，换设备用 SMYY_BROWSER_PATH 或 CHROME_PATH 覆盖 */
+const CHROME = process.env.CHROME_PATH || browserExecutable()
 const PORT = 18710 // 避开本机动态端口区（1024–15001）
 const BASE = process.argv[2] || 'http://localhost:5181'
-/** 截图输出目录：默认 <数模演易>/outputs（仓外一级），用 SMYY_OUT_DIR 覆盖 */
-const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(HERE, '../../../outputs')
+/** 截图输出目录：默认项目 .artifacts/verify 下的本探针目录，用 SMYY_OUT_DIR 覆盖 */
+const OUT_DIR = process.env.SMYY_OUT_DIR || resolve(HERE, "../../.artifacts/verify/probe-artifacts")
 
 /** 探针用的题面（≥ 20 字即可开题） */
 const PROBLEM = '某工厂要在四周内安排生产计划，已知每周产能上限与需求，求成本最小的排产方案。'

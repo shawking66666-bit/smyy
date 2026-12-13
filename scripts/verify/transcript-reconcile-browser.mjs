@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -78,7 +79,7 @@ await server.listen()
 let browser, socket
 try {
   const profile = fs.mkdtempSync(path.join(out, 'profile-'))
-  browser = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
+  browser = spawn(browserExecutable(), [
     '--headless=new', '--disable-gpu', '--disable-extensions', '--no-first-run', '--no-default-browser-check',
     '--user-data-dir=' + profile, '--window-size=1000,900', '--remote-debugging-port=18739', 'about:blank',
   ], { windowsHide: true, stdio: 'ignore' })

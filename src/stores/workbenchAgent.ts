@@ -601,6 +601,16 @@ export function agentResumed(id: string, detail = '已提交确认，智能体�
   transition(run, 'connecting', detail)
 }
 
+/** 清除其他通道残留的「等待确认」态，避免闸门已处理后顶栏仍提示等待确认 */
+export function agentClearWaiting(excludeId?: string): void {
+  for (const run of agentRuns) {
+    if (excludeId && run.id === excludeId) continue
+    if (run.state === 'waiting') {
+      transition(run, 'idle', '确认已处理', { quiet: true })
+    }
+  }
+}
+
 /** 本地流已收，后端仍在后台推进（产物流水线 / 子智能体） */
 export function agentBackground(id: string, detail = '模型已交回，正在等后台产物落盘'): AgentRunView {
   const run = records.get(id) ?? createRun(id, 'background', detail)

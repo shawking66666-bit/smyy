@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {spawn} from 'node:child_process'
@@ -73,7 +74,7 @@ const server = await createServer({ define: { 'import.meta.env.VITE_SANDBOX_MODE
 await server.listen()
 try {
   for (const [name, size, extra] of [['desktop', '1920,1080', []], ['laptop', '1366,768', []], ['mobile', '420,900', []]]) {
-    const browser = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
+    const browser = spawn(browserExecutable(), [
       '--headless=new', '--disable-gpu', '--disable-extensions', '--no-first-run', '--no-default-browser-check',
       '--user-data-dir=' + path.join(out, 'profile-' + name), '--window-size=' + size,
       '--remote-debugging-port=18729', ...extra, 'about:blank',

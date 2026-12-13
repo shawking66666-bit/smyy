@@ -344,14 +344,20 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .achievement-library :is(button,a):focus-visible { outline: 2px solid #12A594; outline-offset: 3px; }
 
 /* ── 卡片（对齐泰迪快课「我的教材」列表） ── */
-.ach-card { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 14px; }
+.ach-card {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 18px;
+  margin: 0; padding: 20px 24px;
+  border-radius: var(--radius-lg, 18px);
+  border-color: var(--c-line);
+  box-shadow: var(--shadow-card);
+}
 .ach-toolbar,.ach-tabs,.ach-files,.ach-tools-right { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ach-toolbar { position: sticky; top: 66px; z-index: 30; justify-content: space-between; margin: 20px 0 12px; padding: 10px 0; background: var(--bg, var(--c-bg, #f3fafa)); }
 .ach-search { position: relative; display: flex; align-items: center; width: 260px; max-width: 100%; }
 .ach-search-icon { position: absolute; left: 12px; color: #8a9aad; pointer-events: none; width: 15px; height: 15px; }
 .ach-search-input {
   width: 100%; height: 38px; padding: 0 32px 0 34px; border-radius: 999px;
-  border: 1px solid #dcede0; background: #fff; color: var(--ink, #17323b);
+  border: 1px solid var(--c-line); background: #fff; color: var(--ink, #17323b);
   font-size: 13px; font-family: inherit; outline: none; transition: border-color .16s, box-shadow .16s;
 }
 .ach-search-input::placeholder { color: #8a9aad; }
@@ -364,14 +370,20 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 }
 .ach-search-clear:hover { background: #edf5f3; color: #0e8c7f; }
 .ach-files { margin-top: 12px; }
-.ach-files .ach-btn { font-size: 12px; padding: 7px 12px; }
+.ach-files .ach-btn { font-size: 12px; padding: 6px 13px; }
+.ach-files .ach-btn[aria-expanded="true"] {
+  background: var(--c-primary-soft); border-color: var(--c-primary); color: var(--c-primary-ink);
+  box-shadow: 0 2px 8px -2px rgb(18 165 148 / 22%);
+}
 .ach-save-state { font-size: 12px; color: #64748b; }
 .ach-save-state.saved { color: #1d4ed8; }
-.ach-card:hover { border-color: #C9E9E3; box-shadow: 0 6px 18px rgba(18, 165, 148, .1); }
+.ach-card:hover { border-color: var(--c-primary); box-shadow: var(--shadow-float); }
 .ach-main { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; cursor: default; }
 .ach-avatar {
-  width: 54px; height: 54px; flex-shrink: 0; border-radius: 13px;
-  background: #E7F5F2; color: #12A594; font-size: 22px; font-weight: 800;
+  width: 54px; height: 54px; flex-shrink: 0; border-radius: 15px;
+  background: linear-gradient(145deg, #effaf8, #dff4f0);
+  box-shadow: inset 0 0 0 1px rgb(18 165 148 / 14%);
+  color: #0b6e68; font-size: 21px; font-weight: 800;
   display: flex; align-items: center; justify-content: center; user-select: none;
 }
 .ach-info { flex: 1; min-width: 0; }
@@ -384,16 +396,16 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .ach-stage { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E7F5F2; color: #0E8C7F; }
 .ach-stage.done { background: #E9F7EF; color: #1E7A4F; }
 .ach-user { font-size: 12.5px; color: var(--ink-3, #8A9AAD); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ach-percent { font-size: 12.5px; font-weight: 700; color: #12A594; }
-.ach-bar { height: 6px; border-radius: 999px; background: #EDF2F5; overflow: hidden; }
-.ach-bar i { display: block; height: 100%; border-radius: inherit; background: #12A594; transition: width .3s ease; }
+.ach-percent { font-size: 12.5px; font-weight: 700; color: #12A594; font-variant-numeric: tabular-nums; }
+.ach-bar { height: 7px; border-radius: 999px; background: var(--c-line-soft, #eaf5f4); overflow: hidden; }
+.ach-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--c-primary), var(--c-blue-light)); transition: width .3s ease; }
 .ach-time { margin: 8px 0 0; font-size: 12px; color: var(--ink-3, #8A9AAD); }
 
 /* ── 行级操作 ── */
 .ach-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .ach-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 9px 18px; border-radius: 999px; border: 1px solid #E2EAF0;
+  padding: 9px 18px; border-radius: 999px; border: 1px solid var(--c-line);
   background: #fff; color: var(--ink-2, #3E5866); font-size: 13px; font-weight: 600;
   cursor: pointer; transition: opacity .18s, background .18s, border-color .18s, transform .18s, box-shadow .18s; white-space: nowrap;
 }
@@ -412,11 +424,12 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .ach-mask {
   position: fixed; inset: 0; z-index: 3000;
   display: flex; align-items: center; justify-content: center;
-  padding: 24px; background: rgba(18, 34, 45, .38); backdrop-filter: blur(2px);
+  padding: 24px; background: rgba(18, 34, 45, .38); backdrop-filter: blur(4px);
 }
 .ach-modal {
   position: relative; width: 560px; max-width: 100%;
-  background: #fff; border-radius: 14px; padding: 26px 30px 24px;
+  background: #fff; border-radius: var(--radius-xl, 20px); padding: 26px 30px 24px;
+  border: 1px solid var(--c-line);
   box-shadow: 0 24px 60px rgba(15, 45, 55, .22);
 }
 .ach-modal-close {
@@ -430,7 +443,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .ach-modal-hint { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ink-3, #8A9AAD); }
 .ach-modal-input {
   width: 100%; box-sizing: border-box; padding: 12px 14px;
-  border: 1.5px solid #12A594; border-radius: 9px; font-size: 14px;
+  border: 1.5px solid #12A594; border-radius: 12px; font-size: 14px;
   color: var(--ink-1, #17323B); background: #fff; outline: none;
   transition: box-shadow .18s, border-color .18s;
 }
@@ -448,7 +461,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 .empty > svg { width: 46px; height: 46px; margin: 0 auto 14px; }
 .empty .btn-ghost { margin-top: 14px; }
 
-.achievement-list { position: relative; }
+.achievement-list { position: relative; display: flex; flex-direction: column; gap: 14px; }
 .achievement-enter-active,.achievement-leave-active,.achievement-move { transition: opacity .18s, transform .22s var(--ease-ui); }
 .achievement-leave-active { position: absolute; width: 100%; }
 .achievement-enter-from,.achievement-leave-to { opacity: 0; transform: translateY(5px); }

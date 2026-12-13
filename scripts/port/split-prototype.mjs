@@ -16,6 +16,9 @@
  *
  * 用法：
  *   node scripts/port/split-prototype.mjs [outDir]
+ *   默认输入 scripts/port/source/数模演易原型v2.html
+ *   默认输出当前仓库 .artifacts/port/split，显式 outDir 相对调用目录解析。
+ *   不清空输出目录；index.json 定义本轮有效分片，旧的未引用文件不参与生成。
  *
  * 输出：
  *   <outDir>/style-0.css                 原型主样式（青绿令牌 + 组件类名）
@@ -28,10 +31,10 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 
-const SRC = path.resolve(import.meta.dirname, '../../../数模演易原型v2.html')
-const OUT = process.argv[2] || path.join(os.tmpdir(), 'smyy-port')
+const ROOT = path.resolve(import.meta.dirname, '../..')
+const SRC = path.join(ROOT, 'scripts/port/source/数模演易原型v2.html')
+const OUT = path.resolve(process.argv[2] || path.join(ROOT, '.artifacts/port/split'))
 
 // ── 词法扫描：跳过非代码片段 ────────────────────────────────────────────────
 
@@ -260,7 +263,6 @@ console.log(`✅ 分区自检通过：${pieces.length} 个区块回读逐字节�
 
 // ── 落盘 ───────────────────────────────────────────────────────────────────
 
-fs.rmSync(OUT, { recursive: true, force: true })
 fs.mkdirSync(path.join(OUT, 'app'), { recursive: true })
 fs.mkdirSync(path.join(OUT, 'anim'), { recursive: true })
 

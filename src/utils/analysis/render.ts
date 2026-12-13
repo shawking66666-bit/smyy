@@ -17,6 +17,7 @@ import type {
   SolutionRoute,
   ProblemContract,
 } from '@/types/analysis'
+import { renderInlineMathText } from '@/utils/mathRender'
 
 export function esc(s: unknown): string {
   return String(s == null ? '' : s)
@@ -24,6 +25,10 @@ export function esc(s: unknown): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+function escMath(s: unknown): string {
+  return renderInlineMathText(String(s == null ? '' : s), { allowPlain: true, silentError: true })
 }
 
 function li(label: string, body: string): string {
@@ -46,7 +51,7 @@ function ul(items: string[]): string {
 function para(text: unknown, cls = ''): string {
   const t = String(text ?? '').trim()
   if (!t) return ''
-  return '<p' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(t) + '</p>'
+  return '<p' + (cls ? ' class="' + cls + '"' : '') + '>' + escMath(t) + '</p>'
 }
 
 /** 产物里的数组元素形态很杂（字符串 / {name,unit} / {statement} / {symbol,name}），统一成一行文字 */
@@ -151,19 +156,19 @@ function liveGlobalBody(o: AnalysisOutcome): string {
   const parts: string[] = ['<div class="doc" style="padding:0">']
   if (c?.research_object?.description) parts.push('<h3>研究对象</h3>' + para(c.research_object.description))
   const facts = (c?.facts ?? []).filter((f) => f.evidence_type === 'explicit_fact')
-  if (facts.length) parts.push('<h3>题面事实</h3>' + ul(facts.map((f) => li(f.item_id, esc(f.statement) + refs(f.source_refs)))))
+  if (facts.length) parts.push('<h3>题面事实</h3>' + ul(facts.map((f) => li(f.item_id, escMath(f.statement) + refs(f.source_refs)))))
   const tasks = orderedTasks(c)
   if (tasks.length) {
     parts.push(
       '<h3>子问题</h3>' +
-        ul(tasks.map((t) => li(t.question_id + ' ' + t.objective, esc(t.task_verb)))),
+        ul(tasks.map((t) => li(t.question_id + ' ' + t.objective, escMath(t.task_verb)))),
     )
   }
   const syms = c?.symbols ?? []
   if (syms.length) {
     parts.push(
       '<h3>符号</h3>' +
-        ul(syms.map((s) => li(s.symbol, esc(s.name) + (s.unit ? '（' + esc(s.unit) + '）' : '')))),
+        ul(syms.map((s) => li(s.symbol, escMath(s.name) + (s.unit ? '（' + esc(s.unit) + '）' : '')))),
     )
   }
   parts.push('</div>')
@@ -174,7 +179,7 @@ function liveQuestionBody(o: AnalysisOutcome, qi: number): string {
   const { task, route } = locate(o.contract, o.solutionMap, qi)
   const parts: string[] = ['<div class="doc" style="padding:0">']
   if (task) {
-    parts.push('<h3>' + esc(task.question_id) + '　' + esc(task.objective) + '</h3>')
+    parts.push('<h3>' + esc(task.question_id) + '　' + escMath(task.objective) + '</h3>')
     parts.push(para(task.task_verb))
   }
   if (route?.mechanism) parts.push('<h3>机理</h3>' + para(route.mechanism))
@@ -182,13 +187,13 @@ function liveQuestionBody(o: AnalysisOutcome, qi: number): string {
   if (models.length) {
     parts.push(
       '<h3>候选模型</h3>' +
-        ul(models.map((m) => li(m.model_id + ' ' + m.name, esc(m.rationale)))),
+        ul(models.map((m) => li(m.model_id + ' ' + m.name, escMath(m.rationale)))),
     )
   }
   const steps = fmtList(route?.solving_steps)
-  if (steps.length) parts.push('<h3>求解步骤</h3>' + ul(steps.map((s, i) => li(String(i + 1), esc(s)))))
+  if (steps.length) parts.push('<h3>求解步骤</h3>' + ul(steps.map((s, i) => li(String(i + 1), escMath(s)))))
   const valid = fmtList(route?.validation_plan)
-  if (valid.length) parts.push('<h3>验证计划（未执行）</h3>' + ul(valid.map((s) => li('', esc(s)))))
+  if (valid.length) parts.push('<h3>验证计划（未执行）</h3>' + ul(valid.map((s) => li('', escMath(s)))))
   parts.push('</div>')
   return parts.join('')
 }

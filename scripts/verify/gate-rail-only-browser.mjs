@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -49,7 +50,7 @@ try {
   for (const [name, size, extra] of [['desktop', '1000,900', []], ['mobile', '420,1000', []],
     ['reduced', '1000,900', ['--force-prefers-reduced-motion']]]) {
     const debugPort = { desktop: 18745, mobile: 18746, reduced: 18747 }[name]
-    const browser = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
+    const browser = spawn(browserExecutable(), [
       '--headless=new', '--disable-gpu', '--disable-extensions', '--no-first-run', '--no-default-browser-check',
       '--user-data-dir=' + path.join(out, 'profile-' + name), '--window-size=' + size,
       '--remote-debugging-port=' + debugPort, ...extra, 'about:blank',

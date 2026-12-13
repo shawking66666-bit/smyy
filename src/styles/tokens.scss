@@ -29,14 +29,20 @@
 
   /* 底与线 */
   --c-bg: #f3fafa;
+  --c-mint-wash: #effaf8;
   --c-surface: #ffffff;
   --c-line: #d8e8e5;
+  --c-line-soft: #eaf5f4;
   --c-line-strong: #b8d4cf;
 
   --radius: 14px;
   --radius-sm: 8px;
+  --radius-lg: 18px;
+  --radius-xl: 20px;
   --shadow-sm: 0 2px 6px -2px rgb(24 50 56 / 6%);
   --shadow-md: 0 12px 32px -12px rgb(24 50 56 / 14%);
+  --shadow-card: 0 4px 16px -4px rgb(11 110 104 / 6%), 0 1px 3px rgb(11 110 104 / 4%);
+  --shadow-float: 0 14px 36px -14px rgb(11 110 104 / 15%);
   --ease-ui: cubic-bezier(.22, .8, .25, 1);
   --duration-ui: 160ms;
 

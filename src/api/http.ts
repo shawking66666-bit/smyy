@@ -361,6 +361,7 @@ export async function refreshSessionIfNeeded(skewMs = KEEPALIVE_SKEW_MS): Promis
   if (DUAL_TOKEN && getAccessToken('agent') && getRefreshToken('agent') && isAccessTokenExpiringSoon('agent', skewMs)) {
     await ensureFreshToken('agent')
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('smyy:session-checked'))
 }
 
 let keepaliveStarted = false
@@ -411,6 +412,8 @@ export interface RequestOptions {
   skipAuth?: boolean
   headers?: Record<string, string>
   signal?: AbortSignal
+  /** 页面切换或中断清理期间保留请求完成 */
+  keepalive?: boolean
   /** multipart 上传：传 FormData 时不要设 Content-Type，浏览器自己带 boundary */
   formData?: FormData
 }
@@ -504,6 +507,7 @@ async function rawFetch(path: string, options: RequestOptions = {}): Promise<Res
       },
       body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
       signal: controller.signal,
+      ...(options.keepalive ? { keepalive: true } : {}),
     })
   } catch (e) {
     // 调用方自己取消的不做包装，原样抛出

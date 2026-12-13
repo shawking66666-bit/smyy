@@ -1,10 +1,15 @@
 .gate-card[data-plan-approval] {
   background: #fff;
-  transition: background-color 160ms ease, border-color 160ms ease;
+  border: 1px solid var(--c-line, #d8e8e5);
+  border-left: 3.5px solid var(--c-warn, #e0a04a);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card, 0 4px 16px -4px rgb(11 110 104 / 6%));
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
   animation: plan-approval-enter 180ms ease-out both;
 
   &.done {
     background: var(--bg, #f3fafa);
+    border-left-color: var(--c-primary, #12a594);
   }
 
   .gate-m {
@@ -13,6 +18,7 @@
   }
 
   .gate-acts button {
+    border-radius: 999px;
     transition: transform 140ms ease, background-color 140ms ease, opacity 140ms ease;
 
     &:hover:not(:disabled) { transform: scale(1.035); }

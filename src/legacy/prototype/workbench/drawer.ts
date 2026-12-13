@@ -4,6 +4,8 @@
 import { animDone, animList, animRealFrameHTML, animRealURL, animSVG, animShotHTML, fsBtnHTML, hookAnimFrame, pendAnim } from '../animation'
 import { canExportWord } from '@/utils/analysis/docExport'
 import { documentRoleOf } from '@/utils/analysis/artifact/document'
+import { renderInlineMathText } from '@/utils/mathRender'
+import { caseEquation } from '../detail/documentMath'
 import { ART, IC_WARN } from '../data/ui'
 import { getAnalysisHooks } from '../hooks'
 import { $, esc, hl, toast } from '../shared/dom'
@@ -181,7 +183,7 @@ export function artBody(type){
       '<li>光伏可全额消纳，允许弃电但不允许倒送；</li>'+
       '<li>紧急购电单价为计划电价的 5 倍。</li></ul>'+
       '<h3>4. 求解思路</h3><p>先建立单日 MILP 得到基准最优；再逐步放松"信息已知"的假设，依次叠加预测、滚动修正与电价不确定性，四个问题共用同一骨架。</p>'+
-      '<div class="formula">min Σ p_t · g_t　　s.t.　g_t + PV_t + d_t = L_t + c_t,\nS_{t+1} = S_t + c_t − d_t / η,　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000</div>'+
+      caseEquation(String.raw`\begin{aligned}\min\quad&\sum_{t=1}^{144}p_tg_t\\\text{s.t.}\quad&g_t+PV_t+d_t=L_t+c_t,\\&S_{t+1}=S_t+c_t-\frac{d_t}{\eta},\quad1200\le S_t\le10800,\quad S_0=S_{144}=6000\end{aligned}`)+
       '<h3>5. 预期输出</h3><ul>'+
       '<li>逐时段购电量 / 充放电量 / 储电量（result1.xlsx）；</li>'+
       '<li>全年滚动结果（result2 / result3 / result4-2 / result4-3.xlsx）；</li>'+
@@ -300,8 +302,8 @@ export function artBody(type){
       '<h3>目录</h3>'+
       '<ul><li>一、问题重述与信息结构分析</li><li>二、数据预处理与探索性分析</li><li>三、问题一：确定信息下的单日 MILP 模型</li><li>四、问题二：预测驱动的两阶段滚动线性规划</li><li>五、问题三：四次预报下的多阶段滚动修正模型</li><li>六、问题四：电价不确定情形下的模型改造</li><li>七、灵敏度分析与稳健性检验</li><li>八、结论与改进方向</li><li>附录：代码与结果文件说明</li></ul>'+
       '<h3>第三章（节选）</h3>'+
-      '<div class="formula">min　Σ_{t=1}^{144} p_t · g_t　　s.t.　g_t + PV_t + d_t = L_t + c_t,\nS_{t+1} = S_t + c_t − d_t / η,　1200 ≤ S_t ≤ 10800,　S_0 = S_144 = 6000</div>'+
-      '<p>考虑到若不加充放电互斥约束，求解器会得到同一时段既充又放的假最优解（能量在 η ≠ 1 时被凭空放大），本文引入 0-1 变量 u_t，并配合单时段上限 833.33 kWh 建立紧的上界，保证所得解为全局最优……</p>'+
+      caseEquation(String.raw`\begin{aligned}\min\quad&\sum_{t=1}^{144}p_tg_t\\\text{s.t.}\quad&g_t+PV_t+d_t=L_t+c_t,\\&S_{t+1}=S_t+c_t-\frac{d_t}{\eta},\quad1200\le S_t\le10800,\quad S_0=S_{144}=6000\end{aligned}`)+
+      '<p>'+renderInlineMathText('考虑到若不加充放电互斥约束，求解器会得到同一时段既充又放的假最优解（能量在 η ≠ 1 时被凭空放大），本文引入 0-1 变量 u_t，并配合单时段上限 833.33 kWh 建立紧的上界，保证所得解为全局最优……')+'</p>'+
       '<div class="note">论文可以在平台上继续和 AI 交互修改：改摘要、补灵敏度、调排版、加图表说明都可以。</div>'+
       '</div></div></div>'+
       '<div class="card"><div class="card-b"><div class="dl-row" style="margin-top:0">'+

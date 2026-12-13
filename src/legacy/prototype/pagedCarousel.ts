@@ -52,7 +52,7 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
     if (!viewport) return
     const first = tr?.firstElementChild
     const gap = tr ? parseFloat(getComputedStyle(tr).columnGap) || 16 : 16
-    if (first) step = first.getBoundingClientRect().width + gap
+    if (first) step = first.offsetWidth + gap
     per = Math.max(1, Math.floor((viewport.clientWidth + gap - PEEK) / step))
     onState(index, total > per ? total - 1 : 0, per, step)
   }
@@ -103,6 +103,12 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
     if (box) box.style.display = total ? '' : 'none'
     if (!total) { tr.replaceChildren(); renderDots(); return }
     index = wrap(index)
+    // 首次加载时容器可能仍隐藏；先显示并测量真实卡片，再计算视口所需数量。
+    if (!tr.firstElementChild) {
+      const first = nodeFor(index)
+      if (first) tr.replaceChildren(first)
+    }
+    measure()
     const positions = total <= per
       ? Array.from({ length: total }, (_, i) => i)
       : Array.from({ length: per + 5 }, (_, i) => index + i - 2)
@@ -120,7 +126,6 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
       }
     }
     tr.replaceChildren(...children)
-    measure()
     const base = total <= per ? 0 : -2 * step + PEEK
     tr.style.transition = 'none'
     tr.style.transform = 'translateX(' + base + 'px)'
@@ -143,8 +148,9 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
 
   async function go(target) {
     if (disposed || !ready || moving || total <= per) return
+    stop()
     const next = wrap(target)
-    if (next === index) return
+    if (next === index) { start(); return }
     moving = true
     try {
       try {
@@ -169,6 +175,7 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
       prefetch()
     } finally {
       moving = false
+      start()
     }
   }
 
@@ -179,10 +186,12 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
       void init()
       return
     }
-    if (!ready || total <= per) return
+    if (!ready || total <= per || document.querySelector('.member-payment-confirm')) return
+    const hoverRegion = document.querySelector('.hero-reco') || view()
+    if (hoverRegion?.matches(':hover')) return
     timer = setInterval(() => {
       const viewport = view()
-      if (!viewport || document.hidden || viewport.matches(':hover')) return
+      if (!viewport || document.hidden || hoverRegion?.matches(':hover')) return
       const rect = viewport.getBoundingClientRect()
       if (rect.bottom < 0 || rect.top > window.innerHeight) return
       void go(index + 1)
@@ -222,8 +231,9 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
     listenerAbort = new AbortController()
     const { signal } = listenerAbort
     let startX = null
-    viewport.addEventListener('mouseenter', stop, { signal })
-    viewport.addEventListener('mouseleave', start, { signal })
+    const hoverRegion = document.querySelector('.hero-reco') || viewport
+    hoverRegion.addEventListener('mouseenter', stop, { signal })
+    hoverRegion.addEventListener('mouseleave', start, { signal })
     viewport.addEventListener('pointerdown', event => {
       if (!event.isPrimary) return
       startX = event.clientX

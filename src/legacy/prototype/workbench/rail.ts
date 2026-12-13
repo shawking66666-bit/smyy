@@ -384,6 +384,19 @@ export function gateCardRecord(card,note){
   var title='人工确认';
   var t=card.querySelector('.gate-t');
   if(t) title=(t.textContent||'').replace(/^\s+|\s+$/g,'')||title;
+  if(card.hasAttribute&&card.hasAttribute('data-plan-approval')){
+    var msgEl=card.querySelector('.gate-m');
+    var summary=msgEl?(msgEl.textContent||'').replace(/^\s+|\s+$/g,''):'';
+    var rejected=note&&(note.indexOf('已拒绝')===0||note.indexOf('已取消')===0);
+    var items=[];
+    if(summary) items.push({label:'执行计划',value:summary});
+    items.push({label:'审批结果',value:rejected?'已拒绝':'已批准'});
+    var recPlan={title:title,items:items,note:note||''};
+    var rawPlanGate=card.getAttribute?card.getAttribute('data-gate'):'';
+    var planKey=rawPlanGate?gateInterruptKey(rawPlanGate):'';
+    if(planKey) recPlan.gateKey=planKey;
+    return recPlan;
+  }
   var vals={};
   try{ vals=gateReadValues(card)||{}; }catch(e){ vals={}; }
   var items=[], fields=card.querySelectorAll('.gate-field');
@@ -413,7 +426,7 @@ export function gateHistPush(card,note){
   if(!card) return;
   var rec=gateCardRecord(card,note);
   rec.at=Date.now();
-  rec.status=(note&&note.indexOf('已取消')===0)?'cancelled':'submitted';
+  rec.status=(note&&(note.indexOf('已取消')===0||note.indexOf('已拒绝')===0))?'cancelled':'submitted';
   var list=gateHistLoad();
   if(rec.gateKey){
     list=list.filter(function(item){ return !(item&&item.gateKey===rec.gateKey); });

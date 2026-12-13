@@ -1,12 +1,10 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
-import { homedir } from 'node:os'
 import { createServer } from 'vite'
 
-const require = createRequire(path.join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json'))
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 const out = path.resolve(import.meta.dirname, '../../.artifacts/verify/bug004-015')
 fs.mkdirSync(out, { recursive: true })
 process.env.VITE_AUTH_MODE = 'mock'
@@ -14,7 +12,7 @@ process.env.VITE_WORKBENCH_PLATFORM_ID = 'browser-qa'
 
 const server = await createServer({ server: { host: '127.0.0.1', port: 5198, strictPort: true, open: false, hmr: false } })
 await server.listen()
-const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+const browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
 const requests = []
 const pageErrors = []
 const gateInput = { title: '确认问题一的模型', submitLabel: '确定并生成完整分析', pages: [{ items: [{ key: 'k', label: '口径', kind: 'text', required: false }] }] }

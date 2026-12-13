@@ -96,7 +96,7 @@ test('failed material download aborts instead of making a placeholder ZIP', asyn
 
 test('editing a case retains saved material category, path and repeat-save identity', async () => {
   const view = await readFile('src/views/CaseManagementView.vue', 'utf8')
-  const definitions = view.slice(view.indexOf('const RESULT_CATEGORY_DEFS:'), view.indexOf('/** 直接读成文本'))
+  const definitions = "import { RESULT_CATEGORY_DEFS } from './src/config/caseManagement';"
   const functions = view.slice(view.indexOf('function restoreResultFiles('), view.indexOf('function formatBytes('))
   const output = await build({ stdin: { contents: `
     import { supportGroupOf } from './src/utils/caseSupportGroups'; ${definitions}

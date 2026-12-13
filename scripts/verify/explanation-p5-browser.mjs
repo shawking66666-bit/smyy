@@ -1,14 +1,13 @@
+import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-const require = createRequire('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')
-const { chromium } = require('playwright')
+const { chromium } = loadPlaywright()
 const root = path.resolve(import.meta.dirname, '../..'), out = path.join(root, '.artifacts/verify/explanation-p5')
 fs.mkdirSync(out, { recursive: true })
 const deliveries = JSON.parse(fs.readFileSync(path.join(root, 'outputs/explanation-library-p5/verification.json'), 'utf8'))
-const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true })
+const browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
 const results = []
 async function range(page, label, value) {
   const control = page.getByRole('slider', { name: label, exact: true })

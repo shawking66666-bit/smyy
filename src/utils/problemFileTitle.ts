@@ -1,3 +1,5 @@
+import { pdfjsDocumentAssets } from './pdfjsAssets'
+
 /** 自动题名仅去除明确的赛事与题号前缀，手动名称不经过这里。 */
 export function cleanProblemTitle(title: string): string {
   return title.trim()
@@ -31,7 +33,7 @@ export async function problemFileTitle(file: File): Promise<string> {
     if (!/\.pdf$/i.test(file.name)) return ''
     const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist')
     GlobalWorkerOptions.workerSrc = new URL('../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href
-    const loading = getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: true })
+    const loading = getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: true, ...pdfjsDocumentAssets() })
     // 加密题面不弹出密码流程，交回原有的分析通道处理。
     loading.onPassword = () => { void loading.destroy() }
     try {

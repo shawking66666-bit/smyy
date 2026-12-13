@@ -12,7 +12,8 @@
 
       <div v-for="m in visibleMessages" :key="m.id" class="msg" :class="m.displayRole || m.role">
         <div class="who">{{ m.displayRole === 'system' ? '系统' : m.role === 'user' ? '我' : '智能体' }}</div>
-        <div class="bubble">{{ m.text || '…' }}</div>
+        <div v-if="m.role === 'assistant' && m.displayRole !== 'system'" class="bubble lv-answer" v-html="renderAssistant(m.text)" />
+        <div v-else class="bubble">{{ m.text || '…' }}</div>
       </div>
 
       <div v-if="sandbox.state === 'running'" class="msg assistant">
@@ -154,6 +155,12 @@ import { useSandboxStore } from '@/stores/sandbox'
 import { OTHER_PICK } from '@/utils/analysis/gate'
 import type { AguiInterrupt } from '@/types/agui'
 import { createChatDisplay } from '@/utils/analysis/live/display'
+import { mdToHtml } from '@/utils/analysis/live/render'
+
+function renderAssistant(text?: string): string {
+  const raw = text?.trim()
+  return raw ? mdToHtml(raw) : '<p>…</p>'
+}
 
 /** 「其他」文本在草稿里的键后缀（内部键，提交前由 valuesOf 剥掉） */
 const OTHER_SUFFIX = '__other_text'
@@ -376,13 +383,18 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
   flex-direction: column;
   min-height: 0;
   background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 
 .p-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
+  padding: 10px 14px;
+  background: #fafdfd;
   border-bottom: 1px solid var(--c-line);
   font-size: 13px;
   font-weight: 600;
@@ -413,12 +425,13 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
   align-self: center;
   flex-shrink: 0;
   margin: 4px 0;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border: 1px solid var(--c-line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--c-surface);
   color: var(--c-primary-ink);
   font-size: 12px;
+  box-shadow: var(--shadow-card);
   transition: transform 0.16s ease, background 0.16s ease;
 
   &:hover { background: var(--c-primary-soft); transform: translateY(-1px); }
@@ -440,8 +453,8 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
   }
 
   .bubble {
-    padding: 8px 12px;
-    border-radius: var(--radius);
+    padding: 9px 13px;
+    border-radius: 16px;
     font-size: 13px;
     line-height: 1.7;
     white-space: pre-wrap;
@@ -449,14 +462,157 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
   }
 
   &.user .bubble {
-    background: var(--c-blue);
+    background: linear-gradient(135deg, #139585 0%, #0d7a72 100%);
+    border-radius: 16px 4px 16px 16px;
     color: #fff;
+    box-shadow: 0 3px 12px -3px rgb(13 122 114 / 28%);
   }
 
   &.assistant .bubble {
-    background: var(--c-bg);
-    color: var(--c-ink);
+    padding: 12px 15px;
+    background: #fff;
+    color: #24434d;
     border: 1px solid var(--c-line);
+    border-radius: 4px 16px 16px 16px;
+    box-shadow: var(--shadow-card);
+    font-size: 13.5px;
+    line-height: 1.78;
+
+    &.lv-answer {
+      white-space: normal;
+      :deep(p) { margin: 0 0 8px; }
+      :deep(> :first-child) { margin-top: 0; }
+      :deep(> :last-child) { margin-bottom: 0; }
+      :deep(strong) { color: var(--c-ink); font-weight: 700; }
+      :deep(a) { color: var(--c-primary-ink); text-decoration: underline; text-underline-offset: 2px; }
+      :deep(.lv-h) { margin: 14px 0 7px; color: var(--c-ink); font-weight: 750; line-height: 1.42; }
+      :deep(h3.lv-h) {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 15px;
+        color: var(--c-primary-ink);
+        padding-bottom: 5px;
+        border-bottom: 1px solid #e6f2f1;
+      }
+      :deep(h3.lv-h::before) {
+        content: '';
+        width: 3.5px;
+        height: 1em;
+        border-radius: 999px;
+        background: linear-gradient(180deg, #12a594 0%, #1e9fc4 100%);
+        flex: 0 0 3.5px;
+      }
+      :deep(h4.lv-h) { display: flex; align-items: center; gap: 7px; font-size: 14px; color: var(--c-ink); margin: 12px 0 6px; }
+      :deep(h4.lv-h::before) { content: ''; width: 3px; height: 0.9em; border-radius: 999px; background: #2ec4b0; flex: 0 0 3px; }
+      :deep(h5.lv-h), :deep(h6.lv-h) { font-size: 13px; color: #2c4f5a; margin: 10px 0 5px; }
+      :deep(.lv-ul) { list-style: none; margin: 6px 0 10px; padding-left: 0; }
+      :deep(.lv-ul > li) { position: relative; padding-left: 17px; margin: 4px 0; }
+      :deep(.lv-ul > li::before) {
+        content: '';
+        position: absolute;
+        left: 5px;
+        top: 0.72em;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--c-primary);
+      }
+      :deep(.lv-ol) { list-style: decimal; margin: 6px 0 10px; padding-left: 20px; }
+      :deep(.lv-ol > li) { padding-left: 2px; margin: 4px 0; }
+      :deep(math) {
+        font-family: var(--font-math, "Cambria Math", "STIX Two Math", "Latin Modern Math", "Segoe UI Symbol", "Apple Symbols", math, serif);
+        font-size: 1.04em;
+        line-height: 1.35;
+      }
+      :deep(.lv-math) {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        margin: 0.5em 0;
+        padding: 0.25em 0;
+        text-align: center;
+      }
+      :deep(.lv-code) {
+        position: relative;
+        margin: 8px 0;
+        padding: 10px 12px;
+        border: 1px solid #1e3d45;
+        border-radius: 10px;
+        background: #10262c;
+        color: #dbeeed;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        line-height: 1.65;
+        overflow-x: auto;
+        white-space: pre;
+        word-break: normal;
+        tab-size: 4;
+      }
+      :deep(.lv-code[data-lang]) { padding-top: 28px; }
+      :deep(.lv-code[data-lang]::before) {
+        content: attr(data-lang);
+        position: absolute;
+        top: 6px;
+        right: 10px;
+        padding: 1px 6px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.08);
+        color: #8ec5c0;
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      :deep(.lv-code code) { padding: 0; border-radius: 0; background: transparent; color: inherit; font-size: inherit; }
+      :deep(:not(pre) > code) {
+        padding: 1.5px 5px;
+        border-radius: 5px;
+        background: #eef6f5;
+        color: #0b6e68;
+        font-family: var(--font-mono);
+        font-size: 0.9em;
+      }
+      :deep(.lv-quote) {
+        margin: 8px 0 10px;
+        padding: 8px 12px;
+        border-left: 3.5px solid #12a594;
+        border-radius: 0 10px 10px 0;
+        background: #f2faf8;
+        color: #2d5560;
+        font-size: 13px;
+        line-height: 1.72;
+      }
+      :deep(.lv-quote p) { margin: 0 0 4px; }
+      :deep(.lv-quote p:last-child) { margin-bottom: 0; }
+      :deep(.lv-hr) { border: 0; border-top: 1px solid #dfeceb; margin: 12px 0; }
+      :deep(.lv-table-wrap) {
+        margin: 8px 0 10px;
+        border: 1px solid #d8ebe9;
+        border-radius: 10px;
+        overflow-x: auto;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(11, 110, 104, 0.04);
+      }
+      :deep(.lv-table) {
+        width: 100%;
+        margin: 0;
+        border-collapse: collapse;
+        font-size: 12.2px;
+        font-variant-numeric: tabular-nums;
+      }
+      :deep(.lv-table th), :deep(.lv-table td) {
+        border: 0;
+        border-bottom: 1px solid #eaf4f3;
+        padding: 7px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      :deep(.lv-table th) { background: #effaf8; color: #0b6e68; font-weight: 700; white-space: nowrap; border-bottom: 1px solid #d8ebe9; }
+      :deep(.lv-table tbody tr:nth-child(even) td) { background: #fafdfd; }
+      :deep(.lv-table tbody tr:hover td) { background: #f2faf8; }
+      :deep(.lv-table tbody tr:last-child td) { border-bottom: 0; }
+    }
   }
 
   &.system .bubble {
@@ -531,10 +687,12 @@ watch(() => [visibleMessages.value.length, visibleMessages.value.at(-1)?.text, s
 
 .hitl-card {
   margin: 12px 0;
-  padding: 12px;
-  border: 1px solid var(--c-primary);
-  border-radius: var(--radius);
-  background: var(--c-primary-soft);
+  padding: 13px 14px;
+  border: 1px solid var(--c-line);
+  border-left: 3.5px solid var(--c-primary);
+  border-radius: 16px;
+  background: #f6fcfb;
+  box-shadow: var(--shadow-card);
 }
 
 .hitl-title {

@@ -16,7 +16,7 @@ import { ref, computed } from 'vue'
 
 import { authApi } from '@/api/auth'
 import { memberApi } from '@/api/member'
-import { AUTH_MODE, ApiError, clearTokens, getAccessToken, notifyAuthIdentityChanged } from '@/api/http'
+import { AUTH_MODE, ApiError, clearTokens, decodeJwtPayload, getAccessToken, notifyAuthIdentityChanged } from '@/api/http'
 
 export interface UserInfo {
   username: string
@@ -40,6 +40,8 @@ interface Account extends UserInfo {
 
 const USER_KEY = 'smyy:user'
 const ACC_KEY = 'smyy:accounts'
+const PERMISSIONS_KEY = 'smyy:permissions'
+const PERMISSION_CHECK_INTERVAL = 5 * 60_000
 
 /** 公共体验账号：内置固定账号，任何设备无需注册即可登录，保证人人可用 */
 const PUBLIC_USERNAME = 'admin'
@@ -63,6 +65,10 @@ export const useUserStore = defineStore('user', () => {
   const user = ref<UserInfo | null>(loadUser())
   /** real 模式下的 access token（登录态的真实凭据） */
   const token = ref<string>(getAccessToken())
+  const permissionError = ref('')
+  let permissionsCheckedAt = 0
+  let permissionTask: Promise<void> | null = null
+  let permissionOwner = ''
 
   function loadUser(): UserInfo | null {
     try {
@@ -72,7 +78,8 @@ export const useUserStore = defineStore('user', () => {
       if (u && u.username) {
         // real 模式只认后端账号（带 userId），避免本地演示账号被误判为已登录
         if (AUTH_MODE === 'real' && !u.userId) return null
-        return u
+        // 先恢复身份，管理权限等认证接口确认后再显示，避免旧缓存入口闪现。
+        return AUTH_MODE === 'real' ? { ...u, permissions: [] } : u
       }
       return null
     } catch {
@@ -133,9 +140,12 @@ export const useUserStore = defineStore('user', () => {
         name: tokens.username || username.trim(),
         userId: tokens.userId,
         role: tokens.role,
-        permissions: tokens.permissions ?? [],
+        permissions: [],
       }
+      localStorage.removeItem(PERMISSIONS_KEY)
+      permissionsCheckedAt = 0
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+      await refreshPermissions(true)
       return null
     } catch (e) {
       if (e instanceof ApiError) return e.message
@@ -162,22 +172,15 @@ export const useUserStore = defineStore('user', () => {
       const info = await authApi.me()
       // 智能体 token 过期就静默续一次；续不上也不踢人，只是智能体功能会如实报错
       await authApi.ensureAgentSession()
-      // `/api/auth/me` 是权限码最权威的来源（服务端按用户实时返回）；
-      // 只有它没带时才退回 user_info 里的缓存。以前只读缓存，刷新页面后
-      // 权限码会整批丢失，表现为「菜单和按钮全没了」。
-      const cached = localStorage.getItem('user_info')
-      const cachedPermissions = cached
-        ? ((JSON.parse(cached).permissions as string[] | undefined) ?? [])
-        : []
-      const permissions = info.permissions?.length ? info.permissions : cachedPermissions
       user.value = {
         username: info.username,
         name: info.username,
         userId: authApi.agentUserId() || info.userId,
         role: info.role,
-        permissions,
+        permissions: user.value?.permissions ?? [],
       }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+      await refreshPermissions(true)
       return
     } catch (err) {
       // 网络抖动或 503（如权限服务临时不可用）不能清除有效登录态，保留现有身份
@@ -187,21 +190,20 @@ export const useUserStore = defineStore('user', () => {
       // access token 失效（401）→ 尝试用 refresh_token 静默换新
     }
     try {
-      const prevPermissions = Array.isArray(user.value?.permissions) ? user.value.permissions : []
       const prevRole = user.value?.role || ''
       const tokens = await authApi.refresh()
       await authApi.ensureAgentSession().catch(() => false)
       token.value = tokens.accessToken
       const uname = tokens.username || user.value?.username || ''
-      const permissions = Array.isArray(tokens.permissions) ? tokens.permissions : prevPermissions
       user.value = {
         username: uname,
         name: uname,
         userId: authApi.agentUserId() || tokens.userId,
         role: tokens.role || prevRole,
-        permissions,
+        permissions: user.value?.permissions ?? [],
       }
       localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+      await refreshPermissions(true)
     } catch (err) {
       if (err instanceof ApiError && (err.status === 0 || err.status === 408 || err.status >= 500)) {
         return
@@ -211,6 +213,49 @@ export const useUserStore = defineStore('user', () => {
       user.value = null
       localStorage.removeItem(USER_KEY)
     }
+  }
+
+  function permissionIdentity(): string {
+    const subject = decodeJwtPayload(getAccessToken())?.sub
+    return typeof subject === 'string' ? subject : ''
+  }
+
+  /** 仅消费 SMYY scope；平台 JWT 的权限缓存失效不会覆盖这份快照。 */
+  async function refreshPermissions(force = false): Promise<void> {
+    if (AUTH_MODE !== 'real' || !isLogged.value) return
+    if (!force && Date.now() - permissionsCheckedAt < PERMISSION_CHECK_INTERVAL) return
+    const userId = permissionIdentity()
+    if (!userId) return
+    if (permissionTask && permissionOwner === userId) return permissionTask
+    permissionOwner = userId
+    const task = (async () => {
+      try {
+        const permissions = await authApi.permissions()
+        if (!user.value || permissionIdentity() !== userId) return
+        user.value = { ...user.value, permissions }
+        localStorage.setItem(PERMISSIONS_KEY, JSON.stringify({ userId, permissions }))
+        localStorage.setItem(USER_KEY, JSON.stringify(user.value))
+        permissionsCheckedAt = Date.now()
+        permissionError.value = ''
+      } catch (error) {
+        if (!user.value || permissionIdentity() !== userId) return
+        permissionError.value = error instanceof Error ? error.message : '权限暂时无法同步，请重试'
+        // 临时故障恢复同账号已确认的 SMYY 快照，绝不退回智能体平台权限。
+        try {
+          const cached = JSON.parse(localStorage.getItem(PERMISSIONS_KEY) || 'null')
+          if (cached?.userId === userId && Array.isArray(cached.permissions)
+            && cached.permissions.every((code: unknown) => typeof code === 'string')) {
+            user.value = { ...user.value, permissions: cached.permissions }
+          }
+        } catch { /* 无有效快照时保留当前显示状态 */ }
+      } finally {
+        if (permissionOwner === userId) {
+          permissionTask = null
+        }
+      }
+    })()
+    permissionTask = task
+    return task
   }
 
   /** 全局只恢复一次（main.ts 触发，路由守卫 await 同一个 Promise） */
@@ -308,6 +353,9 @@ export const useUserStore = defineStore('user', () => {
     }
     user.value = null
     localStorage.removeItem(USER_KEY)
+    localStorage.removeItem(PERMISSIONS_KEY)
+    permissionError.value = ''
+    permissionsCheckedAt = 0
     notifyAuthIdentityChanged()
     // 退出后允许重新恢复会话（否则下次 ensureRestored 会拿到旧的已 resolve 的 Promise）
     restorePromise = null
@@ -344,22 +392,14 @@ export const useUserStore = defineStore('user', () => {
       if (!latest) {
         user.value = null
         localStorage.removeItem(USER_KEY)
+        localStorage.removeItem(PERMISSIONS_KEY)
+        permissionError.value = ''
+        permissionsCheckedAt = 0
         restorePromise = null
         return
       }
-      if (user.value) {
-        try {
-          const raw = localStorage.getItem('user_info')
-          const info = raw ? (JSON.parse(raw) as { permissions?: unknown }) : null
-          if (info && Array.isArray(info.permissions) && info.permissions.length) {
-            user.value = { ...user.value, permissions: info.permissions as string[] }
-            localStorage.setItem(USER_KEY, JSON.stringify(user.value))
-          }
-        } catch {
-          // 忽略异常缓存
-        }
-      }
     })
+    window.addEventListener('smyy:session-checked', () => { void refreshPermissions() })
   }
 
   return {
@@ -367,6 +407,8 @@ export const useUserStore = defineStore('user', () => {
     token,
     isLogged,
     displayName,
+    permissionError,
+    refreshPermissions,
     login,
     restore,
     ensureRestored,

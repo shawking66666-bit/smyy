@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 演示模块外置验证（CDP，无第三方依赖）
  *
@@ -18,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18701 // 避开本机动态端口区（1024–15001）
 const ROOT = resolve(import.meta.dirname, '../../public/anims')
 const MODS = [0, 1, 2, 3, 4]

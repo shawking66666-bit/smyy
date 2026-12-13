@@ -1,3 +1,4 @@
+import { browserExecutable } from '../browser-paths.mjs'
 /**
  * 链接与静态资源探针（CDP，无第三方依赖）
  *
@@ -18,7 +19,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME = browserExecutable()
 const PORT = 18719 // 与 probe-site(18707) / probe-navigation(18709) 错开
 const BASE = (process.argv[2] || 'http://localhost:5181').replace(/\/$/, '')
 

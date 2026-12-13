@@ -47,6 +47,7 @@ export function reconcileWorkbenchTranscript(
 function restoreWorkbenchTranscript(host: HTMLElement, messages: SessionTextMessage[], liveBox: HTMLElement): void {
   const byId = new Map<string, HTMLElement>()
   const legacy = new Map<string, HTMLElement[]>()
+  const messageIds = new Set(messages.map(item => item.id).filter(Boolean))
   const keyOf = (role: string, content: string): string => role + '\n' + content.replace(/\s+/g, ' ').trim()
   for (const node of host.querySelectorAll<HTMLElement>('.msg [data-transcript-id], .msg[data-transcript-id]')) {
     const message = node.closest<HTMLElement>('.msg')!
@@ -59,7 +60,8 @@ function restoreWorkbenchTranscript(host: HTMLElement, messages: SessionTextMess
   }
   for (const node of host.querySelectorAll<HTMLElement>('.msg.me > .bubble > .txt, .msg.ai .lv-answer')) {
     const message = node.closest<HTMLElement>('.msg')!
-    if (message.parentElement !== host || node.closest('[data-transcript-id]')) continue
+    const tagged = node.closest<HTMLElement>('[data-transcript-id]')
+    if (message.parentElement !== host || (tagged && messageIds.has(tagged.dataset.transcriptId!))) continue
     const role = message.classList.contains('me') ? 'user' : 'assistant'
     const content = role === 'user' ? node.innerHTML.replace(/<br\s*\/?\s*>/gi, '\n') : node.textContent ?? ''
     const key = keyOf(role, content)
@@ -116,7 +118,9 @@ function restoreWorkbenchTranscript(host: HTMLElement, messages: SessionTextMess
     bubble.append(body)
     message.append(bubble)
     const activeTurn = user && item.id === `u-${liveBox.dataset.runId}`
-    host.insertBefore(message, anchor ?? (activeTurn || !liveBox.childElementCount ? liveMessage : null))
+    const liveHasTranscript = !!liveMessage?.querySelector('[data-transcript-id]')
+    const fallback = liveMessage?.parentElement === host && (activeTurn || !liveHasTranscript) ? liveMessage : null
+    host.insertBefore(message, anchor ?? fallback)
     anchor = message
     byId.set(item.id, message)
   }
