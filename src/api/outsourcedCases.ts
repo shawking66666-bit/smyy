@@ -6,6 +6,8 @@ export interface CaseVideoFile {
   path: string
   size: number
   mime?: string
+  /** 后端签发的带时效 URL；有值时优先于按 path 拼接的地址。 */
+  url?: string
 }
 
 export type CaseVideoInput = CaseVideoFile | { token: string; name: string; size: number; mime?: string }
